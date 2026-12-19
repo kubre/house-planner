@@ -10,8 +10,13 @@ void treeShadow(double x, double y, double radius);
 void furnishModel(Kind kind, double width, double depth);
 void modelTree(double x, double y, double radius, int variant);
 constexpr double storeyHeight=10;
+constexpr double personHeight=68./12;
+constexpr double eyeHeight=personHeight-4.5/12;
 constexpr Color wallColors[finishCount]={0xfff8e9,0xe49a72,0x849aa2};
 constexpr Color roofColors[finishCount]={0x566b72,0x914b37,0x354b57};
 inline bool enclosed(Kind kind) { return kind!=Garden && kind!=Parking && kind!=Balcony; }
 void modelOrigin(Rect bounds, int turn, double height);
 void exteriorRoom(const Plan &plan, const Space &room, int highest, const Opening *entry);
+void interiorWall(double start, double length, bool window, bool outside);
+void doorFrame(double start, double width);
+void roomDetails(const Space &room, int level, bool upward);

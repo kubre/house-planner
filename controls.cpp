@@ -74,6 +74,7 @@ Rect screenRect(Rect r) {
 
 Target hit(Point p) {
     for (int i=app.targetCount-1;i>=0;--i) if (contains(app.targets[i].r,p)) return app.targets[i];
+    if (app.walk.active) return {};
     bool preview=app.menu==HouseIdeas && app.ideaValid && !app.floorOptions && !app.ideaSwap;
     if ((preview || (!app.menu && app.step==Rooms && !app.selected && !app.linkSource && !app.swapSource)) &&
         app.drag==NoDrag && !app.model && !app.hand && !app.confirmation && !app.exporting && !app.anchored &&
@@ -314,6 +315,7 @@ static void restore(bool redo) {
 }
 
 void cancelEdit() {
+    app.walk={};
     app.activeEdge=NoField;
     app.floorSample={};
     app.homeSample={};
@@ -491,6 +493,7 @@ bool finishField() {
 }
 
 void zoomAt(Point p, double factor) {
+    if (app.walk.active) return;
     if (!(factor>0)) return;
     bool preview=app.menu==HouseIdeas;
     double &current=app.model ? app.modelZoom : preview ? app.ideaZoom : app.zoom;
@@ -561,6 +564,7 @@ static bool placeStairs(Plan &result, const Plan &source, int selected, int posi
 }
 
 void previewFloorEdit() {
+    if (app.walk.active) return;
     if (!app.model && app.drag==NoDrag && !app.field && !app.confirmation && !app.floorSample.action &&
         (app.menu==HouseIdeas ? app.ideaSelected : !app.menu && app.selected)) {
         Target t=hit(app.mouse);
@@ -1291,6 +1295,7 @@ static void setModelView(ModelView mode) {
 }
 
 void execute(Action action, int value) {
+    if (app.walk.active) {walkCommand(action,value);return;}
     Plan &plan = app.plan;
     if (app.menu!=HouseIdeas && app.step!=Rooms && app.anchored && action!=AddHere && action!=MoreSpaces) app.anchored=false;
     if (action!=AdjustEdge && action!=SetEdgeGap && action!=LeaveSpace && action!=NudgeGap)
@@ -1302,6 +1307,11 @@ void execute(Action action, int value) {
     app.dirty = true;
     app.messageUntil = 0;
     if (app.field && !finishField()) return;
+    if (action==EnterWalk) {
+        bool trial=app.menu==HouseIdeas;
+        startWalk(trial ? app.ideaLevel : app.level,trial ? app.ideaSelected : app.selected);
+        return;
+    }
     if (action==ToggleSizes) {app.showSizes=!app.showSizes;return;}
     if (action==SelectStairs) {
         if (app.menu==HouseIdeas) {
@@ -1822,6 +1832,7 @@ Wall sharedWall(Point mouse) {
 }
 
 void press(Point p, int button) {
+    if (app.walk.active) {pressWalk(p);return;}
     app.hoverSince=0;
     app.mouse = p;
     app.dirty = true;
@@ -1944,6 +1955,7 @@ void press(Point p, int button) {
 }
 
 void move(Point p) {
+    if (app.walk.active) {lookAround(p);return;}
     if (app.lastControl.w && !contains(app.lastControl,p)) app.lastControl={};
     if (app.floorSample.action && !contains(app.floorSample.r,p)) app.floorSample={};
     if (app.homeSample.action && !contains(app.homeSample.r,p)) app.homeSample={};
@@ -2120,6 +2132,7 @@ void move(Point p) {
 }
 
 void release(Point p) {
+    if (app.walk.active) {releaseWalk(p);return;}
     if (app.drag==NoDrag) return;
     move(p);
     if (!app.moved && (app.drag==PlotWidth || app.drag==PlotDepth || app.drag==ChangeNotch || app.drag==SetGap)) {

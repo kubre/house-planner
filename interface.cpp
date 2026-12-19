@@ -667,6 +667,8 @@ static void toolbar(double width, double height, double left) {
         button({titleStart,y+2,91,30},ShowModel,0,CubeIcon,"3D view",false,false,true,"Rotate the house and click rooms to edit them");
         titleStart+=98;
         if (app.plan.count) {
+            button({titleStart,y+2,76,30},EnterWalk,0,EyeIcon,"Walk",false,true);
+            titleStart+=83;
             button({titleStart,y+2,110,30},CheckPlan,0,CheckIcon,"Check plan",false,false,true,"Check doors, stairs, parking and furniture sizes");
             titleStart+=119;
         }
@@ -752,6 +754,7 @@ static void exteriorControls(const Plan &plan) {
 }
 
 static void cameraControls(double width, double height, double left, bool preview) {
+    if (walkPlan().count) button({width-110,54,101,30},EnterWalk,0,EyeIcon,"Walk",false,true);
     double y=height-70;
     Rect turn={left+14,y,105,46};
     card(turn,12);
@@ -1217,13 +1220,14 @@ static void changeSuggestions() {
 
 static void floorTabs(double width, double left) {
     const Plan &home=displayedHome();
-    double slot=fmin(171,(width-left-(app.model ? 12 : 140))/home.floors);
+    double slot=fmin(171,(width-left-(app.model ? 122 : 224))/home.floors);
     Rect levels={left+4,46,slot*home.floors,47};
     fill({left,46,width-left,47},paper);
     line(left,92.5,width,92.5,edge);
     if (!app.model) {
         sizeControl(width,54);
-        stairControl(proposedHome,app.ideaLevel,width-87,54,width-87-right(levels));
+        button({width-168,54,78,30},EnterWalk,0,EyeIcon,"Walk",false,true);
+        stairControl(proposedHome,app.ideaLevel,width-175,54,width-175-right(levels));
     }
     int counts[floorLimit][kindCount]={};
     if (slot>=104) {
@@ -1764,6 +1768,7 @@ void render(int width, int height) {
     cairo_set_line_join(pen,CAIRO_LINE_JOIN_ROUND);
     cairo_set_line_cap(pen,CAIRO_LINE_CAP_ROUND);
     fill({0,0,(double)width,(double)height},canvas);
+    if (app.walk.active) {drawWalk(width,height);return;}
     if (app.menu==ComparePlan) {comparePlans(width,height);return;}
     bool preview=app.menu==HouseIdeas;
     if (app.model && (!preview || app.ideaValid)) {

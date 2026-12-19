@@ -15,6 +15,11 @@ static bool running=true;
 static SDL_Cursor *cursors[SDL_SYSTEM_CURSOR_COUNT];
 
 static SDL_SystemCursor cursorType() {
+    if (app.walk.active) {
+        if (app.walk.turning) return SDL_SYSTEM_CURSOR_MOVE;
+        if (hit(app.mouse).action || (app.walk.map && contains(app.walk.mapBounds,app.mouse))) return SDL_SYSTEM_CURSOR_POINTER;
+        return SDL_SYSTEM_CURSOR_CROSSHAIR;
+    }
     if (app.drag==Pan || app.drag==Move || app.drag==Orbit || app.drag==PickOnLand) return SDL_SYSTEM_CURSOR_MOVE;
     if (app.drag==PlotDepth) return SDL_SYSTEM_CURSOR_NS_RESIZE;
     if (app.drag==PlotWidth) return SDL_SYSTEM_CURSOR_EW_RESIZE;
@@ -151,6 +156,15 @@ static void keyboard(SDL_KeyboardEvent event) {
     SDL_Keycode code=event.key;
     bool command=event.mod & (SDL_KMOD_GUI|SDL_KMOD_CTRL);
     if (command && code==SDLK_Q) { running=false; return; }
+    if (app.walk.active) {
+        if (event.repeat) return;
+        if (code==SDLK_ESCAPE) execute(ExitWalk);
+        if (code==SDLK_M) execute(WalkMap);
+        if (code==SDLK_R) execute(WalkStart);
+        if (code==SDLK_PAGEUP || code==SDLK_E) execute(TakeStairs,1);
+        if (code==SDLK_PAGEDOWN || code==SDLK_Q) execute(TakeStairs,-1);
+        return;
+    }
     if (code==SDLK_ESCAPE) {
         if (app.drag==SetGap) cancelEdit();
         else if (app.menu==ComparePlan) execute(BrowsePlans);
@@ -237,17 +251,25 @@ static void handle(const SDL_Event &e) {
         case SDL_EVENT_WINDOW_MOUSE_LEAVE:
             if (app.drag==NoDrag) move({-10,-10});
             break;
+        case SDL_EVENT_WINDOW_FOCUS_LOST:
+            app.walk.held=0;
+            app.walk.approaching=app.walk.turning=false;
+            break;
         case SDL_EVENT_MOUSE_BUTTON_DOWN: press({e.button.x,e.button.y},e.button.button);break;
         case SDL_EVENT_MOUSE_BUTTON_UP: release({e.button.x,e.button.y});break;
         case SDL_EVENT_MOUSE_MOTION:
             move({e.motion.x,e.motion.y});
-            if (app.model && !app.dirty) updateCursor();
+            if ((app.walk.active || app.model) && !app.dirty) updateCursor();
             break;
         case SDL_EVENT_PINCH_UPDATE:
             if (app.drag==NoDrag && !app.confirmation && (!app.menu || (app.menu==HouseIdeas && app.ideaValid)) &&
                 contains(app.view.canvas,app.mouse)) zoomAt(app.mouse,e.pinch.scale);
             break;
         case SDL_EVENT_MOUSE_WHEEL: {
+            if (app.walk.active) {
+                advanceWalk(fmin(.18,fabs(e.wheel.y)*.05),e.wheel.y>0 ? 1 : -1,0,0);
+                break;
+            }
             if (app.drag!=NoDrag || (app.menu && !(app.menu==HouseIdeas && app.ideaValid)) || app.confirmation) break;
             Point p={e.wheel.mouse_x,e.wheel.mouse_y};
             if (contains(app.view.canvas,p)) zoomAt(p,exp(e.wheel.y*.09));
@@ -313,8 +335,17 @@ int main(int argc, char **argv) {
     signal(SIGUSR2,signalReceived);
     if (!inactive) SDL_RaiseWindow(window);
     bool typing=false;
-    unsigned long long lastHover=0,lastSample=0;
+    unsigned long long lastHover=0,lastSample=0,lastMotion=0;
     while (running) {
+        bool walking=false;
+        if (app.walk.active && (SDL_GetWindowFlags(window)&SDL_WINDOW_INPUT_FOCUS)) {
+            const bool *keys=SDL_GetKeyboardState(nullptr);
+            unsigned long long time=now();
+            double seconds=limit((time-lastMotion)*.001,.001,.065);
+            lastMotion=time;
+            walking=advanceWalk(seconds,(keys[SDL_SCANCODE_W] || keys[SDL_SCANCODE_UP])-(keys[SDL_SCANCODE_S] || keys[SDL_SCANCODE_DOWN]),
+                keys[SDL_SCANCODE_D]-keys[SDL_SCANCODE_A],keys[SDL_SCANCODE_RIGHT]-keys[SDL_SCANCODE_LEFT]);
+        }
         if (app.exporting) {exportFile(app.exporting);app.exporting=NoFile;}
         if (app.openRequested) {
             app.openRequested=false;fileDialog=true;
@@ -336,7 +367,7 @@ int main(int argc, char **argv) {
             if (hit(app.mouse).tip) app.dirty=true;
         }
         if (app.dirty || captureRequested) frame();
-        if (reloadRequested && !fileDialog && (!app.menu || app.menu==HouseIdeas) && !app.field &&
+        if (reloadRequested && !app.walk.active && !fileDialog && (!app.menu || app.menu==HouseIdeas) && !app.field &&
             app.drag==NoDrag && !app.confirmation && !app.anchored && !app.dividing && (!app.replacing || app.menu==HouseIdeas) &&
             !app.addingRoom && !app.linkSource && !app.swapSource) {
             if (saveSession()) break;
@@ -346,6 +377,7 @@ int main(int argc, char **argv) {
         SDL_Event event;
         bool canPreview=app.menu==HouseIdeas || (app.step==Rooms && !app.menu && !app.model);
         int timeout=app.hoverSince && app.hoverSince!=lastSample && canPreview ? 150 : 300;
+        if (walking) timeout=4;
         if (SDL_WaitEventTimeout(&event,timeout)) {
             handle(event);
             while (SDL_PollEvent(&event)) handle(event);

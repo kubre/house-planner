@@ -18,7 +18,8 @@ enum Action {
     CheckPlan, ReviewConcern, ApplyRepair, ReviewFloor, EditRoom,
     ComparePlan, CompareFloor, ShowExterior, ChooseFinish, ChooseRoof,
     SelectEdge, AdjustEdge, LeaveSpace, SetEdgeGap, ChooseRoomType, EditTrialLand,
-    FloorOptions, SetFloorCount, PreviewExterior, MoreSpaces, PositionStairs, ToggleSizes, SelectStairs
+    FloorOptions, SetFloorCount, PreviewExterior, MoreSpaces, PositionStairs, ToggleSizes, SelectStairs,
+    EnterWalk, ExitWalk, VisitFloor, WalkControl, WalkMap, TakeStairs, WalkStart
 };
 
 enum Step { Land, Rooms, Margins };
@@ -52,6 +53,17 @@ struct View {
 struct Wall {
     int first, second, edge;
     Point start, end;
+};
+
+struct WalkView {
+    bool active, map, turning, moved, approaching;
+    int level, room, held;
+    Point position, start, angle, destination;
+    double yaw, pitch, height;
+    Rect mapBounds;
+    double mapScale;
+    Point mapOrigin;
+    unsigned long long pressed;
 };
 
 struct Editor {
@@ -116,6 +128,7 @@ struct Editor {
     PlanReview review;
     int concern;
     int comparedPlan, comparisonFloor;
+    WalkView walk;
 };
 
 extern Editor app;
@@ -142,6 +155,15 @@ void render(int width, int height);
 void drawPlan();
 void drawReview(double width, double height, double panel, double left);
 bool drawModel(const Plan &plan, int level, ModelView mode, bool miniature=false);
+bool drawInteriorView(const Plan &plan, Rect frame);
+const Plan &walkPlan();
+void startWalk(int level, int id=0);
+void walkCommand(Action action, int value=0);
+void pressWalk(Point p);
+void lookAround(Point p);
+void releaseWalk(Point p);
+bool advanceWalk(double seconds, double forward, double across, double turn);
+void drawWalk(double width, double height);
 const Plan &houseExample(HomeOptions options);
 bool drawHouseExample(Rect frame);
 void releaseModel();
