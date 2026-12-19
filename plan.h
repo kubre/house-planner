@@ -158,6 +158,8 @@ inline int roomTurn(const Space &room) {
     return furnitureTurns(room.kind,room.bounds,room.turns,room.decor.layout);
 }
 const char *furnitureWarning(Kind kind, Rect r);
+const char *furnitureWarning(const Space &room);
+Rect roomExpansion(const Plan &plan,int index,Configuration layout);
 
 struct Opening {
     Point center;

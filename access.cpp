@@ -274,7 +274,7 @@ void inspectPlan(const Plan &plan, PlanReview &review) {
     }
     for (int i=0;i<plan.count;++i) {
         const Space &s=plan.spaces[i];
-        if (furnitureWarning(s.kind,s.bounds)) review.concerns[review.count++]={SmallSpace,s.floor,i,-1};
+        if (furnitureWarning(s)) review.concerns[review.count++]={SmallSpace,s.floor,i,-1};
         else if (s.kind==Parking && !s.floor && !hasDriveway(plan,s))
             review.concerns[review.count++]={NoDriveway,0,i,-1};
     }

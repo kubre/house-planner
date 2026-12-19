@@ -23,8 +23,7 @@ static bool optionFrame(Rect r,Action action,int value,bool selected) {
 }
 
 static void designOption(Rect r,const Space &room,const Choice &choice) {
-    bool fits=configurationFits(choice.configuration,room.bounds.w,room.bounds.h) ||
-              configurationFits(choice.configuration,room.bounds.h,room.bounds.w);
+    bool fits=configurationFits(choice.configuration,room.bounds);
     bool active=optionFrame(r,ChooseConfiguration,choice.configuration,room.decor.layout==choice.configuration);
     bool automatic=choice.configuration==Automatic;
     double h=r.h-22;
@@ -288,10 +287,24 @@ void drawRoomEditor(double width,double height) {
             icon(ChevronIcon,0,0,pine,17);cairo_restore(pen);
         }
     }
-    if (app.messageUntil>now()) {
+    if (app.room.proposal!=Automatic) {
+        double w=fmin(frame.w-12,446);
+        bool stack=w<390;
+        Rect bar={midX(frame)-w*.5,frame.y+6,w,stack ? 90. : 56.};
+        fill(bar,graphite,4,.97);
+        Rect offer={stack ? bar.x+8 : right(bar)-135,stack ? bar.y+41 : bar.y+7,stack ? w-16 : 128,42};
+        button(offer,EnlargeRoom,0,NoIcon,"Make room",false,true);
+        label(app.message,bar.x+14,bar.y+(stack ? 21 : 28),13,paper,true,0,w-(stack ? 24 : 156));
+    } else if (app.messageUntil>now()) {
         double w=fmin(frame.w-16,textWidth(app.message,13,true)+28);
         fill({midX(frame)-w/2,frame.y+8,w,35},app.error ? warning : graphite,4,.96);
         label(app.message,midX(frame),frame.y+25,13,paper,true,.5,w-12);
+    } else if (s.decor.layout!=Automatic && !configurationFits(s.decor.layout,s.bounds)) {
+        char text[124];
+        snprintf(text,sizeof(text),"%s no longer fits. Showing Auto.",configurationName(s.decor.layout));
+        double w=fmin(frame.w-16,textWidth(text,13,true)+28);
+        fill({midX(frame)-w/2,frame.y+8,w,35},warning,4,.96);
+        label(text,midX(frame),frame.y+25,13,paper,true,.5,w-12);
     }
     roomPanel(panel,s,compact);
     if (portrait) line(0,panel.y,width,panel.y,edge);

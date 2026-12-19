@@ -284,7 +284,7 @@ static double spacePanel(double x, double y, double w) {
         snprintf(description,sizeof(description),"%.1f %s  ·  %s floor",area(s.bounds)*u*u,areaUnit(),levelName(s.floor));
         if (s.kind==Parking && !carFits(s.bounds))
             label(app.plan.metric ? "Car needs at least 2.44 × 4.58 m here." : "Car needs at least 8 × 15 ft here.",x,y+49,14,warning,true,0,w);
-        else if (const char *problem=furnitureWarning(s.kind,s.bounds)) label(problem,x,y+49,14,warning,true,0,w);
+        else if (const char *problem=furnitureWarning(s)) label(problem,x,y+49,14,warning,true,0,w);
         else label(description,x,y+49,14,muted);
         y+=87;
         if (s.kind==Stairs) y=stairPositions(x,y,w,app.plan,s);
@@ -1401,7 +1401,7 @@ static void houseIdeas(double width, double height, double panel, double left) {
             }
             else {
                 const Space &room=app.before.spaces[index];
-                const char *issue=furnitureWarning(room.kind,room.bounds);
+                const char *issue=furnitureWarning(room);
                 message=issue ? issue : app.addingRoom ? (app.sampleMovesRooms ? "Add and refit this floor." : "Click to add it here.") :
                         "Click the picture to keep this change.";
                 problem=issue!=nullptr;

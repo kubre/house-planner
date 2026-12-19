@@ -1381,6 +1381,8 @@ static void roomAction(Action action,int value) {
     app.dirty=true;
     app.messageUntil=0;
     app.floorSample=app.homeSample={};
+    Configuration proposal=view.proposal;
+    view.proposal=Automatic;
     if (action==FurnishRoom && !view.id) {
         int index=findSpace(plan,selected);
         if (index<0 || plan.spaces[index].kind==Stairs) return;
@@ -1440,19 +1442,32 @@ static void roomAction(Action action,int value) {
         zoomAt({midX(app.view.canvas),midY(app.view.canvas)},action==ZoomIn ? 1.2 : 1./1.2);
         return;
     }
+    if (action==EnlargeRoom && proposal!=Automatic && view.expansion.w>0) {
+        Plan before=plan;
+        if (!editBounds(plan,before,index,view.expansion,true)) return;
+        s.decor.layout=proposal;
+        orientFurniture(plan,s.floor,s.id);
+        roomCamera(s);
+        if (trial) saveTrialEdit(before);
+        else commit(before);
+        notify("Moved the walls to fit. Undo restores the previous size.");
+        return;
+    }
     Decor style=s.decor;
     if (action==ChooseConfiguration && value>=0 && value<configurationCount && configurationFor(s.kind,(Configuration)value)) {
-        if (!configurationFits((Configuration)value,s.bounds.w,s.bounds.h) &&
-            !configurationFits((Configuration)value,s.bounds.h,s.bounds.w)) {
-            int count=0;
-            const Choice *list=choices(s.kind,count);
-            for (int i=0;i<count;++i) if (list[i].configuration==value) {
-                char text[154];
-                snprintf(text,sizeof(text),"%s needs %.2f × %.2f %s.",list[i].name,
-                         ceil(list[i].width*unit(plan)*100)/100,ceil(list[i].depth*unit(plan)*100)/100,lengthUnit());
-                notify(text,true);
-                break;
+        if (!configurationFits((Configuration)value,s.bounds)) {
+            const Choice &choice=configurationChoice((Configuration)value);
+            view.expansion=roomExpansion(plan,index,choice.configuration);
+            if (view.expansion.w) view.proposal=choice.configuration;
+            char text[154];
+            if (view.expansion.w) {
+                snprintf(text,sizeof(text),"Fit %s at %.2f × %.2f %s?",choice.name,
+                         view.expansion.w*unit(plan),view.expansion.h*unit(plan),lengthUnit());
+            } else {
+                snprintf(text,sizeof(text),"%s needs %.2f × %.2f %s",choice.name,
+                         ceil(choice.width*unit(plan)*100)/100,ceil(choice.depth*unit(plan)*100)/100,lengthUnit());
             }
+            notify(text,true);
             return;
         }
         style.layout=(Configuration)value;

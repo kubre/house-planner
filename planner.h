@@ -23,7 +23,7 @@ enum Action {
     EditRoads, SelectBoundary, ToggleRoad, SetMainRoad, SetSurrounding, ShiftRoad, FaceStreet,
     TouchPage, TouchKey, TouchBack, ChooseTouchRoom, SelectTouchEdge, TouchFloor, TouchView,
     FurnishRoom, LeaveRoom, RoomPlan, RoomModel, RoomCategory, ChooseConfiguration,
-    ChooseToilet, ChoosePalette, ChooseFlooring, ChoosePaint, NextRoom
+    ChooseToilet, ChoosePalette, ChooseFlooring, ChoosePaint, NextRoom, EnlargeRoom
 };
 
 enum Step { Land, Rooms, Margins };
@@ -76,6 +76,8 @@ struct RoomEditor {
     double savedAngle,savedTilt,savedZoom;
     Point savedOffset;
     ModelView savedView;
+    Configuration proposal=Automatic;
+    Rect expansion={};
 };
 
 struct Editor {

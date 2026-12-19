@@ -61,7 +61,7 @@ bool configurationFor(Kind kind,Configuration setting) {
     return false;
 }
 
-static const Choice &choice(Configuration setting) {
+const Choice &configurationChoice(Configuration setting) {
     if (setting==Automatic) return kitchens[0];
     if (setting<=ThreeWalls) {
         for (const Choice &c:kitchens) if (setting==c.configuration) return c;
@@ -71,10 +71,10 @@ static const Choice &choice(Configuration setting) {
     return kitchens[0];
 }
 
-const char *configurationName(Configuration setting) { return choice(setting).name; }
+const char *configurationName(Configuration setting) { return configurationChoice(setting).name; }
 
 bool configurationFits(Configuration layout,double width,double depth) {
-    const Choice &c=choice(layout);
+    const Choice &c=configurationChoice(layout);
     return width>=c.width-epsilon && depth>=c.depth-epsilon;
 }
 

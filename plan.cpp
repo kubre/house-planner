@@ -297,6 +297,12 @@ const char *furnitureWarning(Kind kind, Rect r) {
     }
 }
 
+const char *furnitureWarning(const Space &room) {
+    if (room.decor.layout!=Automatic && !configurationFits(room.decor.layout,room.bounds))
+        return "Layout no longer fits";
+    return furnitureWarning(room.kind,room.bounds);
+}
+
 int furnitureTurns(Kind kind, Rect r, int turns, Configuration layout) {
     if (layout!=Automatic) {
         double w=turns%2 ? r.h : r.w,d=turns%2 ? r.w : r.h;
@@ -643,7 +649,7 @@ static bool keepsAccess(const Plan &plan, const Plan &before, int index) {
         Rect old=before.spaces[i].bounds;
         if (sameBounds(old,s.bounds)) continue;
         if (s.floor!=selected.floor && selected.kind!=Stairs) return false;
-        if (furnitureWarning(s.kind,s.bounds) && (!furnitureWarning(s.kind,old) || area(s.bounds)<area(old))) return false;
+        if (furnitureWarning(s) && (!furnitureWarning(before.spaces[i]) || area(s.bounds)<area(old))) return false;
         if (!s.floor) ground=true;
     }
     for (int i=0;i<plan.linkCount;++i) {
@@ -662,6 +668,40 @@ static bool keepsAccess(const Plan &plan, const Plan &before, int index) {
         }
     }
     return true;
+}
+
+Rect roomExpansion(const Plan &plan,int index,Configuration setting) {
+    const Choice &choice=configurationChoice(setting);
+    Rect r=plan.spaces[index].bounds;
+    Rect best={};
+    double cost=1e30;
+    Plan trial=plan;
+    trial.spaces[index].decor.layout=setting;
+    const double anchors[]={0,1,.5};
+    for (int turn=0;turn<2;++turn) {
+        double dw=fmax(0,(turn ? choice.depth : choice.width)-r.w);
+        double dh=fmax(0,(turn ? choice.width : choice.depth)-r.h);
+        if (dw<epsilon && dh<epsilon) return r;
+        for (double x:anchors) {
+            if (x && dw<epsilon) break;
+            for (double y:anchors) {
+                if (y && dh<epsilon) break;
+                Rect target={r.x-x*dw,r.y-y*dh,r.w+dw,r.h+dh};
+                if (!editBounds(trial,plan,index,target,true) || !keepsAccess(trial,plan,index)) continue;
+                double change=area(target)-area(r);
+                for (int i=0;i<plan.count;++i) {
+                    if (i==index) continue;
+                    const Space &other=plan.spaces[i];
+                    Rect next=trial.spaces[i].bounds;
+                    if (sameBounds(other.bounds,next)) continue;
+                    if (other.kind==Stairs) {change=1e30;break;}
+                    change+=10+fabs(area(other.bounds)-area(next));
+                }
+                if (change<cost) {cost=change;best=target;}
+            }
+        }
+    }
+    return best;
 }
 
 bool scaleRoom(Plan &plan, const Plan &before, int index, int direction, bool shareWalls) {

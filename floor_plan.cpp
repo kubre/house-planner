@@ -171,7 +171,7 @@ static void spaceLabel(const Space &s) {
     double size=limit(app.view.scale*1.05,11.5,14);
     char areaText[48],value[26];
     number(value,sizeof(value),area(s.bounds)*squareUnit(app.plan),1);
-    const char *problem=furnitureWarning(s.kind,s.bounds);
+    const char *problem=furnitureWarning(s);
     if (problem) snprintf(areaText,sizeof(areaText),"%s",problem);
     else if (app.showSizes) snprintf(areaText,sizeof(areaText),"%.1f × %.1f %s",s.bounds.w*unit(app.plan),s.bounds.h*unit(app.plan),lengthUnit());
     else snprintf(areaText,sizeof(areaText),"%s %s",value,areaUnit());

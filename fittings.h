@@ -46,7 +46,11 @@ struct Choice {
 };
 
 const Choice *choices(Kind kind, int &count);
+const Choice &configurationChoice(Configuration setting);
 bool configurationFits(Configuration layout, double width, double depth);
+inline bool configurationFits(Configuration layout,Rect room) {
+    return configurationFits(layout,room.w,room.h) || configurationFits(layout,room.h,room.w);
+}
 bool configurationFor(Kind kind,Configuration setting);
 const char *configurationName(Configuration setting);
 Rect turnBounds(Rect room,Rect piece,int turn);

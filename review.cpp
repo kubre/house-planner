@@ -112,7 +112,7 @@ static void reviewPanel(Rect r, const Concern *issue) {
                 }
                 break;
             case SmallSpace:
-                first=furnitureWarning(s->kind,s->bounds);
+                first=furnitureWarning(*s);
                 second="Drag a wall to make more room.";
                 break;
             case NoDriveway:
