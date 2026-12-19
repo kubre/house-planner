@@ -15,7 +15,8 @@ const SpaceType types[kindCount] = {
     {"Balcony", 10, 5, 0xe6e9da, 0x576848},
     {"Utility", 7, 6, 0xdce5e4, 0x455d62},
     {"Passage", 4, 10, 0xeeeae2, 0x635c4d},
-    {"Other", 10, 10, 0xf0e4d7, 0x725941}
+    {"Other", 10, 10, 0xf0e4d7, 0x725941},
+    {"Terrace", 14, 12, 0xe4e5d8, 0x576848}
 };
 
 double unit(const Plan &plan) { return plan.metric ? metresPerFoot : 1; }
@@ -558,6 +559,58 @@ bool addFloor(Plan &plan, int source, bool copy) {
 
 bool matchingStairs(const Space &a, const Space &b) {
     return a.kind==Stairs && b.kind==Stairs && abs(a.floor-b.floor)==1 && sameBounds(a.bounds,b.bounds);
+}
+
+bool needsFloorControls(const Plan &plan) {
+    if (plan.floors>4) return true;
+    if (plan.mode!=Manual) return false;
+    int beds=0;
+    bool occupied=false;
+    for (int i=0;i<plan.spaces.count;++i) {
+        const Space &s=plan.spaces[i];
+        if (s.kind==Terrace || (s.kind==Bedroom && ++beds>4)) return true;
+        if (s.floor==plan.floors-1 && s.kind!=Stairs) occupied=true;
+    }
+    return !occupied && plan.floors>2;
+}
+
+int addRoofTerrace(Plan &plan) {
+    int floor=plan.floors;
+    Plan next=plan;
+    if (!addFloor(next,floor-1,false)) return 0;
+    if (!stairConnection(next,floor-1) && !alignStairs(next,floor-1)) return 0;
+    int first=next.spaces.count;
+    for (int i=0;i<plan.spaces.count;++i) {
+        const Space &s=plan.spaces[i];
+        if (s.floor!=floor-1 || !enclosed(s.kind) || s.kind==Stairs) continue;
+        if (!addSpace(next,floor,Terrace,s.bounds)) return 0;
+    }
+    if (first==next.spaces.count) return 0;
+    for (int i=first;i<next.spaces.count;++i) {
+        for (int j=i+1;j<next.spaces.count;++j) {
+            const Space &a=next.spaces[i],&b=next.spaces[j];
+            if (!canJoin(a,b)) continue;
+            joinSpaces(next,a.id,b.id);
+            i=first-1;
+            break;
+        }
+    }
+    int largest=first;
+    for (int i=first;i<next.spaces.count;++i) {
+        const Space &a=next.spaces[i];
+        if (area(a.bounds)>area(next.spaces[largest].bounds)) largest=i;
+        for (int j=plan.spaces.count;j<i;++j) {
+            const Space &b=next.spaces[j];
+            if (b.floor==floor && opening(a,b).width && !toggleLink(next,a.id,b.id,true)) return 0;
+        }
+    }
+    PlanReview review;
+    inspectPlan(next,review);
+    for (int i=0;i<review.count;++i) if (review.concerns[i].floor==floor) return 0;
+    next.appearance.pitched=false;
+    next.mode=Manual;
+    plan=next;
+    return plan.spaces[largest].id;
 }
 
 bool stairConnection(const Plan &plan, int lower) {

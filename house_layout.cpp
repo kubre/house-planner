@@ -13,6 +13,7 @@ static RoomSize sizes(Kind kind, bool compact=false) {
         case Dining: return {compact ? 6. : 7.,7,10,10};
         case Office: return {compact ? 5. : 6.,6,9,10};
         case Balcony: return {3.5,4,6,8};
+        case Terrace: return {5,5,14,12};
         case Utility: return {5,5,7,7};
         case Custom: return {5,5,10,10};
         default: return {3,3,4,12};

@@ -33,8 +33,11 @@ inline double area(Rect r) { return r.w * r.h; }
 
 enum Kind {
     Garden, Parking, Hall, Stairs, Bedroom, Kitchen, Bath, Dining,
-    Office, Balcony, Utility, Passage, Custom, kindCount
+    Office, Balcony, Utility, Passage, Custom, Terrace, kindCount
 };
+
+inline bool deck(Kind kind) { return kind==Balcony || kind==Terrace; }
+inline bool enclosed(Kind kind) { return kind!=Garden && kind!=Parking && !deck(kind); }
 
 struct SpaceType {
     const char *name;
@@ -158,6 +161,8 @@ bool joinSpaces(Plan &plan, int keep, int remove);
 int divideSpace(Plan &plan, int index, bool across, Kind kind);
 Rect division(Rect &first, bool across);
 bool addFloor(Plan &plan, int source, bool copy);
+int addRoofTerrace(Plan &plan);
+bool needsFloorControls(const Plan &plan);
 bool stairConnection(const Plan &plan, int lower);
 bool alignStairs(Plan &plan, int lower);
 void removeFloor(Plan &plan, int floor);

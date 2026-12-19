@@ -246,7 +246,7 @@ void drawFloorContents(const Plan &plan, int level, bool preview) {
     for (int i=0;i<visible.count;++i) {
         const Space &s=plan.spaces[visible[i]];
         Rect r=screenRect(s.bounds);
-        bool open=s.kind==Garden || s.kind==Parking || s.kind==Balcony;
+        bool open=!enclosed(s.kind);
         border(r,open ? 0x6c8173 : 0x394a46,open ? 1.6 : limit(scale*.37,2.8,7));
         if (s.kind==Hall || s.kind==Bedroom || s.kind==Kitchen) {
             double y=r.y;

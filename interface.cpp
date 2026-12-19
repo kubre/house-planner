@@ -405,6 +405,10 @@ static double spacePanel(double x, double y, double w) {
     button({x,y,half,36},CopyFloor,0,CopyIcon,"Copy floor",false,false,true);
     button({x+half+12,y,half,36},ClearFloor,0,TrashIcon,"Clear floor",false,false,true);
     y+=45;
+    if (app.plan.spaces.count) {
+        button({x,y,w,36},RoofTerrace,0,AddIcon,"Add roof terrace",false,false,true);
+        y+=45;
+    }
     if (app.plan.floors>1) {
         button({x,y,w,36},DeleteFloor,0,MinusIcon,"Remove this floor",false,false,true);
         y+=45;
@@ -877,7 +881,7 @@ void groundOption(Rect r, GroundUse use, bool start) {
 static void floorCountMenu(double width, double height, double panel) {
     app.targetCount=0;
     target({0,0,width,height},FloorOptions);
-    Rect r={8,122,panel-16,274};
+    Rect r={8,122,panel-16,app.ideaValid ? 362. : 274.};
     fill({0,46,panel,height-46},paper,19,.76);
     card(r,15);
     target(r,None);
@@ -916,7 +920,55 @@ static void floorCountMenu(double width, double height, double panel) {
     }
     const char *help=first==2 ? "Outdoor space uses the ground floor." : "Living space starts on the ground floor.";
     if (o.bedrooms<2) help="Add bedrooms for more floor choices.";
-    label(help,x,bottom(r)-26,13,muted,false,0,w);
+    label(help,x,r.y+245,13,muted,false,0,w);
+    if (app.ideaValid) {
+        button({x,r.y+265,w*.5-3,37},NewFloor,0,AddIcon,"Add floor",false,false,true);
+        button({x+w*.5+3,r.y+265,w*.5-3,37},CopyFloor,0,CopyIcon,"Copy floor",false,false,true);
+        button({x,r.y+311,w,37},RoofTerrace,0,FloorIcon,"Add roof terrace",false,true);
+    }
+}
+
+static void individualFloorPanel(Rect panel) {
+    fill(panel,paper);
+    line(right(panel)-.5,panel.y,right(panel)-.5,bottom(panel),edge);
+    double x=panel.x+15,y=panel.y+26,w=panel.w-30;
+    label("Floors",x,y,18,ink,true);
+    button({x+w-98,y-15,98,30},EditTrialLand,1,PlotIcon,"Edit land",false,false,true);
+    y+=32;
+    floorNavigation({x,y,w,38},PreviewFloor,app.ideaLevel,proposedHome.floors);
+    y+=64;
+    double areaUsed=0;
+    int rooms=0;
+    bool terrace=false;
+    for (int i=0;i<proposedHome.spaces.count;++i) {
+        const Space &s=proposedHome.spaces[i];
+        if (s.floor!=app.ideaLevel) continue;
+        if (s.kind==Terrace) terrace=true;
+        areaUsed+=area(s.bounds);
+        ++rooms;
+    }
+    char text[96];
+    snprintf(text,sizeof(text),"%d %s    /    %.2f %s",rooms,rooms==1 ? "space" : "spaces",areaUsed*squareUnit(proposedHome),areaUnit());
+    label(text,x,y,14,muted,true,0,w);
+    y+=22;
+    double h=fmin(147,panel.h-455);
+    miniature(proposedHome,{x,y,w,h},app.ideaLevel);
+    border({x,y,w,h},edge,1,3);
+    y+=h+12;
+    button({x,y,w,39},AddSpace,0,AddIcon,"Add a space",false,true);
+    y+=48;
+    button({x,y,w,38},terrace ? None : Arrange,0,PlotIcon,"Fit this floor",false,false,true);
+    y+=60;
+    line(x,y,x+w,y,edge);
+    y+=21;
+    label("ADD AT THE TOP",x,y,12,muted,true);
+    y+=16;
+    button({x,y,w*.5-3,39},NewFloor,0,AddIcon,"Empty",false,false,true);
+    button({x+w*.5+3,y,w*.5-3,39},CopyFloor,0,CopyIcon,"Copy floor",false,false,true);
+    y+=48;
+    button({x,y,w,39},RoofTerrace,0,FloorIcon,"Roof terrace",false,false,true);
+    y+=65;
+    label("New floors keep the stairs in place.",x,y,13,muted,false,0,w);
 }
 
 static void ideaControls(Rect r) {
@@ -1109,10 +1161,10 @@ static void trialRoomPanel(Rect r, const Space *room) {
         }
     }
     bool upper=!room && app.ideaLevel>0;
-    double step=fmin(76,(bottom(r)-y-61)/(upper ? 5 : 6));
+    double step=fmin(76,(bottom(r)-y-61)/(upper ? 6 : 7));
     int cell=0;
-    const Kind ground[]={Garden,Parking,Hall,Kitchen,Bedroom,Office,Bath,Dining,Balcony,Utility,Passage,Custom};
-    const Kind residential[]={Bedroom,Office,Hall,Kitchen,Bath,Dining,Balcony,Utility,Garden,Parking,Passage,Custom};
+    const Kind ground[]={Garden,Parking,Hall,Kitchen,Bedroom,Office,Bath,Dining,Balcony,Utility,Passage,Terrace,Custom};
+    const Kind residential[]={Bedroom,Office,Hall,Kitchen,Bath,Dining,Balcony,Utility,Garden,Parking,Passage,Terrace,Custom};
     const auto &order=app.ideaLevel ? residential : ground;
     for (Kind kind:order) {
         if (upper && (kind==Garden || kind==Parking)) continue;
@@ -1366,6 +1418,7 @@ static void houseIdeas(double width, double height, double panel, double left) {
         label("Other rooms may change size or move.",x,y+22,13,muted,false,0,w);
         button({x,bottom(side)-56,w,38},CloseSelection,0,CheckIcon,"Done",false,true);
     }
+    else if (app.individualFloors) individualFloorPanel(side);
     else ideaControls(side);
     double center=midX(app.view.canvas);
     if (!app.ideaValid) {changeSuggestions();return;}

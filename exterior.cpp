@@ -46,12 +46,17 @@ static void flowerBox(double x, double width, double z) {
 static void outsideWall(Kind kind, double start, double end, double door, double doorWidth, bool roof, bool front, Color plaster, bool cabinets) {
     double length=end-start;
     if (length<.12) return;
-    if (kind==Balcony) {
-        block(start,0,0,length,.23,.5,plaster);
-        block(start,.05,.5,length,.14,2.38,0x8ba9a8);
-        int n=(int)limit(ceil(length/4),1,60);
-        for (int i=0;i<=n;++i) block(start+i*length/n-.04,0,.49,.08,.23,2.45,frame);
-        block(start,-.03,2.9,length,.29,.14,frame);
+    if (deck(kind)) {
+        block(start,0,0,length,.36,.51,plaster);
+        block(start,-.02,.51,length,.4,.07,slate);
+        int n=(int)limit(ceil(length/.42),1,170);
+        for (int i=0;i<=n;++i) {
+            double size=i%8 && i<n ? .045 : .103;
+            block(start+i*length/n-size*.5,.17-size*.5,.58,size,size,2.85,frame);
+        }
+        block(start,.1,.69,length,.14,.07,frame);
+        block(start,.1,3.27,length,.14,.12,frame);
+        block(start,.04,3.39,length,.26,.12,wood,.045);
         return;
     }
     block(start,-.075,0,length,.12,.36,slate);
@@ -101,7 +106,7 @@ static void supports(const Plan &plan, const Space &room) {
             const Space &other=plan.spaces[j];
             if (other.floor==room.floor-1 && contains(other.bounds,p)) {
                 if (other.kind==Parking) clear=!contains(inset(other.bounds,.55),p);
-                else clear=other.kind==Garden || other.kind==Balcony;
+                else clear=other.kind==Garden || deck(other.kind);
             } else if (other.floor==room.floor && other.id<room.id && contains(inset(other.bounds,-.65),p))
                 clear=false;
         }
@@ -111,17 +116,9 @@ static void supports(const Plan &plan, const Space &room) {
     }
 }
 
-void exteriorRoom(const Plan &plan, const Space &room, int highest, const Opening *entry) {
+static void outsideEdges(const Plan &plan,const Space &room,double z,int highest,const Opening *entry) {
     Rect r=room.bounds;
     Color plaster=wallColors[plan.appearance.finish];
-    double z=storeyHeight*room.floor+.2;
-    modelOrigin(r,0,z);
-    if (room.floor) supports(plan,room);
-    if (room.kind!=Balcony) {
-        Color wall=room.kind==Stairs || room.kind==Passage ? slate : plaster;
-        block(0,0,-.2,r.w,r.h,10.2,wall);
-        block(-.08,-.08,9.58,r.w+.16,r.h+.16,.42,0xe7e3d6);
-    }
     for (int side=0;side<4;++side) {
         modelOrigin(r,side,z);
         double length=side%2 ? r.h : r.w;
@@ -141,7 +138,7 @@ void exteriorRoom(const Plan &plan, const Space &room, int highest, const Openin
             double end=fmin(length,begin+(side%2 ? b.h : b.w));
             begin=fmax(0,begin);
             if (end-begin<epsilon) continue;
-            if (other.kind==Garden || other.kind==Parking || other.kind==Balcony) {
+            if (!deck(room.kind) && !enclosed(other.kind)) {
                 if (!width && linked(plan,room.id,other.id)) {
                     Opening exit=opening(room,other);
                     door=side==0 ? exit.center.x-r.x : side==1 ? exit.center.y-r.y :
@@ -163,4 +160,22 @@ void exteriorRoom(const Plan &plan, const Space &room, int highest, const Openin
             if (i<count) x=covered[i].end;
         }
     }
+}
+
+void terraceRail(const Plan &plan,const Space &room,double height) {
+    outsideEdges(plan,room,height,room.floor,nullptr);
+}
+
+void exteriorRoom(const Plan &plan,const Space &room,int highest,const Opening *entry) {
+    Rect r=room.bounds;
+    Color plaster=wallColors[plan.appearance.finish];
+    double z=storeyHeight*room.floor+.2;
+    modelOrigin(r,0,z);
+    if (room.floor) supports(plan,room);
+    if (!deck(room.kind)) {
+        Color wall=room.kind==Stairs || room.kind==Passage ? slate : plaster;
+        block(0,0,-.2,r.w,r.h,10.2,wall);
+        block(-.08,-.08,9.58,r.w+.16,r.h+.16,.42,0xe7e3d6);
+    }
+    outsideEdges(plan,room,z,highest,entry);
 }

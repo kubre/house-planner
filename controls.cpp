@@ -43,7 +43,11 @@ static bool recall(History &log, Plan &plan, bool redo) {
     plan=log.entries[index];
     log.entries[index]=old;
     PlanView &view=log.views[index];
-    if (view.restore) {
+    if (view.restore && &log==&drafts) {
+        int current=app.ideaLevel;
+        app.ideaLevel=view.level;
+        view.level=current;
+    } else if (view.restore) {
         PlanView current={true,app.step,app.level};
         app.step=view.step;
         app.level=view.level;
@@ -184,7 +188,13 @@ static void restoreTrials(FILE *file) {
     if (fscanf(file," Preview %d %d %d %d %lf %lf %lf %d %d",&level,&selected,&swap,&model,&zoom,&x,&y,&undo,&redo)!=9 ||
         zoom<.35 || zoom>8 || !isfinite(zoom) || !isfinite(x) || !isfinite(y) ||
         undo<0 || undo>historyLimit || redo<0 || redo>historyLimit-undo || !readTrial(file,proposedHome)) return;
-    for (int i=0;i<undo+redo;++i) if (!readTrial(file,drafts.entries[i])) return;
+    for (int i=0;i<undo+redo;++i) {
+        int focus;
+        bool restore=fscanf(file," Focus %d",&focus)==1;
+        if (!readTrial(file,drafts.entries[i])) return;
+        drafts.views[i]={};
+        if (restore && focus>=0 && focus<drafts.entries[i].floors) drafts.views[i]={true,Rooms,focus};
+    }
     int land,editing=0;
     if (fscanf(file," TrialLand %d %d",&land,&editing)>=1) app.trialLand=land!=0;
     drafts.start=0;drafts.undo=undo;drafts.redo=redo;
@@ -226,7 +236,11 @@ bool saveSession() {
         fprintf(file,"Preview %d %d %d %d %.14g %.14g %.14g %d %d\n",app.ideaLevel,app.ideaSelected,
                 app.ideaSwap,app.model,app.ideaZoom,app.ideaOffset.x,app.ideaOffset.y,drafts.undo,drafts.redo);
         writeTrial(file,proposedHome);
-        for (int i=0;i<drafts.undo+drafts.redo;++i) writeTrial(file,drafts.entries[(drafts.start+i)%historyLimit]);
+        for (int i=0;i<drafts.undo+drafts.redo;++i) {
+            int slot=(drafts.start+i)%historyLimit;
+            if (drafts.views[slot].restore) fprintf(file,"Focus %d\n",drafts.views[slot].level);
+            writeTrial(file,drafts.entries[slot]);
+        }
         fprintf(file,"TrialLand %d %d\n",app.trialLand,app.replacing);
     }
     bool ok=!ferror(file);
@@ -435,7 +449,7 @@ void setInput(const char *text) {
 }
 
 static void setGap(Plot &p, Field field, double d);
-static void saveTrialEdit(const Plan &before, bool changedTypes=false);
+static void saveTrialEdit(const Plan &before, bool changedTypes=false,PlanView view={});
 
 bool finishField() {
     Field field = app.field;
@@ -743,8 +757,14 @@ static void prepareLayouts() {
     app.repairLayout=-1;
     app.review.count=0;
     app.upperLayouts=false;
+    app.individualFloors=app.ideaValid && needsFloorControls(proposedHome);
     app.groundChange=app.ideaValid && app.plan.spaces.count ? compareLayout(app.plan,proposedHome,true) : SameLayout;
     if (!app.ideaValid) {suggestChanges();return;}
+    if (app.individualFloors) {
+        for (Plan &alternative:layouts) alternative={};
+        inspectPlan(proposedHome,app.review);
+        return;
+    }
     HomeOptions choice=app.options;
     if (proposedHome.mode==Manual && app.ideaLevel>0 && choice.ground!=LivingRooms) {
         for (int i=0;i<layoutCount;++i) {
@@ -793,7 +813,7 @@ static bool currentRequirements(const Plan &plan, HomeOptions &options, bool sta
     options={ground,requested>4 ? 4 : requested,
              included[Dining],included[Office],included[Balcony],plan.requirements.mirrored,plan.requirements.variant};
     if (plan.requirements.floorCount==plan.floors) options.floorCount=plan.requirements.floorCount;
-    return keepRooms && bedrooms<=4;
+    return keepRooms || needsFloorControls(plan);
 }
 
 static void showUnfittedLand(Plot plot, Appearance appearance) {
@@ -997,9 +1017,9 @@ static void checkTrial() {
     else notify("Check the stairs between floors.",true);
 }
 
-static void saveTrialEdit(const Plan &before, bool changedTypes) {
+static void saveTrialEdit(const Plan &before, bool changedTypes,PlanView view) {
     if (samePlan(before,proposedHome)) return;
-    remember(drafts,before);
+    remember(drafts,before,view);
     proposedHome.mode=Manual;
     if (changedTypes) {
         currentRequirements(proposedHome,app.options,false);
@@ -1498,6 +1518,54 @@ static void roomAction(Action action,int value) {
     if (!trial) {app.kept=false;autosave();}
 }
 
+static void extendBuilding(Action action) {
+    bool trial=app.menu==HouseIdeas;
+    Plan &plan=trial ? proposedHome : app.plan;
+    int &level=trial ? app.ideaLevel : app.level;
+    PlanView previous={true,app.step,level};
+    Plan before=plan;
+    int terrace=0;
+    if (action==RoofTerrace) {
+        terrace=addRoofTerrace(plan);
+        if (!terrace) {
+            notify("A terrace needs rooms below and space for linked stairs.",true);
+            return;
+        }
+    } else {
+        if (!addFloor(plan,action==CopyFloor ? level : plan.floors-1,action==CopyFloor)) {
+            notify("Cannot add another floor to this plan.",true);
+            return;
+        }
+        int lower=plan.floors-2;
+        if (stairConnection(plan,lower))
+            notify(action==CopyFloor ? "Floor copied to the top. Stairs connected." : "New floor added. Stairs line up with the floor below.");
+        else {
+            bool occupied=false;
+            for (int i=0;i<plan.spaces.count;++i) if (plan.spaces[i].floor==lower) {occupied=true;break;}
+            if (occupied && alignStairs(plan,lower)) notify("Added stairs on both floors. Your other spaces stayed in place.");
+            else if (occupied) notify("No clear space for stairs. Leave room on the floor below.",true);
+        }
+    }
+    level=plan.floors-1;
+    app.wall={};
+    app.scroll=0;app.placing=kindCount;
+    app.linkSource=app.swapSource=0;
+    app.anchored=app.replacing=app.drawing=app.dividing=app.hand=app.addingRoom=false;
+    if (app.model) setModelView(FloorCutaway);
+    if (trial) {
+        app.ideaSelected=terrace;
+        app.ideaSwap=app.trialLand=false;
+        app.ideaZoom=1;app.ideaOffset={};
+        saveTrialEdit(before,true,previous);
+    } else {
+        app.selected=terrace;
+        app.step=Rooms;app.zoom=1;app.offset={};
+        plan.mode=Manual;
+        commit(before,previous);
+    }
+    if (terrace) notify("Terrace added. Select a section to furnish it.");
+}
+
 void execute(Action action, int value) {
     if ((app.floorPicker || action==BrowseFloors) && handleFloorPicker(action,value)) return;
     if (app.walk.active) {walkCommand(action,value);return;}
@@ -1574,6 +1642,10 @@ void execute(Action action, int value) {
         if (action!=PreviewFloor) app.addingRoom=false;
     }
     if (action==CheckPlan || app.menu==CheckPlan) {reviewAction(action,value);return;}
+    if (action==NewFloor || action==CopyFloor || action==RoofTerrace) {
+        if (!app.menu || (app.menu==HouseIdeas && app.ideaValid)) extendBuilding(action);
+        return;
+    }
     if (action==ShowPlan || action==ShowModel) {
         bool site=app.sitePanel;
         if (!app.menu) cancelEdit();
@@ -1629,6 +1701,15 @@ void execute(Action action, int value) {
         return;
     }
     if (app.menu==HouseIdeas) {
+        if (action==Arrange && app.ideaValid) {
+            Plan before=proposedHome;
+            if (!arrangeFloor(proposedHome,app.ideaLevel,++app.alternative)) {
+                notify("Add some rooms to fit on this floor.",true);
+                return;
+            }
+            saveTrialEdit(before);
+            return;
+        }
         previewAction(action,value,sampled);
         return;
     }
@@ -1789,23 +1870,6 @@ void execute(Action action, int value) {
         case ChangeFloor:
             if (value<0 || value>=plan.floors) return;
             app.anchored=app.replacing=app.drawing=false; app.level=value; app.selected=0; app.scroll=0; app.placing=kindCount; return;
-        case NewFloor: case CopyFloor: {
-            int count=plan.spaces.count;
-            if (!addFloor(plan,action==NewFloor ? plan.floors-1 : app.level,action==CopyFloor)) {
-                notify("Cannot add a floor. Check the floor and space limits.",true); return;
-            }
-            app.level=plan.floors-1; app.selected=0; app.step=Rooms; app.scroll=0; app.placing=kindCount;
-            app.anchored=app.replacing=app.drawing=false;
-            if (count<plan.spaces.count && stairConnection(plan,app.level-1))
-                notify(action==CopyFloor ? "Floor copied to the top. Stairs connected." : "New floor added. Stairs line up with the floor below.");
-            else {
-                bool occupied=false;
-                for (int i=0;i<plan.spaces.count;++i) if (plan.spaces[i].floor==app.level-1) {occupied=true;break;}
-                if (occupied && alignStairs(plan,app.level-1)) notify("Added stairs on both floors. Your other spaces stayed in place.");
-                else if (occupied) notify("No clear space for stairs. Leave room on the floor below.",true);
-            }
-            break;
-        }
         case AddStairs:
             if (!alignStairs(plan,app.level-1)) {
                 notify("Leave a clear area in the same place on both floors for the stairs.",true);return;

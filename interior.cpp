@@ -460,9 +460,7 @@ void furnishModel(const Space &room,double height) {
             block(w*.5-.88,2.95,1.55,1.76,1.71,.31,0x4b6161,.24);
             block(w*.5-.86,4.47,1.58,1.72,.29,1.88,0x4b6161,.12);
             plant(.85,d-1.03,.04,.65);break;
-        case Balcony:
-            block(0,d-.16,.7,w,.14,1.65,0xa1c4c1);
-            block(0,d-.19,2.35,w,.19,.11,steel);
+        case Balcony: case Terrace:
             if (w>4) {plant(1,d*.56,.03,.71);plant(w-1,d*.56,.03,.82);}
             break;
         case Utility:

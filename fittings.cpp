@@ -20,13 +20,13 @@ unsigned floorMaterial(const Space &s) {
     if (s.kind==Parking) return 0xc9cfce;
     if (s.kind==Garden) return 0x9ec17f;
     if (s.kind==Kitchen || s.kind==Bath) return materials[s.decor.palette].tiles;
-    if (s.kind==Balcony || s.kind==Utility) return 0xe1dfd3;
+    if (deck(s.kind) || s.kind==Utility) return 0xe1dfd3;
     return 0xedd5b0;
 }
 
 bool tiledFloor(Kind kind, Flooring floor) {
     if (floor!=StandardFloor) return floor!=LightOak && floor!=DarkOak;
-    return kind==Kitchen || kind==Bath || kind==Parking || kind==Utility || kind==Balcony;
+    return kind==Kitchen || kind==Bath || kind==Parking || kind==Utility || deck(kind);
 }
 
 static constexpr Choice kitchens[]={

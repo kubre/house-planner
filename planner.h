@@ -24,7 +24,7 @@ enum Action {
     TouchPage, TouchKey, TouchBack, ChooseTouchRoom, SelectTouchEdge, TouchFloor, TouchView,
     FurnishRoom, LeaveRoom, RoomPlan, RoomModel, RoomCategory, ChooseConfiguration,
     ChooseToilet, ChoosePalette, ChooseFlooring, ChoosePaint, NextRoom, EnlargeRoom,
-    BrowseFloors, FloorPage, CloseFloors
+    BrowseFloors, FloorPage, CloseFloors, RoofTerrace
 };
 
 enum Step { Land, Rooms, Margins };
@@ -127,6 +127,7 @@ struct Editor {
     HomeOptions options;
     int ideaLevel, ideaSelected, alternativeCount, activeLayout, repairLayout;
     bool ideaValid, ideaSwap, upperLayouts, trialLand, floorOptions, addingRoom;
+    bool individualFloors;
     LayoutChange groundChange;
     int sampleGround;
     bool sampleFits;

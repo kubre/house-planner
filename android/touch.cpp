@@ -221,6 +221,18 @@ static void ideaTools(Rect r) {
         tile({r.x,bottom(r)-44,r.w,42},Cancel,0,"Return to the plot");
         return;
     }
+    if (app.individualFloors) {
+        toolName(r,"Edit by floor");
+        double y=r.y+36;
+        tile(cell({r.x,y,r.w,47},0,2),TouchPage,FloorsPage,"Floors",false,FloorIcon);
+        tile(cell({r.x,y,r.w,47},1,2),TouchPage,AddPage,"Add room",false,AddIcon,true);
+        y+=55;
+        tile(cell({r.x,y,r.w,47},0,2),NewFloor,0,"Add floor",false,AddIcon);
+        tile(cell({r.x,y,r.w,47},1,2),CopyFloor,0,"Copy floor",false,CopyIcon);
+        y+=55;
+        tile({r.x,y,r.w,47},RoofTerrace,0,"Add roof terrace",false,FloorIcon);
+        return;
+    }
     const HomeOptions &o=app.options;
     double y=r.y;
     label("Bedrooms",r.x,y+19,13,ink,true);
@@ -250,8 +262,8 @@ static void roomChoices(Rect r, Page page) {
     toolName(r,title,true);
     if (page==SplitPage) tile({right(r)-151,r.y,105,33},ChangeDivision,0,"Turn split",false,RotateIcon);
     else if (app.anchored) tile({right(r)-155,r.y,112,34},TouchPage,AddPage,"Find space");
-    const Kind ground[]={Garden,Parking,Hall,Stairs,Bedroom,Kitchen,Bath,Dining,Office,Balcony,Utility,Passage,Custom};
-    const Kind upstairs[]={Bedroom,Hall,Kitchen,Bath,Stairs,Dining,Office,Balcony,Utility,Passage,Custom,Garden,Parking};
+    const Kind ground[]={Garden,Parking,Hall,Stairs,Bedroom,Kitchen,Bath,Dining,Office,Balcony,Utility,Passage,Terrace,Custom};
+    const Kind upstairs[]={Bedroom,Hall,Kitchen,Bath,Stairs,Dining,Office,Balcony,Utility,Passage,Terrace,Custom,Garden,Parking};
     const auto &order=upper ? upstairs : ground;
     double y=r.y+39;
     int n=0;
@@ -399,10 +411,13 @@ static void floorsTools(Rect r) {
         tile(cell({r.x,y,r.w,38},0,3),start>0 ? TouchFloor : None,-10,"Previous");
         tile(cell({r.x,y,r.w,38},1,3),BrowseFloors,trial ? PreviewFloor : ChangeFloor,"All floors");
         tile(cell({r.x,y,r.w,38},2,3),start+10<plan.floors ? TouchFloor : None,10,"Next");
-    } else if (trial) label("Choose a floor count, including ground.",r.x,y+18,13,muted,false,0,r.w);
-    else label("A new floor keeps the stairs in place.",r.x,y+18,13,muted,false,0,r.w);
+    } else if (trial && !app.individualFloors) {
+        tile(cell({r.x,y,r.w,39},0,3),NewFloor,0,"Add",false,AddIcon);
+        tile(cell({r.x,y,r.w,39},1,3),CopyFloor,0,"Copy",false,CopyIcon);
+        tile(cell({r.x,y,r.w,39},2,3),RoofTerrace,0,"Terrace");
+    } else tile({r.x,y,r.w,39},RoofTerrace,0,"Add roof terrace",false,FloorIcon);
     y+=46;
-    if (trial) {
+    if (trial && !app.individualFloors) {
         int first=app.options.ground==LivingRooms ? 1 : 2;
         for (int i=0;i<4;++i) {
             int count=i ? first+i-1 : 0;
@@ -412,7 +427,7 @@ static void floorsTools(Rect r) {
     } else {
         tile(cell({r.x,y,r.w,44},0,3),NewFloor,0,"Add",false,AddIcon,true);
         tile(cell({r.x,y,r.w,44},1,3),CopyFloor,0,"Copy",false,CopyIcon);
-        tile(cell({r.x,y,r.w,44},2,3),plan.floors>1 ? DeleteFloor : None,0,"Delete",false,TrashIcon);
+        tile(cell({r.x,y,r.w,44},2,3),trial ? RoofTerrace : plan.floors>1 ? DeleteFloor : None,0,trial ? "Terrace" : "Delete",false,trial ? NoIcon : TrashIcon);
     }
 }
 
@@ -802,7 +817,7 @@ static void tap(Target control) {
         execute(action,value);
         return;
     }
-    if (action==PreviewFloor || action==ChangeFloor || action==NewFloor || action==CopyFloor || action==SetFloorCount ||
+    if (action==PreviewFloor || action==ChangeFloor || action==NewFloor || action==CopyFloor || action==RoofTerrace || action==SetFloorCount ||
         action==UseHome || action==Cancel || action==SelectPlan || action==BlankPlan || action==StartHome ||
         action==SelectBoundary || action==SelectStairs || action==HouseIdeas || action==CheckPlan) phone.page=AutomaticPage;
     execute(action,value);

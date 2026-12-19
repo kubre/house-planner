@@ -377,6 +377,7 @@ static void wallPart(double x, double length, double height, bool window, Color 
 
 static void walls(const Plan &plan, const Space &s, double z, const Opening *entry) {
     if (s.kind==Garden || s.kind==Parking) return;
+    if (deck(s.kind)) {terraceRail(plan,s,z);return;}
     Color paint=wallPaint(s);
     Rect r=s.bounds;
     for (int side=0;side<4;++side) {
@@ -399,7 +400,7 @@ static void walls(const Plan &plan, const Space &s, double z, const Opening *ent
             if (fabs(edge)>epsilon) continue;
             Opening door=opening(s,other);
             if (!door.width) continue;
-            if (other.kind!=Garden && other.kind!=Parking && other.kind!=Balcony) interior=true;
+            if (enclosed(other.kind)) interior=true;
             if (!linked(plan,s.id,other.id)) continue;
             double center=(door.center.x-scene.x)*scene.u+(door.center.y-scene.y)*scene.v;
             gaps.resize(count+1);widths.resize(count+1);
@@ -414,21 +415,15 @@ static void walls(const Plan &plan, const Space &s, double z, const Opening *ent
             double direction=scene.cosine*scene.u-scene.sine*scene.v;
             height=direction>.6 ? 7.98 : direction>.01 ? 3.85 : .54;
         }
-        if (s.kind==Balcony) height=.68;
         bool glazing=!interior && (s.kind==Bedroom || s.kind==Hall || (s.kind==Kitchen && side!=roomTurn(s)) || s.kind==Office || s.kind==Dining);
         double x=0;
         if (scene.perspective) {
-            if (s.kind==Balcony && interior) continue;
             for (int i=0;i<count;++i) {
-                if (s.kind==Balcony) block(x,-.06,0,gaps[i]-x,.12,3,0xa0babe);
-                else {
-                    interiorWall(x,gaps[i]-x,false,paint);
-                    doorFrame(gaps[i],widths[i],paint);
-                }
+                interiorWall(x,gaps[i]-x,false,paint);
+                doorFrame(gaps[i],widths[i],paint);
                 x=gaps[i]+widths[i];
             }
-            if (s.kind==Balcony) block(x,-.06,0,length-x,.12,3,0xa0babe);
-            else interiorWall(x,length-x,glazing && !count,paint);
+            interiorWall(x,length-x,glazing && !count,paint);
             continue;
         }
         for (int i=0;i<count;++i) {
@@ -517,9 +512,9 @@ static void drawExterior(const Plan &plan, int highest, Rect roof, double roofHe
     int entry=frontEntry(plan,door);
     for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
-        if (s.kind!=Garden && s.kind!=Parking && s.kind!=Balcony) continue;
+        if (enclosed(s.kind)) continue;
         scene.space=s.id;
-        double z=storeyHeight*s.floor;
+        double z=storeyHeight*s.floor+(s.floor ? .19 : 0);
         floorSurface(s,z,s.floor>0);
         furnishModel(s,z+(s.floor ? .015 : .205));
     }

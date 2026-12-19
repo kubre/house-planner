@@ -337,9 +337,8 @@ void drawContents(Kind kind, Rect r, double scale, int turns, Decor decor) {
         for (double x=.66;x<w;x+=.84) line(x,0,x,h,0xb4936e,.031,.26);
         if (kind==Hall && w>=8-epsilon && h>=10-epsilon) lounge(w,h);
         if (kind==Bedroom && w>=7-epsilon && h>=8-epsilon) bed(w,h);
-        if (kind==Balcony) {
-            for (double x=0;x<w;x+=.72) line(x,h-.33,x,h,slate,.1);
-            plant(1.5,h*.5,1.18); plant(w-1.6,h*.5,1.21);
+        if (deck(kind) && w>4) {
+            plant(1,h*.56,.71); plant(w-1,h*.56,.82);
         }
         if (kind==Dining && w>=6-epsilon && h>=6-epsilon) {
             double length=fmin(w-1.2,6.9),cx=w/2,cy=h*.46;

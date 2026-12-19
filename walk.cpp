@@ -101,8 +101,8 @@ static bool walkStep(const Plan &plan, Point p) {
     int next=roomAt(plan,view.level,p);
     if (next<0 && view.level) return false;
     if (next!=from) {
-        bool outside=from<0 || plan.spaces[from].kind==Garden || plan.spaces[from].kind==Parking;
-        bool lawn=next<0 || plan.spaces[next].kind==Garden || plan.spaces[next].kind==Parking;
+        bool outside=from<0 || !enclosed(plan.spaces[from].kind);
+        bool lawn=next<0 || !enclosed(plan.spaces[next].kind);
         if (!outside || !lawn) {
             if (from>=0 && next>=0) {
                 const Space &a=plan.spaces[from],&b=plan.spaces[next];
