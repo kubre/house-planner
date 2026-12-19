@@ -556,6 +556,7 @@ static void walkTools(double width,double height) {
     commandButton({width-130,3,53,43},WalkStart,FitIcon,nullptr);
     commandButton({width-75,5,68,39},ExitWalk,CloseIcon,"Exit",false,true);
     tile({9,58,99,41},WalkCamera,0,view.follow ? "Eyes" : "Person",view.follow,view.follow ? EyeIcon : CubeIcon);
+    lightButton({9,104,99,41});
     if (view.map) {
         double size=limit(width*.4,138,190);
         if (height<480) size=133;
@@ -682,6 +683,7 @@ static void drawPhoneWorkspace(double width,double height) {
         label("Try a different shape or fewer rooms.",midX(view),midY(view)+17,14,muted,false,.5,view.w-20);
     } else if (app.model) {
         drawModel(design(),level(),app.modelView);
+        lightButton({view.x+8,view.y+7,91,41});
     } else {
         drawPlan();
         if (app.anchored) {

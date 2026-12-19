@@ -159,7 +159,7 @@ void startWalk(int level, int id) {
         }
     }
     if (!placed) {notify("No standing room. Move a piece or choose another room.",true);return;}
-    view.active=true;
+    view.active=true;view.moving=false;
     view.map=map;
     view.held=0;view.turning=false;view.moved=false;
     app.mouse={-1,-1};
@@ -288,7 +288,7 @@ static bool climbStairs(double seconds) {
         const Space &arrival=direction>0 ? upper : lower;
         view.level=arrival.floor;view.room=arrival.id;
         view.trip={};
-        view.motion=0;
+        view.motion=0;view.moving=false;
         prepareWalk(plan);
         faceDoorway(plan,arrival);
         return false;
@@ -352,7 +352,9 @@ bool advanceWalk(double seconds, double forward, double across, double turn) {
         view.motion=limit(view.motion+(view.stride!=previous ? 8 : -7)*seconds,0,1);
         if (before!=view.motion) app.dirty=true;
     }
-    return forward || across || turn || view.approaching || (view.follow && view.motion>0);
+    bool moving=forward || across || turn || view.approaching || (view.follow && view.motion>0);
+    if (view.moving!=moving) {view.moving=moving;app.dirty=true;}
+    return moving;
 }
 
 int connectingStair(const Plan &plan, int direction) {
@@ -517,6 +519,7 @@ void drawWalk(double width, double height) {
         label("Cannot draw this view. Try a smaller window.",midX(frame),midY(frame),16,ink,true,.5);
     }
     commandBar(width,"Walk");
+    lightButton({14,frame.y+14,92,34});
     int room=findSpace(plan,view.room);
     double w=fmin(88,(width-643)/plan.floors);
     if (w<62 || plan.floors>7) floorNavigation({247,7,275,32},VisitFloor,view.level,plan.floors);

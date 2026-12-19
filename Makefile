@@ -1,6 +1,6 @@
 SOURCES = main.cpp plan.cpp access.cpp arrangement.cpp house_layout.cpp model.cpp interior.cpp exterior.cpp walk.cpp rooms.cpp storage.cpp export.cpp drawing.cpp furniture.cpp controls.cpp floor_plan.cpp land.cpp site.cpp interface.cpp review.cpp
-SOURCES += fittings.cpp room_design.cpp floors.cpp furnishings.cpp catalogue_models.cpp furniture_edit.cpp person.cpp walk_path.cpp stairs.cpp
-HEADERS = plan.h drawing.h planner.h model.h fittings.h records.h
+SOURCES += fittings.cpp room_design.cpp floors.cpp furnishings.cpp catalogue_models.cpp furniture_edit.cpp person.cpp walk_path.cpp stairs.cpp lighting.cpp
+HEADERS = plan.h drawing.h planner.h model.h fittings.h records.h rendering.h
 CXXFLAGS = -std=c++17 -Wall -Wextra -Wpedantic -fno-rtti -fno-exceptions -O2
 SDK = build/mac
 INCLUDES = -I$(SDK)/include -I$(SDK)/include/cairo

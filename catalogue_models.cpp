@@ -19,7 +19,10 @@ static void lamp(double x,double y,double z,double height,double radius,Color me
     cylinder(x,y,z,radius*.62,.081,metal);
     cylinder(x,y,z+.07,.047,height-.07,metal);
     cylinder(x,y,z+height,.12,.19,metal);
+    pointLight(x,y,z+height+.5,1);
+    surfaceFinish(LightSurface);
     cylinder(x,y,z+height+.07,radius,.83,0xffedc4);
+    surfaceFinish(PlainSurface);
     cylinder(x,y,z+height+.081,radius+.008,.032,brass);
     cylinder(x,y,z+height+.876,radius+.008,.032,brass);
     cylinder(x,y,z+height+.912,radius*.89,.014,0xfff8df);
@@ -37,6 +40,7 @@ static void bed(double w,double d,const Materials &m) {
         block(.14+i*width,.298,1.14,width-.032,.19,2.31,m.textile,.085);
         ellipsoid(.14+(i+.5)*width,.501,2.71,.045,.025,.045,m.accent,8);
     }
+    surfaceFinish(FabricSurface);
     block(.064,.445,1.02,w-.128,d-.536,.72,white,.2);
     for (int i=0;i<pillows;++i) {
         double width=(w-.34)/pillows,x=.17+(i+.5)*width;
@@ -52,6 +56,7 @@ static void bed(double w,double d,const Materials &m) {
         block(x,end-1.66,1.22,.019,1.24,.81,m.accent);
         block(.024,end-1.54+i*.94,2.092,w-.048,.039,.008,white);
     }
+    surfaceFinish(PlainSurface);
 }
 
 static void sofa(double w,double d,const Materials &m) {
@@ -84,7 +89,9 @@ static void cabinet(double w,double d,Article article,const Materials &m) {
     int rows=article==Nightstand ? 2 : article==Chest ? 4 : shelf ? 5 : 1;
     shadow(.04,.05,0,w-.08,d-.1,.29);
     block(.07,.064,.01,w-.14,d-.16,.29,walnut,.041);
+    surfaceFinish(TimberSurface);
     block(.016,.015,.26,w-.032,d-.156,h-.32,m.cabinet,.038);
+    surfaceFinish(PlainSurface);
     block(.004,.01,h-.082,w-.008,d-.032,.09,m.cabinet,.021);
     double step=(h-.44)/rows;
     const Color covers[]={0xaf7259,0x688b86,0xd5b583,0x496376,0xefe8cd,0x995e57,0x4b6165};

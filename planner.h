@@ -27,13 +27,14 @@ enum Action {
     BrowseFloors, FloorPage, CloseFloors, RoofTerrace,
     AddFurniture, SelectCollection, ShowCollections, PlaceFurniture, SwapFurniture, TurnFurniture,
     CopyFurniture, RemoveFurniture, FinishFurniture, ClearFurniture, CloseCatalogue, DeselectFurniture,
-    ClearDoorway, WalkCamera
+    ClearDoorway, WalkCamera, ChangeLight
 };
 
 enum Step { Land, Rooms, Margins };
 enum FileType { NoFile, Picture, Document, Editable, ModelImage };
 enum LayoutChange { SameLayout, StairsAdded, ChangedLayout };
 enum ModelView { FloorCutaway, FloorStack, HouseExterior };
+enum LightMode { Daylight, Sunset, Night, lightCount };
 
 enum Field {
     NoField, Area, Width, Depth, Front, Back, Left, Right, CutWidth, CutDepth,
@@ -71,7 +72,7 @@ struct StairTrip {
 
 struct WalkView {
     bool active, map, turning, moved, approaching;
-    bool follow;
+    bool follow,moving;
     int level, room, held;
     Point position, start, angle, destination;
     double yaw, pitch, height;
@@ -161,6 +162,7 @@ struct Editor {
     double azimuth,elevation,modelZoom;
     Point modelOffset,initialAngle;
     ModelView modelView;
+    LightMode light;
     PlanReview review;
     int concern;
     int comparedPlan, comparisonFloor;
@@ -192,6 +194,7 @@ void target(Rect r, Action action, int value=0, const char *tip=nullptr);
 void button(Rect r, Action action, int value, Icon glyph, const char *title,
             bool active=false, bool solid=false, bool framed=false, const char *tip=nullptr);
 void commandBar(double width, const char *mode);
+void lightButton(Rect area);
 void commandButton(Rect r, Action action, Icon glyph, const char *title, bool active=false, bool primary=false, const char *tip=nullptr);
 void render(int width, int height);
 void drawPlan();

@@ -1,0 +1,203 @@
+#include "rendering.h"
+
+struct Position {
+    float x,y,z;
+};
+
+struct Light {
+    int red,green,blue,glow;
+};
+
+static float clamp(float x) { return x<0 ? 0 : x>1 ? 1 : x; }
+static float smaller(float a,float b) { return a<b ? a : b; }
+
+static Position location(const Scene &s,float u,float v,float depth) {
+    if (s.perspective) {
+        float z=1/depth;
+        float across=u*z,along=(s.run-v*s.rise)*z;
+        return {(float)(s.centerX+across*s.cosine+along*s.sine),
+                (float)(s.centerY+across*s.sine-along*s.cosine),
+                (float)(s.centerZ+(s.rise-v*s.run)*z)};
+    }
+    float along=v*s.rise+depth*s.run;
+    return {(float)(s.centerX+u*s.cosine+along*s.sine),
+            (float)(s.centerY+along*s.cosine-u*s.sine),
+            (float)(s.centerZ+depth*s.rise-v*s.run)};
+}
+
+static Light roomLight(const Scene &s,const RoomLight &room,Position p) {
+    float x=p.x-room.x,y=p.y-room.y,z=p.z-room.base;
+    float cx=x-room.width*.5f,cy=y-room.depth*.5f;
+    float side=smaller(x,room.width-x),end=smaller(y,room.depth-y);
+    float near=smaller(side,end);
+    float edge=clamp(1.1f-z*.8f)*clamp(1.15f-near*1.55f);
+    float corner=clamp(1.1f-fabsf(side)*.58f)*clamp(1.1f-fabsf(end)*.58f);
+    float daylight=0,beam=0;
+    if (s.light!=Night) {
+        for (int i=0;i<4;++i) {
+            float width=room.windows[i];
+            if (!width) continue;
+            float along=i==0 ? x-room.width*.5f : i==1 ? y-room.depth*.5f : i==2 ? -cx : -cy;
+            float into=i==0 ? y : i==1 ? room.width-x : i==2 ? room.depth-y : x;
+            float excess=fabsf(along)-width;
+            if (excess<0) excess=0;
+            float vertical=z-5.3f;
+            daylight+=1/(1+.041f*(excess*excess+into*into)+.022f*vertical*vertical);
+            if (i>1 || into<0) continue;
+            float rise=i==0 ? .99f : 1.33f;
+            float level=z+into*rise*(s.light==Sunset ? .42f : 1);
+            float offset=along+into*(i==0 ? .38f : -.61f);
+            float margin=smaller(width-fabsf(offset),smaller(level-3,7.87f-level));
+            float amount=clamp(margin*4.2f+.42f);
+            amount*=.34f+.66f*clamp((fabsf(offset)-.029f)*6.8f);
+            amount*=.54f+.46f*clamp((fabsf(level-6.56f)-.018f)*7.4f);
+            if (amount>beam) beam=amount;
+        }
+    }
+    float top=9.45f-z;
+    float ceiling=1/(1+.019f*(cx*cx+cy*cy)+.009f*top*top);
+    float lamp=0;
+    for (int i=0;i<room.count;++i) {
+        const LightSource &light=s.lamps[room.firstLamp+i];
+        float a=light.x-p.x,b=light.y-p.y,c=light.z-p.z;
+        float d=a*a+b*b+c*c;
+        lamp+=light.power/(1+.17f*d);
+    }
+    float shadow=1-.16f*edge-.082f*corner;
+    if (s.light==Daylight) {
+        float base=(.768f+.142f*ceiling+.119f*daylight)*shadow;
+        float warm=.084f*lamp+.199f*beam;
+        return {(int)(256*(base+warm)),(int)(256*(base+.86f*warm)),(int)(256*(base+.53f*warm+.016f)),(int)(beam*11+lamp*4)};
+    }
+    if (s.light==Sunset) {
+        float base=(.59f+.187f*ceiling+.094f*daylight)*shadow;
+        float warm=.259f*lamp+.392f*beam+.12f*daylight;
+        return {(int)(256*(base+warm+.083f)),(int)(256*(base+.57f*warm)),(int)(256*(base+.29f*warm-.014f)),(int)(beam*16+lamp*8)};
+    }
+    float base=(.303f+.26f*ceiling)*shadow;
+    float warm=.648f*lamp+.307f*ceiling;
+    return {(int)(256*(base+warm)),(int)(256*(base+.647f*warm+.024f)),(int)(256*(base+.302f*warm+.115f)),(int)(lamp*14+ceiling*4)};
+}
+
+static unsigned hashPoint(int a,int b) {
+    unsigned x=(unsigned)a*0x6c8e9cf5u+(unsigned)b*0xba369649u;
+    x^=x>>15;x*=0x85ebca6bu;
+    return x^(x>>13);
+}
+
+static int variation(unsigned finish,Position pos) {
+    if (finish==PlainSurface) return 0;
+    if (finish==GrassSurface || finish==FabricSurface) {
+        int u=(int)((pos.x+pos.z)*62),v=(int)((pos.y-pos.z)*62);
+        return ((int)(hashPoint(u,v)&31)-16)/(finish==GrassSurface ? 2 : 4);
+    }
+    if (finish==OakSurface || finish==TimberSurface) {
+        float along=finish==OakSurface ? pos.y : pos.z;
+        float across=finish==OakSurface ? pos.x : pos.x+pos.y;
+        int board=(int)(across*1.33333f);
+        unsigned seed=hashPoint(board,(int)((along+8.3f-(board%3)*2.6f)/8.3f));
+        int turn=(int)(along*54)+(int)(seed&255);
+        int wave=abs((turn&127)-64)+abs(((turn/3)&127)-64);
+        int u=(int)(across*99+wave*.051f);
+        int grain=(int)(hashPoint(u,(int)(along*2))&15)-8;
+        grain+=(int)(hashPoint(u,board)&15)-8;
+        return grain/2+(int)((seed>>6)&15)-7;
+    }
+    if (finish==StoneSurface || finish==ChipSurface) {
+        int x=(int)(pos.x*71),y=(int)(pos.y*71);
+        unsigned v=hashPoint(x/4,y/4);
+        if (finish==ChipSurface && (v&15)<2 && (x&3)!=0 && (y&3)!=0)
+            return (v&16) ? -66 : 33;
+        return (int)(hashPoint(x,y)&7)-4;
+    }
+    return 0;
+}
+
+struct ColourCurve {
+    unsigned char values[1024];
+};
+
+static constexpr ColourCurve responseCurve() {
+    ColourCurve result={};
+    for (int i=0;i<1024;++i) {
+        int extra=i-198;
+        int tone=extra<=0 ? i : 198+(extra*66)/(extra+58);
+        result.values[i]=tone>254 ? 254 : tone;
+    }
+    return result;
+}
+
+static int channel(int value) {
+    static constexpr ColourCurve curve=responseCurve();
+    return curve.values[value<0 ? 0 : value>1023 ? 1023 : value];
+}
+
+static float occlusion(float before,float after) {
+    if (before<-.6f || after<-.6f) return 0;
+    float slope=before+after;
+    if (slope<.026f) return 0;
+    return clamp(3.1f*slope)*clamp(1.22f-.39f*slope);
+}
+
+static int contactShade(const Scene &s,const Sample *pixel,int x,int y) {
+    float depth=pixel->depth;
+    float scale=s.perspective ? s.scale*depth : s.scale;
+    int span=(int)(scale*.14f);
+    if (span<2) return 0;
+    if (span>19) span=19;
+    if (x<span || y<span || x>=s.width-span || y>=s.height-span) return 0;
+    float factor=s.perspective ? 1/(depth*depth) : 1;
+    auto weight=[&](int offset) {
+        return occlusion((pixel[offset].depth-depth)*factor,(pixel[-offset].depth-depth)*factor);
+    };
+    float wide=weight(span)+weight(span*s.width);
+    int step=span/2;
+    float close=weight(step*(s.width+1))+weight(step*(s.width-1));
+    return (int)(9.3f*wide+10.6f*close);
+}
+
+static unsigned litPixel(unsigned rgb,const Light &light,int detail) {
+    int r=rgb>>16&255,g=rgb>>8&255,b=rgb&255;
+    int red=channel(((r*light.red)>>8)+detail+light.glow);
+    int green=channel(((g*light.green)>>8)+detail+light.glow*3/4);
+    int blue=channel(((b*light.blue)>>8)+detail+light.glow/2);
+    return 0xff000000u|(red<<16)|(green<<8)|blue;
+}
+
+void illuminate(const Scene &s) {
+    Light outer=s.light==Daylight ? Light{258,258,256,0} : s.light==Sunset ? Light{248,195,166,3} : Light{70,90,127,1};
+    Light glass=s.light==Daylight ? Light{261,266,269,1} : s.light==Sunset ? Light{310,234,191,18} : Light{354,231,109,38};
+    if (s.zones.count && s.light==Night) glass={89,112,142,2};
+    float delta=1/s.scale;
+    for (int y=0;y<s.height;++y) {
+        unsigned *out=s.image+y*s.stride;
+        const Sample *row=s.samples+y*s.width;
+        float v=(y+.5f-s.offsetY)*delta;
+        int last=0,previous=0;
+        Light shade=outer;
+        for (int x=0;x<s.width;++x) {
+            Sample pixel=row[x];
+            if (pixel.depth<-1e7f) continue;
+            int zone=pixel.space<0 ? 1 : pixel.space;
+            unsigned finish=out[x]>>24;
+            if (finish==LightSurface) {
+                out[x]=litPixel(out[x],{313,291,239,17},0);
+                continue;
+            }
+            if (finish==GlassSurface) {
+                out[x]=litPixel(out[x],glass,0);
+                continue;
+            }
+            bool calculate=x>=last || zone!=previous;
+            Position p={};
+            if (calculate || finish) p=location(s,(x+.5f-s.offsetX)*delta,v,pixel.depth);
+            if (calculate) {
+                shade=zone && zone<=s.zones.count && s.zones[zone-1].enclosed ? roomLight(s,s.zones[zone-1],p) : outer;
+                int dark=contactShade(s,row+x,x,y);
+                shade.red-=dark;shade.green-=dark;shade.blue-=dark;
+                previous=zone;last=x+4;
+            }
+            out[x]=litPixel(out[x],shade,variation(finish,p));
+        }
+    }
+}

@@ -1631,6 +1631,11 @@ static void extendBuilding(Action action) {
 
 void execute(Action action, int value) {
     if ((app.floorPicker || action==BrowseFloors) && handleFloorPicker(action,value)) return;
+    if (action==ChangeLight) {
+        app.light=(LightMode)((app.light+1)%lightCount);
+        app.dirty=true;
+        return;
+    }
     if (app.walk.active) {walkCommand(action,value);return;}
     if (app.room.id || action==FurnishRoom) {
         roomAction(action,value);

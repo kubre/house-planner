@@ -84,16 +84,23 @@ void roomDetails(const Space &room, bool upward) {
     for (int i=0;i<lamps;++i) for (int j=0;j<rows;++j) {
         double x=w*(i+.5)/lamps,y=d*(j+.5)/rows;
         block(x-.26,y-.26,ceiling-.04,.52,.52,.041,0xece3cd);
+        surfaceFinish(LightSurface);
         block(x-.21,y-.21,ceiling-.052,.42,.42,.012,0xffffee);
+        surfaceFinish(PlainSurface);
     }
     if (room.kind==Dining || room.kind==Hall) {
         double x=w*.5,y=d*.46;
         cylinder(x,y,7.79,.038,ceiling-7.79,frame);
+        pointLight(x,y,7.17,1.42);
+        surfaceFinish(LightSurface);
         cylinder(x,y,7.14,.84,.68,0xe8b778);
+        surfaceFinish(PlainSurface);
         for (int i=0;i<18;++i) {
             double a=i*2*pi/18;
             cylinder(x+.84*cos(a),y+.84*sin(a),7.14,.026,.67,0xc48a53);
         }
+        surfaceFinish(LightSurface);
         ellipsoid(x,y,7.14,.81,.81,.12,0xfff0c1,12);
+        surfaceFinish(PlainSurface);
     }
 }

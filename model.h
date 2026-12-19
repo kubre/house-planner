@@ -3,6 +3,12 @@
 #include "drawing.h"
 #include "fittings.h"
 
+enum SurfaceFinish : unsigned {
+    PlainSurface, OakSurface, StoneSurface, ChipSurface, FabricSurface, TimberSurface,
+    LightSurface, GlassSurface, GrassSurface
+};
+void surfaceFinish(SurfaceFinish finish);
+void pointLight(double x,double y,double z,double power);
 void block(double x, double y, double z, double w, double d, double h, Color material, double radius=0);
 void ellipsoid(double x, double y, double z, double rx, double ry, double rz, Color material, int sides=10);
 void cylinder(double x, double y, double z, double radius, double height, Color material);

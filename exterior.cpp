@@ -20,10 +20,12 @@ static void glazing(double x, double width, double sill, double height, bool sha
     double pane=width/count;
     for (int i=0;i<count;++i) {
         double a=x+pane*i+.064,w=pane-.128;
+        surfaceFinish(GlassSurface);
         block(a,-.235,sill,w,.08,height,0x8eafb5);
         block(a,-.246,sill+height*.46,w,.05,height*.54,0xb5d4d7);
         block(a,-.25,top-height*.097,w,.04,height*.097,0x72979e);
         block(a+.11,-.254,sill,.09,.04,height*.88,0xc8e0dc);
+        surfaceFinish(PlainSurface);
     }
     block(x-.23,-.37,sill-.17,width+.46,.4,.15,0xc3bfae);
     if (shade) {

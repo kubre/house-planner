@@ -1,0 +1,49 @@
+#pragma once
+
+#include "planner.h"
+#include "model.h"
+
+struct Vertex {
+    double x,y,z;
+};
+
+struct Sample {
+    float depth;
+    int space;
+};
+
+struct LightSource {
+    float x,y,z,power;
+};
+
+struct RoomLight {
+    int id;
+    float x,y,width,depth,base;
+    float windows[4];
+    int firstLamp,count;
+    bool enclosed;
+};
+
+struct Scene {
+    Sample *samples;
+    unsigned *image;
+    int left,top,width,height,stride;
+    int space;
+    bool editing;
+    double ratioX,ratioY;
+    double sine,cosine,rise,run;
+    double centerX,centerY,centerZ;
+    double scale,offsetX,offsetY;
+    double x,y,z,u,v;
+    bool perspective;
+    bool following;
+    bool shaft;
+    Vertex aperture[4];
+    double eyeX,eyeY;
+    unsigned finish;
+    Records<RoomLight> zones;
+    Records<LightSource> lamps;
+    LightMode light;
+};
+
+void illuminate(const Scene &scene);

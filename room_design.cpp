@@ -481,6 +481,8 @@ void drawRoomEditor(double width,double height) {
             icon(ChevronIcon,0,0,pine,17);cairo_restore(pen);
         }
     }
+    if (!app.room.flat && app.room.proposal==Automatic && !app.blocked && app.room.obstruction<0 && app.messageUntil<=now())
+        lightButton({side+9,frame.y+8,app.touch ? 45. : 96.,app.touch ? 43. : 33.});
     if (app.room.proposal!=Automatic) {
         double w=fmin(frame.w-12,446);
         bool stack=w<390;

@@ -150,6 +150,23 @@ void icon(Icon type, double x, double y, Color c, double size) {
     double w = 1.85;
     auto segment = [=](double x1, double y1, double x2, double y2) { line(x1,y1,x2,y2,c,w); };
     switch(type) {
+        case SunIcon:
+            ring(12,12,5,c,w);
+            for (int i=0;i<8;++i) {
+                segment(12,1,12,4);
+                cairo_translate(pen,12,12);cairo_rotate(pen,pi*.25);cairo_translate(pen,-12,-12);
+            }
+            break;
+        case DuskIcon:
+            cairo_arc(pen,12,15,6,pi,2*pi);paint(c,w,1);
+            segment(2,15,22,15);segment(5,19,19,19);
+            segment(12,3,12,6);segment(3,6,5,8);segment(19,8,21,6);break;
+        case MoonIcon:
+            cairo_move_to(pen,15,3);
+            cairo_curve_to(pen,1,0,0,20,12,21);
+            cairo_curve_to(pen,17,21,20,18,21,15);
+            cairo_curve_to(pen,13,18,9,8,15,3);
+            paint(c,w,1);break;
         case RoadIcon:
             segment(3,20,8,4);segment(21,20,16,4);
             segment(12,18,12,21);segment(12,11,12,14);segment(12,4,12,7);break;

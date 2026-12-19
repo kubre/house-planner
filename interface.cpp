@@ -777,7 +777,15 @@ static void exteriorControls(const Plan &plan) {
     }
 }
 
+void lightButton(Rect area) {
+    const char *names[]={"Day","Sunset","Night"};
+    const Icon icons[]={SunIcon,DuskIcon,MoonIcon};
+    button(area,ChangeLight,0,icons[app.light],area.w>=80 ? names[app.light] : nullptr,
+           app.light!=Daylight,false,true,"Change the light");
+}
+
 static void cameraControls(double width, double height, double left, bool preview) {
+    lightButton({width-208,54,91,30});
     if (walkPlan().spaces.count) button({width-110,54,101,30},EnterWalk,0,EyeIcon,"Walk",false,true);
     double y=height-70;
     Rect turn={left+14,y,105,46};
