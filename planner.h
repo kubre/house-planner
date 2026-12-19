@@ -16,7 +16,7 @@ enum Action {
     AddHere, ToggleDoor, JoinRooms, SplitRoom, ChangeDivision, CloseSelection, Dismiss, FitToPlot,
     FollowLink, AddStairs, StartHome, ChooseLayout,
     CheckPlan, ReviewConcern, ApplyRepair, ReviewFloor, EditRoom,
-    ComparePlan, CompareFloor, ShowExterior
+    ComparePlan, CompareFloor, ShowExterior, ChooseFinish, ChooseRoof
 };
 
 enum Step { Land, Rooms, Margins };

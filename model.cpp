@@ -347,7 +347,58 @@ static void drawLevel(const Plan &plan, int level, double z) {
     scene.space=0;
 }
 
-static void drawExterior(const Plan &plan, int highest) {
+static void roofSection(Rect r, double peak, double slope, Finish finish) {
+    double y=r.y,end=bottom(r);
+    if (end-y<epsilon) return;
+    double z=.12+(peak-fabs(peak-y))*slope;
+    double top=.12+(peak-fabs(peak-end))*slope;
+    double rise=(top-z)/(end-y);
+    Color roof=roofColors[finish];
+    Color wall=wallColors[finish];
+    double x=r.x,last=right(r);
+    for (int side=0;side<2;++side) {
+        double a=side ? last : x,b=side ? end : y,h=side ? top : z;
+        double normal=side ? 1 : -1;
+        face(projected(a,y,0),projected(a,end,0),projected(a,end,top),projected(a,y,z),
+             shade(wall,illumination(normal,0,0)));
+        face(projected(x,b,0),projected(last,b,0),projected(last,b,h),projected(x,b,h),
+             shade(wall,illumination(0,normal,0)));
+    }
+    x-=.48;last+=.48;
+    if (y<peak) {y-=.48;z-=.48*rise;}
+    if (end>peak) {end+=.48;top+=.48*rise;}
+    Color trim=shade(roof,.65);
+    for (int side=0;side<2;++side) {
+        double a=side ? last : x,b=side ? end : y,h=side ? top : z;
+        face(projected(a,y,z),projected(a,end,top),projected(a,end,top+.19),projected(a,y,z+.19),trim);
+        face(projected(x,b,h),projected(last,b,h),projected(last,b,h+.19),projected(x,b,h+.19),trim);
+    }
+    double normal=1/hypot(1,rise);
+    Color panel=shade(roof,illumination(0,-rise*normal,normal));
+    face(projected(x,y,z+.19),projected(last,y,z+.19),projected(last,end,top+.19),projected(x,end,top+.19),panel);
+    double gap=fmax(1.35,6/scene.scale);
+    for (double a=ceil(x/gap)*gap;a<last;a+=gap) {
+        double b=fmin(last,a+.054);
+        face(projected(a,y,z+.205),projected(b,y,z+.26),projected(b,end,top+.26),
+             projected(a,end,top+.205),shade(panel,1.28));
+        face(projected(b,y,z+.26),projected(b+.06,y,z+.19),projected(b+.06,end,top+.19),
+             projected(b,end,top+.26),shade(panel,.72));
+    }
+    if (fabs(end-peak)<epsilon) block(x,peak-.11,top+.19,last-x,.22,.1,shade(roof,1.2));
+}
+
+static void drawRoof(Rect frame, Rect room, int level, Finish finish, double height) {
+    bool turn=frame.w<frame.h;
+    modelOrigin(frame,turn,storeyHeight*(level+1)+.2);
+    Rect local=turn ? Rect{room.y-frame.y,right(frame)-right(room),room.h,room.w} :
+                      Rect{room.x-frame.x,room.y-frame.y,room.w,room.h};
+    double peak=fmin(frame.w,frame.h)*.5;
+    double edge=bottom(local);
+    if (local.y<peak) roofSection({local.x,local.y,local.w,fmin(edge,peak)-local.y},peak,height/peak,finish);
+    if (edge>peak) roofSection({local.x,fmax(local.y,peak),local.w,edge-fmax(local.y,peak)},peak,height/peak,finish);
+}
+
+static void drawExterior(const Plan &plan, int highest, Rect roof, double roofHeight) {
     Opening door={};
     int entry=frontEntry(plan,door);
     for (int i=0;i<plan.count;++i) {
@@ -371,6 +422,7 @@ static void drawExterior(const Plan &plan, int highest) {
             surface(0,0,.02,r.w,r.h,0,.2);
         }
         exteriorRoom(plan,s,highest,s.id==entry ? &door : nullptr);
+        if (roofHeight && s.floor==highest && enclosed(s.kind)) drawRoof(roof,s.bounds,s.floor,plan.appearance.finish,roofHeight);
     }
     scene.space=0;
 }
@@ -425,17 +477,30 @@ bool drawModel(const Plan &plan, int level, ModelView mode) {
     double span=w*fabs(scene.cosine)+h*fabs(scene.sine);
     double recession=w*fabs(scene.sine)+h*fabs(scene.cosine);
     int highest=plan.floors-1;
+    Rect roof={};
+    double roofHeight=0;
     if (exterior) {
         highest=0;
-        for (int i=0;i<plan.count;++i)
-            if (plan.spaces[i].floor>highest) highest=plan.spaces[i].floor;
+        for (int i=0;i<plan.count;++i) {
+            const Space &s=plan.spaces[i];
+            if (s.floor<highest) continue;
+            if (s.floor>highest) {highest=s.floor;roof={};}
+            if (!plan.appearance.pitched || !enclosed(s.kind)) continue;
+            Rect r=s.bounds;
+            if (!roof.w) roof=r;
+            else {
+                double x=fmin(roof.x,r.x),y=fmin(roof.y,r.y);
+                roof={x,y,fmax(right(roof),right(r))-x,fmax(bottom(roof),bottom(r))-y};
+            }
+        }
+        roofHeight=fmin(6.2,fmin(roof.w,roof.h)*.19);
     }
     double step=exterior ? storeyHeight : all ? fmax(12,recession*scene.rise/scene.run*.84+5.5) : 0;
     double stack=step*highest;
-    double vertical=(recession+4)*scene.rise+(stack+(exterior ? 13 : 8))*scene.run;
+    double vertical=(recession+4)*scene.rise+(stack+(exterior ? 13+roofHeight : 8))*scene.run;
     scene.scale=fmin((view.w-86)*sx/(span+5),(view.h-177)*sy/vertical)*app.modelZoom;
     scene.centerX=midX(frame);scene.centerY=midY(frame);
-    scene.centerZ=stack*.5+(exterior ? 5 : visible ? 2.25 : 1.4);
+    scene.centerZ=(stack+roofHeight)*.5+(exterior ? 5 : visible ? 2.25 : 1.4);
     scene.offsetX=width*.5+app.modelOffset.x*sx;
     scene.offsetY=height*.5+app.modelOffset.y*sy;
     cairo_save(pen);clip(view);
@@ -466,7 +531,7 @@ bool drawModel(const Plan &plan, int level, ModelView mode) {
     scene.image=(unsigned *)cairo_image_surface_get_data(out)+top*scene.stride+left;
     for (int i=0;i<width*height;++i) scene.samples[i]={-1e8f,0};
     if (!visible) plotBase(plan,all || level==0);
-    if (exterior) drawExterior(plan,highest);
+    if (exterior) drawExterior(plan,highest,roof,roofHeight);
     else if (all) {
         for (int i=0;i<plan.floors;++i) drawLevel(plan,i,i*step);
     } else drawLevel(plan,level,0);

@@ -344,6 +344,7 @@ static bool tryHome(const Plan &source, HomeOptions options, Plan &result, Rect 
             if (fixed) next=source;
             else {
                 next.metric=source.metric;next.plot=source.plot;next.nextId=1;
+                next.appearance=source.appearance;
                 snprintf(next.name,sizeof(next.name),"%s",source.name);
             }
             next.mode=fixed ? Manual : FitToLand;

@@ -68,6 +68,12 @@ struct Link {
 
 enum GroundUse { GardenAndParking, ParkingOnly, GardenOnly, LivingRooms };
 enum ArrangementMode { Manual, FitToLand, KeepPositions };
+enum Finish { Ivory, Clay, Slate, finishCount };
+
+struct Appearance {
+    Finish finish;
+    bool pitched;
+};
 
 struct HomeOptions {
     GroundUse ground;
@@ -84,6 +90,7 @@ struct Plan {
     Link links[linkLimit];
     char name[80];
     ArrangementMode mode;
+    Appearance appearance;
     HomeOptions requirements;
 };
 

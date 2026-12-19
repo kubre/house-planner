@@ -107,6 +107,7 @@ static void writeTrial(FILE *file, const Plan &plan) {
                 plan.plot.width,(int)o.ground,o.bedrooms,o.dining,o.office,o.balcony,o.mirrored,o.variant);
     }
     if (plan.floors) writePlan(file,plan);
+    else fprintf(file,"Finish %d %d\n",(int)plan.appearance.finish,plan.appearance.pitched);
 }
 
 static bool readTrial(FILE *file, Plan &plan) {
@@ -124,6 +125,11 @@ static bool readTrial(FILE *file, Plan &plan) {
         plot.width=width;
         if (!changePlot(plan,plot)) return false;
         plan.metric=app.plan.metric;
+        int finish,pitched;
+        if (fscanf(file," Finish %d %d",&finish,&pitched)==2) {
+            if (finish<0 || finish>=finishCount) return false;
+            plan.appearance={(Finish)finish,bool(pitched)};
+        }
         snprintf(plan.name,sizeof(plan.name),"%s",app.plan.name);
     } else if (strcmp(state,"edited") || !readPlan(file,plan)) return false;
     plan.requirements={(GroundUse)ground,bedrooms,bool(dining),bool(office),bool(balcony),bool(mirror),variant};
@@ -712,7 +718,9 @@ static void suggest(Action action, int value) {
     app.ideaValid=useSample || (preserve && keepGroundFloor(site,o,layouts[o.variant])) || designHome(site,o,layouts[o.variant]);
     if (!app.ideaValid) {
         Plot plot=site.plot;
+        Appearance appearance=site.appearance;
         proposedHome={};
+        proposedHome.appearance=appearance;
         proposedHome.plot=plot;
         proposedHome.metric=app.plan.metric;
         snprintf(proposedHome.name,sizeof(proposedHome.name),"%s",app.plan.name);
@@ -898,6 +906,23 @@ void execute(Action action, int value) {
         return;
     }
     if (app.model) {
+        if (action==ChooseFinish || action==ChooseRoof) {
+            Plan &shown=app.menu==HouseIdeas ? proposedHome : plan;
+            Appearance next=shown.appearance;
+            if (action==ChooseRoof) next.pitched=value!=0;
+            else if (value>=0 && value<finishCount) next.finish=(Finish)value;
+            if (next.finish==shown.appearance.finish && next.pitched==shown.appearance.pitched) return;
+            if (app.menu==HouseIdeas) {
+                remember(drafts,shown);
+                shown.appearance=next;
+                for (Plan &alternative:layouts) alternative.appearance=next;
+            } else {
+                Plan before=plan;
+                plan.appearance=next;
+                commit(before);
+            }
+            return;
+        }
         if (action==TurnModel) {app.azimuth+=value*pi*.25;return;}
         if (action==ToggleLevels || action==ShowExterior) {
             ModelView mode=action==ShowExterior ? HouseExterior : FloorStack;

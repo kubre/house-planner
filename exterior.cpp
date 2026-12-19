@@ -1,6 +1,5 @@
 #include "model.h"
 
-static constexpr Color plaster=0xfff8e9;
 static constexpr Color slate=0x596865;
 static constexpr Color frame=0x33484a;
 static constexpr Color wood=0xb27a51;
@@ -44,7 +43,7 @@ static void flowerBox(double x, double width, double z) {
     }
 }
 
-static void outsideWall(Kind kind, double start, double end, double door, double doorWidth, bool roof, bool front) {
+static void outsideWall(Kind kind, double start, double end, double door, double doorWidth, bool roof, bool front, Color plaster) {
     double length=end-start;
     if (length<.12) return;
     if (kind==Balcony) {
@@ -93,6 +92,7 @@ static void outsideWall(Kind kind, double start, double end, double door, double
 
 static void supports(const Plan &plan, const Space &room) {
     Rect r=room.bounds;
+    Color plaster=wallColors[plan.appearance.finish];
     for (int i=0;i<4;++i) {
         double x=i&1 ? r.w-.39 : .39,y=i&2 ? r.h-.39 : .39;
         Point p={r.x+x,r.y+y};
@@ -113,6 +113,7 @@ static void supports(const Plan &plan, const Space &room) {
 
 void exteriorRoom(const Plan &plan, const Space &room, int highest, const Opening *entry) {
     Rect r=room.bounds;
+    Color plaster=wallColors[plan.appearance.finish];
     double z=storeyHeight*room.floor+.2;
     modelOrigin(r,0,z);
     if (room.floor) supports(plan,room);
@@ -155,7 +156,7 @@ void exteriorRoom(const Plan &plan, const Space &room, int highest, const Openin
         double x=0;
         for (int i=0;i<=count;++i) {
             double end=i<count ? covered[i].start : length;
-            outsideWall(room.kind,x,end,door,width,room.floor==highest,side==2);
+            outsideWall(room.kind,x,end,door,width,room.floor==highest && !plan.appearance.pitched,side==2,plaster);
             if (i<count) x=covered[i].end;
         }
     }

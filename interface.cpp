@@ -1,4 +1,5 @@
 #include "planner.h"
+#include "model.h"
 
 void button(Rect r, Action action, int value, Icon glyph, const char *title,
             bool active, bool solid, bool framed, const char *tip) {
@@ -569,6 +570,42 @@ static void miniature(const Plan &plan, Rect frame, int level=-1) {
     }
 }
 
+static void exteriorControls(const Plan &plan) {
+    double width=fmin(569,app.view.canvas.w-32);
+    Rect bar={midX(app.view.canvas)-width/2,89,width,54};
+    card(bar,14);
+    double x=bar.x+11,y=midY(bar),slot=(width-131)/5;
+    label("Walls",x+4,y,13,muted,true);
+    x+=48;
+    const char *names[]={"Ivory","Clay","Slate"};
+    for (int i=0;i<finishCount;++i) {
+        Rect item={x,y-20,slot-4,40};
+        bool active=plan.appearance.finish==i;
+        if (active || contains(item,app.mouse)) fill(item,active ? mint : canvas,9);
+        circle(x+17,y,9,wallColors[i]);
+        ring(x+17,y,9,active ? pine : 0x9da9a0,active ? 1.7 : 1);
+        label(names[i],x+31,y,13,active ? pine : ink,true,0,slot-36);
+        target(item,ChooseFinish,i);
+        x+=slot;
+    }
+    line(x+5,y-15,x+5,y+15,edge);
+    label("Roof",x+17,y,13,muted,true);
+    x+=60;
+    for (int i=0;i<2;++i) {
+        Rect item={x,y-20,slot+(i ? 14 : -8),40};
+        bool active=plan.appearance.pitched==bool(i);
+        if (active || contains(item,app.mouse)) fill(item,active ? mint : canvas,9);
+        Color c=active ? pine : ink;
+        line(x+9,y+4,x+9,y-2,c,1.6);
+        line(x+23,y+4,x+23,y-2,c,1.6);
+        line(x+7,y-2,x+16,y-(i ? 7 : 2),c,2);
+        line(x+16,y-(i ? 7 : 2),x+25,y-2,c,2);
+        label(i ? "Pitched" : "Flat",x+30,y,13,c,true,0,item.w-34);
+        target(item,ChooseRoof,i);
+        x+=item.w+3;
+    }
+}
+
 static void cameraControls(double width, double height, double left, bool preview) {
     double y=height-70;
     Rect turn={left+14,y,105,46};
@@ -640,7 +677,8 @@ static void modelPanel(double width, double height, double panel, double left) {
     else checkbox(x,bottom(r)-111,w,app.furniture,"Show furniture",ToggleFurniture);
     line(x,bottom(r)-84,x+w,bottom(r)-84,edge);
     button({x,bottom(r)-66,w,46},ShowPlan,0,PlotIcon,"Back to floor plan",false,true);
-    label(app.plan.name,midX(app.view.canvas),111,20,ink,true,.5,width-left-74);
+    if (app.modelView==HouseExterior) exteriorControls(app.plan);
+    else label(app.plan.name,midX(app.view.canvas),111,20,ink,true,.5,width-left-74);
     cameraControls(width,height,left,false);
 }
 
@@ -840,6 +878,11 @@ static void houseIdeas(double width, double height, double panel, double left) {
     ideaControls({20,94,panel,height-116});
     double center=midX(app.view.canvas);
     if (!app.ideaValid) {changeSuggestions();return;}
+    if (app.model && app.modelView==HouseExterior) {
+        exteriorControls(proposedHome);
+        cameraControls(width,height,left,true);
+        return;
+    }
     int count=proposedHome.floors;
     double slot=fmin(175,(width-left-44)/count);
     Rect levels={center-slot*count/2,89,slot*count,59};

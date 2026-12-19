@@ -19,14 +19,13 @@ bool savePlan(const char *file, const Plan &plan) {
 
 bool writePlan(FILE *out, const Plan &plan) {
     const Plot &p = plan.plot;
-    fprintf(out,"HousePlanner %d\n%s\n",plan.mode==Manual ? 2 : 4,plan.name);
+    fprintf(out,"HousePlanner 5\n%s\n",plan.name);
     fprintf(out,"%.17g %.17g %.17g %.17g %.17g %.17g %d %.17g %.17g %d\n",
         p.area,p.width,p.front,p.back,p.left,p.right,(int)p.shape,p.cutWidth,p.cutDepth,p.corner);
     fprintf(out,"%d %d %d %d %d\n",plan.metric,plan.floors,plan.nextId,plan.count,plan.linkCount);
-    if (plan.mode!=Manual) {
-        HomeOptions o=plan.requirements;
-        fprintf(out,"%d %d %d %d %d %d %d %d\n",(int)plan.mode,(int)o.ground,o.bedrooms,o.dining,o.office,o.balcony,o.mirrored,o.variant);
-    }
+    HomeOptions o=plan.requirements;
+    fprintf(out,"%d %d %d %d %d %d %d %d\n",(int)plan.mode,(int)o.ground,o.bedrooms,o.dining,o.office,o.balcony,o.mirrored,o.variant);
+    fprintf(out,"%d %d\n",(int)plan.appearance.finish,plan.appearance.pitched);
     for (int i=0;i<plan.count;++i) {
         const Space &s = plan.spaces[i];
         Rect r = s.bounds;
@@ -40,7 +39,7 @@ bool writePlan(FILE *out, const Plan &plan) {
 bool readPlan(FILE *in, Plan &plan) {
     plan={};
     int version;
-    if (fscanf(in," HousePlanner %d\n",&version)!=1 || version<1 || version>4) return false;
+    if (fscanf(in," HousePlanner %d\n",&version)!=1 || version<1 || version>5) return false;
     if (!fgets(plan.name,sizeof(plan.name),in)) return false;
     plan.name[strcspn(plan.name,"\r\n")]=0;
     Plot p = {};
@@ -58,13 +57,19 @@ bool readPlan(FILE *in, Plan &plan) {
     if (version>=3) {
         int mode,ground,bedrooms,dining,office,balcony,mirror;
         if (fscanf(in,"%d %d %d %d %d %d %d",&mode,&ground,&bedrooms,&dining,&office,&balcony,&mirror)!=7 ||
-            mode<FitToLand || mode>KeepPositions || ground<GardenAndParking || ground>LivingRooms ||
+            mode<(version==5 ? Manual : FitToLand) || mode>KeepPositions || ground<GardenAndParking || ground>LivingRooms ||
             bedrooms<0 || bedrooms>4) return false;
         plan.mode=(ArrangementMode)mode;
         plan.requirements={(GroundUse)ground,bedrooms,bool(dining),bool(office),bool(balcony),bool(mirror)};
         if (version>=4) {
             int &variant=plan.requirements.variant;
             if (fscanf(in,"%d",&variant)!=1 || variant<0 || variant>=layoutCount) return false;
+        }
+        if (version>=5) {
+            int finish,pitched;
+            if (fscanf(in,"%d %d",&finish,&pitched)!=2 || finish<0 || finish>=finishCount ||
+                (pitched!=0 && pitched!=1)) return false;
+            plan.appearance={(Finish)finish,bool(pitched)};
         }
     }
     for (int i=0;i<count;++i) {
