@@ -148,6 +148,15 @@ static void spaceLabel(const Space &s) {
 
 void drawFloorContents(const Plan &plan, int level, bool preview) {
     double scale=app.view.scale;
+    Opening entry={};
+    bool hasEntry=level==0 && frontEntry(plan,entry);
+    if (hasEntry && plan.plot.front>0) {
+        Point p=screen(entry.center);
+        double w=entry.width*scale,d=plan.plot.front*scale;
+        fill({p.x-w*.5,p.y,w,d},0xd4d5c6);
+        int stones=(int)limit(d/fmax(12,scale*1.5),1,22);
+        for (int i=0;i<stones;++i) fill({p.x-w*.48,p.y+d*i/stones,w*.96,d*.9/stones},0xf3eee1,1);
+    }
     if (!preview && !app.exporting && app.below && level>0) {
         for (int i=0;i<plan.count;++i) {
             const Space &s=plan.spaces[i];
@@ -187,6 +196,19 @@ void drawFloorContents(const Plan &plan, int level, bool preview) {
         Link l=plan.links[i];
         const Space &a=plan.spaces[findSpace(plan,l.a)], &b=plan.spaces[findSpace(plan,l.b)];
         if (a.floor==level && b.floor==level) connection(a,b);
+    }
+    if (hasEntry) {
+        Point p=screen(entry.center);
+        double width=entry.width*scale;
+        double weight=limit(scale*.37,2.8,7)+1;
+        line(p.x-width*.47,p.y,p.x+width*.47,p.y,0xfff7e5,weight);
+        for (int side=-1;side<=1;side+=2)
+            line(p.x+width*.5*side,p.y-weight*.67,p.x+width*.5*side,p.y+weight*.67,0x604f3d,1.8);
+        if (width>17 && plan.plot.front*scale>26) {
+            line(p.x,p.y+19,p.x,p.y+7,pine,1.9);
+            line(p.x,p.y+7,p.x-4,p.y+11,pine,1.9);
+            line(p.x,p.y+7,p.x+4,p.y+11,pine,1.9);
+        }
     }
     for (int i=0;i<count;++i) {
         const Space &s=plan.spaces[visible[i]];

@@ -134,3 +134,5 @@ bool swapSpaces(Plan &plan, int a, int b);
 void connectNearest(Plan &plan, int id);
 
 bool designHome(const Plan &source, HomeOptions options, Plan &result);
+int frontEntry(const Plan &plan, Opening &out);
+void orientFurniture(Plan &plan, int floor);

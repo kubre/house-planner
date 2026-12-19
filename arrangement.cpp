@@ -207,7 +207,11 @@ static bool arrangeShallowFloor(Plan &plan, int floor, int alternative) {
 }
 
 bool arrangeFloor(Plan &plan, int floor, int alternative) {
-    if (arrangeShallowFloor(plan,floor,alternative)) return true;
+    if (arrangeShallowFloor(plan,floor,alternative)) {
+        updateConnections(plan);
+        orientFurniture(plan,floor);
+        return true;
+    }
     int indices[spaceLimit],bySize[spaceLimit],count=0;
     bool fixed=false;
     for (int i=0;i<plan.count;++i) {
@@ -278,6 +282,7 @@ bool arrangeFloor(Plan &plan, int floor, int alternative) {
     if (passage.w) addSpace(plan,floor,Passage,passage);
     updateConnections(plan);
     connectFloor(plan,floor);
+    orientFurniture(plan,floor);
     return true;
 }
 

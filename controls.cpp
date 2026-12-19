@@ -681,7 +681,11 @@ void execute(Action action, int value) {
             if (index>=0) removeSpace(plan,app.selected);
             app.replacing=false;app.scroll=0;app.selected=app.linkSource=0; break;
         case Rotate:
-            if (index>=0) plan.spaces[index].turns=(plan.spaces[index].turns+1)%4;
+            if (index>=0) {
+                Space &s=plan.spaces[index];
+                int old=furnitureTurns(s.kind,s.bounds,s.turns);
+                s.turns=furnitureTurns(s.kind,s.bounds,(old+1)%4);
+            }
             break;
         case StartLink: app.linkSource=app.linkSource ? 0 : app.selected; break;
         case RemoveLink: toggleLink(plan,app.selected,value); break;

@@ -763,27 +763,9 @@ bool furnish(Plan &plan, int floor, int idea) {
     if (!valid) return false;
     for (int i=plan.count;i<next.count;++i) connectNearest(next,next.spaces[i].id);
     connectNearest(next,stairs);
+    orientFurniture(next,floor);
     plan=next;
     return true;
-}
-
-Opening opening(const Space &a, const Space &b) {
-    double length=sharedLength(a.bounds,b.bounds);
-    if (length<2-epsilon) return {};
-    double x=fmax(a.bounds.x,b.bounds.x),y=fmax(a.bounds.y,b.bounds.y);
-    bool vertical=touches(a.bounds.x,right(b.bounds)) || touches(right(a.bounds),b.bounds.x);
-    double width=fmin(3,length*.72);
-    double center=length*.5;
-    if (vertical) {
-        if (a.kind==Stairs || b.kind==Stairs || a.kind==Kitchen || b.kind==Kitchen ||
-            a.kind==Hall || b.kind==Hall || a.kind==Dining || b.kind==Dining) center=length-width*.5-fmin(.75,(length-width)*.5);
-        y+=center;
-    } else {
-        if (a.kind==Bedroom || b.kind==Bedroom || a.kind==Bath || b.kind==Bath ||
-            a.kind==Kitchen || b.kind==Kitchen) center=width*.5+fmin(.35,(length-width)*.5);
-        x+=center;
-    }
-    return {{x,y},width,vertical};
 }
 
 bool replaceLayout(Plan &plan, int floor, int idea) {

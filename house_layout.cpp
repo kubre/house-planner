@@ -237,5 +237,6 @@ bool designHome(const Plan &source, HomeOptions options, Plan &result) {
             r.x=site.x+right(site)-right(r);
         }
     }
+    if (found) for (int i=0;i<result.floors;++i) orientFurniture(result,i);
     return found;
 }

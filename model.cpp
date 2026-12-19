@@ -208,6 +208,13 @@ static void plotBase(const Plan &plan, bool ground) {
     solid(points,count,-.14,.14,0xb2cb95,0x8fa77e);
     if (!ground) return;
     double front=depth(p);
+    Opening entry={};
+    if (frontEntry(plan,entry) && p.front>0) {
+        double x=entry.center.x-entry.width*.5;
+        int stones=(int)limit(p.front/1.35,1,22);
+        double step=p.front/stones;
+        for (int i=0;i<stones;++i) block(x,entry.center.y+step*i,0,entry.width,step*.92,.06,0xf1eddf,.07);
+    }
     for (int i=0;i<plan.count;++i) {
         const Space &s=plan.spaces[i];
         if (s.floor!=0 || s.kind!=Parking || bottom(s.bounds)<front-p.front-epsilon) continue;
@@ -273,7 +280,7 @@ static void wallPart(double x, double length, double height, bool window) {
     block(x,-t*.58,.025,length,t*1.16,.23,0xd4c4ae);
 }
 
-static void walls(const Plan &plan, const Space &s, double z) {
+static void walls(const Plan &plan, const Space &s, double z, const Opening *entry) {
     if (s.kind==Garden || s.kind==Parking) return;
     Rect r=s.bounds;
     for (int side=0;side<4;++side) {
@@ -283,6 +290,10 @@ static void walls(const Plan &plan, const Space &s, double z) {
         double height=distant ? 4.8 : 1.05;
         double gaps[spaceLimit],widths[spaceLimit];
         int count=0;
+        if (entry && side==2) {
+            gaps[count]=right(r)-entry->center.x-entry->width*.5;
+            widths[count++]=entry->width;
+        }
         bool interior=false;
         for (int j=0;j<plan.count;++j) {
             const Space &other=plan.spaces[j];
@@ -322,11 +333,13 @@ static void drawLevel(const Plan &plan, int level, double z) {
         floorSurface(s,z,upper);
     }
     double floorHeight=z+(upper ? .015 : .205);
+    Opening door={};
+    int entry=upper ? 0 : frontEntry(plan,door);
     for (int i=0;i<plan.count;++i) {
         const Space &s=plan.spaces[i];
         if (s.floor!=level) continue;
         scene.space=s.id;
-        walls(plan,s,floorHeight);
+        walls(plan,s,floorHeight,s.id==entry ? &door : nullptr);
         if (!app.furniture && s.kind!=Stairs) continue;
         int turn=furnitureTurns(s.kind,s.bounds,s.turns);
         locate(s.bounds,turn,floorHeight);
