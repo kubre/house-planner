@@ -24,7 +24,7 @@ static SDL_SystemCursor cursorType() {
     if (t.action) return SDL_SYSTEM_CURSOR_POINTER;
     if (app.confirmation || !contains(app.view.canvas,app.mouse)) return SDL_SYSTEM_CURSOR_DEFAULT;
     if (app.hand) return SDL_SYSTEM_CURSOR_MOVE;
-    if (app.placing!=kindCount || app.linkSource) return SDL_SYSTEM_CURSOR_CROSSHAIR;
+    if (app.placing!=kindCount || app.linkSource || app.swapSource) return SDL_SYSTEM_CURSOR_CROSSHAIR;
     int index=findSpace(app.plan,app.selected);
     if (index>=0) {
         int handle=app.drag==Resize ? app.handle : resizeHandle(screenRect(app.plan.spaces[index].bounds),app.mouse);

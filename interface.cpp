@@ -223,6 +223,7 @@ static double spacePanel(double x, double y, double w) {
         snprintf(description,sizeof(description),"%.1f %s  ·  %s floor",area(s.bounds)*u*u,areaUnit(),levelName(s.floor));
         if (s.kind==Parking && !carFits(s.bounds))
             label(app.plan.metric ? "Car needs at least 2.44 × 4.58 m here." : "Car needs at least 8 × 15 ft here.",x,y+49,14,warning,true,0,w);
+        else if (const char *problem=furnitureWarning(s.kind,s.bounds)) label(problem,x,y+49,14,warning,true,0,w);
         else label(description,x,y+49,14,muted);
         y+=87;
         label("Size",x,y,16,ink,true);
@@ -237,7 +238,12 @@ static double spacePanel(double x, double y, double w) {
         y+=53;
         button({x,y,half,40},EditField,Name,PencilIcon,"Rename",false,false,true);
         button({x+half+12,y,half,40},Remove,0,TrashIcon,"Remove",false,false,true);
-        y+=64;
+        y+=52;
+        if (s.kind!=Stairs) {
+            button({x,y,w,40},Swap,0,RotateIcon,app.swapSource ? "Cancel swap" : "Swap with another space",app.swapSource,false,true);
+            y+=52;
+        }
+        y+=12;
         line(x,y,x+w,y,edge);details(x,y+28,w);y+=58;
         if (app.dimensions) {
             y+=24;
@@ -272,24 +278,29 @@ static double spacePanel(double x, double y, double w) {
         occupied+=area(s.bounds);
     }
     if (!app.replacing) {
-        const char *ideas[]={"Garden + car","Hall + kitchen","Two bedrooms"};
+        const char *title[]={"Garden","Hall","Two","One-bed"};
+        const char *detail[]={"+ parking","+ kitchen","bedrooms","home"};
         label("Quick layouts",x,y+4,14,ink,true);
         y+=23;
-        for (int i=0;i<3;++i) {
-            Rect r={x+i*(w+8)/3,y,(w-16)/3,79};
-            fill(r,contains(r,app.mouse) ? 0xe1efe6 : 0xf6f8f5,10);
+        for (int i=0;i<4;++i) {
+            Rect r={x+(i%2)*(half+12),y+(i/2)*62,half,54};
+            fill(r,contains(r,app.mouse) ? 0xe3f2ea : 0xf5f8f5,10);
             border(r,contains(r,app.mouse) ? pine : edge,1,10);
-            Rect first={midX(r)-31,r.y+10,32,39},second={midX(r)+1,r.y+10,30,39};
+            Rect first={r.x+7,r.y+10,22,34},second={r.x+29,r.y+10,21,34};
             Kind a=i==0 ? Garden : i==1 ? Hall : Bedroom;
-            Kind b=i==0 ? Parking : i==1 ? Kitchen : Bedroom;
+            Kind b=i==0 ? Parking : i==1 ? Kitchen : i==2 ? Bedroom : Hall;
             fill(first,types[a].fill);fill(second,types[b].fill);
-            drawContents(a,first,2.18,0);drawContents(b,second,2.18,0);
-            border({first.x,first.y,62,39},0x61746a,1.3,2);
-            line(second.x,first.y,second.x,bottom(first),0x61746a,1.4);
-            label(ideas[i],midX(r),bottom(r)-15,12,ink,true,.5,r.w-8);
+            cairo_save(pen);
+            cairo_translate(pen,first.x,first.y);cairo_scale(pen,.64,.64);
+            drawContents(a,{0,0,34,53},2.95,0);drawContents(b,{34,0,33,53},2.85,0);
+            cairo_restore(pen);
+            border({first.x,first.y,43,34},0x61746a,1.2,2);
+            line(second.x,first.y,second.x,bottom(first),0x61746a,1.2);
+            label(title[i],r.x+58,midY(r)-8,13,ink,true,0,r.w-63);
+            label(detail[i],r.x+58,midY(r)+8,12.5,muted,false,0,r.w-63);
             target(r,FurnishFloor,i);
         }
-        y+=107;label("Spaces",x,y,14,ink,true);y+=20;
+        y+=139;label("Spaces",x,y,14,ink,true);y+=20;
     }
     for (int i=0;i<kindCount;++i) {
         Rect r={x+(i%2)*(half+12),y+(i/2)*61,half,52};
@@ -398,7 +409,7 @@ static void toolbar(double width, double height, double left) {
     line(width-135,23,width-135,49,edge);
     button({width-118,16,98,40},Export,0,ExportIcon,"Export",false,true);
     if (app.step==Rooms) {
-        double floorWidth=fmin(93.,(width-left-240)/app.plan.floors);
+        double floorWidth=fmin(93.,(width-left-223)/app.plan.floors);
         Rect levels={left+12,96,app.plan.floors*floorWidth+50,46};
         card(levels,13);
         for (int i=0;i<app.plan.floors;++i) {
@@ -412,6 +423,16 @@ static void toolbar(double width, double height, double left) {
         button({layer.x+4,layer.y+5,38,36},ToggleGrid,0,GridIcon,nullptr,app.grid,false,false,"Grid");
         button({layer.x+46,layer.y+5,38,36},ToggleFurniture,0,EyeIcon,nullptr,app.furniture,false,false,"Furniture");
         if (app.level>0) button({layer.x+88,layer.y+5,38,36},ToggleBelow,0,FloorIcon,nullptr,app.below,false,false,"Show the floor below");
+        int count=0;
+        for (int i=0;i<app.plan.count;++i) {
+            const Space &s=app.plan.spaces[i];
+            if (s.floor==app.level && s.kind!=Stairs) ++count;
+        }
+        if (count>0 && layer.x-right(levels)>152) {
+            Rect arrange={layer.x-147,96,135,46};
+            card(arrange,12);
+            button(inset(arrange,4),Arrange,0,PlotIcon,"Fit rooms",false,false,false,"Fit this floor together. Click again for another layout.");
+        }
     } else {
         const char *hint=app.step==Land ? "Drag an edge. The area stays the same." : "Pull the edges in to leave space outside.";
         label(hint,midX(app.view.canvas),112,15,muted,true,.5,app.view.canvas.w-130);
@@ -464,6 +485,7 @@ void render(int width, int height) {
     const char *message=app.messageUntil>now() ? app.message : nullptr;
     char instruction[128];
     if (!message && app.linkSource) message="Select another space on this floor or a different floor. Esc cancels.";
+    if (!message && app.swapSource) message="Click the space to swap with. Esc cancels.";
     if (!message && app.placing!=kindCount) {
         snprintf(instruction,sizeof(instruction),"%s  ·  Click to place or drag to set the size. Esc cancels.",types[app.placing].name);
         message=instruction;

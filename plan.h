@@ -61,6 +61,7 @@ struct Space {
 
 struct Link {
     int a, b;
+    bool automatic;
 };
 
 struct Plan {
@@ -91,7 +92,8 @@ bool addFloor(Plan &plan, int source, bool copy);
 void removeFloor(Plan &plan, int floor);
 void removeSpace(Plan &plan, int id);
 bool linked(const Plan &plan, int a, int b);
-bool toggleLink(Plan &plan, int a, int b);
+bool toggleLink(Plan &plan, int a, int b, bool automatic=false);
+void updateConnections(Plan &plan);
 void starterPlan(Plan &plan);
 void emptyPlan(Plan &plan);
 int quickAdd(Plan &plan, int floor, Kind kind, const Point *at=nullptr);
@@ -100,6 +102,7 @@ double unit(const Plan &plan);
 double squareUnit(const Plan &plan);
 bool carFits(Rect r);
 int furnitureTurns(Kind kind, Rect r, int turns);
+const char *furnitureWarning(Kind kind, Rect r);
 
 struct Opening {
     Point center;
@@ -109,3 +112,6 @@ struct Opening {
 
 Opening opening(const Space &a, const Space &b);
 bool replaceLayout(Plan &plan, int floor, int idea);
+bool arrangeFloor(Plan &plan, int floor, int alternative);
+bool swapSpaces(Plan &plan, int a, int b);
+void connectNearest(Plan &plan, int id);

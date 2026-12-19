@@ -134,8 +134,8 @@ static void spaceLabel(const Space &s) {
     double size=limit(app.view.scale*1.16,11.5,16);
     char areaText[48],value[26];
     number(value,sizeof(value),area(s.bounds)*squareUnit(app.plan),1);
-    bool tooSmall=s.kind==Parking && !carFits(s.bounds);
-    if (tooSmall) snprintf(areaText,sizeof(areaText),"Car won't fit");
+    const char *problem=furnitureWarning(s.kind,s.bounds);
+    if (problem) snprintf(areaText,sizeof(areaText),"%s",problem);
     else snprintf(areaText,sizeof(areaText),"%s %s",value,areaUnit());
     bool twoLines=r.h>51 && r.w>58;
     double width=fmin(r.w-6, fmax(textWidth(spaceName(s),size,true),twoLines ? textWidth(areaText,12) : 0)+18);
@@ -143,7 +143,7 @@ static void spaceLabel(const Space &s) {
     y=limit(y,r.y+h/2+3,bottom(r)-h/2-3);
     fill({midX(r)-width/2,y-h/2,width,h},0xfffffc,6,.89);
     label(spaceName(s),midX(r),y-(twoLines ? 7.5 : 0),size,ink,true,.5,width-8);
-    if (twoLines) label(areaText,midX(r),y+9,12,tooSmall ? warning : 0x53645b,false,.5,width-7);
+    if (twoLines) label(areaText,midX(r),y+9,12,problem ? warning : 0x53645b,false,.5,width-7);
 }
 
 static void rooms() {
@@ -194,7 +194,7 @@ static void rooms() {
         Rect r=screenRect(s.bounds);
         if (s.id==app.selected || s.id==app.linkSource) {
             border(r,pine,3.3);
-            if (!app.linkSource) {
+            if (!app.linkSource && !app.swapSource) {
                 for (int j=0;j<9;++j) {
                     if (j==4 || (r.w<38 && j%3==1) || (r.h<38 && j/3==1)) continue;
                     Rect handle={r.x+(j%3)*r.w*.5-4,r.y+(j/3)*r.h*.5-4,8,8};

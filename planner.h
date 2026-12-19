@@ -10,7 +10,7 @@ enum Action {
     DeleteFloor, CopyFloor, Rename, ShowMenu, Cancel, Confirm, TurnModel, ToggleLevels,
     PickCorner, ShareWalls, SwitchUnits, ToggleBelow, OpenSpaceTab, ShowDimensions,
     ChooseProportions, ChooseArea, AdjustProportions, ChooseGap, NudgeGap, DragGap,
-    MatchGaps, QuickAdd, ChangeSize, FurnishFloor, DrawSpace, ChangeKind
+    MatchGaps, QuickAdd, ChangeSize, FurnishFloor, DrawSpace, ChangeKind, Arrange, Swap
 };
 
 enum Step { Land, Rooms, Margins };
@@ -48,6 +48,7 @@ struct Editor {
     Point anchor;
     Rect slider;
     int lastAdded;
+    int alternative,swapSource;
     int layoutChoice;
     double panelScrollLimit;
     double zoom;

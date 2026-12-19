@@ -105,6 +105,7 @@ void resumeSession() {
 
 static void commit(const Plan &before) {
     if (!memcmp(&before,&app.plan,sizeof(Plan))) return;
+    updateConnections(app.plan);
     if (undoCount==historyLimit) {
         historyStart = (historyStart+1)%historyLimit;
         --undoCount;
@@ -127,6 +128,7 @@ static void restore(bool redo) {
     app.selected = app.linkSource = 0;
     app.placing = kindCount;
     app.anchored=app.drawing=app.replacing=false;
+    app.swapSource=0;
     app.lastAdded=0;
     app.scroll=0;
     autosave();
@@ -139,6 +141,7 @@ void cancelEdit() {
     app.linkSource = 0;
     app.confirmation = None;
     app.anchored=app.replacing=app.drawing=false;
+    app.swapSource=0;
     app.field = NoField;
     app.messageUntil = 0;
     app.blocked = false;
@@ -300,6 +303,7 @@ void execute(Action action, int value) {
     if (app.field && !finishField()) return;
     int index = findSpace(plan,app.selected);
     Plan before = plan;
+    if (action!=PickSpace && action!=Swap) app.swapSource=0;
     switch (action) {
         case EditField:
             if (value==Width || value==Depth || value==CutWidth || value==CutDepth) {
@@ -377,6 +381,20 @@ void execute(Action action, int value) {
             break;
         }
         case ChangeKind: app.replacing=!app.replacing;app.scroll=0;break;
+        case Swap:
+            app.swapSource=app.swapSource ? 0 : app.selected;
+            app.linkSource=0;
+            break;
+        case Arrange:
+            if (!arrangeFloor(plan,app.level,app.alternative)) {
+                notify("No other arrangement fits. Try moving a wall or changing the plot shape.",true);return;
+            }
+            app.alternative=(app.alternative+1)%96;
+            app.selected=app.lastAdded=app.linkSource=0;app.anchored=false;app.placing=kindCount;
+            app.replacing=app.drawing=false;
+            notify(before.count<plan.count ? "Added a passage for access. Undo restores the previous layout." :
+                "Rooms fitted together. Undo restores the previous layout.");
+            break;
         case ChangeSize:
             if (index>=0 && !scaleRoom(plan,before,index,value)) notify("No more room on this side. Try moving a shared edge.",true);
             break;
@@ -408,6 +426,14 @@ void execute(Action action, int value) {
             break;
         }
         case PickSpace:
+            if (app.swapSource) {
+                if (value!=app.swapSource && !swapSpaces(plan,app.swapSource,value)) {
+                    notify("The stairs must align, and a parking bay must fit a car.",true);
+                    return;
+                }
+                app.selected=app.swapSource;app.swapSource=0;
+                break;
+            }
             if (app.linkSource) {
                 if (value!=app.linkSource) {
                     bool existed=linked(plan,app.linkSource,value);
@@ -551,7 +577,7 @@ void press(Point p, int button) {
     app.before=app.plan;
     if (app.placing!=kindCount) { app.drag=Place; return; }
     int selected=findSpace(app.plan,app.selected);
-    if (selected>=0 && !app.linkSource) {
+    if (selected>=0 && !app.linkSource && !app.swapSource) {
         Rect r=screenRect(app.plan.spaces[selected].bounds);
         app.handle=resizeHandle(r,p);
         if (app.handle) { app.drag=Resize; return; }
@@ -568,11 +594,11 @@ void press(Point p, int button) {
     }
     int id=spaceAt(p);
     if (id) {
-        bool linking=app.linkSource!=0;
+        bool linking=app.linkSource || app.swapSource;
         execute(PickSpace,id);
         if (!linking) app.drag=Move;
     } else {
-        app.selected=0;app.replacing=false;app.scroll=0;app.linkSource=0;
+        app.selected=0;app.replacing=false;app.scroll=0;app.linkSource=app.swapSource=0;
         app.anchor=world(p,app.view);
         app.anchored=contains(envelope(app.plan.plot),app.anchor);
         app.drag=Pan;
@@ -585,7 +611,7 @@ void move(Point p) {
     app.hoverSince=now();
     double dx=p.x-app.start.x,dy=p.y-app.start.y;
     if (app.drag==NoDrag) return;
-    if (!app.moved && hypot(dx,dy)<3) return;
+    if (!app.moved && hypot(dx,dy)<(app.drag==FromPalette ? 7 : 3)) return;
     app.moved=true;
     if (app.drag==Pan) {
         app.anchored=false;
@@ -669,7 +695,8 @@ void release(Point p) {
     move(p);
     if (app.drag==FromPalette) {
         app.drag=NoDrag;app.hasPreview=false;
-        if (!app.moved) execute(QuickAdd,app.handle);
+        Target t=hit(p);
+        if (!app.moved || (t.action==QuickAdd && t.value==app.handle)) execute(QuickAdd,app.handle);
         else if (contains(app.view.canvas,p)) {
             app.anchor=world(p,app.view);app.anchored=true;
             execute(QuickAdd,app.handle);

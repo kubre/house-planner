@@ -15,7 +15,7 @@ bool savePlan(const char *file, const Plan &plan) {
 
 bool writePlan(FILE *out, const Plan &plan) {
     const Plot &p = plan.plot;
-    fprintf(out,"HousePlanner 1\n%s\n",plan.name);
+    fprintf(out,"HousePlanner 2\n%s\n",plan.name);
     fprintf(out,"%.17g %.17g %.17g %.17g %.17g %.17g %d %.17g %.17g %d\n",
         p.area,p.width,p.front,p.back,p.left,p.right,(int)p.shape,p.cutWidth,p.cutDepth,p.corner);
     fprintf(out,"%d %d %d %d %d\n",plan.metric,plan.floors,plan.nextId,plan.count,plan.linkCount);
@@ -25,14 +25,14 @@ bool writePlan(FILE *out, const Plan &plan) {
         fprintf(out,"%d %d %d %.17g %.17g %.17g %.17g %d|%s\n",
                 s.id,s.floor,(int)s.kind,r.x,r.y,r.w,r.h,s.turns,s.name);
     }
-    for (int i=0;i<plan.linkCount;++i) fprintf(out,"%d %d\n",plan.links[i].a,plan.links[i].b);
+    for (int i=0;i<plan.linkCount;++i) fprintf(out,"%d %d %d\n",plan.links[i].a,plan.links[i].b,plan.links[i].automatic);
     return !ferror(out);
 }
 
 bool readPlan(FILE *in, Plan &plan) {
     plan={};
     int version;
-    if (fscanf(in," HousePlanner %d\n",&version)!=1 || version!=1) return false;
+    if (fscanf(in," HousePlanner %d\n",&version)!=1 || version<1 || version>2) return false;
     if (!fgets(plan.name,sizeof(plan.name),in)) return false;
     plan.name[strcspn(plan.name,"\r\n")]=0;
     Plot p = {};
@@ -61,8 +61,9 @@ bool readPlan(FILE *in, Plan &plan) {
         plan.spaces[plan.count++] = s;
     }
     for (int i=0;i<links;++i) {
-        int a,b;
-        if (fscanf(in,"%d %d",&a,&b)!=2 || linked(plan,a,b) || !toggleLink(plan,a,b)) return false;
+        int a,b,automatic=0;
+        if (fscanf(in,"%d %d",&a,&b)!=2 || (version==2 && fscanf(in,"%d",&automatic)!=1) ||
+            linked(plan,a,b) || !toggleLink(plan,a,b,automatic!=0)) return false;
     }
     return true;
 }

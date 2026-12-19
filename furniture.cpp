@@ -172,6 +172,7 @@ static void bed(double w, double h) {
     fill({x,.35,d,.4},wood,.07);
     for (int i=0;i<2;++i) {
         slab({x+.21+i*d*.5,.91,d*.5-.46,1.58},paper,0xd0beb0,.23);
+        if (x<2.05) continue;
         double a = i ? x+d+.4 : x-2;
         slab({a,.55,1.58,1.61},0xd6b18a,walnut,.15);
         circle(a+.79,1.35,.46,linen);
@@ -179,7 +180,7 @@ static void bed(double w, double h) {
     slab({x-.06,2.83,d+.12,5.25},0xc8a69d,0xaa8575,.24);
     fill({x-.12,2.78,d+.24,.86},0xf3e7d7,.18);
     fill({x-.12,6.46,d+.24,1.04},0xa17662,.14);
-    if (h>12) {
+    if (h>12 && w>10.5) {
         for (int i=0;i<3;++i) slab({w-2.45,h-2.2*(i+1),2.25,2.2},0xe0c09f,walnut,.04);
         plant(1.55,h-1.49,1.16);
     }
@@ -187,6 +188,14 @@ static void bed(double w, double h) {
 
 static void counter(double w, double h) {
     slab({.23,.23,w-.46,2.28},0xfdf9ee,0x818d80,.09);
+    if (w<9.5) {
+        fill({.55,.56,2.18,1.67},0xabc1be,.25);
+        border({.55,.56,2.18,1.67},0x647f7b,.07,.25);
+        line(1.6,.4,1.6,1.21,0x617875,.17);
+        fill({w-2.92,.52,2.34,1.68},slate,.12);
+        for (int i=0;i<2;++i) ring(w-2.29+i*1.08,1.35,.41,0xc0d0cd,.07);
+        return;
+    }
     if (h>7.5) slab({w-2.54,2.51,2.31,h-6.51},0xfaf7ec,0x818d80,.09);
     fill({1.52,.62,3.4,1.58},0xacc2bf,.26);
     border({1.52,.62,3.4,1.58},0x647f7b,.08,.26);
@@ -228,13 +237,15 @@ void drawContents(Kind kind, Rect r, double scale, int turns) {
                 car(x,center,1);
             }
         }
-        if (kind==Kitchen && w>6 && h>5) counter(w,h);
-        if (kind==Bath && w>5) {
-            slab({.35,.32,w-.7,2.74},paper,0x89a8ad,.48);
-            border({.62,.56,w-1.24,2.24},0xabc5c9,.1,.76);
+        if (kind==Kitchen && w>=6 && h>=5) counter(w,h);
+        if (kind==Bath && w>=3.5 && h>=5) {
+            double d=fmin(w-.7,6.6),length=fmin(2.74,h-3.12);
+            slab({.35,.32,d,length},paper,0x89a8ad,.48);
+            border({.62,.56,d-.54,length-.5},0xabc5c9,.1,.76);
             circle(1.21,1.67,.13,slate);
-            slab({w-2.12,h-2.51,1.82,2.28},linen,0x89a8ad,.76);
-            slab({w-2.17,h-.85,1.92,.65},paper,0x89a8ad,.11);
+            double toiletY=h>7.8 ? h-4.55 : h-2.51;
+            slab({w-2.12,toiletY,1.82,2.28},linen,0x89a8ad,.76);
+            slab({w-2.17,toiletY+1.66,1.92,.65},paper,0x89a8ad,.11);
         }
     } else if (kind==Stairs) {
         bool split=w>=5.8 && h>=8;
@@ -258,7 +269,7 @@ void drawContents(Kind kind, Rect r, double scale, int turns) {
         line(x,h-.75,x,split ? top/2 : .81,slate,.09);
     } else {
         for (double x=.66;x<w;x+=.84) line(x,0,x,h,0xb4936e,.031,.26);
-        if (kind==Hall && w>=9 && h>=10) lounge(w,h);
+        if (kind==Hall && w>=8 && h>=10) lounge(w,h);
         if (kind==Bedroom && w>=7 && h>=8) bed(w,h);
         if (kind==Balcony) {
             for (double x=0;x<w;x+=.72) line(x,h-.33,x,h,slate,.1);

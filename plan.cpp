@@ -265,9 +265,26 @@ bool carFits(Rect r) {
     return fmin(r.w,r.h)>=8-epsilon && fmax(r.w,r.h)>=15-epsilon;
 }
 
+const char *furnitureWarning(Kind kind, Rect r) {
+    double width=fmin(r.w,r.h),length=fmax(r.w,r.h);
+    switch (kind) {
+        case Parking: return carFits(r) ? nullptr : "Car won't fit";
+        case Bedroom: return width<7 || length<8 ? "Bed won't fit" : nullptr;
+        case Kitchen: return width<5 || length<6 ? "Too small for counters" : nullptr;
+        case Bath: return width<3.5 || length<5 ? "Too small for fixtures" : nullptr;
+        case Hall: return width<8 || length<10 ? "Too small for sofa" : nullptr;
+        case Dining: return width<6 || length<7 ? "Table won't fit" : nullptr;
+        case Stairs: return width<3 || length<8 ? "Check stair space" : nullptr;
+        default: return nullptr;
+    }
+}
+
 int furnitureTurns(Kind kind, Rect r, int turns) {
     if (kind==Parking && carFits(r) && (turns%2 ? r.w : r.h)<15-epsilon) return (turns+1)%4;
     if (kind==Bedroom && (turns%2 ? r.w : r.h)<8 && (turns%2 ? r.h : r.w)>=8) return (turns+1)%4;
+    if (kind==Kitchen && (turns%2 ? r.h : r.w)<9.5 && (turns%2 ? r.w : r.h)>=9.5) return (turns+1)%4;
+    if (kind==Bath && (turns%2 ? r.w : r.h)<6 && (turns%2 ? r.h : r.w)>=6) return (turns+1)%4;
+    if (kind==Hall && (turns%2 ? r.w : r.h)<10 && (turns%2 ? r.h : r.w)>=10) return (turns+1)%4;
     return turns;
 }
 
@@ -366,14 +383,14 @@ static int linkIndex(const Plan &plan, int a, int b) {
 
 bool linked(const Plan &plan, int a, int b) { return linkIndex(plan, a, b) >= 0; }
 
-bool toggleLink(Plan &plan, int a, int b) {
+bool toggleLink(Plan &plan, int a, int b, bool automatic) {
     int index = linkIndex(plan, a, b);
     if (index >= 0) {
         plan.links[index] = plan.links[--plan.linkCount];
         return true;
     }
     if (plan.linkCount == linkLimit || a == b || findSpace(plan,a)<0 || findSpace(plan,b)<0) return false;
-    plan.links[plan.linkCount++] = {a,b};
+    plan.links[plan.linkCount++] = {a,b,automatic};
     return true;
 }
 
@@ -426,7 +443,7 @@ bool addFloor(Plan &plan, int source, bool copy) {
     if (copy && next.nextId>firstId) {
         for (int i=0;i<plan.linkCount;++i) {
             int a=newIds[findSpace(plan,plan.links[i].a)],b=newIds[findSpace(plan,plan.links[i].b)];
-            if (a && b && !toggleLink(next,a,b)) return false;
+            if (a && b && !toggleLink(next,a,b,plan.links[i].automatic)) return false;
         }
     }
     plan=next;
@@ -457,7 +474,7 @@ static double sharedLength(Rect a, Rect b) {
     return 0;
 }
 
-static void connectNearest(Plan &plan, int id) {
+void connectNearest(Plan &plan, int id) {
     if (!id) return;
     const Space &a=plan.spaces[findSpace(plan,id)];
     int best=0;
@@ -473,9 +490,22 @@ static void connectNearest(Plan &plan, int id) {
         double length=sharedLength(a.bounds,b.bounds);
         if (length<2) continue;
         double value=length+(b.kind==Hall || b.kind==Passage ? 100 : 0);
+        if (b.kind==Bath || b.kind==Bedroom) value*=.1;
+        if (b.kind==Bath && a.kind!=Bedroom) continue;
         if (value>score) {score=value;best=b.id;}
     }
-    if (best && !linked(plan,id,best)) toggleLink(plan,id,best);
+    if (best && !linked(plan,id,best)) toggleLink(plan,id,best,true);
+}
+
+void updateConnections(Plan &plan) {
+    for (int i=plan.linkCount-1;i>=0;--i) {
+        const Link &link=plan.links[i];
+        if (!link.automatic) continue;
+        const Space &a=plan.spaces[findSpace(plan,link.a)];
+        const Space &b=plan.spaces[findSpace(plan,link.b)];
+        if (a.floor==b.floor && sharedLength(a.bounds,b.bounds)<2-epsilon)
+            plan.links[i]=plan.links[--plan.linkCount];
+    }
 }
 
 int quickAdd(Plan &plan, int floor, Kind kind, const Point *at) {
@@ -639,6 +669,14 @@ bool furnish(Plan &plan, int floor, int idea) {
         if (!touches(right(stairRect),right(site)) || !touches(stairRect.y,site.y)) return false;
     } else stairs=addSpace(next,floor,Stairs,stairRect);
     if (!stairs) return false;
+    if (idea==3) {
+        Kind rooms[]={Hall,Kitchen,Bedroom,Bath};
+        for (Kind room:rooms) if (!quickAdd(next,floor,room)) return false;
+        if (!arrangeFloor(next,floor,0)) return false;
+        updateConnections(next);
+        plan=next;
+        return true;
+    }
     bool valid=idea==0 ? groundLayout(next,floor,site,stairRect) :
                idea==1 ? livingLayout(next,floor,site,stairRect) : bedroomLayout(next,floor,site,stairRect);
     if (!valid) return false;
