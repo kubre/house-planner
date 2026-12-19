@@ -971,6 +971,20 @@ static void trialRoomPanel(Rect r, const Space &room) {
     button({x,bottom(r)-55,w,38},Dismiss,0,NoIcon,"Back to house ideas",false,false,true);
 }
 
+static const char *sizePreview(char *text, size_t size) {
+    if (!app.sampleFits) return "No room for this change. Try another layout.";
+    bool trial=app.menu==HouseIdeas;
+    const Plan &before=trial ? proposedHome : app.plan;
+    const Plan &after=trial ? app.before : proposedHome;
+    int index=findSpace(before,app.sampleSpace);
+    const Space &room=before.spaces[index];
+    char from[24],to[24];
+    number(from,sizeof(from),area(room.bounds)*squareUnit(before),1);
+    number(to,sizeof(to),area(after.spaces[index].bounds)*squareUnit(before),1);
+    snprintf(text,size,"%s   ·   %s → %s %s   ·   Click to resize",spaceName(room),from,to,areaUnit());
+    return text;
+}
+
 static void trialControls(double width, double height) {
     int index=findSpace(proposedHome,app.ideaSelected);
     if (index<0) return;
@@ -994,10 +1008,13 @@ static void trialControls(double width, double height) {
     if (s.kind!=Stairs) button({a+180,y+6,65,38},Swap,0,NoIcon,"Swap",app.ideaSwap,false,true);
     button({a+247,y+6,35,38},CloseSelection,0,CloseIcon,nullptr);
     bool alert=app.messageUntil>now();
-    if (app.ideaSwap || alert) {
-        const char *message=alert ? app.message : "Click another room to swap.";
+    bool preview=app.floorSample.action==ChangeSize;
+    if (app.ideaSwap || alert || preview) {
+        char size[160];
+        const char *message=preview ? sizePreview(size,sizeof(size)) : alert ? app.message : "Click another room to swap.";
         double w=fmin(app.view.canvas.w-30,textWidth(message,13,true)+28);
-        fill({midX(app.view.canvas)-w*.5,y-48,w,35},alert ? app.error ? warning : pine : ink,9);
+        bool problem=preview ? !app.sampleFits : alert && app.error;
+        fill({midX(app.view.canvas)-w*.5,y-48,w,35},problem ? warning : alert || preview ? pine : ink,9);
         label(message,midX(app.view.canvas),y-30,13,paper,true,.5,w-16);
     }
 }
@@ -1516,11 +1533,11 @@ void render(int width, int height) {
     char instruction[128];
     if (app.floorSample.action) {
         Action action=app.floorSample.action;
-        if (!app.sampleFits) message=action==ChangeSize ? "This room has reached its limit." : "No space for this layout. Try another floor.";
+        if (action==ChangeSize) message=sizePreview(instruction,sizeof(instruction));
+        else if (!app.sampleFits) message="No space for this layout. Try another floor.";
         else if (app.sampleAddsStairs) message="Preview   ·   Stairs will connect to the floor below.";
         else if (action==FurnishFloor) message="Preview   ·   Click to choose this floor layout.";
         else if (action==Arrange) message="Preview   ·   Click to fit these rooms together.";
-        else if (action==ChangeSize) message="Preview   ·   Click to change the room size.";
         else {
             snprintf(instruction,sizeof(instruction),"Preview   ·   Click to %s %s%s",app.replacing ? "change to" : "add",
                      types[app.floorSample.value].name,app.sampleMovesRooms ? " and refit this floor." : ".");

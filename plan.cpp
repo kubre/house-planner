@@ -629,6 +629,50 @@ static double sharedLength(Rect a, Rect b) {
     return 0;
 }
 
+static bool keepsAccess(const Plan &plan, const Plan &before, int index) {
+    const Space &selected=before.spaces[index];
+    bool ground=false;
+    for (int i=0;i<plan.count;++i) {
+        const Space &s=plan.spaces[i];
+        Rect old=before.spaces[i].bounds;
+        if (sameBounds(old,s.bounds)) continue;
+        if (s.floor!=selected.floor && selected.kind!=Stairs) return false;
+        if (furnitureWarning(s.kind,s.bounds) && (!furnitureWarning(s.kind,old) || area(s.bounds)<area(old))) return false;
+        if (!s.floor) ground=true;
+    }
+    for (int i=0;i<plan.linkCount;++i) {
+        const Link &link=plan.links[i];
+        int a=findSpace(plan,link.a),b=findSpace(plan,link.b);
+        if (plan.spaces[a].floor==plan.spaces[b].floor &&
+            sharedLength(plan.spaces[a].bounds,plan.spaces[b].bounds)<2-epsilon &&
+            sharedLength(before.spaces[a].bounds,before.spaces[b].bounds)>=2-epsilon) return false;
+    }
+    if (ground) {
+        Opening entry;
+        if (!frontEntry(plan,entry) && frontEntry(before,entry)) return false;
+        for (int i=0;i<plan.count;++i) {
+            const Space &s=plan.spaces[i];
+            if (s.kind==Parking && !s.floor && !driveway(plan,s).w && driveway(before,before.spaces[i]).w) return false;
+        }
+    }
+    return true;
+}
+
+bool scaleRoom(Plan &plan, const Plan &before, int index, int direction, bool shareWalls) {
+    Rect r=before.spaces[index].bounds;
+    for (double step=.12;step>=.03;step*=.5) {
+        double dx=r.w*direction*step,dy=r.h*direction*step;
+        Rect choices[]={{r.x,r.y,r.w+dx,r.h},{r.x-dx,r.y,r.w+dx,r.h},
+                        {r.x,r.y,r.w,r.h+dy},{r.x,r.y-dy,r.w,r.h+dy}};
+        for (Rect next:choices) {
+            if (!editBounds(plan,before,index,next,shareWalls)) continue;
+            if (keepsAccess(plan,before,index)) return true;
+        }
+    }
+    for (int i=0;i<before.count;++i) plan.spaces[i].bounds=before.spaces[i].bounds;
+    return false;
+}
+
 void connectNearest(Plan &plan, int id) {
     if (!id) return;
     const Space &a=plan.spaces[findSpace(plan,id)];

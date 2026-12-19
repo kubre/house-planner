@@ -530,20 +530,6 @@ static Plot revisedPlot(const Plan &plan, Action action, int value) {
     return p;
 }
 
-static bool scaleRoom(Plan &plan, const Plan &before, int index, int direction) {
-    Rect r=before.spaces[index].bounds;
-    double dx=r.w*.12*direction,dy=r.h*.12*direction;
-    for (int i=0;i<3;++i) {
-        double x=i==2 ? 0 : dx, y=i==1 ? 0 : dy;
-        for (int corner=0;corner<4;++corner) {
-            Rect larger={r.x-(corner&1 ? x : 0),r.y-(corner&2 ? y : 0),r.w+x,r.h+y};
-            if (editBounds(plan,before,index,larger,app.menu==HouseIdeas || app.sharedWalls) ||
-                (app.menu!=HouseIdeas && editBounds(plan,before,index,larger,false))) return true;
-        }
-    }
-    return false;
-}
-
 void previewFloorEdit() {
     if (app.menu || app.model || app.step!=Rooms || app.drag!=NoDrag || app.field || app.confirmation ||
         app.anchored || app.placing!=kindCount || app.linkSource || app.swapSource || app.dividing || app.drawing ||
@@ -561,7 +547,7 @@ void previewFloorEdit() {
         app.sampleFits=arrangeFloor(proposedHome,app.level,app.alternative);
     } else if (t.action==ChangeSize) {
         app.sampleSpace=app.selected;
-        app.sampleFits=index>=0 && scaleRoom(proposedHome,app.plan,index,t.value);
+        app.sampleFits=index>=0 && scaleRoom(proposedHome,app.plan,index,t.value,app.sharedWalls);
     } else if (app.replacing && index>=0) {
         Space &s=proposedHome.spaces[index];
         s.kind=(Kind)t.value;s.name[0]=0;
@@ -1020,9 +1006,12 @@ static void previewAction(Action action, int value, bool sampled) {
     Space &s=proposedHome.spaces[index];
     Plan before=proposedHome;
     if (action==Rotate) rotateContents(s);
-    if (action==ChangeSize && !scaleRoom(proposedHome,before,index,value)) {
-        notify("This room has reached the edge. Try dragging a wall.",true);
-        return;
+    if (action==ChangeSize) {
+        if (sampled) proposedHome=app.before;
+        else if (!scaleRoom(proposedHome,before,index,value,true)) {
+            notify("This size would affect other rooms. Try a different layout.",true);
+            return;
+        }
     }
     if (action==PickSpace) {
         if (s.id!=value && !swapSpaces(proposedHome,s.id,value)) {
@@ -1347,7 +1336,7 @@ void execute(Action action, int value) {
             break;
         case ChangeSize:
             if (sampled) plan=proposedHome;
-            else if (index>=0 && !scaleRoom(plan,before,index,value)) notify("No more room on this side. Try moving a shared edge.",true);
+            else if (index>=0 && !scaleRoom(plan,before,index,value,app.sharedWalls)) notify("Try Fit rooms or drag a wall to set the size yourself.",true);
             break;
         case ChangeFloor:
             if (value<0 || value>=plan.floors) return;
@@ -1724,13 +1713,19 @@ void press(Point p, int button) {
 void move(Point p) {
     if (app.lastControl.w && !contains(app.lastControl,p)) app.lastControl={};
     if (app.floorSample.action && !contains(app.floorSample.r,p)) app.floorSample={};
-    if (app.menu==HouseIdeas && (app.dividing || app.replacing) && app.drag==NoDrag && !app.floorSample.action) {
+    if (app.menu==HouseIdeas && app.ideaSelected && app.drag==NoDrag && !app.floorSample.action && !app.lastControl.w) {
         Target t=hit(p);
         if (t.action==ChooseRoomType) {
             app.before=proposedHome;
             app.floorSample=t;
             app.sampleSpace=tryRoomType(app.before,(Kind)t.value);
             app.sampleFits=app.sampleSpace!=0;
+        } else if (t.action==ChangeSize) {
+            app.before=proposedHome;
+            app.floorSample=t;
+            app.sampleSpace=app.ideaSelected;
+            int index=findSpace(proposedHome,app.ideaSelected);
+            app.sampleFits=index>=0 && scaleRoom(app.before,proposedHome,index,t.value,true);
         }
     }
     if (showGroundChoices() && !app.menu && !app.field && !app.confirmation && app.drag==NoDrag) {
