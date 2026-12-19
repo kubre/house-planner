@@ -5,13 +5,15 @@
 
 using Color = unsigned;
 constexpr Color paper = 0xffffff;
-constexpr Color ink = 0x20332f;
-constexpr Color muted = 0x63746e;
-constexpr Color edge = 0xdce3de;
-constexpr Color pine = 0x116856;
-constexpr Color mint = 0xe4f3ed;
-constexpr Color warning = 0xb34e2c;
-constexpr Color canvas = 0xf3f5f2;
+constexpr Color ink = 0x202e39;
+constexpr Color muted = 0x596b78;
+constexpr Color edge = 0xd3dbe0;
+constexpr Color pine = 0x006b78;
+constexpr Color mint = 0xe0f1f3;
+constexpr Color warning = 0xae4e20;
+constexpr Color canvas = 0xf1f4f6;
+constexpr Color graphite = 0x202c37;
+constexpr Color highlight = 0x69d8ce;
 constexpr double pi = 3.141592653589793;
 extern cairo_t *pen;
 
@@ -19,7 +21,7 @@ enum Icon {
     NoIcon, PlotIcon, SpacesIcon, ArrowIcon, HandIcon, AddIcon, MinusIcon, FitIcon,
     UndoIcon, RedoIcon, ExportIcon, FloorIcon, CheckIcon, LockIcon, CloseIcon,
     TrashIcon, RotateIcon, LinkIcon, GridIcon, CubeIcon, PencilIcon, CopyIcon,
-    ChevronIcon, MoreIcon, SaveIcon, EyeIcon, NorthIcon, HomeIcon, FileIcon, LandIcon, MarginIcon
+    ChevronIcon, MoreIcon, SaveIcon, EyeIcon, NorthIcon, HomeIcon, FileIcon, LandIcon, MarginIcon, StairIcon
 };
 
 void color(Color c, double opacity = 1);

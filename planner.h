@@ -18,7 +18,7 @@ enum Action {
     CheckPlan, ReviewConcern, ApplyRepair, ReviewFloor, EditRoom,
     ComparePlan, CompareFloor, ShowExterior, ChooseFinish, ChooseRoof,
     SelectEdge, AdjustEdge, LeaveSpace, SetEdgeGap, ChooseRoomType, EditTrialLand,
-    FloorOptions, SetFloorCount, PreviewExterior, MoreSpaces, PositionStairs
+    FloorOptions, SetFloorCount, PreviewExterior, MoreSpaces, PositionStairs, ToggleSizes, SelectStairs
 };
 
 enum Step { Land, Rooms, Margins };
@@ -59,7 +59,7 @@ struct Editor {
     Plan before;
     int level, selected, linkSource;
     Step step;
-    bool hand, grid, furniture, model, sharedWalls, below, dimensions, matchGaps;
+    bool hand, grid, furniture, model, sharedWalls, below, dimensions, matchGaps, showSizes;
     bool anchored, drawing, replacing, dividing, across;
     Wall wall;
     int dropTarget;
@@ -136,6 +136,8 @@ Target hit(Point p);
 void target(Rect r, Action action, int value=0, const char *tip=nullptr);
 void button(Rect r, Action action, int value, Icon glyph, const char *title,
             bool active=false, bool solid=false, bool framed=false, const char *tip=nullptr);
+void commandBar(double width, const char *mode);
+void commandButton(Rect r, Action action, Icon glyph, const char *title, bool active=false, bool primary=false, const char *tip=nullptr);
 void render(int width, int height);
 void drawPlan();
 void drawReview(double width, double height, double panel, double left);

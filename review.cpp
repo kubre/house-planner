@@ -49,10 +49,10 @@ static void statistic(double x, double y, double w, const char *name, double amo
 static void reviewPanel(Rect r, const Concern *issue) {
     const Plan &plan=app.plan;
     const PlanReview &review=app.review;
-    card(r,19);
-    double x=r.x+22,y=r.y+33,w=r.w-44;
+    fill(r,paper);line(right(r)-.5,r.y,right(r)-.5,bottom(r),edge);
+    double x=r.x+15,y=r.y+25,w=r.w-30;
     bool compact=r.h<595;
-    label("Plan check",x,y,23,ink,true);
+    label("Plan check",x,y,18,ink,true);
     double used=0;
     for (int i=0;i<plan.count;++i) {
         const Space &s=plan.spaces[i];
@@ -87,7 +87,7 @@ static void reviewPanel(Rect r, const Concern *issue) {
         circle(x+24,y+25,11,pine);
         icon(CheckIcon,x+24,y+25,paper,15);
         label(review.count ? "This floor looks clear" : "No issues found",x+43,y+25,15,pine,true,0,w-51);
-        label("The green dots mark doorways.",x+14,y+56,13,ink,false,0,w-25);
+        label("The blue dots mark doorways.",x+14,y+56,13,ink,false,0,w-25);
         label("Click any room to edit it.",x+14,y+77,13,ink,false,0,w-25);
     } else {
         const Space *s=issue->index>=0 ? &plan.spaces[issue->index] : nullptr;
@@ -133,23 +133,20 @@ static void reviewPanel(Rect r, const Concern *issue) {
 
 void drawReview(double width, double height, double panel, double left) {
     app.targetCount=0;
-    fill({0,0,width,72},paper);
-    line(0,71.5,width,71.5,edge);
-    drawMark(24,18,36);
-    label("House Planner",71,35,19,ink,true);
-    label("Check doors, stairs, parking and room sizes",width*.5-14,35,15,muted,false,.5,width-530);
-    button({width-273,16,38,40},canUndo() ? Undo : None,0,UndoIcon,nullptr);
-    button({width-232,16,38,40},canRedo() ? Redo : None,0,RedoIcon,nullptr);
-    button({width-175,15,153,42},Cancel,0,CheckIcon,"Back to rooms",false,true);
+    commandBar(width,"Check plan");
+    label("Doors, stairs, parking and room sizes",width*.5+9,23,13,edge,false,.5,width-611);
+    commandButton({width-238,6,33,34},canUndo() ? Undo : None,UndoIcon,nullptr);
+    commandButton({width-201,6,33,34},canRedo() ? Redo : None,RedoIcon,nullptr);
+    commandButton({width-152,8,140,30},Cancel,CheckIcon,"Back to rooms",false,true);
     int floors=app.plan.floors;
     double center=midX(app.view.canvas),slot=fmin(150,(width-left-37)/floors);
-    Rect tabs={center-slot*floors*.5,92,slot*floors,48};
-    card(tabs,13);
+    Rect tabs={left+4,46,slot*floors,42};
+    fill({left,46,width-left,42},paper);line(left,87.5,width,87.5,edge);
     for (int i=0;i<floors;++i)
-        button({tabs.x+4+i*slot,tabs.y+4,slot-8,40},ReviewFloor,i,slot>115 ? FloorIcon : NoIcon,levelName(i),app.level==i);
+        button({tabs.x+4+i*slot,tabs.y+4,slot-8,34},ReviewFloor,i,slot>115 ? FloorIcon : NoIcon,levelName(i),app.level==i);
     const Concern *issue=app.concern>=0 ? &app.review.concerns[app.concern] : nullptr;
-    reviewPanel({20,94,panel,height-116},issue);
+    reviewPanel({0,46,panel,height-46},issue);
     markDoors(issue);
-    if (app.messageUntil>now()) label(app.message,center,height-41,14,warning,true,.5,width-left-40);
-    else label("Click a room to edit it. Green dots show doorways.",center,height-41,14,muted,true,.5,width-left-40);
+    if (app.messageUntil>now()) label(app.message,center,height-23,13,warning,true,.5,width-left-40);
+    else label("Click a room to edit it. Blue dots show doorways.",center,height-23,13,muted,true,.5,width-left-40);
 }

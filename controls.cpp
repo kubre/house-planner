@@ -1302,6 +1302,18 @@ void execute(Action action, int value) {
     app.dirty = true;
     app.messageUntil = 0;
     if (app.field && !finishField()) return;
+    if (action==ToggleSizes) {app.showSizes=!app.showSizes;return;}
+    if (action==SelectStairs) {
+        if (app.menu==HouseIdeas) {
+            app.trialLand=app.addingRoom=app.ideaSwap=app.replacing=app.dividing=app.anchored=false;
+            app.wall={};
+            app.ideaSelected=value;
+        } else {
+            cancelEdit();
+            execute(PickSpace,value);
+        }
+        return;
+    }
     if (action==PositionStairs) {
         bool trial=app.menu==HouseIdeas;
         Plan &current=trial ? proposedHome : app.plan;

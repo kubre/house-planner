@@ -172,19 +172,20 @@ static void spaceLabel(const Space &s) {
         if (turns%2) fraction=s.kind==Parking ? .87 : .5;
         y=r.y+fraction*r.h;
     }
-    double size=limit(app.view.scale*1.16,11.5,16);
+    double size=limit(app.view.scale*1.05,11.5,14);
     char areaText[48],value[26];
     number(value,sizeof(value),area(s.bounds)*squareUnit(app.plan),1);
     const char *problem=furnitureWarning(s.kind,s.bounds);
     if (problem) snprintf(areaText,sizeof(areaText),"%s",problem);
+    else if (app.showSizes) snprintf(areaText,sizeof(areaText),"%.1f × %.1f %s",s.bounds.w*unit(app.plan),s.bounds.h*unit(app.plan),lengthUnit());
     else snprintf(areaText,sizeof(areaText),"%s %s",value,areaUnit());
     bool twoLines=r.h>51 && r.w>58;
     double width=fmin(r.w-6, fmax(textWidth(spaceName(s),size,true),twoLines ? textWidth(areaText,12) : 0)+18);
-    double h=twoLines ? 39 : 21;
+    double h=twoLines ? 35 : 20;
     y=limit(y,r.y+h/2+3,bottom(r)-h/2-3);
-    fill({midX(r)-width/2,y-h/2,width,h},0xfffffc,6,.89);
+    fill({midX(r)-width/2,y-h/2,width,h},0xfffffc,1,.88);
     label(spaceName(s),midX(r),y-(twoLines ? 7.5 : 0),size,ink,true,.5,width-8);
-    if (twoLines) label(areaText,midX(r),y+9,12,problem ? warning : 0x53645b,false,.5,width-7);
+    if (twoLines) label(areaText,midX(r),y+8,12,problem ? warning : 0x47535c,false,.5,width-7);
 }
 
 void drawFloorContents(const Plan &plan, int level, bool preview) {
@@ -360,7 +361,39 @@ bool showGroundChoices() {
 }
 
 double planCenterY(Rect canvas) {
-    return midY(canvas)-(showGroundChoices() ? 34 : 2);
+    return midY(canvas)-(showGroundChoices() ? 29 : 1);
+}
+
+static void draftingGrid(Rect r, const Plan &plan) {
+    double interval=plan.metric ? 1 : 5;
+    double scale=app.view.scale/unit(plan);
+    if (scale<=0 || !isfinite(scale)) return;
+    while (interval*scale<44) interval*=2;
+    while (interval*scale>132) interval*=.5;
+    double step=interval*scale;
+    for (int i=0;i<2;++i) {
+        double d=i ? step : step*.2;
+        for (double x=r.x+fmod(app.view.origin.x-r.x,d);x<right(r);x+=d) {
+            cairo_move_to(pen,floor(x)+.5,r.y);cairo_line_to(pen,floor(x)+.5,bottom(r));
+        }
+        for (double y=r.y+fmod(app.view.origin.y-r.y,d);y<bottom(r);y+=d) {
+            cairo_move_to(pen,r.x,floor(y)+.5);cairo_line_to(pen,right(r),floor(y)+.5);
+        }
+        color(i ? 0xd9e1e6 : 0xe9eef1);
+        cairo_set_line_width(pen,1);
+        cairo_stroke(pen);
+    }
+    if (r.w<720) return;
+    double x=r.x+20,y=bottom(r)-(showGroundChoices() ? 110 : 64);
+    if (screen({0,0}).x<x+step+47) return;
+    char amount[32],value[48];
+    number(amount,sizeof(amount),interval,3);
+    snprintf(value,sizeof(value),"%s %s",amount,lengthUnit());
+    label(value,x,y-14,11,muted,true);
+    for (int i=0;i<5;++i) {
+        Rect mark={x+i*step*.2,y-4,step*.2,4};
+        fill(mark,i%2 ? paper : muted);border(mark,muted,.8);
+    }
 }
 
 void drawPlan() {
@@ -371,19 +404,14 @@ void drawPlan() {
     clip(r);
     fill(r,app.exporting ? paper : canvas);
     Point offset=app.exporting ? Point{} : preview ? app.ideaOffset : app.offset;
-    if (app.grid && !app.exporting) {
-        for (double x=r.x+fmod(offset.x,20);x<right(r);x+=20)
-            for (double y=r.y+fmod(offset.y,20);y<bottom(r);y+=20)
-                cairo_rectangle(pen,round(x),round(y),1.45,1.45);
-        color(0xbfcac3,.7);cairo_fill(pen);
-    }
     bool showRooms=app.step==Rooms || preview;
-    double reserveY=app.exporting ? 355 : showRooms ? 248 : showGroundChoices() ? (r.h<660 ? 318 : 334) : 275;
-    double scale=fmin((r.w-(showRooms ? 180 : 218))/plan.plot.width,(r.h-reserveY)/depth(plan.plot))*
+    double reserveY=app.exporting ? 355 : app.menu==CheckPlan ? 206 : showRooms ? 190 : showGroundChoices() ? 272 : 216;
+    double scale=fmin((r.w-(showRooms ? 132 : 204))/plan.plot.width,(r.h-reserveY)/depth(plan.plot))*
                  (app.exporting ? 1 : preview ? app.ideaZoom : app.zoom);
     if (app.drag==PlotWidth || app.drag==PlotDepth || app.drag==ChangeNotch) scale=app.initialView.scale;
     app.view.scale=scale;
     app.view.origin={midX(r)+offset.x-plan.plot.width*scale*.5,planCenterY(r)+offset.y-depth(plan.plot)*scale*.5};
+    if (app.grid && !app.exporting) draftingGrid(r,plan);
     Rect bounds=screenRect({0,0,plan.plot.width,depth(plan.plot)});
     if (!showRooms) {
         drawLand(bounds);
@@ -406,7 +434,7 @@ void drawPlan() {
     } else if (!preview || app.ideaValid) drawFloorContents(plan,level,preview);
     setbackLabels(bounds,plan.plot);
     if (preview && app.trialLand && app.ideaValid && !app.exporting) drawGapHandles(plan.plot);
-    label("N",right(r)-57,r.y+(app.exporting ? 148 : 109),11,muted,true,.5);
-    icon(NorthIcon,right(r)-57,r.y+(app.exporting ? 171 : 132),0x50665e,25);
+    label("N",right(r)-34,r.y+(app.exporting ? 148 : 74),11,muted,true,.5);
+    icon(NorthIcon,right(r)-34,r.y+(app.exporting ? 171 : 95),muted,23);
     cairo_restore(pen);
 }

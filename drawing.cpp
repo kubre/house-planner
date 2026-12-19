@@ -72,7 +72,7 @@ void dash(double length, double gap) {
 }
 
 void card(Rect r, double radius) {
-    for (int i = 4; i > 0; --i) fill({r.x-i,r.y-i*.25,r.w+2*i,r.h+2*i},ink,radius+i,.014);
+    radius=fmin(radius,4);
     fill(r,paper,radius);
     border(r,edge,1,radius);
 }
@@ -145,6 +145,9 @@ void icon(Icon type, double x, double y, Color c, double size) {
     double w = 1.85;
     auto segment = [=](double x1, double y1, double x2, double y2) { line(x1,y1,x2,y2,c,w); };
     switch(type) {
+        case StairIcon:
+            segment(2,20,7,20);segment(7,20,7,15);segment(7,15,12,15);segment(12,15,12,10);
+            segment(12,10,17,10);segment(17,10,17,5);segment(17,5,22,5);break;
         case LandIcon: {
             Point shape[]={{3,8},{17,4},{21,17},{6,20}};
             poly(shape,4,c,1.7);

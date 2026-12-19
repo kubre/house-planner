@@ -92,11 +92,10 @@ int landHandle(Point mouse) {
 
 static void handle(Point p, int side, bool hover) {
     bool cut=side==CutWidth;
-    double radius=hover ? 19 : 16;
-    circle(p.x,p.y+3,radius+3,0x173d30,.12);
-    circle(p.x,p.y+1,radius+1,0x173d30,.14);
-    circle(p.x,p.y,radius,hover || cut ? pine : paper);
-    ring(p.x,p.y,radius,hover || cut ? paper : pine,1.8);
+    double radius=hover ? 15 : 13;
+    Rect frame={p.x-radius,p.y-radius,2*radius,2*radius};
+    fill(frame,hover || cut ? pine : paper,3);
+    border(frame,pine,1.5,3);
     cairo_save(pen);
     cairo_translate(pen,p.x,p.y);
     if (side==Front || side==Back) cairo_rotate(pen,pi/2);
@@ -134,9 +133,9 @@ static void measure(Point p, double distance, Field field) {
     double width=textWidth(text,13,true)+18;
     Rect r={p.x-width/2,p.y-13,width,26};
     bool over=contains(r,app.mouse);
-    fill(r,over ? pine : paper,8,.96);
-    border(r,over ? pine : 0xd4e2da,1,8);
-    label(text,p.x,p.y,13,over ? paper : 0x40594f,true,.5);
+    fill(r,over ? pine : paper,2,.96);
+    border(r,over ? pine : edge,1,2);
+    label(text,p.x,p.y,12.5,over ? paper : ink,true,.5);
     target(r,SelectEdge,field,"Click to adjust this edge");
 }
 
@@ -162,12 +161,6 @@ void drawLand(Rect bounds) {
     int count=outline(plot,false,outer);
     outline(plot,true,inside);
     for (int i=0;i<count;++i) {outer[i]=screen(outer[i]);inside[i]=screen(inside[i]);}
-    for (int i=6;i>0;--i) {
-        cairo_save(pen); cairo_translate(pen,0,2*i);
-        poly(outer,count,0x193f2a,0,.033);
-        cairo_restore(pen);
-    }
-    cairo_save(pen); cairo_translate(pen,0,5); poly(outer,count,0x91b38e); cairo_restore(pen);
     cairo_save(pen);
     plotPath(outer,count);cairo_clip(pen);
     cairo_pattern_t *pattern=cairo_pattern_create_linear(bounds.x,bounds.y,right(bounds),bottom(bounds));
@@ -203,7 +196,7 @@ void drawLand(Rect bounds) {
     char n[44],value[70];
     number(n,sizeof(n),(margins ? buildableArea(plot) : plot.area)*squareUnit(app.plan),2);
     snprintf(value,sizeof(value),"%s %s",n,areaUnit());
-    double size=limit(fmin(center.w*.102,center.h*.114),16,42);
+    double size=limit(fmin(center.w*.102,center.h*.114),16,32);
     double available=fmax(30,center.w-60);
     if (!occupied && !sample && !app.anchored && center.h>85 && center.w>100) {
         const char *caption=margins ? "Space for your home" : "Area stays fixed";
@@ -211,12 +204,12 @@ void drawLand(Rect bounds) {
         double captionY=y-fmax(21,size*.84);
         if (!margins) icon(LockIcon,x-offset-5,captionY,pine,17);
         label(caption,x+(margins ? 0 : 8),captionY,14,pine,true,.5,available);
-        label(value,x,y+size*.1,size,0x143f32,true,.5,available);
+        label(value,x,y+size*.1,size,ink,true,.5,available);
         if (center.h>=134 && center.w>=174 && !app.hand && app.drag==NoDrag && !app.activeEdge) {
             Rect add={x-68,y+size*.63+9,136,36};
             bool over=contains(add,app.mouse);
-            fill(add,over ? pine : paper,18,.97);
-            border(add,over ? pine : 0x91b6a1,1,18);
+            fill(add,over ? pine : paper,3,.97);
+            border(add,pine,1,3);
             icon(AddIcon,x-49,midY(add),over ? paper : pine,17);
             label("Add a space",x+8,midY(add),13.5,over ? paper : pine,true,.5);
         }
@@ -245,8 +238,8 @@ void drawLand(Rect bounds) {
         measure({bounds.x-63,midY(bounds)},depth(plot),Front);
     }
     double road=bottom(bounds)+30;
-    fill({bounds.x-17,road,bounds.w+34,30},0xdfe4e2,8);
+    fill({bounds.x-17,road,bounds.w+34,30},0xdde4e7,1);
     dash(13,10);line(bounds.x-6,road+15,right(bounds)+6,road+15,paper,2);dash();
-    fill({midX(bounds)-60,road,120,30},0xdfe4e2);
-    label("Front  ·  Road",midX(bounds),road+15,13,0x556a61,true,.5);
+    fill({midX(bounds)-60,road,120,30},0xdde4e7);
+    label("FRONT  /  ROAD",midX(bounds),road+15,11.5,muted,true,.5);
 }
