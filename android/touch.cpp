@@ -439,13 +439,13 @@ static void inspectTools(Rect r) {
         label("Doors, stairs, drive and basic room sizes",r.x,r.y+94,13,muted,false,0,r.w);
         return;
     }
-    const char *names[]={"No path to a road","Stairs missing","Missing doorway","Too little room","No clear driveway"};
+    const char *names[]={"No path to a road","Stairs missing","Missing doorway","Too little room","No clear driveway","Doorway blocked"};
     int i=app.concern<0 ? 0 : app.concern;
     Concern issue=app.review.concerns[i];
     label(names[issue.problem],r.x,r.y+59,17,warning,true);
     snprintf(title,sizeof(title),"%s floor   /   %.32s",levelName(issue.floor),issue.index>=0 ? spaceName(app.plan.spaces[issue.index]) : "Stairs");
     label(title,r.x,r.y+88,14,ink,true,0,r.w);
-    tile({r.x,r.y+114,r.w,45},ApplyRepair,0,issue.problem==NoDoor && issue.neighbor>=0 ? "Add doorway" : issue.problem==NoStairs ? "Add aligned stairs" : "Try fitting this floor",false,CheckIcon,true);
+    tile({r.x,r.y+114,r.w,45},ApplyRepair,0,issue.problem==NoDoor && issue.neighbor>=0 ? "Add doorway" : issue.problem==NoStairs ? "Add aligned stairs" : issue.problem==BlockedDoor ? "Clear path" : "Try fitting this floor",false,CheckIcon,true);
     tile({r.x,r.y+169,r.w,43},ReviewConcern,(i+1)%app.review.count,"Next issue");
 }
 

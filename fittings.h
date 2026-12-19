@@ -4,6 +4,7 @@
 
 constexpr double mm(double value) { return value/304.8; }
 constexpr double insideWall=.17;
+constexpr double personRadius=mm(230);
 
 struct Materials {
     const char *name;
@@ -46,7 +47,7 @@ void individualFittings(Fittings &set,const Decor &decor,double w,double d);
 void storeFurniture(Decor &decor,const Fittings &set,double w,double d);
 bool furnitureFits(const Space &room);
 bool fitsFurniture(const Fittings &set,int index,Rect bounds,double width,double depth);
-bool placeFurniture(Fittings &set,int index,Article article,int turn,Point center,double w,double d,bool findSpace);
+bool placeFurniture(Fittings &set,int index,Article article,int turn,Point center,double w,double d,bool findSpace,const Rect *avoid=nullptr);
 Rect productBounds(Article article,int turn,Point center,double w,double d);
 
 struct Worktop {

@@ -14,6 +14,9 @@ static double obstruction(const Space &room, Opening door) {
     bool vertical=door.vertical!=bool(turn%2);
     double width=door.width+.18;
     Rect clear=vertical ? Rect{x-2,y-width/2,4,width} : Rect{x-width/2,y-2,width,4};
+    constexpr double half=personRadius+.025;
+    constexpr double distance=1.1+half;
+    Rect route=vertical ? Rect{x-distance,y-half,2*distance,2*half} : Rect{x-half,y-distance,2*half,2*distance};
     if (room.kind==Stairs || room.kind==Passage || room.kind==Custom) return 0;
     Fittings set=fittings(room.kind,room.decor,w,d);
     double overlap=0;
@@ -21,7 +24,7 @@ static double obstruction(const Space &room, Opening door) {
         const Fitting &item=set.pieces[i];
         if (!solidArticle(item.article) && item.article!=ShowerBase) continue;
         overlap+=intrusion(clear,item.bounds);
-        if (solidArticle(item.article) && contains(inset(item.bounds,-.82),point)) overlap+=30;
+        if (solidArticle(item.article) && overlaps(route,item.bounds)) overlap+=70;
     }
     return overlap;
 }
@@ -262,4 +265,111 @@ void inspectPlan(const Plan &plan, PlanReview &review) {
             review.concerns[review.count++]={NoDriveway,0,i,-1};
     }
     review.concerns.count=review.count;
+}
+static Rect passageZone(const Space &s,Opening door,double offset) {
+    int turn=roomTurn(s);
+    if (door.vertical) door.center.y+=offset;
+    else door.center.x+=offset;
+    Point p=localPoint(s.bounds,door.center,turn);
+    double across=personRadius+.012,along=personRadius+1.08;
+    bool vertical=door.vertical!=bool(turn%2);
+    double x=vertical ? along : across,y=vertical ? across : along;
+    return {p.x-x,p.y-y,2*x,2*y};
+}
+
+static int obstacle(const Space &room,const Fittings &set,Opening door) {
+    double shift=fmax(0,door.width*.5-personRadius-.075);
+    double offsets[]={0,shift,-shift};
+    int first=-1;
+    for (double offset:offsets) {
+        Rect path=passageZone(room,door,offset);
+        int hit=-1;
+        for (int i=0;i<set.count;++i) {
+            const Fitting &piece=set.pieces[i];
+            if (!solidArticle(piece.article)) continue;
+            Rect bounds=piece.bounds;
+            if (piece.article==ShadeTree || piece.article==FruitTree) bounds=inset(bounds,bounds.w*.448);
+            if (overlaps(path,bounds)) {hit=i;break;}
+        }
+        if (hit<0) return -1;
+        if (first<0) first=hit;
+    }
+    return first;
+}
+
+int blockingPiece(const Plan &plan,const Space &room,Opening &door) {
+    if (room.kind==Stairs) return -1;
+    Fittings set=roomFittings(room);
+    if (!set.count) return -1;
+    if (!room.floor && (room.kind==Hall || room.kind==Dining) && frontEntry(plan,door)==room.id) {
+        int hit=obstacle(room,set,door);
+        if (hit>=0) return hit;
+    }
+    for (int i=0;i<plan.links.count;++i) {
+        Link link=plan.links[i];
+        if (link.a!=room.id && link.b!=room.id) continue;
+        const Space &other=plan.spaces[findSpace(plan,link.a==room.id ? link.b : link.a)];
+        if (room.floor!=other.floor || (!enclosed(room.kind) && !enclosed(other.kind))) continue;
+        door=opening(room,other);
+        if (door.width<epsilon) continue;
+        int hit=obstacle(room,set,door);
+        if (hit>=0) return hit;
+    }
+    return -1;
+}
+
+void inspectAccess(const Plan &plan,PlanReview &review) {
+    inspectPlan(plan,review);
+    for (int i=0;i<plan.spaces.count;++i) {
+        const Space &s=plan.spaces[i];
+        Opening door={};
+        if (blockingPiece(plan,s,door)<0) continue;
+        review.concerns.append()={BlockedDoor,s.floor,i,-1};
+    }
+    review.count=review.concerns.count;
+}
+
+bool clearDoorway(Plan &plan,int index) {
+    Space &room=plan.spaces[index];
+    Space original=room;
+    Opening door;
+    int item=blockingPiece(plan,room,door);
+    if (item<0) return false;
+    if (movableRoom(room.kind)) {
+        room.turns=roomTurn(room);
+        double w=room.turns%2 ? room.bounds.h : room.bounds.w;
+        double d=room.turns%2 ? room.bounds.w : room.bounds.h;
+        Fittings set=roomFittings(room);
+        bool changed[pieceLimit]={};
+        while (item>=0 && !changed[item]) {
+            Fitting piece=set.pieces[item];
+            Point center={midX(piece.bounds),midY(piece.bounds)};
+            Point point=localPoint(room.bounds,door.center,room.turns);
+            double radius=door.width*.5+.13;
+            bool vertical=door.vertical!=bool(room.turns%2);
+            Rect zone=vertical ? Rect{point.x-3.1,point.y-radius,6.2,radius*2} :
+                                 Rect{point.x-radius,point.y-3.1,radius*2,6.2};
+            bool moved=false;
+            if (piece.article==Wardrobe || piece.article==Bookcase || piece.article==MediaUnit) {
+                Rect alongWall=vertical ? Rect{0,zone.y,w,zone.h} : Rect{zone.x,0,zone.w,d};
+                moved=placeFurniture(set,item,piece.article,piece.turn,center,w,d,true,&alongWall);
+            }
+            if (!moved && !placeFurniture(set,item,piece.article,piece.turn,center,w,d,true,&zone)) {
+                zone=passageZone(room,door,0);
+                if (!placeFurniture(set,item,piece.article,piece.turn,center,w,d,true,&zone)) break;
+            }
+            storeFurniture(room.decor,set,w,d);
+            changed[item]=true;
+            item=blockingPiece(plan,room,door);
+        }
+        if (item<0 && furnitureFits(room)) return true;
+        room=original;
+    }
+    for (int i=1;i<=3;++i) {
+        room.turns=(original.turns+i)%4;
+        if (!furnitureFits(room)) continue;
+        if (blockingPiece(plan,room,door)<0) return true;
+    }
+    room=original;
+    return false;
 }

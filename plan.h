@@ -232,7 +232,7 @@ struct Opening {
     Side side=FrontSide;
 };
 
-enum Problem { NoEntrance, NoStairs, NoDoor, SmallSpace, NoDriveway };
+enum Problem { NoEntrance, NoStairs, NoDoor, SmallSpace, NoDriveway, BlockedDoor };
 
 struct Concern {
     Problem problem;
@@ -248,6 +248,9 @@ struct PlanReview {
 
 Opening opening(const Space &a, const Space &b);
 void inspectPlan(const Plan &plan, PlanReview &review);
+void inspectAccess(const Plan &plan, PlanReview &review);
+int blockingPiece(const Plan &plan,const Space &room,Opening &door);
+bool clearDoorway(Plan &plan,int index);
 bool matchingStairs(const Space &a, const Space &b);
 bool replaceLayout(Plan &plan, int floor, int idea);
 bool arrangeFloor(Plan &plan, int floor, int alternative);

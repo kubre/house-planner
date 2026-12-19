@@ -1288,7 +1288,12 @@ static void reviewAction(Action action, int value) {
     } else if (action==ApplyRepair && app.concern>=0) {
         const Concern &item=app.review.concerns[app.concern];
         Plan before=plan;
-        if (item.problem==NoStairs) {
+        if (item.problem==BlockedDoor) {
+            if (!clearDoorway(plan,item.index)) {
+                notify("No clear spot. Edit the room to change its layout.",true);
+                return;
+            }
+        } else if (item.problem==NoStairs) {
             if (!alignStairs(plan,item.floor-1)) {
                 notify("Leave a matching space on both floors for the stairs.",true);
                 return;
@@ -1302,7 +1307,7 @@ static void reviewAction(Action action, int value) {
             PlanReview trial;
             bool improved=false;
             if (arrangeFloor(plan,item.floor,0)) {
-                inspectPlan(plan,trial);
+                inspectAccess(plan,trial);
                 improved=trial.count<app.review.count;
                 for (int i=0;i<trial.count && improved;++i) {
                     const Concern &other=trial.concerns[i];
@@ -1317,7 +1322,7 @@ static void reviewAction(Action action, int value) {
         }
         commit(before);
     } else return;
-    inspectPlan(plan,app.review);
+    inspectAccess(plan,app.review);
     selectConcern(app.review.count ? 0 : -1);
 }
 
@@ -1482,6 +1487,18 @@ static void roomAction(Action action,int value) {
         editFurniture(s,action,value);
         return;
     }
+    if (action==ClearDoorway) {
+        Plan before=plan;
+        if (!clearDoorway(plan,index)) {
+            notify("No clear spot. Try a different layout or more space.",true);
+            return;
+        }
+        remember(currentHistory(),before);
+        if (!trial) {app.kept=false;autosave();}
+        if (roomTurn(s)!=roomTurn(before.spaces[index])) roomCamera(s);
+        notify("Doorway cleared. Undo restores the arrangement.");
+        return;
+    }
     if (action==RoomPlan || action==RoomModel) {
         view.flat=action==RoomPlan;
         app.modelZoom=1;app.modelOffset={};
@@ -1606,7 +1623,14 @@ static void extendBuilding(Action action) {
 void execute(Action action, int value) {
     if ((app.floorPicker || action==BrowseFloors) && handleFloorPicker(action,value)) return;
     if (app.walk.active) {walkCommand(action,value);return;}
-    if (app.room.id || action==FurnishRoom) {roomAction(action,value);return;}
+    if (app.room.id || action==FurnishRoom) {
+        roomAction(action,value);
+        if (app.room.id && (action==FurnishRoom || action==NextRoom || action==ChooseConfiguration ||
+            action==ChooseToilet || action==Undo || action==Redo || action==ClearDoorway || action==EnlargeRoom ||
+            action==Rotate || action==PlaceFurniture || action==TurnFurniture || action==CopyFurniture ||
+            action==RemoveFurniture || action==ClearFurniture)) checkClearance();
+        return;
+    }
     Plan &plan = app.plan;
     if (app.menu!=HouseIdeas && app.step!=Rooms && app.anchored && action!=AddHere && action!=MoreSpaces) app.anchored=false;
     if (action!=AdjustEdge && action!=SetEdgeGap && action!=LeaveSpace && action!=NudgeGap)

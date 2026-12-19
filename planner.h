@@ -26,7 +26,8 @@ enum Action {
     ChooseToilet, ChoosePalette, ChooseFlooring, ChoosePaint, NextRoom, EnlargeRoom,
     BrowseFloors, FloorPage, CloseFloors, RoofTerrace,
     AddFurniture, SelectCollection, ShowCollections, PlaceFurniture, SwapFurniture, TurnFurniture,
-    CopyFurniture, RemoveFurniture, FinishFurniture, ClearFurniture, CloseCatalogue, DeselectFurniture
+    CopyFurniture, RemoveFurniture, FinishFurniture, ClearFurniture, CloseCatalogue, DeselectFurniture,
+    ClearDoorway
 };
 
 enum Step { Land, Rooms, Margins };
@@ -85,6 +86,8 @@ struct RoomEditor {
     Point center={};
     bool catalogue=false,collections=false,swap=false;
     Decor original={};
+    int obstruction=-1;
+    Opening obstructedDoor={};
 };
 
 struct Editor {
@@ -188,6 +191,7 @@ bool selectFurniture(Point point);
 void dragFurniture(Point point);
 void releaseFurniture(bool cancel);
 void setDecor(Space &room,const Decor &decor);
+void checkClearance();
 Point modelDistance(Point change);
 void floorNavigation(Rect r,Action action,int level,int floors);
 void drawFloorPicker(double width,double height);

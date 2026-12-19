@@ -56,7 +56,7 @@ const Product &product(Article article) {
 static Configuration automaticLayout(Kind kind,double w,double d) {
     switch (kind) {
         case Bedroom: return w>=11 && d>=11 ? KingBed : w>=9 && d>=9.5 ? QueenBed : DoubleBed;
-        case Hall: return w>=12.5 && d>=12.5 ? Sectional : w>=10 && d>=11 ? ThreeSeat : Loveseat;
+        case Hall: return w>=14.5 && d>=12.5 ? Sectional : w>=11 && d>=11 ? ThreeSeat : Loveseat;
         case Dining: return w>=9 && d>=8 ? LargeTable : w>=7 && d>=7 ? FamilyTable : Breakfast;
         case Office: return StudyDesk;
         case Gym: return w>=12 && d>=13 ? MixedGym : w>=8 && d>=11 ? CardioRoom : YogaRoom;
@@ -97,21 +97,22 @@ struct Arrangement {
             place(bed,w-.52-span*.5,y);
             place(Nightstand,w*.5,1.05);
         } else {
-            double x=layout==SingleBed ? insideWall+span*.5 : w*.5;
+            double x=layout==SingleBed ? insideWall+span*.5 : fmin(w*.5,w-span*.5-1.9);
             place(bed,x,y);
             place(Nightstand,x+span*.5+.92,1.04);
             place(Nightstand,x-span*.5-.92,1.04);
         }
-        if (d>=12.2) place(Wardrobe,w*.5,d-1.16,2);
+        if (d>=12.2 && w>=9.3) place(Wardrobe,fmax(w*.5,6.06),d-1.16,2);
         else if (w>12.8) place(Wardrobe,w-1.16,d*.48,1);
-        if (w>=9 && d>=11) place(LargePlant,1.52,d-1.52);
+        if (w>=12.5 && d>=11) place(LargePlant,1.52,d-1.52);
         if (w>=13.5 && d>=13) place(Armchair,w-1.63,d-1.63,2);
     }
 
     void lounge(Configuration layout) {
         double cx=w*.5;
-        if (layout==Sectional) cx+=.84;
-        double y=layout==Cinema ? d-4.15 : layout==Conversation ? 2.03 : fmin(3.15,d*.19);
+        if (layout==Sectional) cx+=1.15;
+        if (layout==Loveseat && w<9.25) cx=w-2.03-product(SmallSofa).width*.5;
+        double y=layout==Cinema ? d-4.15 : layout==Conversation ? 3.02 : fmax(3.54,(d-9.4)*.5);
         place(WovenRug,cx,layout==Cinema ? d*.46 : y+2.65);
         if (layout==Cinema) {
             place(LargeSofa,cx,y,2);
@@ -128,12 +129,13 @@ struct Arrangement {
                 place(Armchair,cx-1.89,y+8.04,2);
                 place(Armchair,cx+1.89,y+8.04,2);
                 place(EndTable,cx,y+8.08,2);
-            } else place(MediaUnit,cx,d-.91,2);
-            place(EndTable,cx+product(sofa).width*.5+1,y);
+            } else place(MediaUnit,cx,fmin(y+12,d-.91),2);
+            double table=cx+product(sofa).width*.5+1;
+            if (table+2.78<w) place(EndTable,table,y);
         }
-        place(FloorLamp,w-.95,1.05);
-        place(LargePlant,1.55,d-1.55);
-        if (d>15) place(Armchair,w-1.75,d*.56,1);
+        if (w>=11) place(FloorLamp,w-2.71,2.76);
+        if (w>12 && d>14) place(LargePlant,3.19,d-3.19);
+        if (d>15 && w>13) place(Armchair,w-3.36,d*.56,1);
     }
 
     void study(Configuration layout) {
@@ -184,9 +186,10 @@ struct Arrangement {
     void garden(Configuration layout) {
         if (layout==Lawn) return;
         if (layout==VegetableGarden) {
-            for (int i=0;i<3 && i*6.4+5.85<=d;++i) {
-                place(Herbs,1.29,3.01+i*6.4,3);
-                place(Herbs,w-1.29,3.01+i*6.4,1);
+            double border=w>10 ? 3.04 : 1.29;
+            for (int i=0;i<3 && i*8.1+5.85<=d;++i) {
+                place(Herbs,border,3.01+i*8.1,3);
+                place(Herbs,w-border,3.01+i*8.1,1);
             }
             place(GardenBench,w*.5,d-1.21,2);
         } else if (layout==FlowerGarden) {
@@ -240,8 +243,14 @@ void arrangeFurniture(Fittings &set,Kind kind,double w,double d) {
         case Bedroom: room.bedroom(choice);break;
         case Hall: room.lounge(choice);break;
         case Office: room.study(choice);break;
-        case Dining: room.place(choice==RoundTable ? PedestalTable : choice==LargeTable ? DiningSix :
-                                choice==FamilyTable ? DiningFour : DiningPair,w*.5,d*.5);break;
+        case Dining: {
+            Article table=choice==RoundTable ? PedestalTable : choice==LargeTable ? DiningSix :
+                          choice==FamilyTable ? DiningFour : DiningPair;
+            const Product &p=product(table);
+            double x=limit(w*.5,insideWall+p.width*.5,w-p.width*.5-1.91);
+            room.place(table,x,d*.5);
+            break;
+        }
         case Gym: room.gym(choice);break;
         case Garden: room.garden(choice);break;
         case Terrace: case Balcony: room.terrace(choice);break;
@@ -342,7 +351,7 @@ Rect productBounds(Article article,int turn,Point center,double w,double d) {
             limit(center.y-depth*.5,insideWall,d-insideWall-depth),width,depth};
 }
 
-bool placeFurniture(Fittings &set,int index,Article article,int turn,Point center,double w,double d,bool findSpace) {
+bool placeFurniture(Fittings &set,int index,Article article,int turn,Point center,double w,double d,bool findSpace,const Rect *avoid) {
     if (index<0 || index>set.count || index>=pieceLimit) return false;
     bool added=index==set.count;
     Fitting old=added ? Fitting{} : set.pieces[index];
@@ -358,20 +367,23 @@ bool placeFurniture(Fittings &set,int index,Article article,int turn,Point cente
         Rect bounds={x,y,preferred.w,preferred.h};
         double dx=x-preferred.x,dy=y-preferred.y;
         double distance=dx*dx+dy*dy;
-        if (distance>=closest || !fitsFurniture(set,index,bounds,w,d)) return;
+        if (distance>=closest || (avoid && overlaps(*avoid,bounds)) || !fitsFurniture(set,index,bounds,w,d)) return;
         position=bounds;
         closest=distance;
     };
     consider(preferred.x,preferred.y);
     if (!position.w) {
-        double xs[3+2*pieceLimit]={preferred.x,insideWall,w-insideWall-preferred.w};
-        double ys[3+2*pieceLimit]={preferred.y,insideWall,d-insideWall-preferred.h};
+        double xs[5+2*pieceLimit]={preferred.x,insideWall,w-insideWall-preferred.w};
+        double ys[5+2*pieceLimit]={preferred.y,insideWall,d-insideWall-preferred.h};
         int count=3;
-        for (int j=0;j<set.count;++j) {
-            if (index==j || !incompatible(article,set.pieces[j].article)) continue;
-            Rect r=set.pieces[j].bounds;
+        auto sides=[&](Rect r) {
             xs[count]=r.x-preferred.w-gap;ys[count]=r.y-preferred.h-gap;++count;
             xs[count]=right(r)+gap;ys[count]=bottom(r)+gap;++count;
+        };
+        if (avoid) sides(*avoid);
+        for (int j=0;j<set.count;++j) {
+            if (index==j || !incompatible(article,set.pieces[j].article)) continue;
+            sides(set.pieces[j].bounds);
         }
         for (int i=0;i<count;++i) for (int j=0;j<count;++j) consider(xs[i],ys[j]);
     }

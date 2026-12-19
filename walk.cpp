@@ -23,38 +23,90 @@ static Point roomPoint(const Space &s, double u, double v) {
     return {r.x+u*r.w,r.y+v*r.h};
 }
 
-static void visitRoom(const Space &s) {
+static double distanceTo(Rect r,Point p) {
+    double x=fmax(0,fmax(r.x-p.x,p.x-right(r)));
+    double y=fmax(0,fmax(r.y-p.y,p.y-bottom(r)));
+    return x*x+y*y;
+}
+
+static bool clearFloor(const Fittings &set,Point point,bool entering) {
+    for (int i=0;i<set.count;++i) {
+        const Fitting &item=set.pieces[i];
+        if (!solidArticle(item.article)) continue;
+        Rect r=item.bounds;
+        if (entering && contains(inset(r,-personRadius),point)) return false;
+        if (item.article==ShadeTree || item.article==FruitTree) r=inset(r,r.w*.448);
+        if (distanceTo(r,point)<personRadius*personRadius) return false;
+    }
+    return true;
+}
+
+static bool standingPoint(const Space &s,Point &place,Point &aim) {
+    int turn=roomTurn(s);
+    double w=turn%2 ? s.bounds.h : s.bounds.w;
+    double d=turn%2 ? s.bounds.w : s.bounds.h;
+    Rect available=inset({0,0,w,d},personRadius+insideWall+.035);
+    if (available.w<0 || available.h<0) return false;
+    bool furnished=app.furniture || app.room.id;
+    Fittings set={};
+    if (furnished) set=fittings(s.kind,s.decor,w,d);
+    Point preferred={fmin(w*.22,2.63),d-1.34};
+    Point target={w*.53,d*.34};
+    if (s.kind==Stairs || s.kind==Passage) preferred={w*.5,d-1.24};
+    if (s.kind==Parking || s.kind==Garden) preferred={w*.49,d-1.03};
+    if (s.kind==Bedroom) preferred={w-1.83,d-1.43};
+    if (s.kind==Office || s.kind==Gym) target={w*.5,fmin(3.9,d*.31)};
+    if (s.kind==Kitchen) {
+        preferred={w*.48,d-(set.layout==Parallel ? 3.14 : 1)};
+        target={w*.5,1.38};
+    } else if (s.kind==Bath) {
+        double side=set.layout==Shower ? 1.03 : w*.4;
+        if (w<5.15 && set.layout!=Shower) side=w-1;
+        preferred={side,set.layout==BathTub ? mm(760)+1.1 : 1.06};
+        target={w*.56,d-1.21};
+    }
+    preferred={limit(preferred.x,available.x,right(available)),limit(preferred.y,available.y,bottom(available))};
+    Point best={};
+    double bestCost=1e30;
+    auto consider=[&](Point p,bool entering) {
+        if (!clearFloor(set,p,entering)) return;
+        double dx=p.x-preferred.x,dy=p.y-preferred.y;
+        double cost=dx*dx+dy*dy;
+        double distance=hypot(p.x-target.x,p.y-target.y);
+        if (distance<3.3) cost+=6*(3.3-distance);
+        if (cost<bestCost) {bestCost=cost;best=p;}
+    };
+    consider(preferred,true);
+    if (bestCost>epsilon) {
+        for (int mode=0;mode<2 && bestCost>1e29;++mode) {
+            for (int i=0;i<=12;++i) for (int j=0;j<=12;++j)
+                consider({available.x+available.w*i/12,available.y+available.h*j/12},!mode);
+            for (int i=0;i<set.count;++i) {
+                Rect r=inset(set.pieces[i].bounds,-personRadius-.012);
+                double x=limit(preferred.x,r.x,right(r)),y=limit(preferred.y,r.y,bottom(r));
+                Point candidates[]={{x,r.y},{x,bottom(r)},{r.x,y},{right(r),y}};
+                for (Point point:candidates) if (contains(available,point)) consider(point,!mode);
+            }
+        }
+    }
+    if (bestCost>1e29) return false;
+    place=roomPoint(s,best.x/w,best.y/d);
+    aim=roomPoint(s,target.x/w,target.y/d);
+    return true;
+}
+
+static bool visitRoom(const Space &s) {
+    Point target,place;
+    if (!standingPoint(s,place,target)) return false;
     WalkView &view=app.walk;
     view.level=s.floor;view.room=s.id;
     view.height=storeyHeight*s.floor+.205;
-    double u=.2,v=.84;
-    if (s.kind==Bedroom) u=.84;
-    if (s.kind==Kitchen) u=.48;
-    if (s.kind==Stairs || s.kind==Passage) {u=.5;v=.89;}
-    if (s.kind==Parking || s.kind==Garden) {u=.5;v=.93;}
-    view.position=roomPoint(s,u,v);
-    Point target=roomPoint(s,.52,.34);
-    if (s.kind==Bath || s.kind==Kitchen) {
-        int turn=roomTurn(s);
-        double w=turn%2 ? s.bounds.h : s.bounds.w;
-        double d=turn%2 ? s.bounds.w : s.bounds.h;
-        Fittings set=fittings(s.kind,s.decor,w,d);
-        if (s.kind==Bath) {
-            double offset=set.layout==BathTub ? mm(760)+1.1 : set.layout==Shower ? 1.05 : 1.06;
-            double side=set.layout==Shower ? 1.03 : w*.4;
-            if (w<5.15 && set.layout!=Shower) side=w-.87;
-            view.position=roomPoint(s,side/w,offset/d);
-            target=roomPoint(s,.56,1.-1.21/d);
-        } else {
-            double v=set.layout==Parallel ? 1-3.14/d : 1-.95/d;
-            view.position=roomPoint(s,.48,v);
-            target=roomPoint(s,.5,.18);
-        }
-    }
-    view.yaw=atan2(target.x-view.position.x,view.position.y-target.y);
-    view.pitch=s.kind==Stairs ? .11 : s.kind==Bath ? -atan2(3.3,hypot(target.x-view.position.x,target.y-view.position.y)) :
+    view.position=place;
+    view.yaw=atan2(target.x-place.x,place.y-target.y);
+    view.pitch=s.kind==Stairs ? .11 : s.kind==Bath ? -atan2(3.3,hypot(target.x-place.x,target.y-place.y)) :
                s.kind==Bedroom ? -.35 : -.21;
     view.approaching=false;
+    return true;
 }
 
 void startWalk(int level, int id) {
@@ -78,10 +130,16 @@ void startWalk(int level, int id) {
     }
     WalkView &view=app.walk;
     bool map=!view.active || view.map;
-    view={};
+    bool placed=visitRoom(plan.spaces[index]);
+    if (!placed && !id) {
+        for (int i=0;i<plan.spaces.count && !placed;++i) {
+            if (i!=index && plan.spaces[i].floor==level) placed=visitRoom(plan.spaces[i]);
+        }
+    }
+    if (!placed) {notify("No standing room. Move a piece or choose another room.",true);return;}
     view.active=true;
     view.map=map;
-    visitRoom(plan.spaces[index]);
+    view.held=0;view.turning=false;view.moved=false;
     app.mouse={-1,-1};
     app.floorSample=app.homeSample={};app.lastControl={};
     app.drag=NoDrag;app.hoverSince=0;app.messageUntil=0;
@@ -91,7 +149,11 @@ void startWalk(int level, int id) {
 static bool nearDoor(Opening door, Point p) {
     if (door.width<.01) return false;
     double dx=fabs(door.center.x-p.x),dy=fabs(door.center.y-p.y);
-    return door.vertical ? dx<.68 && dy<door.width*.5-.12 : dy<.68 && dx<door.width*.5-.12;
+    double along=door.vertical ? dy : dx;
+    double across=door.vertical ? dx : dy;
+    double shoulder=fmax(0,across-insideWall);
+    double jamb=door.width*.5-.055-along;
+    return across<=insideWall+personRadius+epsilon && jamb>=0 && jamb*jamb+shoulder*shoulder>=personRadius*personRadius;
 }
 
 static bool walkStep(const Plan &plan, Point p) {
@@ -114,10 +176,14 @@ static bool walkStep(const Plan &plan, Point p) {
             }
         }
     }
+    if (next>=0 && (app.furniture || app.room.id)) {
+        const Space &room=plan.spaces[next];
+        if (room.kind!=Stairs && !clearFloor(roomFittings(room),localPoint(room.bounds,p,roomTurn(room)),false)) return false;
+    }
     if (next>=0 && enclosed(plan.spaces[next].kind)) {
         const Space &s=plan.spaces[next];
         Rect r=s.bounds;
-        if (!contains(inset(r,.32),p)) {
+        if (!contains(inset(r,insideWall+personRadius),p)) {
             bool pass=false;
             for (int i=0;i<plan.links.count && !pass;++i) {
                 Link link=plan.links[i];
@@ -225,7 +291,7 @@ void pressWalk(Point p) {
     if (view.map && contains(view.mapBounds,p)) {
         Point point={(p.x-view.mapOrigin.x)/view.mapScale,(p.y-view.mapOrigin.y)/view.mapScale};
         int index=roomAt(walkPlan(),view.level,point);
-        if (index>=0) visitRoom(walkPlan().spaces[index]);
+        if (index>=0 && !visitRoom(walkPlan().spaces[index])) notify("This room has no clear standing space.",true);
         app.dirty=true;
         return;
     }

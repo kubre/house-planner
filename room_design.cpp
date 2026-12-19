@@ -212,17 +212,25 @@ static void roomPlan(const Plan &plan,const Space &room) {
     }
     double thickness=limit(.29*scale,2.4,11);
     border(floor,0x465354,thickness);
+    auto gap=[&](Opening door) {
+        Point p=screen(door.center);
+        double h=door.width*scale*.5;
+        bool blocked=app.room.obstruction>=0 && hypot(door.center.x-app.room.obstructedDoor.center.x,
+                                                      door.center.y-app.room.obstructedDoor.center.y)<epsilon;
+        Color c=blocked ? warning : paper;
+        if (door.vertical) line(p.x,p.y-h,p.x,p.y+h,c,thickness+2);
+        else line(p.x-h,p.y,p.x+h,p.y,c,thickness+2);
+        if (blocked) {circle(p.x,p.y,11,warning);label("!",p.x,p.y,15,paper,true,.5);}
+    };
+    Opening entrance;
+    if (!room.floor && frontEntry(plan,entrance)==room.id) gap(entrance);
     for (int i=0;i<plan.links.count;++i) {
         Link link=plan.links[i];
         if (link.a!=room.id && link.b!=room.id) continue;
         const Space &other=plan.spaces[findSpace(plan,link.a==room.id ? link.b : link.a)];
         if (other.floor!=room.floor) continue;
         Opening door=opening(room,other);
-        if (!door.width) continue;
-        Point p=screen(door.center);
-        double h=door.width*scale*.5;
-        if (door.vertical) line(p.x,p.y-h,p.x,p.y+h,paper,thickness+2);
-        else line(p.x-h,p.y,p.x+h,p.y,paper,thickness+2);
+        if (door.width) gap(door);
     }
     char text[64];
     snprintf(text,sizeof(text),"%.2f %s",room.bounds.w*unit(plan),lengthUnit());
@@ -490,6 +498,12 @@ void drawRoomEditor(double width,double height) {
         double w=fmin(frame.w-16,textWidth(text,13,true)+28);
         fill({midX(frame)-w/2,frame.y+8,w,35},warning,4,.96);
         label(text,midX(frame),frame.y+25,13,paper,true,.5,w-12);
+    } else if (app.room.obstruction>=0 && app.drag!=MoveFurniture) {
+        double width=fmin(frame.w-12,392);
+        Rect bar={midX(frame)-width*.5,frame.y+5,width,51};
+        fill(bar,graphite,4,.96);
+        label("Doorway blocked",bar.x+12,midY(bar),13,0xffc59e,true,0,width-143);
+        button({right(bar)-123,bar.y+5,118,41},ClearDoorway,0,NoIcon,"Clear path",false,true);
     } else if (s.decor.layout!=Automatic && !configurationFits(s.decor.layout,s.bounds)) {
         char text[124];
         snprintf(text,sizeof(text),"%s no longer fits. Showing Auto.",configurationName(s.decor.layout));

@@ -47,7 +47,7 @@ static constexpr Choice bathrooms[]={
 };
 
 static constexpr Choice beds[]={
-    {Automatic,"Auto",0,0},{SingleBed,"Single",5,8},{TwinBeds,"Twin",9.5,9.5},
+    {Automatic,"Auto",0,0},{SingleBed,"Single",5.25,8},{TwinBeds,"Twin",9.5,9.5},
     {DoubleBed,"Double",7,8},{QueenBed,"Queen",9,9.5},{KingBed,"King",10,10}
 };
 static constexpr Choice seating[]={
@@ -56,7 +56,7 @@ static constexpr Choice seating[]={
 };
 static constexpr Choice meals[]={
     {Automatic,"Auto",0,0},{Breakfast,"Two seats",5,6},{FamilyTable,"Four seats",7,7},
-    {LargeTable,"Six seats",9,8},{RoundTable,"Round",8,8}
+    {LargeTable,"Six seats",9,8},{RoundTable,"Round",8.25,8}
 };
 static constexpr Choice studies[]={
     {Automatic,"Auto",0,0},{StudyDesk,"Desk",5,6},{DoubleDesk,"Two desks",10,7},

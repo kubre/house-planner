@@ -21,6 +21,12 @@ static Space *editingSpace() {
     return index>=0 ? &plan.spaces[index] : nullptr;
 }
 
+void checkClearance() {
+    Space *room=editingSpace();
+    if (!room) return;
+    app.room.obstruction=blockingPiece(walkPlan(),*room,app.room.obstructedDoor);
+}
+
 static void noSpace(Article item) {
     char text[132];
     const Plan &plan=walkPlan();
@@ -153,6 +159,7 @@ void releaseFurniture(bool cancel) {
     s->turns=view.originalTurn;
     if (!cancel) {
         setDecor(*s,result);
+        checkClearance();
         if (blocked) notify("That spot is occupied. Kept the last clear spot.",true);
     }
 }

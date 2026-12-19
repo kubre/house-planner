@@ -29,6 +29,16 @@ static void markDoors(const Concern *issue) {
     const Space &room=plan.spaces[issue->index];
     Rect bounds=screenRect(room.bounds);
     border(bounds,warning,3.5);
+    if (issue->problem==BlockedDoor) {
+        Opening blocked;
+        if (blockingPiece(plan,room,blocked)<0) return;
+        Point p=screen(blocked.center);
+        circle(p.x,p.y,15,paper);
+        circle(p.x,p.y,12,warning);
+        label("!",p.x,p.y,16,paper,true,.5);
+        target({p.x-20,p.y-20,40,40},ApplyRepair);
+        return;
+    }
     if (issue->neighbor<0) return;
     const Space &other=plan.spaces[issue->neighbor];
     Point door=screen(opening(room,other).center);
@@ -118,6 +128,11 @@ static void reviewPanel(Rect r, const Concern *issue) {
             case NoDriveway:
                 first="No straight drive to the road.";
                 second="Move parking to the front.";
+                break;
+            case BlockedDoor:
+                first="Furniture blocks a doorway.";
+                second="Leave room on both sides of the door.";
+                action="Clear path";
                 break;
         }
         snprintf(text,sizeof(text),"%s floor%s%s",levelName(issue->floor),s ? "   ·   " : "",s ? spaceName(*s) : "");
