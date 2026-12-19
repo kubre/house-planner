@@ -49,7 +49,7 @@ void initialize(bool load) {
     app.dirty = true;
     app.placing = kindCount;
     app.mouse = {-10,-10};
-    starterPlan(app.plan);
+    emptyPlan(app.plan);
     if (load) {
         char path[1200];
         snprintf(path,sizeof(path),"%sCurrent.house",saveDirectory);
@@ -57,7 +57,14 @@ void initialize(bool load) {
         else if (!loadPlan(path,app.plan)) {
             notify("Could not read your previous plan. Autosave is off.",true);
             saveDirectory[0]=0;
-        } else app.saved = true;
+        } else {
+            Plan sample;
+            starterPlan(sample);
+            if (memcmp(&sample,&app.plan,sizeof(Plan))==0) {
+                emptyPlan(app.plan);
+                autosave();
+            } else app.saved=true;
+        }
     }
 }
 
@@ -68,7 +75,7 @@ bool saveSession() {
     FILE *file=fopen(path,"w");
     if (!file) return false;
     fprintf(file,"%d %d %d %d %d %d %d %.12g %.12g %.12g %d %d\n",
-        app.level,app.selected,app.spaces,app.grid,app.furniture,app.below,app.sharedWalls,
+        app.level,app.selected,(int)app.step,app.grid,app.furniture,app.below,app.sharedWalls,
         app.zoom,app.offset.x,app.offset.y,undoCount,redoCount);
     for (int i=0;i<undoCount+redoCount;++i) writePlan(file,history[(historyStart+i)%historyLimit]);
     bool ok=!ferror(file);
@@ -85,7 +92,7 @@ void resumeSession() {
     if (fscanf(file,"%d %d %d %d %d %d %d %lf %lf %lf %d %d",&level,&selected,&spaces,&grid,&furniture,&below,&shared,
         &zoom,&x,&y,&undo,&redo)==12 && level>=0 && level<app.plan.floors && zoom>=.35 && zoom<=8 &&
         isfinite(x) && isfinite(y) && undo>=0 && undo<=historyLimit && redo>=0 && redo<=historyLimit-undo) {
-        app.level=level; app.spaces=spaces; app.grid=grid; app.furniture=furniture; app.below=below;
+        app.level=level; app.step=spaces==Rooms ? Rooms : spaces==Margins ? Margins : Land; app.grid=grid; app.furniture=furniture; app.below=below;
         app.sharedWalls=shared; app.zoom=zoom; app.offset={x,y};
         if (findSpace(app.plan,selected)>=0) app.selected=selected;
         bool valid=true;
@@ -128,6 +135,7 @@ void cancelEdit() {
     app.placing = kindCount;
     app.linkSource = 0;
     app.confirmation = None;
+    app.anchored=app.replacing=app.drawing=false;
     app.field = NoField;
     app.messageUntil = 0;
     app.blocked = false;
@@ -178,6 +186,8 @@ void setInput(const char *text) {
     app.dirty = true;
 }
 
+static void setGap(Plot &p, Field field, double d);
+
 bool finishField() {
     Field field = app.field;
     if (!field) return true;
@@ -226,10 +236,7 @@ bool finishField() {
             case Area: p.area=value/squareUnit(plan); p.width*=sqrt(p.area/plan.plot.area); break;
             case Width: p.width = d; break;
             case Depth: if (d>0) p.width*=depth(p)/d; else p.width=0; break;
-            case Left: p.left=d; break;
-            case Right: p.right=d; break;
-            case Front: p.front=d; break;
-            case Back: p.back=d; break;
+            case Left: case Right: case Front: case Back: setGap(p,field,d); break;
             case CutWidth: p.cutWidth=value/100; break;
             case CutDepth: p.cutDepth=value/100; break;
             default: break;
@@ -252,6 +259,37 @@ void zoomAt(Point p, double factor) {
     app.dirty = true;
 }
 
+double aspectPosition(Plot plot) {
+    return limit(.5+log(plot.width/depth(plot))/log(16.),0,1);
+}
+
+double gapValue(Plot p, Field field) {
+    if (field==Front) return p.front;
+    if (field==Back) return p.back;
+    return field==Left ? p.left : p.right;
+}
+
+static void setGap(Plot &p, Field field, double d) {
+    if (app.matchGaps) p.front=p.back=p.left=p.right=d;
+    else if (field==Front) p.front=d;
+    else if (field==Back) p.back=d;
+    else if (field==Left) p.left=d;
+    else p.right=d;
+}
+
+static bool scaleRoom(Plan &plan, const Plan &before, int index, int direction) {
+    Rect r=before.spaces[index].bounds;
+    double dx=r.w*.12*direction,dy=r.h*.12*direction;
+    for (int i=0;i<3;++i) {
+        double x=i==2 ? 0 : dx, y=i==1 ? 0 : dy;
+        for (int corner=0;corner<4;++corner) {
+            Rect larger={r.x-(corner&1 ? x : 0),r.y-(corner&2 ? y : 0),r.w+x,r.h+y};
+            if (editBounds(plan,before,index,larger,app.sharedWalls) || editBounds(plan,before,index,larger,false)) return true;
+        }
+    }
+    return false;
+}
+
 void execute(Action action, int value) {
     Plan &plan = app.plan;
     app.dirty = true;
@@ -261,23 +299,85 @@ void execute(Action action, int value) {
     Plan before = plan;
     switch (action) {
         case EditField:
-            if (value>=Area && value<=CutDepth && app.spaces) {
-                app.spaces=false; app.selected=0; app.linkSource=0; app.scroll=0;
+            if (value==Width || value==Depth || value==CutWidth || value==CutDepth) {
+                if (app.step!=Land) execute(PlotTab);
+                if (!app.dimensions) app.scroll=320;
+                app.dimensions=true;
             }
+            if (value>=Front && value<=Right && app.step!=Margins) execute(OpenSpaceTab);
             edit((Field)value); return;
         case SetFeet: case SetMetres: plan.metric = action==SetMetres; break;
-        case PlotTab: case SpacesTab:
-            app.spaces = action==SpacesTab; app.selected=0; app.scroll=0;
+        case PlotTab: case SpacesTab: case OpenSpaceTab:
+            app.step=action==SpacesTab ? Rooms : action==OpenSpaceTab ? Margins : Land;
+            app.selected=0;app.scroll=0;app.zoom=1;app.offset={};
+            app.anchored=app.drawing=app.replacing=app.dimensions=false;
             app.linkSource=0; app.placing=kindCount; app.hand=false; break;
+        case ShowDimensions: app.dimensions=!app.dimensions; app.scroll=app.dimensions ? 240 : 0; break;
+        case ChooseArea:
+            edit(Area);
+            snprintf(app.input,sizeof(app.input),"%d",value);
+            app.replace=false;
+            finishField();return;
+        case ChooseProportions: {
+            Plot p=plan.plot;
+            p.shape=value<3 ? Rectangle : value==3 ? Taper : Corner;
+            double ratio=value==0 ? 1 : value==1 ? 1.5 : value==2 ? 1/1.5 : 1.22;
+            p.width=sqrt(depth(p)*p.width*ratio);
+            if (!changePlot(plan,p)) notify("Leave less open space to use this shape.",true);
+            app.zoom=1;app.offset={};break;
+        }
+        case ChooseGap: {
+            Plot p=plan.plot;
+            double distance=fmin(p.width,depth(p))*value*.01;
+            double d=round(distance*unit(plan)*(plan.metric ? 10 : 2))/(unit(plan)*(plan.metric ? 10 : 2));
+            p.front=p.back=p.left=p.right=d;
+            if (!changePlot(plan,p)) notify("That gap leaves too little room for the house.",true);
+            break;
+        }
+        case NudgeGap: {
+            Plot p=plan.plot;
+            Field side=(Field)abs(value);
+            double d=fmax(0,gapValue(p,side)+(value<0 ? -1 : 1)*(plan.metric ? .1/metresPerFoot : .5));
+            setGap(p,side,d);
+            if (!changePlot(plan,p)) notify("That gap leaves too little room for the house.",true);
+            break;
+        }
+        case MatchGaps:
+            app.matchGaps=!app.matchGaps;
+            if (app.matchGaps) {
+                Plot p=plan.plot;
+                p.left=p.right=p.back=p.front=(p.front+p.back+p.left+p.right)/4;
+                if (!changePlot(plan,p)) app.matchGaps=false;
+            }
+            break;
+        case FurnishFloor:
+            if (!furnish(plan,app.level,value)) notify("There is not enough clear space for this arrangement.",true);
+            app.scroll=0;break;
+        case DrawSpace: app.drawing=!app.drawing;app.anchored=false;app.placing=kindCount;break;
+        case QuickAdd: {
+            if (app.replacing && index>=0) {
+                plan.spaces[index].kind=(Kind)value; plan.spaces[index].name[0]=0;
+                app.replacing=false;app.scroll=0;break;
+            }
+            if (app.drawing) {execute(AddSpace,value);return;}
+            int id=quickAdd(plan,app.level,(Kind)value,app.anchored ? &app.anchor : nullptr);
+            if (!id) {notify("No room there. Try another spot or make a space smaller.",true);return;}
+            app.anchored=false;app.selected=app.linkSource=0;app.hand=false;app.lastAdded=id;
+            break;
+        }
+        case ChangeKind: app.replacing=!app.replacing;app.scroll=0;break;
+        case ChangeSize:
+            if (index>=0 && !scaleRoom(plan,before,index,value)) notify("No more room on this side. Try moving a shared edge.",true);
+            break;
         case ChangeFloor:
             if (value<0 || value>=plan.floors) return;
-            app.level=value; app.selected=0; app.scroll=0; app.placing=kindCount; break;
+            app.anchored=app.replacing=app.drawing=false; app.level=value; app.selected=0; app.scroll=0; app.placing=kindCount; break;
         case NewFloor: case CopyFloor: {
             int count=plan.count;
             if (!addFloor(plan,action==NewFloor ? plan.floors-1 : app.level,action==CopyFloor)) {
                 notify("Cannot add a floor. Check the floor and space limits.",true); return;
             }
-            app.level=plan.floors-1; app.selected=0; app.spaces=true; app.scroll=0; app.placing=kindCount;
+            app.level=plan.floors-1; app.selected=0; app.step=Rooms; app.scroll=0; app.placing=kindCount;
             if (action==NewFloor && count<plan.count) notify("New floor added. Stairs line up with the floor below.");
             break;
         }
@@ -291,7 +391,7 @@ void execute(Action action, int value) {
         case AddSpace: {
             if (plan.count==spaceLimit) { notify("The plan already has 128 spaces.",true); return; }
             app.selected=app.linkSource=0;
-            app.hand=false; app.spaces=true; app.scroll=0;
+            app.hand=false; app.step=Rooms; app.scroll=0;
             app.placing=(Kind)value;
             break;
         }
@@ -303,10 +403,11 @@ void execute(Action action, int value) {
                 }
                 app.linkSource=0;
             }
-            app.selected=value; app.spaces=true; app.scroll=0; app.placing=kindCount; break;
+            app.anchored=app.drawing=app.replacing=app.dimensions=false;app.lastAdded=0;
+            app.selected=value; app.step=Rooms; app.scroll=0; app.placing=kindCount; break;
         case Remove:
             if (index>=0) removeSpace(plan,app.selected);
-            app.selected=app.linkSource=0; break;
+            app.replacing=false;app.scroll=0;app.selected=app.linkSource=0; break;
         case Rotate:
             if (index>=0) plan.spaces[index].turns=(plan.spaces[index].turns+1)%4;
             break;
@@ -416,6 +517,13 @@ void press(Point p, int button) {
     Target t = hit(p);
     if (app.field && t.action==EditField && t.value==app.field) return;
     if (!finishField()) return;
+    if (t.action==AdjustProportions || t.action==DragGap || (t.action==QuickAdd && !app.drawing && !app.replacing)) {
+        app.start=p;app.before=app.plan;app.initialView=app.view;app.handle=t.value;
+        app.moved=app.blocked=false;
+        app.drag=t.action==AdjustProportions ? Proportions : t.action==DragGap ? SetGap : FromPalette;
+        if (app.drag==Proportions) {app.moved=true;move(p);}
+        return;
+    }
     if (t.action) { execute(t.action,t.value); return; }
     if (app.confirmation) { cancelEdit(); return; }
     if (!contains(app.view.canvas,p)) return;
@@ -433,15 +541,15 @@ void press(Point p, int button) {
         app.handle=resizeHandle(r,p);
         if (app.handle) { app.drag=Resize; return; }
     }
-    if (!app.spaces) {
-        Plot plot=app.plan.plot;
-        Point w=screen(widthHandle(plot)),d=screen(depthHandle(plot));
-        if (fabs(p.x-w.x)<12 && fabs(p.y-w.y)<19) {app.drag=PlotWidth;return;}
-        if (fabs(p.y-d.y)<12 && fabs(p.x-d.x)<19) {app.drag=PlotDepth;return;}
-        if (plot.shape!=Rectangle) {
-            Point v=screen(cutPoint(plot,false));
-            if (hypot(v.x-p.x,v.y-p.y)<13) {app.drag=ChangeNotch;return;}
-        }
+    if (app.step!=Rooms) {
+        int edge=landHandle(p);
+        app.handle=edge;
+        if (edge && app.step==Margins) app.drag=SetGap;
+        else if (edge==Left || edge==Right) app.drag=PlotWidth;
+        else if (edge==Front || edge==Back) app.drag=PlotDepth;
+        else if (edge==CutWidth) app.drag=ChangeNotch;
+        else app.drag=Pan;
+        return;
     }
     int id=spaceAt(p);
     if (id) {
@@ -449,7 +557,10 @@ void press(Point p, int button) {
         execute(PickSpace,id);
         if (!linking) app.drag=Move;
     } else {
-        app.selected=0; app.scroll=0; app.linkSource=0; app.drag=Pan;
+        app.selected=0;app.replacing=false;app.scroll=0;app.linkSource=0;
+        app.anchor=world(p,app.view);
+        app.anchored=contains(envelope(app.plan.plot),app.anchor);
+        app.drag=Pan;
     }
 }
 
@@ -462,11 +573,42 @@ void move(Point p) {
     if (!app.moved && hypot(dx,dy)<3) return;
     app.moved=true;
     if (app.drag==Pan) {
+        app.anchored=false;
         app.offset={app.initialOffset.x+dx,app.initialOffset.y+dy};
         return;
     }
     dx/=app.initialView.scale;
     dy/=app.initialView.scale;
+    if (app.drag==FromPalette) {
+        app.hasPreview=contains(app.view.canvas,p);
+        if (app.hasPreview) {
+            Point cursor=world(p,app.view);
+            app.ghost=placeAt(app.plan,app.level,(Kind)app.handle,cursor);
+            app.blocked=app.ghost.w<1-epsilon;
+            if (app.blocked) app.ghost={cursor.x-2,cursor.y-2,4,4};
+        }
+        return;
+    }
+    if (app.drag==Proportions || app.drag==SetGap) {
+        Plot plot=app.before.plot;
+        if (app.drag==Proportions) {
+            double fraction=limit((p.x-app.slider.x)/app.slider.w,0,1);
+            double ratio=pow(16.,fraction-.5);
+            if (fabs(fraction-.5)<.015) ratio=1;
+            plot.width=sqrt(plot.width*depth(plot)*ratio);
+        } else {
+            Field field=(Field)app.handle;
+            double delta=field==Front ? -dy : field==Back ? dy : field==Left ? dx : -dx;
+            if (plot.shape==Taper && (field==Left || field==Right)) delta/=hypot(1,plot.width*plot.cutWidth*.5/depth(plot));
+            setGap(plot,field,fmax(0,snap(gapValue(plot,field)+delta)));
+        }
+        Plan candidate=app.before;
+        app.blocked=!changePlot(candidate,plot);
+        if (!app.blocked) app.plan=candidate;
+        return;
+    }
+    if (app.drag==PlotWidth && app.handle==Left) dx=-dx;
+    if (app.drag==PlotDepth && app.handle==Back) dy=-dy;
     if (app.drag==PlotWidth || app.drag==PlotDepth || app.drag==ChangeNotch) {
         Plot previous=app.before.plot;
         Plot plot=previous;
@@ -510,6 +652,16 @@ void move(Point p) {
 void release(Point p) {
     if (app.drag==NoDrag) return;
     move(p);
+    if (app.drag==FromPalette) {
+        app.drag=NoDrag;app.hasPreview=false;
+        if (!app.moved) execute(QuickAdd,app.handle);
+        else if (contains(app.view.canvas,p)) {
+            app.anchor=world(p,app.view);app.anchored=true;
+            execute(QuickAdd,app.handle);
+        }
+        app.blocked=false;
+        return;
+    }
     if (app.drag==Place) {
         Rect r=app.ghost;
         if (!app.moved) {

@@ -20,6 +20,7 @@ static SDL_SystemCursor cursorType() {
     if (app.drag==PlotWidth) return SDL_SYSTEM_CURSOR_EW_RESIZE;
     Target t=hit(app.mouse);
     if (t.action==EditField) return SDL_SYSTEM_CURSOR_TEXT;
+    if (t.action==AdjustProportions || app.drag==Proportions) return SDL_SYSTEM_CURSOR_EW_RESIZE;
     if (t.action) return SDL_SYSTEM_CURSOR_POINTER;
     if (app.confirmation || !contains(app.view.canvas,app.mouse)) return SDL_SYSTEM_CURSOR_DEFAULT;
     if (app.hand) return SDL_SYSTEM_CURSOR_MOVE;
@@ -32,12 +33,11 @@ static SDL_SystemCursor cursorType() {
         if (handle==5 || handle==10) return SDL_SYSTEM_CURSOR_NWSE_RESIZE;
         if (handle==6 || handle==9) return SDL_SYSTEM_CURSOR_NESW_RESIZE;
     }
-    if (!app.spaces) {
-        Point w=screen(widthHandle(app.plan.plot)),d=screen(depthHandle(app.plan.plot));
-        if (fabs(app.mouse.x-w.x)<12 && fabs(app.mouse.y-w.y)<19) return SDL_SYSTEM_CURSOR_EW_RESIZE;
-        if (fabs(app.mouse.y-d.y)<12 && fabs(app.mouse.x-d.x)<19) return SDL_SYSTEM_CURSOR_NS_RESIZE;
-        Point c=screen(cutPoint(app.plan.plot,false));
-        if (app.plan.plot.shape!=Rectangle && hypot(c.x-app.mouse.x,c.y-app.mouse.y)<13) return SDL_SYSTEM_CURSOR_MOVE;
+    if (app.step!=Rooms) {
+        int edge=landHandle(app.mouse);
+        if (edge==Left || edge==Right) return SDL_SYSTEM_CURSOR_EW_RESIZE;
+        if (edge==Front || edge==Back) return SDL_SYSTEM_CURSOR_NS_RESIZE;
+        if (edge==CutWidth) return SDL_SYSTEM_CURSOR_MOVE;
     }
     return SDL_SYSTEM_CURSOR_DEFAULT;
 }
@@ -102,8 +102,8 @@ void exportPlan() {
     int selected=app.selected;
     double zoom=app.zoom;
     Point offset=app.offset,mouse=app.mouse;
-    bool spaces=app.spaces;
-    app.spaces=true; app.zoom=1; app.offset={}; app.mouse={-1,-1}; app.selected=0;
+    Step step=app.step;
+    app.step=Rooms; app.zoom=1; app.offset={}; app.mouse={-1,-1}; app.selected=0;
     app.view.canvas={0,0,1500,1100};
     drawPlan();
     label(app.plan.name,44,46,25,ink,true);
@@ -112,7 +112,7 @@ void exportPlan() {
     snprintf(summary,sizeof(summary),"Plot  %.2f %s     /     Buildable  %.2f %s",app.plan.plot.area*squareUnit(app.plan),areaUnit(),buildableArea(app.plan.plot)*squareUnit(app.plan),areaUnit());
     label(summary,44,1050,15,muted,true);
     label("Concept plan",1450,1050,15,muted,true,1);
-    app.view=before;app.selected=selected;app.zoom=zoom;app.offset=offset;app.mouse=mouse;app.spaces=spaces;
+    app.view=before;app.selected=selected;app.zoom=zoom;app.offset=offset;app.mouse=mouse;app.step=step;
     cairo_destroy(pen);
     bool ok=cairo_surface_write_to_png(image,path)==CAIRO_STATUS_SUCCESS;
     cairo_surface_destroy(image);
@@ -174,7 +174,7 @@ static void handle(const SDL_Event &e) {
             Point p={e.wheel.mouse_x,e.wheel.mouse_y};
             if (contains(app.view.canvas,p)) zoomAt(p,exp(e.wheel.y*.09));
             else if (p.x<app.view.canvas.x) {
-                app.scroll=limit(app.scroll-e.wheel.y*38,0,fmax(0,app.panelHeight-height+137));
+                app.scroll=limit(app.scroll-e.wheel.y*38,0,app.panelScrollLimit);
                 app.dirty=true;
             }
             break;
@@ -189,7 +189,7 @@ int main(int argc, char **argv) {
     if (argc>=3 && !strcmp(argv[1],"--frame")) {
         initialize(false);
         if (argc>=5) {width=atoi(argv[3]); height=atoi(argv[4]);}
-        if (argc>=6) app.level=(int)limit(atoi(argv[5]),0,1);
+        if (argc>=6) {starterPlan(app.plan);app.step=Rooms;app.level=(int)limit(atoi(argv[5]),0,1);}
         if (argc>=7) execute(ShapeChoice,(int)limit(atoi(argv[6]),0,2));
         surface=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,width,height);
         pen=cairo_create(surface);

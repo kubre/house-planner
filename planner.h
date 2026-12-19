@@ -8,8 +8,12 @@ enum Action {
     ZoomIn, ZoomOut, Fit, Undo, Redo, Export, ToggleFurniture, ClearFloor, StartOver,
     ToggleGrid, ShowPlan, ShowModel, Duplicate, RemoveLink, SaveCopy, OpenPlan,
     DeleteFloor, CopyFloor, Rename, ShowMenu, Cancel, Confirm, TurnModel, ToggleLevels,
-    PickCorner, ShareWalls, SwitchUnits, ToggleBelow
+    PickCorner, ShareWalls, SwitchUnits, ToggleBelow, OpenSpaceTab, ShowDimensions,
+    ChooseProportions, ChooseArea, AdjustProportions, ChooseGap, NudgeGap, DragGap,
+    MatchGaps, QuickAdd, ChangeSize, FurnishFloor, DrawSpace, ChangeKind
 };
+
+enum Step { Land, Rooms, Margins };
 
 enum Field {
     NoField, Area, Width, Depth, Front, Back, Left, Right, CutWidth, CutDepth,
@@ -17,7 +21,8 @@ enum Field {
 };
 
 enum Drag {
-    NoDrag, Pan, Move, Resize, PlotWidth, PlotDepth, ChangeNotch, Place, Orbit
+    NoDrag, Pan, Move, Resize, PlotWidth, PlotDepth, ChangeNotch, Place, Orbit,
+    Proportions, SetGap, FromPalette
 };
 
 struct Target {
@@ -37,7 +42,13 @@ struct Editor {
     Plan plan;
     Plan before;
     int level, selected, linkSource;
-    bool spaces, hand, grid, furniture, model, sharedWalls, below;
+    Step step;
+    bool hand, grid, furniture, model, sharedWalls, below, dimensions, matchGaps;
+    bool anchored, drawing, replacing;
+    Point anchor;
+    Rect slider;
+    int lastAdded;
+    double panelScrollLimit;
     double zoom;
     Point offset, mouse;
     View view, initialView;
@@ -78,6 +89,12 @@ Target hit(Point p);
 void target(Rect r, Action action, int value=0, const char *tip=nullptr);
 void render(int width, int height);
 void drawPlan();
+void drawLand(Rect bounds);
+void drawSiteTree(double x, double y, double radius, int variant);
+Point gapPosition(Plot plot, Field field);
+double gapValue(Plot plot, Field field);
+double aspectPosition(Plot plot);
+int landHandle(Point mouse);
 void drawPanel(double x, double y, double width, double height);
 void notify(const char *message, bool error=false);
 void initialize(bool load);

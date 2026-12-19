@@ -1,4 +1,5 @@
 #include "plan.h"
+#include <stdlib.h>
 
 const SpaceType types[kindCount] = {
     {"Garden", 14, 15, 0xd8e8c4, 0x3b643f},
@@ -424,4 +425,137 @@ void removeFloor(Plan &plan, int floor) {
         else if (s.floor>floor) --s.floor;
     }
     --plan.floors;
+}
+
+void emptyPlan(Plan &plan) {
+    plan={};
+    plan.plot={2400,60,0,0,0,0,Rectangle,.33,.38,0};
+    plan.floors=1;
+    plan.nextId=1;
+    snprintf(plan.name,sizeof(plan.name),"My home");
+}
+
+static double sharedLength(Rect a, Rect b) {
+    if (touches(a.x,right(b)) || touches(right(a),b.x)) return fmax(0,fmin(bottom(a),bottom(b))-fmax(a.y,b.y));
+    if (touches(a.y,bottom(b)) || touches(bottom(a),b.y)) return fmax(0,fmin(right(a),right(b))-fmax(a.x,b.x));
+    return 0;
+}
+
+static void connectNearest(Plan &plan, int id) {
+    if (!id) return;
+    const Space &a=plan.spaces[findSpace(plan,id)];
+    int best=0;
+    double score=0;
+    for (int i=0;i<plan.count;++i) {
+        const Space &b=plan.spaces[i];
+        if (b.id==a.id) continue;
+        if (b.floor!=a.floor) {
+            if (a.kind==Stairs && b.kind==Stairs && abs(a.floor-b.floor)==1 && sameBounds(a.bounds,b.bounds)
+                && !linked(plan,id,b.id)) toggleLink(plan,id,b.id);
+            continue;
+        }
+        double length=sharedLength(a.bounds,b.bounds);
+        if (length<2) continue;
+        double value=length+(b.kind==Hall || b.kind==Passage ? 100 : 0);
+        if (value>score) {score=value;best=b.id;}
+    }
+    if (best && !linked(plan,id,best)) toggleLink(plan,id,best);
+}
+
+int quickAdd(Plan &plan, int floor, Kind kind, const Point *at) {
+    if (plan.count==spaceLimit) return 0;
+    Rect site=layout(plan.plot);
+    const SpaceType &type=types[kind];
+    Rect chosen={};
+    if (at) {
+        chosen=placeAt(plan,floor,kind,*at);
+        if (chosen.w==0) return 0;
+    } else {
+        double fx=.5,fy=.5;
+        switch (kind) {
+            case Garden: fx=0; fy=0; break;
+            case Parking: fx=1; fy=1; break;
+            case Stairs: fx=.64; fy=1; break;
+            case Kitchen: fx=1; fy=0; break;
+            case Bath: fx=1; fy=.5; break;
+            case Balcony: fx=.15; fy=1; break;
+            case Bedroom: case Office: fx=0; fy=0; break;
+            case Dining: fx=.7; fy=0; break;
+            default: break;
+        }
+        Rect bounds=envelope(plan.plot);
+        double best=0;
+        for (int i=-1;i<49;++i) {
+            Point point=i<0 ? Point{site.x+site.w*fx,site.y+site.h*fy} :
+                Point{bounds.x+bounds.w*(i%7)/6.,bounds.y+bounds.h*(i/7)/6.};
+            Rect r=placeAt(plan,floor,kind,point);
+            if (r.w<2.5 || r.h<2.5) continue;
+            double ratio=area(r)/(type.width*type.depth);
+            double distance=hypot((midX(r)-site.x)/site.w-fx,(midY(r)-site.y)/site.h-fy);
+            double score=ratio*(2.-.65*distance);
+            if (score>best) {chosen=r;best=score;}
+            if (i<0 && ratio>=1-epsilon) break;
+        }
+        if (chosen.w==0 || area(chosen)<type.width*type.depth*.24) {
+            int split=-1;
+            double largest=0;
+            for (int i=0;i<plan.count;++i) {
+                const Space &s=plan.spaces[i];
+                if (s.floor!=floor || s.kind==Stairs || fmax(s.bounds.w,s.bounds.h)<7) continue;
+                if (area(s.bounds)>largest) {split=i;largest=area(s.bounds);}
+            }
+            if (split>=0 && largest>area(chosen)*2.2) {
+                Rect &r=plan.spaces[split].bounds;
+                chosen=r;
+                if (r.w>r.h) {r.w*=.5;chosen.x=right(r);chosen.w=r.w;}
+                else {r.h*=.5;chosen.y=bottom(r);chosen.h=r.h;}
+            }
+        }
+    }
+    int id=addSpace(plan,floor,kind,chosen);
+    connectNearest(plan,id);
+    return id;
+}
+
+bool furnish(Plan &plan, int floor, int idea) {
+    Plan next=plan;
+    Rect site=layout(plan.plot);
+    double w=site.w,h=site.h;
+    if (w<8 || h<10) return false;
+    int stairs=0;
+    for (int i=0;i<plan.count;++i) {
+        const Space &s=plan.spaces[i];
+        if (s.floor!=floor) continue;
+        if (s.kind!=Stairs || stairs) return false;
+        stairs=s.id;
+    }
+    double sw=fmin(8,w*.24),sh=fmin(12,h*.39);
+    if (stairs) {
+        Rect r=plan.spaces[findSpace(plan,stairs)].bounds;
+        sw=r.w;sh=r.h;
+    }
+    if (!stairs) stairs=addSpace(next,floor,Stairs,{right(site)-sw,site.y,sw,sh});
+    int a=0,b=0,c=0;
+    if (idea==0) {
+        double driveway=fmin(w*.45,fmax(sw,w>39 ? 20. : 11.));
+        a=addSpace(next,floor,Garden,{site.x,site.y,w-driveway,h});
+        b=addSpace(next,floor,Parking,{right(site)-driveway,site.y+sh,driveway,h-sh});
+        if (driveway-sw>=2) c=addSpace(next,floor,Passage,{right(site)-driveway,site.y,driveway-sw,sh});
+    } else if (idea==1) {
+        double strip=fmin(w*.42,fmax(sw,w*.36));
+        a=addSpace(next,floor,Hall,{site.x,site.y,w-strip,h});
+        b=addSpace(next,floor,Kitchen,{right(site)-strip,bottom(site)-(h-sh)*.5,strip,(h-sh)*.5});
+        c=addSpace(next,floor,Dining,{right(site)-strip,site.y+sh,strip,(h-sh)*.5});
+        if (strip-sw>=2) addSpace(next,floor,Passage,{right(site)-strip,site.y,strip-sw,sh});
+    } else {
+        double half=(w-sw)/2;
+        a=addSpace(next,floor,Bedroom,{site.x,site.y,half,h});
+        b=addSpace(next,floor,Bedroom,{site.x+half,site.y,half,h});
+        c=addSpace(next,floor,Bath,{right(site)-sw,site.y+sh,sw,h-sh});
+    }
+    if (!stairs || !a || !b || (idea!=0 && !c)) return false;
+    connectNearest(next,stairs);connectNearest(next,a);connectNearest(next,b);
+    if (c) connectNearest(next,c);
+    plan=next;
+    return true;
 }

@@ -93,5 +93,8 @@ void removeSpace(Plan &plan, int id);
 bool linked(const Plan &plan, int a, int b);
 bool toggleLink(Plan &plan, int a, int b);
 void starterPlan(Plan &plan);
+void emptyPlan(Plan &plan);
+int quickAdd(Plan &plan, int floor, Kind kind, const Point *at=nullptr);
+bool furnish(Plan &plan, int floor, int idea);
 double unit(const Plan &plan);
 double squareUnit(const Plan &plan);

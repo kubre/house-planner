@@ -31,7 +31,7 @@ static void plant(double x, double y, double radius) {
     cairo_restore(pen);
 }
 
-static void tree(double x, double y, double radius, int variant) {
+void drawSiteTree(double x, double y, double radius, int variant) {
     cairo_save(pen);
     cairo_translate(pen,x,y);
     cairo_scale(pen,radius,radius);
@@ -75,13 +75,13 @@ static void garden(double w, double h) {
         for (double y=1.2;y<h;y+=1.17) circle(.68,y,.79,0x75a566);
         for (double x=1.2;x<w;x+=1.17) circle(x,.65,.78,0x78a565);
     }
-    tree(size*1.26,size*1.31,size,0);
-    tree(w-size*1.03,size*1.05,size*.77,1);
-    tree(size*1.1,h-size*1.17,size*.89,2);
+    drawSiteTree(size*1.26,size*1.31,size,0);
+    drawSiteTree(w-size*1.03,size*1.05,size*.77,1);
+    drawSiteTree(size*1.1,h-size*1.17,size*.89,2);
     if (h > size*5.5) {
-        tree(size*.61,size*2.64,size*.49,1);
-        tree(w-size*.59,h-size*.93,size*.47,0);
-        tree(size*.74,h-size*2.45,size*.56,1);
+        drawSiteTree(size*.61,size*2.64,size*.49,1);
+        drawSiteTree(w-size*.59,h-size*.93,size*.47,0);
+        drawSiteTree(size*.74,h-size*2.45,size*.56,1);
         for (int i = 0; i < 16; ++i) {
             double x = 1.4+cos(i)*.44, y = 1.6+i*(h-3)/16.;
             circle(x,y,.16,i%2 ? 0xf3e4b1 : 0xe3aa87);

@@ -84,20 +84,7 @@ static void drawPlot(Rect bounds) {
     dash(11,10); line(bounds.x-6,street+14,right(bounds)+6,street+14,paper,1.7); dash();
     fill({midX(bounds)-57,street,114,28},0xe1e5e4);
     label("FRONT  /  ROAD",midX(bounds),street+14,11,0x637370,true,.5);
-    if (!app.spaces) {
-        for (int i=0;i<count;++i) {
-            circle(plot[i].x,plot[i].y,3.7,paper); ring(plot[i].x,plot[i].y,3.7,pine,1.45);
-        }
-        Point w=screen(widthHandle(p)),d=screen(depthHandle(p));
-        Rect h={w.x-5,w.y-16,10,32};
-        Rect v={d.x-16,d.y-5,32,10};
-        fill(h,pine,5);border(h,paper,1.5,5);
-        fill(v,pine,5);border(v,paper,1.5,5);
-        if (p.shape!=Rectangle) {
-            Point q=p.shape==Corner ? plot[2] : plot[1];
-            circle(q.x,q.y,7,pine);ring(q.x,q.y,7,paper,1.6);
-        }
-    }
+
 }
 
 static void connection(const Space &a, const Space &b) {
@@ -204,15 +191,17 @@ static void rooms() {
                     fill(handle,paper,2); border(handle,pine,1.8,2);
                 }
             }
-        } else if (contains(r,app.mouse) && !app.hand && app.drag==NoDrag && !app.confirmation && app.placing==kindCount) border(inset(r,2),pine,2);
+        } else if (s.id==app.lastAdded) border(inset(r,1),pine,2.7);
+        else if (contains(r,app.mouse) && !app.hand && app.drag==NoDrag && !app.confirmation && app.placing==kindCount) border(inset(r,2),pine,2);
         spaceLabel(s);
     }
     if (app.hasPreview || (app.moved && ((app.blocked && (app.drag==Move || app.drag==Resize)) || app.drag==Place))) {
         Rect g=screenRect(app.ghost);
         Color c=app.blocked ? warning : pine;
-        if (!app.blocked && app.placing!=kindCount) {
-            fill(g,types[app.placing].fill);
-            if (app.furniture) drawContents(app.placing,g,app.view.scale,0);
+        Kind placing=app.drag==FromPalette ? (Kind)app.handle : app.placing;
+        if (!app.blocked && placing!=kindCount) {
+            fill(g,types[placing].fill);
+            if (app.furniture) drawContents(placing,g,app.view.scale,0);
         }
         fill(g,c,0,.17);border(g,c,2.5);
         char value[64];
@@ -235,14 +224,23 @@ void drawPlan() {
                 cairo_rectangle(pen,round(x),round(y),1.45,1.45);
         color(0xbfcac3,.7);cairo_fill(pen);
     }
-    double scale=fmin((r.w-180)/plan.plot.width,(r.h-248)/depth(plan.plot))*app.zoom;
+    double scale=fmin((r.w-(app.step==Rooms ? 180 : 218))/plan.plot.width,(r.h-(app.step==Rooms ? 248 : 275))/depth(plan.plot))*app.zoom;
     if (app.drag==PlotWidth || app.drag==PlotDepth || app.drag==ChangeNotch) scale=app.initialView.scale;
     app.view.scale=scale;
     app.view.origin={midX(r)+app.offset.x-plan.plot.width*scale*.5,midY(r)+app.offset.y-depth(plan.plot)*scale*.5-2};
     Rect bounds=screenRect({0,0,plan.plot.width,depth(plan.plot)});
-    previewPlacement();
+    if (app.step!=Rooms) {
+        drawLand(bounds);
+        cairo_restore(pen);
+        return;
+    }
+    if (app.drag!=FromPalette) previewPlacement();
     drawPlot(bounds);
     rooms();
+    if (app.anchored && app.drag==NoDrag) {
+        Point pos=screen(app.anchor);
+        circle(pos.x,pos.y,15,pine);ring(pos.x,pos.y,15,paper,2);icon(AddIcon,pos.x,pos.y,paper,19);
+    }
     label("N",right(r)-57,r.y+109,11,muted,true,.5);
     icon(NorthIcon,right(r)-57,r.y+132,0x50665e,25);
     cairo_restore(pen);

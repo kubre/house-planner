@@ -1,4 +1,4 @@
-SOURCES = main.cpp plan.cpp storage.cpp drawing.cpp furniture.cpp controls.cpp floor_plan.cpp interface.cpp
+SOURCES = main.cpp plan.cpp storage.cpp drawing.cpp furniture.cpp controls.cpp floor_plan.cpp land.cpp interface.cpp
 HEADERS = plan.h drawing.h planner.h
 CXXFLAGS = -std=c++17 -Wall -Wextra -Wpedantic -fno-rtti -fno-exceptions -O2
 SDK = build/mac
