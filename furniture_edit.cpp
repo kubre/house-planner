@@ -121,7 +121,10 @@ void pickFixture(Point point) {
     app.room.item=index+1;
     app.room.proposal=Automatic;
     app.messageUntil=0;
-    if (!hasFittings(s->kind)) return;
+    if (!hasFittings(s->kind)) {
+        if (app.room.category==StyleTab) app.room.category=ArrangementTab;
+        return;
+    }
     app.room.category=fixture==Basin || fixture==KitchenUnit ? FittingTab :
                       fixture==SideUnit || fixture==IslandUnit ? SurfaceTab : ArrangementTab;
 }
@@ -138,6 +141,7 @@ bool selectFurniture(Point point) {
     app.drag=MoveFurniture;app.start=point;
     app.moved=app.blocked=false;
     view.item=selected+1;view.catalogue=false;
+    if (view.category==StyleTab) view.category=ArrangementTab;
     view.original=s->decor;
     view.originalTurn=s->turns;
     view.center={midX(set.pieces[selected].bounds),midY(set.pieces[selected].bounds)};

@@ -1574,6 +1574,10 @@ static void roomAction(Action action,int value) {
         roomCamera(plan.spaces[index]);
         return;
     }
+    if (action==Cancel && view.windowSide<0 && view.category==StyleTab && !view.item && !view.catalogue) {
+        view.category=ArrangementTab;
+        return;
+    }
     if (action==Cancel && view.windowSide>=0) {view.windowSide=-1;return;}
     if (action==Cancel && view.catalogue) {view.catalogue=false;return;}
     if (action==Cancel && view.item) {view.item=0;return;}
@@ -1592,6 +1596,7 @@ static void roomAction(Action action,int value) {
         return;
     }
     if (action==Undo || action==Redo) {
+        view.stylePictures=false;
         view.item=0;
         view.catalogue=false;
         if (trial) recall(drafts,plan,action==Redo);
@@ -1621,7 +1626,10 @@ static void roomAction(Action action,int value) {
             if (next.kind==Stairs || next.floor!=level) continue;
             view.id=selected=next.id;
             view.windowSide=-1;
-            view.category=0;
+            if (view.category==StyleTab && enclosed(next.kind)) {
+                view.initialStyle=roomStyle(next.decor);
+                view.stylePictures=false;
+            } else view.category=ArrangementTab;
             view.item=0;
             view.catalogue=false;
             roomCamera(next);
@@ -1630,12 +1638,17 @@ static void roomAction(Action action,int value) {
         return;
     }
     Space &s=plan.spaces[index];
-    if (action>=EditWindows && action<=WindowWidth) {editWindow(s,action,value);return;}
+    if (action>=EditWindows && action<=WindowWidth) {
+        view.stylePictures=false;
+        editWindow(s,action,value);
+        return;
+    }
     if (action>=AddFurniture && action<=DeselectFurniture) {
         editFurniture(s,action,value);
         return;
     }
     if (action==ClearDoorway) {
+        view.stylePictures=false;
         Plan before=plan;
         if (!clearDoorway(plan,index)) {
             notify("No clear spot. Try a different layout or more space.",true);
@@ -1662,11 +1675,47 @@ static void roomAction(Action action,int value) {
         return;
     }
     if (action==RoomCategory) {
+        if (value==StyleTab) {
+            if (!enclosed(s.kind)) return;
+            view.initialStyle=roomStyle(s.decor);
+            view.stylePictures=false;
+            view.windowSide=-1;
+        }
         view.category=value;
         view.catalogue=false;
-        if (!hasFittings(s.kind) || value<FittingTab) view.item=0;
+        if (!hasFittings(s.kind) || value<FittingTab || value==StyleTab) view.item=0;
         return;
     }
+    if (action==ChooseRoomStyle || action==RestoreRoomStyle) {
+        if (!enclosed(s.kind) || value<0 || value>=paletteCount) return;
+        Decor decor=s.decor;
+        applyStyle(decor,s.kind,action==RestoreRoomStyle ? view.initialStyle : styleChoice(s.kind,(Palette)value));
+        setDecor(s,decor);
+        return;
+    }
+    if (action==MatchRoomStyle) {
+        InteriorStyle style=roomStyle(s.decor);
+        int changed=0;
+        for (int i=0;i<plan.spaces.count;++i) {
+            Space &other=plan.spaces[i];
+            if (other.id==s.id || other.kind!=s.kind) continue;
+            Decor decor=other.decor;
+            applyStyle(decor,s.kind,style);
+            if (decor==other.decor) continue;
+            if (!changed) remember(currentHistory(),plan);
+            other.decor=decor;
+            ++changed;
+        }
+        if (changed && !trial) {app.kept=false;autosave();}
+        if (!changed) notify("The finishes already match.");
+        else {
+            char result[96];
+            snprintf(result,sizeof(result),"Updated %d other %s. Undo to restore.",changed,changed==1 ? "room" : "rooms");
+            notify(result);
+        }
+        return;
+    }
+    if (view.category==StyleTab && (action==Rotate || action==ResetFittings)) view.stylePictures=false;
     if (view.inside && action==Fit) {positionInRoom(s,true);return;}
     if (view.inside && action==TurnModel) {app.walk.yaw+=value*pi*.25;return;}
     if (action==Fit) {roomCamera(s);return;}

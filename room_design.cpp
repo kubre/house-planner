@@ -678,11 +678,67 @@ static void windowPanel(Rect panel,const Space &room,bool compact) {
     }
 }
 
+static void stylePanel(Rect panel,const Space &room,bool compact) {
+    const Plan &plan=walkPlan();
+    int otherRooms=0;
+    for (int i=0;i<plan.spaces.count;++i)
+        if (plan.spaces[i].kind==room.kind && plan.spaces[i].id!=room.id) ++otherRooms;
+    double x=panel.x,y=panel.y,w=panel.w;
+    label("Room styles",x,y+19,compact ? 15 : 17,ink,true,0,w-145);
+    button({right(panel)-142,y,74,39},RestoreRoomStyle,0,NoIcon,"Original",false,false,true,"Restore the finishes from when you opened Styles");
+    button({right(panel)-63,y,63,39},RoomCategory,ArrangementTab,NoIcon,"Back",false,true);
+    y+=45;
+    if (!compact) {
+        label("Try a finish on your layout.",x,y+12,13,muted,false,0,w);
+        y+=33;
+    }
+    int columns=compact ? 3 : 2;
+    int rows=paletteCount/columns;
+    double footer=otherRooms ? 48 : 0;
+    double step=fmin((bottom(panel)-y-footer)/rows,compact ? 110 : 167);
+    for (int i=0;i<paletteCount;++i) {
+        Rect b=optionCell({x,y+(i/columns)*step,w,step-5},i%columns,columns,5);
+        Decor decor=room.decor;
+        applyStyle(decor,room.kind,styleChoice(room.kind,(Palette)i));
+        bool selected=room.decor==decor;
+        bool active=optionFrame(b,ChooseRoomStyle,i,selected);
+        Rect image={b.x+4,b.y+4,b.w-8,b.h-25};
+        double swatch=compact ? fmin(12,b.w*.16) : 0;
+        if (compact) {image.w-=swatch+2;image.x+=swatch+2;}
+        drawStylePicture(image,i);
+        double detail=compact ? image.h/3 : 7;
+        Color samples[]={materials[i].cabinet,hasFittings(room.kind) ? tileColor(decor.tile,(Palette)i) : materials[i].textile,floorColors[decor.floor]};
+        for (int j=0;j<3;++j) {
+            if (compact) fill({b.x+4,image.y+j*detail,swatch,detail+.1},samples[j],.7);
+            else fill({image.x+j*image.w/3,bottom(image)-detail,image.w/3+.1,detail},samples[j]);
+        }
+        if (selected) {
+            circle(right(b)-13,b.y+13,9,pine);
+            icon(CheckIcon,right(b)-13,b.y+13,paper,13);
+        }
+        label(styleNames[i],midX(b),bottom(b)-11,12.2,active ? pine : ink,true,.5,b.w-7);
+    }
+    y+=step*rows;
+    if (otherRooms) {
+        char title[82];
+        const char *rooms[]={"gardens","parking spaces","halls","stairs","bedrooms","kitchens","bathrooms","dining rooms",
+                             "offices","balconies","utility rooms","passages","custom rooms","terraces","home gyms"};
+        snprintf(title,sizeof(title),"Use in all %d %s",otherRooms+1,rooms[room.kind]);
+        button({x,y+3,w,42},MatchRoomStyle,0,CopyIcon,title,false,false,true,"Copy these finishes to every room of this type");
+        y+=52;
+    }
+    if (!compact && bottom(panel)-y>43) {
+        label(hasFittings(room.kind) ? "Keep the layout and fixture positions." : "Keep the furniture and its positions.",x,y+16,12.5,muted,false,0,w);
+        label("Original restores the previous finishes.",x,y+36,12.5,muted,false,0,w);
+    }
+}
+
 static void roomPanel(Rect panel,const Space &s,bool compact) {
     fill(panel,paper);
     Rect content=inset(panel,compact ? 10 : 17);
     double x=content.x,y=content.y,w=content.w;
     if (app.room.windowSide>=0) {windowPanel(content,s,compact);return;}
+    if (app.room.category==StyleTab) {stylePanel(content,s,compact);return;}
     bool movable=movableRoom(s.kind);
     if (movable && (app.room.item || app.room.catalogue)) {drawFurniturePanel(content,s,compact);return;}
     int available;
@@ -750,6 +806,7 @@ void drawRoomEditor(double width,double height) {
     double footer=app.touch ? 0 : 59;
     Rect frame={side,bottom(strip),rightWidth,base-bottom(strip)-footer};
     app.view.canvas=frame;
+    if (app.room.category==StyleTab && app.room.windowSide<0) prepareStylePictures(plan,s);
     if (app.room.inside) drawInteriorView(plan,frame);
     else if (app.room.flat) roomPlan(plan,s);
     else drawModel(plan,s.floor,FloorCutaway);
@@ -823,6 +880,16 @@ void drawRoomEditor(double width,double height) {
         double x=side+9+(app.room.flat ? 0 : app.touch ? 50 : 102);
         button({x,frame.y+8,app.touch ? 87. : 107.,app.touch ? 43. : 33.},EditWindows,0,app.touch ? NoIcon : GridIcon,
                editing ? "Room" : "Windows",editing,false,true);
+        if (!editing) {
+            bool styles=app.room.category==StyleTab;
+            Rect b={x+(app.touch ? 93. : 113.),frame.y+8,app.touch ? 83. : 99.,app.touch ? 43. : 33.};
+            button(b,RoomCategory,styles ? ArrangementTab : StyleTab,NoIcon,nullptr,styles,false,true,"Try a complete room style");
+            constexpr Color shades[]={0xc28b55,0x5b937c,0x34486b};
+            for (int i=0;i<3;++i) {
+                fill({b.x+8+i*5,midY(b)-8,4,16},shades[i],1);
+            }
+            label(styles ? "Room" : "Styles",midX(b)+9,midY(b),13,styles ? pine : ink,true,.5,b.w-32);
+        }
         if (editing && compact) {
             RoomWall walls[4];
             roomWindows(plan,s,walls);
@@ -877,9 +944,10 @@ void drawRoomEditor(double width,double height) {
     }
     if (app.room.windowSide<0 && hasFittings(s.kind) && s.decor.count && app.messageUntil<=now() && app.room.proposal==Automatic &&
         app.room.obstruction<0 && !app.blocked && furnitureFits(s)) {
-        double w=app.touch ? 117 : 148;
+        bool narrow=app.touch && frame.w<372;
+        double w=app.touch ? (narrow ? 79 : 117) : 148;
         button({right(frame)-w-9,frame.y+8,w,app.touch ? 43. : 34.},ResetFittings,0,UndoIcon,
-               app.touch ? "Reset spots" : "Reset positions",false,false,true);
+               app.touch ? (narrow ? "Reset" : "Reset spots") : "Reset positions",false,false,true,"Restore the original fixture positions");
     }
     if (app.room.item && hasFittings(s.kind) && app.messageUntil<=now() && app.room.proposal==Automatic) {
         Fittings set=roomFittings(s);

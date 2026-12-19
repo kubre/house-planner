@@ -4,6 +4,8 @@ static Scene scene;
 static Plan example;
 static cairo_surface_t *exampleImage;
 static cairo_surface_t *motionImage;
+static cairo_surface_t *styleImages;
+static constexpr int sampleWidth=218,sampleHeight=164;
 
 void surfaceFinish(SurfaceFinish finish) {
     scene.finish=static_cast<unsigned>(finish)<<24;
@@ -793,6 +795,8 @@ void releaseModel() {
     exampleImage=nullptr;
     if (motionImage) cairo_surface_destroy(motionImage);
     motionImage=nullptr;
+    if (styleImages) cairo_surface_destroy(styleImages);
+    styleImages=nullptr;
 }
 
 const Plan &houseExample(HomeOptions options) {
@@ -868,6 +872,59 @@ static bool prepareScene(cairo_surface_t *out, Rect view) {
     scene.porch={};
     surfaceFinish(PlainSurface);
     return true;
+}
+
+void prepareStylePictures(const Plan &plan,const Space &room) {
+    if (app.room.stylePictures && styleImages) return;
+    if (!styleImages) styleImages=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,sampleWidth,sampleHeight*paletteCount);
+    if (cairo_surface_status(styleImages)!=CAIRO_STATUS_SUCCESS) return;
+    cairo_t *original=pen;
+    pen=cairo_create(styleImages);
+    color(0xeff2ef);
+    cairo_paint(pen);
+    cairo_surface_flush(styleImages);
+    Space sample=room;
+    Opening entry={};
+    bool front=!room.floor && frontEntry(plan,entry)==room.id;
+    double angle=.35-roomTurn(room)*pi*.5;
+    double tilt=hasFittings(room.kind) ? .71 : .86;
+    double span=sample.bounds.w*fabs(cos(angle))+sample.bounds.h*fabs(sin(angle));
+    double depth=sample.bounds.w*fabs(sin(angle))+sample.bounds.h*fabs(cos(angle));
+    for (int i=0;i<paletteCount;++i) {
+        applyStyle(sample.decor,sample.kind,styleChoice(room.kind,(Palette)i));
+        if (!prepareScene(styleImages,{0,double(sampleHeight*i),sampleWidth,sampleHeight})) break;
+        scene.perspective=false;
+        scene.light=Daylight;
+        scene.sine=sin(angle);scene.cosine=cos(angle);
+        scene.rise=sin(tilt);scene.run=cos(tilt);
+        scene.centerX=midX(sample.bounds);scene.centerY=midY(sample.bounds);scene.centerZ=3.84;
+        scene.offsetX=sampleWidth*.5;scene.offsetY=sampleHeight*.5;
+        scene.scale=fmin((sampleWidth-6)/(span+.3),(sampleHeight-6)/(depth*scene.rise+8*scene.run));
+        scene.space=roomLight(sample,.015);
+        floorSurface(sample,0,true);
+        Span window=walls(plan,sample,.015,front ? &entry : nullptr);
+        furnishModel(sample,.015,window);
+        illuminate(scene);
+    }
+    cairo_surface_mark_dirty(styleImages);
+    cairo_destroy(pen);
+    pen=original;
+    app.room.stylePictures=true;
+}
+
+void drawStylePicture(Rect r,int index) {
+    if (!styleImages || !app.room.stylePictures) return;
+    cairo_save(pen);
+    clip(r,2);
+    fill(r,0xeff2ef);
+    double scale=fmin(r.w/sampleWidth,r.h/sampleHeight);
+    cairo_translate(pen,midX(r)-sampleWidth*.5*scale,midY(r)-sampleHeight*.5*scale);
+    cairo_scale(pen,scale,scale);
+    cairo_set_source_surface(pen,styleImages,0,-sampleHeight*index);
+    cairo_pattern_set_filter(cairo_get_source(pen),CAIRO_FILTER_GOOD);
+    cairo_rectangle(pen,0,0,sampleWidth,sampleHeight);
+    cairo_fill(pen);
+    cairo_restore(pen);
 }
 
 static void landscape(const Plan &plan,bool street=false) {
@@ -1015,7 +1072,8 @@ bool drawModel(const Plan &plan, int level, ModelView mode, bool miniature) {
                             fmin((view.w-(touch ? 24 : 86))*sx/(span+5),(view.h-(touch ? 32 : exterior && !app.exporting ? 221 : 177))*sy/vertical)*app.modelZoom;
     if (focus) {
         double height=(recession+1)*scene.rise+8*scene.run;
-        scene.scale=fmin((view.w-24)*sx/(span+1),(view.h-24)*sy/height)*app.modelZoom;
+        double top=touch ? 51 : 41;
+        scene.scale=fmin((view.w-24)*sx/(span+1),fmax(30,view.h-24-top)*sy/height)*app.modelZoom;
     } else if (all || !level) {
         double margin=0;
         for (Surrounding side:plan.plot.sides) {
@@ -1032,6 +1090,7 @@ bool drawModel(const Plan &plan, int level, ModelView mode, bool miniature) {
     scene.centerZ=(stack+roofHeight)*.5+(exterior ? 5 : focus ? 4.03 : visible ? 2.25 : 1.4);
     scene.offsetX=width*.5+(miniature ? 0 : app.modelOffset.x*sx);
     scene.offsetY=height*.5+(miniature ? 0 : app.modelOffset.y*sy);
+    if (focus) scene.offsetY+=(touch ? 25.5 : 20.5)*sy;
     if (exterior && !touch && !miniature && !app.exporting) scene.offsetY+=27*sy;
     cairo_save(pen);clip(view);
     if (!miniature) {

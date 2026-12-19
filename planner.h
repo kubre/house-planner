@@ -31,7 +31,7 @@ enum Action {
     ChooseFront, ChooseWorktop, ChooseTile, ChooseMetal, ChooseBasin, ChooseMirror, ChooseCooktop, ChooseSinkSide, ResetFittings,
     Measure, InspectSize, MeasureDistance, SnapMeasure, FocusMeasure, CloseMeasure,
     RoomInside, EditWalkRoom, EditWindows, WindowSide, ChooseWindow, ChooseCover, WindowPosition, WindowWidth,
-    DoorPosition, DoorWidth, DoorForm, DoorHandle
+    DoorPosition, DoorWidth, DoorForm, DoorHandle, ChooseRoomStyle, MatchRoomStyle, RestoreRoomStyle
 };
 
 enum Step { Land, Rooms, Margins };
@@ -92,7 +92,7 @@ struct WalkView {
     Records<Point> route;
 };
 
-enum RoomTab { ArrangementTab, ColourTab, FinishTab, FittingTab, SurfaceTab };
+enum RoomTab { ArrangementTab, ColourTab, FinishTab, FittingTab, SurfaceTab, StyleTab };
 
 struct RoomEditor {
     int id,category;
@@ -110,6 +110,8 @@ struct RoomEditor {
     Opening obstructedDoor={};
     bool inside=false,savedModel=false,resume=false;
     int windowSide=-1;
+    InteriorStyle initialStyle={};
+    bool stylePictures=false;
 };
 
 struct RulerView {
@@ -226,6 +228,8 @@ void render(int width, int height);
 void drawPlan();
 void doorControls(Rect panel,const Plan &plan,const Space &a,const Space &b,int link);
 void drawRoomEditor(double width,double height);
+void prepareStylePictures(const Plan &plan,const Space &room);
+void drawStylePicture(Rect r,int index);
 void measureAction(Action action);
 void pressMeasure(Point p,int button);
 void moveMeasure(Point p);

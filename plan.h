@@ -119,6 +119,18 @@ struct Placement {
     Palette colour;
 };
 
+struct InteriorStyle {
+    Palette palette;
+    Flooring floor;
+    Paint paint;
+    CabinetFront front;
+    WorkSurface worktop;
+    WallTile tile;
+    Hardware metal;
+    BasinType basin;
+    MirrorShape mirror;
+};
+
 struct Decor {
     Configuration layout;
     Toilet toilet;

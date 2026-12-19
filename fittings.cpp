@@ -8,6 +8,42 @@ const Materials materials[paletteCount]={
     {"Walnut",0x835437,0xe5d4bb,0xbe9c78,0x69503f,0xd7b06c,0xfff5e5,0xd8c3ab},
     {"Charcoal",0x414b50,0xbbc6c6,0x889799,0x39464b,0xd4d6d1,0xe8eeec,0xbfcaca}
 };
+const char *const styleNames[paletteCount]={"Pale oak","Sage & brass","Deep blue","Terracotta","Walnut","Graphite"};
+
+InteriorStyle roomStyle(const Decor &d) {
+    return {d.palette,d.floor,d.paint,d.front,d.worktop,d.tile,d.metal,d.basin,d.mirror};
+}
+
+InteriorStyle styleChoice(Kind kind,Palette palette) {
+    constexpr InteriorStyle styles[paletteCount]={
+        {Natural,LightOak,Chalk,SlabFront,QuartzTop,MarbleTile,Chrome,Vanity,RoundMirror},
+        {Sage,LightOak,Sand,ShakerFront,QuartzTop,JadeTile,Brass,Vessel,ArchMirror},
+        {Indigo,DarkOak,Mist,FlutedFront,QuartzTop,MarbleTile,Brass,Vanity,RoundMirror},
+        {Terracotta,Terrazzo,Rose,Handleless,TerrazzoTop,ClayTile,MattBlack,Pedestal,ArchMirror},
+        {Walnut,DarkOak,Sand,FlutedFront,GraniteTop,NavyTile,Brass,Vessel,RectangularMirror},
+        {Graphite,Limestone,Chalk,Handleless,WoodTop,MatchingTile,MattBlack,Vanity,RectangularMirror}
+    };
+    InteriorStyle style=styles[palette];
+    if (kind==Bath || kind==Utility) {
+        constexpr Flooring floors[]={Limestone,Marble,Terrazzo,Limestone,Marble,Terrazzo};
+        style.floor=floors[palette];
+        if (palette==Indigo) style.tile=NavyTile;
+    }
+    return style;
+}
+
+void applyStyle(Decor &d,Kind kind,InteriorStyle style) {
+    d.palette=style.palette;
+    d.floor=style.floor;
+    d.paint=style.paint;
+    if (!hasFittings(kind)) return;
+    d.worktop=style.worktop;
+    d.tile=style.tile;
+    d.metal=style.metal;
+    if (kind==Kitchen) d.front=style.front;
+    else {d.basin=style.basin;d.mirror=style.mirror;}
+}
+
 const unsigned paintColors[paintCount]={0,0xfdfdf8,0xefe2cb,0xc3d6c7,0xc3d6e3,0xe8c5bb};
 const unsigned floorColors[flooringCount]={0,0xe3bd8e,0x995f3f,0xd4cbba,0xedece8,0xd6dad4};
 
