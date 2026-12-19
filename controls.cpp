@@ -378,9 +378,10 @@ static bool scaleRoom(Plan &plan, const Plan &before, int index, int direction) 
 
 static void suggest(Action action, int value) {
     HomeOptions &o=app.options;
-    if (action==HouseIdeas) {
+    if (action==HouseIdeas || action==StartHome) {
         cancelEdit();
-        if (app.plan.mode!=Manual) o=app.plan.requirements;
+        if (action==StartHome) o={(GroundUse)value,1,false,false,false,false};
+        else if (app.plan.mode!=Manual) o=app.plan.requirements;
         app.menu=HouseIdeas;
     }
     if (action==GroundChoice) o.ground=(GroundUse)value;
@@ -402,7 +403,7 @@ static void suggest(Action action, int value) {
         }
     }
     if (!app.ideaValid) return;
-    if (action==GroundChoice) app.ideaLevel=0;
+    if (action==GroundChoice || action==StartHome) app.ideaLevel=0;
     else if (action==BedroomChoice && o.bedrooms) app.ideaLevel=proposedHome.floors-1;
     else if (action!=FlipHome) app.ideaLevel=o.ground!=LivingRooms;
     if (app.ideaLevel>=proposedHome.floors) app.ideaLevel=0;
@@ -438,7 +439,7 @@ void execute(Action action, int value) {
             app.model=false;releaseModel();
         }
     }
-    if (action==HouseIdeas || action==GroundChoice || action==BedroomChoice ||
+    if (action==HouseIdeas || action==StartHome || action==GroundChoice || action==BedroomChoice ||
         action==ToggleExtra || action==FlipHome || action==SimpleHome) {
         suggest(action,value);
         return;
@@ -910,7 +911,7 @@ void press(Point p, int button) {
         else if (edge==Left || edge==Right) app.drag=PlotWidth;
         else if (edge==Front || edge==Back) app.drag=PlotDepth;
         else if (edge==CutWidth) app.drag=ChangeNotch;
-        else app.drag=Pan;
+        else app.drag=PickOnLand;
         return;
     }
     int id=spaceAt(p);
@@ -947,7 +948,7 @@ void move(Point p) {
         }
         return;
     }
-    if (app.drag==Pan) {
+    if (app.drag==Pan || app.drag==PickOnLand) {
         app.anchored=false;
         app.offset={app.initialOffset.x+dx,app.initialOffset.y+dy};
         return;
@@ -1043,6 +1044,24 @@ void move(Point p) {
 void release(Point p) {
     if (app.drag==NoDrag) return;
     move(p);
+    if (app.drag==PickOnLand) {
+        app.drag=NoDrag;
+        if (app.moved) return;
+        Point anchor=world(p,app.initialView);
+        int id=spaceAt(p);
+        if (!id && !placeAt(app.plan,app.level,Custom,anchor).w) {
+            if (onPlot(app.plan.plot,anchor,false) && !onPlot(app.plan.plot,anchor,true)) {
+                if (app.step==Land) execute(OpenSpaceTab);
+                notify("This area is set aside. Drag an edge to change it.");
+            } else if (onPlot(app.plan.plot,anchor,true)) notify("Too little room here. Try a larger open spot.",true);
+            return;
+        }
+        app.step=Rooms;
+        app.scroll=0;app.dimensions=false;
+        if (id) execute(PickSpace,id);
+        else {app.anchored=true;app.anchor=anchor;}
+        return;
+    }
     if (app.model) {
         bool pick=app.drag==Orbit && !app.moved;
         app.drag=NoDrag;

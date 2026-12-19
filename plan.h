@@ -89,6 +89,7 @@ Rect envelope(Plot p);
 Rect layout(Plot p);
 double buildableArea(Plot p);
 int outline(Plot p, bool inner, Point *points);
+bool onPlot(Plot plot, Point point, bool inner);
 Point cutPoint(Plot p, bool inner);
 Point widthHandle(Plot p);
 Point depthHandle(Plot p);

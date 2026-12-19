@@ -15,7 +15,7 @@ static bool running=true;
 static SDL_Cursor *cursors[SDL_SYSTEM_CURSOR_COUNT];
 
 static SDL_SystemCursor cursorType() {
-    if (app.drag==Pan || app.drag==Move || app.drag==Orbit) return SDL_SYSTEM_CURSOR_MOVE;
+    if (app.drag==Pan || app.drag==Move || app.drag==Orbit || app.drag==PickOnLand) return SDL_SYSTEM_CURSOR_MOVE;
     if (app.drag==PlotDepth) return SDL_SYSTEM_CURSOR_NS_RESIZE;
     if (app.drag==PlotWidth) return SDL_SYSTEM_CURSOR_EW_RESIZE;
     Target t=hit(app.mouse);
@@ -44,6 +44,7 @@ static SDL_SystemCursor cursorType() {
         if (edge==Left || edge==Right) return SDL_SYSTEM_CURSOR_EW_RESIZE;
         if (edge==Front || edge==Back) return SDL_SYSTEM_CURSOR_NS_RESIZE;
         if (edge==CutWidth) return SDL_SYSTEM_CURSOR_MOVE;
+        if (onPlot(app.plan.plot,world(app.mouse,app.view),false)) return SDL_SYSTEM_CURSOR_POINTER;
     }
     return SDL_SYSTEM_CURSOR_DEFAULT;
 }

@@ -213,7 +213,12 @@ void drawFloorContents(const Plan &plan, int level, bool preview) {
     for (int i=0;i<count;++i) {
         const Space &s=plan.spaces[visible[i]];
         Rect r=screenRect(s.bounds);
-        if (app.exporting || preview) {spaceLabel(s);continue;}
+        if (app.exporting || preview) {
+            if (!app.exporting && !app.menu && !app.hand && app.drag==NoDrag &&
+                contains(r,app.mouse) && !landHandle(app.mouse)) border(inset(r,2),pine,2);
+            spaceLabel(s);
+            continue;
+        }
         if (s.id==app.selected || s.id==app.linkSource) {
             border(r,pine,3.3);
             if (!app.linkSource && !app.swapSource) {

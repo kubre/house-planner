@@ -14,7 +14,7 @@ enum Action {
     BrowsePlans, SelectPlan, BlankPlan, VersionPage, ExportFile,
     HouseIdeas, GroundChoice, BedroomChoice, ToggleExtra, FlipHome, PreviewFloor, UseHome, SimpleHome,
     AddHere, ToggleDoor, JoinRooms, SplitRoom, ChangeDivision, CloseSelection, Dismiss, FitToPlot,
-    FollowLink, AddStairs
+    FollowLink, AddStairs, StartHome
 };
 
 enum Step { Land, Rooms, Margins };
@@ -27,7 +27,7 @@ enum Field {
 
 enum Drag {
     NoDrag, Pan, Move, Resize, PlotWidth, PlotDepth, ChangeNotch, Place, Orbit,
-    Proportions, SetGap, FromPalette
+    Proportions, SetGap, FromPalette, PickOnLand
 };
 
 struct Target {
@@ -117,6 +117,7 @@ void releaseModel();
 int modelSpace(Point mouse);
 void drawFloorContents(const Plan &plan, int level, bool preview);
 void drawLand(Rect bounds);
+void groundOption(Rect r, GroundUse use, bool start=false);
 void drawSiteTree(double x, double y, double radius, int variant);
 Point gapPosition(Plot plot, Field field);
 double gapValue(Plot plot, Field field);

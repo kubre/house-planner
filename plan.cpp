@@ -85,6 +85,21 @@ int outline(Plot p, bool inner, Point *points) {
     return 4;
 }
 
+bool onPlot(Plot p, Point point, bool inner) {
+    Rect r=inner ? envelope(p) : Rect{0,0,p.width,depth(p)};
+    if (!contains(r,point)) return false;
+    if (p.shape==Rectangle) return true;
+    if (p.shape==Corner) {
+        Point c=cutPoint(p,inner);
+        bool cutX=p.corner&1 ? point.x<c.x : point.x>c.x;
+        bool cutY=p.corner&2 ? point.y>c.y : point.y<c.y;
+        return !(cutX && cutY);
+    }
+    if (!inner) p.left=p.right=0;
+    Rect span=taperSpan(p,point.y);
+    return point.x>=span.x && point.x<=right(span);
+}
+
 double buildableArea(Plot p) {
     Point points[6];
     int n = outline(p, true, points);

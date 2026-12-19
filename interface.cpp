@@ -484,7 +484,7 @@ static void toolbar(double width, double height, double left) {
         snprintf(message,sizeof(message),land ? "%s %s  ·  Drag an edge to reshape" : "%s %s for your home",amount,areaUnit());
         label(message,midX(app.view.canvas)-10,113,14,pine,true,.5,app.view.canvas.w-330);
     } else {
-        const char *hint=app.step==Land ? "Drag an edge. The area stays the same." : "Pull the edges in to leave space outside.";
+        const char *hint=app.step==Land ? "Drag an edge to reshape. Click the land to add a space." : "Pull the edges in to leave space outside.";
         label(hint,midX(app.view.canvas),112,15,muted,true,.5,app.view.canvas.w-130);
     }
     Rect tools={left+12,height-70,93,46};
@@ -607,13 +607,15 @@ static void modelPanel(double width, double height, double panel, double left) {
     cameraControls(width,height,left,false);
 }
 
-static void groundOption(Rect r, GroundUse use) {
+void groundOption(Rect r, GroundUse use, bool start) {
     const char *titles[]={"Garden + car","Parking","Garden","Living area"};
-    bool active=app.options.ground==use;
-    fill(r,active ? mint : contains(r,app.mouse) ? 0xf1f6f0 : paper,11);
-    border(r,active ? pine : edge,active ? 1.9 : 1.2,11);
-    double size=fmin(45,r.h-28);
-    Rect sample={midX(r)-size*.72,r.y+6,size*1.44,size};
+    bool active=!start && app.options.ground==use;
+    bool hover=contains(r,app.mouse);
+    if (start) fill({r.x,r.y+3,r.w,r.h},ink,12,.12);
+    fill(r,active ? mint : hover ? 0xf1f8f4 : paper,11);
+    border(r,active || hover ? pine : start ? 0xa7c4ab : edge,active || hover ? 1.9 : 1.2,11);
+    double size=fmin(start ? 59 : 45,r.h-(start ? 38 : 28));
+    Rect sample={midX(r)-size*.72,r.y+(start ? 10 : 6),size*1.44,size};
     for (int i=0;i<2;++i) {
         if (use!=GardenAndParking && i==1) break;
         Kind kind=use==GardenAndParking ? (i ? Parking : Garden) : use==ParkingOnly ? Parking : use==GardenOnly ? Garden : Hall;
@@ -627,8 +629,8 @@ static void groundOption(Rect r, GroundUse use) {
         cairo_restore(pen);
     }
     if (active) {circle(right(r)-13,r.y+13,8,pine);icon(CheckIcon,right(r)-13,r.y+13,paper,12);}
-    label(titles[use],midX(r),bottom(r)-14,13.5,active ? pine : ink,true,.5,r.w-10);
-    target(r,GroundChoice,use);
+    label(titles[use],midX(r),bottom(r)-(start ? 16 : 14),13.5,active || hover ? pine : ink,true,.5,r.w-10);
+    target(r,start ? StartHome : GroundChoice,use,start ? "Preview a furnished home on this land" : nullptr);
 }
 
 static void ideaControls(Rect r) {
