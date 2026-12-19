@@ -433,31 +433,12 @@ static void floorSurface(const Space &s, double z, bool upper) {
     }
 }
 
-static void wallPart(double x, double length, double height, bool window, Color paint) {
-    if (length<.02) return;
-    double t=.29;
-    shadow(x,0,0,length,t,.23);
-    if (window && length>4.8 && height>3.8) {
-        double w=fmin(6.5,length*.55),side=(length-w)*.5;
-        block(x,-t*.5,0,side,t,height,paint);
-        block(x+side+w,-t*.5,0,side,t,height,paint);
-        block(x+side,-t*.5,0,w,t,2,paint);
-        block(x+side,-.23,2,w,.46,.13,0xd3b795);
-        surfaceFinish(GlassSurface);
-        block(x+side,-.042,2.13,w,.084,height-2.38,0xb6d5d9);
-        surfaceFinish(PlainSurface);
-        for (int i=0;i<3;++i) block(x+side+i*w*.5-.052,-.082,2.12,.104,.164,height-2.32,0x637a79);
-        block(x+side,-t*.5,height-.25,w,t,.25,paint);
-    } else block(x,-t*.5,0,length,t,height,paint);
-    block(x,-t*.55,height,length,t*1.1,.066,0xd3c0a7);
-    block(x,-t*.58,.025,length,t*1.16,.23,0xd4c4ae);
-}
-
-static void walls(const Plan &plan, const Space &s, double z, const Opening *entry) {
-    if (s.kind==Garden || s.kind==Parking) return;
-    if (deck(s.kind)) {terraceRail(plan,s,z);return;}
-    Color paint=wallPaint(s);
+static Span walls(const Plan &plan, const Space &s, double z, const Opening *entry) {
+    if (s.kind==Garden || s.kind==Parking) return {};
+    if (deck(s.kind)) {terraceRail(plan,s,z);return {};}
     Rect r=s.bounds;
+    RoomWall sides[4];
+    roomWalls(plan,s,entry,sides,true);
     int wetWall=-1;
     if (s.kind==Bath && s.decor.layout!=ToiletOnly) {
         wetWall=roomTurn(s);
@@ -474,31 +455,8 @@ static void walls(const Plan &plan, const Space &s, double z, const Opening *ent
         double length=side%2 ? r.h : r.w;
         bool distant=scene.cosine*scene.u-scene.sine*scene.v>0;
         double height=distant ? 4.8 : 1.05;
-        Records<double> gaps,widths;
-        int count=0;
-        if (entry && side==entry->side) {
-            gaps[count]=(entry->center.x-scene.x)*scene.u+(entry->center.y-scene.y)*scene.v-entry->width*.5;
-            widths[count++]=entry->width;
-        }
-        bool interior=false;
-        for (int j=0;j<plan.spaces.count;++j) {
-            const Space &other=plan.spaces[j];
-            if (other.floor!=s.floor || s.id==other.id) continue;
-            Rect b=other.bounds;
-            double edge=side==0 ? r.y-bottom(b) : side==1 ? right(r)-b.x : side==2 ? bottom(r)-b.y : r.x-right(b);
-            if (fabs(edge)>epsilon) continue;
-            Opening door=opening(s,other);
-            if (!door.width) continue;
-            if (enclosed(other.kind)) interior=true;
-            if (!linked(plan,s.id,other.id)) continue;
-            double center=(door.center.x-scene.x)*scene.u+(door.center.y-scene.y)*scene.v;
-            gaps.resize(count+1);widths.resize(count+1);
-            int k=count++;
-            while (k && gaps[k-1]>center-door.width*.5) {
-                gaps[k]=gaps[k-1];widths[k]=widths[k-1];--k;
-            }
-            gaps[k]=center-door.width*.5;widths[k]=door.width;
-        }
+        const RoomWall &sideWall=sides[side];
+        bool interior=sideWall.shared;
         if (interior) height=1.9;
         if (scene.following) {
             height=!distant ? .42 : interior ? 1.42 : 8.15;
@@ -506,24 +464,39 @@ static void walls(const Plan &plan, const Space &s, double z, const Opening *ent
             double direction=scene.cosine*scene.u-scene.sine*scene.v;
             height=direction>.6 || (hasFittings(s.kind) && direction>.03) ? 7.98 : direction>.01 ? 3.85 : .54;
         }
-        bool glazing=!interior && (s.kind==Bedroom || s.kind==Hall || (s.kind==Kitchen && side!=roomTurn(s)) || s.kind==Office || s.kind==Dining);
-        if (glazing && !count && length>=4.6) scene.zones[scene.space-1].windows[side]=(float)fmin(3.75,length*.305);
+        const WindowOpening &window=sideWall.window;
+        if (window.width) {
+            float light=window.cover==RollerShade ? .14f : window.cover==SlattedBlind ? .54f :
+                        window.cover==Drapes ? .78f : 1.f;
+            if (window.frosted) light*=.58f;
+            scene.zones[scene.space-1].windows[side]={(float)(window.start+window.width*.5),
+                (float)(window.width*.5),(float)window.sill,(float)window.head,light,(float)(window.width/window.panes)};
+        }
         double x=0;
-        for (int i=0;i<=count;++i) {
-            double span=(i<count ? gaps[i] : length)-x;
-            if (scene.perspective) interiorWall(x,span,glazing && !count,paint);
-            else wallPart(x,span,height,glazing && !count,paint);
-            if (s.kind==Bath && (scene.perspective || distant) && span>.06) {
+        for (int i=0;i<=sideWall.doors.count;++i) {
+            bool hasDoor=i<sideWall.doors.count;
+            double end=hasDoor ? sideWall.doors[i].start : length;
+            bool hasWindow=window.width && window.start>=x && window.start+window.width<=end;
+            interiorWall(x,end-x,height,hasWindow ? &window : nullptr,s,scene.perspective);
+            if (s.kind==Bath && (scene.perspective || distant) && end-x>.06) {
                 double top=side==wetWall ? 7.6 : 4.22;
                 if (!scene.perspective) top=fmin(top,height);
-                wallTiles(x,.147,.39,span,top-.39,s.decor);
+                if (hasWindow && top>window.sill-.09) {
+                    double b=window.start+window.width;
+                    wallTiles(x,.147,.39,window.start-x,top-.39,s.decor);
+                    wallTiles(window.start,.147,.39,window.width,window.sill-.48,s.decor);
+                    wallTiles(b,.147,.39,end-b,top-.39,s.decor);
+                } else wallTiles(x,.147,.39,end-x,top-.39,s.decor);
             }
-            if (i<count) {
-                if (scene.perspective) doorFrame(gaps[i],widths[i],paint);
-                x=gaps[i]+widths[i];
+            if (hasDoor) {
+                x=fmax(x,sideWall.doors[i].end);
+                if (scene.perspective) doorFrame(end,x-end,wallPaint(s));
             }
         }
     }
+    if (s.kind!=Kitchen) return {};
+    const WindowOpening &window=sides[roomTurn(s)].window;
+    return {window.start,window.start+window.width};
 }
 
 static bool stairModel(const Plan &plan,const Space &s,double z) {
@@ -569,12 +542,12 @@ static void drawLevel(const Plan &plan, int level, double z, int focus=0) {
         const Space &s=plan.spaces[i];
         if (s.floor!=level || (focus && s.id!=focus)) continue;
         scene.space=++first;
-        walls(plan,s,floorHeight,s.id==entry ? &door : nullptr);
+        Span kitchenWindow=walls(plan,s,floorHeight,s.id==entry ? &door : nullptr);
         if (s.kind==Stairs) {stairModel(plan,s,floorHeight);continue;}
         if (!focus && !app.furniture) continue;
         scene.editing=focus!=0;
         if (scene.editing) scene.editingZone=scene.space;
-        furnishModel(s,floorHeight);
+        furnishModel(s,floorHeight,kitchenWindow);
         scene.editing=false;
     }
     scene.space=0;
@@ -986,14 +959,14 @@ static void eyeLevel(const Plan &plan,int level) {
         const Space &s=plan.spaces[i];
         if (s.floor!=level) continue;
         scene.space=++first;
-        walls(plan,s,base+.015,s.id==entry ? &door : nullptr);
+        Span kitchenWindow=walls(plan,s,base+.015,s.id==entry ? &door : nullptr);
         modelOrigin(s.bounds,roomTurn(s),base+.015);
         bool up=s.kind==Stairs && stairModel(plan,s,base+.015);
         roomDetails(s,up);
         if (s.kind!=Stairs && (app.furniture || app.room.id)) {
             scene.editing=app.room.inside && !app.walk.active && app.room.id==s.id;
             if (scene.editing) scene.editingZone=scene.space;
-            furnishModel(s,base+.015);
+            furnishModel(s,base+.015,kitchenWindow);
             scene.editing=false;
         }
     }

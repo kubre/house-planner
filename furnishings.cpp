@@ -108,7 +108,7 @@ struct Arrangement {
             place(Nightstand,x-span*.5-.92,1.04);
         }
         if (d>=12.2 && w>=9.3) place(Wardrobe,fmax(w*.5,6.06),d-1.16,2);
-        else if (w>12.8) place(Wardrobe,w-1.16,d*.48,1);
+        else if (w>12.8) place(Wardrobe,w-1.16,fmax(3.4,d*.38),1);
         if (w>=12.5 && d>=11) place(LargePlant,1.52,d-1.52);
         if (w>=13.5 && d>=13) place(Armchair,w-1.63,d-1.63,2);
     }

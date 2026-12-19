@@ -30,7 +30,7 @@ enum Action {
     ClearDoorway, WalkCamera, ChangeLight,
     ChooseFront, ChooseWorktop, ChooseTile, ChooseMetal, ChooseBasin, ChooseMirror, ChooseCooktop, ChooseSinkSide, ResetFittings,
     Measure, InspectSize, MeasureDistance, SnapMeasure, FocusMeasure, CloseMeasure,
-    RoomInside, EditWalkRoom
+    RoomInside, EditWalkRoom, EditWindows, WindowSide, ChooseWindow, ChooseCover, WindowPosition, WindowWidth
 };
 
 enum Step { Land, Rooms, Margins };
@@ -107,6 +107,7 @@ struct RoomEditor {
     int obstruction=-1;
     Opening obstructedDoor={};
     bool inside=false,savedModel=false,resume=false;
+    int windowSide=-1;
 };
 
 struct RulerView {
@@ -115,6 +116,7 @@ struct RulerView {
     int level;
     int room=-1, item=-1;
     Opening door;
+    WindowOpening window;
     Point points[2];
     int ends;
     Rect focus;
@@ -226,6 +228,7 @@ void moveMeasure(Point p);
 void releaseMeasure(Point p);
 void drawRuler(double width,double height);
 void drawMeasurePlan(const Plan &plan,int level);
+void drawWindowMarks(Rect bounds,double scale,double thickness,const RoomWall *walls,int selected=-1);
 void drawFurniturePanel(Rect panel,const Space &room,bool compact);
 void editFurniture(Space &room,Action action,int value);
 void pickFixture(Point point);

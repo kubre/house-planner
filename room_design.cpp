@@ -218,6 +218,11 @@ static void roomPlan(const Plan &plan,const Space &room) {
     }
     double thickness=limit(.29*scale,2.4,11);
     border(floor,0x465354,thickness);
+    if (enclosed(room.kind)) {
+        RoomWall walls[4];
+        roomWindows(plan,room,walls);
+        drawWindowMarks(room.bounds,scale,thickness,walls,app.room.windowSide);
+    }
     auto gap=[&](Opening door) {
         Point p=screen(door.center);
         double h=door.width*scale*.5;
@@ -579,10 +584,105 @@ static void fittingPanel(Rect panel,const Space &room,bool compact) {
     }
 }
 
+static void windowPanel(Rect panel,const Space &room,bool compact) {
+    RoomWall walls[4];
+    roomWindows(walkPlan(),room,walls);
+    int side=app.room.windowSide;
+    const WindowChoice &choice=room.decor.windows[side];
+    const WindowOpening &window=walls[side].window;
+    const char *sides[]={"Back","Right","Front","Left"};
+    const char *names[]={"Auto","None","Standard","Wide","Tall","High"};
+    const char *covers[]={"Bare","Curtain","Blinds","Shade"};
+    double x=panel.x,y=panel.y,w=panel.w;
+    if (!compact) {
+        heading({x,y,w,24},"OUTSIDE WALL",sides[side]);
+        y+=27;
+    }
+    for (int i=0;i<4;++i) {
+        Rect option=optionCell({x,y,w,41},i,4,4);
+        bool active=optionFrame(option,WindowSide,i,i==side);
+        Color tone=active ? pine : walls[i].window.available ? ink : 0x86939c;
+        label(sides[i],midX(option),midY(option)-1,12.6,tone,true,.5,option.w-5);
+        if (walls[i].window.width) line(midX(option)-9,bottom(option)-6,midX(option)+9,bottom(option)-6,pine,1.8);
+    }
+    y+=48;
+    if (!window.available) {
+        label(walls[side].exposed.count ? "Too little clear wall" : "This wall joins another room",x,y+16,15,ink,true,0,w);
+        label(walls[side].exposed.count ? "Try another side or move a tall item." : "Select a wall that faces outside.",x,y+46,13,muted,false,0,w);
+        button({x,y+72,w,42},EditWindows,0,NoIcon,"Back to room",false,true);
+        return;
+    }
+    if (!compact) {
+        heading({x,y,w,22},"WINDOW",names[choice.type]);
+        y+=29;
+    }
+    double h=compact ? 39 : 67;
+    for (int i=0;i<windowTypeCount;++i) {
+        Rect b=optionCell({x,y+(h+4)*(i/3),w,h},i%3,3,4);
+        bool active=optionFrame(b,ChooseWindow,i,i==choice.type);
+        if (!compact) {
+            Rect plate={midX(b)-27,b.y+5,54,37};
+            fill(plate,0xe9e2d7,1);
+            double width=i==WideWindow ? 46 : i==TallWindow ? 21 : 30;
+            if (i!=SolidWall) {
+                Rect area={midX(b)-width*.5,b.y+10,width,i==TallWindow ? 29. : i==HighWindow ? 9. : 21.};
+                fill(area,0xb0d3de);
+                border(area,0x4d656e,1.35);
+                int n=i==TallWindow ? 1 : i==WideWindow ? 3 : 2;
+                for (int p=1;p<n;++p) line(area.x+p*width/n,area.y,area.x+p*width/n,bottom(area),0x4d656e);
+                line(area.x-2,bottom(area)+1,right(area)+2,bottom(area)+1,0xac8659,1.5);
+            }
+        }
+        label(names[i],midX(b),compact ? midY(b) : bottom(b)-13,12.4,active ? pine : ink,true,.5,b.w-6);
+    }
+    y+=2*(h+4)+2;
+    if (!window.width) {
+        if (!compact) label("Choose a window to let light in.",x,y+18,13,muted,false,0,w);
+        return;
+    }
+    if (!compact) {heading({x,y,w,22},"COVER",covers[choice.cover]);y+=26;}
+    for (int i=0;i<windowCoverCount;++i) {
+        Rect b=optionCell({x,y,w,40},i,4,4);
+        bool active=optionFrame(b,ChooseCover,i,i==choice.cover);
+        label(covers[i],midX(b),midY(b),12,active ? pine : ink,true,.5,b.w-3);
+    }
+    y+=45;
+    bool metric=walkPlan().metric;
+    char width[32],height[32],sill[32];
+    shortDistance(width,sizeof(width),window.width,metric);
+    shortDistance(height,sizeof(height),window.head-window.sill,metric);
+    shortDistance(sill,sizeof(sill),window.sill,metric);
+    if (!compact) {
+        heading({x,y,w,26},"WIDTH",width);y+=28;
+        for (int i=0;i<2;++i)
+            button(optionCell({x,y,w,41},i,2),WindowWidth,i ? 1 : -1,i ? AddIcon : MinusIcon,i ? "Wider" : "Narrower",false,false,true);
+        y+=49;
+        heading({x,y,w,26},"POSITION ON PLAN");y+=28;
+    }
+    double border=compact ? 46 : 0;
+    if (compact) {
+        button({x,y,41,41},WindowWidth,-1,MinusIcon,nullptr,false,false,true);
+        button({x+w-41,y,41,41},WindowWidth,1,AddIcon,nullptr,false,false,true);
+    }
+    for (int i=0;i<3;++i) {
+        Rect b=optionCell({x+border,y,w-2*border,41},i,3,4);
+        const char *name=i==1 ? "Centre" : side%2 ? (i ? "Front" : "Back") : (i ? "Right" : "Left");
+        button(b,WindowPosition,50*i,NoIcon,name,choice.position==50*i,false,true);
+    }
+    if (!compact) {
+        y+=56;
+        line(x,y,x+w,y,edge);
+        heading({x,y+9,w,24},"HEIGHT",height);
+        heading({x,y+33,w,24},"SILL ABOVE FLOOR",sill);
+        label(room.kind==Bath ? "Frosted glass for privacy" : "Width adjusts to the clear wall.",x,y+76,12.5,muted,false,0,w);
+    }
+}
+
 static void roomPanel(Rect panel,const Space &s,bool compact) {
     fill(panel,paper);
     Rect content=inset(panel,compact ? 10 : 17);
     double x=content.x,y=content.y,w=content.w;
+    if (app.room.windowSide>=0) {windowPanel(content,s,compact);return;}
     bool movable=movableRoom(s.kind);
     if (movable && (app.room.item || app.room.catalogue)) {drawFurniturePanel(content,s,compact);return;}
     int available;
@@ -718,6 +818,27 @@ void drawRoomEditor(double width,double height) {
     }
     if (!app.room.flat && app.room.proposal==Automatic && !app.blocked && app.room.obstruction<0 && app.messageUntil<=now())
         lightButton({side+9,frame.y+8,app.touch ? 45. : 96.,app.touch ? 43. : 33.});
+    if (enclosed(s.kind) && (app.room.windowSide>=0 || (!app.blocked && app.room.proposal==Automatic && app.messageUntil<=now() && app.room.obstruction<0))) {
+        bool editing=app.room.windowSide>=0;
+        double x=side+9+(app.room.flat ? 0 : app.touch ? 50 : 102);
+        button({x,frame.y+8,app.touch ? 87. : 107.,app.touch ? 43. : 33.},EditWindows,0,app.touch ? NoIcon : GridIcon,
+               editing ? "Room" : "Windows",editing,false,true);
+        if (editing && compact) {
+            RoomWall walls[4];
+            roomWindows(plan,s,walls);
+            const WindowOpening &window=walls[app.room.windowSide].window;
+            if (window.width) {
+                char length[32],h[32],sill[32],note[128];
+                shortDistance(length,sizeof(length),window.width,plan.metric);
+                shortDistance(h,sizeof(h),window.head-window.sill,plan.metric);
+                shortDistance(sill,sizeof(sill),window.sill,plan.metric);
+                snprintf(note,sizeof(note),"%s × %s    /    Sill %s",length,h,sill);
+                Rect info={frame.x+6,bottom(frame)-42,fmin(frame.w-68,textWidth(note,12.3,true)+20),33};
+                fill(info,graphite,3,.93);
+                label(note,midX(info),midY(info),12.3,paper,true,.5,info.w-10);
+            }
+        }
+    }
     if (app.room.proposal!=Automatic) {
         double w=fmin(frame.w-12,446);
         bool stack=w<390;
@@ -754,7 +875,7 @@ void drawRoomEditor(double width,double height) {
         fill({midX(frame)-w/2,frame.y+8,w,35},warning,4,.96);
         label(text,midX(frame),frame.y+25,13,paper,true,.5,w-12);
     }
-    if (hasFittings(s.kind) && s.decor.count && app.messageUntil<=now() && app.room.proposal==Automatic &&
+    if (app.room.windowSide<0 && hasFittings(s.kind) && s.decor.count && app.messageUntil<=now() && app.room.proposal==Automatic &&
         app.room.obstruction<0 && !app.blocked && furnitureFits(s)) {
         double w=app.touch ? 117 : 148;
         button({right(frame)-w-9,frame.y+8,w,app.touch ? 43. : 34.},ResetFittings,0,UndoIcon,

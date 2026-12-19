@@ -1,4 +1,5 @@
 #include "planner.h"
+#include "fittings.h"
 
 static void dimension(double x, double y, double length, bool vertical, double value) {
     cairo_save(pen);
@@ -186,10 +187,45 @@ static void spaceLabel(const Space &s) {
     if (twoLines) label(areaText,midX(r),y+8,12,problem ? warning : 0x47535c,false,.5,width-7);
 }
 
+void drawWindowMarks(Rect bounds,double scale,double thickness,const RoomWall *walls,int selected) {
+    for (int i=0;i<4;++i) {
+        const WindowOpening &window=walls[i].window;
+        if (!window.width && i!=selected) continue;
+        double length=(i%2 ? bounds.h : bounds.w)*scale;
+        Rect origin=turnBounds(bounds,{},i);
+        Point p=screen({origin.x,origin.y});
+        double x=window.start*scale,w=window.width*scale;
+        bool active=i==selected;
+        cairo_save(pen);
+        cairo_translate(pen,p.x,p.y);
+        cairo_rotate(pen,i*pi*.5);
+        cairo_set_line_cap(pen,CAIRO_LINE_CAP_BUTT);
+        if (active) line(0,0,length,0,pine,thickness+5);
+        if (w>1) {
+            double offset=thickness*.37;
+            Color stroke=active ? pine : 0x456d78;
+            line(x,0,x+w,0,active ? highlight : 0xe5f4f8,thickness+.85);
+            for (int j=-1;j<=1;j+=2) line(x,j*offset,x+w,j*offset,stroke,1);
+            for (int j=0;j<=window.panes;++j) {
+                double at=x+w*j/window.panes;
+                line(at,-offset,at,offset,stroke,1.3);
+            }
+        }
+        cairo_restore(pen);
+        if (app.room.id && !app.ruler.active && !app.exporting && app.room.flat) {
+            double start=selected>=0 ? 0 : window.start;
+            double span=selected>=0 ? length/scale : window.width;
+            Rect segment=screenRect(turnBounds(bounds,{start,0,span,0},i));
+            target(inset(segment,app.touch ? -10 : -6),WindowSide,i);
+        }
+    }
+}
+
 void drawFloorContents(const Plan &plan, int level, bool preview) {
     double scale=app.view.scale;
     Opening entry={};
-    bool hasEntry=level==0 && frontEntry(plan,entry);
+    int entrance=level==0 ? frontEntry(plan,entry) : 0;
+    bool hasEntry=entrance!=0;
     Rect path=hasEntry ? screenRect(entryPath(plan.plot,entry)) : Rect{};
     double footpath=entry.vertical ? path.w : path.h;
     if (level==0) {
@@ -250,15 +286,6 @@ void drawFloorContents(const Plan &plan, int level, bool preview) {
         Rect r=screenRect(s.bounds);
         bool open=!enclosed(s.kind);
         border(r,open ? 0x6c8173 : 0x394a46,open ? 1.6 : limit(scale*.37,2.8,7));
-        if (s.kind==Hall || s.kind==Bedroom || s.kind==Kitchen) {
-            double y=r.y;
-            if (fabs(s.bounds.y-plan.plot.back)<epsilon && (s.kind!=Kitchen || roomTurn(s)!=BackSide)) {
-                double width=fmin(6*scale,r.w*.52);
-                line(midX(r)-width/2,y,midX(r)+width/2,y,0xf9fcff,limit(scale*.37,2.8,7)+.5);
-                for (int j=-1;j<=1;j+=2) line(midX(r)-width/2,y+j*1.6,midX(r)+width/2,y+j*1.6,0x527780,1);
-                line(midX(r),y-2,midX(r),y+2,0x527780,1);
-            }
-        }
     }
     if (!app.ruler.active && !app.exporting && (!preview || (app.menu==HouseIdeas && !app.homeSample.action))) {
         int id=preview ? app.ideaSelected : app.selected;
@@ -266,6 +293,13 @@ void drawFloorContents(const Plan &plan, int level, bool preview) {
             const Space &s=plan.spaces[visible[i]];
             if (s.id==id || s.id==app.linkSource) border(screenRect(s.bounds),pine,3.3);
         }
+    }
+    for (int i=0;i<visible.count;++i) {
+        const Space &s=plan.spaces[visible[i]];
+        if (!enclosed(s.kind)) continue;
+        RoomWall walls[4];
+        roomWalls(plan,s,s.id==entrance ? &entry : nullptr,walls,false);
+        drawWindowMarks(s.bounds,scale,limit(scale*.37,2.8,7),walls);
     }
     for (int i=0;i<plan.links.count;++i) {
         Link l=plan.links[i];

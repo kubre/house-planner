@@ -1,0 +1,146 @@
+#include "fittings.h"
+
+static void exclude(Records<Span,3> &list,double a,double b) {
+    for (int i=list.count-1;i>=0;--i) {
+        Span s=list[i];
+        if (s.end<=a || s.start>=b) continue;
+        if (s.start<a) {
+            list[i].end=a;
+            if (s.end>b) list.append()={b,s.end};
+        } else if (s.end>b) list[i].start=b;
+        else {--list.count;list[i]=list[list.count];}
+    }
+}
+
+static void addDoor(RoomWall &wall,double center,double width) {
+    if (width<=epsilon) return;
+    int i=wall.doors.count;
+    wall.doors.append();
+    while (i>0 && wall.doors[i-1].start>center-width*.5) {
+        wall.doors[i]=wall.doors[i-1];
+        --i;
+    }
+    wall.doors[i]={center-width*.5,center+width*.5};
+}
+
+static WindowType usualWindow(Kind kind) {
+    switch (kind) {
+        case Bath: case Utility: return HighWindow;
+        case Hall: case Dining: return WideWindow;
+        case Stairs: case Passage: return TallWindow;
+        default: return Casement;
+    }
+}
+
+static void placeWindow(RoomWall &wall,const Space &room,int side,const Fittings &furniture,bool overSink) {
+    if (!wall.exposed.count) return;
+    WindowChoice choice=room.decor.windows[side];
+    WindowType type=choice.type==AutoWindow ? usualWindow(room.kind) : choice.type;
+    Records<Span,3> clear=wall.exposed;
+    for (int i=0;i<wall.doors.count;++i) exclude(clear,wall.doors[i].start-.18,wall.doors[i].end+.18);
+    Rect r=room.bounds;
+    int turn=roomTurn(room);
+    bool countertop=false,headboard=false;
+    for (int i=0;i<furniture.count && clear.count;++i) {
+        const Fitting &f=furniture.pieces[i];
+        bool bed=f.article>=SingleFrame && f.article<=KingFrame && (turn+f.turn)%4==side;
+        if (!bed && f.article!=KitchenUnit && f.article!=Refrigerator && f.article!=SideUnit &&
+            f.article!=Wardrobe && f.article!=Bookcase && f.article!=MediaUnit && f.article!=Basin) continue;
+        Rect piece=turnBounds(r,f.bounds,turn);
+        double gap=side==BackSide ? piece.y-r.y : side==RightSide ? right(r)-right(piece) :
+                   side==FrontSide ? bottom(r)-bottom(piece) : piece.x-r.x;
+        if (gap>.46) continue;
+        if (bed) {headboard=true;continue;}
+        if (f.article==SideUnit) {countertop=true;continue;}
+        double start=side==BackSide ? piece.x-r.x : side==RightSide ? piece.y-r.y :
+                     side==FrontSide ? right(r)-right(piece) : bottom(r)-bottom(piece);
+        if (overSink && f.article==KitchenUnit && turn==side) {
+            Rect hob=appliances(furniture.layout,f.bounds.w,room.decor.sinkRight).hob;
+            exclude(clear,start+hob.x-.13,start+right(hob)+.13);
+            continue;
+        }
+        exclude(clear,start,start+(side%2 ? piece.h : piece.w));
+    }
+    Span usable={};
+    for (int i=0;i<clear.count;++i) {
+        Span s=clear[i];
+        if (s.end-s.start>usable.end-usable.start) usable=s;
+    }
+    double available=usable.end-usable.start-.92;
+    if (available<mm(450)) return;
+    WindowOpening &window=wall.window;
+    window.available=fmin(mm(6000),available);
+    if (type==SolidWall) return;
+    bool high=type==HighWindow,tall=type==TallWindow;
+    double width=high ? mm(900) : tall ? mm(1200) : type==WideWindow ? mm(2400) : mm(1500);
+    if (choice.width) width=mm(choice.width);
+    else if (choice.type==AutoWindow) width=fmin(width,fmax(mm(450),available*.74));
+    window.width=limit(width,mm(450),window.available);
+    double fraction=choice.position/100.;
+    window.start=usable.start+.46+(available-window.width)*(side>=FrontSide ? 1-fraction : fraction);
+    window.sill=high ? mm(1800) : tall ? mm(450) : mm(900);
+    if (headboard) window.sill=fmax(window.sill,mm(1200));
+    if (room.kind==Kitchen) window.sill=fmax(window.sill,mm(overSink ? 1520 : countertop ? 1380 : 1100));
+    if (room.kind==Bath) window.sill=fmax(window.sill,mm(1450));
+    window.head=mm(2400);
+    window.panes=(int)limit(ceil(window.width/mm(875)),1,8);
+    window.cover=choice.cover;
+    window.frosted=room.kind==Bath;
+}
+
+void roomWalls(const Plan &plan,const Space &room,const Opening *entry,RoomWall *walls,bool insideDoors) {
+    Rect r=room.bounds;
+    for (int side=0;side<4;++side) {
+        RoomWall &wall=walls[side];
+        wall.doors.count=wall.exposed.count=0;
+        wall.shared=false;
+        wall.window={};
+        wall.exposed.append()={0,side%2 ? r.h : r.w};
+    }
+    if (entry) addDoor(walls[entry->side],localPoint(r,entry->center,entry->side).x,entry->width);
+    bool railing=deck(room.kind);
+    for (int j=0;j<plan.spaces.count;++j) {
+        const Space &other=plan.spaces[j];
+        if (room.floor!=other.floor || room.id==other.id) continue;
+        Rect b=other.bounds;
+        int side;
+        double start,end;
+        if (fabs(r.y-bottom(b))<epsilon) {
+            side=BackSide;start=b.x-r.x;end=start+b.w;
+        } else if (fabs(right(r)-b.x)<epsilon) {
+            side=RightSide;start=b.y-r.y;end=start+b.h;
+        } else if (fabs(bottom(r)-b.y)<epsilon) {
+            side=FrontSide;start=right(r)-right(b);end=start+b.w;
+        } else if (fabs(r.x-right(b))<epsilon) {
+            side=LeftSide;start=bottom(r)-bottom(b);end=start+b.h;
+        } else continue;
+        if (end<=epsilon || start>=(side%2 ? r.h : r.w)-epsilon) continue;
+        RoomWall &wall=walls[side];
+        if (railing || enclosed(other.kind)) {
+            exclude(wall.exposed,start,end);
+            wall.shared=true;
+            if (railing || !insideDoors) continue;
+        }
+        if (!linked(plan,room.id,other.id)) continue;
+        Opening door=opening(room,other);
+        addDoor(wall,localPoint(r,door.center,side).x,door.width);
+    }
+    if (railing) return;
+    Fittings furniture=roomFittings(room);
+    for (int side=0;side<4;++side) placeWindow(walls[side],room,side,furniture,false);
+    if (room.kind==Kitchen) {
+        int side=roomTurn(room);
+        if (walls[side].window.available || !walls[side].exposed.count) return;
+        placeWindow(walls[side],room,side,furniture,true);
+        if (room.decor.windows[side].type==AutoWindow) {
+            for (int i=0;i<4;++i) if (i!=side && walls[i].window.width) walls[side].window.width=0;
+        }
+    }
+}
+
+void roomWindows(const Plan &plan,const Space &room,RoomWall *walls) {
+    Opening entry={};
+    bool front=!room.floor && frontEntry(plan,entry)==room.id;
+    roomWalls(plan,room,front ? &entry : nullptr,walls,false);
+}
+

@@ -182,6 +182,14 @@ void orientFurniture(Plan &plan, int floor, int id) {
                 Opening door=opening(room,other);
                 if (door.width>0) cost+=obstruction(room,door)+obstruction(other,door);
             }
+            if (cost>=best) continue;
+            if (room.kind==Bedroom || room.kind==Kitchen || room.kind==Office) {
+                RoomWall sides[4];
+                roomWalls(plan,room,nullptr,sides,false);
+                bool window=false;
+                for (const RoomWall &side:sides) if (side.window.width) window=true;
+                if (!window) cost+=8;
+            }
             if (cost<best) {best=cost;choice=room.turns;}
             if (best<epsilon) break;
         }

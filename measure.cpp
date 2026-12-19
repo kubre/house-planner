@@ -29,6 +29,7 @@ static void selectSize(Point p) {
     int previous=v.room,oldItem=v.item;
     v.room=v.item=-1;
     v.door={};
+    v.window={};
     double tolerance=(app.touch ? 10 : 6)/app.view.scale;
     auto nearDoor=[&](Opening door) {
         if (door.width<=0) return false;
@@ -39,7 +40,7 @@ static void selectSize(Point p) {
     if (!v.level && frontEntry(plan,entry) && nearDoor(entry)) {v.door=entry;return;}
     for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
-        if (s.floor!=v.level || !contains(s.bounds,pos)) continue;
+        if (s.floor!=v.level || !contains(inset(s.bounds,-tolerance),pos)) continue;
         if (!contains(inset(s.bounds,tolerance),pos)) {
             for (int j=0;j<plan.links.count;++j) {
                 Link link=plan.links[j];
@@ -49,7 +50,19 @@ static void selectSize(Point p) {
                 Opening door=opening(s,other);
                 if (nearDoor(door)) {v.door=door;return;}
             }
+            if (enclosed(s.kind)) {
+                RoomWall walls[4];
+                roomWindows(plan,s,walls);
+                for (int side=0;side<4;++side) {
+                    const WindowOpening &window=walls[side].window;
+                    if (!window.width) continue;
+                    Rect point=turnBounds(s.bounds,{window.start+window.width*.5,0,0,0},side);
+                    Opening opening={{point.x,point.y},window.width,bool(side%2),(Side)side};
+                    if (nearDoor(opening)) {v.door=opening;v.window=window;return;}
+                }
+            }
         }
+        if (!contains(s.bounds,pos)) continue;
         v.room=i;
         if (!app.furniture || s.kind==Stairs) return;
         Fittings set=roomFittings(s);
@@ -312,9 +325,14 @@ void drawRuler(double width,double height) {
             snprintf(notes,sizeof(notes),"Across  %s     /     Along  %s",w,h);
         }
     } else if (v.door.width>0) {
-        snprintf(title,sizeof(title),"Doorway");
+        snprintf(title,sizeof(title),"%s",v.window.width ? "Window" : "Doorway");
         drawLength(doorEnd(v.door,-1),doorEnd(v.door,1),metric,value,sizeof(value));
-        snprintf(notes,sizeof(notes),"Opening before the door frame");
+        if (v.window.width) {
+            char sill[32],height[32];
+            shortDistance(sill,sizeof(sill),v.window.sill,metric);
+            shortDistance(height,sizeof(height),v.window.head-v.window.sill,metric);
+            snprintf(notes,sizeof(notes),"Height  %s    /    Sill  %s",height,sill);
+        } else snprintf(notes,sizeof(notes),"Opening before the door frame");
     } else {
         Rect r=measuredBounds(plan);
         char primary[96],secondary[96];
@@ -339,7 +357,7 @@ void drawRuler(double width,double height) {
         } else {
             snprintf(title,sizeof(title),"Land    /    %.2f %s",plan.plot.area*squareUnit(plan),areaUnit());
             snprintf(value,sizeof(value),"%s%s",plan.plot.shape==Rectangle ? "" : "Overall   ",primary);
-            snprintf(notes,sizeof(notes),"%s a room, fitting or door for its size",verb);
+            snprintf(notes,sizeof(notes),"%s a room, item, window or door",verb);
         }
     }
     cairo_restore(pen);

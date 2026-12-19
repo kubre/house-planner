@@ -20,7 +20,7 @@ bool savePlan(const char *file, const Plan &plan) {
 
 bool writePlan(FILE *out, const Plan &plan) {
     const Plot &p = plan.plot;
-    fprintf(out,"HousePlanner 11\n%s\n",plan.name);
+    fprintf(out,"HousePlanner 12\n%s\n",plan.name);
     fprintf(out,"%.17g %.17g %.17g %.17g %.17g %.17g %d %.17g %.17g %d\n",
         p.area,p.width,p.front,p.back,p.left,p.right,(int)p.shape,p.cutWidth,p.cutDepth,p.corner);
     fprintf(out,"%d %d %d %d %d\n",plan.metric,plan.floors,plan.nextId,plan.spaces.count,plan.links.count);
@@ -45,6 +45,14 @@ bool writePlan(FILE *out, const Plan &plan) {
                 fprintf(out,"%d %d %d %d %d\n",item.article,item.across,item.along,item.turn,item.colour);
             }
         }
+        unsigned changed=0;
+        for (int j=0;j<4;++j) if (!(style.windows[j]==WindowChoice{})) changed|=1u<<j;
+        fprintf(out,"%u",changed);
+        for (int j=0;j<4;++j) if (changed&(1u<<j)) {
+            const WindowChoice &window=style.windows[j];
+            fprintf(out," %d %d %d %d",window.type,window.cover,window.position,window.width);
+        }
+        fputc('\n',out);
     }
     for (int i=0;i<plan.links.count;++i) fprintf(out,"%d %d %d\n",plan.links[i].a,plan.links[i].b,plan.links[i].automatic);
     return !ferror(out);
@@ -53,7 +61,7 @@ bool writePlan(FILE *out, const Plan &plan) {
 bool readPlan(FILE *in, Plan &plan) {
     plan={};
     int version;
-    if (fscanf(in," HousePlanner %d\n",&version)!=1 || version<1 || version>11) return false;
+    if (fscanf(in," HousePlanner %d\n",&version)!=1 || version<1 || version>12) return false;
     if (!fgets(plan.name,sizeof(plan.name),in)) return false;
     plan.name[strcspn(plan.name,"\r\n")]=0;
     Plot p = {};
@@ -149,6 +157,17 @@ bool readPlan(FILE *in, Plan &plan) {
                         (turn==2 && y!=65535) || (turn==3 && x))) return false;
                 }
                 s.decor.pieces[j]={(unsigned short)x,(unsigned short)y,(Article)article,(unsigned char)turn,(Palette)colour};
+            }
+        }
+        if (version>=12) {
+            unsigned changed;
+            if (fscanf(in,"%u",&changed)!=1 || changed>15) return false;
+            for (int j=0;j<4;++j) if (changed&(1u<<j)) {
+                int type,cover,position,width;
+                if (fscanf(in,"%d %d %d %d",&type,&cover,&position,&width)!=4 ||
+                    type<0 || type>=windowTypeCount || cover<0 || cover>=windowCoverCount ||
+                    position<0 || position>100 || width<0 || width>6000) return false;
+                s.decor.windows[j]={(WindowType)type,(WindowCover)cover,(unsigned char)position,(unsigned short)width};
             }
         }
         if (s.floor<0 || s.floor>=plan.floors || s.id<=0 || s.id>=plan.nextId ||

@@ -35,22 +35,26 @@ static Light roomLight(const Scene &s,const RoomLight &room,Position p) {
     float daylight=0,beam=0;
     if (s.light!=Night) {
         for (int i=0;i<4;++i) {
-            float width=room.windows[i];
+            const WindowLight &window=room.windows[i];
+            float width=window.radius;
             if (!width) continue;
-            float along=i==0 ? x-room.width*.5f : i==1 ? y-room.depth*.5f : i==2 ? -cx : -cy;
+            float along=(i==0 ? x : i==1 ? y : i==2 ? room.width-x : room.depth-y)-window.center;
             float into=i==0 ? y : i==1 ? room.width-x : i==2 ? room.depth-y : x;
             float excess=fabsf(along)-width;
             if (excess<0) excess=0;
-            float vertical=z-5.3f;
-            daylight+=1/(1+.041f*(excess*excess+into*into)+.022f*vertical*vertical);
+            float vertical=z-(window.sill+window.head)*.5f;
+            daylight+=window.transmission/(1+.041f*(excess*excess+into*into)+.022f*vertical*vertical);
             if (i>1 || into<0) continue;
             float rise=i==0 ? .99f : 1.33f;
             float level=z+into*rise*(s.light==Sunset ? .42f : 1);
             float offset=along+into*(i==0 ? .38f : -.61f);
-            float margin=smaller(width-fabsf(offset),smaller(level-3,7.87f-level));
-            float amount=clamp(margin*4.2f+.42f);
-            amount*=.34f+.66f*clamp((fabsf(offset)-.029f)*6.8f);
-            amount*=.54f+.46f*clamp((fabsf(level-6.56f)-.018f)*7.4f);
+            float margin=smaller(width-fabsf(offset),smaller(level-window.sill,window.head-level));
+            if (margin<=-.1f) continue;
+            float amount=clamp(margin*4.2f+.42f)*window.transmission;
+            float pane=(offset+width)/window.pane;
+            amount*=.34f+.66f*clamp((fabsf(pane-roundf(pane))*window.pane-.029f)*6.8f);
+            if (window.head-window.sill>3.4f)
+                amount*=.54f+.46f*clamp((fabsf(level-window.head+1.31f)-.018f)*7.4f);
             if (amount>beam) beam=amount;
         }
     }

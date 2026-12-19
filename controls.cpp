@@ -1,5 +1,5 @@
 #include "planner.h"
-#include "fittings.h"
+#include "model.h"
 #include <stddef.h>
 #include <stdlib.h>
 #include <unistd.h>
@@ -1431,6 +1431,61 @@ static void leaveRoom() {
     if (app.menu==HouseIdeas) prepareLayouts();
 }
 
+static void faceWindow(const Space &room,WindowOpening window,int side) {
+    if (app.room.inside) {
+        Rect r=room.bounds;
+        double center=window.width ? window.start+window.width*.5 : (side%2 ? r.h : r.w)*.5;
+        Rect pt=turnBounds(r,{center,0,0,0},side);
+        WalkView &view=app.walk;
+        double dx=pt.x-view.position.x,dy=pt.y-view.position.y;
+        view.yaw=atan2(dx,-dy);
+        view.pitch=window.width ? atan2((window.sill+window.head)*.5-eyeHeight,hypot(dx,dy)) : 0;
+    } else {
+        app.azimuth=.19-side*pi*.5;
+        app.elevation=.62;
+        app.modelZoom=1;app.modelOffset={};
+    }
+}
+
+static void editWindow(Space &room,Action action,int value) {
+    RoomEditor &view=app.room;
+    if (!enclosed(room.kind)) return;
+    if (action==EditWindows && view.windowSide>=0) {view.windowSide=-1;return;}
+    RoomWall walls[4];
+    roomWindows(walkPlan(),room,walls);
+    if (action==EditWindows || action==WindowSide) {
+        int side=value;
+        if (action==EditWindows) {
+            double angle=view.inside ? app.walk.yaw : -app.azimuth;
+            double best=-10;
+            for (int i=0;i<4;++i) {
+                double score=cos(angle-i*pi*.5)+(walls[i].window.available ? 3 : 0);
+                if (score>best) {best=score;side=i;}
+            }
+        }
+        if (side<0 || side>3) return;
+        view.item=0;view.catalogue=false;view.windowSide=side;
+        if (!view.flat) faceWindow(room,walls[side].window,side);
+        return;
+    }
+    int side=view.windowSide;
+    if (side<0) return;
+    WindowOpening window=walls[side].window;
+    if (!window.available && action!=ChooseWindow) return;
+    Decor next=room.decor;
+    WindowChoice &item=next.windows[side];
+    if (action==ChooseWindow && value>=0 && value<windowTypeCount) {
+        if (value==AutoWindow) item={};
+        else {item.type=(WindowType)value;item.width=0;}
+    } else if (action==ChooseCover && value>=0 && value<windowCoverCount) item.cover=(WindowCover)value;
+    else if (action==WindowPosition && value>=0 && value<=100) item.position=(unsigned char)value;
+    else if (action==WindowWidth) {
+        double step=walkPlan().metric ? 150 : 152.4;
+        item.width=(unsigned short)round(limit(window.width*304.8+step*value,450,window.available*304.8));
+    } else return;
+    setDecor(room,next);
+}
+
 static void roomAction(Action action,int value) {
     bool trial=app.menu==HouseIdeas;
     Plan &plan=trial ? proposedHome : app.plan;
@@ -1458,6 +1513,7 @@ static void roomAction(Action action,int value) {
         roomCamera(plan.spaces[index]);
         return;
     }
+    if (action==Cancel && view.windowSide>=0) {view.windowSide=-1;return;}
     if (action==Cancel && view.catalogue) {view.catalogue=false;return;}
     if (action==Cancel && view.item) {view.item=0;return;}
     if (action==LeaveRoom || action==Cancel || action==EnterWalk) {
@@ -1503,6 +1559,7 @@ static void roomAction(Action action,int value) {
             const Space &next=plan.spaces[j];
             if (next.kind==Stairs || next.floor!=level) continue;
             view.id=selected=next.id;
+            view.windowSide=-1;
             view.category=0;
             view.item=0;
             view.catalogue=false;
@@ -1512,6 +1569,7 @@ static void roomAction(Action action,int value) {
         return;
     }
     Space &s=plan.spaces[index];
+    if (action>=EditWindows && action<=WindowWidth) {editWindow(s,action,value);return;}
     if (action>=AddFurniture && action<=DeselectFurniture) {
         editFurniture(s,action,value);
         return;
@@ -1529,13 +1587,17 @@ static void roomAction(Action action,int value) {
         return;
     }
     if (action==RoomInside) {
-        if (positionInRoom(s)) {view.inside=true;view.flat=false;}
+        if (positionInRoom(s)) {
+            view.inside=true;view.flat=false;
+            if (view.windowSide>=0) editWindow(s,WindowSide,view.windowSide);
+        }
         return;
     }
     if (action==RoomPlan || action==RoomModel) {
         view.inside=false;
         view.flat=action==RoomPlan;
         app.modelZoom=1;app.modelOffset={};
+        if (!view.flat && view.windowSide>=0) editWindow(s,WindowSide,view.windowSide);
         return;
     }
     if (action==RoomCategory) {
@@ -2344,7 +2406,7 @@ void press(Point p, int button) {
             app.drag=Orbit;
             return;
         }
-        if (app.room.id && button==1 && selectFurniture(p)) return;
+        if (app.room.id && app.room.windowSide<0 && button==1 && selectFurniture(p)) return;
         app.start=p;app.initialOffset=app.modelOffset;app.moved=false;
         app.initialAngle={app.azimuth,app.elevation};
         app.drag=button==1 && !app.room.flat ? Orbit : Pan;
@@ -2649,7 +2711,7 @@ void release(Point p) {
     }
     if (app.model) {
         bool pick=app.drag==Orbit && !app.moved && !app.room.id;
-        if (app.room.id && !app.moved) {
+        if (app.room.id && app.room.windowSide<0 && !app.moved) {
             app.room.catalogue=false;
             app.room.item=0;
             pickFixture(p);

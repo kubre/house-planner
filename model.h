@@ -18,7 +18,7 @@ void ovalRim(double x,double y,double z,double rx,double ry,double width,double 
 bool showWallFixtures();
 void shadow(double x, double y, double z, double w, double d, double strength=.18);
 void treeShadow(double x, double y, double radius);
-void furnishModel(const Space &room, double height);
+void furnishModel(const Space &room,double height,Span kitchenWindow={});
 void modelTree(double x, double y, double radius, int variant);
 void modelPlant(double x,double y,double z,double size);
 void furnishingModel(Article article,const Materials &style);
@@ -39,6 +39,6 @@ constexpr Color roofColors[finishCount]={0x566b72,0x914b37,0x354b57};
 void modelOrigin(Rect bounds, int turn, double height);
 void terraceRail(const Plan &plan,const Space &room,double height);
 void exteriorRoom(const Plan &plan, const Space &room, int highest, const Opening *entry);
-void interiorWall(double start, double length, bool window, Color paint);
+void interiorWall(double start,double length,double height,const WindowOpening *window,const Space &room,bool perspective);
 void doorFrame(double start, double width, Color paint);
 void roomDetails(const Space &room, bool upward);

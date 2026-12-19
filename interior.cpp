@@ -131,7 +131,7 @@ static void cupboards(double w,double d,const Decor &decor,bool island) {
     counter(w,d,height,mm(55),decor);
 }
 
-static void kitchenUnit(double w,double d,Article article,Configuration layout,const Decor &decor) {
+static void kitchenUnit(double w,double d,Article article,Configuration layout,const Decor &decor,Span window) {
     const Materials &style=materials[decor.palette];
     Color metal=hardwareColor(decor.metal,decor.palette);
     bool island=article==IslandUnit;
@@ -199,6 +199,7 @@ static void kitchenUnit(double w,double d,Article article,Configuration layout,c
     for (int i=0;i<n;++i) {
         double span=(end-left)/n,x=left+i*span;
         if (x<right(hob) && x+span>hob.x) continue;
+        if (window.end>window.start && x<window.end+.2 && x+span>window.start-.2) continue;
         if (i==1 && n>4) {
             for (int k=0;k<3;++k) {
                 double z=4.95+k*1.06;
@@ -349,7 +350,7 @@ static void bathroomUnit(double w,double d,Article article,const Decor &decor) {
     block(x-.13,wall+.205,3.22,.26,.122,.17,0xc8d7d5,.037);
 }
 
-static void installedFittings(const Space &room,int turn,double w,double d,double height) {
+static void installedFittings(const Space &room,int turn,double w,double d,double height,Span kitchenWindow) {
     Fittings set=fittings(room.kind,room.decor,w,d);
     const Materials &style=materials[room.decor.palette];
     for (int i=0;i<set.count;++i) {
@@ -369,14 +370,17 @@ static void installedFittings(const Space &room,int turn,double w,double d,doubl
             block(.033,depth-.096,1.9,width-.066,.097,4.02,0xdbe2df,.046);
             block(.15,depth,2.34,.084,.097,2.54,steel,.042);
             block(.15,depth,1.54,width-.3,.096,.071,steel,.033);
-        } else if (room.kind==Kitchen) kitchenUnit(width,depth,item.article,set.layout,room.decor);
+        } else if (room.kind==Kitchen) {
+            Span window={kitchenWindow.start-item.bounds.x,kitchenWindow.end-item.bounds.x};
+            kitchenUnit(width,depth,item.article,set.layout,room.decor,window);
+        }
         else bathroomUnit(width,depth,item.article,room.decor);
     }
 }
 
-void furnishModel(const Space &room,double height) {
+void furnishModel(const Space &room,double height,Span kitchenWindow) {
     int turn=roomTurn(room);
     double w=turn%2 ? room.bounds.h : room.bounds.w;
     double d=turn%2 ? room.bounds.w : room.bounds.h;
-    installedFittings(room,turn,w,d,height);
+    installedFittings(room,turn,w,d,height,kitchenWindow);
 }

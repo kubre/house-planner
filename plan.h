@@ -87,6 +87,19 @@ enum Hardware : unsigned char { MatchingMetal, Chrome, Brass, MattBlack, metalCo
 enum BasinType : unsigned char { Vanity, Vessel, Pedestal, basinCount };
 enum MirrorShape : unsigned char { RectangularMirror, RoundMirror, ArchMirror, mirrorCount };
 enum Cooktop : unsigned char { Induction, Gas, cooktopCount };
+enum WindowType : unsigned char { AutoWindow, SolidWall, Casement, WideWindow, TallWindow, HighWindow, windowTypeCount };
+enum WindowCover : unsigned char { Uncovered, Drapes, SlattedBlind, RollerShade, windowCoverCount };
+
+struct WindowChoice {
+    WindowType type=AutoWindow;
+    WindowCover cover=Uncovered;
+    unsigned char position=50;
+    unsigned short width=0;
+};
+
+inline bool operator==(WindowChoice a,WindowChoice b) {
+    return a.type==b.type && a.cover==b.cover && a.position==b.position && a.width==b.width;
+}
 
 enum Article : unsigned char {
     KitchenUnit, SideUnit, IslandUnit, Refrigerator, ToiletBowl, Basin, ShowerBase, BathBody, Drain,
@@ -122,6 +135,7 @@ struct Decor {
     MirrorShape mirror=RectangularMirror;
     Cooktop cooktop=Induction;
     bool sinkRight=false;
+    WindowChoice windows[4]={};
 };
 
 inline bool operator==(const Decor &a,const Decor &b) {
@@ -129,6 +143,7 @@ inline bool operator==(const Decor &a,const Decor &b) {
     if (a.front!=b.front || a.worktop!=b.worktop || a.tile!=b.tile || a.metal!=b.metal ||
         a.basin!=b.basin || a.mirror!=b.mirror || a.cooktop!=b.cooktop || a.sinkRight!=b.sinkRight) return false;
     if (a.count!=b.count) return false;
+    for (int i=0;i<4;++i) if (!(a.windows[i]==b.windows[i])) return false;
     for (int i=0;i<a.count;++i) {
         const Placement &u=a.pieces[i],&v=b.pieces[i];
         if (u.across!=v.across || u.along!=v.along || u.article!=v.article || u.turn!=v.turn || u.colour!=v.colour) return false;
@@ -249,6 +264,27 @@ struct Opening {
     bool vertical;
     Side side=FrontSide;
 };
+
+struct Span {
+    double start,end;
+};
+
+struct WindowOpening {
+    double start,width,sill,head,available;
+    int panes;
+    WindowCover cover;
+    bool frosted;
+};
+
+struct RoomWall {
+    Records<Span,3> doors;
+    Records<Span,3> exposed;
+    WindowOpening window={};
+    bool shared=false;
+};
+
+void roomWalls(const Plan &plan,const Space &room,const Opening *entry,RoomWall *walls,bool insideDoors);
+void roomWindows(const Plan &plan,const Space &room,RoomWall *walls);
 
 enum Problem { NoEntrance, NoStairs, NoDoor, SmallSpace, NoDriveway, BlockedDoor };
 

@@ -16,10 +16,14 @@ struct LightSource {
     float x,y,z,power;
 };
 
+struct WindowLight {
+    float center,radius,sill,head,transmission,pane;
+};
+
 struct RoomLight {
     int id;
     float x,y,width,depth,base;
-    float windows[4];
+    WindowLight windows[4];
     int firstLamp,count;
     bool enclosed;
 };

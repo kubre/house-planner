@@ -13,20 +13,31 @@ static void frontDoor(double x, double width) {
     block(x-.48,-1.33,7.72,width+.96,1.37,.18,slate);
 }
 
-static void glazing(double x, double width, double sill, double height, bool shade) {
+static void glazing(const WindowOpening &window,bool shade) {
+    double x=window.start,width=window.width,sill=window.sill,height=window.head-sill;
     double top=sill+height;
     block(x-.14,-.215,sill-.12,width+.28,.25,height+.25,frame);
-    int count=(int)limit(ceil(width/2.9),1,6);
+    int count=window.panes;
     double pane=width/count;
     for (int i=0;i<count;++i) {
         double a=x+pane*i+.064,w=pane-.128;
         surfaceFinish(GlassSurface);
-        block(a,-.235,sill,w,.08,height,0x8eafb5);
-        block(a,-.246,sill+height*.46,w,.05,height*.54,0xb5d4d7);
+        bool covered=window.cover==RollerShade || window.frosted;
+        block(a,-.235,sill,w,.08,height,covered ? 0xc5d4d1 : 0x8eafb5);
+        block(a,-.246,sill+height*.46,w,.05,height*.54,covered ? 0xd6e0dc : 0xb5d4d7);
         block(a,-.25,top-height*.097,w,.04,height*.097,0x72979e);
         block(a+.11,-.254,sill,.09,.04,height*.88,0xc8e0dc);
+        if (!covered && window.cover==Drapes) {
+            double band=fmin(.54,w*.2);
+            if (!i) block(a,-.266,sill,band,.02,height,0xcac9be);
+            if (i==count-1) block(a+w-band,-.266,sill,band,.02,height,0xcac9be);
+        }
         surfaceFinish(PlainSurface);
+        if (!covered && window.cover==SlattedBlind) {
+            for (double z=sill+.1;z<top;z+=.18) block(a,-.265,z,w,.04,.057,0xaf9979);
+        }
     }
+    if (height>3.4) block(x,-.284,top-1.31,width,.066,.083,frame);
     block(x-.23,-.37,sill-.17,width+.46,.4,.15,0xc3bfae);
     if (shade) {
         block(x-.4,-.79,top+.16,width+.8,.83,.22,slate);
@@ -45,7 +56,7 @@ static void flowerBox(double x, double width, double z) {
     }
 }
 
-static void outsideWall(Kind kind, double start, double end, double door, double doorWidth, bool roof, bool front, Color plaster, bool cabinets) {
+static void outsideWall(Kind kind,double start,double end,const RoomWall &wall,bool roof,bool front,Color plaster) {
     double length=end-start;
     if (length<.12) return;
     if (deck(kind)) {
@@ -68,32 +79,22 @@ static void outsideWall(Kind kind, double start, double end, double door, double
         block(start,-.15,10,length,.46,.79,plaster);
         block(start,-.22,10.78,length,.59,.115,slate);
     }
-    if (doorWidth && door>=start && door<=end) {
-        frontDoor(door-doorWidth*.5,doorWidth);
-        if (door-start>5) glazing(start+1,door-start-doorWidth*.5-2,2.3,5.1,false);
-        if (end-door>5) glazing(door+doorWidth*.5+1,end-door-doorWidth*.5-2,2.3,5.1,false);
-        return;
+    for (int i=0;i<wall.doors.count;++i) {
+        Span door=wall.doors[i];
+        if (door.start>=start-epsilon && door.end<=end+epsilon) frontDoor(door.start,door.end-door.start);
     }
-    if (length<3.1 || cabinets) return;
-    double middle=(start+end)*.5;
-    if (kind==Stairs || kind==Passage) {
-        double width=fmin(4.1,length-.9);
-        block(middle-width*.5,-.23,1.23,width,.3,7.65,0x769496);
-        int n=(int)ceil(width/.46);
-        for (int i=0;i<=n;++i)
-            block(middle-width*.5+i*width/n-.086,-.46,1.14,.17,.35,7.82,wood);
-        return;
+    const WindowOpening &window=wall.window;
+    if (!window.width || window.start<start || window.start+window.width>end) return;
+    double x=window.start,width=window.width,sill=window.sill;
+    bool small=sill>5;
+    if (front && !small && width>3) {
+        surfaceFinish(TimberSurface);
+        block(x-.39,-.082,.36,width+.78,.12,9.08,wood);
+        surfaceFinish(PlainSurface);
+        int count=(int)limit(ceil(width/.42),4,24);
+        for (int i=1;i<count;++i) block(x-.39+i*(width+.78)/count,-.105,.36,.035,.03,9.07,0x936343);
     }
-    bool small=kind==Bath || kind==Utility;
-    double width=fmin(small ? 3.5 : kind==Hall ? 10 : 7,length*.62);
-    double x=middle-width*.5;
-    double sill=small ? 5.85 : kind==Kitchen ? 3.52 : kind==Hall ? 1.05 : 2.53;
-    if (front && !small && length>6) {
-        block(x-.51,-.082,.36,width+1.02,.12,9.08,wood);
-        int n=(int)limit(ceil(width/.42),4,24);
-        for (int i=1;i<n;++i) block(x-.51+i*(width+1.02)/n,-.105,.36,.035,.03,9.07,0x936343);
-    }
-    glazing(x,width,sill,7.95-sill,!small);
+    glazing(window,!small);
     if (!small && front && sill>=2 && width>3) flowerBox(x+.05,width-.1,sill-1.12);
 }
 
@@ -121,45 +122,15 @@ static void supports(const Plan &plan, const Space &room) {
 static void outsideEdges(const Plan &plan,const Space &room,double z,int highest,const Opening *entry) {
     Rect r=room.bounds;
     Color plaster=wallColors[plan.appearance.finish];
+    RoomWall walls[4];
+    roomWalls(plan,room,entry,walls,false);
     for (int side=0;side<4;++side) {
         modelOrigin(r,side,z);
-        double length=side%2 ? r.h : r.w;
-        double width=entry && side==entry->side ? entry->width : 0;
-        double door=!width ? 0 : side==0 ? entry->center.x-r.x : side==1 ? entry->center.y-r.y :
-                    side==2 ? right(r)-entry->center.x : bottom(r)-entry->center.y;
-        struct Span {double start,end;};
-        Records<Span> covered;
-        int count=0;
-        for (int j=0;j<plan.spaces.count;++j) {
-            const Space &other=plan.spaces[j];
-            if (other.floor!=room.floor || other.id==room.id) continue;
-            Rect b=other.bounds;
-            double gap=side==0 ? r.y-bottom(b) : side==1 ? right(r)-b.x : side==2 ? bottom(r)-b.y : r.x-right(b);
-            if (fabs(gap)>epsilon) continue;
-            double begin=side==0 ? b.x-r.x : side==1 ? b.y-r.y : side==2 ? right(r)-right(b) : bottom(r)-bottom(b);
-            double end=fmin(length,begin+(side%2 ? b.h : b.w));
-            begin=fmax(0,begin);
-            if (end-begin<epsilon) continue;
-            if (!deck(room.kind) && !enclosed(other.kind)) {
-                if (!width && linked(plan,room.id,other.id)) {
-                    Opening exit=opening(room,other);
-                    door=side==0 ? exit.center.x-r.x : side==1 ? exit.center.y-r.y :
-                         side==2 ? right(r)-exit.center.x : bottom(r)-exit.center.y;
-                    width=exit.width;
-                }
-                continue;
-            }
-            covered.resize(count+1);
-            int k=count++;
-            while (k && covered[k-1].start>begin) {covered[k]=covered[k-1];--k;}
-            covered[k]={begin,end};
-        }
-        double x=0;
-        for (int i=0;i<=count;++i) {
-            double end=i<count ? covered[i].start : length;
-            outsideWall(room.kind,x,end,door,width,room.floor==highest && !plan.appearance.pitched,side==plan.plot.mainRoad,plaster,
-                        room.kind==Kitchen && side==roomTurn(room));
-            if (i<count) x=covered[i].end;
+        const RoomWall &wall=walls[side];
+        for (int i=0;i<wall.exposed.count;++i) {
+            Span span=wall.exposed[i];
+            outsideWall(room.kind,span.start,span.end,wall,room.floor==highest && !plan.appearance.pitched,
+                        side==plan.plot.mainRoad,plaster);
         }
     }
 }
