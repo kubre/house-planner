@@ -152,7 +152,7 @@ static void keyboard(SDL_KeyboardEvent event) {
         else if (app.menu==BrowsePlans && app.field) {app.field=NoField;app.dirty=true;}
         else if (app.menu==HouseIdeas && app.floorOptions) execute(FloorOptions);
         else if (app.model && (!app.menu || app.menu==HouseIdeas) && app.drag==NoDrag) execute(ShowPlan);
-        else if (app.menu==HouseIdeas && (app.replacing || app.dividing || app.wall.first || app.activeEdge)) execute(Dismiss);
+        else if (app.menu==HouseIdeas && (app.replacing || app.dividing || app.addingRoom || app.wall.first || app.activeEdge)) execute(Dismiss);
         else if (app.menu==HouseIdeas && app.trialLand) execute(EditTrialLand,0);
         else if (app.menu==HouseIdeas && app.drag==NoDrag && app.ideaSelected) execute(CloseSelection);
         else cancelEdit();
@@ -162,6 +162,7 @@ static void keyboard(SDL_KeyboardEvent event) {
         if (command && code==SDLK_Z) execute(event.mod & SDL_KMOD_SHIFT ? Redo : Undo);
         else if (command && code==SDLK_Y) execute(Redo);
         else if (code==SDLK_M && app.ideaValid) execute(app.model ? ShowPlan : ShowModel);
+        else if ((code==SDLK_BACKSPACE || code==SDLK_DELETE) && app.ideaSelected && !command) execute(Remove);
         else if (code==SDLK_R && app.ideaSelected && !command) execute(Rotate);
         else if (code==SDLK_F || code==SDLK_0) execute(Fit);
         else if (code==SDLK_EQUALS || code==SDLK_PLUS) execute(ZoomIn);
@@ -331,7 +332,7 @@ int main(int argc, char **argv) {
         }
         if (app.dirty || captureRequested) frame();
         if (reloadRequested && !fileDialog && (!app.menu || app.menu==HouseIdeas) && !app.field &&
-            app.drag==NoDrag && !app.confirmation && !app.anchored && !app.dividing && !app.replacing && !app.linkSource && !app.swapSource) {
+            app.drag==NoDrag && !app.confirmation && !app.anchored && !app.dividing && !app.replacing && !app.addingRoom && !app.linkSource && !app.swapSource) {
             if (saveSession()) break;
             reloadRequested=0;
             notify("Preview update paused because your session could not be saved.",true);

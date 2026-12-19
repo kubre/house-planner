@@ -99,7 +99,7 @@ struct Editor {
     Action confirmation;
     HomeOptions options;
     int ideaLevel, ideaSelected, alternativeCount, activeLayout;
-    bool ideaValid, ideaSwap, upperLayouts, trialLand, floorOptions;
+    bool ideaValid, ideaSwap, upperLayouts, trialLand, floorOptions, addingRoom;
     LayoutChange groundChange;
     int sampleGround;
     bool sampleFits;

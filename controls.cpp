@@ -323,7 +323,7 @@ void cancelEdit() {
     }
     if (app.drag!=NoDrag && app.drag!=Pan && app.drag!=Orbit && app.menu!=HouseIdeas) app.plan = app.before;
     if (app.menu==HouseIdeas) app.model=false;
-    app.trialLand=false;
+    app.trialLand=app.addingRoom=false;
     app.floorOptions=false;
     app.drag = NoDrag;
     app.placing = kindCount;
@@ -908,9 +908,39 @@ static bool editWall(Plan &plan, Action action, Wall wall) {
     return true;
 }
 
+static int tryAddition(Plan &trial, Kind kind) {
+    int floor=app.ideaLevel;
+    app.sampleMovesRooms=false;
+    if (trial.count>=spaceLimit) return 0;
+    int id=quickAdd(trial,floor,kind,app.anchored ? &app.anchor : nullptr);
+    if (app.anchored) return id;
+    PlanReview review;
+    if (id) {
+        updateConnections(trial);
+        inspectPlan(trial,review);
+    }
+    if (!id || review.count) {
+        trial=proposedHome;
+        id=trial.nextId++;
+        trial.spaces[trial.count++]={id,floor,kind,{},0,{}};
+        if (!arrangeFloor(trial,floor,0)) return 0;
+        inspectPlan(trial,review);
+        if (review.count) return 0;
+    }
+    for (int i=0;i<proposedHome.count;++i) {
+        if (memcmp(&trial.spaces[i].bounds,&proposedHome.spaces[i].bounds,sizeof(Rect))) {
+            app.sampleMovesRooms=true;
+            break;
+        }
+    }
+    return id;
+}
+
 static int tryRoomType(Plan &plan, Kind kind) {
+    if (kind==Stairs || kind>=kindCount) return 0;
+    if (app.addingRoom) return tryAddition(plan,kind);
     int index=findSpace(plan,app.ideaSelected);
-    if (index<0 || plan.spaces[index].kind==Stairs || kind==Stairs || kind>=kindCount) return 0;
+    if (index<0 || plan.spaces[index].kind==Stairs) return 0;
     if (app.dividing) return divideSpace(plan,index,app.across,kind);
     Space &room=plan.spaces[index];
     if (room.kind!=kind) {
@@ -996,6 +1026,27 @@ static void previewAction(Action action, int value, bool sampled) {
         app.selected=app.ideaSelected;
         return;
     }
+    if (action==AddSpace) {
+        app.trialLand=false;
+        app.ideaSelected=0;app.ideaSwap=false;
+        app.addingRoom=true;
+        return;
+    }
+    if (action==ChooseRoomType) {
+        if (!sampled) app.before=proposedHome;
+        int id=sampled ? app.sampleSpace : tryRoomType(app.before,(Kind)value);
+        if (!id) {
+            notify(!app.addingRoom ? "Try turning the wall." :
+                   app.anchored ? "Pick another spot or use Find space." : "Try another floor or split a room.",true);
+            return;
+        }
+        Plan before=proposedHome;
+        proposedHome=app.before;
+        app.ideaSelected=id;
+        app.addingRoom=app.anchored=app.replacing=app.dividing=false;
+        saveTrialEdit(before,true);
+        return;
+    }
     int index=findSpace(proposedHome,app.ideaSelected);
     if (index<0) return;
     if (action==CloseSelection) {app.ideaSelected=0;app.ideaSwap=false;return;}
@@ -1009,13 +1060,10 @@ static void previewAction(Action action, int value, bool sampled) {
         app.across=action==ChangeDivision ? !app.across : s.bounds.h>s.bounds.w;
         return;
     }
-    if (action==ChooseRoomType) {
+    if (action==Remove && proposedHome.spaces[index].kind!=Stairs) {
         Plan before=proposedHome;
-        int id=sampled ? app.sampleSpace : tryRoomType(proposedHome,(Kind)value);
-        if (!id) {notify("Too little space to divide this way. Try turning the wall.",true);return;}
-        if (sampled) proposedHome=app.before;
-        app.ideaSelected=id;
-        app.replacing=app.dividing=false;
+        removeSpace(proposedHome,app.ideaSelected);
+        app.ideaSelected=0;app.ideaSwap=false;
         saveTrialEdit(before,true);
         return;
     }
@@ -1117,7 +1165,7 @@ static void setModelView(ModelView mode) {
 
 void execute(Action action, int value) {
     Plan &plan = app.plan;
-    if (app.step!=Rooms && app.anchored && action!=AddHere && action!=MoreSpaces) app.anchored=false;
+    if (app.menu!=HouseIdeas && app.step!=Rooms && app.anchored && action!=AddHere && action!=MoreSpaces) app.anchored=false;
     if (action!=AdjustEdge && action!=SetEdgeGap && action!=LeaveSpace && action!=NudgeGap)
         app.activeEdge=NoField;
     if (action!=StartHome) app.sampleGround=-1;
@@ -1143,7 +1191,10 @@ void execute(Action action, int value) {
     }
     app.floorOptions=false;
     if (app.menu==HouseIdeas && action!=ChooseRoomType && action!=ChangeDivision &&
-        action!=ZoomIn && action!=ZoomOut && action!=Fit) app.replacing=app.dividing=false;
+        action!=ZoomIn && action!=ZoomOut && action!=Fit) {
+        app.replacing=app.dividing=app.anchored=false;
+        if (action!=PreviewFloor) app.addingRoom=false;
+    }
     if (action==CheckPlan || app.menu==CheckPlan) {reviewAction(action,value);return;}
     if (action==ShowPlan || action==ShowModel) {
         if (!app.menu) cancelEdit();
@@ -1658,6 +1709,7 @@ void press(Point p, int button) {
             return;
         }
         if (app.ideaSwap && id) {execute(PickSpace,id);return;}
+        app.addingRoom=app.anchored=false;
         app.trialLand=false;
         app.messageUntil=0;
         app.wall=sharedWall(p);
@@ -1724,7 +1776,7 @@ void press(Point p, int button) {
 void move(Point p) {
     if (app.lastControl.w && !contains(app.lastControl,p)) app.lastControl={};
     if (app.floorSample.action && !contains(app.floorSample.r,p)) app.floorSample={};
-    if (app.menu==HouseIdeas && app.ideaSelected && app.drag==NoDrag && !app.floorSample.action && !app.lastControl.w) {
+    if (app.menu==HouseIdeas && (app.ideaSelected || app.addingRoom) && app.drag==NoDrag && !app.floorSample.action && !app.lastControl.w) {
         Target t=hit(p);
         if (t.action==ChooseRoomType) {
             app.before=proposedHome;
@@ -1920,7 +1972,14 @@ void release(Point p) {
     if (app.menu==HouseIdeas) {
         if (app.drag==Move && app.dropTarget) execute(PickSpace,app.dropTarget);
         else if (app.drag==Resize && app.moved) saveTrialEdit(app.before);
-        else if (app.drag==Pan && !app.moved) execute(CloseSelection);
+        else if (app.drag==Pan && !app.moved) {
+            Point at=world(p,app.view);
+            if (!app.ideaSelected && !app.trialLand && onPlot(proposedHome.plot,at,true) &&
+                placeAt(proposedHome,app.ideaLevel,Custom,at).w) {
+                execute(AddSpace);
+                app.anchor=at;app.anchored=true;
+            } else execute(CloseSelection);
+        }
         if (app.moved) app.wall={};
         app.dropTarget=0;app.drag=NoDrag;
         app.blocked=false;app.dirty=true;
