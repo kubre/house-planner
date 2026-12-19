@@ -80,6 +80,14 @@ enum Palette : unsigned char { Natural, Sage, Indigo, Terracotta, Walnut, Graphi
 enum Flooring : unsigned char { StandardFloor, LightOak, DarkOak, Limestone, Marble, Terrazzo, flooringCount };
 enum Paint : unsigned char { StandardPaint, Chalk, Sand, Celadon, Mist, Rose, paintCount };
 
+enum CabinetFront : unsigned char { SlabFront, ShakerFront, FlutedFront, Handleless, frontCount };
+enum WorkSurface : unsigned char { MatchingTop, QuartzTop, GraniteTop, WoodTop, TerrazzoTop, surfaceCount };
+enum WallTile : unsigned char { MatchingTile, JadeTile, MarbleTile, ClayTile, NavyTile, tileCount };
+enum Hardware : unsigned char { MatchingMetal, Chrome, Brass, MattBlack, metalCount };
+enum BasinType : unsigned char { Vanity, Vessel, Pedestal, basinCount };
+enum MirrorShape : unsigned char { RectangularMirror, RoundMirror, ArchMirror, mirrorCount };
+enum Cooktop : unsigned char { Induction, Gas, cooktopCount };
+
 enum Article : unsigned char {
     KitchenUnit, SideUnit, IslandUnit, Refrigerator, ToiletBowl, Basin, ShowerBase, BathBody, Drain,
     SingleFrame, DoubleFrame, QueenFrame, KingFrame, Nightstand, Wardrobe, Chest,
@@ -106,10 +114,20 @@ struct Decor {
     Paint paint;
     unsigned char count=0;
     Placement pieces[pieceLimit]={};
+    CabinetFront front=SlabFront;
+    WorkSurface worktop=MatchingTop;
+    WallTile tile=MatchingTile;
+    Hardware metal=MatchingMetal;
+    BasinType basin=Vanity;
+    MirrorShape mirror=RectangularMirror;
+    Cooktop cooktop=Induction;
+    bool sinkRight=false;
 };
 
 inline bool operator==(const Decor &a,const Decor &b) {
     if (a.layout!=b.layout || a.toilet!=b.toilet || a.palette!=b.palette || a.floor!=b.floor || a.paint!=b.paint) return false;
+    if (a.front!=b.front || a.worktop!=b.worktop || a.tile!=b.tile || a.metal!=b.metal ||
+        a.basin!=b.basin || a.mirror!=b.mirror || a.cooktop!=b.cooktop || a.sinkRight!=b.sinkRight) return false;
     if (a.layout!=Individual) return true;
     if (a.count!=b.count) return false;
     for (int i=0;i<a.count;++i) {

@@ -14,7 +14,7 @@ static float smaller(float a,float b) { return a<b ? a : b; }
 static Position location(const Scene &s,float u,float v,float depth) {
     if (s.perspective) {
         float z=1/depth;
-        float across=u*z,along=(s.run-v*s.rise)*z;
+        float across=u*z,along=(s.run+v*s.rise)*z;
         return {(float)(s.centerX+across*s.cosine+along*s.sine),
                 (float)(s.centerY+across*s.sine-along*s.cosine),
                 (float)(s.centerZ+(s.rise-v*s.run)*z)};
@@ -102,6 +102,32 @@ static int variation(unsigned finish,Position pos) {
         int grain=(int)(hashPoint(u,(int)(along*2))&15)-8;
         grain+=(int)(hashPoint(u,board)&15)-8;
         return grain/2+(int)((seed>>6)&15)-7;
+    }
+    if (finish==MarbleSurface) {
+        float length=pos.x+pos.y*.61f+pos.z*.82f;
+        float cross=pos.y+pos.z*1.13f-pos.x*.54f;
+        float wave=fabsf(cross*.54f-floorf(cross*.54f)-.5f);
+        float vein=length*.44f+wave*.29f+fabsf(cross*.99f-floorf(cross*.99f)-.5f)*.095f;
+        float distance=fabsf(vein-floorf(vein)-.5f);
+        int grain=(int)(hashPoint((int)(length*67),(int)(cross*41))&7)-4;
+        return grain-(int)(clamp(1-distance*55)*18+clamp(1-distance*11)*10);
+    }
+    if (finish>=BrickSurface && finish<=NavySurface) {
+        float u=pos.x+pos.y,v=pos.z;
+        float across=finish==BrickSurface ? .94f : finish==JadeSurface ? .245f : finish==NavySurface ? .52f : .65f;
+        float height=finish==BrickSurface ? .36f : finish==JadeSurface ? 1.09f : across;
+        float row=floorf(v/height);
+        if (finish==BrickSurface && ((int)row&1)) u+=across*.5f;
+        float column=floorf(u/across);
+        float a=u-column*across,b=v-row*height;
+        float edge=smaller(smaller(a,across-a),smaller(b,height-b));
+        if (edge<.006f) return finish==BrickSurface ? 26 : 64;
+        return (int)(hashPoint((int)column,(int)row)&15)-7+(int)(clamp(1-edge*51)*18);
+    }
+    if (finish==MirrorSurface) {
+        float strip=(pos.x+pos.y)*1.2f-pos.z*.53f;
+        float streak=strip-floorf(strip*.25f)*4;
+        return (int)(18*clamp((pos.z-3.45f)*.42f))+(streak<.16f || (streak>.23f && streak<.29f) ? 17 : 0);
     }
     if (finish==StoneSurface || finish==ChipSurface) {
         int x=(int)(pos.x*71),y=(int)(pos.y*71);

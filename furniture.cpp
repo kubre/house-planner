@@ -275,29 +275,40 @@ void productPlan(Article article,const Materials &m) {
     }
 }
 
-static void kitchenTop(Rect base, Configuration layout, const Materials &style, bool working) {
-    slab(base,style.surface,style.cabinet,.08);
+static void kitchenTop(Rect base, Configuration layout, const Decor &decor, bool working, bool island) {
+    const Materials &style=materials[decor.palette];
+    slab(base,worktopColor(decor.worktop,decor.palette),style.cabinet,.08);
     double step=base.w/fmax(1,round(base.w/mm(600)));
     for (double x=0;x<base.w-.01;x+=step)
         line(x+.02,base.h-.048,x+step-.02,base.h-.048,style.cabinet,.144);
     if (!working) {
-        if (base.w>3.6) plant(base.w*.68,base.h*.5,.48);
+        if (island) {
+            circle(base.w*.66,base.h*.5,.57,style.accent);
+            for (int i=0;i<6;++i)
+                circle(base.w*.66+.29*cos(i*2.4),base.h*.5+.24*sin(i*2.4),.165,i%2 ? 0xf4ac47 : 0x94aa55);
+            for (int i=0;i<2;++i) circle(base.w*.27+i*.6,base.h*.6,.22,0xa6bab8);
+        } else if (base.w>3.6) plant(base.w*.68,base.h*.5,.48);
         return;
     }
-    Worktop top=appliances(layout,base.w);
+    Worktop top=appliances(layout,base.w,decor.sinkRight);
     Rect sink=top.sink,hob=top.hob;
     slab(sink,0x9daeb1,slate,.15);
     fill(inset(sink,.097),0xbdcdd0,.12);
     circle(midX(sink),midY(sink),.094,slate);
-    line(midX(sink),.17,midX(sink),.68,slate,.12);
+    line(midX(sink),.17,midX(sink),.68,hardwareColor(decor.metal,decor.palette),.12);
     fill(hob,0x354348,.07);
     int n=hob.w<1.72 ? 1 : 2;
     for (int i=0;i<n;++i) for (int j=0;j<2;++j) {
         double x=hob.x+hob.w*(i+.5)/n,y=hob.y+hob.h*(j+.5)/2;
         ring(x,y,j==i ? .28 : .236,0xb6c1bc,.04);
         circle(x,y,.1,0x20272d);
+        if (decor.cooktop==Gas) for (int k=0;k<4;++k) {
+            double dx=cos(k*pi*.5),dy=sin(k*pi*.5);
+            line(x+dx*.143,y+dy*.143,x+dx*.33,y+dy*.33,0x929da0,.067);
+        }
     }
-    if (hob.x-right(sink)>1.65) slab({right(sink)+.27,.54,1.05,.85},wood,walnut,.14,.04);
+    Rect first=decor.sinkRight ? hob : sink,last=decor.sinkRight ? sink : hob;
+    if (last.x-right(first)>1.65) slab({right(first)+.27,.54,1.05,.85},wood,walnut,.14,.04);
 }
 
 static void toiletTop(Rect r, Toilet toilet) {
@@ -336,7 +347,7 @@ static void drawFittings(Kind kind, const Decor &decor, double w,double h) {
         cairo_translate(pen,-r.w*.5,-r.h*.5);
         switch (item.article) {
             case KitchenUnit: case SideUnit: case IslandUnit:
-                kitchenTop(r,set.layout,style,item.article==KitchenUnit);
+                kitchenTop(r,set.layout,decor,item.article==KitchenUnit,item.article==IslandUnit);
                 break;
             case Refrigerator:
                 slab(r,0xcfdbda,0x566668,.1);
@@ -344,10 +355,15 @@ static void drawFittings(Kind kind, const Decor &decor, double w,double h) {
                 line(.25,r.h-.19,.25,r.h,slate,.12);break;
             case ToiletBowl: toiletTop(r,decor.toilet);break;
             case Basin:
-                slab(r,style.surface,style.cabinet,.09);
-                fill({.15,.28,r.w-.3,r.h-.4},0xb5ced1,.26);
+                slab(r,decor.basin==Pedestal ? 0xfdfefa : worktopColor(decor.worktop,decor.palette),style.cabinet,
+                     decor.basin==Pedestal ? .31 : .09);
+                if (decor.basin==Vessel) {
+                    double radius=fmin((r.h-.26)*.48,r.w*.42);
+                    circle(midX(r),r.h-radius-.039,radius,paper);
+                    circle(midX(r),r.h-radius-.039,radius-.073,0xc5d3d3);
+                } else fill({.15,.28,r.w-.3,r.h-.4},0xb5ced1,.26);
                 circle(midX(r),midY(r)+.11,.078,slate);
-                line(midX(r),.07,midX(r),.44,slate,.106);break;
+                line(midX(r),.07,midX(r),.44,hardwareColor(decor.metal,decor.palette),.106);break;
             case ShowerBase:
                 slab(r,0xe5f0f1,0x86a4a7,.05);
                 for (int n=0;n<4;++n) line(midX(r),midY(r),n%2*r.w,n/2*r.h,0x99b7b9,.031);

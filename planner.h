@@ -27,7 +27,8 @@ enum Action {
     BrowseFloors, FloorPage, CloseFloors, RoofTerrace,
     AddFurniture, SelectCollection, ShowCollections, PlaceFurniture, SwapFurniture, TurnFurniture,
     CopyFurniture, RemoveFurniture, FinishFurniture, ClearFurniture, CloseCatalogue, DeselectFurniture,
-    ClearDoorway, WalkCamera, ChangeLight
+    ClearDoorway, WalkCamera, ChangeLight,
+    ChooseFront, ChooseWorktop, ChooseTile, ChooseMetal, ChooseBasin, ChooseMirror, ChooseCooktop, ChooseSinkSide
 };
 
 enum Step { Land, Rooms, Margins };
@@ -85,6 +86,8 @@ struct WalkView {
     Records<Rect> obstacles;
     Records<Point> route;
 };
+
+enum RoomTab { ArrangementTab, ColourTab, FinishTab, FittingTab, SurfaceTab };
 
 struct RoomEditor {
     int id,category;
@@ -201,6 +204,7 @@ void drawPlan();
 void drawRoomEditor(double width,double height);
 void drawFurniturePanel(Rect panel,const Space &room,bool compact);
 void editFurniture(Space &room,Action action,int value);
+void pickFixture(Point point);
 bool selectFurniture(Point point);
 void dragFurniture(Point point);
 void releaseFurniture(bool cancel);

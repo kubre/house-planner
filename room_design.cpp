@@ -375,6 +375,204 @@ void drawFurniturePanel(Rect r,const Space &room,bool compact) {
     }
 }
 
+static void fittingPicture(Rect r,Action action,int value,const Decor &style) {
+    double x=midX(r),y=midY(r);
+    Color wood=materials[style.palette].cabinet,metal=hardwareColor(style.metal,style.palette);
+    if (action==ChooseFront) {
+        double w=fmin(r.w-4,r.h*1.4);
+        Rect face={x-w*.5,r.y,w,r.h};
+        fill(face,wood,1);
+        if (value==ShakerFront) {
+            border(inset(face,4),ink,1,1,.46);
+            line(face.x+4,face.y+5,right(face)-4,face.y+5,paper,1,.7);
+        } else if (value==FlutedFront) {
+            for (double u=face.x+3;u<right(face)-1;u+=3.3) {
+                line(u,r.y,u,bottom(r),ink,1,.36);
+                line(u+1,r.y,u+1,bottom(r),paper,.86,.47);
+            }
+        } else if (value==Handleless) {
+            fill({face.x,r.y,w,3},ink,0,.65);
+            return;
+        }
+        if (value==ShakerFront) circle(x+6,y,2.3,metal);
+        else fill({x-w*.24,r.y+4,w*.48,2.2},metal,1);
+    } else if (action==ChooseBasin) {
+        double w=fmin(r.w-8,r.h*1.25);
+        if (value==Pedestal) fill({x-w*.14,y,w*.28,r.h*.47},0xcedad9,2);
+        else {
+            fill({x-w*.5,y,w,r.h*.4},wood,1);
+            line(x-w*.5,y+5,x+w*.5,y+5,ink,.85,.52);
+        }
+        fill({x-w*.48,y-4,w*.96,4},0xaebebe,1);
+        if (value==Vessel) {
+            fill({x-w*.32,y-8,w*.64,5},0xbad2d4,3);
+            line(x-w*.33,y-8,x+w*.33,y-8,muted,1);
+        }
+        line(x-w*.35,y-4,x-w*.35,r.y+1,metal,2);
+        line(x-w*.35,r.y+1,x-2,r.y+1,metal,2);
+    } else {
+        Rect frame={x-r.h*.386,r.y,r.h*.772,r.h};
+        if (value==RoundMirror) {
+            circle(x,y,r.h*.49,metal);
+            circle(x,y,r.h*.49-2,0xbdd7dd);
+        } else {
+            bool arch=value==ArchMirror;
+            fill(frame,metal,arch ? frame.w*.5 : 1);
+            if (arch) fill({frame.x,y,frame.w,frame.h*.5},metal);
+            fill(inset(frame,2),0xbdd7dd,arch ? frame.w*.5-2 : 0);
+            if (arch) fill({frame.x+2,y,frame.w-4,frame.h*.5-2},0xbdd7dd);
+        }
+        line(x-3,y+1,x+1,y-4,paper,1.42,.88);
+        line(x,y+3,x+4,y-2,paper,1,.8);
+    }
+}
+
+static double styleRow(Rect panel,Action action,const Decor &style,bool compact) {
+    const char *fronts[]={"Flat","Shaker","Fluted","No pull"};
+    const char *basins[]={"Vanity","Vessel","Pedestal"};
+    const char *mirrors[]={"Rectangle","Round","Arch"};
+    bool front=action==ChooseFront,basin=action==ChooseBasin;
+    const char **names=front ? fronts : basin ? basins : mirrors;
+    const int count=front ? (int)frontCount : basin ? (int)basinCount : (int)mirrorCount;
+    int selected=front ? (int)style.front : basin ? (int)style.basin : (int)style.mirror;
+    if (!compact) {
+        heading({panel.x,panel.y,panel.w,24},front ? "CABINET FRONTS" : basin ? "BASIN" : "MIRROR",names[selected]);
+        panel.y+=27;
+    }
+    panel.h=compact ? 61 : 69;
+    for (int i=0;i<count;++i) {
+        Rect b=optionCell(panel,i,count,5);
+        bool active=optionFrame(b,action,i,selected==i);
+        fittingPicture({b.x+4,b.y+6,b.w-8,b.h-31},action,i,style);
+        label(names[i],midX(b),bottom(b)-12,12,active ? pine : ink,true,.5,b.w-5);
+    }
+    return bottom(panel)+(compact ? 5 : 11);
+}
+
+static void materialChip(Rect c,Action action,int value,Palette palette) {
+    Color tone=action==ChooseTile ? tileColor((WallTile)value,palette) :
+               action==ChooseMetal ? hardwareColor((Hardware)value,palette) : worktopColor((WorkSurface)value,palette);
+    fill(c,tone,2);
+    if (action==ChooseMetal) {
+        fill({c.x,c.y+c.h*.16,c.w,c.h*.12},paper,0,.38);
+        fill({c.x,c.y+c.h*.64,c.w,c.h*.23},ink,0,.13);
+    } else if (action==ChooseTile && value!=MarbleTile) {
+        double step=value==JadeTile ? 5 : value==ClayTile ? 12 : value==NavyTile ? 8 : 17;
+        double h=value==JadeTile ? c.h : value==MatchingTile ? 7 : step;
+        for (int j=0;j*h<c.h;++j) {
+            double y=c.y+j*h;
+            if (j) line(c.x,y,right(c),y,paper,1,.64);
+            for (double x=c.x+(value==MatchingTile && j%2 ? step*.5 : step);x<right(c);x+=step)
+                line(x,y,x,fmin(y+h,bottom(c)),paper,.94,.65);
+        }
+    } else if (action==ChooseWorktop && value==WoodTop) {
+        for (double y=c.y+2;y<bottom(c);y+=3.6) line(c.x,y,right(c),y,0x935537,1,.47);
+    } else if (action==ChooseWorktop && (value==GraniteTop || value==TerrazzoTop)) {
+        for (int j=0;j<50;++j)
+            circle(midX(c)+cos(j*7.9)*c.w*.46,midY(c)+sin(j*12.8)*c.h*.44,
+                   value==TerrazzoTop ? 1.2 : .66,j%3 ? paper : 0x665758,.72);
+    } else if (value!=0) {
+        line(c.x,c.y+2,midX(c),midY(c),0xb4bdba,.92);
+        line(midX(c),midY(c),right(c),bottom(c)-3,0xb4bdba,1.4);
+    }
+}
+
+static double materialRow(Rect row,Action action,const Decor &style,bool compact) {
+    const char *metals[]={"Match","Chrome","Brass","Black"};
+    const char *surfaces[]={"Match","Quartz","Granite","Wood","Chips"};
+    const char *tiles[]={"Match","Jade","Marble","Clay","Navy"};
+    bool tile=action==ChooseTile,metal=action==ChooseMetal;
+    const char **names=metal ? metals : tile ? tiles : surfaces;
+    int count=metal ? (int)metalCount : tile ? (int)tileCount : (int)surfaceCount;
+    int selected=metal ? (int)style.metal : tile ? (int)style.tile : (int)style.worktop;
+    if (compact) {
+        double w=fmin(71,row.w*.204);
+        label(metal ? "Metal" : tile ? "Tiles" : "Top",row.x,row.y+12,12,muted,true,0,w-3);
+        label(names[selected],row.x,row.y+28,11.9,pine,true,0,w-3);
+        row.x+=w;row.w-=w;row.h=41;
+    } else {
+        heading({row.x,row.y,row.w,24},metal ? "TAPS & HANDLES" : tile ? "WALL TILES" : "WORKTOP",names[selected]);
+        row.y+=25;row.h=54;
+    }
+    for (int i=0;i<count;++i) {
+        Rect b=optionCell(row,i,count,4);
+        bool active=optionFrame(b,action,i,selected==i);
+        Rect sample=inset(b,4);
+        if (!compact) sample.h-=19;
+        materialChip(sample,action,i,style.palette);
+        if (selected==i) {
+            circle(midX(sample),midY(sample),7.6,pine);
+            icon(CheckIcon,midX(sample),midY(sample),paper,12);
+        }
+        if (!compact) label(names[i],midX(b),bottom(b)-11,11.7,active ? pine : ink,true,.5,b.w-3);
+    }
+    return bottom(row)+(compact ? 4 : 10);
+}
+
+static void fittingPanel(Rect panel,const Space &room,bool compact) {
+    const Decor &style=room.decor;
+    double x=panel.x,y=panel.y,w=panel.w;
+    bool kitchen=room.kind==Kitchen;
+    if (compact) {
+        Rect row={x,y,w,39};
+        button(optionCell(row,0,2),RoomCategory,FittingTab,NoIcon,kitchen ? "Units & hob" : "Basin & mirror",app.room.category==FittingTab,false,true);
+        button(optionCell(row,1,2),RoomCategory,SurfaceTab,NoIcon,"Surfaces & taps",app.room.category==SurfaceTab,false,true);
+        y+=46;
+    }
+    Fittings set=roomFittings(room);
+    bool basin=false;
+    for (int i=0;i<set.count;++i) if (set.pieces[i].article==Basin) basin=true;
+    if (!compact || app.room.category==FittingTab) {
+        if (kitchen) {
+            y=styleRow({x,y,w,0},ChooseFront,style,compact);
+            if (!compact) {heading({x,y,w,26},"COOKTOP & SINK");y+=28;}
+            double h=compact ? 60 : 42;
+            for (int i=0;i<2;++i) {
+                Rect b=optionCell({x,y,w,h},i,2,5);
+                if (compact) {
+                    for (int j=0;j<2;++j) {
+                        Rect option=optionCell(b,j,2,3);
+                        Action action=i ? ChooseSinkSide : ChooseCooktop;
+                        bool active=optionFrame(option,action,j,i ? style.sinkRight==j : style.cooktop==j);
+                        Rect diagram={midX(option)-19,option.y+11,38,18};
+                        fill(diagram,0x384950,2);
+                        if (i) {
+                            double start=diagram.x+(j ? 22 : 2);
+                            fill({start,diagram.y+2,14,14},0xadc8ca,2);
+                            line(start+7,diagram.y,start+7,diagram.y+6,paper,1.8);
+                        } else {
+                            for (int k=0;k<2;++k) {
+                                double cx=diagram.x+10+k*18;
+                                ring(cx,midY(diagram),5.5,0xd4dedd,1);
+                                if (j) {line(cx-7,midY(diagram),cx+7,midY(diagram),paper);line(cx,diagram.y+2,cx,bottom(diagram)-2,paper);}
+                            }
+                        }
+                        label(i ? (j ? "Sink R" : "Sink L") : (j ? "Gas" : "Induction"),
+                              midX(option),bottom(option)-13,12,active ? pine : ink,true,.5,option.w-4);
+                    }
+                } else {
+                    button(b,ChooseCooktop,i,NoIcon,i ? "Gas" : "Induction",style.cooktop==i,false,true);
+                    b.y+=48;
+                    button(b,ChooseSinkSide,i,NoIcon,i ? "Sink on right" : "Sink on left",style.sinkRight==i,false,true);
+                }
+            }
+            y+=compact ? 64 : 99;
+        } else if (basin) {
+            y=styleRow({x,y,w,0},ChooseBasin,style,compact);
+            y=styleRow({x,y,w,0},ChooseMirror,style,compact);
+        } else {
+            label("This layout has no basin.",x,y+18,13,ink,true,0,w);
+            button({x,y+36,w,41},RoomCategory,ArrangementTab,NoIcon,"Choose a layout",false,true);
+            y+=94;
+        }
+    }
+    if (!compact || app.room.category==SurfaceTab) {
+        if (kitchen || (basin && style.basin!=Pedestal)) y=materialRow({x,y,w,0},ChooseWorktop,style,compact);
+        y=materialRow({x,y,w,0},ChooseTile,style,compact);
+        materialRow({x,y,w,0},ChooseMetal,style,compact);
+    }
+}
+
 static void roomPanel(Rect panel,const Space &s,bool compact) {
     fill(panel,paper);
     Rect content=inset(panel,compact ? 10 : 17);
@@ -385,7 +583,23 @@ static void roomPanel(Rect panel,const Space &s,bool compact) {
     bool options=choices(s.kind,available)!=nullptr;
     int category=app.room.category;
     if (!options && category==0) category=1;
-    if (compact) {
+    if (hasFittings(s.kind)) {
+        bool details=category==FittingTab || category==SurfaceTab;
+        Rect row={x,y,w,compact ? 40. : 38.};
+        int n=compact ? 4 : 2;
+        button(optionCell(row,0,n,4),RoomCategory,ArrangementTab,NoIcon,compact ? "Layout" : "Layout & colour",
+               compact ? !category : !details,false,true);
+        button(optionCell(row,1,n,4),RoomCategory,FittingTab,NoIcon,"Fittings",details,false,true);
+        if (compact) {
+            button(optionCell(row,2,n,4),RoomCategory,ColourTab,NoIcon,"Colours",category==ColourTab,false,true);
+            button(optionCell(row,3,n,4),RoomCategory,FinishTab,NoIcon,"Finishes",category==FinishTab,false,true);
+        }
+        y+=49;
+        if (details) {
+            fittingPanel({x,y,w,bottom(content)-y},s,compact);
+            return;
+        }
+    } else if (compact) {
         int n=(options ? 3 : 2)+int(movable);
         const char *names[]={"Layout","Colours","Finishes"};
         for (int i=0;i<n;++i) {
@@ -427,7 +641,8 @@ void drawRoomEditor(double width,double height) {
     double rightWidth=width-side;
     Rect strip={side,header,rightWidth,45};
     double base=portrait ? panel.y : height;
-    Rect frame={side,bottom(strip),rightWidth,base-bottom(strip)};
+    double footer=app.touch ? 0 : 59;
+    Rect frame={side,bottom(strip),rightWidth,base-bottom(strip)-footer};
     app.view.canvas=frame;
     if (app.room.flat) roomPlan(plan,s);
     else drawModel(plan,s.floor,FloorCutaway);
@@ -457,15 +672,17 @@ void drawRoomEditor(double width,double height) {
     button({split+step,header+4,step-4,37},RoomModel,0,app.touch ? NoIcon : CubeIcon,"3D",!app.room.flat,false,true);
     button({split+2*step,header+4,step-4,37},EnterWalk,0,app.touch ? NoIcon : EyeIcon,"Walk",false,true);
     if (!app.touch) {
-        double y=base-49;
+        fill({side,base-footer,rightWidth,footer},paper);
+        line(side,base-footer,width,base-footer,edge);
+        double y=base-48;
         button({side+12,y,108,36},Rotate,0,RotateIcon,"Turn layout",false,false,true);
         button({width-133,y,36,36},ZoomOut,0,MinusIcon,nullptr,false,false,true);
         button({width-93,y,36,36},ZoomIn,0,AddIcon,nullptr,false,false,true);
         button({width-53,y,40,36},Fit,0,FitIcon,nullptr,false,false,true);
         if (rightWidth>645) {
             const char *help=movableRoom(s.kind) ? "Click furniture to edit    /    Drag to move" :
-                             app.room.flat ? "Scroll to zoom" : "Drag to orbit    /    Scroll to zoom";
-            label(help,midX(frame),y+18,12,muted,false,.5);
+                             hasFittings(s.kind) ? "Click a fitting to edit    /    Drag to turn the view" : "Scroll to zoom";
+            label(help,midX(frame),y+18,12,muted,false,.5,rightWidth-300);
         }
     } else button({width-52,base-48,42,40},Fit,0,FitIcon,nullptr,false,false,true);
     bool hasNext=false;
@@ -512,6 +729,23 @@ void drawRoomEditor(double width,double height) {
         double w=fmin(frame.w-16,textWidth(text,13,true)+28);
         fill({midX(frame)-w/2,frame.y+8,w,35},warning,4,.96);
         label(text,midX(frame),frame.y+25,13,paper,true,.5,w-12);
+    }
+    if (app.room.item && hasFittings(s.kind) && app.messageUntil<=now() && app.room.proposal==Automatic) {
+        Fittings set=roomFittings(s);
+        int i=app.room.item-1;
+        if (i<set.count) {
+            const Fitting &item=set.pieces[i];
+            const char *names[]={"Counter","Counter","Island","Fridge","Toilet","Basin","Shower","Bath","Drain"};
+            Rect r=item.bounds;
+            double w=item.turn%2 ? r.h : r.w,d=item.turn%2 ? r.w : r.h;
+            char detail[100];
+            if (plan.metric) snprintf(detail,sizeof(detail),"%s    %.0f × %.0f mm",names[item.article],w*304.8,d*304.8);
+            else snprintf(detail,sizeof(detail),"%s    %.2f × %.2f ft",names[item.article],w,d);
+            double width=fmin(frame.w-70,textWidth(detail,13,true)+27);
+            Rect measure={midX(frame)-width*.5,bottom(frame)-(app.touch ? 42 : 38),width,32};
+            fill(measure,graphite,4,.95);
+            label(detail,midX(measure),midY(measure),13,paper,true,.5,width-12);
+        }
     }
     roomPanel(panel,s,compact);
     if (portrait) line(0,panel.y,width,panel.y,edge);

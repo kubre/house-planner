@@ -11,6 +11,21 @@ const Materials materials[paletteCount]={
 const unsigned paintColors[paintCount]={0,0xfdfdf8,0xefe2cb,0xc3d6c7,0xc3d6e3,0xe8c5bb};
 const unsigned floorColors[flooringCount]={0,0xe3bd8e,0x995f3f,0xd4cbba,0xedece8,0xd6dad4};
 
+unsigned worktopColor(WorkSurface surface,Palette palette) {
+    constexpr unsigned colors[]={0,0xfffdf6,0x364146,0xc68c55,0xe1d4c3};
+    return surface==MatchingTop ? materials[palette].surface : colors[surface];
+}
+
+unsigned tileColor(WallTile tile,Palette palette) {
+    constexpr unsigned colors[]={0,0x387b6e,0xe9e8e3,0xbc674b,0x294a65};
+    return tile==MatchingTile ? materials[palette].tiles : colors[tile];
+}
+
+unsigned hardwareColor(Hardware metal,Palette palette) {
+    constexpr unsigned colors[]={0,0xc7d3d3,0xd9a354,0x273033};
+    return metal==MatchingMetal ? materials[palette].hardware : colors[metal];
+}
+
 unsigned wallPaint(const Space &s) {
     return s.decor.paint==StandardPaint ? materials[s.decor.palette].wall : paintColors[s.decor.paint];
 }
@@ -195,12 +210,13 @@ static void kitchen(Fittings &set,double w,double d) {
     }
 }
 
-Worktop appliances(Configuration layout,double width) {
+Worktop appliances(Configuration layout,double width,bool sinkRight) {
     double left=layout==ThreeWalls ? mm(660) : mm(110);
     double right=layout==CornerKitchen || layout==ThreeWalls ? mm(660) : mm(110);
     double space=width-left-right;
     double sink=fmin(mm(780),space*.4),hob=fmin(mm(760),space*.42);
-    return {{left,mm(112),sink,mm(415)},{width-right-hob,mm(62),hob,mm(480)}};
+    double end=width-right;
+    return {{sinkRight ? end-sink : left,mm(112),sink,mm(415)},{sinkRight ? left : end-hob,mm(62),hob,mm(480)}};
 }
 
 static void bathroom(Fittings &set,const Decor &decor,double w,double d) {

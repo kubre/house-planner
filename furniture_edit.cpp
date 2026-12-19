@@ -98,22 +98,39 @@ void editFurniture(Space &s,Action action,int value) {
     setDecor(s,decor);
 }
 
+static int itemAt(const Space &room,const Fittings &set,Point point) {
+    if (!app.room.flat) return -modelSpace(point)-1;
+    Point local=localPoint(room.bounds,world(point,app.view),roomTurn(room));
+    int selected=-1;
+    for (int i=set.count-1;i>=0;--i) {
+        const Fitting &piece=set.pieces[i];
+        if (!contains(piece.bounds,local)) continue;
+        selected=i;
+        if (piece.article!=WovenRug) break;
+    }
+    return selected;
+}
+
+void pickFixture(Point point) {
+    Space *s=editingSpace();
+    if (!s || !hasFittings(s->kind)) return;
+    Fittings set=roomFittings(*s);
+    int index=itemAt(*s,set,point);
+    if (index<0 || index>=set.count) return;
+    Article fixture=set.pieces[index].article;
+    app.room.item=index+1;
+    app.room.proposal=Automatic;
+    app.messageUntil=0;
+    app.room.category=fixture==Basin || fixture==KitchenUnit ? FittingTab :
+                      fixture==SideUnit || fixture==IslandUnit ? SurfaceTab : ArrangementTab;
+}
+
 bool selectFurniture(Point point) {
     Space *s=editingSpace();
     if (!s || !movableRoom(s->kind)) return false;
     RoomEditor &view=app.room;
-    int selected=-1;
-    int turn=roomTurn(*s);
     Fittings set=roomFittings(*s);
-    if (view.flat) {
-        Point local=localPoint(s->bounds,world(point,app.view),turn);
-        for (int i=set.count-1;i>=0;--i) {
-            const Fitting &piece=set.pieces[i];
-            if (!contains(piece.bounds,local)) continue;
-            selected=i;
-            if (piece.article!=WovenRug) break;
-        }
-    } else selected=-modelSpace(point)-1;
+    int selected=itemAt(*s,set,point);
     if (selected<0 || selected>=set.count) return false;
     app.messageUntil=0;
     app.drag=MoveFurniture;app.start=point;

@@ -219,6 +219,24 @@ void block(double x, double y, double z, double w, double d, double h, Color mat
     else surface(x,y,z+h,w,d,material);
 }
 
+void mirrorPanel(double x,double y,double z,double w,double h,MirrorShape shape,Color material) {
+    if (shape==RectangularMirror) {
+        block(x-w*.5,y-.012,z,w,.012,h,material);
+        return;
+    }
+    double radius=w*.5;
+    bool arch=shape==ArchMirror;
+    double center=arch ? z+h-radius : z+h*.5;
+    if (arch) block(x-radius,y-.012,z,w,.012,center-z,material);
+    Color panel=shade(material,illumination(0,1,0));
+    Vertex origin=projected(x,y,center),previous=projected(x+radius,y,center);
+    for (int i=1;i<=(arch ? 20 : 40);++i) {
+        Vertex next=projected(x+radius*cos(i*pi/20),y,center+radius*sin(i*pi/20));
+        triangle(origin,previous,next,panel);
+        previous=next;
+    }
+}
+
 void cylinder(double x, double y, double z, double radius, double height, Color material) {
     Point points[16];
     for (int i=0;i<16;++i) points[i]={x+radius*cos(i*pi/8),y+radius*sin(i*pi/8)};
@@ -389,7 +407,7 @@ static void floorSurface(const Space &s, double z, bool upper) {
     double top=upper ? 0 : .19;
     bool tile=tiledFloor(s.kind,s.decor.floor);
     bool lawn=s.kind==Garden && s.decor.floor==StandardFloor;
-    surfaceFinish(lawn ? GrassSurface : s.decor.floor==Terrazzo ? ChipSurface : tile ? StoneSurface : OakSurface);
+    surfaceFinish(lawn ? GrassSurface : s.decor.floor==Terrazzo ? ChipSurface : s.decor.floor==Marble ? MarbleSurface : tile ? StoneSurface : OakSurface);
     surface(0,0,top+.015,r.w,r.h,floor);
     if (lawn) {
         for (double y=0;y<r.h;y+=3.8) surface(0,y,top+.018,r.w,fmin(1.9,r.h-y),0xa5c786);
@@ -475,25 +493,25 @@ static void walls(const Plan &plan, const Space &s, double z, const Opening *ent
             height=!distant ? .42 : interior ? 1.42 : 8.15;
         } else if (app.room.id==s.id && !scene.perspective) {
             double direction=scene.cosine*scene.u-scene.sine*scene.v;
-            height=direction>.6 ? 7.98 : direction>.01 ? 3.85 : .54;
+            height=direction>.6 || (hasFittings(s.kind) && direction>.03) ? 7.98 : direction>.01 ? 3.85 : .54;
         }
         bool glazing=!interior && (s.kind==Bedroom || s.kind==Hall || (s.kind==Kitchen && side!=roomTurn(s)) || s.kind==Office || s.kind==Dining);
         if (glazing && !count && length>=4.6) scene.zones[scene.space-1].windows[side]=(float)fmin(3.75,length*.305);
         double x=0;
-        if (scene.perspective) {
-            for (int i=0;i<count;++i) {
-                interiorWall(x,gaps[i]-x,false,paint);
-                doorFrame(gaps[i],widths[i],paint);
+        for (int i=0;i<=count;++i) {
+            double span=(i<count ? gaps[i] : length)-x;
+            if (scene.perspective) interiorWall(x,span,glazing && !count,paint);
+            else wallPart(x,span,height,glazing && !count,paint);
+            if (s.kind==Bath && (scene.perspective || distant) && span>.06) {
+                double top=side==roomTurn(s) && s.decor.layout!=ToiletOnly ? 7.6 : 4.22;
+                if (!scene.perspective) top=fmin(top,height);
+                wallTiles(x,.147,.39,span,top-.39,s.decor);
+            }
+            if (i<count) {
+                if (scene.perspective) doorFrame(gaps[i],widths[i],paint);
                 x=gaps[i]+widths[i];
             }
-            interiorWall(x,length-x,glazing && !count,paint);
-            continue;
         }
-        for (int i=0;i<count;++i) {
-            wallPart(x,gaps[i]-x,height,false,paint);
-            x=gaps[i]+widths[i];
-        }
-        wallPart(x,length-x,height,glazing && !count,paint);
     }
 }
 
@@ -809,7 +827,7 @@ bool drawModel(const Plan &plan, int level, ModelView mode, bool miniature) {
         }
     }
     scene.centerX=midX(frame);scene.centerY=midY(frame);
-    scene.centerZ=(stack+roofHeight)*.5+(exterior ? 5 : focus ? 2.95 : visible ? 2.25 : 1.4);
+    scene.centerZ=(stack+roofHeight)*.5+(exterior ? 5 : focus ? 4.03 : visible ? 2.25 : 1.4);
     scene.offsetX=width*.5+(miniature ? 0 : app.modelOffset.x*sx);
     scene.offsetY=height*.5+(miniature ? 0 : app.modelOffset.y*sy);
     cairo_save(pen);clip(view);
@@ -887,7 +905,7 @@ Point walkingTarget(Point click) {
         double depth=inverse>.01 ? 1/inverse : 4;
         double side=(x+.5-scene.offsetX)/scene.scale;
         double down=(y+.5-scene.offsetY)/scene.scale;
-        along=(scene.run-down*scene.rise)*depth;
+        along=(scene.run+down*scene.rise)*depth;
         across=side*depth;
     }
     return {scene.centerX+along*scene.sine+across*scene.cosine,

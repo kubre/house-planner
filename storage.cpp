@@ -20,7 +20,7 @@ bool savePlan(const char *file, const Plan &plan) {
 
 bool writePlan(FILE *out, const Plan &plan) {
     const Plot &p = plan.plot;
-    fprintf(out,"HousePlanner 9\n%s\n",plan.name);
+    fprintf(out,"HousePlanner 10\n%s\n",plan.name);
     fprintf(out,"%.17g %.17g %.17g %.17g %.17g %.17g %d %.17g %.17g %d\n",
         p.area,p.width,p.front,p.back,p.left,p.right,(int)p.shape,p.cutWidth,p.cutDepth,p.corner);
     fprintf(out,"%d %d %d %d %d\n",plan.metric,plan.floors,plan.nextId,plan.spaces.count,plan.links.count);
@@ -35,6 +35,9 @@ bool writePlan(FILE *out, const Plan &plan) {
         fprintf(out,"%d %d %d %.17g %.17g %.17g %.17g %d %d %d %d %d %d|%s\n",
                 s.id,s.floor,(int)s.kind,r.x,r.y,r.w,r.h,s.turns,
                 style.layout,style.toilet,style.palette,style.floor,style.paint,s.name);
+        if (hasFittings(s.kind))
+            fprintf(out,"%d %d %d %d %d %d %d %d\n",style.front,style.worktop,style.tile,style.metal,
+                    style.basin,style.mirror,style.cooktop,style.sinkRight);
         if (style.layout==Individual) {
             fprintf(out,"%d\n",style.count);
             for (int j=0;j<style.count;++j) {
@@ -50,7 +53,7 @@ bool writePlan(FILE *out, const Plan &plan) {
 bool readPlan(FILE *in, Plan &plan) {
     plan={};
     int version;
-    if (fscanf(in," HousePlanner %d\n",&version)!=1 || version<1 || version>9) return false;
+    if (fscanf(in," HousePlanner %d\n",&version)!=1 || version<1 || version>10) return false;
     if (!fgets(plan.name,sizeof(plan.name),in)) return false;
     plan.name[strcspn(plan.name,"\r\n")]=0;
     Plot p = {};
@@ -113,6 +116,21 @@ bool readPlan(FILE *in, Plan &plan) {
         }
         if (fgetc(in)!='|' || !fgets(s.name,sizeof(s.name),in)) return false;
         s.name[strcspn(s.name,"\r\n")]=0;
+        if (version>=10 && hasFittings((Kind)kind)) {
+            int front,top,tile,metal,basin,mirror,cooktop,right;
+            if (fscanf(in,"%d %d %d %d %d %d %d %d",&front,&top,&tile,&metal,&basin,&mirror,&cooktop,&right)!=8 ||
+                front<0 || front>=frontCount || top<0 || top>=surfaceCount || tile<0 || tile>=tileCount ||
+                metal<0 || metal>=metalCount || basin<0 || basin>=basinCount || mirror<0 || mirror>=mirrorCount ||
+                cooktop<0 || cooktop>=cooktopCount || right<0 || right>1) return false;
+            s.decor.front=(CabinetFront)front;
+            s.decor.worktop=(WorkSurface)top;
+            s.decor.tile=(WallTile)tile;
+            s.decor.metal=(Hardware)metal;
+            s.decor.basin=(BasinType)basin;
+            s.decor.mirror=(MirrorShape)mirror;
+            s.decor.cooktop=(Cooktop)cooktop;
+            s.decor.sinkRight=right;
+        }
         if (s.decor.layout==Individual) {
             int items;
             if (version<9 || fscanf(in,"%d",&items)!=1 || items<0 || items>pieceLimit) return false;

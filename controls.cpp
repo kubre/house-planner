@@ -1513,7 +1513,12 @@ static void roomAction(Action action,int value) {
         app.modelZoom=1;app.modelOffset={};
         return;
     }
-    if (action==RoomCategory) {view.category=value;view.catalogue=false;view.item=0;return;}
+    if (action==RoomCategory) {
+        view.category=value;
+        view.catalogue=false;
+        if (!hasFittings(s.kind) || value<FittingTab) view.item=0;
+        return;
+    }
     if (action==EnterWalk) {startWalk(s.floor,s.id);return;}
     if (action==Fit) {roomCamera(s);return;}
     if (action==TurnModel) {app.azimuth+=value*pi*.25;return;}
@@ -1526,6 +1531,7 @@ static void roomAction(Action action,int value) {
         if (!editBounds(plan,before,index,view.expansion,true)) return;
         s.decor.layout=proposal;
         s.decor.count=0;
+        view.item=0;
         orientFurniture(plan,s.floor,s.id);
         roomCamera(s);
         if (trial) saveTrialEdit(before);
@@ -1556,6 +1562,14 @@ static void roomAction(Action action,int value) {
     else if (action==ChoosePalette && value>=0 && value<paletteCount) style.palette=(Palette)value;
     else if (action==ChooseFlooring && value>=0 && value<flooringCount) style.floor=(Flooring)value;
     else if (action==ChoosePaint && value>=0 && value<paintCount) style.paint=(Paint)value;
+    else if (action==ChooseFront && value>=0 && value<frontCount) style.front=(CabinetFront)value;
+    else if (action==ChooseWorktop && value>=0 && value<surfaceCount) style.worktop=(WorkSurface)value;
+    else if (action==ChooseTile && value>=0 && value<tileCount) style.tile=(WallTile)value;
+    else if (action==ChooseMetal && value>=0 && value<metalCount) style.metal=(Hardware)value;
+    else if (action==ChooseBasin && s.kind==Bath && value>=0 && value<basinCount) style.basin=(BasinType)value;
+    else if (action==ChooseMirror && s.kind==Bath && value>=0 && value<mirrorCount) style.mirror=(MirrorShape)value;
+    else if (action==ChooseCooktop && s.kind==Kitchen && value>=0 && value<cooktopCount) style.cooktop=(Cooktop)value;
+    else if (action==ChooseSinkSide && s.kind==Kitchen) style.sinkRight=value!=0;
     else if (action!=Rotate) return;
     if (action!=Rotate && s.decor==style) return;
     if (action==Rotate && s.decor.layout==Individual) {
@@ -1574,9 +1588,24 @@ static void roomAction(Action action,int value) {
     int previous=roomTurn(s);
     s.decor=style;
     if (action==Rotate) rotateContents(s);
+    if (action==ChooseConfiguration) view.item=0;
     if (action==ChooseConfiguration || action==ChooseToilet) {
         orientFurniture(plan,s.floor,s.id);
         if (previous!=roomTurn(s)) roomCamera(s);
+    }
+    if (!view.flat && (action==ChooseMirror || action==ChooseBasin || action==ChooseToilet ||
+                       action==ChooseFront || action==ChooseCooktop || action==ChooseSinkSide)) {
+        Article chosen=action==ChooseToilet ? ToiletBowl : s.kind==Kitchen ? KitchenUnit : Basin;
+        Fittings set=roomFittings(s);
+        for (int i=0;i<set.count;++i) {
+            if (set.pieces[i].article!=chosen) continue;
+            int facing=(roomTurn(s)+set.pieces[i].turn)%4;
+            if (cos(app.azimuth+facing*pi*.5)<.58) {
+                roomCamera(s);
+                app.azimuth=.39-facing*pi*.5;
+            }
+            break;
+        }
     }
     if (!trial) {app.kept=false;autosave();}
 }
@@ -2546,6 +2575,7 @@ void release(Point p) {
         if (app.room.id && !app.moved) {
             app.room.catalogue=false;
             app.room.item=0;
+            pickFixture(p);
         }
         app.drag=NoDrag;
         if (pick) {

@@ -5,9 +5,11 @@
 
 enum SurfaceFinish : unsigned {
     PlainSurface, OakSurface, StoneSurface, ChipSurface, FabricSurface, TimberSurface,
-    LightSurface, GlassSurface, GrassSurface
+    LightSurface, GlassSurface, GrassSurface, MarbleSurface, BrickSurface, JadeSurface, ClaySurface, NavySurface, MirrorSurface
 };
 void surfaceFinish(SurfaceFinish finish);
+void wallTiles(double x,double y,double z,double w,double h,const Decor &decor);
+void mirrorPanel(double x,double y,double z,double w,double h,MirrorShape shape,Color material);
 void pointLight(double x,double y,double z,double power);
 void block(double x, double y, double z, double w, double d, double h, Color material, double radius=0);
 void ellipsoid(double x, double y, double z, double rx, double ry, double rz, Color material, int sides=10);

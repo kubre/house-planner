@@ -35,6 +35,9 @@ struct Materials {
 extern const Materials materials[paletteCount];
 extern const unsigned paintColors[paintCount];
 extern const unsigned floorColors[flooringCount];
+unsigned worktopColor(WorkSurface surface,Palette palette);
+unsigned tileColor(WallTile tile,Palette palette);
+unsigned hardwareColor(Hardware metal,Palette palette);
 unsigned wallPaint(const Space &space);
 unsigned floorMaterial(const Space &space);
 bool tiledFloor(Kind kind, Flooring floor);
@@ -75,7 +78,7 @@ struct Worktop {
     Rect sink,hob;
 };
 
-Worktop appliances(Configuration layout,double width);
+Worktop appliances(Configuration layout,double width,bool sinkRight=false);
 
 struct Choice {
     Configuration configuration;
