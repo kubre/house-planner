@@ -98,7 +98,7 @@ struct Editor {
     bool openRequested;
     Action confirmation;
     HomeOptions options;
-    int ideaLevel, ideaSelected, alternativeCount, activeLayout;
+    int ideaLevel, ideaSelected, alternativeCount, activeLayout, repairLayout;
     bool ideaValid, ideaSwap, upperLayouts, trialLand, floorOptions, addingRoom;
     LayoutChange groundChange;
     int sampleGround;

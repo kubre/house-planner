@@ -658,8 +658,39 @@ static LayoutChange compareLayout(const Plan &a, const Plan &b, bool groundOnly)
     }
 }
 
+static void reviewTrial() {
+    app.repairLayout=-1;
+    app.review.count=0;
+    if (proposedHome.mode!=Manual) return;
+    inspectPlan(proposedHome,app.review);
+    if (!app.review.count) return;
+    const Concern &first=app.review.concerns[0];
+    if (first.problem==NoDoor && first.neighbor>=0) return;
+    int needed[kindCount]={};
+    for (int i=0;i<proposedHome.count;++i) ++needed[proposedHome.spaces[i].kind];
+    int best=floorLimit+1;
+    for (int i=0;i<layoutCount;++i) {
+        const Plan &option=layouts[i];
+        if (!option.floors || option.floors>=best) continue;
+        int present[kindCount]={};
+        for (int j=0;j<option.count;++j) ++present[option.spaces[j].kind];
+        bool complete=true;
+        for (int j=0;j<kindCount;++j)
+            if (j!=Stairs && j!=Passage && present[j]<needed[j]) complete=false;
+        if (!complete) continue;
+        PlanReview review;
+        inspectPlan(option,review);
+        if (review.count) continue;
+        app.repairLayout=i;
+        best=option.floors;
+        if (best==proposedHome.floors) break;
+    }
+}
+
 static void prepareLayouts() {
     app.activeLayout=-1;
+    app.repairLayout=-1;
+    app.review.count=0;
     app.upperLayouts=false;
     app.groundChange=app.ideaValid && app.plan.count ? compareLayout(app.plan,proposedHome,true) : SameLayout;
     if (!app.ideaValid) {suggestChanges();return;}
@@ -672,9 +703,8 @@ static void prepareLayouts() {
                 if (i==app.options.variant && compareLayout(proposedHome,layouts[i],false)==SameLayout) app.activeLayout=i;
             } else layouts[i]={};
         }
-        if (app.upperLayouts) return;
     }
-    for (int i=0;i<layoutCount;++i) {
+    for (int i=0;!app.upperLayouts && i<layoutCount;++i) {
         if (i==app.options.variant && proposedHome.mode==FitToLand) {
             layouts[i]=proposedHome;
             app.activeLayout=i;
@@ -684,6 +714,7 @@ static void prepareLayouts() {
             if (!designHome(proposedHome,choice,layouts[i])) layouts[i]={};
         }
     }
+    reviewTrial();
 }
 
 static void showTrialFloor(int level) {
@@ -810,6 +841,7 @@ static void suggest(Action action, int value) {
             } else {
                 app.activeLayout=value;
                 if (app.plan.count) app.groundChange=compareLayout(app.plan,proposedHome,true);
+                reviewTrial();
             }
             if (app.ideaLevel>=proposedHome.floors) app.ideaLevel=proposedHome.floors-1;
             return;
@@ -857,8 +889,7 @@ static void rotateContents(Space &space) {
 }
 
 static void checkTrial() {
-    PlanReview review;
-    inspectPlan(proposedHome,review);
+    const PlanReview &review=app.review;
     if (!review.count) return;
     const Concern &issue=review.concerns[0];
     if (issue.problem==NoDoor) {
@@ -867,7 +898,9 @@ static void checkTrial() {
         notify(text,true);
     } else if (issue.problem==NoEntrance) notify("Keep a clear way from the road to the hall or stairs.",true);
     else if (issue.problem==NoDriveway) notify("Leave a clear way from parking to the road.",true);
-    else if (issue.problem==SmallSpace) notify("Some furniture no longer fits. Try moving a wall.",true);
+    else if (issue.problem==SmallSpace) {
+        if (app.repairLayout<0) notify("Some furniture no longer fits. Try moving a wall.",true);
+    }
     else notify("Check the stairs between floors.",true);
 }
 
@@ -997,6 +1030,20 @@ static void previewAction(Action action, int value, bool sampled) {
         return;
     }
     if (!app.ideaValid) return;
+    if (action==ApplyRepair && app.review.count) {
+        const Concern &issue=app.review.concerns[0];
+        if (issue.problem==NoDoor && issue.neighbor>=0) {
+            Plan before=proposedHome;
+            int a=proposedHome.spaces[issue.index].id,b=proposedHome.spaces[issue.neighbor].id;
+            if (!toggleLink(proposedHome,a,b,true)) {notify("No more connections fit in this plan.",true);return;}
+            app.ideaLevel=issue.floor;
+            app.ideaSelected=0;app.ideaSwap=false;
+            saveTrialEdit(before);
+        } else if (app.repairLayout>=0) {
+            suggest(ChooseLayout,app.repairLayout);
+        }
+        return;
+    }
     if (action==ToggleDoor || action==JoinRooms) {
         Plan before=proposedHome;
         if (editWall(proposedHome,action,wall)) {

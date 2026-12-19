@@ -1099,9 +1099,24 @@ static void houseIdeas(double width, double height, double panel, double left) {
     drawMark(24,18,36);
     label("House Planner",71,35,19,ink,true);
     line(235,23,235,49,edge);
-    label("House ideas",255,36,17,pine,true);
+    bool door=app.review.count && app.review.concerns[0].problem==NoDoor && app.review.concerns[0].neighbor>=0;
+    bool repair=app.ideaValid && (door || app.repairLayout>=0);
+    if (!repair || width>=1150) label("House ideas",255,36,17,pine,true);
     bool reshaped=memcmp(&proposedHome.plot,&app.plan.plot,sizeof(Plot))!=0;
-    if (width>1080) {
+    if (repair) {
+        double x=width>=1150 ? 390 : 253;
+        double end=width-390;
+        char fix[64];
+        if (door) snprintf(fix,sizeof(fix),"Add a doorway");
+        else {
+            int count=layouts[app.repairLayout].floors;
+            snprintf(fix,sizeof(fix),"Fit rooms on %d %s",count,count==1 ? "floor" : "floors");
+        }
+        const char *problem=door ? "Missing doorway" :
+            app.review.concerns[0].problem==SmallSpace ? "Room too small" : "Check access";
+        if (end-x>350) label(problem,end-207,36,14,warning,true,1);
+        button({end-193,15,193,42},ApplyRepair,0,door ? LinkIcon : PlotIcon,fix,true);
+    } else if (width>1080) {
         const char *note=reshaped ? "Land changed. Total area stays the same." :
                          app.plan.count ? "Your current plan will be kept in My plans." : "Try changes here before you save.";
         label(note,width*.5+7,36,14,muted,false,.5,width-808);
