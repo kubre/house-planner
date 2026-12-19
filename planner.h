@@ -243,6 +243,7 @@ void moveMeasure(Point p);
 void releaseMeasure(Point p);
 void drawRuler(double width,double height);
 void drawMeasurePlan(const Plan &plan,int level);
+void drawShower(const Space &room,const RoomWall *walls,double scale,bool edit);
 void drawWindowMarks(Rect bounds,double scale,double thickness,const RoomWall *walls,int selected=-1);
 void drawFurniturePanel(Rect panel,const Space &room,bool compact);
 void editFurniture(Space &room,Action action,int value);

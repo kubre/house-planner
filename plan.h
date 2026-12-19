@@ -359,6 +359,7 @@ struct RoomWall {
     Records<DoorSpan,3> doors;
     Records<Span,3> exposed;
     WindowOpening window={};
+    double shower=0;
     bool shared=false;
 };
 

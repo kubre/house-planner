@@ -385,11 +385,6 @@ static void drawFittings(Kind kind, const Decor &decor, double w,double h) {
                 for (int n=0;n<4;++n) line(midX(r),midY(r),n%2*r.w,n/2*r.h,0x99b7b9,.031);
                 circle(midX(r),midY(r),.14,slate);
                 line(.03,0,.03,r.h,0x62999e,.09);
-                line(midX(r),0,midX(r),.72,slate,.09);
-                if (decor.shower==RainShower || decor.shower==DualShower)
-                    border({midX(r)-.55,.67,1.1,1.1},slate,.066,.05);
-                else ring(midX(r),.76,decor.shower==HandShower ? .18 : .33,slate,.075);
-                if (decor.shower==DualShower) ring(midX(r)-.58,.52,.18,slate,.06);
                 break;
             case BathBody:
                 if (decor.ovalTub) {

@@ -466,11 +466,12 @@ static void bathroomUnit(double w,double d,Article article,const Decor &decor) {
     }
     double x=w*.5,y=d*.5;
     cylinder(x,y,article==Drain ? .035 : .145,.157,.017,steel);
-    if (!showWallFixtures()) return;
-    showerSet(x,article==Drain ? -.54 : 0,decor.shower,metal);
 }
 
-static void installedFittings(const Space &room,int turn,double w,double d,double height,Span kitchenWindow) {
+void furnishModel(const Space &room,double height,WallFittings wall) {
+    int turn=roomTurn(room);
+    double w=turn%2 ? room.bounds.h : room.bounds.w;
+    double d=turn%2 ? room.bounds.w : room.bounds.h;
     Fittings set=fittings(room.kind,room.decor,w,d);
     const Materials &style=materials[room.decor.palette];
     for (int i=0;i<set.count;++i) {
@@ -501,16 +502,15 @@ static void installedFittings(const Space &room,int turn,double w,double d,doubl
                 block(width-.61,depth-.039,4.59,.32,.027,.07,pull,.012);
             }
         } else if (room.kind==Kitchen) {
-            Span window={kitchenWindow.start-item.bounds.x,kitchenWindow.end-item.bounds.x};
+            Span window={wall.kitchenWindow.start-item.bounds.x,wall.kitchenWindow.end-item.bounds.x};
             kitchenUnit(width,depth,item.article,set.layout,room.decor,window);
         }
-        else bathroomUnit(width,depth,item.article,room.decor);
+        else {
+            bathroomUnit(width,depth,item.article,room.decor);
+            if ((item.article==Drain || item.article==ShowerBase) && wall.shower) {
+                modelOrigin(room.bounds,wall.wetSide,height);
+                if (showWallFixtures()) showerSet(wall.shower,insideWall,room.decor.shower,hardwareColor(room.decor.metal,room.decor.palette));
+            }
+        }
     }
-}
-
-void furnishModel(const Space &room,double height,Span kitchenWindow) {
-    int turn=roomTurn(room);
-    double w=turn%2 ? room.bounds.h : room.bounds.w;
-    double d=turn%2 ? room.bounds.w : room.bounds.h;
-    installedFittings(room,turn,w,d,height,kitchenWindow);
 }

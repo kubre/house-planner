@@ -91,12 +91,56 @@ static void placeWindow(RoomWall &wall,const Space &room,int side,const Fittings
     window.frosted=room.kind==Bath;
 }
 
+static void placeShower(const Space &room,RoomWall *walls,const Fittings &set) {
+    if (!set.count || (set.layout!=Shower && set.layout!=WetRoom)) return;
+    const Fitting &item=set.pieces[0];
+    Rect bounds=room.bounds;
+    int turn=roomTurn(room);
+    Rect tray=turnBounds(bounds,item.bounds,turn);
+    Point drain={midX(tray),midY(tray)};
+    int start=(turn+item.turn)%4;
+    int choice=-1;
+    double best=1e30,center=0;
+    for (int j=0;j<4;++j) {
+        int side=(start+j)%4;
+        Point local=localPoint(bounds,drain,side);
+        double length=side%2 ? bounds.h : bounds.w;
+        bool fixed=item.article==ShowerBase;
+        double half=.5*(side%2 ? tray.h : tray.w);
+        if (fixed && local.y>insideWall+half+epsilon) continue;
+        const RoomWall &wall=walls[side];
+        Records<Span,3> clear;
+        clear.append()={insideWall,length-insideWall};
+        for (int i=0;i<wall.doors.count;++i) exclude(clear,wall.doors[i].start-.22,wall.doors[i].end+.22);
+        if (wall.window.width) exclude(clear,wall.window.start-.25,wall.window.start+wall.window.width+.25);
+        for (int i=1;i<set.count;++i) {
+            Rect r=turnBounds(bounds,set.pieces[i].bounds,turn);
+            Point p=localPoint(bounds,{midX(r),midY(r)},side);
+            double size=.5*(side%2 ? r.h : r.w);
+            if (p.y-.5*(side%2 ? r.w : r.h)<.85) exclude(clear,p.x-size-.08,p.x+size+.08);
+        }
+        for (int i=0;i<clear.count;++i) {
+            Span free=clear[i];
+            double a=fmax(.81,free.start+.36),b=fmin(length-.81,free.end-.36);
+            if (fixed) {a=fmax(a,local.x-half+.68);b=fmin(b,local.x+half-.68);}
+            if (a>b) continue;
+            double left=fmax(a,free.start+.88),right=fmin(b,free.end-.68);
+            bool roomy=left<=right;
+            double x=roomy ? limit(local.x,left,right) : limit(local.x,a,b);
+            double cost=fabs(x-local.x)+fabs(local.y-1.37)+(j ? .24 : 0)+(roomy ? 0 : 1.8);
+            if (cost<best) {best=cost;center=x;choice=side;}
+        }
+    }
+    if (choice>=0) walls[choice].shower=center;
+}
+
 void roomWalls(const Plan &plan,const Space &room,const Opening *entry,RoomWall *walls,bool insideDoors) {
     Rect r=room.bounds;
     for (int side=0;side<4;++side) {
         RoomWall &wall=walls[side];
         wall.doors.count=wall.exposed.count=0;
         wall.shared=false;
+        wall.shower=0;
         wall.window={};
         wall.exposed.append()={0,side%2 ? r.h : r.w};
     }
@@ -132,6 +176,7 @@ void roomWalls(const Plan &plan,const Space &room,const Opening *entry,RoomWall 
     if (railing) return;
     Fittings furniture=roomFittings(room);
     for (int side=0;side<4;++side) placeWindow(walls[side],room,side,furniture,false);
+    if (room.kind==Bath && insideDoors) placeShower(room,walls,furniture);
     if (room.kind==Hall) {
         for (int i=0;i<4;++i) if (walls[i].window.width) return;
         for (int i=0;i<4;++i) {
@@ -162,6 +207,7 @@ Span artSpace(const Space &room,int side,const RoomWall &wall) {
     free.append()={.37,(side%2 ? bounds.h : bounds.w)-.37};
     for (int i=0;i<wall.doors.count;++i) exclude(free,wall.doors[i].start-.34,wall.doors[i].end+.34);
     if (wall.window.width) exclude(free,wall.window.start-.39,wall.window.start+wall.window.width+.39);
+    if (wall.shower) exclude(free,wall.shower-.97,wall.shower+.68);
     int turn=roomTurn(room);
     const Fittings set=roomFittings(room);
     for (int i=0;i<set.count && free.count;++i) {

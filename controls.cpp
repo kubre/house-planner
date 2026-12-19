@@ -1604,15 +1604,36 @@ static void leaveRoom() {
     if (app.menu==HouseIdeas) prepareLayouts();
 }
 
-static void faceWindow(const Space &room,WindowOpening window,int side) {
+static void faceWall(const Space &room,int side,double center,double height) {
     if (app.room.inside) {
         Rect r=room.bounds;
-        double center=window.width ? window.start+window.width*.5 : (side%2 ? r.h : r.w)*.5;
         Rect pt=turnBounds(r,{center,0,0,0},side);
         WalkView &view=app.walk;
+        double margin=personRadius+insideWall+.035;
+        Point current=localPoint(r,view.position,side);
+        if (current.y<4.6) {
+            double width=side%2 ? r.h : r.w,depth=side%2 ? r.w : r.h;
+            double best=0;
+            for (int i=0;i<=8;++i) {
+                double d=fmin(7,depth-margin)-(fmin(7,depth-margin)-margin)*i/8;
+                if (d<margin || d<=best) break;
+                for (int j=0;j<=10;++j) {
+                    double u=margin+(width-2*margin)*j/10;
+                    double score=d-.28*fabs(center-u);
+                    if (score<=best) continue;
+                    Rect location=turnBounds(r,{u,d,0,0},side);
+                    Point p={location.x,location.y};
+                    if (!clearStep(p,p)) continue;
+                    view.position=p;
+                    best=score;
+                }
+            }
+        }
         double dx=pt.x-view.position.x,dy=pt.y-view.position.y;
         view.yaw=atan2(dx,-dy);
-        view.pitch=window.width ? atan2((window.sill+window.head)*.5-eyeHeight,hypot(dx,dy)) : 0;
+        double distance=hypot(dx,dy);
+        view.pitch=atan2(height-eyeHeight,distance);
+        view.lens=limit(distance/5.4,.69,1);
     } else {
         app.azimuth=.19-side*pi*.5;
         app.elevation=.62;
@@ -1638,7 +1659,11 @@ static void editWindow(Space &room,Action action,int value) {
         }
         if (side<0 || side>3) return;
         view.item=0;view.catalogue=false;view.windowSide=side;
-        if (!view.flat) faceWindow(room,walls[side].window,side);
+        if (!view.flat) {
+            const WindowOpening &window=walls[side].window;
+            double center=window.width ? window.start+window.width*.5 : (side%2 ? room.bounds.h : room.bounds.w)*.5;
+            faceWall(room,side,center,window.width ? (window.sill+window.head)*.5 : eyeHeight);
+        }
         return;
     }
     int side=view.windowSide;
@@ -1667,18 +1692,17 @@ static void faceDecor(const Space &room,bool ceiling=false) {
     }
     if (view.flat) return;
     int side=view.decorSide;
-    if (!view.inside) {faceWindow(room,{},side);return;}
+    if (!view.inside) {faceWall(room,side,0,0);return;}
     Rect r=room.bounds;
-    Point target={midX(r),midY(r)};
     if (!ceiling) {
         Span art=artSpace(walkPlan(),room,side);
         double center=art.end ? (art.start+art.end)*.5 : (side%2 ? r.h : r.w)*.5;
-        Rect pt=turnBounds(r,{center,0,0,0},side);
-        target={pt.x,pt.y};
+        faceWall(room,side,center,mm(1660));
+        return;
     }
-    double dx=target.x-app.walk.position.x,dy=target.y-app.walk.position.y;
+    double dx=midX(r)-app.walk.position.x,dy=midY(r)-app.walk.position.y;
     app.walk.yaw=atan2(dx,-dy);
-    app.walk.pitch=limit(atan2((ceiling ? 7.73 : mm(1660))-eyeHeight,hypot(dx,dy)),0,1.25);
+    app.walk.pitch=limit(atan2(7.73-eyeHeight,hypot(dx,dy)),0,1.25);
 }
 
 static void roomAction(Action action,int value) {
@@ -2015,15 +2039,37 @@ static void roomAction(Action action,int value) {
         orientFurniture(plan,s.floor,s.id);
         if (previous!=roomTurn(s)) roomCamera(s);
     }
-    if (!view.flat && (action==ChooseMirror || action==ChooseBasin || action==ChooseToilet ||
+    if (!view.flat && action==ChooseShower) {
+        RoomWall walls[4];
+        Opening entry={};
+        bool front=!s.floor && frontEntry(plan,entry)==s.id;
+        roomWalls(plan,s,front ? &entry : nullptr,walls,true);
+        int side=0;
+        while (side<4 && !walls[side].shower) ++side;
+        if (side==4) notify("No clear wall for the shower. Move a fitting or a window.",true);
+        else {
+            faceWall(s,side,walls[side].shower,5.25);
+            if (view.inside) {
+                Rect canvas=app.view.canvas;
+                Point camera=localPoint(s.bounds,app.walk.position,side);
+                double x=camera.x-walls[side].shower;
+                double top=atan2(7.24-eyeHeight,hypot(x,fmax(.1,camera.y-1.87)));
+                double bottom=atan2(2.19-eyeHeight,hypot(x,camera.y-.46));
+                double gap=fmin(.3,(app.touch ? 56 : 46)/canvas.h);
+                app.walk.pitch=(top+bottom)*.5+gap*.86;
+                double field=fmax(canvas.w*.53,fmin(canvas.h*.785,fmax(canvas.w*.82,canvas.h*.55)));
+                app.walk.lens=limit((.485-gap)*canvas.h/(field*tan(fmax(.1,top-app.walk.pitch))),.48,1);
+            }
+        }
+    } else if (!view.flat && (action==ChooseMirror || action==ChooseBasin || action==ChooseToilet ||
                        action==ChooseFront || action==ChooseCooktop || action==ChooseSinkSide ||
                        (action>=ChooseSink && action<=ChooseSpray))) {
         Article chosen=action==ChooseToilet || action==ChooseSpray ? ToiletBowl : action==ChooseFridge ? Refrigerator :
-                       action==ChooseTub ? BathBody : action==ChooseShower ? ShowerBase : s.kind==Kitchen ? KitchenUnit : Basin;
+                       action==ChooseTub ? BathBody : s.kind==Kitchen ? KitchenUnit : Basin;
         Fittings set=roomFittings(s);
         for (int i=0;i<set.count;++i) {
             const Fitting &piece=set.pieces[i];
-            if (piece.article!=chosen && !(chosen==ShowerBase && piece.article==Drain)) continue;
+            if (piece.article!=chosen) continue;
             if (view.inside) {
                 Rect local=piece.bounds;
                 bool cooker=action==ChooseOven || action==ChooseCooktop;
@@ -2037,7 +2083,7 @@ static void roomAction(Action action,int value) {
                 }
                 Rect target=turnBounds(s.bounds,local,roomTurn(s));
                 double dx=midX(target)-app.walk.position.x,dy=midY(target)-app.walk.position.y;
-                double z=chosen==ShowerBase ? 5.3 : chosen==ToiletBowl || chosen==BathBody ? 1.75 :
+                double z=chosen==ToiletBowl || chosen==BathBody ? 1.75 :
                          action==ChooseOven ? 1.7 : action==ChooseStorage ? 5.8 : 3.3;
                 double distance=hypot(dx,dy);
                 if (distance>.45) {

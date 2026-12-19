@@ -559,21 +559,21 @@ static void wallPicture(Span space,WallArt art) {
     }
 }
 
-static Span walls(const Plan &plan, const Space &s, double z, const Opening *entry) {
+static WallFittings walls(const Plan &plan, const Space &s, double z, const Opening *entry) {
     if (s.kind==Garden || s.kind==Parking) return {};
     if (deck(s.kind)) {terraceRail(plan,s,z);return {};}
     Rect r=s.bounds;
     RoomWall sides[4];
     roomWalls(plan,s,entry,sides,true);
-    int wetWall=-1;
-    if (s.kind==Bath && s.decor.layout!=ToiletOnly) {
-        wetWall=roomTurn(s);
-        if (s.decor.count) {
-            Fittings set=roomFittings(s);
-            for (int i=0;i<set.count;++i) {
-                const Fitting &piece=set.pieces[i];
-                if (piece.article==BathBody || piece.article==ShowerBase) wetWall=(wetWall+piece.turn)%4;
-            }
+    WallFittings mounts;
+    if (s.kind==Bath) {
+        for (int i=0;i<4;++i) {
+            if (sides[i].shower) {mounts.wetSide=i;mounts.shower=sides[i].shower;break;}
+        }
+        if (s.decor.layout==BathTub) {
+            mounts.wetSide=roomTurn(s);
+            for (int i=0;i<s.decor.count;++i)
+                if (s.decor.pieces[i].article==BathBody) mounts.wetSide=(mounts.wetSide+s.decor.pieces[i].turn)%4;
         }
     }
     for (int side=0;side<4;++side) {
@@ -606,7 +606,7 @@ static Span walls(const Plan &plan, const Space &s, double z, const Opening *ent
             bool hasWindow=window.width && window.start>=x && window.start+window.width<=end;
             interiorWall(x,end-x,height,hasWindow ? &window : nullptr,s,scene.perspective,finish);
             if (s.kind==Bath && (scene.perspective || distant) && end-x>.06) {
-                double top=side==wetWall ? 7.6 : 4.22;
+                double top=side==mounts.wetSide ? 7.6 : 4.22;
                 if (!scene.perspective) top=fmin(top,height);
                 if (hasWindow && top>window.sill-.09) {
                     double b=window.start+window.width;
@@ -623,9 +623,11 @@ static Span walls(const Plan &plan, const Space &s, double z, const Opening *ent
         if (s.decor.art[side]!=BareWall && (scene.perspective || height>6.9))
             wallPicture(artSpace(s,side,sideWall),s.decor.art[side]);
     }
-    if (s.kind!=Kitchen) return {};
-    const WindowOpening &window=sides[roomTurn(s)].window;
-    return {window.start,window.start+window.width};
+    if (s.kind==Kitchen) {
+        const WindowOpening &window=sides[roomTurn(s)].window;
+        mounts.kitchenWindow={window.start,window.start+window.width};
+    }
+    return mounts;
 }
 
 static bool stairModel(const Plan &plan,const Space &s,double z) {
@@ -671,12 +673,12 @@ static void drawLevel(const Plan &plan, int level, double z, int focus=0) {
         const Space &s=plan.spaces[i];
         if (s.floor!=level || (focus && s.id!=focus)) continue;
         scene.space=++first;
-        Span kitchenWindow=walls(plan,s,floorHeight,s.id==entry ? &door : nullptr);
+        WallFittings mounts=walls(plan,s,floorHeight,s.id==entry ? &door : nullptr);
         if (s.kind==Stairs) {stairModel(plan,s,floorHeight);continue;}
         if (!focus && !app.furniture) continue;
         scene.editing=focus!=0;
         if (scene.editing) scene.editingZone=scene.space;
-        furnishModel(s,floorHeight,kitchenWindow);
+        furnishModel(s,floorHeight,mounts);
         scene.editing=false;
     }
     scene.space=0;
@@ -978,8 +980,8 @@ void prepareStylePictures(const Plan &plan,const Space &room) {
         scene.scale=fmin((sampleWidth-6)/(span+.3),(sampleHeight-6)/(depth*scene.rise+8*scene.run));
         scene.space=roomLight(sample,.015);
         floorSurface(sample,0,true);
-        Span window=walls(plan,sample,.015,front ? &entry : nullptr);
-        furnishModel(sample,.015,window);
+        WallFittings mounts=walls(plan,sample,.015,front ? &entry : nullptr);
+        furnishModel(sample,.015,mounts);
         illuminate(scene);
     }
     cairo_surface_mark_dirty(styleImages);
@@ -1288,14 +1290,14 @@ static void eyeLevel(const Plan &plan,int level) {
         const Space &s=plan.spaces[i];
         if (s.floor!=level) continue;
         scene.space=++first;
-        Span kitchenWindow=walls(plan,s,base+.015,s.id==entry ? &door : nullptr);
+        WallFittings mounts=walls(plan,s,base+.015,s.id==entry ? &door : nullptr);
         modelOrigin(s.bounds,roomTurn(s),base+.015);
         bool up=s.kind==Stairs && stairModel(plan,s,base+.015);
         roomDetails(s,up);
         if (s.kind!=Stairs && (app.furniture || app.room.id)) {
             scene.editing=app.room.inside && !app.walk.active && app.room.id==s.id;
             if (scene.editing) scene.editingZone=scene.space;
-            furnishModel(s,base+.015,kitchenWindow);
+            furnishModel(s,base+.015,mounts);
             scene.editing=false;
         }
     }

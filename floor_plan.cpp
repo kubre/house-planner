@@ -216,6 +216,48 @@ static void spaceLabel(const Space &s,bool selected=false) {
     if (twoLines) label(areaText,midX(r),y+8,12,problem ? warning : 0x47535c,false,.5,width-7);
 }
 
+void drawShower(const Space &room,const RoomWall *walls,double scale,bool edit) {
+    if (scale<3) return;
+    for (int side=0;side<4;++side) {
+        if (!walls[side].shower) continue;
+        double x=walls[side].shower;
+        ShowerType type=room.decor.shower;
+        Color hardware=hardwareColor(room.decor.metal,room.decor.palette);
+        Rect start=turnBounds(room.bounds,{x,insideWall,0,0},side);
+        Point mount=screen({start.x,start.y});
+        cairo_save(pen);
+        cairo_translate(pen,mount.x,mount.y);
+        cairo_rotate(pen,side*pi*.5);
+        cairo_scale(pen,scale,scale);
+        if (type!=HandShower) {
+            line(0,0,0,1.22,hardware,.08);
+            if (type==RoundShower) {
+                circle(0,1.22,.41,paper);
+                ring(0,1.22,.41,hardware,.061);
+            } else {
+                fill({-.55,.67,1.1,1.1},paper,.045);
+                border({-.55,.67,1.1,1.1},hardware,.055,.045);
+            }
+            if (scale>7) for (int i=-1;i<=1;++i) for (int j=-1;j<=1;++j)
+                circle(.19*i,1.22+.19*j,.032,hardware);
+        }
+        if (type==HandShower || type==DualShower) {
+            double rail=type==DualShower ? -.58 : 0;
+            line(rail,0,rail,.52,hardware,.079);
+            circle(rail,.52,.22,paper);
+            ring(rail,.52,.22,hardware,.061);
+        }
+        cairo_restore(pen);
+        if (edit) {
+            Rect r=turnBounds(room.bounds,{x-.59,insideWall,1.18,type==HandShower ? .85 : 1.77},side);
+            Rect control=screenRect(r);
+            if (contains(app.view.canvas,{midX(control),midY(control)}))
+                target(control,RoomCategory,EquipmentTab,"Choose a shower head");
+        }
+        return;
+    }
+}
+
 void drawWindowMarks(Rect bounds,double scale,double thickness,const RoomWall *walls,int selected) {
     for (int i=0;i<4;++i) {
         const WindowOpening &window=walls[i].window;
@@ -327,7 +369,9 @@ void drawFloorContents(const Plan &plan, int level, bool preview) {
         const Space &s=plan.spaces[visible[i]];
         if (!enclosed(s.kind)) continue;
         RoomWall walls[4];
-        roomWalls(plan,s,s.id==entrance ? &entry : nullptr,walls,false);
+        bool shower=app.furniture && s.kind==Bath && scale>=3;
+        roomWalls(plan,s,s.id==entrance ? &entry : nullptr,walls,shower);
+        if (shower) drawShower(s,walls,scale,false);
         drawWindowMarks(s.bounds,scale,limit(scale*.37,2.8,7),walls);
     }
     for (int i=0;i<plan.links.count;++i) {

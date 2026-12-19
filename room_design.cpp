@@ -218,7 +218,12 @@ static void roomPlan(const Plan &plan,const Space &room) {
     border(floor,0x465354,thickness);
     if (enclosed(room.kind)) {
         RoomWall walls[4];
-        roomWindows(plan,room,walls);
+        if (room.kind==Bath) {
+            Opening entry={};
+            bool front=!room.floor && frontEntry(plan,entry)==room.id;
+            roomWalls(plan,room,front ? &entry : nullptr,walls,true);
+            drawShower(room,walls,scale,true);
+        } else roomWindows(plan,room,walls);
         int side=app.room.category==DecorTab ? app.room.decorSide : app.room.windowSide;
         drawWindowMarks(room.bounds,scale,thickness,walls,side);
     }

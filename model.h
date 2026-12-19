@@ -19,7 +19,13 @@ void ovalRim(double x,double y,double z,double rx,double ry,double width,double 
 bool showWallFixtures();
 void shadow(double x, double y, double z, double w, double d, double strength=.18);
 void treeShadow(double x, double y, double radius);
-void furnishModel(const Space &room,double height,Span kitchenWindow={});
+struct WallFittings {
+    Span kitchenWindow={};
+    int wetSide=-1;
+    double shower=0;
+};
+
+void furnishModel(const Space &room,double height,WallFittings wall={});
 void modelTree(double x, double y, double radius, int variant);
 void modelPlant(double x,double y,double z,double size);
 void furnishingModel(Article article,const Materials &style,ItemSize size);
