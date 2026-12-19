@@ -1,0 +1,229 @@
+#include "drawing.h"
+
+cairo_t *pen;
+
+void color(Color c, double opacity) {
+    cairo_set_source_rgba(pen, ((c>>16)&255)/255., ((c>>8)&255)/255., (c&255)/255., opacity);
+}
+
+static void path(Rect r, double radius) {
+    if (radius <= 0) {
+        cairo_rectangle(pen,r.x,r.y,r.w,r.h);
+        return;
+    }
+    double d = fmin(radius, fmin(r.w,r.h)/2);
+    cairo_new_sub_path(pen);
+    cairo_arc(pen,right(r)-d,r.y+d,d,-pi/2,0);
+    cairo_arc(pen,right(r)-d,bottom(r)-d,d,0,pi/2);
+    cairo_arc(pen,r.x+d,bottom(r)-d,d,pi/2,pi);
+    cairo_arc(pen,r.x+d,r.y+d,d,pi,pi*1.5);
+    cairo_close_path(pen);
+}
+
+static void paint(Color c, double weight, double opacity) {
+    color(c,opacity);
+    if (weight > 0) {
+        cairo_set_line_width(pen, weight);
+        cairo_stroke(pen);
+    } else cairo_fill(pen);
+}
+
+void fill(Rect r, Color c, double radius, double opacity) {
+    path(r,radius);
+    paint(c,0,opacity);
+}
+
+void border(Rect r, Color c, double weight, double radius, double opacity) {
+    path(r,radius);
+    paint(c,weight,opacity);
+}
+
+void clip(Rect r, double radius) {
+    path(r,radius);
+    cairo_clip(pen);
+}
+
+void line(double x1, double y1, double x2, double y2, Color c, double weight, double opacity) {
+    cairo_move_to(pen,x1,y1);
+    cairo_line_to(pen,x2,y2);
+    paint(c,weight,opacity);
+}
+
+void circle(double x, double y, double radius, Color c, double opacity) {
+    cairo_arc(pen,x,y,radius,0,2*pi);
+    paint(c,0,opacity);
+}
+
+void ring(double x, double y, double radius, Color c, double weight) {
+    cairo_arc(pen,x,y,radius,0,2*pi);
+    paint(c,weight,1);
+}
+
+void poly(const Point *points, int count, Color c, double weight, double opacity) {
+    cairo_move_to(pen,points[0].x,points[0].y);
+    for (int i = 1; i < count; ++i) cairo_line_to(pen,points[i].x,points[i].y);
+    cairo_close_path(pen);
+    paint(c,weight,opacity);
+}
+
+void dash(double length, double gap) {
+    double pattern[] = {length,gap};
+    cairo_set_dash(pen,pattern,length > 0 ? 2 : 0,0);
+}
+
+void card(Rect r, double radius) {
+    for (int i = 4; i > 0; --i) fill({r.x-i,r.y-i*.25,r.w+2*i,r.h+2*i},ink,radius+i,.014);
+    fill(r,paper,radius);
+    border(r,edge,1,radius);
+}
+
+static void font(double size, bool bold) {
+    #ifdef __APPLE__
+    const char *family = "Helvetica Neue";
+    #else
+    const char *family = "Liberation Sans";
+    #endif
+    cairo_select_font_face(pen, family, CAIRO_FONT_SLANT_NORMAL, bold ? CAIRO_FONT_WEIGHT_BOLD : CAIRO_FONT_WEIGHT_NORMAL);
+    cairo_set_font_size(pen,size);
+}
+
+double textWidth(const char *value, double size, bool bold) {
+    font(size,bold);
+    cairo_text_extents_t metrics;
+    cairo_text_extents(pen,value,&metrics);
+    return metrics.x_advance;
+}
+
+void label(const char *value, double x, double y, double size, Color c, bool bold, double align, double maxWidth) {
+    if (!value[0]) return;
+    font(size,bold);
+    if (align || maxWidth) {
+        cairo_text_extents_t metrics;
+        cairo_text_extents(pen,value,&metrics);
+        if (maxWidth > 0 && metrics.x_advance > maxWidth) {
+            size *= maxWidth / metrics.x_advance;
+            cairo_set_font_size(pen,size);
+            cairo_text_extents(pen,value,&metrics);
+        }
+        x -= metrics.x_advance * align;
+    }
+    color(c);
+    cairo_move_to(pen,x,y+size*.34);
+    cairo_show_text(pen,value);
+    cairo_new_path(pen);
+}
+
+void number(char *buffer, int length, double value, int decimals) {
+    snprintf(buffer,length,"%.*f",decimals,value);
+    if (strchr(buffer,'.')) {
+        int n = (int)strlen(buffer);
+        while (n && buffer[n-1] == '0') buffer[--n] = 0;
+        if (n && buffer[n-1] == '.') buffer[--n] = 0;
+    }
+}
+
+void drawMark(double x, double y, double size) {
+    cairo_save(pen);
+    cairo_translate(pen,x,y);
+    cairo_scale(pen,size/32,size/32);
+    Point front[] = {{0,11},{12,2},{24,11},{24,29},{16,29},{16,15},{12,12},{8,15},{8,29},{0,29}};
+    Point roof[] = {{15,2},{21,2},{32,10.5},{26,10.5}};
+    Point side[] = {{26,12.5},{32,12.5},{32,25},{26,29}};
+    poly(front,9,pine);
+    poly(roof,4,0x8dc1a1);
+    poly(side,4,0x5ba587);
+    cairo_restore(pen);
+}
+
+void icon(Icon type, double x, double y, Color c, double size) {
+    if (type == NoIcon) return;
+    cairo_save(pen);
+    cairo_translate(pen,x-size*.5,y-size*.5);
+    cairo_scale(pen,size/24,size/24);
+    cairo_set_line_join(pen,CAIRO_LINE_JOIN_ROUND);
+    cairo_set_line_cap(pen,CAIRO_LINE_CAP_ROUND);
+    double w = 1.85;
+    auto segment = [=](double x1, double y1, double x2, double y2) { line(x1,y1,x2,y2,c,w); };
+    switch(type) {
+        case PlotIcon:
+            border({4,4,16,16},c,w,1);
+            segment(13,4,13,12); segment(4,14,9,14); segment(13,12,20,12);
+            break;
+        case SpacesIcon: case GridIcon:
+            for (int i = 0; i < 4; ++i) border({3.+(i%2)*10,3.+(i/2)*10,7,7},c,w,1.5);
+            break;
+        case ArrowIcon: {
+            Point points[] = {{5,3},{20,13},{13,14},{10,21}};
+            poly(points,4,c,1.8); break;
+        }
+        case HandIcon:
+            cairo_move_to(pen,7,13); cairo_line_to(pen,7,6);
+            cairo_curve_to(pen,7,3,10,3,10,6); cairo_line_to(pen,10,11);
+            cairo_line_to(pen,10,4); cairo_curve_to(pen,10,1.5,13,1.5,13,4);
+            cairo_line_to(pen,13,11); cairo_line_to(pen,13,5);
+            cairo_curve_to(pen,13,2.5,16,2.5,16,5); cairo_line_to(pen,16,12);
+            cairo_line_to(pen,16,8); cairo_curve_to(pen,16,5,19,5,19,8);
+            cairo_line_to(pen,19,15); cairo_curve_to(pen,19,23,11,23,8,19);
+            cairo_line_to(pen,3,12); cairo_curve_to(pen,2,10,4,9,7,13);
+            paint(c,w,1); break;
+        case AddIcon: segment(12,5,12,19); segment(5,12,19,12); break;
+        case MinusIcon: segment(5,12,19,12); break;
+        case FitIcon:
+            for (int i = 0; i < 4; ++i) {
+                segment(4,9,4,4); segment(4,4,9,4);
+                cairo_translate(pen,24,0); cairo_rotate(pen,pi/2);
+            }
+            break;
+        case UndoIcon: case RedoIcon:
+            if (type == RedoIcon) { cairo_translate(pen,24,0); cairo_scale(pen,-1,1); }
+            segment(4,9,9,4); segment(4,9,9,14);
+            cairo_move_to(pen,4,9); cairo_line_to(pen,14,9);
+            cairo_curve_to(pen,19,9,21,12,20,18); paint(c,w,1); break;
+        case ExportIcon:
+            segment(12,3,12,15); segment(7,8,12,3); segment(17,8,12,3);
+            segment(4,14,4,20); segment(4,20,20,20); segment(20,14,20,20); break;
+        case FloorIcon: {
+            Point points[] = {{2,8},{12,3},{22,8},{12,13}};
+            poly(points,4,c,w); segment(2,12,12,17); segment(12,17,22,12);
+            segment(2,16,12,21); segment(12,21,22,16); break;
+        }
+        case CheckIcon: segment(4,12,9,17); segment(9,17,20,6); break;
+        case LockIcon:
+            border({5,10,14,11},c,w,2);
+            cairo_arc(pen,12,9,4,pi,pi*2); paint(c,w,1);
+            segment(8,9,8,10); segment(16,9,16,10); segment(12,14,12,16); break;
+        case CloseIcon: segment(6,6,18,18); segment(18,6,6,18); break;
+        case TrashIcon:
+            segment(4,6,20,6); segment(9,3,15,3); segment(6,7,7,20); segment(7,20,17,20);
+            segment(17,20,18,7); segment(10,10,10,16); segment(14,10,14,16); break;
+        case RotateIcon:
+            cairo_arc(pen,12,12,8,-pi*.77,pi*.97); paint(c,w,1);
+            segment(5,3,5,8); segment(5,8,10,8); break;
+        case LinkIcon:
+            cairo_translate(pen,12,12); cairo_rotate(pen,-pi*.25);
+            border({-11,-4,9,8},c,w,3); border({2,-4,9,8},c,w,3); segment(-5,0,5,0); break;
+        case CubeIcon: {
+            Point points[] = {{12,2},{21,7},{21,17},{12,22},{3,17},{3,7}};
+            poly(points,6,c,w); segment(3,7,12,12); segment(12,12,21,7); segment(12,12,12,22); break;
+        }
+        case PencilIcon: {
+            Point points[] = {{4,20},{5,15},{17,3},{21,7},{9,19}};
+            poly(points,5,c,w); segment(14,6,18,10); break;
+        }
+        case CopyIcon: border({8,8,13,13},c,w,2); segment(3,15,3,3); segment(3,3,15,3); break;
+        case ChevronIcon: segment(6,9,12,15); segment(12,15,18,9); break;
+        case MoreIcon: for (int i = 5; i <= 19; i += 7) circle(i,12,1.7,c); break;
+        case SaveIcon: border({4,4,16,16},c,w,2); border({8,4,8,6},c,w); border({8,14,8,6},c,w); break;
+        case EyeIcon:
+            cairo_move_to(pen,2,12); cairo_curve_to(pen,7,3,17,3,22,12);
+            cairo_curve_to(pen,17,21,7,21,2,12); paint(c,w,1); ring(12,12,3,c,w); break;
+        case NorthIcon: {
+            Point points[] = {{12,1},{20,22},{12,17},{4,22}};
+            poly(points,4,c,w); poly(points,3,c); break;
+        }
+        case HomeIcon: segment(2,11,12,3); segment(12,3,22,11); border({6,10,12,11},c,w); break;
+        case FileIcon: border({5,3,14,18},c,w,2); segment(9,9,15,9); segment(9,13,15,13); break;
+        default: break;
+    }
+    cairo_restore(pen);
+}

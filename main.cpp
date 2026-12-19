@@ -1,0 +1,216 @@
+#include "planner.h"
+#include <SDL3/SDL.h>
+#include <signal.h>
+#include <stdlib.h>
+#include <time.h>
+#include <unistd.h>
+
+static SDL_Window *window;
+static SDL_Renderer *renderer;
+static SDL_Texture *texture;
+static cairo_surface_t *surface;
+static volatile sig_atomic_t reloadRequested, captureRequested;
+static int width=1370,height=888,pixelsWide,pixelsHigh;
+static bool running=true;
+
+unsigned long long now() { return SDL_GetTicks(); }
+
+static void signalReceived(int value) {
+    if (value==SIGUSR1) reloadRequested=1;
+    if (value==SIGUSR2) captureRequested=1;
+}
+
+static void capture() {
+    char path[1200];
+    snprintf(path,sizeof(path),"%sPreview.png",saveDirectory);
+    cairo_surface_write_to_png(surface,path);
+    captureRequested=0;
+}
+
+static void frame() {
+    int w,h;
+    SDL_GetWindowSize(window,&width,&height);
+    SDL_GetWindowSizeInPixels(window,&w,&h);
+    if (w<1 || h<1 || width<1 || height<1) return;
+    if (!texture || w!=pixelsWide || h!=pixelsHigh) {
+        pixelsWide=w; pixelsHigh=h;
+        if (texture) SDL_DestroyTexture(texture);
+        if (surface) cairo_surface_destroy(surface);
+        surface=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,w,h);
+        texture=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_ARGB8888,SDL_TEXTUREACCESS_STREAMING,w,h);
+        if (!texture || cairo_surface_status(surface)!=CAIRO_STATUS_SUCCESS) {
+            fprintf(stderr,"Could not create drawing surface: %s\n",SDL_GetError());
+            running=false; return;
+        }
+    }
+    pen=cairo_create(surface);
+    cairo_scale(pen,(double)w/width,(double)h/height);
+    render(width,height);
+    cairo_destroy(pen);
+    cairo_surface_flush(surface);
+    SDL_UpdateTexture(texture,nullptr,cairo_image_surface_get_data(surface),cairo_image_surface_get_stride(surface));
+    SDL_RenderTexture(renderer,texture,nullptr,nullptr);
+    SDL_RenderPresent(renderer);
+    app.dirty=false;
+    if (captureRequested) capture();
+}
+
+void exportPlan() {
+    char path[1200];
+    const char *folder=SDL_GetUserFolder(SDL_FOLDER_DOWNLOADS);
+    if (!folder) {notify("Could not find Downloads.",true);return;}
+    time_t timeNow=time(nullptr);
+    char date[40];
+    strftime(date,sizeof(date),"%Y-%m-%d %H-%M-%S",localtime(&timeNow));
+    snprintf(path,sizeof(path),"%s/House plan %s %s.png",folder,levelName(app.level),date);
+    cairo_surface_t *image=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,3000,2200);
+    pen=cairo_create(image);
+    cairo_scale(pen,2,2);
+    View before=app.view;
+    int selected=app.selected;
+    double zoom=app.zoom;
+    Point offset=app.offset,mouse=app.mouse;
+    bool spaces=app.spaces;
+    app.spaces=true; app.zoom=1; app.offset={}; app.mouse={-1,-1}; app.selected=0;
+    app.view.canvas={0,0,1500,1100};
+    drawPlan();
+    label(app.plan.name,44,46,25,ink,true);
+    label(levelName(app.level),44,78,16,muted);
+    char summary[128];
+    snprintf(summary,sizeof(summary),"Plot  %.2f %s     /     Buildable  %.2f %s",app.plan.plot.area*squareUnit(app.plan),areaUnit(),buildableArea(app.plan.plot)*squareUnit(app.plan),areaUnit());
+    label(summary,44,1050,15,muted,true);
+    label("Concept plan",1450,1050,15,muted,true,1);
+    app.view=before;app.selected=selected;app.zoom=zoom;app.offset=offset;app.mouse=mouse;app.spaces=spaces;
+    cairo_destroy(pen);
+    bool ok=cairo_surface_write_to_png(image,path)==CAIRO_STATUS_SUCCESS;
+    cairo_surface_destroy(image);
+    notify(ok ? "Saved this floor as a PNG in Downloads." : "Could not write to Downloads.",!ok);
+}
+
+static void keyboard(SDL_KeyboardEvent event) {
+    SDL_Keycode code=event.key;
+    bool command=event.mod & (SDL_KMOD_GUI|SDL_KMOD_CTRL);
+    if (command && code==SDLK_Q) { running=false; return; }
+    if (code==SDLK_ESCAPE) { cancelEdit(); return; }
+    if (app.confirmation) {
+        if (code==SDLK_RETURN) execute(Confirm);
+        return;
+    }
+    if (app.field) {
+        if (code==SDLK_RETURN || code==SDLK_KP_ENTER || code==SDLK_TAB) finishField();
+        else if (code==SDLK_BACKSPACE || code==SDLK_DELETE) {
+            size_t n=app.replace ? 0 : strlen(app.input);
+            if (n) {
+                --n;
+                while (n && (app.input[n]&0xc0)==0x80) --n;
+            }
+            app.input[n]=0;
+            app.replace=false;
+        } else if (command && code==SDLK_A) app.replace=true;
+        else if (command && code==SDLK_V) {
+            char *text=SDL_GetClipboardText();
+            if (text) {setInput(text); SDL_free(text);}
+        }
+        app.dirty=true;
+        return;
+    }
+    if (app.drag!=NoDrag) return;
+    if (command && code==SDLK_Z) execute((event.mod & SDL_KMOD_SHIFT) ? Redo : Undo);
+    else if (command && code==SDLK_Y) execute(Redo);
+    else if (command && code==SDLK_S) { autosave(); if (app.saved) notify("Plan saved."); }
+    else if (code==SDLK_BACKSPACE || code==SDLK_DELETE) execute(Remove);
+    else if (code==SDLK_R) execute(Rotate);
+    else if (code==SDLK_F || code==SDLK_0) execute(Fit);
+    else if (code==SDLK_EQUALS || code==SDLK_PLUS) execute(ZoomIn);
+    else if (code==SDLK_MINUS) execute(ZoomOut);
+    else if (code==SDLK_H) execute(HandTool);
+    else if (code==SDLK_V) execute(SelectTool);
+    else if (code==SDLK_A) execute(SpacesTab);
+    else if (code==SDLK_P) execute(PlotTab);
+}
+
+static void handle(const SDL_Event &e) {
+    switch(e.type) {
+        case SDL_EVENT_QUIT: case SDL_EVENT_WINDOW_CLOSE_REQUESTED: running=false;break;
+        case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED: case SDL_EVENT_WINDOW_RESIZED: case SDL_EVENT_WINDOW_EXPOSED:
+            app.dirty=true;break;
+        case SDL_EVENT_MOUSE_BUTTON_DOWN: press({e.button.x,e.button.y},e.button.button);break;
+        case SDL_EVENT_MOUSE_BUTTON_UP: release({e.button.x,e.button.y});break;
+        case SDL_EVENT_MOUSE_MOTION: move({e.motion.x,e.motion.y});break;
+        case SDL_EVENT_MOUSE_WHEEL: {
+            if (app.drag!=NoDrag) break;
+            Point p={e.wheel.mouse_x,e.wheel.mouse_y};
+            if (contains(app.view.canvas,p)) zoomAt(p,exp(e.wheel.y*.09));
+            else if (p.x<app.view.canvas.x) {
+                app.scroll=limit(app.scroll-e.wheel.y*38,0,fmax(0,app.panelHeight-height+137));
+                app.dirty=true;
+            }
+            break;
+        }
+        case SDL_EVENT_KEY_DOWN: keyboard(e.key);break;
+        case SDL_EVENT_TEXT_INPUT: setInput(e.text.text);break;
+        default: break;
+    }
+}
+
+int main(int argc, char **argv) {
+    if (argc>=3 && !strcmp(argv[1],"--frame")) {
+        initialize(false);
+        if (argc>=5) {width=atoi(argv[3]); height=atoi(argv[4]);}
+        if (argc>=6) app.level=(int)limit(atoi(argv[5]),0,1);
+        if (argc>=7) execute(ShapeChoice,(int)limit(atoi(argv[6]),0,2));
+        surface=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,width,height);
+        pen=cairo_create(surface);
+        render(width,height);
+        cairo_destroy(pen);
+        bool ok=cairo_surface_write_to_png(surface,argv[2])==CAIRO_STATUS_SUCCESS;
+        cairo_surface_destroy(surface);
+        return ok ? 0 : 1;
+    }
+    if (!SDL_Init(SDL_INIT_VIDEO)) {fprintf(stderr,"%s\n",SDL_GetError());return 1;}
+    SDL_Rect display;
+    if (SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(),&display)) {
+        width=(int)fmin(width,display.w-46);
+        height=(int)fmin(height,display.h-65);
+    }
+    window=SDL_CreateWindow("House Planner",width,height,SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+    if (!window) {fprintf(stderr,"%s\n",SDL_GetError());return 1;}
+    SDL_SetWindowMinimumSize(window,900,640);
+    renderer=SDL_CreateRenderer(window,nullptr);
+    if (!renderer) {fprintf(stderr,"%s\n",SDL_GetError());return 1;}
+    SDL_SetRenderVSync(renderer,1);
+    char *folder=SDL_GetPrefPath("","House Planner");
+    if (folder) {
+        snprintf(saveDirectory,sizeof(saveDirectory),"%s",folder);
+        SDL_free(folder);
+    }
+    initialize(saveDirectory[0]);
+    signal(SIGUSR1,signalReceived);
+    signal(SIGUSR2,signalReceived);
+    SDL_RaiseWindow(window);
+    bool typing=false;
+    while (running) {
+        if (app.exporting) {app.exporting=false; exportPlan();}
+        if (typing!=(app.field!=NoField)) {
+            typing=app.field!=NoField;
+            if (typing) SDL_StartTextInput(window);
+            else SDL_StopTextInput(window);
+        }
+        if (app.messageUntil && now()>=app.messageUntil) {app.messageUntil=0;app.dirty=true;}
+        if (app.dirty || captureRequested) frame();
+        if (reloadRequested && !app.field && app.drag==NoDrag && !app.confirmation) break;
+        SDL_Event event;
+        if (SDL_WaitEventTimeout(&event,300)) {
+            handle(event);
+            while (SDL_PollEvent(&event)) handle(event);
+        }
+    }
+    if (app.field) finishField();
+    SDL_DestroyTexture(texture);
+    cairo_surface_destroy(surface);
+    SDL_DestroyRenderer(renderer);
+    SDL_DestroyWindow(window);
+    SDL_Quit();
+    if (reloadRequested) execv(argv[0],argv);
+    return 0;
+}

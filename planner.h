@@ -1,0 +1,93 @@
+#pragma once
+
+#include "drawing.h"
+
+enum Action {
+    None, PlotTab, SpacesTab, SetFeet, SetMetres, ShapeChoice, EditField, ChangeFloor,
+    NewFloor, AddSpace, PickSpace, Remove, Rotate, StartLink, SelectTool, HandTool,
+    ZoomIn, ZoomOut, Fit, Undo, Redo, Export, ToggleFurniture, ClearFloor, StartOver,
+    ToggleGrid, ShowPlan, ShowModel, Duplicate, RemoveLink, SaveCopy, OpenPlan,
+    DeleteFloor, CopyFloor, Rename, ShowMenu, Cancel, Confirm, TurnModel, ToggleLevels
+};
+
+enum Field {
+    NoField, Area, Width, Depth, Front, Back, Left, Right, CutWidth, CutDepth,
+    SpaceWidth, SpaceDepth, Name, ProjectName, Size
+};
+
+enum Drag {
+    NoDrag, Pan, Move, Resize, PlotWidth, PlotDepth, ChangeNotch, Place, Orbit
+};
+
+struct Target {
+    Rect r;
+    Action action;
+    int value;
+    const char *tip;
+};
+
+struct View {
+    Rect canvas;
+    double scale;
+    Point origin;
+};
+
+struct Editor {
+    Plan plan;
+    Plan before;
+    int level, selected, linkSource;
+    bool spaces, hand, grid, furniture, model;
+    double zoom;
+    Point offset, mouse;
+    View view, initialView;
+    Target targets[160];
+    int targetCount;
+    Drag drag;
+    Point start, initialOffset;
+    int handle;
+    bool moved, blocked;
+    Rect ghost;
+    Kind placing;
+    Field field;
+    char input[80];
+    bool replace;
+    char message[220];
+    bool error;
+    unsigned long long messageUntil;
+    bool dirty, saved;
+    int panelHeight;
+    double scroll;
+    bool exporting;
+    Action confirmation;
+};
+
+extern Editor app;
+extern int undoCount, redoCount;
+extern char saveDirectory[1024];
+const char *levelName(int level);
+const char *lengthUnit();
+const char *areaUnit();
+const char *spaceName(const Space &s);
+Point screen(Point p);
+Point world(Point p, View view);
+Rect screenRect(Rect r);
+Target hit(Point p);
+void target(Rect r, Action action, int value=0, const char *tip=nullptr);
+void render(int width, int height);
+void drawPlan();
+void drawPanel(double x, double y, double width, double height);
+void notify(const char *message, bool error=false);
+void initialize(bool load);
+void press(Point p, int button);
+void move(Point p);
+void release(Point p);
+void zoomAt(Point p, double factor);
+void setInput(const char *text);
+bool finishField();
+void execute(Action action, int value=0);
+void cancelEdit();
+bool savePlan(const char *file, const Plan &plan);
+bool loadPlan(const char *file, Plan &plan);
+void autosave();
+void exportPlan();
+unsigned long long now();
