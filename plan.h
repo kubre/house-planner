@@ -64,6 +64,15 @@ struct Link {
     bool automatic;
 };
 
+enum GroundUse { GardenAndParking, ParkingOnly, GardenOnly, LivingRooms };
+enum ArrangementMode { Manual, FitToLand, KeepPositions };
+
+struct HomeOptions {
+    GroundUse ground;
+    int bedrooms;
+    bool dining, office, balcony, mirrored;
+};
+
 struct Plan {
     Plot plot;
     bool metric;
@@ -71,6 +80,8 @@ struct Plan {
     Space spaces[spaceLimit];
     Link links[linkLimit];
     char name[80];
+    ArrangementMode mode;
+    HomeOptions requirements;
 };
 
 double depth(Plot p);
@@ -119,13 +130,5 @@ bool replaceLayout(Plan &plan, int floor, int idea);
 bool arrangeFloor(Plan &plan, int floor, int alternative);
 bool swapSpaces(Plan &plan, int a, int b);
 void connectNearest(Plan &plan, int id);
-
-enum GroundUse { GardenAndParking, ParkingOnly, GardenOnly, LivingRooms };
-
-struct HomeOptions {
-    GroundUse ground;
-    int bedrooms;
-    bool dining, office, balcony, mirrored;
-};
 
 bool designHome(const Plan &source, HomeOptions options, Plan &result);

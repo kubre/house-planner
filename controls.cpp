@@ -106,8 +106,25 @@ void resumeSession() {
     unlink(path);
 }
 
-static void commit(const Plan &before) {
+static void commit(const Plan &before, bool replacing=false) {
     if (!memcmp(&before,&app.plan,sizeof(Plan))) return;
+    Plan &plan=app.plan;
+    if (!replacing && plan.mode!=Manual) {
+        bool siteChanged=memcmp(&before.plot,&plan.plot,sizeof(Plot));
+        if (plan.mode==FitToLand && (siteChanged || before.mode==KeepPositions)) {
+            Plan fitted;
+            if (designHome(plan,plan.requirements,fitted)) {
+                plan=fitted;
+                if (app.level>=plan.floors) app.level=plan.floors-1;
+                if (plan.floors!=before.floors) notify(plan.floors>before.floors ?
+                    "Added a floor to fit your rooms." : "Your rooms now fit on fewer floors.");
+            } else notify("Some rooms may be too small. Try another shape or leave less space outside.",true);
+        } else if (!siteChanged && (plan.floors!=before.floors || plan.count!=before.count ||
+                   plan.linkCount!=before.linkCount || memcmp(plan.spaces,before.spaces,sizeof(Space)*plan.count) ||
+                   memcmp(plan.links,before.links,sizeof(Link)*plan.linkCount))) {
+            plan.mode=Manual;
+        }
+    }
     updateConnections(app.plan);
     app.kept=false;
     if (undoCount==historyLimit) {
@@ -166,7 +183,7 @@ void openDesign(const Plan &plan) {
     app.level=app.selected=app.lastAdded=app.linkSource=0;
     app.dimensions=app.hand=app.matchGaps=app.below=false;
     app.offset={};app.scroll=0;app.zoom=1;
-    commit(before);
+    commit(before,true);
 }
 
 static double fieldValue(Field field) {
@@ -339,6 +356,7 @@ static void suggest(Action action, int value) {
     HomeOptions &o=app.options;
     if (action==HouseIdeas) {
         cancelEdit();
+        if (app.plan.mode!=Manual) o=app.plan.requirements;
         app.menu=HouseIdeas;
     }
     if (action==GroundChoice) o.ground=(GroundUse)value;
@@ -405,6 +423,9 @@ void execute(Action action, int value) {
             if (value>=Front && value<=Right && app.step!=Margins) execute(OpenSpaceTab);
             edit((Field)value); return;
         case SetFeet: case SetMetres: plan.metric = action==SetMetres; break;
+        case FitToPlot:
+            if (plan.mode!=Manual) plan.mode=plan.mode==FitToLand ? KeepPositions : FitToLand;
+            break;
         case PlotTab: case SpacesTab: case OpenSpaceTab:
             if (action==SpacesTab && app.step==Rooms) {execute(CloseSelection);return;}
             app.step=action==SpacesTab ? Rooms : action==OpenSpaceTab ? Margins : Land;

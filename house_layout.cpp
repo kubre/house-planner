@@ -220,6 +220,7 @@ bool designHome(const Plan &source, HomeOptions options, Plan &result) {
             if (found && score>=best) continue;
             Plan next={};
             next.metric=source.metric;next.plot=source.plot;next.nextId=1;
+            next.mode=FitToLand;next.requirements=options;
             next.floors=1+outdoors+(upstairs>0);
             snprintf(next.name,sizeof(next.name),"%s",source.name);
             int previous=0;

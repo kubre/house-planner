@@ -347,7 +347,8 @@ void drawPanel(double x, double y, double w, double h) {
     card(panel,19);
     bool next=app.step!=Rooms || app.selected || app.anchored;
     bool ideas=app.step!=Rooms && !app.plan.count;
-    double bottomY=bottom(panel)-(ideas ? 126 : next ? 85 : 12);
+    bool flexible=app.step!=Rooms && app.plan.mode!=Manual;
+    double bottomY=bottom(panel)-(ideas || flexible ? 126 : next ? 85 : 12);
     Rect body={x+1,y+10,w-2,bottomY-y-10};
     double top=body.y+15-app.scroll;
     int start=app.targetCount;
@@ -376,6 +377,10 @@ void drawPanel(double x, double y, double w, double h) {
         const char *name=app.step==Land ? "Set open space" : app.step==Margins ? (ideas ? "Place rooms myself" : "Edit rooms") : app.anchored || app.replacing || app.dividing ? "Cancel" : "Done";
         if (app.replacing || app.dividing) action=Dismiss;
         Rect r={x+21,bottomY+17,w-42,48};
+        if (flexible) {
+            checkbox(r.x+3,bottomY+28,r.w-6,app.plan.mode==FitToLand,"Fit rooms automatically",FitToPlot);
+            r.y+=40;
+        }
         if (ideas) {
             button(r,HouseIdeas,0,HomeIcon,"See house ideas",false,true);
             button({x+21,bottomY+71,w-42,39},action,0,NoIcon,name,false,false,true);
