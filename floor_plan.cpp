@@ -213,26 +213,26 @@ void drawFloorContents(const Plan &plan, int level, bool preview) {
     for (int i=0;i<count;++i) {
         const Space &s=plan.spaces[visible[i]];
         Rect r=screenRect(s.bounds);
-        if (app.exporting || preview) {
+        if (app.exporting || (preview && app.menu!=HouseIdeas)) {
             if (!app.exporting && !app.menu && !app.hand && app.drag==NoDrag &&
                 contains(r,app.mouse) && !landHandle(app.mouse)) border(inset(r,2),pine,2);
             spaceLabel(s);
             continue;
         }
-        if (s.id==app.selected || s.id==app.linkSource) {
+        if (s.id==(preview ? app.ideaSelected : app.selected) || s.id==app.linkSource) {
             border(r,pine,3.3);
-            if (!app.linkSource && !app.swapSource) {
+            if (!preview && !app.linkSource && !app.swapSource) {
                 for (int j=0;j<9;++j) {
                     if (j==4 || (r.w<38 && j%3==1) || (r.h<38 && j/3==1)) continue;
                     Rect handle={r.x+(j%3)*r.w*.5-4,r.y+(j/3)*r.h*.5-4,8,8};
                     fill(handle,paper,2); border(handle,pine,1.8,2);
                 }
             }
-        } else if (s.id==app.lastAdded) border(inset(r,1),pine,2.7);
-        else if (contains(r,app.mouse) && !app.hand && app.drag==NoDrag && !app.confirmation && app.placing==kindCount) border(inset(r,2),pine,2);
+        } else if (!preview && s.id==app.lastAdded) border(inset(r,1),pine,2.7);
+        else if (contains(r,app.mouse) && (preview || !app.hand) && app.drag==NoDrag && !app.confirmation && app.placing==kindCount) border(inset(r,2),pine,2);
         spaceLabel(s);
     }
-    if (app.exporting || preview) return;
+    if (app.exporting || (preview && app.menu!=HouseIdeas)) return;
     if (app.drag==Move && app.dropTarget) {
         int index=findSpace(plan,app.dropTarget);
         if (index<0) return;
@@ -248,7 +248,7 @@ void drawFloorContents(const Plan &plan, int level, bool preview) {
         return;
     }
     if (app.drag==Resize && app.moved && !app.blocked) {
-        int index=findSpace(plan,app.selected);
+        int index=findSpace(plan,preview ? app.ideaSelected : app.selected);
         if (index<0) return;
         Rect r=plan.spaces[index].bounds;
         char size[96];
@@ -258,7 +258,7 @@ void drawFloorContents(const Plan &plan, int level, bool preview) {
         fill({x-70,y-17,140,34},pine,8);
         label(size,x,y,13,paper,true,.5,130);
     }
-    if (app.hasPreview || (app.moved && ((app.blocked && (app.drag==Move || app.drag==Resize)) || app.drag==Place))) {
+    if (!preview && (app.hasPreview || (app.moved && ((app.blocked && (app.drag==Move || app.drag==Resize)) || app.drag==Place)))) {
         Rect g=screenRect(app.ghost);
         Color c=app.blocked ? warning : pine;
         Kind placing=app.drag==FromPalette ? (Kind)app.handle : app.placing;

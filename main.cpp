@@ -24,6 +24,13 @@ static SDL_SystemCursor cursorType() {
     if (t.action) return SDL_SYSTEM_CURSOR_POINTER;
     if (app.model && contains(app.view.canvas,app.mouse) && (!app.menu || app.menu==HouseIdeas))
         return modelSpace(app.mouse) ? SDL_SYSTEM_CURSOR_POINTER : SDL_SYSTEM_CURSOR_MOVE;
+    if (app.menu==HouseIdeas && app.ideaValid && contains(app.view.canvas,app.mouse)) {
+        Wall wall=sharedWall(app.mouse);
+        if (wall.first) return wall.edge<4 ? SDL_SYSTEM_CURSOR_EW_RESIZE : SDL_SYSTEM_CURSOR_NS_RESIZE;
+        if (app.drag==Resize) return app.handle<4 ? SDL_SYSTEM_CURSOR_EW_RESIZE : SDL_SYSTEM_CURSOR_NS_RESIZE;
+        if (app.ideaSwap) return SDL_SYSTEM_CURSOR_CROSSHAIR;
+        if (spaceAt(app.mouse)) return SDL_SYSTEM_CURSOR_POINTER;
+    }
     if (app.menu || app.confirmation || !contains(app.view.canvas,app.mouse)) return SDL_SYSTEM_CURSOR_DEFAULT;
     if (app.hand) return SDL_SYSTEM_CURSOR_MOVE;
     if (app.placing!=kindCount || app.linkSource || app.swapSource) return SDL_SYSTEM_CURSOR_CROSSHAIR;
@@ -136,8 +143,16 @@ static void keyboard(SDL_KeyboardEvent event) {
     bool command=event.mod & (SDL_KMOD_GUI|SDL_KMOD_CTRL);
     if (command && code==SDLK_Q) { running=false; return; }
     if (code==SDLK_ESCAPE) {
-        if (app.model && !app.menu && app.drag==NoDrag) execute(ShowPlan);
+        if (app.model && (!app.menu || app.menu==HouseIdeas) && app.drag==NoDrag) execute(ShowPlan);
+        else if (app.menu==HouseIdeas && app.drag==NoDrag && app.ideaSelected) execute(CloseSelection);
         else cancelEdit();
+        return;
+    }
+    if (app.menu==HouseIdeas && app.drag==NoDrag) {
+        if (command && code==SDLK_Z) execute(event.mod & SDL_KMOD_SHIFT ? Redo : Undo);
+        else if (command && code==SDLK_Y) execute(Redo);
+        else if (code==SDLK_M && app.ideaValid) execute(app.model ? ShowPlan : ShowModel);
+        else if (code==SDLK_R && app.ideaSelected && !command) execute(Rotate);
         return;
     }
     if (app.menu) return;

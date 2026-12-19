@@ -5,9 +5,36 @@
 Editor app;
 Plan proposedHome;
 static constexpr int historyLimit = 80;
-static Plan history[historyLimit];
-static int historyStart;
-int undoCount, redoCount;
+struct History {
+    int start, undo, redo;
+    Plan entries[historyLimit];
+};
+static History history, drafts;
+
+static History &currentHistory() { return app.menu==HouseIdeas ? drafts : history; }
+
+bool canUndo() { return currentHistory().undo>0; }
+bool canRedo() { return currentHistory().redo>0; }
+
+static void remember(History &log, const Plan &before) {
+    if (log.undo==historyLimit) {
+        log.start=(log.start+1)%historyLimit;
+        --log.undo;
+    }
+    log.entries[(log.start+log.undo++)%historyLimit]=before;
+    log.redo=0;
+}
+
+static bool recall(History &log, Plan &plan, bool redo) {
+    if (redo ? !log.redo : !log.undo) return false;
+    int index=(log.start+log.undo-(redo ? 0 : 1))%historyLimit;
+    Plan old=plan;
+    plan=log.entries[index];
+    log.entries[index]=old;
+    log.undo+=redo ? 1 : -1;
+    log.redo+=redo ? -1 : 1;
+    return true;
+}
 
 const char *levelName(int level) {
     static const char *names[] = {"Ground", "First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh"};
@@ -44,7 +71,7 @@ void notify(const char *message, bool error) {
 
 void initialize(bool load) {
     app = {};
-    historyStart=undoCount=redoCount=0;
+    history.start=history.undo=history.redo=0;
     app.grid = app.furniture = app.sharedWalls = true;
     app.zoom = 1;
     app.modelZoom=1;
@@ -74,8 +101,8 @@ bool saveSession() {
     if (!file) return false;
     fprintf(file,"%d %d %d %d %d %d %d %.12g %.12g %.12g %d %d\n",
         app.level,app.selected,(int)app.step,app.grid,app.furniture,app.below,app.sharedWalls,
-        app.zoom,app.offset.x,app.offset.y,undoCount,redoCount);
-    for (int i=0;i<undoCount+redoCount;++i) writePlan(file,history[(historyStart+i)%historyLimit]);
+        app.zoom,app.offset.x,app.offset.y,history.undo,history.redo);
+    for (int i=0;i<history.undo+history.redo;++i) writePlan(file,history.entries[(history.start+i)%historyLimit]);
     HomeOptions o=app.options;
     fprintf(file,"Ideas %d %d %d %d %d %d %d\n",(int)o.ground,o.bedrooms,o.dining,o.office,o.balcony,o.mirrored,app.kept);
     fprintf(file,"View %d %d %.14g %.14g %.14g %.14g %.14g\n",app.model && !app.menu,app.showAll,
@@ -98,8 +125,8 @@ void resumeSession() {
         app.sharedWalls=shared; app.zoom=zoom; app.offset={x,y};
         if (findSpace(app.plan,selected)>=0) app.selected=selected;
         bool valid=true;
-        for (int i=0;i<undo+redo;++i) if (!readPlan(file,history[i])) {valid=false;break;}
-        if (valid) {undoCount=undo; redoCount=redo;}
+        for (int i=0;i<undo+redo;++i) if (!readPlan(file,history.entries[i])) {valid=false;break;}
+        if (valid) {history.undo=undo; history.redo=redo;}
         int ground,bedrooms,dining,office,balcony,mirror,kept;
         if (valid && fscanf(file," Ideas %d %d %d %d %d %d %d",&ground,&bedrooms,&dining,&office,&balcony,&mirror,&kept)==7 &&
             ground>=GardenAndParking && ground<=LivingRooms && bedrooms>=0 && bedrooms<=4) {
@@ -141,24 +168,13 @@ static void commit(const Plan &before, bool replacing=false) {
     }
     updateConnections(app.plan);
     app.kept=false;
-    if (undoCount==historyLimit) {
-        historyStart = (historyStart+1)%historyLimit;
-        --undoCount;
-    }
-    history[(historyStart+undoCount++)%historyLimit] = before;
-    redoCount = 0;
+    remember(history,before);
     app.dirty = true;
     autosave();
 }
 
 static void restore(bool redo) {
-    if ((redo && !redoCount) || (!redo && !undoCount)) return;
-    int index = (historyStart + undoCount - (redo ? 0 : 1))%historyLimit;
-    Plan old = app.plan;
-    app.plan = history[index];
-    history[index] = old;
-    undoCount += redo ? 1 : -1;
-    redoCount += redo ? -1 : 1;
+    if (!recall(history,app.plan,redo)) return;
     if (app.level>=app.plan.floors) app.level = app.plan.floors-1;
     app.selected = app.linkSource = 0;
     app.kept=false;
@@ -173,7 +189,13 @@ static void restore(bool redo) {
 }
 
 void cancelEdit() {
-    if (app.drag!=NoDrag && app.drag!=Pan && app.drag!=Orbit) app.plan = app.before;
+    if (app.menu==HouseIdeas && (app.drag==Move || app.drag==Resize)) {
+        proposedHome=app.before;
+        app.drag=NoDrag;
+        app.wall={};app.blocked=false;app.dropTarget=0;app.dirty=true;
+        return;
+    }
+    if (app.drag!=NoDrag && app.drag!=Pan && app.drag!=Orbit && app.menu!=HouseIdeas) app.plan = app.before;
     if (app.menu==HouseIdeas) app.model=false;
     app.drag = NoDrag;
     app.placing = kindCount;
@@ -370,7 +392,8 @@ static bool scaleRoom(Plan &plan, const Plan &before, int index, int direction) 
         double x=i==2 ? 0 : dx, y=i==1 ? 0 : dy;
         for (int corner=0;corner<4;++corner) {
             Rect larger={r.x-(corner&1 ? x : 0),r.y-(corner&2 ? y : 0),r.w+x,r.h+y};
-            if (editBounds(plan,before,index,larger,app.sharedWalls) || editBounds(plan,before,index,larger,false)) return true;
+            if (editBounds(plan,before,index,larger,app.menu==HouseIdeas || app.sharedWalls) ||
+                (app.menu!=HouseIdeas && editBounds(plan,before,index,larger,false))) return true;
         }
     }
     return false;
@@ -378,11 +401,34 @@ static bool scaleRoom(Plan &plan, const Plan &before, int index, int direction) 
 
 static void suggest(Action action, int value) {
     HomeOptions &o=app.options;
+    app.ideaSelected=0;
+    app.ideaSwap=false;
+    app.wall={};
     if (action==HouseIdeas || action==StartHome) {
         cancelEdit();
         if (action==StartHome) o={(GroundUse)value,1,false,false,false,false};
         else if (app.plan.mode!=Manual) o=app.plan.requirements;
         app.menu=HouseIdeas;
+        drafts.start=drafts.undo=drafts.redo=0;
+    } else {
+        if (app.ideaValid && ((action==GroundChoice && value==o.ground) ||
+            (action==BedroomChoice && value==o.bedrooms))) {
+            app.ideaLevel=action==GroundChoice ? 0 : proposedHome.floors-1;
+            return;
+        }
+        remember(drafts,proposedHome);
+        if (action==FlipHome && app.ideaValid) {
+            Rect site=layout(proposedHome.plot);
+            for (int i=0;i<proposedHome.count;++i) {
+                Rect &r=proposedHome.spaces[i].bounds;
+                r.x=site.x+right(site)-right(r);
+            }
+            o.mirrored=!o.mirrored;
+            proposedHome.requirements=o;
+            if (proposedHome.mode!=Manual)
+                for (int i=0;i<proposedHome.floors;++i) orientFurniture(proposedHome,i);
+            return;
+        }
     }
     if (action==GroundChoice) o.ground=(GroundUse)value;
     if (action==BedroomChoice) o.bedrooms=value;
@@ -391,7 +437,6 @@ static void suggest(Action action, int value) {
         if (value==Office) o.office=!o.office;
         if (value==Balcony) o.balcony=!o.balcony;
     }
-    if (action==FlipHome) o.mirrored=!o.mirrored;
     if (action==SimpleHome) o={LivingRooms,1,false,false,false,false};
     app.ideaValid=designHome(app.plan,o,proposedHome);
     if (!app.ideaValid && (action==HouseIdeas || action==SimpleHome)) {
@@ -402,11 +447,74 @@ static void suggest(Action action, int value) {
             app.ideaValid=designHome(app.plan,o,proposedHome);
         }
     }
-    if (!app.ideaValid) return;
+    if (!app.ideaValid) {
+        proposedHome={};
+        proposedHome.requirements=o;
+        return;
+    }
     if (action==GroundChoice || action==StartHome) app.ideaLevel=0;
     else if (action==BedroomChoice && o.bedrooms) app.ideaLevel=proposedHome.floors-1;
     else if (action!=FlipHome) app.ideaLevel=o.ground!=LivingRooms;
     if (app.ideaLevel>=proposedHome.floors) app.ideaLevel=0;
+}
+
+static void rotateContents(Space &space) {
+    int old=furnitureTurns(space.kind,space.bounds,space.turns);
+    space.turns=furnitureTurns(space.kind,space.bounds,(old+1)%4);
+}
+
+static void saveTrialEdit(const Plan &before) {
+    if (!memcmp(&before,&proposedHome,sizeof(Plan))) return;
+    remember(drafts,before);
+    proposedHome.mode=Manual;
+    updateConnections(proposedHome);
+}
+
+static void previewAction(Action action, int value) {
+    if (action==Cancel) {cancelEdit();return;}
+    if (action==Undo || action==Redo) {
+        if (!recall(drafts,proposedHome,action==Redo)) return;
+        app.options=proposedHome.requirements;
+        app.ideaValid=proposedHome.floors>0;
+        if (app.ideaLevel>=proposedHome.floors) app.ideaLevel=0;
+        app.ideaSelected=0;app.ideaSwap=false;
+        return;
+    }
+    if (!app.ideaValid) return;
+    if (action==PreviewFloor && value>=0 && value<proposedHome.floors) {
+        app.ideaLevel=value;
+        app.ideaSelected=0;app.ideaSwap=false;
+    }
+    if (action==UseHome) {
+        if (app.plan.count && !app.kept && saveDirectory[0] && !keepDesign()) {
+            notify("Could not keep your current plan. It is unchanged.",true);
+            return;
+        }
+        openDesign(proposedHome);
+        app.level=app.ideaLevel;
+        app.selected=app.ideaSelected;
+        return;
+    }
+    int index=findSpace(proposedHome,app.ideaSelected);
+    if (index<0) return;
+    if (action==CloseSelection) {app.ideaSelected=0;app.ideaSwap=false;return;}
+    if (action==Swap) {app.ideaSwap=!app.ideaSwap;return;}
+    if (action!=Rotate && action!=ChangeSize && action!=PickSpace) return;
+    Space &s=proposedHome.spaces[index];
+    Plan before=proposedHome;
+    if (action==Rotate) rotateContents(s);
+    if (action==ChangeSize && !scaleRoom(proposedHome,before,index,value)) {
+        notify("This room has reached the edge. Try dragging a wall.",true);
+        return;
+    }
+    if (action==PickSpace) {
+        if (s.id!=value && !swapSpaces(proposedHome,s.id,value)) {
+            notify("Keep the stairs aligned and leave space for a car.",true);
+            return;
+        }
+        app.ideaSwap=false;
+    }
+    saveTrialEdit(before);
 }
 
 void execute(Action action, int value) {
@@ -445,16 +553,7 @@ void execute(Action action, int value) {
         return;
     }
     if (app.menu==HouseIdeas) {
-        if (action==Cancel) cancelEdit();
-        if (action==PreviewFloor && value>=0 && value<proposedHome.floors) app.ideaLevel=value;
-        if (action==UseHome && app.ideaValid) {
-            if (plan.count && !app.kept && saveDirectory[0] && !keepDesign()) {
-                notify("Could not keep your current plan. It is unchanged.",true);
-                return;
-            }
-            openDesign(proposedHome);
-            app.level=app.ideaLevel;
-        }
+        previewAction(action,value);
         return;
     }
     int index = findSpace(plan,app.selected);
@@ -682,11 +781,7 @@ void execute(Action action, int value) {
             if (index>=0) removeSpace(plan,app.selected);
             app.replacing=false;app.scroll=0;app.selected=app.linkSource=0; break;
         case Rotate:
-            if (index>=0) {
-                Space &s=plan.spaces[index];
-                int old=furnitureTurns(s.kind,s.bounds,s.turns);
-                s.turns=furnitureTurns(s.kind,s.bounds,(old+1)%4);
-            }
+            if (index>=0) rotateContents(plan.spaces[index]);
             break;
         case StartLink: app.linkSource=app.linkSource ? 0 : app.selected; break;
         case RemoveLink: toggleLink(plan,app.selected,value); break;
@@ -772,9 +867,10 @@ static void snapToWalls(Rect &r, int id, int handle) {
     double x = handle&2 ? right(r) : r.x, y = handle&8 ? bottom(r) : r.y;
     double threshold = fmin(7/app.view.scale,1.25);
     double dx=threshold, dy=threshold;
-    const Plan &reference=app.drag==Resize ? app.before : app.plan;
+    const Plan &reference=app.drag==Resize || app.menu==HouseIdeas ? app.before : app.plan;
+    int level=app.menu==HouseIdeas ? app.ideaLevel : app.level;
     for (int i=-1;i<reference.count;++i) {
-        if (i>=0 && (reference.spaces[i].id==id || reference.spaces[i].floor!=app.level)) continue;
+        if (i>=0 && (reference.spaces[i].id==id || reference.spaces[i].floor!=level)) continue;
         Rect other = i<0 ? envelope(reference.plot) : reference.spaces[i].bounds;
         alignEdge(x,handle ? 0 : r.w,other.x,right(other),dx);
         alignEdge(y,handle ? 0 : r.h,other.y,bottom(other),dy);
@@ -812,25 +908,32 @@ void previewPlacement() {
     app.hasPreview=true;
 }
 
-static int spaceAt(Point mouse) {
+int spaceAt(Point mouse) {
+    bool preview=app.menu==HouseIdeas;
+    const Plan &plan=preview ? proposedHome : app.plan;
+    int level=preview ? app.ideaLevel : app.level;
     Point p = world(mouse,app.view);
-    for (int i=app.plan.count-1;i>=0;--i) {
-        const Space &s = app.plan.spaces[i];
-        if (s.floor==app.level && contains(s.bounds,p)) return s.id;
+    for (int i=plan.count-1;i>=0;--i) {
+        const Space &s = plan.spaces[i];
+        if (s.floor==level && contains(s.bounds,p)) return s.id;
     }
     return 0;
 }
 
 Wall sharedWall(Point mouse) {
-    if (app.step!=Rooms || app.hand || app.menu || app.confirmation || app.drag!=NoDrag ||
+    bool preview=app.menu==HouseIdeas;
+    if ((preview ? app.ideaSwap || !app.ideaValid : app.step!=Rooms || app.hand || app.menu) ||
+        app.confirmation || app.drag!=NoDrag ||
         app.placing!=kindCount || app.linkSource || app.swapSource || app.dividing || app.replacing ||
         !contains(app.view.canvas,mouse)) return {};
     Point p=world(mouse,app.view);
+    const Plan &plan=preview ? proposedHome : app.plan;
+    int level=preview ? app.ideaLevel : app.level;
     double distance=7/app.view.scale;
     int left=-1,rightSide=-1,top=-1,base=-1;
-    for (int i=0;i<app.plan.count;++i) {
-        const Space &s=app.plan.spaces[i];
-        if (s.floor!=app.level) continue;
+    for (int i=0;i<plan.count;++i) {
+        const Space &s=plan.spaces[i];
+        if (s.floor!=level) continue;
         Rect r=s.bounds;
         if (p.y>r.y+distance*.5 && p.y<bottom(r)-distance*.5) {
             if (fabs(p.x-right(r))<distance) left=i;
@@ -844,12 +947,12 @@ Wall sharedWall(Point mouse) {
     for (int k=0;k<2;++k) {
         int i=k ? top : left,j=k ? base : rightSide;
         if (i<0 || j<0 || i==j) continue;
-        const Space &a=app.plan.spaces[i],&b=app.plan.spaces[j];
+        const Space &a=plan.spaces[i],&b=plan.spaces[j];
         Rect first=a.bounds,second=b.bounds;
         if (fabs(k ? bottom(first)-second.y : right(first)-second.x)>epsilon) continue;
         Point start={fmax(first.x,second.x),fmax(first.y,second.y)};
         Point end={fmin(right(first),right(second)),fmin(bottom(first),bottom(second))};
-        if (app.selected==b.id) return {b.id,a.id,k ? 4 : 1,start,end};
+        if ((preview ? app.ideaSelected : app.selected)==b.id) return {b.id,a.id,k ? 4 : 1,start,end};
         return {a.id,b.id,k ? 8 : 2,start,end};
     }
     return {};
@@ -877,7 +980,22 @@ void press(Point p, int button) {
         app.drag=button==1 ? Orbit : Pan;
         return;
     }
-    if (app.menu==HouseIdeas) return;
+    if (app.menu==HouseIdeas) {
+        if (!app.ideaValid || !contains(app.view.canvas,p) || button!=1) return;
+        int id=spaceAt(p);
+        if (app.ideaSwap && id) {execute(PickSpace,id);return;}
+        app.messageUntil=0;
+        app.wall=sharedWall(p);
+        app.ideaSelected=app.wall.first ? app.wall.first : id;
+        app.ideaSwap=false;
+        if (!app.ideaSelected) return;
+        app.start=p;app.initialView=app.view;
+        app.before=proposedHome;app.moved=app.blocked=false;
+        app.dropTarget=0;
+        app.handle=app.wall.edge;
+        app.drag=app.wall.first ? Resize : Move;
+        return;
+    }
     if (app.confirmation || app.menu) { cancelEdit(); return; }
     if (!contains(app.view.canvas,p)) return;
     app.start=p;
@@ -1009,7 +1127,11 @@ void move(Point p) {
         app.blocked=!fits(app.plan,app.level,app.ghost);
         return;
     }
-    int index=findSpace(app.plan,app.selected);
+    bool preview=app.menu==HouseIdeas;
+    Plan &plan=preview ? proposedHome : app.plan;
+    int selected=preview ? app.ideaSelected : app.selected;
+    int level=preview ? app.ideaLevel : app.level;
+    int index=findSpace(plan,selected);
     if (index<0) return;
     Rect r=app.before.spaces[index].bounds;
     if (app.drag==Move) { r.x=snap(r.x+dx); r.y=snap(r.y+dy); }
@@ -1019,18 +1141,18 @@ void move(Point p) {
         if (app.handle&4) {double y=fmin(bottom(r)-1,snap(r.y+dy)); r.h+=r.y-y; r.y=y;}
         if (app.handle&8) r.h=fmax(1,snap(r.h+dy));
     }
-    snapToWalls(r,app.selected,app.drag==Resize ? app.handle : 0);
+    snapToWalls(r,selected,app.drag==Resize ? app.handle : 0);
     app.ghost=r;
-    app.blocked=!editBounds(app.plan,app.before,index,r,app.drag==Resize && app.sharedWalls);
-    if (app.blocked && app.drag==Resize && app.sharedWalls && !app.wall.first)
-        app.blocked=!editBounds(app.plan,app.before,index,r,false);
+    app.blocked=(preview && app.drag==Move) || !editBounds(plan,app.before,index,r,app.drag==Resize && (preview || app.sharedWalls));
+    if (app.blocked && !preview && app.drag==Resize && app.sharedWalls && !app.wall.first)
+        app.blocked=!editBounds(plan,app.before,index,r,false);
     if (app.drag==Move) {
         app.dropTarget=0;
         if (app.blocked && app.before.spaces[index].kind!=Stairs) {
             Point cursor=world(p,app.view);
             for (int i=0;i<app.before.count;++i) {
                 const Space &other=app.before.spaces[i];
-                if (other.floor!=app.level || i==index || other.kind==Stairs) continue;
+                if (other.floor!=level || i==index || other.kind==Stairs) continue;
                 Rect bounds=other.bounds;
                 if (contains(inset(bounds,.14*fmin(bounds.w,bounds.h)),cursor)) {
                     app.dropTarget=other.id;
@@ -1081,6 +1203,13 @@ void release(Point p) {
             }
         }
         app.dirty=true;
+        return;
+    }
+    if (app.menu==HouseIdeas) {
+        if (app.drag==Move && app.dropTarget) execute(PickSpace,app.dropTarget);
+        else if (app.drag==Resize && app.moved) saveTrialEdit(app.before);
+        app.dropTarget=0;app.wall={};app.drag=NoDrag;
+        app.blocked=false;app.dirty=true;
         return;
     }
     if (app.drag==FromPalette) {

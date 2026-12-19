@@ -90,8 +90,8 @@ struct Editor {
     bool openRequested;
     Action confirmation;
     HomeOptions options;
-    int ideaLevel;
-    bool ideaValid;
+    int ideaLevel, ideaSelected;
+    bool ideaValid, ideaSwap;
     double azimuth,elevation,modelZoom;
     Point modelOffset,initialAngle;
     bool showAll;
@@ -99,7 +99,8 @@ struct Editor {
 
 extern Editor app;
 extern Plan proposedHome;
-extern int undoCount, redoCount;
+bool canUndo();
+bool canRedo();
 extern char saveDirectory[1024];
 const char *levelName(int level);
 const char *lengthUnit();
@@ -131,6 +132,7 @@ void move(Point p);
 void release(Point p);
 int resizeHandle(Rect rect, Point p);
 Wall sharedWall(Point mouse);
+int spaceAt(Point mouse);
 void previewPlacement();
 void zoomAt(Point p, double factor);
 void setInput(const char *text);
