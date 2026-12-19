@@ -63,6 +63,12 @@ struct Wall {
     Point start, end;
 };
 
+struct StairTrip {
+    int lower,upper,direction;
+    double elapsed;
+    bool climbing;
+};
+
 struct WalkView {
     bool active, map, turning, moved, approaching;
     bool follow;
@@ -74,6 +80,7 @@ struct WalkView {
     double mapScale;
     Point mapOrigin;
     unsigned long long pressed;
+    StairTrip trip;
     Records<Rect> obstacles;
     Records<Point> route;
 };

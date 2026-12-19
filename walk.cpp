@@ -95,9 +95,27 @@ static bool standingPoint(const Space &s,Point &place,Point &aim) {
     return true;
 }
 
+static Point onStair(const Space &s,double x,double y) {
+    Rect location=turnBounds(s.bounds,{x,y,0,0},roomTurn(s));
+    return {location.x,location.y};
+}
+
+static Point landingPoint(const Space &s,bool above) {
+    StairRun run=stairRun(s);
+    double y=above && !run.folded ? (run.farY+insideWall)*.5 : (run.nearY+run.depth-insideWall)*.5;
+    double x=above && run.folded ? run.width*.75 : run.flight*.5;
+    return onStair(s,x,y);
+}
+
 static bool visitRoom(const Space &s) {
     Point target,place;
-    if (!standingPoint(s,place,target)) return false;
+    bool descending=s.kind==Stairs && linkedFlight(walkPlan(),s,1)<0 && linkedFlight(walkPlan(),s,-1)>=0;
+    if (s.kind==Stairs) {
+        StairRun run=stairRun(s);
+        place=landingPoint(s,descending);
+        target=onStair(s,descending && run.folded ? run.width*.75 : run.flight*.5,
+                       descending && !run.folded ? run.nearY : run.farY);
+    } else if (!standingPoint(s,place,target)) return false;
     WalkView &view=app.walk;
     view.level=s.floor;view.room=s.id;
     view.height=storeyHeight*s.floor+.205;
@@ -105,9 +123,10 @@ static bool visitRoom(const Space &s) {
     view.yaw=atan2(target.x-place.x,place.y-target.y);
     view.bearing=view.yaw;view.motion=0;view.stride=0;
     view.tilt=.68;view.zoom=1;
-    view.pitch=s.kind==Stairs ? .11 : s.kind==Bath ? -atan2(3.3,hypot(target.x-place.x,target.y-place.y)) :
+    view.pitch=s.kind==Stairs ? (descending ? -.86 : -.18) : s.kind==Bath ? -atan2(3.3,hypot(target.x-place.x,target.y-place.y)) :
                s.kind==Bedroom ? -.35 : -.21;
     view.approaching=false;
+    view.trip={};
     prepareWalk(walkPlan());
     return true;
 }
@@ -184,14 +203,125 @@ static bool travel(double dx, double dy) {
     return moved;
 }
 
+static void faceDoorway(const Plan &plan,const Space &room) {
+    WalkView &view=app.walk;
+    double best=-1;
+    Point aim={};
+    for (int i=0;i<plan.links.count;++i) {
+        Link link=plan.links[i];
+        if (link.a!=room.id && link.b!=room.id) continue;
+        int index=findSpace(plan,link.a==room.id ? link.b : link.a);
+        if (index<0 || plan.spaces[index].floor!=room.floor) continue;
+        const Space &other=plan.spaces[index];
+        Opening door=opening(room,other);
+        if (door.width<.1) continue;
+        double priority=other.kind==Hall || other.kind==Passage ? 3 : deck(other.kind) ? 2 : 1;
+        if (priority<=best) continue;
+        best=priority;aim=door.center;
+    }
+    if (best<0 && !room.floor) {
+        Opening door;
+        if (frontEntry(plan,door)==room.id) {best=0;aim=door.center;}
+    }
+    if (best>=0) view.yaw=atan2(aim.x-view.position.x,view.position.y-aim.y);
+    view.pitch=-.16;
+    view.bearing=view.yaw;
+}
+
+static double turnTowards(double angle,double target,double amount) {
+    double delta=remainder(target-angle,2*pi);
+    return angle+limit(delta,-amount,amount);
+}
+
+static bool climbStairs(double seconds) {
+    WalkView &view=app.walk;
+    StairTrip &trip=view.trip;
+    const Plan &plan=walkPlan();
+    const Space &lower=plan.spaces[trip.lower],&upper=plan.spaces[trip.upper];
+    StairRun run=stairRun(lower);
+    double flightTime=run.risers*.31;
+    double turnTime=run.folded ? fmax(.86,run.flight*.32) : 0;
+    double duration=run.folded ? 2*flightTime+turnTime : flightTime;
+    int direction=trip.direction;
+    if (!trip.climbing) {
+        trip.climbing=true;
+        trip.elapsed=direction>0 ? 0 : duration;
+        view.stride=0;
+    }
+    trip.elapsed=limit(trip.elapsed+seconds*direction,0,duration);
+    double t=trip.elapsed,angle=0;
+    double x=run.flight*.5,y=0,height=0;
+    double start=(run.nearY+run.depth-insideWall)*.5;
+    double end=run.folded ? run.farY-.16 : (run.farY+insideWall)*.5;
+    double rise=run.risers*run.rise;
+    if (!run.folded || t<flightTime || t>=flightTime+turnTime) {
+        bool returning=run.folded && t>=flightTime+turnTime;
+        double part=(returning ? duration-t : t)/flightTime;
+        double steps=part*run.risers;
+        double tread=run.tread;
+        double travel=run.nearY-(steps-.5)*tread;
+        if (steps<1) travel=start+(run.nearY-.5*tread-start)*steps;
+        if (steps>run.risers-1) travel=end+(run.farY+tread*.5-end)*(run.risers-steps);
+        y=travel;
+        height=rise*part;
+        if (returning) {x=run.width-x;height=storeyHeight-height;angle=pi;}
+    } else {
+        double f=(t-flightTime)/turnTime;
+        double radius=fmax(.12,fmin(run.flight*.5,end-insideWall-personRadius-.04));
+        x=run.flight-run.flight*.5*cos(pi*f);
+        y=end-radius*sin(pi*f);
+        height=rise;
+        angle=atan2(run.flight*.5*sin(pi*f),radius*cos(pi*f));
+    }
+    double facing=angle+roomTurn(lower)*pi*.5+(direction<0 ? pi : 0);
+    view.bearing=facing;
+    if (!view.follow && !view.turning) {
+        view.yaw=turnTowards(view.yaw,facing,seconds*4.8);
+        view.pitch=turnTowards(view.pitch,direction>0 ? -.21 : -.83,seconds*2.7);
+    }
+    view.position=onStair(lower,x,y);
+    view.height=lower.floor*storeyHeight+.205+height;
+    view.motion=1;
+    view.stride=fmod(view.stride+seconds*pi/.31,2*pi);
+    app.dirty=true;
+    if (direction>0 ? t>=duration : t<=0) {
+        const Space &arrival=direction>0 ? upper : lower;
+        view.level=arrival.floor;view.room=arrival.id;
+        view.trip={};
+        view.motion=0;
+        prepareWalk(plan);
+        faceDoorway(plan,arrival);
+        return false;
+    }
+    return true;
+}
+
+static void takeStairs(int index,int direction) {
+    WalkView &view=app.walk;
+    const Plan &plan=walkPlan();
+    int start=linkedFlight(plan,plan.spaces[index],-direction);
+    if (start<0) return;
+    int lower=direction>0 ? start : index,upper=direction>0 ? index : start;
+    Point approach=landingPoint(plan.spaces[lower],direction<0);
+    walkToPoint(approach);
+    if (!view.approaching || hypot(view.destination.x-approach.x,view.destination.y-approach.y)>.1) {
+        view.approaching=false;
+        notify("No path to the landing. Use the floor list to visit.",true);
+        return;
+    }
+    view.trip={lower,upper,direction,0,false};
+}
+
 bool advanceWalk(double seconds, double forward, double across, double turn) {
     WalkView &view=app.walk;
     if (!view.active) return false;
+    if (view.trip.climbing) return climbStairs(seconds);
     if (view.held==1) turn-=1;
     if (view.held==2) forward+=1;
     if (view.held==3) forward-=1;
     if (view.held==4) turn+=1;
     if (forward || across || turn) view.approaching=false;
+    if (!view.approaching) view.trip={};
     double previous=view.stride;
     if (view.approaching) {
         double remaining=seconds*5.1;
@@ -202,10 +332,13 @@ bool advanceWalk(double seconds, double forward, double across, double turn) {
             if (distance<=epsilon) {--view.route.count;continue;}
             double step=fmin(remaining,distance);
             if (!travel(dx*step/distance,dy*step/distance)) {view.route.count=0;break;}
+            if (!view.follow && view.trip.direction) view.yaw=turnTowards(view.yaw,view.bearing,step*.89);
             remaining-=step;
             if (hypot(goal.x-view.position.x,goal.y-view.position.y)<epsilon) --view.route.count;
         }
         view.approaching=view.route.count>0;
+        if (!view.approaching && view.trip.direction && hypot(view.destination.x-view.position.x,view.destination.y-view.position.y)<.05)
+            return climbStairs(seconds);
         app.dirty=true;
     } else if (forward || across || turn) {
         view.yaw+=turn*seconds*1.85;
@@ -224,15 +357,18 @@ bool advanceWalk(double seconds, double forward, double across, double turn) {
 
 int connectingStair(const Plan &plan, int direction) {
     const WalkView &view=app.walk;
+    if (view.trip.climbing) return -1;
+    int best=-1;
+    double nearest=1e30;
     for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
         if (s.kind!=Stairs || s.floor!=view.level) continue;
-        for (int j=0;j<plan.spaces.count;++j) {
-            const Space &t=plan.spaces[j];
-            if (t.floor==s.floor+direction && matchingStairs(s,t) && linked(plan,s.id,t.id)) return j;
-        }
+        int other=linkedFlight(plan,s,direction);
+        if (other<0) continue;
+        double distance=distanceTo(s.bounds,view.position);
+        if (distance<nearest) {best=other;nearest=distance;}
     }
-    return -1;
+    return best;
 }
 
 void walkCommand(Action action, int value) {
@@ -247,18 +383,12 @@ void walkCommand(Action action, int value) {
     if (action==VisitFloor) startWalk(value);
     if (action==WalkCamera) {
         view.follow=!view.follow;
-        view.motion=0;
-        view.bearing=view.yaw;
+        if (!view.trip.climbing) {view.motion=0;view.bearing=view.yaw;}
     }
     if (action==TakeStairs) {
         const Plan &plan=walkPlan();
         int index=connectingStair(plan,value);
-        if (index>=0) {
-            visitRoom(plan.spaces[index]);
-            view.yaw+=pi;
-            view.bearing=view.yaw;
-            view.pitch=-.12;
-        }
+        if (index>=0) takeStairs(index,value);
     }
     if (action==WalkMap) view.map=!view.map;
     if (action==WalkControl) {view.pressed=now();view.held=value;}
@@ -303,7 +433,22 @@ void releaseWalk(Point p) {
     view.held=0;
     if (!view.turning) return;
     lookAround(p);view.turning=false;
-    if (view.moved) return;
+    if (view.moved || view.trip.climbing) return;
+    int index=findSpace(walkPlan(),modelSpace(p));
+    if (index>=0 && walkPlan().spaces[index].kind==Stairs) {
+        const Space &s=walkPlan().spaces[index];
+        int up=linkedFlight(walkPlan(),s,1),down=linkedFlight(walkPlan(),s,-1);
+        if (up>=0 || down>=0) {
+            Point spot=view.follow ? walkingFloorPoint(p,view.level ? .015 : .205) : walkingTarget(p);
+            Point local=localPoint(s.bounds,spot,roomTurn(s));
+            StairRun run=stairRun(s);
+            if (local.y<run.nearY) {
+                bool ascend=down<0 || (up>=0 && local.x<run.flight);
+                takeStairs(ascend ? up : down,ascend ? 1 : -1);
+                return;
+            }
+        }
+    }
     if (view.follow) {
         walkToPoint(walkingFloorPoint(p,view.level ? .015 : .205));
         return;

@@ -1,5 +1,5 @@
 #include "planner.h"
-#include "fittings.h"
+#include "model.h"
 
 struct Gap {
     double start,end;
@@ -51,7 +51,15 @@ void prepareWalk(const Plan &plan) {
         const Space &room=plan.spaces[i];
         if (room.floor!=view.level) continue;
         if (enclosed(room.kind) || deck(room.kind)) wallObstacles(plan,room,room.id==entry ? &door : nullptr);
-        if (room.kind==Stairs || !(app.furniture || app.room.id)) continue;
+        if (room.kind==Stairs) {
+            if (linkedFlight(plan,room,1)>=0 || linkedFlight(plan,room,-1)>=0) {
+                StairRun run=stairRun(room);
+                double end=run.folded ? 0 : run.farY;
+                view.obstacles.append()=turnBounds(room.bounds,{0,end,run.width,run.nearY-end},roomTurn(room));
+            }
+            continue;
+        }
+        if (!(app.furniture || app.room.id)) continue;
         Fittings items=roomFittings(room);
         int turn=roomTurn(room);
         for (int j=0;j<items.count;++j) {
@@ -186,6 +194,7 @@ static bool findRoute(Point goal,bool rounded) {
 void walkToPoint(Point place) {
     WalkView &view=app.walk;
     view.route.count=0;
+    view.trip={};
     view.approaching=false;
     app.dirty=true;
     if (!walkable(place)) {

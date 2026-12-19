@@ -548,7 +548,7 @@ bool addFloor(Plan &plan, int source, bool copy) {
         if (!lower) {
             for (int j=0;j<plan.spaces.count;++j) {
                 const Space &candidate=plan.spaces[j];
-                if (matchingStairs(created,candidate)) {lower=candidate.id;break;}
+                if (matchingStairs(created,candidate)) {lower=candidate.id;created.turns=candidate.turns;break;}
             }
         }
         if (lower && !toggleLink(next,lower,created.id)) return false;
@@ -634,10 +634,12 @@ bool stairConnection(const Plan &plan, int lower) {
 static bool addStairPair(Plan &plan, int lower, Rect r, bool outdoorEntry, int first=0, int second=0) {
     if (plan.spaces.count+(!first)+(!second)>spaceLimit || plan.links.count==linkLimit) return false;
     if ((!first && !fits(plan,lower,r)) || (!second && !fits(plan,lower+1,r))) return false;
+    int existing=first ? first : second;
+    int turn=existing ? plan.spaces[findSpace(plan,existing)].turns : 0;
     if (!first) {
         Space &stairs=plan.spaces.append();
         first=plan.nextId;
-        stairs={first,lower,Stairs,r,0,{}};
+        stairs={first,lower,Stairs,r,turn,{}};
         if (outdoorEntry && !streetAccess(plan)) {
             --plan.spaces.count;
             return false;
@@ -646,7 +648,7 @@ static bool addStairPair(Plan &plan, int lower, Rect r, bool outdoorEntry, int f
     }
     if (!second) {
         second=plan.nextId++;
-        plan.spaces.append()={second,lower+1,Stairs,r,0,{}};
+        plan.spaces.append()={second,lower+1,Stairs,r,turn,{}};
     }
     if (!linked(plan,first,second)) toggleLink(plan,first,second);
     connectNearest(plan,first);

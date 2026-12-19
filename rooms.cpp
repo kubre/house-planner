@@ -57,7 +57,27 @@ void roomDetails(const Space &room, bool upward) {
     double w=turn%2 ? room.bounds.h : room.bounds.w;
     double d=turn%2 ? room.bounds.w : room.bounds.h;
     if (!enclosed(room.kind)) return;
-    if (room.kind==Stairs && upward) return;
+    if (room.kind==Stairs && upward) {
+        Color paint=wallPaint(room);
+        if (stairRun(w,d).folded) {
+            double width=fmin(4.4,w-.94),left=(w-width)*.5;
+            block(left,.162,7.8,width,.082,5.62,0x76533e);
+            int count=(int)ceil(width/.168);
+            for (int i=0;i<count;++i)
+                block(left+i*width/count,.217,7.8,width/count-.039,.096,5.62,timber);
+            block(w*.5-.055,.308,8.46,.11,.11,3.87,frame);
+            block(w*.5-.03,.413,8.56,.06,.074,3.66,0xffedc2);
+            for (int i=-1;i<=1;i+=2) {
+                block(w*.5+i*.52-.055,.308,9.12,.11,.11,2.55,frame);
+                block(w*.5+i*.52-.03,.413,9.2,.06,.074,2.39,0xffedc2);
+            }
+        }
+        for (int i=0;i<2;++i) {
+            block(i ? w-.146 : 0,0,ceiling,.146,d,storeyHeight-ceiling,paint);
+            block(0,i ? d-.146 : 0,ceiling,w,.146,storeyHeight-ceiling,paint);
+        }
+        return;
+    }
     block(0,0,ceiling,w,d,.17,0xffffff);
     double lamps=w>16 ? 3 : w>9 ? 2 : 1;
     int rows=d>16 ? 3 : d>9 ? 2 : 1;

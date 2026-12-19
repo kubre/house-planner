@@ -25,6 +25,8 @@ struct Scene {
     double x,y,z,u,v;
     bool perspective;
     bool following;
+    bool shaft;
+    Vertex aperture[4];
     double eyeX,eyeY;
 };
 
@@ -71,6 +73,17 @@ static void raster(Vertex a, Vertex b, Vertex c, Color color, double dim) {
                                 b.x+(line-b.y)*(c.x-b.x)/(c.y-b.y);
         int first=(int)fmax(0,ceil(fmin(left,other)-.5));
         int last=(int)fmin(scene.width,ceil(fmax(left,other)-.5));
+        if (scene.shaft) {
+            double low=scene.width,high=0;
+            for (int i=0;i<4;++i) {
+                Vertex p=scene.aperture[i],q=scene.aperture[(i+1)%4];
+                if ((p.y>line)==(q.y>line)) continue;
+                double v=p.x+(line-p.y)*(q.x-p.x)/(q.y-p.y);
+                low=fmin(low,v);high=fmax(high,v);
+            }
+            if (low>first+.5) first=(int)ceil(low-.5);
+            if (high<last-.5) last=(int)ceil(high-.5);
+        }
         if (first>=last) continue;
         unsigned *out=scene.image+y*scene.stride;
         Sample *row=scene.samples+y*scene.width;
@@ -486,8 +499,26 @@ static bool stairModel(const Plan &plan,const Space &s,double z) {
     modelOrigin(s.bounds,roomTurn(s),z);
     bool up=linkedFlight(plan,s,1)>=0;
     bool down=linkedFlight(plan,s,-1)>=0;
-    if (down) drawStairFlight(stairRun(s),false,true);
-    if (up || (!down && !scene.perspective)) drawStairFlight(stairRun(s),true,false);
+    StairRun run=stairRun(s);
+    if (down) {
+        if (!scene.perspective) {
+            scene.shaft=true;
+            double w=run.width,d=run.depth;
+            scene.aperture[0]=projected(0,0,0);
+            scene.aperture[1]=projected(w,0,0);
+            scene.aperture[2]=projected(w,d,0);
+            scene.aperture[3]=projected(0,d,0);
+            block(0,0,-storeyHeight-.12,w,d,.12,0xafa08d);
+            for (int i=0;i<2;++i) {
+                block(i ? w-.08 : 0,0,-storeyHeight,.08,d,storeyHeight,0xbdb3a8);
+                block(0,i ? d-.08 : 0,-storeyHeight,w,.08,storeyHeight,0xc7bcac);
+            }
+        }
+        drawStairFlight(run,false);
+        scene.shaft=false;
+        drawStairLanding(run,!up);
+    }
+    if (up || (!down && !scene.perspective)) drawStairFlight(run,true);
     return up;
 }
 
@@ -878,15 +909,16 @@ static void followPerson(const Plan &plan,const WalkView &view,Rect frame,cairo_
     scene.perspective=false;
     scene.sine=-sin(view.yaw);scene.cosine=cos(view.yaw);
     scene.rise=sin(view.tilt);scene.run=cos(view.tilt);
-    double z=view.level ? .015 : .205;
+    int level=view.trip.climbing ? plan.spaces[view.trip.lower].floor : view.level;
+    double z=(level ? .015 : .205)+view.height-(level*storeyHeight+.205);
     scene.centerX=view.position.x;scene.centerY=view.position.y;
     scene.centerZ=z+personHeight*.51;
     scene.scale=fmin(scene.width/13.6,scene.height/12.4)*view.zoom;
     scene.offsetX=scene.width*.5;scene.offsetY=scene.height*.545;
     fill(frame,0xe7efec);
     cairo_surface_flush(out);
-    if (!view.level) plotBase(plan,true);
-    drawLevel(plan,view.level,0);
+    if (!level) plotBase(plan,true);
+    drawLevel(plan,level,0);
     scene.space=view.room;
     destinationMark(view,z);
     scene.x=view.position.x;scene.y=view.position.y;scene.z=z+.023;
@@ -894,6 +926,28 @@ static void followPerson(const Plan &plan,const WalkView &view,Rect frame,cairo_
     drawPerson(view.stride,view.motion);
     scene.following=false;
     cairo_surface_mark_dirty_rectangle(out,scene.left,scene.top,scene.width,scene.height);
+}
+
+static void eyeLevel(const Plan &plan,int level) {
+    double base=storeyHeight*level+.19;
+    Opening door={};
+    int entry=level ? 0 : frontEntry(plan,door);
+    for (int i=0;i<plan.spaces.count;++i) {
+        const Space &s=plan.spaces[i];
+        if (s.floor!=level) continue;
+        scene.space=s.id;
+        if (s.kind!=Stairs || linkedFlight(plan,s,-1)<0) floorSurface(s,level ? base : 0,level>0);
+    }
+    for (int i=0;i<plan.spaces.count;++i) {
+        const Space &s=plan.spaces[i];
+        if (s.floor!=level) continue;
+        scene.space=s.id;
+        walls(plan,s,base+.015,s.id==entry ? &door : nullptr);
+        modelOrigin(s.bounds,roomTurn(s),base+.015);
+        bool up=s.kind==Stairs && stairModel(plan,s,base+.015);
+        roomDetails(s,up);
+        if (s.kind!=Stairs && (app.furniture || app.room.id)) furnishModel(s,base+.015);
+    }
 }
 
 bool drawInteriorView(const Plan &plan, Rect frame) {
@@ -919,28 +973,19 @@ bool drawInteriorView(const Plan &plan, Rect frame) {
     cairo_surface_flush(out);
     landscape(plan);
     plotBase(plan,true);
-    double base=storeyHeight*view.level+.19;
-    Opening door={};
-    int entry=view.level ? 0 : frontEntry(plan,door);
-    for (int i=0;i<plan.spaces.count;++i) {
-        const Space &s=plan.spaces[i];
-        if (s.floor!=view.level) continue;
-        scene.space=s.id;
-        if (s.kind!=Stairs || linkedFlight(plan,s,-1)<0) floorSurface(s,view.level ? base : 0,view.level>0);
+    int current=findSpace(plan,view.room);
+    if (view.trip.climbing) {
+        eyeLevel(plan,plan.spaces[view.trip.lower].floor);
+        eyeLevel(plan,plan.spaces[view.trip.upper].floor);
+    } else {
+        eyeLevel(plan,view.level);
+        if (current>=0 && plan.spaces[current].kind==Stairs) {
+            const Space &s=plan.spaces[current];
+            if (linkedFlight(plan,s,-1)>=0) eyeLevel(plan,view.level-1);
+            if (linkedFlight(plan,s,1)>=0) eyeLevel(plan,view.level+1);
+        }
     }
-    for (int i=0;i<plan.spaces.count;++i) {
-        const Space &s=plan.spaces[i];
-        if (s.floor!=view.level) continue;
-        scene.space=s.id;
-        walls(plan,s,base+.015,s.id==entry ? &door : nullptr);
-        int turn=roomTurn(s);
-        modelOrigin(s.bounds,turn,base+.015);
-        bool up=s.kind==Stairs && stairModel(plan,s,base+.015);
-        roomDetails(s,up);
-        if (s.kind!=Stairs && (app.furniture || app.room.id))
-            furnishModel(s,base+.015);
-    }
-    destinationMark(view,base+.015);
+    destinationMark(view,view.height);
     cairo_surface_mark_dirty_rectangle(out,scene.left,scene.top,scene.width,scene.height);
     return true;
 }

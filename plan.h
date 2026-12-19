@@ -204,6 +204,7 @@ bool addFloor(Plan &plan, int source, bool copy);
 int addRoofTerrace(Plan &plan);
 bool needsFloorControls(const Plan &plan);
 bool stairConnection(const Plan &plan, int lower);
+int linkedFlight(const Plan &plan,const Space &stairs,int direction);
 bool alignStairs(Plan &plan, int lower);
 void removeFloor(Plan &plan, int floor);
 void removeSpace(Plan &plan, int id);

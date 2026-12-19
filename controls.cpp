@@ -997,9 +997,18 @@ static void suggest(Action action, int value, bool sampled=false) {
     prepareLayouts();
 }
 
-static void rotateContents(Space &space) {
+static void rotateContents(Space &space,Plan *plan=nullptr) {
     int old=roomTurn(space);
     space.turns=furnitureTurns(space.kind,space.bounds,(old+1)%4,space.decor.layout);
+    if (!plan || space.kind!=Stairs) return;
+    for (int direction=-1;direction<=1;direction+=2) {
+        int index=linkedFlight(*plan,space,direction);
+        while (index>=0) {
+            Space &next=plan->spaces[index];
+            next.turns=space.turns;
+            index=linkedFlight(*plan,next,direction);
+        }
+    }
 }
 
 static void checkTrial() {
@@ -1236,7 +1245,7 @@ static void previewAction(Action action, int value, bool sampled) {
     if (action!=Rotate && action!=ChangeSize && action!=PickSpace) return;
     Space &s=proposedHome.spaces[index];
     Plan before=proposedHome;
-    if (action==Rotate) rotateContents(s);
+    if (action==Rotate) rotateContents(s,&proposedHome);
     if (action==ChangeSize) {
         if (sampled) proposedHome=app.before;
         else if (!scaleRoom(proposedHome,before,index,value,true)) {
@@ -1987,7 +1996,7 @@ void execute(Action action, int value) {
             if (index>=0) removeSpace(plan,app.selected);
             app.replacing=false;app.scroll=0;app.selected=app.linkSource=0; break;
         case Rotate:
-            if (index>=0) rotateContents(plan.spaces[index]);
+            if (index>=0) rotateContents(plan.spaces[index],&plan);
             break;
         case StartLink: app.linkSource=app.linkSource ? 0 : app.selected; break;
         case RemoveLink: toggleLink(plan,app.selected,value); break;

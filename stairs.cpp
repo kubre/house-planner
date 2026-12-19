@@ -37,24 +37,23 @@ static void balustrade(double x,double from,double to,double z,const StairRun &s
     for (int i=1;i<=2;++i) rod(x,from,z+i*.93,x,to,z+h+i*.93,.024,steel);
 }
 
-void drawStairFlight(StairRun s,bool ascending,bool landing) {
+void drawStairLanding(StairRun s,bool guard) {
+    double w=s.width,y=s.folded ? s.nearY : 0,len=s.folded ? s.depth-y : s.farY;
+    block(0,y,-.54,w,len,.54,lining);
+    block(.01,y,0,w-.02,len,.026,0xead7bc);
+    if (!s.folded || !guard) return;
+    block(.15,y-.04,0,.075,.09,3,steel);
+    block(.13,y-.11,2.97,s.flight-.105,.15,.12,oak);
+    int count=(int)ceil(s.flight/.47);
+    for (int i=1;i<=count;++i) block(.15+(s.flight-.18)*i/count,y-.067,0,.04,.05,3,steel);
+}
+
+void drawStairFlight(StairRun s,bool ascending) {
     double z=ascending ? 0 : -storeyHeight;
-    double w=s.width,d=s.depth;
+    double w=s.width;
     double left=insideWall,right=s.folded ? s.flight-.055 : w-insideWall;
     double start=s.nearY,end=s.farY;
     double half=s.risers*s.rise;
-    if (landing) {
-        double y=s.folded ? start : 0,len=s.folded ? d-start : end;
-        block(0,y,z+storeyHeight-.54,w,len,.54,lining);
-        block(.01,y,z+storeyHeight,w-.02,len,.026,0xead7bc);
-        if (s.folded) {
-            block(.15,start-.04,z+storeyHeight,.075,.09,3,steel);
-            block(.13,start-.11,z+storeyHeight+2.97,s.flight-.105,.15,.12,oak);
-            int count=(int)ceil(s.flight/.47);
-            for (int i=1;i<=count;++i)
-                block(.15+(s.flight-.18)*i/count,start-.067,z+storeyHeight,.04,.05,3,steel);
-        }
-    }
     if (s.folded) {
         block(.14,.14,z+half-.38,w-.28,end-.12,.36,lining);
         block(.14,.14,z+half-.048,w-.28,end-.065,.07,nosing);
