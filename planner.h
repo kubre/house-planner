@@ -34,11 +34,11 @@ enum Action {
     RoomInside, EditWalkRoom, EditWindows, WindowSide, ChooseWindow, ChooseCover, WindowPosition, WindowWidth,
     DoorPosition, DoorWidth, DoorForm, DoorHandle, ChooseRoomStyle, MatchRoomStyle, RestoreRoomStyle,
     ChooseInterior, InteriorFloor, ChooseSink, ChooseStorage, ChooseOven, ChooseFridge, ChooseShower, ChooseTub, ChooseSpray,
-    DecorSide, ChooseWallFinish, ChooseWallArt, ChooseLamp, SetLighting
+    DecorSide, ChooseWallFinish, ChooseWallArt, ChooseLamp, SetLighting, SaveView
 };
 
 enum Step { Land, Rooms, Margins };
-enum FileType { NoFile, Picture, Document, Editable, ModelImage };
+enum FileType { NoFile, Picture, Document, Editable, ModelImage, ViewImage };
 enum LayoutChange { SameLayout, StairsAdded, ChangedLayout };
 enum ModelView { FloorCutaway, FloorStack, HouseExterior, StreetView };
 inline bool exteriorView(ModelView view) {return view==HouseExterior || view==StreetView;}

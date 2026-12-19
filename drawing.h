@@ -24,7 +24,8 @@ enum Icon {
     NoIcon, PlotIcon, SpacesIcon, ArrowIcon, HandIcon, AddIcon, MinusIcon, FitIcon,
     UndoIcon, RedoIcon, ExportIcon, FloorIcon, CheckIcon, LockIcon, CloseIcon,
     TrashIcon, RotateIcon, LinkIcon, GridIcon, CubeIcon, PencilIcon, CopyIcon,
-    ChevronIcon, MoreIcon, SaveIcon, EyeIcon, NorthIcon, HomeIcon, FileIcon, LandIcon, MarginIcon, StairIcon, RoadIcon, SunIcon, DuskIcon, MoonIcon, RulerIcon
+    ChevronIcon, MoreIcon, SaveIcon, EyeIcon, NorthIcon, HomeIcon, FileIcon, LandIcon, MarginIcon, StairIcon, RoadIcon, SunIcon, DuskIcon, MoonIcon, RulerIcon,
+    CameraIcon
 };
 
 void color(Color c, double opacity = 1);

@@ -596,6 +596,7 @@ static void walkTools(double width,double height) {
     commandButton({width-75,5,68,39},ExitWalk,CloseIcon,"Exit",false,true);
     tile({9,58,99,41},WalkCamera,0,view.follow ? "Eyes" : "Person",view.follow,view.follow ? EyeIcon : CubeIcon);
     lightButton({9,104,99,41});
+    tile({114,104,44,41},SaveView,0,nullptr,false,CameraIcon);
     if (index>=0 && plan.spaces[index].kind!=Stairs && !view.trip.climbing)
         tile({height<380 ? 113. : 9.,height<380 ? 58. : 150.,105,41},EditWalkRoom,0,"Edit room",false,PencilIcon);
     if (view.map) {
@@ -624,7 +625,7 @@ static void walkTools(double width,double height) {
         label("Drag here to look",midX(hint),midY(hint),13,paper,true,.5);
     }
     if (app.messageUntil>now()) {
-        fill({9,105,width-18,39},warning,4,.96);
+        fill({9,105,width-18,39},app.error ? warning : graphite,4,.96);
         label(app.message,width*.5,124,13,paper,true,.5,width-32);
     }
 }

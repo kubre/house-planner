@@ -598,6 +598,7 @@ void drawWalk(double width, double height) {
     }
     commandBar(width,"Walk");
     lightButton({14,frame.y+14,92,34});
+    button({112,frame.y+14,89,34},SaveView,0,CameraIcon,"Photo",false,false,true,"Save this view without controls (P)");
     int room=findSpace(plan,view.room);
     if (room>=0 && plan.spaces[room].kind!=Stairs && !view.trip.climbing)
         button({14,frame.y+55,111,36},EditWalkRoom,0,PencilIcon,"Edit room",false,false,true);
@@ -620,7 +621,7 @@ void drawWalk(double width, double height) {
     }
     if (app.messageUntil>now()) {
         double length=fmin(width-46,textWidth(app.message,13,true)+28);
-        fill({midX(frame)-length*.5,frame.y+13,length,36},warning,4,.95);
+        fill({midX(frame)-length*.5,frame.y+13,length,36},app.error ? warning : graphite,4,.95);
         label(app.message,midX(frame),frame.y+31,13,paper,true,.5,length-13);
     }
     fill({0,height-48,width,48},graphite);

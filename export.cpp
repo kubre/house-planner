@@ -115,8 +115,17 @@ static cairo_status_t writeBytes(void *file, const unsigned char *data, unsigned
 bool writeDrawing(FILE *file, FileType type) {
     if (type==Editable) return writePlan(file,app.plan);
     bool pdf=type==Document;
+    bool photo=type==ViewImage;
+    Rect frame=app.view.canvas;
+    int width=3000,height=2120;
+    if (photo) {
+        if (frame.w<1 || frame.h<1 || (!app.walk.active && (!app.room.id || app.room.flat))) return false;
+        double scale=fmin(1920/fmax(frame.w,frame.h),sqrt(2073600/area(frame)));
+        width=(int)round(frame.w*scale);
+        height=(int)round(frame.h*scale);
+    }
     cairo_surface_t *out=pdf ? cairo_pdf_surface_create_for_stream(writeBytes,file,pageWidthMillimetres*pointsPerMillimetre,297*pointsPerMillimetre) :
-                              cairo_image_surface_create(CAIRO_FORMAT_ARGB32,3000,2120);
+                              cairo_image_surface_create(CAIRO_FORMAT_ARGB32,width,height);
     if (pdf) {
         cairo_pdf_surface_set_metadata(out,CAIRO_PDF_METADATA_TITLE,app.plan.name);
         cairo_pdf_surface_set_metadata(out,CAIRO_PDF_METADATA_CREATOR,"House Planner");
@@ -124,7 +133,8 @@ bool writeDrawing(FILE *file, FileType type) {
     cairo_t *previous=pen;
     pen=cairo_create(out);
     double factor=pdf ? pageWidthMillimetres*pointsPerMillimetre/1500 : 2;
-    cairo_scale(pen,factor,factor);
+    if (photo) cairo_scale(pen,width/frame.w,height/frame.h);
+    else cairo_scale(pen,factor,factor);
     cairo_set_line_cap(pen,CAIRO_LINE_CAP_ROUND);
     cairo_set_line_join(pen,CAIRO_LINE_JOIN_ROUND);
     View view=app.view;
@@ -136,7 +146,15 @@ bool writeDrawing(FILE *file, FileType type) {
     app.exporting=type;
     int pages=pdf ? app.plan.floors : 1;
     bool drawn=true;
-    if (type==ModelImage) {
+    if (photo) {
+        const Plan &plan=walkPlan();
+        app.view.canvas={0,0,frame.w,frame.h};
+        if (app.walk.active || app.room.inside) drawn=interiorScene(plan,app.view.canvas,app.walk);
+        else {
+            int room=findSpace(plan,app.room.id);
+            drawn=room>=0 && drawModel(plan,plan.spaces[room].floor,FloorCutaway);
+        }
+    } else if (type==ModelImage) {
         double zoom=app.modelZoom;
         Point offset=app.modelOffset;
         app.modelZoom=1;app.modelOffset={};

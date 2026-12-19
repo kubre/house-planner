@@ -225,6 +225,13 @@ void icon(Icon type, double x, double y, Color c, double size) {
         case ExportIcon:
             segment(12,3,12,15); segment(7,8,12,3); segment(17,8,12,3);
             segment(4,14,4,20); segment(4,20,20,20); segment(20,14,20,20); break;
+        case CameraIcon: {
+            Point body[]={{2,7},{7,7},{9,4},{15,4},{17,7},{22,7},{22,20},{2,20}};
+            poly(body,8,c,w);
+            ring(12,13,4,c,w);
+            circle(19,10,.95,c);
+            break;
+        }
         case FloorIcon: {
             Point points[] = {{2,8},{12,3},{22,8},{12,13}};
             poly(points,4,c,w); segment(2,12,12,17); segment(12,17,22,12);

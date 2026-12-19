@@ -144,11 +144,11 @@ static void exportFile(FileType type) {
     time_t stamp=time(nullptr);
     for (int i=0;i<60;++i) {
         strftime(date,sizeof(date),"%Y-%m-%d %H-%M-%S",localtime(&stamp));
-        const char *detail=type==ModelImage ? "3D" : type==Picture ? levelName(app.level) : "all floors";
+        const char *detail=type==ViewImage ? "photo" : type==ModelImage ? "3D" : type==Picture ? levelName(app.level) : "all floors";
         snprintf(path,sizeof(path),"%s/House plan %s %s.%s",folder,detail,date,extension);
         if (access(path,F_OK)==0) {++stamp;continue;}
         if (!exportDrawing(path,type)) notify("Could not write the file to Downloads.",true);
-        else notify(type==ModelImage ? "3D image saved to Downloads." : type==Picture ? "Floor image saved to Downloads." :
+        else notify(type==ViewImage ? "Photo saved to Downloads." : type==ModelImage ? "3D image saved to Downloads." : type==Picture ? "Floor image saved to Downloads." :
             type==Document ? "PDF with all floors saved to Downloads." : "Editable plan saved to Downloads. Open it from My plans.");
         return;
     }
@@ -169,6 +169,10 @@ static void keyboard(SDL_KeyboardEvent event) {
     if (app.floorPicker) {
         if (code==SDLK_ESCAPE) execute(CloseFloors);
         if (code==SDLK_PAGEUP || code==SDLK_PAGEDOWN) execute(FloorPage,app.floorPage+(code==SDLK_PAGEUP ? 1 : -1));
+        return;
+    }
+    if (code==SDLK_P && !event.repeat && !app.field && (app.walk.active || (app.room.id && !app.room.flat))) {
+        execute(SaveView);
         return;
     }
     if (app.walk.active) {

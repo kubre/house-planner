@@ -2154,6 +2154,10 @@ static void extendBuilding(Action action) {
 void execute(Action action, int value) {
     if (app.ruler.active || action==Measure) {measureAction(action);return;}
     if ((app.floorPicker || action==BrowseFloors) && handleFloorPicker(action,value)) return;
+    if (action==SaveView) {
+        if (app.walk.active || (app.room.id && !app.room.flat)) app.exporting=ViewImage;
+        return;
+    }
     if (action==ChangeLight) {
         app.light=(LightMode)((app.light+1)%lightCount);
         app.dirty=true;

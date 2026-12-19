@@ -1169,10 +1169,14 @@ void drawRoomEditor(double width,double height) {
     else drawModel(plan,s.floor,FloorCutaway);
     if (app.touch) {
         fill({side,0,rightWidth,header},graphite);
-        roomTitle({side+4,3,rightWidth-187,header-6},s);
+        roomTitle({side+4,3,rightWidth-231,header-6},s);
     } else {
         commandBar(width,"Interiors");
-        roomTitle({side+5,5,rightWidth-213,36},s);
+        roomTitle({side+5,5,rightWidth-279,36},s);
+    }
+    if (!app.room.flat) {
+        double w=app.touch ? 42 : 86;
+        commandButton({width-180-w,3,w,header-6},SaveView,CameraIcon,app.touch ? nullptr : "Photo",false,false,"Save this view without controls (P)");
     }
     commandButton({width-177,3,42,header-6},canUndo() ? Undo : None,UndoIcon,nullptr);
     commandButton({width-134,3,42,header-6},canRedo() ? Redo : None,RedoIcon,nullptr);

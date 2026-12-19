@@ -676,7 +676,7 @@ static void drawLevel(const Plan &plan, int level, double z, int focus=0) {
         WallFittings mounts=walls(plan,s,floorHeight,s.id==entry ? &door : nullptr);
         if (s.kind==Stairs) {stairModel(plan,s,floorHeight);continue;}
         if (!focus && !app.furniture) continue;
-        scene.editing=focus!=0;
+        scene.editing=focus!=0 && !app.exporting;
         if (scene.editing) scene.editingZone=scene.space;
         furnishModel(s,floorHeight,mounts);
         scene.editing=false;
@@ -1093,7 +1093,7 @@ static void streetCamera(Rect view,const Plan &plan,double roofLine) {
 bool drawModel(const Plan &plan, int level, ModelView mode, bool miniature) {
     bool all=mode!=FloorCutaway;
     bool exterior=exteriorView(mode);
-    int focus=!all && !miniature && !app.exporting ? app.room.id : 0;
+    int focus=!all && !miniature && (!app.exporting || app.exporting==ViewImage) ? app.room.id : 0;
     cairo_surface_t *out=cairo_get_target(pen);
     Rect view=miniature ? Rect{0,0,(double)cairo_image_surface_get_width(out),(double)cairo_image_surface_get_height(out)} : app.view.canvas;
     if (!prepareScene(out,view)) return false;
@@ -1145,7 +1145,7 @@ bool drawModel(const Plan &plan, int level, ModelView mode, bool miniature) {
     double step=exterior ? storeyHeight : all ? fmax(12,recession*scene.rise/scene.run*.84+5.5) : 0;
     double stack=step*highest;
     double vertical=(recession+4)*scene.rise+(stack+(exterior ? 13+roofHeight : 8))*scene.run;
-    bool touch=app.touch && !app.exporting;
+    bool touch=app.touch && (!app.exporting || app.exporting==ViewImage);
     scene.scale=miniature ? fmin((view.w-16)/(span+3),(view.h-18)/vertical) :
                             fmin((view.w-(touch ? 24 : 86))*sx/(span+5),(view.h-(touch ? 32 : exterior && !app.exporting ? 221 : 177))*sy/vertical)*app.modelZoom;
     if (focus) {
@@ -1229,7 +1229,7 @@ Point walkingTarget(Point click) {
 }
 
 static void destinationMark(const WalkView &view,double z) {
-    if (!view.approaching) return;
+    if (!view.approaching || app.exporting) return;
     modelOrigin({},0,z+.047);
     Point p=view.destination;
     ovalRim(p.x,p.y,0,.41,.41,.13,.016,0xf9faf5);
