@@ -2036,11 +2036,14 @@ void move(Point p) {
     }
     snapToWalls(r,selected,app.drag==Resize ? app.handle : 0);
     app.ghost=r;
-    app.blocked=(preview && app.drag==Move) || !editBounds(plan,app.before,index,r,app.drag==Resize && (preview || app.sharedWalls));
+    app.blocked=!editBounds(plan,app.before,index,r,app.drag==Resize && (preview || app.sharedWalls));
     if (app.blocked && !preview && app.drag==Resize && app.sharedWalls && !app.wall.first)
         app.blocked=!editBounds(plan,app.before,index,r,false);
     if (app.drag==Move) {
         app.dropTarget=0;
+        if (preview && app.blocked) {
+            for (int i=0;i<plan.count;++i) plan.spaces[i].bounds=app.before.spaces[i].bounds;
+        }
         if (app.blocked && app.before.spaces[index].kind!=Stairs) {
             Point cursor=world(p,app.view);
             for (int i=0;i<app.before.count;++i) {
@@ -2121,10 +2124,17 @@ void release(Point p) {
             if (app.blocked) notify("Stopped at the last distance that fits.",true);
         } else if (app.drag==Move && !app.moved) execute(ChangeKind);
         else if (app.drag==Move && app.dropTarget) execute(PickSpace,app.dropTarget);
-        else if (app.drag==Resize && app.moved) saveTrialEdit(app.before);
+        else if (app.drag==Move && app.blocked) notify("Move it to an open spot or onto another room to swap.",true);
+        else if (app.drag==Move) {
+            int index=findSpace(proposedHome,app.ideaSelected);
+            if (index>=0 && memcmp(&proposedHome.spaces[index].bounds,&app.before.spaces[index].bounds,sizeof(Rect))) {
+                connectNearest(proposedHome,app.ideaSelected);
+                saveTrialEdit(app.before);
+            }
+        } else if (app.drag==Resize && app.moved) saveTrialEdit(app.before);
         else if (app.drag==Pan && !app.moved) {
             Point at=world(p,app.view);
-            if (!app.ideaSelected && !app.trialLand && onPlot(proposedHome.plot,at,true) &&
+            if (!app.trialLand && !app.ideaSwap && onPlot(proposedHome.plot,at,true) &&
                 placeAt(proposedHome,app.ideaLevel,Custom,at).w) {
                 execute(AddSpace);
                 app.anchor=at;app.anchored=true;

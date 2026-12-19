@@ -1004,7 +1004,9 @@ static void trialRoomPanel(Rect r, const Space *room) {
     bool upper=!room && app.ideaLevel>0;
     double step=fmin(76,(bottom(r)-y-61)/(upper ? 5 : 6));
     int cell=0;
-    const Kind order[]={Bedroom,Office,Hall,Kitchen,Bath,Dining,Balcony,Utility,Garden,Parking,Passage,Custom};
+    const Kind ground[]={Garden,Parking,Hall,Kitchen,Bedroom,Office,Bath,Dining,Balcony,Utility,Passage,Custom};
+    const Kind residential[]={Bedroom,Office,Hall,Kitchen,Bath,Dining,Balcony,Utility,Garden,Parking,Passage,Custom};
+    const auto &order=app.ideaLevel ? residential : ground;
     for (Kind kind:order) {
         if (upper && (kind==Garden || kind==Parking)) continue;
         Rect item={x+(cell%2)*(w+10)*.5,y+(cell/2)*step,(w-10)*.5,step-6};

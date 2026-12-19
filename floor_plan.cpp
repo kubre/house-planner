@@ -220,6 +220,14 @@ void drawFloorContents(const Plan &plan, int level, bool preview) {
             label(spaceName(s),midX(r),midY(r),12,muted,false,.5,r.w-5);
         }
     }
+    if (!app.exporting && app.drag==Move && app.moved && !app.blocked) {
+        int index=findSpace(app.before,preview ? app.ideaSelected : app.selected);
+        if (index>=0) {
+            Rect source=screenRect(app.before.spaces[index].bounds);
+            fill(source,pine,0,.06);
+            dash(6,5);border(source,pine,1.6);dash();
+        }
+    }
     int visible[spaceLimit],count=0;
     for (int i=0;i<plan.count;++i) {
         const Space &s=plan.spaces[i];
@@ -317,7 +325,8 @@ void drawFloorContents(const Plan &plan, int level, bool preview) {
         fill({x-70,y-17,140,34},pine,8);
         label(size,x,y,13,paper,true,.5,130);
     }
-    if (!preview && (app.hasPreview || (app.moved && ((app.blocked && (app.drag==Move || app.drag==Resize)) || app.drag==Place)))) {
+    if ((!preview && (app.hasPreview || (app.moved && app.drag==Place))) ||
+        (app.moved && app.blocked && (app.drag==Move || app.drag==Resize))) {
         Rect g=screenRect(app.ghost);
         Color c=app.blocked ? warning : pine;
         Kind placing=app.drag==FromPalette ? (Kind)app.handle : app.placing;
