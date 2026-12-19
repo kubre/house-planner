@@ -1,7 +1,7 @@
 #include "planner.h"
 
-static void button(Rect r, Action action, int value, Icon glyph, const char *title,
-                   bool active=false, bool solid=false, bool framed=false, const char *tip=nullptr) {
+void button(Rect r, Action action, int value, Icon glyph, const char *title,
+            bool active, bool solid, bool framed, const char *tip) {
     bool hover=contains(r,app.mouse);
     bool disabled=action==None;
     Color c=disabled ? 0xbcc7c1 : solid ? paper : active ? pine : ink;
@@ -497,6 +497,12 @@ static void toolbar(double width, double height, double left) {
         button(inset(view,4),ShowModel,0,CubeIcon,"3D view",false,false,false,"Rotate the house and click rooms to edit them");
     }
     double titleStart=left+(app.step==Rooms ? 113 : 0);
+    if (app.step==Rooms && app.plan.count) {
+        Rect check={left+230,height-70,width-left<600 ? 96. : 126.,46};
+        card(check,13);
+        button(inset(check,4),CheckPlan,0,check.w>100 ? CheckIcon : NoIcon,"Check plan",false,false,false,"Check doors, stairs, parking and furniture sizes");
+        titleStart+=check.w+12;
+    }
     double available=width-titleStart-357;
     if (available>110) {
         if (app.field==ProjectName) field({titleStart+125,height-66,fmin(200,available),38},ProjectName,nullptr,0,nullptr,app.plan.name);
@@ -1036,6 +1042,7 @@ void render(int width, int height) {
         }
     } else drawPlan();
     if (app.menu==HouseIdeas) {houseIdeas(width,height,panel,left);return;}
+    if (app.menu==CheckPlan) {drawReview(width,height,panel,left);return;}
     if (app.model) modelPanel(width,height,panel,left);
     else drawPanel(20,94,panel,height-116);
     toolbar(width,height,left);

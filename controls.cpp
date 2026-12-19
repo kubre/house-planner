@@ -537,6 +537,30 @@ static void suggest(Action action, int value) {
         }
         if (action==ChooseLayout && (value<0 || value>=(app.ideaValid ? layoutCount : app.alternativeCount) || !layouts[value].floors ||
             (value==o.variant && proposedHome.mode==FitToLand))) return;
+        if (action==FlipHome && app.ideaValid) {
+            Plan flipped=proposedHome;
+            double left=flipped.plot.width,last=0;
+            for (int i=0;i<flipped.count;++i) {
+                Rect r=flipped.spaces[i].bounds;
+                left=fmin(left,r.x);last=fmax(last,right(r));
+            }
+            for (int i=0;i<flipped.count;++i) {
+                Rect &r=flipped.spaces[i].bounds;
+                r.x=left+last-right(r);
+            }
+            if (flipped.plot.shape==Corner && (flipped.plot.corner&2) && !streetAccess(flipped)) {
+                notify("Flipping would block the way to the road. Try another layout.",true);
+                return;
+            }
+            remember(drafts,proposedHome);
+            proposedHome=flipped;
+            o.mirrored=!o.mirrored;
+            proposedHome.requirements=o;
+            if (proposedHome.mode!=Manual)
+                for (int i=0;i<proposedHome.floors;++i) orientFurniture(proposedHome,i);
+            prepareLayouts();
+            return;
+        }
         remember(drafts,proposedHome);
         if (action==ChooseLayout) {
             proposedHome=layouts[value];
@@ -548,19 +572,6 @@ static void suggest(Action action, int value) {
                 prepareLayouts();
             }
             if (app.ideaLevel>=proposedHome.floors) app.ideaLevel=proposedHome.floors-1;
-            return;
-        }
-        if (action==FlipHome && app.ideaValid) {
-            Rect site=layout(proposedHome.plot);
-            for (int i=0;i<proposedHome.count;++i) {
-                Rect &r=proposedHome.spaces[i].bounds;
-                r.x=site.x+right(site)-right(r);
-            }
-            o.mirrored=!o.mirrored;
-            proposedHome.requirements=o;
-            if (proposedHome.mode!=Manual)
-                for (int i=0;i<proposedHome.floors;++i) orientFurniture(proposedHome,i);
-            prepareLayouts();
             return;
         }
     }
@@ -663,11 +674,79 @@ static void previewAction(Action action, int value) {
     saveTrialEdit(before);
 }
 
+static void selectConcern(int index) {
+    app.concern=index;
+    if (index>=0) app.level=app.review.concerns[index].floor;
+    app.zoom=1;
+    app.offset={};
+}
+
+static void reviewAction(Action action, int value) {
+    Plan &plan=app.plan;
+    if (action==Cancel || action==EditRoom) {
+        cancelEdit();
+        if (action==EditRoom && value>0) execute(PickSpace,value);
+        return;
+    }
+    if (action==ReviewConcern) {
+        if (value>=0 && value<app.review.count) selectConcern(value);
+        return;
+    }
+    if (action==ReviewFloor) {
+        app.level=value;
+        selectConcern(-1);
+        for (int i=0;i<app.review.count;++i)
+            if (app.review.concerns[i].floor==value) {selectConcern(i);break;}
+        return;
+    }
+    if (action==CheckPlan) {
+        cancelEdit();
+        app.step=Rooms;app.menu=CheckPlan;app.selected=app.lastAdded=0;
+        app.scroll=0;app.hand=false;app.dimensions=false;
+    } else if (action==Undo || action==Redo) {
+        restore(action==Redo);
+    } else if (action==ApplyRepair && app.concern>=0) {
+        const Concern &item=app.review.concerns[app.concern];
+        Plan before=plan;
+        if (item.problem==NoStairs) {
+            if (!alignStairs(plan,item.floor-1)) {
+                notify("Leave a matching space on both floors for the stairs.",true);
+                return;
+            }
+        } else if (item.problem==NoDoor && item.neighbor>=0) {
+            if (!toggleLink(plan,plan.spaces[item.index].id,plan.spaces[item.neighbor].id,true)) {
+                notify("The plan has reached its connection limit.",true);
+                return;
+            }
+        } else {
+            PlanReview trial;
+            bool improved=false;
+            if (arrangeFloor(plan,item.floor,0)) {
+                inspectPlan(plan,trial);
+                improved=trial.count<app.review.count;
+                for (int i=0;i<trial.count && improved;++i) {
+                    const Concern &other=trial.concerns[i];
+                    if (other.problem==item.problem && other.index==item.index) improved=false;
+                }
+            }
+            if (!improved) {
+                plan=before;
+                notify("No better fit found. Select the room to move or resize it.",true);
+                return;
+            }
+        }
+        commit(before);
+    } else return;
+    inspectPlan(plan,app.review);
+    selectConcern(app.review.count ? 0 : -1);
+}
+
 void execute(Action action, int value) {
     Plan &plan = app.plan;
     app.dirty = true;
     app.messageUntil = 0;
     if (app.field && !finishField()) return;
+    if (action==CheckPlan || app.menu==CheckPlan) {reviewAction(action,value);return;}
     if (action==ShowPlan || action==ShowModel) {
         if (!app.menu) cancelEdit();
         app.model=action==ShowModel;
@@ -1125,6 +1204,13 @@ void press(Point p, int button) {
         return;
     }
     if (t.action) { execute(t.action,t.value); return; }
+    if (app.menu==CheckPlan) {
+        if (contains(app.view.canvas,p)) {
+            int id=spaceAt(p);
+            if (id) execute(EditRoom,id);
+        }
+        return;
+    }
     if (app.model && (app.menu==HouseIdeas ? app.ideaValid : !app.menu) && !app.confirmation && contains(app.view.canvas,p)) {
         app.start=p;app.initialOffset=app.modelOffset;app.moved=false;
         app.initialAngle={app.azimuth,app.elevation};

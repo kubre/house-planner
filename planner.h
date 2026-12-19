@@ -14,7 +14,8 @@ enum Action {
     BrowsePlans, SelectPlan, BlankPlan, VersionPage, ExportFile,
     HouseIdeas, GroundChoice, BedroomChoice, ToggleExtra, FlipHome, PreviewFloor, UseHome,
     AddHere, ToggleDoor, JoinRooms, SplitRoom, ChangeDivision, CloseSelection, Dismiss, FitToPlot,
-    FollowLink, AddStairs, StartHome, ChooseLayout
+    FollowLink, AddStairs, StartHome, ChooseLayout,
+    CheckPlan, ReviewConcern, ApplyRepair, ReviewFloor, EditRoom
 };
 
 enum Step { Land, Rooms, Margins };
@@ -97,6 +98,8 @@ struct Editor {
     double azimuth,elevation,modelZoom;
     Point modelOffset,initialAngle;
     bool showAll;
+    PlanReview review;
+    int concern;
 };
 
 extern Editor app;
@@ -115,8 +118,11 @@ Point world(Point p, View view);
 Rect screenRect(Rect r);
 Target hit(Point p);
 void target(Rect r, Action action, int value=0, const char *tip=nullptr);
+void button(Rect r, Action action, int value, Icon glyph, const char *title,
+            bool active=false, bool solid=false, bool framed=false, const char *tip=nullptr);
 void render(int width, int height);
 void drawPlan();
+void drawReview(double width, double height, double panel, double left);
 bool drawModel(const Plan &plan, int level, bool all);
 void releaseModel();
 int modelSpace(Point mouse);

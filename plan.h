@@ -129,7 +129,23 @@ struct Opening {
     bool vertical;
 };
 
+enum Problem { NoEntrance, NoStairs, NoDoor, SmallSpace, NoDriveway };
+
+struct Concern {
+    Problem problem;
+    int floor, index, neighbor;
+};
+
+struct PlanReview {
+    int entrance, doorCount, stairCount, count;
+    Opening entry;
+    bool reached[spaceLimit];
+    Concern concerns[2*spaceLimit+floorLimit+1];
+};
+
 Opening opening(const Space &a, const Space &b);
+void inspectPlan(const Plan &plan, PlanReview &review);
+bool matchingStairs(const Space &a, const Space &b);
 bool replaceLayout(Plan &plan, int floor, int idea);
 bool arrangeFloor(Plan &plan, int floor, int alternative);
 bool swapSpaces(Plan &plan, int a, int b);
@@ -138,5 +154,6 @@ void connectNearest(Plan &plan, int id);
 bool designHome(const Plan &source, HomeOptions options, Plan &result);
 int fitWithRoom(Plan &plan, int floor, Kind kind);
 int frontEntry(const Plan &plan, Opening &out);
+bool streetAccess(const Plan &plan);
 Rect driveway(const Plan &plan, const Space &parking);
 void orientFurniture(Plan &plan, int floor);

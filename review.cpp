@@ -1,0 +1,155 @@
+#include "planner.h"
+
+static void markDoors(const Concern *issue) {
+    const Plan &plan=app.plan;
+    auto mark=[](Point center) {
+        Point p=screen(center);
+        circle(p.x,p.y,7,paper);
+        circle(p.x,p.y,5,pine);
+    };
+    if (!app.level && app.review.entrance) mark(app.review.entry.center);
+    for (int i=0;i<plan.linkCount;++i) {
+        Link link=plan.links[i];
+        const Space &a=plan.spaces[findSpace(plan,link.a)],&b=plan.spaces[findSpace(plan,link.b)];
+        if (a.floor!=app.level || b.floor!=app.level) continue;
+        Opening door=opening(a,b);
+        if (door.width) mark(door.center);
+    }
+    if (!issue) return;
+    if (issue->problem==NoStairs) {
+        for (int i=0;i<plan.count;++i) {
+            const Space &s=plan.spaces[i];
+            if (s.floor!=app.level-1 || s.kind!=Stairs) continue;
+            Rect r=screenRect(s.bounds);
+            fill(r,warning,0,.12);
+            dash(6,4);border(r,warning,2.5);dash();
+        }
+        return;
+    }
+    const Space &room=plan.spaces[issue->index];
+    Rect bounds=screenRect(room.bounds);
+    border(bounds,warning,3.5);
+    if (issue->neighbor<0) return;
+    const Space &other=plan.spaces[issue->neighbor];
+    Point door=screen(opening(room,other).center);
+    circle(door.x,door.y,17,paper);
+    circle(door.x,door.y,15,warning);
+    icon(AddIcon,door.x,door.y,paper,21);
+    target({door.x-19,door.y-19,38,38},ApplyRepair);
+}
+
+static void statistic(double x, double y, double w, const char *name, double amount) {
+    char numberText[32],value[48];
+    number(numberText,sizeof(numberText),amount*squareUnit(app.plan),1);
+    snprintf(value,sizeof(value),"%s %s",numberText,areaUnit());
+    label(name,x,y,14,muted);
+    label(value,x+w,y,14,ink,true,1,w*.48);
+}
+
+static void reviewPanel(Rect r, const Concern *issue) {
+    const Plan &plan=app.plan;
+    const PlanReview &review=app.review;
+    card(r,19);
+    double x=r.x+22,y=r.y+33,w=r.w-44;
+    bool compact=r.h<595;
+    label("Plan check",x,y,23,ink,true);
+    double used=0;
+    for (int i=0;i<plan.count;++i) {
+        const Space &s=plan.spaces[i];
+        if (s.floor==app.level) used+=area(s.bounds);
+    }
+    y+=compact ? 39 : 52;
+    statistic(x,y,w,"Total land",plan.plot.area);
+    statistic(x,y+30,w,"Set aside",plan.plot.area-buildableArea(plan.plot));
+    statistic(x,y+60,w,"On this floor",used);
+    statistic(x,y+90,w,"Free on this floor",fmax(0,buildableArea(plan.plot)-used));
+    y+=compact ? 116 : 127;
+    line(x,y,x+w,y,edge);
+    char text[164];
+    y+=28;
+    circle(x+6,y,5,pine);
+    snprintf(text,sizeof(text),"%d %s   ·   %d %s",review.doorCount,review.doorCount==1 ? "doorway" : "doorways",
+             review.stairCount,review.stairCount==1 ? "stair link" : "stair links");
+    label(text,x+22,y,14,ink,true,0,w-22);
+    y+=compact ? 31 : 44;
+    if (review.count) {
+        snprintf(text,sizeof(text),app.concern<0 ? "%d to check" : "%d of %d to check",app.concern<0 ? review.count : app.concern+1,review.count);
+        label(text,x,y+17,14,warning,true,0,w-115);
+        if (app.concern>=0 && review.count>1)
+            button({x+w-105,y,105,34},ReviewConcern,(app.concern+1)%review.count,NoIcon,"Next",false,false,true);
+        else if (app.concern<0)
+            button({x+w-105,y,105,34},ReviewConcern,0,NoIcon,"Show me",false,false,true);
+        y+=compact ? 44 : 54;
+    }
+    if (!issue) {
+        Rect summary={x,y,w,97};
+        fill(summary,mint,12);
+        circle(x+24,y+25,11,pine);
+        icon(CheckIcon,x+24,y+25,paper,15);
+        label(review.count ? "This floor looks clear" : "No issues found",x+43,y+25,15,pine,true,0,w-51);
+        label("The green dots mark doorways.",x+14,y+56,13,ink,false,0,w-25);
+        label("Click any room to edit it.",x+14,y+77,13,ink,false,0,w-25);
+    } else {
+        const Space *s=issue->index>=0 ? &plan.spaces[issue->index] : nullptr;
+        const char *first="",*second="",*action="Try fitting this floor";
+        char repair[90];
+        switch (issue->problem) {
+            case NoEntrance:
+                first="No clear front entrance.";
+                second="Leave a path from the hall to the road.";
+                break;
+            case NoStairs:
+                first="No stairs to the floor below.";
+                second="Leave the same spot free on both.";
+                action="Connect floors with stairs";
+                break;
+            case NoDoor:
+                first="No route from the front door.";
+                second=issue->neighbor>=0 ? "Add a doorway at the orange mark." : "Move the room beside a shared wall.";
+                if (issue->neighbor>=0) {
+                    snprintf(repair,sizeof(repair),"Add door to %s",spaceName(plan.spaces[issue->neighbor]));
+                    action=repair;
+                }
+                break;
+            case SmallSpace:
+                first=furnitureWarning(s->kind,s->bounds);
+                second="Drag a wall to make more room.";
+                break;
+            case NoDriveway:
+                first="No straight drive to the road.";
+                second="Move parking to the front.";
+                break;
+        }
+        snprintf(text,sizeof(text),"%s floor%s%s",levelName(issue->floor),s ? "   ·   " : "",s ? spaceName(*s) : "");
+        label(text,x,y+11,16,ink,true,0,w);
+        label(first,x,y+39,14,ink,false,0,w);
+        label(second,x,y+61,13,muted,false,0,w);
+        y+=compact ? 78 : 89;
+        button({x,y,w,42},ApplyRepair,0,NoIcon,action,false,true);
+        button({x,y+50,w,38},EditRoom,s ? s->id : 0,PencilIcon,s ? "Edit room" : "Edit floor",false,false,true);
+    }
+    label("Layout guide only. Check local building rules.",x,bottom(r)-27,12,muted,false,0,w);
+}
+
+void drawReview(double width, double height, double panel, double left) {
+    app.targetCount=0;
+    fill({0,0,width,72},paper);
+    line(0,71.5,width,71.5,edge);
+    drawMark(24,18,36);
+    label("House Planner",71,35,19,ink,true);
+    label("Check doors, stairs, parking and room sizes",width*.5-14,35,15,muted,false,.5,width-530);
+    button({width-273,16,38,40},canUndo() ? Undo : None,0,UndoIcon,nullptr);
+    button({width-232,16,38,40},canRedo() ? Redo : None,0,RedoIcon,nullptr);
+    button({width-175,15,153,42},Cancel,0,CheckIcon,"Back to rooms",false,true);
+    int floors=app.plan.floors;
+    double center=midX(app.view.canvas),slot=fmin(150,(width-left-37)/floors);
+    Rect tabs={center-slot*floors*.5,92,slot*floors,48};
+    card(tabs,13);
+    for (int i=0;i<floors;++i)
+        button({tabs.x+4+i*slot,tabs.y+4,slot-8,40},ReviewFloor,i,slot>115 ? FloorIcon : NoIcon,levelName(i),app.level==i);
+    const Concern *issue=app.concern>=0 ? &app.review.concerns[app.concern] : nullptr;
+    reviewPanel({20,94,panel,height-116},issue);
+    markDoors(issue);
+    if (app.messageUntil>now()) label(app.message,center,height-41,14,warning,true,.5,width-left-40);
+    else label("Click a room to edit it. Green dots show doorways.",center,height-41,14,muted,true,.5,width-left-40);
+}

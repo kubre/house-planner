@@ -472,13 +472,17 @@ bool addFloor(Plan &plan, int source, bool copy) {
     return true;
 }
 
+bool matchingStairs(const Space &a, const Space &b) {
+    return a.kind==Stairs && b.kind==Stairs && abs(a.floor-b.floor)==1 && sameBounds(a.bounds,b.bounds);
+}
+
 bool stairConnection(const Plan &plan, int lower) {
     for (int i=0;i<plan.count;++i) {
         const Space &a=plan.spaces[i];
         if (a.floor!=lower || a.kind!=Stairs) continue;
         for (int j=0;j<plan.count;++j) {
             const Space &b=plan.spaces[j];
-            if (b.floor==lower+1 && b.kind==Stairs && sameBounds(a.bounds,b.bounds) && linked(plan,a.id,b.id)) return true;
+            if (b.floor==lower+1 && matchingStairs(a,b) && linked(plan,a.id,b.id)) return true;
         }
     }
     return false;
@@ -567,8 +571,7 @@ void connectNearest(Plan &plan, int id) {
         const Space &b=plan.spaces[i];
         if (b.id==a.id) continue;
         if (b.floor!=a.floor) {
-            if (a.kind==Stairs && b.kind==Stairs && abs(a.floor-b.floor)==1 && sameBounds(a.bounds,b.bounds)
-                && !linked(plan,id,b.id)) toggleLink(plan,id,b.id);
+            if (matchingStairs(a,b) && !linked(plan,id,b.id)) toggleLink(plan,id,b.id);
             continue;
         }
         double length=sharedLength(a.bounds,b.bounds);

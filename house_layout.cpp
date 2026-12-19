@@ -244,14 +244,22 @@ static bool outdoorFloor(FloorLayout &floor, Rect r, Rect stairs, HomeOptions op
         double width=sideways ? 16 : options.variant==1 ? 9 : options.variant==2 ? 12 : 10;
         if (use==ParkingOnly) width=fmin(19,front ? r.w : r.w-stairs.w);
         if (front) {
-            double door=r.w>=11.5+garden ? 3.5 : 0;
+            if (r.w<11) return false;
+            double door=fmin(3.5,r.w-8);
+            if (garden && r.w<8+door+garden) {
+                if (r.w-stairs.w<garden) return false;
+                append(floor,Garden,{r.x,r.y,r.w-stairs.w,stairs.h});
+                append(floor,Parking,{r.x,bottom(stairs),r.w-door,below});
+                append(floor,Passage,{right(r)-door,bottom(stairs),door,below});
+                return true;
+            }
             separateEntry=false;
             strip=fmin(fmax(width+door,stairs.w),r.w-garden);
             if (strip<stairs.w) return false;
             Rect bay={right(r)-strip,bottom(stairs),strip-door,below};
             if (!carFits(bay)) return false;
             append(floor,Parking,bay);
-            if (door) append(floor,Passage,{right(bay),bay.y,door,below});
+            append(floor,Passage,{right(bay),bay.y,door,below});
             if (strip-stairs.w>=2.5) append(floor,Passage,{bay.x,r.y,strip-stairs.w,stairs.h});
         } else {
             width=fmin(width,r.w-stairs.w-garden);
@@ -289,8 +297,7 @@ static bool addLayout(Plan &plan, int floor, const FloorLayout &layout, Rect sta
     return true;
 }
 
-static bool tryHome(const Plan &source, HomeOptions options, Plan &result, bool moveOffice, bool moveBalcony, bool extraFloor) {
-    Rect site=layout(source.plot);
+static bool tryHome(const Plan &source, HomeOptions options, Plan &result, Rect site, bool moveOffice, bool moveBalcony, bool extraFloor) {
     bool outdoors=options.ground!=LivingRooms;
     HomeOptions livingOptions=options,upperOptions={};
     upperOptions.variant=options.variant;
@@ -353,18 +360,27 @@ static bool tryHome(const Plan &source, HomeOptions options, Plan &result, bool 
             if (stairsAtFront) r.y=site.y+bottom(site)-bottom(r);
         }
     }
+    if (found && source.plot.shape==Corner && (source.plot.corner&2) && !streetAccess(result)) return false;
     if (found) for (int i=0;i<result.floors;++i) orientFurniture(result,i);
     return found;
 }
 
 bool designHome(const Plan &source, HomeOptions options, Plan &result) {
     if (options.bedrooms<0 || options.bedrooms>4) return false;
+    Plot p=source.plot;
+    Rect site=layout(p);
     int additionalFloors=options.bedrooms>=2 ? 1 : 0;
-    for (int extra=0;extra<=additionalFloors;++extra) {
-        if (tryHome(source,options,result,false,false,extra)) return true;
-        if (options.office && tryHome(source,options,result,true,false,extra)) return true;
-        if (options.balcony && tryHome(source,options,result,false,true,extra)) return true;
-        if (options.office && options.balcony && tryHome(source,options,result,true,true,extra)) return true;
+    for (;;) {
+        for (int extra=0;extra<=additionalFloors;++extra) {
+            if (tryHome(source,options,result,site,false,false,extra)) return true;
+            if (options.office && tryHome(source,options,result,site,true,false,extra)) return true;
+            if (options.balcony && tryHome(source,options,result,site,false,true,extra)) return true;
+            if (options.office && options.balcony && tryHome(source,options,result,site,true,true,extra)) return true;
+        }
+        if (p.shape!=Corner || !(p.corner&2) || site.h>=envelope(p).h-epsilon) break;
+        site=envelope(p);
+        site.w-=p.width*p.cutWidth;
+        if (p.corner&1) site.x+=p.width*p.cutWidth;
     }
     return false;
 }

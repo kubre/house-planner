@@ -22,6 +22,7 @@ static SDL_SystemCursor cursorType() {
     if (t.action==EditField) return SDL_SYSTEM_CURSOR_TEXT;
     if (t.action==AdjustProportions || app.drag==Proportions) return SDL_SYSTEM_CURSOR_EW_RESIZE;
     if (t.action) return SDL_SYSTEM_CURSOR_POINTER;
+    if (app.menu==CheckPlan && contains(app.view.canvas,app.mouse) && spaceAt(app.mouse)) return SDL_SYSTEM_CURSOR_POINTER;
     if (app.model && contains(app.view.canvas,app.mouse) && (!app.menu || app.menu==HouseIdeas))
         return modelSpace(app.mouse) ? SDL_SYSTEM_CURSOR_POINTER : SDL_SYSTEM_CURSOR_MOVE;
     if (app.menu==HouseIdeas && app.ideaValid && contains(app.view.canvas,app.mouse)) {
@@ -162,6 +163,7 @@ static void keyboard(SDL_KeyboardEvent event) {
         else if (code==SDLK_MINUS) execute(ZoomOut);
         return;
     }
+    if (app.menu==CheckPlan && command && code==SDLK_Z) execute(event.mod & SDL_KMOD_SHIFT ? Redo : Undo);
     if (app.menu) return;
     if (app.confirmation) {
         if (code==SDLK_RETURN) execute(Confirm);

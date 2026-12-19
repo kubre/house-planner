@@ -106,6 +106,16 @@ int frontEntry(const Plan &plan, Opening &out) {
     return id;
 }
 
+bool streetAccess(const Plan &plan) {
+    Opening entry;
+    if (!frontEntry(plan,entry)) return false;
+    for (int i=0;i<plan.count;++i) {
+        const Space &s=plan.spaces[i];
+        if (!s.floor && s.kind==Parking && !driveway(plan,s).w) return false;
+    }
+    return true;
+}
+
 void orientFurniture(Plan &plan, int floor) {
     Opening entry={};
     int entrance=floor==0 ? frontEntry(plan,entry) : 0;
@@ -130,5 +140,80 @@ void orientFurniture(Plan &plan, int floor) {
             if (best<epsilon) break;
         }
         room.turns=choice;
+    }
+}
+
+static bool exterior(Kind kind) { return kind==Parking || kind==Garden; }
+
+static int doorPriority(Kind kind) {
+    switch (kind) {
+        case Hall: case Passage: return 4;
+        case Dining: case Stairs: return 3;
+        case Kitchen: case Office: case Utility: case Custom: return 2;
+        case Bath: return 0;
+        default: return 1;
+    }
+}
+
+void inspectPlan(const Plan &plan, PlanReview &review) {
+    review={};
+    review.entrance=frontEntry(plan,review.entry);
+    int group[spaceLimit],highest=0,first=-1;
+    bool stairs[floorLimit]={};
+    for (int i=0;i<plan.count;++i) {
+        group[i]=i;
+        const Space &s=plan.spaces[i];
+        if (s.floor>highest) highest=s.floor;
+        if (!s.floor && !exterior(s.kind) && (first<0 || s.kind==Hall)) first=i;
+    }
+    for (int i=0;i<plan.linkCount;++i) {
+        Link link=plan.links[i];
+        int a=findSpace(plan,link.a),b=findSpace(plan,link.b);
+        const Space &from=plan.spaces[a], &to=plan.spaces[b];
+        if (from.floor==to.floor) {
+            if (!opening(from,to).width) continue;
+            ++review.doorCount;
+        } else {
+            if (!matchingStairs(from,to)) continue;
+            stairs[from.floor<to.floor ? from.floor : to.floor]=true;
+            ++review.stairCount;
+        }
+        int previous=group[b];
+        if (previous!=group[a])
+            for (int j=0;j<plan.count;++j) if (group[j]==previous) group[j]=group[a];
+    }
+    for (int i=0;i<highest;++i)
+        if (!stairs[i]) review.concerns[review.count++]={NoStairs,i+1,-1,-1};
+    if (!review.entrance && first>=0) review.concerns[review.count++]={NoEntrance,0,first,-1};
+    if (review.entrance) {
+        int entryGroup=group[findSpace(plan,review.entrance)];
+        for (int i=0;i<plan.count;++i) review.reached[i]=group[i]==entryGroup;
+        int lastFloor=0;
+        while (lastFloor<highest && stairs[lastFloor]) ++lastFloor;
+        int concerns[spaceLimit]={},scores[spaceLimit]={};
+        for (int i=0;i<plan.count;++i) {
+            const Space &s=plan.spaces[i];
+            if (review.reached[i] || s.floor>lastFloor || exterior(s.kind)) continue;
+            int &note=concerns[group[i]];
+            if (!note) {
+                review.concerns[review.count++]={NoDoor,s.floor,i,-1};
+                note=review.count;
+            }
+            int &best=scores[group[i]];
+            for (int k=0;k<plan.count;++k) {
+                const Space &other=plan.spaces[k];
+                if (other.floor!=s.floor || !review.reached[k] || other.kind==Bath) continue;
+                int priority=doorPriority(other.kind)*5+doorPriority(s.kind);
+                if (priority<=best || !opening(s,other).width) continue;
+                review.concerns[note-1]={NoDoor,s.floor,i,k};
+                best=priority;
+            }
+        }
+    }
+    for (int i=0;i<plan.count;++i) {
+        const Space &s=plan.spaces[i];
+        if (furnitureWarning(s.kind,s.bounds)) review.concerns[review.count++]={SmallSpace,s.floor,i,-1};
+        else if (s.kind==Parking && !s.floor && !driveway(plan,s).w)
+            review.concerns[review.count++]={NoDriveway,0,i,-1};
     }
 }
