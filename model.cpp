@@ -1,0 +1,426 @@
+#include "planner.h"
+#include "model.h"
+#include <stdlib.h>
+
+struct Vertex {
+    double x,y,z;
+};
+
+struct Sample {
+    float depth;
+    int space;
+};
+
+struct Scene {
+    Sample *samples;
+    unsigned *image;
+    int left,top,width,height,stride;
+    int space;
+    double ratioX,ratioY;
+    double sine,cosine,rise,run;
+    double centerX,centerY,centerZ;
+    double scale,offsetX,offsetY;
+    double x,y,z,u,v;
+};
+
+static Scene scene;
+
+static Color shade(Color c, double f) {
+    unsigned r=(unsigned)limit(((c>>16)&255)*f,0,255);
+    unsigned g=(unsigned)limit(((c>>8)&255)*f,0,255);
+    unsigned b=(unsigned)limit((c&255)*f+(1-f)*14,0,255);
+    return 0xff000000|(r<<16)|(g<<8)|b;
+}
+
+static Vertex projected(double x, double y, double z) {
+    double a=scene.x+x*scene.u-y*scene.v-scene.centerX;
+    double b=scene.y+x*scene.v+y*scene.u-scene.centerY;
+    double c=scene.z+z-scene.centerZ;
+    double across=a*scene.cosine-b*scene.sine;
+    double away=a*scene.sine+b*scene.cosine;
+    return {scene.offsetX+across*scene.scale,scene.offsetY+(away*scene.rise-c*scene.run)*scene.scale,
+            away*scene.run+c*scene.rise};
+}
+
+static void triangle(Vertex a, Vertex b, Vertex c, Color color, double dim=0) {
+    if (a.y>b.y) {Vertex v=a;a=b;b=v;}
+    if (b.y>c.y) {Vertex v=b;b=c;c=v;}
+    if (a.y>b.y) {Vertex v=a;a=b;b=v;}
+    if (c.y<=a.y || c.y<0 || a.y>=scene.height) return;
+    int start=(int)fmax(0,ceil(a.y-.5)),end=(int)fmin(scene.height,ceil(c.y-.5));
+    double slope=(c.x-a.x)/(c.y-a.y),depth=(c.z-a.z)/(c.y-a.y);
+    double distance=b.x-a.x-(b.y-a.y)*slope;
+    if (fabs(distance)<1e-8) return;
+    float dz=(float)((b.z-a.z-(b.y-a.y)*depth)/distance);
+    for (int y=start;y<end;++y) {
+        double line=y+.5;
+        double left=a.x+(line-a.y)*slope;
+        double z=a.z+(line-a.y)*depth;
+        double other=line<b.y ? a.x+(line-a.y)*(b.x-a.x)/(b.y-a.y) :
+                                b.x+(line-b.y)*(c.x-b.x)/(c.y-b.y);
+        int first=(int)fmax(0,ceil(fmin(left,other)-.5));
+        int last=(int)fmin(scene.width,ceil(fmax(left,other)-.5));
+        if (first>=last) continue;
+        unsigned *out=scene.image+y*scene.stride;
+        Sample *row=scene.samples+y*scene.width;
+        float value=(float)(z+(first+.5-left)*dz);
+        if (dim>0) {
+            unsigned amount=(unsigned)(256*(1-dim));
+            for (int x=first;x<last;++x,value+=dz) {
+                if (fabs(row[x].depth-value)>.05) continue;
+                unsigned pixel=out[x];
+                out[x]=0xff000000|((((pixel&0xff00ff)*amount)>>8)&0xff00ff)|((((pixel&0xff00)*amount)>>8)&0xff00);
+            }
+        } else {
+            for (int x=first;x<last;++x,value+=dz) {
+                if (value<row[x].depth) continue;
+                row[x]={value,scene.space};
+                out[x]=color;
+            }
+        }
+    }
+}
+
+static void face(Vertex a, Vertex b, Vertex c, Vertex d, Color color, double dim=0) {
+    triangle(a,b,c,color,dim);
+    triangle(a,c,d,color,dim);
+}
+
+static void surface(double x, double y, double z, double w, double d, Color material, double dim=0) {
+    face(projected(x,y,z),projected(x+w,y,z),projected(x+w,y+d,z),projected(x,y+d,z),material|0xff000000,dim);
+}
+
+void shadow(double x, double y, double z, double w, double d, double strength) {
+    for (int i=1;i<=3;++i) {
+        double delta=.096*i;
+        surface(x-delta*.23,y-delta*.38,z,w+delta*1.35,d+delta*1.55,0,strength*(4-i)/6);
+    }
+}
+
+void treeShadow(double x, double y, double radius) {
+    double cx=x+.21*radius,cy=y+.12*radius;
+    Vertex center=projected(cx,cy,.006);
+    for (int band=0;band<5;++band) {
+        double r=radius*(.65+.085*band);
+        Vertex a=projected(cx+r,cy,.006);
+        for (int j=1;j<=16;++j) {
+            Vertex b=projected(cx+r*cos(j*pi/8),cy+r*sin(j*pi/8),.006);
+            triangle(center,a,b,0,.054);
+            a=b;
+        }
+    }
+}
+
+static void locate(Rect r, int turn, double z) {
+    scene.x=turn==1 || turn==2 ? right(r) : r.x;
+    scene.y=turn>=2 ? bottom(r) : r.y;
+    scene.z=z;
+    scene.u=turn==0 ? 1 : turn==2 ? -1 : 0;
+    scene.v=turn==1 ? 1 : turn==3 ? -1 : 0;
+}
+
+static double illumination(double nx, double ny, double nz) {
+    double dx=nx*scene.u-ny*scene.v,dy=nx*scene.v+ny*scene.u;
+    return .745+(.28*nz-.17*dx+.105*dy);
+}
+
+static void solid(const Point *points, int count, double z, double height, Color top, Color side) {
+    Vertex a[24],b[24];
+    for (int i=0;i<count;++i) {
+        a[i]=projected(points[i].x,points[i].y,z);
+        b[i]=projected(points[i].x,points[i].y,z+height);
+    }
+    int start=count==6 ? 2 : 0;
+    for (int i=1;i<count-1;++i) triangle(b[start],b[(start+i)%count],b[(start+i+1)%count],top|0xff000000);
+    if (height<=0) return;
+    for (int i=0;i<count;++i) {
+        int j=(i+1)%count;
+        double x=points[j].x-points[i].x,y=points[j].y-points[i].y;
+        double length=hypot(x,y);
+        if (length<epsilon) continue;
+        double sign=(a[j].x<a[i].x ? 1 : -1)/length;
+        face(a[i],a[j],b[j],b[i],shade(side,illumination(y*sign,-x*sign,0)));
+    }
+}
+
+void block(double x, double y, double z, double w, double d, double h, Color material, double radius) {
+    if (w<=0 || d<=0 || h<0) return;
+    if (radius>0) {
+        Point points[16];
+        double r=fmin(radius,.5*fmin(w,d));
+        for (int i=0;i<4;++i) {
+            double cx=x+(i==0 || i==3 ? r : w-r),cy=y+(i<2 ? r : d-r);
+            for (int j=0;j<4;++j) {
+                double angle=pi*(1+i*.5+j/6.);
+                points[i*4+j]={cx+r*cos(angle),cy+r*sin(angle)};
+            }
+        }
+        solid(points,16,z,h,material,material);
+        return;
+    }
+    double across=scene.sine*scene.u+scene.cosine*scene.v;
+    double depth=scene.cosine*scene.u-scene.sine*scene.v;
+    double front=depth>0 ? y+d : y,end=across>0 ? x+w : x;
+    if (h>0) {
+        face(projected(x,front,z),projected(x+w,front,z),projected(x+w,front,z+h),projected(x,front,z+h),
+             shade(material,illumination(0,depth>0 ? 1 : -1,0)));
+        face(projected(end,y,z),projected(end,y+d,z),projected(end,y+d,z+h),projected(end,y,z+h),
+             shade(material,illumination(across>0 ? 1 : -1,0,0)));
+    }
+    surface(x,y,z+h,w,d,material);
+}
+
+void cylinder(double x, double y, double z, double radius, double height, Color material) {
+    Point points[16];
+    for (int i=0;i<16;++i) points[i]={x+radius*cos(i*pi/8),y+radius*sin(i*pi/8)};
+    solid(points,16,z,height,material,material);
+}
+
+void ellipsoid(double x, double y, double z, double rx, double ry, double rz, Color material, int sides) {
+    Vertex last[16],row[16];
+    int bands=sides/2;
+    for (int j=0;j<=bands;++j) {
+        double angle=pi*(j/(double)bands-.5);
+        double horizontal=cos(angle),vertical=sin(angle);
+        for (int i=0;i<sides;++i) {
+            double a=2*pi*i/sides;
+            row[i]=projected(x+rx*horizontal*cos(a),y+ry*horizontal*sin(a),z+rz*vertical);
+        }
+        if (j) {
+            double normal=angle-pi*.5/bands;
+            for (int i=0;i<sides;++i) {
+                int k=(i+1)%sides;
+                double a=2*pi*(i+.5)/sides;
+                double light=illumination(cos(a)*cos(normal),sin(a)*cos(normal),sin(normal));
+                face(last[i],last[k],row[k],row[i],shade(material,light));
+            }
+        }
+        for (int i=0;i<sides;++i) last[i]=row[i];
+    }
+}
+
+static void plotBase(const Plan &plan, bool ground) {
+    Plot p=plan.plot;
+    Point points[6];
+    int count=outline(p,false,points);
+    locate({},0,0);
+    solid(points,count,-.94,.8,0xb5bf9d,0xc2b192);
+    solid(points,count,-.14,.14,0xb2cb95,0x8fa77e);
+    if (!ground) return;
+    double front=depth(p);
+    for (int i=0;i<plan.count;++i) {
+        const Space &s=plan.spaces[i];
+        if (s.floor!=0 || s.kind!=Parking || bottom(s.bounds)<front-p.front-epsilon) continue;
+        if (p.shape!=Rectangle) continue;
+        double length=front-bottom(s.bounds);
+        if (length<=0) continue;
+        surface(s.bounds.x,bottom(s.bounds),.014,s.bounds.w,length,0xd4d4c8);
+        for (double x=1;x<s.bounds.w;x+=2)
+            surface(s.bounds.x+x,bottom(s.bounds),.018,.04,length,0xb8bdad);
+    }
+    double d=limit(fmin(p.width,front)*.12,2.8,6);
+    block(-.6,front+.45,-.72,p.width+1.2,d,.63,0xa1aca9,.18);
+    for (double x=.65;x<p.width-.3;x+=3.5) surface(x,front+.42+d*.5,-.08,fmin(2,p.width-x),.12,0xf0f1e5);
+    if (p.shape==Rectangle && p.back>=3) {
+        double radius=fmin(2.9,p.back*.42);
+        modelTree(radius+1,radius+.35,radius,1);
+        if (p.width>=15) modelTree(p.width-radius-.8,radius+.43,radius*.82,0);
+    }
+}
+
+static void floorSurface(const Space &s, double z, bool upper) {
+    Rect r=s.bounds;
+    locate(r,0,z);
+    bool outside=s.kind==Garden || s.kind==Parking;
+    if (!upper) shadow(0,0,0,r.w,r.h,.25);
+    Color floor=outside ? (s.kind==Garden ? 0x9ec17f : 0xc9cfce) :
+                s.kind==Kitchen ? 0xdee3d5 : s.kind==Bath ? 0xc6dfe2 :
+                s.kind==Balcony || s.kind==Utility ? 0xe1dfd3 : 0xedd5b0;
+    block(0,0,upper ? -.55 : .025,r.w,r.h,upper ? .55 : .165,0xe8e4d5);
+    double top=upper ? 0 : .19;
+    surface(0,0,top+.015,r.w,r.h,floor);
+    if (s.kind==Garden) return;
+    bool tile=s.kind==Kitchen || s.kind==Bath || s.kind==Parking || s.kind==Utility || s.kind==Balcony;
+    double step=tile ? (s.kind==Parking ? 3.25 : 2) : .75;
+    if (step*scene.scale<3) return;
+    for (double x=step;x<r.w;x+=step) surface(x,0,top+.021,.028,r.h,shade(floor,.87));
+    if (tile) {
+        for (double y=step;y<r.h;y+=step) surface(0,y,top+.021,r.w,.028,shade(floor,.87));
+    } else {
+        for (int i=0;i*step<r.w;++i) {
+            double width=fmin(step,r.w-i*step);
+            if (i%3==1) surface(i*step,0,top+.019,width,r.h,shade(floor,.973));
+            for (double y=1+i%3*2.6;y<r.h;y+=8.3) surface(i*step,y,top+.023,width,.024,shade(floor,.88));
+        }
+    }
+}
+
+static void wallPart(double x, double length, double height, bool window) {
+    if (length<.02) return;
+    double t=.29;
+    shadow(x,0,0,length,t,.23);
+    if (window && length>4.8 && height>3.8) {
+        double w=fmin(6.5,length*.55),side=(length-w)*.5;
+        block(x,-t*.5,0,side,t,height,0xf6f2e7);
+        block(x+side+w,-t*.5,0,side,t,height,0xf6f2e7);
+        block(x+side,-t*.5,0,w,t,2,0xf8f4e9);
+        block(x+side,-.23,2,w,.46,.13,0xd3b795);
+        block(x+side,-.042,2.13,w,.084,height-2.38,0xb6d5d9);
+        for (int i=0;i<3;++i) block(x+side+i*w*.5-.052,-.082,2.12,.104,.164,height-2.32,0x637a79);
+        block(x+side,-t*.5,height-.25,w,t,.25,0xf6f2e7);
+    } else block(x,-t*.5,0,length,t,height,0xf6f2e7);
+    block(x,-t*.55,height,length,t*1.1,.066,0xd3c0a7);
+    block(x,-t*.58,.025,length,t*1.16,.23,0xd4c4ae);
+}
+
+static void walls(const Plan &plan, const Space &s, double z) {
+    if (s.kind==Garden || s.kind==Parking) return;
+    Rect r=s.bounds;
+    for (int side=0;side<4;++side) {
+        locate(r,side,z);
+        double length=side%2 ? r.h : r.w;
+        bool distant=scene.cosine*scene.u-scene.sine*scene.v>0;
+        double height=distant ? 4.8 : 1.05;
+        double gaps[spaceLimit],widths[spaceLimit];
+        int count=0;
+        bool interior=false;
+        for (int j=0;j<plan.count;++j) {
+            const Space &other=plan.spaces[j];
+            if (other.floor!=s.floor || s.id==other.id) continue;
+            Rect b=other.bounds;
+            double edge=side==0 ? r.y-bottom(b) : side==1 ? right(r)-b.x : side==2 ? bottom(r)-b.y : r.x-right(b);
+            if (fabs(edge)>epsilon) continue;
+            Opening door=opening(s,other);
+            if (!door.width) continue;
+            if (other.kind!=Garden && other.kind!=Parking && other.kind!=Balcony) interior=true;
+            if (!linked(plan,s.id,other.id)) continue;
+            double center=(door.center.x-scene.x)*scene.u+(door.center.y-scene.y)*scene.v;
+            int k=count++;
+            while (k && gaps[k-1]>center-door.width*.5) {
+                gaps[k]=gaps[k-1];widths[k]=widths[k-1];--k;
+            }
+            gaps[k]=center-door.width*.5;widths[k]=door.width;
+        }
+        if (interior) height=1.9;
+        if (s.kind==Balcony) height=.68;
+        bool glazing=!interior && (s.kind==Bedroom || s.kind==Hall || s.kind==Kitchen || s.kind==Office || s.kind==Dining);
+        double x=0;
+        for (int i=0;i<count;++i) {
+            wallPart(x,gaps[i]-x,height,false);
+            x=gaps[i]+widths[i];
+        }
+        wallPart(x,length-x,height,glazing && !count);
+    }
+}
+
+static void drawLevel(const Plan &plan, int level, double z) {
+    bool upper=level>0;
+    for (int i=0;i<plan.count;++i) {
+        const Space &s=plan.spaces[i];
+        if (s.floor!=level) continue;
+        scene.space=s.id;
+        floorSurface(s,z,upper);
+    }
+    double floorHeight=z+(upper ? .015 : .205);
+    for (int i=0;i<plan.count;++i) {
+        const Space &s=plan.spaces[i];
+        if (s.floor!=level) continue;
+        scene.space=s.id;
+        walls(plan,s,floorHeight);
+        if (!app.furniture && s.kind!=Stairs) continue;
+        int turn=furnitureTurns(s.kind,s.bounds,s.turns);
+        locate(s.bounds,turn,floorHeight);
+        furnishModel(s.kind,turn%2 ? s.bounds.h : s.bounds.w,turn%2 ? s.bounds.w : s.bounds.h);
+    }
+    scene.space=0;
+}
+
+int modelSpace(Point mouse) {
+    int x=(int)(mouse.x*scene.ratioX)-scene.left,y=(int)(mouse.y*scene.ratioY)-scene.top;
+    if (!scene.samples || x<0 || x>=scene.width || y<0 || y>=scene.height) return 0;
+    return scene.samples[y*scene.width+x].space;
+}
+
+void releaseModel() {
+    free(scene.samples);
+    scene={};
+}
+
+bool drawModel(const Plan &plan, int level, bool all) {
+    cairo_surface_t *out=cairo_get_target(pen);
+    if (cairo_surface_get_type(out)!=CAIRO_SURFACE_TYPE_IMAGE) return false;
+    Rect view=app.view.canvas;
+    int pixelsWide=cairo_image_surface_get_width(out),pixelsHigh=cairo_image_surface_get_height(out);
+    double sx=1,sy=1;
+    cairo_user_to_device_distance(pen,&sx,&sy);
+    int left=(int)ceil(view.x*sx),top=(int)ceil(view.y*sy);
+    int width=(int)fmin(pixelsWide-left,view.w*sx),height=(int)fmin(pixelsHigh-top,view.h*sy);
+    if (width<1 || height<1 || left<0 || top<0 || (long long)width*height>24000000) return false;
+    if (width!=scene.width || height!=scene.height) {
+        Sample *memory=(Sample *)realloc(scene.samples,sizeof(Sample)*width*height);
+        if (!memory) return false;
+        scene.samples=memory;
+        scene.width=width;scene.height=height;
+    }
+    scene.left=left;scene.top=top;scene.ratioX=sx;scene.ratioY=sy;
+    scene.sine=sin(app.azimuth);scene.cosine=cos(app.azimuth);
+    scene.rise=sin(app.elevation);scene.run=cos(app.elevation);
+    Rect frame={0,0,plan.plot.width,depth(plan.plot)};
+    int visible=0;
+    if (!all && level>0) {
+        for (int i=0;i<plan.count;++i) {
+            const Space &s=plan.spaces[i];
+            if (s.floor!=level) continue;
+            Rect r=s.bounds;
+            if (!visible++) frame=r;
+            else {
+                double x=fmin(frame.x,r.x),y=fmin(frame.y,r.y);
+                frame={x,y,fmax(right(r),right(frame))-x,fmax(bottom(r),bottom(frame))-y};
+            }
+        }
+    }
+    double w=fmax(frame.w,10),h=fmax(frame.h,10);
+    double span=w*fabs(scene.cosine)+h*fabs(scene.sine);
+    double recession=w*fabs(scene.sine)+h*fabs(scene.cosine);
+    double step=all ? fmax(12,recession*scene.rise/scene.run*.84+5.5) : 0;
+    double stack=step*(plan.floors-1);
+    double vertical=(recession+4)*scene.rise+(stack+8)*scene.run;
+    scene.scale=fmin((view.w-86)*sx/(span+5),(view.h-177)*sy/vertical)*app.modelZoom;
+    scene.centerX=midX(frame);scene.centerY=midY(frame);
+    scene.centerZ=stack*.5+(visible ? 2.25 : 1.4);
+    scene.offsetX=width*.5+app.modelOffset.x*sx;
+    scene.offsetY=height*.5+app.modelOffset.y*sy;
+    cairo_save(pen);clip(view);
+    cairo_pattern_t *background=cairo_pattern_create_linear(view.x,view.y,view.x,bottom(view));
+    cairo_pattern_add_color_stop_rgb(background,0,.92,.943,.925);
+    cairo_pattern_add_color_stop_rgb(background,1,.976,.977,.959);
+    cairo_set_source(pen,background);cairo_paint(pen);cairo_pattern_destroy(background);
+    if (all || level==0) {
+        Point p[6];
+        int n=outline(plan.plot,false,p);
+        locate({},0,0);
+        for (int j=12;j>0;--j) {
+            for (int i=0;i<n;++i) {
+                Vertex v=projected(p[i].x,p[i].y,-1);
+                Point point={(v.x+left)/sx+3,(v.y+top)/sy+7};
+                if (i==0) cairo_move_to(pen,point.x,point.y);
+                else cairo_line_to(pen,point.x,point.y);
+            }
+            cairo_close_path(pen);
+            color(0x405039,.018);cairo_set_line_width(pen,j*2.4);cairo_stroke_preserve(pen);
+            if (j==1) {color(0x3b503e,.12);cairo_fill(pen);}
+            else cairo_new_path(pen);
+        }
+    }
+    cairo_restore(pen);
+    cairo_surface_flush(out);
+    scene.stride=cairo_image_surface_get_stride(out)/4;
+    scene.image=(unsigned *)cairo_image_surface_get_data(out)+top*scene.stride+left;
+    for (int i=0;i<width*height;++i) scene.samples[i]={-1e8f,0};
+    if (!visible) plotBase(plan,all || level==0);
+    if (all) {
+        for (int i=0;i<plan.floors;++i) drawLevel(plan,i,i*step);
+    } else drawLevel(plan,level,0);
+    cairo_surface_mark_dirty_rectangle(out,left,top,width,height);
+    return true;
+}

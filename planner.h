@@ -91,6 +91,9 @@ struct Editor {
     HomeOptions options;
     int ideaLevel;
     bool ideaValid;
+    double azimuth,elevation,modelZoom;
+    Point modelOffset,initialAngle;
+    bool showAll;
 };
 
 extern Editor app;
@@ -108,6 +111,9 @@ Target hit(Point p);
 void target(Rect r, Action action, int value=0, const char *tip=nullptr);
 void render(int width, int height);
 void drawPlan();
+bool drawModel(const Plan &plan, int level, bool all);
+void releaseModel();
+int modelSpace(Point mouse);
 void drawFloorContents(const Plan &plan, int level, bool preview);
 void drawLand(Rect bounds);
 void drawSiteTree(double x, double y, double radius, int variant);

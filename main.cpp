@@ -15,13 +15,15 @@ static bool running=true;
 static SDL_Cursor *cursors[SDL_SYSTEM_CURSOR_COUNT];
 
 static SDL_SystemCursor cursorType() {
-    if (app.drag==Pan || app.drag==Move) return SDL_SYSTEM_CURSOR_MOVE;
+    if (app.drag==Pan || app.drag==Move || app.drag==Orbit) return SDL_SYSTEM_CURSOR_MOVE;
     if (app.drag==PlotDepth) return SDL_SYSTEM_CURSOR_NS_RESIZE;
     if (app.drag==PlotWidth) return SDL_SYSTEM_CURSOR_EW_RESIZE;
     Target t=hit(app.mouse);
     if (t.action==EditField) return SDL_SYSTEM_CURSOR_TEXT;
     if (t.action==AdjustProportions || app.drag==Proportions) return SDL_SYSTEM_CURSOR_EW_RESIZE;
     if (t.action) return SDL_SYSTEM_CURSOR_POINTER;
+    if (app.model && contains(app.view.canvas,app.mouse) && (!app.menu || app.menu==HouseIdeas))
+        return modelSpace(app.mouse) ? SDL_SYSTEM_CURSOR_POINTER : SDL_SYSTEM_CURSOR_MOVE;
     if (app.menu || app.confirmation || !contains(app.view.canvas,app.mouse)) return SDL_SYSTEM_CURSOR_DEFAULT;
     if (app.hand) return SDL_SYSTEM_CURSOR_MOVE;
     if (app.placing!=kindCount || app.linkSource || app.swapSource) return SDL_SYSTEM_CURSOR_CROSSHAIR;
@@ -131,7 +133,11 @@ static void keyboard(SDL_KeyboardEvent event) {
     SDL_Keycode code=event.key;
     bool command=event.mod & (SDL_KMOD_GUI|SDL_KMOD_CTRL);
     if (command && code==SDLK_Q) { running=false; return; }
-    if (code==SDLK_ESCAPE) { cancelEdit(); return; }
+    if (code==SDLK_ESCAPE) {
+        if (app.model && !app.menu && app.drag==NoDrag) execute(ShowPlan);
+        else cancelEdit();
+        return;
+    }
     if (app.menu) return;
     if (app.confirmation) {
         if (code==SDLK_RETURN) execute(Confirm);
@@ -156,6 +162,14 @@ static void keyboard(SDL_KeyboardEvent event) {
         return;
     }
     if (app.drag!=NoDrag) return;
+    if (code==SDLK_M && !command && app.step==Rooms) {execute(app.model ? ShowPlan : ShowModel);return;}
+    if (app.model && !command) {
+        if (code==SDLK_LEFT || code==SDLK_RIGHT) execute(TurnModel,code==SDLK_LEFT ? -1 : 1);
+        if (code==SDLK_F || code==SDLK_0) execute(Fit);
+        if (code==SDLK_EQUALS || code==SDLK_PLUS) execute(ZoomIn);
+        if (code==SDLK_MINUS) execute(ZoomOut);
+        return;
+    }
     if (command && code==SDLK_Z) execute((event.mod & SDL_KMOD_SHIFT) ? Redo : Undo);
     else if (command && code==SDLK_Y) execute(Redo);
     else if (command && code==SDLK_O) execute(OpenPlan);
@@ -187,7 +201,7 @@ static void handle(const SDL_Event &e) {
         case SDL_EVENT_MOUSE_BUTTON_UP: release({e.button.x,e.button.y});break;
         case SDL_EVENT_MOUSE_MOTION: move({e.motion.x,e.motion.y});break;
         case SDL_EVENT_MOUSE_WHEEL: {
-            if (app.drag!=NoDrag || app.menu || app.confirmation) break;
+            if (app.drag!=NoDrag || (app.menu && !(app.menu==HouseIdeas && app.model)) || app.confirmation) break;
             Point p={e.wheel.mouse_x,e.wheel.mouse_y};
             if (contains(app.view.canvas,p)) zoomAt(p,exp(e.wheel.y*.09));
             else if (p.x<app.view.canvas.x) {
@@ -285,6 +299,7 @@ int main(int argc, char **argv) {
     SDL_GetWindowPosition(window,&x,&y);
     for (SDL_Cursor *cursor : cursors) if (cursor) SDL_DestroyCursor(cursor);
     SDL_DestroyTexture(texture);
+    releaseModel();
     cairo_surface_destroy(surface);
     SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);

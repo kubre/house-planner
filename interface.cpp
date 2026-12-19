@@ -434,6 +434,7 @@ static void toolbar(double width, double height, double left) {
     button({width-185,17,38,38},redoCount ? Redo : None,0,RedoIcon,nullptr,false,false,false,"Redo");
     line(width-135,23,width-135,49,edge);
     button({width-118,16,98,40},Export,0,ExportIcon,"Export",false,true);
+    if (app.model) return;
     if (app.step==Rooms) {
         double floorWidth=fmin(93.,(width-left-223)/app.plan.floors);
         Rect levels={left+12,96,app.plan.floors*floorWidth+50,46};
@@ -481,14 +482,20 @@ static void toolbar(double width, double height, double left) {
     card(tools,13);
     button({tools.x+5,tools.y+5,39,36},SelectTool,0,ArrowIcon,nullptr,!app.hand && app.placing==kindCount,false,false,"Select");
     button({tools.x+49,tools.y+5,39,36},HandTool,0,HandIcon,nullptr,app.hand,false,false,"Pan");
-    double available=width-left-357;
+    if (app.step==Rooms) {
+        Rect view={left+117,height-70,101,46};
+        card(view,13);
+        button(inset(view,4),ShowModel,0,CubeIcon,"3D view",false,false,false,"Rotate the house and click rooms to edit them");
+    }
+    double titleStart=left+(app.step==Rooms ? 113 : 0);
+    double available=width-titleStart-357;
     if (available>110) {
-        if (app.field==ProjectName) field({left+125,height-66,fmin(200,available),38},ProjectName,nullptr,0,nullptr,app.plan.name);
+        if (app.field==ProjectName) field({titleStart+125,height-66,fmin(200,available),38},ProjectName,nullptr,0,nullptr,app.plan.name);
         else {
             double w=fmin(170,available-30);
-            label(app.plan.name,left+129,height-47,14,muted,true,0,w);
-            icon(PencilIcon,left+145+fmin(w,textWidth(app.plan.name,14,true)),height-47,muted,15);
-            target({left+120,height-66,w+40,38},EditField,ProjectName);
+            label(app.plan.name,titleStart+129,height-47,14,muted,true,0,w);
+            icon(PencilIcon,titleStart+145+fmin(w,textWidth(app.plan.name,14,true)),height-47,muted,15);
+            target({titleStart+120,height-66,w+40,38},EditField,ProjectName);
         }
     }
     Rect zoom={width-206,height-70,182,46};
@@ -523,6 +530,72 @@ static void miniature(const Plan &plan, Rect frame, int level=-1) {
         drawContents(s.kind,r,scale,s.turns);
         border(r,0x455c4e,1.2);
     }
+}
+
+static void cameraControls(double width, double height, double left, bool preview) {
+    double y=height-70;
+    Rect turn={left+14,y,105,46};
+    card(turn,12);
+    button({turn.x+5,y+5,46,36},TurnModel,-1,UndoIcon,nullptr,false,false,false,"Turn left");
+    button({turn.x+54,y+5,46,36},TurnModel,1,RedoIcon,nullptr,false,false,false,"Turn right");
+    Rect zoom={width-160,y,138,46};
+    card(zoom,12);
+    button({zoom.x+5,y+5,40,36},ZoomOut,0,MinusIcon,nullptr);
+    button({zoom.x+47,y+5,40,36},ZoomIn,0,AddIcon,nullptr);
+    button({zoom.x+91,y+5,40,36},Fit,0,FitIcon,nullptr,false,false,false,"Reset the view");
+    if (preview) {
+        double x=midX(app.view.canvas)-116;
+        button({x,y+1,110,44},ShowPlan,0,PlotIcon,"2D plan",false,true);
+        if (proposedHome.floors>1) button({x+117,y+1,115,44},ToggleLevels,0,FloorIcon,"All floors",app.showAll,false,true);
+    } else {
+        label("Drag to turn. Click a space to edit it.",midX(app.view.canvas)-13,midY(turn),14,muted,true,.5,width-left-310);
+    }
+}
+
+static void modelPanel(double width, double height, double panel, double left) {
+    Rect r={20,94,panel,height-116};
+    card(r,19);
+    double x=r.x+22,y=r.y+37,w=panel-44;
+    label("3D view",x,y,24,ink,true);
+    button({x+w-87,y-17,87,34},ShowPlan,0,PlotIcon,"Plan",false,false,true);
+    char amount[36],summary[120];
+    number(amount,sizeof(amount),app.plan.plot.area*squareUnit(app.plan),1);
+    snprintf(summary,sizeof(summary),"%s %s of land    ·    %d %s",amount,areaUnit(),app.plan.floors,app.plan.floors>1 ? "floors" : "floor");
+    label(summary,x,y+36,14,muted);
+    y+=72;
+    if (app.plan.floors>1) {
+        button({x,y,w,42},ToggleLevels,0,FloorIcon,"All floors",app.showAll,false,true);
+        y+=53;
+    }
+    double step=fmin(91,(bottom(r)-142-y)/app.plan.floors);
+    for (int i=0;i<app.plan.floors;++i) {
+        Rect tile={x,y,w,step-fmin(10,step*.12)};
+        bool selected=!app.showAll && app.level==i;
+        fill(tile,selected ? mint : contains(tile,app.mouse) ? 0xf2f6f3 : paper,10);
+        border(tile,selected ? pine : edge,selected ? 1.8 : 1,10);
+        double offset=15;
+        if (step>64) {
+            miniature(app.plan,{tile.x+7,tile.y+7,82,tile.h-14},i);
+            offset=101;
+        }
+        char title[48];
+        snprintf(title,sizeof(title),"%s floor",levelName(i));
+        label(title,x+offset,midY(tile)-(step>64 ? 10 : 0),14,selected ? pine : ink,true);
+        if (step>64) {
+            int count=0;
+            for (int j=0;j<app.plan.count;++j) if (app.plan.spaces[j].floor==i) ++count;
+            snprintf(title,sizeof(title),"%d %s",count,count==1 ? "space" : "spaces");
+            label(title,x+offset,midY(tile)+12,13,muted);
+        }
+        if (selected) icon(CheckIcon,right(tile)-19,midY(tile),pine,18);
+        target(tile,ChangeFloor,i);
+        y+=step;
+    }
+    checkbox(x,bottom(r)-111,w,app.furniture,"Show furniture",ToggleFurniture);
+    line(x,bottom(r)-84,x+w,bottom(r)-84,edge);
+    button({x,bottom(r)-66,w,46},ShowPlan,0,PlotIcon,"Back to floor plan",false,true);
+    label(app.plan.name,midX(app.view.canvas),111,20,ink,true,.5,width-left-74);
+    cameraControls(width,height,left,false);
 }
 
 static void groundOption(Rect r, GroundUse use) {
@@ -630,7 +703,7 @@ static void houseIdeas(double width, double height, double panel, double left) {
     Rect levels={center-slot*count/2,89,slot*count,59};
     card(levels,14);
     for (int i=0;i<count;++i) {
-        bool active=app.ideaLevel==i;
+        bool active=app.ideaLevel==i && !(app.model && app.showAll);
         Rect tab={levels.x+5+i*slot,levels.y+5,slot-10,49};
         if (active || contains(tab,app.mouse)) fill(tab,active ? mint : 0xf3f6f3,10);
         icon(FloorIcon,tab.x+23,midY(tab),active ? pine : muted,19);
@@ -639,6 +712,11 @@ static void houseIdeas(double width, double height, double panel, double left) {
         label(name,tab.x+40,midY(tab),14,active ? pine : muted,true,0,tab.w-45);
         target(tab,PreviewFloor,i);
     }
+    if (app.model) {
+        cameraControls(width,height,left,true);
+        return;
+    }
+    button({width-138,height-68,114,43},ShowModel,0,CubeIcon,"3D view",false,false,true);
     double y=height-44;
     if (app.messageUntil>now()) {
         label(app.message,center,y,14,warning,true,.5,width-left-12);
@@ -844,11 +922,19 @@ void render(int width, int height) {
     cairo_set_line_join(pen,CAIRO_LINE_JOIN_ROUND);
     cairo_set_line_cap(pen,CAIRO_LINE_CAP_ROUND);
     fill({0,0,(double)width,(double)height},canvas);
-    drawPlan();
+    bool preview=app.menu==HouseIdeas;
+    if (app.model && (!preview || app.ideaValid)) {
+        if (!drawModel(preview ? proposedHome : app.plan,preview ? app.ideaLevel : app.level,app.showAll)) {
+            app.model=false;
+            notify("Could not draw the 3D view. Your plan is unchanged.",true);
+            drawPlan();
+        }
+    } else drawPlan();
     if (app.menu==HouseIdeas) {houseIdeas(width,height,panel,left);return;}
-    drawPanel(20,94,panel,height-116);
+    if (app.model) modelPanel(width,height,panel,left);
+    else drawPanel(20,94,panel,height-116);
     toolbar(width,height,left);
-    editOverlay();
+    if (!app.model) editOverlay();
     if (app.menu==BrowsePlans) {plansMenu(width,height);return;}
     if (app.menu==Export) {exportMenu(width);return;}
     if (app.drag==NoDrag && !app.confirmation && app.hoverSince && now()-app.hoverSince>=450) {
@@ -863,7 +949,7 @@ void render(int width, int height) {
     }
     const char *message=app.messageUntil>now() ? app.message : nullptr;
     char instruction[128];
-    if (!message && app.drag==NoDrag && !app.wall.first && !app.anchored && app.sharedWalls &&
+    if (!message && !app.model && app.drag==NoDrag && !app.wall.first && !app.anchored && app.sharedWalls &&
         !hit(app.mouse).action && sharedWall(app.mouse).first)
         message="Drag the wall to resize. Click for a doorway.";
     if (!message && app.linkSource) message="Select another space on this floor or a different floor. Esc cancels.";

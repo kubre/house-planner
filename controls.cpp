@@ -47,6 +47,9 @@ void initialize(bool load) {
     historyStart=undoCount=redoCount=0;
     app.grid = app.furniture = app.sharedWalls = true;
     app.zoom = 1;
+    app.modelZoom=1;
+    app.azimuth=.49;
+    app.elevation=.87;
     app.dirty = true;
     app.placing = kindCount;
     app.options={GardenAndParking,1,false,false,false,false};
@@ -75,6 +78,8 @@ bool saveSession() {
     for (int i=0;i<undoCount+redoCount;++i) writePlan(file,history[(historyStart+i)%historyLimit]);
     HomeOptions o=app.options;
     fprintf(file,"Ideas %d %d %d %d %d %d %d\n",(int)o.ground,o.bedrooms,o.dining,o.office,o.balcony,o.mirrored,app.kept);
+    fprintf(file,"View %d %d %.14g %.14g %.14g %.14g %.14g\n",app.model && !app.menu,app.showAll,
+            app.azimuth,app.elevation,app.modelZoom,app.modelOffset.x,app.modelOffset.y);
     bool ok=!ferror(file);
     return fclose(file)==0 && ok;
 }
@@ -100,6 +105,15 @@ void resumeSession() {
             ground>=GardenAndParking && ground<=LivingRooms && bedrooms>=0 && bedrooms<=4) {
             app.options={(GroundUse)ground,bedrooms,bool(dining),bool(office),bool(balcony),bool(mirror)};
             app.kept=kept;
+            int model,all;
+            double angle,tilt,enlargement,a,b;
+            if (fscanf(file," View %d %d %lf %lf %lf %lf %lf",&model,&all,&angle,&tilt,&enlargement,&a,&b)==7 &&
+                isfinite(angle) && tilt>=.34 && tilt<=1.42 && enlargement>=.45 && enlargement<=4 &&
+                isfinite(a) && isfinite(b)) {
+                app.model=model && app.step==Rooms;
+                app.showAll=all;
+                app.azimuth=angle;app.elevation=tilt;app.modelZoom=enlargement;app.modelOffset={a,b};
+            }
         }
     }
     fclose(file);
@@ -159,7 +173,8 @@ static void restore(bool redo) {
 }
 
 void cancelEdit() {
-    if (app.drag!=NoDrag && app.drag!=Pan) app.plan = app.before;
+    if (app.drag!=NoDrag && app.drag!=Pan && app.drag!=Orbit) app.plan = app.before;
+    if (app.menu==HouseIdeas) app.model=false;
     app.drag = NoDrag;
     app.placing = kindCount;
     app.linkSource = 0;
@@ -181,7 +196,7 @@ void openDesign(const Plan &plan) {
     app.plan=plan;
     app.step=plan.count ? Rooms : Land;
     app.level=app.selected=app.lastAdded=app.linkSource=0;
-    app.dimensions=app.hand=app.matchGaps=app.below=false;
+    app.model=app.dimensions=app.hand=app.matchGaps=app.below=false;
     app.offset={};app.scroll=0;app.zoom=1;
     commit(before,true);
 }
@@ -313,6 +328,15 @@ bool finishField() {
 }
 
 void zoomAt(Point p, double factor) {
+    if (app.model) {
+        double zoom=limit(app.modelZoom*factor,.45,4);
+        double ratio=zoom/app.modelZoom;
+        app.modelOffset.x+=(p.x-midX(app.view.canvas)-app.modelOffset.x)*(1-ratio);
+        app.modelOffset.y+=(p.y-midY(app.view.canvas)-app.modelOffset.y)*(1-ratio);
+        app.modelZoom=zoom;
+        app.dirty=true;
+        return;
+    }
     double zoom = limit(app.zoom*factor,.35,8.);
     double ratio = zoom/app.zoom;
     app.offset.x += (p.x-midX(app.view.canvas)-app.offset.x)*(1-ratio);
@@ -389,6 +413,31 @@ void execute(Action action, int value) {
     app.dirty = true;
     app.messageUntil = 0;
     if (app.field && !finishField()) return;
+    if (action==ShowPlan || action==ShowModel) {
+        if (!app.menu) cancelEdit();
+        app.model=action==ShowModel;
+        app.hand=false;app.scroll=0;
+        if (app.model) {
+            app.showAll=false;
+            app.modelOffset={};app.modelZoom=1;
+        } else releaseModel();
+        return;
+    }
+    if (app.model) {
+        if (action==TurnModel) {app.azimuth+=value*pi*.25;return;}
+        if (action==ToggleLevels) {app.showAll=!app.showAll;app.modelOffset={};app.modelZoom=1;return;}
+        if (action==ZoomIn || action==ZoomOut) {
+            zoomAt({midX(app.view.canvas),midY(app.view.canvas)},action==ZoomIn ? 1.2 : 1./1.2);
+            return;
+        }
+        if (action==Fit) {app.azimuth=.49;app.elevation=.87;app.modelZoom=1;app.modelOffset={};return;}
+        if (action==ChangeFloor || action==PreviewFloor || action==GroundChoice || action==BedroomChoice || action==ToggleExtra) {
+            app.showAll=false;app.modelZoom=1;app.modelOffset={};
+        }
+        if (action==PlotTab || action==SpacesTab || action==OpenSpaceTab) {
+            app.model=false;releaseModel();
+        }
+    }
     if (action==HouseIdeas || action==GroundChoice || action==BedroomChoice ||
         action==ToggleExtra || action==FlipHome || action==SimpleHome) {
         suggest(action,value);
@@ -790,6 +839,12 @@ void press(Point p, int button) {
         return;
     }
     if (t.action) { execute(t.action,t.value); return; }
+    if (app.model && (app.menu==HouseIdeas ? app.ideaValid : !app.menu) && !app.confirmation && contains(app.view.canvas,p)) {
+        app.start=p;app.initialOffset=app.modelOffset;app.moved=false;
+        app.initialAngle={app.azimuth,app.elevation};
+        app.drag=button==1 ? Orbit : Pan;
+        return;
+    }
     if (app.menu==HouseIdeas) return;
     if (app.confirmation || app.menu) { cancelEdit(); return; }
     if (!contains(app.view.canvas,p)) return;
@@ -842,6 +897,10 @@ void press(Point p, int button) {
 }
 
 void move(Point p) {
+    if (app.model && app.drag==NoDrag && (!app.menu || app.menu==HouseIdeas) && !app.confirmation) {
+        Target old=hit(app.mouse),current=hit(p);
+        if (old.action==current.action && old.value==current.value) {app.mouse=p;return;}
+    }
     app.mouse=p;
     app.dirty=true;
     app.hoverSince=now();
@@ -849,6 +908,14 @@ void move(Point p) {
     if (app.drag==NoDrag) return;
     if (!app.moved && hypot(dx,dy)<(app.drag==FromPalette ? 7 : 3)) return;
     app.moved=true;
+    if (app.model) {
+        if (app.drag==Pan) app.modelOffset={app.initialOffset.x+dx,app.initialOffset.y+dy};
+        else {
+            app.azimuth=app.initialAngle.x-dx*.009;
+            app.elevation=limit(app.initialAngle.y+dy*.006,.34,1.42);
+        }
+        return;
+    }
     if (app.drag==Pan) {
         app.anchored=false;
         app.offset={app.initialOffset.x+dx,app.initialOffset.y+dy};
@@ -945,6 +1012,27 @@ void move(Point p) {
 void release(Point p) {
     if (app.drag==NoDrag) return;
     move(p);
+    if (app.model) {
+        bool pick=app.drag==Orbit && !app.moved;
+        app.drag=NoDrag;
+        if (pick) {
+            const Plan &source=app.menu==HouseIdeas ? proposedHome : app.plan;
+            int id=modelSpace(p);
+            int index=findSpace(source,id);
+            if (index>=0) {
+                int level=source.spaces[index].floor;
+                if (app.menu==HouseIdeas) execute(PreviewFloor,level);
+                else {
+                    execute(ShowPlan);
+                    execute(ChangeFloor,level);
+                    execute(PickSpace,id);
+                    execute(Fit);
+                }
+            }
+        }
+        app.dirty=true;
+        return;
+    }
     if (app.drag==FromPalette) {
         app.drag=NoDrag;app.hasPreview=false;
         Target t=hit(p);
