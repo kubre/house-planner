@@ -166,69 +166,76 @@ static FloorLayout homeFloor(Rect site, Rect stairs, HomeOptions options, int be
     return best;
 }
 
-int fitWithRoom(Plan &plan, int floor, Kind kind) {
-    if (plan.count>=spaceLimit || floor<0 || floor>=plan.floors) return 0;
+bool fitRooms(Plan &plan, int floor, const Kind *additions, int added) {
+    if (added<=0 || plan.count+added>spaceLimit || floor<0 || floor>=plan.floors) return false;
     Rect site=layout(plan.plot),stairs={};
+    bool reflect=false;
     Kind rooms[9];
     int indices[9],count=0,hall=-1,passage=-1;
-    for (int i=0;i<=plan.count;++i) {
+    for (int i=0;i<plan.count+added;++i) {
         if (i<plan.count && plan.spaces[i].floor!=floor) continue;
-        Kind use=i==plan.count ? kind : plan.spaces[i].kind;
-        if (use==Parking || use==Garden) return 0;
+        Kind use=i>=plan.count ? additions[i-plan.count] : plan.spaces[i].kind;
+        if (use==Parking || use==Garden) return false;
         if (use==Passage) {
-            if (passage>=0 || i==plan.count) return 0;
+            if (passage>=0) return false;
             passage=i;
         } else if (use==Stairs) {
-            if (stairs.w || i==plan.count) return 0;
+            if (stairs.w || i>=plan.count) return false;
             stairs=plan.spaces[i].bounds;
-            if (fabs(right(stairs)-right(site))>epsilon || fabs(stairs.y-site.y)>epsilon) return 0;
+            reflect=fabs(stairs.x-site.x)<epsilon;
+            if ((!reflect && fabs(right(stairs)-right(site))>epsilon) || fabs(stairs.y-site.y)>epsilon) return false;
         } else if (use==Hall) {
-            if (hall>=0) return 0;
+            if (hall>=0) return false;
             hall=i;
         } else {
-            if (count==9) return 0;
+            if (count==9) return false;
             indices[count]=i;
             rooms[count++]=use;
         }
     }
-    if (hall<0 || !count) return 0;
+    int center=hall>=0 ? hall : passage;
+    if (center<0 || !count) return false;
+    Kind common=hall>=0 ? Hall : Passage;
+    if (center==passage) passage=-1;
     FloorLayout best={};
     for (int compact=0;compact<2 && !best.count;++compact) {
         for (int turn=0;turn<2;++turn) {
             FloorLayout trial={};
-            planWings(trial,rooms,count,Hall,site,stairs,turn,!floor,1,compact);
+            planWings(trial,rooms,count,common,site,stairs,turn,!floor,1,compact);
             if (passage>=0 && trial.count==count+1) trial={};
-            planRow(trial,rooms,count,Hall,site,stairs,turn,1,compact);
+            planRow(trial,rooms,count,common,site,stairs,turn,1,compact);
             if (trial.count && (!best.count || trial.cost<best.cost)) best=trial;
         }
     }
-    if (!best.count) return 0;
+    if (!best.count) return false;
+    if (reflect) {
+        for (int i=0;i<best.count;++i) best.bounds[i].x=site.x+right(site)-right(best.bounds[i]);
+    }
     Plan next=plan;
-    int id=next.nextId++;
-    next.spaces[next.count++]={id,floor,kind,{},0,{}};
-    next.spaces[hall].bounds=best.bounds[0];
+    for (int i=0;i<added;++i) next.spaces[next.count++]={next.nextId++,floor,additions[i],{},0,{}};
+    next.spaces[center].bounds=best.bounds[0];
     int start=best.count-count;
     for (int i=0;i<count;++i) next.spaces[indices[i]].bounds=best.bounds[start+i];
     if (passage>=0) next.spaces[passage].bounds=best.bounds[1];
-    else if (start>1 && !addSpace(next,floor,Passage,best.bounds[1])) return 0;
+    else if (start>1 && !addSpace(next,floor,Passage,best.bounds[1])) return false;
     for (int i=next.linkCount-1;i>=0;--i) {
         Link link=next.links[i];
         const Space &a=next.spaces[findSpace(next,link.a)],&b=next.spaces[findSpace(next,link.b)];
         if (a.floor!=floor || b.floor!=floor) continue;
         if (link.automatic) next.links[i]=next.links[--next.linkCount];
-        else if (!opening(a,b).width) return 0;
+        else if (!opening(a,b).width) return false;
     }
     for (int i=0;i<next.count;++i) {
         const Space &s=next.spaces[i];
         if (s.floor!=floor) continue;
-        if (!fits(next,floor,s.bounds,s.id) || furnitureWarning(s.kind,s.bounds)) return 0;
+        if (!fits(next,floor,s.bounds,s.id) || furnitureWarning(s.kind,s.bounds)) return false;
         connectNearest(next,s.id);
     }
     Opening entry;
-    if (!floor && !frontEntry(next,entry)) return 0;
+    if (!floor && !frontEntry(next,entry)) return false;
     orientFurniture(next,floor);
     plan=next;
-    return id;
+    return true;
 }
 
 static bool outdoorFloor(FloorLayout &floor, Rect r, Rect stairs, HomeOptions options) {

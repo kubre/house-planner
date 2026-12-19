@@ -522,7 +522,7 @@ bool alignStairs(Plan &plan, int lower) {
     }
     if (existing) return false;
     Rect site=layout(plan.plot);
-    const Point sizes[]={{7,12},{6,10},{5.5,8},{10,6},{8,5.5}};
+    const Point sizes[]={{7,12},{6,10},{5.5,8},{10,6},{8,5.5},{4.5,12},{3.5,12}};
     for (Point size:sizes) {
         double w=size.x,h=size.y;
         if (site.w<w || site.h<h) continue;
@@ -618,6 +618,32 @@ static double doorwayPreference(const Plan &plan, int floor, Kind kind, Rect roo
     return best;
 }
 
+static Rect leaveStairSpace(const Plan &plan, Kind kind, Rect candidate) {
+    const Space *first=nullptr;
+    for (int i=0;i<plan.count;++i) {
+        const Space &s=plan.spaces[i];
+        if (s.floor) continue;
+        if (first || s.kind!=(kind==Parking ? Garden : Parking)) return candidate;
+        first=&s;
+    }
+    if (!first || candidate.w<epsilon) return candidate;
+    Rect site=layout(plan.plot),existing=first->bounds;
+    if (site.h<8 || fmax(existing.h,candidate.h)+12<=site.h) return candidate;
+    bool left=touches(existing.x,site.x);
+    if (!left && !touches(right(existing),right(site))) return candidate;
+    double width=site.w-existing.w;
+    if (width-candidate.w>=7) return candidate;
+    double minimum=kind==Parking ? (site.h>=15 ? 8 : 15) : 4;
+    double stair=width-minimum>=5.5 ? limit(width-candidate.w,5.5,7) :
+                 site.h>=12 ? fmin(4.5,width-minimum) : 0;
+    if (stair<3.5 || width-stair<minimum-epsilon) return candidate;
+    Rect next=candidate;
+    next.w=fmin(next.w,width-stair);
+    next.x=left ? right(existing) : existing.x-next.w;
+    if (furnitureWarning(kind,next) || !fits(plan,0,next)) return candidate;
+    return next;
+}
+
 static Rect roomPosition(const Plan &plan, int floor, Kind kind) {
     Rect site=layout(plan.plot);
     const SpaceType &type=types[kind];
@@ -670,6 +696,7 @@ static Rect roomPosition(const Plan &plan, int floor, Kind kind) {
         for (int i=0;i<49;++i)
             consider({bounds.x+bounds.w*(i%7)/6.,bounds.y+bounds.h*(i/7)/6.});
     }
+    if (!floor && !indoor) return leaveStairSpace(plan,kind,chosen);
     return chosen;
 }
 
@@ -683,8 +710,8 @@ int quickAdd(Plan &plan, int floor, Kind kind, const Point *at) {
         bool blocked=!floor && frontEntry(plan,entry) &&
             overlaps(chosen,{entry.center.x-entry.width*.5,entry.center.y,entry.width,depth(plan.plot)-entry.center.y});
         if (cramped || blocked || !doorwayPreference(plan,floor,kind,chosen)) {
-            int id=fitWithRoom(plan,floor,kind);
-            if (id) return id;
+            int id=plan.nextId;
+            if (fitRooms(plan,floor,&kind,1)) return id;
         }
     }
     if (!at && cramped) {
@@ -812,6 +839,13 @@ bool furnish(Plan &plan, int floor, int idea) {
     Rect stairRect={right(site)-sw,site.y,sw,sh};
     if (stairs) {
         stairRect=plan.spaces[findSpace(plan,stairs)].bounds;
+        if (floor && (idea==1 || idea==3)) {
+            const Kind rooms[]={Hall,Kitchen,Bedroom,Bath};
+            if (fitRooms(plan,floor,rooms,idea==1 ? 2 : 4)) return true;
+        } else if (floor && idea==2) {
+            const Kind rooms[]={Passage,Bedroom,Bedroom,Bath};
+            if (fitRooms(plan,floor,rooms,4) || fitRooms(plan,floor,rooms,3)) return true;
+        }
         if (!touches(right(stairRect),right(site)) || !touches(stairRect.y,site.y)) {
             const Kind choices[][4]={{Parking,Garden,kindCount,kindCount},{Hall,Kitchen,kindCount,kindCount},
                                      {Bedroom,Bedroom,Bath,kindCount},{Hall,Kitchen,Bedroom,Bath}};
