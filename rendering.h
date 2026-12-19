@@ -28,6 +28,14 @@ struct RoomLight {
     bool enclosed;
 };
 
+struct Sunlight {
+    Records<float,1> depth;
+    Plan source;
+    LightMode light;
+    int size;
+    float x,y,z,scale,sine,cosine,rise,run;
+};
+
 struct Scene {
     Sample *samples;
     unsigned *image;
@@ -49,6 +57,9 @@ struct Scene {
     Records<RoomLight> zones;
     Records<LightSource> lamps;
     LightMode light;
+    Sunlight sun;
+    bool casting;
+    LightSource porch;
 };
 
 void illuminate(const Scene &scene);

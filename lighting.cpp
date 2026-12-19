@@ -217,11 +217,50 @@ static unsigned litPixel(unsigned rgb,const Light &light,int detail) {
     return 0xff000000u|(red<<16)|(green<<8)|blue;
 }
 
+static float shadeFromSun(const Sunlight &sun,Position point) {
+    float x=point.x-sun.x,y=point.y-sun.y,z=point.z-sun.z;
+    float along=x*sun.sine+y*sun.cosine;
+    float u=(x*sun.cosine-y*sun.sine)*sun.scale+sun.size*.5f-.5f;
+    float v=(along*sun.rise-z*sun.run)*sun.scale+sun.size*.5f-.5f;
+    int a=(int)u,b=(int)v;
+    if (a<1 || b<1 || a>=sun.size-2 || b>=sun.size-2) return 0;
+    const float *sample=sun.depth.data+b*sun.size+a;
+    float depth=along*sun.run+z*sun.rise;
+    float bias=1.65f/sun.scale+.027f;
+    float edge=sample[0]-depth;
+    if (edge<bias && sample[1]-depth<bias && sample[sun.size]-depth<bias && sample[sun.size+1]-depth<bias) return 0;
+    float s=u-a,t=v-b;
+    auto coverage=[&](int i){return clamp((sample[i]-depth-bias)*3.25f);};
+    float left=coverage(0)*(1-t)+coverage(sun.size)*t;
+    float right=coverage(1)*(1-t)+coverage(sun.size+1)*t;
+    return left*(1-s)+right*s;
+}
+
+static Light outsideLight(const Scene &s,Light light,Position p) {
+    if (s.sun.size) {
+        float amount=shadeFromSun(s.sun,p);
+        if (s.light==Sunset) {
+            light.red-=amount*98;light.green-=amount*53;light.blue-=amount*17;
+        } else {
+            light.red-=amount*69;light.green-=amount*54;light.blue-=amount*36;
+        }
+    }
+    if (s.porch.power) {
+        float x=p.x-s.porch.x,y=p.y-s.porch.y,z=p.z-s.porch.z;
+        float falloff=s.porch.power/(1+.43f*(x*x+y*y)+.18f*z*z);
+        light.red+=falloff*268;light.green+=falloff*141;light.blue+=falloff*41;
+        light.glow+=falloff*48;
+    }
+    return light;
+}
+
 void illuminate(const Scene &s) {
     Light outer=s.light==Daylight ? Light{258,258,256,0} : s.light==Sunset ? Light{248,195,166,3} : Light{70,90,127,1};
     Light glass=s.light==Daylight ? Light{261,266,269,1} : s.light==Sunset ? Light{310,234,191,18} : Light{354,231,109,38};
     if (s.zones.count && s.light==Night) glass={89,112,142,2};
     float delta=1/s.scale;
+    bool exterior=s.sun.size || s.porch.power;
+    int stride=s.sun.size ? 2 : 4;
     for (int y=0;y<s.height;++y) {
         unsigned *out=s.image+y*s.stride;
         const Sample *row=s.samples+y*s.width;
@@ -245,10 +284,11 @@ void illuminate(const Scene &s) {
             Position p={};
             if (calculate || finish) p=location(s,(x+.5f-s.offsetX)*delta,v,pixel.depth);
             if (calculate) {
-                shade=zone && zone<=s.zones.count && s.zones[zone-1].enclosed ? roomLight(s,s.zones[zone-1],p) : outer;
+                bool interior=zone && zone<=s.zones.count && s.zones[zone-1].enclosed;
+                shade=interior ? roomLight(s,s.zones[zone-1],p) : exterior ? outsideLight(s,outer,p) : outer;
                 int dark=contactShade(s,row+x,x,y);
                 shade.red-=dark;shade.green-=dark;shade.blue-=dark;
-                previous=zone;last=x+4;
+                previous=zone;last=x+stride;
             }
             out[x]=litPixel(out[x],shade,variation(finish,p));
         }

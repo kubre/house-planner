@@ -24,6 +24,12 @@ void pointLight(double x,double y,double z,double power) {
     ++zone.count;
 }
 
+void entranceLight(double x,double y,double z) {
+    if (scene.light==Daylight || scene.casting) return;
+    scene.porch={(float)(scene.x+x*scene.u-y*scene.v),(float)(scene.y+x*scene.v+y*scene.u),
+                 (float)(scene.z+z),scene.light==Sunset ? .56f : 1.f};
+}
+
 static Color shade(Color c, double f) {
     unsigned r=(unsigned)limit(((c>>16)&255)*f,0,255);
     unsigned g=(unsigned)limit(((c>>8)&255)*f,0,255);
@@ -76,9 +82,14 @@ static void raster(Vertex a, Vertex b, Vertex c, Color color, double dim) {
             if (high<last-.5) last=(int)ceil(high-.5);
         }
         if (first>=last) continue;
+        float value=(float)(z+(first+.5-left)*dz);
+        if (scene.casting) {
+            float *row=scene.sun.depth.data+y*scene.width;
+            for (int x=first;x<last;++x,value+=dz) if (value>row[x]) row[x]=value;
+            continue;
+        }
         unsigned *out=scene.image+y*scene.stride;
         Sample *row=scene.samples+y*scene.width;
-        float value=(float)(z+(first+.5-left)*dz);
         if (dim>0) {
             unsigned amount=(unsigned)(256*(1-dim));
             for (int x=first;x<last;++x,value+=dz) {
@@ -102,6 +113,7 @@ static Vertex onScreen(Vertex v) {
 }
 
 static void triangle(Vertex a, Vertex b, Vertex c, Color color, double dim=0) {
+    if (scene.casting && dim) return;
     if (!scene.perspective) {raster(a,b,c,color,dim);return;}
     constexpr double nearPlane=.085;
     if (a.z<nearPlane && b.z<nearPlane && c.z<nearPlane) return;
@@ -167,6 +179,10 @@ void modelOrigin(Rect r, int turn, double z) {
 
 static double illumination(double nx, double ny, double nz) {
     double dx=nx*scene.u-ny*scene.v,dy=nx*scene.v+ny*scene.u;
+    if (scene.sun.size) {
+        double facing=(dx*scene.sun.sine+dy*scene.sun.cosine)*scene.sun.run+nz*scene.sun.rise;
+        return .793+.105*nz+.275*fmax(0,facing);
+    }
     if (scene.perspective) return .865+.155*nz-.105*dx+.062*dy;
     return .745+(.28*nz-.17*dx+.105*dy);
 }
@@ -451,7 +467,7 @@ static void floorSurface(const Space &s, double z, bool upper) {
     }
     surfaceFinish(PlainSurface);
     double step=tile ? (s.kind==Parking ? 3.25 : mm(600)) : .75;
-    if (step*scene.scale<3) return;
+    if (scene.casting || step*scene.scale<3) return;
     for (double x=step;x<r.w;x+=step) surface(x,0,top+.021,.028,r.h,shade(floor,.87));
     if (tile) {
         for (double y=step;y<r.h;y+=step) surface(0,y,top+.021,r.w,.028,shade(floor,.87));
@@ -668,31 +684,79 @@ static void drawRoof(Rect frame,Rect room,int level,Appearance style,double heig
     }
 }
 
-static void drawExterior(const Plan &plan, int highest, Rect roof, double roofHeight) {
+static void roofExtent(const Plan &plan,int &highest,Rect &roof,double &roofHeight) {
+    highest=0;
+    for (int i=0;i<plan.spaces.count;++i) {
+        const Space &s=plan.spaces[i];
+        if (s.floor<highest) continue;
+        if (s.floor>highest) {highest=s.floor;roof={};}
+        if (plan.appearance.roof==FlatRoof || !enclosed(s.kind)) continue;
+        Rect r=s.bounds;
+        if (!roof.w) roof=r;
+        else {
+            double x=fmin(roof.x,r.x),y=fmin(roof.y,r.y);
+            roof={x,y,fmax(right(roof),right(r))-x,fmax(bottom(roof),bottom(r))-y};
+        }
+    }
+    roofHeight=fmin(6.2,fmin(roof.w,roof.h)*.19);
+}
+
+static void drawExterior(const Plan &plan, int highest, Rect roof, double roofHeight,int openLevel=-1) {
     Opening door={};
     int entry=frontEntry(plan,door);
     for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
-        if (enclosed(s.kind)) continue;
-        scene.space=s.id;
+        if (enclosed(s.kind) || s.floor==openLevel) continue;
+        scene.space=openLevel>=0 ? 0 : s.id;
         double z=storeyHeight*s.floor+(s.floor ? .19 : 0);
         floorSurface(s,z,s.floor>0);
         furnishModel(s,z+(s.floor ? .015 : .205));
     }
     for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
-        if (s.kind==Garden || s.kind==Parking) continue;
-        scene.space=s.id;
-        if (s.floor==1) {
+        if (s.kind==Garden || s.kind==Parking || (s.floor==openLevel && deck(s.kind))) continue;
+        scene.space=openLevel>=0 ? 0 : s.id;
+        if (s.floor==1 && !scene.sun.size) {
             Rect r=s.bounds;
             modelOrigin(r,0,0);
             surface(0,0,.21,r.w,r.h,0,.2);
             surface(0,0,.02,r.w,r.h,0,.2);
         }
-        exteriorRoom(plan,s,highest,s.id==entry ? &door : nullptr);
+        exteriorRoom(plan,s,highest,s.id==entry ? &door : nullptr,s.floor==openLevel);
         if (roofHeight && s.floor==highest && enclosed(s.kind)) drawRoof(roof,s.bounds,s.floor,plan.appearance,roofHeight,plan.plot.mainRoad);
     }
     scene.space=0;
+}
+
+static void castSunlight(const Plan &plan,int highest,Rect roof,double roofHeight) {
+    if (scene.light==Night || !plan.spaces.count) return;
+    Sunlight &sun=scene.sun;
+    int width=scene.width,height=scene.height;
+    int size=app.exporting ? 1536 : app.touch ? 768 : 1152;
+    sun.size=size;
+    if (sun.depth.count==size*size && scene.light==sun.light && samePlan(sun.source,plan)) return;
+    if (plan.spaces.count<=512 && plan.links.count<=1024) sun.source=plan;
+    else sun.source.spaces.count=0;
+    sun.light=scene.light;
+    double w=plan.plot.width,d=depth(plan.plot),h=storeyHeight*(highest+1)+roofHeight;
+    double angle=(FrontSide-plan.plot.mainRoad)*pi*.5+(scene.light==Sunset ? .89 : -.73);
+    double elevation=scene.light==Sunset ? .36 : .89;
+    sun.depth.resize(size*size);
+    for (int i=0;i<sun.depth.count;++i) sun.depth[i]=-1e8f;
+    scene.casting=true;
+    scene.perspective=false;
+    scene.width=scene.height=size;
+    scene.centerX=sun.x=w*.5;scene.centerY=sun.y=d*.5;scene.centerZ=sun.z=h*.5;
+    scene.offsetX=scene.offsetY=size*.5;
+    scene.sine=sun.sine=sin(angle);scene.cosine=sun.cosine=cos(angle);
+    scene.rise=sun.rise=sin(elevation);scene.run=sun.run=cos(elevation);
+    double across=w*fabs(scene.cosine)+d*fabs(scene.sine);
+    double along=w*fabs(scene.sine)+d*fabs(scene.cosine);
+    scene.scale=sun.scale=size/(fmax(across,along*scene.rise+h*scene.run)+6);
+    plotBase(plan,true);
+    drawExterior(plan,highest,roof,roofHeight);
+    scene.casting=false;
+    scene.width=width;scene.height=height;
 }
 
 int modelSpace(Point mouse) {
@@ -800,6 +864,8 @@ static bool prepareScene(cairo_surface_t *out, Rect view) {
     scene.space=0;
     scene.zones.count=scene.lamps.count=0;
     scene.light=app.light;
+    scene.sun.size=0;
+    scene.porch={};
     surfaceFinish(PlainSurface);
     return true;
 }
@@ -924,20 +990,12 @@ bool drawModel(const Plan &plan, int level, ModelView mode, bool miniature) {
     Rect roof={};
     double roofHeight=0;
     if (exterior) {
-        highest=0;
-        for (int i=0;i<plan.spaces.count;++i) {
-            const Space &s=plan.spaces[i];
-            if (s.floor<highest) continue;
-            if (s.floor>highest) {highest=s.floor;roof={};}
-            if (plan.appearance.roof==FlatRoof || !enclosed(s.kind)) continue;
-            Rect r=s.bounds;
-            if (!roof.w) roof=r;
-            else {
-                double x=fmin(roof.x,r.x),y=fmin(roof.y,r.y);
-                roof={x,y,fmax(right(roof),right(r))-x,fmax(bottom(roof),bottom(r))-y};
-            }
+        roofExtent(plan,highest,roof,roofHeight);
+        if (!miniature) {
+            castSunlight(plan,highest,roof,roofHeight);
+            scene.sine=sin(angle);scene.cosine=cos(angle);
+            scene.rise=sin(tilt);scene.run=cos(tilt);
         }
-        roofHeight=fmin(6.2,fmin(roof.w,roof.h)*.19);
     }
     if (mode==StreetView) {
         scene.centerX=midX(frame);scene.centerY=midY(frame);
@@ -1112,6 +1170,15 @@ bool interiorScene(const Plan &plan,Rect frame,const WalkView &view) {
     cairo_surface_t *out=cairo_get_target(pen);
     if (!prepareScene(out,frame)) return false;
     if (view.follow && view.active) {followPerson(plan,view,frame,out);return true;}
+    int current=findSpace(plan,view.room);
+    bool outside=current<0 || !enclosed(plan.spaces[current].kind);
+    int highest=0;
+    Rect roof={};
+    double roofHeight=0;
+    if (outside) {
+        roofExtent(plan,highest,roof,roofHeight);
+        castSunlight(plan,highest,roof,roofHeight);
+    }
     scene.perspective=true;
     scene.sine=sin(view.yaw);scene.cosine=cos(view.yaw);
     scene.rise=sin(view.pitch);scene.run=cos(view.pitch);
@@ -1124,7 +1191,7 @@ bool interiorScene(const Plan &plan,Rect frame,const WalkView &view) {
     daylightSky(frame,horizon);
     landscape(plan);
     plotBase(plan,true);
-    int current=findSpace(plan,view.room);
+    if (outside) drawExterior(plan,highest,roof,roofHeight,view.level);
     if (view.trip.climbing) {
         eyeLevel(plan,plan.spaces[view.trip.lower].floor);
         eyeLevel(plan,plan.spaces[view.trip.upper].floor);

@@ -11,6 +11,7 @@ void surfaceFinish(SurfaceFinish finish);
 void wallTiles(double x,double y,double z,double w,double h,const Decor &decor);
 void mirrorPanel(double x,double y,double z,double w,double h,MirrorShape shape,Color material);
 void pointLight(double x,double y,double z,double power);
+void entranceLight(double x,double y,double z);
 void block(double x, double y, double z, double w, double d, double h, Color material, double radius=0);
 void ellipsoid(double x, double y, double z, double rx, double ry, double rz, Color material, int sides=10);
 void cylinder(double x, double y, double z, double radius, double height, Color material);
@@ -42,7 +43,7 @@ inline Color roofColor(Appearance style) {
 }
 void modelOrigin(Rect bounds, int turn, double height);
 void terraceRail(const Plan &plan,const Space &room,double height);
-void exteriorRoom(const Plan &plan, const Space &room, int highest, const Opening *entry);
+void exteriorRoom(const Plan &plan,const Space &room,int highest,const Opening *entry,bool open);
 void interiorWall(double start,double length,double height,const WindowOpening *window,const Space &room,bool perspective);
 void archLintel(double start,double width,double lintel,double height,Color paint);
 void doorFrame(double start,double width,Color paint,DoorType type,double height);
