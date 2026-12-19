@@ -88,21 +88,28 @@ static void drawPlot(Rect bounds) {
 }
 
 static void connection(const Space &a, const Space &b) {
-    Rect first=screenRect(a.bounds),second=screenRect(b.bounds);
-    double size=app.view.scale;
-    double x1=fmax(first.x,second.x),x2=fmin(right(first),right(second));
-    double y1=fmax(first.y,second.y),y2=fmin(bottom(first),bottom(second));
-    if ((fabs(x2-x1)<.01 && y2-y1>=size*2) || (fabs(y2-y1)<.01 && x2-x1>=size*2)) {
-        double width=fmin(3*size,fmax(x2-x1,y2-y1)*.65);
+    Opening door=opening(a,b);
+    if (door.width>0) {
+        Point c=screen(door.center);
+        double width=door.width*app.view.scale;
+        double weight=limit(app.view.scale*.37,2.8,7)+1;
         cairo_save(pen);
-        cairo_translate(pen,(x1+x2)/2,(y1+y2)/2);
-        if (fabs(x2-x1)<.01) cairo_rotate(pen,pi/2);
-        line(-width/2,0,width/2,0,0xfffaf1,limit(size*.43,3,7)+1);
-        line(-width/2,0,-width/2,-width,0x6b756b,1.5);
-        cairo_arc(pen,-width/2,0,width,-pi/2,0);
-        color(0x758479,.87); cairo_set_line_width(pen,1.05); cairo_stroke(pen);
+        cairo_translate(pen,c.x,c.y);
+        if (door.vertical) cairo_rotate(pen,pi/2);
+        cairo_set_line_cap(pen,CAIRO_LINE_CAP_BUTT);
+        line(-width/2,0,width/2,0,0xfffaf1,weight+1);
+        for (int side=-1;side<=1;side+=2) {
+            double x=side*width/2;
+            line(x,-weight*.7,x,weight*.7,0x455d53,1.7);
+        }
+        bool enclosed=a.kind==Bedroom || b.kind==Bedroom || a.kind==Bath || b.kind==Bath || a.kind==Office || b.kind==Office;
+        if (enclosed) {
+            line(-width*.49,-weight*.16,width*.06,-weight*.16,0xa27854,1.4);
+            line(-width*.06,weight*.16,width*.49,weight*.16,0xa27854,1.4);
+        }
         cairo_restore(pen);
     } else if (app.selected==a.id || app.selected==b.id) {
+        Rect first=screenRect(a.bounds),second=screenRect(b.bounds);
         dash(5,5);
         line(midX(first),midY(first),midX(second),midY(second),pine,2);
         dash();
@@ -119,21 +126,24 @@ static void spaceLabel(const Space &s) {
         else if (s.kind==Parking) fraction=.87;
         else if (s.kind==Bedroom || s.kind==Dining || s.kind==Office) fraction=.72;
         else if (s.kind==Kitchen || s.kind==Bath || s.kind==Utility) fraction=.64;
-        if (s.turns==2) fraction=1-fraction;
-        if (s.turns%2) fraction=.5;
+        int turns=furnitureTurns(s.kind,s.bounds,s.turns);
+        if (turns==2) fraction=1-fraction;
+        if (turns%2) fraction=s.kind==Parking ? .87 : .5;
         y=r.y+fraction*r.h;
     }
     double size=limit(app.view.scale*1.16,11.5,16);
     char areaText[48],value[26];
     number(value,sizeof(value),area(s.bounds)*squareUnit(app.plan),1);
-    snprintf(areaText,sizeof(areaText),"%s %s",value,areaUnit());
+    bool tooSmall=s.kind==Parking && !carFits(s.bounds);
+    if (tooSmall) snprintf(areaText,sizeof(areaText),"Car won't fit");
+    else snprintf(areaText,sizeof(areaText),"%s %s",value,areaUnit());
     bool twoLines=r.h>51 && r.w>58;
     double width=fmin(r.w-6, fmax(textWidth(spaceName(s),size,true),twoLines ? textWidth(areaText,12) : 0)+18);
     double h=twoLines ? 39 : 21;
     y=limit(y,r.y+h/2+3,bottom(r)-h/2-3);
     fill({midX(r)-width/2,y-h/2,width,h},0xfffffc,6,.89);
     label(spaceName(s),midX(r),y-(twoLines ? 7.5 : 0),size,ink,true,.5,width-8);
-    if (twoLines) label(areaText,midX(r),y+9,12,0x53645b,false,.5,width-7);
+    if (twoLines) label(areaText,midX(r),y+9,12,tooSmall ? warning : 0x53645b,false,.5,width-7);
 }
 
 static void rooms() {

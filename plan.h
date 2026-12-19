@@ -98,3 +98,14 @@ int quickAdd(Plan &plan, int floor, Kind kind, const Point *at=nullptr);
 bool furnish(Plan &plan, int floor, int idea);
 double unit(const Plan &plan);
 double squareUnit(const Plan &plan);
+bool carFits(Rect r);
+int furnitureTurns(Kind kind, Rect r, int turns);
+
+struct Opening {
+    Point center;
+    double width;
+    bool vertical;
+};
+
+Opening opening(const Space &a, const Space &b);
+bool replaceLayout(Plan &plan, int floor, int idea);

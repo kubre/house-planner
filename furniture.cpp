@@ -158,9 +158,10 @@ static void lounge(double w, double h) {
     fill({w*.45-1.37,y+5.03,1.1,1.39},0xf8f5ea,.07);
     line(w*.45-.94,y+5.24,w*.45-.56,y+5.24,slate,.08);
     plant(w*.45+1.04,y+5.8,.65);
-    slab({w-2.13,y+.2,1.46,7.74},wood,walnut);
-    fill({w-1.63,y+1,.4,6},0x32413f,.08);
-    plant(w-1.95,y+9.8,1.13);
+    double stand=fmin(7.74,h-y-4.2);
+    slab({w-2.13,y+.2,1.46,stand},wood,walnut);
+    fill({w-1.63,y+1,.4,stand-1.65},0x32413f,.08);
+    if (h>=16.5) plant(w-1.95,y+9.8,1.13);
     plant(1.63,1.6,1.21);
 }
 
@@ -186,21 +187,23 @@ static void bed(double w, double h) {
 
 static void counter(double w, double h) {
     slab({.23,.23,w-.46,2.28},0xfdf9ee,0x818d80,.09);
-    slab({w-2.54,2.51,2.31,h-2.74},0xfaf7ec,0x818d80,.09);
+    if (h>7.5) slab({w-2.54,2.51,2.31,h-6.51},0xfaf7ec,0x818d80,.09);
     fill({1.52,.62,3.4,1.58},0xacc2bf,.26);
     border({1.52,.62,3.4,1.58},0x647f7b,.08,.26);
     line(3.21,.41,3.21,1.2,0x617875,.17);
     fill({w-5.81,.46,3.04,1.82},slate,.08);
     for (int i=0;i<4;++i) ring(w-5.02+(i%2)*1.44,.93+(i/2)*.88,.33,0xc0d0cd,.067);
-    if (w>10) {
-        slab({w-2.74,h-3.33,2.58,3.15},0xd4dcdb,0x83928f,.16);
-        line(w-2.45,h-2.9,w-2.45,h-.58,slate,.08);
+    if (w>10 && h>10) {
+        slab({w-2.74,h-7.15,2.58,3.15},0xd4dcdb,0x83928f,.16);
+        line(w-2.45,h-6.74,w-2.45,h-4.4,slate,.08);
     }
     plant(.9,1.04,.75);
 }
 
 void drawContents(Kind kind, Rect r, double scale, int turns) {
     if (r.w < 25 || r.h < 25 || scale < 1) return;
+    Rect footprint={0,0,r.w/scale,r.h/scale};
+    turns=furnitureTurns(kind,footprint,turns);
     cairo_save(pen);
     clip(inset(r,1));
     cairo_translate(pen,midX(r),midY(r));
@@ -213,9 +216,17 @@ void drawContents(Kind kind, Rect r, double scale, int turns) {
         double step = kind==Parking ? 3.25 : 2;
         for (double x=step;x<w;x+=step) line(x,0,x,h,paper,.066,.61);
         for (double y=step;y<h;y+=step) line(0,y,w,y,paper,.066,.61);
-        if (kind==Parking) {
-            int cars = w>=19 ? 2 : 1;
-            for (int i=0;i<cars;++i) car(w*(.5+i)/cars,h*.42,fmin(1,fmin(w/cars/8,h/18.5)));
+        if (kind==Parking && carFits(footprint)) {
+            int cars=w>=18 ? 2 : 1;
+            double center=limit(h*.45,7.15,h-7.15);
+            for (int i=0;i<cars;++i) {
+                double x=w*(.5+i)/cars;
+                for (int side=-1;side<=1;side+=2) {
+                    line(x+side*3.8,center-7.1,x+side*3.8,center+7.1,paper,.14);
+                    line(x+side*3.8,center-7.1,x+side*2.6,center-7.1,paper,.14);
+                }
+                car(x,center,1);
+            }
         }
         if (kind==Kitchen && w>6 && h>5) counter(w,h);
         if (kind==Bath && w>5) {
@@ -226,11 +237,25 @@ void drawContents(Kind kind, Rect r, double scale, int turns) {
             slab({w-2.17,h-.85,1.92,.65},paper,0x89a8ad,.11);
         }
     } else if (kind==Stairs) {
-        double step = h / fmax(2,round(h/.87));
-        for (double y=step;y<h-.01;y+=step) line(.22,y,w-.22,y,0x937f64,.075);
-        line(w*.5,h-.84,w*.5,.81,slate,.09);
-        line(w*.5,.81,w*.5-.53,1.6,slate,.09);
-        line(w*.5,.81,w*.5+.53,1.6,slate,.09);
+        bool split=w>=5.8 && h>=8;
+        double top=split ? fmin(h*.26,3) : 0;
+        double step=(h-top)/fmax(2,round((h-top)/.92));
+        for (double y=top;y<h-.01;y+=step) {
+            fill({.1,y,w-.2,step*.28},0xceb99c);
+            line(.12,y,w-.12,y,0x937f64,.055);
+        }
+        double x=split ? w*.25 : w*.5;
+        if (split) {
+            line(w*.5,top,w*.5,h,0x495b56,.19);
+            line(x,top/2,w-x,top/2,slate,.085);
+            line(w-x,h-.75,w-x,top/2,slate,.085);
+            line(w-x,h-.75,w-x-.47,h-1.45,slate,.085);
+            line(w-x,h-.75,w-x+.47,h-1.45,slate,.085);
+        } else {
+            line(x,.81,x-.53,1.6,slate,.09);
+            line(x,.81,x+.53,1.6,slate,.09);
+        }
+        line(x,h-.75,x,split ? top/2 : .81,slate,.09);
     } else {
         for (double x=.66;x<w;x+=.84) line(x,0,x,h,0xb4936e,.031,.26);
         if (kind==Hall && w>=9 && h>=10) lounge(w,h);

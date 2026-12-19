@@ -196,7 +196,7 @@ static double snapDistance(double value, bool metric) {
     return round(value/step)*step;
 }
 
-static Rect footprintAt(const Plan &plan, int floor, Kind kind, Point p, bool useWidthFirst) {
+static Rect footprintAt(const Plan &plan, int floor, Kind kind, Point p, bool useWidthFirst, bool turned) {
     Plot plot=plan.plot;
     Rect e=envelope(plot);
     if (!contains(e,p)) return {};
@@ -219,7 +219,8 @@ static Rect footprintAt(const Plan &plan, int floor, Kind kind, Point p, bool us
         top+=shift/slope;
         if (top>p.y+epsilon) return {};
     }
-    double width=types[kind].width,height=types[kind].depth;
+    double width=turned ? types[kind].depth : types[kind].width;
+    double height=turned ? types[kind].width : types[kind].depth;
     Rect r={p.x,p.y,0,0};
     for (int pass=0;pass<2;++pass) {
         bool horizontal=useWidthFirst==(pass==0);
@@ -260,11 +261,26 @@ static Rect footprintAt(const Plan &plan, int floor, Kind kind, Point p, bool us
     return contains(inset(r,-epsilon),p) && fits(plan,floor,r) ? r : Rect{};
 }
 
+bool carFits(Rect r) {
+    return fmin(r.w,r.h)>=8-epsilon && fmax(r.w,r.h)>=15-epsilon;
+}
+
+int furnitureTurns(Kind kind, Rect r, int turns) {
+    if (kind==Parking && carFits(r) && (turns%2 ? r.w : r.h)<15-epsilon) return (turns+1)%4;
+    if (kind==Bedroom && (turns%2 ? r.w : r.h)<8 && (turns%2 ? r.h : r.w)>=8) return (turns+1)%4;
+    return turns;
+}
+
 Rect placeAt(const Plan &plan, int floor, Kind kind, Point cursor) {
-    Rect a=footprintAt(plan,floor,kind,cursor,false);
-    if (area(a)>=types[kind].width*types[kind].depth-epsilon) return a;
-    Rect b=footprintAt(plan,floor,kind,cursor,true);
-    return area(b)>area(a) ? b : a;
+    Rect best={};
+    for (int i=0;i<(kind==Parking ? 4 : 2);++i) {
+        Rect r=footprintAt(plan,floor,kind,cursor,i%2,i>1);
+        if (kind==Parking && carFits(best)!=carFits(r)) {
+            if (carFits(r)) best=r;
+        } else if (area(r)>area(best)) best=r;
+        if (area(best)>=types[kind].width*types[kind].depth-epsilon) break;
+    }
+    return best;
 }
 
 static bool touches(double a, double b) { return fabs(a-b)<epsilon; }
@@ -493,6 +509,7 @@ int quickAdd(Plan &plan, int floor, Kind kind, const Point *at) {
             double ratio=area(r)/(type.width*type.depth);
             double distance=hypot((midX(r)-site.x)/site.w-fx,(midY(r)-site.y)/site.h-fy);
             double score=ratio*(2.-.65*distance);
+            if (kind==Parking && carFits(r)) score+=3;
             if (score>best) {chosen=r;best=score;}
             if (i<0 && ratio>=1-epsilon) break;
         }
@@ -501,7 +518,7 @@ int quickAdd(Plan &plan, int floor, Kind kind, const Point *at) {
             double largest=0;
             for (int i=0;i<plan.count;++i) {
                 const Space &s=plan.spaces[i];
-                if (s.floor!=floor || s.kind==Stairs || fmax(s.bounds.w,s.bounds.h)<7) continue;
+                if (s.floor!=floor || s.kind==Stairs || s.kind==Parking || fmax(s.bounds.w,s.bounds.h)<7) continue;
                 if (area(s.bounds)>largest) {split=i;largest=area(s.bounds);}
             }
             if (split>=0 && largest>area(chosen)*2.2) {
@@ -517,11 +534,95 @@ int quickAdd(Plan &plan, int floor, Kind kind, const Point *at) {
     return id;
 }
 
+static bool groundLayout(Plan &plan, int floor, Rect r, Rect stairs) {
+    double width=r.w-stairs.w;
+    double below=r.h-stairs.h;
+    Rect parking={},garden=r;
+    if (below>=15 && r.w>=14) {
+        double drive=r.w>=37 ? 19 : fmin(r.w-4,10.5);
+        drive=fmax(drive,stairs.w);
+        parking={right(r)-drive,bottom(stairs),drive,below};
+        garden.w-=drive;
+        if (drive-stairs.w>=2.7) addSpace(plan,floor,Passage,{parking.x,r.y,drive-stairs.w,stairs.h});
+    } else {
+        double drive=r.h>=15 ? 9.5 : 17;
+        drive=fmin(drive,width-4);
+        parking={stairs.x-drive,r.y,drive,r.h};
+        garden.w-=stairs.w+drive;
+        if (below>=2.5) addSpace(plan,floor,Passage,{stairs.x,bottom(stairs),stairs.w,below});
+    }
+    if (!carFits(parking) || garden.w<3.5) return false;
+    return addSpace(plan,floor,Garden,garden) && addSpace(plan,floor,Parking,parking);
+}
+
+static bool livingLayout(Plan &plan, int floor, Rect r, Rect stairs) {
+    double available=r.w-stairs.w,below=r.h-stairs.h;
+    Rect hall=r,kitchen=r,dining={};
+    if (below>=8) {
+        double strip=fmax(stairs.w,fmin(r.w*.4,15));
+        if (strip-stairs.w<3) strip=stairs.w;
+        hall.w-=strip;
+        kitchen={right(r)-strip,bottom(stairs),strip,below};
+        if (strip-stairs.w>=3) addSpace(plan,floor,Passage,{kitchen.x,r.y,strip-stairs.w,stairs.h});
+        if (below>=16 && strip>=8) {
+            double d=fmin(12,below*.48);
+            dining={kitchen.x,kitchen.y,strip,d};
+            kitchen.y+=d;kitchen.h-=d;
+        } else if (hall.w>=10 && hall.h>=24) {
+            double d=fmin(12,hall.h*.38);
+            dining={hall.x,bottom(hall)-d,hall.w,d};hall.h-=d;
+        }
+    } else {
+        kitchen.w=fmin(12,available*.34);
+        hall.x=right(kitchen);hall.w=available-kitchen.w;
+        if (available>=25) {
+            dining={hall.x,r.y,fmin(11,available*.28),r.h};
+            hall.x+=dining.w;hall.w-=dining.w;
+        }
+        if (below>=2.5) addSpace(plan,floor,Passage,{stairs.x,bottom(stairs),stairs.w,below});
+    }
+    if (hall.w<7 || kitchen.w<5 || !addSpace(plan,floor,Hall,hall) || !addSpace(plan,floor,Kitchen,kitchen)) return false;
+    return dining.w==0 || addSpace(plan,floor,Dining,dining);
+}
+
+static bool bedroomLayout(Plan &plan, int floor, Rect r, Rect stairs) {
+    double available=r.w-stairs.w,below=r.h-stairs.h;
+    Rect a={},b={},landing={},bath={};
+    if (available>=16 && r.h>=11) {
+        double bathWidth=below<5.5 && available>=23 ? fmin(7,available*.23) : 0;
+        double width=(available-bathWidth)/2;
+        double hallDepth=fmin(4,r.h*.27);
+        a={r.x,r.y,width,r.h-hallDepth};
+        b={right(a)+bathWidth,r.y,width,a.h};
+        landing={r.x,bottom(a),available,hallDepth};
+        if (bathWidth>0) bath={right(a),r.y,bathWidth,a.h};
+        else if (below>=5.5) bath={stairs.x,bottom(stairs),stairs.w,below};
+        if (below>=5.5 && available>19) {
+            a.w-=1.75;b.w-=1.75;b.x-=1.75;
+            if (!addSpace(plan,floor,Passage,{right(b),r.y,3.5,a.h})) return false;
+        }
+    } else if (available>=7.5 && r.h>=17) {
+        a={r.x,r.y,available,r.h*.5};
+        b={r.x,bottom(a),available,r.h*.5};
+        if (below>3) {
+            landing={stairs.x,bottom(stairs),stairs.w,below};
+            if (below>12) {
+                bath={stairs.x,bottom(r)-7,stairs.w,7};
+                landing.h-=7;
+            }
+        }
+    } else return false;
+    if (!addSpace(plan,floor,Bedroom,a) || !addSpace(plan,floor,Bedroom,b)) return false;
+    if (landing.w>0 && !addSpace(plan,floor,Passage,landing)) return false;
+    if (bath.w>0 && !addSpace(plan,floor,Bath,bath)) return false;
+    return true;
+}
+
 bool furnish(Plan &plan, int floor, int idea) {
     Plan next=plan;
     Rect site=layout(plan.plot);
     double w=site.w,h=site.h;
-    if (w<8 || h<10) return false;
+    if (w<13 || h<8) return false;
     int stairs=0;
     for (int i=0;i<plan.count;++i) {
         const Space &s=plan.spaces[i];
@@ -529,33 +630,50 @@ bool furnish(Plan &plan, int floor, int idea) {
         if (s.kind!=Stairs || stairs) return false;
         stairs=s.id;
     }
-    double sw=fmin(8,w*.24),sh=fmin(12,h*.39);
+    double sw=fmin(7,w*.34);
+    double sh=h<14 ? h : fmin(12,h*.59);
+    if (idea==0 && h>=25) sh=fmin(sh,h-15);
+    Rect stairRect={right(site)-sw,site.y,sw,sh};
     if (stairs) {
-        Rect r=plan.spaces[findSpace(plan,stairs)].bounds;
-        sw=r.w;sh=r.h;
-    }
-    if (!stairs) stairs=addSpace(next,floor,Stairs,{right(site)-sw,site.y,sw,sh});
-    int a=0,b=0,c=0;
-    if (idea==0) {
-        double driveway=fmin(w*.45,fmax(sw,w>39 ? 20. : 11.));
-        a=addSpace(next,floor,Garden,{site.x,site.y,w-driveway,h});
-        b=addSpace(next,floor,Parking,{right(site)-driveway,site.y+sh,driveway,h-sh});
-        if (driveway-sw>=2) c=addSpace(next,floor,Passage,{right(site)-driveway,site.y,driveway-sw,sh});
-    } else if (idea==1) {
-        double strip=fmin(w*.42,fmax(sw,w*.36));
-        a=addSpace(next,floor,Hall,{site.x,site.y,w-strip,h});
-        b=addSpace(next,floor,Kitchen,{right(site)-strip,bottom(site)-(h-sh)*.5,strip,(h-sh)*.5});
-        c=addSpace(next,floor,Dining,{right(site)-strip,site.y+sh,strip,(h-sh)*.5});
-        if (strip-sw>=2) addSpace(next,floor,Passage,{right(site)-strip,site.y,strip-sw,sh});
-    } else {
-        double half=(w-sw)/2;
-        a=addSpace(next,floor,Bedroom,{site.x,site.y,half,h});
-        b=addSpace(next,floor,Bedroom,{site.x+half,site.y,half,h});
-        c=addSpace(next,floor,Bath,{right(site)-sw,site.y+sh,sw,h-sh});
-    }
-    if (!stairs || !a || !b || (idea!=0 && !c)) return false;
-    connectNearest(next,stairs);connectNearest(next,a);connectNearest(next,b);
-    if (c) connectNearest(next,c);
+        stairRect=plan.spaces[findSpace(plan,stairs)].bounds;
+        if (!touches(right(stairRect),right(site)) || !touches(stairRect.y,site.y)) return false;
+    } else stairs=addSpace(next,floor,Stairs,stairRect);
+    if (!stairs) return false;
+    bool valid=idea==0 ? groundLayout(next,floor,site,stairRect) :
+               idea==1 ? livingLayout(next,floor,site,stairRect) : bedroomLayout(next,floor,site,stairRect);
+    if (!valid) return false;
+    for (int i=plan.count;i<next.count;++i) connectNearest(next,next.spaces[i].id);
+    connectNearest(next,stairs);
     plan=next;
     return true;
+}
+
+Opening opening(const Space &a, const Space &b) {
+    double length=sharedLength(a.bounds,b.bounds);
+    if (length<2-epsilon) return {};
+    double x=fmax(a.bounds.x,b.bounds.x),y=fmax(a.bounds.y,b.bounds.y);
+    bool vertical=touches(a.bounds.x,right(b.bounds)) || touches(right(a.bounds),b.bounds.x);
+    double width=fmin(3,length*.72);
+    double center=length*.5;
+    if (vertical) {
+        if (a.kind==Stairs || b.kind==Stairs || a.kind==Kitchen || b.kind==Kitchen ||
+            a.kind==Hall || b.kind==Hall || a.kind==Dining || b.kind==Dining) center=length-width*.5-fmin(.75,(length-width)*.5);
+        y+=center;
+    } else {
+        if (a.kind==Bedroom || b.kind==Bedroom || a.kind==Bath || b.kind==Bath ||
+            a.kind==Kitchen || b.kind==Kitchen) center=width*.5+fmin(.35,(length-width)*.5);
+        x+=center;
+    }
+    return {{x,y},width,vertical};
+}
+
+bool replaceLayout(Plan &plan, int floor, int idea) {
+    Plan before=plan;
+    for (int i=plan.count-1;i>=0;--i) {
+        const Space &s=plan.spaces[i];
+        if (s.floor==floor && s.kind!=Stairs) removeSpace(plan,s.id);
+    }
+    if (furnish(plan,floor,idea)) return true;
+    plan=before;
+    return false;
 }

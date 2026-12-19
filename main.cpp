@@ -244,7 +244,7 @@ int main(int argc, char **argv) {
             if (hit(app.mouse).tip) app.dirty=true;
         }
         if (app.dirty || captureRequested) frame();
-        if (reloadRequested && !app.field && app.drag==NoDrag && !app.confirmation && app.placing==kindCount && !app.linkSource) {
+        if (reloadRequested && !app.field && app.drag==NoDrag && !app.confirmation) {
             if (saveSession()) break;
             reloadRequested=0;
             notify("Preview update paused because your session could not be saved.",true);

@@ -126,6 +126,9 @@ static void restore(bool redo) {
     if (app.level>=app.plan.floors) app.level = app.plan.floors-1;
     app.selected = app.linkSource = 0;
     app.placing = kindCount;
+    app.anchored=app.drawing=app.replacing=false;
+    app.lastAdded=0;
+    app.scroll=0;
     autosave();
 }
 
@@ -350,9 +353,17 @@ void execute(Action action, int value) {
                 if (!changePlot(plan,p)) app.matchGaps=false;
             }
             break;
-        case FurnishFloor:
-            if (!furnish(plan,app.level,value)) notify("There is not enough clear space for this arrangement.",true);
-            app.scroll=0;break;
+        case FurnishFloor: {
+            app.placing=kindCount;app.anchored=false;app.drawing=false;
+            for (int i=0;i<plan.count;++i) {
+                const Space &s=plan.spaces[i];
+                if (s.floor==app.level && s.kind!=Stairs) {
+                    app.layoutChoice=value;app.confirmation=FurnishFloor;return;
+                }
+            }
+            if (!furnish(plan,app.level,value)) notify("This layout needs more space. Try changing the shape or the open space.",true);
+            app.scroll=0;app.lastAdded=0;break;
+        }
         case DrawSpace: app.drawing=!app.drawing;app.anchored=false;app.placing=kindCount;break;
         case QuickAdd: {
             if (app.replacing && index>=0) {
@@ -378,6 +389,7 @@ void execute(Action action, int value) {
                 notify("Cannot add a floor. Check the floor and space limits.",true); return;
             }
             app.level=plan.floors-1; app.selected=0; app.step=Rooms; app.scroll=0; app.placing=kindCount;
+            app.anchored=app.replacing=app.drawing=false;
             if (action==NewFloor && count<plan.count) notify("New floor added. Stairs line up with the floor below.");
             break;
         }
@@ -427,6 +439,8 @@ void execute(Action action, int value) {
             app.placing=kindCount; app.confirmation=action; return;
         case Cancel: cancelEdit(); return;
         case Confirm:
+            if (app.confirmation==FurnishFloor && !replaceLayout(plan,app.level,app.layoutChoice))
+                notify("This layout does not fit around your stairs. Your floor is unchanged.",true);
             if (app.confirmation==ClearFloor) {
                 for (int i=plan.count-1;i>=0;--i) if (plan.spaces[i].floor==app.level) removeSpace(plan,plan.spaces[i].id);
             }
@@ -437,7 +451,8 @@ void execute(Action action, int value) {
                 removeFloor(plan,app.level);
                 if (app.level>=plan.floors) --app.level;
             }
-            app.selected=0; app.linkSource=0; app.confirmation=None; app.scroll=0;
+            app.selected=app.lastAdded=0; app.linkSource=0; app.confirmation=None; app.scroll=0;
+            app.anchored=app.replacing=app.drawing=false;
             break;
         default: return;
     }

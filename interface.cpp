@@ -221,7 +221,9 @@ static double spacePanel(double x, double y, double w) {
         if (app.field==Name) field({x,y-6,w-44,40},Name,nullptr,0,nullptr,spaceName(s));
         char description[60];
         snprintf(description,sizeof(description),"%.1f %s  ·  %s floor",area(s.bounds)*u*u,areaUnit(),levelName(s.floor));
-        label(description,x,y+49,14,muted);
+        if (s.kind==Parking && !carFits(s.bounds))
+            label(app.plan.metric ? "Car needs at least 2.44 × 4.58 m here." : "Car needs at least 8 × 15 ft here.",x,y+49,14,warning,true,0,w);
+        else label(description,x,y+49,14,muted);
         y+=87;
         label("Size",x,y,16,ink,true);
         y+=20;
@@ -263,28 +265,31 @@ static double spacePanel(double x, double y, double w) {
     label(app.replacing ? "Change type" : app.anchored ? "Add here" : "Add a space",x,y+14,23,ink,true);
     label(app.replacing ? "Keep its size and position." : app.anchored ? "Pick a space for the marked spot." : "Click to add, or drag onto your plan.",x,y+48,14,muted,false,0,w);
     y+=78;
-    bool empty=true;
     double occupied=0;
     for (int i=0;i<app.plan.count;++i) {
         const Space &s=app.plan.spaces[i];
         if (s.floor!=app.level) continue;
-        if (s.kind!=Stairs) empty=false;
         occupied+=area(s.bounds);
     }
-    if (empty && !app.anchored && !app.replacing) {
-        const char *ideas[]={"Garden + parking","Hall + kitchen","Two bedrooms"};
-        label("Start with a layout",x,y+4,14,ink,true);
-        y+=24;
+    if (!app.replacing) {
+        const char *ideas[]={"Garden + car","Hall + kitchen","Two bedrooms"};
+        label("Quick layouts",x,y+4,14,ink,true);
+        y+=23;
         for (int i=0;i<3;++i) {
-            Rect r={x,y,w,37};
-            fill(r,contains(r,app.mouse) ? 0xe1efe6 : 0xf1f6f1,9);
-            icon(FloorIcon,x+20,midY(r),pine,17);
-            label(ideas[i],x+38,midY(r),13.5,pine,true);
-            icon(AddIcon,x+w-19,midY(r),pine,17);
+            Rect r={x+i*(w+8)/3,y,(w-16)/3,79};
+            fill(r,contains(r,app.mouse) ? 0xe1efe6 : 0xf6f8f5,10);
+            border(r,contains(r,app.mouse) ? pine : edge,1,10);
+            Rect first={midX(r)-31,r.y+10,32,39},second={midX(r)+1,r.y+10,30,39};
+            Kind a=i==0 ? Garden : i==1 ? Hall : Bedroom;
+            Kind b=i==0 ? Parking : i==1 ? Kitchen : Bedroom;
+            fill(first,types[a].fill);fill(second,types[b].fill);
+            drawContents(a,first,2.18,0);drawContents(b,second,2.18,0);
+            border({first.x,first.y,62,39},0x61746a,1.3,2);
+            line(second.x,first.y,second.x,bottom(first),0x61746a,1.4);
+            label(ideas[i],midX(r),bottom(r)-15,12,ink,true,.5,r.w-8);
             target(r,FurnishFloor,i);
-            y+=43;
         }
-        y+=20; label("Or add one at a time",x,y,14,ink,true);y+=20;
+        y+=107;label("Spaces",x,y,14,ink,true);y+=20;
     }
     for (int i=0;i<kindCount;++i) {
         Rect r={x+(i%2)*(half+12),y+(i/2)*61,half,52};
@@ -293,7 +298,7 @@ static double spacePanel(double x, double y, double w) {
         border(r,active || contains(r,app.mouse) ? pine : edge,active ? 1.6 : 1,10);
         Rect thumb={r.x+7,r.y+8,36,36};
         fill(thumb,types[i].fill,7);
-        cairo_save(pen);clip(thumb,7);drawContents((Kind)i,thumb,2.55,0);cairo_restore(pen);
+        cairo_save(pen);clip(thumb,7);drawContents((Kind)i,thumb,i==Parking ? 1.9 : 2.55,0);cairo_restore(pen);
         label(types[i].name,r.x+51,midY(r),13.5,active ? pine : ink,true,0,half-57);
         target(r,QuickAdd,i);
     }
@@ -475,11 +480,12 @@ void render(int width, int height) {
         Rect r={width*.5-199,height*.5-90,398,180};
         card(r,16);
         bool all=app.confirmation==StartOver;
+        bool replace=app.confirmation==FurnishFloor;
         bool drop=app.confirmation==DeleteFloor;
-        label(all ? "Start with an empty plot?" : drop ? "Remove this floor?" : "Clear this floor?",r.x+23,r.y+32,19,ink,true);
-        label(all ? "Remove all floors and spaces. Keep the plot." : drop ? "The floors above it will move down one level." : "Remove the spaces on this floor and their links.",r.x+23,r.y+69,14);
+        label(replace ? "Replace this floor layout?" : all ? "Start with an empty plot?" : drop ? "Remove this floor?" : "Clear this floor?",r.x+23,r.y+32,19,ink,true);
+        label(replace ? "Keep the stairs and other floors." : all ? "Remove all floors and spaces. Keep the plot." : drop ? "The floors above it will move down one level." : "Remove the spaces on this floor and their links.",r.x+23,r.y+69,14);
         label("You can undo this.",r.x+23,r.y+92,13,muted);
         button({r.x+178,r.y+122,92,38},Cancel,0,NoIcon,"Cancel",false,false,true);
-        button({r.x+280,r.y+122,95,38},Confirm,0,NoIcon,drop ? "Remove" : "Clear",false,true);
+        button({r.x+280,r.y+122,95,38},Confirm,0,NoIcon,replace ? "Replace" : drop ? "Remove" : "Clear",false,true);
     }
 }

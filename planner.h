@@ -48,6 +48,7 @@ struct Editor {
     Point anchor;
     Rect slider;
     int lastAdded;
+    int layoutChoice;
     double panelScrollLimit;
     double zoom;
     Point offset, mouse;
