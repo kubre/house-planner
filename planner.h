@@ -74,6 +74,8 @@ struct WalkView {
     double mapScale;
     Point mapOrigin;
     unsigned long long pressed;
+    Records<Rect> obstacles;
+    Records<Point> route;
 };
 
 struct RoomEditor {
@@ -205,6 +207,9 @@ bool drawInteriorView(const Plan &plan, Rect frame);
 const Plan &walkPlan();
 void startWalk(int level, int id=0);
 void walkCommand(Action action, int value=0);
+void prepareWalk(const Plan &plan);
+bool clearStep(Point from,Point to);
+void walkToPoint(Point place);
 void pressWalk(Point p);
 void lookAround(Point p);
 void releaseWalk(Point p);

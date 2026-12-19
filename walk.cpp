@@ -108,6 +108,7 @@ static bool visitRoom(const Space &s) {
     view.pitch=s.kind==Stairs ? .11 : s.kind==Bath ? -atan2(3.3,hypot(target.x-place.x,target.y-place.y)) :
                s.kind==Bedroom ? -.35 : -.21;
     view.approaching=false;
+    prepareWalk(walkPlan());
     return true;
 }
 
@@ -148,58 +149,11 @@ void startWalk(int level, int id) {
     app.dirty=true;
 }
 
-static bool nearDoor(Opening door, Point p) {
-    if (door.width<.01) return false;
-    double dx=fabs(door.center.x-p.x),dy=fabs(door.center.y-p.y);
-    double along=door.vertical ? dy : dx;
-    double across=door.vertical ? dx : dy;
-    double shoulder=fmax(0,across-insideWall);
-    double jamb=door.width*.5-.055-along;
-    return across<=insideWall+personRadius+epsilon && jamb>=0 && jamb*jamb+shoulder*shoulder>=personRadius*personRadius;
-}
-
 static bool walkStep(const Plan &plan, Point p) {
     WalkView &view=app.walk;
-    if (!onPlot(plan.plot,p,false)) return false;
-    int from=findSpace(plan,view.room);
+    if (!onPlot(plan.plot,p,false) || !clearStep(view.position,p)) return false;
     int next=roomAt(plan,view.level,p);
     if (next<0 && view.level) return false;
-    if (next!=from) {
-        bool outside=from<0 || !enclosed(plan.spaces[from].kind);
-        bool lawn=next<0 || !enclosed(plan.spaces[next].kind);
-        if (!outside || !lawn) {
-            if (from>=0 && next>=0) {
-                const Space &a=plan.spaces[from],&b=plan.spaces[next];
-                if (!linked(plan,a.id,b.id) || !nearDoor(opening(a,b),p)) return false;
-            } else {
-                Opening entry={};
-                int room=from<0 ? next : from;
-                if (frontEntry(plan,entry)!=plan.spaces[room].id || !nearDoor(entry,p)) return false;
-            }
-        }
-    }
-    if (next>=0 && (app.furniture || app.room.id)) {
-        const Space &room=plan.spaces[next];
-        if (room.kind!=Stairs && !clearFloor(roomFittings(room),localPoint(room.bounds,p,roomTurn(room)),false)) return false;
-    }
-    if (next>=0 && enclosed(plan.spaces[next].kind)) {
-        const Space &s=plan.spaces[next];
-        Rect r=s.bounds;
-        if (!contains(inset(r,insideWall+personRadius),p)) {
-            bool pass=false;
-            for (int i=0;i<plan.links.count && !pass;++i) {
-                Link link=plan.links[i];
-                if (link.a!=s.id && link.b!=s.id) continue;
-                const Space &other=plan.spaces[findSpace(plan,link.a==s.id ? link.b : link.a)];
-                if (other.floor==s.floor && nearDoor(opening(s,other),p)) pass=true;
-            }
-            if (!pass && !view.level) {
-                Opening entry={};
-                pass=frontEntry(plan,entry)==s.id && nearDoor(entry,p);
-            }
-            if (!pass) return false;
-        }
-    }
     view.position=p;
     view.room=next<0 ? 0 : plan.spaces[next].id;
     return true;
@@ -240,9 +194,18 @@ bool advanceWalk(double seconds, double forward, double across, double turn) {
     if (forward || across || turn) view.approaching=false;
     double previous=view.stride;
     if (view.approaching) {
-        double dx=view.destination.x-view.position.x,dy=view.destination.y-view.position.y;
-        double distance=hypot(dx,dy),step=seconds*5.1;
-        if (distance<.1 || !travel(dx*fmin(1,step/distance),dy*fmin(1,step/distance))) view.approaching=false;
+        double remaining=seconds*5.1;
+        while (view.route.count && remaining>epsilon) {
+            Point goal=view.route[view.route.count-1];
+            double dx=goal.x-view.position.x,dy=goal.y-view.position.y;
+            double distance=hypot(dx,dy);
+            if (distance<=epsilon) {--view.route.count;continue;}
+            double step=fmin(remaining,distance);
+            if (!travel(dx*step/distance,dy*step/distance)) {view.route.count=0;break;}
+            remaining-=step;
+            if (hypot(goal.x-view.position.x,goal.y-view.position.y)<epsilon) --view.route.count;
+        }
+        view.approaching=view.route.count>0;
         app.dirty=true;
     } else if (forward || across || turn) {
         view.yaw+=turn*seconds*1.85;
@@ -274,7 +237,7 @@ int connectingStair(const Plan &plan, int direction) {
 
 void walkCommand(Action action, int value) {
     WalkView &view=app.walk;
-    view.approaching=false;
+    if (action!=WalkCamera && action!=WalkMap) view.approaching=false;
     view.held=0;view.turning=false;
     if (action==ExitWalk) {
         view={};app.dirty=true;app.messageUntil=0;
@@ -342,20 +305,10 @@ void releaseWalk(Point p) {
     lookAround(p);view.turning=false;
     if (view.moved) return;
     if (view.follow) {
-        view.destination=walkingFloorPoint(p,view.level ? .015 : .205);
-        view.approaching=true;
+        walkToPoint(walkingFloorPoint(p,view.level ? .015 : .205));
         return;
     }
-    Rect frame=app.view.canvas;
-    double focal=fmax(frame.w*.53,frame.h*.785);
-    double along=focal*cos(view.pitch)-(p.y-midY(frame))*sin(view.pitch);
-    double down=(p.y-midY(frame))*cos(view.pitch)-focal*sin(view.pitch);
-    double across=p.x-midX(frame);
-    double distance=down>.01 ? limit(eyeHeight/down,.6/focal,35/focal) : 4/focal;
-    view.destination={view.position.x+distance*(along*sin(view.yaw)+across*cos(view.yaw)),
-                      view.position.y+distance*(across*sin(view.yaw)-along*cos(view.yaw))};
-    view.approaching=true;
-    app.dirty=true;
+    walkToPoint(walkingTarget(p));
 }
 
 void drawWalkMap(const Plan &plan, Rect r) {
@@ -392,6 +345,16 @@ void drawWalkMap(const Plan &plan, Rect r) {
         line(x-dx,y-dy,x+dx,y+dy,paper,2.5);
     }
     double x=origin.x+view.position.x*scale,y=origin.y+view.position.y*scale;
+    if (view.approaching) {
+        Point a={x,y};
+        for (int i=view.route.count-1;i>=0;--i) {
+            Point b={origin.x+view.route[i].x*scale,origin.y+view.route[i].y*scale};
+            line(a.x,a.y,b.x,b.y,graphite,3.5);
+            line(a.x,a.y,b.x,b.y,highlight,2);
+            a=b;
+        }
+        circle(a.x,a.y,4.6,graphite);circle(a.x,a.y,3,highlight);
+    }
     cairo_save(pen);cairo_translate(pen,x,y);cairo_rotate(pen,view.yaw);
     Point direction[]={{0,0},{-13,-20},{13,-20}};
     poly(direction,3,0x075980,0,.37);

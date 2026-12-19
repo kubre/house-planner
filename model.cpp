@@ -827,6 +827,42 @@ Point walkingFloorPoint(Point click,double level) {
     return {scene.centerX+change.x,scene.centerY+change.y};
 }
 
+Point walkingTarget(Point click) {
+    int x=(int)(click.x*scene.ratioX)-scene.left,y=(int)(click.y*scene.ratioY)-scene.top;
+    double along=4,across=0;
+    if (scene.samples && x>=0 && y>=0 && x<scene.width && y<scene.height) {
+        double inverse=scene.samples[y*scene.width+x].depth;
+        double depth=inverse>.01 ? 1/inverse : 4;
+        double side=(x+.5-scene.offsetX)/scene.scale;
+        double down=(y+.5-scene.offsetY)/scene.scale;
+        along=(scene.run-down*scene.rise)*depth;
+        across=side*depth;
+    }
+    return {scene.centerX+along*scene.sine+across*scene.cosine,
+            scene.centerY+across*scene.sine-along*scene.cosine};
+}
+
+static void destinationMark(const WalkView &view,double z) {
+    if (!view.approaching) return;
+    modelOrigin({},0,z+.047);
+    Point p=view.destination;
+    ovalRim(p.x,p.y,0,.41,.41,.13,.016,0xf9faf5);
+    ovalRim(p.x,p.y,.017,.38,.38,.072,.012,0x007e83);
+    cylinder(p.x,p.y,.012,.14,.026,0x007e83);
+    if (!view.follow) return;
+    Point a=view.position;
+    for (int i=view.route.count-1;i>=0;--i) {
+        Point b=view.route[i];
+        double d=hypot(b.x-a.x,b.y-a.y);
+        int count=(int)fmin(80,ceil(d/.55));
+        for (int j=1;j<count;++j) {
+            double f=(double)j/count;
+            cylinder(a.x+(b.x-a.x)*f,a.y+(b.y-a.y)*f,0,.061,.019,0x007e83);
+        }
+        a=b;
+    }
+}
+
 static void followPerson(const Plan &plan,const WalkView &view,Rect frame,cairo_surface_t *out) {
     scene.following=true;
     scene.perspective=false;
@@ -842,6 +878,7 @@ static void followPerson(const Plan &plan,const WalkView &view,Rect frame,cairo_
     if (!view.level) plotBase(plan,true);
     drawLevel(plan,view.level,0);
     scene.space=view.room;
+    destinationMark(view,z);
     scene.x=view.position.x;scene.y=view.position.y;scene.z=z+.023;
     scene.u=cos(view.bearing);scene.v=sin(view.bearing);
     drawPerson(view.stride,view.motion);
@@ -892,6 +929,7 @@ bool drawInteriorView(const Plan &plan, Rect frame) {
         if (s.kind!=Stairs && (app.furniture || app.room.id))
             furnishModel(s,base+.015);
     }
+    destinationMark(view,base+.015);
     cairo_surface_mark_dirty_rectangle(out,scene.left,scene.top,scene.width,scene.height);
     return true;
 }
