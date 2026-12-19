@@ -300,8 +300,15 @@ int furnitureTurns(Kind kind, Rect r, int turns) {
     if (kind==Stairs && (turns%2 ? r.w : r.h)<8 && (turns%2 ? r.h : r.w)>=8) return (turns+1)%4;
     if (kind==Parking && carFits(r) && (turns%2 ? r.w : r.h)<15-epsilon) return (turns+1)%4;
     if (kind==Bedroom && (turns%2 ? r.w : r.h)<8 && (turns%2 ? r.h : r.w)>=8) return (turns+1)%4;
-    if (kind==Kitchen && (turns%2 ? r.h : r.w)<9.5 && (turns%2 ? r.w : r.h)>=9.5) return (turns+1)%4;
-    if (kind==Bath && (turns%2 ? r.w : r.h)<6 && (turns%2 ? r.h : r.w)>=6) return (turns+1)%4;
+    if (kind==Kitchen) {
+        double w=turns%2 ? r.h : r.w,d=turns%2 ? r.w : r.h;
+        if ((w<9.5 && d>=9.5) || (w<6-epsilon && d>=6-epsilon)) return (turns+1)%4;
+    }
+    if (kind==Bath) {
+        double h=turns%2 ? r.w : r.h,w=turns%2 ? r.h : r.w;
+        if ((h<6 && w>=6) || (h<5-epsilon && w>=5-epsilon)) return (turns+1)%4;
+    }
+    if (kind==Utility && (turns%2 ? r.h : r.w)<5.25 && (turns%2 ? r.w : r.h)>=5.25) return (turns+1)%4;
     if (kind==Hall && (turns%2 ? r.w : r.h)<10 && (turns%2 ? r.h : r.w)>=10) return (turns+1)%4;
     return turns;
 }

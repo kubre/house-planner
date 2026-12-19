@@ -37,8 +37,11 @@ static double obstruction(const Space &room, Opening door) {
         case Bath:
             return intrusion(clear,{.3,.3,fmin(6.6,w-.6),fmin(2.75,d-3.1)})+
                    intrusion(clear,{w-2.2,d>7.8 ? d-4.55 : d-2.56,1.96,2.36});
-        case Office: return intrusion(clear,{w*.5-2.7,.5,5.4,2.3});
-        case Dining: return intrusion(clear,{w*.5-3.4,d*.35-2.75,6.8,6.25});
+        case Office: return intrusion(clear,{w*.5-2.28,.5,4.56,1.89})+intrusion(clear,{w*.5-1.1,3,2.2,1.96});
+        case Dining: {
+            double width=fmin(w-1.2,6.9),depth=fmin(2.18,d*.27)+.72;
+            return intrusion(clear,{(w-width)*.5,d*.46-depth,width,depth*2});
+        }
         case Utility: return intrusion(clear,{.2,.19,5,2.5});
         default: return 0;
     }

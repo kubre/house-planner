@@ -237,8 +237,8 @@ void drawContents(Kind kind, Rect r, double scale, int turns) {
                 car(x,center,1);
             }
         }
-        if (kind==Kitchen && w>=6 && h>=5) counter(w,h);
-        if (kind==Bath && w>=3.5 && h>=5) {
+        if (kind==Kitchen && w>=6-epsilon && h>=5-epsilon) counter(w,h);
+        if (kind==Bath && w>=3.5-epsilon && h>=5-epsilon) {
             double d=fmin(w-.7,6.6),length=fmin(2.74,h-3.12);
             slab({.35,.32,d,length},paper,0x89a8ad,.48);
             border({.62,.56,d-.54,length-.5},0xabc5c9,.1,.76);
@@ -269,24 +269,33 @@ void drawContents(Kind kind, Rect r, double scale, int turns) {
         line(x,h-.75,x,split ? top/2 : .81,slate,.09);
     } else {
         for (double x=.66;x<w;x+=.84) line(x,0,x,h,0xb4936e,.031,.26);
-        if (kind==Hall && w>=8 && h>=10) lounge(w,h);
-        if (kind==Bedroom && w>=7 && h>=8) bed(w,h);
+        if (kind==Hall && w>=8-epsilon && h>=10-epsilon) lounge(w,h);
+        if (kind==Bedroom && w>=7-epsilon && h>=8-epsilon) bed(w,h);
         if (kind==Balcony) {
             for (double x=0;x<w;x+=.72) line(x,h-.33,x,h,slate,.1);
             plant(1.5,h*.5,1.18); plant(w-1.6,h*.5,1.21);
         }
-        if (kind==Dining && w>5 && h>5) {
-            for (int i=0;i<6;++i) slab({w/2-3+(i%3)*2,h*.35+(i/3)*4-2.75,1.65,1.5},linen,walnut,.38);
-            slab({w*.5-3.4,h*.35-1.66,6.8,3.32},0xd7aa74,walnut,.72);
-            plant(w*.5,h*.35,.62);
+        if (kind==Dining && w>=6-epsilon && h>=6-epsilon) {
+            double length=fmin(w-1.2,6.9),cx=w/2,cy=h*.46;
+            int chairs=length>5.6 ? 3 : 2;
+            for (int i=0;i<chairs;++i) {
+                double x=cx-length*.5+length*(i+.5)/chairs;
+                for (int side=-1;side<=1;side+=2) {
+                    double y=cy+side*fmin(2.18,h*.27);
+                    slab({x-.74,y-.72,1.48,1.44},linen,walnut,.35);
+                    line(x-.52,y+side*.53,x+.52,y+side*.53,0xb59d83,.11);
+                }
+            }
+            slab({cx-length*.5,cy-1.52,length,3.04},0xd7aa74,walnut,.42);
+            plant(cx,cy,.58);
         }
-        if (kind==Office) {
-            slab({w*.5-2.7,.51,5.4,2.3},0xddbd98,walnut);
+        if (kind==Office && w>=5-epsilon && h>=5-epsilon) {
+            slab({w*.5-2.28,.51,4.56,1.89},0xddbd98,walnut);
             slab({w*.5-1.1,3,2.2,1.96},slate,ink,.51);
             fill({w*.5-1.36,.82,2.72,.39},ink,.07);
             plant(.91,h-1.08,.85);
         }
-        if (kind==Utility) for (int i=0;i<2;++i) {
+        if (kind==Utility && h>=3) for (int i=0;i<2 && w>=2.7+i*2.55;++i) {
             slab({.2+i*2.55,.19,2.5,2.5},paper,slate);
             ring(1.45+i*2.55,1.5,.77,slate,.1);
         }
