@@ -304,7 +304,7 @@ static bool addLayout(Plan &plan, int floor, const FloorLayout &layout, Rect sta
     return true;
 }
 
-static bool tryHome(const Plan &source, HomeOptions options, Plan &result, Rect site, bool moveOffice, bool moveBalcony, bool extraFloor) {
+static bool tryHome(const Plan &source, HomeOptions options, Plan &result, Rect site, bool moveOffice, bool moveBalcony, bool extraFloor, const Space *fixed) {
     bool outdoors=options.ground!=LivingRooms;
     HomeOptions livingOptions=options,upperOptions={};
     upperOptions.variant=options.variant;
@@ -320,13 +320,14 @@ static bool tryHome(const Plan &source, HomeOptions options, Plan &result, Rect 
         bool stair=outdoors || upper;
         const double widths[]={7,8,6,6.5,7.5,8,5.5,7};
         const double depths[]={11,12,10,9,10,9,8,15};
-        for (int i=0;i<(stair ? 8 : 1);++i) {
+        for (int i=0;i<(stair && !fixed ? 8 : 1);++i) {
             double sw=stair ? widths[i] : 0,sh=stair ? fmin(site.h,depths[i]) : 0;
+            if (fixed) {sw=fixed->bounds.w;sh=fixed->bounds.h;}
             if (sw>=site.w || (stair && sh<8)) continue;
-            if (stair && site.h-sh<2.5) sh=site.h;
+            if (stair && !fixed && site.h-sh<2.5) sh=site.h;
             Rect stairs={right(site)-sw,site.y,sw,sh};
             FloorLayout outside={},sleep={},top={};
-            if (outdoors && !outdoorFloor(outside,site,stairs,options)) continue;
+            if (outdoors && !fixed && !outdoorFloor(outside,site,stairs,options)) continue;
             FloorLayout living=homeFloor(site,stairs,livingOptions,options.bedrooms-upstairs,false);
             if (!living.count) continue;
             if (upper) {
@@ -340,12 +341,16 @@ static bool tryHome(const Plan &source, HomeOptions options, Plan &result, Rect 
             double score=living.cost+sleep.cost+top.cost+(upper ? 12 : 0)+(stair ? fabs(sw-7)*.5+fabs(sh-11)*.3 : 0);
             if (found && score>=best) continue;
             Plan next={};
-            next.metric=source.metric;next.plot=source.plot;next.nextId=1;
-            next.mode=FitToLand;next.requirements=options;
+            if (fixed) next=source;
+            else {
+                next.metric=source.metric;next.plot=source.plot;next.nextId=1;
+                snprintf(next.name,sizeof(next.name),"%s",source.name);
+            }
+            next.mode=fixed ? Manual : FitToLand;
+            next.requirements=options;
             next.floors=1+outdoors+upper+extraFloor;
-            snprintf(next.name,sizeof(next.name),"%s",source.name);
-            int previous=0;
-            if (outdoors && !addLayout(next,0,outside,stairs,previous)) continue;
+            int previous=fixed ? fixed->id : 0;
+            if (outdoors && !fixed && !addLayout(next,0,outside,stairs,previous)) continue;
             if (!addLayout(next,outdoors,living,stairs,previous)) continue;
             if (upper && !addLayout(next,1+outdoors,sleep,stairs,previous)) continue;
             if (extraFloor && !addLayout(next,next.floors-1,top,stairs,previous)) continue;
@@ -360,34 +365,87 @@ static bool tryHome(const Plan &source, HomeOptions options, Plan &result, Rect 
             if (s.kind==Parking && s.bounds.y>site.y+epsilon) stairsAtFront=false;
         }
     }
-    if (found && (options.mirrored || stairsAtFront)) {
-        for (int i=0;i<result.count;++i) {
+    bool mirror=options.mirrored;
+    if (fixed) {
+        mirror=fabs(fixed->bounds.x-site.x)<epsilon;
+        stairsAtFront=fabs(fixed->bounds.y-site.y)>epsilon;
+    }
+    if (found && (mirror || stairsAtFront)) {
+        for (int i=fixed ? source.count : 0;i<result.count;++i) {
             Rect &r=result.spaces[i].bounds;
-            if (options.mirrored) r.x=site.x+right(site)-right(r);
+            if (mirror) r.x=site.x+right(site)-right(r);
             if (stairsAtFront) r.y=site.y+bottom(site)-bottom(r);
         }
     }
     if (found && source.plot.shape==Corner && (source.plot.corner&2) && !streetAccess(result)) return false;
-    if (found) for (int i=0;i<result.floors;++i) orientFurniture(result,i);
+    if (found) for (int i=fixed ? 1 : 0;i<result.floors;++i) orientFurniture(result,i);
     return found;
 }
 
-bool designHome(const Plan &source, HomeOptions options, Plan &result) {
+static bool fitHome(const Plan &source, HomeOptions options, Plan &result, const Space *fixed) {
     if (options.bedrooms<0 || options.bedrooms>4) return false;
     Plot p=source.plot;
     Rect site=layout(p);
     int additionalFloors=options.bedrooms>=2 ? 1 : 0;
     for (;;) {
         for (int extra=0;extra<=additionalFloors;++extra) {
-            if (tryHome(source,options,result,site,false,false,extra)) return true;
-            if (options.office && tryHome(source,options,result,site,true,false,extra)) return true;
-            if (options.balcony && tryHome(source,options,result,site,false,true,extra)) return true;
-            if (options.office && options.balcony && tryHome(source,options,result,site,true,true,extra)) return true;
+            if (tryHome(source,options,result,site,false,false,extra,fixed)) return true;
+            if (options.office && tryHome(source,options,result,site,true,false,extra,fixed)) return true;
+            if (options.balcony && tryHome(source,options,result,site,false,true,extra,fixed)) return true;
+            if (options.office && options.balcony && tryHome(source,options,result,site,true,true,extra,fixed)) return true;
         }
-        if (p.shape!=Corner || !(p.corner&2) || site.h>=envelope(p).h-epsilon) break;
+        if (fixed || p.shape!=Corner || !(p.corner&2) || site.h>=envelope(p).h-epsilon) break;
         site=envelope(p);
         site.w-=p.width*p.cutWidth;
         if (p.corner&1) site.x+=p.width*p.cutWidth;
     }
     return false;
+}
+
+static void retainRoomNames(const Plan &source, Plan &result) {
+    int first=0;
+    while (first<source.count && !source.spaces[first].name[0]) ++first;
+    if (first==source.count) return;
+    bool matched[spaceLimit]={};
+    for (int i=0;i<source.count;++i) {
+        const Space &old=source.spaces[i];
+        int next=-1;
+        for (int j=0;j<result.count;++j) {
+            const Space &room=result.spaces[j];
+            if (room.kind!=old.kind || matched[j]) continue;
+            if (next<0) next=j;
+            if (room.floor==old.floor) {next=j;break;}
+        }
+        if (next<0) continue;
+        matched[next]=true;
+        if (old.name[0]) snprintf(result.spaces[next].name,sizeof(old.name),"%s",old.name);
+    }
+}
+
+bool designHome(const Plan &source, HomeOptions options, Plan &result) {
+    if (!fitHome(source,options,result,nullptr)) return false;
+    if (source.count) retainRoomNames(source,result);
+    return true;
+}
+
+bool keepGroundFloor(const Plan &source, HomeOptions options, Plan &result) {
+    if (options.ground==LivingRooms || !source.count || !streetAccess(source)) return false;
+    Plan base=source;
+    while (base.floors>1) removeFloor(base,base.floors-1);
+    const Space *stairs=nullptr;
+    bool parking=false,garden=false;
+    for (int i=0;i<base.count;++i) {
+        const Space &s=base.spaces[i];
+        if (s.kind==Stairs && !stairs) stairs=&s;
+        else if (s.kind==Parking) parking=true;
+        else if (s.kind==Garden) garden=true;
+        else if (s.kind!=Passage) return false;
+    }
+    if (!stairs || parking!=(options.ground!=GardenOnly) || garden!=(options.ground!=ParkingOnly)) return false;
+    Rect r=stairs->bounds,site=layout(base.plot);
+    if ((fabs(r.x-site.x)>epsilon && fabs(right(r)-right(site))>epsilon) ||
+        (fabs(r.y-site.y)>epsilon && fabs(bottom(r)-bottom(site))>epsilon)) return false;
+    if (!fitHome(base,options,result,stairs)) return false;
+    retainRoomNames(source,result);
+    return true;
 }

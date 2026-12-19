@@ -152,6 +152,7 @@ bool swapSpaces(Plan &plan, int a, int b);
 void connectNearest(Plan &plan, int id);
 
 bool designHome(const Plan &source, HomeOptions options, Plan &result);
+bool keepGroundFloor(const Plan &source, HomeOptions options, Plan &result);
 bool fitRooms(Plan &plan, int floor, const Kind *additions, int added);
 int frontEntry(const Plan &plan, Opening &out);
 bool streetAccess(const Plan &plan);

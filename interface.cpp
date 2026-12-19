@@ -669,7 +669,15 @@ static void ideaControls(Rect r) {
     else snprintf(text,sizeof(text),"%s %s of land",value,areaUnit());
     label(text,x,y+29,14,muted);
     y+=compact ? 56 : 74;
-    label("On the ground floor",x,y,15,ink,true);
+    label("Ground floor",x,y,15,ink,true);
+    if (app.plan.count && app.ideaValid) {
+        if (app.groundChanged) {
+            Rect notice={x+w-118,y-13,118,26};
+            fill(notice,0xffefda,7);
+            label(app.ideaLevel ? "See changes" : "Layout changed",midX(notice),y,12.5,0x8d4a12,true,.5,110);
+            if (app.ideaLevel) target(notice,PreviewFloor,0);
+        } else label("Same layout",x+w,y,13,pine,true,1);
+    }
     y+=compact ? 18 : 24;
     double row=compact ? 59 : 79;
     for (int i=0;i<4;++i) {
@@ -700,8 +708,8 @@ static void ideaControls(Rect r) {
     } else y+=11;
     if (!app.ideaValid) return;
     double h=fmin(100,bottom(r)-y-46);
-    label("Layouts",x,y,15,ink,true);
-    button({x+w-112,y-17,112,34},FlipHome,0,RotateIcon,"Flip sides",false,false,true);
+    label(app.upperLayouts ? "Upstairs layouts" : "House layouts",x,y,15,ink,true,0,w-119);
+    button({x+w-112,y-17,112,34},FlipHome,0,RotateIcon,"Flip sides",false,false,true,"Flip all floors");
     for (int i=0;i<layoutCount;++i) {
         const Plan &plan=layouts[i];
         if (!plan.floors) continue;
@@ -709,7 +717,7 @@ static void ideaControls(Rect r) {
         Rect tile={x+i*size,y+25,size-9,h};
         int level=app.ideaLevel<plan.floors ? app.ideaLevel : plan.floors-1;
         miniature(plan,tile,level);
-        bool active=proposedHome.mode==FitToLand && o.variant==i;
+        bool active=app.activeLayout==i;
         border(tile,active || contains(tile,app.mouse) ? pine : edge,active ? 2 : 1.1,9);
         if (active) {
             circle(right(tile)-9,tile.y+9,8,pine);
