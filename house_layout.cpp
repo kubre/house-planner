@@ -323,7 +323,7 @@ static bool tryHome(const Plan &source, HomeOptions options, Plan &result, Rect 
         for (int i=0;i<(stair && !fixed ? 8 : 1);++i) {
             double sw=stair ? widths[i] : 0,sh=stair ? fmin(site.h,depths[i]) : 0;
             if (fixed) {sw=fixed->bounds.w;sh=fixed->bounds.h;}
-            if (sw>=site.w || (stair && sh<8)) continue;
+            if (sw>=site.w || (stair && !fixed && sh<8)) continue;
             if (stair && !fixed && site.h-sh<2.5) sh=site.h;
             Rect stairs={right(site)-sw,site.y,sw,sh};
             FloorLayout outside={},sleep={},top={};
@@ -428,8 +428,42 @@ bool designHome(const Plan &source, HomeOptions options, Plan &result) {
     return true;
 }
 
+static bool arrangeUpperRooms(Plan &plan, HomeOptions options, int bedrooms, bool sleeping) {
+    int level=plan.floors-1;
+    Kind kinds[10];
+    int count=0;
+    kinds[count++]=sleeping ? Passage : Hall;
+    if (!sleeping) {
+        kinds[count++]=Kitchen;
+        if (options.dining) kinds[count++]=Dining;
+        if (options.office) kinds[count++]=Office;
+        if (options.balcony) kinds[count++]=Balcony;
+    }
+    for (int i=0;i<bedrooms;++i) kinds[count++]=Bedroom;
+    kinds[count++]=Bath;
+    if (plan.count+count>spaceLimit) return false;
+    for (int i=0;i<count;++i) plan.spaces[plan.count++]={plan.nextId++,level,kinds[i],{},0,{}};
+    if (!arrangeFloor(plan,level,options.variant)) return false;
+    PlanReview review;
+    inspectPlan(plan,review);
+    return review.count==0;
+}
+
+static bool fitAroundStairs(Plan &base, HomeOptions options, Plan &result) {
+    if (!addFloor(base,0,false) || (!stairConnection(base,0) && !alignStairs(base,0)) || !streetAccess(base)) return false;
+    for (int above=0;above<=options.bedrooms;++above) {
+        Plan trial=base;
+        if (!arrangeUpperRooms(trial,options,options.bedrooms-above,false)) continue;
+        if (above && (!addFloor(trial,1,false) || !arrangeUpperRooms(trial,options,above,true))) continue;
+        trial.requirements=options;
+        result=trial;
+        return true;
+    }
+    return false;
+}
+
 bool keepGroundFloor(const Plan &source, HomeOptions options, Plan &result) {
-    if (options.ground==LivingRooms || !source.count || !streetAccess(source)) return false;
+    if (options.ground==LivingRooms || !source.count || options.bedrooms<0 || options.bedrooms>4) return false;
     Plan base=source;
     while (base.floors>1) removeFloor(base,base.floors-1);
     const Space *stairs=nullptr;
@@ -441,11 +475,34 @@ bool keepGroundFloor(const Plan &source, HomeOptions options, Plan &result) {
         else if (s.kind==Garden) garden=true;
         else if (s.kind!=Passage) return false;
     }
-    if (!stairs || parking!=(options.ground!=GardenOnly) || garden!=(options.ground!=ParkingOnly)) return false;
-    Rect r=stairs->bounds,site=layout(base.plot);
-    if ((fabs(r.x-site.x)>epsilon && fabs(right(r)-right(site))>epsilon) ||
-        (fabs(r.y-site.y)>epsilon && fabs(bottom(r)-bottom(site))>epsilon)) return false;
-    if (!fitHome(base,options,result,stairs)) return false;
+    if (parking!=(options.ground!=GardenOnly) || garden!=(options.ground!=ParkingOnly)) return false;
+    Rect site=layout(base.plot);
+    if (stairs) {
+        Rect r=stairs->bounds;
+        if (!streetAccess(base) || furnitureWarning(Stairs,r)) return false;
+        bool corner=(fabs(r.x-site.x)<epsilon || fabs(right(r)-right(site))<epsilon) &&
+                    (fabs(r.y-site.y)<epsilon || fabs(bottom(r)-bottom(site))<epsilon);
+        if (!(corner && fitHome(base,options,result,stairs)) && !fitAroundStairs(base,options,result)) return false;
+        retainRoomNames(source,result);
+        return true;
+    }
+    for (Point size:stairSizes) {
+        if (size.x>site.w || size.y>site.h) continue;
+        for (int corner=0;corner<4;++corner) {
+            Rect r={corner&1 ? site.x : right(site)-size.x,corner&2 ? bottom(site)-size.y : site.y,size.x,size.y};
+            int id=addSpace(base,0,Stairs,r);
+            if (!id) continue;
+            if (streetAccess(base)) {
+                connectNearest(base,id);
+                if (fitHome(base,options,result,&base.spaces[base.count-1])) {
+                    retainRoomNames(source,result);
+                    return true;
+                }
+            }
+            removeSpace(base,id);
+        }
+    }
+    if (!fitAroundStairs(base,options,result)) return false;
     retainRoomNames(source,result);
     return true;
 }

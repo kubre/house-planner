@@ -496,7 +496,10 @@ void previewFloorEdit() {
         for (int i=0;i<app.plan.count && !app.sampleMovesRooms;++i)
             app.sampleMovesRooms=memcmp(&proposedHome.spaces[i].bounds,&app.plan.spaces[i].bounds,sizeof(Rect))!=0;
     }
-    if (app.sampleFits) updateConnections(proposedHome);
+    if (app.sampleFits) {
+        updateConnections(proposedHome);
+        app.sampleAddsStairs=app.level>0 && !stairConnection(app.plan,app.level-1) && stairConnection(proposedHome,app.level-1);
+    }
     app.dirty=true;
 }
 
@@ -542,24 +545,31 @@ static void suggestChanges() {
     }
 }
 
-static bool sameLayout(const Plan &a, const Plan &b, bool groundOnly) {
+static LayoutChange compareLayout(const Plan &a, const Plan &b, bool groundOnly) {
     int i=0,j=0;
+    LayoutChange result=SameLayout;
     for (;;) {
         if (groundOnly) {
             while (i<a.count && a.spaces[i].floor) ++i;
             while (j<b.count && b.spaces[j].floor) ++j;
         }
-        if (i==a.count || j==b.count) return i==a.count && j==b.count;
+        if (i==a.count && j==b.count) return result;
+        if (groundOnly && i==a.count && b.spaces[j].kind==Stairs && result==SameLayout) {
+            result=StairsAdded;
+            ++j;
+            continue;
+        }
+        if (i==a.count || j==b.count) return ChangedLayout;
         const Space &one=a.spaces[i++],&two=b.spaces[j++];
         if (one.floor!=two.floor || one.kind!=two.kind || one.turns!=two.turns ||
-            memcmp(&one.bounds,&two.bounds,sizeof(Rect))) return false;
+            memcmp(&one.bounds,&two.bounds,sizeof(Rect))) return ChangedLayout;
     }
 }
 
 static void prepareLayouts() {
     app.activeLayout=-1;
     app.upperLayouts=false;
-    app.groundChanged=app.ideaValid && app.plan.count && !sameLayout(app.plan,proposedHome,true);
+    app.groundChange=app.ideaValid && app.plan.count ? compareLayout(app.plan,proposedHome,true) : SameLayout;
     if (!app.ideaValid) {suggestChanges();return;}
     HomeOptions choice=app.options;
     if (proposedHome.mode==Manual && app.ideaLevel>0 && choice.ground!=LivingRooms) {
@@ -567,7 +577,7 @@ static void prepareLayouts() {
             choice.variant=i;
             if (keepGroundFloor(proposedHome,choice,layouts[i])) {
                 app.upperLayouts=true;
-                if (i==app.options.variant && sameLayout(proposedHome,layouts[i],false)) app.activeLayout=i;
+                if (i==app.options.variant && compareLayout(proposedHome,layouts[i],false)==SameLayout) app.activeLayout=i;
             } else layouts[i]={};
         }
         if (app.upperLayouts) return;
@@ -683,7 +693,7 @@ static void suggest(Action action, int value) {
                 prepareLayouts();
             } else {
                 app.activeLayout=value;
-                app.groundChanged=app.plan.count && !sameLayout(app.plan,proposedHome,true);
+                if (app.plan.count) app.groundChange=compareLayout(app.plan,proposedHome,true);
             }
             if (app.ideaLevel>=proposedHome.floors) app.ideaLevel=proposedHome.floors-1;
             return;
@@ -1216,6 +1226,9 @@ void execute(Action action, int value) {
             break;
         default: return;
     }
+    if (app.level>0 && (action==QuickAdd || action==AddHere || action==FurnishFloor) &&
+        !stairConnection(before,app.level-1) && stairConnection(plan,app.level-1))
+        notify("Stairs now connect to the floor below.");
     commit(before);
 }
 
@@ -1564,6 +1577,7 @@ void release(Point p) {
         app.drag=NoDrag;
         if (app.moved) return;
         Point anchor=world(p,app.initialView);
+        if (!app.plan.count) app.level=0;
         int id=spaceAt(p);
         if (!id && !placeAt(app.plan,app.level,Custom,anchor).w) {
             if (onPlot(app.plan.plot,anchor,false) && !onPlot(app.plan.plot,anchor,true)) {

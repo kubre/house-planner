@@ -275,19 +275,24 @@ static double spacePanel(double x, double y, double w) {
         return y+12;
     }
     bool adding=!app.replacing && !app.anchored && !app.dividing;
-    label(app.dividing ? "Split room" : app.replacing ? "Change type" : app.anchored ? "Add here" : "Add a space",x,y+14,23,ink,true);
-    if (adding) button({x+w-114,y-2,114,33},HouseIdeas,0,NoIcon,"House ideas",true);
+    label(app.dividing ? "Split room" : app.replacing ? "Change type" : app.anchored ? "Add here" : "Add a space",x,y+14,23,ink,true,0,adding ? w-119 : w);
+    double occupied=0;
+    if (adding) {
+        bool outdoor=false,indoors=false;
+        for (int i=0;i<app.plan.count;++i) {
+            const Space &s=app.plan.spaces[i];
+            if (s.floor==app.level) occupied+=area(s.bounds);
+            if (!s.floor && (s.kind==Parking || s.kind==Garden)) outdoor=true;
+            else if (s.kind!=Stairs && s.kind!=Passage) indoors=true;
+        }
+        bool upstairs=outdoor && !indoors;
+        button({x+w-114,y-2,114,33},HouseIdeas,0,NoIcon,upstairs ? "Plan upstairs" : "House ideas",!upstairs,upstairs);
+    }
     label(app.dividing ? "Choose what goes in the shaded part." : app.replacing ? "Keep its size and position." : app.anchored ? "Pick a space for the marked spot." : "Click to add, or drag onto your plan.",x,y+48,14,muted,false,0,w);
     y+=78;
     if (app.dividing) {
         button({x,y,w,39},ChangeDivision,0,RotateIcon,"Turn the dividing wall",false,false,true);
         y+=54;
-    }
-    double occupied=0;
-    for (int i=0;i<app.plan.count;++i) {
-        const Space &s=app.plan.spaces[i];
-        if (s.floor!=app.level) continue;
-        occupied+=area(s.bounds);
     }
     if (adding) {
         if (app.level>0 && !stairConnection(app.plan,app.level-1)) {
@@ -671,10 +676,12 @@ static void ideaControls(Rect r) {
     y+=compact ? 56 : 74;
     label("Ground floor",x,y,15,ink,true);
     if (app.plan.count && app.ideaValid) {
-        if (app.groundChanged) {
+        if (app.groundChange!=SameLayout) {
             Rect notice={x+w-118,y-13,118,26};
-            fill(notice,0xffefda,7);
-            label(app.ideaLevel ? "See changes" : "Layout changed",midX(notice),y,12.5,0x8d4a12,true,.5,110);
+            bool stairs=app.groundChange==StairsAdded;
+            fill(notice,stairs ? mint : 0xffefda,7);
+            label(stairs ? "Stairs added" : app.ideaLevel ? "See changes" : "Layout changed",
+                  midX(notice),y,12.5,stairs ? pine : 0x8d4a12,true,.5,110);
             if (app.ideaLevel) target(notice,PreviewFloor,0);
         } else label("Same layout",x+w,y,13,pine,true,1);
     }
@@ -1142,6 +1149,7 @@ void render(int width, int height) {
     if (app.floorSample.action) {
         Action action=app.floorSample.action;
         if (!app.sampleFits) message=action==ChangeSize ? "This room has reached its limit." : "No space for this layout. Try another floor.";
+        else if (app.sampleAddsStairs) message="Preview   ·   Stairs will connect to the floor below.";
         else if (action==FurnishFloor) message="Preview   ·   Click to choose this floor layout.";
         else if (action==Arrange) message="Preview   ·   Click to fit these rooms together.";
         else if (action==ChangeSize) message="Preview   ·   Click to change the room size.";

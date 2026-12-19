@@ -522,8 +522,7 @@ bool alignStairs(Plan &plan, int lower) {
     }
     if (existing) return false;
     Rect site=layout(plan.plot);
-    const Point sizes[]={{7,12},{6,10},{5.5,8},{10,6},{8,5.5},{4.5,12},{3.5,12}};
-    for (Point size:sizes) {
+    for (Point size:stairSizes) {
         double w=size.x,h=size.y;
         if (site.w<w || site.h<h) continue;
         for (int i=-1;i<plan.count;++i) {
@@ -700,7 +699,16 @@ static Rect roomPosition(const Plan &plan, int floor, Kind kind) {
     return chosen;
 }
 
-int quickAdd(Plan &plan, int floor, Kind kind, const Point *at) {
+static bool firstRoomAbove(const Plan &plan, int floor) {
+    bool below=false;
+    for (int i=0;i<plan.count;++i) {
+        if (plan.spaces[i].floor==floor) return false;
+        if (plan.spaces[i].floor==floor-1) below=true;
+    }
+    return below;
+}
+
+static int placeRoom(Plan &plan, int floor, Kind kind, const Point *at) {
     if (plan.count==spaceLimit || floor<0 || floor>=plan.floors) return 0;
     const SpaceType &type=types[kind];
     Rect chosen=at ? placeAt(plan,floor,kind,*at) : roomPosition(plan,floor,kind);
@@ -733,6 +741,20 @@ int quickAdd(Plan &plan, int floor, Kind kind, const Point *at) {
     }
     int id=addSpace(plan,floor,kind,chosen);
     connectNearest(plan,id);
+    return id;
+}
+
+int quickAdd(Plan &plan, int floor, Kind kind, const Point *at) {
+    if (floor<=0 || kind==Stairs || !firstRoomAbove(plan,floor)) return placeRoom(plan,floor,kind,at);
+    if (!at) {
+        Plan next=plan;
+        if (alignStairs(next,floor-1)) {
+            int id=placeRoom(next,floor,kind,nullptr);
+            if (id) {plan=next;return id;}
+        }
+    }
+    int id=placeRoom(plan,floor,kind,at);
+    if (id) alignStairs(plan,floor-1);
     return id;
 }
 
@@ -820,7 +842,7 @@ static bool bedroomLayout(Plan &plan, int floor, Rect r, Rect stairs) {
     return true;
 }
 
-bool furnish(Plan &plan, int floor, int idea) {
+static bool fillFloor(Plan &plan, int floor, int idea) {
     if (idea<0 || idea>3 || floor<0 || floor>=plan.floors) return false;
     Plan next=plan;
     Rect site=layout(plan.plot);
@@ -878,6 +900,18 @@ bool furnish(Plan &plan, int floor, int idea) {
     orientFurniture(next,floor);
     plan=next;
     return true;
+}
+
+bool furnish(Plan &plan, int floor, int idea) {
+    if (floor>0 && firstRoomAbove(plan,floor)) {
+        Plan next=plan;
+        if (alignStairs(next,floor-1)) {
+            if (!fillFloor(next,floor,idea)) return false;
+            plan=next;
+            return true;
+        }
+    }
+    return fillFloor(plan,floor,idea);
 }
 
 bool replaceLayout(Plan &plan, int floor, int idea) {

@@ -21,6 +21,7 @@ enum Action {
 
 enum Step { Land, Rooms, Margins };
 enum FileType { NoFile, Picture, Document, Editable, ModelImage };
+enum LayoutChange { SameLayout, StairsAdded, ChangedLayout };
 
 enum Field {
     NoField, Area, Width, Depth, Front, Back, Left, Right, CutWidth, CutDepth,
@@ -93,13 +94,14 @@ struct Editor {
     Action confirmation;
     HomeOptions options;
     int ideaLevel, ideaSelected, alternativeCount, activeLayout;
-    bool ideaValid, ideaSwap, upperLayouts, groundChanged;
+    bool ideaValid, ideaSwap, upperLayouts;
+    LayoutChange groundChange;
     int sampleGround;
     bool sampleFits;
     Target floorSample;
     Rect lastControl;
     int sampleSpace;
-    bool sampleMovesRooms;
+    bool sampleMovesRooms, sampleAddsStairs;
     double ideaZoom;
     Point ideaOffset;
     double azimuth,elevation,modelZoom;

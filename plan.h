@@ -14,6 +14,8 @@ struct Point {
     double x, y;
 };
 
+constexpr Point stairSizes[]={{7,12},{6,10},{5.5,8},{10,6},{8,5.5},{4.5,12},{3.5,12}};
+
 struct Rect {
     double x, y, w, h;
 };
