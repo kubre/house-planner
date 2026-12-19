@@ -107,7 +107,7 @@ static void drawPlot(Rect bounds, const Plan &plan, int level) {
             }
         }
     }
-    if (!app.ruler.active || (app.ruler.room<0 && !app.ruler.tape && !app.ruler.door.width)) {
+    if ((!app.sitePanel || app.exporting || app.hand) && (!app.ruler.active || (app.ruler.room<0 && !app.ruler.tape && !app.ruler.door.width))) {
         if (p.sides[BackSide]==OpenLand) dimension(bounds.x,bounds.y-27,bounds.w,false,p.width);
         if (p.sides[LeftSide]==OpenLand) dimension(bounds.x-29,bounds.y,bounds.h,true,depth(p));
     }
@@ -248,7 +248,7 @@ void drawShower(const Space &room,const RoomWall *walls,double scale,bool edit) 
             ring(rail,.52,.22,hardware,.061);
         }
         cairo_restore(pen);
-        if (edit) {
+        if (edit && walls[side].wetRoom) {
             Rect r=turnBounds(room.bounds,{x-.59,insideWall,1.18,type==HandShower ? .85 : 1.77},side);
             Rect control=screenRect(r);
             if (contains(app.view.canvas,{midX(control),midY(control)}))

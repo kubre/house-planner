@@ -131,7 +131,10 @@ static void placeShower(const Space &room,RoomWall *walls,const Fittings &set) {
             if (cost<best) {best=cost;center=x;choice=side;}
         }
     }
-    if (choice>=0) walls[choice].shower=center;
+    if (choice>=0) {
+        walls[choice].shower=center;
+        walls[choice].wetRoom=set.layout==WetRoom;
+    }
 }
 
 void roomWalls(const Plan &plan,const Space &room,const Opening *entry,RoomWall *walls,bool insideDoors) {

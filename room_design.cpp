@@ -1307,12 +1307,16 @@ void drawRoomEditor(double width,double height) {
         fill({midX(frame)-w/2,frame.y+8,w,35},warning,4,.96);
         label(text,midX(frame),frame.y+25,13,paper,true,.5,w-12);
     }
+    double detailLeft=frame.x+7;
     if (app.room.windowSide<0 && hasFittings(s.kind) && s.decor.count && app.messageUntil<=now() && app.room.proposal==Automatic &&
         app.room.obstruction<0 && !app.blocked && furnitureFits(s)) {
-        bool narrow=app.touch && frame.w<372;
-        double w=app.touch ? (narrow ? 79 : 117) : 148;
-        button({right(frame)-w-9,frame.y+8,w,app.touch ? 43. : 34.},ResetFittings,0,UndoIcon,
-               app.touch ? (narrow ? "Reset" : "Reset spots") : "Reset positions",false,false,true,"Restore the original fixture positions");
+        Rect reset={right(frame)-157,frame.y+8,148,34};
+        if (app.touch) {
+            reset={frame.x+9,bottom(frame)-48,frame.w<420 ? 84. : 117.,40};
+            detailLeft=right(reset)+6;
+        }
+        button(reset,ResetFittings,0,UndoIcon,app.touch ? (reset.w<90 ? "Reset" : "Reset spots") : "Reset positions",
+               false,false,true,"Restore the original fixture positions");
     }
     if (app.room.item && hasFittings(s.kind) && app.messageUntil<=now() && app.room.proposal==Automatic) {
         Fittings set=roomFittings(s);
@@ -1322,10 +1326,14 @@ void drawRoomEditor(double width,double height) {
             Rect r=item.bounds;
             double w=item.turn%2 ? r.h : r.w,d=item.turn%2 ? r.w : r.h;
             char detail[100];
-            if (plan.metric) snprintf(detail,sizeof(detail),"%s    %.0f × %.0f mm",articleName(item.article),w*304.8,d*304.8);
-            else snprintf(detail,sizeof(detail),"%s    %.2f × %.2f ft",articleName(item.article),w,d);
-            double width=fmin(frame.w-70,textWidth(detail,13,true)+27);
-            Rect measure={midX(frame)-width*.5,bottom(frame)-(app.touch ? 42 : 38),width,32};
+            char across[32],along[32];
+            shortDistance(across,sizeof(across),w,plan.metric);
+            shortDistance(along,sizeof(along),d,plan.metric);
+            double end=right(frame)-(app.touch ? 58 : 7);
+            bool compact=end-detailLeft<265;
+            snprintf(detail,sizeof(detail),"%s%s%s × %s",compact ? "" : articleName(item.article),compact ? "" : "    ",across,along);
+            double width=fmin(end-detailLeft,textWidth(detail,13,true)+27);
+            Rect measure={(detailLeft+end-width)*.5,bottom(frame)-(app.touch ? 44 : 38),width,32};
             fill(measure,graphite,4,.95);
             label(detail,midX(measure),midY(measure),13,paper,true,.5,width-12);
         }

@@ -360,6 +360,7 @@ struct RoomWall {
     Records<Span,3> exposed;
     WindowOpening window={};
     double shower=0;
+    bool wetRoom=false;
     bool shared=false;
 };
 

@@ -23,7 +23,7 @@ void drawSurroundings(Rect bounds, Plot p, bool land) {
     for (int i=0;i<4;++i) {
         Side side=(Side)i;
         Surrounding kind=p.sides[i];
-        if (kind==OpenLand && !drag) continue;
+        if (kind==OpenLand && !drag && !(interactive && app.sitePanel)) continue;
         bool vertical=i%2;
         Rect bar=strip(bounds,side,land ? (vertical ? (app.touch ? 39 : 62) : 44) : (vertical ? 32 : 28),land ? 30 : 27);
         if (!overlaps(bar,app.view.canvas)) continue;
@@ -37,7 +37,7 @@ void drawSurroundings(Rect bounds, Plot p, bool land) {
         cairo_translate(pen,midX(bar),midY(bar));
         if (vertical) cairo_rotate(pen,-pi*.5);
         double width=vertical ? bar.h : bar.w,height=vertical ? bar.w : bar.h;
-        fill({-width*.5,-height*.5,width,height},base,2,kind==OpenLand ? .66 : 1);
+        fill({-width*.5,-height*.5,width,height},base,2,kind==OpenLand && !selected && !over ? .66 : 1);
         if (kind==Road) {
             dash(12,9);line(-width*.5+6,0,width*.5-6,0,paper,1.7,.88);dash();
         } else if (kind==Trees) {

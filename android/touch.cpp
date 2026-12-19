@@ -136,17 +136,20 @@ static void landTools(Rect r) {
     Plot p=design().plot;
     char a[36],b[36];
     valueText(a,sizeof(a),p.width);valueText(b,sizeof(b),depth(p));
+    Rect row={r.x,y,r.w,40};
+    int columns=p.shape==Corner ? 3 : 2;
     if (trial) {
-        tile(cell({r.x,y,r.w,40},0,2),AdjustEdge,-1,"Deeper",false,MinusIcon);
-        tile(cell({r.x,y,r.w,40},1,2),AdjustEdge,1,"Wider",false,AddIcon);
+        tile(cell(row,0,columns),AdjustEdge,-1,"Deeper",false,MinusIcon);
+        tile(cell(row,1,columns),AdjustEdge,1,"Wider",false,AddIcon);
     } else {
-        tile({r.x,y,(r.w-8)/2,40},EditField,Width,a,false,PencilIcon);
-        tile({r.x+(r.w+8)/2,y,(r.w-8)/2,40},EditField,Depth,b,false,PencilIcon);
+        Icon edit=columns==3 && r.w<358 ? NoIcon : PencilIcon;
+        tile(cell(row,0,columns),EditField,Width,a,false,edit);
+        tile(cell(row,1,columns),EditField,Depth,b,false,edit);
     }
+    if (p.shape==Corner)
+        tile(cell(row,2,columns),PickCorner,(p.corner+1)%4,r.w<390 ? "Corner" : "Move corner",false,RotateIcon);
     y+=49;
-    if (p.shape==Corner) {
-        tile({r.x,y,r.w,43},PickCorner,(p.corner+1)%4,"Move corner",false,RotateIcon);
-    } else if (app.plan.spaces.count || trial) {
+    if (app.plan.spaces.count || trial) {
         tile({r.x,y,r.w,43},trial ? TouchPage : HouseIdeas,trial ? IdeasPage : 0,trial ? "Back to house ideas" : "Try house ideas",false,HomeIcon,true);
     } else {
         label("START WITH A GROUND FLOOR",r.x,y+5,10.8,muted,true);
@@ -406,6 +409,8 @@ static void floorsTools(Rect r) {
     char name[48];
     snprintf(name,sizeof(name),"Floors   /   %d",plan.floors);
     toolName(r,name,true);
+    if (plan.floors>10 && !trial)
+        tile({right(r)-151,r.y-6,104,39},RoofTerrace,0,"Terrace",false,AddIcon);
     int start=phone.firstFloor;
     double y=r.y+38;
     for (int i=start;i<start+10 && i<plan.floors;++i) {
