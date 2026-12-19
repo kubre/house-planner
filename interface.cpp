@@ -872,6 +872,50 @@ static void houseIdeas(double width, double height, double panel, double left) {
     }
 }
 
+static void comparePlans(double width, double height) {
+    const SavedDesign &saved=designs[app.comparedPlan];
+    const Plan &copy=saved.plan;
+    fill({0,0,width,72},paper);
+    drawMark(24,18,36);
+    label("Compare plans",72,36,21,ink,true);
+    button({width-456,15,119,42},BrowsePlans,0,FileIcon,"My plans",false,false,true);
+    button({width-325,15,137,42},Cancel,0,NoIcon,"Keep current",false,false,true);
+    button({width-176,15,154,42},SelectPlan,app.comparedPlan,CheckIcon,"Open copy",false,true);
+    line(0,71.5,width,71.5,edge);
+    int count=copy.floors>app.plan.floors ? copy.floors : app.plan.floors;
+    double slot=fmin(146,(width-62)/count);
+    Rect levels={(width-slot*count)*.5-5,89,slot*count+10,49};
+    card(levels,12);
+    for (int i=0;i<count;++i)
+        button({levels.x+5+i*slot,levels.y+5,slot,39},CompareFloor,i,NoIcon,levelName(i),i==app.comparisonFloor);
+    Rect panel={22,154,(width-62)*.5,height-206};
+    double scale=fmin((panel.w-104)/fmax(app.plan.plot.width,copy.plot.width),
+                      (panel.h-212)/fmax(depth(app.plan.plot),depth(copy.plot)));
+    for (int i=0;i<2;++i) {
+        const Plan &plan=i ? copy : app.plan;
+        card(panel,17);
+        label(i ? "Saved copy" : "Current plan",panel.x+22,panel.y+25,13,pine,true);
+        if (i) label(saved.date,right(panel)-22,panel.y+25,13,muted,false,1);
+        label(plan.name,panel.x+22,panel.y+52,21,ink,true,0,panel.w-44);
+        int bedrooms=0,baths=0;
+        for (int j=0;j<plan.count;++j) {
+            if (plan.spaces[j].kind==Bedroom) ++bedrooms;
+            if (plan.spaces[j].kind==Bath) ++baths;
+        }
+        char summary[160],amount[28];
+        number(amount,sizeof(amount),plan.plot.area*squareUnit(app.plan),1);
+        snprintf(summary,sizeof(summary),"%s %s   ·   %d %s   ·   %d %s   ·   %d %s",amount,areaUnit(),
+                 plan.floors,plan.floors==1 ? "floor" : "floors",bedrooms,bedrooms==1 ? "bedroom" : "bedrooms",baths,baths==1 ? "bath" : "baths");
+        label(summary,panel.x+22,panel.y+82,14,muted,false,0,panel.w-44);
+        Rect frame={panel.x+10,panel.y+102,panel.w-20,panel.h-112};
+        fill(frame,canvas,10);
+        if (app.comparisonFloor<plan.floors) drawComparisonFloor(plan,app.comparisonFloor,frame,scale);
+        else label("This plan has no floor at this level.",midX(frame),midY(frame),15,muted,true,.5,frame.w-35);
+        panel.x+=panel.w+18;
+    }
+    label("Both plans use the same scale. You can undo opening a copy.",width*.5,height-26,14,muted,false,.5);
+}
+
 static void plansMenu(double width, double height) {
     app.targetCount=0;
     fill({0,0,width,height},ink,0,.33);
@@ -881,7 +925,9 @@ static void plansMenu(double width, double height) {
     button({right(r)-64,r.y+17,38,38},Cancel,0,CloseIcon,nullptr);
     button({right(r)-236,r.y+16,155,40},SaveCopy,0,app.kept ? CheckIcon : CopyIcon,app.kept ? "Copy saved" : "Keep a copy",app.kept,!app.kept);
     button({right(r)-385,r.y+16,136,40},BlankPlan,0,AddIcon,"New layout",false,false,true);
-    label(designCount ? "Select a copy to open it. Each copy keeps all floors." : "Save your design here to try a different layout.",r.x+28,r.y+78,14,muted);
+    label("Plan name",r.x+28,r.y+76,14,ink,true);
+    field({r.x+116,r.y+58,251,35},ProjectName,nullptr,0,nullptr,app.plan.name);
+    label(designCount ? "Click a copy to open it or compare both plans." : "Keep a copy before you try another layout.",right(r)-28,r.y+76,14,muted,false,1,350);
     line(r.x+28,r.y+102,right(r)-28,r.y+102,edge);
     int index=designPage*pageSize;
     if (!designCount) {
@@ -900,12 +946,18 @@ static void plansMenu(double width, double height) {
             label("Cannot open file",midX(tile),midY(tile),13,warning,true,.5);
             continue;
         }
-        miniature(design.plan,{tile.x+7,tile.y+7,tile.w-14,97});
-        label(design.plan.name,tile.x+13,tile.y+123,14,ink,true,0,tile.w-30);
-        char description[106];
-        snprintf(description,sizeof(description),"%s   ·   %d %s",design.date,design.plan.floors,design.plan.floors==1 ? "floor" : "floors");
-        label(description,tile.x+13,tile.y+145,12,muted,false,0,tile.w-26);
+        if (design.plan.floors==1) miniature(design.plan,{tile.x+7,tile.y+7,tile.w-14,86});
+        else {
+            miniature(design.plan,{tile.x+7,tile.y+7,108,86},0);
+            miniature(design.plan,{tile.x+119,tile.y+7,108,86},1);
+        }
+        label(design.plan.name,tile.x+12,tile.y+110,14,ink,true,0,tile.w-86);
+        char floors[28];
+        snprintf(floors,sizeof(floors),"%d %s",design.plan.floors,design.plan.floors==1 ? "floor" : "floors");
+        label(floors,right(tile)-12,tile.y+110,12.5,muted,false,1);
+        label(design.date,tile.x+12,tile.y+141,12,muted,false,0,118);
         target(tile,SelectPlan,i);
+        button({right(tile)-93,tile.y+126,83,31},ComparePlan,i,NoIcon,"Compare",true);
     }
     line(r.x+28,r.y+484,right(r)-28,r.y+484,edge);
     button({r.x+28,r.y+501,160,38},OpenPlan,0,FileIcon,"Open a plan file",false,false,true);
@@ -1058,6 +1110,7 @@ void render(int width, int height) {
     cairo_set_line_join(pen,CAIRO_LINE_JOIN_ROUND);
     cairo_set_line_cap(pen,CAIRO_LINE_CAP_ROUND);
     fill({0,0,(double)width,(double)height},canvas);
+    if (app.menu==ComparePlan) {comparePlans(width,height);return;}
     bool preview=app.menu==HouseIdeas;
     if (app.model && (!preview || app.ideaValid)) {
         if (!drawModel(preview ? proposedHome : app.plan,preview ? app.ideaLevel : app.level,app.showAll)) {

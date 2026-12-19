@@ -1156,9 +1156,18 @@ void execute(Action action, int value) {
         case Export: app.menu=Export; return;
         case ExportFile: app.menu=None;app.exporting=(FileType)value;return;
         case BrowsePlans:
+            if (app.menu==ComparePlan) {app.menu=BrowsePlans;return;}
             app.menu=BrowsePlans;
             readDesigns(0);
             return;
+        case ComparePlan:
+            if (value>=0 && value<pageSize && designs[value].plan.floors>0) {
+                app.comparedPlan=value;
+                app.comparisonFloor=app.level<designs[value].plan.floors ? app.level : 0;
+                app.menu=ComparePlan;
+            }
+            return;
+        case CompareFloor: app.comparisonFloor=value;return;
         case VersionPage: readDesigns(value);return;
         case SaveCopy:
             if (app.kept || keepDesign()) {

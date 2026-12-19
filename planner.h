@@ -15,7 +15,8 @@ enum Action {
     HouseIdeas, GroundChoice, BedroomChoice, ToggleExtra, FlipHome, PreviewFloor, UseHome,
     AddHere, ToggleDoor, JoinRooms, SplitRoom, ChangeDivision, CloseSelection, Dismiss, FitToPlot,
     FollowLink, AddStairs, StartHome, ChooseLayout,
-    CheckPlan, ReviewConcern, ApplyRepair, ReviewFloor, EditRoom
+    CheckPlan, ReviewConcern, ApplyRepair, ReviewFloor, EditRoom,
+    ComparePlan, CompareFloor
 };
 
 enum Step { Land, Rooms, Margins };
@@ -106,6 +107,7 @@ struct Editor {
     bool showAll;
     PlanReview review;
     int concern;
+    int comparedPlan, comparisonFloor;
 };
 
 extern Editor app;
@@ -133,6 +135,7 @@ bool drawModel(const Plan &plan, int level, bool all);
 void releaseModel();
 int modelSpace(Point mouse);
 void drawFloorContents(const Plan &plan, int level, bool preview);
+void drawComparisonFloor(const Plan &plan, int level, Rect frame, double scale);
 void drawLand(Rect bounds);
 bool showGroundChoices();
 double planCenterY(Rect canvas);

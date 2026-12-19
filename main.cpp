@@ -148,7 +148,9 @@ static void keyboard(SDL_KeyboardEvent event) {
     bool command=event.mod & (SDL_KMOD_GUI|SDL_KMOD_CTRL);
     if (command && code==SDLK_Q) { running=false; return; }
     if (code==SDLK_ESCAPE) {
-        if (app.model && (!app.menu || app.menu==HouseIdeas) && app.drag==NoDrag) execute(ShowPlan);
+        if (app.menu==ComparePlan) execute(BrowsePlans);
+        else if (app.menu==BrowsePlans && app.field) {app.field=NoField;app.dirty=true;}
+        else if (app.model && (!app.menu || app.menu==HouseIdeas) && app.drag==NoDrag) execute(ShowPlan);
         else if (app.menu==HouseIdeas && app.drag==NoDrag && app.ideaSelected) execute(CloseSelection);
         else cancelEdit();
         return;
@@ -164,7 +166,7 @@ static void keyboard(SDL_KeyboardEvent event) {
         return;
     }
     if (app.menu==CheckPlan && command && code==SDLK_Z) execute(event.mod & SDL_KMOD_SHIFT ? Redo : Undo);
-    if (app.menu) return;
+    if (app.menu && !app.field) return;
     if (app.confirmation) {
         if (code==SDLK_RETURN) execute(Confirm);
         return;

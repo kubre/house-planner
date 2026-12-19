@@ -18,7 +18,8 @@ static void dimension(double x, double y, double length, bool vertical, double v
     fill({length/2-w/2,-12,w,24},canvas,6);
     label(text,length/2,0,13,ink,true,.5);
     cairo_restore(pen);
-    if (!app.exporting && !app.hand && app.placing==kindCount) target(vertical ? Rect{x-13,y+length/2-w/2,26,w} : Rect{x+length/2-w/2,y-13,w,26},EditField,vertical ? Depth : Width);
+    if (!app.exporting && app.menu!=ComparePlan && !app.hand && app.placing==kindCount)
+        target(vertical ? Rect{x-13,y+length/2-w/2,26,w} : Rect{x+length/2-w/2,y-13,w,26},EditField,vertical ? Depth : Width);
 }
 
 static void setback(double x, double y, double value, Field field, double scale) {
@@ -120,7 +121,7 @@ static void connection(const Space &a, const Space &b) {
             line(-width*.06,weight*.16,width*.49,weight*.16,0xa27854,1.4);
         }
         cairo_restore(pen);
-    } else if (!app.exporting && (app.selected==a.id || app.selected==b.id)) {
+    } else if (!app.exporting && app.menu!=ComparePlan && (app.selected==a.id || app.selected==b.id)) {
         Rect first=screenRect(a.bounds),second=screenRect(b.bounds);
         dash(5,5);
         line(midX(first),midY(first),midX(second),midY(second),pine,2);
@@ -297,6 +298,18 @@ void drawFloorContents(const Plan &plan, int level, bool preview) {
         fill({midX(g)-67,midY(g)-13,134,26},c,5);
         label(value,midX(g),midY(g),12,paper,true,.5,126);
     }
+}
+
+void drawComparisonFloor(const Plan &plan, int level, Rect frame, double scale) {
+    View original=app.view;
+    app.view={frame,scale,{midX(frame)+9-plan.plot.width*scale*.5,midY(frame)-depth(plan.plot)*scale*.5}};
+    Rect bounds=screenRect({0,0,plan.plot.width,depth(plan.plot)});
+    cairo_save(pen);
+    clip(frame,10);
+    drawPlot(bounds,plan,level);
+    drawFloorContents(plan,level,true);
+    cairo_restore(pen);
+    app.view=original;
 }
 
 bool showGroundChoices() {
