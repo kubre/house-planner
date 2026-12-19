@@ -233,7 +233,7 @@ static void handle(const SDL_Event &e) {
     switch(e.type) {
         case SDL_EVENT_QUIT: case SDL_EVENT_WINDOW_CLOSE_REQUESTED: running=false;break;
         case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED: case SDL_EVENT_WINDOW_RESIZED: case SDL_EVENT_WINDOW_EXPOSED:
-            app.floorSample={};app.sampleGround=-1;app.dirty=true;break;
+            app.floorSample=app.homeSample={};app.sampleGround=-1;app.dirty=true;break;
         case SDL_EVENT_WINDOW_MOUSE_LEAVE:
             if (app.drag==NoDrag) move({-10,-10});
             break;
@@ -343,7 +343,8 @@ int main(int argc, char **argv) {
             notify("Preview update paused because your session could not be saved.",true);
         }
         SDL_Event event;
-        int timeout=app.hoverSince && app.hoverSince!=lastSample && app.step==Rooms && !app.menu && !app.model ? 150 : 300;
+        bool canPreview=app.menu==HouseIdeas || (app.step==Rooms && !app.menu && !app.model);
+        int timeout=app.hoverSince && app.hoverSince!=lastSample && canPreview ? 150 : 300;
         if (SDL_WaitEventTimeout(&event,timeout)) {
             handle(event);
             while (SDL_PollEvent(&event)) handle(event);

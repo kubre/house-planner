@@ -625,7 +625,8 @@ static void toolbar(double width, double height, double left) {
 
 static void miniature(const Plan &plan, Rect frame, int level=-1) {
     fill(frame,0xf1f5ef,9);
-    double scale=fmin((frame.w-20)/plan.plot.width,(frame.h-17)/depth(plan.plot));
+    bool small=frame.h<50;
+    double scale=fmin((frame.w-(small ? 5 : 20))/plan.plot.width,(frame.h-(small ? 5 : 17))/depth(plan.plot));
     double x=midX(frame)-plan.plot.width*scale/2,y=midY(frame)-depth(plan.plot)*scale/2;
     Point points[6];
     for (int j=0;j<2;++j) {
@@ -695,7 +696,7 @@ static void cameraControls(double width, double height, double left, bool previe
     button({zoom.x+47,y+5,40,36},ZoomIn,0,AddIcon,nullptr);
     button({zoom.x+91,y+5,40,36},Fit,0,FitIcon,nullptr,false,false,false,"Reset the view");
     if (preview) {
-        int count=proposedHome.floors>1 ? 3 : 2;
+        int count=displayedHome().floors>1 ? 3 : 2;
         double slot=fmin(118,(zoom.x-right(turn)-16)/count);
         double x=(right(turn)+zoom.x-slot*count)*.5;
         bool wide=slot>103;
@@ -841,7 +842,7 @@ static void ideaControls(Rect r) {
     number(value,sizeof(value),app.plan.plot.area*squareUnit(app.plan));
     snprintf(text,sizeof(text),"%s %s of land",value,areaUnit());
     label(text,x,y+33,14,muted,false,0,w-122);
-    int levels=app.ideaValid ? proposedHome.floors : o.floorCount;
+    int levels=app.ideaValid ? displayedHome().floors : o.floorCount;
     if (levels) snprintf(text,sizeof(text),"%d %s",levels,levels==1 ? "floor" : "floors");
     else snprintf(text,sizeof(text),"Floors");
     Rect floorButton={x+w-115,y+22,115,29};
@@ -1113,6 +1114,76 @@ static void changeSuggestions() {
     button({x+5,bottom(r)-58,200,39},SpacesTab,0,NoIcon,manual,false,false,true);
 }
 
+static void floorTabs(double width, double left) {
+    const Plan &home=displayedHome();
+    double slot=fmin(195,(width-left-44)/home.floors);
+    Rect levels={midX(app.view.canvas)-slot*home.floors/2,89,slot*home.floors,59};
+    card(levels,14);
+    int counts[floorLimit][kindCount]={};
+    if (slot>=104) {
+        for (int i=0;i<home.count;++i) {
+            const Space &s=home.spaces[i];
+            ++counts[s.floor][s.kind];
+        }
+    }
+    for (int i=0;i<home.floors;++i) {
+        bool active=displayedFloor()==i && (!app.model || app.modelView==FloorCutaway || home.floors==1);
+        Rect tab={levels.x+5+i*slot,levels.y+5,slot-10,49};
+        if (active || contains(tab,app.mouse)) fill(tab,active ? mint : 0xf3f6f3,10);
+        Color title=active ? pine : ink;
+        if (slot<104) label(levelName(i),midX(tab),midY(tab),13,title,true,.5,tab.w-6);
+        else {
+            bool picture=slot>=166;
+            if (picture) miniature(home,{tab.x+5,tab.y+4,50,41},i);
+            double x=picture ? tab.x+63 : midX(tab);
+            double textSpace=tab.w-(picture ? 70 : 10);
+            double alignment=picture ? 0 : .5;
+            char name[40];
+            snprintf(name,sizeof(name),textSpace<91 ? "%s" : "%s floor",levelName(i));
+            label(name,x,midY(tab)-9,14,title,true,alignment,textSpace);
+            const int *rooms=counts[i];
+            const char *detail="Empty";
+            if (rooms[Bedroom]) {
+                snprintf(name,sizeof(name),"%d %s%s",rooms[Bedroom],rooms[Bedroom]==1 ? "bedroom" : "bedrooms",
+                         rooms[Hall] && textSpace>=98 ? " + hall" : "");
+                detail=name;
+            } else if (rooms[Garden]) detail=rooms[Parking] ? "Garden + car" : "Garden";
+            else if (rooms[Parking]) detail="Parking";
+            else if (rooms[Hall]) detail=rooms[Kitchen] ? "Hall + kitchen" : "Hall";
+            else if (rooms[Office]) detail="Office";
+            else {
+                for (int kind=0;kind<kindCount;++kind) if (rooms[kind]) {detail=types[kind].name;break;}
+            }
+            label(detail,x,midY(tab)+10,12,active ? pine : muted,false,alignment,textSpace);
+        }
+        target(tab,PreviewFloor,i);
+    }
+}
+
+static void homePreviewNote(double height) {
+    const Plan &home=displayedHome();
+    const HomeOptions &o=home.requirements;
+    Target t=app.homeSample;
+    char subject[54],message[148];
+    if (!app.sampleFits) snprintf(message,sizeof(message),"Too little space here. Click to see other options.");
+    else {
+        if (t.action==ChooseLayout) snprintf(subject,sizeof(subject),"Layout %d",t.value+1);
+        else if (t.action==GroundChoice) {
+            const char *names[]={"Garden and parking","Parking","Garden","Living area"};
+            snprintf(subject,sizeof(subject),"%s",names[o.ground]);
+        } else if (t.action==ToggleExtra) {
+            bool added=t.value==Dining ? o.dining : t.value==Office ? o.office : o.balcony;
+            snprintf(subject,sizeof(subject),"%s %s",added ? "Add" : "Remove",types[t.value].name);
+        } else snprintf(subject,sizeof(subject),"%d %s",o.bedrooms,o.bedrooms==1 ? "bedroom" : "bedrooms");
+        snprintf(message,sizeof(message),"%s   ·   %d %s   ·   Click to try",subject,home.floors,home.floors==1 ? "floor" : "floors");
+    }
+    double w=fmin(app.view.canvas.w-24,textWidth(message,14,true)+38);
+    Rect bar={midX(app.view.canvas)-w*.5,height-(app.model ? 120. : 66.),w,40};
+    fill(bar,app.sampleFits ? pine : warning,10);
+    label(message,midX(bar),midY(bar),14,paper,true,.5,w-24);
+    border(t.r,app.sampleFits ? pine : warning,2.1,9);
+}
+
 static void houseIdeas(double width, double height, double panel, double left) {
     if (!app.ideaValid) app.targetCount=0;
     fill({0,0,width,72},paper);
@@ -1154,7 +1225,7 @@ static void houseIdeas(double width, double height, double panel, double left) {
     else ideaControls(side);
     double center=midX(app.view.canvas);
     if (!app.ideaValid) {changeSuggestions();return;}
-    if (app.model && app.messageUntil>now()) {
+    if (app.model && !app.homeSample.action && app.messageUntil>now()) {
         double messageWidth=fmin(width-left-24,textWidth(app.message,13,true)+28);
         fill({center-messageWidth/2,height-116,messageWidth,35},app.error ? warning : pine,9);
         label(app.message,center,height-98,13,paper,true,.5,messageWidth-18);
@@ -1164,24 +1235,12 @@ static void houseIdeas(double width, double height, double panel, double left) {
         cameraControls(width,height,left,true);
         return;
     }
-    int count=proposedHome.floors;
-    double slot=fmin(175,(width-left-44)/count);
-    Rect levels={center-slot*count/2,89,slot*count,59};
-    card(levels,14);
-    for (int i=0;i<count;++i) {
-        bool active=app.ideaLevel==i && !(app.model && app.modelView!=FloorCutaway);
-        Rect tab={levels.x+5+i*slot,levels.y+5,slot-10,49};
-        if (active || contains(tab,app.mouse)) fill(tab,active ? mint : 0xf3f6f3,10);
-        icon(FloorIcon,tab.x+23,midY(tab),active ? pine : muted,19);
-        char name[32];
-        snprintf(name,sizeof(name),slot<145 ? "%s" : "%s floor",levelName(i));
-        label(name,tab.x+40,midY(tab),14,active ? pine : muted,true,0,tab.w-45);
-        target(tab,PreviewFloor,i);
-    }
+    floorTabs(width,left);
     if (app.model) {
         cameraControls(width,height,left,true);
         return;
     }
+    if (app.homeSample.action) return;
     if (app.drag==SetGap && app.moved) {gapReadout(proposedHome);return;}
     if (app.activeEdge) {
         if (app.messageUntil>now()) label(app.message,center,height-100,14,warning,true,.5,width-left-26);
@@ -1591,7 +1650,7 @@ void render(int width, int height) {
     if (app.menu==ComparePlan) {comparePlans(width,height);return;}
     bool preview=app.menu==HouseIdeas;
     if (app.model && (!preview || app.ideaValid)) {
-        if (!drawModel(preview ? proposedHome : app.plan,preview ? app.ideaLevel : app.level,app.modelView)) {
+        if (!drawModel(preview ? displayedHome() : app.plan,preview ? displayedFloor() : app.level,app.modelView)) {
             app.model=false;
             notify("Could not draw the 3D view. Your plan is unchanged.",true);
             drawPlan();
@@ -1601,6 +1660,7 @@ void render(int width, int height) {
         houseIdeas(width,height,panel,left);
         if (app.activeEdge && app.ideaValid && !app.model) edgeControls();
         if (app.floorOptions) floorCountMenu(width,height,panel);
+        if (app.homeSample.action) homePreviewNote(height);
         return;
     }
     if (app.menu==CheckPlan) {drawReview(width,height,panel,left);return;}

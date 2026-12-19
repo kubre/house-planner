@@ -245,7 +245,7 @@ void drawFloorContents(const Plan &plan, int level, bool preview) {
             }
         }
     }
-    if (!app.exporting && (!preview || app.menu==HouseIdeas)) {
+    if (!app.exporting && (!preview || (app.menu==HouseIdeas && !app.homeSample.action))) {
         int id=preview ? app.ideaSelected : app.selected;
         for (int i=0;i<count;++i) {
             const Space &s=plan.spaces[visible[i]];
@@ -273,7 +273,7 @@ void drawFloorContents(const Plan &plan, int level, bool preview) {
     for (int i=0;i<count;++i) {
         const Space &s=plan.spaces[visible[i]];
         Rect r=screenRect(s.bounds);
-        if (app.exporting || (preview && app.menu!=HouseIdeas)) {
+        if (app.exporting || (preview && (app.menu!=HouseIdeas || app.homeSample.action))) {
             if (!app.exporting && !app.menu && !app.hand && app.drag==NoDrag &&
                 contains(r,app.mouse) && !landHandle(app.mouse)) border(inset(r,2),pine,2);
             spaceLabel(s);
@@ -357,7 +357,7 @@ double planCenterY(Rect canvas) {
 void drawPlan() {
     Rect r=app.view.canvas;
     bool preview=app.menu==HouseIdeas;
-    const Plan &plan=preview ? proposedHome : app.plan;
+    const Plan &plan=preview ? displayedHome() : app.plan;
     cairo_save(pen);
     clip(r);
     fill(r,app.exporting ? paper : canvas);
@@ -382,7 +382,7 @@ void drawPlan() {
         return;
     }
     if (!app.exporting && !preview && app.drag!=FromPalette) previewPlacement();
-    int level=preview ? app.ideaLevel : app.level;
+    int level=preview ? displayedFloor() : app.level;
     drawPlot(bounds,plan,level);
     if (app.floorSample.action && app.sampleFits && !app.exporting) {
         const Plan &sample=preview ? app.before : proposedHome;

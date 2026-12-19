@@ -103,7 +103,8 @@ struct Editor {
     LayoutChange groundChange;
     int sampleGround;
     bool sampleFits;
-    Target floorSample;
+    Target floorSample, homeSample;
+    int sampleLevel;
     Rect lastControl;
     int sampleSpace;
     bool sampleMovesRooms, sampleAddsStairs;
@@ -168,6 +169,8 @@ Wall sharedWall(Point mouse);
 int spaceAt(Point mouse);
 void previewPlacement();
 void previewFloorEdit();
+const Plan &displayedHome();
+int displayedFloor();
 void zoomAt(Point p, double factor);
 void setInput(const char *text);
 bool finishField();

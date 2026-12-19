@@ -315,6 +315,7 @@ static void restore(bool redo) {
 void cancelEdit() {
     app.activeEdge=NoField;
     app.floorSample={};
+    app.homeSample={};
     app.sampleGround=-1;
     if (app.drag==SetGap) {
         if (app.menu==HouseIdeas) app.ideaLevel=app.dragLevel;
@@ -544,7 +545,10 @@ static Plot revisedPlot(const Plan &plan, Action action, int value) {
     return p;
 }
 
+static void previewHomeChoice();
+
 void previewFloorEdit() {
+    if (app.menu==HouseIdeas) {previewHomeChoice();return;}
     if (app.menu || app.model || app.step!=Rooms || app.drag!=NoDrag || app.field || app.confirmation ||
         app.anchored || app.placing!=kindCount || app.linkSource || app.swapSource || app.dividing || app.drawing ||
         app.floorSample.action || app.lastControl.w) return;
@@ -761,7 +765,66 @@ static void showUnfittedLand(Plot plot, Appearance appearance) {
     prepareLayouts();
 }
 
-static void suggest(Action action, int value) {
+static HomeOptions revisedOptions(HomeOptions options, Action action, int value) {
+    if (action==GroundChoice) options.ground=(GroundUse)value;
+    if (action==SetFloorCount) options.floorCount=value;
+    if (action==BedroomChoice) options.bedrooms=value;
+    if (action==ToggleExtra) {
+        if (value==Dining) options.dining=!options.dining;
+        if (value==Office) options.office=!options.office;
+        if (value==Balcony) options.balcony=!options.balcony;
+    }
+    return options;
+}
+
+static bool planChoice(const Plan &site, HomeOptions options, Action action, Plan &result) {
+    bool preserve=site.mode==Manual && (action==HouseIdeas || action==BedroomChoice || action==ToggleExtra || action==SetFloorCount);
+    return (preserve && keepGroundFloor(site,options,result)) || tryLayout(site,options,result);
+}
+
+static int floorForChoice(const Plan &plan, Action action, int value) {
+    if (action==GroundChoice || action==StartHome) return 0;
+    if (action==ChooseLayout || action==FlipHome) return app.ideaLevel<plan.floors ? app.ideaLevel : plan.floors-1;
+    if ((action==BedroomChoice && plan.requirements.bedrooms) || action==SetFloorCount) return plan.floors-1;
+    if (action==ToggleExtra) {
+        for (int i=0;i<plan.count;++i)
+            if (plan.spaces[i].kind==value) return plan.spaces[i].floor;
+    }
+    return plan.floors>1 && plan.requirements.ground!=LivingRooms;
+}
+
+const Plan &displayedHome() {
+    if (!app.homeSample.action || !app.sampleFits) return proposedHome;
+    if (app.homeSample.action==ChooseLayout) return layouts[app.homeSample.value];
+    return app.before;
+}
+
+int displayedFloor() {
+    return app.homeSample.action && app.sampleFits ? app.sampleLevel : app.ideaLevel;
+}
+
+static void previewHomeChoice() {
+    if (!app.ideaValid || app.trialLand || app.drag!=NoDrag || app.anchored || app.replacing || app.dividing ||
+        app.addingRoom || app.floorSample.action || app.homeSample.action || app.activeEdge || app.ideaSwap) return;
+    Target t=hit(app.mouse);
+    if (t.action==ChooseLayout) {
+        if (t.value==app.activeLayout || !layouts[t.value].floors) return;
+        app.sampleFits=true;
+    } else {
+        if (t.action!=GroundChoice && t.action!=BedroomChoice && t.action!=SetFloorCount && t.action!=ToggleExtra) return;
+        if ((t.action==GroundChoice && t.value==app.options.ground) ||
+            (t.action==BedroomChoice && t.value==app.options.bedrooms) ||
+            (t.action==SetFloorCount && (t.value==app.options.floorCount || t.value==proposedHome.floors ||
+                                        (!t.value && proposedHome.mode==Manual)))) return;
+        HomeOptions options=revisedOptions(app.options,t.action,t.value);
+        app.sampleFits=planChoice(proposedHome,options,t.action,app.before);
+    }
+    app.homeSample=t;
+    if (app.sampleFits) app.sampleLevel=floorForChoice(displayedHome(),t.action,t.value);
+    app.dirty=true;
+}
+
+static void suggest(Action action, int value, bool sampled=false) {
     HomeOptions &o=app.options;
     app.sampleGround=-1;
     app.ideaSelected=0;
@@ -852,39 +915,22 @@ static void suggest(Action action, int value) {
             return;
         }
     }
-    if (action==GroundChoice) o.ground=(GroundUse)value;
-    if (action==SetFloorCount) o.floorCount=value;
-    if (action==BedroomChoice) o.bedrooms=value;
-    if (action==ToggleExtra) {
-        if (value==Dining) o.dining=!o.dining;
-        if (value==Office) o.office=!o.office;
-        if (value==Balcony) o.balcony=!o.balcony;
-    }
+    o=revisedOptions(o,action,value);
     const Plan &site=starting ? app.plan : proposedHome;
     bool example=starting && !site.count;
     if (example) {
         proposedHome=houseExample(o);
         app.ideaValid=proposedHome.floors>0;
     } else {
-        bool preserve=site.mode==Manual && (action==HouseIdeas || action==BedroomChoice || action==ToggleExtra || action==SetFloorCount);
-        app.ideaValid=(preserve && keepGroundFloor(site,o,layouts[o.variant])) || tryLayout(site,o,layouts[o.variant]);
+        app.ideaValid=sampled ? app.sampleFits : planChoice(site,o,action,layouts[o.variant]);
         if (!starting) remember(drafts,proposedHome);
     }
     if (!app.ideaValid) {
         showUnfittedLand(site.plot,site.appearance);
         return;
     }
-    if (!example) proposedHome=layouts[o.variant];
-    if (action==GroundChoice || action==StartHome) app.ideaLevel=0;
-    else if ((action==BedroomChoice && o.bedrooms) || action==SetFloorCount) app.ideaLevel=proposedHome.floors-1;
-    else if (action!=FlipHome) app.ideaLevel=o.ground!=LivingRooms;
-    if (action==ToggleExtra) {
-        for (int i=0;i<proposedHome.count;++i) {
-            const Space &s=proposedHome.spaces[i];
-            if (s.kind==value) {app.ideaLevel=s.floor;break;}
-        }
-    }
-    if (app.ideaLevel>=proposedHome.floors) app.ideaLevel=0;
+    if (!example) proposedHome=sampled ? app.before : layouts[o.variant];
+    app.ideaLevel=floorForChoice(proposedHome,action,value);
     prepareLayouts();
 }
 
@@ -1225,7 +1271,8 @@ void execute(Action action, int value) {
         app.activeEdge=NoField;
     if (action!=StartHome) app.sampleGround=-1;
     bool sampled=app.floorSample.action==action && app.floorSample.value==value && app.sampleFits;
-    app.floorSample={};
+    bool homeSample=app.homeSample.action==action && app.homeSample.value==value;
+    app.floorSample=app.homeSample={};
     app.dirty = true;
     app.messageUntil = 0;
     if (app.field && !finishField()) return;
@@ -1292,15 +1339,14 @@ void execute(Action action, int value) {
             app.azimuth=.49;app.elevation=app.modelView==HouseExterior ? .43 : .87;
             app.modelZoom=1;app.modelOffset={};return;
         }
-        if (action==ChangeFloor || action==PreviewFloor || (app.modelView!=HouseExterior &&
-            (action==GroundChoice || action==BedroomChoice || action==ToggleExtra))) setModelView(FloorCutaway);
+        if (action==ChangeFloor || action==PreviewFloor) setModelView(FloorCutaway);
         if (action==PlotTab || action==SpacesTab || action==OpenSpaceTab) {
             app.model=false;releaseModel();
         }
     }
     if (action==HouseIdeas || action==StartHome || action==GroundChoice || action==BedroomChoice ||
         action==ToggleExtra || action==FlipHome || action==ChooseLayout || action==SetFloorCount) {
-        suggest(action,value);
+        suggest(action,value,homeSample);
         return;
     }
     if (app.menu==HouseIdeas) {
@@ -1725,6 +1771,7 @@ void press(Point p, int button) {
     app.dirty = true;
     if (app.drag!=NoDrag) return;
     Target t = hit(p);
+    if (app.homeSample.action!=t.action || app.homeSample.value!=t.value) app.homeSample={};
     if (app.activeEdge && (!t.action || (app.menu==HouseIdeas && p.x<app.view.canvas.x))) app.activeEdge=NoField;
     if (app.floorSample.action!=t.action || app.floorSample.value!=t.value) app.floorSample={};
     if (t.action==QuickAdd || t.action==FurnishFloor || t.action==ChangeSize || t.action==Arrange)
@@ -1842,6 +1889,7 @@ void press(Point p, int button) {
 void move(Point p) {
     if (app.lastControl.w && !contains(app.lastControl,p)) app.lastControl={};
     if (app.floorSample.action && !contains(app.floorSample.r,p)) app.floorSample={};
+    if (app.homeSample.action && !contains(app.homeSample.r,p)) app.homeSample={};
     if (app.menu==HouseIdeas && (app.ideaSelected || app.addingRoom) && app.drag==NoDrag && !app.floorSample.action && !app.lastControl.w) {
         Target t=hit(p);
         if (t.action==ChooseRoomType) {
