@@ -1,4 +1,5 @@
 #include "planner.h"
+#include "fittings.h"
 #include <cairo-pdf.h>
 
 static void pageTitle(const char *title, int page, bool pdf) {
@@ -6,21 +7,60 @@ static void pageTitle(const char *title, int page, bool pdf) {
     label(app.plan.name,104,56,28,ink,true,0,670);
     label(title,104,88,18,muted,true);
     double u=squareUnit(app.plan);
-    char text[155];
+    char text[180];
     snprintf(text,sizeof(text),"Land  %.2f %s     /     Available for rooms  %.2f %s",
              app.plan.plot.area*u,areaUnit(),buildableArea(app.plan.plot)*u,areaUnit());
     label(text,1454,53,17,ink,true,1);
-    Plot p=app.plan.plot;
-    double scale=unit(app.plan);
-    snprintf(text,sizeof(text),"Front  %.2f    Back  %.2f    Left  %.2f    Right  %.2f   %s",
-             p.front*scale,p.back*scale,p.left*scale,p.right*scale,lengthUnit());
-    label(text,1454,85,16,muted,false,1);
+    const Plot &p=app.plan.plot;
+    char front[32],back[32],left[32],right[32];
+    shortDistance(front,sizeof(front),p.front,app.plan.metric);
+    shortDistance(back,sizeof(back),p.back,app.plan.metric);
+    shortDistance(left,sizeof(left),p.left,app.plan.metric);
+    shortDistance(right,sizeof(right),p.right,app.plan.metric);
+    snprintf(text,sizeof(text),"Front  %s     Back  %s     Left  %s     Right  %s",front,back,left,right);
+    label(text,1454,85,16,muted,false,1,720);
     line(46,989,1454,989,edge,1.5);
     label("Concept only. Confirm boundaries, access, structure and local rules with an architect.",46,1021,15,muted);
     if (pdf) {
         snprintf(text,sizeof(text),"House Planner     /     %02d",page);
         label(text,1454,1021,15,pine,true,1);
     } else label("House Planner",1454,1021,15,pine,true,1);
+}
+
+static void scaleBar() {
+    double length=app.plan.metric ? 1 : 5;
+    double scale=app.view.scale/unit(app.plan);
+    while (length*scale<86) length*=2;
+    while (length*scale>200) length*=.5;
+    double step=length*scale/4;
+    char value[28],text[76];
+    number(value,sizeof(value),length,4);
+    snprintf(text,sizeof(text),"%s %s",value,lengthUnit());
+    label("0",46,940,14,muted);
+    label(text,46+step*4,940,14,muted,false,1);
+    for (int i=0;i<4;++i) {
+        Rect tick={46+i*step,955,step,7};
+        fill(tick,i%2 ? paper : ink);
+        border(tick,ink,1);
+    }
+    snprintf(text,sizeof(text),"1 : %.0f    /    A3 at 100%%",drawingUnitsPerFoot/app.view.scale);
+    label(text,66+step*4,958,15,ink,true);
+    label("Room numbers match the dimension table.",1454,958,15,muted,false,1);
+}
+
+static void tableSize(Rect r,double x,double y) {
+    for (int i=0;i<2;++i) {
+        bool metric=i ? !app.plan.metric : app.plan.metric;
+        char w[34],d[34],value[80];
+        shortDistance(w,sizeof(w),r.w,metric);
+        shortDistance(d,sizeof(d),r.h,metric);
+        snprintf(value,sizeof(value),"%s  ×  %s",w,d);
+        label(value,x,y,i ? 14 : 17,i ? muted : ink,!i,1,265);
+        double factor=metric ? metresPerFoot : 1;
+        snprintf(value,sizeof(value),"%.2f %s",area(r)*factor*factor,metric ? "m²" : "ft²");
+        label(value,x+181,y,i ? 14 : 17,i ? muted : ink,!i,1,161);
+        y+=23;
+    }
 }
 
 static void schedule(int page) {
@@ -32,26 +72,29 @@ static void schedule(int page) {
             if (!row) {
                 fill({0,0,1500,1060},paper);
                 pageTitle("Room dimensions",++page,true);
-                fill({46,142,1408,49},mint,9);
-                label("Floor",69,166,17,pine,true);
-                label("Space",321,166,17,pine,true);
-                label("Width",927,166,17,pine,true,1);
-                label("Depth",1156,166,17,pine,true,1);
-                label("Area",1422,166,17,pine,true,1);
+                label("Plan measurements run to wall centres. Inside measurements stop at the skirting or terrace edge. Lengths round to 1 mm or ⅛ in. Areas use full precision.",46,137,15,muted);
+                fill({46,165,1408,48},mint,4);
+                label("Floor",66,189,16,pine,true);
+                label("No.",200,189,16,pine,true);
+                label("Space",275,189,16,pine,true);
+                label("Plan width × depth",790,189,16,pine,true,1);
+                label("Plan area",971,189,16,pine,true,1);
+                label("Inside width × depth",1250,189,16,pine,true,1);
+                label("Inside area",1431,189,16,pine,true,1);
             }
-            double y=217+row*47;
-            label(levelName(floor),69,y,17,muted);
-            circle(300,y,7,types[s.kind].ink);
-            label(spaceName(s),321,y,17,ink,true,0,394);
-            char value[62];
-            snprintf(value,sizeof(value),"%.2f %s",s.bounds.w*unit(app.plan),lengthUnit());
-            label(value,927,y,17,ink,false,1);
-            snprintf(value,sizeof(value),"%.2f %s",s.bounds.h*unit(app.plan),lengthUnit());
-            label(value,1156,y,17,ink,false,1);
-            snprintf(value,sizeof(value),"%.2f %s",area(s.bounds)*squareUnit(app.plan),areaUnit());
-            label(value,1422,y,17,ink,true,1);
-            line(46,y+23,1454,y+23,edge);
-            if (++row==16) {cairo_show_page(pen);row=0;}
+            double y=245+row*62;
+            if (row%2) fill({46,y-31,1408,62},0xf6f9fa);
+            label(levelName(floor),66,y,17,muted);
+            char ref[24];
+            snprintf(ref,sizeof(ref),"%02d",s.id);
+            label(ref,200,y,17,ink,true,0,58);
+            circle(262,y,6,types[s.kind].ink);
+            label(spaceName(s),275,y,17,ink,true,0,239);
+            tableSize(s.bounds,790,y-11);
+            if (enclosed(s.kind) || deck(s.kind)) tableSize(clearInside(s),1250,y-11);
+            else label("Open space",1431,y,16,muted,false,1);
+            line(46,y+31,1454,y+31,edge);
+            if (++row==12) {cairo_show_page(pen);row=0;}
         }
     }
     if (row) cairo_show_page(pen);
@@ -72,7 +115,7 @@ static cairo_status_t writeBytes(void *file, const unsigned char *data, unsigned
 bool writeDrawing(FILE *file, FileType type) {
     if (type==Editable) return writePlan(file,app.plan);
     bool pdf=type==Document;
-    cairo_surface_t *out=pdf ? cairo_pdf_surface_create_for_stream(writeBytes,file,1190.55,841.89) :
+    cairo_surface_t *out=pdf ? cairo_pdf_surface_create_for_stream(writeBytes,file,pageWidthMillimetres*pointsPerMillimetre,297*pointsPerMillimetre) :
                               cairo_image_surface_create(CAIRO_FORMAT_ARGB32,3000,2120);
     if (pdf) {
         cairo_pdf_surface_set_metadata(out,CAIRO_PDF_METADATA_TITLE,app.plan.name);
@@ -80,7 +123,7 @@ bool writeDrawing(FILE *file, FileType type) {
     }
     cairo_t *previous=pen;
     pen=cairo_create(out);
-    double factor=pdf ? 1190.55/1500. : 2;
+    double factor=pdf ? pageWidthMillimetres*pointsPerMillimetre/1500 : 2;
     cairo_scale(pen,factor,factor);
     cairo_set_line_cap(pen,CAIRO_LINE_CAP_ROUND);
     cairo_set_line_join(pen,CAIRO_LINE_JOIN_ROUND);
@@ -114,7 +157,10 @@ bool writeDrawing(FILE *file, FileType type) {
         char description[64];
         snprintf(description,sizeof(description),"%s floor",levelName(app.level));
         pageTitle(description,i+1,pdf);
-        if (pdf) cairo_show_page(pen);
+        if (pdf) {
+            scaleBar();
+            cairo_show_page(pen);
+        }
     }
     if (pdf) schedule(pages);
     app.view=view;app.level=level;app.step=step;app.exporting=exporting;

@@ -16,6 +16,9 @@ constexpr Color graphite = 0x202c37;
 constexpr Color highlight = 0x69d8ce;
 constexpr double pi = 3.141592653589793;
 extern cairo_t *pen;
+constexpr double pageWidthMillimetres=420;
+constexpr double pointsPerMillimetre=72/25.4;
+constexpr double drawingUnitsPerFoot=1500*304.8/pageWidthMillimetres;
 
 enum Icon {
     NoIcon, PlotIcon, SpacesIcon, ArrowIcon, HandIcon, AddIcon, MinusIcon, FitIcon,

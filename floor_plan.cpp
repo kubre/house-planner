@@ -198,11 +198,21 @@ static void spaceLabel(const Space &s,bool selected=false) {
         }
     }
     bool twoLines=r.h>51 && r.w>58;
-    double width=fmin(r.w-6, fmax(textWidth(spaceName(s),size,true),twoLines ? textWidth(areaText,12) : 0)+18);
+    const char *name=spaceName(s);
+    char reference[88];
+    if (app.exporting==Document) {
+        snprintf(reference,sizeof(reference),"%02d  %s",s.id,name);
+        name=reference;
+        if (textWidth(name,size,true)>1.42*r.w) {
+            snprintf(reference,sizeof(reference),"%02d",s.id);
+            twoLines=false;
+        }
+    }
+    double width=fmin(r.w-6, fmax(textWidth(name,size,true),twoLines ? textWidth(areaText,12) : 0)+18);
     double h=twoLines ? 35 : 20;
     y=limit(y,r.y+h/2+3,bottom(r)-h/2-3);
     fill({midX(r)-width/2,y-h/2,width,h},0xfffffc,1,.88);
-    label(spaceName(s),midX(r),y-(twoLines ? 7.5 : 0),size,ink,true,.5,width-8);
+    label(name,midX(r),y-(twoLines ? 7.5 : 0),size,ink,true,.5,width-8);
     if (twoLines) label(areaText,midX(r),y+8,12,problem ? warning : 0x47535c,false,.5,width-7);
 }
 
@@ -525,7 +535,11 @@ void drawPlan() {
     }
     double scale=fmin(fmax(30,r.w-reserveX)/plan.plot.width,fmax(30,r.h-reserveY)/depth(plan.plot))*
                  (app.exporting ? 1 : preview ? app.ideaZoom : app.zoom);
-    if (app.drag==PlotWidth || app.drag==PlotDepth || app.drag==ChangeNotch) scale=app.initialView.scale;
+    if (app.exporting==Document) {
+        double ratio=drawingUnitsPerFoot/scale;
+        double step=ratio<=50 ? 5 : ratio<=100 ? 10 : ratio<=250 ? 25 : ratio<=1000 ? 50 : 100;
+        scale=drawingUnitsPerFoot/(ceil(ratio/step)*step);
+    } else if (app.drag==PlotWidth || app.drag==PlotDepth || app.drag==ChangeNotch) scale=app.initialView.scale;
     app.view.scale=scale;
     app.view.origin={midX(r)+offset.x-plan.plot.width*scale*.5,planCenterY(r)+offset.y-depth(plan.plot)*scale*.5};
     if (app.grid && !app.exporting) draftingGrid(r,plan);
