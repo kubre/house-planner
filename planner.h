@@ -13,7 +13,8 @@ enum Action {
     MatchGaps, QuickAdd, ChangeSize, FurnishFloor, DrawSpace, ChangeKind, Arrange, Swap,
     BrowsePlans, SelectPlan, BlankPlan, VersionPage, ExportFile,
     HouseIdeas, GroundChoice, BedroomChoice, ToggleExtra, FlipHome, PreviewFloor, UseHome, SimpleHome,
-    AddHere, ToggleDoor, JoinRooms, SplitRoom, ChangeDivision, CloseSelection, Dismiss, FitToPlot
+    AddHere, ToggleDoor, JoinRooms, SplitRoom, ChangeDivision, CloseSelection, Dismiss, FitToPlot,
+    FollowLink, AddStairs
 };
 
 enum Step { Land, Rooms, Margins };

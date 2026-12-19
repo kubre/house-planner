@@ -616,7 +616,28 @@ void execute(Action action, int value) {
             app.level=plan.floors-1; app.selected=0; app.step=Rooms; app.scroll=0; app.placing=kindCount;
             app.anchored=app.replacing=app.drawing=false;
             if (action==NewFloor && count<plan.count) notify("New floor added. Stairs line up with the floor below.");
+            else if (action==NewFloor) {
+                bool occupied=false;
+                for (int i=0;i<plan.count;++i) if (plan.spaces[i].floor==app.level-1) {occupied=true;break;}
+                if (occupied && alignStairs(plan,app.level-1)) notify("Added stairs on both floors. Your other spaces stayed in place.");
+                else if (occupied) notify("No clear space for stairs. Leave room on the floor below.",true);
+            }
             break;
+        }
+        case AddStairs:
+            if (!alignStairs(plan,app.level-1)) {
+                notify("Leave a clear area in the same place on both floors for the stairs.",true);return;
+            }
+            app.anchored=false;app.placing=kindCount;app.linkSource=app.selected=0;app.scroll=0;
+            notify("Stairs now connect these two floors.");
+            break;
+        case FollowLink: {
+            int other=findSpace(plan,value);
+            if (other<0) return;
+            cancelEdit();
+            app.level=plan.spaces[other].floor;app.selected=value;
+            app.scroll=0;app.offset={};app.zoom=1;app.dimensions=false;
+            return;
         }
         case PickCorner: case ShapeChoice: {
             Plot p = plan.plot;
@@ -644,7 +665,13 @@ void execute(Action action, int value) {
             if (app.linkSource) {
                 if (value!=app.linkSource) {
                     bool existed=linked(plan,app.linkSource,value);
-                    if (toggleLink(plan,app.linkSource,value)) notify(existed ? "Connection removed." : "Spaces connected.");
+                    if (toggleLink(plan,app.linkSource,value)) {
+                        const Space &a=plan.spaces[findSpace(plan,app.linkSource)],&b=plan.spaces[findSpace(plan,value)];
+                        if (existed) notify("Connection removed.");
+                        else if (a.floor==b.floor && opening(a,b).width) notify("Doorway added.");
+                        else if (a.floor!=b.floor) notify("Linked across floors. Stairs provide physical access.");
+                        else notify("Link saved. A doorway appears when the rooms share a wall.");
+                    }
                 }
                 app.linkSource=0;
             }

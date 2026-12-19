@@ -104,6 +104,8 @@ bool joinSpaces(Plan &plan, int keep, int remove);
 int divideSpace(Plan &plan, int index, bool across, Kind kind);
 Rect division(Rect &first, bool across);
 bool addFloor(Plan &plan, int source, bool copy);
+bool stairConnection(const Plan &plan, int lower);
+bool alignStairs(Plan &plan, int lower);
 void removeFloor(Plan &plan, int floor);
 void removeSpace(Plan &plan, int id);
 bool linked(const Plan &plan, int a, int b);

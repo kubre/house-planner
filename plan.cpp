@@ -280,6 +280,7 @@ const char *furnitureWarning(Kind kind, Rect r) {
 }
 
 int furnitureTurns(Kind kind, Rect r, int turns) {
+    if (kind==Stairs && (turns%2 ? r.w : r.h)<8 && (turns%2 ? r.h : r.w)>=8) return (turns+1)%4;
     if (kind==Parking && carFits(r) && (turns%2 ? r.w : r.h)<15-epsilon) return (turns+1)%4;
     if (kind==Bedroom && (turns%2 ? r.w : r.h)<8 && (turns%2 ? r.h : r.w)>=8) return (turns+1)%4;
     if (kind==Kitchen && (turns%2 ? r.h : r.w)<9.5 && (turns%2 ? r.w : r.h)>=9.5) return (turns+1)%4;
@@ -295,6 +296,7 @@ Rect placeAt(const Plan &plan, int floor, Kind kind, Point cursor) {
         if (kind==Parking && carFits(best)!=carFits(r)) {
             if (carFits(r)) best=r;
         } else if (area(r)>area(best)) best=r;
+        if (kind==Parking && i==1 && best.h>=15-epsilon && best.w>=8-epsilon) break;
         if (area(best)>=types[kind].width*types[kind].depth-epsilon) break;
     }
     return best;
@@ -453,6 +455,63 @@ bool addFloor(Plan &plan, int source, bool copy) {
     return true;
 }
 
+bool stairConnection(const Plan &plan, int lower) {
+    for (int i=0;i<plan.count;++i) {
+        const Space &a=plan.spaces[i];
+        if (a.floor!=lower || a.kind!=Stairs) continue;
+        for (int j=0;j<plan.count;++j) {
+            const Space &b=plan.spaces[j];
+            if (b.floor==lower+1 && b.kind==Stairs && sameBounds(a.bounds,b.bounds) && linked(plan,a.id,b.id)) return true;
+        }
+    }
+    return false;
+}
+
+static bool addStairPair(Plan &plan, int lower, Rect r, int first=0, int second=0) {
+    if (plan.count+(!first)+(!second)>spaceLimit || plan.linkCount==linkLimit) return false;
+    if ((!first && !fits(plan,lower,r)) || (!second && !fits(plan,lower+1,r))) return false;
+    if (!first) first=addSpace(plan,lower,Stairs,r);
+    if (!second) second=addSpace(plan,lower+1,Stairs,r);
+    if (!linked(plan,first,second)) toggleLink(plan,first,second);
+    connectNearest(plan,first);
+    connectNearest(plan,second);
+    return true;
+}
+
+bool alignStairs(Plan &plan, int lower) {
+    if (lower<0 || lower+1>=plan.floors) return false;
+    bool existing=false;
+    for (int i=0;i<plan.count;++i) {
+        const Space &s=plan.spaces[i];
+        if (s.kind!=Stairs || (s.floor!=lower && s.floor!=lower+1)) continue;
+        existing=true;
+        int other=0;
+        for (int j=0;j<plan.count;++j) {
+            const Space &t=plan.spaces[j];
+            if (t.kind==Stairs && t.floor==lower+(s.floor==lower) && sameBounds(s.bounds,t.bounds)) {other=t.id;break;}
+        }
+        if (addStairPair(plan,lower,s.bounds,s.floor==lower ? s.id : other,s.floor==lower ? other : s.id)) return true;
+    }
+    if (existing) return false;
+    Rect site=layout(plan.plot);
+    const Point sizes[]={{7,12},{6,10},{5.5,8},{10,6},{8,5.5}};
+    for (Point size:sizes) {
+        double w=size.x,h=size.y;
+        if (site.w<w || site.h<h) continue;
+        for (int i=-1;i<plan.count;++i) {
+            if (i>=0 && plan.spaces[i].floor!=lower && plan.spaces[i].floor!=lower+1) continue;
+            Rect r=i<0 ? site : plan.spaces[i].bounds;
+            double x=i<0 ? right(r)-w : right(r),left=i<0 ? r.x : r.x-w;
+            double y=i<0 ? r.y : r.y-h,base=i<0 ? bottom(r)-h : bottom(r);
+            if (addStairPair(plan,lower,{x,site.y,w,h}) || addStairPair(plan,lower,{left,site.y,w,h}) ||
+                addStairPair(plan,lower,{x,bottom(site)-h,w,h}) || addStairPair(plan,lower,{left,bottom(site)-h,w,h})) return true;
+            if (i>=0 && (addStairPair(plan,lower,{right(site)-w,y,w,h}) || addStairPair(plan,lower,{site.x,y,w,h}) ||
+                addStairPair(plan,lower,{right(site)-w,base,w,h}) || addStairPair(plan,lower,{site.x,base,w,h}))) return true;
+        }
+    }
+    return false;
+}
+
 void removeFloor(Plan &plan, int floor) {
     if (plan.floors<=1 || floor<0 || floor>=plan.floors) return;
     for (int i=plan.count-1;i>=0;--i) {
@@ -461,6 +520,11 @@ void removeFloor(Plan &plan, int floor) {
         else if (s.floor>floor) --s.floor;
     }
     --plan.floors;
+    if (floor>0 && floor<plan.floors) {
+        for (int i=0;i<plan.count;++i) {
+            if (plan.spaces[i].floor==floor && plan.spaces[i].kind==Stairs) connectNearest(plan,plan.spaces[i].id);
+        }
+    }
 }
 
 void emptyPlan(Plan &plan) {
@@ -652,6 +716,7 @@ static bool bedroomLayout(Plan &plan, int floor, Rect r, Rect stairs) {
 }
 
 bool furnish(Plan &plan, int floor, int idea) {
+    if (idea<0 || idea>3 || floor<0 || floor>=plan.floors) return false;
     Plan next=plan;
     Rect site=layout(plan.plot);
     double w=site.w,h=site.h;
@@ -669,7 +734,20 @@ bool furnish(Plan &plan, int floor, int idea) {
     Rect stairRect={right(site)-sw,site.y,sw,sh};
     if (stairs) {
         stairRect=plan.spaces[findSpace(plan,stairs)].bounds;
-        if (!touches(right(stairRect),right(site)) || !touches(stairRect.y,site.y)) return false;
+        if (!touches(right(stairRect),right(site)) || !touches(stairRect.y,site.y)) {
+            const Kind choices[][4]={{Parking,Garden,kindCount,kindCount},{Hall,Kitchen,kindCount,kindCount},
+                                     {Bedroom,Bedroom,Bath,kindCount},{Hall,Kitchen,Bedroom,Bath}};
+            for (Kind kind:choices[idea]) {
+                if (kind==kindCount) break;
+                if (!quickAdd(next,floor,kind)) return false;
+            }
+            arrangeFloor(next,floor,0);
+            for (int i=plan.count;i<next.count;++i) {
+                if (next.spaces[i].kind==Parking && !carFits(next.spaces[i].bounds)) return false;
+            }
+            updateConnections(next);
+            plan=next;return true;
+        }
     } else stairs=addSpace(next,floor,Stairs,stairRect);
     if (!stairs) return false;
     if (idea==3) {

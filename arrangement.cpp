@@ -95,7 +95,7 @@ static double penalty(Kind kind, Rect r, Rect site) {
     double ratio=(w/h)/(type.width/type.depth);
     double result=squeeze*8+fabs(log(ratio));
     if (kind==Bath && fmin(w,h)<4.5) result+=48;
-    if (kind==Bedroom && (fmin(w,h)<7 || fmax(w,h)<8)) result+=35;
+    if (furnitureWarning(kind,r)) result+=90;
     if (kind==Parking || kind==Balcony) result+=8*(bottom(site)-bottom(r))/site.h;
     if (kind==Hall) result+=2*hypot(midX(r)-midX(site),midY(r)-midY(site))/fmax(site.w,site.h);
     return result;
@@ -227,11 +227,13 @@ bool arrangeFloor(Plan &plan, int floor, int alternative) {
     }
     Rect site=layout(plan.plot);
     Rect best[spaceLimit];
+    Rect passage={};
     double score=1e8;
     for (int orientation=0;orientation<=(fixed ? 1 : 0);++orientation) {
         Rect sections[sectionLimit];
         int n=sectionsAroundStairs(plan,floor,orientation!=0,sections);
         if (!n) continue;
+        int available=n;
         int groups[spaceLimit];
         n=groupRooms(sections,n,count,groups);
         int orders=count<12 ? count : 12;
@@ -260,12 +262,21 @@ bool arrangeFloor(Plan &plan, int floor, int alternative) {
                 cost+=accessCost(plan,floor,trial,indices,count);
                 if (cost>=score) continue;
                 for (int i=0;i<count;++i) best[indices[i]]=trial[indices[i]];
+                passage={};
+                if (count>=2 && available==n+1 && plan.count<spaceLimit) {
+                    Rect gap=sections[n];
+                    int neighbors=0;
+                    for (int i=0;i<count;++i) if (adjacent(gap,trial[indices[i]])) ++neighbors;
+                    if (neighbors>=2 && fmin(gap.w,gap.h)<=7) passage=gap;
+                }
                 score=cost;
             }
         }
     }
     if (score>=1e8) return false;
     for (int i=0;i<count;++i) plan.spaces[indices[i]].bounds=best[indices[i]];
+    if (passage.w) addSpace(plan,floor,Passage,passage);
+    updateConnections(plan);
     connectFloor(plan,floor);
     return true;
 }

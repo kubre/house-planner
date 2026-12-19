@@ -263,6 +263,9 @@ static double spacePanel(double x, double y, double w) {
             if (link.a!=s.id && link.b!=s.id) continue;
             int other=link.a==s.id ? link.b : link.a;
             const Space &connected=app.plan.spaces[findSpace(app.plan,other)];
+            Rect jump={x,y,w-34,32};
+            if (contains(jump,app.mouse)) fill(jump,mint,7);
+            target(jump,FollowLink,other,"Go to this space");
             circle(x+7,y+16,5,types[connected.kind].ink);
             label(spaceName(connected),x+21,y+16,13,ink,true,0,w-111);
             label(levelName(connected.floor),x+w-36,y+16,12,muted,false,1);
@@ -287,6 +290,10 @@ static double spacePanel(double x, double y, double w) {
         occupied+=area(s.bounds);
     }
     if (adding) {
+        if (app.level>0 && !stairConnection(app.plan,app.level-1)) {
+            button({x,y,w,38},AddStairs,0,FloorIcon,"Connect floors with stairs",true,false,true);
+            y+=54;
+        }
         const char *title[]={"Garden","Hall","Two","One-bed"};
         const char *detail[]={"+ parking","+ kitchen","bedrooms","home"};
         label("Quick layouts",x,y+4,14,ink,true);
@@ -436,14 +443,16 @@ static void toolbar(double width, double height, double left) {
     button({width-118,16,98,40},Export,0,ExportIcon,"Export",false,true);
     if (app.model) return;
     if (app.step==Rooms) {
-        double floorWidth=fmin(93.,(width-left-223)/app.plan.floors);
-        Rect levels={left+12,96,app.plan.floors*floorWidth+50,46};
+        bool labelFloor=app.plan.floors<=3 && width-left>=690;
+        double addWidth=labelFloor ? 106 : 50;
+        double floorWidth=fmin(93.,(width-left-173-addWidth)/app.plan.floors);
+        Rect levels={left+12,96,app.plan.floors*floorWidth+addWidth,46};
         card(levels,13);
         for (int i=0;i<app.plan.floors;++i) {
             Rect r={levels.x+5+i*floorWidth,levels.y+5,floorWidth,36};
             button(r,ChangeFloor,i,NoIcon,levelName(i),app.level==i);
         }
-        button({right(levels)-41,levels.y+5,35,36},NewFloor,0,AddIcon,nullptr,false,false,false,"Add a floor");
+        button({right(levels)-addWidth+8,levels.y+5,addWidth-14,36},NewFloor,0,AddIcon,labelFloor ? "Floor" : nullptr,false,false,false,"Add a floor");
         Rect layer={width-112,96,88,46};
         if (app.level>0) {layer.x-=42;layer.w+=42;}
         card(layer,12);
