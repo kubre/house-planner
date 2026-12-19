@@ -235,7 +235,7 @@ void drawLand(Rect bounds) {
     if (!margins && !app.anchored) {
         if (plot.shape!=Rectangle) handle(screen(cutPoint(plot,false)),CutWidth,hot==CutWidth);
         if (plot.sides[BackSide]==OpenLand) measure({midX(bounds),bounds.y-40},plot.width,Right);
-        if (plot.sides[LeftSide]==OpenLand) measure({bounds.x-63,midY(bounds)},depth(plot),Front);
+        if (plot.sides[LeftSide]==OpenLand) measure({bounds.x-(app.touch ? 28 : 63),midY(bounds)-(app.touch ? 53 : 0)},depth(plot),Front);
     }
     drawSurroundings(bounds,plot,true);
 }

@@ -38,6 +38,16 @@ static cairo_status_t writeBytes(void *file, const unsigned char *data, unsigned
 
 int main(int argc, char **argv) {
     if (argc!=2) return 1;
+    if (strstr(argv[1],".png")) {
+        cairo_surface_t *out=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,256,256);
+        pen=cairo_create(out);
+        cairo_scale(pen,.25,.25);
+        drawIcon();
+        cairo_destroy(pen);
+        bool ok=cairo_surface_write_to_png(out,argv[1])==CAIRO_STATUS_SUCCESS;
+        cairo_surface_destroy(out);
+        return ok ? 0 : 1;
+    }
     FILE *file=fopen(argv[1],"wb");
     if (!file) return 1;
     fwrite("icns",1,4,file);length(file,0);

@@ -59,8 +59,20 @@ static void schedule(int page) {
 
 bool exportDrawing(const char *path, FileType type) {
     if (type==Editable) return savePlan(path,app.plan);
+    FILE *file=fopen(path,"wb");
+    if (!file) return false;
+    bool ok=writeDrawing(file,type);
+    return fclose(file)==0 && ok;
+}
+
+static cairo_status_t writeBytes(void *file, const unsigned char *data, unsigned int size) {
+    return fwrite(data,1,size,(FILE *)file)==size ? CAIRO_STATUS_SUCCESS : CAIRO_STATUS_WRITE_ERROR;
+}
+
+bool writeDrawing(FILE *file, FileType type) {
+    if (type==Editable) return writePlan(file,app.plan);
     bool pdf=type==Document;
-    cairo_surface_t *out=pdf ? cairo_pdf_surface_create(path,1190.55,841.89) :
+    cairo_surface_t *out=pdf ? cairo_pdf_surface_create_for_stream(writeBytes,file,1190.55,841.89) :
                               cairo_image_surface_create(CAIRO_FORMAT_ARGB32,3000,2120);
     if (pdf) {
         cairo_pdf_surface_set_metadata(out,CAIRO_PDF_METADATA_TITLE,app.plan.name);
@@ -108,7 +120,7 @@ bool exportDrawing(const char *path, FileType type) {
     bool ok=drawn && cairo_status(pen)==CAIRO_STATUS_SUCCESS;
     cairo_destroy(pen);
     pen=previous;
-    if (!pdf) ok=ok && cairo_surface_write_to_png(out,path)==CAIRO_STATUS_SUCCESS;
+    if (!pdf) ok=ok && cairo_surface_write_to_png_stream(out,writeBytes,file)==CAIRO_STATUS_SUCCESS;
     cairo_surface_finish(out);
     ok=ok && cairo_surface_status(out)==CAIRO_STATUS_SUCCESS;
     cairo_surface_destroy(out);

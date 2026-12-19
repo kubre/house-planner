@@ -160,7 +160,7 @@ bool advanceWalk(double seconds, double forward, double across, double turn) {
     return forward || across || turn || view.approaching;
 }
 
-static int connectingStair(const Plan &plan, int direction) {
+int connectingStair(const Plan &plan, int direction) {
     const WalkView &view=app.walk;
     for (int i=0;i<plan.count;++i) {
         const Space &s=plan.spaces[i];
@@ -247,7 +247,7 @@ void releaseWalk(Point p) {
     app.dirty=true;
 }
 
-static void floorMap(const Plan &plan, Rect r) {
+void drawWalkMap(const Plan &plan, Rect r) {
     WalkView &view=app.walk;
     view.mapBounds=r;
     fill(r,graphite,4,.94);
@@ -286,7 +286,7 @@ static void floorMap(const Plan &plan, Rect r) {
     poly(direction,3,0x075980,0,.37);
     circle(0,0,6,paper);circle(0,0,4.5,0x007395);
     line(0,-2,0,-9,paper,2.2);cairo_restore(pen);
-    label("Click a room to visit it",midX(r),bottom(r)-16,12,paper,true,.5,r.w-15);
+    label(app.touch ? "Tap to visit" : "Click a room to visit it",midX(r),bottom(r)-16,12,paper,true,.5,r.w-15);
 }
 
 void drawWalk(double width, double height) {
@@ -312,7 +312,7 @@ void drawWalk(double width, double height) {
     commandButton({width-117,8,105,30},ExitWalk,CloseIcon,"Exit walk",false,true);
     if (view.map) {
         double side=limit(width*.163,172,248);
-        floorMap(plan,{width-side-18,frame.y+17,side,side+19});
+        drawWalkMap(plan,{width-side-18,frame.y+17,side,side+19});
     }
     fill({0,height-48,width,48},graphite);
     label(room>=0 ? spaceName(plan.spaces[room]) : "Outside",15,height-32,14,paper,true,0,144);

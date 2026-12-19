@@ -1,0 +1,21 @@
+set -eu
+sdk=${ANDROID_HOME:-$HOME/Android/Sdk}
+build_tools="$sdk/build-tools/35.0.0"
+export JAVA_HOME=${JAVA_HOME:-$HOME/.local/opt/jdk21}
+export PATH="$JAVA_HOME/bin:$build_tools:$PATH"
+root=$PWD
+output=$root/build/android
+mkdir -p "$output/res/drawable-nodpi"
+build/application-icon "$output/res/drawable-nodpi/house_planner.png"
+aapt2 compile --dir "$output/res" -o "$output/resources.zip"
+aapt2 link -I "$sdk/platforms/android-35/android.jar" --manifest android/AndroidManifest.xml -o "$output/package.apk" "$output/resources.zip"
+cd "$output"
+zip -q -0 package.apk lib/*/libhouse_planner.so
+zipalign -P 16 -f 4 package.apk aligned.apk
+if [ ! -e development.keystore ]; then
+    keytool -genkeypair -keystore development.keystore -storepass android -alias androiddebugkey -keypass android \
+        -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=House Planner Local Build"
+fi
+apksigner sign --ks development.keystore --ks-pass pass:android --key-pass pass:android --out HousePlanner.apk aligned.apk
+apksigner verify --verbose HousePlanner.apk
+zipalign -c -P 16 4 HousePlanner.apk

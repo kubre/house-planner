@@ -370,6 +370,7 @@ bool showGroundChoices() {
 }
 
 double planCenterY(Rect canvas) {
+    if (app.touch && !app.exporting) return midY(canvas);
     return midY(canvas)-(showGroundChoices() ? 29 : 1);
 }
 
@@ -415,7 +416,12 @@ void drawPlan() {
     Point offset=app.exporting ? Point{} : preview ? app.ideaOffset : app.offset;
     bool showRooms=app.step==Rooms || preview;
     double reserveY=app.exporting ? 355 : app.menu==CheckPlan ? 206 : showRooms ? 190 : showGroundChoices() ? 272 : 216;
-    double scale=fmin((r.w-(showRooms ? 132 : 204))/plan.plot.width,(r.h-reserveY)/depth(plan.plot))*
+    double reserveX=showRooms ? 132 : 204;
+    if (app.touch && !app.exporting) {
+        reserveX=showRooms ? 97 : 112;
+        reserveY=showRooms ? 99 : 130;
+    }
+    double scale=fmin(fmax(30,r.w-reserveX)/plan.plot.width,fmax(30,r.h-reserveY)/depth(plan.plot))*
                  (app.exporting ? 1 : preview ? app.ideaZoom : app.zoom);
     if (app.drag==PlotWidth || app.drag==PlotDepth || app.drag==ChangeNotch) scale=app.initialView.scale;
     app.view.scale=scale;
@@ -443,7 +449,9 @@ void drawPlan() {
     } else if (!preview || app.ideaValid) drawFloorContents(plan,level,preview);
     setbackLabels(bounds,plan.plot);
     if (preview && app.trialLand && app.ideaValid && !app.exporting) drawGapHandles(plan.plot);
-    label("N",right(r)-34,r.y+(app.exporting ? 148 : 74),11,muted,true,.5);
-    icon(NorthIcon,right(r)-34,r.y+(app.exporting ? 171 : 95),muted,23);
+    if (!app.touch || app.exporting) {
+        label("N",right(r)-34,r.y+(app.exporting ? 148 : 74),11,muted,true,.5);
+        icon(NorthIcon,right(r)-34,r.y+(app.exporting ? 171 : 95),muted,23);
+    }
     cairo_restore(pen);
 }

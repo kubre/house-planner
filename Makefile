@@ -28,7 +28,24 @@ $(BUNDLE)/Info.plist: Info.plist
 	mkdir -p $(BUNDLE)
 	cp Info.plist "$@"
 
-$(BUNDLE)/Resources/HousePlanner.icns: application_icon.cpp drawing.cpp drawing.h plan.h
-	mkdir -p $(BUNDLE)/Resources
+build/application-icon: application_icon.cpp drawing.cpp drawing.h plan.h
+	mkdir -p build
 	$(CXX) $(CXXFLAGS) $(INCLUDES) application_icon.cpp drawing.cpp -l:libcairo.so.2 -o build/application-icon
+
+$(BUNDLE)/Resources/HousePlanner.icns: build/application-icon
+	mkdir -p $(BUNDLE)/Resources
 	build/application-icon "$@"
+
+ANDROID_NDK_HOME ?= $(HOME)/.local/opt/android-sdk/ndk/29.0.14206865
+ANDROID_LIBRARIES = build/android/arm64-v8a/install/lib/libcairo.a build/android/x86_64/install/lib/libcairo.a
+
+.PHONY: android
+android: build/android/HousePlanner.apk
+
+$(ANDROID_LIBRARIES) &: android/build_dependencies.sh
+	ANDROID_NDK_HOME="$(ANDROID_NDK_HOME)" bash android/build_dependencies.sh arm64-v8a
+	ANDROID_NDK_HOME="$(ANDROID_NDK_HOME)" bash android/build_dependencies.sh x86_64
+
+build/android/HousePlanner.apk: $(ANDROID_LIBRARIES) $(filter-out main.cpp,$(SOURCES)) $(HEADERS) $(wildcard android/*) build/application-icon Makefile
+	"$(ANDROID_NDK_HOME)/ndk-build" -j8 NDK_PROJECT_PATH=null NDK_APPLICATION_MK="$(CURDIR)/android/Application.mk" APP_BUILD_SCRIPT="$(CURDIR)/android/Android.mk" HOUSE_SOURCES="$(SOURCES)" NDK_OUT="$(CURDIR)/build/android/obj" NDK_LIBS_OUT="$(CURDIR)/build/android/lib"
+	bash android/package.sh

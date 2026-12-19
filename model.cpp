@@ -584,7 +584,9 @@ static bool prepareScene(cairo_surface_t *out, Rect view) {
     int pixelsWide=cairo_image_surface_get_width(out),pixelsHigh=cairo_image_surface_get_height(out);
     double sx=1,sy=1;
     cairo_user_to_device_distance(pen,&sx,&sy);
-    int left=(int)ceil(view.x*sx),top=(int)ceil(view.y*sy);
+    double originX=view.x,originY=view.y;
+    cairo_user_to_device(pen,&originX,&originY);
+    int left=(int)ceil(originX),top=(int)ceil(originY);
     int width=(int)fmin(pixelsWide-left,view.w*sx),height=(int)fmin(pixelsHigh-top,view.h*sy);
     if (width<1 || height<1 || left<0 || top<0 || (long long)width*height>24000000) return false;
     if (width!=scene.width || height!=scene.height) {
@@ -652,8 +654,9 @@ bool drawModel(const Plan &plan, int level, ModelView mode, bool miniature) {
     double step=exterior ? storeyHeight : all ? fmax(12,recession*scene.rise/scene.run*.84+5.5) : 0;
     double stack=step*highest;
     double vertical=(recession+4)*scene.rise+(stack+(exterior ? 13+roofHeight : 8))*scene.run;
+    bool touch=app.touch && !app.exporting;
     scene.scale=miniature ? fmin((view.w-16)/(span+3),(view.h-18)/vertical) :
-                            fmin((view.w-86)*sx/(span+5),(view.h-177)*sy/vertical)*app.modelZoom;
+                            fmin((view.w-(touch ? 24 : 86))*sx/(span+5),(view.h-(touch ? 32 : 177))*sy/vertical)*app.modelZoom;
     if (all || !level) {
         double margin=0;
         for (Surrounding side:plan.plot.sides) {

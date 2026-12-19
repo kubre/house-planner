@@ -78,12 +78,17 @@ void card(Rect r, double radius) {
 }
 
 static void font(double size, bool bold) {
+    #ifdef __ANDROID__
+    extern cairo_font_face_t *androidTypeface(bool bold);
+    cairo_set_font_face(pen,androidTypeface(bold));
+    #else
     #ifdef __APPLE__
     const char *family = "Helvetica Neue";
     #else
     const char *family = "Liberation Sans";
     #endif
     cairo_select_font_face(pen, family, CAIRO_FONT_SLANT_NORMAL, bold ? CAIRO_FONT_WEIGHT_BOLD : CAIRO_FONT_WEIGHT_NORMAL);
+    #endif
     cairo_set_font_size(pen,size);
 }
 

@@ -25,7 +25,7 @@ void drawSurroundings(Rect bounds, Plot p, bool land) {
         Surrounding kind=p.sides[i];
         if (kind==OpenLand && !drag) continue;
         bool vertical=i%2;
-        Rect bar=strip(bounds,side,land ? (vertical ? 62 : 44) : (vertical ? 35 : 28),land ? 30 : 27);
+        Rect bar=strip(bounds,side,land ? (vertical ? (app.touch ? 39 : 62) : 44) : (vertical ? 32 : 28),land ? 30 : 27);
         if (!overlaps(bar,app.view.canvas)) continue;
         bool over=interactive && !drag && contains(bar,app.mouse);
         bool selected=(drag && side==to) || (app.sitePanel && side==app.siteSide);

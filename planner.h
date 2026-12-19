@@ -20,7 +20,8 @@ enum Action {
     SelectEdge, AdjustEdge, LeaveSpace, SetEdgeGap, ChooseRoomType, EditTrialLand,
     FloorOptions, SetFloorCount, PreviewExterior, MoreSpaces, PositionStairs, ToggleSizes, SelectStairs,
     EnterWalk, ExitWalk, VisitFloor, WalkControl, WalkMap, TakeStairs, WalkStart,
-    EditRoads, SelectBoundary, ToggleRoad, SetMainRoad, SetSurrounding, ShiftRoad, FaceStreet
+    EditRoads, SelectBoundary, ToggleRoad, SetMainRoad, SetSurrounding, ShiftRoad, FaceStreet,
+    TouchPage, TouchKey, TouchBack, ChooseTouchRoom, SelectTouchEdge, TouchFloor, TouchView
 };
 
 enum Step { Land, Rooms, Margins };
@@ -132,6 +133,7 @@ struct Editor {
     WalkView walk;
     bool sitePanel;
     Side siteSide;
+    bool touch;
 };
 
 extern Editor app;
@@ -167,6 +169,8 @@ void lookAround(Point p);
 void releaseWalk(Point p);
 bool advanceWalk(double seconds, double forward, double across, double turn);
 void drawWalk(double width, double height);
+void drawWalkMap(const Plan &plan, Rect frame);
+int connectingStair(const Plan &plan, int direction);
 const Plan &houseExample(HomeOptions options);
 bool drawHouseExample(Rect frame);
 void releaseModel();
@@ -214,6 +218,7 @@ bool saveSession();
 void resumeSession();
 void autosave();
 bool exportDrawing(const char *path, FileType type);
+bool writeDrawing(FILE *file, FileType type);
 void openDesign(const Plan &plan);
 constexpr int pageSize=6;
 struct SavedDesign {
