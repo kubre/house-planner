@@ -80,7 +80,7 @@ static void outsideWall(Kind kind,double start,double end,const RoomWall &wall,b
         block(start,-.22,10.78,length,.59,.115,slate);
     }
     for (int i=0;i<wall.doors.count;++i) {
-        Span door=wall.doors[i];
+        DoorSpan door=wall.doors[i];
         if (door.start>=start-epsilon && door.end<=end+epsilon) frontDoor(door.start,door.end-door.start);
     }
     const WindowOpening &window=wall.window;

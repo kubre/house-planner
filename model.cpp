@@ -219,6 +219,26 @@ void block(double x, double y, double z, double w, double d, double h, Color mat
     else surface(x,y,z+h,w,d,material);
 }
 
+void archLintel(double start,double width,double lintel,double height,Color paint) {
+    double radius=fmin(width*.5,1.28);
+    if (height<=lintel-radius) return;
+    double previousX=start,previousZ=lintel-radius;
+    double top=fmin(height,lintel);
+    Color wall=shade(paint,illumination(0,1,0));
+    for (int i=1;i<=36;++i) {
+        double angle=i*pi/36;
+        double x=start+width*(.5-.5*cos(angle)),z=lintel-radius+radius*sin(angle);
+        if (top>previousZ || top>z) {
+            double a=fmin(previousZ,top),b=fmin(z,top);
+            Vertex first=projected(previousX,.145,a),last=projected(x,.145,b);
+            face(first,last,projected(x,.145,top),projected(previousX,.145,top),wall);
+            face(first,last,projected(x,0,b),projected(previousX,0,a),shade(paint,.76));
+            rod(previousX,.146,a,x,.146,b,.052,0xe1cfb6);
+        }
+        previousX=x;previousZ=z;
+    }
+}
+
 void mirrorPanel(double x,double y,double z,double w,double h,MirrorShape shape,Color material) {
     if (shape==RectangularMirror) {
         block(x-w*.5,y-.012,z,w,.012,h,material);
@@ -490,7 +510,7 @@ static Span walls(const Plan &plan, const Space &s, double z, const Opening *ent
             }
             if (hasDoor) {
                 x=fmax(x,sideWall.doors[i].end);
-                if (scene.perspective) doorFrame(end,x-end,wallPaint(s));
+                doorFrame(end,x-end,wallPaint(s),sideWall.doors[i].type,scene.perspective ? 9.45 : height);
             }
         }
     }
@@ -972,10 +992,9 @@ static void eyeLevel(const Plan &plan,int level) {
     }
 }
 
-static bool interiorScene(const Plan &plan, Rect frame) {
+bool interiorScene(const Plan &plan,Rect frame,const WalkView &view) {
     cairo_surface_t *out=cairo_get_target(pen);
     if (!prepareScene(out,frame)) return false;
-    const WalkView &view=app.walk;
     if (view.follow && view.active) {followPerson(plan,view,frame,out);return true;}
     scene.perspective=true;
     scene.sine=sin(view.yaw);scene.cosine=cos(view.yaw);
@@ -1026,11 +1045,11 @@ static bool interiorScene(const Plan &plan, Rect frame) {
 bool drawInteriorView(const Plan &plan,Rect frame) {
     const WalkView &v=app.walk;
     if (!v.moving && !v.approaching && !v.trip.climbing && !(v.turning && v.moved))
-        return interiorScene(plan,frame);
+        return interiorScene(plan,frame,v);
     double w=frame.w,h=frame.h;
     cairo_user_to_device_distance(pen,&w,&h);
     double maximum=app.touch ? 342000 : 465000;
-    if (w*h<=maximum) return interiorScene(plan,frame);
+    if (w*h<=maximum) return interiorScene(plan,frame,v);
     double scale=sqrt(maximum/(w*h));
     int width=(int)ceil(w*scale),height=(int)ceil(h*scale);
     if (motionImage && (width!=cairo_image_surface_get_width(motionImage) || height!=cairo_image_surface_get_height(motionImage))) {
@@ -1038,11 +1057,11 @@ bool drawInteriorView(const Plan &plan,Rect frame) {
         motionImage=nullptr;
     }
     if (!motionImage) motionImage=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,width,height);
-    if (cairo_surface_status(motionImage)!=CAIRO_STATUS_SUCCESS) return interiorScene(plan,frame);
+    if (cairo_surface_status(motionImage)!=CAIRO_STATUS_SUCCESS) return interiorScene(plan,frame,v);
     cairo_t *target=pen;
     pen=cairo_create(motionImage);
     cairo_scale(pen,width/frame.w,height/frame.h);
-    bool valid=interiorScene(plan,{0,0,frame.w,frame.h});
+    bool valid=interiorScene(plan,{0,0,frame.w,frame.h},v);
     cairo_destroy(pen);
     pen=target;
     if (!valid) return false;

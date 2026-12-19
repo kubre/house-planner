@@ -127,8 +127,8 @@ static void setbackLabels(Rect bounds, Plot p) {
 
 }
 
-static void connection(const Space &a, const Space &b) {
-    Opening door=opening(a,b);
+static void connection(const Space &a,const Space &b,DoorChoice choice) {
+    Opening door=opening(a,b,choice);
     if (door.width>0) {
         Point c=screen(door.center);
         double width=door.width*app.view.scale;
@@ -143,7 +143,17 @@ static void connection(const Space &a, const Space &b) {
             line(x,-weight*.7,x,weight*.7,0x455d53,1.7);
         }
         bool enclosed=a.kind==Bedroom || b.kind==Bedroom || a.kind==Bath || b.kind==Bath || a.kind==Office || b.kind==Office;
-        if (enclosed) {
+        if (door.type==Archway) {
+            double rise=fmin(width*.22,12.);
+            cairo_move_to(pen,-width*.5,0);
+            cairo_curve_to(pen,-width*.44,-rise,width*.44,-rise,width*.5,0);
+            color(0x796c56);cairo_set_line_width(pen,1.45);cairo_stroke(pen);
+        } else if (door.type==PocketDoor) {
+            for (int j=-1;j<=1;j+=2) {
+                line(j*width*.5,0,j*width*.78,0,0xd0a675,2.9);
+                line(j*width*.5,-weight*.6,j*width*.5,weight*.6,0x7d5034,2.3);
+            }
+        } else if (door.type==WoodFrame && enclosed) {
             line(-width*.49,-weight*.16,width*.06,-weight*.16,0xa27854,1.4);
             line(-width*.06,weight*.16,width*.49,weight*.16,0xa27854,1.4);
         }
@@ -304,7 +314,7 @@ void drawFloorContents(const Plan &plan, int level, bool preview) {
     for (int i=0;i<plan.links.count;++i) {
         Link l=plan.links[i];
         const Space &a=plan.spaces[findSpace(plan,l.a)], &b=plan.spaces[findSpace(plan,l.b)];
-        if (a.floor==level && b.floor==level) connection(a,b);
+        if (a.floor==level && b.floor==level) connection(a,b,l.door);
     }
     if (hasEntry) {
         Point p=screen(entry.center);
@@ -453,6 +463,42 @@ void drawMeasurePlan(const Plan &plan,int level) {
     cairo_restore(pen);
 }
 
+static void doorHandle(const Plan &plan) {
+    int index=linkIndex(plan,app.wall.first,app.wall.second);
+    if (index<0) return;
+    const Link &link=plan.links[index];
+    Opening door=opening(plan.spaces[findSpace(plan,link.a)],plan.spaces[findSpace(plan,link.b)],link.door);
+    if (!door.width) return;
+    Point a=screen(app.wall.start),b=screen(app.wall.end),p=screen(door.center);
+    line(a.x,a.y,b.x,b.y,pine,4,.8);
+    double radius=app.touch ? 15 : 12;
+    double extent=door.width*app.view.scale*.5;
+    cairo_save(pen);
+    cairo_translate(pen,p.x,p.y);
+    if (door.vertical) cairo_rotate(pen,pi*.5);
+    line(-extent,0,extent,0,paper,8);
+    line(-extent,0,extent,0,highlight,4);
+    circle(0,0,radius,pine);
+    ring(0,0,radius,paper,1.75);
+    for (int k=-1;k<=1;k+=2) {
+        line(k*2,0,k*7,0,paper,1.7);
+        for (int j=-1;j<=1;j+=2) line(k*4,3*j,k*7,0,paper,1.7);
+    }
+    cairo_restore(pen);
+    double hitRadius=app.touch ? 22 : 15;
+    target({p.x-hitRadius,p.y-hitRadius,2*hitRadius,2*hitRadius},DoorHandle,0,"Drag along this wall");
+    if (app.drag==MoveDoor) {
+        char offset[32];
+        shortDistance(offset,sizeof(offset),hypot(p.x-a.x,p.y-a.y)/app.view.scale-door.width*.5,plan.metric);
+        double w=textWidth(offset,13,true)+18;
+        double x=limit(p.x,app.view.canvas.x+w*.5+4,right(app.view.canvas)-w*.5-4);
+        double y=p.y-(app.touch ? 64 : 38);
+        if (y<app.view.canvas.y+17) y=p.y+40;
+        fill({x-w*.5,y-14,w,28},graphite,4);
+        label(offset,x,y,13,paper,true,.5);
+    }
+}
+
 void drawPlan() {
     Rect r=app.view.canvas;
     bool preview=app.menu==HouseIdeas;
@@ -495,6 +541,7 @@ void drawPlan() {
         }
     } else if (!preview || app.ideaValid) drawFloorContents(plan,level,preview);
     setbackLabels(bounds,plan.plot);
+    if (app.wall.first && !app.exporting && (app.drag==NoDrag || app.drag==MoveDoor) && (!app.menu || preview)) doorHandle(plan);
     if (preview && app.trialLand && app.ideaValid && !app.exporting) drawGapHandles(plan.plot);
     if (!app.touch || app.exporting) {
         label("N",right(r)-34,r.y+(app.exporting ? 148 : 74),11,muted,true,.5);

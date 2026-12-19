@@ -30,7 +30,8 @@ enum Action {
     ClearDoorway, WalkCamera, ChangeLight,
     ChooseFront, ChooseWorktop, ChooseTile, ChooseMetal, ChooseBasin, ChooseMirror, ChooseCooktop, ChooseSinkSide, ResetFittings,
     Measure, InspectSize, MeasureDistance, SnapMeasure, FocusMeasure, CloseMeasure,
-    RoomInside, EditWalkRoom, EditWindows, WindowSide, ChooseWindow, ChooseCover, WindowPosition, WindowWidth
+    RoomInside, EditWalkRoom, EditWindows, WindowSide, ChooseWindow, ChooseCover, WindowPosition, WindowWidth,
+    DoorPosition, DoorWidth, DoorForm, DoorHandle
 };
 
 enum Step { Land, Rooms, Margins };
@@ -46,7 +47,7 @@ enum Field {
 
 enum Drag {
     NoDrag, Pan, Move, Resize, PlotWidth, PlotDepth, ChangeNotch, Place, Orbit,
-    Proportions, SetGap, FromPalette, PickOnLand, MoveRoad, MoveFurniture, MeasureLine
+    Proportions, SetGap, FromPalette, PickOnLand, MoveRoad, MoveFurniture, MeasureLine, MoveDoor
 };
 
 struct Target {
@@ -221,6 +222,7 @@ void lightButton(Rect area);
 void commandButton(Rect r, Action action, Icon glyph, const char *title, bool active=false, bool primary=false, const char *tip=nullptr);
 void render(int width, int height);
 void drawPlan();
+void doorControls(Rect panel,const Plan &plan,const Space &a,const Space &b,int link);
 void drawRoomEditor(double width,double height);
 void measureAction(Action action);
 void pressMeasure(Point p,int button);
@@ -245,6 +247,7 @@ const char *furnishingTitle(Kind kind);
 void drawReview(double width, double height, double panel, double left);
 bool drawModel(const Plan &plan, int level, ModelView mode, bool miniature=false);
 bool drawInteriorView(const Plan &plan, Rect frame);
+bool interiorScene(const Plan &plan,Rect frame,const WalkView &view);
 const Plan &walkPlan();
 void startWalk(int level, int id=0);
 bool positionInRoom(const Space &room,bool reset=false);
@@ -257,6 +260,7 @@ void lookAround(Point p);
 void releaseWalk(Point p);
 bool advanceWalk(double seconds, double forward, double across, double turn);
 void drawWalk(double width, double height);
+bool doorView(const Plan &plan,WalkView &view);
 void drawWalkMap(const Plan &plan, Rect frame);
 int connectingStair(const Plan &plan, int direction);
 const Plan &houseExample(HomeOptions options);

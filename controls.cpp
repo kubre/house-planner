@@ -340,6 +340,10 @@ static void restore(bool redo) {
 
 void cancelEdit() {
     if (app.ruler.active) {measureAction(CloseMeasure);return;}
+    if (app.drag==MoveDoor) {
+        (app.menu==HouseIdeas ? proposedHome : app.plan)=app.before;
+        app.drag=NoDrag;app.dirty=true;return;
+    }
     if (app.drag==MoveFurniture) {releaseFurniture(true);return;}
     app.floorPicker=None;
     if (app.drag==MoveRoad) {app.drag=NoDrag;app.dirty=true;return;}
@@ -1069,6 +1073,63 @@ static void changeTrialLand(Action action, int value) {
     if (app.ideaLevel>=proposedHome.floors) app.ideaLevel=proposedHome.floors-1;
     prepareLayouts();
     checkTrial();
+}
+
+static void updateDoor(Plan &plan,const Plan &before,int index) {
+    if (plan.links[index].door==before.links[index].door) return;
+    const Space &a=plan.spaces[findSpace(plan,app.wall.first)],&b=plan.spaces[findSpace(plan,app.wall.second)];
+    const DoorChoice &choice=plan.links[index].door;
+    if ((a.kind==Stairs || b.kind==Stairs) && choice.position>=0) {
+        const Space &stairs=a.kind==Stairs ? a : b;
+        StairRun run=stairRun(stairs);
+        double y=localPoint(stairs.bounds,opening(a,b,choice).center,roomTurn(stairs)).y;
+        if (y<run.nearY+personRadius && (run.folded || !stairs.floor || y>run.farY-personRadius)) {
+            plan.links[index].door=before.links[index].door;
+            notify("Keep this door on the landing. Try Auto.",true);
+            return;
+        }
+    }
+    if (app.menu==HouseIdeas) saveTrialEdit(before);
+    else commit(before);
+    Opening door;
+    int rooms[]={app.wall.first,app.wall.second};
+    for (int id:rooms) {
+        int i=findSpace(plan,id);
+        if (i>=0 && blockingPiece(plan,plan.spaces[i],door)>=0) {
+            notify("Furniture blocks the way. Try Auto or move the item.",true);
+            break;
+        }
+    }
+}
+
+static void adjustDoor(Action action,int value) {
+    Plan &plan=app.menu==HouseIdeas ? proposedHome : app.plan;
+    int index=linkIndex(plan,app.wall.first,app.wall.second);
+    if (index<0) return;
+    const Space &a=plan.spaces[findSpace(plan,app.wall.first)],&b=plan.spaces[findSpace(plan,app.wall.second)];
+    DoorChoice choice=plan.links[index].door;
+    Opening door=opening(a,b,choice);
+    if (!door.width) return;
+    if (action==DoorPosition && value>=-1 && value<=1000) choice.position=(short)value;
+    if (action==DoorWidth) {
+        if (!value) choice.width=0;
+        else {
+            double span=door.vertical ? app.wall.end.y-app.wall.start.y : app.wall.end.x-app.wall.start.x;
+            double maximum=fmin(40000,floor((span-.4)*3048));
+            double request=round(door.width*3048)+(plan.metric ? 750 : 762)*value;
+            choice.width=(unsigned short)fmin(maximum,fmax(6000.,request));
+            if ((value>0 && choice.width<=round(door.width*3048)) ||
+                (value<0 && choice.width>=round(door.width*3048))) {
+                notify(value>0 ? "The wall has no more room." : "This is the smallest opening.",true);
+                return;
+            }
+        }
+    }
+    if (action==DoorForm && value>=0 && value<doorTypeCount) choice.type=(DoorType)value;
+    if (choice==plan.links[index].door) return;
+    Plan before=plan;
+    plan.links[index].door=choice;
+    updateDoor(plan,before,index);
 }
 
 static bool editWall(Plan &plan, Action action, Wall wall) {
@@ -1812,6 +1873,7 @@ void execute(Action action, int value) {
     app.dirty = true;
     app.messageUntil = 0;
     if (app.field && !finishField()) return;
+    if (action==DoorPosition || action==DoorWidth || action==DoorForm) {adjustDoor(action,value);return;}
     if (action>=EditRoads && action<=FaceStreet) {editSite(action,value);return;}
     if (action!=Undo && action!=Redo && action!=ShowModel && action!=ShowPlan && action!=ShowExterior &&
         action!=ToggleLevels && action!=TurnModel && action!=ZoomOut && action!=ZoomIn && action!=Fit &&
@@ -2361,6 +2423,15 @@ void press(Point p, int button) {
         app.lastControl=t.r;
     if (app.field && t.action==EditField && t.value==app.field) return;
     if (!finishField()) return;
+    if (t.action==DoorHandle && button==1) {
+        const Plan &plan=walkPlan();
+        int index=linkIndex(plan,app.wall.first,app.wall.second);
+        if (index<0) return;
+        app.before=plan;
+        app.start=p;app.initialView=app.view;app.handle=index;
+        app.drag=MoveDoor;app.moved=false;app.messageUntil=0;
+        return;
+    }
     if (t.action==SelectBoundary && contains(app.view.canvas,p) && !app.model &&
         (app.menu==HouseIdeas ? proposedHome : app.plan).plot.sides[t.value]==Road) {
         app.start=p;
@@ -2531,6 +2602,19 @@ void move(Point p) {
     if (!app.moved && hypot(dx,dy)<(app.drag==FromPalette ? 7 : 3)) return;
     app.moved=true;
     if (app.drag==MoveRoad) return;
+    if (app.drag==MoveDoor) {
+        Plan &plan=app.menu==HouseIdeas ? proposedHome : app.plan;
+        Link &link=plan.links[app.handle];
+        const Space &a=plan.spaces[findSpace(plan,link.a)],&b=plan.spaces[findSpace(plan,link.b)];
+        Opening door=opening(a,b,app.before.links[app.handle].door);
+        double initial=door.vertical ? door.center.y-app.wall.start.y : door.center.x-app.wall.start.x;
+        double span=door.vertical ? app.wall.end.y-app.wall.start.y : app.wall.end.x-app.wall.start.x;
+        double margin=door.width*.5+fmin(.36,(span-door.width)*.5);
+        if (span<=2*margin+epsilon) return;
+        double delta=(door.vertical ? dy : dx)/app.initialView.scale;
+        link.door.position=(short)round(1000*limit((initial+delta-margin)/(span-2*margin),0,1));
+        return;
+    }
     if (app.drag==MoveFurniture) {dragFurniture(p);return;}
     if (app.model) {
         if (app.room.inside) {
@@ -2678,6 +2762,11 @@ void release(Point p) {
     if (app.drag==NoDrag) return;
     move(p);
     if (app.drag==MoveFurniture) {releaseFurniture(false);return;}
+    if (app.drag==MoveDoor) {
+        app.drag=NoDrag;
+        if (app.moved) updateDoor(app.menu==HouseIdeas ? proposedHome : app.plan,app.before,app.handle);
+        return;
+    }
     if (app.drag==MoveRoad) {
         if (!app.moved) execute(SelectBoundary,app.handle);
         else if (contains(app.view.canvas,p)) {

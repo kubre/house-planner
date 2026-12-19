@@ -40,5 +40,6 @@ void modelOrigin(Rect bounds, int turn, double height);
 void terraceRail(const Plan &plan,const Space &room,double height);
 void exteriorRoom(const Plan &plan, const Space &room, int highest, const Opening *entry);
 void interiorWall(double start,double length,double height,const WindowOpening *window,const Space &room,bool perspective);
-void doorFrame(double start, double width, Color paint);
+void archLintel(double start,double width,double lintel,double height,Color paint);
+void doorFrame(double start,double width,Color paint,DoorType type,double height);
 void roomDetails(const Space &room, bool upward);

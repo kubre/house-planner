@@ -240,7 +240,7 @@ static void roomPlan(const Plan &plan,const Space &room) {
         if (link.a!=room.id && link.b!=room.id) continue;
         const Space &other=plan.spaces[findSpace(plan,link.a==room.id ? link.b : link.a)];
         if (other.floor!=room.floor) continue;
-        Opening door=opening(room,other);
+        Opening door=opening(room,other,link.door);
         if (door.width) gap(door);
     }
     char text[64];

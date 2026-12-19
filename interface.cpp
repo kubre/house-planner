@@ -1097,6 +1097,7 @@ static void ideaControls(Rect r) {
 }
 
 static void wallControls();
+static bool doorPanel(Rect panel,const Plan &plan);
 static void divisionPreview();
 
 static void trialLandPanel(Rect r) {
@@ -1428,6 +1429,7 @@ static void houseIdeas(double width, double height, double panel, double left) {
     int selected=findSpace(proposedHome,app.ideaSelected);
     bool changing=app.addingRoom || ((app.replacing || app.dividing) && selected>=0);
     Rect side={0,46,panel,height-46};
+    bool editingDoor=!app.sitePanel && !app.model && doorPanel(side,proposedHome);
     if (app.sitePanel) drawSitePanel(side,proposedHome);
     else if (app.trialLand) trialLandPanel(side);
     else if (changing) trialRoomPanel(side,app.addingRoom ? nullptr : &proposedHome.spaces[selected]);
@@ -1442,8 +1444,10 @@ static void houseIdeas(double width, double height, double panel, double left) {
         label("Other rooms may change size or move.",x,y+22,13,muted,false,0,w);
         button({x,bottom(side)-56,w,38},CloseSelection,0,CheckIcon,"Done",false,true);
     }
-    else if (app.individualFloors) individualFloorPanel(side);
-    else ideaControls(side);
+    else if (!editingDoor) {
+        if (app.individualFloors) individualFloorPanel(side);
+        else ideaControls(side);
+    }
     double center=midX(app.view.canvas);
     if (!app.ideaValid) {changeSuggestions();return;}
     if (app.model && !app.homeSample.action && app.messageUntil>now()) {
@@ -1801,10 +1805,101 @@ static void markedSpot() {
     cairo_restore(pen);
 }
 
+void doorControls(Rect panel,const Plan &plan,const Space &a,const Space &b,int link) {
+    double x=panel.x,y=panel.y,w=panel.w;
+    DoorChoice choice=plan.links[link].door;
+    Opening door=opening(a,b,choice);
+    char title[128];
+    snprintf(title,sizeof(title),"%s  /  %s",spaceName(a),spaceName(b));
+    label(title,x,y+14,14,ink,true,0,w-38);
+    button({right(panel)-36,y-6,40,39},Dismiss,0,CloseIcon,nullptr);
+    y+=34;
+    double column=(w+4)*.25;
+    const char *names[]={"Frame","Open","Arch","Pocket"};
+    for (int i=0;i<doorTypeCount;++i) {
+        Rect r={x+i*column,y,column-4,49};
+        bool selected=choice.type==i;
+        button(r,DoorForm,i,NoIcon,nullptr,selected,false,true);
+        Color c=selected ? pine : muted;
+        double cx=midX(r),cy=y+6;
+        if (i==Archway) {
+            cairo_arc(pen,cx,cy+9,9,pi,2*pi);
+            color(c);cairo_set_line_width(pen,2);cairo_stroke(pen);
+        } else line(cx-10,cy,cx+10,cy,c,i==WoodFrame ? 3 : 1.4);
+        for (int k=-1;k<=1;k+=2) {
+            line(cx+k*9,cy+(i==Archway ? 9 : 0),cx+k*9,cy+19,c,i==WoodFrame ? 3 : 1.5);
+            if (i==PocketDoor) fill({cx+(k==-1 ? -8 : 4),cy+2,4,17},0xb98254);
+        }
+        label(names[i],cx,y+36,12.5,c,true,.5,r.w-4);
+    }
+    y+=54;
+    const char *positions[]={door.vertical ? "Back" : "Left","Centre",door.vertical ? "Front" : "Right","Auto"};
+    const int values[]={0,500,1000,-1};
+    for (int i=0;i<4;++i)
+        button({x+i*column,y,column-4,40},DoorPosition,values[i],NoIcon,positions[i],choice.position==values[i],false,true);
+    y+=45;
+    button({x,y,42,41},DoorWidth,-1,MinusIcon,nullptr,false,false,true,"Narrow the opening");
+    button({right(panel)-42,y,42,41},DoorWidth,1,AddIcon,nullptr,false,false,true,"Widen the opening");
+    char amount[30];
+    shortDistance(amount,sizeof(amount),door.width,plan.metric);
+    snprintf(title,sizeof(title),"Width   %s",amount);
+    label(title,x+w*.5,y+11,13.5,ink,true,.5,w-92);
+    shortDistance(amount,sizeof(amount),clearDoorWidth(door),plan.metric);
+    snprintf(title,sizeof(title),"Clear   %s",amount);
+    label(title,x+w*.5,y+30,12.5,muted,false,.5,w-92);
+    target({x+44,y,w-88,41},DoorWidth,0,"Reset to the suggested width");
+    y+=47;
+    bool joined=canJoin(a,b);
+    button({x,y,joined ? w*.56-3 : w,40},ToggleDoor,0,NoIcon,"Close doorway",false,false,true);
+    if (joined) button({x+w*.56+2,y,w*.44-2,40},JoinRooms,0,NoIcon,"Join rooms",false,false,true);
+}
+
+static bool doorPanel(Rect panel,const Plan &plan) {
+    if (!app.wall.first || (app.drag!=NoDrag && app.drag!=MoveDoor)) return false;
+    int link=linkIndex(plan,app.wall.first,app.wall.second);
+    if (link<0) return false;
+    const Space &a=plan.spaces[findSpace(plan,app.wall.first)],&b=plan.spaces[findSpace(plan,app.wall.second)];
+    Opening door=opening(a,b,plan.links[link].door);
+    if (!door.width) return false;
+    fill(panel,paper);
+    line(right(panel)-.5,panel.y,right(panel)-.5,bottom(panel),edge);
+    Rect r=inset(panel,15);
+    doorControls(r,plan,a,b,link);
+    double y=r.y+250;
+    label("Drag the arrow along the wall.",r.x,y,13,muted,true,0,r.w);
+    y+=18;
+    double origin=door.vertical ? door.center.y-app.wall.start.y : door.center.x-app.wall.start.x;
+    double length=door.vertical ? app.wall.end.y-app.wall.start.y : app.wall.end.x-app.wall.start.x;
+    char left[26],rightSide[26],note[104];
+    shortDistance(left,sizeof(left),origin-door.width*.5,plan.metric);
+    shortDistance(rightSide,sizeof(rightSide),length-origin-door.width*.5,plan.metric);
+    snprintf(note,sizeof(note),"%s  %s     %s  %s",door.vertical ? "Back" : "Left",left,door.vertical ? "Front" : "Right",rightSide);
+    label(note,r.x,y+6,13,ink,false,0,r.w);
+    y+=28;
+    double height=fmin(r.w*.84,bottom(r)-y-100);
+    WalkView view={};
+    if (height>100 && doorView(plan,view)) {
+        Rect frame={r.x,y,r.w,height};
+        if (interiorScene(plan,frame,view)) {
+            border(frame,edge);
+            target(frame,EnterWalk,0,"Walk through this doorway");
+            y+=height+6;
+            button({r.x,y,r.w,35},EnterWalk,0,EyeIcon,"Walk through",false,false,true);
+        }
+    }
+    button({r.x,bottom(r)-38,r.w,38},Dismiss,0,CheckIcon,"Done",false,true);
+    return true;
+}
+
 static void wallControls() {
     Wall wall=app.wall.first ? app.wall : sharedWall(app.mouse);
     if (!wall.first || (app.menu!=HouseIdeas && !app.sharedWalls)) return;
     Point a=screen(wall.start),b=screen(wall.end);
+    const Plan &plan=app.menu==HouseIdeas ? proposedHome : app.plan;
+    int first=findSpace(plan,wall.first),second=findSpace(plan,wall.second);
+    if (first<0 || second<0) return;
+    const Space &s=plan.spaces[first],&other=plan.spaces[second];
+    if (app.wall.first && linked(plan,s.id,other.id) && hypot(wall.end.x-wall.start.x,wall.end.y-wall.start.y)>=2-epsilon) return;
     line(a.x,a.y,b.x,b.y,pine,6,.86);
     Point center={(a.x+b.x)/2,(a.y+b.y)/2};
     circle(center.x,center.y,10,paper);
@@ -1817,10 +1912,6 @@ static void wallControls() {
         line(center.x-4,center.y+3,center.x+4,center.y+3,pine,1.6);
     }
     if (!app.wall.first) return;
-    const Plan &plan=app.menu==HouseIdeas ? proposedHome : app.plan;
-    int first=findSpace(plan,wall.first),second=findSpace(plan,wall.second);
-    if (first<0 || second<0) return;
-    const Space &s=plan.spaces[first],&other=plan.spaces[second];
     bool joined=canJoin(s,other);
     bool connected=linked(plan,s.id,other.id);
     Rect popup=nearPoint(center,216,joined ? 153 : 104);
@@ -1898,7 +1989,7 @@ static void drawWorkspace(int width, int height) {
         drawSitePanel({0,46,panel,height-46.},app.plan);
         if (app.model) cameraControls(width,height,left,true);
     } else if (app.model) modelPanel(width,height,panel,left);
-    else drawPanel(0,46,panel,height-46);
+    else if (!doorPanel({0,46,panel,height-46.},app.plan)) drawPanel(0,46,panel,height-46);
     toolbar(width,height,left);
     if (!app.model) editOverlay();
     if (app.menu==BrowsePlans) {plansMenu(width,height);return;}

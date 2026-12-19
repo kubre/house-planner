@@ -478,7 +478,7 @@ void removeSpace(Plan &plan, int id) {
     }
 }
 
-static int linkIndex(const Plan &plan, int a, int b) {
+int linkIndex(const Plan &plan, int a, int b) {
     for (int i = 0; i < plan.links.count; ++i) {
         Link link = plan.links[i];
         if ((link.a == a && link.b == b) || (link.a == b && link.b == a)) return i;
@@ -557,7 +557,10 @@ bool addFloor(Plan &plan, int source, bool copy) {
     if (copy && next.nextId>firstId) {
         for (int i=0;i<plan.links.count;++i) {
             int a=newIds[findSpace(plan,plan.links[i].a)],b=newIds[findSpace(plan,plan.links[i].b)];
-            if (a && b && !toggleLink(next,a,b,plan.links[i].automatic)) return false;
+            if (a && b) {
+                if (!toggleLink(next,a,b,plan.links[i].automatic)) return false;
+                next.links[next.links.count-1].door=plan.links[i].door;
+            }
         }
     }
     plan=next;

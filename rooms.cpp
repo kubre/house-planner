@@ -100,18 +100,43 @@ void interiorWall(double x,double length,double height,const WindowOpening *wind
     windowCover(*window,high,room.decor.palette);
 }
 
-void doorFrame(double start, double width, Color paint) {
+void doorFrame(double start,double width,Color paint,DoorType type,double height) {
     double end=start+width;
-    block(start,0,lintel,width,.145,ceiling-lintel,paint);
-    block(start,0,ceiling-.19,width,.16,.19,0xe6dece);
+    if (height>lintel) {
+        block(start,0,lintel,width,.145,height-lintel,paint);
+        block(start,0,height-.19,width,.16,.19,0xe6dece);
+    }
+    if (type==OpenPassage) return;
+    if (type==Archway) {
+        archLintel(start,width,lintel,height,paint);
+        return;
+    }
+    if (type==PocketDoor) {
+        Color wood=0x956043;
+        for (int i=0;i<2;++i) {
+            double x=i ? end-.055 : start-.185;
+            block(x,0,0,.24,.174,fmin(height,lintel+.1),frame);
+            surfaceFinish(TimberSurface);
+            block(x+.022,.036,.06,.196,.151,fmin(height,lintel)-.06,wood);
+            surfaceFinish(PlainSurface);
+            if (height>3.47) block(x+.084,.181,2.8,.077,.056,.66,0xe1ba7b);
+        }
+        if (height>=lintel+.1) {
+            block(start-.2,0,lintel,width+.4,.21,.11,frame);
+            block(start-.2,.184,lintel+.06,width+.4,.087,.16,wood);
+        }
+        return;
+    }
     for (int i=0;i<2;++i) {
         double x=i ? end-.05 : start-.19;
-        block(x,0,0,.24,.186,lintel+.17,timber);
-        block(x+.032,0,.03,.176,.201,lintel+.1,0xd5aa7e);
-        block(x+(i ? 0 : .185),0,0,.055,.145,lintel,0x846247);
+        block(x,0,0,.24,.186,fmin(height,lintel+.17),timber);
+        block(x+.032,0,.03,.176,.201,fmin(height-.03,lintel+.1),0xd5aa7e);
+        block(x+(i ? 0 : .185),0,0,.055,.145,fmin(height,lintel),0x846247);
     }
-    block(start-.19,0,lintel,width+.38,.19,.22,timber);
-    block(start-.16,0,lintel+.027,width+.32,.2,.166,0xd7ad85);
+    if (height>lintel+.22) {
+        block(start-.19,0,lintel,width+.38,.19,.22,timber);
+        block(start-.16,0,lintel+.027,width+.32,.2,.166,0xd7ad85);
+    }
     block(start,0,.015,width,.17,.03,0xc59d72);
 }
 

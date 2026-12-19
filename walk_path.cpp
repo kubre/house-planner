@@ -13,7 +13,7 @@ static void wallObstacles(const Plan &plan,const Space &room,const Opening *entr
         int side=door.vertical ? (door.center.x<midX(r) ? LeftSide : RightSide) :
                                  (door.center.y<midY(r) ? BackSide : FrontSide);
         Point p=localPoint(r,door.center,side);
-        double half=door.width*.5-.055;
+        double half=clearDoorWidth(door)*.5;
         Records<Gap,4> &gaps=sides[side];
         int index=gaps.count;
         gaps.append();
@@ -29,7 +29,7 @@ static void wallObstacles(const Plan &plan,const Space &room,const Opening *entr
         if (link.a!=room.id && link.b!=room.id) continue;
         int index=findSpace(plan,link.a==room.id ? link.b : link.a);
         if (index<0 || plan.spaces[index].floor!=room.floor) continue;
-        addGap(opening(room,plan.spaces[index]));
+        addGap(opening(room,plan.spaces[index],link.door));
     }
     for (int side=0;side<4;++side) {
         double start=0,length=side%2 ? r.h : r.w;

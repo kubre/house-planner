@@ -12,7 +12,7 @@ static void exclude(Records<Span,3> &list,double a,double b) {
     }
 }
 
-static void addDoor(RoomWall &wall,double center,double width) {
+static void addDoor(RoomWall &wall,double center,double width,DoorType type) {
     if (width<=epsilon) return;
     int i=wall.doors.count;
     wall.doors.append();
@@ -20,7 +20,7 @@ static void addDoor(RoomWall &wall,double center,double width) {
         wall.doors[i]=wall.doors[i-1];
         --i;
     }
-    wall.doors[i]={center-width*.5,center+width*.5};
+    wall.doors[i]={center-width*.5,center+width*.5,type};
 }
 
 static WindowType usualWindow(Kind kind) {
@@ -97,7 +97,7 @@ void roomWalls(const Plan &plan,const Space &room,const Opening *entry,RoomWall 
         wall.window={};
         wall.exposed.append()={0,side%2 ? r.h : r.w};
     }
-    if (entry) addDoor(walls[entry->side],localPoint(r,entry->center,entry->side).x,entry->width);
+    if (entry) addDoor(walls[entry->side],localPoint(r,entry->center,entry->side).x,entry->width,entry->type);
     bool railing=deck(room.kind);
     for (int j=0;j<plan.spaces.count;++j) {
         const Space &other=plan.spaces[j];
@@ -121,9 +121,10 @@ void roomWalls(const Plan &plan,const Space &room,const Opening *entry,RoomWall 
             wall.shared=true;
             if (railing || !insideDoors) continue;
         }
-        if (!linked(plan,room.id,other.id)) continue;
-        Opening door=opening(room,other);
-        addDoor(wall,localPoint(r,door.center,side).x,door.width);
+        int link=linkIndex(plan,room.id,other.id);
+        if (link<0) continue;
+        Opening door=opening(room,other,plan.links[link].door);
+        addDoor(wall,localPoint(r,door.center,side).x,door.width,door.type);
     }
     if (railing) return;
     Fittings furniture=roomFittings(room);

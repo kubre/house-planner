@@ -47,7 +47,7 @@ static void selectSize(Point p) {
                 if (link.a!=s.id && link.b!=s.id) continue;
                 const Space &other=plan.spaces[findSpace(plan,link.a==s.id ? link.b : link.a)];
                 if (other.floor!=s.floor) continue;
-                Opening door=opening(s,other);
+                Opening door=opening(s,other,link.door);
                 if (nearDoor(door)) {v.door=door;return;}
             }
             if (enclosed(s.kind)) {
@@ -332,7 +332,11 @@ void drawRuler(double width,double height) {
             shortDistance(sill,sizeof(sill),v.window.sill,metric);
             shortDistance(height,sizeof(height),v.window.head-v.window.sill,metric);
             snprintf(notes,sizeof(notes),"Height  %s    /    Sill  %s",height,sill);
-        } else snprintf(notes,sizeof(notes),"Opening before the door frame");
+        } else {
+            char clear[36];
+            shortDistance(clear,sizeof(clear),clearDoorWidth(v.door),metric);
+            snprintf(notes,sizeof(notes),"Clear width    %s",clear);
+        }
     } else {
         Rect r=measuredBounds(plan);
         char primary[96],secondary[96];

@@ -41,6 +41,38 @@ static bool clearFloor(const Fittings &set,Point point,bool entering) {
     return true;
 }
 
+bool doorView(const Plan &plan,WalkView &view) {
+    int i=linkIndex(plan,app.wall.first,app.wall.second);
+    if (i<0) return false;
+    const Space &a=plan.spaces[findSpace(plan,app.wall.first)],&b=plan.spaces[findSpace(plan,app.wall.second)];
+    Opening door=opening(a,b,plan.links[i].door);
+    if (door.width<epsilon) return false;
+    double best=0;
+    const Space *rooms[]={&a,&b};
+    for (const Space *room:rooms) {
+        if (room->kind==Stairs) continue;
+        Rect r=room->bounds;
+        double distance=fmin(fmax(6.7,door.width*.81),door.vertical ? r.w-1 : r.h-1);
+        if (distance<=best) continue;
+        double dx=door.vertical ? (midX(r)<door.center.x ? -1 : 1) : 0;
+        double dy=door.vertical ? 0 : (midY(r)<door.center.y ? -1 : 1);
+        Fittings items={};
+        if (app.furniture) items=roomFittings(*room);
+        int turn=roomTurn(*room);
+        for (double d=distance;d>best && d>1;d-=.42) {
+            Point point={door.center.x+d*dx,door.center.y+d*dy};
+            if (!clearFloor(items,localPoint(r,point,turn),false)) continue;
+            view.position=point;
+            view.room=room->id;view.level=room->floor;view.height=view.level*storeyHeight+.205;
+            view.bearing=view.yaw=atan2(-dx,dy);
+            view.pitch=-atan2(eyeHeight-3.8,d);
+            best=d;
+            break;
+        }
+    }
+    return best>0;
+}
+
 static bool standingPoint(const Space &s,Point &place,Point &aim) {
     int turn=roomTurn(s);
     double w=turn%2 ? s.bounds.h : s.bounds.w;
@@ -174,6 +206,11 @@ void startWalk(int level, int id) {
         }
     }
     if (!placed) {notify("No standing room. Move a piece or choose another room.",true);return;}
+    if (app.wall.first && id==app.wall.first && doorView(plan,view)) {
+        view.follow=false;
+        view.lens=1;
+        if (!clearStep(view.position,view.position)) visitRoom(plan.spaces[index]);
+    }
     view.active=true;view.moving=false;
     view.map=map;
     view.held=0;view.turning=false;view.moved=false;
@@ -228,7 +265,7 @@ static void faceDoorway(const Plan &plan,const Space &room) {
         int index=findSpace(plan,link.a==room.id ? link.b : link.a);
         if (index<0 || plan.spaces[index].floor!=room.floor) continue;
         const Space &other=plan.spaces[index];
-        Opening door=opening(room,other);
+        Opening door=opening(room,other,link.door);
         if (door.width<.1) continue;
         double priority=other.kind==Hall || other.kind==Passage ? 3 : deck(other.kind) ? 2 : 1;
         if (priority<=best) continue;
@@ -504,7 +541,7 @@ void drawWalkMap(const Plan &plan, Rect r) {
         Link link=plan.links[i];
         const Space &a=plan.spaces[findSpace(plan,link.a)],&b=plan.spaces[findSpace(plan,link.b)];
         if (a.floor!=view.level || b.floor!=view.level) continue;
-        Opening door=opening(a,b);
+        Opening door=opening(a,b,link.door);
         if (door.width<.01) continue;
         double x=origin.x+door.center.x*scale,y=origin.y+door.center.y*scale;
         double dx=door.vertical ? 0 : door.width*.42*scale,dy=door.vertical ? door.width*.42*scale : 0;

@@ -20,7 +20,7 @@ bool savePlan(const char *file, const Plan &plan) {
 
 bool writePlan(FILE *out, const Plan &plan) {
     const Plot &p = plan.plot;
-    fprintf(out,"HousePlanner 12\n%s\n",plan.name);
+    fprintf(out,"HousePlanner 13\n%s\n",plan.name);
     fprintf(out,"%.17g %.17g %.17g %.17g %.17g %.17g %d %.17g %.17g %d\n",
         p.area,p.width,p.front,p.back,p.left,p.right,(int)p.shape,p.cutWidth,p.cutDepth,p.corner);
     fprintf(out,"%d %d %d %d %d\n",plan.metric,plan.floors,plan.nextId,plan.spaces.count,plan.links.count);
@@ -54,14 +54,17 @@ bool writePlan(FILE *out, const Plan &plan) {
         }
         fputc('\n',out);
     }
-    for (int i=0;i<plan.links.count;++i) fprintf(out,"%d %d %d\n",plan.links[i].a,plan.links[i].b,plan.links[i].automatic);
+    for (int i=0;i<plan.links.count;++i) {
+        const Link &link=plan.links[i];
+        fprintf(out,"%d %d %d %d %d %d\n",link.a,link.b,link.automatic,link.door.type,link.door.position,link.door.width);
+    }
     return !ferror(out);
 }
 
 bool readPlan(FILE *in, Plan &plan) {
     plan={};
     int version;
-    if (fscanf(in," HousePlanner %d\n",&version)!=1 || version<1 || version>12) return false;
+    if (fscanf(in," HousePlanner %d\n",&version)!=1 || version<1 || version>13) return false;
     if (!fgets(plan.name,sizeof(plan.name),in)) return false;
     plan.name[strcspn(plan.name,"\r\n")]=0;
     Plot p = {};
@@ -180,6 +183,12 @@ bool readPlan(FILE *in, Plan &plan) {
         int a,b,automatic=0;
         if (fscanf(in,"%d %d",&a,&b)!=2 || (version>=2 && fscanf(in,"%d",&automatic)!=1) ||
             linked(plan,a,b) || !toggleLink(plan,a,b,automatic!=0)) return false;
+        if (version>=13) {
+            int type,position,width;
+            if (fscanf(in,"%d %d %d",&type,&position,&width)!=3 || type<0 || type>=doorTypeCount ||
+                position < -1 || position>1000 || width<0 || width>40000) return false;
+            plan.links[i].door={(DoorType)type,(short)position,(unsigned short)width};
+        }
     }
     return true;
 }

@@ -35,19 +35,28 @@ static double obstruction(const Space &room, Opening door) {
     return overlap;
 }
 
-Opening opening(const Space &a, const Space &b) {
+double clearDoorWidth(Opening door) {
+    return fmax(0,door.width-(door.type==OpenPassage || door.type==Archway ? 0 : .11));
+}
+
+Opening opening(const Space &a,const Space &b,DoorChoice choice) {
     double x=fmax(a.bounds.x,b.bounds.x),y=fmax(a.bounds.y,b.bounds.y);
     double w=fmin(right(a.bounds),right(b.bounds))-x,h=fmin(bottom(a.bounds),bottom(b.bounds))-y;
     bool vertical=fabs(w)<epsilon;
     if ((vertical ? h : w)<2-epsilon || (!vertical && fabs(h)>epsilon)) return {};
     double length=vertical ? h : w,width=fmin(3,length*.72);
+    if (choice.width) width=fmin(choice.width/3048.,length-.4);
     double margin=width*.5+fmin(.36,(length-width)*.5);
+    if (choice.position>=0) {
+        double t=margin+(length-2*margin)*choice.position*.001;
+        return {{x+(vertical ? 0 : t),y+(vertical ? t : 0)},width,vertical,FrontSide,choice.type};
+    }
     double locations[]={vertical ? length-margin : margin,length*.5,vertical ? margin : length-margin,
                         margin+.25*(length-2*margin),margin+.75*(length-2*margin)};
     Opening best={};
     double cost=1e9;
     for (double t:locations) {
-        Opening trial={{x+(vertical ? 0 : t),y+(vertical ? t : 0)},width,vertical};
+        Opening trial={{x+(vertical ? 0 : t),y+(vertical ? t : 0)},width,vertical,FrontSide,choice.type};
         double value=obstruction(a,trial)+obstruction(b,trial);
         if (value<cost) {cost=value;best=trial;}
         if (cost<epsilon) break;
@@ -179,7 +188,7 @@ void orientFurniture(Plan &plan, int floor, int id) {
                 if (link.a!=room.id && link.b!=room.id) continue;
                 const Space &other=plan.spaces[findSpace(plan,link.a==room.id ? link.b : link.a)];
                 if (other.floor!=floor) continue;
-                Opening door=opening(room,other);
+                Opening door=opening(room,other,link.door);
                 if (door.width>0) cost+=obstruction(room,door)+obstruction(other,door);
             }
             if (cost>=best) continue;
@@ -231,7 +240,7 @@ void inspectPlan(const Plan &plan, PlanReview &review) {
         int a=findSpace(plan,link.a),b=findSpace(plan,link.b);
         const Space &from=plan.spaces[a], &to=plan.spaces[b];
         if (from.floor==to.floor) {
-            if (!opening(from,to).width) continue;
+            if (!opening(from,to,link.door).width) continue;
             ++review.doorCount;
         } else {
             if (!matchingStairs(from,to)) continue;
@@ -324,7 +333,7 @@ int blockingPiece(const Plan &plan,const Space &room,Opening &door) {
         if (link.a!=room.id && link.b!=room.id) continue;
         const Space &other=plan.spaces[findSpace(plan,link.a==room.id ? link.b : link.a)];
         if (room.floor!=other.floor || (!enclosed(room.kind) && !enclosed(other.kind))) continue;
-        door=opening(room,other);
+        door=opening(room,other,link.door);
         if (door.width<epsilon) continue;
         int hit=obstacle(room,set,door);
         if (hit>=0) return hit;

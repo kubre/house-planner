@@ -12,7 +12,7 @@ static void markDoors(const Concern *issue) {
         Link link=plan.links[i];
         const Space &a=plan.spaces[findSpace(plan,link.a)],&b=plan.spaces[findSpace(plan,link.b)];
         if (a.floor!=app.level || b.floor!=app.level) continue;
-        Opening door=opening(a,b);
+        Opening door=opening(a,b,link.door);
         if (door.width) mark(door.center);
     }
     if (!issue) return;

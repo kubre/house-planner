@@ -20,7 +20,7 @@ static SDL_SystemCursor cursorType() {
         if (hit(app.mouse).action || (app.walk.map && contains(app.walk.mapBounds,app.mouse))) return SDL_SYSTEM_CURSOR_POINTER;
         return SDL_SYSTEM_CURSOR_CROSSHAIR;
     }
-    if (app.drag==Pan || app.drag==Move || app.drag==Orbit || app.drag==PickOnLand || app.drag==MoveRoad || app.drag==MoveFurniture) return SDL_SYSTEM_CURSOR_MOVE;
+    if (app.drag==Pan || app.drag==Move || app.drag==Orbit || app.drag==PickOnLand || app.drag==MoveRoad || app.drag==MoveDoor || app.drag==MoveFurniture) return SDL_SYSTEM_CURSOR_MOVE;
     if (app.drag==PlotDepth) return SDL_SYSTEM_CURSOR_NS_RESIZE;
     if (app.drag==PlotWidth) return SDL_SYSTEM_CURSOR_EW_RESIZE;
     if (app.drag==SetGap) return app.handle==Left || app.handle==Right ? SDL_SYSTEM_CURSOR_EW_RESIZE : SDL_SYSTEM_CURSOR_NS_RESIZE;
@@ -29,7 +29,7 @@ static SDL_SystemCursor cursorType() {
         (app.menu==HouseIdeas || app.step==Rooms) && contains(app.view.canvas,app.mouse))
         return t.value==Left || t.value==Right ? SDL_SYSTEM_CURSOR_EW_RESIZE : SDL_SYSTEM_CURSOR_NS_RESIZE;
     if (t.action==EditField) return SDL_SYSTEM_CURSOR_TEXT;
-    if (t.action==AdjustProportions || app.drag==Proportions) return SDL_SYSTEM_CURSOR_EW_RESIZE;
+    if (t.action==DoorHandle || t.action==AdjustProportions || app.drag==Proportions) return SDL_SYSTEM_CURSOR_EW_RESIZE;
     if (t.action) return SDL_SYSTEM_CURSOR_POINTER;
     if (app.ruler.active) return app.ruler.pan ? SDL_SYSTEM_CURSOR_MOVE : SDL_SYSTEM_CURSOR_CROSSHAIR;
     if (app.menu==CheckPlan && contains(app.view.canvas,app.mouse) && spaceAt(app.mouse)) return SDL_SYSTEM_CURSOR_POINTER;
@@ -195,7 +195,7 @@ static void keyboard(SDL_KeyboardEvent event) {
         return;
     }
     if (code==SDLK_ESCAPE) {
-        if (app.drag==SetGap || app.drag==MoveRoad) cancelEdit();
+        if (app.drag==SetGap || app.drag==MoveRoad || app.drag==MoveDoor) cancelEdit();
         else if (app.sitePanel) execute(EditRoads);
         else if (app.menu==ComparePlan) execute(BrowsePlans);
         else if (app.field) {app.field=NoField;app.dirty=true;}

@@ -310,6 +310,14 @@ static void roomTools(Rect r) {
     const Space &s=plan.spaces[index];
     bool trial=app.menu==HouseIdeas;
     double y=r.y;
+    if (app.wall.first) {
+        int link=linkIndex(plan,s.id,app.wall.second);
+        int other=findSpace(plan,app.wall.second);
+        if (link>=0 && other>=0 && opening(s,plan.spaces[other],plan.links[link].door).width>0) {
+            doorControls(r,plan,s,plan.spaces[other],link);
+            return;
+        }
+    }
     toolName(r,spaceName(s),true);
     char amount[24],text[64];
     number(amount,sizeof(amount),area(s.bounds)*squareUnit(plan),2);
@@ -799,7 +807,7 @@ static void editKey(int value) {
 static void tap(Target control) {
     Action action=control.action;
     int value=control.value;
-    if (action==None) return;
+    if (action==None || action==DoorHandle) return;
     if (action==TouchBack) {touchBack();return;}
     if (action==TouchKey) {editKey(value);return;}
     if (action==TouchPage) {changePage((Page)value);return;}
@@ -904,7 +912,7 @@ void touchMove(Point p) {
     if (!phone.drag && hypot(p.x-phone.press.x,p.y-phone.press.y)<6) return;
     if (app.field || app.confirmation || app.menu==BrowsePlans) return;
     Action selected=phone.control.action;
-    if (selected!=None && selected!=SelectEdge && selected!=SelectBoundary) return;
+    if (selected!=None && selected!=SelectEdge && selected!=SelectBoundary && selected!=DoorHandle) return;
     if (!contains(phone.canvas,phone.press)) return;
     if (!phone.drag) {
         phone.drag=true;
@@ -939,6 +947,7 @@ void touchEnd(Point p) {
 }
 
 void cancelTouch() {
+    if (app.drag==MoveDoor) cancelEdit();
     if (app.drag==MoveFurniture) releaseFurniture(true);
     if (app.drag!=NoDrag) {
         if (app.drag==Move || app.drag==Resize || app.drag==PlotWidth || app.drag==PlotDepth ||

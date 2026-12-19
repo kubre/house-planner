@@ -160,9 +160,22 @@ struct Space {
     Decor decor={};
 };
 
+enum DoorType : unsigned char { WoodFrame, OpenPassage, Archway, PocketDoor, doorTypeCount };
+
+struct DoorChoice {
+    DoorType type=WoodFrame;
+    short position=-1;
+    unsigned short width=0;
+};
+
+inline bool operator==(DoorChoice a,DoorChoice b) {
+    return a.type==b.type && a.position==b.position && a.width==b.width;
+}
+
 struct Link {
     int a, b;
     bool automatic;
+    DoorChoice door={};
 };
 
 inline bool operator==(const Space &a,const Space &b) {
@@ -172,7 +185,7 @@ inline bool operator==(const Space &a,const Space &b) {
 }
 
 inline bool operator==(Link a,Link b) {
-    return a.a==b.a && a.b==b.b && a.automatic==b.automatic;
+    return a.a==b.a && a.b==b.b && a.automatic==b.automatic && a.door==b.door;
 }
 
 enum GroundUse { GardenAndParking, ParkingOnly, GardenOnly, LivingRooms };
@@ -241,6 +254,7 @@ bool alignStairs(Plan &plan, int lower);
 void removeFloor(Plan &plan, int floor);
 void removeSpace(Plan &plan, int id);
 bool linked(const Plan &plan, int a, int b);
+int linkIndex(const Plan &plan,int a,int b);
 bool toggleLink(Plan &plan, int a, int b, bool automatic=false);
 void updateConnections(Plan &plan);
 void starterPlan(Plan &plan);
@@ -263,6 +277,7 @@ struct Opening {
     double width;
     bool vertical;
     Side side=FrontSide;
+    DoorType type=WoodFrame;
 };
 
 struct Span {
@@ -276,8 +291,13 @@ struct WindowOpening {
     bool frosted;
 };
 
+struct DoorSpan {
+    double start,end;
+    DoorType type;
+};
+
 struct RoomWall {
-    Records<Span,3> doors;
+    Records<DoorSpan,3> doors;
     Records<Span,3> exposed;
     WindowOpening window={};
     bool shared=false;
@@ -300,7 +320,8 @@ struct PlanReview {
     Records<Concern,48> concerns;
 };
 
-Opening opening(const Space &a, const Space &b);
+Opening opening(const Space &a,const Space &b,DoorChoice choice={});
+double clearDoorWidth(Opening door);
 void inspectPlan(const Plan &plan, PlanReview &review);
 void inspectAccess(const Plan &plan, PlanReview &review);
 int blockingPiece(const Plan &plan,const Space &room,Opening &door);
