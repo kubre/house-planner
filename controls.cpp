@@ -266,6 +266,7 @@ static void restore(bool redo) {
 }
 
 void cancelEdit() {
+    app.activeEdge=NoField;
     app.floorSample={};
     app.sampleGround=-1;
     if (app.menu==HouseIdeas && (app.drag==Move || app.drag==Resize)) {
@@ -890,6 +891,8 @@ static void setModelView(ModelView mode) {
 
 void execute(Action action, int value) {
     Plan &plan = app.plan;
+    if (action!=AdjustEdge && action!=SetEdgeGap && action!=LeaveSpace && action!=NudgeGap)
+        app.activeEdge=NoField;
     if (action!=StartHome) app.sampleGround=-1;
     bool sampled=app.floorSample.action==action && app.floorSample.value==value && app.sampleFits;
     app.floorSample={};
@@ -986,6 +989,34 @@ void execute(Action action, int value) {
             snprintf(app.input,sizeof(app.input),"%d",value);
             app.replace=false;
             finishField();return;
+        case SelectEdge:
+            app.activeEdge=(Field)value;
+            app.edgeAnchor=screen(gapPosition(plan.plot,app.activeEdge));
+            return;
+        case AdjustEdge: {
+            Plot p=plan.plot;
+            if (app.activeEdge==CutWidth) {
+                p.cutWidth=limit(p.cutWidth+.05*value,.05,.8);
+                if (p.shape==Corner) p.cutDepth=limit(p.cutDepth+.05*value,.05,.8);
+            } else {
+                bool horizontal=app.activeEdge==Left || app.activeEdge==Right;
+                p.width*=horizontal==(value>0) ? 1.08 : 1/1.08;
+            }
+            if (!changePlot(plan,p)) notify("That shape leaves too little room inside the edges.",true);
+            break;
+        }
+        case LeaveSpace: {
+            Field edge=app.activeEdge;
+            execute(OpenSpaceTab);
+            app.activeEdge=edge;
+            return;
+        }
+        case SetEdgeGap: {
+            Plot p=plan.plot;
+            setGap(p,app.activeEdge,value*.1/unit(plan));
+            if (!changePlot(plan,p)) notify("That gap leaves too little room for your home.",true);
+            break;
+        }
         case ChooseProportions: {
             Plot p=plan.plot;
             p.shape=value<3 ? Rectangle : value==3 ? Taper : Corner;
@@ -1382,6 +1413,7 @@ void press(Point p, int button) {
     app.dirty = true;
     if (app.drag!=NoDrag) return;
     Target t = hit(p);
+    if (app.activeEdge && !t.action) app.activeEdge=NoField;
     if (app.floorSample.action!=t.action || app.floorSample.value!=t.value) app.floorSample={};
     if (t.action==QuickAdd || t.action==FurnishFloor || t.action==ChangeSize || t.action==Arrange)
         app.lastControl=t.r;
@@ -1610,6 +1642,11 @@ void move(Point p) {
 void release(Point p) {
     if (app.drag==NoDrag) return;
     move(p);
+    if (!app.moved && (app.drag==PlotWidth || app.drag==PlotDepth || app.drag==ChangeNotch || app.drag==SetGap)) {
+        app.drag=NoDrag;
+        execute(SelectEdge,app.handle);
+        return;
+    }
     if (app.drag==PickOnLand) {
         app.drag=NoDrag;
         if (app.moved) return;

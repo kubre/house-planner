@@ -91,7 +91,7 @@ static void measure(Point p, double distance, Field field) {
     fill(r,over ? pine : paper,8,.96);
     border(r,over ? pine : 0xd4e2da,1,8);
     label(text,p.x,p.y,13,over ? paper : 0x40594f,true,.5);
-    target(r,EditField,field,"Click to enter an exact distance");
+    target(r,SelectEdge,field,"Click to adjust this edge");
 }
 
 static void leaves(Rect r) {
@@ -152,8 +152,7 @@ void drawLand(Rect bounds) {
         else if (occupied) drawFloorContents(app.plan,app.level,true);
         if (margins) {dash(8,5);poly(inside,count,pine,2.5);dash();}
     }
-    Rect center=plot.shape==Corner ? screenRect(layout(plot)) : bounds;
-    if (margins && plot.shape!=Corner) center=screenRect(envelope(plot));
+    Rect center=screenRect(layout(plot));
     double x=midX(center),y=midY(center);
     char n[44],value[70];
     number(n,sizeof(n),(margins ? buildableArea(plot) : plot.area)*squareUnit(app.plan),2);
@@ -163,15 +162,18 @@ void drawLand(Rect bounds) {
     if (!occupied && !sample && center.h>85 && center.w>100) {
         const char *caption=margins ? "Space for your home" : "Area stays fixed";
         double offset=textWidth(caption,14,true)/2;
-        if (!margins) icon(LockIcon,x-offset-5,y-size*.84,pine,17);
-        label(caption,x+(margins ? 0 : 8),y-size*.84,14,pine,true,.5,available);
+        double captionY=y-fmax(21,size*.84);
+        if (!margins) icon(LockIcon,x-offset-5,captionY,pine,17);
+        label(caption,x+(margins ? 0 : 8),captionY,14,pine,true,.5,available);
         label(value,x,y+size*.1,size,0x143f32,true,.5,available);
-        if (!margins && !app.hand) {
-            double width=fmin(available,textWidth(value,size,true)+10);
-            target({x-width/2,y-size*.55,width,size*1.25},EditField,Area,"Change the total area");
+        if (center.h>=134 && center.w>=174 && !app.hand && app.drag==NoDrag && !app.activeEdge) {
+            Rect add={x-68,y+size*.63+9,136,36};
+            bool over=contains(add,app.mouse);
+            fill(add,over ? pine : paper,18,.97);
+            border(add,over ? pine : 0x91b6a1,1,18);
+            icon(AddIcon,x-49,midY(add),over ? paper : pine,17);
+            label("Add a space",x+8,midY(add),13.5,over ? paper : pine,true,.5);
         }
-        if (showGroundChoices() && center.h>=160 && center.w>=230 && !app.hand)
-            label("Click the land to place a room",x,y+size*.78+16,14,0x345342,true,.5,available);
     }
     int hot=landHandle(app.mouse);
     for (int i=Front;i<=Right;++i) {
@@ -188,12 +190,12 @@ void drawLand(Rect bounds) {
             }
             measure(m,distance,(Field)i);
         }
-        handle(position,i,hot==i || (app.drag!=NoDrag && app.handle==i));
+        handle(position,i,hot==i || app.activeEdge==i || (app.drag!=NoDrag && app.handle==i));
     }
     if (!margins && plot.shape!=Rectangle) handle(screen(cutPoint(plot,false)),CutWidth,hot==CutWidth);
     if (!margins) {
-        measure({midX(bounds),bounds.y-40},plot.width,Width);
-        measure({bounds.x-63,midY(bounds)},depth(plot),Depth);
+        measure({midX(bounds),bounds.y-40},plot.width,Right);
+        measure({bounds.x-63,midY(bounds)},depth(plot),Front);
     }
     double road=bottom(bounds)+30;
     fill({bounds.x-17,road,bounds.w+34,30},0xdfe4e2,8);

@@ -16,7 +16,8 @@ enum Action {
     AddHere, ToggleDoor, JoinRooms, SplitRoom, ChangeDivision, CloseSelection, Dismiss, FitToPlot,
     FollowLink, AddStairs, StartHome, ChooseLayout,
     CheckPlan, ReviewConcern, ApplyRepair, ReviewFloor, EditRoom,
-    ComparePlan, CompareFloor, ShowExterior, ChooseFinish, ChooseRoof
+    ComparePlan, CompareFloor, ShowExterior, ChooseFinish, ChooseRoof,
+    SelectEdge, AdjustEdge, LeaveSpace, SetEdgeGap
 };
 
 enum Step { Land, Rooms, Margins };
@@ -75,6 +76,8 @@ struct Editor {
     Drag drag;
     Point start, initialOffset;
     int handle;
+    Field activeEdge;
+    Point edgeAnchor;
     bool moved, blocked;
     bool hasPreview;
     Rect ghost;
