@@ -466,19 +466,23 @@ static void confirmationTools(Rect r) {
 }
 
 static void plansTools(Rect r) {
-    toolName(r,"My plans",true);
+    toolName(r,"Current plan");
     tile({r.x,r.y+40,r.w,43},EditField,ProjectName,app.plan.name,false,PencilIcon);
     double y=r.y+92;
     tile(cell({r.x,y,r.w,40},0,2),SaveCopy,0,app.kept ? "Copy saved" : "Save copy",app.kept,SaveIcon);
     tile(cell({r.x,y,r.w,40},1,2),BlankPlan,0,"New plan",false,AddIcon);
     y+=48;
-    tile(cell({r.x,y,r.w,40},0,2),ExportFile,Document,"Export PDF",false,ExportIcon);
-    tile(cell({r.x,y,r.w,40},1,2),ExportFile,Editable,"Save file",false,FileIcon);
+    tile(cell({r.x,y,r.w,40},0,3),ExportFile,Document,"PDF",false,ExportIcon);
+    tile(cell({r.x,y,r.w,40},1,3),ExportFile,app.model ? ModelImage : Picture,"Image",false,app.model ? CubeIcon : PlotIcon);
+    tile(cell({r.x,y,r.w,40},2,3),ExportFile,Editable,"Save file",false,FileIcon);
     y+=49;
     if (designCount>pageSize) {
         tile(cell({r.x,y,r.w,38},0,2),designPage ? VersionPage : None,designPage-1,"Previous");
         tile(cell({r.x,y,r.w,38},1,2),(designPage+1)*pageSize<designCount ? VersionPage : None,designPage+1,"Next");
-    } else label("Saved copies stay on this device.",r.x,y+14,13,muted,false,0,r.w);
+    } else {
+        label("To import, share a .house file with House Planner.",r.x,y+9,12.5,muted,false,0,r.w);
+        label("PDF, images and plan files go to Downloads.",r.x,y+30,12.5,muted,false,0,r.w);
+    }
 }
 
 static void planList(Rect r) {
@@ -497,7 +501,8 @@ static void planList(Rect r) {
         fill(row,paper,4);
         char detail[120];
         const Plan &plan=file.plan;
-        snprintf(detail,sizeof(detail),"%s   /   %d floors",file.date,plan.floors);
+        snprintf(detail,sizeof(detail),"%s   /   %.1f %s   /   %d %s",file.date,plan.plot.area*squareUnit(plan),
+                 plan.metric ? "m²" : "ft²",plan.floors,plan.floors==1 ? "floor" : "floors");
         label(plan.name,row.x+12,midY(row)-(h>46 ? 9 : 0),14,ink,true,0,row.w-85);
         if (h>46) label(detail,row.x+12,midY(row)+11,12,muted,false,0,row.w-85);
         label("Open",right(row)-15,midY(row),13,pine,true,1);
@@ -649,6 +654,12 @@ static void header(Rect top) {
     bool trial=app.menu==HouseIdeas;
     double end=right(top);
     fill(top,graphite);
+    if (app.menu==BrowsePlans) {
+        icon(FileIcon,top.x+24,24,highlight,22);
+        label("My plans",top.x+47,24,16,paper,true,0,top.w-140);
+        commandButton({end-86,4,80,41},TouchBack,CheckIcon,"Done",false,true);
+        return;
+    }
     if (trial) {
         commandButton({top.x+4,3,41,43},Cancel,CloseIcon,nullptr);
         label("House ideas",top.x+50,24,15,paper,true,0,top.w-247);
@@ -657,11 +668,11 @@ static void header(Rect top) {
     } else {
         icon(HomeIcon,top.x+24,24,highlight,24);
         label("House Planner",top.x+47,24,16,paper,true,0,top.w-210);
-        commandButton({end-71,3,68,43},app.menu==BrowsePlans ? TouchBack : BrowsePlans,FileIcon,app.menu==BrowsePlans ? "Back" : "Files");
+        commandButton({end-71,3,68,43},BrowsePlans,FileIcon,"Files");
         end-=72;
     }
-    commandButton({end-86,3,42,43},app.menu!=BrowsePlans && canUndo() ? Undo : None,UndoIcon,nullptr);
-    commandButton({end-43,3,42,43},app.menu!=BrowsePlans && canRedo() ? Redo : None,RedoIcon,nullptr);
+    commandButton({end-86,3,42,43},canUndo() ? Undo : None,UndoIcon,nullptr);
+    commandButton({end-43,3,42,43},canRedo() ? Redo : None,RedoIcon,nullptr);
 }
 
 static void viewStrip(Rect row, Page page) {
@@ -742,7 +753,11 @@ static void drawPhoneWorkspace(double width,double height) {
         }
     }
     header({side,0,width-side,49});
-    if (page==FilesPage || page==ConfirmPage || page==InspectPage) {
+    if (page==FilesPage) {
+        fill({side,49,width-side,45},paper);
+        label("Saved copies",side+12,71,15,ink,true);
+        label("Tap a copy to open it",width-13,71,12.5,muted,false,1,width-side-157);
+    } else if (page==ConfirmPage || page==InspectPage) {
         fill({side,49,width-side,45},paper);
         label(app.plan.name,side+14,71,15,ink,true,0,width-side-102);
         button({width-80,51,74,41},TouchBack,0,CloseIcon,"Back");
@@ -769,7 +784,7 @@ static void drawPhoneWorkspace(double width,double height) {
     else line(0,r.y,width,r.y,edge);
     if (app.field) keypad({0,0,width,height});
     if (app.messageUntil>now()) {
-        Rect bar={view.x+7,view.y+6,view.w-14,36};
+        Rect bar={view.x+7,page==FilesPage ? 53. : view.y+6,view.w-14,36};
         fill(bar,app.error ? warning : graphite,4,.96);
         label(app.message,midX(bar),midY(bar),13,paper,true,.5,bar.w-14);
     }

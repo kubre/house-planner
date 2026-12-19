@@ -299,14 +299,14 @@ void readDesigns(int page) {
     designCount=count;
 }
 
-bool keepDesign() {
-    if (!saveDirectory[0]) return false;
+bool keepDesign(const Plan &plan,const char *directory) {
+    if (!directory[0]) return false;
     char path[1300];
     time_t timestamp=time(nullptr);
     for (int i=0;i<100;++i) {
-        snprintf(path,sizeof(path),"%sDesign-%012lld-%02d.house",saveDirectory,(long long)timestamp,i);
+        snprintf(path,sizeof(path),"%sDesign-%012lld-%02d.house",directory,(long long)timestamp,i);
         if (access(path,F_OK)==0) continue;
-        return savePlan(path,app.plan);
+        return savePlan(path,plan);
     }
     return false;
 }

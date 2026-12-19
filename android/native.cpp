@@ -21,6 +21,22 @@ static double span;
 static int firstId;
 
 void saveDownload(ANativeActivity *activity,FileType type);
+int receivePlan(ANativeActivity *activity,const char *directory);
+
+static bool editorRunning;
+static int importResult;
+
+static void showImport() {
+    int result=__atomic_exchange_n(&importResult,0,__ATOMIC_ACQUIRE);
+    if (result<0) notify("Cannot read this plan. Choose a .house file.",true);
+    if (result>0) {
+        if (!app.room.id && !app.walk.active && !app.ruler.active && !app.field && !app.confirmation &&
+            !app.sitePanel && (!app.menu || app.menu==BrowsePlans)) {
+            execute(BrowsePlans);
+            notify("Copy added. Tap the plan to open it.");
+        } else notify("Plan added to Files. Your work is unchanged.");
+    }
+}
 
 unsigned long long now() {
     timespec time;
@@ -95,7 +111,11 @@ static void lifecycle(android_app *device, int32_t command) {
         case APP_CMD_WINDOW_REDRAW_NEEDED:
             cancelTouch();app.dirty=true;break;
         case APP_CMD_RESUME: case APP_CMD_GAINED_FOCUS:
-            focused=true;app.dirty=true;break;
+            focused=true;app.dirty=true;showImport();break;
+        case APP_CMD_SAVE_STATE:
+            device->savedState=calloc(1,1);
+            if (device->savedState) device->savedStateSize=1;
+            break;
         case APP_CMD_LOST_FOCUS: case APP_CMD_PAUSE:
             focused=false;twoFingers=false;cancelTouch();
             if (command==APP_CMD_PAUSE && saveDirectory[0]) saveSession();
@@ -152,12 +172,25 @@ static int32_t input(android_app *device, AInputEvent *event) {
 }
 
 void android_main(android_app *device) {
+    char directory[sizeof(saveDirectory)]={};
+    const char *folder=device->activity->internalDataPath;
+    if (folder && (mkdir(folder,0700)==0 || access(folder,W_OK)==0))
+        snprintf(directory,sizeof(directory),"%s/",folder);
+    bool existing=__atomic_test_and_set(&editorRunning,__ATOMIC_ACQUIRE);
+    int received=device->savedState ? 0 : receivePlan(device->activity,directory);
+    if (received) __atomic_store_n(&importResult,received,__ATOMIC_RELEASE);
+    if (existing) {
+        ANativeActivity_finish(device->activity);
+        while (!device->destroyRequested) {
+            android_poll_source *source=nullptr;
+            if (ALooper_pollOnce(-1,nullptr,nullptr,(void **)&source)>=0 && source) source->process(device,source);
+        }
+        return;
+    }
     device->onAppCmd=lifecycle;
     device->onInputEvent=input;
     focused=twoFingers=false;
-    const char *folder=device->activity->internalDataPath;
-    if (folder && (mkdir(folder,0700)==0 || access(folder,W_OK)==0))
-        snprintf(saveDirectory,sizeof(saveDirectory),"%s/",folder);
+    snprintf(saveDirectory,sizeof(saveDirectory),"%s",directory);
     if (FT_Init_FreeType(&library) || !loadTypeface(false) || !loadTypeface(true)) {
         __android_log_print(ANDROID_LOG_ERROR,"House Planner","Unable to load the system font");
         ANativeActivity_finish(device->activity);
@@ -198,4 +231,5 @@ void android_main(android_app *device) {
     if (library) FT_Done_FreeType(library);
     regular=heavy=nullptr;
     library=nullptr;
+    __atomic_clear(&editorRunning,__ATOMIC_RELEASE);
 }

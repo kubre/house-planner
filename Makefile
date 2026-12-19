@@ -48,5 +48,5 @@ $(ANDROID_LIBRARIES) &: android/build_dependencies.sh
 	ANDROID_NDK_HOME="$(ANDROID_NDK_HOME)" bash android/build_dependencies.sh x86_64
 
 build/android/HousePlanner.apk: $(ANDROID_LIBRARIES) $(filter-out main.cpp,$(SOURCES)) $(HEADERS) $(wildcard android/*) build/application-icon Makefile
-	"$(ANDROID_NDK_HOME)/ndk-build" -j8 NDK_PROJECT_PATH=null NDK_APPLICATION_MK="$(CURDIR)/android/Application.mk" APP_BUILD_SCRIPT="$(CURDIR)/android/Android.mk" HOUSE_SOURCES="$(SOURCES)" NDK_OUT="$(CURDIR)/build/android/obj" NDK_LIBS_OUT="$(CURDIR)/build/android/lib"
+	MAKEFLAGS= "$(ANDROID_NDK_HOME)/ndk-build" -j8 NDK_PROJECT_PATH=null NDK_APPLICATION_MK="$(CURDIR)/android/Application.mk" APP_BUILD_SCRIPT="$(CURDIR)/android/Android.mk" HOUSE_SOURCES="$(SOURCES)" NDK_OUT="$(CURDIR)/build/android/obj" NDK_LIBS_OUT="$(CURDIR)/build/android/lib"
 	bash android/package.sh

@@ -339,5 +339,5 @@ struct SavedDesign {
 extern SavedDesign designs[pageSize];
 extern int designPage, designCount;
 void readDesigns(int page);
-bool keepDesign();
+bool keepDesign(const Plan &plan=app.plan,const char *directory=saveDirectory);
 unsigned long long now();
