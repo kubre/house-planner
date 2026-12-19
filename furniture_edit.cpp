@@ -125,7 +125,8 @@ void pickFixture(Point point) {
         if (app.room.category==StyleTab) app.room.category=ArrangementTab;
         return;
     }
-    app.room.category=fixture==Basin || fixture==KitchenUnit ? FittingTab :
+    app.room.category=fixture==Refrigerator || fixture==ShowerBase || fixture==Drain || fixture==BathBody ? EquipmentTab :
+                      fixture==Basin || fixture==KitchenUnit ? FittingTab :
                       fixture==SideUnit || fixture==IslandUnit ? SurfaceTab : ArrangementTab;
 }
 

@@ -290,12 +290,23 @@ static void kitchenTop(Rect base, Configuration layout, const Decor &decor, bool
         } else if (base.w>3.6) plant(base.w*.68,base.h*.5,.48);
         return;
     }
-    Worktop top=appliances(layout,base.w,decor.sinkRight);
+    Worktop top=appliances(layout,base.w,decor);
     Rect sink=top.sink,hob=top.hob;
     slab(sink,0x9daeb1,slate,.15);
-    fill(inset(sink,.097),0xbdcdd0,.12);
-    circle(midX(sink),midY(sink),.094,slate);
-    line(midX(sink),.17,midX(sink),.68,hardwareColor(decor.metal,decor.palette),.12);
+    Rect bowl=sinkBowl(sink,decor.sink,decor.sinkRight,0);
+    for (int i=0;i<(decor.sink==TwinSink ? 2 : 1);++i) {
+        Rect r=i ? sinkBowl(sink,decor.sink,decor.sinkRight,1) : bowl;
+        fill(r,0xbdcdd0,.12);
+        circle(midX(r),midY(r),.094,slate);
+    }
+    if (decor.sink==DrainboardSink) {
+        double x=decor.sinkRight ? sink.x+.09 : right(bowl)+.053;
+        for (int i=0;i<6;++i)
+            line(x,sink.y+.16+i*.213,x+sink.w-bowl.w-.218,sink.y+.16+i*.213,slate,.03);
+    }
+    double tap=decor.sink==TwinSink ? midX(sink) : midX(bowl);
+    line(tap,.17,tap,.68,hardwareColor(decor.metal,decor.palette),.12);
+    if (decor.oven) line(midX(hob)-mm(300),base.h-.038,midX(hob)+mm(300),base.h-.038,0x293337,.096);
     fill(hob,0x354348,.07);
     int n=hob.w<1.72 ? 1 : 2;
     for (int i=0;i<n;++i) for (int j=0;j<2;++j) {
@@ -350,10 +361,16 @@ static void drawFittings(Kind kind, const Decor &decor, double w,double h) {
                 kitchenTop(r,set.layout,decor,item.article==KitchenUnit,item.article==IslandUnit);
                 break;
             case Refrigerator:
-                slab(r,0xcfdbda,0x566668,.1);
+                slab(r,decor.fridge==BrushedSteel ? 0xcfdbda : decor.fridge==BlackSteel ? 0x394849 : style.cabinet,0x566668,.1);
                 line(.03,r.h-.26,r.w-.03,r.h-.26,slate,.06);
                 line(.25,r.h-.19,.25,r.h,slate,.12);break;
-            case ToiletBowl: toiletTop(r,decor.toilet);break;
+            case ToiletBowl:
+                toiletTop(r,decor.toilet);
+                if (decor.rinseSpray) {
+                    line(r.w+.214,0,r.w+.214,.34,hardwareColor(decor.metal,decor.palette),.086);
+                    circle(r.w+.214,.316,.094,slate);
+                }
+                break;
             case Basin:
                 slab(r,decor.basin==Pedestal ? 0xfdfefa : worktopColor(decor.worktop,decor.palette),style.cabinet,
                      decor.basin==Pedestal ? .31 : .09);
@@ -370,8 +387,23 @@ static void drawFittings(Kind kind, const Decor &decor, double w,double h) {
                 circle(midX(r),midY(r),.14,slate);
                 line(.03,0,.03,r.h,0x62999e,.09);
                 line(midX(r),0,midX(r),.72,slate,.09);
-                ring(midX(r),.76,.33,slate,.075);break;
+                if (decor.shower==RainShower || decor.shower==DualShower)
+                    border({midX(r)-.55,.67,1.1,1.1},slate,.066,.05);
+                else ring(midX(r),.76,decor.shower==HandShower ? .18 : .33,slate,.075);
+                if (decor.shower==DualShower) ring(midX(r)-.58,.52,.18,slate,.06);
+                break;
             case BathBody:
+                if (decor.ovalTub) {
+                    cairo_save(pen);
+                    cairo_translate(pen,midX(r),midY(r));
+                    cairo_scale(pen,r.w/r.h,1);
+                    circle(0,0,r.h*.5,paper);
+                    ring(0,0,r.h*.485,0x819ca4,.044);
+                    circle(0,0,r.h*.422,0xb2d7dd);
+                    cairo_restore(pen);
+                    line(midX(r),0,midX(r),.67,hardwareColor(decor.metal,decor.palette),.1);
+                    break;
+                }
                 slab(r,paper,0x819ca4,.37);
                 fill(inset(r,.22),0xc1dbe0,.6);
                 circle(.67,r.h*.5,.12,slate);

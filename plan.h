@@ -62,6 +62,20 @@ struct Plot {
     Side mainRoad=FrontSide;
 };
 
+inline bool samePlotGeometry(const Plot &a,const Plot &b) {
+    return a.area==b.area && a.width==b.width && a.front==b.front && a.back==b.back &&
+           a.left==b.left && a.right==b.right && a.shape==b.shape &&
+           a.cutWidth==b.cutWidth && a.cutDepth==b.cutDepth && a.corner==b.corner;
+}
+
+inline bool operator==(const Plot &a,const Plot &b) {
+    if (a.mainRoad!=b.mainRoad || !samePlotGeometry(a,b)) return false;
+    for (int side=0;side<4;++side) if (a.sides[side]!=b.sides[side]) return false;
+    return true;
+}
+
+inline bool operator!=(const Plot &a,const Plot &b) { return !(a==b); }
+
 enum Configuration : unsigned char {
     Automatic, OneWall, CornerKitchen, Parallel, Island, ThreeWalls,
     Shower, BathTub, WetRoom, ToiletOnly,
@@ -87,6 +101,10 @@ enum Hardware : unsigned char { MatchingMetal, Chrome, Brass, MattBlack, metalCo
 enum BasinType : unsigned char { Vanity, Vessel, Pedestal, basinCount };
 enum MirrorShape : unsigned char { RectangularMirror, RoundMirror, ArchMirror, mirrorCount };
 enum Cooktop : unsigned char { Induction, Gas, cooktopCount };
+enum SinkType : unsigned char { SingleSink, TwinSink, DrainboardSink, sinkTypeCount };
+enum WallStorage : unsigned char { MixedStorage, FullCabinets, OpenShelves, NoUpperUnits, storageCount };
+enum FridgeFinish : unsigned char { BrushedSteel, BlackSteel, CabinetPanel, fridgeFinishCount };
+enum ShowerType : unsigned char { RoundShower, RainShower, HandShower, DualShower, showerTypeCount };
 enum WindowType : unsigned char { AutoWindow, SolidWall, Casement, WideWindow, TallWindow, HighWindow, windowTypeCount };
 enum WindowCover : unsigned char { Uncovered, Drapes, SlattedBlind, RollerShade, windowCoverCount };
 
@@ -148,12 +166,19 @@ struct Decor {
     Cooktop cooktop=Induction;
     bool sinkRight=false;
     WindowChoice windows[4]={};
+    SinkType sink=SingleSink;
+    WallStorage storage=MixedStorage;
+    ShowerType shower=RoundShower;
+    FridgeFinish fridge=BrushedSteel;
+    bool oven=false,ovalTub=false,rinseSpray=false;
 };
 
 inline bool operator==(const Decor &a,const Decor &b) {
     if (a.layout!=b.layout || a.toilet!=b.toilet || a.palette!=b.palette || a.floor!=b.floor || a.paint!=b.paint) return false;
     if (a.front!=b.front || a.worktop!=b.worktop || a.tile!=b.tile || a.metal!=b.metal ||
         a.basin!=b.basin || a.mirror!=b.mirror || a.cooktop!=b.cooktop || a.sinkRight!=b.sinkRight) return false;
+    if (a.sink!=b.sink || a.storage!=b.storage || a.fridge!=b.fridge || a.shower!=b.shower || a.oven!=b.oven ||
+        a.ovalTub!=b.ovalTub || a.rinseSpray!=b.rinseSpray) return false;
     if (a.count!=b.count) return false;
     for (int i=0;i<4;++i) if (!(a.windows[i]==b.windows[i])) return false;
     for (int i=0;i<a.count;++i) {

@@ -114,20 +114,56 @@ static void counter(double w,double d,double top,double thickness,const Decor &d
     surfaceFinish(PlainSurface);
 }
 
-static void cupboards(double w,double d,const Decor &decor,bool island) {
+static void cabinetRun(double left,double right,double depth,const Decor &decor,bool island) {
+    double span=right-left;
+    if (span<mm(18)) return;
+    if (span<mm(180)) {
+        block(left+.012,depth-.14,mm(108),span-.024,.07,mm(733),materials[decor.palette].cabinet);
+        return;
+    }
+    int n=(int)fmax(1,round(span/mm(550)));
+    for (int i=0;i<n;++i) {
+        double width=span/n,x=left+i*width;
+        int count=i%3==1 || island ? 3 : 1;
+        for (int j=0;j<count;++j) {
+            double h=mm(737)/count,z=mm(108)+j*h;
+            cabinetDoor(x+.014,depth-.07,z,width-.028,h-.016,decor,false);
+        }
+    }
+}
+
+static void ovenFront(double x,double y,const Decor &decor) {
+    const double w=mm(600),base=mm(234);
+    Color trim=hardwareColor(decor.metal,decor.palette);
+    cabinetDoor(x+.014,y-.07,mm(108),w-.028,mm(120),decor,false);
+    block(x+.01,y-.143,base,w-.02,.124,mm(600),0x262f33,.03);
+    block(x+.073,y-.019,base+.09,w-.146,.015,1.37,0x414846,.03);
+    block(x+.15,y-.004,base+.21,w-.30,.01,.98,0x1b2226,.027);
+    for (int i=0;i<3;++i) block(x+.185,y+.006,base+.36+i*.28,w-.37,.009,.013,0x5b6665);
+    block(x+.02,y-.017,base+1.54,w-.04,.03,.385,0x3b4549);
+    block(x+w*.5-.21,y+.015,base+1.635,.42,.012,.18,0x15222b);
+    for (int i=0;i<2;++i) {
+        double end=x+.226+i*(w-.452);
+        rod(end,y,base+1.733,end,y+.105,base+1.733,.092,trim);
+        block(end-.011,y+.104,base+1.76,.022,.008,.042,0x243335);
+        block(end-.034,y,base+1.37,.068,.14,.064,trim);
+    }
+    block(x+.15,y+.12,base+1.335,w-.3,.071,.089,trim,.032);
+    surfaceFinish(LightSurface);
+    for (int i=0;i<4;++i) block(x+w*.5-.16+i*.089,y+.027,base+1.681,.044,.008,.087,0xf2c08e);
+    surfaceFinish(PlainSurface);
+}
+
+static void cupboards(double w,double d,const Decor &decor,bool island,double ovenCenter) {
     const double height=mm(900);
     shadow(.03,.08,0,w-.06,d-.08);
     block(.074,.04,.01,w-.148,d-.26,mm(110),0x574e45);
     block(.02,.015,mm(105),w-.04,d-.158,mm(739),materials[decor.palette].cabinet);
-    int n=(int)fmax(1,round(w/mm(550)));
-    for (int i=0;i<n;++i) {
-        double width=w/n,x=i*width;
-        int count=i%3==1 || island ? 3 : 1;
-        for (int j=0;j<count;++j) {
-            double h=mm(737)/count,z=mm(108)+j*h;
-            cabinetDoor(x+.014,d-.07,z,width-.028,h-.016,decor,false);
-        }
-    }
+    if (ovenCenter>0) {
+        cabinetRun(0,ovenCenter-mm(300),d,decor,false);
+        ovenFront(ovenCenter-mm(300),d,decor);
+        cabinetRun(ovenCenter+mm(300),w,d,decor,false);
+    } else cabinetRun(0,w,d,decor,island);
     counter(w,d,height,mm(55),decor);
 }
 
@@ -135,7 +171,9 @@ static void kitchenUnit(double w,double d,Article article,Configuration layout,c
     const Materials &style=materials[decor.palette];
     Color metal=hardwareColor(decor.metal,decor.palette);
     bool island=article==IslandUnit;
-    cupboards(w,d,decor,island);
+    Worktop appliancesOnTop={};
+    if (article==KitchenUnit) appliancesOnTop=appliances(layout,w,decor);
+    cupboards(w,d,decor,island,decor.oven ? midX(appliancesOnTop.hob) : 0);
     double top=mm(900);
     if (article!=KitchenUnit) {
         if (w>3.6) {
@@ -152,13 +190,22 @@ static void kitchenUnit(double w,double d,Article article,Configuration layout,c
         }
         return;
     }
-    Worktop appliancesOnTop=appliances(layout,w,decor.sinkRight);
     Rect sink=appliancesOnTop.sink,hob=appliancesOnTop.hob;
     block(sink.x,sink.y,top,sink.w,sink.h,.048,steel,.16);
-    block(sink.x+.06,sink.y+.06,top+.05,sink.w-.12,sink.h-.12,.017,0x9fb4b6,.14);
-    block(sink.x+.16,sink.y+.14,top+.068,sink.w-.32,sink.h-.28,.009,0x859b9f,.12);
-    cylinder(midX(sink),midY(sink),top+.078,.097,.012,steel);
-    faucet(midX(sink),.18,top,mm(360),metal);
+    Rect bowl=sinkBowl(sink,decor.sink,decor.sinkRight,0);
+    for (int i=0;i<(decor.sink==TwinSink ? 2 : 1);++i) {
+        Rect r=i ? sinkBowl(sink,decor.sink,decor.sinkRight,1) : bowl;
+        block(r.x,r.y,top+.049,r.w,r.h,.017,0xb6c6c7,.14);
+        block(r.x+.072,r.y+.076,top+.067,r.w-.144,r.h-.152,.009,0x859b9f,.12);
+        cylinder(midX(r),midY(r),top+.077,.097,.012,steel);
+        cylinder(midX(r),midY(r),top+.09,.046,.01,0x263b40);
+    }
+    if (decor.sink==DrainboardSink) {
+        double x=decor.sinkRight ? sink.x+.09 : right(bowl)+.053;
+        for (int i=0;i<6;++i)
+            block(x,sink.y+.139+i*.213,top+.05,sink.w-bowl.w-.218,.042,.021,0xb5c4c3,.019);
+    }
+    faucet(decor.sink==TwinSink ? midX(sink) : midX(bowl),.18,top,mm(360),metal);
     block(hob.x,hob.y,top,hob.w,hob.h,.075,0x253335,.073);
     int columns=hob.w<1.72 ? 1:2;
     for (int i=0;i<columns;++i) for (int j=0;j<2;++j) {
@@ -196,18 +243,33 @@ static void kitchenUnit(double w,double d,Article article,Configuration layout,c
     double left=layout==ThreeWalls ? 1.09 : 0;
     double end=layout==CornerKitchen || layout==ThreeWalls ? w-1.09 : w;
     int n=(int)ceil((end-left)/2);
-    for (int i=0;i<n;++i) {
+    for (int i=0;i<n && decor.storage!=NoUpperUnits;++i) {
         double span=(end-left)/n,x=left+i*span;
         if (x<right(hob) && x+span>hob.x) continue;
         if (window.end>window.start && x<window.end+.2 && x+span>window.start-.2) continue;
-        if (i==1 && n>4) {
+        if (decor.storage==OpenShelves || (decor.storage==MixedStorage && i==1 && n>4)) {
             for (int k=0;k<3;++k) {
                 double z=4.95+k*1.06;
                 block(x,0,z,span,.93,.077,walnut);
-                for (int j=0;j<3;++j) {
-                    double center=x+span*(.2+.3*j);
-                    cylinder(center,.51,z+.08,.16,.42+j*.065,k==0 ? porcelain : style.accent);
-                    cylinder(center,.51,z+.5+j*.065,.165,.044,oak);
+                int display=(k+2*i)%5;
+                if (display==0) {
+                    modelPlant(x+span*.5,.43,z+.079,.39);
+                } else if (display==1) {
+                    for (int dish=0;dish<5;++dish) cylinder(x+span*.5,.46,z+.08+dish*.067,.392,.058,porcelain);
+                } else if (display==2) {
+                    for (int j=0;j<2;++j) {
+                        double center=x+span*(.29+.42*j);
+                        cylinder(center,.45,z+.08,.164,.315,j ? style.accent : porcelain);
+                        cylinder(center+.188,.46,z+.201,.073,.092,j ? style.accent : porcelain);
+                        cylinder(center,.45,z+.396,.123,.007,0x71452a);
+                    }
+                } else {
+                    for (int j=0;j<3;++j) {
+                        double center=x+span*(.2+.3*j);
+                        double h=.39+((i+k+j)%3)*.137;
+                        cylinder(center,.51,z+.08,.16,h,j==1 ? 0xb69c7b : display==3 ? porcelain : style.accent);
+                        cylinder(center,.51,z+.08+h,.165,.044,oak);
+                    }
                 }
             }
             continue;
@@ -312,13 +374,77 @@ static void vanity(double w,double d,const Decor &decor) {
     pointLight(x,.41,base+height,.64);
 }
 
+static void showerHose(double x,double wall,double z,double end,double height,double drop,Color metal) {
+    double a=x,b=wall,c=z;
+    for (int i=1;i<=10;++i) {
+        double t=i*.1;
+        double nextX=x+(end-x)*(.5-.5*cos(t*pi)),nextY=wall+.135*sin(t*pi);
+        double nextZ=z+(height-z)*t-4*drop*t*(1-t);
+        rod(a,b,c,nextX,nextY,nextZ,.023,metal);
+        a=nextX;b=nextY;c=nextZ;
+    }
+}
+
+static void showerSet(double x,double wall,ShowerType type,Color metal) {
+    if (type!=HandShower) {
+        cylinder(x,wall+.15,3.18,.048,3.94,metal);
+        block(x-.046,wall+.093,7.01,.092,1.26,.114,metal,.045);
+        if (type==RoundShower) {
+            cylinder(x,wall+1.22,6.94,.411,.12,metal);
+            cylinder(x,wall+1.22,6.91,.369,.042,0xc2ccc9);
+        } else {
+            block(x-.55,wall+.67,6.948,1.1,1.1,.116,metal,.042);
+            block(x-.506,wall+.714,6.93,1.012,1.012,.021,0xc5d2d1);
+            for (int i=0;i<5;++i) for (int j=0;j<5;++j)
+                cylinder(x-.38+i*.19,wall+.84+j*.19,6.901,.027,.03,steel);
+        }
+    }
+    if (type==HandShower || type==DualShower) {
+        double rail=type==DualShower ? x-.58 : x;
+        cylinder(rail,wall+.176,3.54,.041,2.55,metal);
+        for (int i=0;i<2;++i) block(rail-.051,wall,3.59+i*2.34,.102,.206,.1,metal);
+        block(rail-.078,wall+.13,5.023,.16,.239,.136,metal);
+        showerHose(x+.14,wall+.299,3.19,rail,4.906,2.29,metal);
+        rod(rail,wall+.299,4.906,rail,wall+.52,5.564,.063,metal);
+        rod(rail,wall+.51,5.54,rail,wall+.614,5.509,.225,metal);
+        rod(rail,wall+.61,5.51,rail,wall+.629,5.504,.19,0xd3e3e0);
+    }
+    block(x-.31,wall+.01,3.12,.62,.22,.38,metal,.086);
+    block(x-.13,wall+.205,3.22,.26,.122,.17,0xc8d7d5,.037);
+}
+
 static void bathroomUnit(double w,double d,Article article,const Decor &decor) {
     const Materials &style=materials[decor.palette];
     Color metal=hardwareColor(decor.metal,decor.palette);
-    if (article==ToiletBowl) {toiletModel(w,d,decor.toilet,metal);return;}
+    if (article==ToiletBowl) {
+        toiletModel(w,d,decor.toilet,metal);
+        if (decor.rinseSpray && showWallFixtures()) {
+            double x=w+.198;
+            block(x-.064,.015,2.42,.13,.155,.13,metal,.04);
+            block(x-.072,.06,2.961,.144,.172,.093,metal,.028);
+            showerHose(x,.137,2.48,x+.093,2.895,1.745,metal);
+            rod(x+.093,.146,2.89,x-.015,.201,3.368,.056,metal);
+            rod(x-.015,.2,3.368,x-.045,.394,3.349,.081,metal);
+        }
+        return;
+    }
     if (article==Basin) {vanity(w,d,decor);return;}
     if (article==BathBody) {
         shadow(.05,.08,0,w-.08,d-.1,.29);
+        if (decor.ovalTub) {
+            double x=w*.5,y=d*.5;
+            profile(x,y,.023,x*.76,y*.73,x,y,.486,x*.87,y*.85,porcelain);
+            profile(x,y,.486,x*.87,y*.85,x,y,1.86,x,y,porcelain);
+            ovalRim(x,y,1.857,x,y,.115,.092,porcelain);
+            ovalRim(x,y,1.823,x-.079,y-.079,y-.079,.02,0xb2d7dd);
+            ovalRim(x,y,1.847,x-.198,y-.198,.015,.007,0xc3e2e5);
+            if (showWallFixtures()) {
+                block(x-.36,.011,2.188,.72,.13,.251,metal,.062);
+                block(x-.058,.126,2.281,.116,.584,.082,metal,.025);
+                cylinder(x,.644,2.237,.057,.073,metal);
+            }
+            return;
+        }
         block(0,0,.023,w,d,1.68,porcelain,.41);
         block(.142,.142,1.7,w-.284,d-.284,.044,0xd4e3df,.59);
         block(.21,.21,1.749,w-.42,d-.42,.019,0x9bcbd4,.63);
@@ -341,13 +467,7 @@ static void bathroomUnit(double w,double d,Article article,const Decor &decor) {
     double x=w*.5,y=d*.5;
     cylinder(x,y,article==Drain ? .035 : .145,.157,.017,steel);
     if (!showWallFixtures()) return;
-    double wall=article==Drain ? -.54 : 0;
-    cylinder(x,wall+.15,3.18,.048,3.94,metal);
-    block(x-.046,wall+.093,7.01,.092,1.26,.114,metal,.045);
-    cylinder(x,wall+1.22,6.94,.411,.12,metal);
-    cylinder(x,wall+1.22,6.91,.369,.042,0xc2ccc9);
-    block(x-.31,wall+.01,3.12,.62,.22,.38,metal,.086);
-    block(x-.13,wall+.205,3.22,.26,.122,.17,0xc8d7d5,.037);
+    showerSet(x,article==Drain ? -.54 : 0,decor.shower,metal);
 }
 
 static void installedFittings(const Space &room,int turn,double w,double d,double height,Span kitchenWindow) {
@@ -365,11 +485,21 @@ static void installedFittings(const Space &room,int turn,double w,double d,doubl
             else furnishingModel(item.article,item.colour==paletteCount ? style : materials[item.colour]);
         } else if (item.article==Refrigerator) {
             shadow(0,0,0,width,depth);
-            block(.02,.01,.052,width-.04,depth-.09,5.97,0xb6c1c1,.083);
-            block(.033,depth-.096,.16,width-.066,.097,1.69,0xc9d2d2,.046);
-            block(.033,depth-.096,1.9,width-.066,.097,4.02,0xdbe2df,.046);
-            block(.15,depth,2.34,.084,.097,2.54,steel,.042);
-            block(.15,depth,1.54,width-.3,.096,.071,steel,.033);
+            bool black=room.decor.fridge==BlackSteel;
+            bool panel=room.decor.fridge==CabinetPanel;
+            Color shell=panel ? style.cabinet : black ? 0x323b3e : 0xb6c1c1;
+            block(.02,.01,.052,width-.04,depth-.15,5.97,shell,.083);
+            if (panel) {
+                cabinetDoor(.033,depth-.061,.16,width-.066,1.69,room.decor,false);
+                cabinetDoor(.033,depth-.061,1.9,width-.066,4.02,room.decor,true);
+            } else {
+                block(.033,depth-.143,.16,width-.066,.099,1.69,black ? 0x313c41 : 0xc9d2d2,.046);
+                block(.033,depth-.143,1.9,width-.066,.099,4.02,black ? 0x414c51 : 0xdbe2df,.046);
+                Color pull=black ? 0x1d272b : steel;
+                block(.15,depth-.058,2.34,.084,.097,2.54,pull,.042);
+                block(.15,depth-.058,1.54,width-.3,.096,.071,pull,.033);
+                block(width-.61,depth-.039,4.59,.32,.027,.07,pull,.012);
+            }
         } else if (room.kind==Kitchen) {
             Span window={kitchenWindow.start-item.bounds.x,kitchenWindow.end-item.bounds.x};
             kitchenUnit(width,depth,item.article,set.layout,room.decor,window);

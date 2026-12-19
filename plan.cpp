@@ -26,7 +26,7 @@ double squareUnit(const Plan &plan) { double scale = unit(plan); return scale * 
 bool samePlan(const Plan &a,const Plan &b,bool compareRequirements) {
     return a.floors==b.floors && a.metric==b.metric && a.mode==b.mode && a.nextId==b.nextId &&
            a.appearance==b.appearance &&
-           !memcmp(&a.plot,&b.plot,sizeof(Plot)) && !strcmp(a.name,b.name) &&
+           a.plot==b.plot && !strcmp(a.name,b.name) &&
            (!compareRequirements || a.requirements==b.requirements) &&
            a.spaces==b.spaces && a.links==b.links;
 }

@@ -1,6 +1,5 @@
 #include "planner.h"
 #include "model.h"
-#include <stddef.h>
 #include <stdlib.h>
 #include <unistd.h>
 
@@ -300,7 +299,7 @@ static void commit(const Plan &before, PlanView previous={}) {
     app.sampleGround=-1;
     Plan &plan=app.plan;
     if (!previous.restore && plan.mode!=Manual) {
-        bool siteChanged=memcmp(&before.plot,&plan.plot,offsetof(Plot,sides));
+        bool siteChanged=!samePlotGeometry(before.plot,plan.plot);
         if (plan.mode==FitToLand && (siteChanged || before.mode==KeepPositions)) {
             if (app.drag!=SetGap) {
                 Plan fitted;
@@ -659,7 +658,7 @@ static bool tryLayout(const Plan &site, HomeOptions options, Plan &result) {
         if (plan.floors) {previous=&plan;break;}
     }
     if (!previous->spaces.count || previous->mode!=Manual) return designHome(site,options,result);
-    if (!memcmp(&previous->plot,&site.plot,sizeof(Plot)) && keepGroundFloor(*previous,options,result)) return true;
+    if (previous->plot==site.plot && keepGroundFloor(*previous,options,result)) return true;
     Plan requested=*previous;
     requested.plot=site.plot;
     requested.appearance=site.appearance;
@@ -1052,7 +1051,7 @@ static void saveTrialEdit(const Plan &before, bool changedTypes,PlanView view) {
 
 static void changeTrialLand(Action action, int value) {
     Plot p=revisedPlot(proposedHome,action,value);
-    if (!memcmp(&p,&proposedHome.plot,sizeof(Plot))) return;
+    if (p==proposedHome.plot) return;
     Plan next=proposedHome;
     if (!changePlot(next,p)) {
         notify("Try leaving less space outside.",true);
@@ -1183,7 +1182,7 @@ static void previewAction(Action action, int value, bool sampled) {
     app.wall={};
     if (action==Dismiss) return;
     if (action==Cancel) {cancelEdit();return;}
-    if (action==SpacesTab && !app.ideaValid && !app.plan.spaces.count && memcmp(&app.plan.plot,&proposedHome.plot,sizeof(Plot))) {
+    if (action==SpacesTab && !app.ideaValid && !app.plan.spaces.count && app.plan.plot!=proposedHome.plot) {
         Plan land=app.plan;
         land.plot=proposedHome.plot;
         land.appearance=proposedHome.appearance;
@@ -1455,7 +1454,7 @@ static void editSite(Action action, int value) {
         moveRoad(p,app.drag==MoveRoad ? (Side)app.handle : p.mainRoad,(Side)value);
         app.siteSide=(Side)value;
     }
-    if (action!=FaceStreet && !memcmp(&p,&before.plot,sizeof(Plot))) return;
+    if (action!=FaceStreet && p==before.plot) return;
     if (trial) {
         remember(drafts,before);
         prepareLayouts();
@@ -1785,6 +1784,13 @@ static void roomAction(Action action,int value) {
     else if (action==ChooseMirror && s.kind==Bath && value>=0 && value<mirrorCount) style.mirror=(MirrorShape)value;
     else if (action==ChooseCooktop && s.kind==Kitchen && value>=0 && value<cooktopCount) style.cooktop=(Cooktop)value;
     else if (action==ChooseSinkSide && s.kind==Kitchen) style.sinkRight=value!=0;
+    else if (action==ChooseSink && s.kind==Kitchen && value>=0 && value<sinkTypeCount) style.sink=(SinkType)value;
+    else if (action==ChooseStorage && s.kind==Kitchen && value>=0 && value<storageCount) style.storage=(WallStorage)value;
+    else if (action==ChooseOven && s.kind==Kitchen) style.oven=value!=0;
+    else if (action==ChooseFridge && s.kind==Kitchen && value>=0 && value<fridgeFinishCount) style.fridge=(FridgeFinish)value;
+    else if (action==ChooseShower && s.kind==Bath && value>=0 && value<showerTypeCount) style.shower=(ShowerType)value;
+    else if (action==ChooseTub && s.kind==Bath) style.ovalTub=value!=0;
+    else if (action==ChooseSpray && s.kind==Bath) style.rinseSpray=value!=0;
     else if (action!=Rotate) return;
     if (action!=Rotate && s.decor==style) return;
     if (action==ChooseToilet && style.count) {
@@ -1817,11 +1823,36 @@ static void roomAction(Action action,int value) {
         if (previous!=roomTurn(s)) roomCamera(s);
     }
     if (!view.flat && (action==ChooseMirror || action==ChooseBasin || action==ChooseToilet ||
-                       action==ChooseFront || action==ChooseCooktop || action==ChooseSinkSide)) {
-        Article chosen=action==ChooseToilet ? ToiletBowl : s.kind==Kitchen ? KitchenUnit : Basin;
+                       action==ChooseFront || action==ChooseCooktop || action==ChooseSinkSide ||
+                       (action>=ChooseSink && action<=ChooseSpray))) {
+        Article chosen=action==ChooseToilet || action==ChooseSpray ? ToiletBowl : action==ChooseFridge ? Refrigerator :
+                       action==ChooseTub ? BathBody : action==ChooseShower ? ShowerBase : s.kind==Kitchen ? KitchenUnit : Basin;
         Fittings set=roomFittings(s);
         for (int i=0;i<set.count;++i) {
-            if (set.pieces[i].article!=chosen) continue;
+            const Fitting &piece=set.pieces[i];
+            if (piece.article!=chosen && !(chosen==ShowerBase && piece.article==Drain)) continue;
+            if (view.inside) {
+                Rect local=piece.bounds;
+                bool cooker=action==ChooseOven || action==ChooseCooktop;
+                if (chosen==KitchenUnit && (cooker || action==ChooseSink || action==ChooseSinkSide)) {
+                    Worktop work=appliances(set.layout,local.w,style);
+                    Rect part=cooker ? work.hob : work.sink;
+                    local.x+=part.x;
+                    local.y+=part.y;
+                    local.w=part.w;
+                    local.h=part.h;
+                }
+                Rect target=turnBounds(s.bounds,local,roomTurn(s));
+                double dx=midX(target)-app.walk.position.x,dy=midY(target)-app.walk.position.y;
+                double z=chosen==ShowerBase ? 5.3 : chosen==ToiletBowl || chosen==BathBody ? 1.75 :
+                         action==ChooseOven ? 1.7 : action==ChooseStorage ? 5.8 : 3.3;
+                double distance=hypot(dx,dy);
+                if (distance>.45) {
+                    app.walk.yaw=atan2(dx,-dy);
+                    app.walk.pitch=limit(atan2(z-eyeHeight,distance),-1.13,.93);
+                }
+                break;
+            }
             int facing=(roomTurn(s)+set.pieces[i].turn)%4;
             if (cos(app.azimuth+facing*pi*.5)<.58) {
                 roomCamera(s);
@@ -2733,9 +2764,9 @@ void move(Point p) {
         if (app.drag==SetGap) {
             bool trial=app.menu==HouseIdeas;
             Plan &current=trial ? proposedHome : app.plan;
-            if (!memcmp(&plot,&current.plot,sizeof(Plot))) {app.blocked=false;return;}
+            if (plot==current.plot) {app.blocked=false;return;}
             Plan next=app.before;
-            bool reset=!memcmp(&plot,&app.before.plot,sizeof(Plot));
+            bool reset=plot==app.before.plot;
             app.blocked=!reset && !changePlot(next,plot);
             if (app.blocked) return;
             if (!reset && next.mode==FitToLand) {
@@ -2905,7 +2936,7 @@ void release(Point p) {
     }
     if (app.menu==HouseIdeas) {
         if (app.drag==SetGap) {
-            if (memcmp(&app.before.plot,&proposedHome.plot,sizeof(Plot))) {
+            if (app.before.plot!=proposedHome.plot) {
                 remember(drafts,app.before);
                 app.ideaSelected=0;app.ideaSwap=false;
                 updateConnections(proposedHome);

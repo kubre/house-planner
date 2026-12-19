@@ -1359,7 +1359,7 @@ static void changeSuggestions() {
         target(item,ChooseLayout,i);
     }
     button({r.x+20,bottom(r)-58,200,39},EditTrialLand,!app.trialLand,NoIcon,app.trialLand ? "Change rooms" : "Adjust open space",false,false,true);
-    bool changed=memcmp(&app.plan.plot,&proposedHome.plot,sizeof(Plot))!=0;
+    bool changed=app.plan.plot!=proposedHome.plot;
     const char *manual=app.plan.spaces.count ? "Back to my rooms" : changed ? "Use this land only" : "Place rooms myself";
     button({x+5,bottom(r)-58,200,39},SpacesTab,0,NoIcon,manual,false,false,true);
 }
@@ -1455,7 +1455,7 @@ static void houseIdeas(double width, double height, double panel, double left) {
     if (app.ideaValid) commandButton({286,0,94,46},EditRoads,RoadIcon,"Roads",app.sitePanel);
     bool door=app.review.count && app.review.concerns[0].problem==NoDoor && app.review.concerns[0].neighbor>=0;
     bool repair=app.ideaValid && (door || app.repairLayout>=0);
-    bool reshaped=memcmp(&proposedHome.plot,&app.plan.plot,sizeof(Plot))!=0;
+    bool reshaped=proposedHome.plot!=app.plan.plot;
     if (repair) {
         char fix[64];
         if (door) snprintf(fix,sizeof(fix),"Add a doorway");

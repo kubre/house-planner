@@ -520,6 +520,138 @@ static double materialRow(Rect row,Action action,const Decor &style,bool compact
     return bottom(row)+(compact ? 4 : 10);
 }
 
+static void equipmentPicture(Rect r,Action action,int choice,const Space &room) {
+    const Decor &decor=room.decor;
+    double x=midX(r),y=midY(r);
+    Color metal=hardwareColor(decor.metal,decor.palette);
+    Color wood=materials[decor.palette].cabinet;
+    if (action==ChooseSink) {
+        Rect plate={x-28,y-15,56,30};
+        fill(plate,0x9aaeb3,4);
+        double scale=plate.w/mm(780);
+        for (int i=0;i<(choice==TwinSink ? 2 : 1);++i) {
+            Rect bowl=sinkBowl({0,0,mm(780),mm(415)},(SinkType)choice,decor.sinkRight,i);
+            Rect image={plate.x+bowl.x*scale,plate.y+bowl.y*scale,bowl.w*scale,bowl.h*scale};
+            fill(image,0xdce6e4,3);
+            border(image,muted,1,3);
+            circle(midX(image),midY(image),2.5,muted);
+            if (choice==DrainboardSink) {
+                double start=decor.sinkRight ? plate.x+3 : right(image)+3;
+                for (int j=0;j<5;++j) line(start,plate.y+5+j*5,start+15,plate.y+5+j*5,paper,1);
+            }
+        }
+    } else if (action==ChooseStorage) {
+        Rect wall={x-23,y-17,46,35};
+        fill(wall,wallPaint(room),1);
+        border(wall,edge,1,1);
+        for (int i=0;i<2;++i) {
+            double start=x-22+i*22;
+            if (choice==NoUpperUnits) continue;
+            if (choice==OpenShelves || (!i && choice==MixedStorage)) {
+                for (int j=0;j<3;++j) {
+                    double z=y+14-j*11;
+                    line(start,z,start+22,z,wood,2);
+                    for (int k=0;k<3;++k) fill({start+2+k*6,z-7,4,6},j ? 0x7c9695 : 0xcbae97,1);
+                }
+            } else {
+                fill({start+.25,y-16,21,32},wood,1);
+                line(start+5,y+11,start+16,y+11,metal,1.5);
+            }
+        }
+    } else if (action==ChooseOven) {
+        fill({x-21,y-17,42,35},choice ? 0x25363b : wood,2);
+        if (choice) {
+            fill({x-17,y-5,34,19},0x475860,2);
+            line(x-17,y-7,x+17,y-7,0xbac9c8,2.5);
+            for (int i=-1;i<=1;i+=2) circle(x+14*i,y-12,2.7,0xc4d1d4);
+            line(x-3,y-12,x+3,y-12,0xf8b058,2);
+        } else for (int i=0;i<3;++i) {
+            if (i) line(x-21,y-17+12*i,x+21,y-17+12*i,paper,1);
+            line(x-8,y-13+12*i,x+8,y-13+12*i,metal,1.5);
+        }
+    } else if (action==ChooseFridge) {
+        fill({x-10,y-21,20,42},choice==BrushedSteel ? 0xb7c5c7 : choice==BlackSteel ? 0x384950 : wood,2);
+        line(x-10,y+7,x+10,y+7,paper);
+        line(x-7,y-12,x-7,y+2,choice==BlackSteel ? 0xacbaba : graphite,1.4);
+    } else if (action==ChooseShower) {
+        line(x,y-18,x,y+17,metal,2.6);
+        if (choice!=HandShower) {
+            line(x,y-18,x+9,y-18,metal,2.4);
+            if (choice==RoundShower) fill({x+1,y-18,16,5},metal,3);
+            else fill({x-3,y-18,24,3},metal,1);
+            for (int i=0;i<3;++i) line(x+4+i*5,y-11,x+3+i*5,y-3,0x5898ae,1.5);
+        }
+        if (choice==HandShower || choice==DualShower) {
+            line(x-7,y+5,x-14,y-9,metal,3.7);
+            circle(x-14,y-10,5.2,metal);
+            line(x-7,y+5,x-7,y+16,metal,1.4);
+            line(x-7,y+16,x,y+16,metal,1.4);
+        }
+        fill({x-6,y+13,12,6},metal,1.5);
+    } else if (action==ChooseTub) {
+        fill({x-38,y-17,76,34},paper,choice ? 17 : 4);
+        border({x-38,y-17,76,34},muted,1.1,choice ? 17 : 4);
+        fill({x-33,y-12,66,24},0xafd3dd,choice ? 12 : 4);
+        circle(x-21,y,2.7,muted);
+    } else {
+        fill({x-13,y-15,26,31},paper,10);
+        border({x-13,y-15,26,31},muted,1.2,10);
+        border({x-7,y-6,14,18},0x98b2b4,1.7,7);
+        if (choice) {
+            line(x+18,y-5,x+20,y-17,metal,3);
+            line(x+20,y-17,x+24,y-16,metal,3);
+            line(x+18,y-5,x+18,y+10,metal);
+            line(x+18,y+10,x+13,y+10,metal);
+        }
+    }
+}
+
+static void equipmentPanel(Rect panel,const Space &room,bool compact) {
+    const Decor &d=room.decor;
+    Fittings set=roomFittings(room);
+    bool fridge=false;
+    for (int i=0;i<set.count;++i) if (set.pieces[i].article==Refrigerator) fridge=true;
+    double y=panel.y;
+    auto row=[&](const char *title,Action action,int selected,int count,const char *const *names) {
+        Rect strip={panel.x,y,panel.w,compact ? 40. : 74.};
+        if (compact) {
+            double w=fmin(62,panel.w*.2);
+            label(title,panel.x,y+20,12,muted,true,0,w-4);
+            strip.x+=w;strip.w-=w;
+        } else {
+            heading({panel.x,y,panel.w,24},title,names[selected]);
+            strip.y+=27;
+        }
+        for (int i=0;i<count;++i) {
+            Rect cell=optionCell(strip,i,count,4);
+            bool active=optionFrame(cell,action,i,i==selected);
+            if (!compact) equipmentPicture({cell.x,cell.y+2,cell.w,cell.h-24},action,i,room);
+            label(names[i],midX(cell),compact ? midY(cell) : bottom(cell)-12,12.4,active ? pine : ink,true,.5,cell.w-5);
+        }
+        y=bottom(strip)+(compact ? 5 : 14);
+    };
+    if (room.kind==Kitchen) {
+        const char *sinks[]={"Single","Double","Drainer"};
+        const char *ovens[]={"Storage","Oven"};
+        const char *uppers[]={"Mixed","Doors","Open","None"};
+        const char *doors[]={"Steel","Black","Panel"};
+        row(compact ? "Sink" : "SINK",ChooseSink,d.sink,sinkTypeCount,sinks);
+        row(compact ? "Below hob" : "UNDER THE COOKTOP",ChooseOven,d.oven,2,ovens);
+        row(compact ? "Wall units" : "WALL STORAGE",ChooseStorage,d.storage,storageCount,uppers);
+        if (fridge) row(compact ? "Fridge" : "FRIDGE FINISH",ChooseFridge,d.fridge,fridgeFinishCount,doors);
+        else label("No fridge in this layout.",panel.x,y+17,12.8,muted,true,0,panel.w);
+    } else {
+        const char *sprays[]={"None","Hand spray"};
+        const char *types[]={"Round","Rain","Hand","Both"};
+        const char *baths[]={"Fitted","Oval"};
+        if (set.layout==Shower || set.layout==WetRoom)
+            row(compact ? "Shower" : "SHOWER HEAD",ChooseShower,d.shower,showerTypeCount,types);
+        if (set.layout==BathTub) row(compact ? "Tub" : "BATH SHAPE",ChooseTub,d.ovalTub,2,baths);
+        row(compact ? "Toilet" : "TOILET SPRAY",ChooseSpray,d.rinseSpray,2,sprays);
+        button({panel.x,y+7,panel.w,42},RoomCategory,ArrangementTab,NoIcon,"Toilet type & layout",false,false,true);
+    }
+}
+
 static void fittingPanel(Rect panel,const Space &room,bool compact) {
     const Decor &style=room.decor;
     double x=panel.x,y=panel.y,w=panel.w;
@@ -747,14 +879,31 @@ static void roomPanel(Rect panel,const Space &s,bool compact) {
     if (!options && category==0) category=1;
     if (hasFittings(s.kind)) {
         bool details=category==FittingTab || category==SurfaceTab;
+        bool equipment=category==EquipmentTab;
         Rect row={x,y,w,compact ? 40. : 38.};
-        int n=compact ? 4 : 2;
-        button(optionCell(row,0,n,4),RoomCategory,ArrangementTab,NoIcon,compact ? "Layout" : "Layout & colour",
-               compact ? !category : !details,false,true);
-        button(optionCell(row,1,n,4),RoomCategory,FittingTab,NoIcon,"Fittings",details,false,true);
+        const char *title=s.kind==Kitchen ? "Appliances" : "Bath";
         if (compact) {
-            button(optionCell(row,2,n,4),RoomCategory,ColourTab,NoIcon,"Colours",category==ColourTab,false,true);
-            button(optionCell(row,3,n,4),RoomCategory,FinishTab,NoIcon,"Finishes",category==FinishTab,false,true);
+            const char *tabs[]={"Layout","Fittings",title,"Colour","Finish"};
+            const int pages[]={ArrangementTab,FittingTab,EquipmentTab,ColourTab,FinishTab};
+            double slot=(w-16)/5;
+            double extra=s.kind==Kitchen ? slot*.27 : 0;
+            double start=x;
+            for (int i=0;i<5;++i) {
+                double span=slot+(i==2 ? extra : -extra*.25);
+                bool active=pages[i]==FittingTab ? details : pages[i]==category;
+                Rect tab={start,y,span,row.h};
+                optionFrame(tab,RoomCategory,pages[i],active);
+                label(tabs[i],midX(tab),midY(tab),12.4,active ? pine : ink,true,.5,tab.w-5);
+                start+=span+4;
+            }
+        } else {
+            button(optionCell(row,0,3,4),RoomCategory,ArrangementTab,NoIcon,"Layout",!details && !equipment,false,true);
+            button(optionCell(row,1,3,4),RoomCategory,FittingTab,NoIcon,"Fittings",details,false,true);
+            button(optionCell(row,2,3,4),RoomCategory,EquipmentTab,NoIcon,title,equipment,false,true);
+        }
+        if (equipment) {
+            equipmentPanel({x,y+49,w,bottom(content)-y-49},s,compact);
+            return;
         }
         y+=49;
         if (details) {

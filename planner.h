@@ -32,7 +32,7 @@ enum Action {
     Measure, InspectSize, MeasureDistance, SnapMeasure, FocusMeasure, CloseMeasure,
     RoomInside, EditWalkRoom, EditWindows, WindowSide, ChooseWindow, ChooseCover, WindowPosition, WindowWidth,
     DoorPosition, DoorWidth, DoorForm, DoorHandle, ChooseRoomStyle, MatchRoomStyle, RestoreRoomStyle,
-    ChooseInterior, InteriorFloor
+    ChooseInterior, InteriorFloor, ChooseSink, ChooseStorage, ChooseOven, ChooseFridge, ChooseShower, ChooseTub, ChooseSpray
 };
 
 enum Step { Land, Rooms, Margins };
@@ -93,7 +93,7 @@ struct WalkView {
     Records<Point> route;
 };
 
-enum RoomTab { ArrangementTab, ColourTab, FinishTab, FittingTab, SurfaceTab, StyleTab };
+enum RoomTab { ArrangementTab, ColourTab, FinishTab, FittingTab, SurfaceTab, StyleTab, EquipmentTab };
 
 struct RoomEditor {
     int id,category;

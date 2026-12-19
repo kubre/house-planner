@@ -342,7 +342,9 @@ void ovalRim(double x,double y,double z,double rx,double ry,double width,double 
 }
 
 void ellipsoid(double x, double y, double z, double rx, double ry, double rz, Color material, int sides) {
-    Vertex last[16],row[16];
+    constexpr int maxSides=16;
+    Vertex last[maxSides],row[maxSides];
+    if (sides>maxSides) sides=maxSides;
     int bands=sides/2;
     for (int j=0;j<=bands;++j) {
         double angle=pi*(j/(double)bands-.5);
@@ -801,7 +803,7 @@ void releaseModel() {
 
 const Plan &houseExample(HomeOptions options) {
     const Plan &source=app.plan;
-    if (memcmp(&example.plot,&source.plot,sizeof(Plot)) || !(example.requirements==options) ||
+    if (example.plot!=source.plot || !(example.requirements==options) ||
         !(example.appearance==source.appearance)) {
         if (exampleImage) cairo_surface_destroy(exampleImage);
         exampleImage=nullptr;

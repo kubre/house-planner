@@ -246,13 +246,27 @@ static void kitchen(Fittings &set,double w,double d) {
     }
 }
 
-Worktop appliances(Configuration layout,double width,bool sinkRight) {
+Worktop appliances(Configuration layout,double width,const Decor &decor) {
+    bool sinkRight=decor.sinkRight;
     double left=layout==ThreeWalls ? mm(660) : mm(110);
     double right=layout==CornerKitchen || layout==ThreeWalls ? mm(660) : mm(110);
     double space=width-left-right;
     double sink=fmin(mm(780),space*.4),hob=fmin(mm(760),space*.42);
+    if (decor.sink!=SingleSink) {
+        sink=fmin(mm(780),space-mm(760));
+        hob=fmin(mm(760),space-sink-mm(160));
+    }
     double end=width-right;
     return {{sinkRight ? end-sink : left,mm(112),sink,mm(415)},{sinkRight ? left : end-hob,mm(62),hob,mm(480)}};
+}
+
+Rect sinkBowl(Rect sink,SinkType type,bool rightSide,int index) {
+    Rect bowl=inset(sink,mm(22));
+    if (type==SingleSink) return bowl;
+    double available=bowl.w-mm(26);
+    bowl.w=available*(type==TwinSink ? .5 : .61);
+    if (index || (type==DrainboardSink && rightSide)) bowl.x=right(sink)-mm(22)-bowl.w;
+    return bowl;
 }
 
 static void bathroom(Fittings &set,const Decor &decor,double w,double d) {

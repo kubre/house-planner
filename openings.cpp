@@ -58,7 +58,7 @@ static void placeWindow(RoomWall &wall,const Space &room,int side,const Fittings
         double start=side==BackSide ? piece.x-r.x : side==RightSide ? piece.y-r.y :
                      side==FrontSide ? right(r)-right(piece) : bottom(r)-bottom(piece);
         if (overSink && f.article==KitchenUnit && turn==side) {
-            Rect hob=appliances(furniture.layout,f.bounds.w,room.decor.sinkRight).hob;
+            Rect hob=appliances(furniture.layout,f.bounds.w,room.decor).hob;
             exclude(clear,start+hob.x-.13,start+right(hob)+.13);
             continue;
         }

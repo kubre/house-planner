@@ -102,7 +102,8 @@ struct Worktop {
     Rect sink,hob;
 };
 
-Worktop appliances(Configuration layout,double width,bool sinkRight=false);
+Worktop appliances(Configuration layout,double width,const Decor &decor);
+Rect sinkBowl(Rect sink,SinkType type,bool rightSide,int index);
 
 struct Choice {
     Configuration configuration;
