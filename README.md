@@ -1,54 +1,92 @@
 # House Planner
 
-Start with the area of your land. House Planner draws a possible home and lets you change the plot, rooms and floors. You can use the mouse for every design step.
+House Planner is a native C++ home design tool. You can start with the land area alone. The desktop and Android apps use the same geometry, room editor, 3D renderer and editable plan files.
 
-## Try a home
+## Try a house
 
-1. In **Land**, select **ft²** or **m²**. Pick an area or type your total area and press Return. Changing units converts the same plot.
-2. Pick a shape. Drag any arrow or use **Deeper** and **Wider**. The depth changes to keep the area fixed. On an L-shaped plot, use **Move corner** to put the cut on a different side.
-3. Point to **Garden + car**, **Parking**, **Garden** or **Living area** to see the ground floor. Click one to try the home. **Try in 3D** opens the house shown in the side panel.
-4. Choose how many bedrooms you want. Click a floor name to see each level. The floor count includes the ground floor. Click the count to set it yourself.
-5. Try the layout pictures or **Flip sides**. Choose **Edit land** to try a different shape or leave space around the house. Use **Undo** to go back one change, **Cancel** to return to the original plan, or **Use this plan** to keep the result.
+1. Open **Land**. Choose **ft²** or **m²**, then select the area to change it. Try **900 ft²**. The starting shape is a suggestion. Change units at any time.
+2. Choose **Square**, **Wide**, **Deep**, **Taper** or **L-shape**. Drag the arrows on the outline. Width and depth change together to keep the area fixed. For an L-shape, use **Move corner** or **Corner** to turn the cut.
+3. Select **Open space** on desktop or **Setbacks** on Android. Drag a boundary or use the buttons for each side. You can leave the values at zero while you explore.
+4. Select **Roads**. Toggle a road on any combination of sides. Drag a road across the plot to move it. To change the surroundings, select a side on the drawing and choose **Open**, **Road**, **Trees** or **House**. Choose the main road for the entrance. On a fitted layout, use **Refit to road** if the entrance needs to move.
+5. In **Land**, select **Garden + car**. Try one or two bedrooms, then choose the floor above the garden. **House ideas** lets you change the layout before you commit to it. Try a different plan, change the shape or move a room. Use **Undo** for a single edit, cancel the trial to return to your plan, or choose **Use plan** to keep it.
 
-For example, start with **900 ft²**, **Square**, **Garden + car**, then **2** bedrooms. Compare the first floor with a three-floor version. Use **3D view** and **All floors** to see how the stairs connect them.
+The front setback stays on the lower edge of the plan when you move a road. The main road can be on any side.
 
-## Draw your own layout
+## Draw and check a floor
 
-- Click the plot where you want to put a space. Point to a picture to see its size, then click to place it. **More** shows all the choices. You can also drag a space from **Rooms**.
-- Choose **Plan upstairs** after you place a garden or parking. The planner tries to keep them in place and add stairs. If you see **See changes**, click it to check the ground floor before you accept.
-- Click a room to resize it, change its use, split it or swap it with another room. Drag a shared wall to resize both sides. Click the wall for a doorway or to join two rooms that form a rectangle.
-- Use **Connect to a space** to record which rooms should be linked. A link becomes a doorway when there is enough shared wall. Separate floors need stairs that line up.
-- In **Open space**, try a preset or drag an edge. Set the front, back, left and right separately if needed. The road marks the front. Click a distance for exact input.
-- Use **Fit rooms** to try a new arrangement on the selected floor. On an automatic plan, **Fit rooms automatically** adjusts the layout when the plot changes. After you edit a room by hand, the walls move with the land instead.
-- Open **Check plan** in Rooms to find missing access, stairs, blocked parking and spaces too small for their furniture. Click a listed problem to see the affected space.
-- Drag in **3D view** to rotate the home. Scroll to zoom. Click a room to edit it in the floor plan. **Exterior** lets you try wall colours and roof shapes.
+- Select a spot on the plot, then a room. Select an existing room to change its use, resize it, split it or swap it. Drag a shared wall to move both room edges.
+- Select a shared wall to add a doorway or join rooms. Select the opening to change the width, style or position. Use **Link** to connect rooms. They need enough shared wall for an opening.
+- **To put stairs in the middle**, select the stairs, then **Centre** in the grid of nine positions. You can also drag them. Linked stairs move together. Desktop also has **Move stairs** in the floor controls.
+- Use **Plan upstairs** after placing a garden or parking on the desktop. On Android, select the floor name or **Rooms → Floors**. Add an empty floor, copy the selected floor to the top, or add a roof terrace. **All floors** lets you jump between many levels.
+- For a garden, terrace or home gym, add that space, select it and open its design controls. Try a garden seat, roof planters, a weights bench or a treadmill.
+- Open **Rooms → Check plan** to find missing access, stairs, blocked doorways, driveway problems and small rooms. Review the suggested repair before keeping it. You can undo changes.
 
-## Keep and share plans
+## Try finishes and furniture
 
-The app saves edits on this computer. **My plans** lets you name the plan, keep a copy, compare two versions or start another layout on the same plot. In a narrow window, click the arrow next to **House Planner**.
+Open **3D → Interiors** and select a floor and room. You can also select the room in the plan. In the room editor, use the name at the top or the side arrows to change rooms.
 
-**Export** saves files in Downloads. Choose a floor image, a 3D image, a PDF with the floors and room sizes, or an editable `.house` file. To reopen an editable plan, drop it on the window or use **My plans → Open a plan file**.
+| Goal | Controls |
+| --- | --- |
+| See a complete look | **Styles** shows six finishes on the current room. **Original** restores the finishes from when you opened Styles. Matching rooms can share a finish. |
+| Plan a kitchen | **Layout** offers straight, L, U, galley and island layouts when space permits. **Fittings** changes doors, surfaces, taps, sink side and hob. **Appliances** changes sink bowls, wall storage, oven and fridge. |
+| Choose a toilet | In a bathroom, open **Layout**. Select **Western**, **Wall hung**, **Indian squat** or **Smart**. Try a shower, tub, wet room or WC only. |
+| Change bath fittings | **Fittings** changes basin, mirror, tiles and metal. **Bath** changes the shower head, hand spray or tub. Drag fittings along a wall. |
+| Decorate | **Windows** sets the opening and covering on an outside wall. **Decor** changes individual walls, pictures, lamps and brightness. The sun button cycles through day, sunset and night. |
+| Arrange furniture | Select a piece to drag, turn, copy, recolour, swap or remove it. In **Plan**, drag the corner of a resizable item. Select **Size** for exact dimensions. |
 
-On macOS the current plan and saved copies are in `~/Library/Application Support/House Planner/`. A preview update keeps the current plan, trial and undo history. The current file format is version 6. The app can read versions 1 through 6.
+## Walk through the house
 
-## Limits
+In **3D**, drag to rotate and scroll or pinch to zoom. **Exterior** changes the roof and walls. **Street view** faces the main road. Use **Walk in** to start at the entrance.
 
-These are ideas for discussion with an architect. Check the survey and local building rules before you rely on the outline or open space. Heights, furniture and wall thicknesses are illustrative. The app does not calculate structural support, plumbing, vehicle turning paths or code compliance.
+**Inside** shows the room at eye level while you edit. **Walk** lets you move. Select a point on the floor to walk to it or select a room on the map to go there directly. Select the stairs or use **Up** and **Down**. Select **Edit room** during a walk, then **Resume** to return. Use **Eyes** for a first-person view or **Person** to follow a 5 ft 8 in figure. Some objects in front of the camera are cut away in Person view.
 
-The plot can be rectangular, tapered or L-shaped. Rooms are rectangular. The planner uses a rectangular part of an irregular plot for automatic layouts. It can suggest up to four bedrooms and four floors. Manual plans can have up to eight floors and 128 spaces in total.
+On Android, use the left thumb control to move. Drag with the other thumb to look around. Pinch to zoom in Person view. Use Android Back to go up one step.
+
+On desktop, use **W A S D** or the arrow keys, drag to look, **V** to switch view, **M** for the map, **I** to edit, **E** or **Q** for stairs, **R** to reset the view and **Esc** to leave. The camera button or **P** saves the current 3D room, Inside or Walk view as a PNG without controls.
+
+## Work to scale
+
+Select a room and switch between **Plan** and **Inside** measurements. Plan widths run to wall centres. Inside widths stop at the modelled skirting or terrace edge. Select a dimension for exact input. You can enter `11' 2 1/2"`, `3350 mm`, `335 cm` or `3.35 m`. A number without a unit uses the current length unit. **Measure** shows clear distances, room dimensions and openings. Use the ruler to measure between two points.
+
+The model uses 304.8 mm per foot, 10 ft between floors, a 0.17 ft allowance at each interior edge and eyes 4½ inches below the top of the figure. Printed lengths round to 1 mm or ⅛ inch. Areas use the unrounded dimensions. Print the PDF on A3 at 100% and check the scale bar. Each room number matches the table of plan and inside dimensions.
+
+This is a concept planner. A land area does not determine the actual boundary. Check the survey, road access, setbacks, headroom, stairs, wall thickness, furniture clearances and local rules before construction. A clear plan check does not certify the design. The app does not calculate structural loads, plumbing, wiring, drainage, vehicle turning paths or building approval.
+
+Rooms are rectangular. Automatic layouts use a rectangular portion of irregular plots. House ideas can suggest up to four bedrooms and four floors. Continue by adding or copying floors manually. The file limits are 100,000 floors and one million spaces. Available memory and rendering time limit practical use.
+
+## Keep and exchange designs
+
+The app saves changes locally. Use **My plans** on desktop or **Files** on Android to name a design and keep copies. Use a copy to try a different idea.
+
+- **Desktop** — Use **Export** for an editable `.house` file, a PDF, a floor image or a 3D image. Drop a `.house` file on the window or choose **My plans → Open a plan file**. On macOS the local folder is `~/Library/Application Support/House Planner/`.
+- **Android** — Use **Files → Save file** to export a `.house` file. **Image** saves the plan or 3D view. **PDF** includes all floors. Use the system file manager to open a `.house` file with House Planner or share it to the app. The imported copy appears in **Files**. Select it to open it. The app keeps the current design until you make that choice.
+- **Storage** — Exports go to Downloads on desktop and Android 10 or later. Android 8 and 9 use the app's external files folder. Keep a separate copy before removing the app. File format 17 reads versions 1 through 17. Use a current build on both devices.
 
 ## Build on Linux
 
-The program uses C++17, SDL 3 and Cairo. Exceptions and run-time type information are disabled. The Mac preview targets Apple silicon and macOS 13 or later.
-
-For the ASUS and Mac setup, the SSH host `mac` has the Homebrew versions of SDL 3 and Cairo under `/opt/homebrew`. On the ASUS, install GNU Make, a C++ compiler, the Linux SDL 3 and Cairo libraries, rsync and Zig. Zig 0.16.0 was used for the Mac build.
-
-Run these commands in this directory. The first command copies the Mac headers and libraries into the ignored build directory. Repeat it after a Homebrew library update.
+The application uses C++17 with exceptions and run-time type information disabled. Install GNU Make, a C++ compiler, SDL 3, Cairo and their development headers. With Linux development packages, run
 
 ```sh
-make mac-sdk
-make -j2 all preview
+make all INCLUDES="$(pkg-config --cflags sdl3 cairo)"
 build/house-planner --frame build/land.png 1370 839
+build/house-planner
 ```
 
-Run `build/house-planner` for the Linux app. Only the finished `build/House Planner.app` bundle needs to go to the Mac. The preview uses the Homebrew libraries on that Mac. There is no web server.
+The ASUS workspace already has the headers in `build/mac`. In that workspace `make all` suffices.
+
+### Android
+
+The native APK targets ARM64 and x86-64, with Android 8.0 or later. This is a locally signed test build. To update an existing installation of this build, keep the signing key in the ignored build directory.
+
+Use JDK 21, SDK platform 35, build tools 35.0.0, NDK 29.0.14206865, CMake, Ninja, Meson, pkg-config, curl, tar and zip. Set `ANDROID_HOME`, `ANDROID_NDK_HOME` and `JAVA_HOME` to your installed paths. The first build downloads verified sources for Cairo, Pixman, FreeType and libpng. The icon generator needs Cairo on the build host.
+
+```sh
+make android
+adb install -r build/android/HousePlanner.apk
+```
+
+If the cached Mac headers are absent, add `INCLUDES="$(pkg-config --cflags cairo)"` to the make command. Install only on a device you select for testing.
+
+### Mac preview
+
+The preview targets Apple silicon on macOS 13 or later. The Mac needs Homebrew SDL 3 and Cairo under `/opt/homebrew`. The ASUS uses Zig 0.16.0 to cross-compile. Run `make mac-sdk` with rsync and SSH host `mac` only to obtain or refresh these headers and libraries. After that `make -j2 all preview` works offline. Only `build/House Planner.app` goes to the Mac.
