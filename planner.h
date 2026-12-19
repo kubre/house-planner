@@ -17,7 +17,7 @@ enum Action {
 };
 
 enum Step { Land, Rooms, Margins };
-enum FileType { NoFile, Picture, Document, Editable };
+enum FileType { NoFile, Picture, Document, Editable, ModelImage };
 
 enum Field {
     NoField, Area, Width, Depth, Front, Back, Left, Right, CutWidth, CutDepth,

@@ -784,20 +784,21 @@ static void plansMenu(double width, double height) {
 
 static void exportMenu(double width) {
     app.targetCount=0;
-    Rect r={width-319,65,299,226};
+    Rect r={width-319,65,299,285};
     card(r,14);
     label("Save to Downloads",r.x+18,r.y+23,15,ink,true);
-    const char *title[]={"Image","PDF","Editable plan"};
-    const char *detail[]={"Current floor in PNG format","Every floor and its rooms","Reopen from My plans"};
-    const char *format[]={"PNG","PDF","HOUSE"};
-    for (int i=0;i<3;++i) {
+    const char *title[]={"Floor plan","3D image","PDF","Editable plan"};
+    const char *detail[]={"Current floor in PNG format",app.showAll && app.model ? "All floors at this angle" : "Current floor, centred to fit","Every floor and its rooms","Reopen from My plans"};
+    const char *format[]={"PNG","PNG","PDF","HOUSE"};
+    FileType types[]={Picture,ModelImage,Document,Editable};
+    for (int i=0;i<4;++i) {
         Rect option={r.x+7,r.y+42+i*59,r.w-14,57};
         if (contains(option,app.mouse)) fill(option,mint,9);
         fill({option.x+10,option.y+9,48,39},0xe3eee6,8);
         label(format[i],option.x+34,midY(option),11,pine,true,.5,42);
         label(title[i],option.x+70,option.y+18,14,ink,true);
         label(detail[i],option.x+70,option.y+38,12.5,muted);
-        target(option,ExportFile,i+1);
+        target(option,ExportFile,types[i]);
     }
 }
 

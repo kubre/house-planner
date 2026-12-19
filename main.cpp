@@ -114,15 +114,16 @@ static void openFile(const char *path) {
 static void exportFile(FileType type) {
     const char *folder=SDL_GetUserFolder(SDL_FOLDER_DOWNLOADS);
     if (!folder) {notify("Could not find Downloads.",true);return;}
-    const char *extension=type==Picture ? "png" : type==Document ? "pdf" : "house";
+    const char *extension=type==Document ? "pdf" : type==Editable ? "house" : "png";
     char date[40],path[1400];
     time_t stamp=time(nullptr);
     for (int i=0;i<60;++i) {
         strftime(date,sizeof(date),"%Y-%m-%d %H-%M-%S",localtime(&stamp));
-        snprintf(path,sizeof(path),"%s/House plan %s %s.%s",folder,type==Picture ? levelName(app.level) : "all floors",date,extension);
+        const char *detail=type==ModelImage ? "3D" : type==Picture ? levelName(app.level) : "all floors";
+        snprintf(path,sizeof(path),"%s/House plan %s %s.%s",folder,detail,date,extension);
         if (access(path,F_OK)==0) {++stamp;continue;}
         if (!exportDrawing(path,type)) notify("Could not write the file to Downloads.",true);
-        else notify(type==Picture ? "Floor image saved to Downloads." :
+        else notify(type==ModelImage ? "3D image saved to Downloads." : type==Picture ? "Floor image saved to Downloads." :
             type==Document ? "PDF with all floors saved to Downloads." : "Editable plan saved to Downloads. Open it from My plans.");
         return;
     }

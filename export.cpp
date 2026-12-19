@@ -80,7 +80,20 @@ bool exportDrawing(const char *path, FileType type) {
     app.step=Rooms;
     app.exporting=type;
     int pages=pdf ? app.plan.floors : 1;
-    for (int i=0;i<pages;++i) {
+    bool drawn=true;
+    if (type==ModelImage) {
+        double zoom=app.modelZoom;
+        Point offset=app.modelOffset;
+        app.modelZoom=1;app.modelOffset={};
+        app.view.canvas={0,117,1500,846};
+        fill({0,0,1500,1060},paper);
+        drawn=drawModel(app.plan,app.level,app.model && app.showAll);
+        app.modelZoom=zoom;app.modelOffset=offset;
+        char description[64];
+        if (app.model && app.showAll) snprintf(description,sizeof(description),"3D view   /   All floors");
+        else snprintf(description,sizeof(description),"3D view   /   %s floor",levelName(app.level));
+        pageTitle(description,1,false);
+    } else for (int i=0;i<pages;++i) {
         if (pdf) app.level=i;
         drawPlan();
         char description[64];
@@ -90,7 +103,7 @@ bool exportDrawing(const char *path, FileType type) {
     }
     if (pdf) schedule(pages);
     app.view=view;app.level=level;app.step=step;app.exporting=exporting;
-    bool ok=cairo_status(pen)==CAIRO_STATUS_SUCCESS;
+    bool ok=drawn && cairo_status(pen)==CAIRO_STATUS_SUCCESS;
     cairo_destroy(pen);
     pen=previous;
     if (!pdf) ok=ok && cairo_surface_write_to_png(out,path)==CAIRO_STATUS_SUCCESS;
