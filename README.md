@@ -2,6 +2,12 @@
 
 House Planner is a native C++ home design tool. You can start with the land area alone. The desktop and Android apps use the same geometry, room editor, 3D renderer and editable plan files.
 
+## Explore the furnished example
+
+Open [the roof terrace example](examples/roof_terrace.house). On Android, share the file with House Planner and select the new copy in **Files**. On desktop, drop it into the window.
+
+The plot is 30 ft square, with roads at the front and left. The ground floor has a garden, parking and stairs. In **3D → Interiors**, choose **First → Kitchen** to try the L-shaped kitchen in six styles. Compare the wall-hung toilet on the first floor with the Indian squat pan on the second. Use **Walk** to visit the home gym and the roof garden.
+
 ## Try a house
 
 1. Open **Land**. Choose **ft²** or **m²**, then select the area to change it. Try **900 ft²**. The starting shape is a suggestion. Change units at any time.
@@ -46,7 +52,7 @@ On desktop, use **W A S D** or the arrow keys, drag to look, **V** to switch vie
 
 ## Work to scale
 
-Select a room and switch between **Plan** and **Inside** measurements. Plan widths run to wall centres. Inside widths stop at the modelled skirting or terrace edge. Select a dimension for exact input. You can enter `11' 2 1/2"`, `3350 mm`, `335 cm` or `3.35 m`. A number without a unit uses the current length unit. **Measure** shows clear distances, room dimensions and openings. Use the ruler to measure between two points.
+Select a room and switch between **Plan size** and **Inside** measurements. Plan widths run to wall centres. Inside widths stop at the modelled skirting or terrace edge. Select a dimension for exact input. You can enter `11' 2 1/2"`, `3350 mm`, `335 cm` or `3.35 m`. A number without a unit uses the current length unit. **Measure** shows clear distances, room dimensions and openings. Use the ruler to measure between two points.
 
 The model uses 304.8 mm per foot, 10 ft between floors, a 0.17 ft allowance at each interior edge and eyes 4½ inches below the top of the figure. Printed lengths round to 1 mm or ⅛ inch. Areas use the unrounded dimensions. Print the PDF on A3 at 100% and check the scale bar. Each room number matches the table of plan and inside dimensions.
 
