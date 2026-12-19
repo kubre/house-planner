@@ -146,7 +146,7 @@ static void spaceLabel(const Space &s) {
     if (twoLines) label(areaText,midX(r),y+9,12,problem ? warning : 0x53645b,false,.5,width-7);
 }
 
-static void rooms(const Plan &plan, int level, bool preview) {
+void drawFloorContents(const Plan &plan, int level, bool preview) {
     double scale=app.view.scale;
     if (!preview && !app.exporting && app.below && level>0) {
         for (int i=0;i<plan.count;++i) {
@@ -206,6 +206,31 @@ static void rooms(const Plan &plan, int level, bool preview) {
         spaceLabel(s);
     }
     if (app.exporting || preview) return;
+    if (app.drag==Move && app.dropTarget) {
+        int index=findSpace(plan,app.dropTarget);
+        if (index<0) return;
+        const Space &other=plan.spaces[index];
+        Rect r=screenRect(other.bounds);
+        fill(r,pine,0,.18);
+        border(r,pine,3);
+        char caption[96];
+        snprintf(caption,sizeof(caption),"Swap with %s",spaceName(other));
+        double width=fmin(192,textWidth(caption,13,true)+26);
+        fill({midX(r)-width*.5,midY(r)-18,width,36},pine,8);
+        label(caption,midX(r),midY(r),13,paper,true,.5,width-12);
+        return;
+    }
+    if (app.drag==Resize && app.moved && !app.blocked) {
+        int index=findSpace(plan,app.selected);
+        if (index<0) return;
+        Rect r=plan.spaces[index].bounds;
+        char size[96];
+        snprintf(size,sizeof(size),"%.1f × %.1f %s",r.w*unit(plan),r.h*unit(plan),lengthUnit());
+        double x=limit(app.mouse.x,app.view.canvas.x+74,right(app.view.canvas)-74);
+        double y=limit(app.mouse.y-34,app.view.canvas.y+100,bottom(app.view.canvas)-44);
+        fill({x-70,y-17,140,34},pine,8);
+        label(size,x,y,13,paper,true,.5,130);
+    }
     if (app.hasPreview || (app.moved && ((app.blocked && (app.drag==Move || app.drag==Resize)) || app.drag==Place))) {
         Rect g=screenRect(app.ghost);
         Color c=app.blocked ? warning : pine;
@@ -251,7 +276,7 @@ void drawPlan() {
     }
     if (!app.exporting && !preview && app.drag!=FromPalette) previewPlacement();
     drawPlot(bounds);
-    if (!preview || app.ideaValid) rooms(plan,preview ? app.ideaLevel : app.level,preview);
+    if (!preview || app.ideaValid) drawFloorContents(plan,preview ? app.ideaLevel : app.level,preview);
     if (!preview && !app.exporting && app.anchored && app.drag==NoDrag) {
         Point pos=screen(app.anchor);
         circle(pos.x,pos.y,15,pine);ring(pos.x,pos.y,15,paper,2);icon(AddIcon,pos.x,pos.y,paper,19);

@@ -12,7 +12,8 @@ enum Action {
     ChooseProportions, ChooseArea, AdjustProportions, ChooseGap, NudgeGap, DragGap,
     MatchGaps, QuickAdd, ChangeSize, FurnishFloor, DrawSpace, ChangeKind, Arrange, Swap,
     BrowsePlans, SelectPlan, BlankPlan, VersionPage, ExportFile,
-    HouseIdeas, GroundChoice, BedroomChoice, ToggleExtra, FlipHome, PreviewFloor, UseHome, SimpleHome
+    HouseIdeas, GroundChoice, BedroomChoice, ToggleExtra, FlipHome, PreviewFloor, UseHome, SimpleHome,
+    AddHere, ToggleDoor, JoinRooms, SplitRoom, ChangeDivision, CloseSelection, Dismiss
 };
 
 enum Step { Land, Rooms, Margins };
@@ -41,13 +42,20 @@ struct View {
     Point origin;
 };
 
+struct Wall {
+    int first, second, edge;
+    Point start, end;
+};
+
 struct Editor {
     Plan plan;
     Plan before;
     int level, selected, linkSource;
     Step step;
     bool hand, grid, furniture, model, sharedWalls, below, dimensions, matchGaps;
-    bool anchored, drawing, replacing;
+    bool anchored, drawing, replacing, dividing, across;
+    Wall wall;
+    int dropTarget;
     Point anchor;
     Rect slider;
     int lastAdded;
@@ -100,6 +108,7 @@ Target hit(Point p);
 void target(Rect r, Action action, int value=0, const char *tip=nullptr);
 void render(int width, int height);
 void drawPlan();
+void drawFloorContents(const Plan &plan, int level, bool preview);
 void drawLand(Rect bounds);
 void drawSiteTree(double x, double y, double radius, int variant);
 Point gapPosition(Plot plot, Field field);
@@ -113,6 +122,7 @@ void press(Point p, int button);
 void move(Point p);
 void release(Point p);
 int resizeHandle(Rect rect, Point p);
+Wall sharedWall(Point mouse);
 void previewPlacement();
 void zoomAt(Point p, double factor);
 void setInput(const char *text);

@@ -107,6 +107,10 @@ static void leaves(Rect r) {
 void drawLand(Rect bounds) {
     Plot plot=app.plan.plot;
     bool margins=app.step==Margins;
+    bool occupied=false;
+    for (int i=0;i<app.plan.count;++i) {
+        if (app.plan.spaces[i].floor==app.level) {occupied=true;break;}
+    }
     Point outer[6],inside[6];
     int count=outline(plot,false,outer);
     outline(plot,true,inside);
@@ -130,14 +134,15 @@ void drawLand(Rect bounds) {
     if (app.furniture) leaves(bounds);
     cairo_restore(pen);
     poly(outer,count,margins ? 0x668668 : pine,margins ? 1.5 : 2.5);
-    if (margins) {
+    if (margins || occupied) {
         poly(inside,count,0xfffdf7);
         cairo_save(pen);
         plotPath(inside,count);cairo_clip(pen);
         for (double x=bounds.x;x<right(bounds);x+=spacing) line(x,bounds.y,x,bottom(bounds),0xb8c8b8,1,.35);
         for (double y=bounds.y;y<bottom(bounds);y+=spacing) line(bounds.x,y,right(bounds),y,0xb8c8b8,1,.35);
         cairo_restore(pen);
-        dash(8,5);poly(inside,count,pine,2.5);dash();
+        if (occupied) drawFloorContents(app.plan,app.level,true);
+        if (margins || !occupied) {dash(8,5);poly(inside,count,pine,2.5);dash();}
     }
     Rect center=plot.shape==Corner ? screenRect(layout(plot)) : bounds;
     if (margins && plot.shape!=Corner) center=screenRect(envelope(plot));
@@ -147,7 +152,7 @@ void drawLand(Rect bounds) {
     snprintf(value,sizeof(value),"%s %s",n,areaUnit());
     double size=limit(fmin(center.w*.102,center.h*.114),16,42);
     double available=fmax(30,center.w-60);
-    if (center.h>85 && center.w>100) {
+    if (!occupied && center.h>85 && center.w>100) {
         const char *caption=margins ? "Space for your home" : "Fixed area";
         double offset=textWidth(caption,14,true)/2;
         if (!margins) icon(LockIcon,x-offset-5,y-size*.84,pine,17);
@@ -161,7 +166,13 @@ void drawLand(Rect bounds) {
         if (margins) {
             double distance=gapValue(plot,(Field)i);
             Point m=position;
-            if (i==Front || i==Back) m.x+=57;else m.y+=41;
+            if (i==Front || i==Back) {
+                m.x+=57;
+                if (occupied) m.y+=i==Front ? 16 : -16;
+            } else {
+                if (occupied) m.x+=i==Left ? -53 : 53;
+                else m.y+=41;
+            }
             measure(m,distance,(Field)i);
         }
         handle(position,i,hot==i || (app.drag!=NoDrag && app.handle==i));

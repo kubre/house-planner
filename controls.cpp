@@ -73,6 +73,8 @@ bool saveSession() {
         app.level,app.selected,(int)app.step,app.grid,app.furniture,app.below,app.sharedWalls,
         app.zoom,app.offset.x,app.offset.y,undoCount,redoCount);
     for (int i=0;i<undoCount+redoCount;++i) writePlan(file,history[(historyStart+i)%historyLimit]);
+    HomeOptions o=app.options;
+    fprintf(file,"Ideas %d %d %d %d %d %d %d\n",(int)o.ground,o.bedrooms,o.dining,o.office,o.balcony,o.mirrored,app.kept);
     bool ok=!ferror(file);
     return fclose(file)==0 && ok;
 }
@@ -93,6 +95,12 @@ void resumeSession() {
         bool valid=true;
         for (int i=0;i<undo+redo;++i) if (!readPlan(file,history[i])) {valid=false;break;}
         if (valid) {undoCount=undo; redoCount=redo;}
+        int ground,bedrooms,dining,office,balcony,mirror,kept;
+        if (valid && fscanf(file," Ideas %d %d %d %d %d %d %d",&ground,&bedrooms,&dining,&office,&balcony,&mirror,&kept)==7 &&
+            ground>=GardenAndParking && ground<=LivingRooms && bedrooms>=0 && bedrooms<=4) {
+            app.options={(GroundUse)ground,bedrooms,bool(dining),bool(office),bool(balcony),bool(mirror)};
+            app.kept=kept;
+        }
     }
     fclose(file);
     unlink(path);
@@ -124,7 +132,9 @@ static void restore(bool redo) {
     app.selected = app.linkSource = 0;
     app.kept=false;
     app.placing = kindCount;
-    app.anchored=app.drawing=app.replacing=false;
+    app.anchored=app.drawing=app.replacing=app.dividing=false;
+    app.wall={};
+    app.dropTarget=0;
     app.swapSource=0;
     app.lastAdded=0;
     app.scroll=0;
@@ -138,7 +148,9 @@ void cancelEdit() {
     app.linkSource = 0;
     app.confirmation = None;
     app.menu=None;
-    app.anchored=app.replacing=app.drawing=false;
+    app.anchored=app.replacing=app.drawing=app.dividing=false;
+    app.wall={};
+    app.dropTarget=0;
     app.swapSource=0;
     app.field = NoField;
     app.messageUntil = 0;
@@ -379,6 +391,9 @@ void execute(Action action, int value) {
     }
     int index = findSpace(plan,app.selected);
     Plan before = plan;
+    if (action!=ToggleDoor && action!=JoinRooms) app.wall={};
+    if (action!=SplitRoom && action!=ChangeDivision && action!=QuickAdd && action!=AddHere)
+        app.dividing=false;
     if (action!=PickSpace && action!=Swap) app.swapSource=0;
     switch (action) {
         case EditField:
@@ -391,10 +406,14 @@ void execute(Action action, int value) {
             edit((Field)value); return;
         case SetFeet: case SetMetres: plan.metric = action==SetMetres; break;
         case PlotTab: case SpacesTab: case OpenSpaceTab:
+            if (action==SpacesTab && app.step==Rooms) {execute(CloseSelection);return;}
             app.step=action==SpacesTab ? Rooms : action==OpenSpaceTab ? Margins : Land;
             app.selected=0;app.scroll=0;app.zoom=1;app.offset={};
             app.anchored=app.drawing=app.replacing=app.dimensions=false;
             app.linkSource=0; app.placing=kindCount; app.hand=false; break;
+        case CloseSelection:
+            cancelEdit();app.selected=app.lastAdded=0;app.scroll=0;app.dimensions=app.hand=false;return;
+        case Dismiss: cancelEdit();return;
         case ShowDimensions: app.dimensions=!app.dimensions; app.scroll=app.dimensions ? 240 : 0; break;
         case ChooseArea:
             edit(Area);
@@ -404,6 +423,7 @@ void execute(Action action, int value) {
         case ChooseProportions: {
             Plot p=plan.plot;
             p.shape=value<3 ? Rectangle : value==3 ? Taper : Corner;
+            if (p.shape!=plan.plot.shape && p.shape!=Rectangle && p.cutWidth<.12) p.cutWidth=.32;
             double ratio=value==0 ? 1 : value==1 ? 1.5 : value==2 ? 1/1.5 : 1.22;
             p.width=sqrt(depth(p)*p.width*ratio);
             if (!changePlot(plan,p)) notify("Leave less open space to use this shape.",true);
@@ -445,7 +465,40 @@ void execute(Action action, int value) {
             app.scroll=0;app.lastAdded=0;break;
         }
         case DrawSpace: app.drawing=!app.drawing;app.anchored=false;app.placing=kindCount;break;
-        case QuickAdd: {
+        case ToggleDoor: case JoinRooms: {
+            Wall wall=app.wall;
+            app.wall={};
+            int first=findSpace(plan,wall.first),second=findSpace(plan,wall.second);
+            if (first<0 || second<0) return;
+            if (action==ToggleDoor) {
+                bool exists=linked(plan,wall.first,wall.second);
+                if (!exists && !opening(plan.spaces[first],plan.spaces[second]).width) {
+                    notify("This shared wall is too short for an opening.",true);return;
+                }
+                if (!toggleLink(plan,wall.first,wall.second,true)) {
+                    notify("The plan has reached its connection limit.",true);return;
+                }
+                notify(exists ? "Doorway closed." : "Doorway added.");
+            } else {
+                if (!joinSpaces(plan,wall.first,wall.second)) return;
+                app.selected=wall.first;app.scroll=0;
+            }
+            break;
+        }
+        case SplitRoom: case ChangeDivision:
+            if (index>=0 && plan.spaces[index].kind!=Stairs) {
+                Rect r=plan.spaces[index].bounds;
+                app.dividing=true;app.replacing=false;app.linkSource=0;app.scroll=0;
+                app.across=action==ChangeDivision ? !app.across : r.h>r.w;
+            }
+            return;
+        case AddHere: case QuickAdd: {
+            if (app.dividing) {
+                int id=divideSpace(plan,index,app.across,(Kind)value);
+                if (!id) {notify("Too little space to split that way. Try the other direction.",true);return;}
+                app.selected=id;app.dividing=false;app.scroll=0;
+                break;
+            }
             if (app.replacing && index>=0) {
                 plan.spaces[index].kind=(Kind)value; plan.spaces[index].name[0]=0;
                 app.replacing=false;app.scroll=0;break;
@@ -453,7 +506,15 @@ void execute(Action action, int value) {
             if (app.drawing) {execute(AddSpace,value);return;}
             int id=quickAdd(plan,app.level,(Kind)value,app.anchored ? &app.anchor : nullptr);
             if (!id) {notify("No room there. Try another spot or make a space smaller.",true);return;}
-            app.anchored=false;app.selected=app.linkSource=0;app.hand=false;app.lastAdded=id;
+            app.anchored=false;app.selected=app.linkSource=0;app.hand=false;app.lastAdded=id;app.scroll=0;
+            for (int i=0;i<before.count;++i) {
+                if (area(plan.spaces[i].bounds)<area(before.spaces[i].bounds)-epsilon) {
+                    char message[164];
+                    snprintf(message,sizeof(message),"Split %s to make room for %s. Undo to restore it.",spaceName(before.spaces[i]),types[value].name);
+                    notify(message);
+                    break;
+                }
+            }
             break;
         }
         case ChangeKind: app.replacing=!app.replacing;app.scroll=0;break;
@@ -527,7 +588,7 @@ void execute(Action action, int value) {
             break;
         case StartLink: app.linkSource=app.linkSource ? 0 : app.selected; break;
         case RemoveLink: toggleLink(plan,app.selected,value); break;
-        case HandTool: case SelectTool: app.hand=action==HandTool; app.placing=kindCount; app.linkSource=0; break;
+        case HandTool: case SelectTool: app.hand=action==HandTool; app.placing=kindCount; app.linkSource=0;app.anchored=app.replacing=false;break;
         case ZoomIn: case ZoomOut:
             zoomAt({midX(app.view.canvas),midY(app.view.canvas)},action==ZoomIn ? 1.2 : 1./1.2); return;
         case Fit: app.zoom=1; app.offset={}; break;
@@ -658,6 +719,40 @@ static int spaceAt(Point mouse) {
     return 0;
 }
 
+Wall sharedWall(Point mouse) {
+    if (app.step!=Rooms || app.hand || app.menu || app.confirmation || app.drag!=NoDrag ||
+        app.placing!=kindCount || app.linkSource || app.swapSource || app.dividing || app.replacing ||
+        !contains(app.view.canvas,mouse)) return {};
+    Point p=world(mouse,app.view);
+    double distance=7/app.view.scale;
+    int left=-1,rightSide=-1,top=-1,base=-1;
+    for (int i=0;i<app.plan.count;++i) {
+        const Space &s=app.plan.spaces[i];
+        if (s.floor!=app.level) continue;
+        Rect r=s.bounds;
+        if (p.y>r.y+distance*.5 && p.y<bottom(r)-distance*.5) {
+            if (fabs(p.x-right(r))<distance) left=i;
+            if (fabs(p.x-r.x)<distance) rightSide=i;
+        }
+        if (p.x>r.x+distance*.5 && p.x<right(r)-distance*.5) {
+            if (fabs(p.y-bottom(r))<distance) top=i;
+            if (fabs(p.y-r.y)<distance) base=i;
+        }
+    }
+    for (int k=0;k<2;++k) {
+        int i=k ? top : left,j=k ? base : rightSide;
+        if (i<0 || j<0 || i==j) continue;
+        const Space &a=app.plan.spaces[i],&b=app.plan.spaces[j];
+        Rect first=a.bounds,second=b.bounds;
+        if (fabs(k ? bottom(first)-second.y : right(first)-second.x)>epsilon) continue;
+        Point start={fmax(first.x,second.x),fmax(first.y,second.y)};
+        Point end={fmin(right(first),right(second)),fmin(bottom(first),bottom(second))};
+        if (app.selected==b.id) return {b.id,a.id,k ? 4 : 1,start,end};
+        return {a.id,b.id,k ? 8 : 2,start,end};
+    }
+    return {};
+}
+
 void press(Point p, int button) {
     app.hoverSince=0;
     app.mouse = p;
@@ -666,7 +761,7 @@ void press(Point p, int button) {
     Target t = hit(p);
     if (app.field && t.action==EditField && t.value==app.field) return;
     if (!finishField()) return;
-    if (t.action==AdjustProportions || t.action==DragGap || (t.action==QuickAdd && !app.drawing && !app.replacing)) {
+    if (t.action==AdjustProportions || t.action==DragGap || (t.action==QuickAdd && !app.drawing && !app.replacing && !app.dividing)) {
         app.start=p;app.before=app.plan;app.initialView=app.view;app.handle=t.value;
         app.moved=app.blocked=false;
         app.drag=t.action==AdjustProportions ? Proportions : t.action==DragGap ? SetGap : FromPalette;
@@ -682,9 +777,19 @@ void press(Point p, int button) {
     app.initialView=app.view;
     app.moved=false;
     app.blocked=false;
+    app.dropTarget=0;
+    app.wall={};
     if (app.hand || button==2 || button==3) { app.drag=Pan; return; }
     app.before=app.plan;
     if (app.placing!=kindCount) { app.drag=Place; return; }
+    Wall wall=sharedWall(p);
+    if (wall.first && app.sharedWalls) {
+        execute(PickSpace,wall.first);
+        app.wall=wall;
+        app.handle=wall.edge;
+        app.drag=Resize;
+        return;
+    }
     int selected=findSpace(app.plan,app.selected);
     if (selected>=0 && !app.linkSource && !app.swapSource) {
         Rect r=screenRect(app.plan.spaces[selected].bounds);
@@ -709,7 +814,8 @@ void press(Point p, int button) {
     } else {
         app.selected=0;app.replacing=false;app.scroll=0;app.linkSource=app.swapSource=0;
         app.anchor=world(p,app.view);
-        app.anchored=contains(envelope(app.plan.plot),app.anchor);
+        app.dividing=app.drawing=false;
+        app.anchored=placeAt(app.plan,app.level,Custom,app.anchor).w>0;
         app.drag=Pan;
     }
 }
@@ -796,7 +902,23 @@ void move(Point p) {
     snapToWalls(r,app.selected,app.drag==Resize ? app.handle : 0);
     app.ghost=r;
     app.blocked=!editBounds(app.plan,app.before,index,r,app.drag==Resize && app.sharedWalls);
-    if (app.blocked && app.drag==Resize && app.sharedWalls) app.blocked=!editBounds(app.plan,app.before,index,r,false);
+    if (app.blocked && app.drag==Resize && app.sharedWalls && !app.wall.first)
+        app.blocked=!editBounds(app.plan,app.before,index,r,false);
+    if (app.drag==Move) {
+        app.dropTarget=0;
+        if (app.blocked && app.before.spaces[index].kind!=Stairs) {
+            Point cursor=world(p,app.view);
+            for (int i=0;i<app.before.count;++i) {
+                const Space &other=app.before.spaces[i];
+                if (other.floor!=app.level || i==index || other.kind==Stairs) continue;
+                Rect bounds=other.bounds;
+                if (contains(inset(bounds,.14*fmin(bounds.w,bounds.h)),cursor)) {
+                    app.dropTarget=other.id;
+                    break;
+                }
+            }
+        }
+    }
 }
 
 void release(Point p) {
@@ -813,7 +935,12 @@ void release(Point p) {
         app.blocked=false;
         return;
     }
-    if (app.drag==Place) {
+    if (app.moved) app.wall={};
+    if (app.drag==Move && app.dropTarget) {
+        app.plan=app.before;
+        if (!swapSpaces(app.plan,app.selected,app.dropTarget)) notify("The car does not fit in that space.",true);
+        app.dropTarget=0;
+    } else if (app.drag==Place) {
         Rect r=app.ghost;
         if (!app.moved) {
             Point point=world(p,app.initialView);
@@ -821,6 +948,7 @@ void release(Point p) {
         }
         int id=addSpace(app.plan,app.level,app.placing,r);
         if (id) {
+            connectNearest(app.plan,id);
             app.selected=id; app.placing=kindCount; app.scroll=0;
         } else notify("No room there. Drag a smaller space inside the dashed line.",true);
     } else if (app.blocked) notify("Stopped at the last size or position that fits.",true);

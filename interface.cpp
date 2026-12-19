@@ -215,7 +215,7 @@ static double spacePanel(double x, double y, double w) {
     int index=findSpace(app.plan,app.selected);
     double half=(w-12)/2;
     double u=unit(app.plan);
-    if (index>=0 && !app.replacing) {
+    if (index>=0 && !app.replacing && !app.dividing) {
         const Space &s=app.plan.spaces[index];
         label(spaceName(s),x,y+14,23,ink,true,0,w-60);
         target({x,y,w-60,30},EditField,Name);
@@ -242,7 +242,8 @@ static double spacePanel(double x, double y, double w) {
         button({x+half+12,y,half,40},Remove,0,TrashIcon,"Remove",false,false,true);
         y+=52;
         if (s.kind!=Stairs) {
-            button({x,y,w,40},Swap,0,RotateIcon,app.swapSource ? "Cancel swap" : "Swap with another space",app.swapSource,false,true);
+            button({x,y,half,40},SplitRoom,0,PlotIcon,"Split room",false,false,true);
+            button({x+half+12,y,half,40},Swap,0,RotateIcon,app.swapSource ? "Cancel swap" : "Swap",app.swapSource,false,true);
             y+=52;
         }
         y+=12;
@@ -270,17 +271,22 @@ static double spacePanel(double x, double y, double w) {
         }
         return y+12;
     }
-    label(app.replacing ? "Change type" : app.anchored ? "Add here" : "Add a space",x,y+14,23,ink,true);
-    if (!app.replacing && !app.anchored) button({x+w-114,y-2,114,33},HouseIdeas,0,NoIcon,"House ideas",true);
-    label(app.replacing ? "Keep its size and position." : app.anchored ? "Pick a space for the marked spot." : "Click to add, or drag onto your plan.",x,y+48,14,muted,false,0,w);
+    bool adding=!app.replacing && !app.anchored && !app.dividing;
+    label(app.dividing ? "Split room" : app.replacing ? "Change type" : app.anchored ? "Add here" : "Add a space",x,y+14,23,ink,true);
+    if (adding) button({x+w-114,y-2,114,33},HouseIdeas,0,NoIcon,"House ideas",true);
+    label(app.dividing ? "Choose what goes in the shaded part." : app.replacing ? "Keep its size and position." : app.anchored ? "Pick a space for the marked spot." : "Click to add, or drag onto your plan.",x,y+48,14,muted,false,0,w);
     y+=78;
+    if (app.dividing) {
+        button({x,y,w,39},ChangeDivision,0,RotateIcon,"Turn the dividing wall",false,false,true);
+        y+=54;
+    }
     double occupied=0;
     for (int i=0;i<app.plan.count;++i) {
         const Space &s=app.plan.spaces[i];
         if (s.floor!=app.level) continue;
         occupied+=area(s.bounds);
     }
-    if (!app.replacing) {
+    if (adding) {
         const char *title[]={"Garden","Hall","Two","One-bed"};
         const char *detail[]={"+ parking","+ kitchen","bedrooms","home"};
         label("Quick layouts",x,y+4,14,ink,true);
@@ -317,7 +323,7 @@ static double spacePanel(double x, double y, double w) {
         target(r,QuickAdd,i);
     }
     y+=((kindCount+1)/2)*61+13;
-    if (app.replacing) return y;
+    if (!adding) return y;
     checkbox(x,y,w,app.drawing,"Draw a custom size",DrawSpace);
     y+=39;
     char value[60];
@@ -367,7 +373,8 @@ void drawPanel(double x, double y, double w, double h) {
     if (next) {
         line(x+22,bottomY,x+w-22,bottomY,edge);
         Action action=app.step==Land ? OpenSpaceTab : SpacesTab;
-        const char *name=app.step==Land ? "Set open space" : app.step==Margins ? (ideas ? "Place rooms myself" : "Edit rooms") : app.anchored || app.replacing ? "Cancel" : "Done";
+        const char *name=app.step==Land ? "Set open space" : app.step==Margins ? (ideas ? "Place rooms myself" : "Edit rooms") : app.anchored || app.replacing || app.dividing ? "Cancel" : "Done";
+        if (app.replacing || app.dividing) action=Dismiss;
         Rect r={x+21,bottomY+17,w-42,48};
         if (ideas) {
             button(r,HouseIdeas,0,HomeIcon,"See house ideas",false,true);
@@ -447,6 +454,20 @@ static void toolbar(double width, double height, double left) {
             card(arrange,12);
             button(inset(arrange,4),Arrange,0,PlotIcon,"Fit rooms",false,false,false,"Fit this floor together. Click again for another layout.");
         }
+    } else if (app.plan.count>0) {
+        Rect levels={left+12,92,128,42};
+        card(levels,12);
+        button(inset(levels,3),app.plan.floors>1 ? ChangeFloor : SpacesTab,
+               (app.level+1)%app.plan.floors,FloorIcon,levelName(app.level),false,false,false,
+               app.plan.floors>1 ? "View the next floor" : "Edit rooms");
+        Rect ideas={width-162,92,138,42};
+        card(ideas,12);
+        button(inset(ideas,3),HouseIdeas,0,HomeIcon,"House ideas");
+        char amount[32],message[120];
+        bool land=app.step==Land;
+        number(amount,sizeof(amount),(land ? app.plan.plot.area : buildableArea(app.plan.plot))*squareUnit(app.plan),1);
+        snprintf(message,sizeof(message),land ? "%s %s  ·  Drag an edge to reshape" : "%s %s for your home",amount,areaUnit());
+        label(message,midX(app.view.canvas)-10,113,14,pine,true,.5,app.view.canvas.w-330);
     } else {
         const char *hint=app.step==Land ? "Drag an edge. The area stays the same." : "Pull the edges in to leave space outside.";
         label(hint,midX(app.view.canvas),112,15,muted,true,.5,app.view.canvas.w-130);
@@ -697,6 +718,119 @@ static void exportMenu(double width) {
     }
 }
 
+static Rect nearPoint(Point p, double width, double height) {
+    Rect bounds=app.view.canvas;
+    double x=p.x+28+width<right(bounds)-18 ? p.x+28 : p.x-28-width;
+    return {limit(x,bounds.x+12,right(bounds)-width-12),limit(p.y-height*.5,bounds.y+81,bottom(bounds)-height-82),width,height};
+}
+
+static void hereMenu() {
+    const Kind ground[]={Garden,Parking,Hall,Stairs,Bedroom,Kitchen};
+    const Kind upper[]={Hall,Bedroom,Kitchen,Bath,Dining,Balcony};
+    const Kind *kinds=app.level ? upper : ground;
+    Point pos=screen(app.anchor);
+    Rect popup=nearPoint(pos,248,196);
+    Rect canvas=app.view.canvas;
+    double distance=fmin(8*app.view.scale+17,187);
+    if (pos.x>midX(canvas) && pos.x-canvas.x>popup.w+36)
+        popup.x=fmax(canvas.x+14,pos.x-popup.w-distance);
+    else if (right(canvas)-pos.x>popup.w+36)
+        popup.x=fmin(right(canvas)-popup.w-14,pos.x+distance);
+    Rect items[6];
+    for (int i=0;i<6;++i) {
+        Rect r={popup.x+10+(i%2)*117,popup.y+43+(i/2)*49,111,43};
+        items[i]=r;
+    }
+    Target over=hit(app.mouse);
+    Kind kind=over.action==QuickAdd ? (Kind)over.value : kindCount;
+    for (int i=0;i<6;++i) if (contains(items[i],app.mouse)) kind=kinds[i];
+    if (kind!=kindCount) {
+        Rect room=placeAt(app.plan,app.level,kind,app.anchor);
+        Rect g=screenRect(room);
+        if (room.w>=1-epsilon) {
+            fill(g,types[kind].fill);
+            if (app.furniture) drawContents(kind,g,app.view.scale,0);
+            dash(6,4);border(g,pine,2.5);dash();
+        }
+    }
+    card(popup,14);
+    target(popup,Dismiss);
+    label("Add here",popup.x+14,popup.y+22,15,ink,true);
+    button({right(popup)-38,popup.y+5,32,32},Dismiss,0,CloseIcon,nullptr);
+    for (int i=0;i<6;++i) {
+        Rect r=items[i];
+        Kind kind=kinds[i];
+        bool over=contains(r,app.mouse);
+        fill(r,over ? mint : paper,8);
+        border(r,over ? pine : edge,1.2,8);
+        Rect example={r.x+5,r.y+6,31,31};
+        fill(example,types[kind].fill,5);
+        drawContents(kind,example,kind==Parking ? 1.85 : 2.1,0);
+        label(types[kind].name,r.x+42,midY(r),12.5,over ? pine : ink,true,0,r.w-47);
+        target(r,AddHere,kind);
+    }
+}
+
+static void wallControls() {
+    Wall wall=app.wall.first ? app.wall : sharedWall(app.mouse);
+    if (!wall.first || !app.sharedWalls) return;
+    Point a=screen(wall.start),b=screen(wall.end);
+    line(a.x,a.y,b.x,b.y,pine,6,.86);
+    Point center={(a.x+b.x)/2,(a.y+b.y)/2};
+    circle(center.x,center.y,10,paper);
+    ring(center.x,center.y,10,pine,1.7);
+    if (wall.edge<4) {
+        line(center.x-3,center.y-4,center.x-3,center.y+4,pine,1.6);
+        line(center.x+3,center.y-4,center.x+3,center.y+4,pine,1.6);
+    } else {
+        line(center.x-4,center.y-3,center.x+4,center.y-3,pine,1.6);
+        line(center.x-4,center.y+3,center.x+4,center.y+3,pine,1.6);
+    }
+    if (!app.wall.first) return;
+    int first=findSpace(app.plan,wall.first),second=findSpace(app.plan,wall.second);
+    if (first<0 || second<0) return;
+    const Space &s=app.plan.spaces[first],&other=app.plan.spaces[second];
+    bool joined=canJoin(s,other);
+    bool connected=linked(app.plan,s.id,other.id);
+    Rect popup=nearPoint(center,216,joined ? 153 : 104);
+    card(popup,14);
+    target(popup,Dismiss);
+    char title[150];
+    snprintf(title,sizeof(title),"%s  /  %s",spaceName(s),spaceName(other));
+    label(title,popup.x+14,popup.y+23,14,ink,true,0,popup.w-56);
+    button({right(popup)-36,popup.y+6,30,30},Dismiss,0,CloseIcon,nullptr);
+    button({popup.x+11,popup.y+46,popup.w-22,42},ToggleDoor,0,LinkIcon,connected ? "Close doorway" : "Add doorway",false,true);
+    if (joined) button({popup.x+11,popup.y+97,popup.w-22,42},JoinRooms,0,PlotIcon,"Join into one room",false,false,true);
+}
+
+static void divisionPreview() {
+    int index=findSpace(app.plan,app.selected);
+    if (index<0) return;
+    Rect first=app.plan.spaces[index].bounds;
+    Rect second=screenRect(division(first,app.across));
+    Target t=hit(app.mouse);
+    bool over=t.action==QuickAdd;
+    if (over) {
+        Kind kind=(Kind)t.value;
+        fill(second,types[kind].fill);
+        if (app.furniture) drawContents(kind,second,app.view.scale,0);
+    }
+    fill(second,pine,0,.24);
+    dash(6,4);border(second,pine,2.5);dash();
+    double w=fmin(second.w-8,135);
+    if (w>32) {
+        fill({midX(second)-w/2,midY(second)-16,w,32},pine,8);
+        label(over ? types[t.value].name : "New space",midX(second),midY(second),13,paper,true,.5,w-8);
+    }
+}
+
+static void editOverlay() {
+    if (app.step!=Rooms || app.confirmation || app.menu || app.hand || app.drag!=NoDrag) return;
+    if (app.dividing) divisionPreview();
+    else if (app.anchored) hereMenu();
+    else if (!hit(app.mouse).action || app.wall.first) wallControls();
+}
+
 void render(int width, int height) {
     app.targetCount=0;
     double panel=width>=1230 ? 342 : 306;
@@ -709,6 +843,7 @@ void render(int width, int height) {
     if (app.menu==HouseIdeas) {houseIdeas(width,height,panel,left);return;}
     drawPanel(20,94,panel,height-116);
     toolbar(width,height,left);
+    editOverlay();
     if (app.menu==BrowsePlans) {plansMenu(width,height);return;}
     if (app.menu==Export) {exportMenu(width);return;}
     if (app.drag==NoDrag && !app.confirmation && app.hoverSince && now()-app.hoverSince>=450) {
@@ -723,6 +858,9 @@ void render(int width, int height) {
     }
     const char *message=app.messageUntil>now() ? app.message : nullptr;
     char instruction[128];
+    if (!message && app.drag==NoDrag && !app.wall.first && !app.anchored && app.sharedWalls &&
+        !hit(app.mouse).action && sharedWall(app.mouse).first)
+        message="Drag the wall to resize. Click for a doorway.";
     if (!message && app.linkSource) message="Select another space on this floor or a different floor. Esc cancels.";
     if (!message && app.swapSource) message="Click the space to swap with. Esc cancels.";
     if (!message && app.placing!=kindCount) {

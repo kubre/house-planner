@@ -306,56 +306,59 @@ static bool sameBounds(Rect a, Rect b) {
     return touches(a.x,b.x) && touches(a.y,b.y) && touches(a.w,b.w) && touches(a.h,b.h);
 }
 
-static Rect adjustWall(Rect old, Rect desired, Rect other) {
-    bool xOverlap=fmin(right(old),right(other))-fmax(old.x,other.x)>epsilon;
-    bool yOverlap=fmin(bottom(old),bottom(other))-fmax(old.y,other.y)>epsilon;
-    if (yOverlap && touches(other.x,right(old))) {
-        other.w=right(other)-right(desired);
-        other.x=right(desired);
-    } else if (yOverlap && touches(right(other),old.x)) other.w=desired.x-other.x;
-    if (xOverlap && touches(other.y,bottom(old))) {
-        other.h=bottom(other)-bottom(desired);
-        other.y=bottom(desired);
-    } else if (xOverlap && touches(bottom(other),old.y)) other.h=desired.y-other.y;
-    return other;
+static void shiftWall(const Plan &before, Rect *bounds, int index, bool vertical, double position, double target, bool share) {
+    if (touches(position,target)) return;
+    int queue[spaceLimit]={index};
+    int count=1;
+    bool adjusted[spaceLimit]={};
+    adjusted[index]=true;
+    for (int k=0;k<count;++k) {
+        const Space &s=before.spaces[queue[k]];
+        Rect r=s.bounds;
+        bool start=touches(vertical ? r.x : r.y,position);
+        Rect &changed=bounds[queue[k]];
+        if (vertical && start) {changed.w=right(changed)-target;changed.x=target;}
+        else if (vertical) changed.w=target-changed.x;
+        else if (start) {changed.h=bottom(changed)-target;changed.y=target;}
+        else changed.h=target-changed.y;
+        if (!share && s.kind!=Stairs) continue;
+        for (int j=0;j<before.count;++j) {
+            if (adjusted[j]) continue;
+            const Space &other=before.spaces[j];
+            Rect n=other.bounds;
+            if (s.floor==other.floor) {
+                if (!share) continue;
+                double opposite=vertical ? (start ? right(n) : n.x) : (start ? bottom(n) : n.y);
+                if (!touches(opposite,position)) continue;
+                double common=vertical ? fmin(bottom(r),bottom(n))-fmax(r.y,n.y) :
+                                         fmin(right(r),right(n))-fmax(r.x,n.x);
+                if (common<=epsilon) continue;
+            } else if (s.kind!=Stairs || other.kind!=Stairs || abs(s.floor-other.floor)!=1 ||
+                       !sameBounds(r,n) || !linked(before,s.id,other.id)) continue;
+            adjusted[j]=true;
+            queue[count++]=j;
+        }
+    }
 }
 
 bool editBounds(Plan &plan, const Plan &before, int index, Rect desired, bool shareWalls) {
-    if (!inside(before.plot,desired)) return false;
-    const Space &chosen=before.spaces[index];
-    int stairs[floorLimit]={};
-    stairs[chosen.floor]=chosen.id;
-    if (chosen.kind==Stairs) {
-        for (int direction=-1;direction<=1;direction+=2) {
-            for (int level=chosen.floor+direction;level>=0 && level<before.floors;level+=direction) {
-                for (int i=0;i<before.count;++i) {
-                    const Space &s=before.spaces[i];
-                    if (s.floor==level && s.kind==Stairs && sameBounds(s.bounds,chosen.bounds)
-                        && linked(before,s.id,stairs[level-direction])) { stairs[level]=s.id; break; }
-                }
-                if (!stairs[level]) break;
-            }
-        }
-    }
+    if (index<0 || index>=before.count || !inside(before.plot,desired)) return false;
     Rect next[spaceLimit];
-    int changed[spaceLimit],count=0;
+    for (int i=0;i<before.count;++i) next[i]=before.spaces[i].bounds;
+    Rect original=before.spaces[index].bounds;
+    if (!shareWalls && before.spaces[index].kind!=Stairs) next[index]=desired;
+    else {
+        shiftWall(before,next,index,true,original.x,desired.x,shareWalls);
+        shiftWall(before,next,index,true,right(original),right(desired),shareWalls);
+        shiftWall(before,next,index,false,original.y,desired.y,shareWalls);
+        shiftWall(before,next,index,false,bottom(original),bottom(desired),shareWalls);
+    }
     for (int i=0;i<before.count;++i) {
         const Space &s=before.spaces[i];
-        next[i]=s.bounds;
-        if (!stairs[s.floor]) continue;
-        if (stairs[s.floor]==s.id) next[i]=desired;
-        else if (shareWalls) {
-            next[i]=adjustWall(chosen.bounds,desired,s.bounds);
-            if (s.kind==Stairs && !sameBounds(next[i],s.bounds)) return false;
-        }
         if (sameBounds(next[i],s.bounds)) continue;
         if (!inside(before.plot,next[i])) return false;
-        changed[count++]=i;
-    }
-    for (int i=0;i<count;++i) {
-        int k=changed[i];
         for (int j=0;j<before.count;++j) {
-            if (k!=j && before.spaces[k].floor==before.spaces[j].floor && overlaps(next[k],next[j])) return false;
+            if (i!=j && s.floor==before.spaces[j].floor && overlaps(next[i],next[j])) return false;
         }
     }
     for (int i=0;i<before.count;++i) plan.spaces[i].bounds=next[i];
@@ -714,4 +717,59 @@ bool replaceLayout(Plan &plan, int floor, int idea) {
     if (furnish(plan,floor,idea)) return true;
     plan=before;
     return false;
+}
+
+bool canJoin(const Space &a, const Space &b) {
+    if (a.floor!=b.floor || a.kind==Stairs || b.kind==Stairs || sharedLength(a.bounds,b.bounds)<epsilon) return false;
+    Rect x=a.bounds,y=b.bounds;
+    return (touches(x.x,y.x) && touches(x.w,y.w)) || (touches(x.y,y.y) && touches(x.h,y.h));
+}
+
+bool joinSpaces(Plan &plan, int keep, int remove) {
+    int first=findSpace(plan,keep),second=findSpace(plan,remove);
+    if (first<0 || second<0 || !canJoin(plan.spaces[first],plan.spaces[second])) return false;
+    Rect a=plan.spaces[first].bounds,b=plan.spaces[second].bounds;
+    double x=fmin(a.x,b.x),y=fmin(a.y,b.y);
+    plan.spaces[first].bounds={x,y,fmax(right(a),right(b))-x,fmax(bottom(a),bottom(b))-y};
+    for (int i=0;i<plan.linkCount;++i) {
+        Link &link=plan.links[i];
+        if (link.a!=remove && link.b!=remove) continue;
+        int other=link.a==remove ? link.b : link.a;
+        if (other==keep || linked(plan,keep,other)) continue;
+        if (link.a==remove) link.a=keep;
+        else link.b=keep;
+    }
+    removeSpace(plan,remove);
+    return true;
+}
+
+Rect division(Rect &first, bool across) {
+    if (across) first.h*=.5;
+    else first.w*=.5;
+    Rect second=first;
+    if (across) second.y=bottom(first);
+    else second.x=right(first);
+    return second;
+}
+
+int divideSpace(Plan &plan, int index, bool across, Kind kind) {
+    if (index<0 || index>=plan.count || plan.count>=spaceLimit || plan.linkCount>=linkLimit) return 0;
+    Space &first=plan.spaces[index];
+    if (first.kind==Stairs) return 0;
+    Rect old=first.bounds;
+    Rect second=division(first.bounds,across);
+    int id=addSpace(plan,first.floor,kind,second);
+    if (!id) {first.bounds=old;return 0;}
+    for (int i=0;i<plan.linkCount;++i) {
+        Link &link=plan.links[i];
+        if (link.a!=first.id && link.b!=first.id) continue;
+        const Space &other=plan.spaces[findSpace(plan,link.a==first.id ? link.b : link.a)];
+        if (other.floor!=first.floor || sharedLength(first.bounds,other.bounds)>=2 ||
+            sharedLength(second,other.bounds)<2) continue;
+        if (link.a==first.id) link.a=id;
+        else link.b=id;
+    }
+    if (sharedLength(first.bounds,second)>=2) toggleLink(plan,first.id,id,true);
+    connectNearest(plan,id);
+    return id;
 }

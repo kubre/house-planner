@@ -25,6 +25,10 @@ static SDL_SystemCursor cursorType() {
     if (app.menu || app.confirmation || !contains(app.view.canvas,app.mouse)) return SDL_SYSTEM_CURSOR_DEFAULT;
     if (app.hand) return SDL_SYSTEM_CURSOR_MOVE;
     if (app.placing!=kindCount || app.linkSource || app.swapSource) return SDL_SYSTEM_CURSOR_CROSSHAIR;
+    if (app.sharedWalls) {
+        Wall wall=sharedWall(app.mouse);
+        if (wall.first) return wall.edge<4 ? SDL_SYSTEM_CURSOR_EW_RESIZE : SDL_SYSTEM_CURSOR_NS_RESIZE;
+    }
     int index=findSpace(app.plan,app.selected);
     if (index>=0) {
         int handle=app.drag==Resize ? app.handle : resizeHandle(screenRect(app.plan.spaces[index].bounds),app.mouse);
