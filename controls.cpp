@@ -1562,6 +1562,14 @@ static void roomAction(Action action,int value) {
         releaseFurniture(true);
         if (action==Cancel) return;
     }
+    if (action==ChooseInterior && !view.id) {
+        int index=findSpace(plan,value);
+        if (index<0 || plan.spaces[index].kind==Stairs) return;
+        level=plan.spaces[index].floor;
+        selected=value;
+        app.trialLand=app.ideaSwap=app.anchored=app.dividing=app.replacing=app.addingRoom=app.sitePanel=false;
+        action=FurnishRoom;
+    }
     if (action==FurnishRoom && !view.id) {
         int index=findSpace(plan,selected);
         if (index<0 || plan.spaces[index].kind==Stairs) return;
@@ -1619,22 +1627,28 @@ static void roomAction(Action action,int value) {
     }
     int index=findSpace(plan,view.id);
     if (index<0) {leaveRoom();return;}
-    if (action==NextRoom) {
-        for (int i=1;i<plan.spaces.count;++i) {
-            int j=(index+i*value+plan.spaces.count)%plan.spaces.count;
-            const Space &next=plan.spaces[j];
-            if (next.kind==Stairs || next.floor!=level) continue;
-            view.id=selected=next.id;
-            view.windowSide=-1;
-            if (view.category==StyleTab && enclosed(next.kind)) {
-                view.initialStyle=roomStyle(next.decor);
-                view.stylePictures=false;
-            } else view.category=ArrangementTab;
-            view.item=0;
-            view.catalogue=false;
-            roomCamera(next);
-            break;
+    if (action==NextRoom || action==ChooseInterior) {
+        int j=index;
+        if (action==ChooseInterior) j=findSpace(plan,value);
+        else {
+            for (int i=1;i<plan.spaces.count;++i) {
+                int candidate=(index+i*value+plan.spaces.count)%plan.spaces.count;
+                const Space &next=plan.spaces[candidate];
+                if (next.kind!=Stairs && next.floor==level) {j=candidate;break;}
+            }
         }
+        if (j<0 || j==index || plan.spaces[j].kind==Stairs) return;
+        const Space &next=plan.spaces[j];
+        view.id=selected=next.id;
+        level=next.floor;
+        view.windowSide=-1;
+        if (view.category==StyleTab && enclosed(next.kind)) {
+            view.initialStyle=roomStyle(next.decor);
+            view.stylePictures=false;
+        } else view.category=ArrangementTab;
+        view.item=0;
+        view.catalogue=false;
+        roomCamera(next);
         return;
     }
     Space &s=plan.spaces[index];
@@ -1897,9 +1911,9 @@ void execute(Action action, int value) {
         return;
     }
     if (app.walk.active) {walkCommand(action,value);return;}
-    if (app.room.id || action==FurnishRoom) {
+    if (app.room.id || action==FurnishRoom || action==ChooseInterior) {
         roomAction(action,value);
-        if (app.room.id && (action==FurnishRoom || action==NextRoom || action==ChooseConfiguration ||
+        if (app.room.id && (action==FurnishRoom || action==ChooseInterior || action==NextRoom || action==ChooseConfiguration ||
             action==ChooseToilet || action==ResetFittings || action==Undo || action==Redo || action==ClearDoorway || action==EnlargeRoom ||
             action==Rotate || action==PlaceFurniture || action==TurnFurniture || action==CopyFurniture ||
             action==RemoveFurniture || action==ClearFurniture)) {

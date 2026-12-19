@@ -698,6 +698,11 @@ static void drawPhoneWorkspace(double width,double height) {
             bool street=app.modelView==StreetView;
             tile({right(view)-127,view.y+7,119,41},ShowStreet,0,street ? "Orbit view" : "Street view",false,street ? CubeIcon : RoadIcon);
         }
+        if (design().spaces.count) {
+            bool outside=exteriorView(app.modelView);
+            double w=outside ? fmin(119,view.w-238) : 119;
+            tile({right(view)-(outside ? 133 : 8)-w,view.y+7,w,41},BrowseFloors,ChooseInterior,"Interiors",false,w>=101 ? SpacesIcon : NoIcon);
+        }
     } else {
         drawPlan();
         if (app.anchored) {

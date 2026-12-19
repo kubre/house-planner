@@ -840,6 +840,8 @@ static void cameraControls(double width, double height, double left, bool previe
         bool street=app.modelView==StreetView;
         button({left+12,54,129,30},ShowStreet,0,street ? CubeIcon : RoadIcon,street ? "Orbit view" : "Street view",false,false,true);
     }
+    if (walkPlan().spaces.count)
+        button({width-324,54,109,30},BrowseFloors,ChooseInterior,SpacesIcon,"Interiors",false,false,true,"Choose a room to furnish in 3D");
     lightButton({width-208,54,91,30});
     if (walkPlan().spaces.count) button({width-110,54,101,30},EnterWalk,0,EyeIcon,app.modelView==StreetView ? "Walk in" : "Walk",false,true);
     double y=height-70;
@@ -1364,7 +1366,7 @@ static void changeSuggestions() {
 
 static void floorTabs(double width, double left) {
     const Plan &home=displayedHome();
-    double slot=fmin(171,(width-left-(app.model ? 122 : 260))/home.floors);
+    double slot=fmin(171,(width-left-(app.model ? 333 : 260))/home.floors);
     Rect levels={left+4,46,slot*home.floors,47};
     fill({left,46,width-left,47},paper);
     line(left,92.5,width,92.5,edge);

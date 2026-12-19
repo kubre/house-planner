@@ -789,6 +789,15 @@ static void roomPanel(Rect panel,const Space &s,bool compact) {
     }
 }
 
+static void roomTitle(Rect r,const Space &s) {
+    const char *title=spaceName(s);
+    r.w=fmin(r.w,textWidth(title,15,true)+55);
+    fill(r,contains(r,app.mouse) ? 0x425a69 : 0x344653,3);
+    label(title,r.x+12,midY(r),15,paper,true,0,r.w-39);
+    icon(ChevronIcon,right(r)-17,midY(r),highlight,16);
+    target(r,BrowseFloors,ChooseInterior,"Choose another room");
+}
+
 void drawRoomEditor(double width,double height) {
     const Plan &plan=walkPlan();
     int index=findSpace(plan,app.room.id);
@@ -812,10 +821,10 @@ void drawRoomEditor(double width,double height) {
     else drawModel(plan,s.floor,FloorCutaway);
     if (app.touch) {
         fill({side,0,rightWidth,header},graphite);
-        label(spaceName(s),side+13,header*.5,16,paper,true,0,rightWidth-200);
+        roomTitle({side+4,3,rightWidth-187,header-6},s);
     } else {
         commandBar(width,"Interiors");
-        label(spaceName(s),side+17,23,15,paper,true,0,rightWidth-413);
+        roomTitle({side+5,5,rightWidth-213,36},s);
     }
     commandButton({width-177,3,42,header-6},canUndo() ? Undo : None,UndoIcon,nullptr);
     commandButton({width-134,3,42,header-6},canRedo() ? Redo : None,RedoIcon,nullptr);

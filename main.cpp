@@ -207,6 +207,11 @@ static void keyboard(SDL_KeyboardEvent event) {
         else cancelEdit();
         return;
     }
+    if (app.model && code==SDLK_I && !command && !app.field && app.drag==NoDrag &&
+        (!app.menu || app.menu==HouseIdeas) && walkPlan().spaces.count) {
+        execute(BrowseFloors,ChooseInterior);
+        return;
+    }
     if (app.menu==HouseIdeas && !app.field && app.drag==NoDrag) {
         if (command && code==SDLK_Z) execute(event.mod & SDL_KMOD_SHIFT ? Redo : Undo);
         else if (command && code==SDLK_Y) execute(Redo);

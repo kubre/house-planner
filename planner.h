@@ -31,7 +31,8 @@ enum Action {
     ChooseFront, ChooseWorktop, ChooseTile, ChooseMetal, ChooseBasin, ChooseMirror, ChooseCooktop, ChooseSinkSide, ResetFittings,
     Measure, InspectSize, MeasureDistance, SnapMeasure, FocusMeasure, CloseMeasure,
     RoomInside, EditWalkRoom, EditWindows, WindowSide, ChooseWindow, ChooseCover, WindowPosition, WindowWidth,
-    DoorPosition, DoorWidth, DoorForm, DoorHandle, ChooseRoomStyle, MatchRoomStyle, RestoreRoomStyle
+    DoorPosition, DoorWidth, DoorForm, DoorHandle, ChooseRoomStyle, MatchRoomStyle, RestoreRoomStyle,
+    ChooseInterior, InteriorFloor
 };
 
 enum Step { Land, Rooms, Margins };
@@ -199,7 +200,7 @@ struct Editor {
     RoomEditor room;
     RulerView ruler;
     Action floorPicker;
-    int floorPage;
+    int floorPage,interiorFloor;
 };
 
 extern Editor app;
