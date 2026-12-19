@@ -812,6 +812,13 @@ static void houseIdeas(double width, double height, double panel, double left) {
         return;
     }
     button({width-138,height-68,114,43},ShowModel,0,CubeIcon,"3D view",false,false,true);
+    if (!app.ideaSelected || width-left>785) {
+        Rect zoom={left+14,height-70,136,46};
+        card(zoom,12);
+        button({zoom.x+4,zoom.y+5,40,36},ZoomOut,0,MinusIcon,nullptr);
+        button({zoom.x+47,zoom.y+5,40,36},ZoomIn,0,AddIcon,nullptr);
+        button({zoom.x+90,zoom.y+5,40,36},Fit,0,FitIcon,nullptr);
+    }
     if (app.drag==NoDrag && !hit(app.mouse).action) wallControls();
     if (app.ideaSelected) {trialControls(width,height);return;}
     double y=height-44;
@@ -829,8 +836,8 @@ static void houseIdeas(double width, double height, double panel, double left) {
         char summary[110],amount[36];
         number(amount,sizeof(amount),occupied*squareUnit(proposedHome),1);
         snprintf(summary,sizeof(summary),"%d spaces    ·    %s %s on this floor",spaces,amount,areaUnit());
-        label(summary,center,y-9,15,ink,true,.5,width-left-14);
-        label("Click a room. Drag a wall or swap rooms.",center,y+14,13,muted,false,.5,width-left-295);
+        label(summary,center,y-9,15,ink,true,.5,width-left-313);
+        label("Click a room. Drag a wall or swap rooms.",center,y+14,13,muted,false,.5,width-left-313);
     }
 }
 

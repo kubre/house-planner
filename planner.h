@@ -92,6 +92,8 @@ struct Editor {
     HomeOptions options;
     int ideaLevel, ideaSelected, alternativeCount;
     bool ideaValid, ideaSwap;
+    double ideaZoom;
+    Point ideaOffset;
     double azimuth,elevation,modelZoom;
     Point modelOffset,initialAngle;
     bool showAll;

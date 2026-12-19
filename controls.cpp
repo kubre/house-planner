@@ -354,20 +354,15 @@ bool finishField() {
 }
 
 void zoomAt(Point p, double factor) {
-    if (app.model) {
-        double zoom=limit(app.modelZoom*factor,.45,4);
-        double ratio=zoom/app.modelZoom;
-        app.modelOffset.x+=(p.x-midX(app.view.canvas)-app.modelOffset.x)*(1-ratio);
-        app.modelOffset.y+=(p.y-midY(app.view.canvas)-app.modelOffset.y)*(1-ratio);
-        app.modelZoom=zoom;
-        app.dirty=true;
-        return;
-    }
-    double zoom = limit(app.zoom*factor,.35,8.);
-    double ratio = zoom/app.zoom;
-    app.offset.x += (p.x-midX(app.view.canvas)-app.offset.x)*(1-ratio);
-    app.offset.y += (p.y-midY(app.view.canvas)-app.offset.y)*(1-ratio);
-    app.zoom = zoom;
+    if (!(factor>0)) return;
+    bool preview=app.menu==HouseIdeas;
+    double &current=app.model ? app.modelZoom : preview ? app.ideaZoom : app.zoom;
+    Point &offset=app.model ? app.modelOffset : preview ? app.ideaOffset : app.offset;
+    double zoom=app.model ? limit(current*factor,.45,4) : limit(current*factor,.35,8);
+    double ratio=zoom/current;
+    offset.x+=(p.x-midX(app.view.canvas)-offset.x)*(1-ratio);
+    offset.y+=(p.y-midY(app.view.canvas)-offset.y+(app.model ? 0 : 2))*(1-ratio);
+    current=zoom;
     app.dirty = true;
 }
 
@@ -468,6 +463,7 @@ static void suggest(Action action, int value) {
         if (action==StartHome) o={(GroundUse)value,1,false,false,false,false};
         else if (app.plan.mode!=Manual) o=app.plan.requirements;
         app.menu=HouseIdeas;
+        app.ideaZoom=1;app.ideaOffset={};
         drafts.start=drafts.undo=drafts.redo=0;
     } else {
         if (app.ideaValid && ((action==GroundChoice && value==o.ground) ||
@@ -484,6 +480,7 @@ static void suggest(Action action, int value) {
             if (!app.ideaValid) {
                 app.ideaValid=true;
                 app.ideaLevel=0;
+                app.ideaZoom=1;app.ideaOffset={};
                 prepareLayouts();
             }
             if (app.ideaLevel>=proposedHome.floors) app.ideaLevel=proposedHome.floors-1;
@@ -561,6 +558,11 @@ static void previewAction(Action action, int value) {
         return;
     }
     if (!app.ideaValid) return;
+    if (action==Fit) {app.ideaZoom=1;app.ideaOffset={};return;}
+    if (action==ZoomIn || action==ZoomOut) {
+        zoomAt({midX(app.view.canvas),midY(app.view.canvas)},action==ZoomIn ? 1.2 : 1./1.2);
+        return;
+    }
     if (action==PreviewFloor && value>=0 && value<proposedHome.floors) {
         app.ideaLevel=value;
         app.ideaSelected=0;app.ideaSwap=false;
@@ -1061,16 +1063,21 @@ void press(Point p, int button) {
         return;
     }
     if (app.menu==HouseIdeas) {
-        if (!app.ideaValid || !contains(app.view.canvas,p) || button!=1) return;
+        if (!app.ideaValid || !contains(app.view.canvas,p)) return;
+        app.start=p;app.initialView=app.view;app.moved=app.blocked=false;
         int id=spaceAt(p);
+        if (button!=1 || !id) {
+            app.initialOffset=app.ideaOffset;
+            app.drag=Pan;
+            return;
+        }
         if (app.ideaSwap && id) {execute(PickSpace,id);return;}
         app.messageUntil=0;
         app.wall=sharedWall(p);
         app.ideaSelected=app.wall.first ? app.wall.first : id;
         app.ideaSwap=false;
         if (!app.ideaSelected) return;
-        app.start=p;app.initialView=app.view;
-        app.before=proposedHome;app.moved=app.blocked=false;
+        app.before=proposedHome;
         app.dropTarget=0;
         app.handle=app.wall.edge;
         app.drag=app.wall.first ? Resize : Move;
@@ -1148,7 +1155,8 @@ void move(Point p) {
     }
     if (app.drag==Pan || app.drag==PickOnLand) {
         app.anchored=false;
-        app.offset={app.initialOffset.x+dx,app.initialOffset.y+dy};
+        Point &offset=app.menu==HouseIdeas ? app.ideaOffset : app.offset;
+        offset={app.initialOffset.x+dx,app.initialOffset.y+dy};
         return;
     }
     dx/=app.initialView.scale;
@@ -1273,7 +1281,12 @@ void release(Point p) {
             int index=findSpace(source,id);
             if (index>=0) {
                 int level=source.spaces[index].floor;
-                if (app.menu==HouseIdeas) execute(PreviewFloor,level);
+                if (app.menu==HouseIdeas) {
+                    execute(ShowPlan);
+                    execute(PreviewFloor,level);
+                    app.ideaSelected=id;
+                    execute(Fit);
+                }
                 else {
                     execute(ShowPlan);
                     execute(ChangeFloor,level);
@@ -1288,6 +1301,7 @@ void release(Point p) {
     if (app.menu==HouseIdeas) {
         if (app.drag==Move && app.dropTarget) execute(PickSpace,app.dropTarget);
         else if (app.drag==Resize && app.moved) saveTrialEdit(app.before);
+        else if (app.drag==Pan && !app.moved) execute(CloseSelection);
         app.dropTarget=0;app.wall={};app.drag=NoDrag;
         app.blocked=false;app.dirty=true;
         return;

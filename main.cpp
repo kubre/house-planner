@@ -56,6 +56,12 @@ static SDL_SystemCursor cursorType() {
     return SDL_SYSTEM_CURSOR_DEFAULT;
 }
 
+static void updateCursor() {
+    SDL_SystemCursor shape=cursorType();
+    if (!cursors[shape]) cursors[shape]=SDL_CreateSystemCursor(shape);
+    if (cursors[shape] && SDL_GetCursor()!=cursors[shape]) SDL_SetCursor(cursors[shape]);
+}
+
 unsigned long long now() { return SDL_GetTicks(); }
 
 static void signalReceived(int value) {
@@ -89,9 +95,7 @@ static void frame() {
     pen=cairo_create(surface);
     cairo_scale(pen,(double)w/width,(double)h/height);
     render(width,height);
-    SDL_SystemCursor shape=cursorType();
-    if (!cursors[shape]) cursors[shape]=SDL_CreateSystemCursor(shape);
-    if (cursors[shape] && SDL_GetCursor()!=cursors[shape]) SDL_SetCursor(cursors[shape]);
+    updateCursor();
     cairo_destroy(pen);
     cairo_surface_flush(surface);
     SDL_UpdateTexture(texture,nullptr,cairo_image_surface_get_data(surface),cairo_image_surface_get_stride(surface));
@@ -153,6 +157,9 @@ static void keyboard(SDL_KeyboardEvent event) {
         else if (command && code==SDLK_Y) execute(Redo);
         else if (code==SDLK_M && app.ideaValid) execute(app.model ? ShowPlan : ShowModel);
         else if (code==SDLK_R && app.ideaSelected && !command) execute(Rotate);
+        else if (code==SDLK_F || code==SDLK_0) execute(Fit);
+        else if (code==SDLK_EQUALS || code==SDLK_PLUS) execute(ZoomIn);
+        else if (code==SDLK_MINUS) execute(ZoomOut);
         return;
     }
     if (app.menu) return;
@@ -216,12 +223,19 @@ static void handle(const SDL_Event &e) {
             app.dirty=true;break;
         case SDL_EVENT_MOUSE_BUTTON_DOWN: press({e.button.x,e.button.y},e.button.button);break;
         case SDL_EVENT_MOUSE_BUTTON_UP: release({e.button.x,e.button.y});break;
-        case SDL_EVENT_MOUSE_MOTION: move({e.motion.x,e.motion.y});break;
+        case SDL_EVENT_MOUSE_MOTION:
+            move({e.motion.x,e.motion.y});
+            if (app.model && !app.dirty) updateCursor();
+            break;
+        case SDL_EVENT_PINCH_UPDATE:
+            if (app.drag==NoDrag && !app.confirmation && (!app.menu || (app.menu==HouseIdeas && app.ideaValid)) &&
+                contains(app.view.canvas,app.mouse)) zoomAt(app.mouse,e.pinch.scale);
+            break;
         case SDL_EVENT_MOUSE_WHEEL: {
-            if (app.drag!=NoDrag || (app.menu && !(app.menu==HouseIdeas && app.model)) || app.confirmation) break;
+            if (app.drag!=NoDrag || (app.menu && !(app.menu==HouseIdeas && app.ideaValid)) || app.confirmation) break;
             Point p={e.wheel.mouse_x,e.wheel.mouse_y};
             if (contains(app.view.canvas,p)) zoomAt(p,exp(e.wheel.y*.09));
-            else if (p.x<app.view.canvas.x) {
+            else if (p.x<app.view.canvas.x && !app.menu && !app.model) {
                 app.scroll=limit(app.scroll-e.wheel.y*38,0,app.panelScrollLimit);
                 app.dirty=true;
             }

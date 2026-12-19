@@ -306,7 +306,7 @@ void drawPlan() {
     cairo_save(pen);
     clip(r);
     fill(r,app.exporting ? paper : canvas);
-    Point offset=app.exporting || preview ? Point{} : app.offset;
+    Point offset=app.exporting ? Point{} : preview ? app.ideaOffset : app.offset;
     if (app.grid && !app.exporting) {
         for (double x=r.x+fmod(offset.x,20);x<right(r);x+=20)
             for (double y=r.y+fmod(offset.y,20);y<bottom(r);y+=20)
@@ -315,7 +315,8 @@ void drawPlan() {
     }
     bool showRooms=app.step==Rooms || preview;
     double reserveY=app.exporting ? 355 : showRooms ? 248 : 275;
-    double scale=fmin((r.w-(showRooms ? 180 : 218))/plan.plot.width,(r.h-reserveY)/depth(plan.plot))*(app.exporting || preview ? 1 : app.zoom);
+    double scale=fmin((r.w-(showRooms ? 180 : 218))/plan.plot.width,(r.h-reserveY)/depth(plan.plot))*
+                 (app.exporting ? 1 : preview ? app.ideaZoom : app.zoom);
     if (app.drag==PlotWidth || app.drag==PlotDepth || app.drag==ChangeNotch) scale=app.initialView.scale;
     app.view.scale=scale;
     app.view.origin={midX(r)+offset.x-plan.plot.width*scale*.5,midY(r)+offset.y-depth(plan.plot)*scale*.5-2};
