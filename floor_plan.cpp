@@ -217,6 +217,13 @@ void drawFloorContents(const Plan &plan, int level, bool preview) {
             }
         }
     }
+    if (!app.exporting && (!preview || app.menu==HouseIdeas)) {
+        int id=preview ? app.ideaSelected : app.selected;
+        for (int i=0;i<count;++i) {
+            const Space &s=plan.spaces[visible[i]];
+            if (s.id==id || s.id==app.linkSource) border(screenRect(s.bounds),pine,3.3);
+        }
+    }
     for (int i=0;i<plan.linkCount;++i) {
         Link l=plan.links[i];
         const Space &a=plan.spaces[findSpace(plan,l.a)], &b=plan.spaces[findSpace(plan,l.b)];
@@ -245,7 +252,6 @@ void drawFloorContents(const Plan &plan, int level, bool preview) {
             continue;
         }
         if (s.id==(preview ? app.ideaSelected : app.selected) || s.id==app.linkSource) {
-            border(r,pine,3.3);
             if (!preview && !app.linkSource && !app.swapSource) {
                 for (int j=0;j<9;++j) {
                     if (j==4 || (r.w<38 && j%3==1) || (r.h<38 && j/3==1)) continue;
@@ -351,10 +357,11 @@ void drawPlan() {
     int level=preview ? app.ideaLevel : app.level;
     drawPlot(bounds,plan,level);
     if (app.floorSample.action && app.sampleFits && !app.exporting) {
-        drawFloorContents(proposedHome,level,true);
-        int index=findSpace(proposedHome,app.sampleSpace);
+        const Plan &sample=preview ? app.before : proposedHome;
+        drawFloorContents(sample,level,true);
+        int index=findSpace(sample,app.sampleSpace);
         if (index>=0) {
-            Rect room=screenRect(proposedHome.spaces[index].bounds);
+            Rect room=screenRect(sample.spaces[index].bounds);
             if (fmin(room.w,room.h)>23) room=inset(room,6);
             border(room,paper,3.5);
             dash(7,4);border(room,pine,2.3);dash();

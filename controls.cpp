@@ -602,28 +602,30 @@ static void prepareLayouts() {
 }
 
 static void showTrialFloor(int level) {
+    app.wall={};
     bool differentLayouts=(!level)!=(!app.ideaLevel) && proposedHome.mode==Manual;
     app.ideaLevel=level;
     app.ideaSelected=0;app.ideaSwap=false;
     if (differentLayouts) prepareLayouts();
 }
 
-static bool currentRequirements(const Plan &plan, HomeOptions &options) {
-    int bedrooms=0;
+static bool currentRequirements(const Plan &plan, HomeOptions &options, bool starting=true) {
+    int bedrooms=0,rooms=0;
     bool included[kindCount]={},garden=false,parking=false;
     for (int i=0;i<plan.count;++i) {
         const Space &room=plan.spaces[i];
         included[room.kind]=true;
+        if (room.kind!=Parking && room.kind!=Garden && room.kind!=Passage && room.kind!=Stairs) ++rooms;
         if (room.kind==Bedroom) ++bedrooms;
         if (!room.floor && room.kind==Garden) garden=true;
         if (!room.floor && room.kind==Parking) parking=true;
     }
-    bool complete=included[Hall] && included[Kitchen] && included[Bath];
+    bool keepRooms=rooms>=2;
     GroundUse ground=garden ? (parking ? GardenAndParking : GardenOnly) : parking ? ParkingOnly : LivingRooms;
-    int requested=bedrooms==0 && !complete ? 1 : bedrooms;
+    int requested=starting && bedrooms==0 && !keepRooms ? 1 : bedrooms;
     options={ground,requested>4 ? 4 : requested,
              included[Dining],included[Office],included[Balcony],plan.requirements.mirrored,plan.requirements.variant};
-    return complete && bedrooms<=4;
+    return keepRooms && bedrooms<=4;
 }
 
 static void suggest(Action action, int value) {
@@ -748,15 +750,62 @@ static void rotateContents(Space &space) {
     space.turns=furnitureTurns(space.kind,space.bounds,(old+1)%4);
 }
 
-static void saveTrialEdit(const Plan &before) {
+static void saveTrialEdit(const Plan &before, bool changedTypes=false) {
     if (!memcmp(&before,&proposedHome,sizeof(Plan))) return;
     remember(drafts,before);
     proposedHome.mode=Manual;
+    if (changedTypes) {
+        currentRequirements(proposedHome,app.options,false);
+        proposedHome.requirements=app.options;
+    }
     updateConnections(proposedHome);
     prepareLayouts();
+    PlanReview review;
+    inspectPlan(proposedHome,review);
+    if (!review.count) return;
+    const Concern &issue=review.concerns[0];
+    if (issue.problem==NoDoor) {
+        char text[170];
+        snprintf(text,sizeof(text),"%s needs a way in. Click a wall to add a doorway.",spaceName(proposedHome.spaces[issue.index]));
+        notify(text,true);
+    } else if (issue.problem==NoEntrance) notify("Keep a clear way from the road to the hall or stairs.",true);
+    else if (issue.problem==NoDriveway) notify("Leave a clear way from parking to the road.",true);
+    else if (issue.problem==SmallSpace) notify("Some furniture no longer fits. Try moving a wall.",true);
+    else notify("Check the stairs between floors.",true);
 }
 
-static void previewAction(Action action, int value) {
+static bool editWall(Plan &plan, Action action, Wall wall) {
+    int first=findSpace(plan,wall.first),second=findSpace(plan,wall.second);
+    if (first<0 || second<0) return false;
+    if (action==JoinRooms) return joinSpaces(plan,wall.first,wall.second);
+    bool exists=linked(plan,wall.first,wall.second);
+    if (!exists && !opening(plan.spaces[first],plan.spaces[second]).width) {
+        notify("This shared wall is too short for an opening.",true);return false;
+    }
+    if (!toggleLink(plan,wall.first,wall.second,true)) {
+        notify("The plan has reached its connection limit.",true);return false;
+    }
+    notify(exists ? "Doorway closed." : "Doorway added.");
+    return true;
+}
+
+static int tryRoomType(Plan &plan, Kind kind) {
+    int index=findSpace(plan,app.ideaSelected);
+    if (index<0 || plan.spaces[index].kind==Stairs || kind==Stairs || kind>=kindCount) return 0;
+    if (app.dividing) return divideSpace(plan,index,app.across,kind);
+    Space &room=plan.spaces[index];
+    if (room.kind!=kind) {
+        room.kind=kind;
+        room.name[0]=0;
+        room.turns=furnitureTurns(kind,room.bounds,0);
+    }
+    return room.id;
+}
+
+static void previewAction(Action action, int value, bool sampled) {
+    Wall wall=app.wall;
+    app.wall={};
+    if (action==Dismiss) return;
     if (action==Cancel) {cancelEdit();return;}
     if (action==OpenSpaceTab || action==SpacesTab) {cancelEdit();execute(action);return;}
     if (action==Undo || action==Redo) {
@@ -769,6 +818,14 @@ static void previewAction(Action action, int value) {
         return;
     }
     if (!app.ideaValid) return;
+    if (action==ToggleDoor || action==JoinRooms) {
+        Plan before=proposedHome;
+        if (editWall(proposedHome,action,wall)) {
+            app.ideaSelected=wall.first;
+            saveTrialEdit(before,action==JoinRooms);
+        }
+        return;
+    }
     if (action==Fit) {app.ideaZoom=1;app.ideaOffset={};return;}
     if (action==ZoomIn || action==ZoomOut) {
         zoomAt({midX(app.view.canvas),midY(app.view.canvas)},action==ZoomIn ? 1.2 : 1./1.2);
@@ -796,6 +853,25 @@ static void previewAction(Action action, int value) {
     if (index<0) return;
     if (action==CloseSelection) {app.ideaSelected=0;app.ideaSwap=false;return;}
     if (action==Swap) {app.ideaSwap=!app.ideaSwap;return;}
+    if (action==ChangeKind || action==SplitRoom || action==ChangeDivision) {
+        const Space &s=proposedHome.spaces[index];
+        if (s.kind==Stairs) return;
+        app.ideaSwap=false;
+        app.replacing=action==ChangeKind;
+        app.dividing=!app.replacing;
+        app.across=action==ChangeDivision ? !app.across : s.bounds.h>s.bounds.w;
+        return;
+    }
+    if (action==ChooseRoomType) {
+        Plan before=proposedHome;
+        int id=sampled ? app.sampleSpace : tryRoomType(proposedHome,(Kind)value);
+        if (!id) {notify("Too little space to divide this way. Try turning the wall.",true);return;}
+        if (sampled) proposedHome=app.before;
+        app.ideaSelected=id;
+        app.replacing=app.dividing=false;
+        saveTrialEdit(before,true);
+        return;
+    }
     if (action!=Rotate && action!=ChangeSize && action!=PickSpace) return;
     Space &s=proposedHome.spaces[index];
     Plan before=proposedHome;
@@ -899,9 +975,12 @@ void execute(Action action, int value) {
     app.dirty = true;
     app.messageUntil = 0;
     if (app.field && !finishField()) return;
+    if (app.menu==HouseIdeas && action!=ChooseRoomType && action!=ChangeDivision &&
+        action!=ZoomIn && action!=ZoomOut && action!=Fit) app.replacing=app.dividing=false;
     if (action==CheckPlan || app.menu==CheckPlan) {reviewAction(action,value);return;}
     if (action==ShowPlan || action==ShowModel) {
         if (!app.menu) cancelEdit();
+        app.wall={};
         app.model=action==ShowModel;
         app.hand=false;app.scroll=0;
         if (app.model) setModelView(FloorCutaway);
@@ -952,7 +1031,7 @@ void execute(Action action, int value) {
         return;
     }
     if (app.menu==HouseIdeas) {
-        previewAction(action,value);
+        previewAction(action,value,sampled);
         return;
     }
     int index = findSpace(plan,app.selected);
@@ -1066,19 +1145,8 @@ void execute(Action action, int value) {
         case ToggleDoor: case JoinRooms: {
             Wall wall=app.wall;
             app.wall={};
-            int first=findSpace(plan,wall.first),second=findSpace(plan,wall.second);
-            if (first<0 || second<0) return;
-            if (action==ToggleDoor) {
-                bool exists=linked(plan,wall.first,wall.second);
-                if (!exists && !opening(plan.spaces[first],plan.spaces[second]).width) {
-                    notify("This shared wall is too short for an opening.",true);return;
-                }
-                if (!toggleLink(plan,wall.first,wall.second,true)) {
-                    notify("The plan has reached its connection limit.",true);return;
-                }
-                notify(exists ? "Doorway closed." : "Doorway added.");
-            } else {
-                if (!joinSpaces(plan,wall.first,wall.second)) return;
+            if (!editWall(plan,action,wall)) return;
+            if (action==JoinRooms) {
                 app.selected=wall.first;app.scroll=0;
             }
             break;
@@ -1442,6 +1510,8 @@ void press(Point p, int button) {
     }
     if (app.menu==HouseIdeas) {
         if (!app.ideaValid || !contains(app.view.canvas,p)) return;
+        app.wall={};
+        app.dividing=app.replacing=false;
         app.start=p;app.initialView=app.view;app.moved=app.blocked=false;
         int id=spaceAt(p);
         if (button!=1 || !id) {
@@ -1514,6 +1584,15 @@ void press(Point p, int button) {
 void move(Point p) {
     if (app.lastControl.w && !contains(app.lastControl,p)) app.lastControl={};
     if (app.floorSample.action && !contains(app.floorSample.r,p)) app.floorSample={};
+    if (app.menu==HouseIdeas && (app.dividing || app.replacing) && app.drag==NoDrag && !app.floorSample.action) {
+        Target t=hit(p);
+        if (t.action==ChooseRoomType) {
+            app.before=proposedHome;
+            app.floorSample=t;
+            app.sampleSpace=tryRoomType(app.before,(Kind)t.value);
+            app.sampleFits=app.sampleSpace!=0;
+        }
+    }
     if (showGroundChoices() && !app.menu && !app.field && !app.confirmation && app.drag==NoDrag) {
         Target choice=hit(p);
         int sample=choice.action==StartHome ? choice.value : -1;
@@ -1696,7 +1775,8 @@ void release(Point p) {
         if (app.drag==Move && app.dropTarget) execute(PickSpace,app.dropTarget);
         else if (app.drag==Resize && app.moved) saveTrialEdit(app.before);
         else if (app.drag==Pan && !app.moved) execute(CloseSelection);
-        app.dropTarget=0;app.wall={};app.drag=NoDrag;
+        if (app.moved) app.wall={};
+        app.dropTarget=0;app.drag=NoDrag;
         app.blocked=false;app.dirty=true;
         return;
     }

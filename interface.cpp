@@ -220,6 +220,19 @@ static double marginPanel(double x, double y, double w) {
     return y+35;
 }
 
+static void roomTile(Rect r, Kind kind, Action action, bool active) {
+    bool hover=contains(r,app.mouse);
+    fill(r,active ? mint : hover ? 0xf1f6f0 : paper,10);
+    border(r,active || hover ? pine : edge,active ? 1.6 : 1,10);
+    double side=fmin(40,r.h-12);
+    Rect thumb={r.x+7,midY(r)-side*.5,side,side};
+    fill(thumb,types[kind].fill,7);
+    double scale=side/fmax(types[kind].width,types[kind].depth);
+    cairo_save(pen);clip(thumb,7);drawContents(kind,thumb,scale,0);cairo_restore(pen);
+    label(types[kind].name,right(thumb)+8,midY(r),13.5,active ? pine : ink,true,0,r.w-side-21);
+    target(r,action,kind);
+}
+
 static double spacePanel(double x, double y, double w) {
     int index=findSpace(app.plan,app.selected);
     double half=(w-12)/2;
@@ -334,15 +347,7 @@ static double spacePanel(double x, double y, double w) {
     }
     for (int i=0;i<kindCount;++i) {
         Rect r={x+(i%2)*(half+12),y+(i/2)*61,half,52};
-        bool active=app.placing==i;
-        fill(r,active ? mint : contains(r,app.mouse) ? 0xf1f6f0 : paper,10);
-        border(r,active || contains(r,app.mouse) ? pine : edge,active ? 1.6 : 1,10);
-        Rect thumb={r.x+7,r.y+8,36,36};
-        fill(thumb,types[i].fill,7);
-        double scale=thumb.w/fmax(types[i].width,types[i].depth);
-        cairo_save(pen);clip(thumb,7);drawContents((Kind)i,thumb,scale,0);cairo_restore(pen);
-        label(types[i].name,r.x+51,midY(r),13.5,active ? pine : ink,true,0,half-57);
-        target(r,QuickAdd,i);
+        roomTile(r,(Kind)i,QuickAdd,app.placing==i);
     }
     y+=((kindCount+1)/2)*61+13;
     if (!adding) return y;
@@ -765,7 +770,8 @@ static void ideaControls(Rect r) {
     }
     y+=compact ? 55 : 64;
     if (r.h>=570) {
-        label("Hall, kitchen and bath included.",x,y,13,muted,false,0,w);
+        label(app.ideaValid && proposedHome.mode==Manual ? "A new layout may move your rooms." :
+              "Hall, kitchen and bath included.",x,y,13,muted,false,0,w);
         y+=compact ? 39 : 46;
     } else y+=11;
     if (!app.ideaValid) return;
@@ -790,18 +796,54 @@ static void ideaControls(Rect r) {
 }
 
 static void wallControls();
+static void divisionPreview();
+
+static void trialRoomPanel(Rect r, const Space &room) {
+    card(r,19);
+    double x=r.x+20,y=r.y+32,w=r.w-40;
+    label(spaceName(room),x,y,22,ink,true,0,w-48);
+    button({x+w-34,y-16,34,34},Dismiss,0,CloseIcon,nullptr,false,false,true);
+    char size[68];
+    snprintf(size,sizeof(size),"%.1f %s  ·  %s floor",area(room.bounds)*squareUnit(proposedHome),areaUnit(),levelName(room.floor));
+    label(size,x,y+30,14,muted,false,0,w);
+    y+=55;
+    button({x,y,(w-8)*.5,39},ChangeKind,0,NoIcon,"Change type",false,app.replacing,true);
+    button({x+(w+8)*.5,y,(w-8)*.5,39},SplitRoom,0,NoIcon,"Split in two",false,app.dividing,true);
+    y+=58;
+    if (app.dividing) {
+        button({x,y-9,w,33},ChangeDivision,0,RotateIcon,"Turn the dividing wall",false,false,true);
+        y+=35;
+    } else {
+        label("Keep the walls and change the room.",x,y,14,muted,false,0,w);
+        y+=22;
+    }
+    double step=fmin(68,(bottom(r)-y-61)/6);
+    int cell=0;
+    const Kind order[]={Bedroom,Office,Hall,Kitchen,Bath,Dining,Balcony,Utility,Garden,Parking,Passage,Custom};
+    for (Kind kind:order) {
+        Rect item={x+(cell%2)*(w+10)*.5,y+(cell/2)*step,(w-10)*.5,step-6};
+        roomTile(item,kind,ChooseRoomType,app.replacing && kind==room.kind);
+        ++cell;
+    }
+    button({x,bottom(r)-55,w,38},Dismiss,0,NoIcon,"Back to house ideas",false,false,true);
+}
 
 static void trialControls(double width, double height) {
     int index=findSpace(proposedHome,app.ideaSelected);
     if (index<0) return;
     const Space &s=proposedHome.spaces[index];
     double left=app.view.canvas.x+14;
-    double w=fmin(462,width-left-149);
+    double w=fmin(515,width-left-149);
     double x=limit(midX(app.view.canvas)-w*.5,left,width-149-w);
     double y=height-72;
     card({x,y,w,50},12);
     double title=w-287;
-    label(spaceName(s),x+13,y+25,14,ink,true,0,title-12);
+    if (s.kind==Stairs || title>198)
+        label(spaceName(s),x+13,y+25,14,ink,true,0,title-(s.kind==Stairs ? 14 : 123));
+    if (s.kind!=Stairs) {
+        double size=fmin(title-9,101);
+        button({x+title-size-5,y+6,size,38},ChangeKind,0,PencilIcon,"Change",true);
+    }
     double a=x+title;
     button({a,y+6,36,38},ChangeSize,-1,MinusIcon,nullptr,false,false,true);
     button({a+39,y+6,36,38},ChangeSize,1,AddIcon,nullptr,false,false,true);
@@ -812,7 +854,7 @@ static void trialControls(double width, double height) {
     if (app.ideaSwap || alert) {
         const char *message=alert ? app.message : "Click another room to swap.";
         double w=fmin(app.view.canvas.w-30,textWidth(message,13,true)+28);
-        fill({midX(app.view.canvas)-w*.5,y-48,w,35},alert && app.error ? warning : ink,9);
+        fill({midX(app.view.canvas)-w*.5,y-48,w,35},alert ? app.error ? warning : pine : ink,9);
         label(message,midX(app.view.canvas),y-30,13,paper,true,.5,w-16);
     }
 }
@@ -883,7 +925,11 @@ static void houseIdeas(double width, double height, double panel, double left) {
     button({width-337,16,38,40},canRedo() ? Redo : None,0,RedoIcon,nullptr,false,false,false,"Redo");
     button({width-283,15,93,42},Cancel,0,NoIcon,"Go back",false,false,true);
     button({width-177,15,155,42},app.ideaValid ? UseHome : None,0,CheckIcon,reshaped ? "Use new shape" : "Use this plan",false,app.ideaValid,true);
-    ideaControls({20,94,panel,height-116});
+    int selected=findSpace(proposedHome,app.ideaSelected);
+    bool changing=(app.replacing || app.dividing) && selected>=0;
+    Rect side={20,94,panel,height-116};
+    if (changing) trialRoomPanel(side,proposedHome.spaces[selected]);
+    else ideaControls(side);
     double center=midX(app.view.canvas);
     if (!app.ideaValid) {changeSuggestions();return;}
     if (app.model && app.modelView==HouseExterior) {
@@ -910,14 +956,32 @@ static void houseIdeas(double width, double height, double panel, double left) {
         return;
     }
     button({width-138,height-68,114,43},ShowModel,0,CubeIcon,"3D view",false,false,true);
-    if (!app.ideaSelected || width-left>785) {
+    if (!app.ideaSelected || changing || width-left>840) {
         Rect zoom={left+14,height-70,136,46};
         card(zoom,12);
         button({zoom.x+4,zoom.y+5,40,36},ZoomOut,0,MinusIcon,nullptr);
         button({zoom.x+47,zoom.y+5,40,36},ZoomIn,0,AddIcon,nullptr);
         button({zoom.x+90,zoom.y+5,40,36},Fit,0,FitIcon,nullptr);
     }
-    if (app.drag==NoDrag && !hit(app.mouse).action) wallControls();
+    if (changing) {
+        if (app.dividing && !app.floorSample.action) divisionPreview();
+        const char *message=app.dividing ? "Choose a room for the shaded part." : "Point to a room type to try it here.";
+        bool problem=false;
+        if (app.messageUntil>now()) {message=app.message;problem=app.error;}
+        else if (app.floorSample.action) {
+            int index=findSpace(app.before,app.sampleSpace);
+            if (index<0) {message="Try turning the wall.";problem=true;}
+            else {
+                const Space &room=app.before.spaces[index];
+                const char *issue=furnitureWarning(room.kind,room.bounds);
+                message=issue ? issue : "Click the picture to keep this change.";
+                problem=issue!=nullptr;
+            }
+        }
+        label(message,center,height-46,14,problem ? warning : pine,true,.5,width-left-313);
+        return;
+    }
+    if (app.drag==NoDrag && (app.wall.first || !hit(app.mouse).action)) wallControls();
     if (app.ideaSelected) {trialControls(width,height);return;}
     double y=height-44;
     if (app.messageUntil>now()) {
@@ -935,7 +999,7 @@ static void houseIdeas(double width, double height, double panel, double left) {
         number(amount,sizeof(amount),occupied*squareUnit(proposedHome),1);
         snprintf(summary,sizeof(summary),"%d spaces    ·    %s %s on this floor",spaces,amount,areaUnit());
         label(summary,center,y-9,15,ink,true,.5,width-left-313);
-        label("Click a room. Drag a wall or swap rooms.",center,y+14,13,muted,false,.5,width-left-313);
+        label("Click a room or wall to change it.",center,y+14,13,muted,false,.5,width-left-313);
     }
 }
 
@@ -1170,12 +1234,13 @@ static void wallControls() {
         line(center.x-4,center.y-3,center.x+4,center.y-3,pine,1.6);
         line(center.x-4,center.y+3,center.x+4,center.y+3,pine,1.6);
     }
-    if (!app.wall.first || app.menu==HouseIdeas) return;
-    int first=findSpace(app.plan,wall.first),second=findSpace(app.plan,wall.second);
+    if (!app.wall.first) return;
+    const Plan &plan=app.menu==HouseIdeas ? proposedHome : app.plan;
+    int first=findSpace(plan,wall.first),second=findSpace(plan,wall.second);
     if (first<0 || second<0) return;
-    const Space &s=app.plan.spaces[first],&other=app.plan.spaces[second];
+    const Space &s=plan.spaces[first],&other=plan.spaces[second];
     bool joined=canJoin(s,other);
-    bool connected=linked(app.plan,s.id,other.id);
+    bool connected=linked(plan,s.id,other.id);
     Rect popup=nearPoint(center,216,joined ? 153 : 104);
     card(popup,14);
     target(popup,Dismiss);
@@ -1188,9 +1253,11 @@ static void wallControls() {
 }
 
 static void divisionPreview() {
-    int index=findSpace(app.plan,app.selected);
+    bool preview=app.menu==HouseIdeas;
+    const Plan &plan=preview ? proposedHome : app.plan;
+    int index=findSpace(plan,preview ? app.ideaSelected : app.selected);
     if (index<0) return;
-    Rect first=app.plan.spaces[index].bounds;
+    Rect first=plan.spaces[index].bounds;
     Rect second=screenRect(division(first,app.across));
     Target t=hit(app.mouse);
     bool over=t.action==QuickAdd;

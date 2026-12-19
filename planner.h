@@ -17,7 +17,7 @@ enum Action {
     FollowLink, AddStairs, StartHome, ChooseLayout,
     CheckPlan, ReviewConcern, ApplyRepair, ReviewFloor, EditRoom,
     ComparePlan, CompareFloor, ShowExterior, ChooseFinish, ChooseRoof,
-    SelectEdge, AdjustEdge, LeaveSpace, SetEdgeGap
+    SelectEdge, AdjustEdge, LeaveSpace, SetEdgeGap, ChooseRoomType
 };
 
 enum Step { Land, Rooms, Margins };

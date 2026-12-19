@@ -151,6 +151,7 @@ static void keyboard(SDL_KeyboardEvent event) {
         if (app.menu==ComparePlan) execute(BrowsePlans);
         else if (app.menu==BrowsePlans && app.field) {app.field=NoField;app.dirty=true;}
         else if (app.model && (!app.menu || app.menu==HouseIdeas) && app.drag==NoDrag) execute(ShowPlan);
+        else if (app.menu==HouseIdeas && (app.replacing || app.dividing || app.wall.first)) execute(Dismiss);
         else if (app.menu==HouseIdeas && app.drag==NoDrag && app.ideaSelected) execute(CloseSelection);
         else cancelEdit();
         return;
