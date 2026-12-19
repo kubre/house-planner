@@ -724,6 +724,51 @@ void groundOption(Rect r, GroundUse use, bool start) {
     target(r,start ? StartHome : GroundChoice,use);
 }
 
+static void floorCountMenu(double width, double height, double panel) {
+    app.targetCount=0;
+    target({0,0,width,height},FloorOptions);
+    Rect r={25,185,panel-10,274};
+    fill({20,94,panel,height-116},paper,19,.76);
+    card(r,15);
+    target(r,None);
+    double x=r.x+15,w=r.w-30;
+    label("How many floors?",x,r.y+28,19,ink,true,0,w-34);
+    button({right(r)-44,r.y+11,32,32},FloorOptions,0,CloseIcon,nullptr);
+    const HomeOptions &o=app.options;
+    int first=o.ground==LivingRooms ? 1 : 2;
+    label("Count the ground floor too.",x,r.y+55,13,muted,false,0,w);
+    button({x,r.y+77,w,39},SetFloorCount,0,!o.floorCount ? CheckIcon : FloorIcon,
+           "Let the planner decide",!o.floorCount,false,true);
+    for (int i=0;i<3;++i) {
+        int count=first+i;
+        Rect tile={x+i*(w+7)/3,r.y+127,(w-14)/3,96};
+        bool selected=o.floorCount==count;
+        bool possible=i==0 || (i==1 ? o.bedrooms || o.office : o.bedrooms>=2);
+        bool hover=possible && contains(tile,app.mouse);
+        fill(tile,selected ? mint : hover ? canvas : paper,10);
+        border(tile,selected || hover ? pine : edge,selected ? 1.8 : 1,10);
+        double cx=midX(tile),base=bottom(tile)-35;
+        for (int level=0;level<count;++level) {
+            double y=base-level*11;
+            Color material=!possible ? 0xeaeeeb : !level && first==2 ? 0xc4dbb0 : 0xf1e4c9;
+            Color outline=possible ? 0x426356 : 0xc7d0c9;
+            fill({cx-20,y-11,40,11},material);
+            border({cx-20,y-11,40,11},outline,1.2);
+            bool open=!level && first==2;
+            for (int j=0;j<(open ? 2 : 3);++j)
+                fill({cx-16+j*(open ? 17 : 12),y-8,open ? 14. : 8.,open ? 7. : 5.},possible ? open ? 0x78a273 : 0x73908c : 0xcbd5cf,1);
+        }
+        fill({cx-23,base-count*11-2,46,3},possible ? pine : edge,1);
+        char name[20];
+        snprintf(name,sizeof(name),"%d %s",count,count==1 ? "floor" : "floors");
+        label(name,cx,bottom(tile)-16,13,possible ? selected ? pine : ink : muted,true,.5,tile.w-6);
+        if (possible) target(tile,SetFloorCount,count);
+    }
+    const char *help=first==2 ? "Outdoor space uses the ground floor." : "Living space starts on the ground floor.";
+    if (o.bedrooms<2) help="Add bedrooms for more floor choices.";
+    label(help,x,bottom(r)-26,13,muted,false,0,w);
+}
+
 static void ideaControls(Rect r) {
     card(r,19);
     double x=r.x+22,y=r.y+33,w=r.w-44;
@@ -733,10 +778,19 @@ static void ideaControls(Rect r) {
     button({x+w-105,y-16,105,34},EditTrialLand,1,PlotIcon,"Edit land",false,false,true);
     char text[100],value[36];
     number(value,sizeof(value),app.plan.plot.area*squareUnit(app.plan));
-    if (app.ideaValid)
-        snprintf(text,sizeof(text),"%s %s of land    ·    %d %s",value,areaUnit(),proposedHome.floors,proposedHome.floors==1 ? "floor" : "floors");
-    else snprintf(text,sizeof(text),"%s %s of land",value,areaUnit());
-    label(text,x,y+29,14,muted);
+    snprintf(text,sizeof(text),"%s %s of land",value,areaUnit());
+    label(text,x,y+33,14,muted,false,0,w-122);
+    int levels=app.ideaValid ? proposedHome.floors : o.floorCount;
+    if (levels) snprintf(text,sizeof(text),"%d %s",levels,levels==1 ? "floor" : "floors");
+    else snprintf(text,sizeof(text),"Floors");
+    Rect floorButton={x+w-115,y+22,115,29};
+    fill(floorButton,o.floorCount ? mint : contains(floorButton,app.mouse) ? canvas : paper,8);
+    icon(o.floorCount ? LockIcon : FloorIcon,floorButton.x+15,midY(floorButton),pine,16);
+    label(text,floorButton.x+29,midY(floorButton),13,pine,true,0,68);
+    double arrow=right(floorButton)-12;
+    line(arrow-4,midY(floorButton)-2,arrow,midY(floorButton)+2,pine,1.6);
+    line(arrow,midY(floorButton)+2,arrow+4,midY(floorButton)-2,pine,1.6);
+    target(floorButton,FloorOptions);
     y+=compact ? 56 : 74;
     label("Ground floor",x,y,15,ink,true);
     if (app.plan.count && app.ideaValid) {
@@ -931,7 +985,11 @@ static void changeSuggestions() {
         const char *title,*detail="Keep the plot and your other choices";
         int changes=(choice.ground!=original.ground)+(choice.bedrooms!=original.bedrooms)+
                     (choice.office!=original.office)+(choice.dining!=original.dining)+(choice.balcony!=original.balcony);
-        if (fabs(option.plot.width-proposedHome.plot.width)>epsilon) {
+        if (choice.floorCount!=original.floorCount && changes==0) {
+            snprintf(beds,sizeof(beds),"Try %d %s",option.floors,option.floors==1 ? "floor" : "floors");
+            title=beds;
+            detail="Keep your rooms and land. Let the planner decide.";
+        } else if (fabs(option.plot.width-proposedHome.plot.width)>epsilon) {
             title=option.plot.width>proposedHome.plot.width ? "Try a wider plot" : "Try a deeper plot";
             detail="Keep all rooms and all four clearances";
         } else if (changes>1) {
@@ -1359,7 +1417,11 @@ void render(int width, int height) {
             drawPlan();
         }
     } else drawPlan();
-    if (app.menu==HouseIdeas) {houseIdeas(width,height,panel,left);return;}
+    if (app.menu==HouseIdeas) {
+        houseIdeas(width,height,panel,left);
+        if (app.floorOptions) floorCountMenu(width,height,panel);
+        return;
+    }
     if (app.menu==CheckPlan) {drawReview(width,height,panel,left);return;}
     if (app.model) modelPanel(width,height,panel,left);
     else drawPanel(20,94,panel,height-116);

@@ -319,6 +319,8 @@ static bool tryHome(const Plan &source, HomeOptions options, Plan &result, Rect 
         if (extraFloor && upstairs<2) continue;
         int topBedrooms=extraFloor ? (upstairs+1)/2 : 0;
         bool upper=upstairs || moveOffice;
+        int floors=1+outdoors+upper+extraFloor;
+        if (options.floorCount && options.floorCount!=floors) continue;
         bool stair=outdoors || upper;
         const double widths[]={7,8,6,6.5,7.5,8,5.5,7};
         const double depths[]={11,12,10,9,10,9,8,15};
@@ -351,7 +353,7 @@ static bool tryHome(const Plan &source, HomeOptions options, Plan &result, Rect 
             }
             next.mode=fixed ? Manual : FitToLand;
             next.requirements=options;
-            next.floors=1+outdoors+upper+extraFloor;
+            next.floors=floors;
             int previous=fixed ? fixed->id : 0;
             if (outdoors && !fixed && !addLayout(next,0,outside,stairs,previous)) continue;
             if (!addLayout(next,outdoors,living,stairs,previous)) continue;
@@ -455,6 +457,7 @@ static bool arrangeUpperRooms(Plan &plan, HomeOptions options, int bedrooms, boo
 static bool fitAroundStairs(Plan &base, HomeOptions options, Plan &result) {
     if (!addFloor(base,0,false) || (!stairConnection(base,0) && !alignStairs(base,0)) || !streetAccess(base)) return false;
     for (int above=0;above<=options.bedrooms;++above) {
+        if (options.floorCount && options.floorCount!=(above ? 3 : 2)) continue;
         Plan trial=base;
         if (!arrangeUpperRooms(trial,options,options.bedrooms-above,false)) continue;
         if (above && (!addFloor(trial,1,false) || !arrangeUpperRooms(trial,options,above,true))) continue;

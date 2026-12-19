@@ -150,6 +150,7 @@ static void keyboard(SDL_KeyboardEvent event) {
     if (code==SDLK_ESCAPE) {
         if (app.menu==ComparePlan) execute(BrowsePlans);
         else if (app.menu==BrowsePlans && app.field) {app.field=NoField;app.dirty=true;}
+        else if (app.menu==HouseIdeas && app.floorOptions) execute(FloorOptions);
         else if (app.model && (!app.menu || app.menu==HouseIdeas) && app.drag==NoDrag) execute(ShowPlan);
         else if (app.menu==HouseIdeas && (app.replacing || app.dividing || app.wall.first)) execute(Dismiss);
         else if (app.menu==HouseIdeas && app.trialLand) execute(EditTrialLand,0);
