@@ -330,7 +330,9 @@ static void roomTools(Rect r) {
     }
     if (s.kind==Stairs) {
         const char *places[]={"Back left","Back","Back right","Left","Centre","Right","Front left","Front","Front right"};
-        label("Drag stairs or choose a position",r.x,y+9,13,muted);
+        StairRun run=stairRun(s);
+        stairNotes(text,sizeof(text),run,plan.metric);
+        label(text,r.x,y+9,13,run.tread<mm(250) ? warning : muted,true,0,r.w);
         y+=26;
         for (int i=0;i<9;++i) {
             Rect target=stairPosition(plan.plot,s.bounds,i);

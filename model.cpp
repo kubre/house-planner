@@ -482,13 +482,22 @@ static void walls(const Plan &plan, const Space &s, double z, const Opening *ent
     }
 }
 
+static bool stairModel(const Plan &plan,const Space &s,double z) {
+    modelOrigin(s.bounds,roomTurn(s),z);
+    bool up=linkedFlight(plan,s,1)>=0;
+    bool down=linkedFlight(plan,s,-1)>=0;
+    if (down) drawStairFlight(stairRun(s),false,true);
+    if (up || (!down && !scene.perspective)) drawStairFlight(stairRun(s),true,false);
+    return up;
+}
+
 static void drawLevel(const Plan &plan, int level, double z, int focus=0) {
     bool upper=level>0;
     for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
         if (s.floor!=level || (focus && s.id!=focus)) continue;
         scene.space=s.id;
-        floorSurface(s,z,upper);
+        if (s.kind!=Stairs || linkedFlight(plan,s,-1)<0) floorSurface(s,z,upper);
     }
     double floorHeight=z+(upper ? .015 : .205);
     Opening door={};
@@ -498,7 +507,8 @@ static void drawLevel(const Plan &plan, int level, double z, int focus=0) {
         if (s.floor!=level || (focus && s.id!=focus)) continue;
         scene.space=s.id;
         walls(plan,s,floorHeight,s.id==entry ? &door : nullptr);
-        if (!focus && !app.furniture && s.kind!=Stairs) continue;
+        if (s.kind==Stairs) {stairModel(plan,s,floorHeight);continue;}
+        if (!focus && !app.furniture) continue;
         scene.editing=focus!=0;
         furnishModel(s,floorHeight);
         scene.editing=false;
@@ -916,7 +926,7 @@ bool drawInteriorView(const Plan &plan, Rect frame) {
         const Space &s=plan.spaces[i];
         if (s.floor!=view.level) continue;
         scene.space=s.id;
-        floorSurface(s,view.level ? base : 0,view.level>0);
+        if (s.kind!=Stairs || linkedFlight(plan,s,-1)<0) floorSurface(s,view.level ? base : 0,view.level>0);
     }
     for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
@@ -925,7 +935,8 @@ bool drawInteriorView(const Plan &plan, Rect frame) {
         walls(plan,s,base+.015,s.id==entry ? &door : nullptr);
         int turn=roomTurn(s);
         modelOrigin(s.bounds,turn,base+.015);
-        roomDetails(s,view.level,view.level+1<plan.floors);
+        bool up=s.kind==Stairs && stairModel(plan,s,base+.015);
+        roomDetails(s,up);
         if (s.kind!=Stairs && (app.furniture || app.room.id))
             furnishModel(s,base+.015);
     }

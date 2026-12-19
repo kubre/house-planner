@@ -281,35 +281,9 @@ static void installedFittings(const Space &room,int turn,double w,double d,doubl
     }
 }
 
-static void stairs(double w, double d) {
-    bool folded=w>=5.6 && d>=7.5;
-    double landing=folded ? fmin(3,d*.27) : 0;
-    int steps=(int)limit(round((d-landing)/.94),3,17);
-    double tread=(d-landing)/steps,width=folded ? w/2 : w;
-    for (int i=0;i<steps;++i) {
-        double y=landing+tread*i;
-        double h=(steps-i)*.44;
-        block(.16,y,0,width-.22,tread,h,0xd3ad86);
-        block(.15,y,h,width-.2,tread-.065,.077,0xf3ddbc);
-        if (folded) {
-            double second=steps*.44+(i+1)*.22;
-            block(width+.06,y,0,width-.21,tread,second,0xcaa581);
-            block(width+.045,y,second,width-.19,tread-.065,.08,0xf1d3a8);
-            block(width+.045,y+tread-.15,second+.082,width-.19,.08,.015,0xb68153);
-        }
-    }
-    if (folded) {
-        block(.15,.15,0,w-.3,landing-.15,steps*.44,0xeac9a1);
-        block(width-.062,landing,0,.124,d-landing,steps*.66+.36,steel);
-    }
-}
-
 void furnishModel(const Space &room,double height) {
     int turn=roomTurn(room);
     double w=turn%2 ? room.bounds.h : room.bounds.w;
     double d=turn%2 ? room.bounds.w : room.bounds.h;
-    if (room.kind==Stairs) {
-        modelOrigin(room.bounds,turn,height);
-        stairs(w,d);
-    } else installedFittings(room,turn,w,d,height);
+    installedFittings(room,turn,w,d,height);
 }

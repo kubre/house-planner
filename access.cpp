@@ -17,7 +17,13 @@ static double obstruction(const Space &room, Opening door) {
     constexpr double half=personRadius+.025;
     constexpr double distance=1.1+half;
     Rect route=vertical ? Rect{x-distance,y-half,2*distance,2*half} : Rect{x-half,y-distance,2*half,2*distance};
-    if (room.kind==Stairs || room.kind==Passage || room.kind==Custom) return 0;
+    if (room.kind==Stairs) {
+        StairRun run=stairRun(w,d);
+        double gap=run.nearY+personRadius+.05-y;
+        if (!run.folded && room.floor) gap=fmin(gap,y-run.farY+personRadius+.05);
+        return gap>0 ? 35+gap : 0;
+    }
+    if (room.kind==Passage || room.kind==Custom) return 0;
     Fittings set=fittings(room.kind,room.decor,w,d);
     double overlap=0;
     for (int i=0;i<set.count;++i) {

@@ -52,46 +52,11 @@ void doorFrame(double start, double width, Color paint) {
     block(start,0,.015,width,.17,.03,0xc59d72);
 }
 
-static void stairFlight(double w, double d, bool ascending) {
-    bool folded=w>=5.5 && d>=7.5;
-    double landing=folded ? fmin(2.5,d*.2) : 0;
-    double walk=folded ? fmin(2.65,d*.24) : fmin(1.8,d*.15);
-    int count=folded ? 9 : 17;
-    double step=(d-landing-walk)/count;
-    double flight=folded ? w*.5 : w;
-    double rise=storeyHeight/(folded ? 2*count : count);
-    if (!ascending) {
-        for (int i=0;i<2;++i) {
-            double x=i ? w-.23 : .15;
-            block(x,.28,.02,.08,d-walk,3.04,frame);
-            block(x-.043,.24,3.05,.16,d-walk+.1,.12,timber);
-        }
-        block(.15,.2,.02,w-.3,d-walk-.16,.012,0x8c7863);
-        for (int i=0;i<10;++i) block(.23,.23+i*(d-walk-.23)/10,.037,w-.46,.036,.013,0xecd4b7);
-        return;
-    }
-    for (int i=0;i<count;++i) {
-        double y=d-walk-(i+1)*step;
-        double z=rise*(i+1);
-        block(.16,y,z-rise-.04,flight-.19,step+.05,rise,timber);
-        block(.14,y,z-.044,flight-.15,step+.094,.078,0xf3d6ae);
-        if (folded) {
-            double height=storeyHeight-z+rise;
-            block(flight+.03,y,height-rise-.04,flight-.19,step+.05,rise,0xbc9067);
-            block(flight+.01,y,height-.044,flight-.15,step+.09,.078,0xf3d6ae);
-            block(flight-.044,y,z,.088,.08,2.94,frame);
-            block(flight-.078,y,z+2.94,.156,step+.07,.095,timber);
-        }
-    }
-    if (folded) block(.15,.15,storeyHeight/2-.22,w-.3,landing-.13,.22,0xe4c096);
-}
-
-void roomDetails(const Space &room, int level, bool upward) {
+void roomDetails(const Space &room, bool upward) {
     int turn=roomTurn(room);
     double w=turn%2 ? room.bounds.h : room.bounds.w;
     double d=turn%2 ? room.bounds.w : room.bounds.h;
     if (!enclosed(room.kind)) return;
-    if (room.kind==Stairs && (upward || level>0)) stairFlight(w,d,upward);
     if (room.kind==Stairs && upward) return;
     block(0,0,ceiling,w,d,.17,0xffffff);
     double lamps=w>16 ? 3 : w>9 ? 2 : 1;

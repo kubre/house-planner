@@ -1,4 +1,4 @@
-#include "plan.h"
+#include "fittings.h"
 
 struct RoomSize {
     double minimumWidth, minimumDepth, width, depth;
@@ -280,7 +280,11 @@ static bool outdoorFloor(FloorLayout &floor, Rect r, Rect stairs, HomeOptions op
     double below=r.h-stairs.h;
     double strip=stairs.w;
     double gardenX=r.x;
-    bool separateEntry=below>=2.5;
+    double freeWidth=r.w-stairs.w-(use==GardenOnly ? 0 : 8)-(use==ParkingOnly ? 0 : 4);
+    double aisle=options.variant==2 && freeWidth>=2.85 && (r.h>=15 || use==GardenOnly) ? fmin(3.5,freeWidth) : 0;
+    bool separateEntry=below>=2.5 && !aisle;
+    strip+=aisle;
+    if (aisle) append(floor,Passage,{stairs.x-aisle,r.y,aisle,r.h});
     if (use!=GardenOnly) {
         double garden=use==GardenAndParking ? 4 : 0;
         bool front=below>=15 && r.w-stairs.w<8+garden;
@@ -306,8 +310,8 @@ static bool outdoorFloor(FloorLayout &floor, Rect r, Rect stairs, HomeOptions op
             append(floor,Passage,{right(bay),bay.y,door,below});
             if (strip-stairs.w>=2.5) append(floor,Passage,{bay.x,r.y,strip-stairs.w,stairs.h});
         } else {
-            width=fmin(width,r.w-stairs.w-garden);
-            Rect bay={stairs.x-width,r.y,width,r.h};
+            width=fmin(width,r.w-strip-garden);
+            Rect bay={stairs.x-aisle-width,r.y,width,r.h};
             if (options.variant==1 && garden) {bay.x=r.x;gardenX=right(bay);}
             if (!carFits(bay)) return false;
             append(floor,Parking,bay);
@@ -357,10 +361,10 @@ static bool tryHome(const Plan &source, HomeOptions options, Plan &result, Rect 
         int floors=1+outdoors+upper+extraFloor;
         if (options.floorCount && options.floorCount!=floors) continue;
         bool stair=outdoors || upper;
-        const double widths[]={7,8,6,6.5,7.5,8,5.5,7};
-        const double depths[]={11,12,10,9,10,9,8,15};
-        for (int i=0;i<(stair && !fixed ? 8 : 1);++i) {
-            double sw=stair ? widths[i] : 0,sh=stair ? fmin(site.h,depths[i]) : 0;
+        constexpr Point sizes[]={{7,13},{6,13},{7,11},{8,12},{6,10},{6.5,9},{7.5,10},{8,9},{5.5,8},{7,15}};
+        int choices=stair && !fixed ? int(sizeof(sizes)/sizeof(*sizes)) : 1;
+        for (int i=0;i<choices;++i) {
+            double sw=stair ? sizes[i].x : 0,sh=stair ? fmin(site.h,sizes[i].y) : 0;
             if (fixed) {sw=fixed->bounds.w;sh=fixed->bounds.h;}
             if (sw>=site.w || (stair && !fixed && sh<8)) continue;
             if (stair && !fixed && site.h-sh<2.5) sh=site.h;
@@ -377,7 +381,11 @@ static bool tryHome(const Plan &source, HomeOptions options, Plan &result, Rect 
                 top=homeFloor(site,stairs,{},topBedrooms,true);
                 if (!top.count) continue;
             }
-            double score=living.cost+sleep.cost+top.cost+(upper ? 12 : 0)+(stair ? fabs(sw-7)*.5+fabs(sh-11)*.3 : 0);
+            double score=living.cost+sleep.cost+top.cost+(upper ? 12 : 0);
+            if (stair) {
+                StairRun run=stairRun(sw,sh);
+                score+=fabs(sw-7)*.5+fabs(sh-13)*.3+fmax(0,mm(250)-run.tread)*35;
+            }
             if (found && score>=best) continue;
             Plan next={};
             if (fixed) next=source;
@@ -399,10 +407,12 @@ static bool tryHome(const Plan &source, HomeOptions options, Plan &result, Rect 
         if (found && best<12) break;
     }
     bool stairsAtFront=found && options.variant==2 && result.floors>1;
-    if (stairsAtFront) {
+    if (stairsAtFront && outdoors) {
+        stairsAtFront=false;
         for (int i=0;i<result.spaces.count;++i) {
             const Space &s=result.spaces[i];
-            if (s.kind==Parking && s.bounds.y>site.y+epsilon) stairsAtFront=false;
+            if (s.floor) break;
+            if (s.kind==Passage && s.bounds.h>=site.h-epsilon) stairsAtFront=true;
         }
     }
     bool mirror=options.mirrored;
@@ -412,9 +422,13 @@ static bool tryHome(const Plan &source, HomeOptions options, Plan &result, Rect 
     }
     if (found && (mirror || stairsAtFront)) {
         for (int i=fixed ? source.spaces.count : 0;i<result.spaces.count;++i) {
-            Rect &r=result.spaces[i].bounds;
+            Space &s=result.spaces[i];
+            Rect &r=s.bounds;
             if (mirror) r.x=site.x+right(site)-right(r);
-            if (stairsAtFront) r.y=site.y+bottom(site)-bottom(r);
+            if (stairsAtFront) {
+                r.y=site.y+bottom(site)-bottom(r);
+                if (s.kind==Stairs) s.turns=2;
+            }
         }
     }
     if (found && source.plot.shape==Corner && (source.plot.corner&2) && !streetAccess(result)) return false;

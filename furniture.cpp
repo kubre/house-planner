@@ -393,25 +393,27 @@ void drawContents(Kind kind, Rect r, double scale, int turns, const Decor &decor
         }
         drawFittings(kind,decor,w,h);
     } else if (kind==Stairs) {
-        bool split=w>=5.8 && h>=8;
-        double top=split ? fmin(h*.26,3) : 0;
-        double step=(h-top)/fmax(2,round((h-top)/.92));
-        for (double y=top;y<h-.01;y+=step) {
-            fill({.1,y,w-.2,step*.28},0xceb99c);
-            line(.12,y,w-.12,y,0x937f64,.055);
+        StairRun run=stairRun(w,h);
+        double start=run.nearY,end=run.farY;
+        double x=run.flight*.5;
+        fill({.15,end,w-.3,start-end},0xf6dfbf);
+        for (int i=0;i<run.risers;++i) {
+            double y=end+i*run.tread;
+            if (i+1<run.risers) fill({.15,y,w-.3,run.tread*.22},0xceb99c);
+            line(.14,y,w-.14,y,0x937f64,.055);
         }
-        double x=split ? w*.25 : w*.5;
-        if (split) {
-            line(w*.5,top,w*.5,h,0x495b56,.19);
-            line(x,top/2,w-x,top/2,slate,.085);
-            line(w-x,h-.75,w-x,top/2,slate,.085);
-            line(w-x,h-.75,w-x-.47,h-1.45,slate,.085);
-            line(w-x,h-.75,w-x+.47,h-1.45,slate,.085);
+        double point=run.folded ? end/2 : end-.44;
+        line(x,start+.55,x,point,slate,.078);
+        if (run.folded) {
+            line(w*.5,end,w*.5,start,0x495b56,.17);
+            line(x,point,w-x,point,slate,.078);
+            line(w-x,start+.55,w-x,point,slate,.078);
+            line(w-x,start+.55,w-x-.47,start-.21,slate,.085);
+            line(w-x,start+.55,w-x+.47,start-.21,slate,.085);
         } else {
-            line(x,.81,x-.53,1.6,slate,.09);
-            line(x,.81,x+.53,1.6,slate,.09);
+            line(x,point,x-.46,point+.82,slate,.09);
+            line(x,point,x+.46,point+.82,slate,.09);
         }
-        line(x,h-.75,x,split ? top/2 : .81,slate,.09);
     }
     cairo_restore(pen);
 }

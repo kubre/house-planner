@@ -5,6 +5,27 @@
 constexpr double mm(double value) { return value/304.8; }
 constexpr double insideWall=.17;
 constexpr double personRadius=mm(230);
+constexpr double storeyHeight=10;
+
+struct StairRun {
+    bool folded;
+    int risers;
+    double width,depth,flight,nearY,farY,tread,rise;
+};
+
+inline StairRun stairRun(double w,double d) {
+    bool folded=w>=5.5 && d>=7.5;
+    int count=folded ? 9 : 17;
+    double nearY=d-insideWall-fmin(d*.34,limit(d*.225,2.66,3));
+    double farY=insideWall+fmin(d*.28,limit(d*.21,2.05,3));
+    double tread=fmax(.01,nearY-farY)/(count-1);
+    return {folded,count,w,d,folded ? w*.5 : w,nearY,farY,tread,storeyHeight/(folded ? 2*count : count)};
+}
+
+inline StairRun stairRun(const Space &s) {
+    Rect r=s.bounds;
+    return roomTurn(s)%2 ? stairRun(r.h,r.w) : stairRun(r.w,r.h);
+}
 
 struct Materials {
     const char *name;

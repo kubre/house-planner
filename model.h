@@ -21,7 +21,9 @@ Point walkingFloorPoint(Point click,double level);
 Point walkingTarget(Point click);
 void profile(double x,double y,double z,double width,double depth,double upperX,double upperY,
              double upperZ,double upperWidth,double upperDepth,Color material);
-constexpr double storeyHeight=10;
+void drawStairFlight(StairRun run,bool ascending,bool landing);
+void stairNotes(char *out,int size,const StairRun &run,bool metric);
+int linkedFlight(const Plan &plan,const Space &stairs,int direction);
 constexpr double personHeight=68./12;
 constexpr double eyeHeight=personHeight-4.5/12;
 constexpr Color wallColors[finishCount]={0xfff8e9,0xe49a72,0x849aa2};
@@ -31,4 +33,4 @@ void terraceRail(const Plan &plan,const Space &room,double height);
 void exteriorRoom(const Plan &plan, const Space &room, int highest, const Opening *entry);
 void interiorWall(double start, double length, bool window, Color paint);
 void doorFrame(double start, double width, Color paint);
-void roomDetails(const Space &room, int level, bool upward);
+void roomDetails(const Space &room, bool upward);

@@ -267,7 +267,16 @@ static double stairPositions(double x, double y, double w, const Plan &plan, con
     line(x,y,x+w,y,muted,1.5);
     fill({x+w*.5-34,y-9,68,18},paper);
     label(plan.plot.sides[FrontSide]==Road ? "ROAD" : "FRONT",x+w*.5,y,11,muted,true,.5);
-    return y+31;
+    const Space &chosen=shown.spaces[findSpace(shown,stairs.id)];
+    StairRun run=stairRun(chosen);
+    char detail[110];
+    stairNotes(detail,sizeof(detail),run,plan.metric);
+    label(detail,x,y+26,12.5,ink,true,0,w);
+    if (run.tread<mm(250)) {
+        label("Short steps. Allow more stair depth.",x,y+47,12.5,warning,true,0,w);
+        y+=21;
+    }
+    return y+53;
 }
 
 static double spacePanel(double x, double y, double w) {

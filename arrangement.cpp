@@ -245,7 +245,7 @@ static bool arrange(Plan &plan, int floor, int alternative, int stairIndex) {
             sections[largest-1]=sections[largest];
             sections[largest]=back;
         }
-        int smallest=movingStairs && largest>2 ? 2 : largest;
+        int smallest=fixed && largest>2 ? 2 : largest;
         for (int n=largest;n>=smallest;--n) {
             if (n!=largest) groupRooms(sections.data,n,count,groups.data);
             int orders=count<12 ? count : 12;
@@ -282,8 +282,8 @@ static bool arrange(Plan &plan, int floor, int alternative, int stairIndex) {
                         }
                         if (blocked) continue;
                         cost+=.1*difference/(site.w+site.h);
-                        for (int i=n;i<available;++i) cost+=25*area(sections[i])/area(site);
                     }
+                    for (int i=n;i<available;++i) cost+=25*area(sections[i])/area(site);
                     cost+=accessCost(plan,floor,trial.data,indices.data,count);
                     if (cost>=score) continue;
                     for (int i=0;i<count;++i) best[indices[i]]=trial[indices[i]];
@@ -376,11 +376,16 @@ bool moveStairs(Plan &plan, const Plan &before, int index, Rect target) {
     }
     if (fitMovedStairs(plan,before,stairs.data,target)) return true;
     Rect site=layout(before.plot);
-    if (fabs(midX(site)-midX(target))>epsilon || fabs(midY(site)-midY(target))>epsilon) return false;
-    const Point sizes[]={{6,10},{5.5,8},{10,6},{4.5,12},{3.5,12}};
+    int position=-1;
+    for (int i=0;i<9;++i) {
+        Rect r=stairPosition(before.plot,target,i);
+        if (fabs(r.x-target.x)<epsilon && fabs(r.y-target.y)<epsilon) {position=i;break;}
+    }
+    if (position<0) return false;
+    const Point sizes[]={{7,12},{7,11},{6,10},{5.5,8},{10,6},{4.5,12},{3.5,12}};
     for (Point size:sizes) {
         if ((size.x==target.w && size.y==target.h) || size.x>site.w || size.y>site.h) continue;
-        Rect candidate=stairPosition(before.plot,{0,0,size.x,size.y},4);
+        Rect candidate=stairPosition(before.plot,{0,0,size.x,size.y},position);
         if (fitMovedStairs(plan,before,stairs.data,candidate)) return true;
     }
     return false;
