@@ -43,7 +43,7 @@ static void flowerBox(double x, double width, double z) {
     }
 }
 
-static void outsideWall(Kind kind, double start, double end, double door, double doorWidth, bool roof, bool front, Color plaster) {
+static void outsideWall(Kind kind, double start, double end, double door, double doorWidth, bool roof, bool front, Color plaster, bool cabinets) {
     double length=end-start;
     if (length<.12) return;
     if (kind==Balcony) {
@@ -67,7 +67,7 @@ static void outsideWall(Kind kind, double start, double end, double door, double
         if (end-door>5) glazing(door+doorWidth*.5+1,end-door-doorWidth*.5-2,2.3,5.1,false);
         return;
     }
-    if (length<3.1) return;
+    if (length<3.1 || cabinets) return;
     double middle=(start+end)*.5;
     if (kind==Stairs || kind==Passage) {
         double width=fmin(4.1,length-.9);
@@ -157,7 +157,8 @@ void exteriorRoom(const Plan &plan, const Space &room, int highest, const Openin
         double x=0;
         for (int i=0;i<=count;++i) {
             double end=i<count ? covered[i].start : length;
-            outsideWall(room.kind,x,end,door,width,room.floor==highest && !plan.appearance.pitched,side==plan.plot.mainRoad,plaster);
+            outsideWall(room.kind,x,end,door,width,room.floor==highest && !plan.appearance.pitched,side==plan.plot.mainRoad,plaster,
+                        room.kind==Kitchen && side==roomTurn(room));
             if (i<count) x=covered[i].end;
         }
     }

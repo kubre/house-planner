@@ -165,6 +165,17 @@ static void keyboard(SDL_KeyboardEvent event) {
         if (code==SDLK_PAGEDOWN || code==SDLK_Q) execute(TakeStairs,-1);
         return;
     }
+    if (app.room.id) {
+        if (code==SDLK_ESCAPE || code==SDLK_RETURN) execute(LeaveRoom);
+        if (code==SDLK_M) execute(app.room.flat ? RoomModel : RoomPlan);
+        if (code==SDLK_W) execute(EnterWalk);
+        if (code==SDLK_R) execute(Rotate);
+        if (code==SDLK_F || code==SDLK_0) execute(Fit);
+        if (command && code==SDLK_Z) execute(event.mod & SDL_KMOD_SHIFT ? Redo : Undo);
+        if (command && code==SDLK_Y) execute(Redo);
+        if (code==SDLK_LEFT || code==SDLK_RIGHT) execute(TurnModel,code==SDLK_LEFT ? -1 : 1);
+        return;
+    }
     if (code==SDLK_ESCAPE) {
         if (app.drag==SetGap || app.drag==MoveRoad) cancelEdit();
         else if (app.sitePanel) execute(EditRoads);

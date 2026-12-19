@@ -330,8 +330,9 @@ static void roomTools(Rect r) {
     char w[26],d[26];
     valueText(w,sizeof(w),s.bounds.w);valueText(d,sizeof(d),s.bounds.h);
     if (!trial) {
-        tile(cell({r.x,y,r.w,40},0,2),EditField,SpaceWidth,w,false,PencilIcon);
-        tile(cell({r.x,y,r.w,40},1,2),EditField,SpaceDepth,d,false,PencilIcon);
+        tile(cell({r.x,y,r.w,40},0,3),EditField,SpaceWidth,w,false,PencilIcon);
+        tile(cell({r.x,y,r.w,40},1,3),EditField,SpaceDepth,d,false,PencilIcon);
+        tile(cell({r.x,y,r.w,40},2,3),EditField,Name,"Name",false,PencilIcon);
     } else {
         snprintf(text,sizeof(text),"%s × %s",w,d);
         label(text,r.x,y+19,14,muted,true,0,r.w-101);
@@ -346,11 +347,9 @@ static void roomTools(Rect r) {
     tile(cell({r.x,y,r.w,41},1,3),TouchPage,SplitPage,"Split");
     tile(cell({r.x,y,r.w,41},2,3),Swap,0,"Swap",trial ? app.ideaSwap : app.swapSource!=0);
     y+=48;
-    if (!trial) {
-        tile(cell({r.x,y,r.w,41},0,3),EditField,Name,"Name",false,PencilIcon);
-        tile(cell({r.x,y,r.w,41},1,3),StartLink,0,"Link",app.linkSource!=0,LinkIcon);
-    } else tile({r.x,y,r.w*.64,41},EnterWalk,0,"Walk here",false,EyeIcon);
-    tile(cell({r.x,y,r.w,41},2,3),Remove,0,"Remove",false,TrashIcon);
+    tile({r.x,y,r.w*.5-3,41},FurnishRoom,0,furnishingTitle(s.kind),false,CubeIcon,true);
+    tile({midX(r)+2,y,r.w*.25-5,41},trial ? EnterWalk : StartLink,0,trial ? "Walk" : "Link",app.linkSource!=0,trial ? EyeIcon : LinkIcon);
+    tile({right(r)-r.w*.25+2,y,r.w*.25-2,41},Remove,0,"Remove");
 }
 
 static void modelTools(Rect r) {
@@ -635,6 +634,11 @@ void drawTouch(double width,double height) {
     cairo_set_line_cap(pen,CAIRO_LINE_CAP_ROUND);
     fill({0,0,width,height},canvas);
     if (app.walk.active) {walkTools(width,height);return;}
+    if (app.room.id) {
+        drawRoomEditor(width,height);
+        phone.canvas=app.view.canvas;
+        return;
+    }
     Page page=tools();
     bool landscape=width>=615 && width>height;
     double side=landscape ? fmin(336,width*.43) : 0;
@@ -798,6 +802,7 @@ bool touchBack() {
     app.dirty=true;
     if (app.field) {app.field=NoField;return true;}
     if (app.walk.active) {execute(ExitWalk);return true;}
+    if (app.room.id) {execute(LeaveRoom);return true;}
     if (app.confirmation) {app.confirmation=None;return true;}
     if (app.menu==BrowsePlans || app.menu==CheckPlan) {execute(Cancel);return true;}
     if (app.sitePanel) {execute(EditRoads);return true;}

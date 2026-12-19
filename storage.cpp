@@ -1,4 +1,5 @@
 #include "planner.h"
+#include "fittings.h"
 #include <dirent.h>
 #include <sys/stat.h>
 #include <stdlib.h>
@@ -19,7 +20,7 @@ bool savePlan(const char *file, const Plan &plan) {
 
 bool writePlan(FILE *out, const Plan &plan) {
     const Plot &p = plan.plot;
-    fprintf(out,"HousePlanner 7\n%s\n",plan.name);
+    fprintf(out,"HousePlanner 8\n%s\n",plan.name);
     fprintf(out,"%.17g %.17g %.17g %.17g %.17g %.17g %d %.17g %.17g %d\n",
         p.area,p.width,p.front,p.back,p.left,p.right,(int)p.shape,p.cutWidth,p.cutDepth,p.corner);
     fprintf(out,"%d %d %d %d %d\n",plan.metric,plan.floors,plan.nextId,plan.count,plan.linkCount);
@@ -30,8 +31,10 @@ bool writePlan(FILE *out, const Plan &plan) {
     for (int i=0;i<plan.count;++i) {
         const Space &s = plan.spaces[i];
         Rect r = s.bounds;
-        fprintf(out,"%d %d %d %.17g %.17g %.17g %.17g %d|%s\n",
-                s.id,s.floor,(int)s.kind,r.x,r.y,r.w,r.h,s.turns,s.name);
+        Decor style=s.decor;
+        fprintf(out,"%d %d %d %.17g %.17g %.17g %.17g %d %d %d %d %d %d|%s\n",
+                s.id,s.floor,(int)s.kind,r.x,r.y,r.w,r.h,s.turns,
+                style.layout,style.toilet,style.palette,style.floor,style.paint,s.name);
     }
     for (int i=0;i<plan.linkCount;++i) fprintf(out,"%d %d %d\n",plan.links[i].a,plan.links[i].b,plan.links[i].automatic);
     return !ferror(out);
@@ -40,7 +43,7 @@ bool writePlan(FILE *out, const Plan &plan) {
 bool readPlan(FILE *in, Plan &plan) {
     plan={};
     int version;
-    if (fscanf(in," HousePlanner %d\n",&version)!=1 || version<1 || version>7) return false;
+    if (fscanf(in," HousePlanner %d\n",&version)!=1 || version<1 || version>8) return false;
     if (!fgets(plan.name,sizeof(plan.name),in)) return false;
     plan.name[strcspn(plan.name,"\r\n")]=0;
     Plot p = {};
@@ -92,9 +95,18 @@ bool readPlan(FILE *in, Plan &plan) {
         int kind;
         Rect &r = s.bounds;
         if (fscanf(in,"%d %d %d %lf %lf %lf %lf %d",&s.id,&s.floor,&kind,&r.x,&r.y,&r.w,&r.h,&s.turns)!=8 ||
-            fgetc(in)!='|' || !fgets(s.name,sizeof(s.name),in)) return false;
+            kind<0 || kind>=kindCount) return false;
+        if (version>=8) {
+            int layout,toilet,palette,floor,paint;
+            if (fscanf(in,"%d %d %d %d %d",&layout,&toilet,&palette,&floor,&paint)!=5 ||
+                layout<0 || layout>=configurationCount || !configurationFor((Kind)kind,(Configuration)layout) ||
+                toilet<0 || toilet>=toiletCount || palette<0 || palette>=paletteCount ||
+                floor<0 || floor>=flooringCount || paint<0 || paint>=paintCount) return false;
+            s.decor={(Configuration)layout,(Toilet)toilet,(Palette)palette,(Flooring)floor,(Paint)paint};
+        }
+        if (fgetc(in)!='|' || !fgets(s.name,sizeof(s.name),in)) return false;
         s.name[strcspn(s.name,"\r\n")]=0;
-        if (s.floor<0 || s.floor>=plan.floors || kind<0 || kind>=kindCount || s.id<=0 || s.id>=plan.nextId ||
+        if (s.floor<0 || s.floor>=plan.floors || s.id<=0 || s.id>=plan.nextId ||
             s.turns<0 || s.turns>3 || findSpace(plan,s.id)>=0 || !isfinite(r.x) || !isfinite(r.y) ||
             !fits(plan,s.floor,r)) return false;
         s.kind = (Kind)kind;

@@ -21,7 +21,9 @@ enum Action {
     FloorOptions, SetFloorCount, PreviewExterior, MoreSpaces, PositionStairs, ToggleSizes, SelectStairs,
     EnterWalk, ExitWalk, VisitFloor, WalkControl, WalkMap, TakeStairs, WalkStart,
     EditRoads, SelectBoundary, ToggleRoad, SetMainRoad, SetSurrounding, ShiftRoad, FaceStreet,
-    TouchPage, TouchKey, TouchBack, ChooseTouchRoom, SelectTouchEdge, TouchFloor, TouchView
+    TouchPage, TouchKey, TouchBack, ChooseTouchRoom, SelectTouchEdge, TouchFloor, TouchView,
+    FurnishRoom, LeaveRoom, RoomPlan, RoomModel, RoomCategory, ChooseConfiguration,
+    ChooseToilet, ChoosePalette, ChooseFlooring, ChoosePaint, NextRoom
 };
 
 enum Step { Land, Rooms, Margins };
@@ -66,6 +68,14 @@ struct WalkView {
     double mapScale;
     Point mapOrigin;
     unsigned long long pressed;
+};
+
+struct RoomEditor {
+    int id,category;
+    bool flat;
+    double savedAngle,savedTilt,savedZoom;
+    Point savedOffset;
+    ModelView savedView;
 };
 
 struct Editor {
@@ -134,6 +144,7 @@ struct Editor {
     bool sitePanel;
     Side siteSide;
     bool touch;
+    RoomEditor room;
 };
 
 extern Editor app;
@@ -158,6 +169,8 @@ void commandBar(double width, const char *mode);
 void commandButton(Rect r, Action action, Icon glyph, const char *title, bool active=false, bool primary=false, const char *tip=nullptr);
 void render(int width, int height);
 void drawPlan();
+void drawRoomEditor(double width,double height);
+const char *furnishingTitle(Kind kind);
 void drawReview(double width, double height, double panel, double left);
 bool drawModel(const Plan &plan, int level, ModelView mode, bool miniature=false);
 bool drawInteriorView(const Plan &plan, Rect frame);

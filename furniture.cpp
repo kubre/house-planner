@@ -1,4 +1,5 @@
 #include "drawing.h"
+#include "fittings.h"
 
 constexpr Color wood = 0xc99362;
 constexpr Color walnut = 0x9c714d;
@@ -186,45 +187,119 @@ static void bed(double w, double h) {
     }
 }
 
-static void counter(double w, double h) {
-    slab({.23,.23,w-.46,2.28},0xfdf9ee,0x818d80,.09);
-    if (w<9.5) {
-        fill({.55,.56,2.18,1.67},0xabc1be,.25);
-        border({.55,.56,2.18,1.67},0x647f7b,.07,.25);
-        line(1.6,.4,1.6,1.21,0x617875,.17);
-        fill({w-2.92,.52,2.34,1.68},slate,.12);
-        for (int i=0;i<2;++i) ring(w-2.29+i*1.08,1.35,.41,0xc0d0cd,.07);
+static void kitchenTop(Rect base, Configuration layout, const Materials &style, bool working) {
+    slab(base,style.surface,style.cabinet,.08);
+    double step=base.w/fmax(1,round(base.w/mm(600)));
+    for (double x=0;x<base.w-.01;x+=step)
+        line(x+.02,base.h-.048,x+step-.02,base.h-.048,style.cabinet,.144);
+    if (!working) {
+        if (base.w>3.6) plant(base.w*.68,base.h*.5,.48);
         return;
     }
-    if (h>7.5) slab({w-2.54,2.51,2.31,h-6.51},0xfaf7ec,0x818d80,.09);
-    fill({1.52,.62,3.4,1.58},0xacc2bf,.26);
-    border({1.52,.62,3.4,1.58},0x647f7b,.08,.26);
-    line(3.21,.41,3.21,1.2,0x617875,.17);
-    fill({w-5.81,.46,3.04,1.82},slate,.08);
-    for (int i=0;i<4;++i) ring(w-5.02+(i%2)*1.44,.93+(i/2)*.88,.33,0xc0d0cd,.067);
-    if (w>10 && h>10) {
-        slab({w-2.74,h-7.15,2.58,3.15},0xd4dcdb,0x83928f,.16);
-        line(w-2.45,h-6.74,w-2.45,h-4.4,slate,.08);
+    Worktop top=appliances(layout,base.w);
+    Rect sink=top.sink,hob=top.hob;
+    slab(sink,0x9daeb1,slate,.15);
+    fill(inset(sink,.097),0xbdcdd0,.12);
+    circle(midX(sink),midY(sink),.094,slate);
+    line(midX(sink),.17,midX(sink),.68,slate,.12);
+    fill(hob,0x354348,.07);
+    int n=hob.w<1.72 ? 1 : 2;
+    for (int i=0;i<n;++i) for (int j=0;j<2;++j) {
+        double x=hob.x+hob.w*(i+.5)/n,y=hob.y+hob.h*(j+.5)/2;
+        ring(x,y,j==i ? .28 : .236,0xb6c1bc,.04);
+        circle(x,y,.1,0x20272d);
     }
-    plant(.9,1.04,.75);
+    if (hob.x-right(sink)>1.65) slab({right(sink)+.27,.54,1.05,.85},wood,walnut,.14,.04);
 }
 
-void drawContents(Kind kind, Rect r, double scale, int turns) {
+static void toiletTop(Rect r, Toilet toilet) {
+    double x=midX(r);
+    if (toilet==SquatPan) {
+        slab(r,paper,0x859fa0,.22);
+        for (int i=0;i<2;++i) for (int j=0;j<7;++j) {
+            double left=i ? r.w-.42 : .1,y=.34+j*.2;
+            line(left,y,left+.31,y,0x9bb3b0,.054);
+        }
+        fill({x-.34,.16,.68,r.h-.32},0xb4c7c7,.34);
+        circle(x,.49,.22,0x577276);
+        return;
+    }
+    double tank=toilet==WallHung ? .16 : .63;
+    slab({.01,tank-.06,r.w-.02,r.h-tank+.06},paper,0x789398,.58);
+    if (toilet!=WallHung) {
+        slab({0,0,r.w,tank},toilet==Washlet ? 0xdde4e3 : paper,0x89a0a2,.12);
+        circle(x,tank*.5,.088,0x95a9ac);
+    }
+    fill({.22,tank+.15,r.w-.44,r.h-tank-.36},0xc4d8da,.42);
+    border({.19,tank+.12,r.w-.38,r.h-tank-.3},0x91aaa9,.046,.45);
+    if (toilet==Washlet) line(.23,tank+.15,r.w-.23,tank+.15,pine,.105);
+}
+
+static void drawFittings(Kind kind, Decor decor, double w,double h) {
+    const Materials &style=materials[decor.palette];
+    Fittings set=fittings(kind,decor,w,h);
+    for (int i=0;i<set.count;++i) {
+        Fitting item=set.pieces[i];
+        Rect p=item.bounds;
+        Rect r={0,0,item.turn%2 ? p.h : p.w,item.turn%2 ? p.w : p.h};
+        cairo_save(pen);
+        cairo_translate(pen,midX(p),midY(p));
+        cairo_rotate(pen,item.turn*pi*.5);
+        cairo_translate(pen,-r.w*.5,-r.h*.5);
+        switch (item.article) {
+            case KitchenUnit: case SideUnit: case IslandUnit:
+                kitchenTop(r,set.layout,style,item.article==KitchenUnit);
+                break;
+            case Refrigerator:
+                slab(r,0xcfdbda,0x566668,.1);
+                line(.03,r.h-.26,r.w-.03,r.h-.26,slate,.06);
+                line(.25,r.h-.19,.25,r.h,slate,.12);break;
+            case ToiletBowl: toiletTop(r,decor.toilet);break;
+            case Basin:
+                slab(r,style.surface,style.cabinet,.09);
+                fill({.15,.28,r.w-.3,r.h-.4},0xb5ced1,.26);
+                circle(midX(r),midY(r)+.11,.078,slate);
+                line(midX(r),.07,midX(r),.44,slate,.106);break;
+            case ShowerBase:
+                slab(r,0xe5f0f1,0x86a4a7,.05);
+                for (int n=0;n<4;++n) line(midX(r),midY(r),n%2*r.w,n/2*r.h,0x99b7b9,.031);
+                circle(midX(r),midY(r),.14,slate);
+                line(.03,0,.03,r.h,0x62999e,.09);
+                line(midX(r),0,midX(r),.72,slate,.09);
+                ring(midX(r),.76,.33,slate,.075);break;
+            case BathBody:
+                slab(r,paper,0x819ca4,.37);
+                fill(inset(r,.22),0xc1dbe0,.6);
+                circle(.67,r.h*.5,.12,slate);
+                line(.06,r.h*.5,.55,r.h*.5,slate,.1);break;
+            case Drain:
+                fill(r,slate,.05);
+                for (int n=0;n<4;++n) line(.06,.06+n*.085,r.w-.06,.06+n*.085,linen,.025);
+                break;
+        }
+        cairo_restore(pen);
+    }
+}
+
+void drawContents(Kind kind, Rect r, double scale, int turns, Decor decor) {
     if (r.w<10 || r.h<10 || scale<1) return;
     Rect footprint={0,0,r.w/scale,r.h/scale};
-    turns=furnitureTurns(kind,footprint,turns);
+    turns=furnitureTurns(kind,footprint,turns,decor.layout);
     cairo_save(pen);
     clip(inset(r,1));
     cairo_translate(pen,midX(r),midY(r));
     cairo_rotate(pen,turns*pi/2);
     cairo_scale(pen,scale,scale);
-    double w = (turns%2 ? r.h : r.w)/scale, h = (turns%2 ? r.w : r.h)/scale;
+    double w=(turns%2 ? r.h : r.w)/scale,h=(turns%2 ? r.w : r.h)/scale;
     cairo_translate(pen,-w/2,-h/2);
+    if (decor.floor!=StandardFloor || (hasFittings(kind) && decor.palette!=Natural))
+        fill({0,0,w,h},decor.floor==StandardFloor ? materials[decor.palette].tiles : floorColors[decor.floor]);
     if (kind==Garden) garden(w,h);
-    else if (kind==Parking || kind==Bath || kind==Kitchen) {
-        double step = kind==Parking ? 3.25 : 2;
+    else if (kind==Parking || hasFittings(kind)) {
+        bool tile=tiledFloor(kind,decor.floor);
+        double step=tile ? (kind==Parking ? 3.25 : mm(600)) : .75;
         for (double x=step;x<w;x+=step) line(x,0,x,h,paper,.066,.61);
-        for (double y=step;y<h;y+=step) line(0,y,w,y,paper,.066,.61);
+        if (tile) for (double y=step;y<h;y+=step) line(0,y,w,y,paper,.066,.61);
         if (kind==Parking && carFits(footprint)) {
             int cars=w>=18 ? 2 : 1;
             double center=limit(h*.45,7.15,h-7.15);
@@ -237,16 +312,7 @@ void drawContents(Kind kind, Rect r, double scale, int turns) {
                 car(x,center,1);
             }
         }
-        if (kind==Kitchen && w>=6-epsilon && h>=5-epsilon) counter(w,h);
-        if (kind==Bath && w>=3.5-epsilon && h>=5-epsilon) {
-            double d=fmin(w-.7,6.6),length=fmin(2.74,h-3.12);
-            slab({.35,.32,d,length},paper,0x89a8ad,.48);
-            border({.62,.56,d-.54,length-.5},0xabc5c9,.1,.76);
-            circle(1.21,1.67,.13,slate);
-            double toiletY=h>7.8 ? h-4.55 : h-2.51;
-            slab({w-2.12,toiletY,1.82,2.28},linen,0x89a8ad,.76);
-            slab({w-2.17,toiletY+1.66,1.92,.65},paper,0x89a8ad,.11);
-        }
+        if (hasFittings(kind)) drawFittings(kind,decor,w,h);
     } else if (kind==Stairs) {
         bool split=w>=5.8 && h>=8;
         double top=split ? fmin(h*.26,3) : 0;

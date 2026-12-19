@@ -1,4 +1,5 @@
 #include "model.h"
+#include "fittings.h"
 
 static constexpr Color oak=0xd29f6b;
 static constexpr Color walnut=0x905f42;
@@ -172,50 +173,225 @@ static void bedroom(double w, double d) {
     }
 }
 
-static void kitchen(double w, double d) {
-    if (w<5 || d<5) return;
-    int n=(int)ceil((w-.6)/2);
-    double width=(w-.6)/n;
-    shadow(.3,.29,0,w-.6,2.19);
-    for (int i=0;i<n;++i) {
-        double x=.3+i*width;
-        block(x,.25,.18,width-.046,2.12,2.59,0x98ae9d,.03);
-        block(x+width*.28,2.36,2.29,width*.44,.08,.09,0x536760);
-    }
-    block(.26,.23,2.76,w-.52,2.31,.19,0xfffaf0,.06);
-    double sink=fmin(3.23,w*.37);
-    block(.62,.58,2.95,sink,1.49,.04,steel,.19);
-    block(.76,.7,3.,sink-.28,1.24,.026,0xb5cbcc,.15);
-    cylinder(.65+sink*.5,.46,2.96,.083,.92,steel);
-    block(.56+sink*.5,.39,3.8,.18,.77,.13,steel,.08);
-    double stove=fmin(3,w*.38);
-    block(w-stove-.63,.51,2.96,stove,1.7,.13,0x3d5050,.09);
-    for (int i=0;i<4;++i) {
-        double x=w-.63-stove*(.25+.5*(i%2)),y=.97+i/2*.82;
-        cylinder(x,y,3.09,.324,.044,0x93a5a0);
-        cylinder(x,y,3.14,.256,.046,0x283c3e);
-    }
-    if (w>8 && d>=9.3) {
-        block(w-2.4,2.45,.13,2.1,d-6.81,2.61,0x8da596);
-        block(w-2.54,2.49,2.74,2.31,d-6.73,.2,0xfffaf1);
-        plant(w-1.39,d-5.14,2.94,.56);
-    }
+static void faucet(double x,double y,double z,double height,Color finish) {
+    cylinder(x,y,z,.1,.067,finish);
+    cylinder(x,y,z+.067,.062,height-.067,finish);
+    block(x-.055,y-.052,z+height-.052,.11,.62,.105,finish,.054);
+    cylinder(x,y+.51,z+height-.16,.065,.19,finish);
+    block(x+.065,y-.035,z+height*.47,.18,.07,.078,finish);
 }
 
-static void bathroom(double w, double d) {
-    if (w<3.5 || d<5) return;
-    double width=fmin(6.4,w-.64),length=fmin(2.75,d-3.1);
-    block(.3,.31,.05,width,length,1.67,porcelain,.5);
-    block(.5,.49,1.72,width-.4,length-.39,.031,0xd1e9ea,.48);
-    block(.62,.62,1.76,width-.64,length-.66,.02,0xadd4db,.43);
-    cylinder(.48,length*.5,.24,.096,1.85,steel);
-    double y=d>7.5 ? d-4.45 : d-2.59;
-    block(w-2.07,y+1.69,.12,1.77,.58,2.6,porcelain,.12);
-    ellipsoid(w-1.2,y+1,.86,.83,1.11,.81,porcelain);
-    ellipsoid(w-1.2,y+1,1.59,.83,1.12,.18,0xf9fbf7);
-    if (d>8 && w>5) {
-        block(.37,d-1.79,.35,1.96,1.46,2.12,oak);
-        block(.3,d-1.88,2.42,2.09,1.65,.27,porcelain,.14);
+static void cupboards(double w,double d,const Materials &style,bool island) {
+    double height=mm(900);
+    shadow(.03,.08,0,w-.06,d-.08);
+    block(.074,.04,.01,w-.148,d-.26,mm(110),0x574e45);
+    block(.02,.015,mm(105),w-.04,d-.136,mm(739),style.cabinet);
+    int n=(int)fmax(1,round(w/mm(550)));
+    for (int i=0;i<n;++i) {
+        double width=w/n,x=i*width;
+        bool drawers=i%3==1 || island;
+        int count=drawers ? 3 : 1;
+        for (int j=0;j<count;++j) {
+            double h=mm(737)/count,z=mm(108)+j*h;
+            block(x+.014,d-.134,z,width-.028,.075,h-.016,style.cabinet,.015);
+            double rail=fmin(width*.55,.78);
+            block(x+(width-rail)*.5,d-.06,z+h-.225,rail,.083,.052,style.hardware,.025);
+        }
+    }
+    block(0,0,height-mm(55),w,d,mm(55),style.surface,.043);
+}
+
+static void kitchenUnit(double w,double d,Article article, Configuration layout,const Materials &style) {
+    bool island=article==IslandUnit;
+    cupboards(w,d,style,island);
+    double top=mm(900);
+    if (article!=KitchenUnit) {
+        if (w>3.6) {
+            if (island) {
+                ellipsoid(w*.66,d*.5,top+.12,.62,.53,.18,style.accent);
+                for (int i=0;i<6;++i)
+                    ellipsoid(w*.66+.29*cos(i*2.4),d*.5+.24*sin(i*2.4),top+.29+i*.023,.16,.17,.16,
+                              i%2 ? 0xf4ac47 : 0x94aa55,10);
+                for (int i=0;i<2;++i) {
+                    cylinder(w*.27+i*.6,d*.6,top,.22,.44,0xd5e2e4);
+                    cylinder(w*.27+i*.6,d*.6,top+.441,.163,.014,0x674132);
+                }
+            } else plant(w*.68,d*.5,top,.46);
+        }
+        return;
+    }
+    Worktop appliancesOnTop=appliances(layout,w);
+    Rect sink=appliancesOnTop.sink,hob=appliancesOnTop.hob;
+    block(sink.x,sink.y,top,sink.w,sink.h,.048,steel,.16);
+    block(sink.x+.06,sink.y+.06,top+.05,sink.w-.12,sink.h-.12,.017,0x9fb4b6,.14);
+    block(sink.x+.16,sink.y+.14,top+.068,sink.w-.32,sink.h-.28,.009,0x859b9f,.12);
+    cylinder(midX(sink),midY(sink),top+.078,.097,.012,steel);
+    faucet(midX(sink),.18,top,mm(360),style.hardware);
+    block(hob.x,hob.y,top,hob.w,hob.h,.075,0x253335,.073);
+    int columns=hob.w<1.72 ? 1:2;
+    for (int i=0;i<columns;++i) for (int j=0;j<2;++j) {
+        double x=hob.x+hob.w*(i+.5)/columns,y=hob.y+hob.h*(j+.5)/2;
+        double radius=i==j ? .28 : .236;
+        cylinder(x,y,top+.076,radius,.013,0xa7b5af);
+        cylinder(x,y,top+.09,radius-.029,.005,0x273538);
+        cylinder(x,y,top+.096,.13,.025,0x455257);
+    }
+    for (int i=0;i<4;++i)
+        cylinder(midX(hob)+.14*(i-1.5),bottom(hob)-.072,top+.077,.032,.023,0xe9eee6);
+    if (hob.x-right(sink)>1.65) {
+        double x=right(sink)+.28;
+        block(x,.53,top,1.05,.86,.064,oak,.11);
+        ellipsoid(x+.38,.91,top+.18,.14,.16,.15,0xce5537);
+        ellipsoid(x+.71,1.06,top+.19,.14,.16,.14,0xb14128);
+    }
+    if (!showWallFixtures()) return;
+    block(0,0,top,w,.028,1.83,style.tiles);
+    for (int j=0;j<5;++j) {
+        double z=top+j*.366;
+        block(0,.031,z,w,.014,.018,0xfff6ed);
+        for (double x=(j%2)*.48;x<w-.02;x+=.96) block(x,.031,z,.017,.014,.366,0xfff6ed);
+    }
+    double left=layout==ThreeWalls ? 1.09 : 0;
+    double end=layout==CornerKitchen || layout==ThreeWalls ? w-1.09 : w;
+    int n=(int)ceil((end-left)/2);
+    for (int i=0;i<n;++i) {
+        double span=(end-left)/n,x=left+i*span;
+        if (x<right(hob) && x+span>hob.x) continue;
+        if (i==1 && n>4) {
+            for (int k=0;k<3;++k) {
+                double z=4.95+k*1.06;
+                block(x,0,z,span,.93,.077,walnut);
+                for (int j=0;j<3;++j) {
+                    double center=x+span*(.2+.3*j);
+                    cylinder(center,.51,z+.08,.16,.42+j*.065,k==0 ? porcelain : style.accent);
+                    cylinder(center,.51,z+.5+j*.065,.165,.044,oak);
+                }
+            }
+            continue;
+        }
+        block(x+.014,.024,4.82,span-.028,1.06,3.02,style.cabinet,.027);
+        block(x+.058,1.087,4.86,span-.116,.037,2.94,style.cabinet);
+        block(x+span*.26,1.12,5.06,span*.48,.066,.043,style.hardware);
+        block(x+.054,.81,4.79,span-.108,.16,.03,0xffefc1);
+    }
+    block(midX(hob)-.58,0,5.45,1.16,.88,2.39,steel,.076);
+    block(hob.x-.06,.02,5.36,hob.w+.12,1.57,.21,0x414c4d,.063);
+    block(hob.x+.04,1.56,5.405,hob.w-.08,.045,.11,0x293234);
+    block(midX(hob)-.16,1.61,5.43,.32,.01,.038,0xffda9b);
+}
+
+static void toiletModel(double w,double d,Toilet toilet,Color metal) {
+    double x=w*.5;
+    if (toilet==SquatPan) {
+        block(0,0,.019,w,d,.115,porcelain,.21);
+        block(x-.39,.11,.136,.78,d-.22,.012,0x99afb1,.36);
+        block(x-.31,.2,.15,.62,d-.41,.011,0xc0d6d8,.29);
+        cylinder(x,.49,.163,.184,.016,0x506a70);
+        for (int i=0;i<2;++i) for (int j=0;j<7;++j)
+            block(i ? w-.42 : .1,.31+j*.2,.137,.32,.057,.036,0xdce4e1,.02);
+        if (showWallFixtures()) {
+            cylinder(x,.087,.15,.063,2.31,steel);
+            block(x-.42,.03,2.4,.84,.094,.65,metal,.067);
+            block(x-.18,.13,2.61,.36,.034,.23,0xdfedef,.04);
+        }
+        return;
+    }
+    double y=d-.84;
+    bool mounted=toilet==WallHung;
+    shadow(.07,.07,.016,w-.14,d-.14,.28);
+    if (mounted) {
+        block(.13,0,.64,w-.26,.59,.65,porcelain,.11);
+        if (showWallFixtures()) {
+            block(x-.42,0,3.08,.84,.055,.5,metal,.057);
+            block(x-.31,.056,3.17,.36,.029,.31,porcelain,.035);
+            block(x+.08,.056,3.17,.23,.029,.31,porcelain,.035);
+        }
+    } else {
+        block(.14,.04,.015,w-.28,d-.53,.83,porcelain,.34);
+        if (toilet==FloorMounted) {
+            block(.02,.02,.86,w-.04,.54,1.75,porcelain,.13);
+            block(0,.007,2.6,w,.58,.08,0xe4e5db,.14);
+            cylinder(x,.29,2.685,.096,.023,metal);
+        } else {
+            block(.045,.02,.23,w-.09,.78,1.13,porcelain,.24);
+            block(.12,.16,1.33,w-.24,.66,.22,0xe3edeb,.18);
+            block(x-.21,.801,1.434,.42,.033,.047,0x3888a0);
+        }
+    }
+    ellipsoid(x,y,.88,w*.488,.84,.377,porcelain,16);
+    block(.01,y-.765,1.18,w-.02,1.54,.102,porcelain,.605);
+    ellipsoid(x,y+.015,1.283,w*.374,.65,.04,0xa3b7b9,16);
+    ovalRim(x,y+.015,1.304,w*.49,.816,.149,.098,0xfffef8);
+}
+
+static void bathroomUnit(double w,double d,Article article, Toilet toilet,const Materials &style) {
+    if (article==ToiletBowl) {toiletModel(w,d,toilet,style.hardware);return;}
+    if (article==Basin) {
+        block(.04,.05,.77,w-.08,d-.09,1.7,style.cabinet,.066);
+        block(.04,d-.046,1.56,w-.08,.021,.028,walnut);
+        block(0,0,2.47,w,d,.15,style.surface,.075);
+        block(.12,.22,2.62,w-.24,d-.32,.21,porcelain,.21);
+        block(.19,.31,2.834,w-.38,d-.47,.01,0xb2cbcd,.19);
+        cylinder(w*.5,d*.57,2.847,.083,.012,steel);
+        faucet(w*.5,.13,2.62,.75,style.hardware);
+        if (showWallFixtures()) {
+            block(.06,0,3.52,w-.12,.085,2.93,style.hardware,.052);
+            block(.116,.087,3.6,w-.232,.024,2.78,0xaac1c5,.035);
+            block(.11,.02,6.51,w-.22,.23,.084,0xffefcd);
+        }
+        return;
+    }
+    if (article==BathBody) {
+        shadow(.05,.08,0,w-.08,d-.1,.29);
+        block(0,0,.023,w,d,1.68,porcelain,.41);
+        block(.142,.142,1.7,w-.284,d-.284,.044,0xd4e3df,.59);
+        block(.21,.21,1.749,w-.42,d-.42,.019,0x9bcbd4,.63);
+        cylinder(.69,d*.5,1.769,.086,.016,steel);
+        faucet(.49,.11,1.76,.82,style.hardware);
+        block(w-1.52,d-.35,1.78,1.04,.46,.063,style.textile,.05);
+        block(w-1.52,d-.026,.79,1.04,.053,1.03,style.textile,.026);
+        return;
+    }
+    if (article==ShowerBase) {
+        block(0,0,.015,w,d,.114,porcelain,.04);
+        block(.084,.082,.131,w-.168,d-.164,.012,0xcfdeda,.054);
+        block(.12,.17,.145,.046,d-.18,.084,style.hardware);
+        if (showWallFixtures()) {
+            for (int i=0;i<2;++i) block(.113,.18+i*(d-.22),.155,.064,.07,6.52,style.hardware);
+            block(.109,.173,6.66,.075,d-.164,.085,style.hardware);
+            block(.109,d-.183,2.77,.091,.15,1.22,style.hardware);
+        }
+    }
+    double x=w*.5,y=d*.5;
+    cylinder(x,y,article==Drain ? .035 : .145,.157,.017,steel);
+    if (!showWallFixtures()) return;
+    double wall=article==Drain ? -.54 : 0;
+    cylinder(x,wall+.15,3.18,.048,3.94,style.hardware);
+    block(x-.046,wall+.093,7.01,.092,1.26,.114,style.hardware,.045);
+    cylinder(x,wall+1.22,6.94,.411,.12,style.hardware);
+    cylinder(x,wall+1.22,6.91,.369,.042,0xc2ccc9);
+    block(x-.31,wall+.01,3.12,.62,.22,.38,style.hardware,.086);
+    block(x-.13,wall+.205,3.22,.26,.122,.17,0xc8d7d5,.037);
+}
+
+static void installedFittings(const Space &room,int turn,double w,double d,double height) {
+    Fittings set=fittings(room.kind,room.decor,w,d);
+    const Materials &style=materials[room.decor.palette];
+    for (int i=0;i<set.count;++i) {
+        Fitting item=set.pieces[i];
+        Rect r=turnBounds(room.bounds,item.bounds,turn);
+        modelOrigin(r,(turn+item.turn)%4,height);
+        double width=item.turn%2 ? item.bounds.h : item.bounds.w;
+        double depth=item.turn%2 ? item.bounds.w : item.bounds.h;
+        if (item.article==Refrigerator) {
+            shadow(0,0,0,width,depth);
+            block(.02,.01,.052,width-.04,depth-.09,5.97,0xb6c1c1,.083);
+            block(.033,depth-.096,.16,width-.066,.097,1.69,0xc9d2d2,.046);
+            block(.033,depth-.096,1.9,width-.066,.097,4.02,0xdbe2df,.046);
+            block(.15,depth,2.34,.084,.097,2.54,steel,.042);
+            block(.15,depth,1.54,width-.3,.096,.071,steel,.033);
+        } else if (room.kind==Kitchen) kitchenUnit(width,depth,item.article,set.layout,style);
+        else bathroomUnit(width,depth,item.article,room.decor.toilet,style);
     }
 }
 
@@ -262,14 +438,18 @@ static void stairs(double w, double d) {
     }
 }
 
-void furnishModel(Kind kind, double w, double d) {
+void furnishModel(const Space &room,double height) {
+    int turn=roomTurn(room);
+    double w=turn%2 ? room.bounds.h : room.bounds.w;
+    double d=turn%2 ? room.bounds.w : room.bounds.h;
+    if (hasFittings(room.kind)) {installedFittings(room,turn,w,d,height);return;}
+    modelOrigin(room.bounds,turn,height);
+    Kind kind=room.kind;
     switch (kind) {
         case Garden: garden(w,d);break;
         case Parking: parking(w,d);break;
         case Bedroom: bedroom(w,d);break;
         case Hall: lounge(w,d);break;
-        case Kitchen: kitchen(w,d);break;
-        case Bath: bathroom(w,d);break;
         case Dining: table(w,d);break;
         case Stairs: stairs(w,d);break;
         case Office:

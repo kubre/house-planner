@@ -1,4 +1,5 @@
 #include "plan.h"
+#include "fittings.h"
 #include <stdlib.h>
 
 const SpaceType types[kindCount] = {
@@ -296,7 +297,12 @@ const char *furnitureWarning(Kind kind, Rect r) {
     }
 }
 
-int furnitureTurns(Kind kind, Rect r, int turns) {
+int furnitureTurns(Kind kind, Rect r, int turns, Configuration layout) {
+    if (layout!=Automatic) {
+        double w=turns%2 ? r.h : r.w,d=turns%2 ? r.w : r.h;
+        if (configurationFits(layout,w,d)) return turns;
+        if (configurationFits(layout,d,w)) return (turns+1)%4;
+    }
     if (kind==Stairs && (turns%2 ? r.w : r.h)<8 && (turns%2 ? r.h : r.w)>=8) return (turns+1)%4;
     if (kind==Parking && carFits(r) && (turns%2 ? r.w : r.h)<15-epsilon) return (turns+1)%4;
     if (kind==Bedroom && (turns%2 ? r.w : r.h)<8 && (turns%2 ? r.h : r.w)>=8) return (turns+1)%4;

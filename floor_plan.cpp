@@ -163,7 +163,7 @@ static void spaceLabel(const Space &s) {
         else if (s.kind==Parking) fraction=.87;
         else if (s.kind==Bedroom || s.kind==Dining || s.kind==Office) fraction=.72;
         else if (s.kind==Kitchen || s.kind==Bath || s.kind==Utility) fraction=.64;
-        int turns=furnitureTurns(s.kind,s.bounds,s.turns);
+        int turns=roomTurn(s);
         if (turns==2) fraction=1-fraction;
         if (turns%2) fraction=s.kind==Parking ? .87 : .5;
         y=r.y+fraction*r.h;
@@ -241,7 +241,7 @@ void drawFloorContents(const Plan &plan, int level, bool preview) {
         if (!overlaps(r,app.view.canvas)) continue;
         visible[count++]=i;
         fill(r,types[s.kind].fill);
-        if (app.furniture) drawContents(s.kind,r,scale,s.turns);
+        if (app.furniture) drawContents(s.kind,r,scale,s.turns,s.decor);
     }
     for (int i=0;i<count;++i) {
         const Space &s=plan.spaces[visible[i]];
@@ -250,7 +250,7 @@ void drawFloorContents(const Plan &plan, int level, bool preview) {
         border(r,open ? 0x6c8173 : 0x394a46,open ? 1.6 : limit(scale*.37,2.8,7));
         if (s.kind==Hall || s.kind==Bedroom || s.kind==Kitchen) {
             double y=r.y;
-            if (fabs(s.bounds.y-plan.plot.back)<epsilon) {
+            if (fabs(s.bounds.y-plan.plot.back)<epsilon && (s.kind!=Kitchen || roomTurn(s)!=BackSide)) {
                 double width=fmin(6*scale,r.w*.52);
                 line(midX(r)-width/2,y,midX(r)+width/2,y,0xf9fcff,limit(scale*.37,2.8,7)+.5);
                 for (int j=-1;j<=1;j+=2) line(midX(r)-width/2,y+j*1.6,midX(r)+width/2,y+j*1.6,0x527780,1);

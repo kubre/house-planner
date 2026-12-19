@@ -57,12 +57,30 @@ struct Plot {
     Side mainRoad=FrontSide;
 };
 
+enum Configuration : unsigned char {
+    Automatic, OneWall, CornerKitchen, Parallel, Island, ThreeWalls,
+    Shower, BathTub, WetRoom, ToiletOnly, configurationCount
+};
+enum Toilet : unsigned char { FloorMounted, WallHung, SquatPan, Washlet, toiletCount };
+enum Palette : unsigned char { Natural, Sage, Indigo, Terracotta, Walnut, Graphite, paletteCount };
+enum Flooring : unsigned char { StandardFloor, LightOak, DarkOak, Limestone, Marble, Terrazzo, flooringCount };
+enum Paint : unsigned char { StandardPaint, Chalk, Sand, Celadon, Mist, Rose, paintCount };
+
+struct Decor {
+    Configuration layout;
+    Toilet toilet;
+    Palette palette;
+    Flooring floor;
+    Paint paint;
+};
+
 struct Space {
     int id, floor;
     Kind kind;
     Rect bounds;
     int turns;
     char name[64];
+    Decor decor={};
 };
 
 struct Link {
@@ -135,7 +153,10 @@ bool furnish(Plan &plan, int floor, int idea);
 double unit(const Plan &plan);
 double squareUnit(const Plan &plan);
 bool carFits(Rect r);
-int furnitureTurns(Kind kind, Rect r, int turns);
+int furnitureTurns(Kind kind, Rect r, int turns, Configuration layout=Automatic);
+inline int roomTurn(const Space &room) {
+    return furnitureTurns(room.kind,room.bounds,room.turns,room.decor.layout);
+}
 const char *furnitureWarning(Kind kind, Rect r);
 
 struct Opening {
@@ -183,4 +204,4 @@ inline bool hasDriveway(const Plan &plan, const Space &parking) {
     Rect r=driveway(plan,parking);
     return r.w>0 || r.h>0;
 }
-void orientFurniture(Plan &plan, int floor);
+void orientFurniture(Plan &plan, int floor, int id=0);

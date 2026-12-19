@@ -1,5 +1,6 @@
 #include "planner.h"
 #include "model.h"
+#include "fittings.h"
 
 const Plan &walkPlan() {
     return app.menu==HouseIdeas ? proposedHome : app.plan;
@@ -15,7 +16,7 @@ static int roomAt(const Plan &plan, int level, Point p) {
 
 static Point roomPoint(const Space &s, double u, double v) {
     Rect r=s.bounds;
-    int turn=furnitureTurns(s.kind,r,s.turns);
+    int turn=roomTurn(s);
     if (turn==1) return {r.x+(1-v)*r.w,r.y+u*r.h};
     if (turn==2) return {r.x+(1-u)*r.w,r.y+(1-v)*r.h};
     if (turn==3) return {r.x+v*r.w,r.y+(1-u)*r.h};
@@ -28,13 +29,31 @@ static void visitRoom(const Space &s) {
     view.height=storeyHeight*s.floor+.205;
     double u=.2,v=.84;
     if (s.kind==Bedroom) u=.84;
-    if (s.kind==Bath || s.kind==Kitchen) u=.32;
+    if (s.kind==Kitchen) u=.48;
     if (s.kind==Stairs || s.kind==Passage) {u=.5;v=.89;}
     if (s.kind==Parking || s.kind==Garden) {u=.5;v=.93;}
     view.position=roomPoint(s,u,v);
     Point target=roomPoint(s,.52,.34);
+    if (s.kind==Bath || s.kind==Kitchen) {
+        int turn=roomTurn(s);
+        double w=turn%2 ? s.bounds.h : s.bounds.w;
+        double d=turn%2 ? s.bounds.w : s.bounds.h;
+        Fittings set=fittings(s.kind,s.decor,w,d);
+        if (s.kind==Bath) {
+            double offset=set.layout==BathTub ? mm(760)+1.1 : set.layout==Shower ? 1.05 : 1.06;
+            double side=set.layout==Shower ? 1.03 : w*.4;
+            if (w<5.15 && set.layout!=Shower) side=w-.87;
+            view.position=roomPoint(s,side/w,offset/d);
+            target=roomPoint(s,.56,1.-1.21/d);
+        } else {
+            double v=set.layout==Parallel ? 1-3.14/d : 1-.95/d;
+            view.position=roomPoint(s,.48,v);
+            target=roomPoint(s,.5,.18);
+        }
+    }
     view.yaw=atan2(target.x-view.position.x,view.position.y-target.y);
-    view.pitch=s.kind==Stairs ? .11 : s.kind==Bedroom || s.kind==Bath ? -.35 : -.21;
+    view.pitch=s.kind==Stairs ? .11 : s.kind==Bath ? -atan2(3.3,hypot(target.x-view.position.x,target.y-view.position.y)) :
+               s.kind==Bedroom ? -.35 : -.21;
     view.approaching=false;
 }
 

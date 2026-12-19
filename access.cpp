@@ -1,4 +1,5 @@
 #include "plan.h"
+#include "fittings.h"
 
 static double intrusion(Rect a, Rect b) {
     return fmax(0,fmin(right(a),right(b))-fmax(a.x,b.x))*fmax(0,fmin(bottom(a),bottom(b))-fmax(a.y,b.y));
@@ -6,13 +7,10 @@ static double intrusion(Rect a, Rect b) {
 
 static double obstruction(const Space &room, Opening door) {
     Rect r=room.bounds;
-    int turn=furnitureTurns(room.kind,r,room.turns);
+    int turn=roomTurn(room);
     double w=turn%2 ? r.h : r.w,d=turn%2 ? r.w : r.h;
-    double x=door.center.x-r.x,y=door.center.y-r.y;
-    for (int i=0;i<turn;++i) {
-        double a=x;
-        x=y;y=(i%2 ? r.h : r.w)-a;
-    }
+    Point point=localPoint(r,door.center,turn);
+    double x=point.x,y=point.y;
     bool vertical=door.vertical!=bool(turn%2);
     double width=door.width+.18;
     Rect clear=vertical ? Rect{x-2,y-width/2,4,width} : Rect{x-width/2,y-2,width,4};
@@ -32,11 +30,17 @@ static double obstruction(const Space &room, Opening door) {
             if (w-width>4) cost+=intrusion(clear,{(w-width)*.5-2,.5,width+4,1.7});
             return cost;
         }
-        case Kitchen:
-            return intrusion(clear,{.2,.2,w-.4,2.35})+(w>9.5 && d>7.5 ? intrusion(clear,{w-2.6,2.5,2.4,d-6.5}) : 0);
-        case Bath:
-            return intrusion(clear,{.3,.3,fmin(6.6,w-.6),fmin(2.75,d-3.1)})+
-                   intrusion(clear,{w-2.2,d>7.8 ? d-4.55 : d-2.56,1.96,2.36});
+        case Kitchen: case Bath: {
+            Fittings set=fittings(room.kind,room.decor,w,d);
+            double overlap=0;
+            for (int i=0;i<set.count;++i) {
+                const Fitting &item=set.pieces[i];
+                if (item.article==Drain) continue;
+                overlap+=intrusion(clear,item.bounds);
+                if (solidArticle(item.article) && contains(inset(item.bounds,-.82),point)) overlap+=30;
+            }
+            return overlap;
+        }
         case Office: return intrusion(clear,{w*.5-2.28,.5,4.56,1.89})+intrusion(clear,{w*.5-1.1,3,2.2,1.96});
         case Dining: {
             double width=fmin(w-1.2,6.9),depth=fmin(2.18,d*.27)+.72;
@@ -174,12 +178,12 @@ bool streetAccess(const Plan &plan) {
     return true;
 }
 
-void orientFurniture(Plan &plan, int floor) {
+void orientFurniture(Plan &plan, int floor, int id) {
     Opening entry={};
     int entrance=floor==0 ? frontEntry(plan,entry) : 0;
     for (int i=0;i<plan.count;++i) {
         Space &room=plan.spaces[i];
-        if (room.floor!=floor || (room.kind!=Hall && room.kind!=Bedroom && room.kind!=Kitchen &&
+        if (room.floor!=floor || (id && room.id!=id) || (room.kind!=Hall && room.kind!=Bedroom && room.kind!=Kitchen &&
            room.kind!=Bath && room.kind!=Office && room.kind!=Utility)) continue;
         int first=room.turns,choice=first;
         double best=1e9;

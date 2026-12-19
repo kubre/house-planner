@@ -440,9 +440,11 @@ static bool fitHome(const Plan &source, HomeOptions options, Plan &result, const
     return false;
 }
 
-static void retainRoomNames(const Plan &source, Plan &result) {
+static void retainRoomDetails(const Plan &source, Plan &result) {
+    constexpr Decor standard={};
     int first=0;
-    while (first<source.count && !source.spaces[first].name[0]) ++first;
+    while (first<source.count && !source.spaces[first].name[0] &&
+           !memcmp(&source.spaces[first].decor,&standard,sizeof(Decor))) ++first;
     if (first==source.count) return;
     bool matched[spaceLimit]={};
     for (int i=0;i<source.count;++i) {
@@ -457,6 +459,7 @@ static void retainRoomNames(const Plan &source, Plan &result) {
         if (next<0) continue;
         matched[next]=true;
         if (old.name[0]) snprintf(result.spaces[next].name,sizeof(old.name),"%s",old.name);
+        result.spaces[next].decor=old.decor;
     }
 }
 
@@ -508,7 +511,7 @@ static bool retainRooms(const Plan &source, Plan &result) {
             if (!fitted) return false;
         }
     }
-    retainRoomNames(source,result);
+    retainRoomDetails(source,result);
     return true;
 }
 

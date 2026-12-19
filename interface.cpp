@@ -288,6 +288,10 @@ static double spacePanel(double x, double y, double w) {
         else label(description,x,y+49,14,muted);
         y+=87;
         if (s.kind==Stairs) y=stairPositions(x,y,w,app.plan,s);
+        else {
+            button({x,y-16,w,41},FurnishRoom,0,CubeIcon,furnishingTitle(s.kind),false,true);
+            y+=49;
+        }
         label("Size",x,y,16,ink,true);
         y+=20;
         button({x,y,half,42},ChangeSize,-1,MinusIcon,"Smaller",false,false,true);
@@ -713,7 +717,7 @@ static void miniature(const Plan &plan, Rect frame, int level=-1) {
         if (s.floor!=level) continue;
         Rect r={x+s.bounds.x*scale,y+s.bounds.y*scale,s.bounds.w*scale,s.bounds.h*scale};
         fill(r,types[s.kind].fill);
-        drawContents(s.kind,r,scale,s.turns);
+        drawContents(s.kind,r,scale,s.turns,s.decor);
         border(r,0x455c4e,1.2);
     }
 }
@@ -1078,8 +1082,8 @@ static void trialRoomPanel(Rect r, const Space *room) {
             button({x,y-9,w,33},ChangeDivision,0,RotateIcon,"Turn the dividing wall",false,false,true);
             y+=35;
         } else {
-            label("Click a picture to change this room.",x,y,14,muted,false,0,w);
-            y+=22;
+            button({x,y-11,w,39},FurnishRoom,0,CubeIcon,furnishingTitle(room->kind),false,true);
+            y+=42;
         }
     } else {
         y+=63;
@@ -1772,6 +1776,7 @@ void render(int width, int height) {
     cairo_set_line_cap(pen,CAIRO_LINE_CAP_ROUND);
     fill({0,0,(double)width,(double)height},canvas);
     if (app.walk.active) {drawWalk(width,height);return;}
+    if (app.room.id) {drawRoomEditor(width,height);return;}
     if (app.menu==ComparePlan) {comparePlans(width,height);return;}
     bool preview=app.menu==HouseIdeas;
     if (app.model && (!preview || app.ideaValid)) {
