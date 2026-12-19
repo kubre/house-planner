@@ -60,7 +60,10 @@ const char *articleName(Article article) {
 
 static Configuration automaticLayout(Kind kind,double w,double d) {
     switch (kind) {
-        case Bedroom: return w>=11 && d>=11 ? KingBed : w>=9 && d>=9.5 ? QueenBed : DoubleBed;
+        case Bedroom:
+            if (w>=11 && d>=11) return KingBed;
+            if (w>=9 && d>=9.5) return QueenBed;
+            return w*d<74 ? SingleBed : DoubleBed;
         case Hall: return w>=14.5 && d>=12.5 ? Sectional : w>=11 && d>=11 ? ThreeSeat : Loveseat;
         case Dining: return w>=9 && d>=8 ? LargeTable : w>=7 && d>=7 ? FamilyTable : Breakfast;
         case Office: return StudyDesk;
@@ -129,7 +132,7 @@ struct Arrangement {
             Article sofa=layout==Loveseat ? SmallSofa : LargeSofa;
             place(sofa,cx,y);
             if (layout==Sectional) place(Chaise,cx-product(sofa).width*.5-1.43,y+1.35);
-            place(CoffeeTable,cx,y+3.93);
+            if (w>=9.1) place(CoffeeTable,cx,y+3.93);
             if (layout==Conversation) {
                 place(Armchair,cx-1.89,y+8.04,2);
                 place(Armchair,cx+1.89,y+8.04,2);
@@ -153,6 +156,11 @@ struct Arrangement {
         } else if (layout==DoubleDesk) {
             place(Desk,w*.25,2.65);
             place(Desk,w*.75,2.65);
+        } else if (layout==StudyDesk && (w<7.1 || d<7.6)) {
+            const Product &desk=product(WritingTable);
+            place(WritingTable,insideWall+desk.width*.5,insideWall+desk.depth*.5);
+            if (w>7.6) place(Bookcase,w-.74,d*.35,1);
+            return;
         } else {
             place(layout==MusicStudio ? Piano : Desk,w*.5,2.64);
             if (w>=8) place(Bookcase,w-.74,d*.35,1);
@@ -235,8 +243,8 @@ struct Arrangement {
             place(Flowers,w-1.1,d*.5,1);
         }
         if (layout!=Planters && w>=9 && d>=10) place(GardenChair,w-1.67,d-1.68,2);
-        if (!place(LargePlant,1.52,1.52)) place(Houseplant,1.02,1.02);
-        place(Houseplant,w-1.02,1.02);
+        if (fmin(w,d)<4.7 || !place(LargePlant,1.52,1.52)) place(Houseplant,1.02,1.02);
+        if (w>=5) place(Houseplant,w-1.02,1.02);
     }
 };
 

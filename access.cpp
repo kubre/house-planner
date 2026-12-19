@@ -153,6 +153,7 @@ int frontEntry(const Plan &plan, Opening &out) {
                 if (!clearToRoad(plan,path,side)) continue;
                 double length=door.vertical ? path.w : path.h;
                 double score=preference-obstruction(s,door)-.05*fabs(along-center)/span-length*.06;
+                if (along==center && (s.kind==Hall || s.kind==Dining) && offset<mm(450)+.92) score-=.12;
                 if (score>best) {best=score;out=door;id=s.id;}
             }
         }
@@ -177,7 +178,7 @@ void orientFurniture(Plan &plan, int floor, int id) {
     for (int i=0;i<plan.spaces.count;++i) {
         Space &room=plan.spaces[i];
         if (room.floor!=floor || (id && room.id!=id) || room.decor.count || room.decor.layout==Individual || room.kind==Stairs ||
-            room.kind==Passage || room.kind==Custom || room.kind==Parking || room.kind==Garden || deck(room.kind)) continue;
+            room.kind==Passage || room.kind==Custom || room.kind==Parking || room.kind==Garden || room.kind==Terrace) continue;
         int first=room.turns,choice=first;
         double best=1e9;
         for (int t=0;t<4;++t) {
@@ -192,9 +193,9 @@ void orientFurniture(Plan &plan, int floor, int id) {
                 if (door.width>0) cost+=obstruction(room,door)+obstruction(other,door);
             }
             if (cost>=best) continue;
-            if (room.kind==Bedroom || room.kind==Kitchen || room.kind==Office) {
+            if (room.kind==Bedroom || room.kind==Kitchen || room.kind==Office || room.kind==Hall) {
                 RoomWall sides[4];
-                roomWalls(plan,room,nullptr,sides,false);
+                roomWalls(plan,room,entrance==room.id ? &entry : nullptr,sides,false);
                 bool window=false;
                 for (const RoomWall &side:sides) if (side.window.width) window=true;
                 if (!window) cost+=8;

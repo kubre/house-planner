@@ -32,10 +32,12 @@ static WindowType usualWindow(Kind kind) {
     }
 }
 
-static void placeWindow(RoomWall &wall,const Space &room,int side,const Fittings &furniture,bool overSink) {
+static void placeWindow(RoomWall &wall,const Space &room,int side,const Fittings &furniture,bool aboveFurniture) {
     if (!wall.exposed.count) return;
     WindowChoice choice=room.decor.windows[side];
     WindowType type=choice.type==AutoWindow ? usualWindow(room.kind) : choice.type;
+    if (aboveFurniture && room.kind==Hall) type=HighWindow;
+    bool overSink=aboveFurniture && room.kind==Kitchen;
     Records<Span,3> clear=wall.exposed;
     for (int i=0;i<wall.doors.count;++i) exclude(clear,wall.doors[i].start-.18,wall.doors[i].end+.18);
     Rect r=room.bounds;
@@ -50,6 +52,7 @@ static void placeWindow(RoomWall &wall,const Space &room,int side,const Fittings
         double gap=side==BackSide ? piece.y-r.y : side==RightSide ? right(r)-right(piece) :
                    side==FrontSide ? bottom(r)-bottom(piece) : piece.x-r.x;
         if (gap>.46) continue;
+        if (f.article==MediaUnit && type==HighWindow) continue;
         if (bed) {headboard=true;continue;}
         if (f.article==SideUnit) {countertop=true;continue;}
         double start=side==BackSide ? piece.x-r.x : side==RightSide ? piece.y-r.y :
@@ -129,7 +132,14 @@ void roomWalls(const Plan &plan,const Space &room,const Opening *entry,RoomWall 
     if (railing) return;
     Fittings furniture=roomFittings(room);
     for (int side=0;side<4;++side) placeWindow(walls[side],room,side,furniture,false);
-    if (room.kind==Kitchen) {
+    if (room.kind==Hall) {
+        for (int i=0;i<4;++i) if (walls[i].window.width) return;
+        for (int i=0;i<4;++i) {
+            if (room.decor.windows[i].type!=AutoWindow || !walls[i].exposed.count) continue;
+            placeWindow(walls[i],room,i,furniture,true);
+            if (walls[i].window.width) return;
+        }
+    } else if (room.kind==Kitchen) {
         int side=roomTurn(room);
         if (walls[side].window.available || !walls[side].exposed.count) return;
         placeWindow(walls[side],room,side,furniture,true);
