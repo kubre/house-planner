@@ -18,7 +18,7 @@ enum Action {
     CheckPlan, ReviewConcern, ApplyRepair, ReviewFloor, EditRoom,
     ComparePlan, CompareFloor, ShowExterior, ChooseFinish, ChooseRoof,
     SelectEdge, AdjustEdge, LeaveSpace, SetEdgeGap, ChooseRoomType, EditTrialLand,
-    FloorOptions, SetFloorCount
+    FloorOptions, SetFloorCount, PreviewExterior
 };
 
 enum Step { Land, Rooms, Margins };
@@ -138,7 +138,9 @@ void button(Rect r, Action action, int value, Icon glyph, const char *title,
 void render(int width, int height);
 void drawPlan();
 void drawReview(double width, double height, double panel, double left);
-bool drawModel(const Plan &plan, int level, ModelView mode);
+bool drawModel(const Plan &plan, int level, ModelView mode, bool miniature=false);
+const Plan &houseExample(HomeOptions options);
+bool drawHouseExample(Rect frame);
 void releaseModel();
 int modelSpace(Point mouse);
 void drawFloorContents(const Plan &plan, int level, bool preview);

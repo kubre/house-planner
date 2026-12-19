@@ -24,6 +24,8 @@ struct Scene {
 };
 
 static Scene scene;
+static Plan example;
+static cairo_surface_t *exampleImage;
 
 static Color shade(Color c, double f) {
     unsigned r=(unsigned)limit(((c>>16)&255)*f,0,255);
@@ -436,15 +438,63 @@ int modelSpace(Point mouse) {
 void releaseModel() {
     free(scene.samples);
     scene={};
+    if (exampleImage) cairo_surface_destroy(exampleImage);
+    exampleImage=nullptr;
 }
 
-bool drawModel(const Plan &plan, int level, ModelView mode) {
+const Plan &houseExample(HomeOptions options) {
+    const Plan &source=app.plan;
+    if (memcmp(&example.plot,&source.plot,sizeof(Plot)) || memcmp(&example.requirements,&options,sizeof(HomeOptions)) ||
+        example.appearance.finish!=source.appearance.finish || example.appearance.pitched!=source.appearance.pitched) {
+        if (exampleImage) cairo_surface_destroy(exampleImage);
+        exampleImage=nullptr;
+        if (!designHome(source,options,example)) {
+            example.floors=0;
+            example.count=example.linkCount=0;
+            example.plot=source.plot;
+            example.appearance=source.appearance;
+            example.requirements=options;
+        }
+    }
+    example.metric=source.metric;
+    if (strcmp(example.name,source.name)) snprintf(example.name,sizeof(example.name),"%s",source.name);
+    return example;
+}
+
+bool drawHouseExample(Rect frame) {
+    if (!example.floors) return false;
+    constexpr int width=480,height=384;
+    if (!exampleImage) {
+        cairo_t *original=pen;
+        exampleImage=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,width,height);
+        pen=cairo_create(exampleImage);
+        bool drawn=drawModel(example,0,HouseExterior,true);
+        cairo_destroy(pen);
+        pen=original;
+        if (!drawn) {
+            cairo_surface_destroy(exampleImage);
+            exampleImage=nullptr;
+            return false;
+        }
+    }
+    double scale=fmin(frame.w/width,frame.h/height);
+    cairo_save(pen);
+    cairo_translate(pen,midX(frame)-width*scale*.5,midY(frame)-height*scale*.5);
+    cairo_scale(pen,scale,scale);
+    cairo_set_source_surface(pen,exampleImage,0,0);
+    cairo_pattern_set_filter(cairo_get_source(pen),CAIRO_FILTER_GOOD);
+    cairo_paint(pen);
+    cairo_restore(pen);
+    return true;
+}
+
+bool drawModel(const Plan &plan, int level, ModelView mode, bool miniature) {
     bool all=mode!=FloorCutaway;
     bool exterior=mode==HouseExterior;
     cairo_surface_t *out=cairo_get_target(pen);
     if (cairo_surface_get_type(out)!=CAIRO_SURFACE_TYPE_IMAGE) return false;
-    Rect view=app.view.canvas;
     int pixelsWide=cairo_image_surface_get_width(out),pixelsHigh=cairo_image_surface_get_height(out);
+    Rect view=miniature ? Rect{0,0,(double)pixelsWide,(double)pixelsHigh} : app.view.canvas;
     double sx=1,sy=1;
     cairo_user_to_device_distance(pen,&sx,&sy);
     int left=(int)ceil(view.x*sx),top=(int)ceil(view.y*sy);
@@ -457,8 +507,9 @@ bool drawModel(const Plan &plan, int level, ModelView mode) {
         scene.width=width;scene.height=height;
     }
     scene.left=left;scene.top=top;scene.ratioX=sx;scene.ratioY=sy;
-    scene.sine=sin(app.azimuth);scene.cosine=cos(app.azimuth);
-    scene.rise=sin(app.elevation);scene.run=cos(app.elevation);
+    double angle=miniature ? .49 : app.azimuth,tilt=miniature ? .43 : app.elevation;
+    scene.sine=sin(angle);scene.cosine=cos(angle);
+    scene.rise=sin(tilt);scene.run=cos(tilt);
     Rect frame={0,0,plan.plot.width,depth(plan.plot)};
     int visible=0;
     if (!all && level>0) {
@@ -498,16 +549,19 @@ bool drawModel(const Plan &plan, int level, ModelView mode) {
     double step=exterior ? storeyHeight : all ? fmax(12,recession*scene.rise/scene.run*.84+5.5) : 0;
     double stack=step*highest;
     double vertical=(recession+4)*scene.rise+(stack+(exterior ? 13+roofHeight : 8))*scene.run;
-    scene.scale=fmin((view.w-86)*sx/(span+5),(view.h-177)*sy/vertical)*app.modelZoom;
+    scene.scale=miniature ? fmin((view.w-16)/(span+3),(view.h-18)/vertical) :
+                            fmin((view.w-86)*sx/(span+5),(view.h-177)*sy/vertical)*app.modelZoom;
     scene.centerX=midX(frame);scene.centerY=midY(frame);
     scene.centerZ=(stack+roofHeight)*.5+(exterior ? 5 : visible ? 2.25 : 1.4);
-    scene.offsetX=width*.5+app.modelOffset.x*sx;
-    scene.offsetY=height*.5+app.modelOffset.y*sy;
+    scene.offsetX=width*.5+(miniature ? 0 : app.modelOffset.x*sx);
+    scene.offsetY=height*.5+(miniature ? 0 : app.modelOffset.y*sy);
     cairo_save(pen);clip(view);
-    cairo_pattern_t *background=cairo_pattern_create_linear(view.x,view.y,view.x,bottom(view));
-    cairo_pattern_add_color_stop_rgb(background,0,.92,.943,.925);
-    cairo_pattern_add_color_stop_rgb(background,1,.976,.977,.959);
-    cairo_set_source(pen,background);cairo_paint(pen);cairo_pattern_destroy(background);
+    if (!miniature) {
+        cairo_pattern_t *background=cairo_pattern_create_linear(view.x,view.y,view.x,bottom(view));
+        cairo_pattern_add_color_stop_rgb(background,0,.92,.943,.925);
+        cairo_pattern_add_color_stop_rgb(background,1,.976,.977,.959);
+        cairo_set_source(pen,background);cairo_paint(pen);cairo_pattern_destroy(background);
+    }
     if (all || level==0) {
         Point p[6];
         int n=outline(plan.plot,false,p);

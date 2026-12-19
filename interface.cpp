@@ -97,10 +97,9 @@ static double landPanel(double x, double y, double w) {
     double u=unit(app.plan);
     bool compact=app.view.canvas.h<748;
     bool small=app.view.canvas.h<690;
-    label(small ? "Land area" : "Your land",x,y+14,24,ink,true);
+    label("Land area",x,y+14,24,ink,true);
     units(x+w-101,y+14);
-    y+=small ? 41 : compact ? 49 : 61;
-    if (!small) {label("Total area",x,y,14,ink,true);y+=20;}
+    y+=small ? 41 : compact ? 49 : 54;
     Rect box={x,y,w,small ? 46. : 58.};
     bool active=app.field==Area;
     fill(box,active ? 0xf8fcfa : 0xffffff,12);
@@ -123,15 +122,14 @@ static double landPanel(double x, double y, double w) {
         button(r,ChooseArea,amount,NoIcon,value,fabs(p.area*u*u-amount)<epsilon,false,true);
     }
     y+=compact ? 51 : 63;
-    bool corner=p.shape==Corner && compact;
-    label(corner ? "Shape" : "Choose a shape",x,y,16,ink,true);
-    if (corner) button({x+w-143,y-15,143,30},PickCorner,(p.corner+1)%4,RotateIcon,"Move corner",true);
+    label("Land shape",x,y,16,ink,true);
+    if (p.shape==Corner) button({x+w-143,y-15,143,30},PickCorner,(p.corner+1)%4,RotateIcon,"Move corner",true);
+    else {
+        icon(LockIcon,x+w-86,y,pine,15);
+        label("Area fixed",x+w,y,13,pine,true,1);
+    }
     y+=compact ? 21 : 23;
     y=shapeButtons(x,y,w,compact ? 58 : 72,p)+(small ? 23 : 21);
-    if (p.shape==Corner && !compact) {
-        button({x,y-8,w,35},PickCorner,(p.corner+1)%4,RotateIcon,"Move the cut corner",false,false,true);
-        y+=46;
-    }
     label("Deeper",x,y+(small ? 0 : 6),13,muted,true);
     label("Wider",x+w,y+(small ? 0 : 6),13,muted,true,1);
     if (!small) y+=34;
@@ -142,10 +140,10 @@ static double landPanel(double x, double y, double w) {
     fill({app.slider.x,y-3,pos-app.slider.x,6},pine,3);
     circle(pos,y+2,12,ink,.13);circle(pos,y,11,paper);ring(pos,y,10,pine,3.5);
     target({app.slider.x-8,y-16,app.slider.w+16,32},AdjustProportions);
-    y+=small ? 21 : 41;
+    y+=small ? 21 : 33;
     line(x,y,x+w,y,edge);
-    details(x,y+(small ? 21 : 29),w);
-    y+=small ? 35 : 60;
+    details(x,y+(small ? 21 : 25),w);
+    y+=small ? 35 : 51;
     if (app.dimensions) {
         double half=(w-12)/2;
         y+=23;
@@ -372,13 +370,50 @@ static double spacePanel(double x, double y, double w) {
     return y+60;
 }
 
+static void examplePanel(Rect panel) {
+    HomeOptions options=app.options;
+    if (app.sampleGround>=0) options={(GroundUse)app.sampleGround,1,false,false,false,false};
+    const Plan &home=houseExample(options);
+    bool compact=panel.h<155;
+    Rect r={panel.x+14,panel.y+8,panel.w-28,panel.h-67};
+    bool hover=contains(r,app.mouse);
+    double modelWidth=r.w*(compact ? .36 : .48);
+    if (home.floors) {
+        fill(r,hover ? 0xe1f2e8 : 0xeff6ef,13);
+        if (hover) border(r,0x90b89d,1.2,13);
+        Rect image={r.x+2,r.y+1,modelWidth,r.h-2};
+        if (!drawHouseExample(image)) icon(HomeIcon,midX(image),midY(image),pine,38);
+        double x=right(image)+4,w=right(r)-x-8;
+        if (!compact) {
+            label("House idea",x,midY(r)-28,17,ink,true,0,w);
+            char summary[64];
+            snprintf(summary,sizeof(summary),"%d %s  ·  %d %s",options.bedrooms,options.bedrooms==1 ? "bedroom" : "bedrooms",
+                     home.floors,home.floors==1 ? "floor" : "floors");
+            label(summary,x,midY(r)-4,13,muted,false,0,w);
+        }
+        double y=midY(r)+(compact ? 0 : 26);
+        icon(CubeIcon,x+9,y,pine,18);
+        label("Try in 3D",x+25,y,14,pine,true,0,w-27);
+        target(r,PreviewExterior);
+    } else {
+        label("Try another layout",midX(r),midY(r)-10,15,ink,true,.5,r.w-10);
+        label("See what fits this land",midX(r),midY(r)+12,13,pine,false,.5,r.w-10);
+        target(r,HouseIdeas);
+    }
+    double half=(r.w-8)/2;
+    button({r.x,bottom(panel)-50,half,38},OpenSpaceTab,0,MarginIcon,"Open space",false,false,true);
+    button({r.x+half+8,bottom(panel)-50,half,38},HouseIdeas,0,PlotIcon,"See plan",false,true);
+}
+
 void drawPanel(double x, double y, double w, double h) {
     Rect panel={x,y,w,h};
     card(panel,19);
     bool next=app.step!=Rooms || app.selected || app.anchored;
     bool ideas=app.step!=Rooms && !app.plan.count;
     bool flexible=app.step!=Rooms && app.plan.mode!=Manual;
-    double bottomY=bottom(panel)-(ideas || flexible ? 126 : next ? 85 : 12);
+    bool example=ideas && app.step==Land;
+    double exampleHeight=limit(h-(h<646 ? 398 : h<704 ? 480 : 528),126,207);
+    double bottomY=bottom(panel)-(example ? exampleHeight : ideas || flexible ? 126 : next ? 85 : 12);
     Rect body={x+1,y+10,w-2,bottomY-y-10};
     double top=body.y+15-app.scroll;
     int start=app.targetCount;
@@ -403,6 +438,7 @@ void drawPanel(double x, double y, double w, double h) {
     if (length>body.h) fill({right(panel)-8,body.y+app.scroll*body.h/length,3.5,body.h*body.h/length},0xb4c6ba,2);
     if (next) {
         line(x+22,bottomY,x+w-22,bottomY,edge);
+        if (example) {examplePanel({x,bottomY,w,exampleHeight});return;}
         Action action=app.step==Land ? OpenSpaceTab : SpacesTab;
         const char *name=app.step==Land ? "Set open space" : app.step==Margins ? (ideas ? "Place rooms myself" : "Edit rooms") : app.anchored || app.replacing || app.dividing ? "Cancel" : "Done";
         if (app.replacing || app.dividing) action=Dismiss;
@@ -444,15 +480,15 @@ static void toolbar(double width, double height, double left) {
     const char *names[]={"Land","Open space","Rooms"};
     Step steps[]={Land,Margins,Rooms};
     Action actions[]={PlotTab,OpenSpaceTab,SpacesTab};
-    const char *digits[]={"1","2","3"};
+    const Icon icons[]={LandIcon,MarginIcon,PlotIcon};
     double third=(navWidth-52)/3;
     for (int i=0;i<3;++i) {
         bool active=app.step==steps[i];
         Rect r={x+4+i*third+(i==2 ? 44 : 0),16,third+(i==1 ? 44 : 0),40};
         if (active) {fill({r.x,r.y+2,r.w,r.h},ink,11,.08);fill(r,paper,11);border(r,edge,1,11);}
         double a=midX(r)-textWidth(names[i],14,true)/2-4;
-        circle(a,midY(r),10,active ? pine : 0xdbe3dd);
-        label(digits[i],a,midY(r),12,active ? paper : muted,true,.5);
+        if (!active && contains(r,app.mouse)) fill(r,paper,11,.7);
+        icon(icons[i],a,midY(r),active ? pine : muted,19);
         label(names[i],a+18,midY(r),14,active ? pine : muted,true);
         target(r,actions[i]);
     }
@@ -510,7 +546,7 @@ static void toolbar(double width, double height, double left) {
         label(message,midX(app.view.canvas)-10,113,14,pine,true,.5,app.view.canvas.w-330);
     } else if (start) {
         double center=midX(app.view.canvas);
-        const char *hint=narrow ? "Click or drag an edge" : "Click or drag an edge to change the shape. The area stays the same.";
+        const char *hint=narrow ? "Click or drag an edge" : "Click or drag an edge to reshape your land";
         label(hint,center-(narrow ? 51 : 0),113,15,muted,true,.5,width-left-(narrow ? 332 : 70));
         double tileWidth=fmin(123,(width-left-72)/4);
         double tileHeight=height<732 ? 70 : 84;

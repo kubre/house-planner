@@ -7,9 +7,15 @@ Editor app;
 Plan proposedHome;
 Plan layouts[layoutCount];
 static constexpr int historyLimit = 80;
+struct PlanView {
+    bool restore;
+    Step step;
+    int level;
+};
 struct History {
     int start, undo, redo;
     Plan entries[historyLimit];
+    PlanView views[historyLimit];
 };
 static History history, drafts;
 
@@ -18,12 +24,14 @@ static History &currentHistory() { return app.menu==HouseIdeas ? drafts : histor
 bool canUndo() { return currentHistory().undo>0; }
 bool canRedo() { return currentHistory().redo>0; }
 
-static void remember(History &log, const Plan &before) {
+static void remember(History &log, const Plan &before, PlanView view={}) {
     if (log.undo==historyLimit) {
         log.start=(log.start+1)%historyLimit;
         --log.undo;
     }
-    log.entries[(log.start+log.undo++)%historyLimit]=before;
+    int index=(log.start+log.undo++)%historyLimit;
+    log.entries[index]=before;
+    log.views[index]=view;
     log.redo=0;
 }
 
@@ -33,6 +41,15 @@ static bool recall(History &log, Plan &plan, bool redo) {
     Plan old=plan;
     plan=log.entries[index];
     log.entries[index]=old;
+    PlanView &view=log.views[index];
+    if (view.restore) {
+        PlanView current={true,app.step,app.level};
+        app.step=view.step;
+        app.level=view.level;
+        app.model=app.dimensions=app.hand=app.matchGaps=app.below=false;
+        app.offset={};app.zoom=1;
+        view=current;
+    }
     log.undo+=redo ? 1 : -1;
     log.redo+=redo ? -1 : 1;
     return true;
@@ -174,7 +191,12 @@ bool saveSession() {
     fprintf(file,"%d %d %d %d %d %d %d %.12g %.12g %.12g %d %d\n",
         app.level,app.selected,(int)app.step,app.grid,app.furniture,app.below,app.sharedWalls,
         app.zoom,app.offset.x,app.offset.y,history.undo,history.redo);
-    for (int i=0;i<history.undo+history.redo;++i) writePlan(file,history.entries[(history.start+i)%historyLimit]);
+    for (int i=0;i<history.undo+history.redo;++i) {
+        int index=(history.start+i)%historyLimit;
+        const PlanView &view=history.views[index];
+        if (view.restore) fprintf(file,"Focus %d %d\n",(int)view.step,view.level);
+        writePlan(file,history.entries[index]);
+    }
     HomeOptions o=app.options;
     fprintf(file,"Ideas %d %d %d %d %d %d %d\n",(int)o.ground,o.bedrooms,o.dining,o.office,o.balcony,o.mirrored,app.kept);
     fprintf(file,"View %d %d %.14g %.14g %.14g %.14g %.14g\n",app.model && !app.menu,(int)app.modelView,
@@ -205,7 +227,14 @@ void resumeSession() {
         app.sharedWalls=shared; app.zoom=zoom; app.offset={x,y};
         if (findSpace(app.plan,selected)>=0) app.selected=selected;
         bool valid=true;
-        for (int i=0;i<undo+redo;++i) if (!readPlan(file,history.entries[i])) {valid=false;break;}
+        for (int i=0;i<undo+redo;++i) {
+            int step,floor;
+            bool focus=fscanf(file," Focus %d %d",&step,&floor)==2;
+            if (!readPlan(file,history.entries[i])) {valid=false;break;}
+            history.views[i]={};
+            if (focus && step>=Land && step<=Margins && floor>=0 && floor<history.entries[i].floors)
+                history.views[i]={true,(Step)step,floor};
+        }
         if (valid) {history.undo=undo; history.redo=redo;}
         int ground,bedrooms,dining,office,balcony,mirror,kept;
         if (valid && fscanf(file," Ideas %d %d %d %d %d %d %d",&ground,&bedrooms,&dining,&office,&balcony,&mirror,&kept)==7 &&
@@ -232,11 +261,11 @@ void resumeSession() {
     unlink(path);
 }
 
-static void commit(const Plan &before, bool replacing=false) {
+static void commit(const Plan &before, PlanView previous={}) {
     if (!memcmp(&before,&app.plan,sizeof(Plan))) return;
     app.sampleGround=-1;
     Plan &plan=app.plan;
-    if (!replacing && plan.mode!=Manual) {
+    if (!previous.restore && plan.mode!=Manual) {
         bool siteChanged=memcmp(&before.plot,&plan.plot,sizeof(Plot));
         if (plan.mode==FitToLand && (siteChanged || before.mode==KeepPositions)) {
             Plan fitted;
@@ -254,13 +283,14 @@ static void commit(const Plan &before, bool replacing=false) {
     }
     updateConnections(app.plan);
     app.kept=false;
-    remember(history,before);
+    remember(history,before,previous);
     app.dirty = true;
     autosave();
 }
 
 static void restore(bool redo) {
     if (!recall(history,app.plan,redo)) return;
+    app.sampleGround=-1;
     if (app.level>=app.plan.floors) app.level = app.plan.floors-1;
     app.selected = app.linkSource = 0;
     app.kept=false;
@@ -305,13 +335,14 @@ void cancelEdit() {
 
 void openDesign(const Plan &plan) {
     Plan before=app.plan;
+    PlanView previous={true,app.step,app.level};
     cancelEdit();
     app.plan=plan;
     app.step=plan.count ? Rooms : Land;
     app.level=app.selected=app.lastAdded=app.linkSource=0;
     app.model=app.dimensions=app.hand=app.matchGaps=app.below=false;
     app.offset={};app.scroll=0;app.zoom=1;
-    commit(before,true);
+    commit(before,previous);
 }
 
 static double fieldValue(Field field) {
@@ -675,7 +706,6 @@ static bool currentRequirements(const Plan &plan, HomeOptions &options, bool sta
 
 static void suggest(Action action, int value) {
     HomeOptions &o=app.options;
-    bool useSample=action==StartHome && app.sampleGround==value && app.sampleFits;
     app.sampleGround=-1;
     app.ideaSelected=0;
     app.ideaSwap=false;
@@ -773,9 +803,14 @@ static void suggest(Action action, int value) {
         if (value==Balcony) o.balcony=!o.balcony;
     }
     const Plan &site=starting ? app.plan : proposedHome;
-    if (useSample) layouts[o.variant]=proposedHome;
-    bool preserve=site.mode==Manual && (action==HouseIdeas || action==BedroomChoice || action==ToggleExtra || action==SetFloorCount);
-    app.ideaValid=useSample || (preserve && keepGroundFloor(site,o,layouts[o.variant])) || designHome(site,o,layouts[o.variant]);
+    bool example=starting && !site.count;
+    if (example) {
+        proposedHome=houseExample(o);
+        app.ideaValid=proposedHome.floors>0;
+    } else {
+        bool preserve=site.mode==Manual && (action==HouseIdeas || action==BedroomChoice || action==ToggleExtra || action==SetFloorCount);
+        app.ideaValid=(preserve && keepGroundFloor(site,o,layouts[o.variant])) || designHome(site,o,layouts[o.variant]);
+    }
     if (!app.ideaValid) {
         Plot plot=site.plot;
         Appearance appearance=site.appearance;
@@ -788,7 +823,7 @@ static void suggest(Action action, int value) {
         prepareLayouts();
         return;
     }
-    proposedHome=layouts[o.variant];
+    if (!example) proposedHome=layouts[o.variant];
     if (action==GroundChoice || action==StartHome) app.ideaLevel=0;
     else if ((action==BedroomChoice && o.bedrooms) || action==SetFloorCount) app.ideaLevel=proposedHome.floors-1;
     else if (action!=FlipHome) app.ideaLevel=o.ground!=LivingRooms;
@@ -1074,6 +1109,15 @@ void execute(Action action, int value) {
     app.dirty = true;
     app.messageUntil = 0;
     if (app.field && !finishField()) return;
+    if (action==PreviewExterior) {
+        suggest(HouseIdeas,0);
+        if (app.ideaValid) {
+            app.model=true;
+            setModelView(HouseExterior);
+            execute(Fit);
+        }
+        return;
+    }
     if (app.menu==HouseIdeas && action==FloorOptions) {
         app.floorOptions=!app.floorOptions;
         app.ideaSwap=false;app.ideaSelected=0;
@@ -1672,7 +1716,8 @@ void move(Point p) {
         int sample=choice.action==StartHome ? choice.value : -1;
         if (sample!=app.sampleGround) {
             app.sampleGround=sample;
-            app.sampleFits=sample>=0 && designHome(app.plan,{(GroundUse)sample,1,false,false,false,false},proposedHome);
+            if (sample>=0) proposedHome=houseExample({(GroundUse)sample,1,false,false,false,false});
+            app.sampleFits=sample>=0 && proposedHome.floors;
         }
     }
     if (app.model && app.drag==NoDrag && (!app.menu || app.menu==HouseIdeas) && !app.confirmation) {

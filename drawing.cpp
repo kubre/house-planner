@@ -145,6 +145,16 @@ void icon(Icon type, double x, double y, Color c, double size) {
     double w = 1.85;
     auto segment = [=](double x1, double y1, double x2, double y2) { line(x1,y1,x2,y2,c,w); };
     switch(type) {
+        case LandIcon: {
+            Point shape[]={{3,8},{17,4},{21,17},{6,20}};
+            poly(shape,4,c,1.7);
+            for (Point point:shape) {circle(point.x,point.y,2.5,c);circle(point.x,point.y,1,paper);}
+            break;
+        }
+        case MarginIcon:
+            border({2.5,3.5,19,17},c,1.6,2);
+            dash(2.7,3.6);border({6.5,7.5,11,9},c,1.5);dash();
+            break;
         case PlotIcon:
             border({4,4,16,16},c,w,1);
             segment(13,4,13,12); segment(4,14,9,14); segment(13,12,20,12);
