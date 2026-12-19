@@ -81,6 +81,7 @@ void initialize(bool load) {
     app.dirty = true;
     app.placing = kindCount;
     app.options={GardenAndParking,1,false,false,false,false};
+    app.sampleGround=-1;
     app.mouse = {-10,-10};
     emptyPlan(app.plan);
     if (load) {
@@ -217,6 +218,7 @@ void resumeSession() {
 
 static void commit(const Plan &before, bool replacing=false) {
     if (!memcmp(&before,&app.plan,sizeof(Plan))) return;
+    app.sampleGround=-1;
     Plan &plan=app.plan;
     if (!replacing && plan.mode!=Manual) {
         bool siteChanged=memcmp(&before.plot,&plan.plot,sizeof(Plot));
@@ -425,7 +427,7 @@ void zoomAt(Point p, double factor) {
     double zoom=app.model ? limit(current*factor,.45,4) : limit(current*factor,.35,8);
     double ratio=zoom/current;
     offset.x+=(p.x-midX(app.view.canvas)-offset.x)*(1-ratio);
-    offset.y+=(p.y-midY(app.view.canvas)-offset.y+(app.model ? 0 : 2))*(1-ratio);
+    offset.y+=(p.y-(app.model ? midY(app.view.canvas) : planCenterY(app.view.canvas))-offset.y)*(1-ratio);
     current=zoom;
     app.dirty = true;
 }
@@ -518,6 +520,8 @@ static void prepareLayouts() {
 
 static void suggest(Action action, int value) {
     HomeOptions &o=app.options;
+    bool useSample=action==StartHome && app.sampleGround==value && app.sampleFits;
+    app.sampleGround=-1;
     app.ideaSelected=0;
     app.ideaSwap=false;
     app.wall={};
@@ -583,7 +587,8 @@ static void suggest(Action action, int value) {
         if (value==Balcony) o.balcony=!o.balcony;
     }
     const Plan &site=starting ? app.plan : proposedHome;
-    app.ideaValid=designHome(site,o,layouts[o.variant]);
+    if (useSample) layouts[o.variant]=proposedHome;
+    app.ideaValid=useSample || designHome(site,o,layouts[o.variant]);
     if (!app.ideaValid) {
         Plot plot=site.plot;
         proposedHome={};
@@ -743,6 +748,7 @@ static void reviewAction(Action action, int value) {
 
 void execute(Action action, int value) {
     Plan &plan = app.plan;
+    if (action!=StartHome) app.sampleGround=-1;
     app.dirty = true;
     app.messageUntil = 0;
     if (app.field && !finishField()) return;
@@ -1289,6 +1295,14 @@ void press(Point p, int button) {
 }
 
 void move(Point p) {
+    if (showGroundChoices() && !app.menu && !app.field && !app.confirmation && app.drag==NoDrag) {
+        Target choice=hit(p);
+        int sample=choice.action==StartHome ? choice.value : -1;
+        if (sample!=app.sampleGround) {
+            app.sampleGround=sample;
+            app.sampleFits=sample>=0 && designHome(app.plan,{(GroundUse)sample,1,false,false,false,false},proposedHome);
+        }
+    }
     if (app.model && app.drag==NoDrag && (!app.menu || app.menu==HouseIdeas) && !app.confirmation) {
         Target old=hit(app.mouse),current=hit(p);
         if (old.action==current.action && old.value==current.value) {app.mouse=p;return;}

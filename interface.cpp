@@ -442,6 +442,8 @@ static void toolbar(double width, double height, double left) {
     line(width-135,23,width-135,49,edge);
     button({width-118,16,98,40},Export,0,ExportIcon,"Export",false,true);
     if (app.model) return;
+    bool start=showGroundChoices();
+    bool narrow=start && width-left<910;
     if (app.step==Rooms) {
         bool labelFloor=app.plan.floors<=3 && width-left>=690;
         double addWidth=labelFloor ? 106 : 50;
@@ -483,11 +485,25 @@ static void toolbar(double width, double height, double left) {
         number(amount,sizeof(amount),(land ? app.plan.plot.area : buildableArea(app.plan.plot))*squareUnit(app.plan),1);
         snprintf(message,sizeof(message),land ? "%s %s  ·  Drag an edge to reshape" : "%s %s for your home",amount,areaUnit());
         label(message,midX(app.view.canvas)-10,113,14,pine,true,.5,app.view.canvas.w-330);
+    } else if (start) {
+        double center=midX(app.view.canvas);
+        const char *hint=narrow ? "Drag an edge to reshape" : "Drag an edge to reshape the land. The area stays the same.";
+        label(hint,center-(narrow ? 51 : 0),113,15,muted,true,.5,width-left-(narrow ? 332 : 70));
+        double tileWidth=fmin(123,(width-left-72)/4);
+        double tileHeight=height<732 ? 70 : 84;
+        double y=height-22-tileHeight;
+        const char *help=app.sampleGround<0 ? "Try a ground floor" :
+            app.sampleFits ? "Click to choose bedrooms and see all floors" : "Click to see what fits instead";
+        label(help,center,y-18,15,app.sampleGround>=0 && !app.sampleFits ? warning : ink,true,.5);
+        for (int i=0;i<4;++i) {
+            Rect tile={center-2*tileWidth-15+i*(tileWidth+10),y,tileWidth,tileHeight};
+            groundOption(tile,(GroundUse)i,true);
+        }
     } else {
         const char *hint=app.step==Land ? "Drag an edge to reshape. Click the land to add a space." : "Pull the edges in to leave space outside.";
         label(hint,midX(app.view.canvas),112,15,muted,true,.5,app.view.canvas.w-130);
     }
-    Rect tools={left+12,height-70,93,46};
+    Rect tools={left+12,narrow ? 92 : height-70,93,46};
     card(tools,13);
     button({tools.x+5,tools.y+5,39,36},SelectTool,0,ArrowIcon,nullptr,!app.hand && app.placing==kindCount,false,false,"Select");
     button({tools.x+49,tools.y+5,39,36},HandTool,0,HandIcon,nullptr,app.hand,false,false,"Pan");
@@ -504,7 +520,7 @@ static void toolbar(double width, double height, double left) {
         titleStart+=check.w+12;
     }
     double available=width-titleStart-357;
-    if (available>110) {
+    if (!start && available>110) {
         if (app.field==ProjectName) field({titleStart+125,height-66,fmin(200,available),38},ProjectName,nullptr,0,nullptr,app.plan.name);
         else {
             double w=fmin(170,available-30);
@@ -513,7 +529,7 @@ static void toolbar(double width, double height, double left) {
             target({titleStart+120,height-66,w+40,38},EditField,ProjectName);
         }
     }
-    Rect zoom={width-206,height-70,182,46};
+    Rect zoom={width-206,narrow ? 92 : height-70,182,46};
     card(zoom,13);
     button({zoom.x+5,zoom.y+5,35,36},ZoomOut,0,MinusIcon,nullptr);
     char value[20];snprintf(value,sizeof(value),"%.0f%%",app.zoom*100);
@@ -636,7 +652,7 @@ void groundOption(Rect r, GroundUse use, bool start) {
     }
     if (active) {circle(right(r)-13,r.y+13,8,pine);icon(CheckIcon,right(r)-13,r.y+13,paper,12);}
     label(titles[use],midX(r),bottom(r)-(start ? 16 : 14),13.5,active || hover ? pine : ink,true,.5,r.w-10);
-    target(r,start ? StartHome : GroundChoice,use,start ? "Preview a furnished home on this land" : nullptr);
+    target(r,start ? StartHome : GroundChoice,use);
 }
 
 static void ideaControls(Rect r) {

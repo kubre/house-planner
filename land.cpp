@@ -107,6 +107,7 @@ static void leaves(Rect r) {
 void drawLand(Rect bounds) {
     Plot plot=app.plan.plot;
     bool margins=app.step==Margins;
+    bool sample=showGroundChoices() && app.sampleGround>=0 && app.sampleFits;
     bool occupied=false;
     for (int i=0;i<app.plan.count;++i) {
         if (app.plan.spaces[i].floor==app.level) {occupied=true;break;}
@@ -140,15 +141,16 @@ void drawLand(Rect bounds) {
         poly(inside,count,0x719672,1.4);
         dash();
     }
-    if (margins || occupied) {
+    if (margins || occupied || sample) {
         poly(inside,count,0xfffdf7);
         cairo_save(pen);
         plotPath(inside,count);cairo_clip(pen);
         for (double x=bounds.x;x<right(bounds);x+=spacing) line(x,bounds.y,x,bottom(bounds),0xb8c8b8,1,.35);
         for (double y=bounds.y;y<bottom(bounds);y+=spacing) line(bounds.x,y,right(bounds),y,0xb8c8b8,1,.35);
         cairo_restore(pen);
-        if (occupied) drawFloorContents(app.plan,app.level,true);
-        if (margins || !occupied) {dash(8,5);poly(inside,count,pine,2.5);dash();}
+        if (sample) drawFloorContents(proposedHome,0,true);
+        else if (occupied) drawFloorContents(app.plan,app.level,true);
+        if (margins) {dash(8,5);poly(inside,count,pine,2.5);dash();}
     }
     Rect center=plot.shape==Corner ? screenRect(layout(plot)) : bounds;
     if (margins && plot.shape!=Corner) center=screenRect(envelope(plot));
@@ -158,13 +160,8 @@ void drawLand(Rect bounds) {
     snprintf(value,sizeof(value),"%s %s",n,areaUnit());
     double size=limit(fmin(center.w*.102,center.h*.114),16,42);
     double available=fmax(30,center.w-60);
-    if (!occupied && center.h>85 && center.w>100) {
-        bool start=!margins && !app.plan.count && !app.hand && center.w>=279 && center.h>=242 &&
-                   (app.drag==NoDrag || app.drag==PickOnLand) && contains(app.view.canvas,{x,y});
-        double tileWidth=limit((center.w-74)*.5,99,135);
-        double tileHeight=limit(center.h*.21,76,97);
-        if (start) y-=tileHeight*.5+27;
-        const char *caption=margins ? "Space for your home" : "Fixed area";
+    if (!occupied && !sample && center.h>85 && center.w>100) {
+        const char *caption=margins ? "Space for your home" : "Area stays fixed";
         double offset=textWidth(caption,14,true)/2;
         if (!margins) icon(LockIcon,x-offset-5,y-size*.84,pine,17);
         label(caption,x+(margins ? 0 : 8),y-size*.84,14,pine,true,.5,available);
@@ -173,12 +170,8 @@ void drawLand(Rect bounds) {
             double width=fmin(available,textWidth(value,size,true)+10);
             target({x-width/2,y-size*.55,width,size*1.25},EditField,Area,"Change the total area");
         }
-        if (start) {
-            double top=y+size*.67+23;
-            label("Start on the ground floor",x,top,14,0x254d3e,true,.5,available);
-            groundOption({x-tileWidth-6,top+17,tileWidth,tileHeight},GardenAndParking,true);
-            groundOption({x+6,top+17,tileWidth,tileHeight},LivingRooms,true);
-        }
+        if (showGroundChoices() && center.h>=160 && center.w>=230 && !app.hand)
+            label("Click the land to place a room",x,y+size*.78+16,14,0x345342,true,.5,available);
     }
     int hot=landHandle(app.mouse);
     for (int i=Front;i<=Right;++i) {

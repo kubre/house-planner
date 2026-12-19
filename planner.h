@@ -93,6 +93,8 @@ struct Editor {
     HomeOptions options;
     int ideaLevel, ideaSelected, alternativeCount;
     bool ideaValid, ideaSwap;
+    int sampleGround;
+    bool sampleFits;
     double ideaZoom;
     Point ideaOffset;
     double azimuth,elevation,modelZoom;
@@ -128,6 +130,8 @@ void releaseModel();
 int modelSpace(Point mouse);
 void drawFloorContents(const Plan &plan, int level, bool preview);
 void drawLand(Rect bounds);
+bool showGroundChoices();
+double planCenterY(Rect canvas);
 void groundOption(Rect r, GroundUse use, bool start=false);
 void drawSiteTree(double x, double y, double radius, int variant);
 Point gapPosition(Plot plot, Field field);

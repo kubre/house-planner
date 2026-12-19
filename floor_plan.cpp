@@ -299,6 +299,14 @@ void drawFloorContents(const Plan &plan, int level, bool preview) {
     }
 }
 
+bool showGroundChoices() {
+    return app.step==Land && !app.plan.count && !app.exporting && app.menu!=HouseIdeas;
+}
+
+double planCenterY(Rect canvas) {
+    return midY(canvas)-(showGroundChoices() ? 34 : 2);
+}
+
 void drawPlan() {
     Rect r=app.view.canvas;
     bool preview=app.menu==HouseIdeas;
@@ -314,12 +322,12 @@ void drawPlan() {
         color(0xbfcac3,.7);cairo_fill(pen);
     }
     bool showRooms=app.step==Rooms || preview;
-    double reserveY=app.exporting ? 355 : showRooms ? 248 : 275;
+    double reserveY=app.exporting ? 355 : showRooms ? 248 : showGroundChoices() ? (r.h<660 ? 318 : 334) : 275;
     double scale=fmin((r.w-(showRooms ? 180 : 218))/plan.plot.width,(r.h-reserveY)/depth(plan.plot))*
                  (app.exporting ? 1 : preview ? app.ideaZoom : app.zoom);
     if (app.drag==PlotWidth || app.drag==PlotDepth || app.drag==ChangeNotch) scale=app.initialView.scale;
     app.view.scale=scale;
-    app.view.origin={midX(r)+offset.x-plan.plot.width*scale*.5,midY(r)+offset.y-depth(plan.plot)*scale*.5-2};
+    app.view.origin={midX(r)+offset.x-plan.plot.width*scale*.5,planCenterY(r)+offset.y-depth(plan.plot)*scale*.5};
     Rect bounds=screenRect({0,0,plan.plot.width,depth(plan.plot)});
     if (!showRooms) {
         drawLand(bounds);
