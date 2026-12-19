@@ -313,7 +313,7 @@ int furnitureTurns(Kind kind, Rect r, int turns) {
     return turns;
 }
 
-Rect placeAt(const Plan &plan, int floor, Kind kind, Point cursor) {
+static Rect footprint(const Plan &plan, int floor, Kind kind, Point cursor) {
     Rect best={};
     for (int i=0;i<(kind==Parking ? 4 : 2);++i) {
         Rect r=footprintAt(plan,floor,kind,cursor,i%2,i>1);
@@ -324,6 +324,50 @@ Rect placeAt(const Plan &plan, int floor, Kind kind, Point cursor) {
         if (area(best)>=types[kind].width*types[kind].depth-epsilon) break;
     }
     return best;
+}
+
+Rect placeAt(const Plan &plan, int floor, Kind kind, Point cursor) {
+    Rect r=footprint(plan,floor,kind,cursor);
+    if (floor || (kind!=Parking && kind!=Garden) || plan.count>1 || !r.w) return r;
+    Rect site=layout(plan.plot);
+    if (site.h<8 || !contains(site,cursor)) return r;
+    double carWidth=site.h>=15 ? 8 : 15;
+    double stairs=site.h>=12 ? 3.5 : 5.5;
+    double other=kind==Garden ? carWidth : 4;
+    if (site.w<carWidth+4+stairs) return r;
+    double left=site.x,last=right(site);
+    if (plan.count) {
+        const Space &first=plan.spaces[0];
+        if (first.floor || first.kind!=(kind==Parking ? Garden : Parking)) return r;
+        if (cursor.x<=first.bounds.x) {
+            last=first.bounds.x;
+            if (right(site)-right(first.bounds)>=stairs-epsilon) return r;
+        } else if (cursor.x>=right(first.bounds)) {
+            left=right(first.bounds);
+            if (first.bounds.x-site.x>=stairs-epsilon) return r;
+        } else return r;
+    }
+    double best=1e9;
+    Rect chosen=r;
+    auto reserve=[&](double start, double end) {
+        if (cursor.x<start || cursor.x>end || end-start<(kind==Garden ? 4 : carWidth)-epsilon) return;
+        Rect next=r;
+        next.w=fmin(r.w,end-start);
+        next.x=limit(r.x,start,end-next.w);
+        if (!contains(inset(next,-epsilon),cursor) || furnitureWarning(kind,next) || !fits(plan,0,next)) return;
+        double cost=fabs(midX(next)-midX(r))+(r.w-next.w)*1.5;
+        if (cost<best) {best=cost;chosen=next;}
+    };
+    if (plan.count) {
+        reserve(left+stairs,last);
+        reserve(left,last-stairs);
+    } else {
+        reserve(left+stairs+other,last);
+        reserve(left,last-stairs-other);
+        reserve(left+stairs,last-other);
+        reserve(left+other,last-stairs);
+    }
+    return chosen;
 }
 
 static bool touches(double a, double b) { return fabs(a-b)<epsilon; }
@@ -495,11 +539,25 @@ bool stairConnection(const Plan &plan, int lower) {
     return false;
 }
 
-static bool addStairPair(Plan &plan, int lower, Rect r, int first=0, int second=0) {
+static bool addStairPair(Plan &plan, int lower, Rect r, bool outdoorEntry, int first=0, int second=0) {
     if (plan.count+(!first)+(!second)>spaceLimit || plan.linkCount==linkLimit) return false;
     if ((!first && !fits(plan,lower,r)) || (!second && !fits(plan,lower+1,r))) return false;
-    if (!first) first=addSpace(plan,lower,Stairs,r);
-    if (!second) second=addSpace(plan,lower+1,Stairs,r);
+    if (!first) {
+        Space &stairs=plan.spaces[plan.count++];
+        Space previous=stairs;
+        first=plan.nextId;
+        stairs={first,lower,Stairs,r,0,{}};
+        if (outdoorEntry && !streetAccess(plan)) {
+            stairs=previous;
+            --plan.count;
+            return false;
+        }
+        ++plan.nextId;
+    }
+    if (!second) {
+        second=plan.nextId++;
+        plan.spaces[plan.count++]={second,lower+1,Stairs,r,0,{}};
+    }
     if (!linked(plan,first,second)) toggleLink(plan,first,second);
     connectNearest(plan,first);
     connectNearest(plan,second);
@@ -509,8 +567,10 @@ static bool addStairPair(Plan &plan, int lower, Rect r, int first=0, int second=
 bool alignStairs(Plan &plan, int lower) {
     if (lower<0 || lower+1>=plan.floors) return false;
     bool existing=false;
+    bool outdoorEntry=lower==0;
     for (int i=0;i<plan.count;++i) {
         const Space &s=plan.spaces[i];
+        if (!s.floor && s.kind!=Parking && s.kind!=Garden) outdoorEntry=false;
         if (s.kind!=Stairs || (s.floor!=lower && s.floor!=lower+1)) continue;
         existing=true;
         int other=0;
@@ -518,10 +578,11 @@ bool alignStairs(Plan &plan, int lower) {
             const Space &t=plan.spaces[j];
             if (t.kind==Stairs && t.floor==lower+(s.floor==lower) && sameBounds(s.bounds,t.bounds)) {other=t.id;break;}
         }
-        if (addStairPair(plan,lower,s.bounds,s.floor==lower ? s.id : other,s.floor==lower ? other : s.id)) return true;
+        if (addStairPair(plan,lower,s.bounds,false,s.floor==lower ? s.id : other,s.floor==lower ? other : s.id)) return true;
     }
     if (existing) return false;
     Rect site=layout(plan.plot);
+    auto place=[&](Rect stairs) { return addStairPair(plan,lower,stairs,outdoorEntry); };
     for (Point size:stairSizes) {
         double w=size.x,h=size.y;
         if (site.w<w || site.h<h) continue;
@@ -530,10 +591,10 @@ bool alignStairs(Plan &plan, int lower) {
             Rect r=i<0 ? site : plan.spaces[i].bounds;
             double x=i<0 ? right(r)-w : right(r),left=i<0 ? r.x : r.x-w;
             double y=i<0 ? r.y : r.y-h,base=i<0 ? bottom(r)-h : bottom(r);
-            if (addStairPair(plan,lower,{x,site.y,w,h}) || addStairPair(plan,lower,{left,site.y,w,h}) ||
-                addStairPair(plan,lower,{x,bottom(site)-h,w,h}) || addStairPair(plan,lower,{left,bottom(site)-h,w,h})) return true;
-            if (i>=0 && (addStairPair(plan,lower,{right(site)-w,y,w,h}) || addStairPair(plan,lower,{site.x,y,w,h}) ||
-                addStairPair(plan,lower,{right(site)-w,base,w,h}) || addStairPair(plan,lower,{site.x,base,w,h}))) return true;
+            if (place({x,site.y,w,h}) || place({left,site.y,w,h}) ||
+                place({x,bottom(site)-h,w,h}) || place({left,bottom(site)-h,w,h})) return true;
+            if (i>=0 && (place({right(site)-w,y,w,h}) || place({site.x,y,w,h}) ||
+                place({right(site)-w,base,w,h}) || place({site.x,base,w,h}))) return true;
         }
     }
     return false;
@@ -666,7 +727,7 @@ static Rect roomPosition(const Plan &plan, int floor, Kind kind) {
     Rect chosen={};
     double best=-1e6;
     auto consider=[&](Point point) {
-        Rect r=placeAt(plan,floor,kind,point);
+        Rect r=footprint(plan,floor,kind,point);
         if (r.w<2.5 || r.h<2.5) return;
         double ratio=area(r)/(type.width*type.depth);
         double distance=hypot((midX(r)-site.x)/site.w-fx,(midY(r)-site.y)/site.h-fy);
