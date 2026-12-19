@@ -103,7 +103,8 @@ bool writeDrawing(FILE *file, FileType type) {
         drawn=drawModel(app.plan,app.level,mode);
         app.modelZoom=zoom;app.modelOffset=offset;
         char description[64];
-        if (mode==HouseExterior) snprintf(description,sizeof(description),"Exterior concept");
+        if (mode==StreetView) snprintf(description,sizeof(description),"Street view");
+        else if (mode==HouseExterior) snprintf(description,sizeof(description),"Exterior concept");
         else if (mode==FloorStack) snprintf(description,sizeof(description),"3D view   /   All floors");
         else snprintf(description,sizeof(description),"3D view   /   %s floor",levelName(app.level));
         pageTitle(description,1,false);

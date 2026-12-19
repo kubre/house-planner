@@ -378,10 +378,10 @@ static void modelTools(Rect r) {
     double y=r.y;
     Rect row={r.x,y,r.w,45};
     tile(cell(row,0,3),TouchView,1,"Floor",app.modelView==FloorCutaway,PlotIcon);
-    tile(cell(row,1,3),ShowExterior,0,"Exterior",app.modelView==HouseExterior,HomeIcon);
+    tile(cell(row,1,3),ShowExterior,0,"Exterior",exteriorView(app.modelView),HomeIcon);
     tile(cell(row,2,3),ToggleLevels,0,"All floors",app.modelView==FloorStack,FloorIcon);
     y+=58;
-    if (app.modelView==HouseExterior) {
+    if (exteriorView(app.modelView)) {
         exteriorChoices({r.x,y-9,r.w,184},design().appearance);
         return;
     } else {
@@ -656,7 +656,8 @@ static void viewStrip(Rect row, Page page) {
     button({x-45,row.y+2,40,40},Measure,0,RulerIcon,nullptr);
     tile({x,row.y+3,57,38},TouchView,0,"Plan",!app.model);
     tile({x+61,row.y+3,55,38},TouchView,1,"3D",app.model);
-    tile({x+120,row.y+3,75,38},EnterWalk,0,"Walk",false,EyeIcon,true);
+    bool street=app.model && app.modelView==StreetView;
+    tile({x+120,row.y+3,75,38},EnterWalk,0,street ? "Walk in" : "Walk",false,street ? NoIcon : EyeIcon,true);
 }
 
 static void drawPhoneWorkspace(double width,double height) {
@@ -693,6 +694,10 @@ static void drawPhoneWorkspace(double width,double height) {
     } else if (app.model) {
         drawModel(design(),level(),app.modelView);
         lightButton({view.x+8,view.y+7,91,41});
+        if (exteriorView(app.modelView)) {
+            bool street=app.modelView==StreetView;
+            tile({right(view)-127,view.y+7,119,41},ShowStreet,0,street ? "Orbit view" : "Street view",false,street ? CubeIcon : RoadIcon);
+        }
     } else {
         drawPlan();
         if (app.anchored) {

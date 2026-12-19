@@ -220,6 +220,28 @@ void startWalk(int level, int id) {
     app.dirty=true;
 }
 
+void startAtEntrance() {
+    const Plan &plan=walkPlan();
+    Opening door={};
+    int entrance=frontEntry(plan,door);
+    startWalk(0,entrance);
+    WalkView &view=app.walk;
+    if (!view.active || !entrance) return;
+    Rect path=entryPath(plan.plot,door);
+    double distance=door.vertical ? path.w : path.h;
+    Point inward[]={ {0,1},{-1,0},{0,-1},{1,0} };
+    Point step=inward[door.side];
+    double offset=distance>1.2 ? -distance+.4 : .9;
+    Point point={door.center.x+step.x*offset,door.center.y+step.y*offset};
+    if (!onPlot(plan.plot,point,false) || !clearStep(point,point)) return;
+    view.follow=false;
+    view.position=point;
+    view.room=offset<0 ? 0 : entrance;
+    view.yaw=view.bearing=atan2(step.x,-step.y);
+    view.pitch=offset<0 ? -.14 : -.19;
+    view.lens=1;
+}
+
 static bool walkStep(const Plan &plan, Point p) {
     WalkView &view=app.walk;
     if (!onPlot(plan.plot,p,false) || !clearStep(view.position,p)) return false;

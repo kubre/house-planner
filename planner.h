@@ -16,7 +16,7 @@ enum Action {
     AddHere, ToggleDoor, JoinRooms, SplitRoom, ChangeDivision, CloseSelection, Dismiss, FitToPlot,
     FollowLink, AddStairs, StartHome, ChooseLayout,
     CheckPlan, ReviewConcern, ApplyRepair, ReviewFloor, EditRoom,
-    ComparePlan, CompareFloor, ShowExterior, ChooseFinish, ChooseRoof, ChooseCladding, ChooseRoofCover,
+    ComparePlan, CompareFloor, ShowExterior, ShowStreet, ChooseFinish, ChooseRoof, ChooseCladding, ChooseRoofCover,
     SelectEdge, AdjustEdge, LeaveSpace, SetEdgeGap, ChooseRoomType, EditTrialLand,
     FloorOptions, SetFloorCount, PreviewExterior, MoreSpaces, PositionStairs, ToggleSizes, SelectStairs,
     EnterWalk, ExitWalk, VisitFloor, WalkControl, WalkMap, TakeStairs, WalkStart,
@@ -37,7 +37,8 @@ enum Action {
 enum Step { Land, Rooms, Margins };
 enum FileType { NoFile, Picture, Document, Editable, ModelImage };
 enum LayoutChange { SameLayout, StairsAdded, ChangedLayout };
-enum ModelView { FloorCutaway, FloorStack, HouseExterior };
+enum ModelView { FloorCutaway, FloorStack, HouseExterior, StreetView };
+inline bool exteriorView(ModelView view) {return view==HouseExterior || view==StreetView;}
 enum LightMode { Daylight, Sunset, Night, lightCount };
 
 enum Field {
@@ -250,6 +251,7 @@ bool drawModel(const Plan &plan, int level, ModelView mode, bool miniature=false
 bool drawInteriorView(const Plan &plan, Rect frame);
 bool interiorScene(const Plan &plan,Rect frame,const WalkView &view);
 const Plan &walkPlan();
+void startAtEntrance();
 void startWalk(int level, int id=0);
 bool positionInRoom(const Space &room,bool reset=false);
 void walkCommand(Action action, int value=0);

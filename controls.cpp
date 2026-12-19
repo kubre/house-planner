@@ -278,7 +278,7 @@ void resumeSession() {
             int model,mode;
             double angle,tilt,enlargement,a,b;
             if (fscanf(file," View %d %d %lf %lf %lf %lf %lf",&model,&mode,&angle,&tilt,&enlargement,&a,&b)==7 &&
-                mode>=FloorCutaway && mode<=HouseExterior && isfinite(angle) && tilt>=.12 && tilt<=1.42 && enlargement>=.45 && enlargement<=4 &&
+                mode>=FloorCutaway && mode<=StreetView && isfinite(angle) && tilt>=.12 && tilt<=1.42 && enlargement>=.45 && enlargement<=4 &&
                 isfinite(a) && isfinite(b)) {
                 app.model=model && app.step==Rooms;
                 app.modelView=(ModelView)mode;
@@ -1403,11 +1403,11 @@ static void reviewAction(Action action, int value) {
 }
 
 static void setModelView(ModelView mode) {
-    if (mode==HouseExterior && app.modelView!=HouseExterior) {
+    if (exteriorView(mode) && mode!=app.modelView) {
         app.elevation=.43;
-        app.azimuth=.49+(FrontSide-walkPlan().plot.mainRoad)*pi*.5;
+        app.azimuth=(mode==StreetView ? .37 : .49)+(FrontSide-walkPlan().plot.mainRoad)*pi*.5;
     }
-    if (mode!=HouseExterior && app.modelView==HouseExterior) app.elevation=.87;
+    if (!exteriorView(mode) && exteriorView(app.modelView)) app.elevation=.87;
     app.modelView=mode;
     app.modelOffset={};
     app.modelZoom=1;
@@ -1879,6 +1879,7 @@ void execute(Action action, int value) {
         action!=ToggleLevels && action!=TurnModel && action!=ZoomOut && action!=ZoomIn && action!=Fit &&
         action!=ChangeFloor && action!=PreviewFloor && action!=EnterWalk) app.sitePanel=false;
     if (action==EnterWalk) {
+        if (app.model && app.modelView==StreetView) {startAtEntrance();return;}
         bool trial=app.menu==HouseIdeas;
         startWalk(trial ? app.ideaLevel : app.level,trial ? app.ideaSelected : app.selected);
         return;
@@ -1972,9 +1973,14 @@ void execute(Action action, int value) {
             return;
         }
         if (action==TurnModel) {app.azimuth+=value*pi*.25;return;}
+        if (action==ShowStreet) {
+            setModelView(app.modelView==StreetView ? HouseExterior : StreetView);
+            return;
+        }
         if (action==ToggleLevels || action==ShowExterior) {
             ModelView mode=action==ShowExterior ? HouseExterior : FloorStack;
-            setModelView(app.modelView==mode ? FloorCutaway : mode);
+            bool active=action==ShowExterior ? exteriorView(app.modelView) : app.modelView==mode;
+            setModelView(active ? FloorCutaway : mode);
             return;
         }
         if (action==ZoomIn || action==ZoomOut) {
@@ -1982,8 +1988,8 @@ void execute(Action action, int value) {
             return;
         }
         if (action==Fit) {
-            app.azimuth=.49+(app.modelView==HouseExterior ? (FrontSide-walkPlan().plot.mainRoad)*pi*.5 : 0);
-            app.elevation=app.modelView==HouseExterior ? .43 : .87;
+            app.azimuth=(app.modelView==StreetView ? .37 : .49)+(exteriorView(app.modelView) ? (FrontSide-walkPlan().plot.mainRoad)*pi*.5 : 0);
+            app.elevation=exteriorView(app.modelView) ? .43 : .87;
             app.modelZoom=1;app.modelOffset={};return;
         }
         if (action==ChangeFloor || action==PreviewFloor) setModelView(FloorCutaway);
@@ -2626,7 +2632,7 @@ void move(Point p) {
         } else if (app.drag==Pan) app.modelOffset={app.initialOffset.x+dx,app.initialOffset.y+dy};
         else {
             app.azimuth=app.initialAngle.x-dx*.009;
-            app.elevation=limit(app.initialAngle.y+dy*.006,app.modelView==HouseExterior ? .12 : .34,1.42);
+            app.elevation=limit(app.initialAngle.y+dy*.006,exteriorView(app.modelView) ? .12 : .34,1.42);
         }
         return;
     }
