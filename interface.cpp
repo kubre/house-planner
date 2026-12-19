@@ -1008,7 +1008,9 @@ static void changeSuggestions() {
     double h=164+count*78;
     Rect r={x-225,y-h*.5,450,h};
     card(r,18);
-    label("These rooms need more space",x,r.y+32,20,ink,true,.5);
+    bool levels=count && app.options.floorCount && !layouts[0].requirements.floorCount &&
+                layouts[0].requirements.bedrooms==app.options.bedrooms && layouts[0].requirements.ground==app.options.ground;
+    label(levels ? "Try a different floor count" : "These rooms need more space",x,r.y+32,20,ink,true,.5);
     label(count ? "Try one of these options. The total area stays fixed." :
           "Try less open space or place rooms one at a time.",x,r.y+62,14,muted,false,.5,r.w-36);
     const HomeOptions &original=app.options;
@@ -1051,7 +1053,9 @@ static void changeSuggestions() {
         target(item,ChooseLayout,i);
     }
     button({r.x+20,bottom(r)-58,200,39},EditTrialLand,!app.trialLand,NoIcon,app.trialLand ? "Change rooms" : "Adjust open space",false,false,true);
-    button({x+5,bottom(r)-58,200,39},SpacesTab,0,NoIcon,"Place rooms myself",false,false,true);
+    bool changed=memcmp(&app.plan.plot,&proposedHome.plot,sizeof(Plot))!=0;
+    const char *manual=app.plan.count ? "Back to my rooms" : changed ? "Use this land only" : "Place rooms myself";
+    button({x+5,bottom(r)-58,200,39},SpacesTab,0,NoIcon,manual,false,false,true);
 }
 
 static void houseIdeas(double width, double height, double panel, double left) {

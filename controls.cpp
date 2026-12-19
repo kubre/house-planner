@@ -172,7 +172,7 @@ static void restoreTrials(FILE *file) {
     app.menu=HouseIdeas;
     app.options=proposedHome.requirements;
     app.ideaValid=proposedHome.floors>0;
-    app.ideaLevel=level>=0 && level<proposedHome.floors ? level : 0;
+    app.ideaLevel=level>=0 && level<(app.ideaValid ? proposedHome.floors : floorLimit) ? level : 0;
     int index=findSpace(proposedHome,selected);
     if (index>=0 && proposedHome.spaces[index].floor==app.ideaLevel) app.ideaSelected=selected;
     app.ideaSwap=swap && app.ideaSelected;
@@ -704,6 +704,17 @@ static bool currentRequirements(const Plan &plan, HomeOptions &options, bool sta
     return keepRooms && bedrooms<=4;
 }
 
+static void showUnfittedLand(Plot plot, Appearance appearance) {
+    proposedHome={};
+    proposedHome.plot=plot;
+    proposedHome.appearance=appearance;
+    proposedHome.metric=app.plan.metric;
+    snprintf(proposedHome.name,sizeof(proposedHome.name),"%s",app.plan.name);
+    proposedHome.requirements=app.options;
+    app.ideaValid=false;
+    prepareLayouts();
+}
+
 static void suggest(Action action, int value) {
     HomeOptions &o=app.options;
     app.sampleGround=-1;
@@ -812,15 +823,7 @@ static void suggest(Action action, int value) {
         app.ideaValid=(preserve && keepGroundFloor(site,o,layouts[o.variant])) || designHome(site,o,layouts[o.variant]);
     }
     if (!app.ideaValid) {
-        Plot plot=site.plot;
-        Appearance appearance=site.appearance;
-        proposedHome={};
-        proposedHome.appearance=appearance;
-        proposedHome.plot=plot;
-        proposedHome.metric=app.plan.metric;
-        snprintf(proposedHome.name,sizeof(proposedHome.name),"%s",app.plan.name);
-        proposedHome.requirements=o;
-        prepareLayouts();
+        showUnfittedLand(site.plot,site.appearance);
         return;
     }
     if (!example) proposedHome=layouts[o.variant];
@@ -878,22 +881,21 @@ static void changeTrialLand(Action action, int value) {
         notify("Try leaving less space outside.",true);
         return;
     }
+    remember(drafts,proposedHome);
+    app.ideaZoom=1;app.ideaOffset={};
     if (!app.ideaValid || next.mode==FitToLand) {
-        Plan fitted;
-        if (designHome(next,app.options,fitted)) next=fitted;
-        else if (app.ideaValid) {
-            notify("These rooms need more space. Try a smaller gap or another shape.",true);
+        if (!designHome(next,app.options,proposedHome)) {
+            showUnfittedLand(p,next.appearance);
             return;
         }
-    } else updateConnections(next);
-    remember(drafts,proposedHome);
-    proposedHome=next;
-    app.ideaValid=next.floors>0;
-    if (!app.ideaValid) app.ideaLevel=0;
-    else if (app.ideaLevel>=next.floors) app.ideaLevel=next.floors-1;
-    app.ideaZoom=1;app.ideaOffset={};
+    } else {
+        updateConnections(next);
+        proposedHome=next;
+    }
+    app.ideaValid=true;
+    if (app.ideaLevel>=proposedHome.floors) app.ideaLevel=proposedHome.floors-1;
     prepareLayouts();
-    if (app.ideaValid) checkTrial();
+    checkTrial();
 }
 
 static bool editWall(Plan &plan, Action action, Wall wall) {
@@ -929,12 +931,20 @@ static void previewAction(Action action, int value, bool sampled) {
     app.wall={};
     if (action==Dismiss) return;
     if (action==Cancel) {cancelEdit();return;}
+    if (action==SpacesTab && !app.ideaValid && !app.plan.count && memcmp(&app.plan.plot,&proposedHome.plot,sizeof(Plot))) {
+        Plan land=app.plan;
+        land.plot=proposedHome.plot;
+        land.appearance=proposedHome.appearance;
+        openDesign(land);
+        app.step=Rooms;
+        return;
+    }
     if (action==OpenSpaceTab || action==SpacesTab) {cancelEdit();execute(action);return;}
     if (action==Undo || action==Redo) {
         if (!recall(drafts,proposedHome,action==Redo)) return;
         app.options=proposedHome.requirements;
         app.ideaValid=proposedHome.floors>0;
-        if (app.ideaLevel>=proposedHome.floors) app.ideaLevel=0;
+        if (app.ideaValid && app.ideaLevel>=proposedHome.floors) app.ideaLevel=proposedHome.floors-1;
         prepareLayouts();
         app.ideaSelected=0;app.ideaSwap=false;
         return;
