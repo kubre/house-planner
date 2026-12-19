@@ -295,7 +295,25 @@ bool swapSpaces(Plan &plan, int a, int b) {
     Rect r=first.bounds;
     first.bounds=second.bounds;
     second.bounds=r;
-    connectNearest(plan,a);
-    connectNearest(plan,b);
+    bool doorA=false,doorB=false;
+    for (int k=plan.linkCount-1;k>=0;--k) {
+        Link &door=plan.links[k];
+        if (!door.automatic) continue;
+        if (door.a!=a && door.a!=b && door.b!=a && door.b!=b) continue;
+        door.a=door.a==a ? b : door.a==b ? a : door.a;
+        door.b=door.b==a ? b : door.b==b ? a : door.b;
+        if (door.a==a || door.b==a) doorA=true;
+        if (door.a==b || door.b==b) doorB=true;
+        for (int n=0;n<plan.linkCount;++n) {
+            const Link &other=plan.links[n];
+            if (other.automatic) continue;
+            if ((door.a==other.a && door.b==other.b) || (door.a==other.b && door.b==other.a)) {
+                door=plan.links[--plan.linkCount];
+                break;
+            }
+        }
+    }
+    if (!doorA) connectNearest(plan,a);
+    if (!doorB) connectNearest(plan,b);
     return true;
 }
