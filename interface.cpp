@@ -76,6 +76,15 @@ static void choice(Rect r, int index, bool active) {
     target(r,ChooseProportions,index);
 }
 
+static double shapeButtons(double x, double y, double w, double tileHeight, Plot p) {
+    double ratio=p.width/depth(p);
+    int activeShape=p.shape==Corner ? 4 : p.shape==Taper ? 3 : ratio>1.05 ? 1 : ratio<.95 ? 2 : 0;
+    for (int i=0;i<3;++i) choice({x+i*(w+9)/3,y,(w-18)/3,tileHeight},i,i==activeShape);
+    y+=tileHeight+9;
+    for (int i=0;i<2;++i) choice({x+i*(w+9)/2,y,(w-9)/2,tileHeight},i+3,i+3==activeShape);
+    return y+tileHeight;
+}
+
 static void details(double x, double y, double w) {
     bool over=contains({x,y-18,w,36},app.mouse);
     label("Exact measurements",x,y,13.5,over ? pine : muted,true);
@@ -118,13 +127,7 @@ static double landPanel(double x, double y, double w) {
     label(corner ? "Shape" : "Choose a shape",x,y,16,ink,true);
     if (corner) button({x+w-143,y-15,143,30},PickCorner,(p.corner+1)%4,RotateIcon,"Move corner",true);
     y+=compact ? 21 : 23;
-    double ratio=p.width/depth(p);
-    int activeShape=p.shape==Corner ? 4 : p.shape==Taper ? 3 : ratio>1.05 ? 1 : ratio<.95 ? 2 : 0;
-    double tileHeight=compact ? 58 : 72;
-    for (int i=0;i<3;++i) choice({x+i*(w+9)/3,y,(w-18)/3,tileHeight},i,i==activeShape);
-    y+=tileHeight+9;
-    for (int i=0;i<2;++i) choice({x+i*(w+9)/2,y,(w-9)/2,tileHeight},i+3,i+3==activeShape);
-    y+=tileHeight+(small ? 23 : 21);
+    y=shapeButtons(x,y,w,compact ? 58 : 72,p)+(small ? 23 : 21);
     if (p.shape==Corner && !compact) {
         button({x,y-8,w,35},PickCorner,(p.corner+1)%4,RotateIcon,"Move the cut corner",false,false,true);
         y+=46;
@@ -727,6 +730,7 @@ static void ideaControls(Rect r) {
     bool compact=r.h<680;
     const HomeOptions &o=app.options;
     label("Your home",x,y,23,ink,true);
+    button({x+w-105,y-16,105,34},EditTrialLand,1,PlotIcon,"Edit land",false,false,true);
     char text[100],value[36];
     number(value,sizeof(value),app.plan.plot.area*squareUnit(app.plan));
     if (app.ideaValid)
@@ -797,6 +801,52 @@ static void ideaControls(Rect r) {
 
 static void wallControls();
 static void divisionPreview();
+
+static void trialLandPanel(Rect r) {
+    card(r,19);
+    double x=r.x+20,y=r.y+31,w=r.w-40;
+    const Plot &plot=proposedHome.plot;
+    bool compact=r.h<644;
+    bool tight=r.h<570;
+    label("Your land",x,y,22,ink,true);
+    if (plot.shape==Corner)
+        button({x+w-140,y-15,140,31},PickCorner,(plot.corner+1)%4,RotateIcon,"Move corner",true);
+    char value[40],text[86];
+    number(value,sizeof(value),plot.area*squareUnit(proposedHome));
+    snprintf(text,sizeof(text),"%s %s  ·  Area stays fixed",value,areaUnit());
+    icon(LockIcon,x+7,y+29,pine,15);
+    label(text,x+21,y+29,13,pine,true,0,w-21);
+    y=shapeButtons(x,y+(compact ? 48 : 62),w,compact ? 56 : 69,plot)+(compact ? 8 : 14);
+    double h=compact ? 34 : 40;
+    button({x,y,(w-8)*.5,h},AdjustEdge,-1,MinusIcon,"Narrower",false,false,true);
+    button({x+(w+8)*.5,y,(w-8)*.5,h},AdjustEdge,1,AddIcon,"Wider",false,false,true);
+    y+=h+(compact ? 22 : 32);
+    label("Open space",x,y,16,ink,true);
+    number(value,sizeof(value),buildableArea(plot)*squareUnit(proposedHome),1);
+    snprintf(text,sizeof(text),"%s %s inside",value,areaUnit());
+    label(text,x+w,y,13,muted,false,1,w-106);
+    y+=compact ? 17 : 23;
+    const char *labels[]={"None","A little","More"};
+    for (int i=0;i<3;++i) {
+        Rect tile={x+i*(w+7)/3,y,(w-14)/3,compact ? 31. : 36.};
+        button(tile,ChooseGap,i*6,NoIcon,labels[i],false,false,true);
+    }
+    y+=compact ? 39 : 48;
+    const char *sides[]={"Front","Back","Left","Right"};
+    for (int i=0;i<4;++i) {
+        Field side=(Field)(Front+i);
+        label(sides[i],x,y+16,14,ink);
+        button({x+w-166,y,33,32},NudgeGap,-(int)side,MinusIcon,nullptr,false,false,true);
+        number(value,sizeof(value),gapValue(plot,side)*unit(proposedHome),2);
+        snprintf(text,sizeof(text),"%s %s",value,lengthUnit());
+        label(text,x+w-83,y+16,14,pine,true,.5,91);
+        button({x+w-33,y,33,32},NudgeGap,side,AddIcon,nullptr,false,false,true);
+        y+=compact ? 37 : 45;
+    }
+    if (!tight && bottom(r)-y>97)
+        label(!app.ideaValid || proposedHome.mode==FitToLand ? "Rooms fit the new shape automatically." : "Your walls move with the edges.",x,y+17,13,muted,false,0,w);
+    button({x,bottom(r)-(tight ? 52 : 63),w,tight ? 37. : 44.},EditTrialLand,0,CheckIcon,"Back to house ideas",false,true);
+}
 
 static void trialRoomPanel(Rect r, const Space &room) {
     card(r,19);
@@ -903,35 +953,41 @@ static void changeSuggestions() {
         icon(ChevronIcon,right(item)-18,item.y+25,pine,14);
         target(item,ChooseLayout,i);
     }
-    button({r.x+20,bottom(r)-58,200,39},OpenSpaceTab,0,NoIcon,"Adjust open space",false,false,true);
+    button({r.x+20,bottom(r)-58,200,39},EditTrialLand,!app.trialLand,NoIcon,app.trialLand ? "Change rooms" : "Adjust open space",false,false,true);
     button({x+5,bottom(r)-58,200,39},SpacesTab,0,NoIcon,"Place rooms myself",false,false,true);
 }
 
 static void houseIdeas(double width, double height, double panel, double left) {
-    app.targetCount=0;
+    if (!app.ideaValid) app.targetCount=0;
     fill({0,0,width,72},paper);
     line(0,71.5,width,71.5,edge);
     drawMark(24,18,36);
     label("House Planner",71,35,19,ink,true);
     line(235,23,235,49,edge);
     label("House ideas",255,36,17,pine,true);
-    bool reshaped=fabs(proposedHome.plot.width-app.plan.plot.width)>epsilon;
+    bool reshaped=memcmp(&proposedHome.plot,&app.plan.plot,sizeof(Plot))!=0;
     if (width>1080) {
-        const char *note=reshaped ? "New shape, same land area and clearances." :
+        const char *note=reshaped ? "Land changed. Total area stays the same." :
                          app.plan.count ? "Your current plan will be kept in My plans." : "Try changes here before you save.";
         label(note,width*.5+7,36,14,muted,false,.5,width-808);
     }
     button({width-376,16,38,40},canUndo() ? Undo : None,0,UndoIcon,nullptr,false,false,false,"Undo");
     button({width-337,16,38,40},canRedo() ? Redo : None,0,RedoIcon,nullptr,false,false,false,"Redo");
-    button({width-283,15,93,42},Cancel,0,NoIcon,"Go back",false,false,true);
-    button({width-177,15,155,42},app.ideaValid ? UseHome : None,0,CheckIcon,reshaped ? "Use new shape" : "Use this plan",false,app.ideaValid,true);
+    button({width-283,15,93,42},Cancel,0,NoIcon,"Cancel",false,false,true);
+    button({width-177,15,155,42},app.ideaValid ? UseHome : None,0,CheckIcon,reshaped ? "Use changes" : "Use this plan",false,app.ideaValid,true);
     int selected=findSpace(proposedHome,app.ideaSelected);
     bool changing=(app.replacing || app.dividing) && selected>=0;
     Rect side={20,94,panel,height-116};
-    if (changing) trialRoomPanel(side,proposedHome.spaces[selected]);
+    if (app.trialLand) trialLandPanel(side);
+    else if (changing) trialRoomPanel(side,proposedHome.spaces[selected]);
     else ideaControls(side);
     double center=midX(app.view.canvas);
     if (!app.ideaValid) {changeSuggestions();return;}
+    if (app.model && app.messageUntil>now()) {
+        double messageWidth=fmin(width-left-24,textWidth(app.message,13,true)+28);
+        fill({center-messageWidth/2,height-116,messageWidth,35},app.error ? warning : pine,9);
+        label(app.message,center,height-98,13,paper,true,.5,messageWidth-18);
+    }
     if (app.model && app.modelView==HouseExterior) {
         exteriorControls(proposedHome);
         cameraControls(width,height,left,true);

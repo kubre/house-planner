@@ -17,7 +17,7 @@ enum Action {
     FollowLink, AddStairs, StartHome, ChooseLayout,
     CheckPlan, ReviewConcern, ApplyRepair, ReviewFloor, EditRoom,
     ComparePlan, CompareFloor, ShowExterior, ChooseFinish, ChooseRoof,
-    SelectEdge, AdjustEdge, LeaveSpace, SetEdgeGap, ChooseRoomType
+    SelectEdge, AdjustEdge, LeaveSpace, SetEdgeGap, ChooseRoomType, EditTrialLand
 };
 
 enum Step { Land, Rooms, Margins };
@@ -98,7 +98,7 @@ struct Editor {
     Action confirmation;
     HomeOptions options;
     int ideaLevel, ideaSelected, alternativeCount, activeLayout;
-    bool ideaValid, ideaSwap, upperLayouts;
+    bool ideaValid, ideaSwap, upperLayouts, trialLand;
     LayoutChange groundChange;
     int sampleGround;
     bool sampleFits;

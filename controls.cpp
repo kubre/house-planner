@@ -99,20 +99,26 @@ void initialize(bool load) {
 static void prepareLayouts();
 
 static void writeTrial(FILE *file, const Plan &plan) {
-    if (plan.mode==FitToLand) {
-        fputs("Trial fitted\n",file);
-    } else {
-        const HomeOptions &o=plan.requirements;
-        fprintf(file,"Trial %s %.17g %d %d %d %d %d %d %d\n",plan.floors ? "edited" : "empty",
-                plan.plot.width,(int)o.ground,o.bedrooms,o.dining,o.office,o.balcony,o.mirrored,o.variant);
+    if (!plan.floors) {
+        fputs("Trial land\n",file);
+        Plan land=plan;
+        land.floors=land.nextId=1;
+        writePlan(file,land);
+        return;
     }
-    if (plan.floors) writePlan(file,plan);
-    else fprintf(file,"Finish %d %d\n",(int)plan.appearance.finish,plan.appearance.pitched);
+    fputs("Trial plan\n",file);
+    writePlan(file,plan);
 }
 
 static bool readTrial(FILE *file, Plan &plan) {
     char state[16];
     if (fscanf(file," Trial %15s",state)!=1) return false;
+    if (!strcmp(state,"plan")) return readPlan(file,plan);
+    if (!strcmp(state,"land")) {
+        if (!readPlan(file,plan) || plan.count || plan.linkCount) return false;
+        plan.floors=plan.nextId=0;
+        return true;
+    }
     if (!strcmp(state,"fitted")) return readPlan(file,plan) && plan.mode==FitToLand;
     double width;
     int ground,bedrooms,dining,office,balcony,mirror,variant;
@@ -143,6 +149,8 @@ static void restoreTrials(FILE *file) {
         zoom<.35 || zoom>8 || !isfinite(zoom) || !isfinite(x) || !isfinite(y) ||
         undo<0 || undo>historyLimit || redo<0 || redo>historyLimit-undo || !readTrial(file,proposedHome)) return;
     for (int i=0;i<undo+redo;++i) if (!readTrial(file,drafts.entries[i])) return;
+    int land;
+    if (fscanf(file," TrialLand %d",&land)==1) app.trialLand=land!=0;
     drafts.start=0;drafts.undo=undo;drafts.redo=redo;
     app.menu=HouseIdeas;
     app.options=proposedHome.requirements;
@@ -177,6 +185,7 @@ bool saveSession() {
                 app.ideaSwap,app.model,app.ideaZoom,app.ideaOffset.x,app.ideaOffset.y,drafts.undo,drafts.redo);
         writeTrial(file,proposedHome);
         for (int i=0;i<drafts.undo+drafts.redo;++i) writeTrial(file,drafts.entries[(drafts.start+i)%historyLimit]);
+        fprintf(file,"TrialLand %d\n",app.trialLand);
     }
     bool ok=!ferror(file);
     return fclose(file)==0 && ok && rename(temporary,path)==0;
@@ -277,6 +286,7 @@ void cancelEdit() {
     }
     if (app.drag!=NoDrag && app.drag!=Pan && app.drag!=Orbit && app.menu!=HouseIdeas) app.plan = app.before;
     if (app.menu==HouseIdeas) app.model=false;
+    app.trialLand=false;
     app.drag = NoDrag;
     app.placing = kindCount;
     app.linkSource = 0;
@@ -453,11 +463,39 @@ double gapValue(Plot p, Field field) {
 }
 
 static void setGap(Plot &p, Field field, double d) {
-    if (app.matchGaps) p.front=p.back=p.left=p.right=d;
+    if (app.matchGaps && app.menu!=HouseIdeas) p.front=p.back=p.left=p.right=d;
     else if (field==Front) p.front=d;
     else if (field==Back) p.back=d;
     else if (field==Left) p.left=d;
     else p.right=d;
+}
+
+static Plot revisedPlot(const Plan &plan, Action action, int value) {
+    Plot p=plan.plot;
+    if (action==ChooseProportions) {
+        p.shape=value<3 ? Rectangle : value==3 ? Taper : Corner;
+        if (p.shape!=plan.plot.shape && p.shape!=Rectangle && p.cutWidth<.12) p.cutWidth=.32;
+        double ratio=value==0 ? 1 : value==1 ? 1.5 : value==2 ? 1/1.5 : 1.22;
+        p.width=sqrt(depth(p)*p.width*ratio);
+    } else if (action==PickCorner) p.corner=value;
+    else if (action==ChooseGap) {
+        double step=unit(plan)*(plan.metric ? 10 : 2);
+        double distance=fmin(p.width,depth(p))*value*.01;
+        p.front=p.back=p.left=p.right=round(distance*step)/step;
+    } else if (action==NudgeGap) {
+        Field side=(Field)abs(value);
+        double d=fmax(0,gapValue(p,side)+(value<0 ? -1 : 1)*(plan.metric ? .1/metresPerFoot : .5));
+        setGap(p,side,d);
+    } else if (action==AdjustEdge) {
+        if (app.activeEdge==CutWidth) {
+            p.cutWidth=limit(p.cutWidth+.05*value,.05,.8);
+            if (p.shape==Corner) p.cutDepth=limit(p.cutDepth+.05*value,.05,.8);
+        } else {
+            bool horizontal=app.menu==HouseIdeas || app.activeEdge==Left || app.activeEdge==Right;
+            p.width*=horizontal==(value>0) ? 1.08 : 1/1.08;
+        }
+    }
+    return p;
 }
 
 static bool scaleRoom(Plan &plan, const Plan &before, int index, int direction) {
@@ -696,6 +734,7 @@ static void suggest(Action action, int value) {
             proposedHome=layouts[value];
             o=proposedHome.requirements;
             if (!app.ideaValid) {
+                app.trialLand=false;
                 app.ideaValid=true;
                 app.ideaLevel=0;
                 app.ideaZoom=1;app.ideaOffset={};
@@ -750,16 +789,7 @@ static void rotateContents(Space &space) {
     space.turns=furnitureTurns(space.kind,space.bounds,(old+1)%4);
 }
 
-static void saveTrialEdit(const Plan &before, bool changedTypes=false) {
-    if (!memcmp(&before,&proposedHome,sizeof(Plan))) return;
-    remember(drafts,before);
-    proposedHome.mode=Manual;
-    if (changedTypes) {
-        currentRequirements(proposedHome,app.options,false);
-        proposedHome.requirements=app.options;
-    }
-    updateConnections(proposedHome);
-    prepareLayouts();
+static void checkTrial() {
     PlanReview review;
     inspectPlan(proposedHome,review);
     if (!review.count) return;
@@ -772,6 +802,45 @@ static void saveTrialEdit(const Plan &before, bool changedTypes=false) {
     else if (issue.problem==NoDriveway) notify("Leave a clear way from parking to the road.",true);
     else if (issue.problem==SmallSpace) notify("Some furniture no longer fits. Try moving a wall.",true);
     else notify("Check the stairs between floors.",true);
+}
+
+static void saveTrialEdit(const Plan &before, bool changedTypes=false) {
+    if (!memcmp(&before,&proposedHome,sizeof(Plan))) return;
+    remember(drafts,before);
+    proposedHome.mode=Manual;
+    if (changedTypes) {
+        currentRequirements(proposedHome,app.options,false);
+        proposedHome.requirements=app.options;
+    }
+    updateConnections(proposedHome);
+    prepareLayouts();
+    checkTrial();
+}
+
+static void changeTrialLand(Action action, int value) {
+    Plot p=revisedPlot(proposedHome,action,value);
+    if (!memcmp(&p,&proposedHome.plot,sizeof(Plot))) return;
+    Plan next=proposedHome;
+    if (!changePlot(next,p)) {
+        notify("Try leaving less space outside.",true);
+        return;
+    }
+    if (!app.ideaValid || next.mode==FitToLand) {
+        Plan fitted;
+        if (designHome(next,app.options,fitted)) next=fitted;
+        else if (app.ideaValid) {
+            notify("These rooms need more space. Try a smaller gap or another shape.",true);
+            return;
+        }
+    } else updateConnections(next);
+    remember(drafts,proposedHome);
+    proposedHome=next;
+    app.ideaValid=next.floors>0;
+    if (!app.ideaValid) app.ideaLevel=0;
+    else if (app.ideaLevel>=next.floors) app.ideaLevel=next.floors-1;
+    app.ideaZoom=1;app.ideaOffset={};
+    prepareLayouts();
+    if (app.ideaValid) checkTrial();
 }
 
 static bool editWall(Plan &plan, Action action, Wall wall) {
@@ -815,6 +884,17 @@ static void previewAction(Action action, int value, bool sampled) {
         if (app.ideaLevel>=proposedHome.floors) app.ideaLevel=0;
         prepareLayouts();
         app.ideaSelected=0;app.ideaSwap=false;
+        return;
+    }
+    if (action==EditTrialLand) {
+        app.trialLand=value!=0;
+        app.ideaSelected=0;
+        app.ideaSwap=false;
+        return;
+    }
+    if (app.trialLand && (action==ChooseProportions || action==PickCorner || action==AdjustEdge ||
+        action==ChooseGap || action==NudgeGap)) {
+        changeTrialLand(action,value);
         return;
     }
     if (!app.ideaValid) return;
@@ -1072,18 +1152,6 @@ void execute(Action action, int value) {
             app.activeEdge=(Field)value;
             app.edgeAnchor=screen(gapPosition(plan.plot,app.activeEdge));
             return;
-        case AdjustEdge: {
-            Plot p=plan.plot;
-            if (app.activeEdge==CutWidth) {
-                p.cutWidth=limit(p.cutWidth+.05*value,.05,.8);
-                if (p.shape==Corner) p.cutDepth=limit(p.cutDepth+.05*value,.05,.8);
-            } else {
-                bool horizontal=app.activeEdge==Left || app.activeEdge==Right;
-                p.width*=horizontal==(value>0) ? 1.08 : 1/1.08;
-            }
-            if (!changePlot(plan,p)) notify("That shape leaves too little room inside the edges.",true);
-            break;
-        }
         case LeaveSpace: {
             Field edge=app.activeEdge;
             execute(OpenSpaceTab);
@@ -1096,29 +1164,9 @@ void execute(Action action, int value) {
             if (!changePlot(plan,p)) notify("That gap leaves too little room for your home.",true);
             break;
         }
-        case ChooseProportions: {
-            Plot p=plan.plot;
-            p.shape=value<3 ? Rectangle : value==3 ? Taper : Corner;
-            if (p.shape!=plan.plot.shape && p.shape!=Rectangle && p.cutWidth<.12) p.cutWidth=.32;
-            double ratio=value==0 ? 1 : value==1 ? 1.5 : value==2 ? 1/1.5 : 1.22;
-            p.width=sqrt(depth(p)*p.width*ratio);
-            if (!changePlot(plan,p)) notify("Leave less open space to use this shape.",true);
-            app.zoom=1;app.offset={};break;
-        }
-        case ChooseGap: {
-            Plot p=plan.plot;
-            double distance=fmin(p.width,depth(p))*value*.01;
-            double d=round(distance*unit(plan)*(plan.metric ? 10 : 2))/(unit(plan)*(plan.metric ? 10 : 2));
-            p.front=p.back=p.left=p.right=d;
-            if (!changePlot(plan,p)) notify("That gap leaves too little room for the house.",true);
-            break;
-        }
-        case NudgeGap: {
-            Plot p=plan.plot;
-            Field side=(Field)abs(value);
-            double d=fmax(0,gapValue(p,side)+(value<0 ? -1 : 1)*(plan.metric ? .1/metresPerFoot : .5));
-            setGap(p,side,d);
-            if (!changePlot(plan,p)) notify("That gap leaves too little room for the house.",true);
+        case AdjustEdge: case ChooseProportions: case ChooseGap: case NudgeGap: case PickCorner: {
+            if (!changePlot(plan,revisedPlot(plan,action,value))) notify("That leaves too little space for your home.",true);
+            if (action==ChooseProportions) {app.zoom=1;app.offset={};}
             break;
         }
         case MatchGaps:
@@ -1244,10 +1292,9 @@ void execute(Action action, int value) {
             app.scroll=0;app.offset={};app.zoom=1;app.dimensions=false;
             return;
         }
-        case PickCorner: case ShapeChoice: {
+        case ShapeChoice: {
             Plot p = plan.plot;
-            if (action==PickCorner) p.corner=value;
-            else p.shape = (Shape)value;
+            p.shape = (Shape)value;
             if (!changePlot(plan,p)) notify("This shape needs more room between the setbacks.",true);
             break;
         }
@@ -1520,6 +1567,7 @@ void press(Point p, int button) {
             return;
         }
         if (app.ideaSwap && id) {execute(PickSpace,id);return;}
+        app.trialLand=false;
         app.messageUntil=0;
         app.wall=sharedWall(p);
         app.ideaSelected=app.wall.first ? app.wall.first : id;
@@ -1755,6 +1803,7 @@ void release(Point p) {
             if (index>=0) {
                 int level=source.spaces[index].floor;
                 if (app.menu==HouseIdeas) {
+                    app.trialLand=false;
                     execute(ShowPlan);
                     execute(PreviewFloor,level);
                     app.ideaSelected=id;

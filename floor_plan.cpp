@@ -19,7 +19,8 @@ static void dimension(double x, double y, double length, bool vertical, double v
     label(text,length/2,0,13,ink,true,.5);
     cairo_restore(pen);
     if (!app.exporting && app.menu!=ComparePlan && !app.hand && app.placing==kindCount)
-        target(vertical ? Rect{x-13,y+length/2-w/2,26,w} : Rect{x+length/2-w/2,y-13,w,26},EditField,vertical ? Depth : Width);
+        target(vertical ? Rect{x-13,y+length/2-w/2,26,w} : Rect{x+length/2-w/2,y-13,w,26},
+               app.menu==HouseIdeas ? EditTrialLand : EditField,app.menu==HouseIdeas ? 1 : vertical ? Depth : Width);
 }
 
 static void setback(double x, double y, double value, Field field, double scale) {
@@ -35,7 +36,9 @@ static void setback(double x, double y, double value, Field field, double scale)
     fill({-width*.5,-9,width,18},0xf7f7ef,4,.9);
     label(text,0,0,11.5,muted,true,.5);
     cairo_restore(pen);
-    if (!app.exporting && !app.hand && app.placing==kindCount) target(vertical ? Rect{x-10,y-width/2,20,width} : Rect{x-width/2,y-10,width,20},EditField,field);
+    if (!app.exporting && !app.hand && app.placing==kindCount)
+        target(vertical ? Rect{x-10,y-width/2,20,width} : Rect{x-width/2,y-10,width,20},
+               app.menu==HouseIdeas ? EditTrialLand : EditField,app.menu==HouseIdeas ? 1 : field);
 }
 
 static void drawPlot(Rect bounds, const Plan &plan, int level) {
