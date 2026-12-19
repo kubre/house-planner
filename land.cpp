@@ -73,6 +73,10 @@ int landHandle(Point mouse) {
         if (d<closest) {closest=d;result=i;}
     }
     if (result) return result;
+    if (app.step==Margins) {
+        Field side=marginAt(plot,mouse);
+        if (side) return side;
+    }
     Point points[6];
     int n=outline(plot,app.step==Margins,points);
     double distance=10;
@@ -208,7 +212,7 @@ void drawLand(Rect bounds) {
     int hot=landHandle(app.mouse);
     for (int i=Front;i<=Right;++i) {
         Point position=screen(gapPosition(plot,(Field)i));
-        if (app.anchored) break;
+        if (app.anchored || (margins && sample)) break;
         if (margins) {
             double distance=gapValue(plot,(Field)i);
             Point m=position;

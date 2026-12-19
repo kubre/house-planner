@@ -550,6 +550,12 @@ static void toolbar(double width, double height, double left) {
     } else if (start) {
         double center=midX(app.view.canvas);
         const char *hint=narrow ? "Click or drag an edge" : "Click or drag an edge to reshape your land";
+        char total[36],clearance[116];
+        if (app.step==Margins) {
+            number(total,sizeof(total),app.plan.plot.area*squareUnit(app.plan),2);
+            snprintf(clearance,sizeof(clearance),narrow ? "%s %s  ·  Click an edge" : "%s %s of land  ·  Click or drag an edge to leave space outside",total,areaUnit());
+            hint=clearance;
+        }
         label(hint,center-(narrow ? 51 : 0),113,15,muted,true,.5,width-left-(narrow ? 332 : 70));
         double tileWidth=fmin(123,(width-left-72)/4);
         double tileHeight=height<732 ? 70 : 84;

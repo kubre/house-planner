@@ -338,7 +338,7 @@ void drawComparisonFloor(const Plan &plan, int level, Rect frame, double scale) 
 }
 
 bool showGroundChoices() {
-    return app.step==Land && !app.plan.count && !app.exporting && app.menu!=HouseIdeas;
+    return app.step!=Rooms && !app.plan.count && !app.exporting && app.menu!=HouseIdeas;
 }
 
 double planCenterY(Rect canvas) {
