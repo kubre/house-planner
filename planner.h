@@ -95,6 +95,10 @@ struct Editor {
     bool ideaValid, ideaSwap;
     int sampleGround;
     bool sampleFits;
+    Target floorSample;
+    Rect lastControl;
+    int sampleSpace;
+    bool sampleMovesRooms;
     double ideaZoom;
     Point ideaOffset;
     double azimuth,elevation,modelZoom;
@@ -148,6 +152,7 @@ int resizeHandle(Rect rect, Point p);
 Wall sharedWall(Point mouse);
 int spaceAt(Point mouse);
 void previewPlacement();
+void previewFloorEdit();
 void zoomAt(Point p, double factor);
 void setInput(const char *text);
 bool finishField();

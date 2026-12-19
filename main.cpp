@@ -222,7 +222,10 @@ static void handle(const SDL_Event &e) {
     switch(e.type) {
         case SDL_EVENT_QUIT: case SDL_EVENT_WINDOW_CLOSE_REQUESTED: running=false;break;
         case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED: case SDL_EVENT_WINDOW_RESIZED: case SDL_EVENT_WINDOW_EXPOSED:
-            app.dirty=true;break;
+            app.floorSample={};app.sampleGround=-1;app.dirty=true;break;
+        case SDL_EVENT_WINDOW_MOUSE_LEAVE:
+            if (app.drag==NoDrag) move({-10,-10});
+            break;
         case SDL_EVENT_MOUSE_BUTTON_DOWN: press({e.button.x,e.button.y},e.button.button);break;
         case SDL_EVENT_MOUSE_BUTTON_UP: release({e.button.x,e.button.y});break;
         case SDL_EVENT_MOUSE_MOTION:
@@ -238,6 +241,7 @@ static void handle(const SDL_Event &e) {
             Point p={e.wheel.mouse_x,e.wheel.mouse_y};
             if (contains(app.view.canvas,p)) zoomAt(p,exp(e.wheel.y*.09));
             else if (p.x<app.view.canvas.x && !app.menu && !app.model) {
+                app.floorSample={};app.hoverSince=0;
                 app.scroll=limit(app.scroll-e.wheel.y*38,0,app.panelScrollLimit);
                 app.dirty=true;
             }
@@ -298,7 +302,7 @@ int main(int argc, char **argv) {
     signal(SIGUSR2,signalReceived);
     if (!inactive) SDL_RaiseWindow(window);
     bool typing=false;
-    unsigned long long lastHover=0;
+    unsigned long long lastHover=0,lastSample=0;
     while (running) {
         if (app.exporting) {exportFile(app.exporting);app.exporting=NoFile;}
         if (app.openRequested) {
@@ -312,6 +316,10 @@ int main(int argc, char **argv) {
             else SDL_StopTextInput(window);
         }
         if (app.messageUntil && now()>=app.messageUntil) {app.messageUntil=0;app.dirty=true;}
+        if (app.hoverSince && app.hoverSince!=lastSample && now()-app.hoverSince>=150) {
+            lastSample=app.hoverSince;
+            previewFloorEdit();
+        }
         if (app.hoverSince!=lastHover && now()-app.hoverSince>=450) {
             lastHover=app.hoverSince;
             if (hit(app.mouse).tip) app.dirty=true;
@@ -324,7 +332,8 @@ int main(int argc, char **argv) {
             notify("Preview update paused because your session could not be saved.",true);
         }
         SDL_Event event;
-        if (SDL_WaitEventTimeout(&event,300)) {
+        int timeout=app.hoverSince && app.hoverSince!=lastSample && app.step==Rooms && !app.menu && !app.model ? 150 : 300;
+        if (SDL_WaitEventTimeout(&event,timeout)) {
             handle(event);
             while (SDL_PollEvent(&event)) handle(event);
         }

@@ -259,6 +259,8 @@ static void restore(bool redo) {
 }
 
 void cancelEdit() {
+    app.floorSample={};
+    app.sampleGround=-1;
     if (app.menu==HouseIdeas && (app.drag==Move || app.drag==Resize)) {
         proposedHome=app.before;
         app.drag=NoDrag;
@@ -462,6 +464,39 @@ static bool scaleRoom(Plan &plan, const Plan &before, int index, int direction) 
         }
     }
     return false;
+}
+
+void previewFloorEdit() {
+    if (app.menu || app.model || app.step!=Rooms || app.drag!=NoDrag || app.field || app.confirmation ||
+        app.anchored || app.placing!=kindCount || app.linkSource || app.swapSource || app.dividing || app.drawing ||
+        app.floorSample.action || app.lastControl.w) return;
+    Target t=hit(app.mouse);
+    if (t.action!=QuickAdd && t.action!=FurnishFloor && t.action!=Arrange && t.action!=ChangeSize) return;
+    app.floorSample=t;
+    app.sampleSpace=0;
+    app.sampleMovesRooms=false;
+    proposedHome=app.plan;
+    int index=findSpace(app.plan,app.selected);
+    if (t.action==FurnishFloor) {
+        app.sampleFits=replaceLayout(proposedHome,app.level,t.value);
+    } else if (t.action==Arrange) {
+        app.sampleFits=arrangeFloor(proposedHome,app.level,app.alternative);
+    } else if (t.action==ChangeSize) {
+        app.sampleSpace=app.selected;
+        app.sampleFits=index>=0 && scaleRoom(proposedHome,app.plan,index,t.value);
+    } else if (app.replacing && index>=0) {
+        Space &s=proposedHome.spaces[index];
+        s.kind=(Kind)t.value;s.name[0]=0;
+        app.sampleSpace=s.id;
+        app.sampleFits=true;
+    } else {
+        app.sampleSpace=quickAdd(proposedHome,app.level,(Kind)t.value);
+        app.sampleFits=app.sampleSpace!=0;
+        for (int i=0;i<app.plan.count && !app.sampleMovesRooms;++i)
+            app.sampleMovesRooms=memcmp(&proposedHome.spaces[i].bounds,&app.plan.spaces[i].bounds,sizeof(Rect))!=0;
+    }
+    if (app.sampleFits) updateConnections(proposedHome);
+    app.dirty=true;
 }
 
 static void suggestChanges() {
@@ -749,6 +784,8 @@ static void reviewAction(Action action, int value) {
 void execute(Action action, int value) {
     Plan &plan = app.plan;
     if (action!=StartHome) app.sampleGround=-1;
+    bool sampled=app.floorSample.action==action && app.floorSample.value==value && app.sampleFits;
+    app.floorSample={};
     app.dirty = true;
     app.messageUntil = 0;
     if (app.field && !finishField()) return;
@@ -862,7 +899,8 @@ void execute(Action action, int value) {
                     app.layoutChoice=value;app.confirmation=FurnishFloor;return;
                 }
             }
-            if (!furnish(plan,app.level,value)) notify("This layout needs more space. Try changing the shape or the open space.",true);
+            if (sampled) plan=proposedHome;
+            else if (!furnish(plan,app.level,value)) notify("This layout needs more space. Try changing the shape or the open space.",true);
             app.scroll=0;app.lastAdded=0;break;
         }
         case DrawSpace: app.drawing=!app.drawing;app.anchored=false;app.placing=kindCount;break;
@@ -905,7 +943,9 @@ void execute(Action action, int value) {
                 app.replacing=false;app.scroll=0;break;
             }
             if (app.drawing) {execute(AddSpace,value);return;}
-            int id=quickAdd(plan,app.level,(Kind)value,app.anchored ? &app.anchor : nullptr);
+            int id;
+            if (sampled && !app.anchored) {plan=proposedHome;id=app.sampleSpace;}
+            else id=quickAdd(plan,app.level,(Kind)value,app.anchored ? &app.anchor : nullptr);
             if (!id) {notify("No room there. Try another spot or make a space smaller.",true);return;}
             app.anchored=false;app.selected=app.linkSource=0;app.hand=false;app.lastAdded=id;app.scroll=0;
             int changed=0,last=0;
@@ -929,7 +969,8 @@ void execute(Action action, int value) {
             app.linkSource=0;
             break;
         case Arrange:
-            if (!arrangeFloor(plan,app.level,app.alternative)) {
+            if (sampled) plan=proposedHome;
+            else if (!arrangeFloor(plan,app.level,app.alternative)) {
                 notify("No other arrangement fits. Try moving a wall or changing the plot shape.",true);return;
             }
             app.alternative=(app.alternative+1)%96;
@@ -939,7 +980,8 @@ void execute(Action action, int value) {
                 "Rooms fitted together. Undo restores the previous layout.");
             break;
         case ChangeSize:
-            if (index>=0 && !scaleRoom(plan,before,index,value)) notify("No more room on this side. Try moving a shared edge.",true);
+            if (sampled) plan=proposedHome;
+            else if (index>=0 && !scaleRoom(plan,before,index,value)) notify("No more room on this side. Try moving a shared edge.",true);
             break;
         case ChangeFloor:
             if (value<0 || value>=plan.floors) return;
@@ -1200,6 +1242,9 @@ void press(Point p, int button) {
     app.dirty = true;
     if (app.drag!=NoDrag) return;
     Target t = hit(p);
+    if (app.floorSample.action!=t.action || app.floorSample.value!=t.value) app.floorSample={};
+    if (t.action==QuickAdd || t.action==FurnishFloor || t.action==ChangeSize || t.action==Arrange)
+        app.lastControl=t.r;
     if (app.field && t.action==EditField && t.value==app.field) return;
     if (!finishField()) return;
     if (t.action==AdjustProportions || t.action==DragGap || (t.action==QuickAdd && !app.drawing && !app.replacing && !app.dividing)) {
@@ -1295,6 +1340,8 @@ void press(Point p, int button) {
 }
 
 void move(Point p) {
+    if (app.lastControl.w && !contains(app.lastControl,p)) app.lastControl={};
+    if (app.floorSample.action && !contains(app.floorSample.r,p)) app.floorSample={};
     if (showGroundChoices() && !app.menu && !app.field && !app.confirmation && app.drag==NoDrag) {
         Target choice=hit(p);
         int sample=choice.action==StartHome ? choice.value : -1;

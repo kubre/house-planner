@@ -325,7 +325,8 @@ static double spacePanel(double x, double y, double w) {
         border(r,active || contains(r,app.mouse) ? pine : edge,active ? 1.6 : 1,10);
         Rect thumb={r.x+7,r.y+8,36,36};
         fill(thumb,types[i].fill,7);
-        cairo_save(pen);clip(thumb,7);drawContents((Kind)i,thumb,i==Parking ? 1.9 : 2.55,0);cairo_restore(pen);
+        double scale=thumb.w/fmax(types[i].width,types[i].depth);
+        cairo_save(pen);clip(thumb,7);drawContents((Kind)i,thumb,scale,0);cairo_restore(pen);
         label(types[i].name,r.x+51,midY(r),13.5,active ? pine : ink,true,0,half-57);
         target(r,QuickAdd,i);
     }
@@ -1077,6 +1078,18 @@ void render(int width, int height) {
     }
     const char *message=app.messageUntil>now() ? app.message : nullptr;
     char instruction[128];
+    if (app.floorSample.action) {
+        Action action=app.floorSample.action;
+        if (!app.sampleFits) message=action==ChangeSize ? "This room has reached its limit." : "No space for this layout. Try another floor.";
+        else if (action==FurnishFloor) message="Preview   ·   Click to choose this floor layout.";
+        else if (action==Arrange) message="Preview   ·   Click to fit these rooms together.";
+        else if (action==ChangeSize) message="Preview   ·   Click to change the room size.";
+        else {
+            snprintf(instruction,sizeof(instruction),"Preview   ·   Click to %s %s%s",app.replacing ? "change to" : "add",
+                     types[app.floorSample.value].name,app.sampleMovesRooms ? " and refit this floor." : ".");
+            message=instruction;
+        }
+    }
     if (!message && !app.model && app.drag==NoDrag && !app.wall.first && !app.anchored && app.sharedWalls &&
         !hit(app.mouse).action && sharedWall(app.mouse).first)
         message="Drag the wall to resize. Click for a doorway.";
@@ -1089,7 +1102,8 @@ void render(int width, int height) {
     if (message) {
         double w=fmin(width-left-46,textWidth(message,13,true)+38);
         Rect toast={midX(app.view.canvas)-w/2,height-124.,w,38};
-        fill(toast,app.messageUntil>now() && app.error ? warning : ink,10);
+        Color background=app.floorSample.action ? (app.sampleFits ? pine : warning) : app.messageUntil>now() && app.error ? warning : ink;
+        fill(toast,background,10);
         label(message,midX(toast),midY(toast),13,paper,true,.5,w-20);
     }
     if (app.confirmation) {

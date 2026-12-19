@@ -337,7 +337,16 @@ void drawPlan() {
     if (!app.exporting && !preview && app.drag!=FromPalette) previewPlacement();
     int level=preview ? app.ideaLevel : app.level;
     drawPlot(bounds,plan,level);
-    if (!preview || app.ideaValid) drawFloorContents(plan,level,preview);
+    if (app.floorSample.action && app.sampleFits && !app.exporting) {
+        drawFloorContents(proposedHome,level,true);
+        int index=findSpace(proposedHome,app.sampleSpace);
+        if (index>=0) {
+            Rect room=screenRect(proposedHome.spaces[index].bounds);
+            if (fmin(room.w,room.h)>23) room=inset(room,6);
+            border(room,paper,3.5);
+            dash(7,4);border(room,pine,2.3);dash();
+        }
+    } else if (!preview || app.ideaValid) drawFloorContents(plan,level,preview);
     setbackLabels(bounds,plan.plot);
     if (!preview && !app.exporting && app.anchored && app.drag==NoDrag) {
         Point pos=screen(app.anchor);
