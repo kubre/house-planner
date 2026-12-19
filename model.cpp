@@ -288,6 +288,23 @@ bool showWallFixtures() {
     return scene.perspective || scene.cosine*scene.u-scene.sine*scene.v>.03;
 }
 
+bool inFrontOfWalker(Rect bounds,double top) {
+    if (!scene.following) return false;
+    double start=.38;
+    double end=(top-scene.centerZ+personHeight*.51-1.25)*scene.run/scene.rise;
+    if (end<=start) return false;
+    auto intersects=[&](double low,double high,double direction) {
+        if (fabs(direction)<epsilon) return low<=0 && high>=0;
+        double a=low/direction,b=high/direction;
+        start=fmax(start,fmin(a,b));
+        end=fmin(end,fmax(a,b));
+        return end>start;
+    };
+    Rect r=inset(bounds,-.54);
+    return intersects(r.x-scene.centerX,right(r)-scene.centerX,scene.sine) &&
+           intersects(r.y-scene.centerY,bottom(r)-scene.centerY,scene.cosine);
+}
+
 void rod(double x,double y,double z,double endX,double endY,double endZ,double radius,Color material) {
     double dx=endX-x,dy=endY-y,dz=endZ-z,span=hypot(dx,dy);
     if (span<epsilon) {
@@ -586,6 +603,7 @@ static WallFittings walls(const Plan &plan, const Space &s, double z, const Open
         if (interior) height=1.9;
         if (scene.following) {
             height=!distant ? .42 : interior ? 1.42 : 8.15;
+            if (distant && !interior && inFrontOfWalker(turnBounds(r,{0,0,length,.17},side),z+height)) height=.6;
         } else if (app.room.id==s.id && !scene.perspective) {
             double direction=scene.cosine*scene.u-scene.sine*scene.v;
             height=direction>.6 || (hasFittings(s.kind) && direction>.03) ? 7.98 : direction>.01 ? 3.85 : .54;

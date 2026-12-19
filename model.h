@@ -17,6 +17,7 @@ void ellipsoid(double x, double y, double z, double rx, double ry, double rz, Co
 void cylinder(double x, double y, double z, double radius, double height, Color material);
 void ovalRim(double x,double y,double z,double rx,double ry,double width,double height,Color material);
 bool showWallFixtures();
+bool inFrontOfWalker(Rect bounds,double top);
 void shadow(double x, double y, double z, double w, double d, double strength=.18);
 void treeShadow(double x, double y, double radius);
 struct WallFittings {

@@ -481,6 +481,19 @@ void furnishModel(const Space &room,double height,WallFittings wall) {
         double width=item.turn%2 ? item.bounds.h : item.bounds.w;
         double depth=item.turn%2 ? item.bounds.w : item.bounds.h;
         identifyFurniture(i,width,depth);
+        if (item.article==Wardrobe || item.article==Bookcase || item.article==Refrigerator || item.article==MediaUnit) {
+            double top=item.article==MediaUnit ? 4.72 : item.article==Refrigerator ? 5.97 : 6.93;
+            if (inFrontOfWalker(r,height+top)) {
+                shadow(.04,.05,0,width-.08,depth-.1,.29);
+                block(.03,.03,.02,width-.06,depth-.06,.62,style.cabinet,.024);
+                block(.01,.01,.64,width-.02,depth-.02,.07,style.surface,.015);
+                continue;
+            }
+        }
+        if ((item.article==FruitTree || item.article==ShadeTree) && inFrontOfWalker(r,height+width*1.38)) {
+            cylinder(width*.5,depth*.5,0,width*.06,.65,0x775039);
+            continue;
+        }
         if (item.article>=SingleFrame) {
             if (item.article==Car) automobile(width*.5,depth*.5);
             else furnishingModel(item.article,item.colour==paletteCount ? style : materials[item.colour],{width,depth});
