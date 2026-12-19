@@ -146,13 +146,12 @@ static void spaceLabel(const Space &s) {
     if (twoLines) label(areaText,midX(r),y+9,12,problem ? warning : 0x53645b,false,.5,width-7);
 }
 
-static void rooms() {
-    Plan &plan=app.plan;
+static void rooms(const Plan &plan, int level, bool preview) {
     double scale=app.view.scale;
-    if (!app.exporting && app.below && app.level>0) {
+    if (!preview && !app.exporting && app.below && level>0) {
         for (int i=0;i<plan.count;++i) {
             const Space &s=plan.spaces[i];
-            if (s.floor!=app.level-1) continue;
+            if (s.floor!=level-1) continue;
             Rect r=screenRect(s.bounds);
             fill(r,types[s.kind].ink,0,.11);
             dash(5,4);border(r,types[s.kind].ink,1.5,0,.6);dash();
@@ -162,7 +161,7 @@ static void rooms() {
     int visible[spaceLimit],count=0;
     for (int i=0;i<plan.count;++i) {
         const Space &s=plan.spaces[i];
-        if (s.floor!=app.level) continue;
+        if (s.floor!=level) continue;
         Rect r=screenRect(s.bounds);
         if (!overlaps(r,app.view.canvas)) continue;
         visible[count++]=i;
@@ -187,12 +186,12 @@ static void rooms() {
     for (int i=0;i<plan.linkCount;++i) {
         Link l=plan.links[i];
         const Space &a=plan.spaces[findSpace(plan,l.a)], &b=plan.spaces[findSpace(plan,l.b)];
-        if (a.floor==app.level && b.floor==app.level) connection(a,b);
+        if (a.floor==level && b.floor==level) connection(a,b);
     }
     for (int i=0;i<count;++i) {
         const Space &s=plan.spaces[visible[i]];
         Rect r=screenRect(s.bounds);
-        if (app.exporting) {spaceLabel(s);continue;}
+        if (app.exporting || preview) {spaceLabel(s);continue;}
         if (s.id==app.selected || s.id==app.linkSource) {
             border(r,pine,3.3);
             if (!app.linkSource && !app.swapSource) {
@@ -206,7 +205,7 @@ static void rooms() {
         else if (contains(r,app.mouse) && !app.hand && app.drag==NoDrag && !app.confirmation && app.placing==kindCount) border(inset(r,2),pine,2);
         spaceLabel(s);
     }
-    if (app.exporting) return;
+    if (app.exporting || preview) return;
     if (app.hasPreview || (app.moved && ((app.blocked && (app.drag==Move || app.drag==Resize)) || app.drag==Place))) {
         Rect g=screenRect(app.ghost);
         Color c=app.blocked ? warning : pine;
@@ -226,32 +225,34 @@ static void rooms() {
 
 void drawPlan() {
     Rect r=app.view.canvas;
-    Plan &plan=app.plan;
+    bool preview=app.menu==HouseIdeas;
+    const Plan &plan=preview && app.ideaValid ? proposedHome : app.plan;
     cairo_save(pen);
     clip(r);
     fill(r,app.exporting ? paper : canvas);
-    Point offset=app.exporting ? Point{} : app.offset;
+    Point offset=app.exporting || preview ? Point{} : app.offset;
     if (app.grid && !app.exporting) {
         for (double x=r.x+fmod(offset.x,20);x<right(r);x+=20)
             for (double y=r.y+fmod(offset.y,20);y<bottom(r);y+=20)
                 cairo_rectangle(pen,round(x),round(y),1.45,1.45);
         color(0xbfcac3,.7);cairo_fill(pen);
     }
-    double reserveY=app.exporting ? 355 : app.step==Rooms ? 248 : 275;
-    double scale=fmin((r.w-(app.step==Rooms ? 180 : 218))/plan.plot.width,(r.h-reserveY)/depth(plan.plot))*(app.exporting ? 1 : app.zoom);
+    bool showRooms=app.step==Rooms || preview;
+    double reserveY=app.exporting ? 355 : showRooms ? 248 : 275;
+    double scale=fmin((r.w-(showRooms ? 180 : 218))/plan.plot.width,(r.h-reserveY)/depth(plan.plot))*(app.exporting || preview ? 1 : app.zoom);
     if (app.drag==PlotWidth || app.drag==PlotDepth || app.drag==ChangeNotch) scale=app.initialView.scale;
     app.view.scale=scale;
     app.view.origin={midX(r)+offset.x-plan.plot.width*scale*.5,midY(r)+offset.y-depth(plan.plot)*scale*.5-2};
     Rect bounds=screenRect({0,0,plan.plot.width,depth(plan.plot)});
-    if (app.step!=Rooms) {
+    if (!showRooms) {
         drawLand(bounds);
         cairo_restore(pen);
         return;
     }
-    if (!app.exporting && app.drag!=FromPalette) previewPlacement();
+    if (!app.exporting && !preview && app.drag!=FromPalette) previewPlacement();
     drawPlot(bounds);
-    rooms();
-    if (!app.exporting && app.anchored && app.drag==NoDrag) {
+    if (!preview || app.ideaValid) rooms(plan,preview ? app.ideaLevel : app.level,preview);
+    if (!preview && !app.exporting && app.anchored && app.drag==NoDrag) {
         Point pos=screen(app.anchor);
         circle(pos.x,pos.y,15,pine);ring(pos.x,pos.y,15,paper,2);icon(AddIcon,pos.x,pos.y,paper,19);
     }

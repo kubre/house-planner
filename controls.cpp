@@ -3,6 +3,7 @@
 #include <unistd.h>
 
 Editor app;
+Plan proposedHome;
 static constexpr int historyLimit = 80;
 static Plan history[historyLimit];
 static int historyStart;
@@ -48,6 +49,7 @@ void initialize(bool load) {
     app.zoom = 1;
     app.dirty = true;
     app.placing = kindCount;
+    app.options={GardenAndParking,1,false,false,false,false};
     app.mouse = {-10,-10};
     emptyPlan(app.plan);
     if (load) {
@@ -321,11 +323,60 @@ static bool scaleRoom(Plan &plan, const Plan &before, int index, int direction) 
     return false;
 }
 
+static void suggest(Action action, int value) {
+    HomeOptions &o=app.options;
+    if (action==HouseIdeas) {
+        cancelEdit();
+        app.menu=HouseIdeas;
+    }
+    if (action==GroundChoice) o.ground=(GroundUse)value;
+    if (action==BedroomChoice) o.bedrooms=value;
+    if (action==ToggleExtra) {
+        if (value==Dining) o.dining=!o.dining;
+        if (value==Office) o.office=!o.office;
+        if (value==Balcony) o.balcony=!o.balcony;
+    }
+    if (action==FlipHome) o.mirrored=!o.mirrored;
+    if (action==SimpleHome) o={LivingRooms,1,false,false,false,false};
+    app.ideaValid=designHome(app.plan,o,proposedHome);
+    if (!app.ideaValid && (action==HouseIdeas || action==SimpleHome)) {
+        o={LivingRooms,1,false,false,false,false};
+        app.ideaValid=designHome(app.plan,o,proposedHome);
+        if (!app.ideaValid) {
+            o.bedrooms=0;
+            app.ideaValid=designHome(app.plan,o,proposedHome);
+        }
+    }
+    if (!app.ideaValid) return;
+    if (action==GroundChoice) app.ideaLevel=0;
+    else if (action==BedroomChoice && o.bedrooms) app.ideaLevel=proposedHome.floors-1;
+    else if (action!=FlipHome) app.ideaLevel=o.ground!=LivingRooms;
+    if (app.ideaLevel>=proposedHome.floors) app.ideaLevel=0;
+}
+
 void execute(Action action, int value) {
     Plan &plan = app.plan;
     app.dirty = true;
     app.messageUntil = 0;
     if (app.field && !finishField()) return;
+    if (action==HouseIdeas || action==GroundChoice || action==BedroomChoice ||
+        action==ToggleExtra || action==FlipHome || action==SimpleHome) {
+        suggest(action,value);
+        return;
+    }
+    if (app.menu==HouseIdeas) {
+        if (action==Cancel) cancelEdit();
+        if (action==PreviewFloor && value>=0 && value<proposedHome.floors) app.ideaLevel=value;
+        if (action==UseHome && app.ideaValid) {
+            if (plan.count && !app.kept && saveDirectory[0] && !keepDesign()) {
+                notify("Could not keep your current plan. It is unchanged.",true);
+                return;
+            }
+            openDesign(proposedHome);
+            app.level=app.ideaLevel;
+        }
+        return;
+    }
     int index = findSpace(plan,app.selected);
     Plan before = plan;
     if (action!=PickSpace && action!=Swap) app.swapSource=0;
@@ -623,6 +674,7 @@ void press(Point p, int button) {
         return;
     }
     if (t.action) { execute(t.action,t.value); return; }
+    if (app.menu==HouseIdeas) return;
     if (app.confirmation || app.menu) { cancelEdit(); return; }
     if (!contains(app.view.canvas,p)) return;
     app.start=p;

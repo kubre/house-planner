@@ -22,7 +22,7 @@ static SDL_SystemCursor cursorType() {
     if (t.action==EditField) return SDL_SYSTEM_CURSOR_TEXT;
     if (t.action==AdjustProportions || app.drag==Proportions) return SDL_SYSTEM_CURSOR_EW_RESIZE;
     if (t.action) return SDL_SYSTEM_CURSOR_POINTER;
-    if (app.confirmation || !contains(app.view.canvas,app.mouse)) return SDL_SYSTEM_CURSOR_DEFAULT;
+    if (app.menu || app.confirmation || !contains(app.view.canvas,app.mouse)) return SDL_SYSTEM_CURSOR_DEFAULT;
     if (app.hand) return SDL_SYSTEM_CURSOR_MOVE;
     if (app.placing!=kindCount || app.linkSource || app.swapSource) return SDL_SYSTEM_CURSOR_CROSSHAIR;
     int index=findSpace(app.plan,app.selected);

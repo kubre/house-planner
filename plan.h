@@ -115,3 +115,13 @@ bool replaceLayout(Plan &plan, int floor, int idea);
 bool arrangeFloor(Plan &plan, int floor, int alternative);
 bool swapSpaces(Plan &plan, int a, int b);
 void connectNearest(Plan &plan, int id);
+
+enum GroundUse { GardenAndParking, ParkingOnly, GardenOnly, LivingRooms };
+
+struct HomeOptions {
+    GroundUse ground;
+    int bedrooms;
+    bool dining, office, balcony, mirrored;
+};
+
+bool designHome(const Plan &source, HomeOptions options, Plan &result);

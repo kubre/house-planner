@@ -11,7 +11,8 @@ enum Action {
     PickCorner, ShareWalls, SwitchUnits, ToggleBelow, OpenSpaceTab, ShowDimensions,
     ChooseProportions, ChooseArea, AdjustProportions, ChooseGap, NudgeGap, DragGap,
     MatchGaps, QuickAdd, ChangeSize, FurnishFloor, DrawSpace, ChangeKind, Arrange, Swap,
-    BrowsePlans, SelectPlan, BlankPlan, VersionPage, ExportFile
+    BrowsePlans, SelectPlan, BlankPlan, VersionPage, ExportFile,
+    HouseIdeas, GroundChoice, BedroomChoice, ToggleExtra, FlipHome, PreviewFloor, UseHome, SimpleHome
 };
 
 enum Step { Land, Rooms, Margins };
@@ -79,9 +80,13 @@ struct Editor {
     Action menu;
     bool openRequested;
     Action confirmation;
+    HomeOptions options;
+    int ideaLevel;
+    bool ideaValid;
 };
 
 extern Editor app;
+extern Plan proposedHome;
 extern int undoCount, redoCount;
 extern char saveDirectory[1024];
 const char *levelName(int level);

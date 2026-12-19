@@ -60,7 +60,7 @@ static void choice(Rect r, int index, bool active) {
     bool hover=contains(r,app.mouse);
     fill(r,active ? 0xe6f5ed : hover ? 0xf3f8f5 : 0xfcfdfc,12);
     border(r,active ? pine : hover ? 0x9cb8a8 : edge,active ? 1.9 : 1.1,12);
-    double x=midX(r),y=r.y+26;
+    double x=midX(r),y=r.y+(r.h-20)/2;
     double w=index==0 ? 26 : index==2 ? 21 : 37;
     double h=index==2 ? 32 : index==1 ? 21 : 26;
     Point points[6]={{x-w/2,y-h/2},{x+w/2,y-h/2},{x+w/2,y+h/2},{x-w/2,y+h/2}};
@@ -71,7 +71,7 @@ static void choice(Rect r, int index, bool active) {
     }
     poly(points,index==4 ? 6 : 4,active ? 0x94c5a3 : 0xd4e5ce);
     poly(points,index==4 ? 6 : 4,active ? pine : 0x63806e,1.65);
-    label(names[index],x,bottom(r)-16,13,active ? pine : ink,true,.5);
+    label(names[index],x,bottom(r)-(r.h<65 ? 12 : 16),13,active ? pine : ink,true,.5);
     target(r,ChooseProportions,index);
 }
 
@@ -87,7 +87,8 @@ static double landPanel(double x, double y, double w) {
     double u=unit(app.plan);
     label("Your land",x,y+14,24,ink,true);
     units(x+w-101,y+14);
-    y+=61;
+    bool compact=app.view.canvas.h<686;
+    y+=compact ? 49 : 61;
     label("Total area",x,y,14,ink,true);
     y+=20;
     Rect box={x,y,w,58};
@@ -104,22 +105,23 @@ static double landPanel(double x, double y, double w) {
     label(areaUnit(),x+w-16,y+29,18,muted,false,1);
     target(box,EditField,Area);
     y+=69;
-    int feet[]={1000,1500,2000,2400},metres[]={100,150,200,250};
+    int feet[]={900,1200,1500,2400},metres[]={80,100,150,200};
     for (int i=0;i<4;++i) {
         int amount=app.plan.metric ? metres[i] : feet[i];
         snprintf(value,sizeof(value),"%d",amount);
         Rect r={x+i*(w+7)/4,y,(w-21)/4,30};
         button(r,ChooseArea,amount,NoIcon,value,fabs(p.area*u*u-amount)<epsilon,false,true);
     }
-    y+=63;
+    y+=compact ? 51 : 63;
     label("Choose a shape",x,y,16,ink,true);
-    y+=23;
+    y+=compact ? 17 : 23;
     double ratio=p.width/depth(p);
     int activeShape=p.shape==Corner ? 4 : p.shape==Taper ? 3 : ratio>1.05 ? 1 : ratio<.95 ? 2 : 0;
-    for (int i=0;i<3;++i) choice({x+i*(w+9)/3,y,(w-18)/3,72},i,i==activeShape);
-    y+=81;
-    for (int i=0;i<2;++i) choice({x+i*(w+9)/2,y,(w-9)/2,72},i+3,i+3==activeShape);
-    y+=93;
+    double tileHeight=compact ? 58 : 72;
+    for (int i=0;i<3;++i) choice({x+i*(w+9)/3,y,(w-18)/3,tileHeight},i,i==activeShape);
+    y+=tileHeight+9;
+    for (int i=0;i<2;++i) choice({x+i*(w+9)/2,y,(w-9)/2,tileHeight},i+3,i+3==activeShape);
+    y+=tileHeight+21;
     if (p.shape==Corner) {
         button({x,y-8,w,35},PickCorner,(p.corner+1)%4,RotateIcon,"Move the cut corner",false,false,true);
         y+=46;
@@ -269,6 +271,7 @@ static double spacePanel(double x, double y, double w) {
         return y+12;
     }
     label(app.replacing ? "Change type" : app.anchored ? "Add here" : "Add a space",x,y+14,23,ink,true);
+    if (!app.replacing && !app.anchored) button({x+w-114,y-2,114,33},HouseIdeas,0,NoIcon,"House ideas",true);
     label(app.replacing ? "Keep its size and position." : app.anchored ? "Pick a space for the marked spot." : "Click to add, or drag onto your plan.",x,y+48,14,muted,false,0,w);
     y+=78;
     double occupied=0;
@@ -337,7 +340,8 @@ void drawPanel(double x, double y, double w, double h) {
     Rect panel={x,y,w,h};
     card(panel,19);
     bool next=app.step!=Rooms || app.selected || app.anchored;
-    double bottomY=bottom(panel)-(next ? 85 : 12);
+    bool ideas=app.step!=Rooms && !app.plan.count;
+    double bottomY=bottom(panel)-(ideas ? 126 : next ? 85 : 12);
     Rect body={x+1,y+10,w-2,bottomY-y-10};
     double top=body.y+15-app.scroll;
     int start=app.targetCount;
@@ -363,8 +367,13 @@ void drawPanel(double x, double y, double w, double h) {
     if (next) {
         line(x+22,bottomY,x+w-22,bottomY,edge);
         Action action=app.step==Land ? OpenSpaceTab : SpacesTab;
-        const char *name=app.step==Land ? "Set open space" : app.step==Margins ? "Plan your rooms" : app.anchored || app.replacing ? "Cancel" : "Done";
+        const char *name=app.step==Land ? "Set open space" : app.step==Margins ? (ideas ? "Place rooms myself" : "Edit rooms") : app.anchored || app.replacing ? "Cancel" : "Done";
         Rect r={x+21,bottomY+17,w-42,48};
+        if (ideas) {
+            button(r,HouseIdeas,0,HomeIcon,"See house ideas",false,true);
+            button({x+21,bottomY+71,w-42,39},action,0,NoIcon,name,false,false,true);
+            return;
+        }
         fill(r,contains(r,app.mouse) ? 0x0e5949 : pine,12);
         label(name,midX(r)-(app.step==Rooms ? 0 : 11),midY(r),15,paper,true,.5);
         if (app.step!=Rooms) {
@@ -466,7 +475,7 @@ static void toolbar(double width, double height, double left) {
     button({zoom.x+140,zoom.y+5,37,36},Fit,0,FitIcon,nullptr,false,false,false,"Fit plot");
 }
 
-static void miniature(const Plan &plan, Rect frame) {
+static void miniature(const Plan &plan, Rect frame, int level=-1) {
     fill(frame,0xf1f5ef,9);
     double scale=fmin((frame.w-20)/plan.plot.width,(frame.h-17)/depth(plan.plot));
     double x=midX(frame)-plan.plot.width*scale/2,y=midY(frame)-depth(plan.plot)*scale/2;
@@ -476,8 +485,10 @@ static void miniature(const Plan &plan, Rect frame) {
         for (int i=0;i<n;++i) points[i]={x+points[i].x*scale,y+points[i].y*scale};
         poly(points,n,j ? 0xfffcf6 : 0xd5e7c9);poly(points,n,0x789380,1);
     }
-    int level=plan.floors;
-    for (int i=0;i<plan.count;++i) if (plan.spaces[i].floor<level) level=plan.spaces[i].floor;
+    if (level<0) {
+        level=plan.floors;
+        for (int i=0;i<plan.count;++i) if (plan.spaces[i].floor<level) level=plan.spaces[i].floor;
+    }
     for (int i=0;i<plan.count;++i) {
         const Space &s=plan.spaces[i];
         if (s.floor!=level) continue;
@@ -485,6 +496,140 @@ static void miniature(const Plan &plan, Rect frame) {
         fill(r,types[s.kind].fill);
         drawContents(s.kind,r,scale,s.turns);
         border(r,0x455c4e,1.2);
+    }
+}
+
+static void groundOption(Rect r, GroundUse use) {
+    const char *titles[]={"Garden + car","Parking","Garden","Living area"};
+    bool active=app.options.ground==use;
+    fill(r,active ? mint : contains(r,app.mouse) ? 0xf1f6f0 : paper,11);
+    border(r,active ? pine : edge,active ? 1.9 : 1.2,11);
+    double size=fmin(45,r.h-28);
+    Rect sample={midX(r)-size*.72,r.y+6,size*1.44,size};
+    for (int i=0;i<2;++i) {
+        if (use!=GardenAndParking && i==1) break;
+        Kind kind=use==GardenAndParking ? (i ? Parking : Garden) : use==ParkingOnly ? Parking : use==GardenOnly ? Garden : Hall;
+        Rect part=sample;
+        if (use==GardenAndParking) {part.w*=.5;part.x+=i*part.w;}
+        fill(part,types[kind].fill,4);
+        cairo_save(pen);
+        cairo_translate(pen,part.x,part.y);
+        cairo_scale(pen,part.h/56,part.h/56);
+        drawContents(kind,{0,0,part.w*56/part.h,56},kind==Parking ? 3.28 : 3.8,0);
+        cairo_restore(pen);
+    }
+    if (active) {circle(right(r)-13,r.y+13,8,pine);icon(CheckIcon,right(r)-13,r.y+13,paper,12);}
+    label(titles[use],midX(r),bottom(r)-14,13.5,active ? pine : ink,true,.5,r.w-10);
+    target(r,GroundChoice,use);
+}
+
+static void ideaControls(Rect r) {
+    card(r,19);
+    double x=r.x+22,y=r.y+33,w=r.w-44;
+    bool compact=r.h<630;
+    const HomeOptions &o=app.options;
+    label("Your home",x,y,23,ink,true);
+    char text[100],value[36];
+    number(value,sizeof(value),app.plan.plot.area*squareUnit(app.plan));
+    snprintf(text,sizeof(text),"%s %s of land",value,areaUnit());
+    label(text,x,y+29,14,muted);
+    y+=compact ? 63 : 81;
+    label("On the ground floor",x,y,15,ink,true);
+    y+=compact ? 18 : 24;
+    double row=compact ? 59 : 79;
+    for (int i=0;i<4;++i) {
+        Rect tile={x+(i%2)*(w+10)/2,y+(i/2)*(row+9),(w-10)/2,row};
+        groundOption(tile,(GroundUse)i);
+    }
+    y+=2*row+(compact ? 34 : 46);
+    label("Bedrooms",x,y,15,ink,true);
+    y+=compact ? 18 : 23;
+    const char *counts[]={"None","1","2","3","4"};
+    for (int i=0;i<5;++i) {
+        Rect item={x+i*(w+6)/5,y,(w-24)/5,39};
+        button(item,BedroomChoice,i,NoIcon,counts[i],false,o.bedrooms==i,true);
+    }
+    y+=compact ? 64 : 78;
+    label("Extra spaces",x,y,15,ink,true);
+    y+=compact ? 19 : 23;
+    bool extras[]={o.dining,o.office,o.balcony};
+    Kind kinds[]={Dining,Office,Balcony};
+    for (int i=0;i<3;++i) {
+        Rect item={x+i*(w+7)/3,y,(w-14)/3,38};
+        button(item,ToggleExtra,kinds[i],extras[i] ? CheckIcon : NoIcon,types[kinds[i]].name,extras[i],false,true);
+    }
+    y+=compact ? 63 : 72;
+    label("Hall, kitchen and bath included.",x,y,13,muted,false,0,w);
+    if (app.ideaValid && r.h>=712) {
+        y+=39;
+        line(x,y,x+w,y,edge);
+        char summary[70];
+        snprintf(summary,sizeof(summary),"%d %s",proposedHome.floors,proposedHome.floors==1 ? "floor" : "floors");
+        icon(FloorIcon,x+10,y+32,pine,19);
+        label(summary,x+30,y+32,15,ink,true);
+        if (proposedHome.floors>1) label("Stairs line up on every floor.",x,y+61,13,muted);
+    }
+    if (app.ideaValid) button({x,bottom(r)-61,w,40},FlipHome,0,RotateIcon,"Flip left and right",false,false,true);
+}
+
+static void houseIdeas(double width, double height, double panel, double left) {
+    app.targetCount=0;
+    fill({0,0,width,72},paper);
+    line(0,71.5,width,71.5,edge);
+    drawMark(24,18,36);
+    label("House Planner",71,35,19,ink,true);
+    line(235,23,235,49,edge);
+    label("House ideas",255,36,17,pine,true);
+    if (width>1080) {
+        const char *note=app.plan.count ? "Your current plan will be kept in My plans." : "Try changes here before you save.";
+        label(note,width*.5+41,36,14,muted,false,.5,width-810);
+    }
+    button({width-283,15,93,42},Cancel,0,NoIcon,"Go back",false,false,true);
+    button({width-177,15,155,42},app.ideaValid ? UseHome : None,0,CheckIcon,"Use this plan",false,app.ideaValid,true);
+    ideaControls({20,94,panel,height-116});
+    double center=midX(app.view.canvas);
+    if (!app.ideaValid) {
+        Rect message={center-213,midY(app.view.canvas)-92,426,184};
+        card(message,16);
+        label("These spaces need more room",center,message.y+36,19,ink,true,.5);
+        label("Try fewer bedrooms or remove an extra space.",center,message.y+73,14,muted,false,.5);
+        label("You can also go back and change the land shape.",center,message.y+96,14,muted,false,.5);
+        if (app.options.ground!=LivingRooms || app.options.bedrooms>0 || app.options.office || app.options.dining || app.options.balcony)
+            button({center-104,message.y+121,208,42},SimpleHome,0,HomeIcon,"Try a smaller home",false,true);
+        else button({center-104,message.y+121,208,42},Cancel,0,NoIcon,"Go back",false,true);
+        return;
+    }
+    int count=proposedHome.floors;
+    double slot=fmin(175,(width-left-44)/count);
+    Rect levels={center-slot*count/2,89,slot*count,59};
+    card(levels,14);
+    for (int i=0;i<count;++i) {
+        bool active=app.ideaLevel==i;
+        Rect tab={levels.x+5+i*slot,levels.y+5,slot-10,49};
+        if (active || contains(tab,app.mouse)) fill(tab,active ? mint : 0xf3f6f3,10);
+        icon(FloorIcon,tab.x+23,midY(tab),active ? pine : muted,19);
+        char name[32];
+        snprintf(name,sizeof(name),"%s floor",levelName(i));
+        label(name,tab.x+40,midY(tab),14,active ? pine : muted,true,0,tab.w-45);
+        target(tab,PreviewFloor,i);
+    }
+    double y=height-44;
+    if (app.messageUntil>now()) {
+        label(app.message,center,y,14,warning,true,.5,width-left-12);
+    } else {
+        int spaces=0;
+        double occupied=0;
+        for (int i=0;i<proposedHome.count;++i) {
+            const Space &s=proposedHome.spaces[i];
+            if (s.floor!=app.ideaLevel) continue;
+            occupied+=area(s.bounds);
+            ++spaces;
+        }
+        char summary[110],amount[36];
+        number(amount,sizeof(amount),occupied*squareUnit(proposedHome),1);
+        snprintf(summary,sizeof(summary),"%d spaces    ·    %s %s on this floor",spaces,amount,areaUnit());
+        label(summary,center,y-9,15,ink,true,.5,width-left-14);
+        label("Use this plan to move rooms and walls.",center,y+14,13,muted,false,.5);
     }
 }
 
@@ -561,6 +706,7 @@ void render(int width, int height) {
     cairo_set_line_cap(pen,CAIRO_LINE_CAP_ROUND);
     fill({0,0,(double)width,(double)height},canvas);
     drawPlan();
+    if (app.menu==HouseIdeas) {houseIdeas(width,height,panel,left);return;}
     drawPanel(20,94,panel,height-116);
     toolbar(width,height,left);
     if (app.menu==BrowsePlans) {plansMenu(width,height);return;}
