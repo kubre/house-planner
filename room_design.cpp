@@ -177,6 +177,39 @@ static void roomPlan(const Plan &plan,const Space &room) {
     fill(r,canvas);
     fill(floor,floorMaterial(room));
     drawContents(room.kind,floor,scale,room.turns,room.decor);
+    if (app.room.item) {
+        Fittings set=roomFittings(room);
+        int index=app.room.item-1;
+        if (index<set.count) {
+            Rect item=turnBounds(room.bounds,set.pieces[index].bounds,roomTurn(room));
+            Rect selected=screenRect(item);
+            Color tone=app.blocked ? warning : pine;
+            border(inset(selected,-2),tone,2.5,2);
+            for (int i=0;i<4;++i) {
+                double x=i%2 ? right(selected)+2 : selected.x-2;
+                double y=i/2 ? bottom(selected)+2 : selected.y-2;
+                circle(x,y,4.7,tone);circle(x,y,2.25,paper);
+            }
+            for (int i=0;i<4;++i) {
+                bool horizontal=i<2;
+                double u=horizontal ? (i==0 ? floor.x : right(selected)) : i==2 ? floor.y : bottom(selected);
+                double v=horizontal ? (i==0 ? selected.x : right(floor)) : i==2 ? selected.y : bottom(floor);
+                if (v-u<47) continue;
+                double at=horizontal ? midY(selected) : midX(selected);
+                double center=(u+v)*.5;
+                char distance[40];
+                number(distance,sizeof(distance),(v-u)/scale*unit(plan),2);
+                cairo_save(pen);
+                cairo_translate(pen,horizontal ? center : at,horizontal ? at : center);
+                if (!horizontal) cairo_rotate(pen,-pi*.5);
+                line(-(v-u)*.5,0,(v-u)*.5,0,tone,1.15);
+                double span=textWidth(distance,12.2,true)+9;
+                fill({-span/2,-9,span,18},paper,3,.94);
+                label(distance,0,0,12.2,tone,true,.5);
+                cairo_restore(pen);
+            }
+        }
+    }
     double thickness=limit(.29*scale,2.4,11);
     border(floor,0x465354,thickness);
     for (int i=0;i<plan.links.count;++i) {
@@ -200,32 +233,175 @@ static void roomPlan(const Plan &plan,const Space &room) {
     cairo_restore(pen);
 }
 
+static const char *collections[]={"Bedroom","Seating","Dining","Office","Decor","Home gym","Plants","Outdoor","Laundry","Vehicles"};
+
+static void productPicture(Rect frame,Article article,Palette colour) {
+    const Product &item=product(article);
+    double scale=fmin((frame.w-3)/item.width,(frame.h-3)/item.depth);
+    if (scale<=0) return;
+    cairo_save(pen);
+    clip(frame);
+    cairo_translate(pen,midX(frame)-item.width*scale*.5,midY(frame)-item.depth*scale*.5);
+    cairo_scale(pen,scale,scale);
+    productPlan(article,materials[colour]);
+    cairo_restore(pen);
+}
+
+static void productSize(char *text,int length,Article article) {
+    const Product &p=product(article);
+    const Plan &plan=walkPlan();
+    if (plan.metric) snprintf(text,length,"%.0f × %.0f mm",p.width*304.8,p.depth*304.8);
+    else snprintf(text,length,"%.2f × %.2f ft",p.width,p.depth);
+}
+
+static void cataloguePanel(Rect r,const Space &room,bool compact) {
+    RoomEditor &v=app.room;
+    double x=r.x,w=r.w,y=r.y;
+    const char *heading=v.swap ? "Swap furniture" : "Add furniture";
+    label(heading,x,y+18,16,ink,true,0,w-85);
+    button({right(r)-66,y,66,37},CloseCatalogue,0,NoIcon,"Back",false,false,true);
+    y+=43;
+    if (!compact || v.collections) {
+        int columns=compact ? 3 : 2;
+        double stride=compact ? 45 : 35;
+        for (int i=0;i<collectionCount;++i) {
+            Rect cell=optionCell({x,y+i/columns*stride,w,stride-4},i%columns,columns,4);
+            button(cell,SelectCollection,i,NoIcon,collections[i],v.collection==i,false,true);
+        }
+        if (compact) {
+            Rect back=optionCell({x,y+3*stride,w,stride-4},2,3,4);
+            button(back,ShowCollections,0,NoIcon,"Return",false,true);
+            return;
+        }
+        y+=5*stride+10;
+    } else {
+        button({x,y,42,40},SelectCollection,(v.collection+collectionCount-1)%collectionCount,NoIcon,"‹",false,false,true);
+        button({x+47,y,w-94,40},ShowCollections,0,ChevronIcon,collections[v.collection],true,false,true);
+        button({right(r)-42,y,42,40},SelectCollection,(v.collection+1)%collectionCount,NoIcon,"›",false,false,true);
+        y+=46;
+    }
+    int columns=compact ? 3 : 2;
+    double step=fmin(compact ? 86 : 113,(bottom(r)-y)/(compact ? 2 : 3));
+    int cell=0;
+    for (int i=SingleFrame;i<articleCount;++i) {
+        Article article=(Article)i;
+        const Product &p=product(article);
+        if (p.group!=v.collection) continue;
+        Rect b=optionCell({x,y+step*(cell/columns),w,step-5},cell%columns,columns,5);
+        bool active=optionFrame(b,PlaceFurniture,i,false);
+        bool details=b.h>82;
+        productPicture({b.x+4,b.y+4,b.w-8,b.h-(details ? 47 : 27)},article,room.decor.palette);
+        label(p.name,midX(b),bottom(b)-(details ? 29 : 12),12.4,active ? pine : ink,true,.5,b.w-5);
+        if (details) {
+            char size[60];productSize(size,sizeof(size),article);
+            label(size,midX(b),bottom(b)-12,11.6,muted,false,.5,b.w-4);
+        }
+        ++cell;
+    }
+    if (!compact) {
+        double y0=y+step*3;
+        if (bottom(r)-y0>52) {
+            label(v.swap ? "Select a new piece." : "Choose a piece, then drag it in the room.",x,y0+16,12.5,muted,false,0,w);
+            if (!v.swap) button({x,y0+37,w,37},ClearFurniture,0,TrashIcon,"Empty room",false,false,true);
+        }
+    }
+}
+
+void drawFurniturePanel(Rect r,const Space &room,bool compact) {
+    if (app.room.catalogue) {cataloguePanel(r,room,compact);return;}
+    Fittings set=roomFittings(room);
+    int index=app.room.item-1;
+    if (index<0 || index>=set.count) return;
+    const Fitting &piece=set.pieces[index];
+    Article article=piece.article;
+    Palette palette=piece.colour==paletteCount ? room.decor.palette : piece.colour;
+    double x=r.x,y=r.y,w=r.w;
+    label(product(article).name,x,y+11,17,ink,true,0,w-68);
+    char size[52];
+    productSize(size,sizeof(size),article);
+    label(size,x,y+32,12.9,muted,true,0,w-70);
+    button({right(r)-62,y,62,40},DeselectFurniture,0,NoIcon,"Done",false,true);
+    y+=51;
+    if (!compact) {
+        fill({x,y,w,136},canvas,3);
+        productPicture({x+13,y+9,w-26,118},article,palette);
+        y+=149;
+    }
+    const char *names[]={"Turn","Swap","Copy","Remove"};
+    const Action change[]={TurnFurniture,SwapFurniture,CopyFurniture,RemoveFurniture};
+    const Icon marks[]={RotateIcon,RotateIcon,CopyIcon,TrashIcon};
+    int columns=compact ? 4 : 2;
+    for (int i=0;i<4;++i) {
+        Rect cell=optionCell({x,y+48*(i/columns),w,42},i%columns,columns,5);
+        button(cell,change[i],0,compact ? NoIcon : marks[i],names[i],false,false,true);
+    }
+    y+=compact ? 48 : 104;
+    if (!compact) {heading({x,y,w,27},"ITEM COLOUR",materials[palette].name);y+=32;}
+    for (int i=0;i<paletteCount;++i) {
+        Rect b=optionCell({x,y,w,compact ? 43. : 54.},i,paletteCount,4);
+        optionFrame(b,FinishFurniture,i,i==piece.colour);
+        Rect tile=inset(b,4);
+        fill(tile,materials[i].cabinet,2);
+        fill({tile.x,midY(tile),tile.w,tile.h*.5},materials[i].textile,2);
+        if (i==piece.colour) {circle(midX(tile),midY(tile),8,pine);icon(CheckIcon,midX(tile),midY(tile),paper,12);}
+    }
+    y+=compact ? 48 : 62;
+    double half=(w-6)*.5;
+    button({x,y,half,42},FinishFurniture,paletteCount,NoIcon,"Match room",piece.colour==paletteCount,false,true);
+    button({x+half+6,y,half,42},AddFurniture,0,AddIcon,"Add item",false,false,true);
+    y+=52;
+    if (bottom(r)-y>=25)
+        label(app.room.flat ? "Drag to move. Gaps use the plan units." : "Drag a piece to move it. Drag the floor to turn.",x,y+12,12.5,muted,false,0,w);
+    if (!compact) {
+        y+=41;
+        label("POSITION",x,y+9,12,muted,true);
+        Rect p=turnBounds(room.bounds,piece.bounds,roomTurn(room));
+        double gaps[]={p.x-room.bounds.x,right(room.bounds)-right(p),p.y-room.bounds.y,bottom(room.bounds)-bottom(p)};
+        const char *sides[]={"Left","Right","Back","Front"};
+        for (int i=0;i<4;++i) {
+            char value[46];snprintf(value,sizeof(value),"%.2f %s",gaps[i]*unit(walkPlan()),lengthUnit());
+            Rect cell=optionCell({x,y+23+i/2*29,w,27},i%2,2,18);
+            label(sides[i],cell.x,midY(cell),12,muted,true);
+            label(value,right(cell),midY(cell),12.3,ink,true,1);
+        }
+    }
+}
+
 static void roomPanel(Rect panel,const Space &s,bool compact) {
     fill(panel,paper);
     Rect content=inset(panel,compact ? 10 : 17);
     double x=content.x,y=content.y,w=content.w;
+    bool movable=movableRoom(s.kind);
+    if (movable && (app.room.item || app.room.catalogue)) {drawFurniturePanel(content,s,compact);return;}
     int available;
     bool options=choices(s.kind,available)!=nullptr;
     int category=app.room.category;
     if (!options && category==0) category=1;
     if (compact) {
-        int n=options ? 3 : 2;
+        int n=(options ? 3 : 2)+int(movable);
         const char *names[]={"Layout","Colours","Finishes"};
         for (int i=0;i<n;++i) {
             int index=options ? i : i+1;
-            button(optionCell({x,y,w,40},i,n),RoomCategory,index,NoIcon,names[index],category==index,false,true);
+            if (index==3) button(optionCell({x,y,w,40},i,n),AddFurniture,0,NoIcon,"+ Item",false,true);
+            else button(optionCell({x,y,w,40},i,n),RoomCategory,index,NoIcon,names[index],category==index,false,true);
         }
         y+=49;
     } else {
         label(furnishingTitle(s.kind),x,y+11,18,ink,true,0,w);
         y+=37;
+        if (movable) {
+            button({x,y,w-91,39},AddFurniture,0,AddIcon,"Add furniture",false,true);
+            button({x+w-84,y,84,39},ClearFurniture,0,NoIcon,"Empty",false,false,true);
+            y+=49;
+        }
     }
     if (options && (!compact || category==0)) y=arrangements({x,y,w,0},s,compact);
     if (!compact || category==1) y=paletteOptions({x,y,w,0},s.decor,compact);
     if (!compact || category==2) {
         samples({x,y,w,0},s,false,compact);
         y+=compact ? 84 : 66;
-        samples({x,y,w,0},s,true,compact);
+        if (enclosed(s.kind)) samples({x,y,w,0},s,true,compact);
+        else if (compact && movable) button({x,y+3,w,40},ClearFurniture,0,TrashIcon,"Empty space",false,false,true);
     }
 }
 
@@ -278,7 +454,11 @@ void drawRoomEditor(double width,double height) {
         button({width-133,y,36,36},ZoomOut,0,MinusIcon,nullptr,false,false,true);
         button({width-93,y,36,36},ZoomIn,0,AddIcon,nullptr,false,false,true);
         button({width-53,y,40,36},Fit,0,FitIcon,nullptr,false,false,true);
-        if (rightWidth>645) label(app.room.flat ? "Scroll to zoom" : "Drag to orbit    /    Scroll to zoom",midX(frame),y+18,12,muted,false,.5);
+        if (rightWidth>645) {
+            const char *help=movableRoom(s.kind) ? "Click furniture to edit    /    Drag to move" :
+                             app.room.flat ? "Scroll to zoom" : "Drag to orbit    /    Scroll to zoom";
+            label(help,midX(frame),y+18,12,muted,false,.5);
+        }
     } else button({width-52,base-48,42,40},Fit,0,FitIcon,nullptr,false,false,true);
     bool hasNext=false;
     for (int i=0;i<plan.spaces.count;++i) {
@@ -305,6 +485,11 @@ void drawRoomEditor(double width,double height) {
         double w=fmin(frame.w-16,textWidth(app.message,13,true)+28);
         fill({midX(frame)-w/2,frame.y+8,w,35},app.error ? warning : graphite,4,.96);
         label(app.message,midX(frame),frame.y+25,13,paper,true,.5,w-12);
+    } else if (app.blocked || (s.decor.layout==Individual && !furnitureFits(s))) {
+        const char *text=app.blocked ? "That spot is occupied" : "Furniture overlaps. Move a piece or change layout.";
+        double w=fmin(frame.w-16,textWidth(text,13,true)+28);
+        fill({midX(frame)-w/2,frame.y+8,w,35},warning,4,.96);
+        label(text,midX(frame),frame.y+25,13,paper,true,.5,w-12);
     } else if (s.decor.layout!=Automatic && !configurationFits(s.decor.layout,s.bounds)) {
         char text[124];
         snprintf(text,sizeof(text),"%s no longer fits. Showing Auto.",configurationName(s.decor.layout));

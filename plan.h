@@ -73,12 +73,30 @@ enum Configuration : unsigned char {
     Lawn, Orchard, FlowerGarden, VegetableGarden, GardenPatio,
     Planters, Bistro, SunDeck, RoofGarden, OutdoorDining,
     OneCar, TwoCars, CarAndBike, Laundry, WashAndDry, Storage,
-    Unfurnished, configurationCount
+    Unfurnished, Individual, configurationCount
 };
 enum Toilet : unsigned char { FloorMounted, WallHung, SquatPan, Washlet, toiletCount };
 enum Palette : unsigned char { Natural, Sage, Indigo, Terracotta, Walnut, Graphite, paletteCount };
 enum Flooring : unsigned char { StandardFloor, LightOak, DarkOak, Limestone, Marble, Terrazzo, flooringCount };
 enum Paint : unsigned char { StandardPaint, Chalk, Sand, Celadon, Mist, Rose, paintCount };
+
+enum Article : unsigned char {
+    KitchenUnit, SideUnit, IslandUnit, Refrigerator, ToiletBowl, Basin, ShowerBase, BathBody, Drain,
+    SingleFrame, DoubleFrame, QueenFrame, KingFrame, Nightstand, Wardrobe, Chest,
+    SmallSofa, LargeSofa, Armchair, Chaise, CoffeeTable, EndTable, MediaUnit, WovenRug,
+    DiningPair, DiningFour, DiningSix, PedestalTable, Desk, WritingTable, Bookcase, Piano,
+    FloorLamp, Houseplant, LargePlant, WeightBench, DumbbellRack, Treadmill, ExerciseBike, ExerciseMat,
+    ShadeTree, FruitTree, Flowers, Herbs, GardenBench, GardenChair, SunLounger, OutdoorTable,
+    Brazier, WaterBowl, Washer, Dryer, Car, Motorcycle, articleCount
+};
+
+constexpr int pieceLimit=20;
+struct Placement {
+    unsigned short across,along;
+    Article article;
+    unsigned char turn;
+    Palette colour;
+};
 
 struct Decor {
     Configuration layout;
@@ -86,7 +104,20 @@ struct Decor {
     Palette palette;
     Flooring floor;
     Paint paint;
+    unsigned char count=0;
+    Placement pieces[pieceLimit]={};
 };
+
+inline bool operator==(const Decor &a,const Decor &b) {
+    if (a.layout!=b.layout || a.toilet!=b.toilet || a.palette!=b.palette || a.floor!=b.floor || a.paint!=b.paint) return false;
+    if (a.layout!=Individual) return true;
+    if (a.count!=b.count) return false;
+    for (int i=0;i<a.count;++i) {
+        const Placement &u=a.pieces[i],&v=b.pieces[i];
+        if (u.across!=v.across || u.along!=v.along || u.article!=v.article || u.turn!=v.turn || u.colour!=v.colour) return false;
+    }
+    return true;
+}
 
 struct Space {
     int id, floor;
@@ -105,7 +136,7 @@ struct Link {
 inline bool operator==(const Space &a,const Space &b) {
     return a.id==b.id && a.floor==b.floor && a.kind==b.kind && a.turns==b.turns &&
            !memcmp(&a.bounds,&b.bounds,sizeof(Rect)) && !strcmp(a.name,b.name) &&
-           !memcmp(&a.decor,&b.decor,sizeof(Decor));
+           a.decor==b.decor;
 }
 
 inline bool operator==(Link a,Link b) {

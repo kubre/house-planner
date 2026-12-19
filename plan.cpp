@@ -312,6 +312,7 @@ const char *furnitureWarning(Kind kind, Rect r) {
 
 const char *furnitureWarning(const Space &room) {
     if (room.decor.layout==Unfurnished) return nullptr;
+    if (room.decor.layout==Individual) return furnitureFits(room) ? nullptr : "Check furniture spacing";
     if (room.decor.layout!=Automatic)
         return configurationFits(room.decor.layout,room.bounds) ? nullptr : "Layout no longer fits";
     return furnitureWarning(room.kind,room.bounds);

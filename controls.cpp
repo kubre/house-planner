@@ -339,6 +339,7 @@ static void restore(bool redo) {
 }
 
 void cancelEdit() {
+    if (app.drag==MoveFurniture) {releaseFurniture(true);return;}
     app.floorPicker=None;
     if (app.drag==MoveRoad) {app.drag=NoDrag;app.dirty=true;return;}
     app.sitePanel=false;
@@ -1388,6 +1389,14 @@ static void roomCamera(const Space &s) {
     app.modelOffset={};
 }
 
+void setDecor(Space &room,const Decor &decor) {
+    if (room.decor==decor) return;
+    remember(currentHistory(),walkPlan());
+    if (decor.layout==Individual) room.turns=roomTurn(room);
+    room.decor=decor;
+    if (app.menu!=HouseIdeas) {app.kept=false;autosave();}
+}
+
 static void leaveRoom() {
     app.model=false;
     app.modelView=app.room.savedView;
@@ -1413,6 +1422,10 @@ static void roomAction(Action action,int value) {
     app.floorSample=app.homeSample={};
     Configuration proposal=view.proposal;
     view.proposal=Automatic;
+    if (app.drag==MoveFurniture) {
+        releaseFurniture(true);
+        if (action==Cancel) return;
+    }
     if (action==FurnishRoom && !view.id) {
         int index=findSpace(plan,selected);
         if (index<0 || plan.spaces[index].kind==Stairs) return;
@@ -1424,8 +1437,12 @@ static void roomAction(Action action,int value) {
         roomCamera(plan.spaces[index]);
         return;
     }
+    if (action==Cancel && view.catalogue) {view.catalogue=false;return;}
+    if (action==Cancel && view.item) {view.item=0;return;}
     if (action==LeaveRoom || action==Cancel) {leaveRoom();return;}
     if (action==Undo || action==Redo) {
+        view.item=0;
+        view.catalogue=false;
         if (trial) recall(drafts,plan,action==Redo);
         else restore(action==Redo);
         if (trial) {
@@ -1453,18 +1470,24 @@ static void roomAction(Action action,int value) {
             if (next.kind==Stairs || next.floor!=level) continue;
             view.id=selected=next.id;
             view.category=0;
+            view.item=0;
+            view.catalogue=false;
             roomCamera(next);
             break;
         }
         return;
     }
     Space &s=plan.spaces[index];
+    if (action>=AddFurniture && action<=DeselectFurniture) {
+        editFurniture(s,action,value);
+        return;
+    }
     if (action==RoomPlan || action==RoomModel) {
         view.flat=action==RoomPlan;
         app.modelZoom=1;app.modelOffset={};
         return;
     }
-    if (action==RoomCategory) {view.category=value;return;}
+    if (action==RoomCategory) {view.category=value;view.catalogue=false;view.item=0;return;}
     if (action==EnterWalk) {startWalk(s.floor,s.id);return;}
     if (action==Fit) {roomCamera(s);return;}
     if (action==TurnModel) {app.azimuth+=value*pi*.25;return;}
@@ -1476,6 +1499,7 @@ static void roomAction(Action action,int value) {
         Plan before=plan;
         if (!editBounds(plan,before,index,view.expansion,true)) return;
         s.decor.layout=proposal;
+        s.decor.count=0;
         orientFurniture(plan,s.floor,s.id);
         roomCamera(s);
         if (trial) saveTrialEdit(before);
@@ -1501,12 +1525,25 @@ static void roomAction(Action action,int value) {
             return;
         }
         style.layout=(Configuration)value;
+        style.count=0;
     } else if (action==ChooseToilet && s.kind==Bath && value>=0 && value<toiletCount) style.toilet=(Toilet)value;
     else if (action==ChoosePalette && value>=0 && value<paletteCount) style.palette=(Palette)value;
     else if (action==ChooseFlooring && value>=0 && value<flooringCount) style.floor=(Flooring)value;
     else if (action==ChoosePaint && value>=0 && value<paintCount) style.paint=(Paint)value;
     else if (action!=Rotate) return;
-    if (action!=Rotate && !memcmp(&s.decor,&style,sizeof(Decor))) return;
+    if (action!=Rotate && s.decor==style) return;
+    if (action==Rotate && s.decor.layout==Individual) {
+        Space turned=s;
+        rotateContents(turned);
+        if (!furnitureFits(turned)) {
+            turned.turns=(s.turns+2)%4;
+            if (!furnitureFits(turned)) {notify("Move the pieces apart before turning the room.",true);return;}
+        }
+        remember(currentHistory(),plan);
+        s.turns=turned.turns;
+        if (!trial) {app.kept=false;autosave();}
+        return;
+    }
     remember(currentHistory(),plan);
     int previous=roomTurn(s);
     s.decor=style;
@@ -2168,6 +2205,7 @@ void press(Point p, int button) {
         return;
     }
     if (app.model && (app.menu==HouseIdeas ? app.ideaValid : !app.menu) && !app.confirmation && contains(app.view.canvas,p)) {
+        if (app.room.id && button==1 && selectFurniture(p)) return;
         app.start=p;app.initialOffset=app.modelOffset;app.moved=false;
         app.initialAngle={app.azimuth,app.elevation};
         app.drag=button==1 && !app.room.flat ? Orbit : Pan;
@@ -2291,6 +2329,7 @@ void move(Point p) {
     if (!app.moved && hypot(dx,dy)<(app.drag==FromPalette ? 7 : 3)) return;
     app.moved=true;
     if (app.drag==MoveRoad) return;
+    if (app.drag==MoveFurniture) {dragFurniture(p);return;}
     if (app.model) {
         if (app.drag==Pan) app.modelOffset={app.initialOffset.x+dx,app.initialOffset.y+dy};
         else {
@@ -2432,6 +2471,7 @@ void release(Point p) {
     if (app.walk.active) {releaseWalk(p);return;}
     if (app.drag==NoDrag) return;
     move(p);
+    if (app.drag==MoveFurniture) {releaseFurniture(false);return;}
     if (app.drag==MoveRoad) {
         if (!app.moved) execute(SelectBoundary,app.handle);
         else if (contains(app.view.canvas,p)) {
@@ -2465,6 +2505,10 @@ void release(Point p) {
     }
     if (app.model) {
         bool pick=app.drag==Orbit && !app.moved && !app.room.id;
+        if (app.room.id && !app.moved) {
+            app.room.catalogue=false;
+            app.room.item=0;
+        }
         app.drag=NoDrag;
         if (pick) {
             const Plan &source=app.menu==HouseIdeas ? proposedHome : app.plan;

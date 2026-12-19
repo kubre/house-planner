@@ -17,6 +17,7 @@ struct Scene {
     unsigned *image;
     int left,top,width,height,stride;
     int space;
+    bool editing;
     double ratioX,ratioY;
     double sine,cosine,rise,run;
     double centerX,centerY,centerZ;
@@ -480,7 +481,9 @@ static void drawLevel(const Plan &plan, int level, double z, int focus=0) {
         scene.space=s.id;
         walls(plan,s,floorHeight,s.id==entry ? &door : nullptr);
         if (!focus && !app.furniture && s.kind!=Stairs) continue;
+        scene.editing=focus!=0;
         furnishModel(s,floorHeight);
+        scene.editing=false;
     }
     scene.space=0;
 }
@@ -567,6 +570,26 @@ int modelSpace(Point mouse) {
     int x=(int)(mouse.x*scene.ratioX)-scene.left,y=(int)(mouse.y*scene.ratioY)-scene.top;
     if (!scene.samples || x<0 || x>=scene.width || y<0 || y>=scene.height) return 0;
     return scene.samples[y*scene.width+x].space;
+}
+
+Point modelDistance(Point change) {
+    if (scene.scale<=0 || scene.rise<=0) return {};
+    double across=change.x*scene.ratioX/scene.scale;
+    double along=change.y*scene.ratioY/(scene.scale*scene.rise);
+    return {across*scene.cosine+along*scene.sine,along*scene.cosine-across*scene.sine};
+}
+
+void identifyFurniture(int index,double width,double depth) {
+    if (!scene.editing) return;
+    scene.space=-1-index;
+    if (app.room.item!=index+1) return;
+    Color material=app.blocked ? 0xeb6334 : 0x008e97;
+    for (int i=0;i<2;++i) {
+        double x=i ? width+.045 : -.128,y=i ? depth+.045 : -.128;
+        block(x,-.115,.088,.083,depth+.23,.025,material);
+        block(-.115,y,.088,width+.23,.083,.025,material);
+        for (int j=0;j<2;++j) cylinder(x+.042,j ? depth+.08 : -.08,.083,.119,.047,material);
+    }
 }
 
 void releaseModel() {

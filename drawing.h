@@ -38,5 +38,5 @@ void icon(Icon type, double x, double y, Color c, double size = 18);
 void label(const char *value, double x, double y, double size = 14, Color c = ink, bool bold = false, double align = 0, double maxWidth = 0);
 double textWidth(const char *value, double size, bool bold = false);
 void number(char *buffer, int length, double value, int decimals = 2);
-void drawContents(Kind kind, Rect r, double scale, int turns, Decor decor={});
+void drawContents(Kind kind, Rect r, double scale, int turns, const Decor &decor={});
 void drawMark(double x, double y, double size);

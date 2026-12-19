@@ -828,7 +828,7 @@ bool touchBack() {
     if (app.floorPicker) {execute(CloseFloors);return true;}
     if (app.field) {app.field=NoField;return true;}
     if (app.walk.active) {execute(ExitWalk);return true;}
-    if (app.room.id) {execute(LeaveRoom);return true;}
+    if (app.room.id) {execute(Cancel);return true;}
     if (app.confirmation) {app.confirmation=None;return true;}
     if (app.menu==BrowsePlans || app.menu==CheckPlan) {execute(Cancel);return true;}
     if (app.sitePanel) {execute(EditRoads);return true;}
@@ -920,6 +920,7 @@ void touchEnd(Point p) {
 }
 
 void cancelTouch() {
+    if (app.drag==MoveFurniture) releaseFurniture(true);
     if (app.drag!=NoDrag) {
         if (app.drag==Move || app.drag==Resize || app.drag==PlotWidth || app.drag==PlotDepth ||
             app.drag==ChangeNotch || app.drag==SetGap) {

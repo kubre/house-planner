@@ -446,7 +446,7 @@ static void retainRoomDetails(const Plan &source, Plan &result) {
     constexpr Decor standard={};
     int first=0;
     while (first<source.spaces.count && !source.spaces[first].name[0] &&
-           !memcmp(&source.spaces[first].decor,&standard,sizeof(Decor))) ++first;
+           source.spaces[first].decor==standard) ++first;
     if (first==source.spaces.count) return;
     Records<bool> matched;
     matched.clear(result.spaces.count);
@@ -463,6 +463,7 @@ static void retainRoomDetails(const Plan &source, Plan &result) {
         matched[next]=true;
         if (old.name[0]) snprintf(result.spaces[next].name,sizeof(old.name),"%s",old.name);
         result.spaces[next].decor=old.decor;
+        if (old.decor.layout==Individual) result.spaces[next].turns=old.turns;
     }
 }
 

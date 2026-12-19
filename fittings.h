@@ -17,16 +17,6 @@ unsigned wallPaint(const Space &space);
 unsigned floorMaterial(const Space &space);
 bool tiledFloor(Kind kind, Flooring floor);
 
-enum Article : unsigned char {
-    KitchenUnit, SideUnit, IslandUnit, Refrigerator, ToiletBowl, Basin, ShowerBase, BathBody, Drain,
-    SingleFrame, DoubleFrame, QueenFrame, KingFrame, Nightstand, Wardrobe, Chest,
-    SmallSofa, LargeSofa, Armchair, Chaise, CoffeeTable, EndTable, MediaUnit, WovenRug,
-    DiningPair, DiningFour, DiningSix, PedestalTable, Desk, WritingTable, Bookcase, Piano,
-    FloorLamp, Houseplant, LargePlant, WeightBench, DumbbellRack, Treadmill, ExerciseBike, ExerciseMat,
-    ShadeTree, FruitTree, Flowers, Herbs, GardenBench, GardenChair, SunLounger, OutdoorTable,
-    Brazier, WaterBowl, Washer, Dryer, Car, Motorcycle, articleCount
-};
-
 enum Collection : unsigned char { Sleeping, Seating, DiningRoom, Work, Accents, Fitness, Plants, Patio, Appliances, Vehicles, collectionCount };
 
 struct Product {
@@ -42,15 +32,22 @@ struct Fitting {
     Article article;
     Rect bounds;
     int turn;
+    Palette colour=paletteCount;
 };
 
 struct Fittings {
-    Fitting pieces[20];
+    Fitting pieces[pieceLimit];
     int count;
     Configuration layout;
 };
 
 void arrangeFurniture(Fittings &set,Kind kind,double width,double depth);
+void individualFittings(Fittings &set,const Decor &decor,double w,double d);
+void storeFurniture(Decor &decor,const Fittings &set,double w,double d);
+bool furnitureFits(const Space &room);
+bool fitsFurniture(const Fittings &set,int index,Rect bounds,double width,double depth);
+bool placeFurniture(Fittings &set,int index,Article article,int turn,Point center,double w,double d,bool findSpace);
+Rect productBounds(Article article,int turn,Point center,double w,double d);
 
 struct Worktop {
     Rect sink,hob;
@@ -74,7 +71,13 @@ bool configurationFor(Kind kind,Configuration setting);
 const char *configurationName(Configuration setting);
 Rect turnBounds(Rect room,Rect piece,int turn);
 Point localPoint(Rect room,Point point,int turn);
-Fittings fittings(Kind kind,Decor decor,double width,double depth);
+Fittings fittings(Kind kind,const Decor &decor,double width,double depth);
+inline Fittings roomFittings(const Space &s) {
+    int turn=roomTurn(s);
+    double w=turn%2 ? s.bounds.h : s.bounds.w;
+    double d=turn%2 ? s.bounds.w : s.bounds.h;
+    return fittings(s.kind,s.decor,w,d);
+}
 inline bool hasFittings(Kind kind) { return kind==Kitchen || kind==Bath; }
 inline bool movableRoom(Kind kind) { return kind!=Stairs && !hasFittings(kind); }
 inline bool solidArticle(Article article) {

@@ -323,7 +323,7 @@ static void toiletTop(Rect r, Toilet toilet) {
     if (toilet==Washlet) line(.23,tank+.15,r.w-.23,tank+.15,pine,.105);
 }
 
-static void drawFittings(Kind kind, Decor decor, double w,double h) {
+static void drawFittings(Kind kind, const Decor &decor, double w,double h) {
     const Materials &style=materials[decor.palette];
     Fittings set=fittings(kind,decor,w,h);
     for (int i=0;i<set.count;++i) {
@@ -364,13 +364,13 @@ static void drawFittings(Kind kind, Decor decor, double w,double h) {
                 fill(r,slate,.05);
                 for (int n=0;n<4;++n) line(.06,.06+n*.085,r.w-.06,.06+n*.085,linen,.025);
                 break;
-            default: productPlan(item.article,style);break;
+            default: productPlan(item.article,item.colour==paletteCount ? style : materials[item.colour]);break;
         }
         cairo_restore(pen);
     }
 }
 
-void drawContents(Kind kind, Rect r, double scale, int turns, Decor decor) {
+void drawContents(Kind kind, Rect r, double scale, int turns, const Decor &decor) {
     if (r.w<10 || r.h<10 || scale<1) return;
     Rect footprint={0,0,r.w/scale,r.h/scale};
     turns=furnitureTurns(kind,footprint,turns,decor.layout);

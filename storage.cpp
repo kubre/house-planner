@@ -20,7 +20,7 @@ bool savePlan(const char *file, const Plan &plan) {
 
 bool writePlan(FILE *out, const Plan &plan) {
     const Plot &p = plan.plot;
-    fprintf(out,"HousePlanner 8\n%s\n",plan.name);
+    fprintf(out,"HousePlanner 9\n%s\n",plan.name);
     fprintf(out,"%.17g %.17g %.17g %.17g %.17g %.17g %d %.17g %.17g %d\n",
         p.area,p.width,p.front,p.back,p.left,p.right,(int)p.shape,p.cutWidth,p.cutDepth,p.corner);
     fprintf(out,"%d %d %d %d %d\n",plan.metric,plan.floors,plan.nextId,plan.spaces.count,plan.links.count);
@@ -31,10 +31,17 @@ bool writePlan(FILE *out, const Plan &plan) {
     for (int i=0;i<plan.spaces.count;++i) {
         const Space &s = plan.spaces[i];
         Rect r = s.bounds;
-        Decor style=s.decor;
+        const Decor &style=s.decor;
         fprintf(out,"%d %d %d %.17g %.17g %.17g %.17g %d %d %d %d %d %d|%s\n",
                 s.id,s.floor,(int)s.kind,r.x,r.y,r.w,r.h,s.turns,
                 style.layout,style.toilet,style.palette,style.floor,style.paint,s.name);
+        if (style.layout==Individual) {
+            fprintf(out,"%d\n",style.count);
+            for (int j=0;j<style.count;++j) {
+                const Placement &item=style.pieces[j];
+                fprintf(out,"%d %d %d %d %d\n",item.article,item.across,item.along,item.turn,item.colour);
+            }
+        }
     }
     for (int i=0;i<plan.links.count;++i) fprintf(out,"%d %d %d\n",plan.links[i].a,plan.links[i].b,plan.links[i].automatic);
     return !ferror(out);
@@ -43,7 +50,7 @@ bool writePlan(FILE *out, const Plan &plan) {
 bool readPlan(FILE *in, Plan &plan) {
     plan={};
     int version;
-    if (fscanf(in," HousePlanner %d\n",&version)!=1 || version<1 || version>8) return false;
+    if (fscanf(in," HousePlanner %d\n",&version)!=1 || version<1 || version>9) return false;
     if (!fgets(plan.name,sizeof(plan.name),in)) return false;
     plan.name[strcspn(plan.name,"\r\n")]=0;
     Plot p = {};
@@ -106,6 +113,18 @@ bool readPlan(FILE *in, Plan &plan) {
         }
         if (fgetc(in)!='|' || !fgets(s.name,sizeof(s.name),in)) return false;
         s.name[strcspn(s.name,"\r\n")]=0;
+        if (s.decor.layout==Individual) {
+            int items;
+            if (version<9 || fscanf(in,"%d",&items)!=1 || items<0 || items>pieceLimit) return false;
+            s.decor.count=(unsigned char)items;
+            for (int j=0;j<items;++j) {
+                int article,x,y,turn,colour;
+                if (fscanf(in,"%d %d %d %d %d",&article,&x,&y,&turn,&colour)!=5 ||
+                    article<SingleFrame || article>=articleCount || x<0 || x>65535 || y<0 || y>65535 ||
+                    turn<0 || turn>3 || colour<0 || colour>paletteCount) return false;
+                s.decor.pieces[j]={(unsigned short)x,(unsigned short)y,(Article)article,(unsigned char)turn,(Palette)colour};
+            }
+        }
         if (s.floor<0 || s.floor>=plan.floors || s.id<=0 || s.id>=plan.nextId ||
             s.turns<0 || s.turns>3 || findSpace(plan,s.id)>=0 || !isfinite(r.x) || !isfinite(r.y) ||
             !fits(plan,s.floor,r)) return false;

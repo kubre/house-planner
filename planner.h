@@ -24,7 +24,9 @@ enum Action {
     TouchPage, TouchKey, TouchBack, ChooseTouchRoom, SelectTouchEdge, TouchFloor, TouchView,
     FurnishRoom, LeaveRoom, RoomPlan, RoomModel, RoomCategory, ChooseConfiguration,
     ChooseToilet, ChoosePalette, ChooseFlooring, ChoosePaint, NextRoom, EnlargeRoom,
-    BrowseFloors, FloorPage, CloseFloors, RoofTerrace
+    BrowseFloors, FloorPage, CloseFloors, RoofTerrace,
+    AddFurniture, SelectCollection, ShowCollections, PlaceFurniture, SwapFurniture, TurnFurniture,
+    CopyFurniture, RemoveFurniture, FinishFurniture, ClearFurniture, CloseCatalogue, DeselectFurniture
 };
 
 enum Step { Land, Rooms, Margins };
@@ -39,7 +41,7 @@ enum Field {
 
 enum Drag {
     NoDrag, Pan, Move, Resize, PlotWidth, PlotDepth, ChangeNotch, Place, Orbit,
-    Proportions, SetGap, FromPalette, PickOnLand, MoveRoad
+    Proportions, SetGap, FromPalette, PickOnLand, MoveRoad, MoveFurniture
 };
 
 struct Target {
@@ -79,6 +81,10 @@ struct RoomEditor {
     ModelView savedView;
     Configuration proposal=Automatic;
     Rect expansion={};
+    int item=0,collection=0,originalTurn=0;
+    Point center={};
+    bool catalogue=false,collections=false,swap=false;
+    Decor original={};
 };
 
 struct Editor {
@@ -176,6 +182,13 @@ void commandButton(Rect r, Action action, Icon glyph, const char *title, bool ac
 void render(int width, int height);
 void drawPlan();
 void drawRoomEditor(double width,double height);
+void drawFurniturePanel(Rect panel,const Space &room,bool compact);
+void editFurniture(Space &room,Action action,int value);
+bool selectFurniture(Point point);
+void dragFurniture(Point point);
+void releaseFurniture(bool cancel);
+void setDecor(Space &room,const Decor &decor);
+Point modelDistance(Point change);
 void floorNavigation(Rect r,Action action,int level,int floors);
 void drawFloorPicker(double width,double height);
 bool handleFloorPicker(Action action,int value);

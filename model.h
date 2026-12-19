@@ -14,6 +14,7 @@ void furnishModel(const Space &room, double height);
 void modelTree(double x, double y, double radius, int variant);
 void modelPlant(double x,double y,double z,double size);
 void furnishingModel(Article article,const Materials &style);
+void identifyFurniture(int index,double width,double depth);
 void rod(double x,double y,double z,double endX,double endY,double endZ,double radius,Color material);
 constexpr double storeyHeight=10;
 constexpr double personHeight=68./12;

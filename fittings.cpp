@@ -108,7 +108,7 @@ const Choice *choices(Kind kind,int &count) {
 
 bool configurationFor(Kind kind,Configuration setting) {
     if (setting==Automatic) return true;
-    if (setting==Unfurnished) return movableRoom(kind);
+    if (setting==Unfurnished || setting==Individual) return movableRoom(kind);
     int count=0;
     const Choice *options=choices(kind,count);
     for (int i=1;i<count;++i) if (options[i].configuration==setting) return true;
@@ -130,6 +130,8 @@ const Choice &configurationChoice(Configuration setting) {
     if (setting<=OutdoorDining) return terraces[setting-Planters+1];
     if (setting<=CarAndBike) return parking[setting-OneCar+1];
     if (setting<=Unfurnished) return utility[setting-Laundry+1];
+    static constexpr Choice individual={Individual,"Custom",0,0};
+    if (setting==Individual) return individual;
     return kitchens[0];
 }
 
@@ -201,7 +203,7 @@ Worktop appliances(Configuration layout,double width) {
     return {{left,mm(112),sink,mm(415)},{width-right-hob,mm(62),hob,mm(480)}};
 }
 
-static void bathroom(Fittings &set,Decor decor,double w,double d) {
+static void bathroom(Fittings &set,const Decor &decor,double w,double d) {
     if (w<3.5-epsilon || d<5-epsilon) return;
     const double side=insideWall;
     if (set.layout==Automatic) set.layout=configurationFits(Shower,w,d) ? Shower : WetRoom;
@@ -218,11 +220,12 @@ static void bathroom(Fittings &set,Decor decor,double w,double d) {
     else if (set.layout==ToiletOnly || set.layout==WetRoom) add(set,Basin,{side,side,mm(440),mm(315)});
 }
 
-Fittings fittings(Kind kind,Decor decor,double width,double depth) {
+Fittings fittings(Kind kind,const Decor &decor,double width,double depth) {
     Fittings set;
     set.count=0;
     set.layout=configurationFits(decor.layout,width,depth) ? decor.layout : Automatic;
-    if (kind==Kitchen) kitchen(set,width,depth);
+    if (set.layout==Individual) individualFittings(set,decor,width,depth);
+    else if (kind==Kitchen) kitchen(set,width,depth);
     else if (kind==Bath) bathroom(set,decor,width,depth);
     else if (kind!=Stairs && set.layout!=Unfurnished) arrangeFurniture(set,kind,width,depth);
     return set;

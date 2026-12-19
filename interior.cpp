@@ -266,8 +266,9 @@ static void installedFittings(const Space &room,int turn,double w,double d,doubl
         double width=item.turn%2 ? item.bounds.h : item.bounds.w;
         double depth=item.turn%2 ? item.bounds.w : item.bounds.h;
         if (item.article>=SingleFrame) {
+            identifyFurniture(i,width,depth);
             if (item.article==Car) automobile(width*.5,depth*.5);
-            else furnishingModel(item.article,style);
+            else furnishingModel(item.article,item.colour==paletteCount ? style : materials[item.colour]);
         } else if (item.article==Refrigerator) {
             shadow(0,0,0,width,depth);
             block(.02,.01,.052,width-.04,depth-.09,5.97,0xb6c1c1,.083);

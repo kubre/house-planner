@@ -20,7 +20,7 @@ static SDL_SystemCursor cursorType() {
         if (hit(app.mouse).action || (app.walk.map && contains(app.walk.mapBounds,app.mouse))) return SDL_SYSTEM_CURSOR_POINTER;
         return SDL_SYSTEM_CURSOR_CROSSHAIR;
     }
-    if (app.drag==Pan || app.drag==Move || app.drag==Orbit || app.drag==PickOnLand || app.drag==MoveRoad) return SDL_SYSTEM_CURSOR_MOVE;
+    if (app.drag==Pan || app.drag==Move || app.drag==Orbit || app.drag==PickOnLand || app.drag==MoveRoad || app.drag==MoveFurniture) return SDL_SYSTEM_CURSOR_MOVE;
     if (app.drag==PlotDepth) return SDL_SYSTEM_CURSOR_NS_RESIZE;
     if (app.drag==PlotWidth) return SDL_SYSTEM_CURSOR_EW_RESIZE;
     if (app.drag==SetGap) return app.handle==Left || app.handle==Right ? SDL_SYSTEM_CURSOR_EW_RESIZE : SDL_SYSTEM_CURSOR_NS_RESIZE;
@@ -171,10 +171,12 @@ static void keyboard(SDL_KeyboardEvent event) {
         return;
     }
     if (app.room.id) {
-        if (code==SDLK_ESCAPE || code==SDLK_RETURN) execute(LeaveRoom);
+        if (code==SDLK_ESCAPE) execute(Cancel);
+        if (code==SDLK_RETURN) execute(LeaveRoom);
         if (code==SDLK_M) execute(app.room.flat ? RoomModel : RoomPlan);
         if (code==SDLK_W) execute(EnterWalk);
-        if (code==SDLK_R) execute(Rotate);
+        if (code==SDLK_R) execute(app.room.item ? TurnFurniture : Rotate);
+        if (app.room.item && (code==SDLK_DELETE || code==SDLK_BACKSPACE)) execute(RemoveFurniture);
         if (code==SDLK_F || code==SDLK_0) execute(Fit);
         if (command && code==SDLK_Z) execute(event.mod & SDL_KMOD_SHIFT ? Redo : Undo);
         if (command && code==SDLK_Y) execute(Redo);
