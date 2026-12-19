@@ -83,6 +83,21 @@ static double plotPanel(double x, double y, double w) {
         field({x,y,p.shape==Corner ? half : w,38},CutWidth,p.shape==Corner ? "Cut width" : "Narrow back by",p.cutWidth*100,"%");
         if (p.shape==Corner) field({x+half+12,y,half,38},CutDepth,"Cut depth",p.cutDepth*100,"%");
     }
+    if (p.shape==Corner) {
+        y+=47;
+        label("Cut corner",x,y+20,12.5,muted,true);
+        for (int i=0;i<4;++i) {
+            Rect r={x+w-37*(i+1),y+4,33,32};
+            bool active=p.corner==i;
+            fill(r,active ? mint : paper,6);
+            border(r,active ? pine : edge,1,6);
+            Plot sample={256,16,0,0,0,0,Corner,.47,.5,i};
+            Point points[6]; outline(sample,false,points);
+            for (Point &point:points) {point.x+=r.x+8.5;point.y+=r.y+8;}
+            poly(points,6,active ? pine : muted,1.55);
+            target(r,PickCorner,i);
+        }
+    }
     line(x,y+62,x+w,y+62,edge);
     y+=89;
     label("Setbacks",x,y,17,ink,true);
@@ -123,7 +138,14 @@ static double spacesPanel(double x, double y, double w) {
         field({x+half+12,y,half,38},SpaceDepth,"Depth",s.bounds.h*u,lengthUnit());
         y+=75;
         field({x,y,w,38},Size,"Area",area(s.bounds)*u*u,areaUnit());
-        y+=55;
+        y+=47;
+        Rect check={x,y,w,32};
+        fill({x,y+7,18,18},app.sharedWalls ? pine : paper,5);
+        border({x,y+7,18,18},app.sharedWalls ? pine : edge,1,5);
+        if (app.sharedWalls) icon(CheckIcon,x+9,y+16,paper,15);
+        label("Resize adjoining spaces",x+28,y+16,13,ink);
+        target(check,ShareWalls);
+        y+=45;
         button({x,y,half,38},Rotate,0,RotateIcon,"Rotate",false,false,true);
         button({x+half+12,y,half,38},Remove,0,TrashIcon,"Remove",false,false,true);
         y+=60;
@@ -171,8 +193,14 @@ static double spacesPanel(double x, double y, double w) {
     label("Free on this floor",x,y,13,muted,true);
     label(value,x+w,y,14,pine,true,1);
     y+=25;
-    button({x,y,w,36},ClearFloor,0,TrashIcon,"Clear this floor",false,false,true);
-    return y+55;
+    button({x,y,half,36},CopyFloor,0,CopyIcon,"Copy floor",false,false,true);
+    button({x+half+12,y,half,36},ClearFloor,0,TrashIcon,"Clear floor",false,false,true);
+    y+=45;
+    if (app.plan.floors>1) {
+        button({x,y,w,36},DeleteFloor,0,MinusIcon,"Remove this floor",false,false,true);
+        y+=45;
+    }
+    return y+12;
 }
 
 void drawPanel(double x, double y, double width, double height) {
@@ -228,7 +256,7 @@ static void toolbar(double width, double height, double left) {
     line(width-138,19,width-138,45,edge);
     button({width-118,13,99,38},Export,0,ExportIcon,"Export",false,true);
 
-    double floorWidth=fmin(93.,(width-left-204)/app.plan.floors);
+    double floorWidth=fmin(93.,(width-left-243)/app.plan.floors);
     Rect levels={left+23,86,app.plan.floors*floorWidth+50,44};
     card(levels,12);
     for (int i=0;i<app.plan.floors;++i) {
@@ -238,9 +266,11 @@ static void toolbar(double width, double height, double left) {
     button({right(levels)-41,levels.y+5,35,34},NewFloor,0,AddIcon,nullptr,false,false,false,"Add a floor");
 
     Rect layer={width-111,86,88,44};
+    if (app.level>0) { layer.x-=42; layer.w+=42; }
     card(layer,12);
     button({layer.x+4,layer.y+4,38,36},ToggleGrid,0,GridIcon,nullptr,app.grid,false,false,"Show grid");
     button({layer.x+46,layer.y+4,38,36},ToggleFurniture,0,EyeIcon,nullptr,app.furniture,false,false,"Show furniture");
+    if (app.level>0) button({layer.x+88,layer.y+4,38,36},ToggleBelow,0,FloorIcon,nullptr,app.below,false,false,"Show the floor below");
 
     Rect tools={left+23,height-69,228,47};
     card(tools,12);
@@ -268,6 +298,16 @@ void render(int width, int height) {
     drawPlan();
     drawPanel(0,65,left,height-65);
     toolbar(width,height,left);
+    if (app.drag==NoDrag && !app.confirmation && app.hoverSince && now()-app.hoverSince>=450) {
+        Target t=hit(app.mouse);
+        if (t.tip) {
+            double w=textWidth(t.tip,12,true)+18;
+            Rect tip={limit(midX(t.r)-w/2,7,width-w-7),bottom(t.r)+8,w,27};
+            if (bottom(tip)>height-6) tip.y=t.r.y-36;
+            fill(tip,ink,7);
+            label(t.tip,midX(tip),midY(tip),12,paper,true,.5);
+        }
+    }
     const char *message=app.messageUntil>now() ? app.message : nullptr;
     char instruction[128];
     if (!message && app.linkSource) message="Select another space on this floor or a different floor. Esc cancels.";
@@ -287,10 +327,11 @@ void render(int width, int height) {
         Rect r={width*.5-199,height*.5-90,398,180};
         card(r,16);
         bool all=app.confirmation==StartOver;
-        label(all ? "Start with an empty plot?" : "Clear this floor?",r.x+23,r.y+32,19,ink,true);
-        label(all ? "Remove all floors and spaces. Keep the plot." : "Remove the spaces on this floor and their links.",r.x+23,r.y+69,14);
+        bool drop=app.confirmation==DeleteFloor;
+        label(all ? "Start with an empty plot?" : drop ? "Remove this floor?" : "Clear this floor?",r.x+23,r.y+32,19,ink,true);
+        label(all ? "Remove all floors and spaces. Keep the plot." : drop ? "The floors above it will move down one level." : "Remove the spaces on this floor and their links.",r.x+23,r.y+69,14);
         label("You can undo this.",r.x+23,r.y+92,13,muted);
         button({r.x+178,r.y+122,92,38},Cancel,0,NoIcon,"Cancel",false,false,true);
-        button({r.x+280,r.y+122,95,38},Confirm,0,NoIcon,"Clear",false,true);
+        button({r.x+280,r.y+122,95,38},Confirm,0,NoIcon,drop ? "Remove" : "Clear",false,true);
     }
 }

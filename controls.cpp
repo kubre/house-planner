@@ -43,7 +43,8 @@ void notify(const char *message, bool error) {
 
 void initialize(bool load) {
     app = {};
-    app.grid = app.furniture = true;
+    historyStart=undoCount=redoCount=0;
+    app.grid = app.furniture = app.sharedWalls = true;
     app.zoom = 1;
     app.dirty = true;
     app.placing = kindCount;
@@ -52,11 +53,47 @@ void initialize(bool load) {
     if (load) {
         char path[1200];
         snprintf(path,sizeof(path),"%sCurrent.house",saveDirectory);
-        if (access(path,F_OK)==0 && !loadPlan(path,app.plan)) {
+        if (access(path,F_OK)!=0) autosave();
+        else if (!loadPlan(path,app.plan)) {
             notify("Could not read your previous plan. Autosave is off.",true);
             saveDirectory[0]=0;
         } else app.saved = true;
     }
+}
+
+bool saveSession() {
+    if (!app.saved || !saveDirectory[0]) return false;
+    char path[1200];
+    snprintf(path,sizeof(path),"%sPreview.session",saveDirectory);
+    FILE *file=fopen(path,"w");
+    if (!file) return false;
+    fprintf(file,"%d %d %d %d %d %d %d %.12g %.12g %.12g %d %d\n",
+        app.level,app.selected,app.spaces,app.grid,app.furniture,app.below,app.sharedWalls,
+        app.zoom,app.offset.x,app.offset.y,undoCount,redoCount);
+    for (int i=0;i<undoCount+redoCount;++i) writePlan(file,history[(historyStart+i)%historyLimit]);
+    bool ok=!ferror(file);
+    return fclose(file)==0 && ok;
+}
+
+void resumeSession() {
+    char path[1200];
+    snprintf(path,sizeof(path),"%sPreview.session",saveDirectory);
+    FILE *file=fopen(path,"r");
+    if (!file) return;
+    int level,selected,spaces,grid,furniture,below,shared,undo,redo;
+    double zoom,x,y;
+    if (fscanf(file,"%d %d %d %d %d %d %d %lf %lf %lf %d %d",&level,&selected,&spaces,&grid,&furniture,&below,&shared,
+        &zoom,&x,&y,&undo,&redo)==12 && level>=0 && level<app.plan.floors && zoom>=.35 && zoom<=8 &&
+        isfinite(x) && isfinite(y) && undo>=0 && undo<=historyLimit && redo>=0 && redo<=historyLimit-undo) {
+        app.level=level; app.spaces=spaces; app.grid=grid; app.furniture=furniture; app.below=below;
+        app.sharedWalls=shared; app.zoom=zoom; app.offset={x,y};
+        if (findSpace(app.plan,selected)>=0) app.selected=selected;
+        bool valid=true;
+        for (int i=0;i<undo+redo;++i) if (!readPlan(file,history[i])) {valid=false;break;}
+        if (valid) {undoCount=undo; redoCount=redo;}
+    }
+    fclose(file);
+    unlink(path);
 }
 
 static void commit(const Plan &before) {
@@ -174,16 +211,15 @@ bool finishField() {
             r.w*=scale;
             r.h*=scale;
         }
-        if (!fits(plan,s.floor,r,s.id)) {
+        if (!editBounds(plan,before,index,r,app.sharedWalls) && !editBounds(plan,before,index,r,false)) {
             Rect previous = s.bounds;
             if (r.w>previous.w) r.x -= r.w-previous.w;
             if (r.h>previous.h) r.y -= r.h-previous.h;
-            if (!fits(plan,s.floor,r,s.id)) {
+            if (!editBounds(plan,before,index,r,app.sharedWalls) && !editBounds(plan,before,index,r,false)) {
                 notify("That size crosses a wall or a setback.",true);
                 return false;
             }
         }
-        s.bounds = r;
     } else {
         Plot p = plan.plot;
         switch (field) {
@@ -224,7 +260,11 @@ void execute(Action action, int value) {
     int index = findSpace(plan,app.selected);
     Plan before = plan;
     switch (action) {
-        case EditField: edit((Field)value); return;
+        case EditField:
+            if (value>=Area && value<=CutDepth && app.spaces) {
+                app.spaces=false; app.selected=0; app.linkSource=0; app.scroll=0;
+            }
+            edit((Field)value); return;
         case SetFeet: case SetMetres: plan.metric = action==SetMetres; break;
         case PlotTab: case SpacesTab:
             app.spaces = action==SpacesTab; app.selected=0; app.scroll=0;
@@ -232,12 +272,19 @@ void execute(Action action, int value) {
         case ChangeFloor:
             if (value<0 || value>=plan.floors) return;
             app.level=value; app.selected=0; app.scroll=0; app.placing=kindCount; break;
-        case NewFloor:
-            if (plan.floors==floorLimit) { notify("This plan already has eight floors.",true); return; }
-            app.level=plan.floors++; app.selected=0; app.spaces=true; app.scroll=0; break;
-        case ShapeChoice: {
+        case NewFloor: case CopyFloor: {
+            int count=plan.count;
+            if (!addFloor(plan,action==NewFloor ? plan.floors-1 : app.level,action==CopyFloor)) {
+                notify("Cannot add a floor. Check the floor and space limits.",true); return;
+            }
+            app.level=plan.floors-1; app.selected=0; app.spaces=true; app.scroll=0; app.placing=kindCount;
+            if (action==NewFloor && count<plan.count) notify("New floor added. Stairs line up with the floor below.");
+            break;
+        }
+        case PickCorner: case ShapeChoice: {
             Plot p = plan.plot;
-            p.shape = (Shape)value;
+            if (action==PickCorner) p.corner=value;
+            else p.shape = (Shape)value;
             if (!changePlot(plan,p)) notify("This shape needs more room between the setbacks.",true);
             break;
         }
@@ -272,8 +319,11 @@ void execute(Action action, int value) {
         case Undo: case Redo: restore(action==Redo); return;
         case ToggleFurniture: app.furniture=!app.furniture; break;
         case ToggleGrid: app.grid=!app.grid; break;
+        case ShareWalls: app.sharedWalls=!app.sharedWalls; break;
+        case ToggleBelow: app.below=!app.below; break;
         case Export: app.exporting=true; return;
-        case ClearFloor: case StartOver: app.confirmation=action; return;
+        case ClearFloor: case StartOver: case DeleteFloor:
+            app.placing=kindCount; app.confirmation=action; return;
         case Cancel: cancelEdit(); return;
         case Confirm:
             if (app.confirmation==ClearFloor) {
@@ -281,6 +331,10 @@ void execute(Action action, int value) {
             }
             if (app.confirmation==StartOver) {
                 plan.count=plan.linkCount=0; plan.floors=1; app.level=0;
+            }
+            if (app.confirmation==DeleteFloor) {
+                removeFloor(plan,app.level);
+                if (app.level>=plan.floors) --app.level;
             }
             app.selected=0; app.linkSource=0; app.confirmation=None; app.scroll=0;
             break;
@@ -294,25 +348,55 @@ static double snap(double d) {
     return round(d/step)*step;
 }
 
-static void alignEdge(double &position, double size, double a, double b, double &nearest) {
+static void alignEdge(double position, double size, double a, double b, double &nearest) {
     double start = a-position;
     double end = b-position;
     double shifts[] = {start,end,start-size,end-size};
     for (double d : shifts) if (fabs(d)<fabs(nearest)) nearest=d;
 }
 
-static void snapToWalls(Rect &r, int id, bool resize) {
-    double x = resize ? right(r) : r.x, y = resize ? bottom(r) : r.y;
+static void snapToWalls(Rect &r, int id, int handle) {
+    double x = handle&2 ? right(r) : r.x, y = handle&8 ? bottom(r) : r.y;
     double threshold = fmin(7/app.view.scale,1.25);
     double dx=threshold, dy=threshold;
-    for (int i=-1;i<app.plan.count;++i) {
-        if (i>=0 && (app.plan.spaces[i].id==id || app.plan.spaces[i].floor!=app.level)) continue;
-        Rect other = i<0 ? envelope(app.plan.plot) : app.plan.spaces[i].bounds;
-        alignEdge(x,resize ? 0 : r.w,other.x,right(other),dx);
-        alignEdge(y,resize ? 0 : r.h,other.y,bottom(other),dy);
+    const Plan &reference=app.drag==Resize ? app.before : app.plan;
+    for (int i=-1;i<reference.count;++i) {
+        if (i>=0 && (reference.spaces[i].id==id || reference.spaces[i].floor!=app.level)) continue;
+        Rect other = i<0 ? envelope(reference.plot) : reference.spaces[i].bounds;
+        alignEdge(x,handle ? 0 : r.w,other.x,right(other),dx);
+        alignEdge(y,handle ? 0 : r.h,other.y,bottom(other),dy);
     }
-    if (fabs(dx)<threshold) (resize ? r.w : r.x) += dx;
-    if (fabs(dy)<threshold) (resize ? r.h : r.y) += dy;
+    if (fabs(dx)<threshold) {
+        if (!handle) r.x+=dx;
+        if (handle&1) {r.x+=dx;r.w-=dx;}
+        if (handle&2) r.w+=dx;
+    }
+    if (fabs(dy)<threshold) {
+        if (!handle) r.y+=dy;
+        if (handle&4) {r.y+=dy;r.h-=dy;}
+        if (handle&8) r.h+=dy;
+    }
+}
+
+int resizeHandle(Rect r, Point p) {
+    if (!contains(inset(r,-8),p)) return 0;
+    int horizontal=fabs(p.x-r.x)<=7 ? 1 : fabs(p.x-right(r))<=7 ? 2 : 0;
+    int vertical=fabs(p.y-r.y)<=7 ? 4 : fabs(p.y-bottom(r))<=7 ? 8 : 0;
+    return horizontal|vertical;
+}
+
+void previewPlacement() {
+    app.hasPreview=false;
+    if (app.placing==kindCount || app.drag!=NoDrag || app.confirmation || !contains(app.view.canvas,app.mouse)) return;
+    Point cursor=world(app.mouse,app.view);
+    Rect r=placeAt(app.plan,app.level,app.placing,cursor);
+    app.blocked=r.w<1-epsilon;
+    if (app.blocked) {
+        const SpaceType &type=types[app.placing];
+        r={cursor.x-type.width*.5,cursor.y-type.depth*.5,type.width,type.depth};
+    }
+    app.ghost=r;
+    app.hasPreview=true;
 }
 
 static int spaceAt(Point mouse) {
@@ -325,6 +409,7 @@ static int spaceAt(Point mouse) {
 }
 
 void press(Point p, int button) {
+    app.hoverSince=0;
     app.mouse = p;
     app.dirty = true;
     if (app.drag!=NoDrag) return;
@@ -345,15 +430,16 @@ void press(Point p, int button) {
     int selected=findSpace(app.plan,app.selected);
     if (selected>=0 && !app.linkSource) {
         Rect r=screenRect(app.plan.spaces[selected].bounds);
-        if (fabs(p.x-right(r))<11 && fabs(p.y-bottom(r))<11) { app.drag=Resize; return; }
+        app.handle=resizeHandle(r,p);
+        if (app.handle) { app.drag=Resize; return; }
     }
     if (!app.spaces) {
         Plot plot=app.plan.plot;
-        Rect r=screenRect({0,0,plot.width,depth(plot)});
-        if (fabs(p.x-right(r))<12 && fabs(p.y-midY(r))<19) {app.drag=PlotWidth;return;}
-        if (fabs(p.y-bottom(r))<12 && fabs(p.x-midX(r))<19) {app.drag=PlotDepth;return;}
+        Point w=screen(widthHandle(plot)),d=screen(depthHandle(plot));
+        if (fabs(p.x-w.x)<12 && fabs(p.y-w.y)<19) {app.drag=PlotWidth;return;}
+        if (fabs(p.y-d.y)<12 && fabs(p.x-d.x)<19) {app.drag=PlotDepth;return;}
         if (plot.shape!=Rectangle) {
-            Point v=screen({plot.width*(1-plot.cutWidth*(plot.shape==Corner ? 1 : .5)),plot.shape==Corner ? depth(plot)*plot.cutDepth : 0});
+            Point v=screen(cutPoint(plot,false));
             if (hypot(v.x-p.x,v.y-p.y)<13) {app.drag=ChangeNotch;return;}
         }
     }
@@ -370,6 +456,7 @@ void press(Point p, int button) {
 void move(Point p) {
     app.mouse=p;
     app.dirty=true;
+    app.hoverSince=now();
     double dx=p.x-app.start.x,dy=p.y-app.start.y;
     if (app.drag==NoDrag) return;
     if (!app.moved && hypot(dx,dy)<3) return;
@@ -383,11 +470,12 @@ void move(Point p) {
     if (app.drag==PlotWidth || app.drag==PlotDepth || app.drag==ChangeNotch) {
         Plot previous=app.before.plot;
         Plot plot=previous;
-        if (app.drag==PlotWidth) plot.width=fmax(3,snap(previous.width+2*dx));
+        if (app.drag==PlotWidth) plot.width=fmax(3,snap(previous.width+dx/(plot.shape==Taper ? .5-.25*plot.cutWidth : .5)));
         if (app.drag==PlotDepth) plot.width*=depth(previous)/fmax(3,snap(depth(previous)+2*dy));
         if (app.drag==ChangeNotch) {
-            plot.cutWidth=limit(previous.cutWidth-dx/previous.width*(plot.shape==Corner ? 1 : 2),.05,.8);
-            if (plot.shape==Corner) plot.cutDepth=limit(previous.cutDepth+dy/depth(previous),.05,.8);
+            double direction=plot.shape==Corner && (plot.corner&1) ? -1 : 1;
+            plot.cutWidth=limit(previous.cutWidth-direction*dx/previous.width*(plot.shape==Corner ? 1 : 2),.05,.8);
+            if (plot.shape==Corner) plot.cutDepth=limit(previous.cutDepth+dy/depth(previous)*(plot.corner&2 ? -1 : 1),.05,.8);
         }
         Plan candidate=app.before;
         app.blocked=!changePlot(candidate,plot);
@@ -398,7 +486,8 @@ void move(Point p) {
         Point a=world(app.start,app.initialView);
         Point b=world(p,app.initialView);
         app.ghost={snap(fmin(a.x,b.x)),snap(fmin(a.y,b.y)),snap(fabs(dx)),snap(fabs(dy))};
-        snapToWalls(app.ghost,0,true);
+        snapToWalls(app.ghost,0,5);
+        snapToWalls(app.ghost,0,10);
         app.blocked=!fits(app.plan,app.level,app.ghost);
         return;
     }
@@ -406,11 +495,16 @@ void move(Point p) {
     if (index<0) return;
     Rect r=app.before.spaces[index].bounds;
     if (app.drag==Move) { r.x=snap(r.x+dx); r.y=snap(r.y+dy); }
-    else { r.w=fmax(1,snap(r.w+dx)); r.h=fmax(1,snap(r.h+dy)); }
-    snapToWalls(r,app.selected,app.drag==Resize);
+    else {
+        if (app.handle&1) {double x=fmin(right(r)-1,snap(r.x+dx)); r.w+=r.x-x; r.x=x;}
+        if (app.handle&2) r.w=fmax(1,snap(r.w+dx));
+        if (app.handle&4) {double y=fmin(bottom(r)-1,snap(r.y+dy)); r.h+=r.y-y; r.y=y;}
+        if (app.handle&8) r.h=fmax(1,snap(r.h+dy));
+    }
+    snapToWalls(r,app.selected,app.drag==Resize ? app.handle : 0);
     app.ghost=r;
-    app.blocked=!fits(app.plan,app.level,r,app.selected);
-    if (!app.blocked) app.plan.spaces[index].bounds=r;
+    app.blocked=!editBounds(app.plan,app.before,index,r,app.drag==Resize && app.sharedWalls);
+    if (app.blocked && app.drag==Resize && app.sharedWalls) app.blocked=!editBounds(app.plan,app.before,index,r,false);
 }
 
 void release(Point p) {
@@ -420,12 +514,7 @@ void release(Point p) {
         Rect r=app.ghost;
         if (!app.moved) {
             Point point=world(p,app.initialView);
-            const SpaceType &type=types[app.placing];
-            r={snap(point.x-type.width/2),snap(point.y-type.depth/2),type.width,type.depth};
-            snapToWalls(r,0,false);
-            if (!fits(app.plan,app.level,r)) {
-                if (!placeSpace(app.plan,app.level,r.w,r.h,r)) r={};
-            }
+            r=placeAt(app.plan,app.level,app.placing,point);
         }
         int id=addSpace(app.plan,app.level,app.placing,r);
         if (id) {

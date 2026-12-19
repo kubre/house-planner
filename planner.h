@@ -7,7 +7,8 @@ enum Action {
     NewFloor, AddSpace, PickSpace, Remove, Rotate, StartLink, SelectTool, HandTool,
     ZoomIn, ZoomOut, Fit, Undo, Redo, Export, ToggleFurniture, ClearFloor, StartOver,
     ToggleGrid, ShowPlan, ShowModel, Duplicate, RemoveLink, SaveCopy, OpenPlan,
-    DeleteFloor, CopyFloor, Rename, ShowMenu, Cancel, Confirm, TurnModel, ToggleLevels
+    DeleteFloor, CopyFloor, Rename, ShowMenu, Cancel, Confirm, TurnModel, ToggleLevels,
+    PickCorner, ShareWalls, SwitchUnits, ToggleBelow
 };
 
 enum Field {
@@ -36,7 +37,7 @@ struct Editor {
     Plan plan;
     Plan before;
     int level, selected, linkSource;
-    bool spaces, hand, grid, furniture, model;
+    bool spaces, hand, grid, furniture, model, sharedWalls, below;
     double zoom;
     Point offset, mouse;
     View view, initialView;
@@ -46,6 +47,7 @@ struct Editor {
     Point start, initialOffset;
     int handle;
     bool moved, blocked;
+    bool hasPreview;
     Rect ghost;
     Kind placing;
     Field field;
@@ -54,6 +56,7 @@ struct Editor {
     char message[220];
     bool error;
     unsigned long long messageUntil;
+    unsigned long long hoverSince;
     bool dirty, saved;
     int panelHeight;
     double scroll;
@@ -81,6 +84,8 @@ void initialize(bool load);
 void press(Point p, int button);
 void move(Point p);
 void release(Point p);
+int resizeHandle(Rect rect, Point p);
+void previewPlacement();
 void zoomAt(Point p, double factor);
 void setInput(const char *text);
 bool finishField();
@@ -88,6 +93,10 @@ void execute(Action action, int value=0);
 void cancelEdit();
 bool savePlan(const char *file, const Plan &plan);
 bool loadPlan(const char *file, Plan &plan);
+bool writePlan(FILE *out, const Plan &plan);
+bool readPlan(FILE *in, Plan &plan);
+bool saveSession();
+void resumeSession();
 void autosave();
 void exportPlan();
 unsigned long long now();

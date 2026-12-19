@@ -12,6 +12,35 @@ static cairo_surface_t *surface;
 static volatile sig_atomic_t reloadRequested, captureRequested;
 static int width=1370,height=888,pixelsWide,pixelsHigh;
 static bool running=true;
+static SDL_Cursor *cursors[SDL_SYSTEM_CURSOR_COUNT];
+
+static SDL_SystemCursor cursorType() {
+    if (app.drag==Pan || app.drag==Move) return SDL_SYSTEM_CURSOR_MOVE;
+    if (app.drag==PlotDepth) return SDL_SYSTEM_CURSOR_NS_RESIZE;
+    if (app.drag==PlotWidth) return SDL_SYSTEM_CURSOR_EW_RESIZE;
+    Target t=hit(app.mouse);
+    if (t.action==EditField) return SDL_SYSTEM_CURSOR_TEXT;
+    if (t.action) return SDL_SYSTEM_CURSOR_POINTER;
+    if (app.confirmation || !contains(app.view.canvas,app.mouse)) return SDL_SYSTEM_CURSOR_DEFAULT;
+    if (app.hand) return SDL_SYSTEM_CURSOR_MOVE;
+    if (app.placing!=kindCount || app.linkSource) return SDL_SYSTEM_CURSOR_CROSSHAIR;
+    int index=findSpace(app.plan,app.selected);
+    if (index>=0) {
+        int handle=app.drag==Resize ? app.handle : resizeHandle(screenRect(app.plan.spaces[index].bounds),app.mouse);
+        if (handle==1 || handle==2) return SDL_SYSTEM_CURSOR_EW_RESIZE;
+        if (handle==4 || handle==8) return SDL_SYSTEM_CURSOR_NS_RESIZE;
+        if (handle==5 || handle==10) return SDL_SYSTEM_CURSOR_NWSE_RESIZE;
+        if (handle==6 || handle==9) return SDL_SYSTEM_CURSOR_NESW_RESIZE;
+    }
+    if (!app.spaces) {
+        Point w=screen(widthHandle(app.plan.plot)),d=screen(depthHandle(app.plan.plot));
+        if (fabs(app.mouse.x-w.x)<12 && fabs(app.mouse.y-w.y)<19) return SDL_SYSTEM_CURSOR_EW_RESIZE;
+        if (fabs(app.mouse.y-d.y)<12 && fabs(app.mouse.x-d.x)<19) return SDL_SYSTEM_CURSOR_NS_RESIZE;
+        Point c=screen(cutPoint(app.plan.plot,false));
+        if (app.plan.plot.shape!=Rectangle && hypot(c.x-app.mouse.x,c.y-app.mouse.y)<13) return SDL_SYSTEM_CURSOR_MOVE;
+    }
+    return SDL_SYSTEM_CURSOR_DEFAULT;
+}
 
 unsigned long long now() { return SDL_GetTicks(); }
 
@@ -46,6 +75,9 @@ static void frame() {
     pen=cairo_create(surface);
     cairo_scale(pen,(double)w/width,(double)h/height);
     render(width,height);
+    SDL_SystemCursor shape=cursorType();
+    if (!cursors[shape]) cursors[shape]=SDL_CreateSystemCursor(shape);
+    if (cursors[shape] && SDL_GetCursor()!=cursors[shape]) SDL_SetCursor(cursors[shape]);
     cairo_destroy(pen);
     cairo_surface_flush(surface);
     SDL_UpdateTexture(texture,nullptr,cairo_image_surface_get_data(surface),cairo_image_surface_get_stride(surface));
@@ -173,6 +205,11 @@ int main(int argc, char **argv) {
         width=(int)fmin(width,display.w-46);
         height=(int)fmin(height,display.h-65);
     }
+    bool resume=argc==6 && !strcmp(argv[1],"--resume");
+    if (resume) {
+        width=(int)limit(atoi(argv[2]),900,10000);
+        height=(int)limit(atoi(argv[3]),640,10000);
+    }
     window=SDL_CreateWindow("House Planner",width,height,SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
     if (!window) {fprintf(stderr,"%s\n",SDL_GetError());return 1;}
     SDL_SetWindowMinimumSize(window,900,640);
@@ -185,10 +222,15 @@ int main(int argc, char **argv) {
         SDL_free(folder);
     }
     initialize(saveDirectory[0]);
+    if (resume) {
+        SDL_SetWindowPosition(window,atoi(argv[4]),atoi(argv[5]));
+        resumeSession();
+    }
     signal(SIGUSR1,signalReceived);
     signal(SIGUSR2,signalReceived);
     SDL_RaiseWindow(window);
     bool typing=false;
+    unsigned long long lastHover=0;
     while (running) {
         if (app.exporting) {app.exporting=false; exportPlan();}
         if (typing!=(app.field!=NoField)) {
@@ -197,8 +239,16 @@ int main(int argc, char **argv) {
             else SDL_StopTextInput(window);
         }
         if (app.messageUntil && now()>=app.messageUntil) {app.messageUntil=0;app.dirty=true;}
+        if (app.hoverSince!=lastHover && now()-app.hoverSince>=450) {
+            lastHover=app.hoverSince;
+            if (hit(app.mouse).tip) app.dirty=true;
+        }
         if (app.dirty || captureRequested) frame();
-        if (reloadRequested && !app.field && app.drag==NoDrag && !app.confirmation) break;
+        if (reloadRequested && !app.field && app.drag==NoDrag && !app.confirmation && app.placing==kindCount && !app.linkSource) {
+            if (saveSession()) break;
+            reloadRequested=0;
+            notify("Preview update paused because your session could not be saved.",true);
+        }
         SDL_Event event;
         if (SDL_WaitEventTimeout(&event,300)) {
             handle(event);
@@ -206,11 +256,19 @@ int main(int argc, char **argv) {
         }
     }
     if (app.field) finishField();
+    int x=0,y=0;
+    SDL_GetWindowPosition(window,&x,&y);
+    for (SDL_Cursor *cursor : cursors) if (cursor) SDL_DestroyCursor(cursor);
     SDL_DestroyTexture(texture);
     cairo_surface_destroy(surface);
     SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);
     SDL_Quit();
-    if (reloadRequested) execv(argv[0],argv);
+    if (reloadRequested && running) {
+        char w[20],h[20],left[20],top[20];
+        snprintf(w,sizeof(w),"%d",width); snprintf(h,sizeof(h),"%d",height);
+        snprintf(left,sizeof(left),"%d",x); snprintf(top,sizeof(top),"%d",y);
+        execl(argv[0],argv[0],"--resume",w,h,left,top,(char *)nullptr);
+    }
     return 0;
 }

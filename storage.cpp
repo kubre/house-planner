@@ -8,6 +8,12 @@ bool savePlan(const char *file, const Plan &plan) {
     if (snprintf(path,sizeof(path),"%s.tmp",file) >= (int)sizeof(path)) return false;
     FILE *out = fopen(path,"w");
     if (!out) return false;
+    bool ok = writePlan(out,plan) && !fflush(out);
+    if (fclose(out)) ok = false;
+    return ok && rename(path,file)==0;
+}
+
+bool writePlan(FILE *out, const Plan &plan) {
     const Plot &p = plan.plot;
     fprintf(out,"HousePlanner 1\n%s\n",plan.name);
     fprintf(out,"%.17g %.17g %.17g %.17g %.17g %.17g %d %.17g %.17g %d\n",
@@ -20,14 +26,13 @@ bool savePlan(const char *file, const Plan &plan) {
                 s.id,s.floor,(int)s.kind,r.x,r.y,r.w,r.h,s.turns,s.name);
     }
     for (int i=0;i<plan.linkCount;++i) fprintf(out,"%d %d\n",plan.links[i].a,plan.links[i].b);
-    bool ok = !ferror(out) && !fflush(out);
-    if (fclose(out)) ok = false;
-    return ok && rename(path,file)==0;
+    return !ferror(out);
 }
 
-static bool parse(FILE *in, Plan &plan) {
+bool readPlan(FILE *in, Plan &plan) {
+    plan={};
     int version;
-    if (fscanf(in,"HousePlanner %d\n",&version)!=1 || version!=1) return false;
+    if (fscanf(in," HousePlanner %d\n",&version)!=1 || version!=1) return false;
     if (!fgets(plan.name,sizeof(plan.name),in)) return false;
     plan.name[strcspn(plan.name,"\r\n")]=0;
     Plot p = {};
@@ -66,7 +71,7 @@ bool loadPlan(const char *file, Plan &plan) {
     FILE *in = fopen(file,"r");
     if (!in) return false;
     Plan loaded = {};
-    bool ok = parse(in,loaded);
+    bool ok = readPlan(in,loaded);
     fclose(in);
     if (ok) plan = loaded;
     return ok;

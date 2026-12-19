@@ -39,21 +39,40 @@ static Rect taperSpan(Plot p, double y) {
     return {x + p.left * factor, y, p.width - 2*x - (p.left + p.right)*factor, 0};
 }
 
-static Point notch(Plot p) {
-    return {p.width*(1-p.cutWidth) - p.right, depth(p)*p.cutDepth + p.back};
+Point cutPoint(Plot p, bool inner) {
+    Rect r = inner ? envelope(p) : Rect{0,0,p.width,depth(p)};
+    if (p.shape==Taper) return {inner ? right(taperSpan(p,r.y)) : p.width*(1-p.cutWidth*.5),r.y};
+    double w=p.width*p.cutWidth,h=depth(p)*p.cutDepth;
+    return {p.corner&1 ? r.x+w : right(r)-w,p.corner&2 ? bottom(r)-h : r.y+h};
+}
+
+Point widthHandle(Plot p) {
+    double y=depth(p)/2;
+    if (p.shape==Corner && !(p.corner&1)) y+=depth(p)*p.cutDepth*(p.corner&2 ? -.5 : .5);
+    return {p.shape==Taper ? p.width*(1-p.cutWidth*.25) : p.width,y};
+}
+
+Point depthHandle(Plot p) {
+    double x=p.width/2;
+    if (p.shape==Corner && (p.corner&2)) x+=p.width*p.cutWidth*(p.corner&1 ? .5 : -.5);
+    return {x,depth(p)};
 }
 
 int outline(Plot p, bool inner, Point *points) {
     Rect r = inner ? envelope(p) : Rect{0, 0, p.width, depth(p)};
     if (!inner) p.left = p.right = p.front = p.back = 0;
     if (p.shape == Corner) {
-        Point c = notch(p);
-        points[0] = {r.x, r.y};
-        points[1] = {c.x, r.y};
+        Point c = cutPoint(p,inner);
+        double x = p.corner&1 ? right(r) : r.x;
+        double y = p.corner&2 ? bottom(r) : r.y;
+        double oppositeX = p.corner&1 ? r.x : right(r);
+        double oppositeY = p.corner&2 ? r.y : bottom(r);
+        points[0] = {x,y};
+        points[1] = {c.x,y};
         points[2] = c;
-        points[3] = {right(r), c.y};
-        points[4] = {right(r), bottom(r)};
-        points[5] = {r.x, bottom(r)};
+        points[3] = {oppositeX,c.y};
+        points[4] = {oppositeX,oppositeY};
+        points[5] = {x,oppositeY};
         return 6;
     }
     Rect top = p.shape == Taper ? taperSpan(p, r.y) : r;
@@ -73,15 +92,15 @@ double buildableArea(Plot p) {
         Point a = points[i], b = points[(i+1)%n];
         sum += a.x * b.y - b.x * a.y;
     }
-    return .5 * sum;
+    return .5 * fabs(sum);
 }
 
 Rect layout(Plot p) {
     Rect r = envelope(p);
     if (p.shape == Corner) {
-        Point c = notch(p);
-        Rect tall = {r.x, r.y, c.x - r.x, r.h};
-        Rect wide = {r.x, c.y, r.w, bottom(r) - c.y};
+        Point c = cutPoint(p,true);
+        Rect tall = {p.corner&1 ? c.x : r.x,r.y,r.w-p.width*p.cutWidth,r.h};
+        Rect wide = {r.x,p.corner&2 ? r.y : c.y,r.w,r.h-depth(p)*p.cutDepth};
         return area(tall) > area(wide) ? tall : wide;
     }
     if (p.shape == Taper) {
@@ -101,8 +120,10 @@ static bool inside(Plot p, Rect rect) {
     if (p.shape == Taper) r = taperSpan(p, rect.y);
     if (rect.x < r.x-epsilon || right(rect) > right(r)+epsilon) return false;
     if (p.shape == Corner) {
-        Point c = notch(p);
-        if (right(rect) > c.x+epsilon && rect.y < c.y-epsilon) return false;
+        Point c = cutPoint(p,true);
+        bool cutX = p.corner&1 ? rect.x < c.x-epsilon : right(rect) > c.x+epsilon;
+        bool cutY = p.corner&2 ? bottom(rect) > c.y+epsilon : rect.y < c.y-epsilon;
+        if (cutX && cutY) return false;
     }
     return rect.w >= 1-epsilon && rect.h >= 1-epsilon;
 }
@@ -122,18 +143,29 @@ bool changePlot(Plan &plan, Plot p) {
           depth(p) >= 3 && depth(p) <= 10000 && p.front >= 0 && p.back >= 0 && p.left >= 0 && p.right >= 0)) return false;
     Rect next = layout(p);
     if (next.w < 1 || next.h < 1) return false;
-    if (p.shape == Corner && (notch(p).x < p.left + 1 || notch(p).y > depth(p)-p.front-1)) return false;
-    Rect old = layout(plan.plot);
+    if (p.corner<0 || p.corner>3) return false;
+    if (p.shape==Corner && (envelope(p).w-p.width*p.cutWidth<1 || envelope(p).h-depth(p)*p.cutDepth<1)) return false;
     Rect revised[spaceLimit];
-    for (int i = 0; i < plan.count; ++i) {
-        Rect r = plan.spaces[i].bounds;
-        old.x = fmin(old.x, r.x);
-        old.y = fmin(old.y, r.y);
+    if (plan.plot.shape==p.shape) {
+        Rect from=envelope(plan.plot),to=envelope(p);
+        double sx=to.w/from.w,sy=to.h/from.h;
+        bool valid=true;
+        for (int i=0;i<plan.count;++i) {
+            Rect r=plan.spaces[i].bounds;
+            revised[i]={to.x+(r.x-from.x)*sx,to.y+(r.y-from.y)*sy,r.w*sx,r.h*sy};
+            if (!inside(p,revised[i])) {valid=false;break;}
+        }
+        if (valid) {
+            plan.plot=p;
+            for (int i=0;i<plan.count;++i) plan.spaces[i].bounds=revised[i];
+            return true;
+        }
     }
+    Rect old = layout(plan.plot);
     for (int i = 0; i < plan.count; ++i) {
         Rect r = plan.spaces[i].bounds;
-        old.w = fmax(old.w, right(r)-old.x);
-        old.h = fmax(old.h, bottom(r)-old.y);
+        double x=fmin(old.x,r.x), y=fmin(old.y,r.y);
+        old={x,y,fmax(right(old),right(r))-x,fmax(bottom(old),bottom(r))-y};
     }
     double sx = next.w/old.w, sy = next.h/old.h;
     for (int i = 0; i < plan.count; ++i) {
@@ -158,28 +190,142 @@ int addSpace(Plan &plan, int floor, Kind kind, Rect bounds) {
     return s.id;
 }
 
-bool placeSpace(const Plan &plan, int floor, double width, double height, Rect &result) {
-    Rect r = envelope(plan.plot);
-    double xs[spaceLimit+3] = {r.x, right(r)-width, layout(plan.plot).x};
-    double ys[spaceLimit+3] = {r.y, bottom(r)-height, layout(plan.plot).y};
-    int count = 3;
-    for (int i = 0; i < plan.count; ++i) {
-        const Space &s = plan.spaces[i];
-        if (s.floor == floor) {
-            xs[count] = right(s.bounds);
-            ys[count++] = bottom(s.bounds);
+static double snapDistance(double value, bool metric) {
+    double step=metric ? .1/metresPerFoot : .5;
+    return round(value/step)*step;
+}
+
+static Rect footprintAt(const Plan &plan, int floor, Kind kind, Point p, bool useWidthFirst) {
+    Plot plot=plan.plot;
+    Rect e=envelope(plot);
+    if (!contains(e,p)) return {};
+    double left=e.x,top=e.y,last=right(e),base=bottom(e);
+    if (plot.shape==Corner) {
+        Point c=cutPoint(plot,true);
+        bool cutX=plot.corner&1 ? p.x<c.x : p.x>c.x;
+        bool cutY=plot.corner&2 ? p.y>c.y : p.y<c.y;
+        if (cutX && cutY) return {};
+        if (cutX || (useWidthFirst && !cutY)) {
+            if (plot.corner&2) base=c.y; else top=c.y;
+        } else {
+            if (plot.corner&1) left=c.x; else last=c.x;
         }
     }
-    for (int i = 0; i < count; ++i) {
-        for (int j = 0; j < count; ++j) {
-            Rect candidate = {xs[j], ys[i], width, height};
-            if (fits(plan, floor, candidate)) {
-                result = candidate;
-                return true;
+    if (plot.shape==Taper) {
+        double slope=taperOffset(plot,0)/depth(plot);
+        Rect span=taperSpan(plot,top);
+        double shift=fmax(0.,fmax(span.x-p.x,p.x-right(span)));
+        top+=shift/slope;
+        if (top>p.y+epsilon) return {};
+    }
+    double width=types[kind].width,height=types[kind].depth;
+    Rect r={p.x,p.y,0,0};
+    for (int pass=0;pass<2;++pass) {
+        bool horizontal=useWidthFirst==(pass==0);
+        if (horizontal && plot.shape==Taper) {
+            Rect span=taperSpan(plot,r.y);
+            left=span.x;
+            last=right(span);
+        }
+        if (!horizontal && plot.shape==Taper && r.w>0) {
+            Rect span=taperSpan(plot,top);
+            double shift=fmax(0.,fmax(span.x-r.x,right(r)-right(span)));
+            top+=shift/(taperOffset(plot,0)/depth(plot));
+        }
+        for (int i=0;i<plan.count;++i) {
+            const Space &s=plan.spaces[i];
+            if (s.floor!=floor) continue;
+            Rect other=s.bounds;
+            if (horizontal) {
+                if (r.y>=bottom(other)-epsilon || bottom(r)<=other.y+epsilon) continue;
+                if (p.x>=right(other)) left=fmax(left,right(other));
+                else if (p.x<=other.x) last=fmin(last,other.x);
+                else return {};
+            } else {
+                if (r.x>=right(other)-epsilon || right(r)<=other.x+epsilon) continue;
+                if (p.y>=bottom(other)) top=fmax(top,bottom(other));
+                else if (p.y<=other.y) base=fmin(base,other.y);
+                else return {};
+            }
+        }
+        if (horizontal) {
+            r.w=fmin(width,last-left);
+            r.x=limit(snapDistance(p.x-r.w/2,plan.metric),left,last-r.w);
+        } else {
+            r.h=fmin(height,base-top);
+            r.y=limit(snapDistance(p.y-r.h/2,plan.metric),top,base-r.h);
+        }
+    }
+    return contains(inset(r,-epsilon),p) && fits(plan,floor,r) ? r : Rect{};
+}
+
+Rect placeAt(const Plan &plan, int floor, Kind kind, Point cursor) {
+    Rect a=footprintAt(plan,floor,kind,cursor,false);
+    if (area(a)>=types[kind].width*types[kind].depth-epsilon) return a;
+    Rect b=footprintAt(plan,floor,kind,cursor,true);
+    return area(b)>area(a) ? b : a;
+}
+
+static bool touches(double a, double b) { return fabs(a-b)<epsilon; }
+
+static bool sameBounds(Rect a, Rect b) {
+    return touches(a.x,b.x) && touches(a.y,b.y) && touches(a.w,b.w) && touches(a.h,b.h);
+}
+
+static Rect adjustWall(Rect old, Rect desired, Rect other) {
+    bool xOverlap=fmin(right(old),right(other))-fmax(old.x,other.x)>epsilon;
+    bool yOverlap=fmin(bottom(old),bottom(other))-fmax(old.y,other.y)>epsilon;
+    if (yOverlap && touches(other.x,right(old))) {
+        other.w=right(other)-right(desired);
+        other.x=right(desired);
+    } else if (yOverlap && touches(right(other),old.x)) other.w=desired.x-other.x;
+    if (xOverlap && touches(other.y,bottom(old))) {
+        other.h=bottom(other)-bottom(desired);
+        other.y=bottom(desired);
+    } else if (xOverlap && touches(bottom(other),old.y)) other.h=desired.y-other.y;
+    return other;
+}
+
+bool editBounds(Plan &plan, const Plan &before, int index, Rect desired, bool shareWalls) {
+    if (!inside(before.plot,desired)) return false;
+    const Space &chosen=before.spaces[index];
+    int stairs[floorLimit]={};
+    stairs[chosen.floor]=chosen.id;
+    if (chosen.kind==Stairs) {
+        for (int direction=-1;direction<=1;direction+=2) {
+            for (int level=chosen.floor+direction;level>=0 && level<before.floors;level+=direction) {
+                for (int i=0;i<before.count;++i) {
+                    const Space &s=before.spaces[i];
+                    if (s.floor==level && s.kind==Stairs && sameBounds(s.bounds,chosen.bounds)
+                        && linked(before,s.id,stairs[level-direction])) { stairs[level]=s.id; break; }
+                }
+                if (!stairs[level]) break;
             }
         }
     }
-    return false;
+    Rect next[spaceLimit];
+    int changed[spaceLimit],count=0;
+    for (int i=0;i<before.count;++i) {
+        const Space &s=before.spaces[i];
+        next[i]=s.bounds;
+        if (!stairs[s.floor]) continue;
+        if (stairs[s.floor]==s.id) next[i]=desired;
+        else if (shareWalls) {
+            next[i]=adjustWall(chosen.bounds,desired,s.bounds);
+            if (s.kind==Stairs && !sameBounds(next[i],s.bounds)) return false;
+        }
+        if (sameBounds(next[i],s.bounds)) continue;
+        if (!inside(before.plot,next[i])) return false;
+        changed[count++]=i;
+    }
+    for (int i=0;i<count;++i) {
+        int k=changed[i];
+        for (int j=0;j<before.count;++j) {
+            if (k!=j && before.spaces[k].floor==before.spaces[j].floor && overlaps(next[k],next[j])) return false;
+        }
+    }
+    for (int i=0;i<before.count;++i) plan.spaces[i].bounds=next[i];
+    return true;
 }
 
 void removeSpace(Plan &plan, int id) {
@@ -241,4 +387,41 @@ void starterPlan(Plan &plan) {
     toggleLink(plan,lounge,second);
     toggleLink(plan,lounge,balcony);
     toggleLink(plan,second,bath);
+}
+
+bool addFloor(Plan &plan, int source, bool copy) {
+    if (plan.floors>=floorLimit || source<0 || source>=plan.floors) return false;
+    Plan next=plan;
+    int floor=plan.floors;
+    ++next.floors;
+    int firstId=next.nextId;
+    int newIds[spaceLimit]={};
+    for (int i=0;i<plan.count;++i) {
+        const Space &s=plan.spaces[i];
+        if (s.floor!=source || (!copy && s.kind!=Stairs)) continue;
+        if (next.count==spaceLimit) return false;
+        Space &created=next.spaces[next.count++];
+        created=s;
+        created.floor=floor;
+        newIds[i]=created.id=next.nextId++;
+        if (s.kind==Stairs && source==floor-1 && !toggleLink(next,s.id,created.id)) return false;
+    }
+    if (copy && next.nextId>firstId) {
+        for (int i=0;i<plan.linkCount;++i) {
+            int a=newIds[findSpace(plan,plan.links[i].a)],b=newIds[findSpace(plan,plan.links[i].b)];
+            if (a && b && !toggleLink(next,a,b)) return false;
+        }
+    }
+    plan=next;
+    return true;
+}
+
+void removeFloor(Plan &plan, int floor) {
+    if (plan.floors<=1 || floor<0 || floor>=plan.floors) return;
+    for (int i=plan.count-1;i>=0;--i) {
+        Space &s=plan.spaces[i];
+        if (s.floor==floor) removeSpace(plan,s.id);
+        else if (s.floor>floor) --s.floor;
+    }
+    --plan.floors;
 }

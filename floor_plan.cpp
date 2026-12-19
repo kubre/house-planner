@@ -18,10 +18,12 @@ static void dimension(double x, double y, double length, bool vertical, double v
     fill({length/2-w/2,-12,w,24},canvas,6);
     label(text,length/2,0,13,ink,true,.5);
     cairo_restore(pen);
+    if (!app.hand && app.placing==kindCount) target(vertical ? Rect{x-13,y+length/2-w/2,26,w} : Rect{x+length/2-w/2,y-13,w,26},EditField,vertical ? Depth : Width);
 }
 
-static void setback(double x, double y, double value, bool vertical, double scale) {
+static void setback(double x, double y, double value, Field field, double scale) {
     if (value*scale<16) return;
+    bool vertical=field==Left || field==Right;
     char text[38],amount[26];
     number(amount,sizeof(amount),value*unit(app.plan));
     snprintf(text,sizeof(text),"%s %s",amount,lengthUnit());
@@ -32,6 +34,7 @@ static void setback(double x, double y, double value, bool vertical, double scal
     fill({-width*.5,-9,width,18},0xf7f7ef,4,.9);
     label(text,0,0,11.5,muted,true,.5);
     cairo_restore(pen);
+    if (!app.hand && app.placing==kindCount) target(vertical ? Rect{x-10,y-width/2,20,width} : Rect{x-width/2,y-10,width,20},EditField,field);
 }
 
 static void drawPlot(Rect bounds) {
@@ -67,11 +70,14 @@ static void drawPlot(Rect bounds) {
     dash(6,5);poly(inner,count,0x52926f,1.6);dash();
     dimension(bounds.x,bounds.y-27,bounds.w,false,p.width);
     dimension(bounds.x-29,bounds.y,bounds.h,true,depth(p));
-    setback((plot[0].x+plot[1].x)*.5,bounds.y+p.back*scale*.5,p.back,false,scale);
-    setback(midX(bounds),bottom(bounds)-p.front*scale*.5,p.front,false,scale);
+    bool cut=p.shape==Corner;
+    double cutX=cut ? bounds.w*p.cutWidth*(p.corner&1 ? .5 : -.5) : 0;
+    double cutY=cut ? bounds.h*p.cutDepth*(p.corner&2 ? -.5 : .5) : 0;
+    setback(midX(bounds)+(p.corner&2 ? 0 : cutX),bounds.y+p.back*scale*.5,p.back,Back,scale);
+    setback(midX(bounds)+(p.corner&2 ? cutX : 0),bottom(bounds)-p.front*scale*.5,p.front,Front,scale);
     double offset=p.shape==Taper ? bounds.w*p.cutWidth*.25 : 0;
-    setback(bounds.x+offset+p.left*scale*.5,midY(bounds),p.left,true,scale);
-    setback(right(bounds)-offset-p.right*scale*.5,bottom(bounds)-bounds.h*(p.shape==Corner ? (1-p.cutDepth)*.5 : .5),p.right,true,scale);
+    setback(bounds.x+offset+p.left*scale*.5,midY(bounds)+(p.corner&1 ? cutY : 0),p.left,Left,scale);
+    setback(right(bounds)-offset-p.right*scale*.5,midY(bounds)+(p.corner&1 ? 0 : cutY),p.right,Right,scale);
 
     double street=bottom(bounds)+14;
     fill({bounds.x-16,street,bounds.w+32,28},0xe1e5e4,6);
@@ -82,8 +88,9 @@ static void drawPlot(Rect bounds) {
         for (int i=0;i<count;++i) {
             circle(plot[i].x,plot[i].y,3.7,paper); ring(plot[i].x,plot[i].y,3.7,pine,1.45);
         }
-        Rect h={right(bounds)-5,midY(bounds)-16,10,32};
-        Rect v={midX(bounds)-16,bottom(bounds)-5,32,10};
+        Point w=screen(widthHandle(p)),d=screen(depthHandle(p));
+        Rect h={w.x-5,w.y-16,10,32};
+        Rect v={d.x-16,d.y-5,32,10};
         fill(h,pine,5);border(h,paper,1.5,5);
         fill(v,pine,5);border(v,paper,1.5,5);
         if (p.shape!=Rectangle) {
@@ -145,6 +152,16 @@ static void spaceLabel(const Space &s) {
 static void rooms() {
     Plan &plan=app.plan;
     double scale=app.view.scale;
+    if (app.below && app.level>0) {
+        for (int i=0;i<plan.count;++i) {
+            const Space &s=plan.spaces[i];
+            if (s.floor!=app.level-1) continue;
+            Rect r=screenRect(s.bounds);
+            fill(r,types[s.kind].ink,0,.11);
+            dash(5,4);border(r,types[s.kind].ink,1.5,0,.6);dash();
+            label(spaceName(s),midX(r),midY(r),12,muted,false,.5,r.w-5);
+        }
+    }
     int visible[spaceLimit],count=0;
     for (int i=0;i<plan.count;++i) {
         const Space &s=plan.spaces[i];
@@ -180,17 +197,27 @@ static void rooms() {
         Rect r=screenRect(s.bounds);
         if (s.id==app.selected || s.id==app.linkSource) {
             border(r,pine,3.3);
-            fill({right(r)-6,bottom(r)-6,12,12},pine,3);
-            border({right(r)-6,bottom(r)-6,12,12},paper,1.6,3);
+            if (!app.linkSource) {
+                for (int j=0;j<9;++j) {
+                    if (j==4 || (r.w<38 && j%3==1) || (r.h<38 && j/3==1)) continue;
+                    Rect handle={r.x+(j%3)*r.w*.5-4,r.y+(j/3)*r.h*.5-4,8,8};
+                    fill(handle,paper,2); border(handle,pine,1.8,2);
+                }
+            }
         } else if (contains(r,app.mouse) && !app.hand && app.drag==NoDrag && !app.confirmation && app.placing==kindCount) border(inset(r,2),pine,2);
         spaceLabel(s);
     }
-    if (app.moved && ((app.blocked && (app.drag==Move || app.drag==Resize)) || app.drag==Place)) {
+    if (app.hasPreview || (app.moved && ((app.blocked && (app.drag==Move || app.drag==Resize)) || app.drag==Place))) {
         Rect g=screenRect(app.ghost);
         Color c=app.blocked ? warning : pine;
+        if (!app.blocked && app.placing!=kindCount) {
+            fill(g,types[app.placing].fill);
+            if (app.furniture) drawContents(app.placing,g,app.view.scale,0);
+        }
         fill(g,c,0,.17);border(g,c,2.5);
         char value[64];
-        snprintf(value,sizeof(value),"%.2f × %.2f %s",app.ghost.w*unit(plan),app.ghost.h*unit(plan),lengthUnit());
+        if (app.blocked) snprintf(value,sizeof(value),"Does not fit");
+        else snprintf(value,sizeof(value),"%.2f × %.2f %s",app.ghost.w*unit(plan),app.ghost.h*unit(plan),lengthUnit());
         fill({midX(g)-67,midY(g)-13,134,26},c,5);
         label(value,midX(g),midY(g),12,paper,true,.5,126);
     }
@@ -209,9 +236,11 @@ void drawPlan() {
         color(0xbfcac3,.7);cairo_fill(pen);
     }
     double scale=fmin((r.w-180)/plan.plot.width,(r.h-248)/depth(plan.plot))*app.zoom;
+    if (app.drag==PlotWidth || app.drag==PlotDepth || app.drag==ChangeNotch) scale=app.initialView.scale;
     app.view.scale=scale;
     app.view.origin={midX(r)+app.offset.x-plan.plot.width*scale*.5,midY(r)+app.offset.y-depth(plan.plot)*scale*.5-2};
     Rect bounds=screenRect({0,0,plan.plot.width,depth(plan.plot)});
+    previewPlacement();
     drawPlot(bounds);
     rooms();
     label("N",right(r)-57,r.y+109,11,muted,true,.5);
