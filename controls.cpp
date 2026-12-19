@@ -275,7 +275,7 @@ static void commit(const Plan &before, PlanView previous={}) {
     app.sampleGround=-1;
     Plan &plan=app.plan;
     if (!previous.restore && plan.mode!=Manual) {
-        bool siteChanged=memcmp(&before.plot,&plan.plot,sizeof(Plot));
+        bool siteChanged=memcmp(&before.plot,&plan.plot,offsetof(Plot,sides));
         if (plan.mode==FitToLand && (siteChanged || before.mode==KeepPositions)) {
             if (app.drag!=SetGap) {
                 Plan fitted;
@@ -315,6 +315,8 @@ static void restore(bool redo) {
 }
 
 void cancelEdit() {
+    if (app.drag==MoveRoad) {app.drag=NoDrag;app.dirty=true;return;}
+    app.sitePanel=false;
     app.walk={};
     app.activeEdge=NoField;
     app.floorSample={};
@@ -699,7 +701,7 @@ static LayoutChange compareLayout(const Plan &a, const Plan &b, bool groundOnly)
 static void reviewTrial() {
     app.repairLayout=-1;
     app.review.count=0;
-    if (proposedHome.mode!=Manual) return;
+    if (proposedHome.mode!=Manual && proposedHome.plot.sides[FrontSide]==Road && proposedHome.plot.mainRoad==FrontSide) return;
     inspectPlan(proposedHome,app.review);
     if (!app.review.count) return;
     const Concern &first=app.review.concerns[0];
@@ -1287,11 +1289,64 @@ static void reviewAction(Action action, int value) {
 }
 
 static void setModelView(ModelView mode) {
-    if (mode==HouseExterior && app.modelView!=HouseExterior) app.elevation=.43;
+    if (mode==HouseExterior && app.modelView!=HouseExterior) {
+        app.elevation=.43;
+        app.azimuth=.49+(FrontSide-walkPlan().plot.mainRoad)*pi*.5;
+    }
     if (mode!=HouseExterior && app.modelView==HouseExterior) app.elevation=.87;
     app.modelView=mode;
     app.modelOffset={};
     app.modelZoom=1;
+}
+
+static void editSite(Action action, int value) {
+    bool trial=app.menu==HouseIdeas;
+    Plan &plan=trial ? proposedHome : app.plan;
+    Plot &p=plan.plot;
+    app.wall={};
+    app.floorOptions=app.anchored=app.hand=app.dividing=app.addingRoom=false;
+    app.linkSource=app.swapSource=0;app.ideaSwap=false;
+    app.placing=kindCount;
+    if (action==EditRoads) {
+        app.sitePanel=!app.sitePanel;
+        app.siteSide=p.mainRoad;
+        return;
+    }
+    if (action==SelectBoundary) {
+        app.sitePanel=true;
+        app.siteSide=(Side)value;
+        return;
+    }
+    Plan before=plan;
+    int previousLevel=app.level;
+    if (action==FaceStreet) {
+        Plan fitted;
+        if (!designHome(plan,plan.requirements,fitted) || !streetAccess(fitted)) {
+            notify("Try a different land shape or leave less space outside.",true);
+            return;
+        }
+        plan=fitted;
+        app.selected=app.ideaSelected=0;
+        app.replacing=false;
+        if (trial) app.ideaLevel=0;
+        else app.level=0;
+    } else if (action==ToggleRoad) {
+        app.siteSide=(Side)value;
+        setSurrounding(p,app.siteSide,p.sides[value]==Road ? OpenLand : Road);
+    } else if (action==SetSurrounding) setSurrounding(p,app.siteSide,(Surrounding)value);
+    else if (action==SetMainRoad) {
+        p.mainRoad=(Side)value;
+        p.sides[value]=Road;
+    } else if (action==ShiftRoad) {
+        moveRoad(p,app.drag==MoveRoad ? (Side)app.handle : p.mainRoad,(Side)value);
+        app.siteSide=(Side)value;
+    }
+    if (action!=FaceStreet && !memcmp(&p,&before.plot,sizeof(Plot))) return;
+    if (trial) {
+        remember(drafts,before);
+        prepareLayouts();
+        checkTrial();
+    } else commit(before,action==FaceStreet ? PlanView{true,app.step,previousLevel} : PlanView{});
 }
 
 void execute(Action action, int value) {
@@ -1307,6 +1362,10 @@ void execute(Action action, int value) {
     app.dirty = true;
     app.messageUntil = 0;
     if (app.field && !finishField()) return;
+    if (action>=EditRoads && action<=FaceStreet) {editSite(action,value);return;}
+    if (action!=Undo && action!=Redo && action!=ShowModel && action!=ShowPlan && action!=ShowExterior &&
+        action!=ToggleLevels && action!=TurnModel && action!=ZoomOut && action!=ZoomIn && action!=Fit &&
+        action!=ChangeFloor && action!=PreviewFloor && action!=EnterWalk) app.sitePanel=false;
     if (action==EnterWalk) {
         bool trial=app.menu==HouseIdeas;
         startWalk(trial ? app.ideaLevel : app.level,trial ? app.ideaSelected : app.selected);
@@ -1365,7 +1424,9 @@ void execute(Action action, int value) {
     }
     if (action==CheckPlan || app.menu==CheckPlan) {reviewAction(action,value);return;}
     if (action==ShowPlan || action==ShowModel) {
+        bool site=app.sitePanel;
         if (!app.menu) cancelEdit();
+        app.sitePanel=site;
         app.wall={};
         app.model=action==ShowModel;
         app.hand=false;app.scroll=0;
@@ -1402,7 +1463,8 @@ void execute(Action action, int value) {
             return;
         }
         if (action==Fit) {
-            app.azimuth=.49;app.elevation=app.modelView==HouseExterior ? .43 : .87;
+            app.azimuth=.49+(app.modelView==HouseExterior ? (FrontSide-walkPlan().plot.mainRoad)*pi*.5 : 0);
+            app.elevation=app.modelView==HouseExterior ? .43 : .87;
             app.modelZoom=1;app.modelOffset={};return;
         }
         if (action==ChangeFloor || action==PreviewFloor) setModelView(FloorCutaway);
@@ -1845,6 +1907,14 @@ void press(Point p, int button) {
         app.lastControl=t.r;
     if (app.field && t.action==EditField && t.value==app.field) return;
     if (!finishField()) return;
+    if (t.action==SelectBoundary && contains(app.view.canvas,p) && !app.model &&
+        (app.menu==HouseIdeas ? proposedHome : app.plan).plot.sides[t.value]==Road) {
+        app.start=p;
+        app.handle=t.value;
+        app.moved=false;
+        app.drag=MoveRoad;
+        return;
+    }
     if (t.action==SelectEdge && t.value>=Front && t.value<=Right && button==1 &&
         (app.menu==HouseIdeas || app.step==Rooms) && contains(app.view.canvas,p) && !app.model) {
         bool trial=app.menu==HouseIdeas;
@@ -1864,6 +1934,10 @@ void press(Point p, int button) {
         return;
     }
     if (t.action) { execute(t.action,t.value); return; }
+    if (app.sitePanel && !app.model) {
+        if (contains(app.view.canvas,p)) app.sitePanel=false;
+        return;
+    }
     if (app.menu==CheckPlan) {
         if (contains(app.view.canvas,p)) {
             int id=spaceAt(p);
@@ -1994,6 +2068,7 @@ void move(Point p) {
     if (app.drag==NoDrag) return;
     if (!app.moved && hypot(dx,dy)<(app.drag==FromPalette ? 7 : 3)) return;
     app.moved=true;
+    if (app.drag==MoveRoad) return;
     if (app.model) {
         if (app.drag==Pan) app.modelOffset={app.initialOffset.x+dx,app.initialOffset.y+dy};
         else {
@@ -2135,6 +2210,15 @@ void release(Point p) {
     if (app.walk.active) {releaseWalk(p);return;}
     if (app.drag==NoDrag) return;
     move(p);
+    if (app.drag==MoveRoad) {
+        if (!app.moved) execute(SelectBoundary,app.handle);
+        else if (contains(app.view.canvas,p)) {
+            Plot plot=(app.menu==HouseIdeas ? proposedHome : app.plan).plot;
+            execute(ShiftRoad,nearestSide(plot,world(p,app.view)));
+        }
+        app.drag=NoDrag;
+        return;
+    }
     if (!app.moved && (app.drag==PlotWidth || app.drag==PlotDepth || app.drag==ChangeNotch || app.drag==SetGap)) {
         app.drag=NoDrag;
         execute(SelectEdge,app.handle);

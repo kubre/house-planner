@@ -69,7 +69,7 @@ static void drawPlot(Rect bounds, const Plan &plan, int level) {
     double spacing=garden ? limit(scale*1.9,16,45) : 8;
     for (double x=bounds.x-bounds.h;x<right(bounds);x+=spacing)
         line(x,bottom(bounds),x+bounds.h,bounds.y,garden ? 0xf1f5d5 : 0x94ac8e,garden ? spacing*.35 : .73,garden ? .24 : .34);
-    if (garden && p.shape==Rectangle && p.back>=3 && p.width>=8) {
+    if (garden && p.shape==Rectangle && p.back>=3 && p.width>=8 && p.sides[BackSide]!=Road) {
         double radius=fmin(2.9,p.back*.42);
         drawSiteTree(bounds.x+(radius+1)*scale,bounds.y+(radius+.35)*scale,radius*scale,1);
         if (p.width>=15)
@@ -106,13 +106,9 @@ static void drawPlot(Rect bounds, const Plan &plan, int level) {
             }
         }
     }
-    dimension(bounds.x,bounds.y-27,bounds.w,false,p.width);
-    dimension(bounds.x-29,bounds.y,bounds.h,true,depth(p));
-    double street=bottom(bounds)+14;
-    fill({bounds.x-16,street,bounds.w+32,28},0xe1e5e4,6);
-    dash(11,10); line(bounds.x-6,street+14,right(bounds)+6,street+14,paper,1.7); dash();
-    fill({midX(bounds)-57,street,114,28},0xe1e5e4);
-    label("FRONT  /  ROAD",midX(bounds),street+14,11,0x637370,true,.5);
+    if (p.sides[BackSide]==OpenLand) dimension(bounds.x,bounds.y-27,bounds.w,false,p.width);
+    if (p.sides[LeftSide]==OpenLand) dimension(bounds.x-29,bounds.y,bounds.h,true,depth(p));
+    drawSurroundings(bounds,p,false);
 }
 
 static void setbackLabels(Rect bounds, Plot p) {
@@ -192,24 +188,32 @@ void drawFloorContents(const Plan &plan, int level, bool preview) {
     double scale=app.view.scale;
     Opening entry={};
     bool hasEntry=level==0 && frontEntry(plan,entry);
-    double footpath=hasEntry ? (depth(plan.plot)-entry.center.y)*scale : 0;
+    Rect path=hasEntry ? screenRect(entryPath(plan.plot,entry)) : Rect{};
+    double footpath=entry.vertical ? path.w : path.h;
     if (level==0) {
         for (int i=0;i<plan.count;++i) {
-            Rect drive=screenRect(driveway(plan,plan.spaces[i]));
-            if (drive.h<1 || !overlaps(drive,app.view.canvas)) continue;
+            Side side;
+            Rect drive=screenRect(driveway(plan,plan.spaces[i],&side));
+            if (drive.h<1 || drive.w<1 || !overlaps(drive,app.view.canvas)) continue;
             fill(drive,0xdedfd7);
-            double step=limit(2*scale,7,fmax(7,drive.w*.5));
-            for (double x=drive.x+step*.5;x<right(drive);x+=step)
-                line(x,drive.y,x,bottom(drive),0xc5c9be,.95);
+            double span=side%2 ? drive.h : drive.w;
+            double step=limit(2*scale,7,fmax(7,span*.5));
+            for (double x=step*.5;x<span;x+=step) {
+                if (side%2) line(drive.x,drive.y+x,right(drive),drive.y+x,0xc5c9be,.95);
+                else line(drive.x+x,drive.y,drive.x+x,bottom(drive),0xc5c9be,.95);
+            }
             border(drive,0x9caa9b,1);
         }
     }
     if (footpath>0) {
-        Point p=screen(entry.center);
-        double w=entry.width*scale,d=footpath;
-        fill({p.x-w*.5,p.y,w,d},0xd4d5c6);
-        int stones=(int)limit(d/fmax(12,scale*1.5),1,22);
-        for (int i=0;i<stones;++i) fill({p.x-w*.48,p.y+d*i/stones,w*.96,d*.9/stones},0xf3eee1,1);
+        fill(path,0xd4d5c6);
+        int stones=(int)limit(footpath/fmax(12,scale*1.5),1,22);
+        double step=footpath/stones;
+        for (int i=0;i<stones;++i) {
+            Rect stone=entry.vertical ? Rect{path.x+i*step,path.y,step*.9,path.h} :
+                                       Rect{path.x,path.y+i*step,path.w,step*.9};
+            fill(stone,0xf3eee1,1);
+        }
     }
     if (!preview && !app.exporting && app.below && level>0) {
         for (int i=0;i<plan.count;++i) {
@@ -268,6 +272,10 @@ void drawFloorContents(const Plan &plan, int level, bool preview) {
     }
     if (hasEntry) {
         Point p=screen(entry.center);
+        cairo_save(pen);
+        cairo_translate(pen,p.x,p.y);
+        cairo_rotate(pen,(entry.side-FrontSide)*pi*.5);
+        p={};
         double width=entry.width*scale;
         double weight=limit(scale*.37,2.8,7)+1;
         line(p.x-width*.47,p.y,p.x+width*.47,p.y,0xfff7e5,weight);
@@ -278,6 +286,7 @@ void drawFloorContents(const Plan &plan, int level, bool preview) {
             line(p.x,p.y+7,p.x-4,p.y+11,pine,1.9);
             line(p.x,p.y+7,p.x+4,p.y+11,pine,1.9);
         }
+        cairo_restore(pen);
     }
     for (int i=0;i<count;++i) {
         const Space &s=plan.spaces[visible[i]];

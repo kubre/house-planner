@@ -125,8 +125,9 @@ void exteriorRoom(const Plan &plan, const Space &room, int highest, const Openin
     for (int side=0;side<4;++side) {
         modelOrigin(r,side,z);
         double length=side%2 ? r.h : r.w;
-        double door=entry && side==2 ? right(r)-entry->center.x : 0;
-        double width=entry && side==2 ? entry->width : 0;
+        double width=entry && side==entry->side ? entry->width : 0;
+        double door=!width ? 0 : side==0 ? entry->center.x-r.x : side==1 ? entry->center.y-r.y :
+                    side==2 ? right(r)-entry->center.x : bottom(r)-entry->center.y;
         struct Span {double start,end;};
         Span covered[spaceLimit];
         int count=0;
@@ -156,7 +157,7 @@ void exteriorRoom(const Plan &plan, const Space &room, int highest, const Openin
         double x=0;
         for (int i=0;i<=count;++i) {
             double end=i<count ? covered[i].start : length;
-            outsideWall(room.kind,x,end,door,width,room.floor==highest && !plan.appearance.pitched,side==2,plaster);
+            outsideWall(room.kind,x,end,door,width,room.floor==highest && !plan.appearance.pitched,side==plan.plot.mainRoad,plaster);
             if (i<count) x=covered[i].end;
         }
     }

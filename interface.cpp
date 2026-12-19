@@ -266,7 +266,7 @@ static double stairPositions(double x, double y, double w, const Plan &plan, con
     y+=155;
     line(x,y,x+w,y,muted,1.5);
     fill({x+w*.5-34,y-9,68,18},paper);
-    label("ROAD",x+w*.5,y,11,muted,true,.5);
+    label(plan.plot.sides[FrontSide]==Road ? "ROAD" : "FRONT",x+w*.5,y,11,muted,true,.5);
     return y+31;
 }
 
@@ -577,7 +577,8 @@ static void toolbar(double width, double height, double left) {
         commandButton(r,actions[i],icons[i],names[i],active);
         x=right(r);
     }
-    if (width-x>305) {
+    commandButton({x,0,94,46},EditRoads,RoadIcon,"Roads",app.sitePanel);
+    if (width-x>385) {
         icon(CheckIcon,width-265,23,app.saved ? highlight : edge,14);
         label(app.saved ? "Saved" : "New plan",width-252,23,12,edge);
     }
@@ -1299,6 +1300,7 @@ static void homePreviewNote(double height) {
 static void houseIdeas(double width, double height, double panel, double left) {
     if (!app.ideaValid) app.targetCount=0;
     commandBar(width,"House ideas");
+    if (app.ideaValid) commandButton({286,0,94,46},EditRoads,RoadIcon,"Roads",app.sitePanel);
     bool door=app.review.count && app.review.concerns[0].problem==NoDoor && app.review.concerns[0].neighbor>=0;
     bool repair=app.ideaValid && (door || app.repairLayout>=0);
     bool reshaped=memcmp(&proposedHome.plot,&app.plan.plot,sizeof(Plot))!=0;
@@ -1312,12 +1314,12 @@ static void houseIdeas(double width, double height, double panel, double left) {
         const char *problem=door ? "Missing doorway" :
             app.review.concerns[0].problem==SmallSpace ? "Room too small" : "Check access";
         double x=width-490;
-        if (x>478) label(problem,x-14,23,13,0xffc393,true,1);
+        if (x>520) label(problem,x-14,23,13,0xffc393,true,1);
         commandButton({x,6,176,34},ApplyRepair,door ? LinkIcon : PlotIcon,fix,true);
     } else if (width>960) {
-        const char *note=reshaped ? "Shape changed  /  Area fixed" :
+        const char *note=reshaped ? "Site changed  /  Area fixed" :
                          app.plan.count ? "The previous plan stays in My plans" : "Preview  /  Changes are not saved yet";
-        label(note,midX(app.view.canvas)-145,23,12,0xbfcfd6,false,.5,width-785);
+        label(note,(width+84)/2,23,12,0xbfcfd6,false,.5,width-785);
     }
     commandButton({width-298,6,33,34},canUndo() ? Undo : None,UndoIcon,nullptr,false,false,"Undo");
     commandButton({width-263,6,33,34},canRedo() ? Redo : None,RedoIcon,nullptr,false,false,"Redo");
@@ -1327,7 +1329,8 @@ static void houseIdeas(double width, double height, double panel, double left) {
     int selected=findSpace(proposedHome,app.ideaSelected);
     bool changing=app.addingRoom || ((app.replacing || app.dividing) && selected>=0);
     Rect side={0,46,panel,height-46};
-    if (app.trialLand) trialLandPanel(side);
+    if (app.sitePanel) drawSitePanel(side,proposedHome);
+    else if (app.trialLand) trialLandPanel(side);
     else if (changing) trialRoomPanel(side,app.addingRoom ? nullptr : &proposedHome.spaces[selected]);
     else if (!app.model && selected>=0 && proposedHome.spaces[selected].kind==Stairs && !app.wall.first) {
         fill(side,paper);line(right(side)-.5,side.y,right(side)-.5,bottom(side),edge);
@@ -1786,7 +1789,10 @@ void render(int width, int height) {
         return;
     }
     if (app.menu==CheckPlan) {drawReview(width,height,panel,left);return;}
-    if (app.model) modelPanel(width,height,panel,left);
+    if (app.sitePanel) {
+        drawSitePanel({0,46,panel,height-46.},app.plan);
+        if (app.model) cameraControls(width,height,left,true);
+    } else if (app.model) modelPanel(width,height,panel,left);
     else drawPanel(0,46,panel,height-46);
     toolbar(width,height,left);
     if (!app.model) editOverlay();

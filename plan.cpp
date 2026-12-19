@@ -652,7 +652,7 @@ static bool keepsAccess(const Plan &plan, const Plan &before, int index) {
         if (!frontEntry(plan,entry) && frontEntry(before,entry)) return false;
         for (int i=0;i<plan.count;++i) {
             const Space &s=plan.spaces[i];
-            if (s.kind==Parking && !s.floor && !driveway(plan,s).w && driveway(before,before.spaces[i]).w) return false;
+            if (s.kind==Parking && !s.floor && !hasDriveway(plan,s) && hasDriveway(before,before.spaces[i])) return false;
         }
     }
     return true;
@@ -765,8 +765,7 @@ static Rect roomPosition(const Plan &plan, int floor, Kind kind) {
     }
     Opening entry={};
     Rect path={};
-    if (!floor && frontEntry(plan,entry))
-        path={entry.center.x-entry.width*.5,entry.center.y,entry.width,depth(plan.plot)-entry.center.y};
+    if (!floor && frontEntry(plan,entry)) path=entryPath(plan.plot,entry);
     bool indoor=kind!=Garden && kind!=Parking;
     Rect chosen={};
     double best=-1e6;
@@ -820,8 +819,7 @@ static int placeRoom(Plan &plan, int floor, Kind kind, const Point *at) {
     bool cramped=area(chosen)<type.width*type.depth*.24 || furnitureWarning(kind,chosen);
     if (!at && plan.count && kind!=Garden && kind!=Parking && kind!=Stairs) {
         Opening entry;
-        bool blocked=!floor && frontEntry(plan,entry) &&
-            overlaps(chosen,{entry.center.x-entry.width*.5,entry.center.y,entry.width,depth(plan.plot)-entry.center.y});
+        bool blocked=!floor && frontEntry(plan,entry) && overlaps(chosen,entryPath(plan.plot,entry));
         if (cramped || blocked || !doorwayPreference(plan,floor,kind,chosen)) {
             int id=plan.nextId;
             if (fitRooms(plan,floor,&kind,1)) return id;

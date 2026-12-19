@@ -145,6 +145,9 @@ void icon(Icon type, double x, double y, Color c, double size) {
     double w = 1.85;
     auto segment = [=](double x1, double y1, double x2, double y2) { line(x1,y1,x2,y2,c,w); };
     switch(type) {
+        case RoadIcon:
+            segment(3,20,8,4);segment(21,20,16,4);
+            segment(12,18,12,21);segment(12,11,12,14);segment(12,4,12,7);break;
         case StairIcon:
             segment(2,20,7,20);segment(7,20,7,15);segment(7,15,12,15);segment(12,15,12,10);
             segment(12,10,17,10);segment(17,10,17,5);segment(17,5,22,5);break;

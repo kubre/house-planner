@@ -234,12 +234,8 @@ void drawLand(Rect bounds) {
     }
     if (!margins && !app.anchored) {
         if (plot.shape!=Rectangle) handle(screen(cutPoint(plot,false)),CutWidth,hot==CutWidth);
-        measure({midX(bounds),bounds.y-40},plot.width,Right);
-        measure({bounds.x-63,midY(bounds)},depth(plot),Front);
+        if (plot.sides[BackSide]==OpenLand) measure({midX(bounds),bounds.y-40},plot.width,Right);
+        if (plot.sides[LeftSide]==OpenLand) measure({bounds.x-63,midY(bounds)},depth(plot),Front);
     }
-    double road=bottom(bounds)+30;
-    fill({bounds.x-17,road,bounds.w+34,30},0xdde4e7,1);
-    dash(13,10);line(bounds.x-6,road+15,right(bounds)+6,road+15,paper,2);dash();
-    fill({midX(bounds)-60,road,120,30},0xdde4e7);
-    label("FRONT  /  ROAD",midX(bounds),road+15,11.5,muted,true,.5);
+    drawSurroundings(bounds,plot,true);
 }

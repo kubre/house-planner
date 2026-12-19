@@ -67,11 +67,44 @@ Opening opening(const Space &a, const Space &b) {
     return best;
 }
 
-static bool clearToRoad(const Plan &plan, Rect path) {
-    if (path.h<epsilon) return true;
-    if (!onPlot(plan.plot,{path.x+epsilon,bottom(path)-epsilon},false) ||
-        !onPlot(plan.plot,{right(path)-epsilon,bottom(path)-epsilon},false)) return false;
-    if (path.h<=plan.plot.front+epsilon) return true;
+void setSurrounding(Plot &plot, Side side, Surrounding setting) {
+    plot.sides[side]=setting;
+    if (plot.sides[plot.mainRoad]==Road) return;
+    for (int i=0;i<4;++i) {
+        if (plot.sides[i]!=Road) continue;
+        plot.mainRoad=(Side)i;
+        return;
+    }
+}
+
+void moveRoad(Plot &plot, Side from, Side to) {
+    if (from==to || plot.sides[from]!=Road) return;
+    plot.sides[from]=plot.sides[to]==Road ? OpenLand : plot.sides[to];
+    plot.sides[to]=Road;
+    if (plot.mainRoad==from) plot.mainRoad=to;
+}
+
+Rect entryPath(Plot plot, Opening entry) {
+    Point p=entry.center;
+    double w=entry.width;
+    double d=depth(plot);
+    if (entry.side==BackSide) return {p.x-w/2,0,w,p.y};
+    if (entry.side==FrontSide) return {p.x-w/2,p.y,w,fmax(0,d-p.y)};
+    double inset=plot.shape==Taper ? plot.width*plot.cutWidth*.5*(1-p.y/d) : 0;
+    if (entry.side==LeftSide) return {inset,p.y-w/2,fmax(0,p.x-inset),w};
+    return {p.x,p.y-w/2,fmax(0,plot.width-inset-p.x),w};
+}
+
+static bool clearToRoad(const Plan &plan, Rect path, Side side) {
+    if (path.h<epsilon || path.w<epsilon) return true;
+    if (plan.plot.shape==Corner) {
+        Rect r=inset(path,epsilon);
+        if (!onPlot(plan.plot,{r.x,r.y},false) || !onPlot(plan.plot,{right(r),r.y},false) ||
+            !onPlot(plan.plot,{right(r),bottom(r)},false) || !onPlot(plan.plot,{r.x,bottom(r)},false)) return false;
+    }
+    double gap=side==BackSide ? plan.plot.back : side==RightSide ? plan.plot.right :
+               side==FrontSide ? plan.plot.front : plan.plot.left;
+    if ((side%2 ? path.w : path.h)<=gap+epsilon) return true;
     for (int i=0;i<plan.count;++i) {
         const Space &s=plan.spaces[i];
         if (s.floor==0 && overlaps(s.bounds,path)) return false;
@@ -79,34 +112,56 @@ static bool clearToRoad(const Plan &plan, Rect path) {
     return true;
 }
 
-Rect driveway(const Plan &plan, const Space &parking) {
+static Opening exitToRoad(Rect r, Side side, double along, double width) {
+    if (side%2) return {{side==RightSide ? right(r) : r.x,along},width,true,side};
+    return {{along,side==FrontSide ? bottom(r) : r.y},width,false,side};
+}
+
+Rect driveway(const Plan &plan, const Space &parking, Side *road) {
     if (parking.floor || parking.kind!=Parking || !carFits(parking.bounds)) return {};
     Rect r=parking.bounds;
-    Rect path={r.x,bottom(r),r.w,depth(plan.plot)-bottom(r)};
-    return clearToRoad(plan,path) ? path : Rect{};
+    for (int i=0;i<4;++i) {
+        Side side=(Side)((i+plan.plot.mainRoad)%4);
+        if (plan.plot.sides[side]!=Road) continue;
+        double width=side%2 ? r.h : r.w;
+        double center=side%2 ? midY(r) : midX(r);
+        Rect path=entryPath(plan.plot,exitToRoad(r,side,center,width));
+        if (!clearToRoad(plan,path,side)) continue;
+        if (road) *road=side;
+        return path;
+    }
+    return {};
 }
 
 int frontEntry(const Plan &plan, Opening &out) {
-    int id=0;
-    double best=-1e9;
-    double front=depth(plan.plot);
-    for (int i=0;i<plan.count;++i) {
-        const Space &s=plan.spaces[i];
-        Rect r=s.bounds;
-        if (s.floor || r.w<2.8) continue;
-        if (s.kind!=Passage && s.kind!=Hall && s.kind!=Stairs && s.kind!=Dining) continue;
-        double preference=s.kind==Hall ? 4 : s.kind==Passage ? 3 : s.kind==Stairs ? 2 : 1;
-        double width=fmin(3.3,r.w*.82);
-        double options[]={midX(r),r.x+width*.5+.18,right(r)-width*.5-.18};
-        for (double x:options) {
-            Opening door={{x,bottom(r)},width,false};
-            double length=front-bottom(r);
-            if (!clearToRoad(plan,{x-width*.5,bottom(r),width,length})) continue;
-            double score=preference-obstruction(s,door)-.05*fabs(x-midX(r))/r.w-length*.06;
-            if (score>best) {best=score;out=door;id=s.id;}
+    for (int j=0;j<4;++j) {
+        Side side=(Side)((j+plan.plot.mainRoad)%4);
+        if (plan.plot.sides[side]!=Road) continue;
+        int id=0;
+        double best=-1e9;
+        for (int i=0;i<plan.count;++i) {
+            const Space &s=plan.spaces[i];
+            Rect r=s.bounds;
+            double span=side%2 ? r.h : r.w;
+            if (s.floor || span<2.8) continue;
+            if (s.kind!=Passage && s.kind!=Hall && s.kind!=Stairs && s.kind!=Dining) continue;
+            double preference=s.kind==Hall ? 4 : s.kind==Passage ? 3 : s.kind==Stairs ? 2 : 1;
+            double width=fmin(3.3,span*.82);
+            double center=side%2 ? midY(r) : midX(r);
+            double offset=(span-width)*.5-.18;
+            double options[]={center,center-offset,center+offset};
+            for (double along:options) {
+                Opening door=exitToRoad(r,side,along,width);
+                Rect path=entryPath(plan.plot,door);
+                if (!clearToRoad(plan,path,side)) continue;
+                double length=door.vertical ? path.w : path.h;
+                double score=preference-obstruction(s,door)-.05*fabs(along-center)/span-length*.06;
+                if (score>best) {best=score;out=door;id=s.id;}
+            }
         }
+        if (id) return id;
     }
-    return id;
+    return 0;
 }
 
 bool streetAccess(const Plan &plan) {
@@ -114,7 +169,7 @@ bool streetAccess(const Plan &plan) {
     if (!frontEntry(plan,entry)) return false;
     for (int i=0;i<plan.count;++i) {
         const Space &s=plan.spaces[i];
-        if (!s.floor && s.kind==Parking && !driveway(plan,s).w) return false;
+        if (!s.floor && s.kind==Parking && !hasDriveway(plan,s)) return false;
     }
     return true;
 }
@@ -216,7 +271,7 @@ void inspectPlan(const Plan &plan, PlanReview &review) {
     for (int i=0;i<plan.count;++i) {
         const Space &s=plan.spaces[i];
         if (furnitureWarning(s.kind,s.bounds)) review.concerns[review.count++]={SmallSpace,s.floor,i,-1};
-        else if (s.kind==Parking && !s.floor && !driveway(plan,s).w)
+        else if (s.kind==Parking && !s.floor && !hasDriveway(plan,s))
             review.concerns[review.count++]={NoDriveway,0,i,-1};
     }
 }

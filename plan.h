@@ -44,6 +44,8 @@ struct SpaceType {
 extern const SpaceType types[kindCount];
 
 enum Shape { Rectangle, Taper, Corner };
+enum Side { BackSide, RightSide, FrontSide, LeftSide };
+enum Surrounding { OpenLand, Road, Trees, Neighbour, surroundingsCount };
 
 struct Plot {
     double area, width;
@@ -51,6 +53,8 @@ struct Plot {
     Shape shape;
     double cutWidth, cutDepth;
     int corner;
+    Surrounding sides[4]={OpenLand,OpenLand,Road,OpenLand};
+    Side mainRoad=FrontSide;
 };
 
 struct Space {
@@ -138,6 +142,7 @@ struct Opening {
     Point center;
     double width;
     bool vertical;
+    Side side=FrontSide;
 };
 
 enum Problem { NoEntrance, NoStairs, NoDoor, SmallSpace, NoDriveway };
@@ -169,6 +174,13 @@ bool keepGroundFloor(const Plan &source, HomeOptions options, Plan &result);
 bool fitRooms(Plan &plan, int floor, const Kind *additions, int added);
 int fitAddition(Plan &trial, const Plan &source, int floor, Kind kind);
 int frontEntry(const Plan &plan, Opening &out);
+Rect entryPath(Plot plot, Opening entry);
+void setSurrounding(Plot &plot, Side side, Surrounding setting);
+void moveRoad(Plot &plot, Side from, Side to);
 bool streetAccess(const Plan &plan);
-Rect driveway(const Plan &plan, const Space &parking);
+Rect driveway(const Plan &plan, const Space &parking, Side *side=nullptr);
+inline bool hasDriveway(const Plan &plan, const Space &parking) {
+    Rect r=driveway(plan,parking);
+    return r.w>0 || r.h>0;
+}
 void orientFurniture(Plan &plan, int floor);

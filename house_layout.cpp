@@ -493,7 +493,52 @@ static bool fitAllRooms(const Plan &source, const Plan &base, HomeOptions option
     return false;
 }
 
+static bool faceRoad(const Plan &source, HomeOptions options, Plan &result, Rect site, Side side) {
+    int turn=(side+2)%4;
+    Plan base={};
+    base.metric=source.metric;
+    base.appearance=source.appearance;
+    snprintf(base.name,sizeof(base.name),"%s",source.name);
+    base.plot={area(site),turn%2 ? site.h : site.w,0,0,0,0,Rectangle,.3,.35,0};
+    if (!fitAllRooms(source,base,options,result,nullptr)) return false;
+    result.plot=source.plot;
+    for (int i=0;i<result.count;++i) {
+        Space &s=result.spaces[i];
+        Rect r=s.bounds;
+        if (turn==1) s.bounds={right(site)-bottom(r),site.y+r.x,r.h,r.w};
+        else if (turn==2) s.bounds={right(site)-right(r),bottom(site)-bottom(r),r.w,r.h};
+        else if (turn==3) s.bounds={site.x+r.y,bottom(site)-right(r),r.h,r.w};
+        else s.bounds={site.x+r.x,site.y+r.y,r.w,r.h};
+        s.turns=(s.turns+turn)%4;
+    }
+    Opening entry;
+    return frontEntry(result,entry) && entry.side==side && streetAccess(result);
+}
+
 bool designHome(const Plan &source, HomeOptions options, Plan &result) {
+    Plot p=source.plot;
+    if (p.mainRoad==FrontSide && p.sides[FrontSide]==Road && fitAllRooms(source,source,options,result,nullptr)) {
+        if (p.shape!=Corner || !(p.corner&2)) return true;
+        Opening entry;
+        if (frontEntry(result,entry) && entry.side==FrontSide) return true;
+    }
+    Rect site=layout(p);
+    for (int i=0;i<4;++i) {
+        Side side=(Side)((p.mainRoad+i)%4);
+        if (p.sides[side]!=Road) continue;
+        if (faceRoad(source,options,result,site,side)) return true;
+        if (p.shape!=Corner) continue;
+        Rect second=envelope(p);
+        Point c=cutPoint(p,true);
+        if (site.w<second.w-epsilon) {
+            if (!(p.corner&2)) second.y=c.y;
+            second.h-=depth(p)*p.cutDepth;
+        } else {
+            if (p.corner&1) second.x=c.x;
+            second.w-=p.width*p.cutWidth;
+        }
+        if (faceRoad(source,options,result,second,side)) return true;
+    }
     return fitAllRooms(source,source,options,result,nullptr);
 }
 

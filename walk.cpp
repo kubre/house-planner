@@ -106,7 +106,7 @@ static bool walkStep(const Plan &plan, Point p) {
                 const Space &other=plan.spaces[findSpace(plan,link.a==s.id ? link.b : link.a)];
                 if (other.floor==s.floor && nearDoor(opening(s,other),p)) pass=true;
             }
-            if (!pass && !view.level && bottom(r)-p.y<.32) {
+            if (!pass && !view.level) {
                 Opening entry={};
                 pass=frontEntry(plan,entry)==s.id && nearDoor(entry,p);
             }

@@ -19,7 +19,8 @@ enum Action {
     ComparePlan, CompareFloor, ShowExterior, ChooseFinish, ChooseRoof,
     SelectEdge, AdjustEdge, LeaveSpace, SetEdgeGap, ChooseRoomType, EditTrialLand,
     FloorOptions, SetFloorCount, PreviewExterior, MoreSpaces, PositionStairs, ToggleSizes, SelectStairs,
-    EnterWalk, ExitWalk, VisitFloor, WalkControl, WalkMap, TakeStairs, WalkStart
+    EnterWalk, ExitWalk, VisitFloor, WalkControl, WalkMap, TakeStairs, WalkStart,
+    EditRoads, SelectBoundary, ToggleRoad, SetMainRoad, SetSurrounding, ShiftRoad, FaceStreet
 };
 
 enum Step { Land, Rooms, Margins };
@@ -34,7 +35,7 @@ enum Field {
 
 enum Drag {
     NoDrag, Pan, Move, Resize, PlotWidth, PlotDepth, ChangeNotch, Place, Orbit,
-    Proportions, SetGap, FromPalette, PickOnLand
+    Proportions, SetGap, FromPalette, PickOnLand, MoveRoad
 };
 
 struct Target {
@@ -129,6 +130,8 @@ struct Editor {
     int concern;
     int comparedPlan, comparisonFloor;
     WalkView walk;
+    bool sitePanel;
+    Side siteSide;
 };
 
 extern Editor app;
@@ -171,6 +174,9 @@ int modelSpace(Point mouse);
 void drawFloorContents(const Plan &plan, int level, bool preview);
 void drawComparisonFloor(const Plan &plan, int level, Rect frame, double scale);
 void drawLand(Rect bounds);
+void drawSurroundings(Rect bounds, Plot plot, bool land);
+void drawSitePanel(Rect panel, const Plan &plan);
+Side nearestSide(Plot plot, Point p);
 void drawGapHandles(Plot plot);
 bool showGroundChoices();
 double planCenterY(Rect canvas);

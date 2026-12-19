@@ -251,28 +251,65 @@ static void plotBase(const Plan &plan, bool ground) {
     if (!ground) return;
     double front=depth(p);
     Opening entry={};
-    if (frontEntry(plan,entry) && front-entry.center.y>epsilon) {
-        double x=entry.center.x-entry.width*.5;
-        double length=front-entry.center.y;
+    if (frontEntry(plan,entry)) {
+        Rect path=entryPath(p,entry);
+        double length=entry.vertical ? path.w : path.h;
         int stones=(int)limit(length/1.35,1,22);
         double step=length/stones;
-        for (int i=0;i<stones;++i) block(x,entry.center.y+step*i,0,entry.width,step*.92,.06,0xf1eddf,.07);
+        for (int i=0;i<stones;++i) {
+            if (entry.vertical) block(path.x+step*i,path.y,0,step*.92,path.h,.06,0xf1eddf,.07);
+            else block(path.x,path.y+step*i,0,path.w,step*.92,.06,0xf1eddf,.07);
+        }
     }
     for (int i=0;i<plan.count;++i) {
-        Rect path=driveway(plan,plan.spaces[i]);
-        if (path.h<=epsilon) continue;
+        Side road;
+        Rect path=driveway(plan,plan.spaces[i],&road);
+        if (path.h<=epsilon || path.w<=epsilon) continue;
         surface(path.x,path.y,.014,path.w,path.h,0xd4d4c8);
-        double step=fmax(2,path.w/36);
-        for (double x=step*.5;x<path.w;x+=step)
-            surface(path.x+x,path.y,.018,.04,path.h,0xb8bdad);
+        double span=road%2 ? path.h : path.w;
+        double step=fmax(2,span/36);
+        for (double x=step*.5;x<span;x+=step) {
+            if (road%2) surface(path.x,path.y+x,.018,path.w,.04,0xb8bdad);
+            else surface(path.x+x,path.y,.018,.04,path.h,0xb8bdad);
+        }
     }
-    double d=limit(fmin(p.width,front)*.12,2.8,6);
-    block(-.6,front+.45,-.72,p.width+1.2,d,.63,0xa1aca9,.18);
-    for (double x=.65;x<p.width-.3;x+=3.5) surface(x,front+.42+d*.5,-.08,fmin(2,p.width-x),.12,0xf0f1e5);
-    if (p.shape==Rectangle && p.back>=3) {
+    if (p.shape==Rectangle && p.back>=3 && p.sides[BackSide]!=Road) {
         double radius=fmin(2.9,p.back*.42);
         modelTree(radius+1,radius+.35,radius,1);
         if (p.width>=15) modelTree(p.width-radius-.8,radius+.43,radius*.82,0);
+    }
+    double d=scene.perspective ? 16 : limit(fmin(p.width,front)*.12,2.8,6);
+    for (int side=0;side<4;++side) {
+        if (p.sides[side]==OpenLand) continue;
+        modelOrigin({0,0,p.width,front},side,0);
+        double length=side%2 ? front : p.width;
+        if (p.sides[side]==Road) {
+            double start=p.sides[(side+3)%4]==Road ? -d : -.6;
+            double end=length+(p.sides[(side+1)%4]==Road ? d : .6);
+            block(start,-d,-.72,end-start,d,.63,0x879594);
+            for (double x=.65;x<length-.3;x+=3.5)
+                surface(x,-d*.5,-.081,fmin(2,length-x),.12,0xf0f1e5);
+            block(0,-.35,-.1,length,.35,.12,0xd1d1bd);
+            block(0,-d,-.1,length,.24,.12,0xcad1c9);
+            if (p.shape==Taper && side%2) {
+                double offset=p.width*p.cutWidth*.5;
+                Point wedge[]={{0,0},{length,0},{side==1 ? 0 : length,offset}};
+                solid(wedge,3,-.7,.61,0x879594,0x899594);
+            }
+        } else if (p.sides[side]==Trees) {
+            double radius=limit(length*.11,1.4,3.6);
+            int count=(int)limit(length/(radius*2),1,28);
+            for (int i=0;i<count;++i) modelTree(length*(i+.5)/count,-radius-1,radius,i%3);
+        } else {
+            double w=fmin(27,length*.78),x=(length-w)/2;
+            double h=scene.perspective ? 16 : 8;
+            block(x,-13,-.5,w,10,h,0xe1dbcd);
+            block(x-.25,-13.25,h-.5,w+.5,10.5,.4,0xafb9b8);
+            for (int k=0;k<(scene.perspective ? 2 : 1);++k) for (double j=1;j<w-4;j+=6) {
+                block(x+j,-3.06,2+k*7,3.4,.2,4.2,0xf0eddb);
+                block(x+j+.1,-3,2.16+k*7,3.2,.2,3.9,0x789692);
+            }
+        }
     }
 }
 
@@ -331,8 +368,8 @@ static void walls(const Plan &plan, const Space &s, double z, const Opening *ent
         double height=distant ? 4.8 : 1.05;
         double gaps[spaceLimit],widths[spaceLimit];
         int count=0;
-        if (entry && side==2) {
-            gaps[count]=right(r)-entry->center.x-entry->width*.5;
+        if (entry && side==entry->side) {
+            gaps[count]=(entry->center.x-scene.x)*scene.u+(entry->center.y-scene.y)*scene.v-entry->width*.5;
             widths[count++]=entry->width;
         }
         bool interior=false;
@@ -573,7 +610,7 @@ bool drawModel(const Plan &plan, int level, ModelView mode, bool miniature) {
     scene.perspective=false;
     double sx=scene.ratioX,sy=scene.ratioY;
     int width=scene.width,height=scene.height,left=scene.left,top=scene.top;
-    double angle=miniature ? .49 : app.azimuth,tilt=miniature ? .43 : app.elevation;
+    double angle=miniature ? .49+(FrontSide-plan.plot.mainRoad)*pi*.5 : app.azimuth,tilt=miniature ? .43 : app.elevation;
     scene.sine=sin(angle);scene.cosine=cos(angle);
     scene.rise=sin(tilt);scene.run=cos(tilt);
     Rect frame={0,0,plan.plot.width,depth(plan.plot)};
@@ -617,6 +654,18 @@ bool drawModel(const Plan &plan, int level, ModelView mode, bool miniature) {
     double vertical=(recession+4)*scene.rise+(stack+(exterior ? 13+roofHeight : 8))*scene.run;
     scene.scale=miniature ? fmin((view.w-16)/(span+3),(view.h-18)/vertical) :
                             fmin((view.w-86)*sx/(span+5),(view.h-177)*sy/vertical)*app.modelZoom;
+    if (all || !level) {
+        double margin=0;
+        for (Surrounding side:plan.plot.sides) {
+            if (side==Neighbour) margin=14;
+            if (side==Trees) margin=fmax(margin,7);
+        }
+        if (margin) {
+            double spanScale=(span+5)/(span+margin*2);
+            double depthScale=vertical/(vertical+margin*scene.rise);
+            scene.scale*=fmin(1,fmax(spanScale,depthScale));
+        }
+    }
     scene.centerX=midX(frame);scene.centerY=midY(frame);
     scene.centerZ=(stack+roofHeight)*.5+(exterior ? 5 : visible ? 2.25 : 1.4);
     scene.offsetX=width*.5+(miniature ? 0 : app.modelOffset.x*sx);

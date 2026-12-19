@@ -20,7 +20,7 @@ static SDL_SystemCursor cursorType() {
         if (hit(app.mouse).action || (app.walk.map && contains(app.walk.mapBounds,app.mouse))) return SDL_SYSTEM_CURSOR_POINTER;
         return SDL_SYSTEM_CURSOR_CROSSHAIR;
     }
-    if (app.drag==Pan || app.drag==Move || app.drag==Orbit || app.drag==PickOnLand) return SDL_SYSTEM_CURSOR_MOVE;
+    if (app.drag==Pan || app.drag==Move || app.drag==Orbit || app.drag==PickOnLand || app.drag==MoveRoad) return SDL_SYSTEM_CURSOR_MOVE;
     if (app.drag==PlotDepth) return SDL_SYSTEM_CURSOR_NS_RESIZE;
     if (app.drag==PlotWidth) return SDL_SYSTEM_CURSOR_EW_RESIZE;
     if (app.drag==SetGap) return app.handle==Left || app.handle==Right ? SDL_SYSTEM_CURSOR_EW_RESIZE : SDL_SYSTEM_CURSOR_NS_RESIZE;
@@ -166,7 +166,8 @@ static void keyboard(SDL_KeyboardEvent event) {
         return;
     }
     if (code==SDLK_ESCAPE) {
-        if (app.drag==SetGap) cancelEdit();
+        if (app.drag==SetGap || app.drag==MoveRoad) cancelEdit();
+        else if (app.sitePanel) execute(EditRoads);
         else if (app.menu==ComparePlan) execute(BrowsePlans);
         else if (app.field) {app.field=NoField;app.dirty=true;}
         else if (app.menu==HouseIdeas && app.floorOptions) execute(FloorOptions);

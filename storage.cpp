@@ -19,13 +19,14 @@ bool savePlan(const char *file, const Plan &plan) {
 
 bool writePlan(FILE *out, const Plan &plan) {
     const Plot &p = plan.plot;
-    fprintf(out,"HousePlanner 6\n%s\n",plan.name);
+    fprintf(out,"HousePlanner 7\n%s\n",plan.name);
     fprintf(out,"%.17g %.17g %.17g %.17g %.17g %.17g %d %.17g %.17g %d\n",
         p.area,p.width,p.front,p.back,p.left,p.right,(int)p.shape,p.cutWidth,p.cutDepth,p.corner);
     fprintf(out,"%d %d %d %d %d\n",plan.metric,plan.floors,plan.nextId,plan.count,plan.linkCount);
     HomeOptions o=plan.requirements;
     fprintf(out,"%d %d %d %d %d %d %d %d\n",(int)plan.mode,(int)o.ground,o.bedrooms,o.dining,o.office,o.balcony,o.mirrored,o.variant);
     fprintf(out,"%d %d %d\n",(int)plan.appearance.finish,plan.appearance.pitched,o.floorCount);
+    fprintf(out,"%d %d %d %d %d\n",p.sides[0],p.sides[1],p.sides[2],p.sides[3],p.mainRoad);
     for (int i=0;i<plan.count;++i) {
         const Space &s = plan.spaces[i];
         Rect r = s.bounds;
@@ -39,7 +40,7 @@ bool writePlan(FILE *out, const Plan &plan) {
 bool readPlan(FILE *in, Plan &plan) {
     plan={};
     int version;
-    if (fscanf(in," HousePlanner %d\n",&version)!=1 || version<1 || version>6) return false;
+    if (fscanf(in," HousePlanner %d\n",&version)!=1 || version<1 || version>7) return false;
     if (!fgets(plan.name,sizeof(plan.name),in)) return false;
     plan.name[strcspn(plan.name,"\r\n")]=0;
     Plot p = {};
@@ -74,6 +75,16 @@ bool readPlan(FILE *in, Plan &plan) {
         if (version>=6) {
             int &levels=plan.requirements.floorCount;
             if (fscanf(in,"%d",&levels)!=1 || levels<0 || levels>4) return false;
+        }
+        if (version>=7) {
+            for (Surrounding &edge:plan.plot.sides) {
+                int setting;
+                if (fscanf(in,"%d",&setting)!=1 || setting<0 || setting>=surroundingsCount) return false;
+                edge=(Surrounding)setting;
+            }
+            int side;
+            if (fscanf(in,"%d",&side)!=1 || side<0 || side>3) return false;
+            plan.plot.mainRoad=(Side)side;
         }
     }
     for (int i=0;i<count;++i) {
