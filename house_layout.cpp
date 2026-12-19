@@ -50,7 +50,7 @@ static Rect orient(Rect r, Rect site, bool turn) {
     return {site.x+r.x,site.y+r.y,r.w,r.h};
 }
 
-static void planWings(FloorLayout &best, const Kind *rooms, int count, Kind common, Rect site, Rect stairs, bool turn) {
+static void planWings(FloorLayout &best, const Kind *rooms, int count, Kind common, Rect site, Rect stairs, bool turn, bool ground) {
     double w=turn ? site.h : site.w,h=turn ? site.w : site.h;
     double stairWidth=turn ? stairs.h : stairs.w,stairDepth=turn ? stairs.w : stairs.h;
     RoomSize center=sizes(common);
@@ -58,7 +58,8 @@ static void planWings(FloorLayout &best, const Kind *rooms, int count, Kind comm
     for (int mask=0;mask<(1<<count);++mask) {
         Wing sides[2]={};
         for (int i=0;i<count;++i) include(sides[mask>>i&1],rooms[i]);
-        if (sides[0].minimumDepth>h || sides[1].minimumDepth>h-stairDepth+epsilon ||
+        double entry=ground && turn && sides[0].depth ? 3.5 : 0;
+        if (sides[0].minimumDepth>h-entry || sides[1].minimumDepth>h-stairDepth+epsilon ||
             (stairWidth && sides[1].minimumWidth>stairWidth)) continue;
         double minimum=center.minimumWidth+sides[0].minimumWidth+(stairWidth ? stairWidth : sides[1].minimumWidth);
         if (minimum>w+epsilon) continue;
@@ -73,12 +74,13 @@ static void planWings(FloorLayout &best, const Kind *rooms, int count, Kind comm
         }
         FloorLayout trial={};
         append(trial,common,{left,0,publicWidth,h});
-        double top[]={0,stairDepth};
+        if (entry) append(trial,Passage,{0,0,left,entry});
+        double top[]={entry,stairDepth};
         for (int i=0;i<count;++i) {
             int k=mask>>i&1;
             Wing side=sides[k];
             RoomSize room=sizes(rooms[i]);
-            double freeDepth=h-(k ? stairDepth : 0)-side.minimumDepth;
+            double freeDepth=h-(k ? stairDepth : entry)-side.minimumDepth;
             double length=room.minimumDepth+room.depth/side.depth*freeDepth;
             Rect r={k ? w-last : 0,top[k],k ? last : left,length};
             append(trial,rooms[i],r);
@@ -136,14 +138,14 @@ static FloorLayout homeFloor(Rect site, Rect stairs, HomeOptions options, int be
     if (!sleeping) {
         rooms[count++]=Kitchen;
         if (options.dining) rooms[count++]=Dining;
-        if (options.office) rooms[count++]=Office;
     }
+    if (options.office) rooms[count++]=Office;
     rooms[count++]=Bath;
-    if (!sleeping && options.balcony) rooms[count++]=Balcony;
+    if (options.balcony) rooms[count++]=Balcony;
     FloorLayout best={};
     Kind common=sleeping ? Passage : Hall;
     for (int i=0;i<2;++i) {
-        planWings(best,rooms,count,common,site,stairs,i);
+        planWings(best,rooms,count,common,site,stairs,i,!sleeping && options.ground==LivingRooms);
         planRow(best,rooms,count,common,site,stairs,i);
     }
     return best;
@@ -152,20 +154,25 @@ static FloorLayout homeFloor(Rect site, Rect stairs, HomeOptions options, int be
 static bool outdoorFloor(FloorLayout &floor, Rect r, Rect stairs, GroundUse use) {
     double below=r.h-stairs.h;
     double strip=stairs.w;
+    bool separateEntry=below>=2.5;
     if (use!=GardenOnly) {
-        bool front=below>=15 && r.w>=12;
+        double garden=use==GardenAndParking ? 4 : 0;
+        bool front=below>=15 && r.w-stairs.w<8+garden;
         bool sideways=r.h<15;
         double width=sideways ? 16 : 10;
         if (use==ParkingOnly) width=fmin(19,front ? r.w : r.w-stairs.w);
         if (front) {
-            strip=fmin(fmax(width,stairs.w),r.w-(use==GardenAndParking ? 4 : 0));
+            double door=r.w>=11.5+garden ? 3.5 : 0;
+            separateEntry=false;
+            strip=fmin(fmax(width+door,stairs.w),r.w-garden);
             if (strip<stairs.w) return false;
-            Rect bay={right(r)-strip,bottom(stairs),strip,below};
+            Rect bay={right(r)-strip,bottom(stairs),strip-door,below};
             if (!carFits(bay)) return false;
             append(floor,Parking,bay);
+            if (door) append(floor,Passage,{right(bay),bay.y,door,below});
             if (strip-stairs.w>=2.5) append(floor,Passage,{bay.x,r.y,strip-stairs.w,stairs.h});
         } else {
-            width=fmin(width,r.w-stairs.w-(use==GardenAndParking ? 4 : 0));
+            width=fmin(width,r.w-stairs.w-garden);
             Rect bay={stairs.x-width,r.y,width,r.h};
             if (!carFits(bay)) return false;
             append(floor,Parking,bay);
@@ -176,7 +183,7 @@ static bool outdoorFloor(FloorLayout &floor, Rect r, Rect stairs, GroundUse use)
         if (r.w-strip<4) return false;
         append(floor,Garden,{r.x,r.y,r.w-strip,r.h});
     }
-    if (below>=2.5 && (use==GardenOnly || below<15)) append(floor,Passage,{stairs.x,bottom(stairs),stairs.w,below});
+    if (separateEntry) append(floor,Passage,{stairs.x,bottom(stairs),stairs.w,below});
     return true;
 }
 
@@ -190,43 +197,60 @@ static bool addLayout(Plan &plan, int floor, const FloorLayout &layout, Rect sta
     for (int i=0;i<layout.count;++i) {
         if (!addSpace(plan,floor,layout.kind[i],layout.bounds[i])) return false;
     }
-    for (int i=start;i<plan.count;++i) connectNearest(plan,plan.spaces[i].id);
+    for (int i=start;i<plan.count;++i) {
+        const Space &s=plan.spaces[i];
+        connectNearest(plan,s.id);
+        if (stairs.w && s.kind==Passage && !linked(plan,previous,s.id) &&
+            opening(s,plan.spaces[start]).width) toggleLink(plan,previous,s.id,true);
+    }
     return true;
 }
 
-bool designHome(const Plan &source, HomeOptions options, Plan &result) {
+static bool tryHome(const Plan &source, HomeOptions options, Plan &result, bool moveOffice, bool moveBalcony, bool extraFloor) {
     Rect site=layout(source.plot);
     bool outdoors=options.ground!=LivingRooms;
+    HomeOptions livingOptions=options,upperOptions={};
+    if (moveOffice) {livingOptions.office=false;upperOptions.office=true;}
+    if (moveBalcony) {livingOptions.balcony=false;upperOptions.balcony=true;}
     bool found=false;
     double best=0;
-    if (options.bedrooms<0 || options.bedrooms>4) return false;
     for (int upstairs=0;upstairs<=options.bedrooms;++upstairs) {
-        bool stair=outdoors || upstairs;
+        if (!upstairs && moveBalcony && !moveOffice) continue;
+        if (extraFloor && upstairs<2) continue;
+        int topBedrooms=extraFloor ? (upstairs+1)/2 : 0;
+        bool upper=upstairs || moveOffice;
+        bool stair=outdoors || upper;
         const double widths[]={7,8,6,6.5,7.5,8,5.5,7};
         const double depths[]={11,12,10,9,10,9,8,15};
         for (int i=0;i<(stair ? 8 : 1);++i) {
             double sw=stair ? widths[i] : 0,sh=stair ? fmin(site.h,depths[i]) : 0;
             if (sw>=site.w || (stair && sh<8)) continue;
+            if (stair && site.h-sh<2.5) sh=site.h;
             Rect stairs={right(site)-sw,site.y,sw,sh};
-            FloorLayout outside={},sleep={};
+            FloorLayout outside={},sleep={},top={};
             if (outdoors && !outdoorFloor(outside,site,stairs,options.ground)) continue;
-            FloorLayout living=homeFloor(site,stairs,options,options.bedrooms-upstairs,false);
+            FloorLayout living=homeFloor(site,stairs,livingOptions,options.bedrooms-upstairs,false);
             if (!living.count) continue;
-            if (upstairs) {
-                sleep=homeFloor(site,stairs,options,upstairs,true);
+            if (upper) {
+                sleep=homeFloor(site,stairs,upperOptions,upstairs-topBedrooms,true);
                 if (!sleep.count) continue;
             }
-            double score=living.cost+sleep.cost+(upstairs ? 12 : 0)+(stair ? fabs(sw-7)*.5+fabs(sh-11)*.3 : 0);
+            if (topBedrooms) {
+                top=homeFloor(site,stairs,{},topBedrooms,true);
+                if (!top.count) continue;
+            }
+            double score=living.cost+sleep.cost+top.cost+(upper ? 12 : 0)+(stair ? fabs(sw-7)*.5+fabs(sh-11)*.3 : 0);
             if (found && score>=best) continue;
             Plan next={};
             next.metric=source.metric;next.plot=source.plot;next.nextId=1;
             next.mode=FitToLand;next.requirements=options;
-            next.floors=1+outdoors+(upstairs>0);
+            next.floors=1+outdoors+upper+extraFloor;
             snprintf(next.name,sizeof(next.name),"%s",source.name);
             int previous=0;
             if (outdoors && !addLayout(next,0,outside,stairs,previous)) continue;
             if (!addLayout(next,outdoors,living,stairs,previous)) continue;
-            if (upstairs && !addLayout(next,next.floors-1,sleep,stairs,previous)) continue;
+            if (upper && !addLayout(next,1+outdoors,sleep,stairs,previous)) continue;
+            if (extraFloor && !addLayout(next,next.floors-1,top,stairs,previous)) continue;
             best=score;result=next;found=true;
         }
         if (found && best<12) break;
@@ -239,4 +263,16 @@ bool designHome(const Plan &source, HomeOptions options, Plan &result) {
     }
     if (found) for (int i=0;i<result.floors;++i) orientFurniture(result,i);
     return found;
+}
+
+bool designHome(const Plan &source, HomeOptions options, Plan &result) {
+    if (options.bedrooms<0 || options.bedrooms>4) return false;
+    int additionalFloors=options.bedrooms>=2 ? 1 : 0;
+    for (int extra=0;extra<=additionalFloors;++extra) {
+        if (tryHome(source,options,result,false,false,extra)) return true;
+        if (options.office && tryHome(source,options,result,true,false,extra)) return true;
+        if (options.balcony && tryHome(source,options,result,false,true,extra)) return true;
+        if (options.office && options.balcony && tryHome(source,options,result,true,true,extra)) return true;
+    }
+    return false;
 }

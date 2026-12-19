@@ -749,7 +749,7 @@ static void houseIdeas(double width, double height, double panel, double left) {
         if (active || contains(tab,app.mouse)) fill(tab,active ? mint : 0xf3f6f3,10);
         icon(FloorIcon,tab.x+23,midY(tab),active ? pine : muted,19);
         char name[32];
-        snprintf(name,sizeof(name),"%s floor",levelName(i));
+        snprintf(name,sizeof(name),slot<145 ? "%s" : "%s floor",levelName(i));
         label(name,tab.x+40,midY(tab),14,active ? pine : muted,true,0,tab.w-45);
         target(tab,PreviewFloor,i);
     }

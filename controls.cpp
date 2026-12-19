@@ -455,6 +455,12 @@ static void suggest(Action action, int value) {
     if (action==GroundChoice || action==StartHome) app.ideaLevel=0;
     else if (action==BedroomChoice && o.bedrooms) app.ideaLevel=proposedHome.floors-1;
     else if (action!=FlipHome) app.ideaLevel=o.ground!=LivingRooms;
+    if (action==ToggleExtra) {
+        for (int i=0;i<proposedHome.count;++i) {
+            const Space &s=proposedHome.spaces[i];
+            if (s.kind==value) {app.ideaLevel=s.floor;break;}
+        }
+    }
     if (app.ideaLevel>=proposedHome.floors) app.ideaLevel=0;
 }
 
