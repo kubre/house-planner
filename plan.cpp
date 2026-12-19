@@ -25,7 +25,7 @@ double squareUnit(const Plan &plan) { double scale = unit(plan); return scale * 
 
 bool samePlan(const Plan &a,const Plan &b,bool compareRequirements) {
     return a.floors==b.floors && a.metric==b.metric && a.mode==b.mode && a.nextId==b.nextId &&
-           a.appearance.finish==b.appearance.finish && a.appearance.pitched==b.appearance.pitched &&
+           a.appearance==b.appearance &&
            !memcmp(&a.plot,&b.plot,sizeof(Plot)) && !strcmp(a.name,b.name) &&
            (!compareRequirements || a.requirements==b.requirements) &&
            a.spaces==b.spaces && a.links==b.links;
@@ -617,7 +617,7 @@ int addRoofTerrace(Plan &plan) {
     PlanReview review;
     inspectPlan(next,review);
     for (int i=0;i<review.count;++i) if (review.concerns[i].floor==floor) return 0;
-    next.appearance.pitched=false;
+    next.appearance.roof=FlatRoof;
     next.mode=Manual;
     plan=next;
     return plan.spaces[largest].id;

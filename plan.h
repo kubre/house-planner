@@ -190,12 +190,21 @@ inline bool operator==(Link a,Link b) {
 
 enum GroundUse { GardenAndParking, ParkingOnly, GardenOnly, LivingRooms };
 enum ArrangementMode { Manual, FitToLand, KeepPositions };
-enum Finish { Ivory, Clay, Slate, finishCount };
+enum Finish { Ivory, Clay, Slate, Sandstone, Laurel, Charcoal, finishCount };
+enum Cladding { WoodCladding, SmoothPlaster, FiredBrick, LimestoneCladding, claddingCount };
+enum RoofForm { FlatRoof, GableRoof, HipRoof, SingleSlope, roofFormCount };
+enum RoofCover { MatchingRoof, ZincRoof, TileRoof, CopperRoof, roofCoverCount };
 
 struct Appearance {
     Finish finish;
-    bool pitched;
+    RoofForm roof;
+    Cladding cladding=WoodCladding;
+    RoofCover cover=MatchingRoof;
 };
+
+inline bool operator==(Appearance a,Appearance b) {
+    return a.finish==b.finish && a.roof==b.roof && a.cladding==b.cladding && a.cover==b.cover;
+}
 
 struct HomeOptions {
     GroundUse ground;

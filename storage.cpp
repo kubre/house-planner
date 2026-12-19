@@ -20,13 +20,14 @@ bool savePlan(const char *file, const Plan &plan) {
 
 bool writePlan(FILE *out, const Plan &plan) {
     const Plot &p = plan.plot;
-    fprintf(out,"HousePlanner 13\n%s\n",plan.name);
+    fprintf(out,"HousePlanner 14\n%s\n",plan.name);
     fprintf(out,"%.17g %.17g %.17g %.17g %.17g %.17g %d %.17g %.17g %d\n",
         p.area,p.width,p.front,p.back,p.left,p.right,(int)p.shape,p.cutWidth,p.cutDepth,p.corner);
     fprintf(out,"%d %d %d %d %d\n",plan.metric,plan.floors,plan.nextId,plan.spaces.count,plan.links.count);
     HomeOptions o=plan.requirements;
     fprintf(out,"%d %d %d %d %d %d %d %d\n",(int)plan.mode,(int)o.ground,o.bedrooms,o.dining,o.office,o.balcony,o.mirrored,o.variant);
-    fprintf(out,"%d %d %d\n",(int)plan.appearance.finish,plan.appearance.pitched,o.floorCount);
+    const Appearance &style=plan.appearance;
+    fprintf(out,"%d %d %d %d %d\n",style.finish,style.roof,o.floorCount,style.cladding,style.cover);
     fprintf(out,"%d %d %d %d %d\n",p.sides[0],p.sides[1],p.sides[2],p.sides[3],p.mainRoad);
     for (int i=0;i<plan.spaces.count;++i) {
         const Space &s = plan.spaces[i];
@@ -64,7 +65,7 @@ bool writePlan(FILE *out, const Plan &plan) {
 bool readPlan(FILE *in, Plan &plan) {
     plan={};
     int version;
-    if (fscanf(in," HousePlanner %d\n",&version)!=1 || version<1 || version>13) return false;
+    if (fscanf(in," HousePlanner %d\n",&version)!=1 || version<1 || version>14) return false;
     if (!fgets(plan.name,sizeof(plan.name),in)) return false;
     plan.name[strcspn(plan.name,"\r\n")]=0;
     Plot p = {};
@@ -91,14 +92,21 @@ bool readPlan(FILE *in, Plan &plan) {
             if (fscanf(in,"%d",&variant)!=1 || variant<0 || variant>=layoutCount) return false;
         }
         if (version>=5) {
-            int finish,pitched;
-            if (fscanf(in,"%d %d",&finish,&pitched)!=2 || finish<0 || finish>=finishCount ||
-                (pitched!=0 && pitched!=1)) return false;
-            plan.appearance={(Finish)finish,bool(pitched)};
+            int finish,roof;
+            if (fscanf(in,"%d %d",&finish,&roof)!=2 || finish<0 || finish>=(version<14 ? 3 : finishCount) ||
+                roof<0 || roof>=(version<14 ? 2 : roofFormCount)) return false;
+            plan.appearance={(Finish)finish,(RoofForm)roof};
         }
         if (version>=6) {
             int &levels=plan.requirements.floorCount;
             if (fscanf(in,"%d",&levels)!=1 || levels<0 || levels>4) return false;
+        }
+        if (version>=14) {
+            int cladding,cover;
+            if (fscanf(in,"%d %d",&cladding,&cover)!=2 || cladding<0 || cladding>=claddingCount ||
+                cover<0 || cover>=roofCoverCount) return false;
+            plan.appearance.cladding=(Cladding)cladding;
+            plan.appearance.cover=(RoofCover)cover;
         }
         if (version>=7) {
             for (Surrounding &edge:plan.plot.sides) {

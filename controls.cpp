@@ -174,7 +174,7 @@ static bool readTrial(FILE *file, Plan &plan) {
         int finish,pitched;
         if (fscanf(file," Finish %d %d",&finish,&pitched)==2) {
             if (finish<0 || finish>=finishCount) return false;
-            plan.appearance={(Finish)finish,bool(pitched)};
+            plan.appearance={(Finish)finish,pitched ? GableRoof : FlatRoof};
         }
         snprintf(plan.name,sizeof(plan.name),"%s",app.plan.name);
     } else if (strcmp(state,"edited") || !readPlan(file,plan)) return false;
@@ -1951,12 +1951,15 @@ void execute(Action action, int value) {
         return;
     }
     if (app.model) {
-        if (action==ChooseFinish || action==ChooseRoof) {
+        if (action==ChooseFinish || action==ChooseRoof || action==ChooseCladding || action==ChooseRoofCover) {
             Plan &shown=app.menu==HouseIdeas ? proposedHome : plan;
             Appearance next=shown.appearance;
-            if (action==ChooseRoof) next.pitched=value!=0;
-            else if (value>=0 && value<finishCount) next.finish=(Finish)value;
-            if (next.finish==shown.appearance.finish && next.pitched==shown.appearance.pitched) return;
+            if (value<0) return;
+            if (action==ChooseRoof && value<roofFormCount) next.roof=(RoofForm)value;
+            if (action==ChooseFinish && value<finishCount) next.finish=(Finish)value;
+            if (action==ChooseCladding && value<claddingCount) next.cladding=(Cladding)value;
+            if (action==ChooseRoofCover && value<roofCoverCount) next.cover=(RoofCover)value;
+            if (next==shown.appearance) return;
             if (app.menu==HouseIdeas) {
                 remember(drafts,shown);
                 shown.appearance=next;

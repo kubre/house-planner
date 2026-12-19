@@ -128,6 +128,29 @@ static int variation(unsigned finish,Position pos) {
         if (edge<.006f) return finish==BrickSurface ? 26 : 64;
         return (int)(hashPoint((int)column,(int)row)&15)-7+(int)(clamp(1-edge*51)*18);
     }
+    if (finish==AshlarSurface) {
+        float row=floorf(pos.z*.91f);
+        float u=(pos.x+pos.y)*.39f+row*.43f;
+        float band=fabsf(pos.z*.91f-row-.5f),joint=fabsf(u-floorf(u)-.5f);
+        if (joint>.493f || band>.484f) return -22;
+        int grain=(int)(hashPoint((int)(u*98),(int)(pos.z*52))&15)-8;
+        return grain+(int)(hashPoint((int)row,(int)floorf(u))&31)-16;
+    }
+    if (finish==TileRoofAlongX || finish==TileRoofAlongY) {
+        float row=pos.z*3.12f;
+        float u=(finish==TileRoofAlongX ? pos.x : pos.y)*1.65f;
+        float v=row-floorf(row);
+        int clay=(int)(hashPoint((int)floorf(u),(int)floorf(row))&15)-7;
+        float roll=fabsf(u-floorf(u)-.5f);
+        return clay+(int)(roll*32)-8+(v<.087f ? -28 : v>.88f ? 7 : 0);
+    }
+    if (finish==ZincRoofAlongX || finish==ZincRoofAlongY) {
+        float u=(finish==ZincRoofAlongX ? pos.x : pos.y)*.735f;
+        float seam=u-floorf(u);
+        if (seam<.035f) return 36;
+        if (seam<.085f) return -21;
+        return (int)(hashPoint((int)floorf(u),0)&7)-3;
+    }
     if (finish==MirrorSurface) {
         float strip=(pos.x+pos.y)*1.2f-pos.z*.53f;
         float streak=strip-floorf(strip*.25f)*4;

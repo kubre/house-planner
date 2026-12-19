@@ -746,40 +746,86 @@ static void miniature(const Plan &plan, Rect frame, int level=-1) {
     }
 }
 
+static void finishSwatches(Rect row,Appearance style,bool roof) {
+    const char *walls[]={"Ivory","Clay","Slate","Sand","Laurel","Charcoal"};
+    const char *covers[]={"Match walls","Zinc","Clay tiles","Copper"};
+    int count=roof ? int(roofCoverCount) : int(finishCount);
+    double step=row.w/count;
+    for (int i=0;i<count;++i) {
+        Rect r={row.x+i*step,row.y,step,row.h};
+        Color c=roof ? i ? coverColors[i] : roofColors[style.finish] : wallColors[i];
+        bool active=roof ? style.cover==i : style.finish==i;
+        if (active || contains(r,app.mouse)) fill(inset(r,1),active ? mint : canvas,4);
+        double radius=fmin(11,step*.31);
+        circle(midX(r),midY(r),radius,c);
+        ring(midX(r),midY(r),radius,0x98a4a0,.8);
+        if (active) ring(midX(r),midY(r),radius+2.4,pine,1.6);
+        target(r,roof ? ChooseRoofCover : ChooseFinish,i,roof ? covers[i] : walls[i]);
+    }
+}
+
+static void materialButtons(Rect row,Appearance style,bool roof) {
+    const char *panels[]={"Timber","Plain","Brick","Stone"};
+    const char *forms[]={"Flat","Gable","Hip","Shed"};
+    Color colours[]={0xb17d53,wallColors[style.finish],0xb9664b,0xc6b9a6};
+    double step=(row.w+4)*.25;
+    for (int i=0;i<4;++i) {
+        Rect r={row.x+i*step,row.y,step-4,row.h};
+        bool active=roof ? style.roof==i : style.cladding==i;
+        button(r,roof ? ChooseRoof : ChooseCladding,i,NoIcon,nullptr,active,false,true);
+        bool tall=r.h>=40;
+        double x=tall ? midX(r) : r.x+14,y=tall ? r.y+12 : midY(r);
+        Color c=active ? pine : muted;
+        if (roof) {
+            line(x-8,y+6,x-8,y,c,1.4);
+            line(x+8,y+6,x+8,y-(i==SingleSlope ? 5 : 0),c,1.4);
+            if (i==GableRoof || i==HipRoof) {
+                double ridge=i==HipRoof ? 4 : 0;
+                line(x-10,y,x-ridge,y-5,c,1.9);
+                line(x-ridge,y-5,x+ridge,y-5,c,1.9);
+                line(x+ridge,y-5,x+10,y,c,1.9);
+                if (ridge) line(x-9,y,x+9,y,c,1.2);
+            } else line(x-10,y,x+10,y-(i==SingleSlope ? 6 : 0),c,1.9);
+        } else {
+            Rect swatch={x-9,y-6,18,12};
+            fill(swatch,colours[i],1);
+            if (i==WoodCladding)
+                for (int j=-6;j<=6;j+=3) line(x+j,y-6,x+j,y+6,0x764629,.8);
+            if (i==FiredBrick || i==LimestoneCladding) {
+                for (int j=-2;j<=2;j+=4) line(x-9,y+j,x+9,y+j,paper,.8);
+                for (int j=-6;j<=6;j+=6) line(x+j,y-2,x+j,y+2,paper,.7);
+                for (int j=-3;j<=3;j+=6) line(x+j,y+2,x+j,y+6,paper,.7);
+            }
+            border(swatch,muted,.7,1,.6);
+        }
+        label(roof ? forms[i] : panels[i],tall ? x : x+13,tall ? bottom(r)-10 : y,12,
+              active ? pine : ink,true,tall ? .5 : 0,r.w-(tall ? 4 : 28));
+    }
+}
+
+void exteriorChoices(Rect panel,Appearance style) {
+    double step=panel.h/4;
+    double x=panel.x,y=panel.y,w=panel.w;
+    finishSwatches({x,y,w,step},style,false);
+    materialButtons({x,y+step+1,w,step-3},style,false);
+    materialButtons({x,y+step*2+2,w,step-3},style,true);
+    finishSwatches({x,y+step*3+1,w,step-1},style,true);
+}
+
 static void exteriorControls(const Plan &plan) {
-    double width=fmin(569,app.view.canvas.w-32);
-    Rect bar={midX(app.view.canvas)-width/2,89,width,54};
-    card(bar,14);
-    double x=bar.x+11,y=midY(bar),slot=(width-131)/5;
-    label("Walls",x+4,y,13,muted,true);
-    x+=48;
-    const char *names[]={"Ivory","Clay","Slate"};
-    for (int i=0;i<finishCount;++i) {
-        Rect item={x,y-20,slot-4,40};
-        bool active=plan.appearance.finish==i;
-        if (active || contains(item,app.mouse)) fill(item,active ? mint : canvas,3);
-        circle(x+17,y,9,wallColors[i]);
-        ring(x+17,y,9,active ? pine : 0x9da9a0,active ? 1.7 : 1);
-        label(names[i],x+31,y,13,active ? pine : ink,true,0,slot-36);
-        target(item,ChooseFinish,i);
-        x+=slot;
-    }
-    line(x+5,y-15,x+5,y+15,edge);
-    label("Roof",x+17,y,13,muted,true);
-    x+=60;
-    for (int i=0;i<2;++i) {
-        Rect item={x,y-20,slot+(i ? 14 : -8),40};
-        bool active=plan.appearance.pitched==bool(i);
-        if (active || contains(item,app.mouse)) fill(item,active ? mint : canvas,3);
-        Color c=active ? pine : ink;
-        line(x+9,y+4,x+9,y-2,c,1.6);
-        line(x+23,y+4,x+23,y-2,c,1.6);
-        line(x+7,y-2,x+16,y-(i ? 7 : 2),c,2);
-        line(x+16,y-(i ? 7 : 2),x+25,y-2,c,2);
-        label(i ? "Pitched" : "Flat",x+30,y,13,c,true,0,item.w-34);
-        target(item,ChooseRoof,i);
-        x+=item.w+3;
-    }
+    double w=fmin(648,app.view.canvas.w-20);
+    Rect bar={midX(app.view.canvas)-w*.5,89,w,87};
+    card(bar,6);
+    double x=bar.x+14,y=bar.y+6;
+    double swatches=(w-340)*.75;
+    double rightX=x+swatches+68;
+    label("Walls",x,y+17,13,muted,true);
+    label("Roof",x,y+57,13,muted,true);
+    finishSwatches({x+43,y,swatches,35},plan.appearance,false);
+    finishSwatches({x+43,y+40,swatches,35},plan.appearance,true);
+    line(rightX-12,y,rightX-12,y+75,edge);
+    materialButtons({rightX,y,right(bar)-rightX-10,35},plan.appearance,false);
+    materialButtons({rightX,y+40,right(bar)-rightX-10,35},plan.appearance,true);
 }
 
 void lightButton(Rect area) {

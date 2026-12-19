@@ -16,7 +16,7 @@ enum Action {
     AddHere, ToggleDoor, JoinRooms, SplitRoom, ChangeDivision, CloseSelection, Dismiss, FitToPlot,
     FollowLink, AddStairs, StartHome, ChooseLayout,
     CheckPlan, ReviewConcern, ApplyRepair, ReviewFloor, EditRoom,
-    ComparePlan, CompareFloor, ShowExterior, ChooseFinish, ChooseRoof,
+    ComparePlan, CompareFloor, ShowExterior, ChooseFinish, ChooseRoof, ChooseCladding, ChooseRoofCover,
     SelectEdge, AdjustEdge, LeaveSpace, SetEdgeGap, ChooseRoomType, EditTrialLand,
     FloorOptions, SetFloorCount, PreviewExterior, MoreSpaces, PositionStairs, ToggleSizes, SelectStairs,
     EnterWalk, ExitWalk, VisitFloor, WalkControl, WalkMap, TakeStairs, WalkStart,
@@ -219,6 +219,7 @@ void button(Rect r, Action action, int value, Icon glyph, const char *title,
             bool active=false, bool solid=false, bool framed=false, const char *tip=nullptr);
 void commandBar(double width, const char *mode);
 void lightButton(Rect area);
+void exteriorChoices(Rect panel,Appearance style);
 void commandButton(Rect r, Action action, Icon glyph, const char *title, bool active=false, bool primary=false, const char *tip=nullptr);
 void render(int width, int height);
 void drawPlan();

@@ -573,55 +573,84 @@ static void drawLevel(const Plan &plan, int level, double z, int focus=0) {
     scene.space=0;
 }
 
-static void roofSection(Rect r, double peak, double slope, Finish finish) {
-    double y=r.y,end=bottom(r);
-    if (end-y<epsilon) return;
-    double z=.12+(peak-fabs(peak-y))*slope;
-    double top=.12+(peak-fabs(peak-end))*slope;
-    double rise=(top-z)/(end-y);
-    Color roof=roofColors[finish];
-    Color wall=wallColors[finish];
-    double x=r.x,last=right(r);
-    for (int side=0;side<2;++side) {
-        double a=side ? last : x,b=side ? end : y,h=side ? top : z;
-        double normal=side ? 1 : -1;
-        face(projected(a,y,0),projected(a,end,0),projected(a,end,top),projected(a,y,z),
-             shade(wall,illumination(normal,0,0)));
-        face(projected(x,b,0),projected(last,b,0),projected(last,b,h),projected(x,b,h),
-             shade(wall,illumination(0,normal,0)));
+static int roofPolygon(Point *points,Rect area,double width,double depth,RoofForm form) {
+    double end=form==SingleSlope ? bottom(area) : fmin(bottom(area),depth*.5);
+    if (end<=area.y+epsilon) return 0;
+    points[0]={area.x,area.y};points[1]={right(area),area.y};
+    points[2]={right(area),end};points[3]={area.x,end};
+    if (form!=HipRoof) return 4;
+    Point first[8];
+    int count=4;
+    for (int edge=0;edge<2 && count;++edge) {
+        Point *from=edge ? first : points,*out=edge ? points : first;
+        auto margin=[&](Point p) {return (edge ? width-p.x : p.x)-p.y;};
+        Point a=from[count-1];
+        double previous=margin(a);
+        int n=0;
+        for (int i=0;i<count;++i) {
+            Point b=from[i];
+            double current=margin(b);
+            if ((previous<0)!=(current<0)) {
+                double t=previous/(previous-current);
+                out[n++]={a.x+t*(b.x-a.x),a.y+t*(b.y-a.y)};
+            }
+            if (current>=0) out[n++]=b;
+            previous=current;a=b;
+        }
+        count=n;
     }
-    x-=.48;last+=.48;
-    if (y<peak) {y-=.48;z-=.48*rise;}
-    if (end>peak) {end+=.48;top+=.48*rise;}
-    Color trim=shade(roof,.65);
-    for (int side=0;side<2;++side) {
-        double a=side ? last : x,b=side ? end : y,h=side ? top : z;
-        face(projected(a,y,z),projected(a,end,top),projected(a,end,top+.19),projected(a,y,z+.19),trim);
-        face(projected(x,b,h),projected(last,b,h),projected(last,b,h+.19),projected(x,b,h+.19),trim);
-    }
-    double normal=1/hypot(1,rise);
-    Color panel=shade(roof,illumination(0,-rise*normal,normal));
-    face(projected(x,y,z+.19),projected(last,y,z+.19),projected(last,end,top+.19),projected(x,end,top+.19),panel);
-    double gap=fmax(1.35,6/scene.scale);
-    for (double a=ceil(x/gap)*gap;a<last;a+=gap) {
-        double b=fmin(last,a+.054);
-        face(projected(a,y,z+.205),projected(b,y,z+.26),projected(b,end,top+.26),
-             projected(a,end,top+.205),shade(panel,1.28));
-        face(projected(b,y,z+.26),projected(b+.06,y,z+.19),projected(b+.06,end,top+.19),
-             projected(b,end,top+.26),shade(panel,.72));
-    }
-    if (fabs(end-peak)<epsilon) block(x,peak-.11,top+.19,last-x,.22,.1,shade(roof,1.2));
+    return count;
 }
 
-static void drawRoof(Rect frame, Rect room, int level, Finish finish, double height) {
-    bool turn=frame.w<frame.h;
-    modelOrigin(frame,turn,storeyHeight*(level+1)+.2);
-    Rect local=turn ? Rect{room.y-frame.y,right(frame)-right(room),room.h,room.w} :
-                      Rect{room.x-frame.x,room.y-frame.y,room.w,room.h};
-    double peak=fmin(frame.w,frame.h)*.5;
-    double edge=bottom(local);
-    if (local.y<peak) roofSection({local.x,local.y,local.w,fmin(edge,peak)-local.y},peak,height/peak,finish);
-    if (edge>peak) roofSection({local.x,fmax(local.y,peak),local.w,edge-fmax(local.y,peak)},peak,height/peak,finish);
+static void roofSection(Rect room,double width,double depth,double slope,Appearance style,bool turn) {
+    Color roof=roofColor(style),wall=wallColors[style.finish];
+    constexpr double overhang=.62;
+    auto rise=[&](Point p) {return .09+(p.y+overhang)*slope;};
+    for (int fascia=0;fascia<2;++fascia) {
+        Point points[8];
+        int n=roofPolygon(points,fascia ? inset(room,-overhang) : room,width,depth,style.roof);
+        if (n<3) continue;
+        Vertex top[8];
+        for (int i=0;i<n;++i) {
+            Point a=points[i],b=points[(i+1)%n];
+            double dx=b.x-a.x,dy=b.y-a.y;
+            double h=rise(a),k=rise(b);
+            top[i]=projected(a.x,a.y,h+.2);
+            double length=hypot(dx,dy);
+            if (length<epsilon) continue;
+            bool hip=fabs(dx)>epsilon && fabs(dy)>epsilon;
+            bool ridge=style.roof!=SingleSlope && fabs(dy)<epsilon && fabs(a.y-depth*.5)<epsilon;
+            if (hip || ridge) {
+                if (fascia) rod(a.x,a.y,h+.225,b.x,b.y,k+.225,.091,shade(roof,1.08));
+                continue;
+            }
+            Color paint=shade(fascia ? roof : wall,illumination(dy/length,-dx/length,0));
+            face(projected(a.x,a.y,fascia ? h : 0),projected(b.x,b.y,fascia ? k : 0),
+                 projected(b.x,b.y,k+(fascia ? .2 : 0)),projected(a.x,a.y,h+(fascia ? .2 : 0)),paint);
+        }
+        if (!fascia) continue;
+        double normal=1/hypot(1,slope);
+        Color panel=shade(roof,illumination(0,-slope*normal,normal));
+        bool tiles=style.cover==TileRoof || (style.cover==MatchingRoof && (style.finish==Clay || style.finish==Sandstone));
+        surfaceFinish(tiles ? (turn ? TileRoofAlongY : TileRoofAlongX) : (turn ? ZincRoofAlongY : ZincRoofAlongX));
+        for (int i=1;i<n-1;++i) triangle(top[0],top[i],top[i+1],panel);
+        surfaceFinish(PlainSurface);
+    }
+}
+
+static void drawRoof(Rect frame,Rect room,int level,Appearance style,double height,Side road) {
+    int count=style.roof==SingleSlope ? 1 : style.roof==GableRoof ? 2 : 4;
+    int start=style.roof==SingleSlope ? (road+2)%4 : frame.w<frame.h ? 1 : 0;
+    for (int i=0;i<count;++i) {
+        int turn=(start+i*(count==2 ? 2 : 1))%4;
+        double w=turn%2 ? frame.h : frame.w,d=turn%2 ? frame.w : frame.h;
+        double span=style.roof==SingleSlope ? d : fmin(w,d)*.5;
+        Point p=localPoint(frame,{midX(room),midY(room)},turn);
+        double width=turn%2 ? room.h : room.w,depth=turn%2 ? room.w : room.h;
+        Rect r={p.x-width*.5,p.y-depth*.5,width,depth};
+        modelOrigin(frame,turn,storeyHeight*(level+1)+.2);
+        roofSection(r,w,d,height/span,style,turn%2);
+    }
 }
 
 static void drawExterior(const Plan &plan, int highest, Rect roof, double roofHeight) {
@@ -646,7 +675,7 @@ static void drawExterior(const Plan &plan, int highest, Rect roof, double roofHe
             surface(0,0,.02,r.w,r.h,0,.2);
         }
         exteriorRoom(plan,s,highest,s.id==entry ? &door : nullptr);
-        if (roofHeight && s.floor==highest && enclosed(s.kind)) drawRoof(roof,s.bounds,s.floor,plan.appearance.finish,roofHeight);
+        if (roofHeight && s.floor==highest && enclosed(s.kind)) drawRoof(roof,s.bounds,s.floor,plan.appearance,roofHeight,plan.plot.mainRoad);
     }
     scene.space=0;
 }
@@ -690,7 +719,7 @@ void releaseModel() {
 const Plan &houseExample(HomeOptions options) {
     const Plan &source=app.plan;
     if (memcmp(&example.plot,&source.plot,sizeof(Plot)) || !(example.requirements==options) ||
-        example.appearance.finish!=source.appearance.finish || example.appearance.pitched!=source.appearance.pitched) {
+        !(example.appearance==source.appearance)) {
         if (exampleImage) cairo_surface_destroy(exampleImage);
         exampleImage=nullptr;
         if (!designHome(source,options,example)) {
@@ -800,7 +829,7 @@ bool drawModel(const Plan &plan, int level, ModelView mode, bool miniature) {
             const Space &s=plan.spaces[i];
             if (s.floor<highest) continue;
             if (s.floor>highest) {highest=s.floor;roof={};}
-            if (!plan.appearance.pitched || !enclosed(s.kind)) continue;
+            if (plan.appearance.roof==FlatRoof || !enclosed(s.kind)) continue;
             Rect r=s.bounds;
             if (!roof.w) roof=r;
             else {
@@ -815,7 +844,7 @@ bool drawModel(const Plan &plan, int level, ModelView mode, bool miniature) {
     double vertical=(recession+4)*scene.rise+(stack+(exterior ? 13+roofHeight : 8))*scene.run;
     bool touch=app.touch && !app.exporting;
     scene.scale=miniature ? fmin((view.w-16)/(span+3),(view.h-18)/vertical) :
-                            fmin((view.w-(touch ? 24 : 86))*sx/(span+5),(view.h-(touch ? 32 : 177))*sy/vertical)*app.modelZoom;
+                            fmin((view.w-(touch ? 24 : 86))*sx/(span+5),(view.h-(touch ? 32 : exterior && !app.exporting ? 221 : 177))*sy/vertical)*app.modelZoom;
     if (focus) {
         double height=(recession+1)*scene.rise+8*scene.run;
         scene.scale=fmin((view.w-24)*sx/(span+1),(view.h-24)*sy/height)*app.modelZoom;
@@ -835,6 +864,7 @@ bool drawModel(const Plan &plan, int level, ModelView mode, bool miniature) {
     scene.centerZ=(stack+roofHeight)*.5+(exterior ? 5 : focus ? 4.03 : visible ? 2.25 : 1.4);
     scene.offsetX=width*.5+(miniature ? 0 : app.modelOffset.x*sx);
     scene.offsetY=height*.5+(miniature ? 0 : app.modelOffset.y*sy);
+    if (exterior && !touch && !miniature && !app.exporting) scene.offsetY+=27*sy;
     cairo_save(pen);clip(view);
     if (!miniature) {
         cairo_pattern_t *background=cairo_pattern_create_linear(view.x,view.y,view.x,bottom(view));

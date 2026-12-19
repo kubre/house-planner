@@ -4,9 +4,19 @@ static constexpr Color slate=0x596865;
 static constexpr Color frame=0x33484a;
 static constexpr Color wood=0xb27a51;
 
-static void frontDoor(double x, double width) {
+static void porchLamp(double x,double z) {
+    block(x-.13,-.245,z,.26,.26,1.02,frame,.018);
+    surfaceFinish(LightSurface);
+    block(x-.102,-.268,z+.16,.204,.12,.7,0xffe7bf,.035);
+    surfaceFinish(PlainSurface);
+    for (int i=0;i<2;++i) block(x-.147,-.289,z+i*.88,.294,.25,.14,frame);
+}
+
+static void frontDoor(double x,double width) {
     block(x-.13,-.23,.04,width+.26,.26,7.58,frame);
+    surfaceFinish(TimberSurface);
     block(x,-.26,.12,width,.1,7.29,wood);
+    surfaceFinish(PlainSurface);
     for (int i=1;i<9;++i) block(x,-.275,i*.795,width,.04,.035,0x8b5f44);
     block(x+width-.35,-.38,2.83,.09,.11,1.82,0xe6d6b2);
     block(x-.32,-.58,.015,width+.64,.6,.11,0xd6cfbd);
@@ -56,7 +66,8 @@ static void flowerBox(double x, double width, double z) {
     }
 }
 
-static void outsideWall(Kind kind,double start,double end,const RoomWall &wall,bool roof,bool front,Color plaster) {
+static void outsideWall(Kind kind,double start,double end,const RoomWall &wall,bool roof,bool front,Appearance style) {
+    Color plaster=wallColors[style.finish];
     double length=end-start;
     if (length<.12) return;
     if (deck(kind)) {
@@ -72,22 +83,33 @@ static void outsideWall(Kind kind,double start,double end,const RoomWall &wall,b
         block(start,.04,3.39,length,.26,.12,wood,.045);
         return;
     }
+    if (front && (style.cladding==FiredBrick || style.cladding==LimestoneCladding)) {
+        bool brick=style.cladding==FiredBrick;
+        surfaceFinish(brick ? BrickSurface : AshlarSurface);
+        block(start,-.069,.36,length,.088,9.07,brick ? 0xbc7256 : 0xc5b9a6);
+        surfaceFinish(PlainSurface);
+    }
     block(start,-.075,0,length,.12,.36,slate);
     block(start,-.21,9.43,length,.27,.15,0x847665);
     block(start,-.28,9.58,length,.36,.42,plaster);
     if (roof) {
         block(start,-.15,10,length,.46,.79,plaster);
-        block(start,-.22,10.78,length,.59,.115,slate);
+        block(start,-.22,10.78,length,.59,.115,roofColor(style));
     }
     for (int i=0;i<wall.doors.count;++i) {
         DoorSpan door=wall.doors[i];
-        if (door.start>=start-epsilon && door.end<=end+epsilon) frontDoor(door.start,door.end-door.start);
+        if (door.start<start-epsilon || door.end>end+epsilon) continue;
+        frontDoor(door.start,door.end-door.start);
+        double lamp=door.end+.65;
+        if (lamp>end-.19) lamp=door.start-.65;
+        if (lamp>start+.19 && lamp<end-.19 && (!wall.window.width || lamp<wall.window.start-.47 ||
+            lamp>wall.window.start+wall.window.width+.47)) porchLamp(lamp,5.7);
     }
     const WindowOpening &window=wall.window;
     if (!window.width || window.start<start || window.start+window.width>end) return;
     double x=window.start,width=window.width,sill=window.sill;
     bool small=sill>5;
-    if (front && !small && width>3) {
+    if (front && !small && width>3 && style.cladding==WoodCladding) {
         surfaceFinish(TimberSurface);
         block(x-.39,-.082,.36,width+.78,.12,9.08,wood);
         surfaceFinish(PlainSurface);
@@ -121,7 +143,6 @@ static void supports(const Plan &plan, const Space &room) {
 
 static void outsideEdges(const Plan &plan,const Space &room,double z,int highest,const Opening *entry) {
     Rect r=room.bounds;
-    Color plaster=wallColors[plan.appearance.finish];
     RoomWall walls[4];
     roomWalls(plan,room,entry,walls,false);
     for (int side=0;side<4;++side) {
@@ -129,8 +150,8 @@ static void outsideEdges(const Plan &plan,const Space &room,double z,int highest
         const RoomWall &wall=walls[side];
         for (int i=0;i<wall.exposed.count;++i) {
             Span span=wall.exposed[i];
-            outsideWall(room.kind,span.start,span.end,wall,room.floor==highest && !plan.appearance.pitched,
-                        side==plan.plot.mainRoad,plaster);
+            outsideWall(room.kind,span.start,span.end,wall,room.floor==highest && plan.appearance.roof==FlatRoof,
+                        side==plan.plot.mainRoad || plan.plot.sides[side]==Road,plan.appearance);
         }
     }
 }
@@ -149,6 +170,13 @@ void exteriorRoom(const Plan &plan,const Space &room,int highest,const Opening *
         Color wall=room.kind==Stairs || room.kind==Passage ? slate : plaster;
         block(0,0,-.2,r.w,r.h,10.2,wall);
         block(-.08,-.08,9.58,r.w+.16,r.h+.16,.42,0xe7e3d6);
+        const Appearance &style=plan.appearance;
+        if (style.roof==FlatRoof && room.floor==highest && style.cover!=MatchingRoof) {
+            Color roof=roofColor(style);
+            surfaceFinish(StoneSurface);
+            block(0,0,10,r.w,r.h,.022,roof);
+            surfaceFinish(PlainSurface);
+        }
     }
     outsideEdges(plan,room,z,highest,entry);
 }

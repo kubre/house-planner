@@ -5,7 +5,7 @@
 
 enum SurfaceFinish : unsigned {
     PlainSurface, OakSurface, StoneSurface, ChipSurface, FabricSurface, TimberSurface,
-    LightSurface, GlassSurface, GrassSurface, MarbleSurface, BrickSurface, JadeSurface, ClaySurface, NavySurface, MirrorSurface
+    LightSurface, GlassSurface, GrassSurface, MarbleSurface, BrickSurface, JadeSurface, ClaySurface, NavySurface, MirrorSurface, AshlarSurface, TileRoofAlongX, TileRoofAlongY, ZincRoofAlongX, ZincRoofAlongY
 };
 void surfaceFinish(SurfaceFinish finish);
 void wallTiles(double x,double y,double z,double w,double h,const Decor &decor);
@@ -34,8 +34,12 @@ void drawStairLanding(StairRun run,bool guard);
 void stairNotes(char *out,int size,const StairRun &run,bool metric);
 constexpr double personHeight=68./12;
 constexpr double eyeHeight=personHeight-4.5/12;
-constexpr Color wallColors[finishCount]={0xfff8e9,0xe49a72,0x849aa2};
-constexpr Color roofColors[finishCount]={0x566b72,0x914b37,0x354b57};
+constexpr Color wallColors[finishCount]={0xfff8e9,0xe49a72,0x849aa2,0xd3bb97,0x8e9d83,0x494f56};
+constexpr Color roofColors[finishCount]={0x566b72,0x914b37,0x354b57,0x7e4a3e,0x465451,0x303640};
+constexpr Color coverColors[roofCoverCount]={0,0x384958,0xae5940,0x55877a};
+inline Color roofColor(Appearance style) {
+    return style.cover==MatchingRoof ? roofColors[style.finish] : coverColors[style.cover];
+}
 void modelOrigin(Rect bounds, int turn, double height);
 void terraceRail(const Plan &plan,const Space &room,double height);
 void exteriorRoom(const Plan &plan, const Space &room, int highest, const Opening *entry);

@@ -382,16 +382,8 @@ static void modelTools(Rect r) {
     tile(cell(row,2,3),ToggleLevels,0,"All floors",app.modelView==FloorStack,FloorIcon);
     y+=58;
     if (app.modelView==HouseExterior) {
-        const Appearance &style=design().appearance;
-        const char *names[]={"Ivory","Clay","Slate"};
-        for (int i=0;i<3;++i) {
-            Rect b=cell({r.x,y,r.w,47},i,3);
-            tile(b,ChooseFinish,i,names[i],style.finish==i);
-            circle(b.x+15,midY(b),8,wallColors[i]);ring(b.x+15,midY(b),8,muted,.9);
-        }
-        y+=54;
-        tile(cell({r.x,y,r.w,44},0,2),ChooseRoof,0,"Flat roof",!style.pitched);
-        tile(cell({r.x,y,r.w,44},1,2),ChooseRoof,1,"Pitched roof",style.pitched);
+        exteriorChoices({r.x,y-9,r.w,184},design().appearance);
+        return;
     } else {
         label("Drag to rotate. Pinch to zoom.",r.x,y+15,14,ink,true,0,r.w);
         label("Tap a room to edit it.",r.x,y+39,13,muted,false,0,r.w);
