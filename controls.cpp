@@ -575,6 +575,21 @@ void previewFloorEdit() {
     app.dirty=true;
 }
 
+static bool tryLayout(const Plan &site, HomeOptions options, Plan &result) {
+    if (site.floors) return designHome(site,options,result);
+    const Plan *previous=&app.plan;
+    for (int i=drafts.undo;i>0;--i) {
+        const Plan &plan=drafts.entries[(drafts.start+i-1)%historyLimit];
+        if (plan.floors) {previous=&plan;break;}
+    }
+    if (!previous->count || previous->mode!=Manual) return designHome(site,options,result);
+    if (!memcmp(&previous->plot,&site.plot,sizeof(Plot)) && keepGroundFloor(*previous,options,result)) return true;
+    Plan requested=*previous;
+    requested.plot=site.plot;
+    requested.appearance=site.appearance;
+    return designHome(requested,options,result);
+}
+
 static void suggestChanges() {
     int &count=app.alternativeCount;
     count=0;
@@ -582,43 +597,43 @@ static void suggestChanges() {
     if (o.floorCount) {
         HomeOptions automatic=o;
         automatic.floorCount=0;
-        if (designHome(proposedHome,automatic,layouts[count])) ++count;
+        if (tryLayout(proposedHome,automatic,layouts[count])) ++count;
     }
     Plan site=proposedHome;
     for (int step=1;step<=6 && !count;++step) {
         for (int side=-1;side<=1;side+=2) {
             Plot shape=proposedHome.plot;
             shape.width*=pow(1.14,side*step);
-            if (changePlot(site,shape) && designHome(site,o,layouts[0])) {++count;break;}
+            if (changePlot(site,shape) && tryLayout(site,o,layouts[0])) {++count;break;}
         }
     }
     HomeOptions trial=o;
     if (o.ground==GardenAndParking && count<layoutCount) {
         trial.ground=ParkingOnly;
-        if (designHome(proposedHome,trial,layouts[count])) ++count;
+        if (tryLayout(proposedHome,trial,layouts[count])) ++count;
         trial.ground=GardenOnly;
-        if (designHome(proposedHome,trial,layouts[count])) ++count;
+        if (tryLayout(proposedHome,trial,layouts[count])) ++count;
     }
     if (count<layoutCount && o.ground!=LivingRooms) {
         trial.ground=LivingRooms;
-        if (designHome(proposedHome,trial,layouts[count])) ++count;
+        if (tryLayout(proposedHome,trial,layouts[count])) ++count;
     }
     for (int i=0;i<3 && count<layoutCount;++i) {
         trial=o;
         bool &extra=i==0 ? trial.office : i==1 ? trial.balcony : trial.dining;
         if (!extra) continue;
         extra=false;
-        if (designHome(proposedHome,trial,layouts[count])) ++count;
+        if (tryLayout(proposedHome,trial,layouts[count])) ++count;
     }
     for (int beds=o.bedrooms-1;beds>=0 && count<layoutCount;--beds) {
         trial=o;
         trial.bedrooms=beds;
-        if (designHome(proposedHome,trial,layouts[count])) {++count;break;}
+        if (tryLayout(proposedHome,trial,layouts[count])) {++count;break;}
     }
     if (count==0) {
         trial={LivingRooms,1,false,false,false,false};
-        if (!designHome(proposedHome,trial,layouts[0])) trial.bedrooms=0;
-        if (trial.bedrooms || designHome(proposedHome,trial,layouts[0])) ++count;
+        if (!tryLayout(proposedHome,trial,layouts[0])) trial.bedrooms=0;
+        if (trial.bedrooms || tryLayout(proposedHome,trial,layouts[0])) ++count;
     }
 }
 
@@ -782,8 +797,8 @@ static void suggest(Action action, int value) {
             prepareLayouts();
             return;
         }
-        remember(drafts,proposedHome);
         if (action==ChooseLayout) {
+            remember(drafts,proposedHome);
             proposedHome=layouts[value];
             o=proposedHome.requirements;
             if (!app.ideaValid) {
@@ -815,7 +830,8 @@ static void suggest(Action action, int value) {
         app.ideaValid=proposedHome.floors>0;
     } else {
         bool preserve=site.mode==Manual && (action==HouseIdeas || action==BedroomChoice || action==ToggleExtra || action==SetFloorCount);
-        app.ideaValid=(preserve && keepGroundFloor(site,o,layouts[o.variant])) || designHome(site,o,layouts[o.variant]);
+        app.ideaValid=(preserve && keepGroundFloor(site,o,layouts[o.variant])) || tryLayout(site,o,layouts[o.variant]);
+        if (!starting) remember(drafts,proposedHome);
     }
     if (!app.ideaValid) {
         showUnfittedLand(site.plot,site.appearance);
@@ -879,7 +895,7 @@ static void changeTrialLand(Action action, int value) {
     remember(drafts,proposedHome);
     app.ideaZoom=1;app.ideaOffset={};
     if (!app.ideaValid || next.mode==FitToLand) {
-        if (!designHome(next,app.options,proposedHome)) {
+        if (!tryLayout(next,app.options,proposedHome)) {
             showUnfittedLand(p,next.appearance);
             return;
         }
@@ -911,22 +927,9 @@ static bool editWall(Plan &plan, Action action, Wall wall) {
 static int tryAddition(Plan &trial, Kind kind) {
     int floor=app.ideaLevel;
     app.sampleMovesRooms=false;
-    if (trial.count>=spaceLimit) return 0;
-    int id=quickAdd(trial,floor,kind,app.anchored ? &app.anchor : nullptr);
-    if (app.anchored) return id;
-    PlanReview review;
-    if (id) {
-        updateConnections(trial);
-        inspectPlan(trial,review);
-    }
-    if (!id || review.count) {
-        trial=proposedHome;
-        id=trial.nextId++;
-        trial.spaces[trial.count++]={id,floor,kind,{},0,{}};
-        if (!arrangeFloor(trial,floor,0)) return 0;
-        inspectPlan(trial,review);
-        if (review.count) return 0;
-    }
+    if (app.anchored) return quickAdd(trial,floor,kind,&app.anchor);
+    int id=fitAddition(trial,proposedHome,floor,kind);
+    if (!id) return 0;
     for (int i=0;i<proposedHome.count;++i) {
         if (memcmp(&trial.spaces[i].bounds,&proposedHome.spaces[i].bounds,sizeof(Rect))) {
             app.sampleMovesRooms=true;

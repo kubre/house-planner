@@ -165,6 +165,7 @@ void connectNearest(Plan &plan, int id);
 bool designHome(const Plan &source, HomeOptions options, Plan &result);
 bool keepGroundFloor(const Plan &source, HomeOptions options, Plan &result);
 bool fitRooms(Plan &plan, int floor, const Kind *additions, int added);
+int fitAddition(Plan &trial, const Plan &source, int floor, Kind kind);
 int frontEntry(const Plan &plan, Opening &out);
 bool streetAccess(const Plan &plan);
 Rect driveway(const Plan &plan, const Space &parking);

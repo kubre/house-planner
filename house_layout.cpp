@@ -427,10 +427,74 @@ static void retainRoomNames(const Plan &source, Plan &result) {
     }
 }
 
-bool designHome(const Plan &source, HomeOptions options, Plan &result) {
-    if (!fitHome(source,options,result,nullptr)) return false;
-    if (source.count) retainRoomNames(source,result);
+int fitAddition(Plan &trial, const Plan &source, int floor, Kind kind) {
+    if (source.count>=spaceLimit || floor<0 || floor>=source.floors) return 0;
+    int id=quickAdd(trial,floor,kind);
+    PlanReview review;
+    if (id) {
+        updateConnections(trial);
+        inspectPlan(trial,review);
+        if (!review.count) return id;
+    }
+    trial=source;
+    id=trial.nextId++;
+    trial.spaces[trial.count++]={id,floor,kind,{},0,{}};
+    if (!arrangeFloor(trial,floor,0)) return 0;
+    inspectPlan(trial,review);
+    return review.count ? 0 : id;
+}
+
+static bool retainRooms(const Plan &source, Plan &result) {
+    if (!source.count) return true;
+    if (source.mode==Manual) {
+        const HomeOptions &o=result.requirements;
+        int available[kindCount]={};
+        for (int i=0;i<result.count;++i) ++available[result.spaces[i].kind];
+        for (int i=0;i<source.count;++i) {
+            const Space &room=source.spaces[i];
+            Kind kind=room.kind;
+            if (kind==Stairs || kind==Passage || kind==Bedroom ||
+                (kind==Office && !o.office) || (kind==Dining && !o.dining) || (kind==Balcony && !o.balcony) ||
+                (kind==Garden && o.ground!=GardenOnly && o.ground!=GardenAndParking) ||
+                (kind==Parking && o.ground!=ParkingOnly && o.ground!=GardenAndParking)) continue;
+            if (available[kind]) {--available[kind];continue;}
+            bool outside=kind==Parking || kind==Garden;
+            int first=outside || o.ground==LivingRooms ? 0 : 1;
+            int end=outside ? 1 : result.floors;
+            int preferred=room.floor>=first && room.floor<end ? room.floor : first;
+            bool fitted=false;
+            for (int offset=0;offset<end-first;++offset) {
+                int floor=first+(preferred-first+offset)%(end-first);
+                Plan addition=result;
+                if (!fitAddition(addition,result,floor,kind)) continue;
+                result=addition;
+                result.mode=Manual;
+                fitted=true;
+                break;
+            }
+            if (!fitted) return false;
+        }
+    }
+    retainRoomNames(source,result);
     return true;
+}
+
+static bool fitAllRooms(const Plan &source, const Plan &base, HomeOptions options, Plan &result, const Space *fixed) {
+    if (!fitHome(base,options,result,fixed)) return false;
+    if (retainRooms(source,result)) return true;
+    if (options.floorCount) return false;
+    int maximum=1+(options.ground!=LivingRooms)+(options.bedrooms>0 || options.office)+(options.bedrooms>=2);
+    for (options.floorCount=result.floors+1;options.floorCount<=maximum;++options.floorCount) {
+        if (fitHome(base,options,result,fixed) && retainRooms(source,result)) {
+            result.requirements.floorCount=0;
+            return true;
+        }
+    }
+    return false;
+}
+
+bool designHome(const Plan &source, HomeOptions options, Plan &result) {
+    return fitAllRooms(source,source,options,result,nullptr);
 }
 
 static bool arrangeUpperRooms(Plan &plan, HomeOptions options, int bedrooms, bool sleeping) {
@@ -488,9 +552,8 @@ bool keepGroundFloor(const Plan &source, HomeOptions options, Plan &result) {
         if (!streetAccess(base) || furnitureWarning(Stairs,r)) return false;
         bool corner=(fabs(r.x-site.x)<epsilon || fabs(right(r)-right(site))<epsilon) &&
                     (fabs(r.y-site.y)<epsilon || fabs(bottom(r)-bottom(site))<epsilon);
-        if (!(corner && fitHome(base,options,result,stairs)) && !fitAroundStairs(base,options,result)) return false;
-        retainRoomNames(source,result);
-        return true;
+        if (corner && fitAllRooms(source,base,options,result,stairs)) return true;
+        return fitAroundStairs(base,options,result) && retainRooms(source,result);
     }
     for (Point size:stairSizes) {
         if (size.x>site.w || size.y>site.h) continue;
@@ -500,15 +563,10 @@ bool keepGroundFloor(const Plan &source, HomeOptions options, Plan &result) {
             if (!id) continue;
             if (streetAccess(base)) {
                 connectNearest(base,id);
-                if (fitHome(base,options,result,&base.spaces[base.count-1])) {
-                    retainRoomNames(source,result);
-                    return true;
-                }
+                if (fitAllRooms(source,base,options,result,&base.spaces[base.count-1])) return true;
             }
             removeSpace(base,id);
         }
     }
-    if (!fitAroundStairs(base,options,result)) return false;
-    retainRoomNames(source,result);
-    return true;
+    return fitAroundStairs(base,options,result) && retainRooms(source,result);
 }
