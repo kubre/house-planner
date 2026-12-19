@@ -636,14 +636,16 @@ void groundOption(Rect r, GroundUse use, bool start) {
 static void ideaControls(Rect r) {
     card(r,19);
     double x=r.x+22,y=r.y+33,w=r.w-44;
-    bool compact=r.h<630;
+    bool compact=r.h<680;
     const HomeOptions &o=app.options;
     label("Your home",x,y,23,ink,true);
     char text[100],value[36];
     number(value,sizeof(value),app.plan.plot.area*squareUnit(app.plan));
-    snprintf(text,sizeof(text),"%s %s of land",value,areaUnit());
+    if (app.ideaValid)
+        snprintf(text,sizeof(text),"%s %s of land    ·    %d %s",value,areaUnit(),proposedHome.floors,proposedHome.floors==1 ? "floor" : "floors");
+    else snprintf(text,sizeof(text),"%s %s of land",value,areaUnit());
     label(text,x,y+29,14,muted);
-    y+=compact ? 63 : 81;
+    y+=compact ? 56 : 74;
     label("On the ground floor",x,y,15,ink,true);
     y+=compact ? 18 : 24;
     double row=compact ? 59 : 79;
@@ -651,7 +653,7 @@ static void ideaControls(Rect r) {
         Rect tile={x+(i%2)*(w+10)/2,y+(i/2)*(row+9),(w-10)/2,row};
         groundOption(tile,(GroundUse)i);
     }
-    y+=2*row+(compact ? 34 : 46);
+    y+=2*row+(compact ? 29 : 40);
     label("Bedrooms",x,y,15,ink,true);
     y+=compact ? 18 : 23;
     const char *counts[]={"None","1","2","3","4"};
@@ -659,7 +661,7 @@ static void ideaControls(Rect r) {
         Rect item={x+i*(w+6)/5,y,(w-24)/5,39};
         button(item,BedroomChoice,i,NoIcon,counts[i],false,o.bedrooms==i,true);
     }
-    y+=compact ? 64 : 78;
+    y+=compact ? 60 : 70;
     label("Extra spaces",x,y,15,ink,true);
     y+=compact ? 19 : 23;
     bool extras[]={o.dining,o.office,o.balcony};
@@ -668,18 +670,30 @@ static void ideaControls(Rect r) {
         Rect item={x+i*(w+7)/3,y,(w-14)/3,38};
         button(item,ToggleExtra,kinds[i],extras[i] ? CheckIcon : NoIcon,types[kinds[i]].name,extras[i],false,true);
     }
-    y+=compact ? 63 : 72;
-    label("Hall, kitchen and bath included.",x,y,13,muted,false,0,w);
-    if (app.ideaValid && r.h>=712) {
-        y+=39;
-        line(x,y,x+w,y,edge);
-        char summary[70];
-        snprintf(summary,sizeof(summary),"%d %s",proposedHome.floors,proposedHome.floors==1 ? "floor" : "floors");
-        icon(FloorIcon,x+10,y+32,pine,19);
-        label(summary,x+30,y+32,15,ink,true);
-        if (proposedHome.floors>1) label("Stairs line up on every floor.",x,y+61,13,muted);
+    y+=compact ? 55 : 64;
+    if (r.h>=570) {
+        label("Hall, kitchen and bath included.",x,y,13,muted,false,0,w);
+        y+=compact ? 39 : 46;
+    } else y+=11;
+    if (!app.ideaValid) return;
+    double h=fmin(100,bottom(r)-y-46);
+    label("Layouts",x,y,15,ink,true);
+    button({x+w-112,y-17,112,34},FlipHome,0,RotateIcon,"Flip sides",false,false,true);
+    for (int i=0;i<layoutCount;++i) {
+        const Plan &plan=layouts[i];
+        if (!plan.floors) continue;
+        double size=(w+9)/layoutCount;
+        Rect tile={x+i*size,y+25,size-9,h};
+        int level=app.ideaLevel<plan.floors ? app.ideaLevel : plan.floors-1;
+        miniature(plan,tile,level);
+        bool active=proposedHome.mode==FitToLand && o.variant==i;
+        border(tile,active || contains(tile,app.mouse) ? pine : edge,active ? 2 : 1.1,9);
+        if (active) {
+            circle(right(tile)-9,tile.y+9,8,pine);
+            icon(CheckIcon,right(tile)-9,tile.y+9,paper,12);
+        }
+        target(tile,ChooseLayout,i);
     }
-    if (app.ideaValid) button({x,bottom(r)-61,w,40},FlipHome,0,RotateIcon,"Flip left and right",false,false,true);
 }
 
 static void wallControls();

@@ -14,7 +14,7 @@ enum Action {
     BrowsePlans, SelectPlan, BlankPlan, VersionPage, ExportFile,
     HouseIdeas, GroundChoice, BedroomChoice, ToggleExtra, FlipHome, PreviewFloor, UseHome, SimpleHome,
     AddHere, ToggleDoor, JoinRooms, SplitRoom, ChangeDivision, CloseSelection, Dismiss, FitToPlot,
-    FollowLink, AddStairs, StartHome
+    FollowLink, AddStairs, StartHome, ChooseLayout
 };
 
 enum Step { Land, Rooms, Margins };
@@ -99,6 +99,8 @@ struct Editor {
 
 extern Editor app;
 extern Plan proposedHome;
+constexpr int layoutCount=3;
+extern Plan layouts[layoutCount];
 bool canUndo();
 bool canRedo();
 extern char saveDirectory[1024];

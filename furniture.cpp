@@ -210,7 +210,7 @@ static void counter(double w, double h) {
 }
 
 void drawContents(Kind kind, Rect r, double scale, int turns) {
-    if (r.w < 25 || r.h < 25 || scale < 1) return;
+    if (r.w<10 || r.h<10 || scale<1) return;
     Rect footprint={0,0,r.w/scale,r.h/scale};
     turns=furnitureTurns(kind,footprint,turns);
     cairo_save(pen);

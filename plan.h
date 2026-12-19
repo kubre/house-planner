@@ -71,6 +71,7 @@ struct HomeOptions {
     GroundUse ground;
     int bedrooms;
     bool dining, office, balcony, mirrored;
+    int variant=0;
 };
 
 struct Plan {
