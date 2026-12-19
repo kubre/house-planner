@@ -284,12 +284,14 @@ const char *furnitureWarning(Kind kind, Rect r) {
     double width=fmin(r.w,r.h),length=fmax(r.w,r.h);
     switch (kind) {
         case Parking: return carFits(r) ? nullptr : "Car won't fit";
-        case Bedroom: return width<7 || length<8 ? "Bed won't fit" : nullptr;
-        case Kitchen: return width<5 || length<6 ? "Too small for counters" : nullptr;
-        case Bath: return width<3.5 || length<5 ? "Too small for fixtures" : nullptr;
-        case Hall: return width<8 || length<10 ? "Too small for sofa" : nullptr;
-        case Dining: return width<6 || length<7 ? "Table won't fit" : nullptr;
-        case Stairs: return width<3 || length<8 ? "Check stair space" : nullptr;
+        case Bedroom: return width<7-epsilon || length<8-epsilon ? "Bed won't fit" : nullptr;
+        case Kitchen: return width<5-epsilon || length<6-epsilon ? "Too small for counters" : nullptr;
+        case Bath: return width<3.5-epsilon || length<5-epsilon ? "Too small for fixtures" : nullptr;
+        case Hall: return width<8-epsilon || length<10-epsilon ? "Too small for sofa" : nullptr;
+        case Dining: return width<6-epsilon || length<7-epsilon ? "Table won't fit" : nullptr;
+        case Stairs: return width<3-epsilon || length<8-epsilon ? "Check stair space" : nullptr;
+        case Office: return width<5-epsilon || length<6-epsilon ? "Desk won't fit" : nullptr;
+        case Utility: return width<3-epsilon || length<5-epsilon ? "Too small for appliances" : nullptr;
         default: return nullptr;
     }
 }
@@ -590,56 +592,107 @@ void updateConnections(Plan &plan) {
     }
 }
 
-int quickAdd(Plan &plan, int floor, Kind kind, const Point *at) {
-    if (plan.count==spaceLimit) return 0;
+static double doorwayPreference(const Plan &plan, int floor, Kind kind, Rect room) {
+    double best=0;
+    for (int i=0;i<plan.count;++i) {
+        const Space &s=plan.spaces[i];
+        if (s.floor!=floor || (s.kind==Bath && kind!=Bedroom)) continue;
+        double length=sharedLength(s.bounds,room);
+        if (length<2) continue;
+        double value=3+fmin(5,length)*.06;
+        if (s.kind==Passage || s.kind==Hall) value+=.8;
+        if (s.kind==Stairs && kind==Hall) value+=1;
+        if (s.kind==Bedroom || s.kind==Bath) value-=.8;
+        best=fmax(best,value);
+    }
+    return best;
+}
+
+static Rect roomPosition(const Plan &plan, int floor, Kind kind) {
     Rect site=layout(plan.plot);
     const SpaceType &type=types[kind];
+    double fx=.5,fy=.5;
+    switch (kind) {
+        case Garden: case Bedroom: case Office: fx=0;fy=0;break;
+        case Parking: fx=1;fy=1;break;
+        case Stairs: fx=.64;fy=1;break;
+        case Hall: if (!floor) fy=1;break;
+        case Kitchen: fx=1;fy=0;break;
+        case Bath: fx=1;break;
+        case Balcony: fx=.15;fy=1;break;
+        case Dining: fx=.7;fy=0;break;
+        default: break;
+    }
+    Opening entry={};
+    Rect path={};
+    if (!floor && frontEntry(plan,entry))
+        path={entry.center.x-entry.width*.5,entry.center.y,entry.width,depth(plan.plot)-entry.center.y};
+    bool indoor=kind!=Garden && kind!=Parking;
     Rect chosen={};
-    if (at) {
-        chosen=placeAt(plan,floor,kind,*at);
-        if (chosen.w==0) return 0;
-    } else {
-        double fx=.5,fy=.5;
-        switch (kind) {
-            case Garden: fx=0; fy=0; break;
-            case Parking: fx=1; fy=1; break;
-            case Stairs: fx=.64; fy=1; break;
-            case Kitchen: fx=1; fy=0; break;
-            case Bath: fx=1; fy=.5; break;
-            case Balcony: fx=.15; fy=1; break;
-            case Bedroom: case Office: fx=0; fy=0; break;
-            case Dining: fx=.7; fy=0; break;
-            default: break;
+    double best=-1e6;
+    auto consider=[&](Point point) {
+        Rect r=placeAt(plan,floor,kind,point);
+        if (r.w<2.5 || r.h<2.5) return;
+        double ratio=area(r)/(type.width*type.depth);
+        double distance=hypot((midX(r)-site.x)/site.w-fx,(midY(r)-site.y)/site.h-fy);
+        double score=ratio*2-distance*.65;
+        if (indoor) score+=doorwayPreference(plan,floor,kind,r);
+        if (furnitureWarning(kind,r)) score-=5;
+        if (path.w && overlaps(r,path)) score-=6;
+        if (!floor && (kind==Hall || kind==Parking) && touches(bottom(r),bottom(site))) score+=1;
+        if (score>best) {chosen=r;best=score;}
+    };
+    consider({site.x+site.w*fx,site.y+site.h*fy});
+    if (indoor) {
+        for (int i=0;i<plan.count;++i) {
+            if (plan.spaces[i].floor!=floor) continue;
+            Rect b=plan.spaces[i].bounds;
+            const double fractions[]={.5,.1,.9};
+            for (double fraction:fractions) {
+                double x=b.x+b.w*fraction,y=b.y+b.h*fraction;
+                consider({b.x,y});consider({right(b),y});
+                consider({x,b.y});consider({x,bottom(b)});
+            }
         }
+    }
+    if (area(chosen)<type.width*type.depth-epsilon || best<0) {
         Rect bounds=envelope(plan.plot);
+        for (int i=0;i<49;++i)
+            consider({bounds.x+bounds.w*(i%7)/6.,bounds.y+bounds.h*(i/7)/6.});
+    }
+    return chosen;
+}
+
+int quickAdd(Plan &plan, int floor, Kind kind, const Point *at) {
+    if (plan.count==spaceLimit || floor<0 || floor>=plan.floors) return 0;
+    const SpaceType &type=types[kind];
+    Rect chosen=at ? placeAt(plan,floor,kind,*at) : roomPosition(plan,floor,kind);
+    bool cramped=area(chosen)<type.width*type.depth*.24 || furnitureWarning(kind,chosen);
+    if (!at && plan.count && kind!=Garden && kind!=Parking && kind!=Stairs) {
+        Opening entry;
+        bool blocked=!floor && frontEntry(plan,entry) &&
+            overlaps(chosen,{entry.center.x-entry.width*.5,entry.center.y,entry.width,depth(plan.plot)-entry.center.y});
+        if (cramped || blocked || !doorwayPreference(plan,floor,kind,chosen)) {
+            int id=fitWithRoom(plan,floor,kind);
+            if (id) return id;
+        }
+    }
+    if (!at && cramped) {
+        int split=-1;
+        bool across=false;
         double best=0;
-        for (int i=-1;i<49;++i) {
-            Point point=i<0 ? Point{site.x+site.w*fx,site.y+site.h*fy} :
-                Point{bounds.x+bounds.w*(i%7)/6.,bounds.y+bounds.h*(i/7)/6.};
-            Rect r=placeAt(plan,floor,kind,point);
-            if (r.w<2.5 || r.h<2.5) continue;
-            double ratio=area(r)/(type.width*type.depth);
-            double distance=hypot((midX(r)-site.x)/site.w-fx,(midY(r)-site.y)/site.h-fy);
-            double score=ratio*(2.-.65*distance);
-            if (kind==Parking && carFits(r)) score+=3;
-            if (score>best) {chosen=r;best=score;}
-            if (i<0 && ratio>=1-epsilon) break;
-        }
-        if (chosen.w==0 || area(chosen)<type.width*type.depth*.24) {
-            int split=-1;
-            double largest=0;
-            for (int i=0;i<plan.count;++i) {
-                const Space &s=plan.spaces[i];
-                if (s.floor!=floor || s.kind==Stairs || s.kind==Parking || fmax(s.bounds.w,s.bounds.h)<7) continue;
-                if (area(s.bounds)>largest) {split=i;largest=area(s.bounds);}
-            }
-            if (split>=0 && largest>area(chosen)*2.2) {
-                Rect &r=plan.spaces[split].bounds;
-                chosen=r;
-                if (r.w>r.h) {r.w*=.5;chosen.x=right(r);chosen.w=r.w;}
-                else {r.h*=.5;chosen.y=bottom(r);chosen.h=r.h;}
+        for (int i=0;i<plan.count;++i) {
+            const Space &s=plan.spaces[i];
+            if (s.floor!=floor || s.kind==Stairs || s.kind==Parking || s.kind==Passage) continue;
+            for (int direction=0;direction<2;++direction) {
+                Rect r=s.bounds;
+                Rect candidate=division(r,direction);
+                if (fmin(r.w,r.h)<2.5 || furnitureWarning(s.kind,r) || furnitureWarning(kind,candidate)) continue;
+                double score=area(r)*fmin(r.w,r.h)/fmax(r.w,r.h);
+                if (score>best) {best=score;split=i;across=direction;}
             }
         }
+        if (split>=0) return divideSpace(plan,split,across,kind);
     }
     int id=addSpace(plan,floor,kind,chosen);
     connectNearest(plan,id);

@@ -136,6 +136,7 @@ bool swapSpaces(Plan &plan, int a, int b);
 void connectNearest(Plan &plan, int id);
 
 bool designHome(const Plan &source, HomeOptions options, Plan &result);
+int fitWithRoom(Plan &plan, int floor, Kind kind);
 int frontEntry(const Plan &plan, Opening &out);
 Rect driveway(const Plan &plan, const Space &parking);
 void orientFurniture(Plan &plan, int floor);

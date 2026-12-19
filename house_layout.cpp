@@ -4,15 +4,17 @@ struct RoomSize {
     double minimumWidth, minimumDepth, width, depth;
 };
 
-static RoomSize sizes(Kind kind) {
+static RoomSize sizes(Kind kind, bool compact=false) {
     switch (kind) {
         case Hall: return {8,10,15,16};
-        case Bedroom: return {7.5,8,12,12};
-        case Kitchen: return {6,6,10,10};
-        case Bath: return {4,5,6,7};
-        case Dining: return {7,7,10,10};
-        case Office: return {6,6,9,10};
+        case Bedroom: return {compact ? 7. : 7.5,8,12,12};
+        case Kitchen: return {compact ? 5. : 6.,6,10,10};
+        case Bath: return {compact ? 3.5 : 4.,5,6,7};
+        case Dining: return {compact ? 6. : 7.,7,10,10};
+        case Office: return {compact ? 5. : 6.,6,9,10};
         case Balcony: return {3.5,4,6,8};
+        case Utility: return {5,5,7,7};
+        case Custom: return {5,5,10,10};
         default: return {3,3,4,12};
     }
 }
@@ -21,8 +23,14 @@ struct Wing {
     double minimumWidth, minimumDepth, width, depth;
 };
 
-static void include(Wing &wing, Kind kind) {
-    RoomSize room=sizes(kind);
+static RoomSize wingSize(Kind kind, bool compact) {
+    RoomSize room=sizes(kind,compact);
+    if (compact) return {room.minimumDepth,room.minimumWidth,room.width,room.depth};
+    return room;
+}
+
+static void include(Wing &wing, Kind kind, bool compact) {
+    RoomSize room=wingSize(kind,compact);
     wing.minimumWidth=fmax(wing.minimumWidth,room.minimumWidth);
     wing.minimumDepth+=room.minimumDepth;
     wing.width=fmax(wing.width,room.width);
@@ -50,7 +58,7 @@ static Rect orient(Rect r, Rect site, bool turn) {
     return {site.x+r.x,site.y+r.y,r.w,r.h};
 }
 
-static void planWings(FloorLayout &best, const Kind *rooms, int count, Kind common, Rect site, Rect stairs, bool turn, bool ground, double hallWeight) {
+static void planWings(FloorLayout &best, const Kind *rooms, int count, Kind common, Rect site, Rect stairs, bool turn, bool ground, double hallWeight, bool compact=false) {
     double w=turn ? site.h : site.w,h=turn ? site.w : site.h;
     double stairWidth=turn ? stairs.h : stairs.w,stairDepth=turn ? stairs.w : stairs.h;
     RoomSize center=sizes(common);
@@ -58,7 +66,7 @@ static void planWings(FloorLayout &best, const Kind *rooms, int count, Kind comm
     if (h<center.minimumDepth) return;
     for (int mask=0;mask<(1<<count);++mask) {
         Wing sides[2]={};
-        for (int i=0;i<count;++i) include(sides[mask>>i&1],rooms[i]);
+        for (int i=0;i<count;++i) include(sides[mask>>i&1],rooms[i],compact);
         double entry=ground && turn && sides[0].depth ? 3.5 : 0;
         if (sides[0].minimumDepth>h-entry || sides[1].minimumDepth>h-stairDepth+epsilon ||
             (stairWidth && sides[1].minimumWidth>stairWidth)) continue;
@@ -80,7 +88,7 @@ static void planWings(FloorLayout &best, const Kind *rooms, int count, Kind comm
         for (int i=0;i<count;++i) {
             int k=mask>>i&1;
             Wing side=sides[k];
-            RoomSize room=sizes(rooms[i]);
+            RoomSize room=wingSize(rooms[i],compact);
             double freeDepth=h-(k ? stairDepth : entry)-side.minimumDepth;
             double length=room.minimumDepth+room.depth/side.depth*freeDepth;
             Rect r={k ? w-last : 0,top[k],k ? last : left,length};
@@ -96,7 +104,7 @@ static void planWings(FloorLayout &best, const Kind *rooms, int count, Kind comm
     }
 }
 
-static void planRow(FloorLayout &best, const Kind *rooms, int count, Kind common, Rect site, Rect stairs, bool turn, double hallWeight) {
+static void planRow(FloorLayout &best, const Kind *rooms, int count, Kind common, Rect site, Rect stairs, bool turn, double hallWeight, bool compact=false) {
     double w=turn ? site.h : site.w,h=turn ? site.w : site.h;
     double stairWidth=turn ? stairs.h : stairs.w,stairDepth=turn ? stairs.w : stairs.h;
     double path=fmin(4,h*.27);
@@ -105,7 +113,7 @@ static void planRow(FloorLayout &best, const Kind *rooms, int count, Kind common
     double required=common==Hall ? 8 : 0;
     double preferred=common==Hall ? 14*hallWeight : 0;
     for (int i=0;i<count;++i) {
-        RoomSize room=sizes(rooms[i]);
+        RoomSize room=sizes(rooms[i],compact);
         if (h-path<room.minimumDepth) return;
         required+=room.minimumWidth;
         preferred+=room.width;
@@ -119,7 +127,7 @@ static void planRow(FloorLayout &best, const Kind *rooms, int count, Kind common
     append(trial,Passage,{0,h-path,length,path});
     double x=0;
     for (int i=0;i<count;++i) {
-        RoomSize room=sizes(rooms[i]);
+        RoomSize room=sizes(rooms[i],compact);
         double width=room.minimumWidth+extra*room.width;
         append(trial,rooms[i],{x,0,width,h-path});
         x+=width;
@@ -156,6 +164,71 @@ static FloorLayout homeFloor(Rect site, Rect stairs, HomeOptions options, int be
         planRow(best,rooms,count,common,site,stairs,i,hallWeight);
     }
     return best;
+}
+
+int fitWithRoom(Plan &plan, int floor, Kind kind) {
+    if (plan.count>=spaceLimit || floor<0 || floor>=plan.floors) return 0;
+    Rect site=layout(plan.plot),stairs={};
+    Kind rooms[9];
+    int indices[9],count=0,hall=-1,passage=-1;
+    for (int i=0;i<=plan.count;++i) {
+        if (i<plan.count && plan.spaces[i].floor!=floor) continue;
+        Kind use=i==plan.count ? kind : plan.spaces[i].kind;
+        if (use==Parking || use==Garden) return 0;
+        if (use==Passage) {
+            if (passage>=0 || i==plan.count) return 0;
+            passage=i;
+        } else if (use==Stairs) {
+            if (stairs.w || i==plan.count) return 0;
+            stairs=plan.spaces[i].bounds;
+            if (fabs(right(stairs)-right(site))>epsilon || fabs(stairs.y-site.y)>epsilon) return 0;
+        } else if (use==Hall) {
+            if (hall>=0) return 0;
+            hall=i;
+        } else {
+            if (count==9) return 0;
+            indices[count]=i;
+            rooms[count++]=use;
+        }
+    }
+    if (hall<0 || !count) return 0;
+    FloorLayout best={};
+    for (int compact=0;compact<2 && !best.count;++compact) {
+        for (int turn=0;turn<2;++turn) {
+            FloorLayout trial={};
+            planWings(trial,rooms,count,Hall,site,stairs,turn,!floor,1,compact);
+            if (passage>=0 && trial.count==count+1) trial={};
+            planRow(trial,rooms,count,Hall,site,stairs,turn,1,compact);
+            if (trial.count && (!best.count || trial.cost<best.cost)) best=trial;
+        }
+    }
+    if (!best.count) return 0;
+    Plan next=plan;
+    int id=next.nextId++;
+    next.spaces[next.count++]={id,floor,kind,{},0,{}};
+    next.spaces[hall].bounds=best.bounds[0];
+    int start=best.count-count;
+    for (int i=0;i<count;++i) next.spaces[indices[i]].bounds=best.bounds[start+i];
+    if (passage>=0) next.spaces[passage].bounds=best.bounds[1];
+    else if (start>1 && !addSpace(next,floor,Passage,best.bounds[1])) return 0;
+    for (int i=next.linkCount-1;i>=0;--i) {
+        Link link=next.links[i];
+        const Space &a=next.spaces[findSpace(next,link.a)],&b=next.spaces[findSpace(next,link.b)];
+        if (a.floor!=floor || b.floor!=floor) continue;
+        if (link.automatic) next.links[i]=next.links[--next.linkCount];
+        else if (!opening(a,b).width) return 0;
+    }
+    for (int i=0;i<next.count;++i) {
+        const Space &s=next.spaces[i];
+        if (s.floor!=floor) continue;
+        if (!fits(next,floor,s.bounds,s.id) || furnitureWarning(s.kind,s.bounds)) return 0;
+        connectNearest(next,s.id);
+    }
+    Opening entry;
+    if (!floor && !frontEntry(next,entry)) return 0;
+    orientFurniture(next,floor);
+    plan=next;
+    return id;
 }
 
 static bool outdoorFloor(FloorLayout &floor, Rect r, Rect stairs, HomeOptions options) {

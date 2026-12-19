@@ -823,13 +823,18 @@ void execute(Action action, int value) {
             int id=quickAdd(plan,app.level,(Kind)value,app.anchored ? &app.anchor : nullptr);
             if (!id) {notify("No room there. Try another spot or make a space smaller.",true);return;}
             app.anchored=false;app.selected=app.linkSource=0;app.hand=false;app.lastAdded=id;app.scroll=0;
+            int changed=0,last=0;
             for (int i=0;i<before.count;++i) {
-                if (area(plan.spaces[i].bounds)<area(before.spaces[i].bounds)-epsilon) {
-                    char message[164];
-                    snprintf(message,sizeof(message),"Split %s to make room for %s. Undo to restore it.",spaceName(before.spaces[i]),types[value].name);
-                    notify(message);
-                    break;
+                if (memcmp(&plan.spaces[i].bounds,&before.spaces[i].bounds,sizeof(Rect))) {
+                    ++changed;last=i;
                 }
+            }
+            if (changed) {
+                char message[164];
+                if (changed==1 && plan.count==before.count+1)
+                    snprintf(message,sizeof(message),"Split %s to make room for %s. Undo to restore it.",spaceName(before.spaces[last]),types[value].name);
+                else snprintf(message,sizeof(message),"Fitted the rooms together to add %s. Undo to go back.",types[value].name);
+                notify(message);
             }
             break;
         }
