@@ -581,9 +581,13 @@ static void cameraControls(double width, double height, double left, bool previe
     button({zoom.x+47,y+5,40,36},ZoomIn,0,AddIcon,nullptr);
     button({zoom.x+91,y+5,40,36},Fit,0,FitIcon,nullptr,false,false,false,"Reset the view");
     if (preview) {
-        double x=midX(app.view.canvas)-116;
-        button({x,y+1,110,44},ShowPlan,0,PlotIcon,"2D plan",false,true);
-        if (proposedHome.floors>1) button({x+117,y+1,115,44},ToggleLevels,0,FloorIcon,"All floors",app.showAll,false,true);
+        int count=proposedHome.floors>1 ? 3 : 2;
+        double slot=fmin(118,(zoom.x-right(turn)-16)/count);
+        double x=(right(turn)+zoom.x-slot*count)*.5;
+        bool wide=slot>103;
+        button({x+3,y+1,slot-6,44},ShowPlan,0,wide ? PlotIcon : NoIcon,"2D plan",false,true);
+        button({x+slot+3,y+1,slot-6,44},ShowExterior,0,wide ? HomeIcon : NoIcon,"Exterior",app.modelView==HouseExterior,false,true);
+        if (count==3) button({x+2*slot+3,y+1,slot-6,44},ToggleLevels,0,wide ? FloorIcon : NoIcon,"All floors",app.modelView==FloorStack,false,true);
     } else {
         label("Drag to turn. Click a space to edit it.",midX(app.view.canvas)-13,midY(turn),14,muted,true,.5,width-left-310);
     }
@@ -600,14 +604,17 @@ static void modelPanel(double width, double height, double panel, double left) {
     snprintf(summary,sizeof(summary),"%s %s of land    ·    %d %s",amount,areaUnit(),app.plan.floors,app.plan.floors>1 ? "floors" : "floor");
     label(summary,x,y+36,14,muted);
     y+=72;
-    if (app.plan.floors>1) {
-        button({x,y,w,42},ToggleLevels,0,FloorIcon,"All floors",app.showAll,false,true);
+    if (app.plan.count || app.plan.floors>1) {
+        double size=app.plan.floors>1 ? (w-8)*.5 : w;
+        button({x,y,size,42},ShowExterior,0,HomeIcon,"Exterior",app.modelView==HouseExterior,false,true);
+        if (app.plan.floors>1)
+            button({x+size+8,y,size,42},ToggleLevels,0,FloorIcon,"All floors",app.modelView==FloorStack,false,true);
         y+=53;
     }
     double step=fmin(91,(bottom(r)-142-y)/app.plan.floors);
     for (int i=0;i<app.plan.floors;++i) {
         Rect tile={x,y,w,step-fmin(10,step*.12)};
-        bool selected=!app.showAll && app.level==i;
+        bool selected=app.modelView==FloorCutaway && app.level==i;
         fill(tile,selected ? mint : contains(tile,app.mouse) ? 0xf2f6f3 : paper,10);
         border(tile,selected ? pine : edge,selected ? 1.8 : 1,10);
         double offset=15;
@@ -628,7 +635,9 @@ static void modelPanel(double width, double height, double panel, double left) {
         target(tile,ChangeFloor,i);
         y+=step;
     }
-    checkbox(x,bottom(r)-111,w,app.furniture,"Show furniture",ToggleFurniture);
+    if (app.modelView==HouseExterior)
+        label("Exterior concept · Heights are estimates",x,bottom(r)-111,13,muted,true,0,w);
+    else checkbox(x,bottom(r)-111,w,app.furniture,"Show furniture",ToggleFurniture);
     line(x,bottom(r)-84,x+w,bottom(r)-84,edge);
     button({x,bottom(r)-66,w,46},ShowPlan,0,PlotIcon,"Back to floor plan",false,true);
     label(app.plan.name,midX(app.view.canvas),111,20,ink,true,.5,width-left-74);
@@ -836,7 +845,7 @@ static void houseIdeas(double width, double height, double panel, double left) {
     Rect levels={center-slot*count/2,89,slot*count,59};
     card(levels,14);
     for (int i=0;i<count;++i) {
-        bool active=app.ideaLevel==i && !(app.model && app.showAll);
+        bool active=app.ideaLevel==i && !(app.model && app.modelView!=FloorCutaway);
         Rect tab={levels.x+5+i*slot,levels.y+5,slot-10,49};
         if (active || contains(tab,app.mouse)) fill(tab,active ? mint : 0xf3f6f3,10);
         icon(FloorIcon,tab.x+23,midY(tab),active ? pine : muted,19);
@@ -982,7 +991,8 @@ static void exportMenu(double width) {
     card(r,14);
     label("Save to Downloads",r.x+18,r.y+23,15,ink,true);
     const char *title[]={"Floor plan","3D image","PDF","Editable plan"};
-    const char *detail[]={"Current floor in PNG format",app.showAll && app.model ? "All floors at this angle" : "Current floor, centred to fit","Every floor and its rooms","Reopen from My plans"};
+    const char *detail[]={"Current floor in PNG format",app.model && app.modelView==HouseExterior ? "Exterior at this angle" :
+        app.model && app.modelView==FloorStack ? "All floors at this angle" : "Current floor, centred to fit","Every floor and its rooms","Reopen from My plans"};
     const char *format[]={"PNG","PNG","PDF","HOUSE"};
     FileType types[]={Picture,ModelImage,Document,Editable};
     for (int i=0;i<4;++i) {
@@ -1120,7 +1130,7 @@ void render(int width, int height) {
     if (app.menu==ComparePlan) {comparePlans(width,height);return;}
     bool preview=app.menu==HouseIdeas;
     if (app.model && (!preview || app.ideaValid)) {
-        if (!drawModel(preview ? proposedHome : app.plan,preview ? app.ideaLevel : app.level,app.showAll)) {
+        if (!drawModel(preview ? proposedHome : app.plan,preview ? app.ideaLevel : app.level,app.modelView)) {
             app.model=false;
             notify("Could not draw the 3D view. Your plan is unchanged.",true);
             drawPlan();

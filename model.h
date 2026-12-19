@@ -9,3 +9,6 @@ void shadow(double x, double y, double z, double w, double d, double strength=.1
 void treeShadow(double x, double y, double radius);
 void furnishModel(Kind kind, double width, double depth);
 void modelTree(double x, double y, double radius, int variant);
+constexpr double storeyHeight=10;
+void modelOrigin(Rect bounds, int turn, double height);
+void exteriorRoom(const Plan &plan, const Space &room, int highest, const Opening *entry);

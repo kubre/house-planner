@@ -163,7 +163,7 @@ bool saveSession() {
     for (int i=0;i<history.undo+history.redo;++i) writePlan(file,history.entries[(history.start+i)%historyLimit]);
     HomeOptions o=app.options;
     fprintf(file,"Ideas %d %d %d %d %d %d %d\n",(int)o.ground,o.bedrooms,o.dining,o.office,o.balcony,o.mirrored,app.kept);
-    fprintf(file,"View %d %d %.14g %.14g %.14g %.14g %.14g\n",app.model && !app.menu,app.showAll,
+    fprintf(file,"View %d %d %.14g %.14g %.14g %.14g %.14g\n",app.model && !app.menu,(int)app.modelView,
             app.azimuth,app.elevation,app.modelZoom,app.modelOffset.x,app.modelOffset.y);
     fprintf(file,"Layout %d\n",o.variant);
     if (app.menu==HouseIdeas) {
@@ -197,13 +197,13 @@ void resumeSession() {
             ground>=GardenAndParking && ground<=LivingRooms && bedrooms>=0 && bedrooms<=4) {
             app.options={(GroundUse)ground,bedrooms,bool(dining),bool(office),bool(balcony),bool(mirror)};
             app.kept=kept;
-            int model,all;
+            int model,mode;
             double angle,tilt,enlargement,a,b;
-            if (fscanf(file," View %d %d %lf %lf %lf %lf %lf",&model,&all,&angle,&tilt,&enlargement,&a,&b)==7 &&
-                isfinite(angle) && tilt>=.34 && tilt<=1.42 && enlargement>=.45 && enlargement<=4 &&
+            if (fscanf(file," View %d %d %lf %lf %lf %lf %lf",&model,&mode,&angle,&tilt,&enlargement,&a,&b)==7 &&
+                mode>=FloorCutaway && mode<=HouseExterior && isfinite(angle) && tilt>=.12 && tilt<=1.42 && enlargement>=.45 && enlargement<=4 &&
                 isfinite(a) && isfinite(b)) {
                 app.model=model && app.step==Rooms;
-                app.showAll=all;
+                app.modelView=(ModelView)mode;
                 app.azimuth=angle;app.elevation=tilt;app.modelZoom=enlargement;app.modelOffset={a,b};
                 int variant;
                 if (fscanf(file," Layout %d",&variant)==1 && variant>=0 && variant<layoutCount) {
@@ -872,6 +872,14 @@ static void reviewAction(Action action, int value) {
     selectConcern(app.review.count ? 0 : -1);
 }
 
+static void setModelView(ModelView mode) {
+    if (mode==HouseExterior && app.modelView!=HouseExterior) app.elevation=.43;
+    if (mode!=HouseExterior && app.modelView==HouseExterior) app.elevation=.87;
+    app.modelView=mode;
+    app.modelOffset={};
+    app.modelZoom=1;
+}
+
 void execute(Action action, int value) {
     Plan &plan = app.plan;
     if (action!=StartHome) app.sampleGround=-1;
@@ -885,23 +893,27 @@ void execute(Action action, int value) {
         if (!app.menu) cancelEdit();
         app.model=action==ShowModel;
         app.hand=false;app.scroll=0;
-        if (app.model) {
-            app.showAll=false;
-            app.modelOffset={};app.modelZoom=1;
-        } else releaseModel();
+        if (app.model) setModelView(FloorCutaway);
+        else releaseModel();
         return;
     }
     if (app.model) {
         if (action==TurnModel) {app.azimuth+=value*pi*.25;return;}
-        if (action==ToggleLevels) {app.showAll=!app.showAll;app.modelOffset={};app.modelZoom=1;return;}
+        if (action==ToggleLevels || action==ShowExterior) {
+            ModelView mode=action==ShowExterior ? HouseExterior : FloorStack;
+            setModelView(app.modelView==mode ? FloorCutaway : mode);
+            return;
+        }
         if (action==ZoomIn || action==ZoomOut) {
             zoomAt({midX(app.view.canvas),midY(app.view.canvas)},action==ZoomIn ? 1.2 : 1./1.2);
             return;
         }
-        if (action==Fit) {app.azimuth=.49;app.elevation=.87;app.modelZoom=1;app.modelOffset={};return;}
-        if (action==ChangeFloor || action==PreviewFloor || action==GroundChoice || action==BedroomChoice || action==ToggleExtra) {
-            app.showAll=false;app.modelZoom=1;app.modelOffset={};
+        if (action==Fit) {
+            app.azimuth=.49;app.elevation=app.modelView==HouseExterior ? .43 : .87;
+            app.modelZoom=1;app.modelOffset={};return;
         }
+        if (action==ChangeFloor || action==PreviewFloor || (app.modelView!=HouseExterior &&
+            (action==GroundChoice || action==BedroomChoice || action==ToggleExtra))) setModelView(FloorCutaway);
         if (action==PlotTab || action==SpacesTab || action==OpenSpaceTab) {
             app.model=false;releaseModel();
         }
@@ -1468,7 +1480,7 @@ void move(Point p) {
         if (app.drag==Pan) app.modelOffset={app.initialOffset.x+dx,app.initialOffset.y+dy};
         else {
             app.azimuth=app.initialAngle.x-dx*.009;
-            app.elevation=limit(app.initialAngle.y+dy*.006,.34,1.42);
+            app.elevation=limit(app.initialAngle.y+dy*.006,app.modelView==HouseExterior ? .12 : .34,1.42);
         }
         return;
     }

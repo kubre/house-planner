@@ -87,10 +87,12 @@ bool exportDrawing(const char *path, FileType type) {
         app.modelZoom=1;app.modelOffset={};
         app.view.canvas={0,117,1500,846};
         fill({0,0,1500,1060},paper);
-        drawn=drawModel(app.plan,app.level,app.model && app.showAll);
+        ModelView mode=app.model ? app.modelView : FloorCutaway;
+        drawn=drawModel(app.plan,app.level,mode);
         app.modelZoom=zoom;app.modelOffset=offset;
         char description[64];
-        if (app.model && app.showAll) snprintf(description,sizeof(description),"3D view   /   All floors");
+        if (mode==HouseExterior) snprintf(description,sizeof(description),"Exterior concept");
+        else if (mode==FloorStack) snprintf(description,sizeof(description),"3D view   /   All floors");
         else snprintf(description,sizeof(description),"3D view   /   %s floor",levelName(app.level));
         pageTitle(description,1,false);
     } else for (int i=0;i<pages;++i) {

@@ -16,12 +16,13 @@ enum Action {
     AddHere, ToggleDoor, JoinRooms, SplitRoom, ChangeDivision, CloseSelection, Dismiss, FitToPlot,
     FollowLink, AddStairs, StartHome, ChooseLayout,
     CheckPlan, ReviewConcern, ApplyRepair, ReviewFloor, EditRoom,
-    ComparePlan, CompareFloor
+    ComparePlan, CompareFloor, ShowExterior
 };
 
 enum Step { Land, Rooms, Margins };
 enum FileType { NoFile, Picture, Document, Editable, ModelImage };
 enum LayoutChange { SameLayout, StairsAdded, ChangedLayout };
+enum ModelView { FloorCutaway, FloorStack, HouseExterior };
 
 enum Field {
     NoField, Area, Width, Depth, Front, Back, Left, Right, CutWidth, CutDepth,
@@ -106,7 +107,7 @@ struct Editor {
     Point ideaOffset;
     double azimuth,elevation,modelZoom;
     Point modelOffset,initialAngle;
-    bool showAll;
+    ModelView modelView;
     PlanReview review;
     int concern;
     int comparedPlan, comparisonFloor;
@@ -133,7 +134,7 @@ void button(Rect r, Action action, int value, Icon glyph, const char *title,
 void render(int width, int height);
 void drawPlan();
 void drawReview(double width, double height, double panel, double left);
-bool drawModel(const Plan &plan, int level, bool all);
+bool drawModel(const Plan &plan, int level, ModelView mode);
 void releaseModel();
 int modelSpace(Point mouse);
 void drawFloorContents(const Plan &plan, int level, bool preview);

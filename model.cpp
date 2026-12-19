@@ -111,7 +111,7 @@ void treeShadow(double x, double y, double radius) {
     }
 }
 
-static void locate(Rect r, int turn, double z) {
+void modelOrigin(Rect r, int turn, double z) {
     scene.x=turn==1 || turn==2 ? right(r) : r.x;
     scene.y=turn>=2 ? bottom(r) : r.y;
     scene.z=z;
@@ -203,7 +203,7 @@ static void plotBase(const Plan &plan, bool ground) {
     Plot p=plan.plot;
     Point points[6];
     int count=outline(p,false,points);
-    locate({},0,0);
+    modelOrigin({},0,0);
     solid(points,count,-.94,.8,0xb5bf9d,0xc2b192);
     solid(points,count,-.14,.14,0xb2cb95,0x8fa77e);
     if (!ground) return;
@@ -236,7 +236,7 @@ static void plotBase(const Plan &plan, bool ground) {
 
 static void floorSurface(const Space &s, double z, bool upper) {
     Rect r=s.bounds;
-    locate(r,0,z);
+    modelOrigin(r,0,z);
     bool outside=s.kind==Garden || s.kind==Parking;
     if (!upper) shadow(0,0,0,r.w,r.h,.25);
     Color floor=outside ? (s.kind==Garden ? 0x9ec17f : 0xc9cfce) :
@@ -283,7 +283,7 @@ static void walls(const Plan &plan, const Space &s, double z, const Opening *ent
     if (s.kind==Garden || s.kind==Parking) return;
     Rect r=s.bounds;
     for (int side=0;side<4;++side) {
-        locate(r,side,z);
+        modelOrigin(r,side,z);
         double length=side%2 ? r.h : r.w;
         bool distant=scene.cosine*scene.u-scene.sine*scene.v>0;
         double height=distant ? 4.8 : 1.05;
@@ -341,8 +341,36 @@ static void drawLevel(const Plan &plan, int level, double z) {
         walls(plan,s,floorHeight,s.id==entry ? &door : nullptr);
         if (!app.furniture && s.kind!=Stairs) continue;
         int turn=furnitureTurns(s.kind,s.bounds,s.turns);
-        locate(s.bounds,turn,floorHeight);
+        modelOrigin(s.bounds,turn,floorHeight);
         furnishModel(s.kind,turn%2 ? s.bounds.h : s.bounds.w,turn%2 ? s.bounds.w : s.bounds.h);
+    }
+    scene.space=0;
+}
+
+static void drawExterior(const Plan &plan, int highest) {
+    Opening door={};
+    int entry=frontEntry(plan,door);
+    for (int i=0;i<plan.count;++i) {
+        const Space &s=plan.spaces[i];
+        if (s.kind!=Garden && s.kind!=Parking && s.kind!=Balcony) continue;
+        scene.space=s.id;
+        double z=storeyHeight*s.floor;
+        floorSurface(s,z,s.floor>0);
+        int turn=furnitureTurns(s.kind,s.bounds,s.turns);
+        modelOrigin(s.bounds,turn,z+(s.floor ? .015 : .205));
+        furnishModel(s.kind,turn%2 ? s.bounds.h : s.bounds.w,turn%2 ? s.bounds.w : s.bounds.h);
+    }
+    for (int i=0;i<plan.count;++i) {
+        const Space &s=plan.spaces[i];
+        if (s.kind==Garden || s.kind==Parking) continue;
+        scene.space=s.id;
+        if (s.floor==1) {
+            Rect r=s.bounds;
+            modelOrigin(r,0,0);
+            surface(0,0,.21,r.w,r.h,0,.2);
+            surface(0,0,.02,r.w,r.h,0,.2);
+        }
+        exteriorRoom(plan,s,highest,s.id==entry ? &door : nullptr);
     }
     scene.space=0;
 }
@@ -358,7 +386,9 @@ void releaseModel() {
     scene={};
 }
 
-bool drawModel(const Plan &plan, int level, bool all) {
+bool drawModel(const Plan &plan, int level, ModelView mode) {
+    bool all=mode!=FloorCutaway;
+    bool exterior=mode==HouseExterior;
     cairo_surface_t *out=cairo_get_target(pen);
     if (cairo_surface_get_type(out)!=CAIRO_SURFACE_TYPE_IMAGE) return false;
     Rect view=app.view.canvas;
@@ -394,12 +424,18 @@ bool drawModel(const Plan &plan, int level, bool all) {
     double w=fmax(frame.w,10),h=fmax(frame.h,10);
     double span=w*fabs(scene.cosine)+h*fabs(scene.sine);
     double recession=w*fabs(scene.sine)+h*fabs(scene.cosine);
-    double step=all ? fmax(12,recession*scene.rise/scene.run*.84+5.5) : 0;
-    double stack=step*(plan.floors-1);
-    double vertical=(recession+4)*scene.rise+(stack+8)*scene.run;
+    int highest=plan.floors-1;
+    if (exterior) {
+        highest=0;
+        for (int i=0;i<plan.count;++i)
+            if (plan.spaces[i].floor>highest) highest=plan.spaces[i].floor;
+    }
+    double step=exterior ? storeyHeight : all ? fmax(12,recession*scene.rise/scene.run*.84+5.5) : 0;
+    double stack=step*highest;
+    double vertical=(recession+4)*scene.rise+(stack+(exterior ? 13 : 8))*scene.run;
     scene.scale=fmin((view.w-86)*sx/(span+5),(view.h-177)*sy/vertical)*app.modelZoom;
     scene.centerX=midX(frame);scene.centerY=midY(frame);
-    scene.centerZ=stack*.5+(visible ? 2.25 : 1.4);
+    scene.centerZ=stack*.5+(exterior ? 5 : visible ? 2.25 : 1.4);
     scene.offsetX=width*.5+app.modelOffset.x*sx;
     scene.offsetY=height*.5+app.modelOffset.y*sy;
     cairo_save(pen);clip(view);
@@ -410,7 +446,7 @@ bool drawModel(const Plan &plan, int level, bool all) {
     if (all || level==0) {
         Point p[6];
         int n=outline(plan.plot,false,p);
-        locate({},0,0);
+        modelOrigin({},0,0);
         for (int j=12;j>0;--j) {
             for (int i=0;i<n;++i) {
                 Vertex v=projected(p[i].x,p[i].y,-1);
@@ -430,7 +466,8 @@ bool drawModel(const Plan &plan, int level, bool all) {
     scene.image=(unsigned *)cairo_image_surface_get_data(out)+top*scene.stride+left;
     for (int i=0;i<width*height;++i) scene.samples[i]={-1e8f,0};
     if (!visible) plotBase(plan,all || level==0);
-    if (all) {
+    if (exterior) drawExterior(plan,highest);
+    else if (all) {
         for (int i=0;i<plan.floors;++i) drawLevel(plan,i,i*step);
     } else drawLevel(plan,level,0);
     cairo_surface_mark_dirty_rectangle(out,left,top,width,height);
