@@ -641,15 +641,17 @@ static void viewStrip(Rect row, Page page) {
         number(numberText,sizeof(numberText),plan.plot.area*squareUnit(plan),2);
         snprintf(text,sizeof(text),"%s %s",numberText,areaUnit());
         label(text,row.x+13,midY(row),15,ink,true,0,row.w-200);
-        icon(LockIcon,right(row)-168,midY(row),pine,16);
-        label("Fixed area",right(row)-154,midY(row),12.5,pine,true,0,75);
+        icon(LockIcon,right(row)-188,midY(row),pine,16);
+        button({right(row)-171,row.y+2,96,41},Measure,0,RulerIcon,"Measure");
         button({right(row)-69,row.y+2,63,41},Fit,0,FitIcon,"Fit");
         return;
     }
     double x=right(row)-202;
     char title[56];
-    snprintf(title,sizeof(title),"%s   /   %d",levelName(level()),plan.floors);
-    button({row.x+4,row.y+2,x-row.x-8,40},TouchPage,FloorsPage,FloorIcon,title,page==FloorsPage);
+    if (row.w<380) snprintf(title,sizeof(title),level() ? "%d" : "G",level());
+    else snprintf(title,sizeof(title),"%s   /   %d",levelName(level()),plan.floors);
+    button({row.x+4,row.y+2,x-row.x-53,40},TouchPage,FloorsPage,FloorIcon,title,page==FloorsPage);
+    button({x-45,row.y+2,40,40},Measure,0,RulerIcon,nullptr);
     tile({x,row.y+3,57,38},TouchView,0,"Plan",!app.model);
     tile({x+61,row.y+3,55,38},TouchView,1,"3D",app.model);
     tile({x+120,row.y+3,75,38},EnterWalk,0,"Walk",false,EyeIcon,true);
@@ -661,6 +663,11 @@ static void drawPhoneWorkspace(double width,double height) {
     cairo_set_line_join(pen,CAIRO_LINE_JOIN_ROUND);
     cairo_set_line_cap(pen,CAIRO_LINE_CAP_ROUND);
     fill({0,0,width,height},canvas);
+    if (app.ruler.active) {
+        drawRuler(width,height);
+        phone.canvas=app.view.canvas;
+        return;
+    }
     if (app.walk.active) {walkTools(width,height);return;}
     if (app.room.id) {
         drawRoomEditor(width,height);
@@ -834,6 +841,7 @@ static void tap(Target control) {
 
 bool touchBack() {
     app.dirty=true;
+    if (app.ruler.active) {execute(CloseMeasure);return true;}
     if (app.floorPicker) {execute(CloseFloors);return true;}
     if (app.field) {app.field=NoField;return true;}
     if (app.walk.active) {execute(ExitWalk);return true;}
@@ -914,14 +922,14 @@ void touchEnd(Point p) {
         else releaseWalk(p);
     } else if (phone.drag) {
         release(p);
-        if (selection()) phone.page=AutomaticPage;
+        if (!app.ruler.active && selection()) phone.page=AutomaticPage;
     } else if (phone.control.action) {
         if (contains(inset(phone.control.r,-3),p)) tap(phone.control);
     } else if (!app.field && !app.confirmation && app.menu!=BrowsePlans && contains(phone.canvas,phone.press)) {
-        if (phone.page!=AutomaticPage) phone.page=AutomaticPage;
+        if (!app.ruler.active && phone.page!=AutomaticPage) phone.page=AutomaticPage;
         press(phone.press,1);
         release(phone.press);
-        if (app.activeEdge && app.step==Rooms && !app.menu) changePage(MarginsPage);
+        if (!app.ruler.active && app.activeEdge && app.step==Rooms && !app.menu) changePage(MarginsPage);
     }
     phone.drag=false;
     app.mouse={-100,-100};
@@ -954,7 +962,7 @@ void touchPinch(Point p,double scale,Point movement) {
     }
     if (app.field || app.confirmation || app.menu==BrowsePlans || !contains(phone.canvas,p)) return;
     zoomAt(p,scale);
-    Point &pan=app.model ? app.modelOffset : app.menu==HouseIdeas ? app.ideaOffset : app.offset;
+    Point &pan=app.ruler.active ? app.ruler.offset : app.model ? app.modelOffset : app.menu==HouseIdeas ? app.ideaOffset : app.offset;
     pan.x+=movement.x;pan.y+=movement.y;
     app.dirty=true;
 }

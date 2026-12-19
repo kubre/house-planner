@@ -697,6 +697,11 @@ static void toolbar(double width, double height, double left) {
             titleStart+=119;
         }
     }
+    {
+        bool wide=!start && width-titleStart>=330;
+        button({titleStart,y+2,wide ? 100. : 34.,30},Measure,0,RulerIcon,wide ? "Measure" : nullptr,false,false,true,"Measure a size or distance");
+        titleStart+=wide ? 107 : 41;
+    }
     double available=width-titleStart-192;
     if (!start && available>100) {
         if (app.field==ProjectName) field({titleStart,y,fmin(200,available),34},ProjectName,nullptr,0,nullptr,app.plan.name);
@@ -1308,14 +1313,16 @@ static void changeSuggestions() {
 
 static void floorTabs(double width, double left) {
     const Plan &home=displayedHome();
-    double slot=fmin(171,(width-left-(app.model ? 122 : 224))/home.floors);
+    double slot=fmin(171,(width-left-(app.model ? 122 : 260))/home.floors);
     Rect levels={left+4,46,slot*home.floors,47};
     fill({left,46,width-left,47},paper);
     line(left,92.5,width,92.5,edge);
     if (!app.model) {
         sizeControl(width,54);
         button({width-168,54,78,30},EnterWalk,0,EyeIcon,"Walk",false,true);
-        stairControl(proposedHome,app.ideaLevel,width-175,54,width-175-right(levels));
+        button({width-207,54,33,30},Measure,0,RulerIcon,nullptr,false,false,true,"Measure");
+        double end=home.floors>7 || slot<57 ? left+263 : right(levels);
+        stairControl(proposedHome,app.ideaLevel,width-212,54,width-212-end);
     }
     if (home.floors>7 || slot<57) {
         floorNavigation({left+8,52,255,35},PreviewFloor,displayedFloor(),home.floors);
@@ -1867,6 +1874,7 @@ static void drawWorkspace(int width, int height) {
     cairo_set_line_join(pen,CAIRO_LINE_JOIN_ROUND);
     cairo_set_line_cap(pen,CAIRO_LINE_CAP_ROUND);
     fill({0,0,(double)width,(double)height},canvas);
+    if (app.ruler.active) {drawRuler(width,height);return;}
     if (app.walk.active) {drawWalk(width,height);return;}
     if (app.room.id) {drawRoomEditor(width,height);return;}
     if (app.menu==ComparePlan) {comparePlans(width,height);return;}

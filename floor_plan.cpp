@@ -106,8 +106,10 @@ static void drawPlot(Rect bounds, const Plan &plan, int level) {
             }
         }
     }
-    if (p.sides[BackSide]==OpenLand) dimension(bounds.x,bounds.y-27,bounds.w,false,p.width);
-    if (p.sides[LeftSide]==OpenLand) dimension(bounds.x-29,bounds.y,bounds.h,true,depth(p));
+    if (!app.ruler.active || (app.ruler.room<0 && !app.ruler.tape && !app.ruler.door.width)) {
+        if (p.sides[BackSide]==OpenLand) dimension(bounds.x,bounds.y-27,bounds.w,false,p.width);
+        if (p.sides[LeftSide]==OpenLand) dimension(bounds.x-29,bounds.y,bounds.h,true,depth(p));
+    }
     drawSurroundings(bounds,p,false);
 }
 
@@ -258,7 +260,7 @@ void drawFloorContents(const Plan &plan, int level, bool preview) {
             }
         }
     }
-    if (!app.exporting && (!preview || (app.menu==HouseIdeas && !app.homeSample.action))) {
+    if (!app.ruler.active && !app.exporting && (!preview || (app.menu==HouseIdeas && !app.homeSample.action))) {
         int id=preview ? app.ideaSelected : app.selected;
         for (int i=0;i<visible.count;++i) {
             const Space &s=plan.spaces[visible[i]];
@@ -288,6 +290,7 @@ void drawFloorContents(const Plan &plan, int level, bool preview) {
         }
         cairo_restore(pen);
     }
+    if (app.ruler.active) return;
     for (int i=0;i<visible.count;++i) {
         const Space &s=plan.spaces[visible[i]];
         Rect r=screenRect(s.bounds);
@@ -404,6 +407,16 @@ static void draftingGrid(Rect r, const Plan &plan) {
         Rect mark={x+i*step*.2,y-4,step*.2,4};
         fill(mark,i%2 ? paper : muted);border(mark,muted,.8);
     }
+}
+
+void drawMeasurePlan(const Plan &plan,int level) {
+    Rect canvas=app.view.canvas;
+    cairo_save(pen);
+    clip(canvas);
+    draftingGrid(canvas,plan);
+    drawPlot(screenRect({0,0,plan.plot.width,depth(plan.plot)}),plan,level);
+    drawFloorContents(plan,level,app.menu==HouseIdeas);
+    cairo_restore(pen);
 }
 
 void drawPlan() {

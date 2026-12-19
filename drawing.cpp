@@ -167,6 +167,11 @@ void icon(Icon type, double x, double y, Color c, double size) {
             cairo_curve_to(pen,17,21,20,18,21,15);
             cairo_curve_to(pen,13,18,9,8,15,3);
             paint(c,w,1);break;
+        case RulerIcon:
+            cairo_translate(pen,12,12);cairo_rotate(pen,-pi*.25);
+            border({-11,-4.5,22,9},c,1.75,1);
+            for (int i=-2;i<=2;++i) segment(i*3.5,-4.5,i*3.5,i%2 ? -2 : .1);
+            break;
         case RoadIcon:
             segment(3,20,8,4);segment(21,20,16,4);
             segment(12,18,12,21);segment(12,11,12,14);segment(12,4,12,7);break;
@@ -264,4 +269,14 @@ void icon(Icon type, double x, double y, Color c, double size) {
         default: break;
     }
     cairo_restore(pen);
+}
+
+void shortDistance(char *out,int size,double feet,bool metric) {
+    if (metric) {snprintf(out,size,"%.0f mm",feet*304.8);return;}
+    int ticks=(int)round(fmax(0,feet)*96);
+    int inches=ticks/8;
+    constexpr const char *fraction[]={"","⅛","¼","⅜","½","⅝","¾","⅞"};
+    if (inches>=12) snprintf(out,size,"%d′ %d%s″",inches/12,inches%12,fraction[ticks%8]);
+    else if (inches || !ticks) snprintf(out,size,"%d%s″",inches,fraction[ticks%8]);
+    else snprintf(out,size,"%s″",fraction[ticks%8]);
 }

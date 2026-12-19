@@ -89,7 +89,7 @@ Rect screenRect(Rect r) {
 
 Target hit(Point p) {
     for (int i=app.targetCount-1;i>=0;--i) if (contains(app.targets[i].r,p)) return app.targets[i];
-    if (app.walk.active) return {};
+    if (app.walk.active || app.ruler.active) return {};
     bool preview=app.menu==HouseIdeas && app.ideaValid && !app.floorOptions && !app.ideaSwap;
     if ((preview || (!app.menu && app.step==Rooms && !app.selected && !app.linkSource && !app.swapSource)) &&
         app.drag==NoDrag && !app.model && !app.hand && !app.confirmation && !app.exporting && !app.anchored &&
@@ -339,6 +339,7 @@ static void restore(bool redo) {
 }
 
 void cancelEdit() {
+    if (app.ruler.active) {measureAction(CloseMeasure);return;}
     if (app.drag==MoveFurniture) {releaseFurniture(true);return;}
     app.floorPicker=None;
     if (app.drag==MoveRoad) {app.drag=NoDrag;app.dirty=true;return;}
@@ -524,12 +525,12 @@ void zoomAt(Point p, double factor) {
     if (app.walk.active) return;
     if (!(factor>0)) return;
     bool preview=app.menu==HouseIdeas;
-    double &current=app.model ? app.modelZoom : preview ? app.ideaZoom : app.zoom;
-    Point &offset=app.model ? app.modelOffset : preview ? app.ideaOffset : app.offset;
-    double zoom=app.model ? limit(current*factor,.45,4) : limit(current*factor,.35,8);
+    double &current=app.ruler.active ? app.ruler.zoom : app.model ? app.modelZoom : preview ? app.ideaZoom : app.zoom;
+    Point &offset=app.ruler.active ? app.ruler.offset : app.model ? app.modelOffset : preview ? app.ideaOffset : app.offset;
+    double zoom=app.ruler.active ? limit(current*factor,.33,32) : app.model ? limit(current*factor,.45,4) : limit(current*factor,.35,8);
     double ratio=zoom/current;
     offset.x+=(p.x-midX(app.view.canvas)-offset.x)*(1-ratio);
-    offset.y+=(p.y-(app.model ? midY(app.view.canvas) : planCenterY(app.view.canvas))-offset.y)*(1-ratio);
+    offset.y+=(p.y-(app.ruler.active || app.model ? midY(app.view.canvas) : planCenterY(app.view.canvas))-offset.y)*(1-ratio);
     current=zoom;
     app.dirty = true;
 }
@@ -1670,6 +1671,7 @@ static void extendBuilding(Action action) {
 }
 
 void execute(Action action, int value) {
+    if (app.ruler.active || action==Measure) {measureAction(action);return;}
     if ((app.floorPicker || action==BrowseFloors) && handleFloorPicker(action,value)) return;
     if (action==ChangeLight) {
         app.light=(LightMode)((app.light+1)%lightCount);
@@ -2231,6 +2233,7 @@ Wall sharedWall(Point mouse) {
 }
 
 void press(Point p, int button) {
+    if (app.ruler.active) {pressMeasure(p,button);return;}
     if (app.walk.active) {pressWalk(p);return;}
     app.hoverSince=0;
     app.mouse = p;
@@ -2367,6 +2370,7 @@ void press(Point p, int button) {
 }
 
 void move(Point p) {
+    if (app.ruler.active) {app.mouse=p;moveMeasure(p);return;}
     if (app.walk.active) {lookAround(p);return;}
     if (app.lastControl.w && !contains(app.lastControl,p)) app.lastControl={};
     if (app.floorSample.action && !contains(app.floorSample.r,p)) app.floorSample={};
@@ -2546,6 +2550,7 @@ void move(Point p) {
 }
 
 void release(Point p) {
+    if (app.ruler.active) {releaseMeasure(p);return;}
     if (app.walk.active) {releaseWalk(p);return;}
     if (app.drag==NoDrag) return;
     move(p);

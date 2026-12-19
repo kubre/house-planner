@@ -31,6 +31,7 @@ static SDL_SystemCursor cursorType() {
     if (t.action==EditField) return SDL_SYSTEM_CURSOR_TEXT;
     if (t.action==AdjustProportions || app.drag==Proportions) return SDL_SYSTEM_CURSOR_EW_RESIZE;
     if (t.action) return SDL_SYSTEM_CURSOR_POINTER;
+    if (app.ruler.active) return app.ruler.pan ? SDL_SYSTEM_CURSOR_MOVE : SDL_SYSTEM_CURSOR_CROSSHAIR;
     if (app.menu==CheckPlan && contains(app.view.canvas,app.mouse) && spaceAt(app.mouse)) return SDL_SYSTEM_CURSOR_POINTER;
     if (app.model && contains(app.view.canvas,app.mouse) && (!app.menu || app.menu==HouseIdeas))
         return modelSpace(app.mouse) ? SDL_SYSTEM_CURSOR_POINTER : SDL_SYSTEM_CURSOR_MOVE;
@@ -156,6 +157,13 @@ static void keyboard(SDL_KeyboardEvent event) {
     SDL_Keycode code=event.key;
     bool command=event.mod & (SDL_KMOD_GUI|SDL_KMOD_CTRL);
     if (command && code==SDLK_Q) { running=false; return; }
+    if (app.ruler.active) {
+        if (code==SDLK_ESCAPE || code==SDLK_RETURN) execute(CloseMeasure);
+        if (code==SDLK_R) execute(MeasureDistance);
+        if (code==SDLK_F || code==SDLK_0) execute(Fit);
+        if (code==SDLK_SPACE) execute(HandTool);
+        return;
+    }
     if (app.floorPicker) {
         if (code==SDLK_ESCAPE) execute(CloseFloors);
         if (code==SDLK_PAGEUP || code==SDLK_PAGEDOWN) execute(FloorPage,app.floorPage+(code==SDLK_PAGEUP ? 1 : -1));

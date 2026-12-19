@@ -53,6 +53,11 @@ const Product &product(Article article) {
     return catalogue[article-SingleFrame];
 }
 
+const char *articleName(Article article) {
+    const char *names[]={"Counter","Counter","Island","Fridge","Toilet","Basin","Shower","Bath","Drain"};
+    return article<SingleFrame ? names[article] : product(article).name;
+}
+
 static Configuration automaticLayout(Kind kind,double w,double d) {
     switch (kind) {
         case Bedroom: return w>=11 && d>=11 ? KingBed : w>=9 && d>=9.5 ? QueenBed : DoubleBed;

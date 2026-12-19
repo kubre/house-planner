@@ -190,22 +190,28 @@ static void roomPlan(const Plan &plan,const Space &room) {
                 double y=i/2 ? bottom(selected)+2 : selected.y-2;
                 circle(x,y,4.7,tone);circle(x,y,2.25,paper);
             }
+            Clearance distances[4];
+            clearances(room,set,index,distances);
             for (int i=0;i<4;++i) {
-                bool horizontal=i<2;
-                double u=horizontal ? (i==0 ? floor.x : right(selected)) : i==2 ? floor.y : bottom(selected);
-                double v=horizontal ? (i==0 ? selected.x : right(floor)) : i==2 ? selected.y : bottom(floor);
-                if (v-u<47) continue;
-                double at=horizontal ? midY(selected) : midX(selected);
-                double center=(u+v)*.5;
+                bool horizontal=i%2;
+                double length=distances[i].gap*scale;
+                if (length<2) continue;
+                double u=i==LeftSide ? selected.x-length : i==RightSide ? right(selected) :
+                         i==BackSide ? selected.y-length : bottom(selected);
+                double at=distances[i].axis*scale+(horizontal ? app.view.origin.y : app.view.origin.x);
+                double center=u+length*.5;
                 char distance[40];
-                number(distance,sizeof(distance),(v-u)/scale*unit(plan),2);
+                shortDistance(distance,sizeof(distance),distances[i].gap,plan.metric);
                 cairo_save(pen);
                 cairo_translate(pen,horizontal ? center : at,horizontal ? at : center);
                 if (!horizontal) cairo_rotate(pen,-pi*.5);
-                line(-(v-u)*.5,0,(v-u)*.5,0,tone,1.15);
+                line(-length*.5,0,length*.5,0,tone,1.2);
+                for (int k=-1;k<=1;k+=2) line(k*length*.5,-3,k*length*.5,3,tone,1.3);
                 double span=textWidth(distance,12.2,true)+9;
-                fill({-span/2,-9,span,18},paper,3,.94);
-                label(distance,0,0,12.2,tone,true,.5);
+                if (length>=span+5) {
+                    fill({-span/2,-9,span,18},paper,3,.94);
+                    label(distance,0,0,12.2,tone,true,.5);
+                }
                 cairo_restore(pen);
             }
         }
@@ -359,15 +365,15 @@ void drawFurniturePanel(Rect r,const Space &room,bool compact) {
     button({x+half+6,y,half,42},AddFurniture,0,AddIcon,"Add item",false,false,true);
     y+=52;
     if (bottom(r)-y>=25)
-        label(app.room.flat ? "Drag to move. Gaps use the plan units." : "Drag a piece to move it. Drag the floor to turn.",x,y+12,12.5,muted,false,0,w);
+        label(app.room.flat ? "Gaps stop at the nearest object or wall." : "Drag a piece to move it. Drag the floor to turn.",x,y+12,12.5,muted,false,0,w);
     if (!compact) {
         y+=41;
-        label("POSITION",x,y+9,12,muted,true);
-        Rect p=turnBounds(room.bounds,piece.bounds,roomTurn(room));
-        double gaps[]={p.x-room.bounds.x,right(room.bounds)-right(p),p.y-room.bounds.y,bottom(room.bounds)-bottom(p)};
-        const char *sides[]={"Left","Right","Back","Front"};
+        label("CLEAR SPACE",x,y+9,12,muted,true);
+        Clearance distances[4];
+        clearances(room,set,index,distances);
+        const char *sides[]={"Back","Right","Front","Left"};
         for (int i=0;i<4;++i) {
-            char value[46];snprintf(value,sizeof(value),"%.2f %s",gaps[i]*unit(walkPlan()),lengthUnit());
+            char value[46];shortDistance(value,sizeof(value),distances[i].gap,walkPlan().metric);
             Rect cell=optionCell({x,y+23+i/2*29,w,27},i%2,2,18);
             label(sides[i],cell.x,midY(cell),12,muted,true);
             label(value,right(cell),midY(cell),12.3,ink,true,1);
@@ -660,7 +666,9 @@ void drawRoomEditor(double width,double height) {
     line(side,bottom(strip)-.5,width,bottom(strip)-.5,edge);
     double split=width-(app.touch ? 200 : 264);
     if (app.touch) {
-        button({side+4,header+3,split-side-9,39},Rotate,0,RotateIcon,"Turn",false,false,true);
+        double w=split-side-54;
+        button({side+4,header+3,w,39},Rotate,0,RotateIcon,w>=65 ? "Turn" : nullptr,false,false,true,"Turn layout");
+        button({split-46,header+3,41,39},Measure,0,RulerIcon,nullptr,false,false,true,"Measure");
     } else {
         char info[128];
         snprintf(info,sizeof(info),"%s    /    %.2f × %.2f %s    /    %.2f %s",levelName(s.floor),
@@ -676,6 +684,7 @@ void drawRoomEditor(double width,double height) {
         line(side,base-footer,width,base-footer,edge);
         double y=base-48;
         button({side+12,y,108,36},Rotate,0,RotateIcon,"Turn layout",false,false,true);
+        button({side+126,y,103,36},Measure,0,RulerIcon,"Measure",false,false,true);
         button({width-133,y,36,36},ZoomOut,0,MinusIcon,nullptr,false,false,true);
         button({width-93,y,36,36},ZoomIn,0,AddIcon,nullptr,false,false,true);
         button({width-53,y,40,36},Fit,0,FitIcon,nullptr,false,false,true);
@@ -683,7 +692,7 @@ void drawRoomEditor(double width,double height) {
             const char *help=movableRoom(s.kind) ? "Click furniture to edit    /    Drag to move" :
                              s.kind==Bath ? "Drag fittings to a wall    /    Click to change" :
                              s.kind==Kitchen ? "Drag the fridge or island    /    Click to change" : "Scroll to zoom";
-            label(help,midX(frame),y+18,12,muted,false,.5,rightWidth-300);
+            label(help,midX(frame)+50,y+18,12,muted,false,.5,rightWidth-390);
         }
     } else button({width-52,base-48,42,40},Fit,0,FitIcon,nullptr,false,false,true);
     bool hasNext=false;
@@ -748,12 +757,11 @@ void drawRoomEditor(double width,double height) {
         int i=app.room.item-1;
         if (i<set.count) {
             const Fitting &item=set.pieces[i];
-            const char *names[]={"Counter","Counter","Island","Fridge","Toilet","Basin","Shower","Bath","Drain"};
             Rect r=item.bounds;
             double w=item.turn%2 ? r.h : r.w,d=item.turn%2 ? r.w : r.h;
             char detail[100];
-            if (plan.metric) snprintf(detail,sizeof(detail),"%s    %.0f × %.0f mm",names[item.article],w*304.8,d*304.8);
-            else snprintf(detail,sizeof(detail),"%s    %.2f × %.2f ft",names[item.article],w,d);
+            if (plan.metric) snprintf(detail,sizeof(detail),"%s    %.0f × %.0f mm",articleName(item.article),w*304.8,d*304.8);
+            else snprintf(detail,sizeof(detail),"%s    %.2f × %.2f ft",articleName(item.article),w,d);
             double width=fmin(frame.w-70,textWidth(detail,13,true)+27);
             Rect measure={midX(frame)-width*.5,bottom(frame)-(app.touch ? 42 : 38),width,32};
             fill(measure,graphite,4,.95);

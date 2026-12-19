@@ -327,3 +327,30 @@ Fittings fittings(Kind kind,const Decor &decor,double width,double depth) {
     } else if (kind!=Stairs && set.layout!=Unfurnished) arrangeFurniture(set,kind,width,depth);
     return set;
 }
+
+void clearances(const Space &s,const Fittings &set,int index,Clearance *out) {
+    int turn=roomTurn(s);
+    Rect r=turnBounds(s.bounds,set.pieces[index].bounds,turn);
+    Rect inside=clearInside(s);
+    out[BackSide]={r.y-inside.y,midX(r)};
+    out[FrontSide]={bottom(inside)-bottom(r),midX(r)};
+    out[LeftSide]={r.x-inside.x,midY(r)};
+    out[RightSide]={right(inside)-right(r),midY(r)};
+    for (int i=0;i<set.count;++i) {
+        const Fitting &piece=set.pieces[i];
+        if (i==index || piece.article==WovenRug || piece.article==ExerciseMat || piece.article==Drain) continue;
+        Rect b=turnBounds(s.bounds,piece.bounds,turn);
+        double start=fmax(b.x,r.x),end=fmin(right(b),right(r));
+        if (end-start>epsilon) {
+            double axis=(start+end)*.5;
+            if (bottom(b)<=r.y+epsilon && r.y-bottom(b)<out[BackSide].gap) out[BackSide]={r.y-bottom(b),axis};
+            if (b.y>=bottom(r)-epsilon && b.y-bottom(r)<out[FrontSide].gap) out[FrontSide]={b.y-bottom(r),axis};
+        }
+        start=fmax(b.y,r.y);end=fmin(bottom(b),bottom(r));
+        if (end-start<=epsilon) continue;
+        double axis=(start+end)*.5;
+        if (right(b)<=r.x+epsilon && r.x-right(b)<out[LeftSide].gap) out[LeftSide]={r.x-right(b),axis};
+        if (b.x>=right(r)-epsilon && b.x-right(r)<out[RightSide].gap) out[RightSide]={b.x-right(r),axis};
+    }
+    for (int i=0;i<4;++i) out[i].gap=fmax(0,out[i].gap);
+}

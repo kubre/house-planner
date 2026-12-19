@@ -51,6 +51,7 @@ struct Product {
 };
 
 const Product &product(Article article);
+const char *articleName(Article article);
 void productPlan(Article article,const Materials &materials);
 
 struct Fitting {
@@ -82,6 +83,16 @@ bool furnitureFits(const Space &room);
 bool fitsFurniture(const Fittings &set,int index,Rect bounds,double width,double depth);
 bool placeFurniture(Fittings &set,int index,Article article,int turn,Point center,double w,double d,bool findSpace,const Rect *avoid=nullptr);
 Rect productBounds(Article article,int turn,Point center,double w,double d);
+
+struct Clearance {
+    double gap,axis;
+};
+
+inline Rect clearInside(const Space &s) {
+    return enclosed(s.kind) || deck(s.kind) ? inset(s.bounds,insideWall) : s.bounds;
+}
+
+void clearances(const Space &s,const Fittings &set,int index,Clearance *output);
 
 struct Worktop {
     Rect sink,hob;

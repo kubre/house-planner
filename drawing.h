@@ -21,7 +21,7 @@ enum Icon {
     NoIcon, PlotIcon, SpacesIcon, ArrowIcon, HandIcon, AddIcon, MinusIcon, FitIcon,
     UndoIcon, RedoIcon, ExportIcon, FloorIcon, CheckIcon, LockIcon, CloseIcon,
     TrashIcon, RotateIcon, LinkIcon, GridIcon, CubeIcon, PencilIcon, CopyIcon,
-    ChevronIcon, MoreIcon, SaveIcon, EyeIcon, NorthIcon, HomeIcon, FileIcon, LandIcon, MarginIcon, StairIcon, RoadIcon, SunIcon, DuskIcon, MoonIcon
+    ChevronIcon, MoreIcon, SaveIcon, EyeIcon, NorthIcon, HomeIcon, FileIcon, LandIcon, MarginIcon, StairIcon, RoadIcon, SunIcon, DuskIcon, MoonIcon, RulerIcon
 };
 
 void color(Color c, double opacity = 1);
@@ -37,6 +37,7 @@ void card(Rect r, double radius = 10);
 void icon(Icon type, double x, double y, Color c, double size = 18);
 void label(const char *value, double x, double y, double size = 14, Color c = ink, bool bold = false, double align = 0, double maxWidth = 0);
 double textWidth(const char *value, double size, bool bold = false);
+void shortDistance(char *out,int size,double feet,bool metric);
 void number(char *buffer, int length, double value, int decimals = 2);
 void drawContents(Kind kind, Rect r, double scale, int turns, const Decor &decor={});
 void drawMark(double x, double y, double size);

@@ -28,7 +28,8 @@ enum Action {
     AddFurniture, SelectCollection, ShowCollections, PlaceFurniture, SwapFurniture, TurnFurniture,
     CopyFurniture, RemoveFurniture, FinishFurniture, ClearFurniture, CloseCatalogue, DeselectFurniture,
     ClearDoorway, WalkCamera, ChangeLight,
-    ChooseFront, ChooseWorktop, ChooseTile, ChooseMetal, ChooseBasin, ChooseMirror, ChooseCooktop, ChooseSinkSide, ResetFittings
+    ChooseFront, ChooseWorktop, ChooseTile, ChooseMetal, ChooseBasin, ChooseMirror, ChooseCooktop, ChooseSinkSide, ResetFittings,
+    Measure, InspectSize, MeasureDistance, SnapMeasure, FocusMeasure, CloseMeasure
 };
 
 enum Step { Land, Rooms, Margins };
@@ -44,7 +45,7 @@ enum Field {
 
 enum Drag {
     NoDrag, Pan, Move, Resize, PlotWidth, PlotDepth, ChangeNotch, Place, Orbit,
-    Proportions, SetGap, FromPalette, PickOnLand, MoveRoad, MoveFurniture
+    Proportions, SetGap, FromPalette, PickOnLand, MoveRoad, MoveFurniture, MeasureLine
 };
 
 struct Target {
@@ -103,6 +104,19 @@ struct RoomEditor {
     Decor original={};
     int obstruction=-1;
     Opening obstructedDoor={};
+};
+
+struct RulerView {
+    bool active, tape, pan;
+    bool snap=true;
+    int level;
+    int room=-1, item=-1;
+    Opening door;
+    Point points[2];
+    int ends;
+    Rect focus;
+    double zoom=1;
+    Point offset;
 };
 
 struct Editor {
@@ -174,6 +188,7 @@ struct Editor {
     Side siteSide;
     bool touch;
     RoomEditor room;
+    RulerView ruler;
     Action floorPicker;
     int floorPage;
 };
@@ -202,6 +217,12 @@ void commandButton(Rect r, Action action, Icon glyph, const char *title, bool ac
 void render(int width, int height);
 void drawPlan();
 void drawRoomEditor(double width,double height);
+void measureAction(Action action);
+void pressMeasure(Point p,int button);
+void moveMeasure(Point p);
+void releaseMeasure(Point p);
+void drawRuler(double width,double height);
+void drawMeasurePlan(const Plan &plan,int level);
 void drawFurniturePanel(Rect panel,const Space &room,bool compact);
 void editFurniture(Space &room,Action action,int value);
 void pickFixture(Point point);
