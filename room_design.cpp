@@ -650,7 +650,8 @@ void drawRoomEditor(double width,double height) {
     double footer=app.touch ? 0 : 59;
     Rect frame={side,bottom(strip),rightWidth,base-bottom(strip)-footer};
     app.view.canvas=frame;
-    if (app.room.flat) roomPlan(plan,s);
+    if (app.room.inside) drawInteriorView(plan,frame);
+    else if (app.room.flat) roomPlan(plan,s);
     else drawModel(plan,s.floor,FloorCutaway);
     if (app.touch) {
         fill({side,0,rightWidth,header},graphite);
@@ -661,10 +662,10 @@ void drawRoomEditor(double width,double height) {
     }
     commandButton({width-177,3,42,header-6},canUndo() ? Undo : None,UndoIcon,nullptr);
     commandButton({width-134,3,42,header-6},canRedo() ? Redo : None,RedoIcon,nullptr);
-    commandButton({width-86,6,78,header-12},LeaveRoom,CheckIcon,"Done",false,true);
+    commandButton({width-86,6,78,header-12},LeaveRoom,app.room.resume ? NoIcon : CheckIcon,app.room.resume ? "Resume" : "Done",false,true);
     fill(strip,paper);
     line(side,bottom(strip)-.5,width,bottom(strip)-.5,edge);
-    double split=width-(app.touch ? 200 : 264);
+    double split=width-(app.touch ? fmin(261,rightWidth-96) : 337);
     if (app.touch) {
         double w=split-side-54;
         button({side+4,header+3,w,39},Rotate,0,RotateIcon,w>=65 ? "Turn" : nullptr,false,false,true,"Turn layout");
@@ -675,21 +676,28 @@ void drawRoomEditor(double width,double height) {
                  s.bounds.w*unit(plan),s.bounds.h*unit(plan),lengthUnit(),area(s.bounds)*squareUnit(plan),areaUnit());
         label(info,side+17,midY(strip),13,muted,true,0,split-side-28);
     }
-    double step=(width-split-8)/3;
-    button({split,header+4,step-4,37},RoomPlan,0,app.touch ? NoIcon : PlotIcon,"Plan",app.room.flat,false,true);
-    button({split+step,header+4,step-4,37},RoomModel,0,app.touch ? NoIcon : CubeIcon,"3D",!app.room.flat,false,true);
-    button({split+2*step,header+4,step-4,37},EnterWalk,0,app.touch ? NoIcon : EyeIcon,"Walk",false,true);
+    double step=(width-split-8)/(app.room.resume ? 3 : 4);
+    button({split,header+4,step-5,37},RoomPlan,0,app.touch ? NoIcon : PlotIcon,"Plan",app.room.flat,false,true);
+    button({split+step-1,header+4,step-9,37},RoomModel,0,app.touch ? NoIcon : CubeIcon,"3D",!app.room.flat && !app.room.inside,false,true);
+    button({split+2*step-6,header+4,step+3,37},RoomInside,0,app.touch ? NoIcon : EyeIcon,"Inside",app.room.inside,false,true);
+    if (!app.room.resume) button({split+3*step+1,header+4,step-3,37},EnterWalk,0,NoIcon,"Walk",false,true);
     if (!app.touch) {
         fill({side,base-footer,rightWidth,footer},paper);
         line(side,base-footer,width,base-footer,edge);
         double y=base-48;
         button({side+12,y,108,36},Rotate,0,RotateIcon,"Turn layout",false,false,true);
         button({side+126,y,103,36},Measure,0,RulerIcon,"Measure",false,false,true);
-        button({width-133,y,36,36},ZoomOut,0,MinusIcon,nullptr,false,false,true);
-        button({width-93,y,36,36},ZoomIn,0,AddIcon,nullptr,false,false,true);
+        if (app.room.inside) {
+            button({width-133,y,36,36},TurnModel,-1,UndoIcon,nullptr,false,false,true,"Look left");
+            button({width-93,y,36,36},TurnModel,1,RedoIcon,nullptr,false,false,true,"Look right");
+        } else {
+            button({width-133,y,36,36},ZoomOut,0,MinusIcon,nullptr,false,false,true);
+            button({width-93,y,36,36},ZoomIn,0,AddIcon,nullptr,false,false,true);
+        }
         button({width-53,y,40,36},Fit,0,FitIcon,nullptr,false,false,true);
         if (rightWidth>645) {
-            const char *help=movableRoom(s.kind) ? "Click furniture to edit    /    Drag to move" :
+            const char *help=app.room.inside ? "Drag to look    /    Click an item to edit" :
+                             movableRoom(s.kind) ? "Click furniture to edit    /    Drag to move" :
                              s.kind==Bath ? "Drag fittings to a wall    /    Click to change" :
                              s.kind==Kitchen ? "Drag the fridge or island    /    Click to change" : "Scroll to zoom";
             label(help,midX(frame)+50,y+18,12,muted,false,.5,rightWidth-390);

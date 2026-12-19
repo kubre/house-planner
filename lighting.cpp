@@ -204,7 +204,7 @@ void illuminate(const Scene &s) {
         for (int x=0;x<s.width;++x) {
             Sample pixel=row[x];
             if (pixel.depth<-1e7f) continue;
-            int zone=pixel.space<0 ? 1 : pixel.space;
+            int zone=pixel.space<0 ? s.editingZone : pixel.space;
             unsigned finish=out[x]>>24;
             if (finish==LightSurface) {
                 out[x]=litPixel(out[x],{313,291,239,17},0);

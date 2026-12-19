@@ -522,8 +522,13 @@ bool finishField() {
 }
 
 void zoomAt(Point p, double factor) {
-    if (app.walk.active) return;
     if (!(factor>0)) return;
+    if (!app.ruler.active && (app.walk.active || app.room.inside)) {
+        if (app.walk.active && app.walk.follow) app.walk.zoom=limit(app.walk.zoom*factor,.38,1.72);
+        else app.walk.lens=limit(app.walk.lens*factor,.64,1.65);
+        app.dirty=true;
+        return;
+    }
     bool preview=app.menu==HouseIdeas;
     double &current=app.ruler.active ? app.ruler.zoom : app.model ? app.modelZoom : preview ? app.ideaZoom : app.zoom;
     Point &offset=app.ruler.active ? app.ruler.offset : app.model ? app.modelOffset : preview ? app.ideaOffset : app.offset;
@@ -1413,7 +1418,7 @@ void setDecor(Space &room,const Decor &decor) {
 }
 
 static void leaveRoom() {
-    app.model=false;
+    app.model=app.room.savedModel;
     app.modelView=app.room.savedView;
     app.azimuth=app.room.savedAngle;
     app.elevation=app.room.savedTilt;
@@ -1445,6 +1450,7 @@ static void roomAction(Action action,int value) {
         int index=findSpace(plan,selected);
         if (index<0 || plan.spaces[index].kind==Stairs) return;
         view={selected,0,false,app.azimuth,app.elevation,app.modelZoom,app.modelOffset,app.modelView};
+        view.savedModel=app.model;
         app.wall={};
         app.model=true;
         app.modelView=FloorCutaway;
@@ -1454,7 +1460,20 @@ static void roomAction(Action action,int value) {
     }
     if (action==Cancel && view.catalogue) {view.catalogue=false;return;}
     if (action==Cancel && view.item) {view.item=0;return;}
-    if (action==LeaveRoom || action==Cancel) {leaveRoom();return;}
+    if (action==LeaveRoom || action==Cancel || action==EnterWalk) {
+        bool resume=view.resume;
+        bool walk=action==EnterWalk || resume;
+        int index=findSpace(plan,view.id);
+        bool placed=walk && index>=0 && positionInRoom(plan.spaces[index]);
+        if (action==EnterWalk && !placed) return;
+        if (resume || !walk) leaveRoom();
+        if (placed) {
+            app.walk.active=true;
+            if (!resume) app.walk.map=true;
+            app.mouse={-1,-1};
+        } else app.walk={};
+        return;
+    }
     if (action==Undo || action==Redo) {
         view.item=0;
         view.catalogue=false;
@@ -1509,7 +1528,12 @@ static void roomAction(Action action,int value) {
         notify("Doorway cleared. Undo restores the arrangement.");
         return;
     }
+    if (action==RoomInside) {
+        if (positionInRoom(s)) {view.inside=true;view.flat=false;}
+        return;
+    }
     if (action==RoomPlan || action==RoomModel) {
+        view.inside=false;
         view.flat=action==RoomPlan;
         app.modelZoom=1;app.modelOffset={};
         return;
@@ -1520,7 +1544,8 @@ static void roomAction(Action action,int value) {
         if (!hasFittings(s.kind) || value<FittingTab) view.item=0;
         return;
     }
-    if (action==EnterWalk) {startWalk(s.floor,s.id);return;}
+    if (view.inside && action==Fit) {positionInRoom(s,true);return;}
+    if (view.inside && action==TurnModel) {app.walk.yaw+=value*pi*.25;return;}
     if (action==Fit) {roomCamera(s);return;}
     if (action==TurnModel) {app.azimuth+=value*pi*.25;return;}
     if (action==ZoomIn || action==ZoomOut) {
@@ -1678,13 +1703,40 @@ void execute(Action action, int value) {
         app.dirty=true;
         return;
     }
+    if (app.walk.active && action==EditWalkRoom) {
+        int index=findSpace(walkPlan(),app.walk.room);
+        if (index<0 || walkPlan().spaces[index].kind==Stairs || app.walk.trip.climbing) return;
+        bool resume=!app.room.id;
+        app.walk.active=false;
+        if (app.room.id && app.room.id!=app.walk.room) leaveRoom();
+        if (app.menu==HouseIdeas) {
+            app.ideaSelected=app.walk.room;
+            app.ideaLevel=app.walk.level;
+            app.ideaSwap=app.addingRoom=app.trialLand=false;
+        } else {
+            app.selected=app.walk.room;
+            app.level=app.walk.level;
+        }
+        app.sitePanel=app.anchored=app.dividing=app.replacing=false;
+        if (!app.room.id) roomAction(FurnishRoom,0);
+        app.room.resume=resume;
+        roomAction(RoomInside,0);
+        checkClearance();
+        return;
+    }
     if (app.walk.active) {walkCommand(action,value);return;}
     if (app.room.id || action==FurnishRoom) {
         roomAction(action,value);
         if (app.room.id && (action==FurnishRoom || action==NextRoom || action==ChooseConfiguration ||
             action==ChooseToilet || action==ResetFittings || action==Undo || action==Redo || action==ClearDoorway || action==EnlargeRoom ||
             action==Rotate || action==PlaceFurniture || action==TurnFurniture || action==CopyFurniture ||
-            action==RemoveFurniture || action==ClearFurniture)) checkClearance();
+            action==RemoveFurniture || action==ClearFurniture)) {
+            checkClearance();
+            if (app.room.inside) {
+                int i=findSpace(walkPlan(),app.room.id);
+                app.room.inside=i>=0 && positionInRoom(walkPlan().spaces[i]);
+            }
+        }
         return;
     }
     Plan &plan = app.plan;
@@ -2286,6 +2338,12 @@ void press(Point p, int button) {
         return;
     }
     if (app.model && (app.menu==HouseIdeas ? app.ideaValid : !app.menu) && !app.confirmation && contains(app.view.canvas,p)) {
+        if (app.room.inside) {
+            app.start=p;app.moved=false;
+            app.initialAngle={app.walk.yaw,app.walk.pitch};
+            app.drag=Orbit;
+            return;
+        }
         if (app.room.id && button==1 && selectFurniture(p)) return;
         app.start=p;app.initialOffset=app.modelOffset;app.moved=false;
         app.initialAngle={app.azimuth,app.elevation};
@@ -2413,7 +2471,10 @@ void move(Point p) {
     if (app.drag==MoveRoad) return;
     if (app.drag==MoveFurniture) {dragFurniture(p);return;}
     if (app.model) {
-        if (app.drag==Pan) app.modelOffset={app.initialOffset.x+dx,app.initialOffset.y+dy};
+        if (app.room.inside) {
+            app.walk.yaw=app.initialAngle.x+dx*.0055;
+            app.walk.pitch=limit(app.initialAngle.y-dy*.004,-1.18,1.12);
+        } else if (app.drag==Pan) app.modelOffset={app.initialOffset.x+dx,app.initialOffset.y+dy};
         else {
             app.azimuth=app.initialAngle.x-dx*.009;
             app.elevation=limit(app.initialAngle.y+dy*.006,app.modelView==HouseExterior ? .12 : .34,1.42);

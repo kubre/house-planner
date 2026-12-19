@@ -30,6 +30,7 @@ struct Scene {
     int left,top,width,height,stride;
     int space;
     bool editing;
+    int editingZone;
     double ratioX,ratioY;
     double sine,cosine,rise,run;
     double centerX,centerY,centerZ;

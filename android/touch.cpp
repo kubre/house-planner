@@ -557,6 +557,8 @@ static void walkTools(double width,double height) {
     commandButton({width-75,5,68,39},ExitWalk,CloseIcon,"Exit",false,true);
     tile({9,58,99,41},WalkCamera,0,view.follow ? "Eyes" : "Person",view.follow,view.follow ? EyeIcon : CubeIcon);
     lightButton({9,104,99,41});
+    if (index>=0 && plan.spaces[index].kind!=Stairs && !view.trip.climbing)
+        tile({height<380 ? 113. : 9.,height<380 ? 58. : 150.,105,41},EditWalkRoom,0,"Edit room",false,PencilIcon);
     if (view.map) {
         double size=limit(width*.4,138,190);
         if (height<480) size=133;
@@ -956,8 +958,8 @@ void cancelTouch() {
 }
 
 void touchPinch(Point p,double scale,Point movement) {
-    if (app.walk.active) {
-        if (app.walk.follow) {app.walk.zoom=limit(app.walk.zoom*scale,.38,1.72);app.dirty=true;}
+    if (app.walk.active || (app.room.inside && !app.ruler.active)) {
+        zoomAt(p,scale);
         return;
     }
     if (app.field || app.confirmation || app.menu==BrowsePlans || !contains(phone.canvas,p)) return;

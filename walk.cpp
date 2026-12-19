@@ -122,13 +122,28 @@ static bool visitRoom(const Space &s) {
     view.position=place;
     view.yaw=atan2(target.x-place.x,place.y-target.y);
     view.bearing=view.yaw;view.motion=0;view.stride=0;
-    view.tilt=.68;view.zoom=1;
+    view.tilt=.68;view.zoom=view.lens=1;
     view.pitch=s.kind==Stairs ? (descending ? -.86 : -.18) : s.kind==Bath ? -atan2(3.3,hypot(target.x-place.x,target.y-place.y)) :
                s.kind==Bedroom ? -.35 : -.21;
     view.approaching=false;
     view.trip={};
     prepareWalk(walkPlan());
     return true;
+}
+
+bool positionInRoom(const Space &room,bool reset) {
+    WalkView &view=app.walk;
+    view.moving=view.approaching=view.turning=view.moved=false;
+    view.held=0;
+    view.motion=0;
+    view.trip={};
+    if (!reset && room.id==view.room && view.level==room.floor && contains(room.bounds,view.position)) {
+        prepareWalk(walkPlan());
+        if (clearStep(view.position,view.position)) return true;
+    }
+    if (visitRoom(room)) return true;
+    notify("No standing room. Move a piece or choose another room.",true);
+    return false;
 }
 
 void startWalk(int level, int id) {
@@ -378,7 +393,11 @@ void walkCommand(Action action, int value) {
     if (action!=WalkCamera && action!=WalkMap) view.approaching=false;
     view.held=0;view.turning=false;
     if (action==ExitWalk) {
-        view={};app.dirty=true;app.messageUntil=0;
+        view.active=false;app.dirty=true;app.messageUntil=0;
+        if (app.room.inside) {
+            int index=findSpace(walkPlan(),app.room.id);
+            app.room.inside=index>=0 && positionInRoom(walkPlan().spaces[index]);
+        } else view={};
         return;
     }
     if (action==WalkStart) startWalk(view.level);
@@ -521,6 +540,8 @@ void drawWalk(double width, double height) {
     commandBar(width,"Walk");
     lightButton({14,frame.y+14,92,34});
     int room=findSpace(plan,view.room);
+    if (room>=0 && plan.spaces[room].kind!=Stairs && !view.trip.climbing)
+        button({14,frame.y+55,111,36},EditWalkRoom,0,PencilIcon,"Edit room",false,false,true);
     double w=fmin(88,(width-643)/plan.floors);
     if (w<62 || plan.floors>7) floorNavigation({247,7,275,32},VisitFloor,view.level,plan.floors);
     else for (int i=0;i<plan.floors;++i) {

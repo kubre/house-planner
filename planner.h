@@ -29,7 +29,8 @@ enum Action {
     CopyFurniture, RemoveFurniture, FinishFurniture, ClearFurniture, CloseCatalogue, DeselectFurniture,
     ClearDoorway, WalkCamera, ChangeLight,
     ChooseFront, ChooseWorktop, ChooseTile, ChooseMetal, ChooseBasin, ChooseMirror, ChooseCooktop, ChooseSinkSide, ResetFittings,
-    Measure, InspectSize, MeasureDistance, SnapMeasure, FocusMeasure, CloseMeasure
+    Measure, InspectSize, MeasureDistance, SnapMeasure, FocusMeasure, CloseMeasure,
+    RoomInside, EditWalkRoom
 };
 
 enum Step { Land, Rooms, Margins };
@@ -79,6 +80,7 @@ struct WalkView {
     Point position, start, angle, destination;
     double yaw, pitch, height;
     double bearing,stride,motion,tilt,zoom;
+    double lens=1;
     Rect mapBounds;
     double mapScale;
     Point mapOrigin;
@@ -104,6 +106,7 @@ struct RoomEditor {
     Decor original={};
     int obstruction=-1;
     Opening obstructedDoor={};
+    bool inside=false,savedModel=false,resume=false;
 };
 
 struct RulerView {
@@ -241,6 +244,7 @@ bool drawModel(const Plan &plan, int level, ModelView mode, bool miniature=false
 bool drawInteriorView(const Plan &plan, Rect frame);
 const Plan &walkPlan();
 void startWalk(int level, int id=0);
+bool positionInRoom(const Space &room,bool reset=false);
 void walkCommand(Action action, int value=0);
 void prepareWalk(const Plan &plan);
 bool clearStep(Point from,Point to);

@@ -172,6 +172,7 @@ static void keyboard(SDL_KeyboardEvent event) {
     if (app.walk.active) {
         if (event.repeat) return;
         if (code==SDLK_ESCAPE) execute(ExitWalk);
+        if (code==SDLK_I) execute(EditWalkRoom);
         if (code==SDLK_M) execute(WalkMap);
         if (code==SDLK_V) execute(WalkCamera);
         if (code==SDLK_R) execute(WalkStart);
@@ -182,6 +183,7 @@ static void keyboard(SDL_KeyboardEvent event) {
     if (app.room.id) {
         if (code==SDLK_ESCAPE) execute(Cancel);
         if (code==SDLK_RETURN) execute(LeaveRoom);
+        if (code==SDLK_I) execute(RoomInside);
         if (code==SDLK_M) execute(app.room.flat ? RoomModel : RoomPlan);
         if (code==SDLK_W) execute(EnterWalk);
         if (code==SDLK_R) execute(app.room.item ? TurnFurniture : Rotate);

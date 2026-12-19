@@ -17,7 +17,7 @@ static int roomLight(const Space &room,double base) {
 
 void pointLight(double x,double y,double z,double power) {
     if (!scene.zones.count || !scene.space) return;
-    RoomLight &zone=scene.zones[scene.space<0 ? 0 : scene.space-1];
+    RoomLight &zone=scene.zones[(scene.space<0 ? scene.editingZone : scene.space)-1];
     if (!zone.count) zone.firstLamp=scene.lamps.count;
     scene.lamps.append()={(float)(scene.x+x*scene.u-y*scene.v),(float)(scene.y+x*scene.v+y*scene.u),
                           (float)(scene.z+z),(float)power};
@@ -573,6 +573,7 @@ static void drawLevel(const Plan &plan, int level, double z, int focus=0) {
         if (s.kind==Stairs) {stairModel(plan,s,floorHeight);continue;}
         if (!focus && !app.furniture) continue;
         scene.editing=focus!=0;
+        if (scene.editing) scene.editingZone=scene.space;
         furnishModel(s,floorHeight);
         scene.editing=false;
     }
@@ -674,7 +675,7 @@ Point modelDistance(Point change) {
 void identifyFurniture(int index,double width,double depth) {
     if (!scene.editing) return;
     scene.space=-1-index;
-    if (app.room.item!=index+1) return;
+    if (app.room.item!=index+1 || scene.perspective) return;
     Color material=app.blocked ? 0xeb6334 : 0x008e97;
     for (int i=0;i<2;++i) {
         double x=i ? width+.045 : -.128,y=i ? depth+.045 : -.128;
@@ -989,7 +990,12 @@ static void eyeLevel(const Plan &plan,int level) {
         modelOrigin(s.bounds,roomTurn(s),base+.015);
         bool up=s.kind==Stairs && stairModel(plan,s,base+.015);
         roomDetails(s,up);
-        if (s.kind!=Stairs && (app.furniture || app.room.id)) furnishModel(s,base+.015);
+        if (s.kind!=Stairs && (app.furniture || app.room.id)) {
+            scene.editing=app.room.inside && !app.walk.active && app.room.id==s.id;
+            if (scene.editing) scene.editingZone=scene.space;
+            furnishModel(s,base+.015);
+            scene.editing=false;
+        }
     }
 }
 
@@ -997,14 +1003,15 @@ static bool interiorScene(const Plan &plan, Rect frame) {
     cairo_surface_t *out=cairo_get_target(pen);
     if (!prepareScene(out,frame)) return false;
     const WalkView &view=app.walk;
-    if (view.follow) {followPerson(plan,view,frame,out);return true;}
+    if (view.follow && view.active) {followPerson(plan,view,frame,out);return true;}
     scene.perspective=true;
     scene.sine=sin(view.yaw);scene.cosine=cos(view.yaw);
     scene.rise=sin(view.pitch);scene.run=cos(view.pitch);
     scene.centerX=view.position.x;scene.centerY=view.position.y;
     scene.centerZ=view.height+eyeHeight;
     scene.offsetX=scene.width*.5;scene.offsetY=scene.height*.5;
-    scene.scale=fmax(scene.width*.53,scene.height*.785);
+    double portrait=fmax(scene.width*.82,scene.height*.55);
+    scene.scale=fmax(scene.width*.53,fmin(scene.height*.785,portrait))*view.lens;
     double horizon=midY(frame)+tan(view.pitch)*scene.scale/scene.ratioY;
     cairo_save(pen);
     clip(frame);

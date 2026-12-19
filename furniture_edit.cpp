@@ -113,7 +113,7 @@ static int itemAt(const Space &room,const Fittings &set,Point point) {
 
 void pickFixture(Point point) {
     Space *s=editingSpace();
-    if (!s || !hasFittings(s->kind)) return;
+    if (!s || (!hasFittings(s->kind) && !app.room.inside)) return;
     Fittings set=roomFittings(*s);
     int index=itemAt(*s,set,point);
     if (index<0 || index>=set.count) return;
@@ -121,6 +121,7 @@ void pickFixture(Point point) {
     app.room.item=index+1;
     app.room.proposal=Automatic;
     app.messageUntil=0;
+    if (!hasFittings(s->kind)) return;
     app.room.category=fixture==Basin || fixture==KitchenUnit ? FittingTab :
                       fixture==SideUnit || fixture==IslandUnit ? SurfaceTab : ArrangementTab;
 }
