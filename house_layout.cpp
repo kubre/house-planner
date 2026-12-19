@@ -159,9 +159,11 @@ static FloorLayout homeFloor(Rect site, Rect stairs, HomeOptions options, int be
     double hallWeight=options.variant==1 ? 2.2 : options.variant==2 ? .45 : 1;
     FloorLayout best={};
     Kind common=sleeping ? Passage : Hall;
-    for (int i=0;i<2;++i) {
-        planWings(best,rooms,count,common,site,stairs,i,!sleeping && options.ground==LivingRooms,hallWeight);
-        planRow(best,rooms,count,common,site,stairs,i,hallWeight);
+    for (int compact=0;compact<2 && !best.count;++compact) {
+        for (int i=0;i<2;++i) {
+            planWings(best,rooms,count,common,site,stairs,i,!sleeping && options.ground==LivingRooms,hallWeight,compact);
+            planRow(best,rooms,count,common,site,stairs,i,hallWeight,compact);
+        }
     }
     return best;
 }
