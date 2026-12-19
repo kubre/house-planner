@@ -477,7 +477,7 @@ static void retainRoomDetails(const Plan &source, Plan &result) {
         matched[next]=true;
         if (old.name[0]) snprintf(result.spaces[next].name,sizeof(old.name),"%s",old.name);
         result.spaces[next].decor=old.decor;
-        if (old.decor.layout==Individual) result.spaces[next].turns=old.turns;
+        if (old.decor.count || old.decor.layout==Individual) result.spaces[next].turns=old.turns;
     }
 }
 

@@ -128,7 +128,6 @@ inline bool operator==(const Decor &a,const Decor &b) {
     if (a.layout!=b.layout || a.toilet!=b.toilet || a.palette!=b.palette || a.floor!=b.floor || a.paint!=b.paint) return false;
     if (a.front!=b.front || a.worktop!=b.worktop || a.tile!=b.tile || a.metal!=b.metal ||
         a.basin!=b.basin || a.mirror!=b.mirror || a.cooktop!=b.cooktop || a.sinkRight!=b.sinkRight) return false;
-    if (a.layout!=Individual) return true;
     if (a.count!=b.count) return false;
     for (int i=0;i<a.count;++i) {
         const Placement &u=a.pieces[i],&v=b.pieces[i];

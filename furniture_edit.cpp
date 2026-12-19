@@ -127,11 +127,12 @@ void pickFixture(Point point) {
 
 bool selectFurniture(Point point) {
     Space *s=editingSpace();
-    if (!s || !movableRoom(s->kind)) return false;
+    if (!s || s->kind==Stairs) return false;
     RoomEditor &view=app.room;
     Fittings set=roomFittings(*s);
     int selected=itemAt(*s,set,point);
     if (selected<0 || selected>=set.count) return false;
+    if (hasFittings(s->kind) && !movableFixture(set.pieces[selected].article)) return false;
     app.messageUntil=0;
     app.drag=MoveFurniture;app.start=point;
     app.moved=app.blocked=false;
@@ -158,6 +159,13 @@ void dragFurniture(Point point) {
     int i=view.item-1;
     if (i<0 || i>=set.count) return;
     const Fitting &piece=set.pieces[i];
+    if (hasFittings(s->kind)) {
+        Decor revised=view.original;
+        if (set.restored) revised.count=0;
+        app.blocked=!positionFixture(revised,set,i,center,w,d);
+        if (!app.blocked) s->decor=revised;
+        return;
+    }
     app.blocked=!placeFurniture(set,i,piece.article,piece.turn,center,w,d,false);
     if (app.blocked) return;
     s->turns=turn;
@@ -170,7 +178,11 @@ void releaseFurniture(bool cancel) {
     app.drag=NoDrag;app.dirty=true;
     bool blocked=app.blocked;
     app.blocked=false;
-    if (!s || !app.moved) return;
+    if (!s) return;
+    if (!app.moved) {
+        if (!cancel && hasFittings(s->kind)) pickFixture(app.start);
+        return;
+    }
     Decor result=s->decor;
     s->decor=view.original;
     s->turns=view.originalTurn;

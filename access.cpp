@@ -167,7 +167,7 @@ void orientFurniture(Plan &plan, int floor, int id) {
     int entrance=floor==0 ? frontEntry(plan,entry) : 0;
     for (int i=0;i<plan.spaces.count;++i) {
         Space &room=plan.spaces[i];
-        if (room.floor!=floor || (id && room.id!=id) || room.decor.layout==Individual || room.kind==Stairs ||
+        if (room.floor!=floor || (id && room.id!=id) || room.decor.count || room.decor.layout==Individual || room.kind==Stairs ||
             room.kind==Passage || room.kind==Custom || room.kind==Parking || room.kind==Garden || deck(room.kind)) continue;
         int first=room.turns,choice=first;
         double best=1e9;

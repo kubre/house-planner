@@ -285,17 +285,24 @@ static double fraction(double distance,double span) {
     return span>epsilon ? limit((distance-insideWall)/span,0,1) : .5;
 }
 
+Placement placement(const Fitting &piece,double w,double d) {
+    Rect r=piece.bounds;
+    double x=fraction(r.x,w-r.w-2*insideWall);
+    double y=fraction(r.y,d-r.h-2*insideWall);
+    return {(unsigned short)round(x*65535),(unsigned short)round(y*65535),
+            piece.article,(unsigned char)piece.turn,piece.colour};
+}
+
+Rect placedBounds(const Placement &p,double width,double depth,double w,double d) {
+    double x=insideWall+(w-width-2*insideWall)*p.across/65535.;
+    double y=insideWall+(d-depth-2*insideWall)*p.along/65535.;
+    return {x,y,width,depth};
+}
+
 void storeFurniture(Decor &decor,const Fittings &set,double w,double d) {
     decor.layout=Individual;
     decor.count=(unsigned char)set.count;
-    for (int i=0;i<set.count;++i) {
-        const Fitting &piece=set.pieces[i];
-        Rect r=piece.bounds;
-        double x=fraction(r.x,w-r.w-2*insideWall);
-        double y=fraction(r.y,d-r.h-2*insideWall);
-        decor.pieces[i]={(unsigned short)round(x*65535),(unsigned short)round(y*65535),
-                         piece.article,(unsigned char)piece.turn,piece.colour};
-    }
+    for (int i=0;i<set.count;++i) decor.pieces[i]=placement(set.pieces[i],w,d);
 }
 
 void individualFittings(Fittings &set,const Decor &decor,double w,double d) {
@@ -304,9 +311,7 @@ void individualFittings(Fittings &set,const Decor &decor,double w,double d) {
         const Placement &p=decor.pieces[i];
         const Product &size=product(p.article);
         double width=p.turn%2 ? size.depth : size.width,depth=p.turn%2 ? size.width : size.depth;
-        double x=insideWall+(w-width-2*insideWall)*p.across/65535.;
-        double y=insideWall+(d-depth-2*insideWall)*p.along/65535.;
-        set.pieces[i]={p.article,{x,y,width,depth},p.turn,p.colour};
+        set.pieces[i]={p.article,placedBounds(p,width,depth,w,d),p.turn,p.colour};
     }
 }
 
@@ -331,7 +336,7 @@ bool fitsFurniture(const Fittings &set,int index,Rect bounds,double w,double d) 
 }
 
 bool furnitureFits(const Space &room) {
-    if (room.decor.layout!=Individual) return true;
+    if (room.decor.layout!=Individual) return !room.decor.count || !roomFittings(room).restored;
     int turn=roomTurn(room);
     double w=turn%2 ? room.bounds.h : room.bounds.w,d=turn%2 ? room.bounds.w : room.bounds.h;
     Fittings set=fittings(room.kind,room.decor,w,d);

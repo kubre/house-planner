@@ -458,6 +458,17 @@ static void walls(const Plan &plan, const Space &s, double z, const Opening *ent
     if (deck(s.kind)) {terraceRail(plan,s,z);return;}
     Color paint=wallPaint(s);
     Rect r=s.bounds;
+    int wetWall=-1;
+    if (s.kind==Bath && s.decor.layout!=ToiletOnly) {
+        wetWall=roomTurn(s);
+        if (s.decor.count) {
+            Fittings set=roomFittings(s);
+            for (int i=0;i<set.count;++i) {
+                const Fitting &piece=set.pieces[i];
+                if (piece.article==BathBody || piece.article==ShowerBase) wetWall=(wetWall+piece.turn)%4;
+            }
+        }
+    }
     for (int side=0;side<4;++side) {
         modelOrigin(r,side,z);
         double length=side%2 ? r.h : r.w;
@@ -503,7 +514,7 @@ static void walls(const Plan &plan, const Space &s, double z, const Opening *ent
             if (scene.perspective) interiorWall(x,span,glazing && !count,paint);
             else wallPart(x,span,height,glazing && !count,paint);
             if (s.kind==Bath && (scene.perspective || distant) && span>.06) {
-                double top=side==roomTurn(s) && s.decor.layout!=ToiletOnly ? 7.6 : 4.22;
+                double top=side==wetWall ? 7.6 : 4.22;
                 if (!scene.perspective) top=fmin(top,height);
                 wallTiles(x,.147,.39,span,top-.39,s.decor);
             }

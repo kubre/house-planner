@@ -681,7 +681,8 @@ void drawRoomEditor(double width,double height) {
         button({width-53,y,40,36},Fit,0,FitIcon,nullptr,false,false,true);
         if (rightWidth>645) {
             const char *help=movableRoom(s.kind) ? "Click furniture to edit    /    Drag to move" :
-                             hasFittings(s.kind) ? "Click a fitting to edit    /    Drag to turn the view" : "Scroll to zoom";
+                             s.kind==Bath ? "Drag fittings to a wall    /    Click to change" :
+                             s.kind==Kitchen ? "Drag the fridge or island    /    Click to change" : "Scroll to zoom";
             label(help,midX(frame),y+18,12,muted,false,.5,rightWidth-300);
         }
     } else button({width-52,base-48,42,40},Fit,0,FitIcon,nullptr,false,false,true);
@@ -712,6 +713,12 @@ void drawRoomEditor(double width,double height) {
         double w=fmin(frame.w-16,textWidth(app.message,13,true)+28);
         fill({midX(frame)-w/2,frame.y+8,w,35},app.error ? warning : graphite,4,.96);
         label(app.message,midX(frame),frame.y+25,13,paper,true,.5,w-12);
+    } else if (hasFittings(s.kind) && s.decor.count && !furnitureFits(s)) {
+        double w=fmin(frame.w-12,396);
+        Rect bar={midX(frame)-w*.5,frame.y+5,w,51};
+        fill(bar,graphite,4,.97);
+        label("Positions no longer fit",bar.x+12,midY(bar),13,0xffc59e,true,0,w-114);
+        button({right(bar)-95,bar.y+5,90,41},ResetFittings,0,NoIcon,"Reset",false,true);
     } else if (app.blocked || (s.decor.layout==Individual && !furnitureFits(s))) {
         const char *text=app.blocked ? "That spot is occupied" : "Furniture overlaps. Move a piece or change layout.";
         double w=fmin(frame.w-16,textWidth(text,13,true)+28);
@@ -729,6 +736,12 @@ void drawRoomEditor(double width,double height) {
         double w=fmin(frame.w-16,textWidth(text,13,true)+28);
         fill({midX(frame)-w/2,frame.y+8,w,35},warning,4,.96);
         label(text,midX(frame),frame.y+25,13,paper,true,.5,w-12);
+    }
+    if (hasFittings(s.kind) && s.decor.count && app.messageUntil<=now() && app.room.proposal==Automatic &&
+        app.room.obstruction<0 && !app.blocked && furnitureFits(s)) {
+        double w=app.touch ? 117 : 148;
+        button({right(frame)-w-9,frame.y+8,w,app.touch ? 43. : 34.},ResetFittings,0,UndoIcon,
+               app.touch ? "Reset spots" : "Reset positions",false,false,true);
     }
     if (app.room.item && hasFittings(s.kind) && app.messageUntil<=now() && app.room.proposal==Automatic) {
         Fittings set=roomFittings(s);

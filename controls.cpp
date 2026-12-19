@@ -1540,7 +1540,10 @@ static void roomAction(Action action,int value) {
         return;
     }
     Decor style=s.decor;
-    if (action==ChooseConfiguration && value>=0 && value<configurationCount && configurationFor(s.kind,(Configuration)value)) {
+    if (action==ResetFittings && hasFittings(s.kind)) {
+        style.count=0;
+        view.item=0;
+    } else if (action==ChooseConfiguration && value>=0 && value<configurationCount && configurationFor(s.kind,(Configuration)value)) {
         if (!configurationFits((Configuration)value,s.bounds)) {
             const Choice &choice=configurationChoice((Configuration)value);
             view.expansion=roomExpansion(plan,index,choice.configuration);
@@ -1572,7 +1575,15 @@ static void roomAction(Action action,int value) {
     else if (action==ChooseSinkSide && s.kind==Kitchen) style.sinkRight=value!=0;
     else if (action!=Rotate) return;
     if (action!=Rotate && s.decor==style) return;
-    if (action==Rotate && s.decor.layout==Individual) {
+    if (action==ChooseToilet && style.count) {
+        Space candidate=s;
+        candidate.decor=style;
+        if (!furnitureFits(candidate)) {
+            notify("Move the toilet to make space for this type.",true);
+            return;
+        }
+    }
+    if (action==Rotate && (s.decor.layout==Individual || s.decor.count)) {
         Space turned=s;
         rotateContents(turned);
         if (!furnitureFits(turned)) {
@@ -1589,7 +1600,7 @@ static void roomAction(Action action,int value) {
     s.decor=style;
     if (action==Rotate) rotateContents(s);
     if (action==ChooseConfiguration) view.item=0;
-    if (action==ChooseConfiguration || action==ChooseToilet) {
+    if (action==ChooseConfiguration || action==ChooseToilet || action==ResetFittings) {
         orientFurniture(plan,s.floor,s.id);
         if (previous!=roomTurn(s)) roomCamera(s);
     }
@@ -1669,7 +1680,7 @@ void execute(Action action, int value) {
     if (app.room.id || action==FurnishRoom) {
         roomAction(action,value);
         if (app.room.id && (action==FurnishRoom || action==NextRoom || action==ChooseConfiguration ||
-            action==ChooseToilet || action==Undo || action==Redo || action==ClearDoorway || action==EnlargeRoom ||
+            action==ChooseToilet || action==ResetFittings || action==Undo || action==Redo || action==ClearDoorway || action==EnlargeRoom ||
             action==Rotate || action==PlaceFurniture || action==TurnFurniture || action==CopyFurniture ||
             action==RemoveFurniture || action==ClearFurniture)) checkClearance();
         return;

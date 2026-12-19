@@ -64,8 +64,17 @@ struct Fittings {
     Fitting pieces[pieceLimit];
     int count;
     Configuration layout;
+    bool restored=false;
 };
 
+inline bool movableFixture(Article article) {
+    return article==IslandUnit || article==Refrigerator || article==ToiletBowl || article==Basin ||
+           article==ShowerBase || article==BathBody;
+}
+
+Placement placement(const Fitting &piece,double w,double d);
+Rect placedBounds(const Placement &p,double width,double depth,double w,double d);
+bool positionFixture(Decor &style,const Fittings &set,int index,Point target,double w,double d);
 void arrangeFurniture(Fittings &set,Kind kind,double width,double depth);
 void individualFittings(Fittings &set,const Decor &decor,double w,double d);
 void storeFurniture(Decor &decor,const Fittings &set,double w,double d);

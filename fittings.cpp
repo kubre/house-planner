@@ -236,13 +236,94 @@ static void bathroom(Fittings &set,const Decor &decor,double w,double d) {
     else if (set.layout==ToiletOnly || set.layout==WetRoom) add(set,Basin,{side,side,mm(440),mm(315)});
 }
 
+static bool applyPositions(Fittings &set,const Decor &decor,double w,double d) {
+    for (int i=0;i<decor.count;++i) {
+        const Placement &p=decor.pieces[i];
+        int index=0;
+        while (index<set.count && set.pieces[index].article!=p.article) ++index;
+        if (index==set.count) return false;
+        Fitting &piece=set.pieces[index];
+        Rect r=piece.bounds;
+        bool swap=piece.turn%2!=p.turn%2;
+        piece.bounds=placedBounds(p,swap ? r.h : r.w,swap ? r.w : r.h,w,d);
+        piece.turn=p.turn;
+    }
+    for (int i=0;i<set.count;++i)
+        if (!fitsFurniture(set,i,set.pieces[i].bounds,w,d)) return false;
+    return true;
+}
+
+bool positionFixture(Decor &style,const Fittings &set,int index,Point target,double w,double d) {
+    Fitting source=set.pieces[index];
+    Rect old=source.bounds;
+    bool island=source.article==IslandUnit;
+    double dx=midX(old)-target.x,dy=midY(old)-target.y;
+    double closest=dx*dx+dy*dy;
+    Fitting chosen={};
+    double gap=fmax(mm(8),fmax(w,d)/32768.);
+    for (int k=0;k<(island ? 1 : 4);++k) {
+        int turn=(source.turn+k)%4;
+        double span=k%2 ? old.h : old.w,length=k%2 ? old.w : old.h;
+        if (span>w-2*insideWall || length>d-2*insideWall) continue;
+        bool side=turn%2;
+        double margin=source.article==ToiletBowl ? fmax(0,mm(375)-(side ? length : span)*.5) : 0;
+        double xEdge=insideWall+(side ? 0 : margin),yEdge=insideWall+(side ? margin : 0);
+        double x=limit(target.x-span*.5,xEdge,w-xEdge-span);
+        double y=limit(target.y-length*.5,yEdge,d-yEdge-length);
+        if (!island) {
+            if (side) x=turn==1 ? w-insideWall-span : insideWall;
+            else y=turn==2 ? d-insideWall-length : insideWall;
+        }
+        auto consider=[&](double a,double b) {
+            double ex=a+span*.5-target.x,ey=b+length*.5-target.y;
+            double distance=ex*ex+ey*ey;
+            Rect candidate={a,b,span,length};
+            if (distance>=closest-epsilon || !fitsFurniture(set,index,candidate,w,d)) return;
+            chosen={source.article,candidate,turn};
+            closest=distance;
+        };
+        consider(x,y);
+        for (int i=0;i<set.count;++i) {
+            if (i==index) continue;
+            Rect r=set.pieces[i].bounds;
+            if (!side || island) {
+                consider(r.x-span-gap,y);
+                consider(right(r)+gap,y);
+            }
+            if (side || island) {
+                consider(x,r.y-length-gap);
+                consider(x,bottom(r)+gap);
+            }
+        }
+    }
+    if (chosen.bounds.w<=0) return false;
+    int slot=0;
+    while (slot<style.count && style.pieces[slot].article!=source.article) ++slot;
+    if (slot==pieceLimit) return false;
+    if (slot==style.count) ++style.count;
+    Placement &p=style.pieces[slot];
+    p=placement(chosen,w,d);
+    if (!island) {
+        if (p.turn%2) p.across=p.turn==1 ? 65535 : 0;
+        else p.along=p.turn==2 ? 65535 : 0;
+    }
+    return true;
+}
+
 Fittings fittings(Kind kind,const Decor &decor,double width,double depth) {
     Fittings set;
     set.count=0;
     set.layout=configurationFits(decor.layout,width,depth) ? decor.layout : Automatic;
     if (set.layout==Individual) individualFittings(set,decor,width,depth);
-    else if (kind==Kitchen) kitchen(set,width,depth);
-    else if (kind==Bath) bathroom(set,decor,width,depth);
-    else if (kind!=Stairs && set.layout!=Unfurnished) arrangeFurniture(set,kind,width,depth);
+    else if (hasFittings(kind)) {
+        if (kind==Kitchen) kitchen(set,width,depth);
+        else bathroom(set,decor,width,depth);
+        if (decor.count && !applyPositions(set,decor,width,depth)) {
+            set.count=0;
+            set.restored=true;
+            if (kind==Kitchen) kitchen(set,width,depth);
+            else bathroom(set,decor,width,depth);
+        }
+    } else if (kind!=Stairs && set.layout!=Unfurnished) arrangeFurniture(set,kind,width,depth);
     return set;
 }

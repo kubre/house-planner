@@ -20,7 +20,7 @@ bool savePlan(const char *file, const Plan &plan) {
 
 bool writePlan(FILE *out, const Plan &plan) {
     const Plot &p = plan.plot;
-    fprintf(out,"HousePlanner 10\n%s\n",plan.name);
+    fprintf(out,"HousePlanner 11\n%s\n",plan.name);
     fprintf(out,"%.17g %.17g %.17g %.17g %.17g %.17g %d %.17g %.17g %d\n",
         p.area,p.width,p.front,p.back,p.left,p.right,(int)p.shape,p.cutWidth,p.cutDepth,p.corner);
     fprintf(out,"%d %d %d %d %d\n",plan.metric,plan.floors,plan.nextId,plan.spaces.count,plan.links.count);
@@ -38,7 +38,7 @@ bool writePlan(FILE *out, const Plan &plan) {
         if (hasFittings(s.kind))
             fprintf(out,"%d %d %d %d %d %d %d %d\n",style.front,style.worktop,style.tile,style.metal,
                     style.basin,style.mirror,style.cooktop,style.sinkRight);
-        if (style.layout==Individual) {
+        if (style.layout==Individual || hasFittings(s.kind)) {
             fprintf(out,"%d\n",style.count);
             for (int j=0;j<style.count;++j) {
                 const Placement &item=style.pieces[j];
@@ -53,7 +53,7 @@ bool writePlan(FILE *out, const Plan &plan) {
 bool readPlan(FILE *in, Plan &plan) {
     plan={};
     int version;
-    if (fscanf(in," HousePlanner %d\n",&version)!=1 || version<1 || version>10) return false;
+    if (fscanf(in," HousePlanner %d\n",&version)!=1 || version<1 || version>11) return false;
     if (!fgets(plan.name,sizeof(plan.name),in)) return false;
     plan.name[strcspn(plan.name,"\r\n")]=0;
     Plot p = {};
@@ -131,15 +131,23 @@ bool readPlan(FILE *in, Plan &plan) {
             s.decor.cooktop=(Cooktop)cooktop;
             s.decor.sinkRight=right;
         }
-        if (s.decor.layout==Individual) {
+        if (s.decor.layout==Individual || (version>=11 && hasFittings((Kind)kind))) {
             int items;
             if (version<9 || fscanf(in,"%d",&items)!=1 || items<0 || items>pieceLimit) return false;
             s.decor.count=(unsigned char)items;
             for (int j=0;j<items;++j) {
                 int article,x,y,turn,colour;
                 if (fscanf(in,"%d %d %d %d %d",&article,&x,&y,&turn,&colour)!=5 ||
-                    article<SingleFrame || article>=articleCount || x<0 || x>65535 || y<0 || y>65535 ||
+                    article<0 || article>=articleCount || x<0 || x>65535 || y<0 || y>65535 ||
                     turn<0 || turn>3 || colour<0 || colour>paletteCount) return false;
+                if (s.decor.layout==Individual) {
+                    if (article<SingleFrame) return false;
+                } else {
+                    if (!movableFixture((Article)article) || (kind==Kitchen)!=(article<=Refrigerator)) return false;
+                    for (int k=0;k<j;++k) if (s.decor.pieces[k].article==article) return false;
+                    if (article!=IslandUnit && ((turn==0 && y) || (turn==1 && x!=65535) ||
+                        (turn==2 && y!=65535) || (turn==3 && x))) return false;
+                }
                 s.decor.pieces[j]={(unsigned short)x,(unsigned short)y,(Article)article,(unsigned char)turn,(Palette)colour};
             }
         }
