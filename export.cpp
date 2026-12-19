@@ -26,7 +26,7 @@ static void pageTitle(const char *title, int page, bool pdf) {
 static void schedule(int page) {
     int row=0;
     for (int floor=0;floor<app.plan.floors;++floor) {
-        for (int i=0;i<app.plan.count;++i) {
+        for (int i=0;i<app.plan.spaces.count;++i) {
             const Space &s=app.plan.spaces[i];
             if (s.floor!=floor) continue;
             if (!row) {

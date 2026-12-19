@@ -97,7 +97,7 @@ static void supports(const Plan &plan, const Space &room) {
         double x=i&1 ? r.w-.39 : .39,y=i&2 ? r.h-.39 : .39;
         Point p={r.x+x,r.y+y};
         bool clear=true;
-        for (int j=0;j<plan.count && clear;++j) {
+        for (int j=0;j<plan.spaces.count && clear;++j) {
             const Space &other=plan.spaces[j];
             if (other.floor==room.floor-1 && contains(other.bounds,p)) {
                 if (other.kind==Parking) clear=!contains(inset(other.bounds,.55),p);
@@ -129,9 +129,9 @@ void exteriorRoom(const Plan &plan, const Space &room, int highest, const Openin
         double door=!width ? 0 : side==0 ? entry->center.x-r.x : side==1 ? entry->center.y-r.y :
                     side==2 ? right(r)-entry->center.x : bottom(r)-entry->center.y;
         struct Span {double start,end;};
-        Span covered[spaceLimit];
+        Records<Span> covered;
         int count=0;
-        for (int j=0;j<plan.count;++j) {
+        for (int j=0;j<plan.spaces.count;++j) {
             const Space &other=plan.spaces[j];
             if (other.floor!=room.floor || other.id==room.id) continue;
             Rect b=other.bounds;
@@ -150,6 +150,7 @@ void exteriorRoom(const Plan &plan, const Space &room, int highest, const Openin
                 }
                 continue;
             }
+            covered.resize(count+1);
             int k=count++;
             while (k && covered[k-1].start>begin) {covered[k]=covered[k-1];--k;}
             covered[k]={begin,end};

@@ -174,7 +174,7 @@ static void roomPlan(const Plan &plan,const Space &room) {
     drawContents(room.kind,floor,scale,room.turns,room.decor);
     double thickness=limit(.29*scale,2.4,11);
     border(floor,0x465354,thickness);
-    for (int i=0;i<plan.linkCount;++i) {
+    for (int i=0;i<plan.links.count;++i) {
         Link link=plan.links[i];
         if (link.a!=room.id && link.b!=room.id) continue;
         const Space &other=plan.spaces[findSpace(plan,link.a==room.id ? link.b : link.a)];
@@ -275,7 +275,7 @@ void drawRoomEditor(double width,double height) {
         if (rightWidth>645) label(app.room.flat ? "Scroll to zoom" : "Drag to orbit    /    Scroll to zoom",midX(frame),y+18,12,muted,false,.5);
     } else button({width-52,base-48,42,40},Fit,0,FitIcon,nullptr,false,false,true);
     bool hasNext=false;
-    for (int i=0;i<plan.count;++i) {
+    for (int i=0;i<plan.spaces.count;++i) {
         if (plan.spaces[i].floor==s.floor && i!=index && plan.spaces[i].kind!=Stairs) {hasNext=true;break;}
     }
     if (hasNext) {

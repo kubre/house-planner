@@ -23,12 +23,12 @@ bool writePlan(FILE *out, const Plan &plan) {
     fprintf(out,"HousePlanner 8\n%s\n",plan.name);
     fprintf(out,"%.17g %.17g %.17g %.17g %.17g %.17g %d %.17g %.17g %d\n",
         p.area,p.width,p.front,p.back,p.left,p.right,(int)p.shape,p.cutWidth,p.cutDepth,p.corner);
-    fprintf(out,"%d %d %d %d %d\n",plan.metric,plan.floors,plan.nextId,plan.count,plan.linkCount);
+    fprintf(out,"%d %d %d %d %d\n",plan.metric,plan.floors,plan.nextId,plan.spaces.count,plan.links.count);
     HomeOptions o=plan.requirements;
     fprintf(out,"%d %d %d %d %d %d %d %d\n",(int)plan.mode,(int)o.ground,o.bedrooms,o.dining,o.office,o.balcony,o.mirrored,o.variant);
     fprintf(out,"%d %d %d\n",(int)plan.appearance.finish,plan.appearance.pitched,o.floorCount);
     fprintf(out,"%d %d %d %d %d\n",p.sides[0],p.sides[1],p.sides[2],p.sides[3],p.mainRoad);
-    for (int i=0;i<plan.count;++i) {
+    for (int i=0;i<plan.spaces.count;++i) {
         const Space &s = plan.spaces[i];
         Rect r = s.bounds;
         Decor style=s.decor;
@@ -36,7 +36,7 @@ bool writePlan(FILE *out, const Plan &plan) {
                 s.id,s.floor,(int)s.kind,r.x,r.y,r.w,r.h,s.turns,
                 style.layout,style.toilet,style.palette,style.floor,style.paint,s.name);
     }
-    for (int i=0;i<plan.linkCount;++i) fprintf(out,"%d %d %d\n",plan.links[i].a,plan.links[i].b,plan.links[i].automatic);
+    for (int i=0;i<plan.links.count;++i) fprintf(out,"%d %d %d\n",plan.links[i].a,plan.links[i].b,plan.links[i].automatic);
     return !ferror(out);
 }
 
@@ -110,7 +110,7 @@ bool readPlan(FILE *in, Plan &plan) {
             s.turns<0 || s.turns>3 || findSpace(plan,s.id)>=0 || !isfinite(r.x) || !isfinite(r.y) ||
             !fits(plan,s.floor,r)) return false;
         s.kind = (Kind)kind;
-        plan.spaces[plan.count++] = s;
+        plan.spaces.append() = s;
     }
     for (int i=0;i<links;++i) {
         int a,b,automatic=0;

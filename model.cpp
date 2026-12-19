@@ -281,7 +281,7 @@ static void plotBase(const Plan &plan, bool ground) {
             else block(path.x,path.y+step*i,0,path.w,step*.92,.06,0xf1eddf,.07);
         }
     }
-    for (int i=0;i<plan.count;++i) {
+    for (int i=0;i<plan.spaces.count;++i) {
         Side road;
         Rect path=driveway(plan,plan.spaces[i],&road);
         if (path.h<=epsilon || path.w<=epsilon) continue;
@@ -384,14 +384,14 @@ static void walls(const Plan &plan, const Space &s, double z, const Opening *ent
         double length=side%2 ? r.h : r.w;
         bool distant=scene.cosine*scene.u-scene.sine*scene.v>0;
         double height=distant ? 4.8 : 1.05;
-        double gaps[spaceLimit],widths[spaceLimit];
+        Records<double> gaps,widths;
         int count=0;
         if (entry && side==entry->side) {
             gaps[count]=(entry->center.x-scene.x)*scene.u+(entry->center.y-scene.y)*scene.v-entry->width*.5;
             widths[count++]=entry->width;
         }
         bool interior=false;
-        for (int j=0;j<plan.count;++j) {
+        for (int j=0;j<plan.spaces.count;++j) {
             const Space &other=plan.spaces[j];
             if (other.floor!=s.floor || s.id==other.id) continue;
             Rect b=other.bounds;
@@ -402,6 +402,7 @@ static void walls(const Plan &plan, const Space &s, double z, const Opening *ent
             if (other.kind!=Garden && other.kind!=Parking && other.kind!=Balcony) interior=true;
             if (!linked(plan,s.id,other.id)) continue;
             double center=(door.center.x-scene.x)*scene.u+(door.center.y-scene.y)*scene.v;
+            gaps.resize(count+1);widths.resize(count+1);
             int k=count++;
             while (k && gaps[k-1]>center-door.width*.5) {
                 gaps[k]=gaps[k-1];widths[k]=widths[k-1];--k;
@@ -440,7 +441,7 @@ static void walls(const Plan &plan, const Space &s, double z, const Opening *ent
 
 static void drawLevel(const Plan &plan, int level, double z, int focus=0) {
     bool upper=level>0;
-    for (int i=0;i<plan.count;++i) {
+    for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
         if (s.floor!=level || (focus && s.id!=focus)) continue;
         scene.space=s.id;
@@ -449,7 +450,7 @@ static void drawLevel(const Plan &plan, int level, double z, int focus=0) {
     double floorHeight=z+(upper ? .015 : .205);
     Opening door={};
     int entry=upper ? 0 : frontEntry(plan,door);
-    for (int i=0;i<plan.count;++i) {
+    for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
         if (s.floor!=level || (focus && s.id!=focus)) continue;
         scene.space=s.id;
@@ -514,7 +515,7 @@ static void drawRoof(Rect frame, Rect room, int level, Finish finish, double hei
 static void drawExterior(const Plan &plan, int highest, Rect roof, double roofHeight) {
     Opening door={};
     int entry=frontEntry(plan,door);
-    for (int i=0;i<plan.count;++i) {
+    for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
         if (s.kind!=Garden && s.kind!=Parking && s.kind!=Balcony) continue;
         scene.space=s.id;
@@ -522,7 +523,7 @@ static void drawExterior(const Plan &plan, int highest, Rect roof, double roofHe
         floorSurface(s,z,s.floor>0);
         furnishModel(s,z+(s.floor ? .015 : .205));
     }
-    for (int i=0;i<plan.count;++i) {
+    for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
         if (s.kind==Garden || s.kind==Parking) continue;
         scene.space=s.id;
@@ -553,13 +554,13 @@ void releaseModel() {
 
 const Plan &houseExample(HomeOptions options) {
     const Plan &source=app.plan;
-    if (memcmp(&example.plot,&source.plot,sizeof(Plot)) || memcmp(&example.requirements,&options,sizeof(HomeOptions)) ||
+    if (memcmp(&example.plot,&source.plot,sizeof(Plot)) || !(example.requirements==options) ||
         example.appearance.finish!=source.appearance.finish || example.appearance.pitched!=source.appearance.pitched) {
         if (exampleImage) cairo_surface_destroy(exampleImage);
         exampleImage=nullptr;
         if (!designHome(source,options,example)) {
             example.floors=0;
-            example.count=example.linkCount=0;
+            example.spaces.count=example.links.count=0;
             example.plot=source.plot;
             example.appearance=source.appearance;
             example.requirements=options;
@@ -637,7 +638,7 @@ bool drawModel(const Plan &plan, int level, ModelView mode, bool miniature) {
     Rect frame={0,0,plan.plot.width,depth(plan.plot)};
     int visible=0;
     if (!all && (level>0 || focus)) {
-        for (int i=0;i<plan.count;++i) {
+        for (int i=0;i<plan.spaces.count;++i) {
             const Space &s=plan.spaces[i];
             if (s.floor!=level || (focus && s.id!=focus)) continue;
             Rect r=s.bounds;
@@ -656,7 +657,7 @@ bool drawModel(const Plan &plan, int level, ModelView mode, bool miniature) {
     double roofHeight=0;
     if (exterior) {
         highest=0;
-        for (int i=0;i<plan.count;++i) {
+        for (int i=0;i<plan.spaces.count;++i) {
             const Space &s=plan.spaces[i];
             if (s.floor<highest) continue;
             if (s.floor>highest) {highest=s.floor;roof={};}
@@ -779,13 +780,13 @@ bool drawInteriorView(const Plan &plan, Rect frame) {
     double base=storeyHeight*view.level+.19;
     Opening door={};
     int entry=view.level ? 0 : frontEntry(plan,door);
-    for (int i=0;i<plan.count;++i) {
+    for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
         if (s.floor!=view.level) continue;
         scene.space=s.id;
         floorSurface(s,view.level ? base : 0,view.level>0);
     }
-    for (int i=0;i<plan.count;++i) {
+    for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
         if (s.floor!=view.level) continue;
         scene.space=s.id;

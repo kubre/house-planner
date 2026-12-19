@@ -154,7 +154,7 @@ void drawLand(Rect bounds) {
     bool margins=app.step==Margins;
     bool sample=showGroundChoices() && app.sampleGround>=0 && app.sampleFits;
     bool occupied=false;
-    for (int i=0;i<app.plan.count;++i) {
+    for (int i=0;i<app.plan.spaces.count;++i) {
         if (app.plan.spaces[i].floor==app.level) {occupied=true;break;}
     }
     Point outer[6],inside[6];

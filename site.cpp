@@ -90,7 +90,7 @@ void drawSitePanel(Rect panel, const Plan &plan) {
     for (int i=0;i<n;++i) points[i]={points[i].x*scale+origin.x,points[i].y*scale+origin.y};
     poly(points,n,paper);
     poly(points,n,0x728b7c,1.3);
-    for (int i=0;i<plan.count;++i) {
+    for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
         if (s.floor) continue;
         Rect r=s.bounds;
@@ -98,7 +98,7 @@ void drawSitePanel(Rect panel, const Plan &plan) {
         fill(room,types[s.kind].fill);
         border(room,0x495d5e,1);
     }
-    if (!plan.count) icon(HomeIcon,center.x,center.y,pine,28);
+    if (!plan.spaces.count) icon(HomeIcon,center.x,center.y,pine,28);
     for (int i=0;i<4;++i) {
         Side side=(Side)i;
         Rect r=strip(site,side,i%2 ? 24 : 21,i%2 ? 39 : 34);
@@ -143,17 +143,17 @@ void drawSitePanel(Rect panel, const Plan &plan) {
                   RoadIcon,setting==Road || !roads ? "Use as main road" : "Move main road here",false,false,true);
     y+=53;
     Opening door={};
-    bool entry=plan.count && frontEntry(plan,door);
+    bool entry=plan.spaces.count && frontEntry(plan,door);
     bool parking=true;
-    for (int i=0;i<plan.count;++i) {
+    for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
         if (!s.floor && s.kind==Parking && !hasDriveway(plan,s)) parking=false;
     }
-    if (!plan.count) snprintf(text,sizeof(text),"You can also drag a road on the plan.");
+    if (!plan.spaces.count) snprintf(text,sizeof(text),"You can also drag a road on the plan.");
     else if (!parking) snprintf(text,sizeof(text),"No clear drive to a road.");
     else if (!entry) snprintf(text,sizeof(text),"No direct path to an entrance.");
     else snprintf(text,sizeof(text),"Entrance   /   %s",sideNames[door.side]);
-    bool align=plan.count && (!entry || !parking || door.side!=p.mainRoad);
+    bool align=plan.spaces.count && (!entry || !parking || door.side!=p.mainRoad);
     label(text,x,y,13,align ? warning : muted,false,0,w);
     bool canFit=align && roads && plan.mode==FitToLand;
     if (canFit) button({x,bottom(panel)-52,w-81,38},FaceStreet,0,RotateIcon,"Refit to road",false,false,true,

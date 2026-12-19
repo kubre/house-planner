@@ -60,7 +60,7 @@ static void drawPlot(Rect bounds, const Plan &plan, int level) {
     cairo_save(pen);
     cairo_translate(pen,1,4);poly(plot,count,ink,0,.08);
     cairo_restore(pen);
-    bool garden=app.furniture && level==0 && plan.count;
+    bool garden=app.furniture && level==0 && plan.spaces.count;
     poly(plot,count,garden ? 0xd5e6c6 : 0xe8edde);
     cairo_save(pen);
     cairo_move_to(pen,plot[0].x,plot[0].y);
@@ -191,7 +191,7 @@ void drawFloorContents(const Plan &plan, int level, bool preview) {
     Rect path=hasEntry ? screenRect(entryPath(plan.plot,entry)) : Rect{};
     double footpath=entry.vertical ? path.w : path.h;
     if (level==0) {
-        for (int i=0;i<plan.count;++i) {
+        for (int i=0;i<plan.spaces.count;++i) {
             Side side;
             Rect drive=screenRect(driveway(plan,plan.spaces[i],&side));
             if (drive.h<1 || drive.w<1 || !overlaps(drive,app.view.canvas)) continue;
@@ -216,7 +216,7 @@ void drawFloorContents(const Plan &plan, int level, bool preview) {
         }
     }
     if (!preview && !app.exporting && app.below && level>0) {
-        for (int i=0;i<plan.count;++i) {
+        for (int i=0;i<plan.spaces.count;++i) {
             const Space &s=plan.spaces[i];
             if (s.floor!=level-1) continue;
             Rect r=screenRect(s.bounds);
@@ -233,17 +233,17 @@ void drawFloorContents(const Plan &plan, int level, bool preview) {
             dash(6,5);border(source,pine,1.6);dash();
         }
     }
-    int visible[spaceLimit],count=0;
-    for (int i=0;i<plan.count;++i) {
+    Records<int> visible;
+    for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
         if (s.floor!=level) continue;
         Rect r=screenRect(s.bounds);
         if (!overlaps(r,app.view.canvas)) continue;
-        visible[count++]=i;
+        visible.append()=i;
         fill(r,types[s.kind].fill);
         if (app.furniture) drawContents(s.kind,r,scale,s.turns,s.decor);
     }
-    for (int i=0;i<count;++i) {
+    for (int i=0;i<visible.count;++i) {
         const Space &s=plan.spaces[visible[i]];
         Rect r=screenRect(s.bounds);
         bool open=s.kind==Garden || s.kind==Parking || s.kind==Balcony;
@@ -260,12 +260,12 @@ void drawFloorContents(const Plan &plan, int level, bool preview) {
     }
     if (!app.exporting && (!preview || (app.menu==HouseIdeas && !app.homeSample.action))) {
         int id=preview ? app.ideaSelected : app.selected;
-        for (int i=0;i<count;++i) {
+        for (int i=0;i<visible.count;++i) {
             const Space &s=plan.spaces[visible[i]];
             if (s.id==id || s.id==app.linkSource) border(screenRect(s.bounds),pine,3.3);
         }
     }
-    for (int i=0;i<plan.linkCount;++i) {
+    for (int i=0;i<plan.links.count;++i) {
         Link l=plan.links[i];
         const Space &a=plan.spaces[findSpace(plan,l.a)], &b=plan.spaces[findSpace(plan,l.b)];
         if (a.floor==level && b.floor==level) connection(a,b);
@@ -288,7 +288,7 @@ void drawFloorContents(const Plan &plan, int level, bool preview) {
         }
         cairo_restore(pen);
     }
-    for (int i=0;i<count;++i) {
+    for (int i=0;i<visible.count;++i) {
         const Space &s=plan.spaces[visible[i]];
         Rect r=screenRect(s.bounds);
         if (app.exporting || (preview && (app.menu!=HouseIdeas || app.homeSample.action))) {
@@ -366,7 +366,7 @@ void drawComparisonFloor(const Plan &plan, int level, Rect frame, double scale) 
 }
 
 bool showGroundChoices() {
-    return app.step!=Rooms && !app.plan.count && !app.exporting && app.menu!=HouseIdeas;
+    return app.step!=Rooms && !app.plan.spaces.count && !app.exporting && app.menu!=HouseIdeas;
 }
 
 double planCenterY(Rect canvas) {

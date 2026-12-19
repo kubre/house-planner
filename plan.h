@@ -4,9 +4,11 @@
 #include <stdio.h>
 #include <string.h>
 
-constexpr int floorLimit = 8;
-constexpr int spaceLimit = 128;
-constexpr int linkLimit = 192;
+#include "records.h"
+
+constexpr int floorLimit=100000;
+constexpr int spaceLimit=1000000;
+constexpr int linkLimit=3000000;
 constexpr double metresPerFoot = 0.3048;
 constexpr double epsilon = 0.000001;
 
@@ -88,6 +90,16 @@ struct Link {
     bool automatic;
 };
 
+inline bool operator==(const Space &a,const Space &b) {
+    return a.id==b.id && a.floor==b.floor && a.kind==b.kind && a.turns==b.turns &&
+           !memcmp(&a.bounds,&b.bounds,sizeof(Rect)) && !strcmp(a.name,b.name) &&
+           !memcmp(&a.decor,&b.decor,sizeof(Decor));
+}
+
+inline bool operator==(Link a,Link b) {
+    return a.a==b.a && a.b==b.b && a.automatic==b.automatic;
+}
+
 enum GroundUse { GardenAndParking, ParkingOnly, GardenOnly, LivingRooms };
 enum ArrangementMode { Manual, FitToLand, KeepPositions };
 enum Finish { Ivory, Clay, Slate, finishCount };
@@ -105,17 +117,24 @@ struct HomeOptions {
     int floorCount=0;
 };
 
+inline bool operator==(const HomeOptions &a,const HomeOptions &b) {
+    return a.ground==b.ground && a.bedrooms==b.bedrooms && a.dining==b.dining && a.office==b.office &&
+           a.balcony==b.balcony && a.mirrored==b.mirrored && a.variant==b.variant && a.floorCount==b.floorCount;
+}
+
 struct Plan {
     Plot plot;
     bool metric;
-    int floors, nextId, count, linkCount;
-    Space spaces[spaceLimit];
-    Link links[linkLimit];
+    int floors, nextId;
+    Records<Space> spaces;
+    Records<Link> links;
     char name[80];
     ArrangementMode mode;
     Appearance appearance;
     HomeOptions requirements;
 };
+
+bool samePlan(const Plan &a,const Plan &b,bool compareRequirements=true);
 
 double depth(Plot p);
 Rect envelope(Plot p);
@@ -178,8 +197,8 @@ struct Concern {
 struct PlanReview {
     int entrance, doorCount, stairCount, count;
     Opening entry;
-    bool reached[spaceLimit];
-    Concern concerns[2*spaceLimit+floorLimit+1];
+    Records<bool> reached;
+    Records<Concern,48> concerns;
 };
 
 Opening opening(const Space &a, const Space &b);

@@ -146,7 +146,7 @@ static void landTools(Rect r) {
     y+=49;
     if (p.shape==Corner) {
         tile({r.x,y,r.w,43},PickCorner,(p.corner+1)%4,"Move corner",false,RotateIcon);
-    } else if (app.plan.count || trial) {
+    } else if (app.plan.spaces.count || trial) {
         tile({r.x,y,r.w,43},trial ? TouchPage : HouseIdeas,trial ? IdeasPage : 0,trial ? "Back to house ideas" : "Try house ideas",false,HomeIcon,true);
     } else {
         label("START WITH A GROUND FLOOR",r.x,y+5,10.8,muted,true);
@@ -268,7 +268,7 @@ static void roomChoices(Rect r, Page page) {
 
 static void roomsTools(Rect r) {
     bool occupied=false;
-    for (int i=0;i<app.plan.count;++i) {
+    for (int i=0;i<app.plan.spaces.count;++i) {
         const Space &s=app.plan.spaces[i];
         if (s.floor==app.level && s.kind!=Stairs) occupied=true;
     }
@@ -396,8 +396,9 @@ static void floorsTools(Rect r) {
     }
     y+=91;
     if (plan.floors>10) {
-        tile(cell({r.x,y,r.w,38},0,2),start>0 ? TouchFloor : None,-10,"Previous");
-        tile(cell({r.x,y,r.w,38},1,2),start+10<plan.floors ? TouchFloor : None,10,"Next");
+        tile(cell({r.x,y,r.w,38},0,3),start>0 ? TouchFloor : None,-10,"Previous");
+        tile(cell({r.x,y,r.w,38},1,3),BrowseFloors,trial ? PreviewFloor : ChangeFloor,"All floors");
+        tile(cell({r.x,y,r.w,38},2,3),start+10<plan.floors ? TouchFloor : None,10,"Next");
     } else if (trial) label("Choose a floor count, including ground.",r.x,y+18,13,muted,false,0,r.w);
     else label("A new floor keeps the stairs in place.",r.x,y+18,13,muted,false,0,r.w);
     y+=46;
@@ -530,6 +531,10 @@ static void walkTools(double width,double height) {
     label(index<0 ? "Outside" : spaceName(plan.spaces[index]),12,15,15,paper,true,0,width-205);
     char line[70];snprintf(line,sizeof(line),"%s  /  %s",levelName(view.level),plan.metric ? "1.73 m" : "5′8″");
     label(line,12,34,12,edge,false,0,width-205);
+    if (plan.floors>1) {
+        icon(ChevronIcon,width-211,24,paper,14);
+        target({0,0,width-196,49},BrowseFloors,VisitFloor);
+    }
     commandButton({width-193,3,61,43},WalkMap,PlotIcon,"Map",view.map);
     commandButton({width-130,3,53,43},WalkStart,FitIcon,nullptr);
     commandButton({width-75,5,68,39},ExitWalk,CloseIcon,"Exit",false,true);
@@ -608,7 +613,7 @@ static void header(Rect top) {
 static void viewStrip(Rect row, Page page) {
     fill(row,paper);line(row.x,bottom(row)-.5,right(row),bottom(row)-.5,edge);
     const Plan &plan=design();
-    if (!plan.count) {
+    if (!plan.spaces.count) {
         char text[64],numberText[30];
         number(numberText,sizeof(numberText),plan.plot.area*squareUnit(plan),2);
         snprintf(text,sizeof(text),"%s %s",numberText,areaUnit());
@@ -627,7 +632,7 @@ static void viewStrip(Rect row, Page page) {
     tile({x+120,row.y+3,75,38},EnterWalk,0,"Walk",false,EyeIcon,true);
 }
 
-void drawTouch(double width,double height) {
+static void drawPhoneWorkspace(double width,double height) {
     app.targetCount=0;
     app.touch=true;
     cairo_set_line_join(pen,CAIRO_LINE_JOIN_ROUND);
@@ -695,6 +700,11 @@ void drawTouch(double width,double height) {
         fill(bar,app.error ? warning : graphite,4,.96);
         label(app.message,midX(bar),midY(bar),13,paper,true,.5,bar.w-14);
     }
+}
+
+void drawTouch(double width,double height) {
+    drawPhoneWorkspace(width,height);
+    if (app.floorPicker) drawFloorPicker(width,height);
 }
 
 static void changePage(Page page) {
@@ -800,6 +810,7 @@ static void tap(Target control) {
 
 bool touchBack() {
     app.dirty=true;
+    if (app.floorPicker) {execute(CloseFloors);return true;}
     if (app.field) {app.field=NoField;return true;}
     if (app.walk.active) {execute(ExitWalk);return true;}
     if (app.room.id) {execute(LeaveRoom);return true;}

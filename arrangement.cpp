@@ -1,33 +1,31 @@
 #include "plan.h"
 
-static constexpr int sectionLimit=spaceLimit*4;
-
-static void include(Rect *sections, int &count, Rect r) {
-    if (r.w>=2.5 && r.h>=2.5 && count<sectionLimit) sections[count++]=r;
+static void include(Records<Rect> &sections, Rect r) {
+    if (r.w>=2.5 && r.h>=2.5) sections.append()=r;
 }
 
-static int sectionsAroundStairs(const Plan &plan, int floor, bool horizontal, Rect *sections) {
-    int count=1;
-    sections[0]=layout(plan.plot);
-    for (int i=0;i<plan.count;++i) {
+static int sectionsAroundStairs(const Plan &plan, int floor, bool horizontal, Records<Rect> &sections) {
+    sections.count=0;
+    sections.append()=layout(plan.plot);
+    for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
         if (s.floor!=floor || s.kind!=Stairs) continue;
         Rect stairs=s.bounds;
-        for (int j=count-1;j>=0;--j) {
+        for (int j=sections.count-1;j>=0;--j) {
             Rect r=sections[j];
             if (!overlaps(r,stairs)) continue;
-            sections[j]=sections[--count];
+            sections[j]=sections[--sections.count];
             double x=fmax(r.x,stairs.x),y=fmax(r.y,stairs.y);
             double last=fmin(right(r),right(stairs)),base=fmin(bottom(r),bottom(stairs));
             double left=horizontal ? r.x : x, width=horizontal ? r.w : last-x;
             double top=horizontal ? y : r.y, height=horizontal ? base-y : r.h;
-            include(sections,count,{left,r.y,width,y-r.y});
-            include(sections,count,{left,base,width,bottom(r)-base});
-            include(sections,count,{r.x,top,x-r.x,height});
-            include(sections,count,{last,top,right(r)-last,height});
+            include(sections,{left,r.y,width,y-r.y});
+            include(sections,{left,base,width,bottom(r)-base});
+            include(sections,{r.x,top,x-r.x,height});
+            include(sections,{last,top,right(r)-last,height});
         }
     }
-    return count;
+    return sections.count;
 }
 
 static double weight(const Space &s) {
@@ -118,7 +116,7 @@ static int groupRooms(Rect *sections, int sectionCount, int count, int *groups) 
 }
 
 static void connectFloor(Plan &plan, int floor) {
-    for (int i=0;i<plan.count;++i) {
+    for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
         if (s.floor==floor) connectNearest(plan,s.id);
     }
@@ -137,7 +135,7 @@ static double accessCost(const Plan &plan, int floor, const Rect *trial, const i
         Kind kind=plan.spaces[index].kind;
         if (kind==Garden || kind==Parking || kind==Balcony) continue;
         bool entrance=false,publicRoom=false,hasAccess=false;
-        for (int j=0;j<plan.count;++j) {
+        for (int j=0;j<plan.spaces.count;++j) {
             const Space &s=plan.spaces[j];
             if (s.floor!=floor || j==index || s.kind==Bath || s.kind==Bedroom || s.kind==Utility) continue;
             bool stairs=s.kind==Stairs;
@@ -157,7 +155,7 @@ static double accessCost(const Plan &plan, int floor, const Rect *trial, const i
 
 static bool arrangeShallowFloor(Plan &plan, int floor, int alternative) {
     int hall=-1,bedroom=-1,kitchen=-1,bath=-1,stairs=-1,passage=-1;
-    for (int i=0;i<plan.count;++i) {
+    for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
         if (s.floor!=floor) continue;
         int *slot=nullptr;
@@ -193,7 +191,7 @@ static bool arrangeShallowFloor(Plan &plan, int floor, int alternative) {
     next.spaces[kitchen].bounds={reverse ? x : x+wash,site.y,service-wash,site.h-corridor};
     if (passage>=0) next.spaces[passage].bounds=path;
     else {
-        passage=next.count;
+        passage=next.spaces.count;
         if (!addSpace(next,floor,Passage,path)) return false;
     }
     const int route[]={hall,bedroom,kitchen,bath,stairs};
@@ -213,15 +211,17 @@ static bool arrange(Plan &plan, int floor, int alternative, int stairIndex) {
         orientFurniture(plan,floor);
         return true;
     }
-    int indices[spaceLimit],bySize[spaceLimit],count=0;
+    Records<int> indices,bySize;
     bool fixed=false;
-    for (int i=0;i<plan.count;++i) {
+    for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
         if (s.floor!=floor) continue;
         if (s.kind==Stairs) fixed=true;
-        else indices[count++]=i;
+        else indices.append()=i;
     }
+    int count=indices.count;
     if (!count) return false;
+    bySize.resize(count);
     for (int i=0;i<count;++i) {
         int j=i;
         while (j>0 && weight(plan.spaces[bySize[j-1]])<weight(plan.spaces[indices[i]])) {
@@ -231,15 +231,14 @@ static bool arrange(Plan &plan, int floor, int alternative, int stairIndex) {
         bySize[j]=indices[i];
     }
     Rect site=layout(plan.plot);
-    Rect best[spaceLimit];
+    Records<Rect> best(plan.spaces.count),trial(plan.spaces.count),sections;
+    Records<int> groups(count),order(count);
     Rect passage={};
     double score=1e8;
     for (int orientation=0;orientation<=(fixed ? 1 : 0);++orientation) {
-        Rect sections[sectionLimit];
         int available=sectionsAroundStairs(plan,floor,orientation!=0,sections);
         if (!available) continue;
-        int groups[spaceLimit];
-        int largest=groupRooms(sections,available,count,groups);
+        int largest=groupRooms(sections.data,available,count,groups.data);
         if (movingStairs && !floor && available>largest && bottom(sections[largest])>bottom(sections[largest-1]) &&
             fabs(area(sections[largest])-area(sections[largest-1]))<epsilon) {
             Rect back=sections[largest-1];
@@ -248,19 +247,17 @@ static bool arrange(Plan &plan, int floor, int alternative, int stairIndex) {
         }
         int smallest=movingStairs && largest>2 ? 2 : largest;
         for (int n=largest;n>=smallest;--n) {
-            if (n!=largest) groupRooms(sections,n,count,groups);
+            if (n!=largest) groupRooms(sections.data,n,count,groups.data);
             int orders=count<12 ? count : 12;
             for (int shift=0;shift<orders*2;++shift) {
-                int order[spaceLimit];
-                const int *sequence=shift<orders ? indices : bySize;
+                const int *sequence=shift<orders ? indices.data : bySize.data;
                 for (int i=0;i<count;++i) order[i]=sequence[(i+shift%orders+alternative)%count];
                 int variants=count<3 ? 8 : 32;
                 for (int k=0;k<variants;++k) {
                     int variant=(k+alternative)%variants;
-                    Rect trial[spaceLimit];
                     int first=0;
                     for (int i=0;i<n;++i) {
-                        divide(plan,sections[i],order+first,groups[i],variant,trial);
+                        divide(plan,sections[i],order.data+first,groups[i],variant,trial.data);
                         first+=groups[i];
                     }
                     double cost=0,difference=0;
@@ -287,11 +284,11 @@ static bool arrange(Plan &plan, int floor, int alternative, int stairIndex) {
                         cost+=.1*difference/(site.w+site.h);
                         for (int i=n;i<available;++i) cost+=25*area(sections[i])/area(site);
                     }
-                    cost+=accessCost(plan,floor,trial,indices,count);
+                    cost+=accessCost(plan,floor,trial.data,indices.data,count);
                     if (cost>=score) continue;
                     for (int i=0;i<count;++i) best[indices[i]]=trial[indices[i]];
                     passage={};
-                    if (!movingStairs && count>=2 && available==n+1 && plan.count<spaceLimit) {
+                    if (!movingStairs && count>=2 && available==n+1 && plan.spaces.count<spaceLimit) {
                         Rect gap=sections[n];
                         int neighbors=0;
                         for (int i=0;i<count;++i) if (adjacent(gap,trial[indices[i]])) ++neighbors;
@@ -323,14 +320,14 @@ Rect stairPosition(Plot plot, Rect stairs, int position) {
 
 static bool connectMovedFloors(Plan &plan, const int *stairs) {
     updateConnections(plan);
-    for (int i=0;i<plan.linkCount;++i) {
+    for (int i=0;i<plan.links.count;++i) {
         Link link=plan.links[i];
         if (link.automatic) continue;
         const Space &a=plan.spaces[findSpace(plan,link.a)],&b=plan.spaces[findSpace(plan,link.b)];
         if (a.floor==b.floor && stairs[a.floor]>=0 && !opening(a,b).width) return false;
     }
     for (int i=0;i<plan.floors;++i) if (stairs[i]>=0) connectNearest(plan,plan.spaces[stairs[i]].id);
-    for (int i=0;i<plan.count;++i) {
+    for (int i=0;i<plan.spaces.count;++i) {
         PlanReview report;
         inspectPlan(plan,report);
         if (!report.count) return true;
@@ -358,16 +355,16 @@ static bool fitMovedStairs(Plan &plan, const Plan &before, const int *stairs, Re
 }
 
 bool moveStairs(Plan &plan, const Plan &before, int index, Rect target) {
-    if (index<0 || index>=before.count || before.spaces[index].kind!=Stairs) return false;
+    if (index<0 || index>=before.spaces.count || before.spaces[index].kind!=Stairs) return false;
     const Space &selected=before.spaces[index];
     if (!memcmp(&target,&selected.bounds,sizeof(Rect))) {plan=before;return true;}
-    int stairs[floorLimit];
-    for (int &i:stairs) i=-1;
+    Records<int> stairs(before.floors);
+    for (int i=0;i<before.floors;++i) stairs[i]=-1;
     stairs[selected.floor]=index;
     for (int direction=-1;direction<=1;direction+=2) {
         int previous=index;
         for (int level=selected.floor+direction;level>=0 && level<before.floors;level+=direction) {
-            for (int j=0;j<before.count;++j) {
+            for (int j=0;j<before.spaces.count;++j) {
                 const Space &s=before.spaces[j];
                 if (s.floor!=level || !matchingStairs(before.spaces[previous],s) || !linked(before,before.spaces[previous].id,s.id)) continue;
                 stairs[level]=j;
@@ -377,14 +374,14 @@ bool moveStairs(Plan &plan, const Plan &before, int index, Rect target) {
             previous=stairs[level];
         }
     }
-    if (fitMovedStairs(plan,before,stairs,target)) return true;
+    if (fitMovedStairs(plan,before,stairs.data,target)) return true;
     Rect site=layout(before.plot);
     if (fabs(midX(site)-midX(target))>epsilon || fabs(midY(site)-midY(target))>epsilon) return false;
     const Point sizes[]={{6,10},{5.5,8},{10,6},{4.5,12},{3.5,12}};
     for (Point size:sizes) {
         if ((size.x==target.w && size.y==target.h) || size.x>site.w || size.y>site.h) continue;
         Rect candidate=stairPosition(before.plot,{0,0,size.x,size.y},4);
-        if (fitMovedStairs(plan,before,stairs,candidate)) return true;
+        if (fitMovedStairs(plan,before,stairs.data,candidate)) return true;
     }
     return false;
 }
@@ -399,7 +396,7 @@ bool swapSpaces(Plan &plan, int a, int b) {
     first.bounds=second.bounds;
     second.bounds=r;
     bool doorA=false,doorB=false;
-    for (int k=plan.linkCount-1;k>=0;--k) {
+    for (int k=plan.links.count-1;k>=0;--k) {
         Link &door=plan.links[k];
         if (!door.automatic) continue;
         if (door.a!=a && door.a!=b && door.b!=a && door.b!=b) continue;
@@ -407,11 +404,11 @@ bool swapSpaces(Plan &plan, int a, int b) {
         door.b=door.b==a ? b : door.b==b ? a : door.b;
         if (door.a==a || door.b==a) doorA=true;
         if (door.a==b || door.b==b) doorB=true;
-        for (int n=0;n<plan.linkCount;++n) {
+        for (int n=0;n<plan.links.count;++n) {
             const Link &other=plan.links[n];
             if (other.automatic) continue;
             if ((door.a==other.a && door.b==other.b) || (door.a==other.b && door.b==other.a)) {
-                door=plan.links[--plan.linkCount];
+                door=plan.links[--plan.links.count];
                 break;
             }
         }

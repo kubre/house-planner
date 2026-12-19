@@ -58,7 +58,17 @@ static bool recall(History &log, Plan &plan, bool redo) {
 
 const char *levelName(int level) {
     static const char *names[] = {"Ground", "First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh"};
-    return names[level];
+    if (level<0) return "";
+    if (level<8) return names[level];
+    const char *suffix="th";
+    if (level%100<11 || level%100>13) {
+        if (level%10==1) suffix="st";
+        if (level%10==2) suffix="nd";
+        if (level%10==3) suffix="rd";
+    }
+    static char name[20];
+    snprintf(name,sizeof(name),"%d%s",level,suffix);
+    return name;
 }
 
 const char *lengthUnit() { return app.plan.metric ? "m" : "ft"; }
@@ -141,7 +151,7 @@ static bool readTrial(FILE *file, Plan &plan) {
     if (fscanf(file," Trial %15s",state)!=1) return false;
     if (!strcmp(state,"plan")) return readPlan(file,plan);
     if (!strcmp(state,"land")) {
-        if (!readPlan(file,plan) || plan.count || plan.linkCount) return false;
+        if (!readPlan(file,plan) || plan.spaces.count || plan.links.count) return false;
         plan.floors=plan.nextId=0;
         return true;
     }
@@ -272,7 +282,7 @@ void resumeSession() {
 }
 
 static void commit(const Plan &before, PlanView previous={}) {
-    if (!memcmp(&before,&app.plan,sizeof(Plan))) return;
+    if (samePlan(before,app.plan)) return;
     app.sampleGround=-1;
     Plan &plan=app.plan;
     if (!previous.restore && plan.mode!=Manual) {
@@ -286,9 +296,8 @@ static void commit(const Plan &before, PlanView previous={}) {
             if (app.level>=plan.floors) app.level=plan.floors-1;
             if (plan.floors!=before.floors) notify(plan.floors>before.floors ?
                 "Added a floor to fit your rooms." : "Your rooms now fit on fewer floors.");
-        } else if (!siteChanged && (plan.floors!=before.floors || plan.count!=before.count ||
-                   plan.linkCount!=before.linkCount || memcmp(plan.spaces,before.spaces,sizeof(Space)*plan.count) ||
-                   memcmp(plan.links,before.links,sizeof(Link)*plan.linkCount))) {
+        } else if (!siteChanged && (plan.floors!=before.floors || !(plan.spaces==before.spaces) ||
+                   !(plan.links==before.links))) {
             plan.mode=Manual;
         }
     }
@@ -316,6 +325,7 @@ static void restore(bool redo) {
 }
 
 void cancelEdit() {
+    app.floorPicker=None;
     if (app.drag==MoveRoad) {app.drag=NoDrag;app.dirty=true;return;}
     app.sitePanel=false;
     app.walk={};
@@ -357,7 +367,7 @@ void openDesign(const Plan &plan) {
     PlanView previous={true,app.step,app.level};
     cancelEdit();
     app.plan=plan;
-    app.step=plan.count ? Rooms : Land;
+    app.step=plan.spaces.count ? Rooms : Land;
     app.level=app.selected=app.lastAdded=app.linkSource=0;
     app.model=app.dimensions=app.hand=app.matchGaps=app.below=false;
     app.offset={};app.scroll=0;app.zoom=1;
@@ -606,7 +616,7 @@ void previewFloorEdit() {
     } else {
         app.sampleSpace=quickAdd(proposedHome,app.level,(Kind)t.value);
         app.sampleFits=app.sampleSpace!=0;
-        for (int i=0;i<app.plan.count && !app.sampleMovesRooms;++i)
+        for (int i=0;i<app.plan.spaces.count && !app.sampleMovesRooms;++i)
             app.sampleMovesRooms=memcmp(&proposedHome.spaces[i].bounds,&app.plan.spaces[i].bounds,sizeof(Rect))!=0;
     }
     if (app.sampleFits) {
@@ -623,7 +633,7 @@ static bool tryLayout(const Plan &site, HomeOptions options, Plan &result) {
         const Plan &plan=drafts.entries[(drafts.start+i-1)%historyLimit];
         if (plan.floors) {previous=&plan;break;}
     }
-    if (!previous->count || previous->mode!=Manual) return designHome(site,options,result);
+    if (!previous->spaces.count || previous->mode!=Manual) return designHome(site,options,result);
     if (!memcmp(&previous->plot,&site.plot,sizeof(Plot)) && keepGroundFloor(*previous,options,result)) return true;
     Plan requested=*previous;
     requested.plot=site.plot;
@@ -683,16 +693,16 @@ static LayoutChange compareLayout(const Plan &a, const Plan &b, bool groundOnly)
     LayoutChange result=SameLayout;
     for (;;) {
         if (groundOnly) {
-            while (i<a.count && a.spaces[i].floor) ++i;
-            while (j<b.count && b.spaces[j].floor) ++j;
+            while (i<a.spaces.count && a.spaces[i].floor) ++i;
+            while (j<b.spaces.count && b.spaces[j].floor) ++j;
         }
-        if (i==a.count && j==b.count) return result;
-        if (groundOnly && i==a.count && b.spaces[j].kind==Stairs && result==SameLayout) {
+        if (i==a.spaces.count && j==b.spaces.count) return result;
+        if (groundOnly && i==a.spaces.count && b.spaces[j].kind==Stairs && result==SameLayout) {
             result=StairsAdded;
             ++j;
             continue;
         }
-        if (i==a.count || j==b.count) return ChangedLayout;
+        if (i==a.spaces.count || j==b.spaces.count) return ChangedLayout;
         const Space &one=a.spaces[i++],&two=b.spaces[j++];
         if (one.floor!=two.floor || one.kind!=two.kind || one.turns!=two.turns ||
             memcmp(&one.bounds,&two.bounds,sizeof(Rect))) return ChangedLayout;
@@ -708,13 +718,13 @@ static void reviewTrial() {
     const Concern &first=app.review.concerns[0];
     if (first.problem==NoDoor && first.neighbor>=0) return;
     int needed[kindCount]={};
-    for (int i=0;i<proposedHome.count;++i) ++needed[proposedHome.spaces[i].kind];
+    for (int i=0;i<proposedHome.spaces.count;++i) ++needed[proposedHome.spaces[i].kind];
     int best=floorLimit+1;
     for (int i=0;i<layoutCount;++i) {
         const Plan &option=layouts[i];
         if (!option.floors || option.floors>=best) continue;
         int present[kindCount]={};
-        for (int j=0;j<option.count;++j) ++present[option.spaces[j].kind];
+        for (int j=0;j<option.spaces.count;++j) ++present[option.spaces[j].kind];
         bool complete=true;
         for (int j=0;j<kindCount;++j)
             if (j!=Stairs && j!=Passage && present[j]<needed[j]) complete=false;
@@ -733,7 +743,7 @@ static void prepareLayouts() {
     app.repairLayout=-1;
     app.review.count=0;
     app.upperLayouts=false;
-    app.groundChange=app.ideaValid && app.plan.count ? compareLayout(app.plan,proposedHome,true) : SameLayout;
+    app.groundChange=app.ideaValid && app.plan.spaces.count ? compareLayout(app.plan,proposedHome,true) : SameLayout;
     if (!app.ideaValid) {suggestChanges();return;}
     HomeOptions choice=app.options;
     if (proposedHome.mode==Manual && app.ideaLevel>0 && choice.ground!=LivingRooms) {
@@ -769,7 +779,7 @@ static void showTrialFloor(int level) {
 static bool currentRequirements(const Plan &plan, HomeOptions &options, bool starting=true) {
     int bedrooms=0,rooms=0;
     bool included[kindCount]={},garden=false,parking=false;
-    for (int i=0;i<plan.count;++i) {
+    for (int i=0;i<plan.spaces.count;++i) {
         const Space &room=plan.spaces[i];
         included[room.kind]=true;
         if (room.kind!=Parking && room.kind!=Garden && room.kind!=Passage && room.kind!=Stairs) ++rooms;
@@ -819,7 +829,7 @@ static int floorForChoice(const Plan &plan, Action action, int value) {
     if (action==ChooseLayout || action==FlipHome) return app.ideaLevel<plan.floors ? app.ideaLevel : plan.floors-1;
     if ((action==BedroomChoice && plan.requirements.bedrooms) || action==SetFloorCount) return plan.floors-1;
     if (action==ToggleExtra) {
-        for (int i=0;i<plan.count;++i)
+        for (int i=0;i<plan.spaces.count;++i)
             if (plan.spaces[i].kind==value) return plan.spaces[i].floor;
     }
     return plan.floors>1 && plan.requirements.ground!=LivingRooms;
@@ -870,7 +880,7 @@ static void suggest(Action action, int value, bool sampled=false) {
         app.menu=HouseIdeas;
         app.ideaZoom=1;app.ideaOffset={};
         drafts.start=drafts.undo=drafts.redo=0;
-        if (action==HouseIdeas && app.plan.count && app.plan.mode==Manual && currentRequirements(app.plan,o)) {
+        if (action==HouseIdeas && app.plan.spaces.count && app.plan.mode==Manual && currentRequirements(app.plan,o)) {
             proposedHome=app.plan;
             proposedHome.requirements=o;
             app.ideaLevel=app.level;app.ideaValid=true;
@@ -898,16 +908,16 @@ static void suggest(Action action, int value, bool sampled=false) {
         if (action==FlipHome && app.ideaValid) {
             Plan flipped=proposedHome;
             double left=flipped.plot.width,last=0;
-            for (int i=0;i<flipped.count;++i) {
+            for (int i=0;i<flipped.spaces.count;++i) {
                 Rect r=flipped.spaces[i].bounds;
                 left=fmin(left,r.x);last=fmax(last,right(r));
             }
-            for (int i=0;i<flipped.count;++i) {
+            for (int i=0;i<flipped.spaces.count;++i) {
                 Rect &r=flipped.spaces[i].bounds;
                 r.x=left+last-right(r);
             }
             if (flipped.plot.shape!=Rectangle && flipped.mode==Manual) {
-                for (int i=0;i<flipped.count;++i) {
+                for (int i=0;i<flipped.spaces.count;++i) {
                     const Space &s=flipped.spaces[i];
                     if (!fits(flipped,s.floor,s.bounds,s.id)) {
                         notify("The rooms would cross the land boundary. Try another layout.",true);
@@ -940,7 +950,7 @@ static void suggest(Action action, int value, bool sampled=false) {
                 prepareLayouts();
             } else {
                 app.activeLayout=value;
-                if (app.plan.count) app.groundChange=compareLayout(app.plan,proposedHome,true);
+                if (app.plan.spaces.count) app.groundChange=compareLayout(app.plan,proposedHome,true);
                 reviewTrial();
             }
             if (app.ideaLevel>=proposedHome.floors) app.ideaLevel=proposedHome.floors-1;
@@ -949,7 +959,7 @@ static void suggest(Action action, int value, bool sampled=false) {
     }
     o=revisedOptions(o,action,value);
     const Plan &site=starting ? app.plan : proposedHome;
-    bool example=starting && !site.count;
+    bool example=starting && !site.spaces.count;
     if (example) {
         proposedHome=houseExample(o);
         app.ideaValid=proposedHome.floors>0;
@@ -988,7 +998,7 @@ static void checkTrial() {
 }
 
 static void saveTrialEdit(const Plan &before, bool changedTypes) {
-    if (!memcmp(&before,&proposedHome,sizeof(Plan))) return;
+    if (samePlan(before,proposedHome)) return;
     remember(drafts,before);
     proposedHome.mode=Manual;
     if (changedTypes) {
@@ -1046,7 +1056,7 @@ static int tryAddition(Plan &trial, Kind kind) {
     if (app.anchored) return quickAdd(trial,floor,kind,&app.anchor);
     int id=fitAddition(trial,proposedHome,floor,kind);
     if (!id) return 0;
-    for (int i=0;i<proposedHome.count;++i) {
+    for (int i=0;i<proposedHome.spaces.count;++i) {
         if (memcmp(&trial.spaces[i].bounds,&proposedHome.spaces[i].bounds,sizeof(Rect))) {
             app.sampleMovesRooms=true;
             break;
@@ -1076,7 +1086,7 @@ static void previewAction(Action action, int value, bool sampled) {
     app.wall={};
     if (action==Dismiss) return;
     if (action==Cancel) {cancelEdit();return;}
-    if (action==SpacesTab && !app.ideaValid && !app.plan.count && memcmp(&app.plan.plot,&proposedHome.plot,sizeof(Plot))) {
+    if (action==SpacesTab && !app.ideaValid && !app.plan.spaces.count && memcmp(&app.plan.plot,&proposedHome.plot,sizeof(Plot))) {
         Plan land=app.plan;
         land.plot=proposedHome.plot;
         land.appearance=proposedHome.appearance;
@@ -1145,13 +1155,13 @@ static void previewAction(Action action, int value, bool sampled) {
         showTrialFloor(value);
     }
     if (action==UseHome) {
-        if (app.plan.mode==Manual && app.plan.count && app.plan.requirements.floorCount==proposedHome.requirements.floorCount &&
-            !memcmp(&app.plan,&proposedHome,offsetof(Plan,requirements))) {
+        if (app.plan.mode==Manual && app.plan.spaces.count && app.plan.requirements.floorCount==proposedHome.requirements.floorCount &&
+            samePlan(app.plan,proposedHome,false)) {
             cancelEdit();
             app.step=Rooms;app.level=app.ideaLevel;app.selected=app.ideaSelected;app.scroll=0;
             return;
         }
-        if (app.plan.count && !app.kept && saveDirectory[0] && !keepDesign()) {
+        if (app.plan.spaces.count && !app.kept && saveDirectory[0] && !keepDesign()) {
             notify("Could not keep your current plan. It is unchanged.",true);
             return;
         }
@@ -1417,8 +1427,8 @@ static void roomAction(Action action,int value) {
     int index=findSpace(plan,view.id);
     if (index<0) {leaveRoom();return;}
     if (action==NextRoom) {
-        for (int i=1;i<plan.count;++i) {
-            int j=(index+i*value+plan.count)%plan.count;
+        for (int i=1;i<plan.spaces.count;++i) {
+            int j=(index+i*value+plan.spaces.count)%plan.spaces.count;
             const Space &next=plan.spaces[j];
             if (next.kind==Stairs || next.floor!=level) continue;
             view.id=selected=next.id;
@@ -1489,6 +1499,7 @@ static void roomAction(Action action,int value) {
 }
 
 void execute(Action action, int value) {
+    if ((app.floorPicker || action==BrowseFloors) && handleFloorPicker(action,value)) return;
     if (app.walk.active) {walkCommand(action,value);return;}
     if (app.room.id || action==FurnishRoom) {roomAction(action,value);return;}
     Plan &plan = app.plan;
@@ -1532,7 +1543,7 @@ void execute(Action action, int value) {
             notify("No clear route here. Try another position.",true);
             return;
         }
-        if (!memcmp(&next,&current,sizeof(Plan))) return;
+        if (samePlan(next,current)) return;
         Plan before=current;
         current=next;
         if (trial) saveTrialEdit(before);
@@ -1680,7 +1691,7 @@ void execute(Action action, int value) {
             break;
         case FurnishFloor: {
             app.placing=kindCount;app.anchored=false;app.drawing=false;
-            for (int i=0;i<plan.count;++i) {
+            for (int i=0;i<plan.spaces.count;++i) {
                 const Space &s=plan.spaces[i];
                 if (s.floor==app.level && s.kind!=Stairs) {
                     app.layoutChoice=value;app.confirmation=FurnishFloor;return;
@@ -1741,14 +1752,14 @@ void execute(Action action, int value) {
                 return;
             }
             int changed=0,last=0;
-            for (int i=0;i<before.count;++i) {
+            for (int i=0;i<before.spaces.count;++i) {
                 if (memcmp(&plan.spaces[i].bounds,&before.spaces[i].bounds,sizeof(Rect))) {
                     ++changed;last=i;
                 }
             }
             if (changed) {
                 char message[164];
-                if (changed==1 && plan.count==before.count+1)
+                if (changed==1 && plan.spaces.count==before.spaces.count+1)
                     snprintf(message,sizeof(message),"Split %s to make room for %s. Undo to restore it.",spaceName(before.spaces[last]),types[value].name);
                 else snprintf(message,sizeof(message),"Fitted the rooms together to add %s. Undo to go back.",types[value].name);
                 notify(message);
@@ -1768,7 +1779,7 @@ void execute(Action action, int value) {
             app.alternative=(app.alternative+1)%96;
             app.selected=app.lastAdded=app.linkSource=0;app.anchored=false;app.placing=kindCount;
             app.replacing=app.drawing=false;
-            notify(before.count<plan.count ? "Added a passage for access. Undo restores the previous layout." :
+            notify(before.spaces.count<plan.spaces.count ? "Added a passage for access. Undo restores the previous layout." :
                 "Rooms fitted together. Undo restores the previous layout.");
             break;
         case ChangeSize:
@@ -1777,18 +1788,19 @@ void execute(Action action, int value) {
             break;
         case ChangeFloor:
             if (value<0 || value>=plan.floors) return;
-            app.anchored=app.replacing=app.drawing=false; app.level=value; app.selected=0; app.scroll=0; app.placing=kindCount; break;
+            app.anchored=app.replacing=app.drawing=false; app.level=value; app.selected=0; app.scroll=0; app.placing=kindCount; return;
         case NewFloor: case CopyFloor: {
-            int count=plan.count;
+            int count=plan.spaces.count;
             if (!addFloor(plan,action==NewFloor ? plan.floors-1 : app.level,action==CopyFloor)) {
                 notify("Cannot add a floor. Check the floor and space limits.",true); return;
             }
             app.level=plan.floors-1; app.selected=0; app.step=Rooms; app.scroll=0; app.placing=kindCount;
             app.anchored=app.replacing=app.drawing=false;
-            if (action==NewFloor && count<plan.count) notify("New floor added. Stairs line up with the floor below.");
-            else if (action==NewFloor) {
+            if (count<plan.spaces.count && stairConnection(plan,app.level-1))
+                notify(action==CopyFloor ? "Floor copied to the top. Stairs connected." : "New floor added. Stairs line up with the floor below.");
+            else {
                 bool occupied=false;
-                for (int i=0;i<plan.count;++i) if (plan.spaces[i].floor==app.level-1) {occupied=true;break;}
+                for (int i=0;i<plan.spaces.count;++i) if (plan.spaces[i].floor==app.level-1) {occupied=true;break;}
                 if (occupied && alignStairs(plan,app.level-1)) notify("Added stairs on both floors. Your other spaces stayed in place.");
                 else if (occupied) notify("No clear space for stairs. Leave room on the floor below.",true);
             }
@@ -1816,7 +1828,7 @@ void execute(Action action, int value) {
             break;
         }
         case AddSpace: {
-            if (plan.count==spaceLimit) { notify("The plan already has 128 spaces.",true); return; }
+            if (plan.spaces.count==spaceLimit) { notify("This plan has reached its space limit.",true); return; }
             app.selected=app.linkSource=0;
             app.hand=false; app.step=Rooms; app.scroll=0;
             app.placing=(Kind)value;
@@ -1912,10 +1924,10 @@ void execute(Action action, int value) {
             if (app.confirmation==FurnishFloor && !replaceLayout(plan,app.level,app.layoutChoice))
                 notify("This layout does not fit around your stairs. Your floor is unchanged.",true);
             if (app.confirmation==ClearFloor) {
-                for (int i=plan.count-1;i>=0;--i) if (plan.spaces[i].floor==app.level) removeSpace(plan,plan.spaces[i].id);
+                for (int i=plan.spaces.count-1;i>=0;--i) if (plan.spaces[i].floor==app.level) removeSpace(plan,plan.spaces[i].id);
             }
             if (app.confirmation==StartOver) {
-                plan.count=plan.linkCount=0; plan.floors=1; app.level=0;
+                plan.spaces.count=plan.links.count=0; plan.floors=1; app.level=0;
             }
             if (app.confirmation==DeleteFloor) {
                 removeFloor(plan,app.level);
@@ -1950,7 +1962,7 @@ static void snapToWalls(Rect &r, int id, int handle) {
     double dx=threshold, dy=threshold;
     const Plan &reference=app.drag==Resize || app.menu==HouseIdeas ? app.before : app.plan;
     int level=app.menu==HouseIdeas ? app.ideaLevel : app.level;
-    for (int i=-1;i<reference.count;++i) {
+    for (int i=-1;i<reference.spaces.count;++i) {
         if (i>=0 && (reference.spaces[i].id==id || reference.spaces[i].floor!=level)) continue;
         Rect other = i<0 ? envelope(reference.plot) : reference.spaces[i].bounds;
         alignEdge(x,handle ? 0 : r.w,other.x,right(other),dx);
@@ -1994,7 +2006,7 @@ int spaceAt(Point mouse) {
     const Plan &plan=preview ? proposedHome : app.plan;
     int level=preview ? app.ideaLevel : app.level;
     Point p = world(mouse,app.view);
-    for (int i=plan.count-1;i>=0;--i) {
+    for (int i=plan.spaces.count-1;i>=0;--i) {
         const Space &s = plan.spaces[i];
         if (s.floor==level && contains(s.bounds,p)) return s.id;
     }
@@ -2012,7 +2024,7 @@ Wall sharedWall(Point mouse) {
     int level=preview ? app.ideaLevel : app.level;
     double distance=7/app.view.scale;
     int left=-1,rightSide=-1,top=-1,base=-1;
-    for (int i=0;i<plan.count;++i) {
+    for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
         if (s.floor!=level) continue;
         Rect r=s.bounds;
@@ -2335,11 +2347,11 @@ void move(Point p) {
     if (app.drag==Move) {
         app.dropTarget=0;
         if (preview && app.blocked) {
-            for (int i=0;i<plan.count;++i) plan.spaces[i].bounds=app.before.spaces[i].bounds;
+            for (int i=0;i<plan.spaces.count;++i) plan.spaces[i].bounds=app.before.spaces[i].bounds;
         }
         if (app.blocked && app.before.spaces[index].kind!=Stairs) {
             Point cursor=world(p,app.view);
-            for (int i=0;i<app.before.count;++i) {
+            for (int i=0;i<app.before.spaces.count;++i) {
                 const Space &other=app.before.spaces[i];
                 if (other.floor!=level || i==index || other.kind==Stairs) continue;
                 Rect bounds=other.bounds;
@@ -2374,7 +2386,7 @@ void release(Point p) {
         app.drag=NoDrag;
         if (app.moved) return;
         Point anchor=world(p,app.initialView);
-        if (!app.plan.count) app.level=0;
+        if (!app.plan.spaces.count) app.level=0;
         int id=spaceAt(p);
         if (!id && !placeAt(app.plan,app.level,Custom,anchor).w) {
             if (onPlot(app.plan.plot,anchor,false) && !onPlot(app.plan.plot,anchor,true)) {

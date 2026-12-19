@@ -21,6 +21,14 @@ const SpaceType types[kindCount] = {
 double unit(const Plan &plan) { return plan.metric ? metresPerFoot : 1; }
 double squareUnit(const Plan &plan) { double scale = unit(plan); return scale * scale; }
 
+bool samePlan(const Plan &a,const Plan &b,bool compareRequirements) {
+    return a.floors==b.floors && a.metric==b.metric && a.mode==b.mode && a.nextId==b.nextId &&
+           a.appearance.finish==b.appearance.finish && a.appearance.pitched==b.appearance.pitched &&
+           !memcmp(&a.plot,&b.plot,sizeof(Plot)) && !strcmp(a.name,b.name) &&
+           (!compareRequirements || a.requirements==b.requirements) &&
+           a.spaces==b.spaces && a.links==b.links;
+}
+
 double depth(Plot p) {
     double fraction = p.shape == Taper ? 1 - p.cutWidth * .5 : p.shape == Corner ? 1 - p.cutWidth * p.cutDepth : 1;
     return p.area / (p.width * fraction);
@@ -147,7 +155,7 @@ static bool inside(Plot p, Rect rect) {
 
 bool fits(const Plan &plan, int floor, Rect rect, int except) {
     if (!inside(plan.plot, rect)) return false;
-    for (int i = 0; i < plan.count; ++i) {
+    for (int i = 0; i < plan.spaces.count; ++i) {
         const Space &s = plan.spaces[i];
         if (s.id != except && s.floor == floor && overlaps(rect, s.bounds)) return false;
     }
@@ -162,47 +170,49 @@ bool changePlot(Plan &plan, Plot p) {
     if (next.w < 1 || next.h < 1) return false;
     if (p.corner<0 || p.corner>3) return false;
     if (p.shape==Corner && (envelope(p).w-p.width*p.cutWidth<1 || envelope(p).h-depth(p)*p.cutDepth<1)) return false;
-    Rect revised[spaceLimit];
+    Records<Rect> revised(plan.spaces.count);
     if (plan.plot.shape==p.shape) {
         Rect from=envelope(plan.plot),to=envelope(p);
         double sx=to.w/from.w,sy=to.h/from.h;
         bool valid=true;
-        for (int i=0;i<plan.count;++i) {
+        for (int i=0;i<plan.spaces.count;++i) {
             Rect r=plan.spaces[i].bounds;
             revised[i]={to.x+(r.x-from.x)*sx,to.y+(r.y-from.y)*sy,r.w*sx,r.h*sy};
             if (!inside(p,revised[i])) {valid=false;break;}
         }
         if (valid) {
             plan.plot=p;
-            for (int i=0;i<plan.count;++i) plan.spaces[i].bounds=revised[i];
+            for (int i=0;i<plan.spaces.count;++i) plan.spaces[i].bounds=revised[i];
             return true;
         }
     }
     Rect old = layout(plan.plot);
-    for (int i = 0; i < plan.count; ++i) {
+    for (int i = 0; i < plan.spaces.count; ++i) {
         Rect r = plan.spaces[i].bounds;
         double x=fmin(old.x,r.x), y=fmin(old.y,r.y);
         old={x,y,fmax(right(old),right(r))-x,fmax(bottom(old),bottom(r))-y};
     }
     double sx = next.w/old.w, sy = next.h/old.h;
-    for (int i = 0; i < plan.count; ++i) {
+    for (int i = 0; i < plan.spaces.count; ++i) {
         Rect r = plan.spaces[i].bounds;
         revised[i] = {next.x + (r.x-old.x)*sx, next.y + (r.y-old.y)*sy, r.w*sx, r.h*sy};
         if (!inside(p, revised[i])) return false;
     }
     plan.plot = p;
-    for (int i = 0; i < plan.count; ++i) plan.spaces[i].bounds = revised[i];
+    for (int i = 0; i < plan.spaces.count; ++i) plan.spaces[i].bounds = revised[i];
     return true;
 }
 
 int findSpace(const Plan &plan, int id) {
-    for (int i = 0; i < plan.count; ++i) if (plan.spaces[i].id == id) return i;
+    if (id<=0) return -1;
+    if (id<=plan.spaces.count && plan.spaces[id-1].id==id) return id-1;
+    for (int i = 0; i < plan.spaces.count; ++i) if (plan.spaces[i].id == id) return i;
     return -1;
 }
 
 int addSpace(Plan &plan, int floor, Kind kind, Rect bounds) {
-    if (plan.count == spaceLimit || floor < 0 || floor >= plan.floors || !fits(plan,floor,bounds)) return 0;
-    Space &s = plan.spaces[plan.count++];
+    if (plan.spaces.count == spaceLimit || floor < 0 || floor >= plan.floors || !fits(plan,floor,bounds)) return 0;
+    Space &s = plan.spaces.append();
     s = {plan.nextId++, floor, kind, bounds, 0, {}};
     return s.id;
 }
@@ -250,7 +260,7 @@ static Rect footprintAt(const Plan &plan, int floor, Kind kind, Point p, bool us
             double shift=fmax(0.,fmax(span.x-r.x,right(r)-right(span)));
             top+=shift/(taperOffset(plot,0)/depth(plot));
         }
-        for (int i=0;i<plan.count;++i) {
+        for (int i=0;i<plan.spaces.count;++i) {
             const Space &s=plan.spaces[i];
             if (s.floor!=floor) continue;
             Rect other=s.bounds;
@@ -340,7 +350,7 @@ static Rect footprint(const Plan &plan, int floor, Kind kind, Point cursor) {
 
 Rect placeAt(const Plan &plan, int floor, Kind kind, Point cursor) {
     Rect r=footprint(plan,floor,kind,cursor);
-    if (floor || (kind!=Parking && kind!=Garden) || plan.count>1 || !r.w) return r;
+    if (floor || (kind!=Parking && kind!=Garden) || plan.spaces.count>1 || !r.w) return r;
     Rect site=layout(plan.plot);
     if (site.h<8 || !contains(site,cursor)) return r;
     double carWidth=site.h>=15 ? 8 : 15;
@@ -348,7 +358,7 @@ Rect placeAt(const Plan &plan, int floor, Kind kind, Point cursor) {
     double other=kind==Garden ? carWidth : 4;
     if (site.w<carWidth+4+stairs) return r;
     double left=site.x,last=right(site);
-    if (plan.count) {
+    if (plan.spaces.count) {
         const Space &first=plan.spaces[0];
         if (first.floor || first.kind!=(kind==Parking ? Garden : Parking)) return r;
         if (cursor.x<=first.bounds.x) {
@@ -370,7 +380,7 @@ Rect placeAt(const Plan &plan, int floor, Kind kind, Point cursor) {
         double cost=fabs(midX(next)-midX(r))+(r.w-next.w)*1.5;
         if (cost<best) {best=cost;chosen=next;}
     };
-    if (plan.count) {
+    if (plan.spaces.count) {
         reserve(left+stairs,last);
         reserve(left,last-stairs);
     } else {
@@ -390,9 +400,11 @@ static bool sameBounds(Rect a, Rect b) {
 
 static void shiftWall(const Plan &before, Rect *bounds, int index, bool vertical, double position, double target, bool share) {
     if (touches(position,target)) return;
-    int queue[spaceLimit]={index};
+    Records<int> queue(before.spaces.count);
+    queue[0]=index;
     int count=1;
-    bool adjusted[spaceLimit]={};
+    Records<bool> adjusted;
+    adjusted.clear(before.spaces.count);
     adjusted[index]=true;
     for (int k=0;k<count;++k) {
         const Space &s=before.spaces[queue[k]];
@@ -404,7 +416,7 @@ static void shiftWall(const Plan &before, Rect *bounds, int index, bool vertical
         else if (start) {changed.h=bottom(changed)-target;changed.y=target;}
         else changed.h=target-changed.y;
         if (!share && s.kind!=Stairs) continue;
-        for (int j=0;j<before.count;++j) {
+        for (int j=0;j<before.spaces.count;++j) {
             if (adjusted[j]) continue;
             const Space &other=before.spaces[j];
             Rect n=other.bounds;
@@ -424,42 +436,42 @@ static void shiftWall(const Plan &before, Rect *bounds, int index, bool vertical
 }
 
 bool editBounds(Plan &plan, const Plan &before, int index, Rect desired, bool shareWalls) {
-    if (index<0 || index>=before.count || !inside(before.plot,desired)) return false;
-    Rect next[spaceLimit];
-    for (int i=0;i<before.count;++i) next[i]=before.spaces[i].bounds;
+    if (index<0 || index>=before.spaces.count || !inside(before.plot,desired)) return false;
+    Records<Rect> next(before.spaces.count);
+    for (int i=0;i<before.spaces.count;++i) next[i]=before.spaces[i].bounds;
     Rect original=before.spaces[index].bounds;
     if (!shareWalls && before.spaces[index].kind!=Stairs) next[index]=desired;
     else {
-        shiftWall(before,next,index,true,original.x,desired.x,shareWalls);
-        shiftWall(before,next,index,true,right(original),right(desired),shareWalls);
-        shiftWall(before,next,index,false,original.y,desired.y,shareWalls);
-        shiftWall(before,next,index,false,bottom(original),bottom(desired),shareWalls);
+        shiftWall(before,next.data,index,true,original.x,desired.x,shareWalls);
+        shiftWall(before,next.data,index,true,right(original),right(desired),shareWalls);
+        shiftWall(before,next.data,index,false,original.y,desired.y,shareWalls);
+        shiftWall(before,next.data,index,false,bottom(original),bottom(desired),shareWalls);
     }
-    for (int i=0;i<before.count;++i) {
+    for (int i=0;i<before.spaces.count;++i) {
         const Space &s=before.spaces[i];
         if (sameBounds(next[i],s.bounds)) continue;
         if (!inside(before.plot,next[i])) return false;
-        for (int j=0;j<before.count;++j) {
+        for (int j=0;j<before.spaces.count;++j) {
             if (i!=j && s.floor==before.spaces[j].floor && overlaps(next[i],next[j])) return false;
         }
     }
-    for (int i=0;i<before.count;++i) plan.spaces[i].bounds=next[i];
+    for (int i=0;i<before.spaces.count;++i) plan.spaces[i].bounds=next[i];
     return true;
 }
 
 void removeSpace(Plan &plan, int id) {
     int index = findSpace(plan, id);
     if (index < 0) return;
-    --plan.count;
-    memmove(plan.spaces+index, plan.spaces+index+1, sizeof(Space)*(plan.count-index));
-    for (int i = plan.linkCount-1; i >= 0; --i) {
+    --plan.spaces.count;
+    memmove(plan.spaces.data+index, plan.spaces.data+index+1, sizeof(Space)*(plan.spaces.count-index));
+    for (int i = plan.links.count-1; i >= 0; --i) {
         Link link = plan.links[i];
-        if (link.a == id || link.b == id) plan.links[i] = plan.links[--plan.linkCount];
+        if (link.a == id || link.b == id) plan.links[i] = plan.links[--plan.links.count];
     }
 }
 
 static int linkIndex(const Plan &plan, int a, int b) {
-    for (int i = 0; i < plan.linkCount; ++i) {
+    for (int i = 0; i < plan.links.count; ++i) {
         Link link = plan.links[i];
         if ((link.a == a && link.b == b) || (link.a == b && link.b == a)) return i;
     }
@@ -471,11 +483,11 @@ bool linked(const Plan &plan, int a, int b) { return linkIndex(plan, a, b) >= 0;
 bool toggleLink(Plan &plan, int a, int b, bool automatic) {
     int index = linkIndex(plan, a, b);
     if (index >= 0) {
-        plan.links[index] = plan.links[--plan.linkCount];
+        plan.links[index] = plan.links[--plan.links.count];
         return true;
     }
-    if (plan.linkCount == linkLimit || a == b || findSpace(plan,a)<0 || findSpace(plan,b)<0) return false;
-    plan.links[plan.linkCount++] = {a,b,automatic};
+    if (plan.links.count == linkLimit || a == b || findSpace(plan,a)<0 || findSpace(plan,b)<0) return false;
+    plan.links.append() = {a,b,automatic};
     return true;
 }
 
@@ -514,19 +526,28 @@ bool addFloor(Plan &plan, int source, bool copy) {
     int floor=plan.floors;
     ++next.floors;
     int firstId=next.nextId;
-    int newIds[spaceLimit]={};
-    for (int i=0;i<plan.count;++i) {
+    Records<int> newIds;
+    newIds.clear(plan.spaces.count);
+    for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
         if (s.floor!=source || (!copy && s.kind!=Stairs)) continue;
-        if (next.count==spaceLimit) return false;
-        Space &created=next.spaces[next.count++];
+        if (next.spaces.count==spaceLimit) return false;
+        Space &created=next.spaces.append();
         created=s;
         created.floor=floor;
         newIds[i]=created.id=next.nextId++;
-        if (s.kind==Stairs && source==floor-1 && !toggleLink(next,s.id,created.id)) return false;
+        if (s.kind!=Stairs) continue;
+        int lower=source==floor-1 ? s.id : 0;
+        if (!lower) {
+            for (int j=0;j<plan.spaces.count;++j) {
+                const Space &candidate=plan.spaces[j];
+                if (matchingStairs(created,candidate)) {lower=candidate.id;break;}
+            }
+        }
+        if (lower && !toggleLink(next,lower,created.id)) return false;
     }
     if (copy && next.nextId>firstId) {
-        for (int i=0;i<plan.linkCount;++i) {
+        for (int i=0;i<plan.links.count;++i) {
             int a=newIds[findSpace(plan,plan.links[i].a)],b=newIds[findSpace(plan,plan.links[i].b)];
             if (a && b && !toggleLink(next,a,b,plan.links[i].automatic)) return false;
         }
@@ -540,10 +561,10 @@ bool matchingStairs(const Space &a, const Space &b) {
 }
 
 bool stairConnection(const Plan &plan, int lower) {
-    for (int i=0;i<plan.count;++i) {
+    for (int i=0;i<plan.spaces.count;++i) {
         const Space &a=plan.spaces[i];
         if (a.floor!=lower || a.kind!=Stairs) continue;
-        for (int j=0;j<plan.count;++j) {
+        for (int j=0;j<plan.spaces.count;++j) {
             const Space &b=plan.spaces[j];
             if (b.floor==lower+1 && matchingStairs(a,b) && linked(plan,a.id,b.id)) return true;
         }
@@ -552,23 +573,21 @@ bool stairConnection(const Plan &plan, int lower) {
 }
 
 static bool addStairPair(Plan &plan, int lower, Rect r, bool outdoorEntry, int first=0, int second=0) {
-    if (plan.count+(!first)+(!second)>spaceLimit || plan.linkCount==linkLimit) return false;
+    if (plan.spaces.count+(!first)+(!second)>spaceLimit || plan.links.count==linkLimit) return false;
     if ((!first && !fits(plan,lower,r)) || (!second && !fits(plan,lower+1,r))) return false;
     if (!first) {
-        Space &stairs=plan.spaces[plan.count++];
-        Space previous=stairs;
+        Space &stairs=plan.spaces.append();
         first=plan.nextId;
         stairs={first,lower,Stairs,r,0,{}};
         if (outdoorEntry && !streetAccess(plan)) {
-            stairs=previous;
-            --plan.count;
+            --plan.spaces.count;
             return false;
         }
         ++plan.nextId;
     }
     if (!second) {
         second=plan.nextId++;
-        plan.spaces[plan.count++]={second,lower+1,Stairs,r,0,{}};
+        plan.spaces.append()={second,lower+1,Stairs,r,0,{}};
     }
     if (!linked(plan,first,second)) toggleLink(plan,first,second);
     connectNearest(plan,first);
@@ -580,13 +599,13 @@ bool alignStairs(Plan &plan, int lower) {
     if (lower<0 || lower+1>=plan.floors) return false;
     bool existing=false;
     bool outdoorEntry=lower==0;
-    for (int i=0;i<plan.count;++i) {
+    for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
         if (!s.floor && s.kind!=Parking && s.kind!=Garden) outdoorEntry=false;
         if (s.kind!=Stairs || (s.floor!=lower && s.floor!=lower+1)) continue;
         existing=true;
         int other=0;
-        for (int j=0;j<plan.count;++j) {
+        for (int j=0;j<plan.spaces.count;++j) {
             const Space &t=plan.spaces[j];
             if (t.kind==Stairs && t.floor==lower+(s.floor==lower) && sameBounds(s.bounds,t.bounds)) {other=t.id;break;}
         }
@@ -598,7 +617,7 @@ bool alignStairs(Plan &plan, int lower) {
     for (Point size:stairSizes) {
         double w=size.x,h=size.y;
         if (site.w<w || site.h<h) continue;
-        for (int i=-1;i<plan.count;++i) {
+        for (int i=-1;i<plan.spaces.count;++i) {
             if (i>=0 && plan.spaces[i].floor!=lower && plan.spaces[i].floor!=lower+1) continue;
             Rect r=i<0 ? site : plan.spaces[i].bounds;
             double x=i<0 ? right(r)-w : right(r),left=i<0 ? r.x : r.x-w;
@@ -614,14 +633,14 @@ bool alignStairs(Plan &plan, int lower) {
 
 void removeFloor(Plan &plan, int floor) {
     if (plan.floors<=1 || floor<0 || floor>=plan.floors) return;
-    for (int i=plan.count-1;i>=0;--i) {
+    for (int i=plan.spaces.count-1;i>=0;--i) {
         Space &s=plan.spaces[i];
         if (s.floor==floor) removeSpace(plan,s.id);
         else if (s.floor>floor) --s.floor;
     }
     --plan.floors;
     if (floor>0 && floor<plan.floors) {
-        for (int i=0;i<plan.count;++i) {
+        for (int i=0;i<plan.spaces.count;++i) {
             if (plan.spaces[i].floor==floor && plan.spaces[i].kind==Stairs) connectNearest(plan,plan.spaces[i].id);
         }
     }
@@ -644,7 +663,7 @@ static double sharedLength(Rect a, Rect b) {
 static bool keepsAccess(const Plan &plan, const Plan &before, int index) {
     const Space &selected=before.spaces[index];
     bool ground=false;
-    for (int i=0;i<plan.count;++i) {
+    for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
         Rect old=before.spaces[i].bounds;
         if (sameBounds(old,s.bounds)) continue;
@@ -652,7 +671,7 @@ static bool keepsAccess(const Plan &plan, const Plan &before, int index) {
         if (furnitureWarning(s) && (!furnitureWarning(before.spaces[i]) || area(s.bounds)<area(old))) return false;
         if (!s.floor) ground=true;
     }
-    for (int i=0;i<plan.linkCount;++i) {
+    for (int i=0;i<plan.links.count;++i) {
         const Link &link=plan.links[i];
         int a=findSpace(plan,link.a),b=findSpace(plan,link.b);
         if (plan.spaces[a].floor==plan.spaces[b].floor &&
@@ -662,7 +681,7 @@ static bool keepsAccess(const Plan &plan, const Plan &before, int index) {
     if (ground) {
         Opening entry;
         if (!frontEntry(plan,entry) && frontEntry(before,entry)) return false;
-        for (int i=0;i<plan.count;++i) {
+        for (int i=0;i<plan.spaces.count;++i) {
             const Space &s=plan.spaces[i];
             if (s.kind==Parking && !s.floor && !hasDriveway(plan,s) && hasDriveway(before,before.spaces[i])) return false;
         }
@@ -689,7 +708,7 @@ Rect roomExpansion(const Plan &plan,int index,Configuration setting) {
                 Rect target={r.x-x*dw,r.y-y*dh,r.w+dw,r.h+dh};
                 if (!editBounds(trial,plan,index,target,true) || !keepsAccess(trial,plan,index)) continue;
                 double change=area(target)-area(r);
-                for (int i=0;i<plan.count;++i) {
+                for (int i=0;i<plan.spaces.count;++i) {
                     if (i==index) continue;
                     const Space &other=plan.spaces[i];
                     Rect next=trial.spaces[i].bounds;
@@ -715,7 +734,7 @@ bool scaleRoom(Plan &plan, const Plan &before, int index, int direction, bool sh
             if (keepsAccess(plan,before,index)) return true;
         }
     }
-    for (int i=0;i<before.count;++i) plan.spaces[i].bounds=before.spaces[i].bounds;
+    for (int i=0;i<before.spaces.count;++i) plan.spaces[i].bounds=before.spaces[i].bounds;
     return false;
 }
 
@@ -724,7 +743,7 @@ void connectNearest(Plan &plan, int id) {
     const Space &a=plan.spaces[findSpace(plan,id)];
     int best=0;
     double score=0;
-    for (int i=0;i<plan.count;++i) {
+    for (int i=0;i<plan.spaces.count;++i) {
         const Space &b=plan.spaces[i];
         if (b.id==a.id) continue;
         if (b.floor!=a.floor) {
@@ -742,19 +761,19 @@ void connectNearest(Plan &plan, int id) {
 }
 
 void updateConnections(Plan &plan) {
-    for (int i=plan.linkCount-1;i>=0;--i) {
+    for (int i=plan.links.count-1;i>=0;--i) {
         const Link &link=plan.links[i];
         if (!link.automatic) continue;
         const Space &a=plan.spaces[findSpace(plan,link.a)];
         const Space &b=plan.spaces[findSpace(plan,link.b)];
         if (a.floor==b.floor && sharedLength(a.bounds,b.bounds)<2-epsilon)
-            plan.links[i]=plan.links[--plan.linkCount];
+            plan.links[i]=plan.links[--plan.links.count];
     }
 }
 
 static double doorwayPreference(const Plan &plan, int floor, Kind kind, Rect room) {
     double best=0;
-    for (int i=0;i<plan.count;++i) {
+    for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
         if (s.floor!=floor || (s.kind==Bath && kind!=Bedroom)) continue;
         double length=sharedLength(s.bounds,room);
@@ -770,7 +789,7 @@ static double doorwayPreference(const Plan &plan, int floor, Kind kind, Rect roo
 
 static Rect leaveStairSpace(const Plan &plan, Kind kind, Rect candidate) {
     const Space *first=nullptr;
-    for (int i=0;i<plan.count;++i) {
+    for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
         if (s.floor) continue;
         if (first || s.kind!=(kind==Parking ? Garden : Parking)) return candidate;
@@ -829,7 +848,7 @@ static Rect roomPosition(const Plan &plan, int floor, Kind kind) {
     };
     consider({site.x+site.w*fx,site.y+site.h*fy});
     if (indoor) {
-        for (int i=0;i<plan.count;++i) {
+        for (int i=0;i<plan.spaces.count;++i) {
             if (plan.spaces[i].floor!=floor) continue;
             Rect b=plan.spaces[i].bounds;
             const double fractions[]={.5,.1,.9};
@@ -851,7 +870,7 @@ static Rect roomPosition(const Plan &plan, int floor, Kind kind) {
 
 static bool firstRoomAbove(const Plan &plan, int floor) {
     bool below=false;
-    for (int i=0;i<plan.count;++i) {
+    for (int i=0;i<plan.spaces.count;++i) {
         if (plan.spaces[i].floor==floor) return false;
         if (plan.spaces[i].floor==floor-1) below=true;
     }
@@ -859,11 +878,11 @@ static bool firstRoomAbove(const Plan &plan, int floor) {
 }
 
 static int placeRoom(Plan &plan, int floor, Kind kind, const Point *at) {
-    if (plan.count==spaceLimit || floor<0 || floor>=plan.floors) return 0;
+    if (plan.spaces.count==spaceLimit || floor<0 || floor>=plan.floors) return 0;
     const SpaceType &type=types[kind];
     Rect chosen=at ? placeAt(plan,floor,kind,*at) : roomPosition(plan,floor,kind);
     bool cramped=area(chosen)<type.width*type.depth*.24 || furnitureWarning(kind,chosen);
-    if (!at && plan.count && kind!=Garden && kind!=Parking && kind!=Stairs) {
+    if (!at && plan.spaces.count && kind!=Garden && kind!=Parking && kind!=Stairs) {
         Opening entry;
         bool blocked=!floor && frontEntry(plan,entry) && overlaps(chosen,entryPath(plan.plot,entry));
         if (cramped || blocked || !doorwayPreference(plan,floor,kind,chosen)) {
@@ -875,7 +894,7 @@ static int placeRoom(Plan &plan, int floor, Kind kind, const Point *at) {
         int split=-1;
         bool across=false;
         double best=0;
-        for (int i=0;i<plan.count;++i) {
+        for (int i=0;i<plan.spaces.count;++i) {
             const Space &s=plan.spaces[i];
             if (s.floor!=floor || s.kind==Stairs || s.kind==Parking || s.kind==Passage) continue;
             for (int direction=0;direction<2;++direction) {
@@ -998,7 +1017,7 @@ static bool fillFloor(Plan &plan, int floor, int idea) {
     double w=site.w,h=site.h;
     if (w<13 || h<8) return false;
     int stairs=0;
-    for (int i=0;i<plan.count;++i) {
+    for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
         if (s.floor!=floor) continue;
         if (s.kind!=Stairs || stairs) return false;
@@ -1025,7 +1044,7 @@ static bool fillFloor(Plan &plan, int floor, int idea) {
                 if (!quickAdd(next,floor,kind)) return false;
             }
             arrangeFloor(next,floor,0);
-            for (int i=plan.count;i<next.count;++i) {
+            for (int i=plan.spaces.count;i<next.spaces.count;++i) {
                 if (next.spaces[i].kind==Parking && !carFits(next.spaces[i].bounds)) return false;
             }
             updateConnections(next);
@@ -1044,7 +1063,7 @@ static bool fillFloor(Plan &plan, int floor, int idea) {
     bool valid=idea==0 ? groundLayout(next,floor,site,stairRect) :
                idea==1 ? livingLayout(next,floor,site,stairRect) : bedroomLayout(next,floor,site,stairRect);
     if (!valid) return false;
-    for (int i=plan.count;i<next.count;++i) connectNearest(next,next.spaces[i].id);
+    for (int i=plan.spaces.count;i<next.spaces.count;++i) connectNearest(next,next.spaces[i].id);
     connectNearest(next,stairs);
     orientFurniture(next,floor);
     plan=next;
@@ -1065,7 +1084,7 @@ bool furnish(Plan &plan, int floor, int idea) {
 
 bool replaceLayout(Plan &plan, int floor, int idea) {
     Plan before=plan;
-    for (int i=plan.count-1;i>=0;--i) {
+    for (int i=plan.spaces.count-1;i>=0;--i) {
         const Space &s=plan.spaces[i];
         if (s.floor==floor && s.kind!=Stairs) removeSpace(plan,s.id);
     }
@@ -1086,7 +1105,7 @@ bool joinSpaces(Plan &plan, int keep, int remove) {
     Rect a=plan.spaces[first].bounds,b=plan.spaces[second].bounds;
     double x=fmin(a.x,b.x),y=fmin(a.y,b.y);
     plan.spaces[first].bounds={x,y,fmax(right(a),right(b))-x,fmax(bottom(a),bottom(b))-y};
-    for (int i=0;i<plan.linkCount;++i) {
+    for (int i=0;i<plan.links.count;++i) {
         Link &link=plan.links[i];
         if (link.a!=remove && link.b!=remove) continue;
         int other=link.a==remove ? link.b : link.a;
@@ -1108,14 +1127,15 @@ Rect division(Rect &first, bool across) {
 }
 
 int divideSpace(Plan &plan, int index, bool across, Kind kind) {
-    if (index<0 || index>=plan.count || plan.count>=spaceLimit || plan.linkCount>=linkLimit) return 0;
+    if (index<0 || index>=plan.spaces.count || plan.spaces.count>=spaceLimit || plan.links.count>=linkLimit) return 0;
+    plan.spaces.reserve(plan.spaces.count+1);
     Space &first=plan.spaces[index];
     if (first.kind==Stairs) return 0;
     Rect old=first.bounds;
     Rect second=division(first.bounds,across);
     int id=addSpace(plan,first.floor,kind,second);
     if (!id) {first.bounds=old;return 0;}
-    for (int i=0;i<plan.linkCount;++i) {
+    for (int i=0;i<plan.links.count;++i) {
         Link &link=plan.links[i];
         if (link.a!=first.id && link.b!=first.id) continue;
         const Space &other=plan.spaces[findSpace(plan,link.a==first.id ? link.b : link.a)];

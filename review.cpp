@@ -8,7 +8,7 @@ static void markDoors(const Concern *issue) {
         circle(p.x,p.y,5,pine);
     };
     if (!app.level && app.review.entrance) mark(app.review.entry.center);
-    for (int i=0;i<plan.linkCount;++i) {
+    for (int i=0;i<plan.links.count;++i) {
         Link link=plan.links[i];
         const Space &a=plan.spaces[findSpace(plan,link.a)],&b=plan.spaces[findSpace(plan,link.b)];
         if (a.floor!=app.level || b.floor!=app.level) continue;
@@ -17,7 +17,7 @@ static void markDoors(const Concern *issue) {
     }
     if (!issue) return;
     if (issue->problem==NoStairs) {
-        for (int i=0;i<plan.count;++i) {
+        for (int i=0;i<plan.spaces.count;++i) {
             const Space &s=plan.spaces[i];
             if (s.floor!=app.level-1 || s.kind!=Stairs) continue;
             Rect r=screenRect(s.bounds);
@@ -54,7 +54,7 @@ static void reviewPanel(Rect r, const Concern *issue) {
     bool compact=r.h<595;
     label("Plan check",x,y,18,ink,true);
     double used=0;
-    for (int i=0;i<plan.count;++i) {
+    for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
         if (s.floor==app.level) used+=area(s.bounds);
     }
@@ -142,7 +142,8 @@ void drawReview(double width, double height, double panel, double left) {
     double center=midX(app.view.canvas),slot=fmin(150,(width-left-37)/floors);
     Rect tabs={left+4,46,slot*floors,42};
     fill({left,46,width-left,42},paper);line(left,87.5,width,87.5,edge);
-    for (int i=0;i<floors;++i)
+    if (slot<78 || floors>7) floorNavigation({left+9,50,259,34},ReviewFloor,app.level,floors);
+    else for (int i=0;i<floors;++i)
         button({tabs.x+4+i*slot,tabs.y+4,slot-8,34},ReviewFloor,i,slot>115 ? FloorIcon : NoIcon,levelName(i),app.level==i);
     const Concern *issue=app.concern>=0 ? &app.review.concerns[app.concern] : nullptr;
     reviewPanel({0,46,panel,height-46},issue);

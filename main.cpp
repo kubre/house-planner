@@ -156,6 +156,11 @@ static void keyboard(SDL_KeyboardEvent event) {
     SDL_Keycode code=event.key;
     bool command=event.mod & (SDL_KMOD_GUI|SDL_KMOD_CTRL);
     if (command && code==SDLK_Q) { running=false; return; }
+    if (app.floorPicker) {
+        if (code==SDLK_ESCAPE) execute(CloseFloors);
+        if (code==SDLK_PAGEUP || code==SDLK_PAGEDOWN) execute(FloorPage,app.floorPage+(code==SDLK_PAGEUP ? 1 : -1));
+        return;
+    }
     if (app.walk.active) {
         if (event.repeat) return;
         if (code==SDLK_ESCAPE) execute(ExitWalk);

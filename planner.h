@@ -23,7 +23,8 @@ enum Action {
     EditRoads, SelectBoundary, ToggleRoad, SetMainRoad, SetSurrounding, ShiftRoad, FaceStreet,
     TouchPage, TouchKey, TouchBack, ChooseTouchRoom, SelectTouchEdge, TouchFloor, TouchView,
     FurnishRoom, LeaveRoom, RoomPlan, RoomModel, RoomCategory, ChooseConfiguration,
-    ChooseToilet, ChoosePalette, ChooseFlooring, ChoosePaint, NextRoom, EnlargeRoom
+    ChooseToilet, ChoosePalette, ChooseFlooring, ChoosePaint, NextRoom, EnlargeRoom,
+    BrowseFloors, FloorPage, CloseFloors
 };
 
 enum Step { Land, Rooms, Margins };
@@ -147,6 +148,8 @@ struct Editor {
     Side siteSide;
     bool touch;
     RoomEditor room;
+    Action floorPicker;
+    int floorPage;
 };
 
 extern Editor app;
@@ -172,6 +175,9 @@ void commandButton(Rect r, Action action, Icon glyph, const char *title, bool ac
 void render(int width, int height);
 void drawPlan();
 void drawRoomEditor(double width,double height);
+void floorNavigation(Rect r,Action action,int level,int floors);
+void drawFloorPicker(double width,double height);
+bool handleFloorPicker(Action action,int value);
 const char *furnishingTitle(Kind kind);
 void drawReview(double width, double height, double panel, double left);
 bool drawModel(const Plan &plan, int level, ModelView mode, bool miniature=false);

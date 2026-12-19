@@ -7,7 +7,7 @@ const Plan &walkPlan() {
 }
 
 static int roomAt(const Plan &plan, int level, Point p) {
-    for (int i=0;i<plan.count;++i) {
+    for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
         if (s.floor==level && contains(s.bounds,p)) return i;
     }
@@ -59,12 +59,12 @@ static void visitRoom(const Space &s) {
 
 void startWalk(int level, int id) {
     const Plan &plan=walkPlan();
-    if (!plan.count) {notify("Place a room to start a walk.",true);return;}
+    if (!plan.spaces.count) {notify("Place a room to start a walk.",true);return;}
     int index=findSpace(plan,id);
     if (index<0 || plan.spaces[index].floor!=level) {
         index=-1;
         double score=-1;
-        for (int i=0;i<plan.count;++i) {
+        for (int i=0;i<plan.spaces.count;++i) {
             const Space &s=plan.spaces[i];
             if (s.floor!=level) continue;
             double priority=s.kind==Hall ? 7 : s.kind==Bedroom ? 6 : s.kind==Garden ? 5 :
@@ -119,7 +119,7 @@ static bool walkStep(const Plan &plan, Point p) {
         Rect r=s.bounds;
         if (!contains(inset(r,.32),p)) {
             bool pass=false;
-            for (int i=0;i<plan.linkCount && !pass;++i) {
+            for (int i=0;i<plan.links.count && !pass;++i) {
                 Link link=plan.links[i];
                 if (link.a!=s.id && link.b!=s.id) continue;
                 const Space &other=plan.spaces[findSpace(plan,link.a==s.id ? link.b : link.a)];
@@ -181,10 +181,10 @@ bool advanceWalk(double seconds, double forward, double across, double turn) {
 
 int connectingStair(const Plan &plan, int direction) {
     const WalkView &view=app.walk;
-    for (int i=0;i<plan.count;++i) {
+    for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
         if (s.kind!=Stairs || s.floor!=view.level) continue;
-        for (int j=0;j<plan.count;++j) {
+        for (int j=0;j<plan.spaces.count;++j) {
             const Space &t=plan.spaces[j];
             if (t.floor==s.floor+direction && matchingStairs(s,t) && linked(plan,s.id,t.id)) return j;
         }
@@ -220,7 +220,7 @@ void pressWalk(Point p) {
     WalkView &view=app.walk;
     app.mouse=p;
     Target t=hit(p);
-    if (t.action) {walkCommand(t.action,t.value);return;}
+    if (t.action) {execute(t.action,t.value);return;}
     view.approaching=false;
     if (view.map && contains(view.mapBounds,p)) {
         Point point={(p.x-view.mapOrigin.x)/view.mapScale,(p.y-view.mapOrigin.y)/view.mapScale};
@@ -279,7 +279,7 @@ void drawWalkMap(const Plan &plan, Rect r) {
     for (int i=0;i<n;++i) plot[i]={origin.x+plot[i].x*scale,origin.y+plot[i].y*scale};
     poly(plot,n,0x475d57);
     poly(plot,n,0x9eafa7,1);
-    for (int i=0;i<plan.count;++i) {
+    for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
         if (s.floor!=view.level) continue;
         Rect b=s.bounds;
@@ -289,7 +289,7 @@ void drawWalkMap(const Plan &plan, Rect r) {
         if (rect.w>30 && rect.h>15 && s.id!=view.room)
             label(spaceName(s),midX(rect),midY(rect),10,graphite,true,.5,rect.w-5);
     }
-    for (int i=0;i<plan.linkCount;++i) {
+    for (int i=0;i<plan.links.count;++i) {
         Link link=plan.links[i];
         const Space &a=plan.spaces[findSpace(plan,link.a)],&b=plan.spaces[findSpace(plan,link.b)];
         if (a.floor!=view.level || b.floor!=view.level) continue;
@@ -319,7 +319,8 @@ void drawWalk(double width, double height) {
     commandBar(width,"Walk");
     int room=findSpace(plan,view.room);
     double w=fmin(88,(width-544)/plan.floors);
-    for (int i=0;i<plan.floors;++i) {
+    if (w<62 || plan.floors>7) floorNavigation({247,7,275,32},VisitFloor,view.level,plan.floors);
+    else for (int i=0;i<plan.floors;++i) {
         Rect item={247+i*w,7,w-3,32};
         bool active=i==view.level;
         if (active || contains(item,app.mouse)) fill(item,active ? 0x3d555e : 0x2e404b,2);
