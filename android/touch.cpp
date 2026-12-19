@@ -553,6 +553,7 @@ static void walkTools(double width,double height) {
     commandButton({width-193,3,61,43},WalkMap,PlotIcon,"Map",view.map);
     commandButton({width-130,3,53,43},WalkStart,FitIcon,nullptr);
     commandButton({width-75,5,68,39},ExitWalk,CloseIcon,"Exit",false,true);
+    tile({9,58,99,41},WalkCamera,0,view.follow ? "Eyes" : "Person",view.follow,view.follow ? EyeIcon : CubeIcon);
     if (view.map) {
         double size=limit(width*.4,138,190);
         if (height<480) size=133;
@@ -577,6 +578,10 @@ static void walkTools(double width,double height) {
         Rect hint={width-163,height-106,153,30};
         fill(hint,graphite,4,.74);
         label("Drag here to look",midX(hint),midY(hint),13,paper,true,.5);
+    }
+    if (app.messageUntil>now()) {
+        fill({9,105,width-18,39},warning,4,.96);
+        label(app.message,width*.5,124,13,paper,true,.5,width-32);
     }
 }
 
@@ -939,6 +944,10 @@ void cancelTouch() {
 }
 
 void touchPinch(Point p,double scale,Point movement) {
+    if (app.walk.active) {
+        if (app.walk.follow) {app.walk.zoom=limit(app.walk.zoom*scale,.38,1.72);app.dirty=true;}
+        return;
+    }
     if (app.field || app.confirmation || app.menu==BrowsePlans || !contains(phone.canvas,p)) return;
     zoomAt(p,scale);
     Point &pan=app.model ? app.modelOffset : app.menu==HouseIdeas ? app.ideaOffset : app.offset;
@@ -951,7 +960,8 @@ void touchSecondFinger(Point p,bool down) {
     if (!phone.moving) return;
     if (phone.looking) {
         app.walk.yaw+=(p.x-phone.look.x)*.009;
-        app.walk.pitch=limit(app.walk.pitch-(p.y-phone.look.y)*.007,-1.18,1.12);
+        if (app.walk.follow) app.walk.tilt=limit(app.walk.tilt+(p.y-phone.look.y)*.007,.28,1.35);
+        else app.walk.pitch=limit(app.walk.pitch-(p.y-phone.look.y)*.007,-1.18,1.12);
         app.walk.approaching=false;
         app.walk.moved=true;app.dirty=true;
     }

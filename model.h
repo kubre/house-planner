@@ -16,6 +16,10 @@ void modelPlant(double x,double y,double z,double size);
 void furnishingModel(Article article,const Materials &style);
 void identifyFurniture(int index,double width,double depth);
 void rod(double x,double y,double z,double endX,double endY,double endZ,double radius,Color material);
+void drawPerson(double stride,double motion);
+Point walkingFloorPoint(Point click,double level);
+void profile(double x,double y,double z,double width,double depth,double upperX,double upperY,
+             double upperZ,double upperWidth,double upperDepth,Color material);
 constexpr double storeyHeight=10;
 constexpr double personHeight=68./12;
 constexpr double eyeHeight=personHeight-4.5/12;

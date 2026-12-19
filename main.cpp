@@ -165,6 +165,7 @@ static void keyboard(SDL_KeyboardEvent event) {
         if (event.repeat) return;
         if (code==SDLK_ESCAPE) execute(ExitWalk);
         if (code==SDLK_M) execute(WalkMap);
+        if (code==SDLK_V) execute(WalkCamera);
         if (code==SDLK_R) execute(WalkStart);
         if (code==SDLK_PAGEUP || code==SDLK_E) execute(TakeStairs,1);
         if (code==SDLK_PAGEDOWN || code==SDLK_Q) execute(TakeStairs,-1);
@@ -286,6 +287,11 @@ static void handle(const SDL_Event &e) {
             break;
         case SDL_EVENT_MOUSE_WHEEL: {
             if (app.walk.active) {
+                if (app.walk.follow) {
+                    app.walk.zoom=limit(app.walk.zoom*exp(e.wheel.y*.09),.38,1.72);
+                    app.dirty=true;
+                    break;
+                }
                 advanceWalk(fmin(.18,fabs(e.wheel.y)*.05),e.wheel.y>0 ? 1 : -1,0,0);
                 break;
             }

@@ -24,6 +24,7 @@ struct Scene {
     double scale,offsetX,offsetY;
     double x,y,z,u,v;
     bool perspective;
+    bool following;
     double eyeX,eyeY;
 };
 
@@ -250,6 +251,21 @@ void rod(double x,double y,double z,double endX,double endY,double endZ,double r
     }
 }
 
+void profile(double x,double y,double z,double width,double depth,double upperX,double upperY,
+             double upperZ,double upperWidth,double upperDepth,Color material) {
+    Vertex low=projected(x+width,y,z),high=projected(upperX+upperWidth,upperY,upperZ);
+    for (int i=1;i<=16;++i) {
+        double a=i*pi/8,c=cos(a),s=sin(a);
+        Vertex bottom=projected(x+c*width,y+s*depth,z);
+        Vertex top=projected(upperX+c*upperWidth,upperY+s*upperDepth,upperZ);
+        double nx=cos(a-pi/16),ny=sin(a-pi/16);
+        double dz=(x-upperX)*nx+(y-upperY)*ny+(width-upperWidth)*nx*nx+(depth-upperDepth)*ny*ny;
+        double normal=atan2(dz,upperZ-z);
+        face(low,bottom,top,high,shade(material,illumination(nx*cos(normal),ny*cos(normal),sin(normal))));
+        low=bottom;high=top;
+    }
+}
+
 void ovalRim(double x,double y,double z,double rx,double ry,double width,double height,Color material) {
     Vertex outer=projected(x+rx,y,z),inner=projected(x+rx-width,y,z);
     Vertex outerTop=projected(x+rx,y,z+height),innerTop=projected(x+rx-width,y,z+height);
@@ -441,7 +457,9 @@ static void walls(const Plan &plan, const Space &s, double z, const Opening *ent
             gaps[k]=center-door.width*.5;widths[k]=door.width;
         }
         if (interior) height=1.9;
-        if (app.room.id==s.id && !scene.perspective) {
+        if (scene.following) {
+            height=!distant ? .42 : interior ? 1.42 : 8.15;
+        } else if (app.room.id==s.id && !scene.perspective) {
             double direction=scene.cosine*scene.u-scene.sine*scene.v;
             height=direction>.6 ? 7.98 : direction>.01 ? 3.85 : .54;
         }
@@ -802,10 +820,40 @@ static void landscape(const Plan &plan) {
     }
 }
 
+Point walkingFloorPoint(Point click,double level) {
+    double x=click.x*scene.ratioX-scene.left-scene.offsetX;
+    double y=click.y*scene.ratioY-scene.top-scene.offsetY+(level-scene.centerZ)*scene.run*scene.scale;
+    Point change=modelDistance({x/scene.ratioX,y/scene.ratioY});
+    return {scene.centerX+change.x,scene.centerY+change.y};
+}
+
+static void followPerson(const Plan &plan,const WalkView &view,Rect frame,cairo_surface_t *out) {
+    scene.following=true;
+    scene.perspective=false;
+    scene.sine=-sin(view.yaw);scene.cosine=cos(view.yaw);
+    scene.rise=sin(view.tilt);scene.run=cos(view.tilt);
+    double z=view.level ? .015 : .205;
+    scene.centerX=view.position.x;scene.centerY=view.position.y;
+    scene.centerZ=z+personHeight*.51;
+    scene.scale=fmin(scene.width/13.6,scene.height/12.4)*view.zoom;
+    scene.offsetX=scene.width*.5;scene.offsetY=scene.height*.545;
+    fill(frame,0xe7efec);
+    cairo_surface_flush(out);
+    if (!view.level) plotBase(plan,true);
+    drawLevel(plan,view.level,0);
+    scene.space=view.room;
+    scene.x=view.position.x;scene.y=view.position.y;scene.z=z+.023;
+    scene.u=cos(view.bearing);scene.v=sin(view.bearing);
+    drawPerson(view.stride,view.motion);
+    scene.following=false;
+    cairo_surface_mark_dirty_rectangle(out,scene.left,scene.top,scene.width,scene.height);
+}
+
 bool drawInteriorView(const Plan &plan, Rect frame) {
     cairo_surface_t *out=cairo_get_target(pen);
     if (!prepareScene(out,frame)) return false;
     const WalkView &view=app.walk;
+    if (view.follow) {followPerson(plan,view,frame,out);return true;}
     scene.perspective=true;
     scene.sine=sin(view.yaw);scene.cosine=cos(view.yaw);
     scene.rise=sin(view.pitch);scene.run=cos(view.pitch);

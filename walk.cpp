@@ -103,6 +103,8 @@ static bool visitRoom(const Space &s) {
     view.height=storeyHeight*s.floor+.205;
     view.position=place;
     view.yaw=atan2(target.x-place.x,place.y-target.y);
+    view.bearing=view.yaw;view.motion=0;view.stride=0;
+    view.tilt=.68;view.zoom=1;
     view.pitch=s.kind==Stairs ? .11 : s.kind==Bath ? -atan2(3.3,hypot(target.x-place.x,target.y-place.y)) :
                s.kind==Bedroom ? -.35 : -.21;
     view.approaching=false;
@@ -211,6 +213,7 @@ static bool travel(double dx, double dy) {
     int steps=(int)ceil(distance/.11);
     dx/=steps;dy/=steps;
     bool moved=false;
+    Point origin=view.position;
     for (int i=0;i<steps;++i) {
         Point p=view.position;
         if (walkStep(plan,{p.x+dx,p.y+dy})) {moved=true;continue;}
@@ -218,6 +221,11 @@ static bool travel(double dx, double dy) {
         bool y=fabs(dy)>epsilon && walkStep(plan,{view.position.x,p.y+dy});
         if (!x && !y) break;
         moved=true;
+    }
+    if (moved) {
+        double x=view.position.x-origin.x,y=view.position.y-origin.y;
+        view.stride=fmod(view.stride+hypot(x,y)*pi/2.16,2*pi);
+        view.bearing=atan2(x,-y);
     }
     return moved;
 }
@@ -230,6 +238,7 @@ bool advanceWalk(double seconds, double forward, double across, double turn) {
     if (view.held==3) forward-=1;
     if (view.held==4) turn+=1;
     if (forward || across || turn) view.approaching=false;
+    double previous=view.stride;
     if (view.approaching) {
         double dx=view.destination.x-view.position.x,dy=view.destination.y-view.position.y;
         double distance=hypot(dx,dy),step=seconds*5.1;
@@ -242,7 +251,12 @@ bool advanceWalk(double seconds, double forward, double across, double turn) {
                           (-cos(view.yaw)*forward+sin(view.yaw)*across)*step);
         if (turn || moved) app.dirty=true;
     }
-    return forward || across || turn || view.approaching;
+    if (view.follow) {
+        double before=view.motion;
+        view.motion=limit(view.motion+(view.stride!=previous ? 8 : -7)*seconds,0,1);
+        if (before!=view.motion) app.dirty=true;
+    }
+    return forward || across || turn || view.approaching || (view.follow && view.motion>0);
 }
 
 int connectingStair(const Plan &plan, int direction) {
@@ -268,12 +282,18 @@ void walkCommand(Action action, int value) {
     }
     if (action==WalkStart) startWalk(view.level);
     if (action==VisitFloor) startWalk(value);
+    if (action==WalkCamera) {
+        view.follow=!view.follow;
+        view.motion=0;
+        view.bearing=view.yaw;
+    }
     if (action==TakeStairs) {
         const Plan &plan=walkPlan();
         int index=connectingStair(plan,value);
         if (index>=0) {
             visitRoom(plan.spaces[index]);
             view.yaw+=pi;
+            view.bearing=view.yaw;
             view.pitch=-.12;
         }
     }
@@ -297,7 +317,7 @@ void pressWalk(Point p) {
     }
     if (!contains(app.view.canvas,p)) return;
     view.turning=true;view.moved=false;
-    view.start=p;view.angle={view.yaw,view.pitch};
+    view.start=p;view.angle={view.yaw,view.follow ? view.tilt : view.pitch};
 }
 
 void lookAround(Point p) {
@@ -307,7 +327,8 @@ void lookAround(Point p) {
         if (!view.moved && hypot(dx,dy)<3) return;
         view.moved=true;
         view.yaw=view.angle.x+dx*.0055;
-        view.pitch=limit(view.angle.y-dy*.004,-1.18,1.12);
+        if (view.follow) view.tilt=limit(view.angle.y+dy*.004,.28,1.35);
+        else view.pitch=limit(view.angle.y-dy*.004,-1.18,1.12);
         app.dirty=true;
     } else if (hit(p).action!=hit(app.mouse).action || hit(p).value!=hit(app.mouse).value) app.dirty=true;
     app.mouse=p;
@@ -320,6 +341,11 @@ void releaseWalk(Point p) {
     if (!view.turning) return;
     lookAround(p);view.turning=false;
     if (view.moved) return;
+    if (view.follow) {
+        view.destination=walkingFloorPoint(p,view.level ? .015 : .205);
+        view.approaching=true;
+        return;
+    }
     Rect frame=app.view.canvas;
     double focal=fmax(frame.w*.53,frame.h*.785);
     double along=focal*cos(view.pitch)-(p.y-midY(frame))*sin(view.pitch);
@@ -384,7 +410,7 @@ void drawWalk(double width, double height) {
     }
     commandBar(width,"Walk");
     int room=findSpace(plan,view.room);
-    double w=fmin(88,(width-544)/plan.floors);
+    double w=fmin(88,(width-643)/plan.floors);
     if (w<62 || plan.floors>7) floorNavigation({247,7,275,32},VisitFloor,view.level,plan.floors);
     else for (int i=0;i<plan.floors;++i) {
         Rect item={247+i*w,7,w-3,32};
@@ -393,12 +419,18 @@ void drawWalk(double width, double height) {
         label(levelName(i),midX(item),23,12.5,active ? highlight : paper,true,.5,w-8);
         target(item,VisitFloor,i);
     }
+    commandButton({width-375,7,88,32},WalkCamera,view.follow ? EyeIcon : CubeIcon,view.follow ? "Eyes" : "Person",view.follow);
     commandButton({width-284,7,78,32},WalkMap,PlotIcon,"Map",view.map);
     commandButton({width-201,7,80,32},WalkStart,FitIcon,"Reset");
     commandButton({width-117,8,105,30},ExitWalk,CloseIcon,"Exit walk",false,true);
     if (view.map) {
         double side=limit(width*.163,172,248);
         drawWalkMap(plan,{width-side-18,frame.y+17,side,side+19});
+    }
+    if (app.messageUntil>now()) {
+        double length=fmin(width-46,textWidth(app.message,13,true)+28);
+        fill({midX(frame)-length*.5,frame.y+13,length,36},warning,4,.95);
+        label(app.message,midX(frame),frame.y+31,13,paper,true,.5,length-13);
     }
     fill({0,height-48,width,48},graphite);
     label(room>=0 ? spaceName(plan.spaces[room]) : "Outside",15,height-32,14,paper,true,0,144);

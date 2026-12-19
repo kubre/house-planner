@@ -27,7 +27,7 @@ enum Action {
     BrowseFloors, FloorPage, CloseFloors, RoofTerrace,
     AddFurniture, SelectCollection, ShowCollections, PlaceFurniture, SwapFurniture, TurnFurniture,
     CopyFurniture, RemoveFurniture, FinishFurniture, ClearFurniture, CloseCatalogue, DeselectFurniture,
-    ClearDoorway
+    ClearDoorway, WalkCamera
 };
 
 enum Step { Land, Rooms, Margins };
@@ -65,9 +65,11 @@ struct Wall {
 
 struct WalkView {
     bool active, map, turning, moved, approaching;
+    bool follow;
     int level, room, held;
     Point position, start, angle, destination;
     double yaw, pitch, height;
+    double bearing,stride,motion,tilt,zoom;
     Rect mapBounds;
     double mapScale;
     Point mapOrigin;

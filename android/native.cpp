@@ -131,7 +131,7 @@ static int32_t input(android_app *device, AInputEvent *event) {
         twoFingers=false;
     } else if (AMotionEvent_getPointerCount(event)>=2) {
         Point q=finger(event,1);
-        if (app.walk.active) {
+        if (app.walk.active && !(app.walk.follow && (app.walk.turning || twoFingers))) {
             if (firstId!=AMotionEvent_getPointerId(event,0)) {Point swap=p;p=q;q=swap;}
             if (action==AMOTION_EVENT_ACTION_POINTER_UP && AMotionEvent_getPointerId(event,index)==firstId) {
                 touchEnd(p);cancelTouch();twoFingers=true;
