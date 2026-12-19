@@ -1,0 +1,91 @@
+#pragma once
+
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+constexpr int floorLimit = 8;
+constexpr int spaceLimit = 128;
+constexpr int linkLimit = 192;
+constexpr double metresPerFoot = 0.3048;
+constexpr double epsilon = 0.000001;
+
+struct Point {
+    double x, y;
+};
+
+struct Rect {
+    double x, y, w, h;
+};
+
+inline double right(Rect r) { return r.x + r.w; }
+inline double bottom(Rect r) { return r.y + r.h; }
+inline double midX(Rect r) { return r.x + r.w * .5; }
+inline double midY(Rect r) { return r.y + r.h * .5; }
+inline double limit(double value, double low, double high) { return fmax(low, fmin(high, value)); }
+inline bool contains(Rect r, Point p) { return p.x >= r.x && p.y >= r.y && p.x <= right(r) && p.y <= bottom(r); }
+inline Rect inset(Rect r, double d) { return {r.x + d, r.y + d, r.w - d*2, r.h - d*2}; }
+inline double area(Rect r) { return r.w * r.h; }
+
+enum Kind {
+    Garden, Parking, Hall, Stairs, Bedroom, Kitchen, Bath, Dining,
+    Office, Balcony, Utility, Passage, Custom, kindCount
+};
+
+struct SpaceType {
+    const char *name;
+    double width, depth;
+    unsigned fill;
+    unsigned ink;
+};
+
+extern const SpaceType types[kindCount];
+
+enum Shape { Rectangle, Taper, Corner };
+
+struct Plot {
+    double area, width;
+    double front, back, left, right;
+    Shape shape;
+    double cutWidth, cutDepth;
+    int corner;
+};
+
+struct Space {
+    int id, floor;
+    Kind kind;
+    Rect bounds;
+    int turns;
+    char name[64];
+};
+
+struct Link {
+    int a, b;
+};
+
+struct Plan {
+    Plot plot;
+    bool metric;
+    int floors, nextId, count, linkCount;
+    Space spaces[spaceLimit];
+    Link links[linkLimit];
+    char name[80];
+};
+
+double depth(Plot p);
+Rect envelope(Plot p);
+Rect layout(Plot p);
+double buildableArea(Plot p);
+int outline(Plot p, bool inner, Point *points);
+bool changePlot(Plan &plan, Plot p);
+bool fits(const Plan &plan, int floor, Rect rect, int except = 0);
+bool overlaps(Rect a, Rect b);
+int findSpace(const Plan &plan, int id);
+int addSpace(Plan &plan, int floor, Kind kind, Rect bounds);
+bool placeSpace(const Plan &plan, int floor, double width, double height, Rect &result);
+void removeSpace(Plan &plan, int id);
+bool linked(const Plan &plan, int a, int b);
+bool toggleLink(Plan &plan, int a, int b);
+void starterPlan(Plan &plan);
+double unit(const Plan &plan);
+double squareUnit(const Plan &plan);
