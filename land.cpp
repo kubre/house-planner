@@ -24,6 +24,7 @@ Point gapPosition(Plot p, Field field) {
 }
 
 int landHandle(Point mouse) {
+    if (app.anchored) return 0;
     Plot plot=app.plan.plot;
     if (app.step==Land && plot.shape!=Rectangle) {
         Point cut=screen(cutPoint(plot,false));
@@ -159,7 +160,7 @@ void drawLand(Rect bounds) {
     snprintf(value,sizeof(value),"%s %s",n,areaUnit());
     double size=limit(fmin(center.w*.102,center.h*.114),16,42);
     double available=fmax(30,center.w-60);
-    if (!occupied && !sample && center.h>85 && center.w>100) {
+    if (!occupied && !sample && !app.anchored && center.h>85 && center.w>100) {
         const char *caption=margins ? "Space for your home" : "Area stays fixed";
         double offset=textWidth(caption,14,true)/2;
         double captionY=y-fmax(21,size*.84);
@@ -178,6 +179,7 @@ void drawLand(Rect bounds) {
     int hot=landHandle(app.mouse);
     for (int i=Front;i<=Right;++i) {
         Point position=screen(gapPosition(plot,(Field)i));
+        if (app.anchored) break;
         if (margins) {
             double distance=gapValue(plot,(Field)i);
             Point m=position;
@@ -192,8 +194,8 @@ void drawLand(Rect bounds) {
         }
         handle(position,i,hot==i || app.activeEdge==i || (app.drag!=NoDrag && app.handle==i));
     }
-    if (!margins && plot.shape!=Rectangle) handle(screen(cutPoint(plot,false)),CutWidth,hot==CutWidth);
-    if (!margins) {
+    if (!margins && !app.anchored) {
+        if (plot.shape!=Rectangle) handle(screen(cutPoint(plot,false)),CutWidth,hot==CutWidth);
         measure({midX(bounds),bounds.y-40},plot.width,Right);
         measure({bounds.x-63,midY(bounds)},depth(plot),Front);
     }

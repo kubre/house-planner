@@ -18,7 +18,7 @@ enum Action {
     CheckPlan, ReviewConcern, ApplyRepair, ReviewFloor, EditRoom,
     ComparePlan, CompareFloor, ShowExterior, ChooseFinish, ChooseRoof,
     SelectEdge, AdjustEdge, LeaveSpace, SetEdgeGap, ChooseRoomType, EditTrialLand,
-    FloorOptions, SetFloorCount, PreviewExterior
+    FloorOptions, SetFloorCount, PreviewExterior, MoreSpaces
 };
 
 enum Step { Land, Rooms, Margins };

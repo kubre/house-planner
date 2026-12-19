@@ -228,7 +228,7 @@ static void roomTile(Rect r, Kind kind, Action action, bool active) {
     double side=fmin(40,r.h-12);
     Rect thumb={r.x+7,midY(r)-side*.5,side,side};
     fill(thumb,types[kind].fill,7);
-    double scale=side/fmax(types[kind].width,types[kind].depth);
+    double scale=side/(kind==Parking ? 16.5 : fmax(types[kind].width,types[kind].depth));
     cairo_save(pen);clip(thumb,7);drawContents(kind,thumb,scale,0);cairo_restore(pen);
     label(types[kind].name,right(thumb)+8,midY(r),13.5,active ? pine : ink,true,0,r.w-side-21);
     target(r,action,kind);
@@ -346,11 +346,13 @@ static double spacePanel(double x, double y, double w) {
         }
         y+=139;label("Spaces",x,y,14,ink,true);y+=20;
     }
+    int rows=(kindCount+1)/2;
+    double stride=adding ? 61 : limit((app.view.canvas.h-246-(app.dividing ? 54 : 0))/rows,38,61);
     for (int i=0;i<kindCount;++i) {
-        Rect r={x+(i%2)*(half+12),y+(i/2)*61,half,52};
-        roomTile(r,(Kind)i,QuickAdd,app.placing==i);
+        Rect r={x+(i%2)*(half+12),y+(i/2)*stride,half,stride-6};
+        roomTile(r,(Kind)i,app.anchored ? AddHere : QuickAdd,app.placing==i);
     }
-    y+=((kindCount+1)/2)*61+13;
+    y+=rows*stride+13;
     if (!adding) return y;
     checkbox(x,y,w,app.drawing,"Draw a custom size",DrawSpace);
     y+=39;
@@ -501,6 +503,7 @@ static void toolbar(double width, double height, double left) {
     line(width-135,23,width-135,49,edge);
     button({width-118,16,98,40},Export,0,ExportIcon,"Export",false,true);
     if (app.model) return;
+    if (app.anchored && app.step!=Rooms) return;
     bool start=showGroundChoices();
     bool narrow=start && width-left<910;
     if (app.step==Rooms) {
@@ -1279,9 +1282,9 @@ static Rect nearPoint(Point p, double width, double height) {
 
 static void edgeControls() {
     Field side=app.activeEdge;
-    bool margins=app.step==Margins;
+    bool margins=app.step==Margins || (app.step==Rooms && side>=Front && side<=Right);
     bool cut=side==CutWidth;
-    bool width=side==Left || side==Right;
+    bool width=side==Left || side==Right || side==Width;
     const Plot &p=app.plan.plot;
     const char *edgeName=side==Front ? "Front" : side==Back ? "Back" : side==Left ? "Left" : "Right";
     Rect r=nearPoint(app.edgeAnchor,264,margins ? 156 : cut ? 102 : 151);
@@ -1316,57 +1319,89 @@ static void edgeControls() {
         button({x,y,116,42},AdjustEdge,-1,MinusIcon,cut ? "Smaller" : width ? "Narrower" : "Shorter",false,false,true);
         button({x+124,y,116,42},AdjustEdge,1,AddIcon,cut ? "Larger" : width ? "Wider" : "Deeper",false,true);
         if (!cut) {
-            snprintf(title,sizeof(title),"Leave space on the %s",side==Left ? "left" : side==Right ? "right" : side==Front ? "front" : "back");
+            if (side==Width || side==Depth) snprintf(title,sizeof(title),"Adjust open space");
+            else snprintf(title,sizeof(title),"Leave space on the %s",side==Left ? "left" : side==Right ? "right" : side==Front ? "front" : "back");
             button({x,y+51,240,40},LeaveSpace,0,NoIcon,title,true);
         }
     }
 }
 
-static void hereMenu() {
+static void placementBar() {
     const Kind ground[]={Garden,Parking,Hall,Stairs,Bedroom,Kitchen};
     const Kind upper[]={Hall,Bedroom,Kitchen,Bath,Dining,Balcony};
     const Kind *kinds=app.level ? upper : ground;
-    Point pos=screen(app.anchor);
-    Rect popup=nearPoint(pos,248,196);
     Rect canvas=app.view.canvas;
-    double distance=fmin(8*app.view.scale+17,187);
-    if (pos.x>midX(canvas) && pos.x-canvas.x>popup.w+36)
-        popup.x=fmax(canvas.x+14,pos.x-popup.w-distance);
-    else if (right(canvas)-pos.x>popup.w+36)
-        popup.x=fmin(right(canvas)-popup.w-14,pos.x+distance);
-    Rect items[6];
-    for (int i=0;i<6;++i) {
-        Rect r={popup.x+10+(i%2)*117,popup.y+43+(i/2)*49,111,43};
-        items[i]=r;
+    bool large=showGroundChoices();
+    double h=large ? 81 : 58;
+    double w=fmin(114,(canvas.w-82)/7);
+    double x=midX(canvas)-(7*w+48)/2;
+    double y=bottom(canvas)-h-(large ? 20 : 12);
+    label("What goes here?",midX(canvas),113,19,ink,true,.5);
+    button({right(canvas)-116,95,96,36},Dismiss,0,CloseIcon,"Cancel",false,false,true);
+    for (int i=0;i<7;++i) {
+        Rect tile={x+i*(w+8),y,w,h};
+        bool hover=contains(tile,app.mouse);
+        fill({tile.x,y+3,w,h},ink,11,.1);
+        fill(tile,hover ? mint : paper,11);
+        border(tile,hover ? pine : 0xb3c9bc,hover ? 1.8 : 1.2,11);
+        double side=large ? 43 : 29;
+        Rect picture={midX(tile)-side*.65,y+(large ? 9 : 5),1.3*side,side};
+        if (i==6) icon(MoreIcon,midX(tile),midY(picture),pine,26);
+        else {
+            Kind kind=kinds[i];
+            fill(picture,types[kind].fill,6);
+            cairo_save(pen);
+            clip(picture,6);
+            if (kind==Parking) {picture.x=midX(picture)-side*.5;picture.w=side;}
+            drawContents(kind,picture,side/(kind==Parking ? 16.5 : fmax(types[kind].width,types[kind].depth)),0);
+            cairo_restore(pen);
+        }
+        label(i==6 ? "More" : types[kinds[i]].name,midX(tile),bottom(tile)-(large ? 16 : 12),13.5,
+              hover ? pine : ink,true,.5,w-8);
+        if (i==6) target(tile,MoreSpaces);
+        else target(tile,AddHere,kinds[i]);
     }
+}
+
+static void markedSpot() {
+    if (app.step!=Rooms) placementBar();
     Target over=hit(app.mouse);
-    Kind kind=over.action==QuickAdd ? (Kind)over.value : kindCount;
-    for (int i=0;i<6;++i) if (contains(items[i],app.mouse)) kind=kinds[i];
-    if (kind!=kindCount) {
+    Point pin=screen(app.anchor);
+    const char *problem=nullptr;
+    cairo_save(pen);
+    clip(app.view.canvas);
+    if (over.action==AddHere) {
+        Kind kind=(Kind)over.value;
         Rect room=placeAt(app.plan,app.level,kind,app.anchor);
+        problem=room.w<1-epsilon ? "Choose a larger spot" : furnitureWarning(kind,room);
         Rect g=screenRect(room);
         if (room.w>=1-epsilon) {
             fill(g,types[kind].fill);
-            if (app.furniture) drawContents(kind,g,app.view.scale,0);
-            dash(6,4);border(g,pine,2.5);dash();
+            if (app.furniture) {
+                cairo_save(pen);
+                clip(g);
+                drawContents(kind,g,app.view.scale,furnitureTurns(kind,room,0));
+                cairo_restore(pen);
+            }
+            dash(6,4);border(g,problem ? warning : pine,2.5);dash();
         }
     }
-    card(popup,14);
-    target(popup,Dismiss);
-    label("Add here",popup.x+14,popup.y+22,15,ink,true);
-    button({right(popup)-38,popup.y+5,32,32},Dismiss,0,CloseIcon,nullptr);
-    for (int i=0;i<6;++i) {
-        Rect r=items[i];
-        Kind kind=kinds[i];
-        bool over=contains(r,app.mouse);
-        fill(r,over ? mint : paper,8);
-        border(r,over ? pine : edge,1.2,8);
-        Rect example={r.x+5,r.y+6,31,31};
-        fill(example,types[kind].fill,5);
-        drawContents(kind,example,kind==Parking ? 1.85 : 2.1,0);
-        label(types[kind].name,r.x+42,midY(r),12.5,over ? pine : ink,true,0,r.w-47);
-        target(r,AddHere,kind);
+    if (over.action==AddHere && !problem) {
+        circle(pin.x,pin.y,5,pine);
+        ring(pin.x,pin.y,5,paper,1.8);
+    } else {
+        Color c=problem ? warning : pine;
+        circle(pin.x,pin.y,22,c,.14);
+        circle(pin.x,pin.y,15,c);ring(pin.x,pin.y,15,paper,2);
+        icon(AddIcon,pin.x,pin.y,paper,19);
+        if (problem) {
+            double w=textWidth(problem,13,true)+20;
+            double x=limit(pin.x-w*.5,app.view.canvas.x+5,right(app.view.canvas)-w-5);
+            fill({x,pin.y-56,w,30},warning,8);
+            label(problem,x+w*.5,pin.y-41,13,paper,true,.5);
+        }
     }
+    cairo_restore(pen);
 }
 
 static void wallControls() {
@@ -1427,12 +1462,10 @@ static void divisionPreview() {
 
 static void editOverlay() {
     if (app.confirmation || app.menu || app.hand || app.drag!=NoDrag) return;
-    if (app.step!=Rooms) {
-        if (app.activeEdge) edgeControls();
-        return;
-    }
+    if (app.anchored) {markedSpot();return;}
+    if (app.activeEdge) {edgeControls();return;}
+    if (app.step!=Rooms) return;
     if (app.dividing) divisionPreview();
-    else if (app.anchored) hereMenu();
     else if (!hit(app.mouse).action || app.wall.first) wallControls();
 }
 

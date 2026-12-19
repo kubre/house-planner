@@ -523,7 +523,7 @@ static Plot revisedPlot(const Plan &plan, Action action, int value) {
             p.cutWidth=limit(p.cutWidth+.05*value,.05,.8);
             if (p.shape==Corner) p.cutDepth=limit(p.cutDepth+.05*value,.05,.8);
         } else {
-            bool horizontal=app.menu==HouseIdeas || app.activeEdge==Left || app.activeEdge==Right;
+            bool horizontal=app.menu==HouseIdeas || app.activeEdge==Left || app.activeEdge==Right || app.activeEdge==Width;
             p.width*=horizontal==(value>0) ? 1.08 : 1/1.08;
         }
     }
@@ -1101,6 +1101,7 @@ static void setModelView(ModelView mode) {
 
 void execute(Action action, int value) {
     Plan &plan = app.plan;
+    if (app.step!=Rooms && app.anchored && action!=AddHere && action!=MoreSpaces) app.anchored=false;
     if (action!=AdjustEdge && action!=SetEdgeGap && action!=LeaveSpace && action!=NudgeGap)
         app.activeEdge=NoField;
     if (action!=StartHome) app.sampleGround=-1;
@@ -1220,12 +1221,12 @@ void execute(Action action, int value) {
             finishField();return;
         case SelectEdge:
             app.activeEdge=(Field)value;
-            app.edgeAnchor=screen(gapPosition(plan.plot,app.activeEdge));
+            app.edgeAnchor=app.step==Rooms ? app.mouse : screen(gapPosition(plan.plot,app.activeEdge));
             return;
         case LeaveSpace: {
             Field edge=app.activeEdge;
             execute(OpenSpaceTab);
-            app.activeEdge=edge;
+            if (edge!=Width && edge!=Depth) app.activeEdge=edge;
             return;
         }
         case SetEdgeGap: {
@@ -1276,6 +1277,9 @@ void execute(Action action, int value) {
                 app.across=action==ChangeDivision ? !app.across : r.h>r.w;
             }
             return;
+        case MoreSpaces:
+            app.step=Rooms;app.scroll=0;app.dimensions=false;
+            return;
         case AddHere: case QuickAdd: {
             if (app.dividing) {
                 int id=divideSpace(plan,index,app.across,(Kind)value);
@@ -1293,6 +1297,13 @@ void execute(Action action, int value) {
             else id=quickAdd(plan,app.level,(Kind)value,app.anchored ? &app.anchor : nullptr);
             if (!id) {notify("No room there. Try another spot or make a space smaller.",true);return;}
             app.anchored=false;app.selected=app.linkSource=0;app.hand=false;app.lastAdded=id;app.scroll=0;
+            if (action==AddHere && app.step!=Rooms) {
+                PlanView previous={true,app.step,app.level};
+                app.step=Rooms;app.dimensions=false;
+                plan.mode=Manual;
+                commit(before,previous);
+                return;
+            }
             int changed=0,last=0;
             for (int i=0;i<before.count;++i) {
                 if (memcmp(&plan.spaces[i].bounds,&before.spaces[i].bounds,sizeof(Rect))) {
@@ -1677,6 +1688,7 @@ void press(Point p, int button) {
     }
     if (app.step!=Rooms) {
         int edge=landHandle(p);
+        app.anchored=false;
         app.handle=edge;
         if (edge && app.step==Margins) app.drag=SetGap;
         else if (edge==Left || edge==Right) app.drag=PlotWidth;
@@ -1858,8 +1870,6 @@ void release(Point p) {
             } else if (onPlot(app.plan.plot,anchor,true)) notify("Too little room here. Try a larger open spot.",true);
             return;
         }
-        app.step=Rooms;
-        app.scroll=0;app.dimensions=false;
         if (id) execute(PickSpace,id);
         else {app.anchored=true;app.anchor=anchor;}
         return;
