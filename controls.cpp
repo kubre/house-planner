@@ -94,11 +94,66 @@ void initialize(bool load) {
     }
 }
 
+static void prepareLayouts();
+
+static void writeTrial(FILE *file, const Plan &plan) {
+    if (plan.mode==FitToLand) {
+        fputs("Trial fitted\n",file);
+    } else {
+        const HomeOptions &o=plan.requirements;
+        fprintf(file,"Trial %s %.17g %d %d %d %d %d %d %d\n",plan.floors ? "edited" : "empty",
+                plan.plot.width,(int)o.ground,o.bedrooms,o.dining,o.office,o.balcony,o.mirrored,o.variant);
+    }
+    if (plan.floors) writePlan(file,plan);
+}
+
+static bool readTrial(FILE *file, Plan &plan) {
+    char state[16];
+    if (fscanf(file," Trial %15s",state)!=1) return false;
+    if (!strcmp(state,"fitted")) return readPlan(file,plan) && plan.mode==FitToLand;
+    double width;
+    int ground,bedrooms,dining,office,balcony,mirror,variant;
+    if (fscanf(file,"%lf %d %d %d %d %d %d %d",&width,&ground,&bedrooms,&dining,&office,&balcony,&mirror,&variant)!=8 ||
+        ground<GardenAndParking || ground>LivingRooms || bedrooms<0 || bedrooms>4 || variant<0 || variant>=layoutCount) return false;
+    if (!strcmp(state,"empty")) {
+        plan={};
+        plan.plot=app.plan.plot;
+        Plot plot=plan.plot;
+        plot.width=width;
+        if (!changePlot(plan,plot)) return false;
+        plan.metric=app.plan.metric;
+        snprintf(plan.name,sizeof(plan.name),"%s",app.plan.name);
+    } else if (strcmp(state,"edited") || !readPlan(file,plan)) return false;
+    plan.requirements={(GroundUse)ground,bedrooms,bool(dining),bool(office),bool(balcony),bool(mirror),variant};
+    return true;
+}
+
+static void restoreTrials(FILE *file) {
+    int level,selected,swap,model,undo,redo;
+    double zoom,x,y;
+    if (fscanf(file," Preview %d %d %d %d %lf %lf %lf %d %d",&level,&selected,&swap,&model,&zoom,&x,&y,&undo,&redo)!=9 ||
+        zoom<.35 || zoom>8 || !isfinite(zoom) || !isfinite(x) || !isfinite(y) ||
+        undo<0 || undo>historyLimit || redo<0 || redo>historyLimit-undo || !readTrial(file,proposedHome)) return;
+    for (int i=0;i<undo+redo;++i) if (!readTrial(file,drafts.entries[i])) return;
+    drafts.start=0;drafts.undo=undo;drafts.redo=redo;
+    app.menu=HouseIdeas;
+    app.options=proposedHome.requirements;
+    app.ideaValid=proposedHome.floors>0;
+    app.ideaLevel=level>=0 && level<proposedHome.floors ? level : 0;
+    int index=findSpace(proposedHome,selected);
+    if (index>=0 && proposedHome.spaces[index].floor==app.ideaLevel) app.ideaSelected=selected;
+    app.ideaSwap=swap && app.ideaSelected;
+    app.model=model && app.ideaValid;
+    app.ideaZoom=zoom;app.ideaOffset={x,y};
+    prepareLayouts();
+}
+
 bool saveSession() {
     if (!app.saved || !saveDirectory[0]) return false;
-    char path[1200];
+    char path[1200],temporary[1220];
     snprintf(path,sizeof(path),"%sPreview.session",saveDirectory);
-    FILE *file=fopen(path,"w");
+    snprintf(temporary,sizeof(temporary),"%s.tmp",path);
+    FILE *file=fopen(temporary,"w");
     if (!file) return false;
     fprintf(file,"%d %d %d %d %d %d %d %.12g %.12g %.12g %d %d\n",
         app.level,app.selected,(int)app.step,app.grid,app.furniture,app.below,app.sharedWalls,
@@ -109,8 +164,14 @@ bool saveSession() {
     fprintf(file,"View %d %d %.14g %.14g %.14g %.14g %.14g\n",app.model && !app.menu,app.showAll,
             app.azimuth,app.elevation,app.modelZoom,app.modelOffset.x,app.modelOffset.y);
     fprintf(file,"Layout %d\n",o.variant);
+    if (app.menu==HouseIdeas) {
+        fprintf(file,"Preview %d %d %d %d %.14g %.14g %.14g %d %d\n",app.ideaLevel,app.ideaSelected,
+                app.ideaSwap,app.model,app.ideaZoom,app.ideaOffset.x,app.ideaOffset.y,drafts.undo,drafts.redo);
+        writeTrial(file,proposedHome);
+        for (int i=0;i<drafts.undo+drafts.redo;++i) writeTrial(file,drafts.entries[(drafts.start+i)%historyLimit]);
+    }
     bool ok=!ferror(file);
-    return fclose(file)==0 && ok;
+    return fclose(file)==0 && ok && rename(temporary,path)==0;
 }
 
 void resumeSession() {
@@ -143,7 +204,10 @@ void resumeSession() {
                 app.showAll=all;
                 app.azimuth=angle;app.elevation=tilt;app.modelZoom=enlargement;app.modelOffset={a,b};
                 int variant;
-                if (fscanf(file," Layout %d",&variant)==1 && variant>=0 && variant<layoutCount) app.options.variant=variant;
+                if (fscanf(file," Layout %d",&variant)==1 && variant>=0 && variant<layoutCount) {
+                    app.options.variant=variant;
+                    restoreTrials(file);
+                }
             }
         }
     }

@@ -270,7 +270,9 @@ int main(int argc, char **argv) {
         width=(int)fmin(width,display.w-46);
         height=(int)fmin(height,display.h-65);
     }
-    bool resume=argc==6 && !strcmp(argv[1],"--resume");
+    bool inactive=argc==6 && !strcmp(argv[1],"--resume-inactive");
+    bool resume=inactive || (argc==6 && !strcmp(argv[1],"--resume"));
+    if (inactive) SDL_SetHint(SDL_HINT_WINDOW_ACTIVATE_WHEN_SHOWN,"0");
     if (resume) {
         width=(int)limit(atoi(argv[2]),900,10000);
         height=(int)limit(atoi(argv[3]),640,10000);
@@ -292,7 +294,7 @@ int main(int argc, char **argv) {
     fileChosen=SDL_RegisterEvents(1);
     signal(SIGUSR1,signalReceived);
     signal(SIGUSR2,signalReceived);
-    SDL_RaiseWindow(window);
+    if (!inactive) SDL_RaiseWindow(window);
     bool typing=false;
     unsigned long long lastHover=0;
     while (running) {
@@ -313,7 +315,8 @@ int main(int argc, char **argv) {
             if (hit(app.mouse).tip) app.dirty=true;
         }
         if (app.dirty || captureRequested) frame();
-        if (reloadRequested && !fileDialog && !app.menu && !app.field && app.drag==NoDrag && !app.confirmation) {
+        if (reloadRequested && !fileDialog && (!app.menu || app.menu==HouseIdeas) && !app.field &&
+            app.drag==NoDrag && !app.confirmation && !app.anchored && !app.dividing && !app.replacing && !app.linkSource && !app.swapSource) {
             if (saveSession()) break;
             reloadRequested=0;
             notify("Preview update paused because your session could not be saved.",true);
@@ -325,8 +328,10 @@ int main(int argc, char **argv) {
         }
     }
     if (app.field) finishField();
+    if (!running && app.menu==HouseIdeas && app.drag!=NoDrag) cancelEdit();
     if (!running) saveSession();
     int x=0,y=0;
+    bool focused=SDL_GetWindowFlags(window)&SDL_WINDOW_INPUT_FOCUS;
     SDL_GetWindowPosition(window,&x,&y);
     for (SDL_Cursor *cursor : cursors) if (cursor) SDL_DestroyCursor(cursor);
     SDL_DestroyTexture(texture);
@@ -339,7 +344,7 @@ int main(int argc, char **argv) {
         char w[20],h[20],left[20],top[20];
         snprintf(w,sizeof(w),"%d",width); snprintf(h,sizeof(h),"%d",height);
         snprintf(left,sizeof(left),"%d",x); snprintf(top,sizeof(top),"%d",y);
-        execl(argv[0],argv[0],"--resume",w,h,left,top,(char *)nullptr);
+        execl(argv[0],argv[0],focused ? "--resume" : "--resume-inactive",w,h,left,top,(char *)nullptr);
     }
     return 0;
 }
