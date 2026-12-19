@@ -37,7 +37,7 @@ static void setback(double x, double y, double value, Field field, double scale)
     if (!app.exporting && !app.hand && app.placing==kindCount) target(vertical ? Rect{x-10,y-width/2,20,width} : Rect{x-width/2,y-10,width,20},EditField,field);
 }
 
-static void drawPlot(Rect bounds, const Plan &plan) {
+static void drawPlot(Rect bounds, const Plan &plan, int level) {
     Plot p=plan.plot;
     double scale=app.view.scale;
     Point plot[6],inner[6];
@@ -47,12 +47,21 @@ static void drawPlot(Rect bounds, const Plan &plan) {
     cairo_save(pen);
     cairo_translate(pen,1,4);poly(plot,count,ink,0,.08);
     cairo_restore(pen);
-    poly(plot,count,0xe8edde);
+    bool garden=app.furniture && level==0 && plan.count;
+    poly(plot,count,garden ? 0xd5e6c6 : 0xe8edde);
     cairo_save(pen);
     cairo_move_to(pen,plot[0].x,plot[0].y);
     for (int i=1;i<count;++i) cairo_line_to(pen,plot[i].x,plot[i].y);
     cairo_close_path(pen); cairo_clip(pen);
-    for (double x=bounds.x-bounds.h;x<right(bounds);x+=8) line(x,bottom(bounds),x+bounds.h,bounds.y,0x94ac8e,.73,.34);
+    double spacing=garden ? limit(scale*1.9,16,45) : 8;
+    for (double x=bounds.x-bounds.h;x<right(bounds);x+=spacing)
+        line(x,bottom(bounds),x+bounds.h,bounds.y,garden ? 0xf1f5d5 : 0x94ac8e,garden ? spacing*.35 : .73,garden ? .24 : .34);
+    if (garden && p.shape==Rectangle && p.back>=3 && p.width>=8) {
+        double radius=fmin(2.9,p.back*.42);
+        drawSiteTree(bounds.x+(radius+1)*scale,bounds.y+(radius+.35)*scale,radius*scale,1);
+        if (p.width>=15)
+            drawSiteTree(right(bounds)-(radius+.8)*scale,bounds.y+(radius+.43)*scale,radius*scale*.82,0);
+    }
     cairo_restore(pen);
     poly(inner,count,0xfffdf7);
     if (app.grid && !app.exporting) {
@@ -70,6 +79,15 @@ static void drawPlot(Rect bounds, const Plan &plan) {
     dash(6,5);poly(inner,count,0x52926f,1.6);dash();
     dimension(bounds.x,bounds.y-27,bounds.w,false,p.width);
     dimension(bounds.x-29,bounds.y,bounds.h,true,depth(p));
+    double street=bottom(bounds)+14;
+    fill({bounds.x-16,street,bounds.w+32,28},0xe1e5e4,6);
+    dash(11,10); line(bounds.x-6,street+14,right(bounds)+6,street+14,paper,1.7); dash();
+    fill({midX(bounds)-57,street,114,28},0xe1e5e4);
+    label("FRONT  /  ROAD",midX(bounds),street+14,11,0x637370,true,.5);
+}
+
+static void setbackLabels(Rect bounds, Plot p) {
+    double scale=app.view.scale;
     bool cut=p.shape==Corner;
     double cutX=cut ? bounds.w*p.cutWidth*(p.corner&1 ? .5 : -.5) : 0;
     double cutY=cut ? bounds.h*p.cutDepth*(p.corner&2 ? -.5 : .5) : 0;
@@ -78,12 +96,6 @@ static void drawPlot(Rect bounds, const Plan &plan) {
     double offset=p.shape==Taper ? bounds.w*p.cutWidth*.25 : 0;
     setback(bounds.x+offset+p.left*scale*.5,midY(bounds)+(p.corner&1 ? cutY : 0),p.left,Left,scale);
     setback(right(bounds)-offset-p.right*scale*.5,midY(bounds)+(p.corner&1 ? 0 : cutY),p.right,Right,scale);
-
-    double street=bottom(bounds)+14;
-    fill({bounds.x-16,street,bounds.w+32,28},0xe1e5e4,6);
-    dash(11,10); line(bounds.x-6,street+14,right(bounds)+6,street+14,paper,1.7); dash();
-    fill({midX(bounds)-57,street,114,28},0xe1e5e4);
-    label("FRONT  /  ROAD",midX(bounds),street+14,11,0x637370,true,.5);
 
 }
 
@@ -150,9 +162,21 @@ void drawFloorContents(const Plan &plan, int level, bool preview) {
     double scale=app.view.scale;
     Opening entry={};
     bool hasEntry=level==0 && frontEntry(plan,entry);
-    if (hasEntry && plan.plot.front>0) {
+    double footpath=hasEntry ? (depth(plan.plot)-entry.center.y)*scale : 0;
+    if (level==0) {
+        for (int i=0;i<plan.count;++i) {
+            Rect drive=screenRect(driveway(plan,plan.spaces[i]));
+            if (drive.h<1 || !overlaps(drive,app.view.canvas)) continue;
+            fill(drive,0xdedfd7);
+            double step=limit(2*scale,7,fmax(7,drive.w*.5));
+            for (double x=drive.x+step*.5;x<right(drive);x+=step)
+                line(x,drive.y,x,bottom(drive),0xc5c9be,.95);
+            border(drive,0x9caa9b,1);
+        }
+    }
+    if (footpath>0) {
         Point p=screen(entry.center);
-        double w=entry.width*scale,d=plan.plot.front*scale;
+        double w=entry.width*scale,d=footpath;
         fill({p.x-w*.5,p.y,w,d},0xd4d5c6);
         int stones=(int)limit(d/fmax(12,scale*1.5),1,22);
         for (int i=0;i<stones;++i) fill({p.x-w*.48,p.y+d*i/stones,w*.96,d*.9/stones},0xf3eee1,1);
@@ -204,7 +228,7 @@ void drawFloorContents(const Plan &plan, int level, bool preview) {
         line(p.x-width*.47,p.y,p.x+width*.47,p.y,0xfff7e5,weight);
         for (int side=-1;side<=1;side+=2)
             line(p.x+width*.5*side,p.y-weight*.67,p.x+width*.5*side,p.y+weight*.67,0x604f3d,1.8);
-        if (width>17 && plan.plot.front*scale>26) {
+        if (width>17 && footpath>26) {
             line(p.x,p.y+19,p.x,p.y+7,pine,1.9);
             line(p.x,p.y+7,p.x-4,p.y+11,pine,1.9);
             line(p.x,p.y+7,p.x+4,p.y+11,pine,1.9);
@@ -302,8 +326,10 @@ void drawPlan() {
         return;
     }
     if (!app.exporting && !preview && app.drag!=FromPalette) previewPlacement();
-    drawPlot(bounds,plan);
-    if (!preview || app.ideaValid) drawFloorContents(plan,preview ? app.ideaLevel : app.level,preview);
+    int level=preview ? app.ideaLevel : app.level;
+    drawPlot(bounds,plan,level);
+    if (!preview || app.ideaValid) drawFloorContents(plan,level,preview);
+    setbackLabels(bounds,plan.plot);
     if (!preview && !app.exporting && app.anchored && app.drag==NoDrag) {
         Point pos=screen(app.anchor);
         circle(pos.x,pos.y,15,pine);ring(pos.x,pos.y,15,paper,2);icon(AddIcon,pos.x,pos.y,paper,19);

@@ -64,21 +64,42 @@ Opening opening(const Space &a, const Space &b) {
     return best;
 }
 
+static bool clearToRoad(const Plan &plan, Rect path) {
+    if (path.h<epsilon) return true;
+    if (!onPlot(plan.plot,{path.x+epsilon,bottom(path)-epsilon},false) ||
+        !onPlot(plan.plot,{right(path)-epsilon,bottom(path)-epsilon},false)) return false;
+    if (path.h<=plan.plot.front+epsilon) return true;
+    for (int i=0;i<plan.count;++i) {
+        const Space &s=plan.spaces[i];
+        if (s.floor==0 && overlaps(s.bounds,path)) return false;
+    }
+    return true;
+}
+
+Rect driveway(const Plan &plan, const Space &parking) {
+    if (parking.floor || parking.kind!=Parking || !carFits(parking.bounds)) return {};
+    Rect r=parking.bounds;
+    Rect path={r.x,bottom(r),r.w,depth(plan.plot)-bottom(r)};
+    return clearToRoad(plan,path) ? path : Rect{};
+}
+
 int frontEntry(const Plan &plan, Opening &out) {
     int id=0;
     double best=-1e9;
-    Rect site=envelope(plan.plot);
+    double front=depth(plan.plot);
     for (int i=0;i<plan.count;++i) {
         const Space &s=plan.spaces[i];
         Rect r=s.bounds;
-        if (s.floor || r.w<2.8 || fabs(bottom(r)-bottom(site))>epsilon) continue;
+        if (s.floor || r.w<2.8) continue;
         if (s.kind!=Passage && s.kind!=Hall && s.kind!=Stairs && s.kind!=Dining) continue;
         double preference=s.kind==Hall ? 4 : s.kind==Passage ? 3 : s.kind==Stairs ? 2 : 1;
         double width=fmin(3.3,r.w*.82);
         double options[]={midX(r),r.x+width*.5+.18,right(r)-width*.5-.18};
         for (double x:options) {
             Opening door={{x,bottom(r)},width,false};
-            double score=preference-obstruction(s,door)-.05*fabs(x-midX(r))/r.w;
+            double length=front-bottom(r);
+            if (!clearToRoad(plan,{x-width*.5,bottom(r),width,length})) continue;
+            double score=preference-obstruction(s,door)-.05*fabs(x-midX(r))/r.w-length*.06;
             if (score>best) {best=score;out=door;id=s.id;}
         }
     }

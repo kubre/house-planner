@@ -209,21 +209,20 @@ static void plotBase(const Plan &plan, bool ground) {
     if (!ground) return;
     double front=depth(p);
     Opening entry={};
-    if (frontEntry(plan,entry) && p.front>0) {
+    if (frontEntry(plan,entry) && front-entry.center.y>epsilon) {
         double x=entry.center.x-entry.width*.5;
-        int stones=(int)limit(p.front/1.35,1,22);
-        double step=p.front/stones;
+        double length=front-entry.center.y;
+        int stones=(int)limit(length/1.35,1,22);
+        double step=length/stones;
         for (int i=0;i<stones;++i) block(x,entry.center.y+step*i,0,entry.width,step*.92,.06,0xf1eddf,.07);
     }
     for (int i=0;i<plan.count;++i) {
-        const Space &s=plan.spaces[i];
-        if (s.floor!=0 || s.kind!=Parking || bottom(s.bounds)<front-p.front-epsilon) continue;
-        if (p.shape!=Rectangle) continue;
-        double length=front-bottom(s.bounds);
-        if (length<=0) continue;
-        surface(s.bounds.x,bottom(s.bounds),.014,s.bounds.w,length,0xd4d4c8);
-        for (double x=1;x<s.bounds.w;x+=2)
-            surface(s.bounds.x+x,bottom(s.bounds),.018,.04,length,0xb8bdad);
+        Rect path=driveway(plan,plan.spaces[i]);
+        if (path.h<=epsilon) continue;
+        surface(path.x,path.y,.014,path.w,path.h,0xd4d4c8);
+        double step=fmax(2,path.w/36);
+        for (double x=step*.5;x<path.w;x+=step)
+            surface(path.x+x,path.y,.018,.04,path.h,0xb8bdad);
     }
     double d=limit(fmin(p.width,front)*.12,2.8,6);
     block(-.6,front+.45,-.72,p.width+1.2,d,.63,0xa1aca9,.18);

@@ -137,4 +137,5 @@ void connectNearest(Plan &plan, int id);
 
 bool designHome(const Plan &source, HomeOptions options, Plan &result);
 int frontEntry(const Plan &plan, Opening &out);
+Rect driveway(const Plan &plan, const Space &parking);
 void orientFurniture(Plan &plan, int floor);
