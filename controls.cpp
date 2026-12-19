@@ -275,13 +275,14 @@ static void commit(const Plan &before, PlanView previous={}) {
     if (!previous.restore && plan.mode!=Manual) {
         bool siteChanged=memcmp(&before.plot,&plan.plot,sizeof(Plot));
         if (plan.mode==FitToLand && (siteChanged || before.mode==KeepPositions)) {
-            Plan fitted;
-            if (designHome(plan,plan.requirements,fitted)) {
-                plan=fitted;
-                if (app.level>=plan.floors) app.level=plan.floors-1;
-                if (plan.floors!=before.floors) notify(plan.floors>before.floors ?
-                    "Added a floor to fit your rooms." : "Your rooms now fit on fewer floors.");
-            } else notify("Some rooms may be too small. Try another shape or leave less space outside.",true);
+            if (app.drag!=SetGap) {
+                Plan fitted;
+                if (designHome(plan,plan.requirements,fitted)) plan=fitted;
+                else notify("Some rooms may be too small. Try another shape or leave less space outside.",true);
+            }
+            if (app.level>=plan.floors) app.level=plan.floors-1;
+            if (plan.floors!=before.floors) notify(plan.floors>before.floors ?
+                "Added a floor to fit your rooms." : "Your rooms now fit on fewer floors.");
         } else if (!siteChanged && (plan.floors!=before.floors || plan.count!=before.count ||
                    plan.linkCount!=before.linkCount || memcmp(plan.spaces,before.spaces,sizeof(Space)*plan.count) ||
                    memcmp(plan.links,before.links,sizeof(Link)*plan.linkCount))) {
@@ -315,7 +316,11 @@ void cancelEdit() {
     app.activeEdge=NoField;
     app.floorSample={};
     app.sampleGround=-1;
-    if (app.menu==HouseIdeas && (app.drag==Move || app.drag==Resize)) {
+    if (app.drag==SetGap) {
+        if (app.menu==HouseIdeas) app.ideaLevel=app.dragLevel;
+        else app.level=app.dragLevel;
+    }
+    if (app.menu==HouseIdeas && (app.drag==Move || app.drag==Resize || app.drag==SetGap)) {
         proposedHome=app.before;
         app.drag=NoDrag;
         app.wall={};app.blocked=false;app.dropTarget=0;app.dirty=true;
@@ -1726,6 +1731,17 @@ void press(Point p, int button) {
         app.lastControl=t.r;
     if (app.field && t.action==EditField && t.value==app.field) return;
     if (!finishField()) return;
+    if (t.action==SelectEdge && t.value>=Front && t.value<=Right && button==1 &&
+        (app.menu==HouseIdeas || app.step==Rooms) && contains(app.view.canvas,p) && !app.model) {
+        bool trial=app.menu==HouseIdeas;
+        app.activeEdge=NoField;
+        app.start=p;app.initialView=app.view;app.handle=t.value;
+        app.before=trial ? proposedHome : app.plan;
+        app.dragLevel=trial ? app.ideaLevel : app.level;
+        app.drag=SetGap;app.moved=app.blocked=false;
+        app.wall={};app.messageUntil=0;
+        return;
+    }
     if (t.action==AdjustProportions || t.action==DragGap || (t.action==QuickAdd && !app.drawing && !app.replacing && !app.dividing)) {
         app.start=p;app.before=app.plan;app.initialView=app.view;app.handle=t.value;
         app.moved=app.blocked=false;
@@ -1802,7 +1818,7 @@ void press(Point p, int button) {
         int edge=landHandle(p);
         app.anchored=false;
         app.handle=edge;
-        if (edge && app.step==Margins) app.drag=SetGap;
+        if (edge && app.step==Margins) {app.drag=SetGap;app.dragLevel=app.level;}
         else if (edge==Left || edge==Right) app.drag=PlotWidth;
         else if (edge==Front || edge==Back) app.drag=PlotDepth;
         else if (edge==CutWidth) app.drag=ChangeNotch;
@@ -1899,6 +1915,23 @@ void move(Point p) {
             double delta=field==Front ? -dy : field==Back ? dy : field==Left ? dx : -dx;
             if (plot.shape==Taper && (field==Left || field==Right)) delta/=hypot(1,plot.width*plot.cutWidth*.5/depth(plot));
             setGap(plot,field,fmax(0,snap(gapValue(plot,field)+delta)));
+        }
+        if (app.drag==SetGap) {
+            bool trial=app.menu==HouseIdeas;
+            Plan &current=trial ? proposedHome : app.plan;
+            if (!memcmp(&plot,&current.plot,sizeof(Plot))) {app.blocked=false;return;}
+            Plan next=app.before;
+            bool reset=!memcmp(&plot,&app.before.plot,sizeof(Plot));
+            app.blocked=!reset && !changePlot(next,plot);
+            if (app.blocked) return;
+            if (!reset && next.mode==FitToLand) {
+                Plan fitted;
+                if (!designHome(next,next.requirements,fitted)) {app.blocked=true;return;}
+                current=fitted;
+            } else current=next;
+            int &level=trial ? app.ideaLevel : app.level;
+            level=app.dragLevel<current.floors ? app.dragLevel : current.floors-1;
+            return;
         }
         Plan candidate=app.before;
         app.blocked=!changePlot(candidate,plot);
@@ -2020,7 +2053,16 @@ void release(Point p) {
         return;
     }
     if (app.menu==HouseIdeas) {
-        if (app.drag==Move && app.dropTarget) execute(PickSpace,app.dropTarget);
+        if (app.drag==SetGap) {
+            if (memcmp(&app.before.plot,&proposedHome.plot,sizeof(Plot))) {
+                remember(drafts,app.before);
+                app.ideaSelected=0;app.ideaSwap=false;
+                updateConnections(proposedHome);
+                prepareLayouts();
+                checkTrial();
+            }
+            if (app.blocked) notify("Stopped at the last distance that fits.",true);
+        } else if (app.drag==Move && app.dropTarget) execute(PickSpace,app.dropTarget);
         else if (app.drag==Resize && app.moved) saveTrialEdit(app.before);
         else if (app.drag==Pan && !app.moved) {
             Point at=world(p,app.view);

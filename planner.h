@@ -76,7 +76,7 @@ struct Editor {
     int targetCount;
     Drag drag;
     Point start, initialOffset;
-    int handle;
+    int handle, dragLevel;
     Field activeEdge;
     Point edgeAnchor;
     bool moved, blocked;
@@ -146,6 +146,7 @@ int modelSpace(Point mouse);
 void drawFloorContents(const Plan &plan, int level, bool preview);
 void drawComparisonFloor(const Plan &plan, int level, Rect frame, double scale);
 void drawLand(Rect bounds);
+void drawGapHandles(Plot plot);
 bool showGroundChoices();
 double planCenterY(Rect canvas);
 void groundOption(Rect r, GroundUse use, bool start=false);

@@ -26,6 +26,15 @@ static void dimension(double x, double y, double length, bool vertical, double v
 static void setback(double x, double y, double value, Field field, double scale) {
     if (value*scale<16) return;
     bool vertical=field==Left || field==Right;
+    if (app.menu==HouseIdeas && app.trialLand) {
+        Point handle=screen(gapPosition(proposedHome.plot,field));
+        if (fabs(vertical ? handle.x-x : handle.y-y)<33) {
+            if (vertical && proposedHome.plot.shape==Taper) return;
+            if (vertical) y+=56;
+            else x+=56;
+            if (!onPlot(proposedHome.plot,world({x,y},app.view),false)) return;
+        }
+    }
     char text[38],amount[26];
     number(amount,sizeof(amount),value*unit(app.plan));
     snprintf(text,sizeof(text),"%s %s",amount,lengthUnit());
@@ -81,8 +90,8 @@ static void drawPlot(Rect bounds, const Plan &plan, int level) {
     }
     poly(plot,count,0x476656,1.6);
     dash(6,5);poly(inner,count,0x52926f,1.6);dash();
-    if (!app.exporting && (!app.menu || app.menu==HouseIdeas) && app.drag==NoDrag) {
-        Field selected=app.activeEdge;
+    if (!app.exporting && (!app.menu || app.menu==HouseIdeas) && (app.drag==NoDrag || app.drag==SetGap)) {
+        Field selected=app.drag==SetGap ? (Field)app.handle : app.activeEdge;
         if (!selected) {
             Target over=hit(app.mouse);
             if (over.action==SelectEdge) selected=(Field)over.value;
@@ -387,6 +396,7 @@ void drawPlan() {
         }
     } else if (!preview || app.ideaValid) drawFloorContents(plan,level,preview);
     setbackLabels(bounds,plan.plot);
+    if (preview && app.trialLand && app.ideaValid && !app.exporting) drawGapHandles(plan.plot);
     label("N",right(r)-57,r.y+(app.exporting ? 148 : 109),11,muted,true,.5);
     icon(NorthIcon,right(r)-57,r.y+(app.exporting ? 171 : 132),0x50665e,25);
     cairo_restore(pen);

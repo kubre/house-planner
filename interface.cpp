@@ -466,6 +466,20 @@ void drawPanel(double x, double y, double w, double h) {
     }
 }
 
+static void gapReadout(const Plan &plan) {
+    const char *names[]={"Front","Back","Left","Right"};
+    char distance[28],area[36],text[150];
+    number(distance,sizeof(distance),gapValue(plan.plot,(Field)app.handle)*unit(plan));
+    number(area,sizeof(area),buildableArea(plan.plot)*squareUnit(plan),1);
+    if (app.blocked) snprintf(text,sizeof(text),"Limit reached   ·   %s %s is the last gap that fits",distance,lengthUnit());
+    else snprintf(text,sizeof(text),"%s   ·   %s %s      /      %s %s for your home",
+                  app.matchGaps && !app.menu ? "All sides" : names[app.handle-Front],distance,lengthUnit(),area,areaUnit());
+    double width=fmin(app.view.canvas.w-30,textWidth(text,15,true)+42);
+    Rect bar={midX(app.view.canvas)-width/2,bottom(app.view.canvas)-69,width,45};
+    fill(bar,app.blocked ? warning : pine,12);
+    label(text,midX(bar),midY(bar),15,paper,true,.5,width-24);
+}
+
 static void toolbar(double width, double height, double left) {
     fill({0,0,width,72},paper);
     line(0,71.5,width,71.5,edge);
@@ -503,6 +517,7 @@ static void toolbar(double width, double height, double left) {
     line(width-135,23,width-135,49,edge);
     button({width-118,16,98,40},Export,0,ExportIcon,"Export",false,true);
     if (app.model) return;
+    if (app.drag==SetGap && app.moved) {gapReadout(app.plan);return;}
     if (app.anchored && app.step!=Rooms) return;
     bool start=showGroundChoices();
     bool narrow=start && width-left<910;
@@ -1167,6 +1182,7 @@ static void houseIdeas(double width, double height, double panel, double left) {
         cameraControls(width,height,left,true);
         return;
     }
+    if (app.drag==SetGap && app.moved) {gapReadout(proposedHome);return;}
     if (app.activeEdge) {
         if (app.messageUntil>now()) label(app.message,center,height-100,14,warning,true,.5,width-left-26);
         return;
@@ -1229,7 +1245,7 @@ static void houseIdeas(double width, double height, double panel, double left) {
         number(amount,sizeof(amount),occupied*squareUnit(proposedHome),1);
         snprintf(summary,sizeof(summary),"%d spaces    ·    %s %s on this floor",spaces,amount,areaUnit());
         label(summary,center,y-9,15,ink,true,.5,width-left-477);
-        label("Click a room, wall or plot edge.",center,y+14,13,muted,false,.5,width-left-477);
+        label(app.trialLand ? "Drag an arrow to adjust the gap." : "Click a room, wall or plot edge.",center,y+14,13,muted,false,.5,width-left-477);
     }
 }
 

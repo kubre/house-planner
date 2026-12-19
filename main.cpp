@@ -18,7 +18,11 @@ static SDL_SystemCursor cursorType() {
     if (app.drag==Pan || app.drag==Move || app.drag==Orbit || app.drag==PickOnLand) return SDL_SYSTEM_CURSOR_MOVE;
     if (app.drag==PlotDepth) return SDL_SYSTEM_CURSOR_NS_RESIZE;
     if (app.drag==PlotWidth) return SDL_SYSTEM_CURSOR_EW_RESIZE;
+    if (app.drag==SetGap) return app.handle==Left || app.handle==Right ? SDL_SYSTEM_CURSOR_EW_RESIZE : SDL_SYSTEM_CURSOR_NS_RESIZE;
     Target t=hit(app.mouse);
+    if (t.action==SelectEdge && t.value>=Front && t.value<=Right &&
+        (app.menu==HouseIdeas || app.step==Rooms) && contains(app.view.canvas,app.mouse))
+        return t.value==Left || t.value==Right ? SDL_SYSTEM_CURSOR_EW_RESIZE : SDL_SYSTEM_CURSOR_NS_RESIZE;
     if (t.action==EditField) return SDL_SYSTEM_CURSOR_TEXT;
     if (t.action==AdjustProportions || app.drag==Proportions) return SDL_SYSTEM_CURSOR_EW_RESIZE;
     if (t.action) return SDL_SYSTEM_CURSOR_POINTER;
@@ -148,7 +152,8 @@ static void keyboard(SDL_KeyboardEvent event) {
     bool command=event.mod & (SDL_KMOD_GUI|SDL_KMOD_CTRL);
     if (command && code==SDLK_Q) { running=false; return; }
     if (code==SDLK_ESCAPE) {
-        if (app.menu==ComparePlan) execute(BrowsePlans);
+        if (app.drag==SetGap) cancelEdit();
+        else if (app.menu==ComparePlan) execute(BrowsePlans);
         else if (app.menu==BrowsePlans && app.field) {app.field=NoField;app.dirty=true;}
         else if (app.menu==HouseIdeas && app.floorOptions) execute(FloorOptions);
         else if (app.model && (!app.menu || app.menu==HouseIdeas) && app.drag==NoDrag) execute(ShowPlan);

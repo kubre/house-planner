@@ -1,8 +1,9 @@
 #include "planner.h"
 
 Point gapPosition(Plot p, Field field) {
-    Rect r=app.step==Margins ? envelope(p) : Rect{0,0,p.width,depth(p)};
-    Point c=cutPoint(p,app.step==Margins);
+    bool margins=app.step==Margins || app.menu==HouseIdeas;
+    Rect r=margins ? envelope(p) : Rect{0,0,p.width,depth(p)};
+    Point c=cutPoint(p,margins);
     if (field==CutWidth) return c;
     if (field==Front || field==Back) {
         double y=field==Front ? bottom(r) : r.y;
@@ -18,7 +19,7 @@ Point gapPosition(Plot p, Field field) {
     if (p.shape==Taper) {
         double slope=p.width*p.cutWidth*.5/depth(p);
         double factor=hypot(1,slope)-1;
-        x+=(field==Left ? 1 : -1)*((depth(p)-y)*slope+(app.step==Margins ? gapValue(p,field)*factor : 0));
+        x+=(field==Left ? 1 : -1)*((depth(p)-y)*slope+(margins ? gapValue(p,field)*factor : 0));
     }
     return {x,y};
 }
@@ -107,6 +108,17 @@ static void handle(Point p, int side, bool hover) {
         line(d*8,0,d*4.2,4,c,1.85);
     }
     cairo_restore(pen);
+}
+
+void drawGapHandles(Plot plot) {
+    for (int side=Front;side<=Right;++side) {
+        Point center=screen(gapPosition(plot,(Field)side));
+        Rect r={center.x-18,center.y-18,36,36};
+        if (!contains(inset(app.view.canvas,19),center)) continue;
+        bool active=app.drag==SetGap ? app.handle==side : app.activeEdge==side || contains(r,app.mouse);
+        handle(center,side,active);
+        target(r,SelectEdge,side);
+    }
 }
 
 static void plotPath(Point *points, int count) {
