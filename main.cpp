@@ -87,36 +87,40 @@ static void frame() {
     if (captureRequested) capture();
 }
 
-void exportPlan() {
-    char path[1200];
+static bool fileDialog;
+static Uint32 fileChosen;
+
+static void SDLCALL fileSelected(void *, const char *const *files, int) {
+    SDL_Event event={};
+    event.type=fileChosen;
+    event.user.code=files ? 0 : 1;
+    if (files && files[0]) event.user.data1=SDL_strdup(files[0]);
+    if (!SDL_PushEvent(&event)) SDL_free(event.user.data1);
+}
+
+static void openFile(const char *path) {
+    Plan loaded;
+    if (!loadPlan(path,loaded)) {notify("Cannot open this plan. Your design has not changed.",true);return;}
+    openDesign(loaded);
+    notify("Plan opened. Undo restores the previous design.");
+}
+
+static void exportFile(FileType type) {
     const char *folder=SDL_GetUserFolder(SDL_FOLDER_DOWNLOADS);
     if (!folder) {notify("Could not find Downloads.",true);return;}
-    time_t timeNow=time(nullptr);
-    char date[40];
-    strftime(date,sizeof(date),"%Y-%m-%d %H-%M-%S",localtime(&timeNow));
-    snprintf(path,sizeof(path),"%s/House plan %s %s.png",folder,levelName(app.level),date);
-    cairo_surface_t *image=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,3000,2200);
-    pen=cairo_create(image);
-    cairo_scale(pen,2,2);
-    View before=app.view;
-    int selected=app.selected;
-    double zoom=app.zoom;
-    Point offset=app.offset,mouse=app.mouse;
-    Step step=app.step;
-    app.step=Rooms; app.zoom=1; app.offset={}; app.mouse={-1,-1}; app.selected=0;
-    app.view.canvas={0,0,1500,1100};
-    drawPlan();
-    label(app.plan.name,44,46,25,ink,true);
-    label(levelName(app.level),44,78,16,muted);
-    char summary[128];
-    snprintf(summary,sizeof(summary),"Plot  %.2f %s     /     Buildable  %.2f %s",app.plan.plot.area*squareUnit(app.plan),areaUnit(),buildableArea(app.plan.plot)*squareUnit(app.plan),areaUnit());
-    label(summary,44,1050,15,muted,true);
-    label("Concept plan",1450,1050,15,muted,true,1);
-    app.view=before;app.selected=selected;app.zoom=zoom;app.offset=offset;app.mouse=mouse;app.step=step;
-    cairo_destroy(pen);
-    bool ok=cairo_surface_write_to_png(image,path)==CAIRO_STATUS_SUCCESS;
-    cairo_surface_destroy(image);
-    notify(ok ? "Saved this floor as a PNG in Downloads." : "Could not write to Downloads.",!ok);
+    const char *extension=type==Picture ? "png" : type==Document ? "pdf" : "house";
+    char date[40],path[1400];
+    time_t stamp=time(nullptr);
+    for (int i=0;i<60;++i) {
+        strftime(date,sizeof(date),"%Y-%m-%d %H-%M-%S",localtime(&stamp));
+        snprintf(path,sizeof(path),"%s/House plan %s %s.%s",folder,type==Picture ? levelName(app.level) : "all floors",date,extension);
+        if (access(path,F_OK)==0) {++stamp;continue;}
+        if (!exportDrawing(path,type)) notify("Could not write the file to Downloads.",true);
+        else notify(type==Picture ? "Floor image saved to Downloads." :
+            type==Document ? "PDF with all floors saved to Downloads." : "Editable plan saved to Downloads. Open it from My plans.");
+        return;
+    }
+    notify("Please try saving again in a minute.",true);
 }
 
 static void keyboard(SDL_KeyboardEvent event) {
@@ -124,6 +128,7 @@ static void keyboard(SDL_KeyboardEvent event) {
     bool command=event.mod & (SDL_KMOD_GUI|SDL_KMOD_CTRL);
     if (command && code==SDLK_Q) { running=false; return; }
     if (code==SDLK_ESCAPE) { cancelEdit(); return; }
+    if (app.menu) return;
     if (app.confirmation) {
         if (code==SDLK_RETURN) execute(Confirm);
         return;
@@ -149,6 +154,8 @@ static void keyboard(SDL_KeyboardEvent event) {
     if (app.drag!=NoDrag) return;
     if (command && code==SDLK_Z) execute((event.mod & SDL_KMOD_SHIFT) ? Redo : Undo);
     else if (command && code==SDLK_Y) execute(Redo);
+    else if (command && code==SDLK_O) execute(OpenPlan);
+    else if (command && code==SDLK_S && (event.mod & SDL_KMOD_SHIFT)) execute(SaveCopy);
     else if (command && code==SDLK_S) { autosave(); if (app.saved) notify("Plan saved."); }
     else if (code==SDLK_BACKSPACE || code==SDLK_DELETE) execute(Remove);
     else if (code==SDLK_R) execute(Rotate);
@@ -162,6 +169,12 @@ static void keyboard(SDL_KeyboardEvent event) {
 }
 
 static void handle(const SDL_Event &e) {
+    if (e.type==fileChosen) {
+        fileDialog=false;
+        if (e.user.code) notify("The file dialog could not open.",true);
+        if (e.user.data1) {openFile((const char *)e.user.data1);SDL_free(e.user.data1);}
+        return;
+    }
     switch(e.type) {
         case SDL_EVENT_QUIT: case SDL_EVENT_WINDOW_CLOSE_REQUESTED: running=false;break;
         case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED: case SDL_EVENT_WINDOW_RESIZED: case SDL_EVENT_WINDOW_EXPOSED:
@@ -170,7 +183,7 @@ static void handle(const SDL_Event &e) {
         case SDL_EVENT_MOUSE_BUTTON_UP: release({e.button.x,e.button.y});break;
         case SDL_EVENT_MOUSE_MOTION: move({e.motion.x,e.motion.y});break;
         case SDL_EVENT_MOUSE_WHEEL: {
-            if (app.drag!=NoDrag) break;
+            if (app.drag!=NoDrag || app.menu || app.confirmation) break;
             Point p={e.wheel.mouse_x,e.wheel.mouse_y};
             if (contains(app.view.canvas,p)) zoomAt(p,exp(e.wheel.y*.09));
             else if (p.x<app.view.canvas.x) {
@@ -179,6 +192,9 @@ static void handle(const SDL_Event &e) {
             }
             break;
         }
+        case SDL_EVENT_DROP_FILE:
+            if (!app.field && app.drag==NoDrag && e.drop.data) openFile(e.drop.data);
+            break;
         case SDL_EVENT_KEY_DOWN: keyboard(e.key);break;
         case SDL_EVENT_TEXT_INPUT: setInput(e.text.text);break;
         default: break;
@@ -222,17 +238,21 @@ int main(int argc, char **argv) {
         SDL_free(folder);
     }
     initialize(saveDirectory[0]);
-    if (resume) {
-        SDL_SetWindowPosition(window,atoi(argv[4]),atoi(argv[5]));
-        resumeSession();
-    }
+    if (resume) SDL_SetWindowPosition(window,atoi(argv[4]),atoi(argv[5]));
+    if (saveDirectory[0]) resumeSession();
+    fileChosen=SDL_RegisterEvents(1);
     signal(SIGUSR1,signalReceived);
     signal(SIGUSR2,signalReceived);
     SDL_RaiseWindow(window);
     bool typing=false;
     unsigned long long lastHover=0;
     while (running) {
-        if (app.exporting) {app.exporting=false; exportPlan();}
+        if (app.exporting) {exportFile(app.exporting);app.exporting=NoFile;}
+        if (app.openRequested) {
+            app.openRequested=false;fileDialog=true;
+            static const SDL_DialogFileFilter filter={"House Planner","house"};
+            SDL_ShowOpenFileDialog(fileSelected,nullptr,window,&filter,1,SDL_GetUserFolder(SDL_FOLDER_DOWNLOADS),false);
+        }
         if (typing!=(app.field!=NoField)) {
             typing=app.field!=NoField;
             if (typing) SDL_StartTextInput(window);
@@ -244,7 +264,7 @@ int main(int argc, char **argv) {
             if (hit(app.mouse).tip) app.dirty=true;
         }
         if (app.dirty || captureRequested) frame();
-        if (reloadRequested && !app.field && app.drag==NoDrag && !app.confirmation) {
+        if (reloadRequested && !fileDialog && !app.menu && !app.field && app.drag==NoDrag && !app.confirmation) {
             if (saveSession()) break;
             reloadRequested=0;
             notify("Preview update paused because your session could not be saved.",true);
@@ -256,6 +276,7 @@ int main(int argc, char **argv) {
         }
     }
     if (app.field) finishField();
+    if (!running) saveSession();
     int x=0,y=0;
     SDL_GetWindowPosition(window,&x,&y);
     for (SDL_Cursor *cursor : cursors) if (cursor) SDL_DestroyCursor(cursor);

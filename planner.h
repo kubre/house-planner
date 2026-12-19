@@ -10,10 +10,12 @@ enum Action {
     DeleteFloor, CopyFloor, Rename, ShowMenu, Cancel, Confirm, TurnModel, ToggleLevels,
     PickCorner, ShareWalls, SwitchUnits, ToggleBelow, OpenSpaceTab, ShowDimensions,
     ChooseProportions, ChooseArea, AdjustProportions, ChooseGap, NudgeGap, DragGap,
-    MatchGaps, QuickAdd, ChangeSize, FurnishFloor, DrawSpace, ChangeKind, Arrange, Swap
+    MatchGaps, QuickAdd, ChangeSize, FurnishFloor, DrawSpace, ChangeKind, Arrange, Swap,
+    BrowsePlans, SelectPlan, BlankPlan, VersionPage, ExportFile
 };
 
 enum Step { Land, Rooms, Margins };
+enum FileType { NoFile, Picture, Document, Editable };
 
 enum Field {
     NoField, Area, Width, Depth, Front, Back, Left, Right, CutWidth, CutDepth,
@@ -70,10 +72,12 @@ struct Editor {
     bool error;
     unsigned long long messageUntil;
     unsigned long long hoverSince;
-    bool dirty, saved;
+    bool dirty, saved, kept;
     int panelHeight;
     double scroll;
-    bool exporting;
+    FileType exporting;
+    Action menu;
+    bool openRequested;
     Action confirmation;
 };
 
@@ -117,5 +121,15 @@ bool readPlan(FILE *in, Plan &plan);
 bool saveSession();
 void resumeSession();
 void autosave();
-void exportPlan();
+bool exportDrawing(const char *path, FileType type);
+void openDesign(const Plan &plan);
+constexpr int pageSize=6;
+struct SavedDesign {
+    Plan plan;
+    char date[48];
+};
+extern SavedDesign designs[pageSize];
+extern int designPage, designCount;
+void readDesigns(int page);
+bool keepDesign();
 unsigned long long now();

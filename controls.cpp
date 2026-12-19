@@ -57,14 +57,7 @@ void initialize(bool load) {
         else if (!loadPlan(path,app.plan)) {
             notify("Could not read your previous plan. Autosave is off.",true);
             saveDirectory[0]=0;
-        } else {
-            Plan sample;
-            starterPlan(sample);
-            if (memcmp(&sample,&app.plan,sizeof(Plan))==0) {
-                emptyPlan(app.plan);
-                autosave();
-            } else app.saved=true;
-        }
+        } else app.saved=true;
     }
 }
 
@@ -106,6 +99,7 @@ void resumeSession() {
 static void commit(const Plan &before) {
     if (!memcmp(&before,&app.plan,sizeof(Plan))) return;
     updateConnections(app.plan);
+    app.kept=false;
     if (undoCount==historyLimit) {
         historyStart = (historyStart+1)%historyLimit;
         --undoCount;
@@ -126,6 +120,7 @@ static void restore(bool redo) {
     redoCount += redo ? -1 : 1;
     if (app.level>=app.plan.floors) app.level = app.plan.floors-1;
     app.selected = app.linkSource = 0;
+    app.kept=false;
     app.placing = kindCount;
     app.anchored=app.drawing=app.replacing=false;
     app.swapSource=0;
@@ -140,12 +135,24 @@ void cancelEdit() {
     app.placing = kindCount;
     app.linkSource = 0;
     app.confirmation = None;
+    app.menu=None;
     app.anchored=app.replacing=app.drawing=false;
     app.swapSource=0;
     app.field = NoField;
     app.messageUntil = 0;
     app.blocked = false;
     app.dirty = true;
+}
+
+void openDesign(const Plan &plan) {
+    Plan before=app.plan;
+    cancelEdit();
+    app.plan=plan;
+    app.step=plan.count ? Rooms : Land;
+    app.level=app.selected=app.lastAdded=app.linkSource=0;
+    app.dimensions=app.hand=app.matchGaps=app.below=false;
+    app.offset={};app.scroll=0;app.zoom=1;
+    commit(before);
 }
 
 static double fieldValue(Field field) {
@@ -184,7 +191,21 @@ static void edit(Field field) {
 void setInput(const char *text) {
     if (!app.field) return;
     bool words = app.field==Name || app.field==ProjectName;
-    if (strpbrk(text,"\r\n\t") || (!words && strspn(text,"0123456789.")!=strlen(text))) return;
+    char digits[15];
+    if (!words) {
+        int n=0;
+        while (*text) {
+            char ch=*text++;
+            if (ch==',' || ch==' ') continue;
+            if ((ch<'0' || ch>'9') && ch!='.') return;
+            if (n==14) return;
+            digits[n++]=ch;
+        }
+        if (!n) return;
+        digits[n]=0;
+        text=digits;
+    }
+    if (strpbrk(text,"\r\n\t")) return;
     size_t old = app.replace ? 0 : strlen(app.input);
     if (old+strlen(text) >= (words ? 60u : 14u)) return;
     strcpy(app.input+old,text);
@@ -204,6 +225,10 @@ bool finishField() {
     Plan before = plan;
     int index = findSpace(plan,app.selected);
     if (field==ProjectName || field==Name) {
+        size_t begin=strspn(app.input," ");
+        if (begin) memmove(app.input,app.input+begin,strlen(app.input+begin)+1);
+        size_t n=strlen(app.input);
+        while (n && app.input[n-1]==' ') app.input[--n]=0;
         if (field==ProjectName && app.input[0]) snprintf(plan.name,sizeof(plan.name),"%s",app.input);
         if (field==Name && index>=0) snprintf(plan.spaces[index].name,sizeof(Space::name),"%.60s",app.input);
         commit(before);
@@ -460,7 +485,39 @@ void execute(Action action, int value) {
         case ToggleGrid: app.grid=!app.grid; break;
         case ShareWalls: app.sharedWalls=!app.sharedWalls; break;
         case ToggleBelow: app.below=!app.below; break;
-        case Export: app.exporting=true; return;
+        case Export: app.menu=Export; return;
+        case ExportFile: app.menu=None;app.exporting=(FileType)value;return;
+        case BrowsePlans:
+            app.menu=BrowsePlans;
+            readDesigns(0);
+            return;
+        case VersionPage: readDesigns(value);return;
+        case SaveCopy:
+            if (app.kept || keepDesign()) {
+                app.kept=true;
+                if (app.menu==BrowsePlans) readDesigns(0);
+                else notify("Copy saved in My plans.");
+            } else notify("Could not save a copy.",true);
+            return;
+        case OpenPlan: app.menu=None;app.openRequested=true;return;
+        case SelectPlan:
+            if (value>=0 && value<pageSize && designs[value].plan.floors>0) {
+                openDesign(designs[value].plan);
+                app.kept=true;
+                notify("Plan opened. Undo goes back to your previous design.");
+            }
+            return;
+        case BlankPlan: {
+            if (!app.kept && !keepDesign()) {app.menu=None;notify("Could not save your current plan. It has not changed.",true);return;}
+            Plan blank;
+            emptyPlan(blank);
+            blank.metric=plan.metric;
+            blank.plot=plan.plot;
+            openDesign(blank);
+            app.kept=false;
+            notify("Previous design saved. Your land and open space are unchanged.");
+            return;
+        }
         case ClearFloor: case StartOver: case DeleteFloor:
             app.placing=kindCount; app.confirmation=action; return;
         case Cancel: cancelEdit(); return;
@@ -566,7 +623,7 @@ void press(Point p, int button) {
         return;
     }
     if (t.action) { execute(t.action,t.value); return; }
-    if (app.confirmation) { cancelEdit(); return; }
+    if (app.confirmation || app.menu) { cancelEdit(); return; }
     if (!contains(app.view.canvas,p)) return;
     app.start=p;
     app.initialOffset=app.offset;

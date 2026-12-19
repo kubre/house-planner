@@ -1,4 +1,8 @@
 #include "planner.h"
+#include <dirent.h>
+#include <sys/stat.h>
+#include <stdlib.h>
+#include <time.h>
 #include <unistd.h>
 
 char saveDirectory[1024];
@@ -84,4 +88,50 @@ void autosave() {
     snprintf(file,sizeof(file),"%sCurrent.house",saveDirectory);
     app.saved = savePlan(file,app.plan);
     if (!app.saved) notify("Could not save this edit. Check available disk space.",true);
+}
+
+SavedDesign designs[pageSize];
+int designPage, designCount;
+
+static int designFile(const dirent *entry) {
+    size_t length=strlen(entry->d_name);
+    return length>14 && !strncmp(entry->d_name,"Design-",7) && !strcmp(entry->d_name+length-6,".house");
+}
+
+void readDesigns(int page) {
+    designCount=designPage=0;
+    if (!saveDirectory[0]) return;
+    dirent **entries=nullptr;
+    int count=scandir(saveDirectory,&entries,designFile,alphasort);
+    if (count<0) return;
+    designPage=page<0 ? 0 : page;
+    if (designPage*pageSize>=count) designPage=count ? (count-1)/pageSize : 0;
+    int start=designPage*pageSize;
+    for (int i=0;i<count;++i) {
+        int position=count-1-i;
+        if (position>=start && position<start+pageSize) {
+            SavedDesign &design=designs[position-start];
+            char path[1400];
+            snprintf(path,sizeof(path),"%s%s",saveDirectory,entries[i]->d_name);
+            struct stat info;
+            if (!stat(path,&info) && loadPlan(path,design.plan))
+                strftime(design.date,sizeof(design.date),"%d %b %Y, %H:%M",localtime(&info.st_mtime));
+            else design={};
+        }
+        free(entries[i]);
+    }
+    free(entries);
+    designCount=count;
+}
+
+bool keepDesign() {
+    if (!saveDirectory[0]) return false;
+    char path[1300];
+    time_t timestamp=time(nullptr);
+    for (int i=0;i<100;++i) {
+        snprintf(path,sizeof(path),"%sDesign-%012lld-%02d.house",saveDirectory,(long long)timestamp,i);
+        if (access(path,F_OK)==0) continue;
+        return savePlan(path,app.plan);
+    }
+    return false;
 }

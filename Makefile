@@ -1,4 +1,4 @@
-SOURCES = main.cpp plan.cpp arrangement.cpp storage.cpp drawing.cpp furniture.cpp controls.cpp floor_plan.cpp land.cpp interface.cpp
+SOURCES = main.cpp plan.cpp arrangement.cpp storage.cpp export.cpp drawing.cpp furniture.cpp controls.cpp floor_plan.cpp land.cpp interface.cpp
 HEADERS = plan.h drawing.h planner.h
 CXXFLAGS = -std=c++17 -Wall -Wextra -Wpedantic -fno-rtti -fno-exceptions -O2
 SDK = build/mac
@@ -18,7 +18,7 @@ mac-sdk:
 	rsync -aL mac:/opt/homebrew/opt/sdl3/include/SDL3 mac:/opt/homebrew/opt/cairo/include/cairo $(SDK)/include/
 	rsync -aL mac:/opt/homebrew/opt/sdl3/lib/libSDL3.dylib mac:/opt/homebrew/opt/cairo/lib/libcairo.dylib $(SDK)/lib/
 
-preview: $(BUNDLE)/MacOS/HousePlanner $(BUNDLE)/Info.plist
+preview: $(BUNDLE)/MacOS/HousePlanner $(BUNDLE)/Info.plist $(BUNDLE)/Resources/HousePlanner.icns
 
 $(BUNDLE)/MacOS/HousePlanner: $(SOURCES) $(HEADERS)
 	mkdir -p $(BUNDLE)/MacOS $(BUNDLE)/Resources
@@ -27,3 +27,8 @@ $(BUNDLE)/MacOS/HousePlanner: $(SOURCES) $(HEADERS)
 $(BUNDLE)/Info.plist: Info.plist
 	mkdir -p $(BUNDLE)
 	cp Info.plist "$@"
+
+$(BUNDLE)/Resources/HousePlanner.icns: application_icon.cpp drawing.cpp drawing.h plan.h
+	mkdir -p $(BUNDLE)/Resources
+	$(CXX) $(CXXFLAGS) $(INCLUDES) application_icon.cpp drawing.cpp -l:libcairo.so.2 -o build/application-icon
+	build/application-icon "$@"

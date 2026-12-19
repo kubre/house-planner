@@ -382,6 +382,11 @@ static void toolbar(double width, double height, double left) {
     line(0,71.5,width,71.5,edge);
     drawMark(24,18,36);
     label("House Planner",71,35,19,ink,true);
+    if (width>=1090) button({231,17,105,38},BrowsePlans,0,FileIcon,"My plans",false,false,true);
+    else {
+        icon(ChevronIcon,234,36,pine,17);
+        target({14,12,235,49},BrowsePlans,0,"My plans");
+    }
     double navWidth=width<1040 ? 370 : 420;
     double x=(width-navWidth)/2;
     fill({x,12,navWidth,48},0xeff3ef,14);
@@ -461,6 +466,92 @@ static void toolbar(double width, double height, double left) {
     button({zoom.x+140,zoom.y+5,37,36},Fit,0,FitIcon,nullptr,false,false,false,"Fit plot");
 }
 
+static void miniature(const Plan &plan, Rect frame) {
+    fill(frame,0xf1f5ef,9);
+    double scale=fmin((frame.w-20)/plan.plot.width,(frame.h-17)/depth(plan.plot));
+    double x=midX(frame)-plan.plot.width*scale/2,y=midY(frame)-depth(plan.plot)*scale/2;
+    Point points[6];
+    for (int j=0;j<2;++j) {
+        int n=outline(plan.plot,j,points);
+        for (int i=0;i<n;++i) points[i]={x+points[i].x*scale,y+points[i].y*scale};
+        poly(points,n,j ? 0xfffcf6 : 0xd5e7c9);poly(points,n,0x789380,1);
+    }
+    int level=plan.floors;
+    for (int i=0;i<plan.count;++i) if (plan.spaces[i].floor<level) level=plan.spaces[i].floor;
+    for (int i=0;i<plan.count;++i) {
+        const Space &s=plan.spaces[i];
+        if (s.floor!=level) continue;
+        Rect r={x+s.bounds.x*scale,y+s.bounds.y*scale,s.bounds.w*scale,s.bounds.h*scale};
+        fill(r,types[s.kind].fill);
+        drawContents(s.kind,r,scale,s.turns);
+        border(r,0x455c4e,1.2);
+    }
+}
+
+static void plansMenu(double width, double height) {
+    app.targetCount=0;
+    fill({0,0,width,height},ink,0,.33);
+    Rect r={width*.5-393,height*.5-278,786,556};
+    card(r,20);
+    label("My plans",r.x+28,r.y+36,24,ink,true);
+    button({right(r)-64,r.y+17,38,38},Cancel,0,CloseIcon,nullptr);
+    button({right(r)-236,r.y+16,155,40},SaveCopy,0,app.kept ? CheckIcon : CopyIcon,app.kept ? "Copy saved" : "Keep a copy",app.kept,!app.kept);
+    button({right(r)-385,r.y+16,136,40},BlankPlan,0,AddIcon,"New layout",false,false,true);
+    label(designCount ? "Select a copy to open it. Each copy keeps all floors." : "Save your design here to try a different layout.",r.x+28,r.y+78,14,muted);
+    line(r.x+28,r.y+102,right(r)-28,r.y+102,edge);
+    int index=designPage*pageSize;
+    if (!designCount) {
+        miniature(app.plan,{midX(r)-175,r.y+133,350,191});
+        label(app.plan.name,midX(r),r.y+350,18,ink,true,.5,500);
+        label("Keep a copy before you try another idea.",midX(r),r.y+380,14,muted,false,.5);
+        button({midX(r)-103,r.y+402,206,42},SaveCopy,0,CopyIcon,"Save my first copy",false,true);
+    }
+    for (int i=0;i<pageSize && index+i<designCount;++i) {
+        const SavedDesign &design=designs[i];
+        Rect tile={r.x+28+(i%3)*248,r.y+122+(i/3)*180,234,166};
+        bool over=contains(tile,app.mouse);
+        fill(tile,over ? 0xf9fffb : paper,12);
+        border(tile,over ? pine : edge,over ? 1.8 : 1,12);
+        if (design.plan.floors<1) {
+            label("Cannot open file",midX(tile),midY(tile),13,warning,true,.5);
+            continue;
+        }
+        miniature(design.plan,{tile.x+7,tile.y+7,tile.w-14,97});
+        label(design.plan.name,tile.x+13,tile.y+123,14,ink,true,0,tile.w-30);
+        char description[106];
+        snprintf(description,sizeof(description),"%s   ·   %d %s",design.date,design.plan.floors,design.plan.floors==1 ? "floor" : "floors");
+        label(description,tile.x+13,tile.y+145,12,muted,false,0,tile.w-26);
+        target(tile,SelectPlan,i);
+    }
+    line(r.x+28,r.y+484,right(r)-28,r.y+484,edge);
+    button({r.x+28,r.y+501,160,38},OpenPlan,0,FileIcon,"Open a plan file",false,false,true);
+    if (designCount>pageSize) {
+        double last=right(r)-28;
+        if (index>0) button({last-187,r.y+501,89,38},VersionPage,designPage-1,NoIcon,"Newer",false,false,true);
+        if (index+pageSize<designCount) button({last-89,r.y+501,89,38},VersionPage,designPage+1,NoIcon,"Older",false,false,true);
+    }
+    if (app.error && now()<app.messageUntil) label(app.message,midX(r),r.y+519,13,warning,true,.5,313);
+}
+
+static void exportMenu(double width) {
+    app.targetCount=0;
+    Rect r={width-319,65,299,226};
+    card(r,14);
+    label("Save to Downloads",r.x+18,r.y+23,15,ink,true);
+    const char *title[]={"Image","PDF","Editable plan"};
+    const char *detail[]={"Current floor in PNG format","Every floor and its rooms","Reopen from My plans"};
+    const char *format[]={"PNG","PDF","HOUSE"};
+    for (int i=0;i<3;++i) {
+        Rect option={r.x+7,r.y+42+i*59,r.w-14,57};
+        if (contains(option,app.mouse)) fill(option,mint,9);
+        fill({option.x+10,option.y+9,48,39},0xe3eee6,8);
+        label(format[i],option.x+34,midY(option),11,pine,true,.5,42);
+        label(title[i],option.x+70,option.y+18,14,ink,true);
+        label(detail[i],option.x+70,option.y+38,12.5,muted);
+        target(option,ExportFile,i+1);
+    }
+}
+
 void render(int width, int height) {
     app.targetCount=0;
     double panel=width>=1230 ? 342 : 306;
@@ -472,6 +563,8 @@ void render(int width, int height) {
     drawPlan();
     drawPanel(20,94,panel,height-116);
     toolbar(width,height,left);
+    if (app.menu==BrowsePlans) {plansMenu(width,height);return;}
+    if (app.menu==Export) {exportMenu(width);return;}
     if (app.drag==NoDrag && !app.confirmation && app.hoverSince && now()-app.hoverSince>=450) {
         Target t=hit(app.mouse);
         if (t.tip) {

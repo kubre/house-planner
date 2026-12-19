@@ -18,7 +18,7 @@ static void dimension(double x, double y, double length, bool vertical, double v
     fill({length/2-w/2,-12,w,24},canvas,6);
     label(text,length/2,0,13,ink,true,.5);
     cairo_restore(pen);
-    if (!app.hand && app.placing==kindCount) target(vertical ? Rect{x-13,y+length/2-w/2,26,w} : Rect{x+length/2-w/2,y-13,w,26},EditField,vertical ? Depth : Width);
+    if (!app.exporting && !app.hand && app.placing==kindCount) target(vertical ? Rect{x-13,y+length/2-w/2,26,w} : Rect{x+length/2-w/2,y-13,w,26},EditField,vertical ? Depth : Width);
 }
 
 static void setback(double x, double y, double value, Field field, double scale) {
@@ -34,7 +34,7 @@ static void setback(double x, double y, double value, Field field, double scale)
     fill({-width*.5,-9,width,18},0xf7f7ef,4,.9);
     label(text,0,0,11.5,muted,true,.5);
     cairo_restore(pen);
-    if (!app.hand && app.placing==kindCount) target(vertical ? Rect{x-10,y-width/2,20,width} : Rect{x-width/2,y-10,width,20},EditField,field);
+    if (!app.exporting && !app.hand && app.placing==kindCount) target(vertical ? Rect{x-10,y-width/2,20,width} : Rect{x-width/2,y-10,width,20},EditField,field);
 }
 
 static void drawPlot(Rect bounds) {
@@ -55,7 +55,7 @@ static void drawPlot(Rect bounds) {
     for (double x=bounds.x-bounds.h;x<right(bounds);x+=8) line(x,bottom(bounds),x+bounds.h,bounds.y,0x94ac8e,.73,.34);
     cairo_restore(pen);
     poly(inner,count,0xfffdf7);
-    if (app.grid) {
+    if (app.grid && !app.exporting) {
         cairo_save(pen);
         cairo_move_to(pen,inner[0].x,inner[0].y);
         for (int i=1;i<count;++i) cairo_line_to(pen,inner[i].x,inner[i].y);
@@ -108,7 +108,7 @@ static void connection(const Space &a, const Space &b) {
             line(-width*.06,weight*.16,width*.49,weight*.16,0xa27854,1.4);
         }
         cairo_restore(pen);
-    } else if (app.selected==a.id || app.selected==b.id) {
+    } else if (!app.exporting && (app.selected==a.id || app.selected==b.id)) {
         Rect first=screenRect(a.bounds),second=screenRect(b.bounds);
         dash(5,5);
         line(midX(first),midY(first),midX(second),midY(second),pine,2);
@@ -149,7 +149,7 @@ static void spaceLabel(const Space &s) {
 static void rooms() {
     Plan &plan=app.plan;
     double scale=app.view.scale;
-    if (app.below && app.level>0) {
+    if (!app.exporting && app.below && app.level>0) {
         for (int i=0;i<plan.count;++i) {
             const Space &s=plan.spaces[i];
             if (s.floor!=app.level-1) continue;
@@ -192,6 +192,7 @@ static void rooms() {
     for (int i=0;i<count;++i) {
         const Space &s=plan.spaces[visible[i]];
         Rect r=screenRect(s.bounds);
+        if (app.exporting) {spaceLabel(s);continue;}
         if (s.id==app.selected || s.id==app.linkSource) {
             border(r,pine,3.3);
             if (!app.linkSource && !app.swapSource) {
@@ -205,6 +206,7 @@ static void rooms() {
         else if (contains(r,app.mouse) && !app.hand && app.drag==NoDrag && !app.confirmation && app.placing==kindCount) border(inset(r,2),pine,2);
         spaceLabel(s);
     }
+    if (app.exporting) return;
     if (app.hasPreview || (app.moved && ((app.blocked && (app.drag==Move || app.drag==Resize)) || app.drag==Place))) {
         Rect g=screenRect(app.ghost);
         Color c=app.blocked ? warning : pine;
@@ -227,31 +229,33 @@ void drawPlan() {
     Plan &plan=app.plan;
     cairo_save(pen);
     clip(r);
-    fill(r,canvas);
-    if (app.grid) {
-        for (double x=r.x+fmod(app.offset.x,20);x<right(r);x+=20)
-            for (double y=r.y+fmod(app.offset.y,20);y<bottom(r);y+=20)
+    fill(r,app.exporting ? paper : canvas);
+    Point offset=app.exporting ? Point{} : app.offset;
+    if (app.grid && !app.exporting) {
+        for (double x=r.x+fmod(offset.x,20);x<right(r);x+=20)
+            for (double y=r.y+fmod(offset.y,20);y<bottom(r);y+=20)
                 cairo_rectangle(pen,round(x),round(y),1.45,1.45);
         color(0xbfcac3,.7);cairo_fill(pen);
     }
-    double scale=fmin((r.w-(app.step==Rooms ? 180 : 218))/plan.plot.width,(r.h-(app.step==Rooms ? 248 : 275))/depth(plan.plot))*app.zoom;
+    double reserveY=app.exporting ? 355 : app.step==Rooms ? 248 : 275;
+    double scale=fmin((r.w-(app.step==Rooms ? 180 : 218))/plan.plot.width,(r.h-reserveY)/depth(plan.plot))*(app.exporting ? 1 : app.zoom);
     if (app.drag==PlotWidth || app.drag==PlotDepth || app.drag==ChangeNotch) scale=app.initialView.scale;
     app.view.scale=scale;
-    app.view.origin={midX(r)+app.offset.x-plan.plot.width*scale*.5,midY(r)+app.offset.y-depth(plan.plot)*scale*.5-2};
+    app.view.origin={midX(r)+offset.x-plan.plot.width*scale*.5,midY(r)+offset.y-depth(plan.plot)*scale*.5-2};
     Rect bounds=screenRect({0,0,plan.plot.width,depth(plan.plot)});
     if (app.step!=Rooms) {
         drawLand(bounds);
         cairo_restore(pen);
         return;
     }
-    if (app.drag!=FromPalette) previewPlacement();
+    if (!app.exporting && app.drag!=FromPalette) previewPlacement();
     drawPlot(bounds);
     rooms();
-    if (app.anchored && app.drag==NoDrag) {
+    if (!app.exporting && app.anchored && app.drag==NoDrag) {
         Point pos=screen(app.anchor);
         circle(pos.x,pos.y,15,pine);ring(pos.x,pos.y,15,paper,2);icon(AddIcon,pos.x,pos.y,paper,19);
     }
-    label("N",right(r)-57,r.y+109,11,muted,true,.5);
-    icon(NorthIcon,right(r)-57,r.y+132,0x50665e,25);
+    label("N",right(r)-57,r.y+(app.exporting ? 148 : 109),11,muted,true,.5);
+    icon(NorthIcon,right(r)-57,r.y+(app.exporting ? 171 : 132),0x50665e,25);
     cairo_restore(pen);
 }
