@@ -66,6 +66,11 @@ unsigned wallPaint(const Space &s) {
     return s.decor.paint==StandardPaint ? materials[s.decor.palette].wall : paintColors[s.decor.paint];
 }
 
+unsigned wallColor(const Space &space,WallFinish finish) {
+    constexpr unsigned colors[]={0,0x597565,0x365972,0xc37558,0xbf895c,0xe3d4bd};
+    return finish==RoomPaint ? wallPaint(space) : colors[finish];
+}
+
 unsigned floorMaterial(const Space &s) {
     if (s.decor.floor!=StandardFloor) return floorColors[s.decor.floor];
     if (s.kind==Parking) return 0xc9cfce;

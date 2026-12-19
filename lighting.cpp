@@ -59,7 +59,8 @@ static Light roomLight(const Scene &s,const RoomLight &room,Position p) {
         }
     }
     float top=9.45f-z;
-    float ceiling=1/(1+.019f*(cx*cx+cy*cy)+.009f*top*top);
+    constexpr float levels[]={1,.37f,1.42f,0};
+    float ceiling=levels[room.lighting]/(1+.019f*(cx*cx+cy*cy)+.009f*top*top);
     float lamp=0;
     for (int i=0;i<room.count;++i) {
         const LightSource &light=s.lamps[room.firstLamp+i];
@@ -127,6 +128,15 @@ static int variation(unsigned finish,Position pos) {
         float edge=smaller(smaller(a,across-a),smaller(b,height-b));
         if (edge<.006f) return finish==BrickSurface ? 26 : 64;
         return (int)(hashPoint((int)column,(int)row)&15)-7+(int)(clamp(1-edge*51)*18);
+    }
+    if (finish==SlatSurface) {
+        float strip=(pos.x+pos.y)*6.35f;
+        float across=strip-floorf(strip);
+        if (across<.195f) return -78;
+        if (across<.255f) return -28;
+        if (across>.938f) return 18;
+        int grain=(int)(hashPoint((int)(strip*14),(int)(pos.z*4))&7)-4;
+        return grain+(int)(hashPoint((int)floorf(strip),0)&31)-16;
     }
     if (finish==AshlarSurface) {
         float row=floorf(pos.z*.91f);
@@ -272,7 +282,7 @@ void illuminate(const Scene &s) {
             if (pixel.depth<-1e7f) continue;
             int zone=pixel.space<0 ? s.editingZone : pixel.space;
             unsigned finish=out[x]>>24;
-            if (finish==LightSurface) {
+            if (finish==LightSurface && (!zone || zone>s.zones.count || s.zones[zone-1].lighting!=LightsOff)) {
                 out[x]=litPixel(out[x],{313,291,239,17},0);
                 continue;
             }

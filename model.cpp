@@ -13,14 +13,17 @@ void surfaceFinish(SurfaceFinish finish) {
 
 static int roomLight(const Space &room,double base) {
     Rect r=room.bounds;
-    scene.zones.append()={room.id,(float)r.x,(float)r.y,(float)r.w,(float)r.h,(float)base,{},0,0,enclosed(room.kind)};
+    scene.zones.append()={room.id,(float)r.x,(float)r.y,(float)r.w,(float)r.h,(float)base,{},0,0,enclosed(room.kind),room.decor.lighting};
     return scene.zones.count;
 }
 
 void pointLight(double x,double y,double z,double power) {
     if (!scene.zones.count || !scene.space) return;
     RoomLight &zone=scene.zones[(scene.space<0 ? scene.editingZone : scene.space)-1];
+    if (zone.lighting==LightsOff) return;
     if (!zone.count) zone.firstLamp=scene.lamps.count;
+    if (zone.lighting==DimLight) power*=.35;
+    if (zone.lighting==BrightLight) power*=1.42;
     scene.lamps.append()={(float)(scene.x+x*scene.u-y*scene.v),(float)(scene.y+x*scene.v+y*scene.u),
                           (float)(scene.z+z),(float)power};
     ++zone.count;
@@ -488,6 +491,74 @@ static void floorSurface(const Space &s, double z, bool upper) {
     }
 }
 
+static void wallPicture(Span space,WallArt art) {
+    if (space.end<=space.start) return;
+    double center=(space.start+space.end)*.5,z=mm(1660);
+    if (art==WallMirror) {
+        double w=fmin(space.end-space.start,mm(840));
+        mirrorPanel(center,.227,z-w*.5,w,w,RoundMirror,0xb08958);
+        surfaceFinish(MirrorSurface);
+        mirrorPanel(center,.232,z-w*.5+.076,w-.152,w-.152,RoundMirror,0x9bb7c1);
+        surfaceFinish(PlainSurface);
+        return;
+    }
+    int count=art==SunPrints ? 2 : 1;
+    double width=fmin(space.end-space.start,mm(art==LeafPrint ? 630 : 1330));
+    double w=(width-.12*(count-1))/count,h=fmin(mm(800),w*(art==LandscapePrint ? .61 : 1.38));
+    for (int i=0;i<count;++i) {
+        double x=center-width*.5+i*(w+.12),bottom=z-h*.5;
+        block(x,.148,bottom,w,.077,h,0x684835);
+        block(x+.048,.225,bottom+.048,w-.096,.008,h-.096,0xfff7e5);
+        double a=x+w*.103,b=bottom+h*.115,u=w*.794,v=h*.77;
+        auto oval=[&](double px,double pz,double rx,double rz,double angle,double y,Color ink) {
+            double c=cos(angle),s=sin(angle);
+            double cx=a+px*u,cz=b+pz*v;
+            Vertex origin=projected(cx,y,cz);
+            Vertex previous=projected(cx+c*rx,y,cz+s*rx);
+            for (int j=1;j<=24;++j) {
+                double dx=cos(j*pi/12)*rx,dz=sin(j*pi/12)*rz;
+                Vertex next=projected(cx+c*dx-s*dz,y,cz+s*dx+c*dz);
+                triangle(origin,previous,next,shade(ink,illumination(0,1,0)));
+                previous=next;
+            }
+        };
+        if (art==LandscapePrint) {
+            block(a,.233,b,u,.002,v,0xf2d7a8);
+            oval(.72,.69,v*.151,v*.151,0,.239,0xd76a49);
+            constexpr Color tones[]={0xcd8a62,0x95604d,0x567876,0x2c4d52};
+            for (int layer=0;layer<4;++layer) {
+                double y=.242+.004*layer;
+                auto hill=[&](double f) {
+                    return projected(a+u*f,y,b+v*(.59-layer*.137+.069*sin(7*f+layer*2)+.028*cos(19*f-layer)));
+                };
+                Vertex prior=hill(0);
+                for (int j=1;j<=22;++j) {
+                    Vertex next=hill(j/22.);
+                    face(projected(a+u*(j-1)/22,y,b),prior,next,projected(a+u*j/22,y,b),
+                         shade(tones[layer],illumination(0,1,0)));
+                    prior=next;
+                }
+            }
+        } else if (art==SunPrints) {
+            block(a,.233,b,u,.003,v,i ? 0xe6b68d : 0x334e51);
+            Color ink=i ? 0x354f55 : 0xf3d198;
+            oval(.5,.68,u*.291,u*.291,0,.24,ink);
+            for (int j=0;j<6;++j) {
+                double length=u*(.35+.086*j);
+                block(a+(u-length)*.5,.241,b+v*(.067+j*.061),length,.004,.026,ink);
+            }
+        } else {
+            oval(.36,.77,u*.284,u*.284,0,.236,0xe7ae7b);
+            rod(a+u*.47,.246,b,a+u*.55,.246,b+.847*v,.015,0x3f5e52);
+            for (int j=0;j<7;++j) {
+                double sign=j%2 ? -1 : 1;
+                oval(.485+j*.009+sign*.163,.198+j*.103,u*.238,u*.084,sign*.82,.25+.002*j,
+                     j%2 ? 0x365748 : 0x738568);
+            }
+        }
+    }
+}
+
 static Span walls(const Plan &plan, const Space &s, double z, const Opening *entry) {
     if (s.kind==Garden || s.kind==Parking) return {};
     if (deck(s.kind)) {terraceRail(plan,s,z);return {};}
@@ -519,6 +590,7 @@ static Span walls(const Plan &plan, const Space &s, double z, const Opening *ent
             double direction=scene.cosine*scene.u-scene.sine*scene.v;
             height=direction>.6 || (hasFittings(s.kind) && direction>.03) ? 7.98 : direction>.01 ? 3.85 : .54;
         }
+        WallFinish finish=s.decor.finishes[side];
         const WindowOpening &window=sideWall.window;
         if (window.width) {
             float light=window.cover==RollerShade ? .14f : window.cover==SlattedBlind ? .54f :
@@ -532,7 +604,7 @@ static Span walls(const Plan &plan, const Space &s, double z, const Opening *ent
             bool hasDoor=i<sideWall.doors.count;
             double end=hasDoor ? sideWall.doors[i].start : length;
             bool hasWindow=window.width && window.start>=x && window.start+window.width<=end;
-            interiorWall(x,end-x,height,hasWindow ? &window : nullptr,s,scene.perspective);
+            interiorWall(x,end-x,height,hasWindow ? &window : nullptr,s,scene.perspective,finish);
             if (s.kind==Bath && (scene.perspective || distant) && end-x>.06) {
                 double top=side==wetWall ? 7.6 : 4.22;
                 if (!scene.perspective) top=fmin(top,height);
@@ -545,9 +617,11 @@ static Span walls(const Plan &plan, const Space &s, double z, const Opening *ent
             }
             if (hasDoor) {
                 x=fmax(x,sideWall.doors[i].end);
-                doorFrame(end,x-end,wallPaint(s),sideWall.doors[i].type,scene.perspective ? 9.45 : height);
+                doorFrame(end,x-end,wallColor(s,finish),sideWall.doors[i].type,scene.perspective ? 9.45 : height);
             }
         }
+        if (s.decor.art[side]!=BareWall && (scene.perspective || height>6.9))
+            wallPicture(artSpace(s,side,sideWall),s.decor.art[side]);
     }
     if (s.kind!=Kitchen) return {};
     const WindowOpening &window=sides[roomTurn(s)].window;

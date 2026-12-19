@@ -5,10 +5,12 @@ static constexpr Color timber=0xb78558;
 static constexpr double ceiling=9.45;
 static constexpr double lintel=7.35;
 
-static void wall(double x,double length,double height,Color paint,bool perspective) {
+static void wall(double x,double length,double height,Color paint,bool perspective,SurfaceFinish finish) {
     if (length<.001) return;
+    surfaceFinish(finish);
     if (perspective) {
         block(x,0,0,length,.145,height,paint);
+        surfaceFinish(PlainSurface);
         block(x,0,0,length,.17,.34,0xe4d4bd);
         block(x,0,.34,length,.18,.042,0xfff8e6);
         block(x,0,height-.19,length,.16,.19,0xe6dece);
@@ -16,6 +18,7 @@ static void wall(double x,double length,double height,Color paint,bool perspecti
         shadow(x+.07,.16,0,length-.14,.11,.2);
     } else {
         block(x,-.145,0,length,.29,height,paint);
+        surfaceFinish(PlainSurface);
         block(x,-.16,height,length,.32,.066,0xd3c0a7);
         block(x,-insideWall,.025,length,2*insideWall,.23,0xd4c4ae);
         shadow(x,0,0,length,.29,.23);
@@ -67,22 +70,27 @@ static void windowCover(const WindowOpening &window,double top,Palette palette) 
     }
 }
 
-void interiorWall(double x,double length,double height,const WindowOpening *window,const Space &room,bool perspective) {
+void interiorWall(double x,double length,double height,const WindowOpening *window,const Space &room,bool perspective,WallFinish finish) {
     if (length<.001) return;
-    Color paint=wallPaint(room);
+    SurfaceFinish surface=finish==OakSlats ? SlatSurface : finish==LimestoneWall ? AshlarSurface : PlainSurface;
+    Color paint=wallColor(room,finish);
     if (perspective) height=ceiling;
     if (!window || height<=window->sill+.32) {
-        wall(x,length,height,paint,perspective);
+        wall(x,length,height,paint,perspective,surface);
         return;
     }
     double a=window->start,w=window->width,b=a+w;
-    wall(x,a-x,height,paint,perspective);
-    wall(b,x+length-b,height,paint,perspective);
+    wall(x,a-x,height,paint,perspective,surface);
+    wall(b,x+length-b,height,paint,perspective,surface);
     double low=window->sill,high=fmin(window->head,height);
+    surfaceFinish(surface);
     block(a,-.145,0,w,.29,low,paint);
+    surfaceFinish(PlainSurface);
     block(a,-.17,0,w,.34,.34,0xe4d4bd);
     if (height>high) {
+        surfaceFinish(surface);
         block(a,-.145,high,w,.29,height-high,paint);
+        surfaceFinish(PlainSurface);
         if (perspective) block(a,-.16,height-.19,w,.32,.19,0xe6dece);
         else block(a,-.16,height,w,.32,.066,0xd3c0a7);
     }
@@ -176,8 +184,10 @@ void roomDetails(const Space &room, bool upward) {
         block(x-.21,y-.21,ceiling-.052,.42,.42,.012,0xffffee);
         surfaceFinish(PlainSurface);
     }
-    if (room.kind==Dining || room.kind==Hall) {
-        double x=w*.5,y=d*.46;
+    CeilingLamp lamp=room.decor.lamp;
+    if (lamp==AutoLamp) lamp=room.kind==Dining || room.kind==Hall ? WovenShade : Downlights;
+    double x=w*.5,y=d*.5;
+    if (lamp==WovenShade) {
         cylinder(x,y,7.79,.038,ceiling-7.79,frame);
         pointLight(x,y,7.17,1.42);
         surfaceFinish(LightSurface);
@@ -190,5 +200,27 @@ void roomDetails(const Space &room, bool upward) {
         surfaceFinish(LightSurface);
         ellipsoid(x,y,7.14,.81,.81,.12,0xfff0c1,12);
         surfaceFinish(PlainSurface);
+    } else if (lamp==GlobeCluster) {
+        cylinder(x,y,9.34,.49,.11,frame);
+        for (int i=0;i<3;++i) {
+            double cx=x+.42*cos(i*2*pi/3),cy=y+.42*sin(i*2*pi/3),z=7.36+i*.45;
+            cylinder(cx,cy,z,.023,9.36-z,frame);
+            cylinder(cx,cy,z+.27,.121,.18,0xc59452);
+            surfaceFinish(LightSurface);
+            ellipsoid(cx,cy,z,.34,.34,.34,0xffedc9,14);
+            surfaceFinish(PlainSurface);
+        }
+        pointLight(x,y,7.53,1.86);
+    } else if (lamp==LinearPendant) {
+        double half=fmin(fmax(w,d)*.32,2.5);
+        bool along=w>=d;
+        for (int i=-1;i<=1;i+=2)
+            cylinder(x+(along ? i*half*.71 : 0),y+(along ? 0 : i*half*.71),7.59,.018,ceiling-7.59,frame);
+        double a=along ? half : .123,b=along ? .123 : half;
+        block(x-a,y-b,7.45,2*a,2*b,.2,0x2c3335,.043);
+        surfaceFinish(LightSurface);
+        block(x-a+.027,y-b+.027,7.414,2*a-.054,2*b-.054,.042,0xfff3d7,.03);
+        surfaceFinish(PlainSurface);
+        pointLight(x,y,7.35,1.63);
     }
 }

@@ -219,7 +219,8 @@ static void roomPlan(const Plan &plan,const Space &room) {
     if (enclosed(room.kind)) {
         RoomWall walls[4];
         roomWindows(plan,room,walls);
-        drawWindowMarks(room.bounds,scale,thickness,walls,app.room.windowSide);
+        int side=app.room.category==DecorTab ? app.room.decorSide : app.room.windowSide;
+        drawWindowMarks(room.bounds,scale,thickness,walls,side);
     }
     auto gap=[&](Opening door) {
         Point p=screen(door.center);
@@ -907,12 +908,163 @@ static void stylePanel(Rect panel,const Space &room,bool compact) {
     }
 }
 
+static void wallSample(Rect r,const Space &s,int i) {
+    fill(r,wallColor(s,(WallFinish)i),2);
+    if (i==OakSlats) {
+        for (double x=r.x+3;x<right(r)-1;x+=4) line(x,r.y,x,bottom(r),0x74472f,1.3);
+    } else if (i==LimestoneWall) {
+        line(r.x,midY(r),right(r),midY(r),0xb7a999);
+        line(r.x+r.w*.32,r.y,r.x+r.w*.32,midY(r),0xb7a999);
+        line(r.x+r.w*.62,midY(r),r.x+r.w*.62,bottom(r),0xb7a999);
+    }
+    border(r,ink,.6,2,.22);
+}
+
+static void artSample(Rect r,int i) {
+    double x=midX(r),y=midY(r),h=fmin(r.w*.68,r.h);
+    if (i==WallMirror) {
+        circle(x,y,h*.44,0xb1c7cc);
+        ring(x,y,h*.44,0xb68a56,1.6);
+        line(x-h*.1,y+h*.15,x+h*.1,y-h*.18,paper,1.2);
+    } else if (i==LandscapePrint) {
+        fill({x-h*.67,y-h*.4,h*1.34,h*.8},0xf2d7a8);
+        circle(x+h*.24,y-h*.15,h*.138,0xd76a49);
+        Point a[]={{x-h*.67,y+h*.04},{x-h*.38,y-h*.16},{x+h*.14,y+h*.13},{x+h*.67,y-.04*h},
+                   {x+h*.67,y+h*.38},{x-h*.67,y+h*.38}};
+        poly(a,6,0xb97853);
+        Point b[]={{x-h*.67,y+.09*h},{x-.04*h,y+.22*h},{x+.67*h,y},{x+h*.67,y+h*.4},{x-h*.67,y+h*.4}};
+        poly(b,5,0x385957);
+        border({x-h*.67,y-h*.4,h*1.34,h*.8},0x684835,1.2);
+    } else if (i==SunPrints) {
+        for (int j=0;j<2;++j) {
+            double u=x+(j ? .32 : -.32)*h;
+            Color c=j ? 0xe5b08a : 0x304e51,d=j ? 0x304e51 : 0xf8d59b;
+            fill({u-.273*h,y-.413*h,h*.546,h*.826},c);
+            circle(u,y-h*.12,h*.15,d);
+            for (int k=0;k<3;++k) line(u-h*.15,y+h*(.14+.08*k),u+h*.15,y+h*(.14+.08*k),d,.9);
+        }
+    } else if (i==LeafPrint) {
+        fill({x-h*.349,y-h*.44,h*.698,h*.88},0xfff6df,1);
+        border({x-h*.349,y-h*.44,h*.698,h*.88},0x9f7549,1);
+        circle(x-.1*h,y-h*.19,h*.153,0xe4a06a);
+        line(x,y+h*.32,x,y-h*.2,0x365748,1);
+        for (int k=0;k<5;++k) {
+            double v=y+h*(.25-k*.098),u=x+(k%2 ? -.134 : .134)*h;
+            line(x,v,u,v-.112*h,0x41694c,h*.105);
+        }
+    } else {
+        border({x-h*.33,y-h*.4,h*.66,h*.8},muted,1,2);
+        line(x-h*.3,y+h*.37,x+h*.3,y-h*.37,muted,1);
+    }
+}
+
+static void lampSample(Rect b,int type) {
+    double x=midX(b),y=midY(b),h=b.h;
+    if (type==AutoLamp) {icon(SunIcon,x,y,muted,h*.78);return;}
+    if (type==Downlights) {
+        for (int i=-1;i<=1;++i) {
+            double a=x+h*.42*i;
+            Point light[]={{a-h*.08,y-h*.16},{a+h*.08,y-h*.16},{a+h*.19,y+h*.32},{a-h*.19,y+h*.32}};
+            poly(light,4,0xfbe0a4);
+            line(a-h*.112,y-h*.18,a+h*.112,y-h*.18,graphite,1.8);
+        }
+    } else if (type==GlobeCluster) {
+        for (int i=-1;i<=1;++i) {
+            double a=x+h*.345*i,v=y-h*.17*i;
+            line(a,b.y,a,v,graphite,1.2);
+            circle(a,v+h*.105,h*.177,0xfcdf9a);
+            ring(a,v+h*.105,h*.177,0xbd8b4e,1);
+        }
+    } else if (type==LinearPendant) {
+        for (int i=-1;i<=1;i+=2) line(x+h*i*.4,b.y,x+h*i*.4,y+h*.105,ink,1);
+        fill({x-h*.6,y,h*1.2,h*.18},graphite,1);
+        line(x-h*.58,y+h*.21,x+h*.58,y+h*.21,0xe9bd70,2);
+    } else {
+        line(x,b.y,x,y,ink,1.3);
+        fill({x-.42*h,y-h*.16,.84*h,h*.47},0xf7ca78,2);
+        for (int i=-3;i<=3;++i) line(x+i*.118*h,y-h*.14,x+i*.118*h,y+h*.29,0xb17346,1);
+    }
+}
+
+static void decorPanel(Rect panel,const Space &s,bool compact) {
+    int side=app.room.decorSide;
+    const Decor &d=s.decor;
+    const char *const sides[]={"Back","Right","Front","Left"};
+    const char *const finishes[]={"Room","Moss","Blue","Clay","Slats","Stone"};
+    const char *const pictures[]={"None","Hills","Pair","Leaf","Mirror"};
+    const char *const lights[]={"Auto","Spots","Woven","Globes","Bar"};
+    const char *const levels[]={"Off","Dim","Normal","Bright"};
+    constexpr LightSetting settings[]={LightsOff,DimLight,NormalLight,BrightLight};
+    double y=panel.y,x=panel.x,w=panel.w;
+    auto title=[&](const char *name,const char *description) {
+        if (compact) return;
+        heading({x,y,w,24},name,description);
+        y+=28;
+    };
+    title("WALL",sides[side]);
+    RoomWall walls[4];
+    Opening entry={};
+    const Plan &plan=walkPlan();
+    bool front=!s.floor && frontEntry(plan,entry)==s.id;
+    roomWalls(plan,s,front ? &entry : nullptr,walls,true);
+    bool available=false;
+    for (int i=0;i<4;++i) {
+        Rect b=optionCell({x,y,w,40},i,4,4);
+        bool active=optionFrame(b,DecorSide,i,i==side);
+        bool clear=artSpace(s,i,walls[i]).end>0;
+        if (i==side) available=clear;
+        label(sides[i],midX(b),midY(b)-1,13,active ? pine : ink,true,.5,b.w-6);
+        if (clear) line(midX(b)-10,bottom(b)-6,midX(b)+10,bottom(b)-6,pine,2);
+    }
+    y+=compact ? 45 : 56;
+    title("WALL FINISH",finishes[d.finishes[side]]);
+    double h=compact ? 40 : 62;
+    for (int i=0;i<wallFinishCount;++i) {
+        Rect b=optionCell({x,y,w,h},i,wallFinishCount,4);
+        bool active=optionFrame(b,ChooseWallFinish,i,d.finishes[side]==i);
+        wallSample({b.x+5,b.y+5,b.w-10,b.h-(compact ? 23 : 29)},s,i);
+        label(finishes[i],midX(b),bottom(b)-(compact ? 10 : 13),11.5,active ? pine : ink,true,.5,b.w-4);
+    }
+    y+=h+(compact ? 5 : 14);
+    h=compact ? 44 : 70;
+    title("WALL ART",available ? pictures[d.art[side]] : "No space");
+    if (!available && !d.art[side]) {
+        fill({x,y,w,h},canvas,3);
+        label("No room for art. Try another wall.",x+w*.5,y+h*.5,13,muted,true,.5,w-10);
+    } else for (int i=0;i<wallArtCount;++i) {
+        Rect b=optionCell({x,y,w,h},i,wallArtCount,4);
+        bool active=optionFrame(b,ChooseWallArt,i,d.art[side]==i);
+        artSample({b.x+3,b.y+4,b.w-6,b.h-(compact ? 22 : 29)},i);
+        label(pictures[i],midX(b),bottom(b)-(compact ? 10 : 13),12,active ? pine : ink,true,.5,b.w-5);
+    }
+    y+=h+(compact ? 5 : 14);
+    title("CEILING LIGHT",lights[d.lamp]);
+    for (int i=0;i<ceilingLampCount;++i) {
+        Rect b=optionCell({x,y,w,h},i,ceilingLampCount,4);
+        bool active=optionFrame(b,ChooseLamp,i,d.lamp==i);
+        lampSample({b.x+4,b.y+5,b.w-8,fmin(30,b.h-23)},i);
+        label(lights[i],midX(b),bottom(b)-(compact ? 10 : 13),12,active ? pine : ink,true,.5,b.w-5);
+    }
+    y+=h+(compact ? 5 : 14);
+    title("ROOM LIGHTS",nullptr);
+    for (int i=0;i<4;++i) {
+        Rect b=optionCell({x,y,w,40},i,4,4);
+        bool active=optionFrame(b,SetLighting,settings[i],d.lighting==settings[i]);
+        label(levels[i],midX(b),midY(b),12.5,active ? pine : ink,true,.5,b.w-4);
+    }
+    if (bottom(panel)>y+106) {
+        label("Underlined walls have room for art.",x,y+68,13,muted,false,0,w);
+        label("Switch to Night to see the lights.",x,y+90,13,muted,false,0,w);
+    }
+}
+
 static void roomPanel(Rect panel,const Space &s,bool compact) {
     fill(panel,paper);
     Rect content=inset(panel,compact ? 10 : 17);
     double x=content.x,y=content.y,w=content.w;
     if (app.room.windowSide>=0) {windowPanel(content,s,compact);return;}
     if (app.room.category==StyleTab) {stylePanel(content,s,compact);return;}
+    if (app.room.category==DecorTab) {decorPanel(content,s,compact);return;}
     bool movable=movableRoom(s.kind);
     if (movable && (app.room.item || app.room.catalogue)) {drawFurniturePanel(content,s,compact);return;}
     int available;
@@ -1093,6 +1245,10 @@ void drawRoomEditor(double width,double height) {
                 fill({b.x+8+i*5,midY(b)-8,4,16},shades[i],1);
             }
             label(styles ? "Room" : "Styles",midX(b)+9,midY(b),13,styles ? pine : ink,true,.5,b.w-32);
+            bool decor=app.room.category==DecorTab;
+            Rect next={right(b)+6,b.y,fmin(app.touch ? 78. : 99.,width-right(b)-11),b.h};
+            button(next,RoomCategory,decor ? ArrangementTab : DecorTab,NoIcon,decor ? "Room" : "Decor",decor,false,true,
+                   "Choose wall finishes, art and lighting");
         }
         if (editing && compact) {
             RoomWall walls[4];

@@ -43,6 +43,7 @@ unsigned worktopColor(WorkSurface surface,Palette palette);
 unsigned tileColor(WallTile tile,Palette palette);
 unsigned hardwareColor(Hardware metal,Palette palette);
 unsigned wallPaint(const Space &space);
+unsigned wallColor(const Space &space,WallFinish finish);
 unsigned floorMaterial(const Space &space);
 bool tiledFloor(Kind kind, Flooring floor);
 

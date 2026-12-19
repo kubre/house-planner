@@ -26,6 +26,7 @@ struct RoomLight {
     WindowLight windows[4];
     int firstLamp,count;
     bool enclosed;
+    LightSetting lighting;
 };
 
 struct Sunlight {

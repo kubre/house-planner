@@ -108,6 +108,11 @@ enum ShowerType : unsigned char { RoundShower, RainShower, HandShower, DualShowe
 enum WindowType : unsigned char { AutoWindow, SolidWall, Casement, WideWindow, TallWindow, HighWindow, windowTypeCount };
 enum WindowCover : unsigned char { Uncovered, Drapes, SlattedBlind, RollerShade, windowCoverCount };
 
+enum WallFinish : unsigned char { RoomPaint, MossPaint, OceanPaint, ClayPaint, OakSlats, LimestoneWall, wallFinishCount };
+enum WallArt : unsigned char { BareWall, LandscapePrint, SunPrints, LeafPrint, WallMirror, wallArtCount };
+enum CeilingLamp : unsigned char { AutoLamp, Downlights, WovenShade, GlobeCluster, LinearPendant, ceilingLampCount };
+enum LightSetting : unsigned char { NormalLight, DimLight, BrightLight, LightsOff, lightSettingCount };
+
 struct WindowChoice {
     WindowType type=AutoWindow;
     WindowCover cover=Uncovered;
@@ -167,6 +172,10 @@ struct Decor {
     Cooktop cooktop=Induction;
     bool sinkRight=false;
     WindowChoice windows[4]={};
+    WallFinish finishes[4]={};
+    WallArt art[4]={};
+    CeilingLamp lamp=AutoLamp;
+    LightSetting lighting=NormalLight;
     SinkType sink=SingleSink;
     WallStorage storage=MixedStorage;
     ShowerType shower=RoundShower;
@@ -180,8 +189,10 @@ inline bool operator==(const Decor &a,const Decor &b) {
         a.basin!=b.basin || a.mirror!=b.mirror || a.cooktop!=b.cooktop || a.sinkRight!=b.sinkRight) return false;
     if (a.sink!=b.sink || a.storage!=b.storage || a.fridge!=b.fridge || a.shower!=b.shower || a.oven!=b.oven ||
         a.ovalTub!=b.ovalTub || a.rinseSpray!=b.rinseSpray) return false;
-    if (a.count!=b.count) return false;
-    for (int i=0;i<4;++i) if (!(a.windows[i]==b.windows[i])) return false;
+    if (a.count!=b.count || a.lamp!=b.lamp || a.lighting!=b.lighting) return false;
+    for (int i=0;i<4;++i) {
+        if (!(a.windows[i]==b.windows[i]) || a.finishes[i]!=b.finishes[i] || a.art[i]!=b.art[i]) return false;
+    }
     for (int i=0;i<a.count;++i) {
         const Placement &u=a.pieces[i],&v=b.pieces[i];
         if (u.across!=v.across || u.along!=v.along || u.article!=v.article || u.turn!=v.turn || u.colour!=v.colour ||
@@ -353,6 +364,8 @@ struct RoomWall {
 
 void roomWalls(const Plan &plan,const Space &room,const Opening *entry,RoomWall *walls,bool insideDoors);
 void roomWindows(const Plan &plan,const Space &room,RoomWall *walls);
+Span artSpace(const Space &room,int side,const RoomWall &wall);
+Span artSpace(const Plan &plan,const Space &room,int side);
 
 enum Problem { NoEntrance, NoStairs, NoDoor, SmallSpace, NoDriveway, BlockedDoor };
 

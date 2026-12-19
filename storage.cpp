@@ -20,7 +20,7 @@ bool savePlan(const char *file, const Plan &plan) {
 
 bool writePlan(FILE *out, const Plan &plan) {
     const Plot &p = plan.plot;
-    fprintf(out,"HousePlanner 16\n%s\n",plan.name);
+    fprintf(out,"HousePlanner 17\n%s\n",plan.name);
     fprintf(out,"%.17g %.17g %.17g %.17g %.17g %.17g %d %.17g %.17g %d\n",
         p.area,p.width,p.front,p.back,p.left,p.right,(int)p.shape,p.cutWidth,p.cutDepth,p.corner);
     fprintf(out,"%d %d %d %d %d\n",plan.metric,plan.floors,plan.nextId,plan.spaces.count,plan.links.count);
@@ -57,6 +57,11 @@ bool writePlan(FILE *out, const Plan &plan) {
             fprintf(out," %d %d %d %d",window.type,window.cover,window.position,window.width);
         }
         fputc('\n',out);
+        if (enclosed(s.kind)) {
+            fprintf(out,"%d %d",style.lamp,style.lighting);
+            for (int j=0;j<4;++j) fprintf(out," %d %d",style.finishes[j],style.art[j]);
+            fputc('\n',out);
+        }
     }
     for (int i=0;i<plan.links.count;++i) {
         const Link &link=plan.links[i];
@@ -68,7 +73,7 @@ bool writePlan(FILE *out, const Plan &plan) {
 bool readPlan(FILE *in, Plan &plan) {
     plan={};
     int version;
-    if (fscanf(in," HousePlanner %d\n",&version)!=1 || version<1 || version>16) return false;
+    if (fscanf(in," HousePlanner %d\n",&version)!=1 || version<1 || version>17) return false;
     if (!fgets(plan.name,sizeof(plan.name),in)) return false;
     plan.name[strcspn(plan.name,"\r\n")]=0;
     Plot p = {};
@@ -206,6 +211,20 @@ bool readPlan(FILE *in, Plan &plan) {
                     type<0 || type>=windowTypeCount || cover<0 || cover>=windowCoverCount ||
                     position<0 || position>100 || width<0 || width>6000) return false;
                 s.decor.windows[j]={(WindowType)type,(WindowCover)cover,(unsigned char)position,(unsigned short)width};
+            }
+        }
+        if (version>=17 && enclosed((Kind)kind)) {
+            int lamp,lighting;
+            if (fscanf(in,"%d %d",&lamp,&lighting)!=2 || lamp<0 || lamp>=ceilingLampCount ||
+                lighting<0 || lighting>=lightSettingCount) return false;
+            s.decor.lamp=(CeilingLamp)lamp;
+            s.decor.lighting=(LightSetting)lighting;
+            for (int j=0;j<4;++j) {
+                int finish,art;
+                if (fscanf(in,"%d %d",&finish,&art)!=2 || finish<0 || finish>=wallFinishCount ||
+                    art<0 || art>=wallArtCount) return false;
+                s.decor.finishes[j]=(WallFinish)finish;
+                s.decor.art[j]=(WallArt)art;
             }
         }
         if (s.floor<0 || s.floor>=plan.floors || s.id<=0 || s.id>=plan.nextId ||

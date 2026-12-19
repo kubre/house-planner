@@ -155,3 +155,39 @@ void roomWindows(const Plan &plan,const Space &room,RoomWall *walls) {
     roomWalls(plan,room,front ? &entry : nullptr,walls,false);
 }
 
+
+Span artSpace(const Space &room,int side,const RoomWall &wall) {
+    Rect bounds=room.bounds;
+    Records<Span,3> free;
+    free.append()={.37,(side%2 ? bounds.h : bounds.w)-.37};
+    for (int i=0;i<wall.doors.count;++i) exclude(free,wall.doors[i].start-.34,wall.doors[i].end+.34);
+    if (wall.window.width) exclude(free,wall.window.start-.39,wall.window.start+wall.window.width+.39);
+    int turn=roomTurn(room);
+    const Fittings set=roomFittings(room);
+    for (int i=0;i<set.count && free.count;++i) {
+        const Fitting &piece=set.pieces[i];
+        switch (piece.article) {
+            case KitchenUnit: case Refrigerator: case Basin: case ShowerBase: case BathBody: case Drain:
+            case Wardrobe: case MediaUnit: case Bookcase: case FloorLamp: case LargePlant: case DumbbellRack: break;
+            default: continue;
+        }
+        Rect r=turnBounds(bounds,piece.bounds,turn);
+        Point center=localPoint(bounds,{midX(r),midY(r)},side);
+        double half=.5*(side%2 ? r.h : r.w);
+        if (center.y-.5*(side%2 ? r.w : r.h)<.55) exclude(free,center.x-half-.12,center.x+half+.12);
+    }
+    Span best={};
+    for (int i=0;i<free.count;++i) {
+        Span a=free[i];
+        if (a.end-a.start>best.end-best.start) best=a;
+    }
+    return best.end-best.start>=mm(450) ? best : Span{};
+}
+
+Span artSpace(const Plan &plan,const Space &room,int side) {
+    RoomWall walls[4];
+    Opening entry={};
+    bool front=!room.floor && frontEntry(plan,entry)==room.id;
+    roomWalls(plan,room,front ? &entry : nullptr,walls,true);
+    return artSpace(room,side,walls[side]);
+}

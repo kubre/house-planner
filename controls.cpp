@@ -1659,6 +1659,28 @@ static void editWindow(Space &room,Action action,int value) {
     setDecor(room,next);
 }
 
+static void faceDecor(const Space &room,bool ceiling=false) {
+    RoomEditor &view=app.room;
+    if (ceiling && !view.inside && positionInRoom(room)) {
+        view.inside=true;
+        view.flat=false;
+    }
+    if (view.flat) return;
+    int side=view.decorSide;
+    if (!view.inside) {faceWindow(room,{},side);return;}
+    Rect r=room.bounds;
+    Point target={midX(r),midY(r)};
+    if (!ceiling) {
+        Span art=artSpace(walkPlan(),room,side);
+        double center=art.end ? (art.start+art.end)*.5 : (side%2 ? r.h : r.w)*.5;
+        Rect pt=turnBounds(r,{center,0,0,0},side);
+        target={pt.x,pt.y};
+    }
+    double dx=target.x-app.walk.position.x,dy=target.y-app.walk.position.y;
+    app.walk.yaw=atan2(dx,-dy);
+    app.walk.pitch=limit(atan2((ceiling ? 7.73 : mm(1660))-eyeHeight,hypot(dx,dy)),0,1.25);
+}
+
 static void roomAction(Action action,int value) {
     bool trial=app.menu==HouseIdeas;
     Plan &plan=trial ? proposedHome : app.plan;
@@ -1696,7 +1718,7 @@ static void roomAction(Action action,int value) {
         roomCamera(plan.spaces[index]);
         return;
     }
-    if (action==Cancel && view.windowSide<0 && view.category==StyleTab && !view.item && !view.catalogue) {
+    if (action==Cancel && view.windowSide<0 && (view.category==StyleTab || view.category==DecorTab) && !view.item && !view.catalogue) {
         view.category=ArrangementTab;
         return;
     }
@@ -1785,6 +1807,7 @@ static void roomAction(Action action,int value) {
     Space &s=plan.spaces[index];
     if (action>=EditWindows && action<=WindowWidth) {
         view.stylePictures=false;
+        if (view.category==DecorTab) view.category=ArrangementTab;
         editWindow(s,action,value);
         return;
     }
@@ -1809,6 +1832,7 @@ static void roomAction(Action action,int value) {
     if (action==RoomInside) {
         if (positionInRoom(s)) {
             view.inside=true;view.flat=false;
+            if (view.category==DecorTab) faceDecor(s);
             if (view.windowSide>=0) editWindow(s,WindowSide,view.windowSide);
         }
         return;
@@ -1818,9 +1842,27 @@ static void roomAction(Action action,int value) {
         view.flat=action==RoomPlan;
         app.modelZoom=1;app.modelOffset={};
         if (!view.flat && view.windowSide>=0) editWindow(s,WindowSide,view.windowSide);
+        if (view.category==DecorTab) faceDecor(s);
         return;
     }
     if (action==RoomCategory) {
+        if (value==DecorTab) {
+            if (!enclosed(s.kind)) return;
+            view.windowSide=-1;
+            view.item=0;
+            RoomWall walls[4];
+            Opening entry={};
+            bool front=!s.floor && frontEntry(plan,entry)==s.id;
+            roomWalls(plan,s,front ? &entry : nullptr,walls,true);
+            double best=-20;
+            double angle=view.inside ? app.walk.yaw : -app.azimuth;
+            for (int i=0;i<4;++i) {
+                Span area=artSpace(s,i,walls[i]);
+                double score=(s.decor.art[i]!=BareWall ? 6 : 0)+fmin(area.end-area.start,4)+cos(angle-i*pi*.5);
+                if (score>best) {best=score;view.decorSide=i;}
+            }
+            faceDecor(s);
+        }
         if (value==StyleTab) {
             if (!enclosed(s.kind)) return;
             view.initialStyle=roomStyle(s.decor);
@@ -1830,6 +1872,24 @@ static void roomAction(Action action,int value) {
         view.category=value;
         view.catalogue=false;
         if (!hasFittings(s.kind) || value<FittingTab || value==StyleTab) view.item=0;
+        return;
+    }
+    if (action>=DecorSide && action<=SetLighting && view.category==DecorTab) {
+        Decor decor=s.decor;
+        int side=view.decorSide;
+        if (action==DecorSide && value>=0 && value<4) view.decorSide=value;
+        else if (action==ChooseWallFinish && value>=0 && value<wallFinishCount) decor.finishes[side]=(WallFinish)value;
+        else if (action==ChooseWallArt && value>=0 && value<wallArtCount) {
+            if (value!=BareWall && !artSpace(plan,s,side).end) {
+                notify("No clear wall here. Choose a different side.",true);
+                return;
+            }
+            decor.art[side]=(WallArt)value;
+        } else if (action==ChooseLamp && value>=0 && value<ceilingLampCount) decor.lamp=(CeilingLamp)value;
+        else if (action==SetLighting && value>=0 && value<lightSettingCount) decor.lighting=(LightSetting)value;
+        else return;
+        setDecor(s,decor);
+        if (action!=SetLighting) faceDecor(s,action==ChooseLamp);
         return;
     }
     if (action==ChooseRoomStyle || action==RestoreRoomStyle) {
