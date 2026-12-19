@@ -173,8 +173,8 @@ static void restoreTrials(FILE *file) {
         zoom<.35 || zoom>8 || !isfinite(zoom) || !isfinite(x) || !isfinite(y) ||
         undo<0 || undo>historyLimit || redo<0 || redo>historyLimit-undo || !readTrial(file,proposedHome)) return;
     for (int i=0;i<undo+redo;++i) if (!readTrial(file,drafts.entries[i])) return;
-    int land;
-    if (fscanf(file," TrialLand %d",&land)==1) app.trialLand=land!=0;
+    int land,editing=0;
+    if (fscanf(file," TrialLand %d %d",&land,&editing)>=1) app.trialLand=land!=0;
     drafts.start=0;drafts.undo=undo;drafts.redo=redo;
     app.menu=HouseIdeas;
     app.options=proposedHome.requirements;
@@ -183,6 +183,7 @@ static void restoreTrials(FILE *file) {
     int index=findSpace(proposedHome,selected);
     if (index>=0 && proposedHome.spaces[index].floor==app.ideaLevel) app.ideaSelected=selected;
     app.ideaSwap=swap && app.ideaSelected;
+    app.replacing=editing && app.ideaSelected && !app.ideaSwap && !app.trialLand && !model && proposedHome.spaces[index].kind!=Stairs;
     app.model=model && app.ideaValid;
     app.ideaZoom=zoom;app.ideaOffset={x,y};
     prepareLayouts();
@@ -214,7 +215,7 @@ bool saveSession() {
                 app.ideaSwap,app.model,app.ideaZoom,app.ideaOffset.x,app.ideaOffset.y,drafts.undo,drafts.redo);
         writeTrial(file,proposedHome);
         for (int i=0;i<drafts.undo+drafts.redo;++i) writeTrial(file,drafts.entries[(drafts.start+i)%historyLimit]);
-        fprintf(file,"TrialLand %d\n",app.trialLand);
+        fprintf(file,"TrialLand %d %d\n",app.trialLand,app.replacing);
     }
     bool ok=!ferror(file);
     return fclose(file)==0 && ok && rename(temporary,path)==0;
@@ -386,8 +387,10 @@ static void edit(Field field) {
     app.replace = true;
     if (field==ProjectName) snprintf(app.input,sizeof(app.input),"%s",app.plan.name);
     else if (field==Name) {
-        int index = findSpace(app.plan,app.selected);
-        if (index>=0) snprintf(app.input,sizeof(app.input),"%s",spaceName(app.plan.spaces[index]));
+        bool trial=app.menu==HouseIdeas;
+        const Plan &plan=trial ? proposedHome : app.plan;
+        int index=findSpace(plan,trial ? app.ideaSelected : app.selected);
+        if (index>=0) snprintf(app.input,sizeof(app.input),"%s",spaceName(plan.spaces[index]));
     } else number(app.input,sizeof(app.input),fieldValue(field),4);
 }
 
@@ -417,6 +420,7 @@ void setInput(const char *text) {
 }
 
 static void setGap(Plot &p, Field field, double d);
+static void saveTrialEdit(const Plan &before, bool changedTypes=false);
 
 bool finishField() {
     Field field = app.field;
@@ -424,9 +428,10 @@ bool finishField() {
     app.dirty = true;
     app.field = NoField;
     if (app.replace) return true;
-    Plan &plan = app.plan;
+    bool trial=field==Name && app.menu==HouseIdeas;
+    Plan &plan=trial ? proposedHome : app.plan;
     Plan before = plan;
-    int index = findSpace(plan,app.selected);
+    int index=findSpace(plan,trial ? app.ideaSelected : app.selected);
     if (field==ProjectName || field==Name) {
         size_t begin=strspn(app.input," ");
         if (begin) memmove(app.input,app.input+begin,strlen(app.input+begin)+1);
@@ -434,7 +439,8 @@ bool finishField() {
         while (n && app.input[n-1]==' ') app.input[--n]=0;
         if (field==ProjectName && app.input[0]) snprintf(plan.name,sizeof(plan.name),"%s",app.input);
         if (field==Name && index>=0) snprintf(plan.spaces[index].name,sizeof(Space::name),"%.60s",app.input);
-        commit(before);
+        if (trial) saveTrialEdit(before);
+        else commit(before);
         return true;
     }
     char *end;
@@ -955,7 +961,7 @@ static void checkTrial() {
     else notify("Check the stairs between floors.",true);
 }
 
-static void saveTrialEdit(const Plan &before, bool changedTypes=false) {
+static void saveTrialEdit(const Plan &before, bool changedTypes) {
     if (!memcmp(&before,&proposedHome,sizeof(Plan))) return;
     remember(drafts,before);
     proposedHome.mode=Manual;
@@ -1150,6 +1156,7 @@ static void previewAction(Action action, int value, bool sampled) {
     }
     int index=findSpace(proposedHome,app.ideaSelected);
     if (index<0) return;
+    if (action==EditField && value==Name) {edit(Name);return;}
     if (action==CloseSelection) {app.ideaSelected=0;app.ideaSwap=false;return;}
     if (action==Swap) {app.ideaSwap=!app.ideaSwap;return;}
     if (action==ChangeKind || action==SplitRoom || action==ChangeDivision) {
@@ -1292,7 +1299,8 @@ void execute(Action action, int value) {
         return;
     }
     app.floorOptions=false;
-    if (app.menu==HouseIdeas && action!=ChooseRoomType && action!=ChangeDivision &&
+    if (app.menu==HouseIdeas && action!=ChooseRoomType && action!=ChangeDivision && action!=EditField &&
+        action!=Rotate && action!=ChangeSize &&
         action!=ZoomIn && action!=ZoomOut && action!=Fit) {
         app.replacing=app.dividing=app.anchored=false;
         if (action!=PreviewFloor) app.addingRoom=false;
@@ -1731,7 +1739,7 @@ Wall sharedWall(Point mouse) {
     bool preview=app.menu==HouseIdeas;
     if ((preview ? app.ideaSwap || !app.ideaValid : app.step!=Rooms || app.hand || app.menu) ||
         app.confirmation || app.drag!=NoDrag ||
-        app.placing!=kindCount || app.linkSource || app.swapSource || app.dividing || app.replacing ||
+        app.placing!=kindCount || app.linkSource || app.swapSource || app.dividing || (!preview && app.replacing) ||
         !contains(app.view.canvas,mouse)) return {};
     Point p=world(mouse,app.view);
     const Plan &plan=preview ? proposedHome : app.plan;
@@ -1890,7 +1898,7 @@ void move(Point p) {
     if (app.lastControl.w && !contains(app.lastControl,p)) app.lastControl={};
     if (app.floorSample.action && !contains(app.floorSample.r,p)) app.floorSample={};
     if (app.homeSample.action && !contains(app.homeSample.r,p)) app.homeSample={};
-    if (app.menu==HouseIdeas && (app.ideaSelected || app.addingRoom) && app.drag==NoDrag && !app.floorSample.action && !app.lastControl.w) {
+    if (app.menu==HouseIdeas && (app.ideaSelected || app.addingRoom) && app.drag==NoDrag && !app.field && !app.floorSample.action && !app.lastControl.w) {
         Target t=hit(p);
         if (t.action==ChooseRoomType) {
             app.before=proposedHome;
@@ -2088,6 +2096,7 @@ void release(Point p) {
                     execute(PreviewFloor,level);
                     app.ideaSelected=id;
                     execute(Fit);
+                    execute(ChangeKind);
                 }
                 else {
                     execute(ShowPlan);
@@ -2110,7 +2119,8 @@ void release(Point p) {
                 checkTrial();
             }
             if (app.blocked) notify("Stopped at the last distance that fits.",true);
-        } else if (app.drag==Move && app.dropTarget) execute(PickSpace,app.dropTarget);
+        } else if (app.drag==Move && !app.moved) execute(ChangeKind);
+        else if (app.drag==Move && app.dropTarget) execute(PickSpace,app.dropTarget);
         else if (app.drag==Resize && app.moved) saveTrialEdit(app.before);
         else if (app.drag==Pan && !app.moved) {
             Point at=world(p,app.view);

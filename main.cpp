@@ -154,7 +154,7 @@ static void keyboard(SDL_KeyboardEvent event) {
     if (code==SDLK_ESCAPE) {
         if (app.drag==SetGap) cancelEdit();
         else if (app.menu==ComparePlan) execute(BrowsePlans);
-        else if (app.menu==BrowsePlans && app.field) {app.field=NoField;app.dirty=true;}
+        else if (app.field) {app.field=NoField;app.dirty=true;}
         else if (app.menu==HouseIdeas && app.floorOptions) execute(FloorOptions);
         else if (app.model && (!app.menu || app.menu==HouseIdeas) && app.drag==NoDrag) execute(ShowPlan);
         else if (app.menu==HouseIdeas && (app.replacing || app.dividing || app.addingRoom || app.wall.first || app.activeEdge)) execute(Dismiss);
@@ -163,7 +163,7 @@ static void keyboard(SDL_KeyboardEvent event) {
         else cancelEdit();
         return;
     }
-    if (app.menu==HouseIdeas && app.drag==NoDrag) {
+    if (app.menu==HouseIdeas && !app.field && app.drag==NoDrag) {
         if (command && code==SDLK_Z) execute(event.mod & SDL_KMOD_SHIFT ? Redo : Undo);
         else if (command && code==SDLK_Y) execute(Redo);
         else if (code==SDLK_M && app.ideaValid) execute(app.model ? ShowPlan : ShowModel);
@@ -337,7 +337,8 @@ int main(int argc, char **argv) {
         }
         if (app.dirty || captureRequested) frame();
         if (reloadRequested && !fileDialog && (!app.menu || app.menu==HouseIdeas) && !app.field &&
-            app.drag==NoDrag && !app.confirmation && !app.anchored && !app.dividing && !app.replacing && !app.addingRoom && !app.linkSource && !app.swapSource) {
+            app.drag==NoDrag && !app.confirmation && !app.anchored && !app.dividing && (!app.replacing || app.menu==HouseIdeas) &&
+            !app.addingRoom && !app.linkSource && !app.swapSource) {
             if (saveSession()) break;
             reloadRequested=0;
             notify("Preview update paused because your session could not be saved.",true);

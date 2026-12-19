@@ -967,7 +967,14 @@ static void trialLandPanel(Rect r) {
 static void trialRoomPanel(Rect r, const Space *room) {
     card(r,19);
     double x=r.x+20,y=r.y+32,w=r.w-40;
-    label(room ? spaceName(*room) : app.anchored ? "Add here" : "Add a space",x,y,22,ink,true,0,w-48);
+    if (room && app.field==Name) field({x,y-19,w-47,38},Name,nullptr,0,nullptr,spaceName(*room));
+    else if (room) {
+        Rect name={x-5,y-18,w-42,36};
+        if (contains(name,app.mouse)) fill(name,mint,8);
+        label(spaceName(*room),x,y,22,ink,true,0,w-81);
+        icon(PencilIcon,x+fmin(w-81,textWidth(spaceName(*room),22,true))+19,y,pine,17);
+        target(name,EditField,Name);
+    } else label(app.anchored ? "Add here" : "Add a space",x,y,22,ink,true,0,w-48);
     button({x+w-34,y-16,34,34},Dismiss,0,CloseIcon,nullptr,false,false,true);
     char size[68];
     if (room) snprintf(size,sizeof(size),"%.1f %s  ·  %s floor",area(room->bounds)*squareUnit(proposedHome),areaUnit(),levelName(room->floor));
@@ -982,7 +989,7 @@ static void trialRoomPanel(Rect r, const Space *room) {
             button({x,y-9,w,33},ChangeDivision,0,RotateIcon,"Turn the dividing wall",false,false,true);
             y+=35;
         } else {
-            label("Keep the walls and change the room.",x,y,14,muted,false,0,w);
+            label("Click a picture to change this room.",x,y,14,muted,false,0,w);
             y+=22;
         }
     } else {
@@ -1006,7 +1013,7 @@ static void trialRoomPanel(Rect r, const Space *room) {
     }
     if (room) {
         button({x,bottom(r)-55,(w-8)/2,38},Remove,0,TrashIcon,"Remove",false,false,true);
-        button({x+(w+8)/2,bottom(r)-55,(w-8)/2,38},Dismiss,0,NoIcon,"Back",false,false,true);
+        button({x+(w+8)/2,bottom(r)-55,(w-8)/2,38},Dismiss,0,CheckIcon,"Done",false,true);
     } else button({x,bottom(r)-55,w,38},Dismiss,0,NoIcon,"Back to house ideas",false,false,true);
 }
 
@@ -1034,15 +1041,21 @@ static void trialControls(double width, double height) {
     double y=height-72;
     card({x,y,w,50},12);
     double title=w-287;
-    if (s.kind==Stairs || title>198)
+    if (!app.replacing && (s.kind==Stairs || title>198))
         label(spaceName(s),x+13,y+25,14,ink,true,0,title-(s.kind==Stairs ? 14 : 123));
-    if (s.kind!=Stairs) {
+    if (!app.replacing && s.kind!=Stairs) {
         double size=fmin(title-9,101);
         button({x+title-size-5,y+6,size,38},ChangeKind,0,PencilIcon,"Change",true);
     }
     double a=x+title;
-    button({a,y+6,36,38},ChangeSize,-1,MinusIcon,nullptr,false,false,true);
-    button({a+39,y+6,36,38},ChangeSize,1,AddIcon,nullptr,false,false,true);
+    if (app.replacing) {
+        double size=(title+72)/2;
+        button({x+5,y+6,size-4,38},ChangeSize,-1,MinusIcon,"Smaller",false,false,true);
+        button({x+5+size,y+6,size-4,38},ChangeSize,1,AddIcon,"Bigger",true);
+    } else {
+        button({a,y+6,36,38},ChangeSize,-1,MinusIcon,nullptr,false,false,true);
+        button({a+39,y+6,36,38},ChangeSize,1,AddIcon,nullptr,false,false,true);
+    }
     button({a+83,y+6,92,38},Rotate,0,RotateIcon,"Rotate",false,false,true);
     if (s.kind!=Stairs) button({a+180,y+6,65,38},Swap,0,NoIcon,"Swap",app.ideaSwap,false,true);
     button({a+247,y+6,35,38},CloseSelection,0,CloseIcon,nullptr);
@@ -1247,13 +1260,15 @@ static void houseIdeas(double width, double height, double panel, double left) {
         return;
     }
     button({width-138,height-68,114,43},ShowModel,0,CubeIcon,"3D view",false,false,true);
-    if (!app.ideaSelected || changing || width-left>840) {
+    bool editing=app.replacing && !app.dividing && !app.addingRoom && app.floorSample.action!=ChooseRoomType;
+    if (!app.ideaSelected || (changing && !editing) || width-left>840) {
         Rect zoom={left+14,height-70,136,46};
         card(zoom,12);
         button({zoom.x+4,zoom.y+5,40,36},ZoomOut,0,MinusIcon,nullptr);
         button({zoom.x+47,zoom.y+5,40,36},ZoomIn,0,AddIcon,nullptr);
         button({zoom.x+90,zoom.y+5,40,36},Fit,0,FitIcon,nullptr);
     }
+    if (editing) {trialControls(width,height);return;}
     if (changing) {
         if (app.dividing && !app.floorSample.action) divisionPreview();
         if (app.anchored && !app.floorSample.action) {
