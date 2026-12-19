@@ -166,7 +166,7 @@ static void connection(const Space &a,const Space &b,DoorChoice choice) {
     }
 }
 
-static void spaceLabel(const Space &s) {
+static void spaceLabel(const Space &s,bool selected=false) {
     Rect r=screenRect(s.bounds);
     if (r.w<28 || r.h<20) return;
     double y=midY(r);
@@ -182,12 +182,21 @@ static void spaceLabel(const Space &s) {
         y=r.y+fraction*r.h;
     }
     double size=limit(app.view.scale*1.05,11.5,14);
-    char areaText[48],value[26];
-    number(value,sizeof(value),area(s.bounds)*squareUnit(app.plan),1);
+    char areaText[64],value[26];
     const char *problem=furnitureWarning(s);
     if (problem) snprintf(areaText,sizeof(areaText),"%s",problem);
-    else if (app.showSizes) snprintf(areaText,sizeof(areaText),"%.1f × %.1f %s",s.bounds.w*unit(app.plan),s.bounds.h*unit(app.plan),lengthUnit());
-    else snprintf(areaText,sizeof(areaText),"%s %s",value,areaUnit());
+    else {
+        Rect measured=selected ? roomMeasurement(s) : s.bounds;
+        if (app.showSizes) {
+            char w[22],d[22];
+            number(w,sizeof(w),measured.w*unit(app.plan),selected ? 3 : 2);
+            number(d,sizeof(d),measured.h*unit(app.plan),selected ? 3 : 2);
+            snprintf(areaText,sizeof(areaText),"%s × %s %s",w,d,lengthUnit());
+        } else {
+            number(value,sizeof(value),area(measured)*squareUnit(app.plan),selected ? 2 : 1);
+            snprintf(areaText,sizeof(areaText),"%s %s",value,areaUnit());
+        }
+    }
     bool twoLines=r.h>51 && r.w>58;
     double width=fmin(r.w-6, fmax(textWidth(spaceName(s),size,true),twoLines ? textWidth(areaText,12) : 0)+18);
     double h=twoLines ? 35 : 20;
@@ -354,7 +363,7 @@ void drawFloorContents(const Plan &plan, int level, bool preview) {
             }
         } else if (!preview && s.id==app.lastAdded) border(inset(r,1),pine,2.7);
         else if (contains(r,app.mouse) && (preview || !app.hand) && app.drag==NoDrag && !app.confirmation && app.placing==kindCount) border(inset(r,2),pine,2);
-        spaceLabel(s);
+        spaceLabel(s,s.id==(preview ? app.ideaSelected : app.selected));
     }
     if (app.exporting || (preview && app.menu!=HouseIdeas)) return;
     if (app.drag==Move && app.dropTarget) {

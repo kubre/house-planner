@@ -21,7 +21,7 @@ enum Action {
     FloorOptions, SetFloorCount, PreviewExterior, MoreSpaces, PositionStairs, ToggleSizes, SelectStairs,
     EnterWalk, ExitWalk, VisitFloor, WalkControl, WalkMap, TakeStairs, WalkStart,
     EditRoads, SelectBoundary, ToggleRoad, SetMainRoad, SetSurrounding, ShiftRoad, FaceStreet,
-    TouchPage, TouchKey, TouchBack, ChooseTouchRoom, SelectTouchEdge, TouchFloor, TouchView,
+    TouchPage, TouchKey, TouchBack, ChooseTouchRoom, SizeBasis, TouchFloor, TouchView,
     FurnishRoom, LeaveRoom, RoomPlan, RoomModel, RoomCategory, ChooseConfiguration,
     ChooseToilet, ChoosePalette, ChooseFlooring, ChoosePaint, NextRoom, EnlargeRoom,
     BrowseFloors, FloorPage, CloseFloors, RoofTerrace,
@@ -46,6 +46,10 @@ enum Field {
     NoField, Area, Width, Depth, Front, Back, Left, Right, CutWidth, CutDepth,
     SpaceWidth, SpaceDepth, Name, ProjectName, Size
 };
+
+inline bool lengthField(Field field) {
+    return (field>=Width && field<=Right) || field==SpaceWidth || field==SpaceDepth;
+}
 
 enum Drag {
     NoDrag, Pan, Move, Resize, PlotWidth, PlotDepth, ChangeNotch, Place, Orbit,
@@ -135,7 +139,7 @@ struct Editor {
     int level, selected, linkSource;
     Step step;
     bool hand, grid, furniture, model, sharedWalls, below, dimensions, matchGaps, showSizes;
-    bool anchored, drawing, replacing, dividing, across;
+    bool anchored, drawing, replacing, dividing, across, insideSizes;
     Wall wall;
     int dropTarget;
     Point anchor;
@@ -306,6 +310,9 @@ void previewFloorEdit();
 const Plan &displayedHome();
 int displayedFloor();
 void zoomAt(Point p, double factor);
+Rect roomMeasurement(const Space &room);
+void sizeBasisButton(Rect r);
+bool parseLength(const char *text,bool metric,double &feet);
 void setInput(const char *text);
 bool finishField();
 void execute(Action action, int value=0);

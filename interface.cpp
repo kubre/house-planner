@@ -25,6 +25,7 @@ static void field(Rect r, Field id, const char *title, double value, const char 
     char buffer[48];
     number(buffer,sizeof(buffer),value,2);
     const char *string=active ? app.input : words ? words : buffer;
+    if (active && lengthField(id) && strspn(app.input,"0123456789. ")!=strlen(app.input)) suffix=nullptr;
     double suffixWidth=suffix ? textWidth(suffix,13)+10 : 0;
     double max=r.w-suffixWidth-23;
     double size=id==Area ? 18 : 15;
@@ -279,30 +280,74 @@ static double stairPositions(double x, double y, double w, const Plan &plan, con
     return y+53;
 }
 
+void sizeBasisButton(Rect r) {
+    bool clear=app.insideSizes;
+    button(r,SizeBasis,0,NoIcon,nullptr,clear,false,true,clear ? "Measure to wall centres" : "Measure inside the walls");
+    label(clear ? "Inside" : "Plan size",midX(r)-8,midY(r),12.5,pine,true,.5,r.w-25);
+    icon(RotateIcon,right(r)-12,midY(r),pine,14);
+}
+
+static void roomSizes(Rect row,const Space &s) {
+    const Plan &plan=walkPlan();
+    double width=(row.w-22)*.327;
+    double x=row.x;
+    Field fields[]={SpaceWidth,SpaceDepth,Size};
+    Rect size=roomMeasurement(s);
+    double values[]={size.w,size.h,area(size)*squareUnit(plan)};
+    const char *tips[]={"Set room width","Set room depth","Set room area"};
+    for (int i=0;i<3;++i) {
+        Rect r={x,row.y,i==2 ? right(row)-x : width,row.h};
+        if (app.field==fields[i]) field(r,fields[i],nullptr,values[i],nullptr);
+        else {
+            char text[48];
+            if (i==2) {
+                char amount[28];
+                number(amount,sizeof(amount),values[i],2);
+                snprintf(text,sizeof(text),"%s %s",amount,areaUnit());
+            } else shortDistance(text,sizeof(text),values[i],plan.metric);
+            bool over=contains(r,app.mouse);
+            fill(r,over ? mint : canvas,3);
+            border(inset(r,.5),over ? pine : edge,1,3);
+            label(text,midX(r),midY(r),12.5,pine,true,.5,r.w-5);
+            target(r,EditField,fields[i],tips[i]);
+        }
+        x=right(r)+(i ? 6 : 16);
+        if (!i) label("×",right(r)+8,midY(r),13,muted,true,.5);
+    }
+}
+
 static double spacePanel(double x, double y, double w) {
     int index=findSpace(app.plan,app.selected);
     double half=(w-12)/2;
-    double u=unit(app.plan);
     if (index>=0 && !app.replacing && !app.dividing) {
         const Space &s=app.plan.spaces[index];
-        label(spaceName(s),x,y+14,18,ink,true,0,w-60);
-        target({x,y,w-60,30},EditField,Name);
+        bool inside=enclosed(s.kind) || deck(s.kind);
+        double nameWidth=w-(inside ? 136 : 60);
+        label(spaceName(s),x,y+14,18,ink,true,0,nameWidth);
+        target({x,y,nameWidth,30},EditField,Name);
+        if (inside && app.field!=Name) sizeBasisButton({x+w-127,y-3,86,34});
         button({x+w-34,y-3,34,34},SpacesTab,0,CloseIcon,nullptr,false,false,true);
         if (app.field==Name) field({x,y-6,w-44,40},Name,nullptr,0,nullptr,spaceName(s));
-        char description[60];
-        snprintf(description,sizeof(description),"%.1f %s  ·  %s floor",area(s.bounds)*u*u,areaUnit(),levelName(s.floor));
+        char description[126];
+        if (inside) {
+            Rect other=app.insideSizes ? s.bounds : clearInside(s);
+            char width[36],depth[36];
+            shortDistance(width,sizeof(width),other.w,app.plan.metric);
+            shortDistance(depth,sizeof(depth),other.h,app.plan.metric);
+            snprintf(description,sizeof(description),"%s    %s × %s",app.insideSizes ? "Plan size" : "Clear inside",width,depth);
+        } else snprintf(description,sizeof(description),"%s floor",levelName(s.floor));
         if (s.kind==Parking && !carFits(s.bounds))
             label(app.plan.metric ? "Car needs at least 2.44 × 4.58 m here." : "Car needs at least 8 × 15 ft here.",x,y+49,14,warning,true,0,w);
         else if (const char *problem=furnitureWarning(s)) label(problem,x,y+49,14,warning,true,0,w);
-        else label(description,x,y+49,14,muted);
+        else label(description,x,y+49,13,muted,false,0,w);
         y+=87;
         if (s.kind==Stairs) y=stairPositions(x,y,w,app.plan,s);
         else {
             button({x,y-16,w,41},FurnishRoom,0,CubeIcon,furnishingTitle(s.kind),false,true);
             y+=49;
         }
-        label("Size",x,y,16,ink,true);
-        y+=20;
+        roomSizes({x,y-7,w,32},s);
+        y+=32;
         button({x,y,half,42},ChangeSize,-1,MinusIcon,"Smaller",false,false,true);
         button({x+half+12,y,half,42},ChangeSize,1,AddIcon,"Bigger",false,true);
         y+=72;
@@ -319,16 +364,8 @@ static double spacePanel(double x, double y, double w) {
             button({x+half+12,y,half,40},Swap,0,RotateIcon,app.swapSource ? "Cancel swap" : "Swap",app.swapSource,false,true);
             y+=52;
         }
-        y+=12;
-        line(x,y,x+w,y,edge);details(x,y+28,w);y+=58;
-        if (app.dimensions) {
-            y+=24;
-            field({x,y,half,38},SpaceWidth,"Width",s.bounds.w*u,lengthUnit());
-            field({x+half+12,y,half,38},SpaceDepth,"Depth",s.bounds.h*u,lengthUnit());
-            y+=74;
-            field({x,y,w,38},Size,"Area",area(s.bounds)*u*u,areaUnit());
-            y+=56;
-        }
+        line(x,y+2,x+w,y+2,edge);
+        y+=16;
         button({x,y,w,40},StartLink,0,LinkIcon,app.linkSource ? "Cancel connection" : "Connect to a space",app.linkSource,false,true);
         y+=54;
         for (int i=0;i<app.plan.links.count;++i) {
@@ -407,7 +444,7 @@ static double spacePanel(double x, double y, double w) {
     checkbox(x,y,w,app.drawing,"Draw a custom size",DrawSpace);
     y+=39;
     char value[60];
-    snprintf(value,sizeof(value),"%.1f %s",fmax(0,buildableArea(app.plan.plot)-occupied)*u*u,areaUnit());
+    snprintf(value,sizeof(value),"%.1f %s",fmax(0,buildableArea(app.plan.plot)-occupied)*squareUnit(app.plan),areaUnit());
     label("Free on this floor",x,y,13,muted,true);
     label(value,x+w,y,14,pine,true,1);
     y+=25;
@@ -1187,9 +1224,15 @@ static void trialLandPanel(Rect r) {
         Field side=(Field)(Front+i);
         label(sides[i],x,y+16,14,ink);
         button({x+w-166,y,33,32},NudgeGap,-(int)side,MinusIcon,nullptr,false,false,true);
-        number(value,sizeof(value),gapValue(plot,side)*unit(proposedHome),2);
-        snprintf(text,sizeof(text),"%s %s",value,lengthUnit());
-        label(text,x+w-83,y+16,14,pine,true,.5,91);
+        Rect distance={x+w-127,y,88,32};
+        if (app.field==side) field(distance,side,nullptr,0,nullptr);
+        else {
+            number(value,sizeof(value),gapValue(plot,side)*unit(proposedHome),3);
+            snprintf(text,sizeof(text),"%s %s",value,lengthUnit());
+            if (contains(distance,app.mouse)) fill(distance,mint,3);
+            label(text,midX(distance),midY(distance),14,pine,true,.5,84);
+            target(distance,EditField,side,"Set exact distance");
+        }
         button({x+w-33,y,33,32},NudgeGap,side,AddIcon,nullptr,false,false,true);
         y+=compact ? 37 : 45;
     }
@@ -1203,17 +1246,21 @@ static void trialRoomPanel(Rect r, const Space *room) {
     double x=r.x+20,y=r.y+32,w=r.w-40;
     if (room && app.field==Name) field({x,y-19,w-47,38},Name,nullptr,0,nullptr,spaceName(*room));
     else if (room) {
-        Rect name={x-5,y-18,w-42,36};
-        if (contains(name,app.mouse)) fill(name,mint,8);
-        label(spaceName(*room),x,y,22,ink,true,0,w-81);
-        icon(PencilIcon,x+fmin(w-81,textWidth(spaceName(*room),22,true))+19,y,pine,17);
+        bool inside=enclosed(room->kind) || deck(room->kind);
+        Rect name={x-5,y-18,w-(inside ? 129 : 42),32};
+        if (contains(name,app.mouse)) fill(name,mint,4);
+        label(spaceName(*room),x,y,18,ink,true,0,name.w-26);
+        icon(PencilIcon,x+fmin(name.w-26,textWidth(spaceName(*room),18,true))+13,y,pine,15);
+        if (inside) sizeBasisButton({x+w-127,y-17,86,29});
         target(name,EditField,Name);
     } else label(app.anchored ? "Add here" : "Add a space",x,y,22,ink,true,0,w-48);
     button({x+w-34,y-16,34,34},Dismiss,0,CloseIcon,nullptr,false,false,true);
-    char size[68];
-    if (room) snprintf(size,sizeof(size),"%.1f %s  ·  %s floor",area(room->bounds)*squareUnit(proposedHome),areaUnit(),levelName(room->floor));
-    else snprintf(size,sizeof(size),"%s floor",levelName(app.ideaLevel));
-    label(size,x,y+30,14,muted,false,0,w);
+    if (room) roomSizes({x,y+15,w,32},*room);
+    else {
+        char size[68];
+        snprintf(size,sizeof(size),"%s floor",levelName(app.ideaLevel));
+        label(size,x,y+30,14,muted,false,0,w);
+    }
     if (room) {
         y+=55;
         button({x,y,(w-8)*.5,39},ChangeKind,0,NoIcon,"Change type",false,app.replacing,true);
@@ -1261,8 +1308,8 @@ static const char *sizePreview(char *text, size_t size) {
     int index=findSpace(before,app.sampleSpace);
     const Space &room=before.spaces[index];
     char from[24],to[24];
-    number(from,sizeof(from),area(room.bounds)*squareUnit(before),1);
-    number(to,sizeof(to),area(after.spaces[index].bounds)*squareUnit(before),1);
+    number(from,sizeof(from),area(roomMeasurement(room))*squareUnit(before),2);
+    number(to,sizeof(to),area(roomMeasurement(after.spaces[index]))*squareUnit(before),2);
     snprintf(text,size,"%s   ·   %s → %s %s   ·   Click to resize",spaceName(room),from,to,areaUnit());
     return text;
 }
@@ -2104,7 +2151,33 @@ static void drawWorkspace(int width, int height) {
     }
 }
 
+static void distanceReadout(int height) {
+    if (!lengthField(app.field)) return;
+    for (int i=app.targetCount-1;i>=0;--i) {
+        const Target &target=app.targets[i];
+        if (target.action!=EditField || target.value!=app.field) continue;
+        double y=midY(target.r)<height*.5 ? height-139 : 101;
+        Rect readout={midX(app.view.canvas)-144,y,288,61};
+        fill(readout,graphite,4,.97);
+        double feet;
+        const char *name=app.field==SpaceWidth ? (app.insideSizes ? "Inside width" : "Width") :
+                         app.field==SpaceDepth ? (app.insideSizes ? "Inside depth" : "Depth") :
+                         app.field==Width ? "Land width" : app.field==Depth ? "Land depth" : "Setback";
+        char sizes[112];
+        if (parseLength(app.input,walkPlan().metric,feet)) {
+            char metric[32],imperial[32];
+            shortDistance(metric,sizeof(metric),feet,true);
+            shortDistance(imperial,sizeof(imperial),feet,false);
+            snprintf(sizes,sizeof(sizes),"%s    %s    /    %s",name,imperial,metric);
+        } else snprintf(sizes,sizeof(sizes),"Enter a length");
+        label(sizes,readout.x+12,readout.y+18,14,paper,true,0,readout.w-24);
+        label("Try 5′ 8″, 68 in, 1.727 m or 1727 mm",readout.x+12,readout.y+42,12.5,highlight,false,0,readout.w-24);
+        return;
+    }
+}
+
 void render(int width,int height) {
     drawWorkspace(width,height);
+    distanceReadout(height);
     if (app.floorPicker) drawFloorPicker(width,height);
 }

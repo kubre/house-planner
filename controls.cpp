@@ -38,10 +38,16 @@ static void remember(History &log, const Plan &before, PlanView view={}) {
 static bool recall(History &log, Plan &plan, bool redo) {
     if (redo ? !log.redo : !log.undo) return false;
     int index=(log.start+log.undo-(redo ? 0 : 1))%historyLimit;
+    PlanView &view=log.views[index];
+    int &selected=(&log==&drafts) ? app.ideaSelected : app.selected;
+    if (selected) {
+        int current=findSpace(plan,selected),prior=findSpace(log.entries[index],selected);
+        if (view.restore || current<0 || prior<0 || plan.spaces[current].floor!=log.entries[index].spaces[prior].floor ||
+            plan.spaces[current].kind!=log.entries[index].spaces[prior].kind) selected=0;
+    }
     Plan old=plan;
     plan=log.entries[index];
     log.entries[index]=old;
-    PlanView &view=log.views[index];
     if (view.restore && &log==&drafts) {
         int current=app.ideaLevel;
         app.ideaLevel=view.level;
@@ -325,7 +331,7 @@ static void restore(bool redo) {
     if (!recall(history,app.plan,redo)) return;
     app.sampleGround=-1;
     if (app.level>=app.plan.floors) app.level = app.plan.floors-1;
-    app.selected = app.linkSource = 0;
+    app.linkSource=0;
     app.kept=false;
     app.placing = kindCount;
     app.anchored=app.drawing=app.replacing=app.dividing=false;
@@ -393,9 +399,14 @@ void openDesign(const Plan &plan) {
     commit(before,previous);
 }
 
+Rect roomMeasurement(const Space &room) {
+    return app.insideSizes ? clearInside(room) : room.bounds;
+}
+
 static double fieldValue(Field field) {
-    Plot p = app.plan.plot;
-    double u = unit(app.plan);
+    const Plan &plan=walkPlan();
+    const Plot &p=plan.plot;
+    double u=unit(plan);
     switch (field) {
         case Area: return p.area*u*u;
         case Width: return p.width*u;
@@ -407,9 +418,9 @@ static double fieldValue(Field field) {
         case CutDepth: return p.cutDepth*100;
         case CutWidth: return p.cutWidth*100;
         case SpaceWidth: case SpaceDepth: case Size: {
-            int index = findSpace(app.plan,app.selected);
+            int index=findSpace(plan,app.menu==HouseIdeas ? app.ideaSelected : app.selected);
             if (index<0) return 0;
-            Rect r = app.plan.spaces[index].bounds;
+            Rect r=roomMeasurement(plan.spaces[index]);
             return field==Size ? area(r)*u*u : (field==SpaceWidth ? r.w : r.h)*u;
         }
         default: return 0;
@@ -428,17 +439,91 @@ static void edit(Field field) {
     } else number(app.input,sizeof(app.input),fieldValue(field),4);
 }
 
+static void skipSpaces(const char *&p) {
+    while (*p==' ') ++p;
+}
+
+static bool consumeUnit(const char *&p,const char *unit) {
+    size_t size=strlen(unit);
+    for (size_t i=0;i<size;++i) {
+        char ch=p[i];
+        if (ch>='A' && ch<='Z') ch+='a'-'A';
+        if (ch!=unit[i]) return false;
+    }
+    p+=size;
+    skipSpaces(p);
+    return true;
+}
+
+static bool readNumber(const char *&p,double &value) {
+    if ((*p<'0' || *p>'9') && *p!='.') return false;
+    char *end;
+    value=strtod(p,&end);
+    if (p==end || !isfinite(value) || value<0) return false;
+    p=end;
+    skipSpaces(p);
+    return true;
+}
+
+static bool readMeasure(const char *&p,double &value) {
+    bool hasNumber=readNumber(p,value);
+    if ((unsigned char)*p>=128) {
+        constexpr const char *fractions[]={"⅛","¼","⅜","½","⅝","¾","⅞"};
+        for (int i=0;i<7;++i) if (consumeUnit(p,fractions[i])) {
+            value=(hasNumber ? value : 0)+(i+1)*.125;
+            return true;
+        }
+    }
+    if (!hasNumber) return false;
+    double numerator=0;
+    if (*p=='/') {
+        numerator=value;
+        value=0;
+    } else if (*p>='0' && *p<='9') {
+        if (!readNumber(p,numerator) || *p!='/') return false;
+    } else return true;
+    ++p;
+    skipSpaces(p);
+    double denominator;
+    if (!readNumber(p,denominator) || denominator<1) return false;
+    value+=numerator/denominator;
+    return true;
+}
+
+bool parseLength(const char *text,bool metric,double &feet) {
+    const char *p=text;
+    skipSpaces(p);
+    double value;
+    if (!readMeasure(p,value)) return false;
+    if (!*p) feet=metric ? value/metresPerFoot : value;
+    else if (consumeUnit(p,"mm")) feet=mm(value);
+    else if (consumeUnit(p,"cm")) feet=mm(value*10);
+    else if (consumeUnit(p,"m")) feet=value/metresPerFoot;
+    else if (consumeUnit(p,"\"") || consumeUnit(p,"″") || consumeUnit(p,"in")) feet=value/12;
+    else if (consumeUnit(p,"'") || consumeUnit(p,"′") || consumeUnit(p,"ft")) {
+        feet=value;
+        if (*p) {
+            double inches;
+            if (!readMeasure(p,inches) || inches>=12 || value!=floor(value)) return false;
+            if (*p && !(consumeUnit(p,"\"") || consumeUnit(p,"″") || consumeUnit(p,"in"))) return false;
+            feet+=inches/12;
+        }
+    } else return false;
+    return !*p && isfinite(feet) && feet>=0 && feet<=10000;
+}
+
 void setInput(const char *text) {
     if (!app.field) return;
     bool words = app.field==Name || app.field==ProjectName;
-    char digits[15];
+    bool length=lengthField(app.field);
+    char digits[32];
     if (!words) {
         int n=0;
         while (*text) {
             char ch=*text++;
-            if (ch==',' || ch==' ') continue;
-            if ((ch<'0' || ch>'9') && ch!='.') return;
-            if (n==14) return;
+            if (ch==',' || (!length && ch==' ')) continue;
+            if (!length && (ch<'0' || ch>'9') && ch!='.') return;
+            if (n==31) return;
             digits[n++]=ch;
         }
         if (!n) return;
@@ -447,12 +532,13 @@ void setInput(const char *text) {
     }
     if (strpbrk(text,"\r\n\t")) return;
     size_t old = app.replace ? 0 : strlen(app.input);
-    if (old+strlen(text) >= (words ? 60u : 14u)) return;
+    if (old+strlen(text) >= (words ? 60u : length ? 32u : 14u)) return;
     strcpy(app.input+old,text);
     app.replace = false;
     app.dirty = true;
 }
 
+static bool changeTrialLand(Plot p);
 static void setGap(Plot &p, Field field, double d);
 static void saveTrialEdit(const Plan &before, bool changedTypes=false,PlanView view={});
 
@@ -462,11 +548,11 @@ bool finishField() {
     app.dirty = true;
     app.field = NoField;
     if (app.replace) return true;
-    bool trial=field==Name && app.menu==HouseIdeas;
+    bool trial=app.menu==HouseIdeas;
     Plan &plan=trial ? proposedHome : app.plan;
-    Plan before = plan;
     int index=findSpace(plan,trial ? app.ideaSelected : app.selected);
     if (field==ProjectName || field==Name) {
+        Plan before=plan;
         size_t begin=strspn(app.input," ");
         if (begin) memmove(app.input,app.input+begin,strlen(app.input+begin)+1);
         size_t n=strlen(app.input);
@@ -477,23 +563,37 @@ bool finishField() {
         else commit(before);
         return true;
     }
-    char *end;
-    double value = strtod(app.input,&end);
-    if (!app.input[0] || *end || !isfinite(value) || value<0) {
-        notify("Enter a positive number.",true);
-        return false;
+    double d=0,value=0;
+    if (lengthField(field)) {
+        if (!parseLength(app.input,plan.metric,d)) {
+            notify("Use a length such as 5′ 8″ or 1727 mm.",true);
+            return false;
+        }
+    } else {
+        char *end;
+        value=strtod(app.input,&end);
+        if (!app.input[0] || *end || !isfinite(value) || value<0) {
+            notify("Enter a positive number.",true);
+            return false;
+        }
     }
-    double d = value/unit(plan);
+    if (trial && field>=Front && field<=Right) {
+        Plot p=plan.plot;
+        setGap(p,field,d);
+        return changeTrialLand(p);
+    }
+    Plan before=plan;
     if (field==SpaceWidth || field==SpaceDepth || field==Size) {
         if (index<0) return false;
         Space &s = plan.spaces[index];
         Rect r = s.bounds;
-        if (field==SpaceWidth) r.w = d;
-        if (field==SpaceDepth) r.h = d;
+        Rect current=roomMeasurement(s);
+        if (field==SpaceWidth) r.w+=d-current.w;
+        if (field==SpaceDepth) r.h+=d-current.h;
         if (field==Size) {
-            double scale = sqrt(value/(squareUnit(plan)*area(r)));
-            r.w*=scale;
-            r.h*=scale;
+            double scale=sqrt(value/(squareUnit(plan)*area(current)));
+            r.w+=current.w*(scale-1);
+            r.h+=current.h*(scale-1);
         }
         if (!editBounds(plan,before,index,r,app.sharedWalls) && !editBounds(plan,before,index,r,false)) {
             Rect previous = s.bounds;
@@ -520,7 +620,8 @@ bool finishField() {
             return false;
         }
     }
-    commit(before);
+    if (trial) saveTrialEdit(before);
+    else commit(before);
     return true;
 }
 
@@ -1049,20 +1150,19 @@ static void saveTrialEdit(const Plan &before, bool changedTypes,PlanView view) {
     checkTrial();
 }
 
-static void changeTrialLand(Action action, int value) {
-    Plot p=revisedPlot(proposedHome,action,value);
-    if (p==proposedHome.plot) return;
+static bool changeTrialLand(Plot p) {
+    if (p==proposedHome.plot) return true;
     Plan next=proposedHome;
     if (!changePlot(next,p)) {
         notify("Try leaving less space outside.",true);
-        return;
+        return false;
     }
     remember(drafts,proposedHome);
     app.ideaZoom=1;app.ideaOffset={};
     if (!app.ideaValid || next.mode==FitToLand) {
         if (!tryLayout(next,app.options,proposedHome)) {
             showUnfittedLand(p,next.appearance);
-            return;
+            return true;
         }
     } else {
         updateConnections(next);
@@ -1072,6 +1172,7 @@ static void changeTrialLand(Action action, int value) {
     if (app.ideaLevel>=proposedHome.floors) app.ideaLevel=proposedHome.floors-1;
     prepareLayouts();
     checkTrial();
+    return true;
 }
 
 static void updateDoor(Plan &plan,const Plan &before,int index) {
@@ -1197,7 +1298,8 @@ static void previewAction(Action action, int value, bool sampled) {
         app.ideaValid=proposedHome.floors>0;
         if (app.ideaValid && app.ideaLevel>=proposedHome.floors) app.ideaLevel=proposedHome.floors-1;
         prepareLayouts();
-        app.ideaSelected=0;app.ideaSwap=false;
+        app.ideaSwap=false;
+        if (!app.ideaSelected) app.replacing=false;
         return;
     }
     if (action==EditTrialLand) {
@@ -1213,9 +1315,10 @@ static void previewAction(Action action, int value, bool sampled) {
         return;
     }
     if (action==LeaveSpace) {app.trialLand=true;app.activeEdge=NoField;return;}
+    if (action==EditField && value>=Front && value<=Right && app.trialLand) {edit((Field)value);return;}
     if ((app.trialLand || app.activeEdge) && (action==ChooseProportions || action==PickCorner || action==AdjustEdge ||
         action==ChooseGap || action==NudgeGap || action==SetEdgeGap)) {
-        changeTrialLand(action,value);
+        changeTrialLand(revisedPlot(proposedHome,action,value));
         if (!app.ideaValid) {app.activeEdge=NoField;app.trialLand=true;}
         return;
     }
@@ -1289,7 +1392,7 @@ static void previewAction(Action action, int value, bool sampled) {
     }
     int index=findSpace(proposedHome,app.ideaSelected);
     if (index<0) return;
-    if (action==EditField && value==Name) {edit(Name);return;}
+    if (action==EditField && (value==Name || value==SpaceWidth || value==SpaceDepth || value==Size)) {edit((Field)value);return;}
     if (action==CloseSelection) {app.ideaSelected=0;app.ideaSwap=false;return;}
     if (action==Swap) {app.ideaSwap=!app.ideaSwap;return;}
     if (action==ChangeKind || action==SplitRoom || action==ChangeDivision) {
@@ -1978,6 +2081,7 @@ void execute(Action action, int value) {
         startWalk(trial ? app.ideaLevel : app.level,trial ? app.ideaSelected : app.selected);
         return;
     }
+    if (action==SizeBasis) {app.insideSizes=!app.insideSizes;return;}
     if (action==ToggleSizes) {app.showSizes=!app.showSizes;return;}
     if (action==SelectStairs) {
         if (app.menu==HouseIdeas) {
@@ -2026,7 +2130,8 @@ void execute(Action action, int value) {
     if (app.menu==HouseIdeas && action!=ChooseRoomType && action!=ChangeDivision && action!=EditField &&
         action!=Rotate && action!=ChangeSize &&
         action!=ZoomIn && action!=ZoomOut && action!=Fit) {
-        app.replacing=app.dividing=app.anchored=false;
+        if (action!=Undo && action!=Redo) app.replacing=false;
+        app.dividing=app.anchored=false;
         if (action!=PreviewFloor) app.addingRoom=false;
     }
     if (action==CheckPlan || app.menu==CheckPlan) {reviewAction(action,value);return;}

@@ -155,7 +155,6 @@ static void landTools(Rect r) {
 }
 
 static void marginTools(Rect r) {
-    bool trial=app.menu==HouseIdeas;
     toolName(r,"Open space");
     tile({right(r)-103,r.y-5,103,36},ChooseGap,0,"Clear gaps");
     const char *names[]={"Front","Back","Left","Right"};
@@ -166,7 +165,7 @@ static void marginTools(Rect r) {
         char text[32];valueText(text,sizeof(text),gapValue(design().plot,field));
         label(names[i],r.x+4,y+height/2,14,app.activeEdge==field ? pine : ink,true);
         tile({right(r)-192,y+2,44,height-4},NudgeGap,-field,nullptr,false,MinusIcon);
-        tile({right(r)-143,y+2,94,height-4},trial ? SelectTouchEdge : EditField,field,text,app.activeEdge==field);
+        tile({right(r)-143,y+2,94,height-4},EditField,field,text,app.activeEdge==field);
         tile({right(r)-44,y+2,44,height-4},NudgeGap,field,nullptr,false,AddIcon);
         y+=height;
     }
@@ -318,11 +317,22 @@ static void roomTools(Rect r) {
             return;
         }
     }
-    toolName(r,spaceName(s),true);
+    bool inside=(enclosed(s.kind) || deck(s.kind)) && s.kind!=Stairs && !app.wall.first;
+    double amountWidth=fmin(91,r.w*.286);
+    double basisWidth=inside ? fmin(83,r.w*.263) : 0;
+    label(spaceName(s),r.x,y+16,16,ink,true,0,r.w-55-amountWidth-basisWidth);
+    button({right(r)-40,y-5,40,40},TouchBack,0,CloseIcon,nullptr);
+    if (inside) sizeBasisButton({right(r)-48-amountWidth-basisWidth,y-3,basisWidth,38});
+    Rect size=inside ? roomMeasurement(s) : s.bounds;
     char amount[24],text[64];
-    number(amount,sizeof(amount),area(s.bounds)*squareUnit(plan),2);
+    number(amount,sizeof(amount),area(size)*squareUnit(plan),2);
     snprintf(text,sizeof(text),"%s %s",amount,areaUnit());
-    label(text,right(r)-49,y+16,13,pine,true,1,98);
+    if (s.kind!=Stairs && !app.wall.first) {
+        Rect amountField={right(r)-43-amountWidth,y-3,amountWidth,38};
+        fill(amountField,mint,3);
+        target(amountField,EditField,Size);
+        label(text,midX(amountField),midY(amountField),13,pine,true,.5,amountWidth-5);
+    } else label(text,right(r)-49,y+16,13,pine,true,1,98);
     y+=39;
     if (app.wall.first) {
         int second=findSpace(plan,app.wall.second);
@@ -350,16 +360,11 @@ static void roomTools(Rect r) {
         return;
     }
     char w[26],d[26];
-    valueText(w,sizeof(w),s.bounds.w);valueText(d,sizeof(d),s.bounds.h);
-    if (!trial) {
-        tile(cell({r.x,y,r.w,40},0,3),EditField,SpaceWidth,w,false,PencilIcon);
-        tile(cell({r.x,y,r.w,40},1,3),EditField,SpaceDepth,d,false,PencilIcon);
-        tile(cell({r.x,y,r.w,40},2,3),EditField,Name,"Name",false,PencilIcon);
-    } else {
-        snprintf(text,sizeof(text),"%s × %s",w,d);
-        label(text,r.x,y+19,14,muted,true,0,r.w-101);
-        tile({right(r)-96,y,96,40},EditField,Name,"Name",false,PencilIcon);
-    }
+    shortDistance(w,sizeof(w),size.w,plan.metric);
+    shortDistance(d,sizeof(d),size.h,plan.metric);
+    tile(cell({r.x,y,r.w,40},0,3),EditField,SpaceWidth,w,false,PencilIcon);
+    tile(cell({r.x,y,r.w,40},1,3),EditField,SpaceDepth,d,false,PencilIcon);
+    tile(cell({r.x,y,r.w,40},2,3),EditField,Name,"Name",false,PencilIcon);
     y+=47;
     tile(cell({r.x,y,r.w,41},0,3),ChangeSize,-1,"Smaller",false,MinusIcon);
     tile(cell({r.x,y,r.w,41},1,3),ChangeSize,1,"Bigger",false,AddIcon);
@@ -512,16 +517,40 @@ static void keypad(Rect r) {
     const char *names[]={"","Total land area","Land width","Land depth","Front setback","Back setback","Left setback","Right setback",
                          "Corner width","Corner depth","Room width","Room depth","Room name","Plan name","Room area"};
     double x=inner.x,y=inner.y,w=inner.w;
-    toolName(inner,names[app.field],true);
+    const char *name=names[app.field];
+    if (app.insideSizes) {
+        if (app.field==SpaceWidth) name="Inside width";
+        if (app.field==SpaceDepth) name="Inside depth";
+        if (app.field==Size) name="Inside area";
+    }
+    toolName(inner,name,true);
     fill({x,y+39,w,47},canvas,5);
     label(app.input,x+12,y+62,20,app.replace ? muted : pine,true,0,w-70);
-    if (!letters) label(app.field==Area || app.field==Size ? areaUnit() : lengthUnit(),x+w-11,y+62,14,muted,true,1);
+    bool measure=lengthField(app.field);
+    if (measure) {
+        double feet;
+        if (parseLength(app.input,design().metric,feet)) {
+            char metric[32],imperial[32],both[72];
+            shortDistance(metric,sizeof(metric),feet,true);
+            shortDistance(imperial,sizeof(imperial),feet,false);
+            snprintf(both,sizeof(both),"%s   /   %s",imperial,metric);
+            label(both,x+w-45,y+16,12,pine,true,1,w-163);
+        }
+        if (strspn(app.input,"0123456789. ")==strlen(app.input))
+            label(lengthUnit(),x+w-11,y+62,14,muted,true,1);
+    } else if (!letters) label(app.field==Area || app.field==Size ? areaUnit() : "%",x+w-11,y+62,14,muted,true,1);
     y+=97;
     double h=(bottom(inner)-y+5)/5;
     const char *keynames[]={"QWERTYUIOP","ASDFGHJKL","ZXCVBNM","1234567890"};
     for (int row=0;row<4;++row) {
-        int count=letters ? (int)strlen(keynames[row]) : 3;
+        int count=letters ? (int)strlen(keynames[row]) : measure ? 4 : 3;
         for (int col=0;col<count;++col) {
+            if (measure && col==3) {
+                const char *titles[]={"ft  ′","in  ″","m","mm"};
+                int keys[]={'\'','"','m','M'};
+                tile(cell({x,y+row*h,w,h-4},col,count,3),TouchKey,keys[row],titles[row],true);
+                continue;
+            }
             int code=letters ? keynames[row][col] : "123456789.0<"[3*row+col];
             if (letters && code>='A' && !phone.upper) code+='a'-'A';
             char key[2]={(char)code,0};
@@ -791,6 +820,7 @@ static void editKey(int value) {
     if (!app.field) return;
     if (value=='=') {finishField();return;}
     if (value=='^') {phone.upper=!phone.upper;return;}
+    if (value=='M' && lengthField(app.field)) {setInput("mm");return;}
     if (value=='<') {
         size_t count=app.replace ? 0 : strlen(app.input);
         if (count) {
@@ -814,7 +844,6 @@ static void tap(Target control) {
     if (action==TouchKey) {editKey(value);return;}
     if (action==TouchPage) {changePage((Page)value);return;}
     if (action==TouchFloor) {phone.firstFloor+=value;return;}
-    if (action==SelectTouchEdge) {app.activeEdge=(Field)value;return;}
     if (action==BrowsePlans) {
         if (app.menu==CheckPlan) execute(Cancel);
         phone.page=AutomaticPage;
