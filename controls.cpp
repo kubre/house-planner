@@ -417,6 +417,15 @@ static double fieldValue(Field field) {
         case Back: return p.back*u;
         case CutDepth: return p.cutDepth*100;
         case CutWidth: return p.cutWidth*100;
+        case ItemWidth: case ItemDepth: {
+            int index=findSpace(plan,app.room.id);
+            if (index<0) return 0;
+            Fittings pieces=roomFittings(plan.spaces[index]);
+            int item=app.room.item-1;
+            if (item<0 || item>=pieces.count) return 0;
+            ItemSize size=itemSize(pieces.pieces[item]);
+            return (field==ItemWidth ? size.width : size.depth)*u;
+        }
         case SpaceWidth: case SpaceDepth: case Size: {
             int index=findSpace(plan,app.menu==HouseIdeas ? app.ideaSelected : app.selected);
             if (index<0) return 0;
@@ -577,6 +586,7 @@ bool finishField() {
             return false;
         }
     }
+    if (field==ItemWidth || field==ItemDepth) return resizeItem(field,d);
     if (trial && field>=Front && field<=Right) {
         Plot p=plan.plot;
         setGap(p,field,d);
@@ -1664,6 +1674,8 @@ static void roomAction(Action action,int value) {
         releaseFurniture(true);
         if (action==Cancel) return;
     }
+    if (action==EditWindows || action==RoomCategory || action==NextRoom || action==ChooseInterior ||
+        action==DeselectFurniture || action==AddFurniture || action==SwapFurniture || action==RemoveFurniture) view.sizing=false;
     if (action==ChooseInterior && !view.id) {
         int index=findSpace(plan,value);
         if (index<0 || plan.spaces[index].kind==Stairs) return;
@@ -1690,6 +1702,7 @@ static void roomAction(Action action,int value) {
     }
     if (action==Cancel && view.windowSide>=0) {view.windowSide=-1;return;}
     if (action==Cancel && view.catalogue) {view.catalogue=false;return;}
+    if (action==Cancel && view.sizing) {view.sizing=false;return;}
     if (action==Cancel && view.item) {view.item=0;return;}
     if (action==LeaveRoom || action==Cancel || action==EnterWalk) {
         bool resume=view.resume;
@@ -1707,8 +1720,17 @@ static void roomAction(Action action,int value) {
     }
     if (action==Undo || action==Redo) {
         view.stylePictures=false;
+        int resizing=view.sizing ? view.item : 0;
+        Article prior=articleCount;
+        if (resizing) {
+            int source=findSpace(plan,view.id);
+            if (source>=0) {
+                Fittings items=roomFittings(plan.spaces[source]);
+                if (resizing<=items.count) prior=items.pieces[resizing-1].article;
+            }
+        }
         view.item=0;
-        view.catalogue=false;
+        view.sizing=view.catalogue=false;
         if (trial) recall(drafts,plan,action==Redo);
         else restore(action==Redo);
         if (trial) {
@@ -1720,6 +1742,13 @@ static void roomAction(Action action,int value) {
         if (index<0 || plan.spaces[index].kind==Stairs) {
             selected=0;app.replacing=false;
             leaveRoom();return;
+        }
+        if (prior!=articleCount) {
+            Fittings items=roomFittings(plan.spaces[index]);
+            if (resizing<=items.count && items.pieces[resizing-1].article==prior) {
+                view.item=resizing;
+                view.sizing=true;
+            }
         }
         selected=view.id;
         level=plan.spaces[index].floor;
@@ -1759,7 +1788,8 @@ static void roomAction(Action action,int value) {
         editWindow(s,action,value);
         return;
     }
-    if (action>=AddFurniture && action<=DeselectFurniture) {
+    if (action==EditField && (value==ItemWidth || value==ItemDepth)) {edit((Field)value);return;}
+    if (action>=AddFurniture && action<=AdjustItemSize) {
         editFurniture(s,action,value);
         return;
     }
@@ -2631,6 +2661,7 @@ void press(Point p, int button) {
         app.lastControl=t.r;
     if (app.field && t.action==EditField && t.value==app.field) return;
     if (!finishField()) return;
+    if (t.action==ItemHandle && button==1) {selectFurniture(p,t.value);return;}
     if (t.action==DoorHandle && button==1) {
         const Plan &plan=walkPlan();
         int index=linkIndex(plan,app.wall.first,app.wall.second);
@@ -3011,6 +3042,7 @@ void release(Point p) {
         if (app.room.id && app.room.windowSide<0 && !app.moved) {
             app.room.catalogue=false;
             app.room.item=0;
+            app.room.sizing=false;
             pickFixture(p);
         }
         app.drag=NoDrag;

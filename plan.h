@@ -135,6 +135,7 @@ struct Placement {
     Article article;
     unsigned char turn;
     Palette colour;
+    unsigned widthMicrons=0,depthMicrons=0;
 };
 
 struct InteriorStyle {
@@ -183,7 +184,8 @@ inline bool operator==(const Decor &a,const Decor &b) {
     for (int i=0;i<4;++i) if (!(a.windows[i]==b.windows[i])) return false;
     for (int i=0;i<a.count;++i) {
         const Placement &u=a.pieces[i],&v=b.pieces[i];
-        if (u.across!=v.across || u.along!=v.along || u.article!=v.article || u.turn!=v.turn || u.colour!=v.colour) return false;
+        if (u.across!=v.across || u.along!=v.along || u.article!=v.article || u.turn!=v.turn || u.colour!=v.colour ||
+            u.widthMicrons!=v.widthMicrons || u.depthMicrons!=v.depthMicrons) return false;
     }
     return true;
 }

@@ -20,6 +20,7 @@ static SDL_SystemCursor cursorType() {
         if (hit(app.mouse).action || (app.walk.map && contains(app.walk.mapBounds,app.mouse))) return SDL_SYSTEM_CURSOR_POINTER;
         return SDL_SYSTEM_CURSOR_CROSSHAIR;
     }
+    if (app.drag==MoveFurniture && app.handle) return app.handle==1 || app.handle==4 ? SDL_SYSTEM_CURSOR_NWSE_RESIZE : SDL_SYSTEM_CURSOR_NESW_RESIZE;
     if (app.drag==Pan || app.drag==Move || app.drag==Orbit || app.drag==PickOnLand || app.drag==MoveRoad || app.drag==MoveDoor || app.drag==MoveFurniture) return SDL_SYSTEM_CURSOR_MOVE;
     if (app.drag==PlotDepth) return SDL_SYSTEM_CURSOR_NS_RESIZE;
     if (app.drag==PlotWidth) return SDL_SYSTEM_CURSOR_EW_RESIZE;
@@ -29,6 +30,7 @@ static SDL_SystemCursor cursorType() {
         (app.menu==HouseIdeas || app.step==Rooms) && contains(app.view.canvas,app.mouse))
         return t.value==Left || t.value==Right ? SDL_SYSTEM_CURSOR_EW_RESIZE : SDL_SYSTEM_CURSOR_NS_RESIZE;
     if (t.action==EditField) return SDL_SYSTEM_CURSOR_TEXT;
+    if (t.action==ItemHandle) return t.value==1 || t.value==4 ? SDL_SYSTEM_CURSOR_NWSE_RESIZE : SDL_SYSTEM_CURSOR_NESW_RESIZE;
     if (t.action==DoorHandle || t.action==AdjustProportions || app.drag==Proportions) return SDL_SYSTEM_CURSOR_EW_RESIZE;
     if (t.action) return SDL_SYSTEM_CURSOR_POINTER;
     if (app.ruler.active) return app.ruler.pan ? SDL_SYSTEM_CURSOR_MOVE : SDL_SYSTEM_CURSOR_CROSSHAIR;
@@ -180,7 +182,7 @@ static void keyboard(SDL_KeyboardEvent event) {
         if (code==SDLK_PAGEDOWN || code==SDLK_Q) execute(TakeStairs,-1);
         return;
     }
-    if (app.room.id) {
+    if (app.room.id && !app.field) {
         if (code==SDLK_ESCAPE) execute(Cancel);
         if (code==SDLK_RETURN) execute(LeaveRoom);
         if (code==SDLK_I) execute(RoomInside);

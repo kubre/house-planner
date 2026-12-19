@@ -515,7 +515,7 @@ static void keypad(Rect r) {
     fill(panel,paper,8);
     Rect inner=inset(panel,12);
     const char *names[]={"","Total land area","Land width","Land depth","Front setback","Back setback","Left setback","Right setback",
-                         "Corner width","Corner depth","Room width","Room depth","Room name","Plan name","Room area"};
+                         "Corner width","Corner depth","Room width","Room depth","Room name","Plan name","Room area","Item width","Item depth"};
     double x=inner.x,y=inner.y,w=inner.w;
     const char *name=names[app.field];
     if (app.insideSizes) {
@@ -703,6 +703,7 @@ static void drawPhoneWorkspace(double width,double height) {
     if (app.walk.active) {walkTools(width,height);return;}
     if (app.room.id) {
         drawRoomEditor(width,height);
+        if (app.field) keypad({0,0,width,height});
         phone.canvas=app.view.canvas;
         return;
     }
@@ -840,6 +841,7 @@ static void tap(Target control) {
     Action action=control.action;
     int value=control.value;
     if (action==None || action==DoorHandle) return;
+    if (action==ItemHandle) {app.room.sizing=true;return;}
     if (action==TouchBack) {touchBack();return;}
     if (action==TouchKey) {editKey(value);return;}
     if (action==TouchPage) {changePage((Page)value);return;}
@@ -943,7 +945,7 @@ void touchMove(Point p) {
     if (!phone.drag && hypot(p.x-phone.press.x,p.y-phone.press.y)<6) return;
     if (app.field || app.confirmation || app.menu==BrowsePlans) return;
     Action selected=phone.control.action;
-    if (selected!=None && selected!=SelectEdge && selected!=SelectBoundary && selected!=DoorHandle) return;
+    if (selected!=None && selected!=SelectEdge && selected!=SelectBoundary && selected!=DoorHandle && selected!=ItemHandle) return;
     if (!contains(phone.canvas,phone.press)) return;
     if (!phone.drag) {
         phone.drag=true;

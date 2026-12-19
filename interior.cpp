@@ -482,7 +482,7 @@ static void installedFittings(const Space &room,int turn,double w,double d,doubl
         identifyFurniture(i,width,depth);
         if (item.article>=SingleFrame) {
             if (item.article==Car) automobile(width*.5,depth*.5);
-            else furnishingModel(item.article,item.colour==paletteCount ? style : materials[item.colour]);
+            else furnishingModel(item.article,item.colour==paletteCount ? style : materials[item.colour],{width,depth});
         } else if (item.article==Refrigerator) {
             shadow(0,0,0,width,depth);
             bool black=room.decor.fridge==BlackSteel;

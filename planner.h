@@ -27,6 +27,7 @@ enum Action {
     BrowseFloors, FloorPage, CloseFloors, RoofTerrace,
     AddFurniture, SelectCollection, ShowCollections, PlaceFurniture, SwapFurniture, TurnFurniture,
     CopyFurniture, RemoveFurniture, FinishFurniture, ClearFurniture, CloseCatalogue, DeselectFurniture,
+    ShowItemSize, AdjustItemSize, ItemHandle,
     ClearDoorway, WalkCamera, ChangeLight,
     ChooseFront, ChooseWorktop, ChooseTile, ChooseMetal, ChooseBasin, ChooseMirror, ChooseCooktop, ChooseSinkSide, ResetFittings,
     Measure, InspectSize, MeasureDistance, SnapMeasure, FocusMeasure, CloseMeasure,
@@ -44,11 +45,11 @@ enum LightMode { Daylight, Sunset, Night, lightCount };
 
 enum Field {
     NoField, Area, Width, Depth, Front, Back, Left, Right, CutWidth, CutDepth,
-    SpaceWidth, SpaceDepth, Name, ProjectName, Size
+    SpaceWidth, SpaceDepth, Name, ProjectName, Size, ItemWidth, ItemDepth
 };
 
 inline bool lengthField(Field field) {
-    return (field>=Width && field<=Right) || field==SpaceWidth || field==SpaceDepth;
+    return (field>=Width && field<=Right) || field==SpaceWidth || field==SpaceDepth || field==ItemWidth || field==ItemDepth;
 }
 
 enum Drag {
@@ -116,7 +117,7 @@ struct RoomEditor {
     bool inside=false,savedModel=false,resume=false;
     int windowSide=-1;
     InteriorStyle initialStyle={};
-    bool stylePictures=false;
+    bool stylePictures=false,sizing=false;
 };
 
 struct RulerView {
@@ -244,8 +245,10 @@ void drawMeasurePlan(const Plan &plan,int level);
 void drawWindowMarks(Rect bounds,double scale,double thickness,const RoomWall *walls,int selected=-1);
 void drawFurniturePanel(Rect panel,const Space &room,bool compact);
 void editFurniture(Space &room,Action action,int value);
+bool resizeItem(Field field,double length,int step=0);
+void itemLengthField(Rect r,Field field,double value);
 void pickFixture(Point point);
-bool selectFurniture(Point point);
+bool selectFurniture(Point point,int handle=0);
 void dragFurniture(Point point);
 void releaseFurniture(bool cancel);
 void setDecor(Space &room,const Decor &decor);

@@ -168,14 +168,16 @@ static void samples(Rect r,const Space &room,bool paint,bool compact) {
 static void roomPlan(const Plan &plan,const Space &room) {
     Rect r=app.view.canvas;
     double padding=app.touch ? 40 : 80;
+    if (app.touch && enclosed(room.kind)) {r.y+=44;r.h-=44;}
     double scale=fmin((r.w-padding*2)/room.bounds.w,(r.h-padding*2)/room.bounds.h)*app.modelZoom;
     Rect floor={midX(r)-room.bounds.w*scale*.5+app.modelOffset.x,midY(r)-room.bounds.h*scale*.5+app.modelOffset.y,
                 room.bounds.w*scale,room.bounds.h*scale};
     app.view.scale=scale;
     app.view.origin={floor.x-room.bounds.x*scale,floor.y-room.bounds.y*scale};
-    cairo_save(pen);clip(r);
-    fill(r,canvas);
+    cairo_save(pen);clip(app.view.canvas);
+    fill(app.view.canvas,canvas);
     fill(floor,floorMaterial(room));
+    Rect handles={};
     drawContents(room.kind,floor,scale,room.turns,room.decor);
     if (app.room.item) {
         Fittings set=roomFittings(room);
@@ -185,11 +187,7 @@ static void roomPlan(const Plan &plan,const Space &room) {
             Rect selected=screenRect(item);
             Color tone=app.blocked ? warning : pine;
             border(inset(selected,-2),tone,2.5,2);
-            for (int i=0;i<4;++i) {
-                double x=i%2 ? right(selected)+2 : selected.x-2;
-                double y=i/2 ? bottom(selected)+2 : selected.y-2;
-                circle(x,y,4.7,tone);circle(x,y,2.25,paper);
-            }
+            if (sizeLimits(set.pieces[index].article).maximum.width) handles=inset(selected,-2);
             Clearance distances[4];
             clearances(room,set,index,distances);
             for (int i=0;i<4;++i) {
@@ -243,31 +241,43 @@ static void roomPlan(const Plan &plan,const Space &room) {
         Opening door=opening(room,other,link.door);
         if (door.width) gap(door);
     }
+    if (handles.w>0) {
+        double radius=app.touch ? 6 : 5;
+        for (int i=0;i<4;++i) {
+            if (i!=3 && fmin(handles.w,handles.h)<radius*4) continue;
+            double x=i%2 ? right(handles) : handles.x,y=i/2 ? bottom(handles) : handles.y;
+            Rect knob={x-radius,y-radius,radius*2,radius*2};
+            if (!contains(app.view.canvas,{x,y})) continue;
+            fill(knob,paper,2);
+            border(knob,app.blocked ? warning : pine,2.2,2);
+            double touch=app.touch ? fmin(16,fmin(handles.w,handles.h)*.38) : 9;
+            target({x-touch,y-touch,2*touch,2*touch},ItemHandle,i+1,"Drag to resize the item");
+        }
+    }
     char text[64];
-    snprintf(text,sizeof(text),"%.2f %s",room.bounds.w*unit(plan),lengthUnit());
+    Rect size=roomMeasurement(room);
+    shortDistance(text,sizeof(text),size.w,plan.metric);
     label(text,midX(floor),floor.y-19,13.5,ink,true,.5);
     cairo_translate(pen,floor.x-20,midY(floor));cairo_rotate(pen,-pi*.5);
-    snprintf(text,sizeof(text),"%.2f %s",room.bounds.h*unit(plan),lengthUnit());
+    shortDistance(text,sizeof(text),size.h,plan.metric);
     label(text,0,0,13.5,ink,true,.5);
     cairo_restore(pen);
 }
 
 static const char *collections[]={"Bedroom","Seating","Dining","Office","Decor","Home gym","Plants","Outdoor","Laundry","Vehicles"};
 
-static void productPicture(Rect frame,Article article,Palette colour) {
-    const Product &item=product(article);
+static void productPicture(Rect frame,Article article,Palette colour,ItemSize item) {
     double scale=fmin((frame.w-3)/item.width,(frame.h-3)/item.depth);
     if (scale<=0) return;
     cairo_save(pen);
     clip(frame);
     cairo_translate(pen,midX(frame)-item.width*scale*.5,midY(frame)-item.depth*scale*.5);
     cairo_scale(pen,scale,scale);
-    productPlan(article,materials[colour]);
+    productPlan(article,materials[colour],item);
     cairo_restore(pen);
 }
 
-static void productSize(char *text,int length,Article article) {
-    const Product &p=product(article);
+static void productSize(char *text,int length,ItemSize p) {
     const Plan &plan=walkPlan();
     if (plan.metric) snprintf(text,length,"%.0f × %.0f mm",p.width*304.8,p.depth*304.8);
     else snprintf(text,length,"%.2f × %.2f ft",p.width,p.depth);
@@ -309,10 +319,10 @@ static void cataloguePanel(Rect r,const Space &room,bool compact) {
         Rect b=optionCell({x,y+step*(cell/columns),w,step-5},cell%columns,columns,5);
         bool active=optionFrame(b,PlaceFurniture,i,false);
         bool details=b.h>82;
-        productPicture({b.x+4,b.y+4,b.w-8,b.h-(details ? 47 : 27)},article,room.decor.palette);
+        productPicture({b.x+4,b.y+4,b.w-8,b.h-(details ? 47 : 27)},article,room.decor.palette,standardSize(article));
         label(p.name,midX(b),bottom(b)-(details ? 29 : 12),12.4,active ? pine : ink,true,.5,b.w-5);
         if (details) {
-            char size[60];productSize(size,sizeof(size),article);
+            char size[60];productSize(size,sizeof(size),standardSize(article));
             label(size,midX(b),bottom(b)-12,11.6,muted,false,.5,b.w-4);
         }
         ++cell;
@@ -326,6 +336,29 @@ static void cataloguePanel(Rect r,const Space &room,bool compact) {
     }
 }
 
+static void itemSizePanel(Rect r,const Fitting &piece,bool compact) {
+    ItemSize size=itemSize(piece);
+    double x=r.x,y=r.y,w=r.w;
+    if (!compact) {
+        heading({x,y,w,28},"FURNITURE SIZE",walkPlan().metric ? "50 mm step" : "2 in step");
+        y+=35;
+    }
+    for (int i=0;i<2;++i) {
+        double buttonWidth=fmin(44,w*.16);
+        double left=x+fmin(66,w*.23);
+        label(i ? "Depth" : "Width",x,y+21,13,ink,true,0,left-x-4);
+        button({left,y,buttonWidth,42},AdjustItemSize,-i-1,MinusIcon,nullptr,false,false,true);
+        button({x+w-buttonWidth,y,buttonWidth,42},AdjustItemSize,i+1,AddIcon,nullptr,false,false,true);
+        itemLengthField({left+buttonWidth+4,y,x+w-left-2*buttonWidth-8,42},i ? ItemDepth : ItemWidth,i ? size.depth : size.width);
+        y+=49;
+    }
+    button({x,y,w,41},AdjustItemSize,0,UndoIcon,"Restore catalogue size",false,false,true);
+    y+=51;
+    const Product &item=product(piece.article);
+    bool chairs=item.group==DiningRoom || piece.article==OutdoorTable || piece.article==Desk || piece.article==WritingTable;
+    label(chairs ? "The size includes the chair space." : "Select a length to enter an exact size.",x,y+10,12.5,muted,false,0,w);
+}
+
 void drawFurniturePanel(Rect r,const Space &room,bool compact) {
     if (app.room.catalogue) {cataloguePanel(r,room,compact);return;}
     Fittings set=roomFittings(room);
@@ -335,42 +368,51 @@ void drawFurniturePanel(Rect r,const Space &room,bool compact) {
     Article article=piece.article;
     Palette palette=piece.colour==paletteCount ? room.decor.palette : piece.colour;
     double x=r.x,y=r.y,w=r.w;
-    label(product(article).name,x,y+11,17,ink,true,0,w-68);
+    bool adjustable=sizeLimits(article).maximum.width>0;
+    double labelWidth=w-(adjustable ? 146 : 68);
+    label(product(article).name,x,y+11,17,ink,true,0,labelWidth);
     char size[52];
-    productSize(size,sizeof(size),article);
-    label(size,x,y+32,12.9,muted,true,0,w-70);
+    productSize(size,sizeof(size),itemSize(piece));
+    label(size,x,y+32,12.9,muted,true,0,labelWidth);
+    if (adjustable) button({right(r)-140,y,72,40},ShowItemSize,0,NoIcon,app.room.sizing ? "Back" : "Size",app.room.sizing,false,true);
     button({right(r)-62,y,62,40},DeselectFurniture,0,NoIcon,"Done",false,true);
     y+=51;
     if (!compact) {
         fill({x,y,w,136},canvas,3);
-        productPicture({x+13,y+9,w-26,118},article,palette);
+        productPicture({x+13,y+9,w-26,118},article,palette,itemSize(piece));
         y+=149;
     }
-    const char *names[]={"Turn","Swap","Copy","Remove"};
-    const Action change[]={TurnFurniture,SwapFurniture,CopyFurniture,RemoveFurniture};
-    const Icon marks[]={RotateIcon,RotateIcon,CopyIcon,TrashIcon};
-    int columns=compact ? 4 : 2;
-    for (int i=0;i<4;++i) {
-        Rect cell=optionCell({x,y+48*(i/columns),w,42},i%columns,columns,5);
-        button(cell,change[i],0,compact ? NoIcon : marks[i],names[i],false,false,true);
+    if (app.room.sizing && adjustable) {
+        itemSizePanel({x,y,w,bottom(r)-y},piece,compact);
+        if (compact) return;
+        y+=206;
+    } else {
+        const char *names[]={"Turn","Swap","Copy","Remove"};
+        const Action change[]={TurnFurniture,SwapFurniture,CopyFurniture,RemoveFurniture};
+        const Icon marks[]={RotateIcon,RotateIcon,CopyIcon,TrashIcon};
+        int columns=compact ? 4 : 2;
+        for (int i=0;i<4;++i) {
+            Rect cell=optionCell({x,y+48*(i/columns),w,42},i%columns,columns,5);
+            button(cell,change[i],0,compact ? NoIcon : marks[i],names[i],false,false,true);
+        }
+        y+=compact ? 48 : 104;
+        if (!compact) {heading({x,y,w,27},"ITEM COLOUR",materials[palette].name);y+=32;}
+        for (int i=0;i<paletteCount;++i) {
+            Rect b=optionCell({x,y,w,compact ? 43. : 54.},i,paletteCount,4);
+            optionFrame(b,FinishFurniture,i,i==piece.colour);
+            Rect tile=inset(b,4);
+            fill(tile,materials[i].cabinet,2);
+            fill({tile.x,midY(tile),tile.w,tile.h*.5},materials[i].textile,2);
+            if (i==piece.colour) {circle(midX(tile),midY(tile),8,pine);icon(CheckIcon,midX(tile),midY(tile),paper,12);}
+        }
+        y+=compact ? 48 : 62;
+        double half=(w-6)*.5;
+        button({x,y,half,42},FinishFurniture,paletteCount,NoIcon,"Match room",piece.colour==paletteCount,false,true);
+        button({x+half+6,y,half,42},AddFurniture,0,AddIcon,"Add item",false,false,true);
+        y+=52;
+        if (bottom(r)-y>=25)
+            label(app.room.flat ? (adjustable ? "Drag a corner to resize the item." : "Gaps stop at the nearest object or wall.") : "Drag a piece to move it. Drag the floor to turn.",x,y+12,12.5,muted,false,0,w);
     }
-    y+=compact ? 48 : 104;
-    if (!compact) {heading({x,y,w,27},"ITEM COLOUR",materials[palette].name);y+=32;}
-    for (int i=0;i<paletteCount;++i) {
-        Rect b=optionCell({x,y,w,compact ? 43. : 54.},i,paletteCount,4);
-        optionFrame(b,FinishFurniture,i,i==piece.colour);
-        Rect tile=inset(b,4);
-        fill(tile,materials[i].cabinet,2);
-        fill({tile.x,midY(tile),tile.w,tile.h*.5},materials[i].textile,2);
-        if (i==piece.colour) {circle(midX(tile),midY(tile),8,pine);icon(CheckIcon,midX(tile),midY(tile),paper,12);}
-    }
-    y+=compact ? 48 : 62;
-    double half=(w-6)*.5;
-    button({x,y,half,42},FinishFurniture,paletteCount,NoIcon,"Match room",piece.colour==paletteCount,false,true);
-    button({x+half+6,y,half,42},AddFurniture,0,AddIcon,"Add item",false,false,true);
-    y+=52;
-    if (bottom(r)-y>=25)
-        label(app.room.flat ? "Gaps stop at the nearest object or wall." : "Drag a piece to move it. Drag the floor to turn.",x,y+12,12.5,muted,false,0,w);
     if (!compact) {
         y+=41;
         label("CLEAR SPACE",x,y+9,12,muted,true);
@@ -987,8 +1029,12 @@ void drawRoomEditor(double width,double height) {
         button({split-46,header+3,41,39},Measure,0,RulerIcon,nullptr,false,false,true,"Measure");
     } else {
         char info[128];
-        snprintf(info,sizeof(info),"%s    /    %.2f × %.2f %s    /    %.2f %s",levelName(s.floor),
-                 s.bounds.w*unit(plan),s.bounds.h*unit(plan),lengthUnit(),area(s.bounds)*squareUnit(plan),areaUnit());
+        Rect size=roomMeasurement(s);
+        char w[30],d[30];
+        shortDistance(w,sizeof(w),size.w,plan.metric);
+        shortDistance(d,sizeof(d),size.h,plan.metric);
+        snprintf(info,sizeof(info),"%s    /    %s%s × %s    /    %.2f %s",levelName(s.floor),
+                 app.insideSizes && (enclosed(s.kind) || deck(s.kind)) ? "Inside  " : "",w,d,area(size)*squareUnit(plan),areaUnit());
         label(info,side+17,midY(strip),13,muted,true,0,split-side-28);
     }
     double step=(width-split-8)/(app.room.resume ? 3 : 4);

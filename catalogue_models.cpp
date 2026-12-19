@@ -103,7 +103,7 @@ static void cabinet(double w,double d,Article article,const Materials &m) {
             if (shelf) {
                 block(x,.104,z,width-.025,d-.191,step-.057,walnut);
                 block(x,d-.238,z,width-.019,.202,.093,m.cabinet);
-                int books=3+(j+i)%4;
+                int books=(int)fmin(3+(j+i)%4,floor((width-.112)/.18));
                 for (int k=0;k<books;++k) {
                     double left=x+.09+k*.18,length=.64+.13*((i+2*j+3*k)%4);
                     block(left,d-.16,z+.088,.163,.14,length,covers[(i+j+k)%7],.012);
@@ -323,8 +323,7 @@ static void motorbike(double w,double d,const Materials &m) {
     rod(x+.611,d*.58,.93,x+.69,d-.67,1.542,.153,steel);
 }
 
-void furnishingModel(Article article,const Materials &m) {
-    const Product &p=product(article);
+void furnishingModel(Article article,const Materials &m,ItemSize p) {
     double w=p.width,d=p.depth,x=w*.5,y=d*.5;
     if (article!=WovenRug && article!=ExerciseMat && article!=ShadeTree && article!=FruitTree)
         shadow(.14,.14,0,w-.28,d-.28,.16);
@@ -339,7 +338,7 @@ void furnishingModel(Article article,const Materials &m) {
             block(0,0,.023,w,d,.024,m.accent,.104);
             block(.086,.086,.048,w-.172,d-.172,.008,white,.072);
             block(.17,.17,.057,w-.34,d-.34,.007,m.textile,.051);
-            for (int i=0;i<7;++i) block(.27,.58+i*.72,.065,w-.54,.019,.005,white);
+            for (double line=.58;line<d-.35;line+=.72) block(.27,line,.065,w-.54,.019,.005,white);
             break;
         case EndTable: case CoffeeTable: {
             bool coffee=article==CoffeeTable;

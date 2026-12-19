@@ -22,7 +22,7 @@ void treeShadow(double x, double y, double radius);
 void furnishModel(const Space &room,double height,Span kitchenWindow={});
 void modelTree(double x, double y, double radius, int variant);
 void modelPlant(double x,double y,double z,double size);
-void furnishingModel(Article article,const Materials &style);
+void furnishingModel(Article article,const Materials &style,ItemSize size);
 void identifyFurniture(int index,double width,double depth);
 void rod(double x,double y,double z,double endX,double endY,double endZ,double radius,Color material);
 void drawPerson(double stride,double motion);

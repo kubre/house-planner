@@ -58,6 +58,27 @@ const char *articleName(Article article) {
     return article<SingleFrame ? names[article] : product(article).name;
 }
 
+SizeLimits sizeLimits(Article type) {
+    switch (type) {
+        case SingleFrame: case DoubleFrame: case QueenFrame: case KingFrame: return {{mm(760),mm(1680)},{mm(2600),mm(2600)}};
+        case SmallSofa: case LargeSofa: return {{mm(1250),mm(680)},{mm(3600),mm(1200)}};
+        case Armchair: case GardenChair: return {{mm(650),mm(660)},{mm(1200),mm(1200)}};
+        case Chaise: return {{mm(680),mm(1350)},{mm(1250),mm(2400)}};
+        case Nightstand: case EndTable: return {{mm(330),mm(330)},{mm(850),mm(850)}};
+        case Wardrobe: return {{mm(750),mm(370)},{mm(4500),mm(900)}};
+        case Chest: case MediaUnit: return {{mm(750),mm(330)},{mm(3200),mm(800)}};
+        case Bookcase: return {{mm(580),mm(230)},{mm(2600),mm(650)}};
+        case CoffeeTable: return {{mm(760),mm(510)},{mm(2000),mm(1200)}};
+        case WovenRug: return {{mm(410),mm(410)},{mm(6000),mm(6000)}};
+        case ExerciseMat: return {{mm(460),mm(1200)},{mm(1200),mm(2500)}};
+        case Desk: case WritingTable: return {{mm(860),mm(1200)},{mm(2800),mm(2200)}};
+        case DiningPair: return {{mm(680),mm(1450)},{mm(1300),mm(2100)}};
+        case DiningFour: case OutdoorTable: return {{mm(1100),mm(1450)},{mm(2200),mm(2400)}};
+        case DiningSix: return {{mm(1620),mm(1450)},{mm(3000),mm(2400)}};
+        default: return {};
+    }
+}
+
 static Configuration automaticLayout(Kind kind,double w,double d) {
     switch (kind) {
         case Bedroom:
@@ -302,8 +323,17 @@ Placement placement(const Fitting &piece,double w,double d) {
     Rect r=piece.bounds;
     double x=fraction(r.x,w-r.w-2*insideWall);
     double y=fraction(r.y,d-r.h-2*insideWall);
-    return {(unsigned short)round(x*65535),(unsigned short)round(y*65535),
-            piece.article,(unsigned char)piece.turn,piece.colour};
+    Placement result={(unsigned short)round(x*65535),(unsigned short)round(y*65535),
+                      piece.article,(unsigned char)piece.turn,piece.colour};
+    if (piece.article>=SingleFrame) {
+        ItemSize size=itemSize(piece);
+        const Product &p=product(piece.article);
+        if (size.width!=p.width || size.depth!=p.depth) {
+            result.widthMicrons=(unsigned)round(size.width*304800);
+            result.depthMicrons=(unsigned)round(size.depth*304800);
+        }
+    }
+    return result;
 }
 
 Rect placedBounds(const Placement &p,double width,double depth,double w,double d) {
@@ -322,7 +352,7 @@ void individualFittings(Fittings &set,const Decor &decor,double w,double d) {
     set.count=decor.count;
     for (int i=0;i<decor.count;++i) {
         const Placement &p=decor.pieces[i];
-        const Product &size=product(p.article);
+        ItemSize size=p.widthMicrons ? ItemSize{p.widthMicrons/304800.,p.depthMicrons/304800.} : standardSize(p.article);
         double width=p.turn%2 ? size.depth : size.width,depth=p.turn%2 ? size.width : size.depth;
         set.pieces[i]={p.article,placedBounds(p,width,depth,w,d),p.turn,p.colour};
     }
@@ -362,18 +392,18 @@ bool furnitureFits(const Space &room) {
     return true;
 }
 
-Rect productBounds(Article article,int turn,Point center,double w,double d) {
-    const Product &p=product(article);
+static Rect productBounds(ItemSize p,int turn,Point center,double w,double d) {
     double width=turn%2 ? p.depth : p.width,depth=turn%2 ? p.width : p.depth;
     return {limit(center.x-width*.5,insideWall,w-insideWall-width),
             limit(center.y-depth*.5,insideWall,d-insideWall-depth),width,depth};
 }
 
-bool placeFurniture(Fittings &set,int index,Article article,int turn,Point center,double w,double d,bool findSpace,const Rect *avoid) {
+bool placeFurniture(Fittings &set,int index,Article article,int turn,Point center,double w,double d,bool findSpace,const Rect *avoid,ItemSize size) {
     if (index<0 || index>set.count || index>=pieceLimit) return false;
     bool added=index==set.count;
     Fitting old=added ? Fitting{} : set.pieces[index];
-    Rect preferred=productBounds(article,turn,center,w,d);
+    if (!size.width) size=(!added && old.article==article) ? itemSize(old) : standardSize(article);
+    Rect preferred=productBounds(size,turn,center,w,d);
     if (!roomContains(preferred,w,d)) return false;
     Fitting &item=set.pieces[index];
     item={article,preferred,turn,old.colour};

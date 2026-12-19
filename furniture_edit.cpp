@@ -35,9 +35,57 @@ static void noSpace(Article item) {
     notify(text,true);
 }
 
+bool resizeItem(Field field,double length,int step) {
+    Space *room=editingSpace();
+    if (!room || !movableRoom(room->kind)) return false;
+    int index=app.room.item-1;
+    Fittings set=roomFittings(*room);
+    if (index<0 || index>=set.count) return false;
+    const Fitting &piece=set.pieces[index];
+    SizeLimits bounds=sizeLimits(piece.article);
+    if (!bounds.maximum.width) return false;
+    ItemSize original=itemSize(piece);
+    ItemSize size=original;
+    if (field==NoField) size=standardSize(piece.article);
+    else {
+        bool width=field==ItemWidth;
+        double &dimension=width ? size.width : size.depth;
+        double low=width ? bounds.minimum.width : bounds.minimum.depth;
+        double high=width ? bounds.maximum.width : bounds.maximum.depth;
+        if (step) length=limit(dimension+step*(walkPlan().metric ? mm(50) : 2./12),low,high);
+        if (length<low-epsilon || length>high+epsilon) {
+            char message[105];
+            snprintf(message,sizeof(message),"%s must be between %.0f and %.0f mm for this model.",
+                     width ? "Width" : "Depth",low*304.8,high*304.8);
+            notify(message,true);
+            return false;
+        }
+        dimension=limit(round(length*304800)/304800,low,high);
+    }
+    int turn=roomTurn(*room);
+    double w=turn%2 ? room->bounds.h : room->bounds.w,d=turn%2 ? room->bounds.w : room->bounds.h;
+    Point center={midX(piece.bounds),midY(piece.bounds)};
+    if (fabs(size.width-original.width)<epsilon && fabs(size.depth-original.depth)<epsilon) return true;
+    if (!placeFurniture(set,index,piece.article,piece.turn,center,w,d,true,nullptr,size)) {
+        notify("That size will not fit. Move another item or try a smaller size.",true);
+        return false;
+    }
+    Decor next=room->decor;
+    storeFurniture(next,set,w,d);
+    setDecor(*room,next);
+    checkClearance();
+    if (app.room.inside) app.room.inside=positionInRoom(*room);
+    return true;
+}
+
 void editFurniture(Space &s,Action action,int value) {
     if (!movableRoom(s.kind)) return;
     RoomEditor &view=app.room;
+    if (action==ShowItemSize) {view.sizing=!view.sizing;return;}
+    if (action==AdjustItemSize) {
+        resizeItem(value==0 ? NoField : abs(value)==1 ? ItemWidth : ItemDepth,0,value<0 ? -1 : 1);
+        return;
+    }
     if (action==CloseCatalogue) {view.catalogue=false;return;}
     if (action==DeselectFurniture) {view.catalogue=false;view.item=0;return;}
     if (action==SelectCollection && value>=0 && value<collectionCount) {
@@ -78,8 +126,9 @@ void editFurniture(Space &s,Action action,int value) {
             facing=(previous.turn+(action==TurnFurniture))%4;
             if (action==CopyFurniture) center.x+=previous.bounds.w+.23;
         }
-        if (!placeFurniture(pieces,next,article,facing,center,w,d,true) &&
-            (action==TurnFurniture || !placeFurniture(pieces,next,article,(facing+1)%4,center,w,d,true))) {
+        ItemSize size=action==PlaceFurniture ? standardSize(article) : itemSize(pieces.pieces[index]);
+        if (!placeFurniture(pieces,next,article,facing,center,w,d,true,nullptr,size) &&
+            (action==TurnFurniture || !placeFurniture(pieces,next,article,(facing+1)%4,center,w,d,true,nullptr,size))) {
             noSpace(article);return;
         }
         if (action==CopyFurniture) pieces.pieces[next].colour=pieces.pieces[index].colour;
@@ -118,6 +167,7 @@ void pickFixture(Point point) {
     int index=itemAt(*s,set,point);
     if (index<0 || index>=set.count) return;
     Article fixture=set.pieces[index].article;
+    if (app.room.item!=index+1) app.room.sizing=false;
     app.room.item=index+1;
     app.room.proposal=Automatic;
     app.messageUntil=0;
@@ -130,23 +180,48 @@ void pickFixture(Point point) {
                       fixture==SideUnit || fixture==IslandUnit ? SurfaceTab : ArrangementTab;
 }
 
-bool selectFurniture(Point point) {
+bool selectFurniture(Point point,int handle) {
     Space *s=editingSpace();
     if (!s || s->kind==Stairs) return false;
     RoomEditor &view=app.room;
     Fittings set=roomFittings(*s);
-    int selected=itemAt(*s,set,point);
+    int selected=handle ? view.item-1 : itemAt(*s,set,point);
     if (selected<0 || selected>=set.count) return false;
     if (hasFittings(s->kind) && !movableFixture(set.pieces[selected].article)) return false;
     app.messageUntil=0;
-    app.drag=MoveFurniture;app.start=point;
+    app.drag=MoveFurniture;app.start=point;app.handle=handle;
+    if (handle) view.sizing=true;
     app.moved=app.blocked=false;
+    if (view.item!=selected+1) view.sizing=false;
     view.item=selected+1;view.catalogue=false;
     if (view.category==StyleTab) view.category=ArrangementTab;
     view.original=s->decor;
     view.originalTurn=s->turns;
     view.center={midX(set.pieces[selected].bounds),midY(set.pieces[selected].bounds)};
     view.proposal=Automatic;
+    return true;
+}
+
+static bool dragCorner(Fittings &set,int index,Point delta,int turn,double w,double d) {
+    Fitting &piece=set.pieces[index];
+    SizeLimits bounds=sizeLimits(piece.article);
+    if (!bounds.maximum.width) return false;
+    int corner=app.handle-1;
+    Point end=localPoint({0,0,1,1},{double(corner%2),double(corner/2)},turn);
+    bool sideways=piece.turn%2;
+    double step=walkPlan().metric ? mm(10) : 1./48;
+    auto resize=[&](double start,double length,double movement,double low,double high,double span,bool far) {
+        if (fabs(movement)*app.view.scale<1) return length;
+        double room=far ? span-start-insideWall : start+length-insideWall;
+        return limit(round((length+(far ? movement : -movement))/step)*step,low,fmin(room,high));
+    };
+    Rect box=piece.bounds;
+    ItemSize low=bounds.minimum,high=bounds.maximum;
+    double width=resize(box.x,box.w,delta.x,sideways ? low.depth : low.width,sideways ? high.depth : high.width,w,end.x);
+    double depth=resize(box.y,box.h,delta.y,sideways ? low.width : low.depth,sideways ? high.width : high.depth,d,end.y);
+    Rect next={end.x ? box.x : right(box)-width,end.y ? box.y : bottom(box)-depth,width,depth};
+    if (!fitsFurniture(set,index,next,w,d)) return false;
+    piece.bounds=next;
     return true;
 }
 
@@ -172,7 +247,7 @@ void dragFurniture(Point point) {
         if (!app.blocked) s->decor=revised;
         return;
     }
-    app.blocked=!placeFurniture(set,i,piece.article,piece.turn,center,w,d,false);
+    app.blocked=app.handle ? !dragCorner(set,i,local,turn,w,d) : !placeFurniture(set,i,piece.article,piece.turn,center,w,d,false);
     if (app.blocked) return;
     s->turns=turn;
     storeFurniture(s->decor,set,w,d);

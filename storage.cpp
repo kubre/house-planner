@@ -20,7 +20,7 @@ bool savePlan(const char *file, const Plan &plan) {
 
 bool writePlan(FILE *out, const Plan &plan) {
     const Plot &p = plan.plot;
-    fprintf(out,"HousePlanner 15\n%s\n",plan.name);
+    fprintf(out,"HousePlanner 16\n%s\n",plan.name);
     fprintf(out,"%.17g %.17g %.17g %.17g %.17g %.17g %d %.17g %.17g %d\n",
         p.area,p.width,p.front,p.back,p.left,p.right,(int)p.shape,p.cutWidth,p.cutDepth,p.corner);
     fprintf(out,"%d %d %d %d %d\n",plan.metric,plan.floors,plan.nextId,plan.spaces.count,plan.links.count);
@@ -45,7 +45,8 @@ bool writePlan(FILE *out, const Plan &plan) {
             fprintf(out,"%d\n",style.count);
             for (int j=0;j<style.count;++j) {
                 const Placement &item=style.pieces[j];
-                fprintf(out,"%d %d %d %d %d\n",item.article,item.across,item.along,item.turn,item.colour);
+                fprintf(out,"%d %d %d %d %d %u %u\n",item.article,item.across,item.along,item.turn,item.colour,
+                        item.widthMicrons,item.depthMicrons);
             }
         }
         unsigned changed=0;
@@ -67,7 +68,7 @@ bool writePlan(FILE *out, const Plan &plan) {
 bool readPlan(FILE *in, Plan &plan) {
     plan={};
     int version;
-    if (fscanf(in," HousePlanner %d\n",&version)!=1 || version<1 || version>15) return false;
+    if (fscanf(in," HousePlanner %d\n",&version)!=1 || version<1 || version>16) return false;
     if (!fgets(plan.name,sizeof(plan.name),in)) return false;
     plan.name[strcspn(plan.name,"\r\n")]=0;
     Plot p = {};
@@ -187,7 +188,13 @@ bool readPlan(FILE *in, Plan &plan) {
                     if (article!=IslandUnit && ((turn==0 && y) || (turn==1 && x!=65535) ||
                         (turn==2 && y!=65535) || (turn==3 && x))) return false;
                 }
-                s.decor.pieces[j]={(unsigned short)x,(unsigned short)y,(Article)article,(unsigned char)turn,(Palette)colour};
+                Placement &item=s.decor.pieces[j];
+                item={(unsigned short)x,(unsigned short)y,(Article)article,(unsigned char)turn,(Palette)colour};
+                if (version>=16) {
+                    if (fscanf(in,"%u %u",&item.widthMicrons,&item.depthMicrons)!=2) return false;
+                    if ((item.widthMicrons || item.depthMicrons) &&
+                        !sizeLimits(item.article).accepts({item.widthMicrons/304800.,item.depthMicrons/304800.})) return false;
+                }
             }
         }
         if (version>=12) {

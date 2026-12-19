@@ -39,6 +39,16 @@ static void field(Rect r, Field id, const char *title, double value, const char 
     target(r,EditField,id);
 }
 
+void itemLengthField(Rect r,Field id,double value) {
+    if (app.field==id) {
+        field(r,id,nullptr,0,nullptr);
+        return;
+    }
+    char length[36];
+    shortDistance(length,sizeof(length),value,walkPlan().metric);
+    button(r,EditField,id,r.w>107 ? PencilIcon : NoIcon,length,false,false,true,"Set exact size");
+}
+
 static void checkbox(double x, double y, double w, bool checked, const char *title, Action action) {
     fill({x,y-10,20,20},checked ? pine : paper,6);
     border({x,y-10,20,20},checked ? pine : 0xc5d2ca,1.3,6);
@@ -2162,6 +2172,7 @@ static void distanceReadout(int height) {
         double feet;
         const char *name=app.field==SpaceWidth ? (app.insideSizes ? "Inside width" : "Width") :
                          app.field==SpaceDepth ? (app.insideSizes ? "Inside depth" : "Depth") :
+                         app.field==ItemWidth ? "Item width" : app.field==ItemDepth ? "Item depth" :
                          app.field==Width ? "Land width" : app.field==Depth ? "Land depth" : "Setback";
         char sizes[112];
         if (parseLength(app.input,walkPlan().metric,feet)) {

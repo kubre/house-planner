@@ -196,8 +196,7 @@ static void fitnessPlan(Rect r,Article article,const Materials &m) {
     }
 }
 
-void productPlan(Article article,const Materials &m) {
-    const Product &p=product(article);
+void productPlan(Article article,const Materials &m,ItemSize p) {
     double w=p.width,d=p.depth,x=w*.5,y=d*.5;
     Rect r={0,0,w,d};
     switch (article) {
@@ -412,7 +411,7 @@ static void drawFittings(Kind kind, const Decor &decor, double w,double h) {
                 fill(r,slate,.05);
                 for (int n=0;n<4;++n) line(.06,.06+n*.085,r.w-.06,.06+n*.085,linen,.025);
                 break;
-            default: productPlan(item.article,item.colour==paletteCount ? style : materials[item.colour]);break;
+            default: productPlan(item.article,item.colour==paletteCount ? style : materials[item.colour],{r.w,r.h});break;
         }
         cairo_restore(pen);
     }

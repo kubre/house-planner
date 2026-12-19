@@ -56,7 +56,25 @@ struct Product {
 
 const Product &product(Article article);
 const char *articleName(Article article);
-void productPlan(Article article,const Materials &materials);
+struct ItemSize {
+    double width,depth;
+};
+
+inline ItemSize standardSize(Article type) {
+    const Product &p=product(type);
+    return {p.width,p.depth};
+}
+
+struct SizeLimits {
+    ItemSize minimum,maximum;
+    bool accepts(ItemSize size) const {
+        return maximum.width>0 && size.width>=minimum.width-epsilon && size.width<=maximum.width+epsilon &&
+               size.depth>=minimum.depth-epsilon && size.depth<=maximum.depth+epsilon;
+    }
+};
+
+SizeLimits sizeLimits(Article type);
+void productPlan(Article article,const Materials &materials,ItemSize size);
 
 struct Fitting {
     Article article;
@@ -64,6 +82,11 @@ struct Fitting {
     int turn;
     Palette colour=paletteCount;
 };
+
+inline ItemSize itemSize(const Fitting &piece) {
+    Rect r=piece.bounds;
+    return piece.turn%2 ? ItemSize{r.h,r.w} : ItemSize{r.w,r.h};
+}
 
 struct Fittings {
     Fitting pieces[pieceLimit];
@@ -85,8 +108,7 @@ void individualFittings(Fittings &set,const Decor &decor,double w,double d);
 void storeFurniture(Decor &decor,const Fittings &set,double w,double d);
 bool furnitureFits(const Space &room);
 bool fitsFurniture(const Fittings &set,int index,Rect bounds,double width,double depth);
-bool placeFurniture(Fittings &set,int index,Article article,int turn,Point center,double w,double d,bool findSpace,const Rect *avoid=nullptr);
-Rect productBounds(Article article,int turn,Point center,double w,double d);
+bool placeFurniture(Fittings &set,int index,Article article,int turn,Point center,double w,double d,bool findSpace,const Rect *avoid=nullptr,ItemSize size={});
 
 struct Clearance {
     double gap,axis;
