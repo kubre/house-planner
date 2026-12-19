@@ -246,7 +246,7 @@ static bool arrange(Plan &plan, int floor, int alternative, int stairIndex) {
             sections[largest-1]=sections[largest];
             sections[largest]=back;
         }
-        int smallest=movingStairs ? (largest>2 ? 2 : 1) : largest;
+        int smallest=movingStairs && largest>2 ? 2 : largest;
         for (int n=largest;n>=smallest;--n) {
             if (n!=largest) groupRooms(sections,n,count,groups);
             int orders=count<12 ? count : 12;
@@ -278,6 +278,7 @@ static bool arrange(Plan &plan, int floor, int alternative, int stairIndex) {
                             int index=indices[i];
                             const Space &s=plan.spaces[index];
                             if (furnitureWarning(s.kind,trial[index])) {blocked=true;break;}
+                            if (!floor && s.kind==Parking && bottom(trial[index])<bottom(site)-epsilon) {blocked=true;break;}
                             if (s.kind==Passage && adjacent(trial[index],plan.spaces[stairIndex].bounds)) cost-=5;
                             if (s.kind==Passage && !floor && bottom(trial[index])>=bottom(site)-epsilon) cost-=6;
                             if (s.kind==Passage && area(trial[index])>55) cost+=.16*(area(trial[index])-55);
@@ -340,11 +341,26 @@ static bool connectMovedFloors(Plan &plan, const int *stairs) {
     return false;
 }
 
+static bool fitMovedStairs(Plan &plan, const Plan &before, const int *stairs, Rect target) {
+    Plan next=before;
+    for (int floor=0;floor<before.floors;++floor) {
+        int stair=stairs[floor];
+        if (stair<0) continue;
+        Space &s=next.spaces[stair];
+        s.bounds=target;
+        if (fits(next,floor,target,s.id)) continue;
+        if (!arrange(next,floor,0,stair) || !fits(next,floor,target,s.id)) return false;
+    }
+    if (!connectMovedFloors(next,stairs)) return false;
+    next.mode=Manual;
+    plan=next;
+    return true;
+}
+
 bool moveStairs(Plan &plan, const Plan &before, int index, Rect target) {
     if (index<0 || index>=before.count || before.spaces[index].kind!=Stairs) return false;
     const Space &selected=before.spaces[index];
     if (!memcmp(&target,&selected.bounds,sizeof(Rect))) {plan=before;return true;}
-    Plan next=before;
     int stairs[floorLimit];
     for (int &i:stairs) i=-1;
     stairs[selected.floor]=index;
@@ -361,24 +377,16 @@ bool moveStairs(Plan &plan, const Plan &before, int index, Rect target) {
             previous=stairs[level];
         }
     }
-    if (editBounds(next,before,index,target,false) && connectMovedFloors(next,stairs)) {
-        next.mode=Manual;
-        plan=next;
-        return true;
+    if (fitMovedStairs(plan,before,stairs,target)) return true;
+    Rect site=layout(before.plot);
+    if (fabs(midX(site)-midX(target))>epsilon || fabs(midY(site)-midY(target))>epsilon) return false;
+    const Point sizes[]={{6,10},{5.5,8},{10,6},{4.5,12},{3.5,12}};
+    for (Point size:sizes) {
+        if ((size.x==target.w && size.y==target.h) || size.x>site.w || size.y>site.h) continue;
+        Rect candidate=stairPosition(before.plot,{0,0,size.x,size.y},4);
+        if (fitMovedStairs(plan,before,stairs,candidate)) return true;
     }
-    next=before;
-    for (int floor=0;floor<before.floors;++floor) {
-        int stair=stairs[floor];
-        if (stair<0) continue;
-        Space &s=next.spaces[stair];
-        s.bounds=target;
-        if (fits(next,floor,target,s.id)) continue;
-        if (!arrange(next,floor,0,stair) || !fits(next,floor,target,s.id)) return false;
-    }
-    if (!connectMovedFloors(next,stairs)) return false;
-    next.mode=Manual;
-    plan=next;
-    return true;
+    return false;
 }
 
 bool swapSpaces(Plan &plan, int a, int b) {

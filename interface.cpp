@@ -236,8 +236,15 @@ static void roomTile(Rect r, Kind kind, Action action, bool active) {
 
 static double stairPositions(double x, double y, double w, const Plan &plan, const Space &stairs) {
     label("Move stairs",x,y,16,ink,true);
+    bool sample=app.floorSample.action==PositionStairs && app.sampleFits;
+    const Plan &shown=sample ? (app.menu==HouseIdeas ? app.before : proposedHome) : plan;
+    Rect bounds=shown.spaces[findSpace(shown,stairs.id)].bounds;
+    char size[56];
+    snprintf(size,sizeof(size),"%.1f × %.1f %s",bounds.w*unit(plan),bounds.h*unit(plan),lengthUnit());
+    bool resized=bounds.w!=stairs.bounds.w || bounds.h!=stairs.bounds.h;
+    label(size,x+w,y,13,resized ? warning : muted,true,1,w-109);
     y+=24;
-    label("Drag on the plan or pick a position.",x,y,13,muted,false,0,w);
+    label(resized ? "The stair size will change to fit." : "Drag on the plan or pick a position.",x,y,13,resized ? warning : muted,false,0,w);
     y+=18;
     const char *names[]={"Back left","Back","Back right","Left","Centre","Right","Front left","Front","Front right"};
     double col=(w+4)/3;
