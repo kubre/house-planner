@@ -553,7 +553,26 @@ static Plot revisedPlot(const Plan &plan, Action action, int value) {
 
 static void previewHomeChoice();
 
+static bool placeStairs(Plan &result, const Plan &source, int selected, int position) {
+    int i=findSpace(source,selected);
+    if (i<0 || position<0 || position>8 || source.spaces[i].kind!=Stairs) return false;
+    Rect target=stairPosition(source.plot,source.spaces[i].bounds,position);
+    return moveStairs(result,source,i,target);
+}
+
 void previewFloorEdit() {
+    if (!app.model && app.drag==NoDrag && !app.field && !app.confirmation && !app.floorSample.action &&
+        (app.menu==HouseIdeas ? app.ideaSelected : !app.menu && app.selected)) {
+        Target t=hit(app.mouse);
+        if (t.action==PositionStairs) {
+            bool trial=app.menu==HouseIdeas;
+            app.floorSample=t;
+            app.sampleSpace=trial ? app.ideaSelected : app.selected;
+            app.sampleFits=placeStairs(trial ? app.before : proposedHome,trial ? proposedHome : app.plan,app.sampleSpace,t.value);
+            app.dirty=true;
+            return;
+        }
+    }
     if (app.menu==HouseIdeas) {previewHomeChoice();return;}
     if (app.menu || app.model || app.step!=Rooms || app.drag!=NoDrag || app.field || app.confirmation ||
         app.anchored || app.placing!=kindCount || app.linkSource || app.swapSource || app.dividing || app.drawing ||
@@ -1283,6 +1302,23 @@ void execute(Action action, int value) {
     app.dirty = true;
     app.messageUntil = 0;
     if (app.field && !finishField()) return;
+    if (action==PositionStairs) {
+        bool trial=app.menu==HouseIdeas;
+        Plan &current=trial ? proposedHome : app.plan;
+        Plan &next=trial ? app.before : proposedHome;
+        int id=trial ? app.ideaSelected : app.selected;
+        if (!sampled && !placeStairs(next,current,id,value)) {
+            notify("No clear route here. Try another position.",true);
+            return;
+        }
+        if (!memcmp(&next,&current,sizeof(Plan))) return;
+        Plan before=current;
+        current=next;
+        if (trial) saveTrialEdit(before);
+        else commit(before);
+        notify("Stairs moved on all linked floors.");
+        return;
+    }
     if (action==PreviewExterior) {
         suggest(HouseIdeas,0);
         if (app.ideaValid) {
@@ -1839,6 +1875,7 @@ void press(Point p, int button) {
         if (!app.ideaSelected) return;
         app.before=proposedHome;
         app.dropTarget=0;
+        app.ghost={};
         app.handle=app.wall.edge;
         app.drag=app.wall.first ? Resize : Move;
         return;
@@ -1884,7 +1921,7 @@ void press(Point p, int button) {
     if (id) {
         bool linking=app.linkSource || app.swapSource;
         execute(PickSpace,id);
-        if (!linking) app.drag=Move;
+        if (!linking) {app.drag=Move;app.ghost={};}
     } else {
         app.selected=0;app.replacing=false;app.scroll=0;app.linkSource=app.swapSource=0;
         app.anchor=world(p,app.view);
@@ -2035,6 +2072,17 @@ void move(Point p) {
         if (app.handle&8) r.h=fmax(1,snap(r.h+dy));
     }
     snapToWalls(r,selected,app.drag==Resize ? app.handle : 0);
+    if (app.drag==Move && app.before.spaces[index].kind==Stairs) {
+        Rect middle=stairPosition(app.before.plot,r,4);
+        double distance=fmax(.31,12/app.initialView.scale);
+        if (fabs(middle.x-r.x)<distance) r.x=middle.x;
+        if (fabs(middle.y-r.y)<distance) r.y=middle.y;
+        if (!memcmp(&app.ghost,&r,sizeof(r))) return;
+        app.ghost=r;
+        app.blocked=!moveStairs(plan,app.before,index,r);
+        if (app.blocked) plan=app.before;
+        return;
+    }
     app.ghost=r;
     app.blocked=!editBounds(plan,app.before,index,r,app.drag==Resize && (preview || app.sharedWalls));
     if (app.blocked && !preview && app.drag==Resize && app.sharedWalls && !app.wall.first)
@@ -2124,7 +2172,11 @@ void release(Point p) {
             if (app.blocked) notify("Stopped at the last distance that fits.",true);
         } else if (app.drag==Move && !app.moved) execute(ChangeKind);
         else if (app.drag==Move && app.dropTarget) execute(PickSpace,app.dropTarget);
-        else if (app.drag==Move && app.blocked) notify("Move it to an open spot or onto another room to swap.",true);
+        else if (app.drag==Move && app.blocked) {
+            int i=findSpace(proposedHome,app.ideaSelected);
+            notify(i>=0 && proposedHome.spaces[i].kind==Stairs ? "Try another position in Move stairs." :
+                   "Move it to an open spot or onto another room to swap.",true);
+        }
         else if (app.drag==Move) {
             int index=findSpace(proposedHome,app.ideaSelected);
             if (index>=0 && memcmp(&proposedHome.spaces[index].bounds,&app.before.spaces[index].bounds,sizeof(Rect))) {

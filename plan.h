@@ -159,6 +159,8 @@ void inspectPlan(const Plan &plan, PlanReview &review);
 bool matchingStairs(const Space &a, const Space &b);
 bool replaceLayout(Plan &plan, int floor, int idea);
 bool arrangeFloor(Plan &plan, int floor, int alternative);
+bool moveStairs(Plan &plan, const Plan &before, int index, Rect target);
+Rect stairPosition(Plot plot, Rect stairs, int position);
 bool swapSpaces(Plan &plan, int a, int b);
 void connectNearest(Plan &plan, int id);
 

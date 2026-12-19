@@ -206,7 +206,8 @@ static bool arrangeShallowFloor(Plan &plan, int floor, int alternative) {
     return true;
 }
 
-bool arrangeFloor(Plan &plan, int floor, int alternative) {
+static bool arrange(Plan &plan, int floor, int alternative, int stairIndex) {
+    bool movingStairs=stairIndex>=0;
     if (arrangeShallowFloor(plan,floor,alternative)) {
         updateConnections(plan);
         orientFurniture(plan,floor);
@@ -235,45 +236,68 @@ bool arrangeFloor(Plan &plan, int floor, int alternative) {
     double score=1e8;
     for (int orientation=0;orientation<=(fixed ? 1 : 0);++orientation) {
         Rect sections[sectionLimit];
-        int n=sectionsAroundStairs(plan,floor,orientation!=0,sections);
-        if (!n) continue;
-        int available=n;
+        int available=sectionsAroundStairs(plan,floor,orientation!=0,sections);
+        if (!available) continue;
         int groups[spaceLimit];
-        n=groupRooms(sections,n,count,groups);
-        int orders=count<12 ? count : 12;
-        for (int shift=0;shift<orders*2;++shift) {
-            int order[spaceLimit];
-            const int *sequence=shift<orders ? indices : bySize;
-            for (int i=0;i<count;++i) order[i]=sequence[(i+shift%orders+alternative)%count];
-            int variants=count<3 ? 8 : 32;
-            for (int k=0;k<variants;++k) {
-                int variant=(k+alternative)%variants;
-                Rect trial[spaceLimit];
-                int first=0;
-                for (int i=0;i<n;++i) {
-                    divide(plan,sections[i],order+first,groups[i],variant,trial);
-                    first+=groups[i];
+        int largest=groupRooms(sections,available,count,groups);
+        if (movingStairs && !floor && available>largest && bottom(sections[largest])>bottom(sections[largest-1]) &&
+            fabs(area(sections[largest])-area(sections[largest-1]))<epsilon) {
+            Rect back=sections[largest-1];
+            sections[largest-1]=sections[largest];
+            sections[largest]=back;
+        }
+        int smallest=movingStairs ? (largest>2 ? 2 : 1) : largest;
+        for (int n=largest;n>=smallest;--n) {
+            if (n!=largest) groupRooms(sections,n,count,groups);
+            int orders=count<12 ? count : 12;
+            for (int shift=0;shift<orders*2;++shift) {
+                int order[spaceLimit];
+                const int *sequence=shift<orders ? indices : bySize;
+                for (int i=0;i<count;++i) order[i]=sequence[(i+shift%orders+alternative)%count];
+                int variants=count<3 ? 8 : 32;
+                for (int k=0;k<variants;++k) {
+                    int variant=(k+alternative)%variants;
+                    Rect trial[spaceLimit];
+                    int first=0;
+                    for (int i=0;i<n;++i) {
+                        divide(plan,sections[i],order+first,groups[i],variant,trial);
+                        first+=groups[i];
+                    }
+                    double cost=0,difference=0;
+                    for (int i=0;i<count;++i) {
+                        int index=indices[i];
+                        const Space &s=plan.spaces[index];
+                        Rect r=trial[index];
+                        cost+=penalty(s.kind,r,site);
+                        difference+=fabs(r.x-s.bounds.x)+fabs(r.y-s.bounds.y)+fabs(r.w-s.bounds.w)+fabs(r.h-s.bounds.h);
+                    }
+                    if ((!movingStairs && difference<epsilon) || cost>=1e8) continue;
+                    if (movingStairs) {
+                        bool blocked=false;
+                        for (int i=0;i<count;++i) {
+                            int index=indices[i];
+                            const Space &s=plan.spaces[index];
+                            if (furnitureWarning(s.kind,trial[index])) {blocked=true;break;}
+                            if (s.kind==Passage && adjacent(trial[index],plan.spaces[stairIndex].bounds)) cost-=5;
+                            if (s.kind==Passage && !floor && bottom(trial[index])>=bottom(site)-epsilon) cost-=6;
+                            if (s.kind==Passage && area(trial[index])>55) cost+=.16*(area(trial[index])-55);
+                        }
+                        if (blocked) continue;
+                        cost+=.1*difference/(site.w+site.h);
+                        for (int i=n;i<available;++i) cost+=25*area(sections[i])/area(site);
+                    }
+                    cost+=accessCost(plan,floor,trial,indices,count);
+                    if (cost>=score) continue;
+                    for (int i=0;i<count;++i) best[indices[i]]=trial[indices[i]];
+                    passage={};
+                    if (!movingStairs && count>=2 && available==n+1 && plan.count<spaceLimit) {
+                        Rect gap=sections[n];
+                        int neighbors=0;
+                        for (int i=0;i<count;++i) if (adjacent(gap,trial[indices[i]])) ++neighbors;
+                        if (neighbors>=2 && fmin(gap.w,gap.h)<=7) passage=gap;
+                    }
+                    score=cost;
                 }
-                double cost=0,difference=0;
-                for (int i=0;i<count;++i) {
-                    int index=indices[i];
-                    const Space &s=plan.spaces[index];
-                    Rect r=trial[index];
-                    cost+=penalty(s.kind,r,site);
-                    difference+=fabs(r.x-s.bounds.x)+fabs(r.y-s.bounds.y)+fabs(r.w-s.bounds.w)+fabs(r.h-s.bounds.h);
-                }
-                if (difference<epsilon || cost>=1e8) continue;
-                cost+=accessCost(plan,floor,trial,indices,count);
-                if (cost>=score) continue;
-                for (int i=0;i<count;++i) best[indices[i]]=trial[indices[i]];
-                passage={};
-                if (count>=2 && available==n+1 && plan.count<spaceLimit) {
-                    Rect gap=sections[n];
-                    int neighbors=0;
-                    for (int i=0;i<count;++i) if (adjacent(gap,trial[indices[i]])) ++neighbors;
-                    if (neighbors>=2 && fmin(gap.w,gap.h)<=7) passage=gap;
-                }
-                score=cost;
             }
         }
     }
@@ -283,6 +307,77 @@ bool arrangeFloor(Plan &plan, int floor, int alternative) {
     updateConnections(plan);
     connectFloor(plan,floor);
     orientFurniture(plan,floor);
+    return true;
+}
+
+bool arrangeFloor(Plan &plan, int floor, int alternative) {
+    return arrange(plan,floor,alternative,-1);
+}
+
+Rect stairPosition(Plot plot, Rect stairs, int position) {
+    Rect site=layout(plot);
+    return {site.x+(site.w-stairs.w)*(position%3)*.5,site.y+(site.h-stairs.h)*(position/3)*.5,
+            stairs.w,stairs.h};
+}
+
+static bool connectMovedFloors(Plan &plan, const int *stairs) {
+    updateConnections(plan);
+    for (int i=0;i<plan.linkCount;++i) {
+        Link link=plan.links[i];
+        if (link.automatic) continue;
+        const Space &a=plan.spaces[findSpace(plan,link.a)],&b=plan.spaces[findSpace(plan,link.b)];
+        if (a.floor==b.floor && stairs[a.floor]>=0 && !opening(a,b).width) return false;
+    }
+    for (int i=0;i<plan.floors;++i) if (stairs[i]>=0) connectNearest(plan,plan.spaces[stairs[i]].id);
+    for (int i=0;i<plan.count;++i) {
+        PlanReview report;
+        inspectPlan(plan,report);
+        if (!report.count) return true;
+        const Concern &issue=report.concerns[0];
+        if (issue.problem!=NoDoor || issue.neighbor<0 || stairs[issue.floor]<0) return false;
+        if (!toggleLink(plan,plan.spaces[issue.index].id,plan.spaces[issue.neighbor].id,true)) return false;
+    }
+    return false;
+}
+
+bool moveStairs(Plan &plan, const Plan &before, int index, Rect target) {
+    if (index<0 || index>=before.count || before.spaces[index].kind!=Stairs) return false;
+    const Space &selected=before.spaces[index];
+    if (!memcmp(&target,&selected.bounds,sizeof(Rect))) {plan=before;return true;}
+    Plan next=before;
+    int stairs[floorLimit];
+    for (int &i:stairs) i=-1;
+    stairs[selected.floor]=index;
+    for (int direction=-1;direction<=1;direction+=2) {
+        int previous=index;
+        for (int level=selected.floor+direction;level>=0 && level<before.floors;level+=direction) {
+            for (int j=0;j<before.count;++j) {
+                const Space &s=before.spaces[j];
+                if (s.floor!=level || !matchingStairs(before.spaces[previous],s) || !linked(before,before.spaces[previous].id,s.id)) continue;
+                stairs[level]=j;
+                break;
+            }
+            if (stairs[level]<0) break;
+            previous=stairs[level];
+        }
+    }
+    if (editBounds(next,before,index,target,false) && connectMovedFloors(next,stairs)) {
+        next.mode=Manual;
+        plan=next;
+        return true;
+    }
+    next=before;
+    for (int floor=0;floor<before.floors;++floor) {
+        int stair=stairs[floor];
+        if (stair<0) continue;
+        Space &s=next.spaces[stair];
+        s.bounds=target;
+        if (fits(next,floor,target,s.id)) continue;
+        if (!arrange(next,floor,0,stair) || !fits(next,floor,target,s.id)) return false;
+    }
+    if (!connectMovedFloors(next,stairs)) return false;
+    next.mode=Manual;
+    plan=next;
     return true;
 }
 

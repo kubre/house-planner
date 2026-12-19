@@ -234,6 +234,34 @@ static void roomTile(Rect r, Kind kind, Action action, bool active) {
     target(r,action,kind);
 }
 
+static double stairPositions(double x, double y, double w, const Plan &plan, const Space &stairs) {
+    label("Move stairs",x,y,16,ink,true);
+    y+=24;
+    label("Drag on the plan or pick a position.",x,y,13,muted,false,0,w);
+    y+=18;
+    const char *names[]={"Back left","Back","Back right","Left","Centre","Right","Front left","Front","Front right"};
+    double col=(w+4)/3;
+    for (int i=0;i<9;++i) {
+        Rect cell={x+(i%3)*col,y+(i/3)*48,col-4,44};
+        Rect r=stairPosition(plan.plot,stairs.bounds,i);
+        bool selected=fabs(r.x-stairs.bounds.x)<epsilon && fabs(r.y-stairs.bounds.y)<epsilon;
+        bool over=contains(cell,app.mouse);
+        Color c=selected ? paper : over || i==4 ? pine : ink;
+        fill(cell,selected ? pine : over || i==4 ? mint : paper,4);
+        border(cell,over || selected || i==4 ? pine : edge,over ? 1.8 : 1,4);
+        Rect outline={midX(cell)-10,cell.y+6,20,14};
+        border(outline,c,1);
+        fill({outline.x+(i%3)*7,outline.y+(i/3)*4.5,6,5},c);
+        label(names[i],midX(cell),cell.y+32,12,c,true,.5,cell.w-6);
+        target(cell,PositionStairs,i);
+    }
+    y+=155;
+    line(x,y,x+w,y,muted,1.5);
+    fill({x+w*.5-34,y-9,68,18},paper);
+    label("ROAD",x+w*.5,y,11,muted,true,.5);
+    return y+31;
+}
+
 static double spacePanel(double x, double y, double w) {
     int index=findSpace(app.plan,app.selected);
     double half=(w-12)/2;
@@ -251,6 +279,7 @@ static double spacePanel(double x, double y, double w) {
         else if (const char *problem=furnitureWarning(s.kind,s.bounds)) label(problem,x,y+49,14,warning,true,0,w);
         else label(description,x,y+49,14,muted);
         y+=87;
+        if (s.kind==Stairs) y=stairPositions(x,y,w,app.plan,s);
         label("Size",x,y,16,ink,true);
         y+=20;
         button({x,y,half,42},ChangeSize,-1,MinusIcon,"Smaller",false,false,true);
@@ -1062,10 +1091,12 @@ static void trialControls(double width, double height) {
     if (s.kind!=Stairs) button({a+180,y+6,65,38},Swap,0,NoIcon,"Swap",app.ideaSwap,false,true);
     button({a+247,y+6,35,38},CloseSelection,0,CloseIcon,nullptr);
     bool alert=app.messageUntil>now();
-    bool preview=app.floorSample.action==ChangeSize;
+    bool position=app.floorSample.action==PositionStairs;
+    bool preview=app.floorSample.action==ChangeSize || position;
     if (app.ideaSwap || alert || preview) {
         char size[160];
-        const char *message=preview ? sizePreview(size,sizeof(size)) : alert ? app.message : "Click another room to swap.";
+        const char *message=position ? (app.sampleFits ? "Click to move stairs on linked floors." : "No clear route here. Try another position.") :
+                            preview ? sizePreview(size,sizeof(size)) : alert ? app.message : "Click another room to swap.";
         double w=fmin(app.view.canvas.w-30,textWidth(message,13,true)+28);
         bool problem=preview ? !app.sampleFits : alert && app.error;
         fill({midX(app.view.canvas)-w*.5,y-48,w,35},problem ? warning : alert || preview ? pine : ink,9);
@@ -1237,6 +1268,17 @@ static void houseIdeas(double width, double height, double panel, double left) {
     Rect side={20,94,panel,height-116};
     if (app.trialLand) trialLandPanel(side);
     else if (changing) trialRoomPanel(side,app.addingRoom ? nullptr : &proposedHome.spaces[selected]);
+    else if (!app.model && selected>=0 && proposedHome.spaces[selected].kind==Stairs && !app.wall.first) {
+        card(side,12);
+        double x=side.x+18,y=side.y+30,w=side.w-36;
+        const Space &stairs=proposedHome.spaces[selected];
+        label(spaceName(stairs),x,y,20,ink,true,0,w-40);
+        button({x+w-30,y-15,30,30},CloseSelection,0,CloseIcon,nullptr);
+        y=stairPositions(x,y+50,w,proposedHome,stairs);
+        label("Linked stairs move together.",x,y,14,ink,true,0,w);
+        label("Other rooms may change size or move.",x,y+22,13,muted,false,0,w);
+        button({x,bottom(side)-56,w,38},CloseSelection,0,CheckIcon,"Done",false,true);
+    }
     else ideaControls(side);
     double center=midX(app.view.canvas);
     if (!app.ideaValid) {changeSuggestions();return;}
@@ -1702,6 +1744,7 @@ void render(int width, int height) {
     if (app.floorSample.action) {
         Action action=app.floorSample.action;
         if (action==ChangeSize) message=sizePreview(instruction,sizeof(instruction));
+        else if (action==PositionStairs) message=app.sampleFits ? "Click to move stairs on linked floors." : "No clear route here. Try another position.";
         else if (!app.sampleFits) message="No space for this layout. Try another floor.";
         else if (app.sampleAddsStairs) message="Preview   ·   Stairs will connect to the floor below.";
         else if (action==FurnishFloor) message="Preview   ·   Click to choose this floor layout.";
