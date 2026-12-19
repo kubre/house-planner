@@ -223,6 +223,32 @@ bool showWallFixtures() {
     return scene.perspective || scene.cosine*scene.u-scene.sine*scene.v>.03;
 }
 
+void rod(double x,double y,double z,double endX,double endY,double endZ,double radius,Color material) {
+    double dx=endX-x,dy=endY-y,dz=endZ-z,span=hypot(dx,dy);
+    if (span<epsilon) {
+        cylinder(x,y,fmin(z,endZ),radius,fabs(dz),material);
+        return;
+    }
+    double length=hypot(span,dz);
+    double u=dx/span,v=dy/span,tilt=dz/length,rise=span/length;
+    Vertex a[8],b[8];
+    for (int i=0;i<8;++i) {
+        double ca=cos(i*pi*.25),sa=sin(i*pi*.25);
+        double px=radius*(v*ca+u*tilt*sa),py=radius*(-u*ca+v*tilt*sa),pz=-radius*rise*sa;
+        a[i]=projected(x+px,y+py,z+pz);
+        b[i]=projected(endX+px,endY+py,endZ+pz);
+    }
+    for (int i=0;i<8;++i) {
+        double c=cos((i+.5)*pi*.25),s=sin((i+.5)*pi*.25);
+        int j=(i+1)%8;
+        face(a[i],a[j],b[j],b[i],shade(material,illumination(v*c+u*tilt*s,-u*c+v*tilt*s,-rise*s)));
+    }
+    for (int i=1;i<7;++i) {
+        triangle(a[0],a[i],a[i+1],shade(material,illumination(-dx/length,-dy/length,-tilt)));
+        triangle(b[0],b[i],b[i+1],shade(material,illumination(dx/length,dy/length,tilt)));
+    }
+}
+
 void ovalRim(double x,double y,double z,double rx,double ry,double width,double height,Color material) {
     Vertex outer=projected(x+rx,y,z),inner=projected(x+rx-width,y,z);
     Vertex outerTop=projected(x+rx,y,z+height),innerTop=projected(x+rx-width,y,z+height);
@@ -341,7 +367,10 @@ static void floorSurface(const Space &s, double z, bool upper) {
     block(0,0,upper ? -.55 : .025,r.w,r.h,upper ? .55 : .165,0xe8e4d5);
     double top=upper ? 0 : .19;
     surface(0,0,top+.015,r.w,r.h,floor);
-    if (s.kind==Garden) return;
+    if (s.kind==Garden && s.decor.floor==StandardFloor) {
+        for (double y=0;y<r.h;y+=3.8) surface(0,y,top+.018,r.w,fmin(1.9,r.h-y),0xa5c786);
+        return;
+    }
     bool tile=tiledFloor(s.kind,s.decor.floor);
     double step=tile ? (s.kind==Parking ? 3.25 : mm(600)) : .75;
     if (step*scene.scale<3) return;

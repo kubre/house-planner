@@ -33,7 +33,7 @@ inline double area(Rect r) { return r.w * r.h; }
 
 enum Kind {
     Garden, Parking, Hall, Stairs, Bedroom, Kitchen, Bath, Dining,
-    Office, Balcony, Utility, Passage, Custom, Terrace, kindCount
+    Office, Balcony, Utility, Passage, Custom, Terrace, Gym, kindCount
 };
 
 inline bool deck(Kind kind) { return kind==Balcony || kind==Terrace; }
@@ -64,7 +64,16 @@ struct Plot {
 
 enum Configuration : unsigned char {
     Automatic, OneWall, CornerKitchen, Parallel, Island, ThreeWalls,
-    Shower, BathTub, WetRoom, ToiletOnly, configurationCount
+    Shower, BathTub, WetRoom, ToiletOnly,
+    SingleBed, TwinBeds, DoubleBed, QueenBed, KingBed,
+    Loveseat, ThreeSeat, Sectional, Conversation, Cinema,
+    Breakfast, FamilyTable, LargeTable, RoundTable,
+    StudyDesk, DoubleDesk, ReadingRoom, MusicStudio,
+    WeightRoom, CardioRoom, YogaRoom, MixedGym,
+    Lawn, Orchard, FlowerGarden, VegetableGarden, GardenPatio,
+    Planters, Bistro, SunDeck, RoofGarden, OutdoorDining,
+    OneCar, TwoCars, CarAndBike, Laundry, WashAndDry, Storage,
+    Unfurnished, configurationCount
 };
 enum Toilet : unsigned char { FloorMounted, WallHung, SquatPan, Washlet, toiletCount };
 enum Palette : unsigned char { Natural, Sage, Indigo, Terracotta, Walnut, Graphite, paletteCount };

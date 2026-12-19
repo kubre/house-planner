@@ -1,6 +1,7 @@
 #pragma once
 
 #include "drawing.h"
+#include "fittings.h"
 
 void block(double x, double y, double z, double w, double d, double h, Color material, double radius=0);
 void ellipsoid(double x, double y, double z, double rx, double ry, double rz, Color material, int sides=10);
@@ -11,6 +12,9 @@ void shadow(double x, double y, double z, double w, double d, double strength=.1
 void treeShadow(double x, double y, double radius);
 void furnishModel(const Space &room, double height);
 void modelTree(double x, double y, double radius, int variant);
+void modelPlant(double x,double y,double z,double size);
+void furnishingModel(Article article,const Materials &style);
+void rod(double x,double y,double z,double endX,double endY,double endZ,double radius,Color material);
 constexpr double storeyHeight=10;
 constexpr double personHeight=68./12;
 constexpr double eyeHeight=personHeight-4.5/12;

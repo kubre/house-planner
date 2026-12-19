@@ -1,0 +1,274 @@
+#include "fittings.h"
+
+static constexpr Product catalogue[]={
+    {"Single bed",mm(980),mm(2070),Sleeping},
+    {"Double bed",mm(1420),mm(2070),Sleeping},
+    {"Queen bed",mm(1600),mm(2100),Sleeping},
+    {"King bed",mm(1900),mm(2100),Sleeping},
+    {"Bedside table",mm(450),mm(430),Sleeping},
+    {"Wardrobe",mm(1800),mm(600),Sleeping},
+    {"Dresser",mm(1150),mm(475),Sleeping},
+    {"Two-seat sofa",mm(1610),mm(860),Seating},
+    {"Three-seat sofa",mm(2170),mm(910),Seating},
+    {"Armchair",mm(845),mm(845),Seating},
+    {"Chaise",mm(850),mm(1710),Seating},
+    {"Coffee table",mm(1040),mm(590),Seating},
+    {"Side table",mm(495),mm(495),Seating},
+    {"TV cabinet",mm(1660),mm(420),Accents},
+    {"Wool rug",mm(2000),mm(1730),Accents},
+    {"Table for two",mm(830),mm(1570),DiningRoom},
+    {"Table for four",mm(1460),mm(1680),DiningRoom},
+    {"Table for six",mm(1960),mm(1800),DiningRoom},
+    {"Round table",mm(1860),mm(1860),DiningRoom},
+    {"Desk",mm(1390),mm(1460),Work},
+    {"Writing desk",mm(1100),mm(1310),Work},
+    {"Bookcase",mm(970),mm(330),Work},
+    {"Piano",mm(1460),mm(1250),Work},
+    {"Floor lamp",mm(425),mm(425),Accents},
+    {"Plant",mm(430),mm(430),Plants},
+    {"Palm",mm(760),mm(760),Plants},
+    {"Weight bench",mm(1420),mm(1620),Fitness},
+    {"Dumbbell rack",mm(1380),mm(520),Fitness},
+    {"Treadmill",mm(860),mm(1910),Fitness},
+    {"Exercise bike",mm(615),mm(1210),Fitness},
+    {"Yoga mat",mm(650),mm(1830),Fitness},
+    {"Shade tree",mm(1790),mm(1790),Plants},
+    {"Citrus tree",mm(1240),mm(1240),Plants},
+    {"Flower bed",mm(1430),mm(490),Plants},
+    {"Herb garden",mm(1660),mm(625),Plants},
+    {"Bench",mm(1460),mm(560),Patio},
+    {"Deck chair",mm(740),mm(780),Patio},
+    {"Sun lounger",mm(750),mm(1950),Patio},
+    {"Patio set",mm(1700),mm(1810),Patio},
+    {"Fire bowl",mm(790),mm(790),Patio},
+    {"Fountain",mm(1250),mm(1250),Patio},
+    {"Washer",mm(610),mm(660),Appliances},
+    {"Dryer",mm(610),mm(640),Appliances},
+    {"Hatchback",mm(1830),mm(4020),Vehicles},
+    {"Motorbike",mm(805),mm(2080),Vehicles}
+};
+static_assert(sizeof(catalogue)/sizeof(*catalogue)==articleCount-SingleFrame);
+
+const Product &product(Article article) {
+    return catalogue[article-SingleFrame];
+}
+
+static Configuration automaticLayout(Kind kind,double w,double d) {
+    switch (kind) {
+        case Bedroom: return w>=11 && d>=11 ? KingBed : w>=9 && d>=9.5 ? QueenBed : DoubleBed;
+        case Hall: return w>=12.5 && d>=12.5 ? Sectional : w>=10 && d>=11 ? ThreeSeat : Loveseat;
+        case Dining: return w>=9 && d>=8 ? LargeTable : w>=7 && d>=7 ? FamilyTable : Breakfast;
+        case Office: return StudyDesk;
+        case Gym: return w>=12 && d>=13 ? MixedGym : w>=8 && d>=11 ? CardioRoom : YogaRoom;
+        case Balcony: case Terrace: return Planters;
+        case Garden: return Orchard;
+        case Parking: return w>=18 ? TwoCars : OneCar;
+        case Utility: return w>=5 ? WashAndDry : Laundry;
+        default: return Unfurnished;
+    }
+}
+
+struct Arrangement {
+    Fittings &set;
+    double w,d;
+
+    bool place(Article item,double x,double y,int turn=0) {
+        const Product &p=product(item);
+        double width=turn%2 ? p.depth : p.width,depth=turn%2 ? p.width : p.depth;
+        Rect r={x-width*.5,y-depth*.5,width,depth};
+        if (r.x<insideWall-epsilon || r.y<insideWall-epsilon || right(r)>w-insideWall+epsilon ||
+            bottom(r)>d-insideWall+epsilon || set.count>=(int)(sizeof(set.pieces)/sizeof(*set.pieces))) return false;
+        for (int i=0;i<set.count;++i) {
+            const Fitting &other=set.pieces[i];
+            if (item!=WovenRug && other.article!=WovenRug && overlaps(r,other.bounds)) return false;
+        }
+        set.pieces[set.count++]={item,r,turn};
+        return true;
+    }
+
+    void bedroom(Configuration layout) {
+        bool twin=layout==TwinBeds;
+        Article bed=layout==KingBed ? KingFrame : layout==QueenBed ? QueenFrame :
+                    layout==DoubleBed ? DoubleFrame : SingleFrame;
+        double length=product(bed).depth,span=product(bed).width;
+        double y=insideWall+length*.5;
+        if (twin) {
+            place(bed,.52+span*.5,y);
+            place(bed,w-.52-span*.5,y);
+            place(Nightstand,w*.5,1.05);
+        } else {
+            double x=layout==SingleBed ? insideWall+span*.5 : w*.5;
+            place(bed,x,y);
+            place(Nightstand,x+span*.5+.92,1.04);
+            place(Nightstand,x-span*.5-.92,1.04);
+        }
+        if (d>=12.2) place(Wardrobe,w*.5,d-1.16,2);
+        else if (w>12.8) place(Wardrobe,w-1.16,d*.48,1);
+        if (w>=9 && d>=11) place(LargePlant,1.52,d-1.52);
+        if (w>=13.5 && d>=13) place(Armchair,w-1.63,d-1.63,2);
+    }
+
+    void lounge(Configuration layout) {
+        double cx=w*.5;
+        if (layout==Sectional) cx+=.84;
+        double y=layout==Cinema ? d-4.15 : layout==Conversation ? 2.03 : fmin(3.15,d*.19);
+        place(WovenRug,cx,layout==Cinema ? d*.46 : y+2.65);
+        if (layout==Cinema) {
+            place(LargeSofa,cx,y,2);
+            place(Armchair,cx-2.11,d*.42,2);
+            place(Armchair,cx+2.11,d*.42,2);
+            place(MediaUnit,cx,.88);
+            place(Bookcase,w-1.88,.77);
+        } else {
+            Article sofa=layout==Loveseat ? SmallSofa : LargeSofa;
+            place(sofa,cx,y);
+            if (layout==Sectional) place(Chaise,cx-product(sofa).width*.5-1.43,y+1.35);
+            place(CoffeeTable,cx,y+3.93);
+            if (layout==Conversation) {
+                place(Armchair,cx-1.89,y+8.04,2);
+                place(Armchair,cx+1.89,y+8.04,2);
+                place(EndTable,cx,y+8.08,2);
+            } else place(MediaUnit,cx,d-.91,2);
+            place(EndTable,cx+product(sofa).width*.5+1,y);
+        }
+        place(FloorLamp,w-.95,1.05);
+        place(LargePlant,1.55,d-1.55);
+        if (d>15) place(Armchair,w-1.75,d*.56,1);
+    }
+
+    void study(Configuration layout) {
+        if (layout==ReadingRoom) {
+            place(Bookcase,w*.5,.76);
+            place(Bookcase,.76,d*.46,3);
+            place(Armchair,w*.58,d*.65,2);
+            place(FloorLamp,w-.92,d-.92);
+            place(EndTable,1.36,d-1.2);
+        } else if (layout==DoubleDesk) {
+            place(Desk,w*.25,2.65);
+            place(Desk,w*.75,2.65);
+        } else {
+            place(layout==MusicStudio ? Piano : Desk,w*.5,2.64);
+            if (w>=8) place(Bookcase,w-.74,d*.35,1);
+            if (d>=10.5) place(Armchair,w-1.74,d-1.73,2);
+        }
+        place(Houseplant,1,d-1.05);
+    }
+
+    void gym(Configuration layout) {
+        if (layout==MixedGym) {
+            place(Treadmill,1.87,3.7);
+            place(ExerciseBike,5.3,2.61);
+            place(DumbbellRack,w-2.66,1.2);
+            place(WeightBench,w-3.18,d*.59);
+            place(ExerciseMat,4.86,d-3.57);
+            place(FloorLamp,w-.97,d-1);
+        } else if (layout==WeightRoom) {
+            place(DumbbellRack,w*.5,1.12);
+            place(WeightBench,w*.5,d*.5+1.21);
+        } else if (layout==CardioRoom) {
+            place(Treadmill,w*.28,3.5);
+            place(ExerciseBike,w*.73,2.6);
+            place(DumbbellRack,w*.5,d-1.07,2);
+        } else {
+            place(ExerciseMat,w*.5,d*.5);
+            if (w>9) {
+                place(ExerciseMat,w*.5-3.1,d*.5);
+                place(ExerciseMat,w*.5+3.1,d*.5);
+            }
+            place(Houseplant,1.04,1.18);
+            place(Houseplant,w-1.04,1.18);
+            if (d>11) place(GardenBench,w*.5,d-1.25,2);
+        }
+    }
+
+    void garden(Configuration layout) {
+        if (layout==Lawn) return;
+        if (layout==VegetableGarden) {
+            for (int i=0;i<3 && i*6.4+5.85<=d;++i) {
+                place(Herbs,1.29,3.01+i*6.4,3);
+                place(Herbs,w-1.29,3.01+i*6.4,1);
+            }
+            place(GardenBench,w*.5,d-1.21,2);
+        } else if (layout==FlowerGarden) {
+            place(Flowers,w*.5,1.05);
+            place(Flowers,1.03,d*.5,3);
+            place(Flowers,w-1.03,d*.5,1);
+            place(GardenBench,w*.5,d-1.23,2);
+            if (w>=9 && d>=9) place(WaterBowl,w*.5,d*.5);
+        } else if (layout==GardenPatio) {
+            place(OutdoorTable,w*.54,d*.57);
+            place(Flowers,w*.5,1.04);
+            place(FruitTree,2.24,2.46);
+            place(GardenBench,w-1.23,d*.52,1);
+            place(Houseplant,w-1.12,d-1.13);
+        } else {
+            if (w<10.6 || !place(ShadeTree,3.18,3.18)) place(FruitTree,2.25,2.25);
+            place(FruitTree,w-2.38,2.41);
+            if (!place(ShadeTree,3.16,d-3.16)) place(FruitTree,2.3,d-2.3);
+            if (d>=11) place(GardenBench,w-1.21,d*.61,1);
+            if (d>=17) place(Flowers,1.05,d*.5,3);
+            if (w>=13) place(Flowers,w*.53,d-1.06,2);
+            if (!set.count) place(Houseplant,w*.5,d*.5);
+        }
+    }
+
+    void terrace(Configuration layout) {
+        if (layout==Bistro) place(DiningPair,w*.5,d*.5);
+        if (layout==SunDeck) {
+            place(SunLounger,w*.24,d*.5);
+            place(SunLounger,w*.76,d*.5);
+            place(EndTable,w*.5,d*.34);
+        }
+        if (layout==OutdoorDining) place(OutdoorTable,w*.5,d*.5);
+        if (layout==RoofGarden) {
+            place(GardenBench,w*.5,d-1.22,2);
+            place(Flowers,w*.5,1.07);
+            place(Herbs,1.26,d*.5,3);
+            place(Flowers,w-1.1,d*.5,1);
+        }
+        if (layout!=Planters && w>=9 && d>=10) place(GardenChair,w-1.67,d-1.68,2);
+        if (!place(LargePlant,1.52,1.52)) place(Houseplant,1.02,1.02);
+        place(Houseplant,w-1.02,1.02);
+    }
+};
+
+void arrangeFurniture(Fittings &set,Kind kind,double w,double d) {
+    if (set.layout==Automatic) set.layout=automaticLayout(kind,w,d);
+    Configuration choice=set.layout;
+    Arrangement room={set,w,d};
+    switch (kind) {
+        case Bedroom: room.bedroom(choice);break;
+        case Hall: room.lounge(choice);break;
+        case Office: room.study(choice);break;
+        case Dining: room.place(choice==RoundTable ? PedestalTable : choice==LargeTable ? DiningSix :
+                                choice==FamilyTable ? DiningFour : DiningPair,w*.5,d*.5);break;
+        case Gym: room.gym(choice);break;
+        case Garden: room.garden(choice);break;
+        case Terrace: case Balcony: room.terrace(choice);break;
+        case Parking: {
+            if (w<8-epsilon || d<15-epsilon) break;
+            double y=limit(d*.46,7.2,d-7.2);
+            if (choice==TwoCars) {
+                room.place(Car,w*.25,y);
+                room.place(Car,w*.75,y);
+            } else if (choice==CarAndBike) {
+                room.place(Car,(w-3.8)*.5,y);
+                room.place(Motorcycle,w-2.03,y-2.4);
+            } else room.place(Car,w*.5,y);
+            break;
+        }
+        case Utility:
+            if (choice==Storage) {
+                room.place(Wardrobe,w*.5,1.2);
+                if (!set.count) room.place(Bookcase,w*.5,.77);
+                room.place(Bookcase,w-.75,d*.5,1);
+            } else {
+                room.place(Washer,1.26,1.3);
+                if (choice==WashAndDry) room.place(Dryer,3.41,1.3);
+                if (w>9) room.place(Bookcase,w-1.92,.78);
+            }
+            break;
+        default: break;
+    }
+}
+

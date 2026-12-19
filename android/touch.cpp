@@ -262,8 +262,8 @@ static void roomChoices(Rect r, Page page) {
     toolName(r,title,true);
     if (page==SplitPage) tile({right(r)-151,r.y,105,33},ChangeDivision,0,"Turn split",false,RotateIcon);
     else if (app.anchored) tile({right(r)-155,r.y,112,34},TouchPage,AddPage,"Find space");
-    const Kind ground[]={Garden,Parking,Hall,Stairs,Bedroom,Kitchen,Bath,Dining,Office,Balcony,Utility,Passage,Terrace,Custom};
-    const Kind upstairs[]={Bedroom,Hall,Kitchen,Bath,Stairs,Dining,Office,Balcony,Utility,Passage,Terrace,Custom,Garden,Parking};
+    const Kind ground[]={Garden,Parking,Hall,Stairs,Bedroom,Kitchen,Bath,Dining,Office,Gym,Balcony,Utility,Passage,Terrace,Custom};
+    const Kind upstairs[]={Bedroom,Hall,Kitchen,Bath,Stairs,Dining,Office,Gym,Balcony,Utility,Passage,Terrace,Custom,Garden,Parking};
     const auto &order=upper ? upstairs : ground;
     double y=r.y+39;
     int n=0;

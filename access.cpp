@@ -14,41 +14,16 @@ static double obstruction(const Space &room, Opening door) {
     bool vertical=door.vertical!=bool(turn%2);
     double width=door.width+.18;
     Rect clear=vertical ? Rect{x-2,y-width/2,4,width} : Rect{x-width/2,y-2,width,4};
-    switch (room.kind) {
-        case Hall: {
-            double length=fmin(9.1,w*.51),left=w*.45-length*.5,back=fmin(d*.15,2.1);
-            double overlap=intrusion(clear,{w-2.13,back,1.6,fmin(7.94,d-back-4)})+
-                           intrusion(clear,{left,back,length,3})+
-                           intrusion(clear,{w*.45-2.05,back+4.63,4.1,2.27});
-            if (w>14) overlap+=intrusion(clear,{left-3.35,back+2.15,2.91,5.8});
-            return overlap;
-        }
-        case Bedroom: {
-            double width=fmin(w*.55,6.9);
-            double cost=intrusion(clear,{(w-width)*.5,.3,width,7.76});
-            if (d>12 && w>10.5) cost+=intrusion(clear,{w-2.45,d-6.6,2.25,6.6});
-            if (w-width>4) cost+=intrusion(clear,{(w-width)*.5-2,.5,width+4,1.7});
-            return cost;
-        }
-        case Kitchen: case Bath: {
-            Fittings set=fittings(room.kind,room.decor,w,d);
-            double overlap=0;
-            for (int i=0;i<set.count;++i) {
-                const Fitting &item=set.pieces[i];
-                if (item.article==Drain) continue;
-                overlap+=intrusion(clear,item.bounds);
-                if (solidArticle(item.article) && contains(inset(item.bounds,-.82),point)) overlap+=30;
-            }
-            return overlap;
-        }
-        case Office: return intrusion(clear,{w*.5-2.28,.5,4.56,1.89})+intrusion(clear,{w*.5-1.1,3,2.2,1.96});
-        case Dining: {
-            double width=fmin(w-1.2,6.9),depth=fmin(2.18,d*.27)+.72;
-            return intrusion(clear,{(w-width)*.5,d*.46-depth,width,depth*2});
-        }
-        case Utility: return intrusion(clear,{.2,.19,5,2.5});
-        default: return 0;
+    if (room.kind==Stairs || room.kind==Passage || room.kind==Custom) return 0;
+    Fittings set=fittings(room.kind,room.decor,w,d);
+    double overlap=0;
+    for (int i=0;i<set.count;++i) {
+        const Fitting &item=set.pieces[i];
+        if (!solidArticle(item.article) && item.article!=ShowerBase) continue;
+        overlap+=intrusion(clear,item.bounds);
+        if (solidArticle(item.article) && contains(inset(item.bounds,-.82),point)) overlap+=30;
     }
+    return overlap;
 }
 
 Opening opening(const Space &a, const Space &b) {
@@ -183,8 +158,8 @@ void orientFurniture(Plan &plan, int floor, int id) {
     int entrance=floor==0 ? frontEntry(plan,entry) : 0;
     for (int i=0;i<plan.spaces.count;++i) {
         Space &room=plan.spaces[i];
-        if (room.floor!=floor || (id && room.id!=id) || (room.kind!=Hall && room.kind!=Bedroom && room.kind!=Kitchen &&
-           room.kind!=Bath && room.kind!=Office && room.kind!=Utility)) continue;
+        if (room.floor!=floor || (id && room.id!=id) || room.kind==Stairs ||
+            room.kind==Passage || room.kind==Custom || room.kind==Parking || room.kind==Garden || deck(room.kind)) continue;
         int first=room.turns,choice=first;
         double best=1e9;
         for (int t=0;t<4;++t) {
@@ -211,7 +186,7 @@ static int doorPriority(Kind kind) {
     switch (kind) {
         case Hall: case Passage: return 4;
         case Dining: case Stairs: return 3;
-        case Kitchen: case Office: case Utility: case Custom: return 2;
+        case Kitchen: case Office: case Utility: case Custom: case Gym: return 2;
         case Bath: return 0;
         default: return 1;
     }

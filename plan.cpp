@@ -16,7 +16,8 @@ const SpaceType types[kindCount] = {
     {"Utility", 7, 6, 0xdce5e4, 0x455d62},
     {"Passage", 4, 10, 0xeeeae2, 0x635c4d},
     {"Other", 10, 10, 0xf0e4d7, 0x725941},
-    {"Terrace", 14, 12, 0xe4e5d8, 0x576848}
+    {"Terrace", 14, 12, 0xe4e5d8, 0x576848},
+    {"Home gym", 12, 12, 0xd6e6e5, 0x26575d}
 };
 
 double unit(const Plan &plan) { return plan.metric ? metresPerFoot : 1; }
@@ -303,14 +304,16 @@ const char *furnitureWarning(Kind kind, Rect r) {
         case Dining: return width<6-epsilon || length<7-epsilon ? "Table won't fit" : nullptr;
         case Stairs: return width<3-epsilon || length<8-epsilon ? "Check stair space" : nullptr;
         case Office: return width<5-epsilon || length<6-epsilon ? "Desk won't fit" : nullptr;
+        case Gym: return width<5-epsilon || length<7-epsilon ? "Too small for a mat" : nullptr;
         case Utility: return width<3-epsilon || length<5-epsilon ? "Too small for appliances" : nullptr;
         default: return nullptr;
     }
 }
 
 const char *furnitureWarning(const Space &room) {
-    if (room.decor.layout!=Automatic && !configurationFits(room.decor.layout,room.bounds))
-        return "Layout no longer fits";
+    if (room.decor.layout==Unfurnished) return nullptr;
+    if (room.decor.layout!=Automatic)
+        return configurationFits(room.decor.layout,room.bounds) ? nullptr : "Layout no longer fits";
     return furnitureWarning(room.kind,room.bounds);
 }
 
@@ -323,6 +326,8 @@ int furnitureTurns(Kind kind, Rect r, int turns, Configuration layout) {
     if (kind==Stairs && (turns%2 ? r.w : r.h)<8 && (turns%2 ? r.h : r.w)>=8) return (turns+1)%4;
     if (kind==Parking && carFits(r) && (turns%2 ? r.w : r.h)<15-epsilon) return (turns+1)%4;
     if (kind==Bedroom && (turns%2 ? r.w : r.h)<8 && (turns%2 ? r.h : r.w)>=8) return (turns+1)%4;
+    if (kind==Gym && (turns%2 ? r.w : r.h)<7 && (turns%2 ? r.h : r.w)>=7) return (turns+1)%4;
+    if (kind==Office && (turns%2 ? r.w : r.h)<6 && (turns%2 ? r.h : r.w)>=6) return (turns+1)%4;
     if (kind==Kitchen) {
         double w=turns%2 ? r.h : r.w,d=turns%2 ? r.w : r.h;
         if ((w<9.5 && d>=9.5) || (w<6-epsilon && d>=6-epsilon)) return (turns+1)%4;

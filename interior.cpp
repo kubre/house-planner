@@ -7,7 +7,7 @@ static constexpr Color linen=0xfffbef;
 static constexpr Color steel=0x566b6b;
 static constexpr Color porcelain=0xfdfefa;
 
-static void plant(double x, double y, double z, double size) {
+void modelPlant(double x, double y, double z, double size) {
     cylinder(x,y,z,.46*size,.86*size,0xe1b58e);
     cylinder(x,y,z+.83*size,.51*size,.13*size,0xf1c9a9);
     cylinder(x,y,z+.96*size,.42*size,.03*size,0x765441);
@@ -28,40 +28,6 @@ void modelTree(double x, double y, double r, int variant) {
         ellipsoid(x+cos(a)*d,y+sin(a)*d,r*(1.29+i*.115),r*.66,r*.67,r*.72,colors[i%3],9);
     }
     ellipsoid(x-.09*r,y+.04*r,r*2.11,.58*r,.56*r,.62*r,colors[2],9);
-}
-
-static void garden(double w, double d) {
-    double r=fmin(3.25,fmin(w,d)*.219);
-    for (double i=0;i<d;i+=3.8) block(0,i,.008,w,fmin(1.9,d-i),.008,0xa5c786);
-    if (w>5 && d>5) {
-        int n=(int)fmin(20,ceil(d/1.49));
-        double step=d/n;
-        for (int i=0;i<n;++i) {
-            double y=d-(i+.92)*step;
-            block(w*.64-.95+sin(i*.78)*.28,y,.03,1.9,step*.74,.085,0xf1e6cc,.11);
-        }
-        block(.03,.05,.01,.67,d-.12,.67,0x649050,.1);
-        block(.05,.03,.01,w-.12,.65,.69,0x719a54,.12);
-        for (double i=.8;i<d;i+=1.13)
-            ellipsoid(.53,i,.81,.48,.79,.54,0x76a35c,8);
-        for (double i=.85;i<w;i+=1.02)
-            ellipsoid(i,.49,.81,.78,.49,.51,0x88af5d,8);
-    }
-    if (r<.65) return;
-    modelTree(1.26*r,1.3*r,r,0);
-    modelTree(w-1.05*r,1.06*r,r*.77,1);
-    modelTree(1.13*r,d-1.2*r,r*.79,2);
-    if (d>11 && w>8) {
-        double y=d*.49-2.5;
-        shadow(w-1.95,y,0,1.65,5);
-        for (int i=0;i<2;++i) block(w-1.89,y+.32+i*4,.07,1.29,.24,1.28,steel);
-        for (int i=0;i<3;++i) block(w-2+i*.47,y,1.33,.41,5,.15,oak,.04);
-        for (int i=0;i<2;++i) block(w-.58,y,1.6+i*.49,.15,5,.4,oak,.05);
-        for (int i=0;i<13;++i) {
-            double x=1.18+.37*sin(i),v=2.5+i*(d-5)/13.;
-            ellipsoid(x,v,.56,.2,.21,.2,i%3 ? 0xf8d794 : 0xe18174,6);
-        }
-    }
 }
 
 static void automobile(double x, double y) {
@@ -87,90 +53,6 @@ static void automobile(double x, double y) {
         block(x+i*2.6-.08,y+.36,2.75,.16,.24,.77,0xebeee8);
     }
     block(x-1.04,y+6.5,1.13,2.08,.09,.58,0xf9edce);
-}
-
-static void parking(double w, double h) {
-    if (w<8-epsilon || h<15-epsilon) return;
-    int count=w>=18 ? 2 : 1;
-    double y=limit(h*.46,7.25,h-7.25);
-    for (int i=0;i<count;++i) {
-        double x=w*(i+.5)/count;
-        block(x-3.91,y-7.22,.019,.106,14.44,.014,porcelain);
-        block(x+3.8,y-7.22,.019,.106,14.44,.014,porcelain);
-        automobile(x,y);
-    }
-}
-
-static void couch(double x, double y, double width) {
-    shadow(x,y,0,width,3.1);
-    block(x,y,.18,width,3,.88,0xc8b39e,.26);
-    block(x,y,.55,width,.69,2.26,0xe3d2b9,.26);
-    int count=width>6 ? 3 : 2;
-    for (int i=0;i<count;++i) {
-        double length=(width-1.04)/count,position=x+.52+i*length;
-        block(position,y+.67,1.04,length-.06,2.34,.56,0xfff8e9,.19);
-        block(position,y+.36,1.46,length-.05,.66,1.28,0xfff9ed,.26);
-    }
-    for (int i=0;i<2;++i) {
-        block(x+i*(width-.54),y+.23,.86,.54,2.8,1.21,0xeee0cf,.22);
-        ellipsoid(x+1.11+i*(width-2.22),y+1.39,2.05,.66,.32,.64,i ? 0x789b88 : 0xd48460);
-    }
-}
-
-static void lounge(double w, double d) {
-    if (w<8 || d<10) return;
-    double length=fmin(w*.57,9),x=w*.43-length*.5,y=fmin(d*.16,2.65);
-    double width=fmin(w-2,length+2.4);
-    block(fmax(.35,x-.84),y+.9,.018,width,6.84,.027,0xd5ac89,.1);
-    block(fmax(.46,x-.73),y+1.06,.045,width-.24,6.54,.013,0xf2dec3,.1);
-    block(fmax(.58,x-.6),y+1.22,.058,width-.5,6.19,.012,0xe0c3a0,.1);
-    couch(x,y,length);
-    double cx=w*.43,cy=y+5.39;
-    shadow(cx-1.88,cy-1,.07,3.76,2.07);
-    block(cx-1.6,cy-.76,.09,3.2,1.52,1.04,walnut,.4);
-    block(cx-1.94,cy-1.08,1.1,3.88,2.16,.22,0xe2b47f,.59);
-    block(cx-1.27,cy-.47,1.32,1.18,.86,.08,0xfff8e3);
-    block(cx-1.13,cy-.36,1.41,.91,.61,.07,0x638879);
-    plant(cx+1,cy,1.33,.41);
-    double span=fmin(7.45,d-4.4);
-    shadow(w-1.75,y,0,1.52,span);
-    block(w-1.74,y,.21,1.48,span,1.34,oak,.06);
-    block(w-1.81,y-.02,1.55,1.62,span+.04,.16,0xc68e5f,.03);
-    block(w-.97,y+.55,1.8,.17,span-1.1,2.85,0x354848,.066);
-    block(w-1,y+.69,1.94,.03,span-1.38,2.58,0x52676c);
-    if (w>10.1) plant(1.13,1.19,.08,.9);
-    if (d>14.4) plant(w-1.56,d-1.42,.06,1.12);
-}
-
-static void bedroom(double w, double d) {
-    if (w<7 || d<8) return;
-    double wide=fmin(w*.55,6.7),x=(w-wide)/2;
-    shadow(x,.46,0,wide,7.38);
-    block(x-.06,.41,.18,wide+.12,7.19,.89,walnut,.1);
-    block(x-.18,.21,.21,wide+.36,.35,3.15,0xbf8c69,.15);
-    block(x,.56,1,wide,7.16,.89,linen,.18);
-    for (int i=0;i<2;++i) {
-        double left=x+.17+i*wide*.5;
-        block(left,.76,1.92,wide*.5-.34,1.49,.41,porcelain,.36);
-        if (x>1.95) {
-            double a=i ? x+wide+.28 : x-1.87;
-            shadow(a,.59,0,1.61,1.58);
-            block(a,.59,.13,1.57,1.58,1.72,oak,.09);
-            cylinder(a+.77,1.35,1.85,.27,.56,0x9a7960);
-            cylinder(a+.77,1.35,2.41,.49,.71,0xffefd0);
-        }
-    }
-    block(x-.065,2.54,1.86,wide+.13,5.24,.27,0xd0a497,.16);
-    block(x-.09,2.59,2.11,wide+.18,.83,.17,0xf8e8d6,.08);
-    block(x-.07,6.24,2.13,wide+.14,1.12,.06,0xa36b59,.035);
-    if (d>12 && w>10.5) {
-        for (int i=0;i<3;++i) {
-            double y=d-2.12*(i+1)-.34;
-            block(w-2.28,y,.04,2.06,2.09,4.25,0xd8b189);
-            block(w-2.32,y+1.75,1.7,.06,.11,1.13,walnut);
-        }
-        plant(1.47,d-1.44,.08,1.03);
-    }
 }
 
 static void faucet(double x,double y,double z,double height,Color finish) {
@@ -216,7 +98,7 @@ static void kitchenUnit(double w,double d,Article article, Configuration layout,
                     cylinder(w*.27+i*.6,d*.6,top,.22,.44,0xd5e2e4);
                     cylinder(w*.27+i*.6,d*.6,top+.441,.163,.014,0x674132);
                 }
-            } else plant(w*.68,d*.5,top,.46);
+            } else modelPlant(w*.68,d*.5,top,.46);
         }
         return;
     }
@@ -383,7 +265,10 @@ static void installedFittings(const Space &room,int turn,double w,double d,doubl
         modelOrigin(r,(turn+item.turn)%4,height);
         double width=item.turn%2 ? item.bounds.h : item.bounds.w;
         double depth=item.turn%2 ? item.bounds.w : item.bounds.h;
-        if (item.article==Refrigerator) {
+        if (item.article>=SingleFrame) {
+            if (item.article==Car) automobile(width*.5,depth*.5);
+            else furnishingModel(item.article,style);
+        } else if (item.article==Refrigerator) {
             shadow(0,0,0,width,depth);
             block(.02,.01,.052,width-.04,depth-.09,5.97,0xb6c1c1,.083);
             block(.033,depth-.096,.16,width-.066,.097,1.69,0xc9d2d2,.046);
@@ -393,26 +278,6 @@ static void installedFittings(const Space &room,int turn,double w,double d,doubl
         } else if (room.kind==Kitchen) kitchenUnit(width,depth,item.article,set.layout,style);
         else bathroomUnit(width,depth,item.article,room.decor.toilet,style);
     }
-}
-
-static void table(double w, double d) {
-    if (w<5 || d<5) return;
-    double length=fmin(w-1.2,6.9),cx=w/2,cy=d*.46;
-    shadow(cx-length*.5,cy-1.49,0,length,3);
-    for (int i=0;i<4;++i) block(cx+(i%2 ? length*.5-.41 : -length*.5+.25),cy+(i/2 ? 1.12 : -1.3),0,.19,.19,2.46,walnut);
-    block(cx-length*.5,cy-1.52,2.42,length,3.04,.21,oak,.33);
-    int chairs=length>5.6 ? 3 : 2;
-    for (int i=0;i<chairs;++i) {
-        double x=cx-length*.5+length*(i+.5)/chairs;
-        for (int j=-1;j<=1;j+=2) {
-            double y=cy+j*fmin(2.18,d*.27);
-            block(x-.58,y-.55,0,1.16,1.1,1.45,0xa5724d,.07);
-            block(x-.74,y-.72,1.38,1.48,1.44,.31,linen,.19);
-            block(x-.76,y+j*.69-.09,1.41,1.52,.19,1.52,0xe1cdb1,.08);
-            cylinder(x,cy+j*.97,2.64,.39,.037,porcelain);
-        }
-    }
-    plant(cx,cy,2.65,.58);
 }
 
 static void stairs(double w, double d) {
@@ -442,34 +307,8 @@ void furnishModel(const Space &room,double height) {
     int turn=roomTurn(room);
     double w=turn%2 ? room.bounds.h : room.bounds.w;
     double d=turn%2 ? room.bounds.w : room.bounds.h;
-    if (hasFittings(room.kind)) {installedFittings(room,turn,w,d,height);return;}
-    modelOrigin(room.bounds,turn,height);
-    Kind kind=room.kind;
-    switch (kind) {
-        case Garden: garden(w,d);break;
-        case Parking: parking(w,d);break;
-        case Bedroom: bedroom(w,d);break;
-        case Hall: lounge(w,d);break;
-        case Dining: table(w,d);break;
-        case Stairs: stairs(w,d);break;
-        case Office:
-            if (w<5 || d<5) break;
-            block(w*.5-2.28,.5,0,4.56,1.89,2.49,oak,.08);
-            block(w*.5-1.21,1.1,2.55,2.42,.16,1.55,steel,.07);
-            cylinder(w*.5,3.58,0,.67,1.57,steel);
-            block(w*.5-.88,2.95,1.55,1.76,1.71,.31,0x4b6161,.24);
-            block(w*.5-.86,4.47,1.58,1.72,.29,1.88,0x4b6161,.12);
-            plant(.85,d-1.03,.04,.65);break;
-        case Balcony: case Terrace:
-            if (w>4) {plant(1,d*.56,.03,.71);plant(w-1,d*.56,.03,.82);}
-            break;
-        case Utility:
-            if (d<3) break;
-            for (int i=0;i<2 && w>=2.59*(i+1);++i) {
-                block(.17+i*2.54,.18,.03,2.43,2.39,2.91,porcelain,.09);
-                ellipsoid(1.38+i*2.54,2.57,1.46,.83,.13,.83,steel,12);
-            }
-            break;
-        default: break;
-    }
+    if (room.kind==Stairs) {
+        modelOrigin(room.bounds,turn,height);
+        stairs(w,d);
+    } else installedFittings(room,turn,w,d,height);
 }

@@ -46,18 +46,72 @@ static constexpr Choice bathrooms[]={
     {ToiletOnly,"WC only",3.5,5}
 };
 
+static constexpr Choice beds[]={
+    {Automatic,"Auto",0,0},{SingleBed,"Single",5,8},{TwinBeds,"Twin",9.5,9.5},
+    {DoubleBed,"Double",7,8},{QueenBed,"Queen",9,9.5},{KingBed,"King",10,10}
+};
+static constexpr Choice seating[]={
+    {Automatic,"Auto",0,0},{Loveseat,"Two seats",8,10},{ThreeSeat,"Sofa",10,11},
+    {Sectional,"Lounge",12,12},{Conversation,"Salon",12,14},{Cinema,"Cinema",13,15}
+};
+static constexpr Choice meals[]={
+    {Automatic,"Auto",0,0},{Breakfast,"Two seats",5,6},{FamilyTable,"Four seats",7,7},
+    {LargeTable,"Six seats",9,8},{RoundTable,"Round",8,8}
+};
+static constexpr Choice studies[]={
+    {Automatic,"Auto",0,0},{StudyDesk,"Desk",5,6},{DoubleDesk,"Two desks",10,7},
+    {ReadingRoom,"Library",7,7},{MusicStudio,"Piano",7,7}
+};
+static constexpr Choice workouts[]={
+    {Automatic,"Auto",0,0},{WeightRoom,"Weights",8,9},{CardioRoom,"Cardio",8,11},
+    {YogaRoom,"Yoga",5,7},{MixedGym,"Full gym",12,13}
+};
+static constexpr Choice gardens[]={
+    {Automatic,"Auto",0,0},{Lawn,"Lawn",0,0},{Orchard,"Orchard",9,10},
+    {FlowerGarden,"Flowers",6,7},{VegetableGarden,"Kitchen plot",7.5,9},{GardenPatio,"Patio",10,11}
+};
+static constexpr Choice terraces[]={
+    {Automatic,"Auto",0,0},{Planters,"Planters",3,3},{Bistro,"Bistro",6,7},
+    {SunDeck,"Sun deck",8,9},{RoofGarden,"Garden",8,8},{OutdoorDining,"Dining",9,8}
+};
+static constexpr Choice parking[]={
+    {Automatic,"Auto",0,0},{OneCar,"One car",8,15},{TwoCars,"Two cars",18,15},
+    {CarAndBike,"Car + bike",12,15},{Unfurnished,"Empty",0,0}
+};
+static constexpr Choice utility[]={
+    {Automatic,"Auto",0,0},{Laundry,"Washer",3,5},{WashAndDry,"Wash + dry",5,5},
+    {Storage,"Storage",5,4},{Unfurnished,"Empty",0,0}
+};
+
+template<int n>
+static const Choice *list(const Choice (&items)[n],int &count) {
+    count=n;
+    return items;
+}
+
 const Choice *choices(Kind kind,int &count) {
-    if (kind==Kitchen) {count=sizeof(kitchens)/sizeof(*kitchens);return kitchens;}
-    if (kind==Bath) {count=sizeof(bathrooms)/sizeof(*bathrooms);return bathrooms;}
-    count=0;
-    return nullptr;
+    switch (kind) {
+        case Kitchen: return list(kitchens,count);
+        case Bath: return list(bathrooms,count);
+        case Bedroom: return list(beds,count);
+        case Hall: return list(seating,count);
+        case Dining: return list(meals,count);
+        case Office: return list(studies,count);
+        case Gym: return list(workouts,count);
+        case Garden: return list(gardens,count);
+        case Balcony: case Terrace: return list(terraces,count);
+        case Parking: return list(parking,count);
+        case Utility: return list(utility,count);
+        default: count=0;return nullptr;
+    }
 }
 
 bool configurationFor(Kind kind,Configuration setting) {
     if (setting==Automatic) return true;
+    if (setting==Unfurnished) return movableRoom(kind);
     int count=0;
     const Choice *options=choices(kind,count);
-    for (int i=0;i<count;++i) if (options[i].configuration==setting) return true;
+    for (int i=1;i<count;++i) if (options[i].configuration==setting) return true;
     return false;
 }
 
@@ -65,9 +119,17 @@ const Choice &configurationChoice(Configuration setting) {
     if (setting==Automatic) return kitchens[0];
     if (setting<=ThreeWalls) {
         for (const Choice &c:kitchens) if (setting==c.configuration) return c;
-    } else {
-        for (const Choice &c:bathrooms) if (setting==c.configuration) return c;
     }
+    if (setting<=ToiletOnly) return bathrooms[setting-Shower+1];
+    if (setting<=KingBed) return beds[setting-SingleBed+1];
+    if (setting<=Cinema) return seating[setting-Loveseat+1];
+    if (setting<=RoundTable) return meals[setting-Breakfast+1];
+    if (setting<=MusicStudio) return studies[setting-StudyDesk+1];
+    if (setting<=MixedGym) return workouts[setting-WeightRoom+1];
+    if (setting<=GardenPatio) return gardens[setting-Lawn+1];
+    if (setting<=OutdoorDining) return terraces[setting-Planters+1];
+    if (setting<=CarAndBike) return parking[setting-OneCar+1];
+    if (setting<=Unfurnished) return utility[setting-Laundry+1];
     return kitchens[0];
 }
 
@@ -161,6 +223,7 @@ Fittings fittings(Kind kind,Decor decor,double width,double depth) {
     set.count=0;
     set.layout=configurationFits(decor.layout,width,depth) ? decor.layout : Automatic;
     if (kind==Kitchen) kitchen(set,width,depth);
-    if (kind==Bath) bathroom(set,decor,width,depth);
+    else if (kind==Bath) bathroom(set,decor,width,depth);
+    else if (kind!=Stairs && set.layout!=Unfurnished) arrangeFurniture(set,kind,width,depth);
     return set;
 }

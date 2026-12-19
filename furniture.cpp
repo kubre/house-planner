@@ -65,31 +65,8 @@ void drawSiteTree(double x, double y, double radius, int variant) {
     cairo_restore(pen);
 }
 
-static void garden(double w, double h) {
-    for (double i = -h; i < w; i += 2.75) line(i,0,i+h,h,0xf1f5d5,.96,.26);
-    double size = fmin(3.45,fmin(w*.24,h*.22));
-    if (h > 12 && w > 8) {
-        for (int i=0;i<6;++i) {
-            double y = h-i*1.48-1.2;
-            slab({w*.66-.8+.3*sin(i),y,1.8,1.1},0xf5f0dc,0xbdbc9f,.16,.045);
-        }
-        for (double y=1.2;y<h;y+=1.17) circle(.68,y,.79,0x75a566);
-        for (double x=1.2;x<w;x+=1.17) circle(x,.65,.78,0x78a565);
-    }
-    drawSiteTree(size*1.26,size*1.31,size,0);
-    drawSiteTree(w-size*1.03,size*1.05,size*.77,1);
-    drawSiteTree(size*1.1,h-size*1.17,size*.89,2);
-    if (h > size*5.5) {
-        drawSiteTree(size*.61,size*2.64,size*.49,1);
-        drawSiteTree(w-size*.59,h-size*.93,size*.47,0);
-        drawSiteTree(size*.74,h-size*2.45,size*.56,1);
-        for (int i = 0; i < 16; ++i) {
-            double x = 1.4+cos(i)*.44, y = 1.6+i*(h-3)/16.;
-            circle(x,y,.16,i%2 ? 0xf3e4b1 : 0xe3aa87);
-        }
-        slab({w-2.1,fmin(h*.25,7.),1.5,5},wood,walnut);
-        for (int i=0;i<3;++i) line(w-1.83+i*.43, fmin(h*.25,7.)+.1, w-1.83+i*.43, fmin(h*.25,7.)+4.9,linen,.06);
-    }
+static void grass(double w,double d) {
+    for (double i=-d;i<w;i+=3.2) line(i,0,i+d,d,0xf1f5d5,1.38,.22);
 }
 
 static void car(double x, double y, double scale) {
@@ -121,69 +98,180 @@ static void car(double x, double y, double scale) {
     cairo_restore(pen);
 }
 
-static void sofa(double x, double y, double length) {
-    slab({x,y,length,2.9},0xe8ddd0,0x9d8e7d,.43);
-    int seats = length > 6.1 ? 3 : 2;
-    double w = (length-1)/seats;
-    for (int i = 0; i < seats; ++i) {
-        slab({x+.5+i*w,y+.56,w,2.15},0xfffcf4,0xb4a798,.28);
-        fill({x+.51+i*w,y+.4,w-.02,.52},0xf4eadb,.2);
+static void sofa(Rect r,const Materials &m) {
+    double w=r.w,d=r.h;
+    slab(r,m.textile,slate,.34);
+    int seats=w>6 ? 3 : w>4 ? 2 : 1;
+    double part=(w-.88)/seats;
+    for (int i=0;i<seats;++i) {
+        slab({.44+i*part,.49,part,d-.67},m.textile,slate,.23,.04);
+        fill({.44+i*part,.4,part-.02,.52},linen,.19,.56);
     }
-    for (int i = 0; i < 2; ++i) {
-        double left = x+.13 + i*(length-.61);
-        slab({left,y+.4,.35,2.33},linen,0xb4a798,.15);
-        cairo_save(pen);
-        cairo_translate(pen,x+1.24+i*(length-2.48),y+1.48);
-        cairo_rotate(pen,i==0 ? .22 : -.22);
-        slab({-.57,-.57,1.14,1.14}, i ? 0x92ac98 : 0xd9956e, i ? 0x739380 : 0xb2785a,.19);
-        cairo_restore(pen);
-    }
-}
-
-static void lounge(double w, double h) {
-    double length = fmin(w*.51,9.1);
-    double x = w*.45-length/2;
-    double y = fmin(h*.15,2.1);
-    fill({x-1,y+1.33,length+2.9,7.1},0xe4c6a2,.18);
-    border({x-.61,y+1.73,length+2.12,6.3},linen,.1,.1);
-    for (double i=x-.7;i<x+length+1.7;i+=.29) line(i,y+8.44,i,y+8.68,0xc8aa82,.071);
-    sofa(x,y,length);
-    if (w>14) {
-        cairo_save(pen);
-        cairo_translate(pen,x-3.35,y+7.95);
-        cairo_rotate(pen,-pi/2);
-        sofa(0,0,5.8);
-        cairo_restore(pen);
-    }
-    slab({w*.45-2.05,y+4.63,4.1,2.27},0xd9ac79,walnut,.7);
-    fill({w*.45-1.37,y+5.03,1.1,1.39},0xf8f5ea,.07);
-    line(w*.45-.94,y+5.24,w*.45-.56,y+5.24,slate,.08);
-    plant(w*.45+1.04,y+5.8,.65);
-    double stand=fmin(7.74,h-y-4.2);
-    slab({w-2.13,y+.2,1.46,stand},wood,walnut);
-    fill({w-1.63,y+1,.4,stand-1.65},0x32413f,.08);
-    if (h>=16.5) plant(w-1.95,y+9.8,1.13);
-    plant(1.63,1.6,1.21);
-}
-
-static void bed(double w, double h) {
-    double d = fmin(w*.53,6.9);
-    double x = w*.5-d*.5;
-    slab({x,.62,d,7.4},linen,0xa17f6a,.25);
-    fill({x,.35,d,.4},wood,.07);
     for (int i=0;i<2;++i) {
-        slab({x+.21+i*d*.5,.91,d*.5-.46,1.58},paper,0xd0beb0,.23);
-        if (x<2.05) continue;
-        double a = i ? x+d+.4 : x-2;
-        slab({a,.55,1.58,1.61},0xd6b18a,walnut,.15);
-        circle(a+.79,1.35,.46,linen);
+        if (d<4) slab({.065+i*(w-.43),.35,.365,d-.51},m.textile,slate,.16,.046);
+        if (i && seats==1) continue;
+        cairo_save(pen);
+        cairo_translate(pen,1.06+i*(w-2.12),1.34);
+        cairo_rotate(pen,i==0 ? .22 : -.22);
+        slab({-.49,-.49,.98,.98},i ? m.cabinet : m.accent,slate,.16,.037);
+        cairo_restore(pen);
     }
-    slab({x-.06,2.83,d+.12,5.25},0xc8a69d,0xaa8575,.24);
-    fill({x-.12,2.78,d+.24,.86},0xf3e7d7,.18);
-    fill({x-.12,6.46,d+.24,1.04},0xa17662,.14);
-    if (h>12 && w>10.5) {
-        for (int i=0;i<3;++i) slab({w-2.45,h-2.2*(i+1),2.25,2.2},0xe0c09f,walnut,.04);
-        plant(1.55,h-1.49,1.16);
+}
+
+static void bed(Rect r,const Materials &m) {
+    double w=r.w,h=r.h;
+    slab(r,m.cabinet,walnut,.1);
+    slab({.065,.33,w-.13,h-.44},linen,walnut,.17);
+    int pillows=w<4 ? 1 : 2;
+    for (int i=0;i<pillows;++i) {
+        double step=(w-.42)/pillows;
+        slab({.22+i*step,.58,step-.08,1.34},paper,0xbcac9c,.24,.042);
+        line(.29+i*step,.79,.29+i*step,1.72,m.textile,.077);
+    }
+    slab({.02,2.07,w-.04,h-2.09},m.textile,0x987968,.12);
+    fill({.028,2.08,w-.056,.78},0xfffaf2,.11,.66);
+    fill({.014,h-1.43,w-.028,.9},m.accent,.091);
+    for (int j=0;j<2;++j) line(.07,h-1.31+.65*j,w-.07,h-1.31+.65*j,linen,.033,.8);
+}
+
+static void tableSetting(Rect r,Article article,const Materials &m) {
+    double w=r.w,d=r.h,cx=w*.5,cy=d*.5;
+    bool round=article==PedestalTable;
+    int chairs=article==DiningPair ? 1 : article==DiningSix ? 3 : 2;
+    for (int i=0;i<chairs*2;++i) {
+        cairo_save(pen);
+        if (round) {
+            cairo_translate(pen,cx,cy);cairo_rotate(pen,i*pi*.5);cairo_translate(pen,0,-cy+.68);
+        } else {
+            cairo_translate(pen,w*(i/2+.5)/chairs,i%2 ? d-.68 : .68);
+            if (i%2) cairo_rotate(pen,pi);
+        }
+        slab({-.72,-.65,1.44,1.34},m.textile,walnut,.24);
+        line(-.52,-.52,.52,-.52,m.accent,.13);
+        cairo_restore(pen);
+    }
+    if (round) {circle(cx,cy,1.87,m.cabinet);ring(cx,cy,1.87,walnut,.062);}
+    else slab({.075,1.26,w-.15,d-2.52},m.cabinet,walnut,.29);
+    for (int i=0;i<chairs*2;++i) {
+        double x=round ? cx+1.21*sin(i*pi*.5) : w*(i/2+.5)/chairs;
+        double y=round ? cy-1.21*cos(i*pi*.5) : i%2 ? d-1.88 : 1.88;
+        circle(x,y,.39,linen);ring(x,y,.297,m.tiles,.039);
+    }
+    plant(cx,cy,.46);
+}
+
+static void fitnessPlan(Rect r,Article article,const Materials &m) {
+    double w=r.w,d=r.h,x=w*.5;
+    if (article==ExerciseMat) {
+        slab(r,m.accent,slate,.11,.034);
+        for (double y=.25;y<d-.2;y+=.12) line(.12,y,w-.12,y,linen,.012,.44);
+        ring(x,.57,.23,linen,.032);
+    } else if (article==Treadmill) {
+        slab(r,slate,ink,.17);
+        fill({.19,.68,w-.38,d-.91},0x242e35,.1);
+        for (int i=0;i<2;++i) line(.12+i*(w-.24),.57,.12+i*(w-.24),2.66,0x91a3aa,.145);
+        slab({.14,.28,w-.28,.84},ink,slate,.16);
+        fill({x-.69,.38,1.38,.43},0x6d999b,.08);
+        circle(x,.96,.085,0xe98c54);
+    } else if (article==ExerciseBike) {
+        for (int i=0;i<2;++i) line(.12,.28+i*(d-.56),w-.12,.28+i*(d-.56),slate,.23);
+        line(x,.19,x,d-.19,ink,.38);line(.29,.66,w-.29,.66,slate,.18);
+        line(.31,d*.54,w-.31,d*.54,m.accent,.17);
+        slab({x-.54,d*.56,1.08,1.05},ink,slate,.42);
+    } else if (article==DumbbellRack) {
+        slab(r,slate,ink,.1);
+        for (int i=0;i<4;++i) {
+            double p=w*(i+.5)/4;
+            line(p,.26,p,d-.26,0x91a3aa,.12);
+            for (int j=0;j<2;++j) fill({p-.36,.16+j*(d-.71),.72,.39},0x263338,.07);
+        }
+    } else {
+        slab({x-.79,.32,1.58,d-1.69},slate,ink,.24);
+        slab({x-.79,d-1.29,1.58,1.25},slate,ink,.21);
+        line(.19,1.26,w-.19,1.26,0x9fadb3,.15);
+        for (int i=0;i<2;++i) {
+            fill({.29+i*(w-1.04),.59,.46,1.34},ink,.09);
+            fill({.41+i*(w-1.04),.64,.18,1.24},m.accent,.075);
+        }
+    }
+}
+
+void productPlan(Article article,const Materials &m) {
+    const Product &p=product(article);
+    double w=p.width,d=p.depth,x=w*.5,y=d*.5;
+    Rect r={0,0,w,d};
+    switch (article) {
+        case SingleFrame: case DoubleFrame: case QueenFrame: case KingFrame: bed(r,m);break;
+        case SmallSofa: case LargeSofa: case Armchair: case Chaise: case GardenChair: sofa(r,m);break;
+        case Nightstand: case EndTable: case CoffeeTable:
+            slab(r,m.cabinet,walnut,article==CoffeeTable ? .63 : .16);
+            if (article==Nightstand) {circle(x,y,.45,linen);ring(x,y,.45,m.hardware,.058);}
+            else plant(w*.64,y,.46);
+            if (article==CoffeeTable) {
+                slab({.54,.49,.99,.97},linen,walnut,.045,.032);
+                line(.68,.72,1.29,.72,m.accent,.076);
+            }
+            break;
+        case Wardrobe: case Chest: case MediaUnit: case Bookcase:
+            slab(r,m.cabinet,walnut,.065);
+            if (article==MediaUnit) fill({.25,y-.19,w-.5,.32},0x25353a,.047);
+            else for (int i=1;i<4;++i) line(w*i/4,0,w*i/4,d,walnut,.042);
+            line(.04,d-.12,w-.04,d-.12,m.hardware,.06);break;
+        case WovenRug:
+            fill(r,m.textile,.17);border(inset(r,.13),m.accent,.073,.13);
+            border(inset(r,.33),linen,.062,.11);
+            for (double i=.15;i<w-.1;i+=.15) line(i,d-.14,i,d,walnut,.041);
+            break;
+        case DiningPair: case DiningFour: case DiningSix: case PedestalTable: case OutdoorTable:
+            tableSetting(r,article,m);break;
+        case Desk: case WritingTable: case Piano:
+            slab({0,0,w,1.95},article==Piano ? ink : m.cabinet,walnut,.106);
+            if (article==Piano) {
+                for (int i=0;i<40;++i) fill({.12+i*(w-.24)/40,1.17,(w-.24)/40-.016,.64},linen);
+                for (int i=1;i<40;++i) if (i%7!=3 && i%7) fill({.074+i*(w-.24)/40,1.14,.077,.42},ink);
+            } else {
+                fill({x-1.21,.42,2.42,.26},ink,.067);
+                slab({x-.81,1.02,1.62,.62},0xe0e4df,slate,.058,.045);
+            }
+            slab({x-.91,d-1.79,1.82,1.77},slate,ink,.32);
+            if (article!=Piano) line(x-.74,d-.19,x+.74,d-.19,m.accent,.22);
+            break;
+        case FloorLamp: circle(x,y,x,linen);ring(x,y,x,m.hardware,.07);circle(x,y,.21,m.accent);break;
+        case Houseplant: case LargePlant: plant(x,y,x);break;
+        case WeightBench: case DumbbellRack: case Treadmill: case ExerciseBike: case ExerciseMat:
+            fitnessPlan(r,article,m);break;
+        case ShadeTree: case FruitTree:
+            drawSiteTree(x,y,x,article==ShadeTree ? 0 : 1);
+            if (article==FruitTree) for (int i=0;i<12;++i) circle(x+x*.71*cos(i*2.4),y+y*.68*sin(i*2.4),.112,0xf8b44f);
+            break;
+        case Flowers: case Herbs:
+            slab(r,m.cabinet,walnut,.11);fill(inset(r,.12),0x79563a,.06);
+            for (int i=0;i<7;++i) {
+                double u=w*(i+.5)/7;
+                plant(u,y+.12*sin(i),.52);
+                if (article==Flowers) circle(u,y+.14*cos(i),.17,i%2 ? 0xfbf5cf : 0xf17f68);
+            }
+            break;
+        case GardenBench: case SunLounger:
+            slab(r,m.cabinet,walnut,.08);
+            for (double i=.13;i<d;i+=.31) line(.05,i,w-.05,i,walnut,.036);
+            if (article==SunLounger) {fill(inset(r,.16),m.textile,.23);slab({.23,.47,w-.46,1.42},linen,walnut,.14);}
+            break;
+        case Brazier: case WaterBowl:
+            circle(x,y,x,m.cabinet);ring(x,y,x,walnut,.064);
+            circle(x,y,x-.18,article==Brazier ? 0x6e4c40 : 0x79bcc4);
+            ring(x,y,x*.58,linen,.057);circle(x,y,.37,article==Brazier ? 0xef964f : 0xeef7fa);
+            break;
+        case Washer: case Dryer:
+            slab(r,paper,slate,.075);line(.04,d-.21,w-.04,d-.21,slate,.06);
+            circle(w-.38,d-.4,.12,m.accent);break;
+        case Car: car(x,y,1);break;
+        case Motorcycle:
+            for (int i=0;i<2;++i) fill({x-.26,i*(d-1.58),.52,1.58},ink,.22);
+            slab({x-.7,.82,1.4,d-1.63},m.accent,slate,.55);
+            fill({x-.56,d*.47,1.12,d*.35},ink,.35);line(.12,1.6,w-.12,1.6,slate,.23);
+            break;
+        default: break;
     }
 }
 
@@ -276,6 +364,7 @@ static void drawFittings(Kind kind, Decor decor, double w,double h) {
                 fill(r,slate,.05);
                 for (int n=0;n<4;++n) line(.06,.06+n*.085,r.w-.06,.06+n*.085,linen,.025);
                 break;
+            default: productPlan(item.article,style);break;
         }
         cairo_restore(pen);
     }
@@ -294,25 +383,15 @@ void drawContents(Kind kind, Rect r, double scale, int turns, Decor decor) {
     cairo_translate(pen,-w/2,-h/2);
     if (decor.floor!=StandardFloor || (hasFittings(kind) && decor.palette!=Natural))
         fill({0,0,w,h},decor.floor==StandardFloor ? materials[decor.palette].tiles : floorColors[decor.floor]);
-    if (kind==Garden) garden(w,h);
-    else if (kind==Parking || hasFittings(kind)) {
-        bool tile=tiledFloor(kind,decor.floor);
-        double step=tile ? (kind==Parking ? 3.25 : mm(600)) : .75;
-        for (double x=step;x<w;x+=step) line(x,0,x,h,paper,.066,.61);
-        if (tile) for (double y=step;y<h;y+=step) line(0,y,w,y,paper,.066,.61);
-        if (kind==Parking && carFits(footprint)) {
-            int cars=w>=18 ? 2 : 1;
-            double center=limit(h*.45,7.15,h-7.15);
-            for (int i=0;i<cars;++i) {
-                double x=w*(.5+i)/cars;
-                for (int side=-1;side<=1;side+=2) {
-                    line(x+side*3.8,center-7.1,x+side*3.8,center+7.1,paper,.14);
-                    line(x+side*3.8,center-7.1,x+side*2.6,center-7.1,paper,.14);
-                }
-                car(x,center,1);
-            }
+    if (kind==Garden && decor.floor==StandardFloor) grass(w,h);
+    if (kind!=Stairs) {
+        if (kind!=Garden || decor.floor!=StandardFloor) {
+            bool tile=tiledFloor(kind,decor.floor);
+            double step=tile ? (kind==Parking ? 3.25 : mm(600)) : .75;
+            for (double x=step;x<w;x+=step) line(x,0,x,h,tile ? paper : 0xb4936e,tile ? .066 : .031,tile ? .61 : .34);
+            if (tile) for (double y=step;y<h;y+=step) line(0,y,w,y,paper,.066,.61);
         }
-        if (hasFittings(kind)) drawFittings(kind,decor,w,h);
+        drawFittings(kind,decor,w,h);
     } else if (kind==Stairs) {
         bool split=w>=5.8 && h>=8;
         double top=split ? fmin(h*.26,3) : 0;
@@ -333,37 +412,6 @@ void drawContents(Kind kind, Rect r, double scale, int turns, Decor decor) {
             line(x,.81,x+.53,1.6,slate,.09);
         }
         line(x,h-.75,x,split ? top/2 : .81,slate,.09);
-    } else {
-        for (double x=.66;x<w;x+=.84) line(x,0,x,h,0xb4936e,.031,.26);
-        if (kind==Hall && w>=8-epsilon && h>=10-epsilon) lounge(w,h);
-        if (kind==Bedroom && w>=7-epsilon && h>=8-epsilon) bed(w,h);
-        if (deck(kind) && w>4) {
-            plant(1,h*.56,.71); plant(w-1,h*.56,.82);
-        }
-        if (kind==Dining && w>=6-epsilon && h>=6-epsilon) {
-            double length=fmin(w-1.2,6.9),cx=w/2,cy=h*.46;
-            int chairs=length>5.6 ? 3 : 2;
-            for (int i=0;i<chairs;++i) {
-                double x=cx-length*.5+length*(i+.5)/chairs;
-                for (int side=-1;side<=1;side+=2) {
-                    double y=cy+side*fmin(2.18,h*.27);
-                    slab({x-.74,y-.72,1.48,1.44},linen,walnut,.35);
-                    line(x-.52,y+side*.53,x+.52,y+side*.53,0xb59d83,.11);
-                }
-            }
-            slab({cx-length*.5,cy-1.52,length,3.04},0xd7aa74,walnut,.42);
-            plant(cx,cy,.58);
-        }
-        if (kind==Office && w>=5-epsilon && h>=5-epsilon) {
-            slab({w*.5-2.28,.51,4.56,1.89},0xddbd98,walnut);
-            slab({w*.5-1.1,3,2.2,1.96},slate,ink,.51);
-            fill({w*.5-1.36,.82,2.72,.39},ink,.07);
-            plant(.91,h-1.08,.85);
-        }
-        if (kind==Utility && h>=3) for (int i=0;i<2 && w>=2.7+i*2.55;++i) {
-            slab({.2+i*2.55,.19,2.5,2.5},paper,slate);
-            ring(1.45+i*2.55,1.5,.77,slate,.1);
-        }
     }
     cairo_restore(pen);
 }

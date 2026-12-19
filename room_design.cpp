@@ -6,6 +6,8 @@ const char *furnishingTitle(Kind kind) {
     if (kind==Bath) return "Toilet & bath";
     if (kind==Garden) return "Garden design";
     if (kind==Parking) return "Parking layout";
+    if (kind==Gym) return "Gym equipment";
+    if (deck(kind)) return "Outdoor furniture";
     return "Furnish room";
 }
 
@@ -30,10 +32,13 @@ static void designOption(Rect r,const Space &room,const Choice &choice) {
     if (h>=16) {
         if (automatic) icon(FitIcon,midX(r),r.y+h*.5+1,active ? pine : muted,fmin(22,h));
         else {
-            double w=room.kind==Kitchen ? 13 : 8,d=room.kind==Kitchen ? 11 : 9;
+            double w=fmax(choice.width,types[room.kind].width);
+            double d=fmax(choice.depth,types[room.kind].depth);
+            if (room.kind==Bath) {w=8;d=9;}
+            if (room.kind==Kitchen) {w=13;d=11;}
             double scale=fmin(h/d,(r.w-9)/w);
             Rect frame={midX(r)-w*scale*.5,r.y+3,w*scale,d*scale};
-            fill(frame,0xeeeae2,1);
+            fill(frame,room.kind==Garden ? types[Garden].fill : 0xeeeae2,1);
             Decor style=room.decor;
             style.layout=choice.configuration;
             drawContents(room.kind,frame,scale,0,style);
@@ -63,7 +68,7 @@ static double arrangements(Rect panel,const Space &room,bool compact) {
     Fittings set=fittings(room.kind,room.decor,width,depth);
     bool bath=room.kind==Bath;
     if (!compact) {
-        heading({panel.x,y,panel.w,25},bath ? "BATHING" : "COUNTERS",configurationName(set.layout));
+        heading({panel.x,y,panel.w,25},bath ? "BATHING" : room.kind==Kitchen ? "COUNTERS" : "LAYOUT",configurationName(set.layout));
         y+=29;
     }
     int columns=compact && bath ? n : 3;
@@ -199,7 +204,8 @@ static void roomPanel(Rect panel,const Space &s,bool compact) {
     fill(panel,paper);
     Rect content=inset(panel,compact ? 10 : 17);
     double x=content.x,y=content.y,w=content.w;
-    bool options=hasFittings(s.kind);
+    int available;
+    bool options=choices(s.kind,available)!=nullptr;
     int category=app.room.category;
     if (!options && category==0) category=1;
     if (compact) {
