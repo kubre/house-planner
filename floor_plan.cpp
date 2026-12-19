@@ -37,8 +37,8 @@ static void setback(double x, double y, double value, Field field, double scale)
     if (!app.exporting && !app.hand && app.placing==kindCount) target(vertical ? Rect{x-10,y-width/2,20,width} : Rect{x-width/2,y-10,width,20},EditField,field);
 }
 
-static void drawPlot(Rect bounds) {
-    Plot p=app.plan.plot;
+static void drawPlot(Rect bounds, const Plan &plan) {
+    Plot p=plan.plot;
     double scale=app.view.scale;
     Point plot[6],inner[6];
     int count=outline(p,false,plot);
@@ -278,7 +278,7 @@ void drawFloorContents(const Plan &plan, int level, bool preview) {
 void drawPlan() {
     Rect r=app.view.canvas;
     bool preview=app.menu==HouseIdeas;
-    const Plan &plan=preview && app.ideaValid ? proposedHome : app.plan;
+    const Plan &plan=preview ? proposedHome : app.plan;
     cairo_save(pen);
     clip(r);
     fill(r,app.exporting ? paper : canvas);
@@ -302,7 +302,7 @@ void drawPlan() {
         return;
     }
     if (!app.exporting && !preview && app.drag!=FromPalette) previewPlacement();
-    drawPlot(bounds);
+    drawPlot(bounds,plan);
     if (!preview || app.ideaValid) drawFloorContents(plan,preview ? app.ideaLevel : app.level,preview);
     if (!preview && !app.exporting && app.anchored && app.drag==NoDrag) {
         Point pos=screen(app.anchor);

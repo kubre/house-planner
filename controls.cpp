@@ -403,13 +403,56 @@ static bool scaleRoom(Plan &plan, const Plan &before, int index, int direction) 
     return false;
 }
 
+static void suggestChanges() {
+    int &count=app.alternativeCount;
+    count=0;
+    const HomeOptions &o=app.options;
+    Plan site=proposedHome;
+    for (int step=1;step<=6 && !count;++step) {
+        for (int side=-1;side<=1;side+=2) {
+            Plot shape=proposedHome.plot;
+            shape.width*=pow(1.14,side*step);
+            if (changePlot(site,shape) && designHome(site,o,layouts[0])) {++count;break;}
+        }
+    }
+    HomeOptions trial=o;
+    if (o.ground==GardenAndParking) {
+        trial.ground=ParkingOnly;
+        if (designHome(proposedHome,trial,layouts[count])) ++count;
+        trial.ground=GardenOnly;
+        if (designHome(proposedHome,trial,layouts[count])) ++count;
+    }
+    if (count<layoutCount && o.ground!=LivingRooms) {
+        trial.ground=LivingRooms;
+        if (designHome(proposedHome,trial,layouts[count])) ++count;
+    }
+    for (int i=0;i<3 && count<layoutCount;++i) {
+        trial=o;
+        bool &extra=i==0 ? trial.office : i==1 ? trial.balcony : trial.dining;
+        if (!extra) continue;
+        extra=false;
+        if (designHome(proposedHome,trial,layouts[count])) ++count;
+    }
+    for (int beds=o.bedrooms-1;beds>=0 && count<layoutCount;--beds) {
+        trial=o;
+        trial.bedrooms=beds;
+        if (designHome(proposedHome,trial,layouts[count])) {++count;break;}
+    }
+    if (count==0) {
+        trial={LivingRooms,1,false,false,false,false};
+        if (!designHome(proposedHome,trial,layouts[0])) trial.bedrooms=0;
+        if (trial.bedrooms || designHome(proposedHome,trial,layouts[0])) ++count;
+    }
+}
+
 static void prepareLayouts() {
+    if (!app.ideaValid) {suggestChanges();return;}
     HomeOptions choice=app.options;
     for (int i=0;i<layoutCount;++i) {
         if (i==app.options.variant && proposedHome.mode==FitToLand) layouts[i]=proposedHome;
         else {
             choice.variant=i;
-            if (!designHome(app.plan,choice,layouts[i])) layouts[i]={};
+            if (!designHome(proposedHome,choice,layouts[i])) layouts[i]={};
         }
     }
 }
@@ -419,7 +462,8 @@ static void suggest(Action action, int value) {
     app.ideaSelected=0;
     app.ideaSwap=false;
     app.wall={};
-    if (action==HouseIdeas || action==StartHome) {
+    bool starting=action==HouseIdeas || action==StartHome;
+    if (starting) {
         cancelEdit();
         if (action==StartHome) o={(GroundUse)value,1,false,false,false,false};
         else if (app.plan.mode!=Manual) o=app.plan.requirements;
@@ -431,12 +475,17 @@ static void suggest(Action action, int value) {
             app.ideaLevel=action==GroundChoice ? 0 : proposedHome.floors-1;
             return;
         }
-        if (action==ChooseLayout && (value<0 || value>=layoutCount || !layouts[value].floors ||
+        if (action==ChooseLayout && (value<0 || value>=(app.ideaValid ? layoutCount : app.alternativeCount) || !layouts[value].floors ||
             (value==o.variant && proposedHome.mode==FitToLand))) return;
         remember(drafts,proposedHome);
         if (action==ChooseLayout) {
             proposedHome=layouts[value];
             o=proposedHome.requirements;
+            if (!app.ideaValid) {
+                app.ideaValid=true;
+                app.ideaLevel=0;
+                prepareLayouts();
+            }
             if (app.ideaLevel>=proposedHome.floors) app.ideaLevel=proposedHome.floors-1;
             return;
         }
@@ -461,21 +510,19 @@ static void suggest(Action action, int value) {
         if (value==Office) o.office=!o.office;
         if (value==Balcony) o.balcony=!o.balcony;
     }
-    if (action==SimpleHome) o={LivingRooms,1,false,false,false,false};
-    app.ideaValid=designHome(app.plan,o,proposedHome);
-    if (!app.ideaValid && (action==HouseIdeas || action==SimpleHome)) {
-        o={LivingRooms,1,false,false,false,false};
-        app.ideaValid=designHome(app.plan,o,proposedHome);
-        if (!app.ideaValid) {
-            o.bedrooms=0;
-            app.ideaValid=designHome(app.plan,o,proposedHome);
-        }
-    }
+    const Plan &site=starting ? app.plan : proposedHome;
+    app.ideaValid=designHome(site,o,layouts[o.variant]);
     if (!app.ideaValid) {
+        Plot plot=site.plot;
         proposedHome={};
+        proposedHome.plot=plot;
+        proposedHome.metric=app.plan.metric;
+        snprintf(proposedHome.name,sizeof(proposedHome.name),"%s",app.plan.name);
         proposedHome.requirements=o;
+        suggestChanges();
         return;
     }
+    proposedHome=layouts[o.variant];
     prepareLayouts();
     if (action==GroundChoice || action==StartHome) app.ideaLevel=0;
     else if (action==BedroomChoice && o.bedrooms) app.ideaLevel=proposedHome.floors-1;
@@ -503,11 +550,12 @@ static void saveTrialEdit(const Plan &before) {
 
 static void previewAction(Action action, int value) {
     if (action==Cancel) {cancelEdit();return;}
+    if (action==OpenSpaceTab || action==SpacesTab) {cancelEdit();execute(action);return;}
     if (action==Undo || action==Redo) {
         if (!recall(drafts,proposedHome,action==Redo)) return;
         app.options=proposedHome.requirements;
         app.ideaValid=proposedHome.floors>0;
-        if (app.ideaValid) prepareLayouts();
+        prepareLayouts();
         if (app.ideaLevel>=proposedHome.floors) app.ideaLevel=0;
         app.ideaSelected=0;app.ideaSwap=false;
         return;
@@ -580,7 +628,7 @@ void execute(Action action, int value) {
         }
     }
     if (action==HouseIdeas || action==StartHome || action==GroundChoice || action==BedroomChoice ||
-        action==ToggleExtra || action==FlipHome || action==SimpleHome || action==ChooseLayout) {
+        action==ToggleExtra || action==FlipHome || action==ChooseLayout) {
         suggest(action,value);
         return;
     }

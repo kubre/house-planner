@@ -724,6 +724,54 @@ static void trialControls(double width, double height) {
     }
 }
 
+static void changeSuggestions() {
+    double x=midX(app.view.canvas),y=midY(app.view.canvas);
+    int count=app.alternativeCount;
+    double h=164+count*78;
+    Rect r={x-225,y-h*.5,450,h};
+    card(r,18);
+    label("These rooms need more space",x,r.y+32,20,ink,true,.5);
+    label(count ? "Try one of these options. The total area stays fixed." :
+          "Try less open space or place rooms one at a time.",x,r.y+62,14,muted,false,.5,r.w-36);
+    const HomeOptions &original=app.options;
+    for (int i=0;i<count;++i) {
+        const Plan &option=layouts[i];
+        const HomeOptions &choice=option.requirements;
+        Rect item={r.x+20,r.y+86+78*i,r.w-40,70};
+        bool hover=contains(item,app.mouse);
+        fill(item,hover ? mint : 0xf9fbf9,10);
+        border(item,hover ? pine : edge,hover ? 1.6 : 1,10);
+        miniature(option,{item.x+5,item.y+4,84,item.h-8});
+        char beds[60];
+        const char *title,*detail="Keep the plot and your other choices";
+        int changes=(choice.ground!=original.ground)+(choice.bedrooms!=original.bedrooms)+
+                    (choice.office!=original.office)+(choice.dining!=original.dining)+(choice.balcony!=original.balcony);
+        if (fabs(option.plot.width-proposedHome.plot.width)>epsilon) {
+            title=option.plot.width>proposedHome.plot.width ? "Try a wider plot" : "Try a deeper plot";
+            detail="Keep all rooms and all four clearances";
+        } else if (changes>1) {
+            title=choice.bedrooms ? "Try a one-bedroom home" : "Try a studio";
+            detail="Living area, kitchen and bath. No extras.";
+        } else if (choice.ground!=original.ground && choice.ground!=LivingRooms)
+            title=choice.ground==ParkingOnly ? "Keep parking, skip the garden" : "Keep the garden, skip parking";
+        else if (choice.ground!=original.ground) {
+            title="Start with living space downstairs";
+            detail="Keep the rooms. No garden or parking.";
+        } else if (choice.bedrooms!=original.bedrooms) {
+            snprintf(beds,sizeof(beds),"Try %d %s",choice.bedrooms,choice.bedrooms==1 ? "bedroom" : "bedrooms");
+            title=choice.bedrooms ? beds : "Leave out the bedroom";
+        } else if (choice.office!=original.office) title="Leave out the office";
+        else if (choice.balcony!=original.balcony) title="Leave out the balcony";
+        else title="Leave out the dining room";
+        label(title,item.x+98,item.y+24,14,ink,true,0,item.w-130);
+        label(detail,item.x+98,item.y+46,12.5,muted,false,0,item.w-117);
+        icon(ChevronIcon,right(item)-18,item.y+25,pine,14);
+        target(item,ChooseLayout,i);
+    }
+    button({r.x+20,bottom(r)-58,200,39},OpenSpaceTab,0,NoIcon,"Adjust open space",false,false,true);
+    button({x+5,bottom(r)-58,200,39},SpacesTab,0,NoIcon,"Place rooms myself",false,false,true);
+}
+
 static void houseIdeas(double width, double height, double panel, double left) {
     app.targetCount=0;
     fill({0,0,width,72},paper);
@@ -732,27 +780,19 @@ static void houseIdeas(double width, double height, double panel, double left) {
     label("House Planner",71,35,19,ink,true);
     line(235,23,235,49,edge);
     label("House ideas",255,36,17,pine,true);
+    bool reshaped=fabs(proposedHome.plot.width-app.plan.plot.width)>epsilon;
     if (width>1080) {
-        const char *note=app.plan.count ? "Your current plan will be kept in My plans." : "Try changes here before you save.";
+        const char *note=reshaped ? "New shape, same land area and clearances." :
+                         app.plan.count ? "Your current plan will be kept in My plans." : "Try changes here before you save.";
         label(note,width*.5+7,36,14,muted,false,.5,width-808);
     }
     button({width-376,16,38,40},canUndo() ? Undo : None,0,UndoIcon,nullptr,false,false,false,"Undo");
     button({width-337,16,38,40},canRedo() ? Redo : None,0,RedoIcon,nullptr,false,false,false,"Redo");
     button({width-283,15,93,42},Cancel,0,NoIcon,"Go back",false,false,true);
-    button({width-177,15,155,42},app.ideaValid ? UseHome : None,0,CheckIcon,"Use this plan",false,app.ideaValid,true);
+    button({width-177,15,155,42},app.ideaValid ? UseHome : None,0,CheckIcon,reshaped ? "Use new shape" : "Use this plan",false,app.ideaValid,true);
     ideaControls({20,94,panel,height-116});
     double center=midX(app.view.canvas);
-    if (!app.ideaValid) {
-        Rect message={center-213,midY(app.view.canvas)-92,426,184};
-        card(message,16);
-        label("These spaces need more room",center,message.y+36,19,ink,true,.5);
-        label("Try fewer bedrooms or remove an extra space.",center,message.y+73,14,muted,false,.5);
-        label("You can also go back and change the land shape.",center,message.y+96,14,muted,false,.5);
-        if (app.options.ground!=LivingRooms || app.options.bedrooms>0 || app.options.office || app.options.dining || app.options.balcony)
-            button({center-104,message.y+121,208,42},SimpleHome,0,HomeIcon,"Try a smaller home",false,true);
-        else button({center-104,message.y+121,208,42},Cancel,0,NoIcon,"Go back",false,true);
-        return;
-    }
+    if (!app.ideaValid) {changeSuggestions();return;}
     int count=proposedHome.floors;
     double slot=fmin(175,(width-left-44)/count);
     Rect levels={center-slot*count/2,89,slot*count,59};

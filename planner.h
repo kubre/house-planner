@@ -12,7 +12,7 @@ enum Action {
     ChooseProportions, ChooseArea, AdjustProportions, ChooseGap, NudgeGap, DragGap,
     MatchGaps, QuickAdd, ChangeSize, FurnishFloor, DrawSpace, ChangeKind, Arrange, Swap,
     BrowsePlans, SelectPlan, BlankPlan, VersionPage, ExportFile,
-    HouseIdeas, GroundChoice, BedroomChoice, ToggleExtra, FlipHome, PreviewFloor, UseHome, SimpleHome,
+    HouseIdeas, GroundChoice, BedroomChoice, ToggleExtra, FlipHome, PreviewFloor, UseHome,
     AddHere, ToggleDoor, JoinRooms, SplitRoom, ChangeDivision, CloseSelection, Dismiss, FitToPlot,
     FollowLink, AddStairs, StartHome, ChooseLayout
 };
@@ -90,7 +90,7 @@ struct Editor {
     bool openRequested;
     Action confirmation;
     HomeOptions options;
-    int ideaLevel, ideaSelected;
+    int ideaLevel, ideaSelected, alternativeCount;
     bool ideaValid, ideaSwap;
     double azimuth,elevation,modelZoom;
     Point modelOffset,initialAngle;
