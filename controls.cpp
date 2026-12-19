@@ -74,6 +74,13 @@ Rect screenRect(Rect r) {
 
 Target hit(Point p) {
     for (int i=app.targetCount-1;i>=0;--i) if (contains(app.targets[i].r,p)) return app.targets[i];
+    bool preview=app.menu==HouseIdeas && app.ideaValid && !app.floorOptions && !app.ideaSwap;
+    if ((preview || (!app.menu && app.step==Rooms && !app.selected && !app.linkSource && !app.swapSource)) &&
+        app.drag==NoDrag && !app.model && !app.hand && !app.confirmation && !app.exporting && !app.anchored &&
+        app.placing==kindCount && app.view.scale>0 && contains(app.view.canvas,p)) {
+        Field side=marginAt(preview ? proposedHome.plot : app.plan.plot,p);
+        if (side) return {{p.x-1,p.y-1,2,2},SelectEdge,side,nullptr};
+    }
     return {};
 }
 
@@ -514,6 +521,8 @@ static Plot revisedPlot(const Plan &plan, Action action, int value) {
         double step=unit(plan)*(plan.metric ? 10 : 2);
         double distance=fmin(p.width,depth(p))*value*.01;
         p.front=p.back=p.left=p.right=round(distance*step)/step;
+    } else if (action==SetEdgeGap) {
+        setGap(p,app.activeEdge,value*.1/unit(plan));
     } else if (action==NudgeGap) {
         Field side=(Field)abs(value);
         double d=fmax(0,gapValue(p,side)+(value<0 ? -1 : 1)*(plan.metric ? .1/metresPerFoot : .5));
@@ -523,7 +532,7 @@ static Plot revisedPlot(const Plan &plan, Action action, int value) {
             p.cutWidth=limit(p.cutWidth+.05*value,.05,.8);
             if (p.shape==Corner) p.cutDepth=limit(p.cutDepth+.05*value,.05,.8);
         } else {
-            bool horizontal=app.menu==HouseIdeas || app.activeEdge==Left || app.activeEdge==Right || app.activeEdge==Width;
+            bool horizontal=!app.activeEdge || app.activeEdge==Left || app.activeEdge==Right || app.activeEdge==Width;
             p.width*=horizontal==(value>0) ? 1.08 : 1/1.08;
         }
     }
@@ -941,9 +950,17 @@ static void previewAction(Action action, int value, bool sampled) {
         app.ideaSwap=false;
         return;
     }
-    if (app.trialLand && (action==ChooseProportions || action==PickCorner || action==AdjustEdge ||
-        action==ChooseGap || action==NudgeGap)) {
+    if (action==SelectEdge) {
+        app.activeEdge=(Field)value;
+        app.edgeAnchor=app.mouse;
+        app.ideaSelected=0;app.ideaSwap=false;
+        return;
+    }
+    if (action==LeaveSpace) {app.trialLand=true;app.activeEdge=NoField;return;}
+    if ((app.trialLand || app.activeEdge) && (action==ChooseProportions || action==PickCorner || action==AdjustEdge ||
+        action==ChooseGap || action==NudgeGap || action==SetEdgeGap)) {
         changeTrialLand(action,value);
+        if (!app.ideaValid) {app.activeEdge=NoField;app.trialLand=true;}
         return;
     }
     if (!app.ideaValid) return;
@@ -1228,13 +1245,7 @@ void execute(Action action, int value) {
             if (edge!=Width && edge!=Depth) app.activeEdge=edge;
             return;
         }
-        case SetEdgeGap: {
-            Plot p=plan.plot;
-            setGap(p,app.activeEdge,value*.1/unit(plan));
-            if (!changePlot(plan,p)) notify("That gap leaves too little room for your home.",true);
-            break;
-        }
-        case AdjustEdge: case ChooseProportions: case ChooseGap: case NudgeGap: case PickCorner: {
+        case AdjustEdge: case ChooseProportions: case ChooseGap: case SetEdgeGap: case NudgeGap: case PickCorner: {
             if (!changePlot(plan,revisedPlot(plan,action,value))) notify("That leaves too little space for your home.",true);
             if (action==ChooseProportions) {app.zoom=1;app.offset={};}
             break;
@@ -1608,7 +1619,7 @@ void press(Point p, int button) {
     app.dirty = true;
     if (app.drag!=NoDrag) return;
     Target t = hit(p);
-    if (app.activeEdge && !t.action) app.activeEdge=NoField;
+    if (app.activeEdge && (!t.action || (app.menu==HouseIdeas && p.x<app.view.canvas.x))) app.activeEdge=NoField;
     if (app.floorSample.action!=t.action || app.floorSample.value!=t.value) app.floorSample={};
     if (t.action==QuickAdd || t.action==FurnishFloor || t.action==ChangeSize || t.action==Arrange)
         app.lastControl=t.r;

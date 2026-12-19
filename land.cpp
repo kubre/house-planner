@@ -23,6 +23,41 @@ Point gapPosition(Plot p, Field field) {
     return {x,y};
 }
 
+Field plotSide(Plot plot, int edge) {
+    if (plot.shape!=Corner) {
+        const Field sides[]={Back,Right,Front,Left};
+        return sides[edge];
+    }
+    if (edge==0 || edge==2) return plot.corner&2 ? Front : Back;
+    if (edge==4) return plot.corner&2 ? Back : Front;
+    if (edge==5) return plot.corner&1 ? Right : Left;
+    return plot.corner&1 ? Left : Right;
+}
+
+static double edgeDistance(Point mouse, Point a, Point b) {
+    double dx=b.x-a.x,dy=b.y-a.y;
+    double t=limit(((mouse.x-a.x)*dx+(mouse.y-a.y)*dy)/fmax(epsilon,dx*dx+dy*dy),0,1);
+    return hypot(mouse.x-a.x-t*dx,mouse.y-a.y-t*dy);
+}
+
+Field marginAt(Plot plot, Point mouse) {
+    Point p=world(mouse,app.view);
+    if (onPlot(plot,p,true)) return NoField;
+    bool inside=onPlot(plot,p,false);
+    Point outlinePoints[6];
+    int count=outline(plot,false,outlinePoints);
+    double best=1+epsilon;
+    Field side=NoField;
+    for (int i=0;i<count;++i) {
+        Field candidate=plotSide(plot,i);
+        double margin=inside ? gapValue(plot,candidate) : 6/app.view.scale;
+        if (margin<=epsilon) continue;
+        double distance=edgeDistance(p,outlinePoints[i],outlinePoints[(i+1)%count])/margin;
+        if (distance<best) {best=distance;side=candidate;}
+    }
+    return side;
+}
+
 int landHandle(Point mouse) {
     if (app.anchored) return 0;
     Plot plot=app.plan.plot;
@@ -42,16 +77,10 @@ int landHandle(Point mouse) {
     int n=outline(plot,app.step==Margins,points);
     double distance=10;
     for (int i=0;i<n;++i) {
-        Point a=screen(points[i]),b=screen(points[(i+1)%n]);
-        double dx=b.x-a.x,dy=b.y-a.y;
-        double t=limit(((mouse.x-a.x)*dx+(mouse.y-a.y)*dy)/fmax(1.,dx*dx+dy*dy),0,1);
-        double d=hypot(mouse.x-a.x-t*dx,mouse.y-a.y-t*dy);
+        double d=edgeDistance(mouse,screen(points[i]),screen(points[(i+1)%n]));
         if (d>distance) continue;
         distance=d;
-        if (plot.shape==Corner && (i==1 || i==2)) {
-            result=app.step==Land ? CutWidth : i==1 ? (plot.corner&1 ? Left : Right) : (plot.corner&2 ? Front : Back);
-        } else if (fabs(dx)>fabs(dy)) result=a.y<screen({0,depth(plot)/2}).y ? Back : Front;
-        else result=(a.x+b.x)/2<screen({plot.width/2,0}).x ? Left : Right;
+        result=app.step==Land && plot.shape==Corner && (i==1 || i==2) ? CutWidth : plotSide(plot,i);
     }
     return result;
 }

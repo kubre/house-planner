@@ -565,6 +565,7 @@ static void toolbar(double width, double height, double left) {
         const char *hint=app.step==Land ? "Click or drag an edge to reshape. Click the land to add a space." : "Click or drag an edge to leave space outside.";
         label(hint,midX(app.view.canvas),112,15,muted,true,.5,app.view.canvas.w-130);
     }
+    if (app.step==Rooms && app.activeEdge) return;
     Rect tools={left+12,narrow ? 92 : height-70,93,46};
     card(tools,13);
     button({tools.x+5,tools.y+5,39,36},SelectTool,0,ArrowIcon,nullptr,!app.hand && app.placing==kindCount,false,false,"Select");
@@ -1129,6 +1130,10 @@ static void houseIdeas(double width, double height, double panel, double left) {
         cameraControls(width,height,left,true);
         return;
     }
+    if (app.activeEdge) {
+        if (app.messageUntil>now()) label(app.message,center,height-100,14,warning,true,.5,width-left-26);
+        return;
+    }
     button({width-138,height-68,114,43},ShowModel,0,CubeIcon,"3D view",false,false,true);
     if (!app.ideaSelected || changing || width-left>840) {
         Rect zoom={left+14,height-70,136,46};
@@ -1173,7 +1178,7 @@ static void houseIdeas(double width, double height, double panel, double left) {
         number(amount,sizeof(amount),occupied*squareUnit(proposedHome),1);
         snprintf(summary,sizeof(summary),"%d spaces    ·    %s %s on this floor",spaces,amount,areaUnit());
         label(summary,center,y-9,15,ink,true,.5,width-left-313);
-        label("Click a room or wall to change it.",center,y+14,13,muted,false,.5,width-left-313);
+        label("Click a room, wall or plot edge.",center,y+14,13,muted,false,.5,width-left-313);
     }
 }
 
@@ -1303,12 +1308,18 @@ static Rect nearPoint(Point p, double width, double height) {
 
 static void edgeControls() {
     Field side=app.activeEdge;
-    bool margins=app.step==Margins || (app.step==Rooms && side>=Front && side<=Right);
+    bool trial=app.menu==HouseIdeas;
+    bool margins=(trial || app.step!=Land) && side>=Front && side<=Right;
     bool cut=side==CutWidth;
     bool width=side==Left || side==Right || side==Width;
-    const Plot &p=app.plan.plot;
+    const Plot &p=trial ? proposedHome.plot : app.plan.plot;
     const char *edgeName=side==Front ? "Front" : side==Back ? "Back" : side==Left ? "Left" : "Right";
     Rect r=nearPoint(app.edgeAnchor,264,margins ? 156 : cut ? 102 : 151);
+    bool bar=trial || app.step==Rooms;
+    if (bar) {
+        double w=fmin(680,app.view.canvas.w-28);
+        r={midX(app.view.canvas)-w/2,bottom(app.view.canvas)-74,w,56};
+    }
     if (showGroundChoices()) r.y=fmin(r.y,bottom(app.view.canvas)-r.h-140);
     card(r,14);
     target(r,Dismiss);
@@ -1320,29 +1331,41 @@ static void edgeControls() {
         number(amount,sizeof(amount),value*unit(app.plan),2);
         snprintf(title,sizeof(title),"%s  ·  %s %s",margins ? edgeName : width ? "Width" : "Depth",amount,lengthUnit());
     }
-    double x=r.x+12,y=r.y+46;
-    label(title,x+2,r.y+23,15,ink,true,0,r.w-79);
-    button({right(r)-67,r.y+7,31,31},EditField,margins || cut ? side : width ? Width : Depth,
-           PencilIcon,nullptr,false,false,false,"Enter a measurement");
-    button({right(r)-36,r.y+7,30,31},Dismiss,0,CloseIcon,nullptr);
+    bool small=bar && r.w<615;
+    double x=r.x+12,y=r.y+(bar ? 8 : 46);
+    double titleWidth=bar ? (small ? 132 : 171) : r.w-79;
+    double middle=bar ? midY(r) : r.y+23;
+    label(title,x+2,middle,small ? 13 : 15,ink,true,0,titleWidth-(bar && !trial ? 34 : 4));
+    if (!trial)
+        button({bar ? x+titleWidth-34 : right(r)-67,middle-16,31,32},EditField,margins || cut ? side : width ? Width : Depth,
+               PencilIcon,nullptr,false,false,false,"Enter a measurement");
+    button({right(r)-36,middle-16,30,32},Dismiss,0,CloseIcon,nullptr);
+    if (bar) x+=titleWidth;
+    double available=right(r)-x-42;
     if (margins) {
         int imperial[]={0,20,30,50},metric[]={0,5,10,15};
+        double nudge=bar ? (small ? 55 : 87) : 116;
+        double stride=bar ? (available-2*nudge-6)/4 : 61;
         for (int i=0;i<4;++i) {
             int d=app.plan.metric ? metric[i] : imperial[i];
             number(amount,sizeof(amount),d*.1,1);
             snprintf(title,sizeof(title),"%s %s",amount,lengthUnit());
             bool active=fabs(d*.1-gapValue(p,side)*unit(app.plan))<epsilon;
-            button({x+61*i,y,56,40},SetEdgeGap,d,NoIcon,d ? title : "None",active,false,true);
+            button({x+stride*i,y,stride-5,40},SetEdgeGap,d,NoIcon,d ? title : "None",active,false,true);
         }
-        button({x,y+51,116,43},NudgeGap,-(int)side,MinusIcon,"Less",false,false,true);
-        button({x+124,y+51,116,43},NudgeGap,side,AddIcon,"More",false,true);
+        if (bar) x+=stride*4;
+        else y+=51;
+        button({x,y,nudge,40},NudgeGap,-(int)side,small ? NoIcon : MinusIcon,"Less",false,false,true);
+        button({x+nudge+6,y,nudge,40},NudgeGap,side,small ? NoIcon : AddIcon,"More",false,true);
     } else {
-        button({x,y,116,42},AdjustEdge,-1,MinusIcon,cut ? "Smaller" : width ? "Narrower" : "Shorter",false,false,true);
-        button({x+124,y,116,42},AdjustEdge,1,AddIcon,cut ? "Larger" : width ? "Wider" : "Deeper",false,true);
+        double step=bar ? (available-14)*.3 : 116;
+        button({x,y,step,40},AdjustEdge,-1,MinusIcon,cut ? "Smaller" : width ? "Narrower" : "Shorter",false,false,true);
+        button({x+step+7,y,step,40},AdjustEdge,1,AddIcon,cut ? "Larger" : width ? "Wider" : "Deeper",false,true);
         if (!cut) {
             if (side==Width || side==Depth) snprintf(title,sizeof(title),"Adjust open space");
             else snprintf(title,sizeof(title),"Leave space on the %s",side==Left ? "left" : side==Right ? "right" : side==Front ? "front" : "back");
-            button({x,y+51,240,40},LeaveSpace,0,NoIcon,title,true);
+            Rect adjust=bar ? Rect{x+step*2+14,y,available-2*step-14,40} : Rect{x,y+51,240,40};
+            button(adjust,LeaveSpace,0,NoIcon,title,true);
         }
     }
 }
@@ -1509,6 +1532,7 @@ void render(int width, int height) {
     } else drawPlan();
     if (app.menu==HouseIdeas) {
         houseIdeas(width,height,panel,left);
+        if (app.activeEdge && app.ideaValid && !app.model) edgeControls();
         if (app.floorOptions) floorCountMenu(width,height,panel);
         return;
     }

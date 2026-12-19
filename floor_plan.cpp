@@ -20,7 +20,7 @@ static void dimension(double x, double y, double length, bool vertical, double v
     cairo_restore(pen);
     if (!app.exporting && (!app.menu || app.menu==HouseIdeas) && !app.hand && !app.anchored && app.placing==kindCount)
         target(vertical ? Rect{x-13,y+length/2-w/2,26,w} : Rect{x+length/2-w/2,y-13,w,26},
-               app.menu==HouseIdeas ? EditTrialLand : SelectEdge,app.menu==HouseIdeas ? 1 : vertical ? Depth : Width);
+               SelectEdge,vertical ? Depth : Width);
 }
 
 static void setback(double x, double y, double value, Field field, double scale) {
@@ -38,7 +38,7 @@ static void setback(double x, double y, double value, Field field, double scale)
     cairo_restore(pen);
     if (!app.exporting && (!app.menu || app.menu==HouseIdeas) && !app.hand && !app.anchored && app.placing==kindCount)
         target(vertical ? Rect{x-10,y-width/2,20,width} : Rect{x-width/2,y-10,width,20},
-               app.menu==HouseIdeas ? EditTrialLand : SelectEdge,app.menu==HouseIdeas ? 1 : field);
+               SelectEdge,field);
 }
 
 static void drawPlot(Rect bounds, const Plan &plan, int level) {
@@ -81,6 +81,22 @@ static void drawPlot(Rect bounds, const Plan &plan, int level) {
     }
     poly(plot,count,0x476656,1.6);
     dash(6,5);poly(inner,count,0x52926f,1.6);dash();
+    if (!app.exporting && (!app.menu || app.menu==HouseIdeas) && app.drag==NoDrag) {
+        Field selected=app.activeEdge;
+        if (!selected) {
+            Target over=hit(app.mouse);
+            if (over.action==SelectEdge) selected=(Field)over.value;
+        }
+        if (selected>=Front && selected<=Right) {
+            for (int i=0;i<count;++i) {
+                if (plotSide(p,i)!=selected) continue;
+                int j=(i+1)%count;
+                Point strip[]={plot[i],plot[j],inner[j],inner[i]};
+                poly(strip,4,pine,0,.16);
+                line(plot[i].x,plot[i].y,plot[j].x,plot[j].y,pine,3);
+            }
+        }
+    }
     dimension(bounds.x,bounds.y-27,bounds.w,false,p.width);
     dimension(bounds.x-29,bounds.y,bounds.h,true,depth(p));
     double street=bottom(bounds)+14;

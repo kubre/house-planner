@@ -154,6 +154,8 @@ Point gapPosition(Plot plot, Field field);
 double gapValue(Plot plot, Field field);
 double aspectPosition(Plot plot);
 int landHandle(Point mouse);
+Field marginAt(Plot plot, Point mouse);
+Field plotSide(Plot plot, int edge);
 void drawPanel(double x, double y, double width, double height);
 void notify(const char *message, bool error=false);
 void initialize(bool load);
