@@ -5,7 +5,17 @@ static double intrusion(Rect a, Rect b) {
     return fmax(0,fmin(right(a),right(b))-fmax(a.x,b.x))*fmax(0,fmin(bottom(a),bottom(b))-fmax(a.y,b.y));
 }
 
+bool onLanding(const Space &stairs,Opening door) {
+    int turn=roomTurn(stairs);
+    StairRun run=stairRun(stairs);
+    double y=localPoint(stairs.bounds,door.center,turn).y;
+    double clearance=door.vertical!=bool(turn%2) ? fmax(personRadius,door.width*.5+.075) : personRadius;
+    return y>=run.nearY+clearance-epsilon || (!run.folded && stairs.floor && y<=run.farY-clearance+epsilon);
+}
+
 static double obstruction(const Space &room, Opening door) {
+    if (room.kind==Stairs) return onLanding(room,door) ? 0 : 10000;
+    if (room.kind==Passage || room.kind==Custom) return 0;
     Rect r=room.bounds;
     int turn=roomTurn(room);
     double w=turn%2 ? r.h : r.w,d=turn%2 ? r.w : r.h;
@@ -17,13 +27,6 @@ static double obstruction(const Space &room, Opening door) {
     constexpr double half=personRadius+.025;
     constexpr double distance=1.1+half;
     Rect route=vertical ? Rect{x-distance,y-half,2*distance,2*half} : Rect{x-half,y-distance,2*half,2*distance};
-    if (room.kind==Stairs) {
-        StairRun run=stairRun(w,d);
-        double gap=run.nearY+personRadius+.05-y;
-        if (!run.folded && room.floor) gap=fmin(gap,y-run.farY+personRadius+.05);
-        return gap>0 ? 35+gap : 0;
-    }
-    if (room.kind==Passage || room.kind==Custom) return 0;
     Fittings set=fittings(room.kind,room.decor,w,d);
     double overlap=0;
     for (int i=0;i<set.count;++i) {
@@ -31,6 +34,10 @@ static double obstruction(const Space &room, Opening door) {
         if (!solidArticle(item.article) && item.article!=ShowerBase) continue;
         overlap+=intrusion(clear,item.bounds);
         if (solidArticle(item.article) && overlaps(route,item.bounds)) overlap+=70;
+        if (item.article==Refrigerator || item.article==Wardrobe) {
+            Rect approach=vertical ? Rect{x-5,y-width/2,10,width} : Rect{x-width/2,y-5,width,10};
+            overlap+=intrusion(approach,item.bounds)*.6;
+        }
     }
     return overlap;
 }
@@ -47,9 +54,22 @@ Opening opening(const Space &a,const Space &b,DoorChoice choice) {
     double length=vertical ? h : w,width=fmin(3,length*.72);
     if (choice.width) width=fmin(choice.width/3048.,length-.4);
     double margin=width*.5+fmin(.36,(length-width)*.5);
+    const Space *stairs=a.kind==Stairs ? &a : b.kind==Stairs ? &b : nullptr;
+    if (stairs && vertical!=bool(roomTurn(*stairs)%2)) {
+        StairRun run=stairRun(*stairs);
+        int turn=roomTurn(*stairs);
+        double start=localPoint(stairs->bounds,{x,y},turn).y;
+        double end=start+(turn==0 || turn==3 ? length : -length);
+        double available=fmax(start,end)-run.nearY;
+        if (!run.folded && stairs->floor) available=fmax(available,run.farY-fmin(start,end));
+        if (!choice.width) width=fmin(width,available-.28);
+        if (width<mm(600)-epsilon) return {};
+        margin=width*.5+fmin(.2,(length-width)*.5);
+    }
     if (choice.position>=0) {
         double t=margin+(length-2*margin)*choice.position*.001;
-        return {{x+(vertical ? 0 : t),y+(vertical ? t : 0)},width,vertical,FrontSide,choice.type};
+        Opening placed={{x+(vertical ? 0 : t),y+(vertical ? t : 0)},width,vertical,FrontSide,choice.type};
+        return stairs && !onLanding(*stairs,placed) ? Opening{} : placed;
     }
     double locations[]={vertical ? length-margin : margin,length*.5,vertical ? margin : length-margin,
                         margin+.25*(length-2*margin),margin+.75*(length-2*margin)};
@@ -61,6 +81,7 @@ Opening opening(const Space &a,const Space &b,DoorChoice choice) {
         if (value<cost) {cost=value;best=trial;}
         if (cost<epsilon) break;
     }
+    if (stairs && !onLanding(*stairs,best)) return {};
     return best;
 }
 
@@ -114,6 +135,39 @@ static Opening exitToRoad(Rect r, Side side, double along, double width) {
     return {{along,side==FrontSide ? bottom(r) : r.y},width,false,side};
 }
 
+bool gardenWalk(const Plan &plan,const Space &garden,Opening gate,Rect path[2]) {
+    Fittings items=roomFittings(garden);
+    for (int i=0;i<plan.links.count;++i) {
+        const Link &link=plan.links[i];
+        if (link.a!=garden.id && link.b!=garden.id) continue;
+        const Space &room=plan.spaces[findSpace(plan,link.a==garden.id ? link.b : link.a)];
+        if (room.floor || (room.kind!=Passage && room.kind!=Hall && room.kind!=Stairs)) continue;
+        Opening door=opening(garden,room,link.door);
+        if (door.vertical==gate.vertical || clearDoorWidth(door)<2 || obstruction(room,door)>=70) continue;
+        Point a=gate.center,b=door.center;
+        double half=fmin(1.45,clearDoorWidth(door)*.5);
+        Point corner=gate.vertical ? Point{b.x,a.y} : Point{a.x,b.y};
+        Point start=gate.vertical ? a : b,end=gate.vertical ? b : a;
+        path[0]={fmin(start.x,corner.x-half),corner.y-half,fabs(start.x-corner.x)+half,2*half};
+        path[1]={corner.x-half,fmin(end.y,corner.y+half),2*half,fabs(end.y-corner.y)-half};
+        if (path[1].h<0 || !contains(inset(garden.bounds,-epsilon),{path[0].x,path[0].y}) ||
+            !contains(inset(garden.bounds,-epsilon),{right(path[0]),bottom(path[0])})) continue;
+        bool clear=true;
+        for (int j=0;j<items.count;++j) {
+            const Fitting &item=items.pieces[j];
+            if (!solidArticle(item.article)) continue;
+            Rect r=turnBounds(garden.bounds,item.bounds,roomTurn(garden));
+            if (item.article==ShadeTree || item.article==FruitTree) r=inset(r,r.w*.448);
+            if (overlaps(r,inset(path[0],half-personRadius)) || overlaps(r,inset(path[1],half-personRadius))) {
+                clear=false;
+                break;
+            }
+        }
+        if (clear) return true;
+    }
+    return false;
+}
+
 Rect driveway(const Plan &plan, const Space &parking, Side *road) {
     if (parking.floor || parking.kind!=Parking || !carFits(parking.bounds)) return {};
     Rect r=parking.bounds;
@@ -135,6 +189,7 @@ int frontEntry(const Plan &plan, Opening &out) {
         Side side=(Side)((j+plan.plot.mainRoad)%4);
         if (plan.plot.sides[side]!=Road) continue;
         int id=0;
+        bool missedLanding=false;
         double best=-1e9;
         for (int i=0;i<plan.spaces.count;++i) {
             const Space &s=plan.spaces[i];
@@ -151,6 +206,7 @@ int frontEntry(const Plan &plan, Opening &out) {
                 Opening door=exitToRoad(r,side,along,width);
                 Rect path=entryPath(plan.plot,door);
                 if (!clearToRoad(plan,path,side)) continue;
+                if (s.kind==Stairs && !onLanding(s,door)) {missedLanding=true;continue;}
                 double length=door.vertical ? path.w : path.h;
                 double score=preference-obstruction(s,door)-.05*fabs(along-center)/span-length*.06;
                 if (along==center && (s.kind==Hall || s.kind==Dining) && offset<mm(450)+.92) score-=.12;
@@ -158,8 +214,76 @@ int frontEntry(const Plan &plan, Opening &out) {
             }
         }
         if (id) return id;
+        if (!missedLanding) continue;
+        for (int i=0;i<plan.spaces.count;++i) {
+            const Space &s=plan.spaces[i];
+            if (s.floor || s.kind!=Garden) continue;
+            Rect r=s.bounds;
+            double span=side%2 ? r.h : r.w;
+            if (span<3.3) continue;
+            double center=side%2 ? midY(r) : midX(r);
+            double offset=(span-3.3)*.4;
+            double options[]={center,center-offset,center+offset};
+            for (double along:options) {
+                Opening gate=exitToRoad(r,side,along,3.3);
+                Rect path[2];
+                if (!clearToRoad(plan,entryPath(plan.plot,gate),side) || !gardenWalk(plan,s,gate,path)) continue;
+                out=gate;
+                return s.id;
+            }
+        }
     }
     return 0;
+}
+
+void alignLandings(Plan &plan) {
+    for (int i=0;i<plan.spaces.count;++i) {
+        const Space &bottom=plan.spaces[i];
+        if (bottom.kind!=Stairs || linkedFlight(plan,bottom,-1)>=0 || linkedFlight(plan,bottom,1)<0) continue;
+        Records<int,4> stack;
+        for (int index=i;index>=0;index=linkedFlight(plan,plan.spaces[index],1)) stack.append()=index;
+        double best=-1;
+        int turn=roomTurn(bottom);
+        for (int t=0;t<4;++t) {
+            int candidate=(roomTurn(bottom)+t)%4;
+            double score=0;
+            for (int j=0;j<stack.count;++j) {
+                Space stair=plan.spaces[stack[j]];
+                stair.turns=candidate;
+                int access=0;
+                for (int k=0;k<plan.links.count;++k) {
+                    const Link &link=plan.links[k];
+                    if (link.a!=stair.id && link.b!=stair.id) continue;
+                    const Space &room=plan.spaces[findSpace(plan,link.a==stair.id ? link.b : link.a)];
+                    if (room.floor!=stair.floor) continue;
+                    Opening door=opening(stair,room,link.door);
+                    if (!door.width || obstruction(room,door)>=70) continue;
+                    bool hall=room.kind==Hall || room.kind==Passage;
+                    if (!link.automatic) score+=10;
+                    if (hall || !access) access=hall ? 4 : 1;
+                }
+                score+=access+fmin(stairRun(stair).tread,mm(260));
+            }
+            if (score>best) {turn=candidate;best=score;}
+        }
+        for (int j=0;j<stack.count;++j) plan.spaces[stack[j]].turns=turn;
+    }
+    for (int i=plan.links.count-1;i>=0;--i) {
+        Link link=plan.links[i];
+        if (!link.automatic || !(link.door==DoorChoice{})) continue;
+        const Space &a=plan.spaces[findSpace(plan,link.a)],&b=plan.spaces[findSpace(plan,link.b)];
+        if (a.floor!=b.floor || (a.kind!=Stairs && b.kind!=Stairs)) continue;
+        const Space &room=a.kind==Stairs ? b : a;
+        if (room.kind==Hall || room.kind==Passage) continue;
+        for (int j=0;j<plan.spaces.count;++j) {
+            const Space &hall=plan.spaces[j];
+            if (a.floor!=hall.floor || (hall.kind!=Hall && hall.kind!=Passage)) continue;
+            if (!linked(plan,hall.id,a.id) || !linked(plan,hall.id,b.id)) continue;
+            if (!opening(hall,a).width || !opening(hall,b).width) continue;
+            plan.links[i]=plan.links[--plan.links.count];
+            break;
+        }
+    }
 }
 
 bool streetAccess(const Plan &plan) {
@@ -346,6 +470,20 @@ void inspectAccess(const Plan &plan,PlanReview &review) {
     inspectPlan(plan,review);
     for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
+        if (s.kind==Stairs) {
+            int above=linkedFlight(plan,s,1);
+            bool missing=above>=0 && roomTurn(s)!=roomTurn(plan.spaces[above]);
+            for (int j=0;!missing && j<plan.links.count;++j) {
+                const Link &link=plan.links[j];
+                if (link.a!=s.id && link.b!=s.id) continue;
+                const Space &other=plan.spaces[findSpace(plan,link.a==s.id ? link.b : link.a)];
+                if (s.floor==other.floor && !opening(s,other,link.door).width) missing=true;
+            }
+            if (missing) review.concerns.append()={MisplacedLanding,s.floor,i,-1};
+            else if (above>=0 && linkedFlight(plan,s,-1)<0 && stairRun(s).tread<mm(250)-epsilon)
+                review.concerns.append()={ShortTread,s.floor,i,-1};
+            continue;
+        }
         Opening door={};
         if (blockingPiece(plan,s,door)<0) continue;
         review.concerns.append()={BlockedDoor,s.floor,i,-1};
@@ -395,5 +533,56 @@ bool clearDoorway(Plan &plan,int index) {
         if (blockingPiece(plan,room,door)<0) return true;
     }
     room=original;
+    return false;
+}
+
+bool improveStairs(Plan &plan,const Plan &before,int index,Problem problem) {
+    const Space &stairs=before.spaces[index];
+    PlanReview original,after;
+    inspectAccess(before,original);
+    Plan trial=before;
+    auto accept=[&](){
+        inspectAccess(trial,after);
+        for (int i=0;i<after.count;++i) {
+            const Concern &issue=after.concerns[i];
+            if (issue.index==index && issue.problem==problem) return false;
+            if (issue.problem==ShortTread && problem==MisplacedLanding) continue;
+            bool known=false;
+            for (int j=0;j<original.count;++j) {
+                const Concern &existing=original.concerns[j];
+                if (issue.index==existing.index && issue.problem==existing.problem && issue.floor==existing.floor) known=true;
+            }
+            if (!known) return false;
+        }
+        plan=trial;
+        return true;
+    };
+    if (problem==MisplacedLanding) {
+        alignLandings(trial);
+        return accept();
+    }
+    StairRun run=stairRun(stairs);
+    bool across=roomTurn(stairs)%2;
+    double growth=(run.folded ? 12.5 : 20)-run.depth;
+    if (growth<=epsilon) return false;
+    double anchors[]={0,1,.5};
+    for (double anchor:anchors) {
+        Rect target=stairs.bounds;
+        if (across) {target.x-=growth*anchor;target.w+=growth;}
+        else {target.y-=growth*anchor;target.h+=growth;}
+        if (editBounds(trial,before,index,target,true) && accept()) return true;
+    }
+    Rect site=layout(before.plot);
+    Rect bounds=across ? Rect{0,0,13,7} : Rect{0,0,7,13};
+    if (bounds.w>site.w || bounds.h>site.h) return false;
+    int col=(int)limit(round(3*(midX(stairs.bounds)-site.x)/site.w-.5),0,2);
+    int row=(int)limit(round(3*(midY(stairs.bounds)-site.y)/site.h-.5),0,2);
+    for (int i=0;i<9;++i) {
+        Rect target=stairPosition(before.plot,bounds,(row*3+col+i)%9);
+        if (!moveStairs(trial,before,index,target)) continue;
+        if (stairRun(trial.spaces[index]).tread<mm(250)-epsilon) continue;
+        alignLandings(trial);
+        if (accept()) return true;
+    }
     return false;
 }

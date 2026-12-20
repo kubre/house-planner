@@ -398,7 +398,8 @@ static void plotBase(const Plan &plan, bool ground) {
     if (!ground) return;
     double front=depth(p);
     Opening entry={};
-    if (frontEntry(plan,entry)) {
+    int entrance=frontEntry(plan,entry);
+    if (entrance) {
         Rect path=entryPath(p,entry);
         double length=entry.vertical ? path.w : path.h;
         int stones=(int)limit(length/1.35,1,22);
@@ -406,6 +407,22 @@ static void plotBase(const Plan &plan, bool ground) {
         for (int i=0;i<stones;++i) {
             if (entry.vertical) block(path.x+step*i,path.y,0,step*.92,path.h,.06,0xf1eddf,.07);
             else block(path.x,path.y+step*i,0,path.w,step*.92,.06,0xf1eddf,.07);
+        }
+        const Space &garden=plan.spaces[findSpace(plan,entrance)];
+        Rect walk[2];
+        if (garden.kind==Garden && gardenWalk(plan,garden,entry,walk)) {
+            surfaceFinish(StoneSurface);
+            for (int j=0;j<2;++j) {
+                Rect r=walk[j];
+                double length=j ? r.h : r.w;
+                int count=(int)limit(round(length/1.46),1,64);
+                double step=length/count;
+                for (int k=0;k<count;++k) {
+                    if (j) block(r.x,r.y+step*k,.18,r.w,step-.05,.055,0xe9dfca,.034);
+                    else block(r.x+step*k,r.y,.18,step-.05,r.h,.055,0xe9dfca,.034);
+                }
+            }
+            surfaceFinish(PlainSurface);
         }
     }
     for (int i=0;i<plan.spaces.count;++i) {

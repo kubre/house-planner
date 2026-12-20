@@ -580,6 +580,13 @@ static bool tryHome(const Plan &source, HomeOptions options, Plan &result, Rect 
             }
         }
     }
+    if (stairsAtFront && !fixed && !streetAccess(result)) {
+        for (int i=0;i<result.spaces.count;++i) {
+            Space &room=result.spaces[i];
+            room.bounds.y=site.y+bottom(site)-bottom(room.bounds);
+            if (room.kind==Stairs) room.turns=0;
+        }
+    }
     if (found && source.plot.shape==Corner && (source.plot.corner&2) && !streetAccess(result)) return false;
     if (found) for (int i=fixed ? 1 : 0;i<result.floors;++i) orientFurniture(result,i);
     return found;

@@ -350,6 +350,20 @@ void drawFloorContents(const Plan &plan, int level, bool preview) {
         if (!overlaps(r,app.view.canvas)) continue;
         visible.append()=i;
         fill(r,types[s.kind].fill);
+        Rect walk[2];
+        if (s.id==entrance && s.kind==Garden && gardenWalk(plan,s,entry,walk)) {
+            for (int j=0;j<2;++j) {
+                Rect path=screenRect(walk[j]);
+                fill(path,0xf1ead8);
+                double length=j ? path.h : path.w;
+                int count=(int)limit(round(length/(1.46*scale)),1,64);
+                for (int k=1;k<count;++k) {
+                    double d=length*k/count;
+                    if (j) line(path.x,path.y+d,right(path),path.y+d,0xc2bca9);
+                    else line(path.x+d,path.y,path.x+d,bottom(path),0xc2bca9);
+                }
+            }
+        }
         if (app.furniture) drawContents(s.kind,r,scale,s.turns,s.decor);
     }
     for (int i=0;i<visible.count;++i) {

@@ -1189,11 +1189,10 @@ static void updateDoor(Plan &plan,const Plan &before,int index) {
     if (plan.links[index].door==before.links[index].door) return;
     const Space &a=plan.spaces[findSpace(plan,app.wall.first)],&b=plan.spaces[findSpace(plan,app.wall.second)];
     const DoorChoice &choice=plan.links[index].door;
-    if ((a.kind==Stairs || b.kind==Stairs) && choice.position>=0) {
+    if (a.kind==Stairs || b.kind==Stairs) {
         const Space &stairs=a.kind==Stairs ? a : b;
-        StairRun run=stairRun(stairs);
-        double y=localPoint(stairs.bounds,opening(a,b,choice).center,roomTurn(stairs)).y;
-        if (y<run.nearY+personRadius && (run.folded || !stairs.floor || y>run.farY-personRadius)) {
+        Opening door=opening(a,b,choice);
+        if (!door.width || !onLanding(stairs,door)) {
             plan.links[index].door=before.links[index].door;
             notify("Keep this door on the landing. Try Auto.",true);
             return;
@@ -1248,7 +1247,9 @@ static bool editWall(Plan &plan, Action action, Wall wall) {
     if (action==JoinRooms) return joinSpaces(plan,wall.first,wall.second);
     bool exists=linked(plan,wall.first,wall.second);
     if (!exists && !opening(plan.spaces[first],plan.spaces[second]).width) {
-        notify("This shared wall is too short for an opening.",true);return false;
+        bool stair=plan.spaces[first].kind==Stairs || plan.spaces[second].kind==Stairs;
+        notify(stair ? "No landing here. Choose the wall beside the flat part of the stairs." :
+                       "This shared wall is too short for an opening.",true);return false;
     }
     if (!toggleLink(plan,wall.first,wall.second,true)) {
         notify("The plan has reached its connection limit.",true);return false;
@@ -1475,6 +1476,27 @@ static void reviewAction(Action action, int value) {
         restore(action==Redo);
     } else if (action==ApplyRepair && app.concern>=0) {
         const Concern &item=app.review.concerns[app.concern];
+        if (item.problem==ShortTread || item.problem==MisplacedLanding) {
+            if (!improveStairs(proposedHome,plan,item.index,item.problem)) {
+                notify("No clear fit. Move the stairs or give them more space.",true);
+                return;
+            }
+            int stair=plan.spaces[item.index].id;
+            cancelEdit();
+            app.menu=HouseIdeas;
+            app.ideaValid=true;
+            app.ideaSelected=stair;
+            app.ideaLevel=app.level;
+            app.ideaZoom=1;
+            app.ideaOffset={};
+            drafts.start=drafts.undo=drafts.redo=0;
+            currentRequirements(proposedHome,app.options,false);
+            proposedHome.requirements=app.options;
+            proposedHome.mode=Manual;
+            prepareLayouts();
+            notify("Preview only. Check each floor before you keep the changes.");
+            return;
+        }
         Plan before=plan;
         if (item.problem==BlockedDoor) {
             if (!clearDoorway(plan,item.index)) {

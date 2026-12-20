@@ -369,7 +369,7 @@ void roomWindows(const Plan &plan,const Space &room,RoomWall *walls);
 Span artSpace(const Space &room,int side,const RoomWall &wall);
 Span artSpace(const Plan &plan,const Space &room,int side);
 
-enum Problem { NoEntrance, NoStairs, NoDoor, SmallSpace, NoDriveway, BlockedDoor };
+enum Problem { NoEntrance, NoStairs, NoDoor, SmallSpace, NoDriveway, BlockedDoor, MisplacedLanding, ShortTread };
 
 struct Concern {
     Problem problem;
@@ -384,6 +384,9 @@ struct PlanReview {
 };
 
 Opening opening(const Space &a,const Space &b,DoorChoice choice={});
+bool onLanding(const Space &stairs,Opening door);
+void alignLandings(Plan &plan);
+bool improveStairs(Plan &plan,const Plan &before,int index,Problem problem);
 double clearDoorWidth(Opening door);
 void inspectPlan(const Plan &plan, PlanReview &review);
 void inspectAccess(const Plan &plan, PlanReview &review);
@@ -402,6 +405,7 @@ bool keepGroundFloor(const Plan &source, HomeOptions options, Plan &result);
 bool fitRooms(Plan &plan, int floor, const Kind *additions, int added);
 int fitAddition(Plan &trial, const Plan &source, int floor, Kind kind);
 int frontEntry(const Plan &plan, Opening &out);
+bool gardenWalk(const Plan &plan,const Space &garden,Opening gate,Rect path[2]);
 Rect entryPath(Plot plot, Opening entry);
 void setSurrounding(Plot &plot, Side side, Surrounding setting);
 void moveRoad(Plot &plot, Side from, Side to);

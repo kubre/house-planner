@@ -244,6 +244,7 @@ bool readPlan(FILE *in, Plan &plan) {
             plan.links[i].door={(DoorType)type,(short)position,(unsigned short)width};
         }
     }
+    if (version<=9) alignLandings(plan);
     return true;
 }
 

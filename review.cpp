@@ -1,4 +1,5 @@
 #include "planner.h"
+#include "fittings.h"
 
 static void markDoors(const Concern *issue) {
     const Plan &plan=app.plan;
@@ -102,7 +103,7 @@ static void reviewPanel(Rect r, const Concern *issue) {
     } else {
         const Space *s=issue->index>=0 ? &plan.spaces[issue->index] : nullptr;
         const char *first="",*second="",*action="Try fitting this floor";
-        char repair[90];
+        char repair[104];
         switch (issue->problem) {
             case NoEntrance:
                 first="No clear front entrance.";
@@ -134,6 +135,21 @@ static void reviewPanel(Rect r, const Concern *issue) {
                 second="Leave room on both sides of the door.";
                 action="Clear path";
                 break;
+            case MisplacedLanding:
+                first="No landing at a stair connection.";
+                second="Line up the doors and flights.";
+                action="Preview aligned stairs";
+                break;
+            case ShortTread: {
+                char tread[36],target[36];
+                shortDistance(tread,sizeof(tread),stairRun(*s).tread,plan.metric);
+                shortDistance(target,sizeof(target),mm(250),plan.metric);
+                snprintf(repair,sizeof(repair),"Tread %s. Aim for %s or more.",tread,target);
+                first=repair;
+                second="Rooms on all floors may move.";
+                action="Preview deeper steps";
+                break;
+            }
         }
         snprintf(text,sizeof(text),"%s floor%s%s",levelName(issue->floor),s ? "   ·   " : "",s ? spaceName(*s) : "");
         label(text,x,y+11,16,ink,true,0,w);
