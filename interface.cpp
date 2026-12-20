@@ -786,7 +786,7 @@ static void toolbar(double width, double height, double left) {
     button({zoom.x+126,y,33,34},Fit,0,FitIcon,nullptr,false,false,false,"Fit plot");
 }
 
-static void miniature(const Plan &plan, Rect frame, int level=-1) {
+void miniature(const Plan &plan, Rect frame, int level) {
     fill(frame,0xf2f5f6,3);
     bool small=frame.h<50;
     double scale=fmin((frame.w-(small ? 5 : 20))/plan.plot.width,(frame.h-(small ? 5 : 17))/depth(plan.plot));

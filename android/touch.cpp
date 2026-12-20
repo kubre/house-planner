@@ -494,22 +494,77 @@ static void planList(Rect r) {
         label("Use Save copy to keep this version.",midX(r),midY(r)+34,13,muted,false,.5,r.w-20);
         return;
     }
-    double h=fmin(77,(r.h-8)/count);
+    double h=fmin(93,(r.h-8)/count);
     for (int i=0;i<count;++i) {
         const SavedDesign &file=designs[i];
         Rect row={r.x+10,r.y+5+i*h,r.w-20,h-4};
         fill(row,paper,4);
-        char detail[120],area[30];
         const Plan &plan=file.plan;
+        if (!plan.floors) {
+            label("Cannot open file",row.x+12,midY(row),14,warning,true);
+            continue;
+        }
+        double size=fmin(63,row.h-6);
+        miniature(plan,{row.x+4,midY(row)-size*.5,size,size});
+        double x=row.x+size+11;
+        double width=right(row)-x-94;
+        char detail[120],area[30];
         number(area,sizeof(area),plan.plot.area*squareUnit(plan),3);
-        if (plan.spaces.count) snprintf(detail,sizeof(detail),"%s   /   %s %s   /   %d %s",file.date,area,
+        if (plan.spaces.count) snprintf(detail,sizeof(detail),"%s %s   /   %d %s",area,
                                       plan.metric ? "m²" : "ft²",plan.floors,plan.floors==1 ? "floor" : "floors");
-        else snprintf(detail,sizeof(detail),"%s   /   %s %s",file.date,area,plan.metric ? "m²" : "ft²");
-        label(plan.name,row.x+12,midY(row)-(h>46 ? 9 : 0),14,ink,true,0,row.w-85);
-        if (h>46) label(detail,row.x+12,midY(row)+11,12,muted,false,0,row.w-85);
-        label("Open",right(row)-15,midY(row),13,pine,true,1);
-        target(row,SelectPlan,i);
+        else snprintf(detail,sizeof(detail),"%s %s   /   Empty plot",area,plan.metric ? "m²" : "ft²");
+        bool date=h>=64 && !showingExamples;
+        label(plan.name,x,midY(row)-(date ? 17 : h>46 ? 9 : 0),14,ink,true,0,width);
+        if (h>46) label(detail,x,midY(row)+(date ? 1 : 10),12.5,muted,false,0,width);
+        if (date) label(file.date,x,midY(row)+18,12,muted,false,0,width);
+        target({row.x,row.y,row.w-86,row.h},SelectPlan,i);
+        double sizeY=fmin(row.h-2,42);
+        button({right(row)-84,midY(row)-sizeY*.5,80,sizeY},ComparePlan,i,NoIcon,"Compare",false,false,true);
     }
+}
+
+static void compareFiles(double width,double height) {
+    const Plan &copy=designs[app.comparedPlan].plan;
+    bool landscape=width>=height;
+    int count=copy.floors>app.plan.floors ? copy.floors : app.plan.floors;
+    double bar=landscape ? 52 : 102;
+    fill({0,0,width,bar},graphite);
+    commandButton({6,5,95,42},BrowsePlans,FileIcon,showingExamples ? "Examples" : "Files");
+    button({width-105,5,99,42},SelectPlan,app.comparedPlan,CheckIcon,"Open",false,true);
+    if (landscape) {
+        fill({width*.5-140,4,280,44},paper,5);
+        floorNavigation({width*.5-138,6,276,40},CompareFloor,app.comparisonFloor,count);
+    } else {
+        label("Compare",width*.5-6,25,16,paper,true,.5,width-202);
+        fill({0,52,width,50},paper);
+        floorNavigation({10,56,width-20,42},CompareFloor,app.comparisonFloor,count);
+    }
+    double gap=7;
+    Rect panel={gap,bar+gap,landscape ? (width-3*gap)*.5 : width-2*gap,
+                landscape ? height-bar-2*gap-30 : (height-bar-3*gap-30)*.5};
+    double scale=fmin((panel.w-90)/fmax(app.plan.plot.width,copy.plot.width),
+                      (panel.h-116)/fmax(depth(app.plan.plot),depth(copy.plot)));
+    for (int i=0;i<2;++i) {
+        const Plan &plan=i ? copy : app.plan;
+        fill(panel,paper,5);
+        label(i ? showingExamples ? "Example" : "Copy" : "Current",panel.x+10,panel.y+15,12,pine,true);
+        label(plan.name,panel.x+73,panel.y+15,14,ink,true,0,panel.w-84);
+        char summary[112],area[32];
+        number(area,sizeof(area),plan.plot.area*squareUnit(app.plan),3);
+        snprintf(summary,sizeof(summary),"%s %s   /   %d %s   /   %d %s",area,areaUnit(),
+                 plan.floors,plan.floors==1 ? "floor" : "floors",plan.spaces.count,plan.spaces.count==1 ? "space" : "spaces");
+        label(summary,panel.x+10,panel.y+35,12.5,muted,false,0,panel.w-20);
+        Rect frame={panel.x+4,panel.y+49,panel.w-8,panel.h-53};
+        fill(frame,canvas,3);
+        if (app.comparisonFloor<plan.floors) {
+            int targets=app.targetCount;
+            drawComparisonFloor(plan,app.comparisonFloor,frame,scale);
+            app.targetCount=targets;
+        } else label("No floor at this level",midX(frame),midY(frame),14,muted,false,.5,frame.w-24);
+        if (landscape) panel.x+=panel.w+gap;
+        else panel.y+=panel.h+gap;
+    }
+    label("Same scale   ·   Open to edit the selected plan",width*.5,height-17,12.5,muted,true,.5,width-18);
 }
 
 static void keypad(Rect r) {
@@ -738,6 +793,7 @@ static void drawPhoneWorkspace(double width,double height) {
     cairo_set_line_cap(pen,CAIRO_LINE_CAP_ROUND);
     fill({0,0,width,height},canvas);
     if (app.menu==PlanDetails) {phone.canvas={};drawPlanDetails(width,height);return;}
+    if (app.menu==ComparePlan) {phone.canvas={};compareFiles(width,height);return;}
     if (app.ruler.active) {
         drawRuler(width,height);
         phone.canvas=app.view.canvas;
@@ -793,7 +849,7 @@ static void drawPhoneWorkspace(double width,double height) {
     if (page==FilesPage) {
         fill({side,49,width-side,45},paper);
         label(showingExamples ? "Open an example" : "Saved copies",side+12,71,15,ink,true);
-        label(showingExamples ? "Your plan is kept" : "Tap a copy to open it",width-13,71,12.5,muted,false,1,width-side-157);
+        label(showingExamples ? "Tap a name to open" : "Tap a copy to open it",width-13,71,12.5,muted,false,1,width-side-157);
     } else if (page==ConfirmPage || page==InspectPage) {
         fill({side,49,width-side,45},paper);
         label(app.plan.name,side+14,71,15,ink,true,0,width-side-102);
@@ -951,6 +1007,7 @@ bool touchBack() {
     if (app.field) {app.field=NoField;return true;}
     if (app.walk.active) {execute(ExitWalk);return true;}
     if (app.room.id) {execute(Cancel);return true;}
+    if (app.menu==ComparePlan) {execute(BrowsePlans);return true;}
     if (app.confirmation) {app.confirmation=None;return true;}
     if (app.menu==BrowsePlans || app.menu==CheckPlan || app.menu==PlanDetails) {execute(Cancel);return true;}
     if (app.sitePanel) {execute(EditRoads);return true;}

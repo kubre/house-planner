@@ -342,6 +342,7 @@ void markOpening();
 void markDoorPosition(const Space &room,Opening door,int other);
 void drawFloorContents(const Plan &plan, int level, bool preview);
 void drawComparisonFloor(const Plan &plan, int level, Rect frame, double scale);
+void miniature(const Plan &plan,Rect frame,int level=-1);
 void drawLand(Rect bounds);
 void drawSurroundings(Rect bounds, Plot plot, bool land);
 void drawSitePanel(Rect panel, const Plan &plan);

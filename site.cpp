@@ -404,7 +404,7 @@ void drawSurroundings(Rect bounds, Plot p, bool land) {
         if (kind==OpenLand && !marked && !shortfall && !drag && !(interactive && app.sitePanel && app.siteTab<SunTab)) continue;
         bool vertical=i%2;
         bool compact=land && app.touch && !app.exporting && app.view.canvas.h<240;
-        Rect bar=compact ? strip(bounds,side,34,24) :
+        Rect bar=app.touch && app.menu==ComparePlan ? strip(bounds,side,19,22) : compact ? strip(bounds,side,34,24) :
             strip(bounds,side,land ? (vertical ? (app.touch ? 39 : 62) : 44) : (vertical ? 32 : 28),land ? 30 : 27);
         if (!overlaps(bar,app.view.canvas)) continue;
         bool over=interactive && !drag && contains(bar,app.mouse);

@@ -316,7 +316,7 @@ void drawPlanDetails(double width,double height) {
     double top=panel.y+gap;
     if (split) {
         Rect drawing={right(panel)+gap,top,sheetWidth-panel.w-gap*2,sheet.h-gap*2};
-        double scale=fmin((drawing.w-90)/app.plan.plot.width,(drawing.h-155)/depth(app.plan.plot));
+        double scale=fmin((drawing.w-114)/app.plan.plot.width,(drawing.h-155)/depth(app.plan.plot));
         int previous=app.targetCount;
         drawComparisonFloor(app.plan,app.detailsFloor,drawing,scale);
         app.targetCount=previous;

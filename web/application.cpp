@@ -78,6 +78,7 @@ EMSCRIPTEN_KEEPALIVE void resizeWorkspace(int logicalWidth,int logicalHeight,int
     }
     width=logicalWidth;
     height=logicalHeight;
+    if (touch && app.menu==Export) app.menu=None;
     app.touch=touch;
     app.floorSample=app.homeSample={};
     app.sampleGround=-1;
