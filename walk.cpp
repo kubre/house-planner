@@ -87,6 +87,23 @@ static bool standingPoint(const Space &s,Point &place,Point &aim) {
     if (s.kind==Stairs || s.kind==Passage) preferred={w*.5,d-1.24};
     if (s.kind==Parking || s.kind==Garden) preferred={w*.49,d-1.03};
     if (s.kind==Bedroom) preferred={w-1.83,d-1.43};
+    if (s.kind==Hall) {
+        for (int i=0;i<set.count;++i) {
+            const Fitting &piece=set.pieces[i];
+            if (piece.article!=MediaUnit) continue;
+            Rect screen=piece.bounds;
+            int direction=piece.turn;
+            Point eye=localPoint(screen,preferred,direction);
+            Point aim=localPoint(screen,target,direction);
+            ItemSize size=itemSize(piece);
+            if (eye.y>size.depth || aim.y<=size.depth) continue;
+            double line=eye.x+(aim.x-eye.x)*(size.depth-eye.y)/(aim.y-eye.y);
+            if (line<-.45 || line>size.width+.45) continue;
+            Rect start=turnBounds(screen,{size.width*.5,size.depth+1.15,0,0},direction);
+            preferred={start.x,start.y};
+            break;
+        }
+    }
     if (s.kind==Office || s.kind==Gym) target={w*.5,fmin(3.9,d*.31)};
     if (s.kind==Kitchen) {
         preferred={w*.48,d-(set.layout==Parallel ? 3.14 : 1)};
