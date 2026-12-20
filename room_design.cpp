@@ -823,6 +823,12 @@ static bool adjoiningRoomControls(const Space &room,const RoomWall &wall,int sid
     if (passage) {
         button({x,y+31,width,40},PickDoorway,next.id,NoIcon,"Edit connecting door",false,false,true);
         y+=48;
+    } else if (index<0) {
+        if (opening(room,next).width)
+            button({x,y+31,width,40},AddDoorway,next.id,AddIcon,"Add connecting door",false,true);
+        else label(room.kind==Stairs || next.kind==Stairs ? "No landing on this wall." : "Too short for a door.",
+                   x,y+51,13,muted,false,0,width);
+        y+=48;
     }
     y+=32;
     bool window=other[side].window.available>0;
@@ -968,7 +974,7 @@ static void windowPanel(Rect panel,const Space &room,bool compact) {
     const char *covers[]={"Bare","Curtain","Blinds","Shade"};
     double x=panel.x,y=panel.y,w=panel.w;
     if (!compact) {
-        heading({x,y,w,24},"OUTSIDE WALL",sides[side]);
+        heading({x,y,w,24},"WALL OPENINGS",sides[side]);
         y+=27;
     }
     for (int i=0;i<4;++i) {
@@ -1455,7 +1461,9 @@ void drawRoomEditor(double width,double height) {
         }
         button({width-53,y,40,36},Fit,0,FitIcon,nullptr,false,false,true);
         if (rightWidth>645) {
-            const char *help=editing ? "Drag ends to resize    /    Centre to move    /    Delete to remove" :
+            bool marked=!app.room.flat && (app.opening.axis.x || app.opening.axis.y);
+            const char *help=editing && marked ? "Drag ends to resize    /    Centre to move    /    Delete to remove" :
+                             editing ? "Select a wall or an opening to edit" :
                              app.wall.first ? "Drag the doorway to move    /    Delete to remove" :
                              app.room.inside ? "Drag to look    /    Click an item to edit" :
                              movableRoom(s.kind) ? "Click furniture to edit    /    Drag to move" :

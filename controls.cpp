@@ -1334,17 +1334,17 @@ static void adjustDoor(Action action,int value) {
     updateDoor(plan,before,index);
 }
 
-static bool editWall(Plan &plan, Action action, Wall wall) {
-    int first=findSpace(plan,wall.first),second=findSpace(plan,wall.second);
-    if (first<0 || second<0) return false;
-    if (action==JoinRooms) return joinSpaces(plan,wall.first,wall.second);
-    bool exists=linked(plan,wall.first,wall.second);
+static bool editWall(Plan &plan,Action action,int room,int other) {
+    int first=findSpace(plan,room),second=findSpace(plan,other);
+    if (first<0 || second<0 || plan.spaces[first].floor!=plan.spaces[second].floor) return false;
+    if (action==JoinRooms) return joinSpaces(plan,room,other);
+    bool exists=linked(plan,room,other);
     if (!exists && !opening(plan.spaces[first],plan.spaces[second]).width) {
         bool stair=plan.spaces[first].kind==Stairs || plan.spaces[second].kind==Stairs;
         notify(stair ? "No landing here. Choose the wall beside the flat part of the stairs." :
                        "This shared wall is too short for an opening.",true);return false;
     }
-    if (!toggleLink(plan,wall.first,wall.second,true)) {
+    if (!toggleLink(plan,room,other,true)) {
         notify("The plan has reached its connection limit.",true);return false;
     }
     notify(exists ? "Doorway closed." : "Doorway added.");
@@ -1446,7 +1446,7 @@ static void previewAction(Action action, int value, bool sampled) {
     }
     if (action==ToggleDoor || action==JoinRooms) {
         Plan before=proposedHome;
-        if (editWall(proposedHome,action,wall)) {
+        if (editWall(proposedHome,action,wall.first,wall.second)) {
             app.ideaSelected=wall.first;
             saveTrialEdit(before,action==JoinRooms);
         }
@@ -1946,6 +1946,13 @@ static void finishOpening() {
     }
 }
 
+static Side doorwaySide(Rect room,Rect other) {
+    if (fabs(room.y-bottom(other))<epsilon) return BackSide;
+    if (fabs(room.x-right(other))<epsilon) return LeftSide;
+    if (fabs(right(room)-other.x)<epsilon) return RightSide;
+    return FrontSide;
+}
+
 static void selectDoorway(int room,int other) {
     const Plan &plan=walkPlan();
     int link=linkIndex(plan,room,other);
@@ -1965,7 +1972,7 @@ static void selectDoorway(int room,int other) {
     Rect r=a.bounds,s=b.bounds;
     app.wall={room,other,0,{fmax(r.x,s.x),fmax(r.y,s.y)},{fmin(right(r),right(s)),fmin(bottom(r),bottom(s))}};
     if (!app.room.flat) {
-        int side=door.vertical ? (s.x>r.x ? RightSide : LeftSide) : (s.y>r.y ? FrontSide : BackSide);
+        int side=doorwaySide(r,s);
         faceWall(a,side,localPoint(r,door.center,side).x,3.55,door.width,7.1);
     }
     if (!selected) app.messageUntil=0;
@@ -2216,18 +2223,26 @@ static void roomAction(Action action,int value) {
     Configuration proposal=view.proposal;
     view.proposal=Automatic;
     if (action==PickDoorway) {selectDoorway(view.id,value);return;}
+    if (action==AddDoorway || (app.wall.first && action==ToggleDoor)) {
+        bool add=action==AddDoorway;
+        int other=add ? value : app.wall.second;
+        int first=findSpace(plan,view.id),second=findSpace(plan,other);
+        if (first<0 || second<0 || linked(plan,view.id,other)==add) return;
+        const Space &a=plan.spaces[first],&b=plan.spaces[second];
+        Side side=doorwaySide(a.bounds,b.bounds);
+        bool inside=enclosed(a.kind) && enclosed(b.kind);
+        Plan before=plan;
+        if (!editWall(plan,ToggleDoor,view.id,other)) return;
+        if (trial) saveTrialEdit(before);
+        else commit(before);
+        checkClearance();
+        app.wall={};
+        if (add) selectDoorway(view.id,other);
+        else if (inside) view.windowSide=side;
+        return;
+    }
     if (app.wall.first) {
         if (action==DoorPosition || action==DoorWidth || action==DoorForm) {adjustDoor(action,value);return;}
-        if (action==ToggleDoor) {
-            Plan before=plan;
-            if (linked(plan,app.wall.first,app.wall.second) && editWall(plan,action,app.wall)) {
-                if (trial) saveTrialEdit(before);
-                else commit(before);
-                checkClearance();
-            }
-            app.wall={};
-            return;
-        }
         if (action==Cancel || action==Dismiss) {app.wall={};return;}
         if (action!=ZoomIn && action!=ZoomOut && action!=TurnModel && action!=Fit &&
             action!=RoomModel && action!=RoomPlan && action!=RoomInside) app.wall={};
@@ -3021,7 +3036,7 @@ void execute(Action action, int value) {
         case ToggleDoor: case JoinRooms: {
             Wall wall=app.wall;
             app.wall={};
-            if (!editWall(plan,action,wall)) return;
+            if (!editWall(plan,action,wall.first,wall.second)) return;
             if (action==JoinRooms) {
                 app.selected=wall.first;app.scroll=0;
             }
