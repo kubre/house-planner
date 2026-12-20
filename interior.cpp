@@ -3,7 +3,6 @@
 
 static constexpr Color oak=0xd29f6b;
 static constexpr Color walnut=0x905f42;
-static constexpr Color linen=0xfffbef;
 static constexpr Color steel=0x566b6b;
 static constexpr Color porcelain=0xfdfefa;
 
@@ -28,31 +27,6 @@ void modelTree(double x, double y, double r, int variant) {
         ellipsoid(x+cos(a)*d,y+sin(a)*d,r*(1.29+i*.115),r*.66,r*.67,r*.72,colors[i%3],9);
     }
     ellipsoid(x-.09*r,y+.04*r,r*2.11,.58*r,.56*r,.62*r,colors[2],9);
-}
-
-static void automobile(double x, double y) {
-    shadow(x-2.84,y-6.21,.018,5.68,12.42,.4);
-    for (int i=-1;i<=1;i+=2) {
-        for (int j=-1;j<=1;j+=2) {
-            ellipsoid(x+i*2.63,y+j*4.12,1.03,.54,1.02,1.04,0x293337,12);
-            ellipsoid(x+i*3.07,y+j*4.12,1.03,.107,.58,.58,0xb3bfc1,10);
-            ellipsoid(x+i*3.16,y+j*4.12,1.03,.05,.25,.25,0x455559,8);
-        }
-    }
-    block(x-2.83,y-6.48,.72,5.66,12.96,.68,0x435258,.89);
-    block(x-2.94,y-6.54,1.32,5.88,13.08,1.11,0xf3f3ed,1.03);
-    block(x-2.8,y-6.48,2.39,5.6,12.86,.35,0xfcfbf6,1.25);
-    block(x-2.64,y-3.65,2.73,5.28,8.72,.71,0x364c55,1.03);
-    block(x-2.48,y-2.92,3.41,4.96,7.42,.47,0x536d79,1);
-    block(x-2.34,y-2.05,3.86,4.68,5.81,.34,0x637f89,1.01);
-    block(x-2.22,y-1.62,4.18,4.44,4.87,.17,0xfafbf7,.91);
-    for (int i=-1;i<=1;i+=2) {
-        block(x+i*2.97-.34,y-2.35,2.7,.68,.74,.24,linen,.29);
-        block(x+i*1.83-.67,y-6.52,1.93,1.34,.31,.46,0xd7edf2,.14);
-        block(x+i*1.8-.62,y+6.28,1.91,1.24,.28,.44,0xc85345,.11);
-        block(x+i*2.6-.08,y+.36,2.75,.16,.24,.77,0xebeee8);
-    }
-    block(x-1.04,y+6.5,1.13,2.08,.09,.58,0xf9edce);
 }
 
 static void faucet(double x,double y,double z,double height,Color finish) {
@@ -495,7 +469,7 @@ void furnishModel(const Space &room,double height,WallFittings wall) {
             continue;
         }
         if (item.article>=SingleFrame) {
-            if (item.article==Car) automobile(width*.5,depth*.5);
+            if (item.article==Car) parkedCar(width,depth);
             else furnishingModel(item.article,item.colour==paletteCount ? style : materials[item.colour],{width,depth});
         } else if (item.article==Refrigerator) {
             shadow(0,0,0,width,depth);
