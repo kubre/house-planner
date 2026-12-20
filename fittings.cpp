@@ -288,12 +288,15 @@ static void bathroom(Fittings &set,const Decor &decor,double w,double d) {
     if (w>=5.15 && w<7.9 && d>=9.1)
         add(set,Basin,{side,d*.49-mm(300),mm(440),mm(600)},3);
     else if (w>=5.15) add(set,Basin,{side,d-side-mm(470),fmin(mm(830),w-3.28),mm(470)},2);
-    else if (set.layout==ToiletOnly || set.layout==WetRoom) add(set,Basin,{side,side,mm(440),mm(315)});
+    else if (set.layout==Shower && w<2*side+mm(1360)) add(set,Basin,{side,d-side-mm(315),mm(440),mm(315)},2);
+    else add(set,Basin,{side,side,mm(440),mm(315)});
 }
 
 static bool applyPositions(Fittings &set,const Decor &decor,double w,double d) {
+    bool basinPlaced=false;
     for (int i=0;i<decor.count;++i) {
         const Placement &p=decor.pieces[i];
+        if (p.article==Basin) basinPlaced=true;
         int index=0;
         while (index<set.count && set.pieces[index].article!=p.article) ++index;
         if (index==set.count) return false;
@@ -302,6 +305,15 @@ static bool applyPositions(Fittings &set,const Decor &decor,double w,double d) {
         bool swap=piece.turn%2!=p.turn%2;
         piece.bounds=placedBounds(p,swap ? r.h : r.w,swap ? r.w : r.h,w,d);
         piece.turn=p.turn;
+    }
+    if (!basinPlaced && set.layout==Shower && w<5.15) {
+        int last=set.count-1;
+        Fitting &basin=set.pieces[last];
+        if (!fitsFurniture(set,last,basin.bounds,w,d)) {
+            basin.turn=2-basin.turn;
+            basin.bounds.y=basin.turn ? d-insideWall-basin.bounds.h : insideWall;
+            if (!fitsFurniture(set,last,basin.bounds,w,d)) --set.count;
+        }
     }
     for (int i=0;i<set.count;++i)
         if (!fitsFurniture(set,i,set.pieces[i].bounds,w,d)) return false;
