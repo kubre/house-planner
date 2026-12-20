@@ -58,6 +58,144 @@ static Rect strip(Rect b, Side side, double offset, double size) {
     return {right(b)+offset-size*.5,b.y,size,b.h};
 }
 
+void siteLength(char *out,int size,double feet) {
+    double value=feet*unit(app.plan);
+    int decimals=round(value*1000)==10*round(value*100) ? 2 : 3;
+    snprintf(out,size,"%.*f %s",decimals,value,lengthUnit());
+}
+
+static void siteDimension(double x,double y,double span,bool vertical,double feet) {
+    if (span<34) return;
+    cairo_save(pen);
+    cairo_translate(pen,x,y);
+    if (vertical) {cairo_translate(pen,0,span);cairo_rotate(pen,-pi*.5);}
+    line(0,0,span,0,muted,1.1);
+    for (int i=0;i<2;++i) {
+        double end=i*span;
+        line(end,-7,end,7,muted,1);
+        line(end-3,3,end+3,-3,ink,1.8);
+    }
+    char value[44];
+    siteLength(value,sizeof(value),feet);
+    double font=app.touch && !app.exporting ? 11.5 : 15;
+    double w=fmin(span-6,textWidth(value,font,true)+10);
+    fill({(span-w)*.5,-font*.7,w,font*1.4},paper,3);
+    label(value,span*.5,0,font,ink,true,.5,w-6);
+    cairo_restore(pen);
+}
+
+bool drawSiteDiagram(Rect area) {
+    const Plan &plan=app.plan;
+    const Plot &p=plan.plot;
+    double roads[4]={};
+    for (int i=0;i<4;++i) if (p.sides[i]==Road) roads[i]=p.surroundings[i].roadWidth;
+    double width=p.width+roads[LeftSide]+roads[RightSide];
+    double height=depth(p)+roads[BackSide]+roads[FrontSide];
+    bool print=app.exporting;
+    bool small=app.touch && !print;
+    double scale=fmin(area.w/width,area.h/height);
+    if (print) {
+        double ratio=drawingUnitsPerFoot/scale;
+        double step=ratio<=50 ? 5 : ratio<=100 ? 10 : ratio<=250 ? 25 : 50;
+        scale=drawingUnitsPerFoot/(ceil(ratio/step)*step);
+    } else {
+        if (fmin(p.width,depth(p))*scale<40) return false;
+        scale*=app.zoom;
+        area.x+=app.offset.x;
+        area.y+=app.offset.y;
+    }
+    app.view.scale=scale;
+    app.view.origin={midX(area)+(roads[LeftSide]-width*.5)*scale,midY(area)+(roads[BackSide]-height*.5)*scale};
+    Rect plot=screenRect({0,0,p.width,depth(p)});
+    bool compact=small && (app.view.canvas.h<245 || fmin(plot.w,plot.h)<94);
+    bool dragging=!print && app.drag==MoveRoad && app.moved;
+    int selected=print ? -1 : dragging ? nearestSide(p,world(app.mouse,app.view)) : app.siteSide;
+    bool interactive=!print && !app.hand && !app.menu && !app.confirmation;
+    double font=compact ? 11 : small ? 12 : print ? 17 : 14;
+    double gap=small ? 20 : 30;
+    for (int i=0;i<4;++i) {
+        int next=(i+1)%4;
+        if (!roads[i] || !roads[next]) continue;
+        double w=roads[i%2 ? i : next]*scale,h=roads[i%2 ? next : i]*scale;
+        fill({i<2 ? right(plot) : plot.x-w,i==0 || i==3 ? plot.y-h : bottom(plot),w,h},0xd9e2e7);
+    }
+    fill(plot,0xe7f1e2);
+    if (p.left || p.back || p.right || p.front) {
+        Rect inside=screenRect(envelope(p));
+        fill(inside,0xfafcf7);
+        dash(7,4);border(inside,pine,1.6);dash();
+    }
+    for (int i=0;i<4;++i) {
+        const Boundary &b=p.surroundings[i];
+        bool vertical=i%2;
+        double span=vertical ? plot.h : plot.w;
+        double d=roads[i]*scale;
+        double breadth=d ? d : compact ? 26 : small ? 38 : print ? 54 : 45;
+        Rect strip=i==FrontSide ? Rect{plot.x,bottom(plot),plot.w,breadth} :
+                   i==BackSide ? Rect{plot.x,plot.y-breadth,plot.w,breadth} :
+                   i==LeftSide ? Rect{plot.x-breadth,plot.y,breadth,plot.h} :
+                                 Rect{right(plot),plot.y,breadth,plot.h};
+        bool end=layoutBoundary(p,i);
+        char title[64];
+        if (d && span<85) snprintf(title,sizeof(title),"Road");
+        else if (d) snprintf(title,sizeof(title),"%s road",sideNames[i]);
+        else if (end) snprintf(title,sizeof(title),"%s",span<105 ? "Boundary" : "Layout boundary");
+        else if (b.plotNumber) snprintf(title,sizeof(title),"Plot %d%s",b.plotNumber,
+                                       p.sides[i]==Neighbour ? " · House" : p.sides[i]==Trees ? " · Trees" : "");
+        else snprintf(title,sizeof(title),"%s",p.sides[i]==Neighbour ? "House" : p.sides[i]==Trees ? "Trees" : print ? "" : sideNames[i]);
+        if (d || title[0]) {
+            Color background=d ? 0xd9e2e7 : end ? 0xfff6f3 : print ? 0xf1f4f6 : 0xe2e9ec;
+            bool highlight=i==selected || (interactive && !dragging && contains(strip,app.mouse));
+            Color textColor=end ? 0xa33f35 : muted;
+            if (highlight) {background=d ? 0xc4dfe3 : mint;textColor=pine;}
+            fill(strip,background);
+            if (interactive && !dragging) target(strip,SelectBoundary,i,d ? "Drag to move the road" : "Edit this side");
+            cairo_save(pen);
+            cairo_translate(pen,midX(strip),midY(strip));
+            if (vertical) cairo_rotate(pen,-pi*.5);
+            if (d) {
+                dash(18,11);line(-span*.5,0,span*.5,0,paper,2.5);dash();
+                line(-span*.5,-d*.5,span*.5,-d*.5,muted,1);
+                line(-span*.5,d*.5,span*.5,d*.5,muted,1);
+            }
+            if (span>34 && breadth>21) {
+                double w=fmin(span,textWidth(title,font,true)+16);
+                fill({-w*.5,-10,w,20},background);
+                label(title,0,0,font,textColor,true,.5,w-4);
+            }
+            cairo_restore(pen);
+            if (highlight) border(inset(strip,1),pine,2,2);
+        }
+        if (d && vertical) siteDimension(strip.x,i==LeftSide ? bottom(plot)+gap : plot.y-gap,d,false,roads[i]);
+        if (d && !vertical) siteDimension(i==FrontSide ? right(plot)+gap : plot.x-gap,strip.y,d,true,roads[i]);
+    }
+    border(plot,pine,2);
+    for (int i=0;i<4;++i) {
+        if (layoutBoundary(p,i)) {
+            SiteEdge edge=siteEdge(p,i);
+            Point a=screen(edge.at(-roads[(i+3)%4],0));
+            Point z=screen(edge.at(edge.length+roads[(i+1)%4],0));
+            line(a.x,a.y,z.x,z.y,0xc5453a,print ? 3.6 : 2.8);
+        }
+    }
+    if (compact) {
+        if (plot.w>45 && plot.h>36) label(plan.name,midX(plot),midY(plot)-8,12,ink,true,.5,plot.w-7);
+        if (plot.h>48) siteDimension(plot.x,bottom(plot)-11,plot.w,false,p.width);
+        siteDimension(layoutBoundary(p,RightSide) ? right(plot)+41 : plot.x-41,plot.y,plot.h,true,depth(p));
+        return true;
+    }
+    if (plot.w>90 && plot.h>90) {
+        char total[48];
+        snprintf(total,sizeof(total),"%.2f %s",p.area*squareUnit(plan),areaUnit());
+        double available=plot.w-(small ? 38 : 60);
+        label(plan.name,midX(plot)+10,midY(plot)-(small ? 15 : 9),small ? 14 : 26,ink,true,.5,available);
+        label(total,midX(plot)+10,midY(plot)+(small ? 6 : 24),small ? 13 : 19,pine,true,.5,available);
+    }
+    if (plot.h>53) siteDimension(plot.x,bottom(plot)-gap*.8,plot.w,false,p.width);
+    if (plot.w>53) siteDimension(plot.x+gap*.8,plot.y,plot.h,true,depth(p));
+    return true;
+}
+
 void drawSurroundings(Rect bounds, Plot p, bool land) {
     bool interactive=!app.exporting && !app.hand && !app.confirmation && (!app.menu || app.menu==HouseIdeas);
     bool drag=app.drag==MoveRoad && app.moved;

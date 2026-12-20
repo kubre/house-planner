@@ -491,8 +491,9 @@ static void planList(Rect r) {
         fill(row,paper,4);
         char detail[120];
         const Plan &plan=file.plan;
-        snprintf(detail,sizeof(detail),"%s   /   %.2f %s   /   %d %s",file.date,plan.plot.area*squareUnit(plan),
-                 plan.metric ? "m²" : "ft²",plan.floors,plan.floors==1 ? "floor" : "floors");
+        if (plan.spaces.count) snprintf(detail,sizeof(detail),"%s   /   %.2f %s   /   %d %s",file.date,plan.plot.area*squareUnit(plan),
+                                      plan.metric ? "m²" : "ft²",plan.floors,plan.floors==1 ? "floor" : "floors");
+        else snprintf(detail,sizeof(detail),"%s   /   %.2f %s",file.date,plan.plot.area*squareUnit(plan),plan.metric ? "m²" : "ft²");
         label(plan.name,row.x+12,midY(row)-(h>46 ? 9 : 0),14,ink,true,0,row.w-85);
         if (h>46) label(detail,row.x+12,midY(row)+11,12,muted,false,0,row.w-85);
         label("Open",right(row)-15,midY(row),13,pine,true,1);
@@ -683,6 +684,13 @@ static void viewStrip(Rect row, Page page) {
         number(numberText,sizeof(numberText),plan.plot.area*squareUnit(plan),2);
         snprintf(text,sizeof(text),"%s %s",numberText,areaUnit());
         label(text,row.x+13,midY(row),15,ink,true,0,row.w-200);
+        if (page==StreetsPage) {
+            double x=right(row)-192;
+            tile({x,row.y+3,58,38},TouchView,0,"Plan",!app.model);
+            tile({x+62,row.y+3,55,38},TouchView,1,"3D",app.model);
+            button({right(row)-69,row.y+2,63,41},Fit,0,FitIcon,"Fit");
+            return;
+        }
         icon(LockIcon,right(row)-188,midY(row),pine,16);
         button({right(row)-171,row.y+2,96,41},Measure,0,RulerIcon,"Measure");
         button({right(row)-69,row.y+2,63,41},Fit,0,FitIcon,"Fit");
@@ -760,8 +768,8 @@ static void drawPhoneWorkspace(double width,double height) {
     header({side,0,width-side,49});
     if (page==FilesPage) {
         fill({side,49,width-side,45},paper);
-        label("Saved copies",side+12,71,15,ink,true);
-        label("Tap a copy to open it",width-13,71,12.5,muted,false,1,width-side-157);
+        label(showingExamples ? "Open an example" : "Saved copies",side+12,71,15,ink,true);
+        label(showingExamples ? "Your plan is kept" : "Tap a copy to open it",width-13,71,12.5,muted,false,1,width-side-157);
     } else if (page==ConfirmPage || page==InspectPage) {
         fill({side,49,width-side,45},paper);
         label(app.plan.name,side+14,71,15,ink,true,0,width-side-102);

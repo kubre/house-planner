@@ -565,7 +565,7 @@ void drawComparisonFloor(const Plan &plan, int level, Rect frame, double scale) 
 }
 
 bool showGroundChoices() {
-    return app.step!=Rooms && !app.plan.spaces.count && !app.exporting && app.menu!=HouseIdeas;
+    return app.step!=Rooms && !app.plan.spaces.count && !app.exporting && !app.sitePanel && app.menu!=HouseIdeas;
 }
 
 double planCenterY(Rect canvas) {
@@ -658,6 +658,22 @@ void drawPlan() {
     cairo_save(pen);
     clip(r);
     fill(r,app.exporting ? paper : canvas);
+    if (!app.exporting && !preview && app.sitePanel && app.siteTab<=DimensionsTab && !plan.spaces.count &&
+        plan.plot.shape==Rectangle && firstShortSetback(plan.plot)<0) {
+        Rect area=inset(r,app.touch ? 43 : 60);
+        if (app.touch) {
+            double label=r.h<245 ? 28 : 43;
+            double top=plan.plot.sides[BackSide]==Road ? 6 : label;
+            double base=plan.plot.sides[FrontSide]==Road ? 6 : label;
+            area.y=r.y+top;
+            area.h=r.h-top-base;
+        } else {area.y+=41;area.h-=82;}
+        if (area.h>0 && area.w>0 && drawSiteDiagram(area)) {
+            drawCompass(r,plan.plot);
+            cairo_restore(pen);
+            return;
+        }
+    }
     Point offset=app.exporting ? Point{} : preview ? app.ideaOffset : app.offset;
     bool showRooms=app.step==Rooms || preview;
     double reserveY=app.exporting ? 355 : app.menu==CheckPlan ? 206 : showRooms ? 190 : showGroundChoices() ? 272 : 216;

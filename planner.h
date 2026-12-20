@@ -336,6 +336,8 @@ void drawComparisonFloor(const Plan &plan, int level, Rect frame, double scale);
 void drawLand(Rect bounds);
 void drawSurroundings(Rect bounds, Plot plot, bool land);
 void drawSitePanel(Rect panel, const Plan &plan);
+bool drawSiteDiagram(Rect area);
+void siteLength(char *out,int size,double feet);
 void drawSiteTools(Rect panel,const Plan &plan);
 void drawCompass(Rect view,const Plot &p);
 inline constexpr const char *sideNames[]={"Back","Right","Front","Left"};

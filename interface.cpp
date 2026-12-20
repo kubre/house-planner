@@ -701,7 +701,7 @@ static void toolbar(double width, double height, double left) {
         button(inset(ideas,3),HouseIdeas,0,HomeIcon,"House ideas");
         char amount[32],message[120];
         bool land=app.step==Land;
-        number(amount,sizeof(amount),(land ? app.plan.plot.area : buildableArea(app.plan.plot))*squareUnit(app.plan),1);
+        number(amount,sizeof(amount),(land ? app.plan.plot.area : buildableArea(app.plan.plot))*squareUnit(app.plan),2);
         snprintf(message,sizeof(message),land ? "%s %s  ·  Click or drag an edge" : "%s %s for your home",amount,areaUnit());
         label(message,midX(app.view.canvas)-10,67,13,pine,true,.5,app.view.canvas.w-330);
     } else if (start) {
@@ -726,7 +726,9 @@ static void toolbar(double width, double height, double left) {
             groundOption(tile,(GroundUse)i,true);
         }
     } else {
-        const char *hint=app.step==Land ? "Click or drag an edge to reshape. Click the land to add a space." : "Click or drag an edge to leave space outside.";
+        const char *hint=app.sitePanel ? app.siteTab>=SunTab ? "Set north, latitude, date and solar time to preview sunlight." :
+                         "Click a side to edit it. Drag a road to move it." :
+                         app.step==Land ? "Click or drag an edge to reshape. Click the land to add a space." : "Click or drag an edge to leave space outside.";
         label(hint,midX(app.view.canvas),67,13,muted,true,.5,app.view.canvas.w-130);
     }
     if (app.step==Rooms && app.activeEdge) return;
@@ -1660,7 +1662,7 @@ static void comparePlans(double width, double height) {
     fill({0,0,width,72},paper);
     drawMark(24,18,36);
     label("Compare plans",72,36,21,ink,true);
-    button({width-456,15,119,42},BrowsePlans,0,FileIcon,"My plans",false,false,true);
+    button({width-456,15,119,42},BrowsePlans,0,FileIcon,showingExamples ? "Examples" : "My plans",false,false,true);
     button({width-325,15,137,42},Cancel,0,NoIcon,"Keep current",false,false,true);
     button({width-176,15,154,42},SelectPlan,app.comparedPlan,CheckIcon,"Open copy",false,true);
     line(0,71.5,width,71.5,edge);
@@ -1762,9 +1764,11 @@ static void exportMenu(double width) {
     Rect r={width-319,65,299,285};
     card(r,14);
     label("Save to Downloads",r.x+18,r.y+23,15,ink,true);
-    const char *title[]={"Floor plan","3D image","PDF","Editable plan"};
-    const char *detail[]={"Current floor in PNG format",app.model && exteriorView(app.modelView) ? "Exterior at this angle" :
-        app.model && app.modelView==FloorStack ? "All floors at this angle" : "Current floor, centred to fit","Every floor and its rooms","Reopen from My plans"};
+    bool site=!app.plan.spaces.count && app.plan.floors==1;
+    const char *title[]={site ? "Site plan" : "Floor plan","3D image","PDF","Editable plan"};
+    const char *detail[]={site ? "Land and surroundings" : "Current floor in PNG format",app.model && exteriorView(app.modelView) ? "Exterior at this angle" :
+        app.model && app.modelView==FloorStack ? "All floors at this angle" : "Current floor, centred to fit",
+        site ? "Site plan to scale on A3" : "Every floor and its rooms","Reopen from My plans"};
     const char *format[]={"PNG","PNG","PDF","HOUSE"};
     FileType types[]={Picture,ModelImage,Document,Editable};
     for (int i=0;i<4;++i) {

@@ -8,16 +8,19 @@ static void pageTitle(const char *title, int page, bool pdf) {
     label(title,104,88,18,muted,true);
     double u=squareUnit(app.plan);
     char text[180];
-    snprintf(text,sizeof(text),"Land  %.2f %s     /     Available for rooms  %.2f %s",
-             app.plan.plot.area*u,areaUnit(),buildableArea(app.plan.plot)*u,areaUnit());
-    label(text,1454,53,17,ink,true,1);
     const Plot &p=app.plan.plot;
+    if (!app.plan.spaces.count)
+        snprintf(text,sizeof(text),"Land area     %.2f m²     /     %.2f ft²",p.area*metresPerFoot*metresPerFoot,p.area);
+    else snprintf(text,sizeof(text),"Land  %.2f %s     /     Inside setbacks  %.2f %s",
+                  p.area*u,areaUnit(),buildableArea(p)*u,areaUnit());
+    label(text,1454,53,17,ink,true,1);
     char front[32],back[32],left[32],right[32];
     shortDistance(front,sizeof(front),p.front,app.plan.metric);
     shortDistance(back,sizeof(back),p.back,app.plan.metric);
     shortDistance(left,sizeof(left),p.left,app.plan.metric);
     shortDistance(right,sizeof(right),p.right,app.plan.metric);
-    snprintf(text,sizeof(text),"Front  %s     Back  %s     Left  %s     Right  %s",front,back,left,right);
+    if (!p.front && !p.back && !p.left && !p.right) snprintf(text,sizeof(text),"No setbacks entered");
+    else snprintf(text,sizeof(text),"Front  %s     Back  %s     Left  %s     Right  %s",front,back,left,right);
     label(text,1454,85,16,muted,false,1,720);
     line(46,989,1454,989,edge,1.5);
     label("Concept only. Confirm boundaries, access, structure and local rules with an architect.",46,1021,15,muted);
@@ -45,7 +48,50 @@ static void scaleBar() {
     }
     snprintf(text,sizeof(text),"1 : %.0f    /    A3 at 100%%",drawingUnitsPerFoot/app.view.scale);
     label(text,66+step*4,958,15,ink,true);
-    label("Room numbers match the dimension table.",1454,958,15,muted,false,1);
+    if (app.plan.spaces.count) label("Room numbers match the dimension table.",1454,958,15,muted,false,1);
+}
+
+static void sitePlan() {
+    const Plan &plan=app.plan;
+    const Plot &p=plan.plot;
+    fill({0,0,1500,1060},paper);
+    drawSiteDiagram({139,166,750,720});
+    double x=1030;
+    auto row=[&](double y,const char *name,const char *value) {
+        label(name,x,y,16,muted);
+        label(value,1454,y,17,ink,true,1,300);
+        line(x,y+25,1454,y+25,edge);
+    };
+    label("Plot dimensions",x,190,21,pine,true);
+    char text[100];
+    siteLength(text,sizeof(text),p.width);
+    row(240,"Width",text);
+    siteLength(text,sizeof(text),depth(p));
+    row(293,"Depth",text);
+    siteLength(text,sizeof(text),2*(p.width+depth(p)));
+    row(346,"Perimeter",text);
+    label("Surroundings",x,437,21,pine,true);
+    const Side order[]={FrontSide,BackSide,LeftSide,RightSide};
+    for (int j=0;j<4;++j) {
+        Side side=order[j];
+        const Boundary &b=p.surroundings[side];
+        if (p.sides[side]==Road) {
+            char width[42];
+            siteLength(width,sizeof(width),b.roadWidth);
+            snprintf(text,sizeof(text),"Road  ·  %s wide",width);
+        } else if (layoutBoundary(p,side)) snprintf(text,sizeof(text),"Layout boundary");
+        else {
+            const char *type=p.sides[side]==Trees ? "Trees" : p.sides[side]==Neighbour ? "House" : "";
+            if (b.plotNumber) snprintf(text,sizeof(text),"Plot %d%s%s",b.plotNumber,*type ? "  ·  " : "",type);
+            else snprintf(text,sizeof(text),"%s",*type ? type : "Unspecified");
+        }
+        row(487+53*j,sideNames[side],text);
+    }
+    label(p.sun.northSet ? "North is set on the drawing." : "North has not been set.",x,757,16,ink,true);
+    label("Road widths apply at the plot. Neighbouring",x,798,15,muted);
+    label("plot labels do not indicate their size or use.",x,821,15,muted);
+    label("Confirm setbacks before you place the house.",x,862,15,muted);
+    if (p.sun.northSet) drawCompass({0,8,1450,950},p);
 }
 
 static void tableSize(Rect r,double x,double y) {
@@ -171,9 +217,12 @@ bool writeDrawing(FILE *file, FileType type) {
         pageTitle(description,1,false);
     } else for (int i=0;i<pages;++i) {
         if (pdf) app.level=i;
-        drawPlan();
+        bool empty=!app.plan.spaces.count && app.plan.floors==1;
+        if (empty && app.plan.plot.shape==Rectangle) sitePlan();
+        else drawPlan();
         char description[64];
-        snprintf(description,sizeof(description),"%s floor",levelName(app.level));
+        if (empty) snprintf(description,sizeof(description),"Site plan");
+        else snprintf(description,sizeof(description),"%s floor",levelName(app.level));
         pageTitle(description,i+1,pdf);
         if (pdf) {
             scaleBar();

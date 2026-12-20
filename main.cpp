@@ -358,8 +358,24 @@ int main(int argc, char **argv) {
     if (argc>=3 && !strcmp(argv[1],"--frame")) {
         initialize(false);
         if (argc>=5) {width=atoi(argv[3]); height=atoi(argv[4]);}
-        if (argc>=6) {starterPlan(app.plan);app.step=Rooms;app.level=(int)limit(atoi(argv[5]),0,1);}
-        if (argc>=7) execute(ShapeChoice,(int)limit(atoi(argv[6]),0,2));
+        if (argc>=6 && !strcmp(argv[5],"--example")) {
+            if (argc<7) return 1;
+            execute(BrowsePlans,1);
+            int index=0;
+            while (index<designCount && strcmp(argv[6],designs[index].plan.name)) ++index;
+            if (index==designCount) return 1;
+            execute(SelectPlan,index);
+            app.messageUntil=0;
+            if (argc>=8) {
+                if (!strcmp(argv[7],"site")) execute(EditRoads);
+                else if (!strcmp(argv[7],"street")) {execute(ShowModel);execute(ShowStreet);}
+                else if (!strcmp(argv[7],"3d")) execute(ShowModel);
+                else return 1;
+            }
+        } else if (argc>=6) {
+            starterPlan(app.plan);app.step=Rooms;app.level=(int)limit(atoi(argv[5]),0,1);
+            if (argc>=7) execute(ShapeChoice,(int)limit(atoi(argv[6]),0,2));
+        }
         surface=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,width,height);
         pen=cairo_create(surface);
         render(width,height);

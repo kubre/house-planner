@@ -215,8 +215,10 @@ void drawLand(Rect bounds) {
         label(value,x,y+size*.1,size,ink,true,.5,available);
         double controls=y+size*.63+9;
         if (sizes) {
-            double u=unit(app.plan);
-            snprintf(value,sizeof(value),"%.2f × %.2f %s",plot.width*u,depth(plot)*u,lengthUnit());
+            char width[28],length[28];
+            siteLength(width,sizeof(width),plot.width);
+            siteLength(length,sizeof(length),depth(plot));
+            snprintf(value,sizeof(value),"%s × %s",width,length);
             label(value,x,controls,14,pine,true,.5,available);
             controls+=20;
         }

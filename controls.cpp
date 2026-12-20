@@ -3281,9 +3281,15 @@ void execute(Action action, int value) {
         case OpenPlan: app.menu=None;app.openRequested=true;return;
         case SelectPlan:
             if (value>=0 && value<pageSize && designPage*pageSize+value<designCount && designs[value].plan.floors>0) {
-                if (showingExamples && !app.kept && saveDirectory[0] && !keepDesign()) {
-                    notify("Could not save your current plan. It has not changed.",true);
-                    return;
+                if (showingExamples && !app.kept && saveDirectory[0]) {
+                    bool original=false;
+                    for (int i=0;i<designCount;++i) {
+                        if (samePlan(app.plan,designs[i].plan)) {original=true;break;}
+                    }
+                    if (!original && !keepDesign()) {
+                        notify("Could not save your current plan. It has not changed.",true);
+                        return;
+                    }
                 }
                 openDesign(designs[value].plan);
                 app.kept=!showingExamples;

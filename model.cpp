@@ -2150,9 +2150,9 @@ static bool modelScene(const Plan &plan,int level,ModelView mode,bool miniature,
     scene.offsetY=height*.5+(miniature ? 0 : app.modelOffset.y*sy);
     if (focus) scene.offsetY+=(touch ? 25.5 : 20.5)*sy;
     if (outsideTools && !touch && !miniature) scene.offsetY+=27*sy;
-    if (app.sitePanel && exterior && !miniature && !app.exporting) {
-        if (!touch) scene.offsetY-=27*sy;
-        fitSite(plan.plot,stack+12+roofHeight);
+    if (app.sitePanel && (exterior || !plan.spaces.count) && !miniature && !app.exporting) {
+        if (!touch && exterior) scene.offsetY-=27*sy;
+        fitSite(plan.plot,plan.spaces.count ? stack+12+roofHeight : 0);
     }
     cairo_save(pen);clip(view);
     if (!miniature) {
