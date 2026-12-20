@@ -258,7 +258,17 @@ static void roomPlan(const Plan &plan,const Space &room) {
         const Space &other=plan.spaces[findSpace(plan,link.a==room.id ? link.b : link.a)];
         if (other.floor!=room.floor) continue;
         Opening door=opening(room,other,link.door);
-        if (door.width) gap(door);
+        if (!door.width) continue;
+        gap(door);
+        if (app.exporting || app.ruler.active) continue;
+        Point p=screen(door.center);
+        double half=door.width*scale*.5;
+        double x=door.vertical ? 0 : half,y=door.vertical ? half : 0;
+        bool selected=app.wall.first==room.id && app.wall.second==other.id;
+        if (selected) line(p.x-x,p.y-y,p.x+x,p.y+y,highlight,thickness*.75);
+        double radius=app.touch ? 15 : 8;
+        target({p.x-fmax(radius,x),p.y-fmax(radius,y),2*fmax(radius,x),2*fmax(radius,y)},
+               selected ? DoorHandle : PickDoorway,other.id,selected ? "Drag along this wall" : "Edit doorway");
     }
     if (handles.w>0) {
         double radius=app.touch ? 6 : 5;
@@ -1195,6 +1205,14 @@ static void roomPanel(Rect panel,const Space &s,bool compact) {
     fill(panel,paper);
     Rect content=inset(panel,compact ? 10 : 17);
     double x=content.x,y=content.y,w=content.w;
+    if (app.wall.first) {
+        const Plan &plan=walkPlan();
+        int link=linkIndex(plan,s.id,app.wall.second);
+        if (link>=0) {
+            doorControls(content,plan,s,plan.spaces[findSpace(plan,app.wall.second)],link);
+            return;
+        }
+    }
     if (app.room.entrance) {entrancePanel(content,s,compact);return;}
     if (app.room.windowSide>=0) {windowPanel(content,s,compact);return;}
     if (app.room.category==StyleTab) {stylePanel(content,s,compact);return;}
@@ -1310,7 +1328,7 @@ void drawRoomEditor(double width,double height) {
     if (app.room.inside) drawInteriorView(plan,frame);
     else if (app.room.flat) roomPlan(plan,s);
     else drawModel(plan,s.floor,app.room.outside ? app.modelView : FloorCutaway);
-    if (!app.room.flat && app.room.windowSide>=0 && !app.exporting) markOpening();
+    if (!app.room.flat && (app.room.windowSide>=0 || app.wall.first) && !app.exporting) markOpening();
     if (app.touch) {
         fill({side,0,rightWidth,header},graphite);
         roomTitle({side+4,3,rightWidth-231,header-6},s);
@@ -1364,7 +1382,7 @@ void drawRoomEditor(double width,double height) {
         }
         button({width-53,y,40,36},Fit,0,FitIcon,nullptr,false,false,true);
         if (rightWidth>645) {
-            const char *help=editing ? "Drag along the wall to move    /    Delete to remove" : app.room.inside ? "Drag to look    /    Click an item to edit" :
+            const char *help=editing || app.wall.first ? "Drag along the wall to move    /    Delete to remove" : app.room.inside ? "Drag to look    /    Click an item to edit" :
                              movableRoom(s.kind) ? "Click furniture to edit    /    Drag to move" :
                              s.kind==Bath ? "Drag fittings to a wall    /    Click to change" :
                              s.kind==Kitchen ? "Drag the fridge or island    /    Click to change" : "Scroll to zoom";

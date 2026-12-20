@@ -1967,8 +1967,8 @@ void doorControls(Rect panel,const Plan &plan,const Space &a,const Space &b,int 
     label(title,x+w*.5,y+30,12.5,muted,false,.5,w-92);
     target({x+44,y,w-88,41},DoorWidth,0,"Reset to the suggested width");
     y+=47;
-    bool joined=canJoin(a,b);
-    button({x,y,joined ? w*.56-3 : w,40},ToggleDoor,0,NoIcon,"Close doorway",false,false,true);
+    bool joined=!app.room.id && canJoin(a,b);
+    button({x,y,joined ? w*.56-3 : w,40},ToggleDoor,0,joined ? NoIcon : TrashIcon,"Delete door",false,false,true,"Fill this opening with a wall");
     if (joined) button({x+w*.56+2,y,w*.44-2,40},JoinRooms,0,NoIcon,"Join rooms",false,false,true);
 }
 

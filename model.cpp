@@ -90,22 +90,26 @@ void openingPlanes(const Space &room,int side,const RoomWall &wall,const Opening
     if (scene.casting || app.walk.active || app.exporting || !enclosed(room.kind)) return;
     bool door=entry && entry->side==side;
     const WindowOpening &w=wall.window;
-    if (!door && !w.width) return;
+    if (!door && !w.width && !wall.doors.count) return;
     double facing=scene.perspective ? scene.eyeY : scene.cosine*scene.u-scene.sine*scene.v;
     if (outside && facing>=0) return;
     double offset=outside ? -.26 : facing<0 ? -.07 : .11;
     double plane=side%2 ? scene.x-offset*scene.v : scene.y+offset*scene.u;
-    auto add=[&](double left,double width,double low,double top,bool entrance) {
+    auto add=[&](double left,double width,double low,double top,bool entrance,int other=0) {
         double a=side%2 ? scene.y : scene.x;
         double direction=side%2 ? scene.v : scene.u;
         double b=a+direction*left,c=b+direction*width;
-        openingPlanesInView.append()={{room.id,(Side)side,entrance},plane,
+        openingPlanesInView.append()={{room.id,(Side)side,entrance,other},plane,
             fmin(b,c)-.13,fmax(b,c)+.13,scene.z+low-.11,scene.z+top+.13};
     };
     if (w.width && height>w.sill+.32) add(w.start,w.width,w.sill,fmin(w.head,height),false);
     if (door) {
         double center=localPoint(room.bounds,entry->center,side).x;
         add(center-entry->width*.5,entry->width,0,fmin(7.52,height),true);
+    }
+    for (int i=0;i<wall.doors.count;++i) {
+        const DoorSpan &gap=wall.doors[i];
+        if (gap.other) add(gap.start,gap.end-gap.start,0,fmin(7.1,height),false,gap.other);
     }
 }
 
@@ -1426,6 +1430,8 @@ OpeningPick modelOpening(Point mouse) {
 }
 
 bool selectedOpening(OpeningPick pick) {
+    if (pick.other) return app.wall.first && ((pick.room==app.wall.first && pick.other==app.wall.second) ||
+                                             (pick.room==app.wall.second && pick.other==app.wall.first));
     return pick.room && pick.room==app.room.id && pick.side==app.room.windowSide && pick.entrance==app.room.entrance;
 }
 
@@ -1443,13 +1449,23 @@ static bool projectOpening(const OpeningPlane &plane,double at,double z,Point &p
 }
 
 void markOpening() {
-    if (app.drag!=MoveOpening) app.opening.axis={};
+    if (app.drag!=MoveOpening && app.drag!=MoveDoor) app.opening.axis={};
     for (int i=0;i<openingPlanesInView.count;++i) {
         const OpeningPlane &plane=openingPlanesInView[i];
         if (!selectedOpening(plane.pick)) continue;
         Point center;
         double mid=(plane.start+plane.end)*.5,z=(plane.top+plane.bottom)*.5;
-        if (!projectOpening(plane,mid,z,center) || !selectedOpening(modelOpening(center))) continue;
+        if (!projectOpening(plane,mid,z,center)) continue;
+        if (!selectedOpening(modelOpening(center))) {
+            bool visible=false;
+            for (int j=0;j<4 && !visible;++j) {
+                Point edge;
+                double at=.14*mid+.86*(j%2 ? plane.end : plane.start);
+                double height=.14*z+.86*(j/2 ? plane.top : plane.bottom);
+                visible=projectOpening(plane,at,height,edge) && selectedOpening(modelOpening(edge));
+            }
+            if (!visible) continue;
+        }
         Point corners[4];
         for (int j=0;j<4;++j)
             if (!projectOpening(plane,j%2 ? plane.end : plane.start,j/2 ? plane.bottom : plane.top,corners[j])) return;
@@ -1457,7 +1473,7 @@ void markOpening() {
         Point axis={(corners[1].x-corners[0].x+corners[3].x-corners[2].x)/(2*span),
                     (corners[1].y-corners[0].y+corners[3].y-corners[2].y)/(2*span)};
         if (hypot(axis.x,axis.y)<1.5) return;
-        if (app.drag!=MoveOpening) app.opening.axis=axis;
+        if (app.drag!=MoveOpening && app.drag!=MoveDoor) app.opening.axis=axis;
         cairo_save(pen);
         clip(app.view.canvas);
         for (int j=0;j<4;++j) {

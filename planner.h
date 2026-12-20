@@ -34,7 +34,7 @@ enum Action {
     ChooseFront, ChooseWorktop, ChooseTile, ChooseMetal, ChooseBasin, ChooseMirror, ChooseCooktop, ChooseSinkSide, ResetFittings,
     Measure, InspectSize, MeasureDistance, SnapMeasure, FocusMeasure, CloseMeasure,
     RoomInside, EditWalkRoom, EditWindows, WindowSide, ChooseWindow, ChooseCover, WindowPosition, WindowWidth,
-    PickWindow, PickEntrance, EditEntrance, EntrancePosition, EntranceWidth, ChooseEntrance, RemoveEntrance, RestoreEntrance, RoomOutside,
+    PickWindow, PickEntrance, PickDoorway, EditEntrance, EntrancePosition, EntranceWidth, ChooseEntrance, RemoveEntrance, RestoreEntrance, RoomOutside,
     DoorPosition, DoorWidth, DoorForm, DoorHandle, ChooseRoomStyle, MatchRoomStyle, RestoreRoomStyle,
     ChooseInterior, InteriorFloor, ChooseSink, ChooseStorage, ChooseOven, ChooseFridge, ChooseShower, ChooseTub, ChooseSpray,
     DecorSide, ChooseWallFinish, ChooseWallArt, ChooseLamp, SetLighting, SaveView
@@ -120,6 +120,7 @@ struct OpeningPick {
     int room;
     Side side;
     bool entrance;
+    int other=0;
 };
 
 struct OpeningShift {

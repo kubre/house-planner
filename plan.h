@@ -435,6 +435,7 @@ struct WindowOpening {
 struct DoorSpan {
     double start,end;
     DoorType type;
+    int other;
 };
 
 struct RoomWall {

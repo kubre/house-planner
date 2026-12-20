@@ -1,6 +1,6 @@
 #include "fittings.h"
 
-static void addDoor(RoomWall &wall,double center,double width,DoorType type) {
+static void addDoor(RoomWall &wall,double center,double width,DoorType type,int other=0) {
     if (width<=epsilon) return;
     int i=wall.doors.count;
     wall.doors.append();
@@ -8,7 +8,7 @@ static void addDoor(RoomWall &wall,double center,double width,DoorType type) {
         wall.doors[i]=wall.doors[i-1];
         --i;
     }
-    wall.doors[i]={center-width*.5,center+width*.5,type};
+    wall.doors[i]={center-width*.5,center+width*.5,type,other};
 }
 
 static WindowType usualWindow(Kind kind) {
@@ -176,7 +176,7 @@ void roomWalls(const Plan &plan,const Space &room,const Opening *entry,RoomWall 
         int link=linkIndex(plan,room.id,other.id);
         if (link<0) continue;
         Opening door=opening(room,other,plan.links[link].door);
-        addDoor(wall,localPoint(r,door.center,side).x,door.width,door.type);
+        addDoor(wall,localPoint(r,door.center,side).x,door.width,door.type,other.id);
     }
     if (railing) return;
     Fittings furniture=roomFittings(room);
