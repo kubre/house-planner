@@ -945,7 +945,9 @@ static void castSunlight(const Plan &plan,int highest,Rect roof,double roofHeigh
 int modelSpace(Point mouse) {
     int x=(int)(mouse.x*scene.ratioX)-scene.left,y=(int)(mouse.y*scene.ratioY)-scene.top;
     if (!scene.samples || x<0 || x>=scene.width || y<0 || y>=scene.height) return 0;
-    int target=scene.samples[(y*scene.sampleCount+(scene.sampleCount-1)/2)*scene.width+x].space;
+    const Sample &pixel=scene.samples[(y*scene.sampleCount+(scene.sampleCount-1)/2)*scene.width+x];
+    if (pixel.depth<-1e7f) return 0;
+    int target=pixel.space;
     return target>0 && target<=scene.zones.count ? scene.zones[target-1].id : target;
 }
 
