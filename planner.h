@@ -53,7 +53,7 @@ enum Field {
     NoField, Area, Width, Depth, Front, Back, Left, Right, CutWidth, CutDepth,
     SpaceWidth, SpaceDepth, Name, ProjectName, Size, ItemWidth, ItemDepth,
     OpeningWidth, WindowHeight, WindowSill,
-    SiteSetback, RoadWidth, NeighbourHeight, NeighbourGap, PlotMinimum, RoadMinimum, HouseMinimum,
+    SiteSetback, RoadWidth, ApproachWidth, AdjacentDepth, NeighbourHeight, NeighbourGap, PlotMinimum, RoadMinimum, HouseMinimum,
     TrueNorth, Latitude, StudyDay, SolarTime, PlotNumber
 };
 
@@ -364,6 +364,16 @@ struct SiteEdge {
 };
 
 SiteEdge siteEdge(const Plot &plot,int side);
+struct RoadApproach {
+    int side=-1;
+    double width=0, length=0, transition=0;
+    double inset(double distance) const {
+        if (!transition) return 0;
+        double t=fmin(distance/transition,1.);
+        return transition*.5*t*t*(3-2*t);
+    }
+};
+RoadApproach roadApproach(const Plot &plot,int road);
 Rect houseFootprint(const Plot &plot,int side,double length);
 SunPosition sunPosition(const SunStudy &study,bool evening=false);
 void studyDate(char *text,int size,int day);

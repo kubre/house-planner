@@ -64,7 +64,7 @@ void siteLength(char *out,int size,double feet) {
     snprintf(out,size,"%.*f %s",decimals,value,lengthUnit());
 }
 
-static void siteDimension(double x,double y,double span,bool vertical,double feet) {
+static void siteDimension(double x,double y,double span,bool vertical,double feet,bool estimate=false) {
     if (span<34) return;
     cairo_save(pen);
     cairo_translate(pen,x,y);
@@ -75,8 +75,9 @@ static void siteDimension(double x,double y,double span,bool vertical,double fee
         line(end,-7,end,7,muted,1);
         line(end-3,3,end+3,-3,ink,1.8);
     }
-    char value[44];
-    siteLength(value,sizeof(value),feet);
+    char value[44]="≈ ";
+    int start=estimate ? sizeof("≈ ")-1 : 0;
+    siteLength(value+start,sizeof(value)-start,feet);
     double font=app.touch && !app.exporting ? 11.5 : 15;
     double w=fmin(span-6,textWidth(value,font,true)+10);
     fill({(span-w)*.5,-font*.7,w,font*1.4},paper,3);
@@ -84,13 +85,57 @@ static void siteDimension(double x,double y,double span,bool vertical,double fee
     cairo_restore(pen);
 }
 
+static void drawApproach(const Plot &plot,int side,RoadApproach approach,Color background,bool interactive) {
+    SiteEdge edge=siteEdge(plot,side);
+    bool forward=approach.side==(side+1)%4;
+    Point a=screen(edge.at(forward ? edge.length : 0,0));
+    double scale=app.view.scale;
+    double length=approach.length*scale;
+    double width=plot.surroundings[side].roadWidth*scale;
+    Point z=screen(edge.at(forward ? edge.length+approach.length : -approach.length,-plot.surroundings[side].roadWidth));
+    Rect extent={fmin(a.x,z.x),fmin(a.y,z.y),fabs(a.x-z.x),fabs(a.y-z.y)};
+    if (interactive) target(extent,SelectBoundary,side,"Edit the approach width or move the road");
+    cairo_save(pen);
+    cairo_translate(pen,a.x,a.y);
+    cairo_rotate(pen,side*pi*.5);
+    if (!forward) cairo_scale(pen,-1,1);
+    double change=approach.transition*scale;
+    double adjacent=adjacentDepth(plot,approach.side)*scale;
+    if (adjacent) fill({0,-change*.5,adjacent,change*.5+.5},app.exporting ? 0xf1f4f6 : 0xe2e9ec);
+    cairo_move_to(pen,0,0);
+    cairo_curve_to(pen,change/3,0,change*2/3,-change*.5,change,-change*.5);
+    cairo_line_to(pen,length,-change*.5);
+    cairo_line_to(pen,length,-width+change*.5);
+    cairo_line_to(pen,change,-width+change*.5);
+    cairo_curve_to(pen,change*2/3,-width+change*.5,change/3,-width,0,-width);
+    color(background);
+    cairo_fill_preserve(pen);
+    color(muted);
+    cairo_set_line_width(pen,1);
+    cairo_stroke(pen);
+    dash(18,11);line(0,-width*.5,length,-width*.5,paper,2.5);dash();
+    cairo_restore(pen);
+    bool vertical=side%2;
+    double x=vertical ? extent.x+(width-approach.width*scale)*.5 : z.x;
+    double y=vertical ? z.y : extent.y+(width-approach.width*scale)*.5;
+    siteDimension(x,y,approach.width*scale,!vertical,approach.width,plot.surroundings[side].estimatedApproach);
+}
+
 bool drawSiteDiagram(Rect area) {
     const Plan &plan=app.plan;
     const Plot &p=plan.plot;
     double roads[4]={};
     for (int i=0;i<4;++i) if (p.sides[i]==Road) roads[i]=p.surroundings[i].roadWidth;
-    double width=p.width+roads[LeftSide]+roads[RightSide];
-    double height=depth(p)+roads[BackSide]+roads[FrontSide];
+    RoadApproach approaches[4];
+    double reach[4]={};
+    for (int i=0;i<4;++i) if (roads[i]) {
+        reach[i]=roads[i];
+        approaches[i]=roadApproach(p,i);
+        int side=approaches[i].side;
+        if (side>=0) reach[side]=fmax(reach[side],approaches[i].length);
+    }
+    double width=p.width+reach[LeftSide]+reach[RightSide];
+    double height=depth(p)+reach[BackSide]+reach[FrontSide];
     bool print=app.exporting;
     bool small=app.touch && !print;
     double scale=fmin(area.w/width,area.h/height);
@@ -105,7 +150,7 @@ bool drawSiteDiagram(Rect area) {
         area.y+=app.offset.y;
     }
     app.view.scale=scale;
-    app.view.origin={midX(area)+(roads[LeftSide]-width*.5)*scale,midY(area)+(roads[BackSide]-height*.5)*scale};
+    app.view.origin={midX(area)+(reach[LeftSide]-width*.5)*scale,midY(area)+(reach[BackSide]-height*.5)*scale};
     Rect plot=screenRect({0,0,p.width,depth(p)});
     bool compact=small && (app.view.canvas.h<245 || fmin(plot.w,plot.h)<94);
     bool dragging=!print && app.drag==MoveRoad && app.moved;
@@ -125,12 +170,16 @@ bool drawSiteDiagram(Rect area) {
         fill(inside,0xfafcf7);
         dash(7,4);border(inside,pine,1.6);dash();
     }
+    double visibleDepth[4]={};
     for (int i=0;i<4;++i) {
         const Boundary &b=p.surroundings[i];
         bool vertical=i%2;
         double span=vertical ? plot.h : plot.w;
         double d=roads[i]*scale;
+        double adjacent=adjacentDepth(p,i);
         double breadth=d ? d : compact ? 26 : small ? 38 : print ? 54 : 45;
+        if (adjacent && reach[i]) breadth=adjacent*scale;
+        if (d || adjacent) visibleDepth[i]=breadth/scale;
         Rect strip=i==FrontSide ? Rect{plot.x,bottom(plot),plot.w,breadth} :
                    i==BackSide ? Rect{plot.x,plot.y-breadth,plot.w,breadth} :
                    i==LeftSide ? Rect{plot.x-breadth,plot.y,breadth,plot.h} :
@@ -148,35 +197,57 @@ bool drawSiteDiagram(Rect area) {
             bool highlight=i==selected || (interactive && !dragging && contains(strip,app.mouse));
             Color textColor=end ? 0xa33f35 : muted;
             if (highlight) {background=d ? 0xc4dfe3 : mint;textColor=pine;}
+            if (approaches[i].side>=0) drawApproach(p,i,approaches[i],background,interactive && !dragging);
             fill(strip,background);
             if (interactive && !dragging) target(strip,SelectBoundary,i,d ? "Drag to move the road" : "Edit this side");
             cairo_save(pen);
             cairo_translate(pen,midX(strip),midY(strip));
-            if (vertical) cairo_rotate(pen,-pi*.5);
+            bool horizontalTitle=vertical && !d && breadth>75 && adjacent;
+            if (vertical && !horizontalTitle) cairo_rotate(pen,-pi*.5);
             if (d) {
                 dash(18,11);line(-span*.5,0,span*.5,0,paper,2.5);dash();
                 line(-span*.5,-d*.5,span*.5,-d*.5,muted,1);
                 line(-span*.5,d*.5,span*.5,d*.5,muted,1);
             }
             if (span>34 && breadth>21) {
-                double w=fmin(span,textWidth(title,font,true)+16);
+                double w=fmin(horizontalTitle ? breadth : span,textWidth(title,font,true)+16);
                 fill({-w*.5,-10,w,20},background);
                 label(title,0,0,font,textColor,true,.5,w-4);
             }
             cairo_restore(pen);
-            if (highlight) border(inset(strip,1),pine,2,2);
+            if (adjacent && reach[i] && breadth>69 && span>87) {
+                if (vertical) siteDimension(strip.x,bottom(strip)-gap*.8,breadth,false,adjacent);
+                else siteDimension(strip.x+gap*.8,strip.y,breadth,true,adjacent);
+            }
+            if (highlight && approaches[i].side<0) border(inset(strip,1),pine,2,2);
         }
-        if (d && vertical) siteDimension(strip.x,i==LeftSide ? bottom(plot)+gap : plot.y-gap,d,false,roads[i]);
-        if (d && !vertical) siteDimension(i==FrontSide ? right(plot)+gap : plot.x-gap,strip.y,d,true,roads[i]);
+        int approach=approaches[i].side;
+        if (d && vertical) siteDimension(strip.x,(approach<0 ? i==LeftSide : approach==BackSide) ? bottom(plot)+gap : plot.y-gap,d,false,roads[i]);
+        if (d && !vertical) siteDimension((approach<0 ? i==FrontSide : approach==LeftSide) ? right(plot)+gap : plot.x-gap,strip.y,d,true,roads[i]);
+    }
+    if (plan.spaces.count) {
+        cairo_save(pen);
+        clip(plot);
+        drawFloorContents(plan,app.level,true);
+        cairo_restore(pen);
     }
     border(plot,pine,2);
     for (int i=0;i<4;++i) {
         if (layoutBoundary(p,i)) {
             SiteEdge edge=siteEdge(p,i);
-            Point a=screen(edge.at(-roads[(i+3)%4],0));
-            Point z=screen(edge.at(edge.length+roads[(i+1)%4],0));
+            Point a=screen(edge.at(-visibleDepth[(i+3)%4],0));
+            Point z=screen(edge.at(edge.length+visibleDepth[(i+1)%4],0));
             line(a.x,a.y,z.x,z.y,0xc5453a,print ? 3.6 : 2.8);
         }
+    }
+    if (plan.spaces.count) {
+        if (plot.h>53 && roads[FrontSide]*scale>2*gap) siteDimension(plot.x,bottom(plot)+gap*.8,plot.w,false,p.width);
+        double sideWidth=visibleDepth[LeftSide]*scale;
+        if (plot.w>53 && sideWidth>2*gap) {
+            double offset=sideWidth>4*gap ? gap*.8 : sideWidth+gap*.7;
+            siteDimension(plot.x-offset,plot.y,plot.h,true,depth(p));
+        }
+        return true;
     }
     if (compact) {
         if (plot.w>45 && plot.h>36) label(plan.name,midX(plot),midY(plot)-8,12,ink,true,.5,plot.w-7);
@@ -243,7 +314,7 @@ void drawSurroundings(Rect bounds, Plot p, bool land) {
         } else if (marked || side==LeftSide || side==BackSide) {
             char amount[25];
             number(amount,sizeof(amount),siteEdge(p,side).length*unit(app.plan),2);
-            snprintf(dimension,sizeof(dimension),"   /   %s %s",amount,lengthUnit());
+            snprintf(dimension,sizeof(dimension),marked && !layoutBoundary(p,i) ? "   ·   Shared edge %s %s" : "   /   %s %s",amount,lengthUnit());
         }
         const char *name=kind==Road && primary ? "Main road" :
                          kind==Neighbour && neighbourDistance(p,side)<epsilon ? "At plot line" : settings[kind];
@@ -288,6 +359,8 @@ const char *siteFieldName(Field field) {
         case SiteSetback: return "My setback";
         case PlotNumber: return "Plot number";
         case RoadWidth: return "Road width";
+        case ApproachWidth: return "Approach width";
+        case AdjacentDepth: return "Depth beyond";
         case NeighbourHeight: return "House height";
         case NeighbourGap: return "Their setback";
         case PlotMinimum: return "From plot line";
@@ -353,7 +426,12 @@ void drawSetbackLimit(const Plot &p,Side side) {
 
 static void quantity(Rect row,Field field,double value,const char *title=nullptr) {
     char text[56],numberText[32];
-    if (lengthField(field)) distanceLabel(text,sizeof(text),value);
+    if (field==AdjacentDepth && !value) snprintf(text,sizeof(text),"Unknown");
+    else if (field==ApproachWidth && !value) snprintf(text,sizeof(text),"Same width");
+    else if (field==ApproachWidth && walkPlan().plot.surroundings[app.siteSide].estimatedApproach) {
+        distanceLabel(numberText,sizeof(numberText),value);
+        snprintf(text,sizeof(text),"≈ %s",numberText);
+    } else if (lengthField(field)) distanceLabel(text,sizeof(text),value);
     else if (field==PlotNumber) {
         if (value) snprintf(text,sizeof(text),"%d",(int)value);
         else snprintf(text,sizeof(text),"None");
@@ -459,16 +537,26 @@ static void sizes(Rect area,const Plan &plan,double step) {
     const Boundary &b=p.surroundings[side];
     bool street=p.sides[side]==Road;
     bool house=nearbyHouse(p,side);
+    if (!app.touch && street && house && approachSide(p,side)>=0) step=fmin(step,(area.h+5)/6);
     Rect row={area.x,area.y,area.w,step-5};
     if (p.sides[side]==OpenLand) {
         quantity(row,PlotNumber,b.plotNumber);
         row.y+=step;
+        if (b.plotNumber) {
+            quantity(row,AdjacentDepth,b.plotDepth,side%2 ? "Plot width" : "Plot depth");
+            row.y+=step;
+        }
         button(row,ToggleLayoutEdge,0,b.layoutEdge ? CheckIcon : NoIcon,"Layout boundary",b.layoutEdge,false,true);
         row.y+=step;
     }
     if (street) {
-        quantity(row,RoadWidth,b.roadWidth);
+        bool end=approachSide(p,side)>=0;
+        quantity(row,RoadWidth,b.roadWidth,end ? "At plot" : "Road width");
         row.y+=step;
+        if (end) {
+            quantity(row,ApproachWidth,b.approachWidth,"Approach");
+            row.y+=step;
+        }
         button(row,ToggleOpposite,0,b.oppositeHouse ? CheckIcon : AddIcon,"House across the road",b.oppositeHouse,false,true);
         row.y+=step;
     }
@@ -507,7 +595,8 @@ static void sizes(Rect area,const Plan &plan,double step) {
             distanceLabel(gap,sizeof(gap),distance);
             snprintf(text,sizeof(text),"At least %s between walls",gap);
         }
-    } else snprintf(text,sizeof(text),street ? "Measure between the two plot lines." :
+    } else snprintf(text,sizeof(text),street ? approachSide(p,side)>=0 && b.estimatedApproach ?
+                    "Approach width is an estimate." : "Measure between the two plot lines." :
                     b.layoutEdge ? "The layout ends at this side." : b.plotNumber ? "No building height specified." :
                     "No building specified on this side.");
     label(text,row.x,row.y+11,12.6,muted,false,0,row.w);
@@ -727,7 +816,8 @@ static void spacingDrawing(Rect r,const Plan &plan) {
 void drawSiteTools(Rect panel,const Plan &plan) {
     const Plot &p=plan.plot;
     Side side=app.siteSide;
-    bool extra=app.siteTab==SetbacksTab && p.sides[side]==Road && nearbyHouse(p,side);
+    bool extra=p.sides[side]==Road && nearbyHouse(p,side) &&
+               (app.siteTab==SetbacksTab || (app.siteTab==DimensionsTab && approachSide(p,side)>=0));
     double step=fmin(48,(panel.h+5)/(extra ? 7 : 6));
     Rect row={panel.x,panel.y,panel.w,step-5};
     siteTabs(row);

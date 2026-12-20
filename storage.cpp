@@ -20,7 +20,7 @@ bool savePlan(const char *file, const Plan &plan) {
 
 bool writePlan(FILE *out, const Plan &plan) {
     const Plot &p = plan.plot;
-    fprintf(out,"HousePlanner 21\n%s\n",plan.name);
+    fprintf(out,"HousePlanner 22\n%s\n",plan.name);
     fprintf(out,"%.17g %.17g %.17g %.17g %.17g %.17g %d %.17g %.17g %d\n",
         p.area,p.width,p.front,p.back,p.left,p.right,(int)p.shape,p.cutWidth,p.cutDepth,p.corner);
     fprintf(out,"%d %d %d %d %d\n",plan.metric,plan.floors,plan.nextId,plan.spaces.count,plan.links.count);
@@ -31,8 +31,9 @@ bool writePlan(FILE *out, const Plan &plan) {
     fprintf(out,"%d %d %d %d %d\n",p.sides[0],p.sides[1],p.sides[2],p.sides[3],p.mainRoad);
     fprintf(out,"%.17g %.17g %d %d %d\n",p.sun.north,p.sun.latitude,p.sun.day,p.sun.minutes,p.sun.northSet);
     for (const Boundary &b:p.surroundings)
-        fprintf(out,"%.17g %.17g %.17g %.17g %.17g %.17g %d %d %d\n",b.roadWidth,b.houseGap,b.houseHeight,
-                b.plotMinimum,b.roadMinimum,b.houseMinimum,b.oppositeHouse,b.plotNumber,b.layoutEdge);
+        fprintf(out,"%.17g %.17g %.17g %.17g %.17g %.17g %d %d %d %.17g %.17g %d\n",b.roadWidth,b.houseGap,b.houseHeight,
+                b.plotMinimum,b.roadMinimum,b.houseMinimum,b.oppositeHouse,b.plotNumber,b.layoutEdge,
+                b.plotDepth,b.approachWidth,b.estimatedApproach);
     const Entrance &entry=plan.entrance;
     fprintf(out,"%d %d %d %d %d %d\n",entry.mode,entry.room,entry.side,entry.position,entry.width,entry.style);
     for (int i=0;i<plan.spaces.count;++i) {
@@ -80,7 +81,7 @@ bool writePlan(FILE *out, const Plan &plan) {
 bool readPlan(FILE *in, Plan &plan) {
     plan={};
     int version;
-    if (fscanf(in," HousePlanner %d\n",&version)!=1 || version<1 || version>21) return false;
+    if (fscanf(in," HousePlanner %d\n",&version)!=1 || version<1 || version>22) return false;
     if (!fgets(plan.name,sizeof(plan.name),in)) return false;
     plan.name[strcspn(plan.name,"\r\n")]=0;
     Plot p = {};
@@ -155,6 +156,13 @@ bool readPlan(FILE *in, Plan &plan) {
                     if (fscanf(in,"%d %d",&b.plotNumber,&edge)!=2 || b.plotNumber<0 || b.plotNumber>999999 ||
                         edge<0 || edge>1 || (edge && b.plotNumber)) return false;
                     b.layoutEdge=edge;
+                }
+                if (version>=22) {
+                    int estimate;
+                    if (fscanf(in,"%lf %lf %d",&b.plotDepth,&b.approachWidth,&estimate)!=3 ||
+                        !(b.plotDepth>=0 && b.plotDepth<=10000 && b.approachWidth>=0 && b.approachWidth<=b.roadWidth) ||
+                        (b.approachWidth>0 && b.approachWidth<1) || estimate<0 || estimate>1 || (estimate && !b.approachWidth)) return false;
+                    b.estimatedApproach=estimate;
                 }
             }
         }

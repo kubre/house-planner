@@ -58,13 +58,16 @@ struct Boundary {
     bool oppositeHouse=false;
     int plotNumber=0;
     bool layoutEdge=false;
+    double plotDepth=0, approachWidth=0;
+    bool estimatedApproach=false;
 };
 
 inline bool operator==(const Boundary &a,const Boundary &b) {
     return a.roadWidth==b.roadWidth && a.houseGap==b.houseGap && a.houseHeight==b.houseHeight &&
            a.plotMinimum==b.plotMinimum && a.roadMinimum==b.roadMinimum &&
            a.houseMinimum==b.houseMinimum && a.oppositeHouse==b.oppositeHouse &&
-           a.plotNumber==b.plotNumber && a.layoutEdge==b.layoutEdge;
+           a.plotNumber==b.plotNumber && a.layoutEdge==b.layoutEdge && a.plotDepth==b.plotDepth &&
+           a.approachWidth==b.approachWidth && a.estimatedApproach==b.estimatedApproach;
 }
 
 struct SunStudy {
@@ -110,6 +113,26 @@ inline bool layoutBoundary(const Plot &p,int side) {
 
 inline bool markedLand(const Plot &p,int side) {
     return layoutBoundary(p,side) || (p.sides[side]!=Road && p.surroundings[side].plotNumber);
+}
+
+inline double adjacentDepth(const Plot &p,int side) {
+    const Boundary &b=p.surroundings[side];
+    return p.sides[side]==OpenLand && b.plotNumber ? b.plotDepth : 0;
+}
+
+inline int approachSide(const Plot &p,int road) {
+    if (p.sides[road]!=Road || p.shape!=Rectangle) return -1;
+    int before=(road+3)%4,after=(road+1)%4;
+    if (p.sides[before]==Road || p.sides[after]==Road || layoutBoundary(p,before)==layoutBoundary(p,after)) return -1;
+    return layoutBoundary(p,before) ? after : before;
+}
+
+inline bool measuredSurroundings(const Plot &p) {
+    if (p.shape!=Rectangle) return false;
+    for (int i=0;i<4;++i) {
+        if (adjacentDepth(p,i) || (p.surroundings[i].approachWidth && approachSide(p,i)>=0)) return true;
+    }
+    return false;
 }
 
 inline bool nearbyHouse(const Plot &p,int side) {

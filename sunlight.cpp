@@ -10,6 +10,16 @@ SiteEdge siteEdge(const Plot &plot,int side) {
     return {{0,d},{cut/length,-d/length},length};
 }
 
+RoadApproach roadApproach(const Plot &plot,int road) {
+    int side=approachSide(plot,road);
+    if (side<0) return {};
+    const Boundary &b=plot.surroundings[road];
+    double width=b.approachWidth ? b.approachWidth : b.roadWidth;
+    double transition=b.roadWidth-width;
+    double length=fmax(adjacentDepth(plot,side),fmax(b.roadWidth*.65,transition*1.75));
+    return {side,width,length,transition};
+}
+
 Rect houseFootprint(const Plot &plot,int side,double length) {
     double gap=neighbourDistance(plot,side);
     double end=gap>epsilon ? fmin(3,length*.1) : 0;

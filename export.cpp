@@ -30,7 +30,7 @@ static void pageTitle(const char *title, int page, bool pdf) {
     } else label("House Planner",1454,1021,15,pine,true,1);
 }
 
-static void scaleBar() {
+static void scaleBar(bool rooms) {
     double length=app.plan.metric ? 1 : 5;
     double scale=app.view.scale/unit(app.plan);
     while (length*scale<86) length*=2;
@@ -48,7 +48,7 @@ static void scaleBar() {
     }
     snprintf(text,sizeof(text),"1 : %.0f    /    A3 at 100%%",drawingUnitsPerFoot/app.view.scale);
     label(text,66+step*4,958,15,ink,true);
-    if (app.plan.spaces.count) label("Room numbers match the dimension table.",1454,958,15,muted,false,1);
+    if (rooms) label("Room numbers match the dimension table.",1454,958,15,muted,false,1);
 }
 
 static void sitePlan() {
@@ -72,6 +72,8 @@ static void sitePlan() {
     row(346,"Perimeter",text);
     label("Surroundings",x,437,21,pine,true);
     const Side order[]={FrontSide,BackSide,LeftSide,RightSide};
+    bool estimated=false;
+    bool bend=false;
     for (int j=0;j<4;++j) {
         Side side=order[j];
         const Boundary &b=p.surroundings[side];
@@ -79,7 +81,16 @@ static void sitePlan() {
             char width[42];
             siteLength(width,sizeof(width),b.roadWidth);
             snprintf(text,sizeof(text),"Road  ·  %s wide",width);
+            if (b.approachWidth && approachSide(p,side)>=0) {
+                bend=true;
+                estimated|=b.estimatedApproach;
+            }
         } else if (layoutBoundary(p,side)) snprintf(text,sizeof(text),"Layout boundary");
+        else if (adjacentDepth(p,side)) {
+            char value[42];
+            siteLength(value,sizeof(value),b.plotDepth);
+            snprintf(text,sizeof(text),"Plot %d  ·  %s %s",b.plotNumber,value,side%2 ? "wide" : "deep");
+        }
         else {
             const char *type=p.sides[side]==Trees ? "Trees" : p.sides[side]==Neighbour ? "House" : "";
             if (b.plotNumber) snprintf(text,sizeof(text),"Plot %d%s%s",b.plotNumber,*type ? "  ·  " : "",type);
@@ -88,8 +99,9 @@ static void sitePlan() {
         row(487+53*j,sideNames[side],text);
     }
     label(p.sun.northSet ? "North is set on the drawing." : "North has not been set.",x,757,16,ink,true);
-    label("Road widths apply at the plot. Neighbouring",x,798,15,muted);
-    label("plot labels do not indicate their size or use.",x,821,15,muted);
+    label(estimated ? "The approach width and curve are estimates." :
+          bend ? "The road curve is approximate." : "Road widths apply at the plot.",x,798,15,muted);
+    label("Only parts of neighbouring plots are shown.",x,821,15,muted);
     label("Confirm setbacks before you place the house.",x,862,15,muted);
     if (p.sun.northSet) drawCompass({0,8,1450,950},p);
 }
@@ -215,18 +227,23 @@ bool writeDrawing(FILE *file, FileType type) {
         else if (mode==FloorStack) snprintf(description,sizeof(description),"3D view   /   All floors");
         else snprintf(description,sizeof(description),"3D view   /   %s floor",levelName(app.level));
         pageTitle(description,1,false);
-    } else for (int i=0;i<pages;++i) {
-        if (pdf) app.level=i;
+    } else {
         bool empty=!app.plan.spaces.count && app.plan.floors==1;
-        if (empty && app.plan.plot.shape==Rectangle) sitePlan();
-        else drawPlan();
-        char description[64];
-        if (empty) snprintf(description,sizeof(description),"Site plan");
-        else snprintf(description,sizeof(description),"%s floor",levelName(app.level));
-        pageTitle(description,i+1,pdf);
-        if (pdf) {
-            scaleBar();
-            cairo_show_page(pen);
+        bool site=pdf && app.plan.spaces.count && measuredSurroundings(app.plan.plot);
+        if (site) ++pages;
+        for (int i=0;i<pages;++i) {
+            bool map=empty || (site && !i);
+            if (pdf) app.level=map ? 0 : i-site;
+            if (map && app.plan.plot.shape==Rectangle) sitePlan();
+            else drawPlan();
+            char description[64];
+            if (map) snprintf(description,sizeof(description),"Site plan");
+            else snprintf(description,sizeof(description),"%s floor",levelName(app.level));
+            pageTitle(description,i+1,pdf);
+            if (pdf) {
+                scaleBar(!map && app.plan.spaces.count);
+                cairo_show_page(pen);
+            }
         }
     }
     if (pdf) schedule(pages);

@@ -658,8 +658,9 @@ void drawPlan() {
     cairo_save(pen);
     clip(r);
     fill(r,app.exporting ? paper : canvas);
-    if (!app.exporting && !preview && app.sitePanel && app.siteTab<=DimensionsTab && !plan.spaces.count &&
-        plan.plot.shape==Rectangle && firstShortSetback(plan.plot)<0) {
+    if (!app.exporting && !preview && app.sitePanel && app.siteTab<=DimensionsTab &&
+        plan.plot.shape==Rectangle && firstShortSetback(plan.plot)<0 &&
+        (!plan.spaces.count || measuredSurroundings(plan.plot))) {
         Rect area=inset(r,app.touch ? 43 : 60);
         if (app.touch) {
             double label=r.h<245 ? 28 : 43;

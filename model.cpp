@@ -804,13 +804,52 @@ static void boundaryTrees(double length) {
     for (int i=0;i<count;++i) modelTree(length*(i+.5)/count,-radius-1,radius,i%3);
 }
 
-static void plotBase(const Plan &plan, bool ground) {
+static void approachSurface(RoadApproach approach,double length,double width,bool forward,bool street,double adjacent) {
+    double edge=forward ? length : 0;
+    double step=forward ? 1 : -1;
+    double end=street ? 420 : approach.length;
+    double bend=fmin(approach.transition,end);
+    int count=bend ? 12 : 0;
+    double previous=edge,offset=0;
+    for (int i=1;i<=count+1;++i) {
+        double distance=i>count ? end : bend*i/count;
+        double x=edge+step*distance;
+        double inset=approach.inset(distance);
+        auto strip=[&](double a,double b,double c,double d,double z,double height,Color material) {
+            Point points[]={{previous,a},{x,b},{x,c},{previous,d}};
+            solid(points,4,z,height,material,material);
+        };
+        surfaceFinish(RoadSurface);
+        strip(-width+offset,-width+inset,-inset,-offset,-.72,.63,0x656b70);
+        surfaceFinish(PlainSurface);
+        strip(-offset-.42,-inset-.42,-inset,-offset,-.1,.12,0xc0bfae);
+        if (adjacent && fabs(previous-edge)<adjacent && inset>0) {
+            double reach=fmin(distance,adjacent);
+            double far=edge+step*reach;
+            Point panel[]={{previous,0},{far,0},{far,-approach.inset(reach)},{previous,-offset}};
+            solid(panel,4,-.94,.83,0xb6caba,0x91a496);
+        }
+        if (street) {
+            strip(-width+offset-3.2,-width+inset-3.2,-width+inset,-width+offset,-.81,.86,0xdcd8ca);
+            strip(-width+offset-.36,-width+inset-.36,-width+inset,-width+offset,.05,.036,0xbab9b1);
+            strip(-offset-.77,-inset-.77,-inset-.42,-offset-.42,-.085,0,0x52585b);
+        } else strip(-width+offset,-width+inset,-width+inset+.24,-width+offset+.24,-.1,.12,0xcad1c9);
+        previous=x;
+        offset=inset;
+    }
+    for (double x=3;x<fmin(end,128);x+=8) {
+        double span=fmin(4,end-x);
+        surface(forward ? edge+x : edge-x-span,-width*.5,-.081,span,.25,0xf0f1e5);
+    }
+}
+
+static void plotBase(const Plan &plan, bool ground,bool context=false) {
     const Plot &p=plan.plot;
     Point points[6];
     int count=outline(p,false,points);
     modelOrigin({},0,0);
     solid(points,count,-.94,.8,0xb5bf9d,0xc2b192);
-    if (scene.perspective) surfaceFinish(GrassSurface);
+    if (scene.perspective || (context && !plan.spaces.count)) surfaceFinish(GrassSurface);
     solid(points,count,-.14,.14,0xb2cb95,0x8fa77e);
     surfaceFinish(PlainSurface);
     if (!ground) return;
@@ -860,10 +899,16 @@ static void plotBase(const Plan &plan, bool ground) {
         if (p.width>=15) modelTree(p.width-radius-.8,radius+.43,radius*.82,0);
     }
     for (int side=0;side<4;++side) {
-        if (p.sides[side]==OpenLand) continue;
+        if (p.sides[side]==OpenLand && !(context && adjacentDepth(p,side))) continue;
         SiteEdge boundary=siteEdge(p,side);
         useSiteEdge(boundary,0);
         double length=boundary.length;
+        if (p.sides[side]==OpenLand) {
+            double depth=adjacentDepth(p,side);
+            block(0,-depth,-.94,length,depth,.83,0xb6caba);
+            surface(0,-.1,-.097,length,.1,0x69877c);
+            continue;
+        }
         if (nearbyHouse(p,side)) nearbyBuilding(p,side,length);
         if (p.sides[side]==Trees) boundaryTrees(length);
         if (p.sides[side]==Road) {
@@ -873,13 +918,16 @@ static void plotBase(const Plan &plan, bool ground) {
             double last=p.sides[after]==Road ? p.surroundings[after].roadWidth : 0;
             bool street=scene.perspective || scene.following;
             bool startCap=layoutBoundary(p,before),endCap=layoutBoundary(p,after);
-            double start=startCap ? 0 : street ? -420 : first ? -first : -.6;
-            double end=length+(endCap ? 0 : street ? 420 : last ? last : .6);
+            RoadApproach approach=roadApproach(p,side);
+            bool extended=approach.side>=0;
+            double start=startCap || extended ? 0 : street ? -420 : first ? -first : -.6;
+            double end=length+(endCap || extended ? 0 : street ? 420 : last ? last : .6);
+            if (extended) approachSurface(approach,length,d,approach.side==after,street,context ? adjacentDepth(p,approach.side) : 0);
             surfaceFinish(RoadSurface);
             block(start,-d,-.72,end-start,d,.63,0x656b70);
             surfaceFinish(PlainSurface);
             double interval=8;
-            for (double x=street && !startCap ? -127 : 1;x<fmin(end-.3,length+128);x+=interval) {
+            for (double x=street && !startCap && !extended ? -127 : 1;x<fmin(end-.3,length+128);x+=interval) {
                 if ((x<0 && first && x>-first-5) || (x+4>length && last && x<length+last)) continue;
                 surface(x,-d*.5,-.081,fmin(interval*.5,end-x),.25,0xf0f1e5);
             }
@@ -2009,14 +2057,20 @@ static void fitSite(const Plot &plot,double height) {
         SiteEdge boundary=siteEdge(plot,side);
         include(boundary.origin,height);
         const Boundary &b=plot.surroundings[side];
+        double adjacent=adjacentDepth(plot,side);
+        if (adjacent) {
+            include(boundary.at(0,-adjacent),0);
+            include(boundary.at(boundary.length,-adjacent),0);
+        }
         if (plot.sides[side]==Trees) {
             include(boundary.at(0,-8),10);
             include(boundary.at(boundary.length,-8),10);
         }
         if (plot.sides[side]==Road) {
             int before=(side+3)%4,after=(side+1)%4;
-            double first=plot.sides[before]==Road ? plot.surroundings[before].roadWidth : .6;
-            double last=plot.sides[after]==Road ? plot.surroundings[after].roadWidth : .6;
+            RoadApproach approach=roadApproach(plot,side);
+            double first=approach.side==before ? approach.length : plot.sides[before]==Road ? plot.surroundings[before].roadWidth : .6;
+            double last=approach.side==after ? approach.length : plot.sides[after]==Road ? plot.surroundings[after].roadWidth : .6;
             include(boundary.at(-first,-b.roadWidth),0);
             include(boundary.at(boundary.length+last,-b.roadWidth),0);
         }
@@ -2033,6 +2087,83 @@ static void fitSite(const Plot &plot,double height) {
     scene.scale=fmin(width/(rightmost-left+2),fmax(20,depth)/(base-top+2))*app.modelZoom;
     scene.offsetX-=(left+rightmost)*scene.scale*.5;
     scene.offsetY+=((topMargin-bottomMargin)*scene.ratioY-(top+base)*scene.scale)*.5;
+}
+
+static void siteLabels(const Plan &plan,Rect view) {
+    const Plot &p=plan.plot;
+    if (p.shape!=Rectangle) return;
+    bool vacant=!plan.spaces.count;
+    bool small=app.touch && !app.exporting;
+    double font=small ? 11.5 : 14;
+    Rect placed[5];
+    int count=0;
+    auto project=[](Point point) {
+        Vertex v=projected(point.x,point.y,0);
+        return Point{(v.x+scene.left)/scene.ratioX,(v.y+scene.top)/scene.ratioY};
+    };
+    auto tag=[&](Point point,int side,const char *name,Color tint,const char *detail=nullptr) {
+        if (!vacant) {
+            Vertex v=projected(point.x,point.y,0);
+            if (v.x<0 || v.y<0 || v.x>=scene.width || v.y>=scene.height) return;
+            int y=(int)v.y*scene.sampleCount+scene.sampleCount/2;
+            if (scene.samples[y*scene.width+(int)v.x].depth>v.z+1) return;
+        }
+        Point a=project(point);
+        double w=fmin(small ? 98 : 188,textWidth(name,font,true)+18);
+        if (detail) w=fmax(w,textWidth(detail,font-1,false)+18);
+        double h=font+11+(detail ? font+4 : 0);
+        Rect r={a.x-w*.5,a.y-h*.5,w,h};
+        if (!contains(view,{r.x,r.y}) || !contains(view,{right(r),bottom(r)})) return;
+        for (int i=0;i<count;++i) if (overlaps(inset(r,-3),placed[i])) return;
+        placed[count++]=r;
+        bool active=side>=0 && app.sitePanel && app.siteSide==side && !app.exporting;
+        fill(r,active || side<0 ? pine : paper,4,.94);
+        label(name,a.x,r.y+(font+11)*.5,font,active || side<0 ? paper : tint,true,.5,w-10);
+        if (detail) label(detail,a.x,bottom(r)-font*.5-5,font-1,paper,false,.5);
+        if (side>=0 && app.sitePanel && !app.exporting && app.drag==NoDrag && !app.hand)
+            target(inset(r,small ? -5 : -2),SelectBoundary,side,"Edit this side");
+    };
+    modelOrigin({},0,0);
+    cairo_save(pen);
+    clip(view);
+    if (vacant) {
+        for (int i=0;i<4;++i) {
+            SiteEdge edge=siteEdge(p,i);
+            bool boundary=layoutBoundary(p,i);
+            auto extent=[&](int side) {
+                if (!boundary) return 0.;
+                return p.sides[side]==Road ? p.surroundings[side].roadWidth : adjacentDepth(p,side);
+            };
+            Point a=project(edge.at(-extent((i+3)%4),0)),b=project(edge.at(edge.length+extent((i+1)%4),0));
+            line(a.x,a.y,b.x,b.y,boundary ? 0xc5453a : pine,2.2);
+        }
+        for (int i=0;i<4;++i) {
+            Point a=project(siteEdge(p,i).origin);
+            circle(a.x,a.y,3.5,paper);
+            ring(a.x,a.y,3.5,pine,1.5);
+        }
+        char area[48];
+        snprintf(area,sizeof(area),"%.2f %s",p.area*squareUnit(plan),areaUnit());
+        tag({p.width*.5,depth(p)*.5},-1,plan.name,pine,area);
+    }
+    for (int side=0;side<4;++side) {
+        SiteEdge edge=siteEdge(p,side);
+        double adjacent=adjacentDepth(p,side);
+        char text[85];
+        if (p.sides[side]==Road) {
+            char width[38];
+            double feet=p.surroundings[side].roadWidth;
+            siteLength(width,sizeof(width),feet);
+            snprintf(text,sizeof(text),"%s road",width);
+            tag(edge.at(edge.length*.5,-feet*.5),side,text,ink);
+        } else if (adjacent) {
+            snprintf(text,sizeof(text),"Plot %d",p.surroundings[side].plotNumber);
+            tag(edge.at(edge.length*.5,-adjacent*.5),side,text,muted);
+        } else if (layoutBoundary(p,side) && vacant && !small) {
+            tag(edge.at(edge.length*.5,-edge.length*.21),side,"Layout boundary",0xa33f35);
+        }
+    }
+    cairo_restore(pen);
 }
 
 static void streetCamera(Rect view,const Plan &plan,double roofLine) {
@@ -2150,9 +2281,10 @@ static bool modelScene(const Plan &plan,int level,ModelView mode,bool miniature,
     scene.offsetY=height*.5+(miniature ? 0 : app.modelOffset.y*sy);
     if (focus) scene.offsetY+=(touch ? 25.5 : 20.5)*sy;
     if (outsideTools && !touch && !miniature) scene.offsetY+=27*sy;
-    if (app.sitePanel && (exterior || !plan.spaces.count) && !miniature && !app.exporting) {
+    bool context=!miniature && (!plan.spaces.count || (app.sitePanel && (exterior || !level) && !app.exporting));
+    if (context) {
         if (!touch && exterior) scene.offsetY-=27*sy;
-        fitSite(plan.plot,plan.spaces.count ? stack+12+roofHeight : 0);
+        fitSite(plan.plot,plan.spaces.count ? stack+(exterior ? 12+roofHeight : 8) : 0);
     }
     cairo_save(pen);clip(view);
     if (!miniature) {
@@ -2180,13 +2312,14 @@ static bool modelScene(const Plan &plan,int level,ModelView mode,bool miniature,
     }
     cairo_restore(pen);
     cairo_surface_flush(out);
-    if (!visible) plotBase(plan,all || level==0);
+    if (!visible) plotBase(plan,all || level==0,context);
     if (exterior) drawExterior(plan,highest,roof,roofHeight);
     else if (all) {
         for (int i=0;i<plan.floors;++i) drawLevel(plan,i,i*step);
     } else drawLevel(plan,level,0,focus);
     finishScene();
     cairo_surface_mark_dirty_rectangle(out,left,top,width,height);
+    if (context) siteLabels(plan,view);
     return true;
 }
 

@@ -431,6 +431,8 @@ static double fieldValue(Field field) {
         case SiteSetback: return setback(p,app.siteSide)*u;
         case PlotNumber: return b.plotNumber;
         case RoadWidth: return b.roadWidth*u;
+        case ApproachWidth: return (b.approachWidth ? b.approachWidth : b.roadWidth)*u;
+        case AdjacentDepth: return b.plotDepth*u;
         case NeighbourHeight: return b.houseHeight*u;
         case NeighbourGap: return b.houseGap*u;
         case PlotMinimum: return b.plotMinimum*u;
@@ -1700,7 +1702,7 @@ static bool updateSite(const Plot &p) {
 static bool setSiteValue(Field field,double value) {
     Plot p=walkPlan().plot;
     Boundary &b=p.surroundings[app.siteSide];
-    if ((field==RoadWidth || field==NeighbourHeight) && value<1) {
+    if ((field==RoadWidth || field==NeighbourHeight || (field==ApproachWidth && value)) && value<1) {
         notify("Enter at least 1 ft (304.8 mm).",true);
         return false;
     }
@@ -1712,7 +1714,17 @@ static bool setSiteValue(Field field,double value) {
         b.plotNumber=(int)value;
         if (value) b.layoutEdge=false;
     } else if (field==SiteSetback) setSiteGap(p,app.siteSide,value);
-    else if (field==RoadWidth) b.roadWidth=value;
+    else if (field==RoadWidth) {
+        b.roadWidth=value;
+        if (b.approachWidth>=value) {b.approachWidth=0;b.estimatedApproach=false;}
+    } else if (field==ApproachWidth) {
+        if (value>b.roadWidth+epsilon) {
+            notify("The approach can be as wide as the road end or narrower.",true);
+            return false;
+        }
+        b.approachWidth=value>=b.roadWidth-epsilon ? 0 : value;
+        b.estimatedApproach=false;
+    } else if (field==AdjacentDepth) b.plotDepth=value;
     else if (field==NeighbourHeight) b.houseHeight=value;
     else if (field==NeighbourGap) b.houseGap=value;
     else if (field==PlotMinimum) b.plotMinimum=value;
@@ -1782,9 +1794,10 @@ static void editSite(Action action, int value) {
         } else if (field==PlotNumber) setSiteValue(field,limit(fieldValue(field)+step,0,999999));
         else if (field==Latitude) setSiteValue(field,limit(fabs(p.sun.latitude)+step,0,90));
         else {
-            double amount=field==RoadWidth || field==NeighbourHeight ? (plan.metric ? .5 : 2.) : (plan.metric ? .1 : .5);
-            double minimum=field==RoadWidth || field==NeighbourHeight ? 1. : 0.;
-            setSiteValue(field,limit((fieldValue(field)+amount*step)/unit(plan),minimum,10000));
+            bool fullStep=field==RoadWidth || field==ApproachWidth || field==NeighbourHeight;
+            double amount=fullStep ? (plan.metric ? .5 : 2.) : (plan.metric ? .1 : .5);
+            double maximum=field==ApproachWidth ? p.surroundings[app.siteSide].roadWidth : 10000;
+            setSiteValue(field,limit((fieldValue(field)+amount*step)/unit(plan),fullStep ? 1. : 0.,maximum));
         }
         return;
     }
