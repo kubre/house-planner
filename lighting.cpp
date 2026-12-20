@@ -92,7 +92,9 @@ static unsigned hashPoint(int a,int b) {
     return x^(x>>13);
 }
 
-static int variation(unsigned finish,Position pos) {
+static float noise(float x,float y);
+
+static int variation(unsigned finish,Position pos,const RoomLight *room) {
     if (finish==PlainSurface) return 0;
     if (finish==PlasterSurface) return (int)(hashPoint((int)((pos.x+pos.y)*71),(int)(pos.z*74))&7)-4;
     if (finish==GrassSurface || finish==FabricSurface) {
@@ -100,16 +102,22 @@ static int variation(unsigned finish,Position pos) {
         return ((int)(hashPoint(u,v)&31)-16)/(finish==GrassSurface ? 2 : 4);
     }
     if (finish==OakSurface || finish==TimberSurface) {
-        float along=finish==OakSurface ? pos.y : pos.z;
-        float across=finish==OakSurface ? pos.x : pos.x+pos.y;
-        int board=(int)(across*1.33333f);
-        unsigned seed=hashPoint(board,(int)((along+8.3f-(board%3)*2.6f)/8.3f));
-        int turn=(int)(along*54)+(int)(seed&255);
-        int wave=abs((turn&127)-64)+abs(((turn/3)&127)-64);
-        int u=(int)(across*99+wave*.051f);
-        int grain=(int)(hashPoint(u,(int)(along*2))&15)-8;
-        grain+=(int)(hashPoint(u,board)&15)-8;
-        return grain/2+(int)((seed>>6)&15)-7;
+        bool floor=finish==OakSurface;
+        float along=floor ? pos.y : pos.z;
+        float across=floor ? pos.x : pos.x+pos.y;
+        float offset=0;
+        if (floor && room) {
+            int board=(int)floorf((across-room->x)/.75f);
+            int section=(int)floorf((along-room->y-1-(board%3)*2.6f)/8.3f);
+            unsigned seed=hashPoint(board,section);
+            offset=(int)(seed&15)-7;
+            across+=(seed>>11&255)*.063f;
+        }
+        float wave=noise(across*1.3f,along*.53f);
+        float grain=across+.065f*wave+.012f*noise(across*7.8f,along*.86f);
+        float figure=noise(grain*24,along*.73f);
+        float fiber=noise(grain*91,along*1.3f);
+        return (int)(offset+(wave-.5f)*9+(figure-.5f)*13+(fiber-.5f)*13);
     }
     if (finish==MarbleSurface) {
         float length=pos.x+pos.y*.61f+pos.z*.82f;
@@ -342,6 +350,76 @@ static Light outsideLight(const Scene &s,Light light,Position p,Position normal)
     return light;
 }
 
+static float reflectedWindow(const RoomLight &room,Position p,Position ray) {
+    float x=p.x-room.x,y=p.y-room.y;
+    float dx=fabsf(ray.x)<.0001f ? 1e6f : ((ray.x>0 ? room.width : 0)-x)/ray.x;
+    float dy=fabsf(ray.y)<.0001f ? 1e6f : ((ray.y>0 ? room.depth : 0)-y)/ray.y;
+    float distance=smaller(dx,dy);
+    if (distance<=0) return 0;
+    int side=dx<dy ? (ray.x>0 ? 1 : 3) : (ray.y>0 ? 2 : 0);
+    const WindowLight &window=room.windows[side];
+    if (!window.radius) return 0;
+    x+=distance*ray.x;
+    y+=distance*ray.y;
+    float z=p.z-room.base+distance*ray.z;
+    float along=side==0 ? x : side==1 ? y : side==2 ? room.width-x : room.depth-y;
+    float a=window.radius-fabsf(along-window.center);
+    float b=window.halfHeight-fabsf(z-window.centerZ);
+    return window.transmission*clamp(.5f+smaller(a,b)/(.14f+.095f*distance));
+}
+
+static int gloss(const Scene &s,const RoomLight *room,Position p,Position normal,unsigned finish,Light &light) {
+    Position eye=toEye(s,p);
+    float cosine=clamp(eye.x*normal.x+eye.y*normal.y+eye.z*normal.z);
+    Position ray={2*cosine*normal.x-eye.x,2*cosine*normal.y-eye.y,2*cosine*normal.z-eye.z};
+    float edge=1-cosine;
+    float rim=edge*edge*edge;
+    float sky=clamp(.48f+ray.z*.87f);
+    float highlight=0;
+    bool interior=room && room->enclosed;
+    if (interior) {
+        if (s.light!=Night) highlight=reflectedWindow(*room,p,ray);
+        for (int i=0;i<room->count;++i) {
+            const LightSource &source=s.lamps[room->firstLamp+i];
+            float a=source.x-p.x,b=source.y-p.y,c=source.z-p.z;
+            float d=a*ray.x+b*ray.y+c*ray.z;
+            if (d<=0) continue;
+            float offset=a*a+b*b+c*c-d*d;
+            float spread=finish==SteelSurface ? 1.25f+.035f*d*d : .18f+.008f*d*d;
+            float reflection=spread/(spread+fabsf(offset)*2);
+            float intensity=finish==SteelSurface ? .157f : .35f;
+            highlight+=intensity*source.power*reflection*reflection;
+        }
+        if (room->lighting!=LightsOff && ray.z>0) {
+            float shine=ray.z*ray.z;
+            shine*=shine;
+            highlight+=.58f*shine*shine;
+        }
+    } else if (s.sun.size && s.light!=Night) {
+        float reflect=clamp(facingSun(s.sun,ray));
+        reflect*=reflect;
+        reflect*=reflect;
+        reflect*=reflect;
+        highlight=reflect*reflect;
+    }
+    float brightness=s.light==Night ? (interior && room->lighting!=LightsOff ? .63f : .21f) : 1;
+    float amount;
+    if (finish==SteelSurface) {
+        float reflected=clamp((ray.x*.53f+ray.y*.39f+ray.z)*.65f+.46f);
+        float band=clamp(1-fabsf(reflected-.66f)*5);
+        band*=band*(3-2*band);
+        float gain=.692f+.325f*sky+.116f*band;
+        light.red*=gain;light.green*=gain;light.blue*=gain;
+        amount=9+17*band+35*rim+63*highlight;
+    } else if (finish==GlazedSurface) {
+        amount=3+(8+39*rim)*sky+54*highlight;
+        light.blue+=22;
+    } else {
+        amount=3*sky+29*rim+43*highlight;
+    }
+    return (int)(amount*brightness);
+}
+
 static Color shadeSample(const Scene &s,const Sample *pixel,int x,int y,int index,Light outer,Light glass) {
     const Triangle &face=s.triangles[pixel->face];
     int zone=face.space<0 ? s.editingZone : face.space;
@@ -349,16 +427,29 @@ static Color shadeSample(const Scene &s,const Sample *pixel,int x,int y,int inde
     const RoomLight *room=zone && zone<=s.zones.count ? &s.zones[zone-1] : nullptr;
     if (finish==LightSurface && (!room || room->lighting!=LightsOff))
         return litPixel(pixel->color,{313,291,239,17},0);
-    if (finish==GlassSurface) return litPixel(pixel->color,glass,0);
     float u=(x+sampleColumn(s.sampleCount,index)-s.offsetX)/s.scale;
     float v=(y+(index+.5f)/s.sampleCount-s.offsetY)/s.scale;
     Position p=location(s,u,v,pixel->depth);
+    if (finish==GlassSurface) {
+        float across=p.x*face.normal.y-p.y*face.normal.x;
+        float height=p.z-(room ? room->base : 0);
+        float sky=clamp((height-1)*.18f);
+        float horizon=clamp(1-fabsf(height-3.4f)*.36f);
+        float leaves=clamp((2.8f+1.7f*noise(across*.84f,2)-height)*1.4f);
+        float detail=noise(across*2.6f,height*3)*16;
+        int value=(int)(sky*27-horizon*9-leaves*(44+detail));
+        glass.green+=(int)(22*leaves);
+        glass.blue-=(int)(19*leaves);
+        return litPixel(pixel->color,glass,s.light==Night ? value/4 : value);
+    }
     if (finish==WindowSurface || finish==FrostedSurface)
         return glassPanel(s,p,face.normal,finish==FrostedSurface);
     Light light=room && room->enclosed ? roomLight(s,*room,p,face.normal) : outsideLight(s,outer,p,face.normal);
     int dark=contactShade(s,pixel,x,y);
     light.red-=dark;light.green-=dark;light.blue-=dark;
-    return litPixel(pixel->color,light,variation(finish,p));
+    int detail=finish>=SteelSurface && finish<=EnamelSurface ?
+               gloss(s,room,p,face.normal,finish,light) : variation(finish,p,room);
+    return litPixel(pixel->color,light,detail);
 }
 
 void illuminate(const Scene &s,int start,int end) {

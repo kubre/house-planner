@@ -464,6 +464,44 @@ void ovalRim(double x,double y,double z,double rx,double ry,double width,double 
     }
 }
 
+void recessedBowl(Rect opening,double rim,double depth,double radius,Color material) {
+    radius=fmin(radius,.44*fmin(opening.w,opening.h));
+    double lip=fmin(fmin(radius*.21,mm(7)),fmin(opening.w,opening.h)*.041);
+    const struct {double inset,drop,curve,reflection;} sections[]={
+        {0,0,0,1.07},
+        {lip,0,radius,1.18},
+        {lip*1.8,lip*.34,radius,1.06},
+        {lip*2.2,lip,radius,.96},
+        {lip*2.7,depth*.77,radius,.78},
+        {lip*3.5,depth*.91,radius,.76},
+        {lip*5.1,depth*.98,radius,.8},
+        {lip*7,depth,radius,.89}
+    };
+    constexpr int divisions=6,count=(divisions+1)*4;
+    Vertex edge[count];
+    for (const auto &section:sections) {
+        Rect r=inset(opening,section.inset);
+        double curve=fmin(section.curve,.5*fmin(r.w,r.h));
+        Vertex row[count];
+        for (int corner=0;corner<4;++corner) {
+            double x=corner==0 || corner==3 ? r.x+curve : right(r)-curve;
+            double y=corner<2 ? r.y+curve : bottom(r)-curve;
+            for (int k=0;k<=divisions;++k) {
+                double angle=(corner+2+k/(double)divisions)*pi*.5;
+                row[corner*(divisions+1)+k]=projected(x+curve*cos(angle),y+curve*sin(angle),rim-section.drop);
+            }
+        }
+        if (section.inset>0) {
+            for (int i=0;i<count;++i) {
+                int j=(i+1)%count;
+                face(edge[i],edge[j],row[j],row[i],shade(material,section.reflection));
+            }
+        }
+        for (int i=0;i<count;++i) edge[i]=row[i];
+    }
+    for (int i=1;i<count-1;++i) triangle(edge[0],edge[i],edge[i+1],shade(material,.86));
+}
+
 void ellipsoid(double x, double y, double z, double rx, double ry, double rz, Color material, int sides) {
     if (scene.fillAmbient && rz>.056 && rx>.067 && ry>.067) {
         double a=rx*.72,b=ry*.72;
@@ -740,7 +778,8 @@ static WallFittings walls(const Plan &plan, const Space &s, double z, const Open
                         window.cover==Drapes ? .78f : 1.f;
             if (window.frosted) light*=.58f;
             scene.zones[scene.space-1].windows[side]={(float)(window.start+window.width*.5),
-                (float)(window.width*.5),(float)((window.sill+window.head)*.5),light};
+                (float)(window.width*.5),(float)((window.sill+window.head)*.5),
+                (float)((window.head-window.sill)*.5),light};
         }
         double x=0;
         for (int i=0;i<=sideWall.doors.count;++i) {

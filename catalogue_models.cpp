@@ -122,7 +122,9 @@ static void cabinet(double w,double d,Article article,const Materials &m) {
         block(w*.5-.74,d*.5-.37,h+.013,1.48,.74,.066,iron,.055);
         block(w*.5-.13,d*.5-.11,h+.06,.26,.21,.28,rubber);
         block(.28,d*.5-.085,h+.261,w-.56,.17,2.78,rubber,.059);
-        block(.34,d*.5+.086,h+.34,w-.68,.012,2.625,0x314b55);
+        surfaceFinish(GlazedSurface);
+        block(.34,d*.5+.086,h+.34,w-.68,.012,2.625,0x142432);
+        surfaceFinish(PlainSurface);
         block(w*.5-.068,d*.5+.1,h+.29,.136,.015,.012,0xb5e6f2);
     }
 }

@@ -34,7 +34,7 @@ struct LightSource {
 };
 
 struct WindowLight {
-    float center,radius,centerZ,transmission;
+    float center,radius,centerZ,halfHeight,transmission;
 };
 
 struct RoomLight {
