@@ -43,8 +43,9 @@ static Light roomLight(const Scene &s,const RoomLight &room,Position p,Position 
             float v=i==0 ? -into : i==1 ? -along : i==2 ? into : along;
             float d=u*u+v*v+vertical*vertical;
             float incidence=clamp((u*normal.x+v*normal.y+vertical*normal.z)/sqrtf(d+.5f));
-            float light=window.transmission*(.36f+.64f*incidence);
-            daylight+=light*smaller(1.18f,window.radius*.36f+.34f)/(1+.025f*d);
+            float aperture=window.radius*window.halfHeight*4;
+            float visible=aperture/(aperture+d*.73f);
+            daylight+=window.transmission*(.24f+.91f*incidence)*visible;
         }
         if (s.sun.size && s.sun.level==room.floor && z>=-.02f && z<9.4f) {
             float facing=facingSun(s.sun,normal);
@@ -64,26 +65,32 @@ static Light roomLight(const Scene &s,const RoomLight &room,Position p,Position 
         float cosine=clamp((a*normal.x+b*normal.y+c*normal.z)/sqrtf(d+.24f));
         lamp+=light.power*(.19f+.81f*cosine)/(1+.22f*d);
     }
-    float sky=.88f+.12f*normal.z+.039f*normal.y-.073f*normal.x;
-    float shadow=(1-.211f*edge-.114f*corner)*(1-.088f*clamp(z-8.54f)*clamp(1.1f-near));
+    float sky=.91f+.09f*normal.z+.028f*normal.y-.043f*normal.x;
+    float shadow=(1-.17f*edge-.094f*corner)*(1-.08f*clamp(z-8.54f)*clamp(1.1f-near));
     if (s.sun.size && s.sun.level==room.floor && s.sun.ambient.scale)
         shadow*=1-ambientShade(s.sun.ambient,{p.x,p.y,z},normal);
+    float bounce=clamp(1.05f-z*.137f)*(.042f-.025f*normal.z);
+    daylight*=shadow;
+    ceiling*=shadow;
+    lamp*=.23f+.77f*shadow;
     if (s.light==Daylight) {
-        float base=(.712f*sky+.173f*ceiling+.254f*daylight)*shadow;
-        float warm=.141f*lamp+.506f*beam;
-        return {(int)(256*(base+warm+.024f)),(int)(256*(base+.842f*warm+.011f)),
-                (int)(256*(base+.559f*warm+.025f*daylight+.021f)),(int)(beam*14+lamp*5)};
+        float diffuse=.54f*sky*shadow;
+        float warm=.243f*ceiling+.209f*lamp;
+        return {(int)(256*(diffuse+warm+.49f*daylight+.736f*beam+bounce)),
+                (int)(256*(diffuse+.886f*warm+.555f*daylight+.63f*beam+.64f*bounce)),
+                (int)(256*(diffuse+.74f*warm+.619f*daylight+.441f*beam+.02f)),(int)(beam*22+lamp*6)};
     }
     if (s.light==Sunset) {
-        float base=(.53f*sky+.247f*ceiling+.153f*daylight)*shadow;
-        float warm=.409f*lamp+.884f*beam+.21f*daylight;
-        return {(int)(256*(base+warm+.093f)),(int)(256*(base+.55f*warm+.02f)),
-                (int)(256*(base+.253f*warm+.019f)),(int)(beam*22+lamp*9)};
+        float diffuse=.391f*sky*shadow;
+        float warm=.364f*ceiling+.464f*lamp;
+        return {(int)(256*(diffuse+warm+.74f*daylight+1.07f*beam+bounce)),
+                (int)(256*(diffuse+.767f*warm+.462f*daylight+.59f*beam)),
+                (int)(256*(diffuse+.53f*warm+.315f*daylight+.234f*beam+.063f)),(int)(beam*23+lamp*11)};
     }
-    float base=(.286f*sky+.347f*ceiling)*shadow;
-    float warm=.837f*lamp+.344f*ceiling;
-    return {(int)(256*(base+warm)),(int)(256*(base+.647f*warm+.024f)),
-            (int)(256*(base+.302f*warm+.115f)),(int)(lamp*15+ceiling*4)};
+    float diffuse=.254f*sky*shadow;
+    float warm=.689f*ceiling+.901f*lamp;
+    return {(int)(256*(diffuse+warm)),(int)(256*(diffuse+.758f*warm+.024f)),
+            (int)(256*(diffuse+.466f*warm+.097f)),(int)(lamp*14+ceiling*4)};
 }
 
 static unsigned hashPoint(int a,int b) {
@@ -425,8 +432,12 @@ static Color shadeSample(const Scene &s,const Sample *pixel,int x,int y,int inde
     int zone=face.space<0 ? s.editingZone : face.space;
     unsigned finish=pixel->color>>24;
     const RoomLight *room=zone && zone<=s.zones.count ? &s.zones[zone-1] : nullptr;
-    if (finish==LightSurface && (!room || room->lighting!=LightsOff))
-        return litPixel(pixel->color,{313,291,239,17},0);
+    if (finish==LightSurface && (!room || room->lighting!=LightsOff)) {
+        float gain=room && room->lighting==DimLight ? .8f : room && room->lighting==BrightLight ? 1.23f : 1;
+        float curvature=1+.12f*face.normal.x-.098f*face.normal.y-.136f*face.normal.z;
+        float output=gain*curvature;
+        return litPixel(pixel->color,{(int)(303*output),(int)(269*output),(int)(226*output),(int)(14*gain)},0);
+    }
     float u=(x+sampleColumn(s.sampleCount,index)-s.offsetX)/s.scale;
     float v=(y+(index+.5f)/s.sampleCount-s.offsetY)/s.scale;
     Position p=location(s,u,v,pixel->depth);
