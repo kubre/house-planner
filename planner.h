@@ -82,6 +82,12 @@ struct StairTrip {
     bool climbing;
 };
 
+struct WalkDoor {
+    Opening opening;
+    int first,second;
+    Span lane={};
+};
+
 struct WalkView {
     bool active, map, turning, moved, approaching;
     bool follow,moving;
@@ -96,6 +102,7 @@ struct WalkView {
     unsigned long long pressed;
     StairTrip trip;
     Records<Rect> obstacles;
+    Records<WalkDoor> doors;
     Records<Point> route;
 };
 

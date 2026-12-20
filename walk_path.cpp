@@ -5,7 +5,7 @@ struct Gap {
     double start,end;
 };
 
-static void wallObstacles(const Plan &plan,const Space &room,const Opening *entry) {
+static void wallObstacles(const Space &room) {
     Rect r=room.bounds;
     Records<Gap,4> sides[4];
     auto addGap=[&](Opening door) {
@@ -23,13 +23,9 @@ static void wallObstacles(const Plan &plan,const Space &room,const Opening *entr
         }
         gaps[index]={p.x-half,p.x+half};
     };
-    if (entry) addGap(*entry);
-    for (int i=0;i<plan.links.count;++i) {
-        Link link=plan.links[i];
-        if (link.a!=room.id && link.b!=room.id) continue;
-        int index=findSpace(plan,link.a==room.id ? link.b : link.a);
-        if (index<0 || plan.spaces[index].floor!=room.floor) continue;
-        addGap(opening(room,plan.spaces[index],link.door));
+    for (int i=0;i<app.walk.doors.count;++i) {
+        const WalkDoor &door=app.walk.doors[i];
+        if (door.first==room.id || door.second==room.id) addGap(door.opening);
     }
     for (int side=0;side<4;++side) {
         double start=0,length=side%2 ? r.h : r.w;
@@ -42,15 +38,49 @@ static void wallObstacles(const Plan &plan,const Space &room,const Opening *entr
     }
 }
 
+static Span clearLane(const Opening &door,const Records<Rect> &obstacles) {
+    double half=clearDoorWidth(door)*.5-personRadius;
+    Span span={-half,half};
+    if (half<0) return span;
+    double across=door.vertical ? door.center.y : door.center.x;
+    double along=door.vertical ? door.center.x : door.center.y;
+    constexpr double reach=insideWall+personRadius;
+    for (int i=0;i<obstacles.count;++i) {
+        Rect r=obstacles[i];
+        double x=(door.vertical ? r.y : r.x)-across;
+        double end=x+(door.vertical ? r.h : r.w);
+        if (x>=span.end+personRadius || end<=span.start-personRadius) continue;
+        double y=(door.vertical ? r.x : r.y)-along;
+        double far=y+(door.vertical ? r.w : r.h);
+        double gap=fmax(0,fmax(y,-far)-reach);
+        if (gap>=personRadius) continue;
+        double margin=sqrt(personRadius*personRadius-gap*gap);
+        if (x>=0) span.end=fmin(span.end,x-margin);
+        else span.start=fmax(span.start,end+margin);
+    }
+    double buffer=fmin(.065,fmax(0,(span.end-span.start)*.25));
+    return {span.start+buffer,span.end-buffer};
+}
+
 void prepareWalk(const Plan &plan) {
     WalkView &view=app.walk;
-    view.obstacles.count=view.route.count=0;
+    view.obstacles.count=view.route.count=view.doors.count=0;
     Opening door={};
     int entry=view.level==0 ? frontEntry(plan,door) : 0;
+    if (entry) view.doors.append()={door,entry,0};
+    for (int i=0;i<plan.links.count;++i) {
+        const Link &link=plan.links[i];
+        int a=findSpace(plan,link.a);
+        if (a<0 || plan.spaces[a].floor!=view.level) continue;
+        int b=findSpace(plan,link.b);
+        if (b<0 || plan.spaces[b].floor!=view.level) continue;
+        Opening gap=opening(plan.spaces[a],plan.spaces[b],link.door);
+        if (gap.width) view.doors.append()={gap,link.a,link.b};
+    }
     for (int i=0;i<plan.spaces.count;++i) {
         const Space &room=plan.spaces[i];
         if (room.floor!=view.level) continue;
-        if (enclosed(room.kind) || deck(room.kind)) wallObstacles(plan,room,room.id==entry ? &door : nullptr);
+        if (enclosed(room.kind) || deck(room.kind)) wallObstacles(room);
         if (room.kind==Stairs) {
             if (linkedFlight(plan,room,1)>=0 || linkedFlight(plan,room,-1)>=0) {
                 StairRun run=stairRun(room);
@@ -69,6 +99,10 @@ void prepareWalk(const Plan &plan) {
             if (item.article==ShadeTree || item.article==FruitTree) r=inset(r,r.w*.448);
             view.obstacles.append()=r;
         }
+    }
+    for (int i=0;i<view.doors.count;++i) {
+        WalkDoor &passage=view.doors[i];
+        passage.lane=clearLane(passage.opening,view.obstacles);
     }
 }
 

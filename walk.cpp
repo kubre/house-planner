@@ -269,6 +269,47 @@ static bool walkStep(const Plan &plan, Point p) {
     return true;
 }
 
+static Point doorwayStep(const WalkView &view,Point step) {
+    double best=1e20;
+    Point result=step;
+    for (int i=0;i<view.doors.count;++i) {
+        const WalkDoor &link=view.doors[i];
+        if (view.room!=link.first && view.room!=link.second) continue;
+        const Opening &door=link.opening;
+        double dx=door.center.x-view.position.x,dy=door.center.y-view.position.y;
+        double forward=door.vertical ? step.x : step.y;
+        double lateral=door.vertical ? step.y : step.x;
+        if (fabs(forward)<epsilon || fabs(forward)<fabs(lateral)) continue;
+        double sign=forward>0 ? 1 : -1;
+        double distance=sign*(door.vertical ? dx : dy);
+        constexpr double edge=personRadius+insideWall;
+        if (distance< -edge || distance>2.35) continue;
+        double offset=door.vertical ? -dy : -dx;
+        double half=clearDoorWidth(door)*.5;
+        Span lane=link.lane;
+        if (lane.start>lane.end) continue;
+        double aim=offset+distance*lateral/fabs(forward);
+        if (fabs(aim)>half+.28 && (distance>edge || fabs(offset)>half+.09)) continue;
+        double through=offset+(distance+edge)*lateral/fabs(forward);
+        bool inside=offset>=lane.start && offset<=lane.end;
+        if (inside && through>=lane.start && through<=lane.end) continue;
+        double score=fabs(aim)+fabs(distance);
+        if (score>=best) continue;
+        best=score;
+        double padding=(lane.end-lane.start)*.12;
+        double target=limit(aim,lane.start+padding,lane.end-padding);
+        double along=fmax(.085,distance-edge);
+        double side=target-offset;
+        if (inside) {
+            along=fmax(.085,distance+edge);
+            side=limit(through,lane.start,lane.end)-offset;
+        }
+        double ratio=hypot(step.x,step.y)/hypot(along,side);
+        result=door.vertical ? Point{sign*along*ratio,side*ratio} : Point{side*ratio,sign*along*ratio};
+    }
+    return result;
+}
+
 static bool travel(double dx, double dy) {
     const Plan &plan=walkPlan();
     WalkView &view=app.walk;
@@ -280,9 +321,10 @@ static bool travel(double dx, double dy) {
     Point origin=view.position;
     for (int i=0;i<steps;++i) {
         Point p=view.position;
-        if (walkStep(plan,{p.x+dx,p.y+dy})) {moved=true;continue;}
-        bool x=fabs(dx)>epsilon && walkStep(plan,{p.x+dx,p.y});
-        bool y=fabs(dy)>epsilon && walkStep(plan,{view.position.x,p.y+dy});
+        Point step=view.approaching ? Point{dx,dy} : doorwayStep(view,{dx,dy});
+        if (walkStep(plan,{p.x+step.x,p.y+step.y})) {moved=true;continue;}
+        bool x=fabs(step.x)>epsilon && walkStep(plan,{p.x+step.x,p.y});
+        bool y=fabs(step.y)>epsilon && walkStep(plan,{view.position.x,p.y+step.y});
         if (!x && !y) break;
         moved=true;
     }
