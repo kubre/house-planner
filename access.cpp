@@ -55,13 +55,19 @@ Opening opening(const Space &a,const Space &b,DoorChoice choice) {
     if (choice.width) width=fmin(choice.width/3048.,length-.4);
     double margin=width*.5+fmin(.36,(length-width)*.5);
     const Space *stairs=a.kind==Stairs ? &a : b.kind==Stairs ? &b : nullptr;
+    bool upperEnd=false;
     if (stairs && vertical!=bool(roomTurn(*stairs)%2)) {
         StairRun run=stairRun(*stairs);
         int turn=roomTurn(*stairs);
         double start=localPoint(stairs->bounds,{x,y},turn).y;
         double end=start+(turn==0 || turn==3 ? length : -length);
         double available=fmax(start,end)-run.nearY;
-        if (!run.folded && stairs->floor) available=fmax(available,run.farY-fmin(start,end));
+        if (!run.folded && stairs->floor) {
+            double upper=run.farY-fmin(start,end);
+            upperEnd=upper>=(choice.width ? width : mm(600))+.28-epsilon;
+            if (upperEnd && choice.position<0) available=upper;
+            else available=fmax(available,upper);
+        }
         if (!choice.width) width=fmin(width,available-.28);
         if (width<mm(600)-epsilon) return {};
         margin=width*.5+fmin(.2,(length-width)*.5);
@@ -77,6 +83,7 @@ Opening opening(const Space &a,const Space &b,DoorChoice choice) {
     double cost=1e9;
     for (double t:locations) {
         Opening trial={{x+(vertical ? 0 : t),y+(vertical ? t : 0)},width,vertical,FrontSide,choice.type};
+        if (upperEnd && localPoint(stairs->bounds,trial.center,roomTurn(*stairs)).y>stairRun(*stairs).farY) continue;
         double value=obstruction(a,trial)+obstruction(b,trial);
         if (value<cost) {cost=value;best=trial;}
         if (cost<epsilon) break;
@@ -631,6 +638,10 @@ bool clearDoorway(Plan &plan,int index,bool checkWidth) {
             Rect zone=vertical ? Rect{point.x-3.1,point.y-radius,6.2,radius*2} :
                                  Rect{point.x-radius,point.y-3.1,radius*2,6.2};
             bool moved=false;
+            if ((piece.article==SmallSofa || piece.article==LargeSofa) && vertical!=bool(piece.turn%2)) {
+                Point opposite=vertical ? Point{center.x,d-center.y} : Point{w-center.x,center.y};
+                moved=placeFurniture(set,item,piece.article,(piece.turn+2)%4,opposite,w,d,true,&zone);
+            }
             if (piece.article==Wardrobe || piece.article==Bookcase || piece.article==MediaUnit) {
                 Rect alongWall=vertical ? Rect{0,zone.y,w,zone.h} : Rect{zone.x,0,zone.w,d};
                 moved=placeFurniture(set,item,piece.article,piece.turn,center,w,d,true,&alongWall);
@@ -666,16 +677,26 @@ bool clearDoorway(Plan &plan,int index,bool checkWidth) {
     return false;
 }
 
-static bool refitFurniture(Space &room) {
-    if (room.decor.layout!=Individual || furnitureFits(room)) return true;
+static bool refitSeating(Space &room,Rect seating) {
+    if (room.decor.layout!=Individual) return true;
     int turn=roomTurn(room);
-    double w=turn%2 ? room.bounds.h : room.bounds.w,d=turn%2 ? room.bounds.w : room.bounds.h;
-    Fittings set=roomFittings(room);
-    for (int i=set.count-1;i>=0;--i) {
-        const Fitting &piece=set.pieces[i];
+    double w=turn%2 ? seating.h : seating.w,d=turn%2 ? seating.w : seating.h;
+    Fittings set=fittings(room.kind,room.decor,w,d);
+    int total=set.count;
+    for (int i=0;i<total;++i) {
+        set.count=i+1;
+        Fitting piece=set.pieces[i];
         Rect r=piece.bounds;
-        if (!fitsFurniture(set,i,r,w,d) && !placeFurniture(set,i,piece.article,piece.turn,{midX(r),midY(r)},w,d,true)) return false;
+        if (!fitsFurniture(set,i,r,w,d) &&
+            !placeFurniture(set,i,piece.article,piece.turn,{midX(r),midY(r)},w,d,true)) return false;
     }
+    Point center=localPoint(room.bounds,{midX(seating),midY(seating)},turn);
+    for (int i=0;i<total;++i) {
+        set.pieces[i].bounds.x+=center.x-w*.5;
+        set.pieces[i].bounds.y+=center.y-d*.5;
+    }
+    w=turn%2 ? room.bounds.h : room.bounds.w;
+    d=turn%2 ? room.bounds.w : room.bounds.h;
     storeFurniture(room.decor,set,w,d);
     return furnitureFits(room);
 }
@@ -725,7 +746,8 @@ static bool fitStairPassage(Plan &plan,int index,bool left) {
             y+=d;
         }
         plan.spaces[hall].bounds=turnBounds(site,{0,y,width,start-y},turn);
-        if (!refitFurniture(plan.spaces[hall])) return false;
+        Rect seating=turnBounds(site,{left ? 0 : width-stairWidth,y,stairWidth,start-y},turn);
+        if (!refitSeating(plan.spaces[hall],seating)) return false;
         int room=plan.spaces[hall].id;
         int link=linkIndex(plan,id,room);
         if (link>=0) {

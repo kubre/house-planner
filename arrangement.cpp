@@ -338,17 +338,30 @@ static bool connectMovedFloors(Plan &plan, const int *stairs) {
     return false;
 }
 
-static bool fitMovedStairs(Plan &plan, const Plan &before, const int *stairs, Rect target) {
+static bool fitMovedStairs(Plan &plan, const Plan &before, const int *stairs, Rect target,bool reverse=false) {
     Plan next=before;
     for (int floor=0;floor<before.floors;++floor) {
         int stair=stairs[floor];
         if (stair<0) continue;
         Space &s=next.spaces[stair];
         s.bounds=target;
+        if (reverse) s.turns=(s.turns+2)%4;
         if (fits(next,floor,target,s.id)) continue;
         if (!arrange(next,floor,0,stair) || !fits(next,floor,target,s.id)) return false;
     }
     if (!connectMovedFloors(next,stairs)) return false;
+    for (int i=next.links.count-1;i>=0;--i) {
+        const Link &link=next.links[i];
+        if (!link.automatic || !(link.door==DoorChoice{})) continue;
+        const Space &a=next.spaces[findSpace(next,link.a)],&b=next.spaces[findSpace(next,link.b)];
+        if (a.floor==b.floor && stairs[a.floor]>=0 && (a.kind==Stairs || b.kind==Stairs) &&
+            !opening(a,b).width) next.links[i]=next.links[--next.links.count];
+    }
+    for (int i=0;i<next.spaces.count;++i) {
+        const Space &s=next.spaces[i];
+        if (stairs[s.floor]>=0 && s.kind!=Stairs && s.decor.layout==Automatic && !s.decor.count)
+            clearDoorway(next,i,true);
+    }
     next.mode=Manual;
     plan=next;
     return true;
@@ -382,11 +395,12 @@ bool moveStairs(Plan &plan, const Plan &before, int index, Rect target) {
         if (fabs(r.x-target.x)<epsilon && fabs(r.y-target.y)<epsilon) {position=i;break;}
     }
     if (position<0) return false;
-    const Point sizes[]={{7,12},{7,11},{6,10},{5.5,8},{10,6},{4.5,12},{3.5,12}};
+    const Point sizes[]={{7,12.5},{6,12.5},{5.5,12.5},{12.5,6},{12.5,5.5},{7,12},{7,11},{6,10},{5.5,8},{10,6},{4,20},{3.5,20},{4.5,12},{3.5,12}};
     for (Point size:sizes) {
         if ((size.x==target.w && size.y==target.h) || size.x>site.w || size.y>site.h) continue;
         Rect candidate=stairPosition(before.plot,{0,0,size.x,size.y},position);
         if (fitMovedStairs(plan,before,stairs.data,candidate)) return true;
+        if ((size.x<5.5 || size.x>size.y) && fitMovedStairs(plan,before,stairs.data,candidate,true)) return true;
     }
     return false;
 }

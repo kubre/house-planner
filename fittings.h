@@ -17,7 +17,7 @@ inline StairRun stairRun(double w,double d) {
     bool folded=w>=5.5 && d>=7.5;
     int count=folded ? 9 : 17;
     double nearY=d-insideWall-fmin(d*.34,limit(d*.225,2.66,3));
-    double farY=insideWall+fmin(d*.28,limit(d*.21,2.05,3));
+    double farY=folded ? insideWall+fmin(d*.28,limit(d*.21,2.05,3)) : d-nearY;
     double tread=fmax(.01,nearY-farY)/(count-1);
     return {folded,count,w,d,folded ? w*.5 : w,nearY,farY,tread,storeyHeight/(folded ? 2*count : count)};
 }

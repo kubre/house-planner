@@ -41,7 +41,12 @@ void drawStairLanding(StairRun s,bool guard) {
     double w=s.width,y=s.folded ? s.nearY : 0,len=s.folded ? s.depth-y : s.farY;
     block(0,y,-.54,w,len,.54,lining);
     block(.01,y,0,w-.02,len,.026,0xead7bc);
-    if (!s.folded || !guard) return;
+    if (!s.folded) {
+        y=s.nearY;
+        block(0,y,-.54,w,s.depth-y,.54,lining);
+        block(.01,y,0,w-.02,s.depth-y,.026,0xead7bc);
+    }
+    if (!guard) return;
     block(.15,y-.04,0,.075,.09,3,steel);
     block(.13,y-.11,2.97,s.flight-.105,.15,.12,oak);
     int count=(int)ceil(s.flight/.47);

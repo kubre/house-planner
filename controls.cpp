@@ -3655,7 +3655,7 @@ void release(Point p) {
         else if (app.drag==Move) {
             int index=findSpace(proposedHome,app.ideaSelected);
             if (index>=0 && memcmp(&proposedHome.spaces[index].bounds,&app.before.spaces[index].bounds,sizeof(Rect))) {
-                connectNearest(proposedHome,app.ideaSelected);
+                if (proposedHome.spaces[index].kind!=Stairs) connectNearest(proposedHome,app.ideaSelected);
                 saveTrialEdit(app.before);
             }
         } else if (app.drag==Resize && app.moved) saveTrialEdit(app.before);
