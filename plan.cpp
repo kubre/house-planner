@@ -402,7 +402,7 @@ Rect placeAt(const Plan &plan, int floor, Kind kind, Point cursor) {
 
 static bool touches(double a, double b) { return fabs(a-b)<epsilon; }
 
-static bool sameBounds(Rect a, Rect b) {
+bool sameBounds(Rect a, Rect b) {
     return touches(a.x,b.x) && touches(a.y,b.y) && touches(a.w,b.w) && touches(a.h,b.h);
 }
 

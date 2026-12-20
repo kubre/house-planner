@@ -236,12 +236,13 @@ int frontEntry(const Plan &plan, Opening &out) {
     return 0;
 }
 
-void alignLandings(Plan &plan) {
-    for (int i=0;i<plan.spaces.count;++i) {
-        const Space &bottom=plan.spaces[i];
-        if (bottom.kind!=Stairs || linkedFlight(plan,bottom,-1)>=0 || linkedFlight(plan,bottom,1)<0) continue;
-        Records<int,4> stack;
-        for (int index=i;index>=0;index=linkedFlight(plan,plan.spaces[index],1)) stack.append()=index;
+static void alignLandings(Plan &plan,int index) {
+    int lower;
+    while ((lower=linkedFlight(plan,plan.spaces[index],-1))>=0) index=lower;
+    const Space &bottom=plan.spaces[index];
+    Records<int,4> stack;
+    for (int i=index;i>=0;i=linkedFlight(plan,plan.spaces[i],1)) stack.append()=i;
+    if (stack.count>1) {
         double best=-1;
         int turn=roomTurn(bottom);
         for (int t=0;t<4;++t) {
@@ -273,15 +274,48 @@ void alignLandings(Plan &plan) {
         if (!link.automatic || !(link.door==DoorChoice{})) continue;
         const Space &a=plan.spaces[findSpace(plan,link.a)],&b=plan.spaces[findSpace(plan,link.b)];
         if (a.floor!=b.floor || (a.kind!=Stairs && b.kind!=Stairs)) continue;
+        const Space &stair=a.kind==Stairs ? a : b;
+        int level=stair.floor-bottom.floor;
+        if (level<0 || level>=stack.count || plan.spaces[stack[level]].id!=stair.id) continue;
         const Space &room=a.kind==Stairs ? b : a;
         if (room.kind==Hall || room.kind==Passage) continue;
         for (int j=0;j<plan.spaces.count;++j) {
             const Space &hall=plan.spaces[j];
             if (a.floor!=hall.floor || (hall.kind!=Hall && hall.kind!=Passage)) continue;
-            if (!linked(plan,hall.id,a.id) || !linked(plan,hall.id,b.id)) continue;
-            if (!opening(hall,a).width || !opening(hall,b).width) continue;
+            int first=linkIndex(plan,hall.id,a.id),second=linkIndex(plan,hall.id,b.id);
+            if (first<0 || second<0 || !opening(hall,a,plan.links[first].door).width ||
+                !opening(hall,b,plan.links[second].door).width) continue;
             plan.links[i]=plan.links[--plan.links.count];
             break;
+        }
+    }
+}
+
+void restoreAutomaticLandings(Plan &plan) {
+    if (plan.floors<2) return;
+    for (int i=0;i<plan.links.count;++i) {
+        const Link &link=plan.links[i];
+        int index=findSpace(plan,link.a);
+        const Space &a=plan.spaces[index];
+        if (a.kind!=Stairs) continue;
+        const Space &b=plan.spaces[findSpace(plan,link.b)];
+        if (!matchingStairs(a,b) || roomTurn(a)==roomTurn(b)) continue;
+        bool manual=false;
+        for (int j=0;j<plan.links.count;++j) {
+            const Link &other=plan.links[j];
+            if (other.automatic && other.door==DoorChoice{}) continue;
+            const Space &from=plan.spaces[findSpace(plan,other.a)];
+            const Space &to=plan.spaces[findSpace(plan,other.b)];
+            if (from.floor!=to.floor) continue;
+            if ((from.kind==Stairs && sameBounds(from.bounds,a.bounds)) ||
+                (to.kind==Stairs && sameBounds(to.bounds,a.bounds))) {manual=true;break;}
+        }
+        if (manual) continue;
+        Plan repaired;
+        if (b.floor<a.floor) index=findSpace(plan,b.id);
+        if (improveStairs(repaired,plan,index,MisplacedLanding)) {
+            plan=repaired;
+            i=-1;
         }
     }
 }
@@ -558,7 +592,7 @@ bool improveStairs(Plan &plan,const Plan &before,int index,Problem problem) {
         return true;
     };
     if (problem==MisplacedLanding) {
-        alignLandings(trial);
+        alignLandings(trial,index);
         return accept();
     }
     StairRun run=stairRun(stairs);
@@ -581,7 +615,7 @@ bool improveStairs(Plan &plan,const Plan &before,int index,Problem problem) {
         Rect target=stairPosition(before.plot,bounds,(row*3+col+i)%9);
         if (!moveStairs(trial,before,index,target)) continue;
         if (stairRun(trial.spaces[index]).tread<mm(250)-epsilon) continue;
-        alignLandings(trial);
+        alignLandings(trial,index);
         if (accept()) return true;
     }
     return false;

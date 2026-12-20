@@ -385,7 +385,8 @@ struct PlanReview {
 
 Opening opening(const Space &a,const Space &b,DoorChoice choice={});
 bool onLanding(const Space &stairs,Opening door);
-void alignLandings(Plan &plan);
+bool sameBounds(Rect a, Rect b);
+void restoreAutomaticLandings(Plan &plan);
 bool improveStairs(Plan &plan,const Plan &before,int index,Problem problem);
 double clearDoorWidth(Opening door);
 void inspectPlan(const Plan &plan, PlanReview &review);

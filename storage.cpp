@@ -244,7 +244,6 @@ bool readPlan(FILE *in, Plan &plan) {
             plan.links[i].door={(DoorType)type,(short)position,(unsigned short)width};
         }
     }
-    if (version<=9) alignLandings(plan);
     return true;
 }
 
@@ -254,7 +253,10 @@ bool loadPlan(const char *file, Plan &plan) {
     Plan loaded = {};
     bool ok = readPlan(in,loaded);
     fclose(in);
-    if (ok) plan = loaded;
+    if (ok) {
+        restoreAutomaticLandings(loaded);
+        plan = loaded;
+    }
     return ok;
 }
 
