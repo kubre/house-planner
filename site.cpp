@@ -64,7 +64,7 @@ void siteLength(char *out,int size,double feet) {
     snprintf(out,size,"%.*f %s",decimals,value,lengthUnit());
 }
 
-static void siteDimension(double x,double y,double span,bool vertical,double feet,bool estimate=false) {
+static void siteDimension(double x,double y,double span,bool vertical,double feet,bool estimate=false,Field field=NoField) {
     if (span<34) return;
     cairo_save(pen);
     cairo_translate(pen,x,y);
@@ -80,8 +80,15 @@ static void siteDimension(double x,double y,double span,bool vertical,double fee
     siteLength(value+start,sizeof(value)-start,feet);
     double font=app.touch && !app.exporting ? 11.5 : 15;
     double w=fmin(span-6,textWidth(value,font,true)+10);
-    fill({(span-w)*.5,-font*.7,w,font*1.4},paper,3);
-    label(value,span*.5,0,font,ink,true,.5,w-6);
+    bool hover=false;
+    if (field) {
+        double h=app.touch ? 38 : 27;
+        Rect box=vertical ? Rect{x-h*.5,y+(span-w)*.5,h,w} : Rect{x+(span-w)*.5,y-h*.5,w,h};
+        hover=contains(box,app.mouse);
+        target(box,EditField,field,"Enter the road width");
+    }
+    fill({(span-w)*.5,-font*.7,w,font*1.4},hover ? pine : paper,3);
+    label(value,span*.5,0,font,hover ? paper : field ? pine : ink,true,.5,w-6);
     cairo_restore(pen);
 }
 
@@ -100,14 +107,16 @@ static void drawApproach(const Plot &plot,int side,RoadApproach approach,Color b
     cairo_rotate(pen,side*pi*.5);
     if (!forward) cairo_scale(pen,-1,1);
     double change=approach.transition*scale;
+    double begin=-approach.offset*scale,bend=approach.bendLength()*scale;
     double adjacent=adjacentDepth(plot,approach.side)*scale;
     if (adjacent) fill({0,-change*.5,adjacent,change*.5+.5},app.exporting ? 0xf1f4f6 : 0xe2e9ec);
-    cairo_move_to(pen,0,0);
-    cairo_curve_to(pen,change/3,0,change*2/3,-change*.5,change,-change*.5);
+    if (begin<0) fill({begin,-change*.5,-begin,change*.5},0xe7ebdd);
+    cairo_move_to(pen,begin,0);
+    cairo_curve_to(pen,begin+bend/3,0,begin+bend*2/3,-change*.5,begin+bend,-change*.5);
     cairo_line_to(pen,length,-change*.5);
     cairo_line_to(pen,length,-width+change*.5);
-    cairo_line_to(pen,change,-width+change*.5);
-    cairo_curve_to(pen,change*2/3,-width+change*.5,change/3,-width,0,-width);
+    cairo_line_to(pen,begin+bend,-width+change*.5);
+    cairo_curve_to(pen,begin+bend*2/3,-width+change*.5,begin+bend/3,-width,begin,-width);
     color(background);
     cairo_fill_preserve(pen);
     color(muted);
@@ -118,7 +127,9 @@ static void drawApproach(const Plot &plot,int side,RoadApproach approach,Color b
     bool vertical=side%2;
     double x=vertical ? extent.x+(width-approach.width*scale)*.5 : z.x;
     double y=vertical ? z.y : extent.y+(width-approach.width*scale)*.5;
-    siteDimension(x,y,approach.width*scale,!vertical,approach.width,plot.surroundings[side].estimatedApproach);
+    bool edit=interactive && side==app.siteSide && (!app.touch || app.siteTab==DimensionsTab);
+    siteDimension(x,y,approach.width*scale,!vertical,approach.width,plot.surroundings[side].estimatedApproach,
+                  edit ? ApproachWidth : NoField);
 }
 
 bool drawSiteDiagram(Rect area) {
@@ -131,6 +142,7 @@ bool drawSiteDiagram(Rect area) {
     for (int i=0;i<4;++i) if (roads[i]) {
         reach[i]=roads[i];
         approaches[i]=roadApproach(p,i);
+        if (!app.exporting && app.drag==MoveBend && app.siteSide==i) approaches[i].offset=app.bendPosition;
         int side=approaches[i].side;
         if (side>=0) reach[side]=fmax(reach[side],approaches[i].length);
     }
@@ -197,8 +209,16 @@ bool drawSiteDiagram(Rect area) {
             bool highlight=i==selected || (interactive && !dragging && contains(strip,app.mouse));
             Color textColor=end ? 0xa33f35 : muted;
             if (highlight) {background=d ? 0xc4dfe3 : mint;textColor=pine;}
-            if (approaches[i].side>=0) drawApproach(p,i,approaches[i],background,interactive && !dragging);
-            fill(strip,background);
+            RoadApproach approach=approaches[i];
+            double bend=approach.offset*scale;
+            bool fromStart=approach.side==LeftSide || approach.side==BackSide;
+            if (approach.side>=0) drawApproach(p,i,approach,background,interactive && !dragging);
+            Rect straight=strip;
+            if (bend) {
+                if (vertical) {straight.h-=bend;if (fromStart) straight.y+=bend;}
+                else {straight.w-=bend;if (fromStart) straight.x+=bend;}
+            }
+            fill(straight,background);
             if (interactive && !dragging) target(strip,SelectBoundary,i,d ? "Drag to move the road" : "Edit this side");
             cairo_save(pen);
             cairo_translate(pen,midX(strip),midY(strip));
@@ -206,8 +226,10 @@ bool drawSiteDiagram(Rect area) {
             if (vertical && !horizontalTitle) cairo_rotate(pen,-pi*.5);
             if (d) {
                 dash(18,11);line(-span*.5,0,span*.5,0,paper,2.5);dash();
-                line(-span*.5,-d*.5,span*.5,-d*.5,muted,1);
-                line(-span*.5,d*.5,span*.5,d*.5,muted,1);
+                double start=-span*.5+(fromStart!=vertical ? bend : 0);
+                double end=span*.5-(fromStart==vertical ? bend : 0);
+                line(start,-d*.5,end,-d*.5,muted,1);
+                line(start,d*.5,end,d*.5,muted,1);
             }
             if (span>34 && breadth>21) {
                 double w=fmin(horizontalTitle ? breadth : span,textWidth(title,font,true)+16);
@@ -222,8 +244,21 @@ bool drawSiteDiagram(Rect area) {
             if (highlight && approaches[i].side<0) border(inset(strip,1),pine,2,2);
         }
         int approach=approaches[i].side;
-        if (d && vertical) siteDimension(strip.x,(approach<0 ? i==LeftSide : approach==BackSide) ? bottom(plot)+gap : plot.y-gap,d,false,roads[i]);
-        if (d && !vertical) siteDimension((approach<0 ? i==FrontSide : approach==LeftSide) ? right(plot)+gap : plot.x-gap,strip.y,d,true,roads[i]);
+        bool edit=interactive && !dragging && selected==i && (!small || app.siteTab==DimensionsTab);
+        if (d && vertical) siteDimension(strip.x,(approach<0 ? i==LeftSide : approach==BackSide) ? bottom(plot)+gap : plot.y-gap,d,false,roads[i],false,edit ? RoadWidth : NoField);
+        if (d && !vertical) siteDimension((approach<0 ? i==FrontSide : approach==LeftSide) ? right(plot)+gap : plot.x-gap,strip.y,d,true,roads[i],false,edit ? RoadWidth : NoField);
+        if (edit && approaches[i].transition && d>84 && span>78) {
+            SiteEdge edge=siteEdge(p,i);
+            double x=approaches[i].offset;
+            if (approach==(i+1)%4) x=edge.length-x;
+            Point corner=screen(edge.at(x,0));
+            Point handle=screen(edge.at(x,-fmin(31,d*.25)/scale));
+            Rect box={handle.x-20,handle.y-20,40,40};
+            line(corner.x,corner.y,handle.x,handle.y,pine,1.4);
+            circle(corner.x,corner.y,3,pine);
+            drawEdgeHandle(handle,vertical ? Front : Left,contains(box,app.mouse) || app.drag==MoveBend);
+            target(box,EditField,BendOffset,"Drag along the frontage or click to enter a distance from the corner");
+        }
     }
     if (plan.spaces.count) {
         cairo_save(pen);
@@ -363,6 +398,7 @@ const char *siteFieldName(Field field) {
         case PlotNumber: return "Plot number";
         case RoadWidth: return "Road width";
         case ApproachWidth: return "Approach width";
+        case BendOffset: return "Bend from corner";
         case AdjacentDepth: return "Depth beyond";
         case NeighbourHeight: return "House height";
         case NeighbourGap: return "Their setback";
@@ -431,7 +467,8 @@ static void quantity(Rect row,Field field,double value,const char *title=nullptr
     char text[56],numberText[32];
     if (field==AdjacentDepth && !value) snprintf(text,sizeof(text),"Unknown");
     else if (field==ApproachWidth && !value) snprintf(text,sizeof(text),"Same width");
-    else if (field==ApproachWidth && walkPlan().plot.surroundings[app.siteSide].estimatedApproach) {
+    else if ((field==ApproachWidth && walkPlan().plot.surroundings[app.siteSide].estimatedApproach) ||
+             (field==BendOffset && app.drag!=MoveBend && walkPlan().plot.surroundings[app.siteSide].estimatedBend)) {
         distanceLabel(numberText,sizeof(numberText),value);
         snprintf(text,sizeof(text),"≈ %s",numberText);
     } else if (lengthField(field)) distanceLabel(text,sizeof(text),value);
@@ -540,7 +577,9 @@ static void sizes(Rect area,const Plan &plan,double step) {
     const Boundary &b=p.surroundings[side];
     bool street=p.sides[side]==Road;
     bool house=nearbyHouse(p,side);
-    if (!app.touch && street && house && approachSide(p,side)>=0) step=fmin(step,(area.h+5)/6);
+    int approach=street ? approachSide(p,side) : -1;
+    bool bend=approach>=0 && b.approachWidth;
+    if (!app.touch && house && approach>=0) step=fmin(step,(area.h+5)/(bend ? 7 : 6));
     Rect row={area.x,area.y,area.w,step-5};
     if (p.sides[side]==OpenLand) {
         quantity(row,PlotNumber,b.plotNumber);
@@ -553,12 +592,18 @@ static void sizes(Rect area,const Plan &plan,double step) {
         row.y+=step;
     }
     if (street) {
-        bool end=approachSide(p,side)>=0;
+        bool end=approach>=0;
         quantity(row,RoadWidth,b.roadWidth,end ? "At plot" : "Road width");
         row.y+=step;
         if (end) {
             quantity(row,ApproachWidth,b.approachWidth,"Approach");
             row.y+=step;
+            if (bend) {
+                char title[32];
+                snprintf(title,sizeof(title),"Bend from %s",sideNames[approach]);
+                quantity(row,BendOffset,app.drag==MoveBend ? app.bendPosition : roadApproach(p,side).offset,title);
+                row.y+=step;
+            }
         }
         button(row,ToggleOpposite,0,b.oppositeHouse ? CheckIcon : AddIcon,"House across the road",b.oppositeHouse,false,true);
         row.y+=step;
@@ -598,8 +643,9 @@ static void sizes(Rect area,const Plan &plan,double step) {
             distanceLabel(gap,sizeof(gap),distance);
             snprintf(text,sizeof(text),"At least %s between walls",gap);
         }
-    } else snprintf(text,sizeof(text),street ? approachSide(p,side)>=0 && b.estimatedApproach ?
-                    "Approach width is an estimate." : "Measure between the two plot lines." :
+    } else snprintf(text,sizeof(text),street ? bend && b.estimatedApproach && b.estimatedBend ?
+                    "Approach and bend are estimates." : bend && b.estimatedApproach ? "Approach width is an estimate." :
+                    bend && b.estimatedBend ? "Bend position is an estimate." : "Measure between the two plot lines." :
                     b.layoutEdge ? "The layout ends at this side." : b.plotNumber ? "No building height specified." :
                     "No building specified on this side.");
     label(text,row.x,row.y+11,12.6,muted,false,0,row.w);
@@ -819,9 +865,12 @@ static void spacingDrawing(Rect r,const Plan &plan) {
 void drawSiteTools(Rect panel,const Plan &plan) {
     const Plot &p=plan.plot;
     Side side=app.siteSide;
-    bool extra=p.sides[side]==Road && nearbyHouse(p,side) &&
-               (app.siteTab==SetbacksTab || (app.siteTab==DimensionsTab && approachSide(p,side)>=0));
-    double step=fmin(48,(panel.h+5)/(extra ? 7 : 6));
+    int rows=6;
+    if (p.sides[side]==Road && nearbyHouse(p,side)) {
+        if (app.siteTab==SetbacksTab) ++rows;
+        if (app.siteTab==DimensionsTab && approachSide(p,side)>=0) rows+=p.surroundings[side].approachWidth ? 2 : 1;
+    }
+    double step=fmin(48,(panel.h+5)/rows);
     Rect row={panel.x,panel.y,panel.w,step-5};
     siteTabs(row);
     row.y+=step;

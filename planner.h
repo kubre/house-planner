@@ -53,7 +53,7 @@ enum Field {
     NoField, Area, Width, Depth, Front, Back, Left, Right, CutWidth, CutDepth,
     SpaceWidth, SpaceDepth, Name, ProjectName, Size, ItemWidth, ItemDepth,
     OpeningWidth, WindowHeight, WindowSill,
-    SiteSetback, RoadWidth, ApproachWidth, AdjacentDepth, NeighbourHeight, NeighbourGap, PlotMinimum, RoadMinimum, HouseMinimum,
+    SiteSetback, RoadWidth, ApproachWidth, BendOffset, AdjacentDepth, NeighbourHeight, NeighbourGap, PlotMinimum, RoadMinimum, HouseMinimum,
     TrueNorth, Latitude, StudyDay, SolarTime, PlotNumber
 };
 
@@ -64,7 +64,7 @@ inline bool lengthField(Field field) {
 
 enum Drag {
     NoDrag, Pan, Move, Resize, PlotWidth, PlotDepth, ChangeNotch, Place, Orbit,
-    Proportions, SetGap, FromPalette, PickOnLand, MoveRoad, MoveFurniture, MeasureLine, MoveDoor, MoveOpening
+    Proportions, SetGap, FromPalette, PickOnLand, MoveRoad, MoveBend, MoveFurniture, MeasureLine, MoveDoor, MoveOpening
 };
 
 struct Target {
@@ -237,6 +237,7 @@ struct Editor {
     WalkView walk;
     bool sitePanel;
     Side siteSide;
+    double bendPosition;
     SiteTab siteTab;
     bool touch;
     RoomEditor room;
@@ -366,10 +367,11 @@ struct SiteEdge {
 SiteEdge siteEdge(const Plot &plot,int side);
 struct RoadApproach {
     int side=-1;
-    double width=0, length=0, transition=0;
+    double width=0, length=0, transition=0, offset=0;
+    double bendLength() const {return offset+transition*.5;}
     double inset(double distance) const {
         if (!transition) return 0;
-        double t=fmin(distance/transition,1.);
+        double t=limit((distance+offset)/bendLength(),0,1);
         return transition*.5*t*t*(3-2*t);
     }
 };
@@ -382,6 +384,7 @@ int studyDayOfMonth(int day);
 int monthLength(int day);
 Side nearestSide(const Plot &plot, Point p);
 void drawGapHandles(const Plot &plot);
+void drawEdgeHandle(Point p, int side, bool hover);
 bool showGroundChoices();
 double planCenterY(Rect canvas);
 void groundOption(Rect r, GroundUse use, bool start=false);

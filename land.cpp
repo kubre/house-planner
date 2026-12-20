@@ -90,7 +90,7 @@ int landHandle(Point mouse) {
     return result;
 }
 
-static void handle(Point p, int side, bool hover) {
+void drawEdgeHandle(Point p, int side, bool hover) {
     bool cut=side==CutWidth;
     double radius=hover ? 15 : 13;
     Rect frame={p.x-radius,p.y-radius,2*radius,2*radius};
@@ -115,7 +115,7 @@ void drawGapHandles(const Plot &plot) {
         Rect r={center.x-18,center.y-18,36,36};
         if (!contains(inset(app.view.canvas,19),center)) continue;
         bool active=app.drag==SetGap ? app.handle==side : app.activeEdge==side || contains(r,app.mouse);
-        handle(center,side,active);
+        drawEdgeHandle(center,side,active);
         target(r,SelectEdge,side);
     }
 }
@@ -249,10 +249,10 @@ void drawLand(Rect bounds) {
             }
             measure(m,distance,(Field)i);
         }
-        handle(position,i,hot==i || app.activeEdge==i || (app.drag!=NoDrag && app.handle==i));
+        drawEdgeHandle(position,i,hot==i || app.activeEdge==i || (app.drag!=NoDrag && app.handle==i));
     }
     if (!margins && !app.anchored) {
-        if (plot.shape!=Rectangle) handle(screen(cutPoint(plot,false)),CutWidth,hot==CutWidth);
+        if (plot.shape!=Rectangle) drawEdgeHandle(screen(cutPoint(plot,false)),CutWidth,hot==CutWidth);
         if (!app.sitePanel || app.hand) {
             if (plot.sides[BackSide]==OpenLand && !markedLand(plot,BackSide)) measure({midX(bounds),bounds.y-40},plot.width,Right);
             if (plot.sides[LeftSide]==OpenLand && !markedLand(plot,LeftSide)) measure({bounds.x-(app.touch ? 28 : 63),midY(bounds)-(app.touch ? 53 : 0)},depth(plot),Front);

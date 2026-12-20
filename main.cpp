@@ -31,6 +31,8 @@ static SDL_SystemCursor cursorType() {
     if (app.drag==PlotWidth) return SDL_SYSTEM_CURSOR_EW_RESIZE;
     if (app.drag==SetGap) return app.handle==Left || app.handle==Right ? SDL_SYSTEM_CURSOR_EW_RESIZE : SDL_SYSTEM_CURSOR_NS_RESIZE;
     Target t=hit(app.mouse);
+    if (app.drag==MoveBend || (t.action==EditField && t.value==BendOffset && contains(app.view.canvas,app.mouse)))
+        return app.siteSide%2 ? SDL_SYSTEM_CURSOR_NS_RESIZE : SDL_SYSTEM_CURSOR_EW_RESIZE;
     if (t.action==SelectEdge && t.value>=Front && t.value<=Right &&
         (app.menu==HouseIdeas || app.step==Rooms) && contains(app.view.canvas,app.mouse))
         return t.value==Left || t.value==Right ? SDL_SYSTEM_CURSOR_EW_RESIZE : SDL_SYSTEM_CURSOR_NS_RESIZE;
@@ -220,7 +222,7 @@ static void keyboard(SDL_KeyboardEvent event) {
         return;
     }
     if (code==SDLK_ESCAPE) {
-        if (app.drag==SetGap || app.drag==MoveRoad || app.drag==MoveDoor || app.drag==MoveOpening) cancelEdit();
+        if (app.drag==SetGap || app.drag==MoveRoad || app.drag==MoveBend || app.drag==MoveDoor || app.drag==MoveOpening) cancelEdit();
         else if (app.field) {app.field=NoField;app.dirty=true;}
         else if (app.sitePanel) execute(EditRoads);
         else if (app.menu==ComparePlan) execute(BrowsePlans);

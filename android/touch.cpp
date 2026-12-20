@@ -975,6 +975,7 @@ void touchMove(Point p) {
     if (app.field || app.confirmation || app.menu==BrowsePlans) return;
     Action selected=phone.control.action;
     if (selected!=None && selected!=SelectEdge && selected!=SelectBoundary && selected!=DoorHandle &&
+        !(selected==EditField && phone.control.value==BendOffset) &&
         selected!=ItemHandle && selected!=OpeningHandle && selected!=PickWindow && selected!=PickEntrance) return;
     if (!contains(phone.canvas,phone.press)) return;
     if (!phone.drag) {

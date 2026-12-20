@@ -17,7 +17,8 @@ RoadApproach roadApproach(const Plot &plot,int road) {
     double width=b.approachWidth ? b.approachWidth : b.roadWidth;
     double transition=b.roadWidth-width;
     double length=fmax(adjacentDepth(plot,side),fmax(b.roadWidth*.65,transition*1.75));
-    return {side,width,length,transition};
+    double offset=transition>0 ? fmin(b.bendOffset,siteEdge(plot,road).length) : 0;
+    return {side,width,length,transition,offset};
 }
 
 Rect houseFootprint(const Plot &plot,int side,double length) {

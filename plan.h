@@ -60,6 +60,8 @@ struct Boundary {
     bool layoutEdge=false;
     double plotDepth=0, approachWidth=0;
     bool estimatedApproach=false;
+    double bendOffset=0;
+    bool estimatedBend=false;
 };
 
 inline bool operator==(const Boundary &a,const Boundary &b) {
@@ -67,7 +69,8 @@ inline bool operator==(const Boundary &a,const Boundary &b) {
            a.plotMinimum==b.plotMinimum && a.roadMinimum==b.roadMinimum &&
            a.houseMinimum==b.houseMinimum && a.oppositeHouse==b.oppositeHouse &&
            a.plotNumber==b.plotNumber && a.layoutEdge==b.layoutEdge && a.plotDepth==b.plotDepth &&
-           a.approachWidth==b.approachWidth && a.estimatedApproach==b.estimatedApproach;
+           a.approachWidth==b.approachWidth && a.estimatedApproach==b.estimatedApproach &&
+           a.bendOffset==b.bendOffset && a.estimatedBend==b.estimatedBend;
 }
 
 struct SunStudy {

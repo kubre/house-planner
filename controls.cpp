@@ -363,7 +363,7 @@ void cancelEdit() {
     }
     if (app.drag==MoveFurniture) {releaseFurniture(true);return;}
     app.floorPicker=None;
-    if (app.drag==MoveRoad) {app.drag=NoDrag;app.dirty=true;return;}
+    if (app.drag==MoveRoad || app.drag==MoveBend) {app.drag=NoDrag;app.dirty=true;return;}
     app.sitePanel=false;
     app.walk={};
     app.activeEdge=NoField;
@@ -432,6 +432,7 @@ static double fieldValue(Field field) {
         case PlotNumber: return b.plotNumber;
         case RoadWidth: return b.roadWidth*u;
         case ApproachWidth: return (b.approachWidth ? b.approachWidth : b.roadWidth)*u;
+        case BendOffset: return roadApproach(p,app.siteSide).offset*u;
         case AdjacentDepth: return b.plotDepth*u;
         case NeighbourHeight: return b.houseHeight*u;
         case NeighbourGap: return b.houseGap*u;
@@ -1716,7 +1717,10 @@ static bool setSiteValue(Field field,double value) {
     } else if (field==SiteSetback) setSiteGap(p,app.siteSide,value);
     else if (field==RoadWidth) {
         b.roadWidth=value;
-        if (b.approachWidth>=value) {b.approachWidth=0;b.estimatedApproach=false;}
+        if (b.approachWidth>=value) {
+            b.approachWidth=b.bendOffset=0;
+            b.estimatedApproach=b.estimatedBend=false;
+        }
     } else if (field==ApproachWidth) {
         if (value>b.roadWidth+epsilon) {
             notify("The approach can be as wide as the road end or narrower.",true);
@@ -1724,6 +1728,14 @@ static bool setSiteValue(Field field,double value) {
         }
         b.approachWidth=value>=b.roadWidth-epsilon ? 0 : value;
         b.estimatedApproach=false;
+        if (!b.approachWidth) {b.bendOffset=0;b.estimatedBend=false;}
+    } else if (field==BendOffset) {
+        if (!b.approachWidth || value>siteEdge(p,app.siteSide).length+epsilon) {
+            notify("The bend must start along this edge of the plot.",true);
+            return false;
+        }
+        b.bendOffset=value;
+        b.estimatedBend=false;
     } else if (field==AdjacentDepth) b.plotDepth=value;
     else if (field==NeighbourHeight) b.houseHeight=value;
     else if (field==NeighbourGap) b.houseGap=value;
@@ -1797,6 +1809,7 @@ static void editSite(Action action, int value) {
             bool fullStep=field==RoadWidth || field==ApproachWidth || field==NeighbourHeight;
             double amount=fullStep ? (plan.metric ? .5 : 2.) : (plan.metric ? .1 : .5);
             double maximum=field==ApproachWidth ? p.surroundings[app.siteSide].roadWidth : 10000;
+            if (field==BendOffset) maximum=siteEdge(p,app.siteSide).length;
             setSiteValue(field,limit((fieldValue(field)+amount*step)/unit(plan),fullStep ? 1. : 0.,maximum));
         }
         return;
@@ -3588,6 +3601,14 @@ void press(Point p, int button) {
         if (beginOpeningShift(pick,p)) return;
     }
     if (t.action==DoorHandle && button==1) {beginDoorShift(p);return;}
+    if (t.action==EditField && t.value==BendOffset && button==1 && contains(app.view.canvas,p)) {
+        app.start=p;
+        app.initialView=app.view;
+        app.bendPosition=roadApproach(walkPlan().plot,app.siteSide).offset;
+        app.moved=false;
+        app.drag=MoveBend;
+        return;
+    }
     if (t.action==SelectBoundary && contains(app.view.canvas,p) && !app.model &&
         (app.menu==HouseIdeas ? proposedHome : app.plan).plot.sides[t.value]==Road) {
         app.start=p;
@@ -3768,6 +3789,16 @@ void move(Point p) {
         return;
     }
     if (app.drag==MoveRoad) return;
+    if (app.drag==MoveBend) {
+        const Plot &plot=walkPlan().plot;
+        RoadApproach approach=roadApproach(plot,app.siteSide);
+        double change=app.siteSide%2 ? dy : dx;
+        if (approach.side==RightSide || approach.side==FrontSide) change=-change;
+        double position=approach.offset+change/app.initialView.scale;
+        double step=walkPlan().metric ? mm(10) : 1./12;
+        app.bendPosition=limit(round(position/step)*step,0,siteEdge(plot,app.siteSide).length);
+        return;
+    }
     if (app.drag==MoveDoor) {
         Plan &plan=app.menu==HouseIdeas ? proposedHome : app.plan;
         Link &link=plan.links[app.handle];
@@ -3938,6 +3969,12 @@ void release(Point p) {
     if (app.drag==MoveDoor) {
         app.drag=NoDrag;
         if (app.moved) updateDoor(app.menu==HouseIdeas ? proposedHome : app.plan,app.before,app.handle);
+        return;
+    }
+    if (app.drag==MoveBend) {
+        app.drag=NoDrag;
+        if (!app.moved) execute(EditField,BendOffset);
+        else if (contains(app.view.canvas,p)) setSiteValue(BendOffset,app.bendPosition);
         return;
     }
     if (app.drag==MoveRoad) {

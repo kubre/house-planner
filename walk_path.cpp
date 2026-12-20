@@ -170,6 +170,14 @@ static double roadDepth(const Plot &plot,Point point) {
                 return -local.y-inset;
             }
             if (plot.shape==Taper || distance>plot.surroundings[across].roadWidth-personRadius) continue;
+        } else if (plot.surroundings[side].bendOffset) {
+            RoadApproach approach=roadApproach(plot,side);
+            double along=approach.side==(side+1)%4 ? local.x-edge.length : -local.x;
+            if (along>-approach.offset) {
+                double inset=approach.inset(along);
+                if (-local.y>plot.surroundings[side].roadWidth-inset-personRadius) continue;
+                return fmax(0,-local.y-inset);
+            }
         }
         return -local.y;
     }

@@ -738,15 +738,18 @@ void drawWalkMap(const Plan &plan, Rect r) {
         SiteEdge edge=siteEdge(p,i);
         double a=p.shape==Taper ? 0 : -streets[(i+3)%4];
         double b=edge.length+(p.shape==Taper ? 0 : streets[(i+1)%4]);
+        const RoadApproach &approach=approaches[i];
+        bool forward=approach.side==(i+1)%4;
+        if (forward) b-=approach.offset;
+        else a+=approach.offset;
         Point corners[]={edge.at(a,0),edge.at(b,0),edge.at(b,-streets[i]),edge.at(a,-streets[i])};
         for (Point &pt:corners) pt=mapPoint(pt);
         poly(corners,4,0x63727a);
-        const RoadApproach &approach=approaches[i];
         if (approach.side<0) continue;
         Point road[18];
         for (int j=0;j<=8;++j) {
-            double distance=approach.length*j/8;
-            double x=approach.side==(i+1)%4 ? edge.length+distance : -distance;
+            double distance=j==8 ? approach.length : approach.bendLength()*j/7-approach.offset;
+            double x=forward ? edge.length+distance : -distance;
             double offset=approach.inset(distance);
             road[j]=mapPoint(edge.at(x,-offset));
             road[17-j]=mapPoint(edge.at(x,-streets[i]+offset));

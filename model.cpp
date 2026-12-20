@@ -808,11 +808,11 @@ static void approachSurface(RoadApproach approach,double length,double width,boo
     double edge=forward ? length : 0;
     double step=forward ? 1 : -1;
     double end=street ? 420 : approach.length;
-    double bend=fmin(approach.transition,end);
+    double bend=approach.bendLength();
     int count=bend ? 12 : 0;
-    double previous=edge,offset=0;
+    double previous=edge-step*approach.offset,offset=0;
     for (int i=1;i<=count+1;++i) {
-        double distance=i>count ? end : bend*i/count;
+        double distance=i>count ? end : bend*i/count-approach.offset;
         double x=edge+step*distance;
         double inset=approach.inset(distance);
         auto strip=[&](double a,double b,double c,double d,double z,double height,Color material) {
@@ -823,7 +823,7 @@ static void approachSurface(RoadApproach approach,double length,double width,boo
         strip(-width+offset,-width+inset,-inset,-offset,-.72,.63,0x656b70);
         surfaceFinish(PlainSurface);
         strip(-offset-.42,-inset-.42,-inset,-offset,-.1,.12,0xc0bfae);
-        if (adjacent && fabs(previous-edge)<adjacent && inset>0) {
+        if ((adjacent || approach.offset) && (previous-edge)*step<adjacent && inset>0) {
             double reach=fmin(distance,adjacent);
             double far=edge+step*reach;
             Point panel[]={{previous,0},{far,0},{far,-approach.inset(reach)},{previous,-offset}};
@@ -952,16 +952,20 @@ static void plotBase(const Plan &plan, bool ground,bool context=false) {
             bool extended=approach.side>=0;
             double start=startCap || extended ? 0 : street ? -420 : first ? -first : -.6;
             double end=length+(endCap || extended ? 0 : street ? 420 : last ? last : .6);
-            if (extended) approachSurface(approach,length,d,approach.side==after,street,context ? adjacentDepth(p,approach.side) : 0);
+            if (extended) {
+                approachSurface(approach,length,d,approach.side==after,street,context ? adjacentDepth(p,approach.side) : 0);
+                if (approach.side==after) end-=approach.offset;
+                else start+=approach.offset;
+            }
             surfaceFinish(RoadSurface);
             block(start,-d,-.72,end-start,d,.63,0x656b70);
             surfaceFinish(PlainSurface);
             double interval=8;
-            for (double x=street && !startCap && !extended ? -127 : 1;x<fmin(end-.3,length+128);x+=interval) {
+            for (double x=street && !startCap && !extended ? -127 : 1;x<fmin(endCap || extended ? length-.3 : end-.3,length+128);x+=interval) {
                 if ((x<0 && first && x>-first-5) || (x+4>length && last && x<length+last)) continue;
-                surface(x,-d*.5,-.081,fmin(interval*.5,end-x),.25,0xf0f1e5);
+                surface(x,-d*.5,-.081,fmin(interval*.5,(extended ? length : end)-x),.25,0xf0f1e5);
             }
-            double nearLeft=street && !first ? start : 0,nearRight=street && !last ? end : length;
+            double nearLeft=extended || (street && !first) ? start : 0,nearRight=extended || (street && !last) ? end : length;
             block(nearLeft,-.42,-.1,nearRight-nearLeft,.42,.12,0xc0bfae);
             if (startCap) block(start,-d,-.1,.42,d-.42,.12,0xc0bfae);
             if (endCap) block(end-.42,-d,-.1,.42,d-.42,.12,0xc0bfae);
