@@ -1925,6 +1925,12 @@ static void faceWall(const Space &room,int side,double center,double height,doub
         view.pitch=atan2(height-eyeHeight,distance);
         view.lens=limit(distance/5.4,.69,1);
         app.room.openingShiftY=0;
+        if ((!openingWidth || app.room.wallRoom) && app.room.windowSide>=0) {
+            openingWidth=side%2 ? r.h : r.w;
+            center=openingWidth*.5;
+            openingHeight=9.45;
+            height=openingHeight*.5;
+        }
         if (openingWidth>0) frameOpening(localPoint(r,view.position,side),side,center,height,openingWidth,openingHeight);
     } else {
         app.azimuth=.19-side*pi*.5;
@@ -1936,6 +1942,7 @@ static void faceWall(const Space &room,int side,double center,double height,doub
 static void finishOpening() {
     RoomEditor &view=app.room;
     view.windowSide=-1;
+    view.wallRoom=0;
     view.sizing=false;
     view.entrance=false;
     if (view.outside) {
@@ -1944,13 +1951,6 @@ static void finishOpening() {
         int index=findSpace(walkPlan(),view.id);
         if (index>=0) roomCamera(walkPlan().spaces[index]);
     }
-}
-
-static Side doorwaySide(Rect room,Rect other) {
-    if (fabs(room.y-bottom(other))<epsilon) return BackSide;
-    if (fabs(room.x-right(other))<epsilon) return LeftSide;
-    if (fabs(right(room)-other.x)<epsilon) return RightSide;
-    return FrontSide;
 }
 
 static void selectDoorway(int room,int other) {
@@ -1972,11 +1972,59 @@ static void selectDoorway(int room,int other) {
     Rect r=a.bounds,s=b.bounds;
     app.wall={room,other,0,{fmax(r.x,s.x),fmax(r.y,s.y)},{fmin(right(r),right(s)),fmin(bottom(r),bottom(s))}};
     if (!app.room.flat) {
-        int side=doorwaySide(r,s);
+        Span span;
+        int side=sharedWallSide(r,s,span);
         faceWall(a,side,localPoint(r,door.center,side).x,3.55,door.width,7.1);
     }
     if (!selected) app.messageUntil=0;
     app.dirty=true;
+}
+
+static bool selectWall(Point mouse) {
+    Point location;
+    int id=app.room.id;
+    double tolerance=.19;
+    if (app.room.flat) {
+        location=world(mouse,app.view);
+        tolerance=fmin(.36,(app.touch ? 10 : 6)/app.view.scale);
+    } else {
+        id=wallSurface(mouse,location);
+        if (!id || (app.room.inside && id!=app.room.id)) return false;
+    }
+    const Plan &plan=walkPlan();
+    int index=findSpace(plan,id);
+    if (index<0) return false;
+    const Space &room=plan.spaces[index];
+    if (!enclosed(room.kind)) return false;
+    Rect r=room.bounds;
+    int side=-1;
+    double position=0;
+    for (int i=0;i<4;++i) {
+        Point p=localPoint(r,location,i);
+        if (fabs(p.y)>tolerance || p.x<-epsilon || p.x>(i%2 ? r.h : r.w)+epsilon) continue;
+        side=i;
+        position=p.x;
+        tolerance=fabs(p.y);
+    }
+    if (side<0) return false;
+    app.drag=NoDrag;
+    if (app.room.id==id && app.room.category==DecorTab && app.room.windowSide<0) {
+        execute(DecorSide,side);
+        return true;
+    }
+    int adjacent=0;
+    for (int i=0;i<plan.spaces.count;++i) {
+        const Space &next=plan.spaces[i];
+        if (i==index || next.floor!=room.floor || !enclosed(next.kind)) continue;
+        Span span;
+        if (sharedWallSide(r,next.bounds,span)==side && position>=span.start && position<=span.end) {
+            adjacent=next.id;
+            break;
+        }
+    }
+    execute(PickWindow,id*4+side);
+    if (app.room.id==id) app.room.wallRoom=adjacent;
+    return true;
 }
 
 static void setEntrance(Plan &plan,Entrance next) {
@@ -2218,6 +2266,7 @@ static void roomAction(Action action,int value) {
     if (action==NextRoom || action==ChooseInterior || action==EditWindows || action==EditEntrance ||
         action==WindowSide || action==RoomInside || action==RoomPlan || action==EnterWalk)
         view.stairPreview=false;
+    if (action==EditEntrance || action==WindowSide || action==Undo || action==Redo) view.wallRoom=0;
     app.messageUntil=0;
     app.floorSample=app.homeSample={};
     Configuration proposal=view.proposal;
@@ -2229,7 +2278,8 @@ static void roomAction(Action action,int value) {
         int first=findSpace(plan,view.id),second=findSpace(plan,other);
         if (first<0 || second<0 || linked(plan,view.id,other)==add) return;
         const Space &a=plan.spaces[first],&b=plan.spaces[second];
-        Side side=doorwaySide(a.bounds,b.bounds);
+        Span span;
+        int side=sharedWallSide(a.bounds,b.bounds,span);
         bool inside=enclosed(a.kind) && enclosed(b.kind);
         Plan before=plan;
         if (!editWall(plan,ToggleDoor,view.id,other)) return;
@@ -2238,7 +2288,7 @@ static void roomAction(Action action,int value) {
         checkClearance();
         app.wall={};
         if (add) selectDoorway(view.id,other);
-        else if (inside) view.windowSide=side;
+        else if (inside) {view.windowSide=side;view.wallRoom=other;}
         return;
     }
     if (app.wall.first) {
@@ -2367,6 +2417,7 @@ static void roomAction(Action action,int value) {
         return;
     }
     if (action>=EditWindows && action<=ShowOpeningSize) {
+        if (view.wallRoom && action!=EditWindows && action!=WindowSide) return;
         view.stylePictures=false;
         if (view.category==DecorTab) view.category=ArrangementTab;
         editWindow(s,action,value);
@@ -2801,8 +2852,8 @@ void execute(Action action, int value) {
             }
         }
         if (app.room.inside &&
-            (action==DoorPosition || action==DoorWidth || action==EntrancePosition || action==EntranceWidth ||
-             action==RestoreEntrance || action==WindowPosition || action==ChooseWindow || action==WindowWidth ||
+            (action==DoorPosition || action==DoorWidth || action==ToggleDoor || action==EntrancePosition || action==EntranceWidth ||
+             action==RestoreEntrance || action==RemoveEntrance || action==WindowPosition || action==ChooseWindow || action==WindowWidth ||
              action==AdjustWindowHeight || action==AdjustWindowSill || action==ClearDoorway ||
              action==Undo || action==Redo)) refitInsideOpening();
         return;
@@ -3894,6 +3945,8 @@ void release(Point p) {
                 return;
             }
         }
+        if (!app.moved && !app.sitePanel && (app.drag==Orbit || (app.room.flat && app.drag==Pan)) &&
+            !app.room.catalogue && !app.room.item && selectWall(p)) return;
         if (app.room.id && app.wall.first && !app.moved) app.wall={};
         else if (app.room.id && app.room.windowSide<0 && !app.moved) {
             app.room.catalogue=false;

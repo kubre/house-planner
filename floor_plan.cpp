@@ -303,7 +303,7 @@ static void openingTarget(Rect area,int room,int side,bool door) {
     rect={x,y,fmin(right(rect),right(canvas))-x,fmin(bottom(rect),bottom(canvas))-y};
     if (rect.w<=0 || rect.h<=0) return;
     target(rect,door ? PickEntrance : PickWindow,room*4+side,door ? "Edit entrance door" : "Edit window");
-    if (app.room.flat && app.room.id==room && app.room.windowSide==side && app.room.entrance==door)
+    if (app.room.flat && !app.room.wallRoom && app.room.id==room && app.room.windowSide==side && app.room.entrance==door)
         openingHandles({area.x,area.y},{right(area),bottom(area)});
 }
 

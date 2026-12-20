@@ -360,7 +360,7 @@ static void modelTools(Rect r) {
         return;
     } else {
         label("Drag to rotate. Pinch to zoom.",r.x,y+15,14,ink,true,0,r.w);
-        label("Tap a window, door or room to edit.",r.x,y+39,13,muted,false,0,r.w);
+        label("Tap a wall, window or door to edit.",r.x,y+39,13,muted,false,0,r.w);
         y+=54;
         tile(cell({r.x,y,r.w,44},0,2),TouchPage,FloorsPage,"Floors",false,FloorIcon);
         tile(cell({r.x,y,r.w,44},1,2),Fit,0,"Reset",false,FitIcon);

@@ -149,6 +149,21 @@ bool adjoiningWall(const Plot &plot,const Space &room,int side) {
            side==FrontSide ? bottom(r)>depth(plot)-epsilon : r.x<epsilon;
 }
 
+int sharedWallSide(Rect r,Rect b,Span &span) {
+    int side;
+    if (fabs(r.y-bottom(b))<epsilon) {
+        side=BackSide;span={b.x-r.x,right(b)-r.x};
+    } else if (fabs(right(r)-b.x)<epsilon) {
+        side=RightSide;span={b.y-r.y,bottom(b)-r.y};
+    } else if (fabs(bottom(r)-b.y)<epsilon) {
+        side=FrontSide;span={right(r)-right(b),right(r)-b.x};
+    } else if (fabs(r.x-right(b))<epsilon) {
+        side=LeftSide;span={bottom(r)-bottom(b),bottom(r)-b.y};
+    } else return -1;
+    if (span.end<=epsilon || span.start>=(side%2 ? r.h : r.w)-epsilon) return -1;
+    return side;
+}
+
 void roomWalls(const Plan &plan,const Space &room,const Opening *entry,RoomWall *walls,bool insideDoors) {
     Rect r=room.bounds;
     for (int side=0;side<4;++side) {
@@ -165,24 +180,14 @@ void roomWalls(const Plan &plan,const Space &room,const Opening *entry,RoomWall 
     for (int j=0;j<plan.spaces.count;++j) {
         const Space &other=plan.spaces[j];
         if (room.floor!=other.floor || room.id==other.id) continue;
-        Rect b=other.bounds;
-        int side;
-        double start,end;
-        if (fabs(r.y-bottom(b))<epsilon) {
-            side=BackSide;start=b.x-r.x;end=start+b.w;
-        } else if (fabs(right(r)-b.x)<epsilon) {
-            side=RightSide;start=b.y-r.y;end=start+b.h;
-        } else if (fabs(bottom(r)-b.y)<epsilon) {
-            side=FrontSide;start=right(r)-right(b);end=start+b.w;
-        } else if (fabs(r.x-right(b))<epsilon) {
-            side=LeftSide;start=bottom(r)-bottom(b);end=start+b.h;
-        } else continue;
-        if (end<=epsilon || start>=(side%2 ? r.h : r.w)-epsilon) continue;
+        Span span;
+        int side=sharedWallSide(r,other.bounds,span);
+        if (side<0) continue;
         RoomWall &wall=walls[side];
         if (railing || enclosed(other.kind)) {
-            excludeSpan(wall.exposed,start,end);
+            excludeSpan(wall.exposed,span.start,span.end);
             double middle=(side%2 ? r.h : r.w)*.5;
-            if (wall.adjacentRoom<0 || (start<=middle && end>middle)) wall.adjacentRoom=j;
+            if (wall.adjacentRoom<0 || (span.start<=middle && span.end>middle)) wall.adjacentRoom=j;
             if (railing || !insideDoors) continue;
         }
         int link=linkIndex(plan,room.id,other.id);

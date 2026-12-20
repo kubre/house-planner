@@ -152,6 +152,7 @@ struct RoomEditor {
     bool entrance=false,outside=false;
     double openingShiftY=0;
     bool stairPreview=false;
+    int wallRoom=0;
 };
 
 struct RulerView {
@@ -325,9 +326,11 @@ const Plan &houseExample(HomeOptions options);
 bool drawHouseExample(Rect frame);
 void releaseModel();
 int modelSpace(Point mouse);
+int wallSurface(Point mouse,Point &location);
 OpeningPick modelOpening(Point mouse);
 bool selectedOpening(OpeningPick pick);
 void markOpening();
+void markDoorPosition(const Space &room,Opening door,int other);
 void drawFloorContents(const Plan &plan, int level, bool preview);
 void drawComparisonFloor(const Plan &plan, int level, Rect frame, double scale);
 void drawLand(Rect bounds);

@@ -912,7 +912,7 @@ static void cameraControls(double width, double height, double left, bool previe
         button({x+slot+3,y+1,slot-6,44},ShowExterior,0,wide ? HomeIcon : NoIcon,"Exterior",exteriorView(app.modelView),false,true);
         if (count==3) button({x+2*slot+3,y+1,slot-6,44},ToggleLevels,0,wide ? FloorIcon : NoIcon,"All floors",app.modelView==FloorStack,false,true);
     } else if (app.modelView!=StreetView) {
-        const char *help="Drag to turn. Click a window, door or room to edit.";
+        const char *help="Drag to turn. Click a wall, window or door to edit.";
         double span=fmin(width-left-290,textWidth(help,13,true)+30);
         Rect hint={midX(app.view.canvas)-13-span*.5,midY(turn)-15,span,30};
         fill(hint,paper,4,.94);

@@ -224,7 +224,7 @@ static void roomPlan(const Plan &plan,const Space &room) {
             roomWalls(plan,room,front ? &entry : nullptr,walls,true);
             drawShower(room,walls,scale,true);
         } else roomWindows(plan,room,walls);
-        int side=app.room.category==DecorTab ? app.room.decorSide : app.room.windowSide;
+        int side=app.room.category==DecorTab ? app.room.decorSide : app.room.wallRoom ? -1 : app.room.windowSide;
         drawWindowMarks(room.bounds,scale,thickness,walls,side,app.ruler.active || app.exporting ? 0 : room.id);
     }
     auto gap=[&](Opening door) {
@@ -803,11 +803,17 @@ static void deleteOpening(Rect button,bool entrance,bool removed=false) {
 
 static bool adjoiningRoomControls(const Space &room,const RoomWall &wall,int side,double x,double y,double width,bool entrance) {
     if (wall.adjacentRoom<0 || wall.adjoining) return false;
-    double minimum=entrance ? mm(600) : mm(450)+.92;
-    for (int i=0;i<wall.exposed.count;++i)
-        if (wall.exposed[i].end-wall.exposed[i].start>=minimum) return false;
     const Plan &plan=walkPlan();
-    const Space &next=plan.spaces[wall.adjacentRoom];
+    int adjacent=wall.adjacentRoom;
+    if (app.room.wallRoom) {
+        adjacent=findSpace(plan,app.room.wallRoom);
+        if (adjacent<0) return false;
+    } else {
+        double minimum=entrance ? mm(600) : mm(450)+.92;
+        for (int i=0;i<wall.exposed.count;++i)
+            if (wall.exposed[i].end-wall.exposed[i].start>=minimum) return false;
+    }
+    const Space &next=plan.spaces[adjacent];
     RoomWall other[4];
     Opening door={};
     int entryRoom=room.floor ? 0 : frontEntry(plan,door);
@@ -824,9 +830,11 @@ static bool adjoiningRoomControls(const Space &room,const RoomWall &wall,int sid
         button({x,y+31,width,40},PickDoorway,next.id,NoIcon,"Edit connecting door",false,false,true);
         y+=48;
     } else if (index<0) {
-        if (opening(room,next).width)
+        Opening proposed=opening(room,next);
+        if (proposed.width) {
+            markDoorPosition(room,proposed,next.id);
             button({x,y+31,width,40},AddDoorway,next.id,AddIcon,"Add connecting door",false,true);
-        else label(room.kind==Stairs || next.kind==Stairs ? "No landing on this wall." : "Too short for a door.",
+        } else label(room.kind==Stairs || next.kind==Stairs ? "No landing on this wall." : "Too short for a door.",
                    x,y+51,13,muted,false,0,width);
         y+=48;
     }
@@ -985,8 +993,8 @@ static void windowPanel(Rect panel,const Space &room,bool compact) {
         if (walls[i].window.width) line(midX(option)-9,bottom(option)-6,midX(option)+9,bottom(option)-6,pine,1.8);
     }
     y+=48;
+    if ((!window.available || app.room.wallRoom) && adjoiningRoomControls(room,walls[side],side,x,y,w,false)) return;
     if (!window.available) {
-        if (adjoiningRoomControls(room,walls[side],side,x,y,w,false)) return;
         label(walls[side].adjoining ? "Shared wall with the next house" :
               walls[side].exposed.count ? "Too little clear wall" : "This wall joins another room",x,y+16,15,ink,true,0,w);
         label(walls[side].adjoining ? "Choose another side or change the gap." :

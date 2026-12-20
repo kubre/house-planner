@@ -1515,22 +1515,48 @@ static const Sample *modelSample(Point mouse) {
     return scene.samples+(y*scene.sampleCount+(scene.sampleCount-1)/2)*scene.width+x;
 }
 
-OpeningPick modelOpening(Point mouse) {
-    const Sample *pixel=modelSample(mouse);
-    if (!pixel || !openingPlanesInView.count || scene.scale<=0) return {};
-    double x=(mouse.x*scene.ratioX-scene.left-scene.offsetX)/scene.scale;
-    double y=(mouse.y*scene.ratioY-scene.top-scene.offsetY)/scene.scale;
+static void modelRay(double column,double row,Vertex &origin,Vertex &ray) {
+    double x=(column-scene.offsetX)/scene.scale;
+    double y=(row-scene.offsetY)/scene.scale;
     double c=scene.cosine,s=scene.sine;
-    Vertex origin={scene.centerX,scene.centerY,scene.centerZ};
-    Vertex ray={s*scene.run,c*scene.run,scene.rise};
+    origin={scene.centerX,scene.centerY,scene.centerZ};
     if (scene.perspective) {
         double forward=scene.run+y*scene.rise;
         ray={c*x+s*forward,s*x-c*forward,scene.rise-y*scene.run};
     } else {
+        ray={s*scene.run,c*scene.run,scene.rise};
         origin.x+=x*c+y*s*scene.rise;
         origin.y+=-x*s+y*c*scene.rise;
         origin.z-=y*scene.run;
     }
+}
+
+int wallSurface(Point mouse,Point &location) {
+    const Sample *pixel=modelSample(mouse);
+    if (!pixel || pixel->depth<-1e7f || scene.scale<=0) return 0;
+    int space=scene.triangles[pixel->face].space;
+    if (space<=0) return 0;
+    int sample=(scene.sampleCount-1)/2;
+    double x=floor(mouse.x*scene.ratioX)-scene.left+sampleColumn(scene.sampleCount,sample);
+    double y=floor(mouse.y*scene.ratioY)-scene.top+(sample+.5)/scene.sampleCount;
+    Vertex origin,ray;
+    modelRay(x,y,origin,ray);
+    double distance=scene.perspective ? 1./pixel->depth : pixel->depth;
+    if (space<=scene.zones.count) {
+        const RoomLight &zone=scene.zones[space-1];
+        double height=origin.z+distance*ray.z-zone.base;
+        if (height<.15 || height>9.46) return 0;
+        space=zone.id;
+    } else if (fabs(scene.triangles[pixel->face].normal.z)>.01) return 0;
+    location={origin.x+distance*ray.x,origin.y+distance*ray.y};
+    return space;
+}
+
+OpeningPick modelOpening(Point mouse) {
+    const Sample *pixel=modelSample(mouse);
+    if (!pixel || !openingPlanesInView.count || scene.scale<=0) return {};
+    Vertex origin,ray;
+    modelRay(mouse.x*scene.ratioX-scene.left,mouse.y*scene.ratioY-scene.top,origin,ray);
     OpeningPick result={};
     double best=-1e20;
     for (int i=0;i<openingPlanesInView.count;++i) {
@@ -1570,7 +1596,7 @@ OpeningPick modelOpening(Point mouse) {
 bool selectedOpening(OpeningPick pick) {
     if (pick.other) return app.wall.first && ((pick.room==app.wall.first && pick.other==app.wall.second) ||
                                              (pick.room==app.wall.second && pick.other==app.wall.first));
-    return pick.room && pick.room==app.room.id && pick.side==app.room.windowSide && pick.entrance==app.room.entrance;
+    return pick.room && !app.room.wallRoom && pick.room==app.room.id && pick.side==app.room.windowSide && pick.entrance==app.room.entrance;
 }
 
 static bool projectOpening(const OpeningPlane &plane,double at,double z,Point &point) {
@@ -1584,6 +1610,47 @@ static bool projectOpening(const OpeningPlane &plane,double at,double z,Point &p
     }
     point={(scene.left+p.x)/scene.ratioX,(scene.top+p.y)/scene.ratioY};
     return true;
+}
+
+void markDoorPosition(const Space &room,Opening door,int other) {
+    if (app.room.outside || app.exporting || app.ruler.active || app.drag!=NoDrag) return;
+    Point center,corners[4];
+    if (app.room.flat) {
+        center=screen(door.center);
+        double w=door.width*.5*app.view.scale;
+        double dx=door.vertical ? 5 : w,dy=door.vertical ? w : 5;
+        for (int i=0;i<4;++i)
+            corners[i]={center.x+(i==0 || i==3 ? -dx : dx),center.y+(i<2 ? -dy : dy)};
+    } else {
+        Side side=(Side)app.room.windowSide;
+        double axis=door.vertical ? door.center.y : door.center.x;
+        double plane=(door.vertical ? door.center.x : door.center.y)+(side==BackSide || side==LeftSide ? .145 : -.145);
+        double base=app.room.inside ? room.floor*storeyHeight+.205 : room.floor ? .015 : .205;
+        OpeningPlane proposed={{room.id,side,false,other},plane,axis-door.width*.5,axis+door.width*.5,base,base+7.1,false};
+        if (!projectOpening(proposed,axis,base+3.55,center)) return;
+        Point point;
+        if (wallSurface(center,point)!=room.id || fabs(localPoint(room.bounds,point,side).y)>.19) return;
+        for (int i=0;i<4;++i) {
+            double at=i==0 || i==3 ? proposed.start : proposed.end;
+            if (!projectOpening(proposed,at,i<2 ? proposed.top : base,corners[i])) return;
+        }
+    }
+    double radius=app.touch ? 20 : 14;
+    Rect button={center.x-radius,center.y-radius,2*radius,2*radius};
+    Rect frame=app.view.canvas;
+    if (!contains(inset(frame,radius),center) || center.y<frame.y+55+radius) return;
+    for (int i=0;i<app.targetCount;++i) if (overlaps(button,app.targets[i].r)) return;
+    cairo_save(pen);
+    clip({frame.x,frame.y+55,frame.w,frame.h-55});
+    poly(corners,4,pine,0,.15);
+    poly(corners,4,paper,3,.78);
+    dash(6,4);
+    poly(corners,4,pine,1.8);
+    cairo_restore(pen);
+    circle(center.x,center.y,radius,pine);
+    ring(center.x,center.y,radius,paper,1.6);
+    icon(AddIcon,center.x,center.y,paper,18);
+    target(button,AddDoorway,other,"Add this doorway");
 }
 
 void markOpening() {
