@@ -103,3 +103,4 @@ void fillBlock(AmbientField &field,double x,double y,double z,double w,double d,
 void diffuseAmbient(AmbientField &field);
 float ambientShade(const AmbientField &field,Position p,Position n);
 void illuminate(const Scene &scene,int start,int end);
+float floorSunlight(const Sunlight &sun,float x,float y);

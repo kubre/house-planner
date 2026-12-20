@@ -787,8 +787,10 @@ static void windowPanel(Rect panel,const Space &room,bool compact) {
     }
     y+=48;
     if (!window.available) {
-        label(walls[side].exposed.count ? "Too little clear wall" : "This wall joins another room",x,y+16,15,ink,true,0,w);
-        label(walls[side].exposed.count ? "Try another side or move a tall item." : "Select a wall that faces outside.",x,y+46,13,muted,false,0,w);
+        label(walls[side].adjoining ? "Shared wall with the next house" :
+              walls[side].exposed.count ? "Too little clear wall" : "This wall joins another room",x,y+16,15,ink,true,0,w);
+        label(walls[side].adjoining ? "Choose another side or change the gap." :
+              walls[side].exposed.count ? "Try another side or move a tall item." : "Select a wall that faces outside.",x,y+46,13,muted,false,0,w);
         button({x,y+72,w,42},EditWindows,0,NoIcon,"Back to room",false,true);
         return;
     }

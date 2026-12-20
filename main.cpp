@@ -203,9 +203,9 @@ static void keyboard(SDL_KeyboardEvent event) {
     }
     if (code==SDLK_ESCAPE) {
         if (app.drag==SetGap || app.drag==MoveRoad || app.drag==MoveDoor) cancelEdit();
+        else if (app.field) {app.field=NoField;app.dirty=true;}
         else if (app.sitePanel) execute(EditRoads);
         else if (app.menu==ComparePlan) execute(BrowsePlans);
-        else if (app.field) {app.field=NoField;app.dirty=true;}
         else if (app.menu==HouseIdeas && app.floorOptions) execute(FloorOptions);
         else if (app.model && (!app.menu || app.menu==HouseIdeas) && app.drag==NoDrag) execute(ShowPlan);
         else if (app.menu==HouseIdeas && (app.replacing || app.dividing || app.addingRoom || app.wall.first || app.activeEdge)) execute(Dismiss);

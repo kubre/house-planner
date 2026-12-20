@@ -97,12 +97,21 @@ void setSurrounding(Plot &plot, Side side, Surrounding setting) {
 
 void moveRoad(Plot &plot, Side from, Side to) {
     if (from==to || plot.sides[from]!=Road) return;
+    if (plot.sides[to]!=Road) {
+        double fromMinimum=plot.surroundings[from].plotMinimum;
+        double toMinimum=plot.surroundings[to].plotMinimum;
+        Boundary road=plot.surroundings[from];
+        plot.surroundings[from]=plot.surroundings[to];
+        plot.surroundings[to]=road;
+        plot.surroundings[from].plotMinimum=fromMinimum;
+        plot.surroundings[to].plotMinimum=toMinimum;
+    }
     plot.sides[from]=plot.sides[to]==Road ? OpenLand : plot.sides[to];
     plot.sides[to]=Road;
     if (plot.mainRoad==from) plot.mainRoad=to;
 }
 
-Rect entryPath(Plot plot, Opening entry) {
+Rect entryPath(const Plot &plot, Opening entry) {
     Point p=entry.center;
     double w=entry.width;
     double d=depth(plot);

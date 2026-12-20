@@ -21,6 +21,8 @@ enum Action {
     FloorOptions, SetFloorCount, PreviewExterior, MoreSpaces, PositionStairs, ToggleSizes, SelectStairs,
     EnterWalk, ExitWalk, VisitFloor, WalkControl, WalkMap, TakeStairs, WalkStart, CrossDoor,
     EditRoads, SelectBoundary, ToggleRoad, SetMainRoad, SetSurrounding, ShiftRoad, FaceStreet,
+    SelectSiteTab, AdjustSite, SetHouseFloors, ToggleOpposite, JoinNeighbour, ApplyMinimum, SetSolarTime,
+    SetStudyDay, SetNorth, SetHemisphere, ChooseSunView,
     TouchPage, TouchKey, TouchBack, ChooseTouchRoom, SizeBasis, TouchFloor, TouchView,
     FurnishRoom, LeaveRoom, RoomPlan, RoomModel, RoomCategory, ChooseConfiguration,
     ChooseToilet, ChoosePalette, ChooseFlooring, ChoosePaint, NextRoom, EnlargeRoom,
@@ -44,13 +46,18 @@ enum ModelView { FloorCutaway, FloorStack, HouseExterior, StreetView };
 inline bool exteriorView(ModelView view) {return view==HouseExterior || view==StreetView;}
 enum LightMode { Daylight, Sunset, Night, lightCount };
 
+enum SiteTab { SidesTab, DimensionsTab, SetbacksTab, SunTab, DirectionTab };
+
 enum Field {
     NoField, Area, Width, Depth, Front, Back, Left, Right, CutWidth, CutDepth,
-    SpaceWidth, SpaceDepth, Name, ProjectName, Size, ItemWidth, ItemDepth
+    SpaceWidth, SpaceDepth, Name, ProjectName, Size, ItemWidth, ItemDepth,
+    SiteSetback, RoadWidth, NeighbourHeight, NeighbourGap, PlotMinimum, RoadMinimum, HouseMinimum,
+    TrueNorth, Latitude, StudyDay, SolarTime
 };
 
 inline bool lengthField(Field field) {
-    return (field>=Width && field<=Right) || field==SpaceWidth || field==SpaceDepth || field==ItemWidth || field==ItemDepth;
+    return (field>=Width && field<=Right) || field==SpaceWidth || field==SpaceDepth ||
+           (field>=ItemWidth && field<=HouseMinimum);
 }
 
 enum Drag {
@@ -209,6 +216,7 @@ struct Editor {
     WalkView walk;
     bool sitePanel;
     Side siteSide;
+    SiteTab siteTab;
     bool touch;
     RoomEditor room;
     RulerView ruler;
@@ -297,18 +305,46 @@ void drawComparisonFloor(const Plan &plan, int level, Rect frame, double scale);
 void drawLand(Rect bounds);
 void drawSurroundings(Rect bounds, Plot plot, bool land);
 void drawSitePanel(Rect panel, const Plan &plan);
-Side nearestSide(Plot plot, Point p);
-void drawGapHandles(Plot plot);
+void drawSiteTools(Rect panel,const Plan &plan);
+void drawCompass(Rect view,const Plot &p);
+void drawSunOnPlan(const Plan &plan,int level);
+const char *siteFieldName(Field field);
+struct SunPosition {
+    double azimuth,elevation;
+    Point towards;
+};
+
+struct SiteEdge {
+    Point origin, along;
+    double length;
+    Point at(double x,double y) const {
+        return {origin.x+x*along.x-y*along.y,origin.y+x*along.y+y*along.x};
+    }
+    Point local(Point p) const {
+        double x=p.x-origin.x,y=p.y-origin.y;
+        return {x*along.x+y*along.y,y*along.x-x*along.y};
+    }
+};
+
+SiteEdge siteEdge(const Plot &plot,int side);
+Rect houseFootprint(const Plot &plot,int side,double length);
+SunPosition sunPosition(const SunStudy &study,bool evening=false);
+void studyDate(char *text,int size,int day);
+int studyMonth(int day,int step);
+int studyDayOfMonth(int day);
+int monthLength(int day);
+Side nearestSide(const Plot &plot, Point p);
+void drawGapHandles(const Plot &plot);
 bool showGroundChoices();
 double planCenterY(Rect canvas);
 void groundOption(Rect r, GroundUse use, bool start=false);
 void drawSiteTree(double x, double y, double radius, int variant);
-Point gapPosition(Plot plot, Field field);
-double gapValue(Plot plot, Field field);
-double aspectPosition(Plot plot);
+Point gapPosition(const Plot &plot, Field field);
+double gapValue(const Plot &plot, Field field);
+double aspectPosition(const Plot &plot);
 int landHandle(Point mouse);
-Field marginAt(Plot plot, Point mouse);
-Field plotSide(Plot plot, int edge);
+Field marginAt(const Plot &plot, Point mouse);
+Field plotSide(const Plot &plot, int edge);
 void drawPanel(double x, double y, double width, double height);
 void notify(const char *message, bool error=false);
 void initialize(bool load);

@@ -300,6 +300,10 @@ static float shadeFromSun(const Sunlight &sun,Position p,Position normal,float f
     return amount*.0625f;
 }
 
+float floorSunlight(const Sunlight &sun,float x,float y) {
+    return 1-shadeFromSun(sun,{x,y,.02f},{0,0,1},sun.rise);
+}
+
 static Position toEye(const Scene &s,Position p) {
     if (!s.perspective) return {(float)(s.sine*s.run),(float)(s.cosine*s.run),(float)s.rise};
     float x=s.centerX-p.x,y=s.centerY-p.y,z=s.centerZ-p.z;

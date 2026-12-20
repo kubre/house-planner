@@ -87,7 +87,7 @@ static void choice(Rect r, int index, bool active) {
     target(r,ChooseProportions,index);
 }
 
-static double shapeButtons(double x, double y, double w, double tileHeight, Plot p) {
+static double shapeButtons(double x, double y, double w, double tileHeight, const Plot &p) {
     double ratio=p.width/depth(p);
     int activeShape=p.shape==Corner ? 4 : p.shape==Taper ? 3 : ratio>1.05 ? 1 : ratio<.95 ? 2 : 0;
     for (int i=0;i<3;++i) choice({x+i*(w+9)/3,y,(w-18)/3,tileHeight},i,i==activeShape);
@@ -637,7 +637,8 @@ static void toolbar(double width, double height, double left) {
         commandButton(r,actions[i],icons[i],names[i],active);
         x=right(r);
     }
-    commandButton({x,0,94,46},EditRoads,RoadIcon,"Roads",app.sitePanel);
+    double siteWidth=width-x>=321 ? 128 : 94;
+    commandButton({x,0,siteWidth,46},EditRoads,RoadIcon,siteWidth>100 ? "Roads & sun" : "Roads",app.sitePanel);
     if (width-x>385) {
         icon(CheckIcon,width-265,23,app.saved ? highlight : edge,14);
         label(app.saved ? "Saved" : "New plan",width-252,23,12,edge);
@@ -1505,7 +1506,7 @@ static void homePreviewNote(double height) {
 static void houseIdeas(double width, double height, double panel, double left) {
     if (!app.ideaValid) app.targetCount=0;
     commandBar(width,"House ideas");
-    if (app.ideaValid) commandButton({286,0,94,46},EditRoads,RoadIcon,"Roads",app.sitePanel);
+    if (app.ideaValid) commandButton({286,0,119,46},EditRoads,RoadIcon,"Roads & sun",app.sitePanel);
     bool door=app.review.count && app.review.concerns[0].problem==NoDoor && app.review.concerns[0].neighbor>=0;
     bool repair=app.ideaValid && (door || app.repairLayout>=0);
     bool reshaped=proposedHome.plot!=app.plan.plot;
@@ -1561,7 +1562,7 @@ static void houseIdeas(double width, double height, double panel, double left) {
         label(app.message,center,height-98,13,paper,true,.5,messageWidth-18);
     }
     if (app.model && exteriorView(app.modelView)) {
-        exteriorControls(proposedHome);
+        if (!app.sitePanel) exteriorControls(proposedHome);
         cameraControls(width,height,left,true);
         return;
     }
@@ -2096,7 +2097,7 @@ static void drawWorkspace(int width, int height) {
     } else if (app.model) modelPanel(width,height,panel,left);
     else if (!doorPanel({0,46,panel,height-46.},app.plan)) drawPanel(0,46,panel,height-46);
     toolbar(width,height,left);
-    if (!app.model) editOverlay();
+    if (!app.model && !app.sitePanel) editOverlay();
     if (app.menu==BrowsePlans) {plansMenu(width,height);return;}
     if (app.menu==Export) {exportMenu(width);return;}
     if (app.drag==NoDrag && !app.confirmation && app.hoverSince && now()-app.hoverSince>=450) {
@@ -2169,7 +2170,8 @@ static void distanceReadout(int height) {
         const char *name=app.field==SpaceWidth ? (app.insideSizes ? "Inside width" : "Width") :
                          app.field==SpaceDepth ? (app.insideSizes ? "Inside depth" : "Depth") :
                          app.field==ItemWidth ? "Item width" : app.field==ItemDepth ? "Item depth" :
-                         app.field==Width ? "Land width" : app.field==Depth ? "Land depth" : "Setback";
+                         app.field==Width ? "Land width" : app.field==Depth ? "Land depth" :
+                         app.field>=SiteSetback ? siteFieldName(app.field) : "Setback";
         char sizes[112];
         if (parseLength(app.input,walkPlan().metric,feet)) {
             char metric[32],imperial[32];

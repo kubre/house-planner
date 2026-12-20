@@ -31,48 +31,48 @@ bool samePlan(const Plan &a,const Plan &b,bool compareRequirements) {
            a.spaces==b.spaces && a.links==b.links;
 }
 
-double depth(Plot p) {
+double depth(const Plot &p) {
     double fraction = p.shape == Taper ? 1 - p.cutWidth * .5 : p.shape == Corner ? 1 - p.cutWidth * p.cutDepth : 1;
     return p.area / (p.width * fraction);
 }
 
-Rect envelope(Plot p) {
+Rect envelope(const Plot &p) {
     return {p.left, p.back, p.width - p.left - p.right, depth(p) - p.front - p.back};
 }
 
-static double taperOffset(Plot p, double y) {
+static double taperOffset(const Plot &p, double y) {
     double slope = p.width * p.cutWidth * .5 / depth(p);
     return (depth(p) - y) * slope;
 }
 
-static Rect taperSpan(Plot p, double y) {
+static Rect taperSpan(const Plot &p, double y, bool inner=true) {
     double factor = hypot(1, taperOffset(p, 0) / depth(p));
     double x = taperOffset(p, y);
+    if (!inner) return {x,y,p.width-2*x,0};
     return {x + p.left * factor, y, p.width - 2*x - (p.left + p.right)*factor, 0};
 }
 
-Point cutPoint(Plot p, bool inner) {
+Point cutPoint(const Plot &p, bool inner) {
     Rect r = inner ? envelope(p) : Rect{0,0,p.width,depth(p)};
     if (p.shape==Taper) return {inner ? right(taperSpan(p,r.y)) : p.width*(1-p.cutWidth*.5),r.y};
     double w=p.width*p.cutWidth,h=depth(p)*p.cutDepth;
     return {p.corner&1 ? r.x+w : right(r)-w,p.corner&2 ? bottom(r)-h : r.y+h};
 }
 
-Point widthHandle(Plot p) {
+Point widthHandle(const Plot &p) {
     double y=depth(p)/2;
     if (p.shape==Corner && !(p.corner&1)) y+=depth(p)*p.cutDepth*(p.corner&2 ? -.5 : .5);
     return {p.shape==Taper ? p.width*(1-p.cutWidth*.25) : p.width,y};
 }
 
-Point depthHandle(Plot p) {
+Point depthHandle(const Plot &p) {
     double x=p.width/2;
     if (p.shape==Corner && (p.corner&2)) x+=p.width*p.cutWidth*(p.corner&1 ? .5 : -.5);
     return {x,depth(p)};
 }
 
-int outline(Plot p, bool inner, Point *points) {
+int outline(const Plot &p, bool inner, Point *points) {
     Rect r = inner ? envelope(p) : Rect{0, 0, p.width, depth(p)};
-    if (!inner) p.left = p.right = p.front = p.back = 0;
     if (p.shape == Corner) {
         Point c = cutPoint(p,inner);
         double x = p.corner&1 ? right(r) : r.x;
@@ -87,8 +87,8 @@ int outline(Plot p, bool inner, Point *points) {
         points[5] = {x,oppositeY};
         return 6;
     }
-    Rect top = p.shape == Taper ? taperSpan(p, r.y) : r;
-    Rect base = p.shape == Taper ? taperSpan(p, bottom(r)) : r;
+    Rect top = p.shape == Taper ? taperSpan(p,r.y,inner) : r;
+    Rect base = p.shape == Taper ? taperSpan(p,bottom(r),inner) : r;
     points[0] = {top.x, r.y};
     points[1] = {right(top), r.y};
     points[2] = {right(base), bottom(r)};
@@ -96,7 +96,7 @@ int outline(Plot p, bool inner, Point *points) {
     return 4;
 }
 
-bool onPlot(Plot p, Point point, bool inner) {
+bool onPlot(const Plot &p, Point point, bool inner) {
     Rect r=inner ? envelope(p) : Rect{0,0,p.width,depth(p)};
     if (!contains(r,point)) return false;
     if (p.shape==Rectangle) return true;
@@ -106,12 +106,11 @@ bool onPlot(Plot p, Point point, bool inner) {
         bool cutY=p.corner&2 ? point.y>c.y : point.y<c.y;
         return !(cutX && cutY);
     }
-    if (!inner) p.left=p.right=0;
-    Rect span=taperSpan(p,point.y);
+    Rect span=taperSpan(p,point.y,inner);
     return point.x>=span.x && point.x<=right(span);
 }
 
-double buildableArea(Plot p) {
+double buildableArea(const Plot &p) {
     Point points[6];
     int n = outline(p, true, points);
     double sum = 0;
@@ -122,7 +121,7 @@ double buildableArea(Plot p) {
     return .5 * fabs(sum);
 }
 
-Rect layout(Plot p) {
+Rect layout(const Plot &p) {
     Rect r = envelope(p);
     if (p.shape == Corner) {
         Point c = cutPoint(p,true);
@@ -141,7 +140,7 @@ bool overlaps(Rect a, Rect b) {
     return a.x < right(b)-epsilon && right(a) > b.x+epsilon && a.y < bottom(b)-epsilon && bottom(a) > b.y+epsilon;
 }
 
-static bool inside(Plot p, Rect rect) {
+static bool inside(const Plot &p, Rect rect) {
     Rect r = envelope(p);
     if (rect.y < r.y-epsilon || bottom(rect) > bottom(r)+epsilon) return false;
     if (p.shape == Taper) r = taperSpan(p, rect.y);
@@ -164,7 +163,7 @@ bool fits(const Plan &plan, int floor, Rect rect, int except) {
     return true;
 }
 
-bool changePlot(Plan &plan, Plot p) {
+bool changePlot(Plan &plan, const Plot &p) {
     if (!(p.area >= 25 && p.area <= 10000000 && p.width >= 3 && p.width <= 10000 &&
           p.cutWidth >= .05 && p.cutWidth <= .8 && p.cutDepth >= .05 && p.cutDepth <= .8 &&
           depth(p) >= 3 && depth(p) <= 10000 && p.front >= 0 && p.back >= 0 && p.left >= 0 && p.right >= 0)) return false;
@@ -225,7 +224,7 @@ static double snapDistance(double value, bool metric) {
 }
 
 static Rect footprintAt(const Plan &plan, int floor, Kind kind, Point p, bool useWidthFirst, bool turned) {
-    Plot plot=plan.plot;
+    const Plot &plot=plan.plot;
     Rect e=envelope(plot);
     if (!contains(e,p)) return {};
     double left=e.x,top=e.y,last=right(e),base=bottom(e);

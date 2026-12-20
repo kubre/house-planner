@@ -6,6 +6,7 @@ static Scene scene;
 static Plan example;
 static cairo_surface_t *exampleImage;
 static cairo_surface_t *motionImage;
+static cairo_surface_t *sunImage;
 static cairo_surface_t *styleImages;
 static constexpr int sampleWidth=218,sampleHeight=164;
 
@@ -600,8 +601,97 @@ void ellipsoid(double x, double y, double z, double rx, double ry, double rz, Co
     scene.curve=0;
 }
 
+static void useSiteEdge(const SiteEdge &edge,double z) {
+    scene.x=edge.origin.x;
+    scene.y=edge.origin.y;
+    scene.u=edge.along.x;
+    scene.v=edge.along.y;
+    scene.z=z;
+    if (scene.perspective) {
+        Point eye=edge.local({scene.centerX,scene.centerY});
+        scene.eyeX=eye.x;scene.eyeY=eye.y;
+    }
+}
+
+static void buildingFace(double length,double height,double clearance) {
+    if (height<3.7 || length<3 || clearance<epsilon) return;
+    if (scene.perspective ? scene.eyeY<0 : scene.cosine*scene.u-scene.sine*scene.v<=0) return;
+    int bays=(int)limit(floor(length/6.5),1,24);
+    int levels=(int)limit(round(height/storeyHeight),1,1000);
+    double span=length/bays,rise=height/levels;
+    double width=fmin(4.6,span*.58);
+    int first=scene.perspective ? (int)fmax(0,floor((scene.centerZ-80)/rise)) : 0;
+    int stop=(int)fmin(levels,first+24);
+    double reveal=fmin(.22,clearance*.45);
+    for (int i=first;i<stop;++i) {
+        double z=rise*i;
+        block(0,-.03,z+rise-.62,length,reveal+.03,.29,0xa9a599);
+        for (int j=0;j<bays;++j) {
+            double x=(j+.5)*span-width*.5;
+            double sill=z+rise*.28,h=rise*.47;
+            if (!i && !j && bays>=3) {
+                double w=fmin(width,3.15);
+                block(x-.16,-.018,0,w+.32,reveal,7.62,0x575b56);
+                surfaceFinish(TimberSurface);
+                block(x,0,.16,w,reveal*1.1,7.26,0xab7f5e);
+                surfaceFinish(PlainSurface);
+                block(x+w-.28,0,2.9,.086,reveal*1.45,1.05,0x505554);
+                continue;
+            }
+            block(x-.12,-.02,sill-.11,width+.24,reveal*.57+.02,h+.22,0x5c6564);
+            surfaceFinish(WindowSurface);
+            block(x,0,sill,width,reveal*.72,h,0x6b807f);
+            surfaceFinish(PlainSurface);
+            block(x+width*.5-.048,0,sill,.096,reveal*.93,h,0xc9c8bd);
+            block(x-.25,0,sill-.14,width+.5,reveal*1.8,.18,0xd3d2c8);
+            block(x-.31,0,sill+h+.21,width+.62,reveal*2,.14,0x858d88);
+        }
+    }
+}
+
+static void nearbyBuilding(const Plot &plot,int side,double length) {
+    const Boundary &boundary=plot.surroundings[side];
+    double height=boundary.houseHeight;
+    Rect r=houseFootprint(plot,side,length);
+    double face=bottom(r);
+    if (scene.casting) {
+        if (scene.z+height>0) block(r.x,r.y,-.5,r.w,r.h,height+.5,0);
+        return;
+    }
+    double direction=scene.cosine*scene.u-scene.sine*scene.v;
+    if (scene.perspective && scene.eyeY<face) return;
+    double road=plot.sides[side]==Road ? boundary.roadWidth : 0;
+    double lawn=r.h+boundary.houseGap+1;
+    block(0,-road-lawn,-.93,length,lawn,.875,0xb6c7a2);
+    block(r.x-.27,r.y-.31,-.075,r.w+.54,r.h+.31,.18,0x818886);
+    if (!scene.perspective && direction<-.03 && (!app.sitePanel || app.modelView!=HouseExterior)) return;
+    Color tones[]={0xddcfbc,0xeae2d3,0xd9d3c8,0xddd5c6};
+    surfaceFinish(PlasterSurface);
+    block(r.x,r.y,-.53,r.w,r.h,height+.33,tones[side]);
+    surfaceFinish(PlainSurface);
+    block(r.x,r.y,height-.2,r.w,r.h,.2,0xb7b8aa);
+    surfaceFinish(StoneSurface);
+    block(r.x+.32,r.y+.32,height,r.w-.64,r.h-.64,.015,0x949e9d);
+    surfaceFinish(PlainSurface);
+    SiteEdge edge=siteEdge(plot,side);
+    Point corners[]={edge.at(r.x,face),edge.at(right(r),face),edge.at(right(r),r.y),edge.at(r.x,r.y)};
+    for (int i=0;i<4;++i) {
+        Point a=corners[i],b=corners[(i+1)%4];
+        double span=i%2 ? r.h : r.w;
+        useSiteEdge({a,{(b.x-a.x)/span,(b.y-a.y)/span},span},0);
+        buildingFace(span,height,i ? 3 : -face);
+    }
+    useSiteEdge(edge,0);
+}
+
+static void boundaryTrees(double length) {
+    double radius=limit(length*.11,1.4,3.6);
+    int count=(int)limit(length/(radius*2),1,28);
+    for (int i=0;i<count;++i) modelTree(length*(i+.5)/count,-radius-1,radius,i%3);
+}
+
 static void plotBase(const Plan &plan, bool ground) {
-    Plot p=plan.plot;
+    const Plot &p=plan.plot;
     Point points[6];
     int count=outline(p,false,points);
     modelOrigin({},0,0);
@@ -610,7 +700,6 @@ static void plotBase(const Plan &plan, bool ground) {
     solid(points,count,-.14,.14,0xb2cb95,0x8fa77e);
     surfaceFinish(PlainSurface);
     if (!ground) return;
-    double front=depth(p);
     Opening entry={};
     int entrance=frontEntry(plan,entry);
     if (entrance) {
@@ -656,49 +745,37 @@ static void plotBase(const Plan &plan, bool ground) {
         modelTree(radius+1,radius+.35,radius,1);
         if (p.width>=15) modelTree(p.width-radius-.8,radius+.43,radius*.82,0);
     }
-    double d=scene.perspective ? 16 : limit(fmin(p.width,front)*.12,2.8,6);
     for (int side=0;side<4;++side) {
         if (p.sides[side]==OpenLand) continue;
-        modelOrigin({0,0,p.width,front},side,0);
-        double length=side%2 ? front : p.width;
+        SiteEdge boundary=siteEdge(p,side);
+        useSiteEdge(boundary,0);
+        double length=boundary.length;
+        if (nearbyHouse(p,side)) nearbyBuilding(p,side,length);
+        if (p.sides[side]==Trees) boundaryTrees(length);
         if (p.sides[side]==Road) {
-            double start=scene.perspective ? -100 : p.sides[(side+3)%4]==Road ? -d : -.6;
-            double end=length+(scene.perspective ? 100 : p.sides[(side+1)%4]==Road ? d : .6);
+            double d=p.surroundings[side].roadWidth;
+            int before=(side+3)%4,after=(side+1)%4;
+            double first=p.sides[before]==Road ? p.surroundings[before].roadWidth : 0;
+            double last=p.sides[after]==Road ? p.surroundings[after].roadWidth : 0;
+            double start=scene.perspective ? -100 : first ? -first : -.6;
+            double end=length+(scene.perspective ? 100 : last ? last : .6);
             if (scene.perspective) surfaceFinish(StoneSurface);
-            block(start,-d,-.72,end-start,d,.63,scene.perspective ? 0x777f81 : 0x879594);
+            block(start,-d,-.72,end-start,d,.63,0x777f81);
             surfaceFinish(PlainSurface);
-            double interval=scene.perspective ? 9 : 3.5;
-            for (double x=scene.perspective ? -89.35 : .65;x<end-.3;x+=interval) {
-                if ((x<0 && p.sides[(side+3)%4]==Road && x>-d-5) ||
-                    (x+4>length && p.sides[(side+1)%4]==Road && x<length+d)) continue;
-                surface(x,-d*.5,-.081,fmin(interval*.5,end-x),scene.perspective ? .29 : .12,0xf0f1e5);
+            double interval=8;
+            for (double x=scene.perspective ? -95 : 1;x<end-.3;x+=interval) {
+                if ((x<0 && first && x>-first-5) || (x+4>length && last && x<length+last)) continue;
+                surface(x,-d*.5,-.081,fmin(interval*.5,end-x),.25,0xf0f1e5);
             }
             block(0,-.35,-.1,length,.35,.12,0xd1d1bd);
-            if (!scene.perspective) block(0,-d,-.1,length,.24,.12,0xcad1c9);
+            if (!scene.perspective) block(start,-d,-.1,end-start,.24,.12,0xcad1c9);
             else {
                 double a=p.sides[(side+3)%4]==Road ? 0 : start;
                 double b=p.sides[(side+1)%4]==Road ? length : end;
-                block(a,-d-3.2,-.81,b-a,3.2,.86,0xdcd8ca);
-                block(a,-d-.36,.05,b-a,.36,.036,0xbab9b1);
-                for (double x=a;x<b-.06;x+=3) surface(x,-d-3.2,.068,.033,2.83,0xaaa89d);
-            }
-            if (p.shape==Taper && side%2) {
-                double offset=p.width*p.cutWidth*.5;
-                Point wedge[]={{0,0},{length,0},{side==1 ? 0 : length,offset}};
-                solid(wedge,3,-.7,.61,0x879594,0x899594);
-            }
-        } else if (p.sides[side]==Trees) {
-            double radius=limit(length*.11,1.4,3.6);
-            int count=(int)limit(length/(radius*2),1,28);
-            for (int i=0;i<count;++i) modelTree(length*(i+.5)/count,-radius-1,radius,i%3);
-        } else {
-            double w=fmin(27,length*.78),x=(length-w)/2;
-            double h=scene.perspective ? 16 : 8;
-            block(x,-13,-.5,w,10,h,0xe1dbcd);
-            block(x-.25,-13.25,h-.5,w+.5,10.5,.4,0xafb9b8);
-            for (int k=0;k<(scene.perspective ? 2 : 1);++k) for (double j=1;j<w-4;j+=6) {
-                block(x+j,-3.06,2+k*7,3.4,.2,4.2,0xf0eddb);
-                block(x+j+.1,-3,2.16+k*7,3.2,.2,3.9,0x789692);
+                double width=p.surroundings[side].oppositeHouse ? fmin(p.surroundings[side].houseGap,3.2) : 3.2;
+                block(a,-d-width,-.81,b-a,width,.86,0xdcd8ca);
+                if (width>.36) block(a,-d-.36,.05,b-a,.36,.036,0xbab9b1);
+                for (double x=a;width>.37 && x<b-.06;x+=3) surface(x,-d-width,.068,.033,width-.37,0xaaa89d);
             }
         }
     }
@@ -845,6 +922,20 @@ static WallFittings walls(const Plan &plan, const Space &s, double z, const Open
             float light=window.cover==RollerShade ? .14f : window.cover==SlattedBlind ? .54f :
                         window.cover==Drapes ? .78f : 1.f;
             if (window.frosted) light*=.58f;
+            if (nearbyHouse(plan.plot,side)) {
+                const Boundary &b=plan.plot.surroundings[side];
+                double height=b.houseHeight-s.floor*storeyHeight-(window.sill+window.head)*.5-.205;
+                if (height>0) {
+                    SiteEdge edge=siteEdge(plan.plot,side);
+                    double along=window.start+window.width*.5;
+                    Point center={scene.x+scene.u*along,scene.y+scene.v*along};
+                    Point local=edge.local(center);
+                    Rect building=houseFootprint(plan.plot,side,edge.length);
+                    double distance=local.y-bottom(building);
+                    double angle=atan2(right(building)-local.x,distance)-atan2(building.x-local.x,distance);
+                    light*=1-.82*angle/pi*height/hypot(distance,height);
+                }
+            }
             scene.zones[scene.space-1].windows[side]={(float)(window.start+window.width*.5),
                 (float)(window.width*.5),(float)((window.sill+window.head)*.5),
                 (float)((window.head-window.sill)*.5),light};
@@ -1094,8 +1185,36 @@ static void interiorShadows(const Plan &plan,int level,bool furniture) {
     }
 }
 
+static void siteShadows(const Plan &plan,int level) {
+    const Plot &p=plan.plot;
+    double base=storeyHeight*level+.205;
+    for (int side=0;side<4;++side) {
+        bool house=nearbyHouse(p,side);
+        if (!house && p.sides[side]!=Trees) continue;
+        SiteEdge boundary=siteEdge(p,side);
+        useSiteEdge(boundary,-base);
+        if (house) nearbyBuilding(p,side,boundary.length);
+        else if (base<10.2) boundaryTrees(boundary.length);
+    }
+    if (p.shape==Rectangle && p.back>=3 && p.sides[BackSide]!=Road && !level) {
+        modelOrigin({},0,-base);
+        double radius=fmin(2.9,p.back*.42);
+        modelTree(radius+1,radius+.35,radius,1);
+        if (p.width>=15) modelTree(p.width-radius-.8,radius+.43,radius*.82,0);
+    }
+    if (level+1>=plan.floors) return;
+    for (int i=0;i<plan.spaces.count;++i) {
+        const Space &s=plan.spaces[i];
+        if (s.floor<=level || s.kind==Garden || s.kind==Parking) continue;
+        modelOrigin(s.bounds,0,storeyHeight*(s.floor-level));
+        block(0,0,-.55,s.bounds.w,s.bounds.h,enclosed(s.kind) ? storeyHeight+.55 : .55,0);
+    }
+}
+
 static void castSunlight(const Plan &plan,int level,int highest=0,Rect roof={},double roofHeight=0) {
-    if ((level<0 && scene.light==Night) || !plan.spaces.count) return;
+    SunPosition direction=sunPosition(plan.plot.sun,scene.light==Sunset);
+    if (direction.elevation<=0) scene.light=Night;
+    if (level<0 && scene.light==Night) return;
     Sunlight &sun=scene.sun;
     int width=scene.width,height=scene.height;
     int size=app.exporting ? 1536 : app.touch ? 768 : 1152;
@@ -1103,16 +1222,16 @@ static void castSunlight(const Plan &plan,int level,int highest=0,Rect roof={},d
     bool furniture=level<0 || app.furniture || app.room.id;
     bool same=level==sun.level && furniture==sun.furniture && samePlan(sun.source,plan);
     if (same && (scene.light==Night || (sun.depth.count==size*size && scene.light==sun.light))) return;
+    if (sunImage) {cairo_surface_destroy(sunImage);sunImage=nullptr;}
     sun.level=level;
     sun.furniture=furniture;
     if (!same) {
         if (plan.spaces.count<=512 && plan.links.count<=1024) sun.source=plan;
-        else sun.source.spaces.count=0;
+        else sun.source={};
     }
     sun.light=scene.light;
     double w=plan.plot.width,d=depth(plan.plot),h=storeyHeight*(highest+1)+roofHeight;
-    double angle=(FrontSide-plan.plot.mainRoad)*pi*.5+(scene.light==Sunset ? .89 : -.73);
-    double elevation=scene.light==Sunset ? .36 : .89;
+    double elevation=direction.elevation;
     sun.depth.resize(scene.light==Night ? 0 : size*size);
     for (int i=0;i<sun.depth.count;++i) sun.depth[i]=-1e8f;
     scene.casting=true;
@@ -1120,7 +1239,7 @@ static void castSunlight(const Plan &plan,int level,int highest=0,Rect roof={},d
     scene.width=scene.height=size;
     scene.centerX=sun.x=w*.5;scene.centerY=sun.y=d*.5;scene.centerZ=sun.z=h*.5;
     scene.offsetX=scene.offsetY=size*.5;
-    scene.sine=sun.sine=sin(angle);scene.cosine=sun.cosine=cos(angle);
+    scene.sine=sun.sine=direction.towards.x;scene.cosine=sun.cosine=direction.towards.y;
     scene.rise=sun.rise=sin(elevation);scene.run=sun.run=cos(elevation);
     double across=w*fabs(scene.cosine)+d*fabs(scene.sine);
     double along=w*fabs(scene.sine)+d*fabs(scene.cosine);
@@ -1129,6 +1248,7 @@ static void castSunlight(const Plan &plan,int level,int highest=0,Rect roof={},d
         plotBase(plan,true);
         drawExterior(plan,highest,roof,roofHeight);
     } else {
+        if (scene.light!=Night) siteShadows(plan,level);
         if (!same) {
             prepareAmbient(sun.ambient,w,d);
             scene.fillAmbient=sun.ambient.scale>0;
@@ -1141,6 +1261,58 @@ static void castSunlight(const Plan &plan,int level,int highest=0,Rect roof={},d
     }
     scene.casting=false;
     scene.width=width;scene.height=height;
+}
+
+void drawSunOnPlan(const Plan &plan,int level) {
+    if (app.exporting || !app.sitePanel || app.siteTab<SunTab || app.ruler.active || app.model) return;
+    const Plot &plot=plan.plot;
+    Rect bounds=screenRect({0,0,plot.width,depth(plot)});
+    if (!overlaps(bounds,app.view.canvas)) return;
+    scene.light=Daylight;
+    scene.following=false;
+    scene.space=0;
+    castSunlight(plan,level);
+    Point shape[6];
+    int count=outline(plot,false,shape);
+    cairo_save(pen);
+    for (int i=0;i<count;++i) {
+        Point p=screen(shape[i]);
+        if (i) cairo_line_to(pen,p.x,p.y);
+        else cairo_move_to(pen,p.x,p.y);
+    }
+    cairo_close_path(pen);
+    cairo_clip(pen);
+    if (scene.light==Night) fill(bounds,0x203757,0,.34);
+    else {
+        if (!sunImage) {
+            double scale=(app.touch ? 320 : 560)/fmax(plot.width,depth(plot));
+            int w=(int)ceil(plot.width*scale),h=(int)ceil(depth(plot)*scale);
+            sunImage=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,w,h);
+            if (cairo_surface_status(sunImage)!=CAIRO_STATUS_SUCCESS) {
+                cairo_surface_destroy(sunImage);sunImage=nullptr;
+                cairo_restore(pen);
+                return;
+            }
+            unsigned *pixels=(unsigned *)cairo_image_surface_get_data(sunImage);
+            int stride=cairo_image_surface_get_stride(sunImage)/4;
+            float dx=plot.width/w,dy=depth(plot)/h;
+            for (int y=0;y<h;++y) {
+                unsigned *row=pixels+y*stride;
+                for (int x=0;x<w;++x) {
+                    float lit=floorSunlight(scene.sun,(x+.5f)*dx,(y+.5f)*dy);
+                    unsigned alpha=44+lit*116,red=8+lit*152,green=17+lit*91,blue=25;
+                    row[x]=(alpha<<24)|(red<<16)|(green<<8)|blue;
+                }
+            }
+            cairo_surface_mark_dirty(sunImage);
+        }
+        cairo_translate(pen,bounds.x,bounds.y);
+        cairo_scale(pen,bounds.w/cairo_image_surface_get_width(sunImage),bounds.h/cairo_image_surface_get_height(sunImage));
+        cairo_set_source_surface(pen,sunImage,0,0);
+        cairo_pattern_set_filter(cairo_get_source(pen),CAIRO_FILTER_BILINEAR);
+        cairo_paint(pen);
+    }
+    cairo_restore(pen);
 }
 
 int modelSpace(Point mouse) {
@@ -1176,6 +1348,8 @@ void releaseModel() {
     free(scene.samples);
     scene.triangles.count=apertures.count=0;
     scene={};
+    if (sunImage) cairo_surface_destroy(sunImage);
+    sunImage=nullptr;
     if (exampleImage) cairo_surface_destroy(exampleImage);
     exampleImage=nullptr;
     if (motionImage) cairo_surface_destroy(motionImage);
@@ -1338,7 +1512,9 @@ static void landscape(const Plan &plan,bool street=false) {
         for (int i=-6;i<=6;++i) {
             double x=floor(along/10)*10+i*10;
             double radius=5.4+sin(x*2+side)*1.4;
-            double y=-27-cos(x+side)*5;
+            double offset=nearbyHouse(plan.plot,side) ? neighbourDistance(plan.plot,side)+30 :
+                          plan.plot.sides[side]==Road ? plan.plot.surroundings[side].roadWidth+12 : 27;
+            double y=-offset-cos(x+side)*5;
             if (street && (scene.eyeX-x)*(scene.eyeX-x)+(scene.eyeY-y)*(scene.eyeY-y)<1600) continue;
             if ((i+6)%3==1) {
                 double high=12+cos(i+side)*6;
@@ -1357,10 +1533,10 @@ static void daylightSky(Rect frame,double horizon) {
     cairo_save(pen);
     clip(frame);
     cairo_pattern_t *sky=cairo_pattern_create_linear(0,horizon-frame.h*.76,0,horizon);
-    if (app.light==Night) {
+    if (scene.light==Night) {
         cairo_pattern_add_color_stop_rgb(sky,0,.05,.086,.183);
         cairo_pattern_add_color_stop_rgb(sky,1,.229,.307,.447);
-    } else if (app.light==Sunset) {
+    } else if (scene.light==Sunset) {
         cairo_pattern_add_color_stop_rgb(sky,0,.43,.46,.69);
         cairo_pattern_add_color_stop_rgb(sky,.57,.96,.686,.49);
         cairo_pattern_add_color_stop_rgb(sky,1,1,.881,.716);
@@ -1371,6 +1547,45 @@ static void daylightSky(Rect frame,double horizon) {
     cairo_set_source(pen,sky);cairo_paint(pen);cairo_pattern_destroy(sky);
     cairo_restore(pen);
     cairo_surface_flush(cairo_get_target(pen));
+}
+
+static void fitSite(const Plot &plot,double height) {
+    double left=0,rightmost=0,top=0,base=0;
+    auto include=[&](Point point,double z) {
+        double x=point.x-scene.centerX,y=point.y-scene.centerY;
+        double across=scene.cosine*x-scene.sine*y;
+        double depth=scene.rise*(scene.sine*x+scene.cosine*y)+scene.run*scene.centerZ;
+        left=fmin(left,across);rightmost=fmax(rightmost,across);
+        top=fmin(top,depth-z*scene.run);base=fmax(base,depth+scene.run);
+    };
+    for (int side=0;side<4;++side) {
+        SiteEdge boundary=siteEdge(plot,side);
+        include(boundary.origin,height);
+        const Boundary &b=plot.surroundings[side];
+        if (plot.sides[side]==Trees) {
+            include(boundary.at(0,-8),10);
+            include(boundary.at(boundary.length,-8),10);
+        }
+        if (plot.sides[side]==Road) {
+            int before=(side+3)%4,after=(side+1)%4;
+            double first=plot.sides[before]==Road ? plot.surroundings[before].roadWidth : .6;
+            double last=plot.sides[after]==Road ? plot.surroundings[after].roadWidth : .6;
+            include(boundary.at(-first,-b.roadWidth),0);
+            include(boundary.at(boundary.length+last,-b.roadWidth),0);
+        }
+        if (nearbyHouse(plot,side)) {
+            Rect r=houseFootprint(plot,side,boundary.length);
+            for (int i=0;i<4;++i) include(boundary.at(i%2 ? 0 : boundary.length,i<2 ? r.y-1 : bottom(r)),b.houseHeight);
+        }
+    }
+    double xMargin=app.touch ? 7 : 21;
+    double topMargin=app.touch ? 56 : 53;
+    double bottomMargin=app.touch ? 8 : 90;
+    double width=scene.width-2*xMargin*scene.ratioX;
+    double depth=scene.height-(topMargin+bottomMargin)*scene.ratioY;
+    scene.scale=fmin(width/(rightmost-left+2),fmax(20,depth)/(base-top+2))*app.modelZoom;
+    scene.offsetX-=(left+rightmost)*scene.scale*.5;
+    scene.offsetY+=((topMargin-bottomMargin)*scene.ratioY-(top+base)*scene.scale)*.5;
 }
 
 static void streetCamera(Rect view,const Plan &plan,double roofLine) {
@@ -1488,6 +1703,10 @@ bool drawModel(const Plan &plan, int level, ModelView mode, bool miniature) {
     scene.offsetY=height*.5+(miniature ? 0 : app.modelOffset.y*sy);
     if (focus) scene.offsetY+=(touch ? 25.5 : 20.5)*sy;
     if (exterior && !touch && !miniature && !app.exporting) scene.offsetY+=27*sy;
+    if (app.sitePanel && exterior && !miniature && !app.exporting) {
+        if (!touch) scene.offsetY-=27*sy;
+        fitSite(plan.plot,stack+12+roofHeight);
+    }
     cairo_save(pen);clip(view);
     if (!miniature) {
         cairo_pattern_t *background=cairo_pattern_create_linear(view.x,view.y,view.x,bottom(view));

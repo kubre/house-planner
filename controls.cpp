@@ -406,6 +406,7 @@ Rect roomMeasurement(const Space &room) {
 static double fieldValue(Field field) {
     const Plan &plan=walkPlan();
     const Plot &p=plan.plot;
+    const Boundary &b=p.surroundings[app.siteSide];
     double u=unit(plan);
     switch (field) {
         case Area: return p.area*u*u;
@@ -415,6 +416,17 @@ static double fieldValue(Field field) {
         case Right: return p.right*u;
         case Front: return p.front*u;
         case Back: return p.back*u;
+        case SiteSetback: return setback(p,app.siteSide)*u;
+        case RoadWidth: return b.roadWidth*u;
+        case NeighbourHeight: return b.houseHeight*u;
+        case NeighbourGap: return b.houseGap*u;
+        case PlotMinimum: return b.plotMinimum*u;
+        case RoadMinimum: return b.roadMinimum*u;
+        case HouseMinimum: return b.houseMinimum*u;
+        case TrueNorth: return p.sun.north;
+        case Latitude: return fabs(p.sun.latitude);
+        case StudyDay: return studyDayOfMonth(p.sun.day);
+        case SolarTime: return p.sun.minutes/60*100+p.sun.minutes%60;
         case CutDepth: return p.cutDepth*100;
         case CutWidth: return p.cutWidth*100;
         case ItemWidth: case ItemDepth: {
@@ -550,6 +562,7 @@ void setInput(const char *text) {
 static bool changeTrialLand(Plot p);
 static void setGap(Plot &p, Field field, double d);
 static void saveTrialEdit(const Plan &before, bool changedTypes=false,PlanView view={});
+static bool setSiteValue(Field field,double value);
 
 bool finishField() {
     Field field = app.field;
@@ -586,6 +599,7 @@ bool finishField() {
             return false;
         }
     }
+    if (field>=SiteSetback) return setSiteValue(field,lengthField(field) ? d : value);
     if (field==ItemWidth || field==ItemDepth) return resizeItem(field,d);
     if (trial && field>=Front && field<=Right) {
         Plot p=plan.plot;
@@ -654,11 +668,11 @@ void zoomAt(Point p, double factor) {
     app.dirty = true;
 }
 
-double aspectPosition(Plot plot) {
+double aspectPosition(const Plot &plot) {
     return limit(.5+log(plot.width/depth(plot))/log(16.),0,1);
 }
 
-double gapValue(Plot p, Field field) {
+double gapValue(const Plot &p, Field field) {
     if (field==Front) return p.front;
     if (field==Back) return p.back;
     return field==Left ? p.left : p.right;
@@ -1547,6 +1561,80 @@ static void setModelView(ModelView mode) {
     app.modelZoom=1;
 }
 
+static void setSiteGap(Plot &p,Side side,double distance) {
+    if (side==FrontSide) p.front=distance;
+    if (side==BackSide) p.back=distance;
+    if (side==LeftSide) p.left=distance;
+    if (side==RightSide) p.right=distance;
+}
+
+static bool updateSite(const Plot &p) {
+    bool trial=app.menu==HouseIdeas;
+    Plan &plan=trial ? proposedHome : app.plan;
+    if (plan.plot==p) return true;
+    if (!samePlotGeometry(plan.plot,p)) {
+        Plan next=plan;
+        if (!changePlot(next,p)) {
+            notify("That gap leaves too little space. Try a smaller one.",true);
+            return false;
+        }
+        if (plan.mode==FitToLand) {
+            Plan fitted;
+            if (!tryLayout(next,plan.requirements,fitted)) {
+                notify("The rooms do not fit. Try a smaller gap.",true);
+                return false;
+            }
+            remember(currentHistory(),plan);
+            plan=fitted;
+        } else {
+            remember(currentHistory(),plan);
+            updateConnections(next);
+            plan=next;
+        }
+        int &level=trial ? app.ideaLevel : app.level;
+        if (level>=plan.floors) level=plan.floors-1;
+        if (trial) {prepareLayouts();checkTrial();}
+    } else {
+        remember(currentHistory(),plan);
+        plan.plot=p;
+        if (trial)
+            for (Plan &choice:layouts) if (choice.floors) choice.plot=p;
+    }
+    if (!trial) {app.kept=false;autosave();}
+    return true;
+}
+
+static bool setSiteValue(Field field,double value) {
+    Plot p=walkPlan().plot;
+    Boundary &b=p.surroundings[app.siteSide];
+    if ((field==RoadWidth || field==NeighbourHeight) && value<1) {
+        notify("Enter at least 1 ft (304.8 mm).",true);
+        return false;
+    }
+    if (field==SiteSetback) setSiteGap(p,app.siteSide,value);
+    else if (field==RoadWidth) b.roadWidth=value;
+    else if (field==NeighbourHeight) b.houseHeight=value;
+    else if (field==NeighbourGap) b.houseGap=value;
+    else if (field==PlotMinimum) b.plotMinimum=value;
+    else if (field==RoadMinimum) b.roadMinimum=value;
+    else if (field==HouseMinimum) b.houseMinimum=value;
+    else {
+        if (field==TrueNorth && value<=360) p.sun.north=value==360 ? 0 : value;
+        else if (field==Latitude && value<=90) p.sun.latitude=copysign(value,p.sun.latitude);
+        else if (field==StudyDay && value==floor(value) && value>=1 && value<=monthLength(p.sun.day))
+            p.sun.day+=((int)value-studyDayOfMonth(p.sun.day));
+        else if (field==SolarTime && value==floor(value) && value<2400 && (int)value%100<60)
+            p.sun.minutes=(int)value/100*60+(int)value%100;
+        else {
+            notify(field==TrueNorth ? "North can be 0 to 360 degrees." : field==Latitude ? "Enter 0 to 90 degrees." :
+                   field==StudyDay ? "Enter a day in the selected month." : "Enter solar time as 0930 or 1430.",true);
+            return false;
+        }
+        app.light=Daylight;
+    }
+    return updateSite(p);
+}
+
 static void editSite(Action action, int value) {
     bool trial=app.menu==HouseIdeas;
     Plan &plan=trial ? proposedHome : app.plan;
@@ -1558,11 +1646,69 @@ static void editSite(Action action, int value) {
     if (action==EditRoads) {
         app.sitePanel=!app.sitePanel;
         app.siteSide=p.mainRoad;
+        app.siteTab=SidesTab;
         return;
     }
     if (action==SelectBoundary) {
+        if (!app.sitePanel || app.siteTab>=SunTab) app.siteTab=SidesTab;
         app.sitePanel=true;
         app.siteSide=(Side)value;
+        return;
+    }
+    if (action==SelectSiteTab) {
+        if (!app.sitePanel) app.siteSide=p.mainRoad;
+        app.sitePanel=true;
+        app.siteTab=(SiteTab)value;
+        if (app.siteTab>=SunTab) app.light=Daylight;
+        return;
+    }
+    if (action==ChooseSunView) {
+        app.model=value>=0;
+        if (app.model) setModelView((ModelView)value);
+        else releaseModel();
+        return;
+    }
+    if (action==AdjustSite) {
+        Field field=(Field)abs(value);
+        double step=value>0 ? 1 : -1;
+        if (field==StudyDay || field==SolarTime || field==TrueNorth) {
+            Plot next=p;
+            if (field==StudyDay) next.sun.day=studyMonth(p.sun.day,(int)step);
+            if (field==SolarTime) next.sun.minutes=(p.sun.minutes+(int)step*15+1440)%1440;
+            if (field==TrueNorth) next.sun.north=fmod(p.sun.north+step*15+360,360);
+            app.light=Daylight;
+            updateSite(next);
+        } else if (field==Latitude) setSiteValue(field,limit(fabs(p.sun.latitude)+step,0,90));
+        else {
+            double amount=field==RoadWidth || field==NeighbourHeight ? (plan.metric ? .5 : 2.) : (plan.metric ? .1 : .5);
+            double minimum=field==RoadWidth || field==NeighbourHeight ? 1. : 0.;
+            setSiteValue(field,limit((fieldValue(field)+amount*step)/unit(plan),minimum,10000));
+        }
+        return;
+    }
+    if (action==SetHouseFloors || action==ToggleOpposite || action==JoinNeighbour || action==ApplyMinimum || action==SetSolarTime ||
+        action==SetStudyDay || action==SetNorth || action==SetHemisphere) {
+        Plot next=p;
+        Side side=app.siteSide;
+        Boundary &b=next.surroundings[side];
+        if (action==SetHouseFloors) b.houseHeight=value*storeyHeight;
+        else if (action==ToggleOpposite) b.oppositeHouse=!b.oppositeHouse;
+        else if (action==ApplyMinimum) setSiteGap(next,side,requiredSetback(p,side));
+        else if (action==JoinNeighbour) {
+            b.houseGap=value ? 0 : 3;
+            if (value && requiredSetback(next,side)>epsilon) {
+                notify("Your minimum gap prevents a shared wall. Check Spacing.",true);
+                return;
+            }
+            if (value) setSiteGap(next,side,0);
+        } else {
+            if (action==SetSolarTime) next.sun.minutes=value;
+            if (action==SetStudyDay) next.sun.day=value;
+            if (action==SetNorth) next.sun.north=value;
+            if (action==SetHemisphere) next.sun.latitude=copysign(next.sun.latitude,value ? -1. : 1.);
+            app.light=Daylight;
+        }
+        updateSite(next);
         return;
     }
     Plan before=plan;
@@ -2233,8 +2379,9 @@ void execute(Action action, int value) {
     app.messageUntil = 0;
     if (app.field && !finishField()) return;
     if (action==DoorPosition || action==DoorWidth || action==DoorForm) {adjustDoor(action,value);return;}
-    if (action>=EditRoads && action<=FaceStreet) {editSite(action,value);return;}
-    if (action!=Undo && action!=Redo && action!=ShowModel && action!=ShowPlan && action!=ShowExterior &&
+    if (action==EditField && value>=SiteSetback && app.sitePanel) {edit((Field)value);return;}
+    if (action>=EditRoads && action<=ChooseSunView) {editSite(action,value);return;}
+    if (action!=Undo && action!=Redo && action!=ShowModel && action!=ShowPlan && action!=ShowExterior && action!=ShowStreet &&
         action!=ToggleLevels && action!=TurnModel && action!=ZoomOut && action!=ZoomIn && action!=Fit &&
         action!=ChangeFloor && action!=PreviewFloor && action!=EnterWalk) app.sitePanel=false;
     if (action==EnterWalk) {

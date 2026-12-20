@@ -312,7 +312,7 @@ bool arrangeFloor(Plan &plan, int floor, int alternative) {
     return arrange(plan,floor,alternative,-1);
 }
 
-Rect stairPosition(Plot plot, Rect stairs, int position) {
+Rect stairPosition(const Plot &plot, Rect stairs, int position) {
     Rect site=layout(plot);
     return {site.x+(site.w-stairs.w)*(position%3)*.5,site.y+(site.h-stairs.h)*(position/3)*.5,
             stairs.w,stairs.h};

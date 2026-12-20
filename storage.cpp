@@ -20,7 +20,7 @@ bool savePlan(const char *file, const Plan &plan) {
 
 bool writePlan(FILE *out, const Plan &plan) {
     const Plot &p = plan.plot;
-    fprintf(out,"HousePlanner 17\n%s\n",plan.name);
+    fprintf(out,"HousePlanner 18\n%s\n",plan.name);
     fprintf(out,"%.17g %.17g %.17g %.17g %.17g %.17g %d %.17g %.17g %d\n",
         p.area,p.width,p.front,p.back,p.left,p.right,(int)p.shape,p.cutWidth,p.cutDepth,p.corner);
     fprintf(out,"%d %d %d %d %d\n",plan.metric,plan.floors,plan.nextId,plan.spaces.count,plan.links.count);
@@ -29,6 +29,10 @@ bool writePlan(FILE *out, const Plan &plan) {
     const Appearance &style=plan.appearance;
     fprintf(out,"%d %d %d %d %d\n",style.finish,style.roof,o.floorCount,style.cladding,style.cover);
     fprintf(out,"%d %d %d %d %d\n",p.sides[0],p.sides[1],p.sides[2],p.sides[3],p.mainRoad);
+    fprintf(out,"%.17g %.17g %d %d\n",p.sun.north,p.sun.latitude,p.sun.day,p.sun.minutes);
+    for (const Boundary &b:p.surroundings)
+        fprintf(out,"%.17g %.17g %.17g %.17g %.17g %.17g %d\n",b.roadWidth,b.houseGap,b.houseHeight,
+                b.plotMinimum,b.roadMinimum,b.houseMinimum,b.oppositeHouse);
     for (int i=0;i<plan.spaces.count;++i) {
         const Space &s = plan.spaces[i];
         Rect r = s.bounds;
@@ -73,7 +77,7 @@ bool writePlan(FILE *out, const Plan &plan) {
 bool readPlan(FILE *in, Plan &plan) {
     plan={};
     int version;
-    if (fscanf(in," HousePlanner %d\n",&version)!=1 || version<1 || version>17) return false;
+    if (fscanf(in," HousePlanner %d\n",&version)!=1 || version<1 || version>18) return false;
     if (!fgets(plan.name,sizeof(plan.name),in)) return false;
     plan.name[strcspn(plan.name,"\r\n")]=0;
     Plot p = {};
@@ -125,6 +129,22 @@ bool readPlan(FILE *in, Plan &plan) {
             int side;
             if (fscanf(in,"%d",&side)!=1 || side<0 || side>3) return false;
             plan.plot.mainRoad=(Side)side;
+        }
+        if (version>=18) {
+            SunStudy &sun=plan.plot.sun;
+            if (fscanf(in,"%lf %lf %d %d",&sun.north,&sun.latitude,&sun.day,&sun.minutes)!=4 ||
+                !(sun.north>=0 && sun.north<360 && sun.latitude>=-90 && sun.latitude<=90) ||
+                sun.day<1 || sun.day>365 || sun.minutes<0 || sun.minutes>=1440) return false;
+            for (Boundary &b:plan.plot.surroundings) {
+                int opposite;
+                if (fscanf(in,"%lf %lf %lf %lf %lf %lf %d",&b.roadWidth,&b.houseGap,&b.houseHeight,
+                           &b.plotMinimum,&b.roadMinimum,&b.houseMinimum,&opposite)!=7 ||
+                    !(b.roadWidth>=1 && b.roadWidth<=10000 && b.houseHeight>=1 && b.houseHeight<=10000 &&
+                      b.houseGap>=0 && b.houseGap<=10000 && b.plotMinimum>=0 && b.plotMinimum<=10000 &&
+                      b.roadMinimum>=0 && b.roadMinimum<=10000 && b.houseMinimum>=0 && b.houseMinimum<=10000) ||
+                    opposite<0 || opposite>1) return false;
+                b.oppositeHouse=opposite;
+            }
         }
     }
     for (int i=0;i<count;++i) {

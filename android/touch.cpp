@@ -174,42 +174,6 @@ static void marginTools(Rect r) {
     }
 }
 
-static void streetTools(Rect r) {
-    Plot plot=design().plot;
-    Side side=app.siteSide;
-    const char *names[]={"Front","Back","Left","Right"};
-    const Side order[]={FrontSide,BackSide,LeftSide,RightSide};
-    toolName(r,"Roads & surroundings",true);
-    double y=r.y+37;
-    for (int i=0;i<4;++i) {
-        Rect choice=cell({r.x,y,r.w,51},i,4);
-        Side s=order[i];
-        bool road=plot.sides[s]==Road;
-        fill(choice,road ? pine : canvas,5);
-        icon(road ? RoadIcon : AddIcon,midX(choice),y+15,road ? paper : pine,18);
-        label(names[i],midX(choice),y+37,13,road ? paper : ink,true,.5);
-        target(choice,ToggleRoad,s);
-    }
-    y+=70;
-    const char *labels[]={"Back","Right","Front","Left"};
-    char title[88];
-    snprintf(title,sizeof(title),"Edit %s side",labels[side]);
-    label(title,r.x,y,13,muted,true);
-    tile({right(r)-120,y-15,120,34},SelectBoundary,(side+1)%4,"Next side",false,RotateIcon);
-    y+=26;
-    const char *types[]={"Open","Road","Trees","House"};
-    for (int i=0;i<4;++i) tile(cell({r.x,y,r.w,39},i,4),SetSurrounding,i,types[i],plot.sides[side]==i);
-    y+=46;
-    bool main=plot.sides[side]==Road && plot.mainRoad==side;
-    Opening entry={};
-    bool paths=frontEntry(design(),entry) && entry.side==plot.mainRoad && streetAccess(design());
-    bool fit=design().mode==FitToLand && plot.sides[plot.mainRoad]==Road && !paths;
-    bool move=plot.sides[side]!=Road && plot.sides[plot.mainRoad]==Road;
-    tile({r.x,y,r.w-(fit ? 118 : 0),40},move ? ShiftRoad : SetMainRoad,side,
-         main ? "Main road" : move ? "Move main road here" : "Use as main road",main,main ? CheckIcon : RoadIcon);
-    if (fit) tile({right(r)-112,y,112,40},FaceStreet,0,"Refit to road",false,NoIcon,true);
-}
-
 static void ideaTools(Rect r) {
     if (!app.ideaValid) {
         toolName(r,"Try a layout that fits");
@@ -533,7 +497,7 @@ static void keypad(Rect r) {
     const char *names[]={"","Total land area","Land width","Land depth","Front setback","Back setback","Left setback","Right setback",
                          "Corner width","Corner depth","Room width","Room depth","Room name","Plan name","Room area","Item width","Item depth"};
     double x=inner.x,y=inner.y,w=inner.w;
-    const char *name=names[app.field];
+    const char *name=app.field>=SiteSetback ? siteFieldName(app.field) : names[app.field];
     if (app.insideSizes) {
         if (app.field==SpaceWidth) name="Inside width";
         if (app.field==SpaceDepth) name="Inside depth";
@@ -554,7 +518,11 @@ static void keypad(Rect r) {
         }
         if (strspn(app.input,"0123456789. ")==strlen(app.input))
             label(lengthUnit(),x+w-11,y+62,14,muted,true,1);
-    } else if (!letters) label(app.field==Area || app.field==Size ? areaUnit() : "%",x+w-11,y+62,14,muted,true,1);
+    } else if (!letters) {
+        const char *suffix=app.field==Area || app.field==Size ? areaUnit() : app.field==StudyDay ? "" :
+                           app.field==SolarTime ? "HHMM" : app.field>=TrueNorth ? "°" : "%";
+        label(suffix,x+w-11,y+62,14,muted,true,1);
+    }
     y+=97;
     double h=(bottom(inner)-y+5)/5;
     const char *keynames[]={"QWERTYUIOP","ASDFGHJKL","ZXCVBNM","1234567890"};
@@ -735,7 +703,7 @@ static void drawPhoneWorkspace(double width,double height) {
     bool landscape=width>=615 && width>height;
     double side=landscape ? fmin(336,width*.43) : 0;
     double panelHeight=landscape ? height-55 : fmin(281,fmax(258,height*.333));
-    if (!landscape && page!=LandPage) panelHeight=fmin(255,panelHeight);
+    if (!landscape && page!=LandPage) panelHeight=page==StreetsPage ? 284 : fmin(255,panelHeight);
     double footer=page==FilesPage || page==ConfirmPage || page==InspectPage ? 0 : 55;
     Rect r={0,landscape ? 0 : height-panelHeight-footer,landscape ? side : width,landscape ? height-footer : panelHeight};
     phone.panel=r;
@@ -752,7 +720,11 @@ static void drawPhoneWorkspace(double width,double height) {
             bool street=app.modelView==StreetView;
             tile({right(view)-127,view.y+7,119,41},ShowStreet,0,street ? "Orbit view" : "Street view",false,street ? CubeIcon : RoadIcon);
         }
-        if (design().spaces.count) {
+        if (page==StreetsPage) {
+            double w=exteriorView(app.modelView) ? fmin(119,view.w-238) : 119;
+            double x=right(view)-(exteriorView(app.modelView) ? 133 : 8)-w;
+            tile({x,view.y+7,w,41},ShowExterior,0,exteriorView(app.modelView) ? "Floor" : "Outside",false,w>=101 ? HomeIcon : NoIcon);
+        } else if (design().spaces.count) {
             bool outside=exteriorView(app.modelView);
             double w=outside ? fmin(119,view.w-238) : 119;
             tile({right(view)-(outside ? 133 : 8)-w,view.y+7,w,41},BrowseFloors,ChooseInterior,"Interiors",false,w>=101 ? SpacesIcon : NoIcon);
@@ -780,7 +752,7 @@ static void drawPhoneWorkspace(double width,double height) {
     switch (page) {
         case LandPage: landTools(panel);break;
         case MarginsPage: marginTools(panel);break;
-        case StreetsPage: streetTools(panel);break;
+        case StreetsPage: drawSiteTools(panel,design());break;
         case IdeasPage: ideaTools(panel);break;
         case RoomsPage: roomsTools(panel);break;
         case AddPage: case ChangePage: case SplitPage: roomChoices(panel,page);break;
@@ -882,7 +854,7 @@ static void tap(Target control) {
     }
     if (action==TouchView) {
         phone.page=AutomaticPage;
-        if (app.menu!=HouseIdeas && app.step!=Rooms) execute(SpacesTab);
+        if (!app.sitePanel && app.menu!=HouseIdeas && app.step!=Rooms) execute(SpacesTab);
         if (!value && app.model) execute(ShowPlan);
         if (value && !app.model) execute(ShowModel);
         else if (value && app.modelView!=FloorCutaway) execute(app.menu==HouseIdeas ? PreviewFloor : ChangeFloor,level());

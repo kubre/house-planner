@@ -137,15 +137,24 @@ static void placeShower(const Space &room,RoomWall *walls,const Fittings &set) {
     }
 }
 
+bool adjoiningWall(const Plot &plot,const Space &room,int side) {
+    if (plot.sides[side]!=Neighbour || plot.surroundings[side].houseGap>epsilon ||
+        plot.surroundings[side].houseHeight<=room.floor*storeyHeight+epsilon) return false;
+    Rect r=room.bounds;
+    return side==BackSide ? r.y<epsilon : side==RightSide ? right(r)>plot.width-epsilon :
+           side==FrontSide ? bottom(r)>depth(plot)-epsilon : r.x<epsilon;
+}
+
 void roomWalls(const Plan &plan,const Space &room,const Opening *entry,RoomWall *walls,bool insideDoors) {
     Rect r=room.bounds;
     for (int side=0;side<4;++side) {
         RoomWall &wall=walls[side];
         wall.doors.count=wall.exposed.count=0;
         wall.shared=false;
+        wall.adjoining=adjoiningWall(plan.plot,room,side);
         wall.shower=0;
         wall.window={};
-        wall.exposed.append()={0,side%2 ? r.h : r.w};
+        if (!wall.adjoining) wall.exposed.append()={0,side%2 ? r.h : r.w};
     }
     if (entry) addDoor(walls[entry->side],localPoint(r,entry->center,entry->side).x,entry->width,entry->type);
     bool railing=deck(room.kind);

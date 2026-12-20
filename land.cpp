@@ -1,6 +1,6 @@
 #include "planner.h"
 
-Point gapPosition(Plot p, Field field) {
+Point gapPosition(const Plot &p, Field field) {
     bool margins=app.step==Margins || app.menu==HouseIdeas;
     Rect r=margins ? envelope(p) : Rect{0,0,p.width,depth(p)};
     Point c=cutPoint(p,margins);
@@ -24,7 +24,7 @@ Point gapPosition(Plot p, Field field) {
     return {x,y};
 }
 
-Field plotSide(Plot plot, int edge) {
+Field plotSide(const Plot &plot, int edge) {
     if (plot.shape!=Corner) {
         const Field sides[]={Back,Right,Front,Left};
         return sides[edge];
@@ -41,7 +41,7 @@ static double edgeDistance(Point mouse, Point a, Point b) {
     return hypot(mouse.x-a.x-t*dx,mouse.y-a.y-t*dy);
 }
 
-Field marginAt(Plot plot, Point mouse) {
+Field marginAt(const Plot &plot, Point mouse) {
     Point p=world(mouse,app.view);
     if (onPlot(plot,p,true)) return NoField;
     bool inside=onPlot(plot,p,false);
@@ -61,7 +61,7 @@ Field marginAt(Plot plot, Point mouse) {
 
 int landHandle(Point mouse) {
     if (app.anchored) return 0;
-    Plot plot=app.plan.plot;
+    const Plot &plot=app.plan.plot;
     if (app.step==Land && plot.shape!=Rectangle) {
         Point cut=screen(cutPoint(plot,false));
         if (hypot(cut.x-mouse.x,cut.y-mouse.y)<22) return CutWidth;
@@ -109,7 +109,7 @@ static void handle(Point p, int side, bool hover) {
     cairo_restore(pen);
 }
 
-void drawGapHandles(Plot plot) {
+void drawGapHandles(const Plot &plot) {
     for (int side=Front;side<=Right;++side) {
         Point center=screen(gapPosition(plot,(Field)side));
         Rect r={center.x-18,center.y-18,36,36};
@@ -150,7 +150,7 @@ static void leaves(Rect r) {
 }
 
 void drawLand(Rect bounds) {
-    Plot plot=app.plan.plot;
+    const Plot &plot=app.plan.plot;
     bool margins=app.step==Margins;
     bool sample=showGroundChoices() && app.sampleGround>=0 && app.sampleFits;
     bool occupied=false;
@@ -191,6 +191,7 @@ void drawLand(Rect bounds) {
         else if (occupied) drawFloorContents(app.plan,app.level,true);
         if (margins) {dash(8,5);poly(inside,count,pine,2.5);dash();}
     }
+    if (!occupied && !sample) drawSunOnPlan(app.plan,app.level);
     Rect center=screenRect(layout(plot));
     double x=midX(center),y=midY(center);
     char n[44],value[70];
@@ -205,7 +206,7 @@ void drawLand(Rect bounds) {
         if (!margins) icon(LockIcon,x-offset-5,captionY,pine,17);
         label(caption,x+(margins ? 0 : 8),captionY,14,pine,true,.5,available);
         label(value,x,y+size*.1,size,ink,true,.5,available);
-        if (center.h>=134 && center.w>=174 && !app.hand && app.drag==NoDrag && !app.activeEdge) {
+        if (center.h>=134 && center.w>=174 && !app.hand && app.drag==NoDrag && !app.activeEdge && !app.sitePanel) {
             Rect add={x-68,y+size*.63+9,136,36};
             bool over=contains(add,app.mouse);
             fill(add,over ? pine : paper,3,.97);
@@ -214,6 +215,7 @@ void drawLand(Rect bounds) {
             label("Add a space",x+8,midY(add),13.5,over ? paper : pine,true,.5);
         }
     }
+    if (app.sitePanel) {drawSurroundings(bounds,plot,true);return;}
     int hot=landHandle(app.mouse);
     for (int i=Front;i<=Right;++i) {
         Point position=screen(gapPosition(plot,(Field)i));

@@ -52,7 +52,7 @@ static void setback(double x, double y, double value, Field field, double scale)
 }
 
 static void drawPlot(Rect bounds, const Plan &plan, int level) {
-    Plot p=plan.plot;
+    const Plot &p=plan.plot;
     double scale=app.view.scale;
     Point plot[6],inner[6];
     int count=outline(p,false,plot);
@@ -114,7 +114,7 @@ static void drawPlot(Rect bounds, const Plan &plan, int level) {
     drawSurroundings(bounds,p,false);
 }
 
-static void setbackLabels(Rect bounds, Plot p) {
+static void setbackLabels(Rect bounds, const Plot &p) {
     double scale=app.view.scale;
     bool cut=p.shape==Corner;
     double cutX=cut ? bounds.w*p.cutWidth*(p.corner&1 ? .5 : -.5) : 0;
@@ -412,6 +412,7 @@ void drawFloorContents(const Plan &plan, int level, bool preview) {
         cairo_restore(pen);
     }
     if (app.ruler.active) return;
+    drawSunOnPlan(plan,level);
     for (int i=0;i<visible.count;++i) {
         const Space &s=plan.spaces[visible[i]];
         Rect r=screenRect(s.bounds);
@@ -604,6 +605,7 @@ void drawPlan() {
     Rect bounds=screenRect({0,0,plan.plot.width,depth(plan.plot)});
     if (!showRooms) {
         drawLand(bounds);
+        drawCompass(r,plan.plot);
         cairo_restore(pen);
         return;
     }
@@ -623,10 +625,7 @@ void drawPlan() {
     } else if (!preview || app.ideaValid) drawFloorContents(plan,level,preview);
     setbackLabels(bounds,plan.plot);
     if (app.wall.first && !app.exporting && (app.drag==NoDrag || app.drag==MoveDoor) && (!app.menu || preview)) doorHandle(plan);
-    if (preview && app.trialLand && app.ideaValid && !app.exporting) drawGapHandles(plan.plot);
-    if (!app.touch || app.exporting) {
-        label("N",right(r)-34,r.y+(app.exporting ? 148 : 74),11,muted,true,.5);
-        icon(NorthIcon,right(r)-34,r.y+(app.exporting ? 171 : 95),muted,23);
-    }
+    if (preview && app.trialLand && app.ideaValid && !app.exporting && !app.sitePanel) drawGapHandles(plan.plot);
+    drawCompass(r,plan.plot);
     cairo_restore(pen);
 }

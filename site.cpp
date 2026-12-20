@@ -1,9 +1,51 @@
 #include "planner.h"
+#include "fittings.h"
 
 static const char *sideNames[]={"Back","Right","Front","Left"};
 static const char *settings[]={"Open","Road","Trees","House"};
 
-Side nearestSide(Plot p, Point point) {
+void drawCompass(Rect view,const Plot &p) {
+    if (app.ruler.active || app.room.id || app.walk.active || (!app.exporting && app.menu && app.menu!=HouseIdeas)) return;
+    bool study=app.sitePanel && app.siteTab>=SunTab && !app.exporting;
+    bool small=app.touch && !app.exporting;
+    if (small && !study) return;
+    double radius=small ? 12 : 20;
+    Point center={right(view)-(small ? 23 : 36),view.y+(app.exporting ? 171 : small ? 25 : 89)};
+    double angle=p.sun.north*pi/180;
+    Color tint=study ? pine : muted;
+    if (study) {
+        circle(center.x,center.y,radius+8,paper,.94);
+        ring(center.x,center.y,radius+8,edge,1);
+    }
+    label("N",center.x+sin(angle)*radius,center.y-cos(angle)*radius,small ? 9 : 11,tint,true,.5);
+    cairo_save(pen);
+    cairo_translate(pen,center.x,center.y);
+    cairo_rotate(pen,angle);
+    icon(NorthIcon,0,0,tint,small ? 14 : 24);
+    cairo_restore(pen);
+    if (!app.exporting && !app.hand && !app.confirmation && app.drag==NoDrag)
+        target({center.x-23,center.y-23,46,46},SelectSiteTab,small ? DirectionTab : SunTab,"Set north and study direct sunlight");
+    if (!study) return;
+    SunPosition sun=sunPosition(p.sun);
+    if (sun.elevation>0) {
+        double x=center.x+sun.towards.x*(radius+7),y=center.y+sun.towards.y*(radius+7);
+        circle(x,y,4.6,0xfdb537);
+        ring(x,y,4.6,0x9c5e0e,1);
+    }
+    if (small && view.h<180) return;
+    double width=small ? 122 : 152;
+    Rect key={view.x+9,view.y+(small ? 6 : 51),width,small ? 22. : 27.};
+    fill(key,paper,4,.96);
+    border(key,edge,1,4);
+    if (sun.elevation>0) {
+        circle(key.x+12,midY(key),4.5,0xffb637);
+        label("Direct sun",key.x+21,midY(key),small ? 10.5 : 12,ink,true);
+        circle(right(key)-(small ? 40 : 51),midY(key),4.5,0x536c80);
+        label("Shade",right(key)-6,midY(key),small ? 10.5 : 12,ink,true,1);
+    } else label("Sun below horizon",midX(key),midY(key),small ? 10.5 : 12,ink,true,.5);
+}
+
+Side nearestSide(const Plot &p, Point point) {
     double x=point.x/p.width-.5,y=point.y/depth(p)-.5;
     return fabs(x)>fabs(y) ? (x>0 ? RightSide : LeftSide) : (y>0 ? FrontSide : BackSide);
 }
@@ -23,12 +65,12 @@ void drawSurroundings(Rect bounds, Plot p, bool land) {
     for (int i=0;i<4;++i) {
         Side side=(Side)i;
         Surrounding kind=p.sides[i];
-        if (kind==OpenLand && !drag && !(interactive && app.sitePanel)) continue;
+        if (kind==OpenLand && !drag && !(interactive && app.sitePanel && app.siteTab<SunTab)) continue;
         bool vertical=i%2;
         Rect bar=strip(bounds,side,land ? (vertical ? (app.touch ? 39 : 62) : 44) : (vertical ? 32 : 28),land ? 30 : 27);
         if (!overlaps(bar,app.view.canvas)) continue;
         bool over=interactive && !drag && contains(bar,app.mouse);
-        bool selected=(drag && side==to) || (app.sitePanel && side==app.siteSide);
+        bool selected=(drag && side==to) || (app.sitePanel && app.siteTab<SunTab && side==app.siteSide);
         bool primary=kind==Road && side==p.mainRoad;
         Color base=kind==Trees ? 0xd6e6d1 : kind==Neighbour ? 0xe7e1d9 : primary ? 0xd3e0e4 : 0xdfe5e9;
         Color textColor=primary ? 0x345865 : 0x586d78;
@@ -48,14 +90,21 @@ void drawSurroundings(Rect bounds, Plot p, bool land) {
             for (double x=-width*.5+15;x<width*.5-10;x+=35) icon(HomeIcon,x,0,0xb8afa4,16);
         }
         char content[90],dimension[44]={};
-        if (side==LeftSide || side==BackSide) {
+        if (kind==Road || kind==Neighbour) {
+            const Boundary &b=p.surroundings[side];
             char amount[25];
-            number(amount,sizeof(amount),(vertical ? depth(p) : p.width)*unit(app.plan),2);
+            number(amount,sizeof(amount),(kind==Road ? b.roadWidth : b.houseHeight)*unit(app.plan),2);
+            snprintf(dimension,sizeof(dimension),"  ·  %s %s %s",amount,lengthUnit(),kind==Road ? "wide" : "high");
+        } else if (side==LeftSide || side==BackSide) {
+            char amount[25];
+            number(amount,sizeof(amount),siteEdge(p,side).length*unit(app.plan),2);
             snprintf(dimension,sizeof(dimension),"   /   %s %s",amount,lengthUnit());
         }
-        const char *name=kind==Road && primary ? "Main road" : settings[kind];
+        const char *name=kind==Road && primary ? "Main road" :
+                         kind==Neighbour && neighbourDistance(p,side)<epsilon ? "At plot line" : settings[kind];
         if (width>207) snprintf(content,sizeof(content),"%s   ·   %s%s",sideNames[i],name,dimension);
-        else snprintf(content,sizeof(content),"%s%s",settings[kind],dimension);
+        else if (width>142) snprintf(content,sizeof(content),"%s%s",settings[kind],dimension);
+        else snprintf(content,sizeof(content),"%s",name);
         double title=fmin(width,textWidth(content,12,true)+24);
         fill({-title*.5,-height*.5,title,height},base,2);
         label(content,0,0,12,textColor,true,.5,fmax(1,title-10));
@@ -64,99 +113,455 @@ void drawSurroundings(Rect bounds, Plot p, bool land) {
     }
 }
 
-void drawSitePanel(Rect panel, const Plan &plan) {
-    fill(panel,paper);
-    line(right(panel)-.5,panel.y,right(panel)-.5,bottom(panel),edge);
-    double x=panel.x+15,y=panel.y+26,w=panel.w-30;
-    label("Roads & surroundings",x,y,17,ink,true,0,w-36);
-    button({x+w-30,y-15,30,30},EditRoads,0,CloseIcon,nullptr);
-    Plot p=plan.plot;
-    int roads=0;
-    for (Surrounding kind:p.sides) roads+=kind==Road;
-    char text[80];
-    if (roads) snprintf(text,sizeof(text),"%d road%s   ·   Main road at %s",roads,roads>1 ? "s" : "",sideNames[p.mainRoad]);
-    else snprintf(text,sizeof(text),"Choose a road to reach the house.");
-    label(text,x,y+29,13,roads ? muted : warning,false,0,w);
-    bool compact=panel.h<690;
-    y+=compact ? 52 : 64;
-    Rect site={x+45,y+39,w-90,compact ? 87. : 120.};
-    fill(site,0xe9f1e2,2);
-    border(site,0x8ca596,1,2);
-    double scale=fmin((site.w-14)/p.width,(site.h-10)/depth(p));
-    Point center={midX(site),midY(site)};
-    Point origin={center.x-p.width*scale*.5,center.y-depth(p)*scale*.5};
-    Point points[6];
-    int n=outline(p,false,points);
-    for (int i=0;i<n;++i) points[i]={points[i].x*scale+origin.x,points[i].y*scale+origin.y};
-    poly(points,n,paper);
-    poly(points,n,0x728b7c,1.3);
-    for (int i=0;i<plan.spaces.count;++i) {
-        const Space &s=plan.spaces[i];
-        if (s.floor) continue;
-        Rect r=s.bounds;
-        Rect room={origin.x+r.x*scale,origin.y+r.y*scale,r.w*scale,r.h*scale};
-        fill(room,types[s.kind].fill);
-        border(room,0x495d5e,1);
+const char *siteFieldName(Field field) {
+    switch (field) {
+        case SiteSetback: return "My setback";
+        case RoadWidth: return "Road width";
+        case NeighbourHeight: return "House height";
+        case NeighbourGap: return "Their setback";
+        case PlotMinimum: return "From plot line";
+        case RoadMinimum: return "From road centre";
+        case HouseMinimum: return "Wall to wall";
+        case TrueNorth: return "North on plan";
+        case Latitude: return "Latitude";
+        case StudyDay: return "Day of month";
+        case SolarTime: return "Solar time";
+        default: return "";
     }
-    if (!plan.spaces.count) icon(HomeIcon,center.x,center.y,pine,28);
+}
+
+static Rect slot(Rect row,int index,int count) {
+    double w=(row.w+5)/count;
+    return {row.x+index*w,row.y,w-5,row.h};
+}
+
+static void distanceLabel(char *out,int size,double feet) {
+    char amount[32];
+    number(amount,sizeof(amount),feet*unit(walkPlan()),3);
+    snprintf(out,size,"%s %s",amount,lengthUnit());
+}
+
+static void quantity(Rect row,Field field,double value,const char *title=nullptr) {
+    char text[56],numberText[32];
+    if (lengthField(field)) distanceLabel(text,sizeof(text),value);
+    else if (field==StudyDay) studyDate(text,sizeof(text),(int)value);
+    else if (field==SolarTime) snprintf(text,sizeof(text),"%02d:%02d",(int)value/60,(int)value%60);
+    else {
+        number(numberText,sizeof(numberText),fabs(value),3);
+        snprintf(text,sizeof(text),"%s°%s",numberText,field==Latitude ? signbit(value) ? " S" : " N" : "");
+    }
+    double size=app.touch ? 39 : 30;
+    double w=fmin(row.w*.64,app.touch ? 186 : 156);
+    double x=right(row)-w;
+    const char *name=title ? title : siteFieldName(field);
+    label(name,row.x,midY(row),13,ink,false,0,x-row.x-5);
+    button({x,row.y,size,row.h},AdjustSite,-field,MinusIcon,nullptr,false,false,true);
+    Rect input={x+size+3,row.y,w-size*2-6,row.h};
+    if (app.field==field) itemLengthField(input,field,0);
+    else button(input,EditField,field,NoIcon,text,true,false,true,"Click to enter a value");
+    button({right(row)-size,row.y,size,row.h},AdjustSite,field,AddIcon,nullptr,false,false,true);
+}
+
+static constexpr Side order[]={FrontSide,BackSide,LeftSide,RightSide};
+
+static void sideSelector(Rect row) {
     for (int i=0;i<4;++i) {
-        Side side=(Side)i;
-        Rect r=strip(site,side,i%2 ? 24 : 21,i%2 ? 39 : 34);
-        bool street=p.sides[i]==Road;
-        fill(r,street ? pine : contains(r,app.mouse) ? mint : canvas,3);
-        if (side==app.siteSide) border(inset(r,-2),pine,1.3,4);
-        cairo_save(pen);
-        cairo_translate(pen,midX(r),midY(r));
-        if (i%2) cairo_rotate(pen,-pi/2);
-        Color c=street ? paper : ink;
-        icon(street ? RoadIcon : AddIcon,-23,0,c,16);
-        label(sideNames[i],7,0,13,c,true,.5);
-        cairo_restore(pen);
-        target(r,ToggleRoad,i);
+        Side side=order[i];
+        button(slot(row,i,4),SelectBoundary,side,NoIcon,sideNames[side],side==app.siteSide,false,true);
     }
-    y=bottom(site)+(compact ? 60 : 66);
-    label("Tap an edge above to toggle a road.",x,y,12.5,muted,false,0,w);
-    y+=compact ? 23 : 32;
-    line(x,y,x+w,y,edge);
-    y+=21;
-    label("EDIT A SIDE",x,y,11.5,muted,true);
-    y+=15;
-    double col=(w+4)*.25;
-    const Side sides[]={FrontSide,BackSide,LeftSide,RightSide};
+}
+
+static void roadSwitches(Rect row,const Plot &plot,bool compact) {
+    if (compact) {
+        label("Roads",row.x,midY(row),12.5,muted,true);
+        row.x+=48;
+        row.w-=48;
+    }
     for (int i=0;i<4;++i) {
-        Side side=sides[i];
-        button({x+i*col,y,col-4,34},SelectBoundary,side,NoIcon,sideNames[side],app.siteSide==side,false,true);
+        Side side=order[i];
+        Rect cell=slot(row,i,4);
+        bool active=plot.sides[side]==Road;
+        fill(cell,active ? pine : canvas,3);
+        if (!active) border(inset(cell,.5),edge,1,3);
+        if (!compact) icon(active ? RoadIcon : AddIcon,midX(cell),midY(cell)-9,active ? paper : muted,17);
+        label(sideNames[side],midX(cell),midY(cell)+(compact ? 0 : 10),12.5,active ? paper : ink,true,.5,cell.w-5);
+        target(cell,ToggleRoad,side,active ? "Remove this road" : "Add a road on this side");
     }
-    y+=compact ? 42 : 48;
-    Surrounding setting=p.sides[app.siteSide];
-    const Icon symbols[]={MarginIcon,RoadIcon,LandIcon,HomeIcon};
+}
+
+static void typeSelector(Rect row,const Plot &p) {
     for (int i=0;i<surroundingsCount;++i) {
-        double half=(w+6)*.5;
-        button({x+(i%2)*half,y+(i/2)*40,half-6,36},SetSurrounding,i,symbols[i],settings[i],setting==i,false,true);
+        bool active=p.sides[app.siteSide]==i;
+        button(slot(row,i,4),SetSurrounding,i,NoIcon,settings[i],active,active,true);
     }
-    y+=86;
-    bool primary=p.mainRoad==app.siteSide && setting==Road;
-    if (primary) {
-        icon(CheckIcon,x+14,y+18,pine,17);
-        label("Main road",x+30,y+18,13,pine,true);
-    } else button({x,y,w,36},setting==Road || !roads ? SetMainRoad : ShiftRoad,app.siteSide,
-                  RoadIcon,setting==Road || !roads ? "Use as main road" : "Move main road here",false,false,true);
-    y+=53;
-    Opening door={};
-    bool entry=plan.spaces.count && frontEntry(plan,door);
+}
+
+static bool roadAccess(const Plan &plan,char *summary,int size) {
+    const Plot &p=plan.plot;
+    Opening entry={};
+    bool access=plan.spaces.count && frontEntry(plan,entry);
     bool parking=true;
     for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
-        if (!s.floor && s.kind==Parking && !hasDriveway(plan,s)) parking=false;
+        if (!s.floor && s.kind==Parking && !hasDriveway(plan,s)) {parking=false;break;}
     }
-    if (!plan.spaces.count) snprintf(text,sizeof(text),"You can also drag a road on the plan.");
-    else if (!parking) snprintf(text,sizeof(text),"No clear drive to a road.");
-    else if (!entry) snprintf(text,sizeof(text),"No direct path to an entrance.");
-    else snprintf(text,sizeof(text),"Entrance   /   %s",sideNames[door.side]);
-    bool align=plan.spaces.count && (!entry || !parking || door.side!=p.mainRoad);
-    label(text,x,y,13,align ? warning : muted,false,0,w);
-    bool canFit=align && roads && plan.mode==FitToLand;
-    if (canFit) button({x,bottom(panel)-52,w-81,38},FaceStreet,0,RotateIcon,"Refit to road",false,false,true,
-                       "Rearrange rooms to face the main road. Undo returns to this layout.");
-    button({canFit ? x+w-75 : x,bottom(panel)-52,canFit ? 75 : w,38},EditRoads,0,CheckIcon,"Done",false,true);
+    if (p.sides[p.mainRoad]!=Road) snprintf(summary,size,"Add a road for access.");
+    else if (!plan.spaces.count) snprintf(summary,size,"Main road at %s",sideNames[p.mainRoad]);
+    else if (!parking) snprintf(summary,size,"No clear driveway to a road.");
+    else if (!access) snprintf(summary,size,"No clear path to an entrance.");
+    else snprintf(summary,size,"Entrance at %s    ·    Main road at %s",sideNames[entry.side],sideNames[p.mainRoad]);
+    return plan.spaces.count && (!access || !parking || entry.side!=p.mainRoad);
+}
+
+static void entranceControls(Rect row,const Plan &plan,bool align) {
+    const Plot &p=plan.plot;
+    Side side=app.siteSide;
+    bool road=p.sides[side]==Road;
+    bool move=!road && p.sides[p.mainRoad]==Road;
+    bool main=road && p.mainRoad==side;
+    bool fit=align && p.sides[p.mainRoad]==Road && plan.mode==FitToLand;
+    double width=fit ? row.w-112 : row.w;
+    button({row.x,row.y,width,row.h},move ? ShiftRoad : SetMainRoad,side,width<160 ? NoIcon : main ? CheckIcon : RoadIcon,
+           main ? "Main road" : move ? "Move main road here" : "Use as main road",main,false,true);
+    if (fit) button({right(row)-106,row.y,106,row.h},FaceStreet,0,NoIcon,"Refit to road",false,true,false,
+                    "Refit rooms to face the main road. Undo restores your layout.");
+}
+
+static void floorsRow(Rect row,double height) {
+    constexpr int levels[]={1,2,3,5};
+    for (int i=0;i<4;++i) {
+        char text[24];
+        snprintf(text,sizeof(text),"%d %s",levels[i],i ? "floors" : "floor");
+        button(slot(row,i,4),SetHouseFloors,levels[i],NoIcon,text,
+               fabs(height-levels[i]*storeyHeight)<epsilon,false,true,"Use 10 ft per floor");
+    }
+}
+
+static void sizes(Rect area,const Plan &plan,double step) {
+    const Plot &p=plan.plot;
+    Side side=app.siteSide;
+    const Boundary &b=p.surroundings[side];
+    bool street=p.sides[side]==Road;
+    bool house=nearbyHouse(p,side);
+    Rect row={area.x,area.y,area.w,step-5};
+    if (street) {
+        quantity(row,RoadWidth,b.roadWidth);
+        row.y+=step;
+        button(row,ToggleOpposite,0,b.oppositeHouse ? CheckIcon : AddIcon,"House across the road",b.oppositeHouse,false,true);
+        row.y+=step;
+    }
+    if (house) {
+        if (!street) {
+            bool joined=b.houseGap<epsilon && setback(p,side)<epsilon;
+            button(slot(row,0,2),JoinNeighbour,0,NoIcon,"Separate",!joined,false,true);
+            button(slot(row,1,2),JoinNeighbour,1,LinkIcon,"Shared wall",joined,false,true,
+                   "Set both setbacks to zero. Remove windows where the walls meet.");
+            row.y+=step;
+        }
+        quantity(row,NeighbourGap,b.houseGap);
+        row.y+=step;
+        quantity(row,NeighbourHeight,b.houseHeight);
+        row.y+=step;
+        if (!app.touch || !street) {floorsRow(row,b.houseHeight);row.y+=step;}
+    }
+    if ((!app.touch || !house) && row.y+row.h<=bottom(area)+epsilon) {
+        quantity(row,SiteSetback,setback(p,side));
+        row.y+=step;
+    }
+    if (row.y+19>bottom(area)) return;
+    char text[124],gap[48];
+    if (house) {
+        double distance=setback(p,side)+neighbourDistance(p,side);
+        int count=0;
+        if (distance<epsilon) {
+            for (int i=0;i<plan.spaces.count;++i) {
+                const Space &s=plan.spaces[i];
+                if (enclosed(s.kind) && adjoiningWall(p,s,side)) ++count;
+            }
+        }
+        if (count) snprintf(text,sizeof(text),"%d shared %s   ·   No windows",count,count==1 ? "wall" : "walls");
+        else if (distance<epsilon) snprintf(text,sizeof(text),"Walls can meet at the plot line.");
+        else {
+            distanceLabel(gap,sizeof(gap),distance);
+            snprintf(text,sizeof(text),"At least %s between walls",gap);
+        }
+    } else snprintf(text,sizeof(text),street ? "Measure between the two plot lines." :
+                    "No building on this side.");
+    label(text,row.x,row.y+11,12.6,muted,false,0,row.w);
+}
+
+static void spacingSummary(Rect row,const Plot &p) {
+    Side side=app.siteSide;
+    double required=requiredSetback(p,side);
+    double gap=setback(p,side);
+    bool shortfall=gap+epsilon<required;
+    char text[100],value[42];
+    distanceLabel(value,sizeof(value),required);
+    if (shortfall) snprintf(text,sizeof(text),"Need %s setback",value);
+    else if (required>epsilon) snprintf(text,sizeof(text),"Minimum %s",value);
+    else if (p.surroundings[side].plotMinimum || (p.sides[side]==Road && p.surroundings[side].roadMinimum) ||
+             (nearbyHouse(p,side) && p.surroundings[side].houseMinimum)) snprintf(text,sizeof(text),"Your distances are met");
+    else snprintf(text,sizeof(text),"No minimum entered");
+    fill(row,shortfall ? 0xffeadc : mint,4);
+    label(text,row.x+8,midY(row),13,shortfall ? warning : pine,true,0,row.w-(shortfall ? 89 : 16));
+    if (shortfall) button({right(row)-76,row.y,76,row.h},ApplyMinimum,0,NoIcon,"Apply",false,true,false,
+                          "Increase the setback to the specified minimum.");
+}
+
+static void spacingRows(Rect area,const Plan &plan,double step) {
+    const Plot &p=plan.plot;
+    Side side=app.siteSide;
+    const Boundary &b=p.surroundings[side];
+    Rect row={area.x,area.y,area.w,step-5};
+    quantity(row,SiteSetback,setback(p,side));
+    row.y+=step;
+    if (!app.touch) {
+        label("YOUR MINIMUM DISTANCES",row.x,row.y+15,11.5,muted,true);
+        row.y+=33;
+    }
+    quantity(row,PlotMinimum,b.plotMinimum);
+    row.y+=step;
+    if (p.sides[side]==Road) {
+        quantity(row,RoadMinimum,b.roadMinimum);
+        row.y+=step;
+    }
+    if (nearbyHouse(p,side)) {
+        quantity(row,HouseMinimum,b.houseMinimum);
+        row.y+=step;
+    }
+    if (!app.touch || row.y+row.h<=bottom(area)+epsilon) {
+        spacingSummary(row,p);
+        row.y+=step;
+    }
+    if (row.y+21<bottom(area)) label("Use limits from your local authority.",row.x,row.y+12,12.5,muted,false,0,row.w);
+}
+
+static void siteViews(Rect row) {
+    const char *names[]={"Plan","Floor 3D","Outside"};
+    int values[]={-1,FloorCutaway,HouseExterior};
+    int view=app.model ? exteriorView(app.modelView) ? 2 : 1 : 0;
+    for (int i=0;i<3;++i)
+        button(slot(row,i,3),ChooseSunView,values[i],NoIcon,names[i],i==view,false,true);
+}
+
+static void siteTabs(Rect row) {
+    const char *titles[]={"Sides","Sizes","Spacing","Sun"};
+    int n=app.touch ? 4 : 3;
+    for (int i=0;i<n;++i) {
+        int tab=!app.touch && i ? i+1 : i;
+        bool selected=tab==app.siteTab || (tab==SunTab && app.siteTab==DirectionTab);
+        Rect area=slot(row,i,n);
+        button(area,SelectSiteTab,tab,tab==SunTab ? SunIcon : NoIcon,titles[tab],selected,false,false);
+        line(area.x,bottom(area),right(area),bottom(area),selected ? pine : edge,selected ? 2 : 1);
+    }
+}
+
+static void sunDiagram(Rect area,const SunStudy &study) {
+    fill(area,0xf4f7f7,4);
+    double radius=fmin(60,(area.h-32)*.5);
+    double x=area.x+radius+17,y=midY(area);
+    double angle=study.north*pi/180;
+    for (int i=1;i<=3;++i) ring(x,y,radius*i/3,0xbdccce,1);
+    for (int i=0;i<4;++i) {
+        double dx=sin(angle+i*pi*.5),dy=-cos(angle+i*pi*.5);
+        line(x,y,x+dx*radius,y+dy*radius,0xb9cacb,1);
+        const char *name[]={"N","E","S","W"};
+        label(name[i],x+dx*(radius+9),y+dy*(radius+9),11.5,i ? muted : pine,true,.5);
+    }
+    auto mark=[&](SunPosition sun) {
+        double d=radius*(1-sun.elevation*2/pi);
+        return Point{x+sun.towards.x*d,y+sun.towards.y*d};
+    };
+    SunStudy sample=study;
+    Point prior={};
+    for (int i=0;i<=96;++i) {
+        sample.minutes=i*15;
+        SunPosition sun=sunPosition(sample);
+        if (sun.elevation<0) {prior={};continue;}
+        Point here=mark(sun);
+        if (prior.x) line(prior.x,prior.y,here.x,here.y,0xd09235,1.8);
+        if (i%12==0) {
+            circle(here.x,here.y,2.65,0xa16d1e);
+            target({here.x-7,here.y-7,14,14},SetSolarTime,i*15%1440,"Choose this solar time");
+        }
+        prior=here;
+    }
+    SunPosition sun=sunPosition(study);
+    if (sun.elevation>0) {
+        Point now=mark(sun);
+        line(x,y,now.x,now.y,0xab7921,1.5);
+        circle(now.x,now.y,6.8,paper);
+        circle(now.x,now.y,5.2,0xf1b234);
+        ring(now.x,now.y,5.2,0xb07024,1.2);
+    }
+    double u=x+radius+23,w=right(area)-u-5;
+    char text[72];
+    snprintf(text,sizeof(text),"%02d:%02d",study.minutes/60,study.minutes%60);
+    label(text,u,y-25,21,ink,true,0,w);
+    if (sun.elevation>0) {
+        snprintf(text,sizeof(text),"Bearing  %.0f°",sun.azimuth*180/pi);
+        label(text,u,y+2,12.5,ink,false,0,w);
+        snprintf(text,sizeof(text),"Altitude  %.1f°",sun.elevation*180/pi);
+        label(text,u,y+23,12.5,muted,false,0,w);
+    } else label("Below horizon",u,y+6,12.5,muted,true,0,w);
+}
+
+static void sunRows(Rect area,const Plot &p,double step) {
+    const SunStudy &s=p.sun;
+    Rect row={area.x,area.y,area.w,step-5};
+    if (app.siteTab!=DirectionTab) {
+        quantity(row,SolarTime,s.minutes);
+        row.y+=step;
+        const char *times[]={"8 am","Noon","3 pm","5 pm"};
+        const int minutes[]={480,720,900,1020};
+        for (int i=0;i<4;++i) button(slot(row,i,4),SetSolarTime,minutes[i],NoIcon,times[i],s.minutes==minutes[i],false,true);
+        row.y+=step;
+        quantity(row,StudyDay,s.day,"Month");
+        row.y+=step;
+        const int days[]={80,172,266,355};
+        const char *season[]={"Mar","Jun","Sep","Dec"};
+        for (int i=0;i<4;++i) button(slot(row,i,4),SetStudyDay,days[i],NoIcon,season[i],s.day==days[i],false,true);
+        row.y+=step;
+        if (app.touch) {
+            char title[90];
+            snprintf(title,sizeof(title),"North %.0f°   ·   Latitude %.2f° %s",s.north,fabs(s.latitude),signbit(s.latitude) ? "S" : "N");
+            button(row,SelectSiteTab,DirectionTab,NorthIcon,title,false,false,true);
+            return;
+        }
+        row.y+=7;
+        line(row.x,row.y,right(row),row.y,edge);
+        row.y+=9;
+    }
+    quantity(row,TrueNorth,s.north);
+    row.y+=step;
+    const char *sides[]={"Back","Right","Front","Left"};
+    for (int i=0;i<4;++i)
+        button(slot(row,i,4),SetNorth,i*90,NoIcon,sides[i],s.north==i*90,false,true,"Point north towards this side");
+    row.y+=step;
+    quantity(row,Latitude,s.latitude);
+    row.y+=step;
+    bool south=signbit(s.latitude);
+    button(slot(row,0,2),SetHemisphere,0,NoIcon,"North latitude",!south,false,true);
+    button(slot(row,1,2),SetHemisphere,1,NoIcon,"South latitude",south,false,true);
+    row.y+=step;
+    if (app.touch) button(row,SelectSiteTab,SunTab,SunIcon,"Time and date",false,false,true);
+    else if (row.y+30<bottom(area)) {
+        label("North turns clockwise from the top.",row.x,row.y+8,12.3,muted,false,0,row.w);
+        label("12:00 is solar noon. Clock time can differ.",row.x,row.y+27,12.3,muted,false,0,row.w);
+    }
+}
+
+static void spacingDrawing(Rect r,const Plot &p) {
+    Side side=app.siteSide;
+    const Boundary &b=p.surroundings[side];
+    bool street=p.sides[side]==Road;
+    bool house=nearbyHouse(p,side);
+    double road=street ? b.roadWidth : 0;
+    double outside=house ? neighbourDistance(p,side) : road;
+    double gap=setback(p,side);
+    double height=fmax(14,house ? b.houseHeight : 0);
+    double scale=fmin((r.w-20)/(gap+outside+16),(r.h-42)/height);
+    double y=bottom(r)-27,x=midX(r)+(gap-outside)*scale/2;
+    double left=x-gap*scale,end=x+outside*scale;
+    fill(r,0xf3f7f7,4);
+    double home=fmin(10,height)*scale;
+    fill({left-8*scale,y-home,8*scale,home},0x88bbbb);
+    double far=house ? end+8*scale : right(r)-9;
+    fill({r.x+9,y,far-r.x-9,4},0x86a588);
+    if (house) fill({end,y-b.houseHeight*scale,8*scale,b.houseHeight*scale},0xbaafa2);
+    if (street) {
+        fill({x,y,road*scale,5},0x667d84);
+        dash(3,3);line(x+road*scale*.5,r.y+24,x+road*scale*.5,y+5,muted,1);dash();
+    }
+    line(x,r.y+26,x,y+7,pine,1.6);
+    char measure[42],text[84];
+    distanceLabel(measure,sizeof(measure),gap+outside);
+    snprintf(text,sizeof(text),"%s   ·   %s",house ? "Wall to wall" : street ? "To far road edge" : "To plot line",measure);
+    label(text,midX(r),r.y+12,12.5,ink,true,.5,r.w-8);
+    line(left,y-7,end,y-7,ink,1.3);
+    line(left,y-12,left,y-2,ink,1.3);
+    line(end,y-12,end,y-2,ink,1.3);
+    label("Plot line",limit(x,r.x+31,right(r)-31),y+17,11,pine,true,.5);
+}
+
+void drawSiteTools(Rect panel,const Plan &plan) {
+    const Plot &p=plan.plot;
+    Side side=app.siteSide;
+    bool extra=app.siteTab==SetbacksTab && p.sides[side]==Road && nearbyHouse(p,side);
+    double step=fmin(48,(panel.h+5)/(extra ? 7 : 6));
+    Rect row={panel.x,panel.y,panel.w,step-5};
+    siteTabs(row);
+    row.y+=step;
+    if (app.siteTab>=SunTab) {
+        sunRows({row.x,row.y,row.w,bottom(panel)-row.y},p,step);
+        return;
+    }
+    if (app.siteTab==SidesTab) {
+        roadSwitches(row,p,true);
+        row.y+=step;
+        sideSelector(row);
+        row.y+=step;
+        typeSelector(row,p);
+        row.y+=step;
+        char info[112];
+        bool align=roadAccess(plan,info,sizeof(info));
+        entranceControls(row,plan,align);
+        row.y+=step;
+        char action[80];
+        snprintf(action,sizeof(action),"%s   ·   %s   /   Edit sizes",sideNames[side],settings[p.sides[side]]);
+        button(row,SelectSiteTab,DimensionsTab,RulerIcon,action,false,false,true);
+        return;
+    }
+    sideSelector(row);
+    row.y+=step;
+    Rect area={row.x,row.y,row.w,bottom(panel)-row.y};
+    if (app.siteTab==DimensionsTab) sizes(area,plan,step);
+    else spacingRows(area,plan,step);
+}
+
+void drawSitePanel(Rect panel,const Plan &plan) {
+    fill(panel,paper);
+    line(right(panel)-.5,panel.y,right(panel)-.5,bottom(panel),edge);
+    double x=panel.x+15,w=panel.w-30,y=panel.y+11;
+    bool compact=panel.h<685;
+    double step=compact ? 37 : 42;
+    label("Roads & sunlight",x,y+15,17,ink,true,0,w-38);
+    button({x+w-30,y,30,30},EditRoads,0,CloseIcon,nullptr);
+    y+=36;
+    siteTabs({x,y,w,33});
+    y+=46;
+    const Plot &p=plan.plot;
+    double last=bottom(panel)-56;
+    if (app.siteTab==SunTab) {
+        sunDiagram({x,y,w,compact ? 102. : 144.},p.sun);
+        y+=compact ? 113 : 158;
+        sunRows({x,y,w,last-y},p,step);
+    } else if (app.siteTab==SetbacksTab) {
+        sideSelector({x,y,w,34});y+=45;
+        double size=compact ? 113 : 164;
+        spacingDrawing({x,y,w,size},p);
+        y+=size+12;
+        spacingRows({x,y,w,last-y},plan,step);
+    } else {
+        label("ROADS",x,y+6,11.5,muted,true);
+        label("Tap to add or remove",x+w,y+6,12,muted,false,1);
+        y+=22;
+        roadSwitches({x,y,w,compact ? 44. : 50.},p,false);
+        y+=compact ? 58 : 71;
+        label("EDIT A SIDE",x,y+6,11.5,muted,true);
+        if (requiredSetback(p,app.siteSide)>setback(p,app.siteSide)+epsilon)
+            label("Check spacing",x+w,y+6,12,warning,true,1);
+        y+=19;
+        sideSelector({x,y,w,step-5});y+=step;
+        typeSelector({x,y,w,step-5},p);y+=step;
+        char info[112];
+        bool align=roadAccess(plan,info,sizeof(info));
+        entranceControls({x,y,w,step-5},plan,align);y+=step;
+        label(info,x,y+10,12.3,align || p.sides[p.mainRoad]!=Road ? warning : muted,false,0,w);
+        y+=compact ? 28 : 39;
+        line(x,y,x+w,y,edge);
+        y+=compact ? 9 : 15;
+        sizes({x,y,w,last-y-5},plan,step);
+    }
+    siteViews({x,last+4,w,38});
 }

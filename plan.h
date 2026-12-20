@@ -52,6 +52,27 @@ enum Shape { Rectangle, Taper, Corner };
 enum Side { BackSide, RightSide, FrontSide, LeftSide };
 enum Surrounding { OpenLand, Road, Trees, Neighbour, surroundingsCount };
 
+struct Boundary {
+    double roadWidth=20, houseGap=3, houseHeight=20;
+    double plotMinimum=0, roadMinimum=0, houseMinimum=0;
+    bool oppositeHouse=false;
+};
+
+inline bool operator==(const Boundary &a,const Boundary &b) {
+    return a.roadWidth==b.roadWidth && a.houseGap==b.houseGap && a.houseHeight==b.houseHeight &&
+           a.plotMinimum==b.plotMinimum && a.roadMinimum==b.roadMinimum &&
+           a.houseMinimum==b.houseMinimum && a.oppositeHouse==b.oppositeHouse;
+}
+
+struct SunStudy {
+    double north=0, latitude=20;
+    int day=80, minutes=840;
+};
+
+inline bool operator==(const SunStudy &a,const SunStudy &b) {
+    return a.north==b.north && a.latitude==b.latitude && a.day==b.day && a.minutes==b.minutes;
+}
+
 struct Plot {
     double area, width;
     double front, back, left, right;
@@ -60,6 +81,8 @@ struct Plot {
     int corner;
     Surrounding sides[4]={OpenLand,OpenLand,Road,OpenLand};
     Side mainRoad=FrontSide;
+    Boundary surroundings[4]={};
+    SunStudy sun={};
 };
 
 inline bool samePlotGeometry(const Plot &a,const Plot &b) {
@@ -69,12 +92,33 @@ inline bool samePlotGeometry(const Plot &a,const Plot &b) {
 }
 
 inline bool operator==(const Plot &a,const Plot &b) {
-    if (a.mainRoad!=b.mainRoad || !samePlotGeometry(a,b)) return false;
-    for (int side=0;side<4;++side) if (a.sides[side]!=b.sides[side]) return false;
+    if (a.mainRoad!=b.mainRoad || !samePlotGeometry(a,b) || !(a.sun==b.sun)) return false;
+    for (int i=0;i<4;++i)
+        if (a.sides[i]!=b.sides[i] || !(a.surroundings[i]==b.surroundings[i])) return false;
     return true;
 }
 
 inline bool operator!=(const Plot &a,const Plot &b) { return !(a==b); }
+
+inline bool nearbyHouse(const Plot &p,int side) {
+    return p.sides[side]==Neighbour || (p.sides[side]==Road && p.surroundings[side].oppositeHouse);
+}
+
+inline double neighbourDistance(const Plot &p,int side) {
+    return p.surroundings[side].houseGap+(p.sides[side]==Road ? p.surroundings[side].roadWidth : 0);
+}
+
+inline double setback(const Plot &p,int side) {
+    return side==BackSide ? p.back : side==RightSide ? p.right : side==FrontSide ? p.front : p.left;
+}
+
+inline double requiredSetback(const Plot &p,int side) {
+    const Boundary &b=p.surroundings[side];
+    double distance=b.plotMinimum;
+    if (p.sides[side]==Road) distance=fmax(distance,b.roadMinimum-b.roadWidth*.5);
+    if (nearbyHouse(p,side)) distance=fmax(distance,b.houseMinimum-neighbourDistance(p,side));
+    return distance;
+}
 
 enum Configuration : unsigned char {
     Automatic, OneWall, CornerKitchen, Parallel, Island, ThreeWalls,
@@ -283,16 +327,16 @@ struct Plan {
 
 bool samePlan(const Plan &a,const Plan &b,bool compareRequirements=true);
 
-double depth(Plot p);
-Rect envelope(Plot p);
-Rect layout(Plot p);
-double buildableArea(Plot p);
-int outline(Plot p, bool inner, Point *points);
-bool onPlot(Plot plot, Point point, bool inner);
-Point cutPoint(Plot p, bool inner);
-Point widthHandle(Plot p);
-Point depthHandle(Plot p);
-bool changePlot(Plan &plan, Plot p);
+double depth(const Plot &p);
+Rect envelope(const Plot &p);
+Rect layout(const Plot &p);
+double buildableArea(const Plot &p);
+int outline(const Plot &p, bool inner, Point *points);
+bool onPlot(const Plot &plot, Point point, bool inner);
+Point cutPoint(const Plot &p, bool inner);
+Point widthHandle(const Plot &p);
+Point depthHandle(const Plot &p);
+bool changePlot(Plan &plan, const Plot &p);
 bool fits(const Plan &plan, int floor, Rect rect, int except = 0);
 bool overlaps(Rect a, Rect b);
 int findSpace(const Plan &plan, int id);
@@ -362,10 +406,12 @@ struct RoomWall {
     double shower=0;
     bool wetRoom=false;
     bool shared=false;
+    bool adjoining=false;
 };
 
 void roomWalls(const Plan &plan,const Space &room,const Opening *entry,RoomWall *walls,bool insideDoors);
 void roomWindows(const Plan &plan,const Space &room,RoomWall *walls);
+bool adjoiningWall(const Plot &plot,const Space &room,int side);
 Span artSpace(const Space &room,int side,const RoomWall &wall);
 Span artSpace(const Plan &plan,const Space &room,int side);
 
@@ -397,7 +443,7 @@ bool matchingStairs(const Space &a, const Space &b);
 bool replaceLayout(Plan &plan, int floor, int idea);
 bool arrangeFloor(Plan &plan, int floor, int alternative);
 bool moveStairs(Plan &plan, const Plan &before, int index, Rect target);
-Rect stairPosition(Plot plot, Rect stairs, int position);
+Rect stairPosition(const Plot &plot, Rect stairs, int position);
 bool swapSpaces(Plan &plan, int a, int b);
 void connectNearest(Plan &plan, int id);
 
@@ -407,7 +453,7 @@ bool fitRooms(Plan &plan, int floor, const Kind *additions, int added);
 int fitAddition(Plan &trial, const Plan &source, int floor, Kind kind);
 int frontEntry(const Plan &plan, Opening &out);
 bool gardenWalk(const Plan &plan,const Space &garden,Opening gate,Rect path[2]);
-Rect entryPath(Plot plot, Opening entry);
+Rect entryPath(const Plot &plot, Opening entry);
 void setSurrounding(Plot &plot, Side side, Surrounding setting);
 void moveRoad(Plot &plot, Side from, Side to);
 bool streetAccess(const Plan &plan);
