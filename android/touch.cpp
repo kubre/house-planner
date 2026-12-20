@@ -408,7 +408,7 @@ static void floorsTools(Rect r) {
 }
 
 static void inspectTools(Rect r) {
-    char title[60];snprintf(title,sizeof(title),"Plan check   /   %d",app.review.count);
+    char title[104];snprintf(title,sizeof(title),"Plan check   /   %d",app.review.count);
     toolName(r,title,true);
     if (!app.review.count) {
         label("No issues found in these checks.",r.x,r.y+67,14,pine,true,0,r.w);
@@ -417,13 +417,18 @@ static void inspectTools(Rect r) {
     }
     const char *names[]={"No path to a road","Stairs missing","Missing doorway","Too little room","No clear driveway","Doorway blocked","No landing at the door","Short stair treads","Short setback"};
     int i=app.concern<0 ? 0 : app.concern;
-    Concern issue=app.review.concerns[i];
+    const Concern &issue=app.review.concerns[i];
     if (issue.problem==ShortSetback) {
         snprintf(title,sizeof(title),"%s setback",sideNames[issue.side]);
         label(title,r.x,r.y+59,17,warning,true);
         setbackReport(title,sizeof(title),app.plan.plot,issue.side);
     } else {
-        label(names[issue.problem],r.x,r.y+59,17,warning,true);
+        if (issue.problem==BlockedDoor && issue.clearance>0) {
+            char width[32];
+            shortDistance(width,sizeof(width),issue.clearance,app.plan.metric);
+            snprintf(title,sizeof(title),"%s   /   %s clear",articleName(issue.obstacle),width);
+            label(title,r.x,r.y+59,17,warning,true,0,r.w);
+        } else label(names[issue.problem],r.x,r.y+59,17,warning,true);
         snprintf(title,sizeof(title),"%s floor   /   %.32s",levelName(issue.floor),issue.index>=0 ? spaceName(app.plan.spaces[issue.index]) : "Stairs");
     }
     label(title,r.x,r.y+88,14,ink,true,0,r.w);
@@ -741,6 +746,7 @@ static void drawPhoneWorkspace(double width,double height) {
         }
     } else {
         drawPlan();
+        if (page==InspectPage && app.concern>=0) markDoors(&app.review.concerns[app.concern]);
         if (app.anchored) {
             Point spot=screen(app.anchor);
             circle(spot.x,spot.y,15,pine);ring(spot.x,spot.y,15,paper,2);

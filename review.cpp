@@ -1,7 +1,7 @@
 #include "planner.h"
 #include "fittings.h"
 
-static void markDoors(const Concern *issue) {
+void markDoors(const Concern *issue) {
     const Plan &plan=app.plan;
     auto mark=[](Point center) {
         Point p=screen(center);
@@ -32,9 +32,7 @@ static void markDoors(const Concern *issue) {
     Rect bounds=screenRect(room.bounds);
     border(bounds,warning,3.5);
     if (issue->problem==BlockedDoor) {
-        Opening blocked;
-        if (blockingPiece(plan,room,blocked)<0) return;
-        Point p=screen(blocked.center);
+        Point p=screen(issue->doorCenter);
         circle(p.x,p.y,15,paper);
         circle(p.x,p.y,12,warning);
         label("!",p.x,p.y,16,paper,true,.5);
@@ -104,7 +102,7 @@ static void reviewPanel(Rect r, const Concern *issue) {
     } else {
         const Space *s=issue->index>=0 ? &plan.spaces[issue->index] : nullptr;
         const char *first="",*second="",*action="Try fitting this floor";
-        char repair[104];
+        char repair[104],obstruction[104];
         switch (issue->problem) {
             case ShortSetback:
                 setbackReport(repair,sizeof(repair),plan.plot,issue->side);
@@ -142,8 +140,16 @@ static void reviewPanel(Rect r, const Concern *issue) {
                 second="Move parking to the front.";
                 break;
             case BlockedDoor:
-                first="Furniture blocks a doorway.";
+                snprintf(obstruction,sizeof(obstruction),"%s blocks the doorway.",articleName(issue->obstacle));
+                first=obstruction;
                 second="Leave room on both sides of the door.";
+                if (issue->clearance>0) {
+                    char width[32];
+                    shortDistance(width,sizeof(width),issue->clearance,plan.metric);
+                    snprintf(repair,sizeof(repair),"Only %s clear on this side.",width);
+                    snprintf(obstruction,sizeof(obstruction),"%s narrows the doorway.",articleName(issue->obstacle));
+                    second=repair;
+                }
                 action="Clear path";
                 break;
             case MisplacedLanding:

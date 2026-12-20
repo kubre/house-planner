@@ -1567,7 +1567,7 @@ static void reviewAction(Action action, int value) {
         if (item.problem==NoEntrance && plan.entrance.mode!=AutomaticEntrance) {
             if (!restoreEntryRoute(plan)) return;
         } else if (item.problem==BlockedDoor) {
-            if (!clearDoorway(plan,item.index)) {
+            if (!clearDoorway(plan,item.index,true)) {
                 notify("No clear spot. Edit the room to change its layout.",true);
                 return;
             }

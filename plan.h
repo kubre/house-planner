@@ -413,6 +413,18 @@ struct Span {
     double start,end;
 };
 
+inline void excludeSpan(Records<Span,3> &list,double a,double b) {
+    for (int i=list.count-1;i>=0;--i) {
+        Span s=list[i];
+        if (s.end<=a || s.start>=b) continue;
+        if (s.start<a) {
+            list[i].end=a;
+            if (s.end>b) list.append()={b,s.end};
+        } else if (s.end>b) list[i].start=b;
+        else {--list.count;list[i]=list[list.count];}
+    }
+}
+
 struct WindowOpening {
     double start,width,sill,head,available,travel;
     int panes;
@@ -447,6 +459,9 @@ struct Concern {
     Problem problem;
     int floor, index, neighbor;
     Side side=FrontSide;
+    double clearance=0;
+    Point doorCenter={};
+    Article obstacle=articleCount;
 };
 
 struct PlanReview {
@@ -464,8 +479,8 @@ bool improveStairs(Plan &plan,const Plan &before,int index,Problem problem);
 double clearDoorWidth(Opening door);
 void inspectPlan(const Plan &plan, PlanReview &review);
 void inspectAccess(const Plan &plan, PlanReview &review);
-int blockingPiece(const Plan &plan,const Space &room,Opening &door);
-bool clearDoorway(Plan &plan,int index);
+int blockingPiece(const Plan &plan,const Space &room,Opening &door,double *clearance=nullptr);
+bool clearDoorway(Plan &plan,int index,bool checkWidth=false);
 bool matchingStairs(const Space &a, const Space &b);
 bool replaceLayout(Plan &plan, int floor, int idea);
 bool arrangeFloor(Plan &plan, int floor, int alternative);

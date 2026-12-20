@@ -292,6 +292,7 @@ void drawFloorPicker(double width,double height);
 bool handleFloorPicker(Action action,int value);
 const char *furnishingTitle(Kind kind);
 void drawReview(double width, double height, double panel, double left);
+void markDoors(const Concern *issue);
 bool drawModel(const Plan &plan, int level, ModelView mode, bool miniature=false);
 bool drawInteriorView(const Plan &plan, Rect frame);
 bool interiorScene(const Plan &plan,Rect frame,const WalkView &view);

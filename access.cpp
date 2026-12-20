@@ -502,32 +502,42 @@ static Rect passageZone(const Space &s,Opening door,double offset) {
     return {p.x-x,p.y-y,2*x,2*y};
 }
 
-static int obstacle(const Space &room,const Fittings &set,Opening door) {
-    double shift=fmax(0,door.width*.5-personRadius-.075);
-    double offsets[]={0,shift,-shift};
-    int first=-1;
-    for (double offset:offsets) {
-        Rect path=passageZone(room,door,offset);
-        int hit=-1;
-        for (int i=0;i<set.count;++i) {
-            const Fitting &piece=set.pieces[i];
-            if (!solidArticle(piece.article)) continue;
-            Rect bounds=piece.bounds;
-            if (piece.article==ShadeTree || piece.article==FruitTree) bounds=inset(bounds,bounds.w*.448);
-            if (overlaps(path,bounds)) {hit=i;break;}
-        }
-        if (hit<0) return -1;
-        if (first<0) first=hit;
+static int obstacle(const Space &room,const Fittings &set,Opening door,double *clearance) {
+    double width=clearDoorWidth(door);
+    int turn=roomTurn(room);
+    Point center=localPoint(room.bounds,door.center,turn);
+    bool vertical=door.vertical!=bool(turn%2);
+    double across=vertical ? center.y : center.x;
+    double along=vertical ? center.x : center.y;
+    Span opening={across-width*.5,across+width*.5};
+    Records<Span,3> spans;
+    spans.append()=opening;
+    int hit=-1;
+    for (int i=0;i<set.count && spans.count;++i) {
+        const Fitting &piece=set.pieces[i];
+        if (!solidArticle(piece.article)) continue;
+        Rect b=piece.bounds;
+        if (piece.article==ShadeTree || piece.article==FruitTree) b=inset(b,b.w*.448);
+        if (vertical) b={b.y,b.x,b.h,b.w};
+        if (right(b)<=opening.start || b.x>=opening.end) continue;
+        if (fmax(b.y-along,along-bottom(b))>=personRadius+1.08) continue;
+        excludeSpan(spans,b.x,right(b));
+        if (hit<0) hit=i;
     }
-    return first;
+    if (hit<0) return -1;
+    double widest=0;
+    for (int i=0;i<spans.count;++i) widest=fmax(widest,spans[i].end-spans[i].start);
+    bool narrow=clearance && enclosed(room.kind) && widest<mm(900) && width-widest>=mm(100);
+    if (!narrow && widest>=2*(personRadius+.012)) return -1;
+    if (clearance) *clearance=widest;
+    return hit;
 }
 
-int blockingPiece(const Plan &plan,const Space &room,Opening &door) {
+static int roomObstacle(const Plan &plan,const Space &room,Opening &door,const Fittings &set,double *clearance) {
     if (room.kind==Stairs) return -1;
-    Fittings set=roomFittings(room);
     if (!set.count) return -1;
     if (!room.floor && (room.kind==Hall || room.kind==Dining || plan.entrance.room==room.id) && frontEntry(plan,door)==room.id) {
-        int hit=obstacle(room,set,door);
+        int hit=obstacle(room,set,door,clearance);
         if (hit>=0) return hit;
     }
     for (int i=0;i<plan.links.count;++i) {
@@ -537,10 +547,14 @@ int blockingPiece(const Plan &plan,const Space &room,Opening &door) {
         if (room.floor!=other.floor || (!enclosed(room.kind) && !enclosed(other.kind))) continue;
         door=opening(room,other,link.door);
         if (door.width<epsilon) continue;
-        int hit=obstacle(room,set,door);
+        int hit=obstacle(room,set,door,clearance);
         if (hit>=0) return hit;
     }
     return -1;
+}
+
+int blockingPiece(const Plan &plan,const Space &room,Opening &door,double *clearance) {
+    return roomObstacle(plan,room,door,roomFittings(room),clearance);
 }
 
 void inspectAccess(const Plan &plan,PlanReview &review) {
@@ -564,17 +578,22 @@ void inspectAccess(const Plan &plan,PlanReview &review) {
             continue;
         }
         Opening door={};
-        if (blockingPiece(plan,s,door)<0) continue;
-        review.concerns.append()={BlockedDoor,s.floor,i,-1};
+        double clearance=0;
+        Fittings set=roomFittings(s);
+        int item=roomObstacle(plan,s,door,set,&clearance);
+        if (item<0) continue;
+        review.concerns.append()={BlockedDoor,s.floor,i,-1,door.side,clearance,door.center,set.pieces[item].article};
     }
     review.count=review.concerns.count;
 }
 
-bool clearDoorway(Plan &plan,int index) {
+bool clearDoorway(Plan &plan,int index,bool checkWidth) {
     Space &room=plan.spaces[index];
     Space original=room;
     Opening door;
-    int item=blockingPiece(plan,room,door);
+    double width=0;
+    double *clearance=checkWidth ? &width : nullptr;
+    int item=blockingPiece(plan,room,door,clearance);
     if (item<0) return false;
     if (movableRoom(room.kind)) {
         room.turns=roomTurn(room);
@@ -601,7 +620,7 @@ bool clearDoorway(Plan &plan,int index) {
             }
             storeFurniture(room.decor,set,w,d);
             changed[item]=true;
-            item=blockingPiece(plan,room,door);
+            item=blockingPiece(plan,room,door,clearance);
         }
         if (item<0 && furnitureFits(room)) return true;
         room=original;
@@ -609,7 +628,7 @@ bool clearDoorway(Plan &plan,int index) {
     for (int i=1;i<=3;++i) {
         room.turns=(original.turns+i)%4;
         if (!furnitureFits(room)) continue;
-        if (blockingPiece(plan,room,door)<0) return true;
+        if (blockingPiece(plan,room,door,clearance)<0) return true;
     }
     room=original;
     return false;
