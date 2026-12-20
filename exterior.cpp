@@ -13,40 +13,64 @@ static void porchLamp(double x,double z,bool primary) {
     for (int i=0;i<2;++i) block(x-.147,-.289,z+i*.88,.294,.25,.14,frame);
 }
 
-static void frontDoor(double x,double width,bool open,EntranceStyle style) {
-    if (open) {
-        block(x-.13,-.23,.04,.13,.26,7.58,frame);
-        block(x+width,-.23,.04,.13,.26,7.58,frame);
-        block(x,-.23,7.41,width,.26,.21,frame);
-    } else {
-        block(x-.13,-.23,.04,width+.26,.26,7.58,frame);
-        if (style==TimberEntrance) {
-            surfaceFinish(TimberSurface);
-            block(x,-.26,.12,width,.1,7.29,wood);
-            surfaceFinish(PlainSurface);
-            for (int i=1;i<9;++i) block(x,-.275,i*.795,width,.04,.035,0x8b5f44);
-        } else {
-            block(x,-.26,.12,width,.1,7.29,0x395353);
-            if (style==GlazedEntrance) {
-                for (int i=0;i<3;++i) {
-                    double z=.69+i*2.13;
-                    block(x+.34,-.281,z,width-.68,.035,1.99,0x203c3d);
-                    surfaceFinish(FrostedSurface);
-                    block(x+.398,-.295,z+.057,width-.796,.027,1.876,0xb5cdd0);
-                    surfaceFinish(PlainSurface);
-                }
-            } else {
-                for (int i=0;i<2;++i) {
-                    double z=i ? 3.77 : .59;
-                    block(x+.4,-.305,z,width-.8,.05,i ? 3.21 : 2.73,0x52736f);
-                    block(x+.48,-.33,z+.08,width-.96,.05,i ? 3.05 : 2.57,0x395353);
-                }
-            }
+void entranceLeaf(double x,double width,double height,EntranceStyle style,bool inside,bool clear) {
+    double top=fmin(7.35,height);
+    double face=inside ? .127 : -.26;
+    auto panel=[&](double at,double z,double span,double h,double raised,double thickness,Color color) {
+        if (z>=top) return;
+        block(x+at,inside ? face+raised-thickness : face-raised,z,span,thickness,fmin(top-z,h),color);
+    };
+    if (style==TimberEntrance) {
+        surfaceFinish(TimberSurface);
+        panel(0,0,width,top,0,.122,wood);
+        surfaceFinish(PlainSurface);
+        for (int i=1;i<9;++i) panel(0,i*.815,width,.027,.009,.018,0x825538);
+    } else if (style==PaintedEntrance) {
+        panel(0,0,width,top,0,.122,0x395353);
+        for (int i=0;i<2;++i) {
+            double z=i ? 3.77 : .59;
+            panel(.4,z,width-.8,i ? 3.21 : 2.73,.045,.05,0x52736f);
+            panel(.48,z+.08,width-.96,i ? 3.05 : 2.57,.07,.05,0x395353);
         }
-        double handle=x+width-(style==TimberEntrance ? .35 : .21);
-        for (int i=0;i<2;++i) block(handle,-.446,2.94+i*1.58,.089,.192,.076,0x916d45);
-        block(handle-.018,-.502,2.83,.125,.113,1.87,0xe6d6b2,.027);
+    } else {
+        for (int i=0;i<2;++i) panel(i ? width-.4 : 0,0,.4,top,0,.122,0x395353);
+        double base=0;
+        for (int i=0;i<3;++i) {
+            double z=.747+i*2.13;
+            panel(.4,base,width-.8,z-base,0,.122,0x395353);
+            panel(.34,z-.057,width-.68,.057,.021,.042,0x203c3d);
+            panel(.34,z+1.876,width-.68,.057,.021,.042,0x203c3d);
+            for (int j=0;j<2;++j) panel(j ? width-.4 : .34,z,.06,1.876,.021,.042,0x203c3d);
+            if (!clear) {
+                surfaceFinish(inside ? GlassSurface : WindowSurface);
+                panel(.4,z,width-.8,1.876,-.04,.025,0xaed0d7);
+                surfaceFinish(PlainSurface);
+            }
+            base=z+1.876;
+        }
+        panel(.4,base,width-.8,top-base,0,.122,0x395353);
     }
+    if (top<=2.7) return;
+    double handle=width-(style==TimberEntrance ? .35 : .23);
+    surfaceFinish(SteelSurface);
+    if (inside) {
+        panel(handle-.086,2.77,.172,.73,.096,.056,0xb19a70);
+        panel(handle-.043,3.137,.086,.086,.2,.12,0xd9bc85);
+        panel(handle-.49,3.135,.55,.09,.26,.086,0xf0d09a);
+        panel(handle-.036,2.89,.072,.109,.12,.04,0x443b32);
+        for (int i=0;i<3;++i) panel(.023,.71+i*2.83,.056,.28,.062,.08,0xc59254);
+    } else {
+        for (int i=0;i<2;++i) panel(handle,2.94+i*1.58,.089,.076,.186,.192,0x916d45);
+        panel(handle-.018,2.83,.125,1.87,.242,.113,0xe6d6b2);
+    }
+    surfaceFinish(PlainSurface);
+}
+
+static void frontDoor(double x,double width,bool open,EntranceStyle style) {
+    block(x-.13,-.23,.04,.13,.26,7.58,frame);
+    block(x+width,-.23,.04,.13,.26,7.58,frame);
+    block(x,-.23,7.35,width,.26,.27,frame);
+    if (!open) entranceLeaf(x,width,7.35,style,false,false);
     block(x-.32,-.58,.015,width+.64,.6,.11,0xd6cfbd);
     block(x-.48,-1.33,7.72,width+.96,1.37,.18,slate);
 }

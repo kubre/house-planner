@@ -49,9 +49,9 @@ static Light roomLight(const Scene &s,const RoomLight &room,Position p,Position 
     float corner=clamp(1.1f-fabsf(side)*.58f)*clamp(1.1f-fabsf(end)*.58f);
     float daylight=0,beam=0;
     if (s.light!=Night) {
-        for (int i=0;i<4;++i) {
-            const WindowLight &window=room.windows[i];
-            if (!window.radius) continue;
+        for (int j=0;j<room.openingCount;++j) {
+            const WindowLight &window=room.windows[j];
+            int i=window.side;
             float along=(i==0 ? x : i==1 ? y : i==2 ? room.width-x : room.depth-y)-window.center;
             float into=i==0 ? y : i==1 ? room.width-x : i==2 ? room.depth-y : x;
             float vertical=window.centerZ-z;
@@ -393,15 +393,19 @@ static float reflectedWindow(const RoomLight &room,Position p,Position ray) {
     float distance=smaller(dx,dy);
     if (distance<=0) return 0;
     int side=dx<dy ? (ray.x>0 ? 1 : 3) : (ray.y>0 ? 2 : 0);
-    const WindowLight &window=room.windows[side];
-    if (!window.radius) return 0;
     x+=distance*ray.x;
     y+=distance*ray.y;
     float z=p.z-room.base+distance*ray.z;
     float along=side==0 ? x : side==1 ? y : side==2 ? room.width-x : room.depth-y;
-    float a=window.radius-fabsf(along-window.center);
-    float b=window.halfHeight-fabsf(z-window.centerZ);
-    return window.transmission*clamp(.5f+smaller(a,b)/(.14f+.095f*distance));
+    float reflection=0;
+    for (int i=0;i<room.openingCount;++i) {
+        const WindowLight &window=room.windows[i];
+        if (window.side!=side) continue;
+        float a=window.radius-fabsf(along-window.center);
+        float b=window.halfHeight-fabsf(z-window.centerZ);
+        reflection+=window.transmission*clamp(.5f+smaller(a,b)/(.14f+.095f*distance));
+    }
+    return clamp(reflection);
 }
 
 static int gloss(const Scene &s,const RoomLight *room,Position p,Position normal,unsigned finish,Light &light) {

@@ -16,7 +16,7 @@ void surfaceFinish(SurfaceFinish finish) {
 
 static int roomLight(const Space &room,double base) {
     Rect r=room.bounds;
-    scene.zones.append()={room.id,room.floor,(float)r.x,(float)r.y,(float)r.w,(float)r.h,(float)base,{},0,0,enclosed(room.kind),room.decor.lighting};
+    scene.zones.append()={room.id,room.floor,(float)r.x,(float)r.y,(float)r.w,(float)r.h,(float)base,{},0,0,0,enclosed(room.kind),room.decor.lighting};
     return scene.zones.count;
 }
 
@@ -1058,9 +1058,10 @@ static WallFittings walls(const Plan &plan, const Space &s, double z, const Open
                     light*=1-.82*angle/pi*height/hypot(distance,height);
                 }
             }
-            scene.zones[scene.space-1].windows[side]={(float)(window.start+window.width*.5),
+            RoomLight &zone=scene.zones[scene.space-1];
+            zone.windows[zone.openingCount++]={(float)(window.start+window.width*.5),
                 (float)(window.width*.5),(float)((window.sill+window.head)*.5),
-                (float)((window.head-window.sill)*.5),light};
+                (float)((window.head-window.sill)*.5),light,side};
         }
         double x=0;
         for (int i=0;i<=sideWall.doors.count;++i) {
@@ -1096,8 +1097,20 @@ static WallFittings walls(const Plan &plan, const Space &s, double z, const Open
                 } else wallTiles(x,.147,.39,end-x,top-.39,s.decor);
             }
             if (hasDoor) {
-                x=fmax(x,sideWall.doors[i].end);
-                doorFrame(end,x-end,wallColor(s,finish),sideWall.doors[i].type,scene.perspective || scene.casting ? 9.45 : height);
+                const DoorSpan &gap=sideWall.doors[i];
+                x=fmax(x,gap.end);
+                bool full=scene.perspective || scene.casting;
+                double top=full ? 9.45 : height;
+                doorFrame(end,x-end,wallColor(s,finish),gap.type,top);
+                if (!gap.other) {
+                    bool open=app.walk.active;
+                    if (!open) entranceLeaf(end,x-end,top,plan.entrance.style,true,full);
+                    if (!scene.casting && (open || plan.entrance.style==GlazedEntrance)) {
+                        RoomLight &zone=scene.zones[scene.space-1];
+                        zone.windows[zone.openingCount++]={(float)((x+end)*.5),(float)((x-end)*.5-(open ? .055 : .4)),
+                            open ? 3.675f : 3.815f,open ? 3.675f : 3.068f,open ? 1.f : .81f,side};
+                    }
+                }
             }
         }
         if (s.decor.art[side]!=BareWall && (scene.perspective || height>6.9))
@@ -1342,11 +1355,13 @@ static void castSunlight(const Plan &plan,int level,int highest=0,Rect roof={},d
     int size=app.exporting ? 1536 : app.touch ? 768 : 1152;
     sun.size=size;
     bool furniture=level<0 || app.furniture || app.room.id;
-    bool same=level==sun.level && furniture==sun.furniture && samePlan(sun.source,plan);
+    bool openEntrance=level==0 && app.walk.active;
+    bool same=level==sun.level && furniture==sun.furniture && openEntrance==sun.openEntrance && samePlan(sun.source,plan);
     if (same && (scene.light==Night || (sun.depth.count==size*size && scene.light==sun.light))) return;
     if (sunImage) {cairo_surface_destroy(sunImage);sunImage=nullptr;}
     sun.level=level;
     sun.furniture=furniture;
+    sun.openEntrance=openEntrance;
     if (!same) {
         if (plan.spaces.count<=512 && plan.links.count<=1024) sun.source=plan;
         else sun.source={};

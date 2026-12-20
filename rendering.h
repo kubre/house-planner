@@ -47,13 +47,14 @@ struct LightSource {
 
 struct WindowLight {
     float center,radius,centerZ,halfHeight,transmission;
+    int side;
 };
 
 struct RoomLight {
     int id,floor;
     float x,y,width,depth,base;
-    WindowLight windows[4];
-    int firstLamp,count;
+    WindowLight windows[5];
+    int openingCount,firstLamp,count;
     bool enclosed;
     LightSetting lighting;
 };
@@ -70,7 +71,7 @@ struct Sunlight {
     Plan source;
     LightMode light;
     int size,level;
-    bool furniture;
+    bool furniture,openEntrance;
     float x,y,z,scale,sine,cosine,rise,run;
 };
 
