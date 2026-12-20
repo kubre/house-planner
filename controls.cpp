@@ -584,6 +584,17 @@ static void setGap(Plot &p, Field field, double d);
 static void saveTrialEdit(const Plan &before, bool changedTypes=false,PlanView view={});
 static bool setSiteValue(Field field,double value);
 
+static void keepKitchenAccess(Plan &plan,const Plan &before) {
+    for (int i=0;i<plan.spaces.count;++i) {
+        const Space &room=plan.spaces[i];
+        if (room.kind!=Kitchen || room.decor.layout!=Automatic || room.decor.count ||
+            sameBounds(room.bounds,before.spaces[i].bounds)) continue;
+        Opening door;
+        if (blockingPiece(before,before.spaces[i],door)<0 && clearDoorway(plan,i,true))
+            notify("Moved the counter to keep the doorway clear.");
+    }
+}
+
 bool finishField() {
     Field field = app.field;
     if (!field) return true;
@@ -658,6 +669,7 @@ bool finishField() {
                 return false;
             }
         }
+        keepKitchenAccess(plan,before);
     } else {
         Plot p = plan.plot;
         switch (field) {
@@ -1491,6 +1503,7 @@ static void previewAction(Action action, int value, bool sampled) {
             notify("This size would affect other rooms. Try a different layout.",true);
             return;
         }
+        keepKitchenAccess(proposedHome,before);
     }
     if (action==PickSpace) {
         if (s.id!=value && !swapSpaces(proposedHome,s.id,value)) {
@@ -2277,6 +2290,7 @@ static void roomAction(Action action,int value) {
         s.decor.count=0;
         view.item=0;
         orientFurniture(plan,s.floor,s.id);
+        keepKitchenAccess(plan,before);
         roomCamera(s);
         if (trial) saveTrialEdit(before);
         else commit(before);
@@ -2848,6 +2862,7 @@ void execute(Action action, int value) {
         case ChangeSize:
             if (sampled) plan=proposedHome;
             else if (index>=0 && !scaleRoom(plan,before,index,value,app.sharedWalls)) notify("Try Fit rooms or drag a wall to set the size yourself.",true);
+            keepKitchenAccess(plan,before);
             break;
         case ChangeFloor:
             if (value<0 || value>=plan.floors) return;
@@ -3619,6 +3634,7 @@ void release(Point p) {
         app.dirty=true;
         return;
     }
+    if (app.drag==Resize && app.moved) keepKitchenAccess(app.menu==HouseIdeas ? proposedHome : app.plan,app.before);
     if (app.menu==HouseIdeas) {
         if (app.drag==SetGap) {
             if (app.before.plot!=proposedHome.plot) {

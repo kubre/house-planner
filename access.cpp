@@ -651,8 +651,93 @@ bool clearDoorway(Plan &plan,int index,bool checkWidth) {
         if (!furnitureFits(room)) continue;
         if (blockingPiece(plan,room,door,clearance)<0) return true;
     }
+    if (room.kind==Kitchen && room.decor.layout==Automatic && !room.decor.count) {
+        const Configuration layouts[]={CornerKitchen,OneWall};
+        for (Configuration layout:layouts) {
+            if (!configurationFits(layout,room.bounds)) continue;
+            room.decor.layout=layout;
+            for (int i=0;i<4;++i) {
+                room.turns=(original.turns+i)%4;
+                if (roomTurn(room)==room.turns && blockingPiece(plan,room,door,clearance)<0) return true;
+            }
+        }
+    }
     room=original;
     return false;
+}
+
+static bool refitFurniture(Space &room) {
+    if (room.decor.layout!=Individual || furnitureFits(room)) return true;
+    int turn=roomTurn(room);
+    double w=turn%2 ? room.bounds.h : room.bounds.w,d=turn%2 ? room.bounds.w : room.bounds.h;
+    Fittings set=roomFittings(room);
+    for (int i=set.count-1;i>=0;--i) {
+        const Fitting &piece=set.pieces[i];
+        Rect r=piece.bounds;
+        if (!fitsFurniture(set,i,r,w,d) && !placeFurniture(set,i,piece.article,piece.turn,{midX(r),midY(r)},w,d,true)) return false;
+    }
+    storeFurniture(room.decor,set,w,d);
+    return furnitureFits(room);
+}
+
+static bool fitStairPassage(Plan &plan,int index,bool left) {
+    const Plot &plot=plan.plot;
+    Side side=plot.mainRoad;
+    Rect site=layout(plot);
+    int turn=(side+2)%4;
+    double width=turn%2 ? site.h : site.w,depth=turn%2 ? site.w : site.h;
+    constexpr double stairDepth=12.5;
+    if (width<9.75 || width>13 || depth<stairDepth || plan.spaces[index].floor || plot.sides[side]!=Road) return false;
+    double stairWidth=fmin(7.5,width-3.5);
+    double start=depth-stairDepth;
+    Rect stairs=turnBounds(site,{left ? 0 : width-stairWidth,start,stairWidth,stairDepth},turn);
+    Rect path=turnBounds(site,{left ? stairWidth : 0,start,width-stairWidth,stairDepth},turn);
+    while (index>=0) {
+        int next=linkedFlight(plan,plan.spaces[index],1);
+        Space &flight=plan.spaces[index];
+        int floor=flight.floor,id=flight.id;
+        int hall=-1,kitchen=-1,bath=-1;
+        for (int i=0;i<plan.spaces.count;++i) {
+            const Space &s=plan.spaces[i];
+            if (s.floor!=floor || i==index) continue;
+            int *slot=s.kind==Hall ? &hall : s.kind==Kitchen ? &kitchen : s.kind==Bath ? &bath : nullptr;
+            if (!slot || *slot>=0) return false;
+            *slot=i;
+        }
+        flight.bounds=stairs;
+        flight.turns=turn;
+        index=next;
+        if (hall<0 && kitchen<0 && bath<0) continue;
+        if (hall<0) return false;
+        double available=start-9.5-(kitchen<0 ? 0 : 8.5)-(bath<0 ? 0 : 5);
+        if (available<0) return false;
+        double y=0;
+        if (bath>=0) {
+            Space &s=plan.spaces[bath];
+            double d=limit(turn%2 ? s.bounds.w : s.bounds.h,5,5+available);
+            s.bounds=turnBounds(site,{0,0,width,d},turn);
+            y=d;available-=d-5;
+        }
+        if (kitchen>=0) {
+            Space &s=plan.spaces[kitchen];
+            double d=limit(turn%2 ? s.bounds.w : s.bounds.h,8.5,8.5+available);
+            s.bounds=turnBounds(site,{0,y,width,d},turn);
+            y+=d;
+        }
+        plan.spaces[hall].bounds=turnBounds(site,{0,y,width,start-y},turn);
+        if (!refitFurniture(plan.spaces[hall])) return false;
+        int room=plan.spaces[hall].id;
+        int link=linkIndex(plan,id,room);
+        if (link>=0) {
+            if (!plan.links[link].automatic || !(plan.links[link].door==DoorChoice{})) return false;
+            toggleLink(plan,id,room);
+        }
+        int passage=addSpace(plan,floor,Passage,path);
+        if (!passage || !toggleLink(plan,passage,id,true) || !toggleLink(plan,passage,room,true)) return false;
+        orientFurniture(plan,floor);
+        if (kitchen>=0) clearDoorway(plan,kitchen,true);
+    }
+    return true;
 }
 
 bool improveStairs(Plan &plan,const Plan &before,int index,Problem problem) {
@@ -693,7 +778,10 @@ bool improveStairs(Plan &plan,const Plan &before,int index,Problem problem) {
     }
     Rect site=layout(before.plot);
     Rect bounds=across ? Rect{0,0,13,7} : Rect{0,0,7,13};
-    if (bounds.w>site.w || bounds.h>site.h) return false;
+    if (bounds.w>site.w || bounds.h>site.h) {
+        bounds={0,0,bounds.h,bounds.w};
+        if (bounds.w>site.w || bounds.h>site.h) return false;
+    }
     int col=(int)limit(round(3*(midX(stairs.bounds)-site.x)/site.w-.5),0,2);
     int row=(int)limit(round(3*(midY(stairs.bounds)-site.y)/site.h-.5),0,2);
     for (int i=0;i<9;++i) {
@@ -702,6 +790,10 @@ bool improveStairs(Plan &plan,const Plan &before,int index,Problem problem) {
         if (stairRun(trial.spaces[index]).tread<mm(250)-epsilon) continue;
         alignLandings(trial,index);
         if (accept()) return true;
+    }
+    for (int side=0;side<2;++side) {
+        trial=before;
+        if (fitStairPassage(trial,index,!side) && accept()) return true;
     }
     return false;
 }
