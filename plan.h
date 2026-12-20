@@ -164,6 +164,15 @@ inline bool shortSetback(const Plot &p,int side) {
     return setback(p,side)+epsilon<requiredSetback(p,side);
 }
 
+inline bool hasSetbacks(const Plot &p) {
+    return p.front || p.back || p.left || p.right;
+}
+
+inline bool estimatedLimit(const Plot &p,int side) {
+    const Boundary &b=p.surroundings[side];
+    return b.estimatedMinimum && requiredSetback(p,side)<=b.plotMinimum+epsilon;
+}
+
 inline bool estimatedSetbacks(const Plot &p) {
     for (const Boundary &side:p.surroundings) if (side.estimatedMinimum) return true;
     return false;

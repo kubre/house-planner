@@ -230,7 +230,7 @@ bool drawSiteDiagram(Rect area) {
         fill({i<2 ? right(plot) : plot.x-w,i==0 || i==3 ? plot.y-h : bottom(plot),w,h},0xd9e2e7);
     }
     fill(plot,0xe7f1e2);
-    bool gaps=p.left || p.back || p.right || p.front;
+    bool gaps=hasSetbacks(p);
     if (gaps) {
         Rect inside=screenRect(envelope(p));
         fill(inside,0xfafcf7);
@@ -449,8 +449,9 @@ void drawSurroundings(Rect bounds, Plot p, bool land) {
         if (shortfall) {
             char amount[32];
             number(amount,sizeof(amount),requiredSetback(p,side)*unit(app.plan),3);
-            if (width>306) snprintf(content,sizeof(content),"%s   ·   %s   /   Setback min %s %s",sideNames[i],name,amount,lengthUnit());
-            else if (width>132) snprintf(content,sizeof(content),"%s   /   Min %s %s",sideNames[i],amount,lengthUnit());
+            bool guide=estimatedLimit(p,side);
+            if (width>306) snprintf(content,sizeof(content),"%s   ·   %s   /   %s %s %s",sideNames[i],name,guide ? "Guide ≈" : "Setback min",amount,lengthUnit());
+            else if (width>132) snprintf(content,sizeof(content),"%s   /   %s %s %s",sideNames[i],guide ? "Guide ≈" : "Min",amount,lengthUnit());
             else snprintf(content,sizeof(content),"Check gap");
         }
         else if (width<135) snprintf(content,sizeof(content),"%s",layoutBoundary(p,i) ? "Boundary" : kind==Road ? "Road" : name);
@@ -469,7 +470,7 @@ void drawSurroundings(Rect bounds, Plot p, bool land) {
             double dx=boundary.along.y*gap,dy=-boundary.along.x*gap;
             line(a.x+dx,a.y+dy,b.x+dx,b.y+dy,0xc5453a,land ? 2.6 : 2.);
         }
-        if (interactive && !drag) target(bar,SelectBoundary,i,shortfall ? "Check the minimum setback on this side" :
+        if (interactive && !drag) target(bar,SelectBoundary,i,shortfall ? "Check the setback on this side" :
                                        kind==Road ? "Click to edit, or drag the road to a different side" : "Change what is beside the plot");
     }
 }
@@ -510,9 +511,7 @@ void setbackReport(char *text,int size,const Plot &p,Side side) {
     char current[28],required[28];
     distanceLabel(current,sizeof(current),setback(p,side));
     distanceLabel(required,sizeof(required),requiredSetback(p,side));
-    const Boundary &b=p.surroundings[side];
-    bool estimate=b.estimatedMinimum && requiredSetback(p,side)<=b.plotMinimum+epsilon;
-    snprintf(text,size,estimate ? "Set %s   /   Guide ≈ %s" : "Set %s   /   Need %s",current,required);
+    snprintf(text,size,estimatedLimit(p,side) ? "Set %s   /   Guide ≈ %s" : "Set %s   /   Need %s",current,required);
 }
 
 void drawSetbackLimit(const Plot &p,Side side) {
@@ -743,8 +742,7 @@ static void spacingSummary(Rect row,const Plot &p) {
     bool shortfall=gap+epsilon<required;
     char text[100],value[42];
     distanceLabel(value,sizeof(value),required);
-    const Boundary &b=p.surroundings[side];
-    bool estimate=b.estimatedMinimum && required<=b.plotMinimum+epsilon;
+    bool estimate=estimatedLimit(p,side);
     if (estimate) snprintf(text,sizeof(text),shortfall ? "Below guide  ≈ %s" : "Drawing guide  ≈ %s",value);
     else if (shortfall) snprintf(text,sizeof(text),"Need %s setback",value);
     else if (required>epsilon) snprintf(text,sizeof(text),"Minimum %s",value);

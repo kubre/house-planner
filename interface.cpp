@@ -1117,7 +1117,7 @@ static void ideaControls(Rect r) {
     label("Layout",x,y,18,ink,true);
     button({x+w-98,y-15,98,30},EditTrialLand,1,PlotIcon,"Edit land",false,false,true);
     char text[100],value[36];
-    number(value,sizeof(value),app.plan.plot.area*squareUnit(app.plan));
+    number(value,sizeof(value),app.plan.plot.area*squareUnit(app.plan),3);
     snprintf(text,sizeof(text),"%s %s of land",value,areaUnit());
     label(text,x,y+33,14,muted,false,0,w-122);
     int levels=app.ideaValid ? displayedHome().floors : o.floorCount;
@@ -1226,7 +1226,7 @@ static void trialLandPanel(Rect r) {
     if (plot.shape==Corner)
         button({x+w-140,y-15,140,31},PickCorner,(plot.corner+1)%4,RotateIcon,"Move corner",true);
     char value[40],text[86];
-    number(value,sizeof(value),plot.area*squareUnit(proposedHome));
+    number(value,sizeof(value),plot.area*squareUnit(proposedHome),3);
     snprintf(text,sizeof(text),"%s %s  ·  Area stays fixed",value,areaUnit());
     icon(LockIcon,x+7,y+29,pine,15);
     label(text,x+21,y+29,13,pine,true,0,w-21);
@@ -1699,7 +1699,7 @@ static void comparePlans(double width, double height) {
             if (plan.spaces[j].kind==Bath) ++baths;
         }
         char summary[160],amount[28];
-        number(amount,sizeof(amount),plan.plot.area*squareUnit(app.plan),2);
+        number(amount,sizeof(amount),plan.plot.area*squareUnit(app.plan),3);
         snprintf(summary,sizeof(summary),"%s %s   ·   %d %s   ·   %d %s   ·   %d %s",amount,areaUnit(),
                  plan.floors,plan.floors==1 ? "floor" : "floors",bedrooms,bedrooms==1 ? "bedroom" : "bedrooms",baths,baths==1 ? "bath" : "baths");
         label(summary,panel.x+22,panel.y+82,14,muted,false,0,panel.w-44);
@@ -1750,9 +1750,12 @@ static void plansMenu(double width, double height) {
             miniature(design.plan,{tile.x+119,tile.y+7,108,86},1);
         }
         label(design.plan.name,tile.x+12,tile.y+110,14,ink,true,0,tile.w-86);
-        char floors[28];
-        if (!design.plan.spaces.count) snprintf(floors,sizeof(floors),"%.2f %s",design.plan.plot.area*squareUnit(design.plan),design.plan.metric ? "m²" : "ft²");
-        else snprintf(floors,sizeof(floors),"%d %s",design.plan.floors,design.plan.floors==1 ? "floor" : "floors");
+        char floors[36];
+        if (!design.plan.spaces.count) {
+            char area[28];
+            number(area,sizeof(area),design.plan.plot.area*squareUnit(design.plan),3);
+            snprintf(floors,sizeof(floors),"%s %s",area,design.plan.metric ? "m²" : "ft²");
+        } else snprintf(floors,sizeof(floors),"%d %s",design.plan.floors,design.plan.floors==1 ? "floor" : "floors");
         label(floors,right(tile)-12,tile.y+110,12.5,muted,false,1);
         label(design.date,tile.x+12,tile.y+141,12,muted,false,0,118);
         target(tile,SelectPlan,i);

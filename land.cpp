@@ -176,7 +176,7 @@ void drawLand(Rect bounds) {
     if (app.furniture && !parcels) leaves(bounds);
     cairo_restore(pen);
     poly(outer,count,margins ? 0x668668 : pine,margins ? 1.5 : 2.5);
-    bool gaps=plot.front+plot.back+plot.left+plot.right>epsilon;
+    bool gaps=hasSetbacks(plot);
     if (!margins && !occupied && gaps) {
         poly(inside,count,paper,0,.72);
         dash(7,5);

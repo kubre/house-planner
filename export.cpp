@@ -9,7 +9,7 @@ static void pageTitle(const char *title, int page, bool pdf) {
     double u=squareUnit(app.plan);
     char text[180];
     const Plot &p=app.plan.plot;
-    bool gaps=p.front || p.back || p.left || p.right;
+    bool gaps=hasSetbacks(p);
     char land[44];
     number(land,sizeof(land),p.area*u,3);
     if (!app.plan.spaces.count && !gaps)
@@ -106,7 +106,7 @@ static void sitePlan() {
     label(estimated ? "The approach width and curve are estimates." :
           bend ? "The road curve is approximate." : "Road widths apply at the plot.",x,798,15,muted);
     label("Only parts of neighbouring plots are shown.",x,821,15,muted);
-    if (p.front || p.back || p.left || p.right) {
+    if (hasSetbacks(p)) {
         Rect inner=envelope(p);
         char w[32],d[32];
         siteLength(w,sizeof(w),inner.w);

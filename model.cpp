@@ -854,7 +854,9 @@ static void plotMarkers(const Plot &plot,bool inside) {
         if (inside) {
             double step=length/limit(round(length/1.7),1,64);
             for (double x=0;x<length-epsilon;x+=step)
-                surface(x,-.065,.036,step*.62,.13,0xffbf45);
+                surface(x,-.112,.036,step*.62,.224,0xb34912);
+            block(-.09,-.09,.036,.18,.18,.49,0xb34912);
+            block(-.09,-.09,.526,.18,.18,.16,0xfff9eb);
         } else {
             bool boundary=plot.shape!=Corner && layoutBoundary(plot,i);
             Color marking=boundary ? 0xc4402d : 0x00636a;
@@ -881,7 +883,7 @@ static void plotBase(const Plan &plan, bool ground,bool context=false) {
     if (!ground) return;
     if (!plan.spaces.count && (scene.perspective || scene.following)) {
         plotMarkers(p,false);
-        if (p.left || p.back || p.front || p.right) plotMarkers(p,true);
+        if (hasSetbacks(p)) plotMarkers(p,true);
     }
     Opening entry={};
     int entrance=frontEntry(plan,entry);
@@ -2125,8 +2127,8 @@ static void fitSite(const Plot &plot,double height,double zoom) {
 
 static void siteLabels(const Plan &plan,Rect view) {
     const Plot &p=plan.plot;
-    if (p.shape!=Rectangle) return;
     bool vacant=!plan.spaces.count;
+    if (!vacant && p.shape!=Rectangle) return;
     bool small=app.touch && !app.exporting;
     double font=small ? 11.5 : 14;
     Rect placed[5];
@@ -2146,6 +2148,13 @@ static void siteLabels(const Plan &plan,Rect view) {
         double w=fmin(small ? 98 : 188,textWidth(name,font,true)+18);
         if (detail) w=fmax(w,textWidth(detail,font-1,false)+18);
         double h=font+11+(detail ? font+4 : 0);
+        if (side<0) {
+            Rect inner=envelope(p);
+            double across=(w+4)*scene.ratioX/scene.scale;
+            double along=(h+4)*scene.ratioY/(scene.scale*scene.rise);
+            if (across*fabs(scene.cosine)+along*fabs(scene.sine)>inner.w ||
+                across*fabs(scene.sine)+along*fabs(scene.cosine)>inner.h) return;
+        }
         Rect r={a.x-w*.5,a.y-h*.5,w,h};
         if (!contains(view,{r.x,r.y}) || !contains(view,{right(r),bottom(r)})) return;
         for (int i=0;i<count;++i) if (overlaps(inset(r,-3),placed[i])) return;
@@ -2160,6 +2169,20 @@ static void siteLabels(const Plan &plan,Rect view) {
     modelOrigin({},0,0);
     cairo_save(pen);
     clip(view);
+    bool gaps=vacant && hasSetbacks(p);
+    if (gaps) {
+        Point corners[6];
+        int n=outline(p,true,corners);
+        for (int i=0;i<n;++i) corners[i]=project(corners[i]);
+        poly(corners,n,0xfff4db,0,.49);
+        dash(small ? 5 : 8,small ? 3 : 5);
+        poly(corners,n,0xa74210,small ? 1.8 : 2.4);
+        dash();
+    }
+    if (p.shape!=Rectangle) {
+        cairo_restore(pen);
+        return;
+    }
     if (vacant) {
         for (int i=0;i<4;++i) {
             SiteEdge edge=siteEdge(p,i);
@@ -2176,9 +2199,20 @@ static void siteLabels(const Plan &plan,Rect view) {
             circle(a.x,a.y,3.5,paper);
             ring(a.x,a.y,3.5,pine,1.5);
         }
-        char area[48];
-        snprintf(area,sizeof(area),"%.2f %s",p.area*squareUnit(plan),areaUnit());
-        tag({p.width*.5,depth(p)*.5},-1,plan.name,pine,area);
+        Rect inside=envelope(p);
+        Point center={midX(inside),midY(inside)};
+        if (small) tag(center,-1,plan.name,pine);
+        else {
+            char area[60],amount[28];
+            number(amount,sizeof(amount),p.area*squareUnit(plan),3);
+            snprintf(area,sizeof(area),"%s %s",amount,areaUnit());
+            if (gaps) {
+                char detail[72],name[136];
+                snprintf(name,sizeof(name),"%s  ·  %s",plan.name,area);
+                snprintf(detail,sizeof(detail),"%s%.2f %s inside",estimatedSetbacks(p) ? "≈ " : "",buildableArea(p)*squareUnit(plan),areaUnit());
+                tag(center,-1,name,pine,detail);
+            } else tag(center,-1,plan.name,pine,area);
+        }
     }
     for (int side=0;side<4;++side) {
         SiteEdge edge=siteEdge(p,side);

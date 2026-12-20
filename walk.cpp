@@ -767,7 +767,7 @@ void drawWalkMap(const Plan &plan, Rect r) {
             Point a=plot[i],b=plot[(i+1)%4];
             line(a.x,a.y,b.x,b.y,0xff8875,2);
         }
-        if (p.left || p.back || p.front || p.right) {
+        if (hasSetbacks(p)) {
             int count=outline(p,true,plot);
             for (int i=0;i<count;++i) plot[i]=mapPoint(plot[i]);
             dash(3,2);poly(plot,count,0xffbf45,1);dash();
@@ -811,6 +811,12 @@ void drawWalkMap(const Plan &plan, Rect r) {
     label(hint,midX(r),bottom(r)-16,12,paper,true,.5,r.w-15);
 }
 
+const char *plotPosition(const Plot &plot,Point position) {
+    if (!onPlot(plot,position,false)) return "Road";
+    if (!hasSetbacks(plot)) return "On plot";
+    return onPlot(plot,position,true) ? "Inside outline" : "Setback";
+}
+
 void drawWalk(double width, double height) {
     const Plan &plan=walkPlan();
     WalkView &view=app.walk;
@@ -827,8 +833,11 @@ void drawWalk(double width, double height) {
         button({14,frame.y+55,111,36},EditWalkRoom,0,PencilIcon,"Edit room",false,false,true);
     double w=fmin(88,(width-643)/plan.floors);
     if (!plan.spaces.count) {
-        char text[108];
-        snprintf(text,sizeof(text),"%s   ·   %.2f %s",plan.name,plan.plot.area*squareUnit(plan),areaUnit());
+        char text[160],area[28],inside[60]={};
+        number(area,sizeof(area),plan.plot.area*squareUnit(plan),3);
+        if (hasSetbacks(plan.plot) && width>=1024)
+            snprintf(inside,sizeof(inside),"   /   %s%.2f %s inside",estimatedSetbacks(plan.plot) ? "≈ " : "",buildableArea(plan.plot)*squareUnit(plan),areaUnit());
+        snprintf(text,sizeof(text),"%s   ·   %s %s%s",plan.name,area,areaUnit(),inside);
         label(text,260,23,13,paper,true,0,width-650);
     } else if (w<62 || plan.floors>7) floorNavigation({247,7,275,32},VisitFloor,view.level,plan.floors);
     else for (int i=0;i<plan.floors;++i) {
@@ -853,7 +862,9 @@ void drawWalk(double width, double height) {
     }
     drawDoorAction({width*.5-89,height-101,178,39});
     fill({0,height-48,width,48},graphite);
-    label(room>=0 ? spaceName(plan.spaces[room]) : onPlot(plan.plot,view.position,false) ? "Outside" : "Road",15,height-32,14,paper,true,0,144);
+    const char *place=room>=0 ? spaceName(plan.spaces[room]) : !plan.spaces.count ? plotPosition(plan.plot,view.position) :
+                      onPlot(plan.plot,view.position,false) ? "Outside" : "Road";
+    label(place,15,height-32,14,paper,true,0,144);
     label(plan.metric ? "1.73 m person" : "5′8″ person",15,height-14,12,0xc1ced7);
     const char *buttons[]={"Turn left","Forward","Back","Turn right"};
     for (int i=0;i<4;++i) {

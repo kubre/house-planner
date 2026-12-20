@@ -321,6 +321,7 @@ bool advanceWalk(double seconds, double forward, double across, double turn);
 void drawWalk(double width, double height);
 bool doorView(const Plan &plan,WalkView &view);
 void drawWalkMap(const Plan &plan, Rect frame);
+const char *plotPosition(const Plot &plot,Point position);
 bool drawDoorAction(Rect bounds);
 int connectingStair(const Plan &plan, int direction);
 const Plan &houseExample(HomeOptions options);

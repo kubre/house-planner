@@ -489,11 +489,12 @@ static void planList(Rect r) {
         const SavedDesign &file=designs[i];
         Rect row={r.x+10,r.y+5+i*h,r.w-20,h-4};
         fill(row,paper,4);
-        char detail[120];
+        char detail[120],area[30];
         const Plan &plan=file.plan;
-        if (plan.spaces.count) snprintf(detail,sizeof(detail),"%s   /   %.2f %s   /   %d %s",file.date,plan.plot.area*squareUnit(plan),
+        number(area,sizeof(area),plan.plot.area*squareUnit(plan),3);
+        if (plan.spaces.count) snprintf(detail,sizeof(detail),"%s   /   %s %s   /   %d %s",file.date,area,
                                       plan.metric ? "m²" : "ft²",plan.floors,plan.floors==1 ? "floor" : "floors");
-        else snprintf(detail,sizeof(detail),"%s   /   %.2f %s",file.date,plan.plot.area*squareUnit(plan),plan.metric ? "m²" : "ft²");
+        else snprintf(detail,sizeof(detail),"%s   /   %s %s",file.date,area,plan.metric ? "m²" : "ft²");
         label(plan.name,row.x+12,midY(row)-(h>46 ? 9 : 0),14,ink,true,0,row.w-85);
         if (h>46) label(detail,row.x+12,midY(row)+11,12,muted,false,0,row.w-85);
         label("Open",right(row)-15,midY(row),13,pine,true,1);
@@ -578,7 +579,8 @@ static void walkTools(double width,double height) {
     int index=findSpace(plan,view.room);
     const char *title=!plan.spaces.count ? plan.name : index<0 ? "Outside" : spaceName(plan.spaces[index]);
     label(title,12,15,15,paper,true,0,width-205);
-    char line[70];snprintf(line,sizeof(line),"%s  /  %s",levelName(view.level),plan.metric ? "1.73 m" : "5′8″");
+    const char *place=plan.spaces.count ? levelName(view.level) : plotPosition(plan.plot,view.position);
+    char line[70];snprintf(line,sizeof(line),"%s  /  %s",place,plan.metric ? "1.73 m" : "5′8″");
     label(line,12,34,12,edge,false,0,width-205);
     if (plan.floors>1) {
         icon(ChevronIcon,width-211,24,paper,14);
@@ -685,7 +687,13 @@ static void viewStrip(Rect row, Page page) {
         bool margins=page==MarginsPage;
         number(numberText,sizeof(numberText),(margins ? buildableArea(plan.plot) : plan.plot.area)*squareUnit(plan),margins ? 2 : 3);
         snprintf(text,sizeof(text),"%s%s %s",margins && estimatedSetbacks(plan.plot) ? "≈ " : "",numberText,areaUnit());
-        label(text,row.x+10,midY(row),15,ink,true,0,row.w-252);
+        bool summary=app.model && page==StreetsPage && hasSetbacks(plan.plot);
+        label(text,row.x+10,midY(row)-(summary ? 8 : 0),15,ink,true,0,row.w-252);
+        if (summary) {
+            number(numberText,sizeof(numberText),buildableArea(plan.plot)*squareUnit(plan),2);
+            snprintf(text,sizeof(text),"Inside %s%s %s",estimatedSetbacks(plan.plot) ? "≈ " : "",numberText,areaUnit());
+            label(text,row.x+10,midY(row)+10,11.5,pine,true,0,row.w-252);
+        }
         tile({right(row)-82,row.y+3,76,38},EnterWalk,0,"Walk",false,EyeIcon,true);
         if (page==StreetsPage) {
             double x=right(row)-239;
