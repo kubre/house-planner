@@ -805,6 +805,47 @@ static void deleteOpening(Rect button,bool entrance,bool removed=false) {
            entrance ? "Remove the entrance door" : "Leave a solid wall");
 }
 
+static bool adjoiningRoomControls(const Space &room,const RoomWall &wall,int side,double x,double y,double width,bool entrance) {
+    if (wall.adjacentRoom<0 || wall.adjoining) return false;
+    double minimum=entrance ? mm(600) : mm(450)+.92;
+    for (int i=0;i<wall.exposed.count;++i)
+        if (wall.exposed[i].end-wall.exposed[i].start>=minimum) return false;
+    const Plan &plan=walkPlan();
+    const Space &next=plan.spaces[wall.adjacentRoom];
+    RoomWall other[4];
+    Opening door={};
+    int entryRoom=room.floor ? 0 : frontEntry(plan,door);
+    bool owner=entryRoom==next.id;
+    roomWalls(plan,next,owner ? &door : nullptr,other,false);
+    int index=linkIndex(plan,room.id,next.id);
+    bool passage=index>=0 && opening(room,next,plan.links[index].door).width>0;
+    const char *sides[]={"Back","Right","Front","Left"};
+    char title[128],detail[128];
+    snprintf(title,sizeof(title),"%s wall shared with %s",sides[side],spaceName(next));
+    snprintf(detail,sizeof(detail),"%s   ·   Outside wall",spaceName(next));
+    label(title,x,y+13,14.5,ink,true,0,width);
+    if (passage) {
+        button({x,y+31,width,40},PickDoorway,next.id,NoIcon,"Edit connecting door",false,false,true);
+        y+=48;
+    }
+    y+=32;
+    bool window=other[side].window.available>0;
+    bool entry=owner && door.side==side;
+    if (!room.floor && !entryRoom) entry=placedEntrance(plan,{PlacedEntrance,next.id,(Side)side,500,0,TimberEntrance},door)!=0;
+    if (!window && !entry) {
+        snprintf(detail,sizeof(detail),"Go to %s",spaceName(next));
+        button({x,y,width,40},ChooseInterior,next.id,NoIcon,detail,false,true);
+        return true;
+    }
+    label(detail,x,y+12,13,muted,true,0,width);
+    y+=30;
+    double w=window && entry ? (width-5)*.5 : width;
+    if (window) button({x,y,w,41},PickWindow,next.id*4+side,NoIcon,
+                       other[side].window.width ? "Window" : "Add window",false,!entrance || !entry,true);
+    if (entry) button({x+width-w,y,w,41},PickEntrance,next.id*4+side,NoIcon,"Entry door",false,entrance || !window,true);
+    return true;
+}
+
 static void entrancePanel(Rect panel,const Space &room,bool compact) {
     const Plan &plan=walkPlan();
     int side=app.room.windowSide;
@@ -825,7 +866,10 @@ static void entrancePanel(Rect panel,const Space &room,bool compact) {
     }
     y+=compact ? 46 : 55;
     if (!active) {
-        bool shared=adjoiningWall(plan.plot,room,side);
+        RoomWall walls[4];
+        roomWalls(plan,room,owner==room.id ? &door : nullptr,walls,false);
+        if (adjoiningRoomControls(room,walls[side],side,x,y,w,true)) return;
+        bool shared=walls[side].adjoining;
         label(shared ? "Shared wall with the next house" : owner ? "The entrance is on another wall" : "No entrance door",
               x,y+12,14,ink,true,0,w);
         label(shared ? "Try another side or change the gap." : "Choose a position on the plan.",x,y+35,13,muted,false,0,w);
@@ -924,6 +968,7 @@ static void windowPanel(Rect panel,const Space &room,bool compact) {
     }
     y+=48;
     if (!window.available) {
+        if (adjoiningRoomControls(room,walls[side],side,x,y,w,false)) return;
         label(walls[side].adjoining ? "Shared wall with the next house" :
               walls[side].exposed.count ? "Too little clear wall" : "This wall joins another room",x,y+16,15,ink,true,0,w);
         label(walls[side].adjoining ? "Choose another side or change the gap." :
@@ -1382,7 +1427,7 @@ void drawRoomEditor(double width,double height) {
         }
         button({width-53,y,40,36},Fit,0,FitIcon,nullptr,false,false,true);
         if (rightWidth>645) {
-            const char *help=editing || app.wall.first ? "Drag along the wall to move    /    Delete to remove" : app.room.inside ? "Drag to look    /    Click an item to edit" :
+            const char *help=editing || app.wall.first ? "Drag a marked opening    /    Press Delete to remove it" : app.room.inside ? "Drag to look    /    Click an item to edit" :
                              movableRoom(s.kind) ? "Click furniture to edit    /    Drag to move" :
                              s.kind==Bath ? "Drag fittings to a wall    /    Click to change" :
                              s.kind==Kitchen ? "Drag the fridge or island    /    Click to change" : "Scroll to zoom";

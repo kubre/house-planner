@@ -143,7 +143,7 @@ void roomWalls(const Plan &plan,const Space &room,const Opening *entry,RoomWall 
     for (int side=0;side<4;++side) {
         RoomWall &wall=walls[side];
         wall.doors.count=wall.exposed.count=0;
-        wall.shared=false;
+        wall.adjacentRoom=-1;
         wall.adjoining=adjoiningWall(plan.plot,room,side);
         wall.shower=0;
         wall.window={};
@@ -170,7 +170,8 @@ void roomWalls(const Plan &plan,const Space &room,const Opening *entry,RoomWall 
         RoomWall &wall=walls[side];
         if (railing || enclosed(other.kind)) {
             excludeSpan(wall.exposed,start,end);
-            wall.shared=true;
+            double middle=(side%2 ? r.h : r.w)*.5;
+            if (wall.adjacentRoom<0 || (start<=middle && end>middle)) wall.adjacentRoom=j;
             if (railing || !insideDoors) continue;
         }
         int link=linkIndex(plan,room.id,other.id);

@@ -3252,7 +3252,7 @@ void press(Point p, int button) {
     if (app.field && t.action==EditField && t.value==app.field) return;
     if (!finishField()) return;
     if (t.action==ItemHandle && button==1) {selectFurniture(p,t.value);return;}
-    if ((t.action==PickWindow || t.action==PickEntrance) && button==1) {
+    if ((t.action==PickWindow || t.action==PickEntrance) && button==1 && contains(app.view.canvas,p)) {
         OpeningPick pick={t.value/4,(Side)(t.value%4),t.action==PickEntrance};
         if (beginOpeningShift(pick,p)) return;
     }

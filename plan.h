@@ -444,7 +444,7 @@ struct RoomWall {
     WindowOpening window={};
     double shower=0;
     bool wetRoom=false;
-    bool shared=false;
+    int adjacentRoom=-1;
     bool adjoining=false;
 };
 
