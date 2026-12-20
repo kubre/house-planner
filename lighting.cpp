@@ -121,9 +121,16 @@ static float noise(float x,float y);
 static int variation(unsigned finish,Position pos,const RoomLight *room) {
     if (finish==PlainSurface) return 0;
     if (finish==PlasterSurface) return (int)(hashPoint((int)((pos.x+pos.y)*71),(int)(pos.z*74))&7)-4;
-    if (finish==GrassSurface || finish==FabricSurface) {
+    if (finish==GrassSurface || finish==RoadSurface) {
+        bool lawn=finish==GrassSurface;
+        float patches=noise(pos.x*.19f,pos.y*.19f)-.5f;
+        float grain=noise(pos.x*1.28f,pos.y*1.28f)-.5f;
+        unsigned speckle=hashPoint((int)floorf(pos.x*63),(int)floorf(pos.y*64));
+        return (int)(patches*(lawn ? 21 : 9)+grain*(lawn ? 10 : 4))+((int)(speckle&31)-16)/(lawn ? 3 : 4);
+    }
+    if (finish==FabricSurface) {
         int u=(int)((pos.x+pos.z)*62),v=(int)((pos.y-pos.z)*62);
-        return ((int)(hashPoint(u,v)&31)-16)/(finish==GrassSurface ? 2 : 4);
+        return ((int)(hashPoint(u,v)&31)-16)/4;
     }
     if (finish==OakSurface || finish==TimberSurface) {
         bool floor=finish==OakSurface;
@@ -453,6 +460,15 @@ static Color shadeSample(const Scene &s,const Sample *pixel,int x,int y,int inde
     const Triangle &face=s.triangles[pixel->face];
     int zone=face.space<0 ? s.editingZone : face.space;
     unsigned finish=pixel->color>>24;
+    bool distant=s.horizon>=0 && pixel->face>=s.horizon;
+    if (distant && finish==LeafSurface) {
+        float haze=clamp(.0058f/pixel->depth-.065f);
+        int brightness=s.light==Daylight ? 15 : s.light==Sunset ? 10 : 2;
+        outer.glow+=(int)(brightness+haze*(s.light==Night ? 19 : 62));
+        outer.green+=(int)(haze*30);
+        outer.blue+=(int)(haze*118);
+        return litPixel(pixel->color,outer,0);
+    }
     const RoomLight *room=zone && zone<=s.zones.count ? &s.zones[zone-1] : nullptr;
     float u=(x+sampleColumn(s.sampleCount,index)-s.offsetX)/s.scale;
     float v=(y+(index+.5f)/s.sampleCount-s.offsetY)/s.scale;
@@ -483,6 +499,14 @@ static Color shadeSample(const Scene &s,const Sample *pixel,int x,int y,int inde
     light.red-=dark;light.green-=dark;light.blue-=dark;
     int detail=finish>=SteelSurface && finish<=EnamelSurface ?
                gloss(s,room,p,normal,finish,light) : variation(finish,p,room);
+    if (distant) {
+        float amount=clamp((1/pixel->depth-18)*.0062f);
+        unsigned color=litPixel(pixel->color,light,detail);
+        float r=(color>>16)&255,g=(color>>8)&255,b=color&255;
+        Color mist=s.light==Daylight ? 0xb1c2b8 : s.light==Sunset ? 0xcfaa91 : 0x29384c;
+        return ((unsigned)(r+amount*((int)(mist>>16)-r))<<16)|
+               ((unsigned)(g+amount*((int)(mist>>8&255)-g))<<8)|(unsigned)(b+amount*((int)(mist&255)-b));
+    }
     return litPixel(pixel->color,light,detail);
 }
 

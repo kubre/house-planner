@@ -13,10 +13,17 @@ struct Records {
     Records()=default;
     explicit Records(int length) { resize(length); }
     Records(const Records &source) { *this=source; }
-    ~Records() { if (data!=local) free(data); }
+    ~Records() { release(); }
 
     T &operator[](int i) { return data[i]; }
     const T &operator[](int i) const { return data[i]; }
+
+    void release() {
+        if (data!=local) free(data);
+        data=local;
+        capacity=localCount;
+        count=0;
+    }
 
     void reserve(int length) {
         if (length<=capacity) return;

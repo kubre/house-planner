@@ -93,13 +93,10 @@ static void glazing(const WindowOpening &window,bool shade,bool open) {
 
 static void flowerBox(double x, double width, double z) {
     block(x,-.89,z,width,.86,.62,0xcfc7b4);
+    block(x-.035,-.929,z+.52,width+.07,.929,.115,0xe5dfd0,.027);
+    block(x+.05,-.85,z+.61,width-.1,.76,.04,0x463e33);
     block(x+.05,-.84,z+.61,width-.1,.74,.07,0x73583c);
-    int count=(int)limit(ceil(width/.58),2,17);
-    for (int i=0;i<count;++i) {
-        double h=.81+.16*sin(i*2.4);
-        ellipsoid(x+(i+.5)*width/count,-.52,z+h,.45,.39,h-.34,
-                  i%3==0 ? 0x527953 : i%3==1 ? 0x759754 : 0x9aae63,7);
-    }
+    plantingBed(x+.05,-.84,z+.68,width-.1,.74,true);
 }
 
 static void outsideWall(Kind kind,double start,double end,const RoomWall &wall,bool roof,bool front,Appearance style,double entry,bool open,EntranceStyle finish) {

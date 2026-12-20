@@ -12,6 +12,12 @@ struct RoundSurface {
     float leanX,leanY;
 };
 
+struct FoliagePlane {
+    Position across,up;
+    float left,bottom;
+    const unsigned char *pattern;
+};
+
 struct Triangle {
     Vertex a,b,c;
     int start,end,space,shaft;
@@ -20,7 +26,7 @@ struct Triangle {
     double slope,depth;
     float change;
     Position normal;
-    int curve;
+    int curve,foliage;
 };
 
 struct Sample {
@@ -74,6 +80,7 @@ struct Scene {
     int left,top,width,height,stride;
     int sampleCount,capacity;
     int space;
+    int horizon;
     bool editing;
     int editingZone;
     double ratioX,ratioY;
@@ -88,6 +95,7 @@ struct Scene {
     unsigned finish;
     int curve;
     Records<RoundSurface> curves;
+    Records<FoliagePlane> foliage;
     Records<Triangle> triangles;
     Records<RoomLight> zones;
     Records<LightSource> lamps;

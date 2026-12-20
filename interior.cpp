@@ -6,29 +6,6 @@ static constexpr Color walnut=0x905f42;
 static constexpr Color steel=0x566b6b;
 static constexpr Color porcelain=0xfdfefa;
 
-void modelPlant(double x, double y, double z, double size) {
-    cylinder(x,y,z,.46*size,.86*size,0xe1b58e);
-    cylinder(x,y,z+.83*size,.51*size,.13*size,0xf1c9a9);
-    cylinder(x,y,z+.96*size,.42*size,.03*size,0x765441);
-    for (int i=0;i<7;++i) {
-        double a=i*2.4,d=(.31+.13*sin(i))*size;
-        ellipsoid(x+cos(a)*d,y+sin(a)*d,z+size*(1.56+i*.08),size*.34,size*.3,size*.69,
-                  i%3==0 ? 0x558c60 : i%3==1 ? 0x87a971 : 0x447758,8);
-    }
-}
-
-void modelTree(double x, double y, double r, int variant) {
-    const Color tones[][3]={{0x659653,0x81ae61,0x98bc66},{0x809f57,0x96b960,0xb4cc6f},{0x498261,0x639958,0x80b271}};
-    const Color *colors=tones[variant%3];
-    treeShadow(x,y,r);
-    cylinder(x,y,0,r*.11,r*1.84,walnut);
-    for (int i=0;i<8;++i) {
-        double a=i*2.4+variant,d=(.52-.04*i)*r;
-        ellipsoid(x+cos(a)*d,y+sin(a)*d,r*(1.29+i*.115),r*.66,r*.67,r*.72,colors[i%3],9);
-    }
-    ellipsoid(x-.09*r,y+.04*r,r*2.11,.58*r,.56*r,.62*r,colors[2],9);
-}
-
 static void faucet(double x,double y,double z,double height,Color finish,double turn=0) {
     surfaceFinish(SteelSurface);
     cylinder(x,y,z,.092,.028,finish);

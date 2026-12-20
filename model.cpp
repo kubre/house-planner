@@ -113,6 +113,33 @@ void openingPlanes(const Space &room,int side,const RoomWall &wall,const Opening
     }
 }
 
+static void foliageRow(const Triangle &face,int index,int y,int first,int last,double x,double line,float depth) {
+    const FoliagePlane &plane=scene.foliage[face.foliage-1];
+    float u=(x-scene.offsetX)/scene.scale,v=(line-scene.offsetY)/scene.scale;
+    float a=u*plane.across.x+v*plane.across.y;
+    float b=u*plane.up.x+v*plane.up.y;
+    float stepA=plane.across.x/scene.scale,stepB=plane.up.x/scene.scale;
+    if (scene.perspective) {a+=plane.across.z;b+=plane.up.z;}
+    else {
+        a+=plane.across.z*depth;b+=plane.up.z*depth;
+        stepA+=face.change*plane.across.z;stepB+=face.change*plane.up.z;
+    }
+    float *sun=scene.casting ? scene.sun.depth.data+y*scene.width : nullptr;
+    Sample *row=sun ? nullptr : scene.samples+y*scene.width;
+    for (int i=first;i<last;++i,depth+=face.change,a+=stepA,b+=stepB) {
+        if (depth<(sun ? sun[i] : row[i].depth)) continue;
+        float scale=scene.perspective ? 1/depth : 1;
+        int s=(int)(a*scale+plane.left),t=(int)(b*scale+plane.bottom);
+        if ((unsigned)s>=foliageWidth || (unsigned)t>=foliageWidth) continue;
+        unsigned tone=plane.pattern[t*foliageWidth+s];
+        if (!tone) continue;
+        if (sun) {sun[i]=depth;continue;}
+        unsigned color=face.color;
+        color=(((color&0xff00ff)*tone)>>8&0xff00ff)|(((color&0xff00)*tone)>>8&0xff00);
+        row[i]={depth,index,color|(LeafSurface<<24)};
+    }
+}
+
 static void rasterRows(const Triangle &triangle,int start,int end,int count,int index) {
     const Vertex &a=triangle.a,&b=triangle.b,&c=triangle.c;
     double slope=triangle.slope,depth=triangle.depth;
@@ -141,6 +168,10 @@ static void rasterRows(const Triangle &triangle,int start,int end,int count,int 
         }
         if (first>=last) continue;
         float value=(float)(z+(first+offset-left)*dz);
+        if (triangle.foliage) {
+            foliageRow(triangle,index,y,first,last,first+offset,line,value);
+            continue;
+        }
         if (scene.casting) {
             float *row=scene.sun.depth.data+y*scene.width;
             for (int x=first;x<last;++x,value+=dz) if (value>row[x]) row[x]=value;
@@ -163,6 +194,10 @@ static void rasterRows(const Triangle &triangle,int start,int end,int count,int 
     }
 }
 
+static constexpr int bandLimit=160;
+static Records<int> bandFaces[bandLimit];
+static int bandHeight;
+
 static void raster(Vertex a, Vertex b, Vertex c, Color color, double dim) {
     if ((a.x<0 && b.x<0 && c.x<0) || (a.x>=scene.width && b.x>=scene.width && c.x>=scene.width)) return;
     if (a.y>b.y) {Vertex v=a;a=b;b=v;}
@@ -177,10 +212,13 @@ static void raster(Vertex a, Vertex b, Vertex c, Color color, double dim) {
     if (fabs(distance)<1e-8) return;
     double change=(b.z-a.z-(b.y-a.y)*depth)/distance;
     Triangle t={a,b,c,start,end,scene.space,scene.shaft ? apertures.count : 0,
-                (color&0xffffff)|scene.finish,dim>0 ? (unsigned)(256*(1-dim)) : 0,slope,depth,(float)change,{},scene.curve};
+                (color&0xffffff)|scene.finish,dim>0 ? (unsigned)(256*(1-dim)) : 0,slope,depth,(float)change,{},scene.curve,
+                scene.finish==(LeafSurface<<24) ? scene.foliage.count : 0};
     if (scene.casting) rasterRows(t,start,end,1,0);
     else {
         t.normal=faceNormal(a,change,depth-change*slope);
+        int rows=bandHeight*count;
+        for (int band=start/rows;band<=(end-1)/rows;++band) bandFaces[band].append()=scene.triangles.count;
         scene.triangles.append()=t;
     }
 }
@@ -189,10 +227,11 @@ static void drawRows(int first,int last) {
     int count=scene.sampleCount;
     int begin=first*count,end=last*count;
     for (int i=begin*scene.width;i<end*scene.width;++i) scene.samples[i].depth=-1e8f;
-    for (int i=0;i<scene.triangles.count;++i) {
-        const Triangle &t=scene.triangles[i];
-        if (t.start>=end || t.end<=begin) continue;
-        rasterRows(t,t.start<begin ? begin : t.start,t.end>end ? end : t.end,count,i);
+    const Records<int> &faces=bandFaces[first/bandHeight];
+    for (int i=0;i<faces.count;++i) {
+        int index=faces[i];
+        const Triangle &t=scene.triangles[index];
+        rasterRows(t,t.start<begin ? begin : t.start,t.end>end ? end : t.end,count,index);
     }
 }
 
@@ -203,7 +242,7 @@ struct RowWork {
 
 static void *drawBands(void *argument) {
     RowWork &work=*(RowWork *)argument;
-    constexpr int rows=24;
+    int rows=bandHeight;
     for (;;) {
         int start=__atomic_fetch_add(&work.next,rows,__ATOMIC_RELAXED);
         if (start>=scene.height) return nullptr;
@@ -212,7 +251,6 @@ static void *drawBands(void *argument) {
 }
 
 static void parallelRows(int workers,void (*process)(int,int)) {
-    if (workers<=1) {process(0,scene.height);return;}
     pthread_t threads[7];
     RowWork work={0,process};
     int count=0;
@@ -260,6 +298,36 @@ static void triangle(Vertex a, Vertex b, Vertex c, Color color, double dim=0) {
 static void face(Vertex a, Vertex b, Vertex c, Vertex d, Color color, double dim=0) {
     triangle(a,b,c,color,dim);
     triangle(a,c,d,color,dim);
+}
+
+void foliage(Vertex center,Vertex across,Vertex up,Color material,int variant) {
+    auto corner=[&](int x,int y) {
+        return projected(center.x+x*across.x+y*up.x,center.y+x*across.y+y*up.y,center.z+x*across.z+y*up.z);
+    };
+    Vertex a=corner(-1,-1),b=corner(1,-1),c=corner(1,1),d=corner(-1,1);
+    if (scene.perspective && a.z<.085 && b.z<.085 && c.z<.085 && d.z<.085) return;
+    Vertex middle=projected(center.x,center.y,center.z);
+    if (!scene.perspective) {
+        middle.x=(middle.x-scene.offsetX)/scene.scale;
+        middle.y=(middle.y-scene.offsetY)/scene.scale;
+    }
+    auto axis=[&](Vertex span,float &offset) {
+        Vertex p=projectRelative(span.x*scene.u-span.y*scene.v,span.x*scene.v+span.y*scene.u,span.z);
+        if (!scene.perspective) {
+            p.x=(p.x-scene.offsetX)/scene.scale;
+            p.y=(p.y-scene.offsetY)/scene.scale;
+        }
+        double factor=(foliageWidth*.5)/(p.x*p.x+p.y*p.y+p.z*p.z);
+        offset=foliageWidth*.5-(p.x*middle.x+p.y*middle.y+p.z*middle.z)*factor;
+        return Position{(float)(p.x*factor),(float)(p.y*factor),(float)(p.z*factor)};
+    };
+    FoliagePlane &plane=scene.foliage.append();
+    plane.across=axis(across,plane.left);
+    plane.up=axis(up,plane.bottom);
+    plane.pattern=foliagePattern(variant);
+    surfaceFinish(LeafSurface);
+    face(a,b,c,d,material);
+    surfaceFinish(PlainSurface);
 }
 
 static void surface(double x, double y, double z, double w, double d, Color material, double dim=0) {
@@ -794,17 +862,23 @@ static void plotBase(const Plan &plan, bool ground) {
             double first=p.sides[before]==Road ? p.surroundings[before].roadWidth : 0;
             double last=p.sides[after]==Road ? p.surroundings[after].roadWidth : 0;
             bool street=scene.perspective || scene.following;
-            double start=street ? -100 : first ? -first : -.6;
-            double end=length+(street ? 100 : last ? last : .6);
-            if (street) surfaceFinish(StoneSurface);
-            block(start,-d,-.72,end-start,d,.63,0x777f81);
+            double start=street ? -420 : first ? -first : -.6;
+            double end=length+(street ? 420 : last ? last : .6);
+            surfaceFinish(RoadSurface);
+            block(start,-d,-.72,end-start,d,.63,0x656b70);
             surfaceFinish(PlainSurface);
             double interval=8;
-            for (double x=street ? -95 : 1;x<end-.3;x+=interval) {
+            for (double x=street ? -127 : 1;x<fmin(end-.3,length+128);x+=interval) {
                 if ((x<0 && first && x>-first-5) || (x+4>length && last && x<length+last)) continue;
                 surface(x,-d*.5,-.081,fmin(interval*.5,end-x),.25,0xf0f1e5);
             }
-            block(0,-.35,-.1,length,.35,.12,0xd1d1bd);
+            double nearLeft=street && !first ? start : 0,nearRight=street && !last ? end : length;
+            block(nearLeft,-.42,-.1,nearRight-nearLeft,.42,.12,0xc0bfae);
+            if (street) {
+                double left=fmax(-120,nearLeft),right=fmin(length+120,nearRight);
+                surface(left,-.77,-.085,right-left,.35,0x52585b);
+                for (double x=left+.71;x<right;x+=3) surface(x,-.42,.024,.026,.42,0x77776e);
+            }
             if (!street) block(start,-d,-.1,end-start,.24,.12,0xcad1c9);
             else {
                 double a=p.sides[(side+3)%4]==Road ? 0 : start;
@@ -812,7 +886,7 @@ static void plotBase(const Plan &plan, bool ground) {
                 double width=p.surroundings[side].oppositeHouse ? fmin(p.surroundings[side].houseGap,3.2) : 3.2;
                 block(a,-d-width,-.81,b-a,width,.86,0xdcd8ca);
                 if (width>.36) block(a,-d-.36,.05,b-a,.36,.036,0xbab9b1);
-                for (double x=a;width>.37 && x<b-.06;x+=3) surface(x,-d-width,.068,.033,width-.37,0xaaa89d);
+                for (double x=fmax(-120,a);width>.37 && x<fmin(b-.06,length+120);x+=3) surface(x,-d-width,.068,.033,width-.37,0xaaa89d);
             }
         }
     }
@@ -1520,6 +1594,7 @@ void identifyFurniture(int index,double width,double depth) {
 
 void releaseModel() {
     free(scene.samples);
+    for (auto &faces:bandFaces) faces.release();
     scene.triangles.count=apertures.count=0;
     openingPlanesInView.count=0;
     scene={};
@@ -1579,6 +1654,11 @@ bool drawHouseExample(Rect frame) {
     return true;
 }
 
+static bool movingScene() {
+    return app.drag==Orbit || app.drag==Pan || app.drag==MoveFurniture || app.drag==MoveOpening || app.drag==MoveDoor ||
+           (app.walk.active && (app.walk.moving || app.walk.approaching || app.walk.trip.climbing || (app.walk.turning && app.walk.moved)));
+}
+
 static bool prepareScene(cairo_surface_t *out, Rect view) {
     if (cairo_surface_get_type(out)!=CAIRO_SURFACE_TYPE_IMAGE) return false;
     int pixelsWide=cairo_image_surface_get_width(out),pixelsHigh=cairo_image_surface_get_height(out);
@@ -1589,10 +1669,8 @@ static bool prepareScene(cairo_surface_t *out, Rect view) {
     int left=(int)ceil(originX),top=(int)ceil(originY);
     int width=(int)fmin(pixelsWide-left,view.w*sx),height=(int)fmin(pixelsHigh-top,view.h*sy);
     if (width<1 || height<1 || left<0 || top<0 || (long long)width*height>24000000) return false;
-    bool moving=app.drag==Orbit || app.drag==Pan || app.drag==MoveFurniture || app.drag==MoveOpening ||
-                (app.walk.active && (app.walk.moving || app.walk.approaching || app.walk.trip.climbing || (app.walk.turning && app.walk.moved)));
     int pixels=width*height;
-    int count=moving && !app.exporting ? 4 : 8;
+    int count=movingScene() && !app.exporting ? 4 : 8;
     int budget=app.touch ? 5400000 : 9600000;
     while (count>1 && pixels*count>budget) count/=2;
     if (pixels*count>scene.capacity) {
@@ -1606,11 +1684,15 @@ static bool prepareScene(cairo_surface_t *out, Rect view) {
         scene.capacity=pixels*count;
     }
     scene.width=width;scene.height=height;scene.sampleCount=count;
+    bandHeight=(height+bandLimit-1)/bandLimit;
+    if (bandHeight<24) bandHeight=24;
+    for (int i=0;i*bandHeight<height;++i) bandFaces[i].count=0;
     scene.left=left;scene.top=top;scene.ratioX=sx;scene.ratioY=sy;
     scene.stride=cairo_image_surface_get_stride(out)/4;
     scene.image=(unsigned *)cairo_image_surface_get_data(out)+top*scene.stride+left;
     scene.triangles.count=apertures.count=openingPlanesInView.count=0;
-    scene.curve=scene.curves.count=0;
+    scene.curve=scene.curves.count=scene.foliage.count=0;
+    scene.horizon=-1;
     scene.space=0;
     scene.zones.count=scene.lamps.count=0;
     scene.light=app.light;
@@ -1675,30 +1757,42 @@ void drawStylePicture(Rect r,int index) {
 
 static void landscape(const Plan &plan,bool street=false) {
     modelOrigin({},0,0);
+    scene.space=0;
+    scene.horizon=scene.triangles.count;
     double w=plan.plot.width,h=depth(plan.plot);
     surfaceFinish(GrassSurface);
-    surface(-640,-640,-.24,w+1280,h+1280,0xaebb89);
+    surface(-640,-640,-.24,w+1280,h+1280,0x8da268);
     surfaceFinish(PlainSurface);
+    SiteEdge roads[4];
+    for (int i=0;i<4;++i) if (plan.plot.sides[i]==Road) roads[i]=siteEdge(plan.plot,i);
     for (int side=0;side<4;++side) {
         modelOrigin({0,0,w,h},side,0);
         double length=side%2 ? h : w;
         if (street && scene.eyeY<0) continue;
         double along=street ? length*.5 : limit(scene.eyeX,0,length);
-        for (int i=-6;i<=6;++i) {
-            double x=floor(along/10)*10+i*10;
-            double radius=5.4+sin(x*2+side)*1.4;
-            double offset=nearbyHouse(plan.plot,side) ? neighbourDistance(plan.plot,side)+30 :
-                          plan.plot.sides[side]==Road ? plan.plot.surroundings[side].roadWidth+12 : 27;
+        int cell=(int)floor(along/12);
+        double offset=nearbyHouse(plan.plot,side) ? neighbourDistance(plan.plot,side)+34 :
+                      plan.plot.sides[side]==Road ? plan.plot.surroundings[side].roadWidth+17 : 33;
+        for (int i=cell-6;i<=cell+6;++i) {
+            double x=i*12+cos(i*2.37+side)*2.5;
+            double radius=5.6+sin(x*2+side)*1.8;
             double y=-offset-cos(x+side)*5;
-            if (street && (scene.eyeX-x)*(scene.eyeX-x)+(scene.eyeY-y)*(scene.eyeY-y)<1600) continue;
-            if ((i+6)%3==1) {
-                double high=12+cos(i+side)*6;
-                block(x-4,y-23,-1,17,16,high,0xd5dbcc);
-                block(x-4.3,y-23,high-1,17.6,16.3,.7,0x99aca7);
+            if (street && scene.eyeY<3 && (scene.eyeX-x)*(scene.eyeX-x)+(scene.eyeY-y)*(scene.eyeY-y)<1600) continue;
+            Vertex p=projected(x,y,1.35*radius);
+            double reach=radius*1.95;
+            if (p.z+reach<.085 || (p.x-reach)*scene.scale>(scene.width-scene.offsetX)*(p.z+reach) ||
+                (p.x+reach)*scene.scale<-scene.offsetX*(p.z+reach)) continue;
+            Point base={scene.x+scene.u*x-scene.v*y,scene.y+scene.v*x+scene.u*y};
+            bool onRoad=false;
+            for (int j=0;j<4;++j) if (plan.plot.sides[j]==Road) {
+                double distance=-roads[j].local(base).y;
+                if (distance>-radius && distance<plan.plot.surroundings[j].roadWidth+radius) onRoad=true;
             }
-            cylinder(x,y,0,.52,7,0x81755b);
-            ellipsoid(x,y,7+radius*.32,radius,.88*radius,radius*1.1,i%2 ? 0x82a579 : 0x76966e,8);
-            ellipsoid(x+.54*radius,y+1,7,.78*radius,radius,.74*radius,0x93b67c,8);
+            if (onRoad) continue;
+            scene.z=-.24;
+            treeShadow(x-.21*radius,y-.12*radius,radius);
+            scene.z=0;
+            modelTree(x,y,radius,(i+6+side)%3,true);
         }
     }
 }
@@ -1716,10 +1810,49 @@ static void daylightSky(Rect frame,double horizon) {
         cairo_pattern_add_color_stop_rgb(sky,.57,.96,.686,.49);
         cairo_pattern_add_color_stop_rgb(sky,1,1,.881,.716);
     } else {
-        cairo_pattern_add_color_stop_rgb(sky,0,.51,.74,.87);
-        cairo_pattern_add_color_stop_rgb(sky,1,.96,.97,.94);
+        cairo_pattern_add_color_stop_rgb(sky,0,.37,.65,.85);
+        cairo_pattern_add_color_stop_rgb(sky,.67,.74,.865,.924);
+        cairo_pattern_add_color_stop_rgb(sky,1,.985,.958,.87);
     }
     cairo_set_source(pen,sky);cairo_paint(pen);cairo_pattern_destroy(sky);
+    if (scene.sun.size && scene.light!=Night) {
+        const Sunlight &sun=scene.sun;
+        Vertex v=projectRelative(sun.sine*sun.run,sun.cosine*sun.run,sun.rise);
+        if (v.z>.1) {
+            Vertex p=onScreen(v);
+            double x=frame.x+p.x/scene.ratioX,y=frame.y+p.y/scene.ratioY;
+            double radius=scene.scale*.36/(scene.ratioY*v.z);
+            if (contains(inset(frame,-radius),{x,y})) {
+                cairo_pattern_t *halo=cairo_pattern_create_radial(x,y,0,x,y,radius);
+                cairo_pattern_add_color_stop_rgba(halo,0,1,1,.98,1);
+                cairo_pattern_add_color_stop_rgba(halo,.017,1,1,.96,1);
+                cairo_pattern_add_color_stop_rgba(halo,.078,1,.94,.72,.59);
+                cairo_pattern_add_color_stop_rgba(halo,.28,1,.86,.64,.29);
+                cairo_pattern_add_color_stop_rgba(halo,1,1,.89,.7,0);
+                cairo_set_source(pen,halo);cairo_paint(pen);cairo_pattern_destroy(halo);
+            }
+        }
+    }
+    double scale=scene.scale/scene.ratioY;
+    if (horizon>frame.y && horizon<bottom(frame)+scale*.29) {
+        double angle=atan2(scene.sine,scene.cosine);
+        for (int layer=0;layer<2;++layer) {
+            cairo_move_to(pen,frame.x,bottom(frame));
+            double step=fmax(2,frame.w/390);
+            for (double x=frame.x;x<=right(frame)+step;x+=step) {
+                double u=(x-frame.x-scene.offsetX/scene.ratioX)/scale;
+                double a=angle+atan(u*scene.run)+layer*1.34;
+                double h=.056+.017*cos(7*a)+.011*sin(21*a)+.003*sin(53*a)+.002*cos(137*a);
+                double y=horizon-h*scale*sqrt(1+u*u)*(layer ? .54 : 1);
+                cairo_line_to(pen,x,y);
+            }
+            cairo_line_to(pen,right(frame),bottom(frame));
+            cairo_close_path(pen);
+            Color ridge=scene.light==Night ? 0x29384c : scene.light==Sunset ? 0xb19085 : 0x94aca7;
+            color(ridge,layer ? .58 : .29);
+            cairo_fill(pen);
+        }
+    }
     cairo_restore(pen);
     cairo_surface_flush(cairo_get_target(pen));
 }
@@ -1799,12 +1932,11 @@ static void streetCamera(Rect view,const Plan &plan,double roofLine) {
     daylightSky(view,view.y+scene.offsetY/sy);
 }
 
-bool drawModel(const Plan &plan, int level, ModelView mode, bool miniature) {
+static bool modelScene(const Plan &plan,int level,ModelView mode,bool miniature,Rect view) {
     bool all=mode!=FloorCutaway;
     bool exterior=exteriorView(mode);
     int focus=!all && !miniature && (!app.exporting || app.exporting==ViewImage) ? app.room.id : 0;
     cairo_surface_t *out=cairo_get_target(pen);
-    Rect view=miniature ? Rect{0,0,(double)cairo_image_surface_get_width(out),(double)cairo_image_surface_get_height(out)} : app.view.canvas;
     if (!prepareScene(out,view)) return false;
     scene.perspective=false;
     if (miniature) scene.light=Daylight;
@@ -1843,9 +1975,9 @@ bool drawModel(const Plan &plan, int level, ModelView mode, bool miniature) {
     if (mode==StreetView) {
         scene.centerX=midX(frame);scene.centerY=midY(frame);
         streetCamera(view,plan,storeyHeight*(highest+1)+roofHeight);
-        landscape(plan,true);
         plotBase(plan,true);
         drawExterior(plan,highest,roof,roofHeight);
+        landscape(plan,true);
         finishScene();
         cairo_surface_mark_dirty_rectangle(out,left,top,width,height);
         return true;
@@ -2040,7 +2172,6 @@ bool interiorScene(const Plan &plan,Rect frame,const WalkView &view) {
     scene.scale=fmax(scene.width*.53,fmin(scene.height*.785,portrait))*view.lens;
     double horizon=midY(frame)+tan(view.pitch)*scene.scale/scene.ratioY;
     daylightSky(frame,horizon);
-    landscape(plan);
     plotBase(plan,true);
     if (outside) drawExterior(plan,highest,roof,roofHeight,view.level);
     if (view.trip.climbing) {
@@ -2055,19 +2186,17 @@ bool interiorScene(const Plan &plan,Rect frame,const WalkView &view) {
         }
     }
     destinationMark(view,view.height);
+    landscape(plan);
     finishScene();
     cairo_surface_mark_dirty_rectangle(out,scene.left,scene.top,scene.width,scene.height);
     return true;
 }
 
-bool drawInteriorView(const Plan &plan,Rect frame) {
-    const WalkView &v=app.walk;
-    if (!v.moving && !v.approaching && !v.trip.climbing && !(v.turning && v.moved))
-        return interiorScene(plan,frame,v);
+template<typename Draw>
+static bool drawMotion(Rect frame,double maximum,Draw draw) {
     double w=frame.w,h=frame.h;
     cairo_user_to_device_distance(pen,&w,&h);
-    double maximum=app.touch ? 342000 : 465000;
-    if (w*h<=maximum) return interiorScene(plan,frame,v);
+    if (w*h<=maximum) return draw(frame);
     double scale=sqrt(maximum/(w*h));
     int width=(int)ceil(w*scale),height=(int)ceil(h*scale);
     if (motionImage && (width!=cairo_image_surface_get_width(motionImage) || height!=cairo_image_surface_get_height(motionImage))) {
@@ -2075,11 +2204,11 @@ bool drawInteriorView(const Plan &plan,Rect frame) {
         motionImage=nullptr;
     }
     if (!motionImage) motionImage=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,width,height);
-    if (cairo_surface_status(motionImage)!=CAIRO_STATUS_SUCCESS) return interiorScene(plan,frame,v);
+    if (cairo_surface_status(motionImage)!=CAIRO_STATUS_SUCCESS) return draw(frame);
     cairo_t *target=pen;
     pen=cairo_create(motionImage);
     cairo_scale(pen,width/frame.w,height/frame.h);
-    bool valid=interiorScene(plan,{0,0,frame.w,frame.h},v);
+    bool valid=draw({0,0,frame.w,frame.h});
     cairo_destroy(pen);
     pen=target;
     if (!valid) return false;
@@ -2095,4 +2224,22 @@ bool drawInteriorView(const Plan &plan,Rect frame) {
     cairo_paint(pen);
     cairo_restore(pen);
     return true;
+}
+
+bool drawModel(const Plan &plan,int level,ModelView mode,bool miniature) {
+    if (miniature) {
+        cairo_surface_t *out=cairo_get_target(pen);
+        Rect frame={0,0,(double)cairo_image_surface_get_width(out),(double)cairo_image_surface_get_height(out)};
+        return modelScene(plan,level,mode,true,frame);
+    }
+    auto draw=[&](Rect frame){return modelScene(plan,level,mode,false,frame);};
+    if (!movingScene() || app.exporting) return draw(app.view.canvas);
+    return drawMotion(app.view.canvas,app.touch ? 412000 : 865000,draw);
+}
+
+bool drawInteriorView(const Plan &plan,Rect frame) {
+    const WalkView &v=app.walk;
+    auto draw=[&](Rect r){return interiorScene(plan,r,v);};
+    if (app.exporting || !movingScene()) return draw(frame);
+    return drawMotion(frame,app.touch ? 342000 : 465000,draw);
 }

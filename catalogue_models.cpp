@@ -281,19 +281,7 @@ static void landscaping(double w,double d,Article article,const Materials &m) {
         block(.097,.094,.06,w-.194,d-.188,1,m.cabinet,.073);
         block(.02,.017,1.055,w-.04,d-.034,.112,m.cabinet,.048);
         block(.109,.109,1.168,w-.218,d-.218,.015,0x695142,.056);
-        for (int i=0;i<7;++i) {
-            double u=w*(i+.5)/7;
-            for (int j=-1;j<=1;j+=2) {
-                double v=y+j*.28;
-                ellipsoid(u,v,1.348,.318,.382,.297+(i%2)*.19,i%3 ? 0x68985c : 0x8eae62,8);
-                if (article==Flowers) {
-                    double height=1.91+.187*sin(i*3.1+j);
-                    cylinder(u,v,1.36,.031,height-1.36,0x357548);
-                    ellipsoid(u,v,height,.153,.14,.16,i%3 ? 0xee8c7c : 0xffe5b3,8);
-                    cylinder(u,v,height+.146,.049,.03,0xf5d968);
-                }
-            }
-        }
+        plantingBed(.109,.109,1.183,w-.218,d-.218,article==Flowers);
     }
 }
 

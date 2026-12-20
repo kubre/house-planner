@@ -10,7 +10,7 @@ struct Vertex {
 enum SurfaceFinish : unsigned {
     PlainSurface, OakSurface, StoneSurface, ChipSurface, FabricSurface, TimberSurface,
     LightSurface, GlassSurface, GrassSurface, MarbleSurface, BrickSurface, JadeSurface, ClaySurface, NavySurface, MirrorSurface, AshlarSurface, TileRoofAlongX, TileRoofAlongY, ZincRoofAlongX, ZincRoofAlongY, SlatSurface,
-    WindowSurface, FrostedSurface, SteelSurface, PolishedSurface, GlazedSurface, EnamelSurface, LeafSurface, PlasterSurface
+    WindowSurface, FrostedSurface, SteelSurface, PolishedSurface, GlazedSurface, EnamelSurface, LeafSurface, PlasterSurface, RoadSurface
 };
 void surfaceFinish(SurfaceFinish finish);
 void panel(Vertex a,Vertex b,Vertex c,Vertex d,Color material);
@@ -36,8 +36,12 @@ struct WallFittings {
 };
 
 void furnishModel(const Space &room,double height,WallFittings wall={});
-void modelTree(double x, double y, double radius, int variant);
+void modelTree(double x,double y,double radius,int variant,bool distant=false);
 void modelPlant(double x,double y,double z,double size);
+void plantingBed(double x,double y,double z,double width,double depth,bool flowers);
+constexpr int foliageWidth=192;
+const unsigned char *foliagePattern(int variant);
+void foliage(Vertex center,Vertex across,Vertex up,Color material,int variant);
 void furnishingModel(Article article,const Materials &style,ItemSize size);
 void identifyFurniture(int index,double width,double depth);
 void rod(double x,double y,double z,double endX,double endY,double endZ,double radius,Color material);
