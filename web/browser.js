@@ -37,7 +37,7 @@ Module.download=(name,suffix)=>{
         const url=URL.createObjectURL(new Blob([FS.readFile('/output')],{type}))
         const link=document.createElement('a')
         link.href=url
-        link.download=(name.replace(/[\\/:*?"<>|]/g,' ').trim()||'House plan')+suffix
+        link.download=name+suffix
         document.body.appendChild(link)
         link.click()
         link.remove()

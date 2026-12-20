@@ -435,6 +435,7 @@ bool readPlan(FILE *in, Plan &plan);
 bool saveSession();
 void resumeSession();
 void autosave();
+void exportName(char *name,int size,FileType type);
 bool exportDrawing(const char *path, FileType type);
 bool writeDrawing(FILE *file, FileType type);
 void openDesign(const Plan &plan);

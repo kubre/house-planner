@@ -52,7 +52,7 @@ void detailsAction(Action action,int value) {
             if (hasSetbacks(app.plan.plot)) execute(SelectSiteTab,SetbacksTab);
         }
         execute(ShowModel);
-        if (action==DetailsWalk) execute(EnterWalk);
+        if (action==DetailsWalk) startWalk(app.level,value);
     } else if (action==SelectStairs) {
         int index=findSpace(app.plan,value);
         if (index>=0) app.level=app.plan.spaces[index].floor;
@@ -215,10 +215,12 @@ static void roomDetails(Rect r) {
     snprintf(value,sizeof(value),"Enclosed  %s     /     Open  %s",enclosedText,outsideText);
     label(value,x,y+14,15,pine,true,0,w);
     y+=33;
-    double center=x+w*.53;
-    label("SPACE",x+5,y+11,11,muted,true);
+    double columns=w-45;
+    double center=x+columns*.53;
+    label("EDIT ROOM",x+5,y+11,11,muted,true);
     label(app.detailsInside ? "CLEAR SIZE" : "PLAN SIZE",center,y+11,11,muted,true,.5);
-    label("AREA",end-25,y+11,11,muted,true,1);
+    label("AREA",end-47,y+11,11,muted,true,1);
+    label("WALK",end-19,y+11,11,pine,true,.5);
     y+=24;
     line(x,y,end,y,edge);
     double room=bottom(r)-y;
@@ -237,12 +239,18 @@ static void roomDetails(Rect r) {
         shortDistance(along,sizeof(along),net.h,plan.metric);
         snprintf(size,sizeof(size),"%s × %s",across,along);
         areaText(value,sizeof(value),area(net),plan.metric);
-        Rect row={x,y,w,step};
-        rowBackground(row,ChooseInterior,s.id);
-        fill({x+3,midY(row)-9,5,18},types[s.kind].ink,1);
-        label(spaceName(s),x+15,midY(row),14,ink,true,0,w*.31-17);
-        label(size,center,midY(row),13,muted,false,.5,w*.41);
-        label(value,end-24,midY(row),13,ink,true,1,w*.255-24);
+        Rect row={x,y,w-43,step};
+        Rect walk={end-43,y,43,step};
+        if (contains(row,app.mouse)) fill(row,mint,3);
+        if (contains(walk,app.mouse)) fill(walk,mint,3);
+        line(x,bottom(row)-.5,end,bottom(row)-.5,edge);
+        fill({x+2,midY(row)-9,4,18},types[s.kind].ink,1);
+        label(spaceName(s),x+11,midY(row),14,ink,true,0,columns*.31-12);
+        label(size,center,midY(row),13,muted,false,.5,columns*.415);
+        label(value,end-47,midY(row),13,ink,true,1,columns*.25-3);
+        icon(EyeIcon,end-19,midY(walk),pine,20);
+        target(row,ChooseInterior,s.id,"Edit this room");
+        target(walk,DetailsWalk,s.id,"Start a walk here");
         y+=step;
     }
     if (pages>1) {
@@ -252,7 +260,7 @@ static void roomDetails(Rect r) {
         label(value,midX(r),top+21,13,muted,true,.5);
         button({end-88,top,88,42},page+1<pages ? RoomPage : None,page+1,NoIcon,"Next",false,false,true);
     } else if (bottom(r)-y>43) {
-        label("Select a room to edit its furniture and openings.",x,y+16,12.5,pine,true,0,w);
+        label("Select a room to edit it or the eye to walk inside.",x,y+16,12.5,pine,true,0,w);
         label(app.detailsInside ? "Inside sizes exclude wall edges and terrace rails." : "Plan sizes run to the centre of each wall.",x,y+35,12,muted,false,0,w);
     }
 }

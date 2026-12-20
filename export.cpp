@@ -7,24 +7,26 @@ static void pageTitle(const char *title, int page, bool pdf) {
     label(app.plan.name,104,56,28,ink,true,0,670);
     label(title,104,88,18,muted,true);
     double u=squareUnit(app.plan);
-    char text[180];
+    char text[208];
     const Plot &p=app.plan.plot;
     bool gaps=hasSetbacks(p);
     char land[44];
     number(land,sizeof(land),p.area*u,3);
-    if (!app.plan.spaces.count && !gaps)
+    if (!gaps)
         snprintf(text,sizeof(text),"Land area     %.3f m²     /     %.2f ft²",p.area*metresPerFoot*metresPerFoot,p.area);
-    else snprintf(text,sizeof(text),"Land  %s %s     /     Inside setbacks  %.2f %s",
-                  land,areaUnit(),buildableArea(p)*u,areaUnit());
+    else snprintf(text,sizeof(text),"Land  %s %s     /     Inside setbacks  %s%.2f %s",
+                  land,areaUnit(),estimatedSetbacks(p) ? "≈ " : "",buildableArea(p)*u,areaUnit());
     label(text,1454,53,17,ink,true,1);
     char front[32],back[32],left[32],right[32];
     shortDistance(front,sizeof(front),p.front,app.plan.metric);
     shortDistance(back,sizeof(back),p.back,app.plan.metric);
     shortDistance(left,sizeof(left),p.left,app.plan.metric);
     shortDistance(right,sizeof(right),p.right,app.plan.metric);
-    if (!gaps) snprintf(text,sizeof(text),"No setbacks entered");
-    else snprintf(text,sizeof(text),"Front  %s     Back  %s     Left  %s     Right  %s",front,back,left,right);
-    label(text,1454,85,16,muted,false,1,720);
+    int shortSide=firstShortSetback(p);
+    if (!gaps && shortSide<0) snprintf(text,sizeof(text),"No setbacks entered");
+    else snprintf(text,sizeof(text),"%sFront  %s     Back  %s     Left  %s     Right  %s",
+                  shortSide>=0 ? "Below setback limit    /    " : "",front,back,left,right);
+    label(text,1454,85,16,shortSide>=0 ? warning : muted,false,1,720);
     line(46,989,1454,989,edge,1.5);
     label(estimatedSetbacks(p) ? "Concept only. The dashed layout was measured to estimate setbacks. Confirm them with the planning authority." :
           "Concept only. Confirm boundaries, access, structure and local rules with an architect.",46,1021,15,muted);
@@ -100,6 +102,10 @@ static void sitePlan() {
             if (b.plotNumber) snprintf(text,sizeof(text),"Plot %d%s%s",b.plotNumber,*type ? "  ·  " : "",type);
             else snprintf(text,sizeof(text),"%s",*type ? type : "Unspecified");
         }
+        if (closedBoundary(p,side)) {
+            size_t used=strlen(text);
+            snprintf(text+used,sizeof(text)-used,"  ·  No openings");
+        }
         row(487+53*j,sideNames[side],text);
     }
     label(p.sun.northSet ? "North is set on the drawing." : "North has not been set.",x,757,16,ink,true);
@@ -167,6 +173,17 @@ static void schedule(int page) {
         }
     }
     if (row) cairo_show_page(pen);
+}
+
+void exportName(char *name,int size,FileType type) {
+    const char *title=app.plan.name;
+    while (*title==' ' || *title=='.') ++title;
+    const char *view=type==ViewImage ? "Photo" : type==ModelImage ? "3D" :
+                     type==Picture ? (app.plan.spaces.count ? levelName(app.level) : "Site") : "";
+    snprintf(name,size,"%s%s%s",*title ? title : "House plan",*view ? " - " : "",view);
+    for (char *p=name;*p;++p) {
+        if ((unsigned char)*p<32 || strchr("\\/:*?\"<>|",*p)) *p='-';
+    }
 }
 
 bool exportDrawing(const char *path, FileType type) {

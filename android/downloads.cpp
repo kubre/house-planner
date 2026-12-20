@@ -58,10 +58,11 @@ static bool writeDownload(JNIEnv *env,jobject activity,const char *name,FileType
 
 void saveDownload(ANativeActivity *activity,FileType type) {
     time_t timeNow=time(nullptr);
-    char stamp[32],name[112];
+    char stamp[32],title[112],name[160];
     strftime(stamp,sizeof(stamp),"%Y-%m-%d %H-%M-%S",localtime(&timeNow));
     const char *extension=type==Document ? "pdf" : type==Editable ? "house" : "png";
-    snprintf(name,sizeof(name),"House plan %s.%s",stamp,extension);
+    exportName(title,sizeof(title),type);
+    snprintf(name,sizeof(name),"%s %s.%s",title,stamp,extension);
     bool ok=false;
     if (activity->sdkVersion>=29) {
         JNIEnv *env=nullptr;
