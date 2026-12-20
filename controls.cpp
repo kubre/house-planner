@@ -598,6 +598,7 @@ static void setGap(Plot &p, Field field, double d);
 static void saveTrialEdit(const Plan &before, bool changedTypes=false,PlanView view={});
 static bool setSiteValue(Field field,double value);
 static bool setOpeningSize(Field field,double feet);
+static void refitInsideOpening();
 
 static void keepKitchenAccess(Plan &plan,const Plan &before) {
     for (int i=0;i<plan.spaces.count;++i) {
@@ -656,7 +657,11 @@ bool finishField() {
         }
     }
     if (field>=SiteSetback) return setSiteValue(field,lengthField(field) ? d : value);
-    if (field>=OpeningWidth && field<=WindowSill) return setOpeningSize(field,d);
+    if (field>=OpeningWidth && field<=WindowSill) {
+        if (!setOpeningSize(field,d)) return false;
+        refitInsideOpening();
+        return true;
+    }
     if (field==ItemWidth || field==ItemDepth) return resizeItem(field,d);
     if (trial && field>=Front && field<=Right) {
         Plot p=plan.plot;
@@ -711,7 +716,10 @@ void zoomAt(Point p, double factor) {
     if (!(factor>0)) return;
     if (!app.ruler.active && (app.walk.active || app.room.inside)) {
         if (app.walk.active && app.walk.follow) app.walk.zoom=limit(app.walk.zoom*factor,.38,1.72);
-        else app.walk.lens=limit(app.walk.lens*factor,.64,1.65);
+        else {
+            double minimum=app.room.inside && !app.walk.active && (app.room.windowSide>=0 || app.wall.first) ? .21 : .64;
+            app.walk.lens=limit(app.walk.lens*factor,minimum,1.65);
+        }
         app.dirty=true;
         return;
     }
@@ -1860,7 +1868,29 @@ static void leaveRoom() {
     if (app.menu==HouseIdeas) prepareLayouts();
 }
 
-static void faceWall(const Space &room,int side,double center,double height) {
+static void frameOpening(Point camera,int side,double center,double height,double width,double openingHeight) {
+    Rect canvas=app.view.canvas;
+    if (canvas.w<100 || canvas.h<100) return;
+    double across=center-camera.x,depth=fmax(.1,camera.y-.11);
+    double half=width*.5+.13;
+    double left=atan2(across-half,depth),right=atan2(across+half,depth);
+    double angle=(left+right)*.5;
+    double middle=depth*cos(angle)+across*sin(angle),extent=half*fabs(sin(angle));
+    double near=middle-extent,far=middle+extent;
+    double head=eyeHeight-height-openingHeight*.5-.13,sill=eyeHeight-height+openingHeight*.5+.11;
+    double top=head/(head<0 ? near : far),bottom=sill/(sill>0 ? near : far);
+    double inset=app.touch ? 61 : 51;
+    double footer=app.room.obstruction>=0 && app.room.windowSide>=0 ? 66 : 16;
+    double available=fmin((canvas.w*.5-inset)/tan((right-left)*.5),(canvas.h-inset-footer)/(bottom-top));
+    double focal=interiorFocalLength(canvas.w,canvas.h);
+    WalkView &view=app.walk;
+    view.yaw=side*pi*.5+angle;
+    view.pitch=0;
+    view.lens=limit(available/focal,.21,1.5);
+    app.room.openingShiftY=(inset-footer-(top+bottom)*view.lens*focal)*.5/canvas.h;
+}
+
+static void faceWall(const Space &room,int side,double center,double height,double openingWidth=0,double openingHeight=0) {
     if (app.room.outside) {
         app.azimuth=(FrontSide-side)*pi*.5+.12;
         app.elevation=.2;
@@ -1877,8 +1907,8 @@ static void faceWall(const Space &room,int side,double center,double height) {
             for (int i=0;i<=8;++i) {
                 double d=fmin(7,depth-margin)-(fmin(7,depth-margin)-margin)*i/8;
                 if (d<margin || d<=best) break;
-                for (int j=0;j<=10;++j) {
-                    double u=margin+(width-2*margin)*j/10;
+                for (int j=-1;j<=10;++j) {
+                    double u=j<0 ? limit(center,margin,width-margin) : margin+(width-2*margin)*j/10;
                     double score=d-.28*fabs(center-u);
                     if (score<=best) continue;
                     Rect location=turnBounds(r,{u,d,0,0},side);
@@ -1894,6 +1924,8 @@ static void faceWall(const Space &room,int side,double center,double height) {
         double distance=hypot(dx,dy);
         view.pitch=atan2(height-eyeHeight,distance);
         view.lens=limit(distance/5.4,.69,1);
+        app.room.openingShiftY=0;
+        if (openingWidth>0) frameOpening(localPoint(r,view.position,side),side,center,height,openingWidth,openingHeight);
     } else {
         app.azimuth=.19-side*pi*.5;
         app.elevation=.62;
@@ -1924,6 +1956,7 @@ static void selectDoorway(int room,int other) {
     if (a.floor!=b.floor || !door.width) return;
     if (app.room.id!=room) execute(ChooseInterior,room);
     if (app.room.id!=room) return;
+    bool selected=app.wall.first==room && app.wall.second==other;
     finishOpening();
     app.room.category=ArrangementTab;
     app.room.catalogue=app.room.sizing=app.room.stylePictures=false;
@@ -1932,9 +1965,9 @@ static void selectDoorway(int room,int other) {
     app.wall={room,other,0,{fmax(r.x,s.x),fmax(r.y,s.y)},{fmin(right(r),right(s)),fmin(bottom(r),bottom(s))}};
     if (!app.room.flat) {
         int side=door.vertical ? (s.x>r.x ? RightSide : LeftSide) : (s.y>r.y ? FrontSide : BackSide);
-        faceWall(a,side,localPoint(r,door.center,side).x,3.5);
+        faceWall(a,side,localPoint(r,door.center,side).x,3.55,door.width,7.1);
     }
-    app.messageUntil=0;
+    if (!selected) app.messageUntil=0;
     app.dirty=true;
 }
 
@@ -1958,9 +1991,9 @@ static void editEntrance(Plan &plan,const Space &room,Action action,int value) {
         view.item=0;view.catalogue=view.sizing=false;
         view.windowSide=value;
         if (!view.flat) {
-            double center=owner==room.id && current.side==value ? localPoint(room.bounds,current.center,value).x :
-                          (value%2 ? room.bounds.h : room.bounds.w)*.5;
-            faceWall(room,value,center,3.7);
+            bool active=owner==room.id && current.side==value;
+            double center=active ? localPoint(room.bounds,current.center,value).x : (value%2 ? room.bounds.h : room.bounds.w)*.5;
+            faceWall(room,value,center,3.76,active ? current.width : 0,7.52);
         }
         return;
     }
@@ -2101,7 +2134,8 @@ static void editWindow(Space &room,Action action,int value) {
         if (!view.flat) {
             const WindowOpening &window=walls[side].window;
             double center=window.width ? window.start+window.width*.5 : (side%2 ? room.bounds.h : room.bounds.w)*.5;
-            faceWall(room,side,center,window.width ? (window.sill+window.head)*.5 : eyeHeight);
+            faceWall(room,side,center,window.width ? (window.sill+window.head)*.5 : eyeHeight,
+                     window.width,window.head-window.sill);
         }
         return;
     }
@@ -2127,6 +2161,22 @@ static void editWindow(Space &room,Action action,int value) {
     }
     else return;
     setDecor(room,next);
+}
+
+static void refitInsideOpening() {
+    RoomEditor &view=app.room;
+    if (!view.inside || app.walk.active || (!app.wall.first && view.windowSide<0)) return;
+    Plan &plan=app.menu==HouseIdeas ? proposedHome : app.plan;
+    int index=findSpace(plan,view.id);
+    if (index<0) return;
+    Space &room=plan.spaces[index];
+    if (app.wall.first) selectDoorway(room.id,app.wall.second);
+    else {
+        bool sizing=view.sizing;
+        if (view.entrance) editEntrance(plan,room,EditEntrance,view.windowSide);
+        else editWindow(room,WindowSide,view.windowSide);
+        view.sizing=sizing;
+    }
 }
 
 static void faceDecor(const Space &room,bool ceiling=false) {
@@ -2327,9 +2377,7 @@ static void roomAction(Action action,int value) {
             view.inside=true;view.flat=view.outside=false;
             app.modelView=FloorCutaway;
             if (view.category==DecorTab) faceDecor(s);
-            if (app.wall.first) selectDoorway(s.id,app.wall.second);
-            else if (view.entrance) editEntrance(plan,s,EditEntrance,view.windowSide);
-            else if (view.windowSide>=0) editWindow(s,WindowSide,view.windowSide);
+            refitInsideOpening();
         }
         return;
     }
@@ -2421,6 +2469,7 @@ static void roomAction(Action action,int value) {
         return;
     }
     if (view.category==StyleTab && (action==Rotate || action==ResetFittings)) view.stylePictures=false;
+    if (action==Fit && app.wall.first && !view.flat) {selectDoorway(view.id,app.wall.second);return;}
     if (action==Fit && view.windowSide>=0 && !view.flat) {
         if (view.entrance) editEntrance(plan,s,EditEntrance,view.windowSide);
         else editWindow(s,WindowSide,view.windowSide);
@@ -2538,7 +2587,7 @@ static void roomAction(Action action,int value) {
                 double bottom=atan2(2.19-eyeHeight,hypot(x,camera.y-.46));
                 double gap=fmin(.3,(app.touch ? 56 : 46)/canvas.h);
                 app.walk.pitch=(top+bottom)*.5+gap*.86;
-                double field=fmax(canvas.w*.53,fmin(canvas.h*.785,fmax(canvas.w*.82,canvas.h*.55)));
+                double field=interiorFocalLength(canvas.w,canvas.h);
                 app.walk.lens=limit((.485-gap)*canvas.h/(field*tan(fmax(.1,top-app.walk.pitch))),.48,1);
             }
         }
@@ -2703,6 +2752,11 @@ void execute(Action action, int value) {
                 app.room.inside=i>=0 && positionInRoom(walkPlan().spaces[i]);
             }
         }
+        if (app.room.inside &&
+            (action==DoorPosition || action==DoorWidth || action==EntrancePosition || action==EntranceWidth ||
+             action==RestoreEntrance || action==WindowPosition || action==ChooseWindow || action==WindowWidth ||
+             action==AdjustWindowHeight || action==AdjustWindowSill || action==ClearDoorway ||
+             action==Undo || action==Redo)) refitInsideOpening();
         return;
     }
     Plan &plan = app.plan;

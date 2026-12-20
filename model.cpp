@@ -2211,9 +2211,10 @@ bool interiorScene(const Plan &plan,Rect frame,const WalkView &view) {
     scene.centerX=view.position.x;scene.centerY=view.position.y;
     scene.centerZ=view.height+eyeHeight;
     scene.offsetX=scene.width*.5;scene.offsetY=scene.height*.5;
-    double portrait=fmax(scene.width*.82,scene.height*.55);
-    scene.scale=fmax(scene.width*.53,fmin(scene.height*.785,portrait))*view.lens;
-    double horizon=midY(frame)+tan(view.pitch)*scene.scale/scene.ratioY;
+    if (!view.active && app.room.inside && (app.room.windowSide>=0 || app.wall.first))
+        scene.offsetY+=scene.height*app.room.openingShiftY;
+    scene.scale=interiorFocalLength(scene.width,scene.height)*view.lens;
+    double horizon=frame.y+(scene.offsetY+tan(view.pitch)*scene.scale)/scene.ratioY;
     daylightSky(frame,horizon);
     plotBase(plan,true);
     if (outside) drawExterior(plan,highest,roof,roofHeight,view.level);

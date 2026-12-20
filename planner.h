@@ -150,6 +150,7 @@ struct RoomEditor {
     InteriorStyle initialStyle={};
     bool stylePictures=false,sizing=false;
     bool entrance=false,outside=false;
+    double openingShiftY=0;
 };
 
 struct RulerView {
