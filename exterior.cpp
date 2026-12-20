@@ -4,21 +4,42 @@ static constexpr Color slate=0x596865;
 static constexpr Color frame=0x33484a;
 static constexpr Color wood=0xb27a51;
 
-static void porchLamp(double x,double z,bool primary) {
-    if (primary) entranceLight(x,-.62,z+.51);
-    block(x-.13,-.245,z,.26,.26,1.02,frame,.018);
-    surfaceFinish(LightSurface);
-    block(x-.102,-.268,z+.16,.204,.12,.7,0xffe7bf,.035);
-    surfaceFinish(PlainSurface);
-    for (int i=0;i<2;++i) block(x-.147,-.289,z+i*.88,.294,.25,.14,frame);
+static constexpr double recess=.06;
+static constexpr double sillDepth=.58;
+
+static double facadeScale(double clearance) {
+    return clearance<sillDepth ? (fmax(0,clearance)+recess)/(sillDepth+recess) : 1;
 }
 
-void entranceLeaf(double x,double width,double height,EntranceStyle style,bool inside,bool clear) {
+static auto facadeBlocks(double clearance) {
+    double factor=facadeScale(clearance);
+    return [factor](double x,double y,double z,double w,double d,double h,Color color,double radius=0.) {
+        if (factor<1 && y<0) {
+            double back=y+d;
+            y=recess+(y-recess)*factor;
+            d=(back<recess ? recess+(back-recess)*factor : back)-y;
+        }
+        block(x,y,z,w,d,h,color,radius);
+    };
+}
+
+static void porchLamp(double x,double z,bool primary,double clearance) {
+    auto trim=facadeBlocks(clearance);
+    if (primary) entranceLight(x,-fmin(.62,clearance),z+.51);
+    trim(x-.13,-.245,z,.26,.26,1.02,frame,.018);
+    surfaceFinish(LightSurface);
+    trim(x-.102,-.268,z+.16,.204,.12,.7,0xffe7bf,.035);
+    surfaceFinish(PlainSurface);
+    for (int i=0;i<2;++i) trim(x-.147,-.289,z+i*.88,.294,.25,.14,frame);
+}
+
+void entranceLeaf(double x,double width,double height,EntranceStyle style,bool inside,bool clear,double clearance) {
+    auto trim=facadeBlocks(clearance);
     double top=fmin(7.35,height);
     double face=inside ? .127 : -.26;
     auto panel=[&](double at,double z,double span,double h,double raised,double thickness,Color color) {
         if (z>=top) return;
-        block(x+at,inside ? face+raised-thickness : face-raised,z,span,thickness,fmin(top-z,h),color);
+        trim(x+at,inside ? face+raised-thickness : face-raised,z,span,thickness,fmin(top-z,h),color);
     };
     if (style==TimberEntrance) {
         surfaceFinish(TimberSurface);
@@ -66,20 +87,28 @@ void entranceLeaf(double x,double width,double height,EntranceStyle style,bool i
     surfaceFinish(PlainSurface);
 }
 
-static void entranceTrim(double x,double width) {
-    block(x-.13,-.23,.04,.13,.26,7.58,frame);
-    block(x+width,-.23,.04,.13,.26,7.58,frame);
-    block(x,-.23,7.35,width,.26,.27,frame);
-    block(x-.32,-.58,.015,width+.64,.6,.11,0xd6cfbd);
-    block(x-.48,-1.33,7.72,width+.96,1.37,.18,slate);
+static void entranceTrim(double x,double width,Span span,double clearance) {
+    auto trim=facadeBlocks(clearance);
+    trim(x-.13,-.23,.04,.13,.26,7.58,frame);
+    trim(x+width,-.23,.04,.13,.26,7.58,frame);
+    trim(x,-.23,7.35,width,.26,.27,frame);
+    double a=fmax(span.start,x-.32),b=fmin(span.end,x+width+.32);
+    trim(a,-sillDepth,.015,b-a,sillDepth+.02,.11,0xd6cfbd);
+    if (clearance>sillDepth) {
+        a=fmax(span.start,x-.48);
+        b=fmin(span.end,x+width+.48);
+        double shade=fmin(1.33,clearance);
+        block(a,-shade,mm(2400),b-a,shade+.04,.18,slate);
+    }
 }
 
-static void glazing(const WindowOpening &window,bool open) {
+static void glazing(const WindowOpening &window,bool open,double clearance) {
+    auto trim=facadeBlocks(clearance);
     double x=window.start,width=window.width,sill=window.sill,height=window.head-sill;
     double top=sill+height;
     if (!open) {
-        block(x-.142,-.194,sill-.123,width+.284,.23,height+.25,0x283438);
-        block(x-.084,-.244,sill-.065,width+.168,.056,height+.135,frame);
+        trim(x-.142,-.194,sill-.123,width+.284,.23,height+.25,0x283438);
+        trim(x-.084,-.244,sill-.065,width+.168,.056,height+.135,frame);
     }
     int count=window.panes;
     double pane=width/count;
@@ -87,41 +116,42 @@ static void glazing(const WindowOpening &window,bool open) {
         double a=x+pane*i+.043,w=pane-.086;
         bool covered=window.cover==RollerShade || window.frosted;
         surfaceFinish(covered ? FrostedSurface : WindowSurface);
-        block(a,-.251,sill,w,.035,height,covered ? 0xd0d8d4 : 0x40555c);
+        trim(a,-.251,sill,w,.035,height,covered ? 0xd0d8d4 : 0x40555c);
         surfaceFinish(PlainSurface);
-        block(a-.043,-.304,sill,.045,.067,height,0x435151);
-        block(a+w,-.304,sill,.043,.067,height,0x293737);
-        block(a,-.282,sill,w,.041,.033,0x94a29c);
+        trim(a-.043,-.304,sill,.045,.067,height,0x435151);
+        trim(a+w,-.304,sill,.043,.067,height,0x293737);
+        trim(a,-.282,sill,w,.041,.033,0x94a29c);
         if (!covered && window.cover==Drapes) {
             double band=fmin(.54,w*.2);
             surfaceFinish(FabricSurface);
-            if (!i) block(a,-.266,sill,band,.02,height,0xcac9be);
-            if (i==count-1) block(a+w-band,-.266,sill,band,.02,height,0xcac9be);
+            if (!i) trim(a,-.266,sill,band,.02,height,0xcac9be);
+            if (i==count-1) trim(a+w-band,-.266,sill,band,.02,height,0xcac9be);
         }
         surfaceFinish(PlainSurface);
         if (!covered && window.cover==SlattedBlind) {
-            for (double z=sill+.1;z<top;z+=.18) block(a,-.265,z,w,.04,.057,0xaf9979);
+            for (double z=sill+.1;z<top;z+=.18) trim(a,-.265,z,w,.04,.057,0xaf9979);
         }
     }
     if (!open && height>3.4) {
-        block(x,-.313,top-1.31,width,.077,.087,frame);
-        block(x,-.318,top-1.232,width,.023,.016,0x879190);
+        trim(x,-.313,top-1.31,width,.077,.087,frame);
+        trim(x,-.318,top-1.232,width,.023,.016,0x879190);
     }
-    block(x-.23,-.37,sill-.17,width+.46,.4,.15,0xc3bfae);
-    if (sill<=5) {
-        block(x-.4,-.79,top+.16,width+.8,.83,.22,slate);
-        block(x-.36,-.8,top+.13,width+.72,.8,.066,wood);
+    trim(x-.23,-.37,sill-.17,width+.46,.4,.15,0xc3bfae);
+    if (sill<=5 && clearance>sillDepth) {
+        double shade=fmin(.8,clearance);
+        block(x-.4,.01-shade,top+.16,width+.8,shade+.03,.22,slate);
+        block(x-.36,-shade,top+.13,width+.72,shade,.066,wood);
     }
 }
 
-void exteriorOpeningTrim(const RoomWall &wall) {
-    if (wall.window.width) glazing(wall.window,true);
+void exteriorOpeningTrim(const RoomWall &wall,double clearance) {
+    if (wall.window.width) glazing(wall.window,true,clearance);
     for (int i=0;i<wall.doors.count;++i) {
         const DoorSpan &door=wall.doors[i];
         for (int j=0;j<wall.exposed.count;++j) {
             Span span=wall.exposed[j];
             if (door.start<span.start-epsilon || door.end>span.end+epsilon) continue;
-            entranceTrim(door.start,door.end-door.start);
+            entranceTrim(door.start,door.end-door.start,span,clearance);
             break;
         }
     }
@@ -135,13 +165,15 @@ static void flowerBox(double x, double width, double z) {
     plantingBed(x+.05,-.84,z+.68,width-.1,.74,true);
 }
 
-static void outsideWall(Kind kind,double start,double end,const RoomWall &wall,bool roof,bool front,Appearance style,double entry,bool open,EntranceStyle finish) {
+static void outsideWall(Kind kind,Span span,const RoomWall &wall,bool roof,bool front,Appearance style,double entry,bool open,EntranceStyle finish,double clearance) {
+    double start=span.start,end=span.end;
+    auto trim=facadeBlocks(clearance);
     Color plaster=wallColors[style.finish];
     double length=end-start;
     if (length<.12) return;
     if (deck(kind)) {
         block(start,0,0,length,.36,.51,plaster);
-        block(start,-.02,.51,length,.4,.07,slate);
+        block(start,0,.51,length,.38,.07,slate);
         int n=(int)limit(ceil(length/.42),1,170);
         for (int i=0;i<=n;++i) {
             double size=i%8 && i<n ? .045 : .103;
@@ -160,7 +192,7 @@ static void outsideWall(Kind kind,double start,double end,const RoomWall &wall,b
         if (!stone && !open) return;
         bool brick=style.cladding==FiredBrick;
         if (stone) surfaceFinish(brick ? BrickSurface : AshlarSurface);
-        block(a,-.069,z,b-a,.088,h,stone ? (brick ? 0xbc7256 : 0xc5b9a6) : plaster);
+        trim(a,-.069,z,b-a,.088,h,stone ? (brick ? 0xbc7256 : 0xc5b9a6) : plaster);
         surfaceFinish(PlainSurface);
     };
     double last=start;
@@ -169,7 +201,7 @@ static void outsideWall(Kind kind,double start,double end,const RoomWall &wall,b
         double stop=door ? wall.doors[i].start : end;
         if (door && wall.doors[i].end<=start) continue;
         stop=fmin(stop,end);
-        block(last,-.075,0,stop-last,.12,.36,slate);
+        trim(last,-.075,0,stop-last,.12,.36,slate);
         if (open && window.width && window.start>=last && window.start+window.width<=stop) {
             outsidePanel(last,window.start,.36,9.07);
             outsidePanel(window.start,window.start+window.width,.36,window.sill-.36);
@@ -180,22 +212,22 @@ static void outsideWall(Kind kind,double start,double end,const RoomWall &wall,b
         last=wall.doors[i].end;
         outsidePanel(stop,last,7.41,2.02);
     }
-    block(start,-.21,9.43,length,.27,.15,0x847665);
-    block(start,-.28,9.58,length,.36,.42,plaster);
+    trim(start,-.21,9.43,length,.27,.15,0x847665);
+    trim(start,-.28,9.58,length,.36,.42,plaster);
     if (roof) {
-        block(start,-.15,10,length,.46,.79,plaster);
-        block(start,-.22,10.78,length,.59,.115,roofColor(style));
+        trim(start,-.15,10,length,.46,.79,plaster);
+        trim(start,-.22,10.78,length,.59,.115,roofColor(style));
     }
     for (int i=0;i<wall.doors.count;++i) {
         DoorSpan door=wall.doors[i];
         if (door.start<start-epsilon || door.end>end+epsilon) continue;
         bool primary=fabs(entry-(door.start+door.end)*.5)<epsilon;
-        entranceTrim(door.start,door.end-door.start);
-        if (!open) entranceLeaf(door.start,door.end-door.start,7.35,primary ? finish : TimberEntrance,false,false);
+        entranceTrim(door.start,door.end-door.start,span,clearance);
+        if (!open) entranceLeaf(door.start,door.end-door.start,7.35,primary ? finish : TimberEntrance,false,false,clearance);
         double lamp=door.end+.65;
         if (lamp>end-.19) lamp=door.start-.65;
         if (lamp>start+.19 && lamp<end-.19 && (!wall.window.width || lamp<wall.window.start-.47 ||
-            lamp>wall.window.start+wall.window.width+.47)) porchLamp(lamp,5.7,primary);
+            lamp>wall.window.start+wall.window.width+.47)) porchLamp(lamp,5.7,primary,clearance);
     }
     if (!window.width || window.start<start || window.start+window.width>end) return;
     double x=window.start,width=window.width,sill=window.sill;
@@ -203,21 +235,21 @@ static void outsideWall(Kind kind,double start,double end,const RoomWall &wall,b
     if (timber) {
         surfaceFinish(TimberSurface);
         if (open) {
-            block(x-.39,-.082,.36,width+.78,.12,sill-.36,wood);
-            block(x-.39,-.082,window.head,width+.78,.12,9.44-window.head,wood);
-            block(x-.39,-.082,sill,.39,.12,window.head-sill,wood);
-            block(x+width,-.082,sill,.39,.12,window.head-sill,wood);
-        } else block(x-.39,-.082,.36,width+.78,.12,9.08,wood);
+            trim(x-.39,-.082,.36,width+.78,.12,sill-.36,wood);
+            trim(x-.39,-.082,window.head,width+.78,.12,9.44-window.head,wood);
+            trim(x-.39,-.082,sill,.39,.12,window.head-sill,wood);
+            trim(x+width,-.082,sill,.39,.12,window.head-sill,wood);
+        } else trim(x-.39,-.082,.36,width+.78,.12,9.08,wood);
         surfaceFinish(PlainSurface);
         int count=(int)limit(ceil(width/.42),4,24);
         for (int i=1;i<count;++i) {
             double a=x-.39+i*(width+.78)/count;
-            block(a,-.105,.36,.035,.03,open ? sill-.36 : 9.07,0x936343);
-            if (open) block(a,-.105,window.head,.035,.03,9.43-window.head,0x936343);
+            trim(a,-.105,.36,.035,.03,open ? sill-.36 : 9.07,0x936343);
+            if (open) trim(a,-.105,window.head,.035,.03,9.43-window.head,0x936343);
         }
     }
-    glazing(window,open);
-    if (!small && front && sill>=2 && width>3) flowerBox(x+.05,width-.1,sill-1.12);
+    glazing(window,open,clearance);
+    if (!small && front && sill>=2 && width>3 && clearance>=1.2) flowerBox(x+.05,width-.1,sill-1.12);
 }
 
 static void supports(const Plan &plan, const Space &room) {
@@ -241,14 +273,15 @@ static void supports(const Plan &plan, const Space &room) {
     }
 }
 
-static void outsideEdges(const Plan &plan,const Space &room,double z,int highest,const Opening *entry,bool open=false) {
+static void outsideEdges(const Plan &plan,const Space &room,Rect limits,double z,int highest,const Opening *entry,bool open=false) {
     Rect r=room.bounds;
     RoomWall walls[4];
     roomWalls(plan,room,entry,walls,false);
     for (int side=0;side<4;++side) {
         modelOrigin(r,side,z);
         const RoomWall &wall=walls[side];
-        openingPlanes(room,side,wall,entry,10,true);
+        double clearance=wallClearance(r,limits,side);
+        openingPlanes(room,side,wall,entry,10,true,recess-(.26+recess)*facadeScale(clearance));
         if (wall.adjoining && (deck(room.kind) || (room.floor==highest && plan.appearance.roof==FlatRoof))) {
             double length=side%2 ? r.h : r.w;
             double base=deck(room.kind) ? 0 : 10;
@@ -258,15 +291,15 @@ static void outsideEdges(const Plan &plan,const Space &room,double z,int highest
         }
         for (int i=0;i<wall.exposed.count;++i) {
             Span span=wall.exposed[i];
-            outsideWall(room.kind,span.start,span.end,wall,room.floor==highest && plan.appearance.roof==FlatRoof,
+            outsideWall(room.kind,span,wall,room.floor==highest && plan.appearance.roof==FlatRoof,
                         side==plan.plot.mainRoad || plan.plot.sides[side]==Road,plan.appearance,
-                        entry && side==entry->side ? localPoint(r,entry->center,side).x : -1,open,plan.entrance.style);
+                        entry && side==entry->side ? localPoint(r,entry->center,side).x : -1,open,plan.entrance.style,clearance);
         }
     }
 }
 
 void terraceRail(const Plan &plan,const Space &room,double height) {
-    outsideEdges(plan,room,height,room.floor,nullptr);
+    outsideEdges(plan,room,room.bounds,height,room.floor,nullptr);
 }
 
 void exteriorRoom(const Plan &plan,const Space &room,int highest,const Opening *entry,bool open) {
@@ -275,11 +308,16 @@ void exteriorRoom(const Plan &plan,const Space &room,int highest,const Opening *
     double z=storeyHeight*room.floor+.2;
     modelOrigin(r,0,z);
     if (room.floor) supports(plan,room);
+    Rect limits=projectionBounds(plan.plot,r,1.33);
     if (!deck(room.kind)) {
         Color wall=room.kind==Stairs || room.kind==Passage ? slate : plaster;
         if (!open) {
             surfaceFinish(PlasterSurface);
-            block(0,0,-.2,r.w,r.h,10.2,wall);
+            auto insetAt=[&](int side) {
+                return wallClearance(r,limits,side)<sillDepth && !adjoiningWall(plan.plot,room,side) ? recess : 0.;
+            };
+            double x=insetAt(LeftSide),y=insetAt(BackSide);
+            block(x,y,-.2,r.w-x-insetAt(RightSide),r.h-y-insetAt(FrontSide),10.2,wall);
             surfaceFinish(PlainSurface);
         }
         Rect slab=projectionBounds(plan.plot,r,.08);
@@ -292,5 +330,5 @@ void exteriorRoom(const Plan &plan,const Space &room,int highest,const Opening *
             surfaceFinish(PlainSurface);
         }
     }
-    outsideEdges(plan,room,z,highest,entry,open);
+    outsideEdges(plan,room,limits,z,highest,entry,open);
 }

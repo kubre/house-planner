@@ -87,14 +87,14 @@ struct OpeningPlane {
 
 static Records<OpeningPlane> openingPlanesInView;
 
-void openingPlanes(const Space &room,int side,const RoomWall &wall,const Opening *entry,double height,bool outside) {
+void openingPlanes(const Space &room,int side,const RoomWall &wall,const Opening *entry,double height,bool outside,double face) {
     if (scene.casting || app.walk.active || app.exporting || !enclosed(room.kind)) return;
     bool door=entry && entry->side==side;
     const WindowOpening &w=wall.window;
     if (!door && !w.width && !wall.doors.count) return;
     double facing=scene.perspective ? scene.eyeY : scene.cosine*scene.u-scene.sine*scene.v;
     if (outside && facing>=0) return;
-    double offset=outside ? -.26 : facing<0 ? -.07 : .11;
+    double offset=outside ? face : facing<0 ? -.07 : .11;
     double plane=side%2 ? scene.x-offset*scene.v : scene.y+offset*scene.u;
     auto add=[&](double left,double width,double low,double top,bool entrance,int other=0,bool cut=false) {
         double a=side%2 ? scene.y : scene.x;
@@ -1109,14 +1109,15 @@ static WallFittings walls(const Plan &plan, const Space &s, double z, const Open
                 if (s.decor.pieces[i].article==BathBody) mounts.wetSide=(mounts.wetSide+s.decor.pieces[i].turn)%4;
         }
     }
+    bool trim=scene.casting || (scene.perspective && scene.sun.size && scene.sun.level>=0);
+    Rect limits=trim ? projectionBounds(plan.plot,r,1.33) : Rect{};
     for (int side=0;side<4;++side) {
         modelOrigin(r,side,z);
         double length=side%2 ? r.h : r.w;
         bool distant=scene.cosine*scene.u-scene.sine*scene.v>0;
         double height=distant ? 4.8 : 1.05;
         const RoomWall &sideWall=sides[side];
-        if (sideWall.exposed.count && (scene.casting || (scene.perspective && scene.sun.size && scene.sun.level>=0)))
-            exteriorOpeningTrim(sideWall);
+        if (trim && sideWall.exposed.count) exteriorOpeningTrim(sideWall,wallClearance(r,limits,side));
         bool interior=sideWall.adjacentRoom>=0;
         if (interior) height=1.9;
         if (scene.following) {

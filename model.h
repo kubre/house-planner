@@ -66,13 +66,17 @@ inline Color roofColor(Appearance style) {
     return style.cover==MatchingRoof ? roofColors[style.finish] : coverColors[style.cover];
 }
 void modelOrigin(Rect bounds, int turn, double height);
-void openingPlanes(const Space &room,int side,const RoomWall &wall,const Opening *entry,double height,bool outside);
+void openingPlanes(const Space &room,int side,const RoomWall &wall,const Opening *entry,double height,bool outside,double face=0);
 void terraceRail(const Plan &plan,const Space &room,double height);
 void exteriorRoom(const Plan &plan,const Space &room,int highest,const Opening *entry,bool open);
-void exteriorOpeningTrim(const RoomWall &wall);
+void exteriorOpeningTrim(const RoomWall &wall,double clearance);
+inline double wallClearance(Rect room,Rect limits,int side) {
+    return side==BackSide ? room.y-limits.y : side==RightSide ? right(limits)-right(room) :
+           side==FrontSide ? bottom(limits)-bottom(room) : room.x-limits.x;
+}
 enum WallView { FullWall, CutPartition, CutOutsideWall };
 void interiorWall(double start,double length,double height,const WindowOpening *window,const Space &room,WallView view,WallFinish finish);
 void archLintel(double start,double width,double lintel,double height,Color paint);
-void entranceLeaf(double start,double width,double height,EntranceStyle style,bool inside,bool clear);
+void entranceLeaf(double start,double width,double height,EntranceStyle style,bool inside,bool clear,double clearance=1.33);
 void doorFrame(double start,double width,Color paint,DoorType type,double height);
 void roomDetails(const Space &room,bool upward,bool cutaway=false);
