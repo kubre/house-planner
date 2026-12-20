@@ -338,6 +338,8 @@ void drawComparisonFloor(const Plan &plan, int level, Rect frame, double scale);
 void drawLand(Rect bounds);
 void drawSurroundings(Rect bounds, Plot plot, bool land);
 void drawSitePanel(Rect panel, const Plan &plan);
+void drawPlotSummary(Rect area);
+void setbackLabel(char *text,int size,const Plot &plot,int side);
 bool drawSiteDiagram(Rect area);
 void drawSetbackDistances(Rect plot,bool land);
 void siteLength(char *out,int size,double feet);

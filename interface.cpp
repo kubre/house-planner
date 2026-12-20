@@ -716,7 +716,10 @@ static void toolbar(double width, double height, double left) {
         }
         double walkX=width-(narrow ? 280 : 111);
         double begin=narrow ? left+130 : left+8;
-        label(hint,narrow ? (begin+walkX)*.5 : center,67,13,muted,true,.5,walkX-begin-10);
+        double viewX=walkX-97;
+        if (viewX-begin>=116) label(hint,narrow ? (begin+viewX)*.5 : center,67,13,muted,true,.5,
+                                     narrow ? viewX-begin-10 : 2*(viewX-center)-15);
+        button({viewX,52,91,30},ShowModel,0,CubeIcon,"3D plot",false,false,true,"View the site and edit its setbacks");
         button({walkX,52,102,30},EnterWalk,0,EyeIcon,"Walk plot",false,false,true);
         double tileWidth=fmin(113,(width-left-50)/4);
         double tileHeight=59;
@@ -914,7 +917,7 @@ static void cameraControls(double width, double height, double left, bool previe
     button({zoom.x+5,y+5,40,36},ZoomOut,0,MinusIcon,nullptr);
     button({zoom.x+47,y+5,40,36},ZoomIn,0,AddIcon,nullptr);
     button({zoom.x+91,y+5,40,36},Fit,0,FitIcon,nullptr,false,false,false,"Reset the view");
-    if (preview) {
+    if (preview && walkPlan().spaces.count) {
         int count=displayedHome().floors>1 ? 3 : 2;
         double slot=fmin(118,(zoom.x-right(turn)-16)/count);
         double x=(right(turn)+zoom.x-slot*count)*.5;
@@ -923,7 +926,8 @@ static void cameraControls(double width, double height, double left, bool previe
         button({x+slot+3,y+1,slot-6,44},ShowExterior,0,wide ? HomeIcon : NoIcon,"Exterior",exteriorView(app.modelView),false,true);
         if (count==3) button({x+2*slot+3,y+1,slot-6,44},ToggleLevels,0,wide ? FloorIcon : NoIcon,"All floors",app.modelView==FloorStack,false,true);
     } else if (app.modelView!=StreetView) {
-        const char *help="Drag to turn. Click a wall, window or door to edit.";
+        const char *help=walkPlan().spaces.count ? "Drag to turn. Click a wall, window or door to edit." :
+                         "Drag to turn. Click a setback to change it.";
         double span=fmin(width-left-290,textWidth(help,13,true)+30);
         Rect hint={midX(app.view.canvas)-13-span*.5,midY(turn)-15,span,30};
         fill(hint,paper,4,.94);
@@ -935,8 +939,15 @@ static void modelPanel(double width, double height, double panel, double left) {
     Rect r={0,46,panel,height-46};
     fill(r,paper);line(right(r)-.5,r.y,right(r)-.5,bottom(r),edge);
     double x=r.x+15,y=r.y+27,w=panel-30;
-    label("3D view",x,y,18,ink,true);
+    bool land=!app.plan.spaces.count && app.plan.floors==1;
+    label(land ? "Plot in 3D" : "3D view",x,y,18,ink,true);
     button({x+w-87,y-17,87,34},ShowPlan,0,PlotIcon,"Plan",false,false,true);
+    if (land) {
+        drawPlotSummary({x,y+46,w,bottom(r)-y-137});
+        button({x,bottom(r)-66,w,46},SpacesTab,0,SpacesIcon,"Plan rooms",false,true);
+        cameraControls(width,height,left,false);
+        return;
+    }
     char amount[36],summary[120];
     number(amount,sizeof(amount),app.plan.plot.area*squareUnit(app.plan),3);
     snprintf(summary,sizeof(summary),"%s %s of land    ·    %d %s",amount,areaUnit(),app.plan.floors,app.plan.floors>1 ? "floors" : "floor");

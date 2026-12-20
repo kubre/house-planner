@@ -2094,6 +2094,8 @@ static void daylightSky(Rect frame,double horizon) {
 }
 
 static void fitSite(const Plot &plot,double height,double zoom) {
+    bool spacing=!height && app.touch && !app.exporting && app.sitePanel && app.siteTab==SetbacksTab && plot.shape==Rectangle;
+    bool compact=spacing && scene.height<240*scene.ratioY;
     double left=0,rightmost=0,top=0,base=0;
     auto include=[&](Point point,double z) {
         double x=point.x-scene.centerX,y=point.y-scene.centerY;
@@ -2105,6 +2107,7 @@ static void fitSite(const Plot &plot,double height,double zoom) {
     for (int side=0;side<4;++side) {
         SiteEdge boundary=siteEdge(plot,side);
         include(boundary.origin,height);
+        if (spacing) continue;
         const Boundary &b=plot.surroundings[side];
         double adjacent=adjacentDepth(plot,side);
         if (adjacent) {
@@ -2128,9 +2131,9 @@ static void fitSite(const Plot &plot,double height,double zoom) {
             for (int i=0;i<4;++i) include(boundary.at(i%2 ? 0 : boundary.length,i<2 ? r.y-1 : bottom(r)),b.houseHeight);
         }
     }
-    double xMargin=app.touch ? 7 : 21;
-    double topMargin=app.touch ? 56 : 53;
-    double bottomMargin=app.touch ? 8 : 90;
+    double xMargin=spacing ? 54 : app.touch ? 7 : 21;
+    double topMargin=compact ? 25 : spacing ? 66 : app.touch ? 56 : 53;
+    double bottomMargin=compact ? 16 : spacing ? 37 : app.touch ? 8 : 90;
     double width=scene.width-2*xMargin*scene.ratioX;
     double depth=scene.height-(topMargin+bottomMargin)*scene.ratioY;
     scene.scale=fmin(width/(rightmost-left+2),fmax(20,depth)/(base-top+2))*zoom;
@@ -2143,14 +2146,16 @@ static void siteLabels(const Plan &plan,Rect view) {
     bool vacant=!plan.spaces.count;
     if (!vacant && p.shape!=Rectangle) return;
     bool small=app.touch && !app.exporting;
+    bool spacing=app.sitePanel && app.siteTab==SetbacksTab;
+    bool compact=small && spacing && view.h<240;
     double font=small ? 11.5 : 14;
-    Rect placed[5];
+    Rect placed[9];
     int count=0;
     auto project=[](Point point) {
         Vertex v=projected(point.x,point.y,0);
         return Point{(v.x+scene.left)/scene.ratioX,(v.y+scene.top)/scene.ratioY};
     };
-    auto tag=[&](Point point,int side,const char *name,Color tint,const char *detail=nullptr) {
+    auto tag=[&](Point point,int side,const char *name,Color tint,const char *detail=nullptr,Action action=SelectBoundary) {
         if (!vacant) {
             Vertex v=projected(point.x,point.y,0);
             if (v.x<0 || v.y<0 || v.x>=scene.width || v.y>=scene.height) return;
@@ -2168,16 +2173,40 @@ static void siteLabels(const Plan &plan,Rect view) {
             if (across*fabs(scene.cosine)+along*fabs(scene.sine)>inner.w ||
                 across*fabs(scene.sine)+along*fabs(scene.cosine)>inner.h) return;
         }
+        bool distance=action==SelectSetback;
+        Point anchor=a;
+        if (distance && vacant && (small || view.w<800)) {
+            Rect inner=envelope(p);
+            Point center=project({midX(inner),midY(inner)});
+            double dx=a.x-center.x,dy=a.y-center.y;
+            if (compact) {
+                double offset=(fabs(dx)<epsilon ? dy<0 : dx<0) ? -1 : 1;
+                a.x=center.x+offset*(view.w-w-20)*.5;
+                a.y=(fabs(dy)<epsilon ? dx>0 : dy<0) ? view.y+70 : bottom(view)-21;
+            } else {
+                double scale=fmax(fabs(dx)/(w*.5+9),fabs(dy)/(h*.5+9));
+                if (scale>epsilon) {a.x+=dx/scale;a.y+=dy/scale;}
+            }
+        }
         Rect r={a.x-w*.5,a.y-h*.5,w,h};
         if (!contains(view,{r.x,r.y}) || !contains(view,{right(r),bottom(r)})) return;
-        for (int i=0;i<count;++i) if (overlaps(inset(r,-3),placed[i])) return;
-        placed[count++]=r;
-        bool active=side>=0 && app.sitePanel && app.siteSide==side && !app.exporting;
+        Rect bounds=inset(r,small ? -6 : -2);
+        if (small && bounds.y<view.y+51 && (bounds.x<view.x+102 || right(bounds)>right(view)-130)) return;
+        for (int i=0;i<count;++i) if (overlaps(bounds,placed[i])) return;
+        placed[count++]=bounds;
+        bool active=side>=0 && app.sitePanel && app.siteSide==side && !app.exporting &&
+                    (app.siteTab==SetbacksTab)==distance;
+        if (anchor.x!=a.x || anchor.y!=a.y) {
+            line(anchor.x,anchor.y,a.x,a.y,paper,3);
+            line(anchor.x,anchor.y,a.x,a.y,tint,1.2);
+            circle(anchor.x,anchor.y,2.5,tint);
+        }
         fill(r,active || side<0 ? pine : paper,4,.94);
+        if (distance && !active) border(r,tint,1,4);
         label(name,a.x,r.y+(font+11)*.5,font,active || side<0 ? paper : tint,true,.5,w-10);
         if (detail) label(detail,a.x,bottom(r)-font*.5-5,font-1,paper,false,.5);
-        if (side>=0 && app.sitePanel && !app.exporting && app.drag==NoDrag && !app.hand)
-            target(inset(r,small ? -5 : -2),SelectBoundary,side,"Edit this side");
+        if (side>=0 && (vacant || app.sitePanel) && !app.exporting && app.drag==NoDrag && !app.hand)
+            target(bounds,action,side,distance ? "Edit this setback" : "Edit this side");
     };
     modelOrigin({},0,0);
     cairo_save(pen);
@@ -2197,6 +2226,26 @@ static void siteLabels(const Plan &plan,Rect view) {
         return;
     }
     if (vacant) {
+        if (spacing) {
+            Side side=app.siteSide;
+            SiteEdge edge=siteEdge(p,side);
+            double gap=setback(p,side),guide=fmin(requiredSetback(p,side),side%2 ? p.width : depth(p));
+            Rect inner=envelope(p);
+            Point center=edge.local({midX(inner),midY(inner)});
+            double span=(side%2 ? inner.h : inner.w)*.5;
+            Point a=project(edge.at(center.x-span,gap)),b=project(edge.at(center.x+span,gap));
+            if (fabs(gap-guide)>epsilon && (gap<guide || estimatedLimit(p,side))) {
+                Point c=project(edge.at(center.x+span,guide)),d=project(edge.at(center.x-span,guide));
+                Point strip[]={a,b,c,d};
+                Color mark=gap<guide ? warning : pine;
+                poly(strip,4,mark,0,.3);
+                line(c.x,c.y,d.x,d.y,paper,3.5);
+                dash(6,4);
+                line(c.x,c.y,d.x,d.y,mark,2);
+                dash();
+            }
+            line(a.x,a.y,b.x,b.y,gap<epsilon ? 0x276294 : pine,3.2);
+        }
         for (int i=0;i<4;++i) {
             SiteEdge edge=siteEdge(p,i);
             bool boundary=layoutBoundary(p,i);
@@ -2214,7 +2263,7 @@ static void siteLabels(const Plan &plan,Rect view) {
         }
         Rect inside=envelope(p);
         Point center={midX(inside),midY(inside)};
-        if (small) tag(center,-1,plan.name,pine);
+        if (small || ((!app.sitePanel || spacing) && !app.exporting)) tag(center,-1,plan.name,pine);
         else {
             char area[60],amount[28];
             number(amount,sizeof(amount),p.area*squareUnit(plan),3);
@@ -2227,7 +2276,20 @@ static void siteLabels(const Plan &plan,Rect view) {
             } else tag(center,-1,plan.name,pine,area);
         }
     }
-    for (int side=0;side<4;++side) {
+    if ((spacing || (gaps && !app.sitePanel)) && !app.exporting) {
+        Rect inner=envelope(p);
+        for (int i=0;i<4;++i) {
+            int side=spacing ? (app.siteSide+i)%4 : i;
+            double gap=setback(p,side);
+            if (gap<epsilon && !closedBoundary(p,side) && !p.surroundings[side].estimatedMinimum && !shortSetback(p,side)) continue;
+            SiteEdge edge=siteEdge(p,side);
+            double position=edge.local({midX(inner),midY(inner)}).x;
+            char text[48];
+            setbackLabel(text,sizeof(text),p,side);
+            tag(edge.at(position,gap*.5),side,text,gap<epsilon ? 0x276294 : warning,nullptr,SelectSetback);
+        }
+    }
+    for (int side=0;!compact && side<4;++side) {
         SiteEdge edge=siteEdge(p,side);
         double adjacent=adjacentDepth(p,side);
         char text[85];

@@ -64,6 +64,15 @@ void siteLength(char *out,int size,double feet) {
     snprintf(out,size,"%.*f %s",decimals,value,lengthUnit());
 }
 
+void setbackLabel(char *text,int size,const Plot &plot,int side) {
+    const Boundary &boundary=plot.surroundings[side];
+    double gap=setback(plot,side);
+    bool estimate=boundary.estimatedMinimum && fabs(boundary.plotMinimum-gap)<epsilon;
+    char value[36];
+    siteLength(value,sizeof(value),gap);
+    snprintf(text,size,"%s%s",estimate ? "≈ " : "",gap<epsilon ? (app.plan.metric ? "0 m" : "0 ft") : value);
+}
+
 void drawSetbackDistances(Rect plot,bool land) {
     const Plot &p=app.plan.plot;
     bool small=app.touch && !app.exporting;
@@ -79,10 +88,8 @@ void drawSetbackDistances(Rect plot,bool land) {
         double span=vertical ? inside.h : inside.w;
         double space=gap*app.view.scale;
         if (span<65 || (!flush && space<font+7)) continue;
-        bool estimate=b.estimatedMinimum && fabs(b.plotMinimum-gap)<epsilon;
-        char amount[36],text[48];
-        siteLength(amount,sizeof(amount),gap);
-        snprintf(text,sizeof(text),"%s%s",estimate ? "≈ " : "",flush ? (app.plan.metric ? "0 m" : "0 ft") : amount);
+        char text[48];
+        setbackLabel(text,sizeof(text),p,side);
         double w=textWidth(text,font,true)+12,h=font+8;
         if (w>span-5) continue;
         double offset=flush ? -h*.68 : space*.5;
@@ -580,6 +587,71 @@ static void quantity(Rect row,Field field,double value,const char *title=nullptr
 
 static constexpr Side order[]={FrontSide,BackSide,LeftSide,RightSide};
 
+void drawPlotSummary(Rect area) {
+    const Plan &plan=app.plan;
+    const Plot &p=plan.plot;
+    bool estimate=estimatedSetbacks(p);
+    double x=area.x,y=area.y,w=area.w;
+    char value[80],width[32],length[32];
+    number(width,sizeof(width),p.area*squareUnit(plan),3);
+    snprintf(value,sizeof(value),"%s %s",width,areaUnit());
+    label("Land area",x,y,14,muted);
+    label(value,x+w,y,16,ink,true,1,w-89);
+    y+=25;
+    if (p.shape==Rectangle) {
+        siteLength(width,sizeof(width),p.width);
+        siteLength(length,sizeof(length),depth(p));
+        snprintf(value,sizeof(value),"%s × %s",width,length);
+        label(value,x+w,y,13,muted,false,1,w);
+    }
+    y+=23;
+    line(x,y,x+w,y,edge);
+    label("SETBACKS",x,y+25,12,muted,true);
+    label("Click a side to edit",x+w,y+25,12,muted,false,1);
+    y+=42;
+    double step=area.h<540 ? 45 : 51;
+    for (Side side:order) {
+        const Boundary &edgeInfo=p.surroundings[side];
+        Rect row={x,y,w,step-5};
+        bool over=contains(row,app.mouse);
+        bool flush=closedBoundary(p,side) && setback(p,side)<epsilon;
+        if (layoutBoundary(p,side)) snprintf(value,sizeof(value),"Layout boundary");
+        else if (p.sides[side]==Road) {
+            siteLength(width,sizeof(width),edgeInfo.roadWidth);
+            snprintf(value,sizeof(value),"%s road",width);
+        } else if (edgeInfo.plotNumber) snprintf(value,sizeof(value),"Plot %d%s",edgeInfo.plotNumber,flush ? " · No openings" : "");
+        else snprintf(value,sizeof(value),"%s",flush ? "No openings" : settings[p.sides[side]]);
+        fill(row,over ? mint : paper,4);
+        border(inset(row,.5),over ? pine : edge,1,4);
+        label(sideNames[side],x+10,midY(row)-8,14,ink,true);
+        label(value,x+10,midY(row)+8,12,muted,false,0,w-119);
+        setbackLabel(value,sizeof(value),p,side);
+        Color tint=shortSetback(p,side) ? warning : flush ? 0x276294 : pine;
+        label(value,x+w-29,midY(row),14,tint,true,1,92);
+        icon(ChevronIcon,x+w-14,midY(row),muted,12);
+        target(row,SelectSetback,side,"Change this setback and check the spacing");
+        y+=step;
+    }
+    y+=17;
+    if (hasSetbacks(p)) {
+        snprintf(value,sizeof(value),"%s%.2f %s",estimate ? "≈ " : "",buildableArea(p)*squareUnit(plan),areaUnit());
+        label("Inside setbacks",x,y,14,muted);
+        label(value,x+w,y,16,pine,true,1,w-112);
+        if (p.shape==Rectangle) {
+            Rect inside=envelope(p);
+            siteLength(width,sizeof(width),inside.w);
+            siteLength(length,sizeof(length),inside.h);
+            snprintf(value,sizeof(value),"%s × %s",width,length);
+            label(value,x+w,y+24,13,muted,false,1,w);
+        }
+    } else label("No setbacks entered",x,y,14,muted);
+    if (estimate) {
+        label("≈  Estimated from the layout.",x,y+55,13,warning,true,0,w);
+        label("Confirm with the planning authority.",x,y+74,13,muted,false,0,w);
+    }
+    button({x,bottom(area)-42,w,42},EditRoads,0,RoadIcon,"Roads & sun",false,false,true);
+}
+
 static void sideSelector(Rect row,const Plot &plot) {
     for (int i=0;i<4;++i) {
         Side side=order[i];
@@ -743,7 +815,9 @@ static void spacingSummary(Rect row,const Plot &p) {
     char text[100],value[42];
     distanceLabel(value,sizeof(value),required);
     bool estimate=estimatedLimit(p,side);
-    if (estimate) snprintf(text,sizeof(text),shortfall ? "Below guide  ≈ %s" : "Drawing guide  ≈ %s",value);
+    if (estimate && !shortfall && app.touch && markedLand(p,side) && p.surroundings[side].plotNumber)
+        snprintf(text,sizeof(text),"Plot %d   ·   Drawing guide  ≈ %s",p.surroundings[side].plotNumber,value);
+    else if (estimate) snprintf(text,sizeof(text),shortfall ? "Below guide  ≈ %s" : "Drawing guide  ≈ %s",value);
     else if (shortfall) snprintf(text,sizeof(text),"Need %s setback",value);
     else if (required>epsilon) snprintf(text,sizeof(text),"Minimum %s",value);
     else if (p.surroundings[side].plotMinimum || (p.sides[side]==Road && p.surroundings[side].roadMinimum) ||

@@ -702,7 +702,8 @@ static void viewStrip(Rect row, Page page) {
             button({x+108,row.y+2,45,41},Fit,0,FitIcon,nullptr);
             return;
         }
-        button({right(row)-239,row.y+2,101,41},Measure,0,RulerIcon,"Measure");
+        tile({right(row)-239,row.y+3,51,38},TouchView,1,"3D");
+        button({right(row)-185,row.y+2,48,41},Measure,0,RulerIcon,nullptr);
         button({right(row)-133,row.y+2,47,41},Fit,0,FitIcon,nullptr);
         return;
     }
@@ -892,6 +893,10 @@ static void tap(Target control) {
     }
     if (action==TouchView) {
         phone.page=AutomaticPage;
+        if (value && !app.sitePanel && !design().spaces.count && app.menu!=HouseIdeas) {
+            execute(EditRoads);
+            if (hasSetbacks(app.plan.plot)) execute(SelectSiteTab,SetbacksTab);
+        }
         if (!app.sitePanel && app.menu!=HouseIdeas && app.step!=Rooms) execute(SpacesTab);
         if (!value && app.model) execute(ShowPlan);
         if (value && !app.model) execute(ShowModel);
