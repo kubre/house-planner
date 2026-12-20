@@ -66,6 +66,8 @@ static Light roomLight(const Scene &s,const RoomLight &room,Position p,Position 
     }
     float sky=.88f+.12f*normal.z+.039f*normal.y-.073f*normal.x;
     float shadow=(1-.211f*edge-.114f*corner)*(1-.088f*clamp(z-8.54f)*clamp(1.1f-near));
+    if (s.sun.size && s.sun.level==room.floor && s.sun.ambient.scale)
+        shadow*=1-ambientShade(s.sun.ambient,{p.x,p.y,z},normal);
     if (s.light==Daylight) {
         float base=(.712f*sky+.173f*ceiling+.254f*daylight)*shadow;
         float warm=.141f*lamp+.506f*beam;
@@ -197,16 +199,16 @@ static int channel(int value) {
 }
 
 static float occlusion(float before,float after) {
-    if (before<-.6f || after<-.6f) return 0;
+    if (before<-.39f || after<-.39f) return 0;
     float slope=before+after;
-    if (slope<.026f) return 0;
-    return clamp(3.1f*slope)*clamp(1.22f-.39f*slope);
+    if (slope<.018f || slope>.88f) return 0;
+    return clamp(5.1f*(slope-.018f))*clamp(1.25f-1.42f*slope);
 }
 
 static int contactShade(const Scene &s,const Sample *pixel,int x,int y) {
     float depth=pixel->depth;
     float scale=s.perspective ? s.scale*depth : s.scale;
-    int span=(int)(scale*.14f);
+    int span=(int)(scale*.114f);
     if (span<2) return 0;
     if (span>19) span=19;
     if (x<span || y<span || x>=s.width-span || y>=s.height-span) return 0;
@@ -218,7 +220,7 @@ static int contactShade(const Scene &s,const Sample *pixel,int x,int y) {
     float wide=weight(span)+weight(span*pitch);
     int step=span/2;
     float close=weight(step*(pitch+1))+weight(step*(pitch-1));
-    return (int)(9.3f*wide+10.6f*close);
+    return (int)(6.2f*wide+8.3f*close);
 }
 
 static unsigned litPixel(unsigned rgb,const Light &light,int detail) {

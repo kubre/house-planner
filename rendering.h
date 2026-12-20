@@ -46,8 +46,15 @@ struct RoomLight {
     LightSetting lighting;
 };
 
+struct AmbientField {
+    Records<unsigned char,1> density;
+    int width,height,layers;
+    float scale;
+};
+
 struct Sunlight {
     Records<float,1> depth;
+    AmbientField ambient;
     Plan source;
     LightMode light;
     int size,level;
@@ -79,7 +86,12 @@ struct Scene {
     LightMode light;
     Sunlight sun;
     bool casting;
+    bool fillAmbient;
     LightSource porch;
 };
 
+void prepareAmbient(AmbientField &field,double width,double depth);
+void fillBlock(AmbientField &field,double x,double y,double z,double w,double d,double h);
+void diffuseAmbient(AmbientField &field);
+float ambientShade(const AmbientField &field,Position p,Position n);
 void illuminate(const Scene &scene,int start,int end);

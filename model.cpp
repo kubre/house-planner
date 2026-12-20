@@ -198,7 +198,7 @@ static Vertex onScreen(Vertex v) {
 }
 
 static void triangle(Vertex a, Vertex b, Vertex c, Color color, double dim=0) {
-    if (scene.casting && dim) return;
+    if (scene.casting && (dim || scene.light==Night)) return;
     if (!scene.perspective) {raster(a,b,c,color,dim);return;}
     constexpr double nearPlane=.085;
     if (a.z<nearPlane && b.z<nearPlane && c.z<nearPlane) return;
@@ -230,6 +230,11 @@ static void surface(double x, double y, double z, double w, double d, Color mate
 }
 
 void shadow(double x, double y, double z, double w, double d, double strength) {
+    if (scene.casting) return;
+    if (scene.sun.size && scene.sun.level>=0 && scene.sun.ambient.scale && !scene.following && scene.space) {
+        int room=scene.space<0 ? scene.editingZone : scene.space;
+        if (room<=scene.zones.count && scene.zones[room-1].enclosed && scene.zones[room-1].floor==scene.sun.level) return;
+    }
     for (int i=1;i<=3;++i) {
         double delta=.096*i;
         surface(x-delta*.23,y-delta*.38,z,w+delta*1.35,d+delta*1.55,0,strength*(4-i)/6);
@@ -302,6 +307,10 @@ static void solid(const Point *points, int count, double z, double height, Color
 
 void block(double x, double y, double z, double w, double d, double h, Color material, double radius) {
     if (w<=0 || d<=0 || h<0) return;
+    if (scene.fillAmbient && h>.055 && w>.042 && d>.042) {
+        fillBlock(scene.sun.ambient,scene.x+x*scene.u-y*scene.v,scene.y+x*scene.v+y*scene.u,scene.z+z,
+                  w*scene.u-d*scene.v,w*scene.v+d*scene.u,h);
+    }
     if (radius>0) {
         Point points[16];
         double r=fmin(radius,.5*fmin(w,d));
@@ -368,6 +377,11 @@ void mirrorPanel(double x,double y,double z,double w,double h,MirrorShape shape,
 }
 
 void cylinder(double x, double y, double z, double radius, double height, Color material) {
+    if (scene.fillAmbient && radius>.062 && height>.055) {
+        double half=radius*.836;
+        fillBlock(scene.sun.ambient,scene.x+x*scene.u-y*scene.v-half,scene.y+x*scene.v+y*scene.u-half,scene.z+z,
+                  2*half,2*half,height);
+    }
     Point points[16];
     for (int i=0;i<16;++i) points[i]={x+radius*cos(i*pi/8),y+radius*sin(i*pi/8)};
     solid(points,16,z,height,material,material);
@@ -451,6 +465,11 @@ void ovalRim(double x,double y,double z,double rx,double ry,double width,double 
 }
 
 void ellipsoid(double x, double y, double z, double rx, double ry, double rz, Color material, int sides) {
+    if (scene.fillAmbient && rz>.056 && rx>.067 && ry>.067) {
+        double a=rx*.72,b=ry*.72;
+        fillBlock(scene.sun.ambient,scene.x+(x-a)*scene.u-(y-b)*scene.v,scene.y+(x-a)*scene.v+(y-b)*scene.u,
+                  scene.z+z-rz*.86,2*(a*scene.u-b*scene.v),2*(a*scene.v+b*scene.u),1.72*rz);
+    }
     constexpr int maxSides=16;
     Vertex last[maxSides],row[maxSides];
     if (sides>maxSides) sides=maxSides;
@@ -965,23 +984,25 @@ static void interiorShadows(const Plan &plan,int level,bool furniture) {
 }
 
 static void castSunlight(const Plan &plan,int level,int highest=0,Rect roof={},double roofHeight=0) {
-    if (scene.light==Night || !plan.spaces.count) return;
+    if ((level<0 && scene.light==Night) || !plan.spaces.count) return;
     Sunlight &sun=scene.sun;
     int width=scene.width,height=scene.height;
     int size=app.exporting ? 1536 : app.touch ? 768 : 1152;
     sun.size=size;
     bool furniture=level<0 || app.furniture || app.room.id;
-    if (sun.depth.count==size*size && scene.light==sun.light && level==sun.level &&
-        furniture==sun.furniture && samePlan(sun.source,plan)) return;
+    bool same=level==sun.level && furniture==sun.furniture && samePlan(sun.source,plan);
+    if (same && (scene.light==Night || (sun.depth.count==size*size && scene.light==sun.light))) return;
     sun.level=level;
     sun.furniture=furniture;
-    if (plan.spaces.count<=512 && plan.links.count<=1024) sun.source=plan;
-    else sun.source.spaces.count=0;
+    if (!same) {
+        if (plan.spaces.count<=512 && plan.links.count<=1024) sun.source=plan;
+        else sun.source.spaces.count=0;
+    }
     sun.light=scene.light;
     double w=plan.plot.width,d=depth(plan.plot),h=storeyHeight*(highest+1)+roofHeight;
     double angle=(FrontSide-plan.plot.mainRoad)*pi*.5+(scene.light==Sunset ? .89 : -.73);
     double elevation=scene.light==Sunset ? .36 : .89;
-    sun.depth.resize(size*size);
+    sun.depth.resize(scene.light==Night ? 0 : size*size);
     for (int i=0;i<sun.depth.count;++i) sun.depth[i]=-1e8f;
     scene.casting=true;
     scene.perspective=false;
@@ -996,7 +1017,17 @@ static void castSunlight(const Plan &plan,int level,int highest=0,Rect roof={},d
     if (level<0) {
         plotBase(plan,true);
         drawExterior(plan,highest,roof,roofHeight);
-    } else interiorShadows(plan,level,furniture);
+    } else {
+        if (!same) {
+            prepareAmbient(sun.ambient,w,d);
+            scene.fillAmbient=sun.ambient.scale>0;
+        }
+        interiorShadows(plan,level,furniture);
+        if (scene.fillAmbient) {
+            diffuseAmbient(sun.ambient);
+            scene.fillAmbient=false;
+        }
+    }
     scene.casting=false;
     scene.width=width;scene.height=height;
 }
