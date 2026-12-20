@@ -7,6 +7,11 @@ struct Position {
     float x,y,z;
 };
 
+struct RoundSurface {
+    Position center,core,curvature;
+    float leanX,leanY;
+};
+
 struct Triangle {
     Vertex a,b,c;
     int start,end,space,shaft;
@@ -15,6 +20,7 @@ struct Triangle {
     double slope,depth;
     float change;
     Position normal;
+    int curve;
 };
 
 struct Sample {
@@ -80,6 +86,8 @@ struct Scene {
     bool shaft;
     double eyeX,eyeY;
     unsigned finish;
+    int curve;
+    Records<RoundSurface> curves;
     Records<Triangle> triangles;
     Records<RoomLight> zones;
     Records<LightSource> lamps;

@@ -29,56 +29,64 @@ static void lamp(double x,double y,double z,double height,double radius,Color me
 }
 
 static void bed(double w,double d,const Materials &m) {
-    double end=d-.05;
+    double end=d-.06;
     shadow(.16,.34,0,w-.32,d-.49,.32);
-    block(.17,.35,.05,w-.34,d-.5,.81,walnut,.13);
-    block(.02,.16,.58,w-.04,d-.21,.48,m.cabinet,.11);
-    block(.02,.015,.12,w-.04,.36,3.51,m.cabinet,.12);
-    int pillows=w<4 ? 1 : 2;
-    for (int i=0;i<pillows*2;++i) {
-        double width=(w-.26)/(pillows*2);
-        block(.14+i*width,.298,1.14,width-.032,.19,2.31,m.textile,.085);
-        ellipsoid(.14+(i+.5)*width,.501,2.71,.045,.025,.045,m.accent,8);
-    }
+    surfaceFinish(TimberSurface);
+    block(.17,.35,.05,w-.34,d-.5,.74,walnut,.13);
+    block(.036,.18,.74,w-.072,d-.25,.31,m.cabinet,.11);
+    block(.02,.015,.12,w-.04,.305,3.58,m.cabinet,.12);
     surfaceFinish(FabricSurface);
-    block(.064,.445,1.02,w-.128,d-.536,.72,white,.2);
-    for (int i=0;i<pillows;++i) {
-        double width=(w-.34)/pillows,x=.17+(i+.5)*width;
-        block(x-width*.5+.04,.58,1.73,width-.08,1.49,.41,white,.29);
-        ellipsoid(x,1.285,2.07,width*.47,.63,.165,white);
-        ellipsoid(x,1.81,2.24,width*.33,.31,.44,m.accent,12);
+    int pillows=w<4 ? 1 : 2;
+    double panel=(w-.29)/(pillows*2);
+    for (int i=0;i<pillows*2;++i) {
+        cushion(.145+i*panel,.258,1.14,panel-.026,.273,2.41,{.13,.12,.19},-.028,m.textile);
+        ellipsoid(.145+(i+.5)*panel,.532,2.96,.037,.016,.037,m.hardware,10);
     }
-    block(.014,2.17,1.45,w-.028,end-2.17,.56,m.textile,.18);
-    block(.02,2.11,1.92,w-.04,.77,.22,cloth,.103);
-    block(.003,end-1.66,2.008,w-.006,1.24,.083,m.accent,.037);
+    cushion(.096,.48,1.02,w-.192,d-.596,.735,{.28,.27,.123},0,white);
+    for (int i=0;i<pillows;++i) {
+        double width=(w-.26)/pillows,x=.13+(i+.5)*width;
+        cushion(x-width*.48,.54,1.74,width*.96,1.235,1.14,{width*.193,.435,.448},-.36,white);
+        double frontWidth=fmin(1.78,width*.75);
+        cushion(x-frontWidth*.5,1.366,1.738,frontWidth,.806,.864,{frontWidth*.202,.264,.258},-.21,m.accent);
+    }
+    cushion(.043,2.04,1.49,w-.086,end-2.04,.564,{.222,.236,.246},0,m.textile);
+    cushion(.054,1.993,1.911,w-.108,.768,.297,{.23,.191,.144},0,cloth);
+    double stripe=end-1.77;
+    cushion(.013,stripe,1.37,w-.026,1.362,.74,{.217,.044,.261},0,m.accent);
     for (int i=0;i<2;++i) {
-        double x=i ? w-.022 : .002;
-        block(x,end-1.66,1.22,.019,1.24,.81,m.accent);
-        block(.024,end-1.54+i*.94,2.092,w-.048,.039,.008,white);
+        double y=stripe+(i ? 1.183 : .147);
+        for (int j=0;j<2;++j) block(.222,y+.052*j,2.111,w-.444,j ? .012 : .032,.004,cloth);
     }
     surfaceFinish(PlainSurface);
 }
 
 static void sofa(double w,double d,const Materials &m) {
     bool chaise=d>4;
-    legs(0,0,w,d,.52,walnut);
+    legs(0,0,w,d,.47,walnut);
     shadow(.08,.09,.04,w-.16,d-.18,.29);
-    block(.04,.04,.33,w-.08,d-.08,.81,m.textile,.22);
-    block(.04,.015,.64,w-.08,.47,2.11,m.cabinet,.17);
+    surfaceFinish(TimberSurface);
+    block(.088,.104,.314,w-.176,d-.212,.16,m.cabinet,.117);
+    surfaceFinish(FabricSurface);
+    cushion(.047,.043,.432,w-.094,d-.101,.541,{.209,.17,.106},0,m.textile);
+    cushion(.043,.018,.613,w-.086,.474,1.95,{.167,.133,.174},-.077,m.textile);
     int count=w>6 ? 3 : w>4 ? 2 : 1;
-    double width=(w-.88)/count;
+    double arm=fmin(.451,w*.151);
+    double width=(w-2*arm)/count;
     for (int i=0;i<count;++i) {
-        double x=.44+i*width;
-        block(x+.028,.69,1.074,width-.056,d-.71,.47,m.textile,.166);
-        block(x+.013,.23,1.32,width-.026,.61,1.45,m.textile,.264);
-        block(x+.084,.814,1.52,width-.168,.054,1.038,m.textile,.021);
+        double x=arm+i*width;
+        cushion(x+.012,.598,.94,width-.024,d-.623,.54,{.193,.22,.182},0,m.textile);
+        cushion(x+.009,.251,1.354,width-.018,.853,1.543,{.229,.237,.338},-.251,m.textile);
     }
     for (int i=0;i<2;++i) {
-        double x=i ? w-.434 : .008;
-        block(x,.23,.79,.428,chaise ? 1.23 : d-.29,1.31,m.textile,.18);
+        double x=i ? w-arm : 0;
+        cushion(x+.009,.139,.683,arm-.018,chaise ? 1.46 : d-.22,1.418,{arm*.46,.238,.264},-.05,m.textile);
         if (i && count==1) break;
-        ellipsoid(i ? w-.99 : .99,1.34,1.967,.56,.291,.617,i ? m.cabinet : m.accent,12);
+        double span=fmin(count==1 ? width*.79 : width*.62,1.28);
+        double left=i ? w-arm-span-.069 : arm+.061;
+        double h=i ? .946 : 1.197;
+        cushion(left,.839,1.458,span,.826,h,{span*.22,.279,h*.258},-.243,i ? m.cabinet : m.accent);
     }
+    surfaceFinish(PlainSurface);
 }
 
 static void cabinet(double w,double d,Article article,const Materials &m) {
@@ -337,16 +345,20 @@ void furnishingModel(Article article,const Materials &m,ItemSize p) {
         case Nightstand: case Wardrobe: case Chest: case Bookcase: case MediaUnit:
             cabinet(w,d,article,m);break;
         case WovenRug:
+            surfaceFinish(FabricSurface);
             block(0,0,.023,w,d,.024,m.accent,.104);
             block(.086,.086,.048,w-.172,d-.172,.008,white,.072);
             block(.17,.17,.057,w-.34,d-.34,.007,m.textile,.051);
             for (double line=.58;line<d-.35;line+=.72) block(.27,line,.065,w-.54,.019,.005,white);
+            surfaceFinish(PlainSurface);
             break;
         case EndTable: case CoffeeTable: {
             bool coffee=article==CoffeeTable;
             double height=coffee ? 1.28 : 1.75;
             legs(0,0,w,d,height,walnut,.334);
+            surfaceFinish(OakSurface);
             block(.019,.013,height,w-.038,d-.026,.144,m.cabinet,coffee ? .54 : .245);
+            surfaceFinish(PlainSurface);
             if (coffee) {
                 block(.46,.45,height+.145,.96,1.17,.094,white);
                 block(.51,.49,height+.24,.84,1.025,.061,m.accent);

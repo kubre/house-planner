@@ -140,7 +140,7 @@ static void raster(Vertex a, Vertex b, Vertex c, Color color, double dim) {
     if (fabs(distance)<1e-8) return;
     double change=(b.z-a.z-(b.y-a.y)*depth)/distance;
     Triangle t={a,b,c,start,end,scene.space,scene.shaft ? apertures.count : 0,
-                (color&0xffffff)|scene.finish,dim>0 ? (unsigned)(256*(1-dim)) : 0,slope,depth,(float)change,{}};
+                (color&0xffffff)|scene.finish,dim>0 ? (unsigned)(256*(1-dim)) : 0,slope,depth,(float)change,{},scene.curve};
     if (scene.casting) rasterRows(t,start,end,1,0);
     else {
         t.normal=faceNormal(a,change,depth-change*slope);
@@ -286,6 +286,21 @@ void panel(Vertex a,Vertex b,Vertex c,Vertex d,Color material) {
     face(projected(a.x,a.y,a.z),projected(b.x,b.y,b.z),projected(c.x,c.y,c.z),projected(d.x,d.y,d.z),material);
 }
 
+static void roundSurface(Vertex center,Vertex extent,Vertex radius,double lean=0) {
+    if (scene.casting) return;
+    Position middle={(float)(scene.x+center.x*scene.u-center.y*scene.v),
+                     (float)(scene.y+center.x*scene.v+center.y*scene.u),(float)(scene.z+center.z)};
+    if (scene.v) {
+        double x=extent.x;extent.x=extent.y;extent.y=x;
+        x=radius.x;radius.x=radius.y;radius.y=x;
+    }
+    Position core={(float)(extent.x-radius.x),(float)(extent.y-radius.y),(float)(extent.z-radius.z)};
+    Position curvature={(float)(1/(radius.x*radius.x)),(float)(1/(radius.y*radius.y)),
+                        radius.z ? (float)(1/(radius.z*radius.z)) : 0};
+    scene.curves.append()={middle,core,curvature,(float)(-lean*scene.v),(float)(lean*scene.u)};
+    scene.curve=scene.curves.count;
+}
+
 static void solid(const Point *points, int count, double z, double height, Color top, Color side) {
     Vertex a[24],b[24];
     for (int i=0;i<count;++i) {
@@ -293,7 +308,10 @@ static void solid(const Point *points, int count, double z, double height, Color
         b[i]=projected(points[i].x,points[i].y,z+height);
     }
     int start=count==6 ? 2 : 0;
-    for (int i=1;i<count-1;++i) triangle(b[start],b[(start+i)%count],b[(start+i+1)%count],top|0xff000000);
+    bool below=scene.perspective && scene.centerZ<scene.z+z;
+    const Vertex *end=below ? a : b;
+    Color cap=below ? shade(top,.82) : top;
+    for (int i=1;i<count-1;++i) triangle(end[start],end[(start+i)%count],end[(start+i+1)%count],cap);
     if (height<=0) return;
     for (int i=0;i<count;++i) {
         int j=(i+1)%count;
@@ -321,7 +339,9 @@ void block(double x, double y, double z, double w, double d, double h, Color mat
                 points[i*4+j]={cx+r*cos(angle),cy+r*sin(angle)};
             }
         }
+        if (r>.065) roundSurface({x+w*.5,y+d*.5,z+h*.5},{w*.5,d*.5,h*.5},{r,r,0});
         solid(points,16,z,h,material,material);
+        scene.curve=0;
         return;
     }
     double across=scene.sine*scene.u+scene.cosine*scene.v;
@@ -336,6 +356,43 @@ void block(double x, double y, double z, double w, double d, double h, Color mat
     }
     if (scene.perspective && scene.centerZ<scene.z+z) surface(x,y,z,w,d,shade(material,.76));
     else surface(x,y,z+h,w,d,material);
+}
+
+void cushion(double x,double y,double z,double w,double d,double h,Vertex radius,double lean,Color material) {
+    if (w<=0 || d<=fabs(lean) || h<=0) return;
+    Vertex center={x+w*.5,y+d*.5,z+h*.5};
+    Vertex size={w*.5,(d-fabs(lean))*.5,h*.5};
+    radius={fmin(size.x,radius.x),fmin(size.y,radius.y),fmin(size.z,radius.z)};
+    if (scene.fillAmbient) {
+        double a=x+.23*radius.x,b=y+.23*radius.y;
+        double width=w-.46*radius.x,depth=d-.46*radius.y;
+        fillBlock(scene.sun.ambient,scene.x+a*scene.u-b*scene.v,scene.y+a*scene.v+b*scene.u,scene.z+z,
+                  width*scene.u-depth*scene.v,width*scene.v+depth*scene.u,h);
+    }
+    roundSurface(center,size,radius,lean/h);
+    Vertex last[16];
+    constexpr double sine[]={0,.5,.8660254037844386,1};
+    for (int row=0;row<8;++row) {
+        int index=row<4 ? row : 7-row;
+        double horizontal=sine[index];
+        double rise=(row<4 ? -1 : 1)*(size.z-radius.z+radius.z*sine[3-index]);
+        Vertex ring[16];
+        for (int i=0;i<16;++i) {
+            int corner=i/4,j=i%4;
+            double u=corner%2 ? sine[j] : sine[3-j];
+            double v=corner%2 ? sine[3-j] : sine[j];
+            double a=(corner==0 || corner==3 ? -1 : 1)*(size.x-radius.x+radius.x*horizontal*u);
+            double b=(corner<2 ? -1 : 1)*(size.y-radius.y+radius.y*horizontal*v);
+            ring[i]=projected(center.x+a,center.y+b+lean*rise/h,center.z+rise);
+        }
+        if (row) for (int i=0;i<16;++i) {
+            int next=(i+1)%16;
+            face(last[i],last[next],ring[next],ring[i],material);
+        }
+        if (row==0 || row==7) face(ring[0],ring[4],ring[8],ring[12],material);
+        for (int i=0;i<16;++i) last[i]=ring[i];
+    }
+    scene.curve=0;
 }
 
 void archLintel(double start,double width,double lintel,double height,Color paint) {
@@ -377,6 +434,7 @@ void mirrorPanel(double x,double y,double z,double w,double h,MirrorShape shape,
 }
 
 void cylinder(double x, double y, double z, double radius, double height, Color material) {
+    if (radius<=0 || height<0) return;
     if (scene.fillAmbient && radius>.062 && height>.055) {
         double half=radius*.836;
         fillBlock(scene.sun.ambient,scene.x+x*scene.u-y*scene.v-half,scene.y+x*scene.v+y*scene.u-half,scene.z+z,
@@ -384,7 +442,9 @@ void cylinder(double x, double y, double z, double radius, double height, Color 
     }
     Point points[16];
     for (int i=0;i<16;++i) points[i]={x+radius*cos(i*pi/8),y+radius*sin(i*pi/8)};
+    if (radius>.036) roundSurface({x,y,z+height*.5},{radius,radius,height*.5},{radius,radius,0});
     solid(points,16,z,height,material,material);
+    scene.curve=0;
 }
 
 bool showWallFixtures() {
@@ -508,12 +568,14 @@ void recessedBowl(Rect opening,double rim,double depth,double radius,Color mater
 }
 
 void ellipsoid(double x, double y, double z, double rx, double ry, double rz, Color material, int sides) {
+    if (rx<=0 || ry<=0 || rz<=0) return;
     if (scene.fillAmbient && rz>.056 && rx>.067 && ry>.067) {
         double a=rx*.72,b=ry*.72;
         fillBlock(scene.sun.ambient,scene.x+(x-a)*scene.u-(y-b)*scene.v,scene.y+(x-a)*scene.v+(y-b)*scene.u,
                   scene.z+z-rz*.86,2*(a*scene.u-b*scene.v),2*(a*scene.v+b*scene.u),1.72*rz);
     }
     constexpr int maxSides=16;
+    roundSurface({x,y,z},{rx,ry,rz},{rx,ry,rz});
     Vertex last[maxSides],row[maxSides];
     if (sides>maxSides) sides=maxSides;
     int bands=sides/2;
@@ -535,6 +597,7 @@ void ellipsoid(double x, double y, double z, double rx, double ry, double rz, Co
         }
         for (int i=0;i<sides;++i) last[i]=row[i];
     }
+    scene.curve=0;
 }
 
 static void plotBase(const Plan &plan, bool ground) {
@@ -1198,6 +1261,7 @@ static bool prepareScene(cairo_surface_t *out, Rect view) {
     scene.stride=cairo_image_surface_get_stride(out)/4;
     scene.image=(unsigned *)cairo_image_surface_get_data(out)+top*scene.stride+left;
     scene.triangles.count=apertures.count=0;
+    scene.curve=scene.curves.count=0;
     scene.space=0;
     scene.zones.count=scene.lamps.count=0;
     scene.light=app.light;

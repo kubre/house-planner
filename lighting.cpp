@@ -24,7 +24,23 @@ static Position location(const Scene &s,float u,float v,float depth) {
 static float facingSun(const Sunlight &sun,Position n);
 static float shadeFromSun(const Sunlight &sun,Position p,Position normal,float facing);
 
-static Light roomLight(const Scene &s,const RoomLight &room,Position p,Position normal) {
+static Position roundedNormal(const RoundSurface &shape,Position p,Position face) {
+    if (!shape.curvature.z && fabsf(face.z)>.99f) return face;
+    auto component=[](float x,float core,float curvature) {
+        float delta=x>core ? x-core : x<-core ? x+core : 0;
+        return delta*curvature;
+    };
+    float z=p.z-shape.center.z;
+    float a=component(p.x-shape.center.x-shape.leanX*z,shape.core.x,shape.curvature.x);
+    float b=component(p.y-shape.center.y-shape.leanY*z,shape.core.y,shape.curvature.y);
+    float c=component(z,shape.core.z,shape.curvature.z)-shape.leanX*a-shape.leanY*b;
+    float length=a*a+b*b+c*c;
+    if (length<1e-9f) return face;
+    float factor=(a*face.x+b*face.y+c*face.z<0 ? -1 : 1)/sqrtf(length);
+    return {a*factor,b*factor,c*factor};
+}
+
+static Light roomLight(const Scene &s,const RoomLight &room,Position p,Position normal,Position plane) {
     float x=p.x-room.x,y=p.y-room.y,z=p.z-room.base;
     float cx=x-room.width*.5f,cy=y-room.depth*.5f;
     float side=smaller(x,room.width-x),end=smaller(y,room.depth-y);
@@ -49,7 +65,8 @@ static Light roomLight(const Scene &s,const RoomLight &room,Position p,Position 
         }
         if (s.sun.size && s.sun.level==room.floor && z>=-.02f && z<9.4f) {
             float facing=facingSun(s.sun,normal);
-            if (facing>.05f) beam=facing*(1-shadeFromSun(s.sun,{p.x,p.y,z},normal,facing));
+            float slope=facingSun(s.sun,plane);
+            if (facing>.05f && slope>.01f) beam=facing*(1-shadeFromSun(s.sun,{p.x,p.y,z},plane,slope));
         }
     }
     float top=9.45f-z;
@@ -335,10 +352,11 @@ static Color glassPanel(const Scene &s,Position p,Position n,bool frosted) {
     return (channel((int)r)<<16)|(channel((int)g)<<8)|channel((int)b);
 }
 
-static Light outsideLight(const Scene &s,Light light,Position p,Position normal) {
+static Light outsideLight(const Scene &s,Light light,Position p,Position normal,Position plane) {
     if (s.sun.size && s.sun.level<0) {
         float facing=facingSun(s.sun,normal);
-        float direct=facing>.035f ? facing*(1-shadeFromSun(s.sun,p,normal,facing)) : 0;
+        float slope=facingSun(s.sun,plane);
+        float direct=facing>.035f && slope>.01f ? facing*(1-shadeFromSun(s.sun,p,plane,slope)) : 0;
         float ground=clamp(p.z*.74f);
         float sky=normal.z*.5f+.5f;
         float ambient=clamp(.52f+.28f*sky+.2f*ground);
@@ -432,15 +450,16 @@ static Color shadeSample(const Scene &s,const Sample *pixel,int x,int y,int inde
     int zone=face.space<0 ? s.editingZone : face.space;
     unsigned finish=pixel->color>>24;
     const RoomLight *room=zone && zone<=s.zones.count ? &s.zones[zone-1] : nullptr;
-    if (finish==LightSurface && (!room || room->lighting!=LightsOff)) {
-        float gain=room && room->lighting==DimLight ? .8f : room && room->lighting==BrightLight ? 1.23f : 1;
-        float curvature=1+.12f*face.normal.x-.098f*face.normal.y-.136f*face.normal.z;
-        float output=gain*curvature;
-        return litPixel(pixel->color,{(int)(303*output),(int)(269*output),(int)(226*output),(int)(14*gain)},0);
-    }
     float u=(x+sampleColumn(s.sampleCount,index)-s.offsetX)/s.scale;
     float v=(y+(index+.5f)/s.sampleCount-s.offsetY)/s.scale;
     Position p=location(s,u,v,pixel->depth);
+    Position normal=face.curve ? roundedNormal(s.curves[face.curve-1],p,face.normal) : face.normal;
+    if (finish==LightSurface && (!room || room->lighting!=LightsOff)) {
+        float gain=room && room->lighting==DimLight ? .8f : room && room->lighting==BrightLight ? 1.23f : 1;
+        float curvature=1+.12f*normal.x-.098f*normal.y-.136f*normal.z;
+        float output=gain*curvature;
+        return litPixel(pixel->color,{(int)(303*output),(int)(269*output),(int)(226*output),(int)(14*gain)},0);
+    }
     if (finish==GlassSurface) {
         float across=p.x*face.normal.y-p.y*face.normal.x;
         float height=p.z-(room ? room->base : 0);
@@ -455,11 +474,11 @@ static Color shadeSample(const Scene &s,const Sample *pixel,int x,int y,int inde
     }
     if (finish==WindowSurface || finish==FrostedSurface)
         return glassPanel(s,p,face.normal,finish==FrostedSurface);
-    Light light=room && room->enclosed ? roomLight(s,*room,p,face.normal) : outsideLight(s,outer,p,face.normal);
+    Light light=room && room->enclosed ? roomLight(s,*room,p,normal,face.normal) : outsideLight(s,outer,p,normal,face.normal);
     int dark=contactShade(s,pixel,x,y);
     light.red-=dark;light.green-=dark;light.blue-=dark;
     int detail=finish>=SteelSurface && finish<=EnamelSurface ?
-               gloss(s,room,p,face.normal,finish,light) : variation(finish,p,room);
+               gloss(s,room,p,normal,finish,light) : variation(finish,p,room);
     return litPixel(pixel->color,light,detail);
 }
 

@@ -20,6 +20,7 @@ void mirrorPanel(double x,double y,double z,double w,double h,MirrorShape shape,
 void pointLight(double x,double y,double z,double power);
 void entranceLight(double x,double y,double z);
 void block(double x, double y, double z, double w, double d, double h, Color material, double radius=0);
+void cushion(double x,double y,double z,double w,double d,double h,Vertex radius,double lean,Color material);
 void ellipsoid(double x, double y, double z, double rx, double ry, double rz, Color material, int sides=10);
 void cylinder(double x, double y, double z, double radius, double height, Color material);
 void ovalRim(double x,double y,double z,double rx,double ry,double width,double height,Color material);
