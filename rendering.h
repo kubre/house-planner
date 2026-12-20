@@ -3,13 +3,23 @@
 #include "planner.h"
 #include "model.h"
 
-struct Vertex {
-    double x,y,z;
+struct Position {
+    float x,y,z;
+};
+
+struct Triangle {
+    Vertex a,b,c;
+    int start,end,space,shaft;
+    Color color;
+    unsigned dim;
+    double slope,depth;
+    float change;
+    Position normal;
 };
 
 struct Sample {
     float depth;
-    int space;
+    int face;
     Color color;
 };
 
@@ -62,6 +72,7 @@ struct Scene {
     bool shaft;
     double eyeX,eyeY;
     unsigned finish;
+    Records<Triangle> triangles;
     Records<RoomLight> zones;
     Records<LightSource> lamps;
     LightMode light;

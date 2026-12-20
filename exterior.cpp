@@ -33,19 +33,24 @@ static void frontDoor(double x,double width,bool open) {
 static void glazing(const WindowOpening &window,bool shade,bool open) {
     double x=window.start,width=window.width,sill=window.sill,height=window.head-sill;
     double top=sill+height;
-    if (!open) block(x-.14,-.215,sill-.12,width+.28,.25,height+.25,frame);
+    if (!open) {
+        block(x-.142,-.194,sill-.123,width+.284,.23,height+.25,0x283438);
+        block(x-.084,-.244,sill-.065,width+.168,.056,height+.135,frame);
+    }
     int count=window.panes;
     double pane=width/count;
     for (int i=0;!open && i<count;++i) {
-        double a=x+pane*i+.064,w=pane-.128;
-        surfaceFinish(GlassSurface);
+        double a=x+pane*i+.043,w=pane-.086;
         bool covered=window.cover==RollerShade || window.frosted;
-        block(a,-.235,sill,w,.08,height,covered ? 0xc5d4d1 : 0x8eafb5);
-        block(a,-.246,sill+height*.46,w,.05,height*.54,covered ? 0xd6e0dc : 0xb5d4d7);
-        block(a,-.25,top-height*.097,w,.04,height*.097,0x72979e);
-        block(a+.11,-.254,sill,.09,.04,height*.88,0xc8e0dc);
+        surfaceFinish(covered ? FrostedSurface : WindowSurface);
+        block(a,-.251,sill,w,.035,height,covered ? 0xd0d8d4 : 0x40555c);
+        surfaceFinish(PlainSurface);
+        block(a-.043,-.304,sill,.045,.067,height,0x435151);
+        block(a+w,-.304,sill,.043,.067,height,0x293737);
+        block(a,-.282,sill,w,.041,.033,0x94a29c);
         if (!covered && window.cover==Drapes) {
             double band=fmin(.54,w*.2);
+            surfaceFinish(FabricSurface);
             if (!i) block(a,-.266,sill,band,.02,height,0xcac9be);
             if (i==count-1) block(a+w-band,-.266,sill,band,.02,height,0xcac9be);
         }
@@ -54,7 +59,10 @@ static void glazing(const WindowOpening &window,bool shade,bool open) {
             for (double z=sill+.1;z<top;z+=.18) block(a,-.265,z,w,.04,.057,0xaf9979);
         }
     }
-    if (!open && height>3.4) block(x,-.284,top-1.31,width,.066,.083,frame);
+    if (!open && height>3.4) {
+        block(x,-.313,top-1.31,width,.077,.087,frame);
+        block(x,-.318,top-1.232,width,.023,.016,0x879190);
+    }
     block(x-.23,-.37,sill-.17,width+.46,.4,.15,0xc3bfae);
     if (shade) {
         block(x-.4,-.79,top+.16,width+.8,.83,.22,slate);
@@ -204,7 +212,11 @@ void exteriorRoom(const Plan &plan,const Space &room,int highest,const Opening *
     if (room.floor) supports(plan,room);
     if (!deck(room.kind)) {
         Color wall=room.kind==Stairs || room.kind==Passage ? slate : plaster;
-        if (!open) block(0,0,-.2,r.w,r.h,10.2,wall);
+        if (!open) {
+            surfaceFinish(PlasterSurface);
+            block(0,0,-.2,r.w,r.h,10.2,wall);
+            surfaceFinish(PlainSurface);
+        }
         block(-.08,-.08,9.58,r.w+.16,r.h+.16,.42,0xe7e3d6);
         const Appearance &style=plan.appearance;
         if (style.roof==FlatRoof && room.floor==highest && style.cover!=MatchingRoof) {

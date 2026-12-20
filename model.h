@@ -3,11 +3,18 @@
 #include "drawing.h"
 #include "fittings.h"
 
+struct Vertex {
+    double x,y,z;
+};
+
 enum SurfaceFinish : unsigned {
     PlainSurface, OakSurface, StoneSurface, ChipSurface, FabricSurface, TimberSurface,
-    LightSurface, GlassSurface, GrassSurface, MarbleSurface, BrickSurface, JadeSurface, ClaySurface, NavySurface, MirrorSurface, AshlarSurface, TileRoofAlongX, TileRoofAlongY, ZincRoofAlongX, ZincRoofAlongY, SlatSurface
+    LightSurface, GlassSurface, GrassSurface, MarbleSurface, BrickSurface, JadeSurface, ClaySurface, NavySurface, MirrorSurface, AshlarSurface, TileRoofAlongX, TileRoofAlongY, ZincRoofAlongX, ZincRoofAlongY, SlatSurface,
+    WindowSurface, FrostedSurface, SteelSurface, PolishedSurface, GlazedSurface, EnamelSurface, LeafSurface, PlasterSurface
 };
 void surfaceFinish(SurfaceFinish finish);
+void panel(Vertex a,Vertex b,Vertex c,Vertex d,Color material);
+void parkedCar(double width,double length);
 void wallTiles(double x,double y,double z,double w,double h,const Decor &decor);
 void mirrorPanel(double x,double y,double z,double w,double h,MirrorShape shape,Color material);
 void pointLight(double x,double y,double z,double power);
@@ -51,7 +58,8 @@ inline Color roofColor(Appearance style) {
 void modelOrigin(Rect bounds, int turn, double height);
 void terraceRail(const Plan &plan,const Space &room,double height);
 void exteriorRoom(const Plan &plan,const Space &room,int highest,const Opening *entry,bool open);
-void interiorWall(double start,double length,double height,const WindowOpening *window,const Space &room,bool perspective,WallFinish finish);
+enum WallView { FullWall, CutPartition, CutOutsideWall };
+void interiorWall(double start,double length,double height,const WindowOpening *window,const Space &room,WallView view,WallFinish finish);
 void archLintel(double start,double width,double lintel,double height,Color paint);
 void doorFrame(double start,double width,Color paint,DoorType type,double height);
 void roomDetails(const Space &room, bool upward);

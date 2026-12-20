@@ -58,26 +58,28 @@ static Vertex projected(double x, double y, double z) {
             away*scene.run+c*scene.rise};
 }
 
-struct Triangle {
-    Vertex a,b,c;
-    int start,end,space,shaft;
-    Color color;
-    unsigned dim;
-};
+static Position faceNormal(const Vertex &a,double slopeX,double slopeY) {
+    double x=-slopeX*scene.scale,y=-slopeY*scene.scale;
+    double z=scene.perspective ? (a.x-scene.offsetX)*slopeX+(a.y-scene.offsetY)*slopeY-a.z : 1;
+    double length=sqrt(x*x+y*y+z*z);
+    if (length<1e-12) return {0,0,1};
+    double along=y*scene.rise+z*scene.run;
+    double worldY=along*scene.cosine-x*scene.sine;
+    return {(float)((x*scene.cosine+along*scene.sine)/length),
+            (float)((scene.perspective ? -worldY : worldY)/length),
+            (float)((z*scene.rise-y*scene.run)/length)};
+}
 
 struct Aperture {
     Vertex corners[4];
 };
 
-static Records<Triangle> triangles;
 static Records<Aperture,2> apertures;
 
-static void rasterRows(const Triangle &triangle,int start,int end,int count) {
+static void rasterRows(const Triangle &triangle,int start,int end,int count,int index) {
     const Vertex &a=triangle.a,&b=triangle.b,&c=triangle.c;
-    double slope=(c.x-a.x)/(c.y-a.y),depth=(c.z-a.z)/(c.y-a.y);
-    double distance=b.x-a.x-(b.y-a.y)*slope;
-    if (fabs(distance)<1e-8) return;
-    float dz=(float)((b.z-a.z-(b.y-a.y)*depth)/distance);
+    double slope=triangle.slope,depth=triangle.depth;
+    float dz=triangle.change;
     double interval=1./count;
     for (int y=start;y<end;++y) {
         double line=(y+.5)*interval;
@@ -118,7 +120,7 @@ static void rasterRows(const Triangle &triangle,int start,int end,int count) {
         } else {
             for (int x=first;x<last;++x,value+=dz) {
                 if (value<row[x].depth) continue;
-                row[x]={value,triangle.space,triangle.color};
+                row[x]={value,index,triangle.color};
             }
         }
     }
@@ -133,20 +135,27 @@ static void raster(Vertex a, Vertex b, Vertex c, Color color, double dim) {
     int count=scene.casting ? 1 : scene.sampleCount;
     int start=(int)fmax(0,ceil(a.y*count-.5)),end=(int)fmin(scene.height*count,ceil(c.y*count-.5));
     if (start>=end) return;
+    double slope=(c.x-a.x)/(c.y-a.y),depth=(c.z-a.z)/(c.y-a.y);
+    double distance=b.x-a.x-(b.y-a.y)*slope;
+    if (fabs(distance)<1e-8) return;
+    double change=(b.z-a.z-(b.y-a.y)*depth)/distance;
     Triangle t={a,b,c,start,end,scene.space,scene.shaft ? apertures.count : 0,
-                (color&0xffffff)|scene.finish,dim>0 ? (unsigned)(256*(1-dim)) : 0};
-    if (scene.casting) rasterRows(t,start,end,1);
-    else triangles.append()=t;
+                (color&0xffffff)|scene.finish,dim>0 ? (unsigned)(256*(1-dim)) : 0,slope,depth,(float)change,{}};
+    if (scene.casting) rasterRows(t,start,end,1,0);
+    else {
+        t.normal=faceNormal(a,change,depth-change*slope);
+        scene.triangles.append()=t;
+    }
 }
 
 static void drawRows(int first,int last) {
     int count=scene.sampleCount;
     int begin=first*count,end=last*count;
     for (int i=begin*scene.width;i<end*scene.width;++i) scene.samples[i].depth=-1e8f;
-    for (int i=0;i<triangles.count;++i) {
-        const Triangle &t=triangles[i];
+    for (int i=0;i<scene.triangles.count;++i) {
+        const Triangle &t=scene.triangles[i];
         if (t.start>=end || t.end<=begin) continue;
-        rasterRows(t,t.start<begin ? begin : t.start,t.end>end ? end : t.end,count);
+        rasterRows(t,t.start<begin ? begin : t.start,t.end>end ? end : t.end,count,i);
     }
 }
 
@@ -255,12 +264,19 @@ void modelOrigin(Rect r, int turn, double z) {
 
 static double illumination(double nx, double ny, double nz) {
     double dx=nx*scene.u-ny*scene.v,dy=nx*scene.v+ny*scene.u;
-    if (scene.sun.size) {
-        double facing=(dx*scene.sun.sine+dy*scene.sun.cosine)*scene.sun.run+nz*scene.sun.rise;
-        return .793+.105*nz+.275*fmax(0,facing);
-    }
+    if (scene.sun.size && !scene.zones.count) return 1;
     if (scene.perspective) return .865+.155*nz-.105*dx+.062*dy;
     return .745+(.28*nz-.17*dx+.105*dy);
+}
+
+void panel(Vertex a,Vertex b,Vertex c,Vertex d,Color material) {
+    if (!scene.sun.size && !scene.casting) {
+        Vertex u={b.x-a.x,b.y-a.y,b.z-a.z},v={d.x-a.x,d.y-a.y,d.z-a.z};
+        Vertex n={u.y*v.z-u.z*v.y,u.z*v.x-u.x*v.z,u.x*v.y-u.y*v.x};
+        double length=sqrt(n.x*n.x+n.y*n.y+n.z*n.z);
+        if (length>1e-9) material=shade(material,illumination(n.x/length,n.y/length,n.z/length));
+    }
+    face(projected(a.x,a.y,a.z),projected(b.x,b.y,b.z),projected(c.x,c.y,c.z),projected(d.x,d.y,d.z),material);
 }
 
 static void solid(const Point *points, int count, double z, double height, Color top, Color side) {
@@ -710,7 +726,24 @@ static WallFittings walls(const Plan &plan, const Space &s, double z, const Open
             bool hasDoor=i<sideWall.doors.count;
             double end=hasDoor ? sideWall.doors[i].start : length;
             bool hasWindow=window.width && window.start>=x && window.start+window.width<=end;
-            interiorWall(x,end-x,height,hasWindow ? &window : nullptr,s,scene.perspective,finish);
+            if (scene.perspective || !interior || !sideWall.exposed.count) {
+                WallView view=scene.perspective ? FullWall : interior ? CutPartition : CutOutsideWall;
+                interiorWall(x,end-x,height,hasWindow ? &window : nullptr,s,view,finish);
+            } else {
+                double start=x;
+                while (start<end-epsilon) {
+                    double stop=end;
+                    WallView view=CutPartition;
+                    for (int j=0;j<sideWall.exposed.count;++j) {
+                        Span span=sideWall.exposed[j];
+                        if (span.start>start) stop=fmin(stop,span.start);
+                        else if (span.end>start) {stop=fmin(stop,span.end);view=CutOutsideWall;}
+                    }
+                    bool glazed=hasWindow && window.start>=start && window.start+window.width<=stop;
+                    interiorWall(start,stop-start,height,glazed ? &window : nullptr,s,view,finish);
+                    start=stop;
+                }
+            }
             if (s.kind==Bath && (scene.perspective || distant) && end-x>.06) {
                 double top=side==mounts.wetSide ? 7.6 : 4.22;
                 if (!scene.perspective) top=fmin(top,height);
@@ -947,7 +980,7 @@ int modelSpace(Point mouse) {
     if (!scene.samples || x<0 || x>=scene.width || y<0 || y>=scene.height) return 0;
     const Sample &pixel=scene.samples[(y*scene.sampleCount+(scene.sampleCount-1)/2)*scene.width+x];
     if (pixel.depth<-1e7f) return 0;
-    int target=pixel.space;
+    int target=scene.triangles[pixel.face].space;
     return target>0 && target<=scene.zones.count ? scene.zones[target-1].id : target;
 }
 
@@ -973,7 +1006,7 @@ void identifyFurniture(int index,double width,double depth) {
 
 void releaseModel() {
     free(scene.samples);
-    triangles.count=apertures.count=0;
+    scene.triangles.count=apertures.count=0;
     scene={};
     if (exampleImage) cairo_surface_destroy(exampleImage);
     exampleImage=nullptr;
@@ -1059,7 +1092,7 @@ static bool prepareScene(cairo_surface_t *out, Rect view) {
     scene.left=left;scene.top=top;scene.ratioX=sx;scene.ratioY=sy;
     scene.stride=cairo_image_surface_get_stride(out)/4;
     scene.image=(unsigned *)cairo_image_surface_get_data(out)+top*scene.stride+left;
-    triangles.count=apertures.count=0;
+    scene.triangles.count=apertures.count=0;
     scene.space=0;
     scene.zones.count=scene.lamps.count=0;
     scene.light=app.light;

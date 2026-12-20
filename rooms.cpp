@@ -5,22 +5,21 @@ static constexpr Color timber=0xb78558;
 static constexpr double ceiling=9.45;
 static constexpr double lintel=7.35;
 
-static void wall(double x,double length,double height,Color paint,bool perspective,SurfaceFinish finish) {
+static void wall(double x,double length,double height,Color paint,WallView view,SurfaceFinish finish) {
     if (length<.001) return;
     surfaceFinish(finish);
-    if (perspective) {
-        block(x,0,0,length,.145,height,paint);
-        surfaceFinish(PlainSurface);
+    int outside=view==CutOutsideWall;
+    block(x,-.145*outside,0,length,.145*(1+outside),height,paint);
+    surfaceFinish(PlainSurface);
+    if (view==FullWall) {
         block(x,0,0,length,.17,.34,0xe4d4bd);
         block(x,0,.34,length,.18,.042,0xfff8e6);
         block(x,0,height-.19,length,.16,.19,0xe6dece);
         block(x,0,height-.09,length,.175,.09,0xfaf6ea);
         shadow(x+.07,.16,0,length-.14,.11,.2);
     } else {
-        block(x,-.145,0,length,.29,height,paint);
-        surfaceFinish(PlainSurface);
-        block(x,-.16,height,length,.32,.066,0xd3c0a7);
-        block(x,-insideWall,.025,length,2*insideWall,.23,0xd4c4ae);
+        block(x,-.16*outside,height,length,.16*(1+outside),.066,0xd3c0a7);
+        block(x,-insideWall*outside,.025,length,insideWall*(1+outside),.23,0xd4c4ae);
         shadow(x,0,0,length,.29,.23);
     }
 }
@@ -70,32 +69,32 @@ static void windowCover(const WindowOpening &window,double top,Palette palette) 
     }
 }
 
-void interiorWall(double x,double length,double height,const WindowOpening *window,const Space &room,bool perspective,WallFinish finish) {
+void interiorWall(double x,double length,double height,const WindowOpening *window,const Space &room,WallView view,WallFinish finish) {
     if (length<.001) return;
     SurfaceFinish surface=finish==OakSlats ? SlatSurface : finish==LimestoneWall ? AshlarSurface : PlainSurface;
     Color paint=wallColor(room,finish);
-    if (perspective) height=ceiling;
+    if (view==FullWall) height=ceiling;
     if (!window || height<=window->sill+.32) {
-        wall(x,length,height,paint,perspective,surface);
+        wall(x,length,height,paint,view,surface);
         return;
     }
     double a=window->start,w=window->width,b=a+w;
-    wall(x,a-x,height,paint,perspective,surface);
-    wall(b,x+length-b,height,paint,perspective,surface);
+    wall(x,a-x,height,paint,view,surface);
+    wall(b,x+length-b,height,paint,view,surface);
     double low=window->sill,high=fmin(window->head,height);
     surfaceFinish(surface);
     block(a,-.145,0,w,.29,low,paint);
     surfaceFinish(PlainSurface);
-    block(a,-.17,0,w,.34,.34,0xe4d4bd);
+    block(a,-insideWall,0,w,2*insideWall,.34,0xe4d4bd);
     if (height>high) {
         surfaceFinish(surface);
         block(a,-.145,high,w,.29,height-high,paint);
         surfaceFinish(PlainSurface);
-        if (perspective) block(a,-.16,height-.19,w,.32,.19,0xe6dece);
+        if (view==FullWall) block(a,-.16,height-.19,w,.32,.19,0xe6dece);
         else block(a,-.16,height,w,.32,.066,0xd3c0a7);
     }
     block(a-.12,-.232,low-.081,w+.24,.57,.105,0xe7c8a2,.032);
-    if (!perspective || window->frosted) {
+    if (view!=FullWall || window->frosted) {
         surfaceFinish(GlassSurface);
         block(a,-.042,low,w,.084,high-low,window->frosted ? 0xc6d6d5 : 0xaed0d7);
         surfaceFinish(PlainSurface);
