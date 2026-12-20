@@ -927,7 +927,7 @@ static void modelPanel(double width, double height, double panel, double left) {
     label("3D view",x,y,18,ink,true);
     button({x+w-87,y-17,87,34},ShowPlan,0,PlotIcon,"Plan",false,false,true);
     char amount[36],summary[120];
-    number(amount,sizeof(amount),app.plan.plot.area*squareUnit(app.plan),1);
+    number(amount,sizeof(amount),app.plan.plot.area*squareUnit(app.plan),2);
     snprintf(summary,sizeof(summary),"%s %s of land    ·    %d %s",amount,areaUnit(),app.plan.floors,app.plan.floors>1 ? "floors" : "floor");
     label(summary,x,y+36,14,muted);
     y+=72;
@@ -1679,7 +1679,7 @@ static void comparePlans(double width, double height) {
     for (int i=0;i<2;++i) {
         const Plan &plan=i ? copy : app.plan;
         card(panel,17);
-        label(i ? "Saved copy" : "Current plan",panel.x+22,panel.y+25,13,pine,true);
+        label(i ? showingExamples ? "Example" : "Saved copy" : "Current plan",panel.x+22,panel.y+25,13,pine,true);
         if (i) label(saved.date,right(panel)-22,panel.y+25,13,muted,false,1);
         label(plan.name,panel.x+22,panel.y+52,21,ink,true,0,panel.w-44);
         int bedrooms=0,baths=0;
@@ -1688,7 +1688,7 @@ static void comparePlans(double width, double height) {
             if (plan.spaces[j].kind==Bath) ++baths;
         }
         char summary[160],amount[28];
-        number(amount,sizeof(amount),plan.plot.area*squareUnit(app.plan),1);
+        number(amount,sizeof(amount),plan.plot.area*squareUnit(app.plan),2);
         snprintf(summary,sizeof(summary),"%s %s   ·   %d %s   ·   %d %s   ·   %d %s",amount,areaUnit(),
                  plan.floors,plan.floors==1 ? "floor" : "floors",bedrooms,bedrooms==1 ? "bedroom" : "bedrooms",baths,baths==1 ? "bath" : "baths");
         label(summary,panel.x+22,panel.y+82,14,muted,false,0,panel.w-44);
@@ -1706,13 +1706,15 @@ static void plansMenu(double width, double height) {
     fill({0,0,width,height},ink,0,.33);
     Rect r={width*.5-393,height*.5-278,786,556};
     card(r,20);
-    label("My plans",r.x+28,r.y+36,24,ink,true);
+    label(showingExamples ? "Examples" : "My plans",r.x+28,r.y+36,24,ink,true);
+    button({r.x+175,r.y+16,134,40},BrowsePlans,!showingExamples,FileIcon,showingExamples ? "My plans" : "Examples",false,false,true);
     button({right(r)-64,r.y+17,38,38},Cancel,0,CloseIcon,nullptr);
     button({right(r)-236,r.y+16,155,40},SaveCopy,0,app.kept ? CheckIcon : CopyIcon,app.kept ? "Copy saved" : "Keep a copy",app.kept,!app.kept);
     button({right(r)-385,r.y+16,136,40},BlankPlan,0,AddIcon,"New layout",false,false,true);
     label("Plan name",r.x+28,r.y+76,14,ink,true);
     field({r.x+116,r.y+58,251,35},ProjectName,nullptr,0,nullptr,app.plan.name);
-    label(designCount ? "Click a copy to open it or compare both plans." : "Keep a copy before you try another layout.",right(r)-28,r.y+76,14,muted,false,1,350);
+    label(showingExamples ? "Choose an example. Your current plan is kept." :
+          designCount ? "Click a copy to open it or compare both plans." : "Keep a copy before you try another layout.",right(r)-28,r.y+76,14,muted,false,1,350);
     line(r.x+28,r.y+102,right(r)-28,r.y+102,edge);
     int index=designPage*pageSize;
     if (!designCount) {
@@ -1738,7 +1740,8 @@ static void plansMenu(double width, double height) {
         }
         label(design.plan.name,tile.x+12,tile.y+110,14,ink,true,0,tile.w-86);
         char floors[28];
-        snprintf(floors,sizeof(floors),"%d %s",design.plan.floors,design.plan.floors==1 ? "floor" : "floors");
+        if (!design.plan.spaces.count) snprintf(floors,sizeof(floors),"%.2f %s",design.plan.plot.area*squareUnit(design.plan),design.plan.metric ? "m²" : "ft²");
+        else snprintf(floors,sizeof(floors),"%d %s",design.plan.floors,design.plan.floors==1 ? "floor" : "floors");
         label(floors,right(tile)-12,tile.y+110,12.5,muted,false,1);
         label(design.date,tile.x+12,tile.y+141,12,muted,false,0,118);
         target(tile,SelectPlan,i);

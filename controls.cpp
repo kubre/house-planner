@@ -429,6 +429,7 @@ static double fieldValue(Field field) {
         case Front: return p.front*u;
         case Back: return p.back*u;
         case SiteSetback: return setback(p,app.siteSide)*u;
+        case PlotNumber: return b.plotNumber;
         case RoadWidth: return b.roadWidth*u;
         case NeighbourHeight: return b.houseHeight*u;
         case NeighbourGap: return b.houseGap*u;
@@ -1703,7 +1704,14 @@ static bool setSiteValue(Field field,double value) {
         notify("Enter at least 1 ft (304.8 mm).",true);
         return false;
     }
-    if (field==SiteSetback) setSiteGap(p,app.siteSide,value);
+    if (field==PlotNumber) {
+        if (value!=floor(value) || value<0 || value>999999) {
+            notify("Use a whole plot number up to 999999. Zero clears it.",true);
+            return false;
+        }
+        b.plotNumber=(int)value;
+        if (value) b.layoutEdge=false;
+    } else if (field==SiteSetback) setSiteGap(p,app.siteSide,value);
     else if (field==RoadWidth) b.roadWidth=value;
     else if (field==NeighbourHeight) b.houseHeight=value;
     else if (field==NeighbourGap) b.houseGap=value;
@@ -1711,7 +1719,7 @@ static bool setSiteValue(Field field,double value) {
     else if (field==RoadMinimum) b.roadMinimum=value;
     else if (field==HouseMinimum) b.houseMinimum=value;
     else {
-        if (field==TrueNorth && value<=360) p.sun.north=value==360 ? 0 : value;
+        if (field==TrueNorth && value<=360) {p.sun.north=value==360 ? 0 : value;p.sun.northSet=true;}
         else if (field==Latitude && value<=90) p.sun.latitude=copysign(value,p.sun.latitude);
         else if (field==StudyDay && value==floor(value) && value>=1 && value<=monthLength(p.sun.day))
             p.sun.day+=((int)value-studyDayOfMonth(p.sun.day));
@@ -1768,10 +1776,11 @@ static void editSite(Action action, int value) {
             Plot next=p;
             if (field==StudyDay) next.sun.day=studyMonth(p.sun.day,(int)step);
             if (field==SolarTime) next.sun.minutes=(p.sun.minutes+(int)step*15+1440)%1440;
-            if (field==TrueNorth) next.sun.north=fmod(p.sun.north+step*15+360,360);
+            if (field==TrueNorth) {next.sun.north=fmod(p.sun.north+step*15+360,360);next.sun.northSet=true;}
             app.light=Daylight;
             updateSite(next);
-        } else if (field==Latitude) setSiteValue(field,limit(fabs(p.sun.latitude)+step,0,90));
+        } else if (field==PlotNumber) setSiteValue(field,limit(fieldValue(field)+step,0,999999));
+        else if (field==Latitude) setSiteValue(field,limit(fabs(p.sun.latitude)+step,0,90));
         else {
             double amount=field==RoadWidth || field==NeighbourHeight ? (plan.metric ? .5 : 2.) : (plan.metric ? .1 : .5);
             double minimum=field==RoadWidth || field==NeighbourHeight ? 1. : 0.;
@@ -1779,13 +1788,17 @@ static void editSite(Action action, int value) {
         }
         return;
     }
-    if (action==SetHouseFloors || action==ToggleOpposite || action==JoinNeighbour || action==ApplyMinimum || action==SetSolarTime ||
+    if (action==SetHouseFloors || action==ToggleOpposite || action==ToggleLayoutEdge || action==JoinNeighbour || action==ApplyMinimum || action==SetSolarTime ||
         action==SetStudyDay || action==SetNorth || action==SetHemisphere) {
         Plot next=p;
         Side side=app.siteSide;
         Boundary &b=next.surroundings[side];
         if (action==SetHouseFloors) b.houseHeight=value*storeyHeight;
         else if (action==ToggleOpposite) b.oppositeHouse=!b.oppositeHouse;
+        else if (action==ToggleLayoutEdge) {
+            b.layoutEdge=!b.layoutEdge;
+            if (b.layoutEdge) b.plotNumber=0;
+        }
         else if (action==ApplyMinimum) setSiteGap(next,side,requiredSetback(p,side));
         else if (action==JoinNeighbour) {
             b.houseGap=value ? 0 : 3;
@@ -1797,7 +1810,7 @@ static void editSite(Action action, int value) {
         } else {
             if (action==SetSolarTime) next.sun.minutes=value;
             if (action==SetStudyDay) next.sun.day=value;
-            if (action==SetNorth) next.sun.north=value;
+            if (action==SetNorth) {next.sun.north=value;next.sun.northSet=true;}
             if (action==SetHemisphere) next.sun.latitude=copysign(next.sun.latitude,value ? -1. : 1.);
             app.light=Daylight;
         }
@@ -3246,7 +3259,8 @@ void execute(Action action, int value) {
         case BrowsePlans:
             if (app.menu==ComparePlan) {app.menu=BrowsePlans;return;}
             app.menu=BrowsePlans;
-            readDesigns(0);
+            if (value) readExamples();
+            else readDesigns(0);
             return;
         case ComparePlan:
             if (value>=0 && value<pageSize && designs[value].plan.floors>0) {
@@ -3266,10 +3280,14 @@ void execute(Action action, int value) {
             return;
         case OpenPlan: app.menu=None;app.openRequested=true;return;
         case SelectPlan:
-            if (value>=0 && value<pageSize && designs[value].plan.floors>0) {
+            if (value>=0 && value<pageSize && designPage*pageSize+value<designCount && designs[value].plan.floors>0) {
+                if (showingExamples && !app.kept && saveDirectory[0] && !keepDesign()) {
+                    notify("Could not save your current plan. It has not changed.",true);
+                    return;
+                }
                 openDesign(designs[value].plan);
-                app.kept=true;
-                notify("Plan opened. Undo goes back to your previous design.");
+                app.kept=!showingExamples;
+                notify(showingExamples ? "Example opened. Undo returns to your previous plan." : "Plan opened. Undo goes back to your previous design.");
             }
             return;
         case BlankPlan: {

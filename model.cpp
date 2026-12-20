@@ -872,18 +872,21 @@ static void plotBase(const Plan &plan, bool ground) {
             double first=p.sides[before]==Road ? p.surroundings[before].roadWidth : 0;
             double last=p.sides[after]==Road ? p.surroundings[after].roadWidth : 0;
             bool street=scene.perspective || scene.following;
-            double start=street ? -420 : first ? -first : -.6;
-            double end=length+(street ? 420 : last ? last : .6);
+            bool startCap=layoutBoundary(p,before),endCap=layoutBoundary(p,after);
+            double start=startCap ? 0 : street ? -420 : first ? -first : -.6;
+            double end=length+(endCap ? 0 : street ? 420 : last ? last : .6);
             surfaceFinish(RoadSurface);
             block(start,-d,-.72,end-start,d,.63,0x656b70);
             surfaceFinish(PlainSurface);
             double interval=8;
-            for (double x=street ? -127 : 1;x<fmin(end-.3,length+128);x+=interval) {
+            for (double x=street && !startCap ? -127 : 1;x<fmin(end-.3,length+128);x+=interval) {
                 if ((x<0 && first && x>-first-5) || (x+4>length && last && x<length+last)) continue;
                 surface(x,-d*.5,-.081,fmin(interval*.5,end-x),.25,0xf0f1e5);
             }
             double nearLeft=street && !first ? start : 0,nearRight=street && !last ? end : length;
             block(nearLeft,-.42,-.1,nearRight-nearLeft,.42,.12,0xc0bfae);
+            if (startCap) block(start,-d,-.1,.42,d-.42,.12,0xc0bfae);
+            if (endCap) block(end-.42,-d,-.1,.42,d-.42,.12,0xc0bfae);
             if (street) {
                 double left=fmax(-120,nearLeft),right=fmin(length+120,nearRight);
                 surface(left,-.77,-.085,right-left,.35,0x52585b);

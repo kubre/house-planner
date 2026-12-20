@@ -491,7 +491,7 @@ static void planList(Rect r) {
         fill(row,paper,4);
         char detail[120];
         const Plan &plan=file.plan;
-        snprintf(detail,sizeof(detail),"%s   /   %.1f %s   /   %d %s",file.date,plan.plot.area*squareUnit(plan),
+        snprintf(detail,sizeof(detail),"%s   /   %.2f %s   /   %d %s",file.date,plan.plot.area*squareUnit(plan),
                  plan.metric ? "m²" : "ft²",plan.floors,plan.floors==1 ? "floor" : "floors");
         label(plan.name,row.x+12,midY(row)-(h>46 ? 9 : 0),14,ink,true,0,row.w-85);
         if (h>46) label(detail,row.x+12,midY(row)+11,12,muted,false,0,row.w-85);
@@ -535,7 +535,7 @@ static void keypad(Rect r) {
         if (strspn(app.input,"0123456789. ")==strlen(app.input))
             label(lengthUnit(),x+w-11,y+62,14,muted,true,1);
     } else if (!letters) {
-        const char *suffix=app.field==Area || app.field==Size ? areaUnit() : app.field==StudyDay ? "" :
+        const char *suffix=app.field==Area || app.field==Size ? areaUnit() : app.field==StudyDay || app.field==PlotNumber ? "" :
                            app.field==SolarTime ? "HH:MM" : app.field>=TrueNorth ? "°" : "%";
         label(suffix,x+w-11,y+62,14,muted,true,1);
     }
@@ -655,7 +655,8 @@ static void header(Rect top) {
     fill(top,graphite);
     if (app.menu==BrowsePlans) {
         icon(FileIcon,top.x+24,24,highlight,22);
-        label("My plans",top.x+47,24,16,paper,true,0,top.w-140);
+        label(showingExamples ? "Examples" : "My plans",top.x+47,24,16,paper,true,0,top.w-245);
+        button({end-191,4,99,41},BrowsePlans,!showingExamples,NoIcon,showingExamples ? "My plans" : "Examples",false,true);
         commandButton({end-86,4,80,41},TouchBack,CheckIcon,"Done",false,true);
         return;
     }
@@ -868,7 +869,7 @@ static void tap(Target control) {
     if (action==BrowsePlans) {
         if (app.menu==CheckPlan) execute(Cancel);
         phone.page=AutomaticPage;
-        execute(BrowsePlans);
+        execute(BrowsePlans,value);
         return;
     }
     if (action==TouchView) {

@@ -171,7 +171,9 @@ void drawLand(Rect bounds) {
     double spacing=limit(app.view.scale*(app.plan.metric ? 1/metresPerFoot : 4),22,80);
     for (double x=bounds.x;x<right(bounds);x+=spacing) line(x,bounds.y,x,bottom(bounds),paper,1.25,.38);
     for (double y=bounds.y;y<bottom(bounds);y+=spacing) line(bounds.x,y,right(bounds),y,paper,1.25,.38);
-    if (app.furniture) leaves(bounds);
+    bool parcels=false;
+    for (int i=0;i<4;++i) if (markedLand(plot,i)) parcels=true;
+    if (app.furniture && !parcels) leaves(bounds);
     cairo_restore(pen);
     poly(outer,count,margins ? 0x668668 : pine,margins ? 1.5 : 2.5);
     if (!margins && !occupied && plot.front+plot.back+plot.left+plot.right>epsilon) {
@@ -203,14 +205,23 @@ void drawLand(Rect bounds) {
     double size=limit(fmin(center.w*.102,center.h*.114),16,32);
     double available=fmax(30,center.w-60);
     if (!occupied && !sample && !app.anchored && center.h>85 && center.w>100) {
-        const char *caption=margins ? "Space for your home" : "Area stays fixed";
-        double offset=textWidth(caption,14,true)/2;
+        const char *caption=margins ? "Space for your home" : parcels ? app.plan.name : "Area stays fixed";
+        double offset=fmin(available,textWidth(caption,14,true))/2;
+        bool sizes=parcels && !margins && plot.shape==Rectangle && center.h>=172 && center.w>=162;
+        if (sizes) y-=12;
         double captionY=y-fmax(21,size*.84);
         if (!margins) icon(LockIcon,x-offset-5,captionY,pine,17);
         label(caption,x+(margins ? 0 : 8),captionY,14,pine,true,.5,available);
         label(value,x,y+size*.1,size,ink,true,.5,available);
+        double controls=y+size*.63+9;
+        if (sizes) {
+            double u=unit(app.plan);
+            snprintf(value,sizeof(value),"%.2f × %.2f %s",plot.width*u,depth(plot)*u,lengthUnit());
+            label(value,x,controls,14,pine,true,.5,available);
+            controls+=20;
+        }
         if (center.h>=134 && center.w>=174 && !app.hand && app.drag==NoDrag && !app.activeEdge && !app.sitePanel) {
-            Rect add={x-68,y+size*.63+9,136,36};
+            Rect add={x-68,controls,136,36};
             bool over=contains(add,app.mouse);
             fill(add,over ? pine : paper,3,.97);
             border(add,pine,1,3);
@@ -218,7 +229,8 @@ void drawLand(Rect bounds) {
             label("Add a space",x+8,midY(add),13.5,over ? paper : pine,true,.5);
         }
     }
-    if (app.sitePanel) {drawSurroundings(bounds,plot,true);return;}
+    drawSurroundings(bounds,plot,true);
+    if (app.sitePanel) return;
     int hot=landHandle(app.mouse);
     for (int i=Front;i<=Right;++i) {
         Point position=screen(gapPosition(plot,(Field)i));
@@ -240,9 +252,8 @@ void drawLand(Rect bounds) {
     if (!margins && !app.anchored) {
         if (plot.shape!=Rectangle) handle(screen(cutPoint(plot,false)),CutWidth,hot==CutWidth);
         if (!app.sitePanel || app.hand) {
-            if (plot.sides[BackSide]==OpenLand) measure({midX(bounds),bounds.y-40},plot.width,Right);
-            if (plot.sides[LeftSide]==OpenLand) measure({bounds.x-(app.touch ? 28 : 63),midY(bounds)-(app.touch ? 53 : 0)},depth(plot),Front);
+            if (plot.sides[BackSide]==OpenLand && !markedLand(plot,BackSide)) measure({midX(bounds),bounds.y-40},plot.width,Right);
+            if (plot.sides[LeftSide]==OpenLand && !markedLand(plot,LeftSide)) measure({bounds.x-(app.touch ? 28 : 63),midY(bounds)-(app.touch ? 53 : 0)},depth(plot),Front);
         }
     }
-    drawSurroundings(bounds,plot,true);
 }

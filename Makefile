@@ -1,7 +1,7 @@
 SOURCES = main.cpp plan.cpp access.cpp arrangement.cpp house_layout.cpp model.cpp interior.cpp exterior.cpp walk.cpp rooms.cpp storage.cpp export.cpp drawing.cpp furniture.cpp controls.cpp floor_plan.cpp land.cpp site.cpp interface.cpp review.cpp
 SOURCES += fittings.cpp room_design.cpp floors.cpp furnishings.cpp catalogue_models.cpp furniture_edit.cpp person.cpp walk_path.cpp stairs.cpp lighting.cpp measure.cpp openings.cpp vehicle.cpp ambient.cpp
 SOURCES += sunlight.cpp plants.cpp
-HEADERS = plan.h drawing.h planner.h model.h fittings.h records.h rendering.h
+HEADERS = plan.h drawing.h planner.h model.h fittings.h records.h rendering.h build/example_plans.inc
 CXXFLAGS = -std=c++17 -Wall -Wextra -Wpedantic -fno-rtti -fno-exceptions -O2
 SDK = build/mac
 INCLUDES = -I$(SDK)/include -I$(SDK)/include/cairo
@@ -10,6 +10,11 @@ export ZIG_GLOBAL_CACHE_DIR = $(CURDIR)/build/zig-cache
 
 .PHONY: all preview mac-sdk run-mac desktop
 all: build/house-planner
+
+build/example_plans.inc: examples/plot_35.house examples/plot_35_home.house examples/roof_terrace.house
+	mkdir -p build
+	set -e; for plan in $^; do printf 'R"plan('; cat "$$plan"; printf ')plan",\n'; done > "$@.tmp"
+	mv "$@.tmp" "$@"
 
 build/house-planner: $(SOURCES) $(HEADERS)
 	mkdir -p build

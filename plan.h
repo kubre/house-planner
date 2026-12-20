@@ -56,21 +56,25 @@ struct Boundary {
     double roadWidth=20, houseGap=3, houseHeight=20;
     double plotMinimum=0, roadMinimum=0, houseMinimum=0;
     bool oppositeHouse=false;
+    int plotNumber=0;
+    bool layoutEdge=false;
 };
 
 inline bool operator==(const Boundary &a,const Boundary &b) {
     return a.roadWidth==b.roadWidth && a.houseGap==b.houseGap && a.houseHeight==b.houseHeight &&
            a.plotMinimum==b.plotMinimum && a.roadMinimum==b.roadMinimum &&
-           a.houseMinimum==b.houseMinimum && a.oppositeHouse==b.oppositeHouse;
+           a.houseMinimum==b.houseMinimum && a.oppositeHouse==b.oppositeHouse &&
+           a.plotNumber==b.plotNumber && a.layoutEdge==b.layoutEdge;
 }
 
 struct SunStudy {
     double north=0, latitude=20;
     int day=80, minutes=840;
+    bool northSet=false;
 };
 
 inline bool operator==(const SunStudy &a,const SunStudy &b) {
-    return a.north==b.north && a.latitude==b.latitude && a.day==b.day && a.minutes==b.minutes;
+    return a.north==b.north && a.latitude==b.latitude && a.day==b.day && a.minutes==b.minutes && a.northSet==b.northSet;
 }
 
 struct Plot {
@@ -99,6 +103,14 @@ inline bool operator==(const Plot &a,const Plot &b) {
 }
 
 inline bool operator!=(const Plot &a,const Plot &b) { return !(a==b); }
+
+inline bool layoutBoundary(const Plot &p,int side) {
+    return p.sides[side]==OpenLand && p.surroundings[side].layoutEdge;
+}
+
+inline bool markedLand(const Plot &p,int side) {
+    return layoutBoundary(p,side) || (p.sides[side]!=Road && p.surroundings[side].plotNumber);
+}
 
 inline bool nearbyHouse(const Plot &p,int side) {
     return p.sides[side]==Neighbour || (p.sides[side]==Road && p.surroundings[side].oppositeHouse);

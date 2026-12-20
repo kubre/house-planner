@@ -108,8 +108,8 @@ static void drawPlot(Rect bounds, const Plan &plan, int level) {
         }
     }
     if ((!app.sitePanel || app.exporting || app.hand) && (!app.ruler.active || (app.ruler.room<0 && !app.ruler.tape && !app.ruler.door.width))) {
-        if (p.sides[BackSide]==OpenLand && !shortSetback(p,BackSide)) dimension(bounds.x,bounds.y-27,bounds.w,false,p.width);
-        if (p.sides[LeftSide]==OpenLand && !shortSetback(p,LeftSide)) dimension(bounds.x-29,bounds.y,bounds.h,true,depth(p));
+        if (p.sides[BackSide]==OpenLand && !markedLand(p,BackSide) && !shortSetback(p,BackSide)) dimension(bounds.x,bounds.y-27,bounds.w,false,p.width);
+        if (p.sides[LeftSide]==OpenLand && !markedLand(p,LeftSide) && !shortSetback(p,LeftSide)) dimension(bounds.x-29,bounds.y,bounds.h,true,depth(p));
     }
     drawSurroundings(bounds,p,false);
 }

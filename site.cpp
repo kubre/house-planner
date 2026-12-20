@@ -1,11 +1,12 @@
 #include "planner.h"
 #include "fittings.h"
 
-static const char *settings[]={"Open","Road","Trees","House"};
+static const char *settings[]={"Land","Road","Trees","House"};
 
 void drawCompass(Rect view,const Plot &p) {
     if (app.ruler.active || app.room.id || app.walk.active || (!app.exporting && app.menu && app.menu!=HouseIdeas)) return;
     bool study=app.sitePanel && app.siteTab>=SunTab && !app.exporting;
+    if (app.exporting && !p.sun.northSet) return;
     bool small=app.touch && !app.exporting;
     if (small && !study) return;
     double radius=small ? 12 : 20;
@@ -16,14 +17,15 @@ void drawCompass(Rect view,const Plot &p) {
         circle(center.x,center.y,radius+8,paper,.94);
         ring(center.x,center.y,radius+8,edge,1);
     }
-    label("N",center.x+sin(angle)*radius,center.y-cos(angle)*radius,small ? 9 : 11,tint,true,.5);
+    label(p.sun.northSet ? "N" : "N?",center.x+sin(angle)*radius,center.y-cos(angle)*radius,small ? 9 : 11,tint,true,.5);
     cairo_save(pen);
     cairo_translate(pen,center.x,center.y);
     cairo_rotate(pen,angle);
     icon(NorthIcon,0,0,tint,small ? 14 : 24);
     cairo_restore(pen);
+    if (!p.sun.northSet && !small) label("Set north",center.x,center.y+34,11,pine,true,.5);
     if (!app.exporting && !app.hand && !app.confirmation && app.drag==NoDrag)
-        target({center.x-23,center.y-23,46,46},SelectSiteTab,small ? DirectionTab : SunTab,"Set north and study direct sunlight");
+        target({center.x-27,center.y-23,54,p.sun.northSet || small ? 46. : 65.},SelectSiteTab,small ? DirectionTab : SunTab,"Set north and study direct sunlight");
     if (!study) return;
     SunPosition sun=sunPosition(p.sun);
     if (sun.elevation>0) {
@@ -65,7 +67,8 @@ void drawSurroundings(Rect bounds, Plot p, bool land) {
         Side side=(Side)i;
         Surrounding kind=p.sides[i];
         bool shortfall=shortSetback(p,side);
-        if (kind==OpenLand && !shortfall && !drag && !(interactive && app.sitePanel && app.siteTab<SunTab)) continue;
+        bool marked=markedLand(p,i);
+        if (kind==OpenLand && !marked && !shortfall && !drag && !(interactive && app.sitePanel && app.siteTab<SunTab)) continue;
         bool vertical=i%2;
         Rect bar=strip(bounds,side,land ? (vertical ? (app.touch ? 39 : 62) : 44) : (vertical ? 32 : 28),land ? 30 : 27);
         if (!overlaps(bar,app.view.canvas)) continue;
@@ -99,13 +102,22 @@ void drawSurroundings(Rect bounds, Plot p, bool land) {
             char amount[25];
             number(amount,sizeof(amount),(kind==Road ? b.roadWidth : b.houseHeight)*unit(app.plan),2);
             snprintf(dimension,sizeof(dimension),"  ·  %s %s %s",amount,lengthUnit(),kind==Road ? "wide" : "high");
-        } else if (side==LeftSide || side==BackSide) {
+        } else if (marked || side==LeftSide || side==BackSide) {
             char amount[25];
             number(amount,sizeof(amount),siteEdge(p,side).length*unit(app.plan),2);
             snprintf(dimension,sizeof(dimension),"   /   %s %s",amount,lengthUnit());
         }
         const char *name=kind==Road && primary ? "Main road" :
                          kind==Neighbour && neighbourDistance(p,side)<epsilon ? "At plot line" : settings[kind];
+        char parcel[28];
+        if (marked) {
+            if (layoutBoundary(p,side)) name="Layout boundary";
+            else {
+                snprintf(parcel,sizeof(parcel),"Plot %d%s",p.surroundings[side].plotNumber,
+                         kind==Neighbour ? " · House" : kind==Trees ? " · Trees" : "");
+                name=parcel;
+            }
+        }
         if (shortfall) {
             char amount[32];
             number(amount,sizeof(amount),requiredSetback(p,side)*unit(app.plan),3);
@@ -113,6 +125,7 @@ void drawSurroundings(Rect bounds, Plot p, bool land) {
             else if (width>132) snprintf(content,sizeof(content),"%s   /   Min %s %s",sideNames[i],amount,lengthUnit());
             else snprintf(content,sizeof(content),"Check gap");
         }
+        else if (marked) snprintf(content,sizeof(content),"%s%s",name,dimension);
         else if (width>207) snprintf(content,sizeof(content),"%s   ·   %s%s",sideNames[i],name,dimension);
         else if (width>142) snprintf(content,sizeof(content),"%s%s",settings[kind],dimension);
         else snprintf(content,sizeof(content),"%s",name);
@@ -120,6 +133,13 @@ void drawSurroundings(Rect bounds, Plot p, bool land) {
         fill({-title*.5,-height*.5,title,height},base,2);
         label(content,0,0,12,textColor,true,.5,fmax(1,title-10));
         cairo_restore(pen);
+        if (layoutBoundary(p,i) && p.shape==Rectangle) {
+            SiteEdge boundary=siteEdge(p,i);
+            double gap=land ? 1.3 : 4.5;
+            Point a=screen(boundary.origin),b=screen(boundary.at(boundary.length,0));
+            double dx=boundary.along.y*gap,dy=-boundary.along.x*gap;
+            line(a.x+dx,a.y+dy,b.x+dx,b.y+dy,0xc5453a,land ? 2.6 : 2.);
+        }
         if (interactive && !drag) target(bar,SelectBoundary,i,shortfall ? "Check the minimum setback on this side" :
                                        kind==Road ? "Click to edit, or drag the road to a different side" : "Change what is beside the plot");
     }
@@ -128,6 +148,7 @@ void drawSurroundings(Rect bounds, Plot p, bool land) {
 const char *siteFieldName(Field field) {
     switch (field) {
         case SiteSetback: return "My setback";
+        case PlotNumber: return "Plot number";
         case RoadWidth: return "Road width";
         case NeighbourHeight: return "House height";
         case NeighbourGap: return "Their setback";
@@ -195,6 +216,10 @@ void drawSetbackLimit(const Plot &p,Side side) {
 static void quantity(Rect row,Field field,double value,const char *title=nullptr) {
     char text[56],numberText[32];
     if (lengthField(field)) distanceLabel(text,sizeof(text),value);
+    else if (field==PlotNumber) {
+        if (value) snprintf(text,sizeof(text),"%d",(int)value);
+        else snprintf(text,sizeof(text),"None");
+    }
     else if (field==StudyDay) studyDate(text,sizeof(text),(int)value);
     else if (field==SolarTime) snprintf(text,sizeof(text),"%02d:%02d",(int)value/60,(int)value%60);
     else {
@@ -297,6 +322,12 @@ static void sizes(Rect area,const Plan &plan,double step) {
     bool street=p.sides[side]==Road;
     bool house=nearbyHouse(p,side);
     Rect row={area.x,area.y,area.w,step-5};
+    if (p.sides[side]==OpenLand) {
+        quantity(row,PlotNumber,b.plotNumber);
+        row.y+=step;
+        button(row,ToggleLayoutEdge,0,b.layoutEdge ? CheckIcon : NoIcon,"Layout boundary",b.layoutEdge,false,true);
+        row.y+=step;
+    }
     if (street) {
         quantity(row,RoadWidth,b.roadWidth);
         row.y+=step;
@@ -339,7 +370,8 @@ static void sizes(Rect area,const Plan &plan,double step) {
             snprintf(text,sizeof(text),"At least %s between walls",gap);
         }
     } else snprintf(text,sizeof(text),street ? "Measure between the two plot lines." :
-                    "No building on this side.");
+                    b.layoutEdge ? "The layout ends at this side." : b.plotNumber ? "No building height specified." :
+                    "No building specified on this side.");
     label(text,row.x,row.y+11,12.6,muted,false,0,row.w);
 }
 
@@ -477,7 +509,8 @@ static void sunRows(Rect area,const Plot &p,double step) {
         row.y+=step;
         if (app.touch) {
             char title[90];
-            snprintf(title,sizeof(title),"North %.0f°   ·   Latitude %.2f° %s",s.north,fabs(s.latitude),signbit(s.latitude) ? "S" : "N");
+            if (s.northSet) snprintf(title,sizeof(title),"North %.0f°   ·   Latitude %.2f° %s",s.north,fabs(s.latitude),signbit(s.latitude) ? "S" : "N");
+            else snprintf(title,sizeof(title),"Set north and latitude");
             button(row,SelectSiteTab,DirectionTab,NorthIcon,title,false,false,true);
             return;
         }
@@ -485,11 +518,11 @@ static void sunRows(Rect area,const Plot &p,double step) {
         line(row.x,row.y,right(row),row.y,edge);
         row.y+=9;
     }
-    quantity(row,TrueNorth,s.north);
+    quantity(row,TrueNorth,s.north,s.northSet ? "North on plan" : "Set north");
     row.y+=step;
     const char *sides[]={"Back","Right","Front","Left"};
     for (int i=0;i<4;++i)
-        button(slot(row,i,4),SetNorth,i*90,NoIcon,sides[i],s.north==i*90,false,true,"Point north towards this side");
+        button(slot(row,i,4),SetNorth,i*90,NoIcon,sides[i],s.northSet && s.north==i*90,false,true,"Point north towards this side");
     row.y+=step;
     quantity(row,Latitude,s.latitude);
     row.y+=step;
@@ -499,7 +532,7 @@ static void sunRows(Rect area,const Plot &p,double step) {
     row.y+=step;
     if (app.touch) button(row,SelectSiteTab,SunTab,SunIcon,"Time and date",false,false,true);
     else if (row.y+30<bottom(area)) {
-        label("North turns clockwise from the top.",row.x,row.y+8,12.3,muted,false,0,row.w);
+        label(s.northSet ? "North turns clockwise from the top." : "Preview assumes north is at the top.",row.x,row.y+8,12.3,muted,false,0,row.w);
         label("12:00 is solar noon. Clock time can differ.",row.x,row.y+27,12.3,muted,false,0,row.w);
     }
 }

@@ -21,7 +21,7 @@ enum Action {
     FloorOptions, SetFloorCount, PreviewExterior, MoreSpaces, PositionStairs, ToggleSizes, SelectStairs,
     EnterWalk, ExitWalk, VisitFloor, WalkControl, WalkMap, TakeStairs, WalkStart, CrossDoor,
     EditRoads, SelectBoundary, ToggleRoad, SetMainRoad, SetSurrounding, ShiftRoad, FaceStreet,
-    SelectSiteTab, AdjustSite, SetHouseFloors, ToggleOpposite, JoinNeighbour, ApplyMinimum, SetSolarTime,
+    SelectSiteTab, AdjustSite, SetHouseFloors, ToggleOpposite, ToggleLayoutEdge, JoinNeighbour, ApplyMinimum, SetSolarTime,
     SetStudyDay, SetNorth, SetHemisphere, ChooseSunView,
     TouchPage, TouchKey, TouchBack, ChooseTouchRoom, SizeBasis, TouchFloor, TouchView,
     FurnishRoom, LeaveRoom, RoomPlan, RoomModel, RoomCategory, ChooseConfiguration,
@@ -54,7 +54,7 @@ enum Field {
     SpaceWidth, SpaceDepth, Name, ProjectName, Size, ItemWidth, ItemDepth,
     OpeningWidth, WindowHeight, WindowSill,
     SiteSetback, RoadWidth, NeighbourHeight, NeighbourGap, PlotMinimum, RoadMinimum, HouseMinimum,
-    TrueNorth, Latitude, StudyDay, SolarTime
+    TrueNorth, Latitude, StudyDay, SolarTime, PlotNumber
 };
 
 inline bool lengthField(Field field) {
@@ -418,6 +418,8 @@ struct SavedDesign {
 };
 extern SavedDesign designs[pageSize];
 extern int designPage, designCount;
+extern bool showingExamples;
+void readExamples();
 void readDesigns(int page);
 bool keepDesign(const Plan &plan=app.plan,const char *directory=saveDirectory);
 unsigned long long now();

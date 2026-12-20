@@ -20,7 +20,7 @@ bool savePlan(const char *file, const Plan &plan) {
 
 bool writePlan(FILE *out, const Plan &plan) {
     const Plot &p = plan.plot;
-    fprintf(out,"HousePlanner 20\n%s\n",plan.name);
+    fprintf(out,"HousePlanner 21\n%s\n",plan.name);
     fprintf(out,"%.17g %.17g %.17g %.17g %.17g %.17g %d %.17g %.17g %d\n",
         p.area,p.width,p.front,p.back,p.left,p.right,(int)p.shape,p.cutWidth,p.cutDepth,p.corner);
     fprintf(out,"%d %d %d %d %d\n",plan.metric,plan.floors,plan.nextId,plan.spaces.count,plan.links.count);
@@ -29,10 +29,10 @@ bool writePlan(FILE *out, const Plan &plan) {
     const Appearance &style=plan.appearance;
     fprintf(out,"%d %d %d %d %d\n",style.finish,style.roof,o.floorCount,style.cladding,style.cover);
     fprintf(out,"%d %d %d %d %d\n",p.sides[0],p.sides[1],p.sides[2],p.sides[3],p.mainRoad);
-    fprintf(out,"%.17g %.17g %d %d\n",p.sun.north,p.sun.latitude,p.sun.day,p.sun.minutes);
+    fprintf(out,"%.17g %.17g %d %d %d\n",p.sun.north,p.sun.latitude,p.sun.day,p.sun.minutes,p.sun.northSet);
     for (const Boundary &b:p.surroundings)
-        fprintf(out,"%.17g %.17g %.17g %.17g %.17g %.17g %d\n",b.roadWidth,b.houseGap,b.houseHeight,
-                b.plotMinimum,b.roadMinimum,b.houseMinimum,b.oppositeHouse);
+        fprintf(out,"%.17g %.17g %.17g %.17g %.17g %.17g %d %d %d\n",b.roadWidth,b.houseGap,b.houseHeight,
+                b.plotMinimum,b.roadMinimum,b.houseMinimum,b.oppositeHouse,b.plotNumber,b.layoutEdge);
     const Entrance &entry=plan.entrance;
     fprintf(out,"%d %d %d %d %d %d\n",entry.mode,entry.room,entry.side,entry.position,entry.width,entry.style);
     for (int i=0;i<plan.spaces.count;++i) {
@@ -80,7 +80,7 @@ bool writePlan(FILE *out, const Plan &plan) {
 bool readPlan(FILE *in, Plan &plan) {
     plan={};
     int version;
-    if (fscanf(in," HousePlanner %d\n",&version)!=1 || version<1 || version>20) return false;
+    if (fscanf(in," HousePlanner %d\n",&version)!=1 || version<1 || version>21) return false;
     if (!fgets(plan.name,sizeof(plan.name),in)) return false;
     plan.name[strcspn(plan.name,"\r\n")]=0;
     Plot p = {};
@@ -138,6 +138,9 @@ bool readPlan(FILE *in, Plan &plan) {
             if (fscanf(in,"%lf %lf %d %d",&sun.north,&sun.latitude,&sun.day,&sun.minutes)!=4 ||
                 !(sun.north>=0 && sun.north<360 && sun.latitude>=-90 && sun.latitude<=90) ||
                 sun.day<1 || sun.day>365 || sun.minutes<0 || sun.minutes>=1440) return false;
+            int northSet=sun.north!=0;
+            if (version>=21 && (fscanf(in,"%d",&northSet)!=1 || northSet<0 || northSet>1)) return false;
+            sun.northSet=northSet;
             for (Boundary &b:plan.plot.surroundings) {
                 int opposite;
                 if (fscanf(in,"%lf %lf %lf %lf %lf %lf %d",&b.roadWidth,&b.houseGap,&b.houseHeight,
@@ -147,6 +150,12 @@ bool readPlan(FILE *in, Plan &plan) {
                       b.roadMinimum>=0 && b.roadMinimum<=10000 && b.houseMinimum>=0 && b.houseMinimum<=10000) ||
                     opposite<0 || opposite>1) return false;
                 b.oppositeHouse=opposite;
+                if (version>=21) {
+                    int edge;
+                    if (fscanf(in,"%d %d",&b.plotNumber,&edge)!=2 || b.plotNumber<0 || b.plotNumber>999999 ||
+                        edge<0 || edge>1 || (edge && b.plotNumber)) return false;
+                    b.layoutEdge=edge;
+                }
             }
         }
         if (version>=19) {
@@ -307,6 +316,27 @@ void autosave() {
 
 SavedDesign designs[pageSize];
 int designPage, designCount;
+bool showingExamples;
+
+void readExamples() {
+    static const char *const examples[]={
+        #include "build/example_plans.inc"
+    };
+    static_assert(sizeof(examples)/sizeof(*examples)<=pageSize);
+    showingExamples=true;
+    designPage=designCount=0;
+    for (const char *data:examples) {
+        FILE *file=fmemopen(const_cast<char *>(data),strlen(data),"r");
+        if (!file) continue;
+        SavedDesign &example=designs[designCount];
+        bool loaded=readPlan(file,example.plan);
+        fclose(file);
+        if (!loaded) continue;
+        restoreAutomaticLandings(example.plan);
+        snprintf(example.date,sizeof(example.date),"%s",example.plan.spaces.count ? "Example home" : "Empty plot");
+        ++designCount;
+    }
+}
 
 static int designFile(const dirent *entry) {
     size_t length=strlen(entry->d_name);
@@ -314,6 +344,7 @@ static int designFile(const dirent *entry) {
 }
 
 void readDesigns(int page) {
+    showingExamples=false;
     designCount=designPage=0;
     if (!saveDirectory[0]) return;
     dirent **entries=nullptr;
