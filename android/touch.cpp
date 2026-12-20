@@ -287,7 +287,9 @@ static void roomTools(Rect r) {
     bool inside=(enclosed(s.kind) || deck(s.kind)) && s.kind!=Stairs && !app.wall.first;
     double amountWidth=fmin(91,r.w*.286);
     double basisWidth=inside ? fmin(83,r.w*.263) : 0;
-    label(spaceName(s),r.x,y+16,16,ink,true,0,r.w-55-amountWidth-basisWidth);
+    if (s.kind==Stairs && !app.wall.first) {
+        tile({r.x,y-6,r.w-57-amountWidth,41},FurnishRoom,0,"Windows",false,GridIcon);
+    } else label(spaceName(s),r.x,y+16,16,ink,true,0,r.w-55-amountWidth-basisWidth);
     button({right(r)-40,y-5,40,40},TouchBack,0,CloseIcon,nullptr);
     if (inside) sizeBasisButton({right(r)-48-amountWidth-basisWidth,y-3,basisWidth,38});
     Rect size=inside ? roomMeasurement(s) : s.bounds;
@@ -585,7 +587,7 @@ static void walkTools(double width,double height) {
     tile({9,58,99,41},WalkCamera,0,view.follow ? "Eyes" : "Person",view.follow,view.follow ? EyeIcon : CubeIcon);
     lightButton({9,104,99,41});
     tile({114,104,44,41},SaveView,0,nullptr,false,CameraIcon);
-    if (index>=0 && plan.spaces[index].kind!=Stairs && !view.trip.climbing)
+    if (index>=0 && !view.trip.climbing)
         tile({height<380 ? 113. : 9.,height<380 ? 58. : 150.,105,41},EditWalkRoom,0,"Edit room",false,PencilIcon);
     if (view.map) {
         double size=limit(width*.4,138,190);

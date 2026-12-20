@@ -193,12 +193,26 @@ Rect driveway(const Plan &plan, const Space &parking, Side *road) {
     return {};
 }
 
-int entrancePosition(const Space &room,Opening door) {
+Span entranceSpan(const Space &room,Side side) {
     Rect r=room.bounds;
-    double span=(door.vertical ? r.h : r.w)-door.width-.36;
-    if (span<epsilon) return 500;
-    double offset=(door.vertical ? door.center.y-r.y : door.center.x-r.x)-door.width*.5-.18;
-    return (int)round(limit(offset/span,0,1)*1000);
+    double origin=side%2 ? r.y : r.x;
+    double length=side%2 ? r.h : r.w;
+    Span span={origin+.18,origin+length-.18};
+    if (room.kind!=Stairs) return span;
+    int turn=roomTurn(room);
+    if (turn%2==side%2) return (turn+2)%4==side ? span : Span{};
+    double limit=stairRun(room).nearY+.075;
+    if (turn==0 || turn==3) span.start=origin+limit;
+    else span.end=origin+length-limit;
+    return span;
+}
+
+int entrancePosition(const Space &room,Opening door) {
+    Span span=entranceSpan(room,door.side);
+    double travel=span.end-span.start-door.width;
+    if (travel<epsilon) return 500;
+    double offset=(door.vertical ? door.center.y : door.center.x)-span.start-door.width*.5;
+    return (int)round(limit(offset/travel,0,1)*1000);
 }
 
 int placedEntrance(const Plan &plan,const Entrance &choice,Opening &out) {
@@ -208,11 +222,12 @@ int placedEntrance(const Plan &plan,const Entrance &choice,Opening &out) {
     Side side=choice.side;
     if (room.floor || !enclosed(room.kind) || adjoiningWall(plan.plot,room,side)) return 0;
     Rect r=room.bounds;
-    double span=side%2 ? r.h : r.w;
-    double width=fmin(choice.width ? choice.width/3048. : fmin(3.3,span*.82),span-.36);
+    Span span=entranceSpan(room,side);
+    double available=span.end-span.start;
+    double width=fmin(choice.width ? choice.width/3048. : fmin(3.3,(side%2 ? r.h : r.w)*.82),available);
     if (width<mm(600)-epsilon) return 0;
-    double start=(side%2 ? r.y : r.x)+width*.5+.18;
-    Opening door=exitToRoad(r,side,start+(span-width-.36)*choice.position*.001,width);
+    double start=span.start+width*.5;
+    Opening door=exitToRoad(r,side,start+(available-width)*choice.position*.001,width);
     if (!clearToRoad(plan,entryPath(plan.plot,door),side) || (room.kind==Stairs && !onLanding(room,door))) return 0;
     out=door;
     return room.id;
@@ -255,6 +270,12 @@ int automaticEntry(const Plan &plan,Opening &out) {
         }
         if (id) return id;
         if (!missedLanding) continue;
+        for (int i=0;i<plan.spaces.count;++i) {
+            const Space &stairs=plan.spaces[i];
+            if (stairs.kind!=Stairs || stairs.floor) continue;
+            Entrance fit={PlacedEntrance,stairs.id,side,500,0,TimberEntrance};
+            if (placedEntrance(plan,fit,out)) return stairs.id;
+        }
         for (int i=0;i<plan.spaces.count;++i) {
             const Space &s=plan.spaces[i];
             if (s.floor || s.kind!=Garden) continue;
@@ -573,7 +594,7 @@ void inspectAccess(const Plan &plan,PlanReview &review) {
                 if (s.floor==other.floor && !opening(s,other,link.door).width) missing=true;
             }
             if (missing) review.concerns.append()={MisplacedLanding,s.floor,i,-1};
-            else if (above>=0 && linkedFlight(plan,s,-1)<0 && stairRun(s).tread<mm(250)-epsilon)
+            else if (linkedFlight(plan,s,-1)<0 && stairRun(s).tread<mm(250)-epsilon)
                 review.concerns.append()={ShortTread,s.floor,i,-1};
             continue;
         }

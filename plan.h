@@ -496,6 +496,7 @@ int fitAddition(Plan &trial, const Plan &source, int floor, Kind kind);
 int frontEntry(const Plan &plan, Opening &out);
 int automaticEntry(const Plan &plan,Opening &out);
 int placedEntrance(const Plan &plan,const Entrance &choice,Opening &out);
+Span entranceSpan(const Space &room,Side side);
 int entrancePosition(const Space &room,Opening door);
 bool gardenWalk(const Plan &plan,const Space &garden,Opening gate,Rect path[2]);
 Rect entryPath(const Plot &plot, Opening entry);

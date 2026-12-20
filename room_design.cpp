@@ -1,5 +1,5 @@
 #include "planner.h"
-#include "fittings.h"
+#include "model.h"
 
 const char *furnishingTitle(Kind kind) {
     if (kind==Kitchen) return "Kitchen design";
@@ -882,7 +882,12 @@ static void entrancePanel(Rect panel,const Space &room,bool compact) {
                          plan.plot.sides[door.side]!=Road ? "This entrance has no road in front." :
                          active ? "The door faces a road." : "Only one main entrance is active.";
         label(note,x,y+23,13,owner && plan.plot.sides[door.side]==Road ? muted : warning,true,0,w);
-        label("Auto entrance finds a route to the road.",x,y+48,12.4,muted,false,0,w);
+        if (active) {
+            char clear[32],detail[92];
+            shortDistance(clear,sizeof(clear),clearDoorWidth(door),plan.metric);
+            snprintf(detail,sizeof(detail),room.kind==Stairs ? "%s clear on the landing" : "%s clear between jambs",clear);
+            label(detail,x,y+48,12.4,muted,false,0,w);
+        } else label("Auto entrance finds a route to the road.",x,y+48,12.4,muted,false,0,w);
     }
 }
 
@@ -1194,6 +1199,20 @@ static void roomPanel(Rect panel,const Space &s,bool compact) {
     if (app.room.windowSide>=0) {windowPanel(content,s,compact);return;}
     if (app.room.category==StyleTab) {stylePanel(content,s,compact);return;}
     if (app.room.category==DecorTab) {decorPanel(content,s,compact);return;}
+    if (s.kind==Stairs) {
+        const Plan &plan=walkPlan();
+        bool linked=linkedFlight(plan,s,1)>=0 || linkedFlight(plan,s,-1)>=0;
+        StairRun run=stairRun(s);
+        char notes[94];
+        stairNotes(notes,sizeof(notes),run,plan.metric);
+        label(linked ? "Stair landing" : "Space for stairs",x,y+13,16,ink,true,0,w);
+        label(notes,x,y+39,13,muted,false,0,w);
+        if (run.tread<mm(250)) label("Short steps. Allow more stair depth.",x,y+63,13,warning,true,0,w);
+        else if (!linked) label("Connect another floor to build the flight.",x,y+63,13,muted,false,0,w);
+        button({x,y+84,w,42},EditWindows,0,GridIcon,"Windows",false,true);
+        if (!s.floor) button({x,y+133,w,42},EditEntrance,-1,NoIcon,"Entry door",false,false,true);
+        return;
+    }
     bool movable=movableRoom(s.kind);
     if (movable && (app.room.item || app.room.catalogue)) {drawFurniturePanel(content,s,compact);return;}
     int available;
@@ -1311,7 +1330,7 @@ void drawRoomEditor(double width,double height) {
     double split=width-(app.touch ? fmin(261,rightWidth-96) : 337);
     if (app.touch) {
         double w=split-side-54;
-        button({side+4,header+3,w,39},Rotate,0,RotateIcon,w>=65 ? "Turn" : nullptr,false,false,true,"Turn layout");
+        if (s.kind!=Stairs) button({side+4,header+3,w,39},Rotate,0,RotateIcon,w>=65 ? "Turn" : nullptr,false,false,true,"Turn layout");
         button({split-46,header+3,41,39},Measure,0,RulerIcon,nullptr,false,false,true,"Measure");
     } else {
         char info[128];
@@ -1334,8 +1353,8 @@ void drawRoomEditor(double width,double height) {
         fill({side,base-footer,rightWidth,footer},paper);
         line(side,base-footer,width,base-footer,edge);
         double y=base-48;
-        button({side+12,y,108,36},Rotate,0,RotateIcon,"Turn layout",false,false,true);
-        button({side+126,y,103,36},Measure,0,RulerIcon,"Measure",false,false,true);
+        if (s.kind!=Stairs) button({side+12,y,108,36},Rotate,0,RotateIcon,"Turn layout",false,false,true);
+        button({side+(s.kind==Stairs ? 12 : 126),y,103,36},Measure,0,RulerIcon,"Measure",false,false,true);
         if (app.room.inside) {
             button({width-133,y,36,36},TurnModel,-1,UndoIcon,nullptr,false,false,true,"Look left");
             button({width-93,y,36,36},TurnModel,1,RedoIcon,nullptr,false,false,true,"Look right");
@@ -1354,7 +1373,7 @@ void drawRoomEditor(double width,double height) {
     } else button({width-52,base-48,42,40},Fit,0,FitIcon,nullptr,false,false,true);
     bool hasNext=false;
     for (int i=0;i<plan.spaces.count;++i) {
-        if (plan.spaces[i].floor==s.floor && i!=index && plan.spaces[i].kind!=Stairs) {hasNext=true;break;}
+        if (plan.spaces[i].floor==s.floor && i!=index) {hasNext=true;break;}
     }
     if (hasNext) {
         double size=app.touch ? 39 : 35;

@@ -1914,14 +1914,20 @@ static void editEntrance(Plan &plan,const Space &room,Action action,int value) {
         }
         if (action==EntrancePosition) next.position=(int)limit(value,0,1000);
         if (action==EntranceWidth && active) {
-            double available=(side%2 ? room.bounds.h : room.bounds.w)-.36;
+            Span range=entranceSpan(room,side);
+            double available=range.end-range.start;
             double step=plan.metric ? 1000 : 762;
             next.width=value ? (int)round(limit(current.width*3048+value*step,6000,fmin(60000,available*3048))) : 0;
+            if (value && fabs(next.width-current.width*3048)<.51) {
+                notify(value<0 ? "At the minimum door width." : room.kind==Stairs ? "This door fills the landing." : "No more wall space.",true);
+                return;
+            }
         }
         if (action==ChooseEntrance && value>=0 && value<entranceStyleCount) next.style=(EntranceStyle)value;
         Opening door={};
         if (!placedEntrance(plan,next,door)) {
-            notify("No clear path from this spot. Try another wall or position.",true);
+            notify(room.kind==Stairs ? "Choose a wall beside the landing with a clear path outside." :
+                   "No clear path from this spot. Try another wall or position.",true);
             return;
         }
     }
@@ -2018,7 +2024,7 @@ static void roomAction(Action action,int value) {
         action==DeselectFurniture || action==AddFurniture || action==SwapFurniture || action==RemoveFurniture) view.sizing=false;
     if (action==ChooseInterior && !view.id) {
         int index=findSpace(plan,value);
-        if (index<0 || plan.spaces[index].kind==Stairs) return;
+        if (index<0) return;
         level=plan.spaces[index].floor;
         selected=value;
         app.trialLand=app.ideaSwap=app.anchored=app.dividing=app.replacing=app.addingRoom=app.sitePanel=false;
@@ -2026,7 +2032,7 @@ static void roomAction(Action action,int value) {
     }
     if (action==FurnishRoom && !view.id) {
         int index=findSpace(plan,selected);
-        if (index<0 || plan.spaces[index].kind==Stairs) return;
+        if (index<0) return;
         view={selected,0,false,app.azimuth,app.elevation,app.modelZoom,app.modelOffset,app.modelView};
         view.savedModel=app.model;
         app.wall={};
@@ -2079,7 +2085,7 @@ static void roomAction(Action action,int value) {
             if (level>=plan.floors) level=0;
         }
         int index=findSpace(plan,view.id);
-        if (index<0 || plan.spaces[index].kind==Stairs) {
+        if (index<0) {
             selected=0;app.replacing=false;
             leaveRoom();return;
         }
@@ -2105,10 +2111,10 @@ static void roomAction(Action action,int value) {
             for (int i=1;i<plan.spaces.count;++i) {
                 int candidate=(index+i*value+plan.spaces.count)%plan.spaces.count;
                 const Space &next=plan.spaces[candidate];
-                if (next.kind!=Stairs && next.floor==level) {j=candidate;break;}
+                if (next.floor==level) {j=candidate;break;}
             }
         }
-        if (j<0 || j==index || plan.spaces[j].kind==Stairs) return;
+        if (j<0 || j==index) return;
         const Space &next=plan.spaces[j];
         view.id=selected=next.id;
         level=next.floor;
@@ -2135,6 +2141,7 @@ static void roomAction(Action action,int value) {
         editWindow(s,action,value);
         return;
     }
+    if (s.kind==Stairs && action==Rotate) return;
     if (action==EditField && (value==ItemWidth || value==ItemDepth)) {edit((Field)value);return;}
     if (action>=AddFurniture && action<=AdjustItemSize) {
         editFurniture(s,action,value);
@@ -2469,7 +2476,7 @@ void execute(Action action, int value) {
     if (action==PickWindow || action==PickEntrance) {
         int room=value/4,side=value%4;
         int index=findSpace(walkPlan(),room);
-        if (index<0 || app.walk.active || walkPlan().spaces[index].kind==Stairs) return;
+        if (index<0 || app.walk.active) return;
         bool flat=app.room.id ? app.room.flat : !app.model;
         bool outside=app.room.id ? app.room.outside : app.model && exteriorView(app.modelView);
         double angle=app.azimuth,tilt=app.elevation,zoom=app.modelZoom;
@@ -2498,7 +2505,7 @@ void execute(Action action, int value) {
     }
     if (app.walk.active && action==EditWalkRoom) {
         int index=findSpace(walkPlan(),app.walk.room);
-        if (index<0 || walkPlan().spaces[index].kind==Stairs || app.walk.trip.climbing) return;
+        if (index<0 || app.walk.trip.climbing) return;
         bool resume=!app.room.id;
         app.walk.active=false;
         if (app.room.id && app.room.id!=app.walk.room) leaveRoom();
@@ -3102,7 +3109,8 @@ static bool beginOpeningShift(OpeningPick pick,Point p) {
         Opening door={};
         if (frontEntry(plan,door)!=pick.room || door.side!=pick.side) return false;
         slide.start=entrancePosition(room,door)*.001;
-        slide.travel=(door.vertical ? room.bounds.h : room.bounds.w)-door.width-.36;
+        Span span=entranceSpan(room,door.side);
+        slide.travel=span.end-span.start-door.width;
     } else {
         RoomWall walls[4];
         roomWindows(plan,room,walls);
@@ -3158,7 +3166,8 @@ static void finishOpeningShift() {
     }
     if (app.blocked) {
         app.blocked=false;
-        notify(pick.entrance ? "No clear path at that position." : "Make the window narrower to slide it.",true);
+        notify(!pick.entrance ? "Make the window narrower to slide it." :
+               app.opening.travel<epsilon ? "Make the door narrower to slide it." : "No clear path at that position.",true);
     }
 }
 

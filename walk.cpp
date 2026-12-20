@@ -753,7 +753,7 @@ void drawWalk(double width, double height) {
     lightButton({14,frame.y+14,92,34});
     button({112,frame.y+14,89,34},SaveView,0,CameraIcon,"Photo",false,false,true,"Save this view without controls (P)");
     int room=findSpace(plan,view.room);
-    if (room>=0 && plan.spaces[room].kind!=Stairs && !view.trip.climbing)
+    if (room>=0 && !view.trip.climbing)
         button({14,frame.y+55,111,36},EditWalkRoom,0,PencilIcon,"Edit room",false,false,true);
     double w=fmin(88,(width-643)/plan.floors);
     if (w<62 || plan.floors>7) floorNavigation({247,7,275,32},VisitFloor,view.level,plan.floors);

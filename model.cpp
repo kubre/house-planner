@@ -87,7 +87,7 @@ struct OpeningPlane {
 static Records<OpeningPlane> openingPlanesInView;
 
 void openingPlanes(const Space &room,int side,const RoomWall &wall,const Opening *entry,double height,bool outside) {
-    if (scene.casting || app.walk.active || app.exporting || !enclosed(room.kind) || room.kind==Stairs) return;
+    if (scene.casting || app.walk.active || app.exporting || !enclosed(room.kind)) return;
     bool door=entry && entry->side==side;
     const WindowOpening &w=wall.window;
     if (!door && !w.width) return;

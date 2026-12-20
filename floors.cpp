@@ -30,7 +30,7 @@ bool handleFloorPicker(Action action,int value) {
                 for (int i=0;i<plan.spaces.count;++i) {
                     const Space &s=plan.spaces[i];
                     if (s.id==app.room.id) {app.floorPage=position/roomsPerPage;break;}
-                    if (s.floor==app.interiorFloor && s.kind!=Stairs) ++position;
+                    if (s.floor==app.interiorFloor) ++position;
                 }
             }
         } else app.floorPage=currentFloor(app.floorPicker)/levelsPerPage;
@@ -94,7 +94,7 @@ static void roomDirectory(double width,double height) {
     int count=0,first=app.floorPage*perPage;
     for (int i=0;i<plan.spaces.count;++i) {
         const Space &room=plan.spaces[i];
-        if (room.kind==Stairs || room.floor!=app.interiorFloor) continue;
+        if (room.floor!=app.interiorFloor) continue;
         if (count>=first && count<first+perPage) indexes[count-first]=i;
         ++count;
     }

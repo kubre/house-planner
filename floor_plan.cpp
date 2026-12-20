@@ -432,8 +432,8 @@ void drawFloorContents(const Plan &plan, int level, bool preview) {
         bool shower=app.furniture && s.kind==Bath && scale>=3;
         roomWalls(plan,s,s.id==entrance ? &entry : nullptr,walls,shower);
         if (shower) drawShower(s,walls,scale,false);
-        drawWindowMarks(s.bounds,scale,limit(scale*.37,2.8,7),walls,-1,editOpenings && s.kind!=Stairs ? s.id : 0);
-        if (editOpenings && s.id==entrance && s.kind!=Stairs) entranceTarget(entry,scale,s.id);
+        drawWindowMarks(s.bounds,scale,limit(scale*.37,2.8,7),walls,-1,editOpenings ? s.id : 0);
+        if (editOpenings && s.id==entrance) entranceTarget(entry,scale,s.id);
     }
     for (int i=0;i<plan.links.count;++i) {
         Link l=plan.links[i];

@@ -351,7 +351,11 @@ static double spacePanel(double x, double y, double w) {
         else if (const char *problem=furnitureWarning(s)) label(problem,x,y+49,14,warning,true,0,w);
         else label(description,x,y+49,13,muted,false,0,w);
         y+=87;
-        if (s.kind==Stairs) y=stairPositions(x,y,w,app.plan,s);
+        if (s.kind==Stairs) {
+            y=stairPositions(x,y,w,app.plan,s);
+            button({x,y-10,w,38},FurnishRoom,0,GridIcon,s.floor ? "Stair windows" : "Windows and entry door",false,false,true);
+            y+=43;
+        }
         else {
             button({x,y-16,w,41},FurnishRoom,0,CubeIcon,furnishingTitle(s.kind),false,true);
             y+=49;
