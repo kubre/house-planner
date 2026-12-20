@@ -20,8 +20,8 @@ enum Action {
     SelectEdge, AdjustEdge, LeaveSpace, SetEdgeGap, ChooseRoomType, EditTrialLand,
     FloorOptions, SetFloorCount, PreviewExterior, MoreSpaces, PositionStairs, ToggleSizes, SelectStairs,
     EnterWalk, ExitWalk, VisitFloor, WalkControl, WalkMap, TakeStairs, WalkStart, CrossDoor,
-    EditRoads, SelectBoundary, ToggleRoad, SetMainRoad, SetSurrounding, ShiftRoad, FaceStreet,
-    SelectSiteTab, AdjustSite, SetHouseFloors, ToggleOpposite, ToggleLayoutEdge, JoinNeighbour, ApplyMinimum, SetSolarTime,
+    EditRoads, SelectBoundary, SelectSetback, ToggleRoad, SetMainRoad, SetSurrounding, ShiftRoad, FaceStreet,
+    SelectSiteTab, AdjustSite, SetHouseFloors, ToggleOpposite, ToggleLayoutEdge, ToggleClosedEdge, JoinNeighbour, ApplyMinimum, SetSolarTime,
     SetStudyDay, SetNorth, SetHemisphere, ChooseSunView,
     TouchPage, TouchKey, TouchBack, ChooseTouchRoom, SizeBasis, TouchFloor, TouchView,
     FurnishRoom, LeaveRoom, RoomPlan, RoomModel, RoomCategory, ChooseConfiguration,
@@ -338,6 +338,7 @@ void drawLand(Rect bounds);
 void drawSurroundings(Rect bounds, Plot plot, bool land);
 void drawSitePanel(Rect panel, const Plan &plan);
 bool drawSiteDiagram(Rect area);
+void drawSetbackDistances(Rect plot,bool land);
 void siteLength(char *out,int size,double feet);
 void drawSiteTools(Rect panel,const Plan &plan);
 void drawCompass(Rect view,const Plot &p);

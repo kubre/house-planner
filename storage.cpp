@@ -20,7 +20,7 @@ bool savePlan(const char *file, const Plan &plan) {
 
 bool writePlan(FILE *out, const Plan &plan) {
     const Plot &p = plan.plot;
-    fprintf(out,"HousePlanner 23\n%s\n",plan.name);
+    fprintf(out,"HousePlanner 24\n%s\n",plan.name);
     fprintf(out,"%.17g %.17g %.17g %.17g %.17g %.17g %d %.17g %.17g %d\n",
         p.area,p.width,p.front,p.back,p.left,p.right,(int)p.shape,p.cutWidth,p.cutDepth,p.corner);
     fprintf(out,"%d %d %d %d %d\n",plan.metric,plan.floors,plan.nextId,plan.spaces.count,plan.links.count);
@@ -31,9 +31,9 @@ bool writePlan(FILE *out, const Plan &plan) {
     fprintf(out,"%d %d %d %d %d\n",p.sides[0],p.sides[1],p.sides[2],p.sides[3],p.mainRoad);
     fprintf(out,"%.17g %.17g %d %d %d\n",p.sun.north,p.sun.latitude,p.sun.day,p.sun.minutes,p.sun.northSet);
     for (const Boundary &b:p.surroundings)
-        fprintf(out,"%.17g %.17g %.17g %.17g %.17g %.17g %d %d %d %.17g %.17g %d %.17g %d\n",b.roadWidth,b.houseGap,b.houseHeight,
+        fprintf(out,"%.17g %.17g %.17g %.17g %.17g %.17g %d %d %d %.17g %.17g %d %.17g %d %d %d\n",b.roadWidth,b.houseGap,b.houseHeight,
                 b.plotMinimum,b.roadMinimum,b.houseMinimum,b.oppositeHouse,b.plotNumber,b.layoutEdge,
-                b.plotDepth,b.approachWidth,b.estimatedApproach,b.bendOffset,b.estimatedBend);
+                b.plotDepth,b.approachWidth,b.estimatedApproach,b.bendOffset,b.estimatedBend,b.estimatedMinimum,b.closedEdge);
     const Entrance &entry=plan.entrance;
     fprintf(out,"%d %d %d %d %d %d\n",entry.mode,entry.room,entry.side,entry.position,entry.width,entry.style);
     for (int i=0;i<plan.spaces.count;++i) {
@@ -81,7 +81,7 @@ bool writePlan(FILE *out, const Plan &plan) {
 bool readPlan(FILE *in, Plan &plan) {
     plan={};
     int version;
-    if (fscanf(in," HousePlanner %d\n",&version)!=1 || version<1 || version>23) return false;
+    if (fscanf(in," HousePlanner %d\n",&version)!=1 || version<1 || version>24) return false;
     if (!fgets(plan.name,sizeof(plan.name),in)) return false;
     plan.name[strcspn(plan.name,"\r\n")]=0;
     Plot p = {};
@@ -169,6 +169,12 @@ bool readPlan(FILE *in, Plan &plan) {
                     if (fscanf(in,"%lf %d",&b.bendOffset,&estimate)!=2 || !(b.bendOffset>=0 && b.bendOffset<=10000) ||
                         (b.bendOffset && !b.approachWidth) || estimate<0 || estimate>1 || (estimate && !b.bendOffset)) return false;
                     b.estimatedBend=estimate;
+                }
+                if (version>=24) {
+                    int estimate,closed;
+                    if (fscanf(in,"%d %d",&estimate,&closed)!=2 || estimate<0 || estimate>1 || closed<0 || closed>1) return false;
+                    b.estimatedMinimum=estimate;
+                    b.closedEdge=closed;
                 }
             }
         }

@@ -142,8 +142,8 @@ static void placeShower(const Space &room,RoomWall *walls,const Fittings &set) {
 }
 
 bool adjoiningWall(const Plot &plot,const Space &room,int side) {
-    if (plot.sides[side]!=Neighbour || plot.surroundings[side].houseGap>epsilon ||
-        plot.surroundings[side].houseHeight<=room.floor*storeyHeight+epsilon) return false;
+    if (!closedBoundary(plot,side) && (plot.sides[side]!=Neighbour || plot.surroundings[side].houseGap>epsilon ||
+        plot.surroundings[side].houseHeight<=room.floor*storeyHeight+epsilon)) return false;
     Rect r=room.bounds;
     return side==BackSide ? r.y<epsilon : side==RightSide ? right(r)>plot.width-epsilon :
            side==FrontSide ? bottom(r)>depth(plot)-epsilon : r.x<epsilon;

@@ -64,6 +64,59 @@ void siteLength(char *out,int size,double feet) {
     snprintf(out,size,"%.*f %s",decimals,value,lengthUnit());
 }
 
+void drawSetbackDistances(Rect plot,bool land) {
+    const Plot &p=app.plan.plot;
+    bool small=app.touch && !app.exporting;
+    Rect inside=screenRect(envelope(p));
+    bool edit=!app.exporting && !app.hand && !app.menu && !app.confirmation && !app.ruler.active && app.drag==NoDrag;
+    double font=small ? 11 : app.exporting ? 15 : 13;
+    for (int side=0;side<4;++side) {
+        const Boundary &b=p.surroundings[side];
+        double gap=setback(p,side);
+        bool flush=gap<epsilon;
+        if (flush && !closedBoundary(p,side) && !b.estimatedMinimum) continue;
+        bool vertical=side%2;
+        double span=vertical ? inside.h : inside.w;
+        double space=gap*app.view.scale;
+        if (span<65 || (!flush && space<font+7)) continue;
+        bool estimate=b.estimatedMinimum && fabs(b.plotMinimum-gap)<epsilon;
+        char amount[36],text[48];
+        siteLength(amount,sizeof(amount),gap);
+        snprintf(text,sizeof(text),"%s%s",estimate ? "≈ " : "",flush ? (app.plan.metric ? "0 m" : "0 ft") : amount);
+        double w=textWidth(text,font,true)+12,h=font+8;
+        if (w>span-5) continue;
+        double offset=flush ? -h*.68 : space*.5;
+        double x=midX(inside),y=midY(inside);
+        if (side==BackSide) y=plot.y+offset;
+        if (side==RightSide) x=right(plot)-offset;
+        if (side==FrontSide) y=bottom(plot)-offset;
+        if (side==LeftSide) x=plot.x+offset;
+        if (flush && !land) {
+            double length=vertical ? plot.h : plot.w;
+            if (length<2*w+15) continue;
+            if (vertical) y=plot.y+w*.5+6;
+            else x=plot.x+w*.5+6;
+        } else if (land && offset<h*.5+18) {
+            if (span<w+42) continue;
+            if (vertical) y=inside.y+w*.5+5;
+            else x=inside.x+w*.5+5;
+        }
+        double hitHeight=small ? 36 : h+5;
+        Rect box=vertical ? Rect{x-hitHeight*.5,y-w*.5,hitHeight,w} : Rect{x-w*.5,y-hitHeight*.5,w,hitHeight};
+        bool hot=edit && contains(box,app.mouse);
+        Color tint=shortSetback(p,side) ? warning : flush ? 0x276294 : pine;
+        cairo_save(pen);
+        cairo_translate(pen,x,y);
+        if (vertical) cairo_rotate(pen,-pi*.5);
+        Rect tag={-w*.5,-h*.5,w,h};
+        fill(tag,hot ? tint : paper,3,.97);
+        if (edit) border(tag,tint,1,3);
+        label(text,0,0,font,hot ? paper : tint,true,.5);
+        cairo_restore(pen);
+        if (edit) target(box,SelectSetback,side,"Check or change this setback");
+    }
+}
+
 static void siteDimension(double x,double y,double span,bool vertical,double feet,bool estimate=false,Field field=NoField) {
     if (span<34) return;
     cairo_save(pen);
@@ -177,7 +230,8 @@ bool drawSiteDiagram(Rect area) {
         fill({i<2 ? right(plot) : plot.x-w,i==0 || i==3 ? plot.y-h : bottom(plot),w,h},0xd9e2e7);
     }
     fill(plot,0xe7f1e2);
-    if (p.left || p.back || p.right || p.front) {
+    bool gaps=p.left || p.back || p.right || p.front;
+    if (gaps) {
         Rect inside=screenRect(envelope(p));
         fill(inside,0xfafcf7);
         dash(7,4);border(inside,pine,1.6);dash();
@@ -275,11 +329,39 @@ bool drawSiteDiagram(Rect area) {
             line(a.x,a.y,z.x,z.y,0xc5453a,print ? 3.6 : 2.8);
         }
     }
-    if (plan.spaces.count) {
-        if (plot.h>53 && roads[FrontSide]*scale>2*gap) siteDimension(plot.x,bottom(plot)+gap*.8,plot.w,false,p.width);
+    if (gaps && !compact && !dragging) drawSetbackDistances(plot,false);
+    if (!plan.spaces.count && gaps && !compact) {
+        Rect inner=screenRect(envelope(p));
+        if (inner.w>82 && inner.h>68) {
+            char text[86],w[32],d[32];
+            double available=inner.w-13;
+            double size=limit(fmin(inner.h*.14,inner.w*.14),13,26);
+            double x=midX(inner),y=midY(inner);
+            bool dimensions=inner.h>size*4.3 && inner.w>112;
+            if (dimensions) y-=size*.50;
+            label(plan.name,x,y-size*1.03,size*.76,ink,true,.5,available);
+            snprintf(text,sizeof(text),"%.2f %s",buildableArea(p)*squareUnit(plan),areaUnit());
+            label(text,x,y,size,pine,true,.5,available);
+            if (dimensions) {
+                siteLength(w,sizeof(w),envelope(p).w);
+                siteLength(d,sizeof(d),envelope(p).h);
+                snprintf(text,sizeof(text),"%s × %s",w,d);
+                label(text,x,y+size*.94,fmax(11,size*.60),ink,true,.5,available);
+            }
+            label(estimatedSetbacks(p) ? "Estimated outline" : "Inside setbacks",x,y+size*(dimensions ? 1.86 : 1.15),
+                  fmax(10,size*.56),muted,false,.5,available);
+        }
+    }
+    if (plan.spaces.count || (gaps && !compact)) {
+        bool handle=interactive && selected==FrontSide && (!small || app.siteTab==DimensionsTab) &&
+                    approaches[FrontSide].transition && roads[FrontSide]*scale>84 && plot.w>78;
+        double offset=handle ? fmin(31,roads[FrontSide]*scale*.25)+28 : gap*.8;
+        if (plot.h>53 && roads[FrontSide]*scale>2*offset)
+            siteDimension(plot.x,bottom(plot)+offset,plot.w,false,p.width);
         double sideWidth=visibleDepth[LeftSide]*scale;
         if (plot.w>53 && sideWidth>2*gap) {
-            double offset=sideWidth>4*gap ? gap*.8 : sideWidth+gap*.7;
+            double offset=sideWidth>4*gap && !closedBoundary(p,LeftSide) && !p.surroundings[LeftSide].estimatedMinimum ?
+                          gap*.8 : sideWidth+gap*.7;
             siteDimension(plot.x-offset,plot.y,plot.h,true,depth(p));
         }
         return true;
@@ -428,7 +510,9 @@ void setbackReport(char *text,int size,const Plot &p,Side side) {
     char current[28],required[28];
     distanceLabel(current,sizeof(current),setback(p,side));
     distanceLabel(required,sizeof(required),requiredSetback(p,side));
-    snprintf(text,size,"Set %s   /   Need %s",current,required);
+    const Boundary &b=p.surroundings[side];
+    bool estimate=b.estimatedMinimum && requiredSetback(p,side)<=b.plotMinimum+epsilon;
+    snprintf(text,size,estimate ? "Set %s   /   Guide ≈ %s" : "Set %s   /   Need %s",current,required);
 }
 
 void drawSetbackLimit(const Plot &p,Side side) {
@@ -467,7 +551,8 @@ static void quantity(Rect row,Field field,double value,const char *title=nullptr
     char text[56],numberText[32];
     if (field==AdjacentDepth && !value) snprintf(text,sizeof(text),"Unknown");
     else if (field==ApproachWidth && !value) snprintf(text,sizeof(text),"Same width");
-    else if ((field==ApproachWidth && walkPlan().plot.surroundings[app.siteSide].estimatedApproach) ||
+    else if ((field==PlotMinimum && walkPlan().plot.surroundings[app.siteSide].estimatedMinimum) ||
+             (field==ApproachWidth && walkPlan().plot.surroundings[app.siteSide].estimatedApproach) ||
              (field==BendOffset && app.drag!=MoveBend && walkPlan().plot.surroundings[app.siteSide].estimatedBend)) {
         distanceLabel(numberText,sizeof(numberText),value);
         snprintf(text,sizeof(text),"≈ %s",numberText);
@@ -658,15 +743,19 @@ static void spacingSummary(Rect row,const Plot &p) {
     bool shortfall=gap+epsilon<required;
     char text[100],value[42];
     distanceLabel(value,sizeof(value),required);
-    if (shortfall) snprintf(text,sizeof(text),"Need %s setback",value);
+    const Boundary &b=p.surroundings[side];
+    bool estimate=b.estimatedMinimum && required<=b.plotMinimum+epsilon;
+    if (estimate) snprintf(text,sizeof(text),shortfall ? "Below guide  ≈ %s" : "Drawing guide  ≈ %s",value);
+    else if (shortfall) snprintf(text,sizeof(text),"Need %s setback",value);
     else if (required>epsilon) snprintf(text,sizeof(text),"Minimum %s",value);
     else if (p.surroundings[side].plotMinimum || (p.sides[side]==Road && p.surroundings[side].roadMinimum) ||
              (nearbyHouse(p,side) && p.surroundings[side].houseMinimum)) snprintf(text,sizeof(text),"Your distances are met");
     else snprintf(text,sizeof(text),"No minimum entered");
     fill(row,shortfall ? 0xffeadc : mint,4);
-    label(text,row.x+8,midY(row),13,shortfall ? warning : pine,true,0,row.w-(shortfall ? 89 : 16));
-    if (shortfall) button({right(row)-76,row.y,76,row.h},ApplyMinimum,0,NoIcon,"Apply",false,true,false,
-                          "Increase the setback to the specified minimum.");
+    bool apply=shortfall || (estimate && gap>required+epsilon);
+    label(text,row.x+8,midY(row),13,shortfall ? warning : pine,true,0,row.w-(apply ? 89 : 16));
+    if (apply) button({right(row)-76,row.y,76,row.h},ApplyMinimum,0,NoIcon,"Apply",false,true,false,
+                      estimate ? "Set the gap to the drawing estimate." : "Increase the setback to the specified minimum.");
 }
 
 static void spacingRows(Rect area,const Plan &plan,double step) {
@@ -677,7 +766,7 @@ static void spacingRows(Rect area,const Plan &plan,double step) {
     quantity(row,SiteSetback,setback(p,side));
     row.y+=step;
     if (!app.touch) {
-        label("YOUR MINIMUM DISTANCES",row.x,row.y+15,11.5,muted,true);
+        label(b.estimatedMinimum ? "ESTIMATE FROM THE LAYOUT" : "YOUR MINIMUM DISTANCES",row.x,row.y+15,11.5,muted,true);
         row.y+=33;
     }
     quantity(row,PlotMinimum,b.plotMinimum);
@@ -690,11 +779,17 @@ static void spacingRows(Rect area,const Plan &plan,double step) {
         quantity(row,HouseMinimum,b.houseMinimum);
         row.y+=step;
     }
+    if (p.sides[side]!=Road) {
+        button(row,ToggleClosedEdge,0,b.closedEdge ? CheckIcon : NoIcon,"No openings at plot line",b.closedEdge,false,true,
+               "Keep walls on this boundary free of doors and windows, even if the next plot is vacant.");
+        row.y+=step;
+    }
     if (!app.touch || row.y+row.h<=bottom(area)+epsilon) {
         spacingSummary(row,p);
         row.y+=step;
     }
-    if (row.y+21<bottom(area)) label("Use limits from your local authority.",row.x,row.y+12,12.5,muted,false,0,row.w);
+    if (row.y+21<bottom(area)) label(b.estimatedMinimum ? "Confirm the gap with the planning office." :
+        "Use limits from your local authority.",row.x,row.y+12,12.5,muted,false,0,row.w);
 }
 
 static void siteViews(Rect row) {
@@ -866,7 +961,7 @@ void drawSiteTools(Rect panel,const Plan &plan) {
     const Plot &p=plan.plot;
     Side side=app.siteSide;
     int rows=6;
-    if (p.sides[side]==Road && nearbyHouse(p,side)) {
+    if (nearbyHouse(p,side)) {
         if (app.siteTab==SetbacksTab) ++rows;
         if (app.siteTab==DimensionsTab && approachSide(p,side)>=0) rows+=p.surroundings[side].approachWidth ? 2 : 1;
     }

@@ -880,9 +880,10 @@ static void entrancePanel(Rect panel,const Space &room,bool compact) {
         roomWalls(plan,room,owner==room.id ? &door : nullptr,walls,false);
         if (adjoiningRoomControls(room,walls[side],side,x,y,w,true)) return;
         bool shared=walls[side].adjoining;
-        label(shared ? "Shared wall with the next house" : owner ? "The entrance is on another wall" : "No entrance door",
+        bool closed=shared && closedBoundary(plan.plot,side);
+        label(closed ? "No openings at this plot line" : shared ? "Shared wall with the next house" : owner ? "The entrance is on another wall" : "No entrance door",
               x,y+12,14,ink,true,0,w);
-        label(shared ? "Try another side or change the gap." : "Choose a position on the plan.",x,y+35,13,muted,false,0,w);
+        label(closed ? "See Roads › Spacing for this side." : shared ? "Try another side or change the gap." : "Choose a position on the plan.",x,y+35,13,muted,false,0,w);
         y+=50;
         if (!shared) {
             button({x,y,w,40},EntrancePosition,500,AddIcon,owner ? "Move door here" : "Add door",false,true);
@@ -995,9 +996,10 @@ static void windowPanel(Rect panel,const Space &room,bool compact) {
     y+=48;
     if ((!window.available || app.room.wallRoom) && adjoiningRoomControls(room,walls[side],side,x,y,w,false)) return;
     if (!window.available) {
-        label(walls[side].adjoining ? "Shared wall with the next house" :
+        bool closed=walls[side].adjoining && closedBoundary(walkPlan().plot,side);
+        label(closed ? "No openings at this plot line" : walls[side].adjoining ? "Shared wall with the next house" :
               walls[side].exposed.count ? "Too little clear wall" : "This wall joins another room",x,y+16,15,ink,true,0,w);
-        label(walls[side].adjoining ? "Choose another side or change the gap." :
+        label(closed ? "See Roads › Spacing for this side." : walls[side].adjoining ? "Choose another side or change the gap." :
               walls[side].exposed.count ? "Try another side or move a tall item." : "Select a wall that faces outside.",x,y+46,13,muted,false,0,w);
         button({x,y+72,w,42},EditWindows,0,NoIcon,"Back to room",false,true);
         return;

@@ -1739,7 +1739,7 @@ static bool setSiteValue(Field field,double value) {
     } else if (field==AdjacentDepth) b.plotDepth=value;
     else if (field==NeighbourHeight) b.houseHeight=value;
     else if (field==NeighbourGap) b.houseGap=value;
-    else if (field==PlotMinimum) b.plotMinimum=value;
+    else if (field==PlotMinimum) {b.plotMinimum=value;b.estimatedMinimum=false;}
     else if (field==RoadMinimum) b.roadMinimum=value;
     else if (field==HouseMinimum) b.houseMinimum=value;
     else {
@@ -1774,8 +1774,9 @@ static void editSite(Action action, int value) {
         app.siteTab=issue>=0 ? SetbacksTab : SidesTab;
         return;
     }
-    if (action==SelectBoundary) {
-        if (!app.sitePanel || app.siteTab>=SunTab) app.siteTab=shortSetback(p,value) ? SetbacksTab : SidesTab;
+    if (action==SelectBoundary || action==SelectSetback) {
+        if (action==SelectSetback) app.siteTab=SetbacksTab;
+        else if (!app.sitePanel || app.siteTab>=SunTab) app.siteTab=shortSetback(p,value) ? SetbacksTab : SidesTab;
         app.sitePanel=true;
         app.siteSide=(Side)value;
         return;
@@ -1814,7 +1815,8 @@ static void editSite(Action action, int value) {
         }
         return;
     }
-    if (action==SetHouseFloors || action==ToggleOpposite || action==ToggleLayoutEdge || action==JoinNeighbour || action==ApplyMinimum || action==SetSolarTime ||
+    if (action==SetHouseFloors || action==ToggleOpposite || action==ToggleLayoutEdge || action==ToggleClosedEdge ||
+        action==JoinNeighbour || action==ApplyMinimum || action==SetSolarTime ||
         action==SetStudyDay || action==SetNorth || action==SetHemisphere) {
         Plot next=p;
         Side side=app.siteSide;
@@ -1825,6 +1827,7 @@ static void editSite(Action action, int value) {
             b.layoutEdge=!b.layoutEdge;
             if (b.layoutEdge) b.plotNumber=0;
         }
+        else if (action==ToggleClosedEdge) b.closedEdge=!b.closedEdge;
         else if (action==ApplyMinimum) setSiteGap(next,side,requiredSetback(p,side));
         else if (action==JoinNeighbour) {
             b.houseGap=value ? 0 : 3;

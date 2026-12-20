@@ -62,6 +62,7 @@ struct Boundary {
     bool estimatedApproach=false;
     double bendOffset=0;
     bool estimatedBend=false;
+    bool estimatedMinimum=false, closedEdge=false;
 };
 
 inline bool operator==(const Boundary &a,const Boundary &b) {
@@ -70,7 +71,8 @@ inline bool operator==(const Boundary &a,const Boundary &b) {
            a.houseMinimum==b.houseMinimum && a.oppositeHouse==b.oppositeHouse &&
            a.plotNumber==b.plotNumber && a.layoutEdge==b.layoutEdge && a.plotDepth==b.plotDepth &&
            a.approachWidth==b.approachWidth && a.estimatedApproach==b.estimatedApproach &&
-           a.bendOffset==b.bendOffset && a.estimatedBend==b.estimatedBend;
+           a.bendOffset==b.bendOffset && a.estimatedBend==b.estimatedBend &&
+           a.estimatedMinimum==b.estimatedMinimum && a.closedEdge==b.closedEdge;
 }
 
 struct SunStudy {
@@ -160,6 +162,15 @@ inline double requiredSetback(const Plot &p,int side) {
 
 inline bool shortSetback(const Plot &p,int side) {
     return setback(p,side)+epsilon<requiredSetback(p,side);
+}
+
+inline bool estimatedSetbacks(const Plot &p) {
+    for (const Boundary &side:p.surroundings) if (side.estimatedMinimum) return true;
+    return false;
+}
+
+inline bool closedBoundary(const Plot &p,int side) {
+    return p.sides[side]!=Road && p.surroundings[side].closedEdge;
 }
 
 inline int firstShortSetback(const Plot &p) {

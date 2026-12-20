@@ -116,7 +116,7 @@ static double landPanel(double x, double y, double w) {
     fill(box,active ? paper : 0xf8fafb,3);
     border(box,active || contains(box,app.mouse) ? pine : 0xbfcbd3,active ? 1.6 : 1,3);
     char value[36];
-    number(value,sizeof(value),p.area*u*u);
+    number(value,sizeof(value),p.area*u*u,3);
     const char *content=active ? app.input : value;
     double length=fmin(w-72,textWidth(content,21,true));
     if (active && app.replace) fill({x+13,midY(box)-17,length+5,34},0xbae4d2,4);
@@ -197,7 +197,7 @@ static double marginPanel(double x, double y, double w) {
         target(r,ChooseGap,percentages[i]);
     }
     y+=small ? 82 : 93;
-    label("SITE CLEARANCES",x,y,11.5,muted,true);
+    label(estimatedSetbacks(p) ? "SETBACKS  /  LAYOUT ESTIMATES" : "SITE CLEARANCES",x,y,11.5,muted,true);
     y+=small ? 18 : 21;
     Field edges[]={Front,Back,Left,Right};
     const char *names[]={"Front","Back","Left","Right"};
@@ -701,15 +701,16 @@ static void toolbar(double width, double height, double left) {
         button(inset(ideas,3),HouseIdeas,0,HomeIcon,"House ideas");
         char amount[32],message[120];
         bool land=app.step==Land;
-        number(amount,sizeof(amount),(land ? app.plan.plot.area : buildableArea(app.plan.plot))*squareUnit(app.plan),2);
-        snprintf(message,sizeof(message),land ? "%s %s  ·  Click or drag an edge" : "%s %s for your home",amount,areaUnit());
+        number(amount,sizeof(amount),(land ? app.plan.plot.area : buildableArea(app.plan.plot))*squareUnit(app.plan),land ? 3 : 2);
+        snprintf(message,sizeof(message),land ? "%s %s  ·  Click or drag an edge" : estimatedSetbacks(app.plan.plot) ?
+                 "≈ %s %s inside setbacks" : "%s %s inside setbacks",amount,areaUnit());
         label(message,midX(app.view.canvas)-10,67,13,pine,true,.5,app.view.canvas.w-330);
     } else if (start) {
         double center=midX(app.view.canvas);
         const char *hint=narrow ? "Click or drag an edge" : "Click or drag an edge to reshape your land";
         char total[36],clearance[116];
         if (app.step==Margins) {
-            number(total,sizeof(total),app.plan.plot.area*squareUnit(app.plan),2);
+            number(total,sizeof(total),app.plan.plot.area*squareUnit(app.plan),3);
             snprintf(clearance,sizeof(clearance),narrow ? "%s %s  ·  Click an edge" : "%s %s of land  ·  Click or drag an edge to leave space outside",total,areaUnit());
             hint=clearance;
         }
@@ -937,7 +938,7 @@ static void modelPanel(double width, double height, double panel, double left) {
     label("3D view",x,y,18,ink,true);
     button({x+w-87,y-17,87,34},ShowPlan,0,PlotIcon,"Plan",false,false,true);
     char amount[36],summary[120];
-    number(amount,sizeof(amount),app.plan.plot.area*squareUnit(app.plan),2);
+    number(amount,sizeof(amount),app.plan.plot.area*squareUnit(app.plan),3);
     snprintf(summary,sizeof(summary),"%s %s of land    ·    %d %s",amount,areaUnit(),app.plan.floors,app.plan.floors>1 ? "floors" : "floor");
     label(summary,x,y+36,14,muted);
     y+=72;

@@ -119,7 +119,7 @@ static void landTools(Rect r) {
     bool trial=app.menu==HouseIdeas;
     bool metric=design().metric;
     char amount[32],text[64];
-    number(amount,sizeof(amount),design().plot.area*squareUnit(design()),2);
+    number(amount,sizeof(amount),design().plot.area*squareUnit(design()),3);
     snprintf(text,sizeof(text),"%s %s",amount,areaUnit());
     double y=r.y;
     if (!trial) {
@@ -158,7 +158,7 @@ static void landTools(Rect r) {
 }
 
 static void marginTools(Rect r) {
-    toolName(r,"Open space");
+    toolName(r,estimatedSetbacks(design().plot) ? "Estimated gaps" : "Open space");
     tile({right(r)-103,r.y-5,103,36},ChooseGap,0,"Clear gaps");
     const char *names[]={"Front","Back","Left","Right"};
     double height=fmin(47,(r.h-39)/4);
@@ -682,8 +682,9 @@ static void viewStrip(Rect row, Page page) {
     const Plan &plan=design();
     if (!plan.spaces.count) {
         char text[64],numberText[30];
-        number(numberText,sizeof(numberText),plan.plot.area*squareUnit(plan),2);
-        snprintf(text,sizeof(text),"%s %s",numberText,areaUnit());
+        bool margins=page==MarginsPage;
+        number(numberText,sizeof(numberText),(margins ? buildableArea(plan.plot) : plan.plot.area)*squareUnit(plan),margins ? 2 : 3);
+        snprintf(text,sizeof(text),"%s%s %s",margins && estimatedSetbacks(plan.plot) ? "≈ " : "",numberText,areaUnit());
         label(text,row.x+10,midY(row),15,ink,true,0,row.w-252);
         tile({right(row)-82,row.y+3,76,38},EnterWalk,0,"Walk",false,EyeIcon,true);
         if (page==StreetsPage) {

@@ -176,10 +176,11 @@ void drawLand(Rect bounds) {
     if (app.furniture && !parcels) leaves(bounds);
     cairo_restore(pen);
     poly(outer,count,margins ? 0x668668 : pine,margins ? 1.5 : 2.5);
-    if (!margins && !occupied && plot.front+plot.back+plot.left+plot.right>epsilon) {
-        poly(inside,count,paper,0,.24);
+    bool gaps=plot.front+plot.back+plot.left+plot.right>epsilon;
+    if (!margins && !occupied && gaps) {
+        poly(inside,count,paper,0,.72);
         dash(7,5);
-        poly(inside,count,0x719672,1.4);
+        poly(inside,count,pine,2);
         dash();
     }
     if (margins || occupied || sample) {
@@ -196,19 +197,23 @@ void drawLand(Rect bounds) {
     if (!occupied && !sample) {
         drawSunOnPlan(app.plan,app.level);
         if (app.sitePanel && app.siteTab==SetbacksTab) drawSetbackLimit(plot,app.siteSide);
+        if (!margins && gaps && plot.shape==Rectangle && (!app.sitePanel || app.siteTab==SetbacksTab))
+            drawSetbackDistances(bounds,true);
     }
     Rect center=screenRect(layout(plot));
     double x=midX(center),y=midY(center);
     char n[44],value[70];
-    number(n,sizeof(n),(margins ? buildableArea(plot) : plot.area)*squareUnit(app.plan),2);
+    number(n,sizeof(n),(margins ? buildableArea(plot) : plot.area)*squareUnit(app.plan),margins ? 2 : 3);
     snprintf(value,sizeof(value),"%s %s",n,areaUnit());
     double size=limit(fmin(center.w*.102,center.h*.114),16,32);
     double available=fmax(30,center.w-60);
     if (!occupied && !sample && !app.anchored && center.h>85 && center.w>100) {
-        const char *caption=margins ? "Space for your home" : parcels ? app.plan.name : "Area stays fixed";
+        const char *caption=margins ? (estimatedSetbacks(plot) ? "Estimated outline" : "Inside setbacks") :
+                              parcels ? app.plan.name : "Area stays fixed";
         double offset=fmin(available,textWidth(caption,14,true))/2;
-        bool sizes=parcels && !margins && plot.shape==Rectangle && center.h>=172 && center.w>=162;
-        if (sizes) y-=12;
+        bool sizes=parcels && plot.shape==Rectangle && center.h>=135 && center.w>=136;
+        bool summary=sizes && !margins && gaps && center.h>=164;
+        if (sizes) y-=summary ? 23 : 12;
         double captionY=y-fmax(21,size*.84);
         if (!margins) icon(LockIcon,x-offset-5,captionY,pine,17);
         label(caption,x+(margins ? 0 : 8),captionY,14,pine,true,.5,available);
@@ -216,11 +221,17 @@ void drawLand(Rect bounds) {
         double controls=y+size*.63+9;
         if (sizes) {
             char width[28],length[28];
-            siteLength(width,sizeof(width),plot.width);
-            siteLength(length,sizeof(length),depth(plot));
+            siteLength(width,sizeof(width),margins ? envelope(plot).w : plot.width);
+            siteLength(length,sizeof(length),margins ? envelope(plot).h : depth(plot));
             snprintf(value,sizeof(value),"%s × %s",width,length);
             label(value,x,controls,14,pine,true,.5,available);
             controls+=20;
+            if (summary) {
+                snprintf(value,sizeof(value),"%s  %.2f %s",estimatedSetbacks(plot) ? "Inside ≈" : "Inside",
+                         buildableArea(plot)*squareUnit(app.plan),areaUnit());
+                label(value,x,controls,14,ink,true,.5,center.w-20);
+                controls+=21;
+            }
         }
         if (center.h>=134 && center.w>=174 && !app.hand && app.drag==NoDrag && !app.activeEdge && !app.sitePanel) {
             Rect add={x-68,controls,136,36};
@@ -237,7 +248,7 @@ void drawLand(Rect bounds) {
     for (int i=Front;i<=Right;++i) {
         Point position=screen(gapPosition(plot,(Field)i));
         if (app.anchored || (margins && sample)) break;
-        if (margins) {
+        if (margins && (!app.touch || (center.w>214 && center.h>134))) {
             double distance=gapValue(plot,(Field)i);
             Point m=position;
             if (i==Front || i==Back) {

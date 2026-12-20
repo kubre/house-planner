@@ -105,13 +105,12 @@ void setSurrounding(Plot &plot, Side side, Surrounding setting) {
 void moveRoad(Plot &plot, Side from, Side to) {
     if (from==to || plot.sides[from]!=Road) return;
     if (plot.sides[to]!=Road) {
-        double fromMinimum=plot.surroundings[from].plotMinimum;
-        double toMinimum=plot.surroundings[to].plotMinimum;
-        Boundary road=plot.surroundings[from];
-        plot.surroundings[from]=plot.surroundings[to];
-        plot.surroundings[to]=road;
-        plot.surroundings[from].plotMinimum=fromMinimum;
-        plot.surroundings[to].plotMinimum=toMinimum;
+        Boundary &source=plot.surroundings[from],&target=plot.surroundings[to];
+        auto exchange=[](auto &a,auto &b){auto saved=a;a=b;b=saved;};
+        exchange(source,target);
+        exchange(source.plotMinimum,target.plotMinimum);
+        exchange(source.estimatedMinimum,target.estimatedMinimum);
+        exchange(source.closedEdge,target.closedEdge);
     }
     plot.sides[from]=plot.sides[to]==Road ? OpenLand : plot.sides[to];
     plot.sides[to]=Road;

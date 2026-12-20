@@ -9,21 +9,25 @@ static void pageTitle(const char *title, int page, bool pdf) {
     double u=squareUnit(app.plan);
     char text[180];
     const Plot &p=app.plan.plot;
-    if (!app.plan.spaces.count)
-        snprintf(text,sizeof(text),"Land area     %.2f m²     /     %.2f ft²",p.area*metresPerFoot*metresPerFoot,p.area);
-    else snprintf(text,sizeof(text),"Land  %.2f %s     /     Inside setbacks  %.2f %s",
-                  p.area*u,areaUnit(),buildableArea(p)*u,areaUnit());
+    bool gaps=p.front || p.back || p.left || p.right;
+    char land[44];
+    number(land,sizeof(land),p.area*u,3);
+    if (!app.plan.spaces.count && !gaps)
+        snprintf(text,sizeof(text),"Land area     %.3f m²     /     %.2f ft²",p.area*metresPerFoot*metresPerFoot,p.area);
+    else snprintf(text,sizeof(text),"Land  %s %s     /     Inside setbacks  %.2f %s",
+                  land,areaUnit(),buildableArea(p)*u,areaUnit());
     label(text,1454,53,17,ink,true,1);
     char front[32],back[32],left[32],right[32];
     shortDistance(front,sizeof(front),p.front,app.plan.metric);
     shortDistance(back,sizeof(back),p.back,app.plan.metric);
     shortDistance(left,sizeof(left),p.left,app.plan.metric);
     shortDistance(right,sizeof(right),p.right,app.plan.metric);
-    if (!p.front && !p.back && !p.left && !p.right) snprintf(text,sizeof(text),"No setbacks entered");
+    if (!gaps) snprintf(text,sizeof(text),"No setbacks entered");
     else snprintf(text,sizeof(text),"Front  %s     Back  %s     Left  %s     Right  %s",front,back,left,right);
     label(text,1454,85,16,muted,false,1,720);
     line(46,989,1454,989,edge,1.5);
-    label("Concept only. Confirm boundaries, access, structure and local rules with an architect.",46,1021,15,muted);
+    label(estimatedSetbacks(p) ? "Concept only. The dashed layout was measured to estimate setbacks. Confirm them with the planning authority." :
+          "Concept only. Confirm boundaries, access, structure and local rules with an architect.",46,1021,15,muted);
     if (pdf) {
         snprintf(text,sizeof(text),"House Planner     /     %02d",page);
         label(text,1454,1021,15,pine,true,1);
@@ -102,7 +106,14 @@ static void sitePlan() {
     label(estimated ? "The approach width and curve are estimates." :
           bend ? "The road curve is approximate." : "Road widths apply at the plot.",x,798,15,muted);
     label("Only parts of neighbouring plots are shown.",x,821,15,muted);
-    label("Confirm setbacks before you place the house.",x,862,15,muted);
+    if (p.front || p.back || p.left || p.right) {
+        Rect inner=envelope(p);
+        char w[32],d[32];
+        siteLength(w,sizeof(w),inner.w);
+        siteLength(d,sizeof(d),inner.h);
+        snprintf(text,sizeof(text),"%s × %s",w,d);
+        row(868,"Inside setbacks",text);
+    } else label("Confirm setbacks before you place the house.",x,862,15,muted);
     if (p.sun.northSet) drawCompass({0,8,1450,950},p);
 }
 
