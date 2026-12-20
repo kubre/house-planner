@@ -21,7 +21,10 @@ static Position location(const Scene &s,float u,float v,float depth) {
             (float)(s.centerZ+depth*s.rise-v*s.run)};
 }
 
-static Light roomLight(const Scene &s,const RoomLight &room,Position p) {
+static float facingSun(const Sunlight &sun,Position n);
+static float shadeFromSun(const Sunlight &sun,Position p,Position normal,float facing);
+
+static Light roomLight(const Scene &s,const RoomLight &room,Position p,Position normal) {
     float x=p.x-room.x,y=p.y-room.y,z=p.z-room.base;
     float cx=x-room.width*.5f,cy=y-room.depth*.5f;
     float side=smaller(x,room.width-x),end=smaller(y,room.depth-y);
@@ -32,52 +35,53 @@ static Light roomLight(const Scene &s,const RoomLight &room,Position p) {
     if (s.light!=Night) {
         for (int i=0;i<4;++i) {
             const WindowLight &window=room.windows[i];
-            float width=window.radius;
-            if (!width) continue;
+            if (!window.radius) continue;
             float along=(i==0 ? x : i==1 ? y : i==2 ? room.width-x : room.depth-y)-window.center;
             float into=i==0 ? y : i==1 ? room.width-x : i==2 ? room.depth-y : x;
-            float excess=fabsf(along)-width;
-            if (excess<0) excess=0;
-            float vertical=z-(window.sill+window.head)*.5f;
-            daylight+=window.transmission/(1+.041f*(excess*excess+into*into)+.022f*vertical*vertical);
-            if (i>1 || into<0) continue;
-            float rise=i==0 ? .99f : 1.33f;
-            float level=z+into*rise*(s.light==Sunset ? .42f : 1);
-            float offset=along+into*(i==0 ? .38f : -.61f);
-            float margin=smaller(width-fabsf(offset),smaller(level-window.sill,window.head-level));
-            if (margin<=-.1f) continue;
-            float amount=clamp(margin*4.2f+.42f)*window.transmission;
-            float pane=(offset+width)/window.pane;
-            amount*=.34f+.66f*clamp((fabsf(pane-roundf(pane))*window.pane-.029f)*6.8f);
-            if (window.head-window.sill>3.4f)
-                amount*=.54f+.46f*clamp((fabsf(level-window.head+1.31f)-.018f)*7.4f);
-            if (amount>beam) beam=amount;
+            float vertical=window.centerZ-z;
+            float u=i==0 ? -along : i==1 ? into : i==2 ? along : -into;
+            float v=i==0 ? -into : i==1 ? -along : i==2 ? into : along;
+            float d=u*u+v*v+vertical*vertical;
+            float incidence=clamp((u*normal.x+v*normal.y+vertical*normal.z)/sqrtf(d+.5f));
+            float light=window.transmission*(.36f+.64f*incidence);
+            daylight+=light*smaller(1.18f,window.radius*.36f+.34f)/(1+.025f*d);
+        }
+        if (s.sun.size && s.sun.level==room.floor && z>=-.02f && z<9.4f) {
+            float facing=facingSun(s.sun,normal);
+            if (facing>.05f) beam=facing*(1-shadeFromSun(s.sun,{p.x,p.y,z},normal,facing));
         }
     }
     float top=9.45f-z;
     constexpr float levels[]={1,.37f,1.42f,0};
-    float ceiling=levels[room.lighting]/(1+.019f*(cx*cx+cy*cy)+.009f*top*top);
+    float distance=cx*cx+cy*cy+top*top;
+    float incidence=clamp((top*normal.z-cx*normal.x-cy*normal.y)/sqrtf(distance+.36f));
+    float ceiling=levels[room.lighting]*(.46f+.54f*incidence)/(1+.014f*(cx*cx+cy*cy)+.006f*top*top);
     float lamp=0;
     for (int i=0;i<room.count;++i) {
         const LightSource &light=s.lamps[room.firstLamp+i];
         float a=light.x-p.x,b=light.y-p.y,c=light.z-p.z;
         float d=a*a+b*b+c*c;
-        lamp+=light.power/(1+.17f*d);
+        float cosine=clamp((a*normal.x+b*normal.y+c*normal.z)/sqrtf(d+.24f));
+        lamp+=light.power*(.19f+.81f*cosine)/(1+.22f*d);
     }
-    float shadow=1-.16f*edge-.082f*corner;
+    float sky=.88f+.12f*normal.z+.039f*normal.y-.073f*normal.x;
+    float shadow=(1-.211f*edge-.114f*corner)*(1-.088f*clamp(z-8.54f)*clamp(1.1f-near));
     if (s.light==Daylight) {
-        float base=(.768f+.142f*ceiling+.119f*daylight)*shadow;
-        float warm=.084f*lamp+.199f*beam;
-        return {(int)(256*(base+warm)),(int)(256*(base+.86f*warm)),(int)(256*(base+.53f*warm+.016f)),(int)(beam*11+lamp*4)};
+        float base=(.712f*sky+.173f*ceiling+.254f*daylight)*shadow;
+        float warm=.141f*lamp+.506f*beam;
+        return {(int)(256*(base+warm+.024f)),(int)(256*(base+.842f*warm+.011f)),
+                (int)(256*(base+.559f*warm+.025f*daylight+.021f)),(int)(beam*14+lamp*5)};
     }
     if (s.light==Sunset) {
-        float base=(.59f+.187f*ceiling+.094f*daylight)*shadow;
-        float warm=.259f*lamp+.392f*beam+.12f*daylight;
-        return {(int)(256*(base+warm+.083f)),(int)(256*(base+.57f*warm)),(int)(256*(base+.29f*warm-.014f)),(int)(beam*16+lamp*8)};
+        float base=(.53f*sky+.247f*ceiling+.153f*daylight)*shadow;
+        float warm=.409f*lamp+.884f*beam+.21f*daylight;
+        return {(int)(256*(base+warm+.093f)),(int)(256*(base+.55f*warm+.02f)),
+                (int)(256*(base+.253f*warm+.019f)),(int)(beam*22+lamp*9)};
     }
-    float base=(.303f+.26f*ceiling)*shadow;
-    float warm=.648f*lamp+.307f*ceiling;
-    return {(int)(256*(base+warm)),(int)(256*(base+.647f*warm+.024f)),(int)(256*(base+.302f*warm+.115f)),(int)(lamp*14+ceiling*4)};
+    float base=(.286f*sky+.347f*ceiling)*shadow;
+    float warm=.837f*lamp+.344f*ceiling;
+    return {(int)(256*(base+warm)),(int)(256*(base+.647f*warm+.024f)),
+            (int)(256*(base+.302f*warm+.115f)),(int)(lamp*15+ceiling*4)};
 }
 
 static unsigned hashPoint(int a,int b) {
@@ -315,7 +319,7 @@ static Color glassPanel(const Scene &s,Position p,Position n,bool frosted) {
 }
 
 static Light outsideLight(const Scene &s,Light light,Position p,Position normal) {
-    if (s.sun.size) {
+    if (s.sun.size && s.sun.level<0) {
         float facing=facingSun(s.sun,normal);
         float direct=facing>.035f ? facing*(1-shadeFromSun(s.sun,p,normal,facing)) : 0;
         float ground=clamp(p.z*.74f);
@@ -349,7 +353,7 @@ static Color shadeSample(const Scene &s,const Sample *pixel,int x,int y,int inde
     Position p=location(s,u,v,pixel->depth);
     if (finish==WindowSurface || finish==FrostedSurface)
         return glassPanel(s,p,face.normal,finish==FrostedSurface);
-    Light light=room && room->enclosed ? roomLight(s,*room,p) : outsideLight(s,outer,p,face.normal);
+    Light light=room && room->enclosed ? roomLight(s,*room,p,face.normal) : outsideLight(s,outer,p,face.normal);
     int dark=contactShade(s,pixel,x,y);
     light.red-=dark;light.green-=dark;light.blue-=dark;
     return litPixel(pixel->color,light,variation(finish,p));

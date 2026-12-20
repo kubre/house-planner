@@ -34,11 +34,11 @@ struct LightSource {
 };
 
 struct WindowLight {
-    float center,radius,sill,head,transmission,pane;
+    float center,radius,centerZ,transmission;
 };
 
 struct RoomLight {
-    int id;
+    int id,floor;
     float x,y,width,depth,base;
     WindowLight windows[4];
     int firstLamp,count;
@@ -50,7 +50,8 @@ struct Sunlight {
     Records<float,1> depth;
     Plan source;
     LightMode light;
-    int size;
+    int size,level;
+    bool furniture;
     float x,y,z,scale,sine,cosine,rise,run;
 };
 
