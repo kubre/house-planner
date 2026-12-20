@@ -82,6 +82,7 @@ static Records<Aperture,2> apertures;
 struct OpeningPlane {
     OpeningPick pick;
     double coordinate,start,end,bottom,top;
+    bool cut;
 };
 
 static Records<OpeningPlane> openingPlanesInView;
@@ -95,14 +96,23 @@ void openingPlanes(const Space &room,int side,const RoomWall &wall,const Opening
     if (outside && facing>=0) return;
     double offset=outside ? -.26 : facing<0 ? -.07 : .11;
     double plane=side%2 ? scene.x-offset*scene.v : scene.y+offset*scene.u;
-    auto add=[&](double left,double width,double low,double top,bool entrance,int other=0) {
+    auto add=[&](double left,double width,double low,double top,bool entrance,int other=0,bool cut=false) {
         double a=side%2 ? scene.y : scene.x;
         double direction=side%2 ? scene.v : scene.u;
         double b=a+direction*left,c=b+direction*width;
         openingPlanesInView.append()={{room.id,(Side)side,entrance,other},plane,
-            fmin(b,c)-.13,fmax(b,c)+.13,scene.z+low-.11,scene.z+top+.13};
+            fmin(b,c)-.13,fmax(b,c)+.13,scene.z+low-.11,scene.z+top+.13,cut};
     };
-    if (w.width && height>w.sill+.32) add(w.start,w.width,w.sill,fmin(w.head,height),false);
+    if (w.width) {
+        if (height<=w.sill+.32) {
+            add(w.start,w.width,height-.13,height+.12,false,0,true);
+            block(w.start,-.17,height-.18,w.width,.34,.26,0x475659);
+            block(w.start,-.18,height-.135,w.width,.36,.161,0x81c8d7);
+            block(w.start,-.12,height+.08,w.width,.24,.04,0x97dade);
+            for (int i=0;i<=w.panes;++i)
+                block(w.start+i*w.width/w.panes-.048,-.186,height-.18,.096,.372,.31,0x475659);
+        } else add(w.start,w.width,w.sill,fmin(w.head,height),false);
+    }
     if (door) {
         double center=localPoint(room.bounds,entry->center,side).x;
         add(center-entry->width*.5,entry->width,0,fmin(7.52,height),true);
@@ -1484,13 +1494,24 @@ OpeningPick modelOpening(Point mouse) {
         const OpeningPlane &p=openingPlanesInView[i];
         bool vertical=p.pick.side%2;
         double along=vertical ? ray.x : ray.y;
-        if (fabs(along)<epsilon) continue;
-        double distance=(p.coordinate-(vertical ? origin.x : origin.y))/along;
+        double cross=p.coordinate-(vertical ? origin.x : origin.y);
+        double distance;
+        if (p.cut) {
+            double dz=p.top-origin.z;
+            double square=along*along+ray.z*ray.z;
+            double gap=cross*ray.z-dz*along;
+            double radius=limit((app.touch ? 10 : 5)*scene.ratioY/scene.scale,.36,.93);
+            if (square<epsilon || gap*gap>radius*radius*square) continue;
+            distance=(cross*along+dz*ray.z)/square;
+        } else {
+            if (fabs(along)<epsilon) continue;
+            distance=cross/along;
+            double height=origin.z+ray.z*distance;
+            if (height<p.bottom || height>p.top) continue;
+        }
         if (scene.perspective && distance<.085) continue;
         double depth=scene.perspective ? 1/distance : distance;
         if (depth<=best) continue;
-        double height=origin.z+ray.z*distance;
-        if (height<p.bottom || height>p.top) continue;
         double at=vertical ? origin.y+ray.y*distance : origin.x+ray.x*distance;
         if (at<p.start || at>p.end) continue;
         if (pixel->depth>depth) {
