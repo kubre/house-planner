@@ -269,9 +269,10 @@ static void kitchenUnit(double w,double d,Article article,Configuration layout,c
         ellipsoid(x+.38,.91,top+.18,.14,.16,.15,0xce5537);
         ellipsoid(x+.71,1.06,top+.19,.14,.16,.14,0xb14128);
     }
+    pointLight(midX(hob),.94,5.29,.43);
+    if (decor.storage!=NoUpperUnits) pointLight(midX(sink),.91,4.69,.62);
     if (!showWallFixtures()) return;
     wallTiles(0,0,top,w,1.89,decor);
-    pointLight(w*.43,.92,4.74,.56);
     double left=layout==ThreeWalls ? 1.09 : 0;
     double end=layout==CornerKitchen || layout==ThreeWalls ? w-1.09 : w;
     int n=(int)ceil((end-left)/2);
@@ -413,9 +414,10 @@ static void vanity(double w,double d,const Decor &decor) {
         drain(midX(opening),midY(opening),top+.14-mm(126),false);
         faucet(w*.5,.13,top,.75,metal);
     }
-    if (!showWallFixtures()) return;
     double width=w-.12,height=decor.mirror==RoundMirror ? width : 2.93;
     double base=5.04-height*.5;
+    pointLight(x,.41,base+height,.64);
+    if (!showWallFixtures()) return;
     surfaceFinish(SteelSurface);
     mirrorPanel(x,.095,base,width,height,decor.mirror,metal);
     surfaceFinish(MirrorSurface);
@@ -423,7 +425,6 @@ static void vanity(double w,double d,const Decor &decor) {
     surfaceFinish(LightSurface);
     block(.11,.027,base+height+.061,w-.22,.218,.078,0xffedc6);
     surfaceFinish(PlainSurface);
-    pointLight(x,.41,base+height,.64);
 }
 
 static void showerHose(double x,double wall,double z,double end,double height,double drop,Color metal) {

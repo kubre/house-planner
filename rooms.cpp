@@ -147,7 +147,7 @@ void doorFrame(double start,double width,Color paint,DoorType type,double height
     block(start,0,.015,width,.17,.03,0xc59d72);
 }
 
-void roomDetails(const Space &room, bool upward) {
+void roomDetails(const Space &room,bool upward,bool cutaway) {
     int turn=roomTurn(room);
     double w=turn%2 ? room.bounds.h : room.bounds.w;
     double d=turn%2 ? room.bounds.w : room.bounds.h;
@@ -173,6 +173,13 @@ void roomDetails(const Space &room, bool upward) {
         }
         return;
     }
+    CeilingLamp lamp=room.decor.lamp;
+    if (lamp==AutoLamp) lamp=room.kind==Dining || room.kind==Hall ? WovenShade : Downlights;
+    double x=w*.5,y=d*.5;
+    if (lamp==WovenShade) pointLight(x,y,7.17,1.42);
+    if (lamp==GlobeCluster) pointLight(x,y,7.53,1.86);
+    if (lamp==LinearPendant) pointLight(x,y,7.35,1.63);
+    if (cutaway) return;
     block(0,0,ceiling,w,d,.17,0xffffff);
     double lamps=w>16 ? 3 : w>9 ? 2 : 1;
     int rows=d>16 ? 3 : d>9 ? 2 : 1;
@@ -183,12 +190,8 @@ void roomDetails(const Space &room, bool upward) {
         block(x-.21,y-.21,ceiling-.052,.42,.42,.012,0xffffee);
         surfaceFinish(PlainSurface);
     }
-    CeilingLamp lamp=room.decor.lamp;
-    if (lamp==AutoLamp) lamp=room.kind==Dining || room.kind==Hall ? WovenShade : Downlights;
-    double x=w*.5,y=d*.5;
     if (lamp==WovenShade) {
         cylinder(x,y,7.79,.038,ceiling-7.79,frame);
-        pointLight(x,y,7.17,1.42);
         surfaceFinish(LightSurface);
         cylinder(x,y,7.14,.84,.68,0xe8b778);
         surfaceFinish(PlainSurface);
@@ -209,7 +212,6 @@ void roomDetails(const Space &room, bool upward) {
             ellipsoid(cx,cy,z,.34,.34,.34,0xffedc9,14);
             surfaceFinish(PlainSurface);
         }
-        pointLight(x,y,7.53,1.86);
     } else if (lamp==LinearPendant) {
         double half=fmin(fmax(w,d)*.32,2.5);
         bool along=w>=d;
@@ -220,6 +222,5 @@ void roomDetails(const Space &room, bool upward) {
         surfaceFinish(LightSurface);
         block(x-a+.027,y-b+.027,7.414,2*a-.054,2*b-.054,.042,0xfff3d7,.03);
         surfaceFinish(PlainSurface);
-        pointLight(x,y,7.35,1.63);
     }
 }

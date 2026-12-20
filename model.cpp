@@ -871,6 +871,10 @@ static void drawLevel(const Plan &plan, int level, double z, int focus=0) {
         scene.space=++first;
         WallFittings mounts=walls(plan,s,floorHeight,s.id==entry ? &door : nullptr);
         if (s.kind==Stairs) {stairModel(plan,s,floorHeight);continue;}
+        if (enclosed(s.kind)) {
+            modelOrigin(s.bounds,roomTurn(s),floorHeight);
+            roomDetails(s,false,true);
+        }
         if (!focus && !app.furniture) continue;
         scene.editing=focus!=0 && !app.exporting;
         if (scene.editing) scene.editingZone=scene.space;

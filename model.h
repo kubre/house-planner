@@ -63,4 +63,4 @@ enum WallView { FullWall, CutPartition, CutOutsideWall };
 void interiorWall(double start,double length,double height,const WindowOpening *window,const Space &room,WallView view,WallFinish finish);
 void archLintel(double start,double width,double lintel,double height,Color paint);
 void doorFrame(double start,double width,Color paint,DoorType type,double height);
-void roomDetails(const Space &room, bool upward);
+void roomDetails(const Space &room,bool upward,bool cutaway=false);
