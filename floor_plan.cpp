@@ -183,8 +183,20 @@ static void spaceLabel(const Space &s,bool selected=false) {
     }
     double size=limit(app.view.scale*1.05,11.5,14);
     char areaText[64],value[26];
-    const char *problem=furnitureWarning(s);
-    if (problem) snprintf(areaText,sizeof(areaText),"%s",problem);
+    bool twoLines=r.h>51 && r.w>58;
+    bool study=twoLines && !app.exporting && app.sitePanel && app.siteTab>=SunTab;
+    double direct=study ? sunlitFloor(s) : -1;
+    const char *problem=direct<0 ? furnitureWarning(s) : nullptr;
+    if (direct>=0) {
+        double amount=direct*squareUnit(app.plan);
+        if (direct<.01) snprintf(areaText,sizeof(areaText),"Shade");
+        else {
+            if (amount<.05) snprintf(value,sizeof(value),"<0.1");
+            else number(value,sizeof(value),amount,1);
+            snprintf(areaText,sizeof(areaText),"%s %s sun",value,areaUnit());
+        }
+    }
+    else if (problem) snprintf(areaText,sizeof(areaText),"%s",problem);
     else {
         Rect measured=selected ? roomMeasurement(s) : s.bounds;
         if (app.showSizes) {
@@ -197,7 +209,6 @@ static void spaceLabel(const Space &s,bool selected=false) {
             snprintf(areaText,sizeof(areaText),"%s %s",value,areaUnit());
         }
     }
-    bool twoLines=r.h>51 && r.w>58;
     const char *name=spaceName(s);
     char reference[88];
     if (app.exporting==Document) {
@@ -211,9 +222,10 @@ static void spaceLabel(const Space &s,bool selected=false) {
     double width=fmin(r.w-6, fmax(textWidth(name,size,true),twoLines ? textWidth(areaText,12) : 0)+18);
     double h=twoLines ? 35 : 20;
     y=limit(y,r.y+h/2+3,bottom(r)-h/2-3);
-    fill({midX(r)-width/2,y-h/2,width,h},0xfffffc,1,.88);
+    bool lit=direct>=.01;
+    fill({midX(r)-width/2,y-h/2,width,h},lit ? 0xfff2cf : 0xfffffc,lit ? 4 : 1,.92);
     label(name,midX(r),y-(twoLines ? 7.5 : 0),size,ink,true,.5,width-8);
-    if (twoLines) label(areaText,midX(r),y+8,12,problem ? warning : 0x47535c,false,.5,width-7);
+    if (twoLines) label(areaText,midX(r),y+8,12,problem ? warning : lit ? 0x83490c : 0x47535c,lit,.5,width-7);
 }
 
 void drawShower(const Space &room,const RoomWall *walls,double scale,bool edit) {

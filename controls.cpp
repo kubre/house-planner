@@ -462,6 +462,10 @@ static void edit(Field field) {
     app.field = field;
     app.replace = true;
     if (field==ProjectName) snprintf(app.input,sizeof(app.input),"%s",app.plan.name);
+    else if (field==SolarTime) {
+        int time=walkPlan().plot.sun.minutes;
+        snprintf(app.input,sizeof(app.input),"%02d:%02d",time/60,time%60);
+    }
     else if (field==Name) {
         bool trial=app.menu==HouseIdeas;
         const Plan &plan=trial ? proposedHome : app.plan;
@@ -553,7 +557,7 @@ void setInput(const char *text) {
         while (*text) {
             char ch=*text++;
             if (ch==',' || (!length && ch==' ')) continue;
-            if (!length && (ch<'0' || ch>'9') && ch!='.') return;
+            if (!length && (ch<'0' || ch>'9') && ch!=(app.field==SolarTime ? ':' : '.')) return;
             if (n==31) return;
             digits[n++]=ch;
         }
@@ -601,6 +605,16 @@ bool finishField() {
             notify("Use a length such as 5′ 8″ or 1727 mm.",true);
             return false;
         }
+    } else if (field==SolarTime) {
+        size_t digits=strspn(app.input,"0123456789");
+        bool colon=app.input[digits]==':';
+        if (!digits || (colon ? digits>2 || strspn(app.input+digits+1,"0123456789")!=2 ||
+                             app.input[digits+3] : digits>4 || app.input[digits])) {
+            notify("Enter a time such as 08:30 or 1430.",true);
+            return false;
+        }
+        int number=atoi(app.input);
+        value=colon ? number*100+atoi(app.input+digits+1) : digits<=2 ? number*100 : number;
     } else {
         char *end;
         value=strtod(app.input,&end);
@@ -1644,7 +1658,7 @@ static bool setSiteValue(Field field,double value) {
             p.sun.minutes=(int)value/100*60+(int)value%100;
         else {
             notify(field==TrueNorth ? "North can be 0 to 360 degrees." : field==Latitude ? "Enter 0 to 90 degrees." :
-                   field==StudyDay ? "Enter a day in the selected month." : "Enter solar time as 0930 or 1430.",true);
+                   field==StudyDay ? "Enter a day in the selected month." : "Enter a time such as 08:30 or 1430.",true);
             return false;
         }
         app.light=Daylight;

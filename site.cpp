@@ -32,15 +32,15 @@ void drawCompass(Rect view,const Plot &p) {
         ring(x,y,4.6,0x9c5e0e,1);
     }
     if (small && view.h<180) return;
-    double width=small ? 122 : 152;
+    double width=small ? 142 : 197;
     Rect key={view.x+9,view.y+(small ? 6 : 51),width,small ? 22. : 27.};
     fill(key,paper,4,.96);
     border(key,edge,1,4);
     if (sun.elevation>0) {
         circle(key.x+12,midY(key),4.5,0xffb637);
-        label("Direct sun",key.x+21,midY(key),small ? 10.5 : 12,ink,true);
-        circle(right(key)-(small ? 40 : 51),midY(key),4.5,0x536c80);
-        label("Shade",right(key)-6,midY(key),small ? 10.5 : 12,ink,true,1);
+        label(small ? "Direct sun" : "Sunlit floor area",key.x+21,midY(key),small ? 10.5 : 12,ink,true);
+        circle(right(key)-(small ? 46 : 56),midY(key),4.5,0x536c80);
+        label("Shade",right(key)-8,midY(key),small ? 10.5 : 12,ink,true,1);
     } else label("Sun below horizon",midX(key),midY(key),small ? 10.5 : 12,ink,true,.5);
 }
 
@@ -469,7 +469,7 @@ static void sunRows(Rect area,const Plot &p,double step) {
         const int minutes[]={480,720,900,1020};
         for (int i=0;i<4;++i) button(slot(row,i,4),SetSolarTime,minutes[i],NoIcon,times[i],s.minutes==minutes[i],false,true);
         row.y+=step;
-        quantity(row,StudyDay,s.day,"Month");
+        quantity(row,StudyDay,s.day,"Date");
         row.y+=step;
         const int days[]={80,172,266,355};
         const char *season[]={"Mar","Jun","Sep","Dec"};

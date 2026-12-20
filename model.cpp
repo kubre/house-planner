@@ -1272,15 +1272,24 @@ void drawSunOnPlan(const Plan &plan,int level) {
     scene.following=false;
     scene.space=0;
     castSunlight(plan,level);
-    Point shape[6];
-    int count=outline(plot,false,shape);
     cairo_save(pen);
-    for (int i=0;i<count;++i) {
-        Point p=screen(shape[i]);
-        if (i) cairo_line_to(pen,p.x,p.y);
-        else cairo_move_to(pen,p.x,p.y);
+    if (level) {
+        for (int i=0;i<plan.spaces.count;++i) {
+            const Space &s=plan.spaces[i];
+            if (s.floor!=level) continue;
+            Rect r=screenRect(s.bounds);
+            cairo_rectangle(pen,r.x,r.y,r.w,r.h);
+        }
+    } else {
+        Point shape[6];
+        int count=outline(plot,false,shape);
+        for (int i=0;i<count;++i) {
+            Point p=screen(shape[i]);
+            if (i) cairo_line_to(pen,p.x,p.y);
+            else cairo_move_to(pen,p.x,p.y);
+        }
+        cairo_close_path(pen);
     }
-    cairo_close_path(pen);
     cairo_clip(pen);
     if (scene.light==Night) fill(bounds,0x203757,0,.34);
     else {
@@ -1300,7 +1309,7 @@ void drawSunOnPlan(const Plan &plan,int level) {
                 unsigned *row=pixels+y*stride;
                 for (int x=0;x<w;++x) {
                     float lit=floorSunlight(scene.sun,(x+.5f)*dx,(y+.5f)*dy);
-                    unsigned alpha=44+lit*116,red=8+lit*152,green=17+lit*91,blue=25;
+                    unsigned alpha=44.5f+lit*116,red=8+lit*152,green=17+lit*91,blue=25;
                     row[x]=(alpha<<24)|(red<<16)|(green<<8)|blue;
                 }
             }
@@ -1313,6 +1322,26 @@ void drawSunOnPlan(const Plan &plan,int level) {
         cairo_paint(pen);
     }
     cairo_restore(pen);
+}
+
+double sunlitFloor(const Space &room) {
+    if (scene.light==Night) return 0;
+    if (!sunImage || room.floor!=scene.sun.level || room.kind==Stairs) return -1;
+    Rect r=clearInside(room);
+    const Plot &plot=walkPlan().plot;
+    int width=cairo_image_surface_get_width(sunImage),height=cairo_image_surface_get_height(sunImage);
+    double sx=width/plot.width,sy=height/depth(plot);
+    int startX=(int)limit(round(r.x*sx),0,width),endX=(int)limit(round(right(r)*sx),0,width);
+    int startY=(int)limit(round(r.y*sy),0,height),endY=(int)limit(round(bottom(r)*sy),0,height);
+    if (endX-startX<3 || endY-startY<3) return -1;
+    int stride=cairo_image_surface_get_stride(sunImage)/4;
+    const unsigned *pixels=(const unsigned *)cairo_image_surface_get_data(sunImage);
+    int sum=0;
+    for (int y=startY;y<endY;++y) {
+        const unsigned *row=pixels+y*stride;
+        for (int x=startX;x<endX;++x) sum+=(row[x]>>24)-44;
+    }
+    return area(r)*sum/(116.*(endX-startX)*(endY-startY));
 }
 
 int modelSpace(Point mouse) {

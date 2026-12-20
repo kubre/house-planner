@@ -311,6 +311,7 @@ inline constexpr const char *sideNames[]={"Back","Right","Front","Left"};
 void drawSetbackLimit(const Plot &p,Side side);
 void setbackReport(char *text,int size,const Plot &p,Side side);
 void drawSunOnPlan(const Plan &plan,int level);
+double sunlitFloor(const Space &room);
 const char *siteFieldName(Field field);
 struct SunPosition {
     double azimuth,elevation;

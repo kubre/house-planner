@@ -527,7 +527,7 @@ static void keypad(Rect r) {
             label(lengthUnit(),x+w-11,y+62,14,muted,true,1);
     } else if (!letters) {
         const char *suffix=app.field==Area || app.field==Size ? areaUnit() : app.field==StudyDay ? "" :
-                           app.field==SolarTime ? "HHMM" : app.field>=TrueNorth ? "°" : "%";
+                           app.field==SolarTime ? "HH:MM" : app.field>=TrueNorth ? "°" : "%";
         label(suffix,x+w-11,y+62,14,muted,true,1);
     }
     y+=97;
@@ -543,6 +543,7 @@ static void keypad(Rect r) {
                 continue;
             }
             int code=letters ? keynames[row][col] : "123456789.0<"[3*row+col];
+            if (app.field==SolarTime && code=='.') code=':';
             if (letters && code>='A' && !phone.upper) code+='a'-'A';
             char key[2]={(char)code,0};
             tile(cell({x,y+row*h,w,h-4},col,count,3),TouchKey,code,code=='<' ? "Erase" : key);
