@@ -161,8 +161,15 @@ static double roadDepth(const Plot &plot,Point point) {
         if (local.y>epsilon || -local.y>plot.surroundings[side].roadWidth-personRadius) continue;
         if (local.x<0 || local.x>edge.length) {
             int across=(side+(local.x<0 ? 3 : 1))%4;
-            if (plot.shape==Taper || plot.sides[across]!=Road ||
-                fmax(-local.x,local.x-edge.length)>plot.surroundings[across].roadWidth-personRadius) continue;
+            double distance=fmax(-local.x,local.x-edge.length);
+            if (plot.sides[across]!=Road) {
+                RoadApproach approach=roadApproach(plot,side);
+                if (approach.side!=across || distance>approach.length-personRadius) continue;
+                double inset=approach.inset(distance);
+                if (-local.y<inset+personRadius || -local.y>plot.surroundings[side].roadWidth-inset-personRadius) continue;
+                return -local.y-inset;
+            }
+            if (plot.shape==Taper || distance>plot.surroundings[across].roadWidth-personRadius) continue;
         }
         return -local.y;
     }
@@ -210,6 +217,34 @@ struct Stop {
 
 static double distance(Point a,Point b) { return hypot(a.x-b.x,a.y-b.y); }
 
+static bool beyondCorner(const Plot &plot,Point p) {
+    return (p.x<0 || p.x>plot.width) && (p.y<0 || p.y>depth(plot));
+}
+
+static bool clearRoute(const Plot &plot,Point from,Point to) {
+    if (!clearStep(from,to)) return false;
+    if (app.walk.level || plot.shape!=Rectangle || (!beyondCorner(plot,from) && !beyondCorner(plot,to))) return true;
+    for (int i=0;i<4;++i) {
+        RoadApproach approach=roadApproach(plot,i);
+        if (approach.side<0) continue;
+        SiteEdge edge=siteEdge(plot,i);
+        bool forward=approach.side==(i+1)%4;
+        auto local=[&](Point p) {
+            Point q=edge.local(p);
+            return Point{forward ? q.x-edge.length : -q.x,-q.y};
+        };
+        Point a=local(from),b=local(to);
+        if (a.x>b.x) {Point temp=a;a=b;b=temp;}
+        if (b.x<=epsilon || (a.y<=epsilon && b.y<=epsilon)) continue;
+        double width=plot.surroundings[i].roadWidth;
+        if (a.x<0) a.y+=(b.y-a.y)*(-a.x)/(b.x-a.x);
+        double margin=personRadius+approach.inset(b.x);
+        if (a.y<margin-epsilon || a.y>width-margin+epsilon || b.y<margin-epsilon || b.y>width-margin+epsilon)
+            return false;
+    }
+    return true;
+}
+
 static bool findRoute(Point goal,bool rounded) {
     WalkView &view=app.walk;
     Records<Stop> stops;
@@ -220,6 +255,18 @@ static bool findRoute(Point goal,bool rounded) {
     };
     const Plot &plot=walkPlan().plot;
     if (plot.shape==Corner) add(cutPoint(plot,false));
+    if (!view.level && plot.shape==Rectangle && (beyondCorner(plot,view.position) || beyondCorner(plot,goal))) {
+        for (int i=0;i<4;++i) {
+            RoadApproach approach=roadApproach(plot,i);
+            if (approach.side<0) continue;
+            SiteEdge edge=siteEdge(plot,i);
+            double end=approach.side==(i+1)%4 ? edge.length : 0;
+            double middle=plot.surroundings[i].roadWidth*.5;
+            add(edge.at(end,-middle));
+            if (approach.width*.5>personRadius+.1)
+                add(edge.at(end,-approach.transition*.5-personRadius-.08));
+        }
+    }
     for (int i=0;i<view.obstacles.count;++i) {
         Rect r=view.obstacles[i];
         for (int j=0;j<4;++j) {
@@ -248,7 +295,7 @@ static bool findRoute(Point goal,bool rounded) {
             Stop &b=stops[i];
             if (b.done) continue;
             double length=a.distance+distance(a.place,b.place);
-            if (length<b.distance-epsilon && length+b.remainder<stops[1].distance && clearStep(a.place,b.place)) {
+            if (length<b.distance-epsilon && length+b.remainder<stops[1].distance && clearRoute(plot,a.place,b.place)) {
                 b.previous=current;
                 b.distance=length;
             }
@@ -281,7 +328,7 @@ void walkToPoint(Point place) {
         if (best>=3.6) {notify("Choose a clear spot on this floor.",true);return;}
         place=nearest;
     }
-    if (clearStep(view.position,place)) view.route.append()=place;
+    if (clearRoute(walkPlan().plot,view.position,place)) view.route.append()=place;
     else if (!findRoute(place,false) && !findRoute(place,true)) {
         notify("No clear route. Check the doors and furniture.",true);
         return;

@@ -48,6 +48,7 @@ void rod(double x,double y,double z,double endX,double endY,double endZ,double r
 void drawPerson(double stride,double motion);
 Point walkingFloorPoint(Point click,double level);
 Point walkingTarget(Point click);
+void drawPlotDistances(const Plot &plot,Rect frame);
 void profile(double x,double y,double z,double width,double depth,double upperX,double upperY,
              double upperZ,double upperWidth,double upperDepth,Color material);
 void drawStairFlight(StairRun run,bool ascending);

@@ -681,7 +681,7 @@ void drawPlan() {
     double reserveX=showRooms ? 132 : 204;
     if (app.touch && !app.exporting) {
         reserveX=showRooms ? 97 : 112;
-        reserveY=showRooms ? 99 : 130;
+        reserveY=showRooms || r.h<240 ? 99 : 130;
     }
     double scale=fmin(fmax(30,r.w-reserveX)/plan.plot.width,fmax(30,r.h-reserveY)/depth(plan.plot))*
                  (app.exporting ? 1 : preview ? app.ideaZoom : app.zoom);

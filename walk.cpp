@@ -195,9 +195,37 @@ bool positionInRoom(const Space &room,bool reset) {
     return false;
 }
 
+static void visitPlot(const Plot &plot) {
+    WalkView &view=app.walk;
+    bool map=!view.active || view.map;
+    bool follow=view.follow;
+    view={};
+    view.active=true;
+    view.follow=follow;
+    view.map=map;
+    Rect area=layout(plot);
+    Point aim={midX(area),midY(area)};
+    view.position={aim.x,bottom(area)-fmin(area.h*.12,1.)};
+    int side=plot.mainRoad;
+    if (plot.sides[side]==Road) {
+        SiteEdge edge=siteEdge(plot,side);
+        double width=plot.surroundings[side].roadWidth;
+        double distance=fmin(width-personRadius-.08,edge.length*.85);
+        if (distance>0) view.position=edge.at(edge.length*.5,-distance);
+    }
+    view.yaw=view.bearing=atan2(aim.x-view.position.x,view.position.y-aim.y);
+    view.pitch=-.19;
+    view.tilt=.75;
+    view.zoom=1;
+    view.height=groundHeight(plot,view.position);
+    app.mouse={-1,-1};
+    app.messageUntil=0;
+    app.dirty=true;
+}
+
 void startWalk(int level, int id) {
     const Plan &plan=walkPlan();
-    if (!plan.spaces.count) {notify("Place a room to start a walk.",true);return;}
+    if (!plan.spaces.count) {visitPlot(plan.plot);return;}
     int index=findSpace(plan,id);
     if (index<0 || plan.spaces[index].floor!=level) {
         index=-1;
@@ -239,6 +267,7 @@ void startWalk(int level, int id) {
 
 void startAtEntrance() {
     const Plan &plan=walkPlan();
+    if (!plan.spaces.count) {visitPlot(plan.plot);return;}
     Opening door={};
     int entrance=frontEntry(plan,door);
     startWalk(0,entrance);
@@ -618,8 +647,11 @@ void pressWalk(Point p) {
     view.approaching=false;
     if (view.map && contains(view.mapBounds,p)) {
         Point point={(p.x-view.mapOrigin.x)/view.mapScale,(p.y-view.mapOrigin.y)/view.mapScale};
-        int index=roomAt(walkPlan(),view.level,point);
-        if (index>=0 && !visitRoom(walkPlan().spaces[index])) notify("This room has no clear standing space.",true);
+        const Plan &plan=walkPlan();
+        int index=roomAt(plan,view.level,point);
+        if (index>=0) {
+            if (!visitRoom(plan.spaces[index])) notify("This room has no clear standing space.",true);
+        } else if (!view.level && onWalkSurface(plan.plot,point,0)) walkToPoint(point);
         app.dirty=true;
         return;
     }
@@ -674,37 +706,70 @@ void releaseWalk(Point p) {
 void drawWalkMap(const Plan &plan, Rect r) {
     WalkView &view=app.walk;
     view.mapBounds=r;
+    if (!plan.spaces.count) drawPlotDistances(plan.plot,app.view.canvas);
     fill(r,graphite,4,.94);
     border(r,0xb6c9d0,1,4,.66);
     const Plot &p=plan.plot;
     double streets[4]={};
+    double extent[4]={};
+    RoadApproach approaches[4];
+    bool outside=!view.room || (view.approaching && !onPlot(p,view.destination,false));
     for (int i=0;!view.level && i<4;++i) {
         if (p.sides[i]!=Road) continue;
         double reach=6.5;
         SiteEdge edge=siteEdge(p,i);
         if (!view.room) reach=fmax(reach,-edge.local(view.position).y);
         if (view.approaching) reach=fmax(reach,-edge.local(view.destination).y);
+        if (outside) approaches[i]=roadApproach(p,i);
+        int side=approaches[i].side;
+        if (side>=0) extent[side]=fmax(extent[side],approaches[i].length);
+        if (side>=0 || !plan.spaces.count) reach=p.surroundings[i].roadWidth;
         streets[i]=fmin(p.surroundings[i].roadWidth,reach);
+        extent[i]=streets[i];
     }
-    double width=p.width+streets[LeftSide]+streets[RightSide];
-    double height=depth(p)+streets[BackSide]+streets[FrontSide];
+    double width=p.width+extent[LeftSide]+extent[RightSide];
+    double height=depth(p)+extent[BackSide]+extent[FrontSide];
     double scale=fmin((r.w-26)/width,(r.h-49)/height);
-    Point origin={midX(r)+(streets[LeftSide]-width*.5)*scale,midY(r)+(streets[BackSide]-height*.5)*scale-10};
+    Point origin={midX(r)+(extent[LeftSide]-width*.5)*scale,midY(r)+(extent[BackSide]-height*.5)*scale-10};
     view.mapScale=scale;view.mapOrigin=origin;
+    auto mapPoint=[&](Point p) {return Point{origin.x+p.x*scale,origin.y+p.y*scale};};
     for (int i=0;i<4;++i) {
         if (!streets[i]) continue;
         SiteEdge edge=siteEdge(p,i);
         double a=p.shape==Taper ? 0 : -streets[(i+3)%4];
         double b=edge.length+(p.shape==Taper ? 0 : streets[(i+1)%4]);
         Point corners[]={edge.at(a,0),edge.at(b,0),edge.at(b,-streets[i]),edge.at(a,-streets[i])};
-        for (Point &pt:corners) pt={origin.x+pt.x*scale,origin.y+pt.y*scale};
+        for (Point &pt:corners) pt=mapPoint(pt);
         poly(corners,4,0x63727a);
+        const RoadApproach &approach=approaches[i];
+        if (approach.side<0) continue;
+        Point road[18];
+        for (int j=0;j<=8;++j) {
+            double distance=approach.length*j/8;
+            double x=approach.side==(i+1)%4 ? edge.length+distance : -distance;
+            double offset=approach.inset(distance);
+            road[j]=mapPoint(edge.at(x,-offset));
+            road[17-j]=mapPoint(edge.at(x,-streets[i]+offset));
+        }
+        poly(road,18,0x63727a);
     }
     Point plot[6];
     int n=outline(plan.plot,false,plot);
-    for (int i=0;i<n;++i) plot[i]={origin.x+plot[i].x*scale,origin.y+plot[i].y*scale};
+    for (int i=0;i<n;++i) plot[i]=mapPoint(plot[i]);
     poly(plot,n,0x475d57);
     poly(plot,n,0x9eafa7,1);
+    if (!plan.spaces.count) {
+        if (p.shape!=Corner) for (int i=0;i<4;++i) {
+            if (!layoutBoundary(p,i)) continue;
+            Point a=plot[i],b=plot[(i+1)%4];
+            line(a.x,a.y,b.x,b.y,0xff8875,2);
+        }
+        if (p.left || p.back || p.front || p.right) {
+            int count=outline(p,true,plot);
+            for (int i=0;i<count;++i) plot[i]=mapPoint(plot[i]);
+            dash(3,2);poly(plot,count,0xffbf45,1);dash();
+        }
+    }
     for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
         if (s.floor!=view.level) continue;
@@ -738,7 +803,9 @@ void drawWalkMap(const Plan &plan, Rect r) {
     poly(direction,3,0x075980,0,.37);
     circle(0,0,6,paper);circle(0,0,4.5,0x007395);
     line(0,-2,0,-9,paper,2.2);cairo_restore(pen);
-    label(app.touch ? "Tap to visit" : "Click a room to visit it",midX(r),bottom(r)-16,12,paper,true,.5,r.w-15);
+    const char *hint=plan.spaces.count ? (app.touch ? "Tap to visit" : "Click a room to visit it") :
+                                       (app.touch ? "Tap to walk" : "Click the map to walk");
+    label(hint,midX(r),bottom(r)-16,12,paper,true,.5,r.w-15);
 }
 
 void drawWalk(double width, double height) {
@@ -756,7 +823,11 @@ void drawWalk(double width, double height) {
     if (room>=0 && !view.trip.climbing)
         button({14,frame.y+55,111,36},EditWalkRoom,0,PencilIcon,"Edit room",false,false,true);
     double w=fmin(88,(width-643)/plan.floors);
-    if (w<62 || plan.floors>7) floorNavigation({247,7,275,32},VisitFloor,view.level,plan.floors);
+    if (!plan.spaces.count) {
+        char text[108];
+        snprintf(text,sizeof(text),"%s   ·   %.2f %s",plan.name,plan.plot.area*squareUnit(plan),areaUnit());
+        label(text,260,23,13,paper,true,0,width-650);
+    } else if (w<62 || plan.floors>7) floorNavigation({247,7,275,32},VisitFloor,view.level,plan.floors);
     else for (int i=0;i<plan.floors;++i) {
         Rect item={247+i*w,7,w-3,32};
         bool active=i==view.level;
@@ -779,7 +850,7 @@ void drawWalk(double width, double height) {
     }
     drawDoorAction({width*.5-89,height-101,178,39});
     fill({0,height-48,width,48},graphite);
-    label(room>=0 ? spaceName(plan.spaces[room]) : "Outside",15,height-32,14,paper,true,0,144);
+    label(room>=0 ? spaceName(plan.spaces[room]) : onPlot(plan.plot,view.position,false) ? "Outside" : "Road",15,height-32,14,paper,true,0,144);
     label(plan.metric ? "1.73 m person" : "5′8″ person",15,height-14,12,0xc1ced7);
     const char *buttons[]={"Turn left","Forward","Back","Turn right"};
     for (int i=0;i<4;++i) {

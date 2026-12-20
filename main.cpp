@@ -370,6 +370,7 @@ int main(int argc, char **argv) {
                 if (!strcmp(argv[7],"site")) execute(EditRoads);
                 else if (!strcmp(argv[7],"street")) {execute(ShowModel);execute(ShowStreet);}
                 else if (!strcmp(argv[7],"3d")) execute(ShowModel);
+                else if (!strcmp(argv[7],"walk")) startAtEntrance();
                 else return 1;
             }
         } else if (argc>=6) {

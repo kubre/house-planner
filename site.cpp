@@ -279,7 +279,9 @@ void drawSurroundings(Rect bounds, Plot p, bool land) {
         bool marked=markedLand(p,i);
         if (kind==OpenLand && !marked && !shortfall && !drag && !(interactive && app.sitePanel && app.siteTab<SunTab)) continue;
         bool vertical=i%2;
-        Rect bar=strip(bounds,side,land ? (vertical ? (app.touch ? 39 : 62) : 44) : (vertical ? 32 : 28),land ? 30 : 27);
+        bool compact=land && app.touch && !app.exporting && app.view.canvas.h<240;
+        Rect bar=compact ? strip(bounds,side,34,24) :
+            strip(bounds,side,land ? (vertical ? (app.touch ? 39 : 62) : 44) : (vertical ? 32 : 28),land ? 30 : 27);
         if (!overlaps(bar,app.view.canvas)) continue;
         bool over=interactive && !drag && contains(bar,app.mouse);
         bool selected=(drag && side==to) || (app.sitePanel && app.siteTab<SunTab && side==app.siteSide);
@@ -334,6 +336,7 @@ void drawSurroundings(Rect bounds, Plot p, bool land) {
             else if (width>132) snprintf(content,sizeof(content),"%s   /   Min %s %s",sideNames[i],amount,lengthUnit());
             else snprintf(content,sizeof(content),"Check gap");
         }
+        else if (width<135) snprintf(content,sizeof(content),"%s",layoutBoundary(p,i) ? "Boundary" : kind==Road ? "Road" : name);
         else if (marked) snprintf(content,sizeof(content),"%s%s",name,dimension);
         else if (width>207) snprintf(content,sizeof(content),"%s   ·   %s%s",sideNames[i],name,dimension);
         else if (width>142) snprintf(content,sizeof(content),"%s%s",settings[kind],dimension);

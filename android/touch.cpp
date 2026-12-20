@@ -576,7 +576,8 @@ static void walkTools(double width,double height) {
     drawInteriorView(plan,frame);
     fill({0,0,width,49},graphite);
     int index=findSpace(plan,view.room);
-    label(index<0 ? "Outside" : spaceName(plan.spaces[index]),12,15,15,paper,true,0,width-205);
+    const char *title=!plan.spaces.count ? plan.name : index<0 ? "Outside" : spaceName(plan.spaces[index]);
+    label(title,12,15,15,paper,true,0,width-205);
     char line[70];snprintf(line,sizeof(line),"%s  /  %s",levelName(view.level),plan.metric ? "1.73 m" : "5′8″");
     label(line,12,34,12,edge,false,0,width-205);
     if (plan.floors>1) {
@@ -612,7 +613,7 @@ static void walkTools(double width,double height) {
         tile({x,height-63,80,48},TakeStairs,direction,direction>0 ? "Up" : "Down",false,StairIcon,true);
     }
     bool doorway=drawDoorAction({width-174,height-117,164,45});
-    if (!doorway && !view.moved && !phone.moving && !phone.looking) {
+    if (!doorway && !view.moved && !phone.moving && !phone.looking && (!view.follow || plan.spaces.count)) {
         Rect hint={width-163,height-106,153,30};
         fill(hint,graphite,4,.74);
         label("Drag here to look",midX(hint),midY(hint),13,paper,true,.5);
@@ -683,17 +684,17 @@ static void viewStrip(Rect row, Page page) {
         char text[64],numberText[30];
         number(numberText,sizeof(numberText),plan.plot.area*squareUnit(plan),2);
         snprintf(text,sizeof(text),"%s %s",numberText,areaUnit());
-        label(text,row.x+13,midY(row),15,ink,true,0,row.w-200);
+        label(text,row.x+10,midY(row),15,ink,true,0,row.w-252);
+        tile({right(row)-82,row.y+3,76,38},EnterWalk,0,"Walk",false,EyeIcon,true);
         if (page==StreetsPage) {
-            double x=right(row)-192;
-            tile({x,row.y+3,58,38},TouchView,0,"Plan",!app.model);
-            tile({x+62,row.y+3,55,38},TouchView,1,"3D",app.model);
-            button({right(row)-69,row.y+2,63,41},Fit,0,FitIcon,"Fit");
+            double x=right(row)-239;
+            tile({x,row.y+3,52,38},TouchView,0,"Plan",!app.model);
+            tile({x+56,row.y+3,48,38},TouchView,1,"3D",app.model);
+            button({x+108,row.y+2,45,41},Fit,0,FitIcon,nullptr);
             return;
         }
-        icon(LockIcon,right(row)-188,midY(row),pine,16);
-        button({right(row)-171,row.y+2,96,41},Measure,0,RulerIcon,"Measure");
-        button({right(row)-69,row.y+2,63,41},Fit,0,FitIcon,"Fit");
+        button({right(row)-239,row.y+2,101,41},Measure,0,RulerIcon,"Measure");
+        button({right(row)-133,row.y+2,47,41},Fit,0,FitIcon,nullptr);
         return;
     }
     double x=right(row)-202;

@@ -713,7 +713,10 @@ static void toolbar(double width, double height, double left) {
             snprintf(clearance,sizeof(clearance),narrow ? "%s %s  ·  Click an edge" : "%s %s of land  ·  Click or drag an edge to leave space outside",total,areaUnit());
             hint=clearance;
         }
-        label(hint,center-(narrow ? 40 : 0),67,13,muted,true,.5,width-left-(narrow ? 332 : 70));
+        double walkX=width-(narrow ? 280 : 111);
+        double begin=narrow ? left+130 : left+8;
+        label(hint,narrow ? (begin+walkX)*.5 : center,67,13,muted,true,.5,walkX-begin-10);
+        button({walkX,52,102,30},EnterWalk,0,EyeIcon,"Walk plot",false,false,true);
         double tileWidth=fmin(113,(width-left-50)/4);
         double tileHeight=59;
         double y=height-66;
@@ -738,6 +741,10 @@ static void toolbar(double width, double height, double left) {
     button({tools.x,tools.y,32,34},SelectTool,0,ArrowIcon,nullptr,!app.hand && app.placing==kindCount,false,false,"Select");
     button({tools.x+36,tools.y,32,34},HandTool,0,HandIcon,nullptr,app.hand,false,false,"Pan");
     double titleStart=right(tools)+8;
+    if (!start && !app.plan.spaces.count) {
+        button({titleStart,y+2,104,30},EnterWalk,0,EyeIcon,"Walk plot",false,true);
+        titleStart+=111;
+    }
     if (app.step==Rooms) {
         button({titleStart,y+2,91,30},ShowModel,0,CubeIcon,"3D view",false,false,true,"Rotate the house and click rooms to edit them");
         titleStart+=98;
@@ -894,7 +901,8 @@ static void cameraControls(double width, double height, double left, bool previe
     if (walkPlan().spaces.count)
         button({width-324,54,109,30},BrowseFloors,ChooseInterior,SpacesIcon,"Interiors",false,false,true,"Choose a room to furnish in 3D");
     lightButton({width-208,54,91,30});
-    if (walkPlan().spaces.count) button({width-110,54,101,30},EnterWalk,0,EyeIcon,app.modelView==StreetView ? "Walk in" : "Walk",false,true);
+    const char *walkTitle=!walkPlan().spaces.count ? "Walk plot" : app.modelView==StreetView ? "Walk in" : "Walk";
+    button({width-110,54,101,30},EnterWalk,0,EyeIcon,walkTitle,false,true);
     double y=height-70;
     Rect turn={left+14,y,105,46};
     card(turn,12);

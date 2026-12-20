@@ -843,6 +843,32 @@ static void approachSurface(RoadApproach approach,double length,double width,boo
     }
 }
 
+static void plotMarkers(const Plot &plot,bool inside) {
+    Point corners[6];
+    int count=outline(plot,inside,corners);
+    for (int i=0;i<count;++i) {
+        Point a=corners[i],b=corners[(i+1)%count];
+        double length=hypot(b.x-a.x,b.y-a.y);
+        if (length<epsilon) continue;
+        useSiteEdge({a,{(b.x-a.x)/length,(b.y-a.y)/length},length},0);
+        if (inside) {
+            double step=length/limit(round(length/1.7),1,64);
+            for (double x=0;x<length-epsilon;x+=step)
+                surface(x,-.065,.036,step*.62,.13,0xffbf45);
+        } else {
+            bool boundary=plot.shape!=Corner && layoutBoundary(plot,i);
+            Color marking=boundary ? 0xc4402d : 0x00636a;
+            surface(0,-.13,.015,length,.26,marking);
+            surface(0,-.044,.023,length,.088,0xfff7df);
+            block(-.087,-.087,.01,.174,.174,1.57,marking);
+            block(-.087,-.087,1.58,.174,.174,.34,0xfff9eb);
+            block(-.087,-.087,1.92,.174,.174,.38,marking);
+            block(-.106,-.106,2.3,.212,.212,.11,0xfff9eb);
+        }
+    }
+    modelOrigin({},0,0);
+}
+
 static void plotBase(const Plan &plan, bool ground,bool context=false) {
     const Plot &p=plan.plot;
     Point points[6];
@@ -853,6 +879,10 @@ static void plotBase(const Plan &plan, bool ground,bool context=false) {
     solid(points,count,-.14,.14,0xb2cb95,0x8fa77e);
     surfaceFinish(PlainSurface);
     if (!ground) return;
+    if (!plan.spaces.count && (scene.perspective || scene.following)) {
+        plotMarkers(p,false);
+        if (p.left || p.back || p.front || p.right) plotMarkers(p,true);
+    }
     Opening entry={};
     int entrance=frontEntry(plan,entry);
     if (entrance) {
@@ -893,7 +923,7 @@ static void plotBase(const Plan &plan, bool ground,bool context=false) {
             else surface(path.x+x,path.y,.018,.04,path.h,0xb8bdad);
         }
     }
-    if (p.shape==Rectangle && p.back>=3 && p.sides[BackSide]!=Road) {
+    if (plan.spaces.count && p.shape==Rectangle && p.back>=3 && p.sides[BackSide]!=Road) {
         double radius=fmin(2.9,p.back*.42);
         modelTree(radius+1,radius+.35,radius,1);
         if (p.width>=15) modelTree(p.width-radius-.8,radius+.43,radius*.82,0);
@@ -916,7 +946,7 @@ static void plotBase(const Plan &plan, bool ground,bool context=false) {
             int before=(side+3)%4,after=(side+1)%4;
             double first=p.sides[before]==Road ? p.surroundings[before].roadWidth : 0;
             double last=p.sides[after]==Road ? p.surroundings[after].roadWidth : 0;
-            bool street=scene.perspective || scene.following;
+            bool street=scene.perspective || (scene.following && plan.spaces.count);
             bool startCap=layoutBoundary(p,before),endCap=layoutBoundary(p,after);
             RoadApproach approach=roadApproach(p,side);
             bool extended=approach.side>=0;
@@ -2044,7 +2074,7 @@ static void daylightSky(Rect frame,double horizon) {
     cairo_surface_flush(cairo_get_target(pen));
 }
 
-static void fitSite(const Plot &plot,double height) {
+static void fitSite(const Plot &plot,double height,double zoom) {
     double left=0,rightmost=0,top=0,base=0;
     auto include=[&](Point point,double z) {
         double x=point.x-scene.centerX,y=point.y-scene.centerY;
@@ -2084,7 +2114,7 @@ static void fitSite(const Plot &plot,double height) {
     double bottomMargin=app.touch ? 8 : 90;
     double width=scene.width-2*xMargin*scene.ratioX;
     double depth=scene.height-(topMargin+bottomMargin)*scene.ratioY;
-    scene.scale=fmin(width/(rightmost-left+2),fmax(20,depth)/(base-top+2))*app.modelZoom;
+    scene.scale=fmin(width/(rightmost-left+2),fmax(20,depth)/(base-top+2))*zoom;
     scene.offsetX-=(left+rightmost)*scene.scale*.5;
     scene.offsetY+=((topMargin-bottomMargin)*scene.ratioY-(top+base)*scene.scale)*.5;
 }
@@ -2284,7 +2314,7 @@ static bool modelScene(const Plan &plan,int level,ModelView mode,bool miniature,
     bool context=!miniature && (!plan.spaces.count || (app.sitePanel && (exterior || !level) && !app.exporting));
     if (context) {
         if (!touch && exterior) scene.offsetY-=27*sy;
-        fitSite(plan.plot,plan.spaces.count ? stack+(exterior ? 12+roofHeight : 8) : 0);
+        fitSite(plan.plot,plan.spaces.count ? stack+(exterior ? 12+roofHeight : 8) : 0,app.modelZoom);
     }
     cairo_save(pen);clip(view);
     if (!miniature) {
@@ -2378,9 +2408,19 @@ static void followPerson(const Plan &plan,const WalkView &view,Rect frame,cairo_
     scene.centerZ=z+personHeight*.51;
     scene.scale=fmin(scene.width/13.6,scene.height/12.4)*view.zoom;
     scene.offsetX=scene.width*.5;scene.offsetY=scene.height*.545;
+    bool site=!plan.spaces.count;
+    if (site) {
+        scene.offsetY=scene.height*.5;
+        fitSite(plan.plot,personHeight,1);
+        double zoom=fmax(view.zoom,scene.height*.039/(personHeight*scene.scale));
+        double follow=limit(fabs(zoom-1),0,1);
+        scene.offsetX+=(scene.width*.5-scene.offsetX)*follow;
+        scene.offsetY+=(scene.height*.5-scene.offsetY)*follow;
+        scene.scale*=zoom;
+    }
     fill(frame,0xe7efec);
     cairo_surface_flush(out);
-    if (!level) plotBase(plan,true);
+    if (!level) plotBase(plan,true,site);
     drawLevel(plan,level,0);
     scene.space=0;
     for (int i=0;i<scene.zones.count;++i) if (scene.zones[i].id==view.room) {scene.space=i+1;break;}
@@ -2442,7 +2482,9 @@ bool interiorScene(const Plan &plan,Rect frame,const WalkView &view) {
     scene.offsetX=scene.width*.5;scene.offsetY=scene.height*.5;
     if (!view.active && app.room.inside && (app.room.windowSide>=0 || app.wall.first))
         scene.offsetY+=scene.height*app.room.openingShiftY;
-    scene.scale=interiorFocalLength(scene.width,scene.height)*view.lens;
+    double lens=interiorFocalLength(scene.width,scene.height);
+    if (!plan.spaces.count) lens=fmin(lens,scene.width*.7);
+    scene.scale=lens*view.lens;
     double horizon=frame.y+(scene.offsetY+tan(view.pitch)*scene.scale)/scene.ratioY;
     daylightSky(frame,horizon);
     plotBase(plan,true);
@@ -2508,6 +2550,88 @@ bool drawModel(const Plan &plan,int level,ModelView mode,bool miniature) {
     auto draw=[&](Rect frame){return modelScene(plan,level,mode,false,frame);};
     if (!movingScene() || app.exporting) return draw(app.view.canvas);
     return drawMotion(app.view.canvas,app.touch ? 412000 : 865000,draw);
+}
+
+void drawPlotDistances(const Plot &plot,Rect frame) {
+    if (!scene.samples || app.exporting) return;
+    Point corners[6];
+    int count=outline(plot,false,corners);
+    Rect placed[6];
+    int used=0;
+    bool compact=frame.w<660;
+    double font=compact ? 11 : 13;
+    Rect person={};
+    if (!scene.perspective) {
+        double w=personHeight*scene.scale*.45/scene.ratioX;
+        double h=personHeight*scene.scale/scene.ratioY;
+        person={(scene.left+scene.offsetX)/scene.ratioX-w*.5,(scene.top+scene.offsetY)/scene.ratioY-h*.5,w,h};
+    }
+    auto covered=[&](Rect box) {
+        if (overlaps(box,app.walk.mapBounds)) return true;
+        if (!scene.perspective && overlaps(box,person)) return true;
+        for (int i=0;i<app.targetCount;++i)
+            if (overlaps(box,app.targets[i].r)) return true;
+        if (app.touch && overlaps(box,{17,bottom(frame)-146,122,122})) return true;
+        if (app.touch && !app.walk.follow && !app.walk.moved &&
+            overlaps(box,{right(frame)-163,bottom(frame)-106,153,30})) return true;
+        for (int j=0;j<used;++j) if (overlaps(box,placed[j])) return true;
+        return false;
+    };
+    for (int i=0;i<count;++i) {
+        Point a=corners[i],b=corners[(i+1)%count];
+        Vertex point=projectRelative((a.x+b.x)*.5-scene.centerX,(a.y+b.y)*.5-scene.centerY,.03-scene.centerZ);
+        if (scene.perspective) {
+            if (point.z<.1) continue;
+            point=onScreen(point);
+        }
+        double x=(scene.left+point.x)/scene.ratioX,y=(scene.top+point.y)/scene.ratioY;
+        if (!contains(inset(frame,4),{x,y}) || covered({x-4,y-4,8,8})) continue;
+        char length[40],title[36]={};
+        siteLength(length,sizeof(length),hypot(a.x-b.x,a.y-b.y));
+        bool boundary=plot.shape!=Corner && layoutBoundary(plot,i);
+        if (plot.shape!=Corner) {
+            int number=plot.surroundings[i].plotNumber;
+            if (boundary) snprintf(title,sizeof(title),"Layout edge");
+            else if (plot.sides[i]!=Road && number) snprintf(title,sizeof(title),"By plot %d",number);
+            else snprintf(title,sizeof(title),"%s",sideNames[i]);
+        }
+        double width=fmax(textWidth(length,font+1,true),textWidth(title,font,true))+18;
+        double height=title[0] ? 2*font+13 : font+12;
+        double shift=limit((x-midX(frame))*.2,-22,22);
+        double left=limit(x+shift-width*.5,frame.x+5,right(frame)-width-5);
+        double offset=scene.perspective && !compact ? 26 : 15;
+        bool below=y>frame.y+frame.h*(scene.perspective ? .5 : .63);
+        double above=y-offset-height,under=y+offset;
+        double gap=frame.h<360 ? 9 : offset;
+        double start=x-gap-width,end=x+gap;
+        Point vertical={left,below ? under : above};
+        Point horizontal={x>midX(frame) ? end : start,y-height*.5};
+        double dx=b.x-a.x,dy=b.y-a.y;
+        bool side=!scene.perspective && fabs(dx*scene.cosine-dy*scene.sine)<fabs(dx*scene.sine+dy*scene.cosine);
+        Point candidates[]={side ? horizontal : vertical,side ? vertical : horizontal,
+                            {left,below ? above : under},{x>midX(frame) ? start : end,y-height*.5},
+                            {x-width*.5,above},{x-width*.5,under},
+                            {horizontal.x,y-height},{horizontal.x,y}};
+        Rect r={};
+        for (Point origin:candidates) {
+            Rect box={origin.x,origin.y,width,height};
+            if (box.x<frame.x+4 || right(box)>right(frame)-4 || box.y<frame.y+4 || bottom(box)>bottom(frame)-4) continue;
+            if (covered(inset(box,-5))) continue;
+            r=box;
+            break;
+        }
+        if (!r.w) continue;
+        placed[used++]=r;
+        Color tint=boundary ? 0xac382b : pine;
+        line(x,y,midX(r),midY(r),paper,3);
+        line(x,y,midX(r),midY(r),tint,1.35);
+        circle(x,y,3.7,paper);
+        circle(x,y,2.4,tint);
+        fill(r,paper,4);
+        border(r,tint,1,4);
+        if (title[0]) label(title,midX(r),r.y+font*.5+5,font,tint,true,.5);
+        label(length,midX(r),bottom(r)-font*.5-6,font+1,ink,true,.5);
+    }
 }
 
 bool drawInteriorView(const Plan &plan,Rect frame) {
