@@ -418,7 +418,7 @@ bool fitRooms(Plan &plan, int floor, const Kind *additions, int added) {
         connectNearest(next,s.id);
     }
     Opening entry;
-    if (!floor && !frontEntry(next,entry)) return false;
+    if (!floor && next.entrance.mode!=RemovedEntrance && !frontEntry(next,entry)) return false;
     orientFurniture(next,floor);
     plan=next;
     return true;
@@ -614,9 +614,10 @@ static bool fitHome(const Plan &source, HomeOptions options, Plan &result, const
 
 static void retainRoomDetails(const Plan &source, Plan &result) {
     constexpr Decor standard={};
+    if (source.entrance.mode==RemovedEntrance) result.entrance=source.entrance;
     int first=0;
     while (first<source.spaces.count && !source.spaces[first].name[0] &&
-           source.spaces[first].decor==standard) ++first;
+           source.spaces[first].decor==standard && source.spaces[first].id!=source.entrance.room) ++first;
     if (first==source.spaces.count) return;
     Records<bool> matched;
     matched.clear(result.spaces.count);
@@ -631,6 +632,10 @@ static void retainRoomDetails(const Plan &source, Plan &result) {
         }
         if (next<0) continue;
         matched[next]=true;
+        if (old.id==source.entrance.room && !result.spaces[next].floor) {
+            result.entrance=source.entrance;
+            result.entrance.room=result.spaces[next].id;
+        }
         if (old.name[0]) snprintf(result.spaces[next].name,sizeof(old.name),"%s",old.name);
         result.spaces[next].decor=old.decor;
         if (old.decor.count || old.decor.layout==Individual) result.spaces[next].turns=old.turns;
@@ -721,8 +726,7 @@ static bool faceRoad(const Plan &source, HomeOptions options, Plan &result, Rect
         else s.bounds={site.x+r.x,site.y+r.y,r.w,r.h};
         s.turns=(s.turns+turn)%4;
     }
-    Opening entry;
-    return frontEntry(result,entry) && entry.side==side && streetAccess(result);
+    return streetAccess(result,side);
 }
 
 bool designHome(const Plan &source, HomeOptions options, Plan &result) {
@@ -730,7 +734,7 @@ bool designHome(const Plan &source, HomeOptions options, Plan &result) {
     if (p.mainRoad==FrontSide && p.sides[FrontSide]==Road && fitAllRooms(source,source,options,result,nullptr)) {
         if (p.shape!=Corner || !(p.corner&2)) return true;
         Opening entry;
-        if (frontEntry(result,entry) && entry.side==FrontSide) return true;
+        if (automaticEntry(result,entry) && entry.side==FrontSide) return true;
     }
     Rect site=layout(p);
     for (int i=0;i<4;++i) {

@@ -479,13 +479,14 @@ bool keepGroundFloor(const Plan &source, HomeOptions options, Plan &result);
 bool fitRooms(Plan &plan, int floor, const Kind *additions, int added);
 int fitAddition(Plan &trial, const Plan &source, int floor, Kind kind);
 int frontEntry(const Plan &plan, Opening &out);
+int automaticEntry(const Plan &plan,Opening &out);
 int placedEntrance(const Plan &plan,const Entrance &choice,Opening &out);
 int entrancePosition(const Space &room,Opening door);
 bool gardenWalk(const Plan &plan,const Space &garden,Opening gate,Rect path[2]);
 Rect entryPath(const Plot &plot, Opening entry);
 void setSurrounding(Plot &plot, Side side, Surrounding setting);
 void moveRoad(Plot &plot, Side from, Side to);
-bool streetAccess(const Plan &plan);
+bool streetAccess(const Plan &plan,int requiredSide=-1);
 Rect driveway(const Plan &plan, const Space &parking, Side *side=nullptr);
 inline bool hasDriveway(const Plan &plan, const Space &parking) {
     Rect r=driveway(plan,parking);

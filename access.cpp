@@ -221,6 +221,10 @@ int placedEntrance(const Plan &plan,const Entrance &choice,Opening &out) {
 int frontEntry(const Plan &plan, Opening &out) {
     if (plan.entrance.mode==RemovedEntrance) return 0;
     if (plan.entrance.mode==PlacedEntrance) return placedEntrance(plan,plan.entrance,out);
+    return automaticEntry(plan,out);
+}
+
+int automaticEntry(const Plan &plan,Opening &out) {
     for (int j=0;j<4;++j) {
         Side side=(Side)((j+plan.plot.mainRoad)%4);
         if (plan.plot.sides[side]!=Road) continue;
@@ -356,9 +360,11 @@ void restoreAutomaticLandings(Plan &plan) {
     }
 }
 
-bool streetAccess(const Plan &plan) {
+bool streetAccess(const Plan &plan,int requiredSide) {
     Opening entry;
-    if (!frontEntry(plan,entry) || plan.plot.sides[entry.side]!=Road) return false;
+    if (requiredSide>=0) {
+        if (!automaticEntry(plan,entry) || entry.side!=requiredSide) return false;
+    } else if (!frontEntry(plan,entry) || plan.plot.sides[entry.side]!=Road) return false;
     for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
         if (!s.floor && s.kind==Parking && !hasDriveway(plan,s)) return false;

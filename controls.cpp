@@ -886,11 +886,13 @@ static LayoutChange compareLayout(const Plan &a, const Plan &b, bool groundOnly)
 static void reviewTrial() {
     app.repairLayout=-1;
     app.review.count=0;
-    if (proposedHome.mode!=Manual && proposedHome.plot.sides[FrontSide]==Road && proposedHome.plot.mainRoad==FrontSide) return;
+    if (proposedHome.mode!=Manual && proposedHome.entrance.mode==AutomaticEntrance &&
+        proposedHome.plot.sides[FrontSide]==Road && proposedHome.plot.mainRoad==FrontSide) return;
     inspectPlan(proposedHome,app.review);
     if (!app.review.count) return;
     const Concern &first=app.review.concerns[0];
-    if (first.problem==NoDoor && first.neighbor>=0) return;
+    if ((first.problem==NoDoor && first.neighbor>=0) ||
+        (first.problem==NoEntrance && proposedHome.entrance.mode!=AutomaticEntrance)) return;
     int needed[kindCount]={};
     for (int i=0;i<proposedHome.spaces.count;++i) ++needed[proposedHome.spaces[i].kind];
     int best=floorLimit+1;
@@ -1186,6 +1188,16 @@ static void checkTrial() {
     else notify("Check the stairs between floors.",true);
 }
 
+static bool restoreEntryRoute(Plan &plan) {
+    Opening door={};
+    if (automaticEntry(plan,door)) {
+        plan.entrance={};
+        return true;
+    }
+    notify("No clear entrance. Check the roads and the path to the hall.",true);
+    return false;
+}
+
 static void saveTrialEdit(const Plan &before, bool changedTypes,PlanView view) {
     if (samePlan(before,proposedHome)) return;
     remember(drafts,before,view);
@@ -1375,7 +1387,10 @@ static void previewAction(Action action, int value, bool sampled) {
     if (!app.ideaValid) return;
     if (action==ApplyRepair && app.review.count) {
         const Concern &issue=app.review.concerns[0];
-        if (issue.problem==NoDoor && issue.neighbor>=0) {
+        if (issue.problem==NoEntrance && proposedHome.entrance.mode!=AutomaticEntrance) {
+            Plan before=proposedHome;
+            if (restoreEntryRoute(proposedHome)) saveTrialEdit(before);
+        } else if (issue.problem==NoDoor && issue.neighbor>=0) {
             Plan before=proposedHome;
             int a=proposedHome.spaces[issue.index].id,b=proposedHome.spaces[issue.neighbor].id;
             if (!toggleLink(proposedHome,a,b,true)) {notify("No more connections fit in this plan.",true);return;}
@@ -1544,7 +1559,9 @@ static void reviewAction(Action action, int value) {
             return;
         }
         Plan before=plan;
-        if (item.problem==BlockedDoor) {
+        if (item.problem==NoEntrance && plan.entrance.mode!=AutomaticEntrance) {
+            if (!restoreEntryRoute(plan)) return;
+        } else if (item.problem==BlockedDoor) {
             if (!clearDoorway(plan,item.index)) {
                 notify("No clear spot. Edit the room to change its layout.",true);
                 return;
@@ -1748,7 +1765,9 @@ static void editSite(Action action, int value) {
     int previousLevel=app.level;
     if (action==FaceStreet) {
         Plan fitted;
-        if (!designHome(plan,plan.requirements,fitted) || !streetAccess(fitted)) {
+        bool arranged=designHome(plan,plan.requirements,fitted);
+        fitted.entrance={};
+        if (!arranged || !streetAccess(fitted)) {
             notify("Try a different land shape or leave less space outside.",true);
             return;
         }

@@ -115,6 +115,10 @@ static void reviewPanel(Rect r, const Concern *issue) {
             case NoEntrance:
                 first="No clear front entrance.";
                 second="Leave a path from the hall to the road.";
+                if (plan.entrance.mode!=AutomaticEntrance) {
+                    second="Let the planner find a door to the road.";
+                    action="Restore auto entrance";
+                }
                 break;
             case NoStairs:
                 first="No stairs to the floor below.";

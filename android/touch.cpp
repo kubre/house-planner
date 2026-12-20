@@ -429,6 +429,7 @@ static void inspectTools(Rect r) {
     label(title,r.x,r.y+88,14,ink,true,0,r.w);
     const char *repair="Try fitting this floor";
     if (issue.problem==NoDoor && issue.neighbor>=0) repair="Add doorway";
+    if (issue.problem==NoEntrance && app.plan.entrance.mode!=AutomaticEntrance) repair="Restore auto entrance";
     if (issue.problem==NoStairs) repair="Add aligned stairs";
     if (issue.problem==BlockedDoor) repair="Clear path";
     if (issue.problem==MisplacedLanding) repair="Preview aligned stairs";

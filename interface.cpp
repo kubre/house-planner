@@ -1514,11 +1514,13 @@ static void houseIdeas(double width, double height, double panel, double left) {
     if (app.ideaValid) commandButton({286,0,119,46},EditRoads,RoadIcon,"Roads & sun",app.sitePanel);
     if (app.ideaValid && firstShortSetback(proposedHome.plot)>=0) circle(400,10,4,0xffb27b);
     bool door=app.review.count && app.review.concerns[0].problem==NoDoor && app.review.concerns[0].neighbor>=0;
-    bool repair=app.ideaValid && (door || app.repairLayout>=0);
+    bool entrance=app.review.count && app.review.concerns[0].problem==NoEntrance && proposedHome.entrance.mode!=AutomaticEntrance;
+    bool repair=app.ideaValid && (entrance || door || app.repairLayout>=0);
     bool reshaped=proposedHome.plot!=app.plan.plot;
     if (repair) {
         char fix[64];
-        if (door) snprintf(fix,sizeof(fix),"Add a doorway");
+        if (entrance) snprintf(fix,sizeof(fix),"Restore entry");
+        else if (door) snprintf(fix,sizeof(fix),"Add a doorway");
         else {
             int count=layouts[app.repairLayout].floors;
             snprintf(fix,sizeof(fix),"Fit rooms on %d %s",count,count==1 ? "floor" : "floors");
