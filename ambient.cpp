@@ -59,13 +59,29 @@ static void spread(unsigned char *__restrict out,const unsigned char *__restrict
     }
 }
 
+static void overhead(unsigned char *__restrict local,unsigned char *__restrict cover,
+                     const unsigned char *__restrict upper,int width,int count,int falloff) {
+    for (int i=width;i<count-width;++i) {
+        unsigned sum=4*upper[i]+upper[i-1]+upper[i+1]+upper[i-width]+upper[i+width];
+        unsigned shade=(sum*falloff+1024)>>11;
+        cover[i]=shade>cover[i] ? shade : cover[i];
+        unsigned combined=(local[i]*7+shade*5+4)>>3;
+        unsigned char value=combined>255 ? 255 : combined;
+        local[i]=value>local[i] ? value : local[i];
+    }
+}
+
 void diffuseAmbient(AmbientField &field) {
     int count=field.density.count/2;
     unsigned char *density=field.density.data;
     unsigned char *work=density+count;
     spread(density,work,count,1);
     spread(work,density,count,field.width);
-    spread(density,work,count,field.width*field.height);
+    int plane=field.width*field.height;
+    spread(density,work,count,plane);
+    int falloff=(int)roundf(256*expf(-.36f/field.scale));
+    for (int i=count-2*plane;i>=0;i-=plane)
+        overhead(density+i,work+i,work+i+plane,field.width,plane,falloff);
 }
 
 float ambientShade(const AmbientField &field,Position p,Position n) {

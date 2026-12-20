@@ -414,6 +414,11 @@ void rod(double x,double y,double z,double endX,double endY,double endZ,double r
         cylinder(x,y,fmin(z,endZ),radius,fabs(dz),material);
         return;
     }
+    if (scene.fillAmbient && radius>.052 && span<.38 && fabs(dz)>.24) {
+        double a=(x+endX)*.5,b=(y+endY)*.5;
+        fillBlock(scene.sun.ambient,scene.x+a*scene.u-b*scene.v-radius,scene.y+a*scene.v+b*scene.u-radius,
+                  scene.z+fmin(z,endZ),2*radius,2*radius,fabs(dz));
+    }
     double length=hypot(span,dz);
     double u=dx/span,v=dy/span,tilt=dz/length,rise=span/length;
     Vertex a[8],b[8];
