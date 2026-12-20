@@ -1,4 +1,4 @@
-#include "planner.h"
+#include "desktop_input.h"
 #include <SDL3/SDL.h>
 #include <signal.h>
 #include <stdlib.h>
@@ -14,72 +14,13 @@ static int width=1370,height=888,pixelsWide,pixelsHigh;
 static bool running=true;
 static SDL_Cursor *cursors[SDL_SYSTEM_CURSOR_COUNT];
 
-static SDL_SystemCursor cursorType() {
-    if (app.walk.active) {
-        if (app.walk.turning) return SDL_SYSTEM_CURSOR_MOVE;
-        if (hit(app.mouse).action || (app.walk.map && contains(app.walk.mapBounds,app.mouse))) return SDL_SYSTEM_CURSOR_POINTER;
-        return SDL_SYSTEM_CURSOR_CROSSHAIR;
-    }
-    auto openingCursor=[]() {
-        bool vertical=app.room.flat ? app.room.windowSide%2!=0 : fabs(app.opening.axis.y)>fabs(app.opening.axis.x);
-        return vertical ? SDL_SYSTEM_CURSOR_NS_RESIZE : SDL_SYSTEM_CURSOR_EW_RESIZE;
-    };
-    if (app.drag==MoveOpening && app.opening.edge) return openingCursor();
-    if (app.drag==MoveFurniture && app.handle) return app.handle==1 || app.handle==4 ? SDL_SYSTEM_CURSOR_NWSE_RESIZE : SDL_SYSTEM_CURSOR_NESW_RESIZE;
-    if (app.drag==Pan || app.drag==Move || app.drag==Orbit || app.drag==PickOnLand || app.drag==MoveRoad || app.drag==MoveDoor || app.drag==MoveFurniture || app.drag==MoveOpening) return SDL_SYSTEM_CURSOR_MOVE;
-    if (app.drag==PlotDepth) return SDL_SYSTEM_CURSOR_NS_RESIZE;
-    if (app.drag==PlotWidth) return SDL_SYSTEM_CURSOR_EW_RESIZE;
-    if (app.drag==SetGap) return app.handle==Left || app.handle==Right ? SDL_SYSTEM_CURSOR_EW_RESIZE : SDL_SYSTEM_CURSOR_NS_RESIZE;
-    Target t=hit(app.mouse);
-    if (app.drag==MoveBend || (t.action==EditField && t.value==BendOffset && contains(app.view.canvas,app.mouse)))
-        return app.siteSide%2 ? SDL_SYSTEM_CURSOR_NS_RESIZE : SDL_SYSTEM_CURSOR_EW_RESIZE;
-    if (t.action==SelectEdge && t.value>=Front && t.value<=Right &&
-        (app.menu==HouseIdeas || app.step==Rooms) && contains(app.view.canvas,app.mouse))
-        return t.value==Left || t.value==Right ? SDL_SYSTEM_CURSOR_EW_RESIZE : SDL_SYSTEM_CURSOR_NS_RESIZE;
-    if (t.action==EditField) return SDL_SYSTEM_CURSOR_TEXT;
-    if (t.action==OpeningHandle) return openingCursor();
-    if (t.action==ItemHandle) return t.value==1 || t.value==4 ? SDL_SYSTEM_CURSOR_NWSE_RESIZE : SDL_SYSTEM_CURSOR_NESW_RESIZE;
-    if (t.action==DoorHandle && app.wall.start.x==app.wall.end.x) return SDL_SYSTEM_CURSOR_NS_RESIZE;
-    if (t.action==DoorHandle || t.action==AdjustProportions || app.drag==Proportions) return SDL_SYSTEM_CURSOR_EW_RESIZE;
-    if (t.action) return SDL_SYSTEM_CURSOR_POINTER;
-    if (app.ruler.active) return app.ruler.pan ? SDL_SYSTEM_CURSOR_MOVE : SDL_SYSTEM_CURSOR_CROSSHAIR;
-    if (app.menu==CheckPlan && contains(app.view.canvas,app.mouse) && spaceAt(app.mouse)) return SDL_SYSTEM_CURSOR_POINTER;
-    if (app.model && contains(app.view.canvas,app.mouse) && (!app.menu || app.menu==HouseIdeas))
-        return modelSpace(app.mouse) || modelOpening(app.mouse).room ? SDL_SYSTEM_CURSOR_POINTER : SDL_SYSTEM_CURSOR_MOVE;
-    if (app.menu==HouseIdeas && app.ideaValid && contains(app.view.canvas,app.mouse)) {
-        Wall wall=sharedWall(app.mouse);
-        if (wall.first) return wall.edge<4 ? SDL_SYSTEM_CURSOR_EW_RESIZE : SDL_SYSTEM_CURSOR_NS_RESIZE;
-        if (app.drag==Resize) return app.handle<4 ? SDL_SYSTEM_CURSOR_EW_RESIZE : SDL_SYSTEM_CURSOR_NS_RESIZE;
-        if (app.ideaSwap) return SDL_SYSTEM_CURSOR_CROSSHAIR;
-        if (spaceAt(app.mouse)) return SDL_SYSTEM_CURSOR_POINTER;
-    }
-    if (app.menu || app.confirmation || !contains(app.view.canvas,app.mouse)) return SDL_SYSTEM_CURSOR_DEFAULT;
-    if (app.hand) return SDL_SYSTEM_CURSOR_MOVE;
-    if (app.placing!=kindCount || app.linkSource || app.swapSource) return SDL_SYSTEM_CURSOR_CROSSHAIR;
-    if (app.sharedWalls) {
-        Wall wall=sharedWall(app.mouse);
-        if (wall.first) return wall.edge<4 ? SDL_SYSTEM_CURSOR_EW_RESIZE : SDL_SYSTEM_CURSOR_NS_RESIZE;
-    }
-    int index=findSpace(app.plan,app.selected);
-    if (index>=0) {
-        int handle=app.drag==Resize ? app.handle : resizeHandle(screenRect(app.plan.spaces[index].bounds),app.mouse);
-        if (handle==1 || handle==2) return SDL_SYSTEM_CURSOR_EW_RESIZE;
-        if (handle==4 || handle==8) return SDL_SYSTEM_CURSOR_NS_RESIZE;
-        if (handle==5 || handle==10) return SDL_SYSTEM_CURSOR_NWSE_RESIZE;
-        if (handle==6 || handle==9) return SDL_SYSTEM_CURSOR_NESW_RESIZE;
-    }
-    if (app.step!=Rooms) {
-        int edge=landHandle(app.mouse);
-        if (edge==Left || edge==Right) return SDL_SYSTEM_CURSOR_EW_RESIZE;
-        if (edge==Front || edge==Back) return SDL_SYSTEM_CURSOR_NS_RESIZE;
-        if (edge==CutWidth) return SDL_SYSTEM_CURSOR_MOVE;
-        if (onPlot(app.plan.plot,world(app.mouse,app.view),false)) return SDL_SYSTEM_CURSOR_POINTER;
-    }
-    return SDL_SYSTEM_CURSOR_DEFAULT;
-}
-
 static void updateCursor() {
-    SDL_SystemCursor shape=cursorType();
+    static const SDL_SystemCursor shapes[]={
+        SDL_SYSTEM_CURSOR_DEFAULT,SDL_SYSTEM_CURSOR_POINTER,SDL_SYSTEM_CURSOR_TEXT,
+        SDL_SYSTEM_CURSOR_MOVE,SDL_SYSTEM_CURSOR_CROSSHAIR,SDL_SYSTEM_CURSOR_EW_RESIZE,
+        SDL_SYSTEM_CURSOR_NS_RESIZE,SDL_SYSTEM_CURSOR_NESW_RESIZE,SDL_SYSTEM_CURSOR_NWSE_RESIZE
+    };
+    SDL_SystemCursor shape=shapes[pointerShape()];
     if (!cursors[shape]) cursors[shape]=SDL_CreateSystemCursor(shape);
     if (cursors[shape] && SDL_GetCursor()!=cursors[shape]) SDL_SetCursor(cursors[shape]);
 }
@@ -168,135 +109,20 @@ static void keyboard(SDL_KeyboardEvent event) {
     SDL_Keycode code=event.key;
     bool command=event.mod & (SDL_KMOD_GUI|SDL_KMOD_CTRL);
     if (command && code==SDLK_Q) { running=false; return; }
-    if (app.ruler.active) {
-        if (code==SDLK_ESCAPE || code==SDLK_RETURN) execute(CloseMeasure);
-        if (code==SDLK_R) execute(MeasureDistance);
-        if (code==SDLK_F || code==SDLK_0) execute(Fit);
-        if (code==SDLK_SPACE) execute(HandTool);
+    if (command && code==SDLK_V && app.field) {
+        char *text=SDL_GetClipboardText();
+        if (text) {setInput(text); SDL_free(text);}
         return;
     }
-    if (app.floorPicker) {
-        if (code==SDLK_ESCAPE) execute(CloseFloors);
-        if (code==SDLK_PAGEUP || code==SDLK_PAGEDOWN) execute(FloorPage,app.floorPage+(code==SDLK_PAGEUP ? 1 : -1));
-        return;
+    int key=code;
+    switch (code) {
+        case SDLK_KP_ENTER: key=EnterKey;break;
+        case SDLK_LEFT: key=LeftKey;break;
+        case SDLK_RIGHT: key=RightKey;break;
+        case SDLK_PAGEUP: key=PageUpKey;break;
+        case SDLK_PAGEDOWN: key=PageDownKey;break;
     }
-    if (code==SDLK_P && !event.repeat && !app.field && (app.walk.active || (app.room.id && !app.room.flat))) {
-        execute(SaveView);
-        return;
-    }
-    if (app.walk.active) {
-        if (event.repeat) return;
-        if (code==SDLK_ESCAPE) execute(ExitWalk);
-        if (code==SDLK_I) execute(EditWalkRoom);
-        if (code==SDLK_M) execute(WalkMap);
-        if (code==SDLK_V) execute(WalkCamera);
-        if (code==SDLK_R) execute(WalkStart);
-        if (code==SDLK_RETURN || code==SDLK_KP_ENTER) execute(CrossDoor);
-        if (code==SDLK_PAGEUP || code==SDLK_E) execute(TakeStairs,1);
-        if (code==SDLK_PAGEDOWN || code==SDLK_Q) execute(TakeStairs,-1);
-        return;
-    }
-    if (!app.field && (code==SDLK_BACKSPACE || code==SDLK_DELETE)) {
-        if (event.repeat) return;
-        if (app.wall.first) {
-            if (app.drag==NoDrag && linked(walkPlan(),app.wall.first,app.wall.second)) execute(ToggleDoor);
-            return;
-        }
-    }
-    if (app.room.id && !app.field) {
-        if (code==SDLK_ESCAPE) execute(Cancel);
-        if (code==SDLK_RETURN) execute(LeaveRoom);
-        if (code==SDLK_I) execute(RoomInside);
-        if (code==SDLK_M) execute(app.room.flat ? RoomModel : RoomPlan);
-        if (code==SDLK_W) execute(EnterWalk);
-        if (code==SDLK_R) execute(app.room.item ? TurnFurniture : Rotate);
-        if (code==SDLK_DELETE || code==SDLK_BACKSPACE) {
-            if (app.room.entrance) execute(RemoveEntrance);
-            else if (app.room.windowSide>=0) execute(ChooseWindow,SolidWall);
-            else if (app.room.item) execute(RemoveFurniture);
-        }
-        if (code==SDLK_F || code==SDLK_0) execute(Fit);
-        if (command && code==SDLK_Z) execute(event.mod & SDL_KMOD_SHIFT ? Redo : Undo);
-        if (command && code==SDLK_Y) execute(Redo);
-        if (code==SDLK_LEFT || code==SDLK_RIGHT) execute(TurnModel,code==SDLK_LEFT ? -1 : 1);
-        return;
-    }
-    if (code==SDLK_ESCAPE) {
-        if (app.drag==SetGap || app.drag==MoveRoad || app.drag==MoveBend || app.drag==MoveDoor || app.drag==MoveOpening) cancelEdit();
-        else if (app.field) {app.field=NoField;app.dirty=true;}
-        else if (app.sitePanel) execute(EditRoads);
-        else if (app.menu==ComparePlan) execute(BrowsePlans);
-        else if (app.menu==HouseIdeas && app.floorOptions) execute(FloorOptions);
-        else if (app.model && (!app.menu || app.menu==HouseIdeas) && app.drag==NoDrag) execute(ShowPlan);
-        else if (app.menu==HouseIdeas && (app.replacing || app.dividing || app.addingRoom || app.wall.first || app.activeEdge)) execute(Dismiss);
-        else if (app.menu==HouseIdeas && app.trialLand) execute(EditTrialLand,0);
-        else if (app.menu==HouseIdeas && app.drag==NoDrag && app.ideaSelected) execute(CloseSelection);
-        else cancelEdit();
-        return;
-    }
-    if (app.model && code==SDLK_I && !command && !app.field && app.drag==NoDrag &&
-        (!app.menu || app.menu==HouseIdeas) && walkPlan().spaces.count) {
-        execute(BrowseFloors,ChooseInterior);
-        return;
-    }
-    if (app.menu==HouseIdeas && !app.field && app.drag==NoDrag) {
-        if (command && code==SDLK_Z) execute(event.mod & SDL_KMOD_SHIFT ? Redo : Undo);
-        else if (command && code==SDLK_Y) execute(Redo);
-        else if (code==SDLK_M && app.ideaValid) execute(app.model ? ShowPlan : ShowModel);
-        else if ((code==SDLK_BACKSPACE || code==SDLK_DELETE) && app.ideaSelected && !command) execute(Remove);
-        else if (code==SDLK_R && app.ideaSelected && !command) execute(Rotate);
-        else if (code==SDLK_F || code==SDLK_0) execute(Fit);
-        else if (code==SDLK_EQUALS || code==SDLK_PLUS) execute(ZoomIn);
-        else if (code==SDLK_MINUS) execute(ZoomOut);
-        return;
-    }
-    if (app.menu==CheckPlan && command && code==SDLK_Z) execute(event.mod & SDL_KMOD_SHIFT ? Redo : Undo);
-    if (app.menu && !app.field) return;
-    if (app.confirmation) {
-        if (code==SDLK_RETURN) execute(Confirm);
-        return;
-    }
-    if (app.field) {
-        if (code==SDLK_RETURN || code==SDLK_KP_ENTER || code==SDLK_TAB) finishField();
-        else if (code==SDLK_BACKSPACE || code==SDLK_DELETE) {
-            size_t n=app.replace ? 0 : strlen(app.input);
-            if (n) {
-                --n;
-                while (n && (app.input[n]&0xc0)==0x80) --n;
-            }
-            app.input[n]=0;
-            app.replace=false;
-        } else if (command && code==SDLK_A) app.replace=true;
-        else if (command && code==SDLK_V) {
-            char *text=SDL_GetClipboardText();
-            if (text) {setInput(text); SDL_free(text);}
-        }
-        app.dirty=true;
-        return;
-    }
-    if (app.drag!=NoDrag) return;
-    if (code==SDLK_M && !command && app.step==Rooms) {execute(app.model ? ShowPlan : ShowModel);return;}
-    if (app.model && !command) {
-        if (code==SDLK_LEFT || code==SDLK_RIGHT) execute(TurnModel,code==SDLK_LEFT ? -1 : 1);
-        if (code==SDLK_F || code==SDLK_0) execute(Fit);
-        if (code==SDLK_EQUALS || code==SDLK_PLUS) execute(ZoomIn);
-        if (code==SDLK_MINUS) execute(ZoomOut);
-        return;
-    }
-    if (command && code==SDLK_Z) execute((event.mod & SDL_KMOD_SHIFT) ? Redo : Undo);
-    else if (command && code==SDLK_Y) execute(Redo);
-    else if (command && code==SDLK_O) execute(OpenPlan);
-    else if (command && code==SDLK_S && (event.mod & SDL_KMOD_SHIFT)) execute(SaveCopy);
-    else if (command && code==SDLK_S) { autosave(); if (app.saved) notify("Plan saved."); }
-    else if (code==SDLK_BACKSPACE || code==SDLK_DELETE) execute(Remove);
-    else if (code==SDLK_R) execute(Rotate);
-    else if (code==SDLK_F || code==SDLK_0) execute(Fit);
-    else if (code==SDLK_EQUALS || code==SDLK_PLUS) execute(ZoomIn);
-    else if (code==SDLK_MINUS) execute(ZoomOut);
-    else if (code==SDLK_H) execute(HandTool);
-    else if (code==SDLK_V) execute(SelectTool);
-    else if (code==SDLK_A) execute(SpacesTab);
-    else if (code==SDLK_P) execute(PlotTab);
+    keyPress(key,command,event.mod & SDL_KMOD_SHIFT,event.repeat);
 }
 
 static void handle(const SDL_Event &e) {
@@ -327,26 +153,7 @@ static void handle(const SDL_Event &e) {
             if (app.drag==NoDrag && !app.confirmation && (!app.menu || (app.menu==HouseIdeas && app.ideaValid)) &&
                 contains(app.view.canvas,app.mouse)) zoomAt(app.mouse,e.pinch.scale);
             break;
-        case SDL_EVENT_MOUSE_WHEEL: {
-            if (app.walk.active) {
-                if (app.walk.follow) {
-                    app.walk.zoom=limit(app.walk.zoom*exp(e.wheel.y*.09),.38,1.72);
-                    app.dirty=true;
-                    break;
-                }
-                advanceWalk(fmin(.18,fabs(e.wheel.y)*.05),e.wheel.y>0 ? 1 : -1,0,0);
-                break;
-            }
-            if (app.drag!=NoDrag || (app.menu && !(app.menu==HouseIdeas && app.ideaValid)) || app.confirmation) break;
-            Point p={e.wheel.mouse_x,e.wheel.mouse_y};
-            if (contains(app.view.canvas,p)) zoomAt(p,exp(e.wheel.y*.09));
-            else if (p.x<app.view.canvas.x && !app.menu && !app.model) {
-                app.floorSample={};app.hoverSince=0;
-                app.scroll=limit(app.scroll-e.wheel.y*38,0,app.panelScrollLimit);
-                app.dirty=true;
-            }
-            break;
-        }
+        case SDL_EVENT_MOUSE_WHEEL: scrollView({e.wheel.mouse_x,e.wheel.mouse_y},e.wheel.y);break;
         case SDL_EVENT_DROP_FILE:
             if (!app.field && app.drag==NoDrag && e.drop.data) openFile(e.drop.data);
             break;
@@ -432,7 +239,7 @@ int main(int argc, char **argv) {
     signal(SIGUSR2,signalReceived);
     if (!inactive) SDL_RaiseWindow(window);
     bool typing=false;
-    unsigned long long lastHover=0,lastSample=0,lastMotion=0;
+    unsigned long long lastMotion=0;
     while (running) {
         bool walking=false;
         if (app.walk.active && (SDL_GetWindowFlags(window)&SDL_WINDOW_INPUT_FOCUS)) {
@@ -454,15 +261,7 @@ int main(int argc, char **argv) {
             if (typing) SDL_StartTextInput(window);
             else SDL_StopTextInput(window);
         }
-        if (app.messageUntil && now()>=app.messageUntil) {app.messageUntil=0;app.dirty=true;}
-        if (app.hoverSince && app.hoverSince!=lastSample && now()-app.hoverSince>=150) {
-            lastSample=app.hoverSince;
-            previewFloorEdit();
-        }
-        if (app.hoverSince!=lastHover && now()-app.hoverSince>=450) {
-            lastHover=app.hoverSince;
-            if (hit(app.mouse).tip) app.dirty=true;
-        }
+        int timeout=updateHover();
         if (app.dirty || captureRequested) frame();
         if (reloadRequested && !app.walk.active && !fileDialog && (!app.menu || app.menu==HouseIdeas) && !app.field &&
             app.drag==NoDrag && !app.confirmation && !app.anchored && !app.dividing && (!app.replacing || app.menu==HouseIdeas) &&
@@ -472,8 +271,7 @@ int main(int argc, char **argv) {
             notify("Preview update paused because your session could not be saved.",true);
         }
         SDL_Event event;
-        bool canPreview=app.menu==HouseIdeas || (app.step==Rooms && !app.menu && !app.model);
-        int timeout=app.hoverSince && app.hoverSince!=lastSample && canPreview ? 150 : 300;
+        if (timeout<0 || timeout>300) timeout=300;
         if (walking) timeout=4;
         if (SDL_WaitEventTimeout(&event,timeout)) {
             handle(event);

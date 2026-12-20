@@ -459,8 +459,14 @@ static void plansTools(Rect r) {
     toolName(r,"Current plan");
     tile({r.x,r.y+40,r.w,43},EditField,ProjectName,app.plan.name,false,PencilIcon);
     double y=r.y+92;
-    tile(cell({r.x,y,r.w,40},0,2),SaveCopy,0,app.kept ? "Copy saved" : "Save copy",app.kept,SaveIcon);
-    tile(cell({r.x,y,r.w,40},1,2),BlankPlan,0,"New plan",false,AddIcon);
+#ifdef __EMSCRIPTEN__
+    const int columns=3;
+    tile(cell({r.x,y,r.w,40},2,columns),OpenPlan,0,"Open file",false,FileIcon);
+#else
+    const int columns=2;
+#endif
+    tile(cell({r.x,y,r.w,40},0,columns),SaveCopy,0,app.kept ? "Copy saved" : "Save copy",app.kept,SaveIcon);
+    tile(cell({r.x,y,r.w,40},1,columns),BlankPlan,0,"New plan",false,AddIcon);
     y+=48;
     tile(cell({r.x,y,r.w,40},0,3),ExportFile,Document,"PDF",false,ExportIcon);
     tile(cell({r.x,y,r.w,40},1,3),ExportFile,app.model ? ModelImage : Picture,"Image",false,app.model ? CubeIcon : PlotIcon);
@@ -470,7 +476,11 @@ static void plansTools(Rect r) {
         tile(cell({r.x,y,r.w,38},0,2),designPage ? VersionPage : None,designPage-1,"Previous");
         tile(cell({r.x,y,r.w,38},1,2),(designPage+1)*pageSize<designCount ? VersionPage : None,designPage+1,"Next");
     } else {
+#ifdef __EMSCRIPTEN__
+        label("Saved in this browser. Use Save file for a backup.",r.x,y+9,12.5,muted,false,0,r.w);
+#else
         label("To import, share a .house file with House Planner.",r.x,y+9,12.5,muted,false,0,r.w);
+#endif
         label("PDF, images and plan files go to Downloads.",r.x,y+30,12.5,muted,false,0,r.w);
     }
 }

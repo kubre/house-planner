@@ -15,7 +15,13 @@ bool savePlan(const char *file, const Plan &plan) {
     if (!out) return false;
     bool ok = writePlan(out,plan) && !fflush(out);
     if (fclose(out)) ok = false;
-    return ok && rename(path,file)==0;
+    if (!ok || rename(path,file)!=0) return false;
+#ifdef __EMSCRIPTEN__
+    extern bool storeBrowserPlan(const char *path);
+    return storeBrowserPlan(file);
+#else
+    return true;
+#endif
 }
 
 bool writePlan(FILE *out, const Plan &plan) {
@@ -331,7 +337,11 @@ void autosave() {
     char file[1200];
     snprintf(file,sizeof(file),"%sCurrent.house",saveDirectory);
     app.saved = savePlan(file,app.plan);
+#ifdef __EMSCRIPTEN__
+    if (!app.saved) notify("Browser storage is unavailable. Download a .house file.",true);
+#else
     if (!app.saved) notify("Could not save this edit. Check available disk space.",true);
+#endif
 }
 
 SavedDesign designs[pageSize];

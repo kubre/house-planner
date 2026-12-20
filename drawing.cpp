@@ -78,9 +78,9 @@ void card(Rect r, double radius) {
 }
 
 static void font(double size, bool bold) {
-    #ifdef __ANDROID__
-    extern cairo_font_face_t *androidTypeface(bool bold);
-    cairo_set_font_face(pen,androidTypeface(bold));
+    #if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
+    extern cairo_font_face_t *typeface(bool bold);
+    cairo_set_font_face(pen,typeface(bold));
     #else
     #ifdef __APPLE__
     const char *family = "Helvetica Neue";

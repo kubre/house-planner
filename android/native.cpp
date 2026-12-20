@@ -59,7 +59,7 @@ static bool loadTypeface(bool bold) {
     return cairo_font_face_status(typefaces[bold])==CAIRO_STATUS_SUCCESS;
 }
 
-cairo_font_face_t *androidTypeface(bool bold) {
+cairo_font_face_t *typeface(bool bold) {
     return typefaces[bold];
 }
 

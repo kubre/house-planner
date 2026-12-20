@@ -269,7 +269,11 @@ static void parallelRows(int workers,void (*process)(int,int)) {
     for (int i=0;i<count;++i) pthread_join(threads[i],nullptr);
 }
 
+#ifdef __EMSCRIPTEN__
+static constexpr int processorCount=1;
+#else
 static const long processorCount=sysconf(_SC_NPROCESSORS_ONLN);
+#endif
 
 static void finishScene() {
     int workers=scene.width*scene.height<85000 ? 1 : (int)fmin(processorCount,app.touch ? 4 : 8);
@@ -1906,7 +1910,7 @@ static bool prepareScene(cairo_surface_t *out, Rect view) {
     int width=(int)fmin(pixelsWide-left,view.w*sx),height=(int)fmin(pixelsHigh-top,view.h*sy);
     if (width<1 || height<1 || left<0 || top<0 || (long long)width*height>24000000) return false;
     int pixels=width*height;
-    int count=movingScene() && !app.exporting ? 4 : 8;
+    int count=movingScene() && !app.exporting ? (processorCount==1 ? 2 : 4) : 8;
     int budget=app.touch ? 5400000 : 9600000;
     while (count>1 && pixels*count>budget) count/=2;
     if (pixels*count>scene.capacity) {
@@ -2624,6 +2628,7 @@ template<typename Draw>
 static bool drawMotion(Rect frame,double maximum,Draw draw) {
     double w=frame.w,h=frame.h;
     cairo_user_to_device_distance(pen,&w,&h);
+    if (processorCount==1) maximum=fmin(maximum,app.walk.active ? 182000 : 252000);
     if (w*h<=maximum) return draw(frame);
     double scale=sqrt(maximum/(w*h));
     int width=(int)ceil(w*scale),height=(int)ceil(h*scale);
