@@ -252,7 +252,7 @@ static void typeSelector(Rect row,const Plot &p) {
 static bool roadAccess(const Plan &plan,char *summary,int size) {
     const Plot &p=plan.plot;
     Opening entry={};
-    bool access=plan.spaces.count && frontEntry(plan,entry);
+    bool access=plan.spaces.count && frontEntry(plan,entry) && p.sides[entry.side]==Road;
     bool parking=true;
     for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];

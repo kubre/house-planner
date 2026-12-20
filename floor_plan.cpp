@@ -270,7 +270,23 @@ void drawShower(const Space &room,const RoomWall *walls,double scale,bool edit) 
     }
 }
 
-void drawWindowMarks(Rect bounds,double scale,double thickness,const RoomWall *walls,int selected) {
+static void openingTarget(Rect area,int room,int side,bool door) {
+    double extra=fmin(app.touch ? 12 : 7,app.view.scale*1.25);
+    Rect rect=area.w>area.h ? Rect{area.x-1,area.y-extra,area.w+2,2*extra} : Rect{area.x-extra,area.y-1,2*extra,area.h+2};
+    Rect canvas=app.view.canvas;
+    double x=fmax(rect.x,canvas.x),y=fmax(rect.y,canvas.y);
+    rect={x,y,fmin(right(rect),right(canvas))-x,fmin(bottom(rect),bottom(canvas))-y};
+    if (rect.w<=0 || rect.h<=0) return;
+    target(rect,door ? PickEntrance : PickWindow,room*4+side,door ? "Edit entrance door" : "Edit window");
+}
+
+void entranceTarget(Opening door,double scale,int room) {
+    Point p=screen(door.center);
+    double w=door.width*scale;
+    openingTarget(door.vertical ? Rect{p.x,p.y-w*.5,0,w} : Rect{p.x-w*.5,p.y,w,0},room,door.side,true);
+}
+
+void drawWindowMarks(Rect bounds,double scale,double thickness,const RoomWall *walls,int selected,int room) {
     for (int i=0;i<4;++i) {
         const WindowOpening &window=walls[i].window;
         if (!window.width && i!=selected && !walls[i].adjoining) continue;
@@ -301,7 +317,9 @@ void drawWindowMarks(Rect bounds,double scale,double thickness,const RoomWall *w
             }
         }
         cairo_restore(pen);
-        if ((window.width || active) && app.room.id && !app.ruler.active && !app.exporting && app.room.flat) {
+        if (room && w>1) {
+            openingTarget(screenRect(turnBounds(bounds,{window.start,0,window.width,0},i)),room,i,false);
+        } else if ((window.width || active) && app.room.id && !app.ruler.active && !app.exporting && app.room.flat) {
             double start=selected>=0 ? 0 : window.start;
             double span=selected>=0 ? length/scale : window.width;
             Rect segment=screenRect(turnBounds(bounds,{start,0,span,0},i));
@@ -397,6 +415,11 @@ void drawFloorContents(const Plan &plan, int level, bool preview) {
             if (s.id==id || s.id==app.linkSource) border(screenRect(s.bounds),pine,3.3);
         }
     }
+    bool editOpenings=!app.exporting && !app.sitePanel && !app.ruler.active && !app.model && !app.hand &&
+        !app.confirmation && !app.linkSource && !app.swapSource && !app.dividing && !app.drawing && app.placing==kindCount &&
+        !app.floorSample.action && !app.anchored && !app.activeEdge && !app.trialLand &&
+        (preview ? app.menu==HouseIdeas && app.ideaValid && !app.ideaSwap && !app.floorOptions && !app.homeSample.action :
+                   !app.menu && app.step==Rooms);
     for (int i=0;i<visible.count;++i) {
         const Space &s=plan.spaces[visible[i]];
         if (!enclosed(s.kind)) continue;
@@ -404,7 +427,8 @@ void drawFloorContents(const Plan &plan, int level, bool preview) {
         bool shower=app.furniture && s.kind==Bath && scale>=3;
         roomWalls(plan,s,s.id==entrance ? &entry : nullptr,walls,shower);
         if (shower) drawShower(s,walls,scale,false);
-        drawWindowMarks(s.bounds,scale,limit(scale*.37,2.8,7),walls);
+        drawWindowMarks(s.bounds,scale,limit(scale*.37,2.8,7),walls,-1,editOpenings && s.kind!=Stairs ? s.id : 0);
+        if (editOpenings && s.id==entrance && s.kind!=Stairs) entranceTarget(entry,scale,s.id);
     }
     for (int i=0;i<plan.links.count;++i) {
         Link l=plan.links[i];

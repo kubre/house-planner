@@ -67,7 +67,11 @@ static void placeWindow(RoomWall &wall,const Space &room,int side,const Fittings
     Span usable={};
     for (int i=0;i<clear.count;++i) {
         Span s=clear[i];
-        if (s.end-s.start>usable.end-usable.start) usable=s;
+        double span=s.end-s.start;
+        if (span>=.92+mm(450) && choice.position!=50) {
+            bool first=(choice.position<50)==(side<FrontSide);
+            if (!usable.end || (first ? s.start<usable.start : s.end>usable.end)) usable=s;
+        } else if (choice.position==50 && span>usable.end-usable.start) usable=s;
     }
     double available=usable.end-usable.start-.92;
     if (available<mm(450)) return;

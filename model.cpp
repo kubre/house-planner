@@ -77,6 +77,36 @@ struct Aperture {
 
 static Records<Aperture,2> apertures;
 
+struct OpeningPlane {
+    OpeningPick pick;
+    double coordinate,start,end,bottom,top;
+};
+
+static Records<OpeningPlane> openingPlanesInView;
+
+void openingPlanes(const Space &room,int side,const RoomWall &wall,const Opening *entry,double height,bool outside) {
+    if (scene.casting || app.walk.active || app.exporting || !enclosed(room.kind) || room.kind==Stairs) return;
+    bool door=entry && entry->side==side;
+    const WindowOpening &w=wall.window;
+    if (!door && !w.width) return;
+    double facing=scene.perspective ? scene.eyeY : scene.cosine*scene.u-scene.sine*scene.v;
+    if (outside && facing>=0) return;
+    double offset=outside ? -.26 : facing<0 ? -.07 : .11;
+    double plane=side%2 ? scene.x-offset*scene.v : scene.y+offset*scene.u;
+    auto add=[&](double left,double width,double low,double top,bool entrance) {
+        double a=side%2 ? scene.y : scene.x;
+        double direction=side%2 ? scene.v : scene.u;
+        double b=a+direction*left,c=b+direction*width;
+        openingPlanesInView.append()={{room.id,(Side)side,entrance},plane,
+            fmin(b,c)-.13,fmax(b,c)+.13,scene.z+low-.11,scene.z+top+.13};
+    };
+    if (w.width && height>w.sill+.32) add(w.start,w.width,w.sill,fmin(w.head,height),false);
+    if (door) {
+        double center=localPoint(room.bounds,entry->center,side).x;
+        add(center-entry->width*.5,entry->width,0,fmin(7.52,height),true);
+    }
+}
+
 static void rasterRows(const Triangle &triangle,int start,int end,int count,int index) {
     const Vertex &a=triangle.a,&b=triangle.b,&c=triangle.c;
     double slope=triangle.slope,depth=triangle.depth;
@@ -917,6 +947,7 @@ static WallFittings walls(const Plan &plan, const Space &s, double z, const Open
             height=direction>.6 || (hasFittings(s.kind) && direction>.03) ? 7.98 : direction>.01 ? 3.85 : .54;
         }
         WallFinish finish=s.decor.finishes[side];
+        openingPlanes(s,side,sideWall,entry,scene.perspective ? 9.45 : height,false);
         const WindowOpening &window=sideWall.window;
         if (window.width && !scene.casting) {
             float light=window.cover==RollerShade ? .14f : window.cover==SlattedBlind ? .54f :
@@ -1344,12 +1375,57 @@ double sunlitFloor(const Space &room) {
     return area(r)*sum/(116.*(endX-startX)*(endY-startY));
 }
 
-int modelSpace(Point mouse) {
+static const Sample *modelSample(Point mouse) {
     int x=(int)(mouse.x*scene.ratioX)-scene.left,y=(int)(mouse.y*scene.ratioY)-scene.top;
-    if (!scene.samples || x<0 || x>=scene.width || y<0 || y>=scene.height) return 0;
-    const Sample &pixel=scene.samples[(y*scene.sampleCount+(scene.sampleCount-1)/2)*scene.width+x];
-    if (pixel.depth<-1e7f) return 0;
-    int target=scene.triangles[pixel.face].space;
+    if (!scene.samples || x<0 || x>=scene.width || y<0 || y>=scene.height) return nullptr;
+    return scene.samples+(y*scene.sampleCount+(scene.sampleCount-1)/2)*scene.width+x;
+}
+
+OpeningPick modelOpening(Point mouse) {
+    const Sample *pixel=modelSample(mouse);
+    if (!pixel || !openingPlanesInView.count || scene.scale<=0) return {};
+    double x=(mouse.x*scene.ratioX-scene.left-scene.offsetX)/scene.scale;
+    double y=(mouse.y*scene.ratioY-scene.top-scene.offsetY)/scene.scale;
+    double c=scene.cosine,s=scene.sine;
+    Vertex origin={scene.centerX,scene.centerY,scene.centerZ};
+    Vertex ray={s*scene.run,c*scene.run,scene.rise};
+    if (scene.perspective) {
+        double forward=scene.run+y*scene.rise;
+        ray={c*x+s*forward,s*x-c*forward,scene.rise-y*scene.run};
+    } else {
+        origin.x+=x*c+y*s*scene.rise;
+        origin.y+=-x*s+y*c*scene.rise;
+        origin.z-=y*scene.run;
+    }
+    OpeningPick result={};
+    double best=-1e20;
+    for (int i=0;i<openingPlanesInView.count;++i) {
+        const OpeningPlane &p=openingPlanesInView[i];
+        bool vertical=p.pick.side%2;
+        double along=vertical ? ray.x : ray.y;
+        if (fabs(along)<epsilon) continue;
+        double distance=(p.coordinate-(vertical ? origin.x : origin.y))/along;
+        if (scene.perspective && distance<.085) continue;
+        double depth=scene.perspective ? 1/distance : distance;
+        if (depth<=best) continue;
+        double height=origin.z+ray.z*distance;
+        if (height<p.bottom || height>p.top) continue;
+        double at=vertical ? origin.y+ray.y*distance : origin.x+ray.x*distance;
+        if (at<p.start || at>p.end) continue;
+        if (pixel->depth>depth) {
+            double inFront=scene.perspective ? distance-1/pixel->depth : pixel->depth-depth;
+            if (inFront>.37) continue;
+        }
+        best=depth;
+        result=p.pick;
+    }
+    return result;
+}
+
+int modelSpace(Point mouse) {
+    const Sample *pixel=modelSample(mouse);
+    if (!pixel || pixel->depth<-1e7f) return 0;
+    int target=scene.triangles[pixel->face].space;
     return target>0 && target<=scene.zones.count ? scene.zones[target-1].id : target;
 }
 
@@ -1376,6 +1452,7 @@ void identifyFurniture(int index,double width,double depth) {
 void releaseModel() {
     free(scene.samples);
     scene.triangles.count=apertures.count=0;
+    openingPlanesInView.count=0;
     scene={};
     if (sunImage) cairo_surface_destroy(sunImage);
     sunImage=nullptr;
@@ -1463,7 +1540,7 @@ static bool prepareScene(cairo_surface_t *out, Rect view) {
     scene.left=left;scene.top=top;scene.ratioX=sx;scene.ratioY=sy;
     scene.stride=cairo_image_surface_get_stride(out)/4;
     scene.image=(unsigned *)cairo_image_surface_get_data(out)+top*scene.stride+left;
-    scene.triangles.count=apertures.count=0;
+    scene.triangles.count=apertures.count=openingPlanesInView.count=0;
     scene.curve=scene.curves.count=0;
     scene.space=0;
     scene.zones.count=scene.lamps.count=0;

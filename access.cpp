@@ -193,7 +193,34 @@ Rect driveway(const Plan &plan, const Space &parking, Side *road) {
     return {};
 }
 
+int entrancePosition(const Space &room,Opening door) {
+    Rect r=room.bounds;
+    double span=(door.vertical ? r.h : r.w)-door.width-.36;
+    if (span<epsilon) return 500;
+    double offset=(door.vertical ? door.center.y-r.y : door.center.x-r.x)-door.width*.5-.18;
+    return (int)round(limit(offset/span,0,1)*1000);
+}
+
+int placedEntrance(const Plan &plan,const Entrance &choice,Opening &out) {
+    int index=findSpace(plan,choice.room);
+    if (index<0) return 0;
+    const Space &room=plan.spaces[index];
+    Side side=choice.side;
+    if (room.floor || !enclosed(room.kind) || adjoiningWall(plan.plot,room,side)) return 0;
+    Rect r=room.bounds;
+    double span=side%2 ? r.h : r.w;
+    double width=fmin(choice.width ? choice.width/3048. : fmin(3.3,span*.82),span-.36);
+    if (width<mm(600)-epsilon) return 0;
+    double start=(side%2 ? r.y : r.x)+width*.5+.18;
+    Opening door=exitToRoad(r,side,start+(span-width-.36)*choice.position*.001,width);
+    if (!clearToRoad(plan,entryPath(plan.plot,door),side) || (room.kind==Stairs && !onLanding(room,door))) return 0;
+    out=door;
+    return room.id;
+}
+
 int frontEntry(const Plan &plan, Opening &out) {
+    if (plan.entrance.mode==RemovedEntrance) return 0;
+    if (plan.entrance.mode==PlacedEntrance) return placedEntrance(plan,plan.entrance,out);
     for (int j=0;j<4;++j) {
         Side side=(Side)((j+plan.plot.mainRoad)%4);
         if (plan.plot.sides[side]!=Road) continue;
@@ -331,7 +358,7 @@ void restoreAutomaticLandings(Plan &plan) {
 
 bool streetAccess(const Plan &plan) {
     Opening entry;
-    if (!frontEntry(plan,entry)) return false;
+    if (!frontEntry(plan,entry) || plan.plot.sides[entry.side]!=Road) return false;
     for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
         if (!s.floor && s.kind==Parking && !hasDriveway(plan,s)) return false;
@@ -421,7 +448,8 @@ void inspectPlan(const Plan &plan, PlanReview &review) {
     }
     for (int i=0;i<highest;++i)
         if (!stairs[i]) review.concerns[review.count++]={NoStairs,i+1,-1,-1};
-    if (!review.entrance && first>=0) review.concerns[review.count++]={NoEntrance,0,first,-1};
+    if (first>=0 && (!review.entrance || plan.plot.sides[review.entry.side]!=Road))
+        review.concerns[review.count++]={NoEntrance,0,first,-1};
     if (review.entrance) {
         int entryGroup=group[findSpace(plan,review.entrance)];
         for (int i=0;i<plan.spaces.count;++i) review.reached[i]=group[i]==entryGroup;
@@ -492,7 +520,7 @@ int blockingPiece(const Plan &plan,const Space &room,Opening &door) {
     if (room.kind==Stairs) return -1;
     Fittings set=roomFittings(room);
     if (!set.count) return -1;
-    if (!room.floor && (room.kind==Hall || room.kind==Dining) && frontEntry(plan,door)==room.id) {
+    if (!room.floor && (room.kind==Hall || room.kind==Dining || plan.entrance.room==room.id) && frontEntry(plan,door)==room.id) {
         int hit=obstacle(room,set,door);
         if (hit>=0) return hit;
     }

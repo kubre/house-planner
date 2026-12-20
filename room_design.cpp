@@ -238,7 +238,10 @@ static void roomPlan(const Plan &plan,const Space &room) {
         if (blocked) {circle(p.x,p.y,11,warning);label("!",p.x,p.y,15,paper,true,.5);}
     };
     Opening entrance;
-    if (!room.floor && frontEntry(plan,entrance)==room.id) gap(entrance);
+    if (!room.floor && frontEntry(plan,entrance)==room.id) {
+        gap(entrance);
+        if (!app.ruler.active && !app.exporting) entranceTarget(entrance,scale,room.id);
+    }
     for (int i=0;i<plan.links.count;++i) {
         Link link=plan.links[i];
         if (link.a!=room.id && link.b!=room.id) continue;
@@ -764,6 +767,115 @@ static void fittingPanel(Rect panel,const Space &room,bool compact) {
     }
 }
 
+static void deleteOpening(Rect button,bool entrance,bool removed=false) {
+    bool hover=contains(button,app.mouse);
+    Color tone=removed ? pine : warning;
+    fill(button,removed ? mint : hover ? 0xffede4 : paper,4);
+    border(inset(button,.5),removed || hover ? tone : 0xe5cbc0,removed ? 1.6 : 1,4);
+    const char *name=removed ? "None" : entrance ? "Delete door" : "Delete";
+    if (button.h>56) {
+        icon(removed ? CheckIcon : TrashIcon,midX(button),button.y+24,tone,22);
+        label(name,midX(button),bottom(button)-13,12.4,tone,true,.5,button.w-6);
+    } else {
+        bool withIcon=button.w>textWidth(name,12.4,true)+31;
+        if (withIcon) icon(removed ? CheckIcon : TrashIcon,midX(button)-textWidth(name,12.4,true)*.5-3,midY(button),tone,16);
+        label(name,midX(button)+(withIcon ? 10 : 0),midY(button),12.4,tone,true,.5,button.w-6);
+    }
+    target(button,entrance ? RemoveEntrance : ChooseWindow,entrance ? 0 : (int)SolidWall,
+           entrance ? "Remove the entrance door" : "Leave a solid wall");
+}
+
+static void entrancePanel(Rect panel,const Space &room,bool compact) {
+    const Plan &plan=walkPlan();
+    int side=app.room.windowSide;
+    Opening door={};
+    int owner=frontEntry(plan,door);
+    bool active=owner==room.id && door.side==side;
+    double x=panel.x,y=panel.y,w=panel.w;
+    const char *sides[]={"Back","Right","Front","Left"};
+    if (!compact) {
+        heading({x,y,w,24},"ENTRY DOOR",sides[side]);
+        y+=27;
+    }
+    for (int i=0;i<4;++i) {
+        Rect b=optionCell({x,y,w,41},i,4,4);
+        bool selected=optionFrame(b,EditEntrance,i,i==side);
+        label(sides[i],midX(b),midY(b)-1,12.6,selected ? pine : ink,true,.5,b.w-4);
+        if (owner==room.id && door.side==i) line(midX(b)-9,bottom(b)-6,midX(b)+9,bottom(b)-6,pine,1.8);
+    }
+    y+=compact ? 46 : 55;
+    if (!active) {
+        bool shared=adjoiningWall(plan.plot,room,side);
+        label(shared ? "Shared wall with the next house" : owner ? "The entrance is on another wall" : "No entrance door",
+              x,y+12,14,ink,true,0,w);
+        label(shared ? "Try another side or change the gap." : "Choose a position on the plan.",x,y+35,13,muted,false,0,w);
+        y+=50;
+        if (!shared) {
+            button({x,y,w,40},EntrancePosition,500,AddIcon,owner ? "Move door here" : "Add door",false,true);
+            y+=45;
+        }
+    } else {
+        const char *styles[]={"Timber","Painted","Glass"};
+        int style=plan.entrance.style;
+        if (!compact) {
+            heading({x,y,w,24},"FINISH",styles[style]);
+            y+=27;
+        }
+        double h=compact ? 40 : 88;
+        for (int i=0;i<entranceStyleCount;++i) {
+            Rect b=optionCell({x,y,w,h},i,entranceStyleCount,4);
+            bool selected=optionFrame(b,ChooseEntrance,i,style==i);
+            if (!compact) {
+                double left=midX(b)-14;
+                fill({left-2,b.y+7,32,57},graphite);
+                fill({left,b.y+9,28,55},i==TimberEntrance ? 0xab7650 : 0x3f5d5d);
+                if (i==TimberEntrance) {
+                    for (int n=1;n<8;++n) line(left,b.y+9+n*7,left+28,b.y+9+n*7,0x855839,.8);
+                } else if (i==PaintedEntrance) {
+                    border({left+4,b.y+13,20,24},0x7b9490,1);
+                    border({left+4,b.y+41,20,18},0x7b9490,1);
+                } else {
+                    for (int n=0;n<3;++n) fill({left+4,b.y+13+n*16,20,14},0xc3d7dd);
+                }
+                line(left+3,b.y+34,left+3,b.y+44,0xf0d7a6,1.6);
+            }
+            label(styles[i],midX(b),compact ? midY(b) : bottom(b)-12,12.4,selected ? pine : ink,true,.5,b.w-4);
+        }
+        y+=h+(compact ? 5 : 14);
+        char width[32];
+        shortDistance(width,sizeof(width),door.width,plan.metric);
+        if (!compact) {
+            heading({x,y,w,24},"DOOR WIDTH",width);
+            y+=28;
+        }
+        button({x,y,42,40},EntranceWidth,-1,MinusIcon,nullptr,false,false,true,"Narrower");
+        button({x+w-42,y,42,40},EntranceWidth,1,AddIcon,nullptr,false,false,true,"Wider");
+        button({x+47,y,w-94,40},EntranceWidth,0,NoIcon,compact ? width : "Standard width",false,false,true,"Restore the standard width");
+        y+=compact ? 45 : 52;
+    }
+    if (active || !adjoiningWall(plan.plot,room,side)) {
+        int position=active ? entrancePosition(room,door) : -1;
+        if (!compact) {heading({x,y,w,24},"POSITION ON PLAN");y+=27;}
+        for (int i=0;i<3;++i) {
+            const char *name=i==1 ? "Centre" : side%2 ? (i ? "Front" : "Back") : (i ? "Right" : "Left");
+            button(optionCell({x,y,w,40},i,3,4),EntrancePosition,i*500,NoIcon,name,position==i*500,false,true);
+        }
+        y+=compact ? 45 : 54;
+    }
+    if (active) deleteOpening({x,y,w*.5-3,40},true);
+    button({active ? x+w*.5+3 : x,y,active ? w*.5-3 : w,40},RestoreEntrance,0,NoIcon,"Auto entrance",
+           plan.entrance.mode==AutomaticEntrance,false,true,"Let the planner choose a door facing the road");
+    if (!compact) {
+        y+=59;
+        line(x,y,x+w,y,edge);
+        const char *note=!owner ? "Check plan will report no entrance." :
+                         plan.plot.sides[door.side]!=Road ? "This entrance has no road in front." :
+                         active ? "The door faces a road." : "Only one main entrance is active.";
+        label(note,x,y+23,13,owner && plan.plot.sides[door.side]==Road ? muted : warning,true,0,w);
+        label("Auto entrance finds a route to the road.",x,y+48,12.4,muted,false,0,w);
+    }
+}
+
 static void windowPanel(Rect panel,const Space &room,bool compact) {
     RoomWall walls[4];
     roomWindows(walkPlan(),room,walls);
@@ -801,19 +913,18 @@ static void windowPanel(Rect panel,const Space &room,bool compact) {
     double h=compact ? 39 : 67;
     for (int i=0;i<windowTypeCount;++i) {
         Rect b=optionCell({x,y+(h+4)*(i/3),w,h},i%3,3,4);
+        if (i==SolidWall) {deleteOpening(b,false,choice.type==SolidWall);continue;}
         bool active=optionFrame(b,ChooseWindow,i,i==choice.type);
         if (!compact) {
             Rect plate={midX(b)-27,b.y+5,54,37};
             fill(plate,0xe9e2d7,1);
             double width=i==WideWindow ? 46 : i==TallWindow ? 21 : 30;
-            if (i!=SolidWall) {
-                Rect area={midX(b)-width*.5,b.y+10,width,i==TallWindow ? 29. : i==HighWindow ? 9. : 21.};
-                fill(area,0xb0d3de);
-                border(area,0x4d656e,1.35);
-                int n=i==TallWindow ? 1 : i==WideWindow ? 3 : 2;
-                for (int p=1;p<n;++p) line(area.x+p*width/n,area.y,area.x+p*width/n,bottom(area),0x4d656e);
-                line(area.x-2,bottom(area)+1,right(area)+2,bottom(area)+1,0xac8659,1.5);
-            }
+            Rect area={midX(b)-width*.5,b.y+10,width,i==TallWindow ? 29. : i==HighWindow ? 9. : 21.};
+            fill(area,0xb0d3de);
+            border(area,0x4d656e,1.35);
+            int n=i==TallWindow ? 1 : i==WideWindow ? 3 : 2;
+            for (int p=1;p<n;++p) line(area.x+p*width/n,area.y,area.x+p*width/n,bottom(area),0x4d656e);
+            line(area.x-2,bottom(area)+1,right(area)+2,bottom(area)+1,0xac8659,1.5);
         }
         label(names[i],midX(b),compact ? midY(b) : bottom(b)-13,12.4,active ? pine : ink,true,.5,b.w-6);
     }
@@ -1069,6 +1180,7 @@ static void roomPanel(Rect panel,const Space &s,bool compact) {
     fill(panel,paper);
     Rect content=inset(panel,compact ? 10 : 17);
     double x=content.x,y=content.y,w=content.w;
+    if (app.room.entrance) {entrancePanel(content,s,compact);return;}
     if (app.room.windowSide>=0) {windowPanel(content,s,compact);return;}
     if (app.room.category==StyleTab) {stylePanel(content,s,compact);return;}
     if (app.room.category==DecorTab) {decorPanel(content,s,compact);return;}
@@ -1168,7 +1280,7 @@ void drawRoomEditor(double width,double height) {
     if (app.room.category==StyleTab && app.room.windowSide<0) prepareStylePictures(plan,s);
     if (app.room.inside) drawInteriorView(plan,frame);
     else if (app.room.flat) roomPlan(plan,s);
-    else drawModel(plan,s.floor,FloorCutaway);
+    else drawModel(plan,s.floor,app.room.outside ? app.modelView : FloorCutaway);
     if (app.touch) {
         fill({side,0,rightWidth,header},graphite);
         roomTitle({side+4,3,rightWidth-231,header-6},s);
@@ -1200,11 +1312,13 @@ void drawRoomEditor(double width,double height) {
                  app.insideSizes && (enclosed(s.kind) || deck(s.kind)) ? "Inside  " : "",w,d,area(size)*squareUnit(plan),areaUnit());
         label(info,side+17,midY(strip),13,muted,true,0,split-side-28);
     }
-    double step=(width-split-8)/(app.room.resume ? 3 : 4);
+    bool editing=app.room.windowSide>=0;
+    double step=(width-split-8)/(app.room.resume && !editing ? 3 : 4);
     button({split,header+4,step-5,37},RoomPlan,0,app.touch ? NoIcon : PlotIcon,"Plan",app.room.flat,false,true);
-    button({split+step-1,header+4,step-9,37},RoomModel,0,app.touch ? NoIcon : CubeIcon,"3D",!app.room.flat && !app.room.inside,false,true);
+    button({split+step-1,header+4,step-9,37},RoomModel,0,app.touch ? NoIcon : CubeIcon,"3D",!app.room.flat && !app.room.inside && !app.room.outside,false,true);
     button({split+2*step-6,header+4,step+3,37},RoomInside,0,app.touch ? NoIcon : EyeIcon,"Inside",app.room.inside,false,true);
-    if (!app.room.resume) button({split+3*step+1,header+4,step-3,37},EnterWalk,0,NoIcon,"Walk",false,true);
+    if (editing) button({split+3*step+1,header+4,step-3,37},RoomOutside,0,NoIcon,"Outside",app.room.outside,false,true);
+    else if (!app.room.resume) button({split+3*step+1,header+4,step-3,37},EnterWalk,0,NoIcon,"Walk",false,true);
     if (!app.touch) {
         fill({side,base-footer,rightWidth,footer},paper);
         line(side,base-footer,width,base-footer,edge);
@@ -1220,7 +1334,7 @@ void drawRoomEditor(double width,double height) {
         }
         button({width-53,y,40,36},Fit,0,FitIcon,nullptr,false,false,true);
         if (rightWidth>645) {
-            const char *help=app.room.inside ? "Drag to look    /    Click an item to edit" :
+            const char *help=editing ? "Click an opening to edit    /    Delete to remove" : app.room.inside ? "Drag to look    /    Click an item to edit" :
                              movableRoom(s.kind) ? "Click furniture to edit    /    Drag to move" :
                              s.kind==Bath ? "Drag fittings to a wall    /    Click to change" :
                              s.kind==Kitchen ? "Drag the fridge or island    /    Click to change" : "Scroll to zoom";
@@ -1242,26 +1356,43 @@ void drawRoomEditor(double width,double height) {
     }
     if (!app.room.flat && app.room.proposal==Automatic && !app.blocked && app.room.obstruction<0 && app.messageUntil<=now())
         lightButton({side+9,frame.y+8,app.touch ? 45. : 96.,app.touch ? 43. : 33.});
-    if (enclosed(s.kind) && (app.room.windowSide>=0 || (!app.blocked && app.room.proposal==Automatic && app.messageUntil<=now() && app.room.obstruction<0))) {
-        bool editing=app.room.windowSide>=0;
-        double x=side+9+(app.room.flat ? 0 : app.touch ? 50 : 102);
-        button({x,frame.y+8,app.touch ? 87. : 107.,app.touch ? 43. : 33.},EditWindows,0,app.touch ? NoIcon : GridIcon,
-               editing ? "Room" : "Windows",editing,false,true);
-        if (!editing) {
-            bool styles=app.room.category==StyleTab;
-            Rect b={x+(app.touch ? 93. : 113.),frame.y+8,app.touch ? 83. : 99.,app.touch ? 43. : 33.};
-            button(b,RoomCategory,styles ? ArrangementTab : StyleTab,NoIcon,nullptr,styles,false,true,"Try a complete room style");
-            constexpr Color shades[]={0xc28b55,0x5b937c,0x34486b};
-            for (int i=0;i<3;++i) {
-                fill({b.x+8+i*5,midY(b)-8,4,16},shades[i],1);
+    if (enclosed(s.kind) && !app.blocked && app.room.proposal==Automatic && app.messageUntil<=now() && (editing || app.room.obstruction<0)) {
+        double x=side+9+(app.room.flat || app.room.obstruction>=0 ? 0 : app.touch ? 50 : 102);
+        double h=app.touch ? 43 : 33;
+        bool entry=!s.floor;
+        double gap=app.touch ? 4 : 6;
+        double y=frame.y+8;
+        if (editing) {
+            double size=app.touch ? 64 : 89;
+            button({x,y,size,h},EditWindows,0,NoIcon,"Room",false,false,true);
+            x+=size+gap;
+            button({x,y,app.touch ? 80. : 105.,h},WindowSide,app.room.windowSide,app.touch ? NoIcon : GridIcon,
+                   "Window",!app.room.entrance,false,true);
+            x+=(app.touch ? 80 : 105)+gap;
+            if (entry) button({x,y,app.touch ? 91. : 112.,h},EditEntrance,app.room.windowSide,NoIcon,"Entry door",app.room.entrance,false,true);
+        } else {
+            double size=app.touch ? 77 : 107;
+            button({x,y,size,h},EditWindows,0,app.touch ? NoIcon : GridIcon,"Windows",false,false,true);
+            x+=size+gap;
+            if (entry) {
+                size=app.touch ? 48 : 95;
+                button({x,y,size,h},EditEntrance,-1,NoIcon,app.touch ? "Door" : "Entry door",false,false,true);
+                x+=size+gap;
             }
-            label(styles ? "Room" : "Styles",midX(b)+9,midY(b),13,styles ? pine : ink,true,.5,b.w-32);
+            bool styles=app.room.category==StyleTab;
+            Rect b={x,y,app.touch ? 64. : 99.,h};
+            button(b,RoomCategory,styles ? ArrangementTab : StyleTab,NoIcon,nullptr,styles,false,true,"Try a complete room style");
+            if (!app.touch) {
+                constexpr Color shades[]={0xc28b55,0x5b937c,0x34486b};
+                for (int i=0;i<3;++i) fill({b.x+8+i*5,midY(b)-8,4,16},shades[i],1);
+            }
+            label(styles ? "Room" : "Styles",midX(b)+(app.touch ? 0 : 9),midY(b),13,styles ? pine : ink,true,.5,b.w-(app.touch ? 6 : 32));
             bool decor=app.room.category==DecorTab;
-            Rect next={right(b)+6,b.y,fmin(app.touch ? 78. : 99.,width-right(b)-11),b.h};
+            Rect next={right(b)+gap,b.y,fmin(app.touch ? 71. : 99.,width-right(b)-gap-6),b.h};
             button(next,RoomCategory,decor ? ArrangementTab : DecorTab,NoIcon,decor ? "Room" : "Decor",decor,false,true,
                    "Choose wall finishes, art and lighting");
         }
-        if (editing && compact) {
+        if (editing && compact && !app.room.entrance && app.room.obstruction<0) {
             RoomWall walls[4];
             roomWindows(plan,s,walls);
             const WindowOpening &window=walls[app.room.windowSide].window;
@@ -1301,8 +1432,8 @@ void drawRoomEditor(double width,double height) {
         fill({midX(frame)-w/2,frame.y+8,w,35},warning,4,.96);
         label(text,midX(frame),frame.y+25,13,paper,true,.5,w-12);
     } else if (app.room.obstruction>=0 && app.drag!=MoveFurniture) {
-        double width=fmin(frame.w-12,392);
-        Rect bar={midX(frame)-width*.5,frame.y+5,width,51};
+        double width=fmin(frame.w-(app.touch && editing ? 68 : 12),392);
+        Rect bar={midX(frame)-width*.5-(app.touch && editing ? 26 : 0),editing ? bottom(frame)-57 : frame.y+5,width,51};
         fill(bar,graphite,4,.96);
         label("Doorway blocked",bar.x+12,midY(bar),13,0xffc59e,true,0,width-143);
         button({right(bar)-123,bar.y+5,118,41},ClearDoorway,0,NoIcon,"Clear path",false,true);

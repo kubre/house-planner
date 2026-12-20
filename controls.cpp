@@ -106,7 +106,8 @@ Target hit(Point p) {
 }
 
 void target(Rect r, Action action, int value, const char *tip) {
-    if (app.targetCount < (int)(sizeof(app.targets)/sizeof(Target))) app.targets[app.targetCount++] = {r,action,value,tip};
+    app.targets.resize(app.targetCount+1);
+    app.targets[app.targetCount++]={r,action,value,tip};
 }
 
 void notify(const char *message, bool error) {
@@ -1805,7 +1806,11 @@ static void leaveRoom() {
 }
 
 static void faceWall(const Space &room,int side,double center,double height) {
-    if (app.room.inside) {
+    if (app.room.outside) {
+        app.azimuth=(FrontSide-side)*pi*.5+.12;
+        app.elevation=.2;
+        app.modelZoom=1;app.modelOffset={};
+    } else if (app.room.inside) {
         Rect r=room.bounds;
         Rect pt=turnBounds(r,{center,0,0,0},side);
         WalkView &view=app.walk;
@@ -1841,10 +1846,73 @@ static void faceWall(const Space &room,int side,double center,double height) {
     }
 }
 
+static void finishOpening() {
+    RoomEditor &view=app.room;
+    view.windowSide=-1;
+    view.entrance=false;
+    if (view.outside) {
+        view.outside=false;
+        app.modelView=FloorCutaway;
+        int index=findSpace(walkPlan(),view.id);
+        if (index>=0) roomCamera(walkPlan().spaces[index]);
+    }
+}
+
+static void editEntrance(Plan &plan,const Space &room,Action action,int value) {
+    RoomEditor &view=app.room;
+    if (room.floor || !enclosed(room.kind)) return;
+    Opening current={};
+    int owner=frontEntry(plan,current);
+    if (action==EditEntrance) {
+        if (value<0) value=owner==room.id ? current.side : plan.plot.mainRoad;
+        if (value>3) return;
+        view.entrance=true;
+        view.item=0;view.catalogue=view.sizing=false;
+        view.windowSide=value;
+        if (!view.flat) {
+            double center=owner==room.id && current.side==value ? localPoint(room.bounds,current.center,value).x :
+                          (value%2 ? room.bounds.h : room.bounds.w)*.5;
+            faceWall(room,value,center,3.7);
+        }
+        return;
+    }
+    if (!view.entrance || view.windowSide<0) return;
+    Side side=(Side)view.windowSide;
+    bool active=owner==room.id && current.side==side;
+    Entrance next=plan.entrance;
+    if (action==RestoreEntrance) next={};
+    else if (action==RemoveEntrance) {
+        if (!active) return;
+        next={RemovedEntrance,0,FrontSide,500,0,next.style};
+    } else {
+        if (!active || next.mode!=PlacedEntrance) {
+            next={PlacedEntrance,room.id,side,active ? entrancePosition(room,current) : 500,0,next.style};
+        }
+        if (action==EntrancePosition) next.position=(int)limit(value,0,1000);
+        if (action==EntranceWidth && active) {
+            double available=(side%2 ? room.bounds.h : room.bounds.w)-.36;
+            double step=plan.metric ? 1000 : 762;
+            next.width=value ? (int)round(limit(current.width*3048+value*step,6000,fmin(60000,available*3048))) : 0;
+        }
+        if (action==ChooseEntrance && value>=0 && value<entranceStyleCount) next.style=(EntranceStyle)value;
+        Opening door={};
+        if (!placedEntrance(plan,next,door)) {
+            notify("No clear path from this spot. Try another wall or position.",true);
+            return;
+        }
+    }
+    if (next==plan.entrance) return;
+    remember(currentHistory(),plan);
+    plan.entrance=next;
+    if (app.menu!=HouseIdeas) {app.kept=false;autosave();}
+    if (action==RestoreEntrance && frontEntry(plan,current)==room.id) view.windowSide=current.side;
+    checkClearance();
+}
+
 static void editWindow(Space &room,Action action,int value) {
     RoomEditor &view=app.room;
     if (!enclosed(room.kind)) return;
-    if (action==EditWindows && view.windowSide>=0) {view.windowSide=-1;return;}
+    if (action==EditWindows && view.windowSide>=0) {finishOpening();return;}
     RoomWall walls[4];
     roomWindows(walkPlan(),room,walls);
     if (action==EditWindows || action==WindowSide) {
@@ -1856,9 +1924,11 @@ static void editWindow(Space &room,Action action,int value) {
                 double score=cos(angle-i*pi*.5)+(walls[i].window.available ? 3 : 0);
                 if (score>best) {best=score;side=i;}
             }
+            Opening entry={};
+            if (!view.inside && !room.floor && frontEntry(walkPlan(),entry)==room.id && walls[entry.side].window.available) side=entry.side;
         }
         if (side<0 || side>3) return;
-        view.item=0;view.catalogue=false;view.windowSide=side;
+        view.item=0;view.catalogue=view.entrance=view.sizing=false;view.windowSide=side;
         if (!view.flat) {
             const WindowOpening &window=walls[side].window;
             double center=window.width ? window.start+window.width*.5 : (side%2 ? room.bounds.h : room.bounds.w)*.5;
@@ -1946,7 +2016,7 @@ static void roomAction(Action action,int value) {
         view.category=ArrangementTab;
         return;
     }
-    if (action==Cancel && view.windowSide>=0) {view.windowSide=-1;return;}
+    if (action==Cancel && view.windowSide>=0) {finishOpening();return;}
     if (action==Cancel && view.catalogue) {view.catalogue=false;return;}
     if (action==Cancel && view.sizing) {view.sizing=false;return;}
     if (action==Cancel && view.item) {view.item=0;return;}
@@ -2018,7 +2088,7 @@ static void roomAction(Action action,int value) {
         const Space &next=plan.spaces[j];
         view.id=selected=next.id;
         level=next.floor;
-        view.windowSide=-1;
+        finishOpening();
         if (view.category==StyleTab && enclosed(next.kind)) {
             view.initialStyle=roomStyle(next.decor);
             view.stylePictures=false;
@@ -2029,6 +2099,12 @@ static void roomAction(Action action,int value) {
         return;
     }
     Space &s=plan.spaces[index];
+    if (action>=EditEntrance && action<=RestoreEntrance) {
+        view.stylePictures=false;
+        if (view.category==DecorTab) view.category=ArrangementTab;
+        editEntrance(plan,s,action,value);
+        return;
+    }
     if (action>=EditWindows && action<=WindowWidth) {
         view.stylePictures=false;
         if (view.category==DecorTab) view.category=ArrangementTab;
@@ -2055,24 +2131,29 @@ static void roomAction(Action action,int value) {
     }
     if (action==RoomInside) {
         if (positionInRoom(s)) {
-            view.inside=true;view.flat=false;
+            view.inside=true;view.flat=view.outside=false;
+            app.modelView=FloorCutaway;
             if (view.category==DecorTab) faceDecor(s);
-            if (view.windowSide>=0) editWindow(s,WindowSide,view.windowSide);
+            if (view.entrance) editEntrance(plan,s,EditEntrance,view.windowSide);
+            else if (view.windowSide>=0) editWindow(s,WindowSide,view.windowSide);
         }
         return;
     }
-    if (action==RoomPlan || action==RoomModel) {
+    if (action==RoomPlan || action==RoomModel || action==RoomOutside) {
         view.inside=false;
         view.flat=action==RoomPlan;
+        view.outside=action==RoomOutside;
+        app.modelView=view.outside ? HouseExterior : FloorCutaway;
         app.modelZoom=1;app.modelOffset={};
-        if (!view.flat && view.windowSide>=0) editWindow(s,WindowSide,view.windowSide);
+        if (!view.flat && view.entrance) editEntrance(plan,s,EditEntrance,view.windowSide);
+        else if (!view.flat && view.windowSide>=0) editWindow(s,WindowSide,view.windowSide);
         if (view.category==DecorTab) faceDecor(s);
         return;
     }
     if (action==RoomCategory) {
+        if (view.windowSide>=0) finishOpening();
         if (value==DecorTab) {
             if (!enclosed(s.kind)) return;
-            view.windowSide=-1;
             view.item=0;
             RoomWall walls[4];
             Opening entry={};
@@ -2091,7 +2172,6 @@ static void roomAction(Action action,int value) {
             if (!enclosed(s.kind)) return;
             view.initialStyle=roomStyle(s.decor);
             view.stylePictures=false;
-            view.windowSide=-1;
         }
         view.category=value;
         view.catalogue=false;
@@ -2146,6 +2226,11 @@ static void roomAction(Action action,int value) {
         return;
     }
     if (view.category==StyleTab && (action==Rotate || action==ResetFittings)) view.stylePictures=false;
+    if (action==Fit && view.windowSide>=0 && !view.flat) {
+        if (view.entrance) editEntrance(plan,s,EditEntrance,view.windowSide);
+        else editWindow(s,WindowSide,view.windowSide);
+        return;
+    }
     if (view.inside && action==Fit) {positionInRoom(s,true);return;}
     if (view.inside && action==TurnModel) {app.walk.yaw+=value*pi*.25;return;}
     if (action==Fit) {roomCamera(s);return;}
@@ -2353,6 +2438,26 @@ static void extendBuilding(Action action) {
 
 void execute(Action action, int value) {
     if (app.ruler.active || action==Measure) {measureAction(action);return;}
+    if (action==PickWindow || action==PickEntrance) {
+        int room=value/4,side=value%4;
+        int index=findSpace(walkPlan(),room);
+        if (index<0 || app.walk.active || walkPlan().spaces[index].kind==Stairs) return;
+        bool flat=app.room.id ? app.room.flat : !app.model;
+        bool outside=app.room.id ? app.room.outside : app.model && exteriorView(app.modelView);
+        double angle=app.azimuth,tilt=app.elevation,zoom=app.modelZoom;
+        Point offset=app.modelOffset;
+        ModelView mode=app.modelView;
+        if (app.room.id!=room) execute(ChooseInterior,room);
+        if (app.room.id!=room) return;
+        app.room.flat=flat;
+        app.room.outside=outside;
+        execute(action==PickWindow ? WindowSide : EditEntrance,side);
+        if (outside) {
+            app.azimuth=angle;app.elevation=tilt;app.modelZoom=zoom;app.modelOffset=offset;
+            app.modelView=mode;
+        }
+        return;
+    }
     if ((app.floorPicker || action==BrowseFloors) && handleFloorPicker(action,value)) return;
     if (action==SaveView) {
         if (app.walk.active || (app.room.id && !app.room.flat)) app.exporting=ViewImage;
@@ -3350,6 +3455,14 @@ void release(Point p) {
     }
     if (app.model) {
         bool pick=app.drag==Orbit && !app.moved && !app.room.id;
+        if (app.drag==Orbit && !app.moved && !app.room.flat && !app.sitePanel) {
+            OpeningPick opening=modelOpening(p);
+            if (opening.room) {
+                app.drag=NoDrag;
+                execute(opening.entrance ? PickEntrance : PickWindow,opening.room*4+opening.side);
+                return;
+            }
+        }
         if (app.room.id && app.room.windowSide<0 && !app.moved) {
             app.room.catalogue=false;
             app.room.item=0;

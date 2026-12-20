@@ -908,7 +908,11 @@ static void cameraControls(double width, double height, double left, bool previe
         button({x+slot+3,y+1,slot-6,44},ShowExterior,0,wide ? HomeIcon : NoIcon,"Exterior",exteriorView(app.modelView),false,true);
         if (count==3) button({x+2*slot+3,y+1,slot-6,44},ToggleLevels,0,wide ? FloorIcon : NoIcon,"All floors",app.modelView==FloorStack,false,true);
     } else if (app.modelView!=StreetView) {
-        label("Drag to turn. Click a space to edit it.",midX(app.view.canvas)-13,midY(turn),14,muted,true,.5,width-left-310);
+        const char *help="Drag to turn. Click a window, door or room to edit.";
+        double span=fmin(width-left-290,textWidth(help,13,true)+30);
+        Rect hint={midX(app.view.canvas)-13-span*.5,midY(turn)-15,span,30};
+        fill(hint,paper,4,.94);
+        label(help,midX(hint),midY(hint),13,muted,true,.5,span-14);
     }
 }
 

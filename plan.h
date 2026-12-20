@@ -322,6 +322,22 @@ inline bool operator==(const HomeOptions &a,const HomeOptions &b) {
            a.balcony==b.balcony && a.mirrored==b.mirrored && a.variant==b.variant && a.floorCount==b.floorCount;
 }
 
+enum EntranceMode { AutomaticEntrance, PlacedEntrance, RemovedEntrance };
+enum EntranceStyle { TimberEntrance, PaintedEntrance, GlazedEntrance, entranceStyleCount };
+
+struct Entrance {
+    EntranceMode mode=AutomaticEntrance;
+    int room=0;
+    Side side=FrontSide;
+    int position=500, width=0;
+    EntranceStyle style=TimberEntrance;
+};
+
+inline bool operator==(const Entrance &a,const Entrance &b) {
+    return a.mode==b.mode && a.room==b.room && a.side==b.side && a.position==b.position &&
+           a.width==b.width && a.style==b.style;
+}
+
 struct Plan {
     Plot plot;
     bool metric;
@@ -332,6 +348,7 @@ struct Plan {
     ArrangementMode mode;
     Appearance appearance;
     HomeOptions requirements;
+    Entrance entrance={};
 };
 
 bool samePlan(const Plan &a,const Plan &b,bool compareRequirements=true);
@@ -462,6 +479,8 @@ bool keepGroundFloor(const Plan &source, HomeOptions options, Plan &result);
 bool fitRooms(Plan &plan, int floor, const Kind *additions, int added);
 int fitAddition(Plan &trial, const Plan &source, int floor, Kind kind);
 int frontEntry(const Plan &plan, Opening &out);
+int placedEntrance(const Plan &plan,const Entrance &choice,Opening &out);
+int entrancePosition(const Space &room,Opening door);
 bool gardenWalk(const Plan &plan,const Space &garden,Opening gate,Rect path[2]);
 Rect entryPath(const Plot &plot, Opening entry);
 void setSurrounding(Plot &plot, Side side, Surrounding setting);

@@ -13,18 +13,39 @@ static void porchLamp(double x,double z,bool primary) {
     for (int i=0;i<2;++i) block(x-.147,-.289,z+i*.88,.294,.25,.14,frame);
 }
 
-static void frontDoor(double x,double width,bool open) {
+static void frontDoor(double x,double width,bool open,EntranceStyle style) {
     if (open) {
         block(x-.13,-.23,.04,.13,.26,7.58,frame);
         block(x+width,-.23,.04,.13,.26,7.58,frame);
         block(x,-.23,7.41,width,.26,.21,frame);
     } else {
         block(x-.13,-.23,.04,width+.26,.26,7.58,frame);
-        surfaceFinish(TimberSurface);
-        block(x,-.26,.12,width,.1,7.29,wood);
-        surfaceFinish(PlainSurface);
-        for (int i=1;i<9;++i) block(x,-.275,i*.795,width,.04,.035,0x8b5f44);
-        block(x+width-.35,-.38,2.83,.09,.11,1.82,0xe6d6b2);
+        if (style==TimberEntrance) {
+            surfaceFinish(TimberSurface);
+            block(x,-.26,.12,width,.1,7.29,wood);
+            surfaceFinish(PlainSurface);
+            for (int i=1;i<9;++i) block(x,-.275,i*.795,width,.04,.035,0x8b5f44);
+        } else {
+            block(x,-.26,.12,width,.1,7.29,0x395353);
+            if (style==GlazedEntrance) {
+                for (int i=0;i<3;++i) {
+                    double z=.69+i*2.13;
+                    block(x+.34,-.281,z,width-.68,.035,1.99,0x203c3d);
+                    surfaceFinish(FrostedSurface);
+                    block(x+.398,-.295,z+.057,width-.796,.027,1.876,0xb5cdd0);
+                    surfaceFinish(PlainSurface);
+                }
+            } else {
+                for (int i=0;i<2;++i) {
+                    double z=i ? 3.77 : .59;
+                    block(x+.4,-.305,z,width-.8,.05,i ? 3.21 : 2.73,0x52736f);
+                    block(x+.48,-.33,z+.08,width-.96,.05,i ? 3.05 : 2.57,0x395353);
+                }
+            }
+        }
+        double handle=x+width-(style==TimberEntrance ? .35 : .21);
+        for (int i=0;i<2;++i) block(handle,-.446,2.94+i*1.58,.089,.192,.076,0x916d45);
+        block(handle-.018,-.502,2.83,.125,.113,1.87,0xe6d6b2,.027);
     }
     block(x-.32,-.58,.015,width+.64,.6,.11,0xd6cfbd);
     block(x-.48,-1.33,7.72,width+.96,1.37,.18,slate);
@@ -81,7 +102,7 @@ static void flowerBox(double x, double width, double z) {
     }
 }
 
-static void outsideWall(Kind kind,double start,double end,const RoomWall &wall,bool roof,bool front,Appearance style,double entry,bool open) {
+static void outsideWall(Kind kind,double start,double end,const RoomWall &wall,bool roof,bool front,Appearance style,double entry,bool open,EntranceStyle finish) {
     Color plaster=wallColors[style.finish];
     double length=end-start;
     if (length<.12) return;
@@ -134,11 +155,12 @@ static void outsideWall(Kind kind,double start,double end,const RoomWall &wall,b
     for (int i=0;i<wall.doors.count;++i) {
         DoorSpan door=wall.doors[i];
         if (door.start<start-epsilon || door.end>end+epsilon) continue;
-        frontDoor(door.start,door.end-door.start,open);
+        bool primary=fabs(entry-(door.start+door.end)*.5)<epsilon;
+        frontDoor(door.start,door.end-door.start,open,primary ? finish : TimberEntrance);
         double lamp=door.end+.65;
         if (lamp>end-.19) lamp=door.start-.65;
         if (lamp>start+.19 && lamp<end-.19 && (!wall.window.width || lamp<wall.window.start-.47 ||
-            lamp>wall.window.start+wall.window.width+.47)) porchLamp(lamp,5.7,fabs(entry-(door.start+door.end)*.5)<epsilon);
+            lamp>wall.window.start+wall.window.width+.47)) porchLamp(lamp,5.7,primary);
     }
     if (!window.width || window.start<start || window.start+window.width>end) return;
     double x=window.start,width=window.width,sill=window.sill;
@@ -191,11 +213,12 @@ static void outsideEdges(const Plan &plan,const Space &room,double z,int highest
     for (int side=0;side<4;++side) {
         modelOrigin(r,side,z);
         const RoomWall &wall=walls[side];
+        openingPlanes(room,side,wall,entry,10,true);
         for (int i=0;i<wall.exposed.count;++i) {
             Span span=wall.exposed[i];
             outsideWall(room.kind,span.start,span.end,wall,room.floor==highest && plan.appearance.roof==FlatRoof,
                         side==plan.plot.mainRoad || plan.plot.sides[side]==Road,plan.appearance,
-                        entry && side==entry->side ? localPoint(r,entry->center,side).x : -1,open);
+                        entry && side==entry->side ? localPoint(r,entry->center,side).x : -1,open,plan.entrance.style);
         }
     }
 }

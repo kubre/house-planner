@@ -58,6 +58,7 @@ inline Color roofColor(Appearance style) {
     return style.cover==MatchingRoof ? roofColors[style.finish] : coverColors[style.cover];
 }
 void modelOrigin(Rect bounds, int turn, double height);
+void openingPlanes(const Space &room,int side,const RoomWall &wall,const Opening *entry,double height,bool outside);
 void terraceRail(const Plan &plan,const Space &room,double height);
 void exteriorRoom(const Plan &plan,const Space &room,int highest,const Opening *entry,bool open);
 enum WallView { FullWall, CutPartition, CutOutsideWall };

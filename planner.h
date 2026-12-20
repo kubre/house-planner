@@ -34,6 +34,7 @@ enum Action {
     ChooseFront, ChooseWorktop, ChooseTile, ChooseMetal, ChooseBasin, ChooseMirror, ChooseCooktop, ChooseSinkSide, ResetFittings,
     Measure, InspectSize, MeasureDistance, SnapMeasure, FocusMeasure, CloseMeasure,
     RoomInside, EditWalkRoom, EditWindows, WindowSide, ChooseWindow, ChooseCover, WindowPosition, WindowWidth,
+    PickWindow, PickEntrance, EditEntrance, EntrancePosition, EntranceWidth, ChooseEntrance, RemoveEntrance, RestoreEntrance, RoomOutside,
     DoorPosition, DoorWidth, DoorForm, DoorHandle, ChooseRoomStyle, MatchRoomStyle, RestoreRoomStyle,
     ChooseInterior, InteriorFloor, ChooseSink, ChooseStorage, ChooseOven, ChooseFridge, ChooseShower, ChooseTub, ChooseSpray,
     DecorSide, ChooseWallFinish, ChooseWallArt, ChooseLamp, SetLighting, SaveView
@@ -133,6 +134,7 @@ struct RoomEditor {
     int windowSide=-1,decorSide=0;
     InteriorStyle initialStyle={};
     bool stylePictures=false,sizing=false;
+    bool entrance=false,outside=false;
 };
 
 struct RulerView {
@@ -167,7 +169,7 @@ struct Editor {
     double zoom;
     Point offset, mouse;
     View view, initialView;
-    Target targets[160];
+    Records<Target,160> targets;
     int targetCount;
     Drag drag;
     Point start, initialOffset;
@@ -259,7 +261,8 @@ void releaseMeasure(Point p);
 void drawRuler(double width,double height);
 void drawMeasurePlan(const Plan &plan,int level);
 void drawShower(const Space &room,const RoomWall *walls,double scale,bool edit);
-void drawWindowMarks(Rect bounds,double scale,double thickness,const RoomWall *walls,int selected=-1);
+void drawWindowMarks(Rect bounds,double scale,double thickness,const RoomWall *walls,int selected=-1,int room=0);
+void entranceTarget(Opening door,double scale,int room);
 void drawFurniturePanel(Rect panel,const Space &room,bool compact);
 void editFurniture(Space &room,Action action,int value);
 bool resizeItem(Field field,double length,int step=0);
@@ -300,6 +303,12 @@ const Plan &houseExample(HomeOptions options);
 bool drawHouseExample(Rect frame);
 void releaseModel();
 int modelSpace(Point mouse);
+struct OpeningPick {
+    int room;
+    Side side;
+    bool entrance;
+};
+OpeningPick modelOpening(Point mouse);
 void drawFloorContents(const Plan &plan, int level, bool preview);
 void drawComparisonFloor(const Plan &plan, int level, Rect frame, double scale);
 void drawLand(Rect bounds);

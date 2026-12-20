@@ -20,7 +20,7 @@ bool savePlan(const char *file, const Plan &plan) {
 
 bool writePlan(FILE *out, const Plan &plan) {
     const Plot &p = plan.plot;
-    fprintf(out,"HousePlanner 18\n%s\n",plan.name);
+    fprintf(out,"HousePlanner 19\n%s\n",plan.name);
     fprintf(out,"%.17g %.17g %.17g %.17g %.17g %.17g %d %.17g %.17g %d\n",
         p.area,p.width,p.front,p.back,p.left,p.right,(int)p.shape,p.cutWidth,p.cutDepth,p.corner);
     fprintf(out,"%d %d %d %d %d\n",plan.metric,plan.floors,plan.nextId,plan.spaces.count,plan.links.count);
@@ -33,6 +33,8 @@ bool writePlan(FILE *out, const Plan &plan) {
     for (const Boundary &b:p.surroundings)
         fprintf(out,"%.17g %.17g %.17g %.17g %.17g %.17g %d\n",b.roadWidth,b.houseGap,b.houseHeight,
                 b.plotMinimum,b.roadMinimum,b.houseMinimum,b.oppositeHouse);
+    const Entrance &entry=plan.entrance;
+    fprintf(out,"%d %d %d %d %d %d\n",entry.mode,entry.room,entry.side,entry.position,entry.width,entry.style);
     for (int i=0;i<plan.spaces.count;++i) {
         const Space &s = plan.spaces[i];
         Rect r = s.bounds;
@@ -77,7 +79,7 @@ bool writePlan(FILE *out, const Plan &plan) {
 bool readPlan(FILE *in, Plan &plan) {
     plan={};
     int version;
-    if (fscanf(in," HousePlanner %d\n",&version)!=1 || version<1 || version>18) return false;
+    if (fscanf(in," HousePlanner %d\n",&version)!=1 || version<1 || version>19) return false;
     if (!fgets(plan.name,sizeof(plan.name),in)) return false;
     plan.name[strcspn(plan.name,"\r\n")]=0;
     Plot p = {};
@@ -145,6 +147,14 @@ bool readPlan(FILE *in, Plan &plan) {
                     opposite<0 || opposite>1) return false;
                 b.oppositeHouse=opposite;
             }
+        }
+        if (version>=19) {
+            int mode,room,side,position,width,style;
+            if (fscanf(in,"%d %d %d %d %d %d",&mode,&room,&side,&position,&width,&style)!=6 ||
+                mode<AutomaticEntrance || mode>RemovedEntrance || room<0 || room>=plan.nextId ||
+                (mode==PlacedEntrance)!=(room>0) || side<0 || side>3 || position<0 || position>1000 ||
+                width<0 || (width && width<6000) || width>60000 || style<0 || style>=entranceStyleCount) return false;
+            plan.entrance={(EntranceMode)mode,room,(Side)side,position,width,(EntranceStyle)style};
         }
     }
     for (int i=0;i<count;++i) {
@@ -253,6 +263,7 @@ bool readPlan(FILE *in, Plan &plan) {
         s.kind = (Kind)kind;
         plan.spaces.append() = s;
     }
+    if (plan.entrance.mode==PlacedEntrance && findSpace(plan,plan.entrance.room)<0) return false;
     for (int i=0;i<links;++i) {
         int a,b,automatic=0;
         if (fscanf(in,"%d %d",&a,&b)!=2 || (version>=2 && fscanf(in,"%d",&automatic)!=1) ||

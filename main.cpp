@@ -194,7 +194,11 @@ static void keyboard(SDL_KeyboardEvent event) {
         if (code==SDLK_M) execute(app.room.flat ? RoomModel : RoomPlan);
         if (code==SDLK_W) execute(EnterWalk);
         if (code==SDLK_R) execute(app.room.item ? TurnFurniture : Rotate);
-        if (app.room.item && (code==SDLK_DELETE || code==SDLK_BACKSPACE)) execute(RemoveFurniture);
+        if (code==SDLK_DELETE || code==SDLK_BACKSPACE) {
+            if (app.room.entrance) execute(RemoveEntrance);
+            else if (app.room.windowSide>=0) execute(ChooseWindow,SolidWall);
+            else if (app.room.item) execute(RemoveFurniture);
+        }
         if (code==SDLK_F || code==SDLK_0) execute(Fit);
         if (command && code==SDLK_Z) execute(event.mod & SDL_KMOD_SHIFT ? Redo : Undo);
         if (command && code==SDLK_Y) execute(Redo);

@@ -25,7 +25,7 @@ double squareUnit(const Plan &plan) { double scale = unit(plan); return scale * 
 
 bool samePlan(const Plan &a,const Plan &b,bool compareRequirements) {
     return a.floors==b.floors && a.metric==b.metric && a.mode==b.mode && a.nextId==b.nextId &&
-           a.appearance==b.appearance &&
+           a.appearance==b.appearance && a.entrance==b.entrance &&
            a.plot==b.plot && !strcmp(a.name,b.name) &&
            (!compareRequirements || a.requirements==b.requirements) &&
            a.spaces==b.spaces && a.links==b.links;
@@ -469,6 +469,7 @@ bool editBounds(Plan &plan, const Plan &before, int index, Rect desired, bool sh
 void removeSpace(Plan &plan, int id) {
     int index = findSpace(plan, id);
     if (index < 0) return;
+    if (plan.entrance.room==id) plan.entrance={};
     --plan.spaces.count;
     memmove(plan.spaces.data+index, plan.spaces.data+index+1, sizeof(Space)*(plan.spaces.count-index));
     for (int i = plan.links.count-1; i >= 0; --i) {
