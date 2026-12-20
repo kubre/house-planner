@@ -65,6 +65,7 @@ void modelOrigin(Rect bounds, int turn, double height);
 void openingPlanes(const Space &room,int side,const RoomWall &wall,const Opening *entry,double height,bool outside);
 void terraceRail(const Plan &plan,const Space &room,double height);
 void exteriorRoom(const Plan &plan,const Space &room,int highest,const Opening *entry,bool open);
+void exteriorOpeningTrim(const RoomWall &wall);
 enum WallView { FullWall, CutPartition, CutOutsideWall };
 void interiorWall(double start,double length,double height,const WindowOpening *window,const Space &room,WallView view,WallFinish finish);
 void archLintel(double start,double width,double lintel,double height,Color paint);

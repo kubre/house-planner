@@ -1028,6 +1028,8 @@ static WallFittings walls(const Plan &plan, const Space &s, double z, const Open
         bool distant=scene.cosine*scene.u-scene.sine*scene.v>0;
         double height=distant ? 4.8 : 1.05;
         const RoomWall &sideWall=sides[side];
+        if (sideWall.exposed.count && (scene.casting || (scene.perspective && scene.sun.size && scene.sun.level>=0)))
+            exteriorOpeningTrim(sideWall);
         bool interior=sideWall.adjacentRoom>=0;
         if (interior) height=1.9;
         if (scene.following) {

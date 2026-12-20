@@ -66,16 +66,15 @@ void entranceLeaf(double x,double width,double height,EntranceStyle style,bool i
     surfaceFinish(PlainSurface);
 }
 
-static void frontDoor(double x,double width,bool open,EntranceStyle style) {
+static void entranceTrim(double x,double width) {
     block(x-.13,-.23,.04,.13,.26,7.58,frame);
     block(x+width,-.23,.04,.13,.26,7.58,frame);
     block(x,-.23,7.35,width,.26,.27,frame);
-    if (!open) entranceLeaf(x,width,7.35,style,false,false);
     block(x-.32,-.58,.015,width+.64,.6,.11,0xd6cfbd);
     block(x-.48,-1.33,7.72,width+.96,1.37,.18,slate);
 }
 
-static void glazing(const WindowOpening &window,bool shade,bool open) {
+static void glazing(const WindowOpening &window,bool open) {
     double x=window.start,width=window.width,sill=window.sill,height=window.head-sill;
     double top=sill+height;
     if (!open) {
@@ -109,9 +108,22 @@ static void glazing(const WindowOpening &window,bool shade,bool open) {
         block(x,-.318,top-1.232,width,.023,.016,0x879190);
     }
     block(x-.23,-.37,sill-.17,width+.46,.4,.15,0xc3bfae);
-    if (shade) {
+    if (sill<=5) {
         block(x-.4,-.79,top+.16,width+.8,.83,.22,slate);
         block(x-.36,-.8,top+.13,width+.72,.8,.066,wood);
+    }
+}
+
+void exteriorOpeningTrim(const RoomWall &wall) {
+    if (wall.window.width) glazing(wall.window,true);
+    for (int i=0;i<wall.doors.count;++i) {
+        const DoorSpan &door=wall.doors[i];
+        for (int j=0;j<wall.exposed.count;++j) {
+            Span span=wall.exposed[j];
+            if (door.start<span.start-epsilon || door.end>span.end+epsilon) continue;
+            entranceTrim(door.start,door.end-door.start);
+            break;
+        }
     }
 }
 
@@ -177,7 +189,8 @@ static void outsideWall(Kind kind,double start,double end,const RoomWall &wall,b
         DoorSpan door=wall.doors[i];
         if (door.start<start-epsilon || door.end>end+epsilon) continue;
         bool primary=fabs(entry-(door.start+door.end)*.5)<epsilon;
-        frontDoor(door.start,door.end-door.start,open,primary ? finish : TimberEntrance);
+        entranceTrim(door.start,door.end-door.start);
+        if (!open) entranceLeaf(door.start,door.end-door.start,7.35,primary ? finish : TimberEntrance,false,false);
         double lamp=door.end+.65;
         if (lamp>end-.19) lamp=door.start-.65;
         if (lamp>start+.19 && lamp<end-.19 && (!wall.window.width || lamp<wall.window.start-.47 ||
@@ -202,7 +215,7 @@ static void outsideWall(Kind kind,double start,double end,const RoomWall &wall,b
             if (open) block(a,-.105,window.head,.035,.03,9.43-window.head,0x936343);
         }
     }
-    glazing(window,!small,open);
+    glazing(window,open);
     if (!small && front && sill>=2 && width>3) flowerBox(x+.05,width-.1,sill-1.12);
 }
 
