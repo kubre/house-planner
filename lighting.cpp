@@ -213,9 +213,10 @@ static int contactShade(const Scene &s,const Sample *pixel,int x,int y) {
     auto weight=[&](int offset) {
         return occlusion((pixel[offset].depth-depth)*factor,(pixel[-offset].depth-depth)*factor);
     };
-    float wide=weight(span)+weight(span*s.width);
+    int pitch=s.width*s.sampleCount;
+    float wide=weight(span)+weight(span*pitch);
     int step=span/2;
-    float close=weight(step*(s.width+1))+weight(step*(s.width-1));
+    float close=weight(step*(pitch+1))+weight(step*(pitch-1));
     return (int)(9.3f*wide+10.6f*close);
 }
 
@@ -264,43 +265,58 @@ static Light outsideLight(const Scene &s,Light light,Position p) {
     return light;
 }
 
-void illuminate(const Scene &s) {
+static Color shadeSample(const Scene &s,const Sample *pixel,int x,int y,int index,Light outer,Light glass) {
+    int zone=pixel->space<0 ? s.editingZone : pixel->space;
+    unsigned finish=pixel->color>>24;
+    const RoomLight *room=zone && zone<=s.zones.count ? &s.zones[zone-1] : nullptr;
+    if (finish==LightSurface && (!room || room->lighting!=LightsOff))
+        return litPixel(pixel->color,{313,291,239,17},0);
+    if (finish==GlassSurface) return litPixel(pixel->color,glass,0);
+    float u=(x+sampleColumn(s.sampleCount,index)-s.offsetX)/s.scale;
+    float v=(y+(index+.5f)/s.sampleCount-s.offsetY)/s.scale;
+    Position p=location(s,u,v,pixel->depth);
+    Light light=room && room->enclosed ? roomLight(s,*room,p) : outsideLight(s,outer,p);
+    int dark=contactShade(s,pixel,x,y);
+    light.red-=dark;light.green-=dark;light.blue-=dark;
+    return litPixel(pixel->color,light,variation(finish,p));
+}
+
+void illuminate(const Scene &s,int start,int end) {
     Light outer=s.light==Daylight ? Light{258,258,256,0} : s.light==Sunset ? Light{248,195,166,3} : Light{70,90,127,1};
     Light glass=s.light==Daylight ? Light{261,266,269,1} : s.light==Sunset ? Light{310,234,191,18} : Light{354,231,109,38};
     if (s.zones.count && s.light==Night) glass={89,112,142,2};
-    float delta=1/s.scale;
-    bool exterior=s.sun.size || s.porch.power;
-    int stride=s.sun.size ? 2 : 4;
-    for (int y=0;y<s.height;++y) {
+    int count=s.sampleCount;
+    for (int y=start;y<end;++y) {
         unsigned *out=s.image+y*s.stride;
-        const Sample *row=s.samples+y*s.width;
-        float v=(y+.5f-s.offsetY)*delta;
-        int last=0,previous=0;
-        Light shade=outer;
+        const Sample *row=s.samples+y*s.width*count;
         for (int x=0;x<s.width;++x) {
-            Sample pixel=row[x];
-            if (pixel.depth<-1e7f) continue;
-            int zone=pixel.space<0 ? s.editingZone : pixel.space;
-            unsigned finish=out[x]>>24;
-            if (finish==LightSurface && (!zone || zone>s.zones.count || s.zones[zone-1].lighting!=LightsOff)) {
-                out[x]=litPixel(out[x],{313,291,239,17},0);
-                continue;
+            const Sample *pixel=row+x;
+            int first=0;
+            while (first<count && pixel[first*s.width].depth<-1e7f) ++first;
+            if (first==count) continue;
+            unsigned red=0,green=0,blue=0;
+            for (int i=first;i<count;) {
+                const Sample &a=pixel[i*s.width];
+                if (a.depth<-1e7f) {++first;++i;continue;}
+                int stop=i+1;
+                while (stop<count) {
+                    const Sample &b=pixel[stop*s.width];
+                    if (b.depth<-1e7f || b.color!=a.color || b.space!=a.space) break;
+                    ++stop;
+                }
+                int sample=(i+stop-1)/2;
+                unsigned rgb=shadeSample(s,pixel+sample*s.width,x,y,sample,outer,glass);
+                red+=(rgb>>16&255)*(stop-i);
+                green+=(rgb>>8&255)*(stop-i);
+                blue+=(rgb&255)*(stop-i);
+                i=stop;
             }
-            if (finish==GlassSurface) {
-                out[x]=litPixel(out[x],glass,0);
-                continue;
+            if (first) {
+                red+=(out[x]>>16&255)*first;
+                green+=(out[x]>>8&255)*first;
+                blue+=(out[x]&255)*first;
             }
-            bool calculate=x>=last || zone!=previous;
-            Position p={};
-            if (calculate || finish) p=location(s,(x+.5f-s.offsetX)*delta,v,pixel.depth);
-            if (calculate) {
-                bool interior=zone && zone<=s.zones.count && s.zones[zone-1].enclosed;
-                shade=interior ? roomLight(s,s.zones[zone-1],p) : exterior ? outsideLight(s,outer,p) : outer;
-                int dark=contactShade(s,row+x,x,y);
-                shade.red-=dark;shade.green-=dark;shade.blue-=dark;
-                previous=zone;last=x+stride;
-            }
-            out[x]=litPixel(out[x],shade,variation(finish,p));
+            out[x]=0xff000000u|(((red+count/2)/count)<<16)|(((green+count/2)/count)<<8)|((blue+count/2)/count);
         }
     }
 }

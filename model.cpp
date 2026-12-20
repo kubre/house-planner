@@ -1,4 +1,6 @@
 #include "rendering.h"
+#include <pthread.h>
+#include <unistd.h>
 
 static Scene scene;
 static Plan example;
@@ -56,60 +58,129 @@ static Vertex projected(double x, double y, double z) {
             away*scene.run+c*scene.rise};
 }
 
-static void raster(Vertex a, Vertex b, Vertex c, Color color, double dim) {
-    color=(color&0xffffff)|scene.finish;
-    if (a.y>b.y) {Vertex v=a;a=b;b=v;}
-    if (b.y>c.y) {Vertex v=b;b=c;c=v;}
-    if (a.y>b.y) {Vertex v=a;a=b;b=v;}
-    if (c.y<=a.y || c.y<0 || a.y>=scene.height) return;
-    int start=(int)fmax(0,ceil(a.y-.5)),end=(int)fmin(scene.height,ceil(c.y-.5));
+struct Triangle {
+    Vertex a,b,c;
+    int start,end,space,shaft;
+    Color color;
+    unsigned dim;
+};
+
+struct Aperture {
+    Vertex corners[4];
+};
+
+static Records<Triangle> triangles;
+static Records<Aperture,2> apertures;
+
+static void rasterRows(const Triangle &triangle,int start,int end,int count) {
+    const Vertex &a=triangle.a,&b=triangle.b,&c=triangle.c;
     double slope=(c.x-a.x)/(c.y-a.y),depth=(c.z-a.z)/(c.y-a.y);
     double distance=b.x-a.x-(b.y-a.y)*slope;
     if (fabs(distance)<1e-8) return;
     float dz=(float)((b.z-a.z-(b.y-a.y)*depth)/distance);
+    double interval=1./count;
     for (int y=start;y<end;++y) {
-        double line=y+.5;
+        double line=(y+.5)*interval;
+        double offset=sampleColumn(count,y&(count-1));
         double left=a.x+(line-a.y)*slope;
         double z=a.z+(line-a.y)*depth;
         double other=line<b.y ? a.x+(line-a.y)*(b.x-a.x)/(b.y-a.y) :
                                 b.x+(line-b.y)*(c.x-b.x)/(c.y-b.y);
-        int first=(int)fmax(0,ceil(fmin(left,other)-.5));
-        int last=(int)fmin(scene.width,ceil(fmax(left,other)-.5));
-        if (scene.shaft) {
+        int first=(int)fmax(0,ceil(fmin(left,other)-offset));
+        int last=(int)fmin(scene.width,ceil(fmax(left,other)-offset));
+        if (triangle.shaft) {
             double low=scene.width,high=0;
             for (int i=0;i<4;++i) {
-                Vertex p=scene.aperture[i],q=scene.aperture[(i+1)%4];
+                const Vertex *corners=apertures[triangle.shaft-1].corners;
+                Vertex p=corners[i],q=corners[(i+1)%4];
                 if ((p.y>line)==(q.y>line)) continue;
                 double v=p.x+(line-p.y)*(q.x-p.x)/(q.y-p.y);
                 low=fmin(low,v);high=fmax(high,v);
             }
-            if (low>first+.5) first=(int)ceil(low-.5);
-            if (high<last-.5) last=(int)ceil(high-.5);
+            if (low>first+offset) first=(int)ceil(low-offset);
+            if (high<last+offset) last=(int)ceil(high-offset);
         }
         if (first>=last) continue;
-        float value=(float)(z+(first+.5-left)*dz);
+        float value=(float)(z+(first+offset-left)*dz);
         if (scene.casting) {
             float *row=scene.sun.depth.data+y*scene.width;
             for (int x=first;x<last;++x,value+=dz) if (value>row[x]) row[x]=value;
             continue;
         }
-        unsigned *out=scene.image+y*scene.stride;
         Sample *row=scene.samples+y*scene.width;
-        if (dim>0) {
-            unsigned amount=(unsigned)(256*(1-dim));
+        if (triangle.dim) {
+            unsigned amount=triangle.dim;
             for (int x=first;x<last;++x,value+=dz) {
                 if (fabs(row[x].depth-value)>(scene.perspective ? .075*value*value : .05)) continue;
-                unsigned pixel=out[x];
-                out[x]=(pixel&0xff000000)|((((pixel&0xff00ff)*amount)>>8)&0xff00ff)|((((pixel&0xff00)*amount)>>8)&0xff00);
+                unsigned pixel=row[x].color;
+                row[x].color=(pixel&0xff000000)|((((pixel&0xff00ff)*amount)>>8)&0xff00ff)|((((pixel&0xff00)*amount)>>8)&0xff00);
             }
         } else {
             for (int x=first;x<last;++x,value+=dz) {
                 if (value<row[x].depth) continue;
-                row[x]={value,scene.space};
-                out[x]=color;
+                row[x]={value,triangle.space,triangle.color};
             }
         }
     }
+}
+
+static void raster(Vertex a, Vertex b, Vertex c, Color color, double dim) {
+    if ((a.x<0 && b.x<0 && c.x<0) || (a.x>=scene.width && b.x>=scene.width && c.x>=scene.width)) return;
+    if (a.y>b.y) {Vertex v=a;a=b;b=v;}
+    if (b.y>c.y) {Vertex v=b;b=c;c=v;}
+    if (a.y>b.y) {Vertex v=a;a=b;b=v;}
+    if (c.y<=a.y || c.y<0 || a.y>=scene.height) return;
+    int count=scene.casting ? 1 : scene.sampleCount;
+    int start=(int)fmax(0,ceil(a.y*count-.5)),end=(int)fmin(scene.height*count,ceil(c.y*count-.5));
+    if (start>=end) return;
+    Triangle t={a,b,c,start,end,scene.space,scene.shaft ? apertures.count : 0,
+                (color&0xffffff)|scene.finish,dim>0 ? (unsigned)(256*(1-dim)) : 0};
+    if (scene.casting) rasterRows(t,start,end,1);
+    else triangles.append()=t;
+}
+
+static void drawRows(int first,int last) {
+    int count=scene.sampleCount;
+    int begin=first*count,end=last*count;
+    for (int i=begin*scene.width;i<end*scene.width;++i) scene.samples[i].depth=-1e8f;
+    for (int i=0;i<triangles.count;++i) {
+        const Triangle &t=triangles[i];
+        if (t.start>=end || t.end<=begin) continue;
+        rasterRows(t,t.start<begin ? begin : t.start,t.end>end ? end : t.end,count);
+    }
+}
+
+struct RowWork {
+    int next;
+    void (*process)(int,int);
+};
+
+static void *drawBands(void *argument) {
+    RowWork &work=*(RowWork *)argument;
+    constexpr int rows=24;
+    for (;;) {
+        int start=__atomic_fetch_add(&work.next,rows,__ATOMIC_RELAXED);
+        if (start>=scene.height) return nullptr;
+        work.process(start,start+rows>scene.height ? scene.height : start+rows);
+    }
+}
+
+static void parallelRows(int workers,void (*process)(int,int)) {
+    if (workers<=1) {process(0,scene.height);return;}
+    pthread_t threads[7];
+    RowWork work={0,process};
+    int count=0;
+    while (count<workers-1 && pthread_create(threads+count,nullptr,drawBands,&work)==0) ++count;
+    drawBands(&work);
+    for (int i=0;i<count;++i) pthread_join(threads[i],nullptr);
+}
+
+static const long processorCount=sysconf(_SC_NPROCESSORS_ONLN);
+
+static void finishScene() {
+    int workers=scene.width*scene.height<85000 ? 1 : (int)fmin(processorCount,app.touch ? 4 : 8);
+    parallelRows(workers,drawRows);
+    parallelRows(workers,[](int start,int end){illuminate(scene,start,end);});
 }
 
 static Vertex onScreen(Vertex v) {
@@ -674,10 +745,7 @@ static bool stairModel(const Plan &plan,const Space &s,double z) {
         if (!scene.perspective) {
             scene.shaft=true;
             double w=run.width,d=run.depth;
-            scene.aperture[0]=projected(0,0,0);
-            scene.aperture[1]=projected(w,0,0);
-            scene.aperture[2]=projected(w,d,0);
-            scene.aperture[3]=projected(0,d,0);
+            apertures.append()={{projected(0,0,0),projected(w,0,0),projected(w,d,0),projected(0,d,0)}};
             block(0,0,-storeyHeight-.12,w,d,.12,0xafa08d);
             for (int i=0;i<2;++i) {
                 block(i ? w-.08 : 0,0,-storeyHeight,.08,d,storeyHeight,0xbdb3a8);
@@ -877,7 +945,7 @@ static void castSunlight(const Plan &plan,int highest,Rect roof,double roofHeigh
 int modelSpace(Point mouse) {
     int x=(int)(mouse.x*scene.ratioX)-scene.left,y=(int)(mouse.y*scene.ratioY)-scene.top;
     if (!scene.samples || x<0 || x>=scene.width || y<0 || y>=scene.height) return 0;
-    int target=scene.samples[y*scene.width+x].space;
+    int target=scene.samples[(y*scene.sampleCount+(scene.sampleCount-1)/2)*scene.width+x].space;
     return target>0 && target<=scene.zones.count ? scene.zones[target-1].id : target;
 }
 
@@ -903,6 +971,7 @@ void identifyFurniture(int index,double width,double depth) {
 
 void releaseModel() {
     free(scene.samples);
+    triangles.count=apertures.count=0;
     scene={};
     if (exampleImage) cairo_surface_destroy(exampleImage);
     exampleImage=nullptr;
@@ -968,16 +1037,27 @@ static bool prepareScene(cairo_surface_t *out, Rect view) {
     int left=(int)ceil(originX),top=(int)ceil(originY);
     int width=(int)fmin(pixelsWide-left,view.w*sx),height=(int)fmin(pixelsHigh-top,view.h*sy);
     if (width<1 || height<1 || left<0 || top<0 || (long long)width*height>24000000) return false;
-    if (width!=scene.width || height!=scene.height) {
-        Sample *memory=(Sample *)realloc(scene.samples,sizeof(Sample)*width*height);
+    bool moving=app.drag==Orbit || app.drag==Pan || app.drag==MoveFurniture ||
+                (app.walk.active && (app.walk.moving || app.walk.approaching || app.walk.trip.climbing || (app.walk.turning && app.walk.moved)));
+    int pixels=width*height;
+    int count=moving && !app.exporting ? 4 : 8;
+    int budget=app.touch ? 5400000 : 9600000;
+    while (count>1 && pixels*count>budget) count/=2;
+    if (pixels*count>scene.capacity) {
+        Sample *memory=(Sample *)realloc(scene.samples,sizeof(Sample)*pixels*count);
+        if (!memory && count>1) {
+            count=1;
+            memory=(Sample *)realloc(scene.samples,sizeof(Sample)*pixels);
+        }
         if (!memory) return false;
         scene.samples=memory;
-        scene.width=width;scene.height=height;
+        scene.capacity=pixels*count;
     }
+    scene.width=width;scene.height=height;scene.sampleCount=count;
     scene.left=left;scene.top=top;scene.ratioX=sx;scene.ratioY=sy;
     scene.stride=cairo_image_surface_get_stride(out)/4;
     scene.image=(unsigned *)cairo_image_surface_get_data(out)+top*scene.stride+left;
-    for (int i=0;i<width*height;++i) scene.samples[i]={-1e8f,0};
+    triangles.count=apertures.count=0;
     scene.space=0;
     scene.zones.count=scene.lamps.count=0;
     scene.light=app.light;
@@ -1017,7 +1097,7 @@ void prepareStylePictures(const Plan &plan,const Space &room) {
         floorSurface(sample,0,true);
         WallFittings mounts=walls(plan,sample,.015,front ? &entry : nullptr);
         furnishModel(sample,.015,mounts);
-        illuminate(scene);
+        finishScene();
     }
     cairo_surface_mark_dirty(styleImages);
     cairo_destroy(pen);
@@ -1173,7 +1253,7 @@ bool drawModel(const Plan &plan, int level, ModelView mode, bool miniature) {
         landscape(plan,true);
         plotBase(plan,true);
         drawExterior(plan,highest,roof,roofHeight);
-        illuminate(scene);
+        finishScene();
         cairo_surface_mark_dirty_rectangle(out,left,top,width,height);
         return true;
     }
@@ -1236,7 +1316,7 @@ bool drawModel(const Plan &plan, int level, ModelView mode, bool miniature) {
     else if (all) {
         for (int i=0;i<plan.floors;++i) drawLevel(plan,i,i*step);
     } else drawLevel(plan,level,0,focus);
-    illuminate(scene);
+    finishScene();
     cairo_surface_mark_dirty_rectangle(out,left,top,width,height);
     return true;
 }
@@ -1252,7 +1332,7 @@ Point walkingTarget(Point click) {
     int x=(int)(click.x*scene.ratioX)-scene.left,y=(int)(click.y*scene.ratioY)-scene.top;
     double along=4,across=0;
     if (scene.samples && x>=0 && y>=0 && x<scene.width && y<scene.height) {
-        double inverse=scene.samples[y*scene.width+x].depth;
+        double inverse=scene.samples[(y*scene.sampleCount+(scene.sampleCount-1)/2)*scene.width+x].depth;
         double depth=inverse>.01 ? 1/inverse : 4;
         double side=(x+.5-scene.offsetX)/scene.scale;
         double down=(y+.5-scene.offsetY)/scene.scale;
@@ -1306,7 +1386,7 @@ static void followPerson(const Plan &plan,const WalkView &view,Rect frame,cairo_
     scene.u=cos(view.bearing);scene.v=sin(view.bearing);
     drawPerson(view.stride,view.motion);
     scene.following=false;
-    illuminate(scene);
+    finishScene();
     cairo_surface_mark_dirty_rectangle(out,scene.left,scene.top,scene.width,scene.height);
 }
 
@@ -1376,7 +1456,7 @@ bool interiorScene(const Plan &plan,Rect frame,const WalkView &view) {
         }
     }
     destinationMark(view,view.height);
-    illuminate(scene);
+    finishScene();
     cairo_surface_mark_dirty_rectangle(out,scene.left,scene.top,scene.width,scene.height);
     return true;
 }
