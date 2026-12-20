@@ -224,6 +224,7 @@ Module.startPlanner=()=>{
     }
     window.onresize=resize
     resize()
+    _updateWorkspace(0,0,0)
     canvas.focus()
     document.getElementById('status').hidden=true
 }

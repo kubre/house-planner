@@ -1,6 +1,6 @@
 SOURCES = main.cpp plan.cpp access.cpp arrangement.cpp house_layout.cpp model.cpp interior.cpp exterior.cpp walk.cpp rooms.cpp storage.cpp export.cpp drawing.cpp furniture.cpp controls.cpp floor_plan.cpp land.cpp site.cpp interface.cpp review.cpp
 SOURCES += fittings.cpp room_design.cpp floors.cpp furnishings.cpp catalogue_models.cpp furniture_edit.cpp person.cpp walk_path.cpp stairs.cpp lighting.cpp measure.cpp openings.cpp vehicle.cpp ambient.cpp
-SOURCES += sunlight.cpp plants.cpp
+SOURCES += sunlight.cpp plants.cpp plan_details.cpp
 DESKTOP = desktop_input.cpp desktop_input.h
 HEADERS = plan.h drawing.h planner.h model.h fittings.h records.h rendering.h build/example_plans.inc
 CXXFLAGS = -std=c++17 -Wall -Wextra -Wpedantic -fno-rtti -fno-exceptions -O2
@@ -70,6 +70,7 @@ android: build/android/HousePlanner.apk
 $(ANDROID_LIBRARIES) &: android/build_dependencies.sh graphics_sources.sh
 	ANDROID_NDK_HOME="$(ANDROID_NDK_HOME)" bash android/build_dependencies.sh arm64-v8a
 	ANDROID_NDK_HOME="$(ANDROID_NDK_HOME)" bash android/build_dependencies.sh x86_64
+	touch $(ANDROID_LIBRARIES)
 
 build/android/HousePlanner.apk: $(ANDROID_LIBRARIES) $(filter-out main.cpp,$(SOURCES)) $(HEADERS) $(wildcard android/* android/res/*/*.xml) build/application-icon Makefile
 	MAKEFLAGS= "$(ANDROID_NDK_HOME)/ndk-build" -j8 NDK_PROJECT_PATH=null NDK_APPLICATION_MK="$(CURDIR)/android/Application.mk" APP_BUILD_SCRIPT="$(CURDIR)/android/Android.mk" HOUSE_SOURCES="$(SOURCES)" NDK_OUT="$(CURDIR)/build/android/obj" NDK_LIBS_OUT="$(CURDIR)/build/android/lib"

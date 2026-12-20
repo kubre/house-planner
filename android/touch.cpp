@@ -681,7 +681,9 @@ static void header(Rect top) {
         end-=107;
     } else {
         drawMark(top.x+6,6,36);
-        label("House Planner",top.x+47,24,16,paper,true,0,top.w-210);
+        double available=top.w-208;
+        if (available>=183) label("House Planner",top.x+47,24,15,paper,true,0,available-88);
+        commandButton({end-239,3,80,43},PlanDetails,RulerIcon,"Details");
         commandButton({end-71,3,68,43},BrowsePlans,FileIcon,"Files");
         end-=72;
     }
@@ -735,6 +737,7 @@ static void drawPhoneWorkspace(double width,double height) {
     cairo_set_line_join(pen,CAIRO_LINE_JOIN_ROUND);
     cairo_set_line_cap(pen,CAIRO_LINE_CAP_ROUND);
     fill({0,0,width,height},canvas);
+    if (app.menu==PlanDetails) {phone.canvas={};drawPlanDetails(width,height);return;}
     if (app.ruler.active) {
         drawRuler(width,height);
         phone.canvas=app.view.canvas;
@@ -895,6 +898,12 @@ static void tap(Target control) {
     if (action==TouchKey) {editKey(value);return;}
     if (action==TouchPage) {changePage((Page)value);return;}
     if (action==TouchFloor) {phone.firstFloor+=value;return;}
+    if (app.menu==PlanDetails || action==PlanDetails) {
+        if (action!=Cancel && action!=PlanDetails && action!=DetailsTab && action!=DetailsFloor && action!=RoomPage && !app.floorPicker)
+            phone.page=AutomaticPage;
+        execute(action,value);
+        return;
+    }
     if (action==BrowsePlans) {
         if (app.menu==CheckPlan) execute(Cancel);
         phone.page=AutomaticPage;
@@ -943,7 +952,7 @@ bool touchBack() {
     if (app.walk.active) {execute(ExitWalk);return true;}
     if (app.room.id) {execute(Cancel);return true;}
     if (app.confirmation) {app.confirmation=None;return true;}
-    if (app.menu==BrowsePlans || app.menu==CheckPlan) {execute(Cancel);return true;}
+    if (app.menu==BrowsePlans || app.menu==CheckPlan || app.menu==PlanDetails) {execute(Cancel);return true;}
     if (app.sitePanel) {execute(EditRoads);return true;}
     if (phone.page!=AutomaticPage) {
         Page page=phone.page;

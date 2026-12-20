@@ -37,7 +37,8 @@ enum Action {
     PickWindow, PickEntrance, OpeningHandle, PickDoorway, AddDoorway, EditEntrance, EntrancePosition, EntranceWidth, ChooseEntrance, RemoveEntrance, RestoreEntrance, RoomOutside,
     DoorPosition, DoorWidth, DoorForm, DoorHandle, ChooseRoomStyle, MatchRoomStyle, RestoreRoomStyle,
     ChooseInterior, InteriorFloor, ChooseSink, ChooseStorage, ChooseOven, ChooseFridge, ChooseShower, ChooseTub, ChooseSpray,
-    DecorSide, ChooseWallFinish, ChooseWallArt, ChooseLamp, SetLighting, SaveView
+    DecorSide, ChooseWallFinish, ChooseWallArt, ChooseLamp, SetLighting, SaveView,
+    PlanDetails, DetailsTab, DetailsFloor, RoomPage, DetailsPlan, DetailsModel, DetailsWalk
 };
 
 enum Step { Land, Rooms, Margins };
@@ -48,6 +49,7 @@ inline bool exteriorView(ModelView view) {return view==HouseExterior || view==St
 enum LightMode { Daylight, Sunset, Night, lightCount };
 
 enum SiteTab { SidesTab, DimensionsTab, SetbacksTab, SunTab, DirectionTab };
+enum DetailsSection { SiteDetails, RoomDetails, DesignGuide };
 
 enum Field {
     NoField, Area, Width, Depth, Front, Back, Left, Right, CutWidth, CutDepth,
@@ -234,6 +236,9 @@ struct Editor {
     PlanReview review;
     int concern;
     int comparedPlan, comparisonFloor;
+    DetailsSection detailsSection;
+    bool detailsInside;
+    int detailsFloor,roomPage;
     WalkView walk;
     bool sitePanel;
     Side siteSide;
@@ -300,6 +305,8 @@ void drawFloorPicker(double width,double height);
 bool handleFloorPicker(Action action,int value);
 const char *furnishingTitle(Kind kind);
 void drawReview(double width, double height, double panel, double left);
+void drawPlanDetails(double width,double height);
+void detailsAction(Action action,int value);
 void markDoors(const Concern *issue);
 bool drawModel(const Plan &plan, int level, ModelView mode, bool miniature=false);
 bool drawInteriorView(const Plan &plan, Rect frame);

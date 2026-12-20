@@ -2829,6 +2829,7 @@ void execute(Action action, int value) {
         return;
     }
     if ((app.floorPicker || action==BrowseFloors) && handleFloorPicker(action,value)) return;
+    if (app.menu==PlanDetails || action==PlanDetails) {detailsAction(action,value);return;}
     if (action==SaveView) {
         if (app.walk.active || (app.room.id && !app.room.flat)) app.exporting=ViewImage;
         return;
@@ -3587,6 +3588,10 @@ void press(Point p, int button) {
     app.dirty = true;
     if (app.drag!=NoDrag) return;
     Target t = hit(p);
+    if (app.menu==PlanDetails) {
+        if (t.action) execute(t.action,t.value);
+        return;
+    }
     if (app.homeSample.action!=t.action || app.homeSample.value!=t.value) app.homeSample={};
     if (app.activeEdge && (!t.action || (app.menu==HouseIdeas && p.x<app.view.canvas.x))) app.activeEdge=NoField;
     if (app.floorSample.action!=t.action || app.floorSample.value!=t.value) app.floorSample={};
@@ -3746,6 +3751,12 @@ void press(Point p, int button) {
 }
 
 void move(Point p) {
+    if (app.menu==PlanDetails) {
+        Target old=hit(app.mouse),next=hit(p);
+        if (old.action!=next.action || old.value!=next.value) app.dirty=true;
+        app.mouse=p;
+        return;
+    }
     if (app.ruler.active) {app.mouse=p;moveMeasure(p);return;}
     if (app.walk.active) {lookAround(p);return;}
     if (app.lastControl.w && !contains(app.lastControl,p)) app.lastControl={};

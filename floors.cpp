@@ -9,6 +9,7 @@ static int currentFloor(Action action) {
     if (action==InteriorFloor) return app.interiorFloor;
     if (action==VisitFloor) return app.walk.level;
     if (action==CompareFloor) return app.comparisonFloor;
+    if (action==DetailsFloor) return app.detailsFloor;
     return app.level;
 }
 

@@ -184,7 +184,8 @@ static void spaceLabel(const Space &s,bool selected=false) {
     double size=limit(app.view.scale*1.05,11.5,14);
     char areaText[64],value[26];
     bool twoLines=r.h>51 && r.w>58;
-    bool study=twoLines && !app.exporting && app.sitePanel && app.siteTab>=SunTab;
+    bool details=app.menu==PlanDetails && app.detailsSection==RoomDetails;
+    bool study=twoLines && !app.exporting && app.menu!=PlanDetails && app.sitePanel && app.siteTab>=SunTab;
     double direct=study ? sunlitFloor(s) : -1;
     const char *problem=direct<0 ? furnitureWarning(s) : nullptr;
     if (direct>=0) {
@@ -198,14 +199,14 @@ static void spaceLabel(const Space &s,bool selected=false) {
     }
     else if (problem) snprintf(areaText,sizeof(areaText),"%s",problem);
     else {
-        Rect measured=selected ? roomMeasurement(s) : s.bounds;
-        if (app.showSizes) {
+        Rect measured=details && app.detailsInside ? clearInside(s) : selected ? roomMeasurement(s) : s.bounds;
+        if (app.showSizes && !details) {
             char w[22],d[22];
             number(w,sizeof(w),measured.w*unit(app.plan),selected ? 3 : 2);
             number(d,sizeof(d),measured.h*unit(app.plan),selected ? 3 : 2);
             snprintf(areaText,sizeof(areaText),"%s × %s %s",w,d,lengthUnit());
         } else {
-            number(value,sizeof(value),area(measured)*squareUnit(app.plan),selected ? 2 : 1);
+            number(value,sizeof(value),area(measured)*squareUnit(app.plan),selected || details ? 2 : 1);
             snprintf(areaText,sizeof(areaText),"%s %s",value,areaUnit());
         }
     }

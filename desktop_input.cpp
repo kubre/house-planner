@@ -77,6 +77,11 @@ void keyPress(int code,bool command,bool shift,bool repeat) {
         if (code==PageUpKey || code==PageDownKey) execute(FloorPage,app.floorPage+(code==PageUpKey ? 1 : -1));
         return;
     }
+    if (app.menu==PlanDetails) {
+        if (code==EscapeKey) execute(Cancel);
+        if (code==PageUpKey || code==PageDownKey) execute(DetailsFloor,app.detailsFloor+(code==PageUpKey ? 1 : -1));
+        return;
+    }
     if (code=='p' && !repeat && !app.field && (app.walk.active || (app.room.id && !app.room.flat))) {
         execute(SaveView);
         return;

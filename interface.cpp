@@ -637,14 +637,17 @@ static void toolbar(double width, double height, double left) {
     const Icon icons[]={LandIcon,MarginIcon,PlotIcon};
     for (int i=0;i<3;++i) {
         bool active=app.step==steps[i];
-        Rect r={x,0,i==1 ? 126. : 98.,46};
+        Rect r={x,0,i==1 ? (width<1030 ? 105. : 126.) : (width<1030 ? 82. : 98.),46};
         commandButton(r,actions[i],icons[i],names[i],active);
         x=right(r);
     }
-    double siteWidth=width-x>=321 ? 128 : 94;
+    double siteWidth=width-x>=428 ? 128 : 94;
     commandButton({x,0,siteWidth,46},EditRoads,RoadIcon,siteWidth>100 ? "Roads & sun" : "Roads",app.sitePanel);
     if (firstShortSetback(app.plan.plot)>=0) circle(x+siteWidth-6,10,4,0xffb27b);
-    if (width-x>385) {
+    double space=width-190-x-siteWidth;
+    bool compact=space<88;
+    commandButton({x+siteWidth,0,compact ? 42. : 88.,46},PlanDetails,RulerIcon,compact ? nullptr : "Details",false,false,"Plan details, room sizes and guide");
+    if (space>=179) {
         icon(CheckIcon,width-265,23,app.saved ? highlight : edge,14);
         label(app.saved ? "Saved" : "New plan",width-252,23,12,edge);
     }
@@ -2118,6 +2121,7 @@ static void drawWorkspace(int width, int height) {
     cairo_set_line_join(pen,CAIRO_LINE_JOIN_ROUND);
     cairo_set_line_cap(pen,CAIRO_LINE_CAP_ROUND);
     fill({0,0,(double)width,(double)height},canvas);
+    if (app.menu==PlanDetails) {drawPlanDetails(width,height);return;}
     if (app.ruler.active) {drawRuler(width,height);return;}
     if (app.walk.active) {drawWalk(width,height);return;}
     if (app.room.id) {drawRoomEditor(width,height);return;}
