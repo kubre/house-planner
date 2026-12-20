@@ -145,7 +145,8 @@ static void outsideWall(Kind kind,double start,double end,const RoomWall &wall,b
         int n=(int)limit(ceil(length/.42),1,170);
         for (int i=0;i<=n;++i) {
             double size=i%8 && i<n ? .045 : .103;
-            block(start+i*length/n-size*.5,.17-size*.5,.58,size,size,2.85,frame);
+            double x=limit(start+i*length/n-size*.5,start,end-size);
+            block(x,.17-size*.5,.58,size,size,2.85,frame);
         }
         block(start,.1,.69,length,.14,.07,frame);
         block(start,.1,3.27,length,.14,.12,frame);
@@ -248,6 +249,13 @@ static void outsideEdges(const Plan &plan,const Space &room,double z,int highest
         modelOrigin(r,side,z);
         const RoomWall &wall=walls[side];
         openingPlanes(room,side,wall,entry,10,true);
+        if (wall.adjoining && (deck(room.kind) || (room.floor==highest && plan.appearance.roof==FlatRoof))) {
+            double length=side%2 ? r.h : r.w;
+            double base=deck(room.kind) ? 0 : 10;
+            double height=deck(room.kind) ? 3.4 : .79;
+            block(0,0,base,length,.31,height,wallColors[plan.appearance.finish]);
+            block(0,0,base+height,length,.37,.115,roofColor(plan.appearance));
+        }
         for (int i=0;i<wall.exposed.count;++i) {
             Span span=wall.exposed[i];
             outsideWall(room.kind,span.start,span.end,wall,room.floor==highest && plan.appearance.roof==FlatRoof,
@@ -274,7 +282,8 @@ void exteriorRoom(const Plan &plan,const Space &room,int highest,const Opening *
             block(0,0,-.2,r.w,r.h,10.2,wall);
             surfaceFinish(PlainSurface);
         }
-        block(-.08,-.08,9.58,r.w+.16,r.h+.16,.42,0xe7e3d6);
+        Rect slab=projectionBounds(plan.plot,r,.08);
+        block(slab.x-r.x,slab.y-r.y,9.58,slab.w,slab.h,.42,0xe7e3d6);
         const Appearance &style=plan.appearance;
         if (style.roof==FlatRoof && room.floor==highest && style.cover!=MatchingRoof) {
             Color roof=roofColor(style);

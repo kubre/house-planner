@@ -59,6 +59,30 @@ Point cutPoint(const Plot &p, bool inner) {
     return {p.corner&1 ? r.x+w : right(r)-w,p.corner&2 ? bottom(r)-h : r.y+h};
 }
 
+Rect projectionBounds(const Plot &p,Rect room,double distance) {
+    double d=depth(p);
+    double x=fmax(0,room.x-distance),y=fmax(0,room.y-distance);
+    double end=fmin(p.width,right(room)+distance),base=fmin(d,bottom(room)+distance);
+    if (p.shape==Taper && p.cutWidth>0) {
+        double clearance=fmin(room.x,p.width-right(room));
+        y=fmax(y,d-clearance*d/taperOffset(p,0));
+        double offset=taperOffset(p,y);
+        x=fmax(x,offset);
+        end=fmin(end,p.width-offset);
+    } else if (p.shape==Corner) {
+        Point c=cutPoint(p,false);
+        bool left=p.corner&1,front=p.corner&2;
+        double across=left ? room.x-c.x : c.x-right(room);
+        double along=front ? c.y-bottom(room) : room.y-c.y;
+        if (across>=along) {
+            if (left) x=fmax(x,c.x); else end=fmin(end,c.x);
+        } else {
+            if (front) base=fmin(base,c.y); else y=fmax(y,c.y);
+        }
+    }
+    return {x,y,end-x,base-y};
+}
+
 Point widthHandle(const Plot &p) {
     double y=depth(p)/2;
     if (p.shape==Corner && !(p.corner&1)) y+=depth(p)*p.cutDepth*(p.corner&2 ? -.5 : .5);

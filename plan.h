@@ -416,6 +416,7 @@ bool samePlan(const Plan &a,const Plan &b,bool compareRequirements=true);
 
 double depth(const Plot &p);
 Rect envelope(const Plot &p);
+Rect projectionBounds(const Plot &p,Rect room,double distance);
 Rect layout(const Plot &p);
 double buildableArea(const Plot &p);
 int outline(const Plot &p, bool inner, Point *points);

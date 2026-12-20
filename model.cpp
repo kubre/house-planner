@@ -1158,7 +1158,7 @@ static WallFittings walls(const Plan &plan, const Space &s, double z, const Open
             double end=hasDoor ? sideWall.doors[i].start : length;
             bool hasWindow=window.width && window.start>=x && window.start+window.width<=end;
             if (scene.perspective || scene.casting || !interior || !sideWall.exposed.count) {
-                WallView view=scene.perspective || scene.casting ? FullWall : interior ? CutPartition : CutOutsideWall;
+                WallView view=scene.perspective || scene.casting ? FullWall : interior || sideWall.adjoining ? CutPartition : CutOutsideWall;
                 interiorWall(x,end-x,height,hasWindow ? &window : nullptr,s,view,finish);
             } else {
                 double start=x;
@@ -1322,13 +1322,14 @@ static int roofPolygon(Point *points,Rect area,double width,double depth,RoofFor
     return count;
 }
 
-static void roofSection(Rect room,double width,double depth,double slope,Appearance style,bool turn) {
+static constexpr double roofOverhang=.62;
+
+static void roofSection(Rect room,Rect eaves,double width,double depth,double slope,Appearance style,bool turn) {
     Color roof=roofColor(style),wall=wallColors[style.finish];
-    constexpr double overhang=.62;
-    auto rise=[&](Point p) {return .09+(p.y+overhang)*slope;};
+    auto rise=[&](Point p) {return .09+(p.y+roofOverhang)*slope;};
     for (int fascia=0;fascia<2;++fascia) {
         Point points[8];
-        int n=roofPolygon(points,fascia ? inset(room,-overhang) : room,width,depth,style.roof);
+        int n=roofPolygon(points,fascia ? eaves : room,width,depth,style.roof);
         if (n<3) continue;
         Vertex top[8];
         for (int i=0;i<n;++i) {
@@ -1341,7 +1342,15 @@ static void roofSection(Rect room,double width,double depth,double slope,Appeara
             bool hip=fabs(dx)>epsilon && fabs(dy)>epsilon;
             bool ridge=style.roof!=SingleSlope && fabs(dy)<epsilon && fabs(a.y-depth*.5)<epsilon;
             if (hip || ridge) {
-                if (fascia) rod(a.x,a.y,h+.225,b.x,b.y,k+.225,.091,shade(roof,1.08));
+                if (!fascia) continue;
+                constexpr double radius=.091;
+                if (hip) {
+                    if (fabs(dx)<=2*radius) continue;
+                    double t=radius/fabs(dx);
+                    a={a.x+dx*t,a.y+dy*t};
+                    b={b.x-dx*t,b.y-dy*t};
+                }
+                rod(a.x,a.y,rise(a)+.225,b.x,b.y,rise(b)+.225,radius,shade(roof,1.08));
                 continue;
             }
             Color paint=shade(fascia ? roof : wall,illumination(dy/length,-dx/length,0));
@@ -1358,18 +1367,21 @@ static void roofSection(Rect room,double width,double depth,double slope,Appeara
     }
 }
 
-static void drawRoof(Rect frame,Rect room,int level,Appearance style,double height,Side road) {
+static void drawRoof(Rect frame,Rect room,int level,Appearance style,double height,const Plot &plot) {
     int count=style.roof==SingleSlope ? 1 : style.roof==GableRoof ? 2 : 4;
-    int start=style.roof==SingleSlope ? (road+2)%4 : frame.w<frame.h ? 1 : 0;
+    int start=style.roof==SingleSlope ? (plot.mainRoad+2)%4 : frame.w<frame.h ? 1 : 0;
+    Rect eaves=projectionBounds(plot,room,roofOverhang);
     for (int i=0;i<count;++i) {
         int turn=(start+i*(count==2 ? 2 : 1))%4;
         double w=turn%2 ? frame.h : frame.w,d=turn%2 ? frame.w : frame.h;
         double span=style.roof==SingleSlope ? d : fmin(w,d)*.5;
-        Point p=localPoint(frame,{midX(room),midY(room)},turn);
-        double width=turn%2 ? room.h : room.w,depth=turn%2 ? room.w : room.h;
-        Rect r={p.x-width*.5,p.y-depth*.5,width,depth};
+        auto local=[&](Rect r) {
+            Point p=localPoint(frame,{midX(r),midY(r)},turn);
+            double width=turn%2 ? r.h : r.w,depth=turn%2 ? r.w : r.h;
+            return Rect{p.x-width*.5,p.y-depth*.5,width,depth};
+        };
         modelOrigin(frame,turn,storeyHeight*(level+1)+.2);
-        roofSection(r,w,d,height/span,style,turn%2);
+        roofSection(local(room),local(eaves),w,d,height/span,style,turn%2);
     }
 }
 
@@ -1412,7 +1424,7 @@ static void drawExterior(const Plan &plan, int highest, Rect roof, double roofHe
             surface(0,0,.02,r.w,r.h,0,.2);
         }
         exteriorRoom(plan,s,highest,s.id==entry ? &door : nullptr,s.floor==openLevel);
-        if (roofHeight && s.floor==highest && enclosed(s.kind)) drawRoof(roof,s.bounds,s.floor,plan.appearance,roofHeight,plan.plot.mainRoad);
+        if (roofHeight && s.floor==highest && enclosed(s.kind)) drawRoof(roof,s.bounds,s.floor,plan.appearance,roofHeight,plan.plot);
     }
     scene.space=0;
 }
