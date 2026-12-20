@@ -171,10 +171,13 @@ struct WindowChoice {
     WindowCover cover=Uncovered;
     unsigned char position=50;
     unsigned short width=0;
+    int offset=0;
+    unsigned short sill=0,height=0;
 };
 
 inline bool operator==(WindowChoice a,WindowChoice b) {
-    return a.type==b.type && a.cover==b.cover && a.position==b.position && a.width==b.width;
+    return a.type==b.type && a.cover==b.cover && a.position==b.position && a.width==b.width &&
+           a.offset==b.offset && a.sill==b.sill && a.height==b.height;
 }
 
 enum Article : unsigned char {
@@ -426,7 +429,7 @@ inline void excludeSpan(Records<Span,3> &list,double a,double b) {
 }
 
 struct WindowOpening {
-    double start,width,sill,head,available,travel;
+    double start,width,sill,head,available,travel,origin,minimumSill;
     int panes;
     WindowCover cover;
     bool frosted;

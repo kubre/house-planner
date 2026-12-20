@@ -1596,6 +1596,11 @@ void markOpening() {
                 line(c.x,c.y,c.x+dx*fraction,c.y+dy*fraction,app.blocked ? 0xff9954 : highlight,2.6);
             }
         }
+        if (!plane.pick.other) {
+            Point left,right;
+            if (projectOpening(plane,plane.start+.13,z,left) && projectOpening(plane,plane.end-.13,z,right))
+                openingHandles(left,right);
+        }
         cairo_restore(pen);
         return;
     }

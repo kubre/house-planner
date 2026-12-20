@@ -30,7 +30,7 @@ static void placeWindow(RoomWall &wall,const Space &room,int side,const Fittings
     for (int i=0;i<wall.doors.count;++i) excludeSpan(clear,wall.doors[i].start-.18,wall.doors[i].end+.18);
     Rect r=room.bounds;
     int turn=roomTurn(room);
-    bool countertop=false,headboard=false;
+    bool countertop=false,headboard=false,screen=false;
     for (int i=0;i<furniture.count && clear.count;++i) {
         const Fitting &f=furniture.pieces[i];
         bool bed=f.article>=SingleFrame && f.article<=KingFrame && (turn+f.turn)%4==side;
@@ -40,7 +40,7 @@ static void placeWindow(RoomWall &wall,const Space &room,int side,const Fittings
         double gap=side==BackSide ? piece.y-r.y : side==RightSide ? right(r)-right(piece) :
                    side==FrontSide ? bottom(r)-bottom(piece) : piece.x-r.x;
         if (gap>.46) continue;
-        if (f.article==MediaUnit && type==HighWindow) continue;
+        if (f.article==MediaUnit && type==HighWindow) {screen=true;continue;}
         if (bed) {headboard=true;continue;}
         if (f.article==SideUnit) {countertop=true;continue;}
         double start=side==BackSide ? piece.x-r.x : side==RightSide ? piece.y-r.y :
@@ -53,13 +53,22 @@ static void placeWindow(RoomWall &wall,const Space &room,int side,const Fittings
         excludeSpan(clear,start,start+(side%2 ? piece.h : piece.w));
     }
     Span usable={};
+    double length=side%2 ? r.h : r.w;
+    double nearest=1e20;
     for (int i=0;i<clear.count;++i) {
         Span s=clear[i];
         double span=s.end-s.start;
-        if (span>=.92+mm(450) && choice.position!=50) {
+        if (span<.92+mm(450)) continue;
+        if (choice.offset) {
+            double origin=(side>=FrontSide ? length-s.end : s.start)+.46;
+            double travel=span-.92-mm(choice.width);
+            double along=choice.offset/3048.;
+            double gap=fabs(along-limit(along,origin,origin+fmax(0,travel)))+fmax(0,-travel);
+            if (gap<nearest) {nearest=gap;usable=s;}
+        } else if (choice.position!=50) {
             bool first=(choice.position<50)==(side<FrontSide);
             if (!usable.end || (first ? s.start<usable.start : s.end>usable.end)) usable=s;
-        } else if (choice.position==50 && span>usable.end-usable.start) usable=s;
+        } else if (span>usable.end-usable.start) usable=s;
     }
     double available=usable.end-usable.start-.92;
     if (available<mm(450)) return;
@@ -71,14 +80,16 @@ static void placeWindow(RoomWall &wall,const Space &room,int side,const Fittings
     if (choice.width) width=mm(choice.width);
     else if (choice.type==AutoWindow) width=fmin(width,fmax(mm(450),available*.74));
     window.width=limit(width,mm(450),window.available);
-    double fraction=choice.position/100.;
     window.travel=available-window.width;
-    window.start=usable.start+.46+window.travel*(side>=FrontSide ? 1-fraction : fraction);
-    window.sill=high ? mm(1800) : tall ? mm(450) : mm(900);
-    if (headboard) window.sill=fmax(window.sill,mm(1200));
-    if (room.kind==Kitchen) window.sill=fmax(window.sill,mm(overSink ? 1520 : countertop ? 1380 : 1100));
-    if (room.kind==Bath) window.sill=fmax(window.sill,mm(1450));
-    window.head=mm(2400);
+    window.origin=(side>=FrontSide ? length-usable.end : usable.start)+.46;
+    double offset=choice.offset ? limit(choice.offset/3048.-window.origin,0,window.travel) : window.travel*choice.position*.01;
+    window.start=usable.start+.46+(side>=FrontSide ? window.travel-offset : offset);
+    int minimum=screen ? 1800 : headboard ? 1200 : 120;
+    if (room.kind==Kitchen) minimum=overSink ? 1520 : countertop ? 1380 : 1100;
+    if (room.kind==Bath) minimum=1450;
+    window.minimumSill=mm(minimum);
+    window.sill=fmax(window.minimumSill,mm(choice.sill ? choice.sill : high ? 1800 : tall ? 450 : 900));
+    window.head=choice.height ? fmin(mm(2700),window.sill+mm(choice.height)) : mm(2400);
     window.panes=(int)limit(ceil(window.width/mm(875)),1,8);
     window.cover=choice.cover;
     window.frosted=room.kind==Bath;

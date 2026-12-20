@@ -270,6 +270,31 @@ void drawShower(const Space &room,const RoomWall *walls,double scale,bool edit) 
     }
 }
 
+void openingHandles(Point first,Point last) {
+    double span=hypot(last.x-first.x,last.y-first.y);
+    if (span<12) return;
+    double extension=fmax(0,((app.touch ? 36 : 22)-span)*.5);
+    double hitSize=fmin(app.touch ? 16 : 9,(span+extension*2)*.29);
+    double size=app.touch ? 6 : 5;
+    for (int i=0;i<2;++i) {
+        Point p=i ? last : first;
+        if (!contains(app.view.canvas,p)) continue;
+        int end=i ? 1 : -1;
+        if (extension) {
+            Point edge=p;
+            p.x+=end*(last.x-first.x)*extension/span;
+            p.y+=end*(last.y-first.y)*extension/span;
+            line(edge.x,edge.y,p.x,p.y,pine,2);
+        }
+        bool dragging=app.drag==MoveOpening && app.opening.edge==end;
+        bool hover=!app.touch && hypot(app.mouse.x-p.x,app.mouse.y-p.y)<hitSize;
+        circle(p.x,p.y,size+1,graphite,.59);
+        circle(p.x,p.y,size,dragging || hover ? highlight : paper);
+        ring(p.x,p.y,size-.6,pine,1.9);
+        target({p.x-hitSize,p.y-hitSize,2*hitSize,2*hitSize},OpeningHandle,end,"Drag this end to change the width");
+    }
+}
+
 static void openingTarget(Rect area,int room,int side,bool door) {
     double extra=fmin(app.touch ? 12 : 7,app.view.scale*1.25);
     Rect rect=area.w>area.h ? Rect{area.x-1,area.y-extra,area.w+2,2*extra} : Rect{area.x-extra,area.y-1,2*extra,area.h+2};
@@ -278,6 +303,8 @@ static void openingTarget(Rect area,int room,int side,bool door) {
     rect={x,y,fmin(right(rect),right(canvas))-x,fmin(bottom(rect),bottom(canvas))-y};
     if (rect.w<=0 || rect.h<=0) return;
     target(rect,door ? PickEntrance : PickWindow,room*4+side,door ? "Edit entrance door" : "Edit window");
+    if (app.room.flat && app.room.id==room && app.room.windowSide==side && app.room.entrance==door)
+        openingHandles({area.x,area.y},{right(area),bottom(area)});
 }
 
 void entranceTarget(Opening door,double scale,int room) {
@@ -315,10 +342,6 @@ void drawWindowMarks(Rect bounds,double scale,double thickness,const RoomWall *w
             for (int j=0;j<=window.panes;++j) {
                 double at=x+w*j/window.panes;
                 line(at,-offset,at,offset,stroke,1.3);
-            }
-            if (picked && app.room.windowSide==i) {
-                circle(x,0,5,paper);ring(x,0,4.4,pine,1.8);
-                circle(x+w,0,5,paper);ring(x+w,0,4.4,pine,1.8);
             }
         }
         cairo_restore(pen);

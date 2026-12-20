@@ -245,10 +245,6 @@ static void roomPlan(const Plan &plan,const Space &room) {
             double half=entrance.width*scale*.5;
             double x=entrance.vertical ? 0 : half,y=entrance.vertical ? half : 0;
             line(p.x-x,p.y-y,p.x+x,p.y+y,highlight,thickness*.65);
-            for (int sign=-1;sign<=1;sign+=2) {
-                double u=p.x+sign*x,v=p.y+sign*y;
-                circle(u,v,5,paper);ring(u,v,4.4,pine,1.8);
-            }
         }
         if (!app.ruler.active && !app.exporting) entranceTarget(entrance,scale,room.id);
     }
@@ -914,7 +910,8 @@ static void entrancePanel(Rect panel,const Space &room,bool compact) {
         }
         button({x,y,42,40},EntranceWidth,-1,MinusIcon,nullptr,false,false,true,"Narrower");
         button({x+w-42,y,42,40},EntranceWidth,1,AddIcon,nullptr,false,false,true,"Wider");
-        button({x+47,y,w-94,40},EntranceWidth,0,NoIcon,compact ? width : "Standard width",false,false,true,"Restore the standard width");
+        itemLengthField({x+46,y,w-136,40},OpeningWidth,door.width);
+        button({x+w-86,y,40,40},EntranceWidth,0,UndoIcon,nullptr,false,false,true,"Restore the standard width");
         y+=compact ? 45 : 52;
     }
     if (active || !adjoiningWall(plan.plot,room,side)) {
@@ -942,6 +939,21 @@ static void entrancePanel(Rect panel,const Space &room,bool compact) {
             snprintf(detail,sizeof(detail),room.kind==Stairs ? "%s clear on the landing" : "%s clear between jambs",clear);
             label(detail,x,y+48,12.4,muted,false,0,w);
         } else label("Auto entrance finds a route to the road.",x,y+48,12.4,muted,false,0,w);
+    }
+}
+
+static void windowSizes(double x,double y,double w,const WindowOpening &window) {
+    const char *names[]={"Width","Height","Sill"};
+    const Field fields[]={OpeningWidth,WindowHeight,WindowSill};
+    const Action actions[]={WindowWidth,AdjustWindowHeight,AdjustWindowSill};
+    double sizes[]={window.width,window.head-window.sill,window.sill};
+    double start=x+fmin(60,w*.2);
+    for (int i=0;i<3;++i) {
+        label(names[i],x,y+20,13,ink,true,0,start-x-3);
+        button({start,y,39,40},actions[i],-1,MinusIcon,nullptr,false,false,true);
+        itemLengthField({start+43,y,x+w-start-86,40},fields[i],sizes[i]);
+        button({x+w-39,y,39,40},actions[i],1,AddIcon,nullptr,false,false,true);
+        y+=45;
     }
 }
 
@@ -976,13 +988,26 @@ static void windowPanel(Rect panel,const Space &room,bool compact) {
         button({x,y+72,w,42},EditWindows,0,NoIcon,"Back to room",false,true);
         return;
     }
+    if (compact && app.room.sizing && window.width) {
+        windowSizes(x,y,w,window);
+        button({x,y+137,w,40},ShowOpeningSize,0,GridIcon,"Window options",false,true);
+        return;
+    }
     if (!compact) {
         heading({x,y,w,22},"WINDOW",names[choice.type]);
         y+=29;
     }
     double h=compact ? 39 : 67;
+    double sizeButton=compact && window.width ? fmin(116,w*.36) : 0;
+    if (sizeButton) {
+        char length[32],text[48];
+        shortDistance(length,sizeof(length),window.width,walkPlan().metric);
+        snprintf(text,sizeof(text),"Size  %s",length);
+        button({x+w-sizeButton,y+h+4,sizeButton,h},ShowOpeningSize,0,NoIcon,text,false,true);
+    }
     for (int i=0;i<windowTypeCount;++i) {
-        Rect b=optionCell({x,y+(h+4)*(i/3),w,h},i%3,3,4);
+        double row=i>=3 && sizeButton ? w-sizeButton-4 : w;
+        Rect b=optionCell({x,y+(h+4)*(i/3),row,h},i%3,3,4);
         if (i==SolidWall) {deleteOpening(b,false,choice.type==SolidWall);continue;}
         bool active=optionFrame(b,ChooseWindow,i,i==choice.type);
         if (!compact) {
@@ -1010,16 +1035,9 @@ static void windowPanel(Rect panel,const Space &room,bool compact) {
         label(covers[i],midX(b),midY(b),12,active ? pine : ink,true,.5,b.w-3);
     }
     y+=45;
-    bool metric=walkPlan().metric;
-    char width[32],height[32],sill[32];
-    shortDistance(width,sizeof(width),window.width,metric);
-    shortDistance(height,sizeof(height),window.head-window.sill,metric);
-    shortDistance(sill,sizeof(sill),window.sill,metric);
     if (!compact) {
-        heading({x,y,w,26},"WIDTH",width);y+=28;
-        for (int i=0;i<2;++i)
-            button(optionCell({x,y,w,41},i,2),WindowWidth,i ? 1 : -1,i ? AddIcon : MinusIcon,i ? "Wider" : "Narrower",false,false,true);
-        y+=49;
+        windowSizes(x,y,w,window);
+        y+=141;
         heading({x,y,w,26},"POSITION ON PLAN");y+=28;
     }
     double border=compact ? 46 : 0;
@@ -1033,11 +1051,10 @@ static void windowPanel(Rect panel,const Space &room,bool compact) {
         button(b,WindowPosition,50*i,NoIcon,name,choice.position==50*i,false,true);
     }
     if (!compact) {
-        y+=56;
-        line(x,y,x+w,y,edge);
-        heading({x,y+9,w,24},"HEIGHT",height);
-        heading({x,y+33,w,24},"SILL ABOVE FLOOR",sill);
-        label(room.kind==Bath ? "Frosted glass for privacy" : "Width adjusts to the clear wall.",x,y+76,12.5,muted,false,0,w);
+        y+=62;
+        label("Sill height is measured from the floor.",x,y,12.5,muted,false,0,w);
+        if (bottom(panel)>y+27)
+            label(room.kind==Bath ? "Frosted glass for privacy" : "Select a size for exact input.",x,y+23,12.5,muted,false,0,w);
     }
 }
 
@@ -1427,7 +1444,9 @@ void drawRoomEditor(double width,double height) {
         }
         button({width-53,y,40,36},Fit,0,FitIcon,nullptr,false,false,true);
         if (rightWidth>645) {
-            const char *help=editing || app.wall.first ? "Drag a marked opening    /    Press Delete to remove it" : app.room.inside ? "Drag to look    /    Click an item to edit" :
+            const char *help=editing ? "Drag ends to resize    /    Centre to move    /    Delete to remove" :
+                             app.wall.first ? "Drag the doorway to move    /    Delete to remove" :
+                             app.room.inside ? "Drag to look    /    Click an item to edit" :
                              movableRoom(s.kind) ? "Click furniture to edit    /    Drag to move" :
                              s.kind==Bath ? "Drag fittings to a wall    /    Click to change" :
                              s.kind==Kitchen ? "Drag the fridge or island    /    Click to change" : "Scroll to zoom";
@@ -1484,21 +1503,6 @@ void drawRoomEditor(double width,double height) {
             Rect next={right(b)+gap,b.y,fmin(app.touch ? 71. : 99.,width-right(b)-gap-6),b.h};
             button(next,RoomCategory,decor ? ArrangementTab : DecorTab,NoIcon,decor ? "Room" : "Decor",decor,false,true,
                    "Choose wall finishes, art and lighting");
-        }
-        if (editing && compact && !app.room.entrance && app.room.obstruction<0) {
-            RoomWall walls[4];
-            roomWindows(plan,s,walls);
-            const WindowOpening &window=walls[app.room.windowSide].window;
-            if (window.width) {
-                char length[32],h[32],sill[32],note[128];
-                shortDistance(length,sizeof(length),window.width,plan.metric);
-                shortDistance(h,sizeof(h),window.head-window.sill,plan.metric);
-                shortDistance(sill,sizeof(sill),window.sill,plan.metric);
-                snprintf(note,sizeof(note),"%s × %s    /    Sill %s",length,h,sill);
-                Rect info={frame.x+6,bottom(frame)-42,fmin(frame.w-68,textWidth(note,12.3,true)+20),33};
-                fill(info,graphite,3,.93);
-                label(note,midX(info),midY(info),12.3,paper,true,.5,info.w-10);
-            }
         }
     }
     if (app.room.proposal!=Automatic) {

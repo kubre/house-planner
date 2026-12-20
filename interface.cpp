@@ -1958,14 +1958,19 @@ void doorControls(Rect panel,const Plan &plan,const Space &a,const Space &b,int 
     y+=45;
     button({x,y,42,41},DoorWidth,-1,MinusIcon,nullptr,false,false,true,"Narrow the opening");
     button({right(panel)-42,y,42,41},DoorWidth,1,AddIcon,nullptr,false,false,true,"Widen the opening");
-    char amount[30];
-    shortDistance(amount,sizeof(amount),door.width,plan.metric);
-    snprintf(title,sizeof(title),"Width   %s",amount);
-    label(title,x+w*.5,y+11,13.5,ink,true,.5,w-92);
-    shortDistance(amount,sizeof(amount),clearDoorWidth(door),plan.metric);
-    snprintf(title,sizeof(title),"Clear   %s",amount);
-    label(title,x+w*.5,y+30,12.5,muted,false,.5,w-92);
-    target({x+44,y,w-88,41},DoorWidth,0,"Reset to the suggested width");
+    button({right(panel)-86,y,40,41},DoorWidth,0,UndoIcon,nullptr,false,false,true,"Restore the suggested width");
+    Rect size={x+46,y,w-136,41};
+    if (app.field==OpeningWidth) itemLengthField(size,OpeningWidth,door.width);
+    else {
+        char amount[30];
+        button(size,EditField,OpeningWidth,NoIcon,nullptr,false,false,true,"Set the opening width");
+        shortDistance(amount,sizeof(amount),door.width,plan.metric);
+        snprintf(title,sizeof(title),"Width   %s",amount);
+        label(title,midX(size),y+11,13,ink,true,.5,size.w-6);
+        shortDistance(amount,sizeof(amount),clearDoorWidth(door),plan.metric);
+        snprintf(title,sizeof(title),"Clear   %s",amount);
+        label(title,midX(size),y+30,12,muted,false,.5,size.w-6);
+    }
     y+=47;
     bool joined=!app.room.id && canJoin(a,b);
     button({x,y,joined ? w*.56-3 : w,40},ToggleDoor,0,joined ? NoIcon : TrashIcon,"Delete door",false,false,true,"Fill this opening with a wall");
@@ -2182,6 +2187,8 @@ static void distanceReadout(int height) {
         const char *name=app.field==SpaceWidth ? (app.insideSizes ? "Inside width" : "Width") :
                          app.field==SpaceDepth ? (app.insideSizes ? "Inside depth" : "Depth") :
                          app.field==ItemWidth ? "Item width" : app.field==ItemDepth ? "Item depth" :
+                         app.field==OpeningWidth ? "Opening width" : app.field==WindowHeight ? "Window height" :
+                         app.field==WindowSill ? "Sill height" :
                          app.field==Width ? "Land width" : app.field==Depth ? "Land depth" :
                          app.field>=SiteSetback ? siteFieldName(app.field) : "Setback";
         char sizes[112];

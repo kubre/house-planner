@@ -33,8 +33,8 @@ enum Action {
     ClearDoorway, WalkCamera, ChangeLight,
     ChooseFront, ChooseWorktop, ChooseTile, ChooseMetal, ChooseBasin, ChooseMirror, ChooseCooktop, ChooseSinkSide, ResetFittings,
     Measure, InspectSize, MeasureDistance, SnapMeasure, FocusMeasure, CloseMeasure,
-    RoomInside, EditWalkRoom, EditWindows, WindowSide, ChooseWindow, ChooseCover, WindowPosition, WindowWidth,
-    PickWindow, PickEntrance, PickDoorway, EditEntrance, EntrancePosition, EntranceWidth, ChooseEntrance, RemoveEntrance, RestoreEntrance, RoomOutside,
+    RoomInside, EditWalkRoom, EditWindows, WindowSide, ChooseWindow, ChooseCover, WindowPosition, WindowWidth, AdjustWindowHeight, AdjustWindowSill, ShowOpeningSize,
+    PickWindow, PickEntrance, OpeningHandle, PickDoorway, EditEntrance, EntrancePosition, EntranceWidth, ChooseEntrance, RemoveEntrance, RestoreEntrance, RoomOutside,
     DoorPosition, DoorWidth, DoorForm, DoorHandle, ChooseRoomStyle, MatchRoomStyle, RestoreRoomStyle,
     ChooseInterior, InteriorFloor, ChooseSink, ChooseStorage, ChooseOven, ChooseFridge, ChooseShower, ChooseTub, ChooseSpray,
     DecorSide, ChooseWallFinish, ChooseWallArt, ChooseLamp, SetLighting, SaveView
@@ -52,6 +52,7 @@ enum SiteTab { SidesTab, DimensionsTab, SetbacksTab, SunTab, DirectionTab };
 enum Field {
     NoField, Area, Width, Depth, Front, Back, Left, Right, CutWidth, CutDepth,
     SpaceWidth, SpaceDepth, Name, ProjectName, Size, ItemWidth, ItemDepth,
+    OpeningWidth, WindowHeight, WindowSill,
     SiteSetback, RoadWidth, NeighbourHeight, NeighbourGap, PlotMinimum, RoadMinimum, HouseMinimum,
     TrueNorth, Latitude, StudyDay, SolarTime
 };
@@ -126,7 +127,8 @@ struct OpeningPick {
 struct OpeningShift {
     OpeningPick pick;
     Point axis;
-    double start,travel;
+    double start,travel,width,origin;
+    int edge;
 };
 
 struct RoomEditor {
@@ -276,6 +278,7 @@ void drawRuler(double width,double height);
 void drawMeasurePlan(const Plan &plan,int level);
 void drawShower(const Space &room,const RoomWall *walls,double scale,bool edit);
 void drawWindowMarks(Rect bounds,double scale,double thickness,const RoomWall *walls,int selected=-1,int room=0);
+void openingHandles(Point first,Point last);
 void entranceTarget(Opening door,double scale,int room);
 void drawFurniturePanel(Rect panel,const Space &room,bool compact);
 void editFurniture(Space &room,Action action,int value);

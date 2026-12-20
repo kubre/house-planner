@@ -441,6 +441,24 @@ static double fieldValue(Field field) {
         case SolarTime: return p.sun.minutes/60*100+p.sun.minutes%60;
         case CutDepth: return p.cutDepth*100;
         case CutWidth: return p.cutWidth*100;
+        case OpeningWidth: case WindowHeight: case WindowSill: {
+            if (app.wall.first) {
+                int index=linkIndex(plan,app.wall.first,app.wall.second);
+                if (index<0) return 0;
+                return opening(plan.spaces[findSpace(plan,app.wall.first)],plan.spaces[findSpace(plan,app.wall.second)],
+                               plan.links[index].door).width*u;
+            }
+            if (app.room.entrance) {
+                Opening door={};
+                return frontEntry(plan,door)==app.room.id ? door.width*u : 0;
+            }
+            int index=findSpace(plan,app.room.id);
+            if (index<0 || app.room.windowSide<0) return 0;
+            RoomWall walls[4];
+            roomWindows(plan,plan.spaces[index],walls);
+            const WindowOpening &window=walls[app.room.windowSide].window;
+            return u*(field==OpeningWidth ? window.width : field==WindowHeight ? window.head-window.sill : window.sill);
+        }
         case ItemWidth: case ItemDepth: {
             int index=findSpace(plan,app.room.id);
             if (index<0) return 0;
@@ -579,6 +597,7 @@ static bool changeTrialLand(Plot p);
 static void setGap(Plot &p, Field field, double d);
 static void saveTrialEdit(const Plan &before, bool changedTypes=false,PlanView view={});
 static bool setSiteValue(Field field,double value);
+static bool setOpeningSize(Field field,double feet);
 
 static void keepKitchenAccess(Plan &plan,const Plan &before) {
     for (int i=0;i<plan.spaces.count;++i) {
@@ -637,6 +656,7 @@ bool finishField() {
         }
     }
     if (field>=SiteSetback) return setSiteValue(field,lengthField(field) ? d : value);
+    if (field>=OpeningWidth && field<=WindowSill) return setOpeningSize(field,d);
     if (field==ItemWidth || field==ItemDepth) return resizeItem(field,d);
     if (trial && field>=Front && field<=Right) {
         Plot p=plan.plot;
@@ -1884,6 +1904,7 @@ static void faceWall(const Space &room,int side,double center,double height) {
 static void finishOpening() {
     RoomEditor &view=app.room;
     view.windowSide=-1;
+    view.sizing=false;
     view.entrance=false;
     if (view.outside) {
         view.outside=false;
@@ -1915,6 +1936,14 @@ static void selectDoorway(int room,int other) {
     }
     app.messageUntil=0;
     app.dirty=true;
+}
+
+static void setEntrance(Plan &plan,Entrance next) {
+    if (next==plan.entrance) return;
+    remember(currentHistory(),plan);
+    plan.entrance=next;
+    if (app.menu!=HouseIdeas) {app.kept=false;autosave();}
+    checkClearance();
 }
 
 static void editEntrance(Plan &plan,const Space &room,Action action,int value) {
@@ -1966,18 +1995,93 @@ static void editEntrance(Plan &plan,const Space &room,Action action,int value) {
             return;
         }
     }
-    if (next==plan.entrance) return;
-    remember(currentHistory(),plan);
-    plan.entrance=next;
-    if (app.menu!=HouseIdeas) {app.kept=false;autosave();}
+    setEntrance(plan,next);
     if (action==RestoreEntrance && frontEntry(plan,current)==room.id) view.windowSide=current.side;
-    checkClearance();
+}
+
+static bool fitsOpening(double value,double low,double high) {
+    if (value>=low-epsilon && value<=high+epsilon) return true;
+    char a[32],b[32],text[112];
+    shortDistance(a,sizeof(a),low,walkPlan().metric);
+    shortDistance(b,sizeof(b),high,walkPlan().metric);
+    snprintf(text,sizeof(text),"Choose a size from %s to %s.",a,b);
+    notify(text,true);
+    return false;
+}
+
+static bool sizeWindow(Space &room,const WindowOpening &window,Field field,double value,bool step) {
+    if (!window.width) return false;
+    double height=window.head-window.sill;
+    double low=field==OpeningWidth ? mm(450) : field==WindowHeight ? mm(300) : window.minimumSill;
+    double high=field==OpeningWidth ? window.available : mm(2700)-(field==WindowHeight ? window.sill : height);
+    if (step) {
+        double current=field==OpeningWidth ? window.width : field==WindowHeight ? height : window.sill;
+        value=limit(current+value,low,high);
+        if (fabs(value-current)<mm(.5)) {
+            notify(field==OpeningWidth ? "The window is at its width limit." : "At the height limit. Adjust the other size.",true);
+            return false;
+        }
+    } else if (!fitsOpening(value,low,high)) return false;
+    Decor next=room.decor;
+    WindowChoice &choice=next.windows[app.room.windowSide];
+    if (field==OpeningWidth) choice.width=(unsigned short)round(value*304.8);
+    else {
+        choice.sill=(unsigned short)round((field==WindowSill ? value : window.sill)*304.8);
+        choice.height=(unsigned short)round((field==WindowHeight ? value : height)*304.8);
+    }
+    setDecor(room,next);
+    return true;
+}
+
+static bool setOpeningSize(Field field,double feet) {
+    Plan &plan=app.menu==HouseIdeas ? proposedHome : app.plan;
+    if (app.wall.first) {
+        int index=linkIndex(plan,app.wall.first,app.wall.second);
+        if (index<0 || field!=OpeningWidth) return false;
+        const Space &a=plan.spaces[findSpace(plan,app.wall.first)],&b=plan.spaces[findSpace(plan,app.wall.second)];
+        DoorChoice next=plan.links[index].door;
+        Opening door=opening(a,b,next);
+        if (!door.width) return false;
+        double span=door.vertical ? app.wall.end.y-app.wall.start.y : app.wall.end.x-app.wall.start.x;
+        if (!fitsOpening(feet,mm(600),fmin(mm(4000),span-.4))) return false;
+        next.width=(unsigned short)round(feet*3048);
+        Opening revised=opening(a,b,next);
+        if (fabs(revised.width-feet)>mm(.06)) {
+            notify("This width does not fit on the landing.",true);
+            return false;
+        }
+        if (next==plan.links[index].door) return true;
+        Plan before=plan;
+        plan.links[index].door=next;
+        updateDoor(plan,before,index);
+        return true;
+    }
+    int index=findSpace(plan,app.room.id);
+    if (index<0 || app.room.windowSide<0) return false;
+    Space &room=plan.spaces[index];
+    if (!app.room.entrance) {
+        RoomWall walls[4];
+        roomWindows(plan,room,walls);
+        return sizeWindow(room,walls[app.room.windowSide].window,field,feet,false);
+    }
+    Opening door={};
+    if (field!=OpeningWidth || frontEntry(plan,door)!=room.id || door.side!=app.room.windowSide) return false;
+    Span span=entranceSpan(room,door.side);
+    if (!fitsOpening(feet,mm(600),fmin(mm(6000),span.end-span.start))) return false;
+    Entrance next={PlacedEntrance,room.id,door.side,entrancePosition(room,door),(int)round(feet*3048),plan.entrance.style};
+    if (!placedEntrance(plan,next,door)) {
+        notify("No clear path at this width. Try another position.",true);
+        return false;
+    }
+    setEntrance(plan,next);
+    return true;
 }
 
 static void editWindow(Space &room,Action action,int value) {
     RoomEditor &view=app.room;
     if (!enclosed(room.kind)) return;
     if (action==EditWindows && view.windowSide>=0) {finishOpening();return;}
+    if (action==ShowOpeningSize) {view.sizing=!view.sizing;return;}
     RoomWall walls[4];
     roomWindows(walkPlan(),room,walls);
     if (action==EditWindows || action==WindowSide) {
@@ -2005,17 +2109,23 @@ static void editWindow(Space &room,Action action,int value) {
     if (side<0) return;
     WindowOpening window=walls[side].window;
     if (!window.available && action!=ChooseWindow) return;
+    if (action==WindowWidth || action==AdjustWindowHeight || action==AdjustWindowSill) {
+        Field field=action==WindowWidth ? OpeningWidth : action==AdjustWindowHeight ? WindowHeight : WindowSill;
+        double step=action==WindowWidth ? (walkPlan().metric ? 150 : 152.4) : (walkPlan().metric ? 50 : 50.8);
+        sizeWindow(room,window,field,mm(step*value),true);
+        return;
+    }
     Decor next=room.decor;
     WindowChoice &item=next.windows[side];
     if (action==ChooseWindow && value>=0 && value<windowTypeCount) {
         if (value==AutoWindow) item={};
-        else {item.type=(WindowType)value;item.width=0;}
+        else {item.type=(WindowType)value;item.width=item.sill=item.height=0;}
     } else if (action==ChooseCover && value>=0 && value<windowCoverCount) item.cover=(WindowCover)value;
-    else if (action==WindowPosition && value>=0 && value<=100) item.position=(unsigned char)value;
-    else if (action==WindowWidth) {
-        double step=walkPlan().metric ? 150 : 152.4;
-        item.width=(unsigned short)round(limit(window.width*304.8+step*value,450,window.available*304.8));
-    } else return;
+    else if (action==WindowPosition && value>=0 && value<=100) {
+        item.position=(unsigned char)value;
+        item.offset=0;
+    }
+    else return;
     setDecor(room,next);
 }
 
@@ -2187,7 +2297,7 @@ static void roomAction(Action action,int value) {
         editEntrance(plan,s,action,value);
         return;
     }
-    if (action>=EditWindows && action<=WindowWidth) {
+    if (action>=EditWindows && action<=ShowOpeningSize) {
         view.stylePictures=false;
         if (view.category==DecorTab) view.category=ArrangementTab;
         editWindow(s,action,value);
@@ -2528,6 +2638,7 @@ void execute(Action action, int value) {
         return;
     }
     if (app.ruler.active || action==Measure) {measureAction(action);return;}
+    if (action==EditField && value>=OpeningWidth && value<=WindowSill) {edit((Field)value);return;}
     if (action==PickWindow || action==PickEntrance) {
         int room=value/4,side=value%4;
         int index=findSpace(walkPlan(),room);
@@ -3161,7 +3272,7 @@ static bool beginDoorShift(Point p) {
     return true;
 }
 
-static bool beginOpeningShift(OpeningPick pick,Point p) {
+static bool beginOpeningShift(OpeningPick pick,Point p,int edge=0) {
     const Plan &plan=walkPlan();
     int index=findSpace(plan,pick.room);
     if (index<0) return false;
@@ -3173,17 +3284,24 @@ static bool beginOpeningShift(OpeningPick pick,Point p) {
     if (pick.entrance) {
         Opening door={};
         if (frontEntry(plan,door)!=pick.room || door.side!=pick.side) return false;
-        slide.start=entrancePosition(room,door)*.001;
         Span span=entranceSpan(room,door.side);
+        slide.width=door.width;
+        slide.start=(door.vertical ? door.center.y : door.center.x)-span.start-door.width*.5;
         slide.travel=span.end-span.start-door.width;
     } else {
         RoomWall walls[4];
         roomWindows(plan,room,walls);
         const WindowOpening &window=walls[pick.side].window;
         if (!window.width) return false;
-        slide.start=room.decor.windows[pick.side].position*.01;
+        double length=pick.side%2 ? room.bounds.h : room.bounds.w;
+        double low=pick.side>=FrontSide ? length-window.start-window.width : window.start;
+        slide.origin=window.origin;
+        slide.width=window.width;
+        slide.start=low-window.origin;
         slide.travel=window.travel;
     }
+    slide.edge=edge;
+    slide.start=limit(slide.start,0,slide.travel);
     slide.pick=pick;
     app.drag=MoveOpening;
     app.start=p;app.moved=app.blocked=false;
@@ -3197,20 +3315,39 @@ static void shiftOpening(Point delta) {
     OpeningPick pick=slide.pick;
     Point axis=slide.axis;
     double distance=(delta.x*axis.x+delta.y*axis.y)/(axis.x*axis.x+axis.y*axis.y);
-    if (slide.travel<epsilon) {app.blocked=true;return;}
-    double fraction=limit(slide.start+distance/slide.travel,0,1);
+    double start=slide.start,travel=slide.travel,width=slide.width;
+    if (slide.edge) {
+        double unit=pick.entrance ? 3048 : 304.8;
+        double minimum=pick.entrance ? 6000 : 450;
+        double extra=slide.edge<0 ? start : travel-start;
+        double maximum=fmin((width+extra)*unit,pick.entrance ? 60000 : 6000);
+        width=limit(round((width+slide.edge*distance)*unit),minimum,maximum)/unit;
+        if (slide.edge<0) start+=slide.width-width;
+        travel+=slide.width-width;
+    } else {
+        if (travel<epsilon) {app.blocked=true;return;}
+        start=limit(start+distance,0,travel);
+    }
+    double fraction=travel>epsilon ? limit(start/travel,0,1) : .5;
+    bool changed=fabs(start-slide.start)>epsilon || fabs(width-slide.width)>epsilon;
     if (pick.entrance) {
-        int position=(int)round(fraction*1000);
         Entrance next=app.before.entrance;
-        if (position!=(int)round(slide.start*1000)) {
-            next={PlacedEntrance,pick.room,pick.side,position,next.width,next.style};
+        if (changed) {
+            int size=slide.edge ? (int)round(width*3048) : next.width;
+            next={PlacedEntrance,pick.room,pick.side,(int)round(fraction*1000),size,next.style};
             Opening door={};
             if (!placedEntrance(plan,next,door)) {app.blocked=true;return;}
         }
         plan.entrance=next;
     } else {
-        WindowChoice &window=plan.spaces[findSpace(plan,pick.room)].decor.windows[pick.side];
-        window.position=(unsigned char)round(fraction*100);
+        int index=findSpace(plan,pick.room);
+        WindowChoice next=app.before.spaces[index].decor.windows[pick.side];
+        if (changed) {
+            next.width=(unsigned short)round(width*304.8);
+            next.offset=(int)round((slide.origin+start)*3048);
+            next.position=(unsigned char)round(fraction*100);
+        }
+        plan.spaces[index].decor.windows[pick.side]=next;
     }
     app.blocked=false;
 }
@@ -3252,6 +3389,10 @@ void press(Point p, int button) {
     if (app.field && t.action==EditField && t.value==app.field) return;
     if (!finishField()) return;
     if (t.action==ItemHandle && button==1) {selectFurniture(p,t.value);return;}
+    if (t.action==OpeningHandle && button==1) {
+        beginOpeningShift({app.room.id,(Side)app.room.windowSide,app.room.entrance},p,t.value);
+        return;
+    }
     if ((t.action==PickWindow || t.action==PickEntrance) && button==1 && contains(app.view.canvas,p)) {
         OpeningPick pick={t.value/4,(Side)(t.value%4),t.action==PickEntrance};
         if (beginOpeningShift(pick,p)) return;

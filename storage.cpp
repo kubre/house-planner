@@ -20,7 +20,7 @@ bool savePlan(const char *file, const Plan &plan) {
 
 bool writePlan(FILE *out, const Plan &plan) {
     const Plot &p = plan.plot;
-    fprintf(out,"HousePlanner 19\n%s\n",plan.name);
+    fprintf(out,"HousePlanner 20\n%s\n",plan.name);
     fprintf(out,"%.17g %.17g %.17g %.17g %.17g %.17g %d %.17g %.17g %d\n",
         p.area,p.width,p.front,p.back,p.left,p.right,(int)p.shape,p.cutWidth,p.cutDepth,p.corner);
     fprintf(out,"%d %d %d %d %d\n",plan.metric,plan.floors,plan.nextId,plan.spaces.count,plan.links.count);
@@ -60,7 +60,8 @@ bool writePlan(FILE *out, const Plan &plan) {
         fprintf(out,"%u",changed);
         for (int j=0;j<4;++j) if (changed&(1u<<j)) {
             const WindowChoice &window=style.windows[j];
-            fprintf(out," %d %d %d %d",window.type,window.cover,window.position,window.width);
+            fprintf(out," %d %d %d %d %d %d %d",window.type,window.cover,window.position,window.width,
+                    window.offset,window.sill,window.height);
         }
         fputc('\n',out);
         if (enclosed(s.kind)) {
@@ -79,7 +80,7 @@ bool writePlan(FILE *out, const Plan &plan) {
 bool readPlan(FILE *in, Plan &plan) {
     plan={};
     int version;
-    if (fscanf(in," HousePlanner %d\n",&version)!=1 || version<1 || version>19) return false;
+    if (fscanf(in," HousePlanner %d\n",&version)!=1 || version<1 || version>20) return false;
     if (!fgets(plan.name,sizeof(plan.name),in)) return false;
     plan.name[strcspn(plan.name,"\r\n")]=0;
     Plot p = {};
@@ -240,7 +241,12 @@ bool readPlan(FILE *in, Plan &plan) {
                 if (fscanf(in,"%d %d %d %d",&type,&cover,&position,&width)!=4 ||
                     type<0 || type>=windowTypeCount || cover<0 || cover>=windowCoverCount ||
                     position<0 || position>100 || width<0 || width>6000) return false;
-                s.decor.windows[j]={(WindowType)type,(WindowCover)cover,(unsigned char)position,(unsigned short)width};
+                int offset=0,sill=0,height=0;
+                if (version>=20 && (fscanf(in,"%d %d %d",&offset,&sill,&height)!=3 ||
+                    offset<0 || offset>30480000 || sill<0 || (sill && sill<120) || sill>2400 ||
+                    height<0 || (height && height<300) || height>2580 || sill+height>2700)) return false;
+                s.decor.windows[j]={(WindowType)type,(WindowCover)cover,(unsigned char)position,(unsigned short)width,
+                                    offset,(unsigned short)sill,(unsigned short)height};
             }
         }
         if (version>=17 && enclosed((Kind)kind)) {
