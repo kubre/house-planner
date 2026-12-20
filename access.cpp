@@ -226,7 +226,7 @@ int placedEntrance(const Plan &plan,const Entrance &choice,Opening &out) {
     if (index<0) return 0;
     const Space &room=plan.spaces[index];
     Side side=choice.side;
-    if (room.floor || !enclosed(room.kind) || adjoiningWall(plan.plot,room,side)) return 0;
+    if (room.floor || !enclosed(room) || adjoiningWall(plan.plot,room,side)) return 0;
     Rect r=room.bounds;
     Span span=entranceSpan(room,side);
     double available=span.end-span.start;
@@ -434,7 +434,7 @@ void orientFurniture(Plan &plan, int floor, int id) {
     }
 }
 
-static bool exterior(Kind kind) { return kind==Parking || kind==Garden; }
+static bool exterior(const Space &s) { return s.kind==Parking || s.kind==Garden || (s.wallFree && !s.floor && s.kind!=Stairs); }
 
 static int doorPriority(Kind kind) {
     switch (kind) {
@@ -461,7 +461,7 @@ void inspectPlan(const Plan &plan, PlanReview &review) {
         group[i]=i;
         const Space &s=plan.spaces[i];
         if (s.floor>highest) highest=s.floor;
-        if (!s.floor && !exterior(s.kind) && (first<0 || s.kind==Hall)) first=i;
+        if (!s.floor && !exterior(s) && (first<0 || s.kind==Hall)) first=i;
     }
     for (int i=0;i<plan.links.count;++i) {
         Link link=plan.links[i];
@@ -469,7 +469,7 @@ void inspectPlan(const Plan &plan, PlanReview &review) {
         const Space &from=plan.spaces[a], &to=plan.spaces[b];
         if (from.floor==to.floor) {
             if (!opening(from,to,link.door).width) continue;
-            ++review.doorCount;
+            if (enclosed(from) || enclosed(to)) ++review.doorCount;
         } else {
             if (!matchingStairs(from,to)) continue;
             stairs[from.floor<to.floor ? from.floor : to.floor]=true;
@@ -493,7 +493,7 @@ void inspectPlan(const Plan &plan, PlanReview &review) {
         scores.clear(plan.spaces.count);
         for (int i=0;i<plan.spaces.count;++i) {
             const Space &s=plan.spaces[i];
-            if (review.reached[i] || s.floor>lastFloor || exterior(s.kind)) continue;
+            if (review.reached[i] || s.floor>lastFloor || exterior(s)) continue;
             int &note=concerns[group[i]];
             if (!note) {
                 review.concerns[review.count++]={NoDoor,s.floor,i,-1};
@@ -554,7 +554,7 @@ static int obstacle(const Space &room,const Fittings &set,Opening door,double *c
     if (hit<0) return -1;
     double widest=0;
     for (int i=0;i<spans.count;++i) widest=fmax(widest,spans[i].end-spans[i].start);
-    bool narrow=clearance && enclosed(room.kind) && widest<mm(900) && width-widest>=mm(100);
+    bool narrow=clearance && enclosed(room) && widest<mm(900) && width-widest>=mm(100);
     if (!narrow && widest>=2*(personRadius+.012)) return -1;
     if (clearance) *clearance=widest;
     return hit;
@@ -571,7 +571,7 @@ static int roomObstacle(const Plan &plan,const Space &room,Opening &door,const F
         Link link=plan.links[i];
         if (link.a!=room.id && link.b!=room.id) continue;
         const Space &other=plan.spaces[findSpace(plan,link.a==room.id ? link.b : link.a)];
-        if (room.floor!=other.floor || (!enclosed(room.kind) && !enclosed(other.kind))) continue;
+        if (room.floor!=other.floor || (!enclosed(room) && !enclosed(other))) continue;
         door=opening(room,other,link.door);
         if (door.width<epsilon) continue;
         int hit=obstacle(room,set,door,clearance);

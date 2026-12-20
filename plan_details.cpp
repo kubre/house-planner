@@ -194,7 +194,7 @@ static void roomDetails(Rect r) {
         if (s.floor!=level) continue;
         ++count;
         double size=area(app.detailsInside ? clearInside(s) : s.bounds);
-        if (enclosed(s.kind)) inside+=size;
+        if (enclosed(s)) inside+=size;
         else open+=size;
     }
     double x=r.x,y=r.y,w=r.w,end=right(r);

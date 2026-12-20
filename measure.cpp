@@ -50,7 +50,7 @@ static void selectSize(Point p) {
                 Opening door=opening(s,other,link.door);
                 if (nearDoor(door)) {v.door=door;return;}
             }
-            if (enclosed(s.kind)) {
+            if (enclosed(s)) {
                 RoomWall walls[4];
                 roomWindows(plan,s,walls);
                 for (int side=0;side<4;++side) {
@@ -353,7 +353,7 @@ void drawRuler(double width,double height) {
             } else {
                 snprintf(title,sizeof(title),"%s    /    %.2f %s",spaceName(s),area(r)*squareUnit(plan),areaUnit());
                 snprintf(value,sizeof(value),"%s",primary);
-                if (enclosed(s.kind) || deck(s.kind)) {
+                if (enclosed(s) || deck(s.kind)) {
                     char clear[96];rectangleText(clear,sizeof(clear),clearInside(s),metric);
                     snprintf(notes,sizeof(notes),"Clear inside    %s",clear);
                 } else snprintf(notes,sizeof(notes),"%s",secondary);

@@ -116,7 +116,7 @@ struct Clearance {
 };
 
 inline Rect clearInside(const Space &s) {
-    return enclosed(s.kind) || deck(s.kind) ? inset(s.bounds,insideWall) : s.bounds;
+    return enclosed(s) || deck(s.kind) ? inset(s.bounds,insideWall) : s.bounds;
 }
 
 void clearances(const Space &s,const Fittings &set,int index,Clearance *output);

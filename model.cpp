@@ -16,7 +16,7 @@ void surfaceFinish(SurfaceFinish finish) {
 
 static int roomLight(const Space &room,double base) {
     Rect r=room.bounds;
-    scene.zones.append()={room.id,room.floor,(float)r.x,(float)r.y,(float)r.w,(float)r.h,(float)base,{},0,0,0,enclosed(room.kind),room.decor.lighting};
+    scene.zones.append()={room.id,room.floor,(float)r.x,(float)r.y,(float)r.w,(float)r.h,(float)base,{},0,0,0,enclosed(room),room.decor.lighting};
     return scene.zones.count;
 }
 
@@ -88,7 +88,7 @@ struct OpeningPlane {
 static Records<OpeningPlane> openingPlanesInView;
 
 void openingPlanes(const Space &room,int side,const RoomWall &wall,const Opening *entry,double height,bool outside,double face) {
-    if (scene.casting || app.walk.active || app.exporting || !enclosed(room.kind)) return;
+    if (scene.casting || app.walk.active || app.exporting || !enclosed(room)) return;
     bool door=entry && entry->side==side;
     const WindowOpening &w=wall.window;
     if (!door && !w.width && !wall.doors.count) return;
@@ -1097,8 +1097,8 @@ static void wallPicture(Span space,WallArt art) {
 }
 
 static WallFittings walls(const Plan &plan, const Space &s, double z, const Opening *entry) {
-    if (s.kind==Garden || s.kind==Parking) return {};
-    if (deck(s.kind)) {terraceRail(plan,s,z);return {};}
+    if (guarded(s)) {terraceRail(plan,s,z);return {};}
+    if (!enclosed(s)) return {};
     Rect r=s.bounds;
     RoomWall sides[4];
     roomWalls(plan,s,entry,sides,true);
@@ -1217,28 +1217,6 @@ static WallFittings walls(const Plan &plan, const Space &s, double z, const Open
     return mounts;
 }
 
-static void stairFootprint(const StairRun &run) {
-    double start=run.nearY,end=run.farY,w=run.width,x=run.flight*.5;
-    if (start<=end || x<.36) return;
-    surface(.18,end,.014,w-.36,start-end,0xe2d7c3);
-    for (int i=0;i<run.risers;++i)
-        surface(.18,end+i*run.tread-.019,.019,w-.36,.038,0xb19b7d);
-    auto stroke=[](double a,double b,double c,double d) {
-        rod(a,b,.056,c,d,.056,.038,0x266968);
-    };
-    double point=run.folded ? end*.5 : end-.42;
-    stroke(x,start+.42,x,point);
-    if (run.folded) {
-        stroke(x,point,w-x,point);
-        x=w-x;
-        stroke(x,point,x,start+.42);
-        point=start+.42;
-    }
-    double back=point+(run.folded ? -.59 : .59);
-    stroke(x-.29,back,x,point);
-    stroke(x+.29,back,x,point);
-}
-
 static bool stairModel(const Plan &plan,const Space &s,double z) {
     modelOrigin(s.bounds,roomTurn(s),z);
     bool up=linkedFlight(plan,s,1)>=0;
@@ -1259,12 +1237,8 @@ static bool stairModel(const Plan &plan,const Space &s,double z) {
         scene.shaft=false;
         drawStairLanding(run,!up);
     }
-    if (up) drawStairFlight(run,true);
-    else if (!down && !scene.perspective && !scene.following) {
-        if (s.id==app.room.id && app.room.stairPreview) drawStairFlight(run,true);
-        else stairFootprint(run);
-    }
-    return up;
+    if (up || !down) drawStairFlight(run,true);
+    return up || !down;
 }
 
 static void drawLevel(const Plan &plan, int level, double z, int focus=0) {
@@ -1285,7 +1259,7 @@ static void drawLevel(const Plan &plan, int level, double z, int focus=0) {
         scene.space=++first;
         WallFittings mounts=walls(plan,s,floorHeight,s.id==entry ? &door : nullptr);
         if (s.kind==Stairs) {stairModel(plan,s,floorHeight);continue;}
-        if (enclosed(s.kind)) {
+        if (enclosed(s)) {
             modelOrigin(s.bounds,roomTurn(s),floorHeight);
             roomDetails(s,false,true);
         }
@@ -1396,7 +1370,7 @@ static void roofExtent(const Plan &plan,int &highest,Rect &roof,double &roofHeig
         const Space &s=plan.spaces[i];
         if (s.floor<highest) continue;
         if (s.floor>highest) {highest=s.floor;roof={};}
-        if (plan.appearance.roof==FlatRoof || !enclosed(s.kind)) continue;
+        if (plan.appearance.roof==FlatRoof || !enclosed(s)) continue;
         Rect r=s.bounds;
         if (!roof.w) roof=r;
         else {
@@ -1412,15 +1386,25 @@ static void drawExterior(const Plan &plan, int highest, Rect roof, double roofHe
     int entry=frontEntry(plan,door);
     for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
-        if (enclosed(s.kind) || s.floor==openLevel) continue;
+        if (enclosed(s) || s.floor==openLevel) continue;
         scene.space=openLevel>=0 ? 0 : s.id;
         double z=storeyHeight*s.floor+(s.floor ? .19 : 0);
-        floorSurface(s,z,s.floor>0);
-        furnishModel(s,z+(s.floor ? .015 : .205));
+        double top=z+(s.floor ? .015 : .205);
+        if (s.kind==Stairs) {
+            modelOrigin(s.bounds,roomTurn(s),top);
+            bool up=linkedFlight(plan,s,1)>=0,down=linkedFlight(plan,s,-1)>=0;
+            if (down) drawStairLanding(stairRun(s),!up);
+            else floorSurface(s,z,s.floor>0);
+            modelOrigin(s.bounds,roomTurn(s),top);
+            if (up || !down) drawStairFlight(stairRun(s),true);
+        } else {
+            floorSurface(s,z,s.floor>0);
+            furnishModel(s,top);
+        }
     }
     for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
-        if (s.kind==Garden || s.kind==Parking || (s.floor==openLevel && deck(s.kind))) continue;
+        if (!enclosed(s) && (!guarded(s) || s.floor==openLevel)) continue;
         scene.space=openLevel>=0 ? 0 : s.id;
         if (s.floor==1 && !scene.sun.size) {
             Rect r=s.bounds;
@@ -1429,7 +1413,7 @@ static void drawExterior(const Plan &plan, int highest, Rect roof, double roofHe
             surface(0,0,.02,r.w,r.h,0,.2);
         }
         exteriorRoom(plan,s,highest,s.id==entry ? &door : nullptr,s.floor==openLevel);
-        if (roofHeight && s.floor==highest && enclosed(s.kind)) drawRoof(roof,s.bounds,s.floor,plan.appearance,roofHeight,plan.plot);
+        if (roofHeight && s.floor==highest && enclosed(s)) drawRoof(roof,s.bounds,s.floor,plan.appearance,roofHeight,plan.plot);
     }
     scene.space=0;
 }
@@ -1440,14 +1424,14 @@ static void interiorShadows(const Plan &plan,int level,bool furniture) {
     for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
         if (s.floor!=level) continue;
-        if (enclosed(s.kind)) {
+        if (enclosed(s)) {
             modelOrigin(s.bounds,0,0);
             surface(0,0,9.45,s.bounds.w,s.bounds.h,0);
         }
         WallFittings mounts=walls(plan,s,0,s.id==entry ? &door : nullptr);
         if (s.kind==Stairs) {
             modelOrigin(s.bounds,roomTurn(s),0);
-            if (linkedFlight(plan,s,1)>=0) drawStairFlight(stairRun(s),true);
+            if (linkedFlight(plan,s,1)>=0 || linkedFlight(plan,s,-1)<0) drawStairFlight(stairRun(s),true);
         } else if (furniture) furnishModel(s,0,mounts);
     }
 }
@@ -1474,7 +1458,7 @@ static void siteShadows(const Plan &plan,int level) {
         const Space &s=plan.spaces[i];
         if (s.floor<=level || s.kind==Garden || s.kind==Parking) continue;
         modelOrigin(s.bounds,0,storeyHeight*(s.floor-level));
-        block(0,0,-.55,s.bounds.w,s.bounds.h,enclosed(s.kind) ? storeyHeight+.55 : .55,0);
+        block(0,0,-.55,s.bounds.w,s.bounds.h,enclosed(s) ? storeyHeight+.55 : .55,0);
     }
 }
 
@@ -2583,7 +2567,7 @@ bool interiorScene(const Plan &plan,Rect frame,const WalkView &view) {
     if (!prepareScene(out,frame)) return false;
     if (view.follow && view.active) {followPerson(plan,view,frame,out);return true;}
     int current=findSpace(plan,view.room);
-    bool outside=current<0 || !enclosed(plan.spaces[current].kind);
+    bool outside=current<0 || !enclosed(plan.spaces[current]);
     int highest=0;
     Rect roof={};
     double roofHeight=0;

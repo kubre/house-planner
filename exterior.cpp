@@ -263,7 +263,7 @@ static void supports(const Plan &plan, const Space &room) {
             const Space &other=plan.spaces[j];
             if (other.floor==room.floor-1 && contains(other.bounds,p)) {
                 if (other.kind==Parking) clear=!contains(inset(other.bounds,.55),p);
-                else clear=other.kind==Garden || deck(other.kind);
+                else clear=other.kind==Garden || deck(other.kind) || (other.wallFree && other.kind!=Stairs);
             } else if (other.floor==room.floor && other.id<room.id && contains(inset(other.bounds,-.65),p))
                 clear=false;
         }
@@ -282,16 +282,16 @@ static void outsideEdges(const Plan &plan,const Space &room,Rect limits,double z
         const RoomWall &wall=walls[side];
         double clearance=wallClearance(r,limits,side);
         openingPlanes(room,side,wall,entry,10,true,recess-(.26+recess)*facadeScale(clearance));
-        if (wall.adjoining && (deck(room.kind) || (room.floor==highest && plan.appearance.roof==FlatRoof))) {
+        if (wall.adjoining && (guarded(room) || (room.floor==highest && plan.appearance.roof==FlatRoof))) {
             double length=side%2 ? r.h : r.w;
-            double base=deck(room.kind) ? 0 : 10;
-            double height=deck(room.kind) ? 3.4 : .79;
+            double base=guarded(room) ? 0 : 10;
+            double height=guarded(room) ? 3.4 : .79;
             block(0,0,base,length,.31,height,wallColors[plan.appearance.finish]);
             block(0,0,base+height,length,.37,.115,roofColor(plan.appearance));
         }
         for (int i=0;i<wall.exposed.count;++i) {
             Span span=wall.exposed[i];
-            outsideWall(room.kind,span,wall,room.floor==highest && plan.appearance.roof==FlatRoof,
+            outsideWall(room.wallFree ? Terrace : room.kind,span,wall,room.floor==highest && plan.appearance.roof==FlatRoof,
                         side==plan.plot.mainRoad || plan.plot.sides[side]==Road,plan.appearance,
                         entry && side==entry->side ? localPoint(r,entry->center,side).x : -1,open,plan.entrance.style,clearance);
         }
@@ -309,7 +309,7 @@ void exteriorRoom(const Plan &plan,const Space &room,int highest,const Opening *
     modelOrigin(r,0,z);
     if (room.floor) supports(plan,room);
     Rect limits=projectionBounds(plan.plot,r,1.33);
-    if (!deck(room.kind)) {
+    if (!guarded(room)) {
         Color wall=room.kind==Stairs || room.kind==Passage ? slate : plaster;
         if (!open) {
             surfaceFinish(PlasterSurface);

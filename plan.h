@@ -322,7 +322,11 @@ struct Space {
     int turns;
     char name[64];
     Decor decor={};
+    bool wallFree=false;
 };
+
+inline bool enclosed(const Space &space) { return !space.wallFree && enclosed(space.kind); }
+inline bool guarded(const Space &space) { return deck(space.kind) || (space.wallFree && space.floor>0); }
 
 enum DoorType : unsigned char { WoodFrame, OpenPassage, Archway, PocketDoor, doorTypeCount };
 
@@ -343,7 +347,7 @@ struct Link {
 };
 
 inline bool operator==(const Space &a,const Space &b) {
-    return a.id==b.id && a.floor==b.floor && a.kind==b.kind && a.turns==b.turns &&
+    return a.id==b.id && a.floor==b.floor && a.kind==b.kind && a.turns==b.turns && a.wallFree==b.wallFree &&
            !memcmp(&a.bounds,&b.bounds,sizeof(Rect)) && !strcmp(a.name,b.name) &&
            a.decor==b.decor;
 }

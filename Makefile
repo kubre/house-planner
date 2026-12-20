@@ -12,7 +12,7 @@ export ZIG_GLOBAL_CACHE_DIR = $(CURDIR)/build/zig-cache
 .PHONY: all preview mac-sdk run-mac desktop
 all: build/house-planner
 
-build/example_plans.inc: examples/plot_35.house examples/plot_35_home.house examples/roof_terrace.house
+build/example_plans.inc: examples/plot_35.house examples/plot_35_home.house examples/roof_terrace.house examples/chota_house.house
 	mkdir -p build
 	set -e; for plan in $^; do printf 'R"plan('; cat "$$plan"; printf ')plan",\n'; done > "$@.tmp"
 	mv "$@.tmp" "$@"

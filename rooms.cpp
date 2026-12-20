@@ -151,7 +151,7 @@ void roomDetails(const Space &room,bool upward,bool cutaway) {
     int turn=roomTurn(room);
     double w=turn%2 ? room.bounds.h : room.bounds.w;
     double d=turn%2 ? room.bounds.w : room.bounds.h;
-    if (!enclosed(room.kind)) return;
+    if (!enclosed(room)) return;
     if (room.kind==Stairs && upward) {
         Color paint=wallPaint(room);
         if (stairRun(w,d).folded) {

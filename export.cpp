@@ -166,7 +166,7 @@ static void schedule(int page) {
             circle(262,y,6,types[s.kind].ink);
             label(spaceName(s),275,y,17,ink,true,0,239);
             tableSize(s.bounds,790,y-11);
-            if (enclosed(s.kind) || deck(s.kind)) tableSize(clearInside(s),1250,y-11);
+            if (enclosed(s) || deck(s.kind)) tableSize(clearInside(s),1250,y-11);
             else label("Open space",1431,y,16,muted,false,1);
             line(46,y+31,1454,y+31,edge);
             if (++row==12) {cairo_show_page(pen);row=0;}

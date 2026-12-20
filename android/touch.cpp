@@ -98,6 +98,7 @@ static void spaceTile(Rect r, Kind kind, Action action, int value, const char *n
     cairo_save(pen);clip(rect,2);
     drawContents(kind,rect,scale,0);
     cairo_restore(pen);
+    if (kind==Custom) {dash(3,3);border(inset(rect,1),pine,1.2);dash();}
     label(name,midX(r),bottom(r)-11,12.5,selected ? pine : ink,true,.5,r.w-6);
     target(r,action,value);
 }
@@ -158,7 +159,7 @@ static void landTools(Rect r) {
 }
 
 static void marginTools(Rect r) {
-    toolName(r,estimatedSetbacks(design().plot) ? "Estimated gaps" : "Open space");
+    toolName(r,estimatedSetbacks(design().plot) ? "Estimated gaps" : "Setbacks");
     tile({right(r)-103,r.y-5,103,36},ChooseGap,0,"Clear gaps");
     const char *names[]={"Front","Back","Left","Right"};
     double height=fmin(47,(r.h-39)/4);
@@ -228,8 +229,8 @@ static void roomChoices(Rect r, Page page) {
     toolName(r,title,true);
     if (page==SplitPage) tile({right(r)-151,r.y,105,33},ChangeDivision,0,"Turn split",false,RotateIcon);
     else if (app.anchored) tile({right(r)-155,r.y,112,34},TouchPage,AddPage,"Find space");
-    const Kind ground[]={Garden,Parking,Hall,Stairs,Bedroom,Kitchen,Bath,Dining,Office,Gym,Balcony,Utility,Passage,Terrace,Custom};
-    const Kind upstairs[]={Bedroom,Hall,Kitchen,Bath,Stairs,Dining,Office,Gym,Balcony,Utility,Passage,Terrace,Custom,Garden,Parking};
+    const Kind ground[]={Custom,Stairs,Parking,Garden,Hall,Kitchen,Dining,Bedroom,Bath,Office,Balcony,Terrace,Passage,Utility,Gym};
+    const Kind upstairs[]={Custom,Stairs,Hall,Bedroom,Kitchen,Dining,Bath,Office,Gym,Balcony,Utility,Passage,Terrace,Garden,Parking};
     const auto &order=upper ? upstairs : ground;
     double y=r.y+39;
     int n=0;
@@ -239,7 +240,7 @@ static void roomChoices(Rect r, Page page) {
         if (trial && upper && page==AddPage && (k==Parking || k==Garden)) continue;
         int columns=5;
         Rect b=cell({r.x,y+(n/columns)*step,r.w,step-5},n%columns,columns);
-        spaceTile(b,k,ChooseTouchRoom,k,types[k].name);
+        spaceTile(b,k,ChooseTouchRoom,k,k==Custom ? "Open area" : types[k].name);
         ++n;
     }
 }
@@ -266,7 +267,8 @@ static void roomsTools(Rect r) {
     tile(cell({r.x,y,r.w,42},0,2),ToggleFurniture,0,"Furniture",app.furniture,EyeIcon);
     tile(cell({r.x,y,r.w,42},1,2),ToggleGrid,0,"Grid",app.grid,GridIcon);
     y+=50;
-    tile({r.x,y,r.w,43},CheckPlan,0,"Check plan",false,CheckIcon);
+    tile(cell({r.x,y,r.w,43},0,2),NewFloor,0,"Add floor",false,AddIcon);
+    tile(cell({r.x,y,r.w,43},1,2),CheckPlan,0,"Check plan",false,CheckIcon);
 }
 
 static void roomTools(Rect r) {
@@ -284,11 +286,11 @@ static void roomTools(Rect r) {
             return;
         }
     }
-    bool inside=(enclosed(s.kind) || deck(s.kind)) && s.kind!=Stairs && !app.wall.first;
+    bool inside=(enclosed(s) || deck(s.kind)) && s.kind!=Stairs && !app.wall.first;
     double amountWidth=fmin(91,r.w*.286);
     double basisWidth=inside ? fmin(83,r.w*.263) : 0;
     if (s.kind==Stairs && !app.wall.first) {
-        tile({r.x,y-6,r.w-57-amountWidth,41},FurnishRoom,0,"Windows",false,GridIcon);
+        tile({r.x,y-6,r.w-57-amountWidth,41},FurnishRoom,0,"Stairs in 3D",false,StairIcon);
     } else label(spaceName(s),r.x,y+16,16,ink,true,0,r.w-55-amountWidth-basisWidth);
     button({right(r)-40,y-5,40,40},TouchBack,0,CloseIcon,nullptr);
     if (inside) sizeBasisButton({right(r)-48-amountWidth-basisWidth,y-3,basisWidth,38});
@@ -317,14 +319,17 @@ static void roomTools(Rect r) {
     }
     if (s.kind==Stairs) {
         const char *places[]={"Back left","Back","Back right","Left","Centre","Right","Front left","Front","Front right"};
-        StairRun run=stairRun(s);
-        stairNotes(text,sizeof(text),run,plan.metric);
-        label(text,r.x,y+9,13,run.tread<mm(250) ? warning : muted,true,0,r.w);
-        y+=26;
+        tile(cell({r.x,y,r.w,42},0,2),ToggleWalls,0,s.wallFree ? "Add walls" : "Remove walls",s.wallFree);
+        if (s.floor==plan.floors-1)
+            tile(cell({r.x,y,r.w,42},1,2),NewFloor,0,"Add floor above",false,AddIcon,true);
+        else if (!trial && linkedFlight(plan,s,1)<0)
+            tile(cell({r.x,y,r.w,42},1,2),AddStairs,s.floor+1,"Connect above",false,StairIcon,true);
+        else tile(cell({r.x,y,r.w,42},1,2),trial ? PreviewFloor : ChangeFloor,s.floor+1,"Floor above",false,FloorIcon,true);
+        y+=48;
         for (int i=0;i<9;++i) {
             Rect target=stairPosition(plan.plot,s.bounds,i);
             bool current=hypot(target.x-s.bounds.x,target.y-s.bounds.y)<epsilon;
-            tile(cell({r.x,y+i/3*49.,r.w,44},i%3,3),PositionStairs,i,places[i],current,NoIcon,i==4&&!current);
+            tile(cell({r.x,y+i/3*46.,r.w,41},i%3,3),PositionStairs,i,places[i],current,NoIcon,i==4&&!current);
         }
         return;
     }
@@ -339,9 +344,13 @@ static void roomTools(Rect r) {
     tile(cell({r.x,y,r.w,41},1,3),ChangeSize,1,"Bigger",false,AddIcon);
     tile(cell({r.x,y,r.w,41},2,3),Rotate,0,"Turn",false,RotateIcon);
     y+=48;
-    tile(cell({r.x,y,r.w,41},0,3),TouchPage,ChangePage,"Change");
-    tile(cell({r.x,y,r.w,41},1,3),TouchPage,SplitPage,"Split");
-    tile(cell({r.x,y,r.w,41},2,3),Swap,0,"Swap",trial ? app.ideaSwap : app.swapSource!=0);
+    bool walls=enclosed(s.kind);
+    int columns=walls ? 4 : 3;
+    Rect changes={r.x,y,r.w,41};
+    tile(cell(changes,0,columns),TouchPage,ChangePage,"Change");
+    tile(cell(changes,1,columns),TouchPage,SplitPage,"Split");
+    tile(cell(changes,2,columns),Swap,0,"Swap",trial ? app.ideaSwap : app.swapSource!=0);
+    if (walls) tile(cell(changes,3,columns),ToggleWalls,0,s.wallFree ? "Add walls" : "No walls",s.wallFree);
     y+=48;
     tile({r.x,y,r.w*.5-3,41},FurnishRoom,0,furnishingTitle(s.kind),false,CubeIcon,true);
     tile({midX(r)+2,y,r.w*.25-5,41},trial ? EnterWalk : StartLink,0,trial ? "Walk" : "Link",app.linkSource!=0,trial ? EyeIcon : LinkIcon);
@@ -363,10 +372,21 @@ static void modelTools(Rect r) {
         label("Tap a wall, window or door to edit.",r.x,y+39,13,muted,false,0,r.w);
         y+=54;
         tile(cell({r.x,y,r.w,44},0,2),TouchPage,FloorsPage,"Floors",false,FloorIcon);
-        tile(cell({r.x,y,r.w,44},1,2),Fit,0,"Reset",false,FitIcon);
+        tile(cell({r.x,y,r.w,44},1,2),NewFloor,0,"Add floor",false,AddIcon);
     }
     y+=55;
-    tile({r.x,y,r.w,46},EnterWalk,0,"Walk through the house",false,EyeIcon,true);
+    int stairs=0;
+    if (app.modelView==FloorCutaway) {
+        const Plan &plan=design();
+        for (int i=0;i<plan.spaces.count;++i) {
+            const Space &s=plan.spaces[i];
+            if (s.floor==level() && s.kind==Stairs) {stairs=s.id;break;}
+        }
+    }
+    Rect actions={r.x,y,r.w,46};
+    if (stairs) tile(cell(actions,0,2),ChooseInterior,stairs,"Edit stairs",false,StairIcon);
+    else tile(cell(actions,0,2),Fit,0,"Reset view",false,FitIcon);
+    tile(cell(actions,1,2),EnterWalk,0,"Walk",false,EyeIcon,true);
 }
 
 static void floorsTools(Rect r) {

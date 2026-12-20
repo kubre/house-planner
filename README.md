@@ -1,6 +1,6 @@
 # House Planner
 
-House Planner 1.3 lets you start with the land area alone. The Android app, the offline web page and the desktop app use the same C++ geometry, room editor, 3D renderer and editable plan files.
+House Planner 1.4 lets you start with the land area alone. The Android app, the offline web page and the desktop app use the same C++ geometry, room editor, 3D renderer and editable plan files.
 
 ## Start here
 
@@ -10,6 +10,16 @@ Open `HousePlanner.html` in a browser with WebAssembly, or install `HousePlanner
 2. Open **Details → Site**. Select a side to change the gap. **Roads** opens the controls for road width, adjoining land and buildings. **Direct sunlight** uses the north direction, latitude, date and solar time. Solar time can differ from local clock time.
 3. Select **Room sizes** and go to **First**. Compare **Plan** and **Inside**. Select a room name to edit it. Select the eye in its row to start a walk in that room. Try the kitchen. Use **Person** to see the figure, or **Eyes** for the view at eye level. Select **Exit** to see that floor in 3D.
 4. Use **Details → Guide** for shortcuts to the stairs, land, sunlight, house ideas and furnishings. Select **Save copy** before you try another layout. Export an editable file for a separate backup.
+
+## Chota House with open parking
+
+Choose **My plans → Examples → Chota House - Open parking** or **Files → Examples** on a phone. You can also open the [editable house](examples/chota_house.house). It keeps the square 1,074 ft² site, front road, trees, nearby buildings and four setbacks of the starting sketch. Each floor uses about 570 ft². This example and Plot 35 have different boundaries.
+
+- **Ground** has a car space, bike space, open court and separate footpath to the stair. The dashed lines mark uses. There are no enclosed rooms here.
+- **First** has a living room with a wide front window, an L-shaped kitchen, dining for four and a guest toilet. Wide openings connect cooking, dining and seating.
+- **Second** has two bedrooms, a reading nook, a shower room, laundry and a planted balcony. The bedrooms have separate doors off the reading nook.
+
+Select **3D → Exterior → Street view** on desktop. Use **Walk in** to start from the road. Select **Up** twice, once at each floor. For a direct view of a room, select **Details → Room sizes** and the eye beside its name. The columns in the exterior view are illustrative. An engineer must design the structure above the parking area.
 
 ## Plot 35 in Balapur, Aurangabad
 
@@ -27,7 +37,7 @@ The plot is 30 ft square, with roads at the front and left. The ground floor has
 
 1. Open **Land**. Choose **ft²** or **m²**, then select the area to change it. Try **900 ft²**. The starting shape is a suggestion. Change units at any time.
 2. Choose **Square**, **Wide**, **Deep**, **Taper** or **L-shape**. Drag the arrows on the outline. Width and depth change together to keep the area fixed. For an L-shape, use **Move corner** or **Corner** to turn the cut.
-3. Select **Open space** on desktop or **Setbacks** on Android. Drag a boundary or use the buttons for each side. You can leave the values at zero while you explore.
+3. Select **Setbacks**. Drag a boundary or use the buttons for each side. You can leave the values at zero while you explore.
 4. Select **Roads**. Toggle a road on any combination of sides. Drag a road across the plot to move it. To change the surroundings, select a side on the drawing and choose **Open**, **Road**, **Trees** or **House**. Choose the main road for the entrance. On a fitted layout, use **Refit to road** if the entrance needs to move.
 5. In **Land**, select **Garden + car**. Try one or two bedrooms, then choose the floor above the garden. **House ideas** lets you change the layout before you commit to it. Try a different plan, change the shape or move a room. Use **Undo** for a single edit, cancel the trial to return to your plan, or choose **Use plan** to keep it.
 
@@ -35,6 +45,8 @@ The front setback stays on the lower edge of the plan when you move a road. The 
 
 ## Draw and check a floor
 
+- Choose **Rooms → Open area**. On a phone, select **Add a space** first. Choose **Rename** or **Name** to mark its use. Select **Remove walls** or **No walls** to open a room. **Add walls** restores the walls. A room next to an open area keeps its own walls.
+- Stairs appear in 3D as soon as you place them. Select **Edit stairs** in 3D or select the stair in the plan. Select **Add floor above** to continue the stairs. You can walk up when the floors connect.
 - Select a spot on the plot, then a room. Select an existing room to change its use, resize it, split it or swap it. Drag a shared wall to move both room edges.
 - Select a shared wall to add a doorway or join rooms. Select the opening to change the width, style or position. Use **Link** to connect rooms. They need enough shared wall for an opening.
 - **To put stairs in the middle**, select the stairs, then **Centre** in the grid of nine positions. You can also drag them. Linked stairs move together. Desktop also has **Move stairs** in the floor controls.
@@ -82,7 +94,7 @@ The app saves changes locally. Use **My plans** on desktop or **Files** on Andro
 - **Desktop** — Use **Export** for an editable `.house` file, a PDF, a floor image or a 3D image. Drop a `.house` file on the window or choose **My plans → Open a plan file**. On macOS the local folder is `~/Library/Application Support/House Planner/`.
 - **Android** — Use **Files → Save file** to export a `.house` file. **Image** saves the plan or 3D view. **PDF** includes all floors. Use the system file manager to open a `.house` file with House Planner or share it to the app. The imported copy appears in **Files**. Select it to open it. The app keeps the current design until you make that choice.
 - **Web** — Drop a `.house` file onto the drawing or use **My plans → Open a plan file**. On narrow screens, use **Files → Open file**. Download a copy with **Export → Editable plan** or **Files → Save file**. Browser saves stay on this device. Moving the HTML file or clearing browser data can separate you from those saves. Private windows discard local data when they close.
-- **Storage** — Exports go to Downloads on desktop and Android 10 or later. Android 8 and 9 use the app's external files folder. Keep a separate copy before removing the app. This release writes format 24 and reads versions 1 through 24. Use a current build on both devices.
+- **Storage** — Exports go to Downloads on desktop and Android 10 or later. Android 8 and 9 use the app's external files folder. Keep a separate copy before removing the app. This release writes format 25 and reads versions 1 through 25. Earlier files retain their walls. Use a current build on both devices.
 
 ## Build on Linux
 

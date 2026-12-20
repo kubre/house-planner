@@ -176,7 +176,7 @@ void roomWalls(const Plan &plan,const Space &room,const Opening *entry,RoomWall 
         if (!wall.adjoining) wall.exposed.append()={0,side%2 ? r.h : r.w};
     }
     if (entry) addDoor(walls[entry->side],localPoint(r,entry->center,entry->side).x,entry->width,entry->type);
-    bool railing=deck(room.kind);
+    bool railing=guarded(room);
     for (int j=0;j<plan.spaces.count;++j) {
         const Space &other=plan.spaces[j];
         if (room.floor!=other.floor || room.id==other.id) continue;
@@ -184,7 +184,7 @@ void roomWalls(const Plan &plan,const Space &room,const Opening *entry,RoomWall 
         int side=sharedWallSide(r,other.bounds,span);
         if (side<0) continue;
         RoomWall &wall=walls[side];
-        if (railing || enclosed(other.kind)) {
+        if (railing || enclosed(other)) {
             excludeSpan(wall.exposed,span.start,span.end);
             double middle=(side%2 ? r.h : r.w)*.5;
             if (wall.adjacentRoom<0 || (span.start<=middle && span.end>middle)) wall.adjacentRoom=j;
@@ -195,7 +195,7 @@ void roomWalls(const Plan &plan,const Space &room,const Opening *entry,RoomWall 
         Opening door=opening(room,other,plan.links[link].door);
         addDoor(wall,localPoint(r,door.center,side).x,door.width,door.type,other.id);
     }
-    if (railing) return;
+    if (!enclosed(room)) return;
     Fittings furniture=roomFittings(room);
     for (int side=0;side<4;++side) placeWindow(walls[side],room,side,furniture,false);
     if (room.kind==Bath && insideDoors) placeShower(room,walls,furniture);

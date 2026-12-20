@@ -82,7 +82,7 @@ const char *levelName(int level) {
 
 const char *lengthUnit() { return app.plan.metric ? "m" : "ft"; }
 const char *areaUnit() { return app.plan.metric ? "m²" : "ft²"; }
-const char *spaceName(const Space &s) { return s.name[0] ? s.name : types[s.kind].name; }
+const char *spaceName(const Space &s) { return s.name[0] ? s.name : s.kind==Custom && s.wallFree ? "Open area" : types[s.kind].name; }
 
 Point screen(Point p) { return {app.view.origin.x+p.x*app.view.scale,app.view.origin.y+p.y*app.view.scale}; }
 Point world(Point p, View view) { return {(p.x-view.origin.x)/view.scale,(p.y-view.origin.y)/view.scale}; }
@@ -829,7 +829,7 @@ void previewFloorEdit() {
         app.sampleFits=index>=0 && scaleRoom(proposedHome,app.plan,index,t.value,app.sharedWalls);
     } else if (app.replacing && index>=0) {
         Space &s=proposedHome.spaces[index];
-        s.kind=(Kind)t.value;s.name[0]=0;s.decor={};
+        s.kind=(Kind)t.value;s.name[0]=0;s.decor={};s.wallFree=s.kind==Custom;
         app.sampleSpace=s.id;
         app.sampleFits=true;
     } else {
@@ -1379,6 +1379,7 @@ static int tryRoomType(Plan &plan, Kind kind) {
     Space &room=plan.spaces[index];
     if (room.kind!=kind) {
         room.kind=kind;
+        room.wallFree=kind==Custom;
         room.decor={};
         room.name[0]=0;
         room.turns=furnitureTurns(kind,room.bounds,0);
@@ -2007,7 +2008,6 @@ static void selectDoorway(int room,int other) {
     if (app.room.id!=room) return;
     bool selected=app.wall.first==room && app.wall.second==other;
     finishOpening();
-    app.room.stairPreview=false;
     app.room.category=ArrangementTab;
     app.room.catalogue=app.room.sizing=app.room.stylePictures=false;
     app.room.item=0;
@@ -2037,7 +2037,7 @@ static bool selectWall(Point mouse) {
     int index=findSpace(plan,id);
     if (index<0) return false;
     const Space &room=plan.spaces[index];
-    if (!enclosed(room.kind)) return false;
+    if (!enclosed(room)) return false;
     Rect r=room.bounds;
     int side=-1;
     double position=0;
@@ -2057,7 +2057,7 @@ static bool selectWall(Point mouse) {
     int adjacent=0;
     for (int i=0;i<plan.spaces.count;++i) {
         const Space &next=plan.spaces[i];
-        if (i==index || next.floor!=room.floor || !enclosed(next.kind)) continue;
+        if (i==index || next.floor!=room.floor || !enclosed(next)) continue;
         Span span;
         if (sharedWallSide(r,next.bounds,span)==side && position>=span.start && position<=span.end) {
             adjacent=next.id;
@@ -2079,7 +2079,7 @@ static void setEntrance(Plan &plan,Entrance next) {
 
 static void editEntrance(Plan &plan,const Space &room,Action action,int value) {
     RoomEditor &view=app.room;
-    if (room.floor || !enclosed(room.kind)) return;
+    if (room.floor || !enclosed(room)) return;
     Opening current={};
     int owner=frontEntry(plan,current);
     if (action==EditEntrance) {
@@ -2210,7 +2210,7 @@ static bool setOpeningSize(Field field,double feet) {
 
 static void editWindow(Space &room,Action action,int value) {
     RoomEditor &view=app.room;
-    if (!enclosed(room.kind)) return;
+    if (!enclosed(room)) return;
     if (action==EditWindows && view.windowSide>=0) {finishOpening();return;}
     if (action==ShowOpeningSize) {view.sizing=!view.sizing;return;}
     RoomWall walls[4];
@@ -2305,9 +2305,6 @@ static void roomAction(Action action,int value) {
     int &level=trial ? app.ideaLevel : app.level;
     RoomEditor &view=app.room;
     app.dirty=true;
-    if (action==NextRoom || action==ChooseInterior || action==EditWindows || action==EditEntrance ||
-        action==WindowSide || action==RoomInside || action==RoomPlan || action==EnterWalk)
-        view.stairPreview=false;
     if (action==EditEntrance || action==WindowSide || action==Undo || action==Redo) view.wallRoom=0;
     app.messageUntil=0;
     app.floorSample=app.homeSample={};
@@ -2322,7 +2319,7 @@ static void roomAction(Action action,int value) {
         const Space &a=plan.spaces[first],&b=plan.spaces[second];
         Span span;
         int side=sharedWallSide(a.bounds,b.bounds,span);
-        bool inside=enclosed(a.kind) && enclosed(b.kind);
+        bool inside=enclosed(a) && enclosed(b);
         Plan before=plan;
         if (!editWall(plan,ToggleDoor,view.id,other)) return;
         if (trial) saveTrialEdit(before);
@@ -2442,7 +2439,7 @@ static void roomAction(Action action,int value) {
         view.id=selected=next.id;
         level=next.floor;
         finishOpening();
-        if (view.category==StyleTab && enclosed(next.kind)) {
+        if (view.category==StyleTab && enclosed(next)) {
             view.initialStyle=roomStyle(next.decor);
             view.stylePictures=false;
         } else view.category=ArrangementTab;
@@ -2463,14 +2460,6 @@ static void roomAction(Action action,int value) {
         view.stylePictures=false;
         if (view.category==DecorTab) view.category=ArrangementTab;
         editWindow(s,action,value);
-        return;
-    }
-    if (action==PreviewStairs) {
-        if (s.kind!=Stairs || linkedFlight(plan,s,1)>=0 || linkedFlight(plan,s,-1)>=0) return;
-        view.stairPreview=!view.stairPreview;
-        view.flat=view.inside=view.outside=false;
-        app.modelView=FloorCutaway;
-        if (view.stairPreview) roomCamera(s);
         return;
     }
     if (s.kind==Stairs && action==Rotate) return;
@@ -2516,7 +2505,7 @@ static void roomAction(Action action,int value) {
     if (action==RoomCategory) {
         if (view.windowSide>=0) finishOpening();
         if (value==DecorTab) {
-            if (!enclosed(s.kind)) return;
+            if (!enclosed(s)) return;
             view.item=0;
             RoomWall walls[4];
             Opening entry={};
@@ -2532,7 +2521,7 @@ static void roomAction(Action action,int value) {
             faceDecor(s);
         }
         if (value==StyleTab) {
-            if (!enclosed(s.kind)) return;
+            if (!enclosed(s)) return;
             view.initialStyle=roomStyle(s.decor);
             view.stylePictures=false;
         }
@@ -2560,7 +2549,7 @@ static void roomAction(Action action,int value) {
         return;
     }
     if (action==ChooseRoomStyle || action==RestoreRoomStyle) {
-        if (!enclosed(s.kind) || value<0 || value>=paletteCount) return;
+        if (!enclosed(s) || value<0 || value>=paletteCount) return;
         Decor decor=s.decor;
         applyStyle(decor,s.kind,action==RestoreRoomStyle ? view.initialStyle : styleChoice(s.kind,(Palette)value));
         setDecor(s,decor);
@@ -2861,6 +2850,29 @@ void execute(Action action, int value) {
         return;
     }
     if (app.walk.active) {walkCommand(action,value);return;}
+    if (action==ToggleWalls) {
+        if (app.field && !finishField()) return;
+        bool trial=app.menu==HouseIdeas;
+        Plan &plan=trial ? proposedHome : app.plan;
+        int index=findSpace(plan,app.room.id ? app.room.id : trial ? app.ideaSelected : app.selected);
+        if (index<0 || !enclosed(plan.spaces[index].kind)) return;
+        Plan before=plan;
+        Space &s=plan.spaces[index];
+        s.wallFree=!s.wallFree;
+        if (s.wallFree && plan.entrance.room==s.id) plan.entrance={};
+        app.wall={};
+        app.floorSample=app.homeSample={};
+        if (app.room.id) {
+            finishOpening();
+            app.room.category=ArrangementTab;
+            app.room.inside=false;
+        }
+        if (trial) saveTrialEdit(before);
+        else {plan.mode=Manual;commit(before);}
+        notify(!s.wallFree ? "Walls restored." : s.floor ? "Open area. Exposed edges have a guard rail." :
+               "Walls removed. The area keeps its size and name.");
+        return;
+    }
     if (app.room.id && (action==NewFloor || action==CheckPlan)) {
         int index=findSpace(walkPlan(),app.room.id);
         if (index<0 || walkPlan().spaces[index].kind!=Stairs || app.room.resume) return;
@@ -3157,6 +3169,7 @@ void execute(Action action, int value) {
                 Space &s=plan.spaces[index];
                 if (s.kind!=value) {
                     s.kind=(Kind)value;
+                    s.wallFree=s.kind==Custom;
                     s.name[0]=0;
                     s.decor={};
                     s.turns=furnitureTurns(s.kind,s.bounds,0);
@@ -3216,10 +3229,11 @@ void execute(Action action, int value) {
             if (value<0 || value>=plan.floors) return;
             app.anchored=app.replacing=app.drawing=false; app.level=value; app.selected=0; app.scroll=0; app.placing=kindCount; return;
         case AddStairs:
-            if (!alignStairs(plan,app.level-1)) {
+            if (!alignStairs(plan,value ? value-1 : app.level-1)) {
                 notify("Leave a clear area in the same place on both floors for the stairs.",true);return;
             }
             app.anchored=false;app.placing=kindCount;app.linkSource=app.selected=0;app.scroll=0;
+            if (value) app.level=value;
             notify("Stairs now connect these two floors.");
             break;
         case FollowLink: {
@@ -3461,6 +3475,7 @@ Wall sharedWall(Point mouse) {
         int i=k ? top : left,j=k ? base : rightSide;
         if (i<0 || j<0 || i==j) continue;
         const Space &a=plan.spaces[i],&b=plan.spaces[j];
+        if (!enclosed(a) && !enclosed(b) && (a.wallFree || b.wallFree)) continue;
         Rect first=a.bounds,second=b.bounds;
         if (fabs(k ? bottom(first)-second.y : right(first)-second.x)>epsilon) continue;
         Point start={fmax(first.x,second.x),fmax(first.y,second.y)};

@@ -80,13 +80,25 @@ void prepareWalk(const Plan &plan) {
     for (int i=0;i<plan.spaces.count;++i) {
         const Space &room=plan.spaces[i];
         if (room.floor!=view.level) continue;
-        if (enclosed(room.kind) || deck(room.kind)) wallObstacles(room);
-        if (room.kind==Stairs) {
-            if (linkedFlight(plan,room,1)>=0 || linkedFlight(plan,room,-1)>=0) {
-                StairRun run=stairRun(room);
-                double end=run.folded ? 0 : run.farY;
-                view.obstacles.append()=turnBounds(room.bounds,{0,end,run.width,run.nearY-end},roomTurn(room));
+        if (room.wallFree && room.floor) {
+            RoomWall sides[4];
+            roomWalls(plan,room,nullptr,sides,false);
+            for (int side=0;side<4;++side) {
+                const RoomWall &wall=sides[side];
+                if (wall.adjoining) {
+                    double length=side%2 ? room.bounds.h : room.bounds.w;
+                    view.obstacles.append()=turnBounds(room.bounds,{0,0,length,insideWall},side);
+                }
+                for (int j=0;j<wall.exposed.count;++j) {
+                    Span span=wall.exposed[j];
+                    view.obstacles.append()=turnBounds(room.bounds,{span.start,0,span.end-span.start,insideWall},side);
+                }
             }
+        } else if (enclosed(room) || deck(room.kind)) wallObstacles(room);
+        if (room.kind==Stairs) {
+            StairRun run=stairRun(room);
+            double end=run.folded ? 0 : run.farY;
+            view.obstacles.append()=turnBounds(room.bounds,{0,end,run.width,run.nearY-end},roomTurn(room));
             continue;
         }
         if (!(app.furniture || app.room.id)) continue;

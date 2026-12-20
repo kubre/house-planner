@@ -239,6 +239,7 @@ int addSpace(Plan &plan, int floor, Kind kind, Rect bounds) {
     if (plan.spaces.count == spaceLimit || floor < 0 || floor >= plan.floors || !fits(plan,floor,bounds)) return 0;
     Space &s = plan.spaces.append();
     s = {plan.nextId++, floor, kind, bounds, 0, {}};
+    s.wallFree=kind==Custom;
     return s.id;
 }
 
@@ -616,7 +617,7 @@ int addRoofTerrace(Plan &plan) {
     int first=next.spaces.count;
     for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
-        if (s.floor!=floor-1 || !enclosed(s.kind) || s.kind==Stairs) continue;
+        if (s.floor!=floor-1 || !enclosed(s) || s.kind==Stairs) continue;
         if (!addSpace(next,floor,Terrace,s.bounds)) return 0;
     }
     if (first==next.spaces.count) return 0;
@@ -690,7 +691,7 @@ bool alignStairs(Plan &plan, int lower) {
     bool outdoorEntry=lower==0;
     for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
-        if (!s.floor && s.kind!=Parking && s.kind!=Garden) outdoorEntry=false;
+        if (!s.floor && enclosed(s)) outdoorEntry=false;
         if (s.kind!=Stairs || (s.floor!=lower && s.floor!=lower+1)) continue;
         existing=true;
         int other=0;

@@ -790,7 +790,7 @@ static void sizes(Rect area,const Plan &plan,double step) {
         if (distance<epsilon) {
             for (int i=0;i<plan.spaces.count;++i) {
                 const Space &s=plan.spaces[i];
-                if (enclosed(s.kind) && adjoiningWall(p,s,side)) ++count;
+                if (enclosed(s) && adjoiningWall(p,s,side)) ++count;
             }
         }
         if (count) snprintf(text,sizeof(text),"%d shared %s   ·   No windows",count,count==1 ? "wall" : "walls");

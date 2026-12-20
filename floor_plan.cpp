@@ -128,6 +128,7 @@ static void setbackLabels(Rect bounds, const Plot &p) {
 }
 
 static void connection(const Space &a,const Space &b,DoorChoice choice) {
+    if (!enclosed(a) && !enclosed(b)) return;
     Opening door=opening(a,b,choice);
     if (door.width>0) {
         Point c=screen(door.center);
@@ -429,13 +430,15 @@ void drawFloorContents(const Plan &plan, int level, bool preview) {
                 }
             }
         }
-        if (app.furniture) drawContents(s.kind,r,scale,s.turns,s.decor);
+        if (app.furniture || s.kind==Stairs) drawContents(s.kind,r,scale,s.turns,s.decor);
     }
     for (int i=0;i<visible.count;++i) {
         const Space &s=plan.spaces[visible[i]];
         Rect r=screenRect(s.bounds);
-        bool open=!enclosed(s.kind);
+        bool open=!enclosed(s);
+        if (s.wallFree) dash(5,4);
         border(r,open ? 0x6c8173 : 0x394a46,open ? 1.6 : limit(scale*.37,2.8,7));
+        if (s.wallFree) dash();
     }
     if (!app.ruler.active && !app.exporting && (!preview || (app.menu==HouseIdeas && !app.homeSample.action))) {
         int id=preview ? app.ideaSelected : app.selected;
@@ -451,7 +454,7 @@ void drawFloorContents(const Plan &plan, int level, bool preview) {
                    !app.menu && app.step==Rooms);
     for (int i=0;i<visible.count;++i) {
         const Space &s=plan.spaces[visible[i]];
-        if (!enclosed(s.kind)) continue;
+        if (!enclosed(s)) continue;
         RoomWall walls[4];
         bool shower=app.furniture && s.kind==Bath && scale>=3;
         roomWalls(plan,s,s.id==entrance ? &entry : nullptr,walls,shower);
