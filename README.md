@@ -1,6 +1,21 @@
 # House Planner
 
-House Planner is a native C++ home design tool. You can start with the land area alone. The desktop and Android apps use the same geometry, room editor, 3D renderer and editable plan files.
+House Planner 1.3 lets you start with the land area alone. The Android app, the offline web page and the desktop app use the same C++ geometry, room editor, 3D renderer and editable plan files.
+
+## Start here
+
+Open `HousePlanner.html` in a browser with WebAssembly, or install `HousePlanner.apk` on an Android 8 or later ARM64 or x86-64 device. The web page includes the program, fonts and examples. You can disconnect from the network after you download it.
+
+1. On a phone, open **Files → Examples**. On a large screen, use **My plans → Examples**. Select **Plot 35 - Two bedrooms**. Choose **Compare** first to see the two plans at the same scale. Change floors with the arrows.
+2. Open **Details → Site**. Select a side to change the gap. **Roads** opens the controls for road width, adjoining land and buildings. **Direct sunlight** uses the north direction, latitude, date and solar time. Solar time can differ from local clock time.
+3. Select **Room sizes** and go to **First**. Compare **Plan** and **Inside**. Select a room name to edit it. Select the eye in its row to start a walk in that room. Try the kitchen. Use **Person** to see the figure, or **Eyes** for the view at eye level. Select **Exit** to see that floor in 3D.
+4. Use **Details → Guide** for shortcuts to the stairs, land, sunlight, house ideas and furnishings. Select **Save copy** before you try another layout. Export an editable file for a separate backup.
+
+## Plot 35 in Balapur, Aurangabad
+
+[The empty site](examples/plot_35.house) and [the furnished concept](examples/plot_35_home.house) use the area of 99.632 m² in layout AMRDA/LF/2026/APL/00799, Gut 110/P, dated 11 June 2026. Width is 9 m. The app divides area by width to preserve the area and displays depth as 11.07 m. The road to the south widens from 6 m to 9 m. The curve is approximate.
+
+The black dashed line appears to leave 2.25 m at the front, 1.50 m at the back and right and 0 m next to Plot 34 on the left. This gives about 54.90 m² inside the outline. The left wall has no openings. The drawing does not confirm what the dashed line means or give permission to build to that boundary. Confirm the sanctioned setbacks and rules for this plot with the local authority. The app checks the limits you enter. It does not grant approval.
 
 ## Explore the furnished example
 
@@ -48,7 +63,7 @@ In **3D**, drag to rotate and scroll or pinch to zoom. **Exterior** changes the 
 
 On Android, use the left thumb control to move. Drag with the other thumb to look around. Pinch to zoom in Person view. Use Android Back to go up one step.
 
-On desktop, use **W A S D** or the arrow keys, drag to look, **V** to switch view, **M** for the map, **I** to edit, **E** or **Q** for stairs, **R** to reset the view and **Esc** to leave. The camera button or **P** saves the current 3D room, Inside or Walk view as a PNG without controls.
+On desktop or web, use **W A S D** or the arrow keys, drag to look, **V** to switch view, **M** for the map, **I** to edit, **Enter** to cross a nearby doorway, **E** or **Q** for stairs, **R** to reset the view and **Esc** to leave. The camera button or **P** saves the current 3D room, Inside or Walk view as a PNG without controls.
 
 ## Work to scale
 
@@ -66,7 +81,8 @@ The app saves changes locally. Use **My plans** on desktop or **Files** on Andro
 
 - **Desktop** — Use **Export** for an editable `.house` file, a PDF, a floor image or a 3D image. Drop a `.house` file on the window or choose **My plans → Open a plan file**. On macOS the local folder is `~/Library/Application Support/House Planner/`.
 - **Android** — Use **Files → Save file** to export a `.house` file. **Image** saves the plan or 3D view. **PDF** includes all floors. Use the system file manager to open a `.house` file with House Planner or share it to the app. The imported copy appears in **Files**. Select it to open it. The app keeps the current design until you make that choice.
-- **Storage** — Exports go to Downloads on desktop and Android 10 or later. Android 8 and 9 use the app's external files folder. Keep a separate copy before removing the app. File format 17 reads versions 1 through 17. Use a current build on both devices.
+- **Web** — Drop a `.house` file onto the drawing or use **My plans → Open a plan file**. On narrow screens, use **Files → Open file**. Download a copy with **Export → Editable plan** or **Files → Save file**. Browser saves stay on this device. Moving the HTML file or clearing browser data can separate you from those saves. Private windows discard local data when they close.
+- **Storage** — Exports go to Downloads on desktop and Android 10 or later. Android 8 and 9 use the app's external files folder. Keep a separate copy before removing the app. This release writes format 24 and reads versions 1 through 24. Use a current build on both devices.
 
 ## Build on Linux
 
@@ -79,6 +95,17 @@ build/house-planner
 ```
 
 The ASUS workspace already has the headers in `build/mac`. In that workspace `make all` suffices.
+
+### Web
+
+Activate Emscripten 4.0.20. Install CMake, Meson, Ninja, pkg-config, Cairo development files, curl, tar and Liberation Sans. On ASUS use the existing SDK.
+
+```sh
+source build/web-tools/emsdk/emsdk_env.sh
+make -j6 web
+```
+
+The result is `build/web/index.html`. On other systems set `WEB_FONTS` to the directory with the regular and bold Liberation Sans fonts, and `WEB_FONT_LICENSE` to the font licence file. If the Mac headers are absent, pass `INCLUDES="$(pkg-config --cflags cairo)"` to make.
 
 ### Android
 
