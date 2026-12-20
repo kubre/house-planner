@@ -506,8 +506,73 @@ int connectingStair(const Plan &plan, int direction) {
     return best;
 }
 
+static int doorAhead(Point &destination) {
+    const WalkView &view=app.walk;
+    if (view.trip.climbing || view.approaching) return -1;
+    const Plan &plan=walkPlan();
+    Point direction={sin(view.yaw),-cos(view.yaw)};
+    double best=1e20;
+    int room=-1;
+    for (int i=0;i<view.doors.count;++i) {
+        const WalkDoor &link=view.doors[i];
+        if (link.first!=view.room && link.second!=view.room) continue;
+        if (link.lane.start>link.lane.end) continue;
+        const Opening &door=link.opening;
+        double forward=door.vertical ? direction.x : direction.y;
+        if (fabs(forward)<.38) continue;
+        double sign=forward>0 ? 1 : -1;
+        double x=door.center.x-view.position.x,y=door.center.y-view.position.y;
+        double distance=(door.vertical ? x : y)*sign;
+        if (distance<0 || distance>7.2) continue;
+        double lateral=x*direction.y-y*direction.x;
+        double along=x*direction.x+y*direction.y;
+        if (along<-.03 || fabs(lateral)>.61*along+.84) continue;
+        double score=along+fabs(lateral)*1.65;
+        if (score>=best) continue;
+        double center=limit(0,link.lane.start,link.lane.end);
+        auto point=[&](double step) {
+            return Point{door.center.x+(door.vertical ? step*sign : center),
+                         door.center.y+(door.vertical ? center : step*sign)};
+        };
+        Point start=point(-fmin(distance,1.05));
+        if (!clearStep(view.position,start)) continue;
+        int other=link.first==view.room ? link.second : link.first;
+        int index=other ? findSpace(plan,other) : -1;
+        constexpr double steps[]={2.4,1.44,.94};
+        for (double step:steps) {
+            Point goal=point(step);
+            if (index>=0 && !contains(plan.spaces[index].bounds,goal)) continue;
+            if (!onPlot(plan.plot,goal,false) || !clearStep(start,goal)) continue;
+            best=score;
+            destination=goal;
+            room=other;
+            break;
+        }
+    }
+    return room;
+}
+
+bool drawDoorAction(Rect bounds) {
+    Point destination;
+    int room=doorAhead(destination);
+    if (room<0) return false;
+    const Plan &plan=walkPlan();
+    int index=findSpace(plan,room);
+    char title[84];
+    if (index<0) snprintf(title,sizeof(title),"Go outside");
+    else snprintf(title,sizeof(title),"Enter %s",spaceName(plan.spaces[index]));
+    button(bounds,CrossDoor,0,ArrowIcon,title,false,true,false,"Walk through this door (Enter)");
+    return true;
+}
+
 void walkCommand(Action action, int value) {
     WalkView &view=app.walk;
+    if (action==CrossDoor) {
+        Point destination;
+        view.held=0;
+        if (doorAhead(destination)>=0) walkToPoint(destination);
+        return;
+    }
     if (action!=WalkCamera && action!=WalkMap) view.approaching=false;
     view.held=0;view.turning=false;
     if (action==ExitWalk) {
@@ -683,6 +748,7 @@ void drawWalk(double width, double height) {
         fill({midX(frame)-length*.5,frame.y+13,length,36},app.error ? warning : graphite,4,.95);
         label(app.message,midX(frame),frame.y+31,13,paper,true,.5,length-13);
     }
+    drawDoorAction({width*.5-89,height-101,178,39});
     fill({0,height-48,width,48},graphite);
     label(room>=0 ? spaceName(plan.spaces[room]) : "Outside",15,height-32,14,paper,true,0,144);
     label(plan.metric ? "1.73 m person" : "5′8″ person",15,height-14,12,0xc1ced7);

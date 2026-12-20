@@ -182,6 +182,7 @@ static void keyboard(SDL_KeyboardEvent event) {
         if (code==SDLK_M) execute(WalkMap);
         if (code==SDLK_V) execute(WalkCamera);
         if (code==SDLK_R) execute(WalkStart);
+        if (code==SDLK_RETURN || code==SDLK_KP_ENTER) execute(CrossDoor);
         if (code==SDLK_PAGEUP || code==SDLK_E) execute(TakeStairs,1);
         if (code==SDLK_PAGEDOWN || code==SDLK_Q) execute(TakeStairs,-1);
         return;

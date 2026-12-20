@@ -19,7 +19,7 @@ enum Action {
     ComparePlan, CompareFloor, ShowExterior, ShowStreet, ChooseFinish, ChooseRoof, ChooseCladding, ChooseRoofCover,
     SelectEdge, AdjustEdge, LeaveSpace, SetEdgeGap, ChooseRoomType, EditTrialLand,
     FloorOptions, SetFloorCount, PreviewExterior, MoreSpaces, PositionStairs, ToggleSizes, SelectStairs,
-    EnterWalk, ExitWalk, VisitFloor, WalkControl, WalkMap, TakeStairs, WalkStart,
+    EnterWalk, ExitWalk, VisitFloor, WalkControl, WalkMap, TakeStairs, WalkStart, CrossDoor,
     EditRoads, SelectBoundary, ToggleRoad, SetMainRoad, SetSurrounding, ShiftRoad, FaceStreet,
     TouchPage, TouchKey, TouchBack, ChooseTouchRoom, SizeBasis, TouchFloor, TouchView,
     FurnishRoom, LeaveRoom, RoomPlan, RoomModel, RoomCategory, ChooseConfiguration,
@@ -286,6 +286,7 @@ bool advanceWalk(double seconds, double forward, double across, double turn);
 void drawWalk(double width, double height);
 bool doorView(const Plan &plan,WalkView &view);
 void drawWalkMap(const Plan &plan, Rect frame);
+bool drawDoorAction(Rect bounds);
 int connectingStair(const Plan &plan, int direction);
 const Plan &houseExample(HomeOptions options);
 bool drawHouseExample(Rect frame);

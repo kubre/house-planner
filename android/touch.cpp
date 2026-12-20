@@ -625,7 +625,8 @@ static void walkTools(double width,double height) {
         x-=83;
         tile({x,height-63,80,48},TakeStairs,direction,direction>0 ? "Up" : "Down",false,StairIcon,true);
     }
-    if (!view.moved && !phone.moving && !phone.looking) {
+    bool doorway=drawDoorAction({width-174,height-117,164,45});
+    if (!doorway && !view.moved && !phone.moving && !phone.looking) {
         Rect hint={width-163,height-106,153,30};
         fill(hint,graphite,4,.74);
         label("Drag here to look",midX(hint),midY(hint),13,paper,true,.5);
