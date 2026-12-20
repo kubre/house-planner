@@ -1125,6 +1125,28 @@ static WallFittings walls(const Plan &plan, const Space &s, double z, const Open
     return mounts;
 }
 
+static void stairFootprint(const StairRun &run) {
+    double start=run.nearY,end=run.farY,w=run.width,x=run.flight*.5;
+    if (start<=end || x<.36) return;
+    surface(.18,end,.014,w-.36,start-end,0xe2d7c3);
+    for (int i=0;i<run.risers;++i)
+        surface(.18,end+i*run.tread-.019,.019,w-.36,.038,0xb19b7d);
+    auto stroke=[](double a,double b,double c,double d) {
+        rod(a,b,.056,c,d,.056,.038,0x266968);
+    };
+    double point=run.folded ? end*.5 : end-.42;
+    stroke(x,start+.42,x,point);
+    if (run.folded) {
+        stroke(x,point,w-x,point);
+        x=w-x;
+        stroke(x,point,x,start+.42);
+        point=start+.42;
+    }
+    double back=point+(run.folded ? -.59 : .59);
+    stroke(x-.29,back,x,point);
+    stroke(x+.29,back,x,point);
+}
+
 static bool stairModel(const Plan &plan,const Space &s,double z) {
     modelOrigin(s.bounds,roomTurn(s),z);
     bool up=linkedFlight(plan,s,1)>=0;
@@ -1145,7 +1167,11 @@ static bool stairModel(const Plan &plan,const Space &s,double z) {
         scene.shaft=false;
         drawStairLanding(run,!up);
     }
-    if (up || (!down && !scene.perspective)) drawStairFlight(run,true);
+    if (up) drawStairFlight(run,true);
+    else if (!down && !scene.perspective && !scene.following) {
+        if (s.id==app.room.id && app.room.stairPreview) drawStairFlight(run,true);
+        else stairFootprint(run);
+    }
     return up;
 }
 

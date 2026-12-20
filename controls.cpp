@@ -1958,6 +1958,7 @@ static void selectDoorway(int room,int other) {
     if (app.room.id!=room) return;
     bool selected=app.wall.first==room && app.wall.second==other;
     finishOpening();
+    app.room.stairPreview=false;
     app.room.category=ArrangementTab;
     app.room.catalogue=app.room.sizing=app.room.stylePictures=false;
     app.room.item=0;
@@ -2207,6 +2208,9 @@ static void roomAction(Action action,int value) {
     int &level=trial ? app.ideaLevel : app.level;
     RoomEditor &view=app.room;
     app.dirty=true;
+    if (action==NextRoom || action==ChooseInterior || action==EditWindows || action==EditEntrance ||
+        action==WindowSide || action==RoomInside || action==RoomPlan || action==EnterWalk)
+        view.stairPreview=false;
     app.messageUntil=0;
     app.floorSample=app.homeSample={};
     Configuration proposal=view.proposal;
@@ -2351,6 +2355,14 @@ static void roomAction(Action action,int value) {
         view.stylePictures=false;
         if (view.category==DecorTab) view.category=ArrangementTab;
         editWindow(s,action,value);
+        return;
+    }
+    if (action==PreviewStairs) {
+        if (s.kind!=Stairs || linkedFlight(plan,s,1)>=0 || linkedFlight(plan,s,-1)>=0) return;
+        view.stairPreview=!view.stairPreview;
+        view.flat=view.inside=view.outside=false;
+        app.modelView=FloorCutaway;
+        if (view.stairPreview) roomCamera(s);
         return;
     }
     if (s.kind==Stairs && action==Rotate) return;
@@ -2740,6 +2752,27 @@ void execute(Action action, int value) {
         return;
     }
     if (app.walk.active) {walkCommand(action,value);return;}
+    if (app.room.id && (action==NewFloor || action==CheckPlan)) {
+        int index=findSpace(walkPlan(),app.room.id);
+        if (index<0 || walkPlan().spaces[index].kind!=Stairs || app.room.resume) return;
+        if (action==CheckPlan && app.menu) return;
+        if (action==NewFloor && walkPlan().spaces[index].floor!=walkPlan().floors-1) return;
+        leaveRoom();
+        app.model=false;
+        app.walk={};
+        if (action==NewFloor) extendBuilding(NewFloor);
+        else {
+            reviewAction(CheckPlan,0);
+            for (int i=0;i<app.review.count;++i) {
+                const Concern &item=app.review.concerns[i];
+                if (item.index==index && (item.problem==ShortTread || item.problem==MisplacedLanding)) {
+                    selectConcern(i);
+                    break;
+                }
+            }
+        }
+        return;
+    }
     if (app.room.id || action==FurnishRoom || action==ChooseInterior) {
         roomAction(action,value);
         if (app.room.id && (action==FurnishRoom || action==ChooseInterior || action==NextRoom || action==ChooseConfiguration ||

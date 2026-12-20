@@ -1281,16 +1281,27 @@ static void roomPanel(Rect panel,const Space &s,bool compact) {
     if (app.room.category==DecorTab) {decorPanel(content,s,compact);return;}
     if (s.kind==Stairs) {
         const Plan &plan=walkPlan();
-        bool linked=linkedFlight(plan,s,1)>=0 || linkedFlight(plan,s,-1)>=0;
+        bool above=linkedFlight(plan,s,1)>=0,below=linkedFlight(plan,s,-1)>=0;
+        bool linked=above || below;
+        bool preview=!linked && app.room.stairPreview;
         StairRun run=stairRun(s);
         char notes[94];
         stairNotes(notes,sizeof(notes),run,plan.metric);
-        label(linked ? "Stair landing" : "Space for stairs",x,y+13,16,ink,true,0,w);
+        label(linked ? "Stair landing" : preview ? "Stair preview" : "Space for stairs",x,y+13,16,ink,true,0,w);
         label(notes,x,y+39,13,muted,false,0,w);
-        if (run.tread<mm(250)) label("Short steps. Allow more stair depth.",x,y+63,13,warning,true,0,w);
-        else if (!linked) label("Connect another floor to build the flight.",x,y+63,13,muted,false,0,w);
-        button({x,y+84,w,42},EditWindows,0,GridIcon,"Windows",false,true);
-        if (!s.floor) button({x,y+133,w,42},EditEntrance,-1,NoIcon,"Entry door",false,false,true);
+        bool shortStep=run.tread<mm(250)-epsilon;
+        if (shortStep) label("Short steps. Allow more stair depth.",x,y+63,13,warning,true,0,w);
+        else if (!linked) label("Connect a floor to walk upstairs.",x,y+63,13,muted,false,0,w);
+        else label(above && below ? "Connected above and below." : above ? "Connected to the floor above." :
+                   "Connected to the floor below.",x,y+63,13,muted,false,0,w);
+        double half=(w-6)*.5;
+        button({x,y+84,s.floor ? w : half,42},EditWindows,0,GridIcon,"Windows",false,true);
+        if (!s.floor) button({x+half+6,y+84,half,42},EditEntrance,-1,NoIcon,"Entry door",false,false,true);
+        bool check=shortStep && !below && !app.menu && !app.room.resume;
+        if (!linked) button({x,y+133,check ? half : w,42},PreviewStairs,0,NoIcon,preview ? "Hide preview" : "Preview stairs",preview,false,true);
+        if (check) button({linked ? x : x+half+6,y+133,linked ? w : half,42},CheckPlan,0,NoIcon,"Check steps",false,false,true);
+        if (s.floor==plan.floors-1 && plan.floors<floorLimit && !app.room.resume)
+            button({x,y+182,w,42},NewFloor,0,AddIcon,"Add floor above",false,false,true);
         return;
     }
     bool movable=movableRoom(s.kind);

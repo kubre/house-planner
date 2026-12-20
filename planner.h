@@ -30,7 +30,7 @@ enum Action {
     AddFurniture, SelectCollection, ShowCollections, PlaceFurniture, SwapFurniture, TurnFurniture,
     CopyFurniture, RemoveFurniture, FinishFurniture, ClearFurniture, CloseCatalogue, DeselectFurniture,
     ShowItemSize, AdjustItemSize, ItemHandle,
-    ClearDoorway, WalkCamera, ChangeLight,
+    ClearDoorway, WalkCamera, ChangeLight, PreviewStairs,
     ChooseFront, ChooseWorktop, ChooseTile, ChooseMetal, ChooseBasin, ChooseMirror, ChooseCooktop, ChooseSinkSide, ResetFittings,
     Measure, InspectSize, MeasureDistance, SnapMeasure, FocusMeasure, CloseMeasure,
     RoomInside, EditWalkRoom, EditWindows, WindowSide, ChooseWindow, ChooseCover, WindowPosition, WindowWidth, AdjustWindowHeight, AdjustWindowSill, ShowOpeningSize,
@@ -151,6 +151,7 @@ struct RoomEditor {
     bool stylePictures=false,sizing=false;
     bool entrance=false,outside=false;
     double openingShiftY=0;
+    bool stairPreview=false;
 };
 
 struct RulerView {
