@@ -21,7 +21,7 @@ static SDL_SystemCursor cursorType() {
         return SDL_SYSTEM_CURSOR_CROSSHAIR;
     }
     if (app.drag==MoveFurniture && app.handle) return app.handle==1 || app.handle==4 ? SDL_SYSTEM_CURSOR_NWSE_RESIZE : SDL_SYSTEM_CURSOR_NESW_RESIZE;
-    if (app.drag==Pan || app.drag==Move || app.drag==Orbit || app.drag==PickOnLand || app.drag==MoveRoad || app.drag==MoveDoor || app.drag==MoveFurniture) return SDL_SYSTEM_CURSOR_MOVE;
+    if (app.drag==Pan || app.drag==Move || app.drag==Orbit || app.drag==PickOnLand || app.drag==MoveRoad || app.drag==MoveDoor || app.drag==MoveFurniture || app.drag==MoveOpening) return SDL_SYSTEM_CURSOR_MOVE;
     if (app.drag==PlotDepth) return SDL_SYSTEM_CURSOR_NS_RESIZE;
     if (app.drag==PlotWidth) return SDL_SYSTEM_CURSOR_EW_RESIZE;
     if (app.drag==SetGap) return app.handle==Left || app.handle==Right ? SDL_SYSTEM_CURSOR_EW_RESIZE : SDL_SYSTEM_CURSOR_NS_RESIZE;
@@ -36,7 +36,7 @@ static SDL_SystemCursor cursorType() {
     if (app.ruler.active) return app.ruler.pan ? SDL_SYSTEM_CURSOR_MOVE : SDL_SYSTEM_CURSOR_CROSSHAIR;
     if (app.menu==CheckPlan && contains(app.view.canvas,app.mouse) && spaceAt(app.mouse)) return SDL_SYSTEM_CURSOR_POINTER;
     if (app.model && contains(app.view.canvas,app.mouse) && (!app.menu || app.menu==HouseIdeas))
-        return modelSpace(app.mouse) ? SDL_SYSTEM_CURSOR_POINTER : SDL_SYSTEM_CURSOR_MOVE;
+        return modelSpace(app.mouse) || modelOpening(app.mouse).room ? SDL_SYSTEM_CURSOR_POINTER : SDL_SYSTEM_CURSOR_MOVE;
     if (app.menu==HouseIdeas && app.ideaValid && contains(app.view.canvas,app.mouse)) {
         Wall wall=sharedWall(app.mouse);
         if (wall.first) return wall.edge<4 ? SDL_SYSTEM_CURSOR_EW_RESIZE : SDL_SYSTEM_CURSOR_NS_RESIZE;
@@ -206,7 +206,7 @@ static void keyboard(SDL_KeyboardEvent event) {
         return;
     }
     if (code==SDLK_ESCAPE) {
-        if (app.drag==SetGap || app.drag==MoveRoad || app.drag==MoveDoor) cancelEdit();
+        if (app.drag==SetGap || app.drag==MoveRoad || app.drag==MoveDoor || app.drag==MoveOpening) cancelEdit();
         else if (app.field) {app.field=NoField;app.dirty=true;}
         else if (app.sitePanel) execute(EditRoads);
         else if (app.menu==ComparePlan) execute(BrowsePlans);

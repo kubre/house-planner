@@ -308,12 +308,17 @@ void drawWindowMarks(Rect bounds,double scale,double thickness,const RoomWall *w
         }
         if (w>1) {
             double offset=thickness*.37;
-            Color stroke=active ? pine : 0x456d78;
-            line(x,0,x+w,0,active ? highlight : 0xe5f4f8,thickness+.85);
+            bool picked=active && !app.room.entrance;
+            Color stroke=picked ? pine : 0x456d78;
+            line(x,0,x+w,0,picked ? highlight : 0xe5f4f8,thickness+.85);
             for (int j=-1;j<=1;j+=2) line(x,j*offset,x+w,j*offset,stroke,1);
             for (int j=0;j<=window.panes;++j) {
                 double at=x+w*j/window.panes;
                 line(at,-offset,at,offset,stroke,1.3);
+            }
+            if (picked && app.room.windowSide==i) {
+                circle(x,0,5,paper);ring(x,0,4.4,pine,1.8);
+                circle(x+w,0,5,paper);ring(x+w,0,4.4,pine,1.8);
             }
         }
         cairo_restore(pen);

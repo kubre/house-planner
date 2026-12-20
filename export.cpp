@@ -152,7 +152,7 @@ bool writeDrawing(FILE *file, FileType type) {
         if (app.walk.active || app.room.inside) drawn=interiorScene(plan,app.view.canvas,app.walk);
         else {
             int room=findSpace(plan,app.room.id);
-            drawn=room>=0 && drawModel(plan,plan.spaces[room].floor,FloorCutaway);
+            drawn=room>=0 && drawModel(plan,plan.spaces[room].floor,app.room.outside ? app.modelView : FloorCutaway);
         }
     } else if (type==ModelImage) {
         double zoom=app.modelZoom;

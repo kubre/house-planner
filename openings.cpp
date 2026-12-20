@@ -84,7 +84,8 @@ static void placeWindow(RoomWall &wall,const Space &room,int side,const Fittings
     else if (choice.type==AutoWindow) width=fmin(width,fmax(mm(450),available*.74));
     window.width=limit(width,mm(450),window.available);
     double fraction=choice.position/100.;
-    window.start=usable.start+.46+(available-window.width)*(side>=FrontSide ? 1-fraction : fraction);
+    window.travel=available-window.width;
+    window.start=usable.start+.46+window.travel*(side>=FrontSide ? 1-fraction : fraction);
     window.sill=high ? mm(1800) : tall ? mm(450) : mm(900);
     if (headboard) window.sill=fmax(window.sill,mm(1200));
     if (room.kind==Kitchen) window.sill=fmax(window.sill,mm(overSink ? 1520 : countertop ? 1380 : 1100));

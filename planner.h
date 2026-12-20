@@ -63,7 +63,7 @@ inline bool lengthField(Field field) {
 
 enum Drag {
     NoDrag, Pan, Move, Resize, PlotWidth, PlotDepth, ChangeNotch, Place, Orbit,
-    Proportions, SetGap, FromPalette, PickOnLand, MoveRoad, MoveFurniture, MeasureLine, MoveDoor
+    Proportions, SetGap, FromPalette, PickOnLand, MoveRoad, MoveFurniture, MeasureLine, MoveDoor, MoveOpening
 };
 
 struct Target {
@@ -115,6 +115,18 @@ struct WalkView {
 };
 
 enum RoomTab { ArrangementTab, ColourTab, FinishTab, FittingTab, SurfaceTab, StyleTab, EquipmentTab, DecorTab };
+
+struct OpeningPick {
+    int room;
+    Side side;
+    bool entrance;
+};
+
+struct OpeningShift {
+    OpeningPick pick;
+    Point axis;
+    double start,travel;
+};
 
 struct RoomEditor {
     int id,category;
@@ -172,6 +184,7 @@ struct Editor {
     Records<Target,160> targets;
     int targetCount;
     Drag drag;
+    OpeningShift opening;
     Point start, initialOffset;
     int handle, dragLevel;
     Field activeEdge;
@@ -303,12 +316,9 @@ const Plan &houseExample(HomeOptions options);
 bool drawHouseExample(Rect frame);
 void releaseModel();
 int modelSpace(Point mouse);
-struct OpeningPick {
-    int room;
-    Side side;
-    bool entrance;
-};
 OpeningPick modelOpening(Point mouse);
+bool selectedOpening(OpeningPick pick);
+void markOpening();
 void drawFloorContents(const Plan &plan, int level, bool preview);
 void drawComparisonFloor(const Plan &plan, int level, Rect frame, double scale);
 void drawLand(Rect bounds);

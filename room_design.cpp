@@ -225,7 +225,7 @@ static void roomPlan(const Plan &plan,const Space &room) {
             drawShower(room,walls,scale,true);
         } else roomWindows(plan,room,walls);
         int side=app.room.category==DecorTab ? app.room.decorSide : app.room.windowSide;
-        drawWindowMarks(room.bounds,scale,thickness,walls,side);
+        drawWindowMarks(room.bounds,scale,thickness,walls,side,app.ruler.active || app.exporting ? 0 : room.id);
     }
     auto gap=[&](Opening door) {
         Point p=screen(door.center);
@@ -240,6 +240,16 @@ static void roomPlan(const Plan &plan,const Space &room) {
     Opening entrance;
     if (!room.floor && frontEntry(plan,entrance)==room.id) {
         gap(entrance);
+        if (app.room.entrance && app.room.windowSide==entrance.side) {
+            Point p=screen(entrance.center);
+            double half=entrance.width*scale*.5;
+            double x=entrance.vertical ? 0 : half,y=entrance.vertical ? half : 0;
+            line(p.x-x,p.y-y,p.x+x,p.y+y,highlight,thickness*.65);
+            for (int sign=-1;sign<=1;sign+=2) {
+                double u=p.x+sign*x,v=p.y+sign*y;
+                circle(u,v,5,paper);ring(u,v,4.4,pine,1.8);
+            }
+        }
         if (!app.ruler.active && !app.exporting) entranceTarget(entrance,scale,room.id);
     }
     for (int i=0;i<plan.links.count;++i) {
@@ -1281,6 +1291,7 @@ void drawRoomEditor(double width,double height) {
     if (app.room.inside) drawInteriorView(plan,frame);
     else if (app.room.flat) roomPlan(plan,s);
     else drawModel(plan,s.floor,app.room.outside ? app.modelView : FloorCutaway);
+    if (!app.room.flat && app.room.windowSide>=0 && !app.exporting) markOpening();
     if (app.touch) {
         fill({side,0,rightWidth,header},graphite);
         roomTitle({side+4,3,rightWidth-231,header-6},s);
@@ -1334,7 +1345,7 @@ void drawRoomEditor(double width,double height) {
         }
         button({width-53,y,40,36},Fit,0,FitIcon,nullptr,false,false,true);
         if (rightWidth>645) {
-            const char *help=editing ? "Click an opening to edit    /    Delete to remove" : app.room.inside ? "Drag to look    /    Click an item to edit" :
+            const char *help=editing ? "Drag along the wall to move    /    Delete to remove" : app.room.inside ? "Drag to look    /    Click an item to edit" :
                              movableRoom(s.kind) ? "Click furniture to edit    /    Drag to move" :
                              s.kind==Bath ? "Drag fittings to a wall    /    Click to change" :
                              s.kind==Kitchen ? "Drag the fridge or island    /    Click to change" : "Scroll to zoom";

@@ -45,10 +45,7 @@ static Color shade(Color c, double f) {
     return 0xff000000|(r<<16)|(g<<8)|b;
 }
 
-static Vertex projected(double x, double y, double z) {
-    double a=scene.x+x*scene.u-y*scene.v-scene.centerX;
-    double b=scene.y+x*scene.v+y*scene.u-scene.centerY;
-    double c=scene.z+z-scene.centerZ;
+static Vertex projectRelative(double a,double b,double c) {
     if (scene.perspective) {
         double forward=a*scene.sine-b*scene.cosine;
         return {a*scene.cosine+b*scene.sine,forward*scene.rise-c*scene.run,forward*scene.run+c*scene.rise};
@@ -57,6 +54,11 @@ static Vertex projected(double x, double y, double z) {
     double away=a*scene.sine+b*scene.cosine;
     return {scene.offsetX+across*scene.scale,scene.offsetY+(away*scene.rise-c*scene.run)*scene.scale,
             away*scene.run+c*scene.rise};
+}
+
+static Vertex projected(double x,double y,double z) {
+    return projectRelative(scene.x+x*scene.u-y*scene.v-scene.centerX,
+                           scene.y+x*scene.v+y*scene.u-scene.centerY,scene.z+z-scene.centerZ);
 }
 
 static Position faceNormal(const Vertex &a,double slopeX,double slopeY) {
@@ -1422,6 +1424,56 @@ OpeningPick modelOpening(Point mouse) {
     return result;
 }
 
+bool selectedOpening(OpeningPick pick) {
+    return pick.room && pick.room==app.room.id && pick.side==app.room.windowSide && pick.entrance==app.room.entrance;
+}
+
+static bool projectOpening(const OpeningPlane &plane,double at,double z,Point &point) {
+    bool vertical=plane.pick.side%2;
+    Vertex p=projectRelative((vertical ? plane.coordinate : at)-scene.centerX,
+                             (vertical ? at : plane.coordinate)-scene.centerY,z-scene.centerZ);
+    if (scene.perspective) {
+        if (p.z<.085) return false;
+        p.x=scene.offsetX+scene.scale*p.x/p.z;
+        p.y=scene.offsetY+scene.scale*p.y/p.z;
+    }
+    point={(scene.left+p.x)/scene.ratioX,(scene.top+p.y)/scene.ratioY};
+    return true;
+}
+
+void markOpening() {
+    if (app.drag!=MoveOpening) app.opening.axis={};
+    for (int i=0;i<openingPlanesInView.count;++i) {
+        const OpeningPlane &plane=openingPlanesInView[i];
+        if (!selectedOpening(plane.pick)) continue;
+        Point center;
+        double mid=(plane.start+plane.end)*.5,z=(plane.top+plane.bottom)*.5;
+        if (!projectOpening(plane,mid,z,center) || !selectedOpening(modelOpening(center))) continue;
+        Point corners[4];
+        for (int j=0;j<4;++j)
+            if (!projectOpening(plane,j%2 ? plane.end : plane.start,j/2 ? plane.bottom : plane.top,corners[j])) return;
+        double span=plane.end-plane.start;
+        Point axis={(corners[1].x-corners[0].x+corners[3].x-corners[2].x)/(2*span),
+                    (corners[1].y-corners[0].y+corners[3].y-corners[2].y)/(2*span)};
+        if (hypot(axis.x,axis.y)<1.5) return;
+        if (app.drag!=MoveOpening) app.opening.axis=axis;
+        cairo_save(pen);
+        clip(app.view.canvas);
+        for (int j=0;j<4;++j) {
+            Point c=corners[j];
+            for (int dir=1;dir<=2;++dir) {
+                Point target=corners[j^dir];
+                double dx=target.x-c.x,dy=target.y-c.y;
+                double fraction=fmin(.27,13/fmax(1,hypot(dx,dy)));
+                line(c.x,c.y,c.x+dx*fraction,c.y+dy*fraction,graphite,4.5,.79);
+                line(c.x,c.y,c.x+dx*fraction,c.y+dy*fraction,app.blocked ? 0xff9954 : highlight,2.6);
+            }
+        }
+        cairo_restore(pen);
+        return;
+    }
+}
+
 int modelSpace(Point mouse) {
     const Sample *pixel=modelSample(mouse);
     if (!pixel || pixel->depth<-1e7f) return 0;
@@ -1520,7 +1572,7 @@ static bool prepareScene(cairo_surface_t *out, Rect view) {
     int left=(int)ceil(originX),top=(int)ceil(originY);
     int width=(int)fmin(pixelsWide-left,view.w*sx),height=(int)fmin(pixelsHigh-top,view.h*sy);
     if (width<1 || height<1 || left<0 || top<0 || (long long)width*height>24000000) return false;
-    bool moving=app.drag==Orbit || app.drag==Pan || app.drag==MoveFurniture ||
+    bool moving=app.drag==Orbit || app.drag==Pan || app.drag==MoveFurniture || app.drag==MoveOpening ||
                 (app.walk.active && (app.walk.moving || app.walk.approaching || app.walk.trip.climbing || (app.walk.turning && app.walk.moved)));
     int pixels=width*height;
     int count=moving && !app.exporting ? 4 : 8;
@@ -1696,8 +1748,8 @@ static void fitSite(const Plot &plot,double height) {
 
 static void streetCamera(Rect view,const Plan &plan,double roofLine) {
     double sx=scene.ratioX,sy=scene.ratioY;
-    double top=app.exporting ? 55 : app.touch ? 54 : 147;
-    double base=app.exporting ? 76 : app.touch ? 31 : 102;
+    double top=app.exporting==ModelImage ? 55 : app.touch ? 54 : app.room.outside ? 63 : 147;
+    double base=app.exporting==ModelImage ? 76 : app.touch ? 31 : app.room.outside ? 52 : 102;
     double width=fmax(70.,scene.width-(app.touch ? 38 : 130)*sx);
     double height=fmax(54,view.h-top-base)*sy;
     double lens=fmax(width*1.11,height*.9);
@@ -1785,8 +1837,9 @@ bool drawModel(const Plan &plan, int level, ModelView mode, bool miniature) {
     double stack=step*highest;
     double vertical=(recession+4)*scene.rise+(stack+(exterior ? 13+roofHeight : 8))*scene.run;
     bool touch=app.touch && (!app.exporting || app.exporting==ViewImage);
+    bool outsideTools=exterior && !app.room.outside && !app.exporting;
     scene.scale=miniature ? fmin((view.w-16)/(span+3),(view.h-18)/vertical) :
-                            fmin((view.w-(touch ? 24 : 86))*sx/(span+5),(view.h-(touch ? 32 : exterior && !app.exporting ? 221 : 177))*sy/vertical)*app.modelZoom;
+                            fmin((view.w-(touch ? 24 : 86))*sx/(span+5),(view.h-(touch ? 32 : outsideTools ? 221 : 177))*sy/vertical)*app.modelZoom;
     if (focus) {
         double height=(recession+1)*scene.rise+8*scene.run;
         double top=touch ? 51 : 41;
@@ -1808,7 +1861,7 @@ bool drawModel(const Plan &plan, int level, ModelView mode, bool miniature) {
     scene.offsetX=width*.5+(miniature ? 0 : app.modelOffset.x*sx);
     scene.offsetY=height*.5+(miniature ? 0 : app.modelOffset.y*sy);
     if (focus) scene.offsetY+=(touch ? 25.5 : 20.5)*sy;
-    if (exterior && !touch && !miniature && !app.exporting) scene.offsetY+=27*sy;
+    if (outsideTools && !touch && !miniature) scene.offsetY+=27*sy;
     if (app.sitePanel && exterior && !miniature && !app.exporting) {
         if (!touch) scene.offsetY-=27*sy;
         fitSite(plan.plot,stack+12+roofHeight);

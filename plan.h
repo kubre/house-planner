@@ -414,7 +414,7 @@ struct Span {
 };
 
 struct WindowOpening {
-    double start,width,sill,head,available;
+    double start,width,sill,head,available,travel;
     int panes;
     WindowCover cover;
     bool frosted;

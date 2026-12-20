@@ -955,7 +955,8 @@ void touchMove(Point p) {
     if (!phone.drag && hypot(p.x-phone.press.x,p.y-phone.press.y)<6) return;
     if (app.field || app.confirmation || app.menu==BrowsePlans) return;
     Action selected=phone.control.action;
-    if (selected!=None && selected!=SelectEdge && selected!=SelectBoundary && selected!=DoorHandle && selected!=ItemHandle) return;
+    if (selected!=None && selected!=SelectEdge && selected!=SelectBoundary && selected!=DoorHandle &&
+        selected!=ItemHandle && selected!=PickWindow && selected!=PickEntrance) return;
     if (!contains(phone.canvas,phone.press)) return;
     if (!phone.drag) {
         phone.drag=true;
@@ -990,7 +991,7 @@ void touchEnd(Point p) {
 }
 
 void cancelTouch() {
-    if (app.drag==MoveDoor) cancelEdit();
+    if (app.drag==MoveDoor || app.drag==MoveOpening) cancelEdit();
     if (app.drag==MoveFurniture) releaseFurniture(true);
     if (app.drag!=NoDrag) {
         if (app.drag==Move || app.drag==Resize || app.drag==PlotWidth || app.drag==PlotDepth ||
