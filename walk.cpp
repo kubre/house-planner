@@ -243,25 +243,35 @@ void startAtEntrance() {
     int entrance=frontEntry(plan,door);
     startWalk(0,entrance);
     WalkView &view=app.walk;
-    if (!view.active || !entrance) return;
+    if (!entrance && view.active) notify("No entrance. Starting inside. Use Check plan to add a door.",true);
+    if (!view.active || !entrance || !view.doors.count || view.doors[0].first!=entrance || view.doors[0].second) return;
     Rect path=entryPath(plan.plot,door);
     double distance=door.vertical ? path.w : path.h;
     Point inward[]={ {0,1},{-1,0},{0,-1},{1,0} };
     Point step=inward[door.side];
-    double offset=distance>1.2 ? -distance+.4 : .9;
-    Point point={door.center.x+step.x*offset,door.center.y+step.y*offset};
-    if (!onPlot(plan.plot,point,false) || !clearStep(point,point)) return;
+    double offset=distance>1.2 ? distance-.4 : -.9;
+    if (plan.plot.sides[door.side]==Road && offset<6) {
+        double available=distance+plan.plot.surroundings[door.side].roadWidth-personRadius-.05;
+        if (available>1.2) offset=fmin(6,available);
+    }
+    Span lane=view.doors[0].lane;
+    if (lane.start>lane.end) return;
+    double across=limit(0,lane.start,lane.end);
+    Point center={door.center.x+(door.vertical ? 0 : across),door.center.y+(door.vertical ? across : 0)};
+    Point point={center.x-step.x*offset,center.y-step.y*offset};
+    if (!onWalkSurface(plan.plot,point,0) || !clearStep(point,center)) return;
     view.follow=false;
     view.position=point;
-    view.room=offset<0 ? 0 : entrance;
+    view.room=offset>0 ? 0 : entrance;
+    view.height=groundHeight(plan.plot,point);
     view.yaw=view.bearing=atan2(step.x,-step.y);
-    view.pitch=offset<0 ? -.14 : -.19;
+    view.pitch=offset>0 ? -.14 : -.19;
     view.lens=1;
 }
 
 static bool walkStep(const Plan &plan, Point p) {
     WalkView &view=app.walk;
-    if (!onPlot(plan.plot,p,false) || !clearStep(view.position,p)) return false;
+    if (!onWalkSurface(plan.plot,p,view.level) || !clearStep(view.position,p)) return false;
     int next=roomAt(plan,view.level,p);
     if (next<0 && view.level) return false;
     view.position=p;
@@ -329,6 +339,7 @@ static bool travel(double dx, double dy) {
         moved=true;
     }
     if (moved) {
+        if (!view.level) view.height=groundHeight(plan.plot,view.position);
         double x=view.position.x-origin.x,y=view.position.y-origin.y;
         view.stride=fmod(view.stride+hypot(x,y)*pi/2.16,2*pi);
         view.bearing=atan2(x,-y);
@@ -542,7 +553,7 @@ static int doorAhead(Point &destination) {
         for (double step:steps) {
             Point goal=point(step);
             if (index>=0 && !contains(plan.spaces[index].bounds,goal)) continue;
-            if (!onPlot(plan.plot,goal,false) || !clearStep(start,goal)) continue;
+            if (!onWalkSurface(plan.plot,goal,view.level) || !clearStep(start,goal)) continue;
             best=score;
             destination=goal;
             room=other;
@@ -665,9 +676,30 @@ void drawWalkMap(const Plan &plan, Rect r) {
     view.mapBounds=r;
     fill(r,graphite,4,.94);
     border(r,0xb6c9d0,1,4,.66);
-    double scale=fmin((r.w-26)/plan.plot.width,(r.h-49)/depth(plan.plot));
-    Point origin={midX(r)-plan.plot.width*scale*.5,midY(r)-depth(plan.plot)*scale*.5-10};
+    const Plot &p=plan.plot;
+    double streets[4]={};
+    for (int i=0;!view.level && i<4;++i) {
+        if (p.sides[i]!=Road) continue;
+        double reach=6.5;
+        SiteEdge edge=siteEdge(p,i);
+        if (!view.room) reach=fmax(reach,-edge.local(view.position).y);
+        if (view.approaching) reach=fmax(reach,-edge.local(view.destination).y);
+        streets[i]=fmin(p.surroundings[i].roadWidth,reach);
+    }
+    double width=p.width+streets[LeftSide]+streets[RightSide];
+    double height=depth(p)+streets[BackSide]+streets[FrontSide];
+    double scale=fmin((r.w-26)/width,(r.h-49)/height);
+    Point origin={midX(r)+(streets[LeftSide]-width*.5)*scale,midY(r)+(streets[BackSide]-height*.5)*scale-10};
     view.mapScale=scale;view.mapOrigin=origin;
+    for (int i=0;i<4;++i) {
+        if (!streets[i]) continue;
+        SiteEdge edge=siteEdge(p,i);
+        double a=p.shape==Taper ? 0 : -streets[(i+3)%4];
+        double b=edge.length+(p.shape==Taper ? 0 : streets[(i+1)%4]);
+        Point corners[]={edge.at(a,0),edge.at(b,0),edge.at(b,-streets[i]),edge.at(a,-streets[i])};
+        for (Point &pt:corners) pt={origin.x+pt.x*scale,origin.y+pt.y*scale};
+        poly(corners,4,0x63727a);
+    }
     Point plot[6];
     int n=outline(plan.plot,false,plot);
     for (int i=0;i<n;++i) plot[i]={origin.x+plot[i].x*scale,origin.y+plot[i].y*scale};
@@ -683,15 +715,12 @@ void drawWalkMap(const Plan &plan, Rect r) {
         if (rect.w>30 && rect.h>15 && s.id!=view.room)
             label(spaceName(s),midX(rect),midY(rect),10,graphite,true,.5,rect.w-5);
     }
-    for (int i=0;i<plan.links.count;++i) {
-        Link link=plan.links[i];
-        const Space &a=plan.spaces[findSpace(plan,link.a)],&b=plan.spaces[findSpace(plan,link.b)];
-        if (a.floor!=view.level || b.floor!=view.level) continue;
-        Opening door=opening(a,b,link.door);
-        if (door.width<.01) continue;
+    for (int i=0;i<view.doors.count;++i) {
+        const WalkDoor &passage=view.doors[i];
+        Opening door=passage.opening;
         double x=origin.x+door.center.x*scale,y=origin.y+door.center.y*scale;
         double dx=door.vertical ? 0 : door.width*.42*scale,dy=door.vertical ? door.width*.42*scale : 0;
-        line(x-dx,y-dy,x+dx,y+dy,paper,2.5);
+        line(x-dx,y-dy,x+dx,y+dy,passage.second ? paper : highlight,2.5);
     }
     double x=origin.x+view.position.x*scale,y=origin.y+view.position.y*scale;
     if (view.approaching) {

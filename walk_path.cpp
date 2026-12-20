@@ -153,9 +153,43 @@ bool clearStep(Point from,Point to) {
     return true;
 }
 
+static double roadDepth(const Plot &plot,Point point) {
+    for (int side=0;side<4;++side) {
+        if (plot.sides[side]!=Road) continue;
+        SiteEdge edge=siteEdge(plot,side);
+        Point local=edge.local(point);
+        if (local.y>epsilon || -local.y>plot.surroundings[side].roadWidth-personRadius) continue;
+        if (local.x<0 || local.x>edge.length) {
+            int across=(side+(local.x<0 ? 3 : 1))%4;
+            if (plot.shape==Taper || plot.sides[across]!=Road ||
+                fmax(-local.x,local.x-edge.length)>plot.surroundings[across].roadWidth-personRadius) continue;
+        }
+        return -local.y;
+    }
+    return -1;
+}
+
+bool onWalkSurface(const Plot &plot,Point point,int level) {
+    return onPlot(plot,point,false) || (!level && roadDepth(plot,point)>=0);
+}
+
+double groundHeight(const Plot &plot,Point point) {
+    const WalkView &view=app.walk;
+    if (view.room) return .205;
+    if (view.doors.count && !view.doors[0].second) {
+        const Opening &entry=view.doors[0].opening;
+        Point p=entry.center;
+        double distance=entry.vertical ? fabs(point.x-p.x) : fabs(point.y-p.y);
+        double across=entry.vertical ? fabs(point.y-p.y) : fabs(point.x-p.x);
+        if (distance<.65 && across<entry.width*.5) return .205-.145*distance/.65;
+    }
+    if (onPlot(plot,point,false)) return .06;
+    return .06-.15*limit((roadDepth(plot,point)-.65)/.7,0,1);
+}
+
 static bool walkable(Point point) {
     const Plan &plan=walkPlan();
-    if (!onPlot(plan.plot,point,false)) return false;
+    if (!onWalkSurface(plan.plot,point,app.walk.level)) return false;
     if (app.walk.level) {
         bool inside=false;
         for (int i=0;i<plan.spaces.count && !inside;++i) {

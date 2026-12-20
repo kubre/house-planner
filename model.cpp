@@ -789,18 +789,19 @@ static void plotBase(const Plan &plan, bool ground) {
             int before=(side+3)%4,after=(side+1)%4;
             double first=p.sides[before]==Road ? p.surroundings[before].roadWidth : 0;
             double last=p.sides[after]==Road ? p.surroundings[after].roadWidth : 0;
-            double start=scene.perspective ? -100 : first ? -first : -.6;
-            double end=length+(scene.perspective ? 100 : last ? last : .6);
-            if (scene.perspective) surfaceFinish(StoneSurface);
+            bool street=scene.perspective || scene.following;
+            double start=street ? -100 : first ? -first : -.6;
+            double end=length+(street ? 100 : last ? last : .6);
+            if (street) surfaceFinish(StoneSurface);
             block(start,-d,-.72,end-start,d,.63,0x777f81);
             surfaceFinish(PlainSurface);
             double interval=8;
-            for (double x=scene.perspective ? -95 : 1;x<end-.3;x+=interval) {
+            for (double x=street ? -95 : 1;x<end-.3;x+=interval) {
                 if ((x<0 && first && x>-first-5) || (x+4>length && last && x<length+last)) continue;
                 surface(x,-d*.5,-.081,fmin(interval*.5,end-x),.25,0xf0f1e5);
             }
             block(0,-.35,-.1,length,.35,.12,0xd1d1bd);
-            if (!scene.perspective) block(start,-d,-.1,end-start,.24,.12,0xcad1c9);
+            if (!street) block(start,-d,-.1,end-start,.24,.12,0xcad1c9);
             else {
                 double a=p.sides[(side+3)%4]==Road ? 0 : start;
                 double b=p.sides[(side+1)%4]==Road ? length : end;
@@ -1926,7 +1927,7 @@ Point walkingTarget(Point click) {
 
 static void destinationMark(const WalkView &view,double z) {
     if (!view.approaching || app.exporting) return;
-    modelOrigin({},0,z+.047);
+    modelOrigin({},0,(view.level ? z : .205)+.047);
     Point p=view.destination;
     ovalRim(p.x,p.y,0,.41,.41,.13,.016,0xf9faf5);
     ovalRim(p.x,p.y,.017,.38,.38,.072,.012,0x007e83);

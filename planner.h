@@ -301,6 +301,8 @@ void startWalk(int level, int id=0);
 bool positionInRoom(const Space &room,bool reset=false);
 void walkCommand(Action action, int value=0);
 void prepareWalk(const Plan &plan);
+bool onWalkSurface(const Plot &plot,Point point,int level);
+double groundHeight(const Plot &plot,Point point);
 bool clearStep(Point from,Point to);
 void walkToPoint(Point place);
 void pressWalk(Point p);
