@@ -127,16 +127,46 @@ void number(char *buffer, int length, double value, int decimals) {
     }
 }
 
-void drawMark(double x, double y, double size) {
+void drawMark(double x,double y,double size,IconLayer layer) {
     cairo_save(pen);
     cairo_translate(pen,x,y);
-    cairo_scale(pen,size/32,size/32);
-    Point front[] = {{0,11},{12,2},{24,11},{24,29},{16,29},{16,15},{12,12},{8,15},{8,29},{0,29}};
-    Point roof[] = {{15,2},{21,2},{32,10.5},{26,10.5}};
-    Point side[] = {{26,12.5},{32,12.5},{32,25},{26,29}};
-    poly(front,9,pine);
-    poly(roof,4,0x8dc1a1);
-    poly(side,4,0x5ba587);
+    cairo_scale(pen,size/1024,size/1024);
+    if (layer==ApplicationIcon || layer==IconBackground) {
+        cairo_save(pen);
+        if (layer==ApplicationIcon) clip({96,96,832,832},188);
+        else clip({0,0,1024,1024});
+        cairo_pattern_t *gradient=cairo_pattern_create_linear(155,100,844,927);
+        cairo_pattern_add_color_stop_rgb(gradient,0,.15,.57,.454);
+        cairo_pattern_add_color_stop_rgb(gradient,1,.019,.275,.223);
+        cairo_set_source(pen,gradient);
+        cairo_paint(pen);
+        cairo_pattern_destroy(gradient);
+        if (size>=64) {
+            for (int i=96;i<1024;i+=104) {
+                line(i,0,i,1024,paper,2,.065);
+                line(0,i,1024,i,paper,2,.065);
+            }
+        }
+        if (layer==ApplicationIcon) {
+            Point shadow[]={{202,755},{441,222},{613,222},{1055,589},{1055,1050},{510,1050}};
+            poly(shadow,6,0x032e24,0,.26);
+        }
+        cairo_restore(pen);
+        if (layer==ApplicationIcon) border({101,101,822,822},paper,size<64 ? 16 : 6,184,.28);
+    }
+    if (layer!=IconBackground) {
+        if (layer!=ApplicationIcon) {
+            cairo_translate(pen,128,137);
+            cairo_scale(pen,.75,.75);
+        }
+        bool mask=layer==IconMonochrome;
+        Point front[]={{202,404},{435,222},{666,404},{666,756},{516,756},{516,476},{435,415},{353,476},{353,756},{202,756}};
+        Point side[]={{704,446},{821,446},{821,683},{704,756}};
+        Point roof[]={{493,222},{613,222},{835,404},{714,404}};
+        poly(front,10,mask ? paper : 0xfffef4);
+        poly(side,4,mask ? paper : 0xace3be);
+        poly(roof,4,mask ? paper : 0xf6cd87);
+    }
     cairo_restore(pen);
 }
 

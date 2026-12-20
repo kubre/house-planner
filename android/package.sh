@@ -5,9 +5,14 @@ export JAVA_HOME=${JAVA_HOME:-$HOME/.local/opt/jdk21}
 export PATH="$JAVA_HOME/bin:$build_tools:$PATH"
 root=$PWD
 output=$root/build/android
-mkdir -p "$output/res/drawable-nodpi"
-build/application-icon "$output/res/drawable-nodpi/house_planner.png"
-aapt2 compile --dir "$output/res" -o "$output/resources.zip"
+resources="$output/launcher"
+mkdir -p "$resources/drawable-xxxhdpi" "$resources/mipmap-nodpi"
+cp -R android/res/. "$resources/"
+build/application-icon "$resources/mipmap-nodpi/house_planner.png"
+for layer in background foreground monochrome; do
+    build/application-icon "$resources/drawable-xxxhdpi/house_$layer.png" "$layer"
+done
+aapt2 compile --dir "$resources" -o "$output/resources.zip"
 aapt2 link -I "$sdk/platforms/android-35/android.jar" --manifest android/AndroidManifest.xml -o "$output/package.apk" "$output/resources.zip"
 cd "$output"
 zip -q -0 package.apk lib/*/libhouse_planner.so

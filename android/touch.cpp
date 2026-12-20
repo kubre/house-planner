@@ -678,7 +678,7 @@ static void header(Rect top) {
         commandButton({end-103,5,96,39},app.ideaValid ? UseHome : None,CheckIcon,"Use plan",false,app.ideaValid);
         end-=107;
     } else {
-        icon(HomeIcon,top.x+24,24,highlight,24);
+        drawMark(top.x+6,6,36);
         label("House Planner",top.x+47,24,16,paper,true,0,top.w-210);
         commandButton({end-71,3,68,43},BrowsePlans,FileIcon,"Files");
         end-=72;

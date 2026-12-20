@@ -349,6 +349,7 @@ int main(int argc, char **argv) {
         cairo_surface_destroy(surface);
         return ok ? 0 : 1;
     }
+    SDL_SetAppMetadata("House Planner","1.2","in.kubre.houseplanner");
     if (!SDL_Init(SDL_INIT_VIDEO)) {fprintf(stderr,"%s\n",SDL_GetError());return 1;}
     SDL_Rect display;
     if (SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(),&display)) {
@@ -364,6 +365,18 @@ int main(int argc, char **argv) {
     }
     window=SDL_CreateWindow("House Planner",width,height,SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
     if (!window) {fprintf(stderr,"%s\n",SDL_GetError());return 1;}
+#ifndef __APPLE__
+    SDL_Surface *mark=SDL_CreateSurface(256,256,SDL_PIXELFORMAT_ARGB8888);
+    if (mark) {
+        cairo_surface_t *icon=cairo_image_surface_create_for_data((unsigned char *)mark->pixels,CAIRO_FORMAT_ARGB32,256,256,mark->pitch);
+        pen=cairo_create(icon);
+        drawMark(0,0,256);
+        cairo_destroy(pen);
+        cairo_surface_destroy(icon);
+        SDL_SetWindowIcon(window,mark);
+        SDL_DestroySurface(mark);
+    }
+#endif
     SDL_SetWindowMinimumSize(window,900,640);
     renderer=SDL_CreateRenderer(window,nullptr);
     if (!renderer) {fprintf(stderr,"%s\n",SDL_GetError());return 1;}

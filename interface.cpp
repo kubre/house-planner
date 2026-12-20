@@ -583,12 +583,8 @@ static void gapReadout(const Plan &plan) {
 
 void commandBar(double width, const char *mode) {
     fill({0,0,width,46},graphite);
-    double x=15,y=23;
-    Point house[]={{x,y-3},{x+11,y-11},{x+22,y-3},{x+22,y+10},{x,y+10}};
-    poly(house,5,highlight,1.55);
-    line(x+8,y-2,x+8,y+10,highlight,1.5);
-    line(x+8,y+3,x+16,y+3,highlight,1.5);
-    label("House Planner",x+33,y,15,paper,true);
+    drawMark(8,5,36);
+    label("House Planner",49,23,15,paper,true);
     line(171,12,171,34,0x495560);
     if (mode) label(mode,188,23,13,highlight,true);
 }

@@ -1,9 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="in.kubre.houseplanner"
-    android:versionCode="2" android:versionName="1.1">
+    android:versionCode="3" android:versionName="1.2">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
-    <application android:label="House Planner" android:icon="@drawable/house_planner"
+    <application android:label="House Planner" android:icon="@mipmap/house_planner" android:roundIcon="@mipmap/house_planner"
         android:hasCode="false" android:allowBackup="false" android:extractNativeLibs="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar.Fullscreen">
         <activity android:name="android.app.NativeActivity" android:exported="true"

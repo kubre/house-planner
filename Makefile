@@ -7,7 +7,7 @@ INCLUDES = -I$(SDK)/include -I$(SDK)/include/cairo
 BUNDLE = build/House\ Planner.app/Contents
 export ZIG_GLOBAL_CACHE_DIR = $(CURDIR)/build/zig-cache
 
-.PHONY: all preview mac-sdk
+.PHONY: all preview mac-sdk run-mac desktop
 all: build/house-planner
 
 build/house-planner: $(SOURCES) $(HEADERS)
@@ -20,6 +20,23 @@ mac-sdk:
 	rsync -aL mac:/opt/homebrew/opt/sdl3/lib/libSDL3.dylib mac:/opt/homebrew/opt/cairo/lib/libcairo.dylib $(SDK)/lib/
 
 preview: $(BUNDLE)/MacOS/HousePlanner $(BUNDLE)/Info.plist $(BUNDLE)/Resources/HousePlanner.icns
+
+run-mac: preview
+	rsync -rltpc "build/House Planner.app" mac:Documents/house-planner/
+	ssh mac 'set -e; app="$$HOME/Documents/house-planner/House Planner.app"; \
+		plutil -lint "$$app/Contents/Info.plist"; touch "$$app"; \
+		/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$$app"; \
+		for pid in $$(pgrep -x HousePlanner); do \
+			if ps -p "$$pid" -o command= | grep -Fq "$$app/Contents/MacOS/HousePlanner"; then kill -USR1 "$$pid"; fi; \
+		done; open "$$app"'
+
+desktop: all build/in.kubre.houseplanner.png
+	printf '%s\n' '[Desktop Entry]' 'Type=Application' 'Name=House Planner' \
+		'Exec="$(CURDIR)/build/house-planner"' 'Icon=$(CURDIR)/build/in.kubre.houseplanner.png' \
+		'StartupWMClass=in.kubre.houseplanner' 'Categories=Graphics;3DGraphics;Engineering;' > build/in.kubre.houseplanner.desktop
+
+build/in.kubre.houseplanner.png: build/application-icon
+	$< "$@"
 
 $(BUNDLE)/MacOS/HousePlanner: $(SOURCES) $(HEADERS)
 	mkdir -p $(BUNDLE)/MacOS $(BUNDLE)/Resources
@@ -47,6 +64,6 @@ $(ANDROID_LIBRARIES) &: android/build_dependencies.sh
 	ANDROID_NDK_HOME="$(ANDROID_NDK_HOME)" bash android/build_dependencies.sh arm64-v8a
 	ANDROID_NDK_HOME="$(ANDROID_NDK_HOME)" bash android/build_dependencies.sh x86_64
 
-build/android/HousePlanner.apk: $(ANDROID_LIBRARIES) $(filter-out main.cpp,$(SOURCES)) $(HEADERS) $(wildcard android/*) build/application-icon Makefile
+build/android/HousePlanner.apk: $(ANDROID_LIBRARIES) $(filter-out main.cpp,$(SOURCES)) $(HEADERS) $(wildcard android/* android/res/*/*.xml) build/application-icon Makefile
 	MAKEFLAGS= "$(ANDROID_NDK_HOME)/ndk-build" -j8 NDK_PROJECT_PATH=null NDK_APPLICATION_MK="$(CURDIR)/android/Application.mk" APP_BUILD_SCRIPT="$(CURDIR)/android/Android.mk" HOUSE_SOURCES="$(SOURCES)" NDK_OUT="$(CURDIR)/build/android/obj" NDK_LIBS_OUT="$(CURDIR)/build/android/lib"
 	bash android/package.sh

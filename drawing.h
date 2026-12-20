@@ -44,4 +44,5 @@ double textWidth(const char *value, double size, bool bold = false);
 void shortDistance(char *out,int size,double feet,bool metric);
 void number(char *buffer, int length, double value, int decimals = 2);
 void drawContents(Kind kind, Rect r, double scale, int turns, const Decor &decor={});
-void drawMark(double x, double y, double size);
+enum IconLayer { ApplicationIcon, IconBackground, IconForeground, IconMonochrome };
+void drawMark(double x, double y, double size, IconLayer layer=ApplicationIcon);
