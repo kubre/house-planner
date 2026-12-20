@@ -108,8 +108,8 @@ static void drawPlot(Rect bounds, const Plan &plan, int level) {
         }
     }
     if ((!app.sitePanel || app.exporting || app.hand) && (!app.ruler.active || (app.ruler.room<0 && !app.ruler.tape && !app.ruler.door.width))) {
-        if (p.sides[BackSide]==OpenLand) dimension(bounds.x,bounds.y-27,bounds.w,false,p.width);
-        if (p.sides[LeftSide]==OpenLand) dimension(bounds.x-29,bounds.y,bounds.h,true,depth(p));
+        if (p.sides[BackSide]==OpenLand && !shortSetback(p,BackSide)) dimension(bounds.x,bounds.y-27,bounds.w,false,p.width);
+        if (p.sides[LeftSide]==OpenLand && !shortSetback(p,LeftSide)) dimension(bounds.x-29,bounds.y,bounds.h,true,depth(p));
     }
     drawSurroundings(bounds,p,false);
 }
@@ -261,7 +261,7 @@ void drawShower(const Space &room,const RoomWall *walls,double scale,bool edit) 
 void drawWindowMarks(Rect bounds,double scale,double thickness,const RoomWall *walls,int selected) {
     for (int i=0;i<4;++i) {
         const WindowOpening &window=walls[i].window;
-        if (!window.width && i!=selected) continue;
+        if (!window.width && i!=selected && !walls[i].adjoining) continue;
         double length=(i%2 ? bounds.h : bounds.w)*scale;
         Rect origin=turnBounds(bounds,{},i);
         Point p=screen({origin.x,origin.y});
@@ -272,6 +272,12 @@ void drawWindowMarks(Rect bounds,double scale,double thickness,const RoomWall *w
         cairo_rotate(pen,i*pi*.5);
         cairo_set_line_cap(pen,CAIRO_LINE_CAP_BUTT);
         if (active) line(0,0,length,0,pine,thickness+5);
+        if (walls[i].adjoining) {
+            double y=-thickness*.5-3.5;
+            line(0,y,length,y,0xf6dfb7,7);
+            for (double t=0;t<length-6;t+=6) line(t,y+3,t+6,y-3,0x976f41,1.3);
+            line(0,y-3.5,length,y-3.5,0x926942,1.1);
+        }
         if (w>1) {
             double offset=thickness*.37;
             Color stroke=active ? pine : 0x456d78;
@@ -283,7 +289,7 @@ void drawWindowMarks(Rect bounds,double scale,double thickness,const RoomWall *w
             }
         }
         cairo_restore(pen);
-        if (app.room.id && !app.ruler.active && !app.exporting && app.room.flat) {
+        if ((window.width || active) && app.room.id && !app.ruler.active && !app.exporting && app.room.flat) {
             double start=selected>=0 ? 0 : window.start;
             double span=selected>=0 ? length/scale : window.width;
             Rect segment=screenRect(turnBounds(bounds,{start,0,span,0},i));
@@ -413,6 +419,10 @@ void drawFloorContents(const Plan &plan, int level, bool preview) {
     }
     if (app.ruler.active) return;
     drawSunOnPlan(plan,level);
+    if (!app.exporting && app.sitePanel && app.siteTab==SetbacksTab)
+        drawSetbackLimit(plan.plot,app.siteSide);
+    else if (!app.exporting && app.menu==CheckPlan && app.concern>=0 && app.review.concerns[app.concern].problem==ShortSetback)
+        drawSetbackLimit(plan.plot,app.review.concerns[app.concern].side);
     for (int i=0;i<visible.count;++i) {
         const Space &s=plan.spaces[visible[i]];
         Rect r=screenRect(s.bounds);

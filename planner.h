@@ -307,6 +307,9 @@ void drawSurroundings(Rect bounds, Plot plot, bool land);
 void drawSitePanel(Rect panel, const Plan &plan);
 void drawSiteTools(Rect panel,const Plan &plan);
 void drawCompass(Rect view,const Plot &p);
+inline constexpr const char *sideNames[]={"Back","Right","Front","Left"};
+void drawSetbackLimit(const Plot &p,Side side);
+void setbackReport(char *text,int size,const Plot &p,Side side);
 void drawSunOnPlan(const Plan &plan,int level);
 const char *siteFieldName(Field field);
 struct SunPosition {

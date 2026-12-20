@@ -120,6 +120,15 @@ inline double requiredSetback(const Plot &p,int side) {
     return distance;
 }
 
+inline bool shortSetback(const Plot &p,int side) {
+    return setback(p,side)+epsilon<requiredSetback(p,side);
+}
+
+inline int firstShortSetback(const Plot &p) {
+    for (int side=0;side<4;++side) if (shortSetback(p,side)) return side;
+    return -1;
+}
+
 enum Configuration : unsigned char {
     Automatic, OneWall, CornerKitchen, Parallel, Island, ThreeWalls,
     Shower, BathTub, WetRoom, ToiletOnly,
@@ -415,11 +424,12 @@ bool adjoiningWall(const Plot &plot,const Space &room,int side);
 Span artSpace(const Space &room,int side,const RoomWall &wall);
 Span artSpace(const Plan &plan,const Space &room,int side);
 
-enum Problem { NoEntrance, NoStairs, NoDoor, SmallSpace, NoDriveway, BlockedDoor, MisplacedLanding, ShortTread };
+enum Problem { NoEntrance, NoStairs, NoDoor, SmallSpace, NoDriveway, BlockedDoor, MisplacedLanding, ShortTread, ShortSetback };
 
 struct Concern {
     Problem problem;
     int floor, index, neighbor;
+    Side side=FrontSide;
 };
 
 struct PlanReview {

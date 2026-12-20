@@ -639,6 +639,7 @@ static void toolbar(double width, double height, double left) {
     }
     double siteWidth=width-x>=321 ? 128 : 94;
     commandButton({x,0,siteWidth,46},EditRoads,RoadIcon,siteWidth>100 ? "Roads & sun" : "Roads",app.sitePanel);
+    if (firstShortSetback(app.plan.plot)>=0) circle(x+siteWidth-6,10,4,0xffb27b);
     if (width-x>385) {
         icon(CheckIcon,width-265,23,app.saved ? highlight : edge,14);
         label(app.saved ? "Saved" : "New plan",width-252,23,12,edge);
@@ -1507,6 +1508,7 @@ static void houseIdeas(double width, double height, double panel, double left) {
     if (!app.ideaValid) app.targetCount=0;
     commandBar(width,"House ideas");
     if (app.ideaValid) commandButton({286,0,119,46},EditRoads,RoadIcon,"Roads & sun",app.sitePanel);
+    if (app.ideaValid && firstShortSetback(proposedHome.plot)>=0) circle(400,10,4,0xffb27b);
     bool door=app.review.count && app.review.concerns[0].problem==NoDoor && app.review.concerns[0].neighbor>=0;
     bool repair=app.ideaValid && (door || app.repairLayout>=0);
     bool reshaped=proposedHome.plot!=app.plan.plot;

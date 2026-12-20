@@ -191,7 +191,10 @@ void drawLand(Rect bounds) {
         else if (occupied) drawFloorContents(app.plan,app.level,true);
         if (margins) {dash(8,5);poly(inside,count,pine,2.5);dash();}
     }
-    if (!occupied && !sample) drawSunOnPlan(app.plan,app.level);
+    if (!occupied && !sample) {
+        drawSunOnPlan(app.plan,app.level);
+        if (app.sitePanel && app.siteTab==SetbacksTab) drawSetbackLimit(plot,app.siteSide);
+    }
     Rect center=screenRect(layout(plot));
     double x=midX(center),y=midY(center);
     char n[44],value[70];

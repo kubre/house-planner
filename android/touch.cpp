@@ -412,14 +412,20 @@ static void inspectTools(Rect r) {
     toolName(r,title,true);
     if (!app.review.count) {
         label("No issues found in these checks.",r.x,r.y+67,14,pine,true,0,r.w);
-        label("Doors, stairs, drive and basic room sizes",r.x,r.y+94,13,muted,false,0,r.w);
+        label("Spacing, doors, stairs, drive and room sizes",r.x,r.y+94,13,muted,false,0,r.w);
         return;
     }
-    const char *names[]={"No path to a road","Stairs missing","Missing doorway","Too little room","No clear driveway","Doorway blocked","No landing at the door","Short stair treads"};
+    const char *names[]={"No path to a road","Stairs missing","Missing doorway","Too little room","No clear driveway","Doorway blocked","No landing at the door","Short stair treads","Short setback"};
     int i=app.concern<0 ? 0 : app.concern;
     Concern issue=app.review.concerns[i];
-    label(names[issue.problem],r.x,r.y+59,17,warning,true);
-    snprintf(title,sizeof(title),"%s floor   /   %.32s",levelName(issue.floor),issue.index>=0 ? spaceName(app.plan.spaces[issue.index]) : "Stairs");
+    if (issue.problem==ShortSetback) {
+        snprintf(title,sizeof(title),"%s setback",sideNames[issue.side]);
+        label(title,r.x,r.y+59,17,warning,true);
+        setbackReport(title,sizeof(title),app.plan.plot,issue.side);
+    } else {
+        label(names[issue.problem],r.x,r.y+59,17,warning,true);
+        snprintf(title,sizeof(title),"%s floor   /   %.32s",levelName(issue.floor),issue.index>=0 ? spaceName(app.plan.spaces[issue.index]) : "Stairs");
+    }
     label(title,r.x,r.y+88,14,ink,true,0,r.w);
     const char *repair="Try fitting this floor";
     if (issue.problem==NoDoor && issue.neighbor>=0) repair="Add doorway";
@@ -427,6 +433,7 @@ static void inspectTools(Rect r) {
     if (issue.problem==BlockedDoor) repair="Clear path";
     if (issue.problem==MisplacedLanding) repair="Preview aligned stairs";
     if (issue.problem==ShortTread) repair="Preview deeper steps";
+    if (issue.problem==ShortSetback) repair="Review spacing";
     tile({r.x,r.y+114,r.w,45},ApplyRepair,0,repair,false,CheckIcon,true);
     tile({r.x,r.y+169,r.w,43},ReviewConcern,(i+1)%app.review.count,"Next issue");
 }
@@ -626,6 +633,7 @@ static void navigation(Rect row,Page page) {
             fill({b.x+5,b.y,b.w-10,2},pine);
         }
         icon(trial ? edits[i] : icons[i],midX(b),b.y+18,c,20);
+        if (option==StreetsPage && firstShortSetback(design().plot)>=0) circle(midX(b)+14,b.y+12,4,warning);
         label(trial ? draft[i] : titles[i],midX(b),bottom(b)-15,12.5,c,true,.5,b.w-4);
         target(b,TouchPage,option);
     }

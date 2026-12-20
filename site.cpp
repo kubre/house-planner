@@ -1,7 +1,6 @@
 #include "planner.h"
 #include "fittings.h"
 
-static const char *sideNames[]={"Back","Right","Front","Left"};
 static const char *settings[]={"Open","Road","Trees","House"};
 
 void drawCompass(Rect view,const Plot &p) {
@@ -65,7 +64,8 @@ void drawSurroundings(Rect bounds, Plot p, bool land) {
     for (int i=0;i<4;++i) {
         Side side=(Side)i;
         Surrounding kind=p.sides[i];
-        if (kind==OpenLand && !drag && !(interactive && app.sitePanel && app.siteTab<SunTab)) continue;
+        bool shortfall=shortSetback(p,side);
+        if (kind==OpenLand && !shortfall && !drag && !(interactive && app.sitePanel && app.siteTab<SunTab)) continue;
         bool vertical=i%2;
         Rect bar=strip(bounds,side,land ? (vertical ? (app.touch ? 39 : 62) : 44) : (vertical ? 32 : 28),land ? 30 : 27);
         if (!overlaps(bar,app.view.canvas)) continue;
@@ -75,6 +75,10 @@ void drawSurroundings(Rect bounds, Plot p, bool land) {
         Color base=kind==Trees ? 0xd6e6d1 : kind==Neighbour ? 0xe7e1d9 : primary ? 0xd3e0e4 : 0xdfe5e9;
         Color textColor=primary ? 0x345865 : 0x586d78;
         if (over || selected) {base=pine;textColor=paper;}
+        if (shortfall) {
+            base=over || selected ? warning : 0xffe2cd;
+            textColor=over || selected ? paper : 0x913711;
+        }
         cairo_save(pen);
         cairo_translate(pen,midX(bar),midY(bar));
         if (vertical) cairo_rotate(pen,-pi*.5);
@@ -102,14 +106,22 @@ void drawSurroundings(Rect bounds, Plot p, bool land) {
         }
         const char *name=kind==Road && primary ? "Main road" :
                          kind==Neighbour && neighbourDistance(p,side)<epsilon ? "At plot line" : settings[kind];
-        if (width>207) snprintf(content,sizeof(content),"%s   ·   %s%s",sideNames[i],name,dimension);
+        if (shortfall) {
+            char amount[32];
+            number(amount,sizeof(amount),requiredSetback(p,side)*unit(app.plan),3);
+            if (width>306) snprintf(content,sizeof(content),"%s   ·   %s   /   Setback min %s %s",sideNames[i],name,amount,lengthUnit());
+            else if (width>132) snprintf(content,sizeof(content),"%s   /   Min %s %s",sideNames[i],amount,lengthUnit());
+            else snprintf(content,sizeof(content),"Check gap");
+        }
+        else if (width>207) snprintf(content,sizeof(content),"%s   ·   %s%s",sideNames[i],name,dimension);
         else if (width>142) snprintf(content,sizeof(content),"%s%s",settings[kind],dimension);
         else snprintf(content,sizeof(content),"%s",name);
         double title=fmin(width,textWidth(content,12,true)+24);
         fill({-title*.5,-height*.5,title,height},base,2);
         label(content,0,0,12,textColor,true,.5,fmax(1,title-10));
         cairo_restore(pen);
-        if (interactive && !drag) target(bar,SelectBoundary,i,kind==Road ? "Click to edit, or drag the road to a different side" : "Change what is beside the plot");
+        if (interactive && !drag) target(bar,SelectBoundary,i,shortfall ? "Check the minimum setback on this side" :
+                                       kind==Road ? "Click to edit, or drag the road to a different side" : "Change what is beside the plot");
     }
 }
 
@@ -141,6 +153,45 @@ static void distanceLabel(char *out,int size,double feet) {
     snprintf(out,size,"%s %s",amount,lengthUnit());
 }
 
+void setbackReport(char *text,int size,const Plot &p,Side side) {
+    char current[28],required[28];
+    distanceLabel(current,sizeof(current),setback(p,side));
+    distanceLabel(required,sizeof(required),requiredSetback(p,side));
+    snprintf(text,size,"Set %s   /   Need %s",current,required);
+}
+
+void drawSetbackLimit(const Plot &p,Side side) {
+    if (!shortSetback(p,side)) return;
+    Point points[6];
+    int count=outline(p,false,points);
+    cairo_save(pen);
+    for (int i=0;i<count;++i) {
+        Point v=screen(points[i]);
+        if (i) cairo_line_to(pen,v.x,v.y);
+        else cairo_move_to(pen,v.x,v.y);
+    }
+    cairo_close_path(pen);
+    cairo_clip(pen);
+    SiteEdge edge=siteEdge(p,side);
+    double start=setback(p,side),end=requiredSetback(p,side);
+    const Field fields[]={Back,Right,Front,Left};
+    for (int i=0;i<count;++i) {
+        if (plotSide(p,i)!=fields[side]) continue;
+        SiteEdge segment={points[i],edge.along,edge.length};
+        double span=segment.local(points[(i+1)%count]).x;
+        double from=fmin(0,span),to=fmax(0,span);
+        if (p.shape==Taper) {from-=p.width;to+=p.width;}
+        Point region[]={screen(segment.at(from,start)),screen(segment.at(to,start)),
+                        screen(segment.at(to,end)),screen(segment.at(from,end))};
+        poly(region,4,0xef6b28,0,.19);
+        line(region[2].x,region[2].y,region[3].x,region[3].y,paper,3.5);
+        dash(7,4);
+        line(region[2].x,region[2].y,region[3].x,region[3].y,warning,2.1);
+        dash();
+    }
+    cairo_restore(pen);
+}
+
 static void quantity(Rect row,Field field,double value,const char *title=nullptr) {
     char text[56],numberText[32];
     if (lengthField(field)) distanceLabel(text,sizeof(text),value);
@@ -164,10 +215,12 @@ static void quantity(Rect row,Field field,double value,const char *title=nullptr
 
 static constexpr Side order[]={FrontSide,BackSide,LeftSide,RightSide};
 
-static void sideSelector(Rect row) {
+static void sideSelector(Rect row,const Plot &plot) {
     for (int i=0;i<4;++i) {
         Side side=order[i];
-        button(slot(row,i,4),SelectBoundary,side,NoIcon,sideNames[side],side==app.siteSide,false,true);
+        Rect cell=slot(row,i,4);
+        button(cell,SelectBoundary,side,NoIcon,sideNames[side],side==app.siteSide,false,true);
+        if (shortSetback(plot,side)) circle(right(cell)-6,cell.y+6,3.5,warning);
     }
 }
 
@@ -451,7 +504,8 @@ static void sunRows(Rect area,const Plot &p,double step) {
     }
 }
 
-static void spacingDrawing(Rect r,const Plot &p) {
+static void spacingDrawing(Rect r,const Plan &plan) {
+    const Plot &p=plan.plot;
     Side side=app.siteSide;
     const Boundary &b=p.surroundings[side];
     bool street=p.sides[side]==Road;
@@ -459,28 +513,43 @@ static void spacingDrawing(Rect r,const Plot &p) {
     double road=street ? b.roadWidth : 0;
     double outside=house ? neighbourDistance(p,side) : road;
     double gap=setback(p,side);
-    double height=fmax(14,house ? b.houseHeight : 0);
-    double scale=fmin((r.w-20)/(gap+outside+16),(r.h-42)/height);
-    double y=bottom(r)-27,x=midX(r)+(gap-outside)*scale/2;
+    double home=storeyHeight*plan.floors;
+    double height=fmax(home,house ? b.houseHeight : 0);
+    double scale=fmin((r.w-24)/(gap+outside+18),(r.h-57)/height);
+    double y=bottom(r)-26,x=midX(r)+(gap-outside)*scale*.5;
     double left=x-gap*scale,end=x+outside*scale;
+    double width=fmin(54,(r.w-(gap+outside)*scale)*.5-10);
     fill(r,0xf3f7f7,4);
-    double home=fmin(10,height)*scale;
-    fill({left-8*scale,y-home,8*scale,home},0x88bbbb);
-    double far=house ? end+8*scale : right(r)-9;
-    fill({r.x+9,y,far-r.x-9,4},0x86a588);
-    if (house) fill({end,y-b.houseHeight*scale,8*scale,b.houseHeight*scale},0xbaafa2);
+    fill({r.x+9,y,r.w-18,4},0x8aa98f);
     if (street) {
         fill({x,y,road*scale,5},0x667d84);
-        dash(3,3);line(x+road*scale*.5,r.y+24,x+road*scale*.5,y+5,muted,1);dash();
+        dash(3,3);line(x+road*scale*.5,r.y+26,x+road*scale*.5,y+5,muted,1);dash();
     }
-    line(x,r.y+26,x,y+7,pine,1.6);
+    auto building=[&](double start,double feet,Color material,Color trim) {
+        double top=y-feet*scale;
+        fill({start,top,width,y-top},material);
+        line(start,top,start+width,top,trim,2);
+        double step=storeyHeight*scale;
+        if (step>=6) for (double split=y-step;split>top+2;split-=step)
+            line(start,split,start+width,split,trim,1,.65);
+    };
+    building(left-width,home,0x8fc5c5,0x2b767a);
+    if (house) building(end,b.houseHeight,0xd3c8ba,0x988778);
+    line(x,r.y+27,x,y+7,pine,1.6);
     char measure[42],text[84];
     distanceLabel(measure,sizeof(measure),gap+outside);
-    snprintf(text,sizeof(text),"%s   ·   %s",house ? "Wall to wall" : street ? "To far road edge" : "To plot line",measure);
-    label(text,midX(r),r.y+12,12.5,ink,true,.5,r.w-8);
-    line(left,y-7,end,y-7,ink,1.3);
-    line(left,y-12,left,y-2,ink,1.3);
-    line(end,y-12,end,y-2,ink,1.3);
+    snprintf(text,sizeof(text),"%s   ·   %s",house ? "Gap at setback" : street ? "To far road edge" : "To plot line",measure);
+    label(text,midX(r),r.y+13,12.5,ink,true,.5,r.w-8);
+    if (end-left>3) {
+        line(left,y-7,end,y-7,ink,1.3);
+        line(left,y-12,left,y-2,ink,1.3);
+        line(end,y-12,end,y-2,ink,1.3);
+    }
+    if (shortSetback(p,side)) {
+        double need=fmax(r.x+7,x-requiredSetback(p,side)*scale);
+        fill({need,y-5,left-need,10},0xd56633);
+        dash(4,3);line(need,r.y+27,need,y+6,warning,1.7);dash();
+    }
     label("Plot line",limit(x,r.x+31,right(r)-31),y+17,11,pine,true,.5);
 }
 
@@ -499,7 +568,7 @@ void drawSiteTools(Rect panel,const Plan &plan) {
     if (app.siteTab==SidesTab) {
         roadSwitches(row,p,true);
         row.y+=step;
-        sideSelector(row);
+        sideSelector(row,p);
         row.y+=step;
         typeSelector(row,p);
         row.y+=step;
@@ -512,7 +581,7 @@ void drawSiteTools(Rect panel,const Plan &plan) {
         button(row,SelectSiteTab,DimensionsTab,RulerIcon,action,false,false,true);
         return;
     }
-    sideSelector(row);
+    sideSelector(row,p);
     row.y+=step;
     Rect area={row.x,row.y,row.w,bottom(panel)-row.y};
     if (app.siteTab==DimensionsTab) sizes(area,plan,step);
@@ -537,9 +606,9 @@ void drawSitePanel(Rect panel,const Plan &plan) {
         y+=compact ? 113 : 158;
         sunRows({x,y,w,last-y},p,step);
     } else if (app.siteTab==SetbacksTab) {
-        sideSelector({x,y,w,34});y+=45;
+        sideSelector({x,y,w,34},p);y+=45;
         double size=compact ? 113 : 164;
-        spacingDrawing({x,y,w,size},p);
+        spacingDrawing({x,y,w,size},plan);
         y+=size+12;
         spacingRows({x,y,w,last-y},plan,step);
     } else {
@@ -549,10 +618,10 @@ void drawSitePanel(Rect panel,const Plan &plan) {
         roadSwitches({x,y,w,compact ? 44. : 50.},p,false);
         y+=compact ? 58 : 71;
         label("EDIT A SIDE",x,y+6,11.5,muted,true);
-        if (requiredSetback(p,app.siteSide)>setback(p,app.siteSide)+epsilon)
+        if (shortSetback(p,app.siteSide))
             label("Check spacing",x+w,y+6,12,warning,true,1);
         y+=19;
-        sideSelector({x,y,w,step-5});y+=step;
+        sideSelector({x,y,w,step-5},p);y+=step;
         typeSelector({x,y,w,step-5},p);y+=step;
         char info[112];
         bool align=roadAccess(plan,info,sizeof(info));

@@ -511,6 +511,8 @@ int blockingPiece(const Plan &plan,const Space &room,Opening &door) {
 
 void inspectAccess(const Plan &plan,PlanReview &review) {
     inspectPlan(plan,review);
+    for (int side=0;side<4;++side)
+        if (shortSetback(plan.plot,side)) review.concerns.append()={ShortSetback,0,-1,-1,(Side)side};
     for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
         if (s.kind==Stairs) {

@@ -17,6 +17,7 @@ static void markDoors(const Concern *issue) {
         if (door.width) mark(door.center);
     }
     if (!issue) return;
+    if (issue->problem==ShortSetback) return;
     if (issue->problem==NoStairs) {
         for (int i=0;i<plan.spaces.count;++i) {
             const Space &s=plan.spaces[i];
@@ -105,6 +106,12 @@ static void reviewPanel(Rect r, const Concern *issue) {
         const char *first="",*second="",*action="Try fitting this floor";
         char repair[104];
         switch (issue->problem) {
+            case ShortSetback:
+                setbackReport(repair,sizeof(repair),plan.plot,issue->side);
+                first=repair;
+                second="Check the distances you entered.";
+                action="Review spacing";
+                break;
             case NoEntrance:
                 first="No clear front entrance.";
                 second="Leave a path from the hall to the road.";
@@ -151,7 +158,8 @@ static void reviewPanel(Rect r, const Concern *issue) {
                 break;
             }
         }
-        snprintf(text,sizeof(text),"%s floor%s%s",levelName(issue->floor),s ? "   ·   " : "",s ? spaceName(*s) : "");
+        if (issue->problem==ShortSetback) snprintf(text,sizeof(text),"%s setback",sideNames[issue->side]);
+        else snprintf(text,sizeof(text),"%s floor%s%s",levelName(issue->floor),s ? "   ·   " : "",s ? spaceName(*s) : "");
         label(text,x,y+11,16,ink,true,0,w);
         label(first,x,y+39,14,ink,false,0,w);
         label(second,x,y+61,13,muted,false,0,w);
@@ -165,7 +173,7 @@ static void reviewPanel(Rect r, const Concern *issue) {
 void drawReview(double width, double height, double panel, double left) {
     app.targetCount=0;
     commandBar(width,"Check plan");
-    label("Doors, stairs, parking and room sizes",width*.5+9,23,13,edge,false,.5,width-611);
+    label("Spacing, doors, stairs, parking and room sizes",width*.5+9,23,13,edge,false,.5,width-611);
     commandButton({width-238,6,33,34},canUndo() ? Undo : None,UndoIcon,nullptr);
     commandButton({width-201,6,33,34},canRedo() ? Redo : None,RedoIcon,nullptr);
     commandButton({width-152,8,140,30},Cancel,CheckIcon,"Back to rooms",false,true);

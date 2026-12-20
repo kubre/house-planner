@@ -248,6 +248,7 @@ bool saveSession() {
         }
         fprintf(file,"TrialLand %d %d\n",app.trialLand,app.replacing);
     }
+    if (app.sitePanel) fprintf(file,"Site %d %d %d\n",app.siteSide,app.siteTab,app.light);
     bool ok=!ferror(file);
     return fclose(file)==0 && ok && rename(temporary,path)==0;
 }
@@ -292,6 +293,15 @@ void resumeSession() {
                 if (fscanf(file," Layout %d",&variant)==1 && variant>=0 && variant<layoutCount) {
                     app.options.variant=variant;
                     restoreTrials(file);
+                    int side,tab,light;
+                    if (fscanf(file," Site %d %d %d",&side,&tab,&light)==3 && side>=0 && side<4 &&
+                        tab>=SidesTab && tab<=DirectionTab && light>=Daylight && light<lightCount) {
+                        app.sitePanel=true;
+                        app.siteSide=(Side)side;
+                        app.siteTab=(SiteTab)tab;
+                        app.light=(LightMode)light;
+                        if (!app.menu) app.model=model;
+                    }
                 }
             }
         }
@@ -1490,6 +1500,13 @@ static void reviewAction(Action action, int value) {
         restore(action==Redo);
     } else if (action==ApplyRepair && app.concern>=0) {
         const Concern &item=app.review.concerns[app.concern];
+        if (item.problem==ShortSetback) {
+            cancelEdit();
+            app.sitePanel=true;
+            app.siteSide=item.side;
+            app.siteTab=SetbacksTab;
+            return;
+        }
         if (item.problem==ShortTread || item.problem==MisplacedLanding) {
             if (!improveStairs(proposedHome,plan,item.index,item.problem)) {
                 notify("No clear fit. Move the stairs or give them more space.",true);
@@ -1645,12 +1662,13 @@ static void editSite(Action action, int value) {
     app.placing=kindCount;
     if (action==EditRoads) {
         app.sitePanel=!app.sitePanel;
-        app.siteSide=p.mainRoad;
-        app.siteTab=SidesTab;
+        int issue=firstShortSetback(p);
+        app.siteSide=issue>=0 ? (Side)issue : p.mainRoad;
+        app.siteTab=issue>=0 ? SetbacksTab : SidesTab;
         return;
     }
     if (action==SelectBoundary) {
-        if (!app.sitePanel || app.siteTab>=SunTab) app.siteTab=SidesTab;
+        if (!app.sitePanel || app.siteTab>=SunTab) app.siteTab=shortSetback(p,value) ? SetbacksTab : SidesTab;
         app.sitePanel=true;
         app.siteSide=(Side)value;
         return;
