@@ -344,9 +344,8 @@ static void toiletTop(Rect r, Toilet toilet) {
     if (toilet==Washlet) line(.23,tank+.15,r.w-.23,tank+.15,pine,.105);
 }
 
-static void drawFittings(Kind kind, const Decor &decor, double w,double h) {
+static void drawFittings(const Fittings &set,const Decor &decor) {
     const Materials &style=materials[decor.palette];
-    Fittings set=fittings(kind,decor,w,h);
     for (int i=0;i<set.count;++i) {
         Fitting item=set.pieces[i];
         Rect p=item.bounds;
@@ -412,10 +411,10 @@ static void drawFittings(Kind kind, const Decor &decor, double w,double h) {
     }
 }
 
-void drawContents(Kind kind, Rect r, double scale, int turns, const Decor &decor) {
+static void drawContents(Kind kind, Rect r, double scale, int turns, const Decor &decor,const Plan *plan,const Space *room) {
     if (r.w<10 || r.h<10 || scale<1) return;
     Rect footprint={0,0,r.w/scale,r.h/scale};
-    turns=furnitureTurns(kind,footprint,turns,decor.layout);
+    turns=room ? roomTurn(*room) : furnitureTurns(kind,footprint,turns,decor.layout);
     cairo_save(pen);
     clip(inset(r,1));
     cairo_translate(pen,midX(r),midY(r));
@@ -433,29 +432,42 @@ void drawContents(Kind kind, Rect r, double scale, int turns, const Decor &decor
             for (double x=step;x<w;x+=step) line(x,0,x,h,tile ? paper : 0xb4936e,tile ? .066 : .031,tile ? .61 : .34);
             if (tile) for (double y=step;y<h;y+=step) line(0,y,w,y,paper,.066,.61);
         }
-        drawFittings(kind,decor,w,h);
+        if (room) drawFittings(roomFittings(*plan,*room),decor);
+        else drawFittings(fittings(kind,decor,w,h),decor);
     } else if (kind==Stairs) {
-        StairRun run=stairRun(w,h);
+        StairRun run=room ? stairRun(*plan,*room) : stairRun(w,h);
+        Rect clear=run.clear;
+        if (run.rightFirst) {cairo_translate(pen,midX(clear)*2,0);cairo_scale(pen,-1,1);}
         double start=run.nearY,end=run.farY;
-        double x=run.flight*.5;
-        fill({.15,end,w-.3,start-end},0xf6dfbf);
+        double x=clear.x+run.flight*.5,other=x+run.flight;
+        fill({clear.x,end,clear.w,start-end},0xf6dfbf);
         for (int i=0;i<run.risers;++i) {
             double y=end+i*run.tread;
-            if (i+1<run.risers) fill({.15,y,w-.3,run.tread*.22},0xceb99c);
-            line(.14,y,w-.14,y,0x937f64,.055);
+            if (i+1<run.risers) fill({clear.x,y,clear.w,run.tread*.22},0xceb99c);
+            line(clear.x,y,right(clear),y,0x937f64,.055);
         }
-        double point=run.folded ? end/2 : end-.44;
-        line(x,start+.55,x,point,slate,.078);
+        double point=run.folded ? (clear.y+end)*.5 : end-.44;
+        double entry=(start+bottom(clear))*.5;
+        circle(x,entry,.15,pine);
+        line(x,entry,x,point,pine,.105);
         if (run.folded) {
-            line(w*.5,end,w*.5,start,0x495b56,.17);
-            line(x,point,w-x,point,slate,.078);
-            line(w-x,start+.55,w-x,point,slate,.078);
-            line(w-x,start+.55,w-x-.47,start-.21,slate,.085);
-            line(w-x,start+.55,w-x+.47,start-.21,slate,.085);
+            line(midX(clear),end,midX(clear),start,0x495b56,.17);
+            line(x,point,other,point,pine,.105);
+            line(other,entry,other,point,pine,.105);
+            line(other,entry,other-.47,entry-.76,pine,.11);
+            line(other,entry,other+.47,entry-.76,pine,.11);
         } else {
             line(x,point,x-.46,point+.82,slate,.09);
             line(x,point,x+.46,point+.82,slate,.09);
         }
     }
     cairo_restore(pen);
+}
+
+void drawContents(const Plan &plan,const Space &room,Rect r,double scale) {
+    drawContents(room.kind,r,scale,room.turns,room.decor,&plan,&room);
+}
+
+void drawContents(Kind kind,Rect r,double scale,int turns,const Decor &decor) {
+    drawContents(kind,r,scale,turns,decor,nullptr,nullptr);
 }

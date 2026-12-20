@@ -70,7 +70,7 @@ static void drawPlot(Rect bounds, const Plan &plan, int level) {
     double spacing=garden ? limit(scale*1.9,16,45) : 8;
     for (double x=bounds.x-bounds.h;x<right(bounds);x+=spacing)
         line(x,bottom(bounds),x+bounds.h,bounds.y,garden ? 0xf1f5d5 : 0x94ac8e,garden ? spacing*.35 : .73,garden ? .24 : .34);
-    if (garden && p.shape==Rectangle && p.back>=3 && p.width>=8 && p.sides[BackSide]!=Road) {
+    if (garden && !p.surroundings[BackSide].surface && !p.surroundings[BackSide].tankPosition && p.shape==Rectangle && p.back>=3 && p.width>=8 && p.sides[BackSide]!=Road) {
         double radius=fmin(2.9,p.back*.42);
         drawSiteTree(bounds.x+(radius+1)*scale,bounds.y+(radius+.35)*scale,radius*scale,1);
         if (p.width>=15)
@@ -78,6 +78,7 @@ static void drawPlot(Rect bounds, const Plan &plan, int level) {
     }
     cairo_restore(pen);
     poly(inner,count,0xfffdf7);
+    drawYard(plan,level);
     if (app.grid && !app.exporting) {
         cairo_save(pen);
         cairo_move_to(pen,inner[0].x,inner[0].y);
@@ -127,13 +128,13 @@ static void setbackLabels(Rect bounds, const Plot &p) {
 
 }
 
-static void connection(const Space &a,const Space &b,DoorChoice choice) {
+static void connection(const Plan &plan,const Space &a,const Space &b,DoorChoice choice) {
     if (!enclosed(a) && !enclosed(b)) return;
-    Opening door=opening(a,b,choice);
+    Opening door=opening(plan,a,b,choice);
     if (door.width>0) {
         Point c=screen(door.center);
         double width=door.width*app.view.scale;
-        double weight=limit(app.view.scale*.37,2.8,7)+1;
+        double weight=fmax(2,mm(plan.appearance.partitionMM)*app.view.scale)+1;
         cairo_save(pen);
         cairo_translate(pen,c.x,c.y);
         if (door.vertical) cairo_rotate(pen,pi/2);
@@ -167,7 +168,7 @@ static void connection(const Space &a,const Space &b,DoorChoice choice) {
     }
 }
 
-static void spaceLabel(const Space &s,bool selected=false) {
+static void spaceLabel(const Plan &plan,const Space &s,bool selected=false) {
     Rect r=screenRect(s.bounds);
     if (r.w<28 || r.h<20) return;
     double y=midY(r);
@@ -188,7 +189,7 @@ static void spaceLabel(const Space &s,bool selected=false) {
     bool details=app.menu==PlanDetails && app.detailsSection==RoomDetails;
     bool study=twoLines && !app.exporting && app.menu!=PlanDetails && app.sitePanel && app.siteTab>=SunTab;
     double direct=study ? sunlitFloor(s) : -1;
-    const char *problem=direct<0 ? furnitureWarning(s) : nullptr;
+    const char *problem=direct<0 ? furnitureWarning(plan,s) : nullptr;
     if (direct>=0) {
         double amount=direct*squareUnit(app.plan);
         if (direct<.01) snprintf(areaText,sizeof(areaText),"Shade");
@@ -200,7 +201,7 @@ static void spaceLabel(const Space &s,bool selected=false) {
     }
     else if (problem) snprintf(areaText,sizeof(areaText),"%s",problem);
     else {
-        Rect measured=details && app.detailsInside ? clearInside(s) : selected ? roomMeasurement(s) : s.bounds;
+        Rect measured=details && app.detailsInside ? clearInside(plan,s) : selected ? roomMeasurement(s) : s.bounds;
         if (app.showSizes && !details) {
             char w[22],d[22];
             number(w,sizeof(w),measured.w*unit(app.plan),selected ? 3 : 2);
@@ -237,7 +238,7 @@ void drawShower(const Space &room,const RoomWall *walls,double scale,bool edit) 
         double x=walls[side].shower;
         ShowerType type=room.decor.shower;
         Color hardware=hardwareColor(room.decor.metal,room.decor.palette);
-        Rect start=turnBounds(room.bounds,{x,insideWall,0,0},side);
+        Rect start=turnBounds(room.bounds,{x,walls[side].depth,0,0},side);
         Point mount=screen({start.x,start.y});
         cairo_save(pen);
         cairo_translate(pen,mount.x,mount.y);
@@ -263,7 +264,7 @@ void drawShower(const Space &room,const RoomWall *walls,double scale,bool edit) 
         }
         cairo_restore(pen);
         if (edit && walls[side].wetRoom) {
-            Rect r=turnBounds(room.bounds,{x-.59,insideWall,1.18,type==HandShower ? .85 : 1.77},side);
+            Rect r=turnBounds(room.bounds,{x-.59,walls[side].depth,1.18,type==HandShower ? .85 : 1.77},side);
             Rect control=screenRect(r);
             if (contains(app.view.canvas,{midX(control),midY(control)}))
                 target(control,RoomCategory,EquipmentTab,"Choose a shower head");
@@ -315,10 +316,10 @@ void entranceTarget(Opening door,double scale,int room) {
     openingTarget(door.vertical ? Rect{p.x,p.y-w*.5,0,w} : Rect{p.x-w*.5,p.y,w,0},room,door.side,true);
 }
 
-void drawWindowMarks(Rect bounds,double scale,double thickness,const RoomWall *walls,int selected,int room) {
+void drawWindowMarks(Rect bounds,double scale,const RoomWall *walls,int selected,int room) {
     for (int i=0;i<4;++i) {
         const WindowOpening &window=walls[i].window;
-        if (!window.width && i!=selected && !walls[i].adjoining) continue;
+        double thickness=fmax(1,walls[i].depth*scale);
         double length=(i%2 ? bounds.h : bounds.w)*scale;
         Rect origin=turnBounds(bounds,{},i);
         Point p=screen({origin.x,origin.y});
@@ -328,7 +329,13 @@ void drawWindowMarks(Rect bounds,double scale,double thickness,const RoomWall *w
         cairo_translate(pen,p.x,p.y);
         cairo_rotate(pen,i*pi*.5);
         cairo_set_line_cap(pen,CAIRO_LINE_CAP_BUTT);
-        if (active) line(0,0,length,0,pine,thickness+5);
+        cairo_translate(pen,0,thickness*.5);
+        double from=0;
+        for (int j=0;j<=walls[i].doors.count;++j) {
+            double to=j<walls[i].doors.count ? walls[i].doors[j].start*scale : length;
+            if (to>from) line(from,0,to,0,active ? pine : 0x394a46,thickness);
+            if (j<walls[i].doors.count) from=fmax(from,walls[i].doors[j].end*scale);
+        }
         if (walls[i].adjoining) {
             double y=-thickness*.5-3.5;
             line(0,y,length,y,0xf6dfb7,7);
@@ -348,7 +355,7 @@ void drawWindowMarks(Rect bounds,double scale,double thickness,const RoomWall *w
         }
         cairo_restore(pen);
         if (room && w>1) {
-            openingTarget(screenRect(turnBounds(bounds,{window.start,0,window.width,0},i)),room,i,false);
+            openingTarget(screenRect(turnBounds(bounds,{window.start,walls[i].depth*.5,window.width,0},i)),room,i,false);
         } else if ((window.width || active) && app.room.id && !app.ruler.active && !app.exporting && app.room.flat) {
             double start=selected>=0 ? 0 : window.start;
             double span=selected>=0 ? length/scale : window.width;
@@ -430,14 +437,14 @@ void drawFloorContents(const Plan &plan, int level, bool preview) {
                 }
             }
         }
-        if (app.furniture || s.kind==Stairs) drawContents(s.kind,r,scale,s.turns,s.decor);
+        if (app.furniture || s.kind==Stairs) drawContents(plan,s,r,scale);
     }
     for (int i=0;i<visible.count;++i) {
         const Space &s=plan.spaces[visible[i]];
         Rect r=screenRect(s.bounds);
-        bool open=!enclosed(s);
+        if (enclosed(s)) continue;
         if (s.wallFree) dash(5,4);
-        border(r,open ? 0x6c8173 : 0x394a46,open ? 1.6 : limit(scale*.37,2.8,7));
+        border(r,0x6c8173,1.6);
         if (s.wallFree) dash();
     }
     if (!app.ruler.active && !app.exporting && (!preview || (app.menu==HouseIdeas && !app.homeSample.action))) {
@@ -457,15 +464,15 @@ void drawFloorContents(const Plan &plan, int level, bool preview) {
         if (!enclosed(s)) continue;
         RoomWall walls[4];
         bool shower=app.furniture && s.kind==Bath && scale>=3;
-        roomWalls(plan,s,s.id==entrance ? &entry : nullptr,walls,shower);
+        roomWalls(plan,s,s.id==entrance ? &entry : nullptr,walls,true);
         if (shower) drawShower(s,walls,scale,false);
-        drawWindowMarks(s.bounds,scale,limit(scale*.37,2.8,7),walls,-1,editOpenings ? s.id : 0);
+        drawWindowMarks(s.bounds,scale,walls,-1,editOpenings ? s.id : 0);
         if (editOpenings && s.id==entrance) entranceTarget(entry,scale,s.id);
     }
     for (int i=0;i<plan.links.count;++i) {
         Link l=plan.links[i];
         const Space &a=plan.spaces[findSpace(plan,l.a)], &b=plan.spaces[findSpace(plan,l.b)];
-        if (a.floor==level && b.floor==level) connection(a,b,l.door);
+        if (a.floor==level && b.floor==level) connection(plan,a,b,l.door);
     }
     if (hasEntry) {
         Point p=screen(entry.center);
@@ -474,7 +481,7 @@ void drawFloorContents(const Plan &plan, int level, bool preview) {
         cairo_rotate(pen,(entry.side-FrontSide)*pi*.5);
         p={};
         double width=entry.width*scale;
-        double weight=limit(scale*.37,2.8,7)+1;
+        double weight=fmax(2,mm(plan.appearance.exteriorMM)*scale)+1;
         line(p.x-width*.47,p.y,p.x+width*.47,p.y,0xfff7e5,weight);
         for (int side=-1;side<=1;side+=2)
             line(p.x+width*.5*side,p.y-weight*.67,p.x+width*.5*side,p.y+weight*.67,0x604f3d,1.8);
@@ -484,6 +491,21 @@ void drawFloorContents(const Plan &plan, int level, bool preview) {
             line(p.x,p.y+7,p.x+4,p.y+11,pine,1.9);
         }
         cairo_restore(pen);
+    }
+    if (level+1<plan.floors) {
+        ColumnLayout layout;
+        supportColumns(plan,layout);
+        for (int i=0;i<layout.columns.count;++i) {
+            const SupportColumn &column=layout.columns[i];
+            if (level>=column.top) continue;
+            Rect r=screenRect(column.bounds);
+            fill(r,0x213e45);
+            if (r.w>6) border(inset(r,1.7),0x9eced1,1);
+            if (r.w>11) {
+                line(r.x+2,r.y+2,right(r)-2,bottom(r)-2,0x9eced1,1);
+                line(r.x+2,bottom(r)-2,right(r)-2,r.y+2,0x9eced1,1);
+            }
+        }
     }
     if (app.ruler.active) return;
     drawSunOnPlan(plan,level);
@@ -497,7 +519,7 @@ void drawFloorContents(const Plan &plan, int level, bool preview) {
         if (app.exporting || (preview && (app.menu!=HouseIdeas || app.homeSample.action))) {
             if (!app.exporting && !app.menu && !app.hand && app.drag==NoDrag &&
                 contains(r,app.mouse) && !landHandle(app.mouse)) border(inset(r,2),pine,2);
-            spaceLabel(s);
+            spaceLabel(plan,s);
             continue;
         }
         if (s.id==(preview ? app.ideaSelected : app.selected) || s.id==app.linkSource) {
@@ -510,7 +532,7 @@ void drawFloorContents(const Plan &plan, int level, bool preview) {
             }
         } else if (!preview && s.id==app.lastAdded) border(inset(r,1),pine,2.7);
         else if (contains(r,app.mouse) && (preview || !app.hand) && app.drag==NoDrag && !app.confirmation && app.placing==kindCount) border(inset(r,2),pine,2);
-        spaceLabel(s,s.id==(preview ? app.ideaSelected : app.selected));
+        spaceLabel(plan,s,s.id==(preview ? app.ideaSelected : app.selected));
     }
     if (app.exporting || (preview && app.menu!=HouseIdeas)) return;
     if (app.drag==Move && app.dropTarget) {
@@ -549,7 +571,12 @@ void drawFloorContents(const Plan &plan, int level, bool preview) {
         }
         fill(g,c,0,.17);border(g,c,2.5);
         char value[64];
-        if (app.blocked) snprintf(value,sizeof(value),"Does not fit");
+        if (app.blocked) {
+            int index=findSpace(plan,preview ? app.ideaSelected : app.selected);
+            bool stairs=(app.drag==Resize || app.drag==Move) && index>=0 && plan.spaces[index].kind==Stairs;
+            const char *message=stairs && fits(plan,-1,app.ghost) ? "Release to refit" : stairs ? "Outside setback" : "Does not fit";
+            snprintf(value,sizeof(value),"%s",message);
+        }
         else snprintf(value,sizeof(value),"%.2f × %.2f %s",app.ghost.w*unit(plan),app.ghost.h*unit(plan),lengthUnit());
         fill({midX(g)-67,midY(g)-13,134,26},c,5);
         label(value,midX(g),midY(g),12,paper,true,.5,126);
@@ -623,7 +650,7 @@ static void doorHandle(const Plan &plan) {
     int index=linkIndex(plan,app.wall.first,app.wall.second);
     if (index<0) return;
     const Link &link=plan.links[index];
-    Opening door=opening(plan.spaces[findSpace(plan,link.a)],plan.spaces[findSpace(plan,link.b)],link.door);
+    Opening door=opening(plan,plan.spaces[findSpace(plan,link.a)],plan.spaces[findSpace(plan,link.b)],link.door);
     if (!door.width) return;
     Point a=screen(app.wall.start),b=screen(app.wall.end),p=screen(door.center);
     line(a.x,a.y,b.x,b.y,pine,4,.8);
@@ -700,6 +727,7 @@ void drawPlan() {
     Rect bounds=screenRect({0,0,plan.plot.width,depth(plan.plot)});
     if (!showRooms) {
         drawLand(bounds);
+        drawYard(plan,0);
         drawCompass(r,plan.plot);
         cairo_restore(pen);
         return;

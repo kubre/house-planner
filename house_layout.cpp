@@ -409,7 +409,7 @@ bool fitRooms(Plan &plan, int floor, const Kind *additions, int added) {
         const Space &a=next.spaces[findSpace(next,link.a)],&b=next.spaces[findSpace(next,link.b)];
         if (a.floor!=floor || b.floor!=floor) continue;
         if (link.automatic) next.links[i]=next.links[--next.links.count];
-        else if (!opening(a,b).width) return false;
+        else if (!opening(next,a,b).width) return false;
     }
     for (int i=0;i<next.spaces.count;++i) {
         const Space &s=next.spaces[i];
@@ -469,7 +469,19 @@ static bool outdoorFloor(FloorLayout &floor, Rect r, Rect stairs, HomeOptions op
     }
     if (use!=ParkingOnly) {
         if (r.w-strip<4) return false;
-        append(floor,Garden,{gardenX,r.y,r.w-strip,r.h});
+        Rect plot={gardenX,r.y,r.w-strip,r.h};
+        if (plot.h>=25 && plot.w>=10) {
+            double front=options.variant==0 ? 13 : options.variant==1 ? plot.h*.54 : 10;
+            append(floor,Garden,{plot.x,plot.y,plot.w,plot.h-front});
+            plot.y=bottom(plot)-front;
+            plot.h=front;
+        } else if (plot.w>=24 && plot.h>=12) {
+            double garden=plot.w*.53;
+            append(floor,Garden,{plot.x,plot.y,garden,plot.h});
+            plot.x+=garden;
+            plot.w-=garden;
+        }
+        append(floor,Garden,plot);
     }
     if (separateEntry) append(floor,Passage,{stairs.x,bottom(stairs),stairs.w,below});
     return true;
@@ -489,9 +501,102 @@ static bool addLayout(Plan &plan, int floor, const FloorLayout &layout, Rect sta
         const Space &s=plan.spaces[i];
         connectNearest(plan,s.id);
         if (stairs.w && s.kind==Passage && !linked(plan,previous,s.id) &&
-            opening(s,plan.spaces[start]).width) toggleLink(plan,previous,s.id,true);
+            opening(plan,s,plan.spaces[start]).width) toggleLink(plan,previous,s.id,true);
     }
     return true;
+}
+
+static Appearance suggestedExterior(int variant,Appearance style) {
+    const Finish finish[]={Ivory,Sandstone,Slate};
+    const RoofForm roof[]={HipRoof,FlatRoof,SingleSlope};
+    const Cladding facing[]={WoodCladding,FiredBrick,LimestoneCladding};
+    const RoofCover covering[]={CopperRoof,MatchingRoof,ZincRoof};
+    style.finish=finish[variant];
+    style.roof=roof[variant];
+    style.cladding=facing[variant];
+    style.cover=covering[variant];
+    return style;
+}
+
+static Decor suggestedInterior(const Space &room,int variant,bool secondGarden=false) {
+    Decor d={};
+    Kind kind=room.kind;
+    Rect r=room.bounds;
+    if (kind==Garden) {
+        Configuration choices[]={secondGarden ? GardenPatio : Orchard,secondGarden ? VegetableGarden : GardenPatio,
+                                 secondGarden ? FlowerGarden : VegetableGarden};
+        d.layout=configurationFits(choices[variant],r) ? choices[variant] : configurationFits(FlowerGarden,r) ? FlowerGarden : Lawn;
+        return d;
+    }
+    if (kind==Parking) {
+        if (variant==2 && configurationFits(CarAndBike,r)) d.layout=CarAndBike;
+        return d;
+    }
+    if (deck(kind)) {
+        Configuration choice=variant==0 ? RoofGarden : variant==1 ? OutdoorDining : SunDeck;
+        if (configurationFits(choice,r)) d.layout=choice;
+        else if (configurationFits(Bistro,r)) d.layout=Bistro;
+        return d;
+    }
+    Palette base[]={Sage,Terracotta,Indigo};
+    Palette accent[]={Natural,Walnut,Graphite};
+    Palette scheme=kind==Hall || kind==Kitchen || kind==Office ? base[variant] : accent[variant];
+    applyStyle(d,kind,styleChoice(kind,scheme));
+    if (kind==Kitchen) {
+        d.oven=true;
+        d.sink=variant==0 ? DrainboardSink : variant==1 ? TwinSink : SingleSink;
+        d.storage=variant==1 ? OpenShelves : variant==2 ? FullCabinets : MixedStorage;
+        d.fridge=variant==2 ? BlackSteel : CabinetPanel;
+        d.cooktop=variant==1 ? Gas : Induction;
+        if (variant==1 && fmin(r.w,r.h)>=13) d.layout=Island;
+        d.lamp=LinearPendant;
+    } else if (kind==Bath) {
+        d.shower=variant==2 ? DualShower : RainShower;
+        d.toilet=variant==0 ? WallHung : variant==1 ? FloorMounted : Washlet;
+        d.rinseSpray=true;
+        d.lamp=Downlights;
+    } else if (kind==Hall || kind==Bedroom || kind==Office || kind==Dining) {
+        const WallFinish finish[]={MossPaint,ClayPaint,OakSlats};
+        const WallArt print[]={LeafPrint,SunPrints,LandscapePrint};
+        d.finishes[BackSide]=kind==Bedroom ? OakSlats : finish[variant];
+        d.art[RightSide]=print[variant];
+        d.lamp=variant==0 ? WovenShade : variant==1 ? GlobeCluster : LinearPendant;
+        if (kind==Bedroom || kind==Hall)
+            for (WindowChoice &w:d.windows) w.cover=variant==2 ? SlattedBlind : Drapes;
+        if (kind==Office && variant==0 && fmin(r.w,r.h)>=9) d.layout=ReadingRoom;
+        if (kind==Dining && variant==1 && fmin(r.w,r.h)>=10) d.layout=RoundTable;
+    }
+    return d;
+}
+
+static void furnishSuggestion(const Plan &source,Plan &plan,int start) {
+    int variant=plan.requirements.variant;
+    Appearance plain=plan.appearance;
+    plain.finish=Ivory;plain.roof=FlatRoof;plain.cladding=WoodCladding;plain.cover=MatchingRoof;
+    if ((!source.spaces.count && source.appearance==plain) ||
+        (source.mode==FitToLand && source.appearance==suggestedExterior(source.requirements.variant,plain)))
+        plan.appearance=suggestedExterior(variant,plain);
+    bool garden=false;
+    for (int i=start;i<plan.spaces.count;++i) {
+        Space &room=plan.spaces[i];
+        room.decor=suggestedInterior(room,variant,garden);
+        if (room.kind==Garden) garden=true;
+        if (room.kind==Passage && !room.floor && plan.requirements.ground!=LivingRooms) room.wallFree=true;
+        if (room.kind==Stairs && !room.floor && plan.requirements.ground!=LivingRooms && variant==2) room.wallFree=true;
+    }
+    for (int i=0;i<plan.links.count;++i) {
+        Link &link=plan.links[i];
+        if (!link.automatic) continue;
+        int a=findSpace(plan,link.a),b=findSpace(plan,link.b);
+        if (a<start || b<start) continue;
+        const Space &one=plan.spaces[a],&two=plan.spaces[b];
+        if (one.floor!=two.floor) continue;
+        auto common=[](Kind kind){return kind==Hall || kind==Kitchen || kind==Dining;};
+        if (common(one.kind) && common(two.kind)) {
+            link.door.type=variant==1 ? Archway : OpenPassage;
+            link.door.width=variant==2 ? 24000 : variant==1 ? 19000 : 15000;
+        } else if (one.kind==Bath || two.kind==Bath) link.door.type=PocketDoor;
+    }
 }
 
 static bool tryHome(const Plan &source, HomeOptions options, Plan &result, Rect site, bool moveOffice, bool moveBalcony, bool extraFloor, const Space *fixed) {
@@ -510,7 +615,7 @@ static bool tryHome(const Plan &source, HomeOptions options, Plan &result, Rect 
         int floors=1+outdoors+upper+extraFloor;
         if (options.floorCount && options.floorCount!=floors) continue;
         bool stair=outdoors || upper;
-        constexpr Point sizes[]={{7,13},{6,13},{7,11},{8,12},{6,10},{6.5,9},{7.5,10},{8,9},{5.5,8},{7,15}};
+        constexpr Point sizes[]={{7.5,14},{7,14},{6,14},{7,13},{6,13},{7,11},{8,12},{6,10},{6.5,9},{7.5,10},{8,9},{5.5,8},{7,15}};
         int choices=stair && !fixed ? int(sizeof(sizes)/sizeof(*sizes)) : 1;
         for (int i=0;i<choices;++i) {
             double sw=stair ? sizes[i].x : 0,sh=stair ? fmin(site.h,sizes[i].y) : 0;
@@ -532,8 +637,10 @@ static bool tryHome(const Plan &source, HomeOptions options, Plan &result, Rect 
             }
             double score=living.cost+sleep.cost+top.cost+(upper ? 12 : 0);
             if (stair) {
-                StairRun run=stairRun(sw,sh);
-                score+=fabs(sw-7)*.5+fabs(sh-13)*.3+fmax(0,mm(250)-run.tread)*35;
+                StairRun run=stairRun(sw,sh,AutomaticStair,inset({0,0,sw,sh},mm(source.appearance.exteriorMM)));
+                score+=fabs(sw-7.5)*.5+fabs(sh-14)*.3+fmax(0,mm(250)-run.tread)*50;
+                if (run.tread<mm(250)-epsilon) score+=5;
+                if (run.flight<mm(800)) score+=2;
             }
             if (found && score>=best) continue;
             Plan next={};
@@ -555,6 +662,7 @@ static bool tryHome(const Plan &source, HomeOptions options, Plan &result, Rect 
         }
         if (found && best<12) break;
     }
+    if (found) furnishSuggestion(source,result,fixed ? source.spaces.count : 0);
     bool stairsAtFront=found && options.variant==2 && result.floors>1;
     if (stairsAtFront && outdoors) {
         stairsAtFront=false;
@@ -637,6 +745,8 @@ static void retainRoomDetails(const Plan &source, Plan &result) {
             result.entrance.room=result.spaces[next].id;
         }
         if (old.name[0]) snprintf(result.spaces[next].name,sizeof(old.name),"%s",old.name);
+        if (source.mode==FitToLand && (old.decor==suggestedInterior(old,source.requirements.variant) ||
+            (old.kind==Garden && old.decor==suggestedInterior(old,source.requirements.variant,true)))) continue;
         result.spaces[next].decor=old.decor;
         if (old.decor.count || old.decor.layout==Individual) result.spaces[next].turns=old.turns;
     }
@@ -730,6 +840,7 @@ static bool faceRoad(const Plan &source, HomeOptions options, Plan &result, Rect
 }
 
 bool designHome(const Plan &source, HomeOptions options, Plan &result) {
+    if (options.variant<0 || options.variant>=3) return false;
     Plot p=source.plot;
     if (p.mainRoad==FrontSide && p.sides[FrontSide]==Road && fitAllRooms(source,source,options,result,nullptr)) {
         if (p.shape!=Corner || !(p.corner&2)) return true;

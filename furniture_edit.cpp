@@ -39,7 +39,7 @@ bool resizeItem(Field field,double length,int step) {
     Space *room=editingSpace();
     if (!room || !movableRoom(room->kind)) return false;
     int index=app.room.item-1;
-    Fittings set=roomFittings(*room);
+    Fittings set=roomFittings(walkPlan(),*room);
     if (index<0 || index>=set.count) return false;
     const Fitting &piece=set.pieces[index];
     SizeLimits bounds=sizeLimits(piece.article);
@@ -101,7 +101,7 @@ void editFurniture(Space &s,Action action,int value) {
     }
     int turn=roomTurn(s);
     double w=turn%2 ? s.bounds.h : s.bounds.w,d=turn%2 ? s.bounds.w : s.bounds.h;
-    Fittings pieces=fittings(s.kind,s.decor,w,d);
+    Fittings pieces=roomFittings(walkPlan(),s);
     int index=view.item-1;
     bool selected=index>=0 && index<pieces.count;
     if (action==AddFurniture || action==SwapFurniture) {
@@ -163,7 +163,7 @@ static int itemAt(const Space &room,const Fittings &set,Point point) {
 void pickFixture(Point point) {
     Space *s=editingSpace();
     if (!s || (!hasFittings(s->kind) && !app.room.inside)) return;
-    Fittings set=roomFittings(*s);
+    Fittings set=roomFittings(walkPlan(),*s);
     int index=itemAt(*s,set,point);
     if (index<0 || index>=set.count) return;
     Article fixture=set.pieces[index].article;
@@ -184,7 +184,7 @@ bool selectFurniture(Point point,int handle) {
     Space *s=editingSpace();
     if (!s || s->kind==Stairs) return false;
     RoomEditor &view=app.room;
-    Fittings set=roomFittings(*s);
+    Fittings set=roomFittings(walkPlan(),*s);
     int selected=handle ? view.item-1 : itemAt(*s,set,point);
     if (selected<0 || selected>=set.count) return false;
     if (hasFittings(s->kind) && !movableFixture(set.pieces[selected].article)) return false;
@@ -210,15 +210,15 @@ static bool dragCorner(Fittings &set,int index,Point delta,int turn,double w,dou
     Point end=localPoint({0,0,1,1},{double(corner%2),double(corner/2)},turn);
     bool sideways=piece.turn%2;
     double step=walkPlan().metric ? mm(10) : 1./48;
-    auto resize=[&](double start,double length,double movement,double low,double high,double span,bool far) {
+    auto resize=[&](double start,double length,double movement,double low,double high,double first,double last,bool far) {
         if (fabs(movement)*app.view.scale<1) return length;
-        double room=far ? span-start-insideWall : start+length-insideWall;
+        double room=far ? last-start : start+length-first;
         return limit(round((length+(far ? movement : -movement))/step)*step,low,fmin(room,high));
     };
     Rect box=piece.bounds;
     ItemSize low=bounds.minimum,high=bounds.maximum;
-    double width=resize(box.x,box.w,delta.x,sideways ? low.depth : low.width,sideways ? high.depth : high.width,w,end.x);
-    double depth=resize(box.y,box.h,delta.y,sideways ? low.width : low.depth,sideways ? high.width : high.depth,d,end.y);
+    double width=resize(box.x,box.w,delta.x,sideways ? low.depth : low.width,sideways ? high.depth : high.width,set.clear.x,right(set.clear),end.x);
+    double depth=resize(box.y,box.h,delta.y,sideways ? low.width : low.depth,sideways ? high.width : high.depth,set.clear.y,bottom(set.clear),end.y);
     Rect next={end.x ? box.x : right(box)-width,end.y ? box.y : bottom(box)-depth,width,depth};
     if (!fitsFurniture(set,index,next,w,d)) return false;
     piece.bounds=next;
@@ -236,7 +236,7 @@ void dragFurniture(Point point) {
     double w=turn%2 ? s->bounds.h : s->bounds.w,d=turn%2 ? s->bounds.w : s->bounds.h;
     Point local=localPoint({},change,turn);
     Point center={view.center.x+local.x,view.center.y+local.y};
-    Fittings set=fittings(s->kind,view.original,w,d);
+    Fittings set=roomFittings(walkPlan(),*s,&view.original);
     int i=view.item-1;
     if (i<0 || i>=set.count) return;
     const Fitting &piece=set.pieces[i];

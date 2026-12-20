@@ -1,4 +1,4 @@
-#include "plan.h"
+#include "fittings.h"
 
 static void include(Records<Rect> &sections, Rect r) {
     if (r.w>=2.5 && r.h>=2.5) sections.append()=r;
@@ -324,7 +324,7 @@ static bool connectMovedFloors(Plan &plan, const int *stairs) {
         Link link=plan.links[i];
         if (link.automatic) continue;
         const Space &a=plan.spaces[findSpace(plan,link.a)],&b=plan.spaces[findSpace(plan,link.b)];
-        if (a.floor==b.floor && stairs[a.floor]>=0 && !opening(a,b).width) return false;
+        if (a.floor==b.floor && stairs[a.floor]>=0 && !opening(plan,a,b).width) return false;
     }
     for (int i=0;i<plan.floors;++i) if (stairs[i]>=0) connectNearest(plan,plan.spaces[stairs[i]].id);
     for (int i=0;i<plan.spaces.count;++i) {
@@ -355,7 +355,7 @@ static bool fitMovedStairs(Plan &plan, const Plan &before, const int *stairs, Re
         if (!link.automatic || !(link.door==DoorChoice{})) continue;
         const Space &a=next.spaces[findSpace(next,link.a)],&b=next.spaces[findSpace(next,link.b)];
         if (a.floor==b.floor && stairs[a.floor]>=0 && (a.kind==Stairs || b.kind==Stairs) &&
-            !opening(a,b).width) next.links[i]=next.links[--next.links.count];
+            !opening(next,a,b).width) next.links[i]=next.links[--next.links.count];
     }
     for (int i=0;i<next.spaces.count;++i) {
         const Space &s=next.spaces[i];
@@ -364,6 +364,182 @@ static bool fitMovedStairs(Plan &plan, const Plan &before, const int *stairs, Re
     }
     next.mode=Manual;
     plan=next;
+    return true;
+}
+
+static bool trimAroundFlight(Plan &plan,int index) {
+    const Space &stairs=plan.spaces[index];
+    Rect r=stairs.bounds;
+    for (int i=0;i<plan.spaces.count;++i) {
+        Space &room=plan.spaces[i];
+        if (room.floor!=stairs.floor || i==index || !overlaps(r,room.bounds)) continue;
+        if (room.kind==Stairs) return false;
+        Rect old=room.bounds;
+        Rect options[]={{old.x,old.y,r.x-old.x,old.h},{right(r),old.y,right(old)-right(r),old.h},
+                        {old.x,old.y,old.w,r.y-old.y},{old.x,bottom(r),old.w,bottom(old)-bottom(r)}};
+        Rect best={};
+        for (Rect trial:options) {
+            if (trial.w<2.5 || trial.h<2.5 || area(trial)<=area(best) || furnitureWarning(room.kind,trial)) continue;
+            if (room.decor.layout!=Automatic && room.decor.layout!=Individual && room.decor.layout!=Unfurnished &&
+                !configurationFits(room.decor.layout,trial)) continue;
+            best=trial;
+        }
+        if (!best.w) return false;
+        if (best.x>r.x && best.x-r.x<1 && best.y>=bottom(r)-epsilon) {
+            Rect wider={r.x,best.y,right(best)-r.x,best.h};
+            if (fits(plan,room.floor,wider,room.id)) best=wider;
+        }
+        room.bounds=best;
+    }
+    for (int i=0;i<plan.spaces.count;++i) {
+        const Space &path=plan.spaces[i];
+        if (path.kind!=Passage || path.floor!=stairs.floor || !adjacent(path.bounds,r) || opening(plan,stairs,path).width) continue;
+        Rect b=path.bounds;
+        int turn=roomTurn(stairs);
+        if ((turn==1 || (turn==3 && b.x-r.x<3)) && b.x>r.x) {
+            Rect adjusted={r.x,b.y,right(b)-r.x,b.h};
+            if (editBounds(plan,plan,i,adjusted,true)) b=adjusted;
+        }
+        if (turn==3 && right(b)<right(r)) b.w=right(r)-b.x;
+        if (turn==2 && b.y>r.y) {b.h=bottom(b)-r.y;b.y=r.y;}
+        if (turn==0 && bottom(b)<bottom(r)) b.h=bottom(r)-b.y;
+        if (!sameBounds(b,path.bounds) && fits(plan,path.floor,b,path.id)) editBounds(plan,plan,i,b,false);
+    }
+    return true;
+}
+
+static bool connectLanding(Plan &plan,int index) {
+    const Space &stairs=plan.spaces[index];
+    int best=-1;
+    double score=-1;
+    Rect extension={};
+    for (int i=0;i<plan.spaces.count;++i) {
+        const Space &room=plan.spaces[i];
+        if (room.floor!=stairs.floor || room.kind==Stairs || room.kind==Bath) continue;
+        int link=linkIndex(plan,room.id,stairs.id);
+        if (link>=0 && opening(plan,stairs,room,plan.links[link].door).width) return true;
+        Rect a=stairs.bounds,b=room.bounds;
+        if (!adjacent(a,b)) {
+            if (room.kind!=Passage && !room.wallFree) continue;
+            if (b.y>bottom(a)) {b.h=bottom(b)-bottom(a);b.y=bottom(a);}
+            else if (bottom(b)<a.y) b.h=a.y-b.y;
+            else if (b.x>right(a)) {b.w=right(b)-right(a);b.x=right(a);}
+            else if (right(b)<a.x) b.w=a.x-b.x;
+            if (!adjacent(a,b) || !fits(plan,room.floor,b,room.id)) continue;
+        }
+        Space candidate=room;
+        candidate.bounds=b;
+        Opening gap=opening(plan,stairs,candidate);
+        if (!gap.width) continue;
+        double value=gap.width+(room.kind==Passage || room.kind==Hall ? 10 : 0)+(room.kind==Bedroom ? 0 : 4);
+        if (value>score) {best=i;score=value;extension=b;}
+    }
+    if (best<0) {
+        int turn=roomTurn(stairs);
+        Rect a=stairs.bounds;
+        for (int i=0;i<plan.spaces.count;++i) {
+            const Space &room=plan.spaces[i];
+            if (room.floor!=stairs.floor || (room.kind!=Passage && room.kind!=Hall && !room.wallFree) || i==index) continue;
+            Rect b=room.bounds;
+            double width=mm(1200);
+            Rect bridge={};
+            if (turn==3 && right(b)<right(a)) bridge={right(b),bottom(a),right(a)-right(b),width};
+            if (turn==1 && b.x>a.x) bridge={a.x,bottom(a),b.x-a.x,width};
+            if (turn==2 && b.y>a.y) bridge={a.x-width,a.y,width,b.y-a.y};
+            if (turn==0 && bottom(b)<bottom(a)) bridge={a.x-width,bottom(b),width,bottom(a)-bottom(b)};
+            if (bridge.w<3 || bridge.h<3 || !fits(plan,room.floor,bridge)) continue;
+            Space path={0,room.floor,Passage,bridge,0,{}};
+            path.wallFree=!room.floor && room.wallFree;
+            if (!opening(plan,stairs,path).width || !opening(plan,path,room).width) continue;
+            int from=stairs.id,to=room.id;
+            int added=addSpace(plan,room.floor,Passage,bridge);
+            if (!added) break;
+            plan.spaces[plan.spaces.count-1].wallFree=path.wallFree;
+            return toggleLink(plan,from,added,true) && toggleLink(plan,to,added,true);
+        }
+        return false;
+    }
+    Space &next=plan.spaces[best];
+    next.bounds=extension;
+    return toggleLink(plan,stairs.id,next.id,true);
+}
+
+static void extendEntryPassage(Plan &plan,int stair) {
+    Opening door={};
+    if (plan.entrance.mode!=AutomaticEntrance || frontEntry(plan,door)) return;
+    for (int i=0;i<plan.spaces.count;++i) {
+        Space &path=plan.spaces[i];
+        if (path.floor || path.kind!=Passage || !linked(plan,path.id,plan.spaces[stair].id)) continue;
+        for (int j=0;j<plan.spaces.count;++j) {
+            Space &garden=plan.spaces[j];
+            if (garden.floor || garden.kind!=Garden || garden.decor.count || !adjacent(path.bounds,garden.bounds)) continue;
+            Rect a=path.bounds,b=garden.bounds;
+            int side=fabs(bottom(a)-b.y)<epsilon ? FrontSide : fabs(bottom(b)-a.y)<epsilon ? BackSide :
+                     fabs(right(a)-b.x)<epsilon ? RightSide : LeftSide;
+            if (plan.plot.sides[side]!=Road) continue;
+            Point center=localPoint(b,{midX(a),midY(a)},side);
+            double w=side%2 ? a.h : a.w,h=side%2 ? a.w : a.h;
+            Rect lane={center.x-w*.5,center.y-h*.5,w,h},yard={0,0,side%2 ? b.h : b.w,side%2 ? b.w : b.h};
+            if (fabs(lane.y-yard.h)>epsilon) continue;
+            if (fabs(lane.x)<epsilon) {yard.x=lane.w;yard.w-=lane.w;}
+            else if (fabs(right(lane)-yard.w)<epsilon) yard.w-=lane.w;
+            else continue;
+            if (yard.w<3) continue;
+            lane.h+=lane.y;
+            lane.y=0;
+            path.bounds=turnBounds(b,lane,side);
+            garden.bounds=turnBounds(b,yard,side);
+            if (frontEntry(plan,door) && opening(plan,path,plan.spaces[stair]).width) return;
+            path.bounds=a;
+            garden.bounds=b;
+        }
+    }
+}
+
+bool fitStairOpening(Plan &plan,int index,Rect target) {
+    if (!fits(plan,-1,target)) return false;
+    Records<int,4> stack;
+    for (int i=index;i>=0;i=linkedFlight(plan,plan.spaces[i],1)) stack.append()=i;
+    for (int i=linkedFlight(plan,plan.spaces[index],-1);i>=0;i=linkedFlight(plan,plan.spaces[i],-1)) stack.append()=i;
+    for (int j=0;j<stack.count;++j) plan.spaces[stack[j]].bounds=target;
+    for (int j=0;j<stack.count;++j) {
+        int stair=stack[j];
+        int level=plan.spaces[stair].floor;
+        if (fits(plan,level,target,plan.spaces[stair].id)) continue;
+        if (!trimAroundFlight(plan,stair) && !arrange(plan,level,0,stair)) return false;
+        if (!fits(plan,level,target,plan.spaces[stair].id)) return false;
+    }
+    for (int j=0;j<stack.count;++j) if (!plan.spaces[stack[j]].floor) extendEntryPassage(plan,stack[j]);
+    for (int i=plan.links.count-1;i>=0;--i) {
+        Link &link=plan.links[i];
+        const Space &a=plan.spaces[findSpace(plan,link.a)],&b=plan.spaces[findSpace(plan,link.b)];
+        if (a.floor!=b.floor) continue;
+        bool affected=false;
+        for (int j=0;j<stack.count;++j) if (a.floor==plan.spaces[stack[j]].floor) affected=true;
+        if (!affected || opening(plan,a,b,link.door).width) continue;
+        if (opening(plan,a,b).width) {link.door.position=-1;link.door.width=0;}
+        else link=plan.links[--plan.links.count];
+    }
+    for (int j=0;j<stack.count;++j) connectLanding(plan,stack[j]);
+    for (int i=0;i<plan.spaces.count;++i) {
+        PlanReview review;
+        inspectPlan(plan,review);
+        int j=0;
+        while (j<review.count && (review.concerns[j].problem!=NoDoor || review.concerns[j].neighbor<0)) ++j;
+        if (j==review.count) break;
+        const Concern &c=review.concerns[j];
+        int a=plan.spaces[c.index].id,b=plan.spaces[c.neighbor].id;
+        if (linked(plan,a,b) || !toggleLink(plan,a,b,true)) break;
+    }
+    for (int i=0;i<plan.spaces.count;++i) {
+        const Space &s=plan.spaces[i];
+        if (s.kind==Stairs) continue;
+        bool affected=false;
+        for (int j=0;j<stack.count;++j) if (s.floor==plan.spaces[stack[j]].floor) affected=true;
+        if (!affected) continue;
+        if (s.decor.layout==Individual && !furnitureFits(plan,s)) refitFurniture(plan,i);
+        else clearDoorway(plan,i,true);
+    }
     return true;
 }
 

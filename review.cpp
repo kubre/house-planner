@@ -13,7 +13,7 @@ void markDoors(const Concern *issue) {
         Link link=plan.links[i];
         const Space &a=plan.spaces[findSpace(plan,link.a)],&b=plan.spaces[findSpace(plan,link.b)];
         if (a.floor!=app.level || b.floor!=app.level) continue;
-        Opening door=opening(a,b,link.door);
+        Opening door=opening(plan,a,b,link.door);
         if (door.width) mark(door.center);
     }
     if (!issue) return;
@@ -41,7 +41,7 @@ void markDoors(const Concern *issue) {
     }
     if (issue->neighbor<0) return;
     const Space &other=plan.spaces[issue->neighbor];
-    Point door=screen(opening(room,other).center);
+    Point door=screen(opening(plan,room,other).center);
     circle(door.x,door.y,17,paper);
     circle(door.x,door.y,15,warning);
     icon(AddIcon,door.x,door.y,paper,21);
@@ -132,8 +132,11 @@ static void reviewPanel(Rect r, const Concern *issue) {
                 }
                 break;
             case SmallSpace:
-                first=furnitureWarning(*s);
-                second="Drag a wall to make more room.";
+                first=furnitureWarning(app.plan,*s);
+                if (s->decor.layout==Individual) {
+                    second="Keep the sizes and move pieces apart.";
+                    action="Refit furniture";
+                } else second="Drag a wall to make more room.";
                 break;
             case NoDriveway:
                 first="No straight drive to the road.";
@@ -159,7 +162,7 @@ static void reviewPanel(Rect r, const Concern *issue) {
                 break;
             case ShortTread: {
                 char tread[36],target[36];
-                shortDistance(tread,sizeof(tread),stairRun(*s).tread,plan.metric);
+                shortDistance(tread,sizeof(tread),stairRun(plan,*s).tread,plan.metric);
                 shortDistance(target,sizeof(target),mm(250),plan.metric);
                 snprintf(repair,sizeof(repair),"Tread %s. Aim for %s or more.",tread,target);
                 first=repair;

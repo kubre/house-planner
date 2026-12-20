@@ -6,7 +6,7 @@ const SpaceType types[kindCount] = {
     {"Garden", 14, 15, 0xd8e8c4, 0x3b643f},
     {"Parking", 10, 18, 0xe2e6e8, 0x455666},
     {"Hall", 16, 14, 0xf6e5c9, 0x80572e},
-    {"Stairs", 7, 12, 0xeee6dc, 0x725941},
+    {"Stairs", 7.5, 14, 0xeee6dc, 0x725941},
     {"Bedroom", 12, 12, 0xecdcd7, 0x874f45},
     {"Kitchen", 10, 11, 0xe0e8d9, 0x4b694e},
     {"Bath", 7, 8, 0xd5e8ed, 0x396276},
@@ -334,10 +334,10 @@ const char *furnitureWarning(Kind kind, Rect r) {
     }
 }
 
-const char *furnitureWarning(const Space &room) {
+const char *furnitureWarning(const Plan &plan,const Space &room) {
     if (room.decor.layout==Unfurnished) return nullptr;
-    if (room.decor.layout==Individual) return furnitureFits(room) ? nullptr : "Check furniture spacing";
-    if (room.decor.count && !furnitureFits(room)) return "Check fitting positions";
+    if (room.decor.layout==Individual) return furnitureFits(plan,room) ? nullptr : "Check furniture spacing";
+    if (room.decor.count && !furnitureFits(plan,room)) return "Check fitting positions";
     if (room.decor.layout!=Automatic)
         return configurationFits(room.decor.layout,room.bounds) ? nullptr : "Layout no longer fits";
     return furnitureWarning(room.kind,room.bounds);
@@ -574,7 +574,7 @@ bool addFloor(Plan &plan, int source, bool copy) {
         if (!lower) {
             for (int j=0;j<plan.spaces.count;++j) {
                 const Space &candidate=plan.spaces[j];
-                if (matchingStairs(created,candidate)) {lower=candidate.id;created.turns=candidate.turns;break;}
+                if (matchingStairs(created,candidate)) {lower=candidate.id;created.turns=candidate.turns;created.stair=candidate.stair;break;}
             }
         }
         if (lower && !toggleLink(next,lower,created.id)) return false;
@@ -636,7 +636,7 @@ int addRoofTerrace(Plan &plan) {
         if (area(a.bounds)>area(next.spaces[largest].bounds)) largest=i;
         for (int j=plan.spaces.count;j<i;++j) {
             const Space &b=next.spaces[j];
-            if (b.floor==floor && opening(a,b).width && !toggleLink(next,a.id,b.id,true)) return 0;
+            if (b.floor==floor && opening(next,a,b).width && !toggleLink(next,a.id,b.id,true)) return 0;
         }
     }
     PlanReview review;
@@ -678,6 +678,12 @@ static bool addStairPair(Plan &plan, int lower, Rect r, bool outdoorEntry, int f
     if (!second) {
         second=plan.nextId++;
         plan.spaces.append()={second,lower+1,Stairs,r,turn,{}};
+    }
+    if (existing) {
+        const Space &original=plan.spaces[findSpace(plan,existing)];
+        Space &other=plan.spaces[findSpace(plan,first==existing ? second : first)];
+        other.turns=original.turns;
+        other.stair=original.stair;
     }
     if (!linked(plan,first,second)) toggleLink(plan,first,second);
     connectNearest(plan,first);
@@ -758,7 +764,7 @@ static bool keepsAccess(const Plan &plan, const Plan &before, int index) {
         Rect old=before.spaces[i].bounds;
         if (sameBounds(old,s.bounds)) continue;
         if (s.floor!=selected.floor && selected.kind!=Stairs) return false;
-        if (furnitureWarning(s) && (!furnitureWarning(before.spaces[i]) || area(s.bounds)<area(old))) return false;
+        if (furnitureWarning(plan,s) && (!furnitureWarning(before,before.spaces[i]) || area(s.bounds)<area(old))) return false;
         if (!s.floor) ground=true;
     }
     for (int i=0;i<plan.links.count;++i) {

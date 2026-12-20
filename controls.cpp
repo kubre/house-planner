@@ -412,7 +412,7 @@ void openDesign(const Plan &plan) {
 }
 
 Rect roomMeasurement(const Space &room) {
-    return app.insideSizes ? clearInside(room) : room.bounds;
+    return app.insideSizes ? clearInside(walkPlan(),room) : room.bounds;
 }
 
 static double fieldValue(Field field) {
@@ -449,7 +449,7 @@ static double fieldValue(Field field) {
             if (app.wall.first) {
                 int index=linkIndex(plan,app.wall.first,app.wall.second);
                 if (index<0) return 0;
-                return opening(plan.spaces[findSpace(plan,app.wall.first)],plan.spaces[findSpace(plan,app.wall.second)],
+                return opening(plan,plan.spaces[findSpace(plan,app.wall.first)],plan.spaces[findSpace(plan,app.wall.second)],
                                plan.links[index].door).width*u;
             }
             if (app.room.entrance) {
@@ -466,7 +466,7 @@ static double fieldValue(Field field) {
         case ItemWidth: case ItemDepth: {
             int index=findSpace(plan,app.room.id);
             if (index<0) return 0;
-            Fittings pieces=roomFittings(plan.spaces[index]);
+            Fittings pieces=roomFittings(plan,plan.spaces[index]);
             int item=app.room.item-1;
             if (item<0 || item>=pieces.count) return 0;
             ItemSize size=itemSize(pieces.pieces[item]);
@@ -788,11 +788,33 @@ static Plot revisedPlot(const Plan &plan, Action action, int value) {
 
 static void previewHomeChoice();
 
+static Rect stairFootprint(const Plan &plan,const Space &s,int turn,StairForm form) {
+    Rect b=s.bounds;
+    bool split=form!=StraightStair;
+    double w=roomTurn(s)%2 ? b.h : b.w,d=roomTurn(s)%2 ? b.w : b.h;
+    if (w>d) {double swap=w;w=d;d=swap;}
+    double walls=mm(plan.appearance.exteriorMM*2);
+    double width=split ? fmax(w,mm(1800)+walls) : w>6 ? mm(950)+walls : fmax(w,mm(900)+walls);
+    double length=fmax(d,mm(split ? 3820 : 5780)+walls);
+    Rect site=layout(plan.plot);
+    double depth=turn%2 ? site.w : site.h;
+    if (length>depth && d<=depth) length=depth;
+    return turn%2 ? Rect{0,0,length,width} : Rect{0,0,width,length};
+}
+
 static bool placeStairs(Plan &result, const Plan &source, int selected, int position) {
     int i=findSpace(source,selected);
     if (i<0 || position<0 || position>8 || source.spaces[i].kind!=Stairs) return false;
-    Rect target=stairPosition(source.plot,source.spaces[i].bounds,position);
-    return moveStairs(result,source,i,target);
+    const Space &s=source.spaces[i];
+    StairRun run=stairRun(source,s);
+    Rect bounds=s.bounds;
+    if (run.tread<mm(250)-epsilon || run.flight<mm(750))
+        bounds=stairFootprint(source,s,roomTurn(s),run.folded ? LeftFlight : StraightStair);
+    Rect target=stairPosition(source.plot,bounds,position);
+    if (sameBounds(target,s.bounds)) {result=source;return true;}
+    if (s.stair==AutomaticStair && moveStairs(result,source,i,target) && sameBounds(result.spaces[i].bounds,target)) return true;
+    result=source;
+    return fitStairOpening(result,i,target);
 }
 
 void previewFloorEdit() {
@@ -1233,6 +1255,30 @@ static void checkTrial() {
     else notify("Check the stairs between floors.",true);
 }
 
+static void leaveRoom();
+
+static void previewStairChanges(int id) {
+    if (app.room.id) leaveRoom();
+    cancelEdit();
+    app.menu=HouseIdeas;
+    app.model=false;
+    app.ideaValid=true;
+    app.ideaSelected=id;
+    app.ideaLevel=app.level;
+    app.ideaZoom=1;
+    app.ideaOffset={};
+    drafts.start=drafts.undo=drafts.redo=0;
+    currentRequirements(proposedHome,app.options,false);
+    proposedHome.requirements=app.options;
+    proposedHome.mode=Manual;
+    prepareLayouts();
+    if (app.review.count) {
+        if (app.review.concerns[0].problem==SmallSpace)
+            notify("This stair leaves too little room for furniture. Try a return stair or move a wall.",true);
+        else checkTrial();
+    } else notify("Preview. Rooms and doors may move. Check each floor before you keep it.");
+}
+
 static bool restoreEntryRoute(Plan &plan) {
     Opening door={};
     if (automaticEntry(plan,door)) {
@@ -1287,8 +1333,8 @@ static void updateDoor(Plan &plan,const Plan &before,int index) {
     const DoorChoice &choice=plan.links[index].door;
     if (a.kind==Stairs || b.kind==Stairs) {
         const Space &stairs=a.kind==Stairs ? a : b;
-        Opening door=opening(a,b,choice);
-        if (!door.width || !onLanding(stairs,door)) {
+        Opening door=opening(plan,a,b,choice);
+        if (!door.width || !onLanding(plan,stairs,door)) {
             plan.links[index].door=before.links[index].door;
             notify("Keep this door on the landing. Try Auto.",true);
             return;
@@ -1314,7 +1360,7 @@ static void adjustDoor(Action action,int value) {
     if (index<0) return;
     const Space &a=plan.spaces[findSpace(plan,app.wall.first)],&b=plan.spaces[findSpace(plan,app.wall.second)];
     DoorChoice choice=plan.links[index].door;
-    Opening door=opening(a,b,choice);
+    Opening door=opening(plan,a,b,choice);
     if (!door.width) return;
     if (action==DoorPosition && value>=-1 && value<=1000) choice.position=(short)value;
     if (action==DoorWidth) {
@@ -1343,7 +1389,7 @@ static bool editWall(Plan &plan,Action action,int room,int other) {
     if (first<0 || second<0 || plan.spaces[first].floor!=plan.spaces[second].floor) return false;
     if (action==JoinRooms) return joinSpaces(plan,room,other);
     bool exists=linked(plan,room,other);
-    if (!exists && !opening(plan.spaces[first],plan.spaces[second]).width) {
+    if (!exists && !opening(plan,plan.spaces[first],plan.spaces[second]).width) {
         bool stair=plan.spaces[first].kind==Stairs || plan.spaces[second].kind==Stairs;
         notify(stair ? "No landing here. Choose the wall beside the flat part of the stairs." :
                        "This shared wall is too short for an opening.",true);return false;
@@ -1590,25 +1636,17 @@ static void reviewAction(Action action, int value) {
                 notify("No clear fit. Move the stairs or give them more space.",true);
                 return;
             }
-            int stair=plan.spaces[item.index].id;
-            cancelEdit();
-            app.menu=HouseIdeas;
-            app.ideaValid=true;
-            app.ideaSelected=stair;
-            app.ideaLevel=app.level;
-            app.ideaZoom=1;
-            app.ideaOffset={};
-            drafts.start=drafts.undo=drafts.redo=0;
-            currentRequirements(proposedHome,app.options,false);
-            proposedHome.requirements=app.options;
-            proposedHome.mode=Manual;
-            prepareLayouts();
-            notify("Preview only. Check each floor before you keep the changes.");
+            previewStairChanges(plan.spaces[item.index].id);
             return;
         }
         Plan before=plan;
         if (item.problem==NoEntrance && plan.entrance.mode!=AutomaticEntrance) {
             if (!restoreEntryRoute(plan)) return;
+        } else if (item.problem==SmallSpace && plan.spaces[item.index].decor.layout==Individual) {
+            if (!refitFurniture(plan,item.index)) {
+                notify("No clear fit. Move a wall or remove an item.",true);
+                return;
+            }
         } else if (item.problem==BlockedDoor) {
             if (!clearDoorway(plan,item.index,true)) {
                 notify("No clear spot. Edit the room to change its layout.",true);
@@ -1787,6 +1825,28 @@ static void editSite(Action action, int value) {
         app.sitePanel=true;
         app.siteTab=(SiteTab)value;
         if (app.siteTab>=SunTab) app.light=Daylight;
+        return;
+    }
+    if (action>=SetYardSurface && action<=AdjustOverhang) {
+        Plot next=p;
+        int side=app.siteSide;
+        Boundary &b=next.surroundings[side];
+        if (action==SetYardSurface) b.surface=(YardSurface)value;
+        if (action==SetFence) b.fence=(BoundaryType)value;
+        if (action==SetTank) b.tankPosition=value;
+        if (action==AdjustOverhang) b.overhangMM=(int)limit(b.overhangMM+value,0,fmin(1500,floor(setback(p,side)*304.8+epsilon)));
+        if (value && (action==SetYardSurface || action==SetTank || action==AdjustOverhang) && !setback(p,side)) {
+            notify("Set a gap on this side in Spacing first.",true);
+            return;
+        }
+        if (action==SetTank && value) {
+            Rect strip=layout(p);
+            if (setback(p,side)<mm(1500) || (side%2 ? strip.h : strip.w)<mm(2100)) {
+                notify("A tank needs a 2.1 × 1.5 m clear strip.",true);
+                return;
+            }
+        }
+        updateSite(next);
         return;
     }
     if (action==ChooseSunView) {
@@ -2002,7 +2062,7 @@ static void selectDoorway(int room,int other) {
     if (link<0) return;
     if (app.room.id==other) {int swap=room;room=other;other=swap;}
     const Space &a=plan.spaces[findSpace(plan,room)],&b=plan.spaces[findSpace(plan,other)];
-    Opening door=opening(a,b,plan.links[link].door);
+    Opening door=opening(plan,a,b,plan.links[link].door);
     if (a.floor!=b.floor || !door.width) return;
     if (app.room.id!=room) execute(ChooseInterior,room);
     if (app.room.id!=room) return;
@@ -2105,11 +2165,11 @@ static void editEntrance(Plan &plan,const Space &room,Action action,int value) {
         next={RemovedEntrance,0,FrontSide,500,0,next.style};
     } else {
         if (!active || next.mode!=PlacedEntrance) {
-            next={PlacedEntrance,room.id,side,active ? entrancePosition(room,current) : 500,0,next.style};
+            next={PlacedEntrance,room.id,side,active ? entrancePosition(plan,room,current) : 500,0,next.style};
         }
         if (action==EntrancePosition) next.position=(int)limit(value,0,1000);
         if (action==EntranceWidth && active) {
-            Span range=entranceSpan(room,side);
+            Span range=entranceSpan(plan,room,side);
             double available=range.end-range.start;
             double step=plan.metric ? 1000 : 762;
             next.width=value ? (int)round(limit(current.width*3048+value*step,6000,fmin(60000,available*3048))) : 0;
@@ -2171,12 +2231,12 @@ static bool setOpeningSize(Field field,double feet) {
         if (index<0 || field!=OpeningWidth) return false;
         const Space &a=plan.spaces[findSpace(plan,app.wall.first)],&b=plan.spaces[findSpace(plan,app.wall.second)];
         DoorChoice next=plan.links[index].door;
-        Opening door=opening(a,b,next);
+        Opening door=opening(plan,a,b,next);
         if (!door.width) return false;
         double span=door.vertical ? app.wall.end.y-app.wall.start.y : app.wall.end.x-app.wall.start.x;
         if (!fitsOpening(feet,mm(600),fmin(mm(4000),span-.4))) return false;
         next.width=(unsigned short)round(feet*3048);
-        Opening revised=opening(a,b,next);
+        Opening revised=opening(plan,a,b,next);
         if (fabs(revised.width-feet)>mm(.06)) {
             notify("This width does not fit on the landing.",true);
             return false;
@@ -2197,9 +2257,9 @@ static bool setOpeningSize(Field field,double feet) {
     }
     Opening door={};
     if (field!=OpeningWidth || frontEntry(plan,door)!=room.id || door.side!=app.room.windowSide) return false;
-    Span span=entranceSpan(room,door.side);
+    Span span=entranceSpan(plan,room,door.side);
     if (!fitsOpening(feet,mm(600),fmin(mm(6000),span.end-span.start))) return false;
-    Entrance next={PlacedEntrance,room.id,door.side,entrancePosition(room,door),(int)round(feet*3048),plan.entrance.style};
+    Entrance next={PlacedEntrance,room.id,door.side,entrancePosition(plan,room,door),(int)round(feet*3048),plan.entrance.style};
     if (!placedEntrance(plan,next,door)) {
         notify("No clear path at this width. Try another position.",true);
         return false;
@@ -2391,7 +2451,7 @@ static void roomAction(Action action,int value) {
         if (resizing) {
             int source=findSpace(plan,view.id);
             if (source>=0) {
-                Fittings items=roomFittings(plan.spaces[source]);
+                Fittings items=roomFittings(plan,plan.spaces[source]);
                 if (resizing<=items.count) prior=items.pieces[resizing-1].article;
             }
         }
@@ -2410,7 +2470,7 @@ static void roomAction(Action action,int value) {
             leaveRoom();return;
         }
         if (prior!=articleCount) {
-            Fittings items=roomFittings(plan.spaces[index]);
+            Fittings items=roomFittings(plan,plan.spaces[index]);
             if (resizing<=items.count && items.pieces[resizing-1].article==prior) {
                 view.item=resizing;
                 view.sizing=true;
@@ -2514,7 +2574,7 @@ static void roomAction(Action action,int value) {
             double best=-20;
             double angle=view.inside ? app.walk.yaw : -app.azimuth;
             for (int i=0;i<4;++i) {
-                Span area=artSpace(s,i,walls[i]);
+                Span area=artSpace(plan,s,i,walls[i]);
                 double score=(s.decor.art[i]!=BareWall ? 6 : 0)+fmin(area.end-area.start,4)+cos(angle-i*pi*.5);
                 if (score>best) {best=score;view.decorSide=i;}
             }
@@ -2652,7 +2712,7 @@ static void roomAction(Action action,int value) {
     if (action==ChooseToilet && style.count) {
         Space candidate=s;
         candidate.decor=style;
-        if (!furnitureFits(candidate)) {
+        if (!furnitureFits(walkPlan(),candidate)) {
             notify("Move the toilet to make space for this type.",true);
             return;
         }
@@ -2660,9 +2720,9 @@ static void roomAction(Action action,int value) {
     if (action==Rotate && (s.decor.layout==Individual || s.decor.count)) {
         Space turned=s;
         rotateContents(turned);
-        if (!furnitureFits(turned)) {
+        if (!furnitureFits(walkPlan(),turned)) {
             turned.turns=(s.turns+2)%4;
-            if (!furnitureFits(turned)) {notify("Move the pieces apart before turning the room.",true);return;}
+            if (!furnitureFits(walkPlan(),turned)) {notify("Move the pieces apart before turning the room.",true);return;}
         }
         remember(currentHistory(),plan);
         s.turns=turned.turns;
@@ -2705,7 +2765,7 @@ static void roomAction(Action action,int value) {
                        (action>=ChooseSink && action<=ChooseSpray))) {
         Article chosen=action==ChooseToilet || action==ChooseSpray ? ToiletBowl : action==ChooseFridge ? Refrigerator :
                        action==ChooseTub ? BathBody : s.kind==Kitchen ? KitchenUnit : Basin;
-        Fittings set=roomFittings(s);
+        Fittings set=roomFittings(plan,s);
         for (int i=0;i<set.count;++i) {
             const Fitting &piece=set.pieces[i];
             if (piece.article!=chosen) continue;
@@ -2790,6 +2850,109 @@ static void extendBuilding(Action action) {
     if (terrace) notify("Terrace added. Select a section to furnish it.");
 }
 
+static bool changeStairFlight(Action action,int value) {
+    bool trial=app.menu==HouseIdeas;
+    Plan &plan=trial ? proposedHome : app.plan;
+    int id=app.room.id ? app.room.id : trial ? app.ideaSelected : app.selected;
+    int index=findSpace(plan,id);
+    if (index<0 || plan.spaces[index].kind!=Stairs) return false;
+    const Space &original=plan.spaces[index];
+    int prior=roomTurn(original);
+    int turn=action==ChooseStairForm ? prior : action==TurnStairs ? value : (prior+1)%4;
+    if (turn<0 || turn>3) return true;
+    StairRun run=stairRun(plan,original);
+    StairForm form=action==ChooseStairForm ? (StairForm)value : run.folded ? (run.rightFirst ? RightFlight : LeftFlight) : StraightStair;
+    if (form<StraightStair || form>RightFlight) return true;
+    Plan before=plan;
+    Rect r=original.bounds;
+    bool across=(turn%2)!=(prior%2);
+    bool reshape=across || run.folded!=(form!=StraightStair) || run.tread<mm(250)-epsilon || run.flight<mm(750);
+    Rect target=r;
+    if (reshape) {
+        Rect size=stairFootprint(plan,original,turn,form);
+        Rect site=layout(plan.plot);
+        target={limit(midX(r)-size.w*.5,site.x,right(site)-size.w),limit(midY(r)-size.h*.5,site.y,bottom(site)-size.h),size.w,size.h};
+        if (fabs(r.x-site.x)<epsilon || (turn%2 && r.x-site.x<3)) target.x=site.x;
+        if (fabs(r.y-site.y)<epsilon || (turn%2 && r.y-site.y<3)) target.y=site.y;
+        if (right(site)-right(r)<2) target.x=right(site)-size.w;
+        if (bottom(site)-bottom(r)<2) target.y=bottom(site)-size.h;
+    }
+    int first=index;
+    while (true) {
+        int below=linkedFlight(plan,plan.spaces[first],-1);
+        if (below<0) break;
+        first=below;
+    }
+    Records<int,4> flights;
+    bool obstructed=false;
+    for (int i=first;i>=0;i=linkedFlight(plan,plan.spaces[i],1)) {
+        flights.append()=i;
+        Space &s=plan.spaces[i];
+        s.turns=turn;
+        s.stair=form;
+        if (!fits(plan,s.floor,target,s.id)) obstructed=true;
+    }
+    if (obstructed) {
+        Plan adjusted=plan;
+        bool fitted=fitStairOpening(adjusted,index,target);
+        if (!fitted) {
+            Rect site=layout(plan.plot);
+            int col=(int)limit(round(3*(midX(r)-site.x)/site.w-.5),0,2);
+            int row=(int)limit(round(3*(midY(r)-site.y)/site.h-.5),0,2);
+            adjusted=plan;
+            fitted=fitStairOpening(adjusted,index,stairPosition(plan.plot,target,row*3+col));
+        }
+        if (fitted) {
+            if (!trial) {
+                proposedHome=adjusted;
+                plan=before;
+                previewStairChanges(id);
+                return true;
+            }
+            plan=adjusted;
+        } else {
+            plan=before;
+            notify("This flight needs more space. Move the stairs or change the setbacks.",true);
+            return true;
+        }
+    } else if (!sameBounds(target,r)) {
+        for (int i=0;i<flights.count;++i) plan.spaces[flights[i]].bounds=target;
+        updateConnections(plan);
+        for (int i=0;i<flights.count;++i) connectNearest(plan,plan.spaces[flights[i]].id);
+    }
+    app.wall={};
+    app.floorSample=app.homeSample={};
+    if (app.room.id) {
+        finishOpening();
+        app.room.inside=false;
+        app.room.category=ArrangementTab;
+    }
+    if (trial) saveTrialEdit(before);
+    else if (!samePlan(plan,before)) {plan.mode=Manual;commit(before);}
+    StairRun changed=stairRun(plan,plan.spaces[index]);
+    if (changed.tread<mm(250)-epsilon) notify("Short treads. Lengthen the flight or use Check steps.",true);
+    else if (changed.flight<mm(750)) notify("Narrow flight. Increase the stair width.",true);
+    else if (flights.count>1) notify("Changed the stairs on all connected floors.");
+    else app.dirty=true;
+    return true;
+}
+
+static void changeConstruction(int value) {
+    Plan before=app.plan;
+    Appearance &a=app.plan.appearance;
+    int sign=value<0 ? -1 : 1;
+    switch (abs(value)) {
+        case 0: a.exteriorMM=230;a.partitionMM=115;a.columnMM=300;a.bayMM=3600;break;
+        case 1: a.exteriorMM=(int)limit(a.exteriorMM+10*sign,100,450);break;
+        case 2: a.partitionMM=(int)limit(a.partitionMM+5*sign,65,300);break;
+        case 3: a.columnMM=(int)limit(a.columnMM+25*sign,150,750);break;
+        case 4: a.bayMM=(int)limit(a.bayMM+100*sign,2000,8000);break;
+    }
+    if (a==before.appearance) return;
+    commit(before);
+    app.dirty=true;
+}
+
 void execute(Action action, int value) {
     if (app.drag==MoveOpening || app.drag==MoveDoor) {
         if (action==Cancel) cancelEdit();
@@ -2818,6 +2981,10 @@ void execute(Action action, int value) {
         return;
     }
     if ((app.floorPicker || action==BrowseFloors) && handleFloorPicker(action,value)) return;
+    if (app.menu==PlanDetails && (action==AdjustConstruction || action==ResetConstruction)) {
+        changeConstruction(value);
+        return;
+    }
     if (app.menu==PlanDetails || action==PlanDetails) {detailsAction(action,value);return;}
     if (action==SaveView) {
         if (app.walk.active || (app.room.id && !app.room.flat)) app.exporting=ViewImage;
@@ -2850,6 +3017,7 @@ void execute(Action action, int value) {
         return;
     }
     if (app.walk.active) {walkCommand(action,value);return;}
+    if ((action==ChooseStairForm || action==TurnStairs || action==Rotate) && changeStairFlight(action,value)) return;
     if (action==ToggleWalls) {
         if (app.field && !finishField()) return;
         bool trial=app.menu==HouseIdeas;
@@ -2959,6 +3127,13 @@ void execute(Action action, int value) {
             return;
         }
         if (samePlan(next,current)) return;
+        if (!trial) {
+            for (int i=0;i<current.spaces.count;++i) {
+                if (current.spaces[i].kind==Stairs || sameBounds(current.spaces[i].bounds,next.spaces[i].bounds)) continue;
+                previewStairChanges(id);
+                return;
+            }
+        }
         Plan before=current;
         current=next;
         if (trial) saveTrialEdit(before);
@@ -3272,7 +3447,7 @@ void execute(Action action, int value) {
                     if (toggleLink(plan,app.linkSource,value)) {
                         const Space &a=plan.spaces[findSpace(plan,app.linkSource)],&b=plan.spaces[findSpace(plan,value)];
                         if (existed) notify("Connection removed.");
-                        else if (a.floor==b.floor && opening(a,b).width) notify("Doorway added.");
+                        else if (a.floor==b.floor && opening(plan,a,b).width) notify("Doorway added.");
                         else if (a.floor!=b.floor) notify("Linked across floors. Stairs provide physical access.");
                         else notify("Link saved. A doorway appears when the rooms share a wall.");
                     }
@@ -3322,7 +3497,9 @@ void execute(Action action, int value) {
                 else notify("Copy saved in My plans.");
             } else notify("Could not save a copy.",true);
             return;
-        case OpenPlan: app.menu=None;app.openRequested=true;return;
+        case OpenPlan:
+            if (!app.touch) app.menu=None;
+            app.openRequested=true;return;
         case SelectPlan:
             if (value>=0 && value<pageSize && designPage*pageSize+value<designCount && designs[value].plan.floors>0) {
                 if (showingExamples && !app.kept && saveDirectory[0]) {
@@ -3506,7 +3683,7 @@ static bool beginOpeningShift(OpeningPick pick,Point p,int edge=0) {
     if (pick.entrance) {
         Opening door={};
         if (frontEntry(plan,door)!=pick.room || door.side!=pick.side) return false;
-        Span span=entranceSpan(room,door.side);
+        Span span=entranceSpan(plan,room,door.side);
         slide.width=door.width;
         slide.start=(door.vertical ? door.center.y : door.center.x)-span.start-door.width*.5;
         slide.travel=span.end-span.start-door.width;
@@ -3832,7 +4009,7 @@ void move(Point p) {
         Plan &plan=app.menu==HouseIdeas ? proposedHome : app.plan;
         Link &link=plan.links[app.handle];
         const Space &a=plan.spaces[findSpace(plan,link.a)],&b=plan.spaces[findSpace(plan,link.b)];
-        Opening door=opening(a,b,app.before.links[app.handle].door);
+        Opening door=opening(app.before,a,b,app.before.links[app.handle].door);
         double initial=door.vertical ? door.center.y-app.wall.start.y : door.center.x-app.wall.start.x;
         double span=door.vertical ? app.wall.end.y-app.wall.start.y : app.wall.end.x-app.wall.start.x;
         const Space *stairs=a.kind==Stairs ? &a : b.kind==Stairs ? &b : nullptr;
@@ -3954,13 +4131,16 @@ void move(Point p) {
     }
     snapToWalls(r,selected,app.drag==Resize ? app.handle : 0);
     if (app.drag==Move && app.before.spaces[index].kind==Stairs) {
+        Rect site=layout(app.before.plot);
+        r.x=limit(r.x,site.x,right(site)-r.w);
+        r.y=limit(r.y,site.y,bottom(site)-r.h);
         Rect middle=stairPosition(app.before.plot,r,4);
         double distance=fmax(.31,12/app.initialView.scale);
         if (fabs(middle.x-r.x)<distance) r.x=middle.x;
         if (fabs(middle.y-r.y)<distance) r.y=middle.y;
         if (!memcmp(&app.ghost,&r,sizeof(r))) return;
         app.ghost=r;
-        app.blocked=!moveStairs(plan,app.before,index,r);
+        app.blocked=!moveStairs(plan,app.before,index,r) || !sameBounds(plan.spaces[index].bounds,r);
         if (app.blocked) plan=app.before;
         return;
     }
@@ -4082,6 +4262,24 @@ void release(Point p) {
         }
         app.dirty=true;
         return;
+    }
+    if (app.moved && app.blocked && (app.drag==Resize || app.drag==Move)) {
+        bool trial=app.menu==HouseIdeas;
+        int id=trial ? app.ideaSelected : app.selected;
+        int index=findSpace(app.before,id);
+        if (index>=0 && app.before.spaces[index].kind==Stairs && fits(app.before,-1,app.ghost)) {
+            Plan edited=app.before;
+            if (fitStairOpening(edited,index,app.ghost)) {
+                proposedHome=edited;
+                if (!trial) previewStairChanges(id);
+                else {
+                    app.blocked=false;
+                    app.drag=NoDrag;
+                    saveTrialEdit(app.before);
+                }
+                return;
+            }
+        }
     }
     if (app.drag==Resize && app.moved) keepKitchenAccess(app.menu==HouseIdeas ? proposedHome : app.plan,app.before);
     if (app.menu==HouseIdeas) {

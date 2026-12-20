@@ -5,7 +5,8 @@ struct Gap {
     double start,end;
 };
 
-static void wallObstacles(const Space &room) {
+static void wallObstacles(const Plan &plan,const Space &room) {
+    WallFaces walls=wallFaces(plan,room);
     Rect r=room.bounds;
     Records<Gap,4> sides[4];
     auto addGap=[&](Opening door) {
@@ -32,7 +33,7 @@ static void wallObstacles(const Space &room) {
         const Records<Gap,4> &gaps=sides[side];
         for (int j=0;j<=gaps.count;++j) {
             double end=j==gaps.count ? length : gaps[j].start;
-            if (end>start) app.walk.obstacles.append()=turnBounds(r,{start,0,end-start,insideWall},side);
+            if (end>start) app.walk.obstacles.append()=turnBounds(r,{start,0,end-start,walls.depth[side]},side);
             if (j<gaps.count) start=fmax(start,gaps[j].end);
         }
     }
@@ -74,7 +75,7 @@ void prepareWalk(const Plan &plan) {
         if (a<0 || plan.spaces[a].floor!=view.level) continue;
         int b=findSpace(plan,link.b);
         if (b<0 || plan.spaces[b].floor!=view.level) continue;
-        Opening gap=opening(plan.spaces[a],plan.spaces[b],link.door);
+        Opening gap=opening(plan,plan.spaces[a],plan.spaces[b],link.door);
         if (gap.width) view.doors.append()={gap,link.a,link.b};
     }
     for (int i=0;i<plan.spaces.count;++i) {
@@ -94,15 +95,15 @@ void prepareWalk(const Plan &plan) {
                     view.obstacles.append()=turnBounds(room.bounds,{span.start,0,span.end-span.start,insideWall},side);
                 }
             }
-        } else if (enclosed(room) || deck(room.kind)) wallObstacles(room);
+        } else if (enclosed(room) || deck(room.kind)) wallObstacles(plan,room);
         if (room.kind==Stairs) {
-            StairRun run=stairRun(room);
+            StairRun run=stairRun(plan,room);
             double end=run.folded ? 0 : run.farY;
             view.obstacles.append()=turnBounds(room.bounds,{0,end,run.width,run.nearY-end},roomTurn(room));
             continue;
         }
         if (!(app.furniture || app.room.id)) continue;
-        Fittings items=roomFittings(room);
+        Fittings items=roomFittings(plan,room);
         int turn=roomTurn(room);
         for (int j=0;j<items.count;++j) {
             Fitting item=items.pieces[j];
@@ -110,6 +111,30 @@ void prepareWalk(const Plan &plan) {
             Rect r=turnBounds(room.bounds,item.bounds,turn);
             if (item.article==ShadeTree || item.article==FruitTree) r=inset(r,r.w*.448);
             view.obstacles.append()=r;
+        }
+    }
+    if (!view.level) for (int side=0;side<4;++side) {
+        if (!plan.plot.surroundings[side].fence) continue;
+        YardLayout yard;
+        yardLayout(plan,side,yard);
+        SiteEdge edge=siteEdge(plan.plot,side);
+        for (int i=0;i<yard.walls.count;++i) {
+            Rect wall=yard.walls[i];
+            int count=edge.along.x && edge.along.y ? (int)ceil(wall.w/.32) : 1;
+            for (int j=0;j<count;++j) {
+                Point c=edge.at(wall.x+(j+.5)*wall.w/count,midY(wall));
+                double w=fabs(edge.along.x)*wall.w/count+fabs(edge.along.y)*wall.h;
+                double d=fabs(edge.along.y)*wall.w/count+fabs(edge.along.x)*wall.h;
+                view.obstacles.append()={c.x-w*.5,c.y-d*.5,w,d};
+            }
+        }
+    }
+    if (view.level+1<plan.floors) {
+        ColumnLayout layout;
+        supportColumns(plan,layout);
+        for (int i=0;i<layout.columns.count;++i) {
+            const SupportColumn &column=layout.columns[i];
+            if (view.level<column.top) view.obstacles.append()=column.bounds;
         }
     }
     for (int i=0;i<view.doors.count;++i) {

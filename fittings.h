@@ -3,7 +3,7 @@
 #include "plan.h"
 
 constexpr double mm(double value) { return value/304.8; }
-constexpr double insideWall=.17;
+constexpr double insideWall=mm(57.5);
 constexpr double personRadius=mm(230);
 constexpr double storeyHeight=10;
 
@@ -11,21 +11,29 @@ struct StairRun {
     bool folded;
     int risers;
     double width,depth,flight,nearY,farY,tread,rise;
+    bool rightFirst;
+    Rect clear;
 };
 
-inline StairRun stairRun(double w,double d) {
-    bool folded=w>=5.5 && d>=7.5;
+inline StairRun stairRun(double w,double d,StairForm form=AutomaticStair,Rect clear={}) {
+    bool folded=form==AutomaticStair ? w>=5.5 && d>=7.5 : form!=StraightStair;
     int count=folded ? 9 : 17;
-    double nearY=d-insideWall-fmin(d*.34,limit(d*.225,2.66,3));
-    double farY=folded ? insideWall+fmin(d*.28,limit(d*.21,2.05,3)) : d-nearY;
+    if (!clear.w) clear=inset({0,0,w,d},insideWall);
+    double minimum=folded ? limit(clear.w*.5,mm(780),mm(860)) : mm(860);
+    double landing=limit((clear.h-mm(250)*(count-1))*.5,minimum,mm(950));
+    double nearY=bottom(clear)-fmin(clear.h*.34,landing);
+    double farY=clear.y+fmin(clear.h*.30,landing);
     double tread=fmax(.01,nearY-farY)/(count-1);
-    return {folded,count,w,d,folded ? w*.5 : w,nearY,farY,tread,storeyHeight/(folded ? 2*count : count)};
+    return {folded,count,w,d,folded ? clear.w*.5 : clear.w,nearY,farY,tread,
+            storeyHeight/(folded ? 2*count : count),form==RightFlight,clear};
 }
 
 inline StairRun stairRun(const Space &s) {
     Rect r=s.bounds;
-    return roomTurn(s)%2 ? stairRun(r.h,r.w) : stairRun(r.w,r.h);
+    return roomTurn(s)%2 ? stairRun(r.h,r.w,s.stair) : stairRun(r.w,r.h,s.stair);
 }
+
+StairRun stairRun(const Plan &plan,const Space &s);
 
 struct Materials {
     const char *name;
@@ -94,6 +102,7 @@ struct Fittings {
     int count;
     Configuration layout;
     bool restored=false;
+    Rect clear={};
 };
 
 inline bool movableFixture(Article article) {
@@ -101,13 +110,14 @@ inline bool movableFixture(Article article) {
            article==ShowerBase || article==BathBody;
 }
 
-Placement placement(const Fitting &piece,double w,double d);
+Placement placement(const Fitting &piece,Rect clear);
 Rect placedBounds(const Placement &p,double width,double depth,double w,double d);
 bool positionFixture(Decor &style,const Fittings &set,int index,Point target,double w,double d);
 void arrangeFurniture(Fittings &set,Kind kind,double width,double depth);
 void individualFittings(Fittings &set,const Decor &decor,double w,double d);
 void storeFurniture(Decor &decor,const Fittings &set,double w,double d);
-bool furnitureFits(const Space &room);
+bool furnitureFits(const Plan &plan,const Space &room);
+bool refitFurniture(Plan &plan,int index);
 bool fitsFurniture(const Fittings &set,int index,Rect bounds,double width,double depth);
 bool placeFurniture(Fittings &set,int index,Article article,int turn,Point center,double w,double d,bool findSpace,const Rect *avoid=nullptr,ItemSize size={});
 
@@ -115,10 +125,13 @@ struct Clearance {
     double gap,axis;
 };
 
-inline Rect clearInside(const Space &s) {
-    return enclosed(s) || deck(s.kind) ? inset(s.bounds,insideWall) : s.bounds;
-}
+struct WallFaces {
+    double depth[4];
+};
 
+WallFaces wallFaces(const Plan &plan,const Space &room);
+Rect clearInside(const Plan &plan,const Space &room);
+Rect localInterior(const Plan &plan,const Space &room);
 void clearances(const Space &s,const Fittings &set,int index,Clearance *output);
 
 struct Worktop {
@@ -145,12 +158,7 @@ const char *configurationName(Configuration setting);
 Rect turnBounds(Rect room,Rect piece,int turn);
 Point localPoint(Rect room,Point point,int turn);
 Fittings fittings(Kind kind,const Decor &decor,double width,double depth);
-inline Fittings roomFittings(const Space &s) {
-    int turn=roomTurn(s);
-    double w=turn%2 ? s.bounds.h : s.bounds.w;
-    double d=turn%2 ? s.bounds.w : s.bounds.h;
-    return fittings(s.kind,s.decor,w,d);
-}
+Fittings roomFittings(const Plan &plan,const Space &s,const Decor *original=nullptr);
 inline bool hasFittings(Kind kind) { return kind==Kitchen || kind==Bath; }
 inline bool movableRoom(Kind kind) { return kind!=Stairs && !hasFittings(kind); }
 inline bool solidArticle(Article article) {

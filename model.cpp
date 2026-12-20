@@ -4,7 +4,9 @@
 
 static Scene scene;
 static Plan example;
+static Appearance exampleSource;
 static cairo_surface_t *exampleImage;
+static cairo_surface_t *exampleHomes[pageSize];
 static cairo_surface_t *motionImage;
 static cairo_surface_t *sunImage;
 static cairo_surface_t *styleImages;
@@ -94,7 +96,7 @@ void openingPlanes(const Space &room,int side,const RoomWall &wall,const Opening
     if (!door && !w.width && !wall.doors.count) return;
     double facing=scene.perspective ? scene.eyeY : scene.cosine*scene.u-scene.sine*scene.v;
     if (outside && facing>=0) return;
-    double offset=outside ? face : facing<0 ? -.07 : .11;
+    double offset=outside ? face : wall.depth*.5;
     double plane=side%2 ? scene.x-offset*scene.v : scene.y+offset*scene.u;
     auto add=[&](double left,double width,double low,double top,bool entrance,int other=0,bool cut=false) {
         double a=side%2 ? scene.y : scene.x;
@@ -106,11 +108,11 @@ void openingPlanes(const Space &room,int side,const RoomWall &wall,const Opening
     if (w.width) {
         if (height<=w.sill+.32) {
             add(w.start,w.width,height-.13,height+.12,false,0,true);
-            block(w.start,-.17,height-.18,w.width,.34,.26,0x475659);
-            block(w.start,-.18,height-.135,w.width,.36,.161,0x81c8d7);
-            block(w.start,-.12,height+.08,w.width,.24,.04,0x97dade);
+            block(w.start,0,height-.18,w.width,wall.depth,.26,0x475659);
+            block(w.start,-.005,height-.135,w.width,wall.depth+.01,.161,0x81c8d7);
+            block(w.start,wall.depth*.18,height+.08,w.width,wall.depth*.64,.04,0x97dade);
             for (int i=0;i<=w.panes;++i)
-                block(w.start+i*w.width/w.panes-.048,-.186,height-.18,.096,.372,.31,0x475659);
+                block(w.start+i*w.width/w.panes-.048,-.009,height-.18,.096,wall.depth+.018,.31,0x475659);
         } else add(w.start,w.width,w.sill,fmin(w.head,height),false);
     }
     if (door) {
@@ -875,7 +877,84 @@ static void plotMarkers(const Plot &plot,bool inside) {
     modelOrigin({},0,0);
 }
 
-static void plotBase(const Plan &plan, bool ground,bool context=false) {
+static void yardModel(const Plan &plan,bool cutaway) {
+    const Plot &p=plan.plot;
+    for (int side=0;side<4;++side) {
+        const Boundary &b=p.surroundings[side];
+        if (!b.surface && !b.fence && !b.tankPosition && !b.overhangMM) continue;
+        YardLayout yard;
+        yardLayout(plan,side,yard);
+        useSiteEdge(siteEdge(p,side),0);
+        Rect strip=yard.strip;
+        if (strip.w && b.surface==ConcretePaving) {
+            surfaceFinish(StoneSurface);
+            surface(strip.x,0,.009,strip.w,strip.h,0xd8d4c8);
+            surfaceFinish(PlainSurface);
+        } else if (strip.w) {
+            surfaceFinish(GrassSurface);
+            surface(strip.x,0,.008,strip.w,strip.h,0x93b579);
+            surfaceFinish(PlainSurface);
+            double margin=b.fence ? mm(190) : .05;
+            double d=fmin(strip.h-margin-.04,1.25);
+            int count=(int)limit(strip.w/2.5,1,30);
+            double width=strip.w/count;
+            for (int i=0;i<count && d>.35;++i) {
+                double x=strip.x+i*width;
+                Rect bed={x,margin,width,d};
+                if (yard.tank.w && overlaps(yard.tank,bed)) continue;
+                bool gate=false;
+                for (int j=0;j<yard.gates.count;++j)
+                    if (x<right(yard.gates[j]) && x+width>yard.gates[j].x) gate=true;
+                if (!gate && p.sides[side]!=Road && width>.7) plantingBed(x+.04,margin,.018,width-.08,d,i%2==0);
+            }
+        }
+        if (yard.tank.w) {
+            Rect t=yard.tank;
+            block(t.x,t.y,.009,t.w,t.h,.018,0xb7bdb7);
+            double x=midX(t),y=midY(t);
+            cylinder(x,y,.027,.91,.028,0x506266);
+            cylinder(x,y,.055,.80,.008,0x839493);
+            for (int j=-2;j<=2;++j) block(x-.41,y+j*.21,.063,.82,.042,.01,0x475b60);
+        }
+        for (int i=0;!cutaway && i<yard.shades.count;++i) {
+            Rect r=yard.shades[i];
+            block(r.x,r.y,9.48,r.w,r.h,.48,0xf0e3d2);
+            block(r.x,r.y,9.96,r.w,r.h,.085,0x586462);
+        }
+        for (int i=0;i<yard.walls.count;++i) {
+            Rect r=yard.walls[i];
+            double h=mm(cutaway ? 475 : 1450);
+            surfaceFinish(PlasterSurface);
+            block(r.x,0,0,r.w,r.h,h,0xe8ded2);
+            surfaceFinish(PlainSurface);
+            block(r.x,0,h,r.w,r.h,.13,0x4f595b);
+            if (b.fence!=EntryGate) continue;
+            double post=fmin(.72,r.w*.5);
+            for (int end=0;end<2;++end) {
+                double x=end ? right(r)-post : r.x;
+                block(x,0,0,post,r.h+.075,h+.55,0x374347);
+                block(x+.05,.005,h+.55,post-.1,r.h,.12,0xd2a278);
+            }
+        }
+        if (!cutaway && b.fence==EntryGate) for (int i=0;i<yard.gates.count;++i) {
+            Rect r=yard.gates[i];
+            double width=fmin(fmin(r.w*.48,5.5),setback(p,side)-.06);
+            for (int n=0;n<2;++n) {
+                double x=n ? right(r) : r.x;
+                int bars=(int)ceil(width/.24);
+                for (int j=0;j<bars;++j) {
+                    double step=width/bars;
+                    block(x+(n ? -.12 : .02),.06+j*step,.13,.1,step*.78,4.52,0x97623e);
+                }
+                block(x+(n ? -.155 : 0),.06,.13,.155,width,.12,0x344146);
+                block(x+(n ? -.155 : 0),.06,4.6,.155,width,.12,0x344146);
+            }
+        }
+    }
+    modelOrigin({},0,0);
+}
+
+static void plotBase(const Plan &plan, bool ground,bool context=false,bool cutaway=false) {
     const Plot &p=plan.plot;
     Point points[6];
     int count=outline(p,false,points);
@@ -885,6 +964,7 @@ static void plotBase(const Plan &plan, bool ground,bool context=false) {
     solid(points,count,-.14,.14,0xb2cb95,0x8fa77e);
     surfaceFinish(PlainSurface);
     if (!ground) return;
+    yardModel(plan,cutaway);
     if (!plan.spaces.count && (scene.perspective || scene.following)) {
         plotMarkers(p,false);
         if (hasSetbacks(p)) plotMarkers(p,true);
@@ -929,7 +1009,7 @@ static void plotBase(const Plan &plan, bool ground,bool context=false) {
             else surface(path.x+x,path.y,.018,.04,path.h,0xb8bdad);
         }
     }
-    if (plan.spaces.count && p.shape==Rectangle && p.back>=3 && p.sides[BackSide]!=Road) {
+    if (plan.spaces.count && !p.surroundings[BackSide].surface && !p.surroundings[BackSide].tankPosition && p.shape==Rectangle && p.back>=3 && p.sides[BackSide]!=Road) {
         double radius=fmin(2.9,p.back*.42);
         modelTree(radius+1,radius+.35,radius,1);
         if (p.width>=15) modelTree(p.width-radius-.8,radius+.43,radius*.82,0);
@@ -1126,7 +1206,7 @@ static WallFittings walls(const Plan &plan, const Space &s, double z, const Open
         if (interior) height=1.9;
         if (scene.following) {
             height=!distant ? .42 : interior ? 1.42 : 8.15;
-            if (distant && !interior && inFrontOfWalker(turnBounds(r,{0,0,length,.17},side),z+height)) height=.6;
+            if (distant && !interior && inFrontOfWalker(turnBounds(r,{0,0,length,sideWall.depth},side),z+height)) height=.6;
         } else if (app.room.id==s.id && !scene.perspective) {
             double direction=scene.cosine*scene.u-scene.sine*scene.v;
             height=direction>.6 || (hasFittings(s.kind) && direction>.03) ? 7.98 : direction>.01 ? 3.85 : .54;
@@ -1157,29 +1237,15 @@ static WallFittings walls(const Plan &plan, const Space &s, double z, const Open
                 (float)(window.width*.5),(float)((window.sill+window.head)*.5),
                 (float)((window.head-window.sill)*.5),light,side};
         }
+        Rect faceOrigin=turnBounds(r,{0,sideWall.depth-.145,0,0},side);
+        modelOrigin(faceOrigin,side,z);
         double x=0;
         for (int i=0;i<=sideWall.doors.count;++i) {
             bool hasDoor=i<sideWall.doors.count;
             double end=hasDoor ? sideWall.doors[i].start : length;
             bool hasWindow=window.width && window.start>=x && window.start+window.width<=end;
-            if (scene.perspective || scene.casting || !interior || !sideWall.exposed.count) {
-                WallView view=scene.perspective || scene.casting ? FullWall : interior || sideWall.adjoining ? CutPartition : CutOutsideWall;
-                interiorWall(x,end-x,height,hasWindow ? &window : nullptr,s,view,finish);
-            } else {
-                double start=x;
-                while (start<end-epsilon) {
-                    double stop=end;
-                    WallView view=CutPartition;
-                    for (int j=0;j<sideWall.exposed.count;++j) {
-                        Span span=sideWall.exposed[j];
-                        if (span.start>start) stop=fmin(stop,span.start);
-                        else if (span.end>start) {stop=fmin(stop,span.end);view=CutOutsideWall;}
-                    }
-                    bool glazed=hasWindow && window.start>=start && window.start+window.width<=stop;
-                    interiorWall(start,stop-start,height,glazed ? &window : nullptr,s,view,finish);
-                    start=stop;
-                }
-            }
+            WallView view=scene.perspective || scene.casting ? FullWall : interior ? CutPartition : CutOutsideWall;
+            interiorWall(x,end-x,height,hasWindow ? &window : nullptr,s,view,finish,sideWall.depth);
             if (s.kind==Bath && (scene.perspective || distant) && end-x>.06) {
                 double top=side==mounts.wetSide ? 7.6 : 4.22;
                 if (!scene.perspective) top=fmin(top,height);
@@ -1195,7 +1261,7 @@ static WallFittings walls(const Plan &plan, const Space &s, double z, const Open
                 x=fmax(x,gap.end);
                 bool full=scene.perspective || scene.casting;
                 double top=full ? 9.45 : height;
-                doorFrame(end,x-end,wallColor(s,finish),gap.type,top);
+                doorFrame(end,x-end,wallColor(s,finish),gap.type,top,sideWall.depth);
                 if (!gap.other) {
                     bool open=app.walk.active;
                     if (!open) entranceLeaf(end,x-end,top,plan.entrance.style,true,full);
@@ -1208,7 +1274,7 @@ static WallFittings walls(const Plan &plan, const Space &s, double z, const Open
             }
         }
         if (s.decor.art[side]!=BareWall && (scene.perspective || height>6.9))
-            wallPicture(artSpace(s,side,sideWall),s.decor.art[side]);
+            wallPicture(artSpace(plan,s,side,sideWall),s.decor.art[side]);
     }
     if (s.kind==Kitchen) {
         const WindowOpening &window=sides[roomTurn(s)].window;
@@ -1221,7 +1287,7 @@ static bool stairModel(const Plan &plan,const Space &s,double z) {
     modelOrigin(s.bounds,roomTurn(s),z);
     bool up=linkedFlight(plan,s,1)>=0;
     bool down=linkedFlight(plan,s,-1)>=0;
-    StairRun run=stairRun(s);
+    StairRun run=stairRun(plan,s);
     if (down) {
         if (!scene.perspective) {
             scene.shaft=true;
@@ -1239,6 +1305,10 @@ static bool stairModel(const Plan &plan,const Space &s,double z) {
     }
     if (up || !down) drawStairFlight(run,true);
     return up || !down;
+}
+
+double sceneColumnHeight(Rect bounds,double z) {
+    return scene.following && inFrontOfWalker(bounds,z+3.4) ? .62 : 3.4;
 }
 
 static void drawLevel(const Plan &plan, int level, double z, int focus=0) {
@@ -1266,10 +1336,11 @@ static void drawLevel(const Plan &plan, int level, double z, int focus=0) {
         if (!focus && !app.furniture) continue;
         scene.editing=focus!=0 && !app.exporting;
         if (scene.editing) scene.editingZone=scene.space;
-        furnishModel(s,floorHeight,mounts);
+        furnishModel(plan,s,floorHeight,mounts);
         scene.editing=false;
     }
     scene.space=0;
+    if (!focus) drawColumns(plan,level,floorHeight,true);
 }
 
 static int roofPolygon(Point *points,Rect area,double width,double depth,RoofForm form) {
@@ -1393,13 +1464,13 @@ static void drawExterior(const Plan &plan, int highest, Rect roof, double roofHe
         if (s.kind==Stairs) {
             modelOrigin(s.bounds,roomTurn(s),top);
             bool up=linkedFlight(plan,s,1)>=0,down=linkedFlight(plan,s,-1)>=0;
-            if (down) drawStairLanding(stairRun(s),!up);
+            if (down) drawStairLanding(stairRun(plan,s),!up);
             else floorSurface(s,z,s.floor>0);
             modelOrigin(s.bounds,roomTurn(s),top);
-            if (up || !down) drawStairFlight(stairRun(s),true);
+            if (up || !down) drawStairFlight(stairRun(plan,s),true);
         } else {
             floorSurface(s,z,s.floor>0);
-            furnishModel(s,top);
+            furnishModel(plan,s,top);
         }
     }
     for (int i=0;i<plan.spaces.count;++i) {
@@ -1416,6 +1487,7 @@ static void drawExterior(const Plan &plan, int highest, Rect roof, double roofHe
         if (roofHeight && s.floor==highest && enclosed(s)) drawRoof(roof,s.bounds,s.floor,plan.appearance,roofHeight,plan.plot);
     }
     scene.space=0;
+    drawColumns(plan,-1,.205,false);
 }
 
 static void interiorShadows(const Plan &plan,int level,bool furniture) {
@@ -1431,9 +1503,11 @@ static void interiorShadows(const Plan &plan,int level,bool furniture) {
         WallFittings mounts=walls(plan,s,0,s.id==entry ? &door : nullptr);
         if (s.kind==Stairs) {
             modelOrigin(s.bounds,roomTurn(s),0);
-            if (linkedFlight(plan,s,1)>=0 || linkedFlight(plan,s,-1)<0) drawStairFlight(stairRun(s),true);
-        } else if (furniture) furnishModel(s,0,mounts);
+            if (linkedFlight(plan,s,1)>=0 || linkedFlight(plan,s,-1)<0) drawStairFlight(stairRun(plan,s),true);
+        } else if (furniture) furnishModel(plan,s,0,mounts);
     }
+    scene.space=0;
+    drawColumns(plan,level,0,false);
 }
 
 static void siteShadows(const Plan &plan,int level) {
@@ -1580,7 +1654,7 @@ void drawSunOnPlan(const Plan &plan,int level) {
 double sunlitFloor(const Space &room) {
     if (scene.light==Night) return 0;
     if (!sunImage || room.floor!=scene.sun.level || room.kind==Stairs) return -1;
-    Rect r=clearInside(room);
+    Rect r=clearInside(walkPlan(),room);
     const Plot &plot=walkPlan().plot;
     int width=cairo_image_surface_get_width(sunImage),height=cairo_image_surface_get_height(sunImage);
     double sx=width/plot.width,sy=height/depth(plot);
@@ -1712,12 +1786,13 @@ void markDoorPosition(const Space &room,Opening door,int other) {
     } else {
         Side side=(Side)app.room.windowSide;
         double axis=door.vertical ? door.center.y : door.center.x;
-        double plane=(door.vertical ? door.center.x : door.center.y)+(side==BackSide || side==LeftSide ? .145 : -.145);
+        double depth=wallFaces(walkPlan(),room).depth[side];
+        double plane=(door.vertical ? door.center.x : door.center.y)+(side==BackSide || side==LeftSide ? depth : -depth);
         double base=app.room.inside ? room.floor*storeyHeight+.205 : room.floor ? .015 : .205;
         OpeningPlane proposed={{room.id,side,false,other},plane,axis-door.width*.5,axis+door.width*.5,base,base+7.1,false};
         if (!projectOpening(proposed,axis,base+3.55,center)) return;
         Point point;
-        if (wallSurface(center,point)!=room.id || fabs(localPoint(room.bounds,point,side).y)>.19) return;
+        if (wallSurface(center,point)!=room.id || fabs(localPoint(room.bounds,point,side).y)>depth+.06) return;
         for (int i=0;i<4;++i) {
             double at=i==0 || i==3 ? proposed.start : proposed.end;
             if (!projectOpening(proposed,at,i<2 ? proposed.top : base,corners[i])) return;
@@ -1817,6 +1892,10 @@ void identifyFurniture(int index,double width,double depth) {
 }
 
 void releaseModel() {
+    for (auto &image:exampleHomes) {
+        if (image) cairo_surface_destroy(image);
+        image=nullptr;
+    }
     free(scene.samples);
     for (auto &faces:bandFaces) faces.release();
     scene.triangles.count=apertures.count=0;
@@ -1835,7 +1914,8 @@ void releaseModel() {
 const Plan &houseExample(HomeOptions options) {
     const Plan &source=app.plan;
     if (example.plot!=source.plot || !(example.requirements==options) ||
-        !(example.appearance==source.appearance)) {
+        !(exampleSource==source.appearance)) {
+        exampleSource=source.appearance;
         if (exampleImage) cairo_surface_destroy(exampleImage);
         exampleImage=nullptr;
         if (!designHome(source,options,example)) {
@@ -1851,19 +1931,21 @@ const Plan &houseExample(HomeOptions options) {
     return example;
 }
 
-bool drawHouseExample(Rect frame) {
-    if (!example.floors) return false;
-    constexpr int width=480,height=384;
-    if (!exampleImage) {
+static bool housePicture(const Plan &plan,cairo_surface_t *&picture,Rect frame,int width,int height,ModelView view) {
+    if (!plan.floors) return false;
+    if (!picture) {
         cairo_t *original=pen;
-        exampleImage=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,width,height);
-        pen=cairo_create(exampleImage);
-        bool drawn=drawModel(example,0,HouseExterior,true);
+        picture=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,width,height);
+        pen=cairo_create(picture);
+        bool furniture=app.furniture;
+        app.furniture=true;
+        bool drawn=drawModel(plan,0,view,true);
+        app.furniture=furniture;
         cairo_destroy(pen);
         pen=original;
         if (!drawn) {
-            cairo_surface_destroy(exampleImage);
-            exampleImage=nullptr;
+            cairo_surface_destroy(picture);
+            picture=nullptr;
             return false;
         }
     }
@@ -1871,11 +1953,21 @@ bool drawHouseExample(Rect frame) {
     cairo_save(pen);
     cairo_translate(pen,midX(frame)-width*scale*.5,midY(frame)-height*scale*.5);
     cairo_scale(pen,scale,scale);
-    cairo_set_source_surface(pen,exampleImage,0,0);
+    cairo_set_source_surface(pen,picture,0,0);
     cairo_pattern_set_filter(cairo_get_source(pen),CAIRO_FILTER_GOOD);
     cairo_paint(pen);
     cairo_restore(pen);
     return true;
+}
+
+bool drawHouseExample(Rect frame) {
+    return housePicture(example,exampleImage,frame,480,384,HouseExterior);
+}
+
+bool drawExampleHome(int index,Rect frame) {
+    const Plan &plan=designs[index].plan;
+    if (!showingExamples || !plan.spaces.count) return false;
+    return housePicture(plan,exampleHomes[index],frame,268,206,plan.floors==1 ? FloorCutaway : HouseExterior);
 }
 
 static bool movingScene() {
@@ -1955,7 +2047,7 @@ void prepareStylePictures(const Plan &plan,const Space &room) {
         scene.space=roomLight(sample,.015);
         floorSurface(sample,0,true);
         WallFittings mounts=walls(plan,sample,.015,front ? &entry : nullptr);
-        furnishModel(sample,.015,mounts);
+        furnishModel(plan,sample,.015,mounts);
         finishScene();
     }
     cairo_surface_mark_dirty(styleImages);
@@ -2443,7 +2535,7 @@ static bool modelScene(const Plan &plan,int level,ModelView mode,bool miniature,
     }
     cairo_restore(pen);
     cairo_surface_flush(out);
-    if (!visible) plotBase(plan,all || level==0,context);
+    if (!visible) plotBase(plan,all || level==0,context,!exterior);
     if (exterior) drawExterior(plan,highest,roof,roofHeight);
     else if (all) {
         for (int i=0;i<plan.floors;++i) drawLevel(plan,i,i*step);
@@ -2521,7 +2613,7 @@ static void followPerson(const Plan &plan,const WalkView &view,Rect frame,cairo_
     }
     fill(frame,0xe7efec);
     cairo_surface_flush(out);
-    if (!level) plotBase(plan,true,site);
+    if (!level) plotBase(plan,true,site,true);
     drawLevel(plan,level,0);
     scene.space=0;
     for (int i=0;i<scene.zones.count;++i) if (scene.zones[i].id==view.room) {scene.space=i+1;break;}
@@ -2556,10 +2648,12 @@ static void eyeLevel(const Plan &plan,int level) {
         if (s.kind!=Stairs && (app.furniture || app.room.id)) {
             scene.editing=app.room.inside && !app.walk.active && app.room.id==s.id;
             if (scene.editing) scene.editingZone=scene.space;
-            furnishModel(s,base+.015,mounts);
+            furnishModel(plan,s,base+.015,mounts);
             scene.editing=false;
         }
     }
+    scene.space=0;
+    drawColumns(plan,level,base+.015,false);
 }
 
 bool interiorScene(const Plan &plan,Rect frame,const WalkView &view) {

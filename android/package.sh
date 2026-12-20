@@ -14,8 +14,11 @@ for layer in background foreground monochrome; do
 done
 aapt2 compile --dir "$resources" -o "$output/resources.zip"
 aapt2 link -I "$sdk/platforms/android-35/android.jar" --manifest android/AndroidManifest.xml -o "$output/package.apk" "$output/resources.zip"
+mkdir -p "$output/classes"
+javac --release 11 -cp "$sdk/platforms/android-35/android.jar" -d "$output/classes" android/PlannerActivity.java
+d8 --lib "$sdk/platforms/android-35/android.jar" --min-api 26 --output "$output" "$output/classes/in/kubre/houseplanner/PlannerActivity.class"
 cd "$output"
-zip -q -0 package.apk lib/*/libhouse_planner.so
+zip -q -0 package.apk classes.dex lib/*/libhouse_planner.so
 zipalign -P 16 -f 4 package.apk aligned.apk
 if [ ! -e development.keystore ]; then
     keytool -genkeypair -keystore development.keystore -storepass android -alias androiddebugkey -keypass android \

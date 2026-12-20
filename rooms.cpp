@@ -5,11 +5,11 @@ static constexpr Color timber=0xb78558;
 static constexpr double ceiling=9.45;
 static constexpr double lintel=7.35;
 
-static void wall(double x,double length,double height,Color paint,WallView view,SurfaceFinish finish) {
+static void wall(double x,double length,double height,Color paint,WallView view,SurfaceFinish finish,double depth) {
     if (length<.001) return;
     surfaceFinish(finish);
-    int outside=view==CutOutsideWall;
-    block(x,-.145*outside,0,length,.145*(1+outside),height,paint);
+    double back=.145-depth;
+    block(x,back,0,length,depth,height,paint);
     surfaceFinish(PlainSurface);
     if (view==FullWall) {
         block(x,0,0,length,.17,.34,0xe4d4bd);
@@ -18,8 +18,8 @@ static void wall(double x,double length,double height,Color paint,WallView view,
         block(x,0,height-.09,length,.175,.09,0xfaf6ea);
         shadow(x+.07,.16,0,length-.14,.11,.2);
     } else {
-        block(x,-.16*outside,height,length,.16*(1+outside),.066,0xd3c0a7);
-        block(x,-insideWall*outside,.025,length,insideWall*(1+outside),.23,0xd4c4ae);
+        block(x,back,height,length,depth,.066,0xd3c0a7);
+        block(x,back,.025,length,depth,.23,0xd4c4ae);
         shadow(x,0,0,length,.29,.23);
     }
 }
@@ -69,51 +69,57 @@ static void windowCover(const WindowOpening &window,double top,Palette palette) 
     }
 }
 
-void interiorWall(double x,double length,double height,const WindowOpening *window,const Space &room,WallView view,WallFinish finish) {
+void interiorWall(double x,double length,double height,const WindowOpening *window,const Space &room,WallView view,WallFinish finish,double depth) {
     if (length<.001) return;
     SurfaceFinish surface=finish==OakSlats ? SlatSurface : finish==LimestoneWall ? AshlarSurface : PlainSurface;
     Color paint=wallColor(room,finish);
     if (view==FullWall) height=ceiling;
     if (!window || height<=window->sill+.32) {
-        wall(x,length,height,paint,view,surface);
+        wall(x,length,height,paint,view,surface,depth);
         return;
     }
     double a=window->start,w=window->width,b=a+w;
-    wall(x,a-x,height,paint,view,surface);
-    wall(b,x+length-b,height,paint,view,surface);
+    wall(x,a-x,height,paint,view,surface,depth);
+    wall(b,x+length-b,height,paint,view,surface,depth);
     double low=window->sill,high=fmin(window->head,height);
     surfaceFinish(surface);
-    block(a,-.145,0,w,.29,low,paint);
+    double back=.145-depth;
+    block(a,back,0,w,depth,low,paint);
     surfaceFinish(PlainSurface);
-    block(a,-insideWall,0,w,2*insideWall,.34,0xe4d4bd);
+    block(a,back,0,w,depth,.34,0xe4d4bd);
     if (height>high) {
         surfaceFinish(surface);
-        block(a,-.145,high,w,.29,height-high,paint);
+        block(a,back,high,w,depth,height-high,paint);
         surfaceFinish(PlainSurface);
-        if (view==FullWall) block(a,-.16,height-.19,w,.32,.19,0xe6dece);
-        else block(a,-.16,height,w,.32,.066,0xd3c0a7);
+        if (view==FullWall) block(a,back,height-.19,w,depth,.19,0xe6dece);
+        else block(a,back,height,w,depth,.066,0xd3c0a7);
     }
-    block(a-.12,-.232,low-.081,w+.24,.57,.105,0xe7c8a2,.032);
+    block(a-.12,back,low-.081,w+.24,depth+.09,.105,0xe7c8a2,.032);
+    double plane=.145-depth*.5;
     if (view!=FullWall || window->frosted) {
         surfaceFinish(GlassSurface);
-        block(a,-.042,low,w,.084,high-low,window->frosted ? 0xc6d6d5 : 0xaed0d7);
+        block(a,plane-.042,low,w,.084,high-low,window->frosted ? 0xc6d6d5 : 0xaed0d7);
         surfaceFinish(PlainSurface);
     }
     for (int i=0;i<=window->panes;++i)
-        block(a+i*w/window->panes-.048,-.097,low,.096,.194,high-low,frame);
-    for (int i=0;i<2;++i) block(a,-.096,i ? high-.103 : low,w,.192,.103,frame);
+        block(a+i*w/window->panes-.048,plane-.097,low,.096,.194,high-low,frame);
+    for (int i=0;i<2;++i) block(a,plane-.096,i ? high-.103 : low,w,.192,.103,frame);
     if (window->head-low>3.4 && high>window->head-1.31)
-        block(a,-.067,window->head-1.31,w,.134,.083,frame);
+        block(a,plane-.067,window->head-1.31,w,.134,.083,frame);
     windowCover(*window,high,room.decor.palette);
 }
 
-void doorFrame(double start,double width,Color paint,DoorType type,double height) {
+void doorFrame(double start,double width,Color paint,DoorType type,double height,double depth) {
     double end=start+width;
     if (height>lintel) {
-        block(start,0,lintel,width,.145,height-lintel,paint);
+        block(start,.145-depth,lintel,width,depth,height-lintel,paint);
         block(start,0,height-.19,width,.16,.19,0xe6dece);
     }
     if (type==OpenPassage) return;
+    if (depth>.145 && type!=Archway) {
+        for (int i=0;i<2;++i) block(i ? end-.05 : start-.05,.145-depth,0,.1,depth-.145,fmin(height,lintel),timber);
+        if (height>lintel) block(start,.145-depth,lintel-.03,width,depth-.145,.03,timber);
+    }
     if (type==Archway) {
         archLintel(start,width,lintel,height,paint);
         return;
@@ -154,7 +160,7 @@ void roomDetails(const Space &room,bool upward,bool cutaway) {
     if (!enclosed(room)) return;
     if (room.kind==Stairs && upward) {
         Color paint=wallPaint(room);
-        if (stairRun(w,d).folded) {
+        if (stairRun(room).folded) {
             double width=fmin(4.4,w-.94),left=(w-width)*.5;
             block(left,.162,7.8,width,.082,5.62,0x76533e);
             int count=(int)ceil(width/.168);

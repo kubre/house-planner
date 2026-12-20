@@ -26,7 +26,7 @@ bool savePlan(const char *file, const Plan &plan) {
 
 bool writePlan(FILE *out, const Plan &plan) {
     const Plot &p = plan.plot;
-    fprintf(out,"HousePlanner 25\n%s\n",plan.name);
+    fprintf(out,"HousePlanner 27\n%s\n",plan.name);
     fprintf(out,"%.17g %.17g %.17g %.17g %.17g %.17g %d %.17g %.17g %d\n",
         p.area,p.width,p.front,p.back,p.left,p.right,(int)p.shape,p.cutWidth,p.cutDepth,p.corner);
     fprintf(out,"%d %d %d %d %d\n",plan.metric,plan.floors,plan.nextId,plan.spaces.count,plan.links.count);
@@ -49,6 +49,7 @@ bool writePlan(FILE *out, const Plan &plan) {
         fprintf(out,"%d %d %d %.17g %.17g %.17g %.17g %d %d %d %d %d %d|%s\n",
                 s.id,s.floor,(int)s.kind,r.x,r.y,r.w,r.h,s.turns,
                 style.layout,style.toilet,style.palette,style.floor,style.paint,s.name);
+        if (s.kind==Stairs) fprintf(out,"%d\n",s.stair);
         if (hasFittings(s.kind))
             fprintf(out,"%d %d %d %d %d %d %d %d\n",style.front,style.worktop,style.tile,style.metal,
                     style.basin,style.mirror,style.cooktop,style.sinkRight);
@@ -81,13 +82,16 @@ bool writePlan(FILE *out, const Plan &plan) {
         const Link &link=plan.links[i];
         fprintf(out,"%d %d %d %d %d %d\n",link.a,link.b,link.automatic,link.door.type,link.door.position,link.door.width);
     }
+    fprintf(out,"%d %d %d %d\n",style.exteriorMM,style.partitionMM,style.columnMM,style.bayMM);
+    for (const Boundary &b:p.surroundings)
+        fprintf(out,"%d %d %d %d\n",b.surface,b.fence,b.tankPosition,b.overhangMM);
     return !ferror(out);
 }
 
 bool readPlan(FILE *in, Plan &plan) {
     plan={};
     int version;
-    if (fscanf(in," HousePlanner %d\n",&version)!=1 || version<1 || version>25) return false;
+    if (fscanf(in," HousePlanner %d\n",&version)!=1 || version<1 || version>27) return false;
     if (!fgets(plan.name,sizeof(plan.name),in)) return false;
     plan.name[strcspn(plan.name,"\r\n")]=0;
     Plot p = {};
@@ -209,6 +213,11 @@ bool readPlan(FILE *in, Plan &plan) {
         }
         if (fgetc(in)!='|' || !fgets(s.name,sizeof(s.name),in)) return false;
         s.name[strcspn(s.name,"\r\n")]=0;
+        if (version>=26 && kind==Stairs) {
+            int form;
+            if (fscanf(in,"%d",&form)!=1 || form<AutomaticStair || form>RightFlight) return false;
+            s.stair=(StairForm)form;
+        }
         if (version>=10 && hasFittings((Kind)kind)) {
             int front,top,tile,metal,basin,mirror,cooktop,right;
             if (fscanf(in,"%d %d %d %d %d %d %d %d",&front,&top,&tile,&metal,&basin,&mirror,&cooktop,&right)!=8 ||
@@ -321,6 +330,20 @@ bool readPlan(FILE *in, Plan &plan) {
             plan.links[i].door={(DoorType)type,(short)position,(unsigned short)width};
         }
     }
+    if (version>=26) {
+        Appearance &a=plan.appearance;
+        if (fscanf(in,"%d %d %d %d",&a.exteriorMM,&a.partitionMM,&a.columnMM,&a.bayMM)!=4 ||
+            a.exteriorMM<100 || a.exteriorMM>450 || a.partitionMM<65 || a.partitionMM>300 ||
+            a.columnMM<150 || a.columnMM>750 || a.bayMM<2000 || a.bayMM>8000) return false;
+    }
+    if (version>=27) for (Boundary &b:plan.plot.surroundings) {
+        int surface,fence;
+        if (fscanf(in,"%d %d %d %d",&surface,&fence,&b.tankPosition,&b.overhangMM)!=4 ||
+            surface<ExistingGround || surface>PlantedGarden || fence<NoFence || fence>EntryGate ||
+            b.tankPosition<0 || b.tankPosition>3 || b.overhangMM<0 || b.overhangMM>1500) return false;
+        b.surface=(YardSurface)surface;
+        b.fence=(BoundaryType)fence;
+    }
     return true;
 }
 
@@ -360,7 +383,10 @@ void readExamples() {
     static_assert(sizeof(examples)/sizeof(*examples)<=pageSize);
     showingExamples=true;
     designPage=designCount=0;
-    for (const char *data:examples) {
+    const char *captions[]={"Survey estimate","Two bedrooms","Gym and roof deck","Open parking","Citrus courtyard","Studio and terrace"};
+    static_assert(sizeof(captions)/sizeof(*captions)==sizeof(examples)/sizeof(*examples));
+    for (int i=0;i<(int)(sizeof(examples)/sizeof(*examples));++i) {
+        const char *data=examples[i];
         FILE *file=fmemopen(const_cast<char *>(data),strlen(data),"r");
         if (!file) continue;
         SavedDesign &example=designs[designCount];
@@ -368,7 +394,7 @@ void readExamples() {
         fclose(file);
         if (!loaded) continue;
         restoreAutomaticLandings(example.plan);
-        snprintf(example.date,sizeof(example.date),"%s",example.plan.spaces.count ? "Example home" : "Empty plot");
+        snprintf(example.date,sizeof(example.date),"%s",captions[i]);
         ++designCount;
     }
 }

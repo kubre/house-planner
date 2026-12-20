@@ -45,7 +45,7 @@ bool doorView(const Plan &plan,WalkView &view) {
     int i=linkIndex(plan,app.wall.first,app.wall.second);
     if (i<0) return false;
     const Space &a=plan.spaces[findSpace(plan,app.wall.first)],&b=plan.spaces[findSpace(plan,app.wall.second)];
-    Opening door=opening(a,b,plan.links[i].door);
+    Opening door=opening(plan,a,b,plan.links[i].door);
     if (door.width<epsilon) return false;
     double best=0;
     const Space *rooms[]={&a,&b};
@@ -57,7 +57,7 @@ bool doorView(const Plan &plan,WalkView &view) {
         double dx=door.vertical ? (midX(r)<door.center.x ? -1 : 1) : 0;
         double dy=door.vertical ? 0 : (midY(r)<door.center.y ? -1 : 1);
         Fittings items={};
-        if (app.furniture) items=roomFittings(*room);
+        if (app.furniture) items=roomFittings(plan,*room);
         int turn=roomTurn(*room);
         for (double d=distance;d>best && d>1;d-=.42) {
             Point point={door.center.x+d*dx,door.center.y+d*dy};
@@ -77,11 +77,11 @@ static bool standingPoint(const Space &s,Point &place,Point &aim) {
     int turn=roomTurn(s);
     double w=turn%2 ? s.bounds.h : s.bounds.w;
     double d=turn%2 ? s.bounds.w : s.bounds.h;
-    Rect available=inset({0,0,w,d},personRadius+insideWall+.035);
+    Rect available=inset(localInterior(walkPlan(),s),personRadius+.035);
     if (available.w<0 || available.h<0) return false;
     bool furnished=app.furniture || app.room.id;
     Fittings set={};
-    if (furnished) set=fittings(s.kind,s.decor,w,d);
+    if (furnished) set=roomFittings(walkPlan(),s);
     Point preferred={fmin(w*.22,2.63),d-1.34};
     Point target={w*.53,d*.34};
     if (s.kind==Stairs || s.kind==Passage) preferred={w*.5,d-1.24};
@@ -123,7 +123,10 @@ static bool standingPoint(const Space &s,Point &place,Point &aim) {
         double cost=dx*dx+dy*dy;
         double distance=hypot(p.x-target.x,p.y-target.y);
         if (distance<3.3) cost+=6*(3.3-distance);
-        if (cost<bestCost) {bestCost=cost;best=p;}
+        if (cost>=bestCost) return;
+        Point here=roomPoint(s,p.x/w,p.y/d);
+        if (!clearStep(here,here)) return;
+        bestCost=cost;best=p;
     };
     consider(preferred,true);
     if (bestCost>epsilon) {
@@ -150,23 +153,30 @@ static Point onStair(const Space &s,double x,double y) {
 }
 
 static Point landingPoint(const Space &s,bool above) {
-    StairRun run=stairRun(s);
-    double y=above && !run.folded ? (run.farY+insideWall)*.5 : (run.nearY+run.depth-insideWall)*.5;
-    double x=above && run.folded ? run.width*.75 : run.flight*.5;
+    StairRun run=stairRun(walkPlan(),s);
+    double y=above && !run.folded ? (run.farY+run.clear.y)*.5 : (run.nearY+bottom(run.clear))*.5;
+    double x=run.clear.x+run.flight*(run.folded && (above!=run.rightFirst) ? 1.5 : .5);
     return onStair(s,x,y);
 }
 
 static bool visitRoom(const Space &s) {
+    WalkView &view=app.walk;
+    int previous=view.level;
+    view.level=s.floor;
+    prepareWalk(walkPlan());
     Point target,place;
     bool descending=s.kind==Stairs && linkedFlight(walkPlan(),s,1)<0 && linkedFlight(walkPlan(),s,-1)>=0;
     if (s.kind==Stairs) {
-        StairRun run=stairRun(s);
+        StairRun run=stairRun(walkPlan(),s);
         place=landingPoint(s,descending);
-        target=onStair(s,descending && run.folded ? run.width*.75 : run.flight*.5,
+        target=onStair(s,run.clear.x+run.flight*(run.folded && (descending!=run.rightFirst) ? 1.5 : .5),
                        descending && !run.folded ? run.nearY : run.farY);
-    } else if (!standingPoint(s,place,target)) return false;
-    WalkView &view=app.walk;
-    view.level=s.floor;view.room=s.id;
+    } else if (!standingPoint(s,place,target)) {
+        view.level=previous;
+        prepareWalk(walkPlan());
+        return false;
+    }
+    view.room=s.id;
     view.height=storeyHeight*s.floor+.205;
     view.position=place;
     view.yaw=atan2(target.x-place.x,place.y-target.y);
@@ -176,7 +186,6 @@ static bool visitRoom(const Space &s) {
                s.kind==Bedroom ? -.35 : -.21;
     view.approaching=false;
     view.trip={};
-    prepareWalk(walkPlan());
     return true;
 }
 
@@ -203,6 +212,7 @@ static void visitPlot(const Plot &plot) {
     view.active=true;
     view.follow=follow;
     view.map=map;
+    prepareWalk(walkPlan());
     Rect area=layout(plot);
     Point aim={midX(area),midY(area)};
     view.position={aim.x,bottom(area)-fmin(area.h*.12,1.)};
@@ -386,7 +396,7 @@ static void faceDoorway(const Plan &plan,const Space &room) {
         int index=findSpace(plan,link.a==room.id ? link.b : link.a);
         if (index<0 || plan.spaces[index].floor!=room.floor) continue;
         const Space &other=plan.spaces[index];
-        Opening door=opening(room,other,link.door);
+        Opening door=opening(plan,room,other,link.door);
         if (door.width<.1) continue;
         double priority=other.kind==Hall || other.kind==Passage ? 3 : deck(other.kind) ? 2 : 1;
         if (priority<=best) continue;
@@ -411,7 +421,7 @@ static bool climbStairs(double seconds) {
     StairTrip &trip=view.trip;
     const Plan &plan=walkPlan();
     const Space &lower=plan.spaces[trip.lower],&upper=plan.spaces[trip.upper];
-    StairRun run=stairRun(lower);
+    StairRun run=stairRun(plan,lower);
     double flightTime=run.risers*.31;
     double turnTime=run.folded ? fmax(.86,run.flight*.32) : 0;
     double duration=run.folded ? 2*flightTime+turnTime : flightTime;
@@ -424,8 +434,8 @@ static bool climbStairs(double seconds) {
     trip.elapsed=limit(trip.elapsed+seconds*direction,0,duration);
     double t=trip.elapsed,angle=0;
     double x=run.flight*.5,y=0,height=0;
-    double start=(run.nearY+run.depth-insideWall)*.5;
-    double end=run.folded ? run.farY-.16 : (run.farY+insideWall)*.5;
+    double start=(run.nearY+bottom(run.clear))*.5;
+    double end=run.folded ? run.farY-.16 : (run.farY+run.clear.y)*.5;
     double rise=run.risers*run.rise;
     if (!run.folded || t<flightTime || t>=flightTime+turnTime) {
         bool returning=run.folded && t>=flightTime+turnTime;
@@ -437,15 +447,17 @@ static bool climbStairs(double seconds) {
         if (steps>run.risers-1) travel=end+(run.farY+tread*.5-end)*(run.risers-steps);
         y=travel;
         height=rise*part;
-        if (returning) {x=run.width-x;height=storeyHeight-height;angle=pi;}
+        if (returning) {x=run.clear.w-x;height=storeyHeight-height;angle=pi;}
     } else {
         double f=(t-flightTime)/turnTime;
-        double radius=fmax(.12,fmin(run.flight*.5,end-insideWall-personRadius-.04));
+        double radius=fmax(.12,fmin(run.flight*.5,end-run.clear.y-personRadius-.04));
         x=run.flight-run.flight*.5*cos(pi*f);
         y=end-radius*sin(pi*f);
         height=rise;
         angle=atan2(run.flight*.5*sin(pi*f),radius*cos(pi*f));
     }
+    if (run.rightFirst) {x=run.clear.w-x;angle=-angle;}
+    x+=run.clear.x;
     double facing=angle+roomTurn(lower)*pi*.5+(direction<0 ? pi : 0);
     view.bearing=facing;
     if (!view.follow && !view.turning) {
@@ -688,9 +700,9 @@ void releaseWalk(Point p) {
         if (up>=0 || down>=0) {
             Point spot=view.follow ? walkingFloorPoint(p,view.level ? .015 : .205) : walkingTarget(p);
             Point local=localPoint(s.bounds,spot,roomTurn(s));
-            StairRun run=stairRun(s);
+            StairRun run=stairRun(walkPlan(),s);
             if (local.y<run.nearY) {
-                bool ascend=down<0 || (up>=0 && local.x<run.flight);
+                bool ascend=down<0 || (up>=0 && (run.folded ? (local.x<midX(run.clear))!=run.rightFirst : local.y>midY(run.clear)));
                 takeStairs(ascend ? up : down,ascend ? 1 : -1);
                 return;
             }

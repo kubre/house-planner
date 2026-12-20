@@ -193,7 +193,7 @@ static void roomDetails(Rect r) {
         const Space &s=plan.spaces[i];
         if (s.floor!=level) continue;
         ++count;
-        double size=area(app.detailsInside ? clearInside(s) : s.bounds);
+        double size=area(app.detailsInside ? clearInside(plan,s) : s.bounds);
         if (enclosed(s)) inside+=size;
         else open+=size;
     }
@@ -233,7 +233,7 @@ static void roomDetails(Rect r) {
     for (int i=0;i<plan.spaces.count && position<(page+1)*perPage;++i) {
         const Space &s=plan.spaces[i];
         if (s.floor!=level || position++<page*perPage) continue;
-        Rect net=app.detailsInside ? clearInside(s) : s.bounds;
+        Rect net=app.detailsInside ? clearInside(plan,s) : s.bounds;
         char across[32],along[32],size[80];
         shortDistance(across,sizeof(across),net.w,plan.metric);
         shortDistance(along,sizeof(along),net.h,plan.metric);
@@ -261,8 +261,42 @@ static void roomDetails(Rect r) {
         button({end-88,top,88,42},page+1<pages ? RoomPage : None,page+1,NoIcon,"Next",false,false,true);
     } else if (bottom(r)-y>43) {
         label("Select a room to edit it or the eye to walk inside.",x,y+16,12.5,pine,true,0,w);
-        label(app.detailsInside ? "Inside sizes exclude wall edges and terrace rails." : "Plan sizes run to the centre of each wall.",x,y+35,12,muted,false,0,w);
+        label(app.detailsInside ? "Inside sizes exclude wall edges and terrace rails." : "Plan sizes use outer faces and partition centres.",x,y+35,12,muted,false,0,w);
     }
+}
+
+static void constructionDetails(Rect r) {
+    const Appearance &a=app.plan.appearance;
+    const char *names[]={"Outside walls","Partitions","Square columns","Grid spacing"};
+    int values[]={a.exteriorMM,a.partitionMM,a.columnMM,a.bayMM};
+    bool compact=r.h<350;
+    double step=fmin(65,(r.h-(compact ? 50 : 131))/4);
+    double y=r.y;
+    char text[132];
+    if (!compact) {
+        label("Walls and supports",r.x,y+10,17,ink,true);
+        y+=34;
+    }
+    for (int i=0;i<4;++i) {
+        double h=fmin(43,step-4),end=right(r);
+        label(names[i],r.x,y+h*.5,14,ink,true,0,r.w-167);
+        button({end-162,y,42,h},AdjustConstruction,-i-1,MinusIcon,nullptr);
+        snprintf(text,sizeof(text),"%d mm",values[i]);
+        label(text,end-81,y+h*.5,14,pine,true,.5,76);
+        button({end-42,y,42,h},AdjustConstruction,i+1,AddIcon,nullptr);
+        y+=step;
+    }
+    ColumnLayout layout;
+    supportColumns(app.plan,layout);
+    snprintf(text,sizeof(text),"%d columns  /  %d positions skipped",layout.columns.count,layout.omitted);
+    label(text,r.x,y+11,13,layout.omitted ? warning : pine,true,0,r.w-(compact ? 86 : 0));
+    label("Concept only. Ask a structural engineer.",r.x,y+31,12.5,muted,false,0,r.w-(compact ? 86 : 0));
+    if (!compact && r.h>430) {
+        y+=45;
+        label("The grid avoids stairs, doors and furniture.",r.x,y+8,13,muted,false,0,r.w);
+        label("Check room sizes after changing wall thickness.",r.x,y+28,13,muted,false,0,r.w);
+    }
+    button({right(r)-82,compact ? y : y+48,82,41},ResetConstruction,0,NoIcon,"Reset",false,false,true);
 }
 
 static void guide(Rect r) {
@@ -320,7 +354,7 @@ void drawPlanDetails(double width,double height) {
     Rect panel={x,50,panelWidth,sheet.h};
     fill(panel,paper);
     double left=panel.x+gap;
-    double w=shortView ? 162 : panel.w-gap*2;
+    double w=shortView ? 154 : panel.w-gap*2;
     double top=panel.y+gap;
     if (split) {
         Rect drawing={right(panel)+gap,top,sheetWidth-panel.w-gap*2,sheet.h-gap*2};
@@ -334,22 +368,24 @@ void drawPlanDetails(double width,double height) {
         label("Select the drawing to edit this plan",midX(drawing),bottom(drawing)-15,13,pine,true,.5,drawing.w);
         target(drawing,DetailsPlan);
     }
-    const char *tabs[]={"Site","Room sizes","Guide"};
-    for (int i=0;i<3;++i) {
-        double step=(w+5)/3;
-        Rect cell=shortView ? Rect{left,top+i*45,w,41} : Rect{left+i*step,top,step-5,42};
+    const char *tabs[]={"Site","Rooms","Build","Guide"};
+    double rowStep=fmin(45,(panel.h-gap*2)/7);
+    for (int i=0;i<4;++i) {
+        double step=(w+5)/4;
+        Rect cell=shortView ? Rect{left,top+i*rowStep,w,rowStep-3} : Rect{left+i*step,top,step-5,42};
         button(cell,DetailsTab,i,NoIcon,tabs[i],i==app.detailsSection,false,true);
     }
     Rect content=shortView ? Rect{left+w+gap*2,top,panel.w-w-gap*4,panel.h-gap*2} :
         Rect{left,top+55,w,panel.h-gap*2-111};
     if (app.detailsSection==SiteDetails) siteDetails(content);
     else if (app.detailsSection==RoomDetails) roomDetails(content);
+    else if (app.detailsSection==ConstructionDetails) constructionDetails(content);
     else guide(content);
     double end=bottom(panel)-gap;
     bool rooms=app.detailsSection==RoomDetails && app.plan.spaces.count;
     for (int i=0;i<3;++i) {
         double step=(w+5)/3;
-        Rect cell=shortView ? Rect{left,end-42-(2-i)*45,w,42} : Rect{left+i*step,end-42,step-5,42};
+        Rect cell=shortView ? Rect{left,end-(3-i)*rowStep+3,w,rowStep-3} : Rect{left+i*step,end-42,step-5,42};
         Action action=i==0 ? (rooms ? CheckPlan : EditRoads) : i==1 ? DetailsModel : DetailsWalk;
         const char *title=i==0 ? (rooms ? "Check" : "Roads") : i==1 ? "3D" : "Walk";
         Icon glyph=i==0 ? (rooms ? CheckIcon : RoadIcon) : i==1 ? CubeIcon : EyeIcon;

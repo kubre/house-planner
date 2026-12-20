@@ -16,7 +16,7 @@ struct Point {
     double x, y;
 };
 
-constexpr Point stairSizes[]={{7,12},{6,10},{5.5,8},{10,6},{8,5.5},{4.5,12},{3.5,12}};
+constexpr Point stairSizes[]={{7.5,14},{14,7.5},{7,12},{6,10},{5.5,8},{10,6},{8,5.5},{4.5,12},{3.5,12}};
 
 struct Rect {
     double x, y, w, h;
@@ -52,6 +52,9 @@ enum Shape { Rectangle, Taper, Corner };
 enum Side { BackSide, RightSide, FrontSide, LeftSide };
 enum Surrounding { OpenLand, Road, Trees, Neighbour, surroundingsCount };
 
+enum YardSurface { ExistingGround, ConcretePaving, PlantedGarden };
+enum BoundaryType { NoFence, BoundaryWall, EntryGate };
+
 struct Boundary {
     double roadWidth=20, houseGap=3, houseHeight=20;
     double plotMinimum=0, roadMinimum=0, houseMinimum=0;
@@ -63,6 +66,9 @@ struct Boundary {
     double bendOffset=0;
     bool estimatedBend=false;
     bool estimatedMinimum=false, closedEdge=false;
+    YardSurface surface=ExistingGround;
+    BoundaryType fence=NoFence;
+    int tankPosition=0,overhangMM=0;
 };
 
 inline bool operator==(const Boundary &a,const Boundary &b) {
@@ -72,7 +78,8 @@ inline bool operator==(const Boundary &a,const Boundary &b) {
            a.plotNumber==b.plotNumber && a.layoutEdge==b.layoutEdge && a.plotDepth==b.plotDepth &&
            a.approachWidth==b.approachWidth && a.estimatedApproach==b.estimatedApproach &&
            a.bendOffset==b.bendOffset && a.estimatedBend==b.estimatedBend &&
-           a.estimatedMinimum==b.estimatedMinimum && a.closedEdge==b.closedEdge;
+           a.estimatedMinimum==b.estimatedMinimum && a.closedEdge==b.closedEdge &&
+           a.surface==b.surface && a.fence==b.fence && a.tankPosition==b.tankPosition && a.overhangMM==b.overhangMM;
 }
 
 struct SunStudy {
@@ -315,6 +322,8 @@ inline bool operator==(const Decor &a,const Decor &b) {
     return true;
 }
 
+enum StairForm : unsigned char { AutomaticStair, StraightStair, LeftFlight, RightFlight };
+
 struct Space {
     int id, floor;
     Kind kind;
@@ -323,6 +332,7 @@ struct Space {
     char name[64];
     Decor decor={};
     bool wallFree=false;
+    StairForm stair=AutomaticStair;
 };
 
 inline bool enclosed(const Space &space) { return !space.wallFree && enclosed(space.kind); }
@@ -347,7 +357,7 @@ struct Link {
 };
 
 inline bool operator==(const Space &a,const Space &b) {
-    return a.id==b.id && a.floor==b.floor && a.kind==b.kind && a.turns==b.turns && a.wallFree==b.wallFree &&
+    return a.id==b.id && a.floor==b.floor && a.kind==b.kind && a.turns==b.turns && a.wallFree==b.wallFree && a.stair==b.stair &&
            !memcmp(&a.bounds,&b.bounds,sizeof(Rect)) && !strcmp(a.name,b.name) &&
            a.decor==b.decor;
 }
@@ -368,10 +378,12 @@ struct Appearance {
     RoofForm roof;
     Cladding cladding=WoodCladding;
     RoofCover cover=MatchingRoof;
+    int exteriorMM=230,partitionMM=115,columnMM=300,bayMM=3600;
 };
 
 inline bool operator==(Appearance a,Appearance b) {
-    return a.finish==b.finish && a.roof==b.roof && a.cladding==b.cladding && a.cover==b.cover;
+    return a.finish==b.finish && a.roof==b.roof && a.cladding==b.cladding && a.cover==b.cover &&
+           a.exteriorMM==b.exteriorMM && a.partitionMM==b.partitionMM && a.columnMM==b.columnMM && a.bayMM==b.bayMM;
 }
 
 struct HomeOptions {
@@ -416,6 +428,17 @@ struct Plan {
     Entrance entrance={};
 };
 
+struct SupportColumn {
+    Rect bounds;
+    int top;
+};
+
+struct ColumnLayout {
+    Records<SupportColumn> columns;
+    int omitted=0;
+};
+
+void supportColumns(const Plan &plan,ColumnLayout &layout);
 bool samePlan(const Plan &a,const Plan &b,bool compareRequirements=true);
 
 double depth(const Plot &p);
@@ -461,10 +484,11 @@ double squareUnit(const Plan &plan);
 bool carFits(Rect r);
 int furnitureTurns(Kind kind, Rect r, int turns, Configuration layout=Automatic);
 inline int roomTurn(const Space &room) {
+    if (room.kind==Stairs && room.stair!=AutomaticStair) return room.turns;
     return furnitureTurns(room.kind,room.bounds,room.turns,room.decor.layout);
 }
 const char *furnitureWarning(Kind kind, Rect r);
-const char *furnitureWarning(const Space &room);
+const char *furnitureWarning(const Plan &plan,const Space &room);
 Rect roomExpansion(const Plan &plan,int index,Configuration layout);
 
 struct Opening {
@@ -508,7 +532,7 @@ struct RoomWall {
     Records<DoorSpan,3> doors;
     Records<Span,3> exposed;
     WindowOpening window={};
-    double shower=0;
+    double shower=0,depth=0;
     bool wetRoom=false;
     int adjacentRoom=-1;
     bool adjoining=false;
@@ -518,7 +542,7 @@ int sharedWallSide(Rect room,Rect other,Span &span);
 void roomWalls(const Plan &plan,const Space &room,const Opening *entry,RoomWall *walls,bool insideDoors);
 void roomWindows(const Plan &plan,const Space &room,RoomWall *walls);
 bool adjoiningWall(const Plot &plot,const Space &room,int side);
-Span artSpace(const Space &room,int side,const RoomWall &wall);
+Span artSpace(const Plan &plan,const Space &room,int side,const RoomWall &wall);
 Span artSpace(const Plan &plan,const Space &room,int side);
 
 enum Problem { NoEntrance, NoStairs, NoDoor, SmallSpace, NoDriveway, BlockedDoor, MisplacedLanding, ShortTread, ShortSetback };
@@ -539,8 +563,8 @@ struct PlanReview {
     Records<Concern,48> concerns;
 };
 
-Opening opening(const Space &a,const Space &b,DoorChoice choice={});
-bool onLanding(const Space &stairs,Opening door);
+Opening opening(const Plan &plan,const Space &a,const Space &b,DoorChoice choice={});
+bool onLanding(const Plan &plan,const Space &stairs,Opening door);
 bool sameBounds(Rect a, Rect b);
 void restoreAutomaticLandings(Plan &plan);
 bool improveStairs(Plan &plan,const Plan &before,int index,Problem problem);
@@ -552,6 +576,7 @@ bool clearDoorway(Plan &plan,int index,bool checkWidth=false);
 bool matchingStairs(const Space &a, const Space &b);
 bool replaceLayout(Plan &plan, int floor, int idea);
 bool arrangeFloor(Plan &plan, int floor, int alternative);
+bool fitStairOpening(Plan &plan,int index,Rect target);
 bool moveStairs(Plan &plan, const Plan &before, int index, Rect target);
 Rect stairPosition(const Plot &plot, Rect stairs, int position);
 bool swapSpaces(Plan &plan, int a, int b);
@@ -564,8 +589,8 @@ int fitAddition(Plan &trial, const Plan &source, int floor, Kind kind);
 int frontEntry(const Plan &plan, Opening &out);
 int automaticEntry(const Plan &plan,Opening &out);
 int placedEntrance(const Plan &plan,const Entrance &choice,Opening &out);
-Span entranceSpan(const Space &room,Side side);
-int entrancePosition(const Space &room,Opening door);
+Span entranceSpan(const Plan &plan,const Space &room,Side side);
+int entrancePosition(const Plan &plan,const Space &room,Opening door);
 bool gardenWalk(const Plan &plan,const Space &garden,Opening gate,Rect path[2]);
 Rect entryPath(const Plot &plot, Opening entry);
 void setSurrounding(Plot &plot, Side side, Surrounding setting);

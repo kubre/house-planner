@@ -112,6 +112,25 @@ static bool storeAttachment(JNIEnv *env,jobject activity,jobject uri,const char 
     return valid && keepDesign(plan,directory);
 }
 
+int planPicker(ANativeActivity *activity,bool open) {
+    JNIEnv *env=nullptr;
+    if (activity->vm->AttachCurrentThread(&env,nullptr)!=JNI_OK) return -1;
+    jobject host=activity->clazz;
+    jclass context=env->GetObjectClass(host);
+    int result=0;
+    if (open) {
+        jmethodID choose=env->GetMethodID(context,"choosePlan","()V");
+        if (choose) env->CallVoidMethod(host,choose);
+    } else {
+        jmethodID take=env->GetMethodID(context,"takePlan","()Landroid/net/Uri;");
+        jobject uri=take ? env->CallObjectMethod(host,take) : nullptr;
+        if (!failed(env) && uri) result=storeAttachment(env,host,uri,saveDirectory) ? 1 : -1;
+    }
+    if (failed(env)) result=-1;
+    activity->vm->DetachCurrentThread();
+    return result;
+}
+
 static int receivePlan(JNIEnv *env,jobject activity,const char *directory) {
     jclass context=env->GetObjectClass(activity);
     jobject intent=env->CallObjectMethod(activity,env->GetMethodID(context,"getIntent","()Landroid/content/Intent;"));

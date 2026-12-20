@@ -140,7 +140,7 @@ static void roomDirectory(double width,double height) {
         double a=s.bounds.w*scale,b=s.bounds.h*scale;
         Rect image={midX(sample)-a*.5,midY(sample)-b*.5,a,b};
         fill(image,types[s.kind].fill);
-        drawContents(s.kind,image,scale,s.turns,s.decor);
+        drawContents(plan,s,image,scale);
         border(image,types[s.kind].ink,1.1);
         if (active) {circle(right(cell)-15,cell.y+15,9,pine);icon(CheckIcon,right(cell)-15,cell.y+15,paper,13);}
         label(spaceName(s),midX(cell),base,14,active || over ? pine : ink,true,.5,cell.w-12);

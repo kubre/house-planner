@@ -127,7 +127,8 @@ struct Arrangement {
             place(Nightstand,w*.5,1.05);
         } else {
             double x=layout==SingleBed ? insideWall+span*.5 : fmin(w*.5,w-span*.5-1.9);
-            place(bed,x,y);
+            x=limit(x,insideWall+span*.5,w-insideWall-span*.5);
+            if (!place(bed,x,y)) return;
             place(Nightstand,x+span*.5+.92,1.04);
             place(Nightstand,x-span*.5-.92,1.04);
         }
@@ -316,13 +317,13 @@ void arrangeFurniture(Fittings &set,Kind kind,double w,double d) {
 }
 
 static double fraction(double distance,double span) {
-    return span>epsilon ? limit((distance-insideWall)/span,0,1) : .5;
+    return span>epsilon ? limit(distance/span,0,1) : .5;
 }
 
-Placement placement(const Fitting &piece,double w,double d) {
+Placement placement(const Fitting &piece,Rect clear) {
     Rect r=piece.bounds;
-    double x=fraction(r.x,w-r.w-2*insideWall);
-    double y=fraction(r.y,d-r.h-2*insideWall);
+    double x=fraction(r.x-clear.x,clear.w-r.w);
+    double y=fraction(r.y-clear.y,clear.h-r.h);
     Placement result={(unsigned short)round(x*65535),(unsigned short)round(y*65535),
                       piece.article,(unsigned char)piece.turn,piece.colour};
     if (piece.article>=SingleFrame) {
@@ -342,10 +343,10 @@ Rect placedBounds(const Placement &p,double width,double depth,double w,double d
     return {x,y,width,depth};
 }
 
-void storeFurniture(Decor &decor,const Fittings &set,double w,double d) {
+void storeFurniture(Decor &decor,const Fittings &set,double,double) {
     decor.layout=Individual;
     decor.count=(unsigned char)set.count;
-    for (int i=0;i<set.count;++i) decor.pieces[i]=placement(set.pieces[i],w,d);
+    for (int i=0;i<set.count;++i) decor.pieces[i]=placement(set.pieces[i],set.clear);
 }
 
 void individualFittings(Fittings &set,const Decor &decor,double w,double d) {
@@ -358,17 +359,17 @@ void individualFittings(Fittings &set,const Decor &decor,double w,double d) {
     }
 }
 
-static bool roomContains(Rect r,double w,double d) {
-    return r.x>=insideWall-epsilon && r.y>=insideWall-epsilon &&
-           right(r)<=w-insideWall+epsilon && bottom(r)<=d-insideWall+epsilon;
+static bool roomContains(Rect r,Rect clear) {
+    return r.x>=clear.x-epsilon && r.y>=clear.y-epsilon &&
+           right(r)<=right(clear)+epsilon && bottom(r)<=bottom(clear)+epsilon;
 }
 
 static bool incompatible(Article a,Article b) {
     return (a==WovenRug)==(b==WovenRug);
 }
 
-bool fitsFurniture(const Fittings &set,int index,Rect bounds,double w,double d) {
-    if (!roomContains(bounds,w,d)) return false;
+bool fitsFurniture(const Fittings &set,int index,Rect bounds,double,double) {
+    if (!roomContains(bounds,set.clear)) return false;
     Article article=set.pieces[index].article;
     for (int j=0;j<set.count;++j) {
         if (index==j) continue;
@@ -378,24 +379,22 @@ bool fitsFurniture(const Fittings &set,int index,Rect bounds,double w,double d) 
     return true;
 }
 
-bool furnitureFits(const Space &room) {
-    if (room.decor.layout!=Individual) return !room.decor.count || !roomFittings(room).restored;
-    int turn=roomTurn(room);
-    double w=turn%2 ? room.bounds.h : room.bounds.w,d=turn%2 ? room.bounds.w : room.bounds.h;
-    Fittings set=fittings(room.kind,room.decor,w,d);
+bool furnitureFits(const Plan &plan,const Space &room) {
+    if (room.decor.layout!=Individual) return !room.decor.count || !roomFittings(plan,room).restored;
+    Fittings set=roomFittings(plan,room);
     for (int i=0;i<set.count;++i) {
         const Fitting &item=set.pieces[i];
-        if (!roomContains(item.bounds,w,d)) return false;
+        if (!roomContains(item.bounds,set.clear)) return false;
         for (int j=0;j<i;++j)
             if (incompatible(item.article,set.pieces[j].article) && overlaps(item.bounds,set.pieces[j].bounds)) return false;
     }
     return true;
 }
 
-static Rect productBounds(ItemSize p,int turn,Point center,double w,double d) {
+static Rect productBounds(ItemSize p,int turn,Point center,Rect clear) {
     double width=turn%2 ? p.depth : p.width,depth=turn%2 ? p.width : p.depth;
-    return {limit(center.x-width*.5,insideWall,w-insideWall-width),
-            limit(center.y-depth*.5,insideWall,d-insideWall-depth),width,depth};
+    return {limit(center.x-width*.5,clear.x,right(clear)-width),
+            limit(center.y-depth*.5,clear.y,bottom(clear)-depth),width,depth};
 }
 
 bool placeFurniture(Fittings &set,int index,Article article,int turn,Point center,double w,double d,bool findSpace,const Rect *avoid,ItemSize size) {
@@ -403,8 +402,8 @@ bool placeFurniture(Fittings &set,int index,Article article,int turn,Point cente
     bool added=index==set.count;
     Fitting old=added ? Fitting{} : set.pieces[index];
     if (!size.width) size=(!added && old.article==article) ? itemSize(old) : standardSize(article);
-    Rect preferred=productBounds(size,turn,center,w,d);
-    if (!roomContains(preferred,w,d)) return false;
+    Rect preferred=productBounds(size,turn,center,set.clear);
+    if (!roomContains(preferred,set.clear)) return false;
     Fitting &item=set.pieces[index];
     item={article,preferred,turn,old.colour};
     Rect position={};
@@ -421,8 +420,8 @@ bool placeFurniture(Fittings &set,int index,Article article,int turn,Point cente
     };
     consider(preferred.x,preferred.y);
     if (!position.w) {
-        double xs[5+2*pieceLimit]={preferred.x,insideWall,w-insideWall-preferred.w};
-        double ys[5+2*pieceLimit]={preferred.y,insideWall,d-insideWall-preferred.h};
+        double xs[5+2*pieceLimit]={preferred.x,set.clear.x,right(set.clear)-preferred.w};
+        double ys[5+2*pieceLimit]={preferred.y,set.clear.y,bottom(set.clear)-preferred.h};
         int count=3;
         auto sides=[&](Rect r) {
             xs[count]=r.x-preferred.w-gap;ys[count]=r.y-preferred.h-gap;++count;

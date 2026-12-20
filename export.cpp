@@ -147,7 +147,10 @@ static void schedule(int page) {
             if (!row) {
                 fill({0,0,1500,1060},paper);
                 pageTitle("Room dimensions",++page,true);
-                label("Plan measurements run to wall centres. Inside measurements stop at the skirting or terrace edge. Lengths round to 1 mm or ⅛ in. Areas use full precision.",46,137,15,muted);
+                char note[220];
+                const Appearance &a=app.plan.appearance;
+                snprintf(note,sizeof(note),"Plan to outer face or partition centre. Inside to finished faces. Exterior %d mm   /   Partitions %d mm   /   Columns %d mm square. Verify on site.",a.exteriorMM,a.partitionMM,a.columnMM);
+                label(note,46,137,15,muted);
                 fill({46,165,1408,48},mint,4);
                 label("Floor",66,189,16,pine,true);
                 label("No.",200,189,16,pine,true);
@@ -166,7 +169,7 @@ static void schedule(int page) {
             circle(262,y,6,types[s.kind].ink);
             label(spaceName(s),275,y,17,ink,true,0,239);
             tableSize(s.bounds,790,y-11);
-            if (enclosed(s) || deck(s.kind)) tableSize(clearInside(s),1250,y-11);
+            if (enclosed(s) || deck(s.kind)) tableSize(clearInside(app.plan,s),1250,y-11);
             else label("Open space",1431,y,16,muted,false,1);
             line(46,y+31,1454,y+31,edge);
             if (++row==12) {cairo_show_page(pen);row=0;}

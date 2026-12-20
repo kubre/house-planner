@@ -252,24 +252,22 @@ static void outsideWall(Kind kind,Span span,const RoomWall &wall,bool roof,bool 
     if (!small && front && sill>=2 && width>3 && clearance>=1.2) flowerBox(x+.05,width-.1,sill-1.12);
 }
 
-static void supports(const Plan &plan, const Space &room) {
-    Rect r=room.bounds;
+void drawColumns(const Plan &plan,int level,double z,bool cutaway) {
+    ColumnLayout layout;
+    supportColumns(plan,layout);
     Color plaster=wallColors[plan.appearance.finish];
-    for (int i=0;i<4;++i) {
-        double x=i&1 ? r.w-.39 : .39,y=i&2 ? r.h-.39 : .39;
-        Point p={r.x+x,r.y+y};
-        bool clear=true;
-        for (int j=0;j<plan.spaces.count && clear;++j) {
-            const Space &other=plan.spaces[j];
-            if (other.floor==room.floor-1 && contains(other.bounds,p)) {
-                if (other.kind==Parking) clear=!contains(inset(other.bounds,.55),p);
-                else clear=other.kind==Garden || deck(other.kind) || (other.wallFree && other.kind!=Stairs);
-            } else if (other.floor==room.floor && other.id<room.id && contains(inset(other.bounds,-.65),p))
-                clear=false;
-        }
-        if (!clear) continue;
-        block(x-.27,y-.27,-storeyHeight,.54,.54,storeyHeight,plaster);
-        block(x-.3,y-.3,-storeyHeight,.6,.6,.74,slate);
+    for (int i=0;i<layout.columns.count;++i) {
+        const SupportColumn &column=layout.columns[i];
+        if (level>=column.top) continue;
+        Rect r=column.bounds;
+        modelOrigin(r,0,z);
+        double h=level<0 ? column.top*storeyHeight : storeyHeight;
+        if (cutaway) h=sceneColumnHeight(r,z);
+        surfaceFinish(PlasterSurface);
+        block(0,0,0,r.w,r.h,h,plaster);
+        surfaceFinish(PlainSurface);
+        block(-.002,-.002,0,r.w+.004,r.h+.004,fmin(h,.54),slate);
+        if (cutaway) block(0,0,h,r.w,r.h,.02,slate);
     }
 }
 
@@ -307,7 +305,6 @@ void exteriorRoom(const Plan &plan,const Space &room,int highest,const Opening *
     Color plaster=wallColors[plan.appearance.finish];
     double z=storeyHeight*room.floor+.2;
     modelOrigin(r,0,z);
-    if (room.floor) supports(plan,room);
     Rect limits=projectionBounds(plan.plot,r,1.33);
     if (!guarded(room)) {
         Color wall=room.kind==Stairs || room.kind==Passage ? slate : plaster;

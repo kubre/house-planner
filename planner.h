@@ -22,7 +22,7 @@ enum Action {
     EnterWalk, ExitWalk, VisitFloor, WalkControl, WalkMap, TakeStairs, WalkStart, CrossDoor,
     EditRoads, SelectBoundary, SelectSetback, ToggleRoad, SetMainRoad, SetSurrounding, ShiftRoad, FaceStreet,
     SelectSiteTab, AdjustSite, SetHouseFloors, ToggleOpposite, ToggleLayoutEdge, ToggleClosedEdge, JoinNeighbour, ApplyMinimum, SetSolarTime,
-    SetStudyDay, SetNorth, SetHemisphere, ChooseSunView,
+    SetStudyDay, SetNorth, SetHemisphere, SetYardSurface, SetFence, SetTank, AdjustOverhang, ChooseSunView,
     TouchPage, TouchKey, TouchBack, ChooseTouchRoom, SizeBasis, TouchFloor, TouchView,
     FurnishRoom, LeaveRoom, RoomPlan, RoomModel, RoomCategory, ChooseConfiguration,
     ChooseToilet, ChoosePalette, ChooseFlooring, ChoosePaint, NextRoom, EnlargeRoom,
@@ -38,7 +38,8 @@ enum Action {
     DoorPosition, DoorWidth, DoorForm, DoorHandle, ChooseRoomStyle, MatchRoomStyle, RestoreRoomStyle,
     ChooseInterior, InteriorFloor, ChooseSink, ChooseStorage, ChooseOven, ChooseFridge, ChooseShower, ChooseTub, ChooseSpray,
     DecorSide, ChooseWallFinish, ChooseWallArt, ChooseLamp, SetLighting, SaveView,
-    PlanDetails, DetailsTab, DetailsFloor, RoomPage, DetailsPlan, DetailsModel, DetailsWalk
+    PlanDetails, DetailsTab, DetailsFloor, RoomPage, DetailsPlan, DetailsModel, DetailsWalk,
+    ChooseStairForm, TurnStairs, AdjustConstruction, ResetConstruction
 };
 
 enum Step { Land, Rooms, Margins };
@@ -48,8 +49,8 @@ enum ModelView { FloorCutaway, FloorStack, HouseExterior, StreetView };
 inline bool exteriorView(ModelView view) {return view==HouseExterior || view==StreetView;}
 enum LightMode { Daylight, Sunset, Night, lightCount };
 
-enum SiteTab { SidesTab, DimensionsTab, SetbacksTab, SunTab, DirectionTab };
-enum DetailsSection { SiteDetails, RoomDetails, DesignGuide };
+enum SiteTab { SidesTab, DimensionsTab, SetbacksTab, YardTab, SunTab, DirectionTab };
+enum DetailsSection { SiteDetails, RoomDetails, ConstructionDetails, DesignGuide };
 
 enum Field {
     NoField, Area, Width, Depth, Front, Back, Left, Right, CutWidth, CutDepth,
@@ -253,6 +254,7 @@ struct Editor {
 extern Editor app;
 extern Plan proposedHome;
 constexpr int layoutCount=3;
+constexpr const char *layoutNames[layoutCount]={"Grove","Hearth","Loft"};
 extern Plan layouts[layoutCount];
 bool canUndo();
 bool canRedo();
@@ -285,7 +287,7 @@ void releaseMeasure(Point p);
 void drawRuler(double width,double height);
 void drawMeasurePlan(const Plan &plan,int level);
 void drawShower(const Space &room,const RoomWall *walls,double scale,bool edit);
-void drawWindowMarks(Rect bounds,double scale,double thickness,const RoomWall *walls,int selected=-1,int room=0);
+void drawWindowMarks(Rect bounds,double scale,const RoomWall *walls,int selected=-1,int room=0);
 void openingHandles(Point first,Point last);
 void entranceTarget(Opening door,double scale,int room);
 void drawFurniturePanel(Rect panel,const Space &room,bool compact);
@@ -305,6 +307,7 @@ bool handleFloorPicker(Action action,int value);
 const char *furnishingTitle(Kind kind);
 void drawReview(double width, double height, double panel, double left);
 void drawPlanDetails(double width,double height);
+void stairControls(Rect area,const Space &room);
 void detailsAction(Action action,int value);
 void markDoors(const Concern *issue);
 bool drawModel(const Plan &plan, int level, ModelView mode, bool miniature=false);
@@ -332,6 +335,7 @@ bool drawDoorAction(Rect bounds);
 int connectingStair(const Plan &plan, int direction);
 const Plan &houseExample(HomeOptions options);
 bool drawHouseExample(Rect frame);
+bool drawExampleHome(int index,Rect frame);
 void releaseModel();
 int modelSpace(Point mouse);
 int wallSurface(Point mouse,Point &location);
@@ -376,6 +380,15 @@ struct SiteEdge {
 };
 
 SiteEdge siteEdge(const Plot &plot,int side);
+struct YardLayout {
+    Rect strip={},tank={};
+    Records<Rect,3> walls;
+    Records<Rect,2> gates;
+    Records<Rect,3> shades;
+};
+
+void yardLayout(const Plan &plan,int side,YardLayout &yard);
+void drawYard(const Plan &plan,int level);
 struct RoadApproach {
     int side=-1;
     double width=0, length=0, transition=0, offset=0;

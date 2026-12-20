@@ -22,6 +22,7 @@ static int firstId;
 
 void saveDownload(ANativeActivity *activity,FileType type);
 int receivePlan(ANativeActivity *activity,const char *directory);
+int planPicker(ANativeActivity *activity,bool open);
 
 static bool editorRunning;
 static int importResult;
@@ -33,7 +34,7 @@ static void showImport() {
         if (!app.room.id && !app.walk.active && !app.ruler.active && !app.field && !app.confirmation &&
             !app.sitePanel && (!app.menu || app.menu==BrowsePlans)) {
             execute(BrowsePlans);
-            notify("Copy added. Tap the plan to open it.");
+            notify("Imported. Tap the new copy to open it.");
         } else notify("Plan added to Files. Your work is unchanged.");
     }
 }
@@ -70,7 +71,7 @@ static void frame(android_app *device) {
     ARect content=device->contentRect;
     offset={};
     if (content.right>content.left && content.bottom>content.top && content.right<=width &&
-        content.bottom<=height && content.right-content.left>width*.75 && content.bottom-content.top>height*.75) {
+        content.bottom<=height && content.left>=0 && content.top>=0) {
         offset={(double)content.left,(double)content.top};
         width=content.right-content.left;
         height=content.bottom-content.top;
@@ -110,7 +111,12 @@ static void lifecycle(android_app *device, int32_t command) {
         case APP_CMD_CONFIG_CHANGED: case APP_CMD_WINDOW_RESIZED: case APP_CMD_CONTENT_RECT_CHANGED:
         case APP_CMD_WINDOW_REDRAW_NEEDED:
             cancelTouch();app.dirty=true;break;
-        case APP_CMD_RESUME: case APP_CMD_GAINED_FOCUS:
+        case APP_CMD_RESUME: {
+            int result=planPicker(device->activity,false);
+            if (result) __atomic_store_n(&importResult,result,__ATOMIC_RELEASE);
+            focused=true;app.dirty=true;showImport();break;
+        }
+        case APP_CMD_GAINED_FOCUS:
             focused=true;app.dirty=true;showImport();break;
         case APP_CMD_SAVE_STATE:
             device->savedState=calloc(1,1);
@@ -214,6 +220,10 @@ void android_main(android_app *device) {
         unsigned long long time=now();
         moving=advanceTouch(limit((time-previous)*.001,.001,.068));
         previous=time;
+        if (app.openRequested) {
+            app.openRequested=false;
+            if (planPicker(device->activity,true)<0) notify("Cannot open Files. Share a .house file instead.",true);
+        }
         if (app.exporting) {
             saveDownload(device->activity,app.exporting);
             app.exporting=NoFile;

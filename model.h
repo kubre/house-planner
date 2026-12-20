@@ -35,7 +35,7 @@ struct WallFittings {
     double shower=0;
 };
 
-void furnishModel(const Space &room,double height,WallFittings wall={});
+void furnishModel(const Plan &plan,const Space &room,double height,WallFittings wall={});
 void modelTree(double x,double y,double radius,int variant,bool distant=false);
 void modelPlant(double x,double y,double z,double size);
 void plantingBed(double x,double y,double z,double width,double depth,bool flowers);
@@ -68,6 +68,8 @@ inline Color roofColor(Appearance style) {
 void modelOrigin(Rect bounds, int turn, double height);
 void openingPlanes(const Space &room,int side,const RoomWall &wall,const Opening *entry,double height,bool outside,double face=0);
 void terraceRail(const Plan &plan,const Space &room,double height);
+void drawColumns(const Plan &plan,int level,double z,bool cutaway);
+double sceneColumnHeight(Rect bounds,double z);
 void exteriorRoom(const Plan &plan,const Space &room,int highest,const Opening *entry,bool open);
 void exteriorOpeningTrim(const RoomWall &wall,double clearance);
 inline double wallClearance(Rect room,Rect limits,int side) {
@@ -75,8 +77,8 @@ inline double wallClearance(Rect room,Rect limits,int side) {
            side==FrontSide ? bottom(limits)-bottom(room) : room.x-limits.x;
 }
 enum WallView { FullWall, CutPartition, CutOutsideWall };
-void interiorWall(double start,double length,double height,const WindowOpening *window,const Space &room,WallView view,WallFinish finish);
+void interiorWall(double start,double length,double height,const WindowOpening *window,const Space &room,WallView view,WallFinish finish,double depth);
 void archLintel(double start,double width,double lintel,double height,Color paint);
 void entranceLeaf(double start,double width,double height,EntranceStyle style,bool inside,bool clear,double clearance=1.33);
-void doorFrame(double start,double width,Color paint,DoorType type,double height);
+void doorFrame(double start,double width,Color paint,DoorType type,double height,double depth);
 void roomDetails(const Space &room,bool upward,bool cutaway=false);

@@ -10,7 +10,7 @@ static Rect measuredBounds(const Plan &plan) {
     if (v.room<0 || v.room>=plan.spaces.count) return plotFrame(plan);
     const Space &s=plan.spaces[v.room];
     if (v.item<0) return s.bounds;
-    Fittings set=roomFittings(s);
+    Fittings set=roomFittings(plan,s);
     if (v.item>=set.count) return s.bounds;
     return turnBounds(s.bounds,set.pieces[v.item].bounds,roomTurn(s));
 }
@@ -47,7 +47,7 @@ static void selectSize(Point p) {
                 if (link.a!=s.id && link.b!=s.id) continue;
                 const Space &other=plan.spaces[findSpace(plan,link.a==s.id ? link.b : link.a)];
                 if (other.floor!=s.floor) continue;
-                Opening door=opening(s,other,link.door);
+                Opening door=opening(plan,s,other,link.door);
                 if (nearDoor(door)) {v.door=door;return;}
             }
             if (enclosed(s)) {
@@ -65,7 +65,7 @@ static void selectSize(Point p) {
         if (!contains(s.bounds,pos)) continue;
         v.room=i;
         if (!app.furniture || s.kind==Stairs) return;
-        Fittings set=roomFittings(s);
+        Fittings set=roomFittings(plan,s);
         Point local=localPoint(s.bounds,pos,roomTurn(s));
         for (int j=set.count-1;j>=0;--j) {
             const Fitting &f=set.pieces[j];
@@ -118,7 +118,7 @@ static Point endPoint(Point pixel,int opposite) {
         if (s.floor!=v.level || !contains(inset(s.bounds,-limitDistance),p)) continue;
         rectangle(s.bounds);
         if (!app.furniture || s.kind==Stairs) continue;
-        Fittings set=roomFittings(s);
+        Fittings set=roomFittings(plan,s);
         int turn=roomTurn(s);
         for (int j=0;j<set.count;++j) rectangle(turnBounds(s.bounds,set.pieces[j].bounds,turn));
     }
@@ -346,7 +346,7 @@ void drawRuler(double width,double height) {
             const Space &s=plan.spaces[v.room];
             boxSize(r,metric);
             if (v.item>=0) {
-                Fittings set=roomFittings(s);
+                Fittings set=roomFittings(plan,s);
                 snprintf(title,sizeof(title),"%s",v.item<set.count ? articleName(set.pieces[v.item].article) : spaceName(s));
                 snprintf(value,sizeof(value),"%s",primary);
                 snprintf(notes,sizeof(notes),"%s    /    %s again for room size",secondary,verb);
@@ -354,7 +354,7 @@ void drawRuler(double width,double height) {
                 snprintf(title,sizeof(title),"%s    /    %.2f %s",spaceName(s),area(r)*squareUnit(plan),areaUnit());
                 snprintf(value,sizeof(value),"%s",primary);
                 if (enclosed(s) || deck(s.kind)) {
-                    char clear[96];rectangleText(clear,sizeof(clear),clearInside(s),metric);
+                    char clear[96];rectangleText(clear,sizeof(clear),clearInside(plan,s),metric);
                     snprintf(notes,sizeof(notes),"Clear inside    %s",clear);
                 } else snprintf(notes,sizeof(notes),"%s",secondary);
             }

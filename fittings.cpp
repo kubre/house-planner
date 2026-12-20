@@ -331,15 +331,16 @@ bool positionFixture(Decor &style,const Fittings &set,int index,Point target,dou
     for (int k=0;k<(island ? 1 : 4);++k) {
         int turn=(source.turn+k)%4;
         double span=k%2 ? old.h : old.w,length=k%2 ? old.w : old.h;
-        if (span>w-2*insideWall || length>d-2*insideWall) continue;
+        Rect clear=set.clear;
+        if (span>clear.w || length>clear.h) continue;
         bool side=turn%2;
         double margin=source.article==ToiletBowl ? fmax(0,mm(375)-(side ? length : span)*.5) : 0;
-        double xEdge=insideWall+(side ? 0 : margin),yEdge=insideWall+(side ? margin : 0);
-        double x=limit(target.x-span*.5,xEdge,w-xEdge-span);
-        double y=limit(target.y-length*.5,yEdge,d-yEdge-length);
+        double xEdge=side ? 0 : margin,yEdge=side ? margin : 0;
+        double x=limit(target.x-span*.5,clear.x+xEdge,right(clear)-xEdge-span);
+        double y=limit(target.y-length*.5,clear.y+yEdge,bottom(clear)-yEdge-length);
         if (!island) {
-            if (side) x=turn==1 ? w-insideWall-span : insideWall;
-            else y=turn==2 ? d-insideWall-length : insideWall;
+            if (side) x=turn==1 ? right(clear)-span : clear.x;
+            else y=turn==2 ? bottom(clear)-length : clear.y;
         }
         auto consider=[&](double a,double b) {
             double ex=a+span*.5-target.x,ey=b+length*.5-target.y;
@@ -369,7 +370,7 @@ bool positionFixture(Decor &style,const Fittings &set,int index,Point target,dou
     if (slot==pieceLimit) return false;
     if (slot==style.count) ++style.count;
     Placement &p=style.pieces[slot];
-    p=placement(chosen,w,d);
+    p=placement(chosen,set.clear);
     if (!island) {
         if (p.turn%2) p.across=p.turn==1 ? 65535 : 0;
         else p.along=p.turn==2 ? 65535 : 0;
@@ -380,6 +381,7 @@ bool positionFixture(Decor &style,const Fittings &set,int index,Point target,dou
 Fittings fittings(Kind kind,const Decor &decor,double width,double depth) {
     Fittings set;
     set.count=0;
+    set.clear=inset({0,0,width,depth},insideWall);
     set.layout=configurationFits(decor.layout,width,depth) ? decor.layout : Automatic;
     if (set.layout==Individual) individualFittings(set,decor,width,depth);
     else if (hasFittings(kind)) {
@@ -395,10 +397,63 @@ Fittings fittings(Kind kind,const Decor &decor,double width,double depth) {
     return set;
 }
 
+WallFaces wallFaces(const Plan &plan,const Space &room) {
+    WallFaces faces={};
+    if (!enclosed(room)) {
+        if (deck(room.kind)) for (double &d:faces.depth) d=insideWall;
+        return faces;
+    }
+    Rect r=room.bounds;
+    double shared[4]={};
+    for (int i=0;i<plan.spaces.count;++i) {
+        const Space &other=plan.spaces[i];
+        if (room.floor!=other.floor || room.id==other.id || !enclosed(other)) continue;
+        Span span;
+        int side=sharedWallSide(r,other.bounds,span);
+        if (side<0) continue;
+        double length=side%2 ? r.h : r.w;
+        shared[side]+=fmin(length,span.end)-fmax(0,span.start);
+    }
+    for (int side=0;side<4;++side) {
+        double length=side%2 ? r.h : r.w;
+        faces.depth[side]=mm(shared[side]>=length-epsilon ? plan.appearance.partitionMM*.5 : plan.appearance.exteriorMM);
+    }
+    return faces;
+}
+
+Rect clearInside(const Plan &plan,const Space &room) {
+    WallFaces walls=wallFaces(plan,room);
+    Rect r=room.bounds;
+    return {r.x+walls.depth[LeftSide],r.y+walls.depth[BackSide],
+            fmax(0,r.w-walls.depth[LeftSide]-walls.depth[RightSide]),
+            fmax(0,r.h-walls.depth[BackSide]-walls.depth[FrontSide])};
+}
+
+Rect localInterior(const Plan &plan,const Space &room) {
+    Rect r=clearInside(plan,room);
+    int turn=roomTurn(room);
+    Point p=localPoint(room.bounds,{midX(r),midY(r)},turn);
+    double w=turn%2 ? r.h : r.w,d=turn%2 ? r.w : r.h;
+    return {p.x-w*.5,p.y-d*.5,w,d};
+}
+
+Fittings roomFittings(const Plan &plan,const Space &s,const Decor *original) {
+    Rect clear=localInterior(plan,s);
+    if (!enclosed(s) && !deck(s.kind)) clear=inset(clear,insideWall);
+    Rect frame=inset(clear,-insideWall);
+    Fittings set=fittings(s.kind,original ? *original : s.decor,frame.w,frame.h);
+    set.clear=clear;
+    for (int i=0;i<set.count;++i) {
+        set.pieces[i].bounds.x+=frame.x;
+        set.pieces[i].bounds.y+=frame.y;
+    }
+    return set;
+}
+
 void clearances(const Space &s,const Fittings &set,int index,Clearance *out) {
     int turn=roomTurn(s);
     Rect r=turnBounds(s.bounds,set.pieces[index].bounds,turn);
-    Rect inside=clearInside(s);
+    Rect inside=enclosed(s) || deck(s.kind) ? turnBounds(s.bounds,set.clear,turn) : s.bounds;
     out[BackSide]={r.y-inside.y,midX(r)};
     out[FrontSide]={bottom(inside)-bottom(r),midX(r)};
     out[LeftSide]={r.x-inside.x,midY(r)};

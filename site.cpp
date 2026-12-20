@@ -873,13 +873,13 @@ static void siteViews(Rect row) {
 }
 
 static void siteTabs(Rect row) {
-    const char *titles[]={"Sides","Sizes","Spacing","Sun"};
-    int n=app.touch ? 4 : 3;
+    const char *titles[]={"Sides","Sizes","Spacing","Yard","Sun"};
+    int n=app.touch ? 5 : 4;
     for (int i=0;i<n;++i) {
         int tab=!app.touch && i ? i+1 : i;
         bool selected=tab==app.siteTab || (tab==SunTab && app.siteTab==DirectionTab);
         Rect area=slot(row,i,n);
-        button(area,SelectSiteTab,tab,tab==SunTab ? SunIcon : NoIcon,titles[tab],selected,false,false);
+        button(area,SelectSiteTab,tab,tab==SunTab && !app.touch ? SunIcon : NoIcon,titles[tab],selected,false,false);
         line(area.x,bottom(area),right(area),bottom(area),selected ? pine : edge,selected ? 2 : 1);
     }
 }
@@ -1029,6 +1029,51 @@ static void spacingDrawing(Rect r,const Plan &plan) {
     label("Plot line",limit(x,r.x+31,right(r)-31),y+17,11,pine,true,.5);
 }
 
+static void yardRows(Rect area,const Plan &plan,double step) {
+    const Boundary &b=plan.plot.surroundings[app.siteSide];
+    Rect row={area.x,area.y,area.w,step-5};
+    const char *surfaces[]={"Original","Concrete","Garden"};
+    const char *edges[]={"Open","Wall","Wall + gate"};
+    const char *positions[]={"No tank","Start","Centre","End"};
+    bool full=area.h>=step*4+120;
+    if (full) {
+        label("Ground finish",row.x,row.y+9,13,ink,true);
+        row.y+=24;
+    }
+    for (int i=0;i<3;++i)
+        button(slot(row,i,3),SetYardSurface,i,NoIcon,surfaces[i],b.surface==i,false,true);
+    row.y+=step;
+    if (full) {
+        label("Boundary",row.x,row.y+10,13,ink,true);
+        row.y+=24;
+    }
+    for (int i=0;i<3;++i)
+        button(slot(row,i,3),SetFence,i,NoIcon,edges[i],b.fence==i,false,true);
+    row.y+=step;
+    if (full) {
+        label("Underground tank   ·   1.8 × 1.2 m",row.x,row.y+10,13,ink,true,0,row.w);
+        row.y+=24;
+    }
+    for (int i=0;i<4;++i)
+        button(slot(row,i,4),SetTank,i,NoIcon,positions[i],b.tankPosition==i,false,true);
+    row.y+=step;
+    char text[110];
+    snprintf(text,sizeof(text),"Overhang   %d mm",b.overhangMM);
+    label(text,row.x,midY(row),13,ink,true,0,row.w-98);
+    button({right(row)-92,row.y,43,row.h},AdjustOverhang,-150,MinusIcon,nullptr);
+    button({right(row)-44,row.y,44,row.h},AdjustOverhang,150,AddIcon,nullptr);
+    if (!full) return;
+    row.y+=step;
+    YardLayout yard;
+    yardLayout(plan,app.siteSide,yard);
+    const char *help=b.tankPosition && !yard.tank.w ? "The tank needs more space." :
+        b.overhangMM && !yard.shades.count ? "No ground wall on this setback line." :
+        b.fence && setback(plan.plot,app.siteSide)<mm(150) ? "Allow 150 mm for the boundary wall." :
+        "Keep entry and driveway openings clear.";
+    label(help,row.x,row.y+11,12.5,pine,false,0,row.w);
+    label("Check local permission before building.",row.x,row.y+32,12.5,warning,true,0,row.w);
+}
+
 void drawSiteTools(Rect panel,const Plan &plan) {
     const Plot &p=plan.plot;
     Side side=app.siteSide;
@@ -1064,7 +1109,8 @@ void drawSiteTools(Rect panel,const Plan &plan) {
     sideSelector(row,p);
     row.y+=step;
     Rect area={row.x,row.y,row.w,bottom(panel)-row.y};
-    if (app.siteTab==DimensionsTab) sizes(area,plan,step);
+    if (app.siteTab==YardTab) yardRows(area,plan,step);
+    else if (app.siteTab==DimensionsTab) sizes(area,plan,step);
     else spacingRows(area,plan,step);
 }
 
@@ -1085,6 +1131,9 @@ void drawSitePanel(Rect panel,const Plan &plan) {
         sunDiagram({x,y,w,compact ? 102. : 144.},p.sun);
         y+=compact ? 113 : 158;
         sunRows({x,y,w,last-y},p,step);
+    } else if (app.siteTab==YardTab) {
+        sideSelector({x,y,w,37},p);y+=50;
+        yardRows({x,y,w,last-y},plan,step);
     } else if (app.siteTab==SetbacksTab) {
         sideSelector({x,y,w,34},p);y+=45;
         double size=compact ? 113 : 164;
@@ -1113,4 +1162,54 @@ void drawSitePanel(Rect panel,const Plan &plan) {
         sizes({x,y,w,last-y-5},plan,step);
     }
     siteViews({x,last+4,w,38});
+}
+
+void drawYard(const Plan &plan,int level) {
+    for (int side=0;side<4;++side) {
+        const Boundary &b=plan.plot.surroundings[side];
+        if (!b.surface && !b.fence && !b.tankPosition && !b.overhangMM) continue;
+        YardLayout yard;
+        yardLayout(plan,side,yard);
+        SiteEdge edge=siteEdge(plan.plot,side);
+        auto point=[&](double x,double y) {return screen(edge.at(x,y));};
+        auto mark=[&](Rect r,Color colour,double stroke=0,double alpha=1) {
+            Point p[]={point(r.x,r.y),point(right(r),r.y),point(right(r),bottom(r)),point(r.x,bottom(r))};
+            poly(p,4,colour,stroke,alpha);
+        };
+        if (!level) {
+            if (yard.strip.w) {
+                bool planted=b.surface==PlantedGarden;
+                mark(yard.strip,planted ? 0xa8c58c : 0xd6d5cb);
+                int count=(int)limit(yard.strip.w/2.5,1,30);
+                for (int i=0;i<count;++i) {
+                    double x=yard.strip.x+yard.strip.w*(i+.5)/count;
+                    if (planted) {
+                        if (yard.tank.w && x>=yard.tank.x && x<=right(yard.tank)) continue;
+                        Point c=point(x,midY(yard.strip));
+                        drawSiteTree(c.x,c.y,fmin(yard.strip.h*.28,1.03)*app.view.scale,i%3);
+                    } else if (i) {
+                        x-=yard.strip.w*.5/count;
+                        Point a=point(x,0),z=point(x,yard.strip.h);
+                        line(a.x,a.y,z.x,z.y,0xbabcb8,.8);
+                    }
+                }
+            }
+            if (yard.tank.w) {
+                mark(yard.tank,0xd6edf1);
+                dash(4,3);mark(yard.tank,0x35718a,1.4);dash();
+                Point c=point(midX(yard.tank),midY(yard.tank));
+                label("TANK",c.x,c.y,11,0x22596c,true,.5,app.view.scale*yard.tank.h-2);
+            }
+            for (int i=0;i<yard.walls.count;++i) mark(yard.walls[i],0x374a4c);
+            if (b.fence==EntryGate) for (int i=0;i<yard.gates.count;++i) {
+                Rect r=yard.gates[i];
+                Point a=point(r.x,midY(r)),z=point(right(r),midY(r));
+                dash(4,3);line(a.x,a.y,z.x,z.y,0x965f32,2);dash();
+            }
+        }
+        for (int i=0;i<yard.shades.count && level<=1;++i) {
+            mark(yard.shades[i],0xad8050,0,.24);
+            dash(5,2);mark(yard.shades[i],0x946237,1);dash();
+        }
+    }
 }

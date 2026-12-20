@@ -248,6 +248,9 @@ static void roomTile(Rect r, Kind kind, Action action, bool active) {
 }
 
 static double stairPositions(double x, double y, double w, const Plan &plan, const Space &stairs) {
+    label("Stair shape   /   Entry side",x,y,14,ink,true);
+    stairControls({x,y+18,w,86},stairs);
+    y+=130;
     label("Move stairs",x,y,16,ink,true);
     bool sample=app.floorSample.action==PositionStairs && app.sampleFits;
     const Plan &shown=sample ? (app.menu==HouseIdeas ? app.before : proposedHome) : plan;
@@ -280,12 +283,12 @@ static double stairPositions(double x, double y, double w, const Plan &plan, con
     fill({x+w*.5-34,y-9,68,18},paper);
     label(plan.plot.sides[FrontSide]==Road ? "ROAD" : "FRONT",x+w*.5,y,11,muted,true,.5);
     const Space &chosen=shown.spaces[findSpace(shown,stairs.id)];
-    StairRun run=stairRun(chosen);
+    StairRun run=stairRun(shown,chosen);
     char detail[110];
     stairNotes(detail,sizeof(detail),run,plan.metric);
     label(detail,x,y+26,12.5,ink,true,0,w);
-    if (run.tread<mm(250)) {
-        label("Short steps. Allow more stair depth.",x,y+47,12.5,warning,true,0,w);
+    if (run.tread<mm(250)-epsilon) {
+        label("Pick a position to fit longer steps.",x,y+47,12.5,warning,true,0,w);
         y+=21;
     }
     return y+53;
@@ -293,7 +296,7 @@ static double stairPositions(double x, double y, double w, const Plan &plan, con
 
 void sizeBasisButton(Rect r) {
     bool clear=app.insideSizes;
-    button(r,SizeBasis,0,NoIcon,nullptr,clear,false,true,clear ? "Measure to wall centres" : "Measure inside the walls");
+    button(r,SizeBasis,0,NoIcon,nullptr,clear,false,true,clear ? "Measure to outer faces and partition centres" : "Measure inside the walls");
     label(clear ? "Inside" : "Plan size",midX(r)-8,midY(r),12.5,pine,true,.5,r.w-25);
     icon(RotateIcon,right(r)-12,midY(r),pine,14);
 }
@@ -341,7 +344,7 @@ static double spacePanel(double x, double y, double w) {
         if (app.field==Name) field({x,y-6,w-44,40},Name,nullptr,0,nullptr,spaceName(s));
         char description[126];
         if (inside) {
-            Rect other=app.insideSizes ? s.bounds : clearInside(s);
+            Rect other=app.insideSizes ? s.bounds : clearInside(walkPlan(),s);
             char width[36],depth[36];
             shortDistance(width,sizeof(width),other.w,app.plan.metric);
             shortDistance(depth,sizeof(depth),other.h,app.plan.metric);
@@ -349,7 +352,7 @@ static double spacePanel(double x, double y, double w) {
         } else snprintf(description,sizeof(description),"%s floor",levelName(s.floor));
         if (s.kind==Parking && !carFits(s.bounds))
             label(app.plan.metric ? "Car needs at least 2.44 × 4.58 m here." : "Car needs at least 8 × 15 ft here.",x,y+49,14,warning,true,0,w);
-        else if (const char *problem=furnitureWarning(s)) label(problem,x,y+49,14,warning,true,0,w);
+        else if (const char *problem=furnitureWarning(walkPlan(),s)) label(problem,x,y+49,14,warning,true,0,w);
         else label(description,x,y+49,13,muted,false,0,w);
         y+=71;
         if (s.kind==Stairs) {
@@ -536,7 +539,7 @@ static void examplePanel(Rect panel) {
         if (!drawHouseExample(image)) icon(HomeIcon,midX(image),midY(image),pine,38);
         double x=right(image)+4,w=right(r)-x-8;
         if (!compact) {
-            label("House idea",x,midY(r)-28,17,ink,true,0,w);
+            label(layoutNames[options.variant],x,midY(r)-28,17,ink,true,0,w);
             char summary[64];
             snprintf(summary,sizeof(summary),"%d %s  ·  %d %s",options.bedrooms,options.bedrooms==1 ? "bedroom" : "bedrooms",
                      home.floors,home.floors==1 ? "floor" : "floors");
@@ -850,7 +853,7 @@ void miniature(const Plan &plan, Rect frame, int level) {
         if (s.floor!=level) continue;
         Rect r={x+s.bounds.x*scale,y+s.bounds.y*scale,s.bounds.w*scale,s.bounds.h*scale};
         fill(r,types[s.kind].fill);
-        drawContents(s.kind,r,scale,s.turns,s.decor);
+        drawContents(plan,s,r,scale);
         border(r,0x455c4e,1.2);
     }
 }
@@ -1262,7 +1265,8 @@ static void ideaControls(Rect r) {
             circle(right(tile)-9,tile.y+9,8,pine);
             icon(CheckIcon,right(tile)-9,tile.y+9,paper,12);
         }
-        target(tile,ChooseLayout,i);
+        label(layoutNames[i],midX(tile),bottom(tile)+11,12,active ? pine : muted,true,.5,tile.w);
+        target({tile.x,tile.y,tile.w,tile.h+19},ChooseLayout,i);
     }
     y+=h+42;
     if (bottom(r)-y>=70) {
@@ -1578,7 +1582,7 @@ static void homePreviewNote(double height) {
     char subject[54],message[148];
     if (!app.sampleFits) snprintf(message,sizeof(message),"Too little space here. Click to see other options.");
     else {
-        if (t.action==ChooseLayout) snprintf(subject,sizeof(subject),"Layout %d",t.value+1);
+        if (t.action==ChooseLayout) snprintf(subject,sizeof(subject),"%s",layoutNames[t.value]);
         else if (t.action==GroundChoice) {
             const char *names[]={"Garden and parking","Parking","Garden","Living area"};
             snprintf(subject,sizeof(subject),"%s",names[o.ground]);
@@ -1702,7 +1706,7 @@ static void houseIdeas(double width, double height, double panel, double left) {
             }
             else {
                 const Space &room=app.before.spaces[index];
-                const char *issue=furnitureWarning(room);
+                const char *issue=furnitureWarning(app.before,room);
                 message=issue ? issue : app.addingRoom ? (app.sampleMovesRooms ? "Add and refit this floor." : "Click to add it here.") :
                         "Click the picture to keep this change.";
                 problem=issue!=nullptr;
@@ -1816,7 +1820,9 @@ static void plansMenu(double width, double height) {
             label("Cannot open file",midX(tile),midY(tile),13,warning,true,.5);
             continue;
         }
-        if (design.plan.floors==1) miniature(design.plan,{tile.x+7,tile.y+7,tile.w-14,86});
+        if (showingExamples && drawExampleHome(i,{tile.x+1,tile.y+2,125,98})) {
+            miniature(design.plan,{tile.x+131,tile.y+10,93,79},design.plan.floors>1 ? 1 : 0);
+        } else if (design.plan.floors==1) miniature(design.plan,{tile.x+7,tile.y+7,tile.w-14,86});
         else {
             miniature(design.plan,{tile.x+7,tile.y+7,108,86},0);
             miniature(design.plan,{tile.x+119,tile.y+7,108,86},1);
@@ -2017,7 +2023,7 @@ static void markedSpot() {
 void doorControls(Rect panel,const Plan &plan,const Space &a,const Space &b,int link) {
     double x=panel.x,y=panel.y,w=panel.w;
     DoorChoice choice=plan.links[link].door;
-    Opening door=opening(a,b,choice);
+    Opening door=opening(plan,a,b,choice);
     char title[128];
     snprintf(title,sizeof(title),"%s  /  %s",spaceName(a),spaceName(b));
     label(title,x,y+14,14,ink,true,0,w-38);
@@ -2073,7 +2079,7 @@ static bool doorPanel(Rect panel,const Plan &plan) {
     int link=linkIndex(plan,app.wall.first,app.wall.second);
     if (link<0) return false;
     const Space &a=plan.spaces[findSpace(plan,app.wall.first)],&b=plan.spaces[findSpace(plan,app.wall.second)];
-    Opening door=opening(a,b,plan.links[link].door);
+    Opening door=opening(plan,a,b,plan.links[link].door);
     if (!door.width) return false;
     fill(panel,paper);
     line(right(panel)-.5,panel.y,right(panel)-.5,bottom(panel),edge);

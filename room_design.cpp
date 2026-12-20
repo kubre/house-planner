@@ -62,10 +62,7 @@ static double arrangements(Rect panel,const Space &room,bool compact) {
     const Choice *list=choices(room.kind,n);
     if (!n) return panel.y;
     double y=panel.y;
-    int turn=roomTurn(room);
-    double width=turn%2 ? room.bounds.h : room.bounds.w;
-    double depth=turn%2 ? room.bounds.w : room.bounds.h;
-    Fittings set=fittings(room.kind,room.decor,width,depth);
+    Fittings set=roomFittings(walkPlan(),room);
     bool bath=room.kind==Bath;
     if (!compact) {
         heading({panel.x,y,panel.w,25},bath ? "BATHING" : room.kind==Kitchen ? "COUNTERS" : "LAYOUT",configurationName(set.layout));
@@ -178,9 +175,9 @@ static void roomPlan(const Plan &plan,const Space &room) {
     fill(app.view.canvas,canvas);
     fill(floor,floorMaterial(room));
     Rect handles={};
-    drawContents(room.kind,floor,scale,room.turns,room.decor);
+    drawContents(plan,room,floor,scale);
     if (app.room.item) {
-        Fittings set=roomFittings(room);
+        Fittings set=roomFittings(walkPlan(),room);
         int index=app.room.item-1;
         if (index<set.count) {
             Rect item=turnBounds(room.bounds,set.pieces[index].bounds,roomTurn(room));
@@ -214,20 +211,18 @@ static void roomPlan(const Plan &plan,const Space &room) {
             }
         }
     }
-    double thickness=limit(.29*scale,2.4,11);
+    double thickness=fmax(2,mm(plan.appearance.partitionMM)*scale);
     if (room.wallFree) dash(6,4);
-    border(floor,0x465354,room.wallFree ? 1.5 : thickness);
+    if (!enclosed(room)) border(floor,0x465354,1.5);
     if (room.wallFree) dash();
     if (enclosed(room)) {
         RoomWall walls[4];
-        if (room.kind==Bath) {
-            Opening entry={};
-            bool front=!room.floor && frontEntry(plan,entry)==room.id;
-            roomWalls(plan,room,front ? &entry : nullptr,walls,true);
-            drawShower(room,walls,scale,true);
-        } else roomWindows(plan,room,walls);
+        Opening entry={};
+        bool front=!room.floor && frontEntry(plan,entry)==room.id;
+        roomWalls(plan,room,front ? &entry : nullptr,walls,true);
+        if (room.kind==Bath) drawShower(room,walls,scale,true);
         int side=app.room.category==DecorTab ? app.room.decorSide : app.room.wallRoom ? -1 : app.room.windowSide;
-        drawWindowMarks(room.bounds,scale,thickness,walls,side,app.ruler.active || app.exporting ? 0 : room.id);
+        drawWindowMarks(room.bounds,scale,walls,side,app.ruler.active || app.exporting ? 0 : room.id);
     }
     auto gap=[&](Opening door) {
         Point p=screen(door.center);
@@ -255,7 +250,7 @@ static void roomPlan(const Plan &plan,const Space &room) {
         if (link.a!=room.id && link.b!=room.id) continue;
         const Space &other=plan.spaces[findSpace(plan,link.a==room.id ? link.b : link.a)];
         if (other.floor!=room.floor || (!enclosed(room) && !enclosed(other))) continue;
-        Opening door=opening(room,other,link.door);
+        Opening door=opening(plan,room,other,link.door);
         if (!door.width) continue;
         gap(door);
         if (app.exporting || app.ruler.active) continue;
@@ -388,7 +383,7 @@ static void itemSizePanel(Rect r,const Fitting &piece,bool compact) {
 
 void drawFurniturePanel(Rect r,const Space &room,bool compact) {
     if (app.room.catalogue) {cataloguePanel(r,room,compact);return;}
-    Fittings set=roomFittings(room);
+    Fittings set=roomFittings(walkPlan(),room);
     int index=app.room.item-1;
     if (index<0 || index>=set.count) return;
     const Fitting &piece=set.pieces[index];
@@ -677,7 +672,7 @@ static void equipmentPicture(Rect r,Action action,int choice,const Space &room) 
 
 static void equipmentPanel(Rect panel,const Space &room,bool compact) {
     const Decor &d=room.decor;
-    Fittings set=roomFittings(room);
+    Fittings set=roomFittings(walkPlan(),room);
     bool fridge=false;
     for (int i=0;i<set.count;++i) if (set.pieces[i].article==Refrigerator) fridge=true;
     double y=panel.y;
@@ -731,7 +726,7 @@ static void fittingPanel(Rect panel,const Space &room,bool compact) {
         button(optionCell(row,1,2),RoomCategory,SurfaceTab,NoIcon,"Surfaces & taps",app.room.category==SurfaceTab,false,true);
         y+=46;
     }
-    Fittings set=roomFittings(room);
+    Fittings set=roomFittings(walkPlan(),room);
     bool basin=false;
     for (int i=0;i<set.count;++i) if (set.pieces[i].article==Basin) basin=true;
     if (!compact || app.room.category==FittingTab) {
@@ -822,7 +817,7 @@ static bool adjoiningRoomControls(const Space &room,const RoomWall &wall,int sid
     bool owner=entryRoom==next.id;
     roomWalls(plan,next,owner ? &door : nullptr,other,false);
     int index=linkIndex(plan,room.id,next.id);
-    bool passage=index>=0 && opening(room,next,plan.links[index].door).width>0;
+    bool passage=index>=0 && opening(plan,room,next,plan.links[index].door).width>0;
     const char *sides[]={"Back","Right","Front","Left"};
     char title[128],detail[128];
     snprintf(title,sizeof(title),"%s wall shared with %s",sides[side],spaceName(next));
@@ -832,7 +827,7 @@ static bool adjoiningRoomControls(const Space &room,const RoomWall &wall,int sid
         button({x,y+31,width,40},PickDoorway,next.id,NoIcon,"Edit connecting door",false,false,true);
         y+=48;
     } else if (index<0) {
-        Opening proposed=opening(room,next);
+        Opening proposed=opening(plan,room,next);
         if (proposed.width) {
             markDoorPosition(room,proposed,next.id);
             button({x,y+31,width,40},AddDoorway,next.id,AddIcon,"Add connecting door",false,true);
@@ -932,7 +927,7 @@ static void entrancePanel(Rect panel,const Space &room,bool compact) {
         y+=compact ? 45 : 52;
     }
     if (active || !adjoiningWall(plan.plot,room,side)) {
-        int position=active ? entrancePosition(room,door) : -1;
+        int position=active ? entrancePosition(plan,room,door) : -1;
         if (!compact) {heading({x,y,w,24},"POSITION ON PLAN");y+=27;}
         for (int i=0;i<3;++i) {
             const char *name=i==1 ? "Centre" : side%2 ? (i ? "Front" : "Back") : (i ? "Right" : "Left");
@@ -1234,7 +1229,7 @@ static void decorPanel(Rect panel,const Space &s,bool compact) {
     for (int i=0;i<4;++i) {
         Rect b=optionCell({x,y,w,40},i,4,4);
         bool active=optionFrame(b,DecorSide,i,i==side);
-        bool clear=artSpace(s,i,walls[i]).end>0;
+        bool clear=artSpace(plan,s,i,walls[i]).end>0;
         if (i==side) available=clear;
         label(sides[i],midX(b),midY(b)-1,13,active ? pine : ink,true,.5,b.w-6);
         if (clear) line(midX(b)-10,bottom(b)-6,midX(b)+10,bottom(b)-6,pine,2);
@@ -1300,29 +1295,26 @@ static void roomPanel(Rect panel,const Space &s,bool compact) {
     if (s.kind==Stairs) {
         const Plan &plan=walkPlan();
         bool above=linkedFlight(plan,s,1)>=0,below=linkedFlight(plan,s,-1)>=0;
-        bool linked=above || below;
-        StairRun run=stairRun(s);
+        StairRun run=stairRun(plan,s);
+        bool shortStep=run.tread<mm(250)-epsilon;
         char notes[94];
         stairNotes(notes,sizeof(notes),run,plan.metric);
-        label(linked ? "Stair landing" : "Stairs to next floor",x,y+13,16,ink,true,0,w);
-        label(notes,x,y+39,13,muted,false,0,w);
-        bool shortStep=run.tread<mm(250)-epsilon;
-        if (shortStep) label("Short steps. Allow more stair depth.",x,y+63,13,warning,true,0,w);
-        else if (!linked) label("Connect a floor to walk upstairs.",x,y+63,13,muted,false,0,w);
-        else label(above && below ? "Connected above and below." : above ? "Connected to the floor above." :
-                   "Connected to the floor below.",x,y+63,13,muted,false,0,w);
+        label(notes,x,y+10,12.5,shortStep ? warning : muted,true,0,w);
+        label("Stair shape   /   Entry side",x,y+31,12.5,ink,true,0,w);
+        stairControls({x,y+47,w,86},s);
         double half=(w-6)*.5;
-        bool check=shortStep && !below && !app.menu && !app.room.resume;
+        button({x,y+139,half,40},ToggleWalls,0,NoIcon,s.wallFree ? "Add walls" : "Remove walls",false,false,true);
         if (s.floor==plan.floors-1 && plan.floors<floorLimit && !app.room.resume)
-            button({x,y+84,w,42},NewFloor,0,AddIcon,"Add floor above",false,true);
+            button({x+half+6,y+139,half,40},NewFloor,0,AddIcon,"Add floor above",false,true);
         else if (above && !app.room.resume)
-            button({x,y+84,w,42},ChooseInterior,plan.spaces[linkedFlight(plan,s,1)].id,FloorIcon,"View stairs above",false,true);
-        button({x,y+133,check ? half : w,42},ToggleWalls,0,NoIcon,s.wallFree ? "Add walls" : "Remove walls",false,false,true);
-        if (check) button({x+half+6,y+133,half,42},CheckPlan,0,NoIcon,"Check steps",false,false,true);
+            button({x+half+6,y+139,half,40},ChooseInterior,plan.spaces[linkedFlight(plan,s,1)].id,FloorIcon,"View above",false,true);
+        else if (below) button({x+half+6,y+139,half,40},ChooseInterior,plan.spaces[linkedFlight(plan,s,-1)].id,FloorIcon,"View below",false,true);
         if (!s.wallFree) {
-            button({x,y+182,s.floor ? w : half,42},EditWindows,0,GridIcon,"Windows",false,false,true);
-            if (!s.floor) button({x+half+6,y+182,half,42},EditEntrance,-1,NoIcon,"Entry door",false,false,true);
+            button({x,y+185,half,40},EditWindows,0,GridIcon,"Windows",false,false,true);
+            if (!s.floor && !shortStep) button({x+half+6,y+185,half,40},EditEntrance,-1,NoIcon,"Entry door",false,false,true);
         }
+        if (shortStep && !app.menu && !app.room.resume)
+            button({x+half+6,y+185,half,40},CheckPlan,0,NoIcon,"Check steps",false,false,true);
         return;
     }
     bool movable=movableRoom(s.kind);
@@ -1401,6 +1393,19 @@ static void roomTitle(Rect r,const Space &s) {
     target(r,BrowseFloors,ChooseInterior,"Choose another room");
 }
 
+void stairControls(Rect area,const Space &room) {
+    double step=(area.w+5)/3;
+    StairRun run=stairRun(walkPlan(),room);
+    const char *forms[]={"Straight","Left first","Right first"};
+    int selected=!run.folded ? 0 : run.rightFirst ? 2 : 1;
+    for (int i=0;i<3;++i)
+        button({area.x+i*step,area.y,step-5,40},ChooseStairForm,i+1,NoIcon,forms[i],selected==i,false,true);
+    const char *entrances[]={"Front","Left","Back","Right"};
+    step=(area.w+5)/4;
+    for (int i=0;i<4;++i)
+        button({area.x+i*step,area.y+46,step-5,40},TurnStairs,i,NoIcon,entrances[i],roomTurn(room)==i,false,true);
+}
+
 void drawRoomEditor(double width,double height) {
     const Plan &plan=walkPlan();
     int index=findSpace(plan,app.room.id);
@@ -1442,7 +1447,7 @@ void drawRoomEditor(double width,double height) {
     double split=width-(app.touch ? fmin(261,rightWidth-96) : 337);
     if (app.touch) {
         double w=split-side-54;
-        if (s.kind!=Stairs) button({side+4,header+3,w,39},Rotate,0,RotateIcon,w>=65 ? "Turn" : nullptr,false,false,true,"Turn layout");
+        button({side+4,header+3,w,39},Rotate,0,RotateIcon,w>=65 ? "Turn" : nullptr,false,false,true,"Turn layout");
         button({split-46,header+3,41,39},Measure,0,RulerIcon,nullptr,false,false,true,"Measure");
     } else {
         char info[128];
@@ -1465,8 +1470,8 @@ void drawRoomEditor(double width,double height) {
         fill({side,base-footer,rightWidth,footer},paper);
         line(side,base-footer,width,base-footer,edge);
         double y=base-48;
-        if (s.kind!=Stairs) button({side+12,y,108,36},Rotate,0,RotateIcon,"Turn layout",false,false,true);
-        button({side+(s.kind==Stairs ? 12 : 126),y,103,36},Measure,0,RulerIcon,"Measure",false,false,true);
+        button({side+12,y,108,36},Rotate,0,RotateIcon,s.kind==Stairs ? "Turn 90°" : "Turn layout",false,false,true);
+        button({side+126,y,103,36},Measure,0,RulerIcon,"Measure",false,false,true);
         if (app.room.inside) {
             button({width-133,y,36,36},TurnModel,-1,UndoIcon,nullptr,false,false,true,"Look left");
             button({width-93,y,36,36},TurnModel,1,RedoIcon,nullptr,false,false,true,"Look right");
@@ -1551,13 +1556,13 @@ void drawRoomEditor(double width,double height) {
         double w=fmin(frame.w-16,textWidth(app.message,13,true)+28);
         fill({midX(frame)-w/2,frame.y+8,w,35},app.error ? warning : graphite,4,.96);
         label(app.message,midX(frame),frame.y+25,13,paper,true,.5,w-12);
-    } else if (hasFittings(s.kind) && s.decor.count && !furnitureFits(s)) {
+    } else if (hasFittings(s.kind) && s.decor.count && !furnitureFits(plan,s)) {
         double w=fmin(frame.w-12,396);
         Rect bar={midX(frame)-w*.5,frame.y+5,w,51};
         fill(bar,graphite,4,.97);
         label("Positions no longer fit",bar.x+12,midY(bar),13,0xffc59e,true,0,w-114);
         button({right(bar)-95,bar.y+5,90,41},ResetFittings,0,NoIcon,"Reset",false,true);
-    } else if (app.blocked || (s.decor.layout==Individual && !furnitureFits(s))) {
+    } else if (app.blocked || (s.decor.layout==Individual && !furnitureFits(plan,s))) {
         const char *text=app.blocked ? "That spot is occupied" : "Furniture overlaps. Move a piece or change layout.";
         double w=fmin(frame.w-16,textWidth(text,13,true)+28);
         fill({midX(frame)-w/2,frame.y+8,w,35},warning,4,.96);
@@ -1577,7 +1582,7 @@ void drawRoomEditor(double width,double height) {
     }
     double detailLeft=frame.x+7;
     if (app.room.windowSide<0 && hasFittings(s.kind) && s.decor.count && app.messageUntil<=now() && app.room.proposal==Automatic &&
-        app.room.obstruction<0 && !app.blocked && furnitureFits(s)) {
+        app.room.obstruction<0 && !app.blocked && furnitureFits(plan,s)) {
         Rect reset={right(frame)-157,frame.y+8,148,34};
         if (app.touch) {
             reset={frame.x+9,bottom(frame)-48,frame.w<420 ? 84. : 117.,40};
@@ -1587,7 +1592,7 @@ void drawRoomEditor(double width,double height) {
                false,false,true,"Restore the original fixture positions");
     }
     if (app.room.item && hasFittings(s.kind) && app.messageUntil<=now() && app.room.proposal==Automatic) {
-        Fittings set=roomFittings(s);
+        Fittings set=roomFittings(plan,s);
         int i=app.room.item-1;
         if (i<set.count) {
             const Fitting &item=set.pieces[i];

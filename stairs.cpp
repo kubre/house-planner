@@ -18,6 +18,24 @@ int linkedFlight(const Plan &plan,const Space &stairs,int direction) {
     return -1;
 }
 
+StairRun stairRun(const Plan &plan,const Space &s) {
+    int turn=roomTurn(s);
+    double w=turn%2 ? s.bounds.h : s.bounds.w,d=turn%2 ? s.bounds.w : s.bounds.h;
+    Rect clear=localInterior(plan,s);
+    if (s.wallFree) clear=inset(clear,insideWall);
+    for (int direction=-1;direction<=1;direction+=2) {
+        int i=linkedFlight(plan,s,direction);
+        if (i<0) continue;
+        const Space &other=plan.spaces[i];
+        if (roomTurn(other)!=turn) continue;
+        Rect r=localInterior(plan,other);
+        if (other.wallFree) r=inset(r,insideWall);
+        double x=fmax(clear.x,r.x),y=fmax(clear.y,r.y);
+        clear={x,y,fmax(.01,fmin(right(clear),right(r))-x),fmax(.01,fmin(bottom(clear),bottom(r))-y)};
+    }
+    return stairRun(w,d,s.stair,clear);
+}
+
 void stairNotes(char *out,int size,const StairRun &s,bool metric) {
     int steps=s.risers*(s.folded ? 2 : 1);
     if (metric) snprintf(out,size,"%d rises of %.0f mm  /  %.0f mm tread",steps,s.rise*304.8,s.tread*304.8);
@@ -47,26 +65,27 @@ void drawStairLanding(StairRun s,bool guard) {
         block(.01,y,0,w-.02,s.depth-y,.026,0xead7bc);
     }
     if (!guard) return;
-    block(.15,y-.04,0,.075,.09,3,steel);
-    block(.13,y-.11,2.97,s.flight-.105,.15,.12,oak);
+    double left=s.clear.x+(s.rightFirst ? s.flight : 0);
+    block(left,y-.04,0,.075,.09,3,steel);
+    block(left,y-.11,2.97,s.flight,.15,.12,oak);
     int count=(int)ceil(s.flight/.47);
-    for (int i=1;i<=count;++i) block(.15+(s.flight-.18)*i/count,y-.067,0,.04,.05,3,steel);
+    for (int i=1;i<=count;++i) block(left+(s.flight-.05)*i/count,y-.067,0,.04,.05,3,steel);
 }
 
 void drawStairFlight(StairRun s,bool ascending) {
     double z=ascending ? 0 : -storeyHeight;
-    double w=s.width;
-    double left=insideWall,right=s.folded ? s.flight-.055 : w-insideWall;
+    Rect clear=s.clear;
     double start=s.nearY,end=s.farY;
     double half=s.risers*s.rise;
     if (s.folded) {
-        block(.14,.14,z+half-.38,w-.28,end-.12,.36,lining);
-        block(.14,.14,z+half-.048,w-.28,end-.065,.07,nosing);
-        block(.14,end-.085,z+half+.022,w-.28,.042,.008,oak);
+        block(clear.x,clear.y,z+half-.38,clear.w,end-clear.y,.36,lining);
+        block(clear.x,clear.y,z+half-.048,clear.w,end-clear.y+.055,.07,nosing);
+        block(clear.x,end-.085,z+half+.022,clear.w,.042,.008,oak);
     }
     for (int k=0;k<(s.folded ? 2 : 1);++k) {
-        double x=k ? s.flight+.055 : left;
-        double width=right-left;
+        bool right=s.folded && (bool(k)!=s.rightFirst);
+        double x=clear.x+(right ? s.flight+.055 : 0);
+        double width=s.flight-(s.folded ? .055 : 0);
         double base=z+(k ? half : 0);
         for (int i=0;i<s.risers;++i) {
             double height=base+(i+1)*s.rise;
@@ -79,7 +98,6 @@ void drawStairFlight(StairRun s,bool ascending) {
             block(x+.03,k ? a+.05 : a+s.tread-.068,height+.022,width-.06,.027,.008,oak);
         }
         balustrade(x+width-.09,k ? end : start,k ? start : end,base+s.rise,s);
-        if (!k || !s.folded) balustrade(x+.094,start,end,base+s.rise,s);
+        balustrade(x+.094,k ? end : start,k ? start : end,base+s.rise,s);
     }
-    if (s.folded) balustrade(s.flight+.15,end,start,z+half+s.rise,s);
 }

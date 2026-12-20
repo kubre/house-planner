@@ -498,11 +498,9 @@ static void bathroomUnit(double w,double d,Article article,const Decor &decor) {
     cylinder(x,y,article==Drain ? .035 : .145,.157,.017,steel);
 }
 
-void furnishModel(const Space &room,double height,WallFittings wall) {
+void furnishModel(const Plan &plan,const Space &room,double height,WallFittings wall) {
     int turn=roomTurn(room);
-    double w=turn%2 ? room.bounds.h : room.bounds.w;
-    double d=turn%2 ? room.bounds.w : room.bounds.h;
-    Fittings set=fittings(room.kind,room.decor,w,d);
+    Fittings set=roomFittings(plan,room);
     const Materials &style=materials[room.decor.palette];
     for (int i=0;i<set.count;++i) {
         Fitting item=set.pieces[i];
@@ -554,7 +552,7 @@ void furnishModel(const Space &room,double height,WallFittings wall) {
             bathroomUnit(width,depth,item.article,room.decor);
             if ((item.article==Drain || item.article==ShowerBase) && wall.shower) {
                 modelOrigin(room.bounds,wall.wetSide,height);
-                if (showWallFixtures()) showerSet(wall.shower,insideWall,room.decor.shower,hardwareColor(room.decor.metal,room.decor.palette));
+                if (showWallFixtures()) showerSet(wall.shower,wallFaces(plan,room).depth[wall.wetSide],room.decor.shower,hardwareColor(room.decor.metal,room.decor.palette));
             }
         }
     }

@@ -43,6 +43,7 @@ void label(const char *value, double x, double y, double size = 14, Color c = in
 double textWidth(const char *value, double size, bool bold = false);
 void shortDistance(char *out,int size,double feet,bool metric);
 void number(char *buffer, int length, double value, int decimals = 2);
+void drawContents(const Plan &plan,const Space &room,Rect r,double scale);
 void drawContents(Kind kind, Rect r, double scale, int turns, const Decor &decor={});
 enum IconLayer { ApplicationIcon, IconBackground, IconForeground, IconMonochrome };
 void drawMark(double x, double y, double size, IconLayer layer=ApplicationIcon);

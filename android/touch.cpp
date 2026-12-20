@@ -214,11 +214,8 @@ static void ideaTools(Rect r) {
     for (int i=0;i<3;++i)
         tile(cell({r.x,y,r.w,40},i,3),ToggleExtra,extras[i],types[extras[i]].name,i==0 ? o.dining : i==1 ? o.office : o.balcony);
     y+=49;
-    label("Layout",r.x,y+20,13,ink,true);
-    for (int i=0;i<3;++i) {
-        char text[8];snprintf(text,sizeof(text),"%d",i+1);
-        tile(cell({r.x+55,y,r.w-134,40},i,3),layouts[i].floors ? ChooseLayout : None,i,text,app.activeLayout==i);
-    }
+    for (int i=0;i<layoutCount;++i)
+        tile(cell({r.x,y,r.w-79,40},i,layoutCount),layouts[i].floors ? ChooseLayout : None,i,layoutNames[i],app.activeLayout==i);
     tile({right(r)-74,y,74,40},FlipHome,0,"Flip",false,RotateIcon);
 }
 
@@ -281,7 +278,7 @@ static void roomTools(Rect r) {
     if (app.wall.first) {
         int link=linkIndex(plan,s.id,app.wall.second);
         int other=findSpace(plan,app.wall.second);
-        if (link>=0 && other>=0 && opening(s,plan.spaces[other],plan.links[link].door).width>0) {
+        if (link>=0 && other>=0 && opening(plan,s,plan.spaces[other],plan.links[link].door).width>0) {
             doorControls(r,plan,s,plan.spaces[other],link);
             return;
         }
@@ -290,7 +287,8 @@ static void roomTools(Rect r) {
     double amountWidth=fmin(91,r.w*.286);
     double basisWidth=inside ? fmin(83,r.w*.263) : 0;
     if (s.kind==Stairs && !app.wall.first) {
-        tile({r.x,y-6,r.w-57-amountWidth,41},FurnishRoom,0,"Stairs in 3D",false,StairIcon);
+        tile({r.x,y-6,r.w-147,41},FurnishRoom,0,"Flight & 3D",false,StairIcon);
+        tile({right(r)-141,y-6,92,41},Rotate,0,"Turn 90°",false,RotateIcon);
     } else label(spaceName(s),r.x,y+16,16,ink,true,0,r.w-55-amountWidth-basisWidth);
     button({right(r)-40,y-5,40,40},TouchBack,0,CloseIcon,nullptr);
     if (inside) sizeBasisButton({right(r)-48-amountWidth-basisWidth,y-3,basisWidth,38});
@@ -303,7 +301,7 @@ static void roomTools(Rect r) {
         fill(amountField,mint,3);
         target(amountField,EditField,Size);
         label(text,midX(amountField),midY(amountField),13,pine,true,.5,amountWidth-5);
-    } else label(text,right(r)-49,y+16,13,pine,true,1,98);
+    } else if (s.kind!=Stairs) label(text,right(r)-49,y+16,13,pine,true,1,98);
     y+=39;
     if (app.wall.first) {
         int second=findSpace(plan,app.wall.second);
@@ -459,6 +457,7 @@ static void inspectTools(Rect r) {
     if (issue.problem==NoEntrance && app.plan.entrance.mode!=AutomaticEntrance) repair="Restore auto entrance";
     if (issue.problem==NoStairs) repair="Add aligned stairs";
     if (issue.problem==BlockedDoor) repair="Clear path";
+    if (issue.problem==SmallSpace && app.plan.spaces[issue.index].decor.layout==Individual) repair="Refit furniture";
     if (issue.problem==MisplacedLanding) repair="Preview aligned stairs";
     if (issue.problem==ShortTread) repair="Preview deeper steps";
     if (issue.problem==ShortSetback) repair="Review spacing";
@@ -479,12 +478,7 @@ static void plansTools(Rect r) {
     toolName(r,"Current plan");
     tile({r.x,r.y+40,r.w,43},EditField,ProjectName,app.plan.name,false,PencilIcon);
     double y=r.y+92;
-#ifdef __EMSCRIPTEN__
-    const int columns=3;
-    tile(cell({r.x,y,r.w,40},2,columns),OpenPlan,0,"Open file",false,FileIcon);
-#else
     const int columns=2;
-#endif
     tile(cell({r.x,y,r.w,40},0,columns),SaveCopy,0,app.kept ? "Copy saved" : "Save copy",app.kept,SaveIcon);
     tile(cell({r.x,y,r.w,40},1,columns),BlankPlan,0,"New plan",false,AddIcon);
     y+=48;
@@ -499,7 +493,7 @@ static void plansTools(Rect r) {
 #ifdef __EMSCRIPTEN__
         label("Saved in this browser. Use Save file for a backup.",r.x,y+9,12.5,muted,false,0,r.w);
 #else
-        label("To import, share a .house file with House Planner.",r.x,y+9,12.5,muted,false,0,r.w);
+        label("Import a .house file from Downloads or Drive.",r.x,y+9,12.5,muted,false,0,r.w);
 #endif
         label("PDF, images and plan files go to Downloads.",r.x,y+30,12.5,muted,false,0,r.w);
     }
@@ -525,7 +519,8 @@ static void planList(Rect r) {
             continue;
         }
         double size=fmin(63,row.h-6);
-        miniature(plan,{row.x+4,midY(row)-size*.5,size,size});
+        Rect picture={row.x+4,midY(row)-size*.5,size,size};
+        if (!showingExamples || size<37 || !drawExampleHome(i,picture)) miniature(plan,picture);
         double x=row.x+size+11;
         double width=right(row)-x-94;
         char detail[120],area[30];
@@ -533,7 +528,7 @@ static void planList(Rect r) {
         if (plan.spaces.count) snprintf(detail,sizeof(detail),"%s %s   /   %d %s",area,
                                       plan.metric ? "m²" : "ft²",plan.floors,plan.floors==1 ? "floor" : "floors");
         else snprintf(detail,sizeof(detail),"%s %s   /   Empty plot",area,plan.metric ? "m²" : "ft²");
-        bool date=h>=64 && !showingExamples;
+        bool date=h>=64;
         label(plan.name,x,midY(row)-(date ? 17 : h>46 ? 9 : 0),14,ink,true,0,width);
         if (h>46) label(detail,x,midY(row)+(date ? 1 : 10),12.5,muted,false,0,width);
         if (date) label(file.date,x,midY(row)+18,12,muted,false,0,width);
@@ -869,7 +864,7 @@ static void drawPhoneWorkspace(double width,double height) {
     if (page==FilesPage) {
         fill({side,49,width-side,45},paper);
         label(showingExamples ? "Open an example" : "Saved copies",side+12,71,15,ink,true);
-        label(showingExamples ? "Tap a name to open" : "Tap a copy to open it",width-13,71,12.5,muted,false,1,width-side-157);
+        tile({width-158,51,151,41},OpenPlan,0,"Import .house",false,FileIcon,true);
     } else if (page==ConfirmPage || page==InspectPage) {
         fill({side,49,width-side,45},paper);
         label(app.plan.name,side+14,71,15,ink,true,0,width-side-102);

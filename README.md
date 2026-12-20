@@ -1,6 +1,6 @@
 # House Planner
 
-House Planner 1.4 lets you start with the land area alone. The Android app, the offline web page and the desktop app use the same C++ geometry, room editor, 3D renderer and editable plan files.
+House Planner 1.5 lets you start with the land area alone. The Android app, the offline web page and the desktop app use the same C++ geometry, room editor, 3D renderer and editable plan files.
 
 ## Start here
 
@@ -26,6 +26,12 @@ Select **3D → Exterior → Street view** on desktop. Use **Walk in** to start 
 [The empty site](examples/plot_35.house) and [the furnished concept](examples/plot_35_home.house) use the area of 99.632 m² in layout AMRDA/LF/2026/APL/00799, Gut 110/P, dated 11 June 2026. Width is 9 m. The app divides area by width to preserve the area and displays depth as 11.07 m. The road to the south widens from 6 m to 9 m. The curve is approximate.
 
 The black dashed line appears to leave 2.25 m at the front, 1.50 m at the back and right and 0 m next to Plot 34 on the left. This gives about 54.90 m² inside the outline. The left wall has no openings. The drawing does not confirm what the dashed line means or give permission to build to that boundary. Confirm the sanctioned setbacks and rules for this plot with the local authority. The app checks the limits you enter. It does not grant approval.
+
+## Move a stair to the top right
+
+Select the stair and choose **Back right**. Choose **Front** and **Left first** to climb on the left, turn at the back and return on the right. Choose **Left** to enter from the left edge. On phones use **Flight & 3D** to change the entry and flight. The dot marks the start. The arrow points to the upper landing. Review each affected floor before you accept a change. The planner can resize rooms and move doors. Check the stair dimensions and walk each floor.
+
+**Details → Build** sets outside and partition thickness, column size and spacing. Column positions are estimates. Check omitted supports with an engineer. **Roads & sun → Yard** adds a garden, paving, tank, boundary wall, gate or shade in a setback. Confirm permission locally. **Examples** also includes Lime Court and Sky Studio.
 
 ## Explore the furnished example
 
@@ -79,7 +85,7 @@ On desktop or web, use **W A S D** or the arrow keys, drag to look, **V** to swi
 
 ## Work to scale
 
-Select a room and switch between **Plan size** and **Inside** measurements. Plan widths run to wall centres. Inside widths stop at the modelled skirting or terrace edge. Select a dimension for exact input. You can enter `11' 2 1/2"`, `3350 mm`, `335 cm` or `3.35 m`. A number without a unit uses the current length unit. **Measure** shows clear distances, room dimensions and openings. Use the ruler to measure between two points.
+Select a room and switch between **Plan size** and **Inside** measurements. Plan widths run to outside faces and shared wall centres. Inside widths stop at the modelled skirting or terrace edge. Select a dimension for exact input. You can enter `11' 2 1/2"`, `3350 mm`, `335 cm` or `3.35 m`. A number without a unit uses the current length unit. **Measure** shows clear distances, room dimensions and openings. Use the ruler to measure between two points.
 
 The model uses 304.8 mm per foot, 10 ft between floors, a 0.17 ft allowance at each interior edge and eyes 4½ inches below the top of the figure. Printed lengths round to 1 mm or ⅛ inch. Areas use the unrounded dimensions. Print the PDF on A3 at 100% and check the scale bar. Each room number matches the table of plan and inside dimensions.
 
@@ -92,9 +98,9 @@ Rooms are rectangular. Automatic layouts use a rectangular portion of irregular 
 The app saves changes locally. Use **My plans** on desktop or **Files** on Android to name a design and keep copies. Use a copy to try a different idea.
 
 - **Desktop** — Use **Export** for an editable `.house` file, a PDF, a floor image or a 3D image. Drop a `.house` file on the window or choose **My plans → Open a plan file**. On macOS the local folder is `~/Library/Application Support/House Planner/`.
-- **Android** — Use **Files → Save file** to export a `.house` file. **Image** saves the plan or 3D view. **PDF** includes all floors. Use the system file manager to open a `.house` file with House Planner or share it to the app. The imported copy appears in **Files**. Select it to open it. The app keeps the current design until you make that choice.
+- **Android** — Tap **Files → Import .house** to choose a plan. Use **Files → Save file** to export a `.house` file. **Image** saves the plan or 3D view. **PDF** includes all floors. Use the system file manager to open a `.house` file with House Planner or share it to the app. The imported copy appears in **Files**. Select it to open it. The app keeps the current design until you make that choice.
 - **Web** — Drop a `.house` file onto the drawing or use **My plans → Open a plan file**. On narrow screens, use **Files → Open file**. Download a copy with **Export → Editable plan** or **Files → Save file**. Browser saves stay on this device. Moving the HTML file or clearing browser data can separate you from those saves. Private windows discard local data when they close.
-- **Storage** — Exports go to Downloads on desktop and Android 10 or later. Android 8 and 9 use the app's external files folder. Keep a separate copy before removing the app. This release writes format 25 and reads versions 1 through 25. Earlier files retain their walls. Use a current build on both devices.
+- **Storage** — Exports go to Downloads on desktop and Android 10 or later. Android 8 and 9 use the app's external files folder. Keep a separate copy before removing the app. This release writes format 27 and reads versions 1 through 27. Earlier files retain their walls. Use a current build on both devices.
 
 ## Build on Linux
 
