@@ -540,6 +540,7 @@ struct RoomWall {
 };
 
 int sharedWallSide(Rect room,Rect other,Span &span);
+double sharedLength(Rect a,Rect b);
 void roomWalls(const Plan &plan,const Space &room,const Opening *entry,RoomWall *walls,bool insideDoors);
 void roomWindows(const Plan &plan,const Space &room,RoomWall *walls);
 bool adjoiningWall(const Plot &plot,const Space &room,int side);

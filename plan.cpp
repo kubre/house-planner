@@ -338,6 +338,9 @@ const char *furnitureWarning(const Plan &plan,const Space &room) {
     if (room.decor.layout==Unfurnished) return nullptr;
     if (room.decor.layout==Individual) return furnitureFits(plan,room) ? nullptr : "Check furniture spacing";
     if (room.decor.count && !furnitureFits(plan,room)) return "Check fitting positions";
+    if (plan.mode==FitToLand && (room.kind==Kitchen || room.kind==Bath || room.kind==Bedroom ||
+        room.kind==Dining || room.kind==Hall || room.kind==Office) && !roomFittings(plan,room).count)
+        return "Too little space inside the walls";
     if (room.decor.layout!=Automatic)
         return configurationFits(room.decor.layout,room.bounds) ? nullptr : "Layout no longer fits";
     return furnitureWarning(room.kind,room.bounds);
@@ -750,7 +753,7 @@ void emptyPlan(Plan &plan) {
     snprintf(plan.name,sizeof(plan.name),"My home");
 }
 
-static double sharedLength(Rect a, Rect b) {
+double sharedLength(Rect a, Rect b) {
     if (touches(a.x,right(b)) || touches(right(a),b.x)) return fmax(0,fmin(bottom(a),bottom(b))-fmax(a.y,b.y));
     if (touches(a.y,bottom(b)) || touches(bottom(a),b.y)) return fmax(0,fmin(right(a),right(b))-fmax(a.x,b.x));
     return 0;
