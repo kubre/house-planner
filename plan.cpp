@@ -178,8 +178,135 @@ static bool inside(const Plot &p, Rect rect) {
     return rect.w >= 1-epsilon && rect.h >= 1-epsilon;
 }
 
-bool fits(const Plan &plan, int floor, Rect rect, int except) {
-    if (!inside(plan.plot, rect)) return false;
+double areaInsideSetbacks(const Plot &plot,const Space &space) {
+    Rect r=space.bounds;
+    if (space.kind!=Balcony || plot.shape!=Rectangle) return area(r);
+    Rect inner=envelope(plot);
+    return fmax(0,fmin(right(r),right(inner))-fmax(r.x,inner.x))*
+           fmax(0,fmin(bottom(r),bottom(inner))-fmax(r.y,inner.y));
+}
+
+static double balconyClearance(const Plan &plan,int floor,int side) {
+    double clearance=plan.floors*storeyHeight<mm(24000) ? mm(2000) : mm(floor==1 ? 6000 : 4500);
+    const Plot &p=plan.plot;
+    const Boundary &boundary=p.surroundings[side];
+    if (!boundary.estimatedMinimum) return fmax(clearance,requiredSetback(p,side));
+    if (p.sides[side]==Road) clearance=fmax(clearance,boundary.roadMinimum-boundary.roadWidth*.5);
+    if (nearbyHouse(p,side)) clearance=fmax(clearance,boundary.houseMinimum-neighbourDistance(p,side));
+    return clearance;
+}
+
+static double boundaryDistance(const Plot &p,Rect r,int side) {
+    return side==BackSide ? r.y : side==RightSide ? p.width-right(r) :
+           side==FrontSide ? depth(p)-bottom(r) : r.x;
+}
+
+static int projectionSide(const Plan &plan,int floor,Rect r) {
+    const Plot &p=plan.plot;
+    if (floor<1 || p.shape!=Rectangle || !(r.w>=1-epsilon && r.h>=1-epsilon) || firstShortSetback(p)>=0) return -1;
+    int projection=-1;
+    for (int side=0;side<4;++side) {
+        double gap=boundaryDistance(p,r,side);
+        if (!(gap+epsilon>=balconyClearance(plan,floor,side))) return -1;
+        if (gap+epsilon>=setback(p,side)) continue;
+        double size=side%2 ? r.w : r.h;
+        if (projection>=0 || closedBoundary(p,side) || size<mm(1000)-epsilon ||
+            size>mm(2000)+epsilon || gap+size+epsilon<setback(p,side)) return -1;
+        projection=side;
+    }
+    return projection;
+}
+
+bool validProjections(const Plan &plan) {
+    for (int i=0;i<plan.spaces.count;++i) {
+        const Space &s=plan.spaces[i];
+        if (inside(plan.plot,s.bounds)) continue;
+        if (s.kind!=Balcony) return false;
+        int side=projectionSide(plan,s.floor,s.bounds);
+        if (side<0) return false;
+        bool attached=false;
+        for (int j=0;j<plan.spaces.count;++j) {
+            const Space &room=plan.spaces[j];
+            Span span;
+            if (room.floor==s.floor && enclosed(room) && room.kind!=Stairs &&
+                sharedWallSide(room.bounds,s.bounds,span)==side && sharedLength(room.bounds,s.bounds)>=2-epsilon) {
+                attached=true;
+                break;
+            }
+        }
+        if (!attached) return false;
+    }
+    return true;
+}
+
+BalconyPlacement balconyPlacement(const Plan &plan,const Space &room,int side,int depthMM) {
+    BalconyPlacement result={};
+    const Plot &p=plan.plot;
+    Rect r=room.bounds;
+    if (p.shape!=Rectangle || room.floor<1 || !enclosed(room) || room.kind==Stairs ||
+        side<0 || side>3 || depthMM<1000 || depthMM>2000) {
+        result.error="Needs a room on a rectangular upper floor";
+        return result;
+    }
+    double clear=balconyClearance(plan,room.floor,side);
+    result.clearance=clear;
+    double gap=boundaryDistance(p,r,side);
+    double size=mm(depthMM);
+    result.projection=fmax(0,setback(p,side)-fmax(clear,gap-size));
+    if (closedBoundary(p,side)) result.error="Closed boundary";
+    else if (firstShortSetback(p)>=0) result.error="Check the plot setbacks first";
+    else if (gap<clear-epsilon) result.error="Room is too close to this boundary";
+    if (result.error) return result;
+    double recess=fmax(0,size+clear-gap);
+    result.recess=recess;
+    double length=side%2 ? r.h : r.w;
+    double run=side%2 ? r.w : r.h;
+    int first=(side+3)%4,last=(side+1)%4;
+    double start=fmax(0,balconyClearance(plan,room.floor,first)-boundaryDistance(p,r,first));
+    double end=length-fmax(0,balconyClearance(plan,room.floor,last)-boundaryDistance(p,r,last));
+    double width=fmin(mm(3000),end-start);
+    if (width<mm(1000)-epsilon) result.error="Too close to the side boundaries";
+    else if (run-recess<mm(1000)) result.error="Too little room left inside";
+    if (result.error) return result;
+    result.room=turnBounds(r,{0,recess,length,run-recess},side);
+    result.balcony=turnBounds(r,{(start+end-width)*.5,recess-size,width,size},side);
+    int opposite=(side+2)%4;
+    if (boundaryDistance(p,result.balcony,opposite)+epsilon<balconyClearance(plan,room.floor,opposite)) {
+        result.error="Too close to the opposite boundary";
+        return result;
+    }
+    if (!fits(plan,room.floor,result.balcony,room.id,Balcony)) {
+        result.error="Another room blocks this side";
+        return result;
+    }
+    Space shorter=room;
+    shorter.bounds=result.room;
+    if (recess>epsilon) {
+        for (int i=0;i<plan.links.count;++i) {
+            const Link &link=plan.links[i];
+            if (link.a!=room.id && link.b!=room.id) continue;
+            int other=findSpace(plan,link.a==room.id ? link.b : link.a);
+            if (other<0 || plan.spaces[other].floor!=room.floor) continue;
+            const Space &adjacent=plan.spaces[other];
+            if (opening(plan,room,adjacent,link.door).width && !opening(plan,shorter,adjacent,link.door).width) {
+                result.error=adjacent.kind==Balcony ? "Would block the existing balcony door" : "Would block an existing doorway";
+                return result;
+            }
+        }
+        if (furnitureWarning(plan,shorter)) {
+            result.error="Furniture needs more room";
+            return result;
+        }
+    }
+    Space balcony={plan.nextId,room.floor,Balcony,result.balcony,0,{}};
+    Opening door=opening(plan,shorter,balcony);
+    if (!door.width) result.error="Too little space for a door";
+    else if (!clearOpening(plan,shorter,door)) result.error="Furniture blocks the balcony door";
+    return result;
+}
+
+bool fits(const Plan &plan, int floor, Rect rect, int except, Kind kind) {
+    if (!inside(plan.plot, rect) && (kind!=Balcony || projectionSide(plan,floor,rect)<0)) return false;
     for (int i = 0; i < plan.spaces.count; ++i) {
         const Space &s = plan.spaces[i];
         if (s.id != except && s.floor == floor && overlaps(rect, s.bounds)) return false;
@@ -191,6 +318,13 @@ bool changePlot(Plan &plan, const Plot &p) {
     if (!(p.area >= 25 && p.area <= 10000000 && p.width >= 3 && p.width <= 10000 &&
           p.cutWidth >= .05 && p.cutWidth <= .8 && p.cutDepth >= .05 && p.cutDepth <= .8 &&
           depth(p) >= 3 && depth(p) <= 10000 && p.front >= 0 && p.back >= 0 && p.left >= 0 && p.right >= 0)) return false;
+    if (plan.spaces.count && samePlotGeometry(plan.plot,p)) {
+        Plot previous=plan.plot;
+        plan.plot=p;
+        if (validProjections(plan)) return true;
+        plan.plot=previous;
+        return false;
+    }
     Rect next = layout(p);
     if (next.w < 1 || next.h < 1) return false;
     if (p.corner<0 || p.corner>3) return false;
@@ -199,16 +333,39 @@ bool changePlot(Plan &plan, const Plot &p) {
     if (plan.plot.shape==p.shape) {
         Rect from=envelope(plan.plot),to=envelope(p);
         double sx=to.w/from.w,sy=to.h/from.h;
-        bool valid=true;
+        bool valid=true,projected=false;
         for (int i=0;i<plan.spaces.count;++i) {
-            Rect r=plan.spaces[i].bounds;
-            revised[i]={to.x+(r.x-from.x)*sx,to.y+(r.y-from.y)*sy,r.w*sx,r.h*sy};
-            if (!inside(p,revised[i])) {valid=false;break;}
+            const Space &space=plan.spaces[i];
+            Rect r=space.bounds;
+            Rect &target=revised[i];
+            target={to.x+(r.x-from.x)*sx,to.y+(r.y-from.y)*sy,r.w*sx,r.h*sy};
+            if (space.kind==Balcony && !inside(plan.plot,r)) {
+                int side=projectionSide(plan,space.floor,r);
+                if (side<0) return false;
+                projected=true;
+                if (side==LeftSide) target.x=right(target)-r.w;
+                if (side==BackSide) target.y=bottom(target)-r.h;
+                if (side%2) target.w=r.w;
+                else target.h=r.h;
+            } else if (!inside(p,target)) {valid=false;break;}
         }
-        if (valid) {
+        if (valid && !projected) {
             plan.plot=p;
             for (int i=0;i<plan.spaces.count;++i) plan.spaces[i].bounds=revised[i];
             return true;
+        }
+        if (valid) {
+            Plot previous=plan.plot;
+            plan.plot=p;
+            for (int i=0;i<plan.spaces.count;++i) {
+                Rect old=plan.spaces[i].bounds;
+                plan.spaces[i].bounds=revised[i];
+                revised[i]=old;
+            }
+            if (validProjections(plan)) return true;
+            plan.plot=previous;
+            for (int i=0;i<plan.spaces.count;++i) plan.spaces[i].bounds=revised[i];
+            return false;
         }
     }
     Rect old = layout(plan.plot);
@@ -236,7 +393,7 @@ int findSpace(const Plan &plan, int id) {
 }
 
 int addSpace(Plan &plan, int floor, Kind kind, Rect bounds) {
-    if (plan.spaces.count == spaceLimit || floor < 0 || floor >= plan.floors || !fits(plan,floor,bounds)) return 0;
+    if (plan.spaces.count == spaceLimit || floor < 0 || floor >= plan.floors || !fits(plan,floor,bounds,0,kind)) return 0;
     Space &s = plan.spaces.append();
     s = {plan.nextId++, floor, kind, bounds, 0, {}};
     s.wallFree=kind==Custom;
@@ -471,7 +628,11 @@ static void shiftWall(const Plan &before, Rect *bounds, int index, bool vertical
 }
 
 bool editBounds(Plan &plan, const Plan &before, int index, Rect desired, bool shareWalls) {
-    if (index<0 || index>=before.spaces.count || !inside(before.plot,desired)) return false;
+    if (index<0 || index>=before.spaces.count) return false;
+    auto allowed=[&](const Space &space,Rect rect) {
+        return inside(before.plot,rect) || (space.kind==Balcony && projectionSide(before,space.floor,rect)>=0);
+    };
+    if (!allowed(before.spaces[index],desired)) return false;
     Records<Rect> next(before.spaces.count);
     for (int i=0;i<before.spaces.count;++i) next[i]=before.spaces[i].bounds;
     Rect original=before.spaces[index].bounds;
@@ -485,7 +646,7 @@ bool editBounds(Plan &plan, const Plan &before, int index, Rect desired, bool sh
     for (int i=0;i<before.spaces.count;++i) {
         const Space &s=before.spaces[i];
         if (sameBounds(next[i],s.bounds)) continue;
-        if (!inside(before.plot,next[i])) return false;
+        if (!allowed(s,next[i])) return false;
         for (int j=0;j<before.spaces.count;++j) {
             if (i!=j && s.floor==before.spaces[j].floor && overlaps(next[i],next[j])) return false;
         }
@@ -785,6 +946,18 @@ static bool keepsAccess(const Plan &plan, const Plan &before, int index) {
             if (s.kind==Parking && !s.floor && !hasDriveway(plan,s) && hasDriveway(before,before.spaces[i])) return false;
         }
     }
+    return true;
+}
+
+bool placeBalcony(Plan &plan,int index,const BalconyPlacement &placement) {
+    if (placement.error || index<0 || index>=plan.spaces.count) return false;
+    Plan next=plan;
+    int id=next.spaces[index].id,floor=next.spaces[index].floor;
+    if (!editBounds(next,plan,index,placement.room,false) || !keepsAccess(next,plan,index)) return false;
+    int balcony=addSpace(next,floor,Balcony,placement.balcony);
+    if (!balcony || !toggleLink(next,id,balcony) || !validProjections(next) ||
+        !opening(next,next.spaces[index],next.spaces[next.spaces.count-1]).width) return false;
+    plan=next;
     return true;
 }
 

@@ -1,6 +1,6 @@
 # House Planner
 
-House Planner 1.7 lets you start with the land area alone. The Android app, the offline web page and the desktop app use the same C++ geometry, room editor, 3D renderer and editable plan files.
+House Planner 1.8 lets you start with the land area alone. The Android app, the offline web page and the desktop app use the same C++ geometry, room editor, 3D renderer and editable plan files.
 
 ## Start here
 
@@ -26,6 +26,14 @@ Select **3D → Exterior → Street view** on desktop. Use **Walk in** to start 
 [The empty site](examples/plot_35.house) and [the furnished concept](examples/plot_35_home.house) use the area of 99.632 m² in layout AMRDA/LF/2026/APL/00799, Gut 110/P, dated 11 June 2026. Width is 9 m. The app divides area by width to preserve the area and displays depth as 11.07 m. The road to the south widens from 6 m to 9 m. The curve is approximate.
 
 The black dashed line appears to leave 2.25 m at the front, 1.50 m at the back and right and 0 m next to Plot 34 on the left. This gives about 54.90 m² inside the outline. The left wall has no openings. The drawing does not confirm what the dashed line means or give permission to build to that boundary. Confirm the sanctioned setbacks and rules for this plot with the local authority. The app checks the limits you enter. It does not grant approval.
+
+## Check an upper-floor balcony
+
+Select an enclosed room above ground level on a rectangular plot. Choose **Balcony**, select the side and depth, then check the outline. The app shows the distance past the setback line and the amount it would take from the room. If you accept a recess, the whole room gets shorter. Undo restores the room and door in one step. Use version 1.8 or later to open plans with projecting balconies.
+
+The preview uses the non-congested case in [Maharashtra UDCPR, 30 January 2025, §9.14](https://dtp.maharashtra.gov.in/en/acts-rules/). Balcony depth is 1 to 2 m. Below 24 m building height, the preview keeps 2 m clear to each boundary. From 24 m it uses 6 m on the first floor and 4.5 m above. The app estimates height at 3.048 m per floor. It respects larger minimum distances you enter. Check the site classification, actual height, local rules and structural support with a professional. The check covers this balcony tool only. It does not certify existing balconies or allow enclosed rooms past the line.
+
+For Plot 35, a 2.25 m front setback would give 0.25 m of projection under these assumptions. A 1 m deep balcony on that line takes 0.75 m from the room. The furnished example already has a balcony door that would be blocked by shortening the hall.
 
 ## Move a stair to the top right
 

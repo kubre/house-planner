@@ -1241,31 +1241,39 @@ static WallFittings walls(const Plan &plan, const Space &s, double z, const Open
                 (float)(window.width*.5),(float)((window.sill+window.head)*.5),
                 (float)((window.head-window.sill)*.5),light,side};
         }
-        Rect faceOrigin=turnBounds(r,{0,sideWall.depth-.145,0,0},side);
-        modelOrigin(faceOrigin,side,z);
+        auto face=[&](double depth) {
+            modelOrigin(turnBounds(r,{0,depth-.145,0,0},side),side,z);
+        };
         double x=0;
         for (int i=0;i<=sideWall.doors.count;++i) {
             bool hasDoor=i<sideWall.doors.count;
             double end=hasDoor ? sideWall.doors[i].start : length;
-            bool hasWindow=window.width && window.start>=x && window.start+window.width<=end;
-            WallView view=scene.perspective || scene.casting ? FullWall : interior ? CutPartition : CutOutsideWall;
-            interiorWall(x,end-x,height,hasWindow ? &window : nullptr,s,view,finish,sideWall.depth);
-            if (s.kind==Bath && (scene.perspective || distant) && end-x>.06) {
-                double top=side==mounts.wetSide ? 7.6 : 4.22;
-                if (!scene.perspective) top=fmin(top,height);
-                if (hasWindow && top>window.sill-.09) {
-                    double b=window.start+window.width;
-                    wallTiles(x,.147,.39,window.start-x,top-.39,s.decor);
-                    wallTiles(window.start,.147,.39,window.width,window.sill-.48,s.decor);
-                    wallTiles(b,.147,.39,end-b,top-.39,s.decor);
-                } else wallTiles(x,.147,.39,end-x,top-.39,s.decor);
-            }
+            wallSections(sideWall,x,end,[&](double x,double end,double depth) {
+                face(depth);
+                bool hasWindow=window.width && window.start>=x && window.start+window.width<=end;
+                WallView view=scene.perspective || scene.casting ? FullWall : interior ? CutPartition : CutOutsideWall;
+                interiorWall(x,end-x,height,hasWindow ? &window : nullptr,s,view,finish,depth);
+                if (s.kind==Bath && (scene.perspective || distant) && end-x>.06) {
+                    double top=side==mounts.wetSide ? 7.6 : 4.22;
+                    if (!scene.perspective) top=fmin(top,height);
+                    if (hasWindow && top>window.sill-.09) {
+                        double b=window.start+window.width;
+                        wallTiles(x,.147,.39,window.start-x,top-.39,s.decor);
+                        wallTiles(window.start,.147,.39,window.width,window.sill-.48,s.decor);
+                        wallTiles(b,.147,.39,end-b,top-.39,s.decor);
+                    } else wallTiles(x,.147,.39,end-x,top-.39,s.decor);
+                }
+            });
             if (hasDoor) {
                 const DoorSpan &gap=sideWall.doors[i];
                 x=fmax(x,gap.end);
                 bool full=scene.perspective || scene.casting;
                 double top=full ? 9.45 : height;
-                doorFrame(end,x-end,wallColor(s,finish),gap.type,top,sideWall.depth);
+                double depth=sideWall.depth;
+                if (gap.other && sideWall.partitionDepth && enclosed(plan.spaces[findSpace(plan,gap.other)]))
+                    depth=sideWall.partitionDepth;
+                face(depth);
+                doorFrame(end,x-end,wallColor(s,finish),gap.type,top,depth);
                 if (!gap.other) {
                     bool open=app.walk.active;
                     if (!open) entranceLeaf(end,x-end,top,plan.entrance.style,true,full);
@@ -1277,8 +1285,10 @@ static WallFittings walls(const Plan &plan, const Space &s, double z, const Open
                 }
             }
         }
-        if (s.decor.art[side]!=BareWall && (scene.perspective || height>6.9))
+        if (s.decor.art[side]!=BareWall && (scene.perspective || height>6.9)) {
+            face(sideWall.depth);
             wallPicture(artSpace(plan,s,side,sideWall),s.decor.art[side]);
+        }
     }
     if (s.kind==Kitchen) {
         const WindowOpening &window=sides[roomTurn(s)].window;

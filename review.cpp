@@ -63,16 +63,18 @@ static void reviewPanel(Rect r, const Concern *issue) {
     double x=r.x+15,y=r.y+25,w=r.w-30;
     bool compact=r.h<595;
     label("Plan check",x,y,18,ink,true);
-    double used=0;
+    double used=0,inside=0;
     for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
-        if (s.floor==app.level) used+=area(s.bounds);
+        if (s.floor!=app.level) continue;
+        used+=area(s.bounds);
+        inside+=areaInsideSetbacks(plan.plot,s);
     }
     y+=compact ? 39 : 52;
     statistic(x,y,w,"Total land",plan.plot.area);
     statistic(x,y+30,w,"Set aside",plan.plot.area-buildableArea(plan.plot));
     statistic(x,y+60,w,"On this floor",used);
-    statistic(x,y+90,w,"Free on this floor",fmax(0,buildableArea(plan.plot)-used));
+    statistic(x,y+90,w,"Free on this floor",fmax(0,buildableArea(plan.plot)-inside));
     y+=compact ? 116 : 127;
     line(x,y,x+w,y,edge);
     char text[164];

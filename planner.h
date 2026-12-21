@@ -14,7 +14,7 @@ enum Action {
     BrowsePlans, SelectPlan, BlankPlan, VersionPage, ExportFile,
     HouseIdeas, GroundChoice, BedroomChoice, ToggleExtra, FlipHome, PreviewFloor, UseHome,
     AddHere, ToggleDoor, JoinRooms, SplitRoom, ChangeDivision, CloseSelection, Dismiss, FitToPlot,
-    FloorActions, NorthDial, RoomActions, PlacePerson, EditPartition, FollowLink, AddStairs, StartHome, ChooseLayout,
+    BalconyPanel, BalconySide, BalconyDepth, AddBalcony, FloorActions, NorthDial, RoomActions, PlacePerson, EditPartition, FollowLink, AddStairs, StartHome, ChooseLayout,
     CheckPlan, ReviewConcern, ApplyRepair, ReviewFloor, EditRoom,
     ComparePlan, CompareFloor, ShowExterior, ShowStreet, ChooseFinish, ChooseRoof, ChooseCladding, ChooseRoofCover,
     SelectEdge, AdjustEdge, LeaveSpace, SetEdgeGap, ChooseRoomType, EditTrialLand,
@@ -178,6 +178,8 @@ struct Editor {
     Step step;
     bool hand, grid, furniture, model, sharedWalls, below, dimensions, matchGaps, showSizes;
     bool floorActions, roomActions, northOpen;
+    int balconyRoom, balconySide, balconyDepth;
+    BalconyPlacement balconyPreview;
     Point northCenter;
     double northAngle;
     bool anchored, drawing, replacing, dividing, across, insideSizes;
@@ -305,6 +307,7 @@ void setDecor(Space &room,const Decor &decor);
 void checkClearance();
 Point modelDistance(Point change);
 void floorNavigation(Rect r,Action action,int level,int floors);
+void balconyControls(Rect r);
 void drawFloorPicker(double width,double height);
 bool handleFloorPicker(Action action,int value);
 const char *furnishingTitle(Kind kind);

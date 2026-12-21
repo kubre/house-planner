@@ -457,7 +457,17 @@ Point cutPoint(const Plot &p, bool inner);
 Point widthHandle(const Plot &p);
 Point depthHandle(const Plot &p);
 bool changePlot(Plan &plan, const Plot &p);
-bool fits(const Plan &plan, int floor, Rect rect, int except = 0);
+struct BalconyPlacement {
+    Rect room, balcony;
+    double clearance, projection, recess;
+    const char *error;
+};
+
+BalconyPlacement balconyPlacement(const Plan &plan,const Space &room,int side,int depthMM);
+bool placeBalcony(Plan &plan,int index,const BalconyPlacement &placement);
+bool validProjections(const Plan &plan);
+double areaInsideSetbacks(const Plot &plot,const Space &space);
+bool fits(const Plan &plan, int floor, Rect rect, int except = 0, Kind kind=kindCount);
 bool overlaps(Rect a, Rect b);
 int findSpace(const Plan &plan, int id);
 int addSpace(Plan &plan, int floor, Kind kind, Rect bounds);
@@ -537,11 +547,33 @@ struct RoomWall {
     Records<DoorSpan,3> doors;
     Records<Span,3> exposed;
     WindowOpening window={};
-    double shower=0,depth=0;
+    double shower=0,depth=0,partitionDepth=0;
     bool wetRoom=false;
     int adjacentRoom=-1;
     bool adjoining=false;
 };
+
+template<typename Draw>
+inline void wallSections(const RoomWall &wall,double start,double end,Draw draw) {
+    if (!wall.partitionDepth || !wall.exposed.count) {
+        if (end>start) draw(start,end,wall.depth);
+        return;
+    }
+    while (start<end) {
+        double next=end,depth=wall.partitionDepth;
+        for (int i=0;i<wall.exposed.count;++i) {
+            Span span=wall.exposed[i];
+            if (span.start>start) next=fmin(next,span.start);
+            else if (span.end>start) {
+                next=fmin(next,span.end);
+                depth=wall.depth;
+                break;
+            }
+        }
+        draw(start,next,depth);
+        start=next;
+    }
+}
 
 int sharedWallSide(Rect room,Rect other,Span &span);
 double sharedLength(Rect a,Rect b);
@@ -577,6 +609,7 @@ bool improveStairs(Plan &plan,const Plan &before,int index,Problem problem);
 double clearDoorWidth(Opening door);
 void inspectPlan(const Plan &plan, PlanReview &review);
 void inspectAccess(const Plan &plan, PlanReview &review);
+bool clearOpening(const Plan &plan,const Space &room,Opening door);
 int blockingPiece(const Plan &plan,const Space &room,Opening &door,double *clearance=nullptr);
 bool clearDoorway(Plan &plan,int index,bool checkWidth=false);
 bool matchingStairs(const Space &a, const Space &b);

@@ -283,6 +283,10 @@ static void roomTools(Rect r) {
             return;
         }
     }
+    if (!trial && app.balconyRoom==s.id && !app.wall.first) {
+        balconyControls(r);
+        return;
+    }
     bool inside=(enclosed(s) || deck(s.kind)) && s.kind!=Stairs && !app.wall.first;
     double amountWidth=fmin(91,r.w*.286);
     double basisWidth=inside ? fmin(83,r.w*.263) : 0;
@@ -342,9 +346,16 @@ static void roomTools(Rect r) {
     tile(cell({r.x,y,r.w,40},1,3),EditField,SpaceDepth,d,false,PencilIcon);
     tile(cell({r.x,y,r.w,40},2,3),EditField,Name,"Name",false,PencilIcon);
     y+=47;
-    tile(cell({r.x,y,r.w,41},0,3),ChangeSize,-1,"Smaller",false,MinusIcon);
-    tile(cell({r.x,y,r.w,41},1,3),ChangeSize,1,"Bigger",false,AddIcon);
-    tile(cell({r.x,y,r.w,41},2,3),Rotate,0,"Turn",false,RotateIcon);
+    if (!trial && s.floor && enclosed(s) && plan.plot.shape==Rectangle) {
+        tile(cell({r.x,y,r.w,41},0,4),ChangeSize,-1,nullptr,false,MinusIcon);
+        tile(cell({r.x,y,r.w,41},1,4),ChangeSize,1,nullptr,false,AddIcon);
+        tile(cell({r.x,y,r.w,41},2,4),BalconyPanel,1,"Balcony");
+        tile(cell({r.x,y,r.w,41},3,4),Rotate,0,"Turn");
+    } else {
+        tile(cell({r.x,y,r.w,41},0,3),ChangeSize,-1,"Smaller",false,MinusIcon);
+        tile(cell({r.x,y,r.w,41},1,3),ChangeSize,1,"Bigger",false,AddIcon);
+        tile(cell({r.x,y,r.w,41},2,3),Rotate,0,"Turn",false,RotateIcon);
+    }
     y+=48;
     bool walls=enclosed(s.kind);
     int columns=walls ? 4 : 3;
@@ -1020,6 +1031,7 @@ bool touchBack() {
     if (app.ruler.active) {execute(CloseMeasure);return true;}
     if (app.floorPicker) {execute(CloseFloors);return true;}
     if (app.field) {app.field=NoField;return true;}
+    if (app.balconyRoom) {app.balconyRoom=0;return true;}
     if (app.northOpen) {app.northOpen=false;return true;}
     if (app.walk.active) {execute(ExitWalk);return true;}
     if (app.room.id) {execute(Cancel);return true;}

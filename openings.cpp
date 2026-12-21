@@ -178,6 +178,7 @@ void wallSpans(const Plan &plan,const Space &room,const Opening *entry,RoomWall 
         wall.adjoining=adjoiningWall(plan.plot,room,side);
         wall.shower=0;
         wall.depth=mm(plan.appearance.exteriorMM);
+        wall.partitionDepth=0;
         wall.window={};
         if (!wall.adjoining) wall.exposed.append()={0,side%2 ? r.h : r.w};
     }
@@ -202,7 +203,12 @@ void wallSpans(const Plan &plan,const Space &room,const Opening *entry,RoomWall 
         addDoor(wall,localPoint(r,door.center,side).x,door.width,door.type,other.id);
     }
     if (!enclosed(room)) return;
-    for (int i=0;i<4;++i) if (!walls[i].adjoining && !walls[i].exposed.count) walls[i].depth=mm(plan.appearance.partitionMM*.5);
+    for (int i=0;i<4;++i) {
+        RoomWall &wall=walls[i];
+        if (wall.adjoining || wall.adjacentRoom<0) continue;
+        wall.partitionDepth=mm(plan.appearance.partitionMM*.5);
+        if (!wall.exposed.count) wall.depth=wall.partitionDepth;
+    }
 }
 
 void fitWindows(const Space &room,RoomWall *walls,const Fittings &furniture) {

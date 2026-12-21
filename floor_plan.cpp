@@ -43,9 +43,16 @@ static void setback(double x, double y, double value, Field field, double scale)
     cairo_translate(pen,x,y);
     if (vertical) cairo_rotate(pen,-pi/2);
     double width=textWidth(text,11.5,true)+12;
-    fill({-width*.5,-9,width,18},0xf7f7ef,4,.9);
-    label(text,0,0,11.5,muted,true,.5);
+    bool balcony=app.balconyRoom && app.balconyRoom==app.selected && !app.menu && !app.exporting;
+    int side=field==Front ? FrontSide : field==Back ? BackSide : field==Left ? LeftSide : RightSide;
+    bool active=balcony && side==app.balconySide;
+    fill({-width*.5,-9,width,18},active ? pine : 0xf7f7ef,4,.9);
+    label(text,0,0,11.5,active ? paper : balcony ? pine : muted,true,.5);
     cairo_restore(pen);
+    if (balcony) {
+        target(vertical ? Rect{x-17,y-width/2,34,width} : Rect{x-width/2,y-17,width,34},BalconySide,side);
+        return;
+    }
     if (!app.exporting && (!app.menu || app.menu==HouseIdeas) && !app.hand && !app.anchored && app.placing==kindCount)
         target(vertical ? Rect{x-10,y-width/2,20,width} : Rect{x-width/2,y-10,width,20},
                SelectEdge,field);
@@ -334,13 +341,17 @@ void drawWindowMarks(Rect bounds,double scale,const RoomWall *walls,int selected
         cairo_translate(pen,p.x,p.y);
         cairo_rotate(pen,i*pi*.5);
         cairo_set_line_cap(pen,CAIRO_LINE_CAP_BUTT);
-        cairo_translate(pen,0,thickness*.5);
         double from=0;
         for (int j=0;j<=walls[i].doors.count;++j) {
-            double to=j<walls[i].doors.count ? walls[i].doors[j].start*scale : length;
-            if (to>from) line(from,0,to,0,active ? pine : 0x394a46,thickness);
-            if (j<walls[i].doors.count) from=fmax(from,walls[i].doors[j].end*scale);
+            double to=j<walls[i].doors.count ? walls[i].doors[j].start : length/scale;
+            wallSections(walls[i],from,to,[&](double a,double b,double depth) {
+                double d=fmax(1,depth*scale);
+                double overlap=depth==walls[i].partitionDepth ? .5 : 0;
+                line(a*scale,(d-overlap)*.5,b*scale,(d-overlap)*.5,active ? pine : 0x394a46,d+overlap);
+            });
+            if (j<walls[i].doors.count) from=fmax(from,walls[i].doors[j].end);
         }
+        cairo_translate(pen,0,thickness*.5);
         if (walls[i].adjoining) {
             double y=-thickness*.5-3.5;
             line(0,y,length,y,0xf6dfb7,7);
@@ -754,6 +765,23 @@ void drawPlan() {
         }
     } else if (!preview || app.ideaValid) drawFloorContents(plan,level,preview);
     setbackLabels(bounds,plan.plot);
+    if (app.balconyRoom && app.balconyRoom==app.selected && !app.exporting && !preview && !app.wall.first) {
+        int index=findSpace(plan,app.selected);
+        if (index>=0 && plan.spaces[index].floor==level) {
+            const BalconyPlacement &placement=app.balconyPreview;
+            if (placement.balcony.w>0) {
+                Rect deck=screenRect(placement.balcony);
+                Color color=placement.error ? warning : pine;
+                fill(deck,color,0,.26);
+                border(deck,color,2);
+                if (placement.recess>epsilon) {
+                    dash(5,3);
+                    border(screenRect(placement.room),color,1.6);
+                    dash();
+                }
+            }
+        }
+    }
     if (app.drag==ScalePerson && contains(r,app.mouse) && !app.exporting) {
         Point p=app.mouse,position=world(p,app.view);
         double radius=personRadius*scale;

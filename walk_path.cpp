@@ -6,7 +6,8 @@ struct Gap {
 };
 
 static void wallObstacles(const Plan &plan,const Space &room) {
-    WallFaces walls=wallFaces(plan,room);
+    RoomWall walls[4];
+    if (!deck(room.kind)) wallSpans(plan,room,nullptr,walls,false);
     Rect r=room.bounds;
     Records<Gap,4> sides[4];
     auto addGap=[&](Opening door) {
@@ -33,7 +34,11 @@ static void wallObstacles(const Plan &plan,const Space &room) {
         const Records<Gap,4> &gaps=sides[side];
         for (int j=0;j<=gaps.count;++j) {
             double end=j==gaps.count ? length : gaps[j].start;
-            if (end>start) app.walk.obstacles.append()=turnBounds(r,{start,0,end-start,walls.depth[side]},side);
+            if (deck(room.kind)) {
+                if (end>start) app.walk.obstacles.append()=turnBounds(r,{start,0,end-start,insideWall},side);
+            } else wallSections(walls[side],start,end,[&](double a,double b,double depth) {
+                app.walk.obstacles.append()=turnBounds(r,{a,0,b-a,depth},side);
+            });
             if (j<gaps.count) start=fmax(start,gaps[j].end);
         }
     }

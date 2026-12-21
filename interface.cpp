@@ -398,11 +398,45 @@ static double partitionRows(const Space &room,double x,double y,double w) {
     return first ? y : y+10;
 }
 
+void balconyControls(Rect r) {
+    double x=r.x,y=r.y,w=r.w;
+    label("Balcony",x,y+15,17,ink,true);
+    button({right(r)-38,y-4,38,37},BalconyPanel,0,CloseIcon,nullptr);
+    const BalconyPlacement &placement=app.balconyPreview;
+    char text[120];
+    snprintf(text,sizeof(text),"UDCPR 9.14  ·  Non-congested  ·  %g m clear",placement.clearance*metresPerFoot);
+    label(text,x,y+44,12,muted,false,0,w);
+    for (int i=0;i<4;++i) {
+        int side=(FrontSide+i)%4;
+        button({x+i*(w+4)/4,y+59,(w-12)/4,38},BalconySide,side,NoIcon,sideNames[side],app.balconySide==side,false,true);
+    }
+    const char *sizes[]={"1 m","1.25 m","1.5 m","1.75 m","2 m"};
+    for (int i=0;i<5;++i) {
+        int size=1000+i*250;
+        button({x+i*(w+3)/5,y+102,(w-12)/5,38},BalconyDepth,size,NoIcon,sizes[i],app.balconyDepth==size,false,true);
+    }
+    if (placement.error && !placement.balcony.w) {
+        label(placement.error,x,y+163,13,warning,true,0,w);
+        return;
+    }
+    snprintf(text,sizeof(text),"%.2f m past line  ·  %.2f m from room",placement.projection*metresPerFoot,placement.recess*metresPerFoot);
+    label(text,x,y+162,13,ink,true,0,w);
+    if (placement.error) {
+        label(placement.error,x,y+198,13,warning,true,0,w);
+        return;
+    }
+    button({x,y+182,w,41},AddBalcony,0,AddIcon,placement.recess>epsilon ? "Shorten room & add balcony" : "Add balcony",false,true);
+}
+
 static double spacePanel(double x, double y, double w) {
     int index=findSpace(app.plan,app.selected);
     double half=(w-12)/2;
     if (index>=0 && !app.replacing && !app.dividing) {
         const Space &s=app.plan.spaces[index];
+        if (app.balconyRoom==s.id) {
+            balconyControls({x,y,w,228});
+            return y+228;
+        }
         bool inside=enclosed(s) || deck(s.kind);
         double nameWidth=w-(inside ? 136 : 60);
         label(spaceName(s),x,y+14,18,ink,true,0,nameWidth);
@@ -448,6 +482,10 @@ static double spacePanel(double x, double y, double w) {
         } else if (s.kind!=Stairs) {
             button({x,y,w,38},FurnishRoom,0,CubeIcon,furnishingTitle(s.kind),false,true);
             y+=53;
+            if (s.floor && enclosed(s) && app.plan.plot.shape==Rectangle) {
+                button({x,y-8,w,38},BalconyPanel,1,AddIcon,"Balcony",false,false,true);
+                y+=45;
+            }
             y=partitionRows(s,x,y,w);
         }
         y+=2;
@@ -544,7 +582,7 @@ static double spacePanel(double x, double y, double w) {
     for (int i=0;i<app.plan.spaces.count;++i) {
         const Space &s=app.plan.spaces[i];
         if (s.floor!=app.level) continue;
-        occupied+=area(s.bounds);
+        occupied+=areaInsideSetbacks(app.plan.plot,s);
         if (s.kind!=Stairs) furnished=true;
     }
     if (furnished) {

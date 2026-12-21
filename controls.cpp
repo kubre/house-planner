@@ -316,6 +316,12 @@ void resumeSession() {
 
 static void commit(const Plan &before, PlanView previous={}) {
     if (samePlan(before,app.plan)) return;
+    if (!validProjections(app.plan)) {
+        app.plan=before;
+        app.level=before.floors<=app.level ? before.floors-1 : app.level;
+        notify("Keep the balcony attached and clear of the boundary.",true);
+        return;
+    }
     app.sampleGround=-1;
     Plan &plan=app.plan;
     if (!previous.restore && plan.mode!=Manual) {
@@ -358,6 +364,7 @@ static void restore(bool redo) {
 }
 
 void cancelEdit() {
+    app.balconyRoom=0;
     if (app.ruler.active) {measureAction(CloseMeasure);return;}
     if (app.drag==MoveOpening || app.drag==MoveDoor) {
         if (app.moved) (app.menu==HouseIdeas ? proposedHome : app.plan)=app.before;
@@ -1339,6 +1346,11 @@ static bool restoreEntryRoute(Plan &plan) {
 
 static void saveTrialEdit(const Plan &before, bool changedTypes,PlanView view) {
     if (samePlan(before,proposedHome)) return;
+    if (!validProjections(proposedHome)) {
+        proposedHome=before;
+        notify("This change would break the balcony clearance or its connection.",true);
+        return;
+    }
     remember(drafts,before,view);
     proposedHome.mode=Manual;
     if (changedTypes) {
@@ -1785,6 +1797,14 @@ static bool updateSite(const Plot &p) {
         if (level>=plan.floors) level=plan.floors-1;
         if (trial) {prepareLayouts();checkTrial();}
     } else {
+        Plot previous=plan.plot;
+        plan.plot=p;
+        bool valid=validProjections(plan);
+        plan.plot=previous;
+        if (!valid) {
+            notify("This boundary change conflicts with a balcony.",true);
+            return false;
+        }
         remember(currentHistory(),plan);
         plan.plot=p;
         if (trial)
@@ -3010,6 +3030,8 @@ static void changeConstruction(int value) {
 
 void execute(Action action, int value) {
     if (app.drag==TurnNorth || app.drag==ScalePerson) return;
+    if (action!=BalconySide && action!=BalconyDepth && action!=AddBalcony && action!=ZoomIn &&
+        action!=ZoomOut && action!=Fit) app.balconyRoom=0;
     if (app.northOpen && action==EditField && value==TrueNorth) {edit(TrueNorth);return;}
     app.northOpen=false;
     if (action==SpacesTab || action==PickSpace || action==NewFloor || action==CopyFloor || action==ChangeFloor ||
@@ -3474,6 +3496,30 @@ void execute(Action action, int value) {
             app.floorActions=!app.floorActions;
             app.scroll=0;
             return;
+        case BalconyPanel: case BalconySide: case BalconyDepth:
+            if (index<0) return;
+            if (action==BalconyPanel) {
+                app.scroll=0;
+                if (!value) return;
+                app.balconyRoom=app.selected;
+                app.balconySide=plan.plot.mainRoad;
+                app.balconyDepth=1000;
+            } else if (action==BalconySide) app.balconySide=value;
+            else app.balconyDepth=value;
+            app.balconyPreview=balconyPlacement(plan,plan.spaces[index],app.balconySide,app.balconyDepth);
+            return;
+        case AddBalcony: {
+            if (index<0 || app.balconyRoom!=app.selected) return;
+            BalconyPlacement placement=balconyPlacement(plan,plan.spaces[index],app.balconySide,app.balconyDepth);
+            if (!placeBalcony(plan,index,placement)) {
+                notify("Keep the existing doors and furniture clear. Try a different side or depth.",true);
+                return;
+            }
+            app.balconyRoom=0;
+            app.selected=plan.spaces[plan.spaces.count-1].id;
+            app.scroll=0;
+            break;
+        }
         case RoomActions: app.roomActions=!app.roomActions;return;
         case EditPartition: {
             int other=findSpace(plan,value);
@@ -4007,6 +4053,7 @@ void press(Point p, int button) {
     if (app.hand || button==2 || button==3) { app.drag=Pan; return; }
     app.before=app.plan;
     if (app.placing!=kindCount) { app.drag=Place; return; }
+    app.balconyRoom=0;
     Wall wall=sharedWall(p);
     if (wall.first && app.sharedWalls) {
         execute(PickSpace,wall.first);

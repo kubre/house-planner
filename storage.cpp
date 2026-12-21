@@ -36,6 +36,7 @@ bool savePlan(const char *file,const Plan &plan) {
 }
 
 bool writePlan(FILE *out, const Plan &plan) {
+    if (!validProjections(plan)) return false;
     const Plot &p = plan.plot;
     fprintf(out,"HousePlanner 27\n%s\n",plan.name);
     fprintf(out,"%.17g %.17g %.17g %.17g %.17g %.17g %d %.17g %.17g %d\n",
@@ -325,7 +326,7 @@ bool readPlan(FILE *in, Plan &plan) {
         }
         if (s.floor<0 || s.floor>=plan.floors || s.id<=0 || s.id>=plan.nextId ||
             s.turns<0 || s.turns>3 || findSpace(plan,s.id)>=0 || !isfinite(r.x) || !isfinite(r.y) ||
-            !fits(plan,s.floor,r)) return false;
+            !fits(plan,s.floor,r,0,(Kind)kind)) return false;
         s.kind = (Kind)kind;
         plan.spaces.append() = s;
     }
@@ -355,7 +356,7 @@ bool readPlan(FILE *in, Plan &plan) {
         b.surface=(YardSurface)surface;
         b.fence=(BoundaryType)fence;
     }
-    return true;
+    return validProjections(plan);
 }
 
 bool loadPlan(const char *file, Plan &plan) {

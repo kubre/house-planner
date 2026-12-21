@@ -591,6 +591,11 @@ static int obstacle(const Space &room,const Fittings &set,Opening door,double *c
     return hit;
 }
 
+bool clearOpening(const Plan &plan,const Space &room,Opening door) {
+    double clearance;
+    return obstacle(room,roomFittings(plan,room),door,&clearance)<0;
+}
+
 static int roomObstacle(const Plan &plan,const Space &room,Opening &door,const Fittings &set,double *clearance) {
     if (room.kind==Stairs) return -1;
     if (!set.count) return -1;
