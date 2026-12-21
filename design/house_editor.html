@@ -1,0 +1,2029 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>House Planner</title>
+<style>
+:root{
+  --ink:var(--foreground,#243634);
+  --paper:var(--background,#fff);
+  --faint:color-mix(in srgb,var(--ink) 6%,var(--paper));
+  --line:color-mix(in srgb,var(--ink) 16%,var(--paper));
+  --quiet:color-mix(in srgb,var(--ink) 69%,var(--paper));
+  --focus:#087a6e;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;color:var(--ink);font:15px/1.3 var(--font-sans,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif);font-variant-numeric:tabular-nums}
+main{max-width:940px;margin:auto}
+header,footer,.bar,.line,.range{display:flex;align-items:center;gap:6px}
+header{margin:0 0 6px;min-height:46px}
+footer{margin-top:7px;min-height:48px;padding-bottom:env(safe-area-inset-bottom)}
+button,input,select{font:inherit;min-width:0;color:inherit;margin:0;background:transparent;border:0;outline-offset:-2px;touch-action:manipulation}
+button,select{cursor:pointer}
+button{font-weight:550;min-height:43px;min-width:41px;display:inline-flex;justify-content:center;align-items:center;gap:7px;padding:0 10px;border-radius:9px;white-space:nowrap;-webkit-tap-highlight-color:transparent}
+button:disabled{opacity:.27;cursor:default}
+button:active:not(:disabled){transform:translateY(1px)}
+:focus-visible{outline:2px solid var(--focus)}
+input,select{font-size:16px;height:43px;min-width:0}
+input{text-align:center;background:var(--faint);border-radius:7px;appearance:textfield;padding:0 5px}
+input::-webkit-inner-spin-button,input::-webkit-outer-spin-button{-webkit-appearance:none}
+select{background:var(--faint);padding:0 8px;border-radius:7px}
+option{background:var(--paper)}
+svg.icon{width:21px;height:21px;flex:none;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.square{padding:0}
+.strong{background:#006b68;color:#fff;min-width:86px;padding:0 16px}
+.soft{background:var(--faint)}
+.active,[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+.delete{color:#cf573b}
+.space{flex:1;min-width:0}
+.bar,.line{min-width:0;flex:1}
+.bar{gap:4px}
+#area{padding:0 2px;width:6.4ch;max-width:9ch;font-size:21px;letter-spacing:-.6px;font-weight:640;background:none;text-align:left}
+#units{font-weight:580;font-size:17px;margin-left:-5px;background:transparent;padding:0}
+#view{margin-left:3px;min-width:71px}
+#scene{position:relative;isolation:isolate}
+#plan{display:block;width:100%;height:clamp(400px,calc(43vw + 265px),650px);background:#f3f2ec;border-radius:var(--radius,10px);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:pan-y;overflow:hidden}
+#plan text{font-family:var(--font-sans,system-ui,sans-serif);pointer-events:none;dominant-baseline:central;text-anchor:middle}
+#plan [data-hit]{cursor:pointer;touch-action:none;outline:none}
+#plan [data-hit]:focus-visible .touch{stroke:#19937f;stroke-width:3;stroke-dasharray:6 3}
+#plan [data-hit^=room],#plan [data-hit=stairs],#plan .road{cursor:grab}
+#plan .corner{cursor:nwse-resize}
+#plan .ew{cursor:ew-resize}
+#plan .ns{cursor:ns-resize}
+#plan.orbit{cursor:grab;touch-action:none}
+#plan.moving,#plan.moving *{cursor:grabbing}
+#plan .hover{opacity:0}
+@media(hover:hover){
+  button:not(:disabled,.strong,.active,[aria-pressed=true]):hover{background:var(--faint)}
+  .strong:hover{background:#0a5449}
+  #plan [data-hit]:hover .hover{opacity:1}
+  #plan [data-hit]:hover .grip{stroke-width:2.5}
+}
+#status{position:absolute;left:50%;top:7px;transform:translateX(-50%);width:max-content;max-width:94%;text-align:center;color:#763a1d;background:#fff1e0;border-radius:6px;padding:6px 9px;font-size:14px;pointer-events:none}
+#notice{position:absolute;bottom:12px;max-width:92%;width:max-content;left:50%;transform:translateX(-50%);color:white;background:#203935f2;border-radius:8px;padding:9px 13px;font-size:14px;pointer-events:none}
+#panel{position:absolute;bottom:7px;left:50%;transform:translateX(-50%);width:min(calc(100% - 14px),445px);max-height:calc(100% - 14px);overflow:auto;overscroll-behavior:contain;background:var(--paper);border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 40px #20362b25,0 2px 5px #20362b13;padding:12px;z-index:1}
+#panel .line{margin-bottom:8px}
+#panel .line:last-child{margin:0}
+#panel b{font-size:16px;font-weight:630}
+#panel p{margin:7px 0 10px}
+#panel a{color:inherit;text-decoration:underline;text-underline-offset:3px}
+#panel .num{width:6.5ch}
+#panel .options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+#panel .options button{flex-direction:column;gap:6px;font-size:14px;min-height:66px;white-space:normal;line-height:1.1;padding:6px 2px}
+#panel .options button svg{width:24px;height:24px}
+#panel button{min-width:39px}
+#panel .stack button{width:100%;text-align:left;justify-content:flex-start;white-space:normal;font-size:15px}
+#panel .stack button span:not(:first-child){margin-left:auto;color:var(--quiet);white-space:nowrap;font-size:14px}
+#panel #matches{max-height:196px;overflow:auto;overscroll-behavior:contain}
+#panel .stack .marked{background:var(--faint)}
+#panel .option{flex:1;min-width:0}
+#panel .option select,#panel .option input{width:100%}
+#panel label{font-size:14px;color:var(--quiet)}
+#panel label input{display:block;color:var(--ink);margin-top:5px}
+#panel .search{width:100%;text-align:left;padding-left:12px}
+#panel .status{color:var(--quiet);font-size:14px;line-height:1.4}
+#panel .warn{color:#c65533}
+#floors{display:flex;align-items:center;gap:2px;flex:1;min-width:0}
+#floors .chooser{min-width:0;overflow:hidden;gap:3px;flex-shrink:1;max-width:135px;padding:0 6px}
+#floors .chooser span{overflow:hidden;text-overflow:ellipsis}
+#floors .chooser svg{width:14px}
+#floors .square{min-width:32px;width:34px;padding:0}
+#panel .levels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;max-height:210px;overflow:auto}
+#panel .levels button{font-size:14px;padding:0 4px}
+#floors button{min-width:43px;padding:0 12px}
+#floors button:first-child{margin-right:6px}
+#tools{position:absolute;bottom:7px;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 12px);padding:4px;background:var(--paper);border-radius:12px;box-shadow:0 3px 12px #142d2b25,0 1px 3px #142d2b18}
+#tools button{min-width:41px;min-height:42px}
+#tools .done{background:var(--ink);color:var(--paper);min-width:43px}
+#tools .name{padding:0 7px;font-size:16px;min-width:0;flex-shrink:1}
+#tools .name span{overflow:hidden;text-overflow:ellipsis}
+#tools .name svg{width:16px}
+#tools .wide{flex:1;min-width:0}
+#tools .wide span{overflow:hidden;text-overflow:ellipsis}
+#tools .input{width:7.4ch}
+#tools .bar>*:not(.name,.wide,.space){flex-shrink:0}
+#tools .bar .unit{min-width:0}
+#tools .choice{min-width:70px}
+#tools .bar .detail svg{width:18px}
+#tools .bar .name{background:var(--faint)}
+#tools .bar .name svg{width:16px}
+#tools .bar .name .icon:first-child:not(:last-child){width:20px}
+#tools .bar .name .icon:last-child{width:14px}
+#tools .bar .choice{font-size:15px}
+#tools .bar .detail{font-size:15px}
+#tools .bar .short{display:none}
+#tools .bar .name>span{flex-shrink:1}
+#tools .bar .name,#tools .bar .wide{overflow:hidden}
+#tools .bar .name>span{min-width:28px}
+#tools .bar .choice,#tools .bar .roomName{flex-shrink:1}
+#tools .bar{max-width:100%}
+#navigation .dimension{max-width:7.5ch;min-width:0;padding:0 2px}
+#navigation .dimensions{display:flex;align-items:center;gap:5px;min-width:0;white-space:nowrap;flex:1}
+#navigation .dimensions svg{width:17px;color:var(--quiet)}
+#navigation .dimensions span{color:var(--quiet)}
+#navigation #floors .plot{margin-right:5px;flex-shrink:0}
+#navigation #floors .plot:after{content:'';height:18px;border-right:1px solid var(--line);margin-left:10px}
+#navigation #floors .plot{padding-right:0;padding-left:4px}
+#floors button{font-size:16px}
+#floors button.active{background:var(--ink)}
+#notice{bottom:66px}
+#tools .bar>.value{width:5.4ch}
+#panel .options button.selected{background:var(--ink);color:var(--paper)}
+#panel .options .check{border:2px solid var(--focus)}
+#panel .options .flight{height:50px;width:54px}
+#panel .finishes{display:flex;gap:7px}
+#panel .finishes button{padding:4px;flex:1}
+#panel .finish{width:100%;height:52px;border-radius:6px;display:block}
+#panel .warning{color:var(--destructive,#ad411d);font-weight:550}
+#panel .ruleName{justify-content:space-between;min-width:0;flex:1}
+#panel .ruleName span{overflow:hidden;text-overflow:ellipsis}
+#panel .line.tight{gap:3px}
+#panel .options button{background:var(--faint);min-height:60px}
+#panel .option input[readonly]{background:none;color:var(--quiet)}
+#panel .option input[readonly]:focus-visible{outline:none}
+#panel .line svg.small{width:14px;height:14px}
+#panel #filter{border:1px solid var(--line)}
+@media(max-width:380px){#panel .options button{min-height:53px;gap:3px;padding:2px}#panel .options button svg{height:22px}}
+#panel .options button:hover{box-shadow:inset 0 0 0 1px var(--line)}
+#plan .over{cursor:move}
+#plan .pointer{cursor:pointer}
+#plan .moveSpot{cursor:crosshair}
+#tools .range{flex:1;gap:4px}
+#tools .range input{width:6ch}
+#turntable{position:absolute;right:10px;top:10px;display:flex;gap:1px;background:#fffffff0;color:#28453d;border-radius:10px;box-shadow:0 1px 5px #233a3720}
+@media(max-width:599px){
+  #plan{height:clamp(358px,114vw,535px)}
+  header,footer{gap:4px}
+  button{min-width:40px}
+  #tools .bar{gap:2px}
+  #tools .bar button{padding:0 7px}
+  #tools .bar .square{padding:0}
+  #tools .name{font-size:15px}
+  #tools .choice{min-width:60px}
+  #floors button{min-width:41px;padding:0 10px}
+  #panel{padding:10px}
+}
+@media(max-width:475px){
+  #tools .bar .detail svg,#tools .bar .choice svg:first-child:not(:last-child){display:none}
+  #tools .bar .name{font-size:15px}
+  #tools .bar .choice{min-width:45px}
+  #tools .bar .name svg:first-child:not(:last-child){width:18px}
+  #tools .bar button{padding:0 8px;gap:5px}
+  #navigation .dimensions{gap:4px}
+  #navigation .dimension{width:6.15ch}
+  #navigation button{padding:0 10px}
+  #navigation .strong{min-width:74px}
+}
+@media(max-width:370px){
+  #tools .bar button{padding:0 6px}
+  #tools .bar .detail,#tools .bar .name{font-size:14px}
+  #tools .bar .name>svg:first-child:not(:last-child){display:none}
+  #navigation .dimensions svg{display:none}
+  #navigation .dimensions input{font-size:15px}
+}
+@media(max-width:355px){
+  #area{font-size:18px}
+  #view{min-width:59px;padding:0 6px;gap:4px}
+  .strong{min-width:72px;padding:0 11px}
+  #tools .bar button{min-width:35px;padding:0 5px;font-size:14px;gap:4px}
+  #tools .bar .done{min-width:39px}
+  #floors button{min-width:36px;padding:0 8px}
+  #tools .input{width:6ch}
+  #navigation #floors .plot svg{display:none}
+  #navigation .dimensions input{font-size:14px}
+  #navigation button{min-width:36px;padding:0 6px}
+  #tools .bar .detail,#tools .bar .name{font-size:14px}
+  #navigation .dimensions{gap:2px}
+  #panel .options button{font-size:13px}
+}
+</style>
+</head>
+<body>
+<main aria-label="House Planner">
+<header>
+  <input id="area" type="number" inputmode="decimal" step="any" aria-label="Land area" title="Land area">
+  <select id="units" aria-label="Area units"><option value="m">m²</option><option value="ft">ft²</option></select>
+  <span class="space"></span>
+  <button class="square" id="undo" title="Undo" aria-label="Undo" disabled></button>
+  <button class="square" id="redo" title="Redo" aria-label="Redo" disabled></button>
+  <button class="soft" id="view"></button>
+</header>
+<div id="scene">
+  <svg id="plan" role="group" aria-label="Editable house plan"></svg>
+  <div id="turntable" hidden></div>
+  <div id="tools" aria-label="Selection" hidden></div>
+  <div id="panel" hidden></div>
+  <div id="status" role="status" hidden></div>
+  <div id="notice" role="status" hidden></div>
+</div>
+<footer id="navigation" aria-label="Floors"></footer>
+</main>
+<script>
+'use strict'
+const localRules = [
+  ["Maharashtra · UDCPR","mh aurangabad chhatrapati sambhajinagar sambhaji nagar balapur amrda pune nagpur nashik chhatrapati sambhaji nagar","https://dtp.maharashtra.gov.in/wp-content/uploads/2025/01/UDCPR%20Updated%2030.01.25%20with%20earlier%20provisions%20%26%20corrections_compressed.pdf#page=131"],
+  ["Greater Mumbai · DCPR 2034","mh maharashtra bombay brihanmumbai mcgm bmc","https://dtp.maharashtra.gov.in/wp-content/uploads/2025/01/MUMBAI-DCPR.pdf"],
+  ["MIDC · CDCPR","mh maharashtra industrial development corporation","https://dtp.maharashtra.gov.in/wp-content/uploads/2025/01/2023-07-05-MIDC-CDCPR.pdf"],
+  ["Dahanu · DCR","mh maharashtra palghar","https://dtp.maharashtra.gov.in/acts-rules/"],
+  ["Tamil Nadu · TNCDBR","tn chennai madras coimbatore madurai trichy tiruchirappalli cmda","https://www.cmdachennai.gov.in/TNCDBR2019.html"],
+  ["Kerala · Municipality","kl kmbr kochi cochin thiruvananthapuram trivandrum kozhikode calicut","https://lsgd.kerala.gov.in/policies_and_law/kerala-municipality-building-rules/"],
+  ["Kerala · Panchayat","kl kpbr","https://lsgd.kerala.gov.in/policies_and_law/kerala-panchayat-building-rule/"],
+  ["Haryana · Building Code","hr hbc gurugram gurgaon faridabad panchkula","https://tcpharyana.gov.in/Haryana%20Building%20Code/hbc2017_upto_13082026.pdf"]
+]
+const regions = [
+  ["Andhra Pradesh","ap amaravati visakhapatnam vizag vijayawada tirupati guntur"],
+  ["Arunachal Pradesh","ar itanagar"],
+  ["Assam","as guwahati dispur"],
+  ["Bihar","br patna gaya bhagalpur"],
+  ["Chhattisgarh","cg raipur bhilai bilaspur"],
+  ["Goa","ga panaji margao vasco"],
+  ["Gujarat","gj ahmedabad gandhinagar rajkot surat vadodara baroda"],
+  ["Haryana","hr gurugram gurgaon faridabad panchkula"],
+  ["Himachal Pradesh","hp shimla dharamshala"],
+  ["Jharkhand","jh ranchi jamshedpur dhanbad"],
+  ["Karnataka","ka bengaluru bangalore mysuru mysore mangaluru hubballi bbmp bda"],
+  ["Kerala","kl kochi cochin thiruvananthapuram trivandrum kozhikode calicut"],
+  ["Madhya Pradesh","mp indore bhopal jabalpur gwalior"],
+  ["Maharashtra","mh pune thane nagpur nashik aurangabad chhatrapati sambhajinagar chhatrapati sambhaji nagar balapur amrda mumbai bombay"],
+  ["Manipur","mn imphal"],
+  ["Meghalaya","ml shillong"],
+  ["Mizoram","mz aizawl"],
+  ["Nagaland","nl kohima dimapur"],
+  ["Odisha","od orissa bhubaneswar bhubaneshwar cuttack"],
+  ["Punjab","pb ludhiana mohali amritsar jalandhar"],
+  ["Rajasthan","rj jaipur jodhpur kota udaipur"],
+  ["Sikkim","sk gangtok"],
+  ["Tamil Nadu","tn chennai madras coimbatore madurai trichy tiruchirappalli"],
+  ["Telangana","tg ts hyderabad warangal secunderabad"],
+  ["Tripura","tr agartala"],
+  ["Uttarakhand","uk dehradun haridwar nainital"],
+  ["Uttar Pradesh","up lucknow noida ghaziabad kanpur agra varanasi prayagraj"],
+  ["West Bengal","wb kolkata calcutta howrah siliguri"],
+  ["Andaman and Nicobar Islands","an port blair sri vijaya puram","AN"],
+  ["Chandigarh","ch chandigarh"],
+  ["Dadra and Nagar Haveli and Daman & Diu","dn dd dnh silvassa daman diu","DD-DN"],
+  ["NCT of Delhi","dl new delhi nct dda mcd ndmc","Delhi"],
+  ["Jammu & Kashmir","jk jammu kashmir srinagar","Jammu-Kashmir"],
+  ["Ladakh","la leh kargil"],
+  ["Lakshadweep","ld kavaratti","Lakshwadeep"],
+  ["Puducherry","py pondicherry puducherry"]
+]
+function modelLink([name, ,slug]) {
+  const month=name==='Kerala'?'10':'02'
+  return 'https://www.bis.gov.in/wp-content/uploads/2024/'+month+'/20240115-'+(slug||name.replaceAll(' ','-'))+'-Final-Standardized-Development-and-Building-Regulations.pdf'
+}
+function findRule([name,aliases],query) {
+  const terms=(name+' '+aliases).toLowerCase().replaceAll('&','and').split(/[ ·]+/)
+  return query.toLowerCase().replaceAll('&','and').trim().split(/\s+/).every(word=>!word||terms.some(part=>part.startsWith(word)))
+}
+const $ = id=>document.getElementById(id)
+const sides=['Front','Back','Left','Right']
+const original={area:99.632,width:9,roads:[9,0,0,0],gaps:[2.25,1.5,0,1.5],rule:'plot',type:'detached'}
+const locations=[
+  {name:'Plot 35 estimate',match:['Plot 35','balapur'],key:'plot',kind:'Balapur'},
+  ...localRules.map((match,i)=>({name:match[0],match,key:'local'+i,kind:i===0?'Setbacks':'Source',link:match[2]})),
+  ...regions.map((match,i)=>({name:match[0],match,key:'region'+i,kind:'BIS model',link:modelLink(match)}))
+]
+const factor=()=>units==='m'?1:1/.3048
+const depth=()=>site.area/site.width
+const rounded=(n,d=3)=>Number(n.toFixed(d))
+const length=n=>rounded(n*factor(),2)
+const area=n=>rounded(n*factor()**2,2)+' '+units+'²'
+const current=()=>locations.find(item=>item.key===site.rule)
+const isOriginal=()=>Math.abs(site.area-original.area)<1e-6&&Math.abs(site.width-original.width)<1e-6&&site.roads.every((v,i)=>v===original.roads[i])
+const frontages=()=>[site.width,site.width,depth(),depth()]
+function applyRule() {
+  if(site.rule==='plot'&&!isOriginal()) site.rule='custom'
+  if(site.rule!=='local0') return ''
+  const roads=site.roads
+  const widest=Math.max(...roads)
+  const frontage=frontages()
+  if(!widest) return 'Add a road to use this rule.'
+  if(site.type==='row'){
+    if(!roads[0]||roads.slice(1).some(Boolean)||widest>12) return 'This example needs one front road up to 12 m wide.'
+    if(site.area<30||site.width<3.5) return 'This row needs 30 m² and 3.5 m frontage.'
+    site.gaps=[2.25,1.5,0,0]
+    return ''
+  }
+  if(widest>=30) return 'Roads from 30 m need a local check.'
+  const [minimum,width,side]=widest>=18?[250,10,2]:widest>=15?[200,10,1.5]:[80,6,1.5]
+  if(site.area<minimum||roads.some((v,i)=>v&&frontage[i]<(v>=15?10:6))) return 'This row needs '+minimum+' m² and '+width+' m frontage.'
+  const shared=site.type==='left'?2:site.type==='right'?3:-1
+  if(shared>=0){
+    if(widest>=15||!roads[0]) return 'This pair needs a front road under 15 m.'
+    if(roads[shared]) return 'A shared wall cannot border a road.'
+  }
+  site.gaps=roads.map((w,i)=>i===shared?0:w>=18?4.5:w?3:side)
+  return ''
+}
+const icons={
+  undo:'M10 5 4 11l6 6M5 11h9a6 6 0 0 1 6 6v1',
+  redo:'m14 5 6 6-6 6m5-6h-9a6 6 0 0 0-6 6v1',
+  prev:'M15 5l-7 7 7 7',next:'M9 5l7 7-7 7',drop:'m6 9 6 6 6-6',
+  check:'m4 12 5 5L20 6',close:'M6 6l12 12M18 6 6 18',
+  plot:'M3 7V3h4m10 0h4v4m0 10v4h-4M7 21H3v-4M7 7h10v10H7z',
+  plan:'M3 3h18v18H3zM12 3v8H3m9 5v5m0-10h4m3 0h2',
+  cube:'m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10',
+  add:'M12 4v16M4 12h16',subtract:'M4 12h16',
+  rotate:'M4 10a8.5 8.5 0 1 1 2 8M4 4v6h6',
+  rotateBack:'M20 10a8.5 8.5 0 1 0-2 8m2-14v6h-6',
+  flip:'M12 3v18M8 6 2 18h6ZM16 6l6 12h-6Z',
+  move:'M12 2v20M2 12h20M8 6l4-4 4 4m-8 12 4 4 4-4M6 8l-4 4 4 4m12-8 4 4-4 4',
+  trash:'M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15m-8 4v7m4-7v7',
+  stairs:'M3 20v-4h5v-5h5V6h5V3h3M3 20h18',
+  floor:'m2 7 10-5 10 5-10 5ZM2 12l10 5 10-5M2 17l10 5 10-5',
+  copy:'M8 8h13v13H8zM16 5V3H3v13h2',
+  living:'M5 10V7a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v3M5 20v-2m14 2v-2M2 12a2 2 0 0 1 4 0v2h12v-2a2 2 0 0 1 4 0v6H2Z',
+  bedroom:'M3 19v-6h18v6M5 13V6h14v7M7 13v-3h4v3m2 0v-3h4v3M3 17h18',
+  office:'M2 13h20M5 13v7m14-7v7M6 4h12v7H6ZM12 11v2',
+  kitchen:'M3 9h18v9H3zM8 9V6h8v3M6 18v2m12-2v2M1 11h2m18 0h2',
+  dining:'M5 3v5a3 3 0 0 0 6 0V3M8 3v18m10-18q-4 3-4 10h4M18 3v18',
+  bath:'M3 12h18v2a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5ZM6 12V6a3 3 0 0 1 6 0M6 21l1-2m11 2-1-2',
+  parking:'M3 17V9l3-5h12l3 5v8H3ZM4 9h16M5 17v3m14-3v3M6 13h2m8 0h2',
+  garden:'M12 21v-9Q3 13 3 4q9 0 9 8Zm0 4q0-9 9-9 0 9-9 9Z',
+  open:'M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6',
+  gym:'M2 10v4m3-7v10M8 5v14M16 5v14M19 7v10M22 10v4M8 12h8',
+  road:'M7 3 3 21M17 3l4 18M12 3v3m0 5v3m0 5v2',
+  wall:'M3 3h18v18H3zM3 12h18M8 3v9m8 0v9',
+  swatch:'M3 3h7v15a3.5 3.5 0 0 1-7 0Zm7 6 5-5 5 5-11 11M16 14h5v7H7m-.5-4v.5',
+  info:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 11v5M12 7v.4',
+  search:'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0m-2 5 6 6',
+  lock:'M7 10V7a5 5 0 0 1 10 0v3M5 10h14v11H5ZM12 14v3',
+  right:'M3 12h18m-7-7 7 7-7 7',left:'M21 12H3m7-7-7 7 7 7',
+  straight:'M12 20V4m-5 5 5-5 5 5',
+  turn:'M5 20V4h14v16m-4-5 4 5 4-5',
+  bend:'M5 20V6h16m-5-4 5 4-5 4',
+  house:'M2 11 12 3l10 8M5 9v12h14V9M10 21v-7h4v7',
+  door:'M4 21V4h16v17M4 4l11-2v20L4 20m8-8v1',
+  window:'M3 4h18v16H3ZM12 4v16M3 12h18',
+  divide:'M3 4h18v16H3ZM12 4v16M7 11l-2 1 2 1m10-2 2 1-2 1',
+  resize:'M5 14V5h9M5 5l14 14M10 19h9v-9',
+  list:'M9 5h12M9 12h12M9 19h12M3 5h1M3 12h1M3 19h1',
+  adjust:'M3 6h5m5 0h8M3 18h10m5 0h3M8 3h5v6H8zm5 12h5v6h-5z'
+}
+const icon=name=>'<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="'+icons[name]+'"/></svg>'
+const plan=$('plan'),panel=$('panel'),tools=$('tools'),navigation=$('navigation')
+const roomNames={open:'Open',living:'Living',kitchen:'Kitchen',dining:'Dining',bedroom:'Bedroom',bath:'Bath',office:'Study',gym:'Gym',parking:'Parking',garden:'Garden'}
+function room(kind,orientation=0,tone=0){
+  return {kind,orientation,tone,walls:['bedroom','bath','office','gym'].includes(kind)}
+}
+const floor=rooms=>({rooms,parts:[],ratios:{},openings:{}})
+function startingPlan(){
+  return {
+    site:structuredClone(original),
+    stairs:{x:1,y:0,turn:0,form:'turn',flip:false},
+    floors:[
+      floor([room('parking'),room('garden'),room('open')]),
+      floor([room('kitchen'),room('dining'),room('living'),room('bath')]),
+      floor([room('bedroom'),room('bedroom',0,1),{...room('office',2),walls:false},room('bath')])
+    ]
+  }
+}
+let house=startingPlan(),site=house.site,units='m',level=1
+let selected='',menu='',activeSide=0,orbit=false,angle=.55,drag=null
+let scene,ruleError='',noticeTimer,previousLevel=1,hovered='',zoom=1
+const past=[],future=[]
+const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v))
+const section=(x,y,w,d)=>({x,y,w,d})
+const floorName=n=>n===0?'Ground':'Floor '+n
+const selectedIndex=()=>selected.startsWith('room')?Number(selected.slice(4)):-1
+const selectedRoom=()=>house.floors[level]?.rooms[selectedIndex()]
+const snapshot=()=>({house:structuredClone(house),level,previousLevel})
+function restore(state){
+  house=state.house
+  site=house.site
+  level=state.level
+  previousLevel=state.previousLevel
+  ruleError=applyRule()
+}
+function keep(before){
+  past.push(before)
+  if(past.length>40)past.shift()
+  future.length=0
+}
+function historyStep(source,destination){
+  if(!source.length||drag)return
+  destination.push(snapshot())
+  restore(source.pop())
+  selected=menu=''
+  if(level<0)orbit=false
+  refresh()
+}
+function edit(update){
+  const before=snapshot()
+  update()
+  ruleError=applyRule()
+  keep(before)
+  refresh()
+}
+function notify(text){
+  clearTimeout(noticeTimer)
+  $('notice').textContent=text
+  $('notice').hidden=false
+  noticeTimer=setTimeout(()=>$('notice').hidden=true,2300)
+}
+function footprint(){
+  const [front,back,left,right]=site.gaps
+  return section(left,back,site.width-left-right,depth()-back-front)
+}
+
+const endX=b=>b.x+b.w
+const endY=b=>b.y+b.d
+const midX=b=>b.x+b.w/2
+const midY=b=>b.y+b.d/2
+const size=b=>b.w*b.d
+const inside=(b,x,y)=>x>=b.x&&y>=b.y&&x<=endX(b)&&y<=endY(b)
+const pad=(b,n)=>section(b.x+n,b.y+n,b.w-2*n,b.d-2*n)
+const split=(b,v,t)=>v?[section(b.x,b.y,t,b.d),section(b.x+t,b.y,b.w-t,b.d)]:[section(b.x,b.y,b.w,t),section(b.x,b.y+t,b.w,b.d-t)]
+const stairSize={straight:[1.1,4.65],turn:[2.2,3.85],bend:[3.22,3.22]}
+const stairName={straight:'Straight',turn:'U-turn',bend:'L-turn'}
+function arrangement(){
+  const b=footprint()
+  const usable=!ruleError&&b.w>0&&b.d>0
+  const cuts=[],spaces=[],empty=[]
+  const state={b,usable,cuts,spaces,empty,stair:null}
+  if(!usable||level<0)return state
+  const f=house.floors[level]
+  const s=house.stairs
+  const wings=[]
+  function wing(a,beside=false){
+    if(Math.min(a.w,a.d)>=1.48&&(beside||Math.max(a.w,a.d)>=2.65))wings.push({...a,beside})
+    else if(a.w>.025&&a.d>.025)empty.push(a)
+  }
+  if(s){
+    const [across,along]=stairSize[s.form]
+    const h=s.turn%2
+    const w=h?along:across,d=h?across:along
+    if(w>b.w-.65||d>b.d-.65)state.tight=true
+    else{
+      const x=b.x+s.x*(b.w-w),y=b.y+s.y*(b.d-d)
+      const x2=x+w,y2=y+d
+      state.stair=section(x,y,w,d)
+      if(h){
+        wing(section(b.x,b.y,b.w,y-b.y),true)
+        wing(section(b.x,y2,b.w,endY(b)-y2),true)
+        wing(section(b.x,y,x-b.x,d))
+        wing(section(x2,y,endX(b)-x2,d))
+      }else{
+        wing(section(b.x,b.y,x-b.x,b.d),true)
+        wing(section(x2,b.y,endX(b)-x2,b.d),true)
+        wing(section(x,b.y,w,y-b.y))
+        wing(section(x,y2,w,endY(b)-y2))
+      }
+    }
+  }
+  if(!state.stair)wing(b,true)
+  wings.sort((a,c)=>size(c)-size(a))
+  function divide(box,vertical,name,initial){
+    const span=vertical?box.w:box.d
+    const minimum=Math.min(.43,.95/span)
+    const ratio=clamp(f.ratios[name]??initial,minimum,1-minimum)
+    const [a,c]=split(box,vertical,span*ratio)
+    cuts.push({box,vertical,name,ratio,minimum,edge:vertical?c.x:c.y})
+    return [a,c]
+  }
+  function fill(box,indices,key){
+    const count=indices.length
+    if(!count){
+      empty.push(box)
+      return
+    }
+    if(count===1){
+      spaces[indices[0]]=box
+      return
+    }
+    const parking=!level&&f.rooms[indices[0]].kind==='parking'
+    const n=parking?1:Math.ceil(count/2)
+    const vertical=parking?(box.d>=4.6||box.w<4.6):box.w>box.d
+    let ratio=parking?Math.min(.68,3.06/(vertical?box.w:box.d)):count===3?.48:.5
+    if(count===2&&level){
+      if(f.rooms[indices[1]].kind==='living')ratio=.42
+      if(f.rooms[indices[0]].kind==='bath')ratio=.35
+    }
+    const [a,c]=divide(box,vertical,key,ratio)
+    fill(a,indices.slice(0,n),key+'a')
+    fill(c,indices.slice(n),key+'b')
+  }
+  const list=Array.from({length:f.rooms.length-f.parts.length},(_,i)=>i)
+  const secondary=wings.findIndex(r=>!r.beside)
+  if(secondary>=0&&wings.length>1&&list.length>=2){
+    const side=wings.splice(secondary,1)[0]
+    const last=list.pop()
+    if(f.rooms[last].walls&&state.stair){
+      const vertical=side.w>side.d
+      const before=vertical?midX(side)<midX(state.stair):midY(side)<midY(state.stair)
+      const [a,c]=divide(side,vertical,'landing',before?.60:.40)
+      spaces[last]=before?a:c
+      empty.push(before?c:a)
+    }else spaces[last]=side
+  }
+  const [main,second,...other]=wings
+  if(main&&second){
+    const first=[],next=[]
+    const both=list.length===4&&f.rooms[list[2]].kind==='living'
+    const car=!level&&f.rooms[list[0]]?.kind==='parking'
+    for(let i=0;i<list.length;i++){
+      if(i===0||!car&&i>=2&&i%2===0)first.push(list[i])
+      else next.push(list[i])
+    }
+    if(both)next.reverse()
+    fill(main,first,'primary')
+    fill(second,next,'secondary')
+    empty.push(...other)
+  }else if(main)fill(main,list,'primary')
+  for(const [i,part] of f.parts.entries()){
+    const r=spaces[part.parent]
+    if(!r)continue
+    const [a,c]=divide(r,part.vertical,'part'+i,.5)
+    spaces[part.parent]=a
+    spaces[part.child]=c
+  }
+  state.small=spaces.filter(Boolean).length!==f.rooms.length||spaces.some(a=>Math.min(a.w,a.d)<1.25)
+  return state
+}
+const outline='#303d3e',teal='#00776c',orange='#cf5828'
+const palettes=[
+  {oak:'#c8935c',edge:'#9f713e',seat:'#8aaba4',throw:'#cd784e',rug:'#dad2ba',cabinet:'#748f86',tile:'#e6e4db',wood:'#efd9b8'},
+  {oak:'#996344',edge:'#785238',seat:'#c78d67',throw:'#556f69',rug:'#b9c8c0',cabinet:'#9c7055',tile:'#e7d7c9',wood:'#e0bb98'},
+  {oak:'#bc926b',edge:'#936843',seat:'#8797b1',throw:'#c9a058',rug:'#d1d3dc',cabinet:'#566f8c',tile:'#d9e1e6',wood:'#e9d5be'},
+  {oak:'#cba377',edge:'#937456',seat:'#e5d7c0',throw:'#a47758',rug:'#b6ba9d',cabinet:'#a39d83',tile:'#eae4d5',wood:'#efe3d1'}
+]
+const fmt=v=>Math.round(v*10000)/10000
+const transform=(matrix,body)=>'<g transform="'+matrix+'">'+body+'</g>'
+const at=(x,y,body)=>transform('translate('+fmt(x)+' '+fmt(y)+')',body)
+const rotate=(degrees,x,y,body)=>transform('rotate('+degrees+' '+x+' '+y+')',body)
+const group=(attributes,body)=>'<g '+attributes+'>'+body+'</g>'
+const fill=(color,stroke,width)=>' fill="'+color+'"'+(stroke?' stroke="'+stroke+'" stroke-width="'+width+'"':'')
+const rect=(x,y,w,d,color,r=0,stroke='',width=.018,options='')=>w<=0||d<=0?'':'<rect x="'+fmt(x)+'" y="'+fmt(y)+'" width="'+fmt(w)+'" height="'+fmt(d)+'"'+(r?' rx="'+fmt(r)+'"':'')+fill(color,stroke,width)+' '+options+'/>'
+const box=(b,...paint)=>rect(b.x,b.y,b.w,b.d,...paint)
+const circle=(x,y,r,color,stroke='',width=.018)=>'<circle cx="'+fmt(x)+'" cy="'+fmt(y)+'" r="'+fmt(r)+'"'+fill(color,stroke,width)+'/>'
+const ellipse=(x,y,rx,ry,color,stroke='',width=.018)=>'<ellipse cx="'+fmt(x)+'" cy="'+fmt(y)+'" rx="'+fmt(rx)+'" ry="'+fmt(ry)+'"'+fill(color,stroke,width)+'/>'
+const path=(d,color='none',stroke='',width=.018,options='')=>'<path d="'+d+'"'+fill(color,stroke,width)+' '+options+'/>'
+const line=(x,y,a,b,c,width=.018,attr='')=>path('M'+fmt(x)+' '+fmt(y)+'L'+fmt(a)+' '+fmt(b),'none',c,width,attr)
+const textAt=(x,y,str,fs=14,color=outline,fw=550,opts='')=>'<text x="'+x+'" y="'+y+'" font-size="'+fs+'" fill="'+color+'" font-weight="'+fw+'" '+opts+'>'+str+'</text>'
+const hit=(key,label,body,css='')=>group('role="button" aria-label="'+label+'" tabindex="0" data-hit="'+key+'" class="'+css+'"',body)
+const target=(b,r=0)=>box(b,'transparent',r,'',0,'class="touch"')
+function definitions(){
+  let data='<pattern id="points" width="18" height="18" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r=".8" fill="#b9bfbb"/></pattern>'
+  data+='<pattern id="lines" width=".16" height=".16" patternUnits="userSpaceOnUse" patternTransform="rotate(40)">'+line(0,0,0,.16,'#738f79',.021)+'</pattern>'
+  data+='<pattern id="paving" width=".8" height=".4" patternUnits="userSpaceOnUse">'+rect(0,0,.8,.4,'#dedbd0',.008,'#c5c3b7',.01)+'</pattern>'
+  data+='<pattern id="turf" width=".38" height=".36" patternUnits="userSpaceOnUse">'+rect(0,0,.38,.36,'#d2dfbb')+circle(.08,.06,.014,'#9ab08b')+circle(.28,.21,.012,'#b1c49e')+'</pattern>'
+  data+='<pattern id="stripes" width=".15" height=".1" patternUnits="userSpaceOnUse">'+line(0,0,.15,0,'#fff8e8',.035)+'</pattern>'
+  data+='<pattern id="wood" width="2.6" height=".96" patternUnits="userSpaceOnUse">'
+  for(let i=0;i<6;i++){
+    const y=i*.16,x=(i*.9)%1.3
+    data+=rect(0,y,2.6,.16,['#fff3','#fff1','#966d480b','#fff2','#b6895414','#fff1'][i])+line(0,y,2.6,y,'#ad89674c',.012)+line(x,y,x,y+.16,'#ad89674c',.012)+line(x+1.3,y,x+1.3,y+.16,'#ad89674c',.012)
+  }
+  data+='</pattern><pattern id="ceramic" width=".53" height=".53" patternUnits="userSpaceOnUse">'+path('M0 .53V0H.53','none','#948f8140',.022)+'</pattern>'
+  data+='<linearGradient id="steel" x2="1" y2="1"><stop stop-color="#fbfdfc"/><stop offset="1" stop-color="#b9c9c9"/></linearGradient>'
+  data+='<linearGradient id="fabric" x2=".4" y2="1"><stop stop-color="#ffffff35"/><stop offset="1" stop-color="#00000010"/></linearGradient>'
+  data+='<linearGradient id="shade" x2="0" y2="1"><stop stop-color="#493a2930"/><stop offset="1" stop-color="#493a2900"/></linearGradient>'
+  data+='<radialGradient id="shadow"><stop stop-color="#2d302e55"/><stop offset="1" stop-color="#2d302e00"/></radialGradient>'
+  data+='<radialGradient id="leaves" cx=".34" cy=".24" r=".76"><stop stop-color="#aec580"/><stop offset="1" stop-color="#658c60"/></radialGradient>'
+  return '<defs>'+data+'</defs>'
+}
+
+
+function frame(){
+  const width=plan.clientWidth,height=plan.clientHeight
+  const drawing=arrangement()
+  const isSite=level<0
+  const w=site.width,d=depth()
+  const c=orbit?Math.cos(angle):1,s=orbit?Math.sin(angle):0
+  const a=orbit?.765:1,lift=orbit?Math.sqrt(1-a*a)/a:0
+  const padX=isSite?53:width<500?21:44
+  const padY=isSite?54:35
+  const paperWidth=Math.abs(c)*w+Math.abs(s)*d
+  const paperDepth=(Math.abs(s)*w+Math.abs(c)*d)*a
+  const fit=Math.min((width-padX*2)/paperWidth,(height-padY*2-(orbit?38:0))/paperDepth)
+  const scale=drag?.key==='corner'?Math.min(drag.scale,(width-22)/w,(height-22)/d):fit*(orbit?zoom:1)
+  const cx=width/2,cy=height/2+(orbit?16:!isSite&&site.roads[0]&&!site.roads[1]?-10:0)
+  const tx=cx-scale*(c*w-s*d)/2,ty=cy-scale*a*(s*w+c*d)/2
+  const matrix='matrix('+[scale*c,scale*s*a,-scale*s,scale*c*a,tx,ty].join(' ')+')'
+  return {...drawing,c,s,a,lift,width,height,w,d,scale,cx,cy,tx,ty,matrix,objects:[],compact:[]}
+}
+function project(x,y,z=0){
+  const {c,s,a,lift,scale,tx,ty}=scene
+  return [tx+(c*x-s*y)*scale,ty+(s*x+c*y-z*lift)*scale*a]
+}
+function world(x,y){
+  const {c,s,a,scale,tx,ty}=scene
+  const u=(x-tx)/scale,v=(y-ty)/scale/a
+  return [u*c+v*s,v*c-u*s]
+}
+function layer(x,y,graphic,offset=0){
+  if(graphic)scene.objects.push({depth:x*scene.s+y*scene.c+offset,graphic})
+}
+function fixture(x,y,turn=0,scale=1){
+  const phi=turn*Math.PI/2
+  const dx=orbit?-Math.sin(angle+phi)*scene.lift/scale:0
+  const dy=orbit?-Math.cos(angle+phi)*scene.lift/scale:0
+  let result=''
+  function top(z,shape){
+    result+=orbit&&z?at(z*dx,z*dy,shape):shape
+  }
+  function slab(x,y,w,d,z,h,col,r=.02,stroke='#3c342844',sw=.014){
+    if(w<=0||d<=0)return
+    if(orbit&&h>.001){
+      const x2=x+w,y2=y+d
+      function side(a,b,c,e,shade){
+        const face='M'+(a+dx*z)+' '+(b+dy*z)+'l'+(c-a)+' '+(e-b)+'l'+(dx*h)+' '+(dy*h)+'l'+(a-c)+' '+(b-e)+'Z'
+        result+=path(face,col)+path(face,shade)
+      }
+      const X=dx<0?x2:x,Y=dy<0?y2:y
+      side(X,y,X,y2,'#38271635')
+      side(x,Y,x2,Y,'#3e31221c')
+    }
+    top(z+h,rect(x,y,w,d,col,orbit?Math.min(.025,r):r,stroke,sw))
+  }
+  function disc(x,y,r,z,h,col,edge='#3c34284c'){
+    if(orbit&&h>0){
+      const a=Math.atan2(dy,dx)
+      const X=r*Math.sin(a),Y=-r*Math.cos(a)
+      const face='M'+(x+X+z*dx)+' '+(y+Y+z*dy)+'a'+r+' '+r+' 0 0 0 '+(-2*X)+' '+(-2*Y)+'l'+dx*h+' '+dy*h+'l'+2*X+' '+2*Y+'Z'
+      result+=path(face,col)+path(face,'#3b332333')
+    }
+    top(z+h,circle(x,y,r,col,edge,.012))
+  }
+  function shade(x,y,w,d,r=.035){
+    result+=rect(x-.035,y-.02,w+.12,d+.13,'#48372212',r+.03)+rect(x-.012,y+.02,w+.055,d+.048,'#3e31251c',r)
+  }
+  function draw(offset=0){
+    layer(x,y,transform('translate('+x+' '+y+') rotate('+turn*90+') scale('+scale+')',result),offset)
+  }
+  return {slab,disc,shade,top,draw}
+}
+function foliage(radius,tone=0){
+  let h=circle(0,0,radius*.27,'#595e3e')
+  const shades=tone?['#7a9356','#9ba965','#6d8949','#a7b46e']:['#437866','#6c9468','#769e61','#91ae76']
+  for(let i=0;i<11;i++){
+    const a=i*137+tone*21
+    const r=radius*(1-.047*i)
+    h+=rotate(a,0,0,path('M0 0q'+(-r*.53)+' '+(-r*.62)+' 0 '+(-r)+'Q'+(r*.48)+' '+(-r*.41)+' 0 0',shades[i%4],'#365d3c88',.009)+line(0,0,0,-r*.84,'#eff5c35e',.011))
+  }
+  return h
+}
+function plant(x,y,r,tone=0,z=0){
+  const p=fixture(x,y)
+  p.top(z,ellipse(.025,.05,r*1.25,r*1.12,'url(#shadow)'))
+  p.disc(0,0,r*.54,z,r*1.25,'#d8ad84')
+  p.top(z+r*1.25,circle(0,0,r*.48,'#70523c'))
+  p.top(z+r*1.75,foliage(r,tone))
+  p.draw(z*.1)
+}
+function tree(x,y,r,k){
+  let h=ellipse(.11,.16,r*1.27,r*1.22,'url(#shadow)')+circle(0,0,r*.9,'#7d9c61')
+  for(let i=0;i<14;i++){
+    const a=i*2.4+k*5
+    const size=r*(.38+.055*Math.cos(i*14))
+    const px=Math.cos(a)*r*(.72-i*.05),py=Math.sin(a)*r*(.72-i*.05)
+    h+=circle(px,py,size,'url(#leaves)','#5e7a4944',.012)
+  }
+  return at(x,y,h)
+}
+function garden(b){
+  const r=Math.min(b.w,b.d,2)*.37
+  let h=box(b,'url(#turf)')
+  if(r>.19){
+    h+=tree(b.x+r*1.32,b.y+r*1.36,r,1)
+    h+=tree(endX(b)-r*1.2,endY(b)-r*1.3,r*.75,3)
+    for(let i=0;i<5;i++)h+=at(b.x+b.w*.29,b.y+b.d*(.58+.07*i),foliage(r*.31,i%2))
+    if(Math.min(b.w,b.d)>1.5){
+      const p=fixture(midX(b),midY(b))
+      p.shade(-.59,-.24,1.18,.48)
+      p.slab(-.55,-.21,1.1,.42,0,.38,'#6a5e4d')
+      for(let i=0;i<5;i++)p.slab(-.61,-.245+i*.106,1.22,.09,.38,.05,'#bd8a54')
+      p.draw()
+    }
+  }
+  return h
+}
+function compactLiving(b,p,t){
+  const w=t%2?b.d:b.w,d=t%2?b.w:b.d
+  const a=fixture(midX(b),midY(b),t)
+  const left=-Math.min(1.49,w/2)
+  const bottom=Math.min(.91,d/2-.02)
+  a.top(0,rect(left+.35,-bottom+.09,-.1-1.6*left,bottom*2-.18,p.rug,.028)+rect(left+.35,-bottom+.09,-.1-1.6*left,bottom*2-.18,'url(#stripes)',.028))
+  a.shade(left,-bottom,.81,bottom*2,.1)
+  a.slab(left,-bottom,.81,bottom*2,0,.38,p.seat,.09)
+  for(let i=0;i<2;i++){
+    a.slab(left+.13,i?0:-bottom+.095,.67,bottom-.1,.38,.1,p.seat,.052)
+    a.slab(left,i?-bottom:bottom-.11,.78,.11,.38,.28,p.seat,.048)
+  }
+  a.slab(left,-bottom,.14,bottom*2,.38,.42,p.seat,.07)
+  a.top(.5,rotate(13,left+.32,-.4,rect(left+.18,-.54,.276,.279,p.throw,.047)))
+  a.disc(.15,0,.235,0,.37,p.oak)
+  a.top(.37,at(.15,0,foliage(.102)))
+  a.slab(-left-.29,-.71,.29,1.42,0,.36,p.oak)
+  a.slab(-left-.149,-.53,.054,1.06,.36,.612,outline)
+  a.draw()
+}
+function living(b,p,t){
+  const k=Math.min(1,(t%2?b.d:b.w)/3.77,(t%2?b.w:b.d)/2.98)
+  const a=fixture(midX(b),midY(b),t,k)
+  a.top(0,rect(-1.24,-1.23,2.63,2.46,p.rug,.07,p.edge,.014)+rect(-1.24,-1.23,2.63,2.46,'url(#stripes)',.07)+rect(-1.15,-1.14,2.45,2.28,'none',.045,'#fff9',.036))
+  a.draw(-1.9)
+  function item(dx,dy){
+    const c=Math.cos(t*Math.PI/2),s=Math.sin(t*Math.PI/2)
+    return fixture(midX(b)+(dx*c-dy*s)*k,midY(b)+(dy*c+dx*s)*k,t,k)
+  }
+  const sofa=item(-1.23,0)
+  sofa.shade(-.47,-1.34,.92,2.68,.1)
+  sofa.shade(.4,.49,.78,.85,.08)
+  sofa.slab(-.46,-1.34,.92,2.68,.07,.32,p.seat,.11)
+  sofa.slab(.36,.5,.84,.84,.07,.32,p.seat,.07)
+  for(let i=0;i<3;i++){
+    const y=-1.17+i*.78,w=i===2?1.39:.73
+    sofa.slab(-.23,y,w,.77,.39,.08,p.seat,.085)
+    sofa.top(.47,rect(-.23,y,w,.77,'url(#fabric)',.085))
+  }
+  sofa.slab(-.45,-1.33,.22,2.66,.39,.42,p.seat,.09)
+  for(const y of [-1.34,1.18])sofa.slab(-.43,y,.94,.16,.39,.24,p.seat,.07)
+  for(let i=0;i<2;i++)sofa.top(.64,rotate(i?-14:13,0,i?.91:-.92,rect(-.24,i?.71:-1.12,.42,.42,i?p.throw:'#f5edd8',.07,'#70553e55')+rect(-.2,i?.75:-1.08,.34,.34,'none',.05,'#fff6',.012)))
+  sofa.draw()
+  const table=item(.08,-.12)
+  table.top(0,ellipse(.02,.05,.59,.62,'url(#shadow)'))
+  table.disc(0,0,.28,0,.34,p.edge)
+  table.disc(0,0,.445,.34,.054,p.oak)
+  table.top(.395,circle(0,0,.41,'none','#fff4',.017)+rotate(-15,-.14,0,rect(-.25,-.07,.21,.28,'#f1ead8',.01)+rect(-.24,-.083,.2,.27,'#6e827b',.01)+line(-.23,-.04,-.07,-.04,'#ffedc9',.02))+at(.15,-.1,foliage(.146)))
+  table.draw()
+  const console=item(1.62,0)
+  console.shade(-.18,-1,.36,2)
+  console.slab(-.19,-1,.38,2,0,.39,p.oak)
+  console.top(.39,rect(-.1,-.24,.2,.48,'#4d504b',.027))
+  console.slab(-.05,-.69,.073,1.38,.42,.76,'#283436',.025)
+  console.draw()
+  const pot=item(1.6,-1.29)
+  pot.disc(0,0,.14,0,.35,'#b57451')
+  pot.top(.6,foliage(.325))
+  pot.draw()
+}
+function dining(b,p,t){
+  const k=Math.min(1,(t%2?b.d:b.w)/2.05,(t%2?b.w:b.d)/2.42)
+  const a=fixture(midX(b),midY(b),t,k)
+  for(const side of [-1,1])for(const y of [-.46,.46]){
+    const x=side*.64
+    a.shade(x-.225,y-.236,.45,.472,.09)
+    for(const dx of [-.17,.17])a.slab(x+dx-.025,y-.16,.05,.35,0,.43,p.edge,0)
+    a.slab(x-.225,y-.236,.45,.472,.43,.06,p.seat,.11)
+    a.slab(x+side*.215-.04,y-.235,.08,.47,.49,.32,p.edge,.04)
+  }
+  a.shade(-.45,-.86,.9,1.72)
+  a.slab(-.21,-.54,.42,1.08,0,.74,p.edge)
+  a.slab(-.45,-.86,.9,1.72,.74,.054,p.oak,.115)
+  let h=''
+  for(const y of [-.45,.45])for(const x of [-.243,.243])h+=circle(x,y,.149,'#fbfaf2','#847560',.01)+circle(x,y,.10,'none','#d4cabc',.01)
+  a.top(.795,h+circle(0,0,.108,'#fcf2dc')+foliage(.14,1))
+  a.draw()
+}
+function kitchen(b,p,t){
+  const w=t%2?b.d:b.w,d=t%2?b.w:b.d
+  const k=Math.min(1,w/2.2,d/2.1)
+  const x=-w/(2*k),y=-d/(2*k)
+  const a=fixture(midX(b),midY(b),t,k)
+  function counter(x,y,w,d){
+    a.shade(x,y,w,d)
+    a.slab(x+.024,y+.024,w-.048,d-.048,0,.85,p.cabinet,.015)
+    a.slab(x,y,w,d,.85,.048,'#faf9f0',.022)
+  }
+  counter(x,y,-2*x,.62)
+  counter(x,y+.62,.62,-2*y-.62)
+  const basin=Math.min(.87,w/k-.93)
+  const sx=-basin/2+.12
+  let h=rect(sx,y+.11,basin,.432,'url(#steel)',.08,'#809095')+rect(sx+.045,y+.149,basin-.09,.35,'#c4d0cc',.055,'#8e9a96')+circle(.12,y+.31,.046,'#8d9895')
+  h+=circle(.12,y+.068,.044,'#778c8e')+rect(.094,y+.05,.055,.22,'#f8faf8',.016,'#879592',.014)
+  h+=rect(x+.053,-.34,.51,.69,'#354042',.035)
+  for(const px of [.19,.423])for(const py of [-.167,.167])h+=circle(x+px,py,.094,'#293030','#b5b3a8',.014)+circle(x+px,py,.045,'none','#899492',.012)
+  h+=rect(-x-.55,y+.09,.43,.33,p.oak,.034)+at(-x-.32,y+.26,foliage(.107,1))+at(x+.28,y+.27,foliage(.235))
+  a.top(.9,h)
+  if(d/k>2.7&&w/k>2.5){
+    counter(x,-y-.65,Math.min(1.69,w/k-.95),.65)
+    a.top(.9,circle(x+.62,-y-.32,.17,'#a36c3d')+circle(x+.56,-y-.37,.071,'#d59d34')+circle(x+.685,-y-.35,.065,'#adb84f')+circle(x+.62,-y-.254,.065,'#cc703a'))
+  }
+  a.draw()
+}
+
+
+function singleBedroom(b,p,t){
+  const w=t%2?b.d:b.w,d=t%2?b.w:b.d
+  const a=fixture(midX(b),midY(b),t)
+  const left=-Math.min(.766,w/2-.035),top=-d/2
+  a.top(0,rect(left+.12,top+.245,1.24,1.72,p.rug,.02))
+  a.shade(left,top,.956,2.02)
+  a.slab(left,top,.956,2.015,0,.38,p.edge,.033)
+  a.slab(left+.025,top+.04,.906,1.95,.38,.12,'#fbf8f2',.083)
+  a.slab(left+.178,top+.113,.585,.375,.5,.09,'#fffdf3',.071)
+  a.slab(left+.018,top+.624,.921,1.369,.5,.061,p.seat,.056)
+  a.top(.564,rect(left+.02,top+.63,.9,.17,'#fff9',.023)+rect(left+.016,top+1.542,.925,.241,p.throw,.015))
+  a.slab(left+1.01,top,.353,.395,0,.44,p.oak)
+  a.disc(left+1.19,top+.2,.118,.44,.18,'#fcf8dd')
+  a.draw()
+}
+function bedroom(b,p,t){
+  const k=Math.min(1,(t%2?b.d:b.w)/2.49,(t%2?b.w:b.d)/2.88)
+  const a=fixture(midX(b),midY(b),t,k)
+  a.top(0,rect(-1.03,-.86,2.06,2.05,p.rug,.025)+rect(-1.03,-.86,2.06,2.05,'url(#stripes)',.025))
+  for(const x of [-1,1]){
+    a.shade(x-.189,-1.31,.378,.439)
+    a.slab(x-.189,-1.31,.378,.439,0,.48,p.oak)
+    a.disc(x,-1.078,.123,.48,.19,'#f7edcc')
+  }
+  a.shade(-.8,-1.34,1.6,2.12)
+  a.slab(-.82,-1.34,1.64,.13,0,.97,p.edge,.038)
+  a.slab(-.78,-1.235,1.56,2.02,.1,.34,p.oak,.04)
+  a.slab(-.77,-1.22,1.54,2,.44,.12,'#faf8f0',.079)
+  for(const x of [-.67,.035])a.slab(x,-1.163,.634,.406,.56,.113,'#fffdf8',.074)
+  a.slab(-.78,-.605,1.56,1.414,.56,.065,p.seat,.055)
+  a.top(.63,rect(-.765,-.574,1.53,1.363,'url(#fabric)',.054)+rect(-.783,-.63,1.566,.19,'#ffffff6e',.031)+rect(-.8,.386,1.6,.295,p.throw,.014)+rect(-.8,.386,1.6,.295,'url(#stripes)',.014))
+  a.draw()
+}
+function bathroom(b,p,t){
+  const w=t%2?b.d:b.w,d=t%2?b.w:b.d
+  const k=Math.min(1,w/1.56,d/1.26)
+  const x=w/(2*k),y=d/(2*k)
+  const a=fixture(midX(b),midY(b),t,k)
+  a.shade(-x,y-.53,.7,.53)
+  a.slab(-x,y-.53,.7,.53,0,.82,p.cabinet)
+  a.slab(-x,y-.53,.7,.53,.82,.043,'#f6f4e9')
+  a.top(.867,ellipse(-x+.35,y-.286,.251,.156,'url(#steel)','#7a9295')+circle(-x+.35,y-.28,.025,'#81918b')+rect(-x+.328,y-.16,.044,.12,'#617171'))
+  a.slab(x-.599,y-.69,.402,.64,.05,.318,'#f4f5ef',.192)
+  a.slab(x-.64,y-.187,.48,.187,.368,.37,'#fcfbf6',.04)
+  a.top(.372,ellipse(x-.4,y-.443,.165,.208,'#fbfcf9','#859795')+ellipse(x-.4,y-.443,.108,.139,'#d3dedb','#bbb'))
+  a.top(.74,circle(x-.4,y-.084,.044,'#afb8b0'))
+  if(d/k>1.65){
+    a.top(0,rect(x-.86,-y,.86,.86,'#c8dedc',.012,'#8aaba7')+line(x-.86,-y,x,-y+.86,'#9eb4af',.012)+line(x,-y,x-.86,-y+.86,'#9eb4af',.012)+circle(x-.43,-y+.43,.052,'#617679'))
+    a.slab(x-.865,-y+.834,.87,.027,0,.85,'#80bbb8')
+    a.disc(x-.14,-y+.41,.1,.55,.018,'#e0e6df')
+  }
+  a.draw()
+}
+function office(b,p,t,gym=false){
+  const k=Math.min(1,(t%2?b.d:b.w)/1.97,(t%2?b.w:b.d)/1.7)
+  const a=fixture(midX(b),midY(b)+(gym?0:t===2?Math.max(0,b.d/2-.9):0),t,k)
+  if(gym){
+    a.top(0,rect(-.65,-.74,1.3,1.48,p.rug,.03))
+    a.slab(-.22,-.55,.44,1.175,0,.49,p.seat,.06)
+    for(const x of [-.65,.65])a.slab(x-.075,-.45,.15,.12,0,.97,outline)
+    a.slab(-.9,-.425,1.8,.066,.97,.062,'#88979c')
+    for(const x of [-.8,.8])a.slab(x-.063,-.6,.126,.398,.79,.35,'#3b4342',.045)
+  }else{
+    a.shade(-.9,-.715,1.8,.68)
+    a.slab(-.85,-.66,1.7,.52,0,.71,p.edge)
+    a.slab(-.9,-.715,1.8,.68,.71,.054,p.oak)
+    a.top(.767,rect(-.31,-.617,.62,.376,'#d3d8d8',.023)+rect(-.25,-.57,.5,.201,'#505552',.008)+rect(.47,-.55,.287,.399,'#fffbed')+at(-.67,-.464,foliage(.17)))
+    a.slab(-.28,.04,.56,.52,.09,.34,p.seat,.098)
+    a.slab(-.28,.508,.56,.093,.43,.43,p.seat,.05)
+  }
+  a.draw()
+}
+function parking(b,p,t){
+  const k=Math.min(1,(t%2?b.d:b.w)/2.26,(t%2?b.w:b.d)/4.84)
+  const a=fixture(midX(b),midY(b),t,k)
+  a.shade(-.94,-2.169,1.88,4.338,.38)
+  for(const x of [-.862,.862])for(const y of [-1.41,1.41])a.slab(x-.107,y-.326,.214,.652,0,.652,'#283634',.076)
+  a.slab(-.903,-2.169,1.806,4.338,.2,.81,'#fbfaf4',.37,'#576363',.02)
+  a.slab(-.82,-1.25,1.64,2.97,1.01,.23,'#41585b',.31)
+  a.slab(-.699,-.571,1.398,1.848,1.24,.211,'#f7f6ef',.207)
+  let h=rect(-.499,-.408,.998,.796,'#3e5256',.089)
+  for(const x of [-.777,.777]){
+    h+=rect(x-.061,1.917,.175,.149,'#c25139',.054)+rect(x-.065,-2.022,.14,.227,'#f0d4a4',.044)
+    h+=ellipse(x*1.21,-.827,.102,.134,'#fafbf9','#415355')
+  }
+  a.top(1.455,h)
+  a.draw()
+}
+const contents={living,dining,kitchen,bedroom,bath:bathroom,parking,office,gym:(b,p,t)=>office(b,p,t,true)}
+function surface(b,r){
+  const p=palettes[r.tone]
+  if(r.kind==='garden')return garden(pad(b,.018))
+  if(r.kind==='parking')return box(b,'url(#paving)')
+  const tiled=r.kind==='bath'||r.kind==='kitchen'
+  return box(b,tiled?p.tile:p.wood)+box(b,tiled?'url(#ceramic)':'url(#wood)')
+}
+function stairs(b,s){
+  const [w,d]=stairSize[s.form]
+  const a=fixture(midX(b),midY(b),s.turn)
+  const left=-w/2,right=w/2,top=-d/2,bottom=d/2
+  const sign=s.flip?-1:1
+  const rise=2.97/18
+  const steps=[]
+  let route
+  function step(x,y,width,depth,i){
+    const z=i*rise
+    const depthKey=(x+width/2)*Math.sin(angle+s.turn*Math.PI/2)+(y+depth/2)*Math.cos(angle+s.turn*Math.PI/2)
+    steps.push({x,y,width,depth,z,depthKey})
+  }
+  const inset=.08
+  if(s.form==='straight'){
+    const pitch=(d-2*inset)/18
+    for(let i=0;i<18;i++)step(left+inset,bottom-inset-(i+1)*pitch,w-2*inset,pitch,i+1)
+    route=[[0,bottom-.24],[0,top+.28]]
+  }else if(s.form==='turn'){
+    const run=(d-1.08-inset)/9,flight=w/2-.13
+    for(let i=0;i<9;i++){
+      step(-w*.25*sign-flight/2,bottom-inset-(i+1)*run,flight,run,i+1)
+      step(w*.25*sign-flight/2,top+1.08+i*run,flight,run,i+10)
+    }
+    step(left+inset,top+inset,w-2*inset,1,9)
+    route=[[-w*.25*sign,bottom-.27],[-w*.25*sign,top+.58],[w*.25*sign,top+.58],[w*.25*sign,bottom-.31]]
+  }else{
+    const pitch=(d-1.08-inset)/9
+    const x=sign>0?left+inset:right-1.08
+    for(let i=0;i<9;i++){
+      step(x,bottom-inset-(i+1)*pitch,1,pitch,i+1)
+      step(sign>0?left+1.08+i*pitch:right-1.08-(i+1)*pitch,top+inset,pitch,1,i+10)
+    }
+    step(x,top+inset,1,1,9)
+    route=[[(left+.58)*sign,bottom-.26],[(left+.58)*sign,top+.58],[(right-.26)*sign,top+.58]]
+  }
+  if(orbit)steps.sort((l,r)=>l.depthKey-r.depthKey)
+  a.top(.025,rect(left,top,w,d,'#e9e4d7',0,'#716d62',.028))
+  for(const step of steps){
+    const {x,y,width,depth,z}=step
+    a.slab(x,y,width,depth,0,z,orbit?'#deb786':'#faf2df',0,'#796f61',.018)
+  }
+  const [x,y]=route.at(-1),[xx,yy]=route.at(-2)
+  const heading=Math.atan2(y-yy,x-xx)*180/Math.PI
+  const ink=selected==='stairs'?teal:'#384944'
+  if(!orbit){
+    a.top(0,path('M'+route.map(v=>v.join(' ')).join('L'),'none','#fffdf2',.096)+path('M'+route.map(v=>v.join(' ')).join('L'),'none',ink,.052)+circle(...route[0],.098,ink,'white',.028)+at(x,y,rotate(heading,0,0,path('M-.23 -.138L.04 0L-.23 .138Z',ink,ink,.02))))
+  }
+  a.draw()
+}
+
+
+function wallSegments(){
+  const {b,stair,spaces,empty}=scene
+  const f=house.floors[level]
+  const segments=[]
+  const outer=level>0
+  for(const i of [0,1,2,3]){
+    const vertical=i>=2
+    const edge=[endY(b)-.115,b.y+.115,b.x+.115,endX(b)-.115][i]
+    const start=vertical?b.y:b.x,span=vertical?b.d:b.w
+    const id='side'+i
+    const fixed=site.gaps[i]===0&&!site.roads[i]
+    const door=!!site.roads[i]&&level===0
+    const kind=f.openings[id]?.kind??(!outer?'open':fixed?'wall':door?'door':'window')
+    const centre=f.openings[id]?.at??(i===1?.205:i===0?.37:.82)
+    segments.push({id,vertical,edge,start,span,kind,centre,outer:true,side:i,fixed,width:Math.min(i===1?1.65:i>=2?.92:2.5,span*(i===1?.238:.36))})
+  }
+  const boxes=[...spaces,...empty]
+  if(stair)boxes.push(stair)
+  const candidates=[]
+  for(let i=0;i<boxes.length;i++){
+    const a=boxes[i]
+    for(let j=i+1;j<boxes.length;j++){
+      const c=boxes[j]
+      const vertical=Math.abs(a.x-endX(c))<.001||Math.abs(c.x-endX(a))<.001
+      if(!vertical&&Math.abs(a.y-endY(c))>=.001&&Math.abs(c.y-endY(a))>=.001)continue
+      const edge=vertical?Math.max(a.x,c.x):Math.max(a.y,c.y)
+      const start=vertical?Math.max(a.y,c.y):Math.max(a.x,c.x)
+      const end=vertical?Math.min(endY(a),endY(c)):Math.min(endX(a),endX(c))
+      const span=end-start
+      if(span<.025)continue
+      const atStair=a===stair||c===stair
+      const closed=f.rooms[i]?.walls||f.rooms[j]?.walls
+      const id=i+'_'+j
+      const kind=f.openings[id]?.kind??(closed?'wall':'open')
+      const centre=f.openings[id]?.at??.5
+      const seg={id,vertical,edge,start,span,kind,centre,atStair,i,j,outer:false,width:1.1}
+      segments.push(seg)
+      if(closed&&!atStair&&span>=1.12)candidates.push(seg)
+    }
+  }
+  for(let i=0;i<f.rooms.length;i++){
+    if(!f.rooms[i].walls)continue
+    let winner,score=0
+    for(const seg of candidates){
+      if(seg.i!==i&&seg.j!==i)continue
+      const neighbour=seg.i===i?seg.j:seg.i
+      const other=f.rooms[neighbour]
+      const value=seg.span+(other?.walls?0:10)+(other?0:4)
+      if(value>score){
+        winner=seg
+        score=value
+      }
+    }
+    if(winner&&!f.openings[winner.id])winner.kind='door'
+  }
+  return segments
+}
+function opening(wall){
+  const {kind,span,start,width}=wall
+  const override=house.floors[level].openings[wall.id]
+  const length=kind==='window'||kind==='door'?clamp(override?.width??(kind==='door'?.88:width),0,Math.max(0,span-.42)):0
+  const margin=Math.min(.21,(span-length)/2)
+  const position=start+clamp(span*wall.centre,length/2+margin,span-length/2-margin)
+  return {position,length}
+}
+function segmentBox(wall,start=wall.start,span=wall.span,thickness=wall.outer?.23:.115){
+  return wall.vertical?section(wall.edge-thickness/2,start,thickness,span):section(start,wall.edge-thickness/2,span,thickness)
+}
+function wallGraphics(wall){
+  const {start,span,kind,outer,vertical,edge}=wall
+  if(kind==='open')return
+  const {position,length}=opening(wall)
+  const lo=position-length/2,hi=position+length/2
+  const h=1.07
+  const far=outer&&[scene.c<0,scene.c>0,scene.s>0,scene.s<0][wall.side]
+  const height=outer?(far?1.6:.33):h
+  function solid(from,to){
+    if(to-from<.001)return
+    const r=segmentBox(wall,from,to-from)
+    const a=fixture(midX(r),midY(r))
+    const x=-r.w/2,y=-r.d/2
+    if(!orbit)a.top(0,rect(x+.036,y+.064,r.w+.024,r.d+.028,'#27333722'))
+    a.slab(x,y,r.w,r.d,0,height,orbit?'#fffbef':outline,0,orbit?'#8c887c':'',.016)
+    if(orbit)a.top(height,rect(x,y,r.w,r.d,'#475652',0))
+    a.draw(orbit?(outer?(far?-5:5):0):5)
+  }
+  if(length<.35){
+    solid(start,start+span)
+    return
+  }
+  solid(start,lo)
+  solid(hi,start+span)
+  const a=fixture(vertical?edge:position,vertical?position:edge,vertical?1:0)
+  if(kind==='window'){
+    const d=outer?.23:.115
+    a.slab(-length/2,-d/2,length,d,0,Math.min(.82,height),'#c9dfdf',0,outline,.019)
+    const top=orbit?Math.min(.82,height):0
+    a.top(top,rect(-length/2,-.028,length,.056,'#fff',0,outline,.016)+rect(-.023,-d/2,.046,d,outline))
+    if(far){
+      for(const x of [-length/2,0,length/2])a.slab(x-.024,-d/2,.048,d,.82,.78,'#6d807f')
+      a.slab(-length/2,-.035,length,.07,1.56,.04,outline)
+    }
+  }else{
+    const bath=!outer&&[wall.i,wall.j].some(i=>house.floors[level].rooms[i]?.kind==='bath')
+    if(bath){
+      a.top(.016,rect(-length/2,-.044,length,.088,'#fffdf4',0,outline,.015)+line(-length/2,-.015,.06,-.015,outline,.025)+line(-.06,.02,length/2,.02,outline,.025))
+      a.draw(orbit?0:5)
+      return
+    }
+    const flip=outer?(wall.side===1||wall.side===3):true
+    const door=path('M'+length/2+' 0 A'+length+' '+length+' 0 0 1 '+(-length/2)+' '+length,'none','#5b6767',.018)+rect(-length/2,0,.055,length,'#b8a07a',0,outline,.016)
+    a.top(.01,flip?door:transform('scale(1 -1)',door))
+  }
+  a.draw(orbit?(outer?(far?-5:5):0):5)
+}
+function surroundings(){
+  const {w,d,scale,width,height}=scene
+  const bounds=section(0,0,w,d)
+  const size=Math.max(width,height)/scale*2
+  let h=''
+  for(let i=0;i<4;i++){
+    if(!site.roads[i])continue
+    const x=[0,0,0,w][i],y=[d,0,0,0][i]
+    const thickness=Math.min(site.roads[i],46/scale)
+    const road=rect(-size,.054,size*2,site.roads[i],'#c2cbc9')+rect(-size,.055,size*2,.128,'#e9e9df')+line(-size,.196,size,.196,'#99a6a1',.024)+line(-size,thickness*.5,size,thickness*.5,'#fffef8',2.2/scale,'stroke-dasharray="'+(21/scale)+' '+(19/scale)+'"')
+    h+=at(x,y,rotate([0,180,90,-90][i],0,0,road))
+  }
+  h+=box(bounds,level<0?'#dbe8dc':'#dce4cf')
+  if(level<0)h+=box(bounds,'url(#lines)')
+  else{
+    const {b}=scene
+    const limits=[section(0,endY(b),w,site.gaps[0]),section(0,0,w,site.gaps[1]),section(0,b.y,site.gaps[2],b.d),section(endX(b),b.y,site.gaps[3],b.d)]
+    for(const [i,r] of limits.entries()){
+      if(r.w<.3||r.d<.3)continue
+      const length=i<2?r.w:r.d
+      const n=Math.min(6,Math.max(1,Math.floor(length/1.85)))
+      const radius=Math.min(r.w,r.d,1.94,length/n)*.364
+      for(let k=0;k<n;k++){
+        if(i===0&&(k<2||k===n-1)||i===1&&k>1&&k<n-1||i===3&&k%3===1)continue
+        const x=i<2?r.x+length*(k+.5)/n:midX(r)
+        const y=i<2?midY(r):r.y+length*(k+.5)/n
+        h+=tree(x,y,radius*(k%2?.82:1),k+i)
+      }
+    }
+    if(site.gaps[0]>.28&&scene.usable){
+      const drive=Math.min(b.w*.49,2.86)
+      h+=rect(b.x,endY(b),drive,site.gaps[0],'url(#paving)')
+      const width=Math.min(b.w*.23,1.12),n=Math.max(1,Math.round(site.gaps[0]/.48))
+      for(let j=0;j<n;j++)h+=rect(endX(b)-width-.12,endY(b)+j*site.gaps[0]/n+.038,width,site.gaps[0]/n-.077,'#eeece2',.022,'#b3bca4',.015)
+    }
+  }
+  return h+box(bounds,'none',0,'#76877c',1.25/scale)
+}
+function drawFloor(){
+  const {b,spaces,stair}=scene
+  const f=house.floors[level]
+  let h=''
+  if(!scene.usable)return h
+  const {scale}=scene
+  if(level<0){
+    h+=box(b,'#fffff9',0,teal,1.6/scale,'stroke-dasharray="'+7/scale+' '+4/scale+'"')
+    return h
+  }
+  h+=box(section(b.x+.09,b.y+.12,b.w+.05,b.d+.05),'#243b3026')+box(b,level?'#efddc5':'url(#paving)')
+  if(level>0)h+=box(b,'url(#wood)')
+  spaces.forEach((r,i)=>{
+    const room=f.rooms[i]
+    h+=surface(r,room)
+    const area=pad(r,level?.215:.13)
+    if(!contents[room.kind])return
+    let t=room.orientation
+    const {w,d}=area
+    if((room.kind==='living'||room.kind==='bath')&&d>w*1.13||
+        ['bedroom','dining','parking'].includes(room.kind)&&w>d*1.13)t=(t+1)%4
+    const width=t%2?d:w,depth=t%2?w:d
+    const colour=palettes[room.tone]
+    if(room.kind==='bedroom'&&(width<2.06||depth<2.38)&&width>=1.47&&depth>=2.04)return singleBedroom(area,colour,t)
+    if(room.kind==='living'&&(width<3.24||depth<2.56)&&width>=2.13&&depth>=1.58)return compactLiving(area,colour,t)
+    const minimum={living:[3.02,2.39],bedroom:[2,2.3],kitchen:[1.64,1.57],dining:[1.6,1.88],bath:[1.22,.99],parking:[1.97,4.22],office:[1.52,1.3],gym:[1.52,1.3]}[room.kind]
+    if(width<minimum[0]||depth<minimum[1]){
+      scene.compact.push(i)
+      return
+    }
+    contents[room.kind](area,palettes[room.tone],t)
+  })
+  if(stair)stairs(stair,house.stairs)
+  scene.segments=wallSegments()
+  scene.segments.forEach(wallGraphics)
+  if(!level){
+    for(const x of [b.x+.15,endX(b)-.15])for(const y of [b.y+.15,midY(b),endY(b)-.15]){
+      const a=fixture(x,y)
+      a.slab(-.15,-.15,.3,.3,0,1.52,outline,0)
+      a.draw()
+    }
+  }
+  if(orbit)scene.objects.sort((a,b)=>a.depth-b.depth)
+  for(const item of scene.objects)h+=item.graphic
+  return h
+}
+function draw(){
+  scene=frame()
+  plan.classList.toggle('orbit',orbit)
+  const {width,height,matrix}=scene
+  if(width<100||height<100)return
+  let h=definitions()+rect(0,0,width,height,'url(#points)')
+  h+=transform(matrix,surroundings()+drawFloor())
+  h+=controls()
+  plan.setAttribute('viewBox','0 0 '+width+' '+height)
+  plan.innerHTML=h
+}
+
+
+const isWall=()=>selected.startsWith('wall')
+const wallIndex=()=>Number(selected.slice(4))
+const chosenWall=()=>isWall()?scene.segments?.[wallIndex()]:undefined
+const roomBox=()=>scene.spaces[selectedIndex()]
+const inputSize=b=>length(b.w)+' × '+length(b.d)+' '+units
+const wallNames={open:'Open',wall:'Wall',window:'Window',door:'Door'}
+function badge(x,y,value,key,solid=false){
+  const w=Math.max(37,value.length*7.85+18)
+  const px=clamp(x,w/2+3,scene.width-w/2-3)
+  const py=clamp(y,17,scene.height-18)
+  const body=rect(-w/2,-14,w,28,solid?teal:'#fffffc',7,solid?'#fff':'#bdc9c2',1)+textAt(0,.5,value,14,solid?'#fff':teal,610)
+  return at(px,py,key?hit(key,value,body+target(section(-w/2-2,-21,w+4,42),7),'pointer'):body)
+}
+function handle(x,y,key,horizontal,label){
+  const body=rect(-8,-17,16,34,teal,7,'white',2)+line(-1.6,-6,-1.6,6,'#fff',1.35)+line(1.6,-6,1.6,6,'#fff',1.35)
+  return at(x,y,hit(key,label,rotate(horizontal?0:90,0,0,body+target(section(-20,-24,40,48),9)),horizontal?'ew':'ns'))
+}
+function roadBadge(i){
+  const {w,d,scale}=scene
+  const [x,y]=[[w/2,d],[w/2,0],[0,d/2],[w,d/2]][i]
+  const [px,py]=project(x,y)
+  const road=site.roads[i]>0
+  const label=(road?'Edit ':'Add ')+sides[i].toLowerCase()+' road'
+  const picked=selected==='road'+i
+  const color=picked?'#fff':teal
+  const graphic=rect(road?-21:-15,-15,road?42:30,30,picked?teal:'#fffefb',road?8:15,'#b3c4b9',1)+at(-10,-10,transform('scale(.833)',path(icons[road?'road':'add'],'none',color,2,'stroke-linecap="round" stroke-linejoin="round"')))
+  const span=(i<2?w:d)*scale
+  const bounds=i<2?section(-span/2,-20,span,41):section(-21,-span/2,42,span)
+  return at(px+(i===2?-26:i===3?26:0),py+(i===0?26:i===1?-26:0),hit('road'+i,label,graphic+target(bounds,5),road?'road':'pointer'))
+}
+function siteControls(){
+  const {w,d,b,usable,scale,width,height}=scene
+  const [x,y]=project(w,d)
+  let h=''
+  if(usable){
+    const [bx,by]=project(midX(b),midY(b))
+    const label=area(size(b))
+    const labelSize=Math.min(18,(b.w*scale-15)*1.69/label.length)
+    if(b.d*scale>28&&labelSize>=12)h+=textAt(bx,by,label,labelSize,outline,620)
+    if(!drag||drag.key!=='corner'){
+      const gapPoints=[[midX(b),endY(b)],[midX(b),b.y],[b.x,midY(b)],[endX(b),midY(b)]]
+      for(let i=0;i<4;i++){
+        const [X,Y]=project(...gapPoints[i])
+        if(Math.min(b.w*scale,b.d*scale)<90&&selected!=='gap'+i)continue
+        const value=length(site.gaps[i])+''
+        const gap=site.gaps[i]*scale
+        const badgeWidth=Math.max(36,value.length*7.7+8)
+        const crowded=b.w*scale<90+label.length*9&&b.d*scale>=123
+        const offset=gap>(i<2?31:badgeWidth+3)?-gap/2:i<2?15:badgeWidth/2+2
+        const px=X+(i===2?offset:i===3?-offset:0)
+        const py=Y+(i===0?-offset:i===1?offset:0)+(crowded&&i>=2?b.d*scale*.21:0)
+        const active=selected==='gap'+i||drag?.key==='gap'+i
+        const box=rect(-badgeWidth/2,-13,badgeWidth,26,active?teal:'#f4faf6',7,teal,1)+textAt(0,0,value,13,active?'white':teal,610)
+        h+=at(px,py,hit('gap'+i,sides[i]+' setback',box+target(section(-22,-21,44,42),8),i<2?'ns':'ew'))
+      }
+    }
+  }
+  if(drag?.key!=='corner')for(let i=0;i<4;i++)h+=roadBadge(i)
+  const grip=circle(0,0,13,orange,'white',2)+path('M-5 2 2-5M-2 5 5-2','none','#fff',1.8,'stroke-linecap="round"')+target(section(-22,-22,44,44),15)
+  h+=at(Math.min(width-15,x),Math.min(height-15,y),hit('corner','Drag to reshape at fixed area',grip,'corner'))
+  return h
+}
+function hits(b,key,label,width=1.8){
+  const current=selected===key
+  const graphic=box(b,current?'#00867515':'#0086750e',0,teal,(current?width+1:width)/scene.scale)
+  return hit(key,label,(current?graphic:group('class="hover"',graphic))+target(b))
+}
+function neighbours(b,cut){
+  const {vertical,edge,box}=cut
+  const start=vertical?b.y:b.x,end=vertical?endY(b):endX(b)
+  const lo=vertical?box.y:box.x,hi=vertical?endY(box):endX(box)
+  const near=vertical?b.x:b.y,far=vertical?endX(b):endY(b)
+  const a=Math.max(start,lo),c=Math.min(end,hi)
+  return (Math.abs(edge-near)<.001||Math.abs(edge-far)<.001)&&c-a>.28?(a+c)/2:null
+}
+function moveSpots(){
+  const {b}=scene
+  const scale=scene.scale*(orbit?scene.a:1)
+  let h=box(b,'#fffdf180')
+  const labels=['Back left','Back centre','Back right','Middle left','Centre','Middle right','Front left','Front centre','Front right']
+  for(let i=0;i<9;i++){
+    const x=(i%3)/2,y=Math.floor(i/3)/2
+    const here=house.stairs.x===x&&house.stairs.y===y
+    const cx=b.x+(.16+x*.68)*b.w,cy=b.y+(.16+y*.68)*b.d
+    const body=circle(0,0,14/scale,here?teal:'white',teal,1.75/scale)+circle(0,0,4/scale,here?'white':teal)+target(section(-21/scale,-21/scale,42/scale,42/scale),21/scale)
+    h+=at(cx,cy,hit('spot'+i,labels[i],body,'moveSpot'))
+  }
+  return transform(scene.matrix,h)
+}
+function controls(){
+  if(level<0)return siteControls()
+  const {matrix,stair,spaces,segments,scale,cuts,empty}=scene
+  if(!scene.usable)return ''
+  if(menu==='position'&&stair)return moveSpots()
+  let zones='',overlay=''
+  spaces.forEach((r,i)=>{
+    const label=roomNames[house.floors[level].rooms[i].kind]
+    zones+=hits(r,'room'+i,label)
+    if(scene.compact.includes(i)&&selected!=='room'+i&&!orbit)overlay+=textAt(...project(midX(r),midY(r)),label,13)
+  })
+  empty.forEach((b,i)=>{
+    if(b.w>.85&&b.d>.85)zones+=hits(b,'empty'+i,'Open space')
+  })
+  if(stair)zones+=hits(stair,'stairs','Stairs',2.2)
+  if(!orbit){
+    cuts.forEach(({vertical,box:b,edge},i)=>{
+      const w=15/scale
+      const r=vertical?section(edge-w/2,b.y,w,b.d):section(b.x,edge-w/2,b.w,w)
+      const x=vertical?edge:midX(b),y=vertical?midY(b):edge
+      const line=vertical?rect(edge-1/scale,b.y,2/scale,b.d,teal):rect(b.x,edge-1/scale,b.w,2/scale,teal)
+      const tag='cut'+i
+      zones+=hit(tag,'Resize adjacent rooms',(selected===tag?line:group('class="hover"',line))+target(r),vertical?'ew':'ns')
+      if(selected===tag)overlay+=handle(...project(x,y),tag,vertical,'Resize adjacent rooms')
+    })
+  }
+  segments.forEach((wall,i)=>{
+    if(wall.kind==='open')return
+    const key='wall'+i
+    const {position,length}=opening(wall)
+    const band=segmentBox(wall,wall.start,wall.span,Math.max(wall.outer?.23:.115,(orbit?13:17)/scale))
+    const actual=length>.35?segmentBox(wall,position-length/2,length,Math.max(.22,21/scale)):band
+    const body=box(actual,'#097b6c39',0,teal,2/scale)
+    if(length>.35&&!orbit)zones+=hit('edge'+i,'Edit wall',target(band))
+    zones+=hit(key,wallNames[wall.kind],(selected===key?body:group('class="hover"',body))+target(actual),wall.kind==='door'||wall.kind==='window'?'over':'pointer')
+  })
+  if(orbit&&stair){
+    const x=house.stairs.turn%2?1:.6
+    zones+=at(-scene.s*scene.lift*x,-scene.c*scene.lift*x,hit('stairs','Stairs',target(stair)))
+  }
+  const r=roomBox()
+  if(r&&!orbit){
+    for(const [i,cut] of cuts.entries()){
+      const mid=neighbours(r,cut)
+      if(mid!==null)overlay+=handle(...project(...(cut.vertical?[cut.edge,mid]:[mid,cut.edge])),'cut'+i,cut.vertical,'Drag to resize')
+    }
+    const [x,y]=project(midX(r),midY(r))
+    overlay+=badge(x,y,inputSize(r),'dimensions',true)
+  }
+  if(selected==='stairs'&&stair&&!orbit){
+    const [x,y]=project(midX(stair),midY(stair))
+    overlay+=at(x,y,hit('stairs','Drag stairs',circle(0,0,16,teal,'#fff',2)+at(-10,-10,transform('scale(.833)',path(icons.move,'none','white',1.8,'stroke-linecap="round" stroke-linejoin="round"')))+target(section(-20,-20,40,40),17),'over'))
+  }
+  if(drag?.over!==undefined&&spaces[drag.over])zones+=box(spaces[drag.over],'#00857532',0,teal,3/scale)
+  return transform(matrix,zones)+overlay
+}
+
+
+function button(action,text,symbol='',style='',name=''){
+  const label=name||text
+  return '<button type="button" data-action="'+action+'" class="'+style+'"'+(label?' title="'+label+'" aria-label="'+label+'"':'')+'>'+(symbol?icon(symbol):'')+(text?'<span>'+text+'</span>':'')+'</button>'
+}
+const smallButton=(action,symbol,name,style='')=>button(action,'',symbol,'square '+style,name)
+const choiceButton=(action,text,shape='',label='')=>button(action,text,shape,'name choice',label).replace('</button>',icon('drop')+'</button>')
+const menuRow=(title,back='')=>'<div class="line"><b>'+title+'</b><div class="space"></div>'+(back?button(back,'Back'):smallButton('dismiss','close','Close'))+'</div>'
+const infoRow=(description,css='status')=>'<p class="'+css+'">'+description+'</p>'
+function numeric(key,value,name,style='',min=0){
+  return '<input aria-label="'+name+'" title="'+name+'" data-number="'+key+'" class="'+style+'" inputmode="decimal" type="number" min="'+min+'" step="any" value="'+value+'">'
+}
+const plusMinus=(key,value,label)=>'<span class="range">'+smallButton('decrease-'+key,'subtract','Decrease '+label)+numeric(key,value,label,'value')+smallButton('increase-'+key,'add','Increase '+label)+'</span>'
+function topBar(){
+  const input=$('area')
+  const value=rounded(site.area*factor()**2,3)
+  if(document.activeElement!==input)input.value=value
+  input.style.width=clamp(String(value).length+.56,3,10)+'ch'
+  $('units').value=units
+  $('undo').disabled=!past.length
+  $('redo').disabled=!future.length
+  $('view').innerHTML=orbit?icon('plan')+'Plan':icon('cube')+'3D'
+  $('view').title=orbit?'Back to plan':'Open this floor in 3D'
+  $('turntable').hidden=!orbit
+}
+function bottomBar(){
+  if(level<0){
+    navigation.innerHTML='<div class="dimensions">'+icon('lock')+numeric('width',length(site.width),'Plot width','dimension')+'<span>×</span>'+numeric('depth',length(depth()),'Plot depth','dimension')+'<span>'+units+'</span></div>'+button('rules','Rules','','soft')+smallButton('return','check','Back to floor','active')
+    return
+  }
+  let floors=button('plot','Plot','plot','plot','Edit plot and roads')
+  const count=house.floors.length
+  if(count>Math.max(3,Math.floor((scene.width-187)/46))){
+    floors+=smallButton('lower','prev','Previous floor')+choiceButton('levels',level===0?'G':String(level),'','Choose floor').replace('name choice','chooser active')+smallButton('higher','next','Next floor')
+  }else{
+    for(let i=0;i<count;i++){
+      floors+=button(i===level?'levels':'level-'+i,i===0?'G':String(i),'',i===level?'active':'',i===level?floorName(i)+' · All floors':floorName(i))
+    }
+  }
+  navigation.innerHTML='<div id="floors">'+floors+'</div>'+button('add','Add','add','strong')
+  const active=$('floors').querySelector('.active')
+  if(active)active.setAttribute('aria-current','true')
+  const lower=$('floors').querySelector('[data-action=lower]')
+  if(lower){
+    lower.disabled=level===0
+    $('floors').querySelector('[data-action=higher]').disabled=level===count-1
+  }
+}
+function contextBar(){
+  let h=''
+  const r=selectedRoom()
+  const wall=chosenWall()
+  if(menu==='position')h=button('position-centre','Centre','move','detail')+button('done','Cancel','','soft')
+  else if(selected==='stairs'&&house.stairs){
+    const form=house.stairs.form
+    h=choiceButton('flight',stairName[form],form,'Stair shape')+button('rotate','Turn','rotate','detail','Rotate stairs')+button('flip',form==='straight'?'Reverse':'Flip','flip','detail','Reverse the climb')+button('move','Move','move','detail','Choose position')
+  }else if(r){
+    h=choiceButton('replace',roomNames[r.kind],'','Change room')+button('rotate','Turn','rotate','detail','Rotate furniture')+button('finish','Style','swatch','detail','Change finish')+button('walls',r.walls?'Open':'Enclose',r.walls?'open':'wall','detail',r.walls?'Remove room walls':'Add room walls')
+  }else if(wall){
+    h=choiceButton('wallTypes',wallNames[wall.kind],wall.kind,'Edit opening')
+    const gap=opening(wall)
+    if(gap.length)h+=numeric('opening',length(gap.length),'Opening width','value')+units
+    if(wall.kind!=='open'&&!wall.fixed)h+=smallButton('removeOpening','trash','Remove '+wallNames[wall.kind].toLowerCase(),'delete')
+  }else if(selected.startsWith('cut')){
+    const cut=scene.cuts[Number(selected.slice(3))]
+    if(cut){
+      const span=cut.vertical?cut.box.w:cut.box.d
+      h=numeric('before',length(span*cut.ratio),'First span','value')+icon(cut.vertical?'right':'straight')+numeric('after',length(span*(1-cut.ratio)),'Second span','value')+' '+units+button('half','Equal','','soft detail')
+    }
+  }else if(selected.startsWith('road')){
+    h=button('roadPosition','Road','road','detail','Move this road')+plusMinus('road',length(site.roads[activeSide]),'Road width')+units+smallButton('removeRoad','trash','Remove road','delete')
+  }else if(selected.startsWith('gap')){
+    h='<b>'+sides[activeSide]+'</b>'+plusMinus('gap',length(site.gaps[activeSide]),sides[activeSide]+' setback')+units
+  }
+  if(h&&menu!=='position')h+=smallButton('done','check','Done','done')
+  tools.hidden=!h||!!menu&&menu!=='position'
+  tools.style.top=level<0&&activeSide===0?'7px':''
+  tools.style.bottom=level<0&&activeSide===0?'auto':''
+  tools.innerHTML=h?'<div class="bar">'+h+'</div>':''
+}
+const roomButtons=()=>Object.entries(roomNames).map(([kind,name])=>button('use-'+kind,name,kind,menu==='replace'&&kind===selectedRoom()?.kind?'selected':'')).join('')
+function flightGraphic(form){
+  const s=house.stairs
+  const turn=s.turn*90
+  const line='stroke-linecap="round" stroke-linejoin="round"'
+  const A=form==='straight'?'M0 18V-18m-6 6 6-6 6 6':form==='turn'?'M-10 18V-17H10V18m-6-7 6 7 6-7':'M-12 18V-12H18m-7-6 7 6-7 6'
+  const x=form==='straight'?0:form==='turn'?-10:-12
+  const arrow=path(A,'none','currentColor',2.5,line)+circle(x,18,3.1,'currentColor')
+  return '<svg class="flight" viewBox="-26 -26 52 52">'+rotate(turn,0,0,transform('scale('+(s.flip?-1:1)+' 1)',arrow))+'</svg>'
+}
+function sizeFields(){
+  const b=roomBox()
+  if(!b)return ''
+  let fields=''
+  for(const vertical of [true,false]){
+    const name=vertical?'Width':'Depth'
+    const key=vertical?'roomWidth':'roomDepth'
+    const value=vertical?b.w:b.d
+    const cut=scene.cuts.find(c=>c.vertical===vertical&&neighbours(b,c)!==null)
+    fields+='<label class="option">'+name+' ('+units+')'+(cut?numeric(key,length(value),name):'<input aria-label="'+name+'" readonly value="'+length(value)+'" title="Fixed by the plot or stairs">')+'</label>'
+  }
+  return '<div class="line">'+fields+'</div>'
+}
+function rulesPanel(){
+  const item=current()
+  let html=menuRow('Setbacks · '+units)
+  html+='<div class="line">'+button('search',item?.name||'Custom','search','soft ruleName','Search by city or state')+(item?smallButton('source','info','Rule source'):'')+'</div>'
+  if(site.rule==='local0'){
+    html+='<div class="line"><label class="option"><select id="type" aria-label="Building type">'
+    for(const [key,label] of Object.entries({detached:'Detached',left:'Shared left wall',right:'Shared right wall',row:'Interior row house'}))html+='<option value="'+key+'"'+(key===site.type?' selected':'')+'>'+label+'</option>'
+    html+='</select></label></div>'
+  }
+  html+='<div class="line tight">'
+  for(let i=0;i<4;i++){
+    html+='<label class="option">'+sides[i]+numeric('setback'+i,ruleError?'':length(site.gaps[i]),sides[i]+' setback')+'</label>'
+  }
+  html+='</div>'
+  if(ruleError)html+=infoRow(ruleError,'warning')
+  else if(item?.kind==='BIS model'||item?.kind==='Source')html+=infoRow('Reference only. Your custom distances are unchanged.')
+  else if(site.rule==='plot')html+=infoRow('Estimated from the Balapur drawing. Confirm locally.')
+  else if(site.rule==='local0')html+=infoRow('Low-rise, non-congested areas. Check the approved layout.')
+  return html+'<div class="line">'+(site.rule!=='custom'?button('rule-custom','Custom'):'')+'<span class="space"></span>'+button('dismiss','Done','','strong')+'</div>'
+}
+function sourcePanel(){
+  const item=current()
+  if(!item)return rulesPanel()
+  let text='Use the current local rules and approved layout to set each distance.'
+  if(site.rule==='plot')text='The Plot 35 subdivision drawing shows a dashed line. These distances are estimates. Confirm the building line with the local authority.'
+  else if(site.rule==='local0'){
+    const row=site.type==='row'?6:Math.max(...site.roads)>=18?3:Math.max(...site.roads)>=15?4:5
+    text='Maharashtra UDCPR, 30 Jan 2025. Table 6-D, row '+row+'. Each road has a front setback (§6.2.6). Check local changes and your approved layout.'
+    if(site.type==='row')text+=' Only for interior row plots. Check EWS and LIG schemes separately.'
+    else if(site.type!=='detached')text+=' A shared wall requires an approved pair.'
+  }else if(item.kind==='BIS model')text='This BIS model is guidance. Check the rules adopted by the local authority.'
+  const url=item.link||'https://mahavastu.maharashtra.gov.in/file_viewers.php?para=cGRmX3BhdGg9ZmlsZXMvMjAyNi9KdW5lL3dlZWsyLzQwMi8mcGRmX25hbWU9MTc3MDY5NjE0NF9BTVJEQS0yNi0xNjM3NF9SMC5wZGZfMTFfMTFEU0VfU2lnbi5wZGZTaWduLnBkZg%3D%3D'
+  return menuRow(item.name,'rules')+infoRow(text)+'<a href="'+url+'" target="_blank" rel="noreferrer">Open source ↗</a>'
+}
+function listRules(value=''){
+  let html=''
+  if(!value)html+=button('rule-custom','Custom')
+  for(const row of locations){
+    if(row.key==='plot'&&!isOriginal()||!findRule(row.match,value))continue
+    html+='<button data-action="rule-'+row.key+'" class="'+(row.key===site.rule?'marked':'')+'">'+row.name+'<span>'+row.kind+'</span></button>'
+  }
+  $('matches').innerHTML=html||button('rule-custom','Use custom setbacks')
+  $('matches').scrollTop=0
+}
+function showPanel(){
+  let html=''
+  const active=selectedRoom()
+  const wall=chosenWall()
+  switch(menu){
+    case 'levels':{
+      const choices=house.floors.map((f,i)=>button('level-'+i,floorName(i),'',level===i?'active':'soft'))
+      html=menuRow('Floors')+'<div class="levels">'+choices.join('')+'</div><div class="line">'+button('duplicate','Copy','copy')+button('newFloor','Add floor','add')+'<span class="space"></span>'+(level>0?smallButton('removeFloor','trash','Remove this floor','delete'):'')+'</div>'
+      break
+    }
+    case 'add':
+      html=menuRow('Add')+'<div class="options">'+button('newFloor','Floor','floor')+button('addStairs','Stairs','stairs')+roomButtons()+'</div><div class="line">'+button('duplicate','Copy floor','copy')+'</div>'
+      break
+    case 'replace':
+      html=menuRow('Change space')+'<div class="options">'+roomButtons()+'</div>'
+      if(active)html+='<div class="line">'+button('dimensions','Size','resize')+'<span class="space"></span>'+button('removeRoom','Remove','trash','delete')+'</div>'
+      break
+    case 'dimensions':
+      html=menuRow(roomNames[active.kind]+' · '+area(size(roomBox())))+sizeFields()+infoRow('Room spans include the walls.')+'<div class="line">'+button('replace','Change room')+'<span class="space"></span>'+button('dismiss','Done','','strong')+'</div>'
+      break
+    case 'finish':
+      html=menuRow('Style')+'<div class="finishes">'
+      palettes.forEach((p,i)=>{
+        const name=['Sage','Clay','Blue','Sand'][i]
+        html+='<button aria-label="'+name+'" title="'+name+'" data-action="tone-'+i+'" class="'+(active.tone===i?'active':'')+'"><span class="finish" style="background:linear-gradient(125deg,'+p.wood+' 38%,'+p.seat+' 38% 73%,'+p.throw+' 73%)"></span></button>'
+      })
+      html+='</div>'
+      break
+    case 'flight':
+      html=menuRow('Stairs')+'<div class="options">'
+      for(const [key,name] of Object.entries(stairName)){
+        html+='<button data-action="shape-'+key+'" class="'+(house.stairs.form===key?'selected':'')+'">'+flightGraphic(key)+name+'</button>'
+      }
+      html+='</div><div class="line">'+button('removeStairs','Remove stairs','trash','delete')+'<span class="space"></span>'+button('move','Move','move')+'</div>'
+      break
+    case 'wallTypes':
+      html=menuRow('Wall')+'<div class="options">'
+      for(const [key,name] of Object.entries(wallNames)){
+        if(wall.fixed&&key!=='wall'||wall.span<1&&['door','window'].includes(key))continue
+        html+=button('wall-'+key,name,key,key===wall.kind?'selected':'')
+      }
+      html+='</div>'
+      if(wall.fixed)html+=infoRow('This side is on the plot boundary.')
+      break
+    case 'roadPosition':
+      html=menuRow('Move road')+'<div class="options">'+sides.map((name,i)=>button('side-'+i,name,'road',activeSide===i?'selected':'')).join('')+'</div>'
+      break
+    case 'rules':
+      html=rulesPanel()
+      break
+    case 'source':
+      html=sourcePanel()
+      break
+    case 'search':
+      html=menuRow('Rules','rules')+'<input id="filter" class="search" autocomplete="off" type="search" placeholder="City, state or authority" aria-label="Search rules"><div class="stack" id="matches"></div>'
+      break
+  }
+  panel.hidden=!html
+  panel.innerHTML=html
+  if(menu==='search'){
+    listRules()
+    $('filter').focus({preventScroll:true})
+  }
+}
+function updateStatus(){
+  let message=ruleError
+  if(!message&&!scene.usable)message='The setbacks leave no space.'
+  if(!message&&level>=0){
+    if(scene.tight)message='The stairs need more space.'
+    else if(scene.small||scene.compact.length)message='Some furnishings do not fit.'
+  }
+  if(!message&&level<0&&!site.roads.some(Boolean))message='Tap + to add a road.'
+  $('status').hidden=!message||!!menu
+  $('status').textContent=message
+}
+function refresh(){
+  draw()
+  topBar()
+  bottomBar()
+  if(!scene.usable&&level>=0)selected=menu=''
+  if(selected.startsWith('room')&&!roomBox())selected=menu=''
+  if(isWall()&&!chosenWall())selected=menu=''
+  contextBar()
+  showPanel()
+  updateStatus()
+}
+
+
+function switchLevel(to){
+  if(to<0){
+    if(level>=0)previousLevel=level
+    orbit=false
+  }
+  if(to<0||selected!=='stairs')selected=''
+  menu=''
+  level=to
+  zoom=1
+  refresh()
+}
+function changeView(){
+  if(level<0)level=previousLevel
+  if(selected.startsWith('gap')||selected.startsWith('road')||selected.startsWith('cut'))selected=''
+  menu=''
+  orbit=!orbit
+  zoom=1
+  refresh()
+}
+function setGap(i,v){
+  site.gaps[i]=v
+  site.rule='custom'
+}
+function setRoad(i){
+  activeSide=i
+  selected='road'+i
+  if(!site.roads[i])edit(()=>site.roads[i]=site.roads.find(Boolean)||9)
+  else refresh()
+}
+function exchangeRoads(from,to,roads){
+  site.roads[from]=roads[to]
+  site.roads[to]=roads[from]
+  activeSide=to
+  selected='road'+to
+}
+function setRule(key){
+  menu='rules'
+  if(key===site.rule)return refresh()
+  edit(()=>{
+    site.rule=key
+    if(key==='plot')site.gaps=original.gaps.slice()
+    if(key==='local0')site.type='detached'
+  })
+}
+function wallChange(wall,change){
+  const openings=house.floors[level].openings
+  openings[wall.id]={...openings[wall.id],...change}
+}
+function setOpening(kind){
+  const wall=chosenWall()
+  menu=''
+  if(!wall||wall.fixed&&kind!=='wall')return refresh()
+  edit(()=>{
+    wallChange(wall,{kind,width:undefined})
+    if(kind==='open')selected=''
+  })
+}
+function clearRoomWalls(index){
+  const f=house.floors[level]
+  for(const id of Object.keys(f.openings)){
+    if(!id.startsWith('side')&&id.split('_').includes(String(index)))delete f.openings[id]
+  }
+}
+function changeStair(data){
+  const next={...house.stairs,...data}
+  const [across,along]=stairSize[next.form]
+  const b=scene.b
+  const w=next.turn%2?along:across,d=next.turn%2?across:along
+  if(w>b.w-.65||d>b.d-.65){
+    menu=''
+    refresh()
+    return notify('This flight needs '+inputSize({w,d})+' plus a landing.')
+  }
+  edit(()=>{
+    house.stairs=next
+    menu=''
+    selected='stairs'
+  })
+}
+function positionStairs(i){
+  changeStair({x:i%3/2,y:Math.floor(i/3)/2})
+}
+function placeRoom(kind){
+  const f=house.floors[level]
+  const replacement=menu==='replace'&&selectedRoom()
+  let index=replacement?selectedIndex():f.rooms.findIndex(r=>r.kind==='open')
+  if(index>=0&&kind==='open'&&!replacement&&f.rooms.length>1)index=-1
+  if(index>=0){
+    edit(()=>{
+      f.rooms[index]=room(kind)
+      clearRoomWalls(index)
+      selected='room'+index
+      menu=''
+    })
+    return
+  }
+  let parent=selectedIndex()
+  if(!scene.spaces[parent])scene.spaces.forEach((b,i)=>{
+    if(parent<0||size(b)>size(scene.spaces[parent]))parent=i
+  })
+  const b=scene.spaces[parent]
+  if(!b||Math.max(b.w,b.d)<2.6||Math.min(b.w,b.d)<1.25){
+    menu=''
+    refresh()
+    return notify('Choose a larger space to divide.')
+  }
+  edit(()=>{
+    const child=f.rooms.length
+    f.parts.push({parent,child,vertical:b.w>b.d})
+    f.rooms.push(room(kind))
+    selected='room'+child
+    menu=''
+  })
+}
+function setCut(cut,ratio){
+  house.floors[level].ratios[cut.name]=clamp(ratio,cut.minimum,1-cut.minimum)
+}
+function setNumber(key,value){
+  const input=value/factor()
+  if(!Number.isFinite(value)||value<0||value===0&&!key.startsWith('setback')&&key!=='gap')return 'Enter a valid distance.'
+  if(key==='area'){
+    const next=input/factor()
+    if(next<1||next>1e6)return 'Use an area from 1 to 1,000,000 m².'
+    site.width*=Math.sqrt(next/site.area)
+    site.area=next
+  }else if(key==='width'||key==='depth'){
+    const w=key==='width'?input:site.area/input
+    if(Math.min(w,site.area/w)<.2)return 'The shorter side must be at least 0.2 m.'
+    site.width=w
+  }else if(key.startsWith('setback'))setGap(Number(key.slice(7)),input)
+  else if(key==='gap')setGap(activeSide,input)
+  else if(key==='road')site.roads[activeSide]=input
+  else if(key==='opening'){
+    const wall=chosenWall()
+    if(input<.35||input>wall.span-.42+.0001)return 'Use '+length(.35)+' to '+length(wall.span-.42)+' '+units+'.'
+    wallChange(wall,{width:Math.min(input,wall.span-.42)})
+  }else if(key==='roomWidth'||key==='roomDepth'){
+    const vertical=key==='roomWidth'
+    const b=roomBox()
+    const cut=scene.cuts.find(c=>c.vertical===vertical&&neighbours(b,c)!==null)
+    if(!cut)return 'That edge is fixed by the plot or stairs.'
+    const span=vertical?cut.box.w:cut.box.d
+    const current=vertical?b.w:b.d
+    const first=Math.abs((vertical?endX(b):endY(b))-cut.edge)<.001
+    const ratio=cut.ratio+(input-current)*(first?1:-1)/span
+    if(ratio<cut.minimum||ratio>1-cut.minimum)return 'The adjacent room needs more space.'
+    setCut(cut,ratio)
+  }else if(key==='before'||key==='after'){
+    const cut=scene.cuts[Number(selected.slice(3))]
+    const r=input/(cut.vertical?cut.box.w:cut.box.d)
+    if(r<cut.minimum||r>1-cut.minimum)return 'The adjacent room needs more space.'
+    setCut(cut,key==='before'?r:1-r)
+  }
+  return ''
+}
+function commitNumber(key,value){
+  const before=snapshot()
+  const error=setNumber(key,value)
+  if(error){
+    notify(error)
+    return refresh()
+  }
+  ruleError=applyRule()
+  keep(before)
+  refresh()
+}
+function act(action){
+  const [key,value]=action.split('-')
+  const n=Number(value)
+  const f=house.floors[level],r=selectedRoom()
+  switch(key){
+    case 'level':return switchLevel(n)
+    case 'lower':return switchLevel(Math.max(0,level-1))
+    case 'higher':return switchLevel(Math.min(house.floors.length-1,level+1))
+    case 'removeFloor':
+      if(level>0)return edit(()=>{
+        house.floors.splice(level,1)
+        level=Math.min(level,house.floors.length-1)
+        previousLevel=level
+        selected=menu=''
+      })
+      break
+    case 'plot':return switchLevel(-1)
+    case 'return':return switchLevel(previousLevel)
+    case 'done':
+      if(menu!=='position')selected=''
+      menu=''
+      break
+    case 'dismiss':
+      menu=''
+      break
+    case 'move':
+      menu='position'
+      break
+    case 'position':return positionStairs(4)
+    case 'shape':return changeStair({form:value})
+    case 'flip':
+      return changeStair(house.stairs.form==='straight'?{turn:(house.stairs.turn+2)%4}:{flip:!house.stairs.flip})
+    case 'rotate':
+      if(selected==='stairs')return changeStair({turn:(house.stairs.turn+1)%4})
+      if(r)return edit(()=>r.orientation=(r.orientation+1)%4)
+      break
+    case 'walls':
+      if(r)return edit(()=>{
+        r.walls=!r.walls
+        clearRoomWalls(selectedIndex())
+      })
+      break
+    case 'tone':return edit(()=>{r.tone=n;menu=''})
+    case 'removeStairs':return edit(()=>{house.stairs=null;menu=selected=''})
+    case 'removeRoom':return placeRoom('open')
+    case 'use':return placeRoom(value)
+    case 'newFloor':
+    case 'duplicate':
+      return edit(()=>{
+        house.floors.push(key==='duplicate'?structuredClone(f):floor([room('open')]))
+        level=house.floors.length-1
+        selected=menu=''
+      })
+    case 'addStairs':
+      if(!house.stairs)return changeStair({x:1,y:0,turn:0,form:'turn',flip:false})
+      selected='stairs'
+      menu=''
+      break
+    case 'wall':return setOpening(value)
+    case 'removeOpening':return setOpening(chosenWall().kind==='wall'?'open':'wall')
+    case 'half':return edit(()=>setCut(scene.cuts[Number(selected.slice(3))],.5))
+    case 'rule':return setRule(value)
+    case 'increase':
+    case 'decrease':{
+      const current=value==='road'?site.roads[activeSide]:site.gaps[activeSide]
+      const step=units==='ft'?1:value==='road'?.5:.1
+      const change=key==='increase'?step:-step
+      const next=Math.max(value==='road'?step:0,rounded(current*factor()+change,3))
+      return commitNumber(value,next)
+    }
+    case 'removeRoad':return edit(()=>{site.roads[activeSide]=0;selected=''})
+    case 'side':return edit(()=>{menu='';exchangeRoads(activeSide,n,site.roads.slice())})
+    case 'left':angle-=Math.PI/4;return draw()
+    case 'right':angle+=Math.PI/4;return draw()
+    case 'fit':angle=.55;zoom=1;return draw()
+    default:menu=menu===key?'':key
+  }
+  refresh()
+}
+function choose(key){
+  if(key==='dimensions')return act('dimensions')
+  if(key.startsWith('spot'))return positionStairs(Number(key.slice(4)))
+  if(menu){
+    menu=''
+    return refresh()
+  }
+  if(key==='corner')return navigation.querySelector('[data-number=width]').focus()
+  if(key===selected)key=''
+  if(key.startsWith('road'))return setRoad(Number(key.slice(4)))
+  if(key.startsWith('gap'))activeSide=Number(key.slice(3))
+  if(key.startsWith('edge')){
+    key='wall'+key.slice(4)
+    menu='wallTypes'
+  }
+  if(key.startsWith('empty')){
+    key=''
+    menu='add'
+  }
+  selected=key
+  refresh()
+}
+$('area').dataset.number='area'
+$('undo').innerHTML=icon('undo')
+$('redo').innerHTML=icon('redo')
+$('undo').onclick=()=>historyStep(past,future)
+$('redo').onclick=()=>historyStep(future,past)
+$('view').onclick=changeView
+$('turntable').innerHTML=smallButton('left','rotateBack','Rotate view left')+smallButton('fit','plot','Fit view')+smallButton('right','rotate','Rotate view right')
+$('units').onchange=e=>{
+  units=e.target.value
+  refresh()
+}
+document.addEventListener('focusin',e=>{
+  if(e.target.dataset.number){
+    e.target.dataset.initial=e.target.value
+    e.target.select()
+  }
+})
+document.addEventListener('change',e=>{
+  const input=e.target
+  if(input.dataset.number){
+    if(input.value!==input.dataset.initial)commitNumber(input.dataset.number,input.valueAsNumber)
+  }else if(input.id==='type')edit(()=>site.type=input.value)
+})
+document.addEventListener('input',e=>{
+  if(e.target.id==='filter')listRules(e.target.value)
+})
+document.addEventListener('click',e=>{
+  const el=e.target.closest('[data-action]')
+  if(el&&!drag)act(el.dataset.action)
+})
+document.addEventListener('keydown',e=>{
+  if(e.target.tagName==='INPUT'){
+    if(e.key==='Enter'){
+      if(e.target.id==='filter')$('matches').querySelector('button')?.click()
+      else e.target.blur()
+    }
+    if(e.key==='Escape'){
+      if(e.target.dataset.number)e.target.value=e.target.dataset.initial
+      else act('rules')
+      e.target.blur()
+    }
+    return
+  }
+  if(e.key==='Escape'){
+    if(drag)finishDrag({pointerId:drag.id},true)
+    else act(menu?'dismiss':'done')
+  }else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){
+    e.preventDefault()
+    $(e.shiftKey?'redo':'undo').click()
+  }else if(e.target.dataset.hit&&(e.key==='Enter'||e.key===' ')){
+    e.preventDefault()
+    choose(e.target.dataset.hit)
+  }
+})
+
+
+function pointer(e){
+  const rect=plan.getBoundingClientRect()
+  return [e.clientX-rect.left,e.clientY-rect.top]
+}
+function startDrag(e){
+  if(drag||e.button!==0||!e.isPrimary)return
+  const element=e.target.closest('[data-hit]')
+  const key=element?.dataset.hit||''
+  if(!key&&!orbit&&!menu&&!selected)return
+  const [x,y]=pointer(e)
+  drag={id:e.pointerId,key,x,y,scale:scene.scale,angle,initial:selected,side:activeSide}
+  if(key==='stairs'&&scene.stair)drag.stair=scene.stair
+  if(key.startsWith('cut'))drag.cut=scene.cuts[Number(key.slice(3))]
+  if(key.startsWith('wall'))drag.wall=scene.segments[Number(key.slice(4))]
+  plan.setPointerCapture(e.pointerId)
+}
+function dragStairs(dx,dy){
+  const b=scene.b,s=house.stairs,prior=drag.before.house.stairs
+  function snap(delta,v,length){
+    const value=v+delta/length
+    const distance=.24/length
+    const nearest=Math.round(value*2)/2
+    return clamp(Math.abs(nearest-value)<distance?nearest:value,0,1)
+  }
+  s.x=snap(dx,prior.x,b.w-drag.stair.w)
+  s.y=snap(dy,prior.y,b.d-drag.stair.d)
+  selected='stairs'
+}
+function dragRoad(x,y,from){
+  const u=(x-scene.cx)/(site.width*drag.scale)
+  const v=(y-scene.cy)/(depth()*drag.scale)
+  const to=Math.max(Math.abs(u),Math.abs(v))<.28?from:Math.abs(u)>Math.abs(v)?(u<0?2:3):(v<0?1:0)
+  if(to===drag.destination)return false
+  drag.destination=to
+  const saved=drag.before.house.site
+  site.roads=saved.roads.slice()
+  site.rule=saved.rule
+  exchangeRoads(from,to,saved.roads)
+  return true
+}
+function movePointer(e){
+  if(!drag||drag.id!==e.pointerId)return
+  const [x,y]=pointer(e)
+  const key=drag.key
+  const dx=(x-drag.x)/drag.scale,dy=(y-drag.y)/drag.scale
+  if(!drag.moved){
+    if(Math.hypot(dx,dy)*drag.scale<5||menu)return
+    drag.moved=true
+    if(!orbit)drag.before=snapshot()
+    plan.classList.add('moving')
+    drag.axis=Math.abs(dx)>Math.abs(dy)?'x':'y'
+  }
+  if(orbit){
+    angle=drag.angle+dx*drag.scale/117+dy*drag.scale/380
+    return draw()
+  }
+  const before=drag.before.house.site
+  if(key==='corner'){
+    const w=drag.axis==='x'?before.width+2*dx:before.area/Math.max(.01,before.area/before.width+2*dy)
+    site.width=clamp(rounded(w,3),Math.sqrt(site.area/5),Math.sqrt(site.area*5))
+    site.rule=before.rule
+    selected=''
+  }else if(key.startsWith('room')){
+    selected=key
+    const [u,v]=world(x,y)
+    const over=scene.spaces.findIndex(b=>b&&inside(b,u,v))
+    if(over===drag.over)return
+    drag.over=over
+  }else if(key.startsWith('road')){
+    if(!dragRoad(x,y,Number(key.slice(4))))return
+  }else if(key.startsWith('gap')){
+    const i=Number(key.slice(3))
+    activeSide=i
+    const span=i<2?depth():site.width
+    const next=before.gaps[i]+[-dy,dy,dx,-dx][i]
+    setGap(i,clamp(rounded(next,2),0,Math.max(0,span-before.gaps[i^1]-.35)))
+    selected=key
+  }else if(key==='stairs'&&drag.stair){
+    dragStairs(dx,dy)
+  }else if(drag.cut){
+    const cut=drag.cut
+    setCut(cut,cut.ratio+(cut.vertical?dx/cut.box.w:dy/cut.box.d))
+    if(!selectedRoom())selected=key
+  }else if(drag.wall&&opening(drag.wall).length>0){
+    const wall=drag.wall
+    const distance=(wall.vertical?dy:dx)/wall.span
+    wallChange(wall,{at:clamp(wall.centre+distance,0,1)})
+    selected=key
+  }else return
+  ruleError=applyRule()
+  draw()
+  if(level<0){
+    navigation.querySelector('[data-number=width]').value=length(site.width)
+    navigation.querySelector('[data-number=depth]').value=length(depth())
+  }
+  contextBar()
+  updateStatus()
+}
+function finishDrag(e,cancelled=false){
+  if(!drag||drag.id!==e.pointerId)return
+  const saved=drag
+  drag=null
+  plan.classList.remove('moving')
+  if(plan.hasPointerCapture(saved.id))plan.releasePointerCapture(saved.id)
+  if(cancelled){
+    selected=saved.initial
+    activeSide=saved.side
+    angle=saved.angle
+    if(saved.before)restore(saved.before)
+    return refresh()
+  }
+  if(!saved.moved)return choose(saved.key)
+  if(orbit)return
+  const {key,before}=saved
+  const original=before.house
+  let changed=false
+  if(key.startsWith('room')){
+    const rooms=house.floors[level].rooms
+    const a=selectedIndex(),b=saved.over
+    if(b>=0&&b!==a&&rooms[a]&&rooms[b]){
+      const first=rooms[a]
+      rooms[a]=rooms[b]
+      rooms[b]=first
+      selected='room'+b
+      clearRoomWalls(a)
+      clearRoomWalls(b)
+      changed=true
+    }
+  }else if(key==='stairs'){
+    changed=house.stairs.x!==original.stairs.x||house.stairs.y!==original.stairs.y
+  }else if(key==='corner')changed=site.width!==original.site.width
+  else if(key.startsWith('road'))changed=site.roads.some((n,i)=>n!==original.site.roads[i])
+  else if(key.startsWith('gap'))changed=site.gaps[activeSide]!==original.site.gaps[activeSide]
+  else if(saved.cut)changed=house.floors[level].ratios[saved.cut.name]!==saved.cut.ratio
+  else if(saved.wall)changed=house.floors[level].openings[saved.wall.id]?.at!==original.floors[level].openings[saved.wall.id]?.at
+  if(changed)keep(before)
+  else restore(before)
+  refresh()
+}
+plan.addEventListener('pointerdown',startDrag)
+plan.addEventListener('pointermove',movePointer)
+plan.addEventListener('pointerup',e=>finishDrag(e))
+plan.addEventListener('pointercancel',e=>finishDrag(e,true))
+plan.addEventListener('lostpointercapture',e=>finishDrag(e,true))
+plan.addEventListener('wheel',e=>{
+  if(!orbit||menu)return
+  e.preventDefault()
+  zoom=clamp(zoom*Math.exp(-e.deltaY*.001),.72,2)
+  draw()
+},{passive:false})
+new ResizeObserver(()=>{
+  if(plan.clientWidth!==scene.width||plan.clientHeight!==scene.height)refresh()
+}).observe(plan)
+refresh()
+</script>
+</body>
+</html>
