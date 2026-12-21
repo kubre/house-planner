@@ -14,12 +14,12 @@ unsigned long long now() {return (unsigned long long)emscripten_get_now();}
 
 cairo_font_face_t *typeface(bool bold) {return fonts[bold];}
 
-EM_JS(int,persistPlan,(const char *path),{
-    return Module.storeFile(UTF8ToString(path));
+EM_JS(int,persistPlan,(const char *file,const char *temporary),{
+    return Module.storeFile(UTF8ToString(file),UTF8ToString(temporary));
 });
 
-bool storeBrowserPlan(const char *path) {
-    return persistPlan(path)!=0;
+bool storeBrowserPlan(const char *file,const char *temporary) {
+    return persistPlan(file,temporary)!=0;
 }
 
 EM_JS(void,present,(const unsigned *pixels,int w,int h),{
@@ -159,12 +159,7 @@ EMSCRIPTEN_KEEPALIVE void receivePlan(int received) {
         notify("Finish this edit before opening a plan.",true);
         return;
     }
-    if (!app.kept && !samePlan(loaded,app.plan) && !keepDesign()) {
-        notify("Cannot keep a copy. Download your current plan first.",true);
-        return;
-    }
-    openDesign(loaded);
-    notify("Plan opened. Undo restores your previous design.");
+    if (openDesign(loaded) && app.saved) notify("Plan opened. Undo goes back.");
 }
 
 EMSCRIPTEN_KEEPALIVE int preserveSession() {

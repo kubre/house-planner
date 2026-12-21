@@ -1,6 +1,6 @@
 # House Planner
 
-House Planner 1.5 lets you start with the land area alone. The Android app, the offline web page and the desktop app use the same C++ geometry, room editor, 3D renderer and editable plan files.
+House Planner 1.6 lets you start with the land area alone. The Android app, the offline web page and the desktop app use the same C++ geometry, room editor, 3D renderer and editable plan files.
 
 ## Start here
 
@@ -9,7 +9,7 @@ Open `HousePlanner.html` in a browser with WebAssembly, or install `HousePlanner
 1. On a phone, open **Files → Examples**. On a large screen, use **My plans → Examples**. Select **Plot 35 - Two bedrooms**. Choose **Compare** first to see the two plans at the same scale. Change floors with the arrows.
 2. Open **Details → Site**. Select a side to change the gap. **Roads** opens the controls for road width, adjoining land and buildings. **Direct sunlight** uses the north direction, latitude, date and solar time. Solar time can differ from local clock time.
 3. Select **Room sizes** and go to **First**. Compare **Plan** and **Inside**. Select a room name to edit it. Select the eye in its row to start a walk in that room. Try the kitchen. Use **Person** to see the figure, or **Eyes** for the view at eye level. Select **Exit** to see that floor in 3D.
-4. Use **Details → Guide** for shortcuts to the stairs, land, sunlight, house ideas and furnishings. Select **Save copy** before you try another layout. Export an editable file for a separate backup.
+4. Use **Details → Guide** for shortcuts to the stairs, land, sunlight, house ideas and furnishings. Choose **Save** to keep a version in **My plans**. Export an editable file for a separate backup.
 
 ## Chota House with open parking
 
@@ -46,6 +46,8 @@ The plot is 30 ft square, with roads at the front and left. The ground floor has
 3. Select **Setbacks**. Drag a boundary or use the buttons for each side. You can leave the values at zero while you explore.
 4. Select **Roads**. Toggle a road on any combination of sides. Drag a road across the plot to move it. To change the surroundings, select a side on the drawing and choose **Open**, **Road**, **Trees** or **House**. Choose the main road for the entrance. On a fitted layout, use **Refit to road** if the entrance needs to move.
 5. In **Land**, select **Garden + car**. Try one or two bedrooms, then choose the floor above the garden. **House ideas** lets you change the layout before you commit to it. Try a different plan, change the shape or move a room. Use **Undo** for a single edit, cancel the trial to return to your plan, or choose **Use plan** to keep it.
+
+When space permits, the planner groups dining and cooking, connects bedrooms to a landing and places bathrooms above each other. It checks the space inside the walls and tries other furniture positions to keep doorways clear. Use **Check plan** before you rely on a layout.
 
 The front setback stays on the lower edge of the plan when you move a road. The main road can be on any side.
 
@@ -95,11 +97,13 @@ Rooms are rectangular. Automatic layouts use a rectangular portion of irregular 
 
 ## Keep and exchange designs
 
-The app saves changes locally. Use **My plans** on desktop or **Files** on Android to name a design and keep copies. Use a copy to try a different idea.
+The app keeps one working draft on this device. **Save**, **⌘S** or **Ctrl+S** keeps a separate version in **My plans**. On a phone, tap **Files** to find it. Edit the plan name there. Saving after an edit adds a new version. Saving the same unchanged version again leaves one copy. In **House ideas**, **Save copy** keeps the proposal without applying it.
+
+Before you switch to another house, clear a floor or replace a furnished floor, the app keeps the current design. If it cannot keep it, it stops the change. Open **My plans → History** or **Files → History** to compare and restore up to 80 recent edits. Use **Save** to keep a restored draft. History can be lost when you close a browser tab or the app exits unexpectedly. Save an editable file to keep a backup outside the app.
 
 - **Desktop** — Use **Export** for an editable `.house` file, a PDF, a floor image or a 3D image. Drop a `.house` file on the window or choose **My plans → Open a plan file**. On macOS the local folder is `~/Library/Application Support/House Planner/`.
 - **Android** — Tap **Files → Import .house** to choose a plan. Use **Files → Save file** to export a `.house` file. **Image** saves the plan or 3D view. **PDF** includes all floors. Use the system file manager to open a `.house` file with House Planner or share it to the app. The imported copy appears in **Files**. Select it to open it. The app keeps the current design until you make that choice.
-- **Web** — Drop a `.house` file onto the drawing or use **My plans → Open a plan file**. On narrow screens, use **Files → Open file**. Download a copy with **Export → Editable plan** or **Files → Save file**. Browser saves stay on this device. Moving the HTML file or clearing browser data can separate you from those saves. Private windows discard local data when they close.
+- **Web** — Drop a `.house` file onto the drawing or use **My plans → Open a plan file**. On narrow screens, use **Files → Import .house**. Download a copy with **Export → Editable plan** or **Files → Save file**. Browser saves stay on this device. Moving the HTML file or clearing browser data can separate you from those saves. Private windows discard local data when they close.
 - **Storage** — Exports go to Downloads on desktop and Android 10 or later. Android 8 and 9 use the app's external files folder. Keep a separate copy before removing the app. This release writes format 27 and reads versions 1 through 27. Earlier files retain their walls. Use a current build on both devices.
 
 ## Build on Linux

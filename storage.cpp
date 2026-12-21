@@ -8,20 +8,31 @@
 
 char saveDirectory[1024];
 
-bool savePlan(const char *file, const Plan &plan) {
+static bool writeFile(const char *file,const Plan &plan,bool version) {
     char path[1400];
     if (snprintf(path,sizeof(path),"%s.tmp",file) >= (int)sizeof(path)) return false;
     FILE *out = fopen(path,"w");
     if (!out) return false;
     bool ok = writePlan(out,plan) && !fflush(out);
     if (fclose(out)) ok = false;
-    if (!ok || rename(path,file)!=0) return false;
+    if (ok && version) {
+        FILE *in=fopen(path,"r");
+        Plan copy;
+        ok=in && readPlan(in,copy);
+        if (in) fclose(in);
+    }
+    if (!ok) {unlink(path);return false;}
 #ifdef __EMSCRIPTEN__
-    extern bool storeBrowserPlan(const char *path);
-    return storeBrowserPlan(file);
-#else
-    return true;
+    extern bool storeBrowserPlan(const char *file,const char *temporary);
+    if (!storeBrowserPlan(file,path)) {unlink(path);return false;}
 #endif
+    if (rename(path,file)==0) return true;
+    unlink(path);
+    return false;
+}
+
+bool savePlan(const char *file,const Plan &plan) {
+    return writeFile(file,plan,false);
 }
 
 bool writePlan(FILE *out, const Plan &plan) {
@@ -361,7 +372,11 @@ bool loadPlan(const char *file, Plan &plan) {
 }
 
 void autosave() {
-    if (!saveDirectory[0]) return;
+    if (!saveDirectory[0] || app.draftUnavailable) {
+        app.saved=false;
+        if (app.draftUnavailable) notify("Draft unavailable. Save a version or export a .house file.",true);
+        return;
+    }
     char file[1200];
     snprintf(file,sizeof(file),"%sCurrent.house",saveDirectory);
     app.saved = savePlan(file,app.plan);
@@ -374,13 +389,14 @@ void autosave() {
 
 SavedDesign designs[pageSize];
 int designPage, designCount;
-bool showingExamples;
+bool showingExamples, showingHistory;
 
 void readExamples() {
     static const char *const examples[]={
         #include "build/example_plans.inc"
     };
     static_assert(sizeof(examples)/sizeof(*examples)<=pageSize);
+    showingHistory=false;
     showingExamples=true;
     designPage=designCount=0;
     const char *captions[]={"Survey estimate","Two bedrooms","Gym and roof deck","Open parking","Citrus courtyard","Studio and terrace"};
@@ -405,7 +421,7 @@ static int designFile(const dirent *entry) {
 }
 
 void readDesigns(int page) {
-    showingExamples=false;
+    showingHistory=showingExamples=false;
     designCount=designPage=0;
     if (!saveDirectory[0]) return;
     dirent **entries=nullptr;
@@ -438,7 +454,7 @@ bool keepDesign(const Plan &plan,const char *directory) {
     for (int i=0;i<100;++i) {
         snprintf(path,sizeof(path),"%sDesign-%012lld-%02d.house",directory,(long long)timestamp,i);
         if (access(path,F_OK)==0) continue;
-        return savePlan(path,plan);
+        return writeFile(path,plan,true);
     }
     return false;
 }

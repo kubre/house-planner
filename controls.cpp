@@ -131,13 +131,16 @@ void initialize(bool load) {
     app.sampleGround=-1;
     app.mouse = {-10,-10};
     emptyPlan(app.plan);
-    if (load) {
+    if (load && !saveDirectory[0]) {
+        app.draftUnavailable=true;
+        notify("Local storage unavailable. Export a .house file.",true);
+    } else if (load) {
         char path[1200];
         snprintf(path,sizeof(path),"%sCurrent.house",saveDirectory);
         if (access(path,F_OK)!=0) autosave();
         else if (!loadPlan(path,app.plan)) {
             notify("Could not read your previous plan. Autosave is off.",true);
-            saveDirectory[0]=0;
+            app.draftUnavailable=true;
         } else app.saved=true;
     }
 }
@@ -399,7 +402,55 @@ void cancelEdit() {
     app.dirty = true;
 }
 
-void openDesign(const Plan &plan) {
+static bool protectPlan() {
+    if (app.kept || (!saveDirectory[0] && !app.draftUnavailable)) return true;
+    if (!keepDesign()) {
+        notify("Cannot save the current plan. Nothing was replaced.",true);
+        return false;
+    }
+    app.kept=true;
+    return true;
+}
+
+void saveVersion() {
+    if (app.drag!=NoDrag || (app.field && !finishField())) return;
+    bool trial=app.menu==HouseIdeas;
+    if (trial && !app.ideaValid) {notify("Complete the layout before saving.",true);return;}
+    if (!trial && !app.saved && !app.draftUnavailable) autosave();
+    if ((trial || !app.kept) && !keepDesign(trial ? proposedHome : app.plan)) {
+        notify("Version not saved. Export a .house file.",true);
+        return;
+    }
+    if (!trial) app.kept=true;
+    if (app.menu==BrowsePlans) readDesigns(0);
+    if (trial) notify("Idea saved in My plans.");
+    else if (app.saved) notify("Version saved in My plans.");
+    else notify("Version saved. Draft unavailable.",true);
+}
+
+static void readHistory(int page) {
+    showingExamples=false;
+    showingHistory=true;
+    designCount=history.undo+history.redo;
+    designPage=(int)limit(page,0,designCount ? (designCount-1)/pageSize : 0);
+    int start=designPage*pageSize;
+    for (int i=0;i<pageSize && start+i<designCount;++i) {
+        int index=designCount-1-start-i;
+        SavedDesign &design=designs[i];
+        design.plan=history.entries[(history.start+index)%historyLimit];
+        bool redo=index>=history.undo;
+        int steps=redo ? index-history.undo+1 : history.undo-index;
+        snprintf(design.date,sizeof(design.date),"%d edit%s %s",steps,steps==1 ? "" : "s",redo ? "ahead" : "ago");
+    }
+}
+
+bool openDesign(const Plan &plan) {
+    if (!samePlan(app.plan,plan) && !app.kept) {
+        bool building=app.menu==HouseIdeas && !app.plan.spaces.count && app.plan.plot==plan.plot;
+        Plan initial;
+        emptyPlan(initial);
+        if (!building && !samePlan(app.plan,initial) && !protectPlan()) return false;
+    }
     Plan before=app.plan;
     PlanView previous={true,app.step,app.level};
     cancelEdit();
@@ -409,6 +460,7 @@ void openDesign(const Plan &plan) {
     app.model=app.dimensions=app.hand=app.matchGaps=app.below=false;
     app.offset={};app.scroll=0;app.zoom=1;
     commit(before,previous);
+    return true;
 }
 
 Rect roomMeasurement(const Space &room) {
@@ -953,8 +1005,6 @@ static LayoutChange compareLayout(const Plan &a, const Plan &b, bool groundOnly)
 static void reviewTrial() {
     app.repairLayout=-1;
     app.review.count=0;
-    if (proposedHome.mode!=Manual && proposedHome.entrance.mode==AutomaticEntrance &&
-        proposedHome.plot.sides[FrontSide]==Road && proposedHome.plot.mainRoad==FrontSide) return;
     inspectPlan(proposedHome,app.review);
     if (!app.review.count) return;
     const Concern &first=app.review.concerns[0];
@@ -1442,7 +1492,7 @@ static void previewAction(Action action, int value, bool sampled) {
         Plan land=app.plan;
         land.plot=proposedHome.plot;
         land.appearance=proposedHome.appearance;
-        openDesign(land);
+        if (!openDesign(land)) return;
         app.step=Rooms;
         return;
     }
@@ -1518,11 +1568,7 @@ static void previewAction(Action action, int value, bool sampled) {
             app.step=Rooms;app.level=app.ideaLevel;app.selected=app.ideaSelected;app.scroll=0;
             return;
         }
-        if (app.plan.spaces.count && !app.kept && saveDirectory[0] && !keepDesign()) {
-            notify("Could not keep your current plan. It is unchanged.",true);
-            return;
-        }
-        openDesign(proposedHome);
+        if (!openDesign(proposedHome)) return;
         app.level=app.ideaLevel;
         app.selected=app.ideaSelected;
         return;
@@ -2954,6 +3000,7 @@ static void changeConstruction(int value) {
 }
 
 void execute(Action action, int value) {
+    if (action==SaveCopy) {saveVersion();return;}
     if (app.drag==MoveOpening || app.drag==MoveDoor) {
         if (action==Cancel) cancelEdit();
         return;
@@ -3478,7 +3525,8 @@ void execute(Action action, int value) {
         case BrowsePlans:
             if (app.menu==ComparePlan) {app.menu=BrowsePlans;return;}
             app.menu=BrowsePlans;
-            if (value) readExamples();
+            if (value==2) readHistory(0);
+            else if (value) readExamples();
             else readDesigns(0);
             return;
         case ComparePlan:
@@ -3489,49 +3537,56 @@ void execute(Action action, int value) {
             }
             return;
         case CompareFloor: app.comparisonFloor=value;return;
-        case VersionPage: readDesigns(value);return;
-        case SaveCopy:
-            if (app.kept || keepDesign()) {
-                app.kept=true;
-                if (app.menu==BrowsePlans) readDesigns(0);
-                else notify("Copy saved in My plans.");
-            } else notify("Could not save a copy.",true);
+        case VersionPage:
+            if (showingHistory) readHistory(value);
+            else readDesigns(value);
             return;
         case OpenPlan:
             if (!app.touch) app.menu=None;
             app.openRequested=true;return;
         case SelectPlan:
             if (value>=0 && value<pageSize && designPage*pageSize+value<designCount && designs[value].plan.floors>0) {
-                if (showingExamples && !app.kept && saveDirectory[0]) {
-                    bool original=false;
-                    for (int i=0;i<designCount;++i) {
-                        if (samePlan(app.plan,designs[i].plan)) {original=true;break;}
-                    }
-                    if (!original && !keepDesign()) {
-                        notify("Could not save your current plan. It has not changed.",true);
+                if (showingHistory) {
+                    int index=designCount-1-designPage*pageSize-value;
+                    if (index>=history.undo+history.redo ||
+                        !samePlan(designs[value].plan,history.entries[(history.start+index)%historyLimit])) {
+                        readHistory(designPage);
+                        app.menu=BrowsePlans;
+                        notify("History changed. Select an edit again.",true);
                         return;
                     }
+                    if (!protectPlan()) return;
+                    bool redo=index>=history.undo;
+                    int count=redo ? index-history.undo+1 : history.undo-index;
+                    cancelEdit();
+                    for (int i=1;i<count;++i) recall(history,app.plan,redo);
+                    restore(redo);
+                    app.selected=0;
+                    app.step=app.plan.spaces.count ? Rooms : Land;
+                } else {
+                    if (!openDesign(designs[value].plan)) return;
+                    app.kept=!showingExamples && samePlan(app.plan,designs[value].plan);
                 }
-                openDesign(designs[value].plan);
-                app.kept=!showingExamples;
-                notify(showingExamples ? "Example opened. Undo returns to your previous plan." : "Plan opened. Undo goes back to your previous design.");
+                if (app.saved) notify(showingHistory ? "Restored as draft. Save a version to keep it." : "Plan opened. Undo goes back.");
             }
             return;
         case BlankPlan: {
-            if (!app.kept && !keepDesign()) {app.menu=None;notify("Could not save your current plan. It has not changed.",true);return;}
             Plan blank;
             emptyPlan(blank);
             blank.metric=plan.metric;
             blank.plot=plan.plot;
-            openDesign(blank);
-            app.kept=false;
-            notify("Previous design saved. Your land and open space are unchanged.");
+            if (!openDesign(blank)) return;
+            if (app.saved) notify("New draft on the same plot.");
             return;
         }
         case ClearFloor: case StartOver: case DeleteFloor:
             app.placing=kindCount; app.confirmation=action; return;
         case Cancel: cancelEdit(); return;
         case Confirm:
+            if (plan.spaces.count && !protectPlan()) {
+                app.confirmation=None;
+                return;
+            }
             if (app.confirmation==FurnishFloor && !replaceLayout(plan,app.level,app.layoutChoice))
                 notify("This layout does not fit around your stairs. Your floor is unchanged.",true);
             if (app.confirmation==ClearFloor) {

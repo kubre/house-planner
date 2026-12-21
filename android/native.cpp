@@ -201,8 +201,8 @@ void android_main(android_app *device) {
         __android_log_print(ANDROID_LOG_ERROR,"House Planner","Unable to load the system font");
         ANativeActivity_finish(device->activity);
     } else {
-        initialize(saveDirectory[0]);
-        if (saveDirectory[0]) resumeSession();
+        initialize(true);
+        if (app.saved) resumeSession();
     }
     unsigned long long previous=now();
     bool moving=false;

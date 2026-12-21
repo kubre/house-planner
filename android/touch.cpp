@@ -475,11 +475,11 @@ static void confirmationTools(Rect r) {
 }
 
 static void plansTools(Rect r) {
-    toolName(r,"Current plan");
+    toolName(r,!app.saved ? "Draft not saved" : app.kept ? "Saved in My plans" : "Local draft");
     tile({r.x,r.y+40,r.w,43},EditField,ProjectName,app.plan.name,false,PencilIcon);
     double y=r.y+92;
     const int columns=2;
-    tile(cell({r.x,y,r.w,40},0,columns),SaveCopy,0,app.kept ? "Copy saved" : "Save copy",app.kept,SaveIcon);
+    tile(cell({r.x,y,r.w,40},0,columns),SaveCopy,0,app.kept ? "In My plans" : "Save version",app.kept,app.kept ? CheckIcon : SaveIcon,!app.kept);
     tile(cell({r.x,y,r.w,40},1,columns),BlankPlan,0,"New plan",false,AddIcon);
     y+=48;
     tile(cell({r.x,y,r.w,40},0,3),ExportFile,Document,"PDF",false,ExportIcon);
@@ -490,12 +490,7 @@ static void plansTools(Rect r) {
         tile(cell({r.x,y,r.w,38},0,2),designPage ? VersionPage : None,designPage-1,"Previous");
         tile(cell({r.x,y,r.w,38},1,2),(designPage+1)*pageSize<designCount ? VersionPage : None,designPage+1,"Next");
     } else {
-#ifdef __EMSCRIPTEN__
-        label("Saved in this browser. Use Save file for a backup.",r.x,y+9,12.5,muted,false,0,r.w);
-#else
-        label("Import a .house file from Downloads or Drive.",r.x,y+9,12.5,muted,false,0,r.w);
-#endif
-        label("PDF, images and plan files go to Downloads.",r.x,y+30,12.5,muted,false,0,r.w);
+        label("Save file gives you a .house backup.",r.x,y+16,13,muted,false,0,r.w);
     }
 }
 
@@ -504,8 +499,7 @@ static void planList(Rect r) {
     int count=(int)limit(designCount-designPage*pageSize,0,pageSize);
     if (!count) {
         icon(FileIcon,midX(r),midY(r)-33,pine,40);
-        label("No saved copies",midX(r),midY(r)+9,16,ink,true,.5);
-        label("Use Save copy to keep this version.",midX(r),midY(r)+34,13,muted,false,.5,r.w-20);
+        label(showingHistory ? "No earlier edits" : "No saved versions yet",midX(r),midY(r)+9,16,ink,true,.5);
         return;
     }
     double h=fmin(93,(r.h-8)/count);
@@ -529,7 +523,8 @@ static void planList(Rect r) {
                                       plan.metric ? "m²" : "ft²",plan.floors,plan.floors==1 ? "floor" : "floors");
         else snprintf(detail,sizeof(detail),"%s %s   /   Empty plot",area,plan.metric ? "m²" : "ft²");
         bool date=h>=64;
-        label(plan.name,x,midY(row)-(date ? 17 : h>46 ? 9 : 0),14,ink,true,0,width);
+        if (showingHistory && !date) snprintf(detail,sizeof(detail),"%s",file.date);
+        label(showingHistory && h<=46 ? file.date : plan.name,x,midY(row)-(date ? 17 : h>46 ? 9 : 0),14,ink,true,0,width);
         if (h>46) label(detail,x,midY(row)+(date ? 1 : 10),12.5,muted,false,0,width);
         if (date) label(file.date,x,midY(row)+18,12,muted,false,0,width);
         target({row.x,row.y,row.w-86,row.h},SelectPlan,i);
@@ -544,8 +539,8 @@ static void compareFiles(double width,double height) {
     int count=copy.floors>app.plan.floors ? copy.floors : app.plan.floors;
     double bar=landscape ? 52 : 102;
     fill({0,0,width,bar},graphite);
-    commandButton({6,5,95,42},BrowsePlans,FileIcon,showingExamples ? "Examples" : "Files");
-    button({width-105,5,99,42},SelectPlan,app.comparedPlan,CheckIcon,"Open",false,true);
+    commandButton({6,5,95,42},BrowsePlans,FileIcon,showingHistory ? "History" : showingExamples ? "Examples" : "Files");
+    button({width-105,5,99,42},SelectPlan,app.comparedPlan,CheckIcon,showingHistory ? "Restore" : "Open",false,true);
     if (landscape) {
         fill({width*.5-140,4,280,44},paper,5);
         floorNavigation({width*.5-138,6,276,40},CompareFloor,app.comparisonFloor,count);
@@ -739,20 +734,21 @@ static void header(Rect top) {
     fill(top,graphite);
     if (app.menu==BrowsePlans) {
         icon(FileIcon,top.x+24,24,highlight,22);
-        label(showingExamples ? "Examples" : "My plans",top.x+47,24,16,paper,true,0,top.w-245);
+        label(showingHistory ? "History" : showingExamples ? "Examples" : "My plans",top.x+47,24,16,paper,true,0,top.w-245);
         button({end-191,4,99,41},BrowsePlans,!showingExamples,NoIcon,showingExamples ? "My plans" : "Examples",false,true);
         commandButton({end-86,4,80,41},TouchBack,CheckIcon,"Done",false,true);
         return;
     }
     if (trial) {
         commandButton({top.x+4,3,41,43},Cancel,CloseIcon,nullptr);
-        label("House ideas",top.x+50,24,15,paper,true,0,top.w-247);
+        if (app.ideaValid) commandButton({top.x+47,3,89,43},SaveCopy,SaveIcon,"Save");
+        else label("Ideas",top.x+50,24,15,paper,true,0,top.w-247);
         commandButton({end-103,5,96,39},app.ideaValid ? UseHome : None,CheckIcon,"Use plan",false,app.ideaValid);
         end-=107;
     } else {
-        drawMark(top.x+6,6,36);
-        double available=top.w-208;
-        if (available>=183) label("House Planner",top.x+47,24,15,paper,true,0,available-88);
+        bool kept=app.saved && app.kept;
+        commandButton({top.x+4,4,86,41},SaveCopy,kept ? CheckIcon : SaveIcon,kept ? "Saved" : "Save",false,!kept);
+        if (top.w>=432) label(app.plan.name,top.x+101,24,14,paper,true,0,top.w-349);
         commandButton({end-239,3,80,43},PlanDetails,RulerIcon,"Details");
         commandButton({end-71,3,68,43},BrowsePlans,FileIcon,"Files");
         end-=72;
@@ -863,7 +859,7 @@ static void drawPhoneWorkspace(double width,double height) {
     header({side,0,width-side,49});
     if (page==FilesPage) {
         fill({side,49,width-side,45},paper);
-        label(showingExamples ? "Open an example" : "Saved copies",side+12,71,15,ink,true);
+        tile({side+6,51,121,41},BrowsePlans,showingHistory ? 0 : 2,showingHistory ? "My plans" : "History",false,UndoIcon);
         tile({width-158,51,151,41},OpenPlan,0,"Import .house",false,FileIcon,true);
     } else if (page==ConfirmPage || page==InspectPage) {
         fill({side,49,width-side,45},paper);

@@ -208,7 +208,7 @@ struct Editor {
     bool error;
     unsigned long long messageUntil;
     unsigned long long hoverSince;
-    bool dirty, saved, kept;
+    bool dirty, saved, kept, draftUnavailable;
     int panelHeight;
     double scroll;
     FileType exporting;
@@ -450,7 +450,8 @@ void autosave();
 void exportName(char *name,int size,FileType type);
 bool exportDrawing(const char *path, FileType type);
 bool writeDrawing(FILE *file, FileType type);
-void openDesign(const Plan &plan);
+bool openDesign(const Plan &plan);
+void saveVersion();
 constexpr int pageSize=6;
 struct SavedDesign {
     Plan plan;
@@ -458,7 +459,7 @@ struct SavedDesign {
 };
 extern SavedDesign designs[pageSize];
 extern int designPage, designCount;
-extern bool showingExamples;
+extern bool showingExamples, showingHistory;
 void readExamples();
 void readDesigns(int page);
 bool keepDesign(const Plan &plan=app.plan,const char *directory=saveDirectory);

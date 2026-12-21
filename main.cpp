@@ -80,10 +80,13 @@ static void SDLCALL fileSelected(void *, const char *const *files, int) {
 }
 
 static void openFile(const char *path) {
+    if (app.menu==HouseIdeas || app.confirmation || app.field || app.drag!=NoDrag || app.walk.active || app.room.id || app.ruler.active) {
+        notify("Finish this edit before opening a plan.",true);
+        return;
+    }
     Plan loaded;
     if (!loadPlan(path,loaded)) {notify("Cannot open this plan. Your design has not changed.",true);return;}
-    openDesign(loaded);
-    notify("Plan opened. Undo restores the previous design.");
+    if (openDesign(loaded) && app.saved) notify("Plan opened. Undo goes back.");
 }
 
 static void exportFile(FileType type) {
@@ -194,7 +197,7 @@ int main(int argc, char **argv) {
         cairo_surface_destroy(surface);
         return ok ? 0 : 1;
     }
-    SDL_SetAppMetadata("House Planner","1.5","in.kubre.houseplanner");
+    SDL_SetAppMetadata("House Planner","1.6","in.kubre.houseplanner");
     if (!SDL_Init(SDL_INIT_VIDEO)) {fprintf(stderr,"%s\n",SDL_GetError());return 1;}
     SDL_Rect display;
     if (SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(),&display)) {
@@ -231,9 +234,9 @@ int main(int argc, char **argv) {
         snprintf(saveDirectory,sizeof(saveDirectory),"%s",folder);
         SDL_free(folder);
     }
-    initialize(saveDirectory[0]);
+    initialize(true);
     if (resume) SDL_SetWindowPosition(window,atoi(argv[4]),atoi(argv[5]));
-    if (saveDirectory[0]) resumeSession();
+    if (app.saved) resumeSession();
     fileChosen=SDL_RegisterEvents(1);
     signal(SIGUSR1,signalReceived);
     signal(SIGUSR2,signalReceived);

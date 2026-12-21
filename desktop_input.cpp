@@ -65,6 +65,10 @@ PointerShape pointerShape() {
 }
 
 void keyPress(int code,bool command,bool shift,bool repeat) {
+    if (command && code=='s') {
+        if (!repeat) saveVersion();
+        return;
+    }
     if (app.ruler.active) {
         if (code==EscapeKey || code==EnterKey) execute(CloseMeasure);
         if (code=='r') execute(MeasureDistance);
@@ -184,8 +188,6 @@ void keyPress(int code,bool command,bool shift,bool repeat) {
     if (command && code=='z') execute(shift ? Redo : Undo);
     else if (command && code=='y') execute(Redo);
     else if (command && code=='o') execute(OpenPlan);
-    else if (command && code=='s' && shift) execute(SaveCopy);
-    else if (command && code=='s') { autosave(); if (app.saved) notify("Plan saved."); }
     else if (code==BackspaceKey || code==DeleteKey) execute(Remove);
     else if (code=='r') execute(Rotate);
     else if (code=='f' || code=='0') execute(Fit);

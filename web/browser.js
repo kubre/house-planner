@@ -1,5 +1,6 @@
 const planPrefix='house-planner:/plans/'
 const planText=path=>FS.readFile(path,{encoding:'utf8'})
+let storedDraft=null
 Module.restoreFiles=()=>{
     FS.mkdir('/plans')
     try {
@@ -9,7 +10,9 @@ Module.restoreFiles=()=>{
             const name=key.slice(planPrefix.length)
             if (!/^(Current|Design-\d+-\d+)\.house$/.test(name)) continue
             const path='/plans/'+name
-            FS.writeFile(path,localStorage.getItem(key))
+            const data=localStorage.getItem(key)
+            FS.writeFile(path,data)
+            if (name==='Current.house') storedDraft=data
             if (name.startsWith('Design-')) {
                 const time=Number(name.split('-')[1])*1000
                 FS.utime(path,time,time)
@@ -19,13 +22,18 @@ Module.restoreFiles=()=>{
         if (session) {
             sessionStorage.removeItem(planPrefix)
             const {plan,view}=JSON.parse(session)
-            if (plan===localStorage.getItem(planPrefix+'Current.house')) FS.writeFile('/plans/Preview.session',view)
+            if (plan===storedDraft) FS.writeFile('/plans/Preview.session',view)
         }
     } catch {}
 }
-Module.storeFile=path=>{
+Module.storeFile=(path,temporary)=>{
     try {
-        localStorage.setItem('house-planner:'+path,planText(path))
+        const key='house-planner:'+path
+        const current=key===planPrefix+'Current.house'
+        if (localStorage.getItem(key)!==(current?storedDraft:null)) return 0
+        const data=planText(temporary)
+        localStorage.setItem(key,data)
+        if (current) storedDraft=data
         return 1
     } catch {
         return 0

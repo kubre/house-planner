@@ -688,16 +688,18 @@ static void toolbar(double width, double height, double left) {
         commandButton(r,actions[i],icons[i],names[i],active);
         x=right(r);
     }
-    double siteWidth=width-x>=428 ? 128 : 94;
-    commandButton({x,0,siteWidth,46},EditRoads,RoadIcon,siteWidth>100 ? "Roads & sun" : "Roads",app.sitePanel);
+    double siteWidth=width-x>=428 ? 128 : width-x>=400 ? 94 : 42;
+    commandButton({x,0,siteWidth,46},EditRoads,RoadIcon,siteWidth>100 ? "Roads & sun" : siteWidth>50 ? "Roads" : nullptr,app.sitePanel,false,"Roads and sun");
     if (firstShortSetback(app.plan.plot)>=0) circle(x+siteWidth-6,10,4,0xffb27b);
     double space=width-190-x-siteWidth;
-    bool compact=space<88;
+    bool compact=space<172;
     commandButton({x+siteWidth,0,compact ? 42. : 88.,46},PlanDetails,RulerIcon,compact ? nullptr : "Details",false,false,"Plan details, room sizes and guide");
-    if (space>=179) {
-        icon(CheckIcon,width-265,23,app.saved ? highlight : edge,14);
-        label(app.saved ? "Saved" : "New plan",width-252,23,12,edge);
-    }
+    bool kept=app.kept && app.saved;
+    double saveWidth=fmin(82,space-(compact ? 42 : 88));
+    if (space>=280 && !kept)
+        label(app.saved ? "Local draft" : "Not saved",width-285,23,12,app.saved ? edge : 0xffb27b,true,1);
+    commandButton({width-190-saveWidth,6,saveWidth,34},SaveCopy,kept ? CheckIcon : SaveIcon,kept ? "Saved" : "Save",
+                  false,!kept,"Save a version in My plans");
     commandButton({width-186,6,33,34},canUndo() ? Undo : None,UndoIcon,nullptr,false,false,"Undo");
     commandButton({width-151,6,33,34},canRedo() ? Redo : None,RedoIcon,nullptr,false,false,"Redo");
     line(width-111,12,width-111,34,0x495560);
@@ -1621,10 +1623,8 @@ static void houseIdeas(double width, double height, double panel, double left) {
         double x=width-490;
         if (x>520) label(problem,x-14,23,13,0xffc393,true,1);
         commandButton({x,6,176,34},ApplyRepair,door ? LinkIcon : PlotIcon,fix,true);
-    } else if (width>960) {
-        const char *note=reshaped ? "Site changed  /  Area fixed" :
-                         app.plan.spaces.count ? "The previous plan stays in My plans" : "Preview  /  Changes are not saved yet";
-        label(note,(width+84)/2,23,12,0xbfcfd6,false,.5,width-785);
+    } else if (app.ideaValid) {
+        commandButton({width-403,6,99,34},SaveCopy,SaveIcon,"Save copy",false,false,"Keep this idea in My plans");
     }
     commandButton({width-298,6,33,34},canUndo() ? Undo : None,UndoIcon,nullptr,false,false,"Undo");
     commandButton({width-263,6,33,34},canRedo() ? Redo : None,RedoIcon,nullptr,false,false,"Redo");
@@ -1747,9 +1747,9 @@ static void comparePlans(double width, double height) {
     fill({0,0,width,72},paper);
     drawMark(24,18,36);
     label("Compare plans",72,36,21,ink,true);
-    button({width-456,15,119,42},BrowsePlans,0,FileIcon,showingExamples ? "Examples" : "My plans",false,false,true);
+    button({width-456,15,119,42},BrowsePlans,0,FileIcon,showingHistory ? "History" : showingExamples ? "Examples" : "My plans",false,false,true);
     button({width-325,15,137,42},Cancel,0,NoIcon,"Keep current",false,false,true);
-    button({width-176,15,154,42},SelectPlan,app.comparedPlan,CheckIcon,"Open copy",false,true);
+    button({width-176,15,154,42},SelectPlan,app.comparedPlan,CheckIcon,showingHistory ? "Restore" : "Open copy",false,true);
     line(0,71.5,width,71.5,edge);
     int count=copy.floors>app.plan.floors ? copy.floors : app.plan.floors;
     double slot=fmin(146,(width-62)/count);
@@ -1766,7 +1766,7 @@ static void comparePlans(double width, double height) {
     for (int i=0;i<2;++i) {
         const Plan &plan=i ? copy : app.plan;
         card(panel,17);
-        label(i ? showingExamples ? "Example" : "Saved copy" : "Current plan",panel.x+22,panel.y+25,13,pine,true);
+        label(i ? showingHistory ? "History" : showingExamples ? "Example" : "Saved copy" : "Current plan",panel.x+22,panel.y+25,13,pine,true);
         if (i) label(saved.date,right(panel)-22,panel.y+25,13,muted,false,1);
         label(plan.name,panel.x+22,panel.y+52,21,ink,true,0,panel.w-44);
         int bedrooms=0,baths=0;
@@ -1785,7 +1785,7 @@ static void comparePlans(double width, double height) {
         else label("This plan has no floor at this level.",midX(frame),midY(frame),15,muted,true,.5,frame.w-35);
         panel.x+=panel.w+18;
     }
-    label("Both plans use the same scale. You can undo opening a copy.",width*.5,height-26,14,muted,false,.5);
+    label(app.error && app.messageUntil>now() ? app.message : "Both plans use the same scale.",width*.5,height-26,14,muted,false,.5);
 }
 
 static void plansMenu(double width, double height) {
@@ -1793,22 +1793,27 @@ static void plansMenu(double width, double height) {
     fill({0,0,width,height},ink,0,.33);
     Rect r={width*.5-393,height*.5-278,786,556};
     card(r,20);
-    label(showingExamples ? "Examples" : "My plans",r.x+28,r.y+36,24,ink,true);
-    button({r.x+175,r.y+16,134,40},BrowsePlans,!showingExamples,FileIcon,showingExamples ? "My plans" : "Examples",false,false,true);
+    label(showingHistory ? "History" : showingExamples ? "Examples" : "My plans",r.x+28,r.y+36,22,ink,true);
+    button({r.x+157,r.y+16,112,40},BrowsePlans,showingExamples ? 0 : 1,NoIcon,showingExamples ? "My plans" : "Examples",false,false,true);
+    button({r.x+277,r.y+16,108,40},BrowsePlans,showingHistory ? 0 : 2,NoIcon,showingHistory ? "My plans" : "History",false,false,true);
     button({right(r)-64,r.y+17,38,38},Cancel,0,CloseIcon,nullptr);
-    button({right(r)-236,r.y+16,155,40},SaveCopy,0,app.kept ? CheckIcon : CopyIcon,app.kept ? "Copy saved" : "Keep a copy",app.kept,!app.kept);
-    button({right(r)-385,r.y+16,136,40},BlankPlan,0,AddIcon,"New layout",false,false,true);
+    bool kept=app.kept && !(app.field==ProjectName && !app.replace);
+    button({right(r)-236,r.y+16,155,40},SaveCopy,0,kept ? CheckIcon : SaveIcon,kept ? "In My plans" : "Save version",kept,!kept);
+    button({right(r)-385,r.y+16,136,40},BlankPlan,0,AddIcon,"New plan",false,false,true);
     label("Plan name",r.x+28,r.y+76,14,ink,true);
     field({r.x+116,r.y+58,251,35},ProjectName,nullptr,0,nullptr,app.plan.name);
-    label(showingExamples ? "Choose an example. Your current plan is kept." :
-          designCount ? "Click a copy to open it or compare both plans." : "Keep a copy before you try another layout.",right(r)-28,r.y+76,14,muted,false,1,350);
+    const char *status=app.saved ? "Draft on this device" : "Draft not saved";
+#ifdef __EMSCRIPTEN__
+    if (app.saved) status="Draft in this browser";
+#endif
+    label(showingHistory ? "Restore an earlier edit" : showingExamples ? "Open an example" : status,
+          right(r)-28,r.y+76,14,app.saved ? muted : warning,false,1,350);
     line(r.x+28,r.y+102,right(r)-28,r.y+102,edge);
     int index=designPage*pageSize;
     if (!designCount) {
         miniature(app.plan,{midX(r)-175,r.y+133,350,191});
         label(app.plan.name,midX(r),r.y+350,18,ink,true,.5,500);
-        label("Keep a copy before you try another idea.",midX(r),r.y+380,14,muted,false,.5);
-        button({midX(r)-103,r.y+402,206,42},SaveCopy,0,CopyIcon,"Save my first copy",false,true);
+        label(showingHistory ? "No earlier edits" : "No saved versions yet",midX(r),r.y+380,14,muted,false,.5);
     }
     for (int i=0;i<pageSize && index+i<designCount;++i) {
         const SavedDesign &design=designs[i];
@@ -1846,7 +1851,7 @@ static void plansMenu(double width, double height) {
         if (index>0) button({last-187,r.y+501,89,38},VersionPage,designPage-1,NoIcon,"Newer",false,false,true);
         if (index+pageSize<designCount) button({last-89,r.y+501,89,38},VersionPage,designPage+1,NoIcon,"Older",false,false,true);
     }
-    if (app.error && now()<app.messageUntil) label(app.message,midX(r),r.y+519,13,warning,true,.5,313);
+    if (now()<app.messageUntil) label(app.message,midX(r),r.y+519,13,app.error ? warning : pine,true,.5,345);
 }
 
 static void exportMenu(double width) {
