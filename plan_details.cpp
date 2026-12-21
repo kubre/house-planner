@@ -267,7 +267,7 @@ static void roomDetails(Rect r) {
 
 static void constructionDetails(Rect r) {
     const Appearance &a=app.plan.appearance;
-    const char *names[]={"Outside walls","Partitions","Square columns","Grid spacing"};
+    const char *names[]={"Outside walls","Partitions","Square columns","Target spacing"};
     int values[]={a.exteriorMM,a.partitionMM,a.columnMM,a.bayMM};
     bool compact=r.h<350;
     double step=fmin(65,(r.h-(compact ? 50 : 131))/4);
@@ -288,12 +288,13 @@ static void constructionDetails(Rect r) {
     }
     ColumnLayout layout;
     supportColumns(app.plan,layout);
-    snprintf(text,sizeof(text),"%d columns  /  %d positions skipped",layout.columns.count,layout.omitted);
-    label(text,r.x,y+11,13,layout.omitted ? warning : pine,true,0,r.w-(compact ? 86 : 0));
+    if (layout.shortened) snprintf(text,sizeof(text),"%d posts · %d skipped · %d end early",layout.columns.count,layout.omitted,layout.shortened);
+    else snprintf(text,sizeof(text),"%d suggested columns · %d skipped",layout.columns.count,layout.omitted);
+    label(text,r.x,y+11,13,layout.omitted || layout.shortened ? warning : pine,true,0,r.w-(compact ? 86 : 0));
     label("Concept only. Ask a structural engineer.",r.x,y+31,12.5,muted,false,0,r.w-(compact ? 86 : 0));
     if (!compact && r.h>430) {
         y+=45;
-        label("The grid avoids stairs, doors and furniture.",r.x,y+8,13,muted,false,0,r.w);
+        label("Posts stop below rooms and openings in their path.",r.x,y+8,13,muted,false,0,r.w);
         label("Check room sizes after changing wall thickness.",r.x,y+28,13,muted,false,0,r.w);
     }
     button({right(r)-82,compact ? y : y+48,82,41},ResetConstruction,0,NoIcon,"Reset",false,false,true);

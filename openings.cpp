@@ -169,7 +169,7 @@ int sharedWallSide(Rect r,Rect b,Span &span) {
     return side;
 }
 
-void roomWalls(const Plan &plan,const Space &room,const Opening *entry,RoomWall *walls,bool insideDoors) {
+void wallSpans(const Plan &plan,const Space &room,const Opening *entry,RoomWall *walls,bool insideDoors) {
     Rect r=room.bounds;
     for (int side=0;side<4;++side) {
         RoomWall &wall=walls[side];
@@ -203,9 +203,10 @@ void roomWalls(const Plan &plan,const Space &room,const Opening *entry,RoomWall 
     }
     if (!enclosed(room)) return;
     for (int i=0;i<4;++i) if (!walls[i].adjoining && !walls[i].exposed.count) walls[i].depth=mm(plan.appearance.partitionMM*.5);
-    Fittings furniture=roomFittings(plan,room);
+}
+
+void fitWindows(const Space &room,RoomWall *walls,const Fittings &furniture) {
     for (int side=0;side<4;++side) placeWindow(walls[side],room,side,furniture,false);
-    if (room.kind==Bath && insideDoors) placeShower(room,walls,furniture);
     if (room.kind==Hall) {
         for (int i=0;i<4;++i) if (walls[i].window.width) return;
         for (int i=0;i<4;++i) {
@@ -221,6 +222,14 @@ void roomWalls(const Plan &plan,const Space &room,const Opening *entry,RoomWall 
             for (int i=0;i<4;++i) if (i!=side && walls[i].window.width) walls[side].window.width=0;
         }
     }
+}
+
+void roomWalls(const Plan &plan,const Space &room,const Opening *entry,RoomWall *walls,bool insideDoors) {
+    wallSpans(plan,room,entry,walls,insideDoors);
+    if (!enclosed(room)) return;
+    Fittings furniture=roomFittings(plan,room);
+    fitWindows(room,walls,furniture);
+    if (room.kind==Bath && insideDoors) placeShower(room,walls,furniture);
 }
 
 void roomWindows(const Plan &plan,const Space &room,RoomWall *walls) {

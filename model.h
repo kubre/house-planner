@@ -68,8 +68,6 @@ inline Color roofColor(Appearance style) {
 void modelOrigin(Rect bounds, int turn, double height);
 void openingPlanes(const Space &room,int side,const RoomWall &wall,const Opening *entry,double height,bool outside,double face=0);
 void terraceRail(const Plan &plan,const Space &room,double height);
-void drawColumns(const Plan &plan,int level,double z,bool cutaway);
-double sceneColumnHeight(Rect bounds,double z);
 void exteriorRoom(const Plan &plan,const Space &room,int highest,const Opening *entry,bool open);
 void exteriorOpeningTrim(const RoomWall &wall,double clearance);
 inline double wallClearance(Rect room,Rect limits,int side) {

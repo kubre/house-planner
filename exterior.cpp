@@ -252,25 +252,6 @@ static void outsideWall(Kind kind,Span span,const RoomWall &wall,bool roof,bool 
     if (!small && front && sill>=2 && width>3 && clearance>=1.2) flowerBox(x+.05,width-.1,sill-1.12);
 }
 
-void drawColumns(const Plan &plan,int level,double z,bool cutaway) {
-    ColumnLayout layout;
-    supportColumns(plan,layout);
-    Color plaster=wallColors[plan.appearance.finish];
-    for (int i=0;i<layout.columns.count;++i) {
-        const SupportColumn &column=layout.columns[i];
-        if (level>=column.top) continue;
-        Rect r=column.bounds;
-        modelOrigin(r,0,z);
-        double h=level<0 ? column.top*storeyHeight : storeyHeight;
-        if (cutaway) h=sceneColumnHeight(r,z);
-        surfaceFinish(PlasterSurface);
-        block(0,0,0,r.w,r.h,h,plaster);
-        surfaceFinish(PlainSurface);
-        block(-.002,-.002,0,r.w+.004,r.h+.004,fmin(h,.54),slate);
-        if (cutaway) block(0,0,h,r.w,r.h,.02,slate);
-    }
-}
-
 static void outsideEdges(const Plan &plan,const Space &room,Rect limits,double z,int highest,const Opening *entry,bool open=false) {
     Rect r=room.bounds;
     RoomWall walls[4];

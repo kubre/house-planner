@@ -1176,6 +1176,13 @@ static void wallPicture(Span space,WallArt art) {
     }
 }
 
+static double cutHeight(bool distant,bool interior,Rect bounds,double z) {
+    if (!scene.following) return interior ? 1.9 : distant ? 4.8 : 1.05;
+    if (!distant) return .42;
+    if (interior) return 1.42;
+    return inFrontOfWalker(bounds,z+8.15) ? .6 : 8.15;
+}
+
 static WallFittings walls(const Plan &plan, const Space &s, double z, const Opening *entry) {
     if (guarded(s)) {terraceRail(plan,s,z);return {};}
     if (!enclosed(s)) return {};
@@ -1199,15 +1206,12 @@ static WallFittings walls(const Plan &plan, const Space &s, double z, const Open
         modelOrigin(r,side,z);
         double length=side%2 ? r.h : r.w;
         bool distant=scene.cosine*scene.u-scene.sine*scene.v>0;
-        double height=distant ? 4.8 : 1.05;
         const RoomWall &sideWall=sides[side];
         if (trim && sideWall.exposed.count) exteriorOpeningTrim(sideWall,wallClearance(r,limits,side));
         bool interior=sideWall.adjacentRoom>=0;
-        if (interior) height=1.9;
-        if (scene.following) {
-            height=!distant ? .42 : interior ? 1.42 : 8.15;
-            if (distant && !interior && inFrontOfWalker(turnBounds(r,{0,0,length,sideWall.depth},side),z+height)) height=.6;
-        } else if (app.room.id==s.id && !scene.perspective) {
+        Rect cut=scene.following ? turnBounds(r,{0,0,length,sideWall.depth},side) : Rect{};
+        double height=cutHeight(distant,interior,cut,z);
+        if (!scene.following && app.room.id==s.id && !scene.perspective) {
             double direction=scene.cosine*scene.u-scene.sine*scene.v;
             height=direction>.6 || (hasFittings(s.kind) && direction>.03) ? 7.98 : direction>.01 ? 3.85 : .54;
         }
@@ -1307,8 +1311,56 @@ static bool stairModel(const Plan &plan,const Space &s,double z) {
     return up || !down;
 }
 
-double sceneColumnHeight(Rect bounds,double z) {
-    return scene.following && inFrontOfWalker(bounds,z+3.4) ? .62 : 3.4;
+static bool wallColumn(const Plan &plan,Rect post,int level,double z) {
+    for (int i=0;i<plan.spaces.count;++i) {
+        const Space &room=plan.spaces[i];
+        Rect b=room.bounds;
+        if (room.floor!=level || !enclosed(room) || !overlaps(b,post)) continue;
+        double height=storeyHeight;
+        int face=-1;
+        bool partition=false;
+        for (int side=0;side<4;++side) {
+            Point p=localPoint(b,{midX(post),midY(post)},side);
+            bool shared=fabs(p.y)<epsilon;
+            if (!shared && fabs(p.y-post.w*.5)>epsilon) continue;
+            double direction=side==BackSide ? scene.cosine : side==RightSide ? -scene.sine :
+                             side==FrontSide ? -scene.cosine : scene.sine;
+            double h=cutHeight(direction>0,shared,post,z);
+            if (h<height) {height=h;face=side;partition=shared;}
+        }
+        if (face<0) continue;
+        for (int j=scene.zones.count-1;j>=0;--j) {
+            if (scene.zones[j].id==room.id) {scene.space=j+1;break;}
+        }
+        Rect r=inset(post,.001);
+        modelOrigin(turnBounds(r,{0,r.h-.145,0,0},face),face,z-.001);
+        WallView view=scene.perspective ? FullWall : partition ? CutPartition : CutOutsideWall;
+        interiorWall(0,r.w,height,nullptr,room,view,room.decor.finishes[face],r.h);
+        scene.space=0;
+        return true;
+    }
+    return false;
+}
+
+static void drawColumns(const Plan &plan,int level,double z,bool cutaway) {
+    if (level+1>=plan.floors) return;
+    ColumnLayout layout;
+    supportColumns(plan,layout);
+    for (int i=0;i<layout.columns.count;++i) {
+        const SupportColumn &column=layout.columns[i];
+        if (level>=column.top) continue;
+        Rect r=column.bounds;
+        if (level>=0 && !scene.casting && wallColumn(plan,r,level,z)) continue;
+        if (level<0) r=inset(r,.001);
+        modelOrigin(r,0,z);
+        double h=level<0 ? column.top*storeyHeight : storeyHeight;
+        if (cutaway) h=scene.following && inFrontOfWalker(r,z+3.4) ? .62 : 3.4;
+        surfaceFinish(PlasterSurface);
+        block(0,0,0,r.w,r.h,h,wallColors[plan.appearance.finish]);
+        surfaceFinish(PlainSurface);
+        block(-.002,-.002,0,r.w+.004,r.h+.004,fmin(h,.54),0x596865);
+        if (cutaway) block(0,0,h,r.w,r.h,.02,0x596865);
+    }
 }
 
 static void drawLevel(const Plan &plan, int level, double z, int focus=0) {

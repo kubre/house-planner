@@ -436,6 +436,7 @@ struct SupportColumn {
 struct ColumnLayout {
     Records<SupportColumn> columns;
     int omitted=0;
+    int shortened=0;
 };
 
 void supportColumns(const Plan &plan,ColumnLayout &layout);

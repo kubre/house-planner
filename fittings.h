@@ -130,6 +130,8 @@ struct WallFaces {
 };
 
 WallFaces wallFaces(const Plan &plan,const Space &room);
+void wallSpans(const Plan &plan,const Space &room,const Opening *entry,RoomWall *walls,bool insideDoors);
+void fitWindows(const Space &room,RoomWall *walls,const Fittings &furniture);
 Rect clearInside(const Plan &plan,const Space &room);
 Rect localInterior(const Plan &plan,const Space &room);
 void clearances(const Space &s,const Fittings &set,int index,Clearance *output);
