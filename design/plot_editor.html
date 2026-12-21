@@ -1,0 +1,560 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>House Planner · Site</title>
+<style>
+*{box-sizing:border-box}
+:root{
+  --ink:var(--foreground,#1c302f);
+  --paper:var(--background,#fff);
+  --line:color-mix(in srgb,var(--ink) 16%,var(--paper));
+  --soft:color-mix(in srgb,var(--ink) 5%,var(--paper));
+  --quiet:color-mix(in srgb,var(--ink) 67%,var(--paper));
+  --green:color-mix(in srgb,#039a80 73%,var(--ink));
+}
+[hidden]{display:none!important}
+body{margin:0;color:var(--ink);font:16px/1.35 var(--font-sans,system-ui,sans-serif);font-variant-numeric:tabular-nums}
+main{max-width:860px;margin:auto;display:grid;gap:12px}
+button,input,select{color:inherit;font:inherit;min-width:0;border:0;background:none;padding:0;margin:0;border-radius:7px;height:44px}
+button,select{cursor:pointer;touch-action:manipulation}
+input{width:100%;text-align:center;font-size:16px;appearance:textfield}
+input::-webkit-inner-spin-button,input::-webkit-outer-spin-button{-webkit-appearance:none}
+button{display:inline-flex;align-items:center;justify-content:center;min-width:40px;gap:6px;font-weight:550}
+button:disabled{opacity:.26;cursor:default}
+button svg,.icon{width:20px;height:20px;flex:none;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+:focus-visible{outline:2px solid var(--green);outline-offset:-2px}
+::placeholder{color:var(--quiet);opacity:1}
+@media(hover:hover){button:enabled:hover,input:hover{background-color:var(--soft)}}
+header,.line,.switch,.size{display:flex;align-items:center;gap:6px}
+header{gap:2px}
+header input{font-size:clamp(22px,5vw,26px);font-weight:620;letter-spacing:-.6px;text-align:left;max-width:calc(100% - 192px);padding:0 3px}
+.switch{background:var(--soft);border-radius:9px;padding:3px;gap:0;margin-right:auto}
+.switch button{height:35px;width:46px}
+button[aria-pressed=true],button[aria-pressed=true]:hover{background:var(--ink);color:var(--paper)}
+.size{align-items:center;justify-content:center;color:var(--quiet)}
+.size input{width:7.4ch;height:39px;color:var(--ink);background:var(--soft);font-weight:540}
+.size .icon{width:16px;margin-right:3px}
+#drawing{display:block;border-radius:10px;width:100%;height:clamp(270px,84vw,382px);touch-action:pan-y;user-select:none;-webkit-user-select:none;background:#f4f4ef}
+#drawing text{font-family:var(--font-sans,system-ui,sans-serif);text-anchor:middle;dominant-baseline:central;pointer-events:none}
+#drawing [data-side]{cursor:pointer;outline:none}
+#drawing .street{cursor:grab;touch-action:none}
+#drawing.dragging-road{cursor:grabbing}
+#drawing [data-side]:focus-visible .mark,#drawing [data-side]:hover .mark{stroke:#00786a;stroke-width:2.4}
+#drawing [data-grip]{cursor:nwse-resize;touch-action:none;outline:none}
+#drawing [data-grip]:focus-visible circle{stroke:#b53e11}
+#drawing.drag{touch-action:none;cursor:nwse-resize}
+#roadEdit{justify-content:center}
+#roadEdit input{width:7ch;background:var(--soft)}
+#roadEdit span{margin-right:auto}
+#roadEdit button{min-width:40px}
+.search{position:relative;min-width:0}
+.searchField{display:flex;gap:4px;border:1px solid var(--line);align-items:center;border-radius:8px;padding:0 7px;min-width:0;flex:1}
+.searchField input{font-size:16px;text-align:left;min-width:0;text-overflow:ellipsis;padding:0 2px}
+.searchField .icon{width:18px;color:var(--quiet)}
+.searchField:focus-within{border-color:var(--green)}
+.searchField input:focus{outline:0}
+#custom{padding:0 11px;font-size:15px;border:1px solid var(--line)}
+#matches{position:absolute;z-index:2;left:0;right:0;bottom:calc(100% + 5px);overflow:auto;max-height:241px;background:var(--paper);color:var(--ink);border-radius:10px;border:1px solid var(--line);padding:4px;box-shadow:0 6px 24px #1a303526;overscroll-behavior:contain}
+#matches button{width:100%;text-align:left;padding:8px 10px;justify-content:space-between;gap:8px;min-height:44px;height:auto;font-size:15px;font-weight:500}
+#matches button small{font-size:14px;color:var(--quiet);flex:none}
+#matches button[aria-selected=true]{background:var(--soft)}
+#matches p{margin:9px}
+#choice{font-size:15px;flex:1;width:100%;background:var(--soft);padding:0 8px}
+#choice option{background:var(--paper)}
+#limits{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+#limits label{font-size:14px;text-align:center;color:var(--quiet);display:grid;gap:5px}
+#limits input{background:var(--soft);color:var(--ink);font-weight:560}
+#controls{min-width:0;display:grid;gap:12px;align-content:start}
+#caption{font-size:15px;text-align:center;color:var(--quiet)}
+#source{color:var(--quiet);min-width:38px}
+#source svg{width:19px;height:19px}
+#source:hover{color:var(--ink)}
+#details,#warning{font-size:15px;line-height:1.45}
+#warning{color:color-mix(in srgb,#c55b16 82%,var(--ink))}
+#details a{color:inherit;text-underline-offset:3px}
+#details p{margin:0 0 8px}
+#details p:last-child{margin-bottom:0}
+@media(min-width:660px){
+  main{grid-template-columns:minmax(0,1.32fr) minmax(302px,1fr);gap:20px}
+  #drawing{height:399px}
+  #controls{grid-column:2;grid-row:1;gap:16px}
+  #matches{bottom:auto;top:calc(100% + 4px);max-height:226px}
+}
+@media(max-width:659px){
+  main{grid-template-columns:minmax(0,1fr)}
+  #controls{display:contents}
+  header{grid-row:1}
+  #drawing{grid-row:2}
+  .size{grid-row:3}
+  #roadEdit{grid-row:4}
+}
+@media(max-width:350px){
+  main{gap:9px}
+  header button{min-width:36px}
+  .switch button{width:39px}
+  header input{max-width:calc(100% - 164px)}
+  #custom{padding:0 8px}
+}
+</style>
+</head>
+<body>
+<main>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="undoIcon" viewBox="0 0 24 24"><path d="M9 5 3 11l6 6M4 11h10a6 6 0 0 1 6 6v1"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+</svg>
+<svg id="drawing" role="group" aria-label="Plot. Drag the orange corner to reshape. Select a side to add or change a road."></svg>
+<div id="controls">
+  <header>
+    <input id="area" inputmode="decimal" type="number" min="0" step="any" aria-label="Land area" placeholder="Area">
+    <div class="switch" role="group" aria-label="Area units">
+      <button data-unit="ft" aria-label="Square feet">ft²</button><button data-unit="m" aria-label="Square metres">m²</button>
+    </div>
+    <button id="undo" title="Undo" aria-label="Undo"><svg><use href="#undoIcon"/></svg></button>
+    <button id="redo" title="Redo" aria-label="Redo"><svg style="transform:scaleX(-1)"><use href="#undoIcon"/></svg></button>
+  </header>
+  <div class="size" title="The land area stays fixed">
+    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V7a5 5 0 0 1 10 0v3"/><rect x="4.5" y="10" width="15" height="11" rx="2"/><path d="M12 14v3"/></svg>
+    <input id="width" type="number" inputmode="decimal" step="any" aria-label="Width"> ×
+    <input id="depth" type="number" inputmode="decimal" step="any" aria-label="Depth"><span class="unit"></span>
+    <button id="source" title="Setback source and assumptions" aria-label="Setback source and assumptions" aria-expanded="false">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.4v.4"/></svg>
+    </button>
+  </div>
+  <div id="roadEdit" class="line" hidden>
+    <span id="roadLabel"></span>
+    <input id="road" type="number" step="any" inputmode="decimal" aria-label="Road width"><i class="unit" style="font-style:normal"></i>
+    <button id="removeRoad" aria-label="Remove road" title="Remove road"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 3h6l1 4H8zM6 7l1 14h10l1-14M10 11v6m4-6v6"/></svg></button>
+    <button id="done" aria-label="Done" title="Done"><svg><use href="#check"/></svg></button>
+  </div>
+  <div class="search">
+    <div class="line">
+      <label class="searchField">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        <input type="search" id="search" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="matches" aria-label="Find building rules by city, state or authority" placeholder="City or rule" autocomplete="off">
+      </label>
+      <button id="custom">Custom</button>
+    </div>
+    <div id="matches" role="listbox" aria-label="Building rules" hidden></div>
+  </div>
+  <select id="choice" aria-label="Maharashtra housing type" hidden>
+    <option value="detached">Detached</option>
+    <option value="left">Shared wall on left</option>
+    <option value="right">Shared wall on right</option>
+    <option value="row">Interior row house</option>
+  </select>
+  <div id="limits" role="group" aria-label="Setbacks"></div>
+  <div id="warning" role="status" hidden></div>
+  <div id="caption" hidden></div>
+  <div id="details" hidden></div>
+</div>
+</main>
+<script>
+'use strict'
+const localRules = [
+  ["Maharashtra · UDCPR","mh aurangabad chhatrapati sambhajinagar sambhaji nagar balapur amrda pune nagpur nashik chhatrapati sambhaji nagar","https://dtp.maharashtra.gov.in/wp-content/uploads/2025/01/UDCPR%20Updated%2030.01.25%20with%20earlier%20provisions%20%26%20corrections_compressed.pdf#page=131"],
+  ["Greater Mumbai · DCPR 2034","mh maharashtra bombay brihanmumbai mcgm bmc","https://dtp.maharashtra.gov.in/wp-content/uploads/2025/01/MUMBAI-DCPR.pdf"],
+  ["MIDC · CDCPR","mh maharashtra industrial development corporation","https://dtp.maharashtra.gov.in/wp-content/uploads/2025/01/2023-07-05-MIDC-CDCPR.pdf"],
+  ["Dahanu · DCR","mh maharashtra palghar","https://dtp.maharashtra.gov.in/acts-rules/"],
+  ["Tamil Nadu · TNCDBR","tn chennai madras coimbatore madurai trichy tiruchirappalli cmda","https://www.cmdachennai.gov.in/TNCDBR2019.html"],
+  ["Kerala · Municipality","kl kmbr kochi cochin thiruvananthapuram trivandrum kozhikode calicut","https://lsgd.kerala.gov.in/policies_and_law/kerala-municipality-building-rules/"],
+  ["Kerala · Panchayat","kl kpbr","https://lsgd.kerala.gov.in/policies_and_law/kerala-panchayat-building-rule/"],
+  ["Haryana · Building Code","hr hbc gurugram gurgaon faridabad panchkula","https://tcpharyana.gov.in/Haryana%20Building%20Code/hbc2017_upto_13082026.pdf"]
+]
+const regions = [
+  ["Andhra Pradesh","ap amaravati visakhapatnam vizag vijayawada tirupati guntur"],
+  ["Arunachal Pradesh","ar itanagar"],
+  ["Assam","as guwahati dispur"],
+  ["Bihar","br patna gaya bhagalpur"],
+  ["Chhattisgarh","cg raipur bhilai bilaspur"],
+  ["Goa","ga panaji margao vasco"],
+  ["Gujarat","gj ahmedabad gandhinagar rajkot surat vadodara baroda"],
+  ["Haryana","hr gurugram gurgaon faridabad panchkula"],
+  ["Himachal Pradesh","hp shimla dharamshala"],
+  ["Jharkhand","jh ranchi jamshedpur dhanbad"],
+  ["Karnataka","ka bengaluru bangalore mysuru mysore mangaluru hubballi bbmp bda"],
+  ["Kerala","kl kochi cochin thiruvananthapuram trivandrum kozhikode calicut"],
+  ["Madhya Pradesh","mp indore bhopal jabalpur gwalior"],
+  ["Maharashtra","mh pune thane nagpur nashik aurangabad chhatrapati sambhajinagar chhatrapati sambhaji nagar balapur amrda mumbai bombay"],
+  ["Manipur","mn imphal"],
+  ["Meghalaya","ml shillong"],
+  ["Mizoram","mz aizawl"],
+  ["Nagaland","nl kohima dimapur"],
+  ["Odisha","od orissa bhubaneswar bhubaneshwar cuttack"],
+  ["Punjab","pb ludhiana mohali amritsar jalandhar"],
+  ["Rajasthan","rj jaipur jodhpur kota udaipur"],
+  ["Sikkim","sk gangtok"],
+  ["Tamil Nadu","tn chennai madras coimbatore madurai trichy tiruchirappalli"],
+  ["Telangana","tg ts hyderabad warangal secunderabad"],
+  ["Tripura","tr agartala"],
+  ["Uttarakhand","uk dehradun haridwar nainital"],
+  ["Uttar Pradesh","up lucknow noida ghaziabad kanpur agra varanasi prayagraj"],
+  ["West Bengal","wb kolkata calcutta howrah siliguri"],
+  ["Andaman and Nicobar Islands","an port blair sri vijaya puram","AN"],
+  ["Chandigarh","ch chandigarh"],
+  ["Dadra and Nagar Haveli and Daman & Diu","dn dd dnh silvassa daman diu","DD-DN"],
+  ["NCT of Delhi","dl new delhi nct dda mcd ndmc","Delhi"],
+  ["Jammu & Kashmir","jk jammu kashmir srinagar","Jammu-Kashmir"],
+  ["Ladakh","la leh kargil"],
+  ["Lakshadweep","ld kavaratti","Lakshwadeep"],
+  ["Puducherry","py pondicherry puducherry"]
+]
+function modelLink([name, ,slug]) {
+  const month=name==='Kerala'?'10':'02'
+  return 'https://www.bis.gov.in/wp-content/uploads/2024/'+month+'/20240115-'+(slug||name.replaceAll(' ','-'))+'-Final-Standardized-Development-and-Building-Regulations.pdf'
+}
+function findRule([name,aliases],query) {
+  const terms=(name+' '+aliases).toLowerCase().replaceAll('&','and').split(/[ ·]+/)
+  return query.toLowerCase().replaceAll('&','and').trim().split(/\s+/).every(word=>!word||terms.some(part=>part.startsWith(word)))
+}
+const $ = id=>document.getElementById(id)
+const drawing=$('drawing')
+const search=$('search')
+const sides=['Front','Back','Left','Right']
+const original={area:99.632,width:9,roads:[9,0,0,0],gaps:[2.25,1.5,0,1.5],rule:'plot',type:'detached'}
+const locations=[
+  {name:'Plot 35 estimate',match:['Plot 35','balapur'],key:'plot',kind:'Balapur'},
+  ...localRules.map((match,i)=>({name:match[0],match,key:'local'+i,kind:i===0?'Setbacks':'Source',link:match[2]})),
+  ...regions.map((match,i)=>({name:match[0],match,key:'region'+i,kind:'BIS model',link:modelLink(match)}))
+]
+let site=structuredClone(original)
+let units='m'
+let activeRoad=-1
+let drag=null
+let highlight=-1
+let filtered=[]
+const past=[],future=[]
+const factor=()=>units==='m'?1:1/.3048
+const depth=()=>site.area/site.width
+const rounded=(n,d=3)=>Number(n.toFixed(d))
+const length=n=>rounded(n*factor())
+const area=n=>rounded(n*factor()**2,2)+' '+units+'²'
+const current=()=>locations.find(item=>item.key===site.rule)
+const isOriginal=()=>Math.abs(site.area-original.area)<1e-6&&Math.abs(site.width-original.width)<1e-6&&site.roads.every((v,i)=>v===original.roads[i])
+const frontages=()=>[site.width,site.width,depth(),depth()]
+for (const [i,name] of sides.entries()) {
+  const label=document.createElement('label')
+  label.innerHTML=name+'<input type="number" min="0" step="any" inputmode="decimal" placeholder="—" aria-label="'+name+' setback" id="gap'+i+'">'
+  $('limits').append(label)
+}
+function applyRule() {
+  if(site.rule==='plot'&&!isOriginal()) site.rule='custom'
+  if(site.rule!=='local0') return ''
+  const roads=site.roads
+  const widest=Math.max(...roads)
+  const frontage=frontages()
+  if(!widest) return 'Add a road to use this rule.'
+  if(site.type==='row'){
+    if(!roads[0]||roads.slice(1).some(Boolean)||widest>12) return 'This example needs one front road up to 12 m wide.'
+    if(site.area<30||site.width<3.5) return 'This row needs 30 m² and 3.5 m frontage.'
+    site.gaps=[2.25,1.5,0,0]
+    return ''
+  }
+  if(widest>=30) return 'Roads from 30 m need a local check.'
+  const [minimum,width,side]=widest>=18?[250,10,2]:widest>=15?[200,10,1.5]:[80,6,1.5]
+  if(site.area<minimum||roads.some((v,i)=>v&&frontage[i]<(v>=15?10:6))) return 'This row needs '+minimum+' m² and '+width+' m frontage.'
+  const shared=site.type==='left'?2:site.type==='right'?3:-1
+  if(shared>=0){
+    if(widest>=15||!roads[0]) return 'This pair needs a front road under 15 m.'
+    if(roads[shared]) return 'A shared wall cannot border a road.'
+  }
+  site.gaps=roads.map((w,i)=>i===shared?0:w>=18?4.5:w?3:side)
+  return ''
+}
+function saveEdit(before) {
+  if(JSON.stringify(before)===JSON.stringify(site)) return
+  past.push(before)
+  if(past.length>50) past.shift()
+  future.length=0
+}
+function edit(update){
+  const before=structuredClone(site)
+  update()
+  const error=applyRule()
+  if(error)site.gaps=[null,null,null,null]
+  saveEdit(before)
+  refresh(error)
+}
+function historyStep(from,to){
+  if(!from.length||drag) return
+  activeRoad=-1
+  to.push(site)
+  site=from.pop()
+  refresh(applyRule())
+}
+$('undo').onclick=()=>historyStep(past,future)
+$('redo').onclick=()=>historyStep(future,past)
+function setMessage(message) {
+  $('warning').textContent=message
+  $('warning').hidden=!message
+}
+function refresh(error='') {
+  $('area').value=rounded(site.area*factor()**2,3)
+  $('area').style.width=Math.max(3,$('area').value.length+.7)+'ch'
+  $('width').value=length(site.width)
+  $('depth').value=length(depth())
+  for(let i=0;i<4;i++) $('gap'+i).value=error||site.gaps[i]===null?'':length(site.gaps[i])
+  for(const element of document.querySelectorAll('.unit')) element.textContent=units
+  for(const button of document.querySelectorAll('[data-unit]')) button.setAttribute('aria-pressed',button.dataset.unit===units)
+  $('undo').disabled=past.length===0
+  $('redo').disabled=future.length===0
+  $('roadEdit').hidden=activeRoad<0
+  if(activeRoad>=0){
+    $('roadLabel').textContent=sides[activeRoad]+' road'
+    $('road').value=length(site.roads[activeRoad])
+  }
+  $('choice').hidden=site.rule!=='local0'
+  $('choice').value=site.type
+  $('custom').setAttribute('aria-pressed',site.rule==='custom')
+  const location=current()
+  if(document.activeElement!==search)search.value=location?.name||''
+  $('source').hidden=!location
+  $('source').setAttribute('aria-expanded','false')
+  $('details').hidden=true
+  if(location?.kind==='Source'||location?.kind==='BIS model'){
+    $('details').innerHTML='<a href="'+location.link+'" target="_blank" rel="noreferrer">'+(location.kind==='Source'?'Local rules':'BIS model')+' ↗</a> · Enter your setbacks'
+    $('details').hidden=false
+  }
+  if(error) setMessage(error)
+  else if(site.gaps[2]+site.gaps[3]>=site.width||site.gaps[0]+site.gaps[1]>=depth()) setMessage('These setbacks leave no space.')
+  else setMessage('')
+  draw(!error)
+}
+function dimensions(input,change) {
+  const field=$(input)
+  field.onfocus=()=>field.select()
+  field.onkeydown=e=>{
+    if(e.key==='Enter')field.blur()
+    if(e.key==='Escape'){refresh(applyRule());field.blur()}
+  }
+  field.onchange=()=>{
+    const n=field.valueAsNumber
+    if(!Number.isFinite(n)||n<0||(!input.startsWith('gap')&&n===0)){
+      refresh(applyRule())
+      setMessage(input.startsWith('gap')?'Enter zero or a positive setback.':'Enter a positive value.')
+      return
+    }
+    edit(()=>change(n/factor()))
+  }
+}
+dimensions('area',value=>{
+  const next=value/factor()
+  site.width*=Math.sqrt(next/site.area)
+  site.area=next
+})
+dimensions('width',value=>site.width=value)
+dimensions('depth',value=>site.width=site.area/value)
+dimensions('road',value=>site.roads[activeRoad]=value)
+sides.forEach((name,i)=>dimensions('gap'+i,value=>{
+  site.gaps[i]=value
+  if(site.rule==='local0'||site.rule==='plot')site.rule='custom'
+}))
+for(const button of document.querySelectorAll('[data-unit]')) button.onclick=()=>{
+  units=button.dataset.unit
+  refresh(applyRule())
+}
+$('choice').onchange=e=>edit(()=>site.type=e.target.value)
+function selectRule(key){
+  activeRoad=-1
+  closeSearch()
+  search.blur()
+  edit(()=>{
+    if(key==='plot'){
+      site=structuredClone(original)
+      return
+    }
+    if(key==='local0') site.type='detached'
+    else if(key!=='custom'&&key!==site.rule)site.gaps=[null,null,null,null]
+    site.rule=key
+  })
+}
+$('custom').onclick=()=>selectRule('custom')
+function closeSearch(){
+  $('matches').hidden=true
+  search.setAttribute('aria-expanded','false')
+  search.removeAttribute('aria-activedescendant')
+  search.value=current()?.name||''
+  highlight=-1
+}
+function showMatches(){
+  filtered=locations.filter(item=>(item.key!=='plot'||isOriginal())&&findRule(item.match,search.value))
+  highlight=-1
+  search.removeAttribute('aria-activedescendant')
+  search.setAttribute('aria-expanded','true')
+  const list=$('matches')
+  list.innerHTML=filtered.map((item,i)=>'<button type="button" id="match'+i+'" role="option" tabindex="-1" data-rule="'+item.key+'"><span>'+item.name+'</span><small>'+item.kind+'</small></button>').join('')||'<p>Use Custom for this place.</p>'
+  list.hidden=false
+  list.scrollTop=0
+}
+search.onfocus=()=>{search.value='';showMatches()}
+search.oninput=showMatches
+search.onkeydown=e=>{
+  if(e.key==='Escape'){closeSearch();search.blur();return}
+  if(!filtered.length)return
+  if(e.key==='Enter'){selectRule(filtered[Math.max(0,highlight)].key);return}
+  if(e.key!=='ArrowDown'&&e.key!=='ArrowUp')return
+  e.preventDefault()
+  if(highlight>=0)$('match'+highlight).setAttribute('aria-selected','false')
+  highlight=highlight<0?(e.key==='ArrowDown'?0:filtered.length-1):(highlight+filtered.length+(e.key==='ArrowDown'?1:-1))%filtered.length
+  const row=$('match'+highlight)
+  row.setAttribute('aria-selected','true')
+  search.setAttribute('aria-activedescendant',row.id)
+  row.scrollIntoView({block:'nearest'})
+}
+$('matches').onmousedown=e=>e.preventDefault()
+$('matches').onclick=e=>{
+  const row=e.target.closest('[data-rule]')
+  if(row) selectRule(row.dataset.rule)
+}
+document.addEventListener('pointerdown',e=>{
+  if(!$('matches').hidden&&!e.target.closest('.search'))closeSearch()
+})
+search.onblur=()=>setTimeout(()=>{if(!document.activeElement.closest('.search'))closeSearch()},0)
+$('source').onclick=()=>{
+  const details=$('details')
+  if(!details.hidden){details.hidden=true;$('source').setAttribute('aria-expanded','false');return}
+  const item=current()
+  let text=''
+  if(site.rule==='plot')text='Plot 35, Balapur. The subdivision drawing suggests these distances. Confirm the building line with the planning authority.'
+  else if(site.rule==='local0'){
+    const row=site.type==='row'?6:Math.max(...site.roads)>=18?3:Math.max(...site.roads)>=15?4:5
+    text='Maharashtra UDCPR, 30 Jan 2025. Table 6-D, row '+row+'. Low-rise homes outside congested areas. Each street has a front setback (§6.2.6). Use the approved layout and check local amendments.'
+    if(site.type==='row')text+=' Interior row plots only. EWS and LIG schemes need a separate check.'
+    else if(site.type!=='detached')text+=' Shared sides require an approved pair.'
+  }else if(item.kind==='BIS model')text='BIS model guidance. Enter the setbacks confirmed by your local authority.'
+  else text='Reference only. Use the current rules and sanctioned layout to enter each setback.'
+  details.innerHTML='<p>'+text+'</p><a target="_blank" rel="noreferrer" href="'+(item.link||'https://mahavastu.maharashtra.gov.in/file_viewers.php?para=cGRmX3BhdGg9ZmlsZXMvMjAyNi9KdW5lL3dlZWsyLzQwMi8mcGRmX25hbWU9MTc3MDY5NjE0NF9BTVJEQS0yNi0xNjM3NF9SMC5wZGZfMTFfMTFEU0VfU2lnbi5wZGZTaWduLnBkZg%3D%3D')+'">Open source ↗</a>'
+  details.hidden=false
+  $('source').setAttribute('aria-expanded','true')
+}
+function draw(valid){
+  const width=drawing.clientWidth,height=drawing.clientHeight
+  if(width<120||height<120)return
+  const cx=width/2,cy=height/2
+  const resizing=drag?.axis
+  const scale=resizing?Math.min((width-36)/site.width,(height-36)/depth(),drag.scale):Math.min((width-104)/site.width,(height-104)/depth())
+  const w=site.width*scale,d=depth()*scale,x=cx-w/2,y=cy-d/2
+  const [front,back,left,right]=site.gaps
+  const a=site.width-left-right,b=depth()-front-back
+  const color='#244842'
+  let h='<defs><pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r=".85" fill="#cccec6"/></pattern><pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(42)"><path d="M0 0V7" stroke="#88aa99" stroke-width="1"/></pattern></defs><rect width="100%" height="100%" fill="url(#dots)"/>'
+  const positions=[[cx,y+d,180],[cx,y,0],[x,cy,-90],[x+w,cy,90]]
+  let controls=''
+  for(const [i,[px,py,rotation]] of positions.entries()){
+    const road=site.roads[i]>0
+    const selected=activeRoad===i
+    const span=i<2?w:d
+    const transform='translate('+px+' '+py+') rotate('+rotation+')'
+    if(road){
+      const size=Math.max(width,height)
+      h+='<g transform="'+transform+'"><rect x="'+(-size)+'" y="-'+size+'" width="'+2*size+'" height="'+(size-4)+'" fill="'+(selected?'#9aafa8':'#c3cdcb')+'"/><path d="M-'+size+' -27h'+2*size+'" stroke="#fff" stroke-dasharray="17 13" stroke-width="2"/></g>'
+    }
+    if(resizing)continue
+    const icon=road?'<g transform="rotate('+(-rotation)+')"><rect class="mark" x="-20" y="-15" width="40" height="30" rx="6" fill="#f8faf6" stroke="#9baba6"/><path d="M-9 9l4-18M9 9 5-9M0-9v4m0 3v4m0 3v4" stroke="'+color+'" stroke-width="1.7" stroke-linecap="round"/></g>':
+        '<circle class="mark" r="15" stroke="#b7c5bd" fill="#fff"/><path d="M-6 0H6M0 -6V6" stroke="#2a655b" stroke-width="1.75" stroke-linecap="round"/>'
+    const target=Math.max(44,span)
+    controls+='<g data-side="'+i+'" class="'+(road?'street':'')+'" role="button" tabindex="0" aria-label="'+(road?'Edit '+sides[i].toLowerCase()+' road':'Add '+sides[i].toLowerCase()+' road')+'" transform="'+transform+'"><g transform="translate(0 -26)">'+icon+'</g><rect x="'+(-target/2)+'" y="-49" width="'+target+'" height="58" fill="transparent"/></g>'
+  }
+  h+='<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+d+'" fill="#dbe8de" stroke="'+color+'" stroke-width="1.8"/><rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+d+'" fill="url(#hatch)"/>'
+  $('caption').hidden=true
+  if(valid&&!site.gaps.includes(null)&&a>0&&b>0){
+    const ix=x+left*scale,iy=y+back*scale
+    const label=area(a*b)
+    const fits=a*scale>=label.length*9+12&&b*scale>33
+    h+='<rect x="'+ix+'" y="'+iy+'" width="'+a*scale+'" height="'+b*scale+'" fill="#fffef9" stroke="#276e61" stroke-dasharray="6 4" stroke-width="1.5"/>'
+    if(fits)h+='<text x="'+(ix+a*scale/2)+'" y="'+(iy+b*scale/2)+'" fill="'+color+'" font-size="17" font-weight="600">'+label+'</text>'
+    $('caption').hidden=fits
+    if(!fits)$('caption').textContent='Inside setbacks '+label
+  }
+  h+=controls
+  h+='<g data-grip="true" role="button" aria-label="Resize plot at fixed area" tabindex="0" transform="translate('+(x+w)+' '+(y+d)+')"><circle r="11.5" fill="#dd581f" stroke="white" stroke-width="2"/><path d="M-5 2L2-5M-2 5L5-2" stroke="#fff" stroke-linecap="round" stroke-width="1.6"/><circle r="21" fill="transparent"/></g>'
+  drawing.setAttribute('viewBox','0 0 '+width+' '+height)
+  drawing.innerHTML=h
+}
+function toggleRoad(i){
+  activeRoad=activeRoad===i?-1:i
+  if(!site.roads[i]) edit(()=>site.roads[i]=site.roads.find(Boolean)||9)
+  else refresh(applyRule())
+}
+$('done').onclick=()=>{activeRoad=-1;refresh(applyRule())}
+$('removeRoad').onclick=()=>edit(()=>{site.roads[activeRoad]=0;activeRoad=-1})
+drawing.onclick=e=>{
+  const element=e.target.closest('[data-side]')
+  if(element&&!element.classList.contains('street'))toggleRoad(+element.dataset.side)
+}
+drawing.onkeydown=e=>{
+  const side=e.target.dataset.side
+  if(e.key!=='Enter'&&e.key!==' ')return
+  e.preventDefault()
+  if(side!==undefined)toggleRoad(+side)
+  else $('width').focus()
+}
+drawing.onpointerdown=e=>{
+  const road=e.target.closest('.street')
+  if((!road&&!e.target.closest('[data-grip]'))||e.button!==0||!e.isPrimary)return
+  const scale=Math.min((drawing.clientWidth-104)/site.width,(drawing.clientHeight-104)/depth())
+  drag={before:structuredClone(site),scale,id:e.pointerId,x:e.clientX,y:e.clientY,road:road?+road.dataset.side:-1,activeRoad}
+  drawing.setPointerCapture(e.pointerId)
+  drawing.classList.add(road?'dragging-road':'drag')
+  e.preventDefault()
+}
+drawing.onpointermove=e=>{
+  if(!drag||drag.id!==e.pointerId)return
+  const dx=e.clientX-drag.x,dy=e.clientY-drag.y
+  if(!drag.axis&&drag.target===undefined&&Math.hypot(dx,dy)<5)return
+  const before=drag.before
+  if(drag.road>=0){
+    const box=drawing.getBoundingClientRect()
+    const x=(e.clientX-box.left-box.width/2)/(drag.scale*site.width)
+    const y=(e.clientY-box.top-box.height/2)/(drag.scale*depth())
+    const to=Math.max(Math.abs(x),Math.abs(y))<.32?drag.road:Math.abs(x)>Math.abs(y)?(x<0?2:3):(y<0?1:0)
+    if(to===drag.target)return
+    drag.target=to
+    site.roads=before.roads.slice()
+    site.roads[drag.road]=before.roads[to]
+    site.roads[to]=before.roads[drag.road]
+    site.rule=before.rule
+    activeRoad=to
+    draw(!applyRule())
+    return
+  }
+  if(!drag.axis)drag.axis=Math.abs(dx)>Math.abs(dy)?'x':'y'
+  const w=drag.axis==='x'?before.width+2*dx/drag.scale:before.area/Math.max(.01,before.area/before.width+2*dy/drag.scale)
+  site.width=Math.min(Math.sqrt(site.area*5),Math.max(Math.sqrt(site.area/5),rounded(w,2)))
+  site.rule=before.rule
+  $('width').value=length(site.width)
+  $('depth').value=length(depth())
+  draw(!applyRule())
+}
+function endDrag(e,cancelled){
+  if(!drag||drag.id!==e.pointerId)return
+  const saved=drag
+  drag=null
+  drawing.classList.remove('drag','dragging-road')
+  activeRoad=saved.activeRoad
+  if(cancelled)site=saved.before
+  else if(saved.road>=0&&saved.target===undefined)return toggleRoad(saved.road)
+  else if(saved.road>=0&&activeRoad===saved.road)activeRoad=saved.target
+  const error=applyRule()
+  if(error)site.gaps=[null,null,null,null]
+  if(!cancelled)saveEdit(saved.before)
+  refresh(error)
+  if(saved.road<0&&!saved.axis&&!cancelled)$('width').focus()
+}
+drawing.onpointerup=e=>endDrag(e,false)
+drawing.onpointercancel=e=>endDrag(e,true)
+drawing.onlostpointercapture=drawing.onpointercancel
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&drag)endDrag({pointerId:drag.id},true)
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&e.target.tagName!=='INPUT'){
+    e.preventDefault()
+    $(e.shiftKey?'redo':'undo').click()
+  }
+})
+new ResizeObserver(()=>draw(!applyRule())).observe(drawing)
+refresh()
+</script>
+</body>
+</html>
