@@ -92,6 +92,8 @@ inline bool operator==(const SunStudy &a,const SunStudy &b) {
     return a.north==b.north && a.latitude==b.latitude && a.day==b.day && a.minutes==b.minutes && a.northSet==b.northSet;
 }
 
+enum SetbackMode { EnforceSetbacks, WarnSetbacks, IgnoreSetbacks };
+
 struct Plot {
     double area, width;
     double front, back, left, right;
@@ -102,6 +104,7 @@ struct Plot {
     Side mainRoad=FrontSide;
     Boundary surroundings[4]={};
     SunStudy sun={};
+    SetbackMode setbackMode=EnforceSetbacks;
 };
 
 inline bool samePlotGeometry(const Plot &a,const Plot &b) {
@@ -111,7 +114,7 @@ inline bool samePlotGeometry(const Plot &a,const Plot &b) {
 }
 
 inline bool operator==(const Plot &a,const Plot &b) {
-    if (a.mainRoad!=b.mainRoad || !samePlotGeometry(a,b) || !(a.sun==b.sun)) return false;
+    if (a.setbackMode!=b.setbackMode || a.mainRoad!=b.mainRoad || !samePlotGeometry(a,b) || !(a.sun==b.sun)) return false;
     for (int i=0;i<4;++i)
         if (a.sides[i]!=b.sides[i] || !(a.surroundings[i]==b.surroundings[i])) return false;
     return true;
@@ -159,16 +162,23 @@ inline double setback(const Plot &p,int side) {
     return side==BackSide ? p.back : side==RightSide ? p.right : side==FrontSide ? p.front : p.left;
 }
 
-inline double requiredSetback(const Plot &p,int side) {
+inline double requiredSetback(const Plot &p,int side,bool includeEstimate=true) {
     const Boundary &b=p.surroundings[side];
-    double distance=b.plotMinimum;
+    double distance=includeEstimate || !b.estimatedMinimum ? b.plotMinimum : 0;
     if (p.sides[side]==Road) distance=fmax(distance,b.roadMinimum-b.roadWidth*.5);
     if (nearbyHouse(p,side)) distance=fmax(distance,b.houseMinimum-neighbourDistance(p,side));
     return distance;
 }
 
+inline int minimumConflict(const Plot &p) {
+    if (p.setbackMode==EnforceSetbacks)
+        for (int side=0;side<4;++side)
+            if (setback(p,side)+epsilon<requiredSetback(p,side,false)) return side;
+    return -1;
+}
+
 inline bool shortSetback(const Plot &p,int side) {
-    return setback(p,side)+epsilon<requiredSetback(p,side);
+    return p.setbackMode!=IgnoreSetbacks && setback(p,side)+epsilon<requiredSetback(p,side);
 }
 
 inline bool hasSetbacks(const Plot &p) {
@@ -449,8 +459,14 @@ bool samePlan(const Plan &a,const Plan &b,bool compareRequirements=true);
 double depth(const Plot &p);
 Rect envelope(const Plot &p);
 Rect projectionBounds(const Plot &p,Rect room,double distance);
-Rect layout(const Plot &p);
+Rect layout(const Plot &p,bool inner=true);
+inline Rect placementBounds(const Plot &p) {
+    return p.setbackMode==EnforceSetbacks ? envelope(p) : Rect{0,0,p.width,depth(p)};
+}
 double buildableArea(const Plot &p);
+inline double placementArea(const Plot &p) {
+    return p.setbackMode==EnforceSetbacks ? buildableArea(p) : p.area;
+}
 int outline(const Plot &p, bool inner, Point *points);
 bool onPlot(const Plot &plot, Point point, bool inner);
 Point cutPoint(const Plot &p, bool inner);
@@ -461,10 +477,12 @@ struct BalconyPlacement {
     Rect room, balcony;
     double clearance, projection, recess;
     const char *error;
+    bool warning;
 };
 
 BalconyPlacement balconyPlacement(const Plan &plan,const Space &room,int side,int depthMM);
 bool placeBalcony(Plan &plan,int index,const BalconyPlacement &placement);
+bool setbackConflict(const Plan &plan,const Space &room);
 bool validProjections(const Plan &plan);
 double areaInsideSetbacks(const Plot &plot,const Space &space);
 bool fits(const Plan &plan, int floor, Rect rect, int except = 0, Kind kind=kindCount);
@@ -583,7 +601,7 @@ bool adjoiningWall(const Plot &plot,const Space &room,int side);
 Span artSpace(const Plan &plan,const Space &room,int side,const RoomWall &wall);
 Span artSpace(const Plan &plan,const Space &room,int side);
 
-enum Problem { NoEntrance, NoStairs, NoDoor, SmallSpace, NoDriveway, BlockedDoor, MisplacedLanding, ShortTread, ShortSetback };
+enum Problem { NoEntrance, NoStairs, NoDoor, SmallSpace, NoDriveway, BlockedDoor, MisplacedLanding, ShortTread, ShortSetback, OutsideSetback };
 
 struct Concern {
     Problem problem;

@@ -36,9 +36,10 @@ bool savePlan(const char *file,const Plan &plan) {
 }
 
 bool writePlan(FILE *out, const Plan &plan) {
-    if (!validProjections(plan)) return false;
+    if (minimumConflict(plan.plot)>=0 || !validProjections(plan)) return false;
     const Plot &p = plan.plot;
-    fprintf(out,"HousePlanner 27\n%s\n",plan.name);
+    fprintf(out,"HousePlanner %d\n%s\n",p.setbackMode==EnforceSetbacks ? 27 : 28,plan.name);
+    if (p.setbackMode!=EnforceSetbacks) fprintf(out,"%d\n",p.setbackMode);
     fprintf(out,"%.17g %.17g %.17g %.17g %.17g %.17g %d %.17g %.17g %d\n",
         p.area,p.width,p.front,p.back,p.left,p.right,(int)p.shape,p.cutWidth,p.cutDepth,p.corner);
     fprintf(out,"%d %d %d %d %d\n",plan.metric,plan.floors,plan.nextId,plan.spaces.count,plan.links.count);
@@ -103,10 +104,15 @@ bool writePlan(FILE *out, const Plan &plan) {
 bool readPlan(FILE *in, Plan &plan) {
     plan={};
     int version;
-    if (fscanf(in," HousePlanner %d\n",&version)!=1 || version<1 || version>27) return false;
+    if (fscanf(in," HousePlanner %d\n",&version)!=1 || version<1 || version>28) return false;
     if (!fgets(plan.name,sizeof(plan.name),in)) return false;
     plan.name[strcspn(plan.name,"\r\n")]=0;
     Plot p = {};
+    if (version>=28) {
+        int mode;
+        if (fscanf(in,"%d",&mode)!=1 || mode<EnforceSetbacks || mode>IgnoreSetbacks) return false;
+        p.setbackMode=(SetbackMode)mode;
+    }
     int shape, metric;
     if (fscanf(in,"%lf %lf %lf %lf %lf %lf %d %lf %lf %d",&p.area,&p.width,&p.front,&p.back,
         &p.left,&p.right,&shape,&p.cutWidth,&p.cutDepth,&p.corner)!=10 || shape<0 || shape>2) return false;
@@ -209,6 +215,7 @@ bool readPlan(FILE *in, Plan &plan) {
             plan.entrance={(EntranceMode)mode,room,(Side)side,position,width,(EntranceStyle)style};
         }
     }
+    if (minimumConflict(plan.plot)>=0) plan.plot.setbackMode=WarnSetbacks;
     for (int i=0;i<count;++i) {
         Space s = {};
         int kind;
@@ -400,7 +407,7 @@ void readExamples() {
     showingHistory=false;
     showingExamples=true;
     designPage=designCount=0;
-    const char *captions[]={"Survey estimate","Two bedrooms","Gym and roof deck","Open parking","Citrus courtyard","Studio and terrace"};
+    const char *captions[]={"Empty site","Parking below","Gym and roof deck","Open parking","Citrus courtyard","Studio and terrace"};
     static_assert(sizeof(captions)/sizeof(*captions)==sizeof(examples)/sizeof(*examples));
     for (int i=0;i<(int)(sizeof(examples)/sizeof(*examples));++i) {
         const char *data=examples[i];

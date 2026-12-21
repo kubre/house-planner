@@ -172,13 +172,23 @@ static double landPanel(double x, double y, double w) {
     return y;
 }
 
+void setbackModes(Rect r) {
+    const char *names[]={"Enforce","Warn","Off"};
+    const char *tips[]={"Keep rooms inside setbacks","Mark conflicts on the plan","Keep setback lines as guides"};
+    double width=(r.w-8)/3;
+    for (int i=0;i<3;++i) {
+        bool active=app.plan.plot.setbackMode==i;
+        button({r.x+i*(width+4),r.y,width,r.h},ChooseSetbackMode,i,NoIcon,names[i],false,active,!active,tips[i]);
+    }
+}
+
 static double marginPanel(double x, double y, double w) {
     Plot p=app.plan.plot;
     bool small=app.view.canvas.h<755;
     label("Setbacks",x,y+14,18,ink,true);
     units(x+w-101,y+14);
-    if (!small) label("How much land should stay clear?",x,y+56,14,muted,false,0,w);
-    y+=small ? 43 : 67;
+    setbackModes({x,y+40,w,38});
+    y+=91;
     const char *options[]={"None","A little","More"};
     int percentages[]={0,6,12};
     for (int i=0;i<3;++i) {
@@ -196,9 +206,7 @@ static double marginPanel(double x, double y, double w) {
         label(options[i],midX(r),bottom(r)-(small ? 13 : 16),13,active ? pine : ink,true,.5);
         target(r,ChooseGap,percentages[i]);
     }
-    y+=small ? 82 : 93;
-    label(estimatedSetbacks(p) ? "SETBACKS  /  LAYOUT ESTIMATES" : "SITE CLEARANCES",x,y,11.5,muted,true);
-    y+=small ? 18 : 21;
+    y+=small ? 72 : 80;
     Field edges[]={Front,Back,Left,Right};
     const char *names[]={"Front","Back","Left","Right"};
     for (int i=0;i<4;++i) {
@@ -228,7 +236,7 @@ static double marginPanel(double x, double y, double w) {
     char amount[32],result[50];
     number(amount,sizeof(amount),(p.area-buildableArea(p))*squareUnit(app.plan),1);
     snprintf(result,sizeof(result),"%s %s",amount,areaUnit());
-    label("Outside the house",x,y,14,muted);
+    label("Outside setback lines",x,y,14,muted);
     label(result,x+w,y,15,pine,true,1);
     return y+35;
 }
@@ -405,7 +413,9 @@ void balconyControls(Rect r) {
     const BalconyPlacement &placement=app.balconyPreview;
     char text[120];
     snprintf(text,sizeof(text),"UDCPR 9.14  ·  Non-congested  ·  %g m clear",placement.clearance*metresPerFoot);
-    label(text,x,y+44,12,muted,false,0,w);
+    if (app.plan.plot.setbackMode==IgnoreSetbacks) label("Setbacks off",x,y+44,12,muted);
+    else if (placement.warning) label("Outside balcony limits",x,y+44,13,warning,true,0,w);
+    else label(text,x,y+44,12,muted,false,0,w);
     for (int i=0;i<4;++i) {
         int side=(FrontSide+i)%4;
         button({x+i*(w+4)/4,y+59,(w-12)/4,38},BalconySide,side,NoIcon,sideNames[side],app.balconySide==side,false,true);
@@ -600,7 +610,7 @@ static double spacePanel(double x, double y, double w) {
         y+=45;
     }
     char value[60];
-    snprintf(value,sizeof(value),"%.1f %s",fmax(0,buildableArea(app.plan.plot)-occupied)*squareUnit(app.plan),areaUnit());
+    snprintf(value,sizeof(value),"%.1f %s",fmax(0,placementArea(app.plan.plot)-occupied)*squareUnit(app.plan),areaUnit());
     label("Free on this floor",x,y+10,13,muted,true);
     label(value,x+w,y+10,14,pine,true,1);
     y+=38;

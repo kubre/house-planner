@@ -1,19 +1,19 @@
 # House Planner
 
-House Planner 1.8 lets you start with the land area alone. The Android app, the offline web page and the desktop app use the same C++ geometry, room editor, 3D renderer and editable plan files.
+House Planner 1.9 lets you start with the land area alone. The Android app, the offline web page and the desktop app use the same C++ geometry, room editor, 3D renderer and editable plan files.
 
 ## Start here
 
 Open `HousePlanner.html` in a browser with WebAssembly, or install `HousePlanner.apk` on an Android 8 or later ARM64 or x86-64 device. The web page includes the program, fonts and examples. You can disconnect from the network after you download it.
 
-1. On a phone, open **Files → Examples**. On a large screen, use **My plans → Examples**. Select **Plot 35 - Two bedrooms**. Choose **Compare** first to see the two plans at the same scale. Change floors with the arrows.
+1. On a phone, open **Files → Examples**. On a large screen, use **My plans → Examples**. Select **Two-bedroom home**. Choose **Compare** first to see the two plans at the same scale. Change floors with the arrows.
 2. Drag the compass to point north. Click the compass to enter degrees clockwise from the top. Open **Details → Site**. Select a side to change the gap. **Roads** opens the controls for road width, adjoining land and buildings. **Direct sunlight** uses the north direction, latitude, date and solar time. Solar time can differ from local clock time.
 3. Select **Room sizes** and go to **First**. Compare **Plan** and **Inside**. Select a room name to edit it. Select the eye in its row to start a walk in that room. Try the kitchen. Use **Person** to see the figure, or **Eyes** for the view at eye level. Select **Exit** to see that floor in 3D.
 4. Use **Details → Guide** for shortcuts to the stairs, land, sunlight, house ideas and furnishings. Choose **Save** to keep a version in **My plans**. Export an editable file for a separate backup.
 
 ## Chota House with open parking
 
-Choose **My plans → Examples → Chota House - Open parking** or **Files → Examples** on a phone. You can also open the [editable house](examples/chota_house.house). It keeps the square 1,074 ft² site, front road, trees, nearby buildings and four setbacks of the starting sketch. Each floor uses about 570 ft². This example and Plot 35 have different boundaries.
+Choose **My plans → Examples → Chota House - Open parking** or **Files → Examples** on a phone. You can also open the [editable house](examples/chota_house.house). It keeps the square 1,074 ft² site, front road, trees, nearby buildings and four setbacks of the starting sketch. Each floor uses about 570 ft². This example has different boundaries from the two-bedroom home.
 
 - **Ground** has a car space, bike space, open court and separate footpath to the stair. The dashed lines mark uses. There are no enclosed rooms here.
 - **First** has a living room with a wide front window, an L-shaped kitchen, dining for four and a guest toilet. Wide openings connect cooking, dining and seating.
@@ -21,7 +21,17 @@ Choose **My plans → Examples → Chota House - Open parking** or **Files → E
 
 Select **3D → Exterior → Street view** on desktop. Use **Walk in** to start from the road. Select **Up** twice, once at each floor. For a direct view of a room, select **Details → Room sizes** and the eye beside its name. The columns in the exterior view are illustrative. An engineer must design the structure above the parking area.
 
-## Plot 35 in Balapur, Aurangabad
+## Setback checks
+
+Open **Setbacks** and choose **Enforce**, **Warn** or **Off**. The setting applies to all floors of this plan. Switching modes keeps the rooms and measurements in place.
+
+- **Enforce** keeps rooms within the setback lines and checks balcony projections. Increase the gap before raising a minimum. Resolve conflicts before you return to Enforce.
+- **Warn** lets rooms cross setback lines. Select an orange mark to see the issue in Plan check. Choose **Edit space** to move or resize it.
+- **Off** keeps the lines as guides. Both Warn and Off allow manual placement up to the plot boundary. Neither allows rooms to overlap or extend past the plot.
+
+These checks cover entered distances and the balcony rules below. They do not check all local building regulations. Confirm estimated distances before use.
+
+## 9 m frontage and two-bedroom home
 
 [The empty site](examples/plot_35.house) and [the furnished concept](examples/plot_35_home.house) use the area of 99.632 m² in layout AMRDA/LF/2026/APL/00799, Gut 110/P, dated 11 June 2026. Width is 9 m. The app divides area by width to preserve the area and displays depth as 11.07 m. The road to the south widens from 6 m to 9 m. The curve is approximate.
 
@@ -33,7 +43,7 @@ Select an enclosed room above ground level on a rectangular plot. Choose **Balco
 
 The preview uses the non-congested case in [Maharashtra UDCPR, 30 January 2025, §9.14](https://dtp.maharashtra.gov.in/en/acts-rules/). Balcony depth is 1 to 2 m. Below 24 m building height, the preview keeps 2 m clear to each boundary. From 24 m it uses 6 m on the first floor and 4.5 m above. The app estimates height at 3.048 m per floor. It respects larger minimum distances you enter. Check the site classification, actual height, local rules and structural support with a professional. The check covers this balcony tool only. It does not certify existing balconies or allow enclosed rooms past the line.
 
-For Plot 35, a 2.25 m front setback would give 0.25 m of projection under these assumptions. A 1 m deep balcony on that line takes 0.75 m from the room. The furnished example already has a balcony door that would be blocked by shortening the hall.
+For the two-bedroom home, a 2.25 m front setback would give 0.25 m of projection under these assumptions. A 1 m deep balcony on that line takes 0.75 m from the room. The furnished example already has a balcony door that would be blocked by shortening the hall.
 
 ## Move a stair to the top right
 
@@ -113,7 +123,7 @@ Before you switch to another house, clear a floor or replace a furnished floor, 
 - **Desktop** — Use **Export** for an editable `.house` file, a PDF, a floor image or a 3D image. Drop a `.house` file on the window or choose **My plans → Open a plan file**. On macOS the local folder is `~/Library/Application Support/House Planner/`.
 - **Android** — Tap **Files → Import .house** to choose a plan. Use **Files → Save file** to export a `.house` file. **Image** saves the plan or 3D view. **PDF** includes all floors. Use the system file manager to open a `.house` file with House Planner or share it to the app. The imported copy appears in **Files**. Select it to open it. The app keeps the current design until you make that choice.
 - **Web** — Drop a `.house` file onto the drawing or use **My plans → Open a plan file**. On narrow screens, use **Files → Import .house**. Download a copy with **Export → Editable plan** or **Files → Save file**. Browser saves stay on this device. Moving the HTML file or clearing browser data can separate you from those saves. Private windows discard local data when they close.
-- **Storage** — Exports go to Downloads on desktop and Android 10 or later. Android 8 and 9 use the app's external files folder. Keep a separate copy before removing the app. This release writes format 27 and reads versions 1 through 27. Earlier files retain their walls. Use a current build on both devices.
+- **Storage** — Exports go to Downloads on desktop and Android 10 or later. Android 8 and 9 use the app's external files folder. Keep a separate copy before removing the app. This release reads versions 1 through 28. Enforce uses format 27. Warn and Off use format 28 and require version 1.9 or later. Older files open in Enforce unless a setback falls below a specified minimum, in which case they open in Warn. Earlier files retain their walls. Use a current build on both devices.
 
 ## Build on Linux
 

@@ -314,8 +314,22 @@ void resumeSession() {
     unlink(path);
 }
 
+static bool checkMinimum(const Plot &plot) {
+    int side=minimumConflict(plot);
+    if (side<0) return true;
+    char distance[40],message[120];
+    shortDistance(distance,sizeof(distance),requiredSetback(plot,side,false),app.plan.metric);
+    snprintf(message,sizeof(message),"%s setback needs %s. Increase it or choose Warn.",sideNames[side],distance);
+    notify(message,true);
+    return false;
+}
+
 static void commit(const Plan &before, PlanView previous={}) {
     if (samePlan(before,app.plan)) return;
+    if (before.plot!=app.plan.plot && !checkMinimum(app.plan.plot)) {
+        app.plan=before;
+        return;
+    }
     if (!validProjections(app.plan)) {
         app.plan=before;
         app.level=before.floors<=app.level ? before.floors-1 : app.level;
@@ -326,7 +340,7 @@ static void commit(const Plan &before, PlanView previous={}) {
     Plan &plan=app.plan;
     if (!previous.restore && plan.mode!=Manual) {
         bool siteChanged=!samePlotGeometry(before.plot,plan.plot);
-        if (plan.mode==FitToLand && (siteChanged || before.mode==KeepPositions)) {
+        if (plan.mode==FitToLand && ((siteChanged && plan.plot.setbackMode==EnforceSetbacks) || before.mode==KeepPositions)) {
             if (app.drag!=SetGap) {
                 Plan fitted;
                 if (designHome(plan,plan.requirements,fitted)) plan=fitted;
@@ -1364,6 +1378,7 @@ static void saveTrialEdit(const Plan &before, bool changedTypes,PlanView view) {
 
 static bool changeTrialLand(Plot p) {
     if (p==proposedHome.plot) return true;
+    if (!checkMinimum(p)) return false;
     Plan next=proposedHome;
     if (!changePlot(next,p)) {
         notify("Try leaving less space outside.",true);
@@ -1371,7 +1386,7 @@ static bool changeTrialLand(Plot p) {
     }
     remember(drafts,proposedHome);
     app.ideaZoom=1;app.ideaOffset={};
-    if (!app.ideaValid || next.mode==FitToLand) {
+    if (!app.ideaValid || (next.mode==FitToLand && p.setbackMode==EnforceSetbacks)) {
         if (!tryLayout(next,app.options,proposedHome)) {
             showUnfittedLand(p,next.appearance);
             return true;
@@ -1691,6 +1706,10 @@ static void reviewAction(Action action, int value) {
         restore(action==Redo);
     } else if (action==ApplyRepair && app.concern>=0) {
         const Concern &item=app.review.concerns[app.concern];
+        if (item.problem==OutsideSetback) {
+            execute(EditRoom,plan.spaces[item.index].id);
+            return;
+        }
         if (item.problem==ShortSetback) {
             cancelEdit();
             app.sitePanel=true;
@@ -1749,6 +1768,15 @@ static void reviewAction(Action action, int value) {
         commit(before);
     } else return;
     inspectAccess(plan,app.review);
+    if (action==CheckPlan && value) {
+        for (int i=0;i<app.review.count;++i) {
+            const Concern &issue=app.review.concerns[i];
+            if (issue.problem==OutsideSetback && plan.spaces[issue.index].id==value) {
+                selectConcern(i);
+                return;
+            }
+        }
+    }
     selectConcern(app.review.count ? 0 : -1);
 }
 
@@ -1774,13 +1802,14 @@ static bool updateSite(const Plot &p) {
     bool trial=app.menu==HouseIdeas;
     Plan &plan=trial ? proposedHome : app.plan;
     if (plan.plot==p) return true;
+    if (!checkMinimum(p)) return false;
     if (!samePlotGeometry(plan.plot,p)) {
         Plan next=plan;
         if (!changePlot(next,p)) {
             notify("That gap leaves too little space. Try a smaller one.",true);
             return false;
         }
-        if (plan.mode==FitToLand) {
+        if (plan.mode==FitToLand && p.setbackMode==EnforceSetbacks) {
             Plan fitted;
             if (!tryLayout(next,plan.requirements,fitted)) {
                 notify("The rooms do not fit. Try a smaller gap.",true);
@@ -1967,7 +1996,7 @@ static void editSite(Action action, int value) {
         else if (action==ApplyMinimum) setSiteGap(next,side,requiredSetback(p,side));
         else if (action==JoinNeighbour) {
             b.houseGap=value ? 0 : 3;
-            if (value && requiredSetback(next,side)>epsilon) {
+            if (value && next.setbackMode==EnforceSetbacks && requiredSetback(next,side,false)>epsilon) {
                 notify("Your minimum gap prevents a shared wall. Check Spacing.",true);
                 return;
             }
@@ -2010,6 +2039,7 @@ static void editSite(Action action, int value) {
     }
     if (action!=FaceStreet && p==before.plot) return;
     if (trial) {
+        if (!checkMinimum(plan.plot) || !validProjections(plan)) {plan=before;return;}
         remember(drafts,before);
         prepareLayouts();
         checkTrial();
@@ -3376,6 +3406,22 @@ void execute(Action action, int value) {
             if (action==ChooseProportions) {app.zoom=1;app.offset={};}
             break;
         }
+        case ChooseSetbackMode:
+            if (value<EnforceSetbacks || value>IgnoreSetbacks || plan.plot.setbackMode==value) return;
+            plan.plot.setbackMode=(SetbackMode)value;
+            if (value==EnforceSetbacks) {
+                for (int i=0;i<plan.spaces.count;++i) {
+                    const Space &space=plan.spaces[i];
+                    if (!setbackConflict(plan,space)) continue;
+                    plan.plot.setbackMode=before.plot.setbackMode;
+                    char message[150];
+                    snprintf(message,sizeof(message),"Move %.50s on %s floor inside the setback first.",spaceName(space),levelName(space.floor));
+                    notify(message,true);
+                    return;
+                }
+            }
+            app.activeEdge=NoField;
+            break;
         case MatchGaps:
             app.matchGaps=!app.matchGaps;
             if (app.matchGaps) {
@@ -3704,7 +3750,7 @@ static void snapToWalls(Rect &r, int id, int handle) {
     int level=app.menu==HouseIdeas ? app.ideaLevel : app.level;
     for (int i=-1;i<reference.spaces.count;++i) {
         if (i>=0 && (reference.spaces[i].id==id || reference.spaces[i].floor!=level)) continue;
-        Rect other = i<0 ? envelope(reference.plot) : reference.spaces[i].bounds;
+        Rect other = i<0 ? placementBounds(reference.plot) : reference.spaces[i].bounds;
         alignEdge(x,handle ? 0 : r.w,other.x,right(other),dx);
         alignEdge(y,handle ? 0 : r.h,other.y,bottom(other),dy);
     }
@@ -4231,9 +4277,9 @@ void move(Point p) {
             if (plot==current.plot) {app.blocked=false;return;}
             Plan next=app.before;
             bool reset=plot==app.before.plot;
-            app.blocked=!reset && !changePlot(next,plot);
+            app.blocked=!reset && (minimumConflict(plot)>=0 || !changePlot(next,plot));
             if (app.blocked) return;
-            if (!reset && next.mode==FitToLand) {
+            if (!reset && next.mode==FitToLand && plot.setbackMode==EnforceSetbacks) {
                 Plan fitted;
                 if (!designHome(next,next.requirements,fitted)) {app.blocked=true;return;}
                 current=fitted;
@@ -4289,7 +4335,7 @@ void move(Point p) {
     }
     snapToWalls(r,selected,app.drag==Resize ? app.handle : 0);
     if (app.drag==Move && app.before.spaces[index].kind==Stairs) {
-        Rect site=layout(app.before.plot);
+        Rect site=layout(app.before.plot,app.before.plot.setbackMode==EnforceSetbacks);
         r.x=limit(r.x,site.x,right(site)-r.w);
         r.y=limit(r.y,site.y,bottom(site)-r.h);
         Rect middle=stairPosition(app.before.plot,r,4);

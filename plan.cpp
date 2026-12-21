@@ -145,16 +145,16 @@ double buildableArea(const Plot &p) {
     return .5 * fabs(sum);
 }
 
-Rect layout(const Plot &p) {
-    Rect r = envelope(p);
+Rect layout(const Plot &p,bool inner) {
+    Rect r=inner ? envelope(p) : Rect{0,0,p.width,depth(p)};
     if (p.shape == Corner) {
-        Point c = cutPoint(p,true);
+        Point c = cutPoint(p,inner);
         Rect tall = {p.corner&1 ? c.x : r.x,r.y,r.w-p.width*p.cutWidth,r.h};
         Rect wide = {r.x,p.corner&2 ? r.y : c.y,r.w,r.h-depth(p)*p.cutDepth};
         return area(tall) > area(wide) ? tall : wide;
     }
     if (p.shape == Taper) {
-        Rect span = taperSpan(p, r.y);
+        Rect span = taperSpan(p, r.y,inner);
         return {span.x, r.y, span.w, r.h};
     }
     return r;
@@ -164,13 +164,13 @@ bool overlaps(Rect a, Rect b) {
     return a.x < right(b)-epsilon && right(a) > b.x+epsilon && a.y < bottom(b)-epsilon && bottom(a) > b.y+epsilon;
 }
 
-static bool inside(const Plot &p, Rect rect) {
-    Rect r = envelope(p);
+static bool inside(const Plot &p,Rect rect,bool inner=true) {
+    Rect r=inner ? envelope(p) : Rect{0,0,p.width,depth(p)};
     if (rect.y < r.y-epsilon || bottom(rect) > bottom(r)+epsilon) return false;
-    if (p.shape == Taper) r = taperSpan(p, rect.y);
+    if (p.shape == Taper) r = taperSpan(p,rect.y,inner);
     if (rect.x < r.x-epsilon || right(rect) > right(r)+epsilon) return false;
     if (p.shape == Corner) {
-        Point c = cutPoint(p,true);
+        Point c = cutPoint(p,inner);
         bool cutX = p.corner&1 ? rect.x < c.x-epsilon : right(rect) > c.x+epsilon;
         bool cutY = p.corner&2 ? bottom(rect) > c.y+epsilon : rect.y < c.y-epsilon;
         if (cutX && cutY) return false;
@@ -180,7 +180,7 @@ static bool inside(const Plot &p, Rect rect) {
 
 double areaInsideSetbacks(const Plot &plot,const Space &space) {
     Rect r=space.bounds;
-    if (space.kind!=Balcony || plot.shape!=Rectangle) return area(r);
+    if (plot.setbackMode!=EnforceSetbacks || space.kind!=Balcony || plot.shape!=Rectangle) return area(r);
     Rect inner=envelope(plot);
     return fmax(0,fmin(right(r),right(inner))-fmax(r.x,inner.x))*
            fmax(0,fmin(bottom(r),bottom(inner))-fmax(r.y,inner.y));
@@ -188,12 +188,7 @@ double areaInsideSetbacks(const Plot &plot,const Space &space) {
 
 static double balconyClearance(const Plan &plan,int floor,int side) {
     double clearance=plan.floors*storeyHeight<mm(24000) ? mm(2000) : mm(floor==1 ? 6000 : 4500);
-    const Plot &p=plan.plot;
-    const Boundary &boundary=p.surroundings[side];
-    if (!boundary.estimatedMinimum) return fmax(clearance,requiredSetback(p,side));
-    if (p.sides[side]==Road) clearance=fmax(clearance,boundary.roadMinimum-boundary.roadWidth*.5);
-    if (nearbyHouse(p,side)) clearance=fmax(clearance,boundary.houseMinimum-neighbourDistance(p,side));
-    return clearance;
+    return fmax(clearance,requiredSetback(plan.plot,side,false));
 }
 
 static double boundaryDistance(const Plot &p,Rect r,int side) {
@@ -217,26 +212,33 @@ static int projectionSide(const Plan &plan,int floor,Rect r) {
     return projection;
 }
 
-bool validProjections(const Plan &plan) {
+bool setbackConflict(const Plan &plan,const Space &space) {
+    if (inside(plan.plot,space.bounds)) return false;
+    if (space.kind!=Balcony) return true;
+    int side=projectionSide(plan,space.floor,space.bounds);
+    if (side<0) return true;
     for (int i=0;i<plan.spaces.count;++i) {
-        const Space &s=plan.spaces[i];
-        if (inside(plan.plot,s.bounds)) continue;
-        if (s.kind!=Balcony) return false;
-        int side=projectionSide(plan,s.floor,s.bounds);
-        if (side<0) return false;
-        bool attached=false;
-        for (int j=0;j<plan.spaces.count;++j) {
-            const Space &room=plan.spaces[j];
-            Span span;
-            if (room.floor==s.floor && enclosed(room) && room.kind!=Stairs &&
-                sharedWallSide(room.bounds,s.bounds,span)==side && sharedLength(room.bounds,s.bounds)>=2-epsilon) {
-                attached=true;
-                break;
-            }
-        }
-        if (!attached) return false;
+        const Space &room=plan.spaces[i];
+        Span span;
+        if (room.floor==space.floor && enclosed(room) && room.kind!=Stairs &&
+            sharedWallSide(room.bounds,space.bounds,span)==side && sharedLength(room.bounds,space.bounds)>=2-epsilon)
+            return false;
     }
     return true;
+}
+
+bool validProjections(const Plan &plan) {
+    bool enforce=plan.plot.setbackMode==EnforceSetbacks;
+    for (int i=0;i<plan.spaces.count;++i) {
+        const Space &s=plan.spaces[i];
+        if (enforce ? setbackConflict(plan,s) : !inside(plan.plot,s.bounds,false)) return false;
+    }
+    return true;
+}
+
+static bool placementFits(const Plan &plan,int floor,Kind kind,Rect rect) {
+    if (plan.plot.setbackMode!=EnforceSetbacks) return inside(plan.plot,rect,false);
+    return inside(plan.plot,rect) || (kind==Balcony && projectionSide(plan,floor,rect)>=0);
 }
 
 BalconyPlacement balconyPlacement(const Plan &plan,const Space &room,int side,int depthMM) {
@@ -248,13 +250,14 @@ BalconyPlacement balconyPlacement(const Plan &plan,const Space &room,int side,in
         result.error="Needs a room on a rectangular upper floor";
         return result;
     }
-    double clear=balconyClearance(plan,room.floor,side);
-    result.clearance=clear;
+    bool enforce=p.setbackMode==EnforceSetbacks;
+    result.clearance=balconyClearance(plan,room.floor,side);
+    double clear=enforce ? result.clearance : 0;
     double gap=boundaryDistance(p,r,side);
     double size=mm(depthMM);
     result.projection=fmax(0,setback(p,side)-fmax(clear,gap-size));
-    if (closedBoundary(p,side)) result.error="Closed boundary";
-    else if (firstShortSetback(p)>=0) result.error="Check the plot setbacks first";
+    if (enforce && closedBoundary(p,side)) result.error="Closed boundary";
+    else if (enforce && firstShortSetback(p)>=0) result.error="Check the plot setbacks first";
     else if (gap<clear-epsilon) result.error="Room is too close to this boundary";
     if (result.error) return result;
     double recess=fmax(0,size+clear-gap);
@@ -262,16 +265,21 @@ BalconyPlacement balconyPlacement(const Plan &plan,const Space &room,int side,in
     double length=side%2 ? r.h : r.w;
     double run=side%2 ? r.w : r.h;
     int first=(side+3)%4,last=(side+1)%4;
-    double start=fmax(0,balconyClearance(plan,room.floor,first)-boundaryDistance(p,r,first));
-    double end=length-fmax(0,balconyClearance(plan,room.floor,last)-boundaryDistance(p,r,last));
+    double start=enforce ? fmax(0,balconyClearance(plan,room.floor,first)-boundaryDistance(p,r,first)) : 0;
+    double end=enforce ? length-fmax(0,balconyClearance(plan,room.floor,last)-boundaryDistance(p,r,last)) : length;
     double width=fmin(mm(3000),end-start);
     if (width<mm(1000)-epsilon) result.error="Too close to the side boundaries";
     else if (run-recess<mm(1000)) result.error="Too little room left inside";
     if (result.error) return result;
     result.room=turnBounds(r,{0,recess,length,run-recess},side);
     result.balcony=turnBounds(r,{(start+end-width)*.5,recess-size,width,size},side);
+    if (p.setbackMode==WarnSetbacks) {
+        result.warning=closedBoundary(p,side) || firstShortSetback(p)>=0;
+        for (int i=0;i<4;++i)
+            if (boundaryDistance(p,result.balcony,i)+epsilon<balconyClearance(plan,room.floor,i)) result.warning=true;
+    }
     int opposite=(side+2)%4;
-    if (boundaryDistance(p,result.balcony,opposite)+epsilon<balconyClearance(plan,room.floor,opposite)) {
+    if (enforce && boundaryDistance(p,result.balcony,opposite)+epsilon<balconyClearance(plan,room.floor,opposite)) {
         result.error="Too close to the opposite boundary";
         return result;
     }
@@ -306,7 +314,7 @@ BalconyPlacement balconyPlacement(const Plan &plan,const Space &room,int side,in
 }
 
 bool fits(const Plan &plan, int floor, Rect rect, int except, Kind kind) {
-    if (!inside(plan.plot, rect) && (kind!=Balcony || projectionSide(plan,floor,rect)<0)) return false;
+    if (!placementFits(plan,floor,kind,rect)) return false;
     for (int i = 0; i < plan.spaces.count; ++i) {
         const Space &s = plan.spaces[i];
         if (s.id != except && s.floor == floor && overlaps(rect, s.bounds)) return false;
@@ -329,9 +337,18 @@ bool changePlot(Plan &plan, const Plot &p) {
     if (next.w < 1 || next.h < 1) return false;
     if (p.corner<0 || p.corner>3) return false;
     if (p.shape==Corner && (envelope(p).w-p.width*p.cutWidth<1 || envelope(p).h-depth(p)*p.cutDepth<1)) return false;
+    bool enforce=p.setbackMode==EnforceSetbacks;
+    if (!enforce) {
+        if (plan.plot.area==p.area && plan.plot.width==p.width && plan.plot.shape==p.shape &&
+            plan.plot.corner==p.corner && plan.plot.cutWidth==p.cutWidth && plan.plot.cutDepth==p.cutDepth) {
+            plan.plot=p;
+            return true;
+        }
+        next=layout(p,false);
+    }
     Records<Rect> revised(plan.spaces.count);
     if (plan.plot.shape==p.shape) {
-        Rect from=envelope(plan.plot),to=envelope(p);
+        Rect from=placementBounds(plan.plot),to=placementBounds(p);
         double sx=to.w/from.w,sy=to.h/from.h;
         bool valid=true,projected=false;
         for (int i=0;i<plan.spaces.count;++i) {
@@ -339,7 +356,7 @@ bool changePlot(Plan &plan, const Plot &p) {
             Rect r=space.bounds;
             Rect &target=revised[i];
             target={to.x+(r.x-from.x)*sx,to.y+(r.y-from.y)*sy,r.w*sx,r.h*sy};
-            if (space.kind==Balcony && !inside(plan.plot,r)) {
+            if (enforce && space.kind==Balcony && !inside(plan.plot,r)) {
                 int side=projectionSide(plan,space.floor,r);
                 if (side<0) return false;
                 projected=true;
@@ -347,7 +364,7 @@ bool changePlot(Plan &plan, const Plot &p) {
                 if (side==BackSide) target.y=bottom(target)-r.h;
                 if (side%2) target.w=r.w;
                 else target.h=r.h;
-            } else if (!inside(p,target)) {valid=false;break;}
+            } else if (!inside(p,target,enforce)) {valid=false;break;}
         }
         if (valid && !projected) {
             plan.plot=p;
@@ -368,7 +385,7 @@ bool changePlot(Plan &plan, const Plot &p) {
             return false;
         }
     }
-    Rect old = layout(plan.plot);
+    Rect old = layout(plan.plot,enforce);
     for (int i = 0; i < plan.spaces.count; ++i) {
         Rect r = plan.spaces[i].bounds;
         double x=fmin(old.x,r.x), y=fmin(old.y,r.y);
@@ -378,7 +395,7 @@ bool changePlot(Plan &plan, const Plot &p) {
     for (int i = 0; i < plan.spaces.count; ++i) {
         Rect r = plan.spaces[i].bounds;
         revised[i] = {next.x + (r.x-old.x)*sx, next.y + (r.y-old.y)*sy, r.w*sx, r.h*sy};
-        if (!inside(p, revised[i])) return false;
+        if (!inside(p,revised[i],enforce)) return false;
     }
     plan.plot = p;
     for (int i = 0; i < plan.spaces.count; ++i) plan.spaces[i].bounds = revised[i];
@@ -407,11 +424,12 @@ static double snapDistance(double value, bool metric) {
 
 static Rect footprintAt(const Plan &plan, int floor, Kind kind, Point p, bool useWidthFirst, bool turned) {
     const Plot &plot=plan.plot;
-    Rect e=envelope(plot);
+    bool enforce=plot.setbackMode==EnforceSetbacks;
+    Rect e=placementBounds(plot);
     if (!contains(e,p)) return {};
     double left=e.x,top=e.y,last=right(e),base=bottom(e);
     if (plot.shape==Corner) {
-        Point c=cutPoint(plot,true);
+        Point c=cutPoint(plot,enforce);
         bool cutX=plot.corner&1 ? p.x<c.x : p.x>c.x;
         bool cutY=plot.corner&2 ? p.y>c.y : p.y<c.y;
         if (cutX && cutY) return {};
@@ -423,7 +441,7 @@ static Rect footprintAt(const Plan &plan, int floor, Kind kind, Point p, bool us
     }
     if (plot.shape==Taper) {
         double slope=taperOffset(plot,0)/depth(plot);
-        Rect span=taperSpan(plot,top);
+        Rect span=taperSpan(plot,top,enforce);
         double shift=fmax(0.,fmax(span.x-p.x,p.x-right(span)));
         top+=shift/slope;
         if (top>p.y+epsilon) return {};
@@ -434,12 +452,12 @@ static Rect footprintAt(const Plan &plan, int floor, Kind kind, Point p, bool us
     for (int pass=0;pass<2;++pass) {
         bool horizontal=useWidthFirst==(pass==0);
         if (horizontal && plot.shape==Taper) {
-            Rect span=taperSpan(plot,r.y);
+            Rect span=taperSpan(plot,r.y,enforce);
             left=span.x;
             last=right(span);
         }
         if (!horizontal && plot.shape==Taper && r.w>0) {
-            Rect span=taperSpan(plot,top);
+            Rect span=taperSpan(plot,top,enforce);
             double shift=fmax(0.,fmax(span.x-r.x,right(r)-right(span)));
             top+=shift/(taperOffset(plot,0)/depth(plot));
         }
@@ -630,7 +648,7 @@ static void shiftWall(const Plan &before, Rect *bounds, int index, bool vertical
 bool editBounds(Plan &plan, const Plan &before, int index, Rect desired, bool shareWalls) {
     if (index<0 || index>=before.spaces.count) return false;
     auto allowed=[&](const Space &space,Rect rect) {
-        return inside(before.plot,rect) || (space.kind==Balcony && projectionSide(before,space.floor,rect)>=0);
+        return placementFits(before,space.floor,space.kind,rect);
     };
     if (!allowed(before.spaces[index],desired)) return false;
     Records<Rect> next(before.spaces.count);

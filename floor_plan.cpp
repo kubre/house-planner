@@ -532,6 +532,14 @@ void drawFloorContents(const Plan &plan, int level, bool preview) {
     for (int i=0;i<visible.count;++i) {
         const Space &s=plan.spaces[visible[i]];
         Rect r=screenRect(s.bounds);
+        if (plan.plot.setbackMode==WarnSetbacks && !app.exporting && !app.menu && setbackConflict(plan,s)) {
+            border(inset(r,2),warning,3);
+            double x=r.x+12,y=r.y+12;
+            circle(x,y,9,warning);
+            label("!",x,y,13,paper,true,.5);
+            if (!app.hand && !app.sitePanel && !app.anchored && app.placing==kindCount && app.drag==NoDrag)
+                target({x-9,y-9,18,18},CheckPlan,s.id,"Check this setback");
+        }
         if (app.exporting || (preview && (app.menu!=HouseIdeas || app.homeSample.action))) {
             if (!app.exporting && !app.menu && !app.hand && app.drag==NoDrag &&
                 contains(r,app.mouse) && !landHandle(app.mouse)) border(inset(r,2),pine,2);
@@ -771,7 +779,7 @@ void drawPlan() {
             const BalconyPlacement &placement=app.balconyPreview;
             if (placement.balcony.w>0) {
                 Rect deck=screenRect(placement.balcony);
-                Color color=placement.error ? warning : pine;
+                Color color=placement.error || placement.warning ? warning : pine;
                 fill(deck,color,0,.26);
                 border(deck,color,2);
                 if (placement.recess>epsilon) {

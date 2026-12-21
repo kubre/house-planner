@@ -317,7 +317,7 @@ static void guide(Rect r) {
         {SunIcon,"See where sunlight falls","Set north, latitude, day and solar time.",SelectSiteTab,SunTab},
         {SpacesIcon,"Try a layout","Choose the ground floor, then the bedrooms.",HouseIdeas,0},
         {stairs ? StairIcon : FileIcon,stairs ? "Move the stairs" : "Open a furnished example",
-            stairs ? "Use Centre or drag. Linked flights move together." : "Try Plot 35 or the gym and roof terrace.",
+            stairs ? "Use Centre or drag. Linked flights move together." : "Try the two-bedroom home or roof terrace.",
             stairs ? SelectStairs : BrowsePlans,stairs ? stairs : 1},
         {furnished ? PencilIcon : EyeIcon,furnished ? "Furnish a room" : "Walk the land",
             furnished ? "Choose a room for finishes, fittings and windows." : "Select a point on the ground to walk there.",

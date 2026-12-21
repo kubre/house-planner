@@ -626,6 +626,8 @@ void inspectAccess(const Plan &plan,PlanReview &review) {
         if (shortSetback(plan.plot,side)) review.concerns.append()={ShortSetback,0,-1,-1,(Side)side};
     for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
+        if (plan.plot.setbackMode==WarnSetbacks && setbackConflict(plan,s))
+            review.concerns.append()={OutsideSetback,s.floor,i,-1};
         if (s.kind==Stairs) {
             int above=linkedFlight(plan,s,1);
             bool missing=above>=0 && roomTurn(s)!=roomTurn(plan.spaces[above]);

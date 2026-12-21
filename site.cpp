@@ -843,11 +843,12 @@ static void spacingSummary(Rect row,const Plot &p) {
     Side side=app.siteSide;
     double required=requiredSetback(p,side);
     double gap=setback(p,side);
-    bool shortfall=gap+epsilon<required;
+    bool shortfall=shortSetback(p,side);
     char text[100],value[42];
     distanceLabel(value,sizeof(value),required);
     bool estimate=estimatedLimit(p,side);
-    if (estimate && !shortfall && app.touch && markedLand(p,side) && p.surroundings[side].plotNumber)
+    if (p.setbackMode==IgnoreSetbacks) snprintf(text,sizeof(text),"Setback checks off");
+    else if (estimate && !shortfall && app.touch && markedLand(p,side) && p.surroundings[side].plotNumber)
         snprintf(text,sizeof(text),"Plot %d   ·   Drawing guide  ≈ %s",p.surroundings[side].plotNumber,value);
     else if (estimate) snprintf(text,sizeof(text),shortfall ? "Below guide  ≈ %s" : "Drawing guide  ≈ %s",value);
     else if (shortfall) snprintf(text,sizeof(text),"Need %s setback",value);
@@ -856,7 +857,7 @@ static void spacingSummary(Rect row,const Plot &p) {
              (nearbyHouse(p,side) && p.surroundings[side].houseMinimum)) snprintf(text,sizeof(text),"Your distances are met");
     else snprintf(text,sizeof(text),"No minimum entered");
     fill(row,shortfall ? 0xffeadc : mint,4);
-    bool apply=shortfall || (estimate && gap>required+epsilon);
+    bool apply=shortfall || (p.setbackMode!=IgnoreSetbacks && estimate && gap>required+epsilon);
     label(text,row.x+8,midY(row),13,shortfall ? warning : pine,true,0,row.w-(apply ? 89 : 16));
     if (apply) button({right(row)-76,row.y,76,row.h},ApplyMinimum,0,NoIcon,"Apply",false,true,false,
                       estimate ? "Set the gap to the drawing estimate." : "Increase the setback to the specified minimum.");

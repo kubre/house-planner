@@ -162,8 +162,12 @@ static void marginTools(Rect r) {
     toolName(r,estimatedSetbacks(design().plot) ? "Estimated gaps" : "Setbacks");
     tile({right(r)-103,r.y-5,103,36},ChooseGap,0,"Clear gaps");
     const char *names[]={"Front","Back","Left","Right"};
-    double height=fmin(47,(r.h-39)/4);
     double y=r.y+38;
+    if (app.menu!=HouseIdeas) {
+        setbackModes({r.x,y,r.w,38});
+        y+=42;
+    }
+    double height=fmin(47,(bottom(r)-y)/4);
     for (int i=0;i<4;++i) {
         Field field=(Field)(Front+i);
         char text[32];valueText(text,sizeof(text),gapValue(design().plot,field));
@@ -450,7 +454,7 @@ static void inspectTools(Rect r) {
         label("Spacing, doors, stairs, drive and room sizes",r.x,r.y+94,13,muted,false,0,r.w);
         return;
     }
-    const char *names[]={"No path to a road","Stairs missing","Missing doorway","Too little room","No clear driveway","Doorway blocked","No landing at the door","Short stair treads","Short setback"};
+    const char *names[]={"No path to a road","Stairs missing","Missing doorway","Too little room","No clear driveway","Doorway blocked","No landing at the door","Short stair treads","Short setback","Crosses setback line"};
     int i=app.concern<0 ? 0 : app.concern;
     const Concern &issue=app.review.concerns[i];
     if (issue.problem==ShortSetback) {
@@ -475,6 +479,7 @@ static void inspectTools(Rect r) {
     if (issue.problem==SmallSpace && app.plan.spaces[issue.index].decor.layout==Individual) repair="Refit furniture";
     if (issue.problem==MisplacedLanding) repair="Preview aligned stairs";
     if (issue.problem==ShortTread) repair="Preview deeper steps";
+    if (issue.problem==OutsideSetback) repair="Edit space";
     if (issue.problem==ShortSetback) repair="Review spacing";
     tile({r.x,r.y+114,r.w,45},ApplyRepair,0,repair,false,CheckIcon,true);
     tile({r.x,r.y+169,r.w,43},ReviewConcern,(i+1)%app.review.count,"Next issue");

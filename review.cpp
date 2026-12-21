@@ -72,9 +72,9 @@ static void reviewPanel(Rect r, const Concern *issue) {
     }
     y+=compact ? 39 : 52;
     statistic(x,y,w,"Total land",plan.plot.area);
-    statistic(x,y+30,w,"Set aside",plan.plot.area-buildableArea(plan.plot));
+    statistic(x,y+30,w,plan.plot.setbackMode==EnforceSetbacks ? "Set aside" : "Outside setback lines",plan.plot.area-buildableArea(plan.plot));
     statistic(x,y+60,w,"On this floor",used);
-    statistic(x,y+90,w,"Free on this floor",fmax(0,buildableArea(plan.plot)-inside));
+    statistic(x,y+90,w,"Free on this floor",fmax(0,placementArea(plan.plot)-inside));
     y+=compact ? 116 : 127;
     line(x,y,x+w,y,edge);
     char text[164];
@@ -106,6 +106,11 @@ static void reviewPanel(Rect r, const Concern *issue) {
         const char *first="",*second="",*action="Try fitting this floor";
         char repair[104],obstruction[104];
         switch (issue->problem) {
+            case OutsideSetback:
+                first="Crosses the setback line.";
+                second="Move or resize this space.";
+                action="Edit space";
+                break;
             case ShortSetback:
                 setbackReport(repair,sizeof(repair),plan.plot,issue->side);
                 first=repair;
