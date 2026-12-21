@@ -338,7 +338,11 @@ struct Space {
 inline bool enclosed(const Space &space) { return !space.wallFree && enclosed(space.kind); }
 inline bool guarded(const Space &space) { return deck(space.kind) || (space.wallFree && space.floor>0); }
 
-enum DoorType : unsigned char { WoodFrame, OpenPassage, Archway, PocketDoor, doorTypeCount };
+inline bool removablePartition(const Space &a,const Space &b) {
+    return enclosed(a) && enclosed(b) && a.kind!=Stairs && b.kind!=Stairs;
+}
+
+enum DoorType : unsigned char { WoodFrame, OpenPassage, Archway, PocketDoor, NoPartition, doorTypeCount };
 
 struct DoorChoice {
     DoorType type=WoodFrame;

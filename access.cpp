@@ -42,7 +42,7 @@ static double obstruction(const Plan &plan,const Space &room, Opening door) {
 }
 
 double clearDoorWidth(Opening door) {
-    return fmax(0,door.width-(door.type==OpenPassage || door.type==Archway ? 0 : .11));
+    return fmax(0,door.width-(door.type==NoPartition || door.type==OpenPassage || door.type==Archway ? 0 : .11));
 }
 
 Opening opening(const Plan &plan,const Space &a,const Space &b,DoorChoice choice) {
@@ -54,6 +54,13 @@ Opening opening(const Plan &plan,const Space &a,const Space &b,DoorChoice choice
     double first=vertical ? fmax(left.y,rightRoom.y) : fmax(left.x,rightRoom.x);
     double last=vertical ? fmin(bottom(left),bottom(rightRoom)) : fmin(right(left),right(rightRoom));
     if (last-first<mm(600)-epsilon) return {};
+    if (choice.type==NoPartition) {
+        if (a.kind==Stairs || b.kind==Stairs) choice.type=OpenPassage;
+        else {
+            double center=(first+last)*.5;
+            return {{vertical ? x : center,vertical ? center : y},last-first,vertical,FrontSide,NoPartition};
+        }
+    }
     double length=vertical ? h : w,width=fmin(3,length*.72);
     if (choice.width) width=fmin(choice.width/3048.,length-.4);
     width=fmin(width,last-first);

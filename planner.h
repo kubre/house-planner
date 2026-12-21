@@ -14,7 +14,7 @@ enum Action {
     BrowsePlans, SelectPlan, BlankPlan, VersionPage, ExportFile,
     HouseIdeas, GroundChoice, BedroomChoice, ToggleExtra, FlipHome, PreviewFloor, UseHome,
     AddHere, ToggleDoor, JoinRooms, SplitRoom, ChangeDivision, CloseSelection, Dismiss, FitToPlot,
-    FollowLink, AddStairs, StartHome, ChooseLayout,
+    FloorActions, NorthDial, RoomActions, PlacePerson, EditPartition, FollowLink, AddStairs, StartHome, ChooseLayout,
     CheckPlan, ReviewConcern, ApplyRepair, ReviewFloor, EditRoom,
     ComparePlan, CompareFloor, ShowExterior, ShowStreet, ChooseFinish, ChooseRoof, ChooseCladding, ChooseRoofCover,
     SelectEdge, AdjustEdge, LeaveSpace, SetEdgeGap, ChooseRoomType, EditTrialLand,
@@ -66,7 +66,7 @@ inline bool lengthField(Field field) {
 }
 
 enum Drag {
-    NoDrag, Pan, Move, Resize, PlotWidth, PlotDepth, ChangeNotch, Place, Orbit,
+    NoDrag, TurnNorth, ScalePerson, Pan, Move, Resize, PlotWidth, PlotDepth, ChangeNotch, Place, Orbit,
     Proportions, SetGap, FromPalette, PickOnLand, MoveRoad, MoveBend, MoveFurniture, MeasureLine, MoveDoor, MoveOpening
 };
 
@@ -177,6 +177,9 @@ struct Editor {
     int level, selected, linkSource;
     Step step;
     bool hand, grid, furniture, model, sharedWalls, below, dimensions, matchGaps, showSizes;
+    bool floorActions, roomActions, northOpen;
+    Point northCenter;
+    double northAngle;
     bool anchored, drawing, replacing, dividing, across, insideSizes;
     Wall wall;
     int dropTarget;

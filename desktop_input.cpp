@@ -12,6 +12,7 @@ PointerShape pointerShape() {
     };
     if (app.drag==MoveOpening && app.opening.edge) return openingCursor();
     if (app.drag==MoveFurniture && app.handle) return app.handle==1 || app.handle==4 ? FallingResize : RisingResize;
+    if (app.drag==TurnNorth || app.drag==ScalePerson) return CrossPointer;
     if (app.drag==Pan || app.drag==Move || app.drag==Orbit || app.drag==PickOnLand || app.drag==MoveRoad || app.drag==MoveDoor || app.drag==MoveFurniture || app.drag==MoveOpening) return MovePointer;
     if (app.drag==PlotDepth) return VerticalResize;
     if (app.drag==PlotWidth) return HorizontalResize;
@@ -42,10 +43,8 @@ PointerShape pointerShape() {
     if (app.menu || app.confirmation || !contains(app.view.canvas,app.mouse)) return DefaultPointer;
     if (app.hand) return MovePointer;
     if (app.placing!=kindCount || app.linkSource || app.swapSource) return CrossPointer;
-    if (app.sharedWalls) {
-        Wall wall=sharedWall(app.mouse);
-        if (wall.first) return wall.edge<4 ? HorizontalResize : VerticalResize;
-    }
+    Wall wall=sharedWall(app.mouse);
+    if (wall.first) return !app.sharedWalls ? LinkPointer : wall.edge<4 ? HorizontalResize : VerticalResize;
     int index=findSpace(app.plan,app.selected);
     if (index>=0) {
         int handle=app.drag==Resize ? app.handle : resizeHandle(screenRect(app.plan.spaces[index].bounds),app.mouse);
@@ -128,6 +127,12 @@ void keyPress(int code,bool command,bool shift,bool repeat) {
         return;
     }
     if (code==EscapeKey) {
+        if (app.northOpen || app.drag==TurnNorth) {
+            app.field=NoField;app.northOpen=false;
+            if (app.drag==TurnNorth) app.drag=NoDrag;
+            app.dirty=true;
+            return;
+        }
         if (app.drag==SetGap || app.drag==MoveRoad || app.drag==MoveBend || app.drag==MoveDoor || app.drag==MoveOpening) cancelEdit();
         else if (app.field) {app.field=NoField;app.dirty=true;}
         else if (app.sitePanel) execute(EditRoads);
@@ -219,21 +224,18 @@ void scrollView(Point p,double amount) {
 }
 
 int updateHover() {
-    static unsigned long long lastHover,lastSample;
+    static unsigned long long lastHover;
     unsigned long long time=now();
     if (app.messageUntil && time>=app.messageUntil) {app.messageUntil=0;app.dirty=true;}
     int delay=app.messageUntil ? (int)(app.messageUntil-time) : -1;
     if (!app.hoverSince) return delay;
     int elapsed=(int)(time-app.hoverSince);
-    if (app.hoverSince!=lastSample && elapsed>=150) {
-        lastSample=app.hoverSince;
-        previewFloorEdit();
-    }
     if (app.hoverSince!=lastHover && elapsed>=450) {
         lastHover=app.hoverSince;
+        previewFloorEdit();
         if (hit(app.mouse).tip) app.dirty=true;
     }
     if (app.hoverSince==lastHover) return delay;
-    int hoverDelay=(app.hoverSince!=lastSample ? 150 : 450)-elapsed;
+    int hoverDelay=450-elapsed;
     return delay<0 || hoverDelay<delay ? hoverDelay : delay;
 }

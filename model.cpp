@@ -121,7 +121,7 @@ void openingPlanes(const Space &room,int side,const RoomWall &wall,const Opening
     }
     for (int i=0;i<wall.doors.count;++i) {
         const DoorSpan &gap=wall.doors[i];
-        if (gap.other) add(gap.start,gap.end-gap.start,0,fmin(7.1,height),false,gap.other);
+        if (gap.other && gap.type!=NoPartition) add(gap.start,gap.end-gap.start,0,fmin(7.1,height),false,gap.other);
     }
 }
 

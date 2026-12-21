@@ -110,6 +110,7 @@ void interiorWall(double x,double length,double height,const WindowOpening *wind
 }
 
 void doorFrame(double start,double width,Color paint,DoorType type,double height,double depth) {
+    if (type==NoPartition) return;
     double end=start+width;
     if (height>lintel) {
         block(start,.145-depth,lintel,width,depth,height-lintel,paint);

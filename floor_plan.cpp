@@ -140,6 +140,10 @@ static void connection(const Plan &plan,const Space &a,const Space &b,DoorChoice
         if (door.vertical) cairo_rotate(pen,pi/2);
         cairo_set_line_cap(pen,CAIRO_LINE_CAP_BUTT);
         line(-width/2,0,width/2,0,0xfffaf1,weight+1);
+        if (door.type==NoPartition) {
+            cairo_restore(pen);
+            return;
+        }
         for (int side=-1;side<=1;side+=2) {
             double x=side*width/2;
             line(x,-weight*.7,x,weight*.7,0x455d53,1.7);
@@ -212,6 +216,7 @@ static void spaceLabel(const Plan &plan,const Space &s,bool selected=false) {
             snprintf(areaText,sizeof(areaText),"%s %s",value,areaUnit());
         }
     }
+    if (!selected && !details && !study && !app.exporting && !problem && !app.showSizes) twoLines=false;
     const char *name=spaceName(s);
     char reference[88];
     if (app.exporting==Document) {
@@ -532,7 +537,7 @@ void drawFloorContents(const Plan &plan, int level, bool preview) {
             }
         } else if (!preview && s.id==app.lastAdded) border(inset(r,1),pine,2.7);
         else if (contains(r,app.mouse) && (preview || !app.hand) && app.drag==NoDrag && !app.confirmation && app.placing==kindCount) border(inset(r,2),pine,2);
-        spaceLabel(plan,s,s.id==(preview ? app.ideaSelected : app.selected));
+        if (app.drag!=ScalePerson) spaceLabel(plan,s,s.id==(preview ? app.ideaSelected : app.selected));
     }
     if (app.exporting || (preview && app.menu!=HouseIdeas)) return;
     if (app.drag==Move && app.dropTarget) {
@@ -654,6 +659,7 @@ static void doorHandle(const Plan &plan) {
     if (!door.width) return;
     Point a=screen(app.wall.start),b=screen(app.wall.end),p=screen(door.center);
     line(a.x,a.y,b.x,b.y,pine,4,.8);
+    if (door.type==NoPartition) return;
     double radius=app.touch ? 15 : 12;
     double extent=door.width*app.view.scale*.5;
     cairo_save(pen);
@@ -735,7 +741,8 @@ void drawPlan() {
     if (!app.exporting && !preview && app.drag!=FromPalette) previewPlacement();
     int level=preview ? displayedFloor() : app.level;
     drawPlot(bounds,plan,level);
-    if (app.floorSample.action && app.sampleFits && !app.exporting) {
+    if (app.floorSample.action && app.sampleFits && !app.exporting &&
+        (preview || app.floorSample.action!=QuickAdd || !app.sampleMovesRooms)) {
         const Plan &sample=preview ? app.before : proposedHome;
         drawFloorContents(sample,level,true);
         int index=findSpace(sample,app.sampleSpace);
@@ -747,6 +754,16 @@ void drawPlan() {
         }
     } else if (!preview || app.ideaValid) drawFloorContents(plan,level,preview);
     setbackLabels(bounds,plan.plot);
+    if (app.drag==ScalePerson && contains(r,app.mouse) && !app.exporting) {
+        Point p=app.mouse,position=world(p,app.view);
+        double radius=personRadius*scale;
+        Color c=spaceAt(p) && clearStep(position,position) ? pine : warning;
+        circle(p.x,p.y,radius,paper,.85);
+        ring(p.x,p.y,radius,c,1.5);
+        fill({p.x-radius,p.y-radius*.47,2*radius,radius*.94},c,radius*.45);
+        circle(p.x,p.y-radius*.16,radius*.52,paper);
+        circle(p.x,p.y-radius*.16,radius*.42,c);
+    }
     if (app.wall.first && !app.exporting && (app.drag==NoDrag || app.drag==MoveDoor) && (!app.menu || preview)) doorHandle(plan);
     if (preview && app.trialLand && app.ideaValid && !app.exporting && !app.sitePanel) drawGapHandles(plan.plot);
     drawCompass(r,plan.plot);

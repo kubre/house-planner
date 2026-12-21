@@ -364,6 +364,8 @@ void cancelEdit() {
         app.blocked=false;app.drag=NoDrag;app.dirty=true;
         return;
     }
+    app.northOpen=false;
+    if (app.drag==TurnNorth || app.drag==ScalePerson) {app.drag=NoDrag;app.dirty=true;return;}
     if (app.drag==MoveFurniture) {releaseFurniture(true);return;}
     app.floorPicker=None;
     if (app.drag==MoveRoad || app.drag==MoveBend) {app.drag=NoDrag;app.dirty=true;return;}
@@ -888,17 +890,13 @@ void previewFloorEdit() {
         app.anchored || app.placing!=kindCount || app.linkSource || app.swapSource || app.dividing || app.drawing ||
         app.floorSample.action || app.lastControl.w) return;
     Target t=hit(app.mouse);
-    if (t.action!=QuickAdd && t.action!=FurnishFloor && t.action!=Arrange && t.action!=ChangeSize) return;
+    if (t.action!=QuickAdd && t.action!=ChangeSize) return;
     app.floorSample=t;
     app.sampleSpace=0;
     app.sampleMovesRooms=false;
     proposedHome=app.plan;
     int index=findSpace(app.plan,app.selected);
-    if (t.action==FurnishFloor) {
-        app.sampleFits=replaceLayout(proposedHome,app.level,t.value);
-    } else if (t.action==Arrange) {
-        app.sampleFits=arrangeFloor(proposedHome,app.level,app.alternative);
-    } else if (t.action==ChangeSize) {
+    if (t.action==ChangeSize) {
         app.sampleSpace=app.selected;
         app.sampleFits=index>=0 && scaleRoom(proposedHome,app.plan,index,t.value,app.sharedWalls);
     } else if (app.replacing && index>=0) {
@@ -1407,7 +1405,18 @@ static void updateDoor(Plan &plan,const Plan &before,int index) {
 static void adjustDoor(Action action,int value) {
     Plan &plan=app.menu==HouseIdeas ? proposedHome : app.plan;
     int index=linkIndex(plan,app.wall.first,app.wall.second);
-    if (index<0) return;
+    if (index<0) {
+        if (action!=DoorForm || value!=NoPartition) return;
+        Plan before=plan;
+        if (!toggleLink(plan,app.wall.first,app.wall.second,true)) {
+            notify("The plan has reached its connection limit.",true);
+            return;
+        }
+        plan.links[plan.links.count-1].door.type=NoPartition;
+        if (app.menu==HouseIdeas) saveTrialEdit(before);
+        else commit(before);
+        return;
+    }
     const Space &a=plan.spaces[findSpace(plan,app.wall.first)],&b=plan.spaces[findSpace(plan,app.wall.second)];
     DoorChoice choice=plan.links[index].door;
     Opening door=opening(plan,a,b,choice);
@@ -3000,6 +3009,11 @@ static void changeConstruction(int value) {
 }
 
 void execute(Action action, int value) {
+    if (app.drag==TurnNorth || app.drag==ScalePerson) return;
+    if (app.northOpen && action==EditField && value==TrueNorth) {edit(TrueNorth);return;}
+    app.northOpen=false;
+    if (action==SpacesTab || action==PickSpace || action==NewFloor || action==CopyFloor || action==ChangeFloor ||
+        action==RoofTerrace || action==UseHome || action==SelectPlan || action==BlankPlan) app.floorActions=false;
     if (action==SaveCopy) {saveVersion();return;}
     if (app.drag==MoveOpening || app.drag==MoveDoor) {
         if (action==Cancel) cancelEdit();
@@ -3356,8 +3370,7 @@ void execute(Action action, int value) {
                     app.layoutChoice=value;app.confirmation=FurnishFloor;return;
                 }
             }
-            if (sampled) plan=proposedHome;
-            else if (!furnish(plan,app.level,value)) notify("This layout needs more space. Try changing the shape or the open space.",true);
+            if (!furnish(plan,app.level,value)) notify("This layout needs more space. Try changing the shape or the open space.",true);
             app.scroll=0;app.lastAdded=0;break;
         }
         case DrawSpace: app.drawing=!app.drawing;app.anchored=false;app.placing=kindCount;break;
@@ -3432,8 +3445,7 @@ void execute(Action action, int value) {
             app.linkSource=0;
             break;
         case Arrange:
-            if (sampled) plan=proposedHome;
-            else if (!arrangeFloor(plan,app.level,app.alternative)) {
+            if (!arrangeFloor(plan,app.level,app.alternative)) {
                 notify("No other arrangement fits. Try moving a wall or changing the plot shape.",true);return;
             }
             app.alternative=(app.alternative+1)%96;
@@ -3458,6 +3470,21 @@ void execute(Action action, int value) {
             if (value) app.level=value;
             notify("Stairs now connect these two floors.");
             break;
+        case FloorActions:
+            app.floorActions=!app.floorActions;
+            app.scroll=0;
+            return;
+        case RoomActions: app.roomActions=!app.roomActions;return;
+        case EditPartition: {
+            int other=findSpace(plan,value);
+            if (index<0 || other<0) return;
+            Rect a=plan.spaces[index].bounds,b=plan.spaces[other].bounds;
+            if (sharedLength(a,b)<2-epsilon) return;
+            app.linkSource=0;
+            app.hand=false;
+            app.wall={app.selected,value,0,{fmax(a.x,b.x),fmax(a.y,b.y)},{fmin(right(a),right(b)),fmin(bottom(a),bottom(b))}};
+            return;
+        }
         case FollowLink: {
             int other=findSpace(plan,value);
             if (other<0) return;
@@ -3480,6 +3507,7 @@ void execute(Action action, int value) {
             break;
         }
         case PickSpace:
+            if (app.selected!=value) app.roomActions=false;
             if (app.swapSource) {
                 if (value!=app.swapSource && !swapSpaces(plan,app.swapSource,value)) {
                     notify("The stairs must align, and a parking bay must fit a car.",true);
@@ -3846,6 +3874,27 @@ void press(Point p, int button) {
         app.lastControl=t.r;
     if (app.field && t.action==EditField && t.value==app.field) return;
     if (!finishField()) return;
+    if (t.action==NorthDial && button==1) {
+        if (t.value<0) {app.northOpen=false;return;}
+        app.start=p;
+        app.northCenter={midX(t.r),midY(t.r)};
+        app.northAngle=walkPlan().plot.sun.north;
+        app.drag=TurnNorth;
+        app.moved=false;
+        return;
+    }
+    if (app.northOpen && t.action!=EditField) {
+        app.northOpen=false;
+        if (!t.action) return;
+    }
+    if (t.action==PlacePerson && button==1) {
+        app.start=p;
+        app.moved=false;
+        app.drag=ScalePerson;
+        app.walk.level=app.level;
+        prepareWalk(app.plan);
+        return;
+    }
     if (t.action==ItemHandle && button==1) {selectFurniture(p,t.value);return;}
     if (t.action==OpeningHandle && button==1) {
         beginOpeningShift({app.room.id,(Side)app.room.windowSide,app.room.entrance},p,t.value);
@@ -4041,7 +4090,14 @@ void move(Point p) {
     app.dirty=true;
     app.hoverSince=now();
     double dx=p.x-app.start.x,dy=p.y-app.start.y;
-    if (app.drag==NoDrag) return;
+    if (app.drag==TurnNorth) {
+        if (hypot(dx,dy)>3) app.moved=true;
+        double x=p.x-app.northCenter.x,y=app.northCenter.y-p.y;
+        if ((app.moved || app.northOpen) && hypot(x,y)>6)
+            app.northAngle=fmod(round(atan2(x,y)*180/pi)+360,360);
+        return;
+    }
+    if (app.drag==NoDrag || app.drag==ScalePerson) return;
     if (!app.moved && hypot(dx,dy)<(app.drag==FromPalette ? 7 : 3)) return;
     if (!app.moved && (app.drag==MoveOpening || app.drag==MoveDoor)) app.before=walkPlan();
     app.moved=true;
@@ -4228,6 +4284,30 @@ void release(Point p) {
     if (app.walk.active) {releaseWalk(p);return;}
     if (app.drag==NoDrag) return;
     move(p);
+    if (app.drag==TurnNorth) {
+        app.drag=NoDrag;
+        if (app.moved || app.northOpen) setSiteValue(TrueNorth,app.northAngle);
+        app.northOpen=true;
+        app.dirty=true;
+        return;
+    }
+    if (app.drag==ScalePerson) {
+        app.drag=NoDrag;
+        Point position=world(p,app.view);
+        int id=spaceAt(p);
+        if (!contains(app.view.canvas,p) || hit(p).action || !id || !clearStep(position,position)) {
+            notify("Drag the person onto clear floor to walk from there.");
+            return;
+        }
+        app.wall={};
+        startWalk(app.level,id);
+        if (app.walk.active) {
+            Rect room=app.plan.spaces[findSpace(app.plan,id)].bounds;
+            app.walk.position=position;
+            app.walk.bearing=app.walk.yaw=atan2(midX(room)-position.x,position.y-midY(room));
+        }
+        return;
+    }
     if (app.drag==MoveFurniture) {releaseFurniture(false);return;}
     if (app.drag==MoveOpening) {finishOpeningShift();return;}
     if (app.drag==MoveDoor) {
@@ -4317,6 +4397,17 @@ void release(Point p) {
         }
         app.dirty=true;
         return;
+    }
+    if (!app.sharedWalls && !app.moved && !app.menu && (app.drag==Resize || app.drag==Move)) {
+        auto drag=app.drag;
+        app.drag=NoDrag;
+        Wall wall=sharedWall(app.start);
+        if (wall.first) {
+            execute(PickSpace,wall.first);
+            app.wall=wall;
+            return;
+        }
+        app.drag=drag;
     }
     if (app.moved && app.blocked && (app.drag==Resize || app.drag==Move)) {
         bool trial=app.menu==HouseIdeas;

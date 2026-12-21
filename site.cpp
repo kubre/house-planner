@@ -8,26 +8,58 @@ void drawCompass(Rect view,const Plot &p) {
     bool study=app.sitePanel && app.siteTab>=SunTab && !app.exporting;
     if (app.exporting && !p.sun.northSet) return;
     bool small=app.touch && !app.exporting;
-    if (small && !study) return;
-    double radius=small ? 12 : 20;
-    Point center={right(view)-(small ? 23 : 36),view.y+(app.exporting ? 171 : small ? 25 : 89)};
-    double angle=p.sun.north*pi/180;
-    Color tint=study ? pine : muted;
-    if (study) {
-        circle(center.x,center.y,radius+8,paper,.94);
-        ring(center.x,center.y,radius+8,edge,1);
+    bool turning=app.drag==TurnNorth && !app.exporting;
+    bool open=app.northOpen && !app.exporting;
+    double degrees=turning ? app.northAngle : p.sun.north;
+    double radius=open ? 43 : small ? 13 : 20;
+    Point center={right(view)-(small ? 25 : 36),view.y+(app.exporting ? 171 : small ? 26 : 89)};
+    double angle=degrees*pi/180;
+    Color tint=study || open || turning ? pine : muted;
+    if (open) {
+        Rect panel={right(view)-163,view.y+(small ? 4. : 50.),154,202};
+        card(panel,8);
+        target(panel,NorthDial,-1);
+        label("North",panel.x+12,panel.y+18,14,ink,true);
+        button({right(panel)-35,panel.y+1,34,34},NorthDial,-1,CloseIcon,nullptr);
+        center={midX(panel),panel.y+91};
+        ring(center.x,center.y,51,edge,1);
+        for (int i=0;i<24;++i) {
+            double u=sin(i*pi/12),v=-cos(i*pi/12),start=i%6 ? 47 : 41;
+            line(center.x+start*u,center.y+start*v,center.x+51*u,center.y+51*v,muted,i%6 ? 1 : 2);
+        }
+        line(center.x,center.y,center.x+32*sin(angle),center.y-32*cos(angle),pine,2);
+        Rect field={panel.x+8,panel.y+154,76,39};
+        if (app.field==TrueNorth) itemLengthField(field,TrueNorth,degrees);
+        else {
+            char value[32],numberText[22];
+            number(numberText,sizeof(numberText),degrees,3);
+            snprintf(value,sizeof(value),"%s°",numberText);
+            button(field,EditField,TrueNorth,NoIcon,value,false,false,true,"Enter degrees clockwise from the top");
+        }
+        button({right(panel)-62,field.y,54,39},NorthDial,-1,CheckIcon,nullptr,false,true,false,"Done");
+    } else if (!app.exporting) {
+        circle(center.x,center.y,radius+7,paper,.96);
+        ring(center.x,center.y,radius+7,edge,1);
+        if (turning) {
+            char angleText[16];
+            snprintf(angleText,sizeof(angleText),"%.0f°",degrees);
+            label(angleText,center.x,center.y+radius+17,13,pine,true,.5);
+        }
     }
-    label(p.sun.northSet ? "N" : "N?",center.x+sin(angle)*radius,center.y-cos(angle)*radius,small ? 9 : 11,tint,true,.5);
+    label(p.sun.northSet || turning || open ? "N" : "N?",center.x+sin(angle)*radius,center.y-cos(angle)*radius,small && !open ? 9 : 11,tint,true,.5);
     cairo_save(pen);
     cairo_translate(pen,center.x,center.y);
     cairo_rotate(pen,angle);
-    icon(NorthIcon,0,0,tint,small ? 14 : 24);
+    icon(NorthIcon,0,0,tint,open ? 45 : small ? 14 : 24);
     cairo_restore(pen);
-    if (!p.sun.northSet && !small) label("Set north",center.x,center.y+34,11,pine,true,.5);
-    if (!app.exporting && !app.hand && !app.confirmation && app.drag==NoDrag)
-        target({center.x-27,center.y-23,54,p.sun.northSet || small ? 46. : 65.},SelectSiteTab,small ? DirectionTab : SunTab,"Set north and study direct sunlight");
+    if (!app.exporting && !app.confirmation && app.drag==NoDrag) {
+        double hitSize=open ? 55 : small ? 22 : 28;
+        target({center.x-hitSize,center.y-hitSize,2*hitSize,2*hitSize},NorthDial,0,"Drag north or click to set the angle");
+    }
     if (!study) return;
-    SunPosition sun=sunPosition(p.sun);
+    SunStudy orientation=p.sun;
+    orientation.north=degrees;
+    SunPosition sun=sunPosition(orientation);
     if (sun.elevation>0) {
         double x=center.x+sun.towards.x*(radius+7),y=center.y+sun.towards.y*(radius+7);
         circle(x,y,4.6,0xfdb537);

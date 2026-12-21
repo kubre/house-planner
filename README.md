@@ -1,13 +1,13 @@
 # House Planner
 
-House Planner 1.6 lets you start with the land area alone. The Android app, the offline web page and the desktop app use the same C++ geometry, room editor, 3D renderer and editable plan files.
+House Planner 1.7 lets you start with the land area alone. The Android app, the offline web page and the desktop app use the same C++ geometry, room editor, 3D renderer and editable plan files.
 
 ## Start here
 
 Open `HousePlanner.html` in a browser with WebAssembly, or install `HousePlanner.apk` on an Android 8 or later ARM64 or x86-64 device. The web page includes the program, fonts and examples. You can disconnect from the network after you download it.
 
 1. On a phone, open **Files → Examples**. On a large screen, use **My plans → Examples**. Select **Plot 35 - Two bedrooms**. Choose **Compare** first to see the two plans at the same scale. Change floors with the arrows.
-2. Open **Details → Site**. Select a side to change the gap. **Roads** opens the controls for road width, adjoining land and buildings. **Direct sunlight** uses the north direction, latitude, date and solar time. Solar time can differ from local clock time.
+2. Drag the compass to point north. Click the compass to enter degrees clockwise from the top. Open **Details → Site**. Select a side to change the gap. **Roads** opens the controls for road width, adjoining land and buildings. **Direct sunlight** uses the north direction, latitude, date and solar time. Solar time can differ from local clock time.
 3. Select **Room sizes** and go to **First**. Compare **Plan** and **Inside**. Select a room name to edit it. Select the eye in its row to start a walk in that room. Try the kitchen. Use **Person** to see the figure, or **Eyes** for the view at eye level. Select **Exit** to see that floor in 3D.
 4. Use **Details → Guide** for shortcuts to the stairs, land, sunlight, house ideas and furnishings. Choose **Save** to keep a version in **My plans**. Export an editable file for a separate backup.
 
@@ -53,14 +53,15 @@ The front setback stays on the lower edge of the plan when you move a road. The 
 
 ## Draw and check a floor
 
-- Choose **Rooms → Open area**. On a phone, select **Add a space** first. Choose **Rename** or **Name** to mark its use. Select **Remove walls** or **No walls** to open a room. **Add walls** restores the walls. A room next to an open area keeps its own walls.
-- Stairs appear in 3D as soon as you place them. Select **Edit stairs** in 3D or select the stair in the plan. Select **Add floor above** to continue the stairs. You can walk up when the floors connect.
+- Choose **Rooms → Open area**. On a phone, select **Add a space** first. Choose **More → Rename** or **Name** to mark its use. Select **More → Remove all walls** or **No walls** to open a room. **Restore all walls** or **Add walls** restores the walls. A room next to an open area keeps its own walls.
+- Stairs appear in 3D as soon as you place them. Select **Edit stairs** in 3D or select the stair in the plan. On desktop, select **More → Add floor above** to continue the stairs. You can walk up when the floors connect.
 - Select a spot on the plot, then a room. Select an existing room to change its use, resize it, split it or swap it. Drag a shared wall to move both room edges.
-- Select a shared wall to add a doorway or join rooms. Select the opening to change the width, style or position. Use **Link** to connect rooms. They need enough shared wall for an opening.
-- **To put stairs in the middle**, select the stairs, then **Centre** in the grid of nine positions. You can also drag them. Linked stairs move together. Desktop also has **Move stairs** in the floor controls.
-- Use **Plan upstairs** after placing a garden or parking on the desktop. On Android, select the floor name or **Rooms → Floors**. Add an empty floor, copy the selected floor to the top, or add a roof terrace. **All floors** lets you jump between many levels.
+- Select the wall between two rooms or choose the neighbour under **Shared walls** on desktop. **Remove wall** keeps both rooms and their furniture. **Close doorway** fills the gap. **Merge into one room** replaces the second room. Use version 1.7 or later to open a plan with removed partitions.
+- **To put stairs in the middle**, select the stairs, then the middle dot in the plan or **Centre** on a phone. You can also drag them. Linked stairs move together.
+- Open **Rooms → Floors** for floor controls. Choose **House ideas** to plan the upper levels after you place a garden or parking. On Android, select the floor name or **Rooms → Floors**. Add an empty floor, copy the selected floor to the top, or add a roof terrace. **All floors** lets you jump between many levels.
 - For a garden, terrace or home gym, add that space, select it and open its design controls. Try a garden seat, roof planters, a weights bench or a treadmill.
-- Open **Rooms → Check plan** to find missing access, stairs, blocked doorways, driveway problems and small rooms. Review the suggested repair before keeping it. You can undo changes.
+- On desktop, drag the 5′8″ person onto clear floor to start walking there. The stair drawing shows a person beside one flight. The depth guide uses a 250 mm tread and does not check local building rules.
+- Select the check mark at the top or **Rooms → Check plan** on a phone to find missing access, stairs, blocked doorways, driveway problems and small rooms. Review the suggested repair before keeping it. You can undo changes.
 
 ## Try finishes and furniture
 

@@ -311,6 +311,10 @@ static void roomTools(Rect r) {
             snprintf(text,sizeof(text),"Wall to %.39s",spaceName(other));
             label(text,r.x,y+18,14,muted,true,0,r.w);
             tile({r.x,y+39,r.w,46},ToggleDoor,0,door ? "Close doorway" : "Add doorway",false,LinkIcon,true);
+            if (!door && removablePartition(s,other) && opening(plan,s,other).width) {
+                tile({r.x,y+93,r.w,44},DoorForm,NoPartition,"Remove wall",false,PlotIcon);
+                y+=48;
+            }
             if (canJoin(s,other)) tile({r.x,y+93,r.w,46},JoinRooms,0,"Join rooms",false,PlotIcon);
             return;
         }
@@ -1016,6 +1020,7 @@ bool touchBack() {
     if (app.ruler.active) {execute(CloseMeasure);return true;}
     if (app.floorPicker) {execute(CloseFloors);return true;}
     if (app.field) {app.field=NoField;return true;}
+    if (app.northOpen) {app.northOpen=false;return true;}
     if (app.walk.active) {execute(ExitWalk);return true;}
     if (app.room.id) {execute(Cancel);return true;}
     if (app.menu==ComparePlan) {execute(BrowsePlans);return true;}
@@ -1075,7 +1080,7 @@ void touchMove(Point p) {
     if (!phone.drag && hypot(p.x-phone.press.x,p.y-phone.press.y)<6) return;
     if (app.field || app.confirmation || app.menu==BrowsePlans) return;
     Action selected=phone.control.action;
-    if (selected!=None && selected!=SelectEdge && selected!=SelectBoundary && selected!=DoorHandle &&
+    if (selected!=None && selected!=NorthDial && selected!=SelectEdge && selected!=SelectBoundary && selected!=DoorHandle &&
         !(selected==EditField && phone.control.value==BendOffset) &&
         selected!=ItemHandle && selected!=OpeningHandle && selected!=PickWindow && selected!=PickEntrance) return;
     if (!contains(phone.canvas,phone.press)) return;
@@ -1099,7 +1104,8 @@ void touchEnd(Point p) {
         release(p);
         if (!app.ruler.active && selection()) phone.page=AutomaticPage;
     } else if (phone.control.action) {
-        if (contains(inset(phone.control.r,-3),p)) tap(phone.control);
+        if (phone.control.action==NorthDial) {press(phone.press,1);release(p);}
+        else if (contains(inset(phone.control.r,-3),p)) tap(phone.control);
     } else if (!app.field && !app.confirmation && app.menu!=BrowsePlans && contains(phone.canvas,phone.press)) {
         if (!app.ruler.active && phone.page!=AutomaticPage) phone.page=AutomaticPage;
         press(phone.press,1);
