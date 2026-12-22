@@ -108,6 +108,25 @@ static void openFile(const char *path) {
     if (openDesign(loaded) && app.saved) notify("Plan opened. Undo goes back.");
 }
 
+static void showProgress(double share) {
+    SDL_PumpEvents();
+    if (!surface || !texture) return;
+    cairo_t *previous=pen;
+    pen=cairo_create(surface);
+    cairo_scale(pen,(double)pixelsWide/width,(double)pixelsHigh/height);
+    Rect card={width*.5-140,height*.5-38,280,76};
+    fill(card,paper,8);border(card,muted,1,8);
+    label("Preparing your picture",midX(card),card.y+27,14,ink,true,.5);
+    fill({card.x+24,card.y+48,232,6},0xdde5e6,3);
+    fill({card.x+24,card.y+48,fmax(6,232*share),6},pine,3);
+    cairo_destroy(pen);
+    pen=previous;
+    cairo_surface_flush(surface);
+    SDL_UpdateTexture(texture,nullptr,cairo_image_surface_get_data(surface),cairo_image_surface_get_stride(surface));
+    SDL_RenderTexture(renderer,texture,nullptr,nullptr);
+    SDL_RenderPresent(renderer);
+}
+
 static void exportFile(FileType type) {
     const char *folder=SDL_GetUserFolder(SDL_FOLDER_DOWNLOADS);
     if (!folder) {notify("Could not find Downloads.",true);return;}
@@ -216,7 +235,7 @@ int main(int argc, char **argv) {
         cairo_surface_destroy(surface);
         return ok ? 0 : 1;
     }
-    SDL_SetAppMetadata("House Planner","2.2","in.kubre.houseplanner");
+    SDL_SetAppMetadata("House Planner","2.3","in.kubre.houseplanner");
     if (!SDL_Init(SDL_INIT_VIDEO)) {fprintf(stderr,"%s\n",SDL_GetError());return 1;}
     SDL_Rect display;
     if (SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(),&display)) {
@@ -253,6 +272,7 @@ int main(int argc, char **argv) {
         snprintf(saveDirectory,sizeof(saveDirectory),"%s",folder);
         SDL_free(folder);
     }
+    exportProgress=showProgress;
     initialize(true);
     app.interactive=true;
     if (resume) SDL_SetWindowPosition(window,atoi(argv[4]),atoi(argv[5]));

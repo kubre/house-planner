@@ -75,6 +75,41 @@ struct Sunlight {
     float x,y,z,scale,sine,cosine,rise,run;
 };
 
+enum TraceLayer { VisibleLayer, ShaftLayer, CanopyLayer };
+
+struct TraceFace {
+    Position a,b,c;
+    Color color;
+    int zone,curve,leaf;
+    TraceLayer layer;
+};
+
+struct TraceLeaf {
+    Position center,across,up;
+    const unsigned char *pattern;
+};
+
+struct TraceCamera {
+    double x,y,z,sine,cosine,rise,run,scale,offsetX,offsetY;
+    bool perspective;
+};
+
+struct TraceScene {
+    Records<TraceFace> faces;
+    Records<RoundSurface> curves;
+    Records<TraceLeaf> leaves;
+    Records<RoomLight> zones;
+    Records<LightSource> lamps;
+    Records<Rect> shafts;
+    TraceCamera camera;
+    LightMode light;
+    LightSource porch;
+    Position sun;
+    double ground,floor;
+    int width,height;
+    bool ceilings,indoors,overhead;
+};
+
 struct Scene {
     Sample *samples;
     unsigned *image;
@@ -105,6 +140,8 @@ struct Scene {
     bool casting;
     bool fillAmbient;
     LightSource porch;
+    bool recording,furnishing,overhead;
+    TraceLayer layer;
 };
 
 void prepareAmbient(AmbientField &field,double width,double depth);
@@ -113,3 +150,11 @@ void diffuseAmbient(AmbientField &field);
 float ambientShade(const AmbientField &field,Position p,Position n);
 void illuminate(const Scene &scene,int start,int end);
 float floorSunlight(const Sunlight &sun,float x,float y);
+
+Position roundedNormal(const RoundSurface &shape,Position p,Position face);
+int variation(unsigned finish,Position pos,const RoomLight *room);
+float noise(float x,float y);
+bool traceScene(TraceScene &source);
+bool drawTrace(cairo_surface_t *out,Rect area);
+void stopTrace();
+bool tracePicture(TraceScene &source,cairo_surface_t *out,Rect area,int samples);

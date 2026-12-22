@@ -411,6 +411,26 @@ static void drawFittings(const Fittings &set,const Decor &decor) {
     }
 }
 
+static void stairRoute(const StairRun &run) {
+    Rect clear=run.clear;
+    double start=run.nearY,end=run.farY;
+    double x=clear.x+run.flight*.5,other=x+run.flight;
+    double point=run.folded ? (clear.y+end)*.5 : end-.44;
+    double entry=(start+bottom(clear))*.5;
+    circle(x,entry,.15,pine);
+    line(x,entry,x,point,pine,.105);
+    if (run.folded) {
+        line(midX(clear),end,midX(clear),start,0x495b56,.17);
+        line(x,point,other,point,pine,.105);
+        line(other,entry,other,point,pine,.105);
+        line(other,entry,other-.47,entry-.76,pine,.11);
+        line(other,entry,other+.47,entry-.76,pine,.11);
+    } else {
+        line(x,point,x-.46,point+.82,slate,.09);
+        line(x,point,x+.46,point+.82,slate,.09);
+    }
+}
+
 static void drawContents(Kind kind, Rect r, double scale, int turns, const Decor &decor,const Plan *plan,const Space *room) {
     if (r.w<10 || r.h<10 || scale<1) return;
     Rect footprint={0,0,r.w/scale,r.h/scale};
@@ -439,28 +459,28 @@ static void drawContents(Kind kind, Rect r, double scale, int turns, const Decor
         Rect clear=run.clear;
         if (run.rightFirst) {cairo_translate(pen,midX(clear)*2,0);cairo_scale(pen,-1,1);}
         double start=run.nearY,end=run.farY;
-        double x=clear.x+run.flight*.5,other=x+run.flight;
         fill({clear.x,end,clear.w,start-end},0xf6dfbf);
         for (int i=0;i<run.risers;++i) {
             double y=end+i*run.tread;
             if (i+1<run.risers) fill({clear.x,y,clear.w,run.tread*.22},0xceb99c);
             line(clear.x,y,right(clear),y,0x937f64,.055);
         }
-        double point=run.folded ? (clear.y+end)*.5 : end-.44;
-        double entry=(start+bottom(clear))*.5;
-        circle(x,entry,.15,pine);
-        line(x,entry,x,point,pine,.105);
-        if (run.folded) {
-            line(midX(clear),end,midX(clear),start,0x495b56,.17);
-            line(x,point,other,point,pine,.105);
-            line(other,entry,other,point,pine,.105);
-            line(other,entry,other-.47,entry-.76,pine,.11);
-            line(other,entry,other+.47,entry-.76,pine,.11);
-        } else {
-            line(x,point,x-.46,point+.82,slate,.09);
-            line(x,point,x+.46,point+.82,slate,.09);
-        }
+        stairRoute(run);
     }
+    cairo_restore(pen);
+}
+
+void drawStairArrow(const Plan &plan,const Space &room,Rect r,double scale) {
+    if (r.w<10 || r.h<10 || scale<1) return;
+    int turns=roomTurn(room);
+    StairRun run=stairRun(plan,room);
+    cairo_save(pen);
+    cairo_translate(pen,midX(r),midY(r));
+    cairo_rotate(pen,turns*pi/2);
+    cairo_scale(pen,scale,scale);
+    cairo_translate(pen,(turns%2 ? r.h : r.w)/scale*-.5,(turns%2 ? r.w : r.h)/scale*-.5);
+    if (run.rightFirst) {cairo_translate(pen,midX(run.clear)*2,0);cairo_scale(pen,-1,1);}
+    stairRoute(run);
     cairo_restore(pen);
 }
 

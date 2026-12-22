@@ -238,7 +238,7 @@ bool writeDrawing(FILE *file, FileType type) {
     if (photo) {
         const Plan &plan=walkPlan();
         app.view.canvas={0,0,frame.w,frame.h};
-        if (app.walk.active || app.room.inside) drawn=interiorScene(plan,app.view.canvas,app.walk);
+        if (app.walk.active || app.room.inside) drawn=drawInteriorView(plan,app.view.canvas);
         else {
             int room=findSpace(plan,app.room.id);
             drawn=room>=0 && drawModel(plan,plan.spaces[room].floor,app.room.outside ? app.modelView : FloorCutaway);

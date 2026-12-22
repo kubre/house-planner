@@ -1022,6 +1022,7 @@ static void drawPhoneWorkspace(double width,double height) {
 void drawTouch(double width,double height) {
     drawPhoneWorkspace(width,height);
     if (app.floorPicker) drawFloorPicker(width,height);
+    retireTrace();
 }
 
 static void changePage(Page page) {

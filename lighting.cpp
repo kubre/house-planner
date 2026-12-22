@@ -24,7 +24,7 @@ static Position location(const Scene &s,float u,float v,float depth) {
 static float facingSun(const Sunlight &sun,Position n);
 static float shadeFromSun(const Sunlight &sun,Position p,Position normal,float facing);
 
-static Position roundedNormal(const RoundSurface &shape,Position p,Position face) {
+Position roundedNormal(const RoundSurface &shape,Position p,Position face) {
     if (!shape.curvature.z && fabsf(face.z)>.99f) return face;
     auto component=[](float x,float core,float curvature) {
         float delta=x>core ? x-core : x<-core ? x+core : 0;
@@ -116,9 +116,7 @@ static unsigned hashPoint(int a,int b) {
     return x^(x>>13);
 }
 
-static float noise(float x,float y);
-
-static int variation(unsigned finish,Position pos,const RoomLight *room) {
+int variation(unsigned finish,Position pos,const RoomLight *room) {
     if (finish==PlainSurface) return 0;
     if (finish==PlasterSurface) return (int)(hashPoint((int)((pos.x+pos.y)*71),(int)(pos.z*74))&7)-4;
     if (finish==GrassSurface || finish==RoadSurface) {
@@ -318,7 +316,7 @@ static Position toEye(const Scene &s,Position p) {
     return {x*scale,y*scale,z*scale};
 }
 
-static float noise(float x,float y) {
+float noise(float x,float y) {
     int a=(int)floorf(x),b=(int)floorf(y);
     float u=x-a,v=y-b;
     u=u*u*(3-2*u);

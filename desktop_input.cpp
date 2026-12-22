@@ -230,7 +230,7 @@ void scrollView(Point p,double amount) {
     }
 }
 
-int updateHover() {
+static int hoverTimeout() {
     static unsigned long long lastHover;
     unsigned long long time=now();
     if (roomsMoving()) app.dirty=true;
@@ -247,4 +247,9 @@ int updateHover() {
     if (app.hoverSince==lastHover) return delay;
     int hoverDelay=450-elapsed;
     return delay<0 || hoverDelay<delay ? hoverDelay : delay;
+}
+
+int updateHover() {
+    int delay=hoverTimeout();
+    return tracing() && (delay<0 || delay>40) ? 40 : delay;
 }

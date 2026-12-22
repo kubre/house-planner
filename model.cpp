@@ -3,11 +3,13 @@
 #include <unistd.h>
 
 static Scene scene;
+static TraceScene recorded;
 static Plan example;
 static Appearance exampleSource;
 static cairo_surface_t *exampleImage;
 static cairo_surface_t *exampleHomes[pageSize];
 static cairo_surface_t *motionImage;
+static cairo_surface_t *floorImage;
 static cairo_surface_t *sunImage;
 static cairo_surface_t *styleImages;
 static constexpr int sampleWidth=218,sampleHeight=164;
@@ -40,14 +42,19 @@ void entranceLight(double x,double y,double z) {
                  (float)(scene.z+z),scene.light==Sunset ? .56f : 1.f};
 }
 
-static Color shade(Color c, double f) {
+static Color tone(Color c, double f) {
     unsigned r=(unsigned)limit(((c>>16)&255)*f,0,255);
     unsigned g=(unsigned)limit(((c>>8)&255)*f,0,255);
     unsigned b=(unsigned)limit((c&255)*f+(1-f)*14,0,255);
     return 0xff000000|(r<<16)|(g<<8)|b;
 }
 
+static Color shade(Color c, double f) {
+    return scene.recording ? c&0xffffff : tone(c,f);
+}
+
 static Vertex projectRelative(double a,double b,double c) {
+    if (scene.recording) return {a+scene.centerX,b+scene.centerY,c+scene.centerZ};
     if (scene.perspective) {
         double forward=a*scene.sine-b*scene.cosine;
         return {a*scene.cosine+b*scene.sine,forward*scene.rise-c*scene.run,forward*scene.run+c*scene.rise};
@@ -277,7 +284,33 @@ static constexpr int processorCount=1;
 static const long processorCount=sysconf(_SC_NPROCESSORS_ONLN);
 #endif
 
-static void finishScene() {
+static bool traced,sampled;
+int pictureSamples;
+
+static void captureScene(double ground,double floor) {
+    recorded.camera={scene.centerX,scene.centerY,scene.centerZ,scene.sine,scene.cosine,scene.rise,scene.run,
+                     scene.scale,scene.offsetX,scene.offsetY,scene.perspective};
+    recorded.zones=scene.zones;recorded.lamps=scene.lamps;
+    recorded.light=scene.light;recorded.porch=scene.porch;
+    const Sunlight &sun=scene.sun;
+    recorded.sun={};
+    if (sun.size && scene.light!=Night) recorded.sun={(float)(sun.sine*sun.run),(float)(sun.cosine*sun.run),(float)sun.rise};
+    recorded.ground=ground;recorded.floor=floor;
+    double pixels=(double)scene.width*scene.height,most=app.exporting ? 3200000 : app.touch ? 600000 : 2200000;
+    double reduction=pixels>most ? sqrt(most/pixels) : 1;
+    recorded.width=(int)ceil(scene.width*reduction);recorded.height=(int)ceil(scene.height*reduction);
+    recorded.camera.scale*=reduction;recorded.camera.offsetX*=reduction;recorded.camera.offsetY*=reduction;
+    recorded.ceilings=scene.perspective && scene.zones.count;
+    recorded.overhead=scene.overhead;
+    cairo_surface_t *out=cairo_get_target(pen);
+    Rect area={(double)scene.left,(double)scene.top,(double)scene.width,(double)scene.height};
+    int samples=pictureSamples ? pictureSamples : app.exporting ? 48 : 0;
+    if (samples) traced=tracePicture(recorded,out,area,samples);
+    else traced=traceScene(recorded) && drawTrace(out,area);
+}
+
+static void finishScene(double ground=-.94,double floor=0) {
+    if (scene.recording) {captureScene(ground,floor);return;}
     int workers=scene.width*scene.height<85000 ? 1 : (int)fmin(processorCount,app.touch ? 4 : 8);
     parallelRows(workers,drawRows);
     parallelRows(workers,[](int start,int end){illuminate(scene,start,end);});
@@ -288,7 +321,18 @@ static Vertex onScreen(Vertex v) {
     return {scene.offsetX+v.x*scene.scale*inverse,scene.offsetY+v.y*scene.scale*inverse,inverse};
 }
 
+static void record(Vertex a,Vertex b,Vertex c,Color color) {
+    auto point=[](Vertex v) {return Position{(float)v.x,(float)v.y,(float)v.z};};
+    int zone=scene.space<0 ? scene.editingZone : scene.space;
+    recorded.faces.append()={point(a),point(b),point(c),(color&0xffffff)|scene.finish,scene.zones.count ? zone : 0,scene.curve,
+        scene.finish==(LeafSurface<<24) ? recorded.leaves.count : 0,scene.shaft ? ShaftLayer : scene.layer};
+}
+
 static void triangle(Vertex a, Vertex b, Vertex c, Color color, double dim=0) {
+    if (scene.recording) {
+        if (!dim) record(a,b,c,color);
+        return;
+    }
     if (scene.casting && (dim || scene.light==Night)) return;
     if (!scene.perspective) {raster(a,b,c,color,dim);return;}
     constexpr double nearPlane=.085;
@@ -321,6 +365,14 @@ void foliage(Vertex center,Vertex across,Vertex up,Color material,int variant) {
         return projected(center.x+x*across.x+y*up.x,center.y+x*across.y+y*up.y,center.z+x*across.z+y*up.z);
     };
     Vertex a=corner(-1,-1),b=corner(1,-1),c=corner(1,1),d=corner(-1,1);
+    if (scene.recording) {
+        auto half=[](Vertex p,Vertex q) {return Position{(float)((q.x-p.x)*.5),(float)((q.y-p.y)*.5),(float)((q.z-p.z)*.5)};};
+        recorded.leaves.append()={{(float)((a.x+c.x)*.5),(float)((a.y+c.y)*.5),(float)((a.z+c.z)*.5)},half(a,b),half(a,d),foliagePattern(variant)};
+        surfaceFinish(LeafSurface);
+        face(a,b,c,d,material);
+        surfaceFinish(PlainSurface);
+        return;
+    }
     if (scene.perspective && a.z<.085 && b.z<.085 && c.z<.085 && d.z<.085) return;
     Vertex middle=projected(center.x,center.y,center.z);
     if (!scene.perspective) {
@@ -351,7 +403,7 @@ static void surface(double x, double y, double z, double w, double d, Color mate
 }
 
 void shadow(double x, double y, double z, double w, double d, double strength) {
-    if (scene.casting) return;
+    if (scene.casting || scene.recording) return;
     if (scene.sun.size && scene.sun.level>=0 && scene.sun.ambient.scale && !scene.following && scene.space) {
         int room=scene.space<0 ? scene.editingZone : scene.space;
         if (room<=scene.zones.count && scene.zones[room-1].enclosed && scene.zones[room-1].floor==scene.sun.level) return;
@@ -363,6 +415,7 @@ void shadow(double x, double y, double z, double w, double d, double strength) {
 }
 
 void treeShadow(double x, double y, double radius) {
+    if (scene.recording) return;
     double cx=x+.21*radius,cy=y+.12*radius;
     Vertex center=projected(cx,cy,.006);
     for (int band=0;band<5;++band) {
@@ -418,8 +471,9 @@ static void roundSurface(Vertex center,Vertex extent,Vertex radius,double lean=0
     Position core={(float)(extent.x-radius.x),(float)(extent.y-radius.y),(float)(extent.z-radius.z)};
     Position curvature={(float)(1/(radius.x*radius.x)),(float)(1/(radius.y*radius.y)),
                         radius.z ? (float)(1/(radius.z*radius.z)) : 0};
-    scene.curves.append()={middle,core,curvature,(float)(-lean*scene.v),(float)(lean*scene.u)};
-    scene.curve=scene.curves.count;
+    Records<RoundSurface> &curves=scene.recording ? recorded.curves : scene.curves;
+    curves.append()={middle,core,curvature,(float)(-lean*scene.v),(float)(lean*scene.u)};
+    scene.curve=curves.count;
 }
 
 static void solid(const Point *points, int count, double z, double height, Color top, Color side) {
@@ -429,11 +483,12 @@ static void solid(const Point *points, int count, double z, double height, Color
         b[i]=projected(points[i].x,points[i].y,z+height);
     }
     int start=count==6 ? 2 : 0;
-    bool below=scene.perspective && scene.centerZ<scene.z+z;
+    bool below=!scene.recording && scene.perspective && scene.centerZ<scene.z+z;
     const Vertex *end=below ? a : b;
     Color cap=below ? shade(top,.82) : top;
     for (int i=1;i<count-1;++i) triangle(end[start],end[(start+i)%count],end[(start+i+1)%count],cap);
     if (height<=0) return;
+    if (scene.recording) for (int i=1;i<count-1;++i) triangle(a[start],a[(start+i)%count],a[(start+i+1)%count],cap);
     for (int i=0;i<count;++i) {
         int j=(i+1)%count;
         double x=points[j].x-points[i].x,y=points[j].y-points[i].y;
@@ -462,6 +517,25 @@ void block(double x, double y, double z, double w, double d, double h, Color mat
         }
         if (r>.065) roundSurface({x+w*.5,y+d*.5,z+h*.5},{w*.5,d*.5,h*.5},{r,r,0});
         solid(points,16,z,h,material,material);
+        scene.curve=0;
+        return;
+    }
+    if (scene.recording) {
+        double least=fmin(w,fmin(d,h));
+        if (scene.furnishing && least>.045 && fabs(scene.u*scene.v)<epsilon) {
+            double r=fmin(.028,least*.3);
+            roundSurface({x+w*.5,y+d*.5,z+h*.5},{w*.5,d*.5,h*.5},{r,r,r});
+        }
+        Vertex p[8];
+        for (int i=0;i<8;++i) p[i]=projected(x+(i&1 ? w : 0),y+(i&2 ? d : 0),z+(i&4 ? h : 0));
+        face(p[4],p[5],p[7],p[6],material);
+        if (h>0) {
+            face(p[0],p[1],p[3],p[2],material);
+            face(p[0],p[1],p[5],p[4],material);
+            face(p[2],p[3],p[7],p[6],material);
+            face(p[0],p[2],p[6],p[4],material);
+            face(p[1],p[3],p[7],p[5],material);
+        }
         scene.curve=0;
         return;
     }
@@ -735,7 +809,7 @@ static void useSiteEdge(const SiteEdge &edge,double z) {
 
 static void buildingFace(double length,double height,double clearance) {
     if (height<3.7 || length<3 || clearance<epsilon) return;
-    if (scene.perspective ? scene.eyeY<0 : scene.cosine*scene.u-scene.sine*scene.v<=0) return;
+    if (scene.recording ? false : scene.perspective ? scene.eyeY<0 : scene.cosine*scene.u-scene.sine*scene.v<=0) return;
     int bays=(int)limit(floor(length/6.5),1,24);
     int levels=(int)limit(round(height/storeyHeight),1,1000);
     double span=length/bays,rise=height/levels;
@@ -779,7 +853,7 @@ static void nearbyBuilding(const Plot &plot,int side,double length) {
         return;
     }
     double direction=scene.cosine*scene.u-scene.sine*scene.v;
-    if (scene.perspective && scene.eyeY<face) return;
+    if (!scene.recording && scene.perspective && scene.eyeY<face) return;
     double road=plot.sides[side]==Road ? boundary.roadWidth : 0;
     double lawn=r.h+boundary.houseGap+1;
     block(0,-road-lawn,-.93,length,lawn,.875,0xb6c7a2);
@@ -960,7 +1034,7 @@ static void plotBase(const Plan &plan, bool ground,bool context=false,bool cutaw
     int count=outline(p,false,points);
     modelOrigin({},0,0);
     solid(points,count,-.94,.8,0xb5bf9d,0xc2b192);
-    if (scene.perspective || (context && !plan.spaces.count)) surfaceFinish(GrassSurface);
+    if (scene.perspective || scene.recording || (context && !plan.spaces.count)) surfaceFinish(GrassSurface);
     solid(points,count,-.14,.14,0xb2cb95,0x8fa77e);
     surfaceFinish(PlainSurface);
     if (!ground) return;
@@ -1014,7 +1088,7 @@ static void plotBase(const Plan &plan, bool ground,bool context=false,bool cutaw
         modelTree(radius+1,radius+.35,radius,1);
         if (p.width>=15) modelTree(p.width-radius-.8,radius+.43,radius*.82,0);
     }
-    for (int side=0;side<4;++side) {
+    for (int side=0;side<4 && !scene.overhead;++side) {
         if (p.sides[side]==OpenLand && !(context && adjacentDepth(p,side))) continue;
         SiteEdge boundary=siteEdge(p,side);
         useSiteEdge(boundary,0);
@@ -1092,18 +1166,18 @@ static void floorSurface(const Space &s, double z, bool upper) {
     surfaceFinish(PlainSurface);
     double step=tile ? (s.kind==Parking ? 3.25 : mm(600)) : .75;
     if (scene.casting || step*scene.scale<3) return;
-    for (double x=step;x<r.w;x+=step) surface(x,0,top+.021,.028,r.h,shade(floor,.87));
+    for (double x=step;x<r.w;x+=step) surface(x,0,top+.021,.028,r.h,tone(floor,.87));
     if (tile) {
-        for (double y=step;y<r.h;y+=step) surface(0,y,top+.021,r.w,.028,shade(floor,.87));
+        for (double y=step;y<r.h;y+=step) surface(0,y,top+.021,r.w,.028,tone(floor,.87));
     } else {
         for (int i=0;i*step<r.w;++i) {
             double width=fmin(step,r.w-i*step);
             if (i%3==1) {
                 surfaceFinish(OakSurface);
-                surface(i*step,0,top+.019,width,r.h,shade(floor,.964));
+                surface(i*step,0,top+.019,width,r.h,tone(floor,.964));
                 surfaceFinish(PlainSurface);
             }
-            for (double y=1+i%3*2.6;y<r.h;y+=8.3) surface(i*step,y,top+.023,width,.024,shade(floor,.88));
+            for (double y=1+i%3*2.6;y<r.h;y+=8.3) surface(i*step,y,top+.023,width,.024,tone(floor,.88));
         }
     }
 }
@@ -1306,6 +1380,7 @@ static bool stairModel(const Plan &plan,const Space &s,double z) {
         if (!scene.perspective) {
             scene.shaft=true;
             double w=run.width,d=run.depth;
+            if (scene.recording) recorded.shafts.append()=turnBounds(s.bounds,{0,0,w,d},roomTurn(s));
             apertures.append()={{projected(0,0,0),projected(w,0,0),projected(w,d,0),projected(0,d,0)}};
             block(0,0,-storeyHeight-.12,w,d,.12,0xafa08d);
             for (int i=0;i<2;++i) {
@@ -1315,6 +1390,12 @@ static bool stairModel(const Plan &plan,const Space &s,double z) {
         }
         drawStairFlight(run,false);
         scene.shaft=false;
+        if (scene.overhead) {
+            Rect c=run.clear;
+            Color floor=floorMaterial(s);
+            surface(0,0,0,c.x,run.depth,floor);surface(right(c),0,0,run.width-right(c),run.depth,floor);
+            surface(c.x,0,0,c.w,c.y,floor);surface(c.x,bottom(c),0,c.w,run.depth-bottom(c),floor);
+        }
         drawStairLanding(run,!up);
     }
     if (up || !down) drawStairFlight(run,true);
@@ -1398,8 +1479,9 @@ static void drawLevel(const Plan &plan, int level, double z, int focus=0) {
         if (!focus && !app.furniture) continue;
         scene.editing=focus!=0 && !app.exporting;
         if (scene.editing) scene.editingZone=scene.space;
+        scene.furnishing=true;
         furnishModel(plan,s,floorHeight,mounts);
-        scene.editing=false;
+        scene.furnishing=scene.editing=false;
     }
     scene.space=0;
     if (!focus) drawColumns(plan,level,floorHeight,true);
@@ -1462,7 +1544,7 @@ static void roofSection(Rect room,Rect eaves,double width,double depth,double sl
                     a={a.x+dx*t,a.y+dy*t};
                     b={b.x-dx*t,b.y-dy*t};
                 }
-                rod(a.x,a.y,rise(a)+.225,b.x,b.y,rise(b)+.225,radius,shade(roof,1.08));
+                rod(a.x,a.y,rise(a)+.225,b.x,b.y,rise(b)+.225,radius,tone(roof,1.08));
                 continue;
             }
             Color paint=shade(fascia ? roof : wall,illumination(dy/length,-dx/length,0));
@@ -1532,7 +1614,9 @@ static void drawExterior(const Plan &plan, int highest, Rect roof, double roofHe
             if (up || !down) drawStairFlight(stairRun(plan,s),true);
         } else {
             floorSurface(s,z,s.floor>0);
+            scene.furnishing=true;
             furnishModel(plan,s,top);
+            scene.furnishing=false;
         }
     }
     for (int i=0;i<plan.spaces.count;++i) {
@@ -1572,16 +1656,16 @@ static void interiorShadows(const Plan &plan,int level,bool furniture) {
     drawColumns(plan,level,0,false);
 }
 
-static void siteShadows(const Plan &plan,int level) {
+static void siteShadows(const Plan &plan,int level,double lift=0) {
     const Plot &p=plan.plot;
-    double base=storeyHeight*level+.205;
+    double base=storeyHeight*level+.205-lift;
     for (int side=0;side<4;++side) {
         bool house=nearbyHouse(p,side);
         if (!house && p.sides[side]!=Trees) continue;
         SiteEdge boundary=siteEdge(p,side);
         useSiteEdge(boundary,-base);
         if (house) nearbyBuilding(p,side,boundary.length);
-        else if (base<10.2) boundaryTrees(boundary.length);
+        else if (level<1) boundaryTrees(boundary.length);
     }
     if (p.shape==Rectangle && p.back>=3 && p.sides[BackSide]!=Road && !level) {
         modelOrigin({},0,-base);
@@ -1593,9 +1677,23 @@ static void siteShadows(const Plan &plan,int level) {
     for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
         if (s.floor<=level || s.kind==Garden || s.kind==Parking) continue;
-        modelOrigin(s.bounds,0,storeyHeight*(s.floor-level));
+        modelOrigin(s.bounds,0,storeyHeight*(s.floor-level)+lift);
         block(0,0,-.55,s.bounds.w,s.bounds.h,enclosed(s) ? storeyHeight+.55 : .55,0);
     }
+}
+
+static void sunBlockers(const Plan &plan,int level,double floor) {
+    if (!scene.recording || scene.light==Night) return;
+    scene.layer=CanopyLayer;
+    siteShadows(plan,level,floor);
+    for (int i=0;i<plan.spaces.count;++i) {
+        const Space &s=plan.spaces[i];
+        if (s.floor!=level || !enclosed(s)) continue;
+        modelOrigin(s.bounds,0,floor);
+        surface(0,0,9.45,s.bounds.w,s.bounds.h,0);
+    }
+    modelOrigin({},0,0);
+    scene.layer=VisibleLayer;
 }
 
 static void castSunlight(const Plan &plan,int level,int highest=0,Rect roof={},double roofHeight=0) {
@@ -1623,6 +1721,8 @@ static void castSunlight(const Plan &plan,int level,int highest=0,Rect roof={},d
     double elevation=direction.elevation;
     sun.depth.resize(scene.light==Night ? 0 : size*size);
     for (int i=0;i<sun.depth.count;++i) sun.depth[i]=-1e8f;
+    bool recording=scene.recording;
+    scene.recording=false;
     scene.casting=true;
     scene.perspective=false;
     scene.width=scene.height=size;
@@ -1649,6 +1749,7 @@ static void castSunlight(const Plan &plan,int level,int highest=0,Rect roof={},d
         }
     }
     scene.casting=false;
+    scene.recording=recording;
     scene.width=width;scene.height=height;
 }
 
@@ -1954,6 +2055,9 @@ void identifyFurniture(int index,double width,double depth) {
 }
 
 void releaseModel() {
+    stopTrace();
+    if (floorImage) cairo_surface_destroy(floorImage);
+    floorImage=nullptr;
     for (auto &image:exampleHomes) {
         if (image) cairo_surface_destroy(image);
         image=nullptr;
@@ -2032,8 +2136,10 @@ bool drawExampleHome(int index,Rect frame) {
     return housePicture(plan,exampleHomes[index],frame,268,206,plan.floors==1 ? FloorCutaway : HouseExterior);
 }
 
+static bool quickPicture;
+
 static bool movingScene() {
-    return app.drag==Orbit || app.drag==Pan || app.drag==MoveFurniture || app.drag==MoveOpening || app.drag==MoveDoor ||
+    return quickPicture || app.drag==Orbit || app.drag==Pan || app.drag==MoveFurniture || app.drag==MoveOpening || app.drag==MoveDoor ||
            (app.walk.active && (app.walk.moving || app.walk.approaching || app.walk.trip.climbing || (app.walk.turning && app.walk.moved)));
 }
 
@@ -2068,8 +2174,13 @@ static bool prepareScene(cairo_surface_t *out, Rect view) {
     scene.left=left;scene.top=top;scene.ratioX=sx;scene.ratioY=sy;
     scene.stride=cairo_image_surface_get_stride(out)/4;
     scene.image=(unsigned *)cairo_image_surface_get_data(out)+top*scene.stride+left;
-    scene.triangles.count=apertures.count=openingPlanesInView.count=0;
-    scene.curve=scene.curves.count=scene.foliage.count=0;
+    apertures.count=openingPlanesInView.count=0;
+    scene.curve=0;
+    if (scene.recording) recorded.faces.count=recorded.curves.count=recorded.leaves.count=recorded.shafts.count=0;
+    else {
+        scene.triangles.count=scene.curves.count=scene.foliage.count=0;
+        sampled=false;
+    }
     scene.horizon=-1;
     scene.space=0;
     scene.zones.count=scene.lamps.count=0;
@@ -2158,8 +2269,8 @@ static void landscape(const Plan &plan,bool street=false) {
             if (street && scene.eyeY<3 && (scene.eyeX-x)*(scene.eyeX-x)+(scene.eyeY-y)*(scene.eyeY-y)<1600) continue;
             Vertex p=projected(x,y,1.35*radius);
             double reach=radius*1.95;
-            if (p.z+reach<.085 || (p.x-reach)*scene.scale>(scene.width-scene.offsetX)*(p.z+reach) ||
-                (p.x+reach)*scene.scale<-scene.offsetX*(p.z+reach)) continue;
+            if (!scene.recording && (p.z+reach<.085 || (p.x-reach)*scene.scale>(scene.width-scene.offsetX)*(p.z+reach) ||
+                (p.x+reach)*scene.scale<-scene.offsetX*(p.z+reach))) continue;
             Point base={scene.x+scene.u*x-scene.v*y,scene.y+scene.v*x+scene.u*y};
             bool onRoad=false;
             for (int j=0;j<4;++j) if (plan.plot.sides[j]==Road) {
@@ -2578,7 +2689,7 @@ static bool modelScene(const Plan &plan,int level,ModelView mode,bool miniature,
         cairo_pattern_add_color_stop_rgb(background,1,.976,.977,.959);
         cairo_set_source(pen,background);cairo_paint(pen);cairo_pattern_destroy(background);
     }
-    if (!focus && (all || level==0)) {
+    if (!focus && !scene.recording && (all || level==0)) {
         Point p[6];
         int n=outline(plan.plot,false,p);
         modelOrigin({},0,0);
@@ -2601,8 +2712,11 @@ static bool modelScene(const Plan &plan,int level,ModelView mode,bool miniature,
     if (exterior) drawExterior(plan,highest,roof,roofHeight);
     else if (all) {
         for (int i=0;i<plan.floors;++i) drawLevel(plan,i,i*step);
-    } else drawLevel(plan,level,0,focus);
-    finishScene();
+    } else {
+        drawLevel(plan,level,0,focus);
+        if (!miniature) sunBlockers(plan,level,level ? .015 : .205);
+    }
+    finishScene(!visible ? -.94 : level ? -.56 : .02,level ? .015 : .205);
     cairo_surface_mark_dirty_rectangle(out,left,top,width,height);
     if (context) siteLabels(plan,view);
     return true;
@@ -2684,7 +2798,9 @@ static void followPerson(const Plan &plan,const WalkView &view,Rect frame,cairo_
     scene.u=cos(view.bearing);scene.v=sin(view.bearing);
     drawPerson(view.stride,view.motion);
     scene.following=false;
-    finishScene();
+    double floor=level ? .015 : .205;
+    sunBlockers(plan,level,floor);
+    finishScene(level ? -.56 : -.94,floor);
     cairo_surface_mark_dirty_rectangle(out,scene.left,scene.top,scene.width,scene.height);
 }
 
@@ -2710,8 +2826,9 @@ static void eyeLevel(const Plan &plan,int level) {
         if (s.kind!=Stairs && (app.furniture || app.room.id)) {
             scene.editing=app.room.inside && !app.walk.active && app.room.id==s.id;
             if (scene.editing) scene.editingZone=scene.space;
+            scene.furnishing=true;
             furnishModel(plan,s,base+.015,mounts);
-            scene.editing=false;
+            scene.furnishing=scene.editing=false;
         }
     }
     scene.space=0;
@@ -2758,6 +2875,7 @@ bool interiorScene(const Plan &plan,Rect frame,const WalkView &view) {
         }
     }
     destinationMark(view,view.height);
+    if (!outside) sunBlockers(plan,view.level,storeyHeight*view.level+.205);
     landscape(plan);
     finishScene();
     cairo_surface_mark_dirty_rectangle(out,scene.left,scene.top,scene.width,scene.height);
@@ -2799,6 +2917,24 @@ static bool drawMotion(Rect frame,double maximum,Draw draw) {
     return true;
 }
 
+template<typename Draw>
+static bool develop(Rect frame,Draw draw) {
+    if (scene.recording || processorCount==1) return draw(frame);
+    scene.recording=true;
+    traced=false;
+    bool valid=draw(frame),fresh=sampled;
+    scene.recording=false;
+    if (traced && valid && (fresh || pictureSamples || app.exporting)) return true;
+    bool shown=traced && valid;
+    valid=draw(frame);
+    sampled=valid;
+    if (!valid || !shown) return valid;
+    scene.recording=true;
+    valid=draw(frame);
+    scene.recording=false;
+    return valid;
+}
+
 bool drawModel(const Plan &plan,int level,ModelView mode,bool miniature) {
     if (miniature) {
         cairo_surface_t *out=cairo_get_target(pen);
@@ -2806,7 +2942,8 @@ bool drawModel(const Plan &plan,int level,ModelView mode,bool miniature) {
         return modelScene(plan,level,mode,true,frame);
     }
     auto draw=[&](Rect frame){return modelScene(plan,level,mode,false,frame);};
-    if (!movingScene() || app.exporting) return draw(app.view.canvas);
+    if (!movingScene() || app.exporting) return develop(app.view.canvas,draw);
+    stopTrace();
     return drawMotion(app.view.canvas,app.touch ? 412000 : 865000,draw);
 }
 
@@ -2892,9 +3029,84 @@ void drawPlotDistances(const Plot &plot,Rect frame) {
     }
 }
 
+static bool floorPicture(const Plan &plan,int level,cairo_surface_t *out,Rect frame,Point origin,double scale) {
+    if (!prepareScene(out,frame)) return false;
+    scene.perspective=false;
+    scene.light=Daylight;
+    scene.sine=0;scene.cosine=1;scene.rise=1;scene.run=0;
+    scene.centerX=scene.centerY=0;scene.centerZ=0;
+    scene.scale=scale*scene.ratioX;
+    scene.offsetX=(origin.x-frame.x)*scene.ratioX;scene.offsetY=(origin.y-frame.y)*scene.ratioY;
+    scene.overhead=true;
+    if (!level) plotBase(plan,true,false,true);
+    drawLevel(plan,level,0);
+    finishScene(level ? -.56 : .02,level ? .015 : .205);
+    scene.overhead=false;
+    cairo_surface_mark_dirty(out);
+    return true;
+}
+
+bool drawFloorPicture(const Plan &plan,int level) {
+    cairo_surface_t *target=cairo_get_target(pen);
+    if (!plan.spaces.count || cairo_surface_get_type(target)!=CAIRO_SURFACE_TYPE_IMAGE) return false;
+    Rect land=screenRect({0,0,plan.plot.width,depth(plan.plot)});
+    Rect canvas=app.view.canvas;
+    double x=floor(fmax(land.x,canvas.x)),y=floor(fmax(land.y,canvas.y));
+    Rect frame={x,y,ceil(fmin(right(land),right(canvas)))-x,ceil(fmin(bottom(land),bottom(canvas)))-y};
+    if (frame.w<4 || frame.h<4) return false;
+    double ratio=1,unused=0;
+    cairo_user_to_device_distance(pen,&ratio,&unused);
+    bool moving=app.drag!=NoDrag || roomsMoving();
+    double native=ratio;
+    if (moving) ratio=fmin(ratio,sqrt(210000/(frame.w*frame.h)));
+    int w=(int)ceil(frame.w*ratio),h=(int)ceil(frame.h*ratio);
+    if (!floorImage || cairo_image_surface_get_width(floorImage)!=w || cairo_image_surface_get_height(floorImage)!=h) {
+        if (floorImage) cairo_surface_destroy(floorImage);
+        floorImage=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,w,h);
+    }
+    if (cairo_surface_status(floorImage)!=CAIRO_STATUS_SUCCESS) return false;
+    cairo_t *original=pen;
+    pen=cairo_create(floorImage);
+    cairo_scale(pen,ratio,ratio);
+    cairo_set_source_surface(pen,target,0,0);
+    cairo_matrix_t place;
+    cairo_matrix_init_scale(&place,native,native);
+    cairo_matrix_translate(&place,frame.x,frame.y);
+    cairo_pattern_set_matrix(cairo_get_source(pen),&place);
+    cairo_pattern_set_filter(cairo_get_source(pen),CAIRO_FILTER_NEAREST);
+    cairo_paint(pen);
+    cairo_surface_flush(floorImage);
+    auto draw=[&](Rect r) {return floorPicture(plan,level,floorImage,r,{app.view.origin.x-frame.x,app.view.origin.y-frame.y},app.view.scale);};
+    Rect all={0,0,frame.w,frame.h};
+    if (moving) stopTrace();
+    quickPicture=moving;
+    bool valid=moving ? draw(all) : develop(all,draw);
+    quickPicture=false;
+    cairo_destroy(pen);
+    pen=original;
+    if (!valid) return false;
+    cairo_save(pen);
+    Point p[6];
+    int count=outline(plan.plot,false,p);
+    for (int i=0;i<count;++i) {
+        Point corner=screen(p[i]);
+        if (i) cairo_line_to(pen,corner.x,corner.y);
+        else cairo_move_to(pen,corner.x,corner.y);
+    }
+    cairo_close_path(pen);cairo_clip(pen);
+    cairo_translate(pen,frame.x,frame.y);
+    cairo_scale(pen,1/ratio,1/ratio);
+    cairo_set_source_surface(pen,floorImage,0,0);
+    cairo_pattern_set_filter(cairo_get_source(pen),CAIRO_FILTER_BILINEAR);
+    cairo_paint(pen);
+    cairo_restore(pen);
+    return true;
+}
+
 bool drawInteriorView(const Plan &plan,Rect frame) {
     const WalkView &v=app.walk;
     auto draw=[&](Rect r){return interiorScene(plan,r,v);};
-    if (app.exporting || !movingScene()) return draw(frame);
+    if (app.exporting || !movingScene()) return develop(frame,draw);
+    stopTrace();
     return drawMotion(frame,app.touch ? 342000 : 465000,draw);
 }

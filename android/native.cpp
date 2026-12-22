@@ -215,6 +215,7 @@ void android_main(android_app *device) {
             int wait=app.messageUntil<=time ? 0 : (int)(app.messageUntil-time);
             if (timeout<0 || timeout>wait) timeout=wait;
         }
+        if (active && tracing() && (timeout<0 || timeout>40)) timeout=40;
         android_poll_source *source=nullptr;
         if (ALooper_pollOnce(timeout,nullptr,nullptr,(void **)&source)>=0 && source) source->process(device,source);
         if (device->destroyRequested || !focused || !device->window || !typefaces[0]) continue;

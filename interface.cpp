@@ -2733,4 +2733,5 @@ void render(int width,int height) {
     drawWorkspace(width,height);
     distanceReadout(height);
     if (app.floorPicker) drawFloorPicker(width,height);
+    retireTrace();
 }

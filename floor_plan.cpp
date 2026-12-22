@@ -91,7 +91,7 @@ static void hatch(Rect area,double spacing,double weight,Color c,double opacity)
     cairo_restore(pen);
 }
 
-static void drawPlot(Rect bounds, const Plan &plan, int level) {
+static bool drawPlot(Rect bounds, const Plan &plan, int level, const Plan *contents=nullptr) {
     const Plot &p=plan.plot;
     double scale=app.view.scale;
     Point plot[6],inner[6];
@@ -102,6 +102,9 @@ static void drawPlot(Rect bounds, const Plan &plan, int level) {
     cairo_translate(pen,1,4);poly(plot,count,ink,0,.08);
     cairo_restore(pen);
     bool garden=app.furniture && level==0 && plan.spaces.count;
+    bool pictured=false;
+    if (contents && !level) pictured=drawFloorPicture(*contents,level);
+    if (!pictured) {
     poly(plot,count,garden ? 0xd5e6c6 : 0xe8edde);
     cairo_save(pen);
     cairo_move_to(pen,plot[0].x,plot[0].y);
@@ -118,7 +121,9 @@ static void drawPlot(Rect bounds, const Plan &plan, int level) {
     cairo_restore(pen);
     poly(inner,count,0xfffdf7);
     drawYard(plan,level);
-    if (app.grid && !app.exporting) {
+    if (contents && level) pictured=drawFloorPicture(*contents,level);
+    }
+    if (app.grid && !app.exporting && !pictured) {
         cairo_save(pen);
         cairo_move_to(pen,inner[0].x,inner[0].y);
         for (int i=1;i<count;++i) cairo_line_to(pen,inner[i].x,inner[i].y);
@@ -152,6 +157,7 @@ static void drawPlot(Rect bounds, const Plan &plan, int level) {
         if (p.sides[LeftSide]==OpenLand && !markedLand(p,LeftSide) && !shortSetback(p,LeftSide)) dimension(bounds.x-29,bounds.y,bounds.h,true,depth(p));
     }
     drawSurroundings(bounds,p,false);
+    return pictured;
 }
 
 static void setbackLabels(Rect bounds, const Plot &p) {
@@ -413,14 +419,14 @@ void drawWindowMarks(Rect bounds,double scale,const RoomWall *walls,int selected
     }
 }
 
-void drawFloorContents(const Plan &plan, int level, bool preview) {
+void drawFloorContents(const Plan &plan, int level, bool preview, bool pictured) {
     double scale=app.view.scale;
     Opening entry={};
     int entrance=level==0 ? frontEntry(plan,entry) : 0;
     bool hasEntry=entrance!=0;
     Rect path=hasEntry ? screenRect(entryPath(plan.plot,entry)) : Rect{};
     double footpath=entry.vertical ? path.w : path.h;
-    if (level==0) {
+    if (level==0 && !pictured) {
         for (int i=0;i<plan.spaces.count;++i) {
             Side side;
             Rect drive=screenRect(driveway(plan,plan.spaces[i],&side));
@@ -435,7 +441,7 @@ void drawFloorContents(const Plan &plan, int level, bool preview) {
             border(drive,0x9caa9b,1);
         }
     }
-    if (footpath>0) {
+    if (footpath>0 && !pictured) {
         fill(path,0xd4d5c6);
         int stones=(int)limit(footpath/fmax(12,scale*1.5),1,22);
         double step=footpath/stones;
@@ -470,6 +476,10 @@ void drawFloorContents(const Plan &plan, int level, bool preview) {
         Rect r=screenRect(s.bounds);
         if (!overlaps(r,app.view.canvas)) continue;
         visible.append()=i;
+        if (pictured) {
+            if (s.kind==Stairs) drawStairArrow(plan,s,r,scale);
+            continue;
+        }
         fill(r,types[s.kind].fill);
         Rect walk[2];
         if (s.id==entrance && s.kind==Garden && gardenWalk(plan,s,entry,walk)) {
@@ -511,7 +521,7 @@ void drawFloorContents(const Plan &plan, int level, bool preview) {
         const Space &s=plan.spaces[visible[i]];
         if (!enclosed(s)) continue;
         RoomWall walls[4];
-        bool shower=app.furniture && s.kind==Bath && scale>=3;
+        bool shower=!pictured && app.furniture && s.kind==Bath && scale>=3;
         roomWalls(plan,s,s.id==entrance ? &entry : nullptr,walls,true);
         if (shower) drawShower(s,walls,scale,false);
         drawWindowMarks(s.bounds,scale,walls,-1,editOpenings ? s.id : 0);
@@ -530,6 +540,7 @@ void drawFloorContents(const Plan &plan, int level, bool preview) {
         p={};
         double width=entry.width*scale;
         double weight=fmax(2,mm(plan.appearance.exteriorMM)*scale)+1;
+        cairo_set_line_cap(pen,CAIRO_LINE_CAP_BUTT);
         line(p.x-width*.47,p.y,p.x+width*.47,p.y,0xfff7e5,weight);
         for (int side=-1;side<=1;side+=2)
             line(p.x+width*.5*side,p.y-weight*.67,p.x+width*.5*side,p.y+weight*.67,0x604f3d,1.8);
@@ -791,11 +802,14 @@ void drawPlan() {
     }
     if (!app.exporting && !preview && app.drag!=FromPalette) previewPlacement();
     int level=preview ? displayedFloor() : app.level;
-    drawPlot(bounds,plan,level);
-    if (app.floorSample.action && app.sampleFits && !app.exporting &&
-        (preview || app.floorSample.action!=QuickAdd || !app.sampleMovesRooms)) {
-        const Plan &sample=preview ? app.before : proposedHome;
-        drawFloorContents(sample,level,true);
+    bool sampled=app.floorSample.action && app.sampleFits && !app.exporting &&
+        (preview || app.floorSample.action!=QuickAdd || !app.sampleMovesRooms);
+    const Plan &sample=preview ? app.before : proposedHome;
+    const Plan &contents=sampled ? sample : movingPlan(plan,level,preview);
+    bool visible=app.exporting!=Document && (sampled || !preview || app.ideaValid);
+    bool pictured=drawPlot(bounds,plan,level,visible ? &contents : nullptr);
+    if (sampled) {
+        drawFloorContents(sample,level,true,pictured);
         int index=findSpace(sample,app.sampleSpace);
         if (index>=0) {
             Rect room=screenRect(sample.spaces[index].bounds);
@@ -804,7 +818,7 @@ void drawPlan() {
             dash(7,4);border(room,pine,2.3);dash();
         }
     } else if (!preview || app.ideaValid) {
-        drawFloorContents(movingPlan(plan,level,preview),level,preview);
+        drawFloorContents(contents,level,preview,pictured);
         drawRoomUse(plan,level,preview);
     }
     setbackLabels(bounds,plan.plot);

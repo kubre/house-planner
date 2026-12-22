@@ -1,6 +1,6 @@
 # House Planner
 
-House Planner 2.2 lets you start with the land area alone. The Android app, the offline web page and the desktop app use the same C++ geometry, room editor, 3D renderer and editable plan files.
+House Planner 2.3 lets you start with the land area alone. The Android app, the offline web page and the desktop app use the same C++ geometry, room editor, 3D renderer and editable plan files.
 
 ## Start here
 
@@ -150,6 +150,8 @@ Open **3D → Interiors** and select a floor and room. You can also select the r
 | Arrange furniture | Select a piece to drag, turn, copy, recolour, swap or remove it. In **Plan**, drag the corner of a resizable item. Select **Size** for exact dimensions. |
 
 ## Walk through the house
+
+The plan, 3D, street and walk views show a quick picture while you move or edit. When you stop, the app calculates the light and the picture sharpens in place. Saved floor images, 3D images and photos use the same light. PDF sheets stay as line drawings. The web page shows the quick picture only.
 
 In **3D**, drag to rotate and scroll or pinch to zoom. **Exterior** changes the roof and walls. **Street view** faces the main road. Use **Walk in** to start at the entrance.
 
