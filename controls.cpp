@@ -1464,7 +1464,7 @@ static void suggest(Action action, int value, bool sampled=false) {
     bool starting=action==HouseIdeas || action==StartHome;
     if (starting) {
         cancelEdit();
-        if (action==StartHome) o=startingHome(app.plan.plot,(GroundUse)value);
+        if (action==StartHome || !app.plan.spaces.count) o=startingHome(app.plan.plot,action==StartHome ? (GroundUse)value : GardenAndParking);
         else if (app.plan.mode!=Manual) o=app.plan.requirements;
         app.menu=HouseIdeas;
         app.ideaZoom=1;app.ideaOffset={};
