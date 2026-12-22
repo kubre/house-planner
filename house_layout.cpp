@@ -1021,7 +1021,7 @@ static bool retainRooms(const Plan &source, Plan &result) {
         for (int i=0;i<source.spaces.count;++i) {
             const Space &room=source.spaces[i];
             Kind kind=room.kind;
-            if (kind==Stairs || kind==Passage || kind==Bedroom ||
+            if (kind==Stairs || kind==Passage || kind==Bedroom || (kind==Custom && room.wallFree) ||
                 (kind==Office && !o.office) || (kind==Dining && !o.dining) || (kind==Balcony && !o.balcony) ||
                 (kind==Garden && o.ground!=GardenOnly && o.ground!=GardenAndParking) ||
                 (kind==Parking && o.ground!=ParkingOnly && o.ground!=GardenAndParking)) continue;

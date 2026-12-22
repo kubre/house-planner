@@ -1672,6 +1672,12 @@ double flatArea(const Plan &plan) {
 }
 
 int quickAdd(Plan &plan, int floor, Kind kind, const Point *at) {
+    if (!at && plan.plot.setbackMode==WarnSetbacks) {
+        plan.plot.setbackMode=EnforceSetbacks;
+        int id=quickAdd(plan,floor,kind);
+        plan.plot.setbackMode=WarnSetbacks;
+        if (id) return id;
+    }
     if (!at && kind==Cutout) {
         double w=types[kind].width,h=types[kind].depth;
         for (int i=0;i<4;++i) {
