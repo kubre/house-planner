@@ -1,3 +1,4 @@
+#include "drawing.h"
 #include "fittings.h"
 
 enum Authority {Handbook, LargeCorporation, SmallCorporation, Council, NoRules};
@@ -375,7 +376,8 @@ bool followPlace(Plan &plan) {
         bool follows=fabs(*gaps[side]-requiredSetback(p,side))<epsilon;
         b.plotMinimum=rules.gap[side];
         b.estimatedMinimum=false;
-        *gaps[side]=follows ? requiredSetback(p,side) : fmax(*gaps[side],rules.gap[side]);
+        if (follows) *gaps[side]=requiredSetback(p,side);
+        else if (p.setbackMode!=IgnoreSetbacks) *gaps[side]=fmax(*gaps[side],rules.gap[side]);
     }
     p.coverLimit=rules.cover;
     p.ratioLimit=rules.ratio;
@@ -409,7 +411,8 @@ void choosePlace(Plan &plan,int code) {
 }
 
 void ruleLength(char (&text)[24],double feet,bool metric) {
-    snprintf(text,sizeof(text),metric ? "%.3g m" : "%.3g ft",metric ? feet*metresPerFoot : feet);
+    if (metric) snprintf(text,sizeof(text),"%.3g m",feet*metresPerFoot);
+    else lengthText(text,sizeof(text),feet,false);
 }
 
 static int carSpaces(const Plan &plan) {

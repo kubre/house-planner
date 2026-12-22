@@ -406,7 +406,7 @@ static void plotRefusal(char *text,int size,const Plan &plan,const Plot &plot) {
 }
 
 static void noteMinimum(const Plot &p) {
-    if (!rulebook(p.place)) return;
+    if (p.setbackMode==IgnoreSetbacks || !rulebook(p.place)) return;
     for (int side=0;side<4;++side)
         if (setback(p,side)+epsilon<p.surroundings[side].plotMinimum) {
             char least[24],text[110];
@@ -1073,9 +1073,29 @@ double gapValue(const Plot &p, Field field) {
     return field==Left ? p.left : p.right;
 }
 
+static Side gapSide(Field field) {
+    return field==Front ? FrontSide : field==Back ? BackSide : field==Left ? LeftSide : RightSide;
+}
+
 static void setGap(Plot &p, Field field, double d) {
     if (app.matchGaps && app.menu!=HouseIdeas && !rulebook(p.place)) p.front=p.back=p.left=p.right=d;
-    else setSiteGap(p,field==Front ? FrontSide : field==Back ? BackSide : field==Left ? LeftSide : RightSide,d);
+    else setSiteGap(p,gapSide(field),d);
+}
+
+static double lengthStep() {return app.plan.metric ? .1/metresPerFoot : .5;}
+
+static double snap(double d) {return round(d/lengthStep())*lengthStep();}
+
+static double snapGap(const Plot &p,Field field,double d) {
+    double least=requiredSetback(p,gapSide(field)),stop=snap(d);
+    return fabs(d-least)<=fabs(d-stop) ? least : stop;
+}
+
+static double nextGap(const Plot &p,Field field,bool wider) {
+    double gap=gapValue(p,field),least=requiredSetback(p,gapSide(field)),step=lengthStep();
+    double next=wider ? (floor(gap/step+epsilon)+1)*step : fmax(0,(ceil(gap/step-epsilon)-1)*step);
+    bool passes=wider ? least>gap+epsilon && least<next : least<gap-epsilon && least>next;
+    return passes ? least : next;
 }
 
 static Plot revisedPlot(const Plan &plan, Action action, int value) {
@@ -1094,8 +1114,7 @@ static Plot revisedPlot(const Plan &plan, Action action, int value) {
         setGap(p,app.activeEdge,value*.1/unit(plan));
     } else if (action==NudgeGap) {
         Field side=(Field)abs(value);
-        double d=fmax(0,gapValue(p,side)+(value<0 ? -1 : 1)*(plan.metric ? .1/metresPerFoot : .5));
-        setGap(p,side,d);
+        setGap(p,side,nextGap(p,side,value>0));
     } else if (action==AdjustEdge) {
         if (app.activeEdge==CutWidth) {
             p.cutWidth=limit(p.cutWidth+.05*value,.05,.8);
@@ -3150,13 +3169,14 @@ static void roomAction(Action action,int value) {
             const Choice &choice=configurationChoice((Configuration)value);
             view.expansion=roomExpansion(plan,index,choice.configuration);
             if (view.expansion.w) view.proposal=choice.configuration;
-            char text[154];
+            char text[154],size[64];
             if (view.expansion.w) {
-                snprintf(text,sizeof(text),"Fit %s at %.2f × %.2f %s?",choice.name,
-                         view.expansion.w*unit(plan),view.expansion.h*unit(plan),lengthUnit());
+                sizeText(size,sizeof(size),view.expansion.w,view.expansion.h);
+                snprintf(text,sizeof(text),"Fit %s at %s?",choice.name,size);
             } else {
-                snprintf(text,sizeof(text),"%s needs %.2f × %.2f %s",choice.name,
-                         ceil(choice.width*unit(plan)*100)/100,ceil(choice.depth*unit(plan)*100)/100,lengthUnit());
+                double step=plan.metric ? mm(10) : 1/96.;
+                sizeText(size,sizeof(size),ceil(choice.width/step-epsilon)*step,ceil(choice.depth/step-epsilon)*step);
+                snprintf(text,sizeof(text),"%s needs %s",choice.name,size);
             }
             notify(text,true);
             return;
@@ -4233,11 +4253,6 @@ void execute(Action action, int value) {
     commit(before);
 }
 
-static double snap(double d) {
-    double step = app.plan.metric ? .1/metresPerFoot : .5;
-    return round(d/step)*step;
-}
-
 static void alignEdge(double position, double size, double a, double b, double &nearest) {
     double start = a-position;
     double end = b-position;
@@ -4878,7 +4893,7 @@ void move(Point p) {
             Field field=(Field)app.handle;
             double delta=field==Front ? -dy : field==Back ? dy : field==Left ? dx : -dx;
             if (plot.shape==Taper && (field==Left || field==Right)) delta/=hypot(1,plot.width*plot.cutWidth*.5/depth(plot));
-            setGap(plot,field,fmax(0,snap(gapValue(plot,field)+delta)));
+            setGap(plot,field,snapGap(plot,field,fmax(0,gapValue(plot,field)+delta)));
         }
         if (app.drag==SetGap) {
             bool trial=app.menu==HouseIdeas;

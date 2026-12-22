@@ -420,7 +420,7 @@ Conflict spaceConflict(const Plan &plan,const Space &space) {
 }
 
 static Plot keepMinimum(Plot p) {
-    if (!rulebook(p.place)) return p;
+    if (p.setbackMode==IgnoreSetbacks || !rulebook(p.place)) return p;
     p.back=fmax(p.back,p.surroundings[BackSide].plotMinimum);
     p.right=fmax(p.right,p.surroundings[RightSide].plotMinimum);
     p.front=fmax(p.front,p.surroundings[FrontSide].plotMinimum);

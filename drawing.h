@@ -41,6 +41,7 @@ void card(Rect r, double radius = 10);
 void icon(Icon type, double x, double y, Color c, double size = 18);
 void label(const char *value, double x, double y, double size = 14, Color c = ink, bool bold = false, double align = 0, double maxWidth = 0);
 double textWidth(const char *value, double size, bool bold = false);
+void lengthText(char *text,int size,double feet,bool metric,int decimals=2);
 void shortDistance(char *out,int size,double feet,bool metric);
 void number(char *buffer, int length, double value, int decimals = 2);
 void drawContents(const Plan &plan,const Space &room,Rect r,double scale);

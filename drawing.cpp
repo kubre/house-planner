@@ -324,3 +324,12 @@ void shortDistance(char *out,int size,double feet,bool metric) {
     else if (inches || !ticks) snprintf(out,size,"%d%s″",inches,fraction[ticks%8]);
     else snprintf(out,size,"%s″",fraction[ticks%8]);
 }
+
+void lengthText(char *text,int size,double feet,bool metric,int decimals) {
+    if (metric) {
+        char value[32];
+        number(value,sizeof(value),feet*metresPerFoot,decimals);
+        snprintf(text,size,"%s m",value);
+    } else if (fabs(feet-round(feet))<1/192.) snprintf(text,size,"%.0f ft",round(fabs(feet)));
+    else shortDistance(text,size,feet,false);
+}

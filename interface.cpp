@@ -40,6 +40,12 @@ static void field(Rect r, Field id, const char *title, double value, const char 
     target(r,EditField,id);
 }
 
+static void landField(Rect r,Field id,const char *title,double feet) {
+    char length[36];
+    lengthText(length,sizeof(length),feet,app.plan.metric);
+    field(r,id,title,0,app.field==id ? lengthUnit() : nullptr,length);
+}
+
 void itemLengthField(Rect r,Field id,double value) {
     if (app.field==id) {
         field(r,id,nullptr,0,nullptr);
@@ -110,8 +116,8 @@ static double flatPanel(double x,double y,double w) {
     label("Flat size",x,y+14,18,ink,true);
     units(x+w-101,y+14);
     y+=68;
-    field({x,y,third,42},Width,"Width",p.width*u,lengthUnit());
-    field({x+third+8,y,third,42},Depth,"Depth",depth(p)*u,lengthUnit());
+    landField({x,y,third,42},Width,"Width",p.width);
+    landField({x+third+8,y,third,42},Depth,"Depth",depth(p));
     field({x+2*(third+8),y,third,42},Area,"Area",p.area*u*u,areaUnit());
     y+=50;
     const int feet[]={450,650,900,1200},metres[]={40,60,85,110};
@@ -219,8 +225,8 @@ static double landPanel(double x, double y, double w) {
     if (app.dimensions) {
         double half=(w-12)/2;
         y+=23;
-        field({x,y,half,40},Width,"Width",p.width*u,lengthUnit());
-        field({x+half+12,y,half,40},Depth,"Depth",depth(p)*u,lengthUnit());
+        landField({x,y,half,40},Width,"Width",p.width);
+        landField({x+half+12,y,half,40},Depth,"Depth",depth(p));
         y+=56;
         if (p.shape!=Rectangle) {
             y+=20;
@@ -242,10 +248,15 @@ void setbackModes(Rect r) {
     }
 }
 
-void lengthText(char *text,int size,double feet) {
-    char value[25];
-    number(value,sizeof(value),feet*unit(app.plan));
-    snprintf(text,size,"%s %s",value,lengthUnit());
+void sizeText(char *text,int size,double width,double depth) {
+    if (app.plan.metric) {
+        snprintf(text,size,"%.2f × %.2f m",width*metresPerFoot,depth*metresPerFoot);
+        return;
+    }
+    char across[32],down[32];
+    lengthText(across,sizeof(across),width,false);
+    lengthText(down,sizeof(down),depth,false);
+    snprintf(text,size,"%s × %s",across,down);
 }
 
 double houseForms(double x,double y,double w) {
@@ -331,8 +342,8 @@ static double placeChecks(double x,double y,double w) {
         y+=20;
     }
     over=p.heightLimit>0 && use.height>p.heightLimit+.0001;
-    lengthText(a,sizeof(a),use.height);
-    lengthText(b,sizeof(b),p.heightLimit);
+    lengthText(a,sizeof(a),use.height,app.plan.metric);
+    lengthText(b,sizeof(b),p.heightLimit,app.plan.metric);
     label("Height",x,y+9,14,ink,true);
     if (p.heightLimit) snprintf(text,sizeof(text),"%s of %s",a,b);
     else snprintf(text,sizeof(text),"%s, no limit",a);
@@ -457,17 +468,16 @@ static double marginPanel(double x, double y, double w) {
             char least[32],text[48];
             const Side sides[]={FrontSide,BackSide,LeftSide,RightSide};
             double minimum=requiredSetback(p,sides[i]);
-            lengthText(least,sizeof(least),minimum);
-            snprintf(text,sizeof(text),"%s%s",minimum>epsilon ? "At least " : unknown ? "No rule found" : "No gap needed",minimum>epsilon ? least : "");
+            lengthText(least,sizeof(least),minimum,app.plan.metric);
+            snprintf(text,sizeof(text),"%s%s",minimum>epsilon ? free ? "Rule: " : "At least " : unknown ? "No rule found" : "No gap needed",minimum>epsilon ? least : "");
             label(text,x,y+28,12,muted,false,0,w-170);
         }
         target({x-5,y,w-165,36},SelectEdge,fieldId);
         button({x+w-165,y,36,36},NudgeGap,-(int)fieldId,MinusIcon,nullptr,false,false,true);
         if (app.field==fieldId) field({x+w-124,y,83,36},fieldId,nullptr,gapValue(p,fieldId)*unit(app.plan),nullptr);
         else {
-            char value[30],description[48];
-            number(value,sizeof(value),gapValue(p,fieldId)*unit(app.plan));
-            snprintf(description,sizeof(description),"%s %s",value,lengthUnit());
+            char description[48];
+            lengthText(description,sizeof(description),gapValue(p,fieldId),app.plan.metric);
             label(description,x+w-82.5,y+18,15,pine,true,.5,79);
             target({x+w-124,y,83,36},EditField,fieldId,"Set exact distance");
         }
@@ -549,7 +559,7 @@ static double stairPositions(double x, double y, double w, const Plan &plan, con
     const Plan &shown=sample ? (app.menu==HouseIdeas ? app.before : proposedHome) : plan;
     Rect bounds=shown.spaces[findSpace(shown,stairs.id)].bounds;
     char size[56];
-    snprintf(size,sizeof(size),"%.1f × %.1f %s",bounds.w*unit(plan),bounds.h*unit(plan),lengthUnit());
+    sizeText(size,sizeof(size),bounds.w,bounds.h);
     bool resized=bounds.w!=stairs.bounds.w || bounds.h!=stairs.bounds.h;
     label(size,x+w,y,13,resized ? warning : muted,true,1,w-109);
     y+=17;
@@ -1079,11 +1089,11 @@ void drawPanel(double x, double y, double w, double h) {
 static void gapReadout(const Plan &plan) {
     const char *names[]={"Front","Back","Left","Right"};
     char distance[28],area[36],text[150];
-    number(distance,sizeof(distance),gapValue(plan.plot,(Field)app.handle)*unit(plan));
+    lengthText(distance,sizeof(distance),gapValue(plan.plot,(Field)app.handle),plan.metric);
     number(area,sizeof(area),buildableArea(plan.plot)*squareUnit(plan),1);
-    if (app.blocked) snprintf(text,sizeof(text),"%s %s is the last gap that fits",distance,lengthUnit());
-    else snprintf(text,sizeof(text),"%s   ·   %s %s      /      %s %s for your home",
-                  app.matchGaps && !app.menu ? "All sides" : names[app.handle-Front],distance,lengthUnit(),area,areaUnit());
+    if (app.blocked) snprintf(text,sizeof(text),"%s is the last gap that fits",distance);
+    else snprintf(text,sizeof(text),"%s   ·   %s      /      %s %s for your home",
+                  app.matchGaps && !app.menu ? "All sides" : names[app.handle-Front],distance,area,areaUnit());
     double width=fmin(app.view.canvas.w-30,textWidth(text,15,true)+42);
     Rect bar={midX(app.view.canvas)-width/2,bottom(app.view.canvas)-69,width,45};
     fill(bar,app.blocked ? warning : pine,12);
@@ -1853,8 +1863,7 @@ static void trialLandPanel(Rect r) {
         Rect distance={x+w-127,y,88,32};
         if (app.field==side) field(distance,side,nullptr,0,nullptr);
         else {
-            number(value,sizeof(value),gapValue(plot,side)*unit(proposedHome),3);
-            snprintf(text,sizeof(text),"%s %s",value,lengthUnit());
+            lengthText(text,sizeof(text),gapValue(plot,side),proposedHome.metric,3);
             if (contains(distance,app.mouse)) fill(distance,mint,3);
             label(text,midX(distance),midY(distance),14,pine,true,.5,84);
             target(distance,EditField,side,"Set exact distance");
@@ -2490,8 +2499,8 @@ static void edgeControls() {
         snprintf(title,sizeof(title),"%s",p.shape==Taper ? "Taper" : "Cut corner");
     } else {
         double value=margins ? gapValue(p,side) : width ? p.width : depth(p);
-        number(amount,sizeof(amount),value*unit(app.plan),2);
-        snprintf(title,sizeof(title),"%s  ·  %s %s",margins ? edgeName : width ? "Width" : "Depth",amount,lengthUnit());
+        lengthText(amount,sizeof(amount),value,app.plan.metric);
+        snprintf(title,sizeof(title),"%s  ·  %s",margins ? edgeName : width ? "Width" : "Depth",amount);
     }
     bool small=bar && r.w<615;
     double x=r.x+12,y=r.y+(bar ? 8 : 46);

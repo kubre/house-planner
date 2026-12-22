@@ -12,9 +12,8 @@ static void dimension(double x, double y, double length, bool vertical, double v
         line(a,-6,a,18,c,1);
         line(a-3,3,a+3,-3,c,1.4);
     }
-    char amount[28],text[40];
-    number(amount,sizeof(amount),value*unit(app.plan));
-    snprintf(text,sizeof(text),"%s %s",amount,lengthUnit());
+    char text[40];
+    lengthText(text,sizeof(text),value,app.plan.metric);
     double w=textWidth(text,13,true)+18;
     fill({length/2-w/2,-12,w,24},canvas,6);
     label(text,length/2,0,13,ink,true,.5);
@@ -36,9 +35,8 @@ static void setback(double x, double y, double value, Field field, double scale)
             if (!onPlot(proposedHome.plot,world({x,y},app.view),false)) return;
         }
     }
-    char text[38],amount[26];
-    number(amount,sizeof(amount),value*unit(app.plan));
-    snprintf(text,sizeof(text),"%s %s",amount,lengthUnit());
+    char text[38];
+    lengthText(text,sizeof(text),value,app.plan.metric);
     cairo_save(pen);
     cairo_translate(pen,x,y);
     if (vertical) cairo_rotate(pen,-pi/2);
@@ -287,10 +285,7 @@ static void spaceLabel(const Plan &plan,const Space &s,bool selected=false) {
     else {
         Rect measured=details && app.detailsInside ? clearInside(plan,s) : selected ? roomMeasurement(s) : s.bounds;
         if (app.showSizes && !details) {
-            char w[22],d[22];
-            number(w,sizeof(w),measured.w*unit(app.plan),selected ? 3 : 2);
-            number(d,sizeof(d),measured.h*unit(app.plan),selected ? 3 : 2);
-            snprintf(areaText,sizeof(areaText),"%s × %s %s",w,d,lengthUnit());
+            sizeText(areaText,sizeof(areaText),measured.w,measured.h);
         } else {
             number(value,sizeof(value),area(measured)*squareUnit(app.plan),selected || details ? 2 : 1);
             snprintf(areaText,sizeof(areaText),"%s %s",value,areaUnit());
@@ -676,7 +671,7 @@ void drawFloorContents(const Plan &plan, int level, bool preview, bool pictured)
         if (boundaryConflict(plan,plan.spaces[index]).type) return;
         Rect r=plan.spaces[index].bounds;
         char size[96];
-        snprintf(size,sizeof(size),"%.1f × %.1f %s",r.w*unit(plan),r.h*unit(plan),lengthUnit());
+        sizeText(size,sizeof(size),r.w,r.h);
         double x=limit(app.mouse.x,app.view.canvas.x+74,right(app.view.canvas)-74);
         double y=limit(app.mouse.y+34,app.view.canvas.y+100,bottom(app.view.canvas)-44);
         fill({x-70,y-17,140,34},pine,8);
@@ -694,7 +689,7 @@ void drawFloorContents(const Plan &plan, int level, bool preview, bool pictured)
         fill(g,c,0,.17);border(g,c,2.5);
         if (app.blocked) {drawConflict(plan,app.conflict);return;}
         char value[64];
-        snprintf(value,sizeof(value),"%.2f × %.2f %s",app.ghost.w*unit(plan),app.ghost.h*unit(plan),lengthUnit());
+        sizeText(value,sizeof(value),app.ghost.w,app.ghost.h);
         fill({midX(g)-67,midY(g)-13,134,26},c,5);
         label(value,midX(g),midY(g),12,paper,true,.5,126);
     }

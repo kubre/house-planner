@@ -91,9 +91,10 @@ static Rect strip(Rect b, Side side, double offset, double size) {
 }
 
 void siteLength(char *out,int size,double feet) {
-    double value=feet*unit(app.plan);
+    if (!app.plan.metric) {lengthText(out,size,feet,false);return;}
+    double value=feet*metresPerFoot;
     int decimals=round(value*1000)==10*round(value*100) ? 2 : 3;
-    snprintf(out,size,"%.*f %s",decimals,value,lengthUnit());
+    snprintf(out,size,"%.*f m",decimals,value);
 }
 
 void setbackLabel(char *text,int size,const Plot &plot,int side) {
@@ -498,12 +499,12 @@ void drawSurroundings(Rect bounds, Plot p, bool land) {
         if (kind==Road || kind==Neighbour) {
             const Boundary &b=p.surroundings[side];
             char amount[25];
-            number(amount,sizeof(amount),(kind==Road ? b.roadWidth : b.houseHeight)*unit(app.plan),2);
-            snprintf(dimension,sizeof(dimension),"  ·  %s %s %s",amount,lengthUnit(),kind==Road ? "wide" : "high");
+            lengthText(amount,sizeof(amount),kind==Road ? b.roadWidth : b.houseHeight,app.plan.metric);
+            snprintf(dimension,sizeof(dimension),"  ·  %s %s",amount,kind==Road ? "wide" : "high");
         } else if (marked || side==LeftSide || side==BackSide) {
             char amount[25];
-            number(amount,sizeof(amount),siteEdge(p,side).length*unit(app.plan),2);
-            snprintf(dimension,sizeof(dimension),marked && !layoutBoundary(p,i) ? "   ·   Shared edge %s %s" : "   /   %s %s",amount,lengthUnit());
+            lengthText(amount,sizeof(amount),siteEdge(p,side).length,app.plan.metric);
+            snprintf(dimension,sizeof(dimension),marked && !layoutBoundary(p,i) ? "   ·   Shared edge %s" : "   /   %s",amount);
         }
         const char *name=kind==Road && primary ? "Main road" :
                          kind==Neighbour && neighbourDistance(p,side)<epsilon ? "At plot line" : settings[kind];
@@ -518,10 +519,10 @@ void drawSurroundings(Rect bounds, Plot p, bool land) {
         }
         if (shortfall) {
             char amount[32];
-            number(amount,sizeof(amount),requiredSetback(p,side)*unit(app.plan),3);
+            lengthText(amount,sizeof(amount),requiredSetback(p,side),app.plan.metric,3);
             bool guide=estimatedLimit(p,side);
-            if (width>306) snprintf(content,sizeof(content),"%s   ·   %s   /   %s %s %s",sideNames[i],name,guide ? "Guide ≈" : "Setback min",amount,lengthUnit());
-            else if (width>132) snprintf(content,sizeof(content),"%s   /   %s %s %s",sideNames[i],guide ? "Guide ≈" : "Min",amount,lengthUnit());
+            if (width>306) snprintf(content,sizeof(content),"%s   ·   %s   /   %s %s",sideNames[i],name,guide ? "Guide ≈" : "Setback min",amount);
+            else if (width>132) snprintf(content,sizeof(content),"%s   /   %s %s",sideNames[i],guide ? "Guide ≈" : "Min",amount);
             else snprintf(content,sizeof(content),"Check gap");
         }
         else if (width<135) snprintf(content,sizeof(content),"%s",layoutBoundary(p,i) ? "Boundary" : kind==Road ? "Road" : name);
@@ -571,16 +572,10 @@ static Rect slot(Rect row,int index,int count) {
     return {row.x+index*w,row.y,w-5,row.h};
 }
 
-static void distanceLabel(char *out,int size,double feet) {
-    char amount[32];
-    number(amount,sizeof(amount),feet*unit(walkPlan()),3);
-    snprintf(out,size,"%s %s",amount,lengthUnit());
-}
-
 void setbackReport(char *text,int size,const Plot &p,Side side) {
     char current[28],required[28];
-    distanceLabel(current,sizeof(current),setback(p,side));
-    distanceLabel(required,sizeof(required),requiredSetback(p,side));
+    lengthText(current,sizeof(current),setback(p,side),walkPlan().metric,3);
+    lengthText(required,sizeof(required),requiredSetback(p,side),walkPlan().metric,3);
     snprintf(text,size,estimatedLimit(p,side) ? "Set %s   /   Guide ≈ %s" : "Set %s   /   Need %s",current,required);
 }
 
@@ -623,9 +618,9 @@ static void quantity(Rect row,Field field,double value,const char *title=nullptr
     else if ((field==PlotMinimum && walkPlan().plot.surroundings[app.siteSide].estimatedMinimum) ||
              (field==ApproachWidth && walkPlan().plot.surroundings[app.siteSide].estimatedApproach) ||
              (field==BendOffset && app.drag!=MoveBend && walkPlan().plot.surroundings[app.siteSide].estimatedBend)) {
-        distanceLabel(numberText,sizeof(numberText),value);
+        lengthText(numberText,sizeof(numberText),value,walkPlan().metric,3);
         snprintf(text,sizeof(text),"≈ %s",numberText);
-    } else if (lengthField(field)) distanceLabel(text,sizeof(text),value);
+    } else if (lengthField(field)) lengthText(text,sizeof(text),value,walkPlan().metric,3);
     else if (field==PlotNumber) {
         if (value) snprintf(text,sizeof(text),"%d",(int)value);
         else snprintf(text,sizeof(text),"None");
@@ -866,7 +861,7 @@ static void sizes(Rect area,const Plan &plan,double step) {
         if (count) snprintf(text,sizeof(text),"%d shared %s   ·   No windows",count,count==1 ? "wall" : "walls");
         else if (distance<epsilon) snprintf(text,sizeof(text),"Walls can meet at the plot line.");
         else {
-            distanceLabel(gap,sizeof(gap),distance);
+            lengthText(gap,sizeof(gap),distance,walkPlan().metric,3);
             snprintf(text,sizeof(text),"At least %s between walls",gap);
         }
     } else snprintf(text,sizeof(text),street ? bend && b.estimatedApproach && b.estimatedBend ?
@@ -883,7 +878,7 @@ static void spacingSummary(Rect row,const Plot &p) {
     double gap=setback(p,side);
     bool shortfall=shortSetback(p,side);
     char text[100],value[42];
-    distanceLabel(value,sizeof(value),required);
+    lengthText(value,sizeof(value),required,walkPlan().metric,3);
     bool estimate=estimatedLimit(p,side);
     if (p.setbackMode==IgnoreSetbacks) snprintf(text,sizeof(text),"Setback checks off");
     else if (estimate && !shortfall && app.touch && markedLand(p,side) && p.surroundings[side].plotNumber)
@@ -1084,7 +1079,7 @@ static void spacingDrawing(Rect r,const Plan &plan) {
     if (house) building(end,b.houseHeight,0xd3c8ba,0x988778);
     line(x,r.y+27,x,y+7,pine,1.6);
     char measure[42],text[84];
-    distanceLabel(measure,sizeof(measure),gap+outside);
+    lengthText(measure,sizeof(measure),gap+outside,walkPlan().metric,3);
     snprintf(text,sizeof(text),"%s   ·   %s",house ? "Gap at setback" : street ? "To far road edge" : "To plot line",measure);
     label(text,midX(r),r.y+13,12.5,ink,true,.5,r.w-8);
     if (end-left>3) {

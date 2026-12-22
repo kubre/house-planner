@@ -135,9 +135,8 @@ static void plotPath(Point *points, int count) {
 }
 
 static void measure(Point p, double distance, Field field) {
-    char n[32],text[60];
-    number(n,sizeof(n),distance*unit(app.plan),2);
-    snprintf(text,sizeof(text),"%s %s",n,lengthUnit());
+    char text[60];
+    lengthText(text,sizeof(text),distance,app.plan.metric);
     double width=textWidth(text,13,true)+18;
     p.x=limit(p.x,app.view.canvas.x+width*.5+4,right(app.view.canvas)-width*.5-4);
     Rect r={p.x-width/2,p.y-13,width,26};

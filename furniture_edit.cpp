@@ -28,10 +28,10 @@ void checkClearance() {
 }
 
 static void noSpace(Article item) {
-    char text[132];
-    const Plan &plan=walkPlan();
+    char text[132],size[64];
     const Product &p=product(item);
-    snprintf(text,sizeof(text),"No space for %s  ·  %.2f × %.2f %s",p.name,p.width*unit(plan),p.depth*unit(plan),lengthUnit());
+    sizeText(size,sizeof(size),p.width,p.depth);
+    snprintf(text,sizeof(text),"No space for %s  ·  %s",p.name,size);
     notify(text,true);
 }
 

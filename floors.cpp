@@ -146,7 +146,7 @@ static void roomDirectory(double width,double height) {
         label(spaceName(s),midX(cell),base,14,active || over ? pine : ink,true,.5,cell.w-12);
         if (detail) {
             char size[90];
-            snprintf(size,sizeof(size),"%.2f × %.2f %s",s.bounds.w*unit(plan),s.bounds.h*unit(plan),lengthUnit());
+            sizeText(size,sizeof(size),s.bounds.w,s.bounds.h);
             label(size,midX(cell),base+20,12.6,muted,false,.5,cell.w-12);
         }
     }
@@ -207,7 +207,7 @@ void drawFloorPicker(double width,double height) {
         label(!i ? (detail ? "Ground" : "G") : text,midX(b),midY(b)-(detail ? 10 : 0),
               detail ? 14 : 15,selected ? paper : ink,true,.5,b.w-7);
         if (detail) {
-            if (action==CompareFloor) snprintf(text,sizeof(text),"%.2f %s",i*storeyHeight*unit(plan),lengthUnit());
+            if (action==CompareFloor) lengthText(text,sizeof(text),i*storeyHeight,plan.metric);
             else if (rooms[place]) snprintf(text,sizeof(text),"%d %s",rooms[place],rooms[place]==1 ? "space" : "spaces");
             else snprintf(text,sizeof(text),"Empty");
             label(text,midX(b),midY(b)+11,12,selected ? paper : muted,false,.5,b.w-8);

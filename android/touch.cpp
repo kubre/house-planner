@@ -61,9 +61,7 @@ static void toolName(Rect panel, const char *name, bool back=false) {
 }
 
 static void valueText(char *buffer,size_t capacity,double length) {
-    char value[25];
-    number(value,sizeof(value),length*unit(design()),3);
-    snprintf(buffer,capacity,"%s %s",value,lengthUnit());
+    lengthText(buffer,(int)capacity,length,design().metric,3);
 }
 
 static void shapeChoice(Rect r,int value) {
@@ -237,8 +235,8 @@ static void placeLimits(Rect r) {
         bool over=limit && used>limit+.0001;
         char now[32],most[32],text[72];
         if (i==2) {
-            lengthText(now,sizeof(now),used);
-            lengthText(most,sizeof(most),limit);
+            lengthText(now,sizeof(now),used,app.plan.metric);
+            lengthText(most,sizeof(most),limit,app.plan.metric);
         } else {
             snprintf(now,sizeof(now),i ? "%.2f" : "%.0f%%",used);
             snprintf(most,sizeof(most),i ? "%.4g" : "%g%%",limit);
@@ -307,9 +305,9 @@ static void ideaTools(Rect r) {
         toolName(r,"Try a layout that fits");
         for (int i=0;i<app.alternativeCount;++i) {
             const Plan &p=layouts[i];
-            char text[96];
-            snprintf(text,sizeof(text),"%d beds   /   %d floors   /   %.2f %s wide",p.requirements.bedrooms,p.floors,
-                     p.plot.width*unit(p),lengthUnit());
+            char text[96],across[32];
+            lengthText(across,sizeof(across),p.plot.width,p.metric);
+            snprintf(text,sizeof(text),"%d beds   /   %d floors   /   %s wide",p.requirements.bedrooms,p.floors,across);
             tile({r.x,r.y+38+46*i,r.w,40},ChooseLayout,i,text,false,HomeIcon);
         }
         tile({r.x,bottom(r)-44,r.w,42},Cancel,0,"Return to the plot");

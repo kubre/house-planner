@@ -9,7 +9,7 @@ static const char *conflictName(const Plan &plan,int id,Kind kind) {
 }
 
 static void partLength(char (&text)[24],double feet,bool metric) {
-    if (feet<2) shortDistance(text,sizeof(text),feet,metric);
+    if (metric && feet<2) shortDistance(text,sizeof(text),feet,metric);
     else ruleLength(text,feet,metric);
 }
 

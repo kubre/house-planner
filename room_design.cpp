@@ -302,7 +302,7 @@ static void productPicture(Rect frame,Article article,Palette colour,ItemSize it
 static void productSize(char *text,int length,ItemSize p) {
     const Plan &plan=walkPlan();
     if (plan.metric) snprintf(text,length,"%.0f × %.0f mm",p.width*304.8,p.depth*304.8);
-    else snprintf(text,length,"%.2f × %.2f ft",p.width,p.depth);
+    else sizeText(text,length,p.width,p.depth);
 }
 
 static void cataloguePanel(Rect r,const Space &room,bool compact) {
