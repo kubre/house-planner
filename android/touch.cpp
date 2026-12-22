@@ -578,7 +578,7 @@ static void modelTools(Rect r) {
     double y=r.y;
     if (flat(design().plot)) {
         label("Drag to turn. Pinch to zoom.",r.x,y+15,14,ink,true,0,r.w);
-        label("Hold a wall, then drag to move it.",r.x,y+39,13,muted,false,0,r.w);
+        label("Hold a wall, window or door, then drag.",r.x,y+39,13,muted,false,0,r.w);
         tile(cell({r.x,y+66,r.w,46},0,2),Fit,0,"Reset view",false,FitIcon);
         tile(cell({r.x,y+66,r.w,46},1,2),EnterWalk,0,"Walk",false,EyeIcon,true);
         return;
@@ -593,7 +593,7 @@ static void modelTools(Rect r) {
         return;
     } else {
         label("Drag to turn. Pinch to zoom.",r.x,y+15,14,ink,true,0,r.w);
-        label("Hold a wall, then drag to move it.",r.x,y+39,13,muted,false,0,r.w);
+        label("Hold a wall, window or door, then drag.",r.x,y+39,13,muted,false,0,r.w);
         y+=54;
         tile(cell({r.x,y,r.w,44},0,2),TouchPage,FloorsPage,"Floors",false,FloorIcon);
         tile(cell({r.x,y,r.w,44},1,2),NewFloor,0,"Add floor",false,AddIcon);

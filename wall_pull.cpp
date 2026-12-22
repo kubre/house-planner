@@ -36,6 +36,8 @@ static bool gripAt(Point mouse,WallGrip &grip) {
 bool findGrip(Point mouse,WallGrip &grip) {
     grip={};
     if (!canPull() || !contains(app.view.canvas,mouse) || hit(mouse).action) return false;
+    if (findOpeningGrip(mouse,grip)) return true;
+    grip={};
     double reach=app.touch ? 13 : 4;
     const Point around[]={{0,0},{0,-reach},{0,reach},{-reach,0},{reach,0}};
     for (Point shift:around)
@@ -48,14 +50,17 @@ static double gridStep(const Plan &plan) {return plan.metric ? .1/metresPerFoot 
 bool beginPull(Point mouse) {
     WallGrip grip;
     if (!findGrip(mouse,grip)) return false;
-    bool vertical=grip.side%2;
-    double z=grip.z;
-    Point near=grip.point,far=near,a,b;
-    (vertical ? far.x : far.y)+=1;
-    if (!modelPoint(near,z,a) || !modelPoint(far,z,b)) return false;
-    grip.axis={b.x-a.x,b.y-a.y};
     app.before=walkPlan();
-    grip.origin=grip.position=grip.wanted=wallLine(app.before.spaces[findSpace(app.before,grip.room)].bounds,grip.side);
+    if (grip.opening.room) {
+        if (!beginOpeningPull(grip)) return false;
+    } else {
+        double z=grip.z;
+        Point near=grip.point,far=near,a,b;
+        (grip.side%2 ? far.x : far.y)+=1;
+        if (!modelPoint(near,z,a) || !modelPoint(far,z,b)) return false;
+        grip.axis={b.x-a.x,b.y-a.y};
+        grip.origin=grip.position=grip.wanted=wallLine(app.before.spaces[findSpace(app.before,grip.room)].bounds,grip.side);
+    }
     app.grip=grip;
     app.start=mouse;
     app.moved=app.blocked=false;
@@ -83,6 +88,7 @@ static bool alignWall(double &target,double reach) {
 
 void dragGrip(Point delta) {
     WallGrip &grip=app.grip;
+    if (grip.opening.room) {dragOpening(delta);return;}
     const Plan &before=app.before;
     Plan &plan=pulledPlan();
     Point axis=grip.axis;
@@ -127,6 +133,30 @@ void dragGrip(Point delta) {
     grip.position=reached;
 }
 
+void gripArrows(Point middle,Point direction,Color tint) {
+    double dx=direction.x,dy=direction.y,length=hypot(dx,dy);
+    if (length<1) {dx=0;dy=length=1;}
+    dx/=length;dy/=length;
+    double reach=app.touch ? 25 : 19;
+    for (int sign=-1;sign<=1;sign+=2) {
+        Point tip={middle.x+dx*reach*sign,middle.y+dy*reach*sign};
+        Point wing={tip.x-dx*8*sign,tip.y-dy*8*sign};
+        Point arrow[3]={tip,{wing.x-dy*6,wing.y+dx*6},{wing.x+dy*6,wing.y-dx*6}};
+        line(middle.x,middle.y,wing.x,wing.y,graphite,5,.8);
+        poly(arrow,3,graphite,3.4,.8);
+        line(middle.x,middle.y,wing.x,wing.y,paper,2.6);
+        poly(arrow,3,paper,0);
+    }
+    circle(middle.x,middle.y,5,graphite,.8);
+    circle(middle.x,middle.y,3.6,tint);
+}
+
+void gripLabel(Point at,const char *text,bool limited) {
+    double font=app.touch ? 15 : 14,w=textWidth(text,font,true)+20,h=font+13;
+    fill({at.x-w*.5,at.y-h*.5,w,h},limited ? warning : graphite,h*.5,.94);
+    label(text,at.x,at.y,font,paper,true,.5);
+}
+
 static void gripMeasure(const Plan &plan,const Space &room,int side,Point at,double z,const char *reason) {
     double size=side%2 ? room.bounds.w : room.bounds.h;
     double inward=fmin(size*.5,3.4);
@@ -137,16 +167,14 @@ static void gripMeasure(const Plan &plan,const Space &room,int side,Point at,dou
     char text[80],distance[40];
     shortDistance(distance,sizeof(distance),size,plan.metric);
     snprintf(text,sizeof(text),reason ? "%s  ·  %s" : "%s",distance,reason);
-    double font=app.touch ? 15 : 14,w=textWidth(text,font,true)+20,h=font+13;
-    Rect r={p.x-w*.5,p.y-h*.5,w,h};
-    fill(r,app.grip.limit ? warning : graphite,h*.5,.94);
-    label(text,p.x,p.y,font,paper,true,.5);
+    gripLabel(p,text,app.grip.limit);
 }
 
 void drawGrip() {
     const WallGrip &grip=app.grip;
     bool pulling=app.drag==PullWall;
     if (!grip.room || (!pulling && !canPull()) || (app.drag!=NoDrag && !pulling) || app.exporting) return;
+    if (grip.opening.room) {drawOpeningGrip();return;}
     const Plan &plan=walkPlan();
     int index=findSpace(plan,grip.room);
     if (index<0) return;
@@ -179,23 +207,7 @@ void drawGrip() {
     double z=limit(grip.z,base,top);
     Point next=center;
     (vertical ? next.x : next.y)+=1;
-    if (modelPoint(center,z,middle) && modelPoint(next,z,ahead)) {
-        double dx=ahead.x-middle.x,dy=ahead.y-middle.y,length=hypot(dx,dy);
-        if (length<1) {dx=0;dy=length=1;}
-        dx/=length;dy/=length;
-        double reach=app.touch ? 25 : 19;
-        for (int sign=-1;sign<=1;sign+=2) {
-            Point tip={middle.x+dx*reach*sign,middle.y+dy*reach*sign};
-            Point wing={tip.x-dx*8*sign,tip.y-dy*8*sign};
-            Point arrow[3]={tip,{wing.x-dy*6,wing.y+dx*6},{wing.x+dy*6,wing.y-dx*6}};
-            line(middle.x,middle.y,wing.x,wing.y,graphite,5,.8);
-            poly(arrow,3,graphite,3.4,.8);
-            line(middle.x,middle.y,wing.x,wing.y,paper,2.6);
-            poly(arrow,3,paper,0);
-        }
-        circle(middle.x,middle.y,5,graphite,.8);
-        circle(middle.x,middle.y,3.6,tint);
-    }
+    if (modelPoint(center,z,middle) && modelPoint(next,z,ahead)) gripArrows(middle,{ahead.x-middle.x,ahead.y-middle.y},tint);
     if (pulling) {
         const char *reasons[]={nullptr,"Smallest size",plan.plot.setbackMode==EnforceSetbacks ? "Building line" : "Edge of the land","Next room","Most area allowed","Furniture","Doorway"};
         const char *reason=reasons[grip.limit];

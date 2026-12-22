@@ -136,7 +136,21 @@ struct OpeningShift {
     int edge;
 };
 
+struct OpeningPlane {
+    OpeningPick pick;
+    double coordinate,start,end,bottom,top;
+    bool cut;
+};
+
+enum GripEdge {WholeOpening, LowEnd, HighEnd, SillEdge, HeadEdge};
+enum GripTravel {AnyTravel, AlongWall, UpWall};
+
 struct WallGrip {
+    OpeningPick opening;
+    GripEdge edge;
+    GripTravel travel;
+    Point rise;
+    double sill,head;
     int room;
     Side side;
     Point point;
@@ -426,7 +440,19 @@ int wallSurface(Point mouse,Point &location);
 bool modelPoint(Point at,double z,Point &point);
 double modelScale();
 void wallHeight(const Space &room,int side,double &base,double &top);
+const OpeningPlane *visibleOpening(OpeningPick pick);
+bool openingCorners(const OpeningPlane &plane,double inset,Point (&corners)[4]);
+bool openingShift(const Plan &plan,OpeningPick pick,OpeningShift &slide);
+void stretchOpening(const OpeningShift &slide,int end,double change,double &start,double &travel,double &width);
+void placeOpening(Plan &plan,double start,double travel,double width);
+void slideDoor(double distance);
 bool findGrip(Point mouse,WallGrip &grip);
+bool findOpeningGrip(Point mouse,WallGrip &grip);
+bool beginOpeningPull(WallGrip &grip);
+void dragOpening(Point delta);
+void drawOpeningGrip();
+void gripArrows(Point middle,Point direction,Color tint);
+void gripLabel(Point at,const char *text,bool limited);
 bool beginPull(Point mouse);
 void dragGrip(Point delta);
 void drawGrip();

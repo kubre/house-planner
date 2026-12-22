@@ -31,6 +31,7 @@ PointerShape pointerShape() {
     if (t.action) return LinkPointer;
     if (app.ruler.active) return app.ruler.pan ? MovePointer : CrossPointer;
     if (app.menu==CheckPlan && contains(app.view.canvas,app.mouse) && spaceAt(app.mouse)) return LinkPointer;
+    if (app.model && app.grip.edge) return app.grip.travel==UpWall ? VerticalResize : HorizontalResize;
     if (app.model && app.grip.room) return MovePointer;
     if (app.model && contains(app.view.canvas,app.mouse) && (!app.menu || app.menu==HouseIdeas))
         return modelSpace(app.mouse) || modelOpening(app.mouse).room ? LinkPointer : MovePointer;

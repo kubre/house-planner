@@ -1,6 +1,6 @@
 SOURCES = main.cpp plan.cpp access.cpp arrangement.cpp house_layout.cpp model.cpp interior.cpp exterior.cpp walk.cpp rooms.cpp storage.cpp export.cpp drawing.cpp furniture.cpp controls.cpp floor_plan.cpp land.cpp site.cpp interface.cpp review.cpp
 SOURCES += fittings.cpp room_design.cpp floors.cpp furnishings.cpp catalogue_models.cpp furniture_edit.cpp person.cpp walk_path.cpp stairs.cpp lighting.cpp measure.cpp openings.cpp vehicle.cpp ambient.cpp
-SOURCES += sunlight.cpp plants.cpp plan_details.cpp construction.cpp rules.cpp places.cpp room_use.cpp trace.cpp trace_tree.cpp trace_rays.cpp trace_live.cpp trace_gpu.cpp motion.cpp plan_picture.cpp progress.cpp conflicts.cpp sound.cpp roof.cpp wall_pull.cpp repairs.cpp floor_layouts.cpp drafting.cpp working_drawings.cpp drawing_sheets.cpp
+SOURCES += sunlight.cpp plants.cpp plan_details.cpp construction.cpp rules.cpp places.cpp room_use.cpp trace.cpp trace_tree.cpp trace_rays.cpp trace_live.cpp trace_gpu.cpp motion.cpp plan_picture.cpp progress.cpp conflicts.cpp sound.cpp roof.cpp wall_pull.cpp repairs.cpp floor_layouts.cpp opening_pull.cpp drafting.cpp working_drawings.cpp drawing_sheets.cpp
 DESKTOP = desktop_input.cpp desktop_input.h
 HEADERS = plan.h drawing.h planner.h model.h fittings.h records.h light_types.h surfaces.h shading.h rendering.h trace.h trace_rays.h trace_gpu.h rulebooks.inc build/example_plans.inc
 CXXFLAGS = -std=c++17 -Wall -Wextra -Wpedantic -fno-rtti -fno-exceptions -fno-math-errno -O2

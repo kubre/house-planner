@@ -88,12 +88,6 @@ struct Aperture {
 
 static Records<Aperture,2> apertures;
 
-struct OpeningPlane {
-    OpeningPick pick;
-    double coordinate,start,end,bottom,top;
-    bool cut;
-};
-
 static Records<OpeningPlane> openingPlanesInView;
 
 struct WallTop {
@@ -2035,6 +2029,21 @@ static bool projectOpening(const OpeningPlane &plane,double at,double z,Point &p
     return modelPoint(plane.pick.side%2 ? Point{plane.coordinate,at} : Point{at,plane.coordinate},z,point);
 }
 
+const OpeningPlane *visibleOpening(OpeningPick pick) {
+    for (int i=0;i<openingPlanesInView.count;++i) {
+        const OpeningPick &other=openingPlanesInView[i].pick;
+        if (other.room==pick.room && other.side==pick.side && other.entrance==pick.entrance && other.other==pick.other)
+            return &openingPlanesInView[i];
+    }
+    return nullptr;
+}
+
+bool openingCorners(const OpeningPlane &plane,double inset,Point (&corners)[4]) {
+    for (int i=0;i<4;++i)
+        if (!projectOpening(plane,i%2 ? plane.end-inset : plane.start+inset,i/2 ? plane.bottom+inset : plane.top-inset,corners[i])) return false;
+    return true;
+}
+
 double modelScale() {return scene.perspective ? 12 : scene.scale/scene.ratioX;}
 
 void wallHeight(const Space &room,int side,double &base,double &top) {
@@ -2105,8 +2114,7 @@ void markOpening() {
             if (!visible) continue;
         }
         Point corners[4];
-        for (int j=0;j<4;++j)
-            if (!projectOpening(plane,j%2 ? plane.end : plane.start,j/2 ? plane.bottom : plane.top,corners[j])) return;
+        if (!openingCorners(plane,0,corners)) return;
         double span=plane.end-plane.start;
         Point axis={(corners[1].x-corners[0].x+corners[3].x-corners[2].x)/(2*span),
                     (corners[1].y-corners[0].y+corners[3].y-corners[2].y)/(2*span)};
