@@ -157,6 +157,10 @@ static bool placeColumn(const Plan &plan,const Records<ColumnLimit> &clear,Point
         auto candidates=[&](double *values,int &count,double at,double extent,bool vertical) {
             for (int i=-1;i<=1;++i) values[count++]=at+i*extent*.5;
             for (double step=.5;step<=shift;step+=.5) {values[count++]=at-step;values[count++]=at+step;}
+            for (int i=0;i<layout.columns.count && count<96;++i) {
+                double line=vertical ? midX(layout.columns[i].bounds) : midY(layout.columns[i].bounds);
+                if (fabs(line-at)<=shift) values[count++]=line;
+            }
             for (int i=0;i<plan.spaces.count;++i) {
                 const Space &s=plan.spaces[i];
                 if (s.floor || !enclosed(s)) continue;
@@ -167,15 +171,24 @@ static bool placeColumn(const Plan &plan,const Records<ColumnLimit> &clear,Point
         };
         candidates(xs,columns,node.x,w,true);
         candidates(ys,rows,node.y,h,false);
+        double newLine[2][96];
+        for (int axis=0;axis<2;++axis) for (int i=0;i<(axis ? rows : columns);++i) {
+            double nearest=HUGE_VAL;
+            for (int j=0;j<layout.columns.count;++j) {
+                const Rect &r=layout.columns[j].bounds;
+                nearest=fmin(nearest,fabs((axis ? midY(r)-ys[i] : midX(r)-xs[i])));
+            }
+            newLine[axis][i]=nearest>epsilon && nearest<shift ? .65 : 0;
+        }
         for (int j=0;j<rows;++j) for (int i=0;i<columns;++i) {
             double x=fmax(0,fabs(xs[i]-node.x)-w*.5),y=fmax(0,fabs(ys[j]-node.y)-h*.5);
-            double cost=x+y+fmin(x,y)*3+(fabs(xs[i]-node.x)+fabs(ys[j]-node.y))*.05+turn*.6;
+            double cost=x+y+fmin(x,y)*3+(fabs(xs[i]-node.x)+fabs(ys[j]-node.y))*.05+turn*.6+newLine[0][i]+newLine[1][j];
             if (cost>=lowest) continue;
             Rect post={xs[i]-w*.5,ys[j]-h*.5,w,h};
             if (!underBuilding(plan,post) || !insidePlot(plan.plot,post) || postBlocked(plan,clear,post,size,0)) continue;
             int top=1,above=supportedFloor(plan,{midX(post),midY(post)});
             while (top<above && !postBlocked(plan,clear,post,size,top)) ++top;
-            cost+=(requested-top)*1.5+(besideMovable(clear,post) ? 2.5 : 0);
+            cost+=(requested-top)*2.4+(besideMovable(clear,post) ? 2.5 : 0);
             if (cost>=lowest) continue;
             bool crowded=false;
             for (int n=0;n<layout.columns.count && !crowded;++n)

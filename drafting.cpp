@@ -143,7 +143,7 @@ void outlineAreas(Draft &d,const Records<Rect> &areas,Layer edge,Layer inside) {
 void dimensions(Draft &d,Records<double> points,bool vertical,double at,double from,bool metric) {
     sortPoints(points);
     if (points.count<2) return;
-    double tick=onPaper(d,.9),size=2,space=onPaper(d,.5);
+    double tick=onPaper(d,.9),size=2.4,space=onPaper(d,.5);
     double toward=from>at ? 1 : -1;
     auto place=[&](double along,double across) {return vertical ? Point{across,along} : Point{along,across};};
     stroke(d,place(points[0],at),place(points[points.count-1],at),DimensionLayer);
@@ -158,9 +158,12 @@ void dimensions(Draft &d,Records<double> points,bool vertical,double at,double f
         if (metric) snprintf(text,sizeof(text),"%.0f",length*304.8);
         else shortDistance(text,sizeof(text),length,false);
         double height=onPaper(d,size),lift=-(space+height*.5);
-        if (noteWidth(d,text,size,false)+space*2>length) lift=crowded++%2 ? -(space*2+height*1.6) : space+height*.55;
-        else crowded=0;
-        note(d,place(p+length*.5,at+lift),text,size,.5,false,vertical);
+        double width=noteWidth(d,text,size,false),middle=p+length*.5;
+        if (width+space*2<=length) crowded=0;
+        else if (points.count>2 && !i) middle=p-tick*1.5-width*.5;
+        else if (points.count>2 && i+2==points.count) middle=points[i+1]+tick*1.5+width*.5;
+        else if (crowded++%2==0) lift=space+height*.55;
+        note(d,place(middle,at+lift),text,size,.5,false,vertical);
     }
 }
 

@@ -1,7 +1,7 @@
 #include "fittings.h"
 
 static bool countedArea(const Space &room) {
-    return enclosed(room.kind) && !(room.kind==Custom && room.wallFree);
+    return enclosed(room.kind) && !(room.wallFree && (room.kind==Custom || (room.kind==Passage && !room.floor)));
 }
 
 static int ascending(const void *a,const void *b) {

@@ -709,6 +709,8 @@ inline void wallSections(const RoomWall &wall,double start,double end,Draw draw)
 int sharedWallSide(Rect room,Rect other,Span &span);
 Span removedSpan(const Plan &plan,const Space &room,int side,Span shared,Span span);
 double sharedLength(Rect a,Rect b);
+constexpr double roofGuard=3.3;
+void lowerRoofEdge(const Plan &plan,const Space &room,int side,const RoomWall &wall,Records<Span,3> &edge);
 void roomWalls(const Plan &plan,const Space &room,const Opening *entry,RoomWall *walls,bool insideDoors);
 void roomWindows(const Plan &plan,const Space &room,RoomWall *walls);
 bool adjoiningWall(const Plot &plot,const Space &room,int side);

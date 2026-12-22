@@ -3,13 +3,13 @@
 
 static constexpr Rect sheet={36,36,1428,988};
 static constexpr double titleHeight=76;
-static constexpr int scales[]={20,25,50,75,100,200,250,500,1000,2000};
+static constexpr int scales[]={20,25,50,100,200,250,500,1000,2000};
 static constexpr Color black=0x111111,grey=0x4c5357;
 
 static void sheetFrame(const char *title,int page,double ratio) {
     char number[16],scale[40];
-    snprintf(number,sizeof(number),"A-%02d",page);
-    snprintf(scale,sizeof(scale),ratio ? "%s   1:%.0f" : "%s",number,ratio);
+    snprintf(number,sizeof(number),"%02d",page);
+    snprintf(scale,sizeof(scale),ratio ? "1:%.0f" : "Table",ratio);
     namePage(title,scale);
     fill({0,0,1500,1060},0xffffff);
     border(sheet,black,1.8);
@@ -61,7 +61,10 @@ static void placeDraft(const Draft &d,Rect frame) {
 
 static void northArrow(double x,double y) {
     const SunStudy &sun=app.plan.plot.sun;
-    if (!sun.northSet) return;
+    if (!sun.northSet) {
+        label("North not set",x+34,y,13,grey,false,1);
+        return;
+    }
     double angle=sun.north*pi/180;
     auto at=[&](double u,double v) {return Point{x+u*cos(angle)-v*sin(angle),y+u*sin(angle)+v*cos(angle)};};
     ring(x,y,25,black,1);
@@ -91,6 +94,32 @@ static double tableRow(double x,double y,const double *widths,const char *const 
 static void siteDistance(char *out,int size,double feet) {
     if (app.plan.metric) siteLength(out,size,feet);
     else shortDistance(out,size,feet,false);
+}
+
+static int boundaryWindows(const Plan &plan) {
+    const Plot &p=plan.plot;
+    const double edges[]={0,p.width,depth(p),0};
+    int count=0;
+    for (int i=0;i<plan.spaces.count;++i) {
+        const Space &s=plan.spaces[i];
+        if (!enclosed(s)) continue;
+        RoomWall walls[4];
+        roomWindows(plan,s,walls);
+        for (int side=0;side<4;++side)
+            count+=walls[side].window.width && p.sides[side]!=Road && fabs(wallLine(s.bounds,side)-edges[side])<mm(500);
+    }
+    return count;
+}
+
+static bool openStairWindow(const Plan &plan) {
+    for (int i=0;i<plan.spaces.count;++i) {
+        const Space &s=plan.spaces[i];
+        if (s.kind!=Stairs || !enclosed(s)) continue;
+        RoomWall walls[4];
+        roomWindows(plan,s,walls);
+        for (const RoomWall &wall:walls) if (wall.window.width && wall.window.sill<storeyHeight*.5+mm(900)) return true;
+    }
+    return false;
 }
 
 static void areaTable(double x,double y) {
@@ -134,11 +163,14 @@ static void areaTable(double x,double y) {
     if (p.heightLimit>0) siteDistance(most,sizeof(most),p.heightLimit);
     else snprintf(most,sizeof(most),"No limit set");
     row("Building height",used,most);
+    Rect built=builtExtent(plan);
+    if (!built.w) built={0,0,p.width,depth(p)};
+    const double gaps[]={built.y,p.width-right(built),depth(p)-bottom(built),built.x};
     const Side order[]={FrontSide,BackSide,LeftSide,RightSide};
     for (Side side:order) {
         char name[40];
         snprintf(name,sizeof(name),"%s open space",sideNames[side]);
-        siteDistance(used,sizeof(used),setback(p,side));
+        siteDistance(used,sizeof(used),gaps[side]);
         double least=requiredSetback(p,side);
         if (least>0) {
             char value[24];
@@ -147,10 +179,16 @@ static void areaTable(double x,double y) {
         } else snprintf(most,sizeof(most),"No limit set");
         row(name,used,most);
     }
+    char text[120];
     if (p.place && rulebook(p.place)) {
-        char text[120];
         snprintf(text,sizeof(text),"Rules: %s",rulebookTitle(p));
         label(text,x,y+18,12,grey,false,0,470);
+        y+=22;
+    }
+    if (int count=boundaryWindows(plan)) {
+        snprintf(text,sizeof(text),count==1 ? "1 window stands on a plot line." : "%d windows stand on a plot line.",count);
+        label(text,x,y+20,13,black,true,0,470);
+        label("Most local rules ask for an open gap there. Check before you build.",x,y+38,12,grey,false,0,470);
     }
 }
 
@@ -191,7 +229,9 @@ static int openingSheets(int page,const Records<OpeningType> &types) {
                 y=tableRow(x,y,widths,cells,6,false);
             }
         }
-        label("Widths and heights are structural openings. Heights are measured from the finished floor.",56,928,13,grey);
+        label("Widths and heights are structural openings. Heights are measured from the finished floor.",56,910,13,grey);
+        if (openStairWindow(app.plan)) label(app.plan.metric ? "Windows beside stairs and landings need a fixed guard to 1000 mm above the step or landing." :
+                                            "Windows beside stairs and landings need a fixed guard to 3' 6\" above the step or landing.",56,930,13,black,true);
         finishPage();
     }
     return page;
@@ -217,6 +257,8 @@ static void columnTable(const ColumnLayout &layout,double x,double y) {
         y=tableRow(x,y,widths,cells,4,false);
     }
     label("Dashed boxes are beams. Grey is the floor above.",x,y+20,12,grey,false,0,470);
+    label("Columns stand on the grid lines. A shift is written beside the mark.",x,y+108,12,grey,false,0,470);
+    label("Above the floor named in the table, walls carry the load.",x,y+88,12,black,true,0,470);
     label("These are concept positions. A structural engineer must",x,y+44,12,black,true,0,470);
     label("design the columns, beams, steel and foundations.",x,y+61,12,black,true,0,470);
 }
@@ -274,9 +316,8 @@ static int quantitySheet(int page) {
     return page;
 }
 
-int drawingSheets() {
+int drawingSheets(int page) {
     const Plan &plan=app.plan;
-    int page=0;
     if (!plan.spaces.count) return page;
     constexpr Rect body={sheet.x+18,sheet.y+14,sheet.w-36,sheet.h-titleHeight-28};
     Draft d;
@@ -295,10 +336,7 @@ int drawingSheets() {
         floorTitle(title,sizeof(title),f);
         size_t length=strlen(title);
         snprintf(title+length,sizeof(title)-length," plan");
-        if (!fitDraft(d,body.w,body.h,50,[&](Draft &out) {
-            floorDraft(out,plan,f,types);
-            drawingTitle(out,title);
-        })) continue;
+        if (!fitDraft(d,body.w,body.h,50,[&](Draft &out) {floorDraft(out,plan,f,types);})) continue;
         sheetFrame(title,++page,d.ratio);
         placeDraft(d,body);
         northArrow(right(body)-34,body.y+48);
@@ -307,10 +345,7 @@ int drawingSheets() {
     if (!home) {
         ColumnLayout layout;
         supportColumns(plan,layout);
-        if (layout.columns.count && fitDraft(d,body.w-520,body.h,50,[&](Draft &out) {
-            columnDraft(out,plan,layout);
-            drawingTitle(out,"Column layout");
-        })) {
+        if (layout.columns.count && fitDraft(d,body.w-520,body.h,50,[&](Draft &out) {columnDraft(out,plan,layout);})) {
             sheetFrame("Column layout",++page,d.ratio);
             placeDraft(d,{body.x,body.y,body.w-500,body.h});
             columnTable(layout,right(body)-476,body.y+150);
@@ -326,20 +361,25 @@ int drawingSheets() {
             finishPage();
         }
         const Side order[]={FrontSide,RightSide,BackSide,LeftSide};
-        double width=body.w*.5-12,height=body.h*.5-10;
-        int ratio=50;
-        bool fits=true;
-        for (Side side:order) {
-            fits=fits && fitDraft(d,width,height,ratio,[&](Draft &out) {elevationDraft(out,plan,side);});
-            ratio=(int)d.ratio;
-        }
-        if (fits) {
-            sheetFrame("Elevations",++page,ratio);
+        Draft views[4];
+        for (int ratio:scales) {
+            if (ratio<50) continue;
+            double widths[2]={},heights[2]={};
             for (int i=0;i<4;++i) {
-                fitDraft(d,width,height,ratio,[&](Draft &out) {elevationDraft(out,plan,order[i]);});
-                placeDraft(d,{body.x+i%2*(width+24),body.y+i/2*(height+20),width,height});
+                views[i]={};
+                views[i].ratio=ratio;
+                elevationDraft(views[i],plan,order[i]);
+                Rect r=pageExtent(views[i]);
+                widths[i%2]=fmax(widths[i%2],r.w);
+                heights[i/2]=fmax(heights[i/2],r.h);
             }
+            double spareX=body.w-widths[0]-widths[1],spareY=body.h-heights[0]-heights[1];
+            if (spareX<30 || spareY<24) continue;
+            sheetFrame("Elevations",++page,ratio);
+            for (int i=0;i<4;++i)
+                placeDraft(views[i],{body.x+spareX*(i%2 ? .67 : .33)+i%2*widths[0],body.y+spareY*(i/2 ? .67 : .33)+i/2*heights[0],widths[i%2],heights[i/2]});
             finishPage();
+            break;
         }
     }
     return quantitySheet(openingSheets(page,types));

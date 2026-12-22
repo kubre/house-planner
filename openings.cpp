@@ -279,6 +279,27 @@ void roomWalls(const Plan &plan,const Space &room,const Opening *entry,RoomWall 
     if (room.kind==Bath && insideDoors) placeShower(room,walls,furniture);
 }
 
+void lowerRoofEdge(const Plan &plan,const Space &room,int side,const RoomWall &wall,Records<Span,3> &edge) {
+    edge.count=0;
+    if (!enclosed(room)) return;
+    Rect r=room.bounds;
+    double length=side%2 ? r.h : r.w;
+    Rect strip=turnBounds(r,{0,.02,length,.02},side);
+    if (wall.adjoining) edge.append()={0,length};
+    else edge=wall.exposed;
+    bool below=false;
+    for (int i=0;i<plan.spaces.count;++i) {
+        const Space &other=plan.spaces[i];
+        if (other.floor!=room.floor+1) continue;
+        below=true;
+        Rect b=other.bounds;
+        if (!overlaps(b,strip)) continue;
+        const double starts[]={b.x-r.x,b.y-r.y,right(r)-right(b),bottom(r)-bottom(b)};
+        excludeSpan(edge,starts[side],starts[side]+(side%2 ? b.h : b.w));
+    }
+    if (!below) edge.count=0;
+}
+
 void roomWindows(const Plan &plan,const Space &room,RoomWall *walls) {
     Opening entry={};
     bool front=!room.floor && frontEntry(plan,entry)==room.id;

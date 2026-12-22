@@ -270,6 +270,16 @@ static void outsideEdges(const Plan &plan,const Space &room,Rect limits,double z
             block(0,0,base,length,.31,height,wallColors[plan.appearance.finish]);
             block(0,0,base+height,length,.37,.115,roofColor(plan.appearance));
         }
+        if (room.floor<highest && !open) {
+            Records<Span,3> edge;
+            lowerRoofEdge(plan,room,side,wall,edge);
+            for (int i=0;i<edge.count;++i) {
+                double length=edge[i].end-edge[i].start;
+                if (length<.12) continue;
+                block(edge[i].start,0,10,length,.36,roofGuard-.12,wallColors[plan.appearance.finish]);
+                block(edge[i].start,0,10+roofGuard-.12,length,.42,.12,roofColor(plan.appearance));
+            }
+        }
         for (int i=0;i<wall.exposed.count;++i) {
             Span span=wall.exposed[i];
             outsideWall(room.wallFree ? Terrace : room.kind,span,wall,room.floor==highest && plan.appearance.roof==FlatRoof,

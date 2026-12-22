@@ -37,6 +37,27 @@ static void spreadMarks(const Records<double> &lines,double least,Records<double
     }
 }
 
+static void gridLines(const Records<double> &centers,Records<double> &lines) {
+    Records<double> places=centers;
+    sortPoints(places);
+    auto uses=[&](double place) {
+        int count=0;
+        for (int i=0;i<centers.count;++i) count+=fabs(centers[i]-place)<=mm(12);
+        return count;
+    };
+    for (int i=0;i<places.count;) {
+        double first=places[i],line=first;
+        for (;i<places.count && places[i]-first<mm(230);++i) if (uses(places[i])>uses(line)) line=places[i];
+        lines.append()=line;
+    }
+}
+
+static double gridOffset(const Records<double> &lines,double center) {
+    double offset=center-lines[0];
+    for (int i=1;i<lines.count;++i) if (fabs(center-lines[i])<fabs(offset)) offset=center-lines[i];
+    return fabs(offset)<=mm(12) ? 0 : offset;
+}
+
 void columnDraft(Draft &d,const Plan &plan,const ColumnLayout &layout) {
     Records<Rect> slab,solid;
     for (int i=0;i<plan.spaces.count;++i) {
@@ -45,17 +66,17 @@ void columnDraft(Draft &d,const Plan &plan,const ColumnLayout &layout) {
     }
     outlineAreas(d,slab,HiddenLayer,SiteFill);
     for (int i=0;i<layout.beams.count;++i) box(d,layout.beams[i],HiddenLayer);
-    Records<double> lines[2];
+    Records<double> centers[2],lines[2];
     for (int i=0;i<layout.columns.count;++i) {
         Rect r=layout.columns[i].bounds;
         solid.append()=r;
-        for (int k=0;k<2;++k) lines[k].append()=middle(r,k);
+        for (int k=0;k<2;++k) centers[k].append()=middle(r,k);
     }
     outlineAreas(d,solid,WallLayer,WallFill);
     Rect extent=draftExtent(d);
     double chain=onPaper(d,8),bend=onPaper(d,14),end=onPaper(d,21),radius=onPaper(d,4);
     for (int k=0;k<2;++k) {
-        sortPoints(lines[k]);
+        gridLines(centers[k],lines[k]);
         double edge=k ? extent.x : extent.y,far=k ? right(extent) : bottom(extent);
         auto at=[&](double along,double across) {return k ? Point{across,along} : Point{along,across};};
         dimensions(d,lines[k],k,edge-chain,edge-onPaper(d,1),plan.metric);
@@ -76,6 +97,17 @@ void columnDraft(Draft &d,const Plan &plan,const ColumnLayout &layout) {
         Rect r=layout.columns[i].bounds;
         char text[14];
         snprintf(text,sizeof(text),"C%d",columnType(types,layout.columns[i])+1);
-        note(d,{right(r)+onPaper(d,.8),r.y-onPaper(d,1.4)},text,1.8,0,true,false,true);
+        double x=right(r)+onPaper(d,.8),y=r.y-onPaper(d,1.4);
+        note(d,{x,y},text,2.2,0,true,false,true);
+        for (int k=1;k>=0;--k) {
+            double offset=gridOffset(lines[k],middle(r,k));
+            if (!offset) continue;
+            char length[24],shift[40];
+            if (plan.metric) snprintf(length,sizeof(length),"%.0f",fabs(offset)*304.8);
+            else shortDistance(length,sizeof(length),fabs(offset),false);
+            snprintf(shift,sizeof(shift),"%s %s",length,k ? (offset>0 ? "down" : "up") : offset>0 ? "right" : "left");
+            y-=onPaper(d,2.6);
+            note(d,{x,y},shift,1.9,0,false,false,true);
+        }
     }
 }

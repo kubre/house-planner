@@ -72,7 +72,8 @@ void siteDraft(Draft &d,const Plan &plan);
 void drawingTitle(Draft &d,const char *name);
 void namePage(const char *title,const char *detail);
 void finishPage();
-int drawingSheets();
+Rect builtExtent(const Plan &plan);
+int drawingSheets(int page);
 
 struct PrintState {View view;int level;Step step;FileType exporting;Action menu;};
 PrintState beginPrint(FileType type);

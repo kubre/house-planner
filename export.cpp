@@ -257,8 +257,7 @@ static int drawFloors(bool pdf) {
 
 void printDocument() {
     const PrintState state=beginPrint(Document);
-    int pages=drawFloors(true);
-    schedule(pages+drawingSheets());
+    schedule(drawingSheets(drawFloors(true)));
     endPrint(state);
 }
 

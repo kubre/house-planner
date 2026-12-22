@@ -162,7 +162,19 @@ static bool drawPlot(Rect bounds, const Plan &plan, int level, const Plan *conte
 static bool clearLabel(const Plan &plan,int level,int side,double at,double &offset) {
     const Plot &p=plan.plot;
     double scale=app.view.scale,half=35/scale,middle=setback(p,side)*.5,length=side%2 ? depth(p) : p.width;
+    Span tank={};
+    if (!level && p.surroundings[side].tankPosition) {
+        YardLayout yard;
+        yardLayout(plan,side,yard);
+        if (yard.tank.w) {
+            SiteEdge edge=siteEdge(p,side);
+            Point a=edge.at(yard.tank.x,yard.tank.y),b=edge.at(right(yard.tank),yard.tank.y);
+            tank={side%2 ? fmin(a.y,b.y) : fmin(a.x,b.x),side%2 ? fmax(a.y,b.y) : fmax(a.x,b.x)};
+        }
+    }
     auto taken=[&](double position,double &from,double &to) {
+        from=tank.start;to=tank.end;
+        if (to>from && position+half>from && position-half<to) return true;
         for (int i=0;i<plan.spaces.count;++i) {
             const Space &s=plan.spaces[i];
             if (s.floor!=level) continue;

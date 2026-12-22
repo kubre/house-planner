@@ -46,7 +46,8 @@ static Opening planDoor(const Plan &plan,const Link &link,int level) {
 void openingTypes(const Plan &plan,Records<OpeningType> &types) {
     types.count=0;
     Opening entry={};
-    if (frontEntry(plan,entry)) {
+    int entrance=frontEntry(plan,entry);
+    if (entrance && enclosed(plan.spaces[findSpace(plan,entrance)])) {
         OpeningType front={false,false,true,true,WoodFrame,millimetres(entry.width),millimetres(doorHead),0,0};
         ++types[typeIndex(types,front)].count;
     }
@@ -76,8 +77,8 @@ static void tag(Draft &d,Point at,const Records<OpeningType> &types,const Openin
             t.width!=item.width || t.height!=item.height || t.sill!=item.sill) continue;
         char text[14];
         openingTag(text,types,i);
-        roundMark(d,at,onPaper(d,2.1),DimensionLayer);
-        note(d,at,text,1.7,.5,true);
+        roundMark(d,at,onPaper(d,2.5),DimensionLayer);
+        note(d,at,text,2,.5,true);
         return;
     }
 }
@@ -118,6 +119,14 @@ static void hingedDoor(Draft &d,const Space &room,const Opening &entry,double de
     arc(d,hinge,leaf,shut,DetailLayer);
     stroke(d,at(center-half,0),at(center+half,0),DetailLayer);
     tag(d,at(center,-onPaper(d,3.4)),types,type);
+}
+
+static void entryArrow(Draft &d,const Space &room,const Opening &entry) {
+    double center=localPoint(room.bounds,entry.center,entry.side).x,size=onPaper(d,1.6);
+    auto at=[&](double x,double y) {return placed(room.bounds,center+x,y,entry.side);};
+    stroke(d,at(0,0),at(0,size*3.5),SectionLayer);
+    for (int i=-1;i<=1;i+=2) stroke(d,at(0,size*3.5),at(i*size*.6,size*2.5),SectionLayer);
+    note(d,at(0,size*5),"ENTRY",2,.5,true,false,true);
 }
 
 static void drawDoor(Draft &d,const Plan &plan,const Link &link,const Opening &door,const Records<OpeningType> &types) {
@@ -181,7 +190,7 @@ static void drawStairs(Draft &d,const Plan &plan,const Space &s) {
     roundMark(d,at(firstX,start),onPaper(d,.6),StairLayer);
     double lastY=run.folded || descending ? run.nearY : run.farY,direction=run.folded || descending ? 1 : -1;
     for (int i=-1;i<=1;i+=2) stroke(d,at(lastX,lastY),at(lastX+i*head*.5,lastY-direction*head),StairLayer);
-    note(d,at(firstX,start+(run.folded || !descending ? 1 : -1)*onPaper(d,2.6)),descending ? "DN" : "UP",1.8,.5,true,false,true);
+    note(d,at(firstX,start+(run.folded || !descending ? 1 : -1)*onPaper(d,2.6)),descending ? "DN" : "UP",2.2,.5,true,false,true);
 }
 
 static void drawFixture(Draft &d,const Space &room,const Fitting &piece,Configuration layout) {
@@ -278,7 +287,7 @@ static void roomLabel(Draft &d,const Plan &plan,const Space &s,const Records<Rec
     snprintf(amount,sizeof(amount),"%.2f %s",area(inside)*square,plan.metric ? "m²" : "ft²");
     snprintf(name,sizeof(name),"%s",spaceName(s));
     capitals(name);
-    double nameSize=2.3,textSize=1.8;
+    double nameSize=2.7,textSize=2.2;
     double width=fmax(noteWidth(d,name,nameSize,true),noteWidth(d,size,textSize,false))+onPaper(d,1);
     double room=inside.w-onPaper(d,1);
     if (width>room) {
@@ -387,7 +396,7 @@ void drawingTitle(Draft &d,const char *name) {
     note(d,{x,y},text,3.2,.5,true);
     stroke(d,{x-half,y+onPaper(d,2.6)},{x+half,y+onPaper(d,2.6)},OutlineLayer);
     snprintf(scale,sizeof(scale),"SCALE 1:%.0f",d.ratio);
-    note(d,{x,y+onPaper(d,5)},scale,2,.5);
+    note(d,{x,y+onPaper(d,5)},scale,2.4,.5);
 }
 
 static void levelText(char *text,int size,double height,bool metric) {
@@ -397,7 +406,32 @@ static void levelText(char *text,int size,double height,bool metric) {
     snprintf(text,size,"%s%s",height<-epsilon ? "-" : height>epsilon ? "+" : "±",value);
 }
 
+struct WallMark {int side;double line,along;};
+
+static bool clearBeside(const Plan &plan,const Space &room,int side,double reach) {
+    double length=side%2 ? room.bounds.h : room.bounds.w;
+    Rect strip=turnBounds(room.bounds,{epsilon,-reach,length-2*epsilon,reach-epsilon},side);
+    for (int i=0;i<plan.spaces.count;++i)
+        if (plan.spaces[i].floor==room.floor && enclosed(plan.spaces[i]) && overlaps(plan.spaces[i].bounds,strip)) return false;
+    return true;
+}
+
+static void wallDimensions(Draft &d,const Records<WallMark> &marks,bool metric) {
+    for (int i=0;i<marks.count;++i) {
+        auto same=[&](int j) {return marks[j].side==marks[i].side && fabs(marks[j].line-marks[i].line)<epsilon;};
+        bool done=false;
+        for (int j=0;j<i;++j) done|=same(j);
+        if (done) continue;
+        Records<double> points;
+        for (int j=i;j<marks.count;++j) if (same(j)) points.append()=marks[j].along;
+        int side=marks[i].side;
+        double line=marks[i].line,outward=side==RightSide || side==FrontSide ? 1 : -1;
+        dimensions(d,points,side%2,line+outward*onPaper(d,11),line+outward*onPaper(d,1),metric);
+    }
+}
+
 void floorDraft(Draft &d,const Plan &plan,int level,const Records<OpeningType> &types) {
+    Records<WallMark> inner;
     Records<Rect> solid;
     Records<double> openings[4],rooms[4];
     Rect extent=floorBounds(plan,level),drawn={};
@@ -428,16 +462,22 @@ void floorDraft(Draft &d,const Plan &plan,int level,const Records<OpeningType> &
                 rooms[side].append()=along(0);
                 rooms[side].append()=along(side%2 ? s.bounds.h : s.bounds.w);
                 if (!enclosed(s)) continue;
-                openings[side].append()=along(span.start);
-                openings[side].append()=along(span.end);
+                double line=wallLine(s.bounds,side),inward=fabs(line-wallLine(extent,side));
+                bool own=inward>8 && clearBeside(plan,s,side,onPaper(d,24));
+                auto add=[&](double t) {
+                    if (own) inner.append()={side,line,along(t)};
+                    else openings[side].append()=along(t);
+                };
+                add(span.start);
+                add(span.end);
                 const WindowOpening &w=wall.window;
                 if (w.width && w.start>=span.start && w.start<span.end) {
-                    openings[side].append()=along(w.start);
-                    openings[side].append()=along(w.start+w.width);
+                    add(w.start);
+                    add(w.start+w.width);
                 }
                 for (int k=0;k<wall.doors.count;++k) if (wall.doors[k].start>=span.start-epsilon && wall.doors[k].start<span.end) {
-                    openings[side].append()=along(wall.doors[k].start);
-                    openings[side].append()=along(wall.doors[k].end);
+                    add(wall.doors[k].start);
+                    add(wall.doors[k].end);
                 }
             }
             if (guarded(s)) for (int j=0;j<wall.exposed.count;++j) {
@@ -451,10 +491,10 @@ void floorDraft(Draft &d,const Plan &plan,int level,const Records<OpeningType> &
             wallPieces(solid,s,walls);
             for (int side=0;side<4;++side) if (walls[side].window.width) drawWindow(d,s,walls[side],side,types);
         }
-        if (s.id==entrance) {
+        if (s.id==entrance && enclosed(s)) {
             OpeningType front={false,false,true,true,WoodFrame,millimetres(entry.width),millimetres(doorHead),0,0};
             hingedDoor(d,s,entry,walls[entry.side].depth,types,front);
-        }
+        } else if (s.id==entrance) entryArrow(d,s,entry);
         Fittings set=roomFittings(plan,s);
         if (s.kind==Stairs) drawStairs(d,plan,s);
         else for (int j=0;j<set.count;++j) drawFixture(d,s,set.pieces[j],set.layout);
@@ -470,6 +510,7 @@ void floorDraft(Draft &d,const Plan &plan,int level,const Records<OpeningType> &
             if (level<columns.columns[i].top) solid.append()=columns.columns[i].bounds;
     }
     outlineAreas(d,solid,WallLayer,WallFill);
+    wallDimensions(d,inner,plan.metric);
     Records<Rect> taken=solid;
     for (int i=0;i<d.notes.count;++i) taken.append()=noteBounds(d,d.notes[i]);
     for (int i=0;i<plan.spaces.count;++i) {
@@ -478,13 +519,13 @@ void floorDraft(Draft &d,const Plan &plan,int level,const Records<OpeningType> &
         include(drawn,s.bounds);
         box(d,s.bounds,HiddenLayer);
         const char *text="BALCONY ABOVE";
-        double away=onPaper(d,1.8),wide=noteWidth(d,text,1.6,false),lowest=1e9,at=0;
+        double away=onPaper(d,1.8),wide=noteWidth(d,text,1.9,false),lowest=1e9,at=0;
         const double heights[]={bottom(s.bounds)+away,bottom(s.bounds)-away,s.bounds.y+away,s.bounds.y-away};
         for (double y:heights) {
             double cost=covered(taken,{midX(s.bounds)-wide*.5,y-away*.5,wide,away});
             if (cost<lowest-epsilon) {lowest=cost;at=y;}
         }
-        note(d,{midX(s.bounds),at},text,1.6,.5,false,false,true);
+        note(d,{midX(s.bounds),at},text,1.9,.5,false,false,true);
         taken.append()=noteBounds(d,d.notes[d.notes.count-1]);
     }
     for (int i=0;i<plan.spaces.count;++i) {
@@ -498,7 +539,7 @@ void floorDraft(Draft &d,const Plan &plan,int level,const Records<OpeningType> &
         include(drawn,{0,0,plan.plot.width,depth(plan.plot)});
     }
     if (!extent.w) return;
-    double first=onPaper(d,9),step=onPaper(d,6.5);
+    double first=onPaper(d,10.5),step=onPaper(d,6.5);
     for (int side=0;side<4;++side) {
         bool vertical=side%2;
         double edge=wallLine(drawn,side),direction=side==RightSide || side==FrontSide ? 1 : -1,at=edge+direction*first;
@@ -616,26 +657,31 @@ static void roofLine(Draft &d,double start,double end,double base,Rise rise,Laye
 static void levelMarks(Draft &d,const Plan &plan,double left,double last,const RoofShape &roof,double ridge) {
     Records<double> heights,whole;
     heights.append()=0;
-    double at=last+onPaper(d,7),size=onPaper(d,1.6);
+    double at=last+onPaper(d,7),size=onPaper(d,1.6),above=onPaper(d,9);
     auto mark=[&](double height,const char *name) {
         char value[32],text[72];
-        levelText(value,sizeof(value),height,plan.metric);
+        levelText(value,sizeof(value),height-floorHeight(0),plan.metric);
         snprintf(text,sizeof(text),"%s  %s",value,name);
         Point p={at,-height};
-        stroke(d,{last+onPaper(d,2),p.y},{at+onPaper(d,26),p.y},DimensionLayer);
+        double level=fmin(p.y,above-onPaper(d,3.4)),bend=at+onPaper(d,2);
+        above=level;
+        stroke(d,{last+onPaper(d,2),p.y},{bend,p.y},DimensionLayer);
+        stroke(d,{bend,p.y},{bend+p.y-level,level},DimensionLayer);
+        stroke(d,{bend+p.y-level,level},{at+onPaper(d,34),level},DimensionLayer);
         stroke(d,p,{p.x-size*.6,p.y-size},DimensionLayer);
         stroke(d,p,{p.x+size*.6,p.y-size},DimensionLayer);
         stroke(d,{p.x-size*.6,p.y-size},{p.x+size*.6,p.y-size},DimensionLayer);
-        note(d,{p.x+onPaper(d,2),p.y-onPaper(d,1.5)},text,1.8,0);
+        note(d,{bend+p.y-level+onPaper(d,.4),level-onPaper(d,1.6)},text,2.2,0);
     };
-    mark(0,"GROUND");
+    mark(0,"GROUND LINE");
     for (int f=0;f<=roof.top;++f) {
         char name[48];
         if (f==0) snprintf(name,sizeof(name),"GROUND FLOOR");
         else floorTitle(name,sizeof(name),f,plan);
         capitals(name);
-        double z=f ? floorHeight(f) : .2;
-        if (f) {mark(z,name);heights.append()=z;}
+        double z=floorHeight(f);
+        mark(z,name);
+        if (f) heights.append()=z;
     }
     double top=floorHeight(roof.top+1);
     bool covered=false;
@@ -692,6 +738,8 @@ static Span facade(Draft &d,const Plan &plan,int side,double from,Records<Face> 
         RoomWall walls[4];
         roomWalls(plan,s,s.id==entrance ? &entry : nullptr,walls,false);
         const RoomWall &wall=walls[side];
+        Records<Span,3> edge;
+        if (s.floor<roof.top) lowerRoofEdge(plan,s,side,wall,edge);
         double z=floorHeight(s.floor),whole=side%2 ? s.bounds.h : s.bounds.w,distance=away(placed(s.bounds,0,0,side));
         if (distance<from) continue;
         auto span=[&](double a,double b,double low,double high) {
@@ -699,6 +747,7 @@ static Span facade(Draft &d,const Plan &plan,int side,double from,Records<Face> 
             left=fmin(left,fmin(u,v));last=fmax(last,fmax(u,v));
             return Rect{fmin(u,v),-high,fabs(v-u),high-low};
         };
+        for (int j=0;j<edge.count;++j) faces.append()={span(edge[j].start,edge[j].end,z+storeyHeight,z+storeyHeight+roofGuard),distance};
         Records<Span,3> parts=wall.exposed;
         if (wall.adjoining) parts.append()={0,whole};
         for (int j=0;j<parts.count;++j) {
@@ -890,8 +939,8 @@ void sectionDraft(Draft &d,const Plan &plan,int index) {
                     box(d,{x+.1,-z-railHeight,.16,railHeight-.58},DetailLayer);
                 }
             }
-            if (plan.floors>1 && !s.floor) note(d,{(a+b)*.5,-4.5},name,2,.5,false,false,true);
-            else if (s.floor) note(d,{(a+b)*.5,-z-1.9},name,1.8,.5,false,false,true);
+            if (plan.floors>1 && !s.floor) note(d,{(a+b)*.5,-4.5},name,2.4,.5,false,false,true);
+            else if (s.floor) note(d,{(a+b)*.5,-z-1.9},name,2.2,.5,false,false,true);
             continue;
         }
         if (!above) solid.append()={a,-(z+storeyHeight),b-a,slabDepth};
@@ -920,6 +969,10 @@ void sectionDraft(Draft &d,const Plan &plan,int index) {
             for (int j=0;j<wall.exposed.count;++j) exposed|=position>wall.exposed[j].start && position<wall.exposed[j].end;
             if (roof.form==FlatRoof && s.floor==roof.top && (exposed || wall.adjoining))
                 solid.append()={e ? b-.36 : a,-(z+storeyHeight+parapet),.36,parapet};
+            Records<Span,3> edge;
+            if (s.floor<roof.top) lowerRoofEdge(plan,s,side,wall,edge);
+            for (int j=0;j<edge.count;++j) if (position>edge[j].start && position<edge[j].end)
+                solid.append()={e ? b-.36 : a,-(z+storeyHeight+roofGuard),.36,roofGuard};
         }
         int behind=(cut.seen+2)%4;
         const RoomWall &wall=walls[behind];
@@ -933,7 +986,7 @@ void sectionDraft(Draft &d,const Plan &plan,int index) {
             double x=along(wall.doors[j].start),end=along(wall.doors[j].end);
             box(d,{fmin(x,end),-(z+doorHead),fabs(end-x),doorHead},DetailLayer);
         }
-        if (s.kind!=Stairs) note(d,{(a+b)*.5,-(z+storeyHeight-1.6)},name,2,.5,false,false,true);
+        if (s.kind!=Stairs) note(d,{(a+b)*.5,-(z+storeyHeight-1.6)},name,2.4,.5,false,false,true);
     }
     if (last<left) return;
     outlineAreas(d,solid,WallLayer,WallFill);
@@ -963,7 +1016,7 @@ void sectionDraft(Draft &d,const Plan &plan,int index) {
     for (int i=0;i<2;++i) {
         double x=i ? end : 0;
         stroke(d,{x,onPaper(d,3)},{x,-6},SetbackLayer);
-        note(d,{x+(i ? 1 : -1)*onPaper(d,1.8),-3},"PLOT LINE",1.6,.5,false,true);
+        note(d,{x+(i ? 1 : -1)*onPaper(d,1.8),-3},"PLOT LINE",1.9,.5,false,true);
     }
     Records<double> gaps;
     gaps.append()=0;gaps.append()=left;gaps.append()=last;gaps.append()=end;
@@ -987,6 +1040,16 @@ void elevationDraft(Draft &d,const Plan &plan,int side) {
     drawingTitle(d,title);
 }
 
+static bool onSite(const Space &s) {
+    return s.kind!=Garden && s.kind!=Balcony && s.kind!=Cutout && (enclosed(s) || s.floor);
+}
+
+Rect builtExtent(const Plan &plan) {
+    Rect all={};
+    for (int i=0;i<plan.spaces.count;++i) if (onSite(plan.spaces[i])) include(all,plan.spaces[i].bounds);
+    return all;
+}
+
 void siteDraft(Draft &d,const Plan &plan) {
     const Plot &p=plan.plot;
     Point points[6];
@@ -997,16 +1060,14 @@ void siteDraft(Draft &d,const Plan &plan) {
         for (int i=0;i<count;++i) stroke(d,points[i],points[(i+1)%count],SetbackLayer);
     }
     Records<Rect> building;
-    Rect extent={};
+    Rect extent=builtExtent(plan);
     for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
         if (s.kind==Balcony && s.floor) {
             box(d,s.bounds,HiddenLayer);
-            note(d,{midX(s.bounds),midY(s.bounds)},"BALCONY",1.6,.5,false,false,true);
+            note(d,{midX(s.bounds),midY(s.bounds)},"BALCONY",1.9,.5,false,false,true);
         }
-        if (s.kind==Garden || s.kind==Balcony || s.kind==Cutout || (!enclosed(s) && !s.floor)) continue;
-        building.append()=s.bounds;
-        include(extent,s.bounds);
+        if (onSite(s)) building.append()=s.bounds;
     }
     outlineAreas(d,building,WallLayer,SiteFill);
     double w=p.width,h=depth(p);
@@ -1050,14 +1111,14 @@ void siteDraft(Draft &d,const Plan &plan) {
             stroke(d,at(-onPaper(d,6),depth+onPaper(d,1)),at(length+onPaper(d,6),depth+onPaper(d,1)),DetailLayer);
             stroke(d,at(-onPaper(d,6),depth*.5+onPaper(d,1)),at(length*.5-onPaper(d,26),depth*.5+onPaper(d,1)),HiddenLayer);
             stroke(d,at(length*.5+onPaper(d,26),depth*.5+onPaper(d,1)),at(length+onPaper(d,6),depth*.5+onPaper(d,1)),HiddenLayer);
-            note(d,at(length*.5,depth*.5+onPaper(d,1)),text,2.4,.5,true,side%2);
+            note(d,at(length*.5,depth*.5+onPaper(d,1)),text,2.8,.5,true,side%2);
             reach=depth+onPaper(d,8);
         } else {
             const Boundary &b=p.surroundings[side];
-            const char *kind=p.sides[side]==Neighbour ? "NEIGHBOURING HOUSE" : p.sides[side]==Trees ? "TREES" : layoutBoundary(p,side) ? "LAYOUT BOUNDARY" : "OPEN LAND";
+            const char *kind=p.sides[side]==Neighbour ? "NEIGHBOURING HOUSE" : p.sides[side]==Trees ? "TREES" : layoutBoundary(p,side) ? "LAYOUT BOUNDARY" : "ADJOINING LAND";
             if (b.plotNumber) snprintf(text,sizeof(text),"PLOT %d",b.plotNumber);
             else snprintf(text,sizeof(text),"%s",kind);
-            note(d,at(length*.5,onPaper(d,3)),text,2,.5,false,side%2);
+            note(d,at(length*.5,onPaper(d,3)),text,2.4,.5,false,side%2);
         }
         if (side!=BackSide && side!=LeftSide) continue;
         Records<double> whole;
