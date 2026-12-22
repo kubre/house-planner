@@ -3757,7 +3757,8 @@ void execute(Action action, int value) {
         return;
     }
     if (app.model) {
-        if (action==ChooseFinish || action==ChooseRoof || action==ChooseCladding || action==ChooseRoofCover) {
+        if (action==ExteriorColours) {app.exteriorColours=!app.exteriorColours;return;}
+        if (action==ChooseFinish || action==ChooseRoof || action==ChooseCladding || action==ChooseRoofCover || action==ChooseExterior) {
             Plan &shown=app.menu==HouseIdeas ? proposedHome : plan;
             Appearance next=shown.appearance;
             if (value<0) return;
@@ -3765,6 +3766,10 @@ void execute(Action action, int value) {
             if (action==ChooseFinish && value<finishCount) next.finish=(Finish)value;
             if (action==ChooseCladding && value<claddingCount) next.cladding=(Cladding)value;
             if (action==ChooseRoofCover && value<roofCoverCount) next.cover=(RoofCover)value;
+            if (action==ChooseExterior && value<exteriorStyleCount) {
+                const ExteriorStyle &style=exteriorStyles[value];
+                next.finish=style.finish;next.roof=style.roof;next.cladding=style.cladding;next.cover=style.cover;
+            }
             if (next==shown.appearance) return;
             if (app.menu==HouseIdeas) {
                 remember(drafts,shown);

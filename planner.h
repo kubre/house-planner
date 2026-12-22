@@ -44,7 +44,7 @@ enum Action {
     BrowsePlaces, PlacePage, SelectPlace, ChooseHouseForm, ShareSide,
     BlankFlat, FlatEntrance, FlatWall,
     PlaceRoofItem, TurnRoofItem, CopyRoofItem, RemoveRoofItem, ResizeRoofItem, CoverStairs,
-    ViewDrawings, ShowSheet
+    ViewDrawings, ShowSheet, ChooseExterior, ExteriorColours
 };
 
 enum Step { Land, Rooms, Margins };
@@ -227,6 +227,7 @@ struct Editor {
     bool hand, grid, furniture, model, sharedWalls, below, matchGaps, showSizes;
     bool floorActions, roomActions, northOpen;
     int balconyRoom, balconySide, balconyDepth;
+    bool exteriorColours;
     BalconyPlacement balconyPreview;
     Point northCenter;
     double northAngle;
@@ -354,6 +355,7 @@ const Plan &movingPlan(const Plan &plan,int level,bool preview);
 bool roomsMoving();
 bool tracing();
 bool floorPictureFading();
+bool exteriorPicturesWaiting();
 bool floorPictureWaiting();
 void retireTrace();
 extern void (*exportProgress)(double);
@@ -378,6 +380,11 @@ void doorControls(Rect panel,const Plan &plan,const Space &a,const Space &b,int 
 void drawRoomEditor(double width,double height);
 void prepareStylePictures(const Plan &plan,const Space &room);
 void drawStylePicture(Rect r,int index);
+constexpr int exteriorStyleCount=6;
+struct ExteriorStyle {const char *name;Finish finish;RoofForm roof;Cladding cladding;RoofCover cover;};
+extern const ExteriorStyle exteriorStyles[exteriorStyleCount];
+void drawExteriorPicture(Rect r,int index);
+void exteriorStyleTiles(Rect panel,int columns,Appearance style);
 void measureAction(Action action);
 void pressMeasure(Point p,int button);
 void moveMeasure(Point p);

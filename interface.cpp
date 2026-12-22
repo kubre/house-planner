@@ -1431,7 +1431,29 @@ static void materialButtons(Rect row,Appearance style,bool roof) {
     }
 }
 
+void exteriorStyleTiles(Rect panel,int columns,Appearance style) {
+    int rows=exteriorStyleCount/columns;
+    double w=(panel.w+6)/columns,h=(panel.h+6)/rows;
+    for (int i=0;i<exteriorStyleCount;++i) {
+        const ExteriorStyle &choice=exteriorStyles[i];
+        Rect r={panel.x+i%columns*w,panel.y+i/columns*h,w-6,h-6};
+        bool active=style.finish==choice.finish && style.roof==choice.roof && style.cladding==choice.cladding && style.cover==choice.cover;
+        fill(r,active ? mint : contains(r,app.mouse) ? 0xf1f6f7 : paper,4);
+        drawExteriorPicture({r.x+4,r.y+4,r.w-8,r.h-24},i);
+        label(choice.name,midX(r),bottom(r)-10,12,active ? pine : ink,true,.5,r.w-6);
+        border(inset(r,.5),active ? pine : edge,active ? 1.8 : 1,4);
+        target(r,ChooseExterior,i);
+    }
+}
+
 void exteriorChoices(Rect panel,Appearance style) {
+    Rect change={panel.x,bottom(panel)-38,panel.w,38};
+    button(change,ExteriorColours,0,NoIcon,app.exteriorColours ? "Styles" : "Colours and roof",false,false,true);
+    panel.h-=44;
+    if (!app.exteriorColours) {
+        exteriorStyleTiles(panel,3,style);
+        return;
+    }
     double step=panel.h/4;
     double x=panel.x,y=panel.y,w=panel.w;
     finishSwatches({x,y,w,step},style,false);
@@ -1544,7 +1566,7 @@ static void modelPanel(double width, double height, double panel, double left) {
         first=(int)limit(app.level-visible/2,0,floors-visible);
         last=first+visible;
     }
-    double step=fmin(91,(bottom(r)-142-y)/(last-first));
+    double step=fmin(exteriorView(app.modelView) ? 52 : 91,(bottom(r)-142-y)/(last-first));
     for (int i=first;i<last;++i) {
         Rect tile={x,y,w,step-fmin(10,step*.12)};
         bool selected=app.modelView==FloorCutaway && app.level==i;
@@ -1589,8 +1611,11 @@ static void modelPanel(double width, double height, double panel, double left) {
     }
     if (y+100<bottom(r)-135 && !exteriorView(app.modelView))
         button({x,y+46,w,39},BrowsePlans,1,FileIcon,"Example houses",false,false,true);
-    if (exteriorView(app.modelView))
+    if (exteriorView(app.modelView)) {
+        double space=bottom(r)-130-y;
+        if (app.plan.spaces.count && space>=150) exteriorStyleTiles({x,y+6,w,fmin(space-6,300)},space>=240 ? 2 : 3,app.plan.appearance);
         label("Exterior concept · Heights are estimates",x,bottom(r)-111,13,muted,true,0,w);
+    }
     else checkbox(x,bottom(r)-111,w,app.furniture,"Show furniture",ToggleFurniture);
     line(x,bottom(r)-84,x+w,bottom(r)-84,edge);
     button({x,bottom(r)-66,w,46},ShowPlan,0,PlotIcon,"Back to floor plan",false,true);
