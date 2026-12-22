@@ -486,6 +486,7 @@ void drawFloorContents(const Plan &plan, int level, bool preview, bool pictured)
             fill(stone,0xf3eee1,1);
         }
     }
+    if (level==0 && !pictured) drawTanks(plan);
     if (!preview && !app.exporting && app.below && level>0) {
         for (int i=0;i<plan.spaces.count;++i) {
             const Space &s=plan.spaces[i];

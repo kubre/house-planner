@@ -530,6 +530,7 @@ struct YardLayout {
 
 void yardLayout(const Plan &plan,int side,YardLayout &yard);
 void drawYard(const Plan &plan,int level);
+void drawTanks(const Plan &plan);
 struct RoadApproach {
     int side=-1;
     double width=0, length=0, transition=0, offset=0;

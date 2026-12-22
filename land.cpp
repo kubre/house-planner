@@ -255,6 +255,7 @@ void drawLand(Rect bounds) {
         }
     }
     drawYard(app.plan,0);
+    drawTanks(app.plan);
     drawSurroundings(bounds,plot,true);
     if (app.sitePanel) return;
     int hot=landHandle(app.mouse);

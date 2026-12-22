@@ -1235,6 +1235,22 @@ void drawSitePanel(Rect panel,const Plan &plan) {
     siteViews({x,last+4,w,38});
 }
 
+void drawTanks(const Plan &plan) {
+    for (int side=0;side<4;++side) {
+        if (!plan.plot.surroundings[side].tankPosition) continue;
+        YardLayout yard;
+        yardLayout(plan,side,yard);
+        if (!yard.tank.w) continue;
+        SiteEdge edge=siteEdge(plan.plot,side);
+        const Rect r=yard.tank;
+        Point corners[]={screen(edge.at(r.x,r.y)),screen(edge.at(right(r),r.y)),screen(edge.at(right(r),bottom(r))),screen(edge.at(r.x,bottom(r)))};
+        poly(corners,4,0xd6edf1);
+        dash(4,3);poly(corners,4,0x35718a,1.4);dash();
+        Point c=screen(edge.at(midX(r),midY(r)));
+        label("TANK",c.x,c.y,11,0x22596c,true,.5,app.view.scale*r.h-2);
+    }
+}
+
 void drawYard(const Plan &plan,int level) {
     for (int side=0;side<4;++side) {
         const Boundary &b=plan.plot.surroundings[side];
@@ -1264,12 +1280,6 @@ void drawYard(const Plan &plan,int level) {
                         line(a.x,a.y,z.x,z.y,0xbabcb8,.8);
                     }
                 }
-            }
-            if (yard.tank.w) {
-                mark(yard.tank,0xd6edf1);
-                dash(4,3);mark(yard.tank,0x35718a,1.4);dash();
-                Point c=point(midX(yard.tank),midY(yard.tank));
-                label("TANK",c.x,c.y,11,0x22596c,true,.5,app.view.scale*yard.tank.h-2);
             }
             for (int i=0;i<yard.walls.count;++i) mark(yard.walls[i],0x374a4c);
             if (b.fence==EntryGate) for (int i=0;i<yard.gates.count;++i) {
