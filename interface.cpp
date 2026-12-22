@@ -647,6 +647,33 @@ static double roomStyles(double x,double y,double w,const Space &room) {
     return y+49;
 }
 
+int fittingFloorIdeas(int *ideas) {
+    const int order[]={2,7,4,3,5,6,1,8,0};
+    int count=0;
+    for (int idea:order) if (floorPreview(idea).floors) ideas[count++]=idea;
+    return count;
+}
+
+void floorIdeaTile(Rect tile,int idea) {
+    bool over=contains(tile,app.mouse);
+    fill(tile,over ? mint : paper,5);
+    miniature(floorPreview(idea),{tile.x+4,tile.y+4,tile.w-8,tile.h-28},app.level,true);
+    border(tile,over ? pine : edge,over ? 1.8 : 1.2,5);
+    label(floorIdeas[idea].name,midX(tile),bottom(tile)-12,tile.w<100 ? 11 : 12.5,over ? pine : ink,true,.5,tile.w-6);
+    target(tile,FurnishFloor,idea);
+}
+
+static double floorIdeaTiles(double x,double y,double w) {
+    int ideas[floorIdeaCount],shown=fittingFloorIdeas(ideas);
+    double width=(w-8)/2;
+    for (int i=0;i<shown;++i) floorIdeaTile({x+i%2*(width+8),y+i/2*104.,width,98},ideas[i]);
+    if (!shown) {
+        label("Nothing fits around these stairs.",x,y+12,13,muted,false,0,w);
+        return y+34;
+    }
+    return y+(shown+1)/2*104.+6;
+}
+
 static double spacePanel(double x, double y, double w) {
     int index=findSpace(app.plan,app.selected);
     double half=(w-12)/2;
@@ -777,7 +804,19 @@ static double spacePanel(double x, double y, double w) {
             button({x,y,w,36},AddStairs,0,StairIcon,"Connect floors",true,false,true);
             y+=43;
         }
-        double stride=limit((app.view.canvas.h-214)/5,66,89);
+        bool furnished=false;
+        for (int i=0;i<app.plan.spaces.count;++i)
+            if (app.plan.spaces[i].floor==app.level && app.plan.spaces[i].kind!=Stairs) furnished=true;
+        if (adding && furnished) {
+            button({x,y,w,36},FloorActions,0,PlotIcon,"Ready-made floors",false,false,true);
+            y+=46;
+        } else if (adding) {
+            label("Ready-made floors",x,y+7,13,muted,true);
+            y=floorIdeaTiles(x,y+22,w);
+            label("Or one space at a time",x,y+7,13,muted,true);
+            y+=22;
+        }
+        double stride=limit((app.view.canvas.h-260)/5,66,89);
         const Kind order[]={Hall,Kitchen,Bedroom,Dining,Bath,Stairs,Parking,Garden,Balcony,Office,Gym,Terrace,Utility,Passage,Custom};
         double col=w/3;
         for (int i=0;i<kindCount;++i) {
@@ -813,6 +852,8 @@ static double spacePanel(double x, double y, double w) {
         occupied+=areaInsideSetbacks(app.plan.plot,s);
         if (s.kind!=Stairs) furnished=true;
     }
+    label(furnished ? "Replace this floor" : "Ready-made floors",x,y+7,13,muted,true);
+    y=floorIdeaTiles(x,y+22,w);
     if (furnished) {
         line(x,y,x+w,y,edge);
         y+=15;
@@ -828,16 +869,10 @@ static double spacePanel(double x, double y, double w) {
         y+=45;
     }
     char value[60];
-    snprintf(value,sizeof(value),"%.1f %s",fmax(0,placementArea(app.plan.plot)-occupied)*squareUnit(app.plan),areaUnit());
+    snprintf(value,sizeof(value),"%.1f %s",fmax(0,availableArea(app.plan.plot)-occupied)*squareUnit(app.plan),areaUnit());
     label("Free on this floor",x,y+10,13,muted,true);
     label(value,x+w,y+10,14,pine,true,1);
     y+=38;
-    label(furnished ? "Replace this floor" : "Quick layouts",x,y+8,14,ink,true);
-    y+=26;
-    const char *names[]={"Garden + car","Hall + kitchen","Two bedrooms","One-bed home"};
-    for (int i=0;i<4;++i)
-        button({x+i%2*(half+12),y+i/2*43.,half,36},FurnishFloor,i,NoIcon,names[i],false,false,true);
-    y+=86;
     button({x,y,w,36},ClearFloor,0,TrashIcon,"Clear floor",false,false,true);
     y+=45;
     if (app.plan.floors>1) {
@@ -1155,11 +1190,24 @@ static void toolbar(double width, double height, double left) {
     button({zoom.x+126,y,33,34},Fit,0,FitIcon,nullptr,false,false,false,"Fit plot");
 }
 
-void miniature(const Plan &plan, Rect frame, int level) {
+void miniature(const Plan &plan, Rect frame, int level, bool close) {
     fill(frame,0xf2f5f6,3);
     bool small=frame.h<50;
-    double scale=fmin((frame.w-(small ? 5 : 20))/plan.plot.width,(frame.h-(small ? 5 : 17))/depth(plan.plot));
-    double x=midX(frame)-plan.plot.width*scale/2,y=midY(frame)-depth(plan.plot)*scale/2;
+    Rect shown={0,0,plan.plot.width,depth(plan.plot)};
+    if (close) {
+        double left=1e9,top=1e9,last=0,base=0;
+        for (int i=0;i<plan.spaces.count;++i) {
+            const Space &s=plan.spaces[i];
+            if (s.floor!=level) continue;
+            left=fmin(left,s.bounds.x);top=fmin(top,s.bounds.y);
+            last=fmax(last,right(s.bounds));base=fmax(base,bottom(s.bounds));
+        }
+        shown=inset({left,top,last-left,base-top},-1);
+    }
+    double scale=fmin((frame.w-(small || close ? 5 : 20))/shown.w,(frame.h-(small || close ? 5 : 17))/shown.h);
+    double x=midX(frame)-midX(shown)*scale,y=midY(frame)-midY(shown)*scale;
+    cairo_save(pen);
+    clip(frame);
     Point points[6];
     for (int j=0;j<2;++j) {
         int n=outline(plan.plot,j,points);
@@ -1178,6 +1226,7 @@ void miniature(const Plan &plan, Rect frame, int level) {
         drawContents(plan,s,r,scale);
         border(r,0x455c4e,1.2);
     }
+    cairo_restore(pen);
 }
 
 static void finishSwatches(Rect row,Appearance style,bool roof) {
@@ -1574,11 +1623,14 @@ static void ideaControls(Rect r) {
     double h=fmin(81,bottom(r)-y-40);
     label(app.upperLayouts ? "UPSTAIRS LAYOUTS" : "HOUSE LAYOUTS",x,y,11.5,muted,true,0,w-100);
     button({x+w-97,y-14,97,28},FlipHome,0,RotateIcon,"Flip sides",false,false,true,"Flip all floors");
+    int rows=bottom(r)-y>=218 ? 2 : 1,columns=layoutCount/rows,shown=0;
+    if (rows==2) h=fmin(81,(bottom(r)-y-66)/2);
+    double size=(w+9)/columns;
     for (int i=0;i<layoutCount;++i) {
         const Plan &plan=layouts[i];
         if (!plan.floors) continue;
-        double size=(w+9)/layoutCount;
-        Rect tile={x+i*size,y+22,size-9,h};
+        Rect tile={x+shown%columns*size,y+22+shown/columns*(h+24),size-9,h};
+        ++shown;
         int level=app.ideaLevel<plan.floors ? app.ideaLevel : plan.floors-1;
         miniature(plan,tile,level);
         bool active=app.activeLayout==i;
@@ -1587,10 +1639,13 @@ static void ideaControls(Rect r) {
             circle(right(tile)-9,tile.y+9,8,pine);
             icon(CheckIcon,right(tile)-9,tile.y+9,paper,12);
         }
-        label(layoutNames[i],midX(tile),bottom(tile)+11,12,active ? pine : muted,true,.5,tile.w);
+        char name[40];
+        if (plan.floors==displayedHome().floors) snprintf(name,sizeof(name),"%s",layoutNames[i]);
+        else snprintf(name,sizeof(name),"%d %s",plan.floors,plan.floors==1 ? "floor" : "floors");
+        if (rows==2) label(name,midX(tile),bottom(tile)+11,12,active ? pine : muted,true,.5,tile.w);
         target({tile.x,tile.y,tile.w,tile.h+19},ChooseLayout,i);
     }
-    y+=h+42;
+    y+=(shown+columns-1)/columns*(h+24)+18;
     if (bottom(r)-y>=70) {
         line(x,y,x+w,y,edge);
         label("AREA",x,y+21,11.5,muted,true);
@@ -2657,6 +2712,7 @@ static void drawWorkspace(int width, int height) {
         if (action==ChangeSize) message=sizePreview(instruction,sizeof(instruction));
         else if (action==PositionStairs) message=app.sampleFits ? "Click to move stairs on linked floors." : "No clear route here. Try another position.";
         else if (!app.sampleFits) message="No space for this layout. Try another floor.";
+        else if (action==FurnishFloor) message="Click to use this floor. You can undo it.";
         else if (action==QuickAdd && app.sampleMovesRooms) message="Adding this will resize existing rooms.";
         else if (app.sampleAddsStairs) message="Preview   ·   Stairs will connect to the floor below.";
         else {

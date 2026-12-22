@@ -3,7 +3,7 @@
 
 enum Page {
     AutomaticPage, LandPage, MarginsPage, StreetsPage, RoomsPage, IdeasPage, FloorsPage, FilesPage,
-    AddPage, ChangePage, SplitPage, DesignPage, DetailPage, InspectPage, ConfirmPage
+    AddPage, ReadyPage, ChangePage, SplitPage, DesignPage, DetailPage, InspectPage, ConfirmPage
 };
 
 struct Phone {
@@ -309,8 +309,11 @@ static void ideaTools(Rect r) {
     for (int i=0;i<3;++i)
         tile(cell({r.x,y,r.w,40},i,3),ToggleExtra,extras[i],types[extras[i]].name,i==0 ? o.dining : i==1 ? o.office : o.balcony);
     y+=49;
-    for (int i=0;i<layoutCount;++i)
-        tile(cell({r.x,y,r.w-79,40},i,layoutCount),layouts[i].floors ? ChooseLayout : None,i,layoutNames[i],app.activeLayout==i);
+    for (int i=0;i<layoutCount;++i) {
+        char name[8];
+        snprintf(name,sizeof(name),"%d",i+1);
+        tile(cell({r.x,y,r.w-79,40},i,layoutCount),layouts[i].floors ? ChooseLayout : None,i,name,app.activeLayout==i);
+    }
     tile({right(r)-74,y,74,40},FlipHome,0,"Flip",false,RotateIcon);
 }
 
@@ -337,6 +340,18 @@ static void roomChoices(Rect r, Page page) {
     }
 }
 
+static void readyFloors(Rect r) {
+    int ideas[floorIdeaCount],count=fittingFloorIdeas(ideas);
+    if (!count) {
+        label("Nothing fits around these stairs.",r.x,r.y+14,14,muted,false,0,r.w);
+        return;
+    }
+    int columns=count>6 ? 4 : 3;
+    double height=fmin(92,(r.h+5)/2-5);
+    for (int i=0;i<count;++i)
+        floorIdeaTile(cell({r.x,r.y+i/columns*(height+5),r.w,height},i%columns,columns),ideas[i]);
+}
+
 static void roomsTools(Rect r) {
     bool occupied=false;
     for (int i=0;i<app.plan.spaces.count;++i) {
@@ -348,13 +363,12 @@ static void roomsTools(Rect r) {
     tile(cell({r.x,y,r.w,46},1,2),TouchPage,FloorsPage,"Floors",false,FloorIcon);
     y+=55;
     if (!occupied) {
-        const char *names[]={"Garden + car","Living","Bedrooms","One bed"};
-        const Kind kind[]={Garden,Hall,Bedroom,Bedroom};
-        for (int i=0;i<4;++i) spaceTile(cell({r.x,y,r.w,64},i,4),kind[i],FurnishFloor,i,names[i]);
-    } else {
-        tile(cell({r.x,y+7,r.w,46},0,2),Arrange,0,"Fit rooms",false,PlotIcon);
-        tile(cell({r.x,y+7,r.w,46},1,2),ToggleSizes,0,"Sizes",app.showSizes);
+        readyFloors({r.x,y,r.w,bottom(r)-y});
+        return;
     }
+    tile(cell({r.x,y+7,r.w,46},0,3),TouchPage,ReadyPage,"Ready-made",false,FloorIcon);
+    tile(cell({r.x,y+7,r.w,46},1,3),Arrange,0,"Fit rooms",false,PlotIcon);
+    tile(cell({r.x,y+7,r.w,46},2,3),ToggleSizes,0,"Sizes",app.showSizes);
     y+=75;
     tile(cell({r.x,y,r.w,42},0,2),ToggleFurniture,0,"Furniture",app.furniture,EyeIcon);
     tile(cell({r.x,y,r.w,42},1,2),ToggleGrid,0,"Grid",app.grid,GridIcon);
@@ -832,7 +846,7 @@ static void navigation(Rect row,Page page) {
     Page ideas[]={IdeasPage,LandPage,StreetsPage,AddPage,FloorsPage};
     for (int i=0;i<5;++i) {
         Page option=trial ? ideas[i] : editor[i];
-        bool chosen=page==option || (!trial && i==3 && (page==DetailPage || page==AddPage || page==FloorsPage)) ||
+        bool chosen=page==option || (!trial && i==3 && (page==DetailPage || page==AddPage || page==ReadyPage || page==FloorsPage)) ||
                     (trial && i==1 && page==MarginsPage);
         Rect b=cell(row,i,5,0);
         Color c=chosen ? pine : muted;
@@ -999,6 +1013,10 @@ static void drawPhoneWorkspace(double width,double height) {
         case StreetsPage: drawSiteTools(panel,design());break;
         case IdeasPage: ideaTools(panel);break;
         case RoomsPage: roomsTools(panel);break;
+        case ReadyPage:
+            toolName(panel,"Ready-made floors",true);
+            readyFloors({panel.x,panel.y+42,panel.w,panel.h-42});
+            break;
         case AddPage: case ChangePage: case SplitPage: roomChoices(panel,page);break;
         case DetailPage: roomTools(panel);break;
         case FloorsPage: floorsTools(panel);break;
@@ -1035,6 +1053,7 @@ static void changePage(Page page) {
         phone.page=FloorsPage;
         return;
     }
+    if (page==ReadyPage) {phone.page=page;return;}
     if (page==StreetsPage) {execute(EditRoads);return;}
     app.sitePanel=false;
     if (page==ChangePage || page==SplitPage) {

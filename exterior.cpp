@@ -249,7 +249,9 @@ static void outsideWall(Kind kind,Span span,const RoomWall &wall,bool roof,bool 
         }
     }
     glazing(window,open,clearance);
-    if (!small && front && sill>=2 && width>3 && clearance>=1.2) flowerBox(x+.05,width-.1,sill-1.12);
+    bool overDeck=false;
+    for (int i=0;i<wall.decks.count;++i) if (x+width>wall.decks[i].start && x<wall.decks[i].end) overDeck=true;
+    if (!small && !overDeck && front && sill>=2 && width>3 && clearance>=1.2) flowerBox(x+.05,width-.1,sill-1.12);
 }
 
 static void outsideEdges(const Plan &plan,const Space &room,Rect limits,double z,int highest,const Opening *entry,bool open=false) {

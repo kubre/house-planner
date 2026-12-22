@@ -154,7 +154,7 @@ static void findChanges(cairo_surface_t *before,cairo_surface_t *after) {
                 int difference=abs((int)(p>>i&255)-(int)(q>>i&255));
                 if (difference>most) most=difference;
             }
-            out[x]=(unsigned char)(most<6 ? 0 : most>13 ? 255 : (most-5)*30);
+            out[x]=(unsigned char)(most<20 ? 0 : most>36 ? 255 : (most-19)*15);
         }
     }
     constexpr int reach=3;
@@ -208,14 +208,18 @@ static void enlarge(cairo_surface_t *quick,cairo_surface_t *image,int startX,int
 }
 
 static bool changedRooms(const Plan &before,const Plan &after,int level,Rect &region) {
-    if (before.spaces.count!=after.spaces.count || !(before.links==after.links) || !(before.plot==after.plot) ||
+    if ((before.spaces.count==after.spaces.count && !(before.links==after.links)) || !(before.plot==after.plot) ||
         !(before.appearance==after.appearance) || !(before.entrance==after.entrance)) return false;
     double x=HUGE_VAL,y=HUGE_VAL,endX=-HUGE_VAL,endY=-HUGE_VAL;
-    for (int i=0;i<after.spaces.count;++i) {
-        const Space &a=before.spaces[i],&b=after.spaces[i];
-        if (a==b || (a.floor!=level && b.floor!=level)) continue;
-        x=fmin(x,fmin(a.bounds.x,b.bounds.x));y=fmin(y,fmin(a.bounds.y,b.bounds.y));
-        endX=fmax(endX,fmax(right(a.bounds),right(b.bounds)));endY=fmax(endY,fmax(bottom(a.bounds),bottom(b.bounds)));
+    for (int side=0;side<2;++side) {
+        const Plan &from=side ? after : before,&to=side ? before : after;
+        for (int i=0;i<from.spaces.count;++i) {
+            const Space &room=from.spaces[i];
+            int other=findSpace(to,room.id);
+            if (room.floor!=level || (other>=0 && room==to.spaces[other])) continue;
+            x=fmin(x,room.bounds.x);y=fmin(y,room.bounds.y);
+            endX=fmax(endX,right(room.bounds));endY=fmax(endY,bottom(room.bounds));
+        }
     }
     if (endX<=x || endY<=y) return false;
     region=inset({x,y,endX-x,endY-y},-2);
@@ -229,13 +233,31 @@ static bool sameSize(cairo_surface_t *a,cairo_surface_t *b) {
 static void coverMovedRooms(const Plan &before,const Plan &after,int level,const PictureView &part,cairo_surface_t *quick) {
     int width=cairo_image_surface_get_width(quick),height=cairo_image_surface_get_height(quick);
     double across=width/part.frame.w,down=height/part.frame.h;
-    for (int i=0;i<after.spaces.count;++i) {
-        const Space &room=after.spaces[i];
-        if (room.floor!=level || sameBounds(room.bounds,before.spaces[i].bounds)) continue;
-        Rect r=screenRect(room.bounds);
-        int left=(int)limit((r.x-part.frame.x)*across,0,width),end=(int)limit((right(r)-part.frame.x)*across,0,width);
-        int top=(int)limit((r.y-part.frame.y)*down,0,height),low=(int)limit((bottom(r)-part.frame.y)*down,0,height);
-        for (int y=top;y<low && end>left;++y) memset(&changed[y*width+left],255,end-left);
+    for (int side=0;side<2;++side) {
+        const Plan &from=side ? after : before,&to=side ? before : after;
+        for (int i=0;i<from.spaces.count;++i) {
+            const Space &room=from.spaces[i];
+            int other=findSpace(to,room.id);
+            if (room.floor!=level || (other>=0 && to.spaces[other].floor==level && sameBounds(room.bounds,to.spaces[other].bounds))) continue;
+            Rect r=screenRect(room.bounds);
+            int left=(int)limit((r.x-part.frame.x)*across,0,width),end=(int)limit((right(r)-part.frame.x)*across,0,width);
+            int top=(int)limit((r.y-part.frame.y)*down,0,height),low=(int)limit((bottom(r)-part.frame.y)*down,0,height);
+            for (int y=top;y<low && end>left;++y) memset(&changed[y*width+left],255,end-left);
+        }
+    }
+}
+
+static void softenEdges(cairo_surface_t *quick) {
+    constexpr int reach=16;
+    int width=cairo_image_surface_get_width(quick),height=cairo_image_surface_get_height(quick);
+    for (int y=0;y<height;++y) {
+        unsigned char *line=&changed[y*width];
+        int fromEnd=y<height-1-y ? y : height-1-y;
+        if (fromEnd<reach) for (int x=0;x<width;++x) line[x]=(unsigned char)(line[x]*fromEnd/reach);
+        for (int x=0;x<reach && x<width;++x) {
+            line[x]=(unsigned char)(line[x]*x/reach);
+            line[width-1-x]=(unsigned char)(line[width-1-x]*x/reach);
+        }
     }
 }
 
@@ -264,6 +286,7 @@ static bool drawEdit(cairo_surface_t *target,const FloorView &shown,const Plan &
             if (!drawQuick(target,quick,plan,level,next)) return false;
             findChanges(reference,quick);
             coverMovedRooms(shown.source.plan,plan,level,next,quick);
+            softenEdges(quick);
             if (!duplicate(shown.image,screenPicture.image)) return false;
             enlarge(quick,screenPicture.image,startX,startY,partWidth,partHeight,true,roomTones);
             return true;

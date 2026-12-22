@@ -178,9 +178,15 @@ static bool inside(const Plot &p,Rect rect,bool inner=true) {
     return rect.w >= 1-epsilon && rect.h >= 1-epsilon;
 }
 
+static constexpr double buildTolerance=20/304.8;
+
+static bool withinSetbacks(const Plot &plot,Rect r) {
+    return inside(plot,r,false) && inside(plot,inset(r,buildTolerance));
+}
+
 double areaInsideSetbacks(const Plot &plot,const Space &space) {
     Rect r=space.bounds;
-    if (plot.setbackMode!=EnforceSetbacks || space.kind!=Balcony || plot.shape!=Rectangle) return area(r);
+    if (plot.setbackMode==IgnoreSetbacks || space.kind!=Balcony || plot.shape!=Rectangle) return area(r);
     Rect inner=envelope(plot);
     return fmax(0,fmin(right(r),right(inner))-fmax(r.x,inner.x))*
            fmax(0,fmin(bottom(r),bottom(inner))-fmax(r.y,inner.y));
@@ -215,11 +221,11 @@ static int projectionSide(const Plan &plan,int floor,Rect r) {
     int projection=-1;
     for (int side=0;side<4;++side) {
         double gap=boundaryDistance(p,r,side);
-        if (!(gap+epsilon>=balconyClearance(plan,floor,side))) return -1;
-        if (gap+epsilon>=setback(p,side)) continue;
+        if (!(gap+buildTolerance>=balconyClearance(plan,floor,side))) return -1;
+        if (gap+buildTolerance>=setback(p,side)) continue;
         double size=side%2 ? r.w : r.h;
         if (projection>=0 || closedBoundary(p,side) || size<mm(1000)-epsilon ||
-            size>mm(2000)+epsilon || gap+size+epsilon<setback(p,side) ||
+            size>mm(2000)+epsilon || gap+size+buildTolerance<setback(p,side) ||
             (side%2 ? r.h : r.w)>balconyLength(p)*buildingLength(plan,floor,side)+epsilon) return -1;
         projection=side;
     }
@@ -227,7 +233,7 @@ static int projectionSide(const Plan &plan,int floor,Rect r) {
 }
 
 bool setbackConflict(const Plan &plan,const Space &space) {
-    if (inside(plan.plot,space.bounds)) return false;
+    if (withinSetbacks(plan.plot,space.bounds)) return false;
     if (space.kind!=Balcony) return true;
     int side=projectionSide(plan,space.floor,space.bounds);
     if (side<0) return true;
@@ -252,7 +258,7 @@ bool validProjections(const Plan &plan) {
 
 static bool placementFits(const Plan &plan,int floor,Kind kind,Rect rect) {
     if (plan.plot.setbackMode!=EnforceSetbacks) return inside(plan.plot,rect,false);
-    return inside(plan.plot,rect) || (kind==Balcony && projectionSide(plan,floor,rect)>=0);
+    return withinSetbacks(plan.plot,rect) || (kind==Balcony && projectionSide(plan,floor,rect)>=0);
 }
 
 BalconyPlacement balconyPlacement(const Plan &plan,const Space &room,int side,int depthMM) {
@@ -274,15 +280,19 @@ BalconyPlacement balconyPlacement(const Plan &plan,const Space &room,int side,in
     else if (enforce && firstShortSetback(p)>=0) result.error="Check the plot setbacks first";
     else if (gap<clear-epsilon) result.error="Room is too close to this boundary";
     if (result.error) return result;
-    double recess=fmax(0,size+clear-gap);
+    double recess=size+clear-gap;
+    if (recess<buildTolerance) recess=0;
     result.recess=recess;
     double length=side%2 ? r.h : r.w;
     double run=side%2 ? r.w : r.h;
     int first=(side+3)%4,last=(side+1)%4;
-    double start=enforce ? fmax(0,balconyClearance(plan,room.floor,first)-boundaryDistance(p,r,first)) : 0;
-    double end=enforce ? length-fmax(0,balconyClearance(plan,room.floor,last)-boundaryDistance(p,r,last)) : length;
-    double width=fmin(mm(3000),end-start);
-    if (enforce) width=fmin(width,balconyLength(p)*buildingLength(plan,room.floor,side));
+    double start=0,end=length,width=fmin(mm(3000),length);
+    if (p.setbackMode!=IgnoreSetbacks) {
+        double from=fmax(0,balconyClearance(plan,room.floor,first)-boundaryDistance(p,r,first));
+        double to=length-fmax(0,balconyClearance(plan,room.floor,last)-boundaryDistance(p,r,last));
+        double allowed=fmin(fmin(mm(3000),to-from),balconyLength(p)*buildingLength(plan,room.floor,side));
+        if (enforce || allowed>=mm(1000)) {start=from;end=to;width=allowed;}
+    }
     if (width<mm(1000)-epsilon) result.error="Too close to the side boundaries";
     else if (run-recess<mm(1000)) result.error="Too little room left inside";
     if (result.error) return result;
@@ -291,10 +301,10 @@ BalconyPlacement balconyPlacement(const Plan &plan,const Space &room,int side,in
     if (p.setbackMode==WarnSetbacks) {
         result.warning=closedBoundary(p,side) || firstShortSetback(p)>=0;
         for (int i=0;i<4;++i)
-            if (boundaryDistance(p,result.balcony,i)+epsilon<balconyClearance(plan,room.floor,i)) result.warning=true;
+            if (boundaryDistance(p,result.balcony,i)+buildTolerance<balconyClearance(plan,room.floor,i)) result.warning=true;
     }
     int opposite=(side+2)%4;
-    if (enforce && boundaryDistance(p,result.balcony,opposite)+epsilon<balconyClearance(plan,room.floor,opposite)) {
+    if (enforce && boundaryDistance(p,result.balcony,opposite)+buildTolerance<balconyClearance(plan,room.floor,opposite)) {
         result.error="Too close to the opposite boundary";
         return result;
     }
@@ -1241,6 +1251,7 @@ static int placeRoom(Plan &plan, int floor, Kind kind, const Point *at) {
 }
 
 int quickAdd(Plan &plan, int floor, Kind kind, const Point *at) {
+    if (!at && kind==Balcony && addProjectingBalcony(plan,floor)) return plan.spaces[plan.spaces.count-1].id;
     if (floor<=0 || kind==Stairs || !firstRoomAbove(plan,floor)) return placeRoom(plan,floor,kind,at);
     if (!at) {
         Plan next=plan;
@@ -1399,6 +1410,7 @@ static bool fillFloor(Plan &plan, int floor, int idea) {
 }
 
 bool furnish(Plan &plan, int floor, int idea) {
+    if (floorIdea(plan,floor,idea)) return true;
     if (floor>0 && firstRoomAbove(plan,floor)) {
         Plan next=plan;
         if (alignStairs(next,floor-1)) {

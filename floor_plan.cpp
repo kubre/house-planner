@@ -160,17 +160,38 @@ static bool drawPlot(Rect bounds, const Plan &plan, int level, const Plan *conte
     return pictured;
 }
 
-static void setbackLabels(Rect bounds, const Plot &p) {
+static double clearOfBalconies(const Plan &plan,int level,int side,double at) {
+    const Plot &p=plan.plot;
+    double scale=app.view.scale,half=35/scale,middle=setback(p,side)*.5;
+    for (int i=0;i<plan.spaces.count;++i) {
+        const Space &s=plan.spaces[i];
+        if (s.floor!=level || !deck(s.kind)) continue;
+        Rect r=s.bounds;
+        double near=side==BackSide ? r.y : side==RightSide ? p.width-right(r) : side==FrontSide ? depth(p)-bottom(r) : r.x;
+        double from=side%2 ? r.y : r.x,to=side%2 ? bottom(r) : right(r),length=side%2 ? depth(p) : p.width;
+        if (near>middle+10/scale || at+half<from || at-half>to) continue;
+        double after=to+half+6/scale,before=from-half-6/scale;
+        if (after+half<length+14/scale && (after-at<=at-before || before<half)) return after-at;
+        if (before>half-14/scale) return before-at;
+    }
+    return 0;
+}
+
+static void setbackLabels(Rect bounds, const Plan &plan, int level) {
+    const Plot &p=plan.plot;
     double scale=app.view.scale;
     bool cut=p.shape==Corner;
     double cutX=cut ? bounds.w*p.cutWidth*(p.corner&1 ? .5 : -.5) : 0;
     double cutY=cut ? bounds.h*p.cutDepth*(p.corner&2 ? -.5 : .5) : 0;
-    setback(midX(bounds)+(p.corner&2 ? 0 : cutX),bounds.y+p.back*scale*.5,p.back,Back,scale);
-    setback(midX(bounds)+(p.corner&2 ? cutX : 0),bottom(bounds)-p.front*scale*.5,p.front,Front,scale);
+    auto shift=[&](int side,double offset) {
+        double middle=(side%2 ? depth(p) : p.width)*.5+offset/scale;
+        return offset+clearOfBalconies(plan,level,side,middle)*scale;
+    };
+    setback(midX(bounds)+shift(BackSide,p.corner&2 ? 0 : cutX),bounds.y+p.back*scale*.5,p.back,Back,scale);
+    setback(midX(bounds)+shift(FrontSide,p.corner&2 ? cutX : 0),bottom(bounds)-p.front*scale*.5,p.front,Front,scale);
     double offset=p.shape==Taper ? bounds.w*p.cutWidth*.25 : 0;
-    setback(bounds.x+offset+p.left*scale*.5,midY(bounds)+(p.corner&1 ? cutY : 0),p.left,Left,scale);
-    setback(right(bounds)-offset-p.right*scale*.5,midY(bounds)+(p.corner&1 ? 0 : cutY),p.right,Right,scale);
-
+    setback(bounds.x+offset+p.left*scale*.5,midY(bounds)+shift(LeftSide,p.corner&1 ? cutY : 0),p.left,Left,scale);
+    setback(right(bounds)-offset-p.right*scale*.5,midY(bounds)+shift(RightSide,p.corner&1 ? 0 : cutY),p.right,Right,scale);
 }
 
 static void connection(const Plan &plan,const Space &a,const Space &b,DoorChoice choice) {
@@ -505,6 +526,21 @@ void drawFloorContents(const Plan &plan, int level, bool preview, bool pictured)
         border(r,0x6c8173,1.6);
         if (s.wallFree) dash();
     }
+    for (int i=0;i<plan.spaces.count;++i) {
+        const Space &s=plan.spaces[i];
+        if (s.floor!=level+1 || s.kind!=Balcony) continue;
+        bool covered=false;
+        for (int j=0;j<visible.count;++j) {
+            const Space &below=plan.spaces[visible[j]];
+            if (enclosed(below) && overlaps(below.bounds,s.bounds)) covered=true;
+        }
+        if (covered) continue;
+        Rect r=screenRect(s.bounds);
+        dash(9,5);
+        border(r,0x40554b,1.4);
+        dash();
+        if (r.w>92) label("Balcony above",midX(r),bottom(r)+13,11,0x40554b,false,.5,r.w);
+    }
     if (!app.ruler.active && !app.exporting && (!preview || (app.menu==HouseIdeas && !app.homeSample.action))) {
         int id=preview ? app.ideaSelected : app.selected;
         for (int i=0;i<visible.count;++i) {
@@ -821,7 +857,7 @@ void drawPlan() {
         drawFloorContents(contents,level,preview,pictured);
         drawRoomUse(plan,level,preview);
     }
-    setbackLabels(bounds,plan.plot);
+    setbackLabels(bounds,contents,level);
     if (app.balconyRoom && app.balconyRoom==app.selected && !app.exporting && !preview && !app.wall.first) {
         int index=findSpace(plan,app.selected);
         if (index>=0 && plan.spaces[index].floor==level) {

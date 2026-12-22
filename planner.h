@@ -274,8 +274,7 @@ struct Editor {
 
 extern Editor app;
 extern Plan proposedHome;
-constexpr int layoutCount=3;
-constexpr const char *layoutNames[layoutCount]={"Grove","Hearth","Loft"};
+constexpr const char *layoutNames[layoutCount]={"Grove","Hearth","Loft","Harbour","Meadow","Ridge"};
 extern Plan layouts[layoutCount];
 bool canUndo();
 bool canRedo();
@@ -389,7 +388,10 @@ void drawFloorContents(const Plan &plan, int level, bool preview, bool pictured=
 void drawStairArrow(const Plan &plan,const Space &room,Rect r,double scale);
 bool drawFloorPicture(const Plan &plan,int level);
 void drawComparisonFloor(const Plan &plan, int level, Rect frame, double scale);
-void miniature(const Plan &plan,Rect frame,int level=-1);
+void miniature(const Plan &plan,Rect frame,int level=-1,bool close=false);
+const Plan &floorPreview(int idea);
+int fittingFloorIdeas(int *ideas);
+void floorIdeaTile(Rect tile,int idea);
 void drawLand(Rect bounds);
 void drawSurroundings(Rect bounds, Plot plot, bool land);
 void drawSitePanel(Rect panel, const Plan &plan);

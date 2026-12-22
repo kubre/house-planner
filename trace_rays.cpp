@@ -7,6 +7,8 @@
 
 enum RayFilter {IgnoreLeaves=1,IgnoreShaft=2,IgnoreCanopy=4,IgnoreGlass=8,IgnoreLights=16};
 
+constexpr float sharedSurface=.0005f;
+
 struct Hit {
     float distance,u,v;
     int face;
@@ -53,14 +55,14 @@ static bool cast(const TraceScene &s,const TraceTree &tree,Vec origin,Vec direct
     float inverse[]={safe(direction.x),safe(direction.y),safe(direction.z)};
     float start[]={origin.x,origin.y,origin.z};
     int stack[96],top=0,node=0;
-    float near[96];
+    float near[96],reach=limit;
     hit.distance=limit;hit.face=-1;
     Lanes ox=all(origin.x),oy=all(origin.y),oz=all(origin.z);
     Lanes dx=all(direction.x),dy=all(direction.y),dz=all(direction.z);
     for (;;) {
         if (node>=0) {
             const TraceNode &n=tree.nodes[node];
-            Lanes enter=all(0),leave=all(hit.distance);
+            Lanes enter=all(0),leave=all(reach);
             for (int a=0;a<3;++a) {
                 Lanes o=all(start[a]),i=all(inverse[a]);
                 Lanes low=(n.low[a]-o)*i,high=(n.high[a]-o)*i;
@@ -85,9 +87,10 @@ static bool cast(const TraceScene &s,const TraceTree &tree,Vec origin,Vec direct
             Lanes qx=ty*p.across[2]-tz*p.across[1],qy=tz*p.across[0]-tx*p.across[2],qz=tx*p.across[1]-ty*p.across[0];
             Lanes v=(dx*qx+dy*qy+dz*qz)*scale;
             Lanes t=(p.up[0]*qx+p.up[1]*qy+p.up[2]*qz)*scale;
-            int found=bits((u>=all(-1e-6f))&(v>=all(-1e-6f))&(u+v<=all(1.000001f))&(t>all(0))&(t<all(hit.distance)));
+            int found=bits((u>=all(-1e-6f))&(v>=all(-1e-6f))&(u+v<=all(1.000001f))&(t>all(0))&(t<all(reach)));
             for (int i=0;found;++i,found>>=1) {
-                if (!(found&1) || p.face[i]<0 || t[i]>=hit.distance) continue;
+                if (!(found&1) || p.face[i]<0 || t[i]>=reach) continue;
+                if (hit.face>=0 && t[i]>hit.distance-sharedSurface && p.face[i]<hit.face) continue;
                 int kind=tree.kinds[p.face[i]];
                 if (kind) {
                     if (kind&ignore) continue;
@@ -95,12 +98,13 @@ static bool cast(const TraceScene &s,const TraceTree &tree,Vec origin,Vec direct
                 }
                 hit={t[i],u[i],v[i],p.face[i]};
                 if (any) return true;
+                reach=fminf(limit,t[i]+sharedSurface);
             }
         }
         for (;;) {
             if (!top) return hit.face>=0;
             node=stack[--top];
-            if (near[top]<hit.distance) break;
+            if (near[top]<reach) break;
         }
     }
 }

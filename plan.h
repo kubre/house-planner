@@ -474,8 +474,8 @@ inline Rect placementBounds(const Plot &p) {
     return p.setbackMode==EnforceSetbacks ? envelope(p) : Rect{0,0,p.width,depth(p)};
 }
 double buildableArea(const Plot &p);
-inline double placementArea(const Plot &p) {
-    return p.setbackMode==EnforceSetbacks ? buildableArea(p) : p.area;
+inline double availableArea(const Plot &p) {
+    return p.setbackMode==IgnoreSetbacks ? p.area : buildableArea(p);
 }
 int outline(const Plot &p, bool inner, Point *points);
 bool onPlot(const Plot &plot, Point point, bool inner);
@@ -579,6 +579,17 @@ void updateConnections(Plan &plan);
 void starterPlan(Plan &plan);
 void emptyPlan(Plan &plan);
 int quickAdd(Plan &plan, int floor, Kind kind, const Point *at=nullptr);
+struct FloorIdea {
+    const char *name;
+    int bedrooms;
+    bool living,dining,office,balcony;
+};
+
+constexpr int layoutCount=6;
+constexpr int floorIdeaCount=9;
+extern const FloorIdea floorIdeas[floorIdeaCount];
+bool floorIdea(Plan &plan,int floor,int idea);
+bool addProjectingBalcony(Plan &plan,int floor);
 bool furnish(Plan &plan, int floor, int idea);
 double unit(const Plan &plan);
 double squareUnit(const Plan &plan);
@@ -631,7 +642,7 @@ struct DoorSpan {
 
 struct RoomWall {
     Records<DoorSpan,3> doors;
-    Records<Span,3> exposed;
+    Records<Span,3> exposed,decks;
     WindowOpening window={};
     double shower=0,depth=0,partitionDepth=0;
     bool wetRoom=false;

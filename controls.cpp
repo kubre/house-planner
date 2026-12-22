@@ -7,6 +7,8 @@
 Editor app;
 Plan proposedHome;
 Plan layouts[layoutCount];
+static Plan floorPreviews[floorIdeaCount],previewedPlan;
+static int previewedLevel=-1;
 static constexpr int historyLimit = 80;
 struct PlanView {
     bool restore;
@@ -1003,6 +1005,19 @@ static bool placeStairs(Plan &result, const Plan &source, int selected, int posi
     return fitStairOpening(result,i,target);
 }
 
+const Plan &floorPreview(int idea) {
+    if (app.drag==NoDrag && (previewedLevel!=app.level || !samePlan(previewedPlan,app.plan))) {
+        previewedLevel=app.level;
+        previewedPlan=app.plan;
+        for (int i=0;i<floorIdeaCount;++i) {
+            Plan next=app.plan;
+            if ((i || !app.level) && replaceLayout(next,app.level,i)) floorPreviews[i]=next;
+            else floorPreviews[i]={};
+        }
+    }
+    return floorPreviews[idea];
+}
+
 void previewFloorEdit() {
     if (app.walk.active) return;
     if (!app.model && app.drag==NoDrag && !app.field && !app.confirmation && !app.floorSample.action &&
@@ -1022,10 +1037,17 @@ void previewFloorEdit() {
         app.anchored || app.placing!=kindCount || app.linkSource || app.swapSource || app.dividing || app.drawing ||
         app.floorSample.action || app.lastControl.w) return;
     Target t=hit(app.mouse);
-    if (t.action!=QuickAdd && t.action!=ChangeSize) return;
+    if (t.action!=QuickAdd && t.action!=ChangeSize && t.action!=FurnishFloor) return;
     app.floorSample=t;
     app.sampleSpace=0;
     app.sampleMovesRooms=false;
+    if (t.action==FurnishFloor) {
+        proposedHome=floorPreview(t.value);
+        app.sampleFits=proposedHome.floors>0;
+        app.sampleAddsStairs=false;
+        app.dirty=true;
+        return;
+    }
     proposedHome=app.plan;
     int index=findSpace(app.plan,app.selected);
     if (t.action==ChangeSize) {
@@ -1193,6 +1215,10 @@ static void prepareLayouts() {
             choice.variant=i;
             if (!designHome(proposedHome,choice,layouts[i])) layouts[i]={};
         }
+    }
+    for (int i=1;i<layoutCount;++i) for (int j=0;j<i;++j) {
+        if (!layouts[i].floors || !layouts[j].floors || compareLayout(layouts[i],layouts[j],false)!=SameLayout) continue;
+        layouts[i==app.activeLayout ? j : i]={};
     }
     reviewTrial();
 }

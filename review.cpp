@@ -74,7 +74,7 @@ static void reviewPanel(Rect r, const Concern *issue) {
     statistic(x,y,w,"Total land",plan.plot.area);
     statistic(x,y+30,w,plan.plot.setbackMode==EnforceSetbacks ? "Set aside" : "Outside setback lines",plan.plot.area-buildableArea(plan.plot));
     statistic(x,y+60,w,"On this floor",used);
-    statistic(x,y+90,w,"Free on this floor",fmax(0,placementArea(plan.plot)-inside));
+    statistic(x,y+90,w,"Free on this floor",fmax(0,availableArea(plan.plot)-inside));
     y+=compact ? 116 : 127;
     line(x,y,x+w,y,edge);
     char text[164];

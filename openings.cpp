@@ -1,5 +1,7 @@
 #include "fittings.h"
 
+static constexpr double railDepth=.36;
+
 static void addDoor(RoomWall &wall,double center,double width,DoorType type,int other=0) {
     if (width<=epsilon) return;
     int i=wall.doors.count;
@@ -28,6 +30,11 @@ static void placeWindow(RoomWall &wall,const Space &room,int side,const Fittings
     bool overSink=aboveFurniture && room.kind==Kitchen;
     Records<Span,3> clear=wall.exposed;
     for (int i=0;i<wall.doors.count;++i) excludeSpan(clear,wall.doors[i].start-.18,wall.doors[i].end+.18);
+    for (int i=0;i<wall.decks.count;++i) {
+        Span rail=wall.decks[i];
+        excludeSpan(clear,rail.start,rail.start+railDepth);
+        excludeSpan(clear,rail.end-railDepth,rail.end);
+    }
     Rect r=room.bounds;
     int turn=roomTurn(room);
     Rect inner=turnBounds(r,furniture.clear,turn);
@@ -173,7 +180,7 @@ void wallSpans(const Plan &plan,const Space &room,const Opening *entry,RoomWall 
     Rect r=room.bounds;
     for (int side=0;side<4;++side) {
         RoomWall &wall=walls[side];
-        wall.doors.count=wall.exposed.count=0;
+        wall.doors.count=wall.exposed.count=wall.decks.count=0;
         wall.adjacentRoom=-1;
         wall.adjoining=adjoiningWall(plan.plot,room,side);
         wall.shower=0;
@@ -197,6 +204,7 @@ void wallSpans(const Plan &plan,const Space &room,const Opening *entry,RoomWall 
             if (wall.adjacentRoom<0 || (span.start<=middle && span.end>middle)) wall.adjacentRoom=j;
             if (railing || !insideDoors) continue;
         }
+        if (deck(other.kind)) wall.decks.append()=span;
         int link=linkIndex(plan,room.id,other.id);
         if (link<0) continue;
         Opening door=opening(plan,room,other,plan.links[link].door);

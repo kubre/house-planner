@@ -1,6 +1,6 @@
 # House Planner
 
-House Planner 2.4 lets you start with the land area alone. The Android app, the offline web page and the desktop app use the same C++ geometry, room editor, 3D renderer and editable plan files.
+House Planner 2.5 lets you start with the land area alone. The Android app, the offline web page and the desktop app use the same C++ geometry, room editor, 3D renderer and editable plan files.
 
 ## Start here
 
@@ -62,7 +62,7 @@ Windows, ceiling height, flood lines, highway building lines, heritage areas and
 
 Choose **Enforce**, **Warn** or **No rules**. The setting applies to all floors of this plan. Switching modes keeps the rooms and measurements in place.
 
-- **Enforce** keeps rooms within the setback lines, checks balcony projections and refuses an edit that goes over a limit. A wall you drag stops at the limit. Resolve conflicts before you return to Enforce.
+- **Enforce** keeps rooms within the setback lines, checks balcony projections and refuses an edit that goes over a limit. A wall you drag stops at the limit. Resolve conflicts before you return to Enforce. Differences of up to 20 mm are ignored in every mode.
 - **Warn** lets rooms cross setback lines and limits. Select an orange mark to see the issue in Plan check. Choose **Edit space** to move or resize it.
 - **No rules** keeps the lines as guides. Both Warn and No rules allow manual placement up to the plot boundary. Neither allows rooms to overlap or extend past the plot.
 
@@ -82,11 +82,19 @@ Parking, terraces, gardens and open areas without walls are not counted. Under t
 
 The black dashed line appears to leave 2.25 m at the front, 1.50 m at the back and right and 0 m next to Plot 34 on the left. This gives about 54.90 m² inside the outline. The left wall has no openings. The drawing does not confirm what the dashed line means or give permission to build to that boundary. Confirm the sanctioned setbacks and rules for this plot with the local authority. The app checks the limits you enter. It does not grant approval.
 
+## Ready-made floors
+
+Open an empty floor to see complete floors that fit between its setback lines and around its stairs: two bedrooms, two bedrooms with a balcony, one- and two-bedroom homes, a bedroom with an office, or a hall with a kitchen or balcony. Three bedrooms appear when the floor is large enough. Point at a floor to preview it on the plan, then click to use it. On a floor that already has rooms, choose **Ready-made floors**, or **Ready-made** on a phone. This replaces the rooms on that floor, except the stairs. **Undo** brings them back.
+
+**House ideas** shows up to six layouts for the whole house. A layout with a different number of floors shows its count.
+
 ## Check an upper-floor balcony
 
 Select an enclosed room above ground level on a rectangular plot. Choose **Balcony**, select the side and depth, then check the outline. The app shows the distance past the setback line and the amount it would take from the room. If you accept a recess, the whole room gets shorter. Undo restores the room and door in one step. Use version 1.8 or later to open plans with projecting balconies.
 
 The panel starts with the deepest balcony, up to 1.5 m, that hangs outside the wall and takes nothing from the room. **House ideas** with a balcony places it outside the front wall when the plan allows it.
+
+The floor below shows the balcony as a dashed outline named **Balcony above**.
 
 Each place uses the balcony limits from its own rulebook: how far it may project for the size of the gap, the floor and the plot, how much must stay clear to the boundary, and how long it may be. The limits are in [rulebooks/balconies.json](rulebooks/balconies.json). A place without a balcony rule keeps balconies inside the setback line.
 
