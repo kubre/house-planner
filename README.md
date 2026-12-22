@@ -1,6 +1,6 @@
 # House Planner
 
-House Planner 3.0 lets you start with the land area alone. The Android app, the offline web page and the desktop app use the same C++ geometry, room editor, 3D renderer and editable plan files.
+House Planner 3.1 lets you start with the land area alone. The Android app, the offline web page and the desktop app use the same C++ geometry, room editor, 3D renderer and editable plan files.
 
 ## Start here
 
@@ -194,7 +194,7 @@ Open **3D → Interiors** and select a floor and room. You can also select the r
 
 On a computer, the walk and 3D views keep the same light, materials and shadows while you move, and sharpen in place when you stop. The plan view, phones and edits show a quick picture first. Saved floor images, 3D images and photos use the same light. PDF sheets stay as line drawings. The web page shows the quick picture only. On a Mac with Apple silicon, the graphics chip draws the plan, 3D, walk and exported pictures. If the chip is unavailable, the processor draws them.
 
-In **3D**, drag a wall to move it. The label shows the exact size of the room, and the wall stops where a neighbouring room, a rule or the furniture sets the limit. The edit is the same as in the plan. On a phone, hold the wall until it lights up, then drag. Drag anywhere else to rotate, and scroll or pinch to zoom. **Exterior** changes the roof and walls. **Street view** faces the main road. Use **Walk in** to start at the entrance.
+In **3D**, drag a wall to move it. The label shows the exact size of the room, and the wall stops where a neighbouring room, a rule or the furniture sets the limit. Drag a window to slide it, or pull one of its edges to change its width, sill or top. It lines up with the centre of the wall and with other openings on the same side, on every floor. The main door slides and widens the same way, and inside doors slide in the floor view. Every edit is the same as in the plan. On a phone, hold the wall, window or door until it lights up, then drag. Drag anywhere else to rotate, and scroll or pinch to zoom. **Exterior** changes the roof and walls. **Street view** faces the main road. Use **Walk in** to start at the entrance.
 
 **Inside** shows the room at eye level while you edit. **Walk** lets you move. Select a point on the floor to walk to it or select a room on the map to go there directly. Select the stairs or use **Up** and **Down**. Select **Edit room** during a walk, then **Resume** to return. Use **Eyes** for a first-person view or **Person** to follow a 5 ft 8 in figure. Some objects in front of the camera are cut away in Person view.
 
@@ -210,11 +210,13 @@ The model uses 304.8 mm per foot, 10 ft between floors, a 0.17 ft allowance at e
 
 ### Drawing set
 
-The PDF starts with the coloured plans and adds black line sheets on A3: a site plan with the area statement, one plan per floor with dimension chains, two sections, four elevations, and a door and window schedule. Section A cuts the stairs. The marks D1 and W1 on the plans match the schedule. A flat has the plan and the schedule only.
+The PDF starts with the coloured plans and adds black line sheets on A3: a site plan with the area statement, one plan per floor with dimension chains, a column layout, two sections, four elevations, a door and window schedule and a table of quantities. Section A cuts the stairs. The marks D1 and W1 on the plans match the schedule. A flat has the plan, the schedule and the quantities.
+
+The column layout numbers the grid lines across and letters them down, with the distance between them, the beams and the size of each column. The quantities give the walls, plaster faces, ceilings, floors, windows, railings, slabs and columns of each floor, with door and window openings taken out. Waste, foundations, steel and services are not included.
 
 The CAD file holds the same drawings side by side in DXF R12, at full size in millimetres, with one layer per kind of object (`A-WALL`, `A-DOOR` and so on). The fills of a wall are separate triangles and rectangles on `A-WALL-PATT`.
 
-The drawings show no foundations, reinforcement, beams or services. Column positions are a concept for an engineer.
+The drawings show no foundations, reinforcement or services. Column and beam positions are a concept for an engineer.
 
 This is a concept planner. A land area does not determine the actual boundary. Check the survey, road access, setbacks, headroom, stairs, wall thickness, furniture clearances and local rules before construction. A clear plan check does not certify the design. The app does not calculate structural loads, plumbing, wiring, drainage, vehicle turning paths or building approval.
 
