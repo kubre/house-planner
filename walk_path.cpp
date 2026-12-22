@@ -159,7 +159,7 @@ void prepareWalk(const Plan &plan) {
 
 static double lengthSquared(Point p) { return p.x*p.x+p.y*p.y; }
 
-static bool intersects(Rect r,Point a,Point b) {
+bool intersects(Rect r,Point a,Point b) {
     constexpr double radius=personRadius-epsilon;
     double left=r.x-radius,top=r.y-radius,last=right(r)+radius,base=bottom(r)+radius;
     if ((a.x<=left && b.x<=left) || (a.x>=last && b.x>=last) ||

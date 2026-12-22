@@ -287,8 +287,7 @@ static void spaceLabel(const Plan &plan,const Space &s,bool selected=false) {
         if (app.showSizes && !details) {
             sizeText(areaText,sizeof(areaText),measured.w,measured.h);
         } else {
-            number(value,sizeof(value),area(measured)*squareUnit(app.plan),selected || details ? 2 : 1);
-            snprintf(areaText,sizeof(areaText),"%s %s",value,areaUnit());
+            squareText(areaText,sizeof(areaText),area(measured),app.plan.metric);
         }
     }
     if (!selected && !details && !study && !app.exporting && !problem && !app.showSizes) twoLines=false;

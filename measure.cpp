@@ -351,7 +351,9 @@ void drawRuler(double width,double height) {
                 snprintf(value,sizeof(value),"%s",primary);
                 snprintf(notes,sizeof(notes),"%s    /    %s again for room size",secondary,verb);
             } else {
-                snprintf(title,sizeof(title),"%s    /    %.2f %s",spaceName(s),area(r)*squareUnit(plan),areaUnit());
+                char amount[36];
+                squareText(amount,sizeof(amount),area(r),metric);
+                snprintf(title,sizeof(title),"%s    /    %s",spaceName(s),amount);
                 snprintf(value,sizeof(value),"%s",primary);
                 if (enclosed(s) || deck(s.kind)) {
                     char clear[96];rectangleText(clear,sizeof(clear),clearInside(plan,s),metric);

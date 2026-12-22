@@ -2641,9 +2641,10 @@ static void siteLabels(const Plan &plan,Rect view) {
             number(amount,sizeof(amount),p.area*squareUnit(plan),3);
             snprintf(area,sizeof(area),"%s %s",amount,areaUnit());
             if (gaps) {
-                char detail[72],name[136];
+                char detail[72],name[136],inner[36];
+                squareText(inner,sizeof(inner),buildableArea(p),plan.metric);
                 snprintf(name,sizeof(name),"%s  ·  %s",plan.name,area);
-                snprintf(detail,sizeof(detail),"%s%.2f %s inside",estimatedSetbacks(p) ? "≈ " : "",buildableArea(p)*squareUnit(plan),areaUnit());
+                snprintf(detail,sizeof(detail),"%s%s inside",estimatedSetbacks(p) ? "≈ " : "",inner);
                 tag(center,-1,name,pine,detail);
             } else tag(center,-1,plan.name,pine,area);
         }

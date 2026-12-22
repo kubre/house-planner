@@ -325,6 +325,12 @@ void shortDistance(char *out,int size,double feet,bool metric) {
     else snprintf(out,size,"%s″",fraction[ticks%8]);
 }
 
+void squareText(char *text,int size,double squareFeet,bool metric) {
+    char value[36];
+    number(value,sizeof(value),squareFeet*(metric ? metresPerFoot*metresPerFoot : 1),metric || squareFeet<9.95 ? 1 : 0);
+    snprintf(text,size,"%s %s",value,metric ? "m²" : "ft²");
+}
+
 void lengthText(char *text,int size,double feet,bool metric,int decimals) {
     if (metric) {
         char value[32];

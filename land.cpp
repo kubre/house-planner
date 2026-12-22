@@ -214,8 +214,11 @@ void drawLand(Rect bounds) {
     Rect center=screenRect(layout(plot));
     double x=midX(center),y=midY(center);
     char n[44],value[70];
-    number(n,sizeof(n),(margins ? buildableArea(plot) : plot.area)*squareUnit(app.plan),margins ? 2 : 3);
-    snprintf(value,sizeof(value),"%s %s",n,areaUnit());
+    if (margins) squareText(value,sizeof(value),buildableArea(plot),app.plan.metric);
+    else {
+        number(n,sizeof(n),plot.area*squareUnit(app.plan),3);
+        snprintf(value,sizeof(value),"%s %s",n,areaUnit());
+    }
     double size=limit(fmin(center.w*.102,center.h*.114),16,32);
     double available=fmax(30,center.w-60);
     if (!occupied && !sample && !app.anchored && center.h>85 && center.w>100) {
@@ -238,8 +241,9 @@ void drawLand(Rect bounds) {
             label(value,x,controls,14,pine,true,.5,available);
             controls+=20;
             if (summary) {
-                snprintf(value,sizeof(value),"%s  %.2f %s",estimatedSetbacks(plot) ? "Inside ≈" : "Inside",
-                         buildableArea(plot)*squareUnit(app.plan),areaUnit());
+                char inside[36];
+                squareText(inside,sizeof(inside),buildableArea(plot),app.plan.metric);
+                snprintf(value,sizeof(value),"%s  %s",estimatedSetbacks(plot) ? "Inside ≈" : "Inside",inside);
                 label(value,x,controls,14,ink,true,.5,center.w-20);
                 controls+=21;
             }

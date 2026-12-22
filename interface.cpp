@@ -161,8 +161,8 @@ static double flatPanel(double x,double y,double w) {
     double inside=flatArea(app.plan);
     if (inside<p.area) {
         char text[70];
-        number(value,sizeof(value),inside*u*u,2);
-        snprintf(text,sizeof(text),"%s %s without the cut-outs",value,areaUnit());
+        squareText(value,sizeof(value),inside,app.plan.metric);
+        snprintf(text,sizeof(text),"%s without the cut-outs",value);
         label(text,x,y+8,13,muted);
         y+=24;
     }
@@ -622,11 +622,8 @@ static void roomSizes(Rect row,const Space &s) {
         if (app.field==fields[i]) field(r,fields[i],nullptr,values[i],nullptr);
         else {
             char text[48];
-            if (i==2) {
-                char amount[28];
-                number(amount,sizeof(amount),values[i],2);
-                snprintf(text,sizeof(text),"%s %s",amount,areaUnit());
-            } else shortDistance(text,sizeof(text),values[i],plan.metric);
+            if (i==2) squareText(text,sizeof(text),area(size),plan.metric);
+            else shortDistance(text,sizeof(text),values[i],plan.metric);
             bool over=contains(r,app.mouse);
             fill(r,over ? mint : canvas,3);
             border(inset(r,.5),over ? pine : edge,1,3);
@@ -978,7 +975,7 @@ static double spacePanel(double x, double y, double w) {
         y+=45;
     }
     char value[60];
-    snprintf(value,sizeof(value),"%.1f %s",fmax(0,availableArea(app.plan.plot)-occupied)*squareUnit(app.plan),areaUnit());
+    squareText(value,sizeof(value),fmax(0,availableArea(app.plan.plot)-occupied),app.plan.metric);
     label("Free on this floor",x,y+10,13,muted,true);
     label(value,x+w,y+10,14,pine,true,1);
     y+=38;
@@ -1095,10 +1092,10 @@ static void gapReadout(const Plan &plan) {
     const char *names[]={"Front","Back","Left","Right"};
     char distance[28],area[36],text[150];
     lengthText(distance,sizeof(distance),gapValue(plan.plot,(Field)app.handle),plan.metric);
-    number(area,sizeof(area),buildableArea(plan.plot)*squareUnit(plan),1);
+    squareText(area,sizeof(area),buildableArea(plan.plot),plan.metric);
     if (app.blocked) snprintf(text,sizeof(text),"%s is the last gap that fits",distance);
-    else snprintf(text,sizeof(text),"%s   ·   %s      /      %s %s for your home",
-                  app.matchGaps && !app.menu ? "All sides" : names[app.handle-Front],distance,area,areaUnit());
+    else snprintf(text,sizeof(text),"%s   ·   %s      /      %s for your home",
+                  app.matchGaps && !app.menu ? "All sides" : names[app.handle-Front],distance,area);
     double width=fmin(app.view.canvas.w-30,textWidth(text,15,true)+42);
     Rect bar={midX(app.view.canvas)-width/2,bottom(app.view.canvas)-69,width,45};
     fill(bar,app.blocked ? warning : pine,12);
@@ -1253,9 +1250,13 @@ static void toolbar(double width, double height, double left) {
         button(inset(ideas,3),HouseIdeas,0,HomeIcon,"House ideas");
         char amount[32],message[120];
         bool land=app.step==Land;
-        number(amount,sizeof(amount),(land ? app.plan.plot.area : buildableArea(app.plan.plot))*squareUnit(app.plan),land ? 3 : 2);
-        snprintf(message,sizeof(message),land ? "%s %s  ·  Click or drag an edge" : estimatedSetbacks(app.plan.plot) ?
-                 "≈ %s %s inside setbacks" : "%s %s inside setbacks",amount,areaUnit());
+        if (land) {
+            number(amount,sizeof(amount),app.plan.plot.area*squareUnit(app.plan),3);
+            snprintf(message,sizeof(message),"%s %s  ·  Click or drag an edge",amount,areaUnit());
+        } else {
+            squareText(amount,sizeof(amount),buildableArea(app.plan.plot),app.plan.metric);
+            snprintf(message,sizeof(message),"%s%s inside setbacks",estimatedSetbacks(app.plan.plot) ? "≈ " : "",amount);
+        }
         label(message,midX(app.view.canvas)-10,67,13,pine,true,.5,app.view.canvas.w-330);
     } else if (start) {
         double center=midX(app.view.canvas);
@@ -1505,15 +1506,13 @@ static void modelPanel(double width, double height, double panel, double left) {
     label(home ? "Flat in 3D" : land ? "Plot in 3D" : "3D view",x,y,18,ink,true);
     if (!home) button({x+w-87,y-17,87,34},EditRoads,0,RoadIcon,"Roads",false,false,true);
     if (home) {
-        char amount[36],summary[64];
-        number(amount,sizeof(amount),flatArea(app.plan)*squareUnit(app.plan),2);
-        snprintf(summary,sizeof(summary),"%s %s",amount,areaUnit());
+        char summary[64];
+        squareText(summary,sizeof(summary),flatArea(app.plan),app.plan.metric);
         label(summary,x,y+36,14,muted);
         miniature(app.plan,{x,y+62,w,w*.8},0,true);
         checkbox(x,bottom(r)-111,w,app.furniture,"Show furniture",ToggleFurniture);
         line(x,bottom(r)-84,x+w,bottom(r)-84,edge);
         button({x,bottom(r)-66,w,46},ShowPlan,0,PlotIcon,"Back to floor plan",false,true);
-        label(app.plan.name,midX(app.view.canvas),111,20,ink,true,.5,width-left-74);
         cameraControls(width,height,left,false);
         return;
     }
@@ -1594,7 +1593,6 @@ static void modelPanel(double width, double height, double panel, double left) {
     line(x,bottom(r)-84,x+w,bottom(r)-84,edge);
     button({x,bottom(r)-66,w,46},ShowPlan,0,PlotIcon,"Back to floor plan",false,true);
     if (exteriorView(app.modelView)) exteriorControls(app.plan);
-    else label(app.plan.name,midX(app.view.canvas),111,20,ink,true,.5,width-left-74);
     cameraControls(width,height,left,false);
 }
 
@@ -1692,8 +1690,9 @@ static void individualFloorPanel(Rect panel) {
         areaUsed+=area(s.bounds);
         ++rooms;
     }
-    char text[96];
-    snprintf(text,sizeof(text),"%d %s    /    %.2f %s",rooms,rooms==1 ? "space" : "spaces",areaUsed*squareUnit(proposedHome),areaUnit());
+    char text[96],used[40];
+    squareText(used,sizeof(used),areaUsed,proposedHome.metric);
+    snprintf(text,sizeof(text),"%d %s    /    %s",rooms,rooms==1 ? "space" : "spaces",used);
     label(text,x,y,14,muted,true,0,w);
     y+=22;
     double h=fmin(147,panel.h-455);
@@ -1813,13 +1812,11 @@ static void ideaControls(Rect r) {
         const Plan &home=displayedHome();
         double indoor=0;
         for (int i=0;i<home.spaces.count;++i) if (enclosed(home.spaces[i])) indoor+=area(home.spaces[i].bounds);
-        number(value,sizeof(value),indoor*squareUnit(home),1);
-        snprintf(text,sizeof(text),"%s %s",value,areaUnit());
+        squareText(text,sizeof(text),indoor,home.metric);
         label("Inside all floors",x,y+45,13,ink);
         label(text,x+w,y+45,13,ink,true,1,w*.52);
         if (bottom(r)-y>=89) {
-            number(value,sizeof(value),buildableArea(home.plot)*squareUnit(home),1);
-            snprintf(text,sizeof(text),"%s %s",value,areaUnit());
+            squareText(text,sizeof(text),buildableArea(home.plot),home.metric);
             label("Available per floor",x,y+68,13,ink);
             label(text,x+w,y+68,13,ink,true,1,w*.5);
         }
@@ -1850,8 +1847,8 @@ static void trialLandPanel(Rect r) {
     button({x+(w+8)*.5,y,(w-8)*.5,h},AdjustEdge,1,AddIcon,"Wider",false,false,true);
     y+=h+(compact ? 22 : 32);
     label("Setbacks",x,y,16,ink,true);
-    number(value,sizeof(value),buildableArea(plot)*squareUnit(proposedHome),1);
-    snprintf(text,sizeof(text),"%s %s inside",value,areaUnit());
+    squareText(value,sizeof(value),buildableArea(plot),proposedHome.metric);
+    snprintf(text,sizeof(text),"%s inside",value);
     label(text,x+w,y,13,muted,false,1,w-106);
     y+=compact ? 17 : 23;
     const char *labels[]={"None","A little","More"};
@@ -1948,9 +1945,9 @@ static const char *sizePreview(char *text, size_t size) {
     int index=findSpace(before,app.sampleSpace);
     const Space &room=before.spaces[index];
     char from[24],to[24];
-    number(from,sizeof(from),area(roomMeasurement(room))*squareUnit(before),2);
-    number(to,sizeof(to),area(roomMeasurement(after.spaces[index]))*squareUnit(before),2);
-    snprintf(text,size,"%s   ·   %s → %s %s   ·   Click to resize",spaceName(room),from,to,areaUnit());
+    squareText(from,sizeof(from),area(roomMeasurement(room)),before.metric);
+    squareText(to,sizeof(to),area(roomMeasurement(after.spaces[index])),before.metric);
+    snprintf(text,size,"%s   ·   %s → %s   ·   Click to resize",spaceName(room),from,to);
     return text;
 }
 
@@ -2269,8 +2266,8 @@ static void houseIdeas(double width, double height, double panel, double left) {
             ++spaces;
         }
         char summary[110],amount[36];
-        number(amount,sizeof(amount),occupied*squareUnit(proposedHome),1);
-        snprintf(summary,sizeof(summary),"%d spaces    ·    %s %s on this floor",spaces,amount,areaUnit());
+        squareText(amount,sizeof(amount),occupied,proposedHome.metric);
+        snprintf(summary,sizeof(summary),"%d spaces    ·    %s on this floor",spaces,amount);
         label(summary,center,y-8,12.5,ink,true,.5,width-left-434);
         label(app.trialLand ? "Drag an arrow to adjust the gap." : "Drag a wall to resize. Click a room to change it.",center,y+8,12,muted,false,.5,width-left-434);
     }

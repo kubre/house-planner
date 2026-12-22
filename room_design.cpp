@@ -1457,11 +1457,12 @@ void drawRoomEditor(double width,double height) {
     } else {
         char info[128];
         Rect size=roomMeasurement(s);
-        char w[30],d[30];
+        char w[30],d[30],amount[36];
+        squareText(amount,sizeof(amount),area(size),plan.metric);
         shortDistance(w,sizeof(w),size.w,plan.metric);
         shortDistance(d,sizeof(d),size.h,plan.metric);
-        snprintf(info,sizeof(info),"%s    /    %s%s × %s    /    %.2f %s",levelName(s.floor),
-                 app.insideSizes && (enclosed(s) || deck(s.kind)) ? "Inside  " : "",w,d,area(size)*squareUnit(plan),areaUnit());
+        snprintf(info,sizeof(info),"%s    /    %s%s × %s    /    %s",levelName(s.floor),
+                 app.insideSizes && (enclosed(s) || deck(s.kind)) ? "Inside  " : "",w,d,amount);
         label(info,side+17,midY(strip),13,muted,true,0,split-side-28);
     }
     bool editing=app.room.windowSide>=0;

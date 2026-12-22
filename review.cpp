@@ -50,9 +50,8 @@ void markDoors(const Concern *issue) {
 }
 
 static void statistic(double x, double y, double w, const char *name, double amount) {
-    char numberText[32],value[48];
-    number(numberText,sizeof(numberText),amount*squareUnit(app.plan),1);
-    snprintf(value,sizeof(value),"%s %s",numberText,areaUnit());
+    char value[48];
+    squareText(value,sizeof(value),amount,app.plan.metric);
     label(name,x,y,14,muted);
     label(value,x+w,y,14,ink,true,1,w*.48);
 }

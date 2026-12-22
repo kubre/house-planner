@@ -380,7 +380,7 @@ bool drawSiteDiagram(Rect area) {
             bool dimensions=inner.h>size*4.3 && inner.w>112;
             if (dimensions) y-=size*.50;
             label(plan.name,x,y-size*1.03,size*.76,ink,true,.5,available);
-            snprintf(text,sizeof(text),"%.2f %s",buildableArea(p)*squareUnit(plan),areaUnit());
+            squareText(text,sizeof(text),buildableArea(p),plan.metric);
             label(text,x,y,size,pine,true,.5,available);
             if (dimensions) {
                 siteLength(w,sizeof(w),envelope(p).w);
@@ -413,8 +413,9 @@ bool drawSiteDiagram(Rect area) {
         return true;
     }
     if (plot.w>90 && plot.h>90) {
-        char total[48];
-        snprintf(total,sizeof(total),"%.2f %s",p.area*squareUnit(plan),areaUnit());
+        char total[48],amount[36];
+        number(amount,sizeof(amount),p.area*squareUnit(plan),3);
+        snprintf(total,sizeof(total),"%s %s",amount,areaUnit());
         double available=plot.w-(small ? 38 : 60);
         label(plan.name,midX(plot)+10,midY(plot)-(small ? 15 : 9),small ? 14 : 26,ink,true,.5,available);
         label(total,midX(plot)+10,midY(plot)+(small ? 6 : 24),small ? 13 : 19,pine,true,.5,available);
@@ -692,7 +693,9 @@ void drawPlotSummary(Rect area) {
     }
     y+=17;
     if (hasSetbacks(p)) {
-        snprintf(value,sizeof(value),"%s%.2f %s",estimate ? "≈ " : "",buildableArea(p)*squareUnit(plan),areaUnit());
+        char inside[36];
+        squareText(inside,sizeof(inside),buildableArea(p),plan.metric);
+        snprintf(value,sizeof(value),"%s%s",estimate ? "≈ " : "",inside);
         label("Inside setbacks",x,y,14,muted);
         label(value,x+w,y,16,pine,true,1,w-112);
         if (p.shape==Rectangle) {

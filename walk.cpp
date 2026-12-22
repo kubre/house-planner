@@ -85,7 +85,7 @@ static bool standingPoint(const Space &s,Point &place,Point &aim) {
     Point preferred={fmin(w*.22,2.63),d-1.34};
     Point target={w*.53,d*.34};
     if (s.kind==Stairs || s.kind==Passage) preferred={w*.5,d-1.24};
-    if (s.kind==Parking || s.kind==Garden) preferred={w*.49,d-1.03};
+    if (s.kind==Parking || s.kind==Garden) preferred={s.kind==Parking ? w*.1 : w*.49,d-1.03};
     if (s.kind==Bedroom) preferred={w-1.83,d-1.43};
     if (s.kind==Hall) {
         for (int i=0;i<set.count;++i) {
@@ -126,6 +126,16 @@ static bool standingPoint(const Space &s,Point &place,Point &aim) {
         if (cost>=bestCost) return;
         Point here=roomPoint(s,p.x/w,p.y/d);
         if (!clearStep(here,here)) return;
+        if (!enclosed(s)) {
+            double facing=atan2(target.y-p.y,target.x-p.x);
+            for (int side=-1;side<2;++side) {
+                double x=cos(facing+side*.28),y=sin(facing+side*.28);
+                if (!clearStep(here,roomPoint(s,(p.x+12*x)/w,(p.y+12*y)/d))) cost+=100;
+                for (int i=0;i<set.count;++i)
+                    if (intersects(set.pieces[i].bounds,p,{p.x+6*x,p.y+6*y})) cost+=100;
+            }
+            if (cost>=bestCost) return;
+        }
         bestCost=cost;best=p;
     };
     consider(preferred,true);
@@ -858,10 +868,11 @@ void drawWalk(double width, double height) {
         button({14,frame.y+55,111,36},EditWalkRoom,0,PencilIcon,"Edit room",false,false,true);
     double w=fmin(88,(width-643)/plan.floors);
     if (!plan.spaces.count) {
-        char text[160],area[28],inside[60]={};
+        char text[160],area[28],inside[60]={},inner[36];
+        squareText(inner,sizeof(inner),buildableArea(plan.plot),plan.metric);
         number(area,sizeof(area),plan.plot.area*squareUnit(plan),3);
         if (hasSetbacks(plan.plot) && width>=1024)
-            snprintf(inside,sizeof(inside),"   /   %s%.2f %s inside",estimatedSetbacks(plan.plot) ? "≈ " : "",buildableArea(plan.plot)*squareUnit(plan),areaUnit());
+            snprintf(inside,sizeof(inside),"   /   %s%s inside",estimatedSetbacks(plan.plot) ? "≈ " : "",inner);
         snprintf(text,sizeof(text),"%s   ·   %s %s%s",plan.name,area,areaUnit(),inside);
         label(text,260,23,13,paper,true,0,width-650);
     } else if (w<62 || plan.floors>7) floorNavigation({247,7,275,32},VisitFloor,view.level,plan.floors);

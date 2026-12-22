@@ -486,9 +486,8 @@ static void roomTools(Rect r) {
     } else label(spaceName(s),r.x,y+16,16,ink,true,0,r.w-55-amountWidth);
     button({right(r)-40,y-5,40,40},TouchBack,0,CloseIcon,nullptr);
     Rect size=inside ? roomMeasurement(s) : s.bounds;
-    char amount[24],text[64];
-    number(amount,sizeof(amount),area(size)*squareUnit(plan),2);
-    snprintf(text,sizeof(text),"%s %s",amount,areaUnit());
+    char text[64];
+    squareText(text,sizeof(text),area(size),plan.metric);
     if (s.kind!=Stairs && !app.wall.first) {
         Rect amountField={right(r)-43-amountWidth,y-3,amountWidth,38};
         fill(amountField,mint,3);
@@ -993,13 +992,18 @@ static void viewStrip(Rect row, Page page) {
     if (!plan.spaces.count) {
         char text[64],numberText[30];
         bool margins=page==MarginsPage;
-        number(numberText,sizeof(numberText),(margins ? buildableArea(plan.plot) : plan.plot.area)*squareUnit(plan),margins ? 2 : 3);
-        snprintf(text,sizeof(text),"%s%s %s",margins && estimatedSetbacks(plan.plot) ? "≈ " : "",numberText,areaUnit());
+        if (margins) {
+            squareText(numberText,sizeof(numberText),buildableArea(plan.plot),plan.metric);
+            snprintf(text,sizeof(text),"%s%s",estimatedSetbacks(plan.plot) ? "≈ " : "",numberText);
+        } else {
+            number(numberText,sizeof(numberText),plan.plot.area*squareUnit(plan),3);
+            snprintf(text,sizeof(text),"%s %s",numberText,areaUnit());
+        }
         bool summary=app.model && page==StreetsPage && hasSetbacks(plan.plot);
         label(text,row.x+10,midY(row)-(summary ? 8 : 0),15,ink,true,0,row.w-252);
         if (summary) {
-            number(numberText,sizeof(numberText),buildableArea(plan.plot)*squareUnit(plan),2);
-            snprintf(text,sizeof(text),"Inside %s%s %s",estimatedSetbacks(plan.plot) ? "≈ " : "",numberText,areaUnit());
+            squareText(numberText,sizeof(numberText),buildableArea(plan.plot),plan.metric);
+            snprintf(text,sizeof(text),"Inside %s%s",estimatedSetbacks(plan.plot) ? "≈ " : "",numberText);
             label(text,row.x+10,midY(row)+10,11.5,pine,true,0,row.w-252);
         }
         if (!flat(plan.plot)) tile({right(row)-82,row.y+3,76,38},EnterWalk,0,"Walk",false,EyeIcon,true);
@@ -1020,9 +1024,7 @@ static void viewStrip(Rect row, Page page) {
     if (row.w<380) snprintf(title,sizeof(title),level()==roofFloor(plan) ? "Roof" : level() ? "%d" : "G",level());
     else snprintf(title,sizeof(title),"%s   /   %d",levelName(level(),plan),plan.floors);
     if (flat(plan.plot)) {
-        char amount[30];
-        number(amount,sizeof(amount),flatArea(plan)*squareUnit(plan),2);
-        snprintf(title,sizeof(title),"%s %s",amount,areaUnit());
+        squareText(title,sizeof(title),flatArea(plan),plan.metric);
         label(title,row.x+12,midY(row),15,ink,true,0,x-row.x-65);
     } else button({row.x+4,row.y+2,x-row.x-53,40},TouchPage,FloorsPage,FloorIcon,title,page==FloorsPage);
     button({x-45,row.y+2,40,40},Measure,0,RulerIcon,nullptr);
