@@ -23,13 +23,17 @@ static const Plan &design() {return app.menu==HouseIdeas ? proposedHome : app.pl
 static int level() {return app.menu==HouseIdeas ? app.ideaLevel : app.level;}
 static int selection() {return app.menu==HouseIdeas ? app.ideaSelected : app.selected;}
 
+static bool ideasInModel() {
+    return app.menu==HouseIdeas && app.model && app.ideaValid && !app.trialLand && !app.individualFloors && !flat(design().plot);
+}
+
 static Page tools() {
     if (app.confirmation) return ConfirmPage;
     if (app.menu==BrowsePlans) return FilesPage;
     if (app.menu==CheckPlan) return InspectPage;
     if (app.sitePanel) return StreetsPage;
     if (phone.page!=AutomaticPage) return phone.page;
-    if (app.model) return DesignPage;
+    if (app.model) return ideasInModel() ? IdeasPage : DesignPage;
     if (app.anchored || app.addingRoom) return AddPage;
     if (selection()) return DetailPage;
     if (app.menu==HouseIdeas) return app.trialLand ? MarginsPage : IdeasPage;
@@ -1097,10 +1101,10 @@ static void drawPhoneWorkspace(double width,double height) {
             bool street=app.modelView==StreetView;
             tile({right(view)-127,view.y+7,119,41},ShowStreet,0,street ? "Orbit view" : "Street view",false,street ? CubeIcon : RoadIcon);
         }
-        if (page==StreetsPage) {
+        if (page==StreetsPage || page==IdeasPage) {
             double w=exteriorView(app.modelView) ? fmin(119,view.w-238) : 119;
             double x=right(view)-(exteriorView(app.modelView) ? 133 : 8)-w;
-            tile({x,view.y+7,w,41},ShowExterior,0,exteriorView(app.modelView) ? "Floor" : "Outside",false,w>=101 ? HomeIcon : NoIcon);
+            tile({x,view.y+7,w,41},ShowExterior,0,exteriorView(app.modelView) ? "Floor" : "Exterior",false,w<101 ? NoIcon : exteriorView(app.modelView) ? PlotIcon : HomeIcon);
         } else if (design().spaces.count) {
             bool outside=exteriorView(app.modelView);
             double w=outside ? fmin(119,view.w-238) : 119;
@@ -1203,7 +1207,7 @@ static void changePage(Page page) {
         if (selection()) execute(CloseSelection);
         execute(EditTrialLand,page==LandPage || page==MarginsPage);
         if (page==LandPage) phone.page=LandPage;
-        if (page==IdeasPage && app.model) execute(ShowPlan);
+        if (page==IdeasPage && app.model && !ideasInModel()) execute(ShowPlan);
     } else if (page==IdeasPage) execute(HouseIdeas);
     else if (page==LandPage) execute(PlotTab);
     else if (page==MarginsPage) execute(OpenSpaceTab);

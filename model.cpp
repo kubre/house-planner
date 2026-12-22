@@ -2792,9 +2792,10 @@ static bool modelScene(const Plan &plan,int level,ModelView mode,bool miniature,
     double vertical=(recession+4)*scene.rise+(stack+(exterior ? 13+roofHeight : 8))*scene.run;
     bool touch=app.touch && (!app.exporting || app.exporting==ViewImage);
     bool outsideTools=exterior && !app.room.outside && !app.exporting;
+    double topTools=all && !miniature && app.touch && !app.exporting ? 44 : 0;
     scene.scale=sample ? fmin((view.w-12)/span,(view.h-8)/((recession+2)*scene.rise+(stack+storeyHeight+roofHeight)*scene.run)) :
                   miniature ? fmin((view.w-16)/(span+3),(view.h-18)/vertical) :
-                            fmin((view.w-(touch ? 24 : 86))*sx/(span+5),(view.h-(touch ? 32 : outsideTools ? 221 : 177))*sy/vertical)*app.modelZoom;
+                            fmin((view.w-(touch ? 24 : 86))*sx/(span+5),(view.h-(touch ? 32+topTools : outsideTools ? 221 : 177))*sy/vertical)*app.modelZoom;
     if (focus) {
         double height=(recession+1)*scene.rise+8*scene.run;
         double top=touch ? 51 : 41;
@@ -2817,8 +2818,9 @@ static bool modelScene(const Plan &plan,int level,ModelView mode,bool miniature,
     scene.offsetY=height*.5+(miniature ? 0 : app.modelOffset.y*sy);
     if (focus) scene.offsetY+=(touch ? 25.5 : 20.5)*sy;
     if (outsideTools && !touch && !miniature) scene.offsetY+=27*sy;
+    scene.offsetY+=topTools*.5*sy;
     bool context=!miniature && !flat(plan.plot) && (!plan.spaces.count || (app.sitePanel && (exterior || !level) && !app.exporting));
-    if (context) {
+    if (context || (topTools && exterior && !flat(plan.plot))) {
         if (!touch && exterior) scene.offsetY-=27*sy;
         fitSite(plan.plot,plan.spaces.count ? stack+(exterior ? 12+roofHeight : 8) : 0,app.modelZoom);
     }
