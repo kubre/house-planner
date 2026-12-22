@@ -181,7 +181,7 @@ static bool inside(const Plot &p,Rect rect,bool inner=true) {
 
 static constexpr double buildTolerance=20/304.8;
 
-static bool withinSetbacks(const Plot &plot,Rect r) {
+bool withinSetbacks(const Plot &plot,Rect r) {
     return inside(plot,r,false) && inside(plot,inset(r,buildTolerance));
 }
 
@@ -1298,51 +1298,6 @@ static Rect remainder(Rect space,Rect taken,Rect freed) {
     return best;
 }
 
-static bool placeParking(Plan &plan,const Plan &before,int index,Rect target) {
-    const Space &parking=before.spaces[index];
-    if (!placementFits(before,parking.floor,Parking,target)) return false;
-    Rect old=parking.bounds;
-    Rect freed=target.x>old.x+epsilon ? Rect{old.x,old.y,target.x-old.x,old.h} :
-               right(target)<right(old)-epsilon ? Rect{right(target),old.y,right(old)-right(target),old.h} :
-               target.y>old.y+epsilon ? Rect{old.x,old.y,old.w,target.y-old.y} :
-               Rect{old.x,bottom(target),old.w,fmax(0,bottom(old)-bottom(target))};
-    plan.spaces[index].bounds=target;
-    for (int i=0;i<before.spaces.count;++i) {
-        const Space &s=before.spaces[i];
-        if (i==index || s.floor!=parking.floor || !overlaps(s.bounds,target)) continue;
-        if (enclosed(s) || s.kind==Parking || s.kind==Cutout) return false;
-        Rect rest=remainder(s.bounds,target,freed);
-        if (!rest.w || !placementFits(before,s.floor,s.kind,rest)) return false;
-        plan.spaces[i].bounds=rest;
-        freed={};
-    }
-    return keepsAccess(plan,before,index);
-}
-
-bool turnParking(Plan &plan,int index) {
-    const Plan before=plan;
-    const Space &parking=before.spaces[index];
-    const Choice &cars=configurationChoice(parking.decor.layout==Automatic ? OneCar : parking.decor.layout);
-    bool upright=roomTurn(parking)%2;
-    Rect r=parking.bounds;
-    const double depths[]={18,16.5,15},spare[]={2,1,0},anchors[]={0,1,.5};
-    for (int share=0;share<2;++share)
-        for (double depth:depths) for (double extra:spare) {
-            double w=upright ? cars.width+extra : depth,h=upright ? depth : cars.width+extra;
-            for (double x:anchors) for (double y:anchors) {
-                Rect target={r.x+(r.w-w)*x,r.y+(r.h-h)*(1-y),w,h};
-                bool fits=share ? editBounds(plan,before,index,target,true) && keepsAccess(plan,before,index) :
-                                  placeParking(plan,before,index,target);
-                if (fits) {
-                    plan.spaces[index].turns=upright ? 0 : 1;
-                    return true;
-                }
-                for (int i=0;i<before.spaces.count;++i) plan.spaces[i].bounds=before.spaces[i].bounds;
-            }
-        }
-    return false;
-}
-
 void connectNearest(Plan &plan, int id) {
     if (!id) return;
     const Space &a=plan.spaces[findSpace(plan,id)];
@@ -1374,6 +1329,86 @@ void updateConnections(Plan &plan) {
         if (a.floor==b.floor && sharedLength(a.bounds,b.bounds)<2-epsilon)
             plan.links[i]=plan.links[--plan.links.count];
     }
+}
+
+static bool reshapeAlone(Plan &plan,const Plan &before,int index,Rect target) {
+    const Space &room=before.spaces[index];
+    if (!placementFits(before,room.floor,room.kind,target)) return false;
+    Rect old=room.bounds;
+    Rect freed=target.x>old.x+epsilon ? Rect{old.x,old.y,target.x-old.x,old.h} :
+               right(target)<right(old)-epsilon ? Rect{right(target),old.y,right(old)-right(target),old.h} :
+               target.y>old.y+epsilon ? Rect{old.x,old.y,old.w,target.y-old.y} :
+               Rect{old.x,bottom(target),old.w,fmax(0,bottom(old)-bottom(target))};
+    plan.spaces[index].bounds=target;
+    for (int i=0;i<before.spaces.count;++i) {
+        const Space &s=before.spaces[i];
+        if (i==index || s.floor!=room.floor || !overlaps(s.bounds,target)) continue;
+        if (enclosed(s) || s.kind==Parking || s.kind==Cutout) return false;
+        Rect rest=remainder(s.bounds,target,freed);
+        if (!rest.w || !placementFits(before,s.floor,s.kind,rest)) return false;
+        plan.spaces[i].bounds=rest;
+        freed={};
+    }
+    return true;
+}
+
+static bool addsProblems(const Plan &plan,const Plan &before,bool blockedDoors) {
+    PlanReview now,then;
+    inspectPlan(plan,now);
+    inspectPlan(before,then);
+    if (now.count>then.count || !blockedDoors) return now.count>then.count;
+    inspectAccess(plan,now);
+    inspectAccess(before,then);
+    return now.count>then.count;
+}
+
+static bool keepsEveryDoor(Plan &plan,const Plan &before) {
+    for (int i=0;i<plan.spaces.count;++i) {
+        const Space &s=plan.spaces[i];
+        if (!sameBounds(s.bounds,before.spaces[i].bounds) && furnitureWarning(plan,s) &&
+            !furnitureWarning(before,before.spaces[i])) return false;
+    }
+    updateConnections(plan);
+    for (int i=0;i<before.links.count;++i) {
+        const Link &link=before.links[i];
+        if (linked(plan,link.a,link.b)) continue;
+        connectNearest(plan,link.a);
+        connectNearest(plan,link.b);
+    }
+    return !addsProblems(plan,before,true);
+}
+
+bool turnSpace(Plan &plan,int index) {
+    const Plan before=plan;
+    const Space &room=before.spaces[index];
+    Rect r=room.bounds;
+    int turned=(roomTurn(room)+1)%4;
+    bool car=room.kind==Parking,warned=furnitureWarning(before,room);
+    const Choice &cars=configurationChoice(room.decor.layout==Automatic || !car ? OneCar : room.decor.layout);
+    double narrow=car ? fmax(cars.width,fmin(10,fmin(r.w,r.h))) : 0,deep=car ? limit(fmax(r.w,r.h),cars.depth,18) : 0;
+    bool tall=car ? turned%2==0 : r.w>r.h;
+    const double sizes[]={1,.9,.8,.7,.6,.5,.4},anchors[]={0,1,.5};
+    for (int pass=0;pass<3;++pass) for (double size:sizes) {
+        double across=car ? fmax(cars.width,narrow*size) : fmin(r.w,r.h);
+        double along=car ? fmax(cars.depth,deep*size) : fmax(across,fmax(r.w,r.h)*size);
+        if (!car && ((size<.7 && room.kind!=Passage) || along<across+.4*fabs(r.w-r.h))) break;
+        double w=tall ? across : along,h=tall ? along : across;
+        for (int share=0;share<2;++share) for (double x:anchors) for (double y:anchors) {
+            Rect target={r.x+(r.w-w)*x,r.y+(r.h-h)*(1-y),w,h};
+            plan=before;
+            if (!(share ? editBounds(plan,before,index,target,true) : reshapeAlone(plan,before,index,target))) continue;
+            bool crossed=false;
+            for (int i=0;i<plan.spaces.count;++i)
+                if (withinSetbacks(before.plot,before.spaces[i].bounds) && !withinSetbacks(plan.plot,plan.spaces[i].bounds)) crossed=true;
+            if (crossed) continue;
+            Space &next=plan.spaces[index];
+            next.turns=furnitureTurns(room.kind,target,turned,room.decor.layout);
+            if (!warned && furnitureWarning(plan,next)) continue;
+            if (pass==2 ? keepsEveryDoor(plan,before) : keepsAccess(plan,before,index) && !addsProblems(plan,before,!pass)) return true;
+        }
+    }
+    plan=before;
+    return false;
 }
 
 static double doorwayPreference(const Plan &plan, int floor, Kind kind, Rect room) {

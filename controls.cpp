@@ -865,6 +865,19 @@ static bool measureRoom(Plan &plan,const Plan &before,int index,Field field,doub
     return editBounds(plan,before,index,r,app.sharedWalls) || editBounds(plan,before,index,r,false);
 }
 
+static bool stepRoom(Plan &plan,const Plan &before,int index,int value) {
+    Field field=abs(value)==2 ? SpaceWidth : SpaceDepth;
+    Rect size=roomMeasurement(before.spaces[index]);
+    double step=plan.metric ? .1/metresPerFoot : .5,length=(field==SpaceWidth ? size.w : size.h)/step;
+    length=(value>0 ? floor(length+.02)+1 : ceil(length-.02)-1)*step;
+    Conflict conflict;
+    if (length>=2 && measureRoom(plan,before,index,field,length,0,conflict)) return true;
+    char text[200]="This is the smallest size.";
+    if (length>=2) conflictText(text,sizeof(text),before,conflict,true);
+    notify(text,true);
+    return false;
+}
+
 static bool measurePlot(Plot &p,const Plan &plan,Field field,double d,double value) {
     switch (field) {
         case Area: p.area=value/squareUnit(plan); p.width*=sqrt(p.area/plan.plot.area); return true;
@@ -1523,27 +1536,45 @@ static void suggest(Action action, int value, bool sampled=false) {
     prepareLayouts();
 }
 
-static void rotateContents(Space &space,Plan *plan=nullptr) {
-    int old=roomTurn(space);
-    space.turns=furnitureTurns(space.kind,space.bounds,(old+1)%4,space.decor.layout);
-    if (plan && space.kind==Parking && carFits(space.bounds) && (space.turns-old)%2==0 &&
-        !turnParking(*plan,findSpace(*plan,space.id))) {
-        const Choice &cars=configurationChoice(space.decor.layout==Automatic ? OneCar : space.decor.layout);
-        char w[26],d[26],text[120];
-        shortDistance(w,sizeof(w),cars.width,plan->metric);
-        shortDistance(d,sizeof(d),cars.depth,plan->metric);
-        snprintf(text,sizeof(text),"No space to turn the car. It needs %s × %s. Move a room first.",w,d);
-        notify(text,true);
+static void turnFurniture(Space &space) {
+    space.turns=furnitureTurns(space.kind,space.bounds,(roomTurn(space)+1)%4,space.decor.layout);
+}
+
+static bool turnRoom(Plan &plan,int index) {
+    const Space &room=plan.spaces[index];
+    Rect r=room.bounds;
+    if (room.kind==Parking ? furnitureTurns(room.kind,r,(roomTurn(room)+1)%4,room.decor.layout)%2!=roomTurn(room)%2 : fabs(r.w-r.h)<.5) {
+        turnFurniture(plan.spaces[index]);
+        return true;
     }
-    if (!plan || space.kind!=Stairs) return;
-    for (int direction=-1;direction<=1;direction+=2) {
-        int index=linkedFlight(*plan,space,direction);
-        while (index>=0) {
-            Space &next=plan->spaces[index];
-            next.turns=space.turns;
-            index=linkedFlight(*plan,next,direction);
+    const Plan before=plan;
+    char text[200];
+    if (!turnSpace(plan,index)) {
+        Conflict nearest={};
+        for (int i=0;i<9;++i) {
+            Space turned=room;
+            turned.bounds={r.x+(r.w-r.h)*(i%3)*.5,r.y+(r.h-r.w)*(i/3)*.5,r.h,r.w};
+            Conflict conflict=spaceConflict(plan,turned);
+            if (!conflict.type && !withinSetbacks(plan.plot,turned.bounds)) conflict={LineCrossed,room.id,0,room.kind};
+            if (!i || (conflict.type==RoomOverlap && (nearest.type!=RoomOverlap || conflict.actual<nearest.actual))) nearest=conflict;
         }
+        char reason[150]="Another room would lose its door.";
+        if (nearest.type) conflictText(reason,sizeof(reason),plan,nearest,true);
+        snprintf(text,sizeof(text),"No space to turn it. %s",reason);
+        notify(text,true);
+        return false;
     }
+    const char *changed=nullptr;
+    int count=0;
+    for (int i=0;i<plan.spaces.count;++i) {
+        if (i==index || sameBounds(plan.spaces[i].bounds,before.spaces[i].bounds)) continue;
+        changed=spaceName(plan.spaces[i]);
+        ++count;
+    }
+    if (count==1) snprintf(text,sizeof(text),"Turned. %.60s changed size to make room.",changed);
+    else if (count) snprintf(text,sizeof(text),"Turned. %d other spaces changed size to make room.",count);
+    if (count) notify(text);
+    return true;
 }
 
 static void checkTrial() {
@@ -1896,10 +1927,12 @@ static void previewAction(Action action, int value, bool sampled) {
     if (action!=Rotate && action!=ChangeSize && action!=PickSpace) return;
     Space &s=proposedHome.spaces[index];
     Plan before=proposedHome;
-    if (action==Rotate) rotateContents(s,&proposedHome);
+    if (action==Rotate && !turnRoom(proposedHome,index)) return;
     if (action==ChangeSize) {
         if (sampled) proposedHome=app.before;
-        else if (!scaleRoom(proposedHome,before,index,value,true)) {
+        else if (abs(value)>1) {
+            if (!stepRoom(proposedHome,before,index,value)) return;
+        } else if (!scaleRoom(proposedHome,before,index,value,true)) {
             notify("This size would affect other rooms. Try a different layout.",true);
             return;
         }
@@ -3104,7 +3137,7 @@ static void roomAction(Action action,int value) {
     }
     if (action==Rotate && (s.decor.layout==Individual || s.decor.count)) {
         Space turned=s;
-        rotateContents(turned);
+        turnFurniture(turned);
         if (!furnitureFits(walkPlan(),turned)) {
             turned.turns=(s.turns+2)%4;
             if (!furnitureFits(walkPlan(),turned)) {notify("Move the pieces apart before turning the room.",true);return;}
@@ -3117,7 +3150,8 @@ static void roomAction(Action action,int value) {
     remember(currentHistory(),plan);
     int previous=roomTurn(s);
     s.decor=style;
-    if (action==Rotate) rotateContents(s,s.kind==Parking ? &plan : nullptr);
+    if (action==Rotate && s.kind==Parking) turnRoom(plan,index);
+    else if (action==Rotate) turnFurniture(s);
     if (action==ChooseConfiguration) view.item=0;
     if (action==ChooseConfiguration || action==ChooseToilet || action==ResetFittings) {
         orientFurniture(plan,s.floor,s.id);
@@ -3906,7 +3940,9 @@ void execute(Action action, int value) {
             break;
         case ChangeSize:
             if (sampled) plan=proposedHome;
-            else if (index>=0 && !scaleRoom(plan,before,index,value,app.sharedWalls)) notify("Try Fit rooms or drag a wall to set the size yourself.",true);
+            else if (index>=0 && abs(value)>1) {
+                if (!stepRoom(plan,before,index,value)) return;
+            } else if (index>=0 && !scaleRoom(plan,before,index,value,app.sharedWalls)) notify("Try Fit rooms or drag a wall to set the size yourself.",true);
             keepKitchenAccess(plan,before);
             break;
         case ChangeFloor:
@@ -4010,7 +4046,7 @@ void execute(Action action, int value) {
             if (index>=0) removeSpace(plan,app.selected);
             app.replacing=false;app.scroll=0;app.selected=app.linkSource=0; break;
         case Rotate:
-            if (index>=0) rotateContents(plan.spaces[index],&plan);
+            if (index>=0 && !turnRoom(plan,index)) return;
             break;
         case StartLink: app.linkSource=app.linkSource ? 0 : app.selected; break;
         case RemoveLink: toggleLink(plan,app.selected,value); break;
@@ -4375,6 +4411,14 @@ static void finishOpeningShift() {
         app.blocked=false;
         notify(app.refusal,true);
     }
+}
+
+void startPan(Point p) {
+    app.start=p;
+    app.initialOffset=app.menu==HouseIdeas ? app.ideaOffset : app.offset;
+    app.initialView=app.view;
+    app.moved=false;
+    app.drag=Pan;
 }
 
 void press(Point p, int button) {

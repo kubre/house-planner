@@ -498,6 +498,7 @@ Field plotSide(const Plot &plot, int edge);
 void drawPanel(double x, double y, double width, double height);
 void notify(const char *message, bool error=false);
 void initialize(bool load);
+void startPan(Point p);
 void press(Point p, int button);
 void move(Point p);
 void release(Point p);

@@ -3,7 +3,7 @@
 
 enum Page {
     AutomaticPage, LandPage, MarginsPage, StreetsPage, RoomsPage, IdeasPage, FloorsPage, FilesPage,
-    AddPage, ReadyPage, ChangePage, SplitPage, DesignPage, DetailPage, InspectPage, ConfirmPage
+    AddPage, ReadyPage, ChangePage, SplitPage, MorePage, DesignPage, DetailPage, InspectPage, ConfirmPage
 };
 
 struct Phone {
@@ -427,15 +427,25 @@ static void roomsTools(Rect r) {
         tile(cell({r.x,y,r.w,43},2,3),ToggleGrid,0,"Grid",app.grid,GridIcon);
         return;
     }
-    tile(cell({r.x,y+7,r.w,46},0,3),TouchPage,ReadyPage,"Ready-made",false,FloorIcon);
-    tile(cell({r.x,y+7,r.w,46},1,3),Arrange,0,"Fit rooms",false,PlotIcon);
-    tile(cell({r.x,y+7,r.w,46},2,3),ToggleSizes,0,"Sizes",app.showSizes);
-    y+=75;
-    tile(cell({r.x,y,r.w,42},0,2),ToggleFurniture,0,"Furniture",app.furniture,EyeIcon);
-    tile(cell({r.x,y,r.w,42},1,2),ToggleGrid,0,"Grid",app.grid,GridIcon);
-    y+=50;
-    tile(cell({r.x,y,r.w,43},0,2),NewFloor,0,"Add floor",false,AddIcon);
-    tile(cell({r.x,y,r.w,43},1,2),CheckPlan,0,"Check plan",false,CheckIcon);
+    tile(cell({r.x,y,r.w,46},0,2),TouchPage,ReadyPage,"Ready-made",false,PlotIcon);
+    tile(cell({r.x,y,r.w,46},1,2),Arrange,0,"Fit rooms",false,SpacesIcon);
+    label("Tap a room to change it.",r.x,y+68,14,ink,true,0,r.w);
+    y+=86;
+    tile(cell({r.x,y,r.w,41},0,3),ToggleFurniture,0,"Furniture",app.furniture);
+    tile(cell({r.x,y,r.w,41},1,3),ToggleSizes,0,"Sizes",app.showSizes);
+    tile(cell({r.x,y,r.w,41},2,3),ToggleGrid,0,"Grid",app.grid);
+}
+
+static void lengthStep(Rect r,Field field,double length) {
+    char text[26];
+    int step=field==SpaceWidth ? 2 : 3;
+    tile({r.x,r.y,42,r.h},ChangeSize,-step,nullptr,false,MinusIcon);
+    tile({right(r)-42,r.y,42,r.h},ChangeSize,step,nullptr,false,AddIcon);
+    Rect value={r.x+45,r.y,r.w-90,r.h};
+    shortDistance(text,sizeof(text),length,design().metric);
+    label(field==SpaceWidth ? "Width" : "Depth",midX(value),value.y+12,12,muted,false,.5,value.w);
+    label(text,midX(value),value.y+31,14,pine,true,.5,value.w);
+    target(value,EditField,field);
 }
 
 static void roomTools(Rect r) {
@@ -445,6 +455,12 @@ static void roomTools(Rect r) {
     const Space &s=plan.spaces[index];
     bool trial=app.menu==HouseIdeas;
     double y=r.y;
+    bool swapping=trial ? app.ideaSwap : app.swapSource!=0;
+    if (swapping || (app.linkSource && !trial)) {
+        toolName(r,swapping ? "Tap the room to swap with" : "Tap the room to join");
+        tile({r.x,r.y+50,r.w,46},swapping ? Swap : StartLink,0,"Cancel",false,CloseIcon);
+        return;
+    }
     if (app.wall.first) {
         int link=linkIndex(plan,s.id,app.wall.second);
         int other=findSpace(plan,app.wall.second);
@@ -459,13 +475,11 @@ static void roomTools(Rect r) {
     }
     bool inside=(enclosed(s) || deck(s.kind)) && s.kind!=Stairs && !app.wall.first;
     double amountWidth=fmin(91,r.w*.286);
-    double basisWidth=inside ? fmin(83,r.w*.263) : 0;
     if (s.kind==Stairs && !app.wall.first) {
         tile({r.x,y-6,r.w-147,41},FurnishRoom,0,"Flight & 3D",false,StairIcon);
         tile({right(r)-141,y-6,92,41},Rotate,0,"Turn 90°",false,RotateIcon);
-    } else label(spaceName(s),r.x,y+16,16,ink,true,0,r.w-55-amountWidth-basisWidth);
+    } else label(spaceName(s),r.x,y+16,16,ink,true,0,r.w-55-amountWidth);
     button({right(r)-40,y-5,40,40},TouchBack,0,CloseIcon,nullptr);
-    if (inside) sizeBasisButton({right(r)-48-amountWidth-basisWidth,y-3,basisWidth,38});
     Rect size=inside ? roomMeasurement(s) : s.bounds;
     char amount[24],text[64];
     number(amount,sizeof(amount),area(size)*squareUnit(plan),2);
@@ -512,36 +526,44 @@ static void roomTools(Rect r) {
         }
         return;
     }
-    char w[26],d[26];
-    shortDistance(w,sizeof(w),size.w,plan.metric);
-    shortDistance(d,sizeof(d),size.h,plan.metric);
-    tile(cell({r.x,y,r.w,40},0,3),EditField,SpaceWidth,w,false,PencilIcon);
-    tile(cell({r.x,y,r.w,40},1,3),EditField,SpaceDepth,d,false,PencilIcon);
-    tile(cell({r.x,y,r.w,40},2,3),EditField,Name,"Name",false,PencilIcon);
-    y+=47;
-    if (!trial && s.floor && enclosed(s) && plan.plot.shape==Rectangle) {
-        tile(cell({r.x,y,r.w,41},0,4),ChangeSize,-1,nullptr,false,MinusIcon);
-        tile(cell({r.x,y,r.w,41},1,4),ChangeSize,1,nullptr,false,AddIcon);
-        tile(cell({r.x,y,r.w,41},2,4),BalconyPanel,1,"Balcony");
-        tile(cell({r.x,y,r.w,41},3,4),Rotate,0,"Turn");
-    } else {
-        tile(cell({r.x,y,r.w,41},0,3),ChangeSize,-1,"Smaller",false,MinusIcon);
-        tile(cell({r.x,y,r.w,41},1,3),ChangeSize,1,"Bigger",false,AddIcon);
-        tile(cell({r.x,y,r.w,41},2,3),Rotate,0,"Turn",false,RotateIcon);
+    if (s.kind!=Cutout) {
+        lengthStep(cell({r.x,y,r.w,46},0,2,8),SpaceWidth,size.w);
+        lengthStep(cell({r.x,y,r.w,46},1,2,8),SpaceDepth,size.h);
     }
-    y+=48;
-    bool walls=enclosed(s.kind) && !flat(plan.plot);
-    int columns=walls ? 4 : 3;
-    Rect changes={r.x,y,r.w,41};
-    tile(cell(changes,0,columns),TouchPage,ChangePage,"Change");
-    tile(cell(changes,1,columns),TouchPage,SplitPage,"Split");
-    tile(cell(changes,2,columns),Swap,0,"Swap",trial ? app.ideaSwap : app.swapSource!=0);
-    if (walls) tile(cell(changes,3,columns),ToggleWalls,0,s.wallFree ? "Add walls" : "No walls",s.wallFree);
-    y+=48;
-    if (s.kind==Cutout) label("Not part of your flat",r.x,y+20,13,muted,false,0,r.w*.5-8);
-    else tile({r.x,y,r.w*.5-3,41},FurnishRoom,0,furnishingTitle(s.kind),false,CubeIcon,true);
-    tile({midX(r)+2,y,r.w*.25-5,41},trial ? EnterWalk : StartLink,0,trial ? "Walk" : "Link",app.linkSource!=0,trial ? EyeIcon : LinkIcon);
-    tile({right(r)-r.w*.25+2,y,r.w*.25-2,41},Remove,0,"Remove");
+    y+=54;
+    tile(cell({r.x,y,r.w,46},0,3),Rotate,0,"Turn",false,RotateIcon);
+    tile(cell({r.x,y,r.w,46},1,3),TouchPage,ChangePage,"Change");
+    tile(cell({r.x,y,r.w,46},2,3),Remove,0,"Remove");
+    y+=54;
+    double main=s.kind==Cutout ? 0 : r.w*.667;
+    if (main) tile({r.x,y,main-3,46},FurnishRoom,0,furnishingTitle(s.kind),false,CubeIcon,true);
+    tile({r.x+main+(main ? 2 : 0),y,r.w-main-(main ? 2 : 0),46},TouchPage,MorePage,"More",false,MoreIcon);
+    label(s.kind==Passage ? "A passage joins rooms. Tap a wall to open it." : "Drag to move or resize. Tap a wall to open it.",
+          r.x,y+63,13,muted,false,0,r.w);
+}
+
+static void moreTools(Rect r) {
+    const Plan &plan=design();
+    int index=findSpace(plan,selection());
+    if (index<0) return;
+    const Space &s=plan.spaces[index];
+    bool trial=app.menu==HouseIdeas;
+    toolName(r,spaceName(s),true);
+    struct Choice {Action action;int value;const char *name;Icon glyph;bool selected;} choices[8];
+    int count=0;
+    choices[count++]={EditField,Name,"Rename",PencilIcon,false};
+    choices[count++]={EditField,Size,"Set area",PencilIcon,false};
+    choices[count++]={TouchPage,SplitPage,"Split in two",PlotIcon,false};
+    choices[count++]={Swap,0,"Swap places",RotateIcon,false};
+    if (!trial) choices[count++]={StartLink,0,"Join by a door",LinkIcon,false};
+    else choices[count++]={EnterWalk,0,"Walk",EyeIcon,false};
+    if (enclosed(s.kind) && !flat(plan.plot)) choices[count++]={ToggleWalls,0,s.wallFree ? "Add walls" : "Remove all walls",GridIcon,s.wallFree};
+    if (!trial && s.floor && enclosed(s) && plan.plot.shape==Rectangle) choices[count++]={BalconyPanel,1,"Balcony",AddIcon,false};
+    if (enclosed(s) || deck(s.kind)) choices[count++]={SizeBasis,0,"Inside sizes",RulerIcon,app.insideSizes};
+    for (int i=0;i<count;++i) {
+        const Choice &c=choices[i];
+        tile(cell({r.x,r.y+43+i/2*48.,r.w,42},i%2,2),c.action,c.value,c.name,c.selected,c.glyph);
+    }
 }
 
 static void modelTools(Rect r) {
@@ -1100,6 +1122,7 @@ static void drawPhoneWorkspace(double width,double height) {
             break;
         case AddPage: case ChangePage: case SplitPage: roomChoices(panel,page);break;
         case DetailPage: roomTools(panel);break;
+        case MorePage: moreTools(panel);break;
         case FloorsPage: floorsTools(panel);break;
         case DesignPage: modelTools(panel);break;
         case FilesPage: plansTools(panel);break;
@@ -1133,7 +1156,7 @@ static void changePage(Page page) {
         phone.page=FloorsPage;
         return;
     }
-    if (page==ReadyPage) {phone.page=page;return;}
+    if (page==ReadyPage || page==MorePage) {phone.page=page;return;}
     if (page==StreetsPage) {execute(EditRoads);return;}
     app.sitePanel=false;
     if (page==ChangePage || page==SplitPage) {
@@ -1225,6 +1248,7 @@ static void tap(Target control) {
         return;
     }
     if (action==EditField) phone.upper=true;
+    if (phone.page==MorePage && action!=SizeBasis) phone.page=AutomaticPage;
     if (action==EnterWalk) {
         if (!app.walk.active) phone.looking=phone.moving=false;
         execute(action,value);
@@ -1292,6 +1316,14 @@ void touchStart(Point p) {
     }
 }
 
+static bool onUnselectedPlan(Point p) {
+    bool trial=app.menu==HouseIdeas;
+    if (app.model || app.sitePanel || app.room.id || app.ruler.active || app.placing!=kindCount || roofShown() ||
+        (app.menu && !trial) || (trial ? !app.ideaValid || app.trialLand : app.step!=Rooms)) return false;
+    int index=findSpace(design(),selection());
+    return index<0 || !contains(inset(screenRect(design().spaces[index].bounds),-18),p);
+}
+
 void touchMove(Point p) {
     if (!phone.pointer) return;
     if (app.walk.active) {
@@ -1315,7 +1347,8 @@ void touchMove(Point p) {
     if (!contains(phone.canvas,phone.press)) return;
     if (!phone.drag) {
         phone.drag=true;
-        press(phone.press,1);
+        if (selected==None && onUnselectedPlan(phone.press)) startPan(phone.press);
+        else press(phone.press,1);
     }
     if (app.drag!=NoDrag) move(p);
 }
