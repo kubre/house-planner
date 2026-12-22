@@ -8,6 +8,8 @@ static int magnifiedPage;
 constexpr Rect sheetArea={0,0,1500,1060};
 constexpr double pictureScale=.16,rowHeight=68,barHeight=50;
 
+bool collectingSheets() {return collecting;}
+
 static void startPage() {
     pen=cairo_create(sheets[sheets.count-1].drawing);
     cairo_set_line_cap(pen,CAIRO_LINE_CAP_ROUND);

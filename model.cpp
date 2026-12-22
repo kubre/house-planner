@@ -3138,6 +3138,8 @@ void drawExteriorPicture(Rect r,int index) {
     if (exteriorImages) drawSample(r,exteriorImages,exteriorHeight,index);
 }
 
+bool quickModel(const Plan &plan,int level,ModelView mode) {return modelScene(plan,level,mode,false,app.view.canvas);}
+
 bool drawModel(const Plan &plan,int level,ModelView mode,bool miniature) {
     if (miniature) {
         cairo_surface_t *out=cairo_get_target(pen);

@@ -1,6 +1,6 @@
 # House Planner
 
-House Planner 3.4 lets you start with the land area alone. The Android app, the offline web page and the desktop app use the same C++ geometry, room editor, 3D renderer and editable plan files.
+House Planner 3.5 lets you start with the land area alone. The Android app, the offline web page and the desktop app use the same C++ geometry, room editor, 3D renderer and editable plan files.
 
 ## Start here
 
@@ -211,6 +211,8 @@ The model uses 304.8 mm per foot, 10 ft between floors, a 0.17 ft allowance at e
 ### Drawing set
 
 On a computer, choose **Export**, then **Drawing set**. On a phone, choose **Files**, then **Drawings**. Look through the sheets, click one to look closer, then choose **Save PDF** or **Save CAD**.
+
+The set opens with a cover: the house from the street, every floor and the main numbers. To share only that page as a picture, choose **Export → Presentation** on a computer or **Files → Presentation picture** on a phone.
 
 The PDF starts with the coloured plans and adds black line sheets on A3: a site plan with the area statement, one plan per floor with dimension chains, a column layout, two sections, four elevations, a door and window schedule and a table of quantities. Section A cuts the stairs. The marks D1 and W1 on the plans match the schedule. A flat has the plan, the schedule and the quantities.
 

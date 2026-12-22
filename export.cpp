@@ -194,7 +194,7 @@ const char *fileExtension(FileType type) {
 void exportName(char *name,int size,FileType type) {
     const char *title=app.plan.name;
     while (*title==' ' || *title=='.') ++title;
-    const char *view=type==ViewImage ? "Photo" : type==ModelImage ? "3D" :
+    const char *view=type==ViewImage ? "Photo" : type==ModelImage ? "3D" : type==CoverImage ? "Presentation" :
                      type==Picture ? (flat(app.plan.plot) ? "Plan" : app.plan.spaces.count ? levelName(app.level) : "Site") : "";
     snprintf(name,size,"%s%s%s",*title ? title : "House plan",*view ? " - " : "",view);
     for (char *p=name;*p;++p) {
@@ -257,6 +257,11 @@ static int drawFloors(bool pdf) {
 
 void printDocument() {
     const PrintState state=beginPrint(Document);
+    if (app.plan.spaces.count) {
+        drawCover();
+        namePage("Cover","Street view");
+        finishPage();
+    }
     schedule(drawingSheets(drawFloors(true)));
     endPrint(state);
 }
@@ -290,6 +295,7 @@ bool writeDrawing(FILE *file, FileType type) {
     const PrintState state=beginPrint(type);
     bool drawn=true;
     if (pdf) printDocument();
+    else if (type==CoverImage) drawCover();
     else if (photo) {
         const Plan &plan=walkPlan();
         app.view.canvas={0,0,frame.w,frame.h};

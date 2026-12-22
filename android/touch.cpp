@@ -697,12 +697,12 @@ static void plansTools(Rect r) {
     tile(cell({r.x,y,r.w,40},1,columns),ExportFile,app.model ? ModelImage : Picture,"Image");
     tile(cell({r.x,y,r.w,40},2,columns),ExportFile,Editable,"Backup");
     y+=49;
-    if (designCount>pageSize) {
-        tile(cell({r.x,y,r.w,38},0,2),designPage ? VersionPage : None,designPage-1,"Previous");
-        tile(cell({r.x,y,r.w,38},1,2),(designPage+1)*pageSize<designCount ? VersionPage : None,designPage+1,"Next");
-    } else {
-        label("Drawings has the sheets to save as PDF or CAD.",r.x,y+16,13,muted,false,0,r.w);
+    bool paged=designCount>pageSize;
+    if (paged) {
+        tile(cell({r.x,y,r.w,38},0,3),designPage ? VersionPage : None,designPage-1,"Previous");
+        tile(cell({r.x,y,r.w,38},1,3),(designPage+1)*pageSize<designCount ? VersionPage : None,designPage+1,"Next");
     }
+    if (app.plan.spaces.count) tile(paged ? cell({r.x,y,r.w,38},2,3) : Rect{r.x,y,r.w,38},ExportFile,CoverImage,paged ? "Picture" : "Presentation picture",false,paged ? NoIcon : CameraIcon);
 }
 
 static void planList(Rect r) {

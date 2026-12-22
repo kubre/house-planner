@@ -138,7 +138,7 @@ static void exportFile(FileType type) {
         snprintf(path,sizeof(path),"%s/%s %s%s",folder,title,date,fileExtension(type));
         if (access(path,F_OK)==0) {++stamp;continue;}
         if (!exportDrawing(path,type)) notify("Could not write the file to Downloads.",true);
-        else notify(type==ViewImage ? "Photo saved to Downloads." : type==ModelImage ? "3D image saved to Downloads." : type==Picture ? "Floor image saved to Downloads." :
+        else notify(type==ViewImage ? "Photo saved to Downloads." : type==ModelImage ? "3D image saved to Downloads." : type==CoverImage ? "Presentation saved to Downloads." : type==Picture ? "Floor image saved to Downloads." :
             type==Document ? "PDF drawings saved to Downloads." : type==CadDrawing ? "CAD file saved to Downloads." : "Editable plan saved to Downloads. Open it from My plans.");
         return;
     }
@@ -236,7 +236,7 @@ int main(int argc, char **argv) {
         cairo_surface_destroy(surface);
         return ok ? 0 : 1;
     }
-    SDL_SetAppMetadata("House Planner","3.4","in.kubre.houseplanner");
+    SDL_SetAppMetadata("House Planner","3.5","in.kubre.houseplanner");
     if (!SDL_Init(SDL_INIT_VIDEO)) {fprintf(stderr,"%s\n",SDL_GetError());return 1;}
     SDL_Rect display;
     if (SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(),&display)) {

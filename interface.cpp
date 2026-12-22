@@ -2508,16 +2508,16 @@ void placeMenu(double width,double height) {
 
 static void exportMenu(double width) {
     app.targetCount=0;
-    constexpr int count=4;
+    constexpr int count=5;
     Rect r={width-319,65,299,49+count*59};
     card(r,14);
     label("Drawings and files",r.x+18,r.y+23,15,ink,true);
     bool site=!app.plan.spaces.count && app.plan.floors==1;
-    const char *title[count]={"Drawing set",site ? "Site plan" : "Floor plan","3D image","Editable plan"};
-    const char *detail[count]={"See every sheet, then save PDF or CAD",site ? "Land and surroundings" : "Current floor in PNG format",app.model && exteriorView(app.modelView) ? "Exterior at this angle" :
+    const char *title[count]={"Drawing set","Presentation",site ? "Site plan" : "Floor plan","3D image","Editable plan"};
+    const char *detail[count]={"See every sheet, then save PDF or CAD",site ? "Add rooms first" : "The whole house in one picture to share",site ? "Land and surroundings" : "Current floor in PNG format",app.model && exteriorView(app.modelView) ? "Exterior at this angle" :
         app.model && app.modelView==FloorStack ? "All floors at this angle" : "Current floor, centred to fit","Reopen from My plans"};
-    const char *format[count]={"PDF","PNG","PNG","HOUSE"};
-    FileType types[count]={Document,Picture,ModelImage,Editable};
+    const char *format[count]={"PDF","PNG","PNG","PNG","HOUSE"};
+    FileType types[count]={Document,CoverImage,Picture,ModelImage,Editable};
     for (int i=0;i<count;++i) {
         Rect option={r.x+7,r.y+42+i*59,r.w-14,57};
         if (contains(option,app.mouse)) fill(option,mint,9);
@@ -2526,7 +2526,7 @@ static void exportMenu(double width) {
         label(title[i],option.x+70,option.y+18,14,ink,true);
         label(detail[i],option.x+70,option.y+38,12.5,muted);
         if (types[i]==Document) target(option,ViewDrawings);
-        else target(option,ExportFile,types[i]);
+        else if (types[i]!=CoverImage || app.plan.spaces.count) target(option,ExportFile,types[i]);
     }
 }
 

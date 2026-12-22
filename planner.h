@@ -48,7 +48,9 @@ enum Action {
 };
 
 enum Step { Land, Rooms, Margins };
-enum FileType { NoFile, Picture, Document, Editable, ModelImage, ViewImage, CadDrawing };
+enum FileType { NoFile, Picture, Document, Editable, ModelImage, ViewImage, CadDrawing, CoverImage };
+void drawCover();
+bool collectingSheets();
 enum LayoutChange { SameLayout, StairsAdded, ChangedLayout };
 enum ModelView { FloorCutaway, FloorStack, HouseExterior, StreetView };
 inline bool exteriorView(ModelView view) {return view==HouseExterior || view==StreetView;}
@@ -427,6 +429,7 @@ void stairControls(Rect area,const Space &room);
 void detailsAction(Action action,int value);
 void markDoors(const Concern *issue);
 bool drawModel(const Plan &plan, int level, ModelView mode, bool miniature=false);
+bool quickModel(const Plan &plan,int level,ModelView mode);
 bool drawInteriorView(const Plan &plan, Rect frame);
 bool interiorScene(const Plan &plan,Rect frame,const WalkView &view);
 const Plan &walkPlan();
