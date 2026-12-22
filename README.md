@@ -1,6 +1,6 @@
 # House Planner
 
-House Planner 2.0 lets you start with the land area alone. The Android app, the offline web page and the desktop app use the same C++ geometry, room editor, 3D renderer and editable plan files.
+House Planner 2.1 lets you start with the land area alone. The Android app, the offline web page and the desktop app use the same C++ geometry, room editor, 3D renderer and editable plan files.
 
 ## Start here
 
@@ -23,21 +23,47 @@ Select **3D → Exterior → Street view** on desktop. Use **Walk in** to start 
 
 ## Building rules
 
-Open **Rules** and choose **Enforce**, **Warn** or **No rules**. The setting applies to all floors of this plan. Switching modes keeps the rooms and measurements in place.
+Open **Rules** and select the box under the title. Search for your state or city, or choose **Custom** to enter your own numbers.
+
+- **Rules ready** covers 28 Maharashtra corporations and other Maharashtra towns and villages under the common state rulebook. The app fills in the gaps, floor area limit and height limit for your road width and plot size, and updates them when you change the road, land or number of floors.
+- **No rules yet** covers every other state and union territory, plus Mumbai, Lonavala and the Maharashtra hill stations, which have separate rulebooks. Enter your own numbers there.
+- Choose **Detached**, **Semi-detached**, **Row house** or **Old town**. Choose **Semi-detached** again to swap the shared side. Old town means the congested area marked on the development plan, or a village gaothan.
+
+Choosing a place never moves your rooms. If the house breaks a rule in Enforce, the app switches to Warn.
+
+### Maharashtra coverage
+
+The numbers come from the [Unified Development Control and Promotion Regulations](https://dtp.maharashtra.gov.in/en/acts-rules/), January 2025 edition. Later amendments are not included.
+
+| Check | Regulation | What the app does |
+| --- | --- | --- |
+| Gaps | 6.1, 6.2 | Sets the gap for each side. Houses above three storeys need wider side and rear gaps. The app uses the same height thresholds in old town, which is an assumption. |
+| Floor area | 6.1, 6.3, 6.6, 6.8 | Shows the largest total, including area you pay for and the 60% ancillary allowance. An amber bar means the house is above the basic amount. |
+| Height | 6.10 | Uses 24 m on roads below 12 m wide, then the limit for your type of city |
+| Balconies | 9.14 | Checks depth and distance to the plot edge |
+| Bathrooms | 9.4 | Checks area and width |
+| Stairs | 9.28, 9.29 | Checks width, tread and riser for an individual house |
+| Parking | 8.2 | Compares the car spaces needed with the ones that fit in your parking rooms |
+
+Windows, ceiling height, flood lines, highway building lines, heritage areas and special roads are not checked. Some cities have a note in the panel about areas with their own rules. Confirm the result with your architect and local authority.
+
+### Modes and limits
+
+Choose **Enforce**, **Warn** or **No rules**. The setting applies to all floors of this plan. Switching modes keeps the rooms and measurements in place.
 
 - **Enforce** keeps rooms within the setback lines, checks balcony projections and refuses an edit that goes over a limit. A wall you drag stops at the limit. Resolve conflicts before you return to Enforce.
 - **Warn** lets rooms cross setback lines and limits. Select an orange mark to see the issue in Plan check. Choose **Edit space** to move or resize it.
 - **No rules** keeps the lines as guides. Both Warn and No rules allow manual placement up to the plot boundary. Neither allows rooms to overlap or extend past the plot.
 
-Three limits are optional. Each one stays off until you enter the number from your local authority.
+With custom rules, three limits are optional. Each one stays off until you enter the number from your local authority.
 
 | Limit | What the app measures |
 | --- | --- |
-| **Ground cover** | The combined outline of enclosed rooms on every floor, as a share of the plot |
-| **FSI (FAR)** | Enclosed floor area on all floors divided by the plot area |
+| **Cover** | The combined outline of enclosed rooms on every floor, as a share of the plot |
+| **FSI (FAR)** | Enclosed rooms and balconies on all floors divided by the plot area |
 | **Height** | 10 ft for each floor up to the highest one with a room other than stairs |
 
-Parking, balconies, terraces, gardens and open areas without walls are not counted. Authorities count these spaces differently, so compare the totals with your local rules. **House ideas** keeps its suggestions within the limits. The app does not check all building regulations.
+Parking, terraces, gardens and open areas without walls are not counted. Under the Maharashtra rules, a ground floor used only for parking, stairs and passages does not count toward floor area or height. Authorities count these spaces differently, so compare the totals with your local rules. **House ideas** keeps its suggestions within the limits. The app does not check all building regulations.
 
 ## 9 m frontage and two-bedroom home
 
@@ -49,7 +75,7 @@ The black dashed line appears to leave 2.25 m at the front, 1.50 m at the back a
 
 Select an enclosed room above ground level on a rectangular plot. Choose **Balcony**, select the side and depth, then check the outline. The app shows the distance past the setback line and the amount it would take from the room. If you accept a recess, the whole room gets shorter. Undo restores the room and door in one step. Use version 1.8 or later to open plans with projecting balconies.
 
-The preview uses the non-congested case in [Maharashtra UDCPR, 30 January 2025, §9.14](https://dtp.maharashtra.gov.in/en/acts-rules/). Balcony depth is 1 to 2 m. Below 24 m building height, the preview keeps 2 m clear to each boundary. From 24 m it uses 6 m on the first floor and 4.5 m above. The app estimates height at 3.048 m per floor. It respects larger minimum distances you enter. Check the site classification, actual height, local rules and structural support with a professional. The check covers this balcony tool only. It does not certify existing balconies or allow enclosed rooms past the line.
+Unless you choose **Old town**, where the preview keeps 1 m clear, it uses the non-congested case in [Maharashtra UDCPR, 30 January 2025, §9.14](https://dtp.maharashtra.gov.in/en/acts-rules/). Balcony depth is 1 to 2 m. Below 24 m building height, the preview keeps 2 m clear to each boundary. From 24 m it uses 6 m on the first floor and 4.5 m above. The app estimates height at 3.048 m per floor. It respects larger minimum distances you enter. Check the site classification, actual height, local rules and structural support with a professional. The check covers this balcony tool only. It does not certify existing balconies or allow enclosed rooms past the line.
 
 For the two-bedroom home, a 2.25 m front setback would give 0.25 m of projection under these assumptions. A 1 m deep balcony on that line takes 0.75 m from the room. The furnished example already has a balcony door that would be blocked by shortening the hall.
 
@@ -141,7 +167,7 @@ Before you switch to another house, clear a floor or replace a furnished floor, 
 - **Desktop** — Use **Export** for an editable `.house` file, a PDF, a floor image or a 3D image. Drop a `.house` file on the window or choose **My plans → Open a plan file**. On macOS the local folder is `~/Library/Application Support/House Planner/`.
 - **Android** — Tap **Files → Import .house** to choose a plan. Use **Files → Save file** to export a `.house` file. **Image** saves the plan or 3D view. **PDF** includes all floors. Use the system file manager to open a `.house` file with House Planner or share it to the app. The imported copy appears in **Files**. Select it to open it. The app keeps the current design until you make that choice.
 - **Web** — Drop a `.house` file onto the drawing or use **My plans → Open a plan file**. On narrow screens, use **Files → Import .house**. Download a copy with **Export → Editable plan** or **Files → Save file**. Browser saves stay on this device. Moving the HTML file or clearing browser data can separate you from those saves. Private windows discard local data when they close.
-- **Storage** — Exports go to Downloads on desktop and Android 10 or later. Android 8 and 9 use the app's external files folder. Keep a separate copy before removing the app. This release reads versions 1 through 29. A plan with a ground cover, FSI or height limit uses format 29 and requires version 2.0 or later. Without limits, Enforce uses format 27. Warn and No rules use format 28 and require version 1.9 or later. Older files open in Enforce unless a setback falls below a specified minimum, in which case they open in Warn. Earlier files retain their walls. Use a current build on both devices.
+- **Storage** — Exports go to Downloads on desktop and Android 10 or later. Android 8 and 9 use the app's external files folder. Keep a separate copy before removing the app. This release reads versions 1 through 30. A plan with a place or house type uses format 30 and requires version 2.1 or later. A plan with a ground cover, FSI or height limit uses format 29 and requires version 2.0 or later. Without limits, Enforce uses format 27. Warn and No rules use format 28 and require version 1.9 or later. Older files open in Enforce unless a setback falls below a specified minimum, in which case they open in Warn. Earlier files retain their walls. Use a current build on both devices.
 
 ## Build on Linux
 

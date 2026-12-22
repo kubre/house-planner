@@ -126,7 +126,13 @@ void keyPress(int code,bool command,bool shift,bool repeat) {
         if (code==LeftKey || code==RightKey) execute(TurnModel,code==LeftKey ? -1 : 1);
         return;
     }
+    if (app.menu==BrowsePlaces && code==EnterKey) {
+        const Locality *match;
+        if (app.input[0] && app.field && searchPlaces(app.input,&match,1)) execute(SelectPlace,match->code);
+        return;
+    }
     if (code==EscapeKey) {
+        if (app.menu==BrowsePlaces) {cancelEdit();return;}
         if (app.northOpen || app.drag==TurnNorth) {
             app.field=NoField;app.northOpen=false;
             if (app.drag==TurnNorth) app.drag=NoDrag;
@@ -214,6 +220,7 @@ void scrollView(Point p,double amount) {
         advanceWalk(fmin(.18,fabs(amount)*.05),amount>0 ? 1 : -1,0,0);
         return;
     }
+    if (app.menu==BrowsePlaces) {app.placeTop-=amount;app.dirty=true;return;}
     if (app.drag!=NoDrag || (app.menu && !(app.menu==HouseIdeas && app.ideaValid)) || app.confirmation) return;
     if (contains(app.view.canvas,p)) zoomAt(p,exp(amount*.09));
     else if (p.x<app.view.canvas.x && !app.menu && !app.model) {

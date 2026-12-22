@@ -187,8 +187,51 @@ static void limitTools(Rect r) {
     }
 }
 
+static void placeLimits(Rect r) {
+    const Plan &plan=app.plan;
+    const Plot &p=plan.plot;
+    BuildingUse use=buildingUse(plan);
+    houseForms({r.x,r.y,r.w,36});
+    double height=(r.h-40)/3,y=r.y+40;
+    for (int i=0;i<2;++i) {
+        double limit=i ? p.heightLimit : p.ratioLimit,used=i ? use.height : use.ratio;
+        bool over=limit && used>limit+.0001;
+        char now[32],most[32],text[72];
+        if (i) {
+            lengthText(now,sizeof(now),used);
+            lengthText(most,sizeof(most),limit);
+        } else {
+            snprintf(now,sizeof(now),"%.2f",used);
+            snprintf(most,sizeof(most),"%g",limit);
+        }
+        snprintf(text,sizeof(text),"%s of %s",now,most);
+        label(i ? "Height" : "Floor area (FSI)",r.x+4,y+height/2-3,13.5,ink,true);
+        label(limit ? text : now,right(r)-4,y+height/2-3,13.5,over ? warning : pine,true,1);
+        if (limit) {
+            fill({r.x+4,y+height-8,r.w-8,4},edge,2);
+            fill({r.x+4,y+height-8,(r.w-8)*fmin(1,used/limit),4},over ? warning : 0x2f9a63,2);
+        }
+        y+=height;
+    }
+    RuleCheck checks[ruleCheckLimit];
+    int count=ruleChecks(plan,checks),broken=0,first=-1;
+    for (int i=0;i<count;++i) if (checks[i].status==RuleBroken) {
+        ++broken;
+        if (first<0) first=i;
+    }
+    if (!count) return;
+    char text[110];
+    if (!broken) snprintf(text,sizeof(text),"Bathrooms, stairs and parking fit");
+    else if (broken==1) snprintf(text,sizeof(text),"%s: %s",checks[first].name,checks[first].text);
+    else snprintf(text,sizeof(text),"%s: %s  +%d",checks[first].name,checks[first].text,broken-1);
+    icon(broken ? CloseIcon : CheckIcon,r.x+12,y+height/2,broken ? warning : 0x2f9a63,16);
+    label(text,r.x+27,y+height/2,13,broken ? warning : muted,false,0,r.w-31);
+}
+
 static void marginTools(Rect r) {
-    toolName(r,estimatedSetbacks(design().plot) ? "Estimated gaps" : "Building rules");
+    const Locality *place=findPlace(design().plot.place);
+    if (app.menu!=HouseIdeas) tile({r.x,r.y-5,r.w-111,36},BrowsePlaces,0,place ? place->name : "Custom rules",false,LandIcon);
+    else toolName(r,estimatedSetbacks(design().plot) ? "Estimated gaps" : "Building rules");
     bool limits=app.menu!=HouseIdeas && design().plot.setbackMode!=IgnoreSetbacks;
     if (limits) tile({right(r)-103,r.y-5,103,36},ShowLimits,0,app.limits ? "Setbacks" : "Limits",app.limits);
     else tile({right(r)-103,r.y-5,103,36},ChooseGap,0,"Clear gaps");
@@ -198,7 +241,12 @@ static void marginTools(Rect r) {
         setbackModes({r.x,y,r.w,38});
         y+=42;
     }
-    if (limits && app.limits) {limitTools({r.x,y,r.w,bottom(r)-y});return;}
+    if (limits && app.limits) {
+        Rect area={r.x,y,r.w,bottom(r)-y};
+        if (rulebook(design().plot.place)) placeLimits(area);
+        else limitTools(area);
+        return;
+    }
     double height=fmin(47,(bottom(r)-y)/4);
     for (int i=0;i<4;++i) {
         Field field=(Field)(Front+i);
@@ -634,16 +682,18 @@ static void compareFiles(double width,double height) {
 }
 
 static void keypad(Rect r) {
-    app.targetCount=0;
-    fill(r,graphite,0,.54);
-    bool letters=app.field==Name || app.field==ProjectName;
-    double height=fmin(r.h-8,347);
+    bool search=app.field==PlaceSearch,letters=search || app.field==Name || app.field==ProjectName;
+    if (!search) {
+        app.targetCount=0;
+        fill(r,graphite,0,.54);
+    }
+    double height=fmin(r.h-8,search ? 250 : 347);
     double width=fmin(r.w,letters ? 568 : 440);
     Rect panel={midX(r)-width*.5,bottom(r)-height,width,height};
     fill(panel,paper,8);
     Rect inner=inset(panel,12);
     const char *names[]={"","Total land area","Land width","Land depth","Front setback","Back setback","Left setback","Right setback",
-                         "Corner width","Corner depth","Room width","Room depth","Room name","Plan name","Room area","Item width","Item depth",
+                         "Corner width","Corner depth","Room width","Room depth","Room name","Plan name","Your state or city","Room area","Ground cover","Floor area ratio","Height limit","Item width","Item depth",
                          "Opening width","Window height","Sill above floor"};
     double x=inner.x,y=inner.y,w=inner.w;
     const char *name=app.field>=SiteSetback ? siteFieldName(app.field) : names[app.field];
@@ -652,9 +702,12 @@ static void keypad(Rect r) {
         if (app.field==SpaceDepth) name="Inside depth";
         if (app.field==Size) name="Inside area";
     }
-    toolName(inner,name,true);
-    fill({x,y+39,w,47},canvas,5);
-    label(app.input,x+12,y+62,20,app.replace ? muted : pine,true,0,w-70);
+    if (!search) {
+        toolName(inner,name,true);
+        fill({x,y+39,w,47},canvas,5);
+        label(app.input,x+12,y+62,20,app.replace ? muted : pine,true,0,w-70);
+        y+=97;
+    }
     bool measure=lengthField(app.field);
     if (measure) {
         double feet;
@@ -663,16 +716,15 @@ static void keypad(Rect r) {
             shortDistance(metric,sizeof(metric),feet,true);
             shortDistance(imperial,sizeof(imperial),feet,false);
             snprintf(both,sizeof(both),"%s   /   %s",imperial,metric);
-            label(both,x+w-45,y+16,12,pine,true,1,w-163);
+            label(both,x+w-45,inner.y+16,12,pine,true,1,w-163);
         }
         if (strspn(app.input,"0123456789. ")==strlen(app.input))
-            label(lengthUnit(),x+w-11,y+62,14,muted,true,1);
+            label(lengthUnit(),x+w-11,inner.y+62,14,muted,true,1);
     } else if (!letters) {
         const char *suffix=app.field==Area || app.field==Size ? areaUnit() : app.field==StudyDay || app.field==PlotNumber ? "" :
-                           app.field==SolarTime ? "HH:MM" : app.field>=TrueNorth ? "°" : "%";
-        label(suffix,x+w-11,y+62,14,muted,true,1);
+                           app.field==SolarTime ? "HH:MM" : app.field==RatioLimit ? "" : app.field>=TrueNorth ? "°" : "%";
+        label(suffix,x+w-11,inner.y+62,14,muted,true,1);
     }
-    y+=97;
     double h=(bottom(inner)-y+5)/5;
     const char *keynames[]={"QWERTYUIOP","ASDFGHJKL","ZXCVBNM","1234567890"};
     for (int row=0;row<4;++row) {
@@ -861,6 +913,12 @@ static void drawPhoneWorkspace(double width,double height) {
     fill({0,0,width,height},canvas);
     if (app.menu==PlanDetails) {phone.canvas={};drawPlanDetails(width,height);return;}
     if (app.menu==ComparePlan) {phone.canvas={};compareFiles(width,height);return;}
+    if (app.menu==BrowsePlaces) {
+        phone.canvas={};
+        placeMenu(width,height);
+        if (app.field) keypad({0,0,width,height});
+        return;
+    }
     if (app.ruler.active) {
         drawRuler(width,height);
         phone.canvas=app.view.canvas;
@@ -1078,7 +1136,7 @@ bool touchBack() {
     if (app.room.id) {execute(Cancel);return true;}
     if (app.menu==ComparePlan) {execute(BrowsePlans);return true;}
     if (app.confirmation) {app.confirmation=None;return true;}
-    if (app.menu==BrowsePlans || app.menu==CheckPlan || app.menu==PlanDetails) {execute(Cancel);return true;}
+    if (app.menu==BrowsePlans || app.menu==BrowsePlaces || app.menu==CheckPlan || app.menu==PlanDetails) {execute(Cancel);return true;}
     if (app.sitePanel) {execute(EditRoads);return true;}
     if (phone.page!=AutomaticPage) {
         Page page=phone.page;
@@ -1131,6 +1189,13 @@ void touchMove(Point p) {
         return;
     }
     if (!phone.drag && hypot(p.x-phone.press.x,p.y-phone.press.y)<6) return;
+    if (app.menu==BrowsePlaces) {
+        phone.drag=true;
+        app.placeTop-=(p.y-app.mouse.y)/46;
+        app.mouse=p;
+        app.dirty=true;
+        return;
+    }
     if (app.field || app.confirmation || app.menu==BrowsePlans) return;
     Action selected=phone.control.action;
     if (selected!=None && selected!=NorthDial && selected!=SelectEdge && selected!=SelectBoundary && selected!=DoorHandle &&
@@ -1154,7 +1219,7 @@ void touchEnd(Point p) {
         if (phone.control.action && contains(phone.control.r,p)) tap(phone.control);
         else releaseWalk(p);
     } else if (phone.drag) {
-        release(p);
+        if (app.menu!=BrowsePlaces) release(p);
         if (!app.ruler.active && selection()) phone.page=AutomaticPage;
     } else if (phone.control.action) {
         if (phone.control.action==NorthDial) {press(phone.press,1);release(p);}

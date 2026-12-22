@@ -347,8 +347,56 @@ void limitText(char *text,int size,const Plan &plan,BuildingLimit limit) {
     else snprintf(text,size,"Floor area ratio would be %.2f. The limit is %g.",use.ratio,p.ratioLimit);
 }
 
+static void noteMinimum(const Plot &p) {
+    if (!rulebook(p.place)) return;
+    for (int side=0;side<4;++side)
+        if (setback(p,side)+epsilon<p.surroundings[side].plotMinimum) {
+            notify("The rules need at least this much space here.");
+            return;
+        }
+}
+
+static bool meetPlace() {
+    Plan next=app.plan;
+    if (!followPlace(next)) return true;
+    if (next.plot.setbackMode!=EnforceSetbacks || validProjections(next)) {app.plan=next;return true;}
+    return next.mode==FitToLand && changePlot(app.plan,next.plot);
+}
+
+static void refuseEdit(const Plan &before,const char *message) {
+    app.plan=before;
+    if (app.level>=before.floors) app.level=before.floors-1;
+    if (findSpace(before,app.selected)<0) app.selected=0;
+    app.lastAdded=0;
+    notify(message,true);
+}
+
+static void swapSharedWall(Plot &p) {
+    double *gaps[]={&p.back,&p.right,&p.front,&p.left};
+    int a=(p.mainRoad+1)%4,b=(p.mainRoad+3)%4;
+    double gap=*gaps[a],minimum=p.surroundings[a].plotMinimum;
+    *gaps[a]=*gaps[b];
+    *gaps[b]=gap;
+    p.surroundings[a].plotMinimum=p.surroundings[b].plotMinimum;
+    p.surroundings[b].plotMinimum=minimum;
+}
+
+static void applyRules(const Plan &before) {
+    Plan &plan=app.plan;
+    if (plan.plot.setbackMode==EnforceSetbacks && (!validProjections(plan) || exceededLimit(plan))) {
+        plan.plot.setbackMode=WarnSetbacks;
+        notify("This house breaks a rule, so the app will only warn for now.");
+    }
+    remember(history,before);
+    app.kept=false;
+    app.dirty=true;
+    autosave();
+}
+
 static void commit(const Plan &before, PlanView previous={}) {
     if (samePlan(before,app.plan)) return;
+    const char *narrow="The rules need wider gaps for this. Move rooms in first, or choose Warn.";
+    if (!meetPlace()) {refuseEdit(before,narrow);return;}
     if (before.plot!=app.plan.plot && !checkMinimum(app.plan.plot)) {
         app.plan=before;
         return;
@@ -376,15 +424,12 @@ static void commit(const Plan &before, PlanView previous={}) {
                    !(plan.links==before.links))) {
             plan.mode=Manual;
         }
+        if (!meetPlace()) {refuseEdit(before,narrow);return;}
     }
     if (BuildingLimit limit=limitBroken(plan,before)) {
         char message[150];
         limitText(message,sizeof(message),plan,limit);
-        plan=before;
-        if (app.level>=plan.floors) app.level=plan.floors-1;
-        if (findSpace(plan,app.selected)<0) app.selected=0;
-        app.lastAdded=0;
-        notify(message,true);
+        refuseEdit(before,message);
         return;
     }
     updateConnections(app.plan);
@@ -598,6 +643,10 @@ static void edit(Field field) {
     app.field = field;
     app.replace = true;
     if (field==ProjectName) snprintf(app.input,sizeof(app.input),"%s",app.plan.name);
+    else if (field==PlaceSearch) {
+        snprintf(app.input,sizeof(app.input),"%s",app.placeQuery);
+        app.replace=false;
+    }
     else if (field==SolarTime) {
         int time=walkPlan().plot.sun.minutes;
         snprintf(app.input,sizeof(app.input),"%02d:%02d",time/60,time%60);
@@ -685,7 +734,7 @@ bool parseLength(const char *text,bool metric,double &feet) {
 
 void setInput(const char *text) {
     if (!app.field) return;
-    bool words = app.field==Name || app.field==ProjectName;
+    bool words = app.field==Name || app.field==ProjectName || app.field==PlaceSearch;
     bool length=lengthField(app.field);
     char digits[32];
     if (!words) {
@@ -761,7 +810,7 @@ bool finishField() {
     if (!field) return true;
     app.dirty = true;
     app.field = NoField;
-    if (app.replace) return true;
+    if (app.replace || field==PlaceSearch) return true;
     bool trial=app.menu==HouseIdeas;
     Plan &plan=trial ? proposedHome : app.plan;
     int index=findSpace(plan,trial ? app.ideaSelected : app.selected);
@@ -847,7 +896,7 @@ bool finishField() {
             case Area: p.area=value/squareUnit(plan); p.width*=sqrt(p.area/plan.plot.area); break;
             case Width: p.width = d; break;
             case Depth: if (d>0) p.width*=depth(p)/d; else p.width=0; break;
-            case Left: case Right: case Front: case Back: setGap(p,field,d); break;
+            case Left: case Right: case Front: case Back: setGap(p,field,d); noteMinimum(p); break;
             case CutWidth: p.cutWidth=value/100; break;
             case CutDepth: p.cutDepth=value/100; break;
             default: break;
@@ -895,7 +944,7 @@ double gapValue(const Plot &p, Field field) {
 }
 
 static void setGap(Plot &p, Field field, double d) {
-    if (app.matchGaps && app.menu!=HouseIdeas) p.front=p.back=p.left=p.right=d;
+    if (app.matchGaps && app.menu!=HouseIdeas && !rulebook(p.place)) p.front=p.back=p.left=p.right=d;
     else if (field==Front) p.front=d;
     else if (field==Back) p.back=d;
     else if (field==Left) p.left=d;
@@ -1875,14 +1924,23 @@ static void setSiteGap(Plot &p,Side side,double distance) {
     if (side==RightSide) p.right=distance;
 }
 
-static bool updateSite(const Plot &p) {
+static bool updateSite(const Plot &desired) {
     bool trial=app.menu==HouseIdeas;
     Plan &plan=trial ? proposedHome : app.plan;
-    if (plan.plot==p) return true;
+    if (plan.plot==desired) return true;
+    Plan ruled=plan;
+    ruled.plot=desired;
+    bool followed=followPlace(ruled),keeps=followed && validProjections(ruled);
+    const Plot p=ruled.plot;
+    if (plan.plot==p) {noteMinimum(desired);return true;}
+    if (followed && !keeps && p.setbackMode==EnforceSetbacks && plan.mode!=FitToLand) {
+        notify("The rules need wider gaps for this. Move rooms in first, or choose Warn.",true);
+        return false;
+    }
     if (!checkMinimum(p)) return false;
     if (!samePlotGeometry(plan.plot,p)) {
-        Plan next=plan;
-        if (!changePlot(next,p)) {
+        Plan next=keeps ? ruled : plan;
+        if (!keeps && !changePlot(next,p)) {
             notify("That gap leaves too little space. Try a smaller one.",true);
             return false;
         }
@@ -1959,7 +2017,12 @@ static bool setSiteValue(Field field,double value) {
     } else if (field==AdjacentDepth) b.plotDepth=value;
     else if (field==NeighbourHeight) b.houseHeight=value;
     else if (field==NeighbourGap) b.houseGap=value;
-    else if (field==PlotMinimum) {b.plotMinimum=value;b.estimatedMinimum=false;}
+    else if (field==PlotMinimum) {
+        if (rulebook(p.place)) notify("Now using your own rules.");
+        p.place=0;
+        b.plotMinimum=value;
+        b.estimatedMinimum=false;
+    }
     else if (field==RoadMinimum) b.roadMinimum=value;
     else if (field==HouseMinimum) b.houseMinimum=value;
     else {
@@ -3479,7 +3542,9 @@ void execute(Action action, int value) {
             return;
         }
         case AdjustEdge: case ChooseProportions: case ChooseGap: case SetEdgeGap: case NudgeGap: case PickCorner: {
-            if (!changePlot(plan,revisedPlot(plan,action,value))) notify("That leaves too little space for your home.",true);
+            Plot revised=revisedPlot(plan,action,value);
+            if (!changePlot(plan,revised)) notify("That leaves too little space for your home.",true);
+            else noteMinimum(revised);
             if (action==ChooseProportions) {app.zoom=1;app.offset={};}
             break;
         }
@@ -3508,6 +3573,28 @@ void execute(Action action, int value) {
             break;
         case NudgeLimit: if (!value) return; nudgeLimit(plan,(Field)abs(value),value<0 ? -1 : 1); break;
         case ShowLimits: app.limits=!app.limits; return;
+        case BrowsePlaces: case PlacePage:
+            if (action==BrowsePlaces) app.placeQuery[0]=0;
+            app.menu=BrowsePlaces;
+            app.activeEdge=NoField;
+            app.placeTop=value;
+            if (!app.touch) edit(PlaceSearch);
+            return;
+        case SelectPlace:
+            app.menu=None;
+            app.field=NoField;
+            if (value==plan.plot.place) return;
+            choosePlace(plan,value);
+            applyRules(before);
+            return;
+        case ChooseHouseForm:
+            if (value<Detached || value>=houseFormCount || (value==plan.plot.form && value!=SemiDetached)) return;
+            if (value==plan.plot.form) swapSharedWall(plan.plot);
+            plan.plot.form=(HouseForm)value;
+            followPlace(plan);
+            if (plan.plot==before.plot) return;
+            applyRules(before);
+            return;
         case ToggleSound: app.silent=!app.silent; keepSoundChoice(); return;
         case StyleRoom:
             if (index<0 || value<0 || value>=paletteCount) return;

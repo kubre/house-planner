@@ -38,9 +38,11 @@ bool savePlan(const char *file,const Plan &plan) {
 bool writePlan(FILE *out, const Plan &plan) {
     if (minimumConflict(plan.plot)>=0 || !validProjections(plan)) return false;
     const Plot &p = plan.plot;
-    fprintf(out,"HousePlanner %d\n%s\n",hasBuildingLimits(p) ? 29 : p.setbackMode==EnforceSetbacks ? 27 : 28,plan.name);
-    if (p.setbackMode!=EnforceSetbacks || hasBuildingLimits(p)) fprintf(out,"%d\n",p.setbackMode);
-    if (hasBuildingLimits(p)) fprintf(out,"%.17g %.17g %.17g\n",p.coverLimit,p.ratioLimit,p.heightLimit);
+    int version=p.place || p.form ? 30 : hasBuildingLimits(p) ? 29 : p.setbackMode==EnforceSetbacks ? 27 : 28;
+    fprintf(out,"HousePlanner %d\n%s\n",version,plan.name);
+    if (version>=28) fprintf(out,"%d\n",p.setbackMode);
+    if (version>=29) fprintf(out,"%.17g %.17g %.17g\n",p.coverLimit,p.ratioLimit,p.heightLimit);
+    if (version>=30) fprintf(out,"%d %d\n",p.place,(int)p.form);
     fprintf(out,"%.17g %.17g %.17g %.17g %.17g %.17g %d %.17g %.17g %d\n",
         p.area,p.width,p.front,p.back,p.left,p.right,(int)p.shape,p.cutWidth,p.cutDepth,p.corner);
     fprintf(out,"%d %d %d %d %d\n",plan.metric,plan.floors,plan.nextId,plan.spaces.count,plan.links.count);
@@ -105,7 +107,7 @@ bool writePlan(FILE *out, const Plan &plan) {
 bool readPlan(FILE *in, Plan &plan) {
     plan={};
     int version;
-    if (fscanf(in," HousePlanner %d\n",&version)!=1 || version<1 || version>29) return false;
+    if (fscanf(in," HousePlanner %d\n",&version)!=1 || version<1 || version>30) return false;
     if (!fgets(plan.name,sizeof(plan.name),in)) return false;
     plan.name[strcspn(plan.name,"\r\n")]=0;
     Plot p = {};
@@ -117,6 +119,12 @@ bool readPlan(FILE *in, Plan &plan) {
     if (version>=29 && (fscanf(in,"%lf %lf %lf",&p.coverLimit,&p.ratioLimit,&p.heightLimit)!=3 ||
         !(p.coverLimit>=0 && p.coverLimit<=100 && p.ratioLimit>=0 && p.ratioLimit<=100 &&
           p.heightLimit>=0 && p.heightLimit<=10000))) return false;
+    if (version>=30) {
+        int form;
+        if (fscanf(in,"%d %d",&p.place,&form)!=2 || form<Detached || form>=houseFormCount) return false;
+        p.form=(HouseForm)form;
+        if (!findPlace(p.place)) p.place=0;
+    }
     int shape, metric;
     if (fscanf(in,"%lf %lf %lf %lf %lf %lf %d %lf %lf %d",&p.area,&p.width,&p.front,&p.back,
         &p.left,&p.right,&shape,&p.cutWidth,&p.cutDepth,&p.corner)!=10 || shape<0 || shape>2) return false;

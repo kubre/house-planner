@@ -40,7 +40,8 @@ enum Action {
     DecorSide, ChooseWallFinish, ChooseWallArt, ChooseLamp, SetLighting, SaveView,
     PlanDetails, DetailsTab, DetailsFloor, RoomPage, DetailsPlan, DetailsModel, DetailsWalk,
     ChooseStairForm, TurnStairs, AdjustConstruction, ResetConstruction,
-    NudgeLimit, ShowLimits, StyleRoom, StyleHome, ToggleSound
+    NudgeLimit, ShowLimits, StyleRoom, StyleHome, ToggleSound,
+    BrowsePlaces, PlacePage, SelectPlace, ChooseHouseForm
 };
 
 enum Step { Land, Rooms, Margins };
@@ -55,7 +56,7 @@ enum DetailsSection { SiteDetails, RoomDetails, ConstructionDetails, DesignGuide
 
 enum Field {
     NoField, Area, Width, Depth, Front, Back, Left, Right, CutWidth, CutDepth,
-    SpaceWidth, SpaceDepth, Name, ProjectName, Size, CoverLimit, RatioLimit, HeightLimit, ItemWidth, ItemDepth,
+    SpaceWidth, SpaceDepth, Name, ProjectName, PlaceSearch, Size, CoverLimit, RatioLimit, HeightLimit, ItemWidth, ItemDepth,
     OpeningWidth, WindowHeight, WindowSill,
     SiteSetback, RoadWidth, ApproachWidth, BendOffset, AdjacentDepth, NeighbourHeight, NeighbourGap, PlotMinimum, RoadMinimum, HouseMinimum,
     TrueNorth, Latitude, StudyDay, SolarTime, PlotNumber
@@ -267,6 +268,8 @@ struct Editor {
     bool interactive,silent,limits;
     Sound sound;
     BuildingLimit limitReached;
+    char placeQuery[80];
+    double placeTop;
 };
 
 extern Editor app;
@@ -329,6 +332,9 @@ void checkClearance();
 Point modelDistance(Point change);
 void floorNavigation(Rect r,Action action,int level,int floors);
 void setbackModes(Rect r);
+void houseForms(Rect r);
+void lengthText(char *text,int size,double feet);
+void placeMenu(double width,double height);
 double buildingLimits(double x,double y,double w);
 void balconyControls(Rect r);
 void drawFloorPicker(double width,double height);

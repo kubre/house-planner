@@ -188,7 +188,9 @@ double areaInsideSetbacks(const Plot &plot,const Space &space) {
 
 static double balconyClearance(const Plan &plan,int floor,int side) {
     double clearance=plan.floors*storeyHeight<mm(24000) ? mm(2000) : mm(floor==1 ? 6000 : 4500);
-    return fmax(clearance,requiredSetback(plan.plot,side,false));
+    const Plot &p=plan.plot;
+    if (rulebook(p.place)) return fmin(p.form==OldTown ? mm(1000) : clearance,setback(p,side));
+    return fmax(clearance,requiredSetback(p,side,false));
 }
 
 static double boundaryDistance(const Plot &p,Rect r,int side) {
@@ -322,10 +324,21 @@ bool fits(const Plan &plan, int floor, Rect rect, int except, Kind kind) {
     return true;
 }
 
-bool changePlot(Plan &plan, const Plot &p) {
+static Plot keepMinimum(Plot p) {
+    if (!rulebook(p.place)) return p;
+    p.back=fmax(p.back,p.surroundings[BackSide].plotMinimum);
+    p.right=fmax(p.right,p.surroundings[RightSide].plotMinimum);
+    p.front=fmax(p.front,p.surroundings[FrontSide].plotMinimum);
+    p.left=fmax(p.left,p.surroundings[LeftSide].plotMinimum);
+    return p;
+}
+
+bool changePlot(Plan &plan, const Plot &desired) {
+    if (!(desired.front>=0 && desired.back>=0 && desired.left>=0 && desired.right>=0)) return false;
+    const Plot p=keepMinimum(desired);
     if (!(p.area >= 25 && p.area <= 10000000 && p.width >= 3 && p.width <= 10000 &&
           p.cutWidth >= .05 && p.cutWidth <= .8 && p.cutDepth >= .05 && p.cutDepth <= .8 &&
-          depth(p) >= 3 && depth(p) <= 10000 && p.front >= 0 && p.back >= 0 && p.left >= 0 && p.right >= 0)) return false;
+          depth(p) >= 3 && depth(p) <= 10000)) return false;
     if (plan.spaces.count && samePlotGeometry(plan.plot,p)) {
         Plot previous=plan.plot;
         plan.plot=p;

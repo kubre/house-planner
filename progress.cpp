@@ -17,6 +17,7 @@ HomeProgress homeProgress() {
         case ShortSetback: case OutsideSetback: case OverLimit: rules=false; break;
         default: comfort=false; break;
     }
+    rules=rules && !ruleBroken(plan);
     bool started=plan.spaces.count>0;
     struct Goal {bool done;const char *text;Action action;int value;};
     const Goal goals[]={
@@ -27,7 +28,7 @@ HomeProgress homeProgress() {
         {started && entry,"Connect the road and floors",CheckPlan,0},
         {started && doors,"Give every room a door",CheckPlan,0},
         {started && comfort,"Clear tight spots",CheckPlan,0},
-        {started && rules,"Meet the building rules",CheckPlan,0}
+        {started && rules,"Meet the building rules",rulebook(plan.plot.place) ? OpenSpaceTab : CheckPlan,0}
     };
     int before=result.total ? result.done : 8;
     result={0,plan.plot.setbackMode==IgnoreSetbacks ? 7 : 8,"Walk through your home",EnterWalk,0};

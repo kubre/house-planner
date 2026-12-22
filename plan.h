@@ -94,6 +94,8 @@ inline bool operator==(const SunStudy &a,const SunStudy &b) {
 
 enum SetbackMode { EnforceSetbacks, WarnSetbacks, IgnoreSetbacks };
 
+enum HouseForm {Detached, SemiDetached, RowHouse, OldTown, houseFormCount};
+
 struct Plot {
     double area, width;
     double front, back, left, right;
@@ -106,6 +108,8 @@ struct Plot {
     SunStudy sun={};
     SetbackMode setbackMode=EnforceSetbacks;
     double coverLimit=0,ratioLimit=0,heightLimit=0;
+    int place=0;
+    HouseForm form=Detached;
 };
 
 inline bool samePlotGeometry(const Plot &a,const Plot &b) {
@@ -117,6 +121,7 @@ inline bool samePlotGeometry(const Plot &a,const Plot &b) {
 inline bool hasBuildingLimits(const Plot &p) {return p.coverLimit>0 || p.ratioLimit>0 || p.heightLimit>0;}
 
 inline bool operator==(const Plot &a,const Plot &b) {
+    if (a.place!=b.place || a.form!=b.form) return false;
     if (a.coverLimit!=b.coverLimit || a.ratioLimit!=b.ratioLimit || a.heightLimit!=b.heightLimit) return false;
     if (a.setbackMode!=b.setbackMode || a.mainRoad!=b.mainRoad || !samePlotGeometry(a,b) || !(a.sun==b.sun)) return false;
     for (int i=0;i<4;++i)
@@ -485,6 +490,36 @@ struct BuildingUse {
 BuildingUse buildingUse(const Plan &plan);
 BuildingLimit exceededLimit(const Plan &plan);
 BuildingLimit limitBroken(const Plan &plan,const Plan &before);
+
+struct Locality {
+    int code;
+    const char *name,*other,*note="";
+};
+
+struct PlaceRules {
+    double gap[4];
+    double basicRatio,ratio,height;
+};
+
+enum RuleStatus { RuleMet, RuleBroken };
+struct RuleCheck {
+    const char *name;
+    char text[64];
+    const char *rule;
+    RuleStatus status;
+};
+
+constexpr int ruleCheckLimit=4,placeLimit=80;
+const Locality *findPlace(int code);
+bool rulebook(int code);
+int searchPlaces(const char *query,const Locality **found,int capacity);
+bool houseFormAllowed(const Plot &p,HouseForm form);
+bool parkingFloor(const Plan &plan,int floor);
+PlaceRules placeRules(const Plan &plan);
+bool followPlace(Plan &plan);
+void choosePlace(Plan &plan,int code);
+int ruleChecks(const Plan &plan,RuleCheck *checks);
+bool ruleBroken(const Plan &plan);
 struct BalconyPlacement {
     Rect room, balcony;
     double clearance, projection, recess;

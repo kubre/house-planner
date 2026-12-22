@@ -38,14 +38,16 @@ static double coveredArea(const Plan &plan) {
 
 BuildingUse buildingUse(const Plan &plan) {
     double floorArea=0;
-    int storeys=0;
+    int storeys=0,parking=rulebook(plan.plot.place) && parkingFloor(plan,0);
     for (int i=0;i<plan.spaces.count;++i) {
         const Space &room=plan.spaces[i];
+        if (parking && !room.floor) continue;
+        if (room.kind==Balcony) floorArea+=area(room.bounds);
         if (!countedArea(room)) continue;
         floorArea+=area(room.bounds);
         if (room.kind!=Stairs && room.floor>=storeys) storeys=room.floor+1;
     }
-    return {coveredArea(plan)*100/plan.plot.area,floorArea/plan.plot.area,storeys*storeyHeight};
+    return {coveredArea(plan)*100/plan.plot.area,floorArea/plan.plot.area,fmax(0,storeys-parking)*storeyHeight};
 }
 
 static bool above(double amount,double maximum) {return maximum>0 && amount>maximum+.0001;}

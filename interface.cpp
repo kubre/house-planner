@@ -183,6 +183,90 @@ void setbackModes(Rect r) {
     }
 }
 
+void lengthText(char *text,int size,double feet) {
+    char value[25];
+    number(value,sizeof(value),feet*unit(app.plan));
+    snprintf(text,size,"%s %s",value,lengthUnit());
+}
+
+void houseForms(Rect r) {
+    const char *names[]={"Detached",r.w<330 ? "Semi-detached" : "Semi","Row house","Old town"};
+    const char *tips[]={"Open space on every side","Shares one side wall. Choose again to swap sides.","Shares both side walls","In the crowded old part of town"};
+    int columns=r.w<330 ? 2 : 4;
+    double width=(r.w+4)/columns,height=(r.h+4)*columns/houseFormCount;
+    for (int i=0;i<houseFormCount;++i) {
+        bool active=app.plan.plot.form==i;
+        button({r.x+i%columns*width,r.y+i/columns*height,width-4,height-4},ChooseHouseForm,i,NoIcon,names[i],active,false,true,tips[i]);
+    }
+}
+
+static double wrappedText(const char *text,double x,double y,double w,double size,Color c) {
+    char part[80]="";
+    while (*text) {
+        size_t word=strcspn(text," "),used=strlen(part);
+        char longer[148];
+        snprintf(longer,sizeof(longer),"%.79s%s%.*s",part,used ? " " : "",word<64 ? (int)word : 64,text);
+        if (used && textWidth(longer,size)>w) {
+            label(part,x,y,size,c);
+            y+=size+5;
+            part[0]=0;
+            continue;
+        }
+        snprintf(part,sizeof(part),"%.79s",longer);
+        text+=word;
+        while (*text==' ') ++text;
+    }
+    label(part,x,y,size,c);
+    return y+size+5;
+}
+
+static double placeChecks(double x,double y,double w) {
+    const Plan &plan=app.plan;
+    const Plot &p=plan.plot;
+    PlaceRules rules=placeRules(plan);
+    BuildingUse use=buildingUse(plan);
+    char text[80],a[32],b[32];
+    bool over=use.ratio>p.ratioLimit+.0001,paid=use.ratio>rules.basicRatio+.0001;
+    label("Floor area (FSI)",x,y+9,14,ink,true);
+    snprintf(text,sizeof(text),"%.2f of %g",use.ratio,p.ratioLimit);
+    label(text,x+w,y+9,14,over ? warning : pine,true,1);
+    fill({x,y+23,w,5},edge,2.5);
+    fill({x,y+23,w*fmin(1,use.ratio/p.ratioLimit),5},over ? warning : paid ? 0xd88c3d : 0x2f9a63,2.5);
+    y+=43;
+    if (paid && !over) {
+        snprintf(text,sizeof(text),"Above %g you pay the city for extra area.",rules.basicRatio);
+        label(text,x,y,12,muted,false,0,w);
+        y+=20;
+    }
+    over=p.heightLimit>0 && use.height>p.heightLimit+.0001;
+    lengthText(a,sizeof(a),use.height);
+    lengthText(b,sizeof(b),p.heightLimit);
+    label("Height",x,y+9,14,ink,true);
+    if (p.heightLimit) snprintf(text,sizeof(text),"%s of %s",a,b);
+    label(p.heightLimit ? text : a,x+w,y+9,14,over ? warning : pine,true,1);
+    if (p.heightLimit) {
+        fill({x,y+23,w,5},edge,2.5);
+        fill({x,y+23,w*fmin(1,use.height/p.heightLimit),5},over ? warning : 0x2f9a63,2.5);
+    }
+    y+=46;
+    RuleCheck checks[ruleCheckLimit];
+    int count=ruleChecks(plan,checks);
+    for (int i=0;i<count;++i) {
+        const RuleCheck &check=checks[i];
+        bool broken=check.status==RuleBroken;
+        circle(x+9,y+13,9,broken ? 0xfbe9df : 0xdff3e7);
+        icon(broken ? CloseIcon : CheckIcon,x+9,y+13,broken ? warning : 0x2f9a63,13);
+        label(check.name,x+27,y+6,13.5,ink,true,0,w-90);
+        label(check.text,x+27,y+23,12,broken ? warning : muted,false,0,w-27);
+        label(check.rule,x+w,y+6,11.5,muted,false,1);
+        y+=39;
+    }
+    const Locality *place=findPlace(p.place);
+    if (*place->note) y=wrappedText(place->note,x,y+8,w,12,ink)-4;
+    y=wrappedText("Not checked: windows, ceiling height, flood lines, highways and heritage areas.",x,y+8,w,12,muted);
+    return wrappedText("Rules from UDCPR, January 2025. Confirm with your architect.",x,y,w,12,muted);
+}
+
 static void limitRow(double x,double y,double w,Field id,const char *name,double limit,double used,const char *current,const char *value) {
     bool over=limit>0 && used>limit+.0001;
     label(name,x,y+10,14,ink,true);
@@ -207,7 +291,7 @@ double buildingLimits(double x,double y,double w) {
     char current[64],value[32];
     snprintf(current,sizeof(current),"Now %.0f%%",use.cover);
     if (p.coverLimit) snprintf(value,sizeof(value),"%g%%",p.coverLimit);
-    limitRow(x,y,w,CoverLimit,"Ground cover",p.coverLimit,use.cover,current,p.coverLimit ? value : "No limit");
+    limitRow(x,y,w,CoverLimit,"Cover",p.coverLimit,use.cover,current,p.coverLimit ? value : "No limit");
     snprintf(current,sizeof(current),"Now %.2f",use.ratio);
     if (p.ratioLimit) snprintf(value,sizeof(value),"%g",p.ratioLimit);
     limitRow(x,y+58,w,RatioLimit,"FSI (FAR)",p.ratioLimit,use.ratio,current,p.ratioLimit ? value : "No limit");
@@ -224,6 +308,28 @@ static double marginPanel(double x, double y, double w) {
     bool free=p.setbackMode==IgnoreSetbacks;
     label("Building rules",x,y+14,18,ink,true);
     units(x+w-101,y+14);
+    const Locality *place=findPlace(p.place);
+    bool ruled=rulebook(p.place);
+    Rect where={x,y+40,w,42};
+    fill(where,contains(where,app.mouse) ? canvas : paper,8);
+    border(where,contains(where,app.mouse) ? pine : 0xd9e1dc,1,8);
+    icon(LandIcon,x+20,midY(where),pine,18);
+    label(place ? place->name : "Custom rules",x+38,midY(where),14.5,ink,true,0,w-70);
+    icon(PencilIcon,right(where)-17,midY(where),pine,16);
+    target(where,BrowsePlaces,0,"Search your state or city");
+    y+=52;
+    if (ruled) {
+        houseForms({x,y+40,w,74});
+        y+=38;
+        const char *forms[]={"Open space on every side.","Shares one side wall. Click again to swap.","Shares both side walls.","In the crowded old part of town."};
+        const char *wide=p.form==RowHouse ? "Road over 12 m, so detached gaps apply." : "Road over 15 m, so detached gaps apply.";
+        bool allowed=houseFormAllowed(p,p.form);
+        label(allowed ? forms[p.form] : wide,x,y+90,12.5,allowed ? muted : warning,false,0,w);
+        y+=68;
+    } else if (place) {
+        label("No rules here yet. Add your own below.",x,y+45,12.5,muted,false,0,w);
+        y+=26;
+    }
     setbackModes({x,y+40,w,38});
     const char *effects[]={"The app stops anything outside your rules.","You can break a rule. The app marks it.",
                            "Build anywhere on your land."};
@@ -237,7 +343,15 @@ static double marginPanel(double x, double y, double w) {
         Field fieldId=edges[i];
         bool selected=app.activeEdge==fieldId;
         if (selected) fill({x-5,y-2,w+10,40},mint,9);
-        label(names[i],x,y+18,15,selected ? pine : ink,selected);
+        label(names[i],x,y+(ruled ? 11 : 18),15,selected ? pine : ink,selected);
+        if (ruled) {
+            char least[32],text[48];
+            const Side sides[]={FrontSide,BackSide,LeftSide,RightSide};
+            double minimum=requiredSetback(p,sides[i]);
+            lengthText(least,sizeof(least),minimum);
+            snprintf(text,sizeof(text),"%s%s",minimum>epsilon ? "At least " : "No gap needed",minimum>epsilon ? least : "");
+            label(text,x,y+28,12,muted,false,0,w-170);
+        }
         target({x-5,y,w-165,36},SelectEdge,fieldId);
         button({x+w-165,y,36,36},NudgeGap,-(int)fieldId,MinusIcon,nullptr,false,false,true);
         if (app.field==fieldId) field({x+w-124,y,83,36},fieldId,nullptr,gapValue(p,fieldId)*unit(app.plan),nullptr);
@@ -252,11 +366,14 @@ static double marginPanel(double x, double y, double w) {
         y+=41;
     }
     y+=13;
-    checkbox(x,y,w,app.matchGaps,"Same on all sides",MatchGaps);
-    y+=30;
+    if (!ruled) {
+        checkbox(x,y,w,app.matchGaps,"Same on all sides",MatchGaps);
+        y+=30;
+    }
     if (free) return y;
     line(x,y,x+w,y,edge);
     y+=14;
+    if (ruled) return placeChecks(x,y,w);
     y=buildingLimits(x,y,w);
     label("Get these numbers from your local authority.",x,y+5,12,muted,false,0,w);
     return y+22;
@@ -433,7 +550,8 @@ void balconyControls(Rect r) {
     button({right(r)-38,y-4,38,37},BalconyPanel,0,CloseIcon,nullptr);
     const BalconyPlacement &placement=app.balconyPreview;
     char text[120];
-    snprintf(text,sizeof(text),"UDCPR 9.14  ·  Non-congested  ·  %g m clear",placement.clearance*metresPerFoot);
+    bool old=rulebook(app.plan.plot.place) && app.plan.plot.form==OldTown;
+    snprintf(text,sizeof(text),"UDCPR 9.14  ·  %s  ·  %g m clear",old ? "Old town" : "Non-congested",placement.clearance*metresPerFoot);
     if (app.plan.plot.setbackMode==IgnoreSetbacks) label("No rules",x,y+44,12,muted);
     else if (placement.warning) label("Outside balcony limits",x,y+44,13,warning,true,0,w);
     else label(text,x,y+44,12,muted,false,0,w);
@@ -879,7 +997,8 @@ static void toolbar(double width, double height, double left) {
             button({start,47,span,39},actions[i],0,NoIcon,names[i],current==i,false,false,i==2 ? "Roads, neighbours, yard and sun" : nullptr);
             if (i==current) fill({start,85,span,3},pine);
             if (i==1 && (firstShortSetback(app.plan.plot)>=0 ||
-                (app.plan.plot.setbackMode==WarnSetbacks && exceededLimit(app.plan)))) circle(start+span-6,54,3,0xd88c3d);
+                (app.plan.plot.setbackMode==WarnSetbacks && exceededLimit(app.plan)) ||
+                (app.plan.plot.setbackMode!=IgnoreSetbacks && ruleBroken(app.plan)))) circle(start+span-6,54,3,0xd88c3d);
             start+=span;
         }
     }
@@ -2005,6 +2124,61 @@ static void plansMenu(double width, double height) {
     if (now()<app.messageUntil) label(app.message,midX(r),r.y+519,13,app.error ? warning : pine,true,.5,345);
 }
 
+void placeMenu(double width,double height) {
+    app.targetCount=0;
+    bool phone=app.touch;
+    if (app.field==PlaceSearch && strcmp(app.input,app.placeQuery)) {
+        snprintf(app.placeQuery,sizeof(app.placeQuery),"%s",app.input);
+        app.placeTop=0;
+    }
+    Rect r={0,0,width,height-(app.field ? 250 : 0)};
+    if (phone) fill({0,0,width,height},paper);
+    else {
+        fill({0,0,width,height},ink,0,.33);
+        double h=fmin(566,height-24);
+        r={midX(r)-230,(height-h)*.5,460,h};
+        card(r,20);
+    }
+    bool shallow=r.h<330;
+    double edgeSpace=phone ? 14 : 26,x=r.x+edgeSpace,w=r.w-2*edgeSpace,y=r.y+(phone ? 8 : 20);
+    if (!shallow) label("Where is your plot?",x,y+20,20,ink,true,0,w-46);
+    button({right(r)-edgeSpace-38,y,38,40},Cancel,0,CloseIcon,nullptr);
+    if (!shallow) y+=50;
+    Rect search={x,y,shallow ? w-46 : w,42};
+    field(search,PlaceSearch,nullptr,0,nullptr,app.placeQuery);
+    if (!app.placeQuery[0]) label("Search your state or city",search.x+16,midY(search),15,muted,false,0,search.w-30);
+    y+=50;
+    double row=phone ? 46 : 44;
+    const Locality *places[placeLimit];
+    int count=searchPlaces(app.placeQuery,places,placeLimit);
+    bool tight=r.h<200;
+    int visible=tight ? 1 : (int)limit(floor((r.y+r.h-y-52)/row)-1,1,placeLimit);
+    app.placeTop=limit(app.placeTop,0,fmax(0,count-visible));
+    int first=(int)app.placeTop;
+    for (int i=tight ? 0 : -1;i<visible && first+i<count;++i) {
+        const Locality *place=i<0 ? nullptr : places[first+i];
+        int code=place ? place->code : 0;
+        Rect line={x,y,w,row-4};
+        bool active=app.plan.plot.place==code,hover=contains(line,app.mouse);
+        fill(line,active ? mint : hover ? canvas : paper,8);
+        if (i<0) border(line,active || hover ? pine : 0xd9e1dc,1,8);
+        const char *state=!place ? "Add your own rules" : rulebook(code) ? "Rules ready" : "No rules yet";
+        double tag=textWidth(state,12.5)+24;
+        label(place ? place->name : "Custom",x+12,midY(line),15,active ? pine : ink,!place || active,0,w-tag-14);
+        label(state,right(line)-12,midY(line),12.5,place && rulebook(code) ? 0x2f7a55 : muted,false,1);
+        target(line,SelectPlace,code);
+        y+=row;
+    }
+    if (!count) label("Not listed. Search your state, or choose Custom.",x+12,y+18,13.5,muted,false,0,w-24);
+    if (tight || count<=visible) return;
+    char text[40];
+    snprintf(text,sizeof(text),"%d to %d of %d",first+1,first+visible<count ? first+visible : count,count);
+    double bottomRow=bottom(r)-46;
+    label(text,x+12,bottomRow+19,12.5,muted);
+    if (first>0) button({x+w-180,bottomRow,86,38},PlacePage,first>visible ? first-visible : 0,NoIcon,"Back",false,false,true);
+    if (first+visible<count) button({x+w-86,bottomRow,86,38},PlacePage,first+visible,NoIcon,"More",false,false,true);
+}
+
 static void exportMenu(double width) {
     app.targetCount=0;
     Rect r={width-319,65,299,285};
@@ -2408,6 +2582,7 @@ static void drawWorkspace(int width, int height) {
     toolbar(width,height,left);
     if (!app.model && !app.sitePanel) editOverlay();
     if (app.menu==BrowsePlans) {plansMenu(width,height);return;}
+    if (app.menu==BrowsePlaces) {placeMenu(width,height);return;}
     if (app.menu==Export) {exportMenu(width);return;}
     if (!app.northOpen && app.drag==NoDrag && !app.confirmation && app.hoverSince && now()-app.hoverSince>=450) {
         Target t=hit(app.mouse);
