@@ -7,6 +7,10 @@ static constexpr int scales[]={20,25,50,75,100,200,250,500,1000,2000};
 static constexpr Color black=0x111111,grey=0x4c5357;
 
 static void sheetFrame(const char *title,int page,double ratio) {
+    char number[16],scale[40];
+    snprintf(number,sizeof(number),"A-%02d",page);
+    snprintf(scale,sizeof(scale),ratio ? "%s   1:%.0f" : "%s",number,ratio);
+    namePage(title,scale);
     fill({0,0,1500,1060},0xffffff);
     border(sheet,black,1.8);
     double top=bottom(sheet)-titleHeight;
@@ -27,8 +31,7 @@ static void sheetFrame(const char *title,int page,double ratio) {
     time_t now=time(nullptr);
     strftime(text,sizeof(text),"%d %b %Y",localtime(&now));
     cell(1130,160,"DATE",text);
-    snprintf(text,sizeof(text),"A-%02d",page);
-    cell(1290,right(sheet)-1290,"SHEET",text);
+    cell(1290,right(sheet)-1290,"SHEET",number);
     label(app.plan.metric ? "Dimensions in mm. Levels in m." : "Dimensions in feet and inches.",1300,top+65,10,grey);
 }
 
@@ -189,7 +192,7 @@ static int openingSheets(int page,const Records<OpeningType> &types) {
             }
         }
         label("Widths and heights are structural openings. Heights are measured from the finished floor.",56,928,13,grey);
-        cairo_show_page(pen);
+        finishPage();
     }
     return page;
 }
@@ -267,7 +270,7 @@ static int quantitySheet(int page) {
     }
     label("Measured from this design. Door and window openings are taken out. Waste is not added.",56,y+22,13,grey);
     label("Beams, foundations, steel, roof covering, roof edge walls, plot walls and services are not included.",56,y+42,13,grey);
-    cairo_show_page(pen);
+    finishPage();
     return page;
 }
 
@@ -283,7 +286,7 @@ int drawingSheets() {
         placeDraft(d,{body.x,body.y,body.w-500,body.h});
         areaTable(right(body)-476,body.y+150);
         northArrow(right(body)-50,body.y+58);
-        cairo_show_page(pen);
+        finishPage();
     }
     Records<OpeningType> types;
     openingTypes(plan,types);
@@ -299,7 +302,7 @@ int drawingSheets() {
         sheetFrame(title,++page,d.ratio);
         placeDraft(d,body);
         northArrow(right(body)-34,body.y+48);
-        cairo_show_page(pen);
+        finishPage();
     }
     if (!home) {
         ColumnLayout layout;
@@ -312,7 +315,7 @@ int drawingSheets() {
             placeDraft(d,{body.x,body.y,body.w-500,body.h});
             columnTable(layout,right(body)-476,body.y+150);
             northArrow(right(body)-50,body.y+58);
-            cairo_show_page(pen);
+            finishPage();
         }
         for (int i=0;i<2;++i) {
             if (!fitDraft(d,body.w,body.h,50,[&](Draft &out) {sectionDraft(out,plan,i);}) || !d.lines.count) continue;
@@ -320,7 +323,7 @@ int drawingSheets() {
             snprintf(title,sizeof(title),"Section %c-%c",'A'+i,'A'+i);
             sheetFrame(title,++page,d.ratio);
             placeDraft(d,body);
-            cairo_show_page(pen);
+            finishPage();
         }
         const Side order[]={FrontSide,RightSide,BackSide,LeftSide};
         double width=body.w*.5-12,height=body.h*.5-10;
@@ -336,7 +339,7 @@ int drawingSheets() {
                 fitDraft(d,width,height,ratio,[&](Draft &out) {elevationDraft(out,plan,order[i]);});
                 placeDraft(d,{body.x+i%2*(width+24),body.y+i/2*(height+20),width,height});
             }
-            cairo_show_page(pen);
+            finishPage();
         }
     }
     return quantitySheet(openingSheets(page,types));

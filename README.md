@@ -210,6 +210,8 @@ The model uses 304.8 mm per foot, 10 ft between floors, a 0.17 ft allowance at e
 
 ### Drawing set
 
+On a computer, choose **Export**, then **Drawing set**. On a phone, choose **Files**, then **Drawings**. Look through the sheets, click one to look closer, then choose **Save PDF** or **Save CAD**.
+
 The PDF starts with the coloured plans and adds black line sheets on A3: a site plan with the area statement, one plan per floor with dimension chains, a column layout, two sections, four elevations, a door and window schedule and a table of quantities. Section A cuts the stairs. The marks D1 and W1 on the plans match the schedule. A flat has the plan, the schedule and the quantities.
 
 The column layout numbers the grid lines across and letters them down, with the distance between them, the beams and the size of each column. The quantities give the walls, plaster faces, ceilings, floors, windows, railings, slabs and columns of each floor, with door and window openings taken out. Waste, foundations, steel and services are not included.

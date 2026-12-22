@@ -1052,13 +1052,13 @@ void zoomAt(Point p, double factor) {
         app.dirty=true;
         return;
     }
-    bool preview=app.menu==HouseIdeas;
-    double &current=app.ruler.active ? app.ruler.zoom : app.model ? app.modelZoom : preview ? app.ideaZoom : app.zoom;
-    Point &offset=app.ruler.active ? app.ruler.offset : app.model ? app.modelOffset : preview ? app.ideaOffset : app.offset;
-    double zoom=app.ruler.active ? limit(current*factor,.33,32) : app.model ? limit(current*factor,.45,4) : limit(current*factor,.35,8);
+    bool preview=app.menu==HouseIdeas,sheet=app.menu==ViewDrawings;
+    double &current=sheet ? app.sheets.zoom : app.ruler.active ? app.ruler.zoom : app.model ? app.modelZoom : preview ? app.ideaZoom : app.zoom;
+    Point &offset=sheet ? app.sheets.offset : app.ruler.active ? app.ruler.offset : app.model ? app.modelOffset : preview ? app.ideaOffset : app.offset;
+    double zoom=sheet ? limit(current*factor,1,12) : app.ruler.active ? limit(current*factor,.33,32) : app.model ? limit(current*factor,.45,4) : limit(current*factor,.35,8);
     double ratio=zoom/current;
     offset.x+=(p.x-midX(app.view.canvas)-offset.x)*(1-ratio);
-    offset.y+=(p.y-(app.ruler.active || app.model ? midY(app.view.canvas) : planCenterY(app.view.canvas))-offset.y)*(1-ratio);
+    offset.y+=(p.y-(sheet || app.ruler.active || app.model ? midY(app.view.canvas) : planCenterY(app.view.canvas))-offset.y)*(1-ratio);
     current=zoom;
     app.dirty = true;
 }
@@ -3492,6 +3492,7 @@ void execute(Action action, int value) {
         return;
     }
     if (app.menu==PlanDetails || action==PlanDetails) {detailsAction(action,value);return;}
+    if (app.menu==ViewDrawings || action==ViewDrawings) {sheetAction(action,value);return;}
     if (action==SaveView) {
         if (app.walk.active || (app.room.id && !app.room.flat)) app.exporting=ViewImage;
         return;
@@ -4518,8 +4519,16 @@ void press(Point p, int button) {
         execute(FurnishRoom);
         return;
     }
-    if (app.menu==PlanDetails) {
+    if (app.menu==PlanDetails || (app.menu==ViewDrawings && t.action)) {
         if (t.action) execute(t.action,t.value);
+        return;
+    }
+    if (app.menu==ViewDrawings) {
+        if (!contains(app.view.canvas,p)) return;
+        app.start=p;
+        app.initialOffset=app.sheets.offset;
+        app.moved=false;
+        app.drag=Pan;
         return;
     }
     if (app.homeSample.action!=t.action || app.homeSample.value!=t.value) app.homeSample={};
@@ -4723,6 +4732,7 @@ void press(Point p, int button) {
 }
 
 void move(Point p) {
+    if (app.menu==ViewDrawings) {moveSheet(p);return;}
     if (app.menu==PlanDetails) {
         Target old=hit(app.mouse),next=hit(p);
         if (old.action!=next.action || old.value!=next.value) app.dirty=true;
@@ -5012,6 +5022,7 @@ void move(Point p) {
 }
 
 void release(Point p) {
+    if (app.menu==ViewDrawings) {releaseSheet(p);return;}
     if (app.ruler.active) {releaseMeasure(p);return;}
     if (app.walk.active) {releaseWalk(p);return;}
     if (app.drag==NoDrag) return;

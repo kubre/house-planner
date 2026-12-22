@@ -691,16 +691,15 @@ static void plansTools(Rect r) {
     tile(cell({r.x,y,r.w,40},1,columns),BlankPlan,0,"New plan",false,AddIcon);
     tile(cell({r.x,y,r.w,40},2,columns),BlankFlat,0,"New flat",false,AddIcon);
     y+=48;
-    tile(cell({r.x,y,r.w,40},0,4),ExportFile,Document,"PDF",false,ExportIcon);
-    tile(cell({r.x,y,r.w,40},1,4),ExportFile,CadDrawing,"CAD",false,ExportIcon);
-    tile(cell({r.x,y,r.w,40},2,4),ExportFile,app.model ? ModelImage : Picture,"Image");
-    tile(cell({r.x,y,r.w,40},3,4),ExportFile,Editable,"Backup");
+    tile(cell({r.x,y,r.w,40},0,columns),ViewDrawings,0,"Drawings",false,FileIcon);
+    tile(cell({r.x,y,r.w,40},1,columns),ExportFile,app.model ? ModelImage : Picture,"Image");
+    tile(cell({r.x,y,r.w,40},2,columns),ExportFile,Editable,"Backup");
     y+=49;
     if (designCount>pageSize) {
         tile(cell({r.x,y,r.w,38},0,2),designPage ? VersionPage : None,designPage-1,"Previous");
         tile(cell({r.x,y,r.w,38},1,2),(designPage+1)*pageSize<designCount ? VersionPage : None,designPage+1,"Next");
     } else {
-        label("PDF and CAD hold the full drawing set.",r.x,y+16,13,muted,false,0,r.w);
+        label("Drawings has the sheets to save as PDF or CAD.",r.x,y+16,13,muted,false,0,r.w);
     }
 }
 
@@ -1051,6 +1050,7 @@ static void drawPhoneWorkspace(double width,double height) {
     cairo_set_line_cap(pen,CAIRO_LINE_CAP_ROUND);
     fill({0,0,width,height},canvas);
     if (app.menu==PlanDetails) {phone.canvas={};drawPlanDetails(width,height);return;}
+    if (app.menu==ViewDrawings) {drawSheets(width,height);phone.canvas=app.view.canvas;return;}
     if (app.menu==ComparePlan) {phone.canvas={};compareFiles(width,height);return;}
     if (app.menu==BrowsePlaces) {
         phone.canvas={};
@@ -1292,7 +1292,7 @@ bool touchBack() {
     if (app.room.id) {execute(Cancel);return true;}
     if (app.menu==ComparePlan) {execute(BrowsePlans);return true;}
     if (app.confirmation) {app.confirmation=None;return true;}
-    if (app.menu==BrowsePlans || app.menu==BrowsePlaces || app.menu==CheckPlan || app.menu==PlanDetails) {execute(Cancel);return true;}
+    if (app.menu==BrowsePlans || app.menu==BrowsePlaces || app.menu==CheckPlan || app.menu==PlanDetails || app.menu==ViewDrawings) {execute(Cancel);return true;}
     if (app.sitePanel) {execute(EditRoads);return true;}
     if (phone.page!=AutomaticPage) {
         Page page=phone.page;
@@ -1432,7 +1432,7 @@ void touchPinch(Point p,double scale,Point movement) {
     }
     if (app.field || app.confirmation || app.menu==BrowsePlans || !contains(phone.canvas,p)) return;
     zoomAt(p,scale);
-    Point &pan=app.ruler.active ? app.ruler.offset : app.model ? app.modelOffset : app.menu==HouseIdeas ? app.ideaOffset : app.offset;
+    Point &pan=app.menu==ViewDrawings ? app.sheets.offset : app.ruler.active ? app.ruler.offset : app.model ? app.modelOffset : app.menu==HouseIdeas ? app.ideaOffset : app.offset;
     pan.x+=movement.x;pan.y+=movement.y;
     app.dirty=true;
 }

@@ -43,7 +43,8 @@ enum Action {
     NudgeLimit, ShowLimits, StyleRoom, StyleHome, ToggleSound,
     BrowsePlaces, PlacePage, SelectPlace, ChooseHouseForm, ShareSide,
     BlankFlat, FlatEntrance, FlatWall,
-    PlaceRoofItem, TurnRoofItem, CopyRoofItem, RemoveRoofItem, ResizeRoofItem, CoverStairs
+    PlaceRoofItem, TurnRoofItem, CopyRoofItem, RemoveRoofItem, ResizeRoofItem, CoverStairs,
+    ViewDrawings, ShowSheet
 };
 
 enum Step { Land, Rooms, Margins };
@@ -199,6 +200,12 @@ struct RulerView {
     Point offset;
 };
 
+struct SheetView {
+    int page=0;
+    double zoom=1,scroll=0;
+    Point offset;
+};
+
 struct RoofView {
     int room=0,item=0,heldRoom=0,heldItem=0;
 };
@@ -299,6 +306,7 @@ struct Editor {
     RoomEditor room;
     RulerView ruler;
     RoofView roof;
+    SheetView sheets;
     Action floorPicker;
     int floorPage,interiorFloor;
     bool interactive,silent,limits;
@@ -586,6 +594,10 @@ void resumeSession();
 void autosave();
 void exportName(char *name,int size,FileType type);
 const char *fileExtension(FileType type);
+void sheetAction(Action action,int value);
+void drawSheets(double width,double height);
+void moveSheet(Point p);
+void releaseSheet(Point p);
 bool exportDrawing(const char *path, FileType type);
 bool writeDrawing(FILE *file, FileType type);
 bool openDesign(const Plan &plan);

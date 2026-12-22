@@ -153,6 +153,7 @@ static void schedule(int page) {
             if (s.floor!=floor || s.kind==Cutout) continue;
             if (!row) {
                 fill({0,0,1500,1060},paper);
+                namePage("Room dimensions","Table");
                 pageTitle("Room dimensions",++page,true);
                 char note[220];
                 const Appearance &a=app.plan.appearance;
@@ -180,10 +181,10 @@ static void schedule(int page) {
             if (enclosed(s) || deck(s.kind)) tableSize(clearInside(app.plan,s),1250,y-11);
             else label("Open space",1431,y,16,muted,false,1);
             line(46,y+31,1454,y+31,edge);
-            if (++row==12) {cairo_show_page(pen);row=0;}
+            if (++row==12) {finishPage();row=0;}
         }
     }
-    if (row) cairo_show_page(pen);
+    if (row) finishPage();
 }
 
 const char *fileExtension(FileType type) {
@@ -213,6 +214,54 @@ static cairo_status_t writeBytes(void *file, const unsigned char *data, unsigned
     return fwrite(data,1,size,(FILE *)file)==size ? CAIRO_STATUS_SUCCESS : CAIRO_STATUS_WRITE_ERROR;
 }
 
+PrintState beginPrint(FileType type) {
+    const PrintState state={app.view,app.level,app.step,app.exporting,app.menu};
+    app.view.canvas={0,0,1500,1060};
+    app.step=Rooms;
+    app.exporting=type;
+    if (type==Document) app.menu=None;
+    return state;
+}
+
+void endPrint(const PrintState &state) {
+    app.view=state.view;
+    app.level=state.level;
+    app.step=state.step;
+    app.exporting=state.exporting;
+    app.menu=state.menu;
+}
+
+static int drawFloors(bool pdf) {
+    int pages=pdf ? app.plan.floors : 1;
+    bool empty=!app.plan.spaces.count && app.plan.floors==1 && !flat(app.plan.plot);
+    bool site=pdf && !flat(app.plan.plot) && app.plan.spaces.count && measuredSurroundings(app.plan.plot);
+    if (site) ++pages;
+    for (int i=0;i<pages;++i) {
+        bool map=empty || (site && !i);
+        if (pdf) app.level=map ? 0 : i-site;
+        if (map && app.plan.plot.shape==Rectangle) sitePlan();
+        else drawPlan();
+        char description[64];
+        if (map) snprintf(description,sizeof(description),"Site plan");
+        else if (flat(app.plan.plot)) snprintf(description,sizeof(description),"Floor plan");
+        else floorTitle(description,sizeof(description),app.level);
+        namePage(description,"Colour plan");
+        pageTitle(description,i+1,pdf);
+        if (pdf) {
+            scaleBar(!map && app.plan.spaces.count);
+            finishPage();
+        }
+    }
+    return pages;
+}
+
+void printDocument() {
+    const PrintState state=beginPrint(Document);
+    int pages=drawFloors(true);
+    schedule(pages+drawingSheets());
+    endPrint(state);
+}
+
 bool writeDrawing(FILE *file, FileType type) {
     if (type==Editable) return writePlan(file,app.plan);
     if (type==CadDrawing) return writeCad(file);
@@ -239,16 +288,10 @@ bool writeDrawing(FILE *file, FileType type) {
     else cairo_scale(pen,factor,factor);
     cairo_set_line_cap(pen,CAIRO_LINE_CAP_ROUND);
     cairo_set_line_join(pen,CAIRO_LINE_JOIN_ROUND);
-    View view=app.view;
-    int level=app.level;
-    Step step=app.step;
-    FileType exporting=app.exporting;
-    app.view.canvas={0,0,1500,1060};
-    app.step=Rooms;
-    app.exporting=type;
-    int pages=pdf ? app.plan.floors : 1;
+    const PrintState state=beginPrint(type);
     bool drawn=true;
-    if (photo) {
+    if (pdf) printDocument();
+    else if (photo) {
         const Plan &plan=walkPlan();
         app.view.canvas={0,0,frame.w,frame.h};
         if (app.walk.active || app.room.inside) drawn=drawInteriorView(plan,app.view.canvas);
@@ -276,28 +319,8 @@ bool writeDrawing(FILE *file, FileType type) {
             snprintf(description,sizeof(description),"3D view   /   %s",floor);
         }
         pageTitle(description,1,false);
-    } else {
-        bool empty=!app.plan.spaces.count && app.plan.floors==1 && !flat(app.plan.plot);
-        bool site=pdf && !flat(app.plan.plot) && app.plan.spaces.count && measuredSurroundings(app.plan.plot);
-        if (site) ++pages;
-        for (int i=0;i<pages;++i) {
-            bool map=empty || (site && !i);
-            if (pdf) app.level=map ? 0 : i-site;
-            if (map && app.plan.plot.shape==Rectangle) sitePlan();
-            else drawPlan();
-            char description[64];
-            if (map) snprintf(description,sizeof(description),"Site plan");
-            else if (flat(app.plan.plot)) snprintf(description,sizeof(description),"Floor plan");
-            else floorTitle(description,sizeof(description),app.level);
-            pageTitle(description,i+1,pdf);
-            if (pdf) {
-                scaleBar(!map && app.plan.spaces.count);
-                cairo_show_page(pen);
-            }
-        }
-    }
-    if (pdf) schedule(pages+drawingSheets());
-    app.view=view;app.level=level;app.step=step;app.exporting=exporting;
+    } else drawFloors(false);
+    endPrint(state);
     bool ok=drawn && cairo_status(pen)==CAIRO_STATUS_SUCCESS;
     cairo_destroy(pen);
     pen=previous;

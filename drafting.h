@@ -70,5 +70,12 @@ void sectionDraft(Draft &d,const Plan &plan,int index);
 void elevationDraft(Draft &d,const Plan &plan,int side);
 void siteDraft(Draft &d,const Plan &plan);
 void drawingTitle(Draft &d,const char *name);
+void namePage(const char *title,const char *detail);
+void finishPage();
 int drawingSheets();
+
+struct PrintState {View view;int level;Step step;FileType exporting;Action menu;};
+PrintState beginPrint(FileType type);
+void endPrint(const PrintState &state);
+void printDocument();
 bool writeCad(FILE *file);

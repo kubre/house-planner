@@ -190,7 +190,9 @@ void drawDraft(const Draft &d,Point origin) {
         }
         cairo_close_path(pen);
         color(styles[a.layer].ink);
-        cairo_fill(pen);
+        cairo_fill_preserve(pen);
+        cairo_set_line_width(pen,.8);
+        cairo_stroke(pen);
     }
     cairo_save(pen);
     cairo_set_line_cap(pen,CAIRO_LINE_CAP_BUTT);

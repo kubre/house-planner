@@ -1,6 +1,7 @@
 #include "desktop_input.h"
 
 PointerShape pointerShape() {
+    if (app.menu==ViewDrawings) return hit(app.mouse).action ? LinkPointer : app.drag==Pan && app.moved ? MovePointer : contains(app.view.canvas,app.mouse) ? CrossPointer : DefaultPointer;
     if (app.walk.active) {
         if (app.walk.turning) return MovePointer;
         if (hit(app.mouse).action || (app.walk.map && contains(app.walk.mapBounds,app.mouse))) return LinkPointer;
@@ -86,6 +87,15 @@ void keyPress(int code,bool command,bool shift,bool repeat) {
     if (app.menu==PlanDetails) {
         if (code==EscapeKey) execute(Cancel);
         if (code==PageUpKey || code==PageDownKey) execute(DetailsFloor,app.detailsFloor+(code==PageUpKey ? 1 : -1));
+        return;
+    }
+    if (app.menu==ViewDrawings) {
+        if (code==EscapeKey) execute(Cancel);
+        if (code==LeftKey || code==PageUpKey) execute(ShowSheet,app.sheets.page-1);
+        if (code==RightKey || code==PageDownKey) execute(ShowSheet,app.sheets.page+1);
+        if (code=='=' || code=='+') execute(ZoomIn);
+        if (code=='-') execute(ZoomOut);
+        if (code=='f' || code=='0') execute(Fit);
         return;
     }
     if (code=='p' && !repeat && !app.field && (app.walk.active || (app.room.id && !app.room.flat))) {
@@ -221,6 +231,12 @@ void scrollView(Point p,double amount) {
             return;
         }
         advanceWalk(fmin(.18,fabs(amount)*.05),amount>0 ? 1 : -1,0,0);
+        return;
+    }
+    if (app.menu==ViewDrawings) {
+        if (contains(app.view.canvas,p)) zoomAt(p,exp(amount*.09));
+        else app.sheets.scroll-=amount;
+        app.dirty=true;
         return;
     }
     if (app.menu==BrowsePlaces) {app.placeTop-=amount;app.dirty=true;return;}
