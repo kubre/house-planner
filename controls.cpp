@@ -3757,6 +3757,18 @@ void execute(Action action, int value) {
         return;
     }
     if (app.model) {
+        if (action==TogglePlotWall) {
+            Plot next=plan.plot;
+            bool walled=plotWalled(next);
+            for (int side=0;side<4;++side) {
+                BoundaryType &fence=next.surroundings[side].fence;
+                if (walled) fence=NoFence;
+                else if (side==next.mainRoad) fence=EntryGate;
+                else if (!fence) fence=BoundaryWall;
+            }
+            updateSite(next);
+            return;
+        }
         if (action==ExteriorColours) {app.exteriorColours=!app.exteriorColours;return;}
         if (action==ChooseFinish || action==ChooseRoof || action==ChooseCladding || action==ChooseRoofCover || action==ChooseExterior) {
             Plan &shown=app.menu==HouseIdeas ? proposedHome : plan;

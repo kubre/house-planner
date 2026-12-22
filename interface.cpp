@@ -1431,6 +1431,16 @@ static void materialButtons(Rect row,Appearance style,bool roof) {
     }
 }
 
+bool plotWalled(const Plot &plot) {
+    for (const Boundary &side:plot.surroundings) if (!side.fence) return false;
+    return true;
+}
+
+static void plotWallButton(Rect r) {
+    bool walled=plotWalled(app.plan.plot);
+    button(r,TogglePlotWall,0,walled ? CheckIcon : AddIcon,"Plot wall and gate",walled,false,true);
+}
+
 void exteriorStyleTiles(Rect panel,int columns,Appearance style) {
     int rows=exteriorStyleCount/columns;
     double w=(panel.w+6)/columns,h=(panel.h+6)/rows;
@@ -1448,6 +1458,10 @@ void exteriorStyleTiles(Rect panel,int columns,Appearance style) {
 
 void exteriorChoices(Rect panel,Appearance style) {
     Rect change={panel.x,bottom(panel)-38,panel.w,38};
+    if (app.menu!=HouseIdeas) {
+        change.w=(panel.w-6)*.5;
+        plotWallButton({right(change)+6,change.y,change.w,38});
+    }
     button(change,ExteriorColours,0,NoIcon,app.exteriorColours ? "Styles" : "Colours and roof",false,false,true);
     panel.h-=44;
     if (!app.exteriorColours) {
@@ -1612,6 +1626,10 @@ static void modelPanel(double width, double height, double panel, double left) {
     if (y+100<bottom(r)-135 && !exteriorView(app.modelView))
         button({x,y+46,w,39},BrowsePlans,1,FileIcon,"Example houses",false,false,true);
     if (exteriorView(app.modelView)) {
+        if (app.plan.spaces.count && y+44<bottom(r)-135) {
+            plotWallButton({x,y,w,39});
+            y+=46;
+        }
         double space=bottom(r)-130-y;
         if (app.plan.spaces.count && space>=150) exteriorStyleTiles({x,y+6,w,fmin(space-6,300)},space>=240 ? 2 : 3,app.plan.appearance);
         label("Exterior concept · Heights are estimates",x,bottom(r)-111,13,muted,true,0,w);

@@ -44,7 +44,7 @@ enum Action {
     BrowsePlaces, PlacePage, SelectPlace, ChooseHouseForm, ShareSide,
     BlankFlat, FlatEntrance, FlatWall,
     PlaceRoofItem, TurnRoofItem, CopyRoofItem, RemoveRoofItem, ResizeRoofItem, CoverStairs,
-    ViewDrawings, ShowSheet, ChooseExterior, ExteriorColours
+    ViewDrawings, ShowSheet, ChooseExterior, ExteriorColours, TogglePlotWall
 };
 
 enum Step { Land, Rooms, Margins };
@@ -384,6 +384,7 @@ constexpr int exteriorStyleCount=6;
 struct ExteriorStyle {const char *name;Finish finish;RoofForm roof;Cladding cladding;RoofCover cover;};
 extern const ExteriorStyle exteriorStyles[exteriorStyleCount];
 void drawExteriorPicture(Rect r,int index);
+bool plotWalled(const Plot &plot);
 void exteriorStyleTiles(Rect panel,int columns,Appearance style);
 void measureAction(Action action);
 void pressMeasure(Point p,int button);

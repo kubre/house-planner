@@ -1130,5 +1130,31 @@ void siteDraft(Draft &d,const Plan &plan) {
         whole.append()=0;whole.append()=length;
         dimensions(d,whole,side%2,edge+direction*reach,edge+direction*onPaper(d,1),plan.metric);
     }
+    for (int side=0;side<4;++side) {
+        YardLayout yard;
+        yardLayout(plan,side,yard);
+        SiteEdge line=siteEdge(p,side);
+        for (int i=0;i<yard.walls.count;++i) {
+            Rect r=yard.walls[i];
+            Point corners[]={line.at(r.x,r.y),line.at(right(r),r.y),line.at(right(r),bottom(r)),line.at(r.x,bottom(r))};
+            solidArea(d,corners[0],corners[1],corners[2],corners[3],WallFill);
+            for (int j=0;j<4;++j) stroke(d,corners[j],corners[(j+1)%4],OutlineLayer);
+        }
+        if (p.surroundings[side].fence!=EntryGate) continue;
+        for (int i=0;i<yard.gates.count;++i) {
+            Rect r=yard.gates[i];
+            double leaf=r.w*.5;
+            for (int end=0;end<2;++end) {
+                Point hinge=line.at(end ? right(r) : r.x,bottom(r)),open=line.at(end ? right(r) : r.x,bottom(r)+leaf),shut=line.at(r.x+leaf,bottom(r));
+                stroke(d,hinge,open,DoorLayer);
+                if (end) arc(d,hinge,shut,open,DetailLayer);
+                else arc(d,hinge,open,shut,DetailLayer);
+            }
+            char width[36],text[48];
+            siteLength(width,sizeof(width),r.w);
+            snprintf(text,sizeof(text),"GATE %s",width);
+            note(d,line.at(r.x+leaf,bottom(r)+onPaper(d,2.4)),text,1.9,.5,false,side%2,true);
+        }
+    }
     drawingTitle(d,"Site plan");
 }
