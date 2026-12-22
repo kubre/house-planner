@@ -891,7 +891,7 @@ static double spacePanel(double x, double y, double w) {
         for (int i=0;i<app.plan.spaces.count;++i)
             if (app.plan.spaces[i].floor==app.level && app.plan.spaces[i].kind!=Stairs && app.plan.spaces[i].kind!=Cutout) furnished=true;
         if (adding && furnished) {
-            button({x,y,w,36},FloorActions,0,PlotIcon,home ? "Ready-made flats" : "Ready-made floors",false,false,true);
+            button({x,y,w,36},FloorActions,0,PlotIcon,"Other layouts",false,false,true);
             y+=46;
         } else if (adding) {
             label(home ? "Ready-made flats" : "Ready-made floors",x,y+7,13,muted,true);
@@ -939,6 +939,9 @@ static double spacePanel(double x, double y, double w) {
         occupied+=areaInsideSetbacks(app.plan.plot,s);
         if (s.kind!=Stairs) furnished=true;
     }
+    double top=y;
+    if (furnished) y=otherLayouts({x,y,w,254},2);
+    if (y>top) y+=12;
     label(home ? "Replace these rooms" : furnished ? "Replace this floor" : "Ready-made floors",x,y+7,13,muted,true);
     y=floorIdeaTiles(x,y+22,w);
     if (home) {
@@ -2859,6 +2862,7 @@ static void drawWorkspace(int width, int height) {
         else if (action==PositionStairs) message=app.sampleFits ? "Click to move stairs on linked floors." : "No clear route here. Try another position.";
         else if (!app.sampleFits) message="No space for this layout. Try another floor.";
         else if (action==FurnishFloor) message="Click to use this floor. You can undo it.";
+        else if (action==OtherLayout) message="Click to use this layout. You can undo it.";
         else if (action==QuickAdd && app.sampleMovesRooms) message="Adding this will resize existing rooms.";
         else if (app.sampleAddsStairs) message="Preview   ·   Stairs will connect to the floor below.";
         else {

@@ -624,6 +624,7 @@ bool openDesign(const Plan &plan) {
     if (&plan==&proposedHome) drafts.undo=0;
     cancelEdit();
     app.holdFrame=false;
+    releaseRooms();
     app.plan=plan;
     app.step=plan.spaces.count ? Rooms : Land;
     app.level=app.selected=app.lastAdded=app.linkSource=0;
@@ -1167,12 +1168,12 @@ void previewFloorEdit() {
         app.anchored || app.placing!=kindCount || app.linkSource || app.swapSource || app.dividing || app.drawing ||
         app.floorSample.action || app.lastControl.w) return;
     Target t=hit(app.mouse);
-    if ((t.action!=QuickAdd || roofShown()) && t.action!=ChangeSize && t.action!=FurnishFloor) return;
+    if ((t.action!=QuickAdd || roofShown()) && t.action!=ChangeSize && t.action!=FurnishFloor && t.action!=OtherLayout) return;
     app.floorSample=t;
     app.sampleSpace=0;
     app.sampleMovesRooms=false;
-    if (t.action==FurnishFloor) {
-        proposedHome=floorPreview(t.value);
+    if (t.action==FurnishFloor || t.action==OtherLayout) {
+        proposedHome=t.action==OtherLayout ? otherLayout(t.value) : floorPreview(t.value);
         app.sampleFits=proposedHome.floors>0;
         app.sampleAddsStairs=false;
         app.dirty=true;
@@ -3900,6 +3901,12 @@ void execute(Action action, int value) {
                 if (!changePlot(plan,p)) app.matchGaps=false;
             }
             break;
+        case OtherLayout:
+            plan=otherLayout(value);
+            app.selected=app.lastAdded=0;
+            break;
+        case MoreLayouts: moreLayouts();return;
+        case KeepRoom: keepRoom(value);return;
         case FurnishFloor: {
             app.placing=kindCount;app.anchored=false;app.drawing=false;
             for (int i=0;i<plan.spaces.count;++i) {
@@ -4502,7 +4509,7 @@ void press(Point p, int button) {
     if (app.homeSample.action!=t.action || app.homeSample.value!=t.value) app.homeSample={};
     if (app.activeEdge && (!t.action || (app.menu==HouseIdeas && p.x<app.view.canvas.x))) app.activeEdge=NoField;
     if (app.floorSample.action!=t.action || app.floorSample.value!=t.value) app.floorSample={};
-    if (t.action==QuickAdd || t.action==FurnishFloor || t.action==ChangeSize || t.action==Arrange)
+    if (t.action==QuickAdd || t.action==FurnishFloor || t.action==OtherLayout || t.action==ChangeSize || t.action==Arrange)
         app.lastControl=t.r;
     if (app.field && t.action==EditField && t.value==app.field) return;
     if (!finishField()) return;

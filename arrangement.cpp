@@ -4,13 +4,12 @@ static void include(Records<Rect> &sections, Rect r) {
     if (r.w>=2.5 && r.h>=2.5) sections.append()=r;
 }
 
-static int sectionsAroundStairs(const Plan &plan, int floor, bool horizontal, Records<Rect> &sections) {
+static int freeSections(const Plan &plan,Rect region,const Records<bool> &fixed,bool horizontal,Records<Rect> &sections) {
     sections.count=0;
-    sections.append()=layout(plan.plot);
+    sections.append()=region;
     for (int i=0;i<plan.spaces.count;++i) {
-        const Space &s=plan.spaces[i];
-        if (s.floor!=floor || s.kind!=Stairs) continue;
-        Rect stairs=s.bounds;
+        if (!fixed[i]) continue;
+        Rect stairs=plan.spaces[i].bounds;
         for (int j=sections.count-1;j>=0;--j) {
             Rect r=sections[j];
             if (!overlaps(r,stairs)) continue;
@@ -43,21 +42,21 @@ static double preferredMinimum(Kind kind) {
     }
 }
 
-static void divide(const Plan &plan, Rect r, const int *indices, int count, int variant, Rect *result) {
+static void divide(const Plan &plan, Rect r, const int *indices, int count, int variant, Rect *result,const double *share) {
     if (count==1) {result[indices[0]]=r;return;}
     double total=0;
-    for (int i=0;i<count;++i) total+=weight(plan.spaces[indices[i]]);
+    for (int i=0;i<count;++i) total+=share[indices[i]];
     int split=1;
-    double amount=weight(plan.spaces[indices[0]]);
+    double amount=share[indices[0]];
     while (split<count-1) {
-        double next=amount+weight(plan.spaces[indices[split]]);
+        double next=amount+share[indices[split]];
         if (fabs(next-total*.5)>fabs(amount-total*.5)) break;
         amount=next;++split;
     }
     if (variant&8 && count>2) {
         split=count/2;
         amount=0;
-        for (int i=0;i<split;++i) amount+=weight(plan.spaces[indices[i]]);
+        for (int i=0;i<split;++i) amount+=share[indices[i]];
     }
     Rect a=r,b=r;
     double ratio=amount/total;
@@ -77,8 +76,8 @@ static void divide(const Plan &plan, Rect r, const int *indices, int count, int 
         if (variant&4) a.y=bottom(b);
         else b.y=bottom(a);
     }
-    divide(plan,a,indices,split,variant,result);
-    divide(plan,b,indices+split,count-split,variant&16 ? variant^6 : variant,result);
+    divide(plan,a,indices,split,variant,result,share);
+    divide(plan,b,indices+split,count-split,variant&16 ? variant^6 : variant,result,share);
 }
 
 static double penalty(Kind kind, Rect r, Rect site) {
@@ -213,11 +212,15 @@ static bool arrange(Plan &plan, int floor, int alternative, int stairIndex) {
         return true;
     }
     Records<int> indices,bySize;
+    Records<bool> steps;
+    Records<double> share(plan.spaces.count);
+    steps.clear(plan.spaces.count);
     bool fixed=false;
     for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
+        share[i]=weight(s);
         if (s.floor!=floor) continue;
-        if (s.kind==Stairs) fixed=true;
+        if (s.kind==Stairs) fixed=steps[i]=true;
         else indices.append()=i;
     }
     int count=indices.count;
@@ -237,7 +240,7 @@ static bool arrange(Plan &plan, int floor, int alternative, int stairIndex) {
     Rect passage={};
     double score=1e8;
     for (int orientation=0;orientation<=(fixed ? 1 : 0);++orientation) {
-        int available=sectionsAroundStairs(plan,floor,orientation!=0,sections);
+        int available=freeSections(plan,site,steps,orientation!=0,sections);
         if (!available) continue;
         int largest=groupRooms(sections.data,available,count,groups.data);
         if (movingStairs && !floor && available>largest && bottom(sections[largest])>bottom(sections[largest-1]) &&
@@ -258,7 +261,7 @@ static bool arrange(Plan &plan, int floor, int alternative, int stairIndex) {
                     int variant=(k+alternative)%variants;
                     int first=0;
                     for (int i=0;i<n;++i) {
-                        divide(plan,sections[i],order.data+first,groups[i],variant,trial.data);
+                        divide(plan,sections[i],order.data+first,groups[i],variant,trial.data,share.data);
                         first+=groups[i];
                     }
                     double cost=0,difference=0;
@@ -612,4 +615,198 @@ bool swapSpaces(Plan &plan, int a, int b) {
     if (!doorA) connectNearest(plan,a);
     if (!doorB) connectNearest(plan,b);
     return true;
+}
+
+static bool lacksWindow(const Plan &plan,Kind kind,Rect r,Rect region) {
+    if (kind!=Bedroom && kind!=Hall && kind!=Kitchen && kind!=Office && kind!=Dining) return false;
+    for (int side=0;side<4;++side)
+        if (fabs(wallLine(r,side)-wallLine(region,side))<epsilon && !closedBoundary(plan.plot,side)) return false;
+    return true;
+}
+
+static bool joinFloor(Plan &plan,const Plan &before,int floor,const Records<bool> &fixed) {
+    for (int i=plan.links.count-1;i>=0;--i) {
+        const Link link=plan.links[i];
+        const Space &a=plan.spaces[findSpace(plan,link.a)],&b=plan.spaces[findSpace(plan,link.b)];
+        if (a.floor!=floor || b.floor!=floor) continue;
+        if (!fixed[findSpace(plan,link.a)] || !fixed[findSpace(plan,link.b)]) plan.links[i].door.position=-1;
+        if (!opening(plan,a,b,plan.links[i].door).width) plan.links[i]=plan.links[--plan.links.count];
+    }
+    connectFloor(plan,floor);
+    for (int i=0;i<plan.spaces.count;++i) {
+        PlanReview review;
+        inspectPlan(plan,review,true);
+        int j=0;
+        while (j<review.count && (review.concerns[j].problem!=NoDoor || review.concerns[j].neighbor<0)) ++j;
+        if (j==review.count) break;
+        if (!toggleLink(plan,plan.spaces[review.concerns[j].index].id,plan.spaces[review.concerns[j].neighbor].id,true)) break;
+    }
+    orientFurniture(plan,floor);
+    for (int i=0;i<before.spaces.count;++i) {
+        Space &room=plan.spaces[i];
+        if (room.floor!=floor || room.kind==Stairs) continue;
+        if (fixed[i]) {room=before.spaces[i];continue;}
+        if (room.decor.layout==Individual) refitFurniture(plan,i);
+        else if (room.decor.layout!=Automatic && furnitureWarning(plan,room)) room.decor.layout=Automatic;
+        clearDoorway(plan,i,true);
+        Opening door;
+        double clearance=0;
+        bool furnished=roomFittings(before,before.spaces[i]).count>0;
+        if (!hasFittings(room.kind) && ((furnished && !roomFittings(plan,room).count) || blockingPiece(plan,room,door,&clearance)>=0)) {
+            room.decor.layout=Automatic;
+            room.decor.count=0;
+            clearDoorway(plan,i,true);
+        }
+        if (furnished && !roomFittings(plan,room).count) return false;
+    }
+    PlanReview now,then;
+    inspectAccess(plan,now);
+    inspectAccess(before,then);
+    return now.count<=then.count;
+}
+
+int otherLayouts(const Plan &plan,int floor,const Records<int> &kept,Plan *result,int most,int skip) {
+    Records<int> indices;
+    Records<bool> fixed;
+    Records<double> share(plan.spaces.count);
+    fixed.clear(plan.spaces.count);
+    Rect region={};
+    for (int i=0;i<plan.spaces.count;++i) {
+        const Space &s=plan.spaces[i];
+        share[i]=area(s.bounds);
+        if (s.floor!=floor) continue;
+        bool stays=s.kind==Stairs || s.kind==Balcony || s.kind==Parking || s.kind==Garden || s.kind==Cutout;
+        for (int j=0;j<kept.count;++j) if (kept[j]==s.id) stays=true;
+        fixed[i]=stays;
+        if (stays) continue;
+        Rect r=s.bounds;
+        if (!indices.count) region=r;
+        else {
+            double x=fmin(region.x,r.x),y=fmin(region.y,r.y);
+            region={x,y,fmax(right(region),right(r))-x,fmax(bottom(region),bottom(r))-y};
+        }
+        indices.append()=i;
+    }
+    int count=indices.count;
+    if (count<2) return 0;
+    constexpr int pool=48;
+    Records<Rect> trial(plan.spaces.count),bounds(pool*count),sections;
+    Records<double> costs(pool);
+    Records<int> groups(count),order(count);
+    int found=0;
+    for (int i=0;i<plan.spaces.count;++i) trial[i]=plan.spaces[i].bounds;
+    double spread=count*fmin(region.w,region.h);
+    auto consider=[&](double cost) {
+        double difference=0;
+        for (int i=0;i<count;++i) {
+            const Space &s=plan.spaces[indices[i]];
+            Rect r=trial[indices[i]],old=s.bounds;
+            double ratio=fmax(r.w/r.h,r.h/r.w),growth=area(r)/area(old);
+            if (s.kind!=Passage && (ratio>fmax(2.6,fmax(old.w/old.h,old.h/old.w)) || growth<.55 || growth>1.8)) return;
+            cost+=penalty(s.kind,r,region)+4*fabs(log(growth));
+            if (cost>=1e8 || (!furnitureWarning(s.kind,old) && furnitureWarning(s.kind,r))) return;
+            if (lacksWindow(plan,s.kind,r,region)) cost+=14;
+            difference+=fabs(midX(r)-midX(old))+fabs(midY(r)-midY(old));
+        }
+        if (difference<.12*spread) return;
+        cost+=accessCost(plan,floor,trial.data,indices.data,count);
+        int place=found;
+        for (int k=0;k<found;++k) {
+            double change=0;
+            for (int i=0;i<count;++i) {
+                Rect a=trial[indices[i]],b=bounds[k*count+i];
+                change+=fabs(midX(a)-midX(b))+fabs(midY(a)-midY(b));
+            }
+            if (change>=.12*spread) continue;
+            if (cost>=costs[k]) return;
+            place=k;
+            break;
+        }
+        if (place==pool) {
+            place=0;
+            for (int k=1;k<pool;++k) if (costs[k]>costs[place]) place=k;
+            if (cost>=costs[place]) return;
+        }
+        for (int i=0;i<count;++i) {
+            const Space &s=plan.spaces[indices[i]];
+            if (!hasFittings(s.kind)) continue;
+            Space moved=s;
+            moved.bounds=trial[indices[i]];
+            if (!fittings(s.kind,s.decor,roomTurn(moved)%2 ? moved.bounds.h : moved.bounds.w,roomTurn(moved)%2 ? moved.bounds.w : moved.bounds.h).count) return;
+        }
+        if (place==found) ++found;
+        costs[place]=cost;
+        for (int i=0;i<count;++i) bounds[place*count+i]=trial[indices[i]];
+    };
+    auto swapRooms=[&](int a,int b) {
+        Rect r=trial[indices[a]];
+        trial[indices[a]]=trial[indices[b]];
+        trial[indices[b]]=r;
+    };
+    for (int a=0;a<count;++a) for (int b=a+1;b<count;++b) {
+        swapRooms(a,b);
+        consider(0);
+        for (int c=a;c<count;++c) for (int d=c+1;d<count;++d) {
+            if (c==a && d<=b) continue;
+            swapRooms(c,d);
+            consider(0);
+            swapRooms(c,d);
+        }
+        swapRooms(a,b);
+    }
+    for (int flip=1;flip<4;++flip) {
+        bool clear=true;
+        for (int i=0;i<count;++i) {
+            Rect r=plan.spaces[indices[i]].bounds;
+            if (flip&1) r.x=2*midX(region)-right(r);
+            if (flip&2) r.y=2*midY(region)-bottom(r);
+            trial[indices[i]]=r;
+            for (int j=0;j<plan.spaces.count;++j) if (fixed[j] && overlaps(r,plan.spaces[j].bounds)) clear=false;
+        }
+        if (clear) consider(0);
+    }
+    unsigned seed=1;
+    int orders=count<4 ? count*(count-1) : 80;
+    for (int orientation=0;orientation<2;++orientation) {
+        int available=freeSections(plan,region,fixed,orientation!=0,sections);
+        if (!available) continue;
+        int largest=groupRooms(sections.data,available,count,groups.data);
+        for (int n=largest;n>=1 && n>=largest-1;--n) {
+            if (n!=largest) groupRooms(sections.data,n,count,groups.data);
+            double empty=0;
+            for (int i=n;i<available;++i) empty+=area(sections[i]);
+            for (int attempt=0;attempt<orders;++attempt) {
+                for (int i=0;i<count;++i) order[i]=indices[i];
+                for (int i=count-1;i>0;--i) {
+                    seed=seed*1664525u+1013904223u;
+                    int j=(int)((seed>>16)%(unsigned)(i+1)),swap=order[i];
+                    order[i]=order[j];
+                    order[j]=swap;
+                }
+                for (int variant=0;variant<32;++variant) {
+                    int first=0;
+                    for (int i=0;i<n;++i) {
+                        divide(plan,sections[i],order.data+first,groups[i],variant,trial.data,share.data);
+                        first+=groups[i];
+                    }
+                    consider(30*empty/area(region));
+                }
+            }
+        }
+    }
+    int made=0;
+    while (made<most) {
+        int best=-1;
+        for (int k=0;k<found;++k) if (costs[k]<1e8 && (best<0 || costs[k]<costs[best])) best=k;
+        if (best<0) break;
+        costs[best]=1e9;
+        Plan &next=result[made];
+        next=plan;
+        for (int i=0;i<count;++i) next.spaces[indices[i]].bounds=bounds[best*count+i];
+        if ((!validProjections(next) && validProjections(plan)) || !joinFloor(next,plan,floor,fixed)) continue;
+        if (skip-->0) continue;
+        next.mode=Manual;
+        ++made;
+    }
+    return made;
 }

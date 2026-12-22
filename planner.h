@@ -10,7 +10,7 @@ enum Action {
     DeleteFloor, CopyFloor, Rename, ShowMenu, Cancel, Confirm, TurnModel, ToggleLevels,
     PickCorner, ShareWalls, SwitchUnits, ToggleBelow, OpenSpaceTab, ShowDimensions,
     ChooseProportions, ChooseArea, AdjustProportions, ChooseGap, NudgeGap, DragGap,
-    MatchGaps, QuickAdd, ChangeSize, FurnishFloor, DrawSpace, ChangeKind, Arrange, Swap,
+    MatchGaps, QuickAdd, ChangeSize, FurnishFloor, OtherLayout, MoreLayouts, KeepRoom, DrawSpace, ChangeKind, Arrange, Swap,
     BrowsePlans, SelectPlan, BlankPlan, VersionPage, ExportFile,
     HouseIdeas, GroundChoice, BedroomChoice, ToggleExtra, FlipHome, PreviewFloor, UseHome,
     AddHere, ToggleDoor, JoinRooms, SplitRoom, ChangeDivision, CloseSelection, Dismiss, FitToPlot,
@@ -440,6 +440,13 @@ bool drawFloorPicture(const Plan &plan,int level);
 void drawComparisonFloor(const Plan &plan, int level, Rect frame, double scale);
 void miniature(const Plan &plan,Rect frame,int level=-1,bool close=false);
 const Plan &floorPreview(int idea);
+const Plan &otherLayout(int index);
+double otherLayouts(Rect r,int columns);
+void moreLayouts();
+void keepRoom(int id);
+void releaseRooms();
+bool layoutsShown();
+void drawKeptRooms(const Plan &plan);
 int fittingFloorIdeas(int *ideas);
 void floorIdeaTile(Rect tile,int idea);
 void drawLand(Rect bounds);

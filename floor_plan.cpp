@@ -902,6 +902,7 @@ void drawPlan() {
     if (app.wall.first && !app.exporting && (app.drag==NoDrag || app.drag==MoveDoor) && (!app.menu || preview)) doorHandle(plan);
     if (preview && app.trialLand && app.ideaValid && !app.exporting && !app.sitePanel) drawGapHandles(plan.plot);
     if (flat(plan.plot) && app.step==Land && !app.exporting) drawFlatHandles();
+    if (!preview && !app.exporting) drawKeptRooms(contents);
     drawCompass(r,plan.plot);
     cairo_restore(pen);
 }

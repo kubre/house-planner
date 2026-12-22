@@ -748,6 +748,7 @@ bool clearDoorway(Plan &plan,int index,bool checkWidth=false);
 bool matchingStairs(const Space &a, const Space &b);
 bool replaceLayout(Plan &plan, int floor, int idea);
 bool arrangeFloor(Plan &plan, int floor, int alternative);
+int otherLayouts(const Plan &plan,int floor,const Records<int> &kept,Plan *result,int most,int skip);
 bool repairProblem(Plan &plan,const Concern &item);
 int repairPlan(Plan &plan);
 bool fitStairOpening(Plan &plan,int index,Rect target);

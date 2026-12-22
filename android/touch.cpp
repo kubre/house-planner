@@ -3,7 +3,7 @@
 
 enum Page {
     AutomaticPage, LandPage, MarginsPage, StreetsPage, RoomsPage, IdeasPage, FloorsPage, FilesPage,
-    AddPage, ReadyPage, ChangePage, SplitPage, MorePage, DesignPage, DetailPage, InspectPage, ConfirmPage
+    AddPage, ReadyPage, LayoutsPage, ChangePage, SplitPage, MorePage, DesignPage, DetailPage, InspectPage, ConfirmPage
 };
 
 struct Phone {
@@ -389,6 +389,13 @@ static void readyFloors(Rect r) {
         floorIdeaTile(cell({r.x,r.y+i/columns*(height+5),r.w,height},i%columns,columns),ideas[i]);
 }
 
+static void layoutTools(Rect r) {
+    bool wide=r.h<r.w*.8;
+    double y=otherLayouts({r.x,r.y-4,r.w,wide ? fmin(150,r.h-58) : fmin(300,r.h-58)},wide ? 4 : 2);
+    button({right(r)-40,r.y-5,40,40},TouchBack,0,CloseIcon,nullptr);
+    tile({r.x,y+4,r.w,42},Arrange,0,"Fit rooms",false,PlotIcon);
+}
+
 static void roofTools(Rect r) {
     double foot=bottom(r)-43;
     if (roofPieceSelected()) {
@@ -421,7 +428,7 @@ static void roomsTools(Rect r) {
     }
     if (home) {
         tile(cell({r.x,y+7,r.w,46},0,2),TouchPage,ReadyPage,"Ready-made",false,PlotIcon);
-        tile(cell({r.x,y+7,r.w,46},1,2),CheckPlan,0,"Check plan",false,CheckIcon);
+        tile(cell({r.x,y+7,r.w,46},1,2),TouchPage,LayoutsPage,"Other layouts",false,SpacesIcon);
         y+=62;
         tile(cell({r.x,y,r.w,43},0,3),ToggleFurniture,0,"Furniture",app.furniture,EyeIcon);
         tile(cell({r.x,y,r.w,43},1,3),ToggleSizes,0,"Sizes",app.showSizes);
@@ -429,7 +436,7 @@ static void roomsTools(Rect r) {
         return;
     }
     tile(cell({r.x,y,r.w,46},0,2),TouchPage,ReadyPage,"Ready-made",false,PlotIcon);
-    tile(cell({r.x,y,r.w,46},1,2),Arrange,0,"Fit rooms",false,SpacesIcon);
+    tile(cell({r.x,y,r.w,46},1,2),TouchPage,LayoutsPage,"Other layouts",false,SpacesIcon);
     label("Tap a room to change it.",r.x,y+64,14,ink,true,0,r.w);
     y+=80;
     tile(cell({r.x,y,r.w,41},0,3),ToggleFurniture,0,"Furniture",app.furniture);
@@ -944,7 +951,7 @@ static void navigation(Rect row,Page page) {
     }
     for (int i=0;i<5;++i) {
         Page option=trial ? ideas[i] : editor[i];
-        bool chosen=page==option || (!trial && i==3 && (page==DetailPage || page==AddPage || page==ReadyPage || page==FloorsPage)) ||
+        bool chosen=page==option || (!trial && i==3 && (page==DetailPage || page==AddPage || page==ReadyPage || page==LayoutsPage || page==FloorsPage)) ||
                     (trial && i==1 && page==MarginsPage);
         Rect b=cell(row,i,5,0);
         Color c=chosen ? pine : muted;
@@ -1041,6 +1048,7 @@ static bool shortPanel(Page page) {
 }
 
 static void drawPhoneWorkspace(double width,double height) {
+    app.floorActions=tools()==LayoutsPage;
     app.targetCount=0;
     app.touch=true;
     cairo_set_line_join(pen,CAIRO_LINE_JOIN_ROUND);
@@ -1131,6 +1139,7 @@ static void drawPhoneWorkspace(double width,double height) {
             toolName(panel,flat(app.plan.plot) ? "Ready-made flats" : "Ready-made floors",true);
             readyFloors({panel.x,panel.y+42,panel.w,panel.h-42});
             break;
+        case LayoutsPage: layoutTools(panel);break;
         case AddPage: case ChangePage: case SplitPage: roomChoices(panel,page);break;
         case DetailPage: roomTools(panel);break;
         case MorePage: moreTools(panel);break;
@@ -1170,6 +1179,11 @@ static void changePage(Page page) {
     if (page==ReadyPage || page==MorePage) {phone.page=page;return;}
     if (page==StreetsPage) {execute(EditRoads);return;}
     app.sitePanel=false;
+    if (page==LayoutsPage) {
+        app.selected=0;
+        phone.page=page;
+        return;
+    }
     if (page==ChangePage || page==SplitPage) {
         app.replacing=app.dividing=false;
         execute(page==ChangePage ? ChangeKind : SplitRoom);
@@ -1353,6 +1367,7 @@ void touchMove(Point p) {
         return;
     }
     if (app.field || app.confirmation || app.menu==BrowsePlans) return;
+    if (phone.control.action==KeepRoom) phone.control={};
     Action selected=phone.control.action;
     if (selected!=None && selected!=NorthDial && selected!=SelectEdge && selected!=SelectBoundary && selected!=DoorHandle &&
         !(selected==EditField && phone.control.value==BendOffset) &&
