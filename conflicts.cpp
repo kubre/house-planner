@@ -8,11 +8,17 @@ static const char *conflictName(const Plan &plan,int id,Kind kind) {
     return index>=0 ? spaceName(plan.spaces[index]) : kind<kindCount ? types[kind].name : "This space";
 }
 
+static void partLength(char (&text)[24],double feet,bool metric) {
+    if (feet<2) shortDistance(text,sizeof(text),feet,metric);
+    else ruleLength(text,feet,metric);
+}
+
 void conflictText(char *text,int size,const Plan &plan,const Conflict &c,bool proposed) {
     const char *name=conflictName(plan,c.space,c.kind),*edge=edges[c.side];
     const char *be=proposed ? "would be" : "is";
     char actual[24],needed[24];
-    ruleLength(actual,c.actual,plan.metric);
+    if (c.type==PlotCrossed || c.type==RoomOverlap) partLength(actual,c.actual,plan.metric);
+    else ruleLength(actual,c.actual,plan.metric);
     ruleLength(needed,c.needed,plan.metric);
     switch (c.type) {
         case PlotCrossed:
@@ -61,14 +67,14 @@ void concernText(char *text,int size,const Plan &plan,const Concern &issue) {
         }
         case BlockedDoor:
             if (issue.clearance>0) {
-                ruleLength(actual,issue.clearance,plan.metric);
+                shortDistance(actual,sizeof(actual),issue.clearance,plan.metric);
                 snprintf(text,size,"%s in %.40s leaves only %s at a door.",articleName(issue.obstacle),name,actual);
             } else snprintf(text,size,"%s in %.40s blocks a door.",articleName(issue.obstacle),name);
             break;
         case MisplacedLanding: snprintf(text,size,"A door on %.40s opens onto steps, not the flat landing.",name); break;
         case ShortTread:
-            ruleLength(actual,stairRun(plan,*room).tread,plan.metric);
-            ruleLength(needed,mm(250),plan.metric);
+            partLength(actual,stairRun(plan,*room).tread,plan.metric);
+            partLength(needed,mm(250),plan.metric);
             snprintf(text,size,"Steps are %s deep. They need at least %s.",actual,needed);
             break;
         case ShortSetback:

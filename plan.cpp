@@ -628,7 +628,7 @@ const char *furnitureWarning(Kind kind, Rect r) {
         case Bath: return "Too small for fixtures";
         case Hall: return "Too small for sofa";
         case Dining: return "Table won't fit";
-        case Stairs: return "Check stair space";
+        case Stairs: return "Too small for stairs";
         case Office: return "Desk won't fit";
         case Gym: return "Too small for a mat";
         case Utility: return "Too small for appliances";
@@ -638,13 +638,13 @@ const char *furnitureWarning(Kind kind, Rect r) {
 
 const char *furnitureWarning(const Plan &plan,const Space &room) {
     if (room.decor.layout==Unfurnished) return nullptr;
-    if (room.decor.layout==Individual) return furnitureFits(plan,room) ? nullptr : "Check furniture spacing";
-    if (room.decor.count && !furnitureFits(plan,room)) return "Check fitting positions";
+    if (room.decor.layout==Individual) return furnitureFits(plan,room) ? nullptr : "The furniture does not fit";
+    if (room.decor.count && !furnitureFits(plan,room)) return "The furniture does not fit";
     if (plan.mode==FitToLand && (room.kind==Kitchen || room.kind==Bath || room.kind==Bedroom ||
         room.kind==Dining || room.kind==Hall || room.kind==Office) && !roomFittings(plan,room).count)
-        return "Too little space inside the walls";
+        return "Too small for the furniture";
     if (room.decor.layout!=Automatic)
-        return configurationFits(room.decor.layout,room.bounds) ? nullptr : "Layout no longer fits";
+        return configurationFits(room.decor.layout,room.bounds) ? nullptr : "The furniture does not fit";
     return furnitureWarning(room.kind,room.bounds);
 }
 
