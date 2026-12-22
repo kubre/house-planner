@@ -1470,7 +1470,7 @@ static void cameraControls(double width, double height, double left, bool previe
         button({x+slot+3,y+1,slot-6,44},ShowExterior,0,wide ? HomeIcon : NoIcon,"Exterior",exteriorView(app.modelView),false,true);
         if (count==3) button({x+2*slot+3,y+1,slot-6,44},ToggleLevels,0,wide ? FloorIcon : NoIcon,"All floors",app.modelView==FloorStack,false,true);
     } else if (app.modelView!=StreetView) {
-        const char *help=walkPlan().spaces.count ? "Drag to turn. Click a wall, window or door to edit." :
+        const char *help=walkPlan().spaces.count ? "Drag a wall to move it. Drag anywhere else to turn." :
                          "Drag to turn. Click a setback to change it.";
         double span=fmin(width-left-290,textWidth(help,13,true)+30);
         Rect hint={midX(app.view.canvas)-13-span*.5,midY(turn)-15,span,30};
@@ -2821,7 +2821,7 @@ static void drawWorkspace(int width, int height) {
             app.model=false;
             notify("Could not draw the 3D view. Your plan is unchanged.",true);
             drawPlan();
-        }
+        } else drawGrip();
     } else drawPlan();
     if (app.menu==HouseIdeas) {
         houseIdeas(width,height,panel,left);

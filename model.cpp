@@ -96,6 +96,13 @@ struct OpeningPlane {
 
 static Records<OpeningPlane> openingPlanesInView;
 
+struct WallTop {
+    int room,side;
+    double base,top;
+};
+
+static Records<WallTop> wallTops;
+
 void openingPlanes(const Space &room,int side,const RoomWall &wall,const Opening *entry,double height,bool outside,double face) {
     if (scene.casting || app.walk.active || app.exporting || !enclosed(room)) return;
     bool door=entry && entry->side==side;
@@ -1347,6 +1354,7 @@ static WallFittings walls(const Plan &plan, const Space &s, double z, const Open
             height=direction>.6 || (hasFittings(s.kind) && direction>.03) ? 7.98 : direction>.01 ? 3.85 : .54;
         }
         WallFinish finish=s.decor.finishes[side];
+        if (!scene.casting) wallTops.append()={s.id,side,z,z+height};
         openingPlanes(s,side,sideWall,entry,scene.perspective ? 9.45 : height,false);
         const WindowOpening &window=sideWall.window;
         if (window.width && !scene.casting) {
@@ -1919,7 +1927,8 @@ static int walkingPick(Point mouse,Position &place) {
 static const Sample *modelSample(Point mouse) {
     int x=(int)(mouse.x*scene.ratioX)-scene.left,y=(int)(mouse.y*scene.ratioY)-scene.top;
     if (!scene.samples || x<0 || x>=scene.width || y<0 || y>=scene.height) return nullptr;
-    return scene.samples+(y*scene.sampleCount+(scene.sampleCount-1)/2)*scene.width+x;
+    const Sample *sample=scene.samples+(y*scene.sampleCount+(scene.sampleCount-1)/2)*scene.width+x;
+    return sample->depth<-1e7f || (unsigned)sample->face<(unsigned)scene.triangles.count ? sample : nullptr;
 }
 
 static void modelRay(double column,double row,Vertex &origin,Vertex &ray) {
@@ -1938,7 +1947,7 @@ static void modelRay(double column,double row,Vertex &origin,Vertex &ray) {
     }
 }
 
-int wallSurface(Point mouse,Point &location) {
+int modelSurface(Point mouse,Point &location,double &z) {
     const Sample *pixel=modelSample(mouse);
     if (!pixel || pixel->depth<-1e7f || scene.scale<=0) return 0;
     int space=scene.triangles[pixel->face].space;
@@ -1949,14 +1958,19 @@ int wallSurface(Point mouse,Point &location) {
     Vertex origin,ray;
     modelRay(x,y,origin,ray);
     double distance=scene.perspective ? 1./pixel->depth : pixel->depth;
-    if (space<=scene.zones.count) {
-        const RoomLight &zone=scene.zones[space-1];
-        double height=origin.z+distance*ray.z-zone.base;
-        if (height<.15 || height>9.46) return 0;
-        space=zone.id;
-    } else if (fabs(scene.triangles[pixel->face].normal.z)>.01) return 0;
+    z=origin.z+distance*ray.z;
+    if (space<=scene.zones.count) space=scene.zones[space-1].id;
+    else if (fabs(scene.triangles[pixel->face].normal.z)>.01) return 0;
     location={origin.x+distance*ray.x,origin.y+distance*ray.y};
     return space;
+}
+
+int wallSurface(Point mouse,Point &location) {
+    double z;
+    int id=modelSurface(mouse,location,z);
+    for (int i=0;i<scene.zones.count;++i)
+        if (scene.zones[i].id==id) return z-scene.zones[i].base<.15 || z-scene.zones[i].base>9.46 ? 0 : id;
+    return id;
 }
 
 OpeningPick modelOpening(Point mouse) {
@@ -2006,10 +2020,8 @@ bool selectedOpening(OpeningPick pick) {
     return pick.room && !app.room.wallRoom && pick.room==app.room.id && pick.side==app.room.windowSide && pick.entrance==app.room.entrance;
 }
 
-static bool projectOpening(const OpeningPlane &plane,double at,double z,Point &point) {
-    bool vertical=plane.pick.side%2;
-    Vertex p=projectRelative((vertical ? plane.coordinate : at)-scene.centerX,
-                             (vertical ? at : plane.coordinate)-scene.centerY,z-scene.centerZ);
+bool modelPoint(Point at,double z,Point &point) {
+    Vertex p=projectRelative(at.x-scene.centerX,at.y-scene.centerY,z-scene.centerZ);
     if (scene.perspective) {
         if (p.z<.085) return false;
         p.x=scene.offsetX+scene.scale*p.x/p.z;
@@ -2017,6 +2029,19 @@ static bool projectOpening(const OpeningPlane &plane,double at,double z,Point &p
     }
     point={(scene.left+p.x)/scene.ratioX,(scene.top+p.y)/scene.ratioY};
     return true;
+}
+
+static bool projectOpening(const OpeningPlane &plane,double at,double z,Point &point) {
+    return modelPoint(plane.pick.side%2 ? Point{plane.coordinate,at} : Point{at,plane.coordinate},z,point);
+}
+
+double modelScale() {return scene.perspective ? 12 : scene.scale/scene.ratioX;}
+
+void wallHeight(const Space &room,int side,double &base,double &top) {
+    for (int i=0;i<wallTops.count;++i)
+        if (wallTops[i].room==room.id && wallTops[i].side==side) {base=wallTops[i].base;top=wallTops[i].top;return;}
+    base=exteriorView(app.modelView) ? storeyHeight*room.floor+.205 : room.floor ? .015 : .205;
+    top=base+(enclosed(room) ? storeyHeight-.2 : guarded(room) ? 3.3 : .08);
 }
 
 void markDoorPosition(const Space &room,Opening door,int other) {
@@ -2224,7 +2249,7 @@ bool drawExampleHome(int index,Rect frame) {
 static bool quickPicture;
 
 static bool movingScene() {
-    return quickPicture || app.drag==Orbit || app.drag==Pan || app.drag==MoveFurniture || app.drag==MoveOpening || app.drag==MoveDoor ||
+    return quickPicture || app.drag==Orbit || app.drag==Pan || app.drag==MoveFurniture || app.drag==MoveOpening || app.drag==MoveDoor || app.drag==PullWall ||
            (app.walk.active && (app.walk.moving || app.walk.approaching || app.walk.trip.climbing || (app.walk.turning && app.walk.moved)));
 }
 
@@ -2259,7 +2284,7 @@ static bool prepareScene(cairo_surface_t *out, Rect view) {
     scene.left=left;scene.top=top;scene.ratioX=sx;scene.ratioY=sy;
     scene.stride=cairo_image_surface_get_stride(out)/4;
     scene.image=(unsigned *)cairo_image_surface_get_data(out)+top*scene.stride+left;
-    apertures.count=openingPlanesInView.count=0;
+    apertures.count=openingPlanesInView.count=wallTops.count=0;
     scene.curve=0;
     if (scene.recording) recorded.faces.count=recorded.curves.count=recorded.leaves.count=recorded.shafts.count=0;
     else {
@@ -2710,6 +2735,10 @@ static bool modelScene(const Plan &plan,int level,ModelView mode,bool miniature,
                 frame={x,y,fmax(right(r),right(frame))-x,fmax(bottom(r),bottom(frame))-y};
             }
         }
+    }
+    if (visible && !focus && !miniature && !app.exporting) {
+        if (app.holdFrame) frame=app.modelFrame;
+        else app.modelFrame=frame;
     }
     double w=fmax(frame.w,focus ? 4 : 10),h=fmax(frame.h,focus ? 4 : 10);
     double span=w*fabs(scene.cosine)+h*fabs(scene.sine);

@@ -575,6 +575,13 @@ Rect placeAt(const Plan &plan, int floor, Kind kind, Point cursor);
 bool editBounds(Plan &plan, const Plan &before, int index, Rect desired, bool shareWalls,Conflict *conflict=nullptr);
 bool scaleRoom(Plan &plan, const Plan &before, int index, int direction, bool shareWalls);
 bool turnSpace(Plan &plan,int index);
+
+enum PullLimit { FreeWall, SmallestRoom, LandEdge, RoomAhead, AreaLimit, FurnitureEdge, DoorEdge };
+double wallLine(Rect room,int side);
+bool outsideWall(const Plan &plan,int index,int side);
+void wallRooms(const Plan &plan,int index,int side,bool facade,Records<int> &rooms);
+PullLimit pullWall(Plan &plan,const Plan &before,const Records<int> &rooms,int side,double target);
+
 bool withinSetbacks(const Plot &plot,Rect r);
 bool canJoin(const Space &a, const Space &b);
 bool joinSpaces(Plan &plan, int keep, int remove);
@@ -741,6 +748,8 @@ bool clearDoorway(Plan &plan,int index,bool checkWidth=false);
 bool matchingStairs(const Space &a, const Space &b);
 bool replaceLayout(Plan &plan, int floor, int idea);
 bool arrangeFloor(Plan &plan, int floor, int alternative);
+bool repairProblem(Plan &plan,const Concern &item);
+int repairPlan(Plan &plan);
 bool fitStairOpening(Plan &plan,int index,Rect target);
 bool moveStairs(Plan &plan, const Plan &before, int index, Rect target);
 Rect stairPosition(const Plot &plot, Rect stairs, int position);

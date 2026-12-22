@@ -11,6 +11,7 @@ PointerShape pointerShape() {
         return vertical ? VerticalResize : HorizontalResize;
     };
     if (app.drag==MoveOpening && app.opening.edge) return openingCursor();
+    if (app.drag==PullWall) return MovePointer;
     if (app.drag==MoveFurniture && app.handle) return app.handle==1 || app.handle==4 ? FallingResize : RisingResize;
     if (app.drag==TurnNorth || app.drag==ScalePerson) return CrossPointer;
     if (app.drag==Pan || app.drag==Move || app.drag==MoveRoofItem || app.drag==Orbit || app.drag==PickOnLand || app.drag==MoveRoad || app.drag==MoveDoor || app.drag==MoveFurniture || app.drag==MoveOpening) return MovePointer;
@@ -30,6 +31,7 @@ PointerShape pointerShape() {
     if (t.action) return LinkPointer;
     if (app.ruler.active) return app.ruler.pan ? MovePointer : CrossPointer;
     if (app.menu==CheckPlan && contains(app.view.canvas,app.mouse) && spaceAt(app.mouse)) return LinkPointer;
+    if (app.model && app.grip.room) return MovePointer;
     if (app.model && contains(app.view.canvas,app.mouse) && (!app.menu || app.menu==HouseIdeas))
         return modelSpace(app.mouse) || modelOpening(app.mouse).room ? LinkPointer : MovePointer;
     if (app.menu==HouseIdeas && app.ideaValid && contains(app.view.canvas,app.mouse)) {
@@ -139,7 +141,7 @@ void keyPress(int code,bool command,bool shift,bool repeat) {
             app.dirty=true;
             return;
         }
-        if (app.drag==SetGap || app.drag==MoveRoad || app.drag==MoveBend || app.drag==MoveDoor || app.drag==MoveOpening) cancelEdit();
+        if (app.drag==SetGap || app.drag==MoveRoad || app.drag==MoveBend || app.drag==MoveDoor || app.drag==MoveOpening || app.drag==PullWall) cancelEdit();
         else if (app.field) {app.field=NoField;app.dirty=true;}
         else if (app.sitePanel) execute(EditRoads);
         else if (app.menu==ComparePlan) execute(BrowsePlans);

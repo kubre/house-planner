@@ -80,6 +80,17 @@ void saveDownload(ANativeActivity *activity,FileType type) {
     if (!ok) notify("Could not save this file. Check available space.",true);
 }
 
+void pulse(ANativeActivity *activity,int effect) {
+    JNIEnv *env=nullptr;
+    if (activity->vm->AttachCurrentThread(&env,nullptr)!=JNI_OK) return;
+    jobject host=activity->clazz;
+    jclass context=env->GetObjectClass(host);
+    jmethodID method=env->GetMethodID(context,"pulse","(I)V");
+    if (method) env->CallVoidMethod(host,method,effect);
+    failed(env);
+    activity->vm->DetachCurrentThread();
+}
+
 static bool textEquals(JNIEnv *env,jstring value,const char *text) {
     if (!value) return false;
     const char *utf=env->GetStringUTFChars(value,nullptr);

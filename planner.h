@@ -15,7 +15,7 @@ enum Action {
     HouseIdeas, GroundChoice, BedroomChoice, ToggleExtra, FlipHome, PreviewFloor, UseHome,
     AddHere, ToggleDoor, JoinRooms, SplitRoom, ChangeDivision, CloseSelection, Dismiss, FitToPlot,
     ChooseSetbackMode, BalconyPanel, BalconySide, BalconyDepth, AddBalcony, FloorActions, NorthDial, RoomActions, PlacePerson, EditPartition, FollowLink, AddStairs, StartHome, ChooseLayout,
-    CheckPlan, ReviewConcern, ApplyRepair, ReviewFloor, EditRoom, ShowConcern, FixConcern,
+    CheckPlan, ReviewConcern, ApplyRepair, ReviewFloor, EditRoom, ShowConcern, FixConcern, FixAll,
     ComparePlan, CompareFloor, ShowExterior, ShowStreet, ChooseFinish, ChooseRoof, ChooseCladding, ChooseRoofCover,
     SelectEdge, AdjustEdge, LeaveSpace, SetEdgeGap, ChooseRoomType, EditTrialLand,
     FloorOptions, SetFloorCount, PreviewExterior, MoreSpaces, PositionStairs, ToggleSizes, SelectStairs,
@@ -69,7 +69,7 @@ inline bool lengthField(Field field) {
 
 enum Drag {
     NoDrag, TurnNorth, ScalePerson, Pan, Move, Resize, PlotWidth, PlotDepth, ChangeNotch, Place, Orbit,
-    Proportions, SetGap, FromPalette, PickOnLand, MoveRoad, MoveBend, MoveFurniture, MeasureLine, MoveDoor, MoveOpening, MoveRoofItem
+    Proportions, SetGap, FromPalette, PickOnLand, MoveRoad, MoveBend, MoveFurniture, MeasureLine, MoveDoor, MoveOpening, MoveRoofItem, PullWall
 };
 
 struct Target {
@@ -134,6 +134,17 @@ struct OpeningShift {
     Point axis;
     double start,travel,width,origin;
     int edge;
+};
+
+struct WallGrip {
+    int room;
+    Side side;
+    Point point;
+    double z;
+    Point axis;
+    double origin,position,wanted,refused;
+    PullLimit limit;
+    bool aligned;
 };
 
 struct RoomEditor {
@@ -213,6 +224,9 @@ struct Editor {
     int targetCount;
     Drag drag;
     OpeningShift opening;
+    WallGrip grip;
+    Rect modelFrame;
+    bool holdFrame;
     Point start, initialOffset;
     int handle, dragLevel;
     Field activeEdge;
@@ -407,7 +421,15 @@ bool drawHouseExample(Rect frame);
 bool drawExampleHome(int index,Rect frame);
 void releaseModel();
 int modelSpace(Point mouse);
+int modelSurface(Point mouse,Point &location,double &z);
 int wallSurface(Point mouse,Point &location);
+bool modelPoint(Point at,double z,Point &point);
+double modelScale();
+void wallHeight(const Space &room,int side,double &base,double &top);
+bool findGrip(Point mouse,WallGrip &grip);
+bool beginPull(Point mouse);
+void dragGrip(Point delta);
+void drawGrip();
 OpeningPick modelOpening(Point mouse);
 bool selectedOpening(OpeningPick pick);
 void markOpening();

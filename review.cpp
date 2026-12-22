@@ -104,7 +104,8 @@ static void reviewPanel(Rect r) {
     } else {
         snprintf(text,sizeof(text),review.count==1 ? "1 problem" : "%d problems",review.count);
         label(text,x,y+5,16,warning,true,0,w);
-        y+=26;
+        if (review.count>1) button({x+w-84,y-12,84,33},FixAll,0,NoIcon,"Fix all",true);
+        y+=30;
         double end=bottom(r)-46;
         int first=app.concern<0 ? 0 : app.concern;
         double space=end-y-154;

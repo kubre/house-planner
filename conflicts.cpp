@@ -262,7 +262,9 @@ void drawConcernStatus(Rect r) {
     char place[48];
     floorTitle(place,sizeof(place),issue.floor);
     snprintf(text,sizeof(text),elsewhere ? "%s: %s" : "%s%s",elsewhere ? place : "",sentence);
-    const char *repair=repairName(app.plan,issue);
+    char every[24];
+    snprintf(every,sizeof(every),"Fix all %d",review.count);
+    const char *repair=review.count>1 ? every : repairName(app.plan,issue);
     double action=textWidth(repair,13,true)+22;
     double room=r.w-action-45;
     int count=splitLines(text,room,12.5,lines,2);
@@ -276,5 +278,5 @@ void drawConcernStatus(Rect r) {
     circle(r.x+17,midY(r),8.5,warning);
     label("!",r.x+17,midY(r),12.5,paper,true,.5);
     for (int i=0;i<count;++i) label(lines[i],r.x+32,midY(r)+(i-(count-1)*.5)*16,12.5,ink,true,0,room);
-    button({right(r)-action-5,r.y+5,action,r.h-10},FixConcern,shown,NoIcon,repair,false,true);
+    button({right(r)-action-5,r.y+5,action,r.h-10},review.count>1 ? FixAll : FixConcern,shown,NoIcon,repair,false,true);
 }

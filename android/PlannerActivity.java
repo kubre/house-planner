@@ -58,6 +58,10 @@ public final class PlannerActivity extends NativeActivity {
         if (request == OPEN_PLAN && result == RESULT_OK && data != null) selectedPlan = data.getData();
     }
 
+    public void pulse(int effect) {
+        runOnUiThread(() -> getWindow().getDecorView().performHapticFeedback(effect));
+    }
+
     public Uri takePlan() {
         Uri plan = selectedPlan;
         selectedPlan = null;

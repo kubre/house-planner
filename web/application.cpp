@@ -95,8 +95,8 @@ EMSCRIPTEN_KEEPALIVE int updateWorkspace(int forward,int across,int turn) {
     double seconds=limit((time-previous)*.001,.001,.065);
     previous=time;
     bool moving=false;
-    if (app.walk.active) moving=app.touch && !forward && !across && !turn ?
-        advanceTouch(seconds) : advanceWalk(seconds,forward,across,turn);
+    if (app.touch && !forward && !across && !turn) moving=advanceTouch(seconds);
+    else if (app.walk.active) moving=advanceWalk(seconds,forward,across,turn);
     int delay=updateHover();
     bool cursor=!app.touch && (app.dirty || pointerChanged);
     if (app.dirty) draw();

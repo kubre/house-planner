@@ -12,6 +12,7 @@ struct Phone {
     Point press,stick,look;
     Target control;
     bool drag,pointer,moving,looking,upper;
+    unsigned long long pressed;
     double forward,across;
     int firstFloor;
 };
@@ -569,8 +570,8 @@ static void moreTools(Rect r) {
 static void modelTools(Rect r) {
     double y=r.y;
     if (flat(design().plot)) {
-        label("Drag to rotate. Pinch to zoom.",r.x,y+15,14,ink,true,0,r.w);
-        label("Tap a wall, window or door to edit.",r.x,y+39,13,muted,false,0,r.w);
+        label("Drag to turn. Pinch to zoom.",r.x,y+15,14,ink,true,0,r.w);
+        label("Hold a wall, then drag to move it.",r.x,y+39,13,muted,false,0,r.w);
         tile(cell({r.x,y+66,r.w,46},0,2),Fit,0,"Reset view",false,FitIcon);
         tile(cell({r.x,y+66,r.w,46},1,2),EnterWalk,0,"Walk",false,EyeIcon,true);
         return;
@@ -584,8 +585,8 @@ static void modelTools(Rect r) {
         exteriorChoices({r.x,y-9,r.w,184},design().appearance);
         return;
     } else {
-        label("Drag to rotate. Pinch to zoom.",r.x,y+15,14,ink,true,0,r.w);
-        label("Tap a wall, window or door to edit.",r.x,y+39,13,muted,false,0,r.w);
+        label("Drag to turn. Pinch to zoom.",r.x,y+15,14,ink,true,0,r.w);
+        label("Hold a wall, then drag to move it.",r.x,y+39,13,muted,false,0,r.w);
         y+=54;
         tile(cell({r.x,y,r.w,44},0,2),TouchPage,FloorsPage,"Floors",false,FloorIcon);
         tile(cell({r.x,y,r.w,44},1,2),NewFloor,0,"Add floor",false,AddIcon);
@@ -661,7 +662,9 @@ static void inspectTools(Rect r) {
     wrappedText(text,r.x,r.y+59,r.w,14,ink);
     const char *repair=repairName(app.plan,issue);
     tile({r.x,r.y+114,r.w,45},ApplyRepair,0,repair,false,CheckIcon,true);
-    tile({r.x,r.y+169,r.w,43},ReviewConcern,(i+1)%app.review.count,"Next issue");
+    if (app.review.count<2) return;
+    tile(cell({r.x,r.y+169,r.w,43},0,2),FixAll,0,"Fix all");
+    tile(cell({r.x,r.y+169,r.w,43},1,2),ReviewConcern,(i+1)%app.review.count,"Next issue");
 }
 
 static void confirmationTools(Rect r) {
@@ -1079,6 +1082,7 @@ static void drawPhoneWorkspace(double width,double height) {
         label("Try a different shape or fewer rooms.",midX(view),midY(view)+17,14,muted,false,.5,view.w-20);
     } else if (app.model) {
         drawModel(design(),level(),app.modelView);
+        drawGrip();
         lightButton({view.x+8,view.y+7,91,41});
         if (exteriorView(app.modelView)) {
             bool street=app.modelView==StreetView;
@@ -1314,6 +1318,8 @@ void touchStart(Point p) {
     app.dirty=true;
     app.mouse=phone.press=p;
     phone.pointer=true;
+    phone.pressed=now();
+    app.grip={};
     phone.control=hit(p);
     phone.drag=false;
     if (app.walk.active && !phone.control.action) {
@@ -1382,12 +1388,13 @@ void touchEnd(Point p) {
         if (!app.ruler.active && app.activeEdge && app.step==Rooms && !app.menu) changePage(MarginsPage);
     }
     phone.drag=false;
+    app.grip={};
     app.mouse={-100,-100};
     app.hoverSince=0;
 }
 
 void cancelTouch() {
-    if (app.drag==MoveDoor || app.drag==MoveOpening) cancelEdit();
+    if (app.drag==MoveDoor || app.drag==MoveOpening || app.drag==PullWall) cancelEdit();
     if (app.drag==MoveFurniture) releaseFurniture(true);
     if (app.drag!=NoDrag) {
         if (app.drag==Move || app.drag==MoveRoofItem || app.drag==Resize || app.drag==PlotWidth || app.drag==PlotDepth ||
@@ -1399,6 +1406,7 @@ void cancelTouch() {
         app.dropTarget=0;
         app.blocked=app.anchored=false;
     }
+    app.grip={};
     phone.pointer=phone.drag=phone.moving=phone.looking=false;
     phone.forward=phone.across=0;
     app.walk.turning=app.walk.approaching=false;
@@ -1431,6 +1439,17 @@ void touchSecondFinger(Point p,bool down) {
     phone.look=p;phone.looking=true;
 }
 
+static bool holdWall() {
+    if (!phone.pointer || phone.drag || app.grip.room || !app.model || phone.control.action) return false;
+    if (now()-phone.pressed<230) return true;
+    if (findGrip(phone.press,app.grip)) {
+        app.sound=PlaceSound;
+        app.dirty=true;
+    }
+    return false;
+}
+
 bool advanceTouch(double seconds) {
+    if (holdWall()) return true;
     return app.walk.active && advanceWalk(seconds,phone.forward,phone.across,0);
 }

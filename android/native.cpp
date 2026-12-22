@@ -23,6 +23,7 @@ static int firstId;
 void saveDownload(ANativeActivity *activity,FileType type);
 int receivePlan(ANativeActivity *activity,const char *directory);
 int planPicker(ANativeActivity *activity,bool open);
+void pulse(ANativeActivity *activity,int effect);
 
 static bool editorRunning;
 static int importResult;
@@ -233,6 +234,11 @@ void android_main(android_app *device) {
         }
         if (app.messageUntil && time>=app.messageUntil) {app.messageUntil=0;app.dirty=true;}
         if (roomsMoving() || floorPictureFading()) app.dirty=true;
+        if (app.sound) {
+            constexpr int tick=4,press=0,confirm=6;
+            pulse(device->activity,app.sound==StepSound ? tick : app.sound==StopSound ? press : confirm);
+            app.sound=NoSound;
+        }
         if (app.dirty) frame(device);
     }
     releaseModel();

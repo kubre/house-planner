@@ -813,6 +813,49 @@ bool editBounds(Plan &plan, const Plan &before, int index, Rect desired, bool sh
     return true;
 }
 
+bool outsideWall(const Plan &plan,int index,int side) {
+    const Space &room=plan.spaces[index];
+    for (int i=0;i<plan.spaces.count;++i) {
+        const Space &other=plan.spaces[i];
+        Span span;
+        if (i!=index && other.floor==room.floor && other.kind!=Balcony && sharedWallSide(room.bounds,other.bounds,span)==side) return false;
+    }
+    return true;
+}
+
+double wallLine(Rect r,int side) {
+    return side==BackSide ? r.y : side==RightSide ? right(r) : side==FrontSide ? bottom(r) : r.x;
+}
+
+void wallRooms(const Plan &plan,int index,int side,bool facade,Records<int> &rooms) {
+    rooms.count=0;
+    rooms.append()=index;
+    if (!facade || !outsideWall(plan,index,side)) return;
+    for (int k=0;k<rooms.count;++k) {
+        const Space &room=plan.spaces[rooms[k]];
+        for (int i=0;i<plan.spaces.count;++i) {
+            const Space &other=plan.spaces[i];
+            if (abs(other.floor-room.floor)>1 || other.kind==Garden || other.kind==Balcony ||
+                !touches(wallLine(other.bounds,side),wallLine(room.bounds,side))) continue;
+            bool known=false;
+            for (int j=0;j<rooms.count && !known;++j) known=rooms[j]==i;
+            Rect a=room.bounds,b=other.bounds;
+            double common=side%2 ? fmin(bottom(a),bottom(b))-fmax(a.y,b.y) : fmin(right(a),right(b))-fmax(a.x,b.x);
+            if (known || common<(other.floor==room.floor ? -epsilon : epsilon) || !outsideWall(plan,i,side)) continue;
+            rooms.append()=i;
+        }
+    }
+}
+
+static double shortestSide(const Space &room,bool vertical,bool grabbed) {
+    Rect r=room.bounds;
+    double length=vertical ? r.w : r.h,across=vertical ? r.h : r.w;
+    if (room.kind==Stairs && !grabbed) return length;
+    Point least=minimumSize(room.kind);
+    double wanted=least.x ? (across>=least.y-epsilon ? least.x : least.y)+(enclosed(room) ? 2*insideWall : 0) : room.kind==Passage ? 3 : 2;
+    return fmin(length,wanted);
+}
+
 void removeSpace(Plan &plan, int id) {
     int index = findSpace(plan, id);
     if (index < 0) return;
@@ -1379,6 +1422,73 @@ static bool keepsEveryDoor(Plan &plan,const Plan &before) {
         connectNearest(plan,link.b);
     }
     return !addsProblems(plan,before,true);
+}
+
+PullLimit pullWall(Plan &plan,const Plan &before,const Records<int> &rooms,int side,double target) {
+    bool vertical=side%2;
+    double position=wallLine(before.spaces[rooms[0]].bounds,side);
+    bool forward=target>position;
+    Records<Rect> next(before.spaces.count);
+    for (int i=0;i<before.spaces.count;++i) next[i]=before.spaces[i].bounds;
+    for (int i=0;i<rooms.count;++i) shiftWall(before,next.data,rooms[i],vertical,position,target,true);
+    for (int pass=0,changed=1;changed && pass<=before.spaces.count;++pass) {
+        changed=0;
+        for (int i=0;i<before.spaces.count;++i) {
+            const Space &room=before.spaces[i];
+            Rect old=room.bounds,now=next[i];
+            double length=vertical ? now.w : now.h,original=vertical ? old.w : old.h;
+            int ahead=vertical ? (forward ? RightSide : LeftSide) : (forward ? FrontSide : BackSide);
+            double behind=wallLine(old,(ahead+2)%4);
+            bool moved=!touches(wallLine(now,(ahead+2)%4),behind);
+            double least=shortestSide(room,vertical,touches(behind,position));
+            bool balcony=room.kind==Balcony && outsideWall(before,i,ahead) && moved;
+            if (balcony ? touches(length,original) : length>=least-epsilon) continue;
+            if (!moved) return SmallestRoom;
+            if (!balcony && outsideWall(before,i,ahead)) return SmallestRoom;
+            double edge=wallLine(now,(ahead+2)%4)+(forward ? 1 : -1)*(balcony ? original : least);
+            shiftWall(before,next.data,i,vertical,wallLine(old,ahead),edge,true);
+            ++changed;
+        }
+    }
+    for (int i=0;i<before.spaces.count;++i) {
+        const Space &room=before.spaces[i];
+        if (sameBounds(next[i],room.bounds)) continue;
+        if (next[i].w<1-epsilon || next[i].h<1-epsilon) return SmallestRoom;
+        if (!placementFits(before,room.floor,room.kind,next[i])) return LandEdge;
+        for (int j=0;j<before.spaces.count;++j)
+            if (i!=j && room.floor==before.spaces[j].floor && overlaps(next[i],next[j])) return RoomAhead;
+    }
+    plan=before;
+    for (int i=0;i<before.spaces.count;++i) plan.spaces[i].bounds=next[i];
+    if (!validProjections(plan) && validProjections(before)) return LandEdge;
+    if (limitBroken(plan,before)) return AreaLimit;
+    for (int i=0;i<before.spaces.count;++i) {
+        const Space &room=plan.spaces[i];
+        if (sameBounds(room.bounds,before.spaces[i].bounds)) continue;
+        if (room.kind==Stairs) {
+            StairRun now=stairRun(plan,room),old=stairRun(before,before.spaces[i]);
+            if (now.tread<fmin(old.tread,mm(250))-epsilon || now.flight<fmin(old.flight,mm(750))-epsilon) return SmallestRoom;
+        }
+        if (roomFittings(before,before.spaces[i]).count && !roomFittings(plan,room).count) return SmallestRoom;
+        if (!furnitureWarning(plan,room) || furnitureWarning(before,before.spaces[i])) continue;
+        Space &fitted=plan.spaces[i];
+        if (room.decor.layout==Individual) refitFurniture(plan,i);
+        else fitted.decor.layout=Automatic;
+        if (furnitureWarning(plan,fitted)) return FurnitureEdge;
+    }
+    for (int i=0;i<before.links.count;++i) {
+        const Link &link=before.links[i];
+        const Space &a=plan.spaces[findSpace(plan,link.a)],&b=plan.spaces[findSpace(plan,link.b)];
+        if (a.floor==b.floor && sharedLength(a.bounds,b.bounds)<2-epsilon && linked(plan,link.a,link.b)) toggleLink(plan,link.a,link.b);
+    }
+    for (int i=0;i<before.links.count;++i) {
+        const Link &link=before.links[i];
+        if (linked(plan,link.a,link.b)) continue;
+        connectNearest(plan,link.a);
+        connectNearest(plan,link.b);
+    }
+    if (addsProblems(plan,before,false)) return DoorEdge;
+    return FreeWall;
 }
 
 bool turnSpace(Plan &plan,int index) {

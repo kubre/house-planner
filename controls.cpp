@@ -522,7 +522,7 @@ static const char *keepTrial() {
 void cancelEdit() {
     app.balconyRoom=0;
     if (app.ruler.active) {measureAction(CloseMeasure);return;}
-    if (app.drag==MoveOpening || app.drag==MoveDoor) {
+    if (app.drag==MoveOpening || app.drag==MoveDoor || app.drag==PullWall) {
         if (app.moved) (app.menu==HouseIdeas ? proposedHome : app.plan)=app.before;
         app.blocked=false;app.drag=NoDrag;app.dirty=true;
         return;
@@ -623,6 +623,7 @@ bool openDesign(const Plan &plan) {
     PlanView previous={true,app.step,app.level};
     if (&plan==&proposedHome) drafts.undo=0;
     cancelEdit();
+    app.holdFrame=false;
     app.plan=plan;
     app.step=plan.spaces.count ? Rooms : Land;
     app.level=app.selected=app.lastAdded=app.linkSource=0;
@@ -2047,8 +2048,8 @@ static bool repairConcern() {
         }
     } else {
         PlanReview trial;
-        bool improved=false;
-        if (arrangeFloor(plan,item.floor,0)) {
+        bool improved=repairProblem(plan,item);
+        if (!improved && arrangeFloor(plan,item.floor,0)) {
             inspectAccess(plan,trial);
             improved=trial.count<app.review.count;
             for (int i=0;i<trial.count && improved;++i) {
@@ -2066,6 +2067,24 @@ static bool repairConcern() {
     commit(before);
     if (!samePlan(before,plan) && app.messageUntil<=now()) notify("Fixed. Undo goes back.");
     return true;
+}
+
+static void repairAll() {
+    const Plan before=app.plan;
+    int count=liveReview().count;
+    if (!count) return;
+    int fixed=repairPlan(app.plan);
+    if (!fixed) {
+        notify("These need your choice. Open each one to see why.",true);
+        return;
+    }
+    app.messageUntil=0;
+    commit(before);
+    if (samePlan(before,app.plan)) return;
+    char message[120];
+    if (fixed==count) snprintf(message,sizeof(message),"All %d fixed. Undo goes back.",count);
+    else snprintf(message,sizeof(message),"Fixed %d of %d. The rest need your choice.",fixed,count);
+    notify(message);
 }
 
 static void reviewAction(Action action, int value) {
@@ -2094,7 +2113,8 @@ static void reviewAction(Action action, int value) {
         restore(action==Redo);
     } else if (action==ApplyRepair && app.concern>=0) {
         if (!repairConcern()) return;
-    } else return;
+    } else if (action==FixAll) repairAll();
+    else return;
     inspectAccess(plan,app.review);
     selectConcern(app.review.count ? 0 : -1);
 }
@@ -3430,10 +3450,12 @@ void execute(Action action, int value) {
         action!=ZoomOut && action!=Fit) app.balconyRoom=0;
     if (app.northOpen && action==EditField && value==TrueNorth) {edit(TrueNorth);return;}
     app.northOpen=false;
+    if (action==Fit || action==ShowModel || action==ShowPlan || action==ChangeFloor || action==PreviewFloor || action==SelectPlan)
+        app.holdFrame=false;
     if (action==SpacesTab || action==PickSpace || action==NewFloor || action==CopyFloor || action==ChangeFloor ||
         action==RoofTerrace || action==UseHome || action==SelectPlan || action==BlankPlan || action==BlankFlat) app.floorActions=false;
     if (action==SaveCopy) {saveVersion();return;}
-    if (app.drag==MoveOpening || app.drag==MoveDoor) {
+    if (app.drag==MoveOpening || app.drag==MoveDoor || app.drag==PullWall) {
         if (action==Cancel) cancelEdit();
         return;
     }
@@ -3648,6 +3670,7 @@ void execute(Action action, int value) {
         if (value<app.review.count) selectConcern(value);
         return;
     }
+    if (action==FixAll && !app.menu) {repairAll();return;}
     if (action==FixConcern) {
         app.review=liveReview();
         app.concern=value;
@@ -4575,6 +4598,8 @@ void press(Point p, int button) {
         }
         if (app.room.id && !app.wall.first && app.room.windowSide<0 && button==1 &&
             (app.room.flat || !modelOpening(p).room) && selectFurniture(p)) return;
+        if (button==1 && (!app.touch || app.grip.room) && beginPull(p)) return;
+        app.grip={};
         app.start=p;app.initialOffset=app.modelOffset;app.moved=false;
         app.initialAngle={app.azimuth,app.elevation};
         app.drag=button==1 && !app.room.flat ? Orbit : Pan;
@@ -4712,7 +4737,11 @@ void move(Point p) {
     }
     if (app.model && app.drag==NoDrag && (!app.menu || app.menu==HouseIdeas) && !app.confirmation) {
         Target old=hit(app.mouse),current=hit(p);
-        if (old.action==current.action && old.value==current.value) {app.mouse=p;return;}
+        WallGrip grip={};
+        if (!app.touch) findGrip(p,grip);
+        bool same=grip.room==app.grip.room && grip.side==app.grip.side;
+        if (!same) app.grip=grip;
+        if (same && old.action==current.action && old.value==current.value) {app.mouse=p;return;}
     }
     app.mouse=p;
     app.dirty=true;
@@ -4743,6 +4772,10 @@ void move(Point p) {
     app.moved=true;
     if (app.drag==MoveOpening) {
         shiftOpening({dx,dy});
+        return;
+    }
+    if (app.drag==PullWall) {
+        dragGrip({dx,dy});
         return;
     }
     if (app.drag==MoveRoad) return;
@@ -5001,6 +5034,18 @@ void release(Point p) {
         return;
     }
     if (app.drag==MoveOpening) {finishOpeningShift();return;}
+    if (app.drag==PullWall) {
+        app.grip={};
+        if (app.moved) {
+            app.drag=NoDrag;
+            bool trial=app.menu==HouseIdeas;
+            keepKitchenAccess(trial ? proposedHome : app.plan,app.before);
+            if (trial) saveTrialEdit(app.before);
+            else commit(app.before);
+            return;
+        }
+        app.drag=Orbit;
+    }
     if (app.drag==MoveDoor) {
         app.drag=NoDrag;
         if (app.moved) updateDoor(app.menu==HouseIdeas ? proposedHome : app.plan,app.before,app.handle);
