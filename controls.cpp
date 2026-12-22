@@ -894,6 +894,21 @@ static bool measureRoom(Plan &plan,const Plan &before,int index,Field field,doub
     return editBounds(plan,before,index,r,app.sharedWalls) || editBounds(plan,before,index,r,false);
 }
 
+static bool wholeNumber(double value) {return fabs(value-round(value))<epsilon;}
+
+static void useWholeSides(Plot &p,bool metric) {
+    if (p.shape!=Rectangle || fabs(p.width-depth(p))<epsilon) return;
+    double step=metric ? .5/metresPerFoot : 1,common=metric ? 2 : 5;
+    double length=p.width,range=.15,best=1;
+    for (double w=ceil(p.width*exp(-range)/step)*step;w<p.width*exp(range);w+=step) {
+        double across=w/step,along=p.area/w/step;
+        if (!wholeNumber(along)) continue;
+        double cost=fabs(log(w/p.width))+(wholeNumber(across/common) && wholeNumber(along/common) ? 0 : .05);
+        if (cost<best) {best=cost;length=w;}
+    }
+    p.width=length;
+}
+
 static bool stepRoom(Plan &plan,const Plan &before,int index,int value) {
     Field field=abs(value)==2 ? SpaceWidth : SpaceDepth;
     Rect size=roomMeasurement(before.spaces[index]);
@@ -909,7 +924,10 @@ static bool stepRoom(Plan &plan,const Plan &before,int index,int value) {
 
 static bool measurePlot(Plot &p,const Plan &plan,Field field,double d,double value) {
     switch (field) {
-        case Area: p.area=value/squareUnit(plan); p.width*=sqrt(p.area/plan.plot.area); return true;
+        case Area:
+            p.area=value/squareUnit(plan);p.width*=sqrt(p.area/plan.plot.area);
+            if (!plan.spaces.count) useWholeSides(p,plan.metric);
+            return true;
         case Width: if (flat(p)) p.area*=d/p.width; p.width=d; return true;
         case Depth: if (flat(p)) {p.area*=d/depth(p);return true;} if (d>0) p.width*=depth(p)/d; else p.width=0; return true;
         case Left: case Right: case Front: case Back: setGap(p,field,d); return true;
@@ -1105,6 +1123,7 @@ static Plot revisedPlot(const Plan &plan, Action action, int value) {
         if (p.shape!=plan.plot.shape && p.shape!=Rectangle && p.cutWidth<.12) p.cutWidth=.32;
         double ratio=value==0 ? 1 : value==1 ? 1.5 : value==2 ? 1/1.5 : 1.22;
         p.width=sqrt(depth(p)*p.width*ratio);
+        useWholeSides(p,plan.metric);
     } else if (action==PickCorner) p.corner=value;
     else if (action==ChooseGap) {
         double step=unit(plan)*(plan.metric ? 10 : 2);
