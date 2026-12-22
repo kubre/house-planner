@@ -724,20 +724,27 @@ static void sideSelector(Rect row,const Plot &plot) {
     }
 }
 
-static void roadSwitches(Rect row,const Plot &plot,bool compact) {
-    if (compact) {
-        label("Roads",row.x,midY(row),12.5,muted,true);
-        row.x+=48;
-        row.w-=48;
+static void sideTypes(Rect row,const Plot &plot) {
+    for (int i=0;i<4;++i) {
+        Side side=order[i];
+        Rect cell=slot(row,i,4);
+        bool active=side==app.siteSide;
+        button(cell,SelectBoundary,side,NoIcon,nullptr,active,false,true);
+        label(sideNames[side],midX(cell),midY(cell)-8,13,active ? pine : ink,true,.5,cell.w-6);
+        label(settings[plot.sides[side]],midX(cell),midY(cell)+9,12,plot.sides[side]==Road ? pine : muted,plot.sides[side]==Road,.5,cell.w-6);
+        if (shortSetback(plot,side)) circle(right(cell)-6,cell.y+6,3.5,warning);
     }
+}
+
+static void roadSwitches(Rect row,const Plot &plot) {
     for (int i=0;i<4;++i) {
         Side side=order[i];
         Rect cell=slot(row,i,4);
         bool active=plot.sides[side]==Road;
         fill(cell,active ? pine : canvas,3);
         if (!active) border(inset(cell,.5),edge,1,3);
-        if (!compact) icon(active ? RoadIcon : AddIcon,midX(cell),midY(cell)-9,active ? paper : muted,17);
-        label(sideNames[side],midX(cell),midY(cell)+(compact ? 0 : 10),12.5,active ? paper : ink,true,.5,cell.w-5);
+        icon(active ? RoadIcon : AddIcon,midX(cell),midY(cell)-9,active ? paper : muted,17);
+        label(sideNames[side],midX(cell),midY(cell)+10,12.5,active ? paper : ink,true,.5,cell.w-5);
         target(cell,ToggleRoad,side,active ? "Remove this road" : "Add a road on this side");
     }
 }
@@ -1155,9 +1162,7 @@ void drawSiteTools(Rect panel,const Plan &plan) {
         return;
     }
     if (app.siteTab==SidesTab) {
-        roadSwitches(row,p,true);
-        row.y+=step;
-        sideSelector(row,p);
+        sideTypes(row,p);
         row.y+=step;
         typeSelector(row,p);
         row.y+=step;
@@ -1168,6 +1173,8 @@ void drawSiteTools(Rect panel,const Plan &plan) {
         char action[80];
         snprintf(action,sizeof(action),"%s   ·   %s   /   Edit sizes",sideNames[side],settings[p.sides[side]]);
         button(row,SelectSiteTab,DimensionsTab,RulerIcon,action,false,false,true);
+        row.y+=step;
+        label(info,midX(row),row.y+14,13,align || p.sides[p.mainRoad]!=Road ? warning : muted,false,.5,row.w);
         return;
     }
     sideSelector(row,p);
@@ -1208,7 +1215,7 @@ void drawSitePanel(Rect panel,const Plan &plan) {
         label("ROADS",x,y+6,11.5,muted,true);
         label("Tap to add or remove",x+w,y+6,12,muted,false,1);
         y+=22;
-        roadSwitches({x,y,w,compact ? 44. : 50.},p,false);
+        roadSwitches({x,y,w,compact ? 44. : 50.},p);
         y+=compact ? 58 : 71;
         label("EDIT A SIDE",x,y+6,11.5,muted,true);
         if (shortSetback(p,app.siteSide))

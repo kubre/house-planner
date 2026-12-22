@@ -130,7 +130,6 @@ static void landTools(Rect r) {
         tile({right(r)-50,y,50,43},SetMetres,0,"m²",metric);
     } else {
         label(text,r.x,y+20,17,ink,true);
-        tile({right(r)-125,y,125,42},TouchPage,MarginsPage,"Rules",false,MarginIcon);
     }
     y+=49;
     for (int i=0;i<5;++i) shapeChoice(cell({r.x,y,r.w,54},i,5),i);
@@ -151,9 +150,9 @@ static void landTools(Rect r) {
     if (p.shape==Corner)
         tile(cell(row,2,columns),PickCorner,(p.corner+1)%4,r.w<390 ? "Corner" : "Move corner",false,RotateIcon);
     y+=49;
-    if (app.plan.spaces.count || trial) {
-        tile({r.x,y,r.w,43},trial ? TouchPage : HouseIdeas,trial ? IdeasPage : 0,trial ? "Back to house ideas" : "Try house ideas",false,HomeIcon,true);
-    } else {
+    if (trial) return;
+    if (app.plan.spaces.count) tile({r.x,y,r.w,43},HouseIdeas,0,"Try house ideas",false,HomeIcon,true);
+    else {
         label("START WITH A GROUND FLOOR",r.x,y+5,10.8,muted,true);
         groundChoices({r.x,y+17,r.w,fmin(66,bottom(r)-y-17)},true);
     }
@@ -930,11 +929,8 @@ static void navigation(Rect row,Page page) {
     line(row.x,row.y,right(row),row.y,edge);
     bool trial=app.menu==HouseIdeas;
     const char *titles[]={"Land","Rules","Roads","Rooms","Ideas"};
-    const char *draft[]={"Ideas","Site","Roads","Add","Floors"};
     Icon icons[]={LandIcon,MarginIcon,RoadIcon,PlotIcon,HomeIcon};
-    Icon edits[]={HomeIcon,LandIcon,RoadIcon,AddIcon,FloorIcon};
-    Page editor[]={LandPage,MarginsPage,StreetsPage,RoomsPage,IdeasPage};
-    Page ideas[]={IdeasPage,LandPage,StreetsPage,AddPage,FloorsPage};
+    Page pages[]={LandPage,MarginsPage,StreetsPage,trial ? AddPage : RoomsPage,IdeasPage};
     if (flat(design().plot)) {
         for (int i=0;i<2;++i) {
             bool chosen=i==(page!=LandPage);
@@ -951,18 +947,17 @@ static void navigation(Rect row,Page page) {
         return;
     }
     for (int i=0;i<5;++i) {
-        Page option=trial ? ideas[i] : editor[i];
-        bool chosen=page==option || (!trial && i==3 && (page==DetailPage || page==AddPage || page==ReadyPage || page==LayoutsPage || page==FloorsPage)) ||
-                    (trial && i==1 && page==MarginsPage);
+        Page option=pages[i];
+        bool chosen=page==option || (i==3 && (page==DetailPage || page==AddPage || page==ReadyPage || page==LayoutsPage || page==FloorsPage));
         Rect b=cell(row,i,5,0);
         Color c=chosen ? pine : muted;
         if (chosen) {
             fill({b.x,b.y+1,b.w,b.h-1},mint);
             fill({b.x+5,b.y,b.w-10,2},pine);
         }
-        icon(trial ? edits[i] : icons[i],midX(b),b.y+18,c,20);
+        icon(icons[i],midX(b),b.y+18,c,20);
         if (option==StreetsPage && firstShortSetback(design().plot)>=0) circle(midX(b)+14,b.y+12,4,warning);
-        label(trial ? draft[i] : titles[i],midX(b),bottom(b)-15,12.5,c,true,.5,b.w-4);
+        label(titles[i],midX(b),bottom(b)-15,12.5,c,true,.5,b.w-4);
         target(b,TouchPage,option);
     }
 }

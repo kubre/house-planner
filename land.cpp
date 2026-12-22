@@ -139,6 +139,7 @@ static void measure(Point p, double distance, Field field) {
     number(n,sizeof(n),distance*unit(app.plan),2);
     snprintf(text,sizeof(text),"%s %s",n,lengthUnit());
     double width=textWidth(text,13,true)+18;
+    p.x=limit(p.x,app.view.canvas.x+width*.5+4,right(app.view.canvas)-width*.5-4);
     Rect r={p.x-width/2,p.y-13,width,26};
     bool over=contains(r,app.mouse);
     fill(r,over ? pine : paper,2,.96);
@@ -253,6 +254,7 @@ void drawLand(Rect bounds) {
             label("Add a space",x+8,midY(add),13.5,over ? paper : pine,true,.5);
         }
     }
+    drawYard(app.plan,0);
     drawSurroundings(bounds,plot,true);
     if (app.sitePanel) return;
     int hot=landHandle(app.mouse);
@@ -266,7 +268,7 @@ void drawLand(Rect bounds) {
                 m.x+=57;
                 if (occupied) m.y+=i==Front ? 16 : -16;
             } else {
-                if (occupied) m.x+=i==Left ? -53 : 53;
+                if (occupied && !app.touch) m.x+=i==Left ? -53 : 53;
                 else m.y+=41;
             }
             measure(m,distance,(Field)i);

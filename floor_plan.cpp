@@ -562,7 +562,7 @@ void drawFloorContents(const Plan &plan, int level, bool preview, bool pictured)
         dash(9,5);
         border(r,0x40554b,1.4);
         dash();
-        if (captioned && r.w>92) label("Balcony above",midX(r),bottom(r)+13,11,0x40554b,false,.5,r.w);
+        if (captioned && r.w>92) label("Balcony above",r.x+3,bottom(r)+13,11,0x40554b,false,0,r.w);
     }
     if (!preview) drawRoofSelection();
     if (!app.ruler.active && !app.exporting && (!preview || (app.menu==HouseIdeas && !app.homeSample.action))) {
@@ -844,7 +844,6 @@ void drawPlan() {
     Rect bounds=screenRect({0,0,plan.plot.width,depth(plan.plot)});
     if (!showRooms) {
         drawLand(bounds);
-        drawYard(plan,0);
         drawCompass(r,plan.plot);
         cairo_restore(pen);
         return;
