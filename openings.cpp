@@ -153,12 +153,19 @@ static void placeShower(const Space &room,RoomWall *walls,const Fittings &set) {
     }
 }
 
+static bool atEdge(const Plot &plot,Rect r,int side) {
+    return side==BackSide ? r.y<epsilon : side==RightSide ? right(r)>plot.width-epsilon :
+           side==FrontSide ? bottom(r)>depth(plot)-epsilon : r.x<epsilon;
+}
+
+static bool corridorWall(const Plot &plot,Rect r,int side) {
+    return flat(plot) && plot.sides[side]==Road && atEdge(plot,r,side);
+}
+
 bool adjoiningWall(const Plot &plot,const Space &room,int side) {
     if (!closedBoundary(plot,side) && (plot.sides[side]!=Neighbour || plot.surroundings[side].houseGap>epsilon ||
         plot.surroundings[side].houseHeight<=room.floor*storeyHeight+epsilon)) return false;
-    Rect r=room.bounds;
-    return side==BackSide ? r.y<epsilon : side==RightSide ? right(r)>plot.width-epsilon :
-           side==FrontSide ? bottom(r)>depth(plot)-epsilon : r.x<epsilon;
+    return atEdge(plot,room.bounds,side);
 }
 
 int sharedWallSide(Rect r,Rect b,Span &span) {
@@ -182,7 +189,7 @@ void wallSpans(const Plan &plan,const Space &room,const Opening *entry,RoomWall 
         RoomWall &wall=walls[side];
         wall.doors.count=wall.exposed.count=wall.decks.count=0;
         wall.adjacentRoom=-1;
-        wall.adjoining=adjoiningWall(plan.plot,room,side);
+        wall.adjoining=adjoiningWall(plan.plot,room,side) || corridorWall(plan.plot,room.bounds,side);
         wall.shower=0;
         wall.depth=mm(plan.appearance.exteriorMM);
         wall.partitionDepth=0;

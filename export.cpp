@@ -12,7 +12,9 @@ static void pageTitle(const char *title, int page, bool pdf) {
     bool gaps=hasSetbacks(p);
     char land[44];
     number(land,sizeof(land),p.area*u,3);
-    if (!gaps)
+    bool home=flat(p);
+    if (home) snprintf(text,sizeof(text),"Flat area     %.2f m²     /     %.2f ft²",flatArea(app.plan)*metresPerFoot*metresPerFoot,flatArea(app.plan));
+    else if (!gaps)
         snprintf(text,sizeof(text),"Land area     %.3f m²     /     %.2f ft²",p.area*metresPerFoot*metresPerFoot,p.area);
     else snprintf(text,sizeof(text),"Land  %s %s     /     Inside setbacks  %s%.2f %s",
                   land,areaUnit(),estimatedSetbacks(p) ? "≈ " : "",buildableArea(p)*u,areaUnit());
@@ -23,12 +25,16 @@ static void pageTitle(const char *title, int page, bool pdf) {
     shortDistance(left,sizeof(left),p.left,app.plan.metric);
     shortDistance(right,sizeof(right),p.right,app.plan.metric);
     int shortSide=firstShortSetback(p);
-    if (!gaps && shortSide<0) snprintf(text,sizeof(text),"No setbacks entered");
+    if (home) {
+        siteLength(front,sizeof(front),p.width);
+        siteLength(left,sizeof(left),depth(p));
+        snprintf(text,sizeof(text),"%s wide     /     %s deep",front,left);
+    } else if (!gaps && shortSide<0) snprintf(text,sizeof(text),"No setbacks entered");
     else snprintf(text,sizeof(text),"%sFront  %s     Back  %s     Left  %s     Right  %s",
                   shortSide>=0 ? "Below setback limit    /    " : "",front,back,left,right);
     label(text,1454,85,16,shortSide>=0 ? warning : muted,false,1,720);
     line(46,989,1454,989,edge,1.5);
-    label(estimatedSetbacks(p) ? "Concept only. The dashed layout was measured to estimate setbacks. Confirm them with the planning authority." :
+    label(home ? "Concept only. Measure the flat and ask an engineer before you move a wall." : estimatedSetbacks(p) ? "Concept only. The dashed layout was measured to estimate setbacks. Confirm them with the planning authority." :
           "Concept only. Confirm boundaries, access, structure and local rules with an architect.",46,1021,15,muted);
     if (pdf) {
         snprintf(text,sizeof(text),"House Planner     /     %02d",page);
@@ -143,16 +149,17 @@ static void schedule(int page) {
     for (int floor=0;floor<app.plan.floors;++floor) {
         for (int i=0;i<app.plan.spaces.count;++i) {
             const Space &s=app.plan.spaces[i];
-            if (s.floor!=floor) continue;
+            if (s.floor!=floor || s.kind==Cutout) continue;
             if (!row) {
                 fill({0,0,1500,1060},paper);
                 pageTitle("Room dimensions",++page,true);
                 char note[220];
                 const Appearance &a=app.plan.appearance;
-                snprintf(note,sizeof(note),"Plan to outer face or partition centre. Inside to finished faces. Exterior %d mm   /   Partitions %d mm   /   Columns %d mm square. Verify on site.",a.exteriorMM,a.partitionMM,a.columnMM);
+                if (flat(app.plan.plot)) snprintf(note,sizeof(note),"Plan to outer face or partition centre. Inside to finished faces. Exterior %d mm   /   Partitions %d mm. Verify on site.",a.exteriorMM,a.partitionMM);
+                else snprintf(note,sizeof(note),"Plan to outer face or partition centre. Inside to finished faces. Exterior %d mm   /   Partitions %d mm   /   Columns %d mm square. Verify on site.",a.exteriorMM,a.partitionMM,a.columnMM);
                 label(note,46,137,15,muted);
                 fill({46,165,1408,48},mint,4);
-                label("Floor",66,189,16,pine,true);
+                if (!flat(app.plan.plot)) label("Floor",66,189,16,pine,true);
                 label("No.",200,189,16,pine,true);
                 label("Space",275,189,16,pine,true);
                 label("Plan width × depth",790,189,16,pine,true,1);
@@ -162,7 +169,7 @@ static void schedule(int page) {
             }
             double y=245+row*62;
             if (row%2) fill({46,y-31,1408,62},0xf6f9fa);
-            label(levelName(floor),66,y,17,muted);
+            if (!flat(app.plan.plot)) label(levelName(floor),66,y,17,muted);
             char ref[24];
             snprintf(ref,sizeof(ref),"%02d",s.id);
             label(ref,200,y,17,ink,true,0,58);
@@ -182,7 +189,7 @@ void exportName(char *name,int size,FileType type) {
     const char *title=app.plan.name;
     while (*title==' ' || *title=='.') ++title;
     const char *view=type==ViewImage ? "Photo" : type==ModelImage ? "3D" :
-                     type==Picture ? (app.plan.spaces.count ? levelName(app.level) : "Site") : "";
+                     type==Picture ? (flat(app.plan.plot) ? "Plan" : app.plan.spaces.count ? levelName(app.level) : "Site") : "";
     snprintf(name,size,"%s%s%s",*title ? title : "House plan",*view ? " - " : "",view);
     for (char *p=name;*p;++p) {
         if ((unsigned char)*p<32 || strchr("\\/:*?\"<>|",*p)) *p='-';
@@ -256,11 +263,11 @@ bool writeDrawing(FILE *file, FileType type) {
         if (mode==StreetView) snprintf(description,sizeof(description),"Street view");
         else if (mode==HouseExterior) snprintf(description,sizeof(description),"Exterior concept");
         else if (mode==FloorStack) snprintf(description,sizeof(description),"3D view   /   All floors");
-        else snprintf(description,sizeof(description),"3D view   /   %s floor",levelName(app.level));
+        else snprintf(description,sizeof(description),flat(app.plan.plot) ? "3D view" : "3D view   /   %s floor",levelName(app.level));
         pageTitle(description,1,false);
     } else {
-        bool empty=!app.plan.spaces.count && app.plan.floors==1;
-        bool site=pdf && app.plan.spaces.count && measuredSurroundings(app.plan.plot);
+        bool empty=!app.plan.spaces.count && app.plan.floors==1 && !flat(app.plan.plot);
+        bool site=pdf && !flat(app.plan.plot) && app.plan.spaces.count && measuredSurroundings(app.plan.plot);
         if (site) ++pages;
         for (int i=0;i<pages;++i) {
             bool map=empty || (site && !i);
@@ -269,7 +276,8 @@ bool writeDrawing(FILE *file, FileType type) {
             else drawPlan();
             char description[64];
             if (map) snprintf(description,sizeof(description),"Site plan");
-            else snprintf(description,sizeof(description),"%s floor",levelName(app.level));
+            else if (flat(app.plan.plot)) snprintf(description,sizeof(description),"Floor plan");
+            else floorTitle(description,sizeof(description),app.level);
             pageTitle(description,i+1,pdf);
             if (pdf) {
                 scaleBar(!map && app.plan.spaces.count);

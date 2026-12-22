@@ -5,7 +5,7 @@ void detailsAction(Action action,int value) {
     app.dirty=true;
     if (action==PlanDetails) {
         if (app.field && !finishField()) return;
-        app.detailsSection=SiteDetails;
+        app.detailsSection=flat(app.plan.plot) ? RoomDetails : SiteDetails;
         app.detailsInside=true;
         app.detailsFloor=app.level;
         app.roomPage=0;
@@ -191,7 +191,7 @@ static void roomDetails(Rect r) {
     double inside=0,open=0;
     for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
-        if (s.floor!=level) continue;
+        if (s.floor!=level || s.kind==Cutout) continue;
         ++count;
         double size=area(app.detailsInside ? clearInside(plan,s) : s.bounds);
         if (enclosed(s)) inside+=size;
@@ -199,14 +199,15 @@ static void roomDetails(Rect r) {
     }
     double x=r.x,y=r.y,w=r.w,end=right(r);
     double mode=w>=375 ? 136 : 117;
-    floorNavigation({x,y,w-mode-8,41},DetailsFloor,level,plan.floors);
+    if (flat(plan.plot)) label("Room sizes",x,y+21,17,ink,true);
+    else floorNavigation({x,y,w-mode-8,41},DetailsFloor,level,plan.floors);
     button({end-mode,y,mode*.5-2,41},SizeBasis,0,NoIcon,"Plan",!app.detailsInside,false,true);
     button({end-mode*.5+2,y,mode*.5-2,41},SizeBasis,1,NoIcon,"Inside",app.detailsInside,false,true);
     y+=47;
     if (!count) {
         icon(SpacesIcon,midX(r),midY(r)-40,pine,34);
-        label("No spaces on this floor",midX(r),midY(r),17,ink,true,.5,w);
-        button({midX(r)-96,midY(r)+24,192,41},DetailsPlan,0,AddIcon,"Plan this floor",false,true);
+        label(flat(plan.plot) ? "No rooms yet" : "No spaces on this floor",midX(r),midY(r),17,ink,true,.5,w);
+        button({midX(r)-96,midY(r)+24,192,41},DetailsPlan,0,AddIcon,flat(plan.plot) ? "Plan rooms" : "Plan this floor",false,true);
         return;
     }
     char value[128],enclosedText[48],outsideText[48];
@@ -232,7 +233,7 @@ static void roomDetails(Rect r) {
     int position=0;
     for (int i=0;i<plan.spaces.count && position<(page+1)*perPage;++i) {
         const Space &s=plan.spaces[i];
-        if (s.floor!=level || position++<page*perPage) continue;
+        if (s.floor!=level || s.kind==Cutout || position++<page*perPage) continue;
         Rect net=app.detailsInside ? clearInside(plan,s) : s.bounds;
         char across[32],along[32],size[80];
         shortDistance(across,sizeof(across),net.w,plan.metric);
@@ -273,11 +274,12 @@ static void constructionDetails(Rect r) {
     double step=fmin(65,(r.h-(compact ? 50 : 131))/4);
     double y=r.y;
     char text[132];
+    bool home=flat(app.plan.plot);
     if (!compact) {
-        label("Walls and supports",r.x,y+10,17,ink,true);
+        label(home ? "Walls" : "Walls and supports",r.x,y+10,17,ink,true);
         y+=34;
     }
-    for (int i=0;i<4;++i) {
+    for (int i=0;i<(home ? 2 : 4);++i) {
         double h=fmin(43,step-4),end=right(r);
         label(names[i],r.x,y+h*.5,14,ink,true,0,r.w-167);
         button({end-162,y,42,h},AdjustConstruction,-i-1,MinusIcon,nullptr);
@@ -285,6 +287,11 @@ static void constructionDetails(Rect r) {
         label(text,end-81,y+h*.5,14,pine,true,.5,76);
         button({end-42,y,42,h},AdjustConstruction,i+1,AddIcon,nullptr);
         y+=step;
+    }
+    if (home) {
+        label("Measure your walls and enter them here.",r.x,y+11,13,muted,false,0,r.w-92);
+        button({right(r)-82,y,82,41},ResetConstruction,0,NoIcon,"Reset",false,false,true);
+        return;
     }
     ColumnLayout layout;
     supportColumns(app.plan,layout);
@@ -364,17 +371,20 @@ void drawPlanDetails(double width,double height) {
         drawComparisonFloor(app.plan,app.detailsFloor,drawing,scale);
         app.targetCount=previous;
         char title[80];
-        snprintf(title,sizeof(title),"%s floor   /   %d %s",levelName(app.detailsFloor),app.plan.floors,app.plan.floors==1 ? "level" : "levels");
-        label(app.plan.spaces.count ? title : "Site plan",midX(drawing),drawing.y+18,16,ink,true,.5,drawing.w);
+        bool home=flat(app.plan.plot);
+        if (home) snprintf(title,sizeof(title),"Floor plan");
+        else snprintf(title,sizeof(title),"%s floor   /   %d %s",levelName(app.detailsFloor),app.plan.floors,app.plan.floors==1 ? "level" : "levels");
+        label(home || app.plan.spaces.count ? title : "Site plan",midX(drawing),drawing.y+18,16,ink,true,.5,drawing.w);
         label("Select the drawing to edit this plan",midX(drawing),bottom(drawing)-15,13,pine,true,.5,drawing.w);
         target(drawing,DetailsPlan);
     }
     const char *tabs[]={"Site","Rooms","Build","Guide"};
     double rowStep=fmin(45,(panel.h-gap*2)/7);
-    for (int i=0;i<4;++i) {
-        double step=(w+5)/4;
+    int firstTab=flat(app.plan.plot) ? RoomDetails : SiteDetails,count=flat(app.plan.plot) ? 2 : 4;
+    for (int i=0;i<count;++i) {
+        double step=(w+5)/count;
         Rect cell=shortView ? Rect{left,top+i*rowStep,w,rowStep-3} : Rect{left+i*step,top,step-5,42};
-        button(cell,DetailsTab,i,NoIcon,tabs[i],i==app.detailsSection,false,true);
+        button(cell,DetailsTab,firstTab+i,NoIcon,tabs[firstTab+i],firstTab+i==app.detailsSection,false,true);
     }
     Rect content=shortView ? Rect{left+w+gap*2,top,panel.w-w-gap*4,panel.h-gap*2} :
         Rect{left,top+55,w,panel.h-gap*2-111};
@@ -383,7 +393,7 @@ void drawPlanDetails(double width,double height) {
     else if (app.detailsSection==ConstructionDetails) constructionDetails(content);
     else guide(content);
     double end=bottom(panel)-gap;
-    bool rooms=app.detailsSection==RoomDetails && app.plan.spaces.count;
+    bool rooms=flat(app.plan.plot) || (app.detailsSection==RoomDetails && app.plan.spaces.count);
     for (int i=0;i<3;++i) {
         double step=(w+5)/3;
         Rect cell=shortView ? Rect{left,end-(3-i)*rowStep+3,w,rowStep-3} : Rect{left+i*step,end-42,step-5,42};

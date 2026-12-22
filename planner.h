@@ -41,7 +41,8 @@ enum Action {
     PlanDetails, DetailsTab, DetailsFloor, RoomPage, DetailsPlan, DetailsModel, DetailsWalk,
     ChooseStairForm, TurnStairs, AdjustConstruction, ResetConstruction,
     NudgeLimit, ShowLimits, StyleRoom, StyleHome, ToggleSound,
-    BrowsePlaces, PlacePage, SelectPlace, ChooseHouseForm, ShareSide
+    BrowsePlaces, PlacePage, SelectPlace, ChooseHouseForm, ShareSide,
+    BlankFlat, FlatEntrance, FlatWall
 };
 
 enum Step { Land, Rooms, Margins };
@@ -281,6 +282,7 @@ bool canUndo();
 bool canRedo();
 extern char saveDirectory[1024];
 const char *levelName(int level);
+void floorTitle(char *text,int size,int level);
 const char *lengthUnit();
 const char *areaUnit();
 const char *spaceName(const Space &s);
@@ -465,6 +467,7 @@ int studyDayOfMonth(int day);
 int monthLength(int day);
 Side nearestSide(const Plot &plot, Point p);
 void drawGapHandles(const Plot &plot);
+void drawFlatHandles();
 void drawEdgeHandle(Point p, int side, bool hover);
 bool showGroundChoices();
 double planCenterY(Rect canvas);

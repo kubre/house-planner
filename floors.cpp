@@ -31,7 +31,7 @@ bool handleFloorPicker(Action action,int value) {
                 for (int i=0;i<plan.spaces.count;++i) {
                     const Space &s=plan.spaces[i];
                     if (s.id==app.room.id) {app.floorPage=position/roomsPerPage;break;}
-                    if (s.floor==app.interiorFloor) ++position;
+                    if (s.floor==app.interiorFloor && s.kind!=Cutout) ++position;
                 }
             }
         } else app.floorPage=currentFloor(app.floorPicker)/levelsPerPage;
@@ -95,7 +95,7 @@ static void roomDirectory(double width,double height) {
     int count=0,first=app.floorPage*perPage;
     for (int i=0;i<plan.spaces.count;++i) {
         const Space &room=plan.spaces[i];
-        if (room.floor!=app.interiorFloor) continue;
+        if (room.floor!=app.interiorFloor || room.kind==Cutout) continue;
         if (count>=first && count<first+perPage) indexes[count-first]=i;
         ++count;
     }
@@ -122,8 +122,8 @@ static void roomDirectory(double width,double height) {
     button({right(panel)-52,panel.y+(portrait ? 4 : 10),43,43},CloseFloors,0,CloseIcon,nullptr,false,false,false,"Close");
     Rect floor=portrait ? Rect{panel.x+12,panel.y+49,w-24,41} : Rect{right(panel)-333,panel.y+11,263,41};
     if (plan.floors>1) floorNavigation(floor,InteriorFloor,app.interiorFloor,plan.floors);
-    else label("Ground floor",midX(floor),midY(floor),14,muted,true,.5);
-    if (!count) label("No rooms on this floor.",midX(panel),panel.y+top+cellHeight*.5,14,muted,true,.5,w-32);
+    else if (!flat(plan.plot)) label("Ground floor",midX(floor),midY(floor),14,muted,true,.5);
+    if (!count) label(flat(plan.plot) ? "No rooms yet." : "No rooms on this floor.",midX(panel),panel.y+top+cellHeight*.5,14,muted,true,.5,w-32);
     for (int j=0;j<perPage && j<count-first;++j) {
         const Space &s=plan.spaces[indexes[j]];
         Rect cell={panel.x+12+j%columns*cellWidth,panel.y+top+j/columns*cellHeight,cellWidth-6,cellHeight-6};

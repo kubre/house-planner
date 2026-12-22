@@ -235,14 +235,14 @@ static void visitPlot(const Plot &plot) {
 
 void startWalk(int level, int id) {
     const Plan &plan=walkPlan();
-    if (!plan.spaces.count) {visitPlot(plan.plot);return;}
+    if (!plan.spaces.count && !flat(plan.plot)) {visitPlot(plan.plot);return;}
     int index=findSpace(plan,id);
     if (index<0 || plan.spaces[index].floor!=level) {
         index=-1;
         double score=-1;
         for (int i=0;i<plan.spaces.count;++i) {
             const Space &s=plan.spaces[i];
-            if (s.floor!=level) continue;
+            if (s.floor!=level || s.kind==Cutout) continue;
             double priority=s.kind==Hall ? 7 : s.kind==Bedroom ? 6 : s.kind==Garden ? 5 :
                             s.kind==Kitchen || s.kind==Dining ? 4 : s.kind==Office ? 3 : s.kind==Stairs ? 1 : 2;
             if (priority>score) {score=priority;index=i;}
@@ -250,6 +250,7 @@ void startWalk(int level, int id) {
     }
     if (index<0) {
         if (app.walk.active) return;
+        if (flat(plan.plot)) {notify("Add a room before walking.",true);return;}
         index=0;
     }
     WalkView &view=app.walk;
@@ -257,7 +258,7 @@ void startWalk(int level, int id) {
     bool placed=visitRoom(plan.spaces[index]);
     if (!placed && !id) {
         for (int i=0;i<plan.spaces.count && !placed;++i) {
-            if (i!=index && plan.spaces[i].floor==level) placed=visitRoom(plan.spaces[i]);
+            if (i!=index && plan.spaces[i].floor==level && plan.spaces[i].kind!=Cutout) placed=visitRoom(plan.spaces[i]);
         }
     }
     if (!placed) {notify("No standing room. Move a piece or choose another room.",true);return;}
@@ -277,12 +278,24 @@ void startWalk(int level, int id) {
 
 void startAtEntrance() {
     const Plan &plan=walkPlan();
-    if (!plan.spaces.count) {visitPlot(plan.plot);return;}
+    if (!plan.spaces.count && !flat(plan.plot)) {visitPlot(plan.plot);return;}
     Opening door={};
     int entrance=frontEntry(plan,door);
     startWalk(0,entrance);
     WalkView &view=app.walk;
     if (!entrance && view.active) notify("No entrance. Starting inside. Use Check plan to add a door.",true);
+    if (flat(plan.plot) && view.active && entrance) {
+        const Point inside[]={ {0,1},{-1,0},{0,-1},{1,0} };
+        Point step=inside[door.side],point={door.center.x+step.x*1.3,door.center.y+step.y*1.3};
+        if (!clearStep(point,point)) return;
+        view.follow=false;
+        view.position=point;
+        view.room=entrance;
+        view.yaw=view.bearing=atan2(step.x,-step.y);
+        view.pitch=-.19;
+        view.lens=1;
+        return;
+    }
     if (!view.active || !entrance || !view.doors.count || view.doors[0].first!=entrance || view.doors[0].second) return;
     Rect path=entryPath(plan.plot,door);
     double distance=door.vertical ? path.w : path.h;
@@ -726,7 +739,7 @@ void drawWalkMap(const Plan &plan, Rect r) {
     double extent[4]={};
     RoadApproach approaches[4];
     bool outside=!view.room || (view.approaching && !onPlot(p,view.destination,false));
-    for (int i=0;!view.level && i<4;++i) {
+    for (int i=0;!view.level && !flat(p) && i<4;++i) {
         if (p.sides[i]!=Road) continue;
         double reach=6.5;
         SiteEdge edge=siteEdge(p,i);
@@ -787,7 +800,7 @@ void drawWalkMap(const Plan &plan, Rect r) {
     }
     for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
-        if (s.floor!=view.level) continue;
+        if (s.floor!=view.level || s.kind==Cutout) continue;
         Rect b=s.bounds;
         Rect rect={origin.x+b.x*scale,origin.y+b.y*scale,b.w*scale,b.h*scale};
         fill(rect,s.id==view.room ? 0x56aaa9 : types[s.kind].fill);

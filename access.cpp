@@ -255,7 +255,7 @@ int placedEntrance(const Plan &plan,const Entrance &choice,Opening &out) {
     if (index<0) return 0;
     const Space &room=plan.spaces[index];
     Side side=choice.side;
-    if (room.floor || !enclosed(room) || adjoiningWall(plan.plot,room,side)) return 0;
+    if (room.floor || !enclosed(room) || adjoiningWall(plan.plot,room,side) || (flat(plan.plot) && plan.plot.sides[side]!=Road)) return 0;
     Rect r=room.bounds;
     Span span=entranceSpan(plan,room,side);
     double available=span.end-span.start;
@@ -436,7 +436,7 @@ void orientFurniture(Plan &plan, int floor, int id) {
     for (int i=0;i<plan.spaces.count;++i) {
         Space &room=plan.spaces[i];
         if (room.floor!=floor || (id && room.id!=id) || room.decor.count || room.decor.layout==Individual || room.kind==Stairs ||
-            room.kind==Passage || room.kind==Custom || room.kind==Parking || room.kind==Garden || room.kind==Terrace) continue;
+            room.kind==Passage || room.kind==Custom || room.kind==Parking || room.kind==Garden || room.kind==Terrace || room.kind==Cutout) continue;
         int first=room.turns,choice=first;
         double best=1e9;
         for (int t=0;t<4;++t) {
@@ -465,7 +465,9 @@ void orientFurniture(Plan &plan, int floor, int id) {
     }
 }
 
-static bool exterior(const Space &s) { return s.kind==Parking || s.kind==Garden || (s.wallFree && !s.floor && s.kind!=Stairs); }
+static bool exterior(const Plot &p,const Space &s) {
+    return s.kind==Parking || s.kind==Garden || s.kind==Cutout || (s.wallFree && !flat(p) && !s.floor && s.kind!=Stairs);
+}
 
 static int doorPriority(Kind kind) {
     switch (kind) {
@@ -480,7 +482,7 @@ static int doorPriority(Kind kind) {
 static int openGroundRoute(const Plan &plan) {
     for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
-        if (s.floor || enclosed(s) || s.kind==Stairs) continue;
+        if (s.floor || enclosed(s) || s.kind==Stairs || s.kind==Cutout) continue;
         for (int side=0;side<4;++side) {
             if (plan.plot.sides[side]!=Road) continue;
             double start=side%2 ? s.bounds.y : s.bounds.x,length=side%2 ? s.bounds.h : s.bounds.w;
@@ -509,7 +511,7 @@ void inspectPlan(const Plan &plan, PlanReview &review,bool openGround) {
         group[i]=i;
         const Space &s=plan.spaces[i];
         if (s.floor>highest) highest=s.floor;
-        if (!s.floor && !exterior(s) && (first<0 || s.kind==Hall)) first=i;
+        if (!s.floor && !exterior(plan.plot,s) && (first<0 || s.kind==Hall)) first=i;
     }
     for (int i=0;i<plan.links.count;++i) {
         Link link=plan.links[i];
@@ -533,7 +535,7 @@ void inspectPlan(const Plan &plan, PlanReview &review,bool openGround) {
     if (openGround && !start && first>=0) {
         int open=openGroundRoute(plan);
         for (int i=0;open && !start && i<plan.spaces.count;++i)
-            if (!plan.spaces[i].floor && !exterior(plan.spaces[i]) && group[i]==group[findSpace(plan,open)]) start=open;
+            if (!plan.spaces[i].floor && !exterior(plan.plot,plan.spaces[i]) && group[i]==group[findSpace(plan,open)]) start=open;
     }
     if (first>=0 && (!start || (review.entrance && plan.plot.sides[review.entry.side]!=Road)))
         review.concerns[review.count++]={NoEntrance,0,first,-1};
@@ -547,7 +549,7 @@ void inspectPlan(const Plan &plan, PlanReview &review,bool openGround) {
         scores.clear(plan.spaces.count);
         for (int i=0;i<plan.spaces.count;++i) {
             const Space &s=plan.spaces[i];
-            if (review.reached[i] || s.floor>lastFloor || exterior(s)) continue;
+            if (review.reached[i] || s.floor>lastFloor || exterior(plan.plot,s)) continue;
             int &note=concerns[group[i]];
             if (!note) {
                 review.concerns[review.count++]={NoDoor,s.floor,i,-1};

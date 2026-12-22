@@ -876,11 +876,12 @@ static void entrancePanel(Rect panel,const Space &room,bool compact) {
         RoomWall walls[4];
         roomWalls(plan,room,owner==room.id ? &door : nullptr,walls,false);
         if (adjoiningRoomControls(room,walls[side],side,x,y,w,true)) return;
-        bool shared=walls[side].adjoining;
+        bool home=flat(plan.plot);
+        bool shared=home ? plan.plot.sides[side]!=Road : walls[side].adjoining;
         bool closed=shared && closedBoundary(plan.plot,side);
-        label(closed ? "No openings at this plot line" : shared ? "Shared wall with the next house" : owner ? "The entrance is on another wall" : "No entrance door",
+        label(home && shared ? "Not the main door side" : closed ? "No openings at this plot line" : shared ? "Shared wall with the next house" : owner ? "The entrance is on another wall" : "No entrance door",
               x,y+12,14,ink,true,0,w);
-        label(closed ? "See Roads › Spacing for this side." : shared ? "Try another side or change the gap." : "Choose a position on the plan.",x,y+35,13,muted,false,0,w);
+        label(home && shared ? "Change it on the Flat tab." : closed ? "See Roads › Spacing for this side." : shared ? "Try another side or change the gap." : "Choose a position on the plan.",x,y+35,13,muted,false,0,w);
         y+=50;
         if (!shared) {
             button({x,y,w,40},EntrancePosition,500,AddIcon,owner ? "Move door here" : "Add door",false,true);
@@ -926,7 +927,7 @@ static void entrancePanel(Rect panel,const Space &room,bool compact) {
         button({x+w-86,y,40,40},EntranceWidth,0,UndoIcon,nullptr,false,false,true,"Restore the standard width");
         y+=compact ? 45 : 52;
     }
-    if (active || !adjoiningWall(plan.plot,room,side)) {
+    if (active || (flat(plan.plot) ? plan.plot.sides[side]==Road : !adjoiningWall(plan.plot,room,side))) {
         int position=active ? entrancePosition(plan,room,door) : -1;
         if (!compact) {heading({x,y,w,24},"POSITION ON PLAN");y+=27;}
         for (int i=0;i<3;++i) {
@@ -943,14 +944,14 @@ static void entrancePanel(Rect panel,const Space &room,bool compact) {
         line(x,y,x+w,y,edge);
         const char *note=!owner ? "Check plan will report no entrance." :
                          plan.plot.sides[door.side]!=Road ? "This entrance has no road in front." :
-                         active ? "The door faces a road." : "Only one main entrance is active.";
+                         active ? flat(plan.plot) ? "The door is on the main door side." : "The door faces a road." : "Only one main entrance is active.";
         label(note,x,y+23,13,owner && plan.plot.sides[door.side]==Road ? muted : warning,true,0,w);
         if (active) {
             char clear[32],detail[92];
             shortDistance(clear,sizeof(clear),clearDoorWidth(door),plan.metric);
             snprintf(detail,sizeof(detail),room.kind==Stairs ? "%s clear on the landing" : "%s clear between jambs",clear);
             label(detail,x,y+48,12.4,muted,false,0,w);
-        } else label("Auto entrance finds a route to the road.",x,y+48,12.4,muted,false,0,w);
+        } else label(flat(plan.plot) ? "Auto entrance picks the hall." : "Auto entrance finds a route to the road.",x,y+48,12.4,muted,false,0,w);
     }
 }
 
@@ -994,9 +995,10 @@ static void windowPanel(Rect panel,const Space &room,bool compact) {
     if ((!window.available || app.room.wallRoom) && adjoiningRoomControls(room,walls[side],side,x,y,w,false)) return;
     if (!window.available) {
         bool closed=walls[side].adjoining && closedBoundary(walkPlan().plot,side);
-        label(closed ? "No openings at this plot line" : walls[side].adjoining ? "Shared wall with the next house" :
+        bool home=flat(walkPlan().plot) && walls[side].adjoining;
+        label(home ? walkPlan().plot.sides[side]==Road ? "Main door side" : "Shared wall" : closed ? "No openings at this plot line" : walls[side].adjoining ? "Shared wall with the next house" :
               walls[side].exposed.count ? "Too little clear wall" : "This wall joins another room",x,y+16,15,ink,true,0,w);
-        label(closed ? "See Roads › Spacing for this side." : walls[side].adjoining ? "Choose another side or change the gap." :
+        label(home ? "Windows fit only on the open sides." : closed ? "See Roads › Spacing for this side." : walls[side].adjoining ? "Choose another side or change the gap." :
               walls[side].exposed.count ? "Try another side or move a tall item." : "Select a wall that faces outside.",x,y+46,13,muted,false,0,w);
         button({x,y+72,w,42},EditWindows,0,NoIcon,"Back to room",false,true);
         return;
@@ -1460,11 +1462,12 @@ void drawRoomEditor(double width,double height) {
         label(info,side+17,midY(strip),13,muted,true,0,split-side-28);
     }
     bool editing=app.room.windowSide>=0;
-    double step=(width-split-8)/(app.room.resume && !editing ? 3 : 4);
+    bool outside=editing && !flat(plan.plot);
+    double step=(width-split-8)/(app.room.resume && !outside ? 3 : 4);
     button({split,header+4,step-5,37},RoomPlan,0,app.touch ? NoIcon : PlotIcon,"Plan",app.room.flat,false,true);
     button({split+step-1,header+4,step-9,37},RoomModel,0,app.touch ? NoIcon : CubeIcon,"3D",!app.room.flat && !app.room.inside && !app.room.outside,false,true);
     button({split+2*step-6,header+4,step+3,37},RoomInside,0,app.touch ? NoIcon : EyeIcon,"Inside",app.room.inside,false,true);
-    if (editing) button({split+3*step+1,header+4,step-3,37},RoomOutside,0,NoIcon,"Outside",app.room.outside,false,true);
+    if (outside) button({split+3*step+1,header+4,step-3,37},RoomOutside,0,NoIcon,"Outside",app.room.outside,false,true);
     else if (!app.room.resume) button({split+3*step+1,header+4,step-3,37},EnterWalk,0,NoIcon,"Walk",false,true);
     if (!app.touch) {
         fill({side,base-footer,rightWidth,footer},paper);

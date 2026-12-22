@@ -10,7 +10,11 @@ HomeProgress homeProgress() {
     PlanReview review;
     inspectAccess(plan,review);
     bool present[kindCount]={},entry=true,doors=true,comfort=true,rules=true;
-    for (int i=0;i<plan.spaces.count;++i) present[plan.spaces[i].kind]=true;
+    bool started=false;
+    for (int i=0;i<plan.spaces.count;++i) {
+        present[plan.spaces[i].kind]=true;
+        started=started || plan.spaces[i].kind!=Cutout;
+    }
     for (int i=0;i<review.count;++i) switch (review.concerns[i].problem) {
         case NoEntrance: case NoStairs: entry=false; break;
         case NoDoor: doors=false; break;
@@ -18,20 +22,19 @@ HomeProgress homeProgress() {
         default: comfort=false; break;
     }
     rules=rules && !ruleBroken(plan);
-    bool started=plan.spaces.count>0;
     struct Goal {bool done;const char *text;Action action;int value;};
     const Goal goals[]={
         {present[Hall],"Add a living room",QuickAdd,Hall},
         {present[Kitchen],"Add a kitchen",QuickAdd,Kitchen},
         {present[Bath],"Add a bathroom",QuickAdd,Bath},
         {present[Bedroom],"Add a bedroom",QuickAdd,Bedroom},
-        {started && entry,"Connect the road and floors",CheckPlan,0},
+        {started && entry,flat(plan.plot) ? "Add the main door" : "Connect the road and floors",CheckPlan,0},
         {started && doors,"Give every room a door",CheckPlan,0},
         {started && comfort,"Clear tight spots",CheckPlan,0},
         {started && rules,"Meet the building rules",rulebook(plan.plot.place) ? OpenSpaceTab : CheckPlan,0}
     };
     int before=result.total ? result.done : 8;
-    result={0,plan.plot.setbackMode==IgnoreSetbacks ? 7 : 8,"Walk through your home",EnterWalk,0};
+    result={0,plan.plot.setbackMode==IgnoreSetbacks ? 7 : 8,flat(plan.plot) ? "Walk through your flat" : "Walk through your home",EnterWalk,0};
     bool found=false;
     for (int i=0;i<result.total;++i) {
         if (goals[i].done) ++result.done;

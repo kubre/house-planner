@@ -16,8 +16,8 @@ void conflictText(char *text,int size,const Plan &plan,const Conflict &c,bool pr
     ruleLength(needed,c.needed,plan.metric);
     switch (c.type) {
         case PlotCrossed:
-            if (c.actual>0) snprintf(text,size,"%.40s %s %s past the %s edge of the plot.",name,proposed ? "would go" : "goes",actual,edge);
-            else snprintf(text,size,"%.40s %s past the edge of the plot.",name,proposed ? "would go" : "goes");
+            if (c.actual>0) snprintf(text,size,flat(plan.plot) ? "%.40s %s %s past the %s wall of the flat." : "%.40s %s %s past the %s edge of the plot.",name,proposed ? "would go" : "goes",actual,edge);
+            else snprintf(text,size,flat(plan.plot) ? "%.40s %s past the wall of the flat." : "%.40s %s past the edge of the plot.",name,proposed ? "would go" : "goes");
             break;
         case GapShort:
             if (c.actual<.05) snprintf(text,size,"%.40s %s the %s edge. It needs a gap of %s.",name,proposed ? "would touch" : "touches",edge,needed);
@@ -43,7 +43,7 @@ void concernText(char *text,int size,const Plan &plan,const Concern &issue) {
     const char *name=room ? spaceName(*room) : "";
     char actual[24],needed[24];
     switch (issue.problem) {
-        case NoEntrance: snprintf(text,size,"There is no clear way in from the road."); break;
+        case NoEntrance: snprintf(text,size,flat(plan.plot) ? "There is no main door." : "There is no clear way in from the road."); break;
         case NoStairs: snprintf(text,size,"No stairs connect %s floor to the floor below.",levelName(issue.floor)); break;
         case NoDoor:
             if (issue.neighbor>=0) snprintf(text,size,"You cannot get into %.40s. It needs a door from %.40s.",name,spaceName(plan.spaces[issue.neighbor]));

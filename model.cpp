@@ -1036,8 +1036,55 @@ static void yardModel(const Plan &plan,bool cutaway) {
     modelOrigin({},0,0);
 }
 
+static void flatSlab(const Plan &plan) {
+    const Plot &p=plan.plot;
+    constexpr Color top=0xdad7cc;
+    modelOrigin({},0,0);
+    surfaceFinish(PlainSurface);
+    if (p.shape==Taper) {
+        Point points[6];
+        int count=outline(p,false,points);
+        solid(points,count,-.55,.55,top,top);
+        return;
+    }
+    Records<double> xs,ys;
+    auto mark=[](Records<double> &marks,double value) {
+        int i=marks.count;
+        marks.append()=value;
+        for (;i>0 && marks[i-1]>value;--i) marks[i]=marks[i-1];
+        marks[i]=value;
+    };
+    auto edges=[&](Rect r) {
+        mark(xs,r.x);mark(xs,right(r));
+        mark(ys,r.y);mark(ys,bottom(r));
+    };
+    edges({0,0,p.width,depth(p)});
+    if (p.shape==Corner) {
+        Point cut=cutPoint(p,false);
+        mark(xs,cut.x);mark(ys,cut.y);
+    }
+    for (int i=0;i<plan.spaces.count;++i) if (plan.spaces[i].kind==Cutout) edges(plan.spaces[i].bounds);
+    for (int row=1;row<ys.count;++row) {
+        double y=ys[row-1],h=ys[row]-y;
+        if (h<epsilon) continue;
+        double start=0;
+        bool open=false;
+        for (int column=1;column<xs.count;++column) {
+            Point middle={(xs[column-1]+xs[column])*.5,y+h*.5};
+            bool gap=xs[column]-xs[column-1]>epsilon && !onPlot(p,middle,false);
+            for (int i=0;i<plan.spaces.count && !gap;++i)
+                gap=plan.spaces[i].kind==Cutout && contains(plan.spaces[i].bounds,middle);
+            if (!gap && !open) start=xs[column-1];
+            if (gap && open) block(start,y,-.55,xs[column-1]-start,h,.55,top);
+            open=!gap;
+        }
+        if (open) block(start,y,-.55,p.width-start,h,.55,top);
+    }
+}
+
 static void plotBase(const Plan &plan, bool ground,bool context=false,bool cutaway=false) {
     const Plot &p=plan.plot;
+    if (flat(p)) {flatSlab(plan);return;}
     Point points[6];
     int count=outline(p,false,points);
     modelOrigin({},0,0);
@@ -1156,6 +1203,7 @@ static void plotBase(const Plan &plan, bool ground,bool context=false,bool cutaw
 }
 
 static void floorSurface(const Space &s, double z, bool upper) {
+    if (s.kind==Cutout) return;
     Rect r=s.bounds;
     modelOrigin(r,0,z);
     if (!upper) shadow(0,0,0,r.w,r.h,.25);
@@ -1357,7 +1405,7 @@ static WallFittings walls(const Plan &plan, const Space &s, double z, const Open
                 face(depth);
                 doorFrame(end,x-end,wallColor(s,finish),gap.type,top,depth);
                 if (!gap.other) {
-                    bool open=app.walk.active;
+                    bool open=app.walk.active && !flat(plan.plot);
                     if (!open) entranceLeaf(end,x-end,top,plan.entrance.style,true,full);
                     if (!scene.casting && (open || plan.entrance.style==GlazedEntrance)) {
                         RoomLight &zone=scene.zones[scene.space-1];
@@ -1681,6 +1729,7 @@ static void interiorShadows(const Plan &plan,int level,bool furniture) {
 
 static void siteShadows(const Plan &plan,int level,double lift=0) {
     const Plot &p=plan.plot;
+    if (flat(p)) return;
     double base=storeyHeight*level+.205-lift;
     for (int side=0;side<4;++side) {
         bool house=nearbyHouse(p,side);
@@ -1728,7 +1777,7 @@ static void castSunlight(const Plan &plan,int level,int highest=0,Rect roof={},d
     int size=app.exporting ? 1536 : app.touch ? 768 : 1152;
     sun.size=size;
     bool furniture=level<0 || app.furniture || app.room.id;
-    bool openEntrance=level==0 && app.walk.active;
+    bool openEntrance=level==0 && app.walk.active && !flat(plan.plot);
     bool same=level==sun.level && furniture==sun.furniture && openEntrance==sun.openEntrance && samePlan(sun.source,plan);
     if (same && (scene.light==Night || (sun.depth.count==size*size && scene.light==sun.light))) return;
     if (sunImage) {cairo_surface_destroy(sunImage);sunImage=nullptr;}
@@ -2281,13 +2330,14 @@ static void landscape(const Plan &plan,bool street=false) {
     scene.space=0;
     scene.horizon=scene.triangles.count;
     double w=plan.plot.width,h=depth(plan.plot);
+    double level=flat(plan.plot) ? -32 : 0;
     surfaceFinish(GrassSurface);
-    surface(-640,-640,-.24,w+1280,h+1280,0x8da268);
+    surface(-640,-640,level-.24,w+1280,h+1280,0x8da268);
     surfaceFinish(PlainSurface);
     SiteEdge roads[4];
     for (int i=0;i<4;++i) if (plan.plot.sides[i]==Road) roads[i]=siteEdge(plan.plot,i);
     for (int side=0;side<4;++side) {
-        modelOrigin({0,0,w,h},side,0);
+        modelOrigin({0,0,w,h},side,level);
         double length=side%2 ? h : w;
         if (street && scene.eyeY<0) continue;
         double along=street ? length*.5 : limit(scene.eyeX,0,length);
@@ -2310,9 +2360,9 @@ static void landscape(const Plan &plan,bool street=false) {
                 if (distance>-radius && distance<plan.plot.surroundings[j].roadWidth+radius) onRoad=true;
             }
             if (onRoad) continue;
-            scene.z=-.24;
+            scene.z=level-.24;
             treeShadow(x-.21*radius,y-.12*radius,radius);
-            scene.z=0;
+            scene.z=level;
             modelTree(x,y,radius,(i+6+side)%3,true);
         }
     }
@@ -2392,7 +2442,7 @@ static void fitSite(const Plot &plot,double height,double zoom) {
     for (int side=0;side<4;++side) {
         SiteEdge boundary=siteEdge(plot,side);
         include(boundary.origin,height);
-        if (spacing) continue;
+        if (spacing || flat(plot)) continue;
         const Boundary &b=plot.surroundings[side];
         double adjacent=adjacentDepth(plot,side);
         if (adjacent) {
@@ -2693,7 +2743,7 @@ static bool modelScene(const Plan &plan,int level,ModelView mode,bool miniature,
         scene.scale=fmin((view.w-24)*sx/(span+1),fmax(30,view.h-24-top)*sy/height)*app.modelZoom;
     } else if (all || !level) {
         double margin=0;
-        for (Surrounding side:plan.plot.sides) {
+        if (!flat(plan.plot)) for (Surrounding side:plan.plot.sides) {
             if (side==Neighbour) margin=14;
             if (side==Trees) margin=fmax(margin,7);
         }
@@ -2709,7 +2759,7 @@ static bool modelScene(const Plan &plan,int level,ModelView mode,bool miniature,
     scene.offsetY=height*.5+(miniature ? 0 : app.modelOffset.y*sy);
     if (focus) scene.offsetY+=(touch ? 25.5 : 20.5)*sy;
     if (outsideTools && !touch && !miniature) scene.offsetY+=27*sy;
-    bool context=!miniature && (!plan.spaces.count || (app.sitePanel && (exterior || !level) && !app.exporting));
+    bool context=!miniature && !flat(plan.plot) && (!plan.spaces.count || (app.sitePanel && (exterior || !level) && !app.exporting));
     if (context) {
         if (!touch && exterior) scene.offsetY-=27*sy;
         fitSite(plan.plot,plan.spaces.count ? stack+(exterior ? 12+roofHeight : 8) : 0,app.modelZoom);
@@ -2727,7 +2777,7 @@ static bool modelScene(const Plan &plan,int level,ModelView mode,bool miniature,
         modelOrigin({},0,0);
         for (int j=12;j>0;--j) {
             for (int i=0;i<n;++i) {
-                Vertex v=projected(p[i].x,p[i].y,-1);
+                Vertex v=projected(p[i].x,p[i].y,flat(plan.plot) ? -.6 : -1);
                 Point point={(v.x+left)/sx+3,(v.y+top)/sy+7};
                 if (i==0) cairo_move_to(pen,point.x,point.y);
                 else cairo_line_to(pen,point.x,point.y);

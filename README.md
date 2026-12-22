@@ -1,6 +1,6 @@
 # House Planner
 
-House Planner 2.7 lets you start with the land area alone. The Android app, the offline web page and the desktop app use the same C++ geometry, room editor, 3D renderer and editable plan files.
+House Planner 2.8 lets you start with the land area alone. The Android app, the offline web page and the desktop app use the same C++ geometry, room editor, 3D renderer and editable plan files.
 
 ## Start here
 
@@ -87,6 +87,17 @@ The black dashed line appears to leave 2.25 m at the front, 1.50 m at the back a
 Open an empty floor to see complete floors that fit between its setback lines and around its stairs: two bedrooms, two bedrooms with a balcony, one- and two-bedroom homes, a bedroom with an office, or a hall with a kitchen or balcony. Three bedrooms appear when the floor is large enough. Point at a floor to preview it on the plan, then click to use it. On a floor that already has rooms, choose **Ready-made floors**, or **Ready-made** on a phone. This replaces the rooms on that floor, except the stairs. **Undo** brings them back.
 
 **House ideas** shows up to six layouts for the whole house. A layout with a different number of floors shows its count.
+
+## Plan the inside of a flat
+
+Open `My plans` and choose `New flat`. Only two tabs remain: `Flat` and `Rooms`.
+
+1. On `Flat`, type the width, depth or area, or drag an edge. Here the area follows the edge; it does not stay fixed as it does for land.
+2. Choose the shape. `Cut out a part` marks a lift, a duct or any part that is not yours. No room can use it, and room lists and areas leave it out.
+3. Choose the side of the main door, then the sides you share with other flats. Those sides get no windows. You can also click a side on the plan.
+4. On `Rooms`, choose a ready-made flat from 1 RK to 3 BHK, or add rooms one at a time. Only layouts that fit your outline are shown.
+
+3D, walking, furniture, measuring and export work as they do for a house. Building rules, roads, floors and the exterior do not apply to a flat, so their controls are hidden. The slanted strips of a tapered flat stay empty in ready-made layouts.
 
 ## Check an upper-floor balcony
 

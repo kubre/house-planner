@@ -158,6 +158,38 @@ static void landTools(Rect r) {
     }
 }
 
+static void flatTools(Rect r) {
+    const Plan &plan=app.plan;
+    const Plot &p=plan.plot;
+    char width[36],length[36],amount[32],size[44];
+    valueText(width,sizeof(width),p.width);valueText(length,sizeof(length),depth(p));
+    number(amount,sizeof(amount),p.area*squareUnit(plan),2);
+    snprintf(size,sizeof(size),"%s %s",amount,areaUnit());
+    double y=r.y,step=(r.h+6)/5;
+    Rect row={r.x,y,r.w-60,fmin(43,step-5)};
+    tile(cell(row,0,3),EditField,Width,width);
+    tile(cell(row,1,3),EditField,Depth,length);
+    tile(cell(row,2,3),EditField,Area,size);
+    tile({right(r)-54,y,54,row.h},SwitchUnits,0,plan.metric ? "m" : "ft",true);
+    y+=step;
+    for (int i=0;i<5;++i) shapeChoice(cell({r.x,y,r.w,step-1},i,5),i);
+    y+=step+5;
+    const int sides[]={BackSide,LeftSide,RightSide,FrontSide};
+    for (int j=0;j<2;++j) {
+        Rect choices={r.x+82,y,r.w-82,fmin(40,step-6)};
+        label(j ? "Shared walls" : "Main door",r.x,midY(choices),12.5,ink,true,0,80);
+        for (int i=0;i<4;++i) {
+            bool door=p.sides[sides[i]]==Road;
+            tile(cell(choices,i,4),j && door ? None : j ? FlatWall : FlatEntrance,sides[i],sideNames[sides[i]],j ? p.sides[sides[i]]==Neighbour : door);
+        }
+        y+=step-1;
+    }
+    int columns=p.shape==Corner ? 2 : 1;
+    Rect last={r.x,y,r.w,fmin(41,bottom(r)-y)};
+    tile(cell(last,0,columns),QuickAdd,Cutout,"Cut out a part",false,PlotIcon);
+    if (p.shape==Corner) tile(cell(last,1,columns),PickCorner,(p.corner+1)%4,"Move corner",false,RotateIcon);
+}
+
 static void limitTools(Rect r) {
     const Plan &plan=app.plan;
     const Plot &p=plan.plot;
@@ -326,11 +358,15 @@ static void roomChoices(Rect r, Page page) {
     else if (app.anchored) tile({right(r)-155,r.y,112,34},TouchPage,AddPage,"Find space");
     const Kind ground[]={Custom,Stairs,Parking,Garden,Hall,Kitchen,Dining,Bedroom,Bath,Office,Balcony,Terrace,Passage,Utility,Gym};
     const Kind upstairs[]={Custom,Stairs,Hall,Bedroom,Kitchen,Dining,Bath,Office,Gym,Balcony,Utility,Passage,Terrace,Garden,Parking};
-    const auto &order=upper ? upstairs : ground;
+    const Kind apartment[]={Custom,Hall,Kitchen,Dining,Bedroom,Bath,Office,Balcony,Passage,Utility,Gym,Cutout};
+    bool home=flat(app.plan.plot);
+    const Kind *order=home ? apartment : upper ? upstairs : ground;
     double y=r.y+39;
     int n=0;
     double step=fmin(65,(r.h-35)/3);
-    for (Kind k:order) {
+    for (int i=0;i<(home ? 12 : 15);++i) {
+        Kind k=order[i];
+        if (k==Cutout && page==SplitPage) continue;
         if (k==Stairs && (trial || page!=AddPage)) continue;
         if (trial && upper && page==AddPage && (k==Parking || k==Garden)) continue;
         int columns=5;
@@ -343,7 +379,7 @@ static void roomChoices(Rect r, Page page) {
 static void readyFloors(Rect r) {
     int ideas[floorIdeaCount],count=fittingFloorIdeas(ideas);
     if (!count) {
-        label("Nothing fits around these stairs.",r.x,r.y+14,14,muted,false,0,r.w);
+        label(flat(app.plan.plot) ? "Too small for these. Add rooms yourself." : "Nothing fits around these stairs.",r.x,r.y+14,14,muted,false,0,r.w);
         return;
     }
     int columns=count>6 ? 4 : 3;
@@ -356,14 +392,24 @@ static void roomsTools(Rect r) {
     bool occupied=false;
     for (int i=0;i<app.plan.spaces.count;++i) {
         const Space &s=app.plan.spaces[i];
-        if (s.floor==app.level && s.kind!=Stairs) occupied=true;
+        if (s.floor==app.level && s.kind!=Stairs && s.kind!=Cutout) occupied=true;
     }
     double y=r.y;
-    tile(cell({r.x,y,r.w,46},0,2),TouchPage,AddPage,"Add a space",false,AddIcon,true);
-    tile(cell({r.x,y,r.w,46},1,2),TouchPage,FloorsPage,"Floors",false,FloorIcon);
+    bool home=flat(app.plan.plot);
+    tile(cell({r.x,y,r.w,46},0,home ? 1 : 2),TouchPage,AddPage,"Add a space",false,AddIcon,true);
+    if (!home) tile(cell({r.x,y,r.w,46},1,2),TouchPage,FloorsPage,"Floors",false,FloorIcon);
     y+=55;
     if (!occupied) {
         readyFloors({r.x,y,r.w,bottom(r)-y});
+        return;
+    }
+    if (home) {
+        tile(cell({r.x,y+7,r.w,46},0,2),TouchPage,ReadyPage,"Ready-made",false,PlotIcon);
+        tile(cell({r.x,y+7,r.w,46},1,2),CheckPlan,0,"Check plan",false,CheckIcon);
+        y+=62;
+        tile(cell({r.x,y,r.w,43},0,3),ToggleFurniture,0,"Furniture",app.furniture,EyeIcon);
+        tile(cell({r.x,y,r.w,43},1,3),ToggleSizes,0,"Sizes",app.showSizes);
+        tile(cell({r.x,y,r.w,43},2,3),ToggleGrid,0,"Grid",app.grid,GridIcon);
         return;
     }
     tile(cell({r.x,y+7,r.w,46},0,3),TouchPage,ReadyPage,"Ready-made",false,FloorIcon);
@@ -466,7 +512,7 @@ static void roomTools(Rect r) {
         tile(cell({r.x,y,r.w,41},2,3),Rotate,0,"Turn",false,RotateIcon);
     }
     y+=48;
-    bool walls=enclosed(s.kind);
+    bool walls=enclosed(s.kind) && !flat(plan.plot);
     int columns=walls ? 4 : 3;
     Rect changes={r.x,y,r.w,41};
     tile(cell(changes,0,columns),TouchPage,ChangePage,"Change");
@@ -474,13 +520,21 @@ static void roomTools(Rect r) {
     tile(cell(changes,2,columns),Swap,0,"Swap",trial ? app.ideaSwap : app.swapSource!=0);
     if (walls) tile(cell(changes,3,columns),ToggleWalls,0,s.wallFree ? "Add walls" : "No walls",s.wallFree);
     y+=48;
-    tile({r.x,y,r.w*.5-3,41},FurnishRoom,0,furnishingTitle(s.kind),false,CubeIcon,true);
+    if (s.kind==Cutout) label("Not part of your flat",r.x,y+20,13,muted,false,0,r.w*.5-8);
+    else tile({r.x,y,r.w*.5-3,41},FurnishRoom,0,furnishingTitle(s.kind),false,CubeIcon,true);
     tile({midX(r)+2,y,r.w*.25-5,41},trial ? EnterWalk : StartLink,0,trial ? "Walk" : "Link",app.linkSource!=0,trial ? EyeIcon : LinkIcon);
     tile({right(r)-r.w*.25+2,y,r.w*.25-2,41},Remove,0,"Remove");
 }
 
 static void modelTools(Rect r) {
     double y=r.y;
+    if (flat(design().plot)) {
+        label("Drag to rotate. Pinch to zoom.",r.x,y+15,14,ink,true,0,r.w);
+        label("Tap a wall, window or door to edit.",r.x,y+39,13,muted,false,0,r.w);
+        tile(cell({r.x,y+66,r.w,46},0,2),Fit,0,"Reset view",false,FitIcon);
+        tile(cell({r.x,y+66,r.w,46},1,2),EnterWalk,0,"Walk",false,EyeIcon,true);
+        return;
+    }
     Rect row={r.x,y,r.w,45};
     tile(cell(row,0,3),TouchView,1,"Floor",app.modelView==FloorCutaway,PlotIcon);
     tile(cell(row,1,3),ShowExterior,0,"Exterior",exteriorView(app.modelView),HomeIcon);
@@ -556,7 +610,7 @@ static void inspectTools(Rect r) {
     toolName(r,title,true);
     if (!app.review.count) {
         label("No issues found in these checks.",r.x,r.y+67,14,pine,true,0,r.w);
-        label("Spacing, doors, stairs, drive and room sizes",r.x,r.y+94,13,muted,false,0,r.w);
+        label(flat(app.plan.plot) ? "Doors and room sizes" : "Spacing, doors, stairs, drive and room sizes",r.x,r.y+94,13,muted,false,0,r.w);
         return;
     }
     int i=app.concern<0 ? 0 : app.concern;
@@ -571,7 +625,7 @@ static void inspectTools(Rect r) {
 
 static void confirmationTools(Rect r) {
     const char *name=app.confirmation==DeleteFloor ? "Delete this floor?" :
-                     app.confirmation==FurnishFloor ? "Replace this floor?" : "Clear these spaces?";
+                     app.confirmation==FurnishFloor ? flat(app.plan.plot) ? "Replace all rooms?" : "Replace this floor?" : "Clear these spaces?";
     toolName(r,name);
     label("You can undo this change.",r.x,r.y+60,14,muted);
     tile({r.x,r.y+101,r.w,46},Confirm,0,"Continue",false,CheckIcon,true);
@@ -582,9 +636,10 @@ static void plansTools(Rect r) {
     toolName(r,!app.saved ? "Draft not saved" : app.kept ? "Saved in My plans" : "Local draft");
     tile({r.x,r.y+40,r.w,43},EditField,ProjectName,app.plan.name,false,PencilIcon);
     double y=r.y+92;
-    const int columns=2;
-    tile(cell({r.x,y,r.w,40},0,columns),SaveCopy,0,app.kept ? "In My plans" : "Save version",app.kept,app.kept ? CheckIcon : SaveIcon,!app.kept);
+    const int columns=3;
+    tile(cell({r.x,y,r.w,40},0,columns),SaveCopy,0,app.kept ? "In My plans" : "Save version",app.kept,NoIcon,!app.kept);
     tile(cell({r.x,y,r.w,40},1,columns),BlankPlan,0,"New plan",false,AddIcon);
+    tile(cell({r.x,y,r.w,40},2,columns),BlankFlat,0,"New flat",false,AddIcon);
     y+=48;
     tile(cell({r.x,y,r.w,40},0,3),ExportFile,Document,"PDF",false,ExportIcon);
     tile(cell({r.x,y,r.w,40},1,3),ExportFile,app.model ? ModelImage : Picture,"Image",false,app.model ? CubeIcon : PlotIcon);
@@ -623,7 +678,8 @@ static void planList(Rect r) {
         double width=right(row)-x-94;
         char detail[120],area[30];
         number(area,sizeof(area),plan.plot.area*squareUnit(plan),3);
-        if (plan.spaces.count) snprintf(detail,sizeof(detail),"%s %s   /   %d %s",area,
+        if (flat(plan.plot)) snprintf(detail,sizeof(detail),"%s %s   /   %s",area,plan.metric ? "m²" : "ft²",plan.spaces.count ? "Flat" : "Empty flat");
+        else if (plan.spaces.count) snprintf(detail,sizeof(detail),"%s %s   /   %d %s",area,
                                       plan.metric ? "m²" : "ft²",plan.floors,plan.floors==1 ? "floor" : "floors");
         else snprintf(detail,sizeof(detail),"%s %s   /   Empty plot",area,plan.metric ? "m²" : "ft²");
         bool date=h>=64;
@@ -697,6 +753,11 @@ static void keypad(Rect r) {
                          "Opening width","Window height","Sill above floor"};
     double x=inner.x,y=inner.y,w=inner.w;
     const char *name=app.field>=SiteSetback ? siteFieldName(app.field) : names[app.field];
+    if (flat(app.plan.plot)) {
+        if (app.field==Area) name="Flat area";
+        if (app.field==Width) name="Flat width";
+        if (app.field==Depth) name="Flat depth";
+    }
     if (app.insideSizes) {
         if (app.field==SpaceWidth) name="Inside width";
         if (app.field==SpaceDepth) name="Inside depth";
@@ -822,6 +883,21 @@ static void navigation(Rect row,Page page) {
     Icon edits[]={HomeIcon,LandIcon,RoadIcon,AddIcon,FloorIcon};
     Page editor[]={LandPage,MarginsPage,StreetsPage,RoomsPage,IdeasPage};
     Page ideas[]={IdeasPage,LandPage,StreetsPage,AddPage,FloorsPage};
+    if (flat(design().plot)) {
+        for (int i=0;i<2;++i) {
+            bool chosen=i==(page!=LandPage);
+            Rect b=cell(row,i,2,0);
+            Color c=chosen ? pine : muted;
+            if (chosen) {
+                fill({b.x,b.y+1,b.w,b.h-1},mint);
+                fill({b.x+5,b.y,b.w-10,2},pine);
+            }
+            icon(i ? PlotIcon : LandIcon,midX(b),b.y+18,c,20);
+            label(i ? "Rooms" : "Flat",midX(b),bottom(b)-15,12.5,c,true,.5,b.w-4);
+            target(b,TouchPage,i ? RoomsPage : LandPage);
+        }
+        return;
+    }
     for (int i=0;i<5;++i) {
         Page option=trial ? ideas[i] : editor[i];
         bool chosen=page==option || (!trial && i==3 && (page==DetailPage || page==AddPage || page==ReadyPage || page==FloorsPage)) ||
@@ -883,7 +959,7 @@ static void viewStrip(Rect row, Page page) {
             snprintf(text,sizeof(text),"Inside %s%s %s",estimatedSetbacks(plan.plot) ? "≈ " : "",numberText,areaUnit());
             label(text,row.x+10,midY(row)+10,11.5,pine,true,0,row.w-252);
         }
-        tile({right(row)-82,row.y+3,76,38},EnterWalk,0,"Walk",false,EyeIcon,true);
+        if (!flat(plan.plot)) tile({right(row)-82,row.y+3,76,38},EnterWalk,0,"Walk",false,EyeIcon,true);
         if (page==StreetsPage) {
             double x=right(row)-239;
             tile({x,row.y+3,52,38},TouchView,0,"Plan",!app.model);
@@ -900,7 +976,12 @@ static void viewStrip(Rect row, Page page) {
     char title[56];
     if (row.w<380) snprintf(title,sizeof(title),level() ? "%d" : "G",level());
     else snprintf(title,sizeof(title),"%s   /   %d",levelName(level()),plan.floors);
-    button({row.x+4,row.y+2,x-row.x-53,40},TouchPage,FloorsPage,FloorIcon,title,page==FloorsPage);
+    if (flat(plan.plot)) {
+        char amount[30];
+        number(amount,sizeof(amount),flatArea(plan)*squareUnit(plan),2);
+        snprintf(title,sizeof(title),"%s %s",amount,areaUnit());
+        label(title,row.x+12,midY(row),15,ink,true,0,x-row.x-65);
+    } else button({row.x+4,row.y+2,x-row.x-53,40},TouchPage,FloorsPage,FloorIcon,title,page==FloorsPage);
     button({x-45,row.y+2,40,40},Measure,0,RulerIcon,nullptr);
     tile({x,row.y+3,57,38},TouchView,0,"Plan",!app.model);
     tile({x+61,row.y+3,55,38},TouchView,1,"3D",app.model);
@@ -986,13 +1067,16 @@ static void drawPhoneWorkspace(double width,double height) {
     fill(r,paper);
     Rect panel=inset(r,12);
     switch (page) {
-        case LandPage: landTools(panel);break;
+        case LandPage:
+            if (flat(design().plot)) flatTools(panel);
+            else landTools(panel);
+            break;
         case MarginsPage: marginTools(panel);break;
         case StreetsPage: drawSiteTools(panel,design());break;
         case IdeasPage: ideaTools(panel);break;
         case RoomsPage: roomsTools(panel);break;
         case ReadyPage:
-            toolName(panel,"Ready-made floors",true);
+            toolName(panel,flat(app.plan.plot) ? "Ready-made flats" : "Ready-made floors",true);
             readyFloors({panel.x,panel.y+42,panel.w,panel.h-42});
             break;
         case AddPage: case ChangePage: case SplitPage: roomChoices(panel,page);break;
@@ -1128,7 +1212,7 @@ static void tap(Target control) {
         return;
     }
     if (action==PreviewFloor || action==ChangeFloor || action==NewFloor || action==CopyFloor || action==RoofTerrace || action==SetFloorCount ||
-        action==UseHome || action==Cancel || action==SelectPlan || action==BlankPlan || action==StartHome ||
+        action==UseHome || action==Cancel || action==SelectPlan || action==BlankPlan || action==BlankFlat || action==StartHome ||
         action==SelectBoundary || action==SelectStairs || action==HouseIdeas || action==CheckPlan || action==ApplyRepair) phone.page=AutomaticPage;
     execute(action,value);
 }

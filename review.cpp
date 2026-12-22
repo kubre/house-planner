@@ -67,21 +67,29 @@ static void reviewPanel(Rect r) {
     double used=0,inside=0;
     for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
-        if (s.floor!=app.level) continue;
+        if (s.floor!=app.level || s.kind==Cutout) continue;
         used+=area(s.bounds);
         inside+=areaInsideSetbacks(plan.plot,s);
     }
     y+=compact ? 39 : 52;
-    statistic(x,y,w,"Total land",plan.plot.area);
-    statistic(x,y+30,w,plan.plot.setbackMode==EnforceSetbacks ? "Set aside" : "Outside setback lines",plan.plot.area-buildableArea(plan.plot));
-    statistic(x,y+60,w,"On this floor",used);
-    statistic(x,y+90,w,"Free on this floor",fmax(0,availableArea(plan.plot)-inside));
+    if (flat(plan.plot)) {
+        statistic(x,y,w,"Flat area",flatArea(plan));
+        statistic(x,y+30,w,"Rooms",used);
+        statistic(x,y+60,w,"Free",fmax(0,flatArea(plan)-used));
+        y-=30;
+    } else {
+        statistic(x,y,w,"Total land",plan.plot.area);
+        statistic(x,y+30,w,plan.plot.setbackMode==EnforceSetbacks ? "Set aside" : "Outside setback lines",plan.plot.area-buildableArea(plan.plot));
+        statistic(x,y+60,w,"On this floor",used);
+        statistic(x,y+90,w,"Free on this floor",fmax(0,availableArea(plan.plot)-inside));
+    }
     y+=compact ? 116 : 127;
     line(x,y,x+w,y,edge);
     char text[164];
     y+=28;
     circle(x+6,y,5,pine);
-    snprintf(text,sizeof(text),"%d %s   ·   %d %s",review.doorCount,review.doorCount==1 ? "doorway" : "doorways",
+    if (flat(plan.plot)) snprintf(text,sizeof(text),"%d %s",review.doorCount,review.doorCount==1 ? "doorway" : "doorways");
+    else snprintf(text,sizeof(text),"%d %s   ·   %d %s",review.doorCount,review.doorCount==1 ? "doorway" : "doorways",
              review.stairCount,review.stairCount==1 ? "stair link" : "stair links");
     label(text,x+22,y,14,ink,true,0,w-22);
     y+=compact ? 31 : 44;
@@ -117,7 +125,7 @@ static void reviewPanel(Rect r) {
             double inner=w-44;
             char place[104];
             if (item.problem==ShortSetback || item.problem==OverLimit) snprintf(place,sizeof(place),"Rules");
-            else snprintf(place,sizeof(place),"%s floor%s%s",levelName(item.floor),s ? "  ·  " : "",s ? spaceName(*s) : "");
+            else snprintf(place,sizeof(place),flat(plan.plot) ? "%s%s%s" : "%s floor%s%s",levelName(item.floor),s ? "  ·  " : "",s ? spaceName(*s) : "");
             if (!open) {
                 fill(row,contains(row,app.mouse) ? mint : 0xf7f9fa,8);
                 border(row,edge,1,8);
@@ -141,13 +149,13 @@ static void reviewPanel(Rect r) {
             y+=150;
         }
     }
-    label("Layout guide only. Check local building rules.",x,bottom(r)-27,12,muted,false,0,w);
+    label(flat(app.plan.plot) ? "Layout guide only. Measure your flat before work starts." : "Layout guide only. Check local building rules.",x,bottom(r)-27,12,muted,false,0,w);
 }
 
 void drawReview(double width, double height, double panel, double left) {
     app.targetCount=0;
     commandBar(width,"Check plan");
-    label("Spacing, doors, stairs, parking and room sizes",width*.5+9,23,13,edge,false,.5,width-611);
+    label(flat(app.plan.plot) ? "Doors and room sizes" : "Spacing, doors, stairs, parking and room sizes",width*.5+9,23,13,edge,false,.5,width-611);
     commandButton({width-238,6,33,34},canUndo() ? Undo : None,UndoIcon,nullptr);
     commandButton({width-201,6,33,34},canRedo() ? Redo : None,RedoIcon,nullptr);
     commandButton({width-152,8,140,30},Cancel,CheckIcon,"Back to rooms",false,true);

@@ -205,6 +205,7 @@ static bool arrangeShallowFloor(Plan &plan, int floor, int alternative) {
 }
 
 static bool arrange(Plan &plan, int floor, int alternative, int stairIndex) {
+    for (int i=0;i<plan.spaces.count;++i) if (plan.spaces[i].kind==Cutout) return false;
     bool movingStairs=stairIndex>=0;
     if (arrangeShallowFloor(plan,floor,alternative)) {
         updateConnections(plan);

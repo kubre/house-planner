@@ -17,7 +17,8 @@ const SpaceType types[kindCount] = {
     {"Passage", 4, 10, 0xeeeae2, 0x635c4d},
     {"Other", 10, 10, 0xf0e4d7, 0x725941},
     {"Terrace", 14, 12, 0xe4e5d8, 0x576848},
-    {"Home gym", 12, 12, 0xd6e6e5, 0x26575d}
+    {"Home gym", 12, 12, 0xd6e6e5, 0x26575d},
+    {"Cut-out", 6, 6, 0xdde1e3, 0x5c6870}
 };
 
 double unit(const Plan &plan) { return plan.metric ? metresPerFoot : 1; }
@@ -520,7 +521,7 @@ int addSpace(Plan &plan, int floor, Kind kind, Rect bounds) {
     if (plan.spaces.count == spaceLimit || floor < 0 || floor >= plan.floors || !fits(plan,floor,bounds,0,kind)) return 0;
     Space &s = plan.spaces.append();
     s = {plan.nextId++, floor, kind, bounds, 0, {}};
-    s.wallFree=kind==Custom;
+    s.wallFree=startsOpen(plan.plot,kind);
     return s.id;
 }
 
@@ -838,7 +839,9 @@ bool toggleLink(Plan &plan, int a, int b, bool automatic) {
         plan.links[index] = plan.links[--plan.links.count];
         return true;
     }
-    if (plan.links.count == linkLimit || a == b || findSpace(plan,a)<0 || findSpace(plan,b)<0) return false;
+    int first=findSpace(plan,a),second=findSpace(plan,b);
+    if (plan.links.count == linkLimit || a == b || first<0 || second<0 ||
+        plan.spaces[first].kind==Cutout || plan.spaces[second].kind==Cutout) return false;
     plan.links.append() = {a,b,automatic};
     return true;
 }
@@ -1069,6 +1072,24 @@ void emptyPlan(Plan &plan) {
     snprintf(plan.name,sizeof(plan.name),"My home");
 }
 
+void shareFlatWall(Plot &p,int side,bool shared) {
+    if (p.sides[side]==Road) return;
+    p.sides[side]=shared ? Neighbour : OpenLand;
+    p.surroundings[side].closedEdge=shared;
+    p.surroundings[side].houseGap=shared ? 0 : Boundary{}.houseGap;
+}
+
+void emptyFlat(Plan &plan) {
+    emptyPlan(plan);
+    plan.plot.form=Flat;
+    plan.plot.area=900;
+    plan.plot.width=30;
+    plan.plot.setbackMode=IgnoreSetbacks;
+    plan.requirements.ground=LivingRooms;
+    shareFlatWall(plan.plot,LeftSide,true);
+    snprintf(plan.name,sizeof(plan.name),"My flat");
+}
+
 double sharedLength(Rect a, Rect b) {
     if (touches(a.x,right(b)) || touches(right(a),b.x)) return fmax(0,fmin(bottom(a),bottom(b))-fmax(a.y,b.y));
     if (touches(a.y,bottom(b)) || touches(bottom(a),b.y)) return fmax(0,fmin(right(a),right(b))-fmax(a.x,b.x));
@@ -1215,7 +1236,7 @@ void connectNearest(Plan &plan, int id) {
             continue;
         }
         double length=sharedLength(a.bounds,b.bounds);
-        if (length<2) continue;
+        if (length<2 || b.kind==Cutout) continue;
         double value=length+(b.kind==Hall || b.kind==Passage ? 100 : 0);
         if (b.kind==Bath || b.kind==Bedroom) value*=.1;
         if (b.kind==Bath && a.kind!=Bedroom) continue;
@@ -1239,7 +1260,7 @@ static double doorwayPreference(const Plan &plan, int floor, Kind kind, Rect roo
     double best=0;
     for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
-        if (s.floor!=floor || (s.kind==Bath && kind!=Bedroom)) continue;
+        if (s.floor!=floor || s.kind==Cutout || (s.kind==Bath && kind!=Bedroom)) continue;
         double length=sharedLength(s.bounds,room);
         if (length<2) continue;
         double value=3+fmin(5,length)*.06;
@@ -1295,7 +1316,7 @@ static Rect roomPosition(const Plan &plan, int floor, Kind kind) {
     Opening entry={};
     Rect path={};
     if (!floor && frontEntry(plan,entry)) path=entryPath(plan.plot,entry);
-    bool indoor=kind!=Garden && kind!=Parking;
+    bool indoor=kind!=Garden && kind!=Parking && kind!=Cutout;
     Rect chosen={};
     double best=-1e6;
     auto consider=[&](Point point) {
@@ -1346,7 +1367,7 @@ static int placeRoom(Plan &plan, int floor, Kind kind, const Point *at) {
     const SpaceType &type=types[kind];
     Rect chosen=at ? placeAt(plan,floor,kind,*at) : roomPosition(plan,floor,kind);
     bool cramped=area(chosen)<type.width*type.depth*.24 || furnitureWarning(kind,chosen);
-    if (!at && plan.spaces.count && kind!=Garden && kind!=Parking && kind!=Stairs) {
+    if (!at && plan.spaces.count && kind!=Garden && kind!=Parking && kind!=Stairs && kind!=Cutout) {
         Opening entry;
         bool blocked=!floor && frontEntry(plan,entry) && overlaps(chosen,entryPath(plan.plot,entry));
         if (cramped || blocked || !doorwayPreference(plan,floor,kind,chosen)) {
@@ -1360,7 +1381,7 @@ static int placeRoom(Plan &plan, int floor, Kind kind, const Point *at) {
         double best=0;
         for (int i=0;i<plan.spaces.count;++i) {
             const Space &s=plan.spaces[i];
-            if (s.floor!=floor || s.kind==Stairs || s.kind==Parking || s.kind==Passage) continue;
+            if (s.floor!=floor || s.kind==Stairs || s.kind==Parking || s.kind==Passage || s.kind==Cutout) continue;
             for (int direction=0;direction<2;++direction) {
                 Rect r=s.bounds;
                 Rect candidate=division(r,direction);
@@ -1376,7 +1397,20 @@ static int placeRoom(Plan &plan, int floor, Kind kind, const Point *at) {
     return id;
 }
 
+double flatArea(const Plan &plan) {
+    double total=plan.plot.area;
+    for (int i=0;i<plan.spaces.count;++i) if (plan.spaces[i].kind==Cutout) total-=area(plan.spaces[i].bounds);
+    return total;
+}
+
 int quickAdd(Plan &plan, int floor, Kind kind, const Point *at) {
+    if (!at && kind==Cutout) {
+        double w=types[kind].width,h=types[kind].depth;
+        for (int i=0;i<4;++i) {
+            Rect corner={i%2 ? 0 : plan.plot.width-w,i<2 ? 0 : depth(plan.plot)-h,w,h};
+            if (fits(plan,floor,corner,0,kind)) return addSpace(plan,floor,kind,corner);
+        }
+    }
     if (!at && kind==Balcony && addProjectingBalcony(plan,floor)) return plan.spaces[plan.spaces.count-1].id;
     if (floor<=0 || kind==Stairs || !firstRoomAbove(plan,floor)) return placeRoom(plan,floor,kind,at);
     if (!at) {
@@ -1536,6 +1570,7 @@ static bool fillFloor(Plan &plan, int floor, int idea) {
 }
 
 bool furnish(Plan &plan, int floor, int idea) {
+    if (flat(plan.plot)) return flatLayout(plan,idea);
     if (floorIdea(plan,floor,idea)) return true;
     if (floor>0 && firstRoomAbove(plan,floor)) {
         Plan next=plan;
@@ -1552,7 +1587,7 @@ bool replaceLayout(Plan &plan, int floor, int idea) {
     Plan before=plan;
     for (int i=plan.spaces.count-1;i>=0;--i) {
         const Space &s=plan.spaces[i];
-        if (s.floor==floor && s.kind!=Stairs) removeSpace(plan,s.id);
+        if (s.floor==floor && s.kind!=Stairs && s.kind!=Cutout) removeSpace(plan,s.id);
     }
     if (furnish(plan,floor,idea)) return true;
     plan=before;
@@ -1560,7 +1595,7 @@ bool replaceLayout(Plan &plan, int floor, int idea) {
 }
 
 bool canJoin(const Space &a, const Space &b) {
-    if (a.floor!=b.floor || a.kind==Stairs || b.kind==Stairs || sharedLength(a.bounds,b.bounds)<epsilon) return false;
+    if (a.floor!=b.floor || (a.kind==Cutout)!=(b.kind==Cutout) || a.kind==Stairs || b.kind==Stairs || sharedLength(a.bounds,b.bounds)<epsilon) return false;
     Rect x=a.bounds,y=b.bounds;
     return (touches(x.x,y.x) && touches(x.w,y.w)) || (touches(x.y,y.y) && touches(x.h,y.h));
 }

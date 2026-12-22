@@ -120,6 +120,14 @@ void drawGapHandles(const Plot &plot) {
     }
 }
 
+void drawFlatHandles() {
+    const Plot &plot=app.plan.plot;
+    int hot=landHandle(app.mouse);
+    for (int side=Front;side<=Right;++side)
+        drawEdgeHandle(screen(gapPosition(plot,(Field)side)),side,hot==side || (app.drag!=NoDrag && app.handle==side));
+    if (plot.shape!=Rectangle) drawEdgeHandle(screen(cutPoint(plot,false)),CutWidth,hot==CutWidth);
+}
+
 static void plotPath(Point *points, int count) {
     cairo_move_to(pen,points[0].x,points[0].y);
     for (int i=1;i<count;++i) cairo_line_to(pen,points[i].x,points[i].y);

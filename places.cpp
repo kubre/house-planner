@@ -141,7 +141,7 @@ static const Rulebook *handbook(const Plot &p) {
 int houseFormChoices(const Plot &p) {
     const PlaceEntry *item=entry(p.place);
     if (!item || item->authority==NoRules) return 0;
-    if (item->authority!=Handbook) return (1<<houseFormCount)-1;
+    if (item->authority!=Handbook) return (1<<Flat)-1;
     const Rulebook &book=rulebooks[item->book];
     int choices=0,all=(1<<Detached)|(1<<SemiDetached)|(1<<RowHouse);
     for (int i=0;i<book.gapCount;++i) if (gapRows[book.gaps+i].forms!=all) choices|=gapRows[book.gaps+i].forms;

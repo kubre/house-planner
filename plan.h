@@ -33,11 +33,11 @@ inline double area(Rect r) { return r.w * r.h; }
 
 enum Kind {
     Garden, Parking, Hall, Stairs, Bedroom, Kitchen, Bath, Dining,
-    Office, Balcony, Utility, Passage, Custom, Terrace, Gym, kindCount
+    Office, Balcony, Utility, Passage, Custom, Terrace, Gym, Cutout, kindCount
 };
 
 inline bool deck(Kind kind) { return kind==Balcony || kind==Terrace; }
-inline bool enclosed(Kind kind) { return kind!=Garden && kind!=Parking && !deck(kind); }
+inline bool enclosed(Kind kind) { return kind!=Garden && kind!=Parking && kind!=Cutout && !deck(kind); }
 
 struct SpaceType {
     const char *name;
@@ -94,7 +94,7 @@ inline bool operator==(const SunStudy &a,const SunStudy &b) {
 
 enum SetbackMode { EnforceSetbacks, WarnSetbacks, IgnoreSetbacks };
 
-enum HouseForm {Detached, SemiDetached, RowHouse, OldTown, houseFormCount};
+enum HouseForm {Detached, SemiDetached, RowHouse, OldTown, Flat, houseFormCount};
 
 struct Plot {
     double area, width;
@@ -111,6 +111,8 @@ struct Plot {
     int place=0;
     HouseForm form=Detached;
 };
+
+inline bool flat(const Plot &p) {return p.form==Flat;}
 
 inline bool samePlotGeometry(const Plot &a,const Plot &b) {
     return a.area==b.area && a.width==b.width && a.front==b.front && a.back==b.back &&
@@ -160,7 +162,7 @@ inline bool measuredSurroundings(const Plot &p) {
 }
 
 inline bool nearbyHouse(const Plot &p,int side) {
-    return p.sides[side]==Neighbour || (p.sides[side]==Road && p.surroundings[side].oppositeHouse);
+    return !flat(p) && (p.sides[side]==Neighbour || (p.sides[side]==Road && p.surroundings[side].oppositeHouse));
 }
 
 inline double neighbourDistance(const Plot &p,int side) {
@@ -594,6 +596,11 @@ bool toggleLink(Plan &plan, int a, int b, bool automatic=false);
 void updateConnections(Plan &plan);
 void starterPlan(Plan &plan);
 void emptyPlan(Plan &plan);
+inline bool startsOpen(const Plot &p,Kind kind) {return kind==Custom && !flat(p);}
+void emptyFlat(Plan &plan);
+void shareFlatWall(Plot &p,int side,bool shared);
+bool flatLayout(Plan &plan,int idea);
+double flatArea(const Plan &plan);
 int quickAdd(Plan &plan, int floor, Kind kind, const Point *at=nullptr);
 struct FloorIdea {
     const char *name;
@@ -604,6 +611,9 @@ struct FloorIdea {
 constexpr int layoutCount=6;
 constexpr int floorIdeaCount=9;
 extern const FloorIdea floorIdeas[floorIdeaCount];
+constexpr int flatIdeaCount=6;
+extern const char *const flatIdeas[flatIdeaCount];
+inline int floorIdeaTotal(const Plan &plan) {return flat(plan.plot) ? flatIdeaCount : floorIdeaCount;}
 bool floorIdea(Plan &plan,int floor,int idea);
 bool addProjectingBalcony(Plan &plan,int floor);
 bool furnish(Plan &plan, int floor, int idea);

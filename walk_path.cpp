@@ -73,7 +73,7 @@ void prepareWalk(const Plan &plan) {
     view.obstacles.count=view.route.count=view.doors.count=0;
     Opening door={};
     int entry=view.level==0 ? frontEntry(plan,door) : 0;
-    if (entry) view.doors.append()={door,entry,0};
+    if (entry && !flat(plan.plot)) view.doors.append()={door,entry,0};
     for (int i=0;i<plan.links.count;++i) {
         const Link &link=plan.links[i];
         int a=findSpace(plan,link.a);
@@ -86,6 +86,7 @@ void prepareWalk(const Plan &plan) {
     for (int i=0;i<plan.spaces.count;++i) {
         const Space &room=plan.spaces[i];
         if (room.floor!=view.level) continue;
+        if (room.kind==Cutout) {view.obstacles.append()=room.bounds;continue;}
         if (room.wallFree && room.floor) {
             RoomWall sides[4];
             roomWalls(plan,room,nullptr,sides,false);
@@ -227,7 +228,7 @@ static double roadDepth(const Plot &plot,Point point) {
 }
 
 bool onWalkSurface(const Plot &plot,Point point,int level) {
-    return onPlot(plot,point,false) || (!level && roadDepth(plot,point)>=0);
+    return onPlot(plot,point,false) || (!level && !flat(plot) && roadDepth(plot,point)>=0);
 }
 
 double groundHeight(const Plot &plot,Point point) {

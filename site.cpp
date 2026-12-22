@@ -423,7 +423,38 @@ bool drawSiteDiagram(Rect area) {
     return true;
 }
 
+static void drawFlatSides(Rect bounds,const Plot &p) {
+    bool shaping=app.step==Land && !app.exporting;
+    for (int i=0;i<4;++i) {
+        Side side=(Side)i;
+        Surrounding kind=p.sides[i];
+        if (kind==OpenLand && !shaping) continue;
+        Rect bar=strip(bounds,side,shaping ? 34 : 22,24);
+        if (!overlaps(bar,app.view.canvas)) continue;
+        bool active=shaping && kind!=Road && !app.hand && !app.confirmation && !app.menu;
+        bool over=active && app.drag==NoDrag && contains(bar,app.mouse);
+        bool vertical=i%2;
+        cairo_save(pen);
+        cairo_translate(pen,midX(bar),midY(bar));
+        if (vertical) cairo_rotate(pen,-pi*.5);
+        double w=vertical ? bar.h : bar.w,h=vertical ? bar.w : bar.h;
+        Rect r={-w*.5,-h*.5,w,h};
+        fill(r,over ? pine : kind==Road ? 0xd3e0e4 : kind==Neighbour ? 0xdcd6cc : paper,3);
+        if (kind==OpenLand) {dash(5,4);border(r,over ? pine : 0x9ab7a4,1.2,3);dash();}
+        const char *name=kind==Road ? w>150 ? "Main door side" : "Main door" : kind==Neighbour ? "Shared wall" : "Open side";
+        char text[64];
+        siteLength(text,sizeof(text),vertical ? depth(p) : p.width);
+        char content[90];
+        if ((i==BackSide || i==LeftSide) && w>170) snprintf(content,sizeof(content),"%s  ·  %s",name,text);
+        else snprintf(content,sizeof(content),"%s",name);
+        label(content,0,0,12,over ? paper : kind==OpenLand ? 0x3f7a55 : 0x4d5a60,true,.5,w-8);
+        cairo_restore(pen);
+        if (active) target(bar,FlatWall,i,kind==Neighbour ? "Make this an open side with windows" : "Share this wall with the next flat");
+    }
+}
+
 void drawSurroundings(Rect bounds, Plot p, bool land) {
+    if (flat(p)) {drawFlatSides(bounds,p);return;}
     bool interactive=!app.exporting && !app.hand && !app.confirmation && (!app.menu || app.menu==HouseIdeas);
     bool drag=app.drag==MoveRoad && app.moved;
     Side to=drag ? nearestSide(p,world(app.mouse,app.view)) : p.mainRoad;

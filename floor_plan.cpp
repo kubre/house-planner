@@ -135,7 +135,8 @@ static bool drawPlot(Rect bounds, const Plan &plan, int level, const Plan *conte
         cairo_restore(pen);
     }
     poly(plot,count,0x476656,1.6);
-    dash(6,5);poly(inner,count,0x52926f,1.6);dash();
+    if (flat(p)) poly(plot,count,graphite,3);
+    else {dash(6,5);poly(inner,count,0x52926f,1.6);dash();}
     if (!app.exporting && (!app.menu || app.menu==HouseIdeas) && (app.drag==NoDrag || app.drag==SetGap)) {
         Field selected=app.drag==SetGap ? (Field)app.handle : app.activeEdge;
         if (!selected) {
@@ -152,7 +153,7 @@ static bool drawPlot(Rect bounds, const Plan &plan, int level, const Plan *conte
             }
         }
     }
-    if ((!app.sitePanel || app.exporting || app.hand) && (!app.ruler.active || (app.ruler.room<0 && !app.ruler.tape && !app.ruler.door.width))) {
+    if (!(flat(p) && app.step==Land) && (!app.sitePanel || app.exporting || app.hand) && (!app.ruler.active || (app.ruler.room<0 && !app.ruler.tape && !app.ruler.door.width))) {
         if (p.sides[BackSide]==OpenLand && !markedLand(p,BackSide) && !shortSetback(p,BackSide)) dimension(bounds.x,bounds.y-27,bounds.w,false,p.width);
         if (p.sides[LeftSide]==OpenLand && !markedLand(p,LeftSide) && !shortSetback(p,LeftSide)) dimension(bounds.x-29,bounds.y,bounds.h,true,depth(p));
     }
@@ -427,7 +428,7 @@ void drawWindowMarks(Rect bounds,double scale,const RoomWall *walls,int selected
             if (j<walls[i].doors.count) from=fmax(from,walls[i].doors[j].end);
         }
         cairo_translate(pen,0,thickness*.5);
-        if (walls[i].adjoining) {
+        if (walls[i].adjoining && !flat(app.plan.plot)) {
             double y=-thickness*.5-3.5;
             line(0,y,length,y,0xf6dfb7,7);
             for (double t=0;t<length-6;t+=6) line(t,y+3,t+6,y-3,0x976f41,1.3);
@@ -518,6 +519,13 @@ void drawFloorContents(const Plan &plan, int level, bool preview, bool pictured)
             continue;
         }
         fill(r,types[s.kind].fill);
+        if (s.kind==Cutout) {
+            cairo_save(pen);
+            clip(r);
+            hatch(r,9,1.2,0x8d999f,.7);
+            cairo_restore(pen);
+            continue;
+        }
         Rect walk[2];
         if (s.id==entrance && s.kind==Garden && gardenWalk(plan,s,entry,walk)) {
             for (int j=0;j<2;++j) {
@@ -705,7 +713,7 @@ void drawComparisonFloor(const Plan &plan, int level, Rect frame, double scale) 
 }
 
 bool showGroundChoices() {
-    return app.step!=Rooms && !app.plan.spaces.count && !app.exporting && !app.sitePanel && app.menu!=HouseIdeas;
+    return app.step!=Rooms && !flat(app.plan.plot) && !app.plan.spaces.count && !app.exporting && !app.sitePanel && app.menu!=HouseIdeas;
 }
 
 double planCenterY(Rect canvas) {
@@ -817,9 +825,9 @@ void drawPlan() {
         }
     }
     Point offset=app.exporting ? Point{} : preview ? app.ideaOffset : app.offset;
-    bool showRooms=app.step==Rooms || preview;
+    bool showRooms=app.step==Rooms || preview || flat(plan.plot);
     double reserveY=app.exporting ? 355 : app.menu==CheckPlan ? 206 : showRooms ? 190 : showGroundChoices() ? 272 : 216;
-    double reserveX=showRooms ? 132 : 204;
+    double reserveX=flat(plan.plot) && app.step==Land && !preview ? 236 : showRooms ? 132 : 204;
     if (app.touch && !app.exporting) {
         reserveX=showRooms ? 97 : 112;
         reserveY=showRooms || r.h<240 ? 99 : 130;
@@ -894,6 +902,7 @@ void drawPlan() {
     }
     if (app.wall.first && !app.exporting && (app.drag==NoDrag || app.drag==MoveDoor) && (!app.menu || preview)) doorHandle(plan);
     if (preview && app.trialLand && app.ideaValid && !app.exporting && !app.sitePanel) drawGapHandles(plan.plot);
+    if (flat(plan.plot) && app.step==Land && !app.exporting) drawFlatHandles();
     drawCompass(r,plan.plot);
     cairo_restore(pen);
 }

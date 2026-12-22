@@ -421,7 +421,7 @@ bool fitRooms(Plan &plan, int floor, const Kind *additions, int added) {
     for (int i=0;i<plan.spaces.count+added;++i) {
         if (i<plan.spaces.count && plan.spaces[i].floor!=floor) continue;
         Kind use=i>=plan.spaces.count ? additions[i-plan.spaces.count] : plan.spaces[i].kind;
-        if (use==Parking || use==Garden) return false;
+        if (use==Parking || use==Garden || use==Cutout) return false;
         if (use==Passage) {
             if (passage>=0) return false;
             passage=i;
@@ -1293,6 +1293,203 @@ bool floorIdea(Plan &plan,int floor,int idea) {
             if (sound) {plan=next;return true;}
         }
         if (stairs>=0) break;
+    }
+    return false;
+}
+
+const char *const flatIdeas[flatIdeaCount]={"1 RK","1 BHK","1 BHK + balcony","2 BHK","2 BHK + balcony","3 BHK"};
+
+static Rect largestFreeArea(const Plan &plan) {
+    Rect whole=envelope(plan.plot),site=layout(plan.plot);
+    Point cut=cutPoint(plan.plot,false);
+    Records<double> across,along;
+    const double x[]={whole.x,right(whole),site.x,right(site),cut.x},y[]={whole.y,bottom(whole),site.y,bottom(site),cut.y};
+    int edges=plan.plot.shape==Corner ? 5 : 4;
+    for (int i=0;i<edges;++i) {across.append()=x[i];along.append()=y[i];}
+    for (int i=0;i<plan.spaces.count;++i) {
+        Rect r=plan.spaces[i].bounds;
+        across.append()=r.x;across.append()=right(r);
+        along.append()=r.y;along.append()=bottom(r);
+    }
+    Rect best={};
+    for (int i=0;i<across.count;++i) for (int j=0;j<across.count;++j) {
+        if (across[j]<across[i]+3) continue;
+        for (int k=0;k<along.count;++k) for (int m=0;m<along.count;++m) {
+            Rect r={across[i],along[k],across[j]-across[i],along[m]-along[k]};
+            if (r.h>=3 && area(r)>area(best)+epsilon && fits(plan,0,r)) best=r;
+        }
+    }
+    return best;
+}
+
+static double daylight(const Plot &p,Rect r) {
+    double length=0;
+    if (p.sides[BackSide]==OpenLand && r.y<epsilon) length=fmax(length,r.w);
+    if (p.sides[RightSide]==OpenLand && right(r)>p.width-epsilon) length=fmax(length,r.h);
+    if (p.sides[FrontSide]==OpenLand && bottom(r)>depth(p)-epsilon) length=fmax(length,r.w);
+    if (p.sides[LeftSide]==OpenLand && r.x<epsilon) length=fmax(length,r.h);
+    return length;
+}
+
+struct FlatChoice {
+    FloorLayout rooms;
+    double score;
+};
+
+static void fillSite(FloorLayout &rooms,Rect site,int turn,bool mirror) {
+    double w=0,h=0,x=1e9,y=1e9;
+    for (int i=0;i<rooms.count;++i) {
+        Rect r=rooms.bounds[i];
+        x=fmin(x,r.x);y=fmin(y,r.y);
+        w=fmax(w,right(r));h=fmax(h,bottom(r));
+    }
+    double width=turn%2 ? site.h : site.w,length=turn%2 ? site.w : site.h;
+    double sx=width/(w-x),sy=length/(h-y);
+    for (int i=0;i<rooms.count;++i) {
+        Rect r=rooms.bounds[i];
+        r={(r.x-x)*sx,(r.y-y)*sy,r.w*sx,r.h*sy};
+        if (mirror) r.x=width-right(r);
+        rooms.bounds[i]=turnBounds(site,r,turn);
+    }
+}
+
+static double flatScore(const Plan &plan,const FloorLayout &rooms) {
+    double score=rooms.cost;
+    for (int i=0;i<rooms.count;++i) {
+        Kind kind=rooms.kind[i];
+        if (daylight(plan.plot,rooms.bounds[i])>=(kind==Hall || kind==Bedroom ? 5 : 3)) continue;
+        score+=kind==Balcony ? 1000 : kind==Hall || kind==Bedroom ? 9 : kind==Kitchen ? 4 : kind==Bath ? 1 : 0;
+    }
+    return score;
+}
+
+static void growRooms(Plan &plan,int first) {
+    Records<double> across,along;
+    across.append()=0;across.append()=plan.plot.width;
+    along.append()=0;along.append()=depth(plan.plot);
+    for (int i=0;i<first;++i) {
+        Rect r=plan.spaces[i].bounds;
+        across.append()=r.x;across.append()=right(r);
+        along.append()=r.y;along.append()=bottom(r);
+    }
+    for (int i=first;i<plan.spaces.count;++i) {
+        Space &room=plan.spaces[i];
+        if (room.kind==Passage) continue;
+        for (int side=0;side<4;++side) {
+            const Records<double> &edges=side%2 ? across : along;
+            for (int j=0;j<edges.count;++j) {
+                Rect r=room.bounds;
+                double at=edges[j];
+                if (side==BackSide) {r.h=bottom(r)-at;r.y=at;}
+                if (side==RightSide) r.w=at-r.x;
+                if (side==FrontSide) r.h=at-r.y;
+                if (side==LeftSide) {r.w=right(r)-at;r.x=at;}
+                if (area(r)>area(room.bounds)+epsilon && r.w>0 && r.h>0 && fits(plan,0,r,room.id)) room.bounds=r;
+            }
+        }
+    }
+}
+
+static bool finishFlat(Plan &plan,int first) {
+    Appearance style=plan.appearance;
+    furnishSuggestion(plan,plan,first);
+    plan.appearance=style;
+    orientFurniture(plan,0);
+    clearSuggestedDoors(plan,first);
+    PlanReview review;
+    inspectPlan(plan,review);
+    return !review.count;
+}
+
+static bool attachBath(Plan &plan,int first) {
+    int largest=-1;
+    for (int i=first;i<plan.spaces.count;++i) {
+        const Space &s=plan.spaces[i];
+        if (s.kind==Bedroom && (largest<0 || area(s.bounds)>area(plan.spaces[largest].bounds))) largest=i;
+    }
+    if (largest<0) return false;
+    constexpr double width=5.5;
+    Rect r=plan.spaces[largest].bounds;
+    for (int side=0;side<4;++side) {
+        Rect room=r,bath=r;
+        if (side%2) {room.w-=width;bath.w=width;}
+        else {room.h-=width;bath.h=width;}
+        if (side==BackSide) room.y+=width;
+        if (side==RightSide) bath.x=right(room);
+        if (side==FrontSide) bath.y=bottom(room);
+        if (side==LeftSide) room.x+=width;
+        if (fmin(room.w,room.h)<9.5 || fmax(bath.w,bath.h)>13 || daylight(plan.plot,room)<5) continue;
+        Plan next=plan;
+        next.spaces[largest].bounds=room;
+        int id=addSpace(next,0,Bath,bath);
+        if (!id || !toggleLink(next,next.spaces[largest].id,id)) continue;
+        updateConnections(next);
+        connectNearest(next,next.spaces[largest].id);
+        if (finishFlat(next,first)) {plan=next;return true;}
+    }
+    return false;
+}
+
+static void fillFreeArea(Plan &plan,int first) {
+    Rect free=largestFreeArea(plan);
+    if (area(free)<16) return;
+    Plan next=plan;
+    int id=addSpace(next,0,Utility,free);
+    if (!id) return;
+    updateConnections(next);
+    connectNearest(next,id);
+    PlanReview review;
+    if (!finishFlat(next,first)) return;
+    inspectAccess(next,review);
+    if (!review.count) plan=next;
+}
+
+bool flatLayout(Plan &plan,int idea) {
+    if (idea<0 || idea>=flatIdeaCount) return false;
+    constexpr int bedrooms[]={0,1,1,2,2,3};
+    bool balcony=idea==2 || idea==4;
+    int first=plan.spaces.count;
+    Rect site=largestFreeArea(plan),wing={};
+    if (site.w<8 || site.h<8) return false;
+    Plan taken=plan;
+    if (addSpace(taken,0,Custom,site)) wing=largestFreeArea(taken);
+    Records<FlatChoice> choices;
+    double allowance=mm(plan.appearance.exteriorMM+plan.appearance.partitionMM*.5)-2*insideWall;
+    for (int use=0;use<3;++use) {
+        if ((use==1 && (bedrooms[idea]<1 || furnitureWarning(Bedroom,wing))) ||
+            (use==2 && (!balcony || fmin(wing.w,wing.h)<3.5))) continue;
+        for (int turned=0;turned<2;++turned) for (int variant=0;variant<3;++variant) {
+            Rect frame={0,0,turned ? site.h : site.w,turned ? site.w : site.h};
+            HomeOptions options={LivingRooms,bedrooms[idea]-(use==1),false,false,balcony && use!=2,false,variant};
+            FloorLayout found=homeFloor(frame,{},options,options.bedrooms,false,allowance);
+            if (!found.count) continue;
+            for (int turn=turned;turn<4;turn+=2) for (int mirror=0;mirror<2;++mirror) {
+                FloorLayout rooms=found;
+                fillSite(rooms,site,turn,mirror);
+                if (use) append(rooms,use==1 ? Bedroom : Balcony,wing);
+                double score=flatScore(plan,rooms)+(use ? 0 : area(wing)*.03);
+                if (score<900) choices.append()={rooms,score};
+            }
+        }
+    }
+    while (choices.count) {
+        int best=0;
+        for (int i=1;i<choices.count;++i) if (choices[i].score<choices[best].score) best=i;
+        Plan next=plan;
+        int previous=0;
+        next.entrance={};
+        if (addLayout(next,0,choices[best].rooms,{},previous)) {
+            Plan grown=next;
+            growRooms(grown,first);
+            bool full=finishFlat(grown,first);
+            if (full || finishFlat(next,first)) {
+                plan=full ? grown : next;
+                if (bedrooms[idea]>1) attachBath(plan,first);
+                fillFreeArea(plan,first);
+                return true;
+            }
+        }
+        choices[best]=choices[--choices.count];
     }
     return false;
 }

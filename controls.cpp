@@ -69,6 +69,7 @@ static bool recall(History &log, Plan &plan, bool redo) {
 }
 
 const char *levelName(int level) {
+    if (flat(app.plan.plot)) return "Flat";
     static const char *names[] = {"Ground", "First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh"};
     if (level<0) return "";
     if (level<8) return names[level];
@@ -81,6 +82,10 @@ const char *levelName(int level) {
     static char name[20];
     snprintf(name,sizeof(name),"%d%s",level,suffix);
     return name;
+}
+
+void floorTitle(char *text,int size,int level) {
+    snprintf(text,size,flat(app.plan.plot) ? "%s" : "%s floor",levelName(level));
 }
 
 const char *lengthUnit() { return app.plan.metric ? "m" : "ft"; }
@@ -861,8 +866,8 @@ static bool measureRoom(Plan &plan,const Plan &before,int index,Field field,doub
 static bool measurePlot(Plot &p,const Plan &plan,Field field,double d,double value) {
     switch (field) {
         case Area: p.area=value/squareUnit(plan); p.width*=sqrt(p.area/plan.plot.area); return true;
-        case Width: p.width=d; return true;
-        case Depth: if (d>0) p.width*=depth(p)/d; else p.width=0; return true;
+        case Width: if (flat(p)) p.area*=d/p.width; p.width=d; return true;
+        case Depth: if (flat(p)) {p.area*=d/depth(p);return true;} if (d>0) p.width*=depth(p)/d; else p.width=0; return true;
         case Left: case Right: case Front: case Back: setGap(p,field,d); return true;
         case CutWidth: p.cutWidth=value/100; return true;
         case CutDepth: p.cutDepth=value/100; return true;
@@ -1094,7 +1099,7 @@ const Plan &floorPreview(int idea) {
     if (app.drag==NoDrag && (previewedLevel!=app.level || !samePlan(previewedPlan,app.plan))) {
         previewedLevel=app.level;
         previewedPlan=app.plan;
-        for (int i=0;i<floorIdeaCount;++i) {
+        for (int i=0;i<floorIdeaTotal(app.plan);++i) {
             Plan next=app.plan;
             if ((i || !app.level) && replaceLayout(next,app.level,i)) floorPreviews[i]=next;
             else floorPreviews[i]={};
@@ -1140,7 +1145,7 @@ void previewFloorEdit() {
         app.sampleFits=index>=0 && scaleRoom(proposedHome,app.plan,index,t.value,app.sharedWalls);
     } else if (app.replacing && index>=0) {
         Space &s=proposedHome.spaces[index];
-        s.kind=(Kind)t.value;s.name[0]=0;s.decor={};s.wallFree=s.kind==Custom;
+        s.kind=(Kind)t.value;s.name[0]=0;s.decor={};s.wallFree=startsOpen(app.plan.plot,s.kind);
         app.sampleSpace=s.id;
         app.sampleFits=true;
     } else {
@@ -1737,7 +1742,7 @@ static int tryRoomType(Plan &plan, Kind kind) {
     Space &room=plan.spaces[index];
     if (room.kind!=kind) {
         room.kind=kind;
-        room.wallFree=kind==Custom;
+        room.wallFree=startsOpen(plan.plot,kind);
         room.decor={};
         room.name[0]=0;
         room.turns=furnitureTurns(kind,room.bounds,0);
@@ -2781,7 +2786,7 @@ static void roomAction(Action action,int value) {
     }
     if (action==FurnishRoom && !view.id) {
         int index=findSpace(plan,selected);
-        if (index<0) return;
+        if (index<0 || plan.spaces[index].kind==Cutout) return;
         view={selected,0,false,app.azimuth,app.elevation,app.modelZoom,app.modelOffset,app.modelView};
         view.savedModel=app.model;
         app.wall={};
@@ -2860,7 +2865,7 @@ static void roomAction(Action action,int value) {
             for (int i=1;i<plan.spaces.count;++i) {
                 int candidate=(index+i*value+plan.spaces.count)%plan.spaces.count;
                 const Space &next=plan.spaces[candidate];
-                if (next.floor==level) {j=candidate;break;}
+                if (next.floor==level && next.kind!=Cutout) {j=candidate;break;}
             }
         }
         if (j<0 || j==index) return;
@@ -3322,14 +3327,25 @@ static void changeConstruction(int value) {
     app.dirty=true;
 }
 
+static bool houseOnly(Action action) {
+    switch (action) {
+        case OpenSpaceTab: case NewFloor: case CopyFloor: case DeleteFloor: case RoofTerrace: case AddStairs:
+        case HouseIdeas: case StartHome: case FitToPlot: case Arrange: case BalconyPanel: case BrowsePlaces: case StartOver:
+        case ShowExterior: case ShowStreet: case ToggleLevels: case ToggleWalls:
+            return true;
+        default: return action>=EditRoads && action<=ChooseSunView && action!=SetNorth;
+    }
+}
+
 void execute(Action action, int value) {
+    if (houseOnly(action) && flat(app.plan.plot)) return;
     if (app.drag==TurnNorth || app.drag==ScalePerson) return;
     if (action!=BalconySide && action!=BalconyDepth && action!=AddBalcony && action!=ZoomIn &&
         action!=ZoomOut && action!=Fit) app.balconyRoom=0;
     if (app.northOpen && action==EditField && value==TrueNorth) {edit(TrueNorth);return;}
     app.northOpen=false;
     if (action==SpacesTab || action==PickSpace || action==NewFloor || action==CopyFloor || action==ChangeFloor ||
-        action==RoofTerrace || action==UseHome || action==SelectPlan || action==BlankPlan) app.floorActions=false;
+        action==RoofTerrace || action==UseHome || action==SelectPlan || action==BlankPlan || action==BlankFlat) app.floorActions=false;
     if (action==SaveCopy) {saveVersion();return;}
     if (app.drag==MoveOpening || app.drag==MoveDoor) {
         if (action==Cancel) cancelEdit();
@@ -3669,6 +3685,11 @@ void execute(Action action, int value) {
             app.replace=false;
             finishField();return;
         case SelectEdge:
+            if (flat(plan.plot)) {
+                if (app.step!=Land) execute(PlotTab);
+                edit(value==Front || value==Back ? Depth : value==Left || value==Right ? Width : (Field)value);
+                return;
+            }
             app.activeEdge=(Field)value;
             app.edgeAnchor=app.step==Rooms ? app.mouse : screen(gapPosition(plan.plot,app.activeEdge));
             return;
@@ -3728,7 +3749,7 @@ void execute(Action action, int value) {
             applyRules(before);
             return;
         case ChooseHouseForm:
-            if (value<Detached || value>=houseFormCount || value==plan.plot.form) return;
+            if (value<Detached || value>=Flat || value==plan.plot.form) return;
             plan.plot.form=(HouseForm)value;
             followPlace(plan);
             shareWithNeighbour(plan);
@@ -3768,7 +3789,7 @@ void execute(Action action, int value) {
             app.placing=kindCount;app.anchored=false;app.drawing=false;
             for (int i=0;i<plan.spaces.count;++i) {
                 const Space &s=plan.spaces[i];
-                if (s.floor==app.level && s.kind!=Stairs) {
+                if (s.floor==app.level && s.kind!=Stairs && s.kind!=Cutout) {
                     app.layoutChoice=value;app.confirmation=FurnishFloor;return;
                 }
             }
@@ -3806,7 +3827,7 @@ void execute(Action action, int value) {
                 Space &s=plan.spaces[index];
                 if (s.kind!=value) {
                     s.kind=(Kind)value;
-                    s.wallFree=s.kind==Custom;
+                    s.wallFree=startsOpen(plan.plot,s.kind);
                     s.name[0]=0;
                     s.decor={};
                     s.turns=furnitureTurns(s.kind,s.bounds,0);
@@ -4029,11 +4050,28 @@ void execute(Action action, int value) {
             Plan blank;
             emptyPlan(blank);
             blank.metric=plan.metric;
-            blank.plot=plan.plot;
+            if (!flat(plan.plot)) blank.plot=plan.plot;
             if (!openDesign(blank)) return;
             if (app.saved) notify("New draft on the same plot.");
             return;
         }
+        case BlankFlat: {
+            Plan blank;
+            emptyFlat(blank);
+            blank.metric=plan.metric;
+            if (!openDesign(blank)) return;
+            app.menu=None;
+            return;
+        }
+        case FlatEntrance:
+            if (value<BackSide || value>LeftSide || plan.plot.sides[value]==Road) return;
+            moveRoad(plan.plot,plan.plot.mainRoad,(Side)value);
+            plan.entrance={};
+            break;
+        case FlatWall:
+            if (value<BackSide || value>LeftSide || plan.plot.sides[value]==Road) return;
+            shareFlatWall(plan.plot,value,plan.plot.sides[value]!=Neighbour);
+            break;
         case ClearFloor: case StartOver: case DeleteFloor:
             app.placing=kindCount; app.confirmation=action; return;
         case Cancel: cancelEdit(); return;
@@ -4479,6 +4517,7 @@ void press(Point p, int button) {
     if (app.placing!=kindCount) { app.drag=Place; return; }
     app.balconyRoom=0;
     Wall wall=wallAt(p);
+    if (flat(app.plan.plot) && app.step==Land && landHandle(p)) wall={};
     if (wall.second && app.sharedWalls) {
         execute(PickSpace,wall.first);
         app.wall=wall;
@@ -4486,7 +4525,7 @@ void press(Point p, int button) {
         app.drag=Resize;
         return;
     }
-    int selected=findSpace(app.plan,app.selected);
+    int selected=flat(app.plan.plot) && app.step==Land ? -1 : findSpace(app.plan,app.selected);
     if (selected>=0 && !app.linkSource && !app.swapSource) {
         Rect r=screenRect(app.plan.spaces[selected].bounds);
         app.handle=resizeHandle(r,p);
@@ -4703,7 +4742,11 @@ void move(Point p) {
         Plot previous=app.before.plot;
         Plot plot=previous;
         if (app.drag==PlotWidth) plot.width=fmax(3,snap(previous.width+dx/(plot.shape==Taper ? .5-.25*plot.cutWidth : .5)));
-        if (app.drag==PlotDepth) plot.width*=depth(previous)/fmax(3,snap(depth(previous)+2*dy));
+        if (app.drag==PlotDepth) {
+            double length=fmax(3,snap(depth(previous)+2*dy));
+            if (flat(plot)) plot.area*=length/depth(previous);
+            else plot.width*=depth(previous)/length;
+        } else if (flat(plot)) plot.area*=plot.width/previous.width;
         if (app.drag==ChangeNotch) {
             double direction=plot.shape==Corner && (plot.corner&1) ? -1 : 1;
             plot.cutWidth=limit(previous.cutWidth-direction*dx/previous.width*(plot.shape==Corner ? 1 : 2),.05,.8);
