@@ -782,6 +782,30 @@ static void growRooms(FloorLayout &floor,Rect site,Rect stairs) {
     }
 }
 
+static void roundRooms(FloorLayout &floor,Rect site,Rect stairs,bool metric) {
+    double step=metric ? .05/metresPerFoot : .25;
+    auto nearest=[&](double distance,double limit) {
+        return distance>limit-epsilon ? distance : fmin(limit,round(distance/step)*step);
+    };
+    auto column=[&](double x) {
+        return x<stairs.x ? stairs.x-nearest(stairs.x-x,stairs.x-site.x) : right(site)-nearest(right(site)-x,stairs.w);
+    };
+    auto row=[&](double y) {
+        return y>bottom(stairs) ? bottom(stairs)+nearest(y-bottom(stairs),bottom(site)-bottom(stairs)) : site.y+nearest(y-site.y,stairs.h);
+    };
+    FloorLayout rounded=floor;
+    for (int i=0;i<floor.count;++i) {
+        Rect r=floor.bounds[i];
+        double x=column(r.x),y=row(r.y);
+        Rect next={x,y,column(right(r))-x,row(bottom(r))-y};
+        if (next.w<step || next.h<step || (furnitureWarning(floor.kind[i],next) && !furnitureWarning(floor.kind[i],r))) return;
+        double least=floor.kind[i]==Passage ? 3.75 : floor.kind[i]==Bath ? 4.5 : floor.kind[i]==Kitchen ? 6.75 : 0;
+        if (fmin(next.w,next.h)<fmin(least,fmin(r.w,r.h)-epsilon)) return;
+        rounded.bounds[i]=next;
+    }
+    floor=rounded;
+}
+
 static bool tryHome(const Plan &source, HomeOptions options, Plan &result, Rect site, bool moveOffice, bool moveBalcony, bool extraFloor, const Space *fixed) {
     bool outdoors=options.ground!=LivingRooms;
     HomeOptions livingOptions=options,upperOptions={};
@@ -830,6 +854,9 @@ static bool tryHome(const Plan &source, HomeOptions options, Plan &result, Rect 
                 if (upper) growRooms(sleep,site,stairs);
                 if (topBedrooms) growRooms(top,site,stairs);
             }
+            roundRooms(living,site,stairs,source.metric);
+            if (upper) roundRooms(sleep,site,stairs,source.metric);
+            if (topBedrooms) roundRooms(top,site,stairs,source.metric);
             double score=living.cost+sleep.cost+top.cost+(upper ? 12 : 0);
             if (separate) score-=28;
             if (stair) {
