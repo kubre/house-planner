@@ -769,6 +769,76 @@ static void keepConnected(Plan &plan,int id) {
     connectNearest(plan,id);
 }
 
+static void furnishDressing(Plan &plan,int index) {
+    Space &room=plan.spaces[index];
+    snprintf(room.name,sizeof(room.name),"Dressing");
+    room.decor.layout=Individual;
+    double w=room.bounds.w,d=room.bounds.h;
+    for (double width=mm(2400);width>mm(1100);width-=mm(600)) for (int turn=0;turn<4;++turn) {
+        Fittings set=roomFittings(plan,room);
+        ItemSize size={width,mm(600)};
+        Rect r=set.clear;
+        double depth=size.depth*.5+.02;
+        Point walls[]={{midX(r),r.y+depth},{right(r)-depth,midY(r)},{midX(r),bottom(r)-depth},{r.x+depth,midY(r)}};
+        if (!placeFurniture(set,0,Wardrobe,turn,walls[turn],w,d,false,nullptr,size)) continue;
+        storeFurniture(room.decor,set,w,d);
+        Opening door;
+        double clearance;
+        if (furnitureFits(plan,room) && blockingPiece(plan,room,door,&clearance)<0) return;
+        room.decor.count=0;
+    }
+}
+
+static bool opensToHall(const Plan &plan,int id) {
+    for (int i=0;i<plan.links.count;++i) {
+        const Link &link=plan.links[i];
+        if (link.a!=id && link.b!=id) continue;
+        const Space &other=plan.spaces[findSpace(plan,link.a==id ? link.b : link.a)];
+        if ((other.kind==Hall || other.kind==Passage) && opening(plan,plan.spaces[findSpace(plan,id)],other).width) return true;
+    }
+    return false;
+}
+
+static bool attachBath(Plan &plan,int first,int bedroom,int side,bool bathFirst,double &cost) {
+    Rect room=plan.spaces[bedroom].bounds,bath=takeBath(room,side),dressing={};
+    if (fmin(room.w,room.h)<10 || area(room)<115) return false;
+    if (fmax(bath.w,bath.h)>13) {
+        dressing=bath;
+        if (bath.w>bath.h) {
+            bath.w=8.5;dressing.w-=8.5;
+            if (bathFirst) dressing.x+=8.5;else bath.x+=dressing.w;
+        } else {
+            bath.h=8.5;dressing.h-=8.5;
+            if (bathFirst) dressing.y+=8.5;else bath.y+=dressing.h;
+        }
+        if (fmax(dressing.w,dressing.h)>10) return false;
+    } else if (!bathFirst) return false;
+    int variant=scheme(plan.requirements);
+    Space &sleep=plan.spaces[bedroom];
+    sleep.bounds=room;
+    int level=sleep.floor,id=addSpace(plan,level,Bath,bath);
+    if (!id) return false;
+    updateConnections(plan);
+    keepConnected(plan,plan.spaces[bedroom].id);
+    if (!opensToHall(plan,plan.spaces[bedroom].id) || !toggleLink(plan,plan.spaces[bedroom].id,id,true)) return false;
+    plan.links[plan.links.count-1].door.type=PocketDoor;
+    plan.spaces[bedroom].decor=suggestedInterior(plan.spaces[bedroom],variant);
+    Space &added=plan.spaces[plan.spaces.count-1];
+    added.decor=suggestedInterior(added,variant);
+    cost=fabs(log(room.w/room.h))*3+fmax(0,fmax(bath.w,bath.h)-9)*.3+(windowWidth(plan,added) ? 0 : 2);
+    int extra=0;
+    if (dressing.w) {
+        extra=addSpace(plan,level,Custom,dressing);
+        if (!extra || !toggleLink(plan,plan.spaces[bedroom].id,extra,true)) return false;
+        plan.links[plan.links.count-1].door.type=OpenPassage;
+        plan.spaces[plan.spaces.count-1].wallFree=false;
+    }
+    orientFurniture(plan,level);
+    clearSuggestedDoors(plan,first);
+    if (extra) furnishDressing(plan,plan.spaces.count-1);
+    return windowWidth(plan,plan.spaces[bedroom])>0;
+}
+
 static void addSecondBath(Plan &plan,int first) {
     int bedrooms=0,baths=0;
     for (int i=0;i<plan.spaces.count;++i) {
@@ -780,28 +850,12 @@ static void addSecondBath(Plan &plan,int first) {
     inspectPlan(plan,before);
     Plan best;
     double least=1e9;
-    int variant=scheme(plan.requirements);
     for (int i=first;i<plan.spaces.count;++i) {
         if (plan.spaces[i].kind!=Bedroom) continue;
-        for (int side=0;side<4;++side) {
-            Rect room=plan.spaces[i].bounds,bath=takeBath(room,side);
-            if (fmin(room.w,room.h)<10 || area(room)<115 || fmax(bath.w,bath.h)>13) continue;
+        for (int side=0;side<4;++side) for (int order=0;order<2;++order) {
             Plan next=plan;
-            next.spaces[i].bounds=room;
-            int level=next.spaces[i].floor,id=addSpace(next,level,Bath,bath);
-            if (!id) continue;
-            updateConnections(next);
-            keepConnected(next,next.spaces[i].id);
-            if (!toggleLink(next,next.spaces[i].id,id,true)) continue;
-            next.links[next.links.count-1].door.type=PocketDoor;
-            Space &added=next.spaces[next.spaces.count-1];
-            next.spaces[i].decor=suggestedInterior(next.spaces[i],variant);
-            added.decor=suggestedInterior(added,variant);
-            orientFurniture(next,level);
-            clearSuggestedDoors(next,first);
-            if (!windowWidth(next,next.spaces[i])) continue;
-            double cost=fabs(log(room.w/room.h))*3+fmax(0,fmax(bath.w,bath.h)-9)*.3+(windowWidth(next,added) ? 0 : 2);
-            if (cost>=least) continue;
+            double cost;
+            if (!attachBath(next,first,i,side,!order,cost) || cost>=least) continue;
             PlanReview after;
             inspectPlan(next,after);
             if (after.count>before.count) continue;
@@ -1575,7 +1629,7 @@ static bool finishFlat(Plan &plan,int first) {
     return !review.count;
 }
 
-static bool attachBath(Plan &plan,int first) {
+static bool attachFlatBath(Plan &plan,int first) {
     int largest=-1;
     for (int i=first;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
@@ -1652,7 +1706,7 @@ bool flatLayout(Plan &plan,int idea) {
             bool full=finishFlat(grown,first);
             if (full || finishFlat(next,first)) {
                 plan=full ? grown : next;
-                if (bedrooms[idea]>1) attachBath(plan,first);
+                if (bedrooms[idea]>1) attachFlatBath(plan,first);
                 fillFreeArea(plan,first);
                 return true;
             }

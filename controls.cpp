@@ -1453,7 +1453,8 @@ static bool planChoice(const Plan &site, HomeOptions options, Action action, Pla
 
 static int floorForChoice(const Plan &plan, Action action, int value) {
     if (action==GroundChoice || action==StartHome) return 0;
-    if (action==ChooseLayout || action==FlipHome) return app.ideaLevel<plan.floors ? app.ideaLevel : plan.floors-1;
+    if (action==FlipHome || (action==ChooseLayout && (app.ideaLevel || plan.requirements.ground==LivingRooms)))
+        return app.ideaLevel<plan.floors ? app.ideaLevel : plan.floors-1;
     if ((action==BedroomChoice && plan.requirements.bedrooms) || action==SetFloorCount) return plan.floors-1;
     if (action==ToggleExtra) {
         for (int i=0;i<plan.spaces.count;++i)
@@ -1580,7 +1581,7 @@ static void suggest(Action action, int value, bool sampled=false) {
                 if (app.plan.spaces.count) app.groundChange=compareLayout(app.plan,proposedHome,true);
                 reviewTrial();
             }
-            if (app.ideaLevel>=proposedHome.floors) app.ideaLevel=proposedHome.floors-1;
+            app.ideaLevel=floorForChoice(proposedHome,action,value);
             return;
         }
     }
