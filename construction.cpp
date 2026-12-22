@@ -94,7 +94,7 @@ static void keepFrameClear(const Plan &plan,int top,Records<ColumnLimit> &clear)
             for (int side=0;side<4;++side) {
                 const WindowOpening &w=walls[side].window;
                 if (!w.width) continue;
-                Rect window={w.start-mm(50),-mm(50),w.width+mm(100),walls[side].depth+mm(50)};
+                Rect window={w.start-mm(50),-mm(450),w.width+mm(100),walls[side].depth+mm(450)};
                 clear.append()={turnBounds(s.bounds,window,side),s.floor};
             }
         }
