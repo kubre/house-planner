@@ -5,7 +5,7 @@
 
 enum Layer : unsigned char {
     WallLayer, WallFill, SiteFill, OutlineLayer, DetailLayer, DoorLayer, WindowLayer, StairLayer, FixtureLayer,
-    HiddenLayer, DimensionLayer, TextLayer, LandLayer, SetbackLayer, GroundLayer, SectionLayer, layerCount
+    HiddenLayer, DimensionLayer, TextLayer, LandLayer, SetbackLayer, GroundLayer, SectionLayer, GridLayer, layerCount
 };
 
 struct DraftLine {Point a,b;Layer layer;};
@@ -54,6 +54,15 @@ struct OpeningType {
     int width,height,sill,count;
 };
 
+struct Quantities {
+    double wallVolume,insideWall,outsideWall,ceiling,dryFloor,wetFloor,stairFloor,openFloor,window,railing,slab,columnVolume;
+};
+
+constexpr double doorHead=7.35,slabDepth=.42;
+Quantities measureFloor(const Plan &plan,int level);
+struct ColumnType {int width,length,top,count;};
+void columnTypes(const ColumnLayout &layout,Records<ColumnType> &types);
+void columnDraft(Draft &d,const Plan &plan,const ColumnLayout &layout);
 void openingTypes(const Plan &plan,Records<OpeningType> &types);
 void openingTag(char (&text)[14],const Records<OpeningType> &types,int index);
 void floorDraft(Draft &d,const Plan &plan,int level,const Records<OpeningType> &types);

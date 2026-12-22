@@ -194,6 +194,83 @@ static int openingSheets(int page,const Records<OpeningType> &types) {
     return page;
 }
 
+static void columnTable(const ColumnLayout &layout,double x,double y) {
+    const Plan &plan=app.plan;
+    Records<ColumnType> types;
+    columnTypes(layout,types);
+    const double widths[]={60,166,160,84};
+    const char *heading[]={"Mark","Size","Holds up to","Number"};
+    label("COLUMNS",x,y,16,black,true);
+    y=tableRow(x,y+16,widths,heading,4,true);
+    for (int i=0;i<types.count && i<16;++i) {
+        char mark[14],sides[2][32],size[72],floor[60],total[14];
+        snprintf(mark,sizeof(mark),"C%d",i+1);
+        shortDistance(sides[0],32,mm(types[i].width),plan.metric);
+        shortDistance(sides[1],32,mm(types[i].length),plan.metric);
+        snprintf(size,sizeof(size),"%s x %s",sides[0],sides[1]);
+        floorTitle(floor,sizeof(floor),types[i].top);
+        snprintf(total,sizeof(total),"%d",types[i].count);
+        const char *cells[]={mark,size,floor,total};
+        y=tableRow(x,y,widths,cells,4,false);
+    }
+    label("Dashed boxes are beams. Grey is the floor above.",x,y+20,12,grey,false,0,470);
+    label("These are concept positions. A structural engineer must",x,y+44,12,black,true,0,470);
+    label("design the columns, beams, steel and foundations.",x,y+61,12,black,true,0,470);
+}
+
+static int quantitySheet(int page) {
+    struct Item {const char *name;double Quantities::*amount;int power;bool structure;};
+    static constexpr Item items[]={
+        {"Walls",&Quantities::wallVolume,3,false},{"Inside wall faces",&Quantities::insideWall,2,false},
+        {"Outside wall faces",&Quantities::outsideWall,2,false},{"Ceilings",&Quantities::ceiling,2,false},
+        {"Floors, dry rooms",&Quantities::dryFloor,2,false},{"Floors, kitchen and wet rooms",&Quantities::wetFloor,2,false},
+        {"Floors, stairs",&Quantities::stairFloor,2,false},{"Floors, balconies and terraces",&Quantities::openFloor,2,false},
+        {"Windows",&Quantities::window,2,false},{"Railings",&Quantities::railing,1,false},
+        {"Slab above",&Quantities::slab,2,true},{"Columns",&Quantities::columnVolume,3,true}
+    };
+    constexpr int most=8;
+    const Plan &plan=app.plan;
+    int floors=plan.floors<=most ? plan.floors : 0;
+    Quantities measured[most];
+    double totals[sizeof(items)/sizeof(items[0])]={},widths[most+3];
+    char names[most][60],values[most+1][24];
+    const char *cells[most+3]={"Item","Unit"};
+    widths[0]=270;widths[1]=66;
+    for (int f=0;f<plan.floors;++f) {
+        const Quantities q=measureFloor(plan,f);
+        if (f<floors) {
+            measured[f]=q;
+            floorTitle(names[f],sizeof(names[f]),f);
+            cells[f+2]=names[f];
+        }
+        int index=0;
+        for (const Item &item:items) totals[index++]+=q.*item.amount;
+    }
+    for (int i=0;i<=floors;++i) widths[i+2]=118;
+    cells[floors+2]="Total";
+    sheetFrame("Quantities",++page,0);
+    label("QUANTITIES",56,72,16,black,true);
+    double y=tableRow(56,88,widths,cells,floors+3,true);
+    int index=0;
+    for (const Item &item:items) {
+        double total=totals[index++];
+        if (total<epsilon || (item.structure && flat(plan.plot))) continue;
+        double unit=plan.metric ? pow(.3048,item.power) : 1;
+        cells[0]=item.name;
+        cells[1]=item.power==3 ? (plan.metric ? "m³" : "ft³") : item.power==2 ? areaUnit() : plan.metric ? "m" : "ft";
+        for (int i=0;i<=floors;++i) {
+            double amount=i<floors ? measured[i].*item.amount : total;
+            snprintf(values[i],sizeof(values[i]),amount<epsilon ? "-" : "%.1f",amount*unit);
+            cells[i+2]=values[i];
+        }
+        y=tableRow(56,y,widths,cells,floors+3,false);
+    }
+    label("Measured from this design. Door and window openings are taken out. Waste is not added.",56,y+22,13,grey);
+    label("Beams, foundations, steel, roof covering, roof edge walls, plot walls and services are not included.",56,y+42,13,grey);
+    cairo_show_page(pen);
+    return page;
+}
+
 int drawingSheets() {
     const Plan &plan=app.plan;
     int page=0;
@@ -225,6 +302,18 @@ int drawingSheets() {
         cairo_show_page(pen);
     }
     if (!home) {
+        ColumnLayout layout;
+        supportColumns(plan,layout);
+        if (layout.columns.count && fitDraft(d,body.w-520,body.h,50,[&](Draft &out) {
+            columnDraft(out,plan,layout);
+            drawingTitle(out,"Column layout");
+        })) {
+            sheetFrame("Column layout",++page,d.ratio);
+            placeDraft(d,{body.x,body.y,body.w-500,body.h});
+            columnTable(layout,right(body)-476,body.y+150);
+            northArrow(right(body)-50,body.y+58);
+            cairo_show_page(pen);
+        }
         for (int i=0;i<2;++i) {
             if (!fitDraft(d,body.w,body.h,50,[&](Draft &out) {sectionDraft(out,plan,i);}) || !d.lines.count) continue;
             char title[32];
@@ -250,7 +339,7 @@ int drawingSheets() {
             cairo_show_page(pen);
         }
     }
-    return openingSheets(page,types);
+    return quantitySheet(openingSheets(page,types));
 }
 
 bool writeCad(FILE *file) {
@@ -280,6 +369,12 @@ bool writeCad(FILE *file) {
         drawingTitle(d,title);
     });
     if (!home) {
+        ColumnLayout layout;
+        supportColumns(plan,layout);
+        if (layout.columns.count) add(50,[&] {
+            columnDraft(d,plan,layout);
+            drawingTitle(d,"Column layout");
+        });
         for (int i=0;i<2;++i) add(50,[&] {sectionDraft(d,plan,i);});
         const Side order[]={FrontSide,RightSide,BackSide,LeftSide};
         for (Side side:order) add(50,[&] {elevationDraft(d,plan,side);});

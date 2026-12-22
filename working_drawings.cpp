@@ -1,6 +1,6 @@
 #include "drafting.h"
 
-static constexpr double doorHead=7.35,slabDepth=.42,parapet=.895,railHeight=3.51;
+static constexpr double parapet=.895,railHeight=3.51;
 
 static double floorHeight(int floor) {return storeyHeight*floor+.2;}
 

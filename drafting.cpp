@@ -13,7 +13,7 @@ static constexpr LayerStyle styles[layerCount]={
     {"A-ELEV-OTLN",.42,0x111111,0,0,7},{"A-DETL",.13,0x4c5357,0,0,8},{"A-DOOR",.22,0x111111,0,0,1},
     {"A-GLAZ",.18,0x111111,0,0,4},{"A-FLOR-STRS",.18,0x24292c,0,0,2},{"A-FURN",.1,0x6d767b,0,0,9},
     {"A-HIDD",.15,0x4c5357,1.6,.9,8},{"A-ANNO-DIMS",.1,0x24292c,0,0,3},{"A-ANNO-TEXT",.1,0x111111,0,0,7},
-    {"C-PROP",.5,0x111111,5,1.2,6},{"C-PROP-STBK",.15,0x4c5357,2.4,1.2,5},{"A-GRND",.6,0x111111,0,0,7},{"A-ANNO-SECT",.35,0x111111,0,0,1}
+    {"C-PROP",.5,0x111111,5,1.2,6},{"C-PROP-STBK",.15,0x4c5357,2.4,1.2,5},{"A-GRND",.6,0x111111,0,0,7},{"A-ANNO-SECT",.35,0x111111,0,0,1},{"S-GRID",.13,0x4c5357,6,1.4,1}
 };
 
 void stroke(Draft &d,Point a,Point b,Layer layer) {

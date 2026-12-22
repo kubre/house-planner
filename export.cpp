@@ -157,7 +157,7 @@ static void schedule(int page) {
                 char note[220];
                 const Appearance &a=app.plan.appearance;
                 if (flat(app.plan.plot)) snprintf(note,sizeof(note),"Plan to outer face or partition centre. Inside to finished faces. Exterior %d mm   /   Partitions %d mm. Verify on site.",a.exteriorMM,a.partitionMM);
-                else snprintf(note,sizeof(note),"Plan to outer face or partition centre. Inside to finished faces. Exterior %d mm   /   Partitions %d mm   /   Columns %d mm square. Verify on site.",a.exteriorMM,a.partitionMM,a.columnMM);
+                else snprintf(note,sizeof(note),"Plan to outer face or partition centre. Inside to finished faces. Exterior %d mm   /   Partitions %d mm   /   Columns from %d mm. Verify on site.",a.exteriorMM,a.partitionMM,a.columnMM);
                 label(note,46,137,15,muted);
                 fill({46,165,1408,48},mint,4);
                 if (!flat(app.plan.plot)) label("Floor",66,189,16,pine,true);
