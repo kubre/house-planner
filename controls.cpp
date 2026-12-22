@@ -432,12 +432,14 @@ static void refuseEdit(const Plan &before,const char *message) {
     notify(message,true);
 }
 
+static void warnWhenBroken(Plan &plan) {
+    if (plan.plot.setbackMode!=EnforceSetbacks || (validProjections(plan) && !exceededLimit(plan))) return;
+    plan.plot.setbackMode=WarnSetbacks;
+    notify("This house breaks a rule, so the app will only warn for now.");
+}
+
 static void applyRules(const Plan &before) {
-    Plan &plan=app.plan;
-    if (plan.plot.setbackMode==EnforceSetbacks && (!validProjections(plan) || exceededLimit(plan))) {
-        plan.plot.setbackMode=WarnSetbacks;
-        notify("This house breaks a rule, so the app will only warn for now.");
-    }
+    warnWhenBroken(app.plan);
     remember(history,before);
     app.kept=false;
     app.dirty=true;
@@ -2398,11 +2400,12 @@ static void editSite(Action action, int value) {
         app.siteSide=(Side)value;
     }
     if (action!=FaceStreet && p==before.plot) return;
-    if (!trial && action!=FaceStreet && (action==SetMainRoad || (app.siteSide-p.mainRoad)%2)) {
+    if (!trial && action!=FaceStreet) {
         Plan next=plan;
         followPlace(next);
-        shareWithNeighbour(next);
+        if (action==SetMainRoad || (app.siteSide-p.mainRoad)%2) shareWithNeighbour(next);
         if (next.plot.setbackMode!=EnforceSetbacks || validProjections(next)) plan=next;
+        warnWhenBroken(plan);
     }
     if (trial) {
         if (!checkMinimum(plan.plot) || !validProjections(plan)) {plan=before;return;}
