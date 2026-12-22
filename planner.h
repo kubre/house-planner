@@ -132,8 +132,9 @@ struct OpeningPick {
 struct OpeningShift {
     OpeningPick pick;
     Point axis;
-    double start,travel,width,origin;
+    double start,travel,width,origin,line;
     int edge;
+    bool aligned;
 };
 
 struct OpeningPlane {
@@ -451,6 +452,9 @@ bool findOpeningGrip(Point mouse,WallGrip &grip);
 bool beginOpeningPull(WallGrip &grip);
 void dragOpening(Point delta);
 void drawOpeningGrip();
+void drawOpeningDrag();
+void findAlignments(const Plan &plan,OpeningPick pick);
+void slideOpening(Plan &plan,double distance,double pixels);
 void gripArrows(Point middle,Point direction,Color tint);
 void gripLabel(Point at,const char *text,bool limited);
 bool beginPull(Point mouse);

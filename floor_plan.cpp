@@ -899,6 +899,7 @@ void drawPlan() {
         circle(p.x,p.y-radius*.16,radius*.42,c);
     }
     if (app.wall.first && !app.exporting && (app.drag==NoDrag || app.drag==MoveDoor) && (!app.menu || preview)) doorHandle(plan);
+    drawOpeningDrag();
     if (preview && app.trialLand && app.ideaValid && !app.exporting && !app.sitePanel) drawGapHandles(plan.plot);
     if (flat(plan.plot) && app.step==Land && !app.exporting) drawFlatHandles();
     if (!preview && !app.exporting) drawKeptRooms(contents);

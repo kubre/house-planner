@@ -4408,6 +4408,8 @@ static bool beginOpeningShift(OpeningPick pick,Point p,int edge=0) {
     if (pick.other) return beginDoorShift(p);
     if (!openingShift(plan,pick,slide)) return false;
     slide.edge=edge;
+    slide.aligned=false;
+    findAlignments(plan,pick);
     app.drag=MoveOpening;
     app.start=p;app.moved=app.blocked=false;
     app.messageUntil=0;
@@ -4453,23 +4455,6 @@ void placeOpening(Plan &plan,double start,double travel,double width) {
         plan.spaces[index].decor.windows[pick.side]=next;
     }
     app.blocked=false;
-}
-
-static void shiftOpening(Point delta) {
-    const OpeningShift &slide=app.opening;
-    Point axis=slide.axis;
-    double distance=(delta.x*axis.x+delta.y*axis.y)/(axis.x*axis.x+axis.y*axis.y);
-    double start=slide.start,travel=slide.travel,width=slide.width;
-    if (slide.edge) stretchOpening(slide,slide.edge,distance,start,travel,width);
-    else {
-        if (travel<epsilon) {
-            app.blocked=true;
-            snprintf(app.refusal,sizeof(app.refusal),"The %s fills this wall. Make it narrower to slide it.",slide.pick.entrance ? "door" : "window");
-            return;
-        }
-        start=limit(start+distance,0,travel);
-    }
-    placeOpening(app.menu==HouseIdeas ? proposedHome : app.plan,start,travel,width);
 }
 
 void slideDoor(double distance) {
@@ -4805,12 +4790,15 @@ void move(Point p) {
             app.dropTarget=0;
             app.drag=Resize;
             app.before=walkPlan();
+            app.initialView=app.view;
         }
     }
     if (!app.moved && (app.drag==MoveOpening || app.drag==MoveDoor)) app.before=walkPlan();
     app.moved=true;
     if (app.drag==MoveOpening) {
-        shiftOpening({dx,dy});
+        Point axis=app.opening.axis;
+        double length=hypot(axis.x,axis.y);
+        slideOpening(app.menu==HouseIdeas ? proposedHome : app.plan,(dx*axis.x+dy*axis.y)/(length*length),length);
         return;
     }
     if (app.drag==PullWall) {

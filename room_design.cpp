@@ -1431,6 +1431,7 @@ void drawRoomEditor(double width,double height) {
     else if (app.room.flat) roomPlan(plan,s);
     else drawModel(plan,s.floor,app.room.outside ? app.modelView : FloorCutaway);
     if (!app.room.flat && (app.room.windowSide>=0 || app.wall.first) && !app.exporting) markOpening();
+    drawOpeningDrag();
     if (app.touch) {
         fill({side,0,rightWidth,header},graphite);
         roomTitle({side+4,3,rightWidth-231,header-6},s);

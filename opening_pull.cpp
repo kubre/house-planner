@@ -55,7 +55,7 @@ bool findOpeningGrip(Point mouse,WallGrip &grip) {
     return true;
 }
 
-static void findAlignments(const Plan &plan,OpeningPick pick) {
+void findAlignments(const Plan &plan,OpeningPick pick) {
     alignedEdges.count=alignedHeights.count=0;
     Opening entry={};
     int entrance=frontEntry(plan,entry);
@@ -96,7 +96,8 @@ bool beginOpeningPull(WallGrip &grip) {
         return true;
     }
     if (!openingShift(plan,pick,app.opening)) return false;
-    app.opening.edge=0;
+    app.opening.edge=grip.edge==LowEnd ? -1 : grip.edge==HighEnd ? 1 : 0;
+    app.opening.aligned=false;
     findAlignments(plan,pick);
     if (window(pick)) {
         RoomWall walls[4];
@@ -117,16 +118,16 @@ static bool alignTo(double &value,double target,double &nearest) {
 
 static double smallStep() {return app.before.metric ? mm(50) : 1./6;}
 
-static void moveAlong(Plan &plan,double distance) {
-    WallGrip &grip=app.grip;
-    const OpeningShift &slide=app.opening;
-    const Space &room=app.before.spaces[findSpace(app.before,grip.room)];
-    double origin=wallOrigin(room,grip.side)+slide.origin,low=origin+slide.start,step=smallStep();
-    double nearest=fmin(.4,8/hypot(grip.axis.x,grip.axis.y)),line=0;
+void slideOpening(Plan &plan,double distance,double pixels) {
+    OpeningShift &slide=app.opening;
+    const OpeningPick &pick=slide.pick;
+    const Space &room=app.before.spaces[findSpace(app.before,pick.room)];
+    double origin=wallOrigin(room,pick.side)+slide.origin,low=origin+slide.start,step=smallStep();
+    double nearest=fmin(.4,8/pixels),line=0;
     double start=slide.start,travel=slide.travel,width=slide.width;
     bool aligned=false;
-    if (grip.edge) {
-        int end=grip.edge==LowEnd ? -1 : 1;
+    if (slide.edge) {
+        int end=slide.edge;
         double from=end<0 ? low : low+width,raw=from+distance,wanted=raw;
         for (int i=0;i<alignedEdges.count;++i) {
             const double lines[]={alignedEdges[i].start,alignedEdges[i].end};
@@ -141,11 +142,11 @@ static void moveAlong(Plan &plan,double distance) {
     } else {
         if (travel<epsilon) {
             app.blocked=true;
-            snprintf(app.refusal,sizeof(app.refusal),"The %s fills this wall. Pull an edge to make it narrower.",grip.opening.entrance ? "door" : "window");
+            snprintf(app.refusal,sizeof(app.refusal),"The %s fills this wall. Make it narrower to slide it.",pick.entrance ? "door" : "window");
             return;
         }
         Rect inside=clearInside(app.before,room);
-        double corner=grip.side%2 ? inside.y : inside.x,length=grip.side%2 ? inside.h : inside.w,raw=low+distance,wanted=raw;
+        double corner=pick.side%2 ? inside.y : inside.x,length=pick.side%2 ? inside.h : inside.w,raw=low+distance,wanted=raw;
         auto offer=[&](double offset,double at) {
             double value=raw+offset;
             if (alignTo(value,at,nearest)) {wanted=at-offset;line=at;aligned=true;}
@@ -162,9 +163,9 @@ static void moveAlong(Plan &plan,double distance) {
         aligned=aligned && fabs(origin+start-wanted)<mm(2);
     }
     placeOpening(plan,start,travel,width);
-    if (aligned && !grip.aligned) app.sound=StepSound;
-    grip.aligned=aligned;
-    grip.position=line;
+    if (aligned && !slide.aligned) app.sound=StepSound;
+    slide.aligned=aligned;
+    slide.line=line;
 }
 
 static void moveUp(Plan &plan,double distance) {
@@ -223,20 +224,103 @@ void dragOpening(Point delta) {
     }
     Plan &plan=app.menu==HouseIdeas ? proposedHome : app.plan;
     if (grip.travel==UpWall) moveUp(plan,along(delta,grip.rise));
-    else moveAlong(plan,along(delta,grip.axis));
+    else slideOpening(plan,along(delta,grip.axis),hypot(grip.axis.x,grip.axis.y));
 }
 
-static void gapLabel(double from,double to,double z,const OpeningPlane &plane) {
-    if (to-from<.25) return;
-    auto at=[&](double u) {return plane.pick.side%2 ? Point{plane.coordinate,u} : Point{u,plane.coordinate};};
+static bool shownPoint(Point at,double z,Point &point) {
+    if (app.model && !app.room.flat) return modelPoint(at,z,point);
+    point=screen(at);
+    return true;
+}
+
+static void guideLine(Point a,Point b) {
+    line(a.x,a.y,b.x,b.y,graphite,3.6,.6);
+    dash(7,5);
+    line(a.x,a.y,b.x,b.y,highlight,2);
+    dash();
+}
+
+static void gapLabel(Point from,Point to,double z) {
+    double length=hypot(to.x-from.x,to.y-from.y);
     Point a,b;
-    if (!modelPoint(at(from),z,a) || !modelPoint(at(to),z,b)) return;
+    if (length<.25 || !shownPoint(from,z,a) || !shownPoint(to,z,b)) return;
     line(a.x,a.y,b.x,b.y,graphite,4,.75);
     line(a.x,a.y,b.x,b.y,paper,2);
     if (hypot(b.x-a.x,b.y-a.y)<(app.touch ? 84 : 62)) return;
     char text[40];
-    shortDistance(text,sizeof(text),to-from,walkPlan().metric);
+    shortDistance(text,sizeof(text),length,walkPlan().metric);
     gripLabel({(a.x+b.x)*.5,(a.y+b.y)*.5},text,false);
+}
+
+static void drawPlacement(OpeningPick pick) {
+    const Plan &plan=walkPlan();
+    const Space &room=plan.spaces[findSpace(plan,pick.room)];
+    bool model=app.model && !app.room.flat,vertical=pick.side%2;
+    double low,width;
+    if (pick.other) {
+        Opening door=opening(plan,room,plan.spaces[findSpace(plan,pick.other)],plan.links[app.handle].door);
+        if (!door.width) return;
+        width=door.width;
+        low=(vertical ? door.center.y : door.center.x)-width*.5;
+    } else {
+        OpeningShift now={};
+        if (!openingShift(plan,pick,now)) return;
+        width=now.width;
+        low=wallOrigin(room,pick.side)+now.origin+now.start;
+    }
+    double high=low+width;
+    double coordinate=wallLine(room.bounds,pick.side),z=0;
+    if (model) {
+        const OpeningPlane *plane=visibleOpening(pick);
+        if (!plane) return;
+        coordinate=plane->coordinate;
+        z=plane->cut ? plane->top-frameMargin : (plane->bottom+plane->top)*.5;
+    }
+    auto at=[&](double u) {return vertical ? Point{coordinate,u} : Point{u,coordinate};};
+    Rect inside=clearInside(plan,room);
+    double from=vertical ? inside.y : inside.x,to=from+(vertical ? inside.h : inside.w);
+    cairo_save(pen);
+    clip(app.view.canvas);
+    if (!pick.other && app.opening.aligned) {
+        Point a,b;
+        bool seen=true;
+        double u=app.opening.line;
+        if (model) {
+            double base,top;
+            wallHeight(room,pick.side,base,top);
+            seen=modelPoint(at(u),base,a) && modelPoint(at(u),top,b);
+        } else {
+            double across=vertical ? plan.plot.width : depth(plan.plot);
+            a=screen(vertical ? Point{0,u} : Point{u,0});
+            b=screen(vertical ? Point{across,u} : Point{u,across});
+        }
+        if (seen) guideLine(a,b);
+    }
+    gapLabel(at(from),at(low),z);
+    gapLabel(at(high),at(to),z);
+    Point middle;
+    if (shownPoint(at((low+high)*.5),z,middle)) {
+        char size[40],text[48];
+        shortDistance(size,sizeof(size),width,plan.metric);
+        snprintf(text,sizeof(text),"%s wide",size);
+        Point ends[2];
+        shownPoint(at(low),z,ends[0]);
+        shownPoint(at(high),z,ends[1]);
+        double lift=app.touch ? 46 : 26;
+        bool upright=fabs(ends[1].x-ends[0].x)<fabs(ends[1].y-ends[0].y);
+        Point place=upright ? Point{middle.x,fmin(ends[0].y,ends[1].y)-lift} : Point{middle.x,middle.y-lift};
+        gripLabel(place,app.blocked ? app.refusal : text,app.blocked);
+    }
+    cairo_restore(pen);
+}
+
+void drawOpeningDrag() {
+    if (!app.moved || (app.drag!=MoveOpening && app.drag!=MoveDoor)) return;
+    if (app.drag==MoveOpening) {drawPlacement(app.opening.pick);return;}
+    const Plan &plan=walkPlan();
+    const Space &a=plan.spaces[findSpace(plan,app.wall.first)],&b=plan.spaces[findSpace(plan,app.wall.second)];
+    Span shared;
+    drawPlacement({a.id,(Side)sharedWallSide(a.bounds,b.bounds,shared),false,b.id});
 }
 
 void drawOpeningGrip() {
@@ -255,54 +339,31 @@ void drawOpeningGrip() {
     poly(outline,4,tint,0,pulling ? .2 : .26);
     poly(outline,4,graphite,4.4,.7);
     poly(outline,4,tint,2.4);
-    double low=plane->start+frameMargin,high=plane->end-frameMargin,bottom=plane->bottom+.11,top=plane->top-frameMargin;
-    WindowOpening opening={};
-    if (grip.travel==UpWall) {
-        RoomWall walls[4];
-        roomWindows(plan,room,walls);
-        opening=walls[grip.side].window;
-    }
-    if (pulling && grip.aligned) {
-        Point a,b;
-        double base,height;
-        wallHeight(room,grip.side,base,height);
-        bool upright=grip.travel==UpWall;
-        Rect r=room.bounds;
-        double from=grip.side%2 ? r.y : r.x,to=from+(grip.side%2 ? r.h : r.w);
-        auto at=[&](double u) {return grip.side%2 ? Point{plane->coordinate,u} : Point{u,plane->coordinate};};
-        double z=bottom+grip.position-opening.sill;
-        bool seen=upright ? modelPoint(at(from),z,a) && modelPoint(at(to),z,b) :
-                            modelPoint(at(grip.position),base,a) && modelPoint(at(grip.position),height,b);
-        if (seen) {
-            line(a.x,a.y,b.x,b.y,graphite,3.6,.6);
-            dash(7,5);
-            line(a.x,a.y,b.x,b.y,highlight,2);
-            dash();
-        }
-    }
     const int ends[5][2]={{0,3},{0,2},{1,3},{2,3},{0,1}};
     Point first=corners[ends[grip.edge][0]],second=corners[ends[grip.edge][1]];
     Point middle={(first.x+second.x)*.5,(first.y+second.y)*.5};
     if (grip.edge) line(first.x,first.y,second.x,second.y,paper,4);
     if (grip.travel!=UpWall) gripArrows(middle,grip.axis,tint);
     if (grip.travel!=AlongWall) gripArrows(middle,grip.rise,tint);
-    if (pulling && app.moved) {
-        char text[112],size[40],sill[40];
-        double z=plane->cut ? top : bottom+(top-bottom)*.5;
-        if (grip.travel==UpWall) {
-            shortDistance(sill,sizeof(sill),opening.sill,plan.metric);
-            shortDistance(size,sizeof(size),opening.head-opening.sill,plan.metric);
-            snprintf(text,sizeof(text),"%s high  ·  %s from floor",size,sill);
-        } else {
-            Rect inside=clearInside(plan,room);
-            double from=grip.side%2 ? inside.y : inside.x,to=from+(grip.side%2 ? inside.h : inside.w);
-            gapLabel(from,low,z,*plane);
-            gapLabel(high,to,z,*plane);
-            shortDistance(size,sizeof(size),high-low,plan.metric);
-            snprintf(text,sizeof(text),"%s wide",size);
-        }
-        Point above={(corners[0].x+corners[1].x)*.5,fmin(fmin(corners[0].y,corners[1].y),fmin(corners[2].y,corners[3].y))-(app.touch ? 46 : 26)};
-        gripLabel(above,app.blocked ? app.refusal : text,app.blocked);
-    }
+    cairo_restore(pen);
+    if (!pulling || !app.moved) return;
+    if (grip.travel==AlongWall) {drawPlacement(grip.opening);return;}
+    if (grip.travel!=UpWall) return;
+    RoomWall walls[4];
+    roomWindows(plan,room,walls);
+    const WindowOpening &opening=walls[grip.side].window;
+    cairo_save(pen);
+    clip(app.view.canvas);
+    Rect r=room.bounds;
+    double z=plane->bottom+.11+grip.position-opening.sill,from=wallOrigin(room,grip.side),to=from+(grip.side%2 ? r.h : r.w);
+    auto at=[&](double u) {return grip.side%2 ? Point{plane->coordinate,u} : Point{u,plane->coordinate};};
+    Point a,b;
+    if (grip.aligned && modelPoint(at(from),z,a) && modelPoint(at(to),z,b)) guideLine(a,b);
+    char text[112],size[40],sill[40];
+    shortDistance(sill,sizeof(sill),opening.sill,plan.metric);
+    shortDistance(size,sizeof(size),opening.head-opening.sill,plan.metric);
+    snprintf(text,sizeof(text),"%s high  ·  %s from floor",size,sill);
+    double highest=fmin(fmin(corners[0].y,corners[1].y),fmin(corners[2].y,corners[3].y));
+    gripLabel({(corners[0].x+corners[1].x)*.5,highest-(app.touch ? 46 : 26)},text,app.blocked);
     cairo_restore(pen);
 }
