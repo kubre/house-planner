@@ -237,7 +237,7 @@ int main(int argc, char **argv) {
         cairo_surface_destroy(surface);
         return ok ? 0 : 1;
     }
-    SDL_SetAppMetadata("House Planner","2.9.5","in.kubre.houseplanner");
+    SDL_SetAppMetadata("House Planner","2.10","in.kubre.houseplanner");
     if (!SDL_Init(SDL_INIT_VIDEO)) {fprintf(stderr,"%s\n",SDL_GetError());return 1;}
     SDL_Rect display;
     if (SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(),&display)) {
@@ -275,6 +275,7 @@ int main(int argc, char **argv) {
         SDL_free(folder);
     }
     exportProgress=showProgress;
+    startGraphics();
     initialize(true);
     app.interactive=true;
     if (resume) SDL_SetWindowPosition(window,atoi(argv[4]),atoi(argv[5]));

@@ -51,8 +51,6 @@ enum FileType { NoFile, Picture, Document, Editable, ModelImage, ViewImage };
 enum LayoutChange { SameLayout, StairsAdded, ChangedLayout };
 enum ModelView { FloorCutaway, FloorStack, HouseExterior, StreetView };
 inline bool exteriorView(ModelView view) {return view==HouseExterior || view==StreetView;}
-enum LightMode { Daylight, Sunset, Night, lightCount };
-
 enum SiteTab { SidesTab, DimensionsTab, SetbacksTab, YardTab, SunTab, DirectionTab };
 enum DetailsSection { SiteDetails, RoomDetails, ConstructionDetails, DesignGuide };
 
@@ -322,6 +320,7 @@ bool floorPictureFading();
 bool floorPictureWaiting();
 void retireTrace();
 extern void (*exportProgress)(double);
+void startGraphics();
 void drawRoomUse(const Plan &plan,int level,bool preview);
 HomeProgress homeProgress();
 void drawProgress(Rect r);

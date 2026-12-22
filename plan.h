@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "records.h"
+#include "light_types.h"
 
 constexpr int floorLimit=100000;
 constexpr int spaceLimit=1000000;
@@ -250,8 +251,6 @@ enum WindowCover : unsigned char { Uncovered, Drapes, SlattedBlind, RollerShade,
 enum WallFinish : unsigned char { RoomPaint, MossPaint, OceanPaint, ClayPaint, OakSlats, LimestoneWall, wallFinishCount };
 enum WallArt : unsigned char { BareWall, LandscapePrint, SunPrints, LeafPrint, WallMirror, wallArtCount };
 enum CeilingLamp : unsigned char { AutoLamp, Downlights, WovenShade, GlobeCluster, LinearPendant, ceilingLampCount };
-enum LightSetting : unsigned char { NormalLight, DimLight, BrightLight, LightsOff, lightSettingCount };
-
 struct WindowChoice {
     WindowType type=AutoWindow;
     WindowCover cover=Uncovered;

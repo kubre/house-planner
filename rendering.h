@@ -2,15 +2,7 @@
 
 #include "planner.h"
 #include "model.h"
-
-struct Position {
-    float x,y,z;
-};
-
-struct RoundSurface {
-    Position center,core,curvature;
-    float leanX,leanY;
-};
+#include "surfaces.h"
 
 struct FoliagePlane {
     Position across,up;
@@ -41,24 +33,6 @@ inline float sampleColumn(int count,int index) {
     return count==8 ? eight[index] : count==4 ? four[index] : count==2 ? (index ? .25f : .75f) : .5f;
 }
 
-struct LightSource {
-    float x,y,z,power;
-};
-
-struct WindowLight {
-    float center,radius,centerZ,halfHeight,transmission;
-    int side;
-};
-
-struct RoomLight {
-    int id,floor;
-    float x,y,width,depth,base;
-    WindowLight windows[5];
-    int openingCount,firstLamp,count;
-    bool enclosed;
-    LightSetting lighting;
-};
-
 struct AmbientField {
     Records<unsigned char,1> density;
     int width,height,layers;
@@ -75,20 +49,6 @@ struct Sunlight {
     float x,y,z,scale,sine,cosine,rise,run;
 };
 
-enum TraceLayer { VisibleLayer, ShaftLayer, CanopyLayer };
-
-struct TraceFace {
-    Position a,b,c;
-    Color color;
-    int zone,curve,leaf;
-    TraceLayer layer;
-};
-
-struct TraceLeaf {
-    Position center,across,up;
-    const unsigned char *pattern;
-};
-
 struct TraceCamera {
     double x,y,z,sine,cosine,rise,run,scale,offsetX,offsetY;
     bool perspective;
@@ -100,14 +60,14 @@ struct TraceScene {
     Records<TraceLeaf> leaves;
     Records<RoomLight> zones;
     Records<LightSource> lamps;
-    Records<Rect> shafts;
+    Records<TraceShaft> shafts;
     TraceCamera camera;
     LightMode light;
     LightSource porch;
     Position sun;
     double ground,floor;
     int width,height;
-    bool ceilings,indoors,overhead;
+    bool ceilings,overhead;
     int movers,ambientFloor;
     const Plan *plan;
     const AmbientField *ambient;
@@ -154,9 +114,6 @@ float ambientShade(const AmbientField &field,Position p,Position n);
 void illuminate(const Scene &scene,int start,int end);
 float floorSunlight(const Sunlight &sun,float x,float y);
 
-Position roundedNormal(const RoundSurface &shape,Position p,Position face);
-int variation(unsigned finish,Position pos,const RoomLight *room);
-float noise(float x,float y);
 bool traceScene(TraceScene &source,double preview);
 bool liveScene(TraceScene &source,cairo_surface_t *out,Rect area);
 void releaseStages();
@@ -166,6 +123,7 @@ void stopTrace();
 unsigned long long traceKey();
 int traceVersion(bool &finished);
 bool simulatesLight();
+bool simulatesQuickly();
 bool quickFloor(const Plan &plan,int level,cairo_surface_t *out,Rect frame,Point origin,double scale,bool rough);
 bool recordFloor(const Plan &plan,int level,cairo_surface_t *out,Rect frame,Point origin,double scale);
 void releaseFloorPictures();

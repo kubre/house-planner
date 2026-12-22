@@ -286,10 +286,10 @@ static const long processorCount=sysconf(_SC_NPROCESSORS_ONLN);
 
 static bool traced,sampled,live,glided;
 static int firstMover=-1;
-static double liveSize=620000;
+static double liveSize=620000,quickSize=5500000;
 int pictureSamples;
 
-static void captureScene(double ground,double floor) {
+static void captureScene(const Plan &plan,double ground,double floor) {
     recorded.camera={scene.centerX,scene.centerY,scene.centerZ,scene.sine,scene.cosine,scene.rise,scene.run,
                      scene.scale,scene.offsetX,scene.offsetY,scene.perspective};
     recorded.zones=scene.zones;recorded.lamps=scene.lamps;
@@ -300,9 +300,9 @@ static void captureScene(double ground,double floor) {
     recorded.ground=ground;recorded.floor=floor;
     recorded.movers=firstMover<0 ? recorded.faces.count : firstMover;
     firstMover=-1;
-    recorded.plan=&sun.source;
+    recorded.plan=&plan;
     recorded.ambient=&sun.ambient;recorded.ambientFloor=sun.size ? sun.level : -1;
-    double pixels=(double)scene.width*scene.height,most=live ? liveSize : app.exporting ? 3200000 : app.touch ? 600000 : 2200000;
+    double pixels=(double)scene.width*scene.height,most=live && !simulatesQuickly() ? liveSize : live ? quickSize : app.exporting ? 3200000 : app.touch ? 600000 : simulatesQuickly() ? 5500000 : 2200000;
     double reduction=pixels>most ? sqrt(most/pixels) : 1;
     recorded.width=(int)ceil(scene.width*reduction);recorded.height=(int)ceil(scene.height*reduction);
     recorded.camera.scale*=reduction;recorded.camera.offsetX*=reduction;recorded.camera.offsetY*=reduction;
@@ -316,8 +316,8 @@ static void captureScene(double ground,double floor) {
     else traced=traceScene(recorded,scene.overhead || app.touch || !(app.walk.active || glided) ? 0 : liveSize) && drawTrace(out,area);
 }
 
-static void finishScene(double ground=-.94,double floor=0) {
-    if (scene.recording) {captureScene(ground,floor);return;}
+static void finishScene(const Plan &plan,double ground=-.94,double floor=0) {
+    if (scene.recording) {captureScene(plan,ground,floor);return;}
     int workers=scene.width*scene.height<85000 ? 1 : (int)fmin(processorCount,app.touch ? 4 : 8);
     parallelRows(workers,drawRows);
     parallelRows(workers,[](int start,int end){illuminate(scene,start,end);});
@@ -374,7 +374,7 @@ void foliage(Vertex center,Vertex across,Vertex up,Color material,int variant) {
     Vertex a=corner(-1,-1),b=corner(1,-1),c=corner(1,1),d=corner(-1,1);
     if (scene.recording) {
         auto half=[](Vertex p,Vertex q) {return Position{(float)((q.x-p.x)*.5),(float)((q.y-p.y)*.5),(float)((q.z-p.z)*.5)};};
-        recorded.leaves.append()={{(float)((a.x+c.x)*.5),(float)((a.y+c.y)*.5),(float)((a.z+c.z)*.5)},half(a,b),half(a,d),foliagePattern(variant)};
+        recorded.leaves.append()={{(float)((a.x+c.x)*.5),(float)((a.y+c.y)*.5),(float)((a.z+c.z)*.5)},half(a,b),half(a,d),variant&3};
         surfaceFinish(LeafSurface);
         face(a,b,c,d,material);
         surfaceFinish(PlainSurface);
@@ -1437,7 +1437,10 @@ static bool stairModel(const Plan &plan,const Space &s,double z) {
         if (!scene.perspective) {
             scene.shaft=true;
             double w=run.width,d=run.depth;
-            if (scene.recording) recorded.shafts.append()=turnBounds(s.bounds,{0,0,w,d},roomTurn(s));
+            if (scene.recording) {
+                Rect opening=turnBounds(s.bounds,{0,0,w,d},roomTurn(s));
+                recorded.shafts.append()={(float)opening.x,(float)opening.y,(float)opening.w,(float)opening.h};
+            }
             apertures.append()={{projected(0,0,0),projected(w,0,0),projected(w,d,0),projected(0,d,0)}};
             block(0,0,-storeyHeight-.12,w,d,.12,0xafa08d);
             for (int i=0;i<2;++i) {
@@ -2303,7 +2306,7 @@ void prepareStylePictures(const Plan &plan,const Space &room) {
         floorSurface(sample,0,true);
         WallFittings mounts=walls(plan,sample,.015,front ? &entry : nullptr);
         furnishModel(plan,sample,.015,mounts);
-        finishScene();
+        finishScene(plan);
     }
     cairo_surface_mark_dirty(styleImages);
     cairo_destroy(pen);
@@ -2727,7 +2730,7 @@ static bool modelScene(const Plan &plan,int level,ModelView mode,bool miniature,
         plotBase(plan,true);
         drawExterior(plan,highest,roof,roofHeight);
         landscape(plan,true);
-        finishScene();
+        finishScene(plan);
         cairo_surface_mark_dirty_rectangle(out,left,top,width,height);
         return true;
     }
@@ -2799,7 +2802,7 @@ static bool modelScene(const Plan &plan,int level,ModelView mode,bool miniature,
         drawLevel(plan,level,0,focus);
         if (!miniature) sunBlockers(plan,level,level ? .015 : .205);
     }
-    finishScene(!visible ? -.94 : level ? -.56 : .02,level ? .015 : .205);
+    finishScene(plan,!visible ? -.94 : level ? -.56 : .02,level ? .015 : .205);
     cairo_surface_mark_dirty_rectangle(out,left,top,width,height);
     if (context) siteLabels(plan,view);
     return true;
@@ -2889,7 +2892,7 @@ static void followPerson(const Plan &plan,const WalkView &view,Rect frame,cairo_
     scene.u=cos(view.bearing);scene.v=sin(view.bearing);
     drawPerson(view.stride,view.motion);
     scene.following=false;
-    finishScene(level ? -.56 : -.94,floor);
+    finishScene(plan,level ? -.56 : -.94,floor);
     cairo_surface_mark_dirty_rectangle(out,scene.left,scene.top,scene.width,scene.height);
 }
 
@@ -2967,7 +2970,7 @@ bool interiorScene(const Plan &plan,Rect frame,const WalkView &view) {
     landscape(plan);
     if (scene.recording) firstMover=recorded.faces.count;
     destinationMark(view,view.height);
-    finishScene();
+    finishScene(plan);
     cairo_surface_mark_dirty_rectangle(out,scene.left,scene.top,scene.width,scene.height);
     return true;
 }
@@ -3021,7 +3024,9 @@ static bool drawMoving(Rect frame,double maximum,Draw draw) {
     scene.recording=live=false;
     clock_gettime(CLOCK_MONOTONIC,&end);
     double spent=(end.tv_sec-start.tv_sec)*1000.+(end.tv_nsec-start.tv_nsec)*1e-6;
-    if (spent>38 || spent<22) liveSize=limit(liveSize*limit(30/spent,.85,1.1),260000,1500000);
+    if (simulatesQuickly()) {
+        if (spent>15 || spent<10) quickSize=limit(quickSize*limit(12.5/spent,.85,1.1),900000,5500000);
+    } else if (spent>38 || spent<22) liveSize=limit(liveSize*limit(30/spent,.85,1.1),260000,1500000);
     return valid;
 }
 
@@ -3148,7 +3153,7 @@ static bool floorPicture(const Plan &plan,int level,cairo_surface_t *out,Rect fr
     scene.overhead=true;
     if (!level) plotBase(plan,true,false,true);
     drawLevel(plan,level,0);
-    finishScene(level ? -.56 : .02,level ? .015 : .205);
+    finishScene(plan,level ? -.56 : .02,level ? .015 : .205);
     scene.overhead=false;
     cairo_surface_mark_dirty(out);
     return true;

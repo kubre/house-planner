@@ -1,8 +1,8 @@
 SOURCES = main.cpp plan.cpp access.cpp arrangement.cpp house_layout.cpp model.cpp interior.cpp exterior.cpp walk.cpp rooms.cpp storage.cpp export.cpp drawing.cpp furniture.cpp controls.cpp floor_plan.cpp land.cpp site.cpp interface.cpp review.cpp
 SOURCES += fittings.cpp room_design.cpp floors.cpp furnishings.cpp catalogue_models.cpp furniture_edit.cpp person.cpp walk_path.cpp stairs.cpp lighting.cpp measure.cpp openings.cpp vehicle.cpp ambient.cpp
-SOURCES += sunlight.cpp plants.cpp plan_details.cpp construction.cpp rules.cpp places.cpp room_use.cpp trace.cpp trace_tree.cpp trace_rays.cpp trace_live.cpp motion.cpp plan_picture.cpp progress.cpp conflicts.cpp sound.cpp roof.cpp
+SOURCES += sunlight.cpp plants.cpp plan_details.cpp construction.cpp rules.cpp places.cpp room_use.cpp trace.cpp trace_tree.cpp trace_rays.cpp trace_live.cpp trace_gpu.cpp motion.cpp plan_picture.cpp progress.cpp conflicts.cpp sound.cpp roof.cpp
 DESKTOP = desktop_input.cpp desktop_input.h
-HEADERS = plan.h drawing.h planner.h model.h fittings.h records.h rendering.h trace.h trace_rays.h rulebooks.inc build/example_plans.inc
+HEADERS = plan.h drawing.h planner.h model.h fittings.h records.h light_types.h surfaces.h shading.h rendering.h trace.h trace_rays.h trace_gpu.h rulebooks.inc build/example_plans.inc
 CXXFLAGS = -std=c++17 -Wall -Wextra -Wpedantic -fno-rtti -fno-exceptions -fno-math-errno -O2
 SDK = build/mac
 INCLUDES = -I$(SDK)/include -I$(SDK)/include/cairo
@@ -45,7 +45,14 @@ desktop: all build/in.kubre.houseplanner.png
 build/in.kubre.houseplanner.png: build/application-icon
 	$< "$@"
 
-$(BUNDLE)/MacOS/HousePlanner: $(SOURCES) $(HEADERS) $(DESKTOP)
+GRAPHICS = gpu_prelude.metal light_types.h surfaces.h shading.h trace_kernels.metal
+
+build/trace_kernels.inc: $(GRAPHICS)
+	mkdir -p build
+	set -e; for part in $^; do printf 'R"metal('; grep -vE '^#(pragma once|include ")' "$$part"; printf ')metal",\n'; done > "$@.tmp"
+	mv "$@.tmp" "$@"
+
+$(BUNDLE)/MacOS/HousePlanner: $(SOURCES) $(HEADERS) $(DESKTOP) build/trace_kernels.inc
 	mkdir -p $(BUNDLE)/MacOS $(BUNDLE)/Resources
 	zig c++ -target aarch64-macos.13.0 -nostdlib++ $(CXXFLAGS) $(INCLUDES) $(SOURCES) desktop_input.cpp -L$(SDK)/lib -lcairo -lSDL3 -o "$@"
 

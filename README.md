@@ -1,6 +1,6 @@
 # House Planner
 
-House Planner 2.9.5 lets you start with the land area alone. The Android app, the offline web page and the desktop app use the same C++ geometry, room editor, 3D renderer and editable plan files.
+House Planner 2.10 lets you start with the land area alone. The Android app, the offline web page and the desktop app use the same C++ geometry, room editor, 3D renderer and editable plan files.
 
 ## Start here
 
@@ -190,7 +190,7 @@ Open **3D → Interiors** and select a floor and room. You can also select the r
 
 ## Walk through the house
 
-On a computer, the walk and 3D views keep the same light, materials and shadows while you move, and sharpen in place when you stop. The plan view, phones and edits show a quick picture first. Saved floor images, 3D images and photos use the same light. PDF sheets stay as line drawings. The web page shows the quick picture only.
+On a computer, the walk and 3D views keep the same light, materials and shadows while you move, and sharpen in place when you stop. The plan view, phones and edits show a quick picture first. Saved floor images, 3D images and photos use the same light. PDF sheets stay as line drawings. The web page shows the quick picture only. On a Mac with Apple silicon, the graphics chip draws the plan, 3D, walk and exported pictures. If the chip is unavailable, the processor draws them.
 
 In **3D**, drag to rotate and scroll or pinch to zoom. **Exterior** changes the roof and walls. **Street view** faces the main road. Use **Walk in** to start at the entrance.
 

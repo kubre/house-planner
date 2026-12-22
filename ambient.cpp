@@ -1,16 +1,14 @@
 #include "rendering.h"
 
-static constexpr int margin=5;
-
 void prepareAmbient(AmbientField &field,double width,double depth) {
     field.scale=fmin(5.5,224/fmax(width,depth));
     if (field.scale<1.5f) {
         field.scale=0;
         return;
     }
-    field.width=(int)ceil(width*field.scale)+2*margin;
-    field.height=(int)ceil(depth*field.scale)+2*margin;
-    field.layers=(int)ceil(storeyHeight*field.scale)+2*margin;
+    field.width=(int)ceil(width*field.scale)+2*ambientMargin;
+    field.height=(int)ceil(depth*field.scale)+2*ambientMargin;
+    field.layers=(int)ceil(storeyHeight*field.scale)+2*ambientMargin;
     int count=field.width*field.height*field.layers;
     field.density.resize(2*count);
     memset(field.density.data+count,0,count);
@@ -22,7 +20,7 @@ struct Range {
 };
 
 static Range cells(double x,double width,float scale,int count) {
-    float a=margin+x*scale,b=a+width*scale;
+    float a=ambientMargin+x*scale,b=a+width*scale;
     if (a>b) {float t=a;a=b;b=t;}
     return {(int)fmax(0,floorf(a)),(int)fmin(count,ceilf(b)),a,b};
 }
@@ -85,20 +83,5 @@ void diffuseAmbient(AmbientField &field) {
 }
 
 float ambientShade(const AmbientField &field,Position p,Position n) {
-    float u=p.x*field.scale+margin-.5f+n.x*1.86f;
-    float v=p.y*field.scale+margin-.5f+n.y*1.86f;
-    float h=p.z*field.scale+margin-.5f+n.z*1.86f;
-    if (u<0 || v<0 || h<0 || u>=field.width-1 || v>=field.height-1 || h>=field.layers-1) return 0;
-    int x=(int)u,y=(int)v,z=(int)h;
-    u-=x;v-=y;h-=z;
-    const unsigned char *a=field.density.data+(z*field.height+y)*field.width+x;
-    auto sample=[&](const unsigned char *row) {
-        const unsigned char *next=row+field.width;
-        float low=row[0]+u*(row[1]-row[0]);
-        float high=next[0]+u*(next[1]-next[0]);
-        return low+v*(high-low);
-    };
-    float low=sample(a);
-    float value=low+h*(sample(a+field.width*field.height)-low);
-    return value>13 ? (value-13)*.00195f : 0;
+    return ambientShade(field.density.data,field.width,field.height,field.layers,field.scale,p,n);
 }
