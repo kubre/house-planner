@@ -578,6 +578,7 @@ int addSpace(Plan &plan, int floor, Kind kind, Rect bounds);
 Rect placeAt(const Plan &plan, int floor, Kind kind, Point cursor);
 bool editBounds(Plan &plan, const Plan &before, int index, Rect desired, bool shareWalls,Conflict *conflict=nullptr);
 bool scaleRoom(Plan &plan, const Plan &before, int index, int direction, bool shareWalls);
+bool turnParking(Plan &plan,int index);
 bool canJoin(const Space &a, const Space &b);
 bool joinSpaces(Plan &plan, int keep, int remove);
 int divideSpace(Plan &plan, int index, bool across, Kind kind);

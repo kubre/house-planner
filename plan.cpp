@@ -1281,6 +1281,68 @@ bool scaleRoom(Plan &plan, const Plan &before, int index, int direction, bool sh
     return false;
 }
 
+static Rect remainder(Rect space,Rect taken,Rect freed) {
+    if (!overlaps(space,taken)) return space;
+    const Rect parts[]={{space.x,space.y,taken.x-space.x,space.h},
+                        {right(taken),space.y,right(space)-right(taken),space.h},
+                        {space.x,space.y,space.w,taken.y-space.y},
+                        {space.x,bottom(taken),space.w,bottom(space)-bottom(taken)}};
+    Rect best={};
+    for (Rect part:parts) {
+        if (part.w<4 || part.h<4) continue;
+        double x=fmin(part.x,freed.x),y=fmin(part.y,freed.y);
+        Rect joined={x,y,fmax(right(part),right(freed))-x,fmax(bottom(part),bottom(freed))-y};
+        if (area(freed)>epsilon && fabs(area(joined)-area(part)-area(freed))<epsilon) part=joined;
+        if (area(part)>area(best)) best=part;
+    }
+    return best;
+}
+
+static bool placeParking(Plan &plan,const Plan &before,int index,Rect target) {
+    const Space &parking=before.spaces[index];
+    if (!placementFits(before,parking.floor,Parking,target)) return false;
+    Rect old=parking.bounds;
+    Rect freed=target.x>old.x+epsilon ? Rect{old.x,old.y,target.x-old.x,old.h} :
+               right(target)<right(old)-epsilon ? Rect{right(target),old.y,right(old)-right(target),old.h} :
+               target.y>old.y+epsilon ? Rect{old.x,old.y,old.w,target.y-old.y} :
+               Rect{old.x,bottom(target),old.w,fmax(0,bottom(old)-bottom(target))};
+    plan.spaces[index].bounds=target;
+    for (int i=0;i<before.spaces.count;++i) {
+        const Space &s=before.spaces[i];
+        if (i==index || s.floor!=parking.floor || !overlaps(s.bounds,target)) continue;
+        if (enclosed(s) || s.kind==Parking || s.kind==Cutout) return false;
+        Rect rest=remainder(s.bounds,target,freed);
+        if (!rest.w || !placementFits(before,s.floor,s.kind,rest)) return false;
+        plan.spaces[i].bounds=rest;
+        freed={};
+    }
+    return keepsAccess(plan,before,index);
+}
+
+bool turnParking(Plan &plan,int index) {
+    const Plan before=plan;
+    const Space &parking=before.spaces[index];
+    const Choice &cars=configurationChoice(parking.decor.layout==Automatic ? OneCar : parking.decor.layout);
+    bool upright=roomTurn(parking)%2;
+    Rect r=parking.bounds;
+    const double depths[]={18,16.5,15},spare[]={2,1,0},anchors[]={0,1,.5};
+    for (int share=0;share<2;++share)
+        for (double depth:depths) for (double extra:spare) {
+            double w=upright ? cars.width+extra : depth,h=upright ? depth : cars.width+extra;
+            for (double x:anchors) for (double y:anchors) {
+                Rect target={r.x+(r.w-w)*x,r.y+(r.h-h)*(1-y),w,h};
+                bool fits=share ? editBounds(plan,before,index,target,true) && keepsAccess(plan,before,index) :
+                                  placeParking(plan,before,index,target);
+                if (fits) {
+                    plan.spaces[index].turns=upright ? 0 : 1;
+                    return true;
+                }
+                for (int i=0;i<before.spaces.count;++i) plan.spaces[i].bounds=before.spaces[i].bounds;
+            }
+        }
+    return false;
+}
+
 void connectNearest(Plan &plan, int id) {
     if (!id) return;
     const Space &a=plan.spaces[findSpace(plan,id)];

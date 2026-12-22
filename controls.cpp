@@ -1526,6 +1526,15 @@ static void suggest(Action action, int value, bool sampled=false) {
 static void rotateContents(Space &space,Plan *plan=nullptr) {
     int old=roomTurn(space);
     space.turns=furnitureTurns(space.kind,space.bounds,(old+1)%4,space.decor.layout);
+    if (plan && space.kind==Parking && carFits(space.bounds) && (space.turns-old)%2==0 &&
+        !turnParking(*plan,findSpace(*plan,space.id))) {
+        const Choice &cars=configurationChoice(space.decor.layout==Automatic ? OneCar : space.decor.layout);
+        char w[26],d[26],text[120];
+        shortDistance(w,sizeof(w),cars.width,plan->metric);
+        shortDistance(d,sizeof(d),cars.depth,plan->metric);
+        snprintf(text,sizeof(text),"No space to turn the car. It needs %s × %s. Move a room first.",w,d);
+        notify(text,true);
+    }
     if (!plan || space.kind!=Stairs) return;
     for (int direction=-1;direction<=1;direction+=2) {
         int index=linkedFlight(*plan,space,direction);
@@ -3108,7 +3117,7 @@ static void roomAction(Action action,int value) {
     remember(currentHistory(),plan);
     int previous=roomTurn(s);
     s.decor=style;
-    if (action==Rotate) rotateContents(s);
+    if (action==Rotate) rotateContents(s,s.kind==Parking ? &plan : nullptr);
     if (action==ChooseConfiguration) view.item=0;
     if (action==ChooseConfiguration || action==ChooseToilet || action==ResetFittings) {
         orientFurniture(plan,s.floor,s.id);
