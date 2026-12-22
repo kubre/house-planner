@@ -1,3 +1,4 @@
+#include <time.h>
 #include "planner.h"
 #include "model.h"
 #include "fittings.h"
@@ -162,8 +163,16 @@ void initialize(bool load) {
         snprintf(path,sizeof(path),"%sCurrent.house",saveDirectory);
         if (access(path,F_OK)!=0) autosave();
         else if (!loadPlan(path,app.plan)) {
-            notify("Could not read your previous plan. Autosave is off.",true);
-            app.draftUnavailable=true;
+#ifdef __EMSCRIPTEN__
+            bool aside=false;
+#else
+            char copy[1240];
+            snprintf(copy,sizeof(copy),"%sDesign-%012lld-99.house",saveDirectory,(long long)time(nullptr));
+            bool aside=rename(path,copy)==0;
+#endif
+            app.saved=aside;
+            app.draftUnavailable=!aside;
+            notify(aside ? "Could not open your last plan. It is kept in My plans." : "Could not read your previous plan. Autosave is off.",true);
         } else app.saved=true;
         snprintf(path,sizeof(path),"%sSilent",saveDirectory);
         app.silent=access(path,F_OK)==0;
@@ -290,9 +299,9 @@ void resumeSession() {
     int level,selected,spaces,grid,furniture,below,shared,undo,redo;
     double zoom,x,y;
     if (fscanf(file,"%d %d %d %d %d %d %d %lf %lf %lf %d %d",&level,&selected,&spaces,&grid,&furniture,&below,&shared,
-        &zoom,&x,&y,&undo,&redo)==12 && level>=0 && level<app.plan.floors && zoom>=.35 && zoom<=8 &&
+        &zoom,&x,&y,&undo,&redo)==12 && level>=0 && zoom>=.35 && zoom<=8 &&
         isfinite(x) && isfinite(y) && undo>=0 && undo<=historyLimit && redo>=0 && redo<=historyLimit-undo) {
-        app.level=level; app.step=spaces==Rooms ? Rooms : spaces==Margins ? Margins : Land; app.grid=grid; app.furniture=furniture; app.below=below;
+        app.level=level<app.plan.floors ? level : app.plan.floors-1; app.step=spaces==Rooms ? Rooms : spaces==Margins ? Margins : Land; app.grid=grid; app.furniture=furniture; app.below=below;
         app.sharedWalls=shared; app.zoom=zoom; app.offset={x,y};
         if (findSpace(app.plan,selected)>=0) app.selected=selected;
         bool valid=true;
@@ -499,6 +508,17 @@ static void restore(bool redo) {
     autosave();
 }
 
+static const char *keepTrial() {
+    if (app.menu!=HouseIdeas || !drafts.undo) return nullptr;
+    for (int i=drafts.undo;i>=0;--i) {
+        const Plan &idea=i==drafts.undo ? proposedHome : drafts.entries[(drafts.start+i)%historyLimit];
+        if (idea.mode!=Manual || !idea.spaces.count || samePlan(idea,app.plan,false)) continue;
+        remember(history,idea,{true,Rooms,app.ideaLevel<idea.floors ? app.ideaLevel : 0});
+        return keepDesign(idea) ? "Your idea is in My plans. Undo opens it again." : "Undo opens your idea again.";
+    }
+    return nullptr;
+}
+
 void cancelEdit() {
     app.balconyRoom=0;
     if (app.ruler.active) {measureAction(CloseMeasure);return;}
@@ -529,6 +549,8 @@ void cancelEdit() {
         return;
     }
     if (app.drag!=NoDrag && app.drag!=Pan && app.drag!=Orbit && app.menu!=HouseIdeas) app.plan = app.before;
+    const char *kept=keepTrial();
+    drafts.undo=drafts.redo=0;
     if (app.menu==HouseIdeas) app.model=false;
     app.trialLand=app.addingRoom=false;
     app.floorOptions=false;
@@ -545,6 +567,7 @@ void cancelEdit() {
     app.messageUntil = 0;
     app.blocked = false;
     app.dirty = true;
+    if (kept) notify(kept);
 }
 
 static bool protectPlan() {
@@ -598,6 +621,7 @@ bool openDesign(const Plan &plan) {
     }
     Plan before=app.plan;
     PlanView previous={true,app.step,app.level};
+    if (&plan==&proposedHome) drafts.undo=0;
     cancelEdit();
     app.plan=plan;
     app.step=plan.spaces.count ? Rooms : Land;
@@ -1649,6 +1673,9 @@ static void saveTrialEdit(const Plan &before, bool changedTypes,PlanView view) {
     updateConnections(proposedHome);
     prepareLayouts();
     checkTrial();
+#ifndef __EMSCRIPTEN__
+    saveSession();
+#endif
 }
 
 static bool changeTrialLand(Plot p) {
@@ -1877,6 +1904,7 @@ static void previewAction(Action action, int value, bool sampled) {
     if (action==UseHome) {
         if (app.plan.mode==Manual && app.plan.spaces.count && app.plan.requirements.floorCount==proposedHome.requirements.floorCount &&
             samePlan(app.plan,proposedHome,false)) {
+            drafts.undo=0;
             cancelEdit();
             app.step=Rooms;app.level=app.ideaLevel;app.selected=app.ideaSelected;app.scroll=0;
             return;

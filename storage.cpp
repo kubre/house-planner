@@ -129,8 +129,8 @@ bool readPlan(FILE *in, Plan &plan) {
     if (fscanf(in,"%lf %lf %lf %lf %lf %lf %d %lf %lf %d",&p.area,&p.width,&p.front,&p.back,
         &p.left,&p.right,&shape,&p.cutWidth,&p.cutDepth,&p.corner)!=10 || shape<0 || shape>2) return false;
     p.shape = (Shape)shape;
+    if (!usablePlot(p)) return false;
     plan.plot = p;
-    if (!changePlot(plan,p)) return false;
     int count, links;
     if (fscanf(in,"%d %d %d %d %d",&metric,&plan.floors,&plan.nextId,&count,&links)!=5 ||
         plan.floors<1 || plan.floors>floorLimit || plan.nextId<1 || plan.nextId>100000000 ||
@@ -345,20 +345,21 @@ bool readPlan(FILE *in, Plan &plan) {
         }
         if (s.floor<0 || s.floor>=plan.floors || s.id<=0 || s.id>=plan.nextId ||
             s.turns<0 || s.turns>3 || findSpace(plan,s.id)>=0 || !isfinite(r.x) || !isfinite(r.y) ||
-            !fits(plan,s.floor,r,0,(Kind)kind)) return false;
+            !(r.w>=1-epsilon && r.w<=10000) || !(r.h>=1-epsilon && r.h<=10000)) return false;
         s.kind = (Kind)kind;
         plan.spaces.append() = s;
     }
-    if (plan.entrance.mode==PlacedEntrance && findSpace(plan,plan.entrance.room)<0) return false;
+    if (plan.entrance.mode==PlacedEntrance && findSpace(plan,plan.entrance.room)<0) plan.entrance={};
     for (int i=0;i<links;++i) {
         int a,b,automatic=0;
         if (fscanf(in,"%d %d",&a,&b)!=2 || (version>=2 && fscanf(in,"%d",&automatic)!=1) ||
-            linked(plan,a,b) || !toggleLink(plan,a,b,automatic!=0)) return false;
+            a<=0 || b<=0) return false;
+        bool added=!linked(plan,a,b) && toggleLink(plan,a,b,automatic!=0);
         if (version>=13) {
             int type,position,width;
             if (fscanf(in,"%d %d %d",&type,&position,&width)!=3 || type<0 || type>=doorTypeCount ||
                 position < -1 || position>1000 || width<0 || width>40000) return false;
-            plan.links[i].door={(DoorType)type,(short)position,(unsigned short)width};
+            if (added) plan.links[plan.links.count-1].door={(DoorType)type,(short)position,(unsigned short)width};
         }
     }
     if (version>=26) {
@@ -375,7 +376,7 @@ bool readPlan(FILE *in, Plan &plan) {
         b.surface=(YardSurface)surface;
         b.fence=(BoundaryType)fence;
     }
-    if (rulebook(plan.plot.place) && plan.plot.setbackMode==EnforceSetbacks && !validProjections(plan)) plan.plot.setbackMode=WarnSetbacks;
+    if (plan.plot.setbackMode==EnforceSetbacks && !validProjections(plan)) plan.plot.setbackMode=WarnSetbacks;
     return validProjections(plan);
 }
 
@@ -406,6 +407,7 @@ void autosave() {
     if (!app.saved) notify("Browser storage is unavailable. Download a .house file.",true);
 #else
     if (!app.saved) notify("Could not save this edit. Check available disk space.",true);
+    else saveSession();
 #endif
 }
 

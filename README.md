@@ -1,6 +1,6 @@
 # House Planner
 
-House Planner 2.9.4 lets you start with the land area alone. The Android app, the offline web page and the desktop app use the same C++ geometry, room editor, 3D renderer and editable plan files.
+House Planner 2.9.5 lets you start with the land area alone. The Android app, the offline web page and the desktop app use the same C++ geometry, room editor, 3D renderer and editable plan files.
 
 ## Start here
 
@@ -212,7 +212,9 @@ Rooms are rectangular. Automatic layouts use a rectangular portion of irregular 
 
 ## Keep and exchange designs
 
-The app keeps one working draft on this device. **Save**, **⌘S** or **Ctrl+S** keeps a separate version in **My plans**. On a phone, tap **Files** to find it. Edit the plan name there. Saving after an edit adds a new version. Saving the same unchanged version again leaves one copy. In **House ideas**, **Save copy** keeps the proposal without applying it.
+The app keeps one working draft on this device. **Save**, **⌘S** or **Ctrl+S** keeps a separate version in **My plans**. On a phone, tap **Files** to find it. Edit the plan name there. Saving after an edit adds a new version. Saving the same unchanged version again leaves one copy. In **House ideas**, **Save copy** keeps the proposal without applying it. If you change rooms in **House ideas** and leave without **Use plan**, the app keeps your version in **My plans**, and **Undo** opens it.
+
+The Android and desktop apps also store the undo steps and an unfinished idea after each edit, so they return after the app closes unexpectedly. If a draft cannot be opened, the app keeps the file in **My plans**.
 
 Before you switch to another house, clear a floor or replace a furnished floor, the app keeps the current design. If it cannot keep it, it stops the change. Open **My plans → History** or **Files → History** to compare and restore up to 80 recent edits. Use **Save** to keep a restored draft. History can be lost when you close a browser tab or the app exits unexpectedly. Save an editable file to keep a backup outside the app.
 

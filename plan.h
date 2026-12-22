@@ -480,6 +480,7 @@ bool onPlot(const Plot &plot, Point point, bool inner);
 Point cutPoint(const Plot &p, bool inner);
 Point widthHandle(const Plot &p);
 Point depthHandle(const Plot &p);
+bool usablePlot(const Plot &p);
 bool changePlot(Plan &plan, const Plot &p);
 enum BuildingLimit { WithinLimits, GroundCover, FloorArea, BuildingHeight };
 struct BuildingUse {

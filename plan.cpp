@@ -428,12 +428,15 @@ static Plot keepMinimum(Plot p) {
     return p;
 }
 
+bool usablePlot(const Plot &p) {
+    return p.front>=0 && p.back>=0 && p.left>=0 && p.right>=0 && p.area >= 25 && p.area <= 10000000 &&
+           p.width >= 3 && p.width <= 10000 && p.cutWidth >= .05 && p.cutWidth <= .8 && p.cutDepth >= .05 && p.cutDepth <= .8 &&
+           p.corner>=0 && p.corner<=3 && depth(p) >= 3 && depth(p) <= 10000;
+}
+
 bool changePlot(Plan &plan, const Plot &desired) {
-    if (!(desired.front>=0 && desired.back>=0 && desired.left>=0 && desired.right>=0)) return false;
+    if (!usablePlot(desired)) return false;
     const Plot p=keepMinimum(desired);
-    if (!(p.area >= 25 && p.area <= 10000000 && p.width >= 3 && p.width <= 10000 &&
-          p.cutWidth >= .05 && p.cutWidth <= .8 && p.cutDepth >= .05 && p.cutDepth <= .8 &&
-          depth(p) >= 3 && depth(p) <= 10000)) return false;
     if (plan.spaces.count && samePlotGeometry(plan.plot,p)) {
         Plot previous=plan.plot;
         plan.plot=p;
@@ -443,7 +446,6 @@ bool changePlot(Plan &plan, const Plot &desired) {
     }
     Rect next = layout(p);
     if (next.w < 1 || next.h < 1) return false;
-    if (p.corner<0 || p.corner>3) return false;
     if (p.shape==Corner && (envelope(p).w-p.width*p.cutWidth<1 || envelope(p).h-depth(p)*p.cutDepth<1)) return false;
     bool enforce=p.setbackMode==EnforceSetbacks;
     if (!enforce) {
@@ -1321,6 +1323,7 @@ void connectNearest(Plan &plan, int id) {
 }
 
 void updateConnections(Plan &plan) {
+    if (plan.entrance.mode==PlacedEntrance && findSpace(plan,plan.entrance.room)<0) plan.entrance={};
     for (int i=plan.links.count-1;i>=0;--i) {
         const Link &link=plan.links[i];
         if (!link.automatic) continue;
