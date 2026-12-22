@@ -57,35 +57,37 @@ static void include(Wing &wing,Kind kind,FloorLimits limits) {
     wing.depth+=room.depth;
 }
 
+static double roomCost(Kind kind,Rect r) {
+    if (kind==Passage) return .9+area(r)/106;
+    double length=fmax(r.w,r.h),width=fmin(r.w,r.h);
+    double excess=fmax(0,length/width-(kind==Hall ? 1.6 : 1.95));
+    double cost=(kind==Hall ? 3.9 : 2.8)*excess*excess;
+    RoomSize room=sizes(kind);
+    double x=log(r.w/room.width),y=log(r.h/room.depth);
+    cost+=(x*x+y*y)*2+(x-y)*(x-y);
+    if (kind==Bath && area(r)>75) cost+=(area(r)-75)/20;
+    if (kind==Hall) {
+        if (area(r)>340) cost+=(area(r)-340)/28;
+        if (area(r)<137) cost+=(137-area(r))/44;
+    }
+    if (kind==Kitchen) {
+        if (area(r)>200) cost+=(area(r)-200)/55;
+        if (width<8) cost+=(8-width)*.85;
+        if (area(r)<80) cost+=(80-area(r))*.08;
+    }
+    if (kind==Bedroom) {
+        if (area(r)>200) cost+=(area(r)-200)/40;
+        if (width<10) cost+=(10-width)*1.05;
+        if (area(r)<98) cost+=(98-area(r))*.097;
+    }
+    if (kind==Office && width<6.5) cost+=6.5-width;
+    return cost;
+}
+
 static void append(FloorLayout &floor, Kind kind, Rect r) {
     floor.kind[floor.count]=kind;
     floor.bounds[floor.count++]=r;
-    if (kind==Passage) {
-        floor.cost+=.9+area(r)/106;
-        return;
-    }
-    double length=fmax(r.w,r.h),width=fmin(r.w,r.h);
-    double excess=fmax(0,length/width-(kind==Hall ? 1.6 : 1.95));
-    floor.cost+=(kind==Hall ? 3.9 : 2.8)*excess*excess;
-    RoomSize room=sizes(kind);
-    double x=log(r.w/room.width),y=log(r.h/room.depth);
-    floor.cost+=(x*x+y*y)*2+(x-y)*(x-y);
-    if (kind==Bath && area(r)>75) floor.cost+=(area(r)-75)/20;
-    if (kind==Hall) {
-        if (area(r)>395) floor.cost+=(area(r)-395)/56;
-        if (area(r)<137) floor.cost+=(137-area(r))/44;
-    }
-    if (kind==Kitchen) {
-        if (area(r)>200) floor.cost+=(area(r)-200)/55;
-        if (width<8) floor.cost+=(8-width)*.85;
-        if (area(r)<75) floor.cost+=(75-area(r))*.04;
-    }
-    if (kind==Bedroom) {
-        if (area(r)>200) floor.cost+=(area(r)-200)/40;
-        if (width<10) floor.cost+=(10-width)*1.05;
-        if (area(r)<98) floor.cost+=(98-area(r))*.097;
-    }
-    if (kind==Office && width<6.5) floor.cost+=6.5-width;
+    floor.cost+=roomCost(kind,r);
 }
 
 static Rect orient(Rect r, Rect site, bool turn) {
@@ -738,6 +740,110 @@ static void clearSuggestedDoors(Plan &plan,int first) {
     }
 }
 
+static double windowWidth(const Plan &plan,const Space &room) {
+    RoomWall walls[4]={};
+    roomWindows(plan,room,walls);
+    double width=0;
+    for (const RoomWall &wall:walls) width+=wall.window.width;
+    return width;
+}
+
+static Rect takeBath(Rect &room,int side) {
+    constexpr double width=5.5;
+    Rect bath=room;
+    if (side%2) {room.w-=width;bath.w=width;}
+    else {room.h-=width;bath.h=width;}
+    if (side==BackSide) room.y+=width;
+    if (side==RightSide) bath.x=right(room);
+    if (side==FrontSide) bath.y=bottom(room);
+    if (side==LeftSide) room.x+=width;
+    return bath;
+}
+
+static void keepConnected(Plan &plan,int id) {
+    int floor=plan.spaces[findSpace(plan,id)].floor;
+    for (int i=0;i<plan.links.count;++i) {
+        const Link &link=plan.links[i];
+        if ((link.a==id || link.b==id) && plan.spaces[findSpace(plan,link.a==id ? link.b : link.a)].floor==floor) return;
+    }
+    connectNearest(plan,id);
+}
+
+static void addSecondBath(Plan &plan,int first) {
+    int bedrooms=0,baths=0;
+    for (int i=0;i<plan.spaces.count;++i) {
+        if (plan.spaces[i].kind==Bedroom) ++bedrooms;
+        if (plan.spaces[i].kind==Bath) ++baths;
+    }
+    if (bedrooms<2 || baths!=1) return;
+    PlanReview before;
+    inspectPlan(plan,before);
+    Plan best;
+    double least=1e9;
+    int variant=scheme(plan.requirements);
+    for (int i=first;i<plan.spaces.count;++i) {
+        if (plan.spaces[i].kind!=Bedroom) continue;
+        for (int side=0;side<4;++side) {
+            Rect room=plan.spaces[i].bounds,bath=takeBath(room,side);
+            if (fmin(room.w,room.h)<10 || area(room)<115 || fmax(bath.w,bath.h)>13) continue;
+            Plan next=plan;
+            next.spaces[i].bounds=room;
+            int level=next.spaces[i].floor,id=addSpace(next,level,Bath,bath);
+            if (!id) continue;
+            updateConnections(next);
+            keepConnected(next,next.spaces[i].id);
+            if (!toggleLink(next,next.spaces[i].id,id,true)) continue;
+            next.links[next.links.count-1].door.type=PocketDoor;
+            Space &added=next.spaces[next.spaces.count-1];
+            next.spaces[i].decor=suggestedInterior(next.spaces[i],variant);
+            added.decor=suggestedInterior(added,variant);
+            orientFurniture(next,level);
+            clearSuggestedDoors(next,first);
+            if (!windowWidth(next,next.spaces[i])) continue;
+            double cost=fabs(log(room.w/room.h))*3+fmax(0,fmax(bath.w,bath.h)-9)*.3+(windowWidth(next,added) ? 0 : 2);
+            if (cost>=least) continue;
+            PlanReview after;
+            inspectPlan(next,after);
+            if (after.count>before.count) continue;
+            least=cost;best=next;
+        }
+    }
+    if (least<1e9) plan=best;
+}
+
+static void divideLongBath(Plan &plan,int first) {
+    PlanReview before;
+    inspectPlan(plan,before);
+    int count=plan.spaces.count;
+    for (int i=first;i<count;++i) {
+        if (plan.spaces[i].kind!=Bath) continue;
+        Rect r=plan.spaces[i].bounds;
+        bool deep=r.h>r.w;
+        double length=deep ? r.h : r.w,width=deep ? r.w : r.h;
+        if (length<13 || width<5) continue;
+        for (int end=0;end<2;++end) {
+            Plan next=plan;
+            Rect bath=r,wash=r;
+            if (deep) {bath.h=8;wash.h=length-8;if (end) bath.y+=wash.h;else wash.y+=8;}
+            else {bath.w=8;wash.w=length-8;if (end) bath.x+=wash.w;else wash.x+=8;}
+            next.spaces[i].bounds=bath;
+            int id=addSpace(next,next.spaces[i].floor,Utility,wash);
+            if (!id) continue;
+            updateConnections(next);
+            keepConnected(next,next.spaces[i].id);
+            connectNearest(next,id);
+            next.spaces[i].decor=suggestedInterior(next.spaces[i],scheme(plan.requirements));
+            orientFurniture(next,next.spaces[i].floor);
+            clearSuggestedDoors(next,first);
+            PlanReview after;
+            inspectPlan(next,after);
+            if (after.count>before.count) continue;
+            plan=next;
+            break;
+        }
+    }
+}
+
 static bool planPrivateFloor(Rect site,Rect stairs,HomeOptions options,FloorLayout &living,FloorLayout &sleep) {
     double width=fmin(28.,site.w);
     double depth=fmin(16.,site.h-stairs.h);
@@ -766,19 +872,29 @@ static bool planPrivateFloor(Rect site,Rect stairs,HomeOptions options,FloorLayo
 }
 
 static void growRooms(FloorLayout &floor,Rect site,Rect stairs) {
-    double left=stairs.x,base=bottom(stairs);
+    double left=stairs.x,base=bottom(stairs),hall=0;
     for (int i=0;i<floor.count;++i) {
         left=fmin(left,floor.bounds[i].x);
         base=fmax(base,bottom(floor.bounds[i]));
+        if (floor.kind[i]==Hall) hall=area(floor.bounds[i]);
     }
     double across=left<stairs.x-epsilon ? fmin(1.25,(stairs.x-site.x)/(stairs.x-left)) : 1;
     double along=base>bottom(stairs)+epsilon ? fmin(1.25,(bottom(site)-bottom(stairs))/(base-bottom(stairs))) : 1;
+    if (hall*across*along>400) {
+        along=limit(400/(hall*across),1,along);
+        across=limit(400/(hall*along),1,across);
+    }
+    if (left<stairs.x-epsilon && stairs.x-(stairs.x-left)*across<site.x+2.5) across=(stairs.x-site.x)/(stairs.x-left);
+    if (base>bottom(stairs)+epsilon && bottom(stairs)+(base-bottom(stairs))*along>bottom(site)-2.5)
+        along=(bottom(site)-bottom(stairs))/(base-bottom(stairs));
     auto column=[&](double x) {return x<stairs.x ? stairs.x-(stairs.x-x)*across : x;};
     auto row=[&](double y) {return y>bottom(stairs) ? bottom(stairs)+(y-bottom(stairs))*along : y;};
     for (int i=0;i<floor.count;++i) {
         Rect &r=floor.bounds[i];
         double x=column(r.x),y=row(r.y);
-        r={x,y,column(right(r))-x,row(bottom(r))-y};
+        Rect grown={x,y,column(right(r))-x,row(bottom(r))-y};
+        floor.cost+=roomCost(floor.kind[i],grown)-roomCost(floor.kind[i],r);
+        r=grown;
     }
 }
 
@@ -947,6 +1063,8 @@ static bool tryHome(const Plan &source, HomeOptions options, Plan &result, Rect 
     if (found) {
         for (int i=fixed ? 1 : 0;i<result.floors;++i) orientFurniture(result,i);
         clearSuggestedDoors(result,fixed ? source.spaces.count : 0);
+        addSecondBath(result,fixed ? source.spaces.count : 0);
+        divideLongBath(result,fixed ? source.spaces.count : 0);
     }
     return found;
 }
@@ -1464,16 +1582,9 @@ static bool attachBath(Plan &plan,int first) {
         if (s.kind==Bedroom && (largest<0 || area(s.bounds)>area(plan.spaces[largest].bounds))) largest=i;
     }
     if (largest<0) return false;
-    constexpr double width=5.5;
     Rect r=plan.spaces[largest].bounds;
     for (int side=0;side<4;++side) {
-        Rect room=r,bath=r;
-        if (side%2) {room.w-=width;bath.w=width;}
-        else {room.h-=width;bath.h=width;}
-        if (side==BackSide) room.y+=width;
-        if (side==RightSide) bath.x=right(room);
-        if (side==FrontSide) bath.y=bottom(room);
-        if (side==LeftSide) room.x+=width;
+        Rect room=r,bath=takeBath(room,side);
         if (fmin(room.w,room.h)<9.5 || fmax(bath.w,bath.h)>13 || daylight(plan.plot,room)<5) continue;
         Plan next=plan;
         next.spaces[largest].bounds=room;
