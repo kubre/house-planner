@@ -15,7 +15,7 @@ enum Action {
     HouseIdeas, GroundChoice, BedroomChoice, ToggleExtra, FlipHome, PreviewFloor, UseHome,
     AddHere, ToggleDoor, JoinRooms, SplitRoom, ChangeDivision, CloseSelection, Dismiss, FitToPlot,
     ChooseSetbackMode, BalconyPanel, BalconySide, BalconyDepth, AddBalcony, FloorActions, NorthDial, RoomActions, PlacePerson, EditPartition, FollowLink, AddStairs, StartHome, ChooseLayout,
-    CheckPlan, ReviewConcern, ApplyRepair, ReviewFloor, EditRoom,
+    CheckPlan, ReviewConcern, ApplyRepair, ReviewFloor, EditRoom, ShowConcern, FixConcern,
     ComparePlan, CompareFloor, ShowExterior, ShowStreet, ChooseFinish, ChooseRoof, ChooseCladding, ChooseRoofCover,
     SelectEdge, AdjustEdge, LeaveSpace, SetEdgeGap, ChooseRoomType, EditTrialLand,
     FloorOptions, SetFloorCount, PreviewExterior, MoreSpaces, PositionStairs, ToggleSizes, SelectStairs,
@@ -173,7 +173,7 @@ struct RulerView {
     Point offset;
 };
 
-enum Sound { NoSound, StepSound, PlaceSound, DoneSound };
+enum Sound { NoSound, StepSound, PlaceSound, DoneSound, StopSound };
 
 struct HomeProgress {
     int done,total;
@@ -213,7 +213,9 @@ struct Editor {
     int handle, dragLevel;
     Field activeEdge;
     Point edgeAnchor;
-    bool moved, blocked;
+    bool moved, blocked, refit;
+    Conflict conflict;
+    char refusal[180];
     bool hasPreview;
     Rect ghost;
     Kind placing;
@@ -267,7 +269,6 @@ struct Editor {
     int floorPage,interiorFloor;
     bool interactive,silent,limits;
     Sound sound;
-    BuildingLimit limitReached;
     char placeQuery[80];
     double placeTop;
 };
@@ -308,7 +309,17 @@ HomeProgress homeProgress();
 void drawProgress(Rect r);
 constexpr int soundRate=44100;
 int soundSamples(Sound sound,float *samples,int capacity);
-void limitText(char *text,int size,const Plan &plan,BuildingLimit limit);
+void limitText(char *text,int size,const Plan &plan,BuildingLimit limit,bool proposed);
+void conflictText(char *text,int size,const Plan &plan,const Conflict &conflict,bool proposed);
+void concernText(char *text,int size,const Plan &plan,const Concern &issue);
+const char *repairName(const Plan &plan,const Concern &issue);
+const PlanReview &liveReview();
+void drawMessage(const char *text,Point center,double width,bool error);
+void drawConflict(const Plan &plan,const Conflict &conflict);
+void drawProblems(const Plan &plan,int level);
+void drawRefusal();
+void drawConcernStatus(Rect r);
+bool fieldProblem(char *text,int size);
 void doorControls(Rect panel,const Plan &plan,const Space &a,const Space &b,int link);
 void drawRoomEditor(double width,double height);
 void prepareStylePictures(const Plan &plan,const Space &room);

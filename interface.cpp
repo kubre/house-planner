@@ -987,7 +987,7 @@ static void gapReadout(const Plan &plan) {
     char distance[28],area[36],text[150];
     number(distance,sizeof(distance),gapValue(plan.plot,(Field)app.handle)*unit(plan));
     number(area,sizeof(area),buildableArea(plan.plot)*squareUnit(plan),1);
-    if (app.blocked) snprintf(text,sizeof(text),"Limit reached   ·   %s %s is the last gap that fits",distance,lengthUnit());
+    if (app.blocked) snprintf(text,sizeof(text),"%s %s is the last gap that fits",distance,lengthUnit());
     else snprintf(text,sizeof(text),"%s   ·   %s %s      /      %s %s for your home",
                   app.matchGaps && !app.menu ? "All sides" : names[app.handle-Front],distance,lengthUnit(),area,areaUnit());
     double width=fmin(app.view.canvas.w-30,textWidth(text,15,true)+42);
@@ -1060,8 +1060,17 @@ static void toolbar(double width, double height, double left) {
     commandButton({viewX+2*slot,0,slot,46},EnterWalk,EyeIcon,"Walk");
     double x=viewX+3*slot+8;
     double space=width-273-x;
-    if (app.plan.spaces.count)
+    if (app.plan.spaces.count) {
+        int problems=liveReview().count;
         commandButton({x,6,40,34},CheckPlan,CheckIcon,nullptr,false,false,"Check plan");
+        if (problems) {
+            char amount[12];
+            snprintf(amount,sizeof(amount),"%d",problems);
+            double w=fmax(17,textWidth(amount,11,true)+9);
+            fill({x+31-w*.5,6,w,17},0xe0703a,8.5);
+            label(amount,x+31,14.5,11,paper,true,.5);
+        }
+    }
     commandButton({x+40,6,40,34},PlanDetails,RulerIcon,nullptr,false,false,"Plan details, sizes and construction");
     commandButton({width-273,6,34,34},canUndo() ? Undo : None,UndoIcon,nullptr,false,false,"Undo");
     commandButton({width-237,6,34,34},canRedo() ? Redo : None,RedoIcon,nullptr,false,false,"Redo");
@@ -1173,6 +1182,12 @@ static void toolbar(double width, double height, double left) {
         int options=app.level ? 5 : 4;
         double x=width-190-3-39*options;
         if (x<left+300) x=left+302;
+        if (app.step==Rooms && !app.sitePanel && !app.menu && !app.confirmation && app.drag==NoDrag &&
+            app.messageUntil<=now() && !app.field && app.plan.spaces.count) {
+            Rect gap={left+303,height-51,x-left-314,46};
+            if (gap.w<330) gap={left+12,height-103,width-left-24,46};
+            drawConcernStatus(gap);
+        }
         double span=fmin(39,(width-189-x)/options);
         card({x-3,y-4,options*span+6,42},8);
         button({x+(options-1)*span,y,span,34},ToggleSound,0,SoundIcon,nullptr,!app.silent,false,false,app.silent ? "Turn sound on" : "Turn sound off");
@@ -1827,11 +1842,14 @@ static void trialControls(double width, double height) {
     if (app.ideaSwap || alert || preview) {
         char size[160];
         const char *message=position ? (app.sampleFits ? "Click to move stairs on linked floors." : "No clear route here. Try another position.") :
-                            preview ? sizePreview(size,sizeof(size)) : alert ? app.message : "Click another room to swap.";
+                            preview ? sizePreview(size,sizeof(size)) : "Click another room to swap.";
         double w=fmin(app.view.canvas.w-30,textWidth(message,13,true)+28);
-        bool problem=preview ? !app.sampleFits : alert && app.error;
-        fill({midX(app.view.canvas)-w*.5,y-48,w,35},problem ? warning : alert || preview ? pine : ink,9);
-        label(message,midX(app.view.canvas),y-30,13,paper,true,.5,w-16);
+        bool problem=preview && !app.sampleFits;
+        if (alert && !preview) drawMessage(app.message,{midX(app.view.canvas),y-32},app.view.canvas.w-30,app.error);
+        else {
+            fill({midX(app.view.canvas)-w*.5,y-48,w,35},problem ? warning : preview ? pine : ink,9);
+            label(message,midX(app.view.canvas),y-30,13,paper,true,.5,w-16);
+        }
     }
 }
 
@@ -1993,10 +2011,10 @@ static void houseIdeas(double width, double height, double panel, double left) {
             int count=layouts[app.repairLayout].floors;
             snprintf(fix,sizeof(fix),"Fit rooms on %d %s",count,count==1 ? "floor" : "floors");
         }
-        const char *problem=door ? "Missing doorway" :
-            app.review.concerns[0].problem==SmallSpace ? "Room too small" : "Check access";
+        char problem[180];
+        concernText(problem,sizeof(problem),proposedHome,app.review.concerns[0]);
         double x=width-490;
-        if (x>520) label(problem,x-14,23,13,0xffc393,true,1);
+        if (x>520) label(problem,x-14,23,13,0xffc393,true,1,x-440);
         commandButton({x,6,176,34},ApplyRepair,door ? LinkIcon : PlotIcon,fix,true);
     } else if (app.ideaValid) {
         commandButton({width-403,6,99,34},SaveCopy,SaveIcon,"Save copy",false,false,"Keep this idea in My plans");
@@ -2030,11 +2048,8 @@ static void houseIdeas(double width, double height, double panel, double left) {
     }
     double center=midX(app.view.canvas);
     if (!app.ideaValid) {changeSuggestions();return;}
-    if (app.model && !app.homeSample.action && app.messageUntil>now()) {
-        double messageWidth=fmin(width-left-24,textWidth(app.message,13,true)+28);
-        fill({center-messageWidth/2,height-116,messageWidth,35},app.error ? warning : pine,9);
-        label(app.message,center,height-98,13,paper,true,.5,messageWidth-18);
-    }
+    if (app.model && !app.homeSample.action && app.messageUntil>now())
+        drawMessage(app.message,{center,height-98},width-left-24,app.error);
     if (app.model && exteriorView(app.modelView)) {
         if (!app.sitePanel) exteriorControls(proposedHome);
         cameraControls(width,height,left,true);
@@ -2048,7 +2063,7 @@ static void houseIdeas(double width, double height, double panel, double left) {
     if (app.homeSample.action) return;
     if (app.drag==SetGap && app.moved) {gapReadout(proposedHome);return;}
     if (app.activeEdge) {
-        if (app.messageUntil>now()) label(app.message,center,height-100,14,warning,true,.5,width-left-26);
+        if (app.messageUntil>now()) drawMessage(app.message,{center,height-100},width-left-26,app.error);
         return;
     }
     fill({left,height-44,width-left,44},paper);
@@ -2093,9 +2108,8 @@ static void houseIdeas(double width, double height, double panel, double left) {
     if (app.drag==NoDrag && (app.wall.first || !hit(app.mouse).action)) wallControls();
     if (app.ideaSelected) {trialControls(width,height);return;}
     double y=height-22;
-    if (app.messageUntil>now()) {
-        label(app.message,center,y,14,warning,true,.5,width-left-12);
-    } else {
+    if (app.messageUntil>now()) drawMessage(app.message,{center,height-72},width-left-24,app.error);
+    {
         bool compact=width-left<730;
         button({compact ? center-64 : width-240,height-37,128,30},AddSpace,0,AddIcon,"Add a space",true);
         if (compact) return;
@@ -2733,10 +2747,11 @@ static void drawWorkspace(int width, int height) {
         snprintf(instruction,sizeof(instruction),"%s  ·  Click to place or drag to set the size. Esc cancels.",types[app.placing].name);
         message=instruction;
     }
-    if (message) {
+    if (message && message==app.message) drawMessage(message,{midX(app.view.canvas),height-105.},width-left-46,app.error);
+    else if (message) {
         double w=fmin(width-left-46,textWidth(message,13,true)+38);
         Rect toast={midX(app.view.canvas)-w/2,height-124.,w,38};
-        Color background=app.floorSample.action ? (app.sampleFits ? pine : warning) : app.messageUntil>now() && app.error ? warning : ink;
+        Color background=app.floorSample.action ? (app.sampleFits ? pine : warning) : ink;
         fill(toast,background,10);
         label(message,midX(toast),midY(toast),13,paper,true,.5,w-20);
     }
@@ -2757,10 +2772,17 @@ static void drawWorkspace(int width, int height) {
 }
 
 static void distanceReadout(int height) {
-    if (!lengthField(app.field)) return;
+    char problem[180];
+    bool wrong=fieldProblem(problem,sizeof(problem));
+    if (!wrong && !lengthField(app.field)) return;
     for (int i=app.targetCount-1;i>=0;--i) {
         const Target &target=app.targets[i];
         if (target.action!=EditField || target.value!=app.field) continue;
+        if (wrong) {
+            border(inset(target.r,-1),warning,2.2,8);
+            drawMessage(problem,{right(target.r)+240,midY(target.r)},440,true);
+            return;
+        }
         double y=midY(target.r)<height*.5 ? height-139 : 101;
         Rect readout={midX(app.view.canvas)-144,y,288,61};
         fill(readout,graphite,4,.97);
@@ -2787,6 +2809,7 @@ static void distanceReadout(int height) {
 
 void render(int width,int height) {
     drawWorkspace(width,height);
+    drawRefusal();
     distanceReadout(height);
     if (app.floorPicker) drawFloorPicker(width,height);
     retireTrace();

@@ -368,15 +368,18 @@ static bool incompatible(Article a,Article b) {
     return (a==WovenRug)==(b==WovenRug);
 }
 
-bool fitsFurniture(const Fittings &set,int index,Rect bounds,double,double) {
-    if (!roomContains(bounds,set.clear)) return false;
+int overlappedPiece(const Fittings &set,int index,Rect bounds) {
     Article article=set.pieces[index].article;
     for (int j=0;j<set.count;++j) {
         if (index==j) continue;
         const Fitting &other=set.pieces[j];
-        if (incompatible(article,other.article) && overlaps(bounds,other.bounds)) return false;
+        if (incompatible(article,other.article) && overlaps(bounds,other.bounds)) return j;
     }
-    return true;
+    return -1;
+}
+
+bool fitsFurniture(const Fittings &set,int index,Rect bounds,double,double) {
+    return roomContains(bounds,set.clear) && overlappedPiece(set,index,bounds)<0;
 }
 
 bool furnitureFits(const Plan &plan,const Space &room) {

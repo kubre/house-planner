@@ -611,14 +611,6 @@ void drawFloorContents(const Plan &plan, int level, bool preview, bool pictured)
     for (int i=0;i<visible.count;++i) {
         const Space &s=plan.spaces[visible[i]];
         Rect r=screenRect(s.bounds);
-        if (plan.plot.setbackMode==WarnSetbacks && !app.exporting && !app.menu && setbackConflict(plan,s)) {
-            border(inset(r,2),warning,3);
-            double x=r.x+12,y=r.y+12;
-            circle(x,y,9,warning);
-            label("!",x,y,13,paper,true,.5);
-            if (!app.hand && !app.sitePanel && !app.anchored && app.placing==kindCount && app.drag==NoDrag)
-                target({x-9,y-9,18,18},CheckPlan,s.id,"Check this setback");
-        }
         if (app.exporting || (preview && (app.menu!=HouseIdeas || app.homeSample.action))) {
             if (!app.exporting && !app.menu && !app.hand && app.drag==NoDrag &&
                 contains(r,app.mouse) && !landHandle(app.mouse)) border(inset(r,2),pine,2);
@@ -655,32 +647,28 @@ void drawFloorContents(const Plan &plan, int level, bool preview, bool pictured)
     if (app.drag==Resize && app.moved && !app.blocked) {
         int index=findSpace(plan,preview ? app.ideaSelected : app.selected);
         if (index<0) return;
+        if (boundaryConflict(plan,plan.spaces[index]).type) return;
         Rect r=plan.spaces[index].bounds;
         char size[96];
         snprintf(size,sizeof(size),"%.1f × %.1f %s",r.w*unit(plan),r.h*unit(plan),lengthUnit());
         double x=limit(app.mouse.x,app.view.canvas.x+74,right(app.view.canvas)-74);
-        double y=limit(app.mouse.y-34,app.view.canvas.y+100,bottom(app.view.canvas)-44);
+        double y=limit(app.mouse.y+34,app.view.canvas.y+100,bottom(app.view.canvas)-44);
         fill({x-70,y-17,140,34},pine,8);
         label(size,x,y,13,paper,true,.5,130);
     }
     if ((!preview && (app.hasPreview || (app.moved && app.drag==Place))) ||
         (app.moved && app.blocked && (app.drag==Move || app.drag==Resize))) {
         Rect g=screenRect(app.ghost);
-        Color c=app.blocked ? warning : pine;
+        Color c=app.blocked && !app.refit ? warning : pine;
         Kind placing=app.drag==FromPalette ? (Kind)app.handle : app.placing;
         if (!app.blocked && placing!=kindCount) {
             fill(g,types[placing].fill);
             if (app.furniture) drawContents(placing,g,app.view.scale,0);
         }
         fill(g,c,0,.17);border(g,c,2.5);
+        if (app.blocked) {drawConflict(plan,app.conflict);return;}
         char value[64];
-        if (app.blocked) {
-            int index=findSpace(plan,preview ? app.ideaSelected : app.selected);
-            bool stairs=(app.drag==Resize || app.drag==Move) && index>=0 && plan.spaces[index].kind==Stairs;
-            const char *message=app.limitReached ? "Over the limit" : stairs && fits(plan,-1,app.ghost) ? "Release to refit" : stairs ? "Outside setback" : "Does not fit";
-            snprintf(value,sizeof(value),"%s",message);
-        }
-        else snprintf(value,sizeof(value),"%.2f × %.2f %s",app.ghost.w*unit(plan),app.ghost.h*unit(plan),lengthUnit());
+        snprintf(value,sizeof(value),"%.2f × %.2f %s",app.ghost.w*unit(plan),app.ghost.h*unit(plan),lengthUnit());
         fill({midX(g)-67,midY(g)-13,134,26},c,5);
         label(value,midX(g),midY(g),12,paper,true,.5,126);
     }
@@ -855,6 +843,7 @@ void drawPlan() {
         }
     } else if (!preview || app.ideaValid) {
         drawFloorContents(contents,level,preview,pictured);
+        if (!preview) drawProblems(plan,level);
         drawRoomUse(plan,level,preview);
     }
     setbackLabels(bounds,contents,level);

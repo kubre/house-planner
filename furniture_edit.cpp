@@ -225,6 +225,22 @@ static bool dragCorner(Fittings &set,int index,Point delta,int turn,double w,dou
     return true;
 }
 
+static void refuseFurniture(const Fittings &set,int index,Point center) {
+    const Fitting &piece=set.pieces[index];
+    Rect moved={center.x-piece.bounds.w*.5,center.y-piece.bounds.h*.5,piece.bounds.w,piece.bounds.h};
+    Rect near=moved;
+    near.x=limit(moved.x,set.clear.x,right(set.clear)-moved.w);
+    near.y=limit(moved.y,set.clear.y,bottom(set.clear)-moved.h);
+    int other=overlappedPiece(set,index,moved);
+    if (other<0) other=overlappedPiece(set,index,near);
+    const char *name=articleName(piece.article);
+    if (other>=0) snprintf(app.refusal,sizeof(app.refusal),"%s would hit %s%s.",name,
+                           strcmp(name,articleName(set.pieces[other].article)) ? "" : "another ",articleName(set.pieces[other].article));
+    else if (hypot(moved.x-near.x,moved.y-near.y)>epsilon)
+        snprintf(app.refusal,sizeof(app.refusal),"%s is against the wall. It cannot go further.",name);
+    else snprintf(app.refusal,sizeof(app.refusal),"%s has no clear space there.",name);
+}
+
 void dragFurniture(Point point) {
     Space *s=editingSpace();
     if (!s) return;
@@ -235,6 +251,12 @@ void dragFurniture(Point point) {
     int turn=roomTurn(*s);
     double w=turn%2 ? s->bounds.h : s->bounds.w,d=turn%2 ? s->bounds.w : s->bounds.h;
     Point local=localPoint({},change,turn);
+    if (hypot(local.x,local.y)<.01) {
+        s->decor=view.original;
+        s->turns=view.originalTurn;
+        app.blocked=false;
+        return;
+    }
     Point center={view.center.x+local.x,view.center.y+local.y};
     Fittings set=roomFittings(walkPlan(),*s,&view.original);
     int i=view.item-1;
@@ -244,11 +266,12 @@ void dragFurniture(Point point) {
         Decor revised=view.original;
         if (set.restored) revised.count=0;
         app.blocked=!positionFixture(revised,set,i,center,w,d);
-        if (!app.blocked) s->decor=revised;
+        if (app.blocked) refuseFurniture(set,i,center);
+        else s->decor=revised;
         return;
     }
     app.blocked=app.handle ? !dragCorner(set,i,local,turn,w,d) : !placeFurniture(set,i,piece.article,piece.turn,center,w,d,false);
-    if (app.blocked) return;
+    if (app.blocked) {refuseFurniture(set,i,app.handle ? Point{midX(piece.bounds),midY(piece.bounds)} : center);return;}
     s->turns=turn;
     storeFurniture(s->decor,set,w,d);
 }
@@ -270,7 +293,7 @@ void releaseFurniture(bool cancel) {
     if (!cancel) {
         setDecor(*s,result);
         checkClearance();
-        if (blocked) notify("That spot is occupied. Kept the last clear spot.",true);
+        if (blocked) notify(app.refusal,true);
     }
 }
 

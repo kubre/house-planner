@@ -554,11 +554,27 @@ bool setbackConflict(const Plan &plan,const Space &room);
 bool validProjections(const Plan &plan);
 double areaInsideSetbacks(const Plot &plot,const Space &space);
 bool fits(const Plan &plan, int floor, Rect rect, int except = 0, Kind kind=kindCount);
+enum ConflictType {
+    NoConflict, PlotCrossed, GapShort, LineCrossed, RoomOverlap, RoomNarrow, BalconyClosed, BalconyDeep, BalconyShallow,
+    BalconyLong, BalconyCorner, BalconyLoose
+};
+struct Conflict {
+    ConflictType type=NoConflict;
+    int space=0,other=0;
+    Kind kind=kindCount;
+    Side side=FrontSide;
+    double actual=0,needed=0;
+    Rect bounds={};
+};
+Conflict boundaryConflict(const Plan &plan,const Space &space);
+Conflict spaceConflict(const Plan &plan,const Space &space);
+Conflict projectionConflict(const Plan &plan);
+bool pullInside(Plan &plan,int index);
 bool overlaps(Rect a, Rect b);
 int findSpace(const Plan &plan, int id);
 int addSpace(Plan &plan, int floor, Kind kind, Rect bounds);
 Rect placeAt(const Plan &plan, int floor, Kind kind, Point cursor);
-bool editBounds(Plan &plan, const Plan &before, int index, Rect desired, bool shareWalls);
+bool editBounds(Plan &plan, const Plan &before, int index, Rect desired, bool shareWalls,Conflict *conflict=nullptr);
 bool scaleRoom(Plan &plan, const Plan &before, int index, int direction, bool shareWalls);
 bool canJoin(const Space &a, const Space &b);
 bool joinSpaces(Plan &plan, int keep, int remove);
@@ -600,6 +616,7 @@ inline int roomTurn(const Space &room) {
     return furnitureTurns(room.kind,room.bounds,room.turns,room.decor.layout);
 }
 const char *furnitureWarning(Kind kind, Rect r);
+Point minimumSize(Kind kind);
 const char *furnitureWarning(const Plan &plan,const Space &room);
 Rect roomExpansion(const Plan &plan,int index,Configuration layout);
 
@@ -704,7 +721,7 @@ bool sameBounds(Rect a, Rect b);
 void restoreAutomaticLandings(Plan &plan);
 bool improveStairs(Plan &plan,const Plan &before,int index,Problem problem);
 double clearDoorWidth(Opening door);
-void inspectPlan(const Plan &plan, PlanReview &review);
+void inspectPlan(const Plan &plan, PlanReview &review,bool openGround=false);
 void inspectAccess(const Plan &plan, PlanReview &review);
 bool clearOpening(const Plan &plan,const Space &room,Opening door);
 int blockingPiece(const Plan &plan,const Space &room,Opening &door,double *clearance=nullptr);

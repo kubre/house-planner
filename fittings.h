@@ -119,6 +119,7 @@ void storeFurniture(Decor &decor,const Fittings &set,double w,double d);
 bool furnitureFits(const Plan &plan,const Space &room);
 bool refitFurniture(Plan &plan,int index);
 bool fitsFurniture(const Fittings &set,int index,Rect bounds,double width,double depth);
+int overlappedPiece(const Fittings &set,int index,Rect bounds);
 bool placeFurniture(Fittings &set,int index,Article article,int turn,Point center,double w,double d,bool findSpace,const Rect *avoid=nullptr,ItemSize size={});
 
 struct Clearance {

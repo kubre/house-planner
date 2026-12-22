@@ -867,11 +867,7 @@ void drawWalk(double width, double height) {
         double side=limit(width*.163,172,248);
         drawWalkMap(plan,{width-side-18,frame.y+17,side,side+19});
     }
-    if (app.messageUntil>now()) {
-        double length=fmin(width-46,textWidth(app.message,13,true)+28);
-        fill({midX(frame)-length*.5,frame.y+13,length,36},app.error ? warning : graphite,4,.95);
-        label(app.message,midX(frame),frame.y+31,13,paper,true,.5,length-13);
-    }
+    if (app.messageUntil>now()) drawMessage(app.message,{midX(frame),frame.y+32},width-46,app.error);
     drawDoorAction({width*.5-89,height-101,178,39});
     fill({0,height-48,width,48},graphite);
     const char *place=room>=0 ? spaceName(plan.spaces[room]) : !plan.spaces.count ? plotPosition(plan.plot,view.position) :

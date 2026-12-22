@@ -1553,9 +1553,7 @@ void drawRoomEditor(double width,double height) {
         button(offer,EnlargeRoom,0,NoIcon,"Make room",false,true);
         label(app.message,bar.x+14,bar.y+(stack ? 21 : 28),13,paper,true,0,w-(stack ? 24 : 156));
     } else if (app.messageUntil>now()) {
-        double w=fmin(frame.w-16,textWidth(app.message,13,true)+28);
-        fill({midX(frame)-w/2,frame.y+8,w,35},app.error ? warning : graphite,4,.96);
-        label(app.message,midX(frame),frame.y+25,13,paper,true,.5,w-12);
+        drawMessage(app.message,{midX(frame),frame.y+26},frame.w-16,app.error);
     } else if (hasFittings(s.kind) && s.decor.count && !furnitureFits(plan,s)) {
         double w=fmin(frame.w-12,396);
         Rect bar={midX(frame)-w*.5,frame.y+5,w,51};
@@ -1563,10 +1561,8 @@ void drawRoomEditor(double width,double height) {
         label("Positions no longer fit",bar.x+12,midY(bar),13,0xffc59e,true,0,w-114);
         button({right(bar)-95,bar.y+5,90,41},ResetFittings,0,NoIcon,"Reset",false,true);
     } else if (app.blocked || (s.decor.layout==Individual && !furnitureFits(plan,s))) {
-        const char *text=app.blocked ? "That spot is occupied" : "Furniture overlaps. Move a piece or change layout.";
-        double w=fmin(frame.w-16,textWidth(text,13,true)+28);
-        fill({midX(frame)-w/2,frame.y+8,w,35},warning,4,.96);
-        label(text,midX(frame),frame.y+25,13,paper,true,.5,w-12);
+        drawMessage(app.blocked ? app.refusal : "Furniture overlaps. Move a piece or change layout.",
+                    {midX(frame),frame.y+26},frame.w-16,true);
     } else if (app.room.obstruction>=0 && app.drag!=MoveFurniture) {
         double width=fmin(frame.w-(app.touch && editing ? 68 : 12),392);
         Rect bar={midX(frame)-width*.5-(app.touch && editing ? 26 : 0),editing ? bottom(frame)-57 : frame.y+5,width,51};

@@ -115,8 +115,9 @@ void target(Rect r, Action action, int value, const char *tip) {
 
 void notify(const char *message, bool error) {
     snprintf(app.message,sizeof(app.message),"%s",message);
-    app.messageUntil = now()+3600;
+    app.messageUntil = now()+(error ? 2600+55*(int)strlen(message) : 3600);
     app.error = error;
+    if (error) app.sound=StopSound;
     app.dirty = true;
 }
 
@@ -337,16 +338,43 @@ static bool checkMinimum(const Plot &plot) {
     return false;
 }
 
-void limitText(char *text,int size,const Plan &plan,BuildingLimit limit) {
+void limitText(char *text,int size,const Plan &plan,BuildingLimit limit,bool proposed) {
     BuildingUse use=buildingUse(plan);
     const Plot &p=plan.plot;
     char a[32],b[32];
     if (limit==BuildingHeight) {
         shortDistance(a,sizeof(a),use.height,plan.metric);
         shortDistance(b,sizeof(b),p.heightLimit,plan.metric);
-        snprintf(text,size,"Height would be %s. The limit is %s.",a,b);
-    } else if (limit==GroundCover) snprintf(text,size,"Ground cover would be %.0f%%. The limit is %g%%.",ceil(use.cover-.0001),p.coverLimit);
-    else snprintf(text,size,"Floor area ratio would be %.2f. The limit is %g.",use.ratio,p.ratioLimit);
+        snprintf(text,size,"The house %s %s high. The limit is %s.",proposed ? "would be" : "is",a,b);
+    } else if (limit==GroundCover) snprintf(text,size,"The house %s %.0f%% of the land. The limit is %g%%.",
+                                            proposed ? "would cover" : "covers",ceil(use.cover-.0001),p.coverLimit);
+    else snprintf(text,size,"The floor area ratio %s %.2f. The limit is %g.",proposed ? "would be" : "is",use.ratio,p.ratioLimit);
+}
+
+static void refuse(const Plan &plan,const Conflict &conflict) {
+    if (!app.blocked) app.sound=StepSound;
+    app.blocked=true;app.refit=false;
+    app.conflict=conflict;
+    conflictText(app.refusal,sizeof(app.refusal),plan,conflict,true);
+}
+
+static void plotRefusal(char *text,int size,const Plan &plan,const Plot &plot) {
+    int side=minimumConflict(plot);
+    if (side>=0) {
+        char least[24];
+        ruleLength(least,requiredSetback(plot,side,false),plan.metric);
+        snprintf(text,size,"%s gap needs at least %s.",sideNames[side],least);
+        return;
+    }
+    if (samePlotGeometry(plan.plot,plot)) {
+        Plan changed=plan;
+        changed.plot=plot;
+        Conflict conflict=projectionConflict(changed);
+        if (conflict.type) {conflictText(text,size,plan,conflict,true);return;}
+    }
+    Rect inner=layout(plot);
+    snprintf(text,size,inner.w<1 || inner.h<1 ? "That leaves no land to build on. Use smaller gaps." :
+             "The rooms would not fit in what is left. Make them smaller first.");
 }
 
 static void noteMinimum(const Plot &p) {
@@ -397,9 +425,9 @@ static void commit(const Plan &before, PlanView previous={}) {
         return;
     }
     if (!validProjections(app.plan)) {
-        app.plan=before;
-        app.level=before.floors<=app.level ? before.floors-1 : app.level;
-        notify("Keep the balcony attached and clear of the boundary.",true);
+        char message[180];
+        conflictText(message,sizeof(message),app.plan,projectionConflict(app.plan),true);
+        refuseEdit(before,message);
         return;
     }
     app.sampleGround=-1;
@@ -423,7 +451,7 @@ static void commit(const Plan &before, PlanView previous={}) {
     }
     if (BuildingLimit limit=limitBroken(plan,before)) {
         char message[150];
-        limitText(message,sizeof(message),plan,limit);
+        limitText(message,sizeof(message),plan,limit,true);
         refuseEdit(before,message);
         return;
     }
@@ -801,6 +829,67 @@ static void keepKitchenAccess(Plan &plan,const Plan &before) {
     }
 }
 
+static bool measureRoom(Plan &plan,const Plan &before,int index,Field field,double d,double value,Conflict &conflict) {
+    const Space &s=before.spaces[index];
+    Rect r=s.bounds,current=roomMeasurement(s);
+    if (field==SpaceWidth) r.w+=d-current.w;
+    if (field==SpaceDepth) r.h+=d-current.h;
+    if (field==Size) {
+        double scale=sqrt(value/(squareUnit(before)*area(current)));
+        r.w+=current.w*(scale-1);
+        r.h+=current.h*(scale-1);
+    }
+    if (editBounds(plan,before,index,r,app.sharedWalls,&conflict) || editBounds(plan,before,index,r,false)) return true;
+    r.x-=fmax(0,r.w-s.bounds.w);
+    r.y-=fmax(0,r.h-s.bounds.h);
+    return editBounds(plan,before,index,r,app.sharedWalls) || editBounds(plan,before,index,r,false);
+}
+
+static bool measurePlot(Plot &p,const Plan &plan,Field field,double d,double value) {
+    switch (field) {
+        case Area: p.area=value/squareUnit(plan); p.width*=sqrt(p.area/plan.plot.area); return true;
+        case Width: p.width=d; return true;
+        case Depth: if (d>0) p.width*=depth(p)/d; else p.width=0; return true;
+        case Left: case Right: case Front: case Back: setGap(p,field,d); return true;
+        case CutWidth: p.cutWidth=value/100; return true;
+        case CutDepth: p.cutDepth=value/100; return true;
+        default: return false;
+    }
+}
+
+bool fieldProblem(char *text,int size) {
+    Field field=app.field;
+    if (!field || app.replace || field==Name || field==ProjectName || field==PlaceSearch || field==SolarTime) return false;
+    const Plan &plan=walkPlan();
+    double d=0,value=strtod(app.input,nullptr);
+    if (lengthField(field) && !parseLength(app.input,plan.metric,d)) {
+        snprintf(text,size,"This is not a length yet. Try 5′ 8″ or 1727 mm.");
+        return true;
+    }
+    if (field==SpaceWidth || field==SpaceDepth || field==Size) {
+        int index=findSpace(plan,app.menu==HouseIdeas ? app.ideaSelected : app.selected);
+        if (index<0) return false;
+        Plan next=plan;
+        Conflict conflict;
+        if (measureRoom(next,plan,index,field,d,value,conflict)) {
+            conflict=boundaryConflict(next,next.spaces[index]);
+            if (BuildingLimit limit=conflict.type ? WithinLimits : limitBroken(next,plan)) {
+                limitText(text,size,next,limit,true);
+                return true;
+            }
+        }
+        if (!conflict.type) return false;
+        conflictText(text,size,plan,conflict,true);
+        return true;
+    }
+    Plot plot=plan.plot;
+    if (!measurePlot(plot,plan,field,d,value) || plot==plan.plot) return false;
+    Plan next=plan;
+    if (minimumConflict(plot)<0 && changePlot(next,plot)) return false;
+    plotRefusal(text,size,plan,plot);
+    return true;
+}
+
 bool finishField() {
     Field field = app.field;
     if (!field) return true;
@@ -866,39 +955,22 @@ bool finishField() {
     }
     if (field==SpaceWidth || field==SpaceDepth || field==Size) {
         if (index<0) return false;
-        Space &s = plan.spaces[index];
-        Rect r = s.bounds;
-        Rect current=roomMeasurement(s);
-        if (field==SpaceWidth) r.w+=d-current.w;
-        if (field==SpaceDepth) r.h+=d-current.h;
-        if (field==Size) {
-            double scale=sqrt(value/(squareUnit(plan)*area(current)));
-            r.w+=current.w*(scale-1);
-            r.h+=current.h*(scale-1);
-        }
-        if (!editBounds(plan,before,index,r,app.sharedWalls) && !editBounds(plan,before,index,r,false)) {
-            Rect previous = s.bounds;
-            if (r.w>previous.w) r.x -= r.w-previous.w;
-            if (r.h>previous.h) r.y -= r.h-previous.h;
-            if (!editBounds(plan,before,index,r,app.sharedWalls) && !editBounds(plan,before,index,r,false)) {
-                notify("That size crosses a wall or a setback.",true);
-                return false;
-            }
+        Conflict conflict;
+        if (!measureRoom(plan,before,index,field,d,value,conflict)) {
+            char message[180];
+            conflictText(message,sizeof(message),plan,conflict,true);
+            notify(message,true);
+            return false;
         }
         keepKitchenAccess(plan,before);
     } else {
         Plot p = plan.plot;
-        switch (field) {
-            case Area: p.area=value/squareUnit(plan); p.width*=sqrt(p.area/plan.plot.area); break;
-            case Width: p.width = d; break;
-            case Depth: if (d>0) p.width*=depth(p)/d; else p.width=0; break;
-            case Left: case Right: case Front: case Back: setGap(p,field,d); noteMinimum(p); break;
-            case CutWidth: p.cutWidth=value/100; break;
-            case CutDepth: p.cutDepth=value/100; break;
-            default: break;
-        }
+        measurePlot(p,plan,field,d,value);
+        if (field>=Front && field<=Right) noteMinimum(p);
         if (!changePlot(plan,p)) {
-            notify("That leaves too little space. Check the plot and setbacks.",true);
+            char message[180];
+            plotRefusal(message,sizeof(message),plan,p);
+            notify(message,true);
             return false;
         }
     }
@@ -1157,7 +1229,7 @@ static LayoutChange compareLayout(const Plan &a, const Plan &b, bool groundOnly)
 static void reviewTrial() {
     app.repairLayout=-1;
     app.review.count=0;
-    inspectPlan(proposedHome,app.review);
+    inspectPlan(proposedHome,app.review,true);
     if (!app.review.count) return;
     const Concern &first=app.review.concerns[0];
     if ((first.problem==NoDoor && first.neighbor>=0) ||
@@ -1193,7 +1265,7 @@ static void prepareLayouts() {
     if (!app.ideaValid) {suggestChanges();return;}
     if (app.individualFloors) {
         for (Plan &alternative:layouts) alternative={};
-        inspectPlan(proposedHome,app.review);
+        inspectPlan(proposedHome,app.review,true);
         return;
     }
     HomeOptions choice=app.options;
@@ -1498,8 +1570,10 @@ static bool restoreEntryRoute(Plan &plan) {
 static void saveTrialEdit(const Plan &before, bool changedTypes,PlanView view) {
     if (samePlan(before,proposedHome)) return;
     if (!validProjections(proposedHome)) {
+        char message[180];
+        conflictText(message,sizeof(message),proposedHome,projectionConflict(proposedHome),true);
         proposedHome=before;
-        notify("This change would break the balcony clearance or its connection.",true);
+        notify(message,true);
         return;
     }
     remember(drafts,before,view);
@@ -1518,7 +1592,9 @@ static bool changeTrialLand(Plot p) {
     if (!checkMinimum(p)) return false;
     Plan next=proposedHome;
     if (!changePlot(next,p)) {
-        notify("Try leaving less space outside.",true);
+        char message[180];
+        plotRefusal(message,sizeof(message),proposedHome,p);
+        notify(message,true);
         return false;
     }
     remember(drafts,proposedHome);
@@ -1817,6 +1893,87 @@ static void selectConcern(int index) {
     app.offset={};
 }
 
+static bool repairConcern() {
+    Plan &plan=app.plan;
+    const Concern item=app.review.concerns[app.concern];
+    if (item.problem==OverLimit) {
+        cancelEdit();
+        execute(OpenSpaceTab);
+        app.limits=true;
+        return false;
+    }
+    if (item.problem==ShortSetback) {
+        cancelEdit();
+        app.sitePanel=true;
+        app.siteSide=item.side;
+        app.siteTab=SetbacksTab;
+        return false;
+    }
+    if (item.problem==ShortTread || item.problem==MisplacedLanding) {
+        if (!improveStairs(proposedHome,plan,item.index,item.problem)) {
+            notify("No clear fit. Move the stairs or give them more space.",true);
+            return false;
+        }
+        previewStairChanges(plan.spaces[item.index].id);
+        return false;
+    }
+    Plan before=plan;
+    if (item.problem==OutsideSetback) {
+        if (!pullInside(plan,item.index)) {
+            int id=plan.spaces[item.index].id;
+            char message[180];
+            snprintf(message,sizeof(message),"%.50s cannot shrink enough to fit. Move it or remove it.",spaceName(plan.spaces[item.index]));
+            if (app.menu) execute(EditRoom,id);
+            else app.selected=id;
+            notify(message,true);
+            return false;
+        }
+        keepKitchenAccess(plan,before);
+    } else if (item.problem==NoEntrance && plan.entrance.mode!=AutomaticEntrance) {
+        if (!restoreEntryRoute(plan)) return false;
+    } else if (item.problem==SmallSpace && plan.spaces[item.index].decor.layout==Individual) {
+        if (!refitFurniture(plan,item.index)) {
+            notify("No clear fit. Move a wall or remove an item.",true);
+            return false;
+        }
+    } else if (item.problem==BlockedDoor) {
+        if (!clearDoorway(plan,item.index,true)) {
+            notify("No clear spot. Edit the room to change its layout.",true);
+            return false;
+        }
+    } else if (item.problem==NoStairs) {
+        if (!alignStairs(plan,item.floor-1)) {
+            notify("Leave a matching space on both floors for the stairs.",true);
+            return false;
+        }
+    } else if (item.problem==NoDoor && item.neighbor>=0) {
+        if (!toggleLink(plan,plan.spaces[item.index].id,plan.spaces[item.neighbor].id,true)) {
+            notify("The plan has reached its connection limit.",true);
+            return false;
+        }
+    } else {
+        PlanReview trial;
+        bool improved=false;
+        if (arrangeFloor(plan,item.floor,0)) {
+            inspectAccess(plan,trial);
+            improved=trial.count<app.review.count;
+            for (int i=0;i<trial.count && improved;++i) {
+                const Concern &other=trial.concerns[i];
+                if (other.problem==item.problem && other.index==item.index) improved=false;
+            }
+        }
+        if (!improved) {
+            plan=before;
+            notify("No better fit found. Move or resize the room yourself.",true);
+            return false;
+        }
+    }
+    app.messageUntil=0;
+    commit(before);
+    if (!samePlan(before,plan) && app.messageUntil<=now()) notify("Fixed. Undo goes back.");
+    return true;
+}
+
 static void reviewAction(Action action, int value) {
     Plan &plan=app.plan;
     if (action==Cancel || action==EditRoom) {
@@ -1842,84 +1999,9 @@ static void reviewAction(Action action, int value) {
     } else if (action==Undo || action==Redo) {
         restore(action==Redo);
     } else if (action==ApplyRepair && app.concern>=0) {
-        const Concern &item=app.review.concerns[app.concern];
-        if (item.problem==OutsideSetback) {
-            execute(EditRoom,plan.spaces[item.index].id);
-            return;
-        }
-        if (item.problem==OverLimit) {
-            cancelEdit();
-            execute(OpenSpaceTab);
-            app.limits=true;
-            return;
-        }
-        if (item.problem==ShortSetback) {
-            cancelEdit();
-            app.sitePanel=true;
-            app.siteSide=item.side;
-            app.siteTab=SetbacksTab;
-            return;
-        }
-        if (item.problem==ShortTread || item.problem==MisplacedLanding) {
-            if (!improveStairs(proposedHome,plan,item.index,item.problem)) {
-                notify("No clear fit. Move the stairs or give them more space.",true);
-                return;
-            }
-            previewStairChanges(plan.spaces[item.index].id);
-            return;
-        }
-        Plan before=plan;
-        if (item.problem==NoEntrance && plan.entrance.mode!=AutomaticEntrance) {
-            if (!restoreEntryRoute(plan)) return;
-        } else if (item.problem==SmallSpace && plan.spaces[item.index].decor.layout==Individual) {
-            if (!refitFurniture(plan,item.index)) {
-                notify("No clear fit. Move a wall or remove an item.",true);
-                return;
-            }
-        } else if (item.problem==BlockedDoor) {
-            if (!clearDoorway(plan,item.index,true)) {
-                notify("No clear spot. Edit the room to change its layout.",true);
-                return;
-            }
-        } else if (item.problem==NoStairs) {
-            if (!alignStairs(plan,item.floor-1)) {
-                notify("Leave a matching space on both floors for the stairs.",true);
-                return;
-            }
-        } else if (item.problem==NoDoor && item.neighbor>=0) {
-            if (!toggleLink(plan,plan.spaces[item.index].id,plan.spaces[item.neighbor].id,true)) {
-                notify("The plan has reached its connection limit.",true);
-                return;
-            }
-        } else {
-            PlanReview trial;
-            bool improved=false;
-            if (arrangeFloor(plan,item.floor,0)) {
-                inspectAccess(plan,trial);
-                improved=trial.count<app.review.count;
-                for (int i=0;i<trial.count && improved;++i) {
-                    const Concern &other=trial.concerns[i];
-                    if (other.problem==item.problem && other.index==item.index) improved=false;
-                }
-            }
-            if (!improved) {
-                plan=before;
-                notify("No better fit found. Select the room to move or resize it.",true);
-                return;
-            }
-        }
-        commit(before);
+        if (!repairConcern()) return;
     } else return;
     inspectAccess(plan,app.review);
-    if (action==CheckPlan && value) {
-        for (int i=0;i<app.review.count;++i) {
-            const Concern &issue=app.review.concerns[i];
-            if (issue.problem==OutsideSetback && plan.spaces[issue.index].id==value) {
-                selectConcern(i);
-                return;
-            }
-        }
-    }
     selectConcern(app.review.count ? 0 : -1);
 }
 
@@ -1960,7 +2042,9 @@ static bool updateSite(const Plot &desired) {
     if (!samePlotGeometry(plan.plot,p)) {
         Plan next=keeps ? ruled : plan;
         if (!keeps && !changePlot(next,p)) {
-            notify("That gap leaves too little space. Try a smaller one.",true);
+            char message[180];
+            plotRefusal(message,sizeof(message),plan,p);
+            notify(message,true);
             return false;
         }
         if (plan.mode==FitToLand && p.setbackMode==EnforceSetbacks) {
@@ -1982,10 +2066,12 @@ static bool updateSite(const Plot &desired) {
     } else {
         Plot previous=plan.plot;
         plan.plot=p;
-        bool valid=validProjections(plan);
+        Conflict conflict=projectionConflict(plan);
         plan.plot=previous;
-        if (!valid) {
-            notify("This boundary change conflicts with a balcony.",true);
+        if (conflict.type) {
+            char message[180];
+            conflictText(message,sizeof(message),plan,conflict,true);
+            notify(message,true);
             return false;
         }
         remember(currentHistory(),plan);
@@ -3442,6 +3528,19 @@ void execute(Action action, int value) {
         app.dividing=app.anchored=false;
         if (action!=PreviewFloor) app.addingRoom=false;
     }
+    if (action==ShowConcern) {
+        reviewAction(CheckPlan,0);
+        if (value<app.review.count) selectConcern(value);
+        return;
+    }
+    if (action==FixConcern) {
+        app.review=liveReview();
+        app.concern=value;
+        if (value>=app.review.count) return;
+        app.level=app.review.concerns[value].floor;
+        repairConcern();
+        return;
+    }
     if (action==CheckPlan || app.menu==CheckPlan) {reviewAction(action,value);return;}
     if (action==NewFloor || action==CopyFloor || action==RoofTerrace) {
         if (!app.menu || (app.menu==HouseIdeas && app.ideaValid)) extendBuilding(action);
@@ -3568,8 +3667,11 @@ void execute(Action action, int value) {
         }
         case AdjustEdge: case ChooseProportions: case ChooseGap: case SetEdgeGap: case NudgeGap: case PickCorner: {
             Plot revised=revisedPlot(plan,action,value);
-            if (!changePlot(plan,revised)) notify("That leaves too little space for your home.",true);
-            else noteMinimum(revised);
+            if (!changePlot(plan,revised)) {
+                char message[180];
+                plotRefusal(message,sizeof(message),plan,revised);
+                notify(message,true);
+            } else noteMinimum(revised);
             if (action==ChooseProportions) {app.zoom=1;app.offset={};}
             break;
         }
@@ -3582,13 +3684,13 @@ void execute(Action action, int value) {
                     if (!setbackConflict(plan,space)) continue;
                     plan.plot.setbackMode=before.plot.setbackMode;
                     char message[150];
-                    snprintf(message,sizeof(message),"Move %.50s on %s floor inside the setback first.",spaceName(space),levelName(space.floor));
+                    conflictText(message,sizeof(message),plan,boundaryConflict(plan,space),false);
                     notify(message,true);
                     return;
                 }
                 if (BuildingLimit limit=exceededLimit(plan)) {
                     char message[150];
-                    limitText(message,sizeof(message),plan,limit);
+                    limitText(message,sizeof(message),plan,limit,false);
                     plan.plot.setbackMode=before.plot.setbackMode;
                     notify(message,true);
                     return;
@@ -3993,6 +4095,14 @@ int resizeHandle(Rect r, Point p) {
     return horizontal|vertical;
 }
 
+static void refusePlace(Kind kind,Rect bounds) {
+    Space space={};
+    space.floor=app.level;space.kind=kind;space.bounds=bounds;
+    Conflict conflict=spaceConflict(app.plan,space);
+    if (!conflict.type) {conflict.type=RoomNarrow;conflict.kind=kind;conflict.bounds=bounds;}
+    refuse(app.plan,conflict);
+}
+
 void previewPlacement() {
     app.hasPreview=false;
     if (app.placing==kindCount || app.drag!=NoDrag || app.confirmation || !contains(app.view.canvas,app.mouse)) return;
@@ -4002,6 +4112,7 @@ void previewPlacement() {
     if (app.blocked) {
         const SpaceType &type=types[app.placing];
         r={cursor.x-type.width*.5,cursor.y-type.depth*.5,type.width,type.depth};
+        refusePlace(app.placing,r);
     }
     app.ghost=r;
     app.hasPreview=true;
@@ -4119,7 +4230,11 @@ static void shiftOpening(Point delta) {
         if (slide.edge<0) start+=slide.width-width;
         travel+=slide.width-width;
     } else {
-        if (travel<epsilon) {app.blocked=true;return;}
+        if (travel<epsilon) {
+            app.blocked=true;
+            snprintf(app.refusal,sizeof(app.refusal),"The %s fills this wall. Make it narrower to slide it.",pick.entrance ? "door" : "window");
+            return;
+        }
         start=limit(start+distance,0,travel);
     }
     double fraction=travel>epsilon ? limit(start/travel,0,1) : .5;
@@ -4130,7 +4245,11 @@ static void shiftOpening(Point delta) {
             int size=slide.edge ? (int)round(width*3048) : next.width;
             next={PlacedEntrance,pick.room,pick.side,(int)round(fraction*1000),size,next.style};
             Opening door={};
-            if (!placedEntrance(plan,next,door)) {app.blocked=true;return;}
+            if (!placedEntrance(plan,next,door)) {
+                app.blocked=true;
+                snprintf(app.refusal,sizeof(app.refusal),"There is no clear path from the road to a door here.");
+                return;
+            }
         }
         plan.entrance=next;
     } else {
@@ -4162,8 +4281,7 @@ static void finishOpeningShift() {
     }
     if (app.blocked) {
         app.blocked=false;
-        notify(!pick.entrance ? "Make the window narrower to slide it." :
-               app.opening.travel<epsilon ? "Make the door narrower to slide it." : "No clear path at that position.",true);
+        notify(app.refusal,true);
     }
 }
 
@@ -4486,7 +4604,10 @@ void move(Point p) {
             Point cursor=world(p,app.view);
             app.ghost=placeAt(app.plan,app.level,(Kind)app.handle,cursor);
             app.blocked=app.ghost.w<1-epsilon;
-            if (app.blocked) app.ghost={cursor.x-2,cursor.y-2,4,4};
+            if (app.blocked) {
+                app.ghost={cursor.x-2,cursor.y-2,4,4};
+                refusePlace((Kind)app.handle,app.ghost);
+            }
         }
         return;
     }
@@ -4510,10 +4631,14 @@ void move(Point p) {
             Plan next=app.before;
             bool reset=plot==app.before.plot;
             app.blocked=!reset && (minimumConflict(plot)>=0 || !changePlot(next,plot));
-            if (app.blocked) return;
+            if (app.blocked) {plotRefusal(app.refusal,sizeof(app.refusal),app.before,plot);return;}
             if (!reset && next.mode==FitToLand && plot.setbackMode==EnforceSetbacks) {
                 Plan fitted;
-                if (!designHome(next,next.requirements,fitted)) {app.blocked=true;return;}
+                if (!designHome(next,next.requirements,fitted)) {
+                    app.blocked=true;
+                    snprintf(app.refusal,sizeof(app.refusal),"The rooms would not fit in what is left. Use a smaller gap.");
+                    return;
+                }
                 current=fitted;
             } else current=next;
             int &level=trial ? app.ideaLevel : app.level;
@@ -4522,7 +4647,8 @@ void move(Point p) {
         }
         Plan candidate=app.before;
         app.blocked=!changePlot(candidate,plot);
-        if (!app.blocked) app.plan=candidate;
+        if (app.blocked) plotRefusal(app.refusal,sizeof(app.refusal),app.before,plot);
+        else app.plan=candidate;
         return;
     }
     if (app.drag==PlotWidth && app.handle==Left) dx=-dx;
@@ -4539,7 +4665,8 @@ void move(Point p) {
         }
         Plan candidate=app.before;
         app.blocked=!changePlot(candidate,plot);
-        if (!app.blocked) app.plan=candidate;
+        if (app.blocked) plotRefusal(app.refusal,sizeof(app.refusal),app.before,plot);
+        else app.plan=candidate;
         return;
     }
     if (app.drag==Place) {
@@ -4549,6 +4676,7 @@ void move(Point p) {
         snapToWalls(app.ghost,0,5);
         snapToWalls(app.ghost,0,10);
         app.blocked=!fits(app.plan,app.level,app.ghost);
+        if (app.blocked) refusePlace(app.placing,app.ghost);
         return;
     }
     bool preview=app.menu==HouseIdeas;
@@ -4577,20 +4705,41 @@ void move(Point p) {
         if (!memcmp(&app.ghost,&r,sizeof(r))) return;
         app.ghost=r;
         app.blocked=!moveStairs(plan,app.before,index,r) || !sameBounds(plan.spaces[index].bounds,r);
-        if (app.blocked) plan=app.before;
+        if (app.blocked) {
+            plan=app.before;
+            Space moved=app.before.spaces[index];
+            moved.bounds=r;
+            app.refit=fits(plan,-1,r);
+            if (app.refit) {
+                app.conflict={};
+                snprintf(app.refusal,sizeof(app.refusal),"Let go to move the other rooms around the stairs.");
+            } else refuse(plan,boundaryConflict(plan,moved));
+        }
         return;
     }
     app.ghost=r;
-    bool limited=!preview && plan.plot.setbackMode==EnforceSetbacks && hasBuildingLimits(plan.plot);
+    bool limited=!preview && plan.plot.setbackMode==EnforceSetbacks;
     Plan last;
     if (limited) last=plan;
-    app.limitReached=WithinLimits;
-    app.blocked=!editBounds(plan,app.before,index,r,app.drag==Resize && (preview || app.sharedWalls));
-    if (app.blocked && !preview && app.drag==Resize && app.sharedWalls && !app.wall.first)
-        app.blocked=!editBounds(plan,app.before,index,r,false);
-    if (limited && !app.blocked) {
-        app.limitReached=limitBroken(plan,app.before);
-        if (app.limitReached) {plan=last;app.blocked=true;}
+    Conflict conflict;
+    app.refit=false;
+    bool changed=editBounds(plan,app.before,index,r,app.drag==Resize && (preview || app.sharedWalls),&conflict);
+    if (!changed && !preview && app.drag==Resize && app.sharedWalls && !app.wall.first)
+        changed=editBounds(plan,app.before,index,r,false);
+    if (!changed) refuse(plan,conflict);
+    else {
+        app.blocked=false;
+        app.conflict={};
+        if (limited) {
+            conflict=projectionConflict(plan);
+            BuildingLimit limit=conflict.type ? WithinLimits : limitBroken(plan,app.before);
+            if (conflict.type) refuse(plan,conflict);
+            else if (limit) {
+                app.blocked=true;
+                limitText(app.refusal,sizeof(app.refusal),plan,limit,true);
+            }
+            if (app.blocked) plan=last;
+        }
     }
     if (app.drag==Move) {
         app.dropTarget=0;
@@ -4770,14 +4919,10 @@ void release(Point p) {
                 prepareLayouts();
                 checkTrial();
             }
-            if (app.blocked) notify("Stopped at the last distance that fits.",true);
+            if (app.blocked) notify(app.refusal,true);
         } else if (app.drag==Move && !app.moved) execute(ChangeKind);
         else if (app.drag==Move && app.dropTarget) execute(PickSpace,app.dropTarget);
-        else if (app.drag==Move && app.blocked) {
-            int i=findSpace(proposedHome,app.ideaSelected);
-            notify(i>=0 && proposedHome.spaces[i].kind==Stairs ? "Try another position in Move stairs." :
-                   "Move it to an open spot or onto another room to swap.",true);
-        }
+        else if (app.drag==Move && app.blocked) notify(app.refusal,true);
         else if (app.drag==Move) {
             int index=findSpace(proposedHome,app.ideaSelected);
             if (index>=0 && memcmp(&proposedHome.spaces[index].bounds,&app.before.spaces[index].bounds,sizeof(Rect))) {
@@ -4824,9 +4969,11 @@ void release(Point p) {
         if (id) {
             connectNearest(app.plan,id);
             app.selected=id; app.placing=kindCount; app.scroll=0;
-        } else notify("No room there. Drag a smaller space inside the dashed line.",true);
-    } else if (app.blocked) notify(app.limitReached ? "Stopped at the building limit. Change it in Rules." : "Stopped at the last size or position that fits.",true);
-    app.limitReached=WithinLimits;
+        } else {
+            refusePlace(app.placing,r);
+            notify(app.refusal,true);
+        }
+    } else if (app.blocked) notify(app.refusal,true);
     if (app.drag!=Pan) commit(app.before);
     app.drag=NoDrag;
     app.blocked=false;

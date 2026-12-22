@@ -1,6 +1,6 @@
 # House Planner
 
-House Planner 2.5 lets you start with the land area alone. The Android app, the offline web page and the desktop app use the same C++ geometry, room editor, 3D renderer and editable plan files.
+House Planner 2.6 lets you start with the land area alone. The Android app, the offline web page and the desktop app use the same C++ geometry, room editor, 3D renderer and editable plan files.
 
 ## Start here
 
@@ -136,7 +136,8 @@ The front setback stays on the lower edge of the plan when you move a road. The 
 - Open **Rooms → Floors** for floor controls. Choose **House ideas** to plan the upper levels after you place a garden or parking. On Android, select the floor name or **Rooms → Floors**. Add an empty floor, copy the selected floor to the top, or add a roof terrace. **All floors** lets you jump between many levels.
 - For a garden, terrace or home gym, add that space, select it and open its design controls. Try a garden seat, roof planters, a weights bench or a treadmill.
 - On desktop, drag the 5′8″ person onto clear floor to start walking there. The stair drawing shows a person beside one flight. The depth guide uses a 250 mm tread and does not check local building rules.
-- Select the check mark at the top or **Rooms → Check plan** on a phone to find missing access, stairs, blocked doorways, driveway problems and small rooms. Review the suggested repair before keeping it. You can undo changes.
+- Problems show at once. A red **!** marks the room, a bar at the bottom says what is wrong, and its button fixes it. While you drag, a message names what is in the way and by how much. While you type a size, the field turns red if the size cannot work.
+- The number on the check mark at the top counts all problems. Select it, or **Rooms → Check plan** on a phone, to see them. You can undo every fix.
 
 ## See what fits while you draw
 

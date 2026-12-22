@@ -191,7 +191,10 @@ void drawLand(Rect bounds) {
         for (double y=bounds.y;y<bottom(bounds);y+=spacing) line(bounds.x,y,right(bounds),y,0xb8c8b8,1,.35);
         cairo_restore(pen);
         if (sample) drawFloorContents(proposedHome,0,true);
-        else if (occupied) drawFloorContents(app.plan,app.level,true);
+        else if (occupied) {
+            drawFloorContents(app.plan,app.level,true);
+            drawProblems(app.plan,app.level);
+        }
         if (margins) {dash(8,5);poly(inside,count,pine,2.5);dash();}
     }
     if (!occupied && !sample) {

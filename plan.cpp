@@ -256,6 +256,60 @@ bool validProjections(const Plan &plan) {
     return true;
 }
 
+Conflict boundaryConflict(const Plan &plan,const Space &space) {
+    const Plot &p=plan.plot;
+    Rect r=space.bounds;
+    Conflict result={NoConflict,space.id,0,space.kind,FrontSide,0,0,r};
+    if (!(r.w>=1-epsilon && r.h>=1-epsilon)) {result.type=RoomNarrow;return result;}
+    if (!inside(p,r,false)) {
+        result.type=PlotCrossed;
+        for (int side=0;side<4;++side) {
+            double over=-boundaryDistance(p,r,side);
+            if (over>result.actual) {result.actual=over;result.side=(Side)side;}
+        }
+        return result;
+    }
+    if (p.setbackMode==IgnoreSetbacks || !setbackConflict(plan,space)) return result;
+    bool projecting=space.kind==Balcony && space.floor>0 && p.shape==Rectangle;
+    double shortfall=buildTolerance;
+    for (int side=0;side<4;++side) {
+        double gap=boundaryDistance(p,r,side);
+        double needed=projecting ? balconyClearance(plan,space.floor,side) : setback(p,side);
+        if (needed-gap<=shortfall) continue;
+        shortfall=needed-gap;
+        result.type=GapShort;result.side=(Side)side;
+        result.actual=fmax(0,gap);result.needed=needed;
+    }
+    if (result.type) return result;
+    result.type=LineCrossed;
+    if (!projecting || firstShortSetback(p)>=0) return result;
+    int first=-1;
+    for (int side=0;side<4;++side) {
+        double gap=boundaryDistance(p,r,side);
+        if (gap+buildTolerance>=setback(p,side)) continue;
+        double size=side%2 ? r.w : r.h,length=side%2 ? r.h : r.w;
+        double longest=balconyLength(p)*buildingLength(plan,space.floor,side);
+        result.side=(Side)side;
+        if (closedBoundary(p,side)) {result.type=BalconyClosed;return result;}
+        if (size>mm(2000)+epsilon) {result.type=BalconyDeep;result.actual=size;result.needed=mm(2000);return result;}
+        if (size<mm(1000)-epsilon) {result.type=BalconyShallow;result.actual=size;result.needed=mm(1000);return result;}
+        if (length>longest+epsilon) {result.type=BalconyLong;result.actual=length;result.needed=longest;return result;}
+        if (first>=0) {result.type=BalconyCorner;return result;}
+        first=side;
+    }
+    result.type=BalconyLoose;
+    return result;
+}
+
+Conflict projectionConflict(const Plan &plan) {
+    bool enforce=plan.plot.setbackMode==EnforceSetbacks;
+    for (int i=0;i<plan.spaces.count;++i) {
+        const Space &s=plan.spaces[i];
+        if (enforce ? setbackConflict(plan,s) : !inside(plan.plot,s.bounds,false)) return boundaryConflict(plan,s);
+    }
+    return {};
+}
+
 static bool placementFits(const Plan &plan,int floor,Kind kind,Rect rect) {
     if (plan.plot.setbackMode!=EnforceSetbacks) return inside(plan.plot,rect,false);
     return withinSetbacks(plan.plot,rect) || (kind==Balcony && projectionSide(plan,floor,rect)>=0);
@@ -345,6 +399,23 @@ bool fits(const Plan &plan, int floor, Rect rect, int except, Kind kind) {
         if (s.id != except && s.floor == floor && overlaps(rect, s.bounds)) return false;
     }
     return true;
+}
+
+static double overlapDepth(Rect a,Rect b) {
+    return fmin(fmin(right(a),right(b))-fmax(a.x,b.x),fmin(bottom(a),bottom(b))-fmax(a.y,b.y));
+}
+
+Conflict spaceConflict(const Plan &plan,const Space &space) {
+    if (!placementFits(plan,space.floor,space.kind,space.bounds)) return boundaryConflict(plan,space);
+    Conflict result={NoConflict,space.id,0,space.kind,FrontSide,0,0,space.bounds};
+    for (int i=0;i<plan.spaces.count;++i) {
+        const Space &other=plan.spaces[i];
+        if (other.id==space.id || other.floor!=space.floor || !overlaps(space.bounds,other.bounds)) continue;
+        double depth=overlapDepth(space.bounds,other.bounds);
+        if (result.type && depth<=result.actual) continue;
+        result.type=RoomOverlap;result.other=other.id;result.actual=depth;
+    }
+    return result;
 }
 
 static Plot keepMinimum(Plot p) {
@@ -528,19 +599,36 @@ bool carFits(Rect r) {
     return fmin(r.w,r.h)>=8-epsilon && fmax(r.w,r.h)>=15-epsilon;
 }
 
-const char *furnitureWarning(Kind kind, Rect r) {
-    double width=fmin(r.w,r.h),length=fmax(r.w,r.h);
+Point minimumSize(Kind kind) {
     switch (kind) {
-        case Parking: return carFits(r) ? nullptr : "Car won't fit";
-        case Bedroom: return width<7-epsilon || length<8-epsilon ? "Bed won't fit" : nullptr;
-        case Kitchen: return width<5-epsilon || length<6-epsilon ? "Too small for counters" : nullptr;
-        case Bath: return width<3.5-epsilon || length<5-epsilon ? "Too small for fixtures" : nullptr;
-        case Hall: return width<8-epsilon || length<10-epsilon ? "Too small for sofa" : nullptr;
-        case Dining: return width<6-epsilon || length<7-epsilon ? "Table won't fit" : nullptr;
-        case Stairs: return width<3-epsilon || length<8-epsilon ? "Check stair space" : nullptr;
-        case Office: return width<5-epsilon || length<6-epsilon ? "Desk won't fit" : nullptr;
-        case Gym: return width<5-epsilon || length<7-epsilon ? "Too small for a mat" : nullptr;
-        case Utility: return width<3-epsilon || length<5-epsilon ? "Too small for appliances" : nullptr;
+        case Parking: return {8,15};
+        case Bedroom: return {7,8};
+        case Kitchen: return {5,6};
+        case Bath: return {3.5,5};
+        case Hall: return {8,10};
+        case Dining: return {6,7};
+        case Stairs: return {3,8};
+        case Office: return {5,6};
+        case Gym: return {5,7};
+        case Utility: return {3,5};
+        default: return {};
+    }
+}
+
+const char *furnitureWarning(Kind kind, Rect r) {
+    Point least=minimumSize(kind);
+    if (fmin(r.w,r.h)>=least.x-epsilon && fmax(r.w,r.h)>=least.y-epsilon) return nullptr;
+    switch (kind) {
+        case Parking: return "Car won't fit";
+        case Bedroom: return "Bed won't fit";
+        case Kitchen: return "Too small for counters";
+        case Bath: return "Too small for fixtures";
+        case Hall: return "Too small for sofa";
+        case Dining: return "Table won't fit";
+        case Stairs: return "Check stair space";
+        case Office: return "Desk won't fit";
+        case Gym: return "Too small for a mat";
+        case Utility: return "Too small for appliances";
         default: return nullptr;
     }
 }
@@ -681,12 +769,19 @@ static void shiftWall(const Plan &before, Rect *bounds, int index, bool vertical
     }
 }
 
-bool editBounds(Plan &plan, const Plan &before, int index, Rect desired, bool shareWalls) {
+bool editBounds(Plan &plan, const Plan &before, int index, Rect desired, bool shareWalls,Conflict *conflict) {
     if (index<0 || index>=before.spaces.count) return false;
     auto allowed=[&](const Space &space,Rect rect) {
         return placementFits(before,space.floor,space.kind,rect);
     };
-    if (!allowed(before.spaces[index],desired)) return false;
+    auto refuse=[&](int i,Rect bounds) {
+        if (!conflict) return false;
+        Space space=before.spaces[i];
+        space.bounds=bounds;
+        *conflict=boundaryConflict(before,space);
+        return false;
+    };
+    if (!allowed(before.spaces[index],desired)) return refuse(index,desired);
     Records<Rect> next(before.spaces.count);
     for (int i=0;i<before.spaces.count;++i) next[i]=before.spaces[i].bounds;
     Rect original=before.spaces[index].bounds;
@@ -700,9 +795,15 @@ bool editBounds(Plan &plan, const Plan &before, int index, Rect desired, bool sh
     for (int i=0;i<before.spaces.count;++i) {
         const Space &s=before.spaces[i];
         if (sameBounds(next[i],s.bounds)) continue;
-        if (!allowed(s,next[i])) return false;
+        if (!allowed(s,next[i])) return refuse(i,next[i]);
         for (int j=0;j<before.spaces.count;++j) {
-            if (i!=j && s.floor==before.spaces[j].floor && overlaps(next[i],next[j])) return false;
+            if (i==j || s.floor!=before.spaces[j].floor || !overlaps(next[i],next[j])) continue;
+            if (conflict) {
+                int first=j==index ? j : i,second=j==index ? i : j;
+                *conflict={RoomOverlap,before.spaces[first].id,before.spaces[second].id,before.spaces[first].kind,FrontSide,
+                           overlapDepth(next[i],next[j]),0,next[first]};
+            }
+            return false;
         }
     }
     for (int i=0;i<before.spaces.count;++i) plan.spaces[i].bounds=next[i];
@@ -1001,6 +1102,31 @@ static bool keepsAccess(const Plan &plan, const Plan &before, int index) {
         }
     }
     return true;
+}
+
+bool pullInside(Plan &plan,int index) {
+    Plan next=plan;
+    for (int step=0;step<4;++step) {
+        const Space &space=next.spaces[index];
+        Conflict conflict=boundaryConflict(next,space);
+        if (!conflict.type) {plan=next;return true;}
+        Rect r=space.bounds;
+        double cut=conflict.type==GapShort ? conflict.needed-conflict.actual :
+                   conflict.type==PlotCrossed ? conflict.actual :
+                   conflict.type==BalconyDeep ? conflict.actual-conflict.needed : 0;
+        double trim=conflict.type==BalconyLong ? conflict.actual-conflict.needed : 0;
+        if (cut<=0 && trim<=0) return false;
+        int side=conflict.side;
+        double smallest=space.kind==Balcony ? mm(1000) : fmax(1,minimumSize(space.kind).x);
+        double spare=(side%2 ? r.w : r.h)-smallest;
+        if (cut>spare+buildTolerance) return false;
+        cut=fmin(cut,fmax(0,spare));
+        if (side%2) {r.w-=cut;r.y+=trim*.5;r.h-=trim;if (side==LeftSide) r.x+=cut;}
+        else {r.h-=cut;r.x+=trim*.5;r.w-=trim;if (side==BackSide) r.y+=cut;}
+        Plan before=next;
+        if (!editBounds(next,before,index,r,true) && !editBounds(next,before,index,r,false)) return false;
+    }
+    return false;
 }
 
 bool projectingBalcony(const Plan &plan,const Space &room,int &side,int &depthMM) {

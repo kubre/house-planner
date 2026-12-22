@@ -559,37 +559,12 @@ static void inspectTools(Rect r) {
         label("Spacing, doors, stairs, drive and room sizes",r.x,r.y+94,13,muted,false,0,r.w);
         return;
     }
-    const char *names[]={"No path to a road","Stairs missing","Missing doorway","Too little room","No clear driveway","Doorway blocked","No landing at the door","Short stair treads","Short setback","Crosses setback line","Over a building limit"};
     int i=app.concern<0 ? 0 : app.concern;
     const Concern &issue=app.review.concerns[i];
-    if (issue.problem==ShortSetback) {
-        snprintf(title,sizeof(title),"%s setback",sideNames[issue.side]);
-        label(title,r.x,r.y+59,17,warning,true);
-        setbackReport(title,sizeof(title),app.plan.plot,issue.side);
-    } else if (issue.problem==OverLimit) {
-        label(names[OverLimit],r.x,r.y+59,17,warning,true);
-        limitText(title,sizeof(title),app.plan,exceededLimit(app.plan));
-    } else {
-        if (issue.problem==BlockedDoor && issue.clearance>0) {
-            char width[32];
-            shortDistance(width,sizeof(width),issue.clearance,app.plan.metric);
-            snprintf(title,sizeof(title),"%s   /   %s clear",articleName(issue.obstacle),width);
-            label(title,r.x,r.y+59,17,warning,true,0,r.w);
-        } else label(names[issue.problem],r.x,r.y+59,17,warning,true);
-        snprintf(title,sizeof(title),"%s floor   /   %.32s",levelName(issue.floor),issue.index>=0 ? spaceName(app.plan.spaces[issue.index]) : "Stairs");
-    }
-    label(title,r.x,r.y+88,14,ink,true,0,r.w);
-    const char *repair="Try fitting this floor";
-    if (issue.problem==NoDoor && issue.neighbor>=0) repair="Add doorway";
-    if (issue.problem==NoEntrance && app.plan.entrance.mode!=AutomaticEntrance) repair="Restore auto entrance";
-    if (issue.problem==NoStairs) repair="Add aligned stairs";
-    if (issue.problem==BlockedDoor) repair="Clear path";
-    if (issue.problem==SmallSpace && app.plan.spaces[issue.index].decor.layout==Individual) repair="Refit furniture";
-    if (issue.problem==MisplacedLanding) repair="Preview aligned stairs";
-    if (issue.problem==ShortTread) repair="Preview deeper steps";
-    if (issue.problem==OutsideSetback) repair="Edit space";
-    if (issue.problem==ShortSetback) repair="Review spacing";
-    if (issue.problem==OverLimit) repair="Open rules";
+    char text[180];
+    concernText(text,sizeof(text),app.plan,issue);
+    wrappedText(text,r.x,r.y+59,r.w,14,ink);
+    const char *repair=repairName(app.plan,issue);
     tile({r.x,r.y+114,r.w,45},ApplyRepair,0,repair,false,CheckIcon,true);
     tile({r.x,r.y+169,r.w,43},ReviewConcern,(i+1)%app.review.count,"Next issue");
 }
@@ -727,16 +702,22 @@ static void keypad(Rect r) {
         if (app.field==SpaceDepth) name="Inside depth";
         if (app.field==Size) name="Inside area";
     }
+    char problem[180];
+    bool wrong=fieldProblem(problem,sizeof(problem));
     if (!search) {
-        toolName(inner,name,true);
+        toolName(inner,wrong ? "" : name,true);
         fill({x,y+39,w,47},canvas,5);
+        if (wrong) {
+            label(problem,x,y+16,14,warning,true,0,w-48);
+            border({x,y+39,w,47},warning,2.2,5);
+        }
         label(app.input,x+12,y+62,20,app.replace ? muted : pine,true,0,w-70);
         y+=97;
     }
     bool measure=lengthField(app.field);
     if (measure) {
         double feet;
-        if (parseLength(app.input,design().metric,feet)) {
+        if (!wrong && parseLength(app.input,design().metric,feet)) {
             char metric[32],imperial[32],both[72];
             shortDistance(metric,sizeof(metric),feet,true);
             shortDistance(imperial,sizeof(imperial),feet,false);
@@ -828,10 +809,7 @@ static void walkTools(double width,double height) {
         fill(hint,graphite,4,.74);
         label("Drag here to look",midX(hint),midY(hint),13,paper,true,.5);
     }
-    if (app.messageUntil>now()) {
-        fill({9,105,width-18,39},app.error ? warning : graphite,4,.96);
-        label(app.message,width*.5,124,13,paper,true,.5,width-32);
-    }
+    if (app.messageUntil>now()) drawMessage(app.message,{width*.5,124},width-18,app.error);
 }
 
 static void navigation(Rect row,Page page) {
@@ -1030,11 +1008,10 @@ static void drawPhoneWorkspace(double width,double height) {
     if (landscape) line(side-.5,0,side-.5,height,edge);
     else line(0,r.y,width,r.y,edge);
     if (app.field) keypad({0,0,width,height});
-    if (app.messageUntil>now()) {
-        Rect bar={view.x+7,page==FilesPage ? 53. : view.y+6,view.w-14,36};
-        fill(bar,app.error ? warning : graphite,4,.96);
-        label(app.message,midX(bar),midY(bar),13,paper,true,.5,bar.w-14);
-    }
+    drawRefusal();
+    if (app.messageUntil>now()) drawMessage(app.message,{midX(view),view.y+26},view.w-14,app.error);
+    else if (page==RoomsPage && !app.model && !app.field && !app.confirmation && app.drag==NoDrag && app.plan.spaces.count)
+        drawConcernStatus({view.x+7,bottom(view)-50,view.w-14,44});
 }
 
 void drawTouch(double width,double height) {

@@ -477,7 +477,24 @@ static int doorPriority(Kind kind) {
     }
 }
 
-void inspectPlan(const Plan &plan, PlanReview &review) {
+static int openGroundRoute(const Plan &plan) {
+    for (int i=0;i<plan.spaces.count;++i) {
+        const Space &s=plan.spaces[i];
+        if (s.floor || enclosed(s) || s.kind==Stairs) continue;
+        for (int side=0;side<4;++side) {
+            if (plan.plot.sides[side]!=Road) continue;
+            double start=side%2 ? s.bounds.y : s.bounds.x,length=side%2 ? s.bounds.h : s.bounds.w;
+            if (length<3) continue;
+            for (int step=0;step<=4;++step) {
+                Opening way=exitToRoad(s.bounds,(Side)side,start+1.5+(length-3)*step*.25,3);
+                if (clearToRoad(plan,entryPath(plan.plot,way),(Side)side)) return s.id;
+            }
+        }
+    }
+    return 0;
+}
+
+void inspectPlan(const Plan &plan, PlanReview &review,bool openGround) {
     review.entry={};
     review.doorCount=review.stairCount=review.count=0;
     review.reached.clear(plan.spaces.count);
@@ -512,10 +529,16 @@ void inspectPlan(const Plan &plan, PlanReview &review) {
     }
     for (int i=0;i<highest;++i)
         if (!stairs[i]) review.concerns[review.count++]={NoStairs,i+1,-1,-1};
-    if (first>=0 && (!review.entrance || plan.plot.sides[review.entry.side]!=Road))
+    int start=review.entrance;
+    if (openGround && !start && first>=0) {
+        int open=openGroundRoute(plan);
+        for (int i=0;open && !start && i<plan.spaces.count;++i)
+            if (!plan.spaces[i].floor && !exterior(plan.spaces[i]) && group[i]==group[findSpace(plan,open)]) start=open;
+    }
+    if (first>=0 && (!start || (review.entrance && plan.plot.sides[review.entry.side]!=Road)))
         review.concerns[review.count++]={NoEntrance,0,first,-1};
-    if (review.entrance) {
-        int entryGroup=group[findSpace(plan,review.entrance)];
+    if (start) {
+        int entryGroup=group[findSpace(plan,start)];
         for (int i=0;i<plan.spaces.count;++i) review.reached[i]=group[i]==entryGroup;
         int lastFloor=0;
         while (lastFloor<highest && stairs[lastFloor]) ++lastFloor;
@@ -621,7 +644,7 @@ int blockingPiece(const Plan &plan,const Space &room,Opening &door,double *clear
 }
 
 void inspectAccess(const Plan &plan,PlanReview &review) {
-    inspectPlan(plan,review);
+    inspectPlan(plan,review,true);
     for (int side=0;side<4;++side)
         if (shortSetback(plan.plot,side)) review.concerns.append()={ShortSetback,0,-1,-1,(Side)side};
     for (int i=0;i<plan.spaces.count;++i) {
