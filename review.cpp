@@ -17,7 +17,7 @@ void markDoors(const Concern *issue) {
         if (door.width) mark(door.center);
     }
     if (!issue) return;
-    if (issue->problem==ShortSetback) return;
+    if (issue->problem==ShortSetback || issue->problem==OverLimit) return;
     if (issue->problem==NoStairs) {
         for (int i=0;i<plan.spaces.count;++i) {
             const Space &s=plan.spaces[i];
@@ -111,6 +111,12 @@ static void reviewPanel(Rect r, const Concern *issue) {
                 second="Move or resize this space.";
                 action="Edit space";
                 break;
+            case OverLimit:
+                limitText(repair,sizeof(repair),plan,exceededLimit(plan));
+                first=repair;
+                second="Make rooms smaller or change the limit.";
+                action="Open rules";
+                break;
             case ShortSetback:
                 setbackReport(repair,sizeof(repair),plan.plot,issue->side);
                 first=repair;
@@ -179,6 +185,7 @@ static void reviewPanel(Rect r, const Concern *issue) {
             }
         }
         if (issue->problem==ShortSetback) snprintf(text,sizeof(text),"%s setback",sideNames[issue->side]);
+        else if (issue->problem==OverLimit) snprintf(text,sizeof(text),"Building limit");
         else snprintf(text,sizeof(text),"%s floor%s%s",levelName(issue->floor),s ? "   ·   " : "",s ? spaceName(*s) : "");
         label(text,x,y+11,16,ink,true,0,w);
         label(first,x,y+39,14,ink,false,0,w);

@@ -28,6 +28,9 @@ EM_JS(void,present,(const unsigned *pixels,int w,int h),{
 
 EM_JS(void,requestPlan,(),{Module.openFile();});
 EM_JS(void,restoreFiles,(),{Module.restoreFiles();});
+EM_JS(void,playSamples,(const float *samples,int count,int rate),{
+    Module.playSamples(HEAPF32.slice(samples>>2,(samples>>2)+count),rate);
+});
 EM_JS(void,startPlanner,(),{Module.startPlanner();});
 EM_JS(void,showPointer,(int shape),{Module.pointer(shape);});
 EM_JS(int,download,(const char *name,const char *suffix),{
@@ -98,6 +101,11 @@ EMSCRIPTEN_KEEPALIVE int updateWorkspace(int forward,int across,int turn) {
     bool cursor=!app.touch && (app.dirty || pointerChanged);
     if (app.dirty) draw();
     if (cursor) showPointer(pointerShape());
+    if (app.sound && !app.silent) {
+        static float samples[soundRate];
+        playSamples(samples,soundSamples(app.sound,samples,soundRate),soundRate);
+    }
+    app.sound=NoSound;
     pointerChanged=false;
     if (moving) return 0;
     if (app.messageUntil) {
@@ -179,6 +187,7 @@ int main() {
     strcpy(saveDirectory,"/plans/");
     restoreFiles();
     initialize(true);
+    app.interactive=true;
     if (app.saved) resumeSession();
     startPlanner();
     return 0;

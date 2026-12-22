@@ -1036,7 +1036,7 @@ static bool faceRoad(const Plan &source, HomeOptions options, Plan &result, Rect
     return streetAccess(result,side);
 }
 
-bool designHome(const Plan &source, HomeOptions options, Plan &result) {
+static bool fitHome(const Plan &source, HomeOptions options, Plan &result) {
     if (options.variant<0 || options.variant>=3) return false;
     Plot p=source.plot;
     if (p.mainRoad==FrontSide && p.sides[FrontSide]==Road && fitAllRooms(source,source,options,result,nullptr)) {
@@ -1062,6 +1062,25 @@ bool designHome(const Plan &source, HomeOptions options, Plan &result) {
         if (faceRoad(source,options,result,second,side)) return true;
     }
     return fitAllRooms(source,source,options,result,nullptr);
+}
+
+bool designHome(const Plan &source, HomeOptions options, Plan &result) {
+    const Plot &p=source.plot;
+    if (p.setbackMode!=EnforceSetbacks || !hasBuildingLimits(p)) return fitHome(source,options,result);
+    Plan limited=source;
+    double cover=p.area*p.coverLimit*.01;
+    if (cover && buildableArea(p)>cover) {
+        double low=p.back,high=depth(p)-p.front;
+        for (int i=0;i<40;++i) {
+            limited.plot.back=(low+high)*.5;
+            if (buildableArea(limited.plot)>cover) low=limited.plot.back;
+            else high=limited.plot.back;
+        }
+        limited.plot.back=high;
+    }
+    if (!fitHome(limited,options,result)) return false;
+    result.plot=p;
+    return exceededLimit(result)==WithinLimits;
 }
 
 static bool arrangeUpperRooms(Plan &plan, HomeOptions options, int bedrooms, bool sleeping) {

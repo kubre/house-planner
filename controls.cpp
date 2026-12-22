@@ -1,5 +1,6 @@
 #include "planner.h"
 #include "model.h"
+#include "fittings.h"
 #include <stdlib.h>
 #include <unistd.h>
 
@@ -142,6 +143,8 @@ void initialize(bool load) {
             notify("Could not read your previous plan. Autosave is off.",true);
             app.draftUnavailable=true;
         } else app.saved=true;
+        snprintf(path,sizeof(path),"%sSilent",saveDirectory);
+        app.silent=access(path,F_OK)==0;
     }
 }
 
@@ -314,6 +317,14 @@ void resumeSession() {
     unlink(path);
 }
 
+static void keepSoundChoice() {
+    if (!saveDirectory[0]) return;
+    char path[1200];
+    snprintf(path,sizeof(path),"%sSilent",saveDirectory);
+    if (!app.silent) unlink(path);
+    else if (FILE *file=fopen(path,"w")) fclose(file);
+}
+
 static bool checkMinimum(const Plot &plot) {
     int side=minimumConflict(plot);
     if (side<0) return true;
@@ -322,6 +333,18 @@ static bool checkMinimum(const Plot &plot) {
     snprintf(message,sizeof(message),"%s setback needs %s. Increase it or choose Warn.",sideNames[side],distance);
     notify(message,true);
     return false;
+}
+
+void limitText(char *text,int size,const Plan &plan,BuildingLimit limit) {
+    BuildingUse use=buildingUse(plan);
+    const Plot &p=plan.plot;
+    char a[32],b[32];
+    if (limit==BuildingHeight) {
+        shortDistance(a,sizeof(a),use.height,plan.metric);
+        shortDistance(b,sizeof(b),p.heightLimit,plan.metric);
+        snprintf(text,size,"Height would be %s. The limit is %s.",a,b);
+    } else if (limit==GroundCover) snprintf(text,size,"Ground cover would be %.0f%%. The limit is %g%%.",ceil(use.cover-.0001),p.coverLimit);
+    else snprintf(text,size,"Floor area ratio would be %.2f. The limit is %g.",use.ratio,p.ratioLimit);
 }
 
 static void commit(const Plan &before, PlanView previous={}) {
@@ -354,8 +377,19 @@ static void commit(const Plan &before, PlanView previous={}) {
             plan.mode=Manual;
         }
     }
+    if (BuildingLimit limit=limitBroken(plan,before)) {
+        char message[150];
+        limitText(message,sizeof(message),plan,limit);
+        plan=before;
+        if (app.level>=plan.floors) app.level=plan.floors-1;
+        if (findSpace(plan,app.selected)<0) app.selected=0;
+        app.lastAdded=0;
+        notify(message,true);
+        return;
+    }
     updateConnections(app.plan);
     app.kept=false;
+    app.sound=PlaceSound;
     remember(history,before,previous);
     app.dirty = true;
     autosave();
@@ -519,6 +553,9 @@ static double fieldValue(Field field) {
         case StudyDay: return studyDayOfMonth(p.sun.day);
         case SolarTime: return p.sun.minutes/60*100+p.sun.minutes%60;
         case CutDepth: return p.cutDepth*100;
+        case CoverLimit: return p.coverLimit;
+        case RatioLimit: return p.ratioLimit;
+        case HeightLimit: return p.heightLimit*u;
         case CutWidth: return p.cutWidth*100;
         case OpeningWidth: case WindowHeight: case WindowSill: {
             if (app.wall.first) {
@@ -679,6 +716,35 @@ static bool setSiteValue(Field field,double value);
 static bool setOpeningSize(Field field,double feet);
 static void refitInsideOpening();
 
+static void styleRoom(Space &room,Palette palette) {
+    applyStyle(room.decor,room.kind,styleChoice(room.kind,palette));
+    for (int i=0;i<room.decor.count;++i) room.decor.pieces[i].colour=paletteCount;
+}
+
+static void setLimit(Plan &plan,Field field,double value) {
+    Plot &p=plan.plot;
+    if (field==CoverLimit) p.coverLimit=limit(value,0,100);
+    if (field==RatioLimit) p.ratioLimit=limit(value,0,100);
+    if (field==HeightLimit) p.heightLimit=limit(value,0,10000);
+    if (p.setbackMode==EnforceSetbacks && exceededLimit(plan)) {
+        p.setbackMode=WarnSetbacks;
+        notify("This house is over that limit. Rules now warn until it fits.");
+    }
+}
+
+static void nudgeLimit(Plan &plan,Field field,int direction) {
+    const Plot &p=plan.plot;
+    BuildingUse use=buildingUse(plan);
+    double value=field==CoverLimit ? p.coverLimit : field==RatioLimit ? p.ratioLimit : p.heightLimit;
+    double step=field==CoverLimit ? 5 : field==RatioLimit ? .1 : plan.metric ? 1/metresPerFoot : 5;
+    double used=field==CoverLimit ? use.cover : field==RatioLimit ? use.ratio : use.height;
+    double start=field==CoverLimit ? 60 : field==RatioLimit ? 1 : 10/metresPerFoot;
+    if (!value && direction<0) return;
+    if (!value) value=ceil(fmax(start,used)/step-.001)*step;
+    else value=(direction<0 ? ceil(value/step-.001)-1 : floor(value/step+.001)+1)*step;
+    setLimit(plan,field,value);
+}
+
 static void keepKitchenAccess(Plan &plan,const Plan &before) {
     for (int i=0;i<plan.spaces.count;++i) {
         const Space &room=plan.spaces[i];
@@ -748,6 +814,11 @@ bool finishField() {
         return changeTrialLand(p);
     }
     Plan before=plan;
+    if (field>=CoverLimit && field<=HeightLimit) {
+        setLimit(plan,field,field==HeightLimit ? d : value);
+        commit(before);
+        return true;
+    }
     if (field==SpaceWidth || field==SpaceDepth || field==Size) {
         if (index<0) return false;
         Space &s = plan.spaces[index];
@@ -1708,6 +1779,12 @@ static void reviewAction(Action action, int value) {
         const Concern &item=app.review.concerns[app.concern];
         if (item.problem==OutsideSetback) {
             execute(EditRoom,plan.spaces[item.index].id);
+            return;
+        }
+        if (item.problem==OverLimit) {
+            cancelEdit();
+            execute(OpenSpaceTab);
+            app.limits=true;
             return;
         }
         if (item.problem==ShortSetback) {
@@ -3419,9 +3496,33 @@ void execute(Action action, int value) {
                     notify(message,true);
                     return;
                 }
+                if (BuildingLimit limit=exceededLimit(plan)) {
+                    char message[150];
+                    limitText(message,sizeof(message),plan,limit);
+                    plan.plot.setbackMode=before.plot.setbackMode;
+                    notify(message,true);
+                    return;
+                }
             }
             app.activeEdge=NoField;
             break;
+        case NudgeLimit: if (!value) return; nudgeLimit(plan,(Field)abs(value),value<0 ? -1 : 1); break;
+        case ShowLimits: app.limits=!app.limits; return;
+        case ToggleSound: app.silent=!app.silent; keepSoundChoice(); return;
+        case StyleRoom:
+            if (index<0 || value<0 || value>=paletteCount) return;
+            styleRoom(plan.spaces[index],(Palette)value);
+            break;
+        case StyleHome: {
+            if (index<0) return;
+            Palette palette=plan.spaces[index].decor.palette;
+            for (int i=0;i<plan.spaces.count;++i) {
+                Space &room=plan.spaces[i];
+                if (enclosed(room.kind) && room.kind!=Stairs) styleRoom(room,palette);
+            }
+            notify("Every room now uses this style. Undo goes back.");
+            break;
+        }
         case MatchGaps:
             app.matchGaps=!app.matchGaps;
             if (app.matchGaps) {
@@ -3955,6 +4056,17 @@ void press(Point p, int button) {
     app.dirty = true;
     if (app.drag!=NoDrag) return;
     Target t = hit(p);
+    static unsigned long long pressedAt;
+    static Point pressed;
+    unsigned long long time=now();
+    bool twice=app.interactive && button==1 && time-pressedAt<380 && hypot(p.x-pressed.x,p.y-pressed.y)<6;
+    pressedAt=twice ? 0 : time;
+    pressed=p;
+    if (twice && !t.action && !app.menu && !app.model && !app.sitePanel && !app.hand && !app.field && !app.room.id &&
+        app.step==Rooms && app.selected && spaceAt(p)==app.selected) {
+        execute(FurnishRoom);
+        return;
+    }
     if (app.menu==PlanDetails) {
         if (t.action) execute(t.action,t.value);
         return;
@@ -4033,8 +4145,9 @@ void press(Point p, int button) {
     }
     if (t.action) { execute(t.action,t.value); return; }
     if (app.sitePanel && !app.model) {
-        if (contains(app.view.canvas,p)) app.sitePanel=false;
-        return;
+        if (!contains(app.view.canvas,p)) return;
+        app.sitePanel=false;
+        if (app.menu || !spaceAt(p)) return;
     }
     if (app.menu==CheckPlan) {
         if (contains(app.view.canvas,p)) {
@@ -4349,9 +4462,17 @@ void move(Point p) {
         return;
     }
     app.ghost=r;
+    bool limited=!preview && plan.plot.setbackMode==EnforceSetbacks && hasBuildingLimits(plan.plot);
+    Plan last;
+    if (limited) last=plan;
+    app.limitReached=WithinLimits;
     app.blocked=!editBounds(plan,app.before,index,r,app.drag==Resize && (preview || app.sharedWalls));
     if (app.blocked && !preview && app.drag==Resize && app.sharedWalls && !app.wall.first)
         app.blocked=!editBounds(plan,app.before,index,r,false);
+    if (limited && !app.blocked) {
+        app.limitReached=limitBroken(plan,app.before);
+        if (app.limitReached) {plan=last;app.blocked=true;}
+    }
     if (app.drag==Move) {
         app.dropTarget=0;
         if (preview && app.blocked) {
@@ -4585,7 +4706,8 @@ void release(Point p) {
             connectNearest(app.plan,id);
             app.selected=id; app.placing=kindCount; app.scroll=0;
         } else notify("No room there. Drag a smaller space inside the dashed line.",true);
-    } else if (app.blocked) notify("Stopped at the last size or position that fits.",true);
+    } else if (app.blocked) notify(app.limitReached ? "Stopped at the building limit. Change it in Rules." : "Stopped at the last size or position that fits.",true);
+    app.limitReached=WithinLimits;
     if (app.drag!=Pan) commit(app.before);
     app.drag=NoDrag;
     app.blocked=false;

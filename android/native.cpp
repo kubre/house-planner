@@ -202,13 +202,14 @@ void android_main(android_app *device) {
         ANativeActivity_finish(device->activity);
     } else {
         initialize(true);
+        app.interactive=true;
         if (app.saved) resumeSession();
     }
     unsigned long long previous=now();
     bool moving=false;
     while (!device->destroyRequested) {
         bool active=focused && device->window;
-        int timeout=active && app.dirty ? 0 : active && moving ? 8 : -1;
+        int timeout=active && app.dirty ? 0 : active && (moving || roomsMoving()) ? 8 : -1;
         if (active && app.messageUntil) {
             unsigned long long time=now();
             int wait=app.messageUntil<=time ? 0 : (int)(app.messageUntil-time);
@@ -229,6 +230,7 @@ void android_main(android_app *device) {
             app.exporting=NoFile;
         }
         if (app.messageUntil && time>=app.messageUntil) {app.messageUntil=0;app.dirty=true;}
+        if (roomsMoving()) app.dirty=true;
         if (app.dirty) frame(device);
     }
     releaseModel();

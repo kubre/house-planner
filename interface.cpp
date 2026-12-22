@@ -1,4 +1,5 @@
 #include "planner.h"
+#include "fittings.h"
 #include "model.h"
 
 void button(Rect r, Action action, int value, Icon glyph, const char *title,
@@ -173,8 +174,8 @@ static double landPanel(double x, double y, double w) {
 }
 
 void setbackModes(Rect r) {
-    const char *names[]={"Enforce","Warn","Off"};
-    const char *tips[]={"Keep rooms inside setbacks","Mark conflicts on the plan","Keep setback lines as guides"};
+    const char *names[]={"Enforce","Warn","No rules"};
+    const char *tips[]={"Stop anything outside the rules","Allow it and mark it","Build anywhere on your land"};
     double width=(r.w-8)/3;
     for (int i=0;i<3;++i) {
         bool active=app.plan.plot.setbackMode==i;
@@ -182,31 +183,54 @@ void setbackModes(Rect r) {
     }
 }
 
+static void limitRow(double x,double y,double w,Field id,const char *name,double limit,double used,const char *current,const char *value) {
+    bool over=limit>0 && used>limit+.0001;
+    label(name,x,y+10,14,ink,true);
+    label(current,x,y+29,12,over ? warning : muted,over,0,w-170);
+    Rect amount={x+w-126,y+1,85,36};
+    button({x+w-165,y+1,36,36},NudgeLimit,-(int)id,MinusIcon,nullptr,false,false,true);
+    if (app.field==id) field(amount,id,nullptr,limit,nullptr);
+    else {
+        label(value,midX(amount),midY(amount),14.5,limit>0 ? pine : muted,true,.5,81);
+        target(amount,EditField,id,"Set exact limit");
+    }
+    button({x+w-36,y+1,36,36},NudgeLimit,id,AddIcon,nullptr,false,false,true);
+    if (limit<=0) return;
+    fill({x,y+43,w,5},edge,2.5);
+    fill({x,y+43,w*fmin(1,used/limit),5},over ? warning : 0x2f9a63,2.5);
+}
+
+double buildingLimits(double x,double y,double w) {
+    const Plan &plan=app.plan;
+    const Plot &p=plan.plot;
+    BuildingUse use=buildingUse(plan);
+    char current[64],value[32];
+    snprintf(current,sizeof(current),"Now %.0f%%",use.cover);
+    if (p.coverLimit) snprintf(value,sizeof(value),"%g%%",p.coverLimit);
+    limitRow(x,y,w,CoverLimit,"Ground cover",p.coverLimit,use.cover,current,p.coverLimit ? value : "No limit");
+    snprintf(current,sizeof(current),"Now %.2f",use.ratio);
+    if (p.ratioLimit) snprintf(value,sizeof(value),"%g",p.ratioLimit);
+    limitRow(x,y+58,w,RatioLimit,"FSI (FAR)",p.ratioLimit,use.ratio,current,p.ratioLimit ? value : "No limit");
+    char height[32];
+    shortDistance(height,sizeof(height),use.height,plan.metric);
+    snprintf(current,sizeof(current),"Now %s",height);
+    if (p.heightLimit) shortDistance(value,sizeof(value),p.heightLimit,plan.metric);
+    limitRow(x,y+116,w,HeightLimit,"Height",p.heightLimit,use.height,current,p.heightLimit ? value : "No limit");
+    return y+174;
+}
+
 static double marginPanel(double x, double y, double w) {
-    Plot p=app.plan.plot;
-    bool small=app.view.canvas.h<755;
-    label("Setbacks",x,y+14,18,ink,true);
+    const Plot &p=app.plan.plot;
+    bool free=p.setbackMode==IgnoreSetbacks;
+    label("Building rules",x,y+14,18,ink,true);
     units(x+w-101,y+14);
     setbackModes({x,y+40,w,38});
-    y+=91;
-    const char *options[]={"None","A little","More"};
-    int percentages[]={0,6,12};
-    for (int i=0;i<3;++i) {
-        Rect r={x+i*(w+9)/3,y,(w-18)/3,small ? 58. : 66.};
-        double d=fmin(p.width,depth(p))*percentages[i]*.01;
-        double scale=app.plan.metric ? 10*metresPerFoot : 2;
-        d=round(d*scale)/scale;
-        bool active=fabs(p.left-d)+fabs(p.right-d)+fabs(p.back-d)+fabs(p.front-d)<epsilon;
-        fill(r,active ? mint : contains(r,app.mouse) ? canvas : paper,3);
-        border(r,active ? pine : edge,active ? 1.5 : 1,3);
-        Rect lot={midX(r)-22,r.y+(small ? 6 : 8),44,small ? 29. : 32.};
-        fill(lot,0xc3deb2,4);border(lot,0x7ca98a,1.3,4);
-        fill(inset(lot,1+i*4),paper,3);
-        border(inset(lot,1+i*4),pine,1.5,3);
-        label(options[i],midX(r),bottom(r)-(small ? 13 : 16),13,active ? pine : ink,true,.5);
-        target(r,ChooseGap,percentages[i]);
-    }
-    y+=small ? 72 : 80;
+    const char *effects[]={"The app stops anything outside your rules.","You can break a rule. The app marks it.",
+                           "Build anywhere on your land."};
+    label(effects[p.setbackMode],x,y+96,12.5,muted,false,0,w);
+    y+=121;
+    label(free ? "Guide lines" : "Space to leave",x,y+8,14,ink,true);
+    y+=25;
     Field edges[]={Front,Back,Left,Right};
     const char *names[]={"Front","Back","Left","Right"};
     for (int i=0;i<4;++i) {
@@ -229,16 +253,13 @@ static double marginPanel(double x, double y, double w) {
     }
     y+=13;
     checkbox(x,y,w,app.matchGaps,"Same on all sides",MatchGaps);
-    if (app.view.canvas.h<637) return y+22;
-    y+=37;
-    line(x,y,x+w,y,edge);
     y+=30;
-    char amount[32],result[50];
-    number(amount,sizeof(amount),(p.area-buildableArea(p))*squareUnit(app.plan),1);
-    snprintf(result,sizeof(result),"%s %s",amount,areaUnit());
-    label("Outside setback lines",x,y,14,muted);
-    label(result,x+w,y,15,pine,true,1);
-    return y+35;
+    if (free) return y;
+    line(x,y,x+w,y,edge);
+    y+=14;
+    y=buildingLimits(x,y,w);
+    label("Get these numbers from your local authority.",x,y+5,12,muted,false,0,w);
+    return y+22;
 }
 
 static void roomTile(Rect r, Kind kind, Action action, bool active) {
@@ -413,7 +434,7 @@ void balconyControls(Rect r) {
     const BalconyPlacement &placement=app.balconyPreview;
     char text[120];
     snprintf(text,sizeof(text),"UDCPR 9.14  ·  Non-congested  ·  %g m clear",placement.clearance*metresPerFoot);
-    if (app.plan.plot.setbackMode==IgnoreSetbacks) label("Setbacks off",x,y+44,12,muted);
+    if (app.plan.plot.setbackMode==IgnoreSetbacks) label("No rules",x,y+44,12,muted);
     else if (placement.warning) label("Outside balcony limits",x,y+44,13,warning,true,0,w);
     else label(text,x,y+44,12,muted,false,0,w);
     for (int i=0;i<4;++i) {
@@ -436,6 +457,26 @@ void balconyControls(Rect r) {
         return;
     }
     button({x,y+182,w,41},AddBalcony,0,AddIcon,placement.recess>epsilon ? "Shorten room & add balcony" : "Add balcony",false,true);
+}
+
+static double roomStyles(double x,double y,double w,const Space &room) {
+    label("Style",x,y+9,14,ink,true);
+    button({x+w-117,y-6,117,30},StyleHome,0,HomeIcon,"Whole home",false,false,true,"Use this style in every room");
+    y+=32;
+    double step=(w+6)/paletteCount;
+    for (int i=0;i<paletteCount;++i) {
+        Rect r={x+i*step,y,step-6,34};
+        InteriorStyle style=styleChoice(room.kind,(Palette)i);
+        bool active=room.decor.palette==i,over=contains(r,app.mouse);
+        Color bands[]={floorColors[style.floor],materials[i].cabinet,materials[i].textile};
+        cairo_save(pen);
+        clip(r,6);
+        for (int j=0;j<3;++j) fill({r.x+j*r.w/3,r.y,r.w/3+.5,r.h},bands[j]);
+        cairo_restore(pen);
+        border(r,active ? pine : over ? ink : edge,active ? 2.6 : 1.2,6);
+        target(r,StyleRoom,i,styleNames[i]);
+    }
+    return y+49;
 }
 
 static double spacePanel(double x, double y, double w) {
@@ -467,6 +508,14 @@ static double spacePanel(double x, double y, double w) {
         else if (const char *problem=furnitureWarning(walkPlan(),s)) label(problem,x,y+49,14,warning,true,0,w);
         else if (app.roomActions) label(description,x,y+49,13,muted,false,0,w);
         else y-=24;
+        RoomUse use=roomUse(walkPlan(),s);
+        if (use.text[0] && !furnitureWarning(walkPlan(),s)) {
+            circle(x+7,y+68,7,use.good ? 0x217a4b : warning);
+            if (use.good) icon(CheckIcon,x+7,y+68,paper,10);
+            else label("!",x+7,y+68,11,paper,true,.5);
+            label(use.text,x+22,y+68,14,use.good ? 0x217a4b : warning,true,0,w-22);
+            y+=23;
+        }
         y+=71;
         if (s.kind==Stairs) {
             y=stairScale(x,y-5,w,app.plan,s);
@@ -490,8 +539,9 @@ static double spacePanel(double x, double y, double w) {
             button({x+half+12,y,half,36},FurnishRoom,0,CubeIcon,"Stairs in 3D",false,false,true);
             y+=44;
         } else if (s.kind!=Stairs) {
-            button({x,y,w,38},FurnishRoom,0,CubeIcon,furnishingTitle(s.kind),false,true);
+            button({x,y,w,38},FurnishRoom,0,CubeIcon,furnishingTitle(s.kind),false,true,false,"Or double-click the room");
             y+=53;
+            if (enclosed(s.kind)) y=roomStyles(x,y+3,w,s);
             if (s.floor && enclosed(s) && app.plan.plot.shape==Rectangle) {
                 button({x,y-8,w,38},BalconyPanel,1,AddIcon,"Balcony",false,false,true);
                 y+=45;
@@ -661,7 +711,7 @@ static void examplePanel(Rect panel) {
         target(r,HouseIdeas);
     }
     double half=(r.w-8)/2;
-    button({r.x,bottom(panel)-50,half,38},OpenSpaceTab,0,MarginIcon,"Setbacks",false,false,true);
+    button({r.x,bottom(panel)-50,half,38},OpenSpaceTab,0,MarginIcon,"Rules",false,false,true);
     button({r.x+half+8,bottom(panel)-50,half,38},HouseIdeas,0,PlotIcon,"See plan",false,true);
 }
 
@@ -673,7 +723,8 @@ void drawPanel(double x, double y, double w, double h) {
     bool flexible=app.step!=Rooms && app.plan.mode!=Manual;
     bool example=ideas && app.step==Land;
     double exampleHeight=limit(h-(h<650 ? 402 : 455),126,261);
-    double bottomY=bottom(panel)-(example ? exampleHeight : ideas || flexible ? 126 : next ? 85 : 12);
+    bool guide=!next && !app.selected && !app.floorActions;
+    double bottomY=bottom(panel)-(example ? exampleHeight : ideas || flexible ? 126 : next ? 85 : guide ? 102 : 12);
     Rect body={x+1,y+4,w-2,bottomY-y-4};
     double top=body.y+10-app.scroll;
     int start=app.targetCount;
@@ -696,11 +747,15 @@ void drawPanel(double x, double y, double w, double h) {
         if (bottom(r)>bottomY) r.h=bottomY-r.y;
     }
     if (length>body.h) fill({right(panel)-8,body.y+app.scroll*body.h/length,3.5,body.h*body.h/length},0xb4c6ba,2);
+    if (guide) {
+        line(x,bottomY,right(panel),bottomY,edge);
+        drawProgress({x+15,bottomY+13,w-30,76});
+    }
     if (next) {
         line(x+22,bottomY,x+w-22,bottomY,edge);
         if (example) {examplePanel({x,bottomY,w,exampleHeight});return;}
         Action action=app.step==Land ? OpenSpaceTab : SpacesTab;
-        const char *name=app.step==Land ? "Set setbacks" : app.step==Margins ? (ideas ? "Place rooms myself" : "Edit rooms") : app.anchored || app.replacing || app.dividing ? "Cancel" : "Done";
+        const char *name=app.step==Land ? "Set rules" : app.step==Margins ? (ideas ? "Place rooms myself" : "Edit rooms") : app.anchored || app.replacing || app.dividing ? "Cancel" : "Done";
         if (app.replacing || app.dividing) action=Dismiss;
         Rect r={x+21,bottomY+17,w-42,48};
         if (flexible) {
@@ -815,7 +870,7 @@ static void toolbar(double width, double height, double left) {
     commandButton({width-98,6,90,34},Export,ExportIcon,"Export");
     if (!app.model || app.sitePanel) {
         planStrip(0,left,46,42);
-        const char *names[]={"Land","Setbacks","Roads","Rooms"};
+        const char *names[]={"Land","Rules","Roads","Rooms"};
         const Action actions[]={PlotTab,OpenSpaceTab,EditRoads,SpacesTab};
         int current=app.sitePanel ? 2 : app.step==Land ? 0 : app.step==Margins ? 1 : 3;
         double start=0;
@@ -823,7 +878,8 @@ static void toolbar(double width, double height, double left) {
             double span=(left-20)*.25+(i==1 ? 16 : i==3 ? 4 : 0);
             button({start,47,span,39},actions[i],0,NoIcon,names[i],current==i,false,false,i==2 ? "Roads, neighbours, yard and sun" : nullptr);
             if (i==current) fill({start,85,span,3},pine);
-            if (i==1 && firstShortSetback(app.plan.plot)>=0) circle(start+span-6,54,3,0xd88c3d);
+            if (i==1 && (firstShortSetback(app.plan.plot)>=0 ||
+                (app.plan.plot.setbackMode==WarnSetbacks && exceededLimit(app.plan)))) circle(start+span-6,54,3,0xd88c3d);
             start+=span;
         }
     }
@@ -910,10 +966,12 @@ static void toolbar(double width, double height, double left) {
             label(app.plan.metric ? "1.73 m" : "5′ 8″",person.x+34,y+17,13,pine,true);
             target(person,PlacePerson,0,"Drag onto the plan to walk from that spot");
         }
-        double x=width-190-(app.level ? 159 : 120);
+        int options=app.level ? 5 : 4;
+        double x=width-190-3-39*options;
         if (x<left+300) x=left+302;
-        double span=fmin(39,(width-189-x)/(app.level ? 4 : 3));
-        card({x-3,y-4,(app.level ? 4 : 3)*span+6,42},8);
+        double span=fmin(39,(width-189-x)/options);
+        card({x-3,y-4,options*span+6,42},8);
+        button({x+(options-1)*span,y,span,34},ToggleSound,0,SoundIcon,nullptr,!app.silent,false,false,app.silent ? "Turn sound on" : "Turn sound off");
         button({x,y,span,34},ToggleGrid,0,GridIcon,nullptr,app.grid,false,false,"Grid");
         button({x+span,y,span,34},ToggleFurniture,0,EyeIcon,nullptr,app.furniture,false,false,"Furniture");
         button({x+2*span,y,span,34},ToggleSizes,0,RulerIcon,nullptr,app.showSizes,false,false,"Room dimensions");

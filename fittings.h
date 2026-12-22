@@ -161,6 +161,12 @@ Rect turnBounds(Rect room,Rect piece,int turn);
 Point localPoint(Rect room,Point point,int turn);
 Fittings fittings(Kind kind,const Decor &decor,double width,double depth);
 Fittings roomFittings(const Plan &plan,const Space &s,const Decor *original=nullptr);
+struct RoomUse {
+    char text[64];
+    bool good;
+};
+
+RoomUse roomUse(const Plan &plan,const Space &room);
 inline bool hasFittings(Kind kind) { return kind==Kitchen || kind==Bath; }
 inline bool movableRoom(Kind kind) { return kind!=Stairs && !hasFittings(kind); }
 inline bool solidArticle(Article article) {

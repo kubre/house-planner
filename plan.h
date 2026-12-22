@@ -105,6 +105,7 @@ struct Plot {
     Boundary surroundings[4]={};
     SunStudy sun={};
     SetbackMode setbackMode=EnforceSetbacks;
+    double coverLimit=0,ratioLimit=0,heightLimit=0;
 };
 
 inline bool samePlotGeometry(const Plot &a,const Plot &b) {
@@ -113,7 +114,10 @@ inline bool samePlotGeometry(const Plot &a,const Plot &b) {
            a.cutWidth==b.cutWidth && a.cutDepth==b.cutDepth && a.corner==b.corner;
 }
 
+inline bool hasBuildingLimits(const Plot &p) {return p.coverLimit>0 || p.ratioLimit>0 || p.heightLimit>0;}
+
 inline bool operator==(const Plot &a,const Plot &b) {
+    if (a.coverLimit!=b.coverLimit || a.ratioLimit!=b.ratioLimit || a.heightLimit!=b.heightLimit) return false;
     if (a.setbackMode!=b.setbackMode || a.mainRoad!=b.mainRoad || !samePlotGeometry(a,b) || !(a.sun==b.sun)) return false;
     for (int i=0;i<4;++i)
         if (a.sides[i]!=b.sides[i] || !(a.surroundings[i]==b.surroundings[i])) return false;
@@ -473,6 +477,14 @@ Point cutPoint(const Plot &p, bool inner);
 Point widthHandle(const Plot &p);
 Point depthHandle(const Plot &p);
 bool changePlot(Plan &plan, const Plot &p);
+enum BuildingLimit { WithinLimits, GroundCover, FloorArea, BuildingHeight };
+struct BuildingUse {
+    double cover,ratio,height;
+};
+
+BuildingUse buildingUse(const Plan &plan);
+BuildingLimit exceededLimit(const Plan &plan);
+BuildingLimit limitBroken(const Plan &plan,const Plan &before);
 struct BalconyPlacement {
     Rect room, balcony;
     double clearance, projection, recess;
@@ -601,7 +613,7 @@ bool adjoiningWall(const Plot &plot,const Space &room,int side);
 Span artSpace(const Plan &plan,const Space &room,int side,const RoomWall &wall);
 Span artSpace(const Plan &plan,const Space &room,int side);
 
-enum Problem { NoEntrance, NoStairs, NoDoor, SmallSpace, NoDriveway, BlockedDoor, MisplacedLanding, ShortTread, ShortSetback, OutsideSetback };
+enum Problem { NoEntrance, NoStairs, NoDoor, SmallSpace, NoDriveway, BlockedDoor, MisplacedLanding, ShortTread, ShortSetback, OutsideSetback, OverLimit };
 
 struct Concern {
     Problem problem;

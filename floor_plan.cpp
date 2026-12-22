@@ -58,6 +58,39 @@ static void setback(double x, double y, double value, Field field, double scale)
                SelectEdge,field);
 }
 
+static void hatch(Rect area,double spacing,double weight,Color c,double opacity) {
+    if (app.exporting) {
+        for (double x=area.x-area.h;x<right(area);x+=spacing) line(x,bottom(area),x+area.h,area.y,c,weight,opacity);
+        return;
+    }
+    static cairo_surface_t *tile;
+    static double drawnWeight;
+    static Color drawnColor;
+    double scale=1,unused=0;
+    cairo_user_to_device_distance(pen,&scale,&unused);
+    int size=(int)fmax(4,round(spacing*scale));
+    if (!tile || cairo_image_surface_get_width(tile)!=size || drawnWeight!=weight*scale || drawnColor!=c) {
+        if (tile) cairo_surface_destroy(tile);
+        tile=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,size,size);
+        drawnWeight=weight*scale;
+        drawnColor=c;
+        cairo_t *previous=pen;
+        pen=cairo_create(tile);
+        for (int i=-1;i<=2;++i) line((i-1)*size,size,i*size,0,c,drawnWeight,opacity);
+        cairo_destroy(pen);
+        pen=previous;
+    }
+    double x=area.x-area.h,y=bottom(area);
+    cairo_user_to_device(pen,&x,&y);
+    cairo_save(pen);
+    cairo_identity_matrix(pen);
+    cairo_set_source_surface(pen,tile,round(x),round(y));
+    cairo_pattern_set_extend(cairo_get_source(pen),CAIRO_EXTEND_REPEAT);
+    cairo_pattern_set_filter(cairo_get_source(pen),CAIRO_FILTER_NEAREST);
+    cairo_paint(pen);
+    cairo_restore(pen);
+}
+
 static void drawPlot(Rect bounds, const Plan &plan, int level) {
     const Plot &p=plan.plot;
     double scale=app.view.scale;
@@ -75,8 +108,7 @@ static void drawPlot(Rect bounds, const Plan &plan, int level) {
     for (int i=1;i<count;++i) cairo_line_to(pen,plot[i].x,plot[i].y);
     cairo_close_path(pen); cairo_clip(pen);
     double spacing=garden ? limit(scale*1.9,16,45) : 8;
-    for (double x=bounds.x-bounds.h;x<right(bounds);x+=spacing)
-        line(x,bottom(bounds),x+bounds.h,bounds.y,garden ? 0xf1f5d5 : 0x94ac8e,garden ? spacing*.35 : .73,garden ? .24 : .34);
+    hatch(bounds,spacing,garden ? spacing*.35 : .73,garden ? 0xf1f5d5 : 0x94ac8e,garden ? .24 : .34);
     if (garden && !p.surroundings[BackSide].surface && !p.surroundings[BackSide].tankPosition && p.shape==Rectangle && p.back>=3 && p.width>=8 && p.sides[BackSide]!=Road) {
         double radius=fmin(2.9,p.back*.42);
         drawSiteTree(bounds.x+(radius+1)*scale,bounds.y+(radius+.35)*scale,radius*scale,1);
@@ -598,7 +630,7 @@ void drawFloorContents(const Plan &plan, int level, bool preview) {
         if (app.blocked) {
             int index=findSpace(plan,preview ? app.ideaSelected : app.selected);
             bool stairs=(app.drag==Resize || app.drag==Move) && index>=0 && plan.spaces[index].kind==Stairs;
-            const char *message=stairs && fits(plan,-1,app.ghost) ? "Release to refit" : stairs ? "Outside setback" : "Does not fit";
+            const char *message=app.limitReached ? "Over the limit" : stairs && fits(plan,-1,app.ghost) ? "Release to refit" : stairs ? "Outside setback" : "Does not fit";
             snprintf(value,sizeof(value),"%s",message);
         }
         else snprintf(value,sizeof(value),"%.2f × %.2f %s",app.ghost.w*unit(plan),app.ghost.h*unit(plan),lengthUnit());
@@ -771,7 +803,10 @@ void drawPlan() {
             border(room,paper,3.5);
             dash(7,4);border(room,pine,2.3);dash();
         }
-    } else if (!preview || app.ideaValid) drawFloorContents(plan,level,preview);
+    } else if (!preview || app.ideaValid) {
+        drawFloorContents(movingPlan(plan,level,preview),level,preview);
+        drawRoomUse(plan,level,preview);
+    }
     setbackLabels(bounds,plan.plot);
     if (app.balconyRoom && app.balconyRoom==app.selected && !app.exporting && !preview && !app.wall.first) {
         int index=findSpace(plan,app.selected);

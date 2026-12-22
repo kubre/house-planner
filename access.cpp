@@ -649,6 +649,7 @@ void inspectAccess(const Plan &plan,PlanReview &review) {
         if (item<0) continue;
         review.concerns.append()={BlockedDoor,s.floor,i,-1,door.side,clearance,door.center,set.pieces[item].article};
     }
+    if (plan.plot.setbackMode!=IgnoreSetbacks && exceededLimit(plan)) review.concerns.append()={OverLimit,0,-1,-1};
     review.count=review.concerns.count;
 }
 

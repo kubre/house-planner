@@ -255,6 +255,13 @@ void icon(Icon type, double x, double y, Color c, double size) {
         case ExportIcon:
             segment(12,3,12,15); segment(7,8,12,3); segment(17,8,12,3);
             segment(4,14,4,20); segment(4,20,20,20); segment(20,14,20,20); break;
+        case SoundIcon: {
+            Point speaker[]={{3,9},{7,9},{12,4},{12,20},{7,15},{3,15}};
+            poly(speaker,6,c,w);
+            cairo_arc(pen,12,12,5,-.8,.8); paint(c,w,1);
+            cairo_arc(pen,12,12,9,-.8,.8); paint(c,w,1);
+            break;
+        }
         case CameraIcon: {
             Point body[]={{2,7},{7,7},{9,4},{15,4},{17,7},{22,7},{22,20},{2,20}};
             poly(body,8,c,w);

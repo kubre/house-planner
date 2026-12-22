@@ -1,6 +1,6 @@
 # House Planner
 
-House Planner 1.9 lets you start with the land area alone. The Android app, the offline web page and the desktop app use the same C++ geometry, room editor, 3D renderer and editable plan files.
+House Planner 2.0 lets you start with the land area alone. The Android app, the offline web page and the desktop app use the same C++ geometry, room editor, 3D renderer and editable plan files.
 
 ## Start here
 
@@ -21,15 +21,23 @@ Choose **My plans → Examples → Chota House - Open parking** or **Files → E
 
 Select **3D → Exterior → Street view** on desktop. Use **Walk in** to start from the road. Select **Up** twice, once at each floor. For a direct view of a room, select **Details → Room sizes** and the eye beside its name. The columns in the exterior view are illustrative. An engineer must design the structure above the parking area.
 
-## Setback checks
+## Building rules
 
-Open **Setbacks** and choose **Enforce**, **Warn** or **Off**. The setting applies to all floors of this plan. Switching modes keeps the rooms and measurements in place.
+Open **Rules** and choose **Enforce**, **Warn** or **No rules**. The setting applies to all floors of this plan. Switching modes keeps the rooms and measurements in place.
 
-- **Enforce** keeps rooms within the setback lines and checks balcony projections. Increase the gap before raising a minimum. Resolve conflicts before you return to Enforce.
-- **Warn** lets rooms cross setback lines. Select an orange mark to see the issue in Plan check. Choose **Edit space** to move or resize it.
-- **Off** keeps the lines as guides. Both Warn and Off allow manual placement up to the plot boundary. Neither allows rooms to overlap or extend past the plot.
+- **Enforce** keeps rooms within the setback lines, checks balcony projections and refuses an edit that goes over a limit. A wall you drag stops at the limit. Resolve conflicts before you return to Enforce.
+- **Warn** lets rooms cross setback lines and limits. Select an orange mark to see the issue in Plan check. Choose **Edit space** to move or resize it.
+- **No rules** keeps the lines as guides. Both Warn and No rules allow manual placement up to the plot boundary. Neither allows rooms to overlap or extend past the plot.
 
-These checks cover entered distances and the balcony rules below. They do not check all local building regulations. Confirm estimated distances before use.
+Three limits are optional. Each one stays off until you enter the number from your local authority.
+
+| Limit | What the app measures |
+| --- | --- |
+| **Ground cover** | The combined outline of enclosed rooms on every floor, as a share of the plot |
+| **FSI (FAR)** | Enclosed floor area on all floors divided by the plot area |
+| **Height** | 10 ft for each floor up to the highest one with a room other than stairs |
+
+Parking, balconies, terraces, gardens and open areas without walls are not counted. Authorities count these spaces differently, so compare the totals with your local rules. **House ideas** keeps its suggestions within the limits. The app does not check all building regulations.
 
 ## 9 m frontage and two-bedroom home
 
@@ -61,7 +69,7 @@ The plot is 30 ft square, with roads at the front and left. The ground floor has
 
 1. Open **Land**. Choose **ft²** or **m²**, then select the area to change it. Try **900 ft²**. The starting shape is a suggestion. Change units at any time.
 2. Choose **Square**, **Wide**, **Deep**, **Taper** or **L-shape**. Drag the arrows on the outline. Width and depth change together to keep the area fixed. For an L-shape, use **Move corner** or **Corner** to turn the cut.
-3. Select **Setbacks**. Drag a boundary or use the buttons for each side. You can leave the values at zero while you explore.
+3. Select **Rules**. Drag a boundary or use the buttons for each side. You can leave the values at zero while you explore.
 4. Select **Roads**. Toggle a road on any combination of sides. Drag a road across the plot to move it. To change the surroundings, select a side on the drawing and choose **Open**, **Road**, **Trees** or **House**. Choose the main road for the entrance. On a fitted layout, use **Refit to road** if the entrance needs to move.
 5. In **Land**, select **Garden + car**. Try one or two bedrooms, then choose the floor above the garden. **House ideas** lets you change the layout before you commit to it. Try a different plan, change the shape or move a room. Use **Undo** for a single edit, cancel the trial to return to your plan, or choose **Use plan** to keep it.
 
@@ -80,6 +88,16 @@ The front setback stays on the lower edge of the plan when you move a road. The 
 - For a garden, terrace or home gym, add that space, select it and open its design controls. Try a garden seat, roof planters, a weights bench or a treadmill.
 - On desktop, drag the 5′8″ person onto clear floor to start walking there. The stair drawing shows a person beside one flight. The depth guide uses a 250 mm tread and does not check local building rules.
 - Select the check mark at the top or **Rooms → Check plan** on a phone to find missing access, stairs, blocked doorways, driveway problems and small rooms. Review the suggested repair before keeping it. You can undo changes.
+
+## See what fits while you draw
+
+Point at a room, or drag its wall, to see what the space allows: seats at the table, the bed size, the clear floor in a kitchen or the depth of a stair step. These notes describe the furniture shown and do not replace a professional check.
+
+- Select a room, then one of the six colours to restyle it. **Whole home** applies that style to every room.
+- Double-click a selected room to open its room editor.
+- Select a road or setback on the drawing to change it. Select a room to return to it.
+- The card below the room list shows the next step for the plan. It checks for the main rooms, stairs and problems found by Plan check.
+- The speaker button turns sounds on or off on desktop and web. The Android app has no sounds.
 
 ## Try finishes and furniture
 
@@ -123,7 +141,7 @@ Before you switch to another house, clear a floor or replace a furnished floor, 
 - **Desktop** — Use **Export** for an editable `.house` file, a PDF, a floor image or a 3D image. Drop a `.house` file on the window or choose **My plans → Open a plan file**. On macOS the local folder is `~/Library/Application Support/House Planner/`.
 - **Android** — Tap **Files → Import .house** to choose a plan. Use **Files → Save file** to export a `.house` file. **Image** saves the plan or 3D view. **PDF** includes all floors. Use the system file manager to open a `.house` file with House Planner or share it to the app. The imported copy appears in **Files**. Select it to open it. The app keeps the current design until you make that choice.
 - **Web** — Drop a `.house` file onto the drawing or use **My plans → Open a plan file**. On narrow screens, use **Files → Import .house**. Download a copy with **Export → Editable plan** or **Files → Save file**. Browser saves stay on this device. Moving the HTML file or clearing browser data can separate you from those saves. Private windows discard local data when they close.
-- **Storage** — Exports go to Downloads on desktop and Android 10 or later. Android 8 and 9 use the app's external files folder. Keep a separate copy before removing the app. This release reads versions 1 through 28. Enforce uses format 27. Warn and Off use format 28 and require version 1.9 or later. Older files open in Enforce unless a setback falls below a specified minimum, in which case they open in Warn. Earlier files retain their walls. Use a current build on both devices.
+- **Storage** — Exports go to Downloads on desktop and Android 10 or later. Android 8 and 9 use the app's external files folder. Keep a separate copy before removing the app. This release reads versions 1 through 29. A plan with a ground cover, FSI or height limit uses format 29 and requires version 2.0 or later. Without limits, Enforce uses format 27. Warn and No rules use format 28 and require version 1.9 or later. Older files open in Enforce unless a setback falls below a specified minimum, in which case they open in Warn. Earlier files retain their walls. Use a current build on both devices.
 
 ## Build on Linux
 

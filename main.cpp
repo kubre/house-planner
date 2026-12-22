@@ -68,6 +68,25 @@ static void frame() {
     if (captureRequested) capture();
 }
 
+static void playSound() {
+    static SDL_AudioStream *stream;
+    static bool opened;
+    static float samples[soundRate];
+    Sound sound=app.sound;
+    app.sound=NoSound;
+    if (!sound || app.silent) return;
+    if (!opened) {
+        opened=true;
+        SDL_AudioSpec format={SDL_AUDIO_F32,1,soundRate};
+        if (SDL_InitSubSystem(SDL_INIT_AUDIO)) stream=SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK,&format,nullptr,nullptr);
+        if (stream) SDL_ResumeAudioStreamDevice(stream);
+    }
+    if (!stream) return;
+    SDL_ClearAudioStream(stream);
+    SDL_PutAudioStreamData(stream,samples,soundSamples(sound,samples,soundRate)*sizeof(float));
+    SDL_FlushAudioStream(stream);
+}
+
 static bool fileDialog;
 static Uint32 fileChosen;
 
@@ -197,7 +216,7 @@ int main(int argc, char **argv) {
         cairo_surface_destroy(surface);
         return ok ? 0 : 1;
     }
-    SDL_SetAppMetadata("House Planner","1.9","in.kubre.houseplanner");
+    SDL_SetAppMetadata("House Planner","2.0","in.kubre.houseplanner");
     if (!SDL_Init(SDL_INIT_VIDEO)) {fprintf(stderr,"%s\n",SDL_GetError());return 1;}
     SDL_Rect display;
     if (SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(),&display)) {
@@ -235,6 +254,7 @@ int main(int argc, char **argv) {
         SDL_free(folder);
     }
     initialize(true);
+    app.interactive=true;
     if (resume) SDL_SetWindowPosition(window,atoi(argv[4]),atoi(argv[5]));
     if (app.saved) resumeSession();
     fileChosen=SDL_RegisterEvents(1);
@@ -266,6 +286,7 @@ int main(int argc, char **argv) {
         }
         int timeout=updateHover();
         if (app.dirty || captureRequested) frame();
+        if (app.sound) playSound();
         if (reloadRequested && !app.walk.active && !fileDialog && (!app.menu || app.menu==HouseIdeas) && !app.field &&
             app.drag==NoDrag && !app.confirmation && !app.anchored && !app.dividing && (!app.replacing || app.menu==HouseIdeas) &&
             !app.addingRoom && !app.linkSource && !app.swapSource) {

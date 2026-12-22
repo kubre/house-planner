@@ -129,7 +129,7 @@ static void landTools(Rect r) {
         tile({right(r)-50,y,50,43},SetMetres,0,"m²",metric);
     } else {
         label(text,r.x,y+20,17,ink,true);
-        tile({right(r)-125,y,125,42},TouchPage,MarginsPage,"Setbacks",false,MarginIcon);
+        tile({right(r)-125,y,125,42},TouchPage,MarginsPage,"Rules",false,MarginIcon);
     }
     y+=49;
     for (int i=0;i<5;++i) shapeChoice(cell({r.x,y,r.w,54},i,5),i);
@@ -158,15 +158,47 @@ static void landTools(Rect r) {
     }
 }
 
+static void limitTools(Rect r) {
+    const Plan &plan=app.plan;
+    const Plot &p=plan.plot;
+    BuildingUse use=buildingUse(plan);
+    double limits[]={p.coverLimit,p.ratioLimit,p.heightLimit},used[]={use.cover,use.ratio,use.height};
+    double height=fmin(58,r.h/3);
+    for (int i=0;i<3;++i) {
+        const char *names[]={"Ground cover","FSI (FAR)","Height"};
+        Field id=(Field)(CoverLimit+i);
+        char now[40],value[32]="No limit",size[32];
+        double y=r.y+i*height,h=fmin(43,height-4);
+        bool over=limits[i] && used[i]>limits[i]+.0001;
+        shortDistance(size,sizeof(size),use.height,plan.metric);
+        if (i==0) snprintf(now,sizeof(now),"Now %.0f%%",use.cover);
+        else if (i==1) snprintf(now,sizeof(now),"Now %.2f",use.ratio);
+        else snprintf(now,sizeof(now),"Now %s",size);
+        if (limits[i]) {
+            if (i==0) snprintf(value,sizeof(value),"%g%%",p.coverLimit);
+            else if (i==1) snprintf(value,sizeof(value),"%g",p.ratioLimit);
+            else shortDistance(value,sizeof(value),p.heightLimit,plan.metric);
+        }
+        label(names[i],r.x+4,y+h/2-8,13.5,ink,true,0,r.w-200);
+        label(now,r.x+4,y+h/2+10,12,over ? warning : muted,over,0,r.w-200);
+        tile({right(r)-192,y,44,h},NudgeLimit,-id,nullptr,false,MinusIcon);
+        tile({right(r)-143,y,94,h},NudgeLimit,limits[i] ? 0 : id,value);
+        tile({right(r)-44,y,44,h},NudgeLimit,id,nullptr,false,AddIcon);
+    }
+}
+
 static void marginTools(Rect r) {
-    toolName(r,estimatedSetbacks(design().plot) ? "Estimated gaps" : "Setbacks");
-    tile({right(r)-103,r.y-5,103,36},ChooseGap,0,"Clear gaps");
+    toolName(r,estimatedSetbacks(design().plot) ? "Estimated gaps" : "Building rules");
+    bool limits=app.menu!=HouseIdeas && design().plot.setbackMode!=IgnoreSetbacks;
+    if (limits) tile({right(r)-103,r.y-5,103,36},ShowLimits,0,app.limits ? "Setbacks" : "Limits",app.limits);
+    else tile({right(r)-103,r.y-5,103,36},ChooseGap,0,"Clear gaps");
     const char *names[]={"Front","Back","Left","Right"};
     double y=r.y+38;
     if (app.menu!=HouseIdeas) {
         setbackModes({r.x,y,r.w,38});
         y+=42;
     }
+    if (limits && app.limits) {limitTools({r.x,y,r.w,bottom(r)-y});return;}
     double height=fmin(47,(bottom(r)-y)/4);
     for (int i=0;i<4;++i) {
         Field field=(Field)(Front+i);
@@ -454,13 +486,16 @@ static void inspectTools(Rect r) {
         label("Spacing, doors, stairs, drive and room sizes",r.x,r.y+94,13,muted,false,0,r.w);
         return;
     }
-    const char *names[]={"No path to a road","Stairs missing","Missing doorway","Too little room","No clear driveway","Doorway blocked","No landing at the door","Short stair treads","Short setback","Crosses setback line"};
+    const char *names[]={"No path to a road","Stairs missing","Missing doorway","Too little room","No clear driveway","Doorway blocked","No landing at the door","Short stair treads","Short setback","Crosses setback line","Over a building limit"};
     int i=app.concern<0 ? 0 : app.concern;
     const Concern &issue=app.review.concerns[i];
     if (issue.problem==ShortSetback) {
         snprintf(title,sizeof(title),"%s setback",sideNames[issue.side]);
         label(title,r.x,r.y+59,17,warning,true);
         setbackReport(title,sizeof(title),app.plan.plot,issue.side);
+    } else if (issue.problem==OverLimit) {
+        label(names[OverLimit],r.x,r.y+59,17,warning,true);
+        limitText(title,sizeof(title),app.plan,exceededLimit(app.plan));
     } else {
         if (issue.problem==BlockedDoor && issue.clearance>0) {
             char width[32];
@@ -481,6 +516,7 @@ static void inspectTools(Rect r) {
     if (issue.problem==ShortTread) repair="Preview deeper steps";
     if (issue.problem==OutsideSetback) repair="Edit space";
     if (issue.problem==ShortSetback) repair="Review spacing";
+    if (issue.problem==OverLimit) repair="Open rules";
     tile({r.x,r.y+114,r.w,45},ApplyRepair,0,repair,false,CheckIcon,true);
     tile({r.x,r.y+169,r.w,43},ReviewConcern,(i+1)%app.review.count,"Next issue");
 }
@@ -725,7 +761,7 @@ static void navigation(Rect row,Page page) {
     fill(row,paper);
     line(row.x,row.y,right(row),row.y,edge);
     bool trial=app.menu==HouseIdeas;
-    const char *titles[]={"Land","Setbacks","Roads","Rooms","Ideas"};
+    const char *titles[]={"Land","Rules","Roads","Rooms","Ideas"};
     const char *draft[]={"Ideas","Site","Roads","Add","Floors"};
     Icon icons[]={LandIcon,MarginIcon,RoadIcon,PlotIcon,HomeIcon};
     Icon edits[]={HomeIcon,LandIcon,RoadIcon,AddIcon,FloorIcon};

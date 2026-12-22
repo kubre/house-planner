@@ -55,6 +55,17 @@ Module.download=(name,suffix)=>{
         return 0
     }
 }
+let audio=null
+Module.playSamples=(samples,rate)=>{
+    if (!navigator.userActivation?.hasBeenActive) return
+    audio??=new AudioContext()
+    const buffer=audio.createBuffer(1,samples.length,rate)
+    buffer.copyToChannel(samples,0)
+    const source=audio.createBufferSource()
+    source.buffer=buffer
+    source.connect(audio.destination)
+    source.start()
+}
 Module.startPlanner=()=>{
     const canvas=Module.canvas
     const context=canvas.getContext('2d',{alpha:false})

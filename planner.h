@@ -39,7 +39,8 @@ enum Action {
     ChooseInterior, InteriorFloor, ChooseSink, ChooseStorage, ChooseOven, ChooseFridge, ChooseShower, ChooseTub, ChooseSpray,
     DecorSide, ChooseWallFinish, ChooseWallArt, ChooseLamp, SetLighting, SaveView,
     PlanDetails, DetailsTab, DetailsFloor, RoomPage, DetailsPlan, DetailsModel, DetailsWalk,
-    ChooseStairForm, TurnStairs, AdjustConstruction, ResetConstruction
+    ChooseStairForm, TurnStairs, AdjustConstruction, ResetConstruction,
+    NudgeLimit, ShowLimits, StyleRoom, StyleHome, ToggleSound
 };
 
 enum Step { Land, Rooms, Margins };
@@ -54,14 +55,14 @@ enum DetailsSection { SiteDetails, RoomDetails, ConstructionDetails, DesignGuide
 
 enum Field {
     NoField, Area, Width, Depth, Front, Back, Left, Right, CutWidth, CutDepth,
-    SpaceWidth, SpaceDepth, Name, ProjectName, Size, ItemWidth, ItemDepth,
+    SpaceWidth, SpaceDepth, Name, ProjectName, Size, CoverLimit, RatioLimit, HeightLimit, ItemWidth, ItemDepth,
     OpeningWidth, WindowHeight, WindowSill,
     SiteSetback, RoadWidth, ApproachWidth, BendOffset, AdjacentDepth, NeighbourHeight, NeighbourGap, PlotMinimum, RoadMinimum, HouseMinimum,
     TrueNorth, Latitude, StudyDay, SolarTime, PlotNumber
 };
 
 inline bool lengthField(Field field) {
-    return (field>=Width && field<=Right) || field==SpaceWidth || field==SpaceDepth ||
+    return field==HeightLimit || (field>=Width && field<=Right) || field==SpaceWidth || field==SpaceDepth ||
            (field>=ItemWidth && field<=HouseMinimum);
 }
 
@@ -171,6 +172,15 @@ struct RulerView {
     Point offset;
 };
 
+enum Sound { NoSound, StepSound, PlaceSound, DoneSound };
+
+struct HomeProgress {
+    int done,total;
+    const char *text;
+    Action action;
+    int value;
+};
+
 struct Editor {
     Plan plan;
     Plan before;
@@ -254,6 +264,9 @@ struct Editor {
     RulerView ruler;
     Action floorPicker;
     int floorPage,interiorFloor;
+    bool interactive,silent,limits;
+    Sound sound;
+    BuildingLimit limitReached;
 };
 
 extern Editor app;
@@ -281,6 +294,14 @@ void exteriorChoices(Rect panel,Appearance style);
 void commandButton(Rect r, Action action, Icon glyph, const char *title, bool active=false, bool primary=false, const char *tip=nullptr);
 void render(int width, int height);
 void drawPlan();
+const Plan &movingPlan(const Plan &plan,int level,bool preview);
+bool roomsMoving();
+void drawRoomUse(const Plan &plan,int level,bool preview);
+HomeProgress homeProgress();
+void drawProgress(Rect r);
+constexpr int soundRate=44100;
+int soundSamples(Sound sound,float *samples,int capacity);
+void limitText(char *text,int size,const Plan &plan,BuildingLimit limit);
 void doorControls(Rect panel,const Plan &plan,const Space &a,const Space &b,int link);
 void drawRoomEditor(double width,double height);
 void prepareStylePictures(const Plan &plan,const Space &room);
@@ -308,6 +329,7 @@ void checkClearance();
 Point modelDistance(Point change);
 void floorNavigation(Rect r,Action action,int level,int floors);
 void setbackModes(Rect r);
+double buildingLimits(double x,double y,double w);
 void balconyControls(Rect r);
 void drawFloorPicker(double width,double height);
 bool handleFloorPicker(Action action,int value);
