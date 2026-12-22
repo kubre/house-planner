@@ -642,10 +642,11 @@ void cylinder(double x, double y, double z, double radius, double height, Color 
         fillBlock(scene.sun.ambient,scene.x+x*scene.u-y*scene.v-half,scene.y+x*scene.v+y*scene.u-half,scene.z+z,
                   2*half,2*half,height);
     }
-    Point points[16];
-    for (int i=0;i<16;++i) points[i]={x+radius*cos(i*pi/8),y+radius*sin(i*pi/8)};
+    int sides=radius>1.5 ? 24 : 16;
+    Point points[24];
+    for (int i=0;i<sides;++i) points[i]={x+radius*cos(i*2*pi/sides),y+radius*sin(i*2*pi/sides)};
     if (radius>.036) roundSurface({x,y,z+height*.5},{radius,radius,height*.5},{radius,radius,0});
-    solid(points,16,z,height,material,material);
+    solid(points,sides,z,height,material,material);
     scene.curve=0;
 }
 
@@ -776,7 +777,7 @@ void ellipsoid(double x, double y, double z, double rx, double ry, double rz, Co
         fillBlock(scene.sun.ambient,scene.x+(x-a)*scene.u-(y-b)*scene.v,scene.y+(x-a)*scene.v+(y-b)*scene.u,
                   scene.z+z-rz*.86,2*(a*scene.u-b*scene.v),2*(a*scene.v+b*scene.u),1.72*rz);
     }
-    constexpr int maxSides=16;
+    constexpr int maxSides=24;
     roundSurface({x,y,z},{rx,ry,rz},{rx,ry,rz});
     Vertex last[maxSides],row[maxSides];
     if (sides>maxSides) sides=maxSides;

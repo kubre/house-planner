@@ -1,6 +1,6 @@
 # House Planner
 
-House Planner 2.8 lets you start with the land area alone. The Android app, the offline web page and the desktop app use the same C++ geometry, room editor, 3D renderer and editable plan files.
+House Planner 2.9 lets you start with the land area alone. The Android app, the offline web page and the desktop app use the same C++ geometry, room editor, 3D renderer and editable plan files.
 
 ## Start here
 
@@ -20,6 +20,17 @@ Choose **My plans → Examples → Chota House - Open parking** or **Files → E
 - **Second** has two bedrooms, a reading nook, a shower room, laundry and a planted balcony. The bedrooms have separate doors off the reading nook.
 
 Select **3D → Exterior → Street view** on desktop. Use **Walk in** to start from the road. Select **Up** twice, once at each floor. For a direct view of a room, select **Details → Room sizes** and the eye beside its name. The columns in the exterior view are illustrative. An engineer must design the structure above the parking area.
+
+## Roof
+
+Select **Roof** beside the floor names. The first time, this adds stairs up from the top floor, a covered room over the stairs and a terrace. If the top floor has no stairs and no space for them, the app says so and changes nothing.
+
+- Choose **Water tank**, **Water tower**, **Solar panels** or **Solar heater** to place one. Drag it to move it. Select it to turn, copy or remove it. Solar panels come in rows of one to four.
+- Panels and heaters start on the south edge facing south, and tanks start on the north edge so that they do not shade them.
+- **Plants and seating** opens the terrace in the room editor. **Room over the stairs** removes or restores the cover.
+- New floors go below the roof. The stair room on the roof is not counted in the floor area.
+
+An engineer must check the weight of tanks, towers and panels on the roof. On a phone, open the roof from the floor controls.
 
 ## Building rules
 

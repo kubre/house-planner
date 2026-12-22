@@ -263,7 +263,12 @@ bool writeDrawing(FILE *file, FileType type) {
         if (mode==StreetView) snprintf(description,sizeof(description),"Street view");
         else if (mode==HouseExterior) snprintf(description,sizeof(description),"Exterior concept");
         else if (mode==FloorStack) snprintf(description,sizeof(description),"3D view   /   All floors");
-        else snprintf(description,sizeof(description),flat(app.plan.plot) ? "3D view" : "3D view   /   %s floor",levelName(app.level));
+        else if (flat(app.plan.plot)) snprintf(description,sizeof(description),"3D view");
+        else {
+            char floor[48];
+            floorTitle(floor,sizeof(floor),app.level);
+            snprintf(description,sizeof(description),"3D view   /   %s",floor);
+        }
         pageTitle(description,1,false);
     } else {
         bool empty=!app.plan.spaces.count && app.plan.floors==1 && !flat(app.plan.plot);

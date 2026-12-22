@@ -13,7 +13,7 @@ PointerShape pointerShape() {
     if (app.drag==MoveOpening && app.opening.edge) return openingCursor();
     if (app.drag==MoveFurniture && app.handle) return app.handle==1 || app.handle==4 ? FallingResize : RisingResize;
     if (app.drag==TurnNorth || app.drag==ScalePerson) return CrossPointer;
-    if (app.drag==Pan || app.drag==Move || app.drag==Orbit || app.drag==PickOnLand || app.drag==MoveRoad || app.drag==MoveDoor || app.drag==MoveFurniture || app.drag==MoveOpening) return MovePointer;
+    if (app.drag==Pan || app.drag==Move || app.drag==MoveRoofItem || app.drag==Orbit || app.drag==PickOnLand || app.drag==MoveRoad || app.drag==MoveDoor || app.drag==MoveFurniture || app.drag==MoveOpening) return MovePointer;
     if (app.drag==PlotDepth) return VerticalResize;
     if (app.drag==PlotWidth) return HorizontalResize;
     if (app.drag==SetGap) return app.handle==Left || app.handle==Right ? HorizontalResize : VerticalResize;
@@ -199,8 +199,8 @@ void keyPress(int code,bool command,bool shift,bool repeat) {
     if (command && code=='z') execute(shift ? Redo : Undo);
     else if (command && code=='y') execute(Redo);
     else if (command && code=='o') execute(OpenPlan);
-    else if (code==BackspaceKey || code==DeleteKey) execute(Remove);
-    else if (code=='r') execute(Rotate);
+    else if (code==BackspaceKey || code==DeleteKey) execute(roofPieceSelected() ? RemoveRoofItem : Remove);
+    else if (code=='r') execute(roofPieceSelected() ? TurnRoofItem : Rotate);
     else if (code=='f' || code=='0') execute(Fit);
     else if (code=='=' || code=='+') execute(ZoomIn);
     else if (code=='-') execute(ZoomOut);

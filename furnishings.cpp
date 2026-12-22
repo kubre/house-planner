@@ -45,7 +45,11 @@ static constexpr Product catalogue[]={
     {"Washer",mm(610),mm(660),Appliances},
     {"Dryer",mm(610),mm(640),Appliances},
     {"Hatchback",mm(1830),mm(4020),Vehicles},
-    {"Motorbike",mm(805),mm(2080),Vehicles}
+    {"Motorbike",mm(805),mm(2080),Vehicles},
+    {"Water tank",mm(1130),mm(1130),Rooftop},
+    {"Water tower",mm(1500),mm(1500),Rooftop},
+    {"Solar panels",mm(3420),mm(2140),Rooftop},
+    {"Solar water heater",mm(1900),mm(1750),Rooftop}
 };
 static_assert(sizeof(catalogue)/sizeof(*catalogue)==articleCount-SingleFrame);
 
@@ -74,6 +78,7 @@ SizeLimits sizeLimits(Article type) {
         case Desk: case WritingTable: return {{mm(860),mm(1200)},{mm(2800),mm(2200)}};
         case DiningPair: return {{mm(680),mm(1450)},{mm(1300),mm(2100)}};
         case DiningFour: case OutdoorTable: return {{mm(1100),mm(1450)},{mm(2200),mm(2400)}};
+        case SolarPanels: return {{mm(1140),mm(1700)},{mm(6840),mm(2400)}};
         case DiningSix: return {{mm(1620),mm(1450)},{mm(3000),mm(2400)}};
         default: return {};
     }

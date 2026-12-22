@@ -931,16 +931,73 @@ bool needsFloorControls(const Plan &plan) {
     return !occupied && plan.floors>2;
 }
 
-int addRoofTerrace(Plan &plan) {
+int roofFloor(const Plan &plan) {
+    int top=plan.floors-1;
+    if (top<1) return -1;
+    double open=0,rooms=0;
+    for (int i=0;i<plan.spaces.count;++i) {
+        const Space &s=plan.spaces[i];
+        if (s.floor!=top) continue;
+        if (s.kind==Terrace) open+=area(s.bounds);
+        else if (s.kind!=Stairs) rooms+=area(s.bounds);
+    }
+    return open>rooms ? top : -1;
+}
+
+bool addStorey(Plan &plan,int source,bool copy) {
+    int roof=roofFloor(plan);
+    if (roof<0) return addFloor(plan,source,copy);
+    Plan next=plan;
+    for (int i=next.spaces.count-1;i>=0;--i)
+        if (next.spaces[i].floor==roof) removeSpace(next,next.spaces[i].id);
+    --next.floors;
+    if (!addFloor(next,copy && source<roof ? source : roof-1,copy) || next.floors>=floorLimit) return false;
+    ++next.floors;
+    for (int i=0;i<plan.spaces.count;++i) {
+        const Space &s=plan.spaces[i];
+        if (s.floor!=roof) continue;
+        if (next.spaces.count==spaceLimit) return false;
+        Space &raised=next.spaces.append();
+        raised=s;
+        ++raised.floor;
+        for (int j=0;j<next.spaces.count-1;++j)
+            if (matchingStairs(next.spaces[j],raised) && !toggleLink(next,next.spaces[j].id,raised.id)) return false;
+    }
+    for (int i=0;i<plan.links.count;++i) {
+        const Link &link=plan.links[i];
+        if (plan.spaces[findSpace(plan,link.a)].floor!=roof || plan.spaces[findSpace(plan,link.b)].floor!=roof) continue;
+        if (next.links.count==linkLimit) return false;
+        next.links.append()=link;
+    }
+    plan=next;
+    return true;
+}
+
+static int floorConcerns(const Plan &plan,int floor) {
+    PlanReview review;
+    inspectPlan(plan,review);
+    int count=0;
+    for (int i=0;i<review.count;++i) count+=review.concerns[i].floor==floor;
+    return count;
+}
+
+int addRoofTerrace(Plan &plan,const char **reason) {
     int floor=plan.floors;
+    const char *ignored;
+    const char *&cause=reason ? *reason : ignored;
+    cause="The house already has the most floors the app can hold.";
     Plan next=plan;
     if (!addFloor(next,floor-1,false)) return 0;
+    cause="No clear space for stairs up to the roof. Make room for them on the floor below.";
     if (!stairConnection(next,floor-1) && !alignStairs(next,floor-1)) return 0;
+    cause="Add rooms on the top floor first. The roof sits on them.";
     int first=next.spaces.count;
     for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
         if (s.floor!=floor-1 || !enclosed(s) || s.kind==Stairs) continue;
-        if (!addSpace(next,floor,Terrace,s.bounds)) return 0;
+        int id=addSpace(next,floor,Terrace,s.bounds);
+        if (!id) return 0;
+        next.spaces[findSpace(next,id)].decor.layout=Unfurnished;
     }
     if (first==next.spaces.count) return 0;
     for (int i=first;i<next.spaces.count;++i) {
@@ -961,9 +1018,10 @@ int addRoofTerrace(Plan &plan) {
             if (b.floor==floor && opening(next,a,b).width && !toggleLink(next,a.id,b.id,true)) return 0;
         }
     }
-    PlanReview review;
-    inspectPlan(next,review);
-    for (int i=0;i<review.count;++i) if (review.concerns[i].floor==floor) return 0;
+    Plan covered=next;
+    for (int i=0;i<covered.spaces.count;++i)
+        if (covered.spaces[i].floor==floor && covered.spaces[i].kind==Stairs) covered.spaces[i].wallFree=false;
+    if (floorConcerns(covered,floor)<=floorConcerns(next,floor)) next=covered;
     next.appearance.roof=FlatRoof;
     next.mode=Manual;
     plan=next;

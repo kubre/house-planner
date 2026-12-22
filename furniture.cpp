@@ -196,6 +196,39 @@ static void fitnessPlan(Rect r,Article article,const Materials &m) {
     }
 }
 
+static void tankPlan(double x,double y,double radius) {
+    circle(x+.07,y+.14,radius,ink,.13);
+    circle(x,y,radius,0x2f3b42);
+    ring(x,y,radius*.86,0x56666e,.07);
+    ring(x,y,radius*.6,0x56666e,.06);
+    circle(x,y,radius*.33,0x56666e);
+    ring(x,y,radius*.33,0x8b9aa1,.05);
+}
+
+static void solarPlan(double w,double d) {
+    int panels=(int)fmax(1,round(w/mm(1140)));
+    double step=w/panels;
+    fill({.07,.14,w,d},ink,.05,.14);
+    for (int i=0;i<panels;++i) {
+        Rect r={i*step+.035,0,step-.07,d};
+        fill(r,0x1f3f66);
+        for (int j=1;j<6;++j) line(r.x+r.w*j/6,0,r.x+r.w*j/6,d,0x587da6,.025);
+        for (int j=1;j<12;++j) line(r.x,d*j/12,right(r),d*j/12,0x587da6,j==6 ? .06 : .025);
+        border(r,0xc9d3d9,.09);
+    }
+    line(0,d-.03,w,d-.03,0x8b9aa1,.1);
+}
+
+static void heaterPlan(double w,double d) {
+    fill({.07,.14,w,d},ink,.08,.12);
+    fill({.1,.6,w-.2,d-.6},0xd6dfe2,.05);
+    for (int i=0;i<14;++i) line(.35+i*(w-.7)/13,1,.35+i*(w-.7)/13,d-.18,0x2d4465,.19);
+    fill({.1,d-.24,w-.2,.2},0x8b9aa1,.05);
+    fill({0,0,w,1.45},paper,.5);
+    border({0,0,w,1.45},0x8b9aa1,.07,.5);
+    line(.4,.45,w-.4,.45,0xdde4e6,.12);
+}
+
 void productPlan(Article article,const Materials &m,ItemSize p) {
     double w=p.width,d=p.depth,x=w*.5,y=d*.5;
     Rect r={0,0,w,d};
@@ -270,6 +303,17 @@ void productPlan(Article article,const Materials &m,ItemSize p) {
             slab({x-.7,.82,1.4,d-1.63},m.accent,slate,.55);
             fill({x-.56,d*.47,1.12,d*.35},ink,.35);line(.12,1.6,w-.12,1.6,slate,.23);
             break;
+        case WaterTank: tankPlan(x,y,x-.05);break;
+        case TankTower:
+            for (int i=0;i<2;++i) {
+                line(.15,.15+i*(d-.3),w-.15,.15+i*(d-.3),0x6f7f87,.17);
+                line(.15+i*(w-.3),.15,.15+i*(w-.3),d-.15,0x6f7f87,.17);
+            }
+            for (int i=0;i<4;++i) fill({i%2 ? w-.36 : 0,i/2 ? d-.36 : 0,.36,.36},slate,.04);
+            tankPlan(x,y,mm(545));
+            break;
+        case SolarPanels: solarPlan(w,d);break;
+        case SolarHeater: heaterPlan(w,d);break;
         default: break;
     }
 }

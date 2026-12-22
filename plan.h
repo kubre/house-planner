@@ -273,7 +273,7 @@ enum Article : unsigned char {
     DiningPair, DiningFour, DiningSix, PedestalTable, Desk, WritingTable, Bookcase, Piano,
     FloorLamp, Houseplant, LargePlant, WeightBench, DumbbellRack, Treadmill, ExerciseBike, ExerciseMat,
     ShadeTree, FruitTree, Flowers, Herbs, GardenBench, GardenChair, SunLounger, OutdoorTable,
-    Brazier, WaterBowl, Washer, Dryer, Car, Motorcycle, articleCount
+    Brazier, WaterBowl, Washer, Dryer, Car, Motorcycle, WaterTank, TankTower, SolarPanels, SolarHeater, articleCount
 };
 
 constexpr int pieceLimit=20;
@@ -583,7 +583,9 @@ bool joinSpaces(Plan &plan, int keep, int remove);
 int divideSpace(Plan &plan, int index, bool across, Kind kind);
 Rect division(Rect &first, bool across);
 bool addFloor(Plan &plan, int source, bool copy);
-int addRoofTerrace(Plan &plan);
+int addRoofTerrace(Plan &plan,const char **reason=nullptr);
+int roofFloor(const Plan &plan);
+bool addStorey(Plan &plan,int source,bool copy);
 bool needsFloorControls(const Plan &plan);
 bool stairConnection(const Plan &plan, int lower);
 int linkedFlight(const Plan &plan,const Space &stairs,int direction);

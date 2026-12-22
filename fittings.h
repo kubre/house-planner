@@ -55,7 +55,7 @@ unsigned wallColor(const Space &space,WallFinish finish);
 unsigned floorMaterial(const Space &space);
 bool tiledFloor(Kind kind, Flooring floor);
 
-enum Collection : unsigned char { Sleeping, Seating, DiningRoom, Work, Accents, Fitness, Plants, Patio, Appliances, Vehicles, collectionCount };
+enum Collection : unsigned char { Sleeping, Seating, DiningRoom, Work, Accents, Fitness, Plants, Patio, Appliances, Vehicles, Rooftop, collectionCount };
 
 struct Product {
     const char *name;

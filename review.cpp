@@ -123,9 +123,10 @@ static void reviewPanel(Rect r) {
             }
             Rect row={x,y,w,56};
             double inner=w-44;
-            char place[104];
+            char place[104],floor[48];
+            floorTitle(floor,sizeof(floor),item.floor);
             if (item.problem==ShortSetback || item.problem==OverLimit) snprintf(place,sizeof(place),"Rules");
-            else snprintf(place,sizeof(place),flat(plan.plot) ? "%s%s%s" : "%s floor%s%s",levelName(item.floor),s ? "  ·  " : "",s ? spaceName(*s) : "");
+            else snprintf(place,sizeof(place),"%s%s%s",floor,s ? "  ·  " : "",s ? spaceName(*s) : "");
             if (!open) {
                 fill(row,contains(row,app.mouse) ? mint : 0xf7f9fa,8);
                 border(row,edge,1,8);

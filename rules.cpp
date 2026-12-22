@@ -39,16 +39,19 @@ static double coveredArea(const Plan &plan) {
 BuildingUse buildingUse(const Plan &plan) {
     double floorArea=0;
     AreaCount counted=areaCount(plan.plot);
-    int storeys=0;
+    int storeys=0,roof=roofFloor(plan);
+    double stairRooms=0;
     bool parking=(!counted.parkingArea || !counted.parkingHeight) && parkingFloor(plan,0);
     for (int i=0;i<plan.spaces.count;++i) {
         const Space &room=plan.spaces[i];
         bool below=parking && !room.floor;
         if (room.kind==Balcony) floorArea+=area(room.bounds)*counted.balcony;
         if (!countedArea(room)) continue;
-        if (!below || counted.parkingArea) floorArea+=area(room.bounds);
+        if (room.kind==Stairs && room.floor==roof) stairRooms+=area(room.bounds);
+        else if (!below || counted.parkingArea) floorArea+=area(room.bounds);
         if (room.kind!=Stairs && room.floor>=storeys) storeys=room.floor+1;
     }
+    if (roof<storeys) floorArea+=stairRooms;
     return {coveredArea(plan)*100/plan.plot.area,floorArea/plan.plot.area,fmax(0,storeys-(parking && !counted.parkingHeight))*counted.storey};
 }
 

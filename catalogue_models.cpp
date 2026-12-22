@@ -321,6 +321,97 @@ static void motorbike(double w,double d,const Materials &m) {
     rod(x+.611,d*.58,.93,x+.69,d-.67,1.542,.153,steel);
 }
 
+static void tank(double x,double y,double z,double radius) {
+    constexpr Color shell=0x28343b,ridge=0x34424a;
+    cylinder(x,y,z,radius,3.35,shell);
+    for (int i=0;i<4;++i) cylinder(x,y,z+.38+i*.8,radius+.045,.16,ridge);
+    ellipsoid(x,y,z+3.32,radius*.985,radius*.985,.62,shell,24);
+    cylinder(x,y,z+3.72,radius*.36,.36,ridge);
+    cylinder(x,y,z+4.06,radius*.4,.07,shell);
+}
+
+static void tankTower(double w,double d) {
+    constexpr double top=7.2;
+    for (int i=0;i<4;++i) {
+        double x=i%2 ? w-.18 : .18,y=i/2 ? d-.18 : .18;
+        block(x-.28,y-.28,.01,.56,.56,.14,0xc9ccc6);
+        block(x-.1,y-.1,.14,.2,.2,top-.14,steel);
+    }
+    for (int i=0;i<2;++i) {
+        double x=i ? w-.18 : .18,y=i ? d-.18 : .18;
+        for (int j=0;j<2;++j) {
+            double low=.5+j*3.35,high=low+3.1;
+            rod(x,.18,low,x,d-.18,high,.042,steel);
+            rod(x,d-.18,low,x,.18,high,.042,steel);
+            rod(.18,y,low,w-.18,y,high,.042,steel);
+            rod(w-.18,y,low,.18,y,high,.042,steel);
+            rod(x,.18,low+3.2,x,d-.18,low+3.2,.055,steel);
+            rod(.18,y,low+3.2,w-.18,y,low+3.2,.055,steel);
+        }
+    }
+    block(0,0,top,w,d,.2,steel);
+    tank(w*.5,d*.5,top+.2,mm(545));
+    rod(w*.5,.12,top+.3,w*.5,.12,.1,.055,white);
+}
+
+static void solarPanels(double w,double d) {
+    int panels=(int)fmax(1,round(w/mm(1140)));
+    double step=w/panels,front=1,back=front+d*.36;
+    auto height=[&](double y) {return back+(front-back)*y/d;};
+    for (int i=0;i<=panels;++i) {
+        double x=limit(i*step,.2,w-.2);
+        rod(x,d*.88,.02,x,d*.88,height(d*.88)-.08,.055,steel);
+        rod(x,d*.12,.02,x,d*.12,height(d*.12)-.08,.055,steel);
+        rod(x,d*.12,.3,x,d*.88,.3,.035,steel);
+        block(x-.25,d*.88-.25,.005,.5,.5,.16,0xc9ccc6);
+        block(x-.25,d*.12-.25,.005,.5,.5,.16,0xc9ccc6);
+    }
+    for (int i=0;i<2;++i) {
+        double y=i ? d*.88 : d*.12;
+        rod(.05,y,height(y)-.08,w-.05,y,height(y)-.08,.055,steel);
+    }
+    auto strip=[&](double left,double right,double near,double far,double lift,Color material) {
+        panel({left,near,height(near)+lift},{right,near,height(near)+lift},{right,far,height(far)+lift},{left,far,height(far)+lift},material);
+    };
+    for (int i=0;i<panels;++i) {
+        double x=i*step+.035,width=step-.07;
+        panel({x,0,back-.05},{x,d,front-.05},{x+width,d,front-.05},{x+width,0,back-.05},0xd8dddf);
+        surfaceFinish(PolishedSurface);
+        strip(x,x+width,0,d,.05,0x1b3a61);
+        surfaceFinish(PlainSurface);
+        for (int j=1;j<6;++j) strip(x+width*j/6-.012,x+width*j/6+.012,0,d,.058,0x7f9dbd);
+        for (int j=1;j<12;++j) strip(x,x+width,d*j/12-.012,d*j/12+.012,.058,0x7f9dbd);
+        for (int j=0;j<2;++j) {
+            double edge=x+j*(width-.09);
+            strip(edge,edge+.09,0,d,.07,0xdfe5e8);
+            strip(x,x+width,j*(d-.09),j*(d-.09)+.09,.07,0xdfe5e8);
+            double side=x+j*width;
+            panel({side,0,back-.05},{side,0,back+.07},{side,d,front+.07},{side,d,front-.05},0xb9c3c8);
+        }
+        panel({x,d,front-.05},{x,d,front+.07},{x+width,d,front+.07},{x+width,d,front-.05},0xb9c3c8);
+        panel({x,0,back-.05},{x+width,0,back-.05},{x+width,0,back+.07},{x,0,back+.07},0xb9c3c8);
+    }
+}
+
+static void solarHeater(double w,double d) {
+    double axis=.74,high=4.1;
+    for (int i=0;i<2;++i) {
+        double x=i ? w-.4 : .4;
+        rod(x,axis,.02,x,axis,high-.6,.07,steel);
+        rod(x,d-.3,.02,x,d-.3,.7,.07,steel);
+        rod(x,axis,.4,x,d-.3,.4,.05,steel);
+    }
+    rod(.25,d-.24,.62,w-.25,d-.24,.62,.1,steel);
+    surfaceFinish(PolishedSurface);
+    for (int i=0;i<14;++i) {
+        double x=.4+i*(w-.8)/13;
+        rod(x,axis+.35,high-.42,x,d-.24,.68,.09,0x243b5c);
+    }
+    surfaceFinish(PlainSurface);
+    rod(0,axis,high,w,axis,high,.7,white);
+    for (int i=0;i<2;++i) rod(i*(w-.09),axis,high,i*(w-.09)+.09,axis,high,.73,steel);
+}
+
 void furnishingModel(Article article,const Materials &m,ItemSize p) {
     double w=p.width,d=p.depth,x=w*.5,y=d*.5;
     if (article!=WovenRug && article!=ExerciseMat && article!=ShadeTree && article!=FruitTree)
@@ -386,6 +477,13 @@ void furnishingModel(Article article,const Materials &m,ItemSize p) {
             rod(x,d-.04,1.31,x,d-.008,1.31,.593,article==Washer ? 0x536c75 : 0x9da8a8);
             break;
         case Motorcycle: motorbike(w,d,m);break;
+        case WaterTank:
+            cylinder(x,y,.01,x,.32,0xc9ccc6);
+            tank(x,y,.33,x-.1);
+            break;
+        case TankTower: tankTower(w,d);break;
+        case SolarPanels: solarPanels(w,d);break;
+        case SolarHeater: solarHeater(w,d);break;
         default: break;
     }
 }

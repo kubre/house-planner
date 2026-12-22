@@ -567,6 +567,7 @@ void drawFloorContents(const Plan &plan, int level, bool preview, bool pictured)
         dash();
         if (captioned && r.w>92) label("Balcony above",midX(r),bottom(r)+13,11,0x40554b,false,.5,r.w);
     }
+    if (!preview) drawRoofSelection();
     if (!app.ruler.active && !app.exporting && (!preview || (app.menu==HouseIdeas && !app.homeSample.action))) {
         int id=preview ? app.ideaSelected : app.selected;
         for (int i=0;i<visible.count;++i) {
@@ -653,6 +654,7 @@ void drawFloorContents(const Plan &plan, int level, bool preview, bool pictured)
             }
         } else if (!preview && s.id==app.lastAdded) border(inset(r,1),pine,2.7);
         else if (contains(r,app.mouse) && (preview || !app.hand) && app.drag==NoDrag && !app.confirmation && app.placing==kindCount) border(inset(r,2),pine,2);
+        if (s.kind==Terrace && !preview && app.furniture && s.decor.count && roofShown() && s.id!=app.selected) continue;
         if (app.drag!=ScalePerson) spaceLabel(plan,s,s.id==(preview ? app.ideaSelected : app.selected));
     }
     if (app.exporting || (preview && app.menu!=HouseIdeas)) return;

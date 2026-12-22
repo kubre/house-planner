@@ -286,7 +286,7 @@ static void roomPlan(const Plan &plan,const Space &room) {
     cairo_restore(pen);
 }
 
-static const char *collections[]={"Bedroom","Seating","Dining","Office","Decor","Home gym","Plants","Outdoor","Laundry","Vehicles"};
+static const char *collections[]={"Bedroom","Seating","Dining","Office","Decor","Home gym","Plants","Outdoor","Laundry","Vehicles","Roof"};
 
 static void productPicture(Rect frame,Article article,Palette colour,ItemSize item) {
     double scale=fmin((frame.w-3)/item.width,(frame.h-3)/item.depth);
@@ -308,6 +308,7 @@ static void productSize(char *text,int length,ItemSize p) {
 static void cataloguePanel(Rect r,const Space &room,bool compact) {
     RoomEditor &v=app.room;
     double x=r.x,w=r.w,y=r.y;
+    int groups=enclosed(room) ? Rooftop : collectionCount;
     const char *heading=v.swap ? "Swap furniture" : "Add furniture";
     label(heading,x,y+18,16,ink,true,0,w-85);
     button({right(r)-66,y,66,37},CloseCatalogue,0,NoIcon,"Back",false,false,true);
@@ -315,7 +316,7 @@ static void cataloguePanel(Rect r,const Space &room,bool compact) {
     if (!compact || v.collections) {
         int columns=compact ? 3 : 2;
         double stride=compact ? 45 : 35;
-        for (int i=0;i<collectionCount;++i) {
+        for (int i=0;i<groups;++i) {
             Rect cell=optionCell({x,y+i/columns*stride,w,stride-4},i%columns,columns,4);
             button(cell,SelectCollection,i,NoIcon,collections[i],v.collection==i,false,true);
         }
@@ -324,11 +325,11 @@ static void cataloguePanel(Rect r,const Space &room,bool compact) {
             button(back,ShowCollections,0,NoIcon,"Return",false,true);
             return;
         }
-        y+=5*stride+10;
+        y+=(groups+1)/2*stride+10;
     } else {
-        button({x,y,42,40},SelectCollection,(v.collection+collectionCount-1)%collectionCount,NoIcon,"‹",false,false,true);
+        button({x,y,42,40},SelectCollection,(v.collection+groups-1)%groups,NoIcon,"‹",false,false,true);
         button({x+47,y,w-94,40},ShowCollections,0,ChevronIcon,collections[v.collection],true,false,true);
-        button({right(r)-42,y,42,40},SelectCollection,(v.collection+1)%collectionCount,NoIcon,"›",false,false,true);
+        button({right(r)-42,y,42,40},SelectCollection,(v.collection+1)%groups,NoIcon,"›",false,false,true);
         y+=46;
     }
     int columns=compact ? 3 : 2;

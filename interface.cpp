@@ -737,6 +737,22 @@ static double floorIdeaTiles(double x,double y,double w) {
     return y+(shown+1)/2*104.+6;
 }
 
+static double roofPanel(double x,double y,double w) {
+    label("Roof",x,y+14,18,ink,true);
+    button({x+w-95,y-3,95,34},FloorActions,0,FloorIcon,"Floors",false,false,true);
+    y+=48;
+    if (roofPieceSelected()) {
+        fill({x-8,y-4,w+16,94},canvas,6);
+        y=roofItemControls(x,y+6,w,36)+20;
+    }
+    roofTiles({x,y,w,262},2,8);
+    y+=284;
+    checkbox(x,y,w,roofStairsCovered(),"Room over the stairs",CoverStairs);
+    y+=30;
+    button({x,y,w,36},ChooseInterior,largestTerrace(),NoIcon,"Plants and seating",false,false,true);
+    return y+46;
+}
+
 static double spacePanel(double x, double y, double w) {
     int index=findSpace(app.plan,app.selected);
     double half=(w-12)/2;
@@ -858,6 +874,7 @@ static double spacePanel(double x, double y, double w) {
     bool adding=!app.replacing && !app.anchored && !app.dividing;
     bool home=flat(app.plan.plot);
     bool floors=adding && app.floorActions;
+    if (adding && !floors && roofShown()) return roofPanel(x,y,w);
     label(floors ? home ? "Ready-made flats" : "Floors" : app.dividing ? "Split room" : app.replacing ? "Change type" : app.anchored ? "Add here" : "Add a space",x,y+14,18,ink,true,0,w-112);
     if (adding && (!home || floors)) button({x+w-95,y-3,95,34},FloorActions,0,floors ? AddIcon : FloorIcon,floors ? "Spaces" : "Floors",floors,false,true);
     y+=45;
@@ -939,7 +956,7 @@ static double spacePanel(double x, double y, double w) {
     y+=45;
     if (app.plan.spaces.count) {
         button({x,y,half,36},CopyFloor,0,CopyIcon,"Copy floor",false,false,true);
-        button({x+half+12,y,half,36},RoofTerrace,0,FloorIcon,"Roof terrace",false,false,true);
+        button({x+half+12,y,half,36},RoofTerrace,0,StairIcon,roofFloor(app.plan)<0 ? "Add roof" : "Roof",false,false,true);
         y+=45;
     }
     char value[60];
@@ -1192,10 +1209,11 @@ static void toolbar(double width, double height, double left) {
         else if (app.selected || app.replacing || app.dividing || app.floorActions)
             button({width-118,54,106,32},SpacesTab,0,AddIcon,"Add room",false,true);
     } else if (app.step==Rooms) {
-        double addWidth=36;
-        double floorWidth=fmin(96.,(width-left-214-addWidth)/app.plan.floors);
+        bool roof=app.plan.spaces.count && roofFloor(app.plan)<0;
+        double addWidth=36,roofWidth=roof ? 92 : 0;
+        double floorWidth=fmin(96.,(width-left-214-addWidth-roofWidth)/app.plan.floors);
         bool browse=floorWidth<50 || app.plan.floors>7;
-        double floorEnd=left+6+(browse ? 242 : app.plan.floors*floorWidth)+addWidth;
+        double floorEnd=left+6+(browse ? 242 : app.plan.floors*floorWidth)+addWidth+roofWidth;
         card({left+5,49,floorEnd-left,38},6);
         if (browse) floorNavigation({left+6,51,236,32},ChangeFloor,app.level,app.plan.floors);
         else for (int i=0;i<app.plan.floors;++i) {
@@ -1206,6 +1224,7 @@ static void toolbar(double width, double height, double left) {
         }
         double end=left+6+(browse ? 242 : app.plan.floors*floorWidth);
         button({end,51,addWidth-4,32},NewFloor,0,AddIcon,nullptr,false,false,false,"Add a floor");
+        if (roof) button({end+addWidth,51,roofWidth-4,32},RoofTerrace,0,StairIcon,"Roof",false,false,false,"Add the roof, with stairs up to it");
         if (app.selected || app.sitePanel || app.replacing || app.dividing || app.floorActions)
             button({width-118,54,106,32},SpacesTab,0,AddIcon,"Add room",false,true);
     } else if (app.plan.spaces.count>0) {
@@ -1519,7 +1538,7 @@ static void modelPanel(double width, double height, double panel, double left) {
             offset=101;
         }
         char title[48];
-        snprintf(title,sizeof(title),"%s floor",levelName(i));
+        floorTitle(title,sizeof(title),i);
         label(title,x+offset,midY(tile)-(step>64 ? 10 : 0),14,selected ? pine : ink,true);
         if (step>64) {
             int count=0;
@@ -1532,7 +1551,14 @@ static void modelPanel(double width, double height, double panel, double left) {
         y+=step;
     }
     if (y+46<bottom(r)-135) {
-        button({x,y,w,39},NewFloor,0,AddIcon,"Add floor above",false,false,true);
+        button({x,y,w,39},NewFloor,0,AddIcon,roofFloor(app.plan)<0 ? "Add floor above" : "Add floor below the roof",false,false,true);
+        y+=46;
+    }
+    if (roofShown() && app.modelView==FloorCutaway && y+154<bottom(r)-135) {
+        roofTiles({x,y,w,154},2,6);
+        y+=163;
+    } else if (app.plan.spaces.count && roofFloor(app.plan)<0 && y+44<bottom(r)-135) {
+        button({x,y,w,39},RoofTerrace,0,StairIcon,"Add roof with stairs",false,false,true);
         y+=46;
     }
     if (y+44<bottom(r)-135 && app.modelView==FloorCutaway) {
@@ -1626,7 +1652,7 @@ static void floorCountMenu(double width, double height, double panel) {
     if (app.ideaValid) {
         button({x,r.y+265,w*.5-3,37},NewFloor,0,AddIcon,"Add floor",false,false,true);
         button({x+w*.5+3,r.y+265,w*.5-3,37},CopyFloor,0,CopyIcon,"Copy floor",false,false,true);
-        button({x,r.y+311,w,37},RoofTerrace,0,FloorIcon,"Add roof terrace",false,true);
+        button({x,r.y+311,w,37},RoofTerrace,0,StairIcon,roofFloor(proposedHome)<0 ? "Add roof with stairs" : "Go to the roof",false,true);
     }
 }
 
@@ -1668,7 +1694,7 @@ static void individualFloorPanel(Rect panel) {
     button({x,y,w*.5-3,39},NewFloor,0,AddIcon,"Empty",false,false,true);
     button({x+w*.5+3,y,w*.5-3,39},CopyFloor,0,CopyIcon,"Copy floor",false,false,true);
     y+=48;
-    button({x,y,w,39},RoofTerrace,0,FloorIcon,"Roof terrace",false,false,true);
+    button({x,y,w,39},RoofTerrace,0,StairIcon,roofFloor(proposedHome)<0 ? "Roof with stairs" : "Go to the roof",false,false,true);
     y+=65;
     label("New floors keep the stairs in place.",x,y,13,muted,false,0,w);
 }
@@ -1856,7 +1882,7 @@ static void trialRoomPanel(Rect r, const Space *room) {
     if (room) roomSizes({x,y+15,w,32},*room);
     else {
         char size[68];
-        snprintf(size,sizeof(size),"%s floor",levelName(app.ideaLevel));
+        floorTitle(size,sizeof(size),app.ideaLevel,proposedHome);
         label(size,x,y+30,14,muted,false,0,w);
     }
     if (room) {
@@ -2044,7 +2070,7 @@ static void floorTabs(double width, double left) {
         if (active) fill({tab.x,bottom(tab)-2,tab.w,2},pine);
         else line(right(tab)-.5,tab.y+8,right(tab)-.5,bottom(tab)-8,edge);
         Color title=active ? pine : ink;
-        if (slot<104) label(levelName(i),midX(tab),midY(tab),13,title,true,.5,tab.w-6);
+        if (slot<104) label(levelName(i,home),midX(tab),midY(tab),13,title,true,.5,tab.w-6);
         else {
             bool picture=slot>=151;
             if (picture) miniature(home,{tab.x+6,tab.y+5,44,36},i);
@@ -2052,7 +2078,8 @@ static void floorTabs(double width, double left) {
             double textSpace=tab.w-(picture ? 62 : 10);
             double alignment=picture ? 0 : .5;
             char name[40];
-            snprintf(name,sizeof(name),textSpace<91 ? "%s" : "%s floor",levelName(i));
+            if (textSpace<91) snprintf(name,sizeof(name),"%s",levelName(i,home));
+            else floorTitle(name,sizeof(name),i,home);
             label(name,x,midY(tab)-8,13,title,true,alignment,textSpace);
             const int *rooms=counts.data+i*kindCount;
             const char *detail="Empty";

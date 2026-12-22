@@ -259,7 +259,9 @@ void drawConcernStatus(Rect r) {
     char sentence[180],text[220],lines[2][160];
     concernText(sentence,sizeof(sentence),app.plan,issue);
     bool elsewhere=issue.floor!=app.level && issue.problem!=ShortSetback && issue.problem!=OverLimit && issue.problem!=NoStairs;
-    snprintf(text,sizeof(text),elsewhere ? "%s floor: %s" : "%s%s",elsewhere ? levelName(issue.floor) : "",sentence);
+    char place[48];
+    floorTitle(place,sizeof(place),issue.floor);
+    snprintf(text,sizeof(text),elsewhere ? "%s: %s" : "%s%s",elsewhere ? place : "",sentence);
     const char *repair=repairName(app.plan,issue);
     double action=textWidth(repair,13,true)+22;
     double room=r.w-action-45;

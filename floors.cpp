@@ -203,7 +203,7 @@ void drawFloorPicker(double width,double height) {
         button(b,action,i,NoIcon,nullptr,false,selected,true);
         char text[56];
         if (i && !detail) snprintf(text,sizeof(text),"%d",i);
-        if (detail && i) snprintf(text,sizeof(text),"%s floor",levelName(i));
+        if (detail && i) floorTitle(text,sizeof(text),i,plan);
         label(!i ? (detail ? "Ground" : "G") : text,midX(b),midY(b)-(detail ? 10 : 0),
               detail ? 14 : 15,selected ? paper : ink,true,.5,b.w-7);
         if (detail) {

@@ -68,8 +68,9 @@ static bool recall(History &log, Plan &plan, bool redo) {
     return true;
 }
 
-const char *levelName(int level) {
+const char *levelName(int level,const Plan &plan) {
     if (flat(app.plan.plot)) return "Flat";
+    if (level>0 && level==roofFloor(plan)) return "Roof";
     static const char *names[] = {"Ground", "First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh"};
     if (level<0) return "";
     if (level<8) return names[level];
@@ -84,8 +85,8 @@ const char *levelName(int level) {
     return name;
 }
 
-void floorTitle(char *text,int size,int level) {
-    snprintf(text,size,flat(app.plan.plot) ? "%s" : "%s floor",levelName(level));
+void floorTitle(char *text,int size,int level,const Plan &plan) {
+    snprintf(text,size,flat(app.plan.plot) || level==roofFloor(plan) ? "%s" : "%s floor",levelName(level,plan));
 }
 
 const char *lengthUnit() { return app.plan.metric ? "m" : "ft"; }
@@ -484,6 +485,7 @@ static void commit(const Plan &before, PlanView previous={}) {
 static void restore(bool redo) {
     if (!recall(history,app.plan,redo)) return;
     app.sampleGround=-1;
+    app.roof.item=0;
     if (app.level>=app.plan.floors) app.level = app.plan.floors-1;
     app.linkSource=0;
     app.kept=false;
@@ -1127,7 +1129,7 @@ void previewFloorEdit() {
         app.anchored || app.placing!=kindCount || app.linkSource || app.swapSource || app.dividing || app.drawing ||
         app.floorSample.action || app.lastControl.w) return;
     Target t=hit(app.mouse);
-    if (t.action!=QuickAdd && t.action!=ChangeSize && t.action!=FurnishFloor) return;
+    if ((t.action!=QuickAdd || roofShown()) && t.action!=ChangeSize && t.action!=FurnishFloor) return;
     app.floorSample=t;
     app.sampleSpace=0;
     app.sampleMovesRooms=false;
@@ -3183,20 +3185,28 @@ static void extendBuilding(Action action) {
     PlanView previous={true,app.step,level};
     Plan before=plan;
     int terrace=0;
+    int roof=roofFloor(plan),added=roof<0 ? plan.floors : roof;
     if (action==RoofTerrace) {
-        terrace=addRoofTerrace(plan);
+        if (roof>=0) {
+            if (trial) app.ideaLevel=roof;
+            else {app.step=Rooms;execute(ChangeFloor,roof);}
+            return;
+        }
+        const char *reason;
+        terrace=addRoofTerrace(plan,&reason);
         if (!terrace) {
-            notify("A terrace needs rooms below and space for linked stairs.",true);
+            notify(reason,true);
             return;
         }
     } else {
-        if (!addFloor(plan,action==CopyFloor ? level : plan.floors-1,action==CopyFloor)) {
+        if (!addStorey(plan,action==CopyFloor && level!=roof ? level : added-1,action==CopyFloor)) {
             notify("Cannot add another floor to this plan.",true);
             return;
         }
-        int lower=plan.floors-2;
+        int lower=added-1;
         if (stairConnection(plan,lower))
-            notify(action==CopyFloor ? "Floor copied to the top. Stairs connected." : "New floor added. Stairs line up with the floor below.");
+            notify(roof>=0 ? action==CopyFloor ? "Floor copied. It sits below the roof." : "New floor added below the roof." :
+                   action==CopyFloor ? "Floor copied to the top. Stairs connected." : "New floor added. Stairs line up with the floor below.");
         else {
             bool occupied=false;
             for (int i=0;i<plan.spaces.count;++i) if (plan.spaces[i].floor==lower) {occupied=true;break;}
@@ -3204,7 +3214,8 @@ static void extendBuilding(Action action) {
             else if (occupied) notify("No clear space for stairs. Leave room on the floor below.",true);
         }
     }
-    level=plan.floors-1;
+    level=added;
+    app.roof={};
     app.wall={};
     app.scroll=0;app.placing=kindCount;
     app.linkSource=app.swapSource=0;
@@ -3216,12 +3227,12 @@ static void extendBuilding(Action action) {
         app.ideaZoom=1;app.ideaOffset={};
         saveTrialEdit(before,true,previous);
     } else {
-        app.selected=terrace;
+        app.selected=0;
         app.step=Rooms;app.zoom=1;app.offset={};
         plan.mode=Manual;
         commit(before,previous);
     }
-    if (terrace) notify("Terrace added. Select a section to furnish it.");
+    if (terrace) notify("Roof added, with stairs up to it.");
 }
 
 static bool changeStairFlight(Action action,int value) {
@@ -3575,6 +3586,11 @@ void execute(Action action, int value) {
         if (!app.menu || (app.menu==HouseIdeas && app.ideaValid)) extendBuilding(action);
         return;
     }
+    if (action>=PlaceRoofItem && action<=CoverStairs) {
+        Plan before=plan;
+        if (!app.menu && editRoof(action,value)) commit(before);
+        return;
+    }
     if (action==ShowPlan || action==ShowModel) {
         bool site=app.sitePanel;
         if (!app.menu) cancelEdit();
@@ -3676,7 +3692,7 @@ void execute(Action action, int value) {
             app.anchored=app.drawing=app.replacing=app.dimensions=false;
             app.linkSource=0; app.placing=kindCount; app.hand=false; break;
         case CloseSelection:
-            cancelEdit();app.selected=app.lastAdded=0;app.scroll=0;app.dimensions=app.hand=false;return;
+            cancelEdit();app.selected=app.lastAdded=0;app.roof={};app.scroll=0;app.dimensions=app.hand=false;return;
         case Dismiss: cancelEdit();return;
         case ShowDimensions: app.dimensions=!app.dimensions; app.scroll=app.dimensions ? 240 : 0; break;
         case ChooseArea:
@@ -3746,6 +3762,7 @@ void execute(Action action, int value) {
             app.field=NoField;
             if (value==plan.plot.place) return;
             choosePlace(plan,value);
+            plan.plot.sun.latitude=fabs(plan.plot.sun.latitude);
             applyRules(before);
             return;
         case ChooseHouseForm:
@@ -3835,6 +3852,7 @@ void execute(Action action, int value) {
                 app.replacing=false;app.scroll=0;break;
             }
             if (app.drawing) {execute(AddSpace,value);return;}
+            if (action==QuickAdd && !app.anchored && roofShown()) --app.level;
             int id;
             if (sampled && !app.anchored) {plan=proposedHome;id=app.sampleSpace;}
             else id=quickAdd(plan,app.level,(Kind)value,app.anchored ? &app.anchor : nullptr);
@@ -3884,7 +3902,7 @@ void execute(Action action, int value) {
             break;
         case ChangeFloor:
             if (value<0 || value>=plan.floors) return;
-            app.anchored=app.replacing=app.drawing=false; app.level=value; app.selected=0; app.scroll=0; app.placing=kindCount; return;
+            app.anchored=app.replacing=app.drawing=false; app.level=value; app.selected=0; app.roof={}; app.scroll=0; app.placing=kindCount; return;
         case AddStairs:
             if (!alignStairs(plan,value ? value-1 : app.level-1)) {
                 notify("Leave a clear area in the same place on both floors for the stairs.",true);return;
@@ -4516,6 +4534,14 @@ void press(Point p, int button) {
     app.before=app.plan;
     if (app.placing!=kindCount) { app.drag=Place; return; }
     app.balconyRoom=0;
+    if (app.step==Rooms && pressRoofItem(p)) {
+        RoofView held=app.roof;
+        execute(CloseSelection);
+        app.roof=held;
+        app.start=p;
+        app.drag=MoveRoofItem;
+        return;
+    }
     Wall wall=wallAt(p);
     if (flat(app.plan.plot) && app.step==Land && landHandle(p)) wall={};
     if (wall.second && app.sharedWalls) {
@@ -4664,6 +4690,7 @@ void move(Point p) {
         return;
     }
     if (app.drag==MoveFurniture) {dragFurniture(p);return;}
+    if (app.drag==MoveRoofItem) {dragRoofItem({dx,dy});return;}
     if (app.model) {
         if (app.room.inside) {
             app.walk.yaw=app.initialAngle.x+dx*.0055;
@@ -4880,6 +4907,13 @@ void release(Point p) {
         return;
     }
     if (app.drag==MoveFurniture) {releaseFurniture(false);return;}
+    if (app.drag==MoveRoofItem) {
+        app.drag=NoDrag;
+        if (app.blocked) notify(app.refusal,true);
+        app.blocked=false;
+        if (app.moved) commit(app.before);
+        return;
+    }
     if (app.drag==MoveOpening) {finishOpeningShift();return;}
     if (app.drag==MoveDoor) {
         app.drag=NoDrag;

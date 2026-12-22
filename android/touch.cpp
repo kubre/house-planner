@@ -324,7 +324,7 @@ static void ideaTools(Rect r) {
         tile(cell({r.x,y,r.w,47},0,2),NewFloor,0,"Add floor",false,AddIcon);
         tile(cell({r.x,y,r.w,47},1,2),CopyFloor,0,"Copy floor",false,CopyIcon);
         y+=55;
-        tile({r.x,y,r.w,47},RoofTerrace,0,"Add roof terrace",false,FloorIcon);
+        tile({r.x,y,r.w,47},RoofTerrace,0,roofFloor(design())<0 ? "Add roof with stairs" : "Go to the roof",false,StairIcon);
         return;
     }
     const HomeOptions &o=app.options;
@@ -388,7 +388,22 @@ static void readyFloors(Rect r) {
         floorIdeaTile(cell({r.x,r.y+i/columns*(height+5),r.w,height},i%columns,columns),ideas[i]);
 }
 
+static void roofTools(Rect r) {
+    double foot=bottom(r)-43;
+    if (roofPieceSelected()) {
+        double y=roofItemControls(r.x,r.y,r.w,42)+10;
+        roofTiles({r.x,y,r.w,fmin(76,foot-y-8)},4,5);
+    } else {
+        roofTiles({r.x,r.y,r.w,92},4,5);
+        double y=r.y+100;
+        tile(cell({r.x,y,r.w,43},0,2),CoverStairs,0,"Room over stairs",roofStairsCovered(),StairIcon);
+        tile(cell({r.x,y,r.w,43},1,2),ChooseInterior,largestTerrace(),"Plants, seating");
+    }
+    tile({r.x,foot,r.w,43},TouchPage,FloorsPage,"Floors",false,FloorIcon);
+}
+
 static void roomsTools(Rect r) {
+    if (roofShown()) {roofTools(r);return;}
     bool occupied=false;
     for (int i=0;i<app.plan.spaces.count;++i) {
         const Space &s=app.plan.spaces[i];
@@ -572,12 +587,13 @@ static void floorsTools(Rect r) {
     snprintf(name,sizeof(name),"Floors   /   %d",plan.floors);
     toolName(r,name,true);
     if (plan.floors>10 && !trial)
-        tile({right(r)-151,r.y-6,104,39},RoofTerrace,0,"Terrace",false,AddIcon);
+        tile({right(r)-151,r.y-6,104,39},RoofTerrace,0,"Roof",false,StairIcon);
     int start=phone.firstFloor;
     double y=r.y+38;
     for (int i=start;i<start+10 && i<plan.floors;++i) {
         int pos=i-start;
-        char text[14];snprintf(text,sizeof(text),i ? "%d" : "G",i);
+        char text[14];if (i && i==roofFloor(plan)) snprintf(text,sizeof(text),"Roof");
+        else snprintf(text,sizeof(text),i ? "%d" : "G",i);
         tile(cell({r.x,y+pos/5*44.,r.w,40},pos%5,5),trial ? PreviewFloor : ChangeFloor,i,text,i==level());
     }
     y+=91;
@@ -588,8 +604,8 @@ static void floorsTools(Rect r) {
     } else if (trial && !app.individualFloors) {
         tile(cell({r.x,y,r.w,39},0,3),NewFloor,0,"Add",false,AddIcon);
         tile(cell({r.x,y,r.w,39},1,3),CopyFloor,0,"Copy",false,CopyIcon);
-        tile(cell({r.x,y,r.w,39},2,3),RoofTerrace,0,"Terrace");
-    } else tile({r.x,y,r.w,39},RoofTerrace,0,"Add roof terrace",false,FloorIcon);
+        tile(cell({r.x,y,r.w,39},2,3),RoofTerrace,0,"Roof",false,StairIcon);
+    } else tile({r.x,y,r.w,39},RoofTerrace,0,roofFloor(plan)<0 ? "Add roof with stairs" : "Go to the roof",false,StairIcon);
     y+=46;
     if (trial && !app.individualFloors) {
         int first=app.options.ground==LivingRooms ? 1 : 2;
@@ -601,7 +617,7 @@ static void floorsTools(Rect r) {
     } else {
         tile(cell({r.x,y,r.w,44},0,3),NewFloor,0,"Add",false,AddIcon,true);
         tile(cell({r.x,y,r.w,44},1,3),CopyFloor,0,"Copy",false,CopyIcon);
-        tile(cell({r.x,y,r.w,44},2,3),trial ? RoofTerrace : plan.floors>1 ? DeleteFloor : None,0,trial ? "Terrace" : "Delete",false,trial ? NoIcon : TrashIcon);
+        tile(cell({r.x,y,r.w,44},2,3),trial ? RoofTerrace : plan.floors>1 ? DeleteFloor : None,0,trial ? "Roof" : "Delete",false,trial ? NoIcon : TrashIcon);
     }
 }
 
@@ -974,8 +990,8 @@ static void viewStrip(Rect row, Page page) {
     }
     double x=right(row)-202;
     char title[56];
-    if (row.w<380) snprintf(title,sizeof(title),level() ? "%d" : "G",level());
-    else snprintf(title,sizeof(title),"%s   /   %d",levelName(level()),plan.floors);
+    if (row.w<380) snprintf(title,sizeof(title),level()==roofFloor(plan) ? "Roof" : level() ? "%d" : "G",level());
+    else snprintf(title,sizeof(title),"%s   /   %d",levelName(level(),plan),plan.floors);
     if (flat(plan.plot)) {
         char amount[30];
         number(amount,sizeof(amount),flatArea(plan)*squareUnit(plan),2);
@@ -1331,7 +1347,7 @@ void cancelTouch() {
     if (app.drag==MoveDoor || app.drag==MoveOpening) cancelEdit();
     if (app.drag==MoveFurniture) releaseFurniture(true);
     if (app.drag!=NoDrag) {
-        if (app.drag==Move || app.drag==Resize || app.drag==PlotWidth || app.drag==PlotDepth ||
+        if (app.drag==Move || app.drag==MoveRoofItem || app.drag==Resize || app.drag==PlotWidth || app.drag==PlotDepth ||
             app.drag==ChangeNotch || app.drag==SetGap) {
             if (app.menu==HouseIdeas) proposedHome=app.before;
             else app.plan=app.before;

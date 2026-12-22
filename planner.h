@@ -42,7 +42,8 @@ enum Action {
     ChooseStairForm, TurnStairs, AdjustConstruction, ResetConstruction,
     NudgeLimit, ShowLimits, StyleRoom, StyleHome, ToggleSound,
     BrowsePlaces, PlacePage, SelectPlace, ChooseHouseForm, ShareSide,
-    BlankFlat, FlatEntrance, FlatWall
+    BlankFlat, FlatEntrance, FlatWall,
+    PlaceRoofItem, TurnRoofItem, CopyRoofItem, RemoveRoofItem, ResizeRoofItem, CoverStairs
 };
 
 enum Step { Land, Rooms, Margins };
@@ -70,7 +71,7 @@ inline bool lengthField(Field field) {
 
 enum Drag {
     NoDrag, TurnNorth, ScalePerson, Pan, Move, Resize, PlotWidth, PlotDepth, ChangeNotch, Place, Orbit,
-    Proportions, SetGap, FromPalette, PickOnLand, MoveRoad, MoveBend, MoveFurniture, MeasureLine, MoveDoor, MoveOpening
+    Proportions, SetGap, FromPalette, PickOnLand, MoveRoad, MoveBend, MoveFurniture, MeasureLine, MoveDoor, MoveOpening, MoveRoofItem
 };
 
 struct Target {
@@ -174,6 +175,10 @@ struct RulerView {
     Point offset;
 };
 
+struct RoofView {
+    int room=0,item=0,heldRoom=0,heldItem=0;
+};
+
 enum Sound { NoSound, StepSound, PlaceSound, DoneSound, StopSound };
 
 struct HomeProgress {
@@ -266,6 +271,7 @@ struct Editor {
     bool touch;
     RoomEditor room;
     RulerView ruler;
+    RoofView roof;
     Action floorPicker;
     int floorPage,interiorFloor;
     bool interactive,silent,limits;
@@ -281,8 +287,18 @@ extern Plan layouts[layoutCount];
 bool canUndo();
 bool canRedo();
 extern char saveDirectory[1024];
-const char *levelName(int level);
-void floorTitle(char *text,int size,int level);
+const char *levelName(int level,const Plan &plan=app.plan);
+void floorTitle(char *text,int size,int level,const Plan &plan=app.plan);
+bool roofShown();
+bool roofPieceSelected();
+bool roofStairsCovered();
+int largestTerrace();
+bool editRoof(Action action,int value);
+bool pressRoofItem(Point p);
+void dragRoofItem(Point travel);
+void drawRoofSelection();
+void roofTiles(Rect r,int columns,double gap);
+double roofItemControls(double x,double y,double w,double height);
 const char *lengthUnit();
 const char *areaUnit();
 const char *spaceName(const Space &s);

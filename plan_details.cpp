@@ -370,10 +370,11 @@ void drawPlanDetails(double width,double height) {
         int previous=app.targetCount;
         drawComparisonFloor(app.plan,app.detailsFloor,drawing,scale);
         app.targetCount=previous;
-        char title[80];
+        char title[80],floor[48];
+        floorTitle(floor,sizeof(floor),app.detailsFloor);
         bool home=flat(app.plan.plot);
         if (home) snprintf(title,sizeof(title),"Floor plan");
-        else snprintf(title,sizeof(title),"%s floor   /   %d %s",levelName(app.detailsFloor),app.plan.floors,app.plan.floors==1 ? "level" : "levels");
+        else snprintf(title,sizeof(title),"%s   /   %d %s",floor,app.plan.floors,app.plan.floors==1 ? "level" : "levels");
         label(home || app.plan.spaces.count ? title : "Site plan",midX(drawing),drawing.y+18,16,ink,true,.5,drawing.w);
         label("Select the drawing to edit this plan",midX(drawing),bottom(drawing)-15,13,pine,true,.5,drawing.w);
         target(drawing,DetailsPlan);
