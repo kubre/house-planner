@@ -2155,21 +2155,25 @@ void placeMenu(double width,double height) {
     int visible=tight ? 1 : (int)limit(floor((r.y+r.h-y-52)/row)-1,1,placeLimit);
     app.placeTop=limit(app.placeTop,0,fmax(0,count-visible));
     int first=(int)app.placeTop;
-    for (int i=tight ? 0 : -1;i<visible && first+i<count;++i) {
-        const Locality *place=i<0 ? nullptr : places[first+i];
+    if (!count) {
+        label("Not listed. Search your state, or choose Custom.",x+12,y+18,13.5,muted,false,0,w-24);
+        y+=row;
+    }
+    int rows=count-first<visible ? count-first : visible;
+    for (int i=0;i<(tight ? rows : rows+1);++i) {
+        const Locality *place=i<rows ? places[first+i] : nullptr;
         int code=place ? place->code : 0;
         Rect line={x,y,w,row-4};
-        bool active=app.plan.plot.place==code,hover=contains(line,app.mouse);
+        bool active=app.placeQuery[0] && place && !i && !first,hover=contains(line,app.mouse);
         fill(line,active ? mint : hover ? canvas : paper,8);
-        if (i<0) border(line,active || hover ? pine : 0xd9e1dc,1,8);
-        const char *state=!place ? "Add your own rules" : rulebook(code) ? "Rules ready" : "No rules yet";
+        if (active || !place) border(line,active || hover ? pine : 0xd9e1dc,1,8);
+        const char *state=app.plan.plot.place==code ? "In use" : !place ? "Add your own rules" : rulebook(code) ? "Rules ready" : "No rules yet";
         double tag=textWidth(state,12.5)+24;
-        label(place ? place->name : "Custom",x+12,midY(line),15,active ? pine : ink,!place || active,0,w-tag-14);
+        label(place ? place->name : "Custom",x+12,midY(line),15,active ? pine : ink,active,0,w-tag-14);
         label(state,right(line)-12,midY(line),12.5,place && rulebook(code) ? 0x2f7a55 : muted,false,1);
         target(line,SelectPlace,code);
         y+=row;
     }
-    if (!count) label("Not listed. Search your state, or choose Custom.",x+12,y+18,13.5,muted,false,0,w-24);
     if (tight || count<=visible) return;
     char text[40];
     snprintf(text,sizeof(text),"%d to %d of %d",first+1,first+visible<count ? first+visible : count,count);
