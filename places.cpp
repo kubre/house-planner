@@ -31,14 +31,22 @@ struct ParkingRow {
 };
 
 struct Minimums {
-    double stair,tread,riser,bathArea,bathWidth,toiletArea,toiletWidth,balcony,balconyClear,balconyFrom=0;
+    double stair,tread,riser,bathArea,bathWidth,toiletArea,toiletWidth;
+};
+
+enum BalconySides {FrontBalcony=1,RearBalcony=2,SideBalcony=4};
+
+struct BalconyRow {
+    Bounds gap,land;
+    int sides,floors;
+    double most,share,clear;
 };
 
 struct Rulebook {
     const char *title;
-    int gaps,gapCount,limits,limitCount,parking,parkingCount;
+    int gaps,gapCount,limits,limitCount,parking,parkingCount,balconies,balconyCount;
     Minimums minimums;
-    double balconyShare;
+    double balconyLength,balconyShare;
     bool parkingArea,parkingHeight,slabs;
 };
 
@@ -292,12 +300,24 @@ static PlaceRules handbookRules(const Plan &plan,const Rulebook &book) {
     return rules;
 }
 
-double balconyEdge(const Plot &p,int side) {
+double balconyEdge(const Plot &p,int side,int floor) {
     const Rulebook *book=handbook(p);
     double gap=p.surroundings[side].plotMinimum;
     if (!book) return fmin(mm(p.form==OldTown ? 1000 : 2000),gap);
-    double allowed=mm(1000*book->minimums.balcony),clear=mm(1000*book->minimums.balconyClear);
-    return allowed && gap*metresPerFoot+epsilon>=book->minimums.balconyFrom ? fmin(gap,fmax(clear,gap-allowed)) : gap;
+    double metres=gap*metresPerFoot,land=p.area*metresPerFoot*metresPerFoot;
+    int turn=(side-p.mainRoad+4)%4,facing=!turn ? FrontBalcony : turn==2 ? RearBalcony : SideBalcony;
+    for (int i=0;i<book->balconyCount;++i) {
+        const BalconyRow &row=balconyRows[book->balconies+i];
+        if (!(row.sides&facing) || !(row.floors&(floor>1 ? 2 : 1)) || !row.gap.contains(metres+epsilon) || !row.land.contains(land)) continue;
+        double projection=fmin(row.most ? row.most : metres,row.share ? row.share*metres : metres);
+        return mm(1000*fmin(metres,fmax(row.clear,metres-projection)));
+    }
+    return gap;
+}
+
+double balconyLength(const Plot &p) {
+    const Rulebook *book=handbook(p);
+    return book && book->balconyLength ? book->balconyLength : 1;
 }
 
 PlaceRules placeRules(const Plan &plan) {
@@ -447,7 +467,7 @@ int ruleChecks(const Plan &plan,RuleCheck *checks) {
     const PlaceEntry *item=entry(p.place);
     if (!item || item->authority==NoRules || !plan.spaces.count) return 0;
     const Rulebook *book=handbook(p);
-    const Minimums least=book ? book->minimums : Minimums{.75,.25,.19,1.5,1,0,.9,2,0};
+    const Minimums least=book ? book->minimums : Minimums{.75,.25,.19,1.5,1,0,.9};
     int count=0;
     RuleCheck balcony={"Balconies","Clear of the plot edge",book ? "" : "9.14",RuleMet};
     RuleCheck bath={"Bathrooms","Large enough",book ? "" : "9.4",RuleMet};
@@ -460,14 +480,22 @@ int ruleChecks(const Plan &plan,RuleCheck *checks) {
             balconies=true;
             double edges[]={r.y,p.width-right(r),depth(p)-bottom(r),r.x},size=fmin(r.w,r.h),clear=0;
             for (int side=0;side<4;++side)
-                if (edges[side]+epsilon<balconyEdge(p,side)) clear=fmax(clear,balconyEdge(p,side));
-            if (balcony.status==RuleBroken || !(clear || (!book && (size<mm(1000)-epsilon || size>mm(2000)+epsilon)))) continue;
+                if (edges[side]+epsilon<balconyEdge(p,side,room.floor)) clear=fmax(clear,balconyEdge(p,side,room.floor));
+            double longest=0;
+            for (int side=0;side<4;++side) {
+                double most=balconyLength(p)*buildingLength(plan,room.floor,side);
+                if (edges[side]+epsilon<p.surroundings[side].plotMinimum && (side%2 ? r.h : r.w)>most+epsilon) longest=most;
+            }
+            if (balcony.status==RuleBroken || !(clear || longest || (!book && (size<mm(1000)-epsilon || size>mm(2000)+epsilon)))) continue;
             balcony.status=RuleBroken;
             char least[24],most[24];
             ruleLength(least,clear ? clear : mm(1000),plan.metric);
             ruleLength(most,mm(2000),plan.metric);
             if (clear) snprintf(balcony.text,sizeof(balcony.text),"Leave %s clear to the plot edge",least);
-            else snprintf(balcony.text,sizeof(balcony.text),"Must be %s to %s deep",least,most);
+            else if (longest) {
+                ruleLength(most,longest,plan.metric);
+                snprintf(balcony.text,sizeof(balcony.text),"At most %s long",most);
+            } else snprintf(balcony.text,sizeof(balcony.text),"Must be %s to %s deep",least,most);
         } else if (room.kind==Bath) {
             bool toilet=room.decor.layout==ToiletOnly;
             double wide=toilet ? least.toiletWidth : least.bathWidth,big=toilet ? least.toiletArea : least.bathArea;

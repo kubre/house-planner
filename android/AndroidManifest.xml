@@ -1,6 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="in.kubre.houseplanner"
-    android:versionCode="14" android:versionName="2.3">
+    android:versionCode="15" android:versionName="2.4">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <application android:label="House Planner" android:icon="@mipmap/house_planner" android:roundIcon="@mipmap/house_planner"

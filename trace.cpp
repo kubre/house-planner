@@ -67,7 +67,7 @@ static void *workQuietly(void *argument) {
 static void spread(int count,int step,void (*process)(int,int)) {
     pthread_t threads[31];
     RowTask work={0,count,step,process};
-    int workers=app.touch ? processors/2 : processors-1,used=0;
+    int workers=app.touch || job.scene.overhead ? processors/2 : processors-1,used=0;
     if (workers>31) workers=31;
     while (used<workers && pthread_create(threads+used,nullptr,workQuietly,&work)==0) ++used;
     if (!used) workRows(&work);
@@ -481,6 +481,20 @@ bool tracing() {
 
 static bool wanted;
 
+unsigned long long traceKey() {
+    if (!job.active) return 0;
+    return job.key;
+}
+
+int traceVersion(bool &finished) {
+    wanted=true;
+    finished=__atomic_load_n(&job.finished,__ATOMIC_ACQUIRE);
+    pthread_mutex_lock(&job.lock);
+    int version=job.shown=job.version;
+    pthread_mutex_unlock(&job.lock);
+    return version;
+}
+
 void retireTrace() {
     if (!wanted) stopTrace();
     wanted=false;
@@ -495,7 +509,7 @@ bool traceScene(TraceScene &source) {
     if (content!=job.content) clearLightCache();
     job.content=content;
     static int limit;
-    limit=app.touch ? 48 : source.ceilings ? 192 : 128;
+    limit=app.touch || source.overhead ? 48 : source.ceilings ? 192 : 128;
     job.key=key;
     job.active=pthread_create(&job.thread,nullptr,refineSettled,&limit)==0;
     return false;

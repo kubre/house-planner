@@ -9,7 +9,6 @@ static Appearance exampleSource;
 static cairo_surface_t *exampleImage;
 static cairo_surface_t *exampleHomes[pageSize];
 static cairo_surface_t *motionImage;
-static cairo_surface_t *floorImage;
 static cairo_surface_t *sunImage;
 static cairo_surface_t *styleImages;
 static constexpr int sampleWidth=218,sampleHeight=164;
@@ -1413,7 +1412,7 @@ static bool wallColumn(const Plan &plan,Rect post,int level,double z) {
         for (int side=0;side<4;++side) {
             Point p=localPoint(b,{midX(post),midY(post)},side);
             bool shared=fabs(p.y)<epsilon;
-            if (!shared && fabs(p.y-post.w*.5)>epsilon) continue;
+            if (!shared && fabs(p.y-(side%2 ? post.w : post.h)*.5)>epsilon) continue;
             double direction=side==BackSide ? scene.cosine : side==RightSide ? -scene.sine :
                              side==FrontSide ? -scene.cosine : scene.sine;
             double h=cutHeight(direction>0,shared,post,z);
@@ -1424,9 +1423,10 @@ static bool wallColumn(const Plan &plan,Rect post,int level,double z) {
             if (scene.zones[j].id==room.id) {scene.space=j+1;break;}
         }
         Rect r=inset(post,.001);
-        modelOrigin(turnBounds(r,{0,r.h-.145,0,0},face),face,z-.001);
+        double w=face%2 ? r.h : r.w,d=face%2 ? r.w : r.h;
+        modelOrigin(turnBounds(r,{0,d-.145,0,0},face),face,z-.001);
         WallView view=scene.perspective ? FullWall : partition ? CutPartition : CutOutsideWall;
-        interiorWall(0,r.w,height,nullptr,room,view,room.decor.finishes[face],r.h);
+        interiorWall(0,w,height,nullptr,room,view,room.decor.finishes[face],d);
         scene.space=0;
         return true;
     }
@@ -1452,6 +1452,20 @@ static void drawColumns(const Plan &plan,int level,double z,bool cutaway) {
         block(-.002,-.002,0,r.w+.004,r.h+.004,fmin(h,.54),0x596865);
         if (cutaway) block(0,0,h,r.w,r.h,.02,0x596865);
     }
+    if (level>=0) return;
+    surfaceFinish(PlasterSurface);
+    for (int i=0;i<layout.beams.count;++i) {
+        Rect r=layout.beams[i];
+        modelOrigin(r,0,0);
+        block(0,0,storeyHeight-mm(400),r.w,r.h,mm(400),wallColors[plan.appearance.finish]);
+    }
+    surfaceFinish(PlainSurface);
+}
+
+static Rect pictureLand;
+
+static bool outsidePicture(const Space &room) {
+    return scene.overhead && !scene.recording && !overlaps(inset(room.bounds,-1),pictureLand);
 }
 
 static void drawLevel(const Plan &plan, int level, double z, int focus=0) {
@@ -1460,7 +1474,7 @@ static void drawLevel(const Plan &plan, int level, double z, int focus=0) {
     double floorHeight=z+(upper ? .015 : .205);
     for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
-        if (s.floor!=level || (focus && s.id!=focus)) continue;
+        if (s.floor!=level || (focus && s.id!=focus) || outsidePicture(s)) continue;
         scene.space=roomLight(s,floorHeight);
         if (s.kind!=Stairs || linkedFlight(plan,s,-1)<0) floorSurface(s,z,upper);
     }
@@ -1468,7 +1482,7 @@ static void drawLevel(const Plan &plan, int level, double z, int focus=0) {
     int entry=upper ? 0 : frontEntry(plan,door);
     for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
-        if (s.floor!=level || (focus && s.id!=focus)) continue;
+        if (s.floor!=level || (focus && s.id!=focus) || outsidePicture(s)) continue;
         scene.space=++first;
         WallFittings mounts=walls(plan,s,floorHeight,s.id==entry ? &door : nullptr);
         if (s.kind==Stairs) {stairModel(plan,s,floorHeight);continue;}
@@ -2056,8 +2070,7 @@ void identifyFurniture(int index,double width,double depth) {
 
 void releaseModel() {
     stopTrace();
-    if (floorImage) cairo_surface_destroy(floorImage);
-    floorImage=nullptr;
+    releaseFloorPictures();
     for (auto &image:exampleHomes) {
         if (image) cairo_surface_destroy(image);
         image=nullptr;
@@ -2154,7 +2167,7 @@ static bool prepareScene(cairo_surface_t *out, Rect view) {
     int width=(int)fmin(pixelsWide-left,view.w*sx),height=(int)fmin(pixelsHigh-top,view.h*sy);
     if (width<1 || height<1 || left<0 || top<0 || (long long)width*height>24000000) return false;
     int pixels=width*height;
-    int count=movingScene() && !app.exporting ? (processorCount==1 ? 2 : 4) : 8;
+    int count=movingScene() && !app.exporting ? (processorCount==1 || quickPicture ? 2 : 4) : 8;
     int budget=app.touch ? 5400000 : 9600000;
     while (count>1 && pixels*count>budget) count/=2;
     if (pixels*count>scene.capacity) {
@@ -3037,6 +3050,7 @@ static bool floorPicture(const Plan &plan,int level,cairo_surface_t *out,Rect fr
     scene.centerX=scene.centerY=0;scene.centerZ=0;
     scene.scale=scale*scene.ratioX;
     scene.offsetX=(origin.x-frame.x)*scene.ratioX;scene.offsetY=(origin.y-frame.y)*scene.ratioY;
+    pictureLand={(frame.x-origin.x)/scale,(frame.y-origin.y)/scale,frame.w/scale,frame.h/scale};
     scene.overhead=true;
     if (!level) plotBase(plan,true,false,true);
     drawLevel(plan,level,0);
@@ -3046,61 +3060,21 @@ static bool floorPicture(const Plan &plan,int level,cairo_surface_t *out,Rect fr
     return true;
 }
 
-bool drawFloorPicture(const Plan &plan,int level) {
-    cairo_surface_t *target=cairo_get_target(pen);
-    if (!plan.spaces.count || cairo_surface_get_type(target)!=CAIRO_SURFACE_TYPE_IMAGE) return false;
-    Rect land=screenRect({0,0,plan.plot.width,depth(plan.plot)});
-    Rect canvas=app.view.canvas;
-    double x=floor(fmax(land.x,canvas.x)),y=floor(fmax(land.y,canvas.y));
-    Rect frame={x,y,ceil(fmin(right(land),right(canvas)))-x,ceil(fmin(bottom(land),bottom(canvas)))-y};
-    if (frame.w<4 || frame.h<4) return false;
-    double ratio=1,unused=0;
-    cairo_user_to_device_distance(pen,&ratio,&unused);
-    bool moving=app.drag!=NoDrag || roomsMoving();
-    double native=ratio;
-    if (moving) ratio=fmin(ratio,sqrt(210000/(frame.w*frame.h)));
-    int w=(int)ceil(frame.w*ratio),h=(int)ceil(frame.h*ratio);
-    if (!floorImage || cairo_image_surface_get_width(floorImage)!=w || cairo_image_surface_get_height(floorImage)!=h) {
-        if (floorImage) cairo_surface_destroy(floorImage);
-        floorImage=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,w,h);
-    }
-    if (cairo_surface_status(floorImage)!=CAIRO_STATUS_SUCCESS) return false;
-    cairo_t *original=pen;
-    pen=cairo_create(floorImage);
-    cairo_scale(pen,ratio,ratio);
-    cairo_set_source_surface(pen,target,0,0);
-    cairo_matrix_t place;
-    cairo_matrix_init_scale(&place,native,native);
-    cairo_matrix_translate(&place,frame.x,frame.y);
-    cairo_pattern_set_matrix(cairo_get_source(pen),&place);
-    cairo_pattern_set_filter(cairo_get_source(pen),CAIRO_FILTER_NEAREST);
-    cairo_paint(pen);
-    cairo_surface_flush(floorImage);
-    auto draw=[&](Rect r) {return floorPicture(plan,level,floorImage,r,{app.view.origin.x-frame.x,app.view.origin.y-frame.y},app.view.scale);};
-    Rect all={0,0,frame.w,frame.h};
-    if (moving) stopTrace();
-    quickPicture=moving;
-    bool valid=moving ? draw(all) : develop(all,draw);
+bool simulatesLight() {return processorCount>1;}
+
+bool quickFloor(const Plan &plan,int level,cairo_surface_t *out,Rect frame,Point origin,double scale,bool rough) {
+    quickPicture=rough;
+    bool valid=floorPicture(plan,level,out,frame,origin,scale);
     quickPicture=false;
-    cairo_destroy(pen);
-    pen=original;
-    if (!valid) return false;
-    cairo_save(pen);
-    Point p[6];
-    int count=outline(plan.plot,false,p);
-    for (int i=0;i<count;++i) {
-        Point corner=screen(p[i]);
-        if (i) cairo_line_to(pen,corner.x,corner.y);
-        else cairo_move_to(pen,corner.x,corner.y);
-    }
-    cairo_close_path(pen);cairo_clip(pen);
-    cairo_translate(pen,frame.x,frame.y);
-    cairo_scale(pen,1/ratio,1/ratio);
-    cairo_set_source_surface(pen,floorImage,0,0);
-    cairo_pattern_set_filter(cairo_get_source(pen),CAIRO_FILTER_BILINEAR);
-    cairo_paint(pen);
-    cairo_restore(pen);
-    return true;
+    return valid;
+}
+
+bool recordFloor(const Plan &plan,int level,cairo_surface_t *out,Rect frame,Point origin,double scale) {
+    scene.recording=true;
+    traced=false;
+    bool valid=floorPicture(plan,level,out,frame,origin,scale);
+    scene.recording=false;
+    return valid && traced;
 }
 
 bool drawInteriorView(const Plan &plan,Rect frame) {

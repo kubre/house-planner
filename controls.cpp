@@ -3743,6 +3743,7 @@ void execute(Action action, int value) {
                 app.balconyRoom=app.selected;
                 app.balconySide=plan.plot.mainRoad;
                 app.balconyDepth=1000;
+                projectingBalcony(plan,plan.spaces[index],app.balconySide,app.balconyDepth);
             } else if (action==BalconySide) app.balconySide=value;
             else app.balconyDepth=value;
             app.balconyPreview=balconyPlacement(plan,plan.spaces[index],app.balconySide,app.balconyDepth);

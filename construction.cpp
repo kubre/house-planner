@@ -4,6 +4,7 @@
 struct ColumnLimit {
     Rect bounds;
     int floor;
+    bool movable=false;
 };
 
 static void keepOpen(Records<ColumnLimit> &clear,Opening door,int floor) {
@@ -13,81 +14,47 @@ static void keepOpen(Records<ColumnLimit> &clear,Opening door,int floor) {
     clear.append()={{door.center.x-w*.5,door.center.y-h*.5,w,h},floor};
 }
 
-struct ColumnLine {
-    bool vertical;
-    double axis;
-    Span span;
-    int top;
-};
-
-static void clearColumnLines(Rect axes,int floor,int top,const Records<ColumnLimit> &clear,Records<ColumnLine> &lines) {
-    if (axes.w<0 || axes.h<0) return;
-    for (int side=0;side<4;++side) {
-        bool vertical=side%2;
-        double axis=side==BackSide ? axes.y : side==FrontSide ? bottom(axes) : side==LeftSide ? axes.x : right(axes);
-        int first=lines.count;
-        Span span=vertical ? Span{axes.y,bottom(axes)} : Span{axes.x,right(axes)};
-        lines.append()={vertical,axis,span,top};
-        for (int i=0;i<clear.count && lines.count>first;++i) {
-            Rect r=clear[i].bounds;
-            double low=vertical ? r.x : r.y,high=vertical ? right(r) : bottom(r);
-            if (axis<=low+epsilon || axis>=high-epsilon) continue;
-            double a=vertical ? r.y : r.x,b=vertical ? bottom(r) : right(r);
-            for (int j=lines.count-1;j>=first;--j) {
-                ColumnLine run=lines[j];
-                if (run.top<=clear[i].floor || run.span.end<=a || run.span.start>=b) continue;
-                if (clear[i].floor>=floor && clear[i].floor>0) {
-                    lines[j].span={fmax(a,run.span.start),fmin(b,run.span.end)};
-                    lines[j].top=clear[i].floor;
-                } else lines[j]=lines[--lines.count];
-                if (run.span.start<a) lines.append()={vertical,axis,{run.span.start,a},run.top};
-                if (run.span.end>b) lines.append()={vertical,axis,{b,run.span.end},run.top};
-            }
-        }
-    }
+static bool supportedRoom(const Space &s) {
+    return s.floor>0 && s.kind!=Balcony && s.kind!=Garden;
 }
 
-static int supportedFloor(const Plan &plan,Point p,int top,const Records<Rect> *axes=nullptr,Rect post={}) {
+static int supportedFloor(const Plan &plan,Point p) {
     int highest=0;
     for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
-        if (s.floor>top || s.kind==Garden) continue;
-        if (axes && s.floor<top && s.kind!=Parking && overlaps(s.bounds,post)) {
-            Rect a=(*axes)[i];
-            if (fabs(p.x-a.x)>epsilon && fabs(p.x-right(a))>epsilon &&
-                fabs(p.y-a.y)>epsilon && fabs(p.y-bottom(a))>epsilon) return 0;
-        }
-        if (s.floor>highest && s.kind!=Balcony && contains(inset(s.bounds,-epsilon),p))
-            highest=s.floor;
+        if (supportedRoom(s) && s.floor>highest && contains(inset(s.bounds,-epsilon),p)) highest=s.floor;
     }
     return highest;
 }
 
-void supportColumns(const Plan &plan,ColumnLayout &layout) {
-    layout.columns.count=0;
-    layout.omitted=layout.shortened=0;
-    if (plan.floors<2) return;
-    Rect plate={};
-    int top=0;
-    for (int i=0;i<plan.spaces.count;++i) {
-        const Space &s=plan.spaces[i];
-        if (!s.floor || s.kind==Balcony || s.kind==Garden) continue;
-        if (s.floor>top) top=s.floor;
-        Rect r=s.bounds;
-        if (!plate.w) plate=r;
-        else {
-            double x=fmin(r.x,plate.x),y=fmin(r.y,plate.y);
-            plate={x,y,fmax(right(r),right(plate))-x,fmax(bottom(r),bottom(plate))-y};
+static bool underBuilding(const Plan &plan,Rect post) {
+    Rect r=inset(post,mm(20));
+    return supportedFloor(plan,{r.x,r.y}) && supportedFloor(plan,{right(r),r.y}) &&
+           supportedFloor(plan,{r.x,bottom(r)}) && supportedFloor(plan,{right(r),bottom(r)});
+}
+
+static void frameLines(const Plan &plan,bool vertical,double low,double high,double reach,Records<double> &lines) {
+    double at=low,shortest=mm(1500);
+    lines.append()=low;
+    while (high-at>reach+epsilon) {
+        int parts=(int)ceil((high-at)/reach-epsilon);
+        double target=at+(high-at)/parts,next=target,nearest=reach*.4;
+        for (int i=0;i<plan.spaces.count;++i) {
+            const Space &s=plan.spaces[i];
+            if (!supportedRoom(s)) continue;
+            const double edges[]={vertical ? s.bounds.x : s.bounds.y,vertical ? right(s.bounds) : bottom(s.bounds)};
+            for (double edge:edges) {
+                if (edge<at+shortest || edge>at+reach+epsilon || high-edge<shortest) continue;
+                if (fabs(edge-target)<nearest) {next=edge;nearest=fabs(edge-target);}
+            }
         }
+        lines.append()=next;
+        at=next;
     }
-    if (!top) return;
-    double size=mm(plan.appearance.columnMM),pitch=mm(plan.appearance.bayMM);
-    if (plate.w<size || plate.h<size) {layout.omitted=1;return;}
-    int nx=(int)ceil((plate.w-size)/pitch),ny=(int)ceil((plate.h-size)/pitch);
-    double dx=nx ? (plate.w-size)/nx : 0,dy=ny ? (plate.h-size)/ny : 0;
-    Records<ColumnLimit> clear;
-    Records<Rect> axes(plan.spaces.count);
-    double radius=size*.5;
+    lines.append()=high;
+}
+
+static void keepFrameClear(const Plan &plan,int top,Records<ColumnLimit> &clear) {
     Opening entry={};
     int entrance=frontEntry(plan,entry);
     if (entrance) {
@@ -103,29 +70,26 @@ void supportColumns(const Plan &plan,ColumnLayout &layout) {
     for (int i=0;i<plan.links.count;++i) {
         const Link &link=plan.links[i];
         const Space &a=plan.spaces[findSpace(plan,link.a)];
-        if (a.floor>=top) continue;
         const Space &b=plan.spaces[findSpace(plan,link.b)];
-        if (a.floor==b.floor) keepOpen(clear,opening(plan,a,b,link.door),a.floor);
+        if (a.floor<top && a.floor==b.floor) keepOpen(clear,opening(plan,a,b,link.door),a.floor);
     }
     for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
-        axes[i]=inset(s.bounds,radius);
-        if (s.kind==Stairs) clear.append()={s.bounds,0};
-        if (s.floor>=top && (s.kind==Stairs || !enclosed(s))) continue;
-        RoomWall walls[4];
-        if (enclosed(s)) {
-            wallSpans(plan,s,s.id==entrance ? &entry : nullptr,walls,false);
-            double offset[4];
-            for (int side=0;side<4;++side) {
-                offset[side]=walls[side].adjacentRoom>=0 && !walls[side].exposed.count ? 0 : radius;
-            }
-            axes[i]={s.bounds.x+offset[LeftSide],s.bounds.y+offset[BackSide],
-                     s.bounds.w-offset[LeftSide]-offset[RightSide],s.bounds.h-offset[BackSide]-offset[FrontSide]};
-        }
         if (s.floor>=top) continue;
+        if (s.kind==Stairs) {
+            StairRun run=stairRun(plan,s);
+            Rect steps={run.clear.x,run.farY,run.clear.w,run.nearY-run.farY};
+            clear.append()={turnBounds(s.bounds,inset(steps,mm(40)),roomTurn(s)),s.floor};
+            continue;
+        }
         Fittings items=roomFittings(plan,s);
-        if (s.kind==Passage) clear.append()={enclosed(s) ? turnBounds(s.bounds,items.clear,roomTurn(s)) : s.bounds,s.floor};
+        if (s.kind==Passage) {
+            double edge=limit((fmin(s.bounds.w,s.bounds.h)-mm(900))*.5,0,mm(450));
+            clear.append()={enclosed(s) ? turnBounds(s.bounds,items.clear,roomTurn(s)) : inset(s.bounds,edge),s.floor};
+        }
         if (enclosed(s)) {
+            RoomWall walls[4];
+            wallSpans(plan,s,s.id==entrance ? &entry : nullptr,walls,false);
             fitWindows(s,walls,items);
             for (int side=0;side<4;++side) {
                 const WindowOpening &w=walls[side].window;
@@ -148,62 +112,161 @@ void supportColumns(const Plan &plan,ColumnLayout &layout) {
                     if (road==LeftSide) {piece.w=right(piece)-path.x;piece.x=path.x;}
                 }
             }
-            clear.append()={inset(piece,item.article==Car ? -mm(150) : -mm(30)),s.floor};
+            clear.append()={inset(piece,item.article==Car ? -mm(100) : -mm(30)),s.floor,item.article!=Car && !enclosed(s)};
         }
     }
-    for (int i=0;i<clear.count;++i) clear[i].bounds=inset(clear[i].bounds,-radius);
+}
+
+static bool besideMovable(const Records<ColumnLimit> &clear,Rect post) {
+    for (int i=0;i<clear.count;++i)
+        if (clear[i].movable && !clear[i].floor && overlaps(clear[i].bounds,post)) return true;
+    return false;
+}
+
+static bool postBlocked(const Plan &plan,const Records<ColumnLimit> &clear,Rect post,double size,int floor) {
+    for (int i=0;i<clear.count;++i)
+        if (clear[i].floor==floor && !(clear[i].movable && !floor) && overlaps(clear[i].bounds,post)) return true;
     for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
-        if (s.floor<top && s.kind!=Parking && s.kind!=Garden && s.kind!=Stairs)
-            clear.append()={axes[i],s.floor};
+        if (s.floor!=floor || !enclosed(s) || !overlaps(s.bounds,post)) continue;
+        double reach=fmin(fmin(right(post)-s.bounds.x,right(s.bounds)-post.x),
+                          fmin(bottom(post)-s.bounds.y,bottom(s.bounds)-post.y));
+        if (reach>size+epsilon) return true;
     }
-    Records<ColumnLine> lines;
-    for (int i=0;i<plan.spaces.count;++i) {
-        const Space &s=plan.spaces[i];
-        if (s.kind!=Stairs && (enclosed(s) || (s.floor && s.kind!=Garden && s.kind!=Balcony)))
-            clearColumnLines(axes[i],s.floor,top,clear,lines);
-    }
-    for (int j=0;j<=ny;++j) for (int i=0;i<=nx;++i) {
-        Point grid={plate.x+radius+i*dx,plate.y+radius+j*dy};
-        int requested=supportedFloor(plan,grid,top);
-        if (!requested) continue;
-        SupportColumn best={};
-        double nearest=HUGE_VAL;
-        for (int k=0;k<lines.count;++k) {
-            const ColumnLine &line=lines[k];
-            if (line.top<best.top) continue;
-            double along=limit(line.vertical ? grid.y : grid.x,line.span.start,line.span.end);
-            Point p=line.vertical ? Point{line.axis,along} : Point{along,line.axis};
-            double x=p.x-grid.x,y=p.y-grid.y;
-            if (fabs(x)>dx*.5+epsilon || fabs(y)>dy*.5+epsilon) continue;
-            double distance=x*x+y*y;
-            if (line.top==best.top && distance>=nearest) continue;
-            Rect r={p.x-radius,p.y-radius,size,size};
-            if (r.x<plate.x-epsilon || r.y<plate.y-epsilon || right(r)>right(plate)+epsilon || bottom(r)>bottom(plate)+epsilon) continue;
-            int highest=supportedFloor(plan,p,line.top,&axes,r);
-            if (!highest || highest<best.top || (highest==best.top && distance>=nearest)) continue;
-            if (!onPlot(plan.plot,{r.x+epsilon,r.y+epsilon},true) ||
-                !onPlot(plan.plot,{right(r)-epsilon,r.y+epsilon},true) ||
-                !onPlot(plan.plot,{r.x+epsilon,bottom(r)-epsilon},true) ||
-                !onPlot(plan.plot,{right(r)-epsilon,bottom(r)-epsilon},true)) continue;
-            bool free=true;
-            for (int n=0;n<layout.columns.count;++n) {
-                Rect placed=layout.columns[n].bounds;
-                if (fabs(midX(placed)-p.x)<fmax(size,dx*.5)-epsilon && fabs(midY(placed)-p.y)<fmax(size,dy*.5)-epsilon) {
-                    free=false;
-                    break;
-                }
+    return false;
+}
+
+static bool insidePlot(const Plot &plot,Rect post) {
+    Rect r=inset(post,epsilon);
+    return onPlot(plot,{r.x,r.y},true) && onPlot(plot,{right(r),r.y},true) &&
+           onPlot(plot,{r.x,bottom(r)},true) && onPlot(plot,{right(r),bottom(r)},true);
+}
+
+static bool placeColumn(const Plan &plan,const Records<ColumnLimit> &clear,Point node,bool sideWall,double size,double shift,ColumnLayout &layout) {
+    int requested=0;
+    for (int i=0;i<4;++i) requested=(int)fmax(requested,supportedFloor(plan,{node.x+(i%2 ? .1 : -.1),node.y+(i/2 ? .1 : -.1)}));
+    if (!requested) return true;
+    double length=size*(1+.25*fmin(requested,3));
+    SupportColumn best={};
+    double lowest=HUGE_VAL;
+    for (int turn=0;turn<3;++turn) {
+        bool deep=(turn==1)!=sideWall;
+        double w=turn==2 || deep ? size : length,h=turn<2 && deep ? length : size;
+        double xs[96],ys[96];
+        int columns=0,rows=0;
+        auto candidates=[&](double *values,int &count,double at,double extent,bool vertical) {
+            for (int i=-1;i<=1;++i) values[count++]=at+i*extent*.5;
+            for (double step=.5;step<=shift;step+=.5) {values[count++]=at-step;values[count++]=at+step;}
+            for (int i=0;i<plan.spaces.count;++i) {
+                const Space &s=plan.spaces[i];
+                if (s.floor || !enclosed(s)) continue;
+                const double edges[]={vertical ? s.bounds.x : s.bounds.y,vertical ? right(s.bounds) : bottom(s.bounds)};
+                for (double edge:edges) for (int side=-1;side<=1;++side)
+                    if (count<96 && fabs(edge+side*extent*.5-at)<=shift) values[count++]=edge+side*extent*.5;
             }
-            if (!free) continue;
-            best={r,highest};
-            nearest=distance;
-            if (nearest<epsilon*epsilon && highest==requested) break;
+        };
+        candidates(xs,columns,node.x,w,true);
+        candidates(ys,rows,node.y,h,false);
+        for (int j=0;j<rows;++j) for (int i=0;i<columns;++i) {
+            double x=fmax(0,fabs(xs[i]-node.x)-w*.5),y=fmax(0,fabs(ys[j]-node.y)-h*.5);
+            double cost=x+y+fmin(x,y)*3+(fabs(xs[i]-node.x)+fabs(ys[j]-node.y))*.05+turn*.6;
+            if (cost>=lowest) continue;
+            Rect post={xs[i]-w*.5,ys[j]-h*.5,w,h};
+            if (!underBuilding(plan,post) || !insidePlot(plan.plot,post) || postBlocked(plan,clear,post,size,0)) continue;
+            int top=1,above=supportedFloor(plan,{midX(post),midY(post)});
+            while (top<above && !postBlocked(plan,clear,post,size,top)) ++top;
+            cost+=(requested-top)*1.5+(besideMovable(clear,post) ? 2.5 : 0);
+            if (cost>=lowest) continue;
+            bool crowded=false;
+            for (int n=0;n<layout.columns.count && !crowded;++n)
+                crowded=overlaps(inset(layout.columns[n].bounds,-mm(900)),post);
+            if (crowded) continue;
+            best={post,top};
+            lowest=cost;
         }
-        if (best.top) {
-            layout.columns.append()=best;
-            if (best.top<requested) ++layout.shortened;
-        } else ++layout.omitted;
     }
+    if (!best.top) return false;
+    layout.columns.append()=best;
+    if (best.top<requested) ++layout.shortened;
+    return true;
+}
+
+static void addBeams(const Plan &plan,bool vertical,double axis,ColumnLayout &layout) {
+    double width=mm(230);
+    for (int i=0;i<plan.spaces.count;++i) {
+        const Space &s=plan.spaces[i];
+        if (s.floor!=1 || !supportedRoom(s)) continue;
+        double low=vertical ? s.bounds.x : s.bounds.y,high=vertical ? right(s.bounds) : bottom(s.bounds);
+        if (axis<low-epsilon || axis>high-epsilon) continue;
+        double at=limit(axis-width*.5,low,high-width);
+        Records<Span,3> spans;
+        spans.append()=vertical ? Span{s.bounds.y,bottom(s.bounds)} : Span{s.bounds.x,right(s.bounds)};
+        for (int j=0;j<plan.spaces.count;++j) {
+            const Space &below=plan.spaces[j];
+            if (below.floor || (!enclosed(below) && below.kind!=Stairs)) continue;
+            Rect r=below.bounds;
+            if (below.kind==Stairs) {
+                StairRun run=stairRun(plan,below);
+                r=turnBounds(r,inset({run.clear.x,run.clear.y,run.clear.w,run.nearY-run.clear.y},mm(230)),roomTurn(below));
+            }
+            if (at+width<=(vertical ? r.x : r.y)+epsilon || at>=(vertical ? right(r) : bottom(r))-epsilon) continue;
+            excludeSpan(spans,vertical ? r.y : r.x,vertical ? bottom(r) : right(r));
+        }
+        for (int j=0;j<spans.count;++j) {
+            double length=spans[j].end-spans[j].start;
+            if (length>epsilon) layout.beams.append()=vertical ? Rect{at,spans[j].start,width,length} : Rect{spans[j].start,at,length,width};
+        }
+    }
+}
+
+void supportColumns(const Plan &plan,ColumnLayout &layout) {
+    layout.columns.count=layout.beams.count=0;
+    layout.omitted=layout.shortened=0;
+    if (plan.floors<2) return;
+    Rect plate={};
+    int top=0;
+    for (int i=0;i<plan.spaces.count;++i) {
+        const Space &s=plan.spaces[i];
+        if (!supportedRoom(s)) continue;
+        if (s.floor>top) top=s.floor;
+        Rect r=s.bounds;
+        if (!plate.w) plate=r;
+        else {
+            double x=fmin(r.x,plate.x),y=fmin(r.y,plate.y);
+            plate={x,y,fmax(right(r),right(plate))-x,fmax(bottom(r),bottom(plate))-y};
+        }
+    }
+    if (!top) return;
+    double size=mm(plan.appearance.columnMM),pitch=mm(plan.appearance.bayMM);
+    if (plate.w<size || plate.h<size) {layout.omitted=1;return;}
+    Records<ColumnLimit> clear;
+    keepFrameClear(plan,top,clear);
+    Records<double> across,along;
+    frameLines(plan,true,plate.x,right(plate),pitch*1.25,across);
+    frameLines(plan,false,plate.y,bottom(plate),pitch*1.25,along);
+    for (int pass=0;pass<2;++pass) for (int j=0;j<along.count;++j) for (int i=0;i<across.count;++i) {
+        bool side=!i || i==across.count-1,front=!j || j==along.count-1;
+        if ((side && front)!=!pass) continue;
+        if (!placeColumn(plan,clear,{across[i],along[j]},side && !front,size,pass ? pitch*.45 : pitch*.6,layout)) ++layout.omitted;
+    }
+    for (int i=0;i<plan.spaces.count;++i) {
+        const Space &s=plan.spaces[i];
+        if (!supportedRoom(s)) continue;
+        for (int corner=0;corner<4;++corner) {
+            Point p={corner%2 ? right(s.bounds) : s.bounds.x,corner/2 ? bottom(s.bounds) : s.bounds.y};
+            int covered=0;
+            for (int k=0;k<4;++k) covered+=supportedFloor(plan,{p.x+(k%2 ? .1 : -.1),p.y+(k/2 ? .1 : -.1)})>0;
+            if (covered!=1) continue;
+            bool held=false;
+            for (int k=0;k<layout.columns.count && !held;++k) {
+                Rect r=layout.columns[k].bounds;
+                held=fabs(midX(r)-p.x)+fabs(midY(r)-p.y)<pitch*.5;
+            }
+            if (!held && !placeColumn(plan,clear,p,false,size,pitch*.45,layout)) ++layout.omitted;
+        }
+    }
+    for (int i=0;i<across.count;++i) addBeams(plan,true,across[i]-(i==across.count-1 ? mm(115) : 0),layout);
+    for (int i=0;i<along.count;++i) addBeams(plan,false,along[i]-(i==along.count-1 ? mm(115) : 0),layout);
 }
 
 static Span yardSpan(const Plot &p,int side,double depth) {

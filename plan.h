@@ -458,6 +458,7 @@ struct SupportColumn {
 
 struct ColumnLayout {
     Records<SupportColumn> columns;
+    Records<Rect> beams;
     int omitted=0;
     int shortened=0;
 };
@@ -524,7 +525,9 @@ int houseFormChoices(const Plot &p);
 const char *rulebookTitle(const Plot &p);
 void matchedName(char *text,int capacity,const char *query,const Locality &place);
 AreaCount areaCount(const Plot &p);
-double balconyEdge(const Plot &p,int side);
+double balconyEdge(const Plot &p,int side,int floor);
+double balconyLength(const Plot &p);
+double buildingLength(const Plan &plan,int floor,int side);
 int sharedSide(const Plot &p);
 void shareSide(Plot &p,int side);
 void ruleLength(char (&text)[24],double feet,bool metric);
@@ -546,6 +549,7 @@ struct BalconyPlacement {
 
 BalconyPlacement balconyPlacement(const Plan &plan,const Space &room,int side,int depthMM);
 bool placeBalcony(Plan &plan,int index,const BalconyPlacement &placement);
+bool projectingBalcony(const Plan &plan,const Space &room,int &side,int &depthMM);
 bool setbackConflict(const Plan &plan,const Space &room);
 bool validProjections(const Plan &plan);
 double areaInsideSetbacks(const Plot &plot,const Space &space);

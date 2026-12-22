@@ -1,6 +1,6 @@
 # House Planner
 
-House Planner 2.3 lets you start with the land area alone. The Android app, the offline web page and the desktop app use the same C++ geometry, room editor, 3D renderer and editable plan files.
+House Planner 2.4 lets you start with the land area alone. The Android app, the offline web page and the desktop app use the same C++ geometry, room editor, 3D renderer and editable plan files.
 
 ## Start here
 
@@ -86,7 +86,11 @@ The black dashed line appears to leave 2.25 m at the front, 1.50 m at the back a
 
 Select an enclosed room above ground level on a rectangular plot. Choose **Balcony**, select the side and depth, then check the outline. The app shows the distance past the setback line and the amount it would take from the room. If you accept a recess, the whole room gets shorter. Undo restores the room and door in one step. Use version 1.8 or later to open plans with projecting balconies.
 
-Unless you choose **Old town**, where the preview keeps 1 m clear, it uses the non-congested case in [Maharashtra UDCPR, 30 January 2025, §9.14](https://dtp.maharashtra.gov.in/en/acts-rules/). Balcony depth is 1 to 2 m. Below 24 m building height, the preview keeps 2 m clear to each boundary. From 24 m it uses 6 m on the first floor and 4.5 m above. The app estimates height at 3.048 m per floor. It respects larger minimum distances you enter. Check the site classification, actual height, local rules and structural support with a professional. The check covers this balcony tool only. It does not certify existing balconies or allow enclosed rooms past the line.
+The panel starts with the deepest balcony, up to 1.5 m, that hangs outside the wall and takes nothing from the room. **House ideas** with a balcony places it outside the front wall when the plan allows it.
+
+Each place uses the balcony limits from its own rulebook: how far it may project for the size of the gap, the floor and the plot, how much must stay clear to the boundary, and how long it may be. The limits are in [rulebooks/balconies.json](rulebooks/balconies.json). A place without a balcony rule keeps balconies inside the setback line.
+
+For the common Maharashtra rules, unless you choose **Old town**, where the preview keeps 1 m clear, it uses the non-congested case in [Maharashtra UDCPR, 30 January 2025, §9.14](https://dtp.maharashtra.gov.in/en/acts-rules/). Balcony depth is 1 to 2 m. Below 24 m building height, the preview keeps 2 m clear to each boundary. From 24 m it uses 6 m on the first floor and 4.5 m above. The app estimates height at 3.048 m per floor. It respects larger minimum distances you enter. Check the site classification, actual height, local rules and structural support with a professional. The check covers this balcony tool only. It does not certify existing balconies or allow enclosed rooms past the line.
 
 For the two-bedroom home, a 2.25 m front setback would give 0.25 m of projection under these assumptions. A 1 m deep balcony on that line takes 0.75 m from the room. The furnished example already has a balcony door that would be blocked by shortening the hall.
 
@@ -94,7 +98,7 @@ For the two-bedroom home, a 2.25 m front setback would give 0.25 m of projection
 
 Select the stair and choose **Back right**. Choose **Front** and **Left first** to climb on the left, turn at the back and return on the right. Choose **Left** to enter from the left edge. On phones use **Flight & 3D** to change the entry and flight. The dot marks the start. The arrow points to the upper landing. Review each affected floor before you accept a change. The planner can resize rooms and move doors. Check the stair dimensions and walk each floor.
 
-**Details → Build** sets outside and partition thickness, column size and spacing. Column positions are estimates. Check omitted supports with an engineer. **Roads & sun → Yard** adds a garden, paving, tank, boundary wall, gate or shade in a setback. Confirm permission locally. **Examples** also includes Lime Court and Sky Studio.
+**Details → Build** sets outside and partition thickness, column size and spacing. Columns stand at the outer corners and along straight lines under the walls above, with beams between them. The spacing setting sets the bay size, and columns get deeper with each floor they carry. They keep clear of cars, doors, windows and stairs. Column positions are estimates. Check omitted supports with an engineer. **Roads & sun → Yard** adds a garden, paving, tank, boundary wall, gate or shade in a setback. Confirm permission locally. **Examples** also includes Lime Court and Sky Studio.
 
 ## Explore the furnished example
 

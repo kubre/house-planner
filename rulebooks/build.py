@@ -2,10 +2,11 @@ import json,os,re,sys,glob
 root=os.path.dirname(os.path.abspath(__file__))
 books={}
 for path in sorted(glob.glob(root+'/*.json')):
-    if os.path.basename(path)=='places.json': continue
+    if os.path.basename(path) in('places.json','balconies.json'): continue
     book=json.load(open(path))
     if book.get('confidence')!='none' and (book.get('gaps') or book.get('limits')): books[book['id']]=book
 places=json.load(open(root+'/places.json'))
+balconies=json.load(open(root+'/balconies.json'))
 
 def num(value): return f'{value:.4f}'.rstrip('0').rstrip('.') or '0'
 def text(value): return '"'+value.replace('\\','\\\\').replace('"','\\"')+'"'
@@ -29,7 +30,7 @@ def height(value):
     return [value.get('max',0),value['road_times'],value.get('plus_front',0),value.get('min',0)]
 
 allowed={'gaps':{'area','road','height','width','depth','form'},'limits':{'area','road','height','width','depth','form'},'parking':{'area','road','width','built','carpet'}}
-tables={'gaps':[],'limits':[],'parking':[]}
+tables={'gaps':[],'limits':[],'parking':[],'balconies':[]}
 def store(kind,rows):
     rows=list(rows)
     if not rows: return 0,0
@@ -65,15 +66,20 @@ for name,book in books.items():
         if per not in('','dwelling unit') and not floor and not hundred: raise SystemExit(f'{name}: unknown parking {row}')
         fixed=0 if floor or hundred else cars
         return '{'+','.join(bounds(w,k) for k in('area','road','width','built','carpet'))+f',{num(fixed)},{num(floor)},{num(hundred)}}}'
+    def balcony_row(row):
+        side={None:7,'front':1,'rear':2,'side':4}[row.get('side')];floor={None:3,'first':1,'upper':2}[row.get('floor')]
+        return f"{{{bounds(row,'gap')},{bounds(row,'land')},{side},{floor},{num(row.get('max') or 0)},{num(row.get('share') or 0)},{num(row.get('clear') or 0)}}}"
     parts=[]
     for kind,convert in(('gaps',gap_row),('limits',limit_row),('parking',parking_row)):
         parts+=store(kind,merged(convert(r) for r in book.get(kind) or []))
     m=book.get('minimums') or {};c=book.get('counts') or {}
-    sizes=','.join(num(m.get(k) or 0) for k in('stair_width','tread','riser','bath_area','bath_width','wc_area','wc_width','balcony_max','balcony_clear','balcony_from'))
+    projection=balconies.get(name) or {'rows':[{'gap':[m.get('balcony_from') or 0,None],'max':m['balcony_max'],'clear':m.get('balcony_clear')}] if m.get('balcony_max') else []}
+    parts+=store('balconies',[balcony_row(r) for r in projection['rows']])
+    sizes=','.join(num(m.get(k) or 0) for k in('stair_width','tread','riser','bath_area','bath_width','wc_area','wc_width'))
     share=c.get('balcony_in_far');share=1 if share is None or share is True else 0 if share is False else share
     flag=lambda k:'false' if c.get(k) is False else 'true'
     order.append(name)
-    summaries.append(f"    {{{text(book['short'])},{','.join(map(str,parts))},{{{sizes}}},{num(share)},{flag('stilt_parking_in_far')},{flag('stilt_in_height')},{'true' if book.get('slabs') else 'false'}}}")
+    summaries.append(f"    {{{text(book['short'])},{','.join(map(str,parts))},{{{sizes}}},{num(projection.get('length') or 0)},{num(share)},{flag('stilt_parking_in_far')},{flag('stilt_in_height')},{'true' if book.get('slabs') else 'false'}}}")
 
 used,lines=set(),[]
 for place in sorted(places,key=lambda p:p['name'].lower()):
@@ -93,7 +99,7 @@ codes=[p['code'] for p in places]
 if len(codes)!=len(set(codes)): raise SystemExit('duplicate place code')
 for name in set(books)-used: print('unused book',name,file=sys.stderr)
 out=''
-for kind,(type_,name) in {'gaps':('GapRow','gapRows'),'limits':('LimitRow','limitRows'),'parking':('ParkingRow','parkingRows')}.items():
+for kind,(type_,name) in {'gaps':('GapRow','gapRows'),'limits':('LimitRow','limitRows'),'parking':('ParkingRow','parkingRows'),'balconies':('BalconyRow','balconyRows')}.items():
     out+=f'static const {type_} {name}[]={{\n    '+',\n    '.join(tables[kind])+'\n};\n\n'
 out+='static const Rulebook rulebooks[]={\n'+',\n'.join(summaries)+'\n};\n\nstatic const PlaceEntry entries[]={\n'+',\n'.join(lines)+'\n};\n'
 open(root+'/../rulebooks.inc','w').write(out)

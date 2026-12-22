@@ -300,6 +300,8 @@ void drawPlan();
 const Plan &movingPlan(const Plan &plan,int level,bool preview);
 bool roomsMoving();
 bool tracing();
+bool floorPictureFading();
+bool floorPictureWaiting();
 void retireTrace();
 extern void (*exportProgress)(double);
 void drawRoomUse(const Plan &plan,int level,bool preview);

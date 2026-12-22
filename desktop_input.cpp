@@ -233,10 +233,11 @@ void scrollView(Point p,double amount) {
 static int hoverTimeout() {
     static unsigned long long lastHover;
     unsigned long long time=now();
-    if (roomsMoving()) app.dirty=true;
+    if (roomsMoving() || floorPictureFading()) app.dirty=true;
     if (app.messageUntil && time>=app.messageUntil) {app.messageUntil=0;app.dirty=true;}
     int delay=app.messageUntil ? (int)(app.messageUntil-time) : -1;
     if (roomsMoving()) return 1;
+    if (floorPictureFading()) return 8;
     if (!app.hoverSince) return delay;
     int elapsed=(int)(time-app.hoverSince);
     if (app.hoverSince!=lastHover && elapsed>=450) {
@@ -251,5 +252,6 @@ static int hoverTimeout() {
 
 int updateHover() {
     int delay=hoverTimeout();
-    return tracing() && (delay<0 || delay>40) ? 40 : delay;
+    bool waiting=floorPictureWaiting();
+    return (tracing() || waiting) && (delay<0 || delay>40) ? 40 : delay;
 }

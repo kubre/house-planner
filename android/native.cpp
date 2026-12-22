@@ -209,13 +209,14 @@ void android_main(android_app *device) {
     bool moving=false;
     while (!device->destroyRequested) {
         bool active=focused && device->window;
-        int timeout=active && app.dirty ? 0 : active && (moving || roomsMoving()) ? 8 : -1;
+        int timeout=active && app.dirty ? 0 : active && (moving || roomsMoving() || floorPictureFading()) ? 8 : -1;
         if (active && app.messageUntil) {
             unsigned long long time=now();
             int wait=app.messageUntil<=time ? 0 : (int)(app.messageUntil-time);
             if (timeout<0 || timeout>wait) timeout=wait;
         }
-        if (active && tracing() && (timeout<0 || timeout>40)) timeout=40;
+        bool waiting=active && floorPictureWaiting();
+        if (active && (tracing() || waiting) && (timeout<0 || timeout>40)) timeout=40;
         android_poll_source *source=nullptr;
         if (ALooper_pollOnce(timeout,nullptr,nullptr,(void **)&source)>=0 && source) source->process(device,source);
         if (device->destroyRequested || !focused || !device->window || !typefaces[0]) continue;
@@ -231,7 +232,7 @@ void android_main(android_app *device) {
             app.exporting=NoFile;
         }
         if (app.messageUntil && time>=app.messageUntil) {app.messageUntil=0;app.dirty=true;}
-        if (roomsMoving()) app.dirty=true;
+        if (roomsMoving() || floorPictureFading()) app.dirty=true;
         if (app.dirty) frame(device);
     }
     releaseModel();

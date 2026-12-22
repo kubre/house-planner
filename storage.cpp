@@ -375,6 +375,7 @@ bool readPlan(FILE *in, Plan &plan) {
         b.surface=(YardSurface)surface;
         b.fence=(BoundaryType)fence;
     }
+    if (rulebook(plan.plot.place) && plan.plot.setbackMode==EnforceSetbacks && !validProjections(plan)) plan.plot.setbackMode=WarnSetbacks;
     return validProjections(plan);
 }
 

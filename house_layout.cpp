@@ -1064,7 +1064,20 @@ static bool fitHome(const Plan &source, HomeOptions options, Plan &result) {
     return fitAllRooms(source,source,options,result,nullptr);
 }
 
-bool designHome(const Plan &source, HomeOptions options, Plan &result) {
+static bool addProjectingBalcony(Plan &plan) {
+    const Kind kinds[]={Hall,Bedroom};
+    for (Kind kind:kinds) for (int i=0;i<plan.spaces.count;++i) {
+        const Space &room=plan.spaces[i];
+        int side,size;
+        if (room.kind!=kind || !projectingBalcony(plan,room,side,size) || side!=plan.plot.mainRoad ||
+            !placeBalcony(plan,i,balconyPlacement(plan,room,side,size))) continue;
+        plan.spaces[plan.spaces.count-1].decor.layout=Planters;
+        return true;
+    }
+    return false;
+}
+
+static bool designRooms(const Plan &source, HomeOptions options, Plan &result) {
     const Plot &p=source.plot;
     if (p.setbackMode!=EnforceSetbacks || !hasBuildingLimits(p)) return fitHome(source,options,result);
     Plan limited=source;
@@ -1081,6 +1094,20 @@ bool designHome(const Plan &source, HomeOptions options, Plan &result) {
     if (!fitHome(limited,options,result)) return false;
     result.plot=p;
     return exceededLimit(result)==WithinLimits;
+}
+
+bool designHome(const Plan &source, HomeOptions options, Plan &result) {
+    if (options.balcony) {
+        HomeOptions rooms=options;
+        rooms.balcony=false;
+        Plan projecting;
+        if (designRooms(source,rooms,projecting) && addProjectingBalcony(projecting) && exceededLimit(projecting)==WithinLimits) {
+            projecting.requirements=options;
+            result=projecting;
+            return true;
+        }
+    }
+    return designRooms(source,options,result);
 }
 
 static bool arrangeUpperRooms(Plan &plan, HomeOptions options, int bedrooms, bool sleeping) {

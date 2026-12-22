@@ -189,13 +189,24 @@ double areaInsideSetbacks(const Plot &plot,const Space &space) {
 static double balconyClearance(const Plan &plan,int floor,int side) {
     double clearance=plan.floors*storeyHeight<mm(24000) ? mm(2000) : mm(floor==1 ? 6000 : 4500);
     const Plot &p=plan.plot;
-    if (rulebook(p.place)) return fmin(balconyEdge(p,side),setback(p,side));
+    if (rulebook(p.place)) return fmin(balconyEdge(p,side,floor),setback(p,side));
     return fmax(clearance,requiredSetback(p,side,false));
 }
 
 static double boundaryDistance(const Plot &p,Rect r,int side) {
     return side==BackSide ? r.y : side==RightSide ? p.width-right(r) :
            side==FrontSide ? depth(p)-bottom(r) : r.x;
+}
+
+double buildingLength(const Plan &plan,int floor,int side) {
+    double start=HUGE_VAL,end=-HUGE_VAL;
+    for (int i=0;i<plan.spaces.count;++i) {
+        const Space &s=plan.spaces[i];
+        if (s.floor!=floor || s.kind==Balcony || s.kind==Garden) continue;
+        start=fmin(start,side%2 ? s.bounds.y : s.bounds.x);
+        end=fmax(end,side%2 ? bottom(s.bounds) : right(s.bounds));
+    }
+    return fmax(0,end-start);
 }
 
 static int projectionSide(const Plan &plan,int floor,Rect r) {
@@ -208,7 +219,8 @@ static int projectionSide(const Plan &plan,int floor,Rect r) {
         if (gap+epsilon>=setback(p,side)) continue;
         double size=side%2 ? r.w : r.h;
         if (projection>=0 || closedBoundary(p,side) || size<mm(1000)-epsilon ||
-            size>mm(2000)+epsilon || gap+size+epsilon<setback(p,side)) return -1;
+            size>mm(2000)+epsilon || gap+size+epsilon<setback(p,side) ||
+            (side%2 ? r.h : r.w)>balconyLength(p)*buildingLength(plan,floor,side)+epsilon) return -1;
         projection=side;
     }
     return projection;
@@ -270,6 +282,7 @@ BalconyPlacement balconyPlacement(const Plan &plan,const Space &room,int side,in
     double start=enforce ? fmax(0,balconyClearance(plan,room.floor,first)-boundaryDistance(p,r,first)) : 0;
     double end=enforce ? length-fmax(0,balconyClearance(plan,room.floor,last)-boundaryDistance(p,r,last)) : length;
     double width=fmin(mm(3000),end-start);
+    if (enforce) width=fmin(width,balconyLength(p)*buildingLength(plan,room.floor,side));
     if (width<mm(1000)-epsilon) result.error="Too close to the side boundaries";
     else if (run-recess<mm(1000)) result.error="Too little room left inside";
     if (result.error) return result;
@@ -978,6 +991,17 @@ static bool keepsAccess(const Plan &plan, const Plan &before, int index) {
         }
     }
     return true;
+}
+
+bool projectingBalcony(const Plan &plan,const Space &room,int &side,int &depthMM) {
+    for (int i=0;i<4;++i) for (int size=1500;size>=1000;size-=250) {
+        int facing=(plan.plot.mainRoad+i)%4;
+        BalconyPlacement placement=balconyPlacement(plan,room,facing,size);
+        if (placement.error || placement.warning || placement.recess>epsilon) continue;
+        side=facing;depthMM=size;
+        return true;
+    }
+    return false;
 }
 
 bool placeBalcony(Plan &plan,int index,const BalconyPlacement &placement) {
