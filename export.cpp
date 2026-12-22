@@ -1,5 +1,6 @@
 #include "planner.h"
 #include "fittings.h"
+#include "drafting.h"
 #include <cairo-pdf.h>
 
 static void pageTitle(const char *title, int page, bool pdf) {
@@ -185,6 +186,10 @@ static void schedule(int page) {
     if (row) cairo_show_page(pen);
 }
 
+const char *fileExtension(FileType type) {
+    return type==Document ? ".pdf" : type==CadDrawing ? ".dxf" : type==Editable ? ".house" : ".png";
+}
+
 void exportName(char *name,int size,FileType type) {
     const char *title=app.plan.name;
     while (*title==' ' || *title=='.') ++title;
@@ -210,6 +215,7 @@ static cairo_status_t writeBytes(void *file, const unsigned char *data, unsigned
 
 bool writeDrawing(FILE *file, FileType type) {
     if (type==Editable) return writePlan(file,app.plan);
+    if (type==CadDrawing) return writeCad(file);
     bool pdf=type==Document;
     bool photo=type==ViewImage;
     Rect frame=app.view.canvas;
@@ -290,7 +296,7 @@ bool writeDrawing(FILE *file, FileType type) {
             }
         }
     }
-    if (pdf) schedule(pages);
+    if (pdf) schedule(pages+drawingSheets());
     app.view=view;app.level=level;app.step=step;app.exporting=exporting;
     bool ok=drawn && cairo_status(pen)==CAIRO_STATUS_SUCCESS;
     cairo_destroy(pen);

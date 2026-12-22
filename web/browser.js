@@ -41,7 +41,7 @@ Module.storeFile=(path,temporary)=>{
 }
 Module.download=(name,suffix)=>{
     try {
-        const type=suffix==='.pdf'?'application/pdf':suffix==='.house'?'application/octet-stream':'image/png'
+        const type=suffix==='.pdf'?'application/pdf':suffix==='.house'||suffix==='.dxf'?'application/octet-stream':'image/png'
         const url=URL.createObjectURL(new Blob([FS.readFile('/output')],{type}))
         const link=document.createElement('a')
         link.href=url

@@ -692,15 +692,16 @@ static void plansTools(Rect r) {
     tile(cell({r.x,y,r.w,40},1,columns),BlankPlan,0,"New plan",false,AddIcon);
     tile(cell({r.x,y,r.w,40},2,columns),BlankFlat,0,"New flat",false,AddIcon);
     y+=48;
-    tile(cell({r.x,y,r.w,40},0,3),ExportFile,Document,"PDF",false,ExportIcon);
-    tile(cell({r.x,y,r.w,40},1,3),ExportFile,app.model ? ModelImage : Picture,"Image",false,app.model ? CubeIcon : PlotIcon);
-    tile(cell({r.x,y,r.w,40},2,3),ExportFile,Editable,"Save file",false,FileIcon);
+    tile(cell({r.x,y,r.w,40},0,4),ExportFile,Document,"PDF",false,ExportIcon);
+    tile(cell({r.x,y,r.w,40},1,4),ExportFile,CadDrawing,"CAD",false,ExportIcon);
+    tile(cell({r.x,y,r.w,40},2,4),ExportFile,app.model ? ModelImage : Picture,"Image");
+    tile(cell({r.x,y,r.w,40},3,4),ExportFile,Editable,"Backup");
     y+=49;
     if (designCount>pageSize) {
         tile(cell({r.x,y,r.w,38},0,2),designPage ? VersionPage : None,designPage-1,"Previous");
         tile(cell({r.x,y,r.w,38},1,2),(designPage+1)*pageSize<designCount ? VersionPage : None,designPage+1,"Next");
     } else {
-        label("Save file gives you a .house backup.",r.x,y+16,13,muted,false,0,r.w);
+        label("PDF and CAD hold the full drawing set.",r.x,y+16,13,muted,false,0,r.w);
     }
 }
 

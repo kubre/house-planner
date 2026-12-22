@@ -206,6 +206,14 @@ Select a room and switch between **Plan size** and **Inside** measurements. Plan
 
 The model uses 304.8 mm per foot, 10 ft between floors, a 0.17 ft allowance at each interior edge and eyes 4½ inches below the top of the figure. Printed lengths round to 1 mm or ⅛ inch. Areas use the unrounded dimensions. Print the PDF on A3 at 100% and check the scale bar. Each room number matches the table of plan and inside dimensions.
 
+### Drawing set
+
+The PDF starts with the coloured plans and adds black line sheets on A3: a site plan with the area statement, one plan per floor with dimension chains, two sections, four elevations, and a door and window schedule. Section A cuts the stairs. The marks D1 and W1 on the plans match the schedule. A flat has the plan and the schedule only.
+
+The CAD file holds the same drawings side by side in DXF R12, at full size in millimetres, with one layer per kind of object (`A-WALL`, `A-DOOR` and so on). The fills of a wall are separate triangles and rectangles on `A-WALL-PATT`.
+
+The drawings show no foundations, reinforcement, beams or services. Column positions are a concept for an engineer.
+
 This is a concept planner. A land area does not determine the actual boundary. Check the survey, road access, setbacks, headroom, stairs, wall thickness, furniture clearances and local rules before construction. A clear plan check does not certify the design. The app does not calculate structural loads, plumbing, wiring, drainage, vehicle turning paths or building approval.
 
 Rooms are rectangular. Automatic layouts use a rectangular portion of irregular plots. House ideas can suggest up to four bedrooms and four floors. Continue by adding or copying floors manually. The file limits are 100,000 floors and one million spaces. Available memory and rendering time limit practical use.
@@ -218,9 +226,9 @@ The Android and desktop apps also store the undo steps and an unfinished idea af
 
 Before you switch to another house, clear a floor or replace a furnished floor, the app keeps the current design. If it cannot keep it, it stops the change. Open **My plans → History** or **Files → History** to compare and restore up to 80 recent edits. Use **Save** to keep a restored draft. History can be lost when you close a browser tab or the app exits unexpectedly. Save an editable file to keep a backup outside the app.
 
-- **Desktop** — Use **Export** for an editable `.house` file, a PDF, a floor image or a 3D image. Drop a `.house` file on the window or choose **My plans → Open a plan file**. On macOS the local folder is `~/Library/Application Support/House Planner/`.
-- **Android** — Tap **Files → Import .house** to choose a plan. Use **Files → Save file** to export a `.house` file. **Image** saves the plan or 3D view. **PDF** includes all floors. Use the system file manager to open a `.house` file with House Planner or share it to the app. The imported copy appears in **Files**. Select it to open it. The app keeps the current design until you make that choice.
-- **Web** — Drop a `.house` file onto the drawing or use **My plans → Open a plan file**. On narrow screens, use **Files → Import .house**. Download a copy with **Export → Editable plan** or **Files → Save file**. Browser saves stay on this device. Moving the HTML file or clearing browser data can separate you from those saves. Private windows discard local data when they close.
+- **Desktop** — Use **Export** for a PDF drawing set, a CAD file, a floor image, a 3D image or an editable `.house` file. Drop a `.house` file on the window or choose **My plans → Open a plan file**. On macOS the local folder is `~/Library/Application Support/House Planner/`.
+- **Android** — Tap **Files → Import .house** to choose a plan. Use **Files → Backup** to export a `.house` file. **Image** saves the plan or 3D view. **PDF** and **CAD** hold the full drawing set. Use the system file manager to open a `.house` file with House Planner or share it to the app. The imported copy appears in **Files**. Select it to open it. The app keeps the current design until you make that choice.
+- **Web** — Drop a `.house` file onto the drawing or use **My plans → Open a plan file**. On narrow screens, use **Files → Import .house**. Download a copy with **Export → Editable plan** or **Files → Backup**. Browser saves stay on this device. Moving the HTML file or clearing browser data can separate you from those saves. Private windows discard local data when they close.
 - **Storage** — Exports go to Downloads on desktop and Android 10 or later. Android 8 and 9 use the app's external files folder. Keep a separate copy before removing the app. This release reads versions 1 through 30. A plan with a place or house type uses format 30 and requires version 2.1 or later. A plan with a ground cover, FSI or height limit uses format 29 and requires version 2.0 or later. Without limits, Enforce uses format 27. Warn and No rules use format 28 and require version 1.9 or later. Older files open in Enforce unless a setback falls below a specified minimum, in which case they open in Warn. Earlier files retain their walls. Use a current build on both devices.
 
 ## Build on Linux

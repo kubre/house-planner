@@ -2441,17 +2441,17 @@ void placeMenu(double width,double height) {
 
 static void exportMenu(double width) {
     app.targetCount=0;
-    Rect r={width-319,65,299,285};
+    constexpr int count=5;
+    Rect r={width-319,65,299,49+count*59};
     card(r,14);
     label("Save to Downloads",r.x+18,r.y+23,15,ink,true);
     bool site=!app.plan.spaces.count && app.plan.floors==1;
-    const char *title[]={site ? "Site plan" : "Floor plan","3D image","PDF","Editable plan"};
-    const char *detail[]={site ? "Land and surroundings" : "Current floor in PNG format",app.model && exteriorView(app.modelView) ? "Exterior at this angle" :
-        app.model && app.modelView==FloorStack ? "All floors at this angle" : "Current floor, centred to fit",
-        site ? "Site plan to scale on A3" : "Every floor and its rooms","Reopen from My plans"};
-    const char *format[]={"PNG","PNG","PDF","HOUSE"};
-    FileType types[]={Picture,ModelImage,Document,Editable};
-    for (int i=0;i<4;++i) {
+    const char *title[count]={"Drawing set","CAD file",site ? "Site plan" : "Floor plan","3D image","Editable plan"};
+    const char *detail[count]={site ? "Site plan to scale on A3" : "Plans, sections and elevations to scale",site ? "Site plan at full size" : "The same drawings for AutoCAD",site ? "Land and surroundings" : "Current floor in PNG format",app.model && exteriorView(app.modelView) ? "Exterior at this angle" :
+        app.model && app.modelView==FloorStack ? "All floors at this angle" : "Current floor, centred to fit","Reopen from My plans"};
+    const char *format[count]={"PDF","DXF","PNG","PNG","HOUSE"};
+    FileType types[count]={Document,CadDrawing,Picture,ModelImage,Editable};
+    for (int i=0;i<count;++i) {
         Rect option={r.x+7,r.y+42+i*59,r.w-14,57};
         if (contains(option,app.mouse)) fill(option,mint,9);
         fill({option.x+10,option.y+9,48,39},0xe3eee6,8);

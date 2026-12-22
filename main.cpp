@@ -130,17 +130,16 @@ static void showProgress(double share) {
 static void exportFile(FileType type) {
     const char *folder=SDL_GetUserFolder(SDL_FOLDER_DOWNLOADS);
     if (!folder) {notify("Could not find Downloads.",true);return;}
-    const char *extension=type==Document ? "pdf" : type==Editable ? "house" : "png";
     char date[40],title[112],path[1400];
     exportName(title,sizeof(title),type);
     time_t stamp=time(nullptr);
     for (int i=0;i<60;++i) {
         strftime(date,sizeof(date),"%Y-%m-%d %H-%M-%S",localtime(&stamp));
-        snprintf(path,sizeof(path),"%s/%s %s.%s",folder,title,date,extension);
+        snprintf(path,sizeof(path),"%s/%s %s%s",folder,title,date,fileExtension(type));
         if (access(path,F_OK)==0) {++stamp;continue;}
         if (!exportDrawing(path,type)) notify("Could not write the file to Downloads.",true);
         else notify(type==ViewImage ? "Photo saved to Downloads." : type==ModelImage ? "3D image saved to Downloads." : type==Picture ? "Floor image saved to Downloads." :
-            type==Document ? "PDF with all floors saved to Downloads." : "Editable plan saved to Downloads. Open it from My plans.");
+            type==Document ? "PDF drawings saved to Downloads." : type==CadDrawing ? "CAD file saved to Downloads." : "Editable plan saved to Downloads. Open it from My plans.");
         return;
     }
     notify("Please try saving again in a minute.",true);

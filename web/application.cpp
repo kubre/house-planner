@@ -62,13 +62,12 @@ static void manageFiles() {
     }
     if (!app.exporting) return;
     FileType type=app.exporting;
-    const char *suffix=type==Document ? ".pdf" : type==Editable ? ".house" : ".png";
     char name[112];
     exportName(name,sizeof(name),type);
     FILE *file=fopen("/output","wb");
     bool ok=file && writeDrawing(file,type);
     if (file && fclose(file)!=0) ok=false;
-    if (ok) ok=download(name,suffix);
+    if (ok) ok=download(name,fileExtension(type));
     unlink("/output");
     app.exporting=NoFile;
     notify(ok ? "Download started." : "Could not download this file.",!ok);

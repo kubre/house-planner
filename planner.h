@@ -47,7 +47,7 @@ enum Action {
 };
 
 enum Step { Land, Rooms, Margins };
-enum FileType { NoFile, Picture, Document, Editable, ModelImage, ViewImage };
+enum FileType { NoFile, Picture, Document, Editable, ModelImage, ViewImage, CadDrawing };
 enum LayoutChange { SameLayout, StairsAdded, ChangedLayout };
 enum ModelView { FloorCutaway, FloorStack, HouseExterior, StreetView };
 inline bool exteriorView(ModelView view) {return view==HouseExterior || view==StreetView;}
@@ -555,6 +555,7 @@ bool saveSession();
 void resumeSession();
 void autosave();
 void exportName(char *name,int size,FileType type);
+const char *fileExtension(FileType type);
 bool exportDrawing(const char *path, FileType type);
 bool writeDrawing(FILE *file, FileType type);
 bool openDesign(const Plan &plan);

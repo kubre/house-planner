@@ -21,7 +21,7 @@ static bool writeDownload(JNIEnv *env,jobject activity,const char *name,FileType
     jclass content=env->FindClass("android/content/ContentValues");
     jobject values=env->NewObject(content,env->GetMethodID(content,"<init>","()V"));
     jmethodID put=env->GetMethodID(content,"put","(Ljava/lang/String;Ljava/lang/String;)V");
-    const char *mime=type==Document ? "application/pdf" : type==Editable ? "application/octet-stream" : "image/png";
+    const char *mime=type==Document ? "application/pdf" : type==Editable || type==CadDrawing ? "application/octet-stream" : "image/png";
     env->CallVoidMethod(values,put,env->NewStringUTF("_display_name"),env->NewStringUTF(name));
     env->CallVoidMethod(values,put,env->NewStringUTF("mime_type"),env->NewStringUTF(mime));
     env->CallVoidMethod(values,put,env->NewStringUTF("is_pending"),env->NewStringUTF("1"));
@@ -60,9 +60,8 @@ void saveDownload(ANativeActivity *activity,FileType type) {
     time_t timeNow=time(nullptr);
     char stamp[32],title[112],name[160];
     strftime(stamp,sizeof(stamp),"%Y-%m-%d %H-%M-%S",localtime(&timeNow));
-    const char *extension=type==Document ? "pdf" : type==Editable ? "house" : "png";
     exportName(title,sizeof(title),type);
-    snprintf(name,sizeof(name),"%s %s.%s",title,stamp,extension);
+    snprintf(name,sizeof(name),"%s %s%s",title,stamp,fileExtension(type));
     bool ok=false;
     if (activity->sdkVersion>=29) {
         JNIEnv *env=nullptr;
@@ -70,7 +69,7 @@ void saveDownload(ANativeActivity *activity,FileType type) {
             ok=writeDownload(env,activity->clazz,name,type);
             activity->vm->DetachCurrentThread();
         }
-        if (ok) notify(type==Document ? "PDF saved in Downloads." : type==Editable ? "Plan saved in Downloads." : "Image saved in Downloads.");
+        if (ok) notify(type==Document ? "PDF saved in Downloads." : type==CadDrawing ? "CAD file saved in Downloads." : type==Editable ? "Plan saved in Downloads." : "Image saved in Downloads.");
     } else if (activity->externalDataPath) {
         char path[1200];
         snprintf(path,sizeof(path),"%s/%s",activity->externalDataPath,name);
