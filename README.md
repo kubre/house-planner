@@ -1,6 +1,6 @@
 # House Planner
 
-House Planner 3.2 lets you start with the land area alone. The Android app, the offline web page and the desktop app use the same C++ geometry, room editor, 3D renderer and editable plan files.
+House Planner 3.3 lets you start with the land area alone. The Android app, the offline web page and the desktop app use the same C++ geometry, room editor, 3D renderer and editable plan files.
 
 ## Start here
 
@@ -143,7 +143,7 @@ The plot is 30 ft square, with roads at the front and left. The ground floor has
 1. Open **Land**. Choose **ft²** or **m²**, then select the area to change it. Try **900 ft²**. The starting shape is a suggestion. Change units at any time.
 2. Choose **Square**, **Wide**, **Deep**, **Taper** or **L-shape**. Drag the arrows on the outline. Width and depth change together to keep the area fixed. For an L-shape, use **Move corner** or **Corner** to turn the cut.
 3. Select **Rules**. Drag a boundary or use the buttons for each side. You can leave the values at zero while you explore.
-4. Select **Roads**. Toggle a road on any combination of sides. Drag a road across the plot to move it. To change the surroundings, select a side on the drawing and choose **Open**, **Road**, **Trees** or **House**. Choose the main road for the entrance. On a fitted layout, use **Refit to road** if the entrance needs to move.
+4. Select **Roads**. Each side shows what stands there. Select a side and choose **Open**, **Road**, **Trees** or **House**. Drag a road across the plot to move it. Choose the main road for the entrance. On a fitted layout, use **Refit to road** if the entrance needs to move.
 5. In **Land**, select **Garden + car**. Try one or two bedrooms, then choose the floor above the garden. **House ideas** lets you change the layout before you commit to it. Try a different plan, change the shape or move a room. Use **Undo** for a single edit, cancel the trial to return to your plan, or choose **Use plan** to keep it.
 
 When space permits, the planner groups dining and cooking, connects bedrooms to a landing and places bathrooms above each other. It checks the space inside the walls and tries other furniture positions to keep doorways clear. Use **Check plan** before you rely on a layout.
