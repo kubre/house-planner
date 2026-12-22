@@ -1170,7 +1170,7 @@ void removeFloor(Plan &plan, int floor) {
 
 void emptyPlan(Plan &plan) {
     plan={};
-    plan.plot={2400,60,0,0,0,0,Rectangle,.33,.38,0};
+    plan.plot={2400,40,0,0,0,0,Rectangle,.33,.38,0};
     plan.floors=1;
     plan.nextId=1;
     snprintf(plan.name,sizeof(plan.name),"My home");
