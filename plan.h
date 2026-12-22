@@ -747,6 +747,7 @@ Rect stairPosition(const Plot &plot, Rect stairs, int position);
 bool swapSpaces(Plan &plan, int a, int b);
 void connectNearest(Plan &plan, int id);
 
+HomeOptions startingHome(const Plot &plot,GroundUse ground);
 bool designHome(const Plan &source, HomeOptions options, Plan &result);
 bool keepGroundFloor(const Plan &source, HomeOptions options, Plan &result);
 bool fitRooms(Plan &plan, int floor, const Kind *additions, int added);

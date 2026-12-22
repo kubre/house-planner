@@ -1,6 +1,6 @@
 # House Planner
 
-House Planner 2.9.3 lets you start with the land area alone. The Android app, the offline web page and the desktop app use the same C++ geometry, room editor, 3D renderer and editable plan files.
+House Planner 2.9.4 lets you start with the land area alone. The Android app, the offline web page and the desktop app use the same C++ geometry, room editor, 3D renderer and editable plan files.
 
 ## Start here
 
@@ -156,6 +156,7 @@ The front setback stays on the lower edge of the plan when you move a road. The 
 - Select the wall between two rooms or choose the neighbour under **Shared walls** on desktop. **Remove wall** keeps both rooms and their furniture. **Close doorway** fills the gap. **Merge into one room** replaces the second room. Use version 1.7 or later to open a plan with removed partitions.
 - **To put stairs in the middle**, select the stairs, then the middle dot in the plan or **Centre** on a phone. You can also drag them. Linked stairs move together.
 - Select any room, passage, garden or parking space and choose **Turn** to turn it by a quarter. Spaces beside it change size when that is needed. The app says which room is in the way when there is no space. To turn only the furniture, open **Furnish room** and choose **Turn** there.
+- Suggested homes extend their rooms toward the edges of the plot by up to a quarter. A plot with 700 ft² or more to build on starts with two bedrooms. Rooms under 200 ft² get smaller beds, fewer loose pieces, plain walls and ceiling downlights. Rooms you furnished yourself keep their furniture.
 - On a phone, tap a room before you move it. A drag that starts anywhere else moves the view. Set the width and depth with **−** and **+**. **More** has renaming, splitting, swapping, doors, walls and balconies.
 - Open **Rooms → Floors** for floor controls. Choose **House ideas** to plan the upper levels after you place a garden or parking. On Android, select the floor name or **Rooms → Floors**. Add an empty floor, copy the selected floor to the top, or add a roof terrace. **All floors** lets you jump between many levels.
 - For a garden, terrace or home gym, add that space, select it and open its design controls. Try a garden seat, roof planters, a weights bench or a treadmill.

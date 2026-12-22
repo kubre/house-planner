@@ -429,8 +429,8 @@ static void roomsTools(Rect r) {
     }
     tile(cell({r.x,y,r.w,46},0,2),TouchPage,ReadyPage,"Ready-made",false,PlotIcon);
     tile(cell({r.x,y,r.w,46},1,2),Arrange,0,"Fit rooms",false,SpacesIcon);
-    label("Tap a room to change it.",r.x,y+68,14,ink,true,0,r.w);
-    y+=86;
+    label("Tap a room to change it.",r.x,y+64,14,ink,true,0,r.w);
+    y+=80;
     tile(cell({r.x,y,r.w,41},0,3),ToggleFurniture,0,"Furniture",app.furniture);
     tile(cell({r.x,y,r.w,41},1,3),ToggleSizes,0,"Sizes",app.showSizes);
     tile(cell({r.x,y,r.w,41},2,3),ToggleGrid,0,"Grid",app.grid);
@@ -490,7 +490,7 @@ static void roomTools(Rect r) {
         target(amountField,EditField,Size);
         label(text,midX(amountField),midY(amountField),13,pine,true,.5,amountWidth-5);
     } else if (s.kind!=Stairs) label(text,right(r)-49,y+16,13,pine,true,1,98);
-    y+=39;
+    y+=38;
     if (app.wall.first) {
         int second=findSpace(plan,app.wall.second);
         if (second>=0) {
@@ -527,19 +527,19 @@ static void roomTools(Rect r) {
         return;
     }
     if (s.kind!=Cutout) {
-        lengthStep(cell({r.x,y,r.w,46},0,2,8),SpaceWidth,size.w);
-        lengthStep(cell({r.x,y,r.w,46},1,2,8),SpaceDepth,size.h);
+        lengthStep(cell({r.x,y,r.w,42},0,2,8),SpaceWidth,size.w);
+        lengthStep(cell({r.x,y,r.w,42},1,2,8),SpaceDepth,size.h);
     }
-    y+=54;
-    tile(cell({r.x,y,r.w,46},0,3),Rotate,0,"Turn",false,RotateIcon);
-    tile(cell({r.x,y,r.w,46},1,3),TouchPage,ChangePage,"Change");
-    tile(cell({r.x,y,r.w,46},2,3),Remove,0,"Remove");
-    y+=54;
+    y+=47;
+    tile(cell({r.x,y,r.w,42},0,3),Rotate,0,"Turn",false,RotateIcon);
+    tile(cell({r.x,y,r.w,42},1,3),TouchPage,ChangePage,"Change");
+    tile(cell({r.x,y,r.w,42},2,3),Remove,0,"Remove");
+    y+=47;
     double main=s.kind==Cutout ? 0 : r.w*.667;
-    if (main) tile({r.x,y,main-3,46},FurnishRoom,0,furnishingTitle(s.kind),false,CubeIcon,true);
-    tile({r.x+main+(main ? 2 : 0),y,r.w-main-(main ? 2 : 0),46},TouchPage,MorePage,"More",false,MoreIcon);
+    if (main) tile({r.x,y,main-3,42},FurnishRoom,0,furnishingTitle(s.kind),false,CubeIcon,true);
+    tile({r.x+main+(main ? 2 : 0),y,r.w-main-(main ? 2 : 0),42},TouchPage,MorePage,"More",false,MoreIcon);
     label(s.kind==Passage ? "A passage joins rooms. Tap a wall to open it." : "Drag to move or resize. Tap a wall to open it.",
-          r.x,y+63,13,muted,false,0,r.w);
+          r.x,y+54,13,muted,false,0,r.w);
 }
 
 static void moreTools(Rect r) {
@@ -1030,6 +1030,13 @@ static void viewStrip(Rect row, Page page) {
     tile({x+120,row.y+3,75,38},EnterWalk,0,street ? "Walk in" : "Walk",false,street ? NoIcon : EyeIcon,true);
 }
 
+static bool shortPanel(Page page) {
+    if (roofShown()) return false;
+    if (page==RoomsPage) return true;
+    int index=page==DetailPage ? findSpace(design(),selection()) : -1;
+    return index>=0 && design().spaces[index].kind!=Stairs && !app.wall.first && !app.balconyRoom;
+}
+
 static void drawPhoneWorkspace(double width,double height) {
     app.targetCount=0;
     app.touch=true;
@@ -1060,7 +1067,7 @@ static void drawPhoneWorkspace(double width,double height) {
     bool landscape=width>=615 && width>height;
     double side=landscape ? fmin(336,width*.43) : 0;
     double panelHeight=landscape ? height-55 : fmin(281,fmax(258,height*.333));
-    if (!landscape && page!=LandPage) panelHeight=page==StreetsPage ? 284 : fmin(255,panelHeight);
+    if (!landscape && page!=LandPage) panelHeight=page==StreetsPage ? 284 : fmin(shortPanel(page) ? 218 : 255,panelHeight);
     double footer=page==FilesPage || page==ConfirmPage || page==InspectPage ? 0 : 55;
     Rect r={0,landscape ? 0 : height-panelHeight-footer,landscape ? side : width,landscape ? height-footer : panelHeight};
     phone.panel=r;

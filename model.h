@@ -57,7 +57,7 @@ void stairNotes(char *out,int size,const StairRun &run,bool metric);
 constexpr double personHeight=68./12;
 constexpr double eyeHeight=personHeight-4.5/12;
 inline double interiorFocalLength(double width,double height) {
-    return fmax(width*.53,fmin(height*.785,fmax(width*.82,height*.55)));
+    return fmax(width*.53,fmin(height*.785,fmax(width*.82,height*.44)));
 }
 constexpr Color wallColors[finishCount]={0xfff8e9,0xe49a72,0x849aa2,0xd3bb97,0x8e9d83,0x494f56};
 constexpr Color roofColors[finishCount]={0x566b72,0x914b37,0x354b57,0x7e4a3e,0x465451,0x303640};

@@ -87,8 +87,8 @@ SizeLimits sizeLimits(Article type) {
 static Configuration automaticLayout(Kind kind,double w,double d) {
     switch (kind) {
         case Bedroom:
-            if (w>=11 && d>=11) return KingBed;
-            if (w>=9 && d>=9.5) return QueenBed;
+            if (w>=14 && d>=13) return KingBed;
+            if (w>=11.5 && d>=11) return QueenBed;
             return w*d<74 ? SingleBed : DoubleBed;
         case Hall: return w>=14.5 && d>=12.5 ? Sectional : w>=11 && d>=11 ? ThreeSeat : Loveseat;
         case Dining: return w>=9 && d>=8 ? LargeTable : w>=7 && d>=7 ? FamilyTable : Breakfast;
@@ -166,10 +166,10 @@ struct Arrangement {
                 place(EndTable,cx,y+8.08,2);
             } else place(MediaUnit,cx,fmin(y+12,d-.91),2);
             double table=cx+product(sofa).width*.5+1;
-            if (table+2.78<w) place(EndTable,table,y);
+            if (table+2.78<w && w*d>=200) place(EndTable,table,y);
         }
-        if (w>=11) place(FloorLamp,w-2.71,2.76);
-        if (w>12 && d>14) place(LargePlant,3.19,d-3.19);
+        if (w>=11 && w*d>=200) place(FloorLamp,w-2.71,2.76);
+        if (w>12 && d>14) place(LargePlant,w-1.52,d-1.52);
         if (d>15 && w>13) place(Armchair,w-3.36,d*.56,1);
     }
 

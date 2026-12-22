@@ -589,6 +589,7 @@ static Decor suggestedInterior(const Space &room,int variant,bool secondGarden=f
     Decor d={};
     Kind kind=room.kind;
     Rect r=room.bounds;
+    bool compact=area(r)<200 || fmin(r.w,r.h)<13;
     if (kind==Garden) {
         Configuration choices[]={secondGarden ? GardenPatio : Orchard,secondGarden ? VegetableGarden : GardenPatio,
                                  secondGarden ? FlowerGarden : VegetableGarden};
@@ -616,7 +617,8 @@ static Decor suggestedInterior(const Space &room,int variant,bool secondGarden=f
         d.fridge=variant==2 ? BlackSteel : CabinetPanel;
         d.cooktop=variant==1 ? Gas : Induction;
         if (variant==1 && fmin(r.w,r.h)>=13) d.layout=Island;
-        d.lamp=LinearPendant;
+        d.lamp=compact ? Downlights : LinearPendant;
+        if (compact) d.tile=MatchingTile;
     } else if (kind==Bath) {
         d.shower=variant==2 ? DualShower : RainShower;
         d.toilet=variant==0 ? WallHung : variant==1 ? FloorMounted : Washlet;
@@ -625,9 +627,9 @@ static Decor suggestedInterior(const Space &room,int variant,bool secondGarden=f
     } else if (kind==Hall || kind==Bedroom || kind==Office || kind==Dining) {
         const WallFinish finish[]={MossPaint,ClayPaint,OakSlats};
         const WallArt print[]={LeafPrint,SunPrints,LandscapePrint};
-        d.finishes[BackSide]=kind==Bedroom ? OakSlats : finish[variant];
+        if (!compact) d.finishes[BackSide]=kind==Bedroom ? OakSlats : finish[variant];
         d.art[RightSide]=print[variant];
-        d.lamp=variant==0 ? WovenShade : variant==1 ? GlobeCluster : LinearPendant;
+        d.lamp=compact ? Downlights : variant==0 ? WovenShade : variant==1 ? GlobeCluster : LinearPendant;
         if (kind==Bedroom || kind==Hall)
             for (WindowChoice &w:d.windows) w.cover=variant==2 ? SlattedBlind : Drapes;
         if (kind==Office && variant==0 && fmin(r.w,r.h)>=9) d.layout=ReadingRoom;
@@ -763,6 +765,23 @@ static bool planPrivateFloor(Rect site,Rect stairs,HomeOptions options,FloorLayo
     return true;
 }
 
+static void growRooms(FloorLayout &floor,Rect site,Rect stairs) {
+    double left=stairs.x,base=bottom(stairs);
+    for (int i=0;i<floor.count;++i) {
+        left=fmin(left,floor.bounds[i].x);
+        base=fmax(base,bottom(floor.bounds[i]));
+    }
+    double across=left<stairs.x-epsilon ? fmin(1.25,(stairs.x-site.x)/(stairs.x-left)) : 1;
+    double along=base>bottom(stairs)+epsilon ? fmin(1.25,(bottom(site)-bottom(stairs))/(base-bottom(stairs))) : 1;
+    auto column=[&](double x) {return x<stairs.x ? stairs.x-(stairs.x-x)*across : x;};
+    auto row=[&](double y) {return y>bottom(stairs) ? bottom(stairs)+(y-bottom(stairs))*along : y;};
+    for (int i=0;i<floor.count;++i) {
+        Rect &r=floor.bounds[i];
+        double x=column(r.x),y=row(r.y);
+        r={x,y,column(right(r))-x,row(bottom(r))-y};
+    }
+}
+
 static bool tryHome(const Plan &source, HomeOptions options, Plan &result, Rect site, bool moveOffice, bool moveBalcony, bool extraFloor, const Space *fixed) {
     bool outdoors=options.ground!=LivingRooms;
     HomeOptions livingOptions=options,upperOptions={};
@@ -805,6 +824,11 @@ static bool tryHome(const Plan &source, HomeOptions options, Plan &result, Rect 
             if (topBedrooms) {
                 top=homeFloor(site,stairs,{},topBedrooms,true,allowance);
                 if (!top.count) continue;
+            }
+            if (stair) {
+                growRooms(living,site,stairs);
+                if (upper) growRooms(sleep,site,stairs);
+                if (topBedrooms) growRooms(top,site,stairs);
             }
             double score=living.cost+sleep.cost+top.cost+(upper ? 12 : 0);
             if (separate) score-=28;
@@ -1117,6 +1141,10 @@ static bool designRooms(const Plan &source, HomeOptions options, Plan &result) {
     if (!fitHome(limited,options,result)) return false;
     result.plot=p;
     return exceededLimit(result)==WithinLimits;
+}
+
+HomeOptions startingHome(const Plot &plot,GroundUse ground) {
+    return {ground,area(layout(plot))>=700 ? 2 : 1,false,false,false,false};
 }
 
 bool designHome(const Plan &source, HomeOptions options, Plan &result) {

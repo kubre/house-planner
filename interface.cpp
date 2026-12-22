@@ -976,7 +976,7 @@ static double spacePanel(double x, double y, double w) {
 
 static void examplePanel(Rect panel) {
     HomeOptions options=app.options;
-    if (app.sampleGround>=0) options={(GroundUse)app.sampleGround,1,false,false,false,false};
+    if (app.sampleGround>=0) options=startingHome(app.plan.plot,(GroundUse)app.sampleGround);
     const Plan &home=houseExample(options);
     bool compact=panel.h<155;
     Rect r={panel.x+14,panel.y+8,panel.w-28,panel.h-67};

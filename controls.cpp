@@ -1349,7 +1349,7 @@ static bool currentRequirements(const Plan &plan, HomeOptions &options, bool sta
     }
     bool keepRooms=rooms>=2;
     GroundUse ground=garden ? (parking ? GardenAndParking : GardenOnly) : parking ? ParkingOnly : LivingRooms;
-    int requested=starting && bedrooms==0 && !keepRooms ? 1 : bedrooms;
+    int requested=starting && bedrooms==0 && !keepRooms ? startingHome(plan.plot,ground).bedrooms : bedrooms;
     options={ground,requested>4 ? 4 : requested,
              included[Dining],included[Office],included[Balcony],plan.requirements.mirrored,plan.requirements.variant};
     if (plan.requirements.floorCount==plan.floors) options.floorCount=plan.requirements.floorCount;
@@ -1435,7 +1435,7 @@ static void suggest(Action action, int value, bool sampled=false) {
     bool starting=action==HouseIdeas || action==StartHome;
     if (starting) {
         cancelEdit();
-        if (action==StartHome) o={(GroundUse)value,1,false,false,false,false};
+        if (action==StartHome) o=startingHome(app.plan.plot,(GroundUse)value);
         else if (app.plan.mode!=Manual) o=app.plan.requirements;
         app.menu=HouseIdeas;
         app.ideaZoom=1;app.ideaOffset={};
@@ -1522,6 +1522,10 @@ static void suggest(Action action, int value, bool sampled=false) {
     bool example=starting && !site.spaces.count;
     if (example) {
         proposedHome=houseExample(o);
+        if (!proposedHome.floors && o.bedrooms>1) {
+            o.bedrooms=1;
+            proposedHome=houseExample(o);
+        }
         app.ideaValid=proposedHome.floors>0;
     } else {
         app.ideaValid=sampled ? app.sampleFits : planChoice(site,o,action,layouts[o.variant]);
@@ -4674,7 +4678,7 @@ void move(Point p) {
         int sample=choice.action==StartHome ? choice.value : -1;
         if (sample!=app.sampleGround) {
             app.sampleGround=sample;
-            if (sample>=0) proposedHome=houseExample({(GroundUse)sample,1,false,false,false,false});
+            if (sample>=0) proposedHome=houseExample(startingHome(app.plan.plot,(GroundUse)sample));
             app.sampleFits=sample>=0 && proposedHome.floors;
         }
     }
