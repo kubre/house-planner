@@ -3658,7 +3658,10 @@ void execute(Action action, int value) {
     if (action==EnterWalk) {
         if (app.model && app.modelView==StreetView) {startAtEntrance();return;}
         bool trial=app.menu==HouseIdeas;
-        startWalk(trial ? app.ideaLevel : app.level,trial ? app.ideaSelected : app.selected);
+        int level=trial ? app.ideaLevel : app.level,room=trial ? app.ideaSelected : app.selected;
+        Opening entry;
+        if (!level && !room && outdoorFloor() && frontEntry(walkPlan(),entry)) startAtEntrance();
+        else startWalk(level,room);
         return;
     }
     if (action==SizeBasis) {app.insideSizes=!app.insideSizes;return;}
