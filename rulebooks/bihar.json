@@ -1,0 +1,69 @@
+{
+ "id": "bihar",
+ "covers": "All of Bihar: every municipal corporation, municipal council, nagar panchayat, metropolitan area and planning area (not cantonments).",
+ "aliases": [
+  "Bihar",
+  "Patna",
+  "Gaya",
+  "Bodh Gaya",
+  "Bhagalpur",
+  "Muzaffarpur",
+  "Purnia",
+  "Darbhanga",
+  "Bihar Sharif",
+  "Arrah",
+  "Begusarai",
+  "Katihar",
+  "Munger",
+  "Chapra",
+  "Danapur",
+  "Hajipur",
+  "Sasaram",
+  "Samastipur",
+  "Rajgir"
+ ],
+ "title": "Bihar Building Byelaws 2026 (Notification No. 11445 of 12 November 2026, Urban Development and Housing Department)",
+ "date": "2026-11",
+ "short": "Bihar Building Byelaws 2026",
+ "url": "https://pmaa.bihar.gov.in/sites/default/files/downloads/BBL_2026e_0.pdf",
+ "other_urls": [
+  "https://pmaa.bihar.gov.in/Bihar-Building-Bye-Laws-Amendment"
+ ],
+ "source_kind": "official",
+ "amendments": "This is the signed, notified text that repeals the 2014 byelaws with all amendments (clause 35). The June 2026 draft, which had a setback table by road width, is NOT in force and is not used. Clause 1(7) starts the byelaws on publication in the Bihar Gazette; the notification carries the number and signature of 12 November 2026, but the gazette page itself could not be opened. No later amendment found.",
+ "gaps": [
+  {"when": {"width": [0, 20.01], "height": [0, 10.01]}, "front": 0, "rear": 0, "side1": 0, "side2": 0, "file": "sources/bihar/notified-2026-en.txt", "page": 44, "quote": 0},
+  {"when": {"depth": [0, 20.01], "height": [0, 10.01]}, "front": 0, "rear": 0, "side1": 0, "side2": 0, "file": "sources/bihar/notified-2026-en.txt", "page": 44, "quote": 0},
+  {"when": {"height": [0, 15.01]}, "front": 0, "rear": 0, "side1": 3.7, "side2": 0, "file": "sources/bihar/notified-2026-en.txt", "page": 44, "quote": 1},
+  {"when": {"height": [15.01, 18.01]}, "front": 0, "rear": 0, "side1": 4.0, "side2": 0, "file": "sources/bihar/notified-2026-en.txt", "page": 44, "quote": 1}
+ ],
+ "limits": [
+  {"when": {}, "far": 3.0, "file": "sources/bihar/notified-2026-en.txt", "page": 45, "quote": 2, "far_max_note": "No upper cap: additional FAR may be purchased (clause 29(6)a, page 46), so far_max has no number.", "height_note": "Clause 30(1): There shall be no restriction on maximum building height for all permissible activities in all land use zones. Ground coverage: no limit is stated."}
+ ],
+ "parking": [
+  {"when": {}, "cars": 1, "file": "sources/bihar/notified-2026-en.txt", "page": 46, "quote": 3, "parking_by_dwelling": 1}
+ ],
+ "minimums": {"stair_width": 1.0, "tread": 0.25, "riser": 0.19, "bath_area": 1.8, "bath_width": 1.2, "wc_area": 1.2, "wc_width": 0.9, "file": "sources/bihar/notified-2026-en.txt", "page": 27, "quotes": {"stair_width": "Table 14: (A) Residential buildings (low rise): - (NOTE: - For row housing with 2 storeys, the minimum width shall be 0.75 m.) 1.00 m", "tread": "(vii) Minimum tread: The minimum width of tread without nosing shall be 300 mm. However, for one- or two-family dwelling, it may be reduced to not less than 250 mm.", "riser": "(viii) Maximum riser: The maximum height of riser shall be 150 mm. However, for one- or two-family dwelling, it may be increased to not more than 190 mm. The number of risers shall be limited to 12 per flight.", "bath_area": "Table 12: 5 Bathroom 1.8 1.2", "bath_width": "Table 12: 5 Bathroom 1.8 1.2", "wc_area": "Table 12: 6 WC 1.2 0.9", "wc_width": "Table 12: 6 WC 1.2 0.9"}},
+ "counts": {"balcony_in_far": null, "stilt_parking_in_far": false, "stilt_in_height": null, "quote": 4},
+ "not_encoded": [
+  "The setback exemption with 20 m applies only to a 'Single Residential Building' (one family, no part for sale or lease). For any other building, including a house with several homes, the exemption is only for a plot width or depth up to 10 m and a height up to 10 m (clause 28(4)); otherwise one side gap of 3.7 m.",
+  "No front or rear gap is required by these byelaws, but a notified master plan, zonal plan or development control regulation prevails where it differs (clause 1(6)).",
+  "The road must be at least 3.7 m wide; on a narrower road each owner gives up land equally from the road centre line, and still counts it for FAR (clause 27).",
+  "On a corner plot the side gap goes on the inner side that has no road; with roads on front and both sides it faces the narrower road (clause 28(2)). The right side is preferred (clause 28(1)).",
+  "The side gap must stay free of projections, parking, ramps, boundary walls and plants (clause 28(6)).",
+  "Rows of houses with 2 storeys may have a stair 0.75 m wide. At most 12 risers per flight.",
+  "Combined bath and WC at least 2.8 sq m and 1.2 m wide; habitable room 9.0 sq m and 2.4 m wide; kitchen 4.5 sq m and 1.8 m wide; plinth 0.45 to 0.9 m.",
+  "Rainwater harvesting is compulsory from 100 sq m of plot. A lift is compulsory above 15 m.",
+  "Rooms that do not open to front, rear or side space need an inner open space at least 3.0 m wide (clause 23(8), buildings to 15 m).",
+  "Projections up to 0.75 m are left out of ground coverage (definition 28)."
+ ],
+ "confidence": "high",
+ "why": "Signed notified text from the Patna Metropolitan Area Authority site; the setback, FAR, parking and room tables were read on the page images. It is a scan, so quotes are typed, not machine-checked.",
+ "quotes": [
+  "28. Setback (3) For Single Residential Buildings having a plot width up to 20 metres or a plot depth up to 20 metres and a building height up to 10 metres shall be exempt from the setback requirements.",
+  "28. Setback (5) For plots falling outside the exempted limits, a side setback shall be provided on one side only. A minimum side setback of 3.7 metres shall be provided for buildings up to 15 metres in height, with an additional setback of 0.3 metre for every additional 3 metres of building height. The maximum side setback required under this provision shall not exceed 9.0 metres.",
+  "29. Floor Area Ratio (1) The base FAR shall be 3.0 for all plots, irrespective of the area or use of the building.",
+  "31. Off Street Parking Space (2) Parking standards (a) For residential buildings, one car parking space shall be provided per dwelling unit.",
+  "29(3) The parking space provided in compliance with the mandatory parking provisions under Byelaw No. 31 of these Byelaws shall be exempt from the calculation of Floor Area Ratio. (4) Any parking space provided in excess of the mandatory parking requirement shall be included in the calculation of FAR."
+ ]
+}

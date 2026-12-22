@@ -41,7 +41,7 @@ enum Action {
     PlanDetails, DetailsTab, DetailsFloor, RoomPage, DetailsPlan, DetailsModel, DetailsWalk,
     ChooseStairForm, TurnStairs, AdjustConstruction, ResetConstruction,
     NudgeLimit, ShowLimits, StyleRoom, StyleHome, ToggleSound,
-    BrowsePlaces, PlacePage, SelectPlace, ChooseHouseForm
+    BrowsePlaces, PlacePage, SelectPlace, ChooseHouseForm, ShareSide
 };
 
 enum Step { Land, Rooms, Margins };
@@ -332,7 +332,9 @@ void checkClearance();
 Point modelDistance(Point change);
 void floorNavigation(Rect r,Action action,int level,int floors);
 void setbackModes(Rect r);
-void houseForms(Rect r);
+double wrappedText(const char *text,double x,double y,double w,double size,Color c);
+double houseForms(double x,double y,double w);
+void sharedWall(Rect r);
 void lengthText(char *text,int size,double feet);
 void placeMenu(double width,double height);
 double buildingLimits(double x,double y,double w);

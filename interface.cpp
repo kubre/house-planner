@@ -189,18 +189,36 @@ void lengthText(char *text,int size,double feet) {
     snprintf(text,size,"%s %s",value,lengthUnit());
 }
 
-void houseForms(Rect r) {
-    const char *names[]={"Detached",r.w<330 ? "Semi-detached" : "Semi","Row house","Old town"};
-    const char *tips[]={"Open space on every side","Shares one side wall. Choose again to swap sides.","Shares both side walls","In the crowded old part of town"};
-    int columns=r.w<330 ? 2 : 4;
-    double width=(r.w+4)/columns,height=(r.h+4)*columns/houseFormCount;
+double houseForms(double x,double y,double w) {
+    const char *names[]={"Detached",w<330 ? "Semi-detached" : "Semi","Row house","Old town"};
+    const char *tips[]={"Open space on every side","Shares one side wall","Shares both side walls","In the crowded old part of town"};
+    int choices=houseFormChoices(app.plan.plot),count=0;
+    for (int i=0;i<houseFormCount;++i) if (choices&(1<<i)) ++count;
+    if (!count) return y;
+    int columns=w<330 ? 2 : count,placed=0;
+    double width=(w+4)/columns;
     for (int i=0;i<houseFormCount;++i) {
-        bool active=app.plan.plot.form==i;
-        button({r.x+i%columns*width,r.y+i/columns*height,width-4,height-4},ChooseHouseForm,i,NoIcon,names[i],active,false,true,tips[i]);
+        if (!(choices&(1<<i))) continue;
+        button({x+placed%columns*width,y+placed/columns*39,width-4,35},ChooseHouseForm,i,NoIcon,names[i],
+               app.plan.plot.form==i,false,true,tips[i]);
+        ++placed;
+    }
+    return y+(placed+columns-1)/columns*39;
+}
+
+void sharedWall(Rect r) {
+    const Plot &p=app.plan.plot;
+    int shared=sharedSide(p),first=p.mainRoad%2 ? BackSide : LeftSide;
+    label(p.surroundings[shared].plotMinimum<epsilon ? "Shared wall" : "Smaller gap",r.x,midY(r),14,ink,true);
+    double width=(r.w-100)/2;
+    for (int i=0;i<2;++i) {
+        int side=i ? (first+2)%4 : first;
+        button({r.x+100+i*width,r.y,width-(i ? 0 : 4),r.h},ShareSide,side,NoIcon,sideNames[side],shared==side,false,true,
+               "Choose the side that touches your neighbour");
     }
 }
 
-static double wrappedText(const char *text,double x,double y,double w,double size,Color c) {
+double wrappedText(const char *text,double x,double y,double w,double size,Color c) {
     char part[80]="";
     while (*text) {
         size_t word=strcspn(text," "),used=strlen(part);
@@ -226,15 +244,30 @@ static double placeChecks(double x,double y,double w) {
     PlaceRules rules=placeRules(plan);
     BuildingUse use=buildingUse(plan);
     char text[80],a[32],b[32];
-    bool over=use.ratio>p.ratioLimit+.0001,paid=use.ratio>rules.basicRatio+.0001;
+    if (rules.outside) y=wrappedText("This rulebook gives no gaps for this plot, road or height. Ask your local authority.",x,y+6,w,12.5,warning)+6;
+    bool over=p.coverLimit && use.cover>p.coverLimit+.0001;
+    if (p.coverLimit) {
+        label("Ground cover",x,y+9,14,ink,true);
+        snprintf(text,sizeof(text),"%.0f%% of %g%%",use.cover,p.coverLimit);
+        label(text,x+w,y+9,14,over ? warning : pine,true,1);
+        fill({x,y+23,w,5},edge,2.5);
+        fill({x,y+23,w*fmin(1,use.cover/p.coverLimit),5},over ? warning : 0x2f9a63,2.5);
+        y+=43;
+    }
+    over=p.ratioLimit && use.ratio>p.ratioLimit+.0001;
+    bool paid=p.ratioLimit>rules.basicRatio+.0001 && use.ratio>rules.basicRatio+.0001;
     label("Floor area (FSI)",x,y+9,14,ink,true);
-    snprintf(text,sizeof(text),"%.2f of %g",use.ratio,p.ratioLimit);
+    if (p.ratioLimit) snprintf(text,sizeof(text),"%.2f of %.4g",use.ratio,p.ratioLimit);
+    else snprintf(text,sizeof(text),"%.2f, no limit",use.ratio);
     label(text,x+w,y+9,14,over ? warning : pine,true,1);
-    fill({x,y+23,w,5},edge,2.5);
-    fill({x,y+23,w*fmin(1,use.ratio/p.ratioLimit),5},over ? warning : paid ? 0xd88c3d : 0x2f9a63,2.5);
-    y+=43;
+    if (p.ratioLimit) {
+        fill({x,y+23,w,5},edge,2.5);
+        fill({x,y+23,w*fmin(1,use.ratio/p.ratioLimit),5},over ? warning : paid ? 0xd88c3d : 0x2f9a63,2.5);
+        y+=11;
+    }
+    y+=32;
     if (paid && !over) {
-        snprintf(text,sizeof(text),"Above %g you pay the city for extra area.",rules.basicRatio);
+        snprintf(text,sizeof(text),"Above %.4g you pay the city for extra area.",rules.basicRatio);
         label(text,x,y,12,muted,false,0,w);
         y+=20;
     }
@@ -243,7 +276,8 @@ static double placeChecks(double x,double y,double w) {
     lengthText(b,sizeof(b),p.heightLimit);
     label("Height",x,y+9,14,ink,true);
     if (p.heightLimit) snprintf(text,sizeof(text),"%s of %s",a,b);
-    label(p.heightLimit ? text : a,x+w,y+9,14,over ? warning : pine,true,1);
+    else snprintf(text,sizeof(text),"%s, no limit",a);
+    label(text,x+w,y+9,14,over ? warning : pine,true,1);
     if (p.heightLimit) {
         fill({x,y+23,w,5},edge,2.5);
         fill({x,y+23,w*fmin(1,use.height/p.heightLimit),5},over ? warning : 0x2f9a63,2.5);
@@ -262,9 +296,14 @@ static double placeChecks(double x,double y,double w) {
         y+=39;
     }
     const Locality *place=findPlace(p.place);
-    if (*place->note) y=wrappedText(place->note,x,y+8,w,12,ink)-4;
+    if (place->note[0]) y=wrappedText(place->note,x,y+8,w,12,ink)-4;
+    int roads=0;
+    for (Surrounding side:p.sides) roads+=side==Road;
+    if (roads>1) y=wrappedText("Corner plot: the second road may need a wider gap.",x,y+8,w,12,ink)-4;
     y=wrappedText("Not checked: windows, ceiling height, flood lines, highways and heritage areas.",x,y+8,w,12,muted);
-    return wrappedText("Rules from UDCPR, January 2025. Confirm with your architect.",x,y,w,12,muted);
+    char source[120];
+    snprintf(source,sizeof(source),"Rules from %s. Confirm with your architect.",rulebookTitle(p));
+    return wrappedText(source,x,y,w,12,muted);
 }
 
 static void limitRow(double x,double y,double w,Field id,const char *name,double limit,double used,const char *current,const char *value) {
@@ -319,13 +358,23 @@ static double marginPanel(double x, double y, double w) {
     target(where,BrowsePlaces,0,"Search your state or city");
     y+=52;
     if (ruled) {
-        houseForms({x,y+40,w,74});
-        y+=38;
-        const char *forms[]={"Open space on every side.","Shares one side wall. Click again to swap.","Shares both side walls.","In the crowded old part of town."};
+        double end=houseForms(x,y+40,w);
+        bool choices=end>y+40;
+        y=end-40;
+        const char *forms[]={"Open space on every side.","Shares one side wall.","Shares both side walls.","In the crowded old part of town."};
         const char *wide=p.form==RowHouse ? "Road over 12 m, so detached gaps apply." : "Road over 15 m, so detached gaps apply.";
         bool allowed=houseFormAllowed(p,p.form);
-        label(allowed ? forms[p.form] : wide,x,y+90,12.5,allowed ? muted : warning,false,0,w);
-        y+=68;
+        bool open=true;
+        for (const Boundary &b:p.surroundings) open=open && b.plotMinimum>0;
+        if (choices && p.form==Detached && !open) y+=7;
+        else if (choices) {
+            label(allowed ? forms[p.form] : wide,x,y+50,12.5,allowed ? muted : warning,false,0,w);
+            y+=28;
+        }
+        if (sharedSide(p)>=0) {
+            sharedWall({x,y+40,w,36});
+            y+=44;
+        }
     } else if (place) {
         label("No rules here yet. Add your own below.",x,y+45,12.5,muted,false,0,w);
         y+=26;
@@ -339,6 +388,7 @@ static double marginPanel(double x, double y, double w) {
     y+=25;
     Field edges[]={Front,Back,Left,Right};
     const char *names[]={"Front","Back","Left","Right"};
+    bool unknown=ruled && placeRules(app.plan).outside;
     for (int i=0;i<4;++i) {
         Field fieldId=edges[i];
         bool selected=app.activeEdge==fieldId;
@@ -349,7 +399,7 @@ static double marginPanel(double x, double y, double w) {
             const Side sides[]={FrontSide,BackSide,LeftSide,RightSide};
             double minimum=requiredSetback(p,sides[i]);
             lengthText(least,sizeof(least),minimum);
-            snprintf(text,sizeof(text),"%s%s",minimum>epsilon ? "At least " : "No gap needed",minimum>epsilon ? least : "");
+            snprintf(text,sizeof(text),"%s%s",minimum>epsilon ? "At least " : unknown ? "No rule found" : "No gap needed",minimum>epsilon ? least : "");
             label(text,x,y+28,12,muted,false,0,w-170);
         }
         target({x-5,y,w-165,36},SelectEdge,fieldId);
@@ -550,8 +600,8 @@ void balconyControls(Rect r) {
     button({right(r)-38,y-4,38,37},BalconyPanel,0,CloseIcon,nullptr);
     const BalconyPlacement &placement=app.balconyPreview;
     char text[120];
-    bool old=rulebook(app.plan.plot.place) && app.plan.plot.form==OldTown;
-    snprintf(text,sizeof(text),"UDCPR 9.14  ·  %s  ·  %g m clear",old ? "Old town" : "Non-congested",placement.clearance*metresPerFoot);
+    snprintf(text,sizeof(text),"%s  ·  %.3g m clear",
+             rulebook(app.plan.plot.place) ? rulebookTitle(app.plan.plot) : "UDCPR 9.14",placement.clearance*metresPerFoot);
     if (app.plan.plot.setbackMode==IgnoreSetbacks) label("No rules",x,y+44,12,muted);
     else if (placement.warning) label("Outside balcony limits",x,y+44,13,warning,true,0,w);
     else label(text,x,y+44,12,muted,false,0,w);
@@ -2169,7 +2219,9 @@ void placeMenu(double width,double height) {
         if (active || !place) border(line,active || hover ? pine : 0xd9e1dc,1,8);
         const char *state=app.plan.plot.place==code ? "In use" : !place ? "Add your own rules" : rulebook(code) ? "Rules ready" : "No rules yet";
         double tag=textWidth(state,12.5)+24;
-        label(place ? place->name : "Custom",x+12,midY(line),15,active ? pine : ink,active,0,w-tag-14);
+        char name[120]="Custom";
+        if (place) matchedName(name,sizeof(name),app.placeQuery,*place);
+        label(name,x+12,midY(line),15,active ? pine : ink,active,0,w-tag-14);
         label(state,right(line)-12,midY(line),12.5,place && rulebook(code) ? 0x2f7a55 : muted,false,1);
         target(line,SelectPlace,code);
         y+=row;

@@ -1,0 +1,65 @@
+{
+ "id": "west-bengal-hill",
+ "covers": "West Bengal hill towns: Darjeeling, Kurseong, Kalimpong, Mirik and other notified areas in the hills.",
+ "aliases": [
+  "Darjeeling",
+  "Kurseong",
+  "Kalimpong",
+  "Mirik"
+ ],
+ "title": "West Bengal Municipal (Building) Rules, 2007, Part XI, Special Provision for Municipalities in the Hill Areas",
+ "date": "2024-02",
+ "short": "WB Building Rules 2007, hills",
+ "url": "https://udma.wb.gov.in/uploads/act_rules_pdf/The_WB_Municipal%20_Building_Rules2007.pdf",
+ "other_urls": [
+  "https://web.archive.org/web/20240520221231/https://obpswbidc.wb.gov.in/help/Amendment_of_WB%20Municipal.pdf",
+  "https://web.archive.org/web/20240520221226/https://obpswbidc.wb.gov.in/help/227%20dt.%209.4.10.pdf"
+ ],
+ "source_kind": "official",
+ "amendments": "Base rules of 14 February 2007 (No. 67/MA). Read and included: No. 105/MA of 26 February 2016 (new open space, FAR, height and parking figures). Read, no change to a house: No. 479 of 10 September 2007, No. 227 of 9 April 2010 (only Salt Lake coverage), No. 548 (2015), No. 773 of 1 December 2015 (extra FAR for green, mass housing and metro areas), No. 152 (2018), No. 446 (2018), No. 555 (2023), No. 89/UDMA of 19 February 2024 (sanction committee, 15 days, validity). Not opened: No. 1221 of 12 June 2026, which by its listing adopts a newer national building code. DRAFT, not in force on 22 December 2026 as far as found: No. 1927/UDMA of 19 November 2026 would cut the open spaces to 0.6 m front, 0.6 and 1.0 m sides and 1.0 m rear up to 10 m high (1.8 m rear up to 15.5 m), and drop the coverage limit and most height limits. Check whether it has been made final. In the hill part the 2016 amendment changes only who must sign the plans and when State approval is needed (11.50 m or above).",
+ "gaps": [
+  {"when": {"area": [0, 65.01], "height": [0, 6.51]}, "front": 1.5, "rear": 1.5, "side1": 0.9, "side2": 0.9, "file": "sources/west-bengal/base-2007.txt", "page": 70, "quote": 0, "front_quote": 1},
+  {"when": {"height": [0, 11.01]}, "front": 1.5, "rear": 1.5, "side1": 1.5, "side2": 1.5, "file": "sources/west-bengal/base-2007.txt", "page": 70, "quote": 1},
+  {"when": {"height": [11.01, null]}, "front": 1.8, "rear": 1.8, "side1": 1.8, "side2": 1.8, "file": "sources/west-bengal/base-2007.txt", "page": 70, "quote": 2, "table_quote": 1}
+ ],
+ "limits": [
+  {"when": {"area": [0, 400.01], "road": [0, 1.51]}, "far": 1.0, "height": 4.5, "cover": 70, "file": "sources/west-bengal/base-2007.txt", "page": 69, "quote": 3, "column": "Up to 3.0 m", "cover_quote": 4, "cover_page": 69},
+  {"when": {"area": [0, 400.01], "road": [1.51, 3.51]}, "far": 2.0, "height": 6.5, "cover": 70, "file": "sources/west-bengal/base-2007.txt", "page": 69, "quote": 3, "column": "3.0-5.0 m", "cover_quote": 4, "cover_page": 69},
+  {"when": {"area": [0, 400.01], "road": [3.51, 6.01]}, "far": 2.5, "height": 11.5, "cover": 70, "file": "sources/west-bengal/base-2007.txt", "page": 69, "quote": 3, "column": "5.0-7.5 m", "cover_quote": 4, "cover_page": 69},
+  {"when": {"area": [0, 400.01], "road": [6.01, null]}, "far": 2.75, "height": 13.5, "cover": 70, "file": "sources/west-bengal/base-2007.txt", "page": 69, "quote": 3, "column": "above 7.5 m", "cover_quote": 4, "cover_page": 69},
+  {"when": {"area": [400.01, 1200.01], "road": [0, 1.51]}, "far": 1.0, "height": 4.5, "cover": 60, "file": "sources/west-bengal/base-2007.txt", "page": 69, "quote": 3, "column": "Up to 3.0 m", "cover_quote": 4, "cover_page": 69},
+  {"when": {"area": [400.01, 1200.01], "road": [1.51, 3.51]}, "far": 2.0, "height": 6.5, "cover": 60, "file": "sources/west-bengal/base-2007.txt", "page": 69, "quote": 3, "column": "3.0-5.0 m", "cover_quote": 4, "cover_page": 69},
+  {"when": {"area": [400.01, 1200.01], "road": [3.51, 6.01]}, "far": 2.5, "height": 11.5, "cover": 60, "file": "sources/west-bengal/base-2007.txt", "page": 69, "quote": 3, "column": "5.0-7.5 m", "cover_quote": 4, "cover_page": 69},
+  {"when": {"area": [400.01, 1200.01], "road": [6.01, null]}, "far": 2.75, "height": 13.5, "cover": 60, "file": "sources/west-bengal/base-2007.txt", "page": 69, "quote": 3, "column": "above 7.5 m", "cover_quote": 4, "cover_page": 69},
+  {"when": {"area": [1200.01, null], "road": [0, 1.51]}, "far": 1.0, "height": 4.5, "cover": 50, "file": "sources/west-bengal/base-2007.txt", "page": 69, "quote": 3, "column": "Up to 3.0 m", "cover_quote": 4, "cover_page": 69},
+  {"when": {"area": [1200.01, null], "road": [1.51, 3.51]}, "far": 2.0, "height": 6.5, "cover": 50, "file": "sources/west-bengal/base-2007.txt", "page": 69, "quote": 3, "column": "3.0-5.0 m", "cover_quote": 4, "cover_page": 69},
+  {"when": {"area": [1200.01, null], "road": [3.51, 6.01]}, "far": 2.5, "height": 11.5, "cover": 50, "file": "sources/west-bengal/base-2007.txt", "page": 69, "quote": 3, "column": "5.0-7.5 m", "cover_quote": 4, "cover_page": 69},
+  {"when": {"area": [1200.01, null], "road": [6.01, null]}, "far": 2.75, "height": 13.5, "cover": 50, "file": "sources/west-bengal/base-2007.txt", "page": 69, "quote": 3, "column": "above 7.5 m", "cover_quote": 4, "cover_page": 69}
+ ],
+ "parking": [
+  {"when": {}, "cars_per_far_sqm": 300, "file": "sources/west-bengal/base-2007.txt", "page": 71, "quote": 5}
+ ],
+ "minimums": {"stair_width": 1.0, "bath_area": 1.8, "bath_width": 1.2, "wc_area": 1.2, "wc_width": 1.0, "file": "sources/west-bengal/base-2007.txt", "quotes": {"stair_width": "Residential Up to 8.00 1.00", "bath_area": "(1) No bathroom shall have a floor area of less than 1.8 sq. meters and width less than 1.2 meters", "bath_width": "(1) No bathroom shall have a floor area of less than 1.8 sq. meters and width less than 1.2 meters", "wc_area": "(2) No water closet shall have a floor area of less than 1.2 sq. meters and a width less than 1.0 metre.", "wc_width": "(2) No water closet shall have a floor area of less than 1.2 sq. meters and a width less than 1.0 metre.", "combined_bath_wc": "Provided that if it is a combined bathroom and a water closet, such floor area shall not be less than 2.6 sq. meters."}, "combined_bath_wc_area": 2.6, "stair_width_by_height": [[8, 1.0], [11, 1.2], [15.5, 1.35]], "stair_note": "The 2016 amendment changed 14.50 to 15.5 in this table.", "note": "Anything not covered under the special provisions shall be guided by the provision made elsewhere in these rules or the Act."},
+ "counts": {},
+ "not_encoded": [
+  "FAR and height depend on road width plus the front open space. The rows assume the smallest front space of 1.5 m, so a deeper front yard on a narrow road allows more: total up to 3.0 m FAR 1.0 and 4.5 m; 3 to 5 m 2.0 and 6.5 m; 5 to 7.5 m 2.5 and 11.5 m; above 7.5 m 2.75 and 13.5 m.",
+  "A new building plot must be at least 100 sq m and touch a street or footpath at least 1.5 m wide. The coverage table starts at 100 sq m; smaller old plots use its first row here.",
+  "A side with a septic tank must be 2.1 m wide. Any soak pit must be 2.1 m from the foundation.",
+  "At least 1.5 m must stay clear between a wall of the house and the foot of a retaining wall, and 1.8 m to a neighbour's building with a door or window facing.",
+  "A house of 11.50 m or higher, or with piling or a basement, needs State approval. Houses above 6.5 m need a road at least 3 m wide within 100 m on foot.",
+  "Where the access is under 3 m wide the parking space need not be on the plot, but the owner must have one elsewhere.",
+  "A building deeper than 25 m needs a 3.5 m passage; the explanation in the same rule says 24 m and 4.0 m.",
+  "Room, bath and stair sizes come from the general part, which applies where the hill part is silent.",
+  "The hill part does not say how covered parking counts in FAR or height."
+ ],
+ "confidence": "high",
+ "why": "Official text, tables checked on the page images; the only assumption is the 1.5 m front space in the FAR and height rows.",
+ "quotes": [
+  "(5) For plots of size not more than 65 (sixty-five) sq. meters, minimum side space of 0.90 metre may be allowed on each side provided the building height does not exceed 6.5 meters.",
+  "Minimum width of open space in meters Front Rear Side Residential and Educational uses 1.5 m 1.5 m 1.5 m",
+  "Provided also that for a building of more than 11.00 meters in height, the minimum open spaces provided in this rule shall be increased by 0.3 metre in all cases.",
+  "Floor Area Ratio (FAR): width of means of Up to 3.0 m 3.0-5.0 m 5.0-7.5 m above 7.5 m access plus width of front open space Residential 1.0 2.0 2.5 2.75 Commercial, Public 1.0 1.5 2.0 2.5 and other uses Maximum 4.5 m 6.5 m 11.5 m 13.5 m",
+  "Maximum permissible ground coverage 100-400 sq .m 400-1200 sq. m Over 1200 sq. m Residential and 70% 60% 50%",
+  "(4) Number of Car Parking Spaces as per Covered Area of plot and Use Group shall be as follows:— Residential and Educational uses I Car Space per 300 sq. meters"
+ ]
+}

@@ -351,7 +351,10 @@ static void noteMinimum(const Plot &p) {
     if (!rulebook(p.place)) return;
     for (int side=0;side<4;++side)
         if (setback(p,side)+epsilon<p.surroundings[side].plotMinimum) {
-            notify("The rules need at least this much space here.");
+            char least[24],text[110];
+            ruleLength(least,p.surroundings[side].plotMinimum,app.plan.metric);
+            snprintf(text,sizeof(text),sharedSide(p)==(side+2)%4 ? "This side needs %s. Move the shared wall here to go lower." : "The rules need at least %s here.",least);
+            notify(text);
             return;
         }
 }
@@ -369,16 +372,6 @@ static void refuseEdit(const Plan &before,const char *message) {
     if (findSpace(before,app.selected)<0) app.selected=0;
     app.lastAdded=0;
     notify(message,true);
-}
-
-static void swapSharedWall(Plot &p) {
-    double *gaps[]={&p.back,&p.right,&p.front,&p.left};
-    int a=(p.mainRoad+1)%4,b=(p.mainRoad+3)%4;
-    double gap=*gaps[a],minimum=p.surroundings[a].plotMinimum;
-    *gaps[a]=*gaps[b];
-    *gaps[b]=gap;
-    p.surroundings[a].plotMinimum=p.surroundings[b].plotMinimum;
-    p.surroundings[b].plotMinimum=minimum;
 }
 
 static void applyRules(const Plan &before) {
@@ -760,6 +753,7 @@ void setInput(const char *text) {
 
 static bool changeTrialLand(Plot p);
 static void setGap(Plot &p, Field field, double d);
+static void setSiteGap(Plot &p,Side side,double distance);
 static void saveTrialEdit(const Plan &before, bool changedTypes=false,PlanView view={});
 static bool setSiteValue(Field field,double value);
 static bool setOpeningSize(Field field,double feet);
@@ -945,10 +939,7 @@ double gapValue(const Plot &p, Field field) {
 
 static void setGap(Plot &p, Field field, double d) {
     if (app.matchGaps && app.menu!=HouseIdeas && !rulebook(p.place)) p.front=p.back=p.left=p.right=d;
-    else if (field==Front) p.front=d;
-    else if (field==Back) p.back=d;
-    else if (field==Left) p.left=d;
-    else p.right=d;
+    else setSiteGap(p,field==Front ? FrontSide : field==Back ? BackSide : field==Left ? LeftSide : RightSide,d);
 }
 
 static Plot revisedPlot(const Plan &plan, Action action, int value) {
@@ -1918,6 +1909,8 @@ static void setModelView(ModelView mode) {
 }
 
 static void setSiteGap(Plot &p,Side side,double distance) {
+    int shared=sharedSide(p);
+    if (shared==(side+2)%4 && distance<p.surroundings[shared].plotMinimum+epsilon) shareSide(p,side);
     if (side==FrontSide) p.front=distance;
     if (side==BackSide) p.back=distance;
     if (side==LeftSide) p.left=distance;
@@ -2136,7 +2129,7 @@ static void editSite(Action action, int value) {
         else if (action==ApplyMinimum) setSiteGap(next,side,requiredSetback(p,side));
         else if (action==JoinNeighbour) {
             b.houseGap=value ? 0 : 3;
-            if (value && next.setbackMode==EnforceSetbacks && requiredSetback(next,side,false)>epsilon) {
+            if (value && next.setbackMode==EnforceSetbacks && requiredSetback(next,side,false)>epsilon && sharedSide(next)!=(side+2)%4) {
                 notify("Your minimum gap prevents a shared wall. Check Spacing.",true);
                 return;
             }
@@ -2178,6 +2171,12 @@ static void editSite(Action action, int value) {
         app.siteSide=(Side)value;
     }
     if (action!=FaceStreet && p==before.plot) return;
+    if (!trial && action!=FaceStreet && (action==SetMainRoad || (app.siteSide-p.mainRoad)%2)) {
+        Plan next=plan;
+        followPlace(next);
+        shareWithNeighbour(next);
+        if (next.plot.setbackMode!=EnforceSetbacks || validProjections(next)) plan=next;
+    }
     if (trial) {
         if (!checkMinimum(plan.plot) || !validProjections(plan)) {plan=before;return;}
         remember(drafts,before);
@@ -3588,10 +3587,16 @@ void execute(Action action, int value) {
             applyRules(before);
             return;
         case ChooseHouseForm:
-            if (value<Detached || value>=houseFormCount || (value==plan.plot.form && value!=SemiDetached)) return;
-            if (value==plan.plot.form) swapSharedWall(plan.plot);
+            if (value<Detached || value>=houseFormCount || value==plan.plot.form) return;
             plan.plot.form=(HouseForm)value;
             followPlace(plan);
+            shareWithNeighbour(plan);
+            if (plan.plot==before.plot) return;
+            applyRules(before);
+            return;
+        case ShareSide:
+            if (value<BackSide || value>LeftSide) return;
+            shareSide(plan.plot,value);
             if (plan.plot==before.plot) return;
             applyRules(before);
             return;

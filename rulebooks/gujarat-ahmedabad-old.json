@@ -1,0 +1,55 @@
+{
+ "id": "gujarat-ahmedabad-old",
+ "covers": "Core walled city of Ahmedabad",
+ "aliases": [
+  "Ahmedabad walled city",
+  "Ahmedabad old city",
+  "Pol Ahmedabad"
+ ],
+ "title": "Comprehensive General Development Control Regulations 2017, Part II Planning Regulations (as modified up to October 2019)",
+ "date": "2019-10",
+ "short": "Gujarat CGDCR 2017, old Ahmedabad",
+ "url": "https://townplanning.gujarat.gov.in/ecitizen/CGDCR",
+ "source_kind": "official",
+ "amendments": "Base is the state's own text 'as modified up to October 2019'. Every later amendment listed on the Gujarat town planning department's page was opened: 30 Nov 2019, 11 and 20 Nov 2020, 27 May and 18 Nov 2021, 9 June and 13 Sept 2022, 13 April 2023, 6 July, 5 and 21 Sept 2024 and 25 Nov 2026. None changes the front, side or rear gaps for houses; changes to FSI and height notes are included where they apply. The new municipal corporations of 2025 keep their earlier class until the state sets a new one (order of 11 Feb 2025).",
+ "parking": [
+  {"when": {"area": [0, 100.01]}, "cars": 0, "file": "sources/gujarat/tp/3._2019-10-03_CGDCR_Part_2.txt", "page": 51, "quote": 0, "note": "The rule counts plinth area per home; a plot up to 100 sq m cannot exceed it."},
+  {"when": {"area": [100.01, null], "built": [0, 100.01]}, "cars": 0, "file": "sources/gujarat/tp/3._2019-10-03_CGDCR_Part_2.txt", "page": 51, "quote": 0},
+  {"when": {"area": [100.01, null], "built": [100.01, 300.01]}, "cars": 1, "file": "sources/gujarat/tp/3._2019-10-03_CGDCR_Part_2.txt", "page": 51, "quote": 0},
+  {"when": {"area": [100.01, null], "built": [300.01, 400.01]}, "cars": 2, "file": "sources/gujarat/tp/3._2019-10-03_CGDCR_Part_2.txt", "page": 51, "quote": 0},
+  {"when": {"area": [100.01, null], "built": [400.01, null]}, "cars": 3, "file": "sources/gujarat/tp/3._2019-10-03_CGDCR_Part_2.txt", "page": 51, "quote": 0, "note": "One more car for every further 100 sq m of plinth area or part of it."}
+ ],
+ "minimums": {"stair_width": 1.0, "tread": 0.25, "riser": 0.2, "wc_area": 0.9, "file": "sources/gujarat/tp/Final_Notification_CGDCR-2017_PART_III_PERFORMANCE_REGULATION.txt", "page": 13, "quotes": {"stair_width": "Table 13.2 Staircase detail Staircase Max. Min. Travel Distance Height of Building Min. Max. No Use Flight (mt.) (mt) Tread Riser Width (mm) (mm) (mt) (1) (2) (3) (4) (5) (6) (7) Dwelling‐1&2 (for Three floor, up to ≤12 1.0 250 200 1.a 25(R) 25 (N.R.) residential use) >12 1.2 250 180", "tread": "Table 13.2 Staircase detail Staircase Max. Min. Travel Distance Height of Building Min. Max. No Use Flight (mt.) (mt) Tread Riser Width (mm) (mm) (mt) (1) (2) (3) (4) (5) (6) (7) Dwelling‐1&2 (for Three floor, up to ≤12 1.0 250 200 1.a 25(R) 25 (N.R.) residential use) >12 1.2 250 180", "riser": "Table 13.2 Staircase detail Staircase Max. Min. Travel Distance Height of Building Min. Max. No Use Flight (mt.) (mt) Tread Riser Width (mm) (mm) (mt) (1) (2) (3) (4) (5) (6) (7) Dwelling‐1&2 (for Three floor, up to ≤12 1.0 250 200 1.a 25(R) 25 (N.R.) residential use) >12 1.2 250 180", "wc_area": "The minimum sanitary requirement for a residential dwelling unit shall be one water closet of minimum 0.9 sq.mt area."}},
+ "counts": {"balcony_in_far": null, "stilt_parking_in_far": false, "stilt_in_height": false, "stilt_quote": 1, "file": "sources/gujarat/tp/3._2019-10-03_CGDCR_Part_2.txt", "page": 30, "quote": 2, "note": "Balconies are not in the list of areas left out of FSI (regulation 6.3.2). Hollow plinth parking must be 2.4 to 3.5 m high (2020 amendment)."},
+ "not_encoded": [
+  "Listed heritage houses follow Schedule 19 and need heritage approval.",
+  "Smallest plot 18 sq m with no side under 3.0 m, unless already in revenue records.",
+  "Parking rows use the extra key 'built' (plinth area per home, sq m)."
+ ],
+ "confidence": "high",
+ "why": "Official text, chapter 7, read in full and checked on the page.",
+ "gaps": [
+  {"when": {}, "front": {"centre": 3.0, "min": 0}, "rear": 0, "side1": 0, "side2": 0, "file": "sources/gujarat/tp/3._2019-10-03_CGDCR_Part_2.txt", "page": 34, "quote": 3, "front_file": "sources/gujarat/tp/3._2019-10-03_CGDCR_Part_2.txt", "front_page": 61, "front_quote": 4, "note": "Where a regular street line is fixed, that line replaces the 3.0 m from the centre of the street. On a dead end or service lane there is no set back. Where the fixed line is under 6.0 m wide, the land left may be built over from the first floor, 3.6 m clear."}
+ ],
+ "limits": [
+  {"when": {"road": [0, 7.51], "area": [0, 500.01]}, "far": 2.0, "cover": 100, "height": {"road_times": 2}, "file": "sources/gujarat/tp/3._2019-10-03_CGDCR_Part_2.txt", "page": 22, "quote": 5, "height_file": "sources/gujarat/tp/3._2019-10-03_CGDCR_Part_2.txt", "height_page": 61, "height_quote": 6, "cover_file": "sources/gujarat/tp/3._2019-10-03_CGDCR_Part_2.txt", "cover_page": 61, "cover_quote": 7},
+  {"when": {"road": [7.51, 12], "area": [0, 500.01]}, "far": 2.0, "cover": 100, "height": 16.5, "file": "sources/gujarat/tp/3._2019-10-03_CGDCR_Part_2.txt", "page": 22, "quote": 5, "height_file": "sources/gujarat/tp/3._2019-10-03_CGDCR_Part_2.txt", "height_page": 61, "height_quote": 6, "cover_file": "sources/gujarat/tp/3._2019-10-03_CGDCR_Part_2.txt", "cover_page": 61, "cover_quote": 7},
+  {"when": {"road": [12, null], "area": [0, 500.01]}, "far": 2.0, "cover": 100, "height": 25, "file": "sources/gujarat/tp/3._2019-10-03_CGDCR_Part_2.txt", "page": 22, "quote": 5, "height_file": "sources/gujarat/tp/3._2019-10-03_CGDCR_Part_2.txt", "height_page": 61, "height_quote": 6, "cover_file": "sources/gujarat/tp/3._2019-10-03_CGDCR_Part_2.txt", "cover_page": 61, "cover_quote": 7},
+  {"when": {"road": [0, 7.51], "area": [500.01, 1500.01]}, "far": 2.0, "cover": 75, "height": {"road_times": 2}, "file": "sources/gujarat/tp/3._2019-10-03_CGDCR_Part_2.txt", "page": 22, "quote": 5, "height_file": "sources/gujarat/tp/3._2019-10-03_CGDCR_Part_2.txt", "height_page": 61, "height_quote": 6, "cover_file": "sources/gujarat/tp/3._2019-10-03_CGDCR_Part_2.txt", "cover_page": 61, "cover_quote": 7},
+  {"when": {"road": [7.51, 12], "area": [500.01, 1500.01]}, "far": 2.0, "cover": 75, "height": 16.5, "file": "sources/gujarat/tp/3._2019-10-03_CGDCR_Part_2.txt", "page": 22, "quote": 5, "height_file": "sources/gujarat/tp/3._2019-10-03_CGDCR_Part_2.txt", "height_page": 61, "height_quote": 6, "cover_file": "sources/gujarat/tp/3._2019-10-03_CGDCR_Part_2.txt", "cover_page": 61, "cover_quote": 7},
+  {"when": {"road": [12, null], "area": [500.01, 1500.01]}, "far": 2.0, "cover": 75, "height": 25, "file": "sources/gujarat/tp/3._2019-10-03_CGDCR_Part_2.txt", "page": 22, "quote": 5, "height_file": "sources/gujarat/tp/3._2019-10-03_CGDCR_Part_2.txt", "height_page": 61, "height_quote": 6, "cover_file": "sources/gujarat/tp/3._2019-10-03_CGDCR_Part_2.txt", "cover_page": 61, "cover_quote": 7},
+  {"when": {"road": [0, 7.51], "area": [1500.01, null]}, "far": 2.0, "cover": 65, "height": {"road_times": 2}, "file": "sources/gujarat/tp/3._2019-10-03_CGDCR_Part_2.txt", "page": 22, "quote": 5, "height_file": "sources/gujarat/tp/3._2019-10-03_CGDCR_Part_2.txt", "height_page": 61, "height_quote": 6, "cover_file": "sources/gujarat/tp/3._2019-10-03_CGDCR_Part_2.txt", "cover_page": 61, "cover_quote": 7},
+  {"when": {"road": [7.51, 12], "area": [1500.01, null]}, "far": 2.0, "cover": 65, "height": 16.5, "file": "sources/gujarat/tp/3._2019-10-03_CGDCR_Part_2.txt", "page": 22, "quote": 5, "height_file": "sources/gujarat/tp/3._2019-10-03_CGDCR_Part_2.txt", "height_page": 61, "height_quote": 6, "cover_file": "sources/gujarat/tp/3._2019-10-03_CGDCR_Part_2.txt", "cover_page": 61, "cover_quote": 7},
+  {"when": {"road": [12, null], "area": [1500.01, null]}, "far": 2.0, "cover": 65, "height": 25, "file": "sources/gujarat/tp/3._2019-10-03_CGDCR_Part_2.txt", "page": 22, "quote": 5, "height_file": "sources/gujarat/tp/3._2019-10-03_CGDCR_Part_2.txt", "height_page": 61, "height_quote": 6, "cover_file": "sources/gujarat/tp/3._2019-10-03_CGDCR_Part_2.txt", "cover_page": 61, "cover_quote": 7}
+ ],
+ "quotes": [
+  "Table 6.45:Parking requirement Visitor's Parking No. Type of Use Minimum Parking Required (% of required parking) (1) (2) (3) (4) 1 Dwelling-1,  1car parking - for more than 100 sq.mts and up to Nil Dwelling-2 300 sq.mts of plinth area per unit. Additional 1 car parking for every 100.00 sq.mts or part there off of plinth area per unit.  This shall be permitted within the marginal space.",
+  "Provided that for purpose of other than the fire regulations the following shall be excluded for the computation of building height: a) Lift cabin with machine room above, b) Floors used for parking at any floor",
+  "2. Area used for parking at basement or hollow‐plinth or parking at any level.",
+  "In case of set-back, margins have to be kept after the set-back and land in the set-back may be part of road. However, In case of gamtal/ core walled city after keeping set-back requirement of margin is not applicable.",
+  "1. The Set back of 3.00 m from central line of existing street shall be provided where regular line of street is not prescribed.",
+  "Table 6.5:Use control and F.S.I. : Category D1 AUDA. Use Zone FSI Permissible Sr. Code Chargable (40% No. Base (Free) Maximum of the jantri rate) (1) (2) (3) (4) (5) (6) 1 Core Walled City CW 2.0 Nil 2.0 2 Gamtal GM 2.0 Nil 2.0",
+  "Table 7.1: Maximum Permissible Building Height in Core Walled City and Gamtal for D1 to D8 and D10 Category Sr. No. Road Width(m) Maximum Permissible Building Height(m) (1) (2) (3) 1 Upto7.50m Twice the width of the abutting road or open space 2 Above7.50m and less than 12.00m 16.5 3 12.00m and above 25.00*",
+  "Table 7.2: Permissible Ground Coverage Sr. No. Building Unit Area Percentage of Ground Coverage Remarks (1) (2) (3) (4) 1 ≤ 500 sqmts 100 %  Comprehensive General Development Control Regulations – 2017, UD & UHD, Govt. of Gujarat 53 Table 7.2: Permissible Ground Coverage Sr. No. Building Unit Area Percentage of Ground Coverage Remarks (1) (2) (3) (4) 2 >500 and ≤ 1500 sqmts 75 % 3 >1500 65%"
+ ]
+}

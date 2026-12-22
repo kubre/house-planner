@@ -2,7 +2,7 @@ SOURCES = main.cpp plan.cpp access.cpp arrangement.cpp house_layout.cpp model.cp
 SOURCES += fittings.cpp room_design.cpp floors.cpp furnishings.cpp catalogue_models.cpp furniture_edit.cpp person.cpp walk_path.cpp stairs.cpp lighting.cpp measure.cpp openings.cpp vehicle.cpp ambient.cpp
 SOURCES += sunlight.cpp plants.cpp plan_details.cpp construction.cpp rules.cpp places.cpp room_use.cpp motion.cpp progress.cpp sound.cpp
 DESKTOP = desktop_input.cpp desktop_input.h
-HEADERS = plan.h drawing.h planner.h model.h fittings.h records.h rendering.h build/example_plans.inc
+HEADERS = plan.h drawing.h planner.h model.h fittings.h records.h rendering.h rulebooks.inc build/example_plans.inc
 CXXFLAGS = -std=c++17 -Wall -Wextra -Wpedantic -fno-rtti -fno-exceptions -O2
 SDK = build/mac
 INCLUDES = -I$(SDK)/include -I$(SDK)/include/cairo

@@ -1,0 +1,68 @@
+{
+ "id": "tripura-hill",
+ "covers": "Urban local bodies in the hill areas of Tripura (Part X of the rules)",
+ "aliases": [
+  "Tripura hill areas"
+ ],
+ "short": "Tripura hill areas 2017",
+ "title": "The Tripura Building Rules, 2017 (as amended up to the 5th Amendment of 5 July 2025)",
+ "date": "2017",
+ "amended": "2025-07",
+ "url": "https://www.thc.nic.in/Tripura%20State%20Lagislation%20Rules/Building%20Rules,%20Tripura,%20%202017%20(As%20Amended%20upto%205th%20Amendment%20dt.%2005.07.2025).pdf",
+ "source_kind": "official",
+ "amendments": "The High Court of Tripura compilation holds the rules and amendments of February 2019, 2020, December 2022, January 2025 and July 2025. All were read; the 2019 gaps, 2020 stair widths and July 2025 coverage and height tables replace the 2017 values. No later amendment was found.",
+ "minimums": {"stair_width": 1.0, "bath_area": 1.8, "bath_width": 1.2, "wc_area": 1.1, "wc_width": 0.9, "file": "sources/tripura/2017a5.txt", "quotes": {"stair_width": "One or two family private dwellings—1.00 m", "bath_area": "No bathroom shall have a floor area of less than 1.8 sq. meters, with a width of less than a1.2 meters", "bath_width": "No bathroom shall have a floor area of less than 1.8 sq. meters, with a width of less than a1.2 meters", "wc_area": "No water closet shall have a floor area of less than 1.1 sq. meters and a width less than 0.9 meter.", "wc_width": "No water closet shall have a floor area of less than 1.1 sq. meters and a width less than 0.9 meter."}},
+ "gaps": [
+  {"when": {"area": [0, 65.01], "height": [0, 6.51]}, "front": 1.5, "rear": 1.5, "side1": 0.9, "side2": 0.9, "file": "sources/tripura/2017a5.txt", "page": 65, "quote": 0, "also": [{"file": "sources/tripura/2017a5.txt", "page": 65, "quote": 1}]},
+  {"when": {"height": [0, 11.01]}, "front": 1.5, "rear": 1.5, "side1": 1.5, "side2": 1.5, "file": "sources/tripura/2017a5.txt", "page": 65, "quote": 1},
+  {"when": {"height": [11.01, null]}, "front": 1.8, "rear": 1.8, "side1": 1.8, "side2": 1.8, "file": "sources/tripura/2017a5.txt", "page": 65, "quote": 2, "also": [{"file": "sources/tripura/2017a5.txt", "page": 65, "quote": 1}]}
+ ],
+ "limits": [
+  {"when": {"area": [0, 100], "road": [0, 1.51]}, "far": 1, "height": 4.5, "file": "sources/tripura/2017a5.txt", "page": 64, "quote": 3},
+  {"when": {"area": [0, 100], "road": [1.51, 3.51]}, "far": 2, "height": 6.5, "file": "sources/tripura/2017a5.txt", "page": 64, "quote": 4},
+  {"when": {"area": [0, 100], "road": [3.51, 6.01]}, "far": 2.5, "height": 11.5, "file": "sources/tripura/2017a5.txt", "page": 64, "quote": 5},
+  {"when": {"area": [0, 100], "road": [6.01, null]}, "far": 2.75, "height": 13.5, "file": "sources/tripura/2017a5.txt", "page": 64, "quote": 6},
+  {"when": {"area": [100, 400.01], "road": [0, 1.51]}, "far": 1, "cover": 70, "height": 4.5, "file": "sources/tripura/2017a5.txt", "page": 64, "quote": 3, "also": [{"file": "sources/tripura/2017a5.txt", "page": 64, "quote": 7}]},
+  {"when": {"area": [100, 400.01], "road": [1.51, 3.51]}, "far": 2, "cover": 70, "height": 6.5, "file": "sources/tripura/2017a5.txt", "page": 64, "quote": 4, "also": [{"file": "sources/tripura/2017a5.txt", "page": 64, "quote": 7}]},
+  {"when": {"area": [100, 400.01], "road": [3.51, 6.01]}, "far": 2.5, "cover": 70, "height": 11.5, "file": "sources/tripura/2017a5.txt", "page": 64, "quote": 5, "also": [{"file": "sources/tripura/2017a5.txt", "page": 64, "quote": 7}]},
+  {"when": {"area": [100, 400.01], "road": [6.01, null]}, "far": 2.75, "cover": 70, "height": 13.5, "file": "sources/tripura/2017a5.txt", "page": 64, "quote": 6, "also": [{"file": "sources/tripura/2017a5.txt", "page": 64, "quote": 7}]},
+  {"when": {"area": [400.01, 1200.01], "road": [0, 1.51]}, "far": 1, "cover": 60, "height": 4.5, "file": "sources/tripura/2017a5.txt", "page": 64, "quote": 3, "also": [{"file": "sources/tripura/2017a5.txt", "page": 64, "quote": 8}]},
+  {"when": {"area": [400.01, 1200.01], "road": [1.51, 3.51]}, "far": 2, "cover": 60, "height": 6.5, "file": "sources/tripura/2017a5.txt", "page": 64, "quote": 4, "also": [{"file": "sources/tripura/2017a5.txt", "page": 64, "quote": 8}]},
+  {"when": {"area": [400.01, 1200.01], "road": [3.51, 6.01]}, "far": 2.5, "cover": 60, "height": 11.5, "file": "sources/tripura/2017a5.txt", "page": 64, "quote": 5, "also": [{"file": "sources/tripura/2017a5.txt", "page": 64, "quote": 8}]},
+  {"when": {"area": [400.01, 1200.01], "road": [6.01, null]}, "far": 2.75, "cover": 60, "height": 13.5, "file": "sources/tripura/2017a5.txt", "page": 64, "quote": 6, "also": [{"file": "sources/tripura/2017a5.txt", "page": 64, "quote": 8}]},
+  {"when": {"area": [1200.01, null], "road": [0, 1.51]}, "far": 1, "cover": 50, "height": 4.5, "file": "sources/tripura/2017a5.txt", "page": 64, "quote": 3, "also": [{"file": "sources/tripura/2017a5.txt", "page": 64, "quote": 9}]},
+  {"when": {"area": [1200.01, null], "road": [1.51, 3.51]}, "far": 2, "cover": 50, "height": 6.5, "file": "sources/tripura/2017a5.txt", "page": 64, "quote": 4, "also": [{"file": "sources/tripura/2017a5.txt", "page": 64, "quote": 9}]},
+  {"when": {"area": [1200.01, null], "road": [3.51, 6.01]}, "far": 2.5, "cover": 50, "height": 11.5, "file": "sources/tripura/2017a5.txt", "page": 64, "quote": 5, "also": [{"file": "sources/tripura/2017a5.txt", "page": 64, "quote": 9}]},
+  {"when": {"area": [1200.01, null], "road": [6.01, null]}, "far": 2.75, "cover": 50, "height": 13.5, "file": "sources/tripura/2017a5.txt", "page": 64, "quote": 6, "also": [{"file": "sources/tripura/2017a5.txt", "page": 64, "quote": 9}]}
+ ],
+ "parking": [],
+ "counts": {"balcony_in_far": null, "stilt_parking_in_far": false, "stilt_in_height": null, "file": "sources/tripura/2017a5.txt", "quote": 10},
+ "not_encoded": [
+  "The height and FAR table is keyed to road width plus front open space, not to the road alone. The rows assume the minimum front gap of 1.5 m, so 'up to 3.0 m' becomes a road up to 1.5 m, and so on. A deeper front gap allows more.",
+  "The table has a hole between 7.0 and 7.5 m (road 5.5 to 6.0 m); the lower step (2.5 and 11.5 m) is used there.",
+  "No ground coverage is given for plots under 100 sq m, so none is set.",
+  "A house with a septic tank needs a 2.1 m gap on one side.",
+  "1.50 m must be kept between a wall and the toe of a retaining wall.",
+  "Parking: 1 car for every 300 sq m of covered area (rule 98).",
+  "Above 4.5 m height, a road at least 3 m wide must be within 100 m on foot.",
+  "Prior State approval above 14.00 m. Height is measured from the lowest floor level.",
+  "The rules do not list which towns count as hill areas.",
+  "The 2019 and 2025 amendments do not change Part X.",
+  "No tread or riser size is given for houses."
+ ],
+ "confidence": "medium",
+ "why": "The official table is clear, but the height and FAR steps had to be turned from 'road plus front gap' into road width.",
+ "quotes": [
+  "minimum side space of 0.90 meter may be allowed on each side provided the building height does not exceed",
+  "Minimum width of open space in meters Front Rear Side Residential and Educational uses 1.5 m. 1.5 m. 1.5 m.",
+  "building more than 11.00 meters in height the Minimum open spaces provided in sub-rule(2) above shall be increased by 0.3 meter in all cases.",
+  "Width of means of access plus width of front open space, Residential: Upto 3.0 | F.A.R. 1.0 | 4.5 m",
+  "Width of means of access plus width of front open space, Residential: 3.0 - 5.0 m | F.A.R. 2.0 | 6.5 m",
+  "Width of means of access plus width of front open space, Residential: 5.0 - 7.0 m | F.A.R. 2.5 | 11.5 m",
+  "Width of means of access plus width of front open space, Residential: Above 7.5 m | F.A.R. 2.75 | 13.5 m",
+  "Rule 96 Residential and Education Uses: 100 – 400 sq.m. | 70%",
+  "Rule 96 Residential and Education Uses: 400 – 1200 sq.m. | 60%",
+  "Rule 96 Residential and Education Uses: Over 1200 sq.m. | 50%",
+  "The maximum permissible height of a building, including the stilt parking or basement, on a plot, shall not be more than the Maximum permissible height [page 138, scan] | the area of covered car parking spaces as may have been provided for the required number of car parking, spaces [excluded from floor area for buildings above 14.5 m]"
+ ]
+}

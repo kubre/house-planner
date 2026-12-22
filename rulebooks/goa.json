@@ -1,0 +1,75 @@
+{
+ "id": "goa",
+ "covers": "All of Goa. The rows use settlement zone S2 (called R2 in Outline Development Plan towns), which also sets the height for VP1 village plots under 4000 sq m; both have FAR 80.",
+ "aliases": [
+  "Panaji",
+  "Panjim",
+  "Margao",
+  "Madgaon",
+  "Vasco da Gama",
+  "Mormugao",
+  "Mapusa",
+  "Ponda",
+  "Calangute",
+  "Candolim",
+  "Porvorim",
+  "Bicholim",
+  "Curchorem",
+  "Canacona",
+  "Pernem",
+  "North Goa",
+  "South Goa"
+ ],
+ "title": "The Goa Land Development and Building Construction Regulations, 2010 (incorporating amendments up to September 2018)",
+ "date": "2018-09",
+ "short": "Goa Building Regulations 2010",
+ "url": "https://tcp.goa.gov.in/wp-content/uploads/2018/12/Gldbcr_2010_original-_Amm2018sept-with_appeal-fee.pdf",
+ "source_kind": "official",
+ "amendments": "Base is the Town and Country Planning department's own consolidation to September 2018. Also read: June 2019, February 2020, 9 August 2023 (fire rules; read on a law site), November 2024, December 2025 and 6 August 2026. None changes the gaps, FAR, coverage or height of S1 to S4 below 15 m. The drafts of August 2022 and April 2023 replace the road-width table (Annexure XII); the December 2025 notification shows that a new Annexure XII is in force, but its final 2023 text was not found.",
+ "gaps": [
+  {"when": {"width": [0, 13.01], "height": [0, 7.61]}, "front": 3.0, "rear": 3.0, "side1": 1.5, "side2": 1.5, "file": "sources/goa/consol2018.txt", "page": 69, "quote": 0, "front_file": "sources/goa/consol2018.txt", "front_page": 67, "front_quote": 1, "note": "One home of ground plus one floor on a plot with frontage up to 13 m (original survey, mundkarial or approved layout plot). Sides 1.5 m; the rear stays 3 m from Table IV. Only weather boards and roof edges up to 30 cm may project."},
+  {"when": {"height": [0, 7.61]}, "front": 3.0, "rear": 3.0, "side1": 3.0, "side2": 3.0, "file": "sources/goa/consol2018.txt", "page": 67, "quote": 2, "front_file": "sources/goa/consol2018.txt", "front_page": 67, "front_quote": 1},
+  {"when": {"height": [7.61, 9.01]}, "front": 3.0, "rear": 3.5, "side1": 3.5, "side2": 3.5, "file": "sources/goa/consol2018.txt", "page": 67, "quote": 2, "front_file": "sources/goa/consol2018.txt", "front_page": 67, "front_quote": 1},
+  {"when": {"height": [9.01, 11.51]}, "front": 3.0, "rear": 4.0, "side1": 4.0, "side2": 4.0, "file": "sources/goa/consol2018.txt", "page": 67, "quote": 2, "front_file": "sources/goa/consol2018.txt", "front_page": 67, "front_quote": 1},
+  {"when": {"height": [11.51, 15]}, "front": 3.0, "rear": 5.0, "side1": 5.0, "side2": 5.0, "file": "sources/goa/consol2018.txt", "page": 67, "quote": 2, "front_file": "sources/goa/consol2018.txt", "front_page": 67, "front_quote": 1, "note": "Above the 11.5 m limit of S2; applies to zone S1."},
+  {"when": {"height": [15, null]}, "front": 6.0, "rear": 6.0, "side1": 6.0, "side2": 6.0, "file": "sources/goa/lq2023.txt", "page": 1, "quote": 3, "front_file": "sources/goa/consol2018.txt", "front_page": 67, "front_quote": 1, "note": "A building of 15 m or more is a high-rise and needs 6 m of open space on all sides.", "source_kind": "mirror"}
+ ],
+ "limits": [
+  {"when": {"height": [0, 7.61]}, "far": 0.8, "cover": 50, "height": 11.5, "file": "sources/goa/consol2018.txt", "page": 80, "quote": 4, "cover_file": "sources/goa/consol2018.txt", "cover_page": 81, "cover_quote": 5, "note": "Cover is 50% only for ground plus one floor; otherwise 40%. FAR printed as 80 (percent) [converted]."},
+  {"when": {}, "far": 0.8, "cover": 40, "height": 11.5, "file": "sources/goa/consol2018.txt", "page": 80, "quote": 4, "note": "FAR printed as 80 (percent) [converted]."}
+ ],
+ "parking": [
+  {"when": {"built": [0, 75.01]}, "cars": 1, "file": "sources/goa/consol2018.txt", "page": 109, "quote": 6},
+  {"when": {"built": [75.01, 100.01]}, "cars": 1.25, "file": "sources/goa/consol2018.txt", "page": 109, "quote": 6},
+  {"when": {"built": [100.01, 150.01]}, "cars": 1.5, "file": "sources/goa/consol2018.txt", "page": 109, "quote": 6},
+  {"when": {}, "cars": 2, "file": "sources/goa/consol2018.txt", "page": 109, "quote": 6}
+ ],
+ "minimums": {"stair_width": 0.9, "tread": 0.27, "riser": 0.175, "bath_area": 1.5, "bath_width": 1.0, "wc_area": 1.25, "wc_width": 1.0, "balcony_max": 1.5, "file": "sources/goa/consol2018.txt", "page": 125, "quotes": {"stair_width": "Every staircase flight shall have a minimum width of 90 cms. clear of handrail, pardi, etc., for residential units. No step shall have a riser of more than 17.5 cms. and a tread of less than 27 cms.", "tread": "Every staircase flight shall have a minimum width of 90 cms. clear of handrail, pardi, etc., for residential units. No step shall have a riser of more than 17.5 cms. and a tread of less than 27 cms.", "riser": "Every staircase flight shall have a minimum width of 90 cms. clear of handrail, pardi, etc., for residential units. No step shall have a riser of more than 17.5 cms. and a tread of less than 27 cms.", "bath_area": "(iii)In case of a bathroom exclusive of water closet compartment the floor area shall not be less than 1.50 m2 and the smallest side shall not be less than 1.00 meters.", "bath_width": "(iii)In case of a bathroom exclusive of water closet compartment the floor area shall not be less than 1.50 m2 and the smallest side shall not be less than 1.00 meters.", "wc_area": "(iv) In case of separate water closet compartment the floor area shall not be less than 1.25 m2 and the smallest side not less than 1.00 meter.", "wc_width": "(iv) In case of separate water closet compartment the floor area shall not be less than 1.25 m2 and the smallest side not less than 1.00 meter.", "balcony_max": "[(bb) Balcony projection shall be permitted to the extent of 1.5 meters. Balcony projection of 3.00 meters shall be allowed only when the balcony immediately above is at least 6 meter above. Further, the maximum area under Balcony at each floor shall be limited to 30 % of respective floor area.]"}},
+ "counts": {"balcony_in_far": false, "stilt_parking_in_far": false, "stilt_in_height": false, "file": "sources/goa/consol2018.txt", "page": 34, "quote": 7, "stilt_quote": 8, "stilt_height_quote": 9, "note": "Balconies are free up to 1.5 m depth and 30% of the floor's area. A stilt floor is free if at most 2.5 m high below the beam. Height is measured from the top of the stilt."},
+ "not_encoded": [
+  "Other house zones, same 3 m front and same height-based gaps, 40% cover: S1 FAR 100 and 15.0 m; S3 FAR 60 and 9.0 m; S4 FAR 50 and 7.6 m.",
+  "Villages under the Regional Plan: VP1 FAR 80 (60 on plots of 4000 sq m or more); VP2 FAR 60 (50 on plots of 4000 sq m or more) and 9.0 m height including stilt.",
+  "In existing municipal areas a side gap may fall to 1.5 m if no light or air is taken from that side, and to zero in densely built areas where neighbours already touch the boundary.",
+  "Height is measured from the plinth (up to 0.9 m above the road) to the top slab, or to the eaves of a sloping roof.",
+  "Plots with only a traditional path or an access of 3 m or less: ground plus one floor and at most 200 sq m of floor area; access over 4.5 m and under 6 m: ground plus one and at most 350 sq m (regulation 4.11).",
+  "Table IV prints single heights (7.60, 9.00, 11.50, 15.00 m); each is read as 'up to' that height.",
+  "Table VIII asks for a 6 m road, but a single family house is exempt from the 6 m right of way at site (note 16).",
+  "Conservation zones, coastal (CRZ) land, orchard and agricultural zones have their own limits.",
+  "Parking rows use the extra key 'built' (floor area of the home, sq m). The rule prints 1.25 and 1.5 spaces per home.",
+  "Combined bath and WC: 3.0 sq m, 1.25 m wide."
+ ],
+ "confidence": "high",
+ "why": "Official consolidated text with later gazette amendments read one by one; the zone choice (S2) matters because FAR and height differ by zone.",
+ "quotes": [
+  "4.7. Further restrictions/relaxations.— (a) 90[For original survey plots or mundkarial plots or plots of approved layout having frontage up to 13.00 meters, construction of single dwelling units may be permitted with side setbacks of 1.50 meters allowing normal light and ventilation, provided the construction is limited to ground and one upper floor only and that no projection shall be permitted",
+  "TABLE-III Zone Setback in meters Residential - S1, S2, S3, S4, 3.00",
+  "84 [TABLE-IV] Height of the building Side/Rear Setbacks (1) (2) 7.60 m. 3.00 m. 9.00 m. 3.50 m. 11.50 m. 4.00 m. 15.00 m. 5.00 m.",
+  "The approach to the building and open spaces on all its sides shall be not less than 6 meters",
+  "RESIDENTI AL (ODP/Zoning Plan) S-4/R-4 6.00 m 40% 50 3.00 m 07.60 m S-3/R-3 6.00 m 40% 60 3.00 m 09.00 m S-2/R-2 6.00 m 40% 80 3.00 m 11.50 m S-1/R-1 6.00 m 40% 100 3.00 m 15.00 m",
+  "(5) In zones where the coverage is specified as 40%, the same may be relaxed to 50% if the construction is restricted to ground and one upper floor only.",
+  "Type of use Minimum Parking Requirement 1 2 I. Residential buildings/flats/apartments 1.00 for every Up to floor area of 75 dwelling unit m2 1.25 for every Floor area more than dwelling unit 75 m2 up to 100 m2 1.50 for every Floor area more than dwelling unit 100 m2 up to 150 m2 2.00 for every Floor area above 150 dwelling unit m2",
+  "(b) Balcony or Verandah projecting/recessed up to 1.50 meter from the wall. If the projection/recess is more than 1.50 meter, then the area beyond 1.50 meter shall be added in computation of floor area.",
+  "[(d) Entire stilt area at any level, if the floor height does not exceed 2.50 meters below the beam bottom.",
+  "(i) If the building is provided with the stilts at the ground level, the height shall be measured from top of the stilt floor."
+ ]
+}

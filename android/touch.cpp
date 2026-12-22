@@ -191,22 +191,31 @@ static void placeLimits(Rect r) {
     const Plan &plan=app.plan;
     const Plot &p=plan.plot;
     BuildingUse use=buildingUse(plan);
-    houseForms({r.x,r.y,r.w,36});
-    double height=(r.h-40)/3,y=r.y+40;
-    for (int i=0;i<2;++i) {
-        double limit=i ? p.heightLimit : p.ratioLimit,used=i ? use.height : use.ratio;
+    double y=houseForms(r.x,r.y,fmax(330,r.w));
+    if (sharedSide(p)>=0) {
+        sharedWall({r.x+4,y,r.w-4,34});
+        y+=38;
+    }
+    bool outside=placeRules(plan).outside;
+    const char *notice=outside ? "This rulebook gives no gaps for this plot, road or height. Ask your local authority." : findPlace(p.place)->note;
+    if (notice[0]) y=wrappedText(notice,r.x+4,y+7,r.w-8,12,outside ? warning : muted)-6;
+    double height=fmin(40,(bottom(r)-y)/(p.coverLimit ? 4 : 3));
+    for (int i=p.coverLimit ? 0 : 1;i<3;++i) {
+        double limit=i==2 ? p.heightLimit : i ? p.ratioLimit : p.coverLimit,used=i==2 ? use.height : i ? use.ratio : use.cover;
         bool over=limit && used>limit+.0001;
         char now[32],most[32],text[72];
-        if (i) {
+        if (i==2) {
             lengthText(now,sizeof(now),used);
             lengthText(most,sizeof(most),limit);
         } else {
-            snprintf(now,sizeof(now),"%.2f",used);
-            snprintf(most,sizeof(most),"%g",limit);
+            snprintf(now,sizeof(now),i ? "%.2f" : "%.0f%%",used);
+            snprintf(most,sizeof(most),i ? "%.4g" : "%g%%",limit);
         }
-        snprintf(text,sizeof(text),"%s of %s",now,most);
-        label(i ? "Height" : "Floor area (FSI)",r.x+4,y+height/2-3,13.5,ink,true);
-        label(limit ? text : now,right(r)-4,y+height/2-3,13.5,over ? warning : pine,true,1);
+        if (limit) snprintf(text,sizeof(text),"%s of %s",now,most);
+        else snprintf(text,sizeof(text),"%s, no limit",now);
+        const char *names[]={"Ground cover","Floor area (FSI)","Height"};
+        label(names[i],r.x+4,y+height/2-3,13.5,ink,true);
+        label(text,right(r)-4,y+height/2-3,13.5,over ? warning : pine,true,1);
         if (limit) {
             fill({r.x+4,y+height-8,r.w-8,4},edge,2);
             fill({r.x+4,y+height-8,(r.w-8)*fmin(1,used/limit),4},over ? warning : 0x2f9a63,2);
@@ -248,10 +257,12 @@ static void marginTools(Rect r) {
         return;
     }
     double height=fmin(47,(bottom(r)-y)/4);
+    bool outside=placeRules(design()).outside;
     for (int i=0;i<4;++i) {
         Field field=(Field)(Front+i);
         char text[32];valueText(text,sizeof(text),gapValue(design().plot,field));
         label(names[i],r.x+4,y+height/2,14,app.activeEdge==field ? pine : ink,true);
+        if (outside && gapValue(design().plot,field)<epsilon) label("No rule found",r.x+54,y+height/2,12.5,muted);
         tile({right(r)-192,y+2,44,height-4},NudgeGap,-field,nullptr,false,MinusIcon);
         tile({right(r)-143,y+2,94,height-4},EditField,field,text,app.activeEdge==field);
         tile({right(r)-44,y+2,44,height-4},NudgeGap,field,nullptr,false,AddIcon);

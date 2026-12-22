@@ -1,0 +1,76 @@
+{
+ "id": "haryana",
+ "covers": "All of Haryana outside core areas: HSVP sectors, licensed colonies, municipal areas",
+ "aliases": [
+  "Haryana",
+  "Gurugram",
+  "Gurgaon",
+  "Faridabad",
+  "Panchkula",
+  "Panipat",
+  "Karnal",
+  "Sonipat",
+  "Rohtak",
+  "Hisar",
+  "Ambala",
+  "Yamunanagar",
+  "Kurukshetra",
+  "Rewari",
+  "Manesar",
+  "Bahadurgarh",
+  "Sirsa",
+  "Bhiwani",
+  "Jind"
+ ],
+ "title": "The Haryana Building Code, 2017 (with amendments up to 13.08.2026)",
+ "date": "2026-08",
+ "short": "Haryana Building Code 2017 (2026)",
+ "url": "https://tcpharyana.gov.in/Haryana%20Building%20Code/hbc2017_upto_13082026.pdf",
+ "source_kind": "official",
+ "amendments": "The consolidated code of the Town and Country Planning Department with amendments up to 13.08.2026 (one dwelling unit per floor, at most four per plot) was used. The stilt + 4 floors memo of 02.07.2024 (hsvphry.org.in) was read. Press reports of 03.11.2026 describe a PROPOSAL to write a maximum FAR of 264% (up to 250 sq m) and 240% (250 to 1000 sq m) into the code; no notification was found, so it is not included.",
+ "gaps": [
+  {"when": {"area": [0, 75.01]}, "front": 1, "rear": 1.5, "side1": 0, "side2": 0, "file": "sources/haryana/hbc2026.txt", "page": 45, "quote": 0},
+  {"when": {"area": [75.01, 150.01]}, "front": 1.5, "rear": 2, "side1": 0, "side2": 0, "file": "sources/haryana/hbc2026.txt", "page": 45, "quote": 0},
+  {"when": {"area": [150.01, 250.01]}, "front": 2, "rear": 2, "side1": 0, "side2": 0, "file": "sources/haryana/hbc2026.txt", "page": 45, "quote": 0},
+  {"when": {"area": [250.01, null]}, "front": 3, "rear": 3, "side1": 0, "side2": 0, "file": "sources/haryana/hbc2026.txt", "page": 45, "quote": 0}
+ ],
+ "limits": [
+  {"when": {"area": [0, 100.01]}, "far": 1.65, "cover": 75, "height": 16.5, "file": "sources/haryana/hbc2026.txt", "page": 44, "quote": 1},
+  {"when": {"area": [100.01, 250.01]}, "far": 1.45, "cover": 75, "height": 16.5, "file": "sources/haryana/hbc2026.txt", "page": 44, "quote": 1},
+  {"when": {"area": [250.01, 350.01]}, "far": 1.3, "far_max": 2.4, "cover": 66, "height": 16.5, "file": "sources/haryana/hbc2026.txt", "page": 44, "quote": 1, "far_max_file": "sources/haryana/s4-2024.txt", "far_max_page": 2, "far_max_quote": 2},
+  {"when": {"area": [350.01, 500.01]}, "far": 1.2, "far_max": 2.4, "cover": 66, "height": 16.5, "file": "sources/haryana/hbc2026.txt", "page": 44, "quote": 1, "far_max_file": "sources/haryana/s4-2024.txt", "far_max_page": 2, "far_max_quote": 3},
+  {"when": {"area": [500.01, 1000.01]}, "far": 1.0, "far_max": 2.4, "cover": 66, "height": 16.5, "file": "sources/haryana/hbc2026.txt", "page": 44, "quote": 1, "far_max_file": "sources/haryana/s4-2024.txt", "far_max_page": 2, "far_max_quote": 4}
+ ],
+ "parking": [
+  {"when": {"area": [0, 100.01]}, "cars": 0.5, "per": "floor", "file": "sources/haryana/hbc2026.txt", "page": 58, "quote": 5},
+  {"when": {"area": [100.01, 250]}, "cars": 1, "per": "floor", "file": "sources/haryana/hbc2026.txt", "page": 58, "quote": 5},
+  {"when": {"area": [250, 500]}, "cars": 1.5, "per": "floor", "file": "sources/haryana/hbc2026.txt", "page": 58, "quote": 5},
+  {"when": {"area": [500, null]}, "cars": 2, "per": "floor", "file": "sources/haryana/hbc2026.txt", "page": 58, "quote": 5}
+ ],
+ "minimums": {"stair_width": 0.9, "tread": 0.25, "riser": 0.19, "bath_area": 1.8, "bath_width": 1.2, "wc_area": 1.1, "wc_width": 0.9, "balcony_max": 1.8, "file": "sources/haryana/hbc2026.txt", "quotes": {"stair_width": "1 66 Upto 16.5 0.9 0.25 (without 0.19] [Residential metres nosing) height (residential plotted)", "tread": "1 66 Upto 16.5 0.9 0.25 (without 0.19] [Residential metres nosing) height (residential plotted)", "riser": "1 66 Upto 16.5 0.9 0.25 (without 0.19] [Residential metres nosing) height (residential plotted)", "bath_area": "4 Bathroom 1.80 1.20 2.45 Not applicable 5 Water 1.1 0.90 2.45 Closet 6", "bath_width": "4 Bathroom 1.80 1.20 2.45 Not applicable 5 Water 1.1 0.90 2.45 Closet 6", "wc_area": "4 Bathroom 1.80 1.20 2.45 Not applicable 5 Water 1.1 0.90 2.45 Closet 6", "wc_width": "4 Bathroom 1.80 1.20 2.45 Not applicable 5 Water 1.1 0.90 2.45 Closet 6", "balcony_max": "(2) 74[Balcony of a width of maximum 1.80 metres in front and rear sides of a plot can be permitted within the plot. No Balcony beyond the rear zoning shall be permitted.]"}},
+ "counts": {"balcony_in_far": false, "stilt_parking_in_far": false, "stilt_in_height": true, "quote": 6},
+ "not_encoded": [
+  "The code prints coverage and FAR as slabs and its own worked example (page 42-43) adds them up slab by slab, as in income tax: the first part of the plot gets the first percentage, the next part the next one. A row here carries the rate of the slab the plot falls in, which is stricter than the true average for a larger plot (example in the code: a 354.1 sq m plot averages higher than its own slab rate).",
+  "No coverage or FAR slab is printed for residential plots above 1000 sq m, so there is no limits row above that size.",
+  "The code prints no side gap for plotted houses; 0 is used because the table has front and rear only.",
+  "Where a zoning plan or architectural control sheet exists (most HSVP sectors and licensed colonies) it decides the gaps; the tables are the fallback.",
+  "Height 16.5 m is printed as 'G+3 Floor (including stilt (S+4 Floor))'. Note V of the same clause still says 15 m where stilts are used; the table was amended later. Stilt parking is mandatory from the 3rd/4th floor in Gurugram-Manesar and from the 4th floor elsewhere.",
+  "Stilt + 4 floors (memo of 02.07.2024): free in colonies planned at 18 persons per plot; in colonies planned at 13.5 persons per plot only on a road of 10 m or wider, with the consent of all adjoining owners or a 1.8 m side gap on all floors. Quote: (b) side setback of 1.8 meters (on all floors) being maintained from the adjoining plot(s).",
+  "Only one dwelling unit on a floor and at most four per plot (amendment of 13.08.2026).",
+  "Extra FAR can be bought (note I of the clause). The 2024 rate memo prints a maximum of 2.4 for plots above 250 sq m; no official figure for plots up to 250 sq m was found.",
+  "Parking is per floor (row key 'per'). The printed sizes overlap at exactly 100, 250 and 500 sq m; 500 and above is taken as the higher class, and 250 as the 1.5 class.",
+  "Balconies: up to 1.8 m wide in front and rear inside the plot, none beyond the rear zoning line; 1.0 m in a side gap on plots of 300 sq m or more."
+ ],
+ "confidence": "high",
+ "why": "Read from the department's own consolidated code dated 13.08.2026. Slab arithmetic and zoning plans can change the result for a particular plot.",
+ "slabs": true,
+ "quotes": [
+  "VII. Plot setbacks (areas other than core areas) Sr. Area of Plot (in square Minium Minimum No metres) Front Rear Setback (In Setback (in meters) meters) 1. Upto 75 square metres 1.0 1.5 2. Above 75upto 150 1.5 2.0 square metres 3. Above 150 upto 250 2.0 2.0 square metres 4. Above 250 square 3.0 3.0 metres Note: No Balcony beyond the rear zoning shall be permitted]",
+  "(a) 33[Plotted Sr. Plot area slabs Maximum Permissib Maximu Maximum no. permissible le m permissible Ground Basement permissib Height (G+3 Coverage le Floor Floor) Area (including Ratio stilt (S+4 (FAR) Floor)) (in metres) 1 Upto 100 square 75% Single 165 % 16.5 metres level 2 Above 100 to 250 75% Single 145 % 16.5 square metres level 3 Above 250 to 350 66% Single 130 % 16.5 square metres level 4 Above 350 to 500 66 % Single 120 % 16.5 square metres level 5 Above 500 to 1000 66 % Single 100 % 16.5] square metres level",
+  "Above 250 66 1.3 2.4 4500 3600 2700 2250 1800 1350",
+  "Above 350 66 1.2 2.4 6500 5200 3900 3250 2600 1955",
+  "Above 500 66 1.0 2.4 10000 8000 6000 5000 4000 3000",
+  "(1) 55[For plots situated in residential plotted colony, Sr. no. Size of plot No of ECS 1 500 Sq.mt. and 2 ECS per Floor in stilt/open above within the plot. 2 250 Sq.mt. and upto 1.5 ECS per Floor in stilt/open 500 Sq.mt within the plot. 3 100 Sq.mt. and upto 1 ECS per Floor in stilt/open 250 Sq.mt. within the plot. 4 Upto 100 Sq.mt. 0.5 ECS per Floor in stilt/open within the plot.",
+  "For the purpose of calculating FAR, cantilevered, permitted roof projections, lift room, mumty, balcony, basement or any floor if used for parking, services and storage, stilt area (unenclosed) proposed to be used for parking/ pedestrian plaza"
+ ]
+}

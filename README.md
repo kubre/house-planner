@@ -1,6 +1,6 @@
 # House Planner
 
-House Planner 2.1 lets you start with the land area alone. The Android app, the offline web page and the desktop app use the same C++ geometry, room editor, 3D renderer and editable plan files.
+House Planner 2.2 lets you start with the land area alone. The Android app, the offline web page and the desktop app use the same C++ geometry, room editor, 3D renderer and editable plan files.
 
 ## Start here
 
@@ -25,11 +25,22 @@ Select **3D → Exterior → Street view** on desktop. Use **Walk in** to start 
 
 Open **Rules** and select the box under the title. Search for your state or city, or choose **Custom** to enter your own numbers.
 
-- **Rules ready** covers 28 Maharashtra corporations and other Maharashtra towns and villages under the common state rulebook. The app fills in the gaps, floor area limit and height limit for your road width and plot size, and updates them when you change the road, land or number of floors.
-- **No rules yet** covers every other state and union territory, plus Mumbai, Lonavala and the Maharashtra hill stations, which have separate rulebooks. Enter your own numbers there.
-- Choose **Detached**, **Semi-detached**, **Row house** or **Old town**. Choose **Semi-detached** again to swap the shared side. Old town means the congested area marked on the development plan, or a village gaothan.
+- **Rules ready** means the app has the local rulebook. It fills in the gaps, ground cover, floor area and height limits for your road width and plot size, and updates them when you change the road, land or number of floors.
+- **No rules yet** means no readable rulebook was found for that place. Enter your own numbers there.
+- Most states use one rulebook. Cities, hill areas and old towns with their own rules have separate entries. [Rulebook sources](rulebooks/SOURCES.md) lists every document, its date and what the app does not cover.
+- Choose **Detached**, **Semi-detached**, **Row house** or **Old town** where the rulebook treats them differently. A semi-detached house shares its wall with the neighbouring house, or with the side nearest the rooms. Use **Shared wall: Left / Right** to change the side, or type 0 for the gap on the side that should share the wall. Old town means the congested area marked on the development plan, or an old village area.
+- When a rulebook has no gaps for your plot size, road or height, the panel says so.
 
-Choosing a place never moves your rooms. If the house breaks a rule in Enforce, the app switches to Warn.
+Choosing a place never moves your rooms. If the house breaks a rule in Enforce, the app switches to Warn. The same happens when you open a plan from an older version and its place now has rules.
+
+### How the numbers are used
+
+- Each storey counts as 3 m high. Custom rules use 3.048 m.
+- The app shows the largest floor area a rulebook allows, including the part you pay for. An amber bar means the house is above the basic amount.
+- Uttar Pradesh, Haryana and the planned areas of Punjab add up limits in slabs of plot area. The app does the same.
+- Some gaps are measured from the centre of the road. The app uses the main road width you enter.
+- On a corner plot, only Maharashtra sets a gap for the second road. Check the others with your local authority.
+- A rulebook describes the usual case. A layout plan, zoning plan or local plan can be stricter.
 
 ### Maharashtra coverage
 

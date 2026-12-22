@@ -493,12 +493,19 @@ BuildingLimit limitBroken(const Plan &plan,const Plan &before);
 
 struct Locality {
     int code;
-    const char *name,*other,*note="";
+    const char *name,*state,*other,*note="";
 };
 
 struct PlaceRules {
     double gap[4];
-    double basicRatio,ratio,height;
+    double basicRatio,ratio,cover,height;
+    bool outside;
+};
+
+struct AreaCount {
+    double balcony;
+    bool parkingArea,parkingHeight;
+    double storey;
 };
 
 enum RuleStatus { RuleMet, RuleBroken };
@@ -509,14 +516,24 @@ struct RuleCheck {
     RuleStatus status;
 };
 
-constexpr int ruleCheckLimit=4,placeLimit=80;
+constexpr int ruleCheckLimit=4,placeLimit=160;
 const Locality *findPlace(int code);
 bool rulebook(int code);
 int searchPlaces(const char *query,const Locality **found,int capacity);
+int houseFormChoices(const Plot &p);
+const char *rulebookTitle(const Plot &p);
+void matchedName(char *text,int capacity,const char *query,const Locality &place);
+AreaCount areaCount(const Plot &p);
+double balconyEdge(const Plot &p,int side);
+int sharedSide(const Plot &p);
+void shareSide(Plot &p,int side);
+void ruleLength(char (&text)[24],double feet,bool metric);
+void shareWithNeighbour(Plan &plan);
 bool houseFormAllowed(const Plot &p,HouseForm form);
 bool parkingFloor(const Plan &plan,int floor);
 PlaceRules placeRules(const Plan &plan);
 bool followPlace(Plan &plan);
+void refreshPlace(Plan &plan);
 void choosePlace(Plan &plan,int code);
 int ruleChecks(const Plan &plan,RuleCheck *checks);
 bool ruleBroken(const Plan &plan);

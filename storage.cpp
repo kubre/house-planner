@@ -386,6 +386,7 @@ bool loadPlan(const char *file, Plan &plan) {
     fclose(in);
     if (ok) {
         restoreAutomaticLandings(loaded);
+        refreshPlace(loaded);
         plan = loaded;
     }
     return ok;

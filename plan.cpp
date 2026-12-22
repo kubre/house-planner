@@ -189,7 +189,7 @@ double areaInsideSetbacks(const Plot &plot,const Space &space) {
 static double balconyClearance(const Plan &plan,int floor,int side) {
     double clearance=plan.floors*storeyHeight<mm(24000) ? mm(2000) : mm(floor==1 ? 6000 : 4500);
     const Plot &p=plan.plot;
-    if (rulebook(p.place)) return fmin(p.form==OldTown ? mm(1000) : clearance,setback(p,side));
+    if (rulebook(p.place)) return fmin(balconyEdge(p,side),setback(p,side));
     return fmax(clearance,requiredSetback(p,side,false));
 }
 

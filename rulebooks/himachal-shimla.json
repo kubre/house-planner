@@ -1,0 +1,29 @@
+{
+ "id": "himachal-shimla",
+ "covers": "Shimla Planning Area (municipal corporation area and the planning area around it)",
+ "aliases": [
+  "Shimla",
+  "Shimla Planning Area",
+  "Dhalli",
+  "New Shimla",
+  "Tutu",
+  "Totu"
+ ],
+ "title": "Development Plan, Shimla Planning Area, 2041 (published 20.06.2023 by press and legal-update sources)",
+ "date": "2023-06",
+ "short": "Shimla Development Plan 2041",
+ "url": "https://tcp.hp.gov.in/Application/uploadDocuments/devlopmentPlan/PlanDoc020220507_122327.pdf",
+ "source_kind": "official",
+ "amendments": "Only the consultant's DRAFT plan of February 2022 could be opened (sources/himachal/shimla-mc.pdf, regulations from page 241). It is not in force and the notified text of June 2023 may differ, so nothing from it is encoded.",
+ "gaps": [],
+ "limits": [],
+ "parking": [],
+ "minimums": {},
+ "counts": {},
+ "not_encoded": [
+  "The plan has separate house tables for the core area, the other built-up areas and the green belts. Press reports: one storey and attic in green belts, two storeys and attic in the core area, three storeys and attic elsewhere, each with a parking floor on motorable roads."
+ ],
+ "confidence": "none",
+ "why": "The notified plan could not be opened: tcp.hp.gov.in refuses downloads (403), the Web Archive has no copy of the Shimla plan file, and the copy linked by a legal-update service returned an error page.",
+ "quotes": []
+}

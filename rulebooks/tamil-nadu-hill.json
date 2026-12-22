@@ -1,0 +1,45 @@
+{
+ "id": "tamil-nadu-hill",
+ "covers": "Notified hill stations of Tamil Nadu (Udhagamandalam, Coonoor, Kotagiri, Kodaikanal and any other notified station)",
+ "aliases": [
+  "Ooty",
+  "Udhagamandalam",
+  "Coonoor",
+  "Kotagiri",
+  "Kodaikanal",
+  "Yercaud",
+  "Yelagiri",
+  "Valparai",
+  "Nilgiris"
+ ],
+ "title": "Tamil Nadu District Municipalities (Hill Stations) Building Rules, 1993",
+ "date": "1993",
+ "short": "TN Hill Stations Rules 1993",
+ "url": "https://onlineppa.tn.gov.in/sites/default/files/2023-12/Tamil_Distrit_Municipalities_HillStations_Building_1993%20%284%29.pdf",
+ "source_kind": "official",
+ "amendments": "Rule 26 of the TNCDBR 2019 keeps these rules in force. The copy is the one now served by the state permit portal and includes a later tea factory proviso; no separate later amendment for houses was found.",
+ "gaps": [
+  {"when": {}, "front": 1.3, "rear": 0, "side1": 0, "side2": 0, "file": "sources/tamil-nadu/hill1993.txt", "page": 11, "quote": 0}
+ ],
+ "limits": [
+  {"when": {}, "cover": 75, "height": 7.0, "file": "sources/tamil-nadu/hill1993.txt", "page": 12, "quote": 1}
+ ],
+ "parking": [],
+ "minimums": {"stair_width": 0.6, "tread": 0.25, "riser": 0.175, "bath_area": 1.8, "bath_width": 1.2, "wc_area": 1.08, "wc_width": 0.9, "file": "sources/tamil-nadu/hill1993.txt", "quotes": {"stair_width": "The clear width of the stairways shall not be less than 60 centimetres excluding the hand rails.", "riser": "No riser shall be more than 17.5 centimetres and no tread width less than 25 centimetres.", "tread": "No riser shall be more than 17.5 centimetres and no tread width less than 25 centimetres.", "bath_area": "1.8 square metres with 1.5 metres by 1.2 metres.", "bath_width": "1.8 square metres with 1.5 metres by 1.2 metres.", "wc_area": "1.08 square metres with 0.9 metre by 1.2 metres", "wc_width": "1.08 square metres with 0.9 metre by 1.2 metres"}},
+ "counts": {"balcony_in_far": null, "stilt_parking_in_far": null, "stilt_in_height": null, "quote": 2},
+ "not_encoded": [
+  "The rules fix only the front gap (1.3 m from the street). If the house is not separate from its neighbours on two sides, one-fourth of the plot must stay open to the sky; this is entered as 75% coverage. A house separate on two sides has no stated coverage limit.",
+  "No side or rear gap in metres and no FAR is set.",
+  "The top floor must have a sloped roof (rule 10 and rule 11(3)).",
+  "Height is reckoned from the general ground level and at every point of the ground.",
+  "Hill Area Conservation Authority clearance is needed in HACA villages.",
+  "Two risers plus one tread must be 60 to 62.5 cm."
+ ],
+ "confidence": "medium",
+ "why": "Clear official text, but a 1993 rule set; later local orders may exist.",
+ "quotes": [
+  "(a) Within 1.3 metres of the boundary of the street, and … (4) Where a building wholly or partly intended for human habitation is not separated from the adjoining buildings on two sides, an open space of not less than one- fourth of the area of the site shall be left as space open to the sky.",
+  "The height of a building shall not exceed seven metres. … (4) Where a building wholly or partly intended for human habitation is not separated from the adjoining buildings on two sides, an open space of not less than one- fourth of the area of the site shall be left as space open to the sky.",
+  ""
+ ]
+}

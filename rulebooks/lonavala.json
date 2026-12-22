@@ -1,0 +1,26 @@
+{
+ "id": "lonavala",
+ "covers": "Lonavala Municipal Council (the town, with Khandala).",
+ "aliases": [
+  "Khandala",
+  "Lonavla"
+ ],
+ "title": "Development Control Regulations of the Lonavala Municipal Council",
+ "date": null,
+ "short": "Lonavala town rules",
+ "url": null,
+ "source_kind": null,
+ "amendments": "",
+ "gaps": [],
+ "limits": [],
+ "parking": [],
+ "minimums": {},
+ "counts": {},
+ "not_encoded": [
+  "A Bombay High Court order (PIL 93 of 2007, 2025:BHC-AS:30822-DB) asks for a new development plan and regulations; no sanctioned new text was found.",
+  "For villages around the town see lonavala-karla."
+ ],
+ "confidence": "none",
+ "why": "The town's own regulations were not found. Tried: web search, the municipal site names (none answered), a document site copy that is gone (idoc.pub), and Scribd 51368507, which carries this title but is the Pune region text for the area around the town. Maharashtra's unified regulations exclude the Lonavala Municipal Council, so they cannot be used instead.",
+ "quotes": []
+}
