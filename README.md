@@ -1,6 +1,6 @@
 # House Planner
 
-House Planner 2.10 lets you start with the land area alone. The Android app, the offline web page and the desktop app use the same C++ geometry, room editor, 3D renderer and editable plan files.
+House Planner 3.0 lets you start with the land area alone. The Android app, the offline web page and the desktop app use the same C++ geometry, room editor, 3D renderer and editable plan files.
 
 ## Start here
 
@@ -95,7 +95,9 @@ The black dashed line appears to leave 2.25 m at the front, 1.50 m at the back a
 
 ## Ready-made floors
 
-Open an empty floor to see complete floors that fit between its setback lines and around its stairs: two bedrooms, two bedrooms with a balcony, one- and two-bedroom homes, a bedroom with an office, or a hall with a kitchen or balcony. Three bedrooms appear when the floor is large enough. Point at a floor to preview it on the plan, then click to use it. On a floor that already has rooms, choose **Ready-made floors**, or **Ready-made** on a phone. This replaces the rooms on that floor, except the stairs. **Undo** brings them back.
+Open an empty floor to see complete floors that fit between its setback lines and around its stairs: two bedrooms, two bedrooms with a balcony, one- and two-bedroom homes, a bedroom with an office, or a hall with a kitchen or balcony. Three bedrooms appear when the floor is large enough. Point at a floor to preview it on the plan, then click to use it. On a floor that already has rooms, choose **Other layouts** and pick one under **Replace this floor**, or choose **Ready-made** on a phone. This replaces the rooms on that floor, except the stairs. **Undo** brings them back.
+
+**Other layouts** rearranges the rooms you already have. It keeps every room and shows arrangements that add no problem to the plan check. Lock the rooms you like: their position, size and furniture stay as they are. Point at a layout to preview it, click to use it, or choose **More**. On a phone, open **Rooms → Other layouts** and tap a room to keep it. A tight floor with a locked room can have few or no other layouts.
 
 **House ideas** shows up to six layouts for the whole house. A layout with a different number of floors shows its count.
 
@@ -162,7 +164,7 @@ The front setback stays on the lower edge of the plan when you move a road. The 
 - For a garden, terrace or home gym, add that space, select it and open its design controls. Try a garden seat, roof planters, a weights bench or a treadmill.
 - On desktop, drag the 5′8″ person onto clear floor to start walking there. The stair drawing shows a person beside one flight. The depth guide uses a 250 mm tread and does not check local building rules.
 - Problems show at once. A red **!** marks the room, a bar at the bottom says what is wrong, and its button fixes it. While you drag, a message names what is in the way and by how much. While you type a size, the field turns red if the size cannot work.
-- The number on the check mark at the top counts all problems. Select it, or **Rooms → Check plan** on a phone, to see them. You can undo every fix.
+- The number on the check mark at the top counts all problems. Select it, or **Rooms → Check plan** on a phone, to see them. **Fix all** applies every fix that does not remove a room and leaves the rest for you. You can undo every fix.
 
 ## See what fits while you draw
 
@@ -192,7 +194,7 @@ Open **3D → Interiors** and select a floor and room. You can also select the r
 
 On a computer, the walk and 3D views keep the same light, materials and shadows while you move, and sharpen in place when you stop. The plan view, phones and edits show a quick picture first. Saved floor images, 3D images and photos use the same light. PDF sheets stay as line drawings. The web page shows the quick picture only. On a Mac with Apple silicon, the graphics chip draws the plan, 3D, walk and exported pictures. If the chip is unavailable, the processor draws them.
 
-In **3D**, drag to rotate and scroll or pinch to zoom. **Exterior** changes the roof and walls. **Street view** faces the main road. Use **Walk in** to start at the entrance.
+In **3D**, drag a wall to move it. The label shows the exact size of the room, and the wall stops where a neighbouring room, a rule or the furniture sets the limit. The edit is the same as in the plan. On a phone, hold the wall until it lights up, then drag. Drag anywhere else to rotate, and scroll or pinch to zoom. **Exterior** changes the roof and walls. **Street view** faces the main road. Use **Walk in** to start at the entrance.
 
 **Inside** shows the room at eye level while you edit. **Walk** lets you move. Select a point on the floor to walk to it or select a room on the map to go there directly. Select the stairs or use **Up** and **Down**. Select **Edit room** during a walk, then **Resume** to return. Use **Eyes** for a first-person view or **Person** to follow a 5 ft 8 in figure. Some objects in front of the camera are cut away in Person view.
 
