@@ -1303,6 +1303,7 @@ static bool arrangeAroundStairs(Plan &plan,int floor,int stairs,const FloorIdea 
     double allowance=mm(plan.appearance.exteriorMM+plan.appearance.partitionMM*.5)-2*insideWall;
     FloorLayout rooms=homeFloor(site,reflect(steps),options,idea.bedrooms,!idea.living,allowance);
     if (!rooms.count) return false;
+    roundRooms(rooms,site,reflect(steps),plan.metric);
     for (int i=0;i<rooms.count;++i) rooms.bounds[i]=reflect(rooms.bounds[i]);
     int first=plan.spaces.count,previous=0,id=plan.spaces[stairs].id;
     if (!addLayout(plan,floor,rooms,{},previous)) return false;
@@ -1518,6 +1519,7 @@ bool flatLayout(Plan &plan,int idea) {
             HomeOptions options={LivingRooms,bedrooms[idea]-(use==1),false,false,balcony && use!=2,false,variant};
             FloorLayout found=homeFloor(frame,{},options,options.bedrooms,false,allowance);
             if (!found.count) continue;
+            roundRooms(found,frame,{frame.w,0,0,0},plan.metric);
             for (int turn=turned;turn<4;turn+=2) for (int mirror=0;mirror<2;++mirror) {
                 FloorLayout rooms=found;
                 fillSite(rooms,site,turn,mirror);

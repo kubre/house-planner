@@ -67,12 +67,14 @@ static void divide(const Plan &plan, Rect r, const int *indices, int count, int 
         double second=preferredMinimum(plan.spaces[indices[1]].kind);
         if (first+second<=length) ratio=limit(ratio,first/length,1-second/length);
     }
+    double step=plan.metric ? .05/metresPerFoot : .25;
+    auto part=[&](double length) {return limit(round(length*ratio/step)*step,0,length);};
     if (vertical) {
-        a.w=r.w*ratio;b.w=r.w-a.w;
+        a.w=part(r.w);b.w=r.w-a.w;
         if (variant&2) a.x=right(b);
         else b.x=right(a);
     } else {
-        a.h=r.h*ratio;b.h=r.h-a.h;
+        a.h=part(r.h);b.h=r.h-a.h;
         if (variant&4) a.y=bottom(b);
         else b.y=bottom(a);
     }
