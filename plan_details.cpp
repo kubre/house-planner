@@ -37,7 +37,7 @@ void detailsAction(Action action,int value) {
     cancelEdit();
     app.selected=app.lastAdded=0;
     app.scroll=0;
-    app.hand=app.dimensions=false;
+    app.hand=false;
     app.step=app.plan.spaces.count ? Rooms : Land;
     if (action==DetailsModel || action==DetailsPlan || action==DetailsWalk || action==CheckPlan ||
         action==ChooseInterior || action==SelectStairs) {

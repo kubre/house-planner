@@ -313,13 +313,50 @@ static void spaceLabel(const Plan &plan,const Space &s,bool selected=false) {
             twoLines=false;
         }
     }
-    double width=fmin(r.w-6, fmax(textWidth(name,size,true),twoLines ? textWidth(areaText,12) : 0)+18);
+    double nameWidth=textWidth(name,size,true);
+    bool lit=direct>=.01;
+    if (nameWidth+10>r.w && nameWidth+18<r.h) {
+        y=limit(y,r.y+nameWidth/2+9,bottom(r)-nameWidth/2-9);
+        cairo_save(pen);
+        cairo_translate(pen,midX(r),y);
+        cairo_rotate(pen,-pi/2);
+        fill({-nameWidth/2-7,-10,nameWidth+14,20},0xfffffc,1,.92);
+        label(name,0,0,size,ink,true,.5);
+        cairo_restore(pen);
+        return;
+    }
+    double width=fmin(r.w-6, fmax(nameWidth,twoLines ? textWidth(areaText,12) : 0)+18);
+    if (!app.exporting && (width-8)*size<8.5*nameWidth) return;
     double h=twoLines ? 35 : 20;
     y=limit(y,r.y+h/2+3,bottom(r)-h/2-3);
-    bool lit=direct>=.01;
     fill({midX(r)-width/2,y-h/2,width,h},lit ? 0xfff2cf : 0xfffffc,lit ? 4 : 1,.92);
     label(name,midX(r),y-(twoLines ? 7.5 : 0),size,ink,true,.5,width-8);
     if (twoLines) label(areaText,midX(r),y+8,12,problem ? warning : lit ? 0x83490c : 0x47535c,lit,.5,width-7);
+}
+
+static void openBelowLabel(const Plan &plan,int level) {
+    Rect site=layout(plan.plot);
+    double left=right(site),top=bottom(site),last=site.x,base=site.y;
+    for (int i=0;i<plan.spaces.count;++i) {
+        const Space &s=plan.spaces[i];
+        if (s.floor!=level) continue;
+        left=fmin(left,s.bounds.x);top=fmin(top,s.bounds.y);
+        last=fmax(last,right(s.bounds));base=fmax(base,bottom(s.bounds));
+    }
+    if (last<=left) return;
+    Rect sides[]={{site.x,site.y,site.w,top-site.y},{site.x,base,site.w,bottom(site)-base},
+                  {site.x,top,left-site.x,base-top},{last,top,right(site)-last,base-top}};
+    for (int i=0;i<4;++i) {
+        Rect shown=screenRect(sides[i]);
+        if (shown.w<96 || shown.h<26) continue;
+        Point middle={midX(sides[i]),midY(sides[i])};
+        bool roof=false;
+        for (int j=0;j<plan.spaces.count;++j) {
+            const Space &below=plan.spaces[j];
+            if (below.floor==level-1 && enclosed(below) && contains(below.bounds,middle)) roof=true;
+        }
+        label(roof ? "Roof below" : "Open below",midX(shown),midY(shown),12.5,muted,false,.5,shown.w-10);
+    }
 }
 
 void drawShower(const Space &room,const RoomWall *walls,double scale,bool edit) {
@@ -624,16 +661,11 @@ void drawFloorContents(const Plan &plan, int level, bool preview, bool pictured)
         for (int i=0;i<layout.columns.count;++i) {
             const SupportColumn &column=layout.columns[i];
             if (level>=column.top) continue;
-            Rect r=screenRect(column.bounds);
-            fill(r,0x213e45);
-            if (r.w>6) border(inset(r,1.7),0x9eced1,1);
-            if (r.w>11) {
-                line(r.x+2,r.y+2,right(r)-2,bottom(r)-2,0x9eced1,1);
-                line(r.x+2,bottom(r)-2,right(r)-2,r.y+2,0x9eced1,1);
-            }
+            fill(screenRect(column.bounds),0x213e45);
         }
     }
     if (app.ruler.active) return;
+    if (level>0 && !(app.below && !preview)) openBelowLabel(plan,level);
     drawSunOnPlan(plan,level);
     if (!app.exporting && app.sitePanel && app.siteTab==SetbacksTab)
         drawSetbackLimit(plan.plot,app.siteSide);

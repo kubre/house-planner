@@ -103,13 +103,6 @@ static double shapeButtons(double x, double y, double w, double tileHeight, cons
     return y+tileHeight;
 }
 
-static void details(double x, double y, double w) {
-    bool over=contains({x,y-18,w,36},app.mouse);
-    label("Exact measurements",x,y,13.5,over ? pine : muted,true);
-    icon(app.dimensions ? MinusIcon : AddIcon,x+w-10,y,over ? pine : muted);
-    target({x,y-18,w,36},ShowDimensions);
-}
-
 static double flatPanel(double x,double y,double w) {
     const Plot &p=app.plan.plot;
     double u=unit(app.plan),third=(w-16)/3;
@@ -174,9 +167,13 @@ static double landPanel(double x, double y, double w) {
     double u=unit(app.plan);
     bool compact=app.view.canvas.h<748;
     bool small=app.view.canvas.h<690;
-    label("Land area",x,y+14,18,ink,true);
+    double half=(w-12)/2;
+    label("Your land",x,y+14,18,ink,true);
     units(x+w-101,y+14);
-    y+=41;
+    y+=62;
+    landField({x,y,half,42},Width,"Width",p.width);
+    landField({x+half+12,y,half,42},Depth,"Depth",depth(p));
+    y+=52;
     Rect box={x,y,w,42};
     bool active=app.field==Area;
     fill(box,active ? paper : 0xf8fafb,3);
@@ -188,6 +185,7 @@ static double landPanel(double x, double y, double w) {
     if (active && app.replace) fill({x+13,midY(box)-17,length+5,34},0xbae4d2,4);
     if (active && !app.replace) line(x+17+length,midY(box)-15,x+17+length,midY(box)+15,pine,2);
     label(content,x+15,midY(box),21,ink,true,0,w-72);
+    if (!active) label("Area",x+w-46,midY(box),13,muted,false,1);
     label(areaUnit(),x+w-16,midY(box),15,muted,false,1);
     target(box,EditField,Area);
     y+=49;
@@ -219,21 +217,11 @@ static double landPanel(double x, double y, double w) {
     circle(pos,y,8,paper);ring(pos,y,7.5,pine,2.5);
     target({app.slider.x-8,y-16,app.slider.w+16,32},AdjustProportions);
     y+=small ? 21 : 33;
-    line(x,y,x+w,y,edge);
-    details(x,y+(small ? 21 : 25),w);
-    y+=small ? 35 : 51;
-    if (app.dimensions) {
-        double half=(w-12)/2;
-        y+=23;
-        landField({x,y,half,40},Width,"Width",p.width);
-        landField({x+half+12,y,half,40},Depth,"Depth",depth(p));
-        y+=56;
-        if (p.shape!=Rectangle) {
-            y+=20;
-            field({x,y,p.shape==Corner ? half : w,38},CutWidth,p.shape==Corner ? "Cut width" : "Narrow back by",p.cutWidth*100,"%");
-            if (p.shape==Corner) field({x+half+12,y,half,38},CutDepth,"Cut depth",p.cutDepth*100,"%");
-            y+=55;
-        }
+    if (p.shape!=Rectangle) {
+        y+=12;
+        field({x,y,p.shape==Corner ? half : w,38},CutWidth,p.shape==Corner ? "Cut width" : "Narrow back by",p.cutWidth*100,"%");
+        if (p.shape==Corner) field({x+half+12,y,half,38},CutDepth,"Cut depth",p.cutDepth*100,"%");
+        y+=50;
     }
     return y;
 }
@@ -423,7 +411,8 @@ static double marginPanel(double x, double y, double w) {
     fill(where,contains(where,app.mouse) ? canvas : paper,8);
     border(where,contains(where,app.mouse) ? pine : 0xd9e1dc,1,8);
     icon(LandIcon,x+20,midY(where),pine,18);
-    label(place ? place->name : "Custom rules",x+38,midY(where),14.5,ink,true,0,w-70);
+    bool empty=!place && p.setbackMode==EnforceSetbacks && !hasSetbacks(p) && !hasBuildingLimits(p);
+    label(place ? place->name : empty ? "Find your city or state" : "Custom rules",x+38,midY(where),14.5,ink,true,0,w-70);
     icon(PencilIcon,right(where)-17,midY(where),pine,16);
     target(where,BrowsePlaces,0,"Search your state or city");
     y+=52;
@@ -449,11 +438,12 @@ static double marginPanel(double x, double y, double w) {
         label("No rules here yet. Add your own below.",x,y+45,12.5,muted,false,0,w);
         y+=26;
     }
-    setbackModes({x,y+40,w,38});
+    if (empty) label("Or set your own rules here.",x,y+48,12.5,muted,false,0,w);
+    else setbackModes({x,y+40,w,38});
     const char *effects[]={"The app stops anything outside your rules.","You can break a rule. The app marks it.",
                            "Build anywhere on your land."};
-    label(effects[p.setbackMode],x,y+96,12.5,muted,false,0,w);
-    y+=121;
+    if (!empty) label(effects[p.setbackMode],x,y+96,12.5,muted,false,0,w);
+    y+=empty ? 74 : 121;
     label(free ? "Guide lines" : "Space to leave",x,y+8,14,ink,true);
     y+=25;
     Field edges[]={Front,Back,Left,Right};
@@ -1020,7 +1010,7 @@ static void examplePanel(Rect panel) {
     }
     double half=(r.w-8)/2;
     button({r.x,bottom(panel)-50,half,38},OpenSpaceTab,0,MarginIcon,"Rules",false,false,true);
-    button({r.x+half+8,bottom(panel)-50,half,38},HouseIdeas,0,PlotIcon,"See plan",false,true);
+    button({r.x+half+8,bottom(panel)-50,half,38},HouseIdeas,0,HomeIcon,"House ideas",false,true);
 }
 
 void drawPanel(double x, double y, double w, double h) {
@@ -1031,7 +1021,7 @@ void drawPanel(double x, double y, double w, double h) {
     bool ideas=app.step!=Rooms && !app.plan.spaces.count && !home;
     bool flexible=app.step!=Rooms && app.plan.mode!=Manual && !home;
     bool example=ideas && app.step==Land;
-    double exampleHeight=limit(h-(h<650 ? 402 : 455),126,261);
+    double exampleHeight=limit(h-(h<650 ? 402 : 505),126,261);
     bool guide=!next && !app.selected && !app.floorActions;
     double bottomY=bottom(panel)-(example ? exampleHeight : ideas || flexible ? 126 : next ? 85 : guide ? 102 : 12);
     Rect body={x+1,y+4,w-2,bottomY-y-4};
@@ -1122,6 +1112,13 @@ void commandButton(Rect r, Action action, Icon glyph, const char *title, bool ac
     target(r,action,0,tip);
 }
 
+static void viewButtons(double x,double slot) {
+    bool icons=slot>=70;
+    commandButton({x,0,slot,46},ShowPlan,icons ? PlotIcon : NoIcon,"Plan",!app.model);
+    commandButton({x+slot,0,slot,46},ShowModel,icons ? CubeIcon : NoIcon,"3D",app.model);
+    commandButton({x+2*slot,0,slot,46},EnterWalk,icons ? EyeIcon : NoIcon,"Walk");
+}
+
 static void planStrip(double left, double width, double top, double h) {
     fill({left,top,width-left,h},paper);
     line(left,top+.5,width,top+.5,edge);
@@ -1161,9 +1158,7 @@ static void toolbar(double width, double height, double left) {
     }
     bool wide=width>=1060;
     double slot=wide ? 94 : 76;
-    commandButton({viewX,0,slot,46},ShowPlan,PlotIcon,"Plan",!app.model);
-    commandButton({viewX+slot,0,slot,46},ShowModel,CubeIcon,"3D",app.model);
-    commandButton({viewX+2*slot,0,slot,46},EnterWalk,EyeIcon,"Walk");
+    viewButtons(viewX,slot);
     double x=viewX+3*slot+8;
     double space=width-273-x;
     if (app.plan.spaces.count) {
@@ -1177,7 +1172,7 @@ static void toolbar(double width, double height, double left) {
             label(amount,x+31,14.5,11,paper,true,.5);
         }
     }
-    commandButton({x+40,6,40,34},PlanDetails,RulerIcon,nullptr,false,false,"Plan details, sizes and construction");
+    commandButton({x+40,6,40,34},PlanDetails,FileIcon,nullptr,false,false,"Plan details, sizes and construction");
     commandButton({width-273,6,34,34},canUndo() ? Undo : None,UndoIcon,nullptr,false,false,"Undo");
     commandButton({width-237,6,34,34},canRedo() ? Redo : None,RedoIcon,nullptr,false,false,"Redo");
     line(width-197,12,width-197,34,0x495560);
@@ -1319,7 +1314,7 @@ static void toolbar(double width, double height, double left) {
         button({x+(options-1)*span,y,span,34},ToggleSound,0,SoundIcon,nullptr,!app.silent,false,false,app.silent ? "Turn sound on" : "Turn sound off");
         button({x,y,span,34},ToggleGrid,0,GridIcon,nullptr,app.grid,false,false,"Grid");
         button({x+span,y,span,34},ToggleFurniture,0,EyeIcon,nullptr,app.furniture,false,false,"Furniture");
-        button({x+2*span,y,span,34},ToggleSizes,0,RulerIcon,nullptr,app.showSizes,false,false,"Room dimensions");
+        button({x+2*span,y,span,34},ToggleSizes,0,NoIcon,app.plan.metric ? "m" : "ft",app.showSizes,false,false,"Show room sizes");
         if (app.level) button({x+3*span,y,span,34},ToggleBelow,0,FloorIcon,nullptr,app.below,false,false,"Floor below");
     } else button({titleStart,y+2,34,30},Measure,0,RulerIcon,nullptr,false,false,true,"Measure a size or distance");
     Rect zoom={width-176,y,161,34};
@@ -1333,7 +1328,7 @@ static void toolbar(double width, double height, double left) {
 
 void miniature(const Plan &plan, Rect frame, int level, bool close) {
     fill(frame,0xf2f5f6,3);
-    bool small=frame.h<50;
+    bool small=fmin(frame.w,frame.h)<50;
     Rect shown={0,0,plan.plot.width,depth(plan.plot)};
     if (close) {
         double left=1e9,top=1e9,last=0,base=0;
@@ -1465,28 +1460,26 @@ static void cameraControls(double width, double height, double left, bool previe
         button({left+12,54,129,30},ShowStreet,0,street ? CubeIcon : RoadIcon,street ? "Orbit view" : "Street view",false,false,true);
     }
     if (walkPlan().spaces.count)
-        button({width-324,54,109,30},BrowseFloors,ChooseInterior,SpacesIcon,"Interiors",false,false,true,"Choose a room to furnish in 3D");
-    lightButton({width-208,54,91,30});
-    const char *walkTitle=!walkPlan().spaces.count ? "Walk plot" : app.modelView==StreetView ? "Walk in" : "Walk";
-    if (app.menu==HouseIdeas) button({width-110,54,101,30},EnterWalk,0,EyeIcon,walkTitle,false,true);
+        button({width-226,54,109,30},BrowseFloors,ChooseInterior,SpacesIcon,"Interiors",false,false,true,"Choose a room to furnish in 3D");
+    lightButton({width-110,54,101,30});
     double y=height-70;
-    Rect turn={left+14,y,105,46};
+    Rect turn={left+14,y,142,46};
     card(turn,12);
-    button({turn.x+5,y+5,46,36},TurnModel,-1,UndoIcon,nullptr,false,false,false,"Turn left");
-    button({turn.x+54,y+5,46,36},TurnModel,1,RedoIcon,nullptr,false,false,false,"Turn right");
+    button({turn.x+5,y+5,42,36},TurnModel,-1,UndoIcon,nullptr,false,false,false,"Turn left");
+    label("Turn",midX(turn),midY(turn),13,muted,true,.5);
+    button({turn.x+95,y+5,42,36},TurnModel,1,RedoIcon,nullptr,false,false,false,"Turn right");
     Rect zoom={width-160,y,138,46};
     card(zoom,12);
     button({zoom.x+5,y+5,40,36},ZoomOut,0,MinusIcon,nullptr);
     button({zoom.x+47,y+5,40,36},ZoomIn,0,AddIcon,nullptr);
     button({zoom.x+91,y+5,40,36},Fit,0,FitIcon,nullptr,false,false,false,"Reset the view");
     if (preview && walkPlan().spaces.count) {
-        int count=displayedHome().floors>1 ? 3 : 2;
+        int count=displayedHome().floors>1 ? 2 : 1;
         double slot=fmin(118,(zoom.x-right(turn)-16)/count);
         double x=(right(turn)+zoom.x-slot*count)*.5;
         bool wide=slot>103;
-        button({x+3,y+1,slot-6,44},ShowPlan,0,wide ? PlotIcon : NoIcon,"2D plan",false,true);
-        button({x+slot+3,y+1,slot-6,44},ShowExterior,0,wide ? HomeIcon : NoIcon,"Exterior",exteriorView(app.modelView),false,true);
-        if (count==3) button({x+2*slot+3,y+1,slot-6,44},ToggleLevels,0,wide ? FloorIcon : NoIcon,"All floors",app.modelView==FloorStack,false,true);
+        button({x+3,y+1,slot-6,44},ShowExterior,0,wide ? HomeIcon : NoIcon,"Exterior",exteriorView(app.modelView),false,true);
+        if (count==2) button({x+slot+3,y+1,slot-6,44},ToggleLevels,0,wide ? FloorIcon : NoIcon,"All floors",app.modelView==FloorStack,false,true);
     } else if (app.modelView!=StreetView) {
         const char *help=walkPlan().spaces.count ? "Drag a wall, window or door. Drag anywhere else to turn." :
                          "Drag to turn. Click a setback to change it.";
@@ -1786,6 +1779,9 @@ static void ideaControls(Rect r) {
     int rows=bottom(r)-y>=218 ? 2 : 1,columns=layoutCount/rows,shown=0;
     if (rows==2) h=fmin(81,(bottom(r)-y-66)/2);
     double size=(w+9)/columns;
+    bool sameFloors=true;
+    for (int i=0;i<layoutCount;++i)
+        if (layouts[i].floors && layouts[i].floors!=displayedHome().floors) sameFloors=false;
     for (int i=0;i<layoutCount;++i) {
         const Plan &plan=layouts[i];
         if (!plan.floors) continue;
@@ -1800,7 +1796,7 @@ static void ideaControls(Rect r) {
             icon(CheckIcon,right(tile)-9,tile.y+9,paper,12);
         }
         char name[40];
-        if (plan.floors==displayedHome().floors) snprintf(name,sizeof(name),"%s",layoutNames[i]);
+        if (sameFloors) snprintf(name,sizeof(name),"%s",layoutNames[i]);
         else snprintf(name,sizeof(name),"%d %s",plan.floors,plan.floors==1 ? "floor" : "floors");
         if (rows==2) label(name,midX(tile),bottom(tile)+11,12,active ? pine : muted,true,.5,tile.w);
         target({tile.x,tile.y,tile.w,tile.h+19},ChooseLayout,i);
@@ -1956,8 +1952,8 @@ static void trialControls(double width, double height) {
     if (index<0) return;
     const Space &s=proposedHome.spaces[index];
     double left=app.view.canvas.x+14;
-    double w=fmin(515,width-left-149);
-    double x=limit(midX(app.view.canvas)-w*.5,left,width-149-w);
+    double w=fmin(515,width-left-14);
+    double x=limit(midX(app.view.canvas)-w*.5,left,width-14-w);
     double y=height-47;
     double title=w-287;
     if (!app.replacing && (s.kind==Stairs || title>198))
@@ -2053,16 +2049,15 @@ static void changeSuggestions() {
 
 static void floorTabs(double width, double left) {
     const Plan &home=displayedHome();
-    double slot=fmin(171,(width-left-(app.model ? 333 : 260))/home.floors);
+    double slot=fmin(171,(width-left-(app.model ? 235 : 170))/home.floors);
     Rect levels={left+4,46,slot*home.floors,47};
     fill({left,46,width-left,47},paper);
     line(left,92.5,width,92.5,edge);
     if (!app.model) {
         sizeControl(width,54);
-        button({width-168,54,78,30},EnterWalk,0,EyeIcon,"Walk",false,true);
-        button({width-207,54,33,30},Measure,0,RulerIcon,nullptr,false,false,true,"Measure");
+        button({width-118,54,33,30},Measure,0,RulerIcon,nullptr,false,false,true,"Measure");
         double end=home.floors>7 || slot<57 ? left+263 : right(levels);
-        stairControl(proposedHome,app.ideaLevel,width-212,54,width-212-end);
+        stairControl(proposedHome,app.ideaLevel,width-123,54,width-123-end);
     }
     if (home.floors>7 || slot<57) {
         floorNavigation({left+8,52,255,35},PreviewFloor,displayedFloor(),home.floors);
@@ -2142,25 +2137,13 @@ static void houseIdeas(double width, double height, double panel, double left) {
     commandBar(width,"House ideas");
     if (app.ideaValid) commandButton({286,0,119,46},EditRoads,RoadIcon,"Roads & sun",app.sitePanel);
     if (app.ideaValid && firstShortSetback(proposedHome.plot)>=0) circle(400,10,4,0xffb27b);
-    bool door=app.review.count && app.review.concerns[0].problem==NoDoor && app.review.concerns[0].neighbor>=0;
-    bool entrance=app.review.count && app.review.concerns[0].problem==NoEntrance && proposedHome.entrance.mode!=AutomaticEntrance;
-    bool repair=app.ideaValid && (entrance || door || app.repairLayout>=0);
     bool reshaped=proposedHome.plot!=app.plan.plot;
-    if (repair) {
-        char fix[64];
-        if (entrance) snprintf(fix,sizeof(fix),"Restore entry");
-        else if (door) snprintf(fix,sizeof(fix),"Add a doorway");
-        else {
-            int count=layouts[app.repairLayout].floors;
-            snprintf(fix,sizeof(fix),"Fit rooms on %d %s",count,count==1 ? "floor" : "floors");
-        }
-        char problem[180];
-        concernText(problem,sizeof(problem),proposedHome,app.review.concerns[0]);
-        double x=width-490;
-        if (x>520) label(problem,x-14,23,13,0xffc393,true,1,x-440);
-        commandButton({x,6,176,34},ApplyRepair,door ? LinkIcon : PlotIcon,fix,true);
-    } else if (app.ideaValid) {
-        commandButton({width-403,6,99,34},SaveCopy,SaveIcon,"Save copy",false,false,"Keep this idea in My plans");
+    if (app.ideaValid) {
+        bool narrow=width<1100;
+        double saveX=width-(narrow ? 341 : 403);
+        commandButton({saveX,6,narrow ? 37. : 99.,34},SaveCopy,SaveIcon,narrow ? nullptr : "Save copy",false,false,"Keep this idea in My plans");
+        double slot=fmin(94,(saveX-413)/3),x=limit(width*.5-141,409,saveX-4-3*slot);
+        viewButtons(x,slot);
     }
     commandButton({width-298,6,33,34},canUndo() ? Undo : None,UndoIcon,nullptr,false,false,"Undo");
     commandButton({width-263,6,33,34},canRedo() ? Redo : None,RedoIcon,nullptr,false,false,"Redo");
@@ -2211,7 +2194,6 @@ static void houseIdeas(double width, double height, double panel, double left) {
     }
     fill({left,height-44,width-left,44},paper);
     line(left,height-43.5,width,height-43.5,edge);
-    button({width-104,height-37,95,30},ShowModel,0,CubeIcon,"3D view",false,false,true);
     bool editing=app.replacing && !app.dividing && !app.addingRoom && app.floorSample.action!=ChooseRoomType;
     if (!app.ideaSelected || (changing && !editing) || width-left>840) {
         Rect zoom={left+5,height-45,136,46};
@@ -2254,9 +2236,32 @@ static void houseIdeas(double width, double height, double panel, double left) {
     if (app.messageUntil>now()) drawMessage(app.message,{center,height-72},width-left-24,app.error);
     {
         bool compact=width-left<730;
-        button({compact ? center-64 : width-240,height-37,128,30},AddSpace,0,AddIcon,"Add a space",true);
+        const Concern *first=app.review.count ? &app.review.concerns[0] : nullptr;
+        bool door=first && first->problem==NoDoor && first->neighbor>=0;
+        bool entrance=first && first->problem==NoEntrance && proposedHome.entrance.mode!=AutomaticEntrance;
+        bool repair=entrance || door || app.repairLayout>=0;
+        double end=width-9;
+        if (repair) {
+            char fix[64];
+            if (entrance) snprintf(fix,sizeof(fix),"Restore entry");
+            else if (door) snprintf(fix,sizeof(fix),"Add a doorway");
+            else {
+                int count=layouts[app.repairLayout].floors;
+                snprintf(fix,sizeof(fix),"Fit rooms on %d %s",count,count==1 ? "floor" : "floors");
+            }
+            button({end-170,height-37,170,30},ApplyRepair,0,door ? LinkIcon : PlotIcon,fix,false,true);
+            end-=178;
+        }
+        button({compact ? center-64 : end-128,height-37,128,30},AddSpace,0,AddIcon,"Add a space",true);
         if (compact) return;
-        center-=77;
+        double start=left+150,space=end-140-start;
+        center=start+space*.5;
+        if (repair && first) {
+            char problem[180];
+            concernText(problem,sizeof(problem),proposedHome,*first);
+            label(problem,center,y,13,warning,true,.5,space);
+            return;
+        }
         int spaces=0;
         double occupied=0;
         for (int i=0;i<proposedHome.spaces.count;++i) {
@@ -2268,8 +2273,8 @@ static void houseIdeas(double width, double height, double panel, double left) {
         char summary[110],amount[36];
         squareText(amount,sizeof(amount),occupied,proposedHome.metric);
         snprintf(summary,sizeof(summary),"%d spaces    ·    %s on this floor",spaces,amount);
-        label(summary,center,y-8,12.5,ink,true,.5,width-left-434);
-        label(app.trialLand ? "Drag an arrow to adjust the gap." : "Drag a wall to resize. Click a room to change it.",center,y+8,12,muted,false,.5,width-left-434);
+        label(summary,center,y-8,12.5,ink,true,.5,space);
+        label(app.trialLand ? "Drag an arrow to adjust the gap." : "Drag a wall to resize. Click a room to change it.",center,y+8,12,muted,false,.5,space);
     }
 }
 

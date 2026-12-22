@@ -207,7 +207,7 @@ inline Vec toneMap(Vec c) {
     if (peak<start) return c;
     float d=1-start,next=1-d*d/(peak+d-start);
     c*=next/peak;
-    float g=1-1/(.25f*(peak-next)+1);
+    float g=1-1/(.9f*(peak-next)+1);
     return blend(c,{next,next,next},g);
 }
 

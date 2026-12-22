@@ -60,7 +60,7 @@ static bool recall(History &log, Plan &plan, bool redo) {
         PlanView current={true,app.step,app.level};
         app.step=view.step;
         app.level=view.level;
-        app.model=app.dimensions=app.hand=app.matchGaps=app.below=false;
+        app.model=app.hand=app.matchGaps=app.below=false;
         app.offset={};app.zoom=1;
         view=current;
     }
@@ -144,7 +144,7 @@ void notify(const char *message, bool error) {
 void initialize(bool load) {
     app = {};
     history.start=history.undo=history.redo=0;
-    app.grid = app.furniture = app.sharedWalls = true;
+    app.grid = app.furniture = app.sharedWalls = app.showSizes = true;
     app.zoom = 1;
     app.modelZoom=1;
     app.azimuth=.49;
@@ -631,7 +631,7 @@ bool openDesign(const Plan &plan) {
     app.plan=plan;
     app.step=plan.spaces.count ? Rooms : Land;
     app.level=app.selected=app.lastAdded=app.linkSource=0;
-    app.model=app.dimensions=app.hand=app.matchGaps=app.below=false;
+    app.model=app.hand=app.matchGaps=app.below=false;
     app.offset={};app.scroll=0;app.zoom=1;
     commit(before,previous);
     return true;
@@ -928,8 +928,8 @@ static bool measurePlot(Plot &p,const Plan &plan,Field field,double d,double val
             p.area=value/squareUnit(plan);p.width*=sqrt(p.area/plan.plot.area);
             if (!plan.spaces.count) useWholeSides(p,plan.metric);
             return true;
-        case Width: if (flat(p)) p.area*=d/p.width; p.width=d; return true;
-        case Depth: if (flat(p)) {p.area*=d/depth(p);return true;} if (d>0) p.width*=depth(p)/d; else p.width=0; return true;
+        case Width: p.area*=d/p.width; p.width=d; return true;
+        case Depth: p.area*=d/depth(p); return true;
         case Left: case Right: case Front: case Back: setGap(p,field,d); return true;
         case CutWidth: p.cutWidth=value/100; return true;
         case CutDepth: p.cutDepth=value/100; return true;
@@ -2151,7 +2151,7 @@ static void reviewAction(Action action, int value) {
     if (action==CheckPlan) {
         cancelEdit();
         app.step=Rooms;app.menu=CheckPlan;app.selected=app.lastAdded=0;
-        app.scroll=0;app.hand=false;app.dimensions=false;
+        app.scroll=0;app.hand=false;
     } else if (action==Undo || action==Redo) {
         restore(action==Redo);
     } else if (action==ApplyRepair && app.concern>=0) {
@@ -2428,9 +2428,6 @@ static void editSite(Action action, int value) {
         app.replacing=false;
         if (trial) app.ideaLevel=0;
         else app.level=0;
-    } else if (action==ToggleRoad) {
-        app.siteSide=(Side)value;
-        setSurrounding(p,app.siteSide,p.sides[value]==Road ? OpenLand : Road);
     } else if (action==SetSurrounding) setSurrounding(p,app.siteSide,(Surrounding)value);
     else if (action==SetMainRoad) {
         p.mainRoad=(Side)value;
@@ -3488,6 +3485,19 @@ static bool houseOnly(Action action) {
     }
 }
 
+static bool outdoorFloor() {
+    const Plan &home=walkPlan();
+    int level=app.menu==HouseIdeas ? app.ideaLevel : app.level;
+    bool indoors=false;
+    for (int i=0;i<home.spaces.count;++i) {
+        const Space &s=home.spaces[i];
+        if (!enclosed(s) || s.kind==Stairs || s.kind==Passage) continue;
+        if (s.floor==level) return false;
+        indoors=true;
+    }
+    return indoors;
+}
+
 void execute(Action action, int value) {
     if (houseOnly(action) && flat(app.plan.plot)) return;
     if (app.drag==TurnNorth || app.drag==ScalePerson) return;
@@ -3742,7 +3752,7 @@ void execute(Action action, int value) {
         app.wall={};
         app.model=action==ShowModel;
         app.hand=false;app.scroll=0;
-        if (app.model) setModelView(FloorCutaway);
+        if (app.model) setModelView(outdoorFloor() ? HouseExterior : FloorCutaway);
         else releaseModel();
         return;
     }
@@ -3818,11 +3828,7 @@ void execute(Action action, int value) {
     if (action!=PickSpace && action!=Swap) app.swapSource=0;
     switch (action) {
         case EditField:
-            if (value==Width || value==Depth || value==CutWidth || value==CutDepth) {
-                if (app.step!=Land) execute(PlotTab);
-                if (!app.dimensions) app.scroll=320;
-                app.dimensions=true;
-            }
+            if ((value==Width || value==Depth || value==CutWidth || value==CutDepth) && app.step!=Land) execute(PlotTab);
             if (value>=Front && value<=Right && app.step!=Margins) execute(OpenSpaceTab);
             edit((Field)value); return;
         case SetFeet: case SetMetres: plan.metric = action==SetMetres; break;
@@ -3833,12 +3839,11 @@ void execute(Action action, int value) {
             if (action==SpacesTab && app.step==Rooms) {execute(CloseSelection);return;}
             app.step=action==SpacesTab ? Rooms : action==OpenSpaceTab ? Margins : Land;
             app.selected=0;app.scroll=0;app.zoom=1;app.offset={};
-            app.anchored=app.drawing=app.replacing=app.dimensions=false;
+            app.anchored=app.drawing=app.replacing=false;
             app.linkSource=0; app.placing=kindCount; app.hand=false; break;
         case CloseSelection:
-            cancelEdit();app.selected=app.lastAdded=0;app.roof={};app.scroll=0;app.dimensions=app.hand=false;return;
+            cancelEdit();app.selected=app.lastAdded=0;app.roof={};app.scroll=0;app.hand=false;return;
         case Dismiss: cancelEdit();return;
-        case ShowDimensions: app.dimensions=!app.dimensions; app.scroll=app.dimensions ? 240 : 0; break;
         case ChooseArea:
             edit(Area);
             snprintf(app.input,sizeof(app.input),"%d",value);
@@ -3981,7 +3986,7 @@ void execute(Action action, int value) {
             }
             return;
         case MoreSpaces:
-            app.step=Rooms;app.scroll=0;app.dimensions=false;
+            app.step=Rooms;app.scroll=0;
             return;
         case AddHere: case QuickAdd: {
             if (app.dividing) {
@@ -4010,7 +4015,7 @@ void execute(Action action, int value) {
             app.anchored=false;app.selected=app.linkSource=0;app.hand=false;app.lastAdded=id;app.scroll=0;
             if (action==AddHere && app.step!=Rooms) {
                 PlanView previous={true,app.step,app.level};
-                app.step=Rooms;app.dimensions=false;
+                app.step=Rooms;
                 plan.mode=Manual;
                 commit(before,previous);
                 return;
@@ -4108,7 +4113,7 @@ void execute(Action action, int value) {
             if (other<0) return;
             cancelEdit();
             app.level=plan.spaces[other].floor;app.selected=value;
-            app.scroll=0;app.offset={};app.zoom=1;app.dimensions=false;
+            app.scroll=0;app.offset={};app.zoom=1;
             return;
         }
         case ShapeChoice: {
@@ -4147,7 +4152,7 @@ void execute(Action action, int value) {
                 }
                 app.linkSource=0;
             }
-            app.anchored=app.drawing=app.replacing=app.dimensions=false;app.lastAdded=0;
+            app.anchored=app.drawing=app.replacing=false;app.lastAdded=0;
             app.selected=value; app.step=Rooms; app.scroll=0; app.placing=kindCount; break;
         case Remove:
             if (index>=0) removeSpace(plan,app.selected);

@@ -734,19 +734,6 @@ static void sideTypes(Rect row,const Plot &plot) {
     }
 }
 
-static void roadSwitches(Rect row,const Plot &plot) {
-    for (int i=0;i<4;++i) {
-        Side side=order[i];
-        Rect cell=slot(row,i,4);
-        bool active=plot.sides[side]==Road;
-        fill(cell,active ? pine : canvas,3);
-        if (!active) border(inset(cell,.5),edge,1,3);
-        icon(active ? RoadIcon : AddIcon,midX(cell),midY(cell)-9,active ? paper : muted,17);
-        label(sideNames[side],midX(cell),midY(cell)+10,12.5,active ? paper : ink,true,.5,cell.w-5);
-        target(cell,ToggleRoad,side,active ? "Remove this road" : "Add a road on this side");
-    }
-}
-
 static void typeSelector(Rect row,const Plot &p) {
     for (int i=0;i<surroundingsCount;++i) {
         bool active=p.sides[app.siteSide]==i;
@@ -931,14 +918,6 @@ static void spacingRows(Rect area,const Plan &plan,double step) {
     }
     if (row.y+21<bottom(area)) label(b.estimatedMinimum ? "Confirm the gap with the planning office." :
         "Use limits from your local authority.",row.x,row.y+12,12.5,muted,false,0,row.w);
-}
-
-static void siteViews(Rect row) {
-    const char *names[]={"Plan","Floor 3D","Outside"};
-    int values[]={-1,FloorCutaway,HouseExterior};
-    int view=app.model ? exteriorView(app.modelView) ? 2 : 1 : 0;
-    for (int i=0;i<3;++i)
-        button(slot(row,i,3),ChooseSunView,values[i],NoIcon,names[i],i==view,false,true);
 }
 
 static void siteTabs(Rect row) {
@@ -1195,7 +1174,7 @@ void drawSitePanel(Rect panel,const Plan &plan) {
     siteTabs({x,y,w,33});
     y+=46;
     const Plot &p=plan.plot;
-    double last=bottom(panel)-56;
+    double last=bottom(panel)-12;
     if (app.siteTab==SunTab) {
         sunDiagram({x,y,w,compact ? 102. : 144.},p.sun);
         y+=compact ? 113 : 158;
@@ -1210,16 +1189,7 @@ void drawSitePanel(Rect panel,const Plan &plan) {
         y+=size+12;
         spacingRows({x,y,w,last-y},plan,step);
     } else {
-        label("ROADS",x,y+6,11.5,muted,true);
-        label("Tap to add or remove",x+w,y+6,12,muted,false,1);
-        y+=22;
-        roadSwitches({x,y,w,compact ? 44. : 50.},p);
-        y+=compact ? 58 : 71;
-        label("EDIT A SIDE",x,y+6,11.5,muted,true);
-        if (shortSetback(p,app.siteSide))
-            label("Check spacing",x+w,y+6,12,warning,true,1);
-        y+=19;
-        sideSelector({x,y,w,step-5},p);y+=step;
+        sideTypes({x,y,w,compact ? 44. : 50.},p);y+=compact ? 52 : 60;
         typeSelector({x,y,w,step-5},p);y+=step;
         char info[112];
         bool align=roadAccess(plan,info,sizeof(info));
@@ -1230,7 +1200,6 @@ void drawSitePanel(Rect panel,const Plan &plan) {
         y+=compact ? 9 : 15;
         sizes({x,y,w,last-y-5},plan,step);
     }
-    siteViews({x,last+4,w,38});
 }
 
 void drawTanks(const Plan &plan) {

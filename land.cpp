@@ -222,15 +222,17 @@ void drawLand(Rect bounds) {
     double size=limit(fmin(center.w*.102,center.h*.114),16,32);
     double available=fmax(30,center.w-60);
     if (!occupied && !sample && !app.anchored && center.h>85 && center.w>100) {
+        char sides[70],across[32],down[32];
+        siteLength(across,sizeof(across),plot.width);
+        siteLength(down,sizeof(down),depth(plot));
+        snprintf(sides,sizeof(sides),"%s × %s",across,down);
         const char *caption=margins ? (estimatedSetbacks(plot) ? "Estimated outline" : "Inside setbacks") :
-                              parcels ? app.plan.name : "Area stays fixed";
-        double offset=fmin(available,textWidth(caption,14,true))/2;
+                              parcels ? app.plan.name : sides;
         bool sizes=parcels && plot.shape==Rectangle && center.h>=135 && center.w>=136;
         bool summary=sizes && !margins && gaps && center.h>=164;
         if (sizes) y-=summary ? 23 : 12;
         double captionY=y-fmax(21,size*.84);
-        if (!margins) icon(LockIcon,x-offset-5,captionY,pine,17);
-        label(caption,x+(margins ? 0 : 8),captionY,14,pine,true,.5,available);
+        label(caption,x,captionY,14,pine,true,.5,available);
         label(value,x,y+size*.1,size,ink,true,.5,available);
         double controls=y+size*.63+9;
         if (sizes) {
@@ -245,16 +247,7 @@ void drawLand(Rect bounds) {
                 squareText(inside,sizeof(inside),buildableArea(plot),app.plan.metric);
                 snprintf(value,sizeof(value),"%s  %s",estimatedSetbacks(plot) ? "Inside ≈" : "Inside",inside);
                 label(value,x,controls,14,ink,true,.5,center.w-20);
-                controls+=21;
             }
-        }
-        if (center.h>=134 && center.w>=174 && !app.hand && app.drag==NoDrag && !app.activeEdge && !app.sitePanel) {
-            Rect add={x-68,controls,136,36};
-            bool over=contains(add,app.mouse);
-            fill(add,over ? pine : paper,3,.97);
-            border(add,pine,1,3);
-            icon(AddIcon,x-49,midY(add),over ? paper : pine,17);
-            label("Add a space",x+8,midY(add),13.5,over ? paper : pine,true,.5);
         }
     }
     drawYard(app.plan,0);

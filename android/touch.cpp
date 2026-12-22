@@ -122,7 +122,20 @@ static void landTools(Rect r) {
     number(amount,sizeof(amount),design().plot.area*squareUnit(design()),3);
     snprintf(text,sizeof(text),"%s %s",amount,areaUnit());
     double y=r.y;
+    Plot p=design().plot;
+    int columns=p.shape==Corner ? 3 : 2;
     if (!trial) {
+        Icon edit=columns==3 && r.w<358 ? NoIcon : PencilIcon;
+        Rect row={r.x,y,r.w,43};
+        char length[32],side[48];
+        valueText(length,sizeof(length),p.width);
+        snprintf(side,sizeof(side),"%s wide",length);
+        tile(cell(row,0,columns),EditField,Width,side,false,edit);
+        valueText(length,sizeof(length),depth(p));
+        snprintf(side,sizeof(side),"%s deep",length);
+        tile(cell(row,1,columns),EditField,Depth,side,false,edit);
+        if (columns==3) tile(cell(row,2,columns),PickCorner,(p.corner+1)%4,r.w<390 ? "Corner" : "Move corner",false,RotateIcon);
+        y+=49;
         tile({r.x,y,r.w-112,43},EditField,Area,text,false,PencilIcon);
         tile({right(r)-105,y,50,43},SetFeet,0,"ft²",!metric);
         tile({right(r)-50,y,50,43},SetMetres,0,"m²",metric);
@@ -132,23 +145,13 @@ static void landTools(Rect r) {
     y+=49;
     for (int i=0;i<5;++i) shapeChoice(cell({r.x,y,r.w,54},i,5),i);
     y+=62;
-    Plot p=design().plot;
-    char a[36],b[36];
-    valueText(a,sizeof(a),p.width);valueText(b,sizeof(b),depth(p));
-    Rect row={r.x,y,r.w,40};
-    int columns=p.shape==Corner ? 3 : 2;
     if (trial) {
+        Rect row={r.x,y,r.w,40};
         tile(cell(row,0,columns),AdjustEdge,-1,"Deeper",false,MinusIcon);
         tile(cell(row,1,columns),AdjustEdge,1,"Wider",false,AddIcon);
-    } else {
-        Icon edit=columns==3 && r.w<358 ? NoIcon : PencilIcon;
-        tile(cell(row,0,columns),EditField,Width,a,false,edit);
-        tile(cell(row,1,columns),EditField,Depth,b,false,edit);
+        if (columns==3) tile(cell(row,2,columns),PickCorner,(p.corner+1)%4,r.w<390 ? "Corner" : "Move corner",false,RotateIcon);
+        return;
     }
-    if (p.shape==Corner)
-        tile(cell(row,2,columns),PickCorner,(p.corner+1)%4,r.w<390 ? "Corner" : "Move corner",false,RotateIcon);
-    y+=49;
-    if (trial) return;
     if (app.plan.spaces.count) tile({r.x,y,r.w,43},HouseIdeas,0,"Try house ideas",false,HomeIcon,true);
     else {
         label("START WITH A GROUND FLOOR",r.x,y+5,10.8,muted,true);
@@ -269,7 +272,7 @@ static void placeLimits(Rect r) {
 
 static void marginTools(Rect r) {
     const Locality *place=findPlace(design().plot.place);
-    if (app.menu!=HouseIdeas) tile({r.x,r.y-5,r.w-111,36},BrowsePlaces,0,place ? place->name : "Custom rules",false,LandIcon);
+    if (app.menu!=HouseIdeas) tile({r.x,r.y-5,r.w-111,36},BrowsePlaces,0,place ? place->name : hasSetbacks(design().plot) || hasBuildingLimits(design().plot) || design().plot.setbackMode!=EnforceSetbacks ? "Custom rules" : "Find your city",false,LandIcon);
     else toolName(r,estimatedSetbacks(design().plot) ? "Estimated gaps" : "Building rules");
     bool limits=app.menu!=HouseIdeas && design().plot.setbackMode!=IgnoreSetbacks;
     if (limits) tile({right(r)-103,r.y-5,103,36},ShowLimits,0,app.limits ? "Setbacks" : "Limits",app.limits);
@@ -339,12 +342,17 @@ static void ideaTools(Rect r) {
     for (int i=0;i<3;++i)
         tile(cell({r.x,y,r.w,40},i,3),ToggleExtra,extras[i],types[extras[i]].name,i==0 ? o.dining : i==1 ? o.office : o.balcony);
     y+=49;
+    double height=limit(bottom(r)-y,40,82);
     for (int i=0;i<layoutCount;++i) {
-        char name[8];
-        snprintf(name,sizeof(name),"%d",i+1);
-        tile(cell({r.x,y,r.w-79,40},i,layoutCount),layouts[i].floors ? ChooseLayout : None,i,name,app.activeLayout==i);
+        const Plan &plan=layouts[i];
+        if (!plan.floors) continue;
+        Rect option=cell({r.x,y,r.w-79,height},i,layoutCount);
+        miniature(plan,option,app.ideaLevel<plan.floors ? app.ideaLevel : plan.floors-1);
+        bool active=app.activeLayout==i;
+        border(option,active ? pine : edge,active ? 2.4 : 1,3);
+        target(option,ChooseLayout,i,layoutNames[i]);
     }
-    tile({right(r)-74,y,74,40},FlipHome,0,"Flip",false,RotateIcon);
+    tile({right(r)-74,y,74,height},FlipHome,0,"Flip",false,RotateIcon);
 }
 
 static void roomChoices(Rect r, Page page) {
@@ -574,8 +582,7 @@ static void modelTools(Rect r) {
     if (flat(design().plot)) {
         label("Drag to turn. Pinch to zoom.",r.x,y+15,14,ink,true,0,r.w);
         label("Hold a wall, window or door, then drag.",r.x,y+39,13,muted,false,0,r.w);
-        tile(cell({r.x,y+66,r.w,46},0,2),Fit,0,"Reset view",false,FitIcon);
-        tile(cell({r.x,y+66,r.w,46},1,2),EnterWalk,0,"Walk",false,EyeIcon,true);
+        tile({r.x,y+66,r.w,46},Fit,0,"Reset view",false,FitIcon);
         return;
     }
     Rect row={r.x,y,r.w,45};
@@ -603,9 +610,8 @@ static void modelTools(Rect r) {
         }
     }
     Rect actions={r.x,y,r.w,46};
-    if (stairs) tile(cell(actions,0,2),ChooseInterior,stairs,"Edit stairs",false,StairIcon);
-    else tile(cell(actions,0,2),Fit,0,"Reset view",false,FitIcon);
-    tile(cell(actions,1,2),EnterWalk,0,"Walk",false,EyeIcon,true);
+    if (stairs) tile(cell(actions,1,2),ChooseInterior,stairs,"Edit stairs",false,StairIcon);
+    tile(stairs ? cell(actions,0,2) : actions,Fit,0,"Reset view",false,FitIcon);
 }
 
 static void floorsTools(Rect r) {
@@ -639,7 +645,7 @@ static void floorsTools(Rect r) {
         int first=app.options.ground==LivingRooms ? 1 : 2;
         for (int i=0;i<4;++i) {
             int count=i ? first+i-1 : 0;
-            char value[16];snprintf(value,sizeof(value),count ? "%d" : "Auto",count);
+            char value[16];snprintf(value,sizeof(value),count>1 ? "%d floors" : count ? "1 floor" : "Auto",count);
             tile(cell({r.x,y,r.w,44},i,4),SetFloorCount,count,value,count==app.options.floorCount);
         }
     } else {
@@ -978,7 +984,7 @@ static void header(Rect top) {
         bool kept=app.saved && app.kept;
         commandButton({top.x+4,4,86,41},SaveCopy,kept ? CheckIcon : SaveIcon,kept ? "Saved" : "Save",false,!kept);
         if (top.w>=432) label(app.plan.name,top.x+101,24,14,paper,true,0,top.w-349);
-        commandButton({end-239,3,80,43},PlanDetails,RulerIcon,"Details");
+        commandButton({end-239,3,80,43},PlanDetails,FileIcon,"Details");
         commandButton({end-71,3,68,43},BrowsePlans,FileIcon,"Files");
         end-=72;
     }

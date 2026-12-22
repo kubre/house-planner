@@ -113,7 +113,12 @@ void label(const char *value, double x, double y, double size, Color c, bool bol
         x -= metrics.x_advance * align;
     }
     color(c);
-    cairo_move_to(pen,x,y+size*.34);
+    double base=y+size*.34;
+    cairo_matrix_t view;
+    cairo_get_matrix(pen,&view);
+    if (view.yx==0 && cairo_surface_get_type(cairo_get_target(pen))==CAIRO_SURFACE_TYPE_IMAGE)
+        base=(round(view.yy*base+view.y0)-view.y0)/view.yy;
+    cairo_move_to(pen,x,base);
     cairo_show_text(pen,value);
     cairo_new_path(pen);
 }

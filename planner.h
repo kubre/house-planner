@@ -8,7 +8,7 @@ enum Action {
     ZoomIn, ZoomOut, Fit, Undo, Redo, Export, ToggleFurniture, ClearFloor, StartOver,
     ToggleGrid, ShowPlan, ShowModel, Duplicate, RemoveLink, SaveCopy, OpenPlan,
     DeleteFloor, CopyFloor, Rename, ShowMenu, Cancel, Confirm, TurnModel, ToggleLevels,
-    PickCorner, ShareWalls, SwitchUnits, ToggleBelow, OpenSpaceTab, ShowDimensions,
+    PickCorner, ShareWalls, SwitchUnits, ToggleBelow, OpenSpaceTab,
     ChooseProportions, ChooseArea, AdjustProportions, ChooseGap, NudgeGap, DragGap,
     MatchGaps, QuickAdd, ChangeSize, FurnishFloor, OtherLayout, MoreLayouts, KeepRoom, DrawSpace, ChangeKind, Arrange, Swap,
     BrowsePlans, SelectPlan, BlankPlan, VersionPage, ExportFile,
@@ -20,7 +20,7 @@ enum Action {
     SelectEdge, AdjustEdge, LeaveSpace, SetEdgeGap, ChooseRoomType, EditTrialLand,
     FloorOptions, SetFloorCount, PreviewExterior, MoreSpaces, PositionStairs, ToggleSizes, SelectStairs,
     EnterWalk, ExitWalk, VisitFloor, WalkControl, WalkMap, TakeStairs, WalkStart, CrossDoor,
-    EditRoads, SelectBoundary, SelectSetback, ToggleRoad, SetMainRoad, SetSurrounding, ShiftRoad, FaceStreet,
+    EditRoads, SelectBoundary, SelectSetback, SetMainRoad, SetSurrounding, ShiftRoad, FaceStreet,
     SelectSiteTab, AdjustSite, SetHouseFloors, ToggleOpposite, ToggleLayoutEdge, ToggleClosedEdge, JoinNeighbour, ApplyMinimum, SetSolarTime,
     SetStudyDay, SetNorth, SetHemisphere, SetYardSurface, SetFence, SetTank, AdjustOverhang, ChooseSunView,
     TouchPage, TouchKey, TouchBack, ChooseTouchRoom, SizeBasis, TouchFloor, TouchView,
@@ -224,7 +224,7 @@ struct Editor {
     Plan before;
     int level, selected, linkSource;
     Step step;
-    bool hand, grid, furniture, model, sharedWalls, below, dimensions, matchGaps, showSizes;
+    bool hand, grid, furniture, model, sharedWalls, below, matchGaps, showSizes;
     bool floorActions, roomActions, northOpen;
     int balconyRoom, balconySide, balconyDepth;
     BalconyPlacement balconyPreview;
