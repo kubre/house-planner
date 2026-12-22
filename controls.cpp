@@ -4217,12 +4217,13 @@ Wall wallAt(Point mouse) {
     Point p=world(mouse,app.view);
     const Plan &plan=preview ? proposedHome : app.plan;
     int level=preview ? app.ideaLevel : app.level;
-    double distance=7/app.view.scale;
+    double reach=(app.touch ? 16 : 7)/app.view.scale;
     int left=-1,rightSide=-1,top=-1,base=-1;
     for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
         if (s.floor!=level) continue;
         Rect r=s.bounds;
+        double distance=fmin(reach,fmin(r.w,r.h)*.25);
         if (p.y>r.y+distance*.5 && p.y<bottom(r)-distance*.5) {
             if (fabs(p.x-right(r))<distance) left=i;
             if (fabs(p.x-r.x)<distance) rightSide=i;

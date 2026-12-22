@@ -10,7 +10,8 @@ static void wallObstacles(const Plan &plan,const Space &room) {
     if (!deck(room.kind)) wallSpans(plan,room,nullptr,walls,false);
     Rect r=room.bounds;
     Records<Gap,4> sides[4];
-    auto addGap=[&](Opening door) {
+    auto addGap=[&](const WalkDoor &passage) {
+        const Opening &door=passage.opening;
         if (!door.width) return;
         int side=door.vertical ? (door.center.x<midX(r) ? LeftSide : RightSide) :
                                  (door.center.y<midY(r) ? BackSide : FrontSide);
@@ -24,10 +25,17 @@ static void wallObstacles(const Plan &plan,const Space &room) {
             --index;
         }
         gaps[index]={p.x-half,p.x+half};
+        if (door.type==NoPartition) {
+            Span shared;
+            const Space &other=plan.spaces[findSpace(plan,passage.first==room.id ? passage.second : passage.first)];
+            sharedWallSide(r,other.bounds,shared);
+            Span open=removedSpan(plan,room,side,shared,{p.x-half,p.x+half});
+            gaps[index]={open.start,open.end};
+        }
     };
     for (int i=0;i<app.walk.doors.count;++i) {
         const WalkDoor &door=app.walk.doors[i];
-        if (door.first==room.id || door.second==room.id) addGap(door.opening);
+        if (door.first==room.id || door.second==room.id) addGap(door);
     }
     for (int side=0;side<4;++side) {
         double start=0,length=side%2 ? r.h : r.w;

@@ -485,9 +485,12 @@ static void roomTools(Rect r) {
             snprintf(text,sizeof(text),"Wall to %.39s",spaceName(other));
             label(text,r.x,y+18,14,muted,true,0,r.w);
             tile({r.x,y+39,r.w,46},ToggleDoor,0,door ? "Close doorway" : "Add doorway",false,LinkIcon,true);
-            if (!door && removablePartition(s,other) && opening(plan,s,other).width) {
+            if (!door && removableWall(plan,s,other)) {
                 tile({r.x,y+93,r.w,44},DoorForm,NoPartition,"Remove wall",false,PlotIcon);
                 y+=48;
+            } else if (!door && (s.kind==Stairs || other.kind==Stairs)) {
+                label("Only the wall at the landing can be removed.",r.x,y+110,13,muted,false,0,r.w);
+                y+=40;
             }
             if (canJoin(s,other)) tile({r.x,y+93,r.w,46},JoinRooms,0,"Join rooms",false,PlotIcon);
             return;

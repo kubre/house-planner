@@ -214,6 +214,7 @@ static void setbackLabels(Rect bounds, const Plan &plan, int level) {
 static void connection(const Plan &plan,const Space &a,const Space &b,DoorChoice choice) {
     if (!enclosed(a) && !enclosed(b)) return;
     Opening door=opening(plan,a,b,choice);
+    if (door.width>0 && door.type==NoPartition) return;
     if (door.width>0) {
         Point c=screen(door.center);
         double width=door.width*app.view.scale;
@@ -223,10 +224,6 @@ static void connection(const Plan &plan,const Space &a,const Space &b,DoorChoice
         if (door.vertical) cairo_rotate(pen,pi/2);
         cairo_set_line_cap(pen,CAIRO_LINE_CAP_BUTT);
         line(-width/2,0,width/2,0,0xfffaf1,weight+1);
-        if (door.type==NoPartition) {
-            cairo_restore(pen);
-            return;
-        }
         for (int side=-1;side<=1;side+=2) {
             double x=side*width/2;
             line(x,-weight*.7,x,weight*.7,0x455d53,1.7);

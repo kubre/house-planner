@@ -13,6 +13,10 @@ bool onLanding(const Plan &plan,const Space &stairs,Opening door) {
     return y>=run.nearY+clearance-epsilon || (!run.folded && stairs.floor && y<=run.farY-clearance+epsilon);
 }
 
+bool removableWall(const Plan &plan,const Space &a,const Space &b) {
+    return enclosed(a) && enclosed(b) && opening(plan,a,b,{NoPartition}).type==NoPartition;
+}
+
 static double obstruction(const Plan &plan,const Space &room, Opening door) {
     if (room.kind==Stairs) return onLanding(plan,room,door) ? 0 : 10000;
     if (room.kind==Passage || room.kind==Custom) return 0;
@@ -55,11 +59,11 @@ Opening opening(const Plan &plan,const Space &a,const Space &b,DoorChoice choice
     double last=vertical ? fmin(bottom(left),bottom(rightRoom)) : fmin(right(left),right(rightRoom));
     if (last-first<mm(600)-epsilon) return {};
     if (choice.type==NoPartition) {
-        if (a.kind==Stairs || b.kind==Stairs) choice.type=OpenPassage;
-        else {
-            double center=(first+last)*.5;
-            return {{vertical ? x : center,vertical ? center : y},last-first,vertical,FrontSide,NoPartition};
-        }
+        const Space *stairs=a.kind==Stairs ? &a : b.kind==Stairs ? &b : nullptr;
+        double center=(first+last)*.5;
+        Opening open={{vertical ? x : center,vertical ? center : y},last-first,vertical,FrontSide,NoPartition};
+        if (!stairs || (vertical==bool(roomTurn(*stairs)%2) && onLanding(plan,*stairs,open))) return open;
+        choice.type=OpenPassage;
     }
     double length=vertical ? h : w,width=fmin(3,length*.72);
     if (choice.width) width=fmin(choice.width/3048.,length-.4);

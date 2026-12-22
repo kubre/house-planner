@@ -183,6 +183,28 @@ int sharedWallSide(Rect r,Rect b,Span &span) {
     return side;
 }
 
+static bool removedAt(const Plan &plan,const Space &room,int side,bool atEnd) {
+    for (int i=0;i<plan.links.count;++i) {
+        const Link &link=plan.links[i];
+        if (link.door.type!=NoPartition || (link.a!=room.id && link.b!=room.id)) continue;
+        const Space &other=plan.spaces[findSpace(plan,link.a==room.id ? link.b : link.a)];
+        Span span;
+        if (other.floor!=room.floor || sharedWallSide(room.bounds,other.bounds,span)!=side) continue;
+        double length=side%2 ? room.bounds.h : room.bounds.w;
+        if (atEnd ? span.end>=length-epsilon : span.start<=epsilon) return opening(plan,room,other,link.door).type==NoPartition;
+    }
+    return false;
+}
+
+Span removedSpan(const Plan &plan,const Space &room,int side,Span shared,Span span) {
+    double length=side%2 ? room.bounds.h : room.bounds.w;
+    if (shared.start>epsilon) span.start=shared.start;
+    else if (removedAt(plan,room,(side+3)%4,true)) span.start=0;
+    if (shared.end<length-epsilon) span.end=shared.end;
+    else if (removedAt(plan,room,(side+1)%4,false)) span.end=length;
+    return span;
+}
+
 void wallSpans(const Plan &plan,const Space &room,const Opening *entry,RoomWall *walls,bool insideDoors) {
     Rect r=room.bounds;
     for (int side=0;side<4;++side) {
@@ -215,7 +237,11 @@ void wallSpans(const Plan &plan,const Space &room,const Opening *entry,RoomWall 
         int link=linkIndex(plan,room.id,other.id);
         if (link<0) continue;
         Opening door=opening(plan,room,other,plan.links[link].door);
-        addDoor(wall,localPoint(r,door.center,side).x,door.width,door.type,other.id);
+        double center=localPoint(r,door.center,side).x;
+        if (door.type==NoPartition) {
+            Span open=removedSpan(plan,room,side,span,{center-door.width*.5,center+door.width*.5});
+            addDoor(wall,(open.start+open.end)*.5,open.end-open.start,door.type,other.id);
+        } else addDoor(wall,center,door.width,door.type,other.id);
     }
     if (!enclosed(room)) return;
     for (int i=0;i<4;++i) {

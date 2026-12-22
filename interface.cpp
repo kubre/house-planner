@@ -2618,7 +2618,7 @@ void doorControls(Rect panel,const Plan &plan,const Space &a,const Space &b,int 
     y+=34;
     double column=(w+4)*.25;
     const char *names[]={"Frame","Open","Arch","Pocket"};
-    bool removable=removablePartition(a,b);
+    bool removable=removableWall(plan,a,b);
     if (choice.type==NoPartition) {
         button({x,y,w,40},ToggleDoor,0,NoIcon,"Restore solid wall",false,false,true);
         label("Restore a doorway",x,y+67,14,ink,true);
@@ -2680,7 +2680,7 @@ static bool doorPanel(Rect panel,const Plan &plan) {
     if (first<0 || second<0) return false;
     const Space &a=plan.spaces[first],&b=plan.spaces[second];
     if (link<0) {
-        if (!removablePartition(a,b) || !opening(plan,a,b).width) return false;
+        if (!removableWall(plan,a,b)) return false;
         fill(panel,paper);
         Rect r=inset(panel,15);
         char title[128];
@@ -2736,7 +2736,7 @@ static void wallControls() {
     const Space &s=plan.spaces[first],&other=plan.spaces[second<0 ? first : second];
     if (app.wall.first && linked(plan,s.id,other.id) && hypot(wall.end.x-wall.start.x,wall.end.y-wall.start.y)>=2-epsilon) return;
     line(a.x,a.y,b.x,b.y,pine,6,.86);
-    if (app.wall.first && removablePartition(s,other) && opening(plan,s,other).width) return;
+    if (app.wall.first && removableWall(plan,s,other)) return;
     Point center={(a.x+b.x)/2,(a.y+b.y)/2};
     circle(center.x,center.y,10,paper);
     ring(center.x,center.y,10,pine,1.7);

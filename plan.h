@@ -359,10 +359,6 @@ struct Space {
 inline bool enclosed(const Space &space) { return !space.wallFree && enclosed(space.kind); }
 inline bool guarded(const Space &space) { return deck(space.kind) || (space.wallFree && space.floor>0); }
 
-inline bool removablePartition(const Space &a,const Space &b) {
-    return enclosed(a) && enclosed(b) && a.kind!=Stairs && b.kind!=Stairs;
-}
-
 enum DoorType : unsigned char { WoodFrame, OpenPassage, Archway, PocketDoor, NoPartition, doorTypeCount };
 
 struct DoorChoice {
@@ -703,6 +699,7 @@ inline void wallSections(const RoomWall &wall,double start,double end,Draw draw)
 }
 
 int sharedWallSide(Rect room,Rect other,Span &span);
+Span removedSpan(const Plan &plan,const Space &room,int side,Span shared,Span span);
 double sharedLength(Rect a,Rect b);
 void roomWalls(const Plan &plan,const Space &room,const Opening *entry,RoomWall *walls,bool insideDoors);
 void roomWindows(const Plan &plan,const Space &room,RoomWall *walls);
@@ -728,6 +725,7 @@ struct PlanReview {
     Records<Concern,48> concerns;
 };
 
+bool removableWall(const Plan &plan,const Space &a,const Space &b);
 Opening opening(const Plan &plan,const Space &a,const Space &b,DoorChoice choice={});
 bool onLanding(const Plan &plan,const Space &stairs,Opening door);
 bool sameBounds(Rect a, Rect b);
