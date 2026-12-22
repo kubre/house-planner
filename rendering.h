@@ -108,6 +108,9 @@ struct TraceScene {
     double ground,floor;
     int width,height;
     bool ceilings,indoors,overhead;
+    int movers,ambientFloor;
+    const Plan *plan;
+    const AmbientField *ambient;
 };
 
 struct Scene {
@@ -154,7 +157,10 @@ float floorSunlight(const Sunlight &sun,float x,float y);
 Position roundedNormal(const RoundSurface &shape,Position p,Position face);
 int variation(unsigned finish,Position pos,const RoomLight *room);
 float noise(float x,float y);
-bool traceScene(TraceScene &source);
+bool traceScene(TraceScene &source,double preview);
+bool liveScene(TraceScene &source,cairo_surface_t *out,Rect area);
+void releaseStages();
+int livePick(const TraceScene &s,double x,double y,Position &place);
 bool drawTrace(cairo_surface_t *out,Rect area);
 void stopTrace();
 unsigned long long traceKey();

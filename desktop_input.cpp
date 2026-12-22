@@ -20,8 +20,7 @@ PointerShape pointerShape() {
     Target t=hit(app.mouse);
     if (app.drag==MoveBend || (t.action==EditField && t.value==BendOffset && contains(app.view.canvas,app.mouse)))
         return app.siteSide%2 ? VerticalResize : HorizontalResize;
-    if (t.action==SelectEdge && t.value>=Front && t.value<=Right &&
-        (app.menu==HouseIdeas || app.step==Rooms) && contains(app.view.canvas,app.mouse))
+    if (t.action==SelectEdge && t.value>=Front && t.value<=Right && app.menu==HouseIdeas && contains(app.view.canvas,app.mouse))
         return t.value==Left || t.value==Right ? HorizontalResize : VerticalResize;
     if (t.action==EditField) return TextPointer;
     if (t.action==OpeningHandle) return openingCursor();
@@ -34,17 +33,17 @@ PointerShape pointerShape() {
     if (app.model && contains(app.view.canvas,app.mouse) && (!app.menu || app.menu==HouseIdeas))
         return modelSpace(app.mouse) || modelOpening(app.mouse).room ? LinkPointer : MovePointer;
     if (app.menu==HouseIdeas && app.ideaValid && contains(app.view.canvas,app.mouse)) {
-        Wall wall=sharedWall(app.mouse);
+        Wall wall=wallAt(app.mouse);
         if (wall.first) return wall.edge<4 ? HorizontalResize : VerticalResize;
         if (app.drag==Resize) return app.handle<4 ? HorizontalResize : VerticalResize;
         if (app.ideaSwap) return CrossPointer;
-        if (spaceAt(app.mouse)) return LinkPointer;
+        if (spaceAt(app.mouse) || yardSide(app.mouse)>=0) return LinkPointer;
     }
     if (app.menu || app.confirmation || !contains(app.view.canvas,app.mouse)) return DefaultPointer;
     if (app.hand) return MovePointer;
     if (app.placing!=kindCount || app.linkSource || app.swapSource) return CrossPointer;
-    Wall wall=sharedWall(app.mouse);
-    if (wall.first) return !app.sharedWalls ? LinkPointer : wall.edge<4 ? HorizontalResize : VerticalResize;
+    Wall wall=wallAt(app.mouse);
+    if (wall.first) return wall.second && !app.sharedWalls ? LinkPointer : wall.edge<4 ? HorizontalResize : VerticalResize;
     int index=findSpace(app.plan,app.selected);
     if (index>=0) {
         int handle=app.drag==Resize ? app.handle : resizeHandle(screenRect(app.plan.spaces[index].bounds),app.mouse);
@@ -53,6 +52,7 @@ PointerShape pointerShape() {
         if (handle==5 || handle==10) return FallingResize;
         if (handle==6 || handle==9) return RisingResize;
     }
+    if (yardSide(app.mouse)>=0) return LinkPointer;
     if (app.step!=Rooms) {
         int edge=landHandle(app.mouse);
         if (edge==Left || edge==Right) return HorizontalResize;

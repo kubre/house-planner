@@ -1,6 +1,6 @@
 # House Planner
 
-House Planner 2.6 lets you start with the land area alone. The Android app, the offline web page and the desktop app use the same C++ geometry, room editor, 3D renderer and editable plan files.
+House Planner 2.7 lets you start with the land area alone. The Android app, the offline web page and the desktop app use the same C++ geometry, room editor, 3D renderer and editable plan files.
 
 ## Start here
 
@@ -106,7 +106,7 @@ For the two-bedroom home, a 2.25 m front setback would give 0.25 m of projection
 
 Select the stair and choose **Back right**. Choose **Front** and **Left first** to climb on the left, turn at the back and return on the right. Choose **Left** to enter from the left edge. On phones use **Flight & 3D** to change the entry and flight. The dot marks the start. The arrow points to the upper landing. Review each affected floor before you accept a change. The planner can resize rooms and move doors. Check the stair dimensions and walk each floor.
 
-**Details → Build** sets outside and partition thickness, column size and spacing. Columns stand at the outer corners and along straight lines under the walls above, with beams between them. The spacing setting sets the bay size, and columns get deeper with each floor they carry. They keep clear of cars, doors, windows and stairs. Column positions are estimates. Check omitted supports with an engineer. **Roads & sun → Yard** adds a garden, paving, tank, boundary wall, gate or shade in a setback. Confirm permission locally. **Examples** also includes Lime Court and Sky Studio.
+**Details → Build** sets outside and partition thickness, column size and spacing. Columns stand at the outer corners and along straight lines under the walls above, with beams between them. The spacing setting sets the bay size, and columns get deeper with each floor they carry. They keep clear of cars, doors, windows and stairs. Column positions are estimates. Check omitted supports with an engineer. **Roads & sun → Yard** adds a garden, paving, tank, boundary wall, gate or shade in a setback. Click the open space on the ground floor to open it for that side. A boundary wall also works on a side with no gap, as in a row house. It is built where no room stands on the plot line. Confirm permission locally. **Examples** also includes Lime Court and Sky Studio.
 
 ## Explore the furnished example
 
@@ -145,7 +145,8 @@ Point at a room, or drag its wall, to see what the space allows: seats at the ta
 
 - Select a room, then one of the six colours to restyle it. **Whole home** applies that style to every room.
 - Double-click a selected room to open its room editor.
-- Select a road or setback on the drawing to change it. Select a room to return to it.
+- Drag an outside wall of a room to resize it. Change setbacks in **Rules**.
+- Select a road on the drawing to change it. Select a room to return to it.
 - The card below the room list shows the next step for the plan. It checks for the main rooms, stairs and problems found by Plan check.
 - The speaker button turns sounds on or off on desktop and web. The Android app has no sounds.
 
@@ -164,7 +165,7 @@ Open **3D → Interiors** and select a floor and room. You can also select the r
 
 ## Walk through the house
 
-The plan, 3D, street and walk views show a quick picture while you move or edit. When you stop, the app calculates the light and the picture sharpens in place. Saved floor images, 3D images and photos use the same light. PDF sheets stay as line drawings. The web page shows the quick picture only.
+On a computer, the walk and 3D views keep the same light, materials and shadows while you move, and sharpen in place when you stop. The plan view, phones and edits show a quick picture first. Saved floor images, 3D images and photos use the same light. PDF sheets stay as line drawings. The web page shows the quick picture only.
 
 In **3D**, drag to rotate and scroll or pinch to zoom. **Exterior** changes the roof and walls. **Street view** faces the main road. Use **Walk in** to start at the entrance.
 

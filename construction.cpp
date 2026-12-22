@@ -332,7 +332,7 @@ void yardLayout(const Plan &plan,int side,YardLayout &yard) {
             }
         }
     }
-    if (!b.fence || gap<mm(150)) return;
+    if (!b.fence) return;
     span=yardSpan(p,side,mm(150));
     auto gate=[&](Rect path) {
         double x=side==RightSide ? path.y : side==LeftSide ? depth(p)-bottom(path) :
@@ -360,10 +360,16 @@ void yardLayout(const Plan &plan,int side,YardLayout &yard) {
         double w=fmin(mm(3200),(span.end-span.start)*.7);
         yard.gates.append()={(span.start+span.end-w)*.5,0,w,mm(150)};
     }
-    double start=span.start;
-    for (int i=0;i<=yard.gates.count;++i) {
-        double end=i<yard.gates.count ? yard.gates[i].x : span.end;
-        if (end-start>mm(100)) yard.walls.append()={start,0,end-start,mm(150)};
-        if (i<yard.gates.count) start=fmax(start,right(yard.gates[i]));
+    Records<Span,3> clear;
+    clear.append()=span;
+    for (int i=0;i<yard.gates.count;++i) excludeSpan(clear,yard.gates[i].x,right(yard.gates[i]));
+    for (int i=0;i<plan.spaces.count;++i) {
+        const Space &s=plan.spaces[i];
+        if (s.floor || (!enclosed(s) && s.kind!=Stairs)) continue;
+        Point center=edge.local({midX(s.bounds),midY(s.bounds)});
+        double width=side%2 ? s.bounds.h : s.bounds.w,d=side%2 ? s.bounds.w : s.bounds.h;
+        if (center.y-d*.5<mm(150)-epsilon) excludeSpan(clear,center.x-width*.5,center.x+width*.5);
     }
+    for (int i=0;i<clear.count;++i)
+        if (clear[i].end-clear[i].start>mm(100)) yard.walls.append()={clear[i].start,0,clear[i].end-clear[i].start,mm(150)};
 }

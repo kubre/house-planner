@@ -31,6 +31,7 @@ static constexpr Box emptyBox={{1e30f,1e30f,1e30f},{-1e30f,-1e30f,-1e30f}};
 struct Builder {
     const TraceScene &scene;
     TraceTree &tree;
+    int base;
     Records<Box,1> boxes;
     Records<Vec,1> centers;
     Records<int,1> order;
@@ -102,7 +103,7 @@ static bool divide(Builder &b,int index) {
 static int pack(Builder &b,const Branch &leaf) {
     TracePack &p=b.tree.packs.append();
     for (int i=0;i<4;++i) {
-        int face=i<leaf.count ? b.order[leaf.first+i] : -1;
+        int face=i<leaf.count ? b.base+b.order[leaf.first+i] : -1;
         p.face[i]=face;
         Vec corner={},u={},v={};
         if (face>=0) {
@@ -162,15 +163,14 @@ static int gather(Builder &b,int root) {
     return entry;
 }
 
-void buildTree(const TraceScene &scene,TraceTree &tree) {
-    Builder b={scene,tree,{},{},{},{}};
-    int count=scene.faces.count;
+void buildTree(const TraceScene &scene,TraceTree &tree,int first,int count) {
+    Builder b={scene,tree,first,{},{},{},{}};
     b.boxes.resize(count);b.centers.resize(count);b.order.resize(count);
-    tree.kinds.resize(count);
+    tree.kinds.resize(first+count);
     tree.nodes.count=tree.packs.count=0;
     Branch root={emptyBox,-1,-1,0,count};
     for (int i=0;i<count;++i) {
-        const TraceFace &f=scene.faces[i];
+        const TraceFace &f=scene.faces[first+i];
         Box box=emptyBox;
         include(box,Vec{f.a.x,f.a.y,f.a.z});include(box,Vec{f.b.x,f.b.y,f.b.z});include(box,Vec{f.c.x,f.c.y,f.c.z});
         b.boxes[i]=box;
@@ -178,7 +178,7 @@ void buildTree(const TraceScene &scene,TraceTree &tree) {
         b.order[i]=i;
         include(root.box,box);
         unsigned finish=f.color>>24;
-        tree.kinds[i]=(f.leaf ? 1 : 0)|(f.layer==ShaftLayer ? 2 : 0)|(f.layer==CanopyLayer ? 4 : 0)|
+        tree.kinds[first+i]=(f.leaf ? 1 : 0)|(f.layer==ShaftLayer ? 2 : 0)|(f.layer==CanopyLayer ? 4 : 0)|
                       (finish==GlassSurface ? 8 : 0)|(finish==LightSurface ? 16 : 0);
     }
     b.branches.reserve(count);

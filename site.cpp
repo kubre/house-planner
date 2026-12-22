@@ -1101,7 +1101,7 @@ static void yardRows(Rect area,const Plan &plan,double step) {
     yardLayout(plan,app.siteSide,yard);
     const char *help=b.tankPosition && !yard.tank.w ? "The tank needs more space." :
         b.overhangMM && !yard.shades.count ? "No ground wall on this setback line." :
-        b.fence && setback(plan.plot,app.siteSide)<mm(150) ? "Allow 150 mm for the boundary wall." :
+        b.fence && setback(plan.plot,app.siteSide)<mm(150) ? "Built where no room stands on the line." :
         "Keep entry and driveway openings clear.";
     label(help,row.x,row.y+11,12.5,pine,false,0,row.w);
     label("Check local permission before building.",row.x,row.y+32,12.5,warning,true,0,row.w);

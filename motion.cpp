@@ -81,7 +81,7 @@ void drawRoomUse(const Plan &plan,int level,bool preview) {
         if (index>=0) useMark(plan,plan.spaces[index]);
         return;
     }
-    if (app.dropTarget || app.before.spaces.count!=plan.spaces.count) return;
+    if (app.dropTarget || app.drag==Resize || app.before.spaces.count!=plan.spaces.count) return;
     for (int i=0;i<plan.spaces.count;++i) {
         const Space &room=plan.spaces[i];
         if (room.floor!=level || sameBounds(room.bounds,app.before.spaces[i].bounds)) continue;

@@ -51,7 +51,7 @@ struct TraceSample {
 
 void clearLightCache();
 void findCamera(TraceScene &scene);
-void buildTree(const TraceScene &scene,TraceTree &tree);
+void buildTree(const TraceScene &scene,TraceTree &tree,int first,int count);
 TraceSample samplePixel(const TraceScene &scene,const TraceTree &tree,int x,int y,int index);
 Vec toneMap(Vec c);
 float encode(float value);

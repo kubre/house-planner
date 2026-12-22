@@ -174,7 +174,9 @@ static void handle(const SDL_Event &e) {
         return;
     }
     switch(e.type) {
-        case SDL_EVENT_QUIT: case SDL_EVENT_WINDOW_CLOSE_REQUESTED: running=false;break;
+        case SDL_EVENT_QUIT: running=false;break;
+        case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
+            running=app.walk.active && SDL_GetKeyboardState(nullptr)[SDL_SCANCODE_W];break;
         case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED: case SDL_EVENT_WINDOW_RESIZED: case SDL_EVENT_WINDOW_EXPOSED:
             app.floorSample=app.homeSample={};app.sampleGround=-1;app.dirty=true;break;
         case SDL_EVENT_WINDOW_MOUSE_LEAVE:
@@ -235,7 +237,7 @@ int main(int argc, char **argv) {
         cairo_surface_destroy(surface);
         return ok ? 0 : 1;
     }
-    SDL_SetAppMetadata("House Planner","2.6","in.kubre.houseplanner");
+    SDL_SetAppMetadata("House Planner","2.7","in.kubre.houseplanner");
     if (!SDL_Init(SDL_INIT_VIDEO)) {fprintf(stderr,"%s\n",SDL_GetError());return 1;}
     SDL_Rect display;
     if (SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(),&display)) {
@@ -290,6 +292,7 @@ int main(int argc, char **argv) {
             unsigned long long time=now();
             double seconds=limit((time-lastMotion)*.001,.001,.065);
             lastMotion=time;
+            if (SDL_GetModState()&SDL_KMOD_GUI) seconds=0;
             walking=advanceWalk(seconds,(keys[SDL_SCANCODE_W] || keys[SDL_SCANCODE_UP])-(keys[SDL_SCANCODE_S] || keys[SDL_SCANCODE_DOWN]),
                 keys[SDL_SCANCODE_D]-keys[SDL_SCANCODE_A],keys[SDL_SCANCODE_RIGHT]-keys[SDL_SCANCODE_LEFT]);
         }

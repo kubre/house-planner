@@ -2126,7 +2126,7 @@ static void houseIdeas(double width, double height, double panel, double left) {
         number(amount,sizeof(amount),occupied*squareUnit(proposedHome),1);
         snprintf(summary,sizeof(summary),"%d spaces    ·    %s %s on this floor",spaces,amount,areaUnit());
         label(summary,center,y-8,12.5,ink,true,.5,width-left-434);
-        label(app.trialLand ? "Drag an arrow to adjust the gap." : "Click a room, wall or plot edge.",center,y+8,12,muted,false,.5,width-left-434);
+        label(app.trialLand ? "Drag an arrow to adjust the gap." : "Drag a wall to resize. Click a room to change it.",center,y+8,12,muted,false,.5,width-left-434);
     }
 }
 
@@ -2595,13 +2595,13 @@ static bool doorPanel(Rect panel,const Plan &plan) {
 }
 
 static void wallControls() {
-    Wall wall=app.wall.first ? app.wall : sharedWall(app.mouse);
+    Wall wall=app.wall.first ? app.wall : wallAt(app.mouse);
     if (!wall.first) return;
     Point a=screen(wall.start),b=screen(wall.end);
     const Plan &plan=app.menu==HouseIdeas ? proposedHome : app.plan;
     int first=findSpace(plan,wall.first),second=findSpace(plan,wall.second);
-    if (first<0 || second<0) return;
-    const Space &s=plan.spaces[first],&other=plan.spaces[second];
+    if (first<0 || (wall.second && second<0)) return;
+    const Space &s=plan.spaces[first],&other=plan.spaces[second<0 ? first : second];
     if (app.wall.first && linked(plan,s.id,other.id) && hypot(wall.end.x-wall.start.x,wall.end.y-wall.start.y)>=2-epsilon) return;
     line(a.x,a.y,b.x,b.y,pine,6,.86);
     if (app.wall.first && removablePartition(s,other) && opening(plan,s,other).width) return;

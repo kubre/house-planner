@@ -1,5 +1,6 @@
 #include "rendering.h"
 #include <pthread.h>
+#include <time.h>
 #include <unistd.h>
 
 static Scene scene;
@@ -283,7 +284,9 @@ static constexpr int processorCount=1;
 static const long processorCount=sysconf(_SC_NPROCESSORS_ONLN);
 #endif
 
-static bool traced,sampled;
+static bool traced,sampled,live,glided;
+static int firstMover=-1;
+static double liveSize=620000;
 int pictureSamples;
 
 static void captureScene(double ground,double floor) {
@@ -295,7 +298,11 @@ static void captureScene(double ground,double floor) {
     recorded.sun={};
     if (sun.size && scene.light!=Night) recorded.sun={(float)(sun.sine*sun.run),(float)(sun.cosine*sun.run),(float)sun.rise};
     recorded.ground=ground;recorded.floor=floor;
-    double pixels=(double)scene.width*scene.height,most=app.exporting ? 3200000 : app.touch ? 600000 : 2200000;
+    recorded.movers=firstMover<0 ? recorded.faces.count : firstMover;
+    firstMover=-1;
+    recorded.plan=&sun.source;
+    recorded.ambient=&sun.ambient;recorded.ambientFloor=sun.size ? sun.level : -1;
+    double pixels=(double)scene.width*scene.height,most=live ? liveSize : app.exporting ? 3200000 : app.touch ? 600000 : 2200000;
     double reduction=pixels>most ? sqrt(most/pixels) : 1;
     recorded.width=(int)ceil(scene.width*reduction);recorded.height=(int)ceil(scene.height*reduction);
     recorded.camera.scale*=reduction;recorded.camera.offsetX*=reduction;recorded.camera.offsetY*=reduction;
@@ -303,9 +310,10 @@ static void captureScene(double ground,double floor) {
     recorded.overhead=scene.overhead;
     cairo_surface_t *out=cairo_get_target(pen);
     Rect area={(double)scene.left,(double)scene.top,(double)scene.width,(double)scene.height};
+    if (live) {traced=liveScene(recorded,out,area);return;}
     int samples=pictureSamples ? pictureSamples : app.exporting ? 48 : 0;
     if (samples) traced=tracePicture(recorded,out,area,samples);
-    else traced=traceScene(recorded) && drawTrace(out,area);
+    else traced=traceScene(recorded,scene.overhead || app.touch || !(app.walk.active || glided) ? 0 : liveSize) && drawTrace(out,area);
 }
 
 static void finishScene(double ground=-.94,double floor=0) {
@@ -1012,6 +1020,7 @@ static void yardModel(const Plan &plan,bool cutaway) {
         if (!cutaway && b.fence==EntryGate) for (int i=0;i<yard.gates.count;++i) {
             Rect r=yard.gates[i];
             double width=fmin(fmin(r.w*.48,5.5),setback(p,side)-.06);
+            if (width<.3) continue;
             for (int n=0;n<2;++n) {
                 double x=n ? right(r) : r.x;
                 int bars=(int)ceil(width/.24);
@@ -1848,6 +1857,12 @@ double sunlitFloor(const Space &room) {
     return area(r)*sum/(116.*(endX-startX)*(endY-startY));
 }
 
+static int walkingPick(Point mouse,Position &place) {
+    if (!recorded.width || !scene.width) return -1;
+    double x=(mouse.x*scene.ratioX-scene.left+.5)*recorded.width/scene.width,y=(mouse.y*scene.ratioY-scene.top+.5)*recorded.height/scene.height;
+    return livePick(recorded,x,y,place);
+}
+
 static const Sample *modelSample(Point mouse) {
     int x=(int)(mouse.x*scene.ratioX)-scene.left,y=(int)(mouse.y*scene.ratioY)-scene.top;
     if (!scene.samples || x<0 || x>=scene.width || y<0 || y>=scene.height) return nullptr;
@@ -2042,6 +2057,9 @@ void markOpening() {
 }
 
 int modelSpace(Point mouse) {
+    Position place;
+    int seen=app.walk.active ? walkingPick(mouse,place) : -1;
+    if (seen>=0) return seen && seen<=recorded.zones.count ? recorded.zones[seen-1].id : 0;
     const Sample *pixel=modelSample(mouse);
     if (!pixel || pixel->depth<-1e7f) return 0;
     int target=scene.triangles[pixel->face].space;
@@ -2070,6 +2088,7 @@ void identifyFurniture(int index,double width,double depth) {
 
 void releaseModel() {
     stopTrace();
+    releaseStages();
     releaseFloorPictures();
     for (auto &image:exampleHomes) {
         if (image) cairo_surface_destroy(image);
@@ -2744,6 +2763,9 @@ Point walkingFloorPoint(Point click,double level) {
 
 Point walkingTarget(Point click) {
     int x=(int)(click.x*scene.ratioX)-scene.left,y=(int)(click.y*scene.ratioY)-scene.top;
+    Position place;
+    if (app.walk.active && walkingPick(click,place)>=0)
+        return {place.x,place.y};
     double along=4,across=0;
     if (scene.samples && x>=0 && y>=0 && x<scene.width && y<scene.height) {
         double inverse=scene.samples[(y*scene.sampleCount+(scene.sampleCount-1)/2)*scene.width+x].depth;
@@ -2806,13 +2828,16 @@ static void followPerson(const Plan &plan,const WalkView &view,Rect frame,cairo_
     drawLevel(plan,level,0);
     scene.space=0;
     for (int i=0;i<scene.zones.count;++i) if (scene.zones[i].id==view.room) {scene.space=i+1;break;}
+    double floor=level ? .015 : .205;
+    int zone=scene.space;
+    sunBlockers(plan,level,floor);
+    scene.space=zone;
+    if (scene.recording) firstMover=recorded.faces.count;
     destinationMark(view,z);
     scene.x=view.position.x;scene.y=view.position.y;scene.z=z+.023;
     scene.u=cos(view.bearing);scene.v=sin(view.bearing);
     drawPerson(view.stride,view.motion);
     scene.following=false;
-    double floor=level ? .015 : .205;
-    sunBlockers(plan,level,floor);
     finishScene(level ? -.56 : -.94,floor);
     cairo_surface_mark_dirty_rectangle(out,scene.left,scene.top,scene.width,scene.height);
 }
@@ -2887,9 +2912,10 @@ bool interiorScene(const Plan &plan,Rect frame,const WalkView &view) {
             if (linkedFlight(plan,s,1)>=0) eyeLevel(plan,view.level+1);
         }
     }
-    destinationMark(view,view.height);
     if (!outside) sunBlockers(plan,view.level,storeyHeight*view.level+.205);
     landscape(plan);
+    if (scene.recording) firstMover=recorded.faces.count;
+    destinationMark(view,view.height);
     finishScene();
     cairo_surface_mark_dirty_rectangle(out,scene.left,scene.top,scene.width,scene.height);
     return true;
@@ -2931,12 +2957,30 @@ static bool drawMotion(Rect frame,double maximum,Draw draw) {
 }
 
 template<typename Draw>
+static bool drawMoving(Rect frame,double maximum,Draw draw) {
+    if (processorCount==1 || app.touch || !(app.walk.active || app.drag==Orbit || app.drag==Pan)) {
+        stopTrace();
+        return drawMotion(frame,maximum,draw);
+    }
+    timespec start,end;
+    clock_gettime(CLOCK_MONOTONIC,&start);
+    scene.recording=live=glided=true;
+    traced=sampled=false;
+    bool valid=draw(frame) && traced;
+    scene.recording=live=false;
+    clock_gettime(CLOCK_MONOTONIC,&end);
+    double spent=(end.tv_sec-start.tv_sec)*1000.+(end.tv_nsec-start.tv_nsec)*1e-6;
+    if (spent>38 || spent<22) liveSize=limit(liveSize*limit(30/spent,.85,1.1),260000,1500000);
+    return valid;
+}
+
+template<typename Draw>
 static bool develop(Rect frame,Draw draw) {
     if (scene.recording || processorCount==1) return draw(frame);
     scene.recording=true;
     traced=false;
-    bool valid=draw(frame),fresh=sampled;
-    scene.recording=false;
+    bool valid=draw(frame),fresh=sampled || app.walk.active;
+    scene.recording=glided=false;
     if (traced && valid && (fresh || pictureSamples || app.exporting)) return true;
     bool shown=traced && valid;
     valid=draw(frame);
@@ -2956,8 +3000,7 @@ bool drawModel(const Plan &plan,int level,ModelView mode,bool miniature) {
     }
     auto draw=[&](Rect frame){return modelScene(plan,level,mode,false,frame);};
     if (!movingScene() || app.exporting) return develop(app.view.canvas,draw);
-    stopTrace();
-    return drawMotion(app.view.canvas,app.touch ? 412000 : 865000,draw);
+    return drawMoving(app.view.canvas,app.touch ? 412000 : 865000,draw);
 }
 
 void drawPlotDistances(const Plot &plot,Rect frame) {
@@ -3081,6 +3124,5 @@ bool drawInteriorView(const Plan &plan,Rect frame) {
     const WalkView &v=app.walk;
     auto draw=[&](Rect r){return interiorScene(plan,r,v);};
     if (app.exporting || !movingScene()) return develop(frame,draw);
-    stopTrace();
-    return drawMotion(frame,app.touch ? 342000 : 465000,draw);
+    return drawMoving(frame,app.touch ? 342000 : 465000,draw);
 }

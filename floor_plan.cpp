@@ -53,7 +53,7 @@ static void setback(double x, double y, double value, Field field, double scale)
         target(vertical ? Rect{x-17,y-width/2,34,width} : Rect{x-width/2,y-17,width,34},BalconySide,side);
         return;
     }
-    if (!app.exporting && (!app.menu || app.menu==HouseIdeas) && !app.hand && !app.anchored && app.placing==kindCount)
+    if (!app.exporting && app.menu==HouseIdeas && app.trialLand && !app.hand && !app.anchored && app.placing==kindCount)
         target(vertical ? Rect{x-10,y-width/2,20,width} : Rect{x-width/2,y-10,width,20},
                SelectEdge,field);
 }
@@ -160,21 +160,34 @@ static bool drawPlot(Rect bounds, const Plan &plan, int level, const Plan *conte
     return pictured;
 }
 
-static double clearOfBalconies(const Plan &plan,int level,int side,double at) {
+static bool clearLabel(const Plan &plan,int level,int side,double at,double &offset) {
     const Plot &p=plan.plot;
-    double scale=app.view.scale,half=35/scale,middle=setback(p,side)*.5;
-    for (int i=0;i<plan.spaces.count;++i) {
-        const Space &s=plan.spaces[i];
-        if (s.floor!=level || !deck(s.kind)) continue;
-        Rect r=s.bounds;
-        double near=side==BackSide ? r.y : side==RightSide ? p.width-right(r) : side==FrontSide ? depth(p)-bottom(r) : r.x;
-        double from=side%2 ? r.y : r.x,to=side%2 ? bottom(r) : right(r),length=side%2 ? depth(p) : p.width;
-        if (near>middle+10/scale || at+half<from || at-half>to) continue;
-        double after=to+half+6/scale,before=from-half-6/scale;
-        if (after+half<length+14/scale && (after-at<=at-before || before<half)) return after-at;
-        if (before>half-14/scale) return before-at;
+    double scale=app.view.scale,half=35/scale,middle=setback(p,side)*.5,length=side%2 ? depth(p) : p.width;
+    auto taken=[&](double position,double &from,double &to) {
+        for (int i=0;i<plan.spaces.count;++i) {
+            const Space &s=plan.spaces[i];
+            if (s.floor!=level) continue;
+            Rect r=s.bounds;
+            double near=side==BackSide ? r.y : side==RightSide ? p.width-right(r) : side==FrontSide ? depth(p)-bottom(r) : r.x;
+            from=side%2 ? r.y : r.x;to=side%2 ? bottom(r) : right(r);
+            if (near<middle+10/scale && position+half>from && position-half<to) return true;
+        }
+        return false;
+    };
+    double from,to,best=length;
+    bool found=!taken(at,from,to);
+    offset=0;
+    if (found) return true;
+    for (int direction=-1;direction<=1;direction+=2) {
+        double position=at;
+        for (int i=0;i<=plan.spaces.count && taken(position,from,to);++i)
+            position=direction>0 ? to+half+6/scale : from-half-6/scale;
+        if (position-half<-14/scale || position+half>length+14/scale || taken(position,from,to) || fabs(position-at)>=best) continue;
+        best=fabs(position-at);
+        offset=position-at;
+        found=true;
     }
-    return 0;
+    return found;
 }
 
 static void setbackLabels(Rect bounds, const Plan &plan, int level) {
@@ -183,15 +196,18 @@ static void setbackLabels(Rect bounds, const Plan &plan, int level) {
     bool cut=p.shape==Corner;
     double cutX=cut ? bounds.w*p.cutWidth*(p.corner&1 ? .5 : -.5) : 0;
     double cutY=cut ? bounds.h*p.cutDepth*(p.corner&2 ? -.5 : .5) : 0;
-    auto shift=[&](int side,double offset) {
+    double shift;
+    auto clear=[&](int side,double offset) {
         double middle=(side%2 ? depth(p) : p.width)*.5+offset/scale;
-        return offset+clearOfBalconies(plan,level,side,middle)*scale;
+        bool found=clearLabel(plan,level,side,middle,shift);
+        shift=offset+shift*scale;
+        return found;
     };
-    setback(midX(bounds)+shift(BackSide,p.corner&2 ? 0 : cutX),bounds.y+p.back*scale*.5,p.back,Back,scale);
-    setback(midX(bounds)+shift(FrontSide,p.corner&2 ? cutX : 0),bottom(bounds)-p.front*scale*.5,p.front,Front,scale);
+    if (clear(BackSide,p.corner&2 ? 0 : cutX)) setback(midX(bounds)+shift,bounds.y+p.back*scale*.5,p.back,Back,scale);
+    if (clear(FrontSide,p.corner&2 ? cutX : 0)) setback(midX(bounds)+shift,bottom(bounds)-p.front*scale*.5,p.front,Front,scale);
     double offset=p.shape==Taper ? bounds.w*p.cutWidth*.25 : 0;
-    setback(bounds.x+offset+p.left*scale*.5,midY(bounds)+shift(LeftSide,p.corner&1 ? cutY : 0),p.left,Left,scale);
-    setback(right(bounds)-offset-p.right*scale*.5,midY(bounds)+shift(RightSide,p.corner&1 ? 0 : cutY),p.right,Right,scale);
+    if (clear(LeftSide,p.corner&1 ? cutY : 0)) setback(bounds.x+offset+p.left*scale*.5,midY(bounds)+shift,p.left,Left,scale);
+    if (clear(RightSide,p.corner&1 ? 0 : cutY)) setback(right(bounds)-offset-p.right*scale*.5,midY(bounds)+shift,p.right,Right,scale);
 }
 
 static void connection(const Plan &plan,const Space &a,const Space &b,DoorChoice choice) {
@@ -529,17 +545,19 @@ void drawFloorContents(const Plan &plan, int level, bool preview, bool pictured)
     for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
         if (s.floor!=level+1 || s.kind!=Balcony) continue;
-        bool covered=false;
+        bool covered=false,captioned=true;
+        Rect caption={s.bounds.x,bottom(s.bounds),s.bounds.w,22/scale};
         for (int j=0;j<visible.count;++j) {
             const Space &below=plan.spaces[visible[j]];
             if (enclosed(below) && overlaps(below.bounds,s.bounds)) covered=true;
+            if (overlaps(below.bounds,caption)) captioned=false;
         }
         if (covered) continue;
         Rect r=screenRect(s.bounds);
         dash(9,5);
         border(r,0x40554b,1.4);
         dash();
-        if (r.w>92) label("Balcony above",midX(r),bottom(r)+13,11,0x40554b,false,.5,r.w);
+        if (captioned && r.w>92) label("Balcony above",midX(r),bottom(r)+13,11,0x40554b,false,.5,r.w);
     }
     if (!app.ruler.active && !app.exporting && (!preview || (app.menu==HouseIdeas && !app.homeSample.action))) {
         int id=preview ? app.ideaSelected : app.selected;

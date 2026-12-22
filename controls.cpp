@@ -97,15 +97,28 @@ Rect screenRect(Rect r) {
 
 Target hit(Point p) {
     for (int i=app.targetCount-1;i>=0;--i) if (contains(app.targets[i].r,p)) return app.targets[i];
-    if (app.walk.active || app.ruler.active) return {};
-    bool preview=app.menu==HouseIdeas && app.ideaValid && !app.floorOptions && !app.ideaSwap;
-    if ((preview || (!app.menu && app.step==Rooms && !app.selected && !app.linkSource && !app.swapSource)) &&
-        app.drag==NoDrag && !app.model && !app.hand && !app.confirmation && !app.exporting && !app.anchored &&
-        app.placing==kindCount && app.view.scale>0 && contains(app.view.canvas,p)) {
-        Field side=marginAt(preview ? proposedHome.plot : app.plan.plot,p);
-        if (side) return {{p.x-1,p.y-1,2,2},SelectEdge,side,nullptr};
-    }
     return {};
+}
+
+int yardSide(Point mouse) {
+    bool preview=app.menu==HouseIdeas;
+    if ((preview ? !app.ideaValid || app.ideaSwap || app.trialLand : app.menu || app.step!=Rooms) || app.model || app.hand ||
+        app.confirmation || app.placing!=kindCount || app.linkSource || app.swapSource || app.dividing || app.ruler.active ||
+        app.view.scale<=0 || !contains(app.view.canvas,mouse) || (preview ? app.ideaLevel : app.level) || spaceAt(mouse)) return -1;
+    const Plot &plot=preview ? proposedHome.plot : app.plan.plot;
+    if (!onPlot(plot,world(mouse,app.view),false)) return -1;
+    for (int i=0;i<4;++i)
+        if (setback(plot,i)<mm(150) && siteEdge(plot,i).local(world(mouse,app.view)).y<12/app.view.scale) return i;
+    Field side=marginAt(plot,mouse);
+    return side==Back ? BackSide : side==Right ? RightSide : side==Front ? FrontSide : side==Left ? LeftSide : -1;
+}
+
+static void editYard(int side) {
+    app.siteSide=(Side)side;
+    app.siteTab=YardTab;
+    app.sitePanel=true;
+    app.anchored=false;
+    app.dirty=true;
 }
 
 void target(Rect r, Action action, int value, const char *tip) {
@@ -4130,7 +4143,7 @@ int spaceAt(Point mouse) {
     return 0;
 }
 
-Wall sharedWall(Point mouse) {
+Wall wallAt(Point mouse) {
     bool preview=app.menu==HouseIdeas;
     if ((preview ? app.ideaSwap || !app.ideaValid : app.step!=Rooms || app.hand || app.menu) ||
         app.confirmation || app.drag!=NoDrag ||
@@ -4156,7 +4169,15 @@ Wall sharedWall(Point mouse) {
     }
     for (int k=0;k<2;++k) {
         int i=k ? top : left,j=k ? base : rightSide;
-        if (i<0 || j<0 || i==j) continue;
+        if (i<0 && j<0) continue;
+        if (i<0 || j<0) {
+            const Space &s=plan.spaces[i<0 ? j : i];
+            Rect r=s.bounds;
+            double x=i<0 ? r.x : right(r),y=i<0 ? r.y : bottom(r);
+            Point start={k ? r.x : x,k ? y : r.y},end={k ? right(r) : x,k ? y : bottom(r)};
+            return {s.id,0,k ? (i<0 ? 4 : 8) : (i<0 ? 1 : 2),start,end};
+        }
+        if (i==j) continue;
         const Space &a=plan.spaces[i],&b=plan.spaces[j];
         if (!enclosed(a) && !enclosed(b) && (a.wallFree || b.wallFree)) continue;
         Rect first=a.bounds,second=b.bounds;
@@ -4167,6 +4188,11 @@ Wall sharedWall(Point mouse) {
         return {a.id,b.id,k ? 8 : 2,start,end};
     }
     return {};
+}
+
+Wall sharedWall(Point mouse) {
+    Wall wall=wallAt(mouse);
+    return wall.second ? wall : Wall{};
 }
 
 static bool beginDoorShift(Point p) {
@@ -4362,13 +4388,12 @@ void press(Point p, int button) {
         app.drag=MoveRoad;
         return;
     }
-    if (t.action==SelectEdge && t.value>=Front && t.value<=Right && button==1 &&
-        (app.menu==HouseIdeas || app.step==Rooms) && contains(app.view.canvas,p) && !app.model) {
-        bool trial=app.menu==HouseIdeas;
+    if (t.action==SelectEdge && t.value>=Front && t.value<=Right && button==1 && app.menu==HouseIdeas &&
+        contains(app.view.canvas,p) && !app.model) {
         app.activeEdge=NoField;
         app.start=p;app.initialView=app.view;app.handle=t.value;
-        app.before=trial ? proposedHome : app.plan;
-        app.dragLevel=trial ? app.ideaLevel : app.level;
+        app.before=proposedHome;
+        app.dragLevel=app.ideaLevel;
         app.drag=SetGap;app.moved=app.blocked=false;
         app.wall={};app.messageUntil=0;
         return;
@@ -4383,6 +4408,8 @@ void press(Point p, int button) {
     if (t.action) { execute(t.action,t.value); return; }
     if (app.sitePanel && !app.model) {
         if (!contains(app.view.canvas,p)) return;
+        int side=yardSide(p);
+        if (app.siteTab==YardTab && side>=0) {editYard(side);return;}
         app.sitePanel=false;
         if (app.menu || !spaceAt(p)) return;
     }
@@ -4417,7 +4444,8 @@ void press(Point p, int button) {
         app.dividing=app.replacing=false;
         app.start=p;app.initialView=app.view;app.moved=app.blocked=false;
         int id=spaceAt(p);
-        if (button!=1 || !id) {
+        Wall wall=button==1 ? wallAt(p) : Wall{};
+        if (button!=1 || (!id && !wall.first)) {
             app.initialOffset=app.ideaOffset;
             app.drag=Pan;
             return;
@@ -4426,15 +4454,15 @@ void press(Point p, int button) {
         app.addingRoom=app.anchored=false;
         app.trialLand=false;
         app.messageUntil=0;
-        app.wall=sharedWall(p);
-        app.ideaSelected=app.wall.first ? app.wall.first : id;
+        app.ideaSelected=wall.first ? wall.first : id;
         app.ideaSwap=false;
         if (!app.ideaSelected) return;
         app.before=proposedHome;
         app.dropTarget=0;
         app.ghost={};
-        app.handle=app.wall.edge;
-        app.drag=app.wall.first ? Resize : Move;
+        app.handle=wall.edge;
+        app.drag=wall.first ? Resize : Move;
+        if (wall.second) app.wall=wall;
         return;
     }
     if (app.confirmation || app.menu) { cancelEdit(); return; }
@@ -4450,8 +4478,8 @@ void press(Point p, int button) {
     app.before=app.plan;
     if (app.placing!=kindCount) { app.drag=Place; return; }
     app.balconyRoom=0;
-    Wall wall=sharedWall(p);
-    if (wall.first && app.sharedWalls) {
+    Wall wall=wallAt(p);
+    if (wall.second && app.sharedWalls) {
         execute(PickSpace,wall.first);
         app.wall=wall;
         app.handle=wall.edge;
@@ -4463,6 +4491,12 @@ void press(Point p, int button) {
         Rect r=screenRect(app.plan.spaces[selected].bounds);
         app.handle=resizeHandle(r,p);
         if (app.handle) { app.drag=Resize; return; }
+    }
+    if (wall.first && !wall.second) {
+        execute(PickSpace,wall.first);
+        app.handle=wall.edge;
+        app.drag=Resize;
+        return;
     }
     if (app.step!=Rooms) {
         int edge=landHandle(p);
@@ -4542,6 +4576,18 @@ void move(Point p) {
     }
     if (app.drag==NoDrag || app.drag==ScalePerson) return;
     if (!app.moved && hypot(dx,dy)<(app.drag==FromPalette ? 7 : 3)) return;
+    if (!app.moved && app.drag==MoveOpening && !app.opening.edge && !app.model && !app.room.id) {
+        const OpeningPick &pick=app.opening.pick;
+        if (fabs(pick.side%2 ? dx : dy)>fabs(pick.side%2 ? dy : dx)) {
+            constexpr int edges[]={4,2,8,1};
+            (app.menu==HouseIdeas ? app.ideaSelected : app.selected)=pick.room;
+            app.handle=edges[pick.side];
+            app.wall={};app.ghost={};
+            app.dropTarget=0;
+            app.drag=Resize;
+            app.before=walkPlan();
+        }
+    }
     if (!app.moved && (app.drag==MoveOpening || app.drag==MoveDoor)) app.before=walkPlan();
     app.moved=true;
     if (app.drag==MoveOpening) {
@@ -4920,7 +4966,7 @@ void release(Point p) {
                 checkTrial();
             }
             if (app.blocked) notify(app.refusal,true);
-        } else if (app.drag==Move && !app.moved) execute(ChangeKind);
+        } else if (!app.moved && (app.drag==Move || (app.drag==Resize && !app.wall.first))) execute(ChangeKind);
         else if (app.drag==Move && app.dropTarget) execute(PickSpace,app.dropTarget);
         else if (app.drag==Move && app.blocked) notify(app.refusal,true);
         else if (app.drag==Move) {
@@ -4932,7 +4978,9 @@ void release(Point p) {
         } else if (app.drag==Resize && app.moved) saveTrialEdit(app.before);
         else if (app.drag==Pan && !app.moved) {
             Point at=world(p,app.view);
-            if (!app.trialLand && !app.ideaSwap && onPlot(proposedHome.plot,at,true) &&
+            int side=yardSide(p);
+            if (side>=0) {execute(CloseSelection);editYard(side);}
+            else if (!app.trialLand && !app.ideaSwap && onPlot(proposedHome.plot,at,true) &&
                 placeAt(proposedHome,app.ideaLevel,Custom,at).w) {
                 execute(AddSpace);
                 app.anchor=at;app.anchored=true;
@@ -4974,6 +5022,10 @@ void release(Point p) {
             notify(app.refusal,true);
         }
     } else if (app.blocked) notify(app.refusal,true);
+    if (app.drag==Pan && !app.moved && !app.hand) {
+        int side=yardSide(p);
+        if (side>=0) editYard(side);
+    }
     if (app.drag!=Pan) commit(app.before);
     app.drag=NoDrag;
     app.blocked=false;

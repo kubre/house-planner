@@ -1,4 +1,4 @@
-#include "trace.h"
+#include "trace_rays.h"
 #include <pthread.h>
 #include <time.h>
 #include <unistd.h>
@@ -25,7 +25,8 @@ struct Tracer {
     unsigned long long key;
     float exposure,tolerance;
     unsigned long long content;
-    bool active,finished,cancelled;
+    int frontWidth,frontHeight;
+    bool active,finished,cancelled,previewed;
     pthread_t thread;
     pthread_mutex_t lock;
     pthread_cond_t wake;
@@ -33,7 +34,7 @@ struct Tracer {
     ~Tracer() {stopTrace();}
 };
 
-static Tracer job={{},{},nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,0,0,0,0,0,0,0,0,0,false,false,false,{},PTHREAD_MUTEX_INITIALIZER,PTHREAD_COND_INITIALIZER};
+static Tracer job={{},{},nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,0,0,0,0,0,0,0,0,0,0,0,false,false,false,false,{},PTHREAD_MUTEX_INITIALIZER,PTHREAD_COND_INITIALIZER};
 
 #ifdef __EMSCRIPTEN__
 static constexpr int processors=1;
@@ -64,13 +65,15 @@ static void *workQuietly(void *argument) {
     return workRows(argument);
 }
 
+static bool urgent;
+
 static void spread(int count,int step,void (*process)(int,int)) {
     pthread_t threads[31];
     RowTask work={0,count,step,process};
-    int workers=app.touch || job.scene.overhead ? processors/2 : processors-1,used=0;
+    int workers=!urgent && (app.touch || job.scene.overhead) ? processors/2 : processors-1,used=0;
     if (workers>31) workers=31;
-    while (used<workers && pthread_create(threads+used,nullptr,workQuietly,&work)==0) ++used;
-    if (!used) workRows(&work);
+    while (used<workers && pthread_create(threads+used,nullptr,urgent ? workRows : workQuietly,&work)==0) ++used;
+    if (!used || urgent) workRows(&work);
     for (int i=0;i<used;++i) pthread_join(threads[i],nullptr);
 }
 
@@ -329,21 +332,8 @@ static void finishRows(int first,int last) {
     }
 }
 
-static void develop() {
+static void finishPicture() {
     int height=job.scene.height;
-    spread(height,16,startFilter);
-    job.tolerance=job.passes<12 ? 4 : job.passes<48 ? 3 : 2;
-    int levels=job.passes<24 ? 5 : job.passes<100 ? 4 : 3;
-    for (int i=0;i<levels;++i) {
-        filterStep=1<<i;
-        spread(height,8,guideRows);
-        spread(height,8,filterRows);
-        if (job.cancelled) return;
-        exchange();
-    }
-    chooseBalance();
-    spread(height,32,combine);
-    job.exposure=chooseExposure();
     glowWidth=(job.scene.width+3)/4;glowHeight=(height+3)/4;
     glow=(Vec *)malloc(sizeof(Vec)*glowWidth*glowHeight);
     glowWork=(Vec *)malloc(sizeof(Vec)*glowWidth*glowHeight);
@@ -360,12 +350,118 @@ static void develop() {
     glow=glowWork=nullptr;
 }
 
+static void develop() {
+    int height=job.scene.height;
+    spread(height,16,startFilter);
+    job.tolerance=job.passes<12 ? 4 : job.passes<48 ? 3 : 2;
+    int levels=job.passes<24 ? 5 : job.passes<100 ? 4 : 3;
+    for (int i=0;i<levels;++i) {
+        filterStep=1<<i;
+        spread(height,8,guideRows);
+        spread(height,8,filterRows);
+        if (job.cancelled) return;
+        exchange();
+    }
+    chooseBalance();
+    spread(height,32,combine);
+    job.exposure=chooseExposure();
+    finishPicture();
+}
+
+static const LightStage *stage;
+static const TraceScene *liveSource;
+static unsigned long long liveTime;
+
+static void addSample(Pixel &pixel,float x,float y,float weight) {
+    TraceSample s=livePixel(*liveSource,*stage,x,y);
+    if (s.background) {pixel.shade+=s.shade*weight;return;}
+    pixel.light+=s.light*weight;pixel.albedo+=s.albedo*weight;
+    pixel.normal+=s.normal*weight;pixel.place+=s.place*weight;
+    pixel.solid+=weight;
+    if (s.sky) pixel.sky+=weight;
+}
+
+static void liveRows(int first,int last) {
+    int width=job.scene.width;
+    for (int y=first;y<last;++y) for (int x=0;x<width;++x) {
+        Pixel &pixel=job.pixels[y*width+x];
+        pixel={};
+        addSample(pixel,x+.5f,y+.5f,1);
+    }
+}
+
+static void edgeRows(int first,int last) {
+    int width=job.scene.width,height=job.scene.height;
+    float cell=1/(float)job.scene.camera.scale;
+    for (int y=first;y<last;++y) for (int x=0;x<width;++x) {
+        int at=y*width+x;
+        const Pixel &p=job.pixels[at];
+        bool edge=false;
+        float distance=job.scene.camera.perspective ? length(p.place-cameraPosition(job.scene.camera)) : 1;
+        for (int i=0;i<4 && !edge;++i) {
+            int u=x+(i==0)-(i==1),v=y+(i==2)-(i==3);
+            if (u<0 || v<0 || u>=width || v>=height) continue;
+            const Pixel &q=job.pixels[v*width+u];
+            if (p.solid!=q.solid || p.sky!=q.sky) {edge=true;continue;}
+            if (!p.solid) {edge=fabsf(p.shade-q.shade)>.12f;continue;}
+            if (p.sky>0) continue;
+            float before=luminance(p.light*p.albedo),after=luminance(q.light*q.albedo);
+            edge=dot(p.normal,q.normal)<.86f || fabsf(dot(p.normal,q.place-p.place))>cell*distance*4+.01f || fabsf(before-after)>.3f*(before+after)+.02f;
+        }
+        job.guide[at]=edge;
+    }
+}
+
+static void refineRows(int first,int last) {
+    int width=job.scene.width;
+    for (int y=first;y<last;++y) for (int x=0;x<width;++x) {
+        int at=y*width+x;
+        if (!job.guide[at]) continue;
+        Pixel &pixel=job.pixels[at];
+        pixel={};
+        constexpr float places[][2]={{.17f,.4f},{.6f,.17f},{.83f,.75f}};
+        for (const float *place:places) addSample(pixel,x+place[0],y+place[1],1/3.f);
+    }
+}
+
+static void settleRows(int first,int last) {
+    int width=job.scene.width;
+    for (int i=first*width;i<last*width;++i) {
+        const Pixel &p=job.pixels[i];
+        job.shade[i]=p.solid<.999f ? p.shade/(1-p.solid) : 1;
+        job.filtered[i]=p.solid ? p.light*(1/p.solid) : Vec{};
+    }
+}
+
+static void drawLive(const TraceScene &source,unsigned long long content,unsigned long long lighting,int least) {
+    int height=job.scene.height;
+    urgent=true;
+    liveSource=&source;
+    stage=&lightStage(source,content,lighting,least,spread);
+    job.passes=1;
+    spread(height,4,liveRows);
+    spread(height,16,edgeRows);
+    spread(height,4,refineRows);
+    spread(height,32,settleRows);
+    float held=job.exposure;
+    Vec tint=balance;
+    unsigned long long time=now();
+    float change=time-liveTime<500 ? .12f : 1;
+    liveTime=time;
+    chooseBalance();
+    balance=tint*(1-change)+balance*change;
+    spread(height,32,combine);
+    job.exposure=held+(chooseExposure()-held)*change;
+    finishPicture();
+    urgent=false;
+}
+
 void (*exportProgress)(double);
 
 static void *refine(void *argument) {
     int limit=*(int *)argument;
-    buildTree(job.scene,job.tree);
-    int next=2;
+    buildTree(job.scene,job.tree,0,job.scene.faces.count);
+    int next=job.previewed ? 16 : 2;
     for (job.passes=0;job.passes<limit && !job.cancelled;) {
         spread(job.scene.height,4,tracePass);
         if (job.cancelled) break;
@@ -376,6 +472,7 @@ static void *refine(void *argument) {
         if (job.cancelled) break;
         pthread_mutex_lock(&job.lock);
         unsigned *swap=job.front;job.front=job.image;job.image=swap;
+        job.frontWidth=job.scene.width;job.frontHeight=job.scene.height;
         ++job.version;
         pthread_mutex_unlock(&job.lock);
     }
@@ -394,7 +491,7 @@ static void *refineSettled(void *argument) {
     return job.cancelled ? nullptr : refine(argument);
 }
 
-static unsigned long long fingerprint(const TraceScene &s,unsigned long long &content) {
+static unsigned long long fingerprint(const TraceScene &s,unsigned long long &content,unsigned long long &lighting) {
     unsigned long long key=1469598103934665603ull;
     auto add=[&](const void *data,size_t size) {
         const unsigned char *bytes=(const unsigned char *)data;
@@ -406,7 +503,6 @@ static unsigned long long fingerprint(const TraceScene &s,unsigned long long &co
         }
         for (;size;--size) key=(key^*bytes++)*1099511628211ull;
     };
-    add(s.faces.data,sizeof(TraceFace)*s.faces.count);
     add(s.lamps.data,sizeof(LightSource)*s.lamps.count);
     for (int i=0;i<s.zones.count;++i) {
         const RoomLight &z=s.zones[i];
@@ -417,7 +513,10 @@ static unsigned long long fingerprint(const TraceScene &s,unsigned long long &co
     }
     const float other[]={s.sun.x,s.sun.y,s.sun.z,s.porch.x,s.porch.y,s.porch.z,s.porch.power,(float)s.ground,(float)s.light,(float)s.ceilings};
     add(other,sizeof(other));
+    lighting=key;
+    add(s.faces.data,sizeof(TraceFace)*s.movers);
     content=key;
+    add(s.faces.data+s.movers,sizeof(TraceFace)*(s.faces.count-s.movers));
     const TraceCamera &c=s.camera;
     const double view[]={c.x,c.y,c.z,c.sine,c.cosine,c.rise,c.run,c.scale,c.offsetX,c.offsetY};
     add(view,sizeof(view));
@@ -434,7 +533,9 @@ void stopTrace() {
         pthread_mutex_unlock(&job.lock);
         pthread_join(job.thread,nullptr);
         job.active=job.cancelled=false;
+        if (job.version>0) liveTime=now();
     }
+    job.previewed=false;
     job.key=0;
     job.version=job.shown=0;
 }
@@ -448,8 +549,7 @@ static void releaseBuffers() {
     job.capacity=0;
 }
 
-static bool prepare(TraceScene &source) {
-    int count=source.width*source.height;
+static bool allocate(int count) {
     if (count>job.capacity) {
         releaseBuffers();
         job.pixels=(Pixel *)malloc(sizeof(Pixel)*count);
@@ -463,6 +563,12 @@ static bool prepare(TraceScene &source) {
         if (!valid) return false;
     }
     job.count=count;
+    return true;
+}
+
+static bool prepare(TraceScene &source) {
+    int count=source.width*source.height;
+    if (!allocate(count)) return false;
     memset(job.pixels,0,sizeof(Pixel)*count);
     job.scene=source;
     findCamera(job.scene);
@@ -500,32 +606,51 @@ void retireTrace() {
     wanted=false;
 }
 
-bool traceScene(TraceScene &source) {
+bool traceScene(TraceScene &source,double preview) {
     wanted=true;
-    unsigned long long content,key=fingerprint(source,content);
-    if (job.active && key==job.key) return job.version>0;
+    unsigned long long content,lighting,key=fingerprint(source,content,lighting);
+    if (job.active && key==job.key) return job.version>0 || job.previewed;
     stopTrace();
     if (!source.faces.count || !prepare(source)) return false;
     if (content!=job.content) clearLightCache();
     job.content=content;
+    if (preview>0) {
+        TraceScene &view=job.scene;
+        double pixels=(double)view.width*view.height,reduction=pixels>preview ? sqrt(preview/pixels) : 1;
+        view.width=(int)(source.width*reduction);view.height=(int)(source.height*reduction);
+        view.camera.scale*=reduction;view.camera.offsetX*=reduction;view.camera.offsetY*=reduction;
+        drawLive(view,content,lighting,3);
+        unsigned *swap=job.front;job.front=job.image;job.image=swap;
+        job.frontWidth=view.width;job.frontHeight=view.height;
+        view.width=source.width;view.height=source.height;view.camera=source.camera;
+        findCamera(view);
+        memset(job.pixels,0,sizeof(Pixel)*job.count);
+        job.previewed=true;
+    }
     static int limit;
     limit=app.touch || source.overhead ? 48 : source.ceilings ? 192 : 128;
     job.key=key;
     job.active=pthread_create(&job.thread,nullptr,refineSettled,&limit)==0;
-    return false;
+    return job.previewed;
 }
 
-static void paint(cairo_surface_t *out,const unsigned *image,Rect area) {
-    int width=job.scene.width,height=job.scene.height,wide=(int)area.w,high=(int)area.h;
-    int stride=cairo_image_surface_get_stride(out)/4;
-    unsigned *target=(unsigned *)cairo_image_surface_get_data(out)+(int)area.y*stride+(int)area.x;
+struct PaintJob {
+    unsigned *target;
+    const unsigned *image;
+    int stride,width,height,wide,high;
+};
+
+static PaintJob painted;
+
+static void paintRows(int first,int last) {
+    auto [target,image,stride,width,height,wide,high]=painted;
     bool enlarged=wide!=width || high!=height;
     int stepX=(int)(((long long)width<<16)/wide),stepY=(int)(((long long)height<<16)/high);
     auto mix=[](unsigned a,unsigned b,unsigned f) {
         unsigned rb=((a&0xff00ff)*(256-f)+(b&0xff00ff)*f)>>8&0xff00ff;
         return rb|((((a>>8&0xff00ff)*(256-f)+(b>>8&0xff00ff)*f)>>8&0xff00ff)<<8);
     };
-    for (int y=0;y<high;++y) {
+    for (int y=first;y<last;++y) {
         int v=y*stepY+stepY/2-32768;
         if (v<0) v=0;
         int row=v>>16,below=row+1<height ? row+1 : row;
@@ -549,25 +674,45 @@ static void paint(cairo_surface_t *out,const unsigned *image,Rect area) {
     }
 }
 
+static void paint(cairo_surface_t *out,const unsigned *image,int width,int height,Rect area) {
+    int stride=cairo_image_surface_get_stride(out)/4;
+    painted={(unsigned *)cairo_image_surface_get_data(out)+(int)area.y*stride+(int)area.x,image,stride,width,height,(int)area.w,(int)area.h};
+    spread(painted.high,32,paintRows);
+}
+
 bool drawTrace(cairo_surface_t *out,Rect area) {
     pthread_mutex_lock(&job.lock);
-    bool ready=job.version>0;
+    bool ready=job.version>0 || job.previewed;
     if (ready) {
-        paint(out,job.front,area);
+        paint(out,job.front,job.frontWidth,job.frontHeight,area);
         job.shown=job.version;
     }
     pthread_mutex_unlock(&job.lock);
     return ready;
 }
 
+bool liveScene(TraceScene &source,cairo_surface_t *out,Rect area) {
+    stopTrace();
+    if (!source.faces.count || !allocate(source.width*source.height)) return false;
+    findCamera(source);
+    unsigned long long content,lighting;
+    fingerprint(source,content,lighting);
+    TraceScene &view=job.scene;
+    view.width=source.width;view.height=source.height;view.camera=source.camera;view.light=source.light;
+    view.ceilings=source.ceilings;view.indoors=source.indoors;view.overhead=source.overhead;
+    drawLive(source,content,lighting,1);
+    paint(out,job.image,job.scene.width,job.scene.height,area);
+    return true;
+}
+
 bool tracePicture(TraceScene &source,cairo_surface_t *out,Rect area,int samples) {
     stopTrace();
     if (!source.faces.count || !prepare(source)) return false;
-    unsigned long long content;
-    fingerprint(source,content);
+    unsigned long long content,lighting;
+    fingerprint(source,content,lighting);
     if (content!=job.content) clearLightCache();
     job.content=content;
-    buildTree(job.scene,job.tree);
+    buildTree(job.scene,job.tree,0,job.scene.faces.count);
     timespec start,now;
     clock_gettime(CLOCK_MONOTONIC,&start);
     double allowance=app.touch ? 3.5 : 7;
@@ -581,7 +726,7 @@ bool tracePicture(TraceScene &source,cairo_surface_t *out,Rect area,int samples)
         if (elapsed>allowance && job.passes>=4) break;
     }
     develop();
-    paint(out,job.image,area);
+    paint(out,job.image,job.scene.width,job.scene.height,area);
     if (app.exporting) releaseBuffers();
     return true;
 }

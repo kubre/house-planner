@@ -1,18 +1,11 @@
-#include "trace.h"
+#include "trace_rays.h"
 #ifdef __SSE2__
 #include <emmintrin.h>
 #elif defined(__ARM_NEON)
 #include <arm_neon.h>
 #endif
 
-enum RayFilter {IgnoreLeaves=1,IgnoreShaft=2,IgnoreCanopy=4,IgnoreGlass=8,IgnoreLights=16};
-
 constexpr float sharedSurface=.0005f;
-
-struct Hit {
-    float distance,u,v;
-    int face;
-};
 
 static Lanes all(float f) {Lanes v={f,f,f,f};return v;}
 #ifdef __SSE2__
@@ -50,7 +43,7 @@ static bool leafOpaque(const TraceScene &s,int face,Vec p,Vec direction) {
     return leaf.pattern[v*foliageWidth+u]!=0;
 }
 
-static bool cast(const TraceScene &s,const TraceTree &tree,Vec origin,Vec direction,float limit,int ignore,bool any,Hit &hit) {
+bool cast(const TraceScene &s,const TraceTree &tree,Vec origin,Vec direction,float limit,int ignore,bool any,Hit &hit) {
     auto safe=[](float f) {return fabsf(f)<1e-9f ? (f<0 ? -1e9f : 1e9f) : 1/f;};
     float inverse[]={safe(direction.x),safe(direction.y),safe(direction.z)};
     float start[]={origin.x,origin.y,origin.z};
@@ -109,11 +102,6 @@ static bool cast(const TraceScene &s,const TraceTree &tree,Vec origin,Vec direct
     }
 }
 
-struct Sampler {
-    unsigned index,seed;
-    int dimension;
-};
-
 static unsigned reverse(unsigned x) {
     x=(x>>16)|(x<<16);
     x=(x&0x00ff00ffu)<<8|(x&0xff00ff00u)>>8;
@@ -135,10 +123,6 @@ static unsigned scramble(unsigned x,unsigned seed) {
     return reverse(x);
 }
 
-struct Pair {
-    float a,b;
-};
-
 static Pair random(Sampler &sampler) {
     unsigned seed=mixed(sampler.seed+0x9e3779b9u*(unsigned)++sampler.dimension);
     unsigned index=scramble(sampler.index,seed)&1023;
@@ -148,7 +132,6 @@ static Pair random(Sampler &sampler) {
     return {(x>>8)*(1.f/16777216),(y>>8)*(1.f/16777216)};
 }
 
-static float clamped(float x) {return x<0 ? 0 : x>1 ? 1 : x;}
 static float smooth(float low,float high,float x) {
     x=clamped((x-low)/(high-low));
     return x*x*(3-2*x);
@@ -157,7 +140,7 @@ static Vec blend(Vec a,Vec b,float f) {return a+(b-a)*f;}
 
 static float decode(float c) {return c<=.04045f ? c/12.92f : powf((c+.055f)/1.055f,2.4f);}
 
-static Vec linear(Color c) {
+Vec linear(Color c) {
     return {decode((c>>16&255)/255.f),decode((c>>8&255)/255.f),decode((c&255)/255.f)};
 }
 
@@ -205,15 +188,13 @@ static float layered(float x,float y,int octaves) {
     return sum;
 }
 
-struct Climate {
-    Vec sun,zenith,horizon,ground;
-};
-
 static const Climate climates[]={
     {{12.6f,11.5f,9.9f},{.42f,.82f,1.72f},{1.62f,1.86f,2.1f},{.62f,.62f,.5f}},
     {{8.2f,4.3f,1.8f},{.36f,.44f,.86f},{1.7f,1.06f,.68f},{.42f,.36f,.27f}},
     {{.1f,.13f,.21f},{.010f,.018f,.045f},{.030f,.044f,.085f},{.008f,.011f,.012f}}
 };
+
+const Climate &climateOf(const TraceScene &s) {return climates[s.light];}
 
 static Vec skyColour(const TraceScene &s,Vec d) {
     const Climate &climate=climates[s.light];
@@ -231,7 +212,7 @@ static Vec skyLight(const TraceScene &s,Vec d) {
     return s.light==Night ? c : blend(c,Vec{1.04f,1,.95f}*luminance(c),.6f);
 }
 
-static Vec skyPicture(const TraceScene &s,Vec d,bool direct) {
+Vec skyPicture(const TraceScene &s,Vec d,bool direct) {
     const Climate &climate=climates[s.light];
     Vec sun={s.sun.x,s.sun.y,s.sun.z};
     Vec c=skyColour(s,{d.x,d.y,d.z>0 ? d.z : 0});
@@ -282,22 +263,16 @@ static float studioKey(const TraceScene &s,Vec d) {
     return g*g;
 }
 
-static Vec studioLight(const TraceScene &s,Vec d) {
+Vec studioLight(const TraceScene &s,Vec d) {
     float level=s.light==Daylight ? 1 : s.light==Sunset ? .5f : .055f;
     Vec tint=s.light==Daylight ? Vec{1,.985f,.96f} : s.light==Sunset ? Vec{1,.79f,.62f} : Vec{.55f,.72f,1};
     if (d.z<0) return tint*(level*.38f);
     return tint*(level*(.36f+.38f*d.z+2.35f*studioKey(s,d)));
 }
 
-static Vec surrounding(const TraceScene &s,Vec d) {
+Vec surrounding(const TraceScene &s,Vec d) {
     return s.camera.perspective || (s.sun.z>0 && !s.zones.count) ? skyLight(s,d) : studioLight(s,d);
 }
-
-struct Material {
-    Vec colour,glow;
-    float rough,shine;
-    bool metal,mirror,glass,leaf;
-};
 
 static float grain(Vec p,bool standing) {
     float along=standing ? p.z : p.y,across=standing ? p.x+p.y : p.x;
@@ -368,7 +343,7 @@ static Vec bumped(unsigned finish,Vec p,Vec n,float footprint) {
     return normalized(n-a*limit(u)-b*limit(v));
 }
 
-static Material materialAt(const TraceScene &s,const TraceFace &face,Vec p,Vec &n,float footprint,bool detail) {
+Material materialAt(const TraceScene &s,const TraceFace &face,Vec p,Vec &n,float footprint,bool detail) {
     unsigned finish=face.color>>24;
     const RoomLight *room=face.zone>0 && face.zone<=s.zones.count ? &s.zones[face.zone-1] : nullptr;
     Color c=face.color&0xffffff;
@@ -446,7 +421,7 @@ static Material materialAt(const TraceScene &s,const TraceFace &face,Vec p,Vec &
     return m;
 }
 
-static float fresnel(float base,float cosine) {
+float fresnel(float base,float cosine) {
     float f=1-clamped(cosine);
     float g=f*f;
     return base+(1-base)*g*g*f;
@@ -471,7 +446,7 @@ static Vec glossy(Vec view,Vec n,float rough,Pair r) {
     return facing*(2*dot(view,facing))-view;
 }
 
-static float specular(Vec view,Vec light,Vec n,float rough,float base) {
+float specular(Vec view,Vec light,Vec n,float rough,float base) {
     Vec h=unitOr(view+light,n);
     float alpha=rough*rough,a2=alpha*alpha;
     float nh=clamped(dot(n,h)),nl=clamped(dot(n,light)),nv=clamped(dot(n,view));
@@ -481,14 +456,10 @@ static float specular(Vec view,Vec light,Vec n,float rough,float base) {
     return distribution*visible*fresnel(base,dot(view,h));
 }
 
-static Vec nudge(Vec p,Vec normal) {
+Vec nudge(Vec p,Vec normal) {
     float size=fmaxf(fabsf(p.x),fmaxf(fabsf(p.y),fabsf(p.z)));
     return p+normal*(.0009f+size*4e-6f);
 }
-
-struct Incoming {
-    Vec diffuse,shine;
-};
 
 static void addLight(Incoming &light,const Material &m,Vec view,Vec n,Vec direction,Vec power) {
     float cosine=dot(n,direction);
@@ -501,17 +472,17 @@ static void addLight(Incoming &light,const Material &m,Vec view,Vec n,Vec direct
     } else if (m.metal) light.shine+=m.colour*power*(cosine*specular(view,direction,n,m.rough,.9f));
 }
 
-static Incoming directLight(const TraceScene &s,const TraceTree &tree,Vec p,Vec n,Vec geometric,Vec view,const Material &m,int zone,int ignore,bool single,Sampler &sampler) {
+Incoming directLight(const TraceScene &s,const TraceTree &tree,Vec p,Vec n,Vec geometric,Vec view,const Material &m,int zone,int ignore,LightSelection selection,Sampler &sampler) {
     Incoming light={};
     Hit hit;
     Vec origin=nudge(p,geometric);
     Pair r=random(sampler);
     const Climate &climate=climates[s.light];
     const RoomLight *room=zone>0 && zone<=s.zones.count ? &s.zones[zone-1] : nullptr;
-    bool sunny=s.sun.z>0,lit=room && room->enclosed && room->lighting!=LightsOff;
+    bool sunny=selection!=RoomLights && s.sun.z>0,lit=room && room->enclosed && room->lighting!=LightsOff;
     bool open=room && s.ceilings && room->enclosed && room->openingCount;
     float share=1;
-    if (single && sunny+lit+open>1) {
+    if (selection==OneLight && sunny+lit+open>1) {
         int count=sunny+lit+open,pick=(int)(random(sampler).a*count);
         share=count;
         if (sunny && pick--) sunny=false;
@@ -649,7 +620,7 @@ static void deposit(LightCell &cell,Vec light) {
     __atomic_fetch_add(&cell.count,1,__ATOMIC_RELEASE);
 }
 
-static bool throughShaft(const TraceScene &s,Vec origin,Vec direction) {
+bool throughShaft(const TraceScene &s,Vec origin,Vec direction) {
     if (!s.shafts.count || direction.z>=0) return false;
     float t=((float)s.floor-origin.z)/direction.z;
     float x=origin.x+t*direction.x,y=origin.y+t*direction.y;
@@ -659,6 +630,8 @@ static bool throughShaft(const TraceScene &s,Vec origin,Vec direction) {
     }
     return false;
 }
+
+float studioShare(const TraceScene &s,Vec d) {return (.36f+.38f*d.z+2.35f*studioKey(s,d))/1.245f;}
 
 static float backdrop(const TraceScene &s,const TraceTree &tree,Vec p,Sampler &sampler) {
     Hit hit;
@@ -675,15 +648,14 @@ static float backdrop(const TraceScene &s,const TraceTree &tree,Vec p,Sampler &s
         if (!cast(s,tree,origin,d,2000,IgnoreShaft|IgnoreCanopy,true,hit)) open+=.5f;
     }
     Vec d=hemisphere({0,0,1},random(sampler));
-    float sky=1;
-    if (s.zones.count) sky=(.36f+.38f*d.z+2.35f*studioKey(s,d))/1.245f;
+    float sky=s.zones.count ? studioShare(s,d) : 1;
     float share=1-most;
     if (!cast(s,tree,origin,d,400,IgnoreShaft|IgnoreCanopy,true,hit)) open+=share*sky;
     else open+=share*.12f;
     return open;
 }
 
-static bool withinHome(const TraceScene &s,float x,float y,float z,float margin) {
+bool withinHome(const TraceScene &s,float x,float y,float z,float margin) {
     for (int i=0;i<s.zones.count;++i) {
         const RoomLight &r=s.zones[i];
         if (r.enclosed && x>r.x-margin && y>r.y-margin && x<r.x+r.width+margin && y<r.y+r.depth+margin &&
@@ -696,12 +668,9 @@ void findCamera(TraceScene &s) {
     s.indoors=s.ceilings && withinHome(s,(float)s.camera.x,(float)s.camera.y,(float)s.camera.z,0);
 }
 
-TraceSample samplePixel(const TraceScene &s,const TraceTree &tree,int x,int y,int index) {
-    Sampler sampler={(unsigned)index,mixed((unsigned)x*0x9e3779b1u^mixed((unsigned)y+0x85ebca77u)),0};
-    Pair jitter=random(sampler);
-    const TraceCamera &c=s.camera;
-    float u=(float)((x+jitter.a-c.offsetX)/c.scale),v=(float)((y+jitter.b-c.offsetY)/c.scale);
-    Vec across={(float)c.cosine,(float)c.sine,0},origin,direction;
+void cameraRay(const TraceCamera &c,float x,float y,Vec &origin,Vec &direction) {
+    float u=(float)((x-c.offsetX)/c.scale),v=(float)((y-c.offsetY)/c.scale);
+    Vec across={(float)c.cosine,(float)c.sine,0};
     if (c.perspective) {
         float along=(float)(c.run+v*c.rise);
         origin=cameraPosition(c);
@@ -712,6 +681,14 @@ TraceSample samplePixel(const TraceScene &s,const TraceTree &tree,int x,int y,in
         origin=cameraPosition(c)+Vec{(float)(u*c.cosine+along*c.sine),(float)(along*c.cosine-u*c.sine),(float)(300*c.rise-v*c.run)};
         direction={(float)(-c.run*c.sine),(float)(-c.run*c.cosine),(float)-c.rise};
     }
+}
+
+TraceSample samplePixel(const TraceScene &s,const TraceTree &tree,int x,int y,int index) {
+    Sampler sampler={(unsigned)index,mixed((unsigned)x*0x9e3779b1u^mixed((unsigned)y+0x85ebca77u)),0};
+    Pair jitter=random(sampler);
+    const TraceCamera &c=s.camera;
+    Vec origin,direction;
+    cameraRay(c,x+jitter.a,y+jitter.b,origin,direction);
     TraceSample result={};
     bool shaft=throughShaft(s,origin,direction);
     int ignore=shaft ? 0 : IgnoreShaft;
@@ -827,7 +804,7 @@ TraceSample samplePixel(const TraceScene &s,const TraceTree &tree,int x,int y,in
                 }
             }
         }
-        Incoming direct=directLight(s,tree,p,n,geometric,view,m,zone,ignore,bounce>0 && featured,sampler);
+        Incoming direct=directLight(s,tree,p,n,geometric,view,m,zone,ignore,bounce && featured ? OneLight : EveryLight,sampler);
         Vec add=direct.shine;
         if (!m.metal) add+=direct.diffuse*m.colour;
         add*=through;
