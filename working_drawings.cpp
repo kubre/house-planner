@@ -296,20 +296,25 @@ static void roomLabel(Draft &d,const Plan &plan,const Space &s,const Records<Rec
     }
     double line=onPaper(d,textSize*1.45),height=onPaper(d,nameSize)+2*line;
     int lines=height<inside.h-onPaper(d,1) ? 3 : height-line<inside.h ? 2 : 1;
-    height=onPaper(d,nameSize)+(lines-1)*line;
     int turn=roomTurn(s);
-    Point best={midX(inside),midY(inside)};
-    double lowest=1e9;
-    for (int j=0;j<=8;++j) for (int i=0;i<=8;++i) {
-        double spareX=fmax(0,inside.w-width-onPaper(d,3)),spareY=fmax(0,inside.h-height-onPaper(d,3));
-        Rect r={midX(inside)-width*.5+(i/8.-.5)*spareX,midY(inside)-height*.5+(j/8.-.5)*spareY,width,height};
-        double cost=.05*hypot(midX(r)-midX(inside),midY(r)-midY(inside))+4*covered(taken,r);
-        for (int k=0;k<set.count;++k) {
-            if (set.pieces[k].article==WovenRug) continue;
-            Rect b=turnBounds(s.bounds,set.pieces[k].bounds,turn);
-            cost+=overlap(r,b);
+    Point best;
+    double hidden=0;
+    for (;;--lines) {
+        height=onPaper(d,nameSize)+(lines-1)*line;
+        best={midX(inside),midY(inside)};
+        double lowest=1e9;
+        for (int j=0;j<=8;++j) for (int i=0;i<=8;++i) {
+            double spareX=fmax(0,inside.w-width-onPaper(d,3)),spareY=fmax(0,inside.h-height-onPaper(d,1.5));
+            Rect r={midX(inside)-width*.5+(i/8.-.5)*spareX,midY(inside)-height*.5+(j/8.-.5)*spareY,width,height};
+            double over=covered(taken,r),cost=.05*hypot(midX(r)-midX(inside),midY(r)-midY(inside))+4*over;
+            for (int k=0;k<set.count;++k) {
+                if (set.pieces[k].article==WovenRug) continue;
+                Rect b=turnBounds(s.bounds,set.pieces[k].bounds,turn);
+                cost+=overlap(r,b);
+            }
+            if (cost<lowest-epsilon) {lowest=cost;hidden=over;best={midX(r),midY(r)};}
         }
-        if (cost<lowest-epsilon) {lowest=cost;best={midX(r),midY(r)};}
+        if (lines<3 || hidden<epsilon) break;
     }
     double y=best.y-height*.5+onPaper(d,nameSize)*.5;
     note(d,{best.x,y},name,nameSize,.5,true,false,true);

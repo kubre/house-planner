@@ -660,9 +660,10 @@ void balconyControls(Rect r) {
     label("Balcony",x,y+15,17,ink,true);
     button({right(r)-38,y-4,38,37},BalconyPanel,0,CloseIcon,nullptr);
     const BalconyPlacement &placement=app.balconyPreview;
-    char text[120];
-    snprintf(text,sizeof(text),"%s  ·  %.3g m clear",
-             rulebook(app.plan.plot.place) ? rulebookTitle(app.plan.plot) : "UDCPR 9.14",placement.clearance*metresPerFoot);
+    bool metric=app.plan.metric;
+    char text[120],one[32];
+    lengthText(one,sizeof(one),placement.clearance,metric);
+    snprintf(text,sizeof(text),"Keep %s from the plot edge",one);
     if (app.plan.plot.setbackMode==IgnoreSetbacks) label("No rules",x,y+44,12,muted);
     else if (placement.warning) label("Outside balcony limits",x,y+44,13,warning,true,0,w);
     else label(text,x,y+44,12,muted,false,0,w);
@@ -670,17 +671,25 @@ void balconyControls(Rect r) {
         int side=(FrontSide+i)%4;
         button({x+i*(w+4)/4,y+59,(w-12)/4,38},BalconySide,side,NoIcon,sideNames[side],app.balconySide==side,false,true);
     }
-    const char *sizes[]={"1 m","1.25 m","1.5 m","1.75 m","2 m"};
+    const char *metres[]={"1 m","1.25 m","1.5 m","1.75 m","2 m"},*feet[]={"3′ 6″","4′","4′ 9″","5′ 6″","6′ 6″"};
+    const int metreSizes[]={1000,1250,1500,1750,2000},footSizes[]={1067,1219,1448,1676,1981};
     for (int i=0;i<5;++i) {
-        int size=1000+i*250;
-        button({x+i*(w+3)/5,y+102,(w-12)/5,38},BalconyDepth,size,NoIcon,sizes[i],app.balconyDepth==size,false,true);
+        int size=metric ? metreSizes[i] : footSizes[i];
+        button({x+i*(w+3)/5,y+102,(w-12)/5,38},BalconyDepth,size,NoIcon,metric ? metres[i] : feet[i],app.balconyDepth==size,false,true);
     }
     if (placement.error && !placement.balcony.w) {
         label(placement.error,x,y+163,13,warning,true,0,w);
         return;
     }
-    snprintf(text,sizeof(text),"%.2f m past line  ·  %.2f m from room",placement.projection*metresPerFoot,placement.recess*metresPerFoot);
-    label(text,x,y+162,13,ink,true,0,w);
+    if (placement.recess>epsilon) {
+        lengthText(one,sizeof(one),placement.recess,metric);
+        snprintf(text,sizeof(text),"Takes %s from the room",one);
+        label(text,x,y+162,13,ink,true,0,w);
+    } else if (placement.projection>epsilon) {
+        lengthText(one,sizeof(one),placement.projection,metric);
+        snprintf(text,sizeof(text),"%s past the building line",one);
+        label(text,x,y+162,13,ink,true,0,w);
+    }
     if (placement.error) {
         label(placement.error,x,y+198,13,warning,true,0,w);
         return;

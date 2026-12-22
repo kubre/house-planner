@@ -341,18 +341,21 @@ BalconyPlacement balconyPlacement(const Plan &plan,const Space &room,int side,in
     double length=side%2 ? r.h : r.w;
     double run=side%2 ? r.w : r.h;
     int first=(side+3)%4,last=(side+1)%4;
-    double start=0,end=length,width=fmin(mm(3000),length);
+    double start=0,end=length,longest=plan.metric ? mm(3000) : 10,width=fmin(longest,length);
     if (p.setbackMode!=IgnoreSetbacks) {
         double from=fmax(0,balconyClearance(plan,room.floor,first)-boundaryDistance(p,r,first));
         double to=length-fmax(0,balconyClearance(plan,room.floor,last)-boundaryDistance(p,r,last));
-        double allowed=fmin(fmin(mm(3000),to-from),balconyLength(p)*buildingLength(plan,room.floor,side));
+        double allowed=fmin(fmin(longest,to-from),balconyLength(p)*buildingLength(plan,room.floor,side));
         if (enforce || allowed>=mm(1000)) {start=from;end=to;width=allowed;}
     }
     if (width<mm(1000)-epsilon) result.error="Too close to the side boundaries";
     else if (run-recess<mm(1000)) result.error="Too little room left inside";
     if (result.error) return result;
     result.room=turnBounds(r,{0,recess,length,run-recess},side);
-    result.balcony=turnBounds(r,{(start+end-width)*.5,recess-size,width,size},side);
+    double step=plan.metric ? .05/metresPerFoot : .25;
+    width=fmax(mm(1000),floor(width/step+epsilon)*step);
+    start=limit(round((start+end-width)*.5/step)*step,start,end-width);
+    result.balcony=turnBounds(r,{start,recess-size,width,size},side);
     if (p.setbackMode==WarnSetbacks) {
         result.warning=closedBoundary(p,side) || firstShortSetback(p)>=0;
         for (int i=0;i<4;++i)
@@ -387,9 +390,7 @@ BalconyPlacement balconyPlacement(const Plan &plan,const Space &room,int side,in
         }
     }
     Space balcony={plan.nextId,room.floor,Balcony,result.balcony,0,{}};
-    Opening door=opening(plan,shorter,balcony);
-    if (!door.width) result.error="Too little space for a door";
-    else if (!clearOpening(plan,shorter,door)) result.error="Furniture blocks the balcony door";
+    if (!opening(plan,shorter,balcony).width) result.error="Too little space for a door";
     return result;
 }
 
@@ -1254,8 +1255,9 @@ bool pullInside(Plan &plan,int index) {
 }
 
 bool projectingBalcony(const Plan &plan,const Space &room,int &side,int &depthMM) {
-    for (int i=0;i<4;++i) for (int size=1500;size>=1000;size-=250) {
-        int facing=(plan.plot.mainRoad+i)%4;
+    const int metres[]={1500,1250,1000},feet[]={1448,1219,1067};
+    for (int i=0;i<4;++i) for (int j=0;j<3;++j) {
+        int facing=(plan.plot.mainRoad+i)%4,size=plan.metric ? metres[j] : feet[j];
         BalconyPlacement placement=balconyPlacement(plan,room,facing,size);
         if (placement.error || placement.warning || placement.recess>epsilon) continue;
         side=facing;depthMM=size;
@@ -1270,8 +1272,13 @@ bool placeBalcony(Plan &plan,int index,const BalconyPlacement &placement) {
     int id=next.spaces[index].id,floor=next.spaces[index].floor;
     if (!editBounds(next,plan,index,placement.room,false) || !keepsAccess(next,plan,index)) return false;
     int balcony=addSpace(next,floor,Balcony,placement.balcony);
-    if (!balcony || !toggleLink(next,id,balcony) || !validProjections(next) ||
-        !opening(next,next.spaces[index],next.spaces[next.spaces.count-1]).width) return false;
+    if (!balcony || !toggleLink(next,id,balcony) || !validProjections(next)) return false;
+    Opening door=opening(next,next.spaces[index],next.spaces[next.spaces.count-1]);
+    if (!door.width) return false;
+    if (!clearOpening(next,next.spaces[index],door)) {
+        orientFurniture(next,floor,id);
+        if (!clearOpening(next,next.spaces[index],door) && !clearDoorway(next,index,true)) return false;
+    }
     plan=next;
     return true;
 }

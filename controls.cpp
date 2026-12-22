@@ -4079,7 +4079,7 @@ void execute(Action action, int value) {
                 if (!value) return;
                 app.balconyRoom=app.selected;
                 app.balconySide=plan.plot.mainRoad;
-                app.balconyDepth=1000;
+                app.balconyDepth=plan.metric ? 1000 : 1067;
                 projectingBalcony(plan,plan.spaces[index],app.balconySide,app.balconyDepth);
             } else if (action==BalconySide) app.balconySide=value;
             else app.balconyDepth=value;
