@@ -551,22 +551,11 @@ static double stairScale(double x,double y,double w,const Plan &plan,const Space
     return base+79;
 }
 
-static double stairPositions(double x, double y, double w, const Plan &plan, const Space &stairs) {
-    stairControls({x,y,w,86},stairs);
-    y+=107;
-    label("Move stairs",x,y,14,ink,true);
-    bool sample=app.floorSample.action==PositionStairs && app.sampleFits;
-    const Plan &shown=sample ? (app.menu==HouseIdeas ? app.before : proposedHome) : plan;
-    Rect bounds=shown.spaces[findSpace(shown,stairs.id)].bounds;
-    char size[56];
-    sizeText(size,sizeof(size),bounds.w,bounds.h);
-    bool resized=bounds.w!=stairs.bounds.w || bounds.h!=stairs.bounds.h;
-    label(size,x+w,y,13,resized ? warning : muted,true,1,w-109);
-    y+=17;
+void stairMap(Rect map,const Plan &plan,const Space &stairs) {
     const char *names[]={"Back left","Back","Back right","Left","Centre","Right","Front left","Front","Front right"};
-    Rect map={x,y,w,126};
-    miniature(shown,map,stairs.floor);
-    double scale=fmin((w-20)/plan.plot.width,109/depth(plan.plot));
+    const Rect bounds=stairs.bounds;
+    miniature(plan,map,stairs.floor);
+    double scale=fmin((map.w-20)/plan.plot.width,(map.h-17)/depth(plan.plot));
     double left=midX(map)-plan.plot.width*scale*.5,top=midY(map)-depth(plan.plot)*scale*.5;
     Rect marker={left+bounds.x*scale,top+bounds.y*scale,bounds.w*scale,bounds.h*scale};
     fill(marker,pine,1,.55);
@@ -582,6 +571,22 @@ static double stairPositions(double x, double y, double w, const Plan &plan, con
         circle(midX(cell),midY(cell),2.5,pine);
         target(cell,PositionStairs,i,names[i]);
     }
+}
+
+static double stairPositions(double x, double y, double w, const Plan &plan, const Space &stairs) {
+    stairControls({x,y,w,86},stairs);
+    y+=107;
+    label("Move stairs",x,y,14,ink,true);
+    bool sample=app.floorSample.action==PositionStairs && app.sampleFits;
+    const Plan &shown=sample ? (app.menu==HouseIdeas ? app.before : proposedHome) : plan;
+    Rect bounds=shown.spaces[findSpace(shown,stairs.id)].bounds;
+    char size[56];
+    sizeText(size,sizeof(size),bounds.w,bounds.h);
+    bool resized=bounds.w!=stairs.bounds.w || bounds.h!=stairs.bounds.h;
+    label(size,x+w,y,13,resized ? warning : muted,true,1,w-109);
+    y+=17;
+    Rect map={x,y,w,126};
+    stairMap(map,shown,shown.spaces[findSpace(shown,stairs.id)]);
     y=bottom(map)+15;
     if (resized) label("Resize to fit",x,y,12,warning,true);
     if (app.menu!=HouseIdeas) return y+6;

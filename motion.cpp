@@ -58,7 +58,7 @@ static void useMark(const Plan &plan,const Space &room) {
     Rect r=screenRect(room.bounds);
     RoomUse use=roomUse(plan,room);
     if (!use.text[0] || r.w<74 || r.h<66) return;
-    double width=fmin(textWidth(use.text,12.5,true)+35,r.w-20);
+    double words=textWidth(use.text,12.5,true)+35,width=words*.85>r.w-20 ? 26 : fmin(words,r.w-20);
     Rect mark={midX(r)-width*.5,r.y+13,width,25};
     Color tone=use.good ? 0x217a4b : warning;
     fill(mark,paper,12.5,.97);
@@ -66,7 +66,7 @@ static void useMark(const Plan &plan,const Space &room) {
     circle(mark.x+13,midY(mark),7.5,tone);
     if (use.good) icon(CheckIcon,mark.x+13,midY(mark),paper,11);
     else label("!",mark.x+13,midY(mark),11,paper,true,.5);
-    label(use.text,mark.x+25,midY(mark),12.5,ink,true,0,width-33);
+    if (width>26) label(use.text,mark.x+25,midY(mark),12.5,ink,true,0,width-33);
 }
 
 void drawRoomUse(const Plan &plan,int level,bool preview) {

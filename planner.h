@@ -404,6 +404,7 @@ void setbackModes(Rect r);
 double wrappedText(const char *text,double x,double y,double w,double size,Color c);
 double houseForms(double x,double y,double w);
 void sharedWall(Rect r);
+void stairMap(Rect map,const Plan &plan,const Space &stairs);
 void sizeText(char *text,int size,double width,double depth);
 void placeMenu(double width,double height);
 double buildingLimits(double x,double y,double w);

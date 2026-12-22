@@ -516,7 +516,6 @@ static void roomTools(Rect r) {
         }
     }
     if (s.kind==Stairs) {
-        const char *places[]={"Back left","Back","Back right","Left","Centre","Right","Front left","Front","Front right"};
         tile(cell({r.x,y,r.w,42},0,2),ToggleWalls,0,s.wallFree ? "Add walls" : "Remove walls",s.wallFree);
         if (s.floor==plan.floors-1)
             tile(cell({r.x,y,r.w,42},1,2),NewFloor,0,"Add floor above",false,AddIcon,true);
@@ -524,11 +523,11 @@ static void roomTools(Rect r) {
             tile(cell({r.x,y,r.w,42},1,2),AddStairs,s.floor+1,"Connect above",false,StairIcon,true);
         else tile(cell({r.x,y,r.w,42},1,2),trial ? PreviewFloor : ChangeFloor,s.floor+1,"Floor above",false,FloorIcon,true);
         y+=48;
-        for (int i=0;i<9;++i) {
-            Rect target=stairPosition(plan.plot,s.bounds,i);
-            bool current=hypot(target.x-s.bounds.x,target.y-s.bounds.y)<epsilon;
-            tile(cell({r.x,y+i/3*46.,r.w,41},i%3,3),PositionStairs,i,places[i],current,NoIcon,i==4&&!current);
-        }
+        double side=fmin(r.w*.5,bottom(r)-y);
+        stairMap({r.x,y,side,side},plan,s);
+        double x=r.x+side+14;
+        label("Move the stairs",x,y+22,15,ink,true,0,right(r)-x);
+        wrappedText("Tap a place on this map, or drag the stairs on the plan.",x,y+48,right(r)-x,13,muted);
         return;
     }
     if (s.kind!=Cutout) {

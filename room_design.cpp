@@ -1404,9 +1404,10 @@ void stairControls(Rect area,const Space &room) {
     for (int i=0;i<3;++i)
         button({area.x+i*step,area.y,step-5,40},ChooseStairForm,i+1,NoIcon,forms[i],selected==i,false,true);
     const char *entrances[]={"Front","Left","Back","Right"};
+    const char *approaches[]={"Walk in from the front","Walk in from the left","Walk in from the back","Walk in from the right"};
     step=(area.w+5)/4;
     for (int i=0;i<4;++i)
-        button({area.x+i*step,area.y+46,step-5,40},TurnStairs,i,NoIcon,entrances[i],roomTurn(room)==i,false,true);
+        button({area.x+i*step,area.y+46,step-5,40},TurnStairs,i,NoIcon,entrances[i],roomTurn(room)==i,false,true,approaches[i]);
 }
 
 void drawRoomEditor(double width,double height) {

@@ -39,7 +39,12 @@ StairRun stairRun(const Plan &plan,const Space &s) {
 void stairNotes(char *out,int size,const StairRun &s,bool metric) {
     int steps=s.risers*(s.folded ? 2 : 1);
     if (metric) snprintf(out,size,"%d rises of %.0f mm  /  %.0f mm tread",steps,s.rise*304.8,s.tread*304.8);
-    else snprintf(out,size,"%d rises of %.2f″  /  %.2f″ tread",steps,s.rise*12,s.tread*12);
+    else {
+        char rise[24],tread[24];
+        shortDistance(rise,sizeof(rise),s.rise,false);
+        shortDistance(tread,sizeof(tread),s.tread,false);
+        snprintf(out,size,"%d rises of %s  /  %s tread",steps,rise,tread);
+    }
 }
 
 static void balustrade(double x,double from,double to,double z,const StairRun &s) {
