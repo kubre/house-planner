@@ -51,7 +51,7 @@ fn App.show_scope(mut app: App, scope: ModelScope) {
     app.scroll = 0.0
 }
 
-fn is_interior(s: house.Space) -> bool { s.kind.is_enclosed() && !(s.kind is .Stairs | .Passage) }
+fn is_interior(s: house.Space) -> bool { s.is_enclosed() && !(s.kind is .Stairs | .Passage) }
 
 fn has_interior(plan: house.Plan, floor: i32) -> bool { plan.spaces.any { s => s.floor == floor && is_interior(s) } }
 

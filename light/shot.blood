@@ -65,8 +65,7 @@ fn Shot.new(w: World, camera: Camera, sky: Sky, pass: u64, rate: u64, first: boo
     let slots = PIXELS / rate
     let chances: Vec<Chances> = Vec.with_capacity(slots)
     for i in 0..slots {
-        let n = pass * slots + (i ^ (pass & (slots - 1)))
-        chances.push(Chances { gather: chance(n, 0), light: chance(n, 1), pick: chance(n, 2), sun: chance(n, 3) })
+        chances.push(Chances { gather: steady_chance(pass, i, 0), light: steady_chance(pass, i, 1), pick: steady_chance(pass, i, 2), sun: steady_chance(pass, i, 3) })
     }
     let shift = if first { Pair { a: 0.5, b: 0.5 } } else { chance(pass, 9) }
     let indoors = w.ceilings && w.within_home(vec3(camera.x, camera.y, camera.z), 0.0)

@@ -260,7 +260,7 @@ fn App.topics(app: App) -> Vec<Topic> {
     let stairs = plan.spaces.find_index({ s => s.kind == .Stairs })
     if stairs is .Some(i) { topics.push(Topic { icon: .Stair, title: "Move the stairs", detail: "Drag them or pick a spot. Linked flights move together.", action: .Details(.Edit(plan.spaces[i].id)) }) }
     if plan.spaces.is_empty() {
-        topics.push(Topic { icon: .File, title: "Open a furnished example", detail: "Try the two-bedroom home or roof terrace.", action: .Open(.Plans) })
+        topics.push(Topic { icon: .File, title: "Open a furnished example", detail: "Try the two-bedroom home or roof terrace.", action: .Homes(.Plans(.Show(.Examples))) })
         topics.push(Topic { icon: .Eye, title: "Walk the land", detail: "Pick a point on the ground to walk there.", action: .Open(.Walk) })
     } else {
         topics.push(Topic { icon: .Pencil, title: "Furnish a room", detail: "Choose a room for finishes, fittings and windows.", action: .Open(.Floors) })

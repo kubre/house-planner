@@ -218,10 +218,7 @@ fn Renderer.light(mut r: Renderer, sky: Sky, similar: bool) {
             break
         }
     }
-    if next.level == 0 && similar && r.field.level > 0 && r.field.sky.studio == sky.studio {
-        next.probes = r.field.probes.clone()
-        next.level = 1
-    }
+    if next.level == 0 && similar && r.field.level > 0 && r.field.sky.studio == sky.studio { next.follow(r.field) }
     let old = std.mem.replace(mut r.field, move next)
     if old.level > 0 && (old.key != r.world.key || old.sky.studio != sky.studio) { r.fields.push(move old) }
     if r.fields.len() > KEPT_FIELDS { let _ = try r.fields.remove(0) }

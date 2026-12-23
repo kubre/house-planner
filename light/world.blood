@@ -90,7 +90,10 @@ fn World.similar(a: World, b: World) -> bool {
     for i in 0..a.rooms.len() {
         let p = a.rooms[i]
         let q = b.rooms[i]
-        if p.x != q.x || p.y != q.y || p.width != q.width || p.depth != q.depth || p.base != q.base || p.dimmer != q.dimmer { return false }
+        if p.base != q.base || p.dimmer != q.dimmer { return false }
+        let across = (p.x + p.width).at_most(q.x + q.width) - p.x.at_least(q.x)
+        let along = (p.y + p.depth).at_most(q.y + q.depth) - p.y.at_least(q.y)
+        if across.at_least(0.0) * along.at_least(0.0) < 0.5 * (p.width * p.depth).at_least(q.width * q.depth) { return false }
     }
     true
 }

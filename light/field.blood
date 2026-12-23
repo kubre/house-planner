@@ -65,6 +65,21 @@ fn Field.over(w: World, sky: Sky) -> Field {
     f
 }
 
+fn Field.follow(mut f: Field, old: Field) {
+    f.probes = Vec.with_capacity(f.next.len())
+    for i in 0..f.grids.len() {
+        let g = f.grids[i]
+        let from = old.grids[i]
+        for k in 0..g.count() {
+            let x = (k % g.wide) * (from.wide - 1) / (g.wide - 1)
+            let y = (k / g.wide % g.deep) * (from.deep - 1) / (g.deep - 1)
+            let z = (k / (g.wide * g.deep)) * (from.high - 1) / (g.high - 1)
+            f.probes.push(old.probes[from.first + (z * from.deep + y) * from.wide + x])
+        }
+    }
+    f.level = FIRST_LEVELS
+}
+
 @inline fn Field.lit(f: Field) -> bool { f.level > 0 }
 @inline fn Field.finished(f: Field) -> bool { f.level == LEVELS.len() }
 
@@ -283,9 +298,9 @@ fn scramble(from: u32, seed: u32) -> u32 {
 }
 
 @overflow(wrap)
-fn chance(sample: u64, dimension: u64) -> Pair {
-    let seed = mixed(0x51ed270b + 0x9e3779b9 * (dimension.to_u32() + 1))
-    let index = scramble(sample.to_u32(), seed)
+fn seed_of(dimension: u64) -> u32 { mixed(0x51ed270b + 0x9e3779b9 * (dimension.to_u32() + 1)) }
+
+fn spread_point(index: u32) -> (u32, u32) {
     let second: u32 = 0
     let v: u32 = 0x8000_0000
     let i = index
@@ -294,9 +309,26 @@ fn chance(sample: u64, dimension: u64) -> Pair {
         i >>= 1
         v ^= v >> 1
     }
-    let x = scramble(u32_reversed(index), mixed(seed ^ 0xa511e9b3))
-    let y = scramble(second, mixed(seed ^ 0x63d83595))
-    Pair { a: (x >> 8).to_f32() / 16777216.0, b: (y >> 8).to_f32() / 16777216.0 }
+    (u32_reversed(index), second)
+}
+
+fn chance_bits(sample: u64, dimension: u64) -> (u32, u32) {
+    let seed = seed_of(dimension)
+    let (x, y) = spread_point(scramble(sample.to_u32(), seed))
+    (scramble(x, mixed(seed ^ 0xa511e9b3)), scramble(y, mixed(seed ^ 0x63d83595)))
+}
+
+@inline fn unit_pair(x: u32, y: u32) -> Pair { Pair { a: (x >> 8).to_f32() / 16777216.0, b: (y >> 8).to_f32() / 16777216.0 } }
+
+fn chance(sample: u64, dimension: u64) -> Pair {
+    let (x, y) = chance_bits(sample, dimension)
+    unit_pair(x, y)
+}
+
+fn steady_chance(pass: u64, slot: u64, dimension: u64) -> Pair {
+    let (x, y) = spread_point(scramble(pass.to_u32(), seed_of(dimension)))
+    let (across, down) = chance_bits(slot, dimension)
+    unit_pair(x ^ across, y ^ down)
 }
 
 fn Field.bake(mut f: Field, w: World, from: u64, to: u64) needs { std.tasks.Tasks } {
