@@ -22,3 +22,10 @@ pub fn View.points(v: View, points: [house.Point]) -> Vec<house.Point> { [v.at(p
 pub fn View.to_plan(v: View, p: house.Point) -> house.Point { house.point((p.x - v.origin.x) / v.scale, (p.y - v.origin.y) / v.scale) }
 
 pub fn View.shows(v: View, r: house.Rect) -> bool { r.overlaps(v.area) }
+
+pub fn Camera.zoomed(c: Camera, at: house.Point, middle: house.Point, factor: f64, least: f64, most: f64) -> Camera {
+    if factor <= 0.0 { return c }
+    let zoom = house.limit(c.zoom * factor, least, most)
+    let ratio = zoom / c.zoom
+    Camera { zoom, offset: house.point(at.x - middle.x - (at.x - middle.x - c.offset.x) * ratio, at.y - middle.y - (at.y - middle.y - c.offset.y) * ratio) }
+}

@@ -1,11 +1,416 @@
 namespace app
 
-@derive(Copy, Eq)
-pub enum MeasureAction { Close }
+const MEASURE_FOOTER: f64 = 77.0
 
 @derive(Copy, Eq)
-pub enum MeasureHold { Pan(house.Point) }
+pub enum MeasureAction { Size, Ruler, Pan, Snap, Frame, Fit, ZoomIn, ZoomOut, Close }
 
-pub struct MeasureView {}
+@derive(Copy, Eq)
+pub enum MeasureHold { Look, Pan(house.Point), End(u64) }
 
-fn App.measure(mut app: App, action: MeasureAction) { app.screen = .Plan }
+@derive(Copy, Eq)
+pub enum Gap { Doorway { clear: f64 }, Window { height: f64, sill: f64 } }
+
+@derive(Copy, Eq)
+pub enum Measured {
+    Land
+    Room(i32)
+    Item { room: i32, article: house.Article, bounds: house.Rect }
+    Opening { from: house.Point, to: house.Point, gap: Gap }
+}
+
+pub struct MeasureView {
+    ruler: bool = false
+    pan: bool = false
+    snap: bool = true
+    floor: i32 = 0
+    picked: Measured = .Land
+    points: Vec<house.Point> = []
+    focus: house.Rect = house.Rect {}
+    camera: Camera = Camera {}
+}
+
+struct Reading { title: str, value: str, note: str }
+
+fn App.open_measure(mut app: App) {
+    let picked = app.design.selected
+    app.show_plan()
+    app.measure_view = MeasureView {
+        floor: app.design.floor
+        picked: if picked is .Some(id) && app.design.plan.space(id) is .Some(room) && room.floor == app.design.floor { .Room(id) } else { .Land }
+        focus: app.design.plan.plot.land()
+    }
+    app.screen = .Measure
+}
+
+fn App.measure_area(app: App) -> house.Rect { house.rect(0.0, HEADER_HEIGHT, app.width, app.height - HEADER_HEIGHT - MEASURE_FOOTER) }
+
+fn App.measuring(app: App) -> View {
+    let area = app.measure_area()
+    let focus = app.measure_view.focus
+    let camera = app.measure_view.camera
+    let scale = ((area.w - 135.0).max(1.0) / focus.w).min((area.h - 135.0).max(1.0) / focus.h) * camera.zoom
+    View { area, scale, origin: house.point(area.mid_x() + camera.offset.x - focus.mid_x() * scale, area.mid_y() + camera.offset.y - focus.mid_y() * scale) }
+}
+
+fn Measured.bounds(m: Measured, plan: house.Plan) -> house.Rect {
+    match m {
+        .Land => plan.plot.land()
+        .Room(id) => if plan.space(id) is .Some(room) { room.bounds } else { plan.plot.land() }
+        .Item { bounds, .. } => bounds
+        .Opening { from, to, .. } => house.Rect.around(house.point((from.x + to.x) * 0.5, (from.y + to.y) * 0.5), 8.0, 8.0)
+    }
+}
+
+fn MeasureView.frame(mut v: MeasureView, r: house.Rect) {
+    v.focus = r
+    v.camera = Camera {}
+}
+
+fn App.zoom_measure(mut app: App, at: house.Point, factor: f64) {
+    app.measure_view.camera = app.measure_view.camera.zoomed(at, app.measure_area().center(), factor, 0.33, 32.0)
+}
+
+fn App.measure(mut app: App, action: MeasureAction) {
+    match action {
+        .Size | .Ruler => {
+            app.measure_view.ruler = action == .Ruler
+            app.measure_view.pan = false
+            app.measure_view.points = []
+        }
+        .Pan => { app.measure_view.pan = !app.measure_view.pan }
+        .Snap => { app.measure_view.snap = !app.measure_view.snap }
+        .Frame => {
+            let around = app.measure_view.picked.bounds(app.design.plan)
+            app.measure_view.frame(around)
+        }
+        .Fit => {
+            let land = app.design.plan.plot.land()
+            app.measure_view.frame(land)
+        }
+        .ZoomIn => app.zoom_measure(app.measure_area().center(), 1.31)
+        .ZoomOut => app.zoom_measure(app.measure_area().center(), 1.0 / 1.31)
+        .Close => app.show_plan()
+    }
+}
+
+fn App.measure_key(mut app: App, key: window.Key) {
+    match key {
+        .Escape | .Enter => app.measure(.Close)
+        .Character('r') => app.measure(.Ruler)
+        .Character('f') | .Character('0') => app.measure(.Fit)
+        .Character('=') | .Character('+') => app.measure(.ZoomIn)
+        .Character('-') => app.measure(.ZoomOut)
+        .Character(' ') => app.measure(.Pan)
+        _ => {}
+    }
+}
+
+fn measured_gap(door: house.Door, at: house.Point, reach: f64, gap: Gap) -> Option<Measured> {
+    let off = house.point((at.x - door.center.x).abs(), (at.y - door.center.y).abs())
+    let half = door.width * 0.5
+    let near = if door.upright { off.x < reach && off.y < half } else { off.y < reach && off.x < half }
+    if !near { return .None }
+    let step = if door.upright { house.point(0.0, half) } else { house.point(half, 0.0) }
+    .Some(.Opening { from: house.point(door.center.x - step.x, door.center.y - step.y), to: house.point(door.center.x + step.x, door.center.y + step.y), gap })
+}
+
+fn doorway(door: house.Door, at: house.Point, reach: f64) -> Option<Measured> { measured_gap(door, at, reach, .Doorway { clear: door.clear_width() }) }
+
+fn opening_near(plan: house.Plan, room: house.Space, at: house.Point, reach: f64) -> Option<Measured> {
+    for link in plan.links {
+        let other = plan.space(if link.a == room.id { link.b } else if link.b == room.id { link.a } else { continue }) ?? continue
+        if other.floor != room.floor { continue }
+        let door = plan.door(room, other, link.door) ?? continue
+        if doorway(door, at, reach) is .Some(found) { return .Some(found) }
+    }
+    if !room.is_enclosed() { return .None }
+    let walls = plan.windows(room)
+    for side in house.SIDES {
+        let shown = walls[side.index()].window ?? continue
+        let middle = room.bounds.placed(house.rect(shown.start + shown.width * 0.5, 0.0, 0.0, 0.0), side.index())
+        let hole = house.Door { center: house.point(middle.x, middle.y), width: shown.width, upright: side.upright(), side }
+        if measured_gap(hole, at, reach, .Window { height: shown.head - shown.sill, sill: shown.sill }) is .Some(found) { return .Some(found) }
+    }
+    .None
+}
+
+fn item_at(plan: house.Plan, room: house.Space, at: house.Point) -> Option<Measured> {
+    let spot = room.bounds.local(at, room.facing())
+    let rug: Option<Measured> = .None
+    let pieces = plan.fittings(room).pieces
+    let i = pieces.len()
+    while i > 0 {
+        i -= 1
+        let piece = pieces[i]
+        if !piece.bounds.contains(spot) { continue }
+        let item: Measured = .Item { room: room.id, article: piece.article, bounds: room.bounds.placed(piece.bounds, room.facing()) }
+        if piece.article != .WovenRug { return .Some(item) }
+        rug = .Some(item)
+    }
+    rug
+}
+
+fn App.measured_at(app: App, at: house.Point) -> Measured {
+    let plan = app.design.plan
+    let view = app.measuring()
+    let p = view.to_plan(at)
+    let reach = (if app.touch { 10.0f64 } else { 6.0 }) / view.scale
+    if app.measure_view.floor == 0 && plan.front_entry() is .Some(entry) && doorway(entry.door, p, reach) is .Some(found) { return found }
+    for room in plan.spaces {
+        if room.floor != app.measure_view.floor || !room.bounds.inset(-reach).contains(p) { continue }
+        if !room.bounds.inset(reach).contains(p) && opening_near(plan, room, p, reach) is .Some(found) { return found }
+        if !room.bounds.contains(p) { continue }
+        if !app.preferences.furniture || room.kind == .Stairs { return .Room(room.id) }
+        let item = item_at(plan, room, p) ?? return .Room(room.id)
+        return if item == app.measure_view.picked { .Room(room.id) } else { item }
+    }
+    .Land
+}
+
+struct Snap { at: house.Point, reach: f64, across: f64, down: f64, point: house.Point }
+
+fn Snap.new(at: house.Point, reach: f64) -> Snap { Snap { at, reach, across: reach, down: reach, point: at } }
+
+fn Snap.to_x(mut s: Snap, x: f64) {
+    if (x - s.at.x).abs() < s.across {
+        s.across = (x - s.at.x).abs()
+        s.point.x = x
+    }
+}
+
+fn Snap.to_y(mut s: Snap, y: f64) {
+    if (y - s.at.y).abs() < s.down {
+        s.down = (y - s.at.y).abs()
+        s.point.y = y
+    }
+}
+
+fn Snap.to_rect(mut s: Snap, r: house.Rect) {
+    if !r.inset(-s.reach).contains(s.at) { return }
+    s.to_x(r.x)
+    s.to_x(r.right())
+    s.to_y(r.y)
+    s.to_y(r.bottom())
+}
+
+fn Snap.to_edge(mut s: Snap, a: house.Point, b: house.Point) {
+    let w = b.x - a.x
+    let d = b.y - a.y
+    let share = house.limit(((s.at.x - a.x) * w + (s.at.y - a.y) * d) / (w * w + d * d).max(house.EPSILON), 0.0, 1.0)
+    let near = house.point(a.x + share * w, a.y + share * d)
+    if near.distance(s.at) > s.reach { return }
+    let corner = share == 0.0 || share == 1.0
+    if corner || d.abs() > house.EPSILON { s.to_x(near.x) }
+    if corner || d.abs() < house.EPSILON { s.to_y(near.y) }
+}
+
+fn App.ruler_point(app: App, at: house.Point, other: Option<house.Point>) -> house.Point {
+    let view = app.measuring()
+    let plan = app.design.plan
+    let snap = Snap.new(view.to_plan(at), (if app.touch { 13.0f64 } else { 8.0 }) / view.scale)
+    if !app.measure_view.snap { return snap.at }
+    for zone in [house.Zone.Land, .Buildable] {
+        let corners = plan.plot.outline(zone)
+        for i in 0..corners.len() { snap.to_edge(corners[i], corners[(i + 1) % corners.len()]) }
+    }
+    for room in plan.spaces {
+        if room.floor != app.measure_view.floor || !room.bounds.inset(-snap.reach).contains(snap.at) { continue }
+        snap.to_rect(room.bounds)
+        if !app.preferences.furniture || room.kind == .Stairs { continue }
+        for piece in plan.fittings(room).pieces { snap.to_rect(room.bounds.placed(piece.bounds, room.facing())) }
+    }
+    if other is .Some(end) {
+        if (snap.at.x - end.x).abs() < snap.reach * 0.64 { snap.point.x = end.x }
+        if (snap.at.y - end.y).abs() < snap.reach * 0.64 { snap.point.y = end.y }
+    }
+    snap.point
+}
+
+fn App.press_measure(mut app: App, at: house.Point, button: window.Button) {
+    if !app.measure_area().contains(at) { return }
+    if button != .Left || app.measure_view.pan {
+        let from = app.measure_view.camera.offset
+        return app.begin(.Measure(.Pan(from)), at)
+    }
+    if !app.measure_view.ruler { return app.begin(.Measure(.Look), at) }
+    let view = app.measuring()
+    let reach = if app.touch { 18.0f64 } else { 9.0 }
+    let count = app.measure_view.points.len()
+    for i in 0..count { if view.at(app.measure_view.points[i]).distance(at) < reach { return app.begin(.Measure(.End(i)), at) } }
+    let first = count != 1
+    let point = app.ruler_point(at, if first { Option<house.Point>.None } else { .Some(app.measure_view.points[0]) })
+    if first { app.measure_view.points = [] }
+    app.measure_view.points.push(point)
+    app.begin(.Measure(.End(if first { 0 } else { 1 })), at)
+}
+
+fn App.pull_measure(mut app: App, mut drag: Drag, hold: MeasureHold, at: house.Point) {
+    if hold is .Pan(from) { return app.measure_view.camera.offset = house.point(from.x + at.x - drag.start.x, from.y + at.y - drag.start.y) }
+    if hold is .Look || app.measure_view.points.len() < 2 {
+        let start = if hold is .Look { app.ruler_point(drag.start, .None) } else { app.measure_view.points[0] }
+        app.measure_view.ruler = true
+        app.measure_view.points = [start, start]
+        drag.hold = .Measure(.End(1))
+    }
+    let .Measure(.End(end)) = drag.hold else { return }
+    let point = app.ruler_point(at, .Some(app.measure_view.points[1 - end]))
+    app.measure_view.points[end] = point
+}
+
+fn App.drop_measure(mut app: App, drag: Drag, at: house.Point) {
+    if drag.moved || !(drag.hold is .Measure(.Look)) { return }
+    let picked = app.measured_at(at)
+    app.measure_view.picked = picked
+}
+
+fn Ui.measure_line(mut ui: Ui, from: house.Point, to: house.Point, text: str, handles: bool) {
+    let length = from.distance(to)
+    if length < 0.01 { return }
+    let reversed = to.x < from.x || (to.x == from.x && to.y > from.y)
+    let a = if reversed { to } else { from }
+    let b = if reversed { from } else { to }
+    let grip: f64 = if ui.touch { 8.0 } else { 6.0 }
+    ui.canvas.save()
+    ui.canvas.translate(a.x, a.y)
+    ui.canvas.rotate((b.y - a.y).atan2(b.x - a.x))
+    ui.line(house.Point {}, house.point(length, 0.0), PAPER, 4.3)
+    ui.line(house.Point {}, house.point(length, 0.0), ACCENT, 2.0)
+    for x in [0.0f64, length] {
+        if handles {
+            ui.dot(house.point(x, 0.0), grip + 1.0, PAPER)
+            ui.ring(house.point(x, 0.0), grip, ACCENT, 2.0)
+            ui.dot(house.point(x, 0.0), 3.0, ACCENT)
+        } else {
+            ui.line(house.point(x, -6.0), house.point(x, 6.0), ACCENT, 1.35)
+            ui.line(house.point(x - 3.0, 3.0), house.point(x + 3.0, -3.0), ACCENT, 1.6)
+        }
+    }
+    let width = canvas.text_width(text, 13.0, true) + 17.0
+    let y = if length > width + 25.0 { 0.0f64 } else { -21.0 }
+    ui.fill(house.rect(length * 0.5 - width * 0.5, y - 12.0, width, 24.0), ACCENT, 3.0)
+    ui.words(text, length * 0.5, y, Words { size: 13.0, color: PAPER, bold: true, align: 0.5 })
+    ui.canvas.restore()
+}
+
+fn Ui.measure_box(mut ui: Ui, r: house.Rect, area: house.Rect, size: house.Rect, metric: bool) {
+    ui.fill(r, ACCENT.fade(0.075))
+    ui.frame(r, PAPER, 4.0)
+    ui.frame(r, ACCENT, 2.2)
+    let y = if r.y > area.y + 31.0 { r.y - 17.0 } else { r.y + 23.0 }
+    let x = if r.x > area.x + 31.0 { r.x - 17.0 } else { r.x + 24.0 }
+    ui.measure_line(house.point(r.x, y), house.point(r.right(), y), house.short_length(size.w, metric), false)
+    ui.measure_line(house.point(x, r.bottom()), house.point(x, r.y), house.short_length(size.h, metric), false)
+}
+
+fn size_text(r: house.Rect, metric: bool) -> str { "${house.short_length(r.w, metric)} × ${house.short_length(r.h, metric)}" }
+
+fn length_reading(move title: str, length: f64, metric: bool, move note: str) -> Reading {
+    Reading { title, value: "${house.short_length(length, metric)}    /    ${house.short_length(length, !metric)}", note }
+}
+
+fn App.ruler_reading(app: App) -> Reading {
+    let metric = app.design.plan.metric
+    let points = app.measure_view.points
+    let verb = if app.touch { "Tap" } else { "Click" }
+    if points.len() < 2 {
+        return Reading { title: "Distance", value: if points.is_empty() { "$verb two points or drag" } else { "$verb the end point" }, note: "Measures without changing the plan" }
+    }
+    let across = (points[0].x - points[1].x).abs()
+    let along = (points[0].y - points[1].y).abs()
+    length_reading("Distance", points[0].distance(points[1]), metric, "Across  ${house.short_length(across, metric)}     /     Along  ${house.short_length(along, metric)}")
+}
+
+fn room_reading(plan: house.Plan, room: house.Space) -> Reading {
+    let metric = plan.metric
+    let r = room.bounds
+    Reading {
+        title: "${room.title()}    /    ${house.area_text(r.area(), metric)}"
+        value: size_text(r, metric)
+        note: if room.is_enclosed() || room.kind.is_deck() { "Clear inside    ${size_text(plan.clear_inside(room), metric)}" } else { size_text(r, !metric) }
+    }
+}
+
+fn App.size_reading(app: App) -> Reading {
+    let plan = app.design.plan
+    let metric = plan.metric
+    let verb = if app.touch { "Tap" } else { "Click" }
+    match app.measure_view.picked {
+        .Opening { from, to, gap: .Doorway { clear } } => return length_reading("Doorway", from.distance(to), metric, "Clear width    ${house.short_length(clear, metric)}")
+        .Opening { from, to, gap: .Window { height, sill } } => return length_reading("Window", from.distance(to), metric, "Height  ${house.short_length(height, metric)}    /    Sill  ${house.short_length(sill, metric)}")
+        .Item { article, bounds, .. } => return Reading { title: article.name().clone(), value: size_text(bounds, metric), note: "${size_text(bounds, !metric)}    /    $verb again for room size" }
+        .Room(id) => if plan.space(id) is .Some(room) { return room_reading(plan, room) }
+        .Land => {}
+    }
+    Reading {
+        title: "Land    /    ${exact_area(plan.plot.area, metric, 2)}"
+        value: "${if plan.plot.shape == .Rectangle { "" } else { "Overall   " }}${size_text(plan.plot.land(), metric)}"
+        note: "$verb a room, item, window or door"
+    }
+}
+
+fn App.draw_measured(app: App, mut ui: Ui, view: View) {
+    let metric = app.design.plan.metric
+    let points = app.measure_view.points
+    if app.measure_view.ruler {
+        if points.len() == 1 {
+            ui.dot(view.at(points[0]), 10.0, PAPER)
+            ui.dot(view.at(points[0]), 6.0, ACCENT)
+        }
+        if points.len() == 2 { ui.measure_line(view.at(points[0]), view.at(points[1]), house.short_length(points[0].distance(points[1]), metric), true) }
+        return
+    }
+    let bounds = app.measure_view.picked.bounds(app.design.plan)
+    match app.measure_view.picked {
+        .Land => {}
+        .Opening { from, to, .. } => ui.measure_line(view.at(from), view.at(to), house.short_length(from.distance(to), metric), true)
+        _ => ui.measure_box(view.rect(bounds), view.area, bounds, metric)
+    }
+}
+
+fn App.draw_measure_tools(app: App, mut ui: Ui) {
+    let v = app.measure_view
+    let w = ui.width
+    let top = HEADER_HEIGHT - 6.0
+    ui.screen_bar("Measure", .Measure(.Close))
+    ui.command(house.rect(290.0, 3.0, 98.0, top), .Measure(.Size), Button { title: "Size", icon: .Some(.Plot), active: !v.ruler && !v.pan })
+    ui.command(house.rect(391.0, 3.0, 98.0, top), .Measure(.Ruler), Button { title: if v.ruler && !v.points.is_empty() && !v.pan { "Clear" } else { "Ruler" }, icon: .Some(.Ruler), active: v.ruler && !v.pan })
+    ui.command(house.rect(492.0, 3.0, 44.0, top), .Measure(.Pan), Button { icon: .Some(.Hand), active: v.pan, tip: "Pan" })
+    ui.command(house.rect(w - 233.0, 3.0, 39.0, top), .Measure(.ZoomOut), Button { icon: .Some(.Minus), tip: "Zoom out" })
+    ui.command(house.rect(w - 192.0, 3.0, 39.0, top), .Measure(.ZoomIn), Button { icon: .Some(.Add), tip: "Zoom in" })
+    ui.command(house.rect(w - 147.0, 3.0, 45.0, top), .Measure(.Fit), Button { icon: .Some(.Fit), tip: "Fit site" })
+}
+
+fn App.draw_reading(app: App, mut ui: Ui, r: house.Rect) {
+    let v = app.measure_view
+    let shown = if v.ruler { app.ruler_reading() } else { app.size_reading() }
+    let left = ui.width * 0.298
+    ui.fill(r, PAPER)
+    ui.rule(r.x, r.y + 0.5, r.w)
+    ui.words(shown.title, 22.0, r.y + 37.0, Words { size: 16.0, color: ACCENT, bold: true, fit: left - 40.0 })
+    ui.words(shown.value, left, r.y + 24.0, Words { size: 18.0, bold: true, fit: ui.width - left - 160.0 })
+    ui.words(shown.note, left, r.y + 52.0, Words { size: 13.0, color: MUTED, fit: ui.width - left - 160.0 })
+    let option = house.rect(ui.width - 143.0, r.y + 17.0, 130.0, 43.0)
+    if v.ruler { ui.button(option, .Measure(.Snap), Button { title: if v.snap { "Snap on" } else { "Snap off" }, active: v.snap }) }
+    else if v.picked is .Land { ui.button(option, .Measure(.Ruler), Button { title: "Ruler", icon: .Some(.Ruler) }) }
+    else { ui.button(option, .Measure(.Frame), Button { title: "Zoom to fit", icon: .Some(.Fit) }) }
+}
+
+fn App.draw_measure(app: App, mut ui: Ui) {
+    let plan = app.design.plan
+    let floor = app.measure_view.floor
+    let view = app.measuring()
+    let r = view.area
+    let furnished = app.preferences.furniture
+    ui.fill(r, BACKGROUND)
+    ui.canvas.save()
+    ui.canvas.clip_rect(r.x, r.y, r.w, r.h)
+    app.draw_grid(mut ui, view)
+    ui.draw_ground(plan, floor, view, furnished && floor == 0 && !plan.spaces.is_empty())
+    ui.draw_plot_lines(plan.plot, view)
+    ui.draw_floor(plan, floor, view, FloorStyle { furnished })
+    app.draw_measured(mut ui, view)
+    ui.canvas.restore()
+    app.draw_reading(mut ui, house.rect(0.0, r.bottom(), ui.width, MEASURE_FOOTER))
+    app.draw_measure_tools(mut ui)
+}

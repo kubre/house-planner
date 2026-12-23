@@ -4,6 +4,7 @@ pub fn App.open(mut app: App, screen: Screen) needs { window.Storage, std.sys.Cl
     match screen {
         .Plan => app.show_plan()
         .Details => app.open_details()
+        .Measure => app.open_measure()
         _ => app.tell("${screen} is not in this version yet.")
     }
 }
@@ -19,6 +20,7 @@ pub fn App.shows_plan(app: App) -> bool { app.screen is .Plan | .Site | .Ideas |
 fn App.draw_alone(mut app: App, mut ui: Ui) -> bool {
     match app.screen {
         .Details => app.draw_details(mut ui)
+        .Measure => app.draw_measure(mut ui)
         _ => return false
     }
     true
@@ -61,6 +63,7 @@ fn App.press_screen(mut app: App, at: house.Point, button: window.Button, twice:
     match app.screen {
         .Plan => app.press_workspace(at, button)
         .Review => app.press_review(at, button)
+        .Measure => app.press_measure(at, button)
         _ => {}
     }
 }
@@ -68,6 +71,7 @@ fn App.press_screen(mut app: App, at: house.Point, button: window.Button, twice:
 fn App.pull_screen(mut app: App, mut drag: Drag, at: house.Point) {
     match drag.hold {
         .Roof(.Piece(piece)) => app.pull_roof(mut drag, piece, at)
+        .Measure(hold) => app.pull_measure(mut drag, hold, at)
         _ => {}
     }
 }
@@ -75,6 +79,7 @@ fn App.pull_screen(mut app: App, mut drag: Drag, at: house.Point) {
 fn App.drop_screen(mut app: App, drag: Drag, at: house.Point, move shown: house.Plan) needs { window.Storage, std.sys.Clock } {
     match drag.hold {
         .Roof(_) => app.drop_roof(drag, shown)
+        .Measure(_) => app.drop_measure(drag, at)
         _ => {}
     }
 }
@@ -82,6 +87,10 @@ fn App.drop_screen(mut app: App, drag: Drag, at: house.Point, move shown: house.
 fn App.key_screen(mut app: App, key: window.Key, shift: bool) -> bool needs { window.Storage, std.sys.Clock } {
     match app.screen {
         .Plan => false
+        .Measure => {
+            app.measure_key(key)
+            true
+        }
         _ => {
             if key == .Escape { app.show_plan() }
             key == .Escape
@@ -95,12 +104,17 @@ fn App.wheel_screen(mut app: App, at: house.Point, up: f64) -> bool {
             app.scroll_by(up)
             true
         }
+        .Measure => {
+            if app.measure_area().contains(at) { app.zoom_measure(at, (up * 0.09).exp()) }
+            true
+        }
         _ => !app.shows_plan()
     }
 }
 
 fn App.screen_cursor(app: App, at: house.Point) -> Option<window.Cursor> {
     match app.screen {
+        .Measure => .Some(if app.measure_view.pan { .Move } else { .Crosshair })
         _ => .None
     }
 }

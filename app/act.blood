@@ -53,14 +53,7 @@ pub fn App.close_selection(mut app: App) {
     app.design.selected = .None
 }
 
-pub fn App.zoom_at(mut app: App, at: house.Point, factor: f64) {
-    if factor <= 0.0 { return }
-    let middle = app.view_center()
-    let camera = app.design.camera
-    let zoom = house.limit(camera.zoom * factor, 0.35, 8.0)
-    let ratio = zoom / camera.zoom
-    app.design.camera = Camera { zoom, offset: house.point(at.x - middle.x - (at.x - middle.x - camera.offset.x) * ratio, at.y - middle.y - (at.y - middle.y - camera.offset.y) * ratio) }
-}
+pub fn App.zoom_at(mut app: App, at: house.Point, factor: f64) { app.design.camera = app.design.camera.zoomed(at, app.view_center(), factor, 0.35, 8.0) }
 
 pub fn App.act(mut app: App, action: Action) needs { window.Storage, std.sys.Clock } {
     app.message = .None
