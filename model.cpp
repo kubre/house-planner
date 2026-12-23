@@ -2518,7 +2518,7 @@ static void fitSite(const Plot &plot,double height,double zoom) {
         }
     }
     double xMargin=spacing ? 54 : app.touch ? 7 : 21;
-    double topMargin=compact ? 25 : spacing ? 66 : app.touch ? 56 : 53;
+    double topMargin=compact ? 25 : spacing ? 66 : app.touch ? 56 : app.sitePanel || !height ? 53 : 136;
     double bottomMargin=compact ? 16 : spacing ? 37 : app.touch ? 8 : 90;
     double width=scene.width-2*xMargin*scene.ratioX;
     double depth=scene.height-(topMargin+bottomMargin)*scene.ratioY;
@@ -2793,6 +2793,7 @@ static bool modelScene(const Plan &plan,int level,ModelView mode,bool miniature,
     bool touch=app.touch && (!app.exporting || app.exporting==ViewImage);
     bool outsideTools=exterior && !app.room.outside && !app.exporting;
     double topTools=all && !miniature && app.touch && !app.exporting ? 44 : 0;
+    bool fitted=outsideTools && !miniature && !flat(plan.plot);
     scene.scale=sample ? fmin((view.w-12)/span,(view.h-8)/((recession+2)*scene.rise+(stack+storeyHeight+roofHeight)*scene.run)) :
                   miniature ? fmin((view.w-16)/(span+3),(view.h-18)/vertical) :
                             fmin((view.w-(touch ? 24 : 86))*sx/(span+5),(view.h-(touch ? 32+topTools : outsideTools ? 221 : 177))*sy/vertical)*app.modelZoom;
@@ -2820,8 +2821,8 @@ static bool modelScene(const Plan &plan,int level,ModelView mode,bool miniature,
     if (outsideTools && !touch && !miniature) scene.offsetY+=27*sy;
     scene.offsetY+=topTools*.5*sy;
     bool context=!miniature && !flat(plan.plot) && (!plan.spaces.count || (app.sitePanel && (exterior || !level) && !app.exporting));
-    if (context || (topTools && exterior && !flat(plan.plot))) {
-        if (!touch && exterior) scene.offsetY-=27*sy;
+    if (context || fitted) {
+        if (!touch && outsideTools) scene.offsetY-=27*sy;
         fitSite(plan.plot,plan.spaces.count ? stack+(exterior ? 12+roofHeight : 8) : 0,app.modelZoom);
     }
     cairo_save(pen);clip(view);
@@ -2860,7 +2861,12 @@ static bool modelScene(const Plan &plan,int level,ModelView mode,bool miniature,
     }
     finishScene(plan,!visible ? -.94 : level ? -.56 : .02,level ? .015 : .205);
     cairo_surface_mark_dirty_rectangle(out,left,top,width,height);
-    if (context) siteLabels(plan,view);
+    if (context && (!scene.recording || traced)) {
+        bool recording=scene.recording;
+        scene.recording=false;
+        siteLabels(plan,view);
+        scene.recording=recording;
+    }
     return true;
 }
 

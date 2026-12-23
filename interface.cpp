@@ -1354,7 +1354,7 @@ void miniature(const Plan &plan, Rect frame, int level, bool close) {
     cairo_save(pen);
     clip(frame);
     Point points[6];
-    for (int j=0;j<2;++j) {
+    for (int j=0;j<2 && !close;++j) {
         int n=outline(plan.plot,j,points);
         for (int i=0;i<n;++i) points[i]={x+points[i].x*scale,y+points[i].y*scale};
         poly(points,n,j ? 0xfffcf6 : 0xd5e7c9);poly(points,n,0x789380,1);
@@ -2514,7 +2514,7 @@ static void exportMenu(double width) {
     label("Drawings and files",r.x+18,r.y+23,15,ink,true);
     bool site=!app.plan.spaces.count && app.plan.floors==1;
     const char *title[count]={"Drawing set","Presentation",site ? "Site plan" : "Floor plan","3D image","Editable plan"};
-    const char *detail[count]={"See every sheet, then save PDF or CAD",site ? "Add rooms first" : "The whole house in one picture to share",site ? "Land and surroundings" : "Current floor in PNG format",app.model && exteriorView(app.modelView) ? "Exterior at this angle" :
+    const char *detail[count]={"Every sheet, as PDF or CAD",site ? "Add rooms first" : "The whole house in one picture",site ? "Land and surroundings" : "Current floor in PNG format",app.model && exteriorView(app.modelView) ? "Exterior at this angle" :
         app.model && app.modelView==FloorStack ? "All floors at this angle" : "Current floor, centred to fit","Reopen from My plans"};
     const char *format[count]={"PDF","PNG","PNG","PNG","HOUSE"};
     FileType types[count]={Document,CoverImage,Picture,ModelImage,Editable};

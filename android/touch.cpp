@@ -400,8 +400,18 @@ static void readyFloors(Rect r) {
 
 static void layoutTools(Rect r) {
     bool wide=r.h<r.w*.8;
-    double y=otherLayouts({r.x,r.y-4,r.w,wide ? fmin(150,r.h-58) : fmin(300,r.h-58)},wide ? 4 : 2);
-    button({right(r)-40,r.y-5,40,40},TouchBack,0,CloseIcon,nullptr);
+    double top=r.y-4,y=otherLayouts({r.x,top,r.w,wide ? fmin(150,r.h-58) : fmin(300,r.h-58)},wide ? 4 : 2);
+    if (y==top) {
+        toolName(r,"Other layouts",true);
+        label("Needs two rooms that can move.",r.x,r.y+42,13,muted,false,0,r.w);
+        y+=66;
+    } else button({right(r)-40,r.y-5,40,40},TouchBack,0,CloseIcon,nullptr);
+    if (y<top+80) {
+        label("Ready-made floors",r.x,y+10,14,ink,true);
+        y+=28;
+        readyFloors({r.x,y,r.w,bottom(r)-y});
+        return;
+    }
     tile({r.x,y+4,r.w,42},Arrange,0,"Fit rooms",false,PlotIcon);
 }
 

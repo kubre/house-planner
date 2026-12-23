@@ -87,10 +87,14 @@ static void layoutTile(Rect tile,int index) {
     target(tile,OtherLayout,index);
 }
 
+static bool movableRooms() {
+    int count=0;
+    for (int i=0;i<app.plan.spaces.count;++i) if (changeable(app.plan.spaces[i])) ++count;
+    return count>1;
+}
+
 double otherLayouts(Rect r,int columns) {
-    int movable=0;
-    for (int i=0;i<app.plan.spaces.count;++i) if (changeable(app.plan.spaces[i])) ++movable;
-    if (movable<2) return r.y;
+    if (!movableRooms()) return r.y;
     refreshLayouts();
     double y=r.y;
     label("Other layouts",r.x,y+13,app.touch ? 18 : 15,ink,true);
@@ -109,13 +113,13 @@ double otherLayouts(Rect r,int columns) {
 }
 
 void drawKeptRooms(const Plan &plan) {
-    if (!layoutsShown() || app.confirmation || app.drag!=NoDrag) return;
+    if (!layoutsShown() || app.confirmation || app.drag!=NoDrag || !movableRooms()) return;
     for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];
         if (!changeable(s)) continue;
         Rect r=screenRect(s.bounds);
-        double size=app.touch ? 13 : 12;
-        Point at={r.x+size+5,r.y+size+5};
+        double size=app.touch ? 9 : 12,margin=app.touch ? 2 : 5;
+        Point at={r.x+size+margin,r.y+size+margin};
         Rect badge={at.x-size,at.y-size,size*2,size*2};
         bool held=roomKept(s.id),over=contains(app.touch ? r : badge,app.mouse);
         if (held) border(inset(r,2),pine,2.4);
