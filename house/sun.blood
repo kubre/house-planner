@@ -1,0 +1,60 @@
+namespace house
+
+@derive(Copy)
+pub struct Sun {
+    pub azimuth: f64
+    pub elevation: f64
+    pub towards: Point
+}
+
+pub fn SunStudy.sun(study: SunStudy, evening: bool = false) -> Sun {
+    let pi = std.f64.PI
+    let season = (study.day - 1).to_f64() * 2.0 * pi / 365.0
+    let declination = 0.006918 - 0.399912 * season.cos() + 0.070257 * season.sin() - 0.006758 * (2.0 * season).cos()
+        + 0.000907 * (2.0 * season).sin() - 0.002697 * (3.0 * season).cos() + 0.00148 * (3.0 * season).sin()
+    let latitude = study.latitude * pi / 180.0
+    let base = latitude.sin() * declination.sin()
+    let swing = latitude.cos() * declination.cos()
+    let hour = if evening { limit(((8.0 * pi / 180.0).sin() - base) / swing.max(1e-9), -1.0, 1.0).acos() } else { (study.minutes - 720).to_f64() * pi / 720.0 }
+    let east = -declination.cos() * hour.sin()
+    let north = latitude.cos() * declination.sin() - latitude.sin() * declination.cos() * hour.cos()
+    let turn = east.atan2(north)
+    let azimuth = if turn < 0.0 { turn + 2.0 * pi } else { turn }
+    let angle = azimuth + study.north * pi / 180.0
+    Sun { azimuth, elevation: limit(base + swing * hour.cos(), -1.0, 1.0).asin(), towards: point(angle.sin(), -angle.cos()) }
+}
+
+const MONTH_ENDS: [i32; 13] = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334, 365]
+
+@derive(Copy, Eq, std.Name, std.Variants, std.arena.Ordinal)
+pub enum Month {
+    @std.Name(text: "Jan") Jan
+    @std.Name(text: "Feb") Feb
+    @std.Name(text: "Mar") Mar
+    @std.Name(text: "Apr") Apr
+    @std.Name(text: "May") May
+    @std.Name(text: "Jun") Jun
+    @std.Name(text: "Jul") Jul
+    @std.Name(text: "Aug") Aug
+    @std.Name(text: "Sep") Sep
+    @std.Name(text: "Oct") Oct
+    @std.Name(text: "Nov") Nov
+    @std.Name(text: "Dec") Dec
+}
+
+pub fn month_of(day: i32) -> Month {
+    let at: u64 = 0
+    while at < 11 && day > MONTH_ENDS[at + 1] { at += 1 }
+    let found: Option<Month> = std.Variants.at(at)
+    found ?? .Dec
+}
+
+pub fn Month.days(m: Month) -> i32 { MONTH_ENDS[std.arena.Ordinal.index(m) + 1] - MONTH_ENDS[std.arena.Ordinal.index(m)] }
+pub fn day_of_month(day: i32) -> i32 { day - MONTH_ENDS[std.arena.Ordinal.index(month_of(day))] }
+pub fn date_text(day: i32) -> str { "${day_of_month(day)} ${month_of(day).name()}" }
+
+pub fn day_in(month: Month, day: i32) -> i32 {
+    let last = MONTH_ENDS[std.arena.Ordinal.index(month) + 1]
+    let wanted = MONTH_ENDS[std.arena.Ordinal.index(month)] + day
+    if wanted > last { last } else { wanted }
+}

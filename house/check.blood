@@ -3,7 +3,7 @@ namespace house
 fn put(mut s: str, values: [f64]) {
     for v in values {
         s.push_byte(' ')
-        std.text.push_f64(mut s, if v.abs() < 0.0005 { 0.0 } else { v }, 3)
+        std.text.push_f64(mut s, if v.abs() < 0.0005 { 0.0 } else { v + 1e-9 }, 3)
     }
 }
 
@@ -104,6 +104,29 @@ fn report(p: Plan) -> str {
     for room in p.spaces {
         let use = p.room_use(room)
         s.push("use ${room.id} ${use.text} ${flag(use.good)}\n")
+    }
+    for level in 0i32..p.floors {
+        let q = p.quantities(level)
+        s.push("quantities $level")
+        put(mut s, [q.wall_volume, q.inside_wall, q.outside_wall, q.ceiling, q.dry_floor, q.wet_floor, q.stair_floor, q.open_floor, q.window, q.railing, q.slab, q.column_volume, q.plot_wall_length, q.plot_wall_volume])
+        s.push("\n")
+    }
+    for side in SIDES {
+        let y = p.yard(side)
+        s.push("yard ${side.index()}")
+        put_rect(mut s, y.strip ?? Rect {})
+        put_rect(mut s, y.tank ?? Rect {})
+        for r in y.walls { s.push(" w"); put_rect(mut s, r) }
+        for r in y.gates { s.push(" g"); put_rect(mut s, r) }
+        for r in y.shades { s.push(" s"); put_rect(mut s, r) }
+        if p.plot.road_approach(side) is .Some(a) { s.push(" road ${a.side.index()}"); put(mut s, [a.width, a.length, a.transition, a.offset]) }
+        s.push("\n")
+    }
+    for evening in [false, true] {
+        let sun = p.plot.sun.sun(evening)
+        s.push("sun")
+        put(mut s, [sun.azimuth, sun.elevation, sun.towards.x, sun.towards.y])
+        s.push(" ${date_text(p.plot.sun.day)}\n")
     }
     let frame = p.frame()
     s.push("frame ${frame.omitted} ${frame.shortened}\n")

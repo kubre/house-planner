@@ -1,0 +1,153 @@
+namespace house
+
+pub const DOOR_HEAD: f64 = 7.35
+pub const SLAB_DEPTH: f64 = 0.42
+const CLEAR_HEIGHT: f64 = 9.58
+
+@derive(Copy)
+pub struct Quantities {
+    pub wall_volume: f64 = 0.0
+    pub inside_wall: f64 = 0.0
+    pub outside_wall: f64 = 0.0
+    pub ceiling: f64 = 0.0
+    pub dry_floor: f64 = 0.0
+    pub wet_floor: f64 = 0.0
+    pub stair_floor: f64 = 0.0
+    pub open_floor: f64 = 0.0
+    pub window: f64 = 0.0
+    pub railing: f64 = 0.0
+    pub slab: f64 = 0.0
+    pub column_volume: f64 = 0.0
+    pub plot_wall_length: f64 = 0.0
+    pub plot_wall_volume: f64 = 0.0
+}
+
+fn ascending(a: f64, b: f64) -> std.Ordering { if a < b { .Less } else if a > b { .Greater } else { .Equal } }
+
+pub fn union_area(areas: [Rect]) -> f64 {
+    let lines: Vec<f64> = []
+    for r in areas {
+        lines.push(r.x)
+        lines.push(r.right())
+    }
+    lines.sort_by { a, b => ascending(a, b) }
+    let total: f64 = 0.0
+    for i in 1..lines.len() {
+        let start = lines[i - 1]
+        let width = lines[i] - start
+        if width < 1e-6 { continue }
+        let middle = start + width * 0.5
+        let bands = [r.along() for r in areas if r.x < middle && r.right() > middle]
+        bands.sort_by { a, b => ascending(a.start, b.start) }
+        let covered = -1e30
+        for b in bands {
+            total += (b.end - b.start.max(covered)).max(0.0) * width
+            covered = covered.max(b.end)
+        }
+    }
+    total
+}
+
+@derive(Copy)
+pub struct WallPiece { pub at: Span, pub depth: f64 }
+
+pub fn Wall.pieces(w: Wall, range: Span) -> Vec<WallPiece> {
+    let pieces: Vec<WallPiece> = []
+    let at = range.start
+    while at < range.end {
+        let next = range.end
+        let depth = w.partition_depth
+        if w.partition_depth == 0.0 || w.exposed.is_empty() { depth = w.depth }
+        else {
+            for e in w.exposed {
+                if e.start > at { next = next.min(e.start) } else if e.end > at {
+                    next = next.min(e.end)
+                    depth = w.depth
+                }
+            }
+        }
+        pieces.push(WallPiece { at: span(at, next), depth })
+        at = next
+    }
+    pieces
+}
+
+fn Wall.exposed_length(w: Wall, range: Span) -> f64 { w.exposed.fold(0.0, { sum, e => sum + e.meet(range).length().max(0.0) }) }
+
+fn Quantities.add_wall(mut q: Quantities, mut walls: Vec<Rect>, room: Rect, side: Side, wall: Wall) {
+    let whole = span(0.0, room.wall_length(side))
+    for piece in wall.pieces(whole) { walls.push(room.placed(rect(piece.at.start, 0.0, piece.at.length(), piece.depth), side.index())) }
+    q.outside_wall += wall.exposed_length(whole) * STOREY_HEIGHT
+    for d in wall.doors { q.cut_wall(wall, d.at, if d.kind == .NoPartition { CLEAR_HEIGHT } else { DOOR_HEAD }) }
+    if wall.window is .Some(w) {
+        q.cut_wall(wall, span(w.start, w.start + w.width), w.head - w.sill)
+        q.window += w.width * (w.head - w.sill)
+    }
+}
+
+fn Quantities.cut_wall(mut q: Quantities, wall: Wall, open: Span, height: f64) {
+    for piece in wall.pieces(open) { q.wall_volume -= piece.at.length() * piece.depth * height }
+    q.inside_wall -= open.length() * height
+    q.outside_wall -= wall.exposed_length(open) * height
+}
+
+fn Plan.plot_wall_area(p: Plan) -> f64 {
+    let joined: Vec<Rect> = []
+    let covered: f64 = 0.0
+    for side in SIDES {
+        let edge = p.plot.site_edge(side)
+        for r in p.yard(side).walls {
+            if p.plot.shape != .Rectangle {
+                covered += r.area()
+                continue
+            }
+            let a = edge.at(r.x, r.y)
+            let b = edge.at(r.right(), r.bottom())
+            joined.push(rect(a.x.min(b.x), a.y.min(b.y), (b.x - a.x).abs(), (b.y - a.y).abs()))
+        }
+    }
+    covered + union_area(joined)
+}
+
+pub fn Plan.quantities(p: Plan, level: i32) -> Quantities {
+    let q = Quantities {}
+    let walls: Vec<Rect> = []
+    let slab: Vec<Rect> = []
+    for s in p.spaces {
+        if s.kind is .Garden | .Cutout { continue }
+        if s.floor == level + 1 {
+            if s.kind == .Stairs && p.flight(s, .Below) is .Some(_) {
+                let run = p.stair_run(s)
+                slab.push(s.bounds.placed(rect(0.0, run.near, run.width, run.depth - run.near), s.facing()))
+            } else { slab.push(s.bounds) }
+        }
+        if s.floor != level || (!s.is_enclosed() && !s.is_guarded()) { continue }
+        let sides = p.walls(s, p.entry_of(s), true)
+        if !s.is_enclosed() {
+            q.open_floor += s.bounds.area()
+            for wall in sides { for e in wall.exposed { q.railing += e.length() } }
+            continue
+        }
+        let inside = p.clear_inside(s)
+        match s.kind {
+            .Stairs => { q.stair_floor += inside.area() }
+            .Bath | .Kitchen | .Utility => { q.wet_floor += inside.area() }
+            _ => { q.dry_floor += inside.area() }
+        }
+        if s.kind != .Stairs || p.flight(s, .Above) is .None {
+            slab.push(s.bounds)
+            q.ceiling += inside.area()
+        }
+        q.inside_wall += 2.0 * (inside.w + inside.h) * CLEAR_HEIGHT
+        for side in SIDES { q.add_wall(mut walls, s.bounds, side, sides[side.index()]) }
+    }
+    q.wall_volume += union_area(walls) * CLEAR_HEIGHT
+    q.slab = union_area(slab)
+    if level == 0 && !p.plot.is_flat() {
+        let covered = p.plot_wall_area()
+        q.plot_wall_length = covered / PLOT_WALL_THICKNESS
+        q.plot_wall_volume = covered * PLOT_WALL_HEIGHT
+    }
+    for c in p.frame().columns { if c.storeys > level { q.column_volume += c.bounds.area() * STOREY_HEIGHT } }
+    q
+}

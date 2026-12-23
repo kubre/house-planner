@@ -1,0 +1,185 @@
+namespace house
+
+pub const PLOT_WALL_HEIGHT: f64 = 1450.0 / 304.8
+pub const PLOT_WALL_THICKNESS: f64 = 150.0 / 304.8
+
+@derive(Copy)
+pub struct SiteEdge {
+    pub origin: Point
+    pub along: Point
+    pub length: f64
+}
+
+pub fn SiteEdge.at(e: SiteEdge, x: f64, y: f64) -> Point { point(e.origin.x + x * e.along.x - y * e.along.y, e.origin.y + x * e.along.y + y * e.along.x) }
+
+pub fn SiteEdge.local(e: SiteEdge, p: Point) -> Point {
+    let x = p.x - e.origin.x
+    let y = p.y - e.origin.y
+    point(x * e.along.x + y * e.along.y, y * e.along.x - x * e.along.y)
+}
+
+pub fn Plot.site_edge(p: Plot, side: Side) -> SiteEdge {
+    let w = p.width
+    let d = p.depth()
+    let cut = if p.shape == .Taper { w * p.cut.width * 0.5 } else { 0.0 }
+    let length = if cut > 0.0 { cut.hypot(d) } else { d }
+    match side {
+        .Back => SiteEdge { origin: point(cut, 0.0), along: point(1.0, 0.0), length: w - 2.0 * cut }
+        .Front => SiteEdge { origin: point(w, d), along: point(-1.0, 0.0), length: w }
+        .Right => SiteEdge { origin: point(w - cut, 0.0), along: point(cut / length, d / length), length }
+        .Left => SiteEdge { origin: point(0.0, d), along: point(cut / length, -d / length), length }
+    }
+}
+
+@derive(Copy)
+pub struct RoadApproach {
+    pub side: Side
+    pub width: f64
+    pub length: f64
+    pub transition: f64
+    pub offset: f64
+}
+
+pub fn RoadApproach.bend_length(a: RoadApproach) -> f64 { a.offset + a.transition * 0.5 }
+
+pub fn RoadApproach.inset(a: RoadApproach, distance: f64) -> f64 {
+    if a.transition == 0.0 { return 0.0 }
+    let t = limit((distance + a.offset) / a.bend_length(), 0.0, 1.0)
+    a.transition * 0.5 * t * t * (3.0 - 2.0 * t)
+}
+
+pub fn Plot.road_approach(p: Plot, road: Side) -> Option<RoadApproach> {
+    let side = p.approach_side(road)?
+    let e = p.edge(road)
+    let width = if e.approach_width > 0.0 { e.approach_width } else { e.road_width }
+    let transition = e.road_width - width
+    .Some(RoadApproach {
+        side
+        width
+        length: p.adjacent_depth(side).max((e.road_width * 0.65).max(transition * 1.75))
+        transition
+        offset: if transition > 0.0 { e.bend_offset.min(p.site_edge(road).length) } else { 0.0 }
+    })
+}
+
+pub fn Plot.neighbour_house(p: Plot, side: Side, length: f64) -> Rect {
+    let gap = p.neighbour_distance(side)
+    let end = if gap > EPSILON { (length * 0.1).min(3.0) } else { 0.0 }
+    rect(end, -gap - 18.0, length - end * 2.0, 18.0)
+}
+
+pub struct Yard {
+    pub strip: Option<Rect> = .None
+    pub tank: Option<Rect> = .None
+    pub walls: Vec<Rect> = []
+    pub gates: Vec<Rect> = []
+    pub shades: Vec<Rect> = []
+}
+
+fn Plot.yard_span(p: Plot, side: Side, depth: f64) -> Span {
+    let edge = p.site_edge(side)
+    let found = span(0.0, edge.length)
+    match p.shape {
+        .Rectangle => {}
+        .Corner => {
+            let missing = match side { .Back => !p.cut.front, .Front => p.cut.front, .Right => !p.cut.left, .Left => p.cut.left }
+            if !missing { return found }
+            let x = edge.local(p.cut_point(.Land)).x
+            let at_start = match side { .Back => p.cut.left, .Front => !p.cut.left, .Right => !p.cut.front, .Left => p.cut.front }
+            if at_start { found.start = x } else { found.end = x }
+        }
+        .Taper => {
+            for other in SIDES {
+                if other == side { continue }
+                let e = p.site_edge(other)
+                let a = e.local(edge.at(0.0, depth)).y
+                let b = e.local(edge.at(edge.length, depth)).y
+                if a < -EPSILON && b < -EPSILON { return span(0.0, 0.0) }
+                if a < -EPSILON { found.start = found.start.max(edge.length * a / (a - b)) }
+                if b < -EPSILON { found.end = found.end.min(edge.length * a / (a - b)) }
+            }
+        }
+    }
+    found
+}
+
+fn Plot.yard_strip(p: Plot, side: Side, gap: f64) -> Rect {
+    let s = p.yard_span(side, gap)
+    if !side.upright() { return rect(s.start, 0.0, s.length(), gap) }
+    let edge = p.site_edge(side)
+    let scale = edge.along.y.abs()
+    let start = s.start.max(p.setback(side.previous()) / scale)
+    let end = s.end.min(edge.length - (p.setback(side.next()) + gap * edge.along.x) / scale)
+    rect(start, 0.0, end - start, gap)
+}
+
+fn Plan.eaves(p: Plan, side: Side, strip: Rect) -> Vec<Rect> {
+    let gap = strip.h
+    let edge = p.plot.site_edge(side)
+    let extent = gap.min(mm(p.plot.edge(side).overhang_mm.to_f64()))
+    let shades: Vec<Rect> = []
+    for s in p.spaces {
+        if s.floor != 0 || !s.is_enclosed() { continue }
+        let center = edge.local(s.bounds.center())
+        if (center.y - s.bounds.reach(side) * 0.5 - gap).abs() > EPSILON { continue }
+        let half = s.bounds.wall_length(side) * 0.5
+        let start = (center.x - half).max(strip.x)
+        let end = (center.x + half).min(strip.right())
+        if end > start { shades.push(rect(start, gap - extent, end - start, extent)) }
+    }
+    shades
+}
+
+fn Plan.gates(p: Plan, side: Side, whole: Span) -> Vec<Rect> {
+    let plot = p.plot
+    let edge = plot.site_edge(side)
+    let paths: Vec<Rect> = []
+    if p.front_entry() is .Some(e) && e.door.side == side { paths.push(plot.path_to_edge(e.door)) }
+    for s in p.spaces { if p.driveway(s) is .Some(way) && way.side == side && !way.path.is_empty() { paths.push(way.path) } }
+    let gates: Vec<Rect> = []
+    for path in paths {
+        let x = match side { .Right => path.y, .Left => plot.depth() - path.bottom(), .Back => path.x - edge.origin.x, .Front => plot.width - path.right() }
+        let scale = if side.upright() { edge.along.y.abs() } else { 1.0 }
+        let start = whole.start.max(x / scale - mm(140.0))
+        let end = whole.end.min((x + path.wall_length(side)) / scale + mm(140.0))
+        if end <= start { continue }
+        let at = gates.len()
+        while at > 0 && gates[at - 1].x > start { at -= 1 }
+        gates.insert(at, rect(start, 0.0, end - start, PLOT_WALL_THICKNESS)) ?? continue
+    }
+    if gates.is_empty() && plot.edge(side).fence == .EntryGate {
+        let w = mm(3200.0).min(whole.length() * 0.7)
+        gates.push(rect((whole.start + whole.end - w) * 0.5, 0.0, w, PLOT_WALL_THICKNESS))
+    }
+    gates
+}
+
+pub fn Plan.yard(p: Plan, side: Side) -> Yard {
+    let plot = p.plot
+    let e = plot.edge(side)
+    let gap = plot.setback(side)
+    let yard = Yard {}
+    let strip = plot.yard_strip(side, gap)
+    if strip.w > EPSILON && gap > EPSILON {
+        if e.surface != .ExistingGround { yard.strip = .Some(strip) }
+        if e.tank_position > 0 && gap >= mm(1500.0) && strip.w >= mm(2100.0) {
+            let x = strip.x + mm(150.0) + (strip.w - mm(2100.0)) * (e.tank_position - 1).to_f64() * 0.5
+            yard.tank = .Some(rect(x, (gap - mm(1200.0)) * 0.5, mm(1800.0), mm(1200.0)))
+        }
+        if e.overhang_mm > 0 && !(plot.shape == .Taper && side.upright()) { yard.shades = p.eaves(side, strip) }
+    }
+    if e.fence == .None { return yard }
+    let whole = plot.yard_span(side, PLOT_WALL_THICKNESS)
+    yard.gates = p.gates(side, whole)
+    let clear: Vec<Span> = [whole]
+    for gate in yard.gates { exclude_span(mut clear, gate.across()) }
+    let edge = plot.site_edge(side)
+    for s in p.spaces {
+        if s.floor != 0 || (!s.is_enclosed() && s.kind != .Stairs) { continue }
+        let center = edge.local(s.bounds.center())
+        let half = s.bounds.wall_length(side) * 0.5
+        if center.y - s.bounds.reach(side) * 0.5 < PLOT_WALL_THICKNESS - EPSILON { exclude_span(mut clear, span(center.x - half, center.x + half)) }
+    }
+    for c in clear { if c.length() > mm(100.0) { yard.walls.push(rect(c.start, 0.0, c.length(), PLOT_WALL_THICKNESS)) } }
+    yard
+}
