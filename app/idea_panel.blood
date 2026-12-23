@@ -132,7 +132,8 @@ pub fn App.idea_page(app: App, mut ui: Ui, mut c: Column) {
 }
 
 pub fn App.idea_hint(app: App, action: IdeaAction, tried: Option<Outcome>) -> str {
-    let .Some(outcome) = tried else { return "Too little space here. Click to see other options." }
+    let verb = if app.touch { "Tap" } else { "Click" }
+    let .Some(outcome) = tried else { return "Too little space here. $verb to see other options." }
     let options = outcome.plan.requirements
     let subject = match action {
         .Ground(ground) => GROUND_NAMES[ground.index()].clone()
@@ -140,7 +141,7 @@ pub fn App.idea_hint(app: App, action: IdeaAction, tried: Option<Outcome>) -> st
         .Layout(_) => options.layout_name()
         _ => bedrooms_text(options.bedrooms)
     }
-    "$subject   ·   ${floors_text(outcome.plan.floors)}   ·   Click to try"
+    "$subject   ·   ${floors_text(outcome.plan.floors)}   ·   $verb to try"
 }
 
 pub fn App.draw_idea_commands(app: App, mut ui: Ui) {

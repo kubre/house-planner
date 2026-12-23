@@ -72,6 +72,7 @@ pub fn App.prepare(mut app: App) {
     app.prepare_sunlight()
     if app.drag is .Some(_) { return }
     if app.screen is .Places { app.search_places() }
+    app.prepare_room_model()
     let current = if app.derived.plan is .Some(known) { known == app.design.plan } else { false }
     if !current {
         let done = app.derived.steps_done()

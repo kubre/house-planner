@@ -1,0 +1,160 @@
+namespace light
+
+@derive(Copy, Eq, std.Json)
+struct Tile { x: u64, y: u64, width: u64, height: u64 }
+
+@derive(Copy, Eq, std.Json)
+struct Look { frame: u64, view: View, inner: Tile, live: bool }
+
+@derive(Copy, Eq, std.Json)
+struct Round { frame: u64, pass: u64 }
+
+@derive(Copy, std.Json)
+struct Exposure { gain: f32, red: f32, green: f32, blue: f32 }
+
+@derive(Copy, Eq, std.Json)
+struct Share { field: u64, level: u64, part: u64 }
+
+@derive(std.Json)
+enum Order { Begin { part: u64, parts: u64, passes: u64, stages: bool }, Scene, Parts, Look(Look), Expose { round: Round, exposure: Exposure }, Share(Share) }
+
+@derive(std.Json)
+enum Reply { Tile(Round), Reading(Round), Share(Share) }
+
+pub struct Message { pub text: str, pub data: Vec<u32> = [] }
+
+struct Duty {
+    part: u64 = 0
+    parts: u64 = 1
+    helps: bool = false
+    look: Option<Look> = .None
+    frame: u64 = 0
+    exposure: Option<Exposure> = .None
+    exposed: Option<Round> = .None
+    asked: Option<Round> = .None
+    early: Vec<(Share, Vec<u32>)> = []
+    replies: Vec<Message> = []
+}
+
+fn Duty.reply(mut d: Duty, reply: Reply, move data: Vec<u32>) { d.replies.push(Message { text: std.json.encode<Reply>(reply), data }) }
+
+pub struct Helper { renderer: Renderer }
+
+pub fn Helper.new() -> Helper { Helper { renderer: Renderer.new() } }
+
+pub fn Helper.replies(mut h: Helper) -> Vec<Message> { std.mem.take(mut h.renderer.duty.replies) }
+
+pub fn Helper.advance(mut h: Helper, budget: f32) -> bool needs { std.tasks.Tasks, std.sys.Clock } {
+    let now = std.sys.Clock.now()
+    let deadline = now + (budget * 1e6).to_u64()
+    while now < deadline {
+        if !h.renderer.advance_step(now, deadline) { return false }
+        now = std.sys.Clock.now()
+    }
+    true
+}
+
+pub fn Helper.receive(mut h: Helper, message: Message) {
+    let order = std.json.decode<Order>(message.text) catch { std.json.Bad { .. } => return }
+    match order {
+        .Begin { part, parts, passes, stages } => {
+            h.renderer = Renderer.new(Limits { passes, live: if stages { 28.0 } else { 0.0 } })
+            h.renderer.duty = Duty { part, parts, helps: true }
+        }
+        .Scene => {
+            let from = Unpacker { data: message.data.clone() }
+            h.renderer.place(from.scene())
+        }
+        .Parts => {
+            let from = Unpacker { data: message.data.clone() }
+            h.renderer.move_parts(from.mesh())
+        }
+        .Look(look) => {
+            h.renderer.view = look.view
+            h.renderer.duty.look = .Some(look)
+        }
+        .Expose { round, exposure } => {
+            h.renderer.duty.exposure = .Some(exposure)
+            h.renderer.duty.exposed = .Some(round)
+        }
+        .Share(share) => h.renderer.take_share(share, message.data)
+    }
+}
+
+fn Renderer.take_share(mut r: Renderer, share: Share, data: [u32]) {
+    if r.field.tag() == share.field { return r.field.take(share, data, r.duty.parts) }
+    for i in 0..r.fields.len() { if r.fields[i].tag() == share.field { return r.fields[i].take(share, data, r.duty.parts) } }
+    if r.duty.early.len() >= r.duty.parts * LEVELS.len() { let _ = try r.duty.early.remove(0) }
+    r.duty.early.push((share, data.to_vec()))
+}
+
+fn Renderer.take_early(mut r: Renderer) { for (share, data) in std.mem.take(mut r.duty.early) { r.take_share(share, data) } }
+
+fn Renderer.begin_look(mut r: Renderer, now: u64) -> bool needs { std.tasks.Tasks } {
+    let look = r.duty.look ?? return false
+    if look.frame != r.duty.frame {
+        let sky = Sky.over(r.world, r.view.camera)
+        if r.field.sky.studio != sky.studio { r.light(sky, false) } else if !look.live { r.renew_field(sky) }
+        if r.field.level < FIRST_LEVELS { return r.bake() }
+        r.duty.frame = look.frame
+        r.changed = now
+        r.start(look.live)
+        return true
+    }
+    if r.live || r.pass >= r.limits.passes || !r.field.finished() && r.field.level <= r.pass { return r.bake() }
+    r.trace_again()
+    true
+}
+
+fn Renderer.has_exposure(mut r: Renderer) -> bool needs { std.tasks.Tasks } {
+    let round = Round { frame: r.duty.frame, pass: r.pass }
+    if r.duty.asked != .Some(round) {
+        let samples = r.film.samples(r.blocks, r.world, r.field)
+        let reading = Reading.of(samples, r.world, r.shot.indoors, r.camera.perspective)
+        reading.sort(samples, r.film.balance)
+        r.duty.asked = .Some(round)
+        r.duty.reply(.Reading(round), reading.packed())
+    }
+    let e = r.duty.exposure ?? return false
+    if !r.live && r.duty.exposed != .Some(round) { return false }
+    r.film.exposure = e.gain
+    r.film.balance = vec3(e.red, e.green, e.blue)
+    true
+}
+
+fn Renderer.deliver(mut r: Renderer) {
+    let look = r.duty.look ?? return
+    let width = r.front.width
+    let data: Vec<u32> = Vec.with_capacity(look.inner.width * look.inner.height)
+    for y in look.inner.y..look.inner.y + look.inner.height {
+        let start = y * width + look.inner.x
+        for pixel in r.front.pixels[start..start + look.inner.width] { data.push(pixel) }
+    }
+    r.duty.reply(.Tile(Round { frame: r.duty.frame, pass: r.pass }), data)
+}
+
+fn Reading.packed(r: Reading) -> Vec<u32> {
+    let p = Packer {}
+    p.place(r.sum)
+    for value in [r.count, r.strength, r.target, r.unlit, if r.even { 1.0 } else { 0.0 }] { p.number(value) }
+    for value in r.levels { p.number(value) }
+    p.data
+}
+
+fn Reading.unpacked(data: [u32]) -> Reading {
+    let p = Unpacker { data: data.to_vec() }
+    let sum = p.place()
+    let count = p.number()
+    let strength = p.number()
+    let target = p.number()
+    let unlit = p.number()
+    let r = Reading { sum, count, strength, target, unlit, even: p.number() == 1.0, levels: [0.0; 128] }
+    for i in 0..128u64 { r.levels[i] = p.number() }
+    r
+}
+
+fn Reading.add(mut r: Reading, other: Reading) {
+    r.sum += other.sum
+    r.count += other.count
+    for i in 0..128u64 { r.levels[i] += other.levels[i] }
+}

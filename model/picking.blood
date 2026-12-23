@@ -37,6 +37,13 @@ pub fn point_at_height(c: light.Camera, at: house.Point, z: f64) -> Option<house
     .Some(house.point(ray.from.x + distance * ray.way.x, ray.from.y + distance * ray.way.y))
 }
 
+pub fn place_in_picture(c: light.Camera, at: house.Point, z: f64) -> Option<house.Point> {
+    let ray = ray_at(c, at)
+    let distance = (z - ray.from.z) / ray.way.z
+    if ray.way.z >= 0.0 || (c.perspective && distance <= 0.0) { return .None }
+    .Some(house.point(ray.from.x + ray.way.x * distance, ray.from.y + ray.way.y * distance))
+}
+
 pub fn Model.seen(m: Model, pick: light.Pick) -> Seen {
     Seen {
         subject: if pick.moving { .Nothing } else { m.subject(pick.face) }

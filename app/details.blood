@@ -301,7 +301,7 @@ fn App.draw_details_sheet(app: App, mut ui: Ui, r: house.Rect) {
     ui.targets.truncate(first)
     let title = if plan.plot.is_flat() { "Floor plan" } else if plan.spaces.is_empty() { "Site plan" } else { plan.floor_title(floor) }
     ui.words(title, r.mid_x(), r.y + 18.0, Words { size: 16.0, bold: true, align: 0.5, fit: r.w })
-    ui.words("Click the drawing to edit this plan", r.mid_x(), r.bottom() - 15.0, Words { size: 13.0, color: ACCENT, bold: true, align: 0.5, fit: r.w })
+    ui.words(if ui.touch { "Tap the drawing to edit this plan" } else { "Click the drawing to edit this plan" }, r.mid_x(), r.bottom() - 15.0, Words { size: 13.0, color: ACCENT, bold: true, align: 0.5, fit: r.w })
     ui.target(r, .ShowPage(.Rooms))
 }
 

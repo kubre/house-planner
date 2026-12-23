@@ -134,7 +134,7 @@ pub struct Scene {
     pub light_key: u64 = 0
 }
 
-@derive(Copy, Eq)
+@derive(Copy, Eq, std.Json)
 pub struct Camera {
     pub x: f32
     pub y: f32
@@ -149,7 +149,7 @@ pub struct Camera {
     pub perspective: bool
 }
 
-@derive(Copy, Eq)
+@derive(Copy, Eq, std.Json)
 pub struct View {
     pub camera: Camera
     pub width: u64

@@ -1,14 +1,56 @@
 namespace web
 
+shareable extern service Crew {
+    fn count() -> u32 = "crew_count"
+    fn post(helper: i32, text: [u8], data: [u32]) = "crew_post"
+    fn next(@ptr mut sizes: [f64]) -> i32 = "crew_next"
+    fn take(mut text: [u8], mut data: [u32]) = "crew_take"
+}
+
+fn Crew.received() -> Option<(u64, light.Message)> needs { Crew } {
+    let sizes: [f64; 2] = [0.0; 2]
+    let helper = Crew.next(mut sizes)
+    if helper < 0 { return .None }
+    let text = Vec.filled<u8>(sizes[0].to_u64(), 0)
+    let data = Vec.filled<u32>(sizes[1].to_u64(), 0)
+    Crew.take(mut text, mut data)
+    .Some((helper.to_u64(), light.Message { text: std.text.from_utf8_lossy(text), data }))
+}
+
+fn Crew.send(helper: i32, message: light.Message) needs { Crew } { Crew.post(helper, std.bytes.of_str(message.text), message.data) }
+
 @export("start") pub fn start() -> u64 {
-    provide { window.Browser, window.Storage.Page, window.PageClock } { window.open_page(app.options(), app.Planner.opened()) }
+    provide { window.Browser, window.Storage.Page, window.PageClock, Crew } {
+        let planner = app.Planner.opened()
+        planner.app.light_picture.share_with(Crew.count().to_u64())
+        window.open_page(app.options(), move planner)
+    }
 }
 
 @export("turn") pub fn turn(page: u64, drawing: bool) {
-    provide { window.Browser, window.Storage.Page, window.PageClock, std.tasks.Tasks.Deterministic } {
+    provide { window.Browser, window.Storage.Page, window.PageClock, std.tasks.Tasks.Deterministic, Crew } {
         window.turn_page<app.Planner>(page, drawing, { mut p, event, mut w =>
-            p.receive(event, mut w)
-            p.develop(event, mut w)
+            if event is .Woken {
+                while Crew.received() is .Some((helper, message)) { p.app.light_picture.receive(helper, message) }
+                p.develop(.Timer, mut w)
+            } else {
+                p.receive(event, mut w)
+                p.develop(event, mut w)
+            }
+            for post in p.app.light_picture.posts() { Crew.send(if post.helper is .Some(helper) { helper.to_i32() } else { -1 }, post.message) }
         }, { mut p, mut pixels, frame, mut w => p.present(mut pixels, frame, mut w) })
+    }
+}
+
+@export("start_helper") pub fn start_helper() -> u64 { std.hot.box_new<light.Helper>(light.Helper.new()) }
+
+@export("help") pub fn help(state: u64) -> bool {
+    provide { window.Browser, window.PageClock, std.tasks.Tasks.Deterministic, Crew } {
+        let helper = std.hot.box_take<light.Helper>(state)
+        while Crew.received() is .Some((_, message)) { helper.receive(message) }
+        let busy = helper.advance(8.0)
+        for message in helper.replies() { Crew.send(0, message) }
+        std.hot.box_put(state, move helper)
+        busy
     }
 }

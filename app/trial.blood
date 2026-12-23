@@ -28,6 +28,7 @@ fn App.previews(app: App, action: Action) -> bool {
 }
 
 fn App.refresh_trial(mut app: App) {
+    if app.touch { return app.trial = .None }
     let target = app.hovered()
     let action: Option<Action> = if target is .Some(t) { .Some(t.action) } else { .None }
     if app.hovering != action {

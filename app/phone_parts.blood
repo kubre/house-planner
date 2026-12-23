@@ -1,0 +1,162 @@
+namespace app
+
+pub struct PhoneTile {
+    pub title: str
+    pub icon: Icon
+    pub action: Action
+    pub active: bool = false
+    pub enabled: bool = true
+    pub color: canvas.Color = ACCENT
+}
+
+pub struct Scaled {
+    first: u64
+    scale: f64
+    at: house.Point
+    pointer: Option<house.Point>
+}
+
+pub fn Ui.begin_scaled(mut ui: Ui, at: house.Point, scale: f64) -> Scaled {
+    let pointer = ui.pointer
+    ui.canvas.save()
+    ui.canvas.translate(at.x, at.y)
+    ui.canvas.scale(scale, scale)
+    if pointer is .Some(p) { ui.pointer = .Some(house.point((p.x - at.x) / scale, (p.y - at.y) / scale)) }
+    Scaled { first: ui.targets.len(), scale, at, pointer }
+}
+
+pub fn Ui.end_scaled(mut ui: Ui, s: Scaled) {
+    ui.canvas.restore()
+    ui.pointer = s.pointer
+    for i in s.first..ui.targets.len() {
+        let area = ui.targets[i].area
+        ui.targets[i].area = house.rect(s.at.x + area.x * s.scale, s.at.y + area.y * s.scale, area.w * s.scale, area.h * s.scale)
+    }
+}
+
+fn App.phone_page(mut app: App, mut ui: Ui, r: house.Rect, width: f64, draw: (App, mut Ui, mut Column) -> ()) {
+    let scale = r.w / width
+    let s = ui.begin_scaled(house.point(r.x, r.y), scale)
+    let page = app.begin_scroll(mut ui, house.rect(0.0, 0.0, width, r.h / scale))
+    draw(app, mut ui, mut page.column)
+    page.column.skip(8.0)
+    app.end_scroll(mut ui, page)
+    ui.end_scaled(s)
+    app.phone.body = r
+    app.phone.body_scale = scale
+}
+
+pub fn Ui.phone_button(mut ui: Ui, r: house.Rect, action: Action, b: Button) {
+    let held = b.enabled && ui.hovers(r)
+    let solid = b.look == .Solid && b.enabled
+    let color = if !b.enabled { DISABLED } else if solid { PAPER } else if b.active { ACCENT } else { INK }
+    if solid || b.active || held || b.look != .Plain {
+        ui.fill(r, if solid { if held { ACCENT_DARK } else { ACCENT } } else if b.active || held { ACCENT_LIGHT } else { PAPER }, 7.0)
+        if !solid && b.look != .Plain { ui.frame(r, if b.active || held { ACCENT } else { EDGE }, 1.2, 7.0) }
+    }
+    let room = r.w - 14.0 - (if b.icon is .Some(_) { 26.0 } else { 0.0 })
+    let words = canvas.text_width(b.title, 15.0, true).min(room)
+    if b.icon is .Some(icon) { ui.icon(icon, house.point(r.mid_x() - (if b.title == "" { 0.0 } else { words * 0.5 + 4.0 }), r.mid_y()), color, 20.0) }
+    ui.words(b.title, r.mid_x() + (if b.icon is .Some(_) { 12.0 } else { 0.0 }), r.mid_y(), Words { size: 15.0, color, bold: true, align: 0.5, fit: room })
+    if b.enabled { ui.target(r, action) }
+}
+
+pub fn Ui.phone_tile(mut ui: Ui, r: house.Rect, t: PhoneTile) {
+    let held = t.enabled && ui.hovers(r)
+    let lit = t.active || held
+    ui.fill(r, if lit { ACCENT_LIGHT } else { PAPER }, 7.0)
+    ui.frame(r, if lit { ACCENT } else { EDGE }, 1.2, 7.0)
+    let color = if t.enabled { t.color } else { DISABLED }
+    if r.h < 46.0 {
+        ui.icon(t.icon, house.point(r.x + 18.0, r.mid_y()), color, 18.0)
+        ui.words(t.title, r.x + 32.0, r.mid_y(), Words { size: 13.0, color: if t.enabled { INK } else { DISABLED }, bold: true, fit: r.w - 38.0 })
+    } else {
+        ui.icon(t.icon, house.point(r.mid_x(), r.mid_y() - 9.0), color, 22.0)
+        ui.words(t.title, r.mid_x(), r.bottom() - 13.0, Words { size: 12.5, color: if t.enabled { INK } else { DISABLED }, bold: true, align: 0.5, fit: r.w - 4.0 })
+    }
+    if t.enabled { ui.target(r, t.action) }
+}
+
+pub fn Ui.phone_tiles(mut ui: Ui, r: house.Rect, tiles: Vec<PhoneTile>) {
+    let count = tiles.len()
+    for i in 0..count { ui.phone_tile(r.cell(i, count, 6.0), tiles[i]) }
+}
+
+pub fn Ui.segments(mut ui: Ui, r: house.Rect, options: Vec<Choice>) {
+    ui.fill(r, BACKGROUND, 8.0)
+    let count = options.len()
+    for i in 0..count {
+        let option = options[i]
+        let cell = r.cell(i, count, 0.0)
+        let shown = cell.inset(3.0)
+        if option.active || ui.hovers(cell) {
+            ui.fill(shown, if option.active { PAPER } else { ACCENT_LIGHT }, 6.0)
+            if option.active { ui.frame(shown, ACCENT, 1.4, 6.0) }
+        }
+        ui.words(option.title, cell.mid_x(), cell.mid_y(), Words { size: 14.0, color: if option.active { ACCENT } else { INK }, bold: true, align: 0.5, fit: cell.w - 10.0 })
+        ui.target(cell, option.action)
+    }
+}
+
+fn Ui.step_key(mut ui: Ui, r: house.Rect, icon: Icon, action: Action, enabled: bool = true) {
+    if enabled && ui.hovers(r) { ui.fill(r, ACCENT_LIGHT, 7.0) }
+    ui.icon(icon, r.center(), if enabled { ACCENT } else { DISABLED }, 20.0)
+    if enabled { ui.target(r, action) }
+}
+
+pub fn Ui.phone_stepper(mut ui: Ui, r: house.Rect, title: str, shown: str, field: Field, less: Action, more: Action) {
+    ui.fill(r, FIELD, 7.0)
+    ui.frame(r, FIELD_EDGE, 1.2, 7.0)
+    let key = (r.w * 0.29).min(48.0)
+    let middle = house.rect(r.x + key, r.y, r.w - key * 2.0, r.h)
+    if ui.hovers(middle) { ui.fill(middle, ACCENT_LIGHT) }
+    ui.words(title, middle.mid_x(), middle.y + 13.0, Words { size: 12.0, color: MUTED, bold: true, align: 0.5, fit: middle.w })
+    ui.words(shown, middle.mid_x(), middle.bottom() - 17.0, Words { size: 15.5, color: ACCENT, bold: true, align: 0.5, fit: middle.w })
+    ui.target(middle, .Type(field))
+    ui.step_key(house.rect(r.x, r.y, key, r.h), .Minus, less)
+    ui.step_key(house.rect(r.right() - key, r.y, key, r.h), .Add, more)
+}
+
+pub fn Ui.phone_row(mut ui: Ui, r: house.Rect, icon: Icon, title: str, detail: str, action: Action, on: Option<bool> = .None) {
+    if ui.hovers(r) { ui.fill(r, ACCENT_LIGHT) }
+    ui.icon(icon, house.point(r.x + 26.0, r.mid_y()), ACCENT, 21.0)
+    let words = r.w - 104.0
+    if detail == "" { ui.words(title, r.x + 50.0, r.mid_y(), Words { size: 15.5, bold: true, fit: words }) } else {
+        ui.words(title, r.x + 50.0, r.mid_y() - 9.0, Words { size: 15.5, bold: true, fit: words })
+        ui.words(detail, r.x + 50.0, r.mid_y() + 11.0, Words { size: 12.8, color: MUTED, fit: words })
+    }
+    if on is .Some(shown) {
+        let track = house.rect(r.right() - 58.0, r.mid_y() - 12.0, 42.0, 24.0)
+        ui.fill(track, if shown { ACCENT } else { DISABLED }, 12.0)
+        ui.dot(house.point(if shown { track.right() - 12.0 } else { track.x + 12.0 }, track.mid_y()), 9.0, PAPER)
+    } else { ui.turned_icon(.Chevron, house.point(r.right() - 22.0, r.mid_y()), MUTED, 16.0, -0.5) }
+    ui.rule(r.x + 50.0, r.bottom() - 0.5, r.w - 50.0)
+    ui.target(r, action)
+}
+
+fn App.draw_handle(mut app: App, mut ui: Ui, r: house.Rect) {
+    ui.fill(house.rect(r.mid_x() - 19.0, r.y + 8.0, 38.0, 4.5), canvas.rgb(0xb9c5cb), 2.2)
+    app.phone.handle = house.rect(r.x, r.y - 6.0, r.w, 26.0)
+}
+
+fn Ui.phone_heading(mut ui: Ui, r: house.Rect, title: str, close: Action) {
+    ui.words(title, r.x + 16.0, r.mid_y(), Words { size: 18.0, bold: true, fit: r.w - 74.0 })
+    let button = house.rect(r.right() - 50.0, r.mid_y() - 23.0, 46.0, 46.0)
+    if ui.hovers(button) { ui.dot(button.center(), 21.0, ACCENT_LIGHT) }
+    ui.icon(.Close, button.center(), INK, 21.0)
+    ui.target(button, close)
+}
+
+fn Ui.phone_kind(mut ui: Ui, r: house.Rect, kind: house.Kind) {
+    let traits = kind.traits()
+    let held = ui.hovers(r)
+    ui.fill(r, if held { ACCENT_LIGHT } else { FIELD }, 7.0)
+    ui.frame(r, if held { ACCENT } else { EDGE }, 1.0, 7.0)
+    let scale = ((r.h - 34.0) / traits.depth).min((r.w - 18.0) / traits.width)
+    let picture = house.Rect.around(house.point(r.mid_x(), r.y + 7.0 + (r.h - 34.0) * 0.5), scale * traits.width, scale * traits.depth)
+    ui.fill(picture, canvas.rgb(traits.fill), 2.0)
+    drawings.symbols.draw_sample(mut ui.canvas, kind, picture, scale, 0)
+    ui.frame(picture, canvas.rgb(0x8b999e), 1.0, 2.0)
+    ui.words(kind.label(), r.mid_x(), r.bottom() - 13.0, Words { size: 12.8, bold: true, align: 0.5, fit: r.w - 6.0 })
+    ui.target(r, .Room(.Add(kind)))
+}

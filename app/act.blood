@@ -59,10 +59,12 @@ pub fn App.zoom_at(mut app: App, at: house.Point, factor: f64) {
 }
 
 pub fn App.act(mut app: App, action: Action) needs { window.Storage, std.sys.Clock } {
+    if action is .Phone(touched) { return app.phone_action(touched) }
     app.message = .None
     app.export_view.open = false
     if !(action is .Homes(.Floors(_))) { app.homes_view.picker = .None }
     if !(action is .Type(_)) && !(action is .Dismiss) && !app.finish_entry() { return }
+    if app.touch && app.phone.sheet != .Closed && !action.keeps_sheet() { app.close_sheet() }
     if action != .Type(.Site(.North)) { app.site_view.dial = false }
     if app.edits_site() && !action.keeps_site() { app.close_site() }
     match action {
@@ -77,6 +79,7 @@ pub fn App.act(mut app: App, action: Action) needs { window.Storage, std.sys.Clo
         .Measure(action) => app.measure(action)
         .Sheets(action) => app.sheets(action)
         .Export(action) => app.export(action)
+        .Phone(_) => {}
         .Model(action) => app.model(action)
         .Walk(action) => app.walk(action)
         .Dismiss => app.cancel()

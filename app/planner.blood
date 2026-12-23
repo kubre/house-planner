@@ -37,7 +37,7 @@ fn App.pointed(app: App) -> Pointed {
     let at = app.pointer ?? return Pointed {}
     if app.target_at(at) is .Some(t) { return Pointed { target: .Some(t.action), area: .Some(t.area) } }
     if !app.plan_area().contains(at) { return Pointed {} }
-    if app.screen is .Model { return Pointed { grip: app.model_view.grip } }
+    if app.shows_model() { return Pointed { grip: app.model_view.grip } }
     Pointed { wall: app.wall_at(at), edge: if app.page == .Rooms { Option<LandEdge>.None } else { app.edge_at(at) }, room: app.room_at(at), roof: app.roof_piece_at(at), yard: app.yard_at(at) }
 }
 
@@ -69,13 +69,21 @@ fn App.receive(mut app: App, event: window.Event, mut w: window.Window) needs { 
             app.key(key, command, shift, repeat)
         }
         .KeyReleased { position } => app.hold_key(position, false)
-        .FocusChanged(_) => app.walk_view.keys.clear()
+        .FocusChanged(_) => {
+            app.walk_view.keys.clear()
+            if app.touch { app.cancel_touch() }
+        }
         .TextEntered(text) | .Pasted(text) => app.type_text(text)
         .Resized => {
             app.width = w.width
             app.height = w.height
+            app.touch = w.compact
+            app.phone.insets = w.insets
             app.trial = .None
         }
+        .Touched { finger, phase, x, y } => app.touched(finger, phase, house.point(x, y))
+        .BackRequested => if !app.phone_back() { w.close() }
+        .Timer => app.hold_still()
         .CloseRequested => w.close()
         .Paused => app.close()
         .FileOpened { bytes, .. } => app.open_file(bytes)
@@ -100,6 +108,10 @@ fn Planner.follow_entry(mut p: Planner, mut w: window.Window) {
 fn App.next_change(app: App) -> Option<f64> {
     let tip = app.hovering_since + TIP_DELAY
     let ends: Option<f64> = if app.message is .Some(message) { .Some(message.until) } else { .None }
+    if app.touch {
+        let held = app.waits_to_hold() ?? return ends
+        return .Some(if ends is .Some(at) { at.min(held) } else { held })
+    }
     if app.hovering is .None || tip <= app.time { return ends }
     .Some(if ends is .Some(at) { at.min(tip) } else { tip })
 }
@@ -109,7 +121,7 @@ pub fn Planner.receive(mut p: Planner, event: window.Event, mut w: window.Window
     if event is .Timer && !(p.due is .Some(at) && at <= w.time) { return if p.due is .Some(at) { w.wake_after(at - w.time) } }
     if event is .PointerMoved { x, y } && p.app.drag is .None {
         p.app.pointer = .Some(house.point(x, y))
-        if p.app.screen is .Model { p.app.point_model(house.point(x, y)) }
+        if p.app.shows_model() { p.app.point_model(house.point(x, y)) }
         if p.app.pointed() == p.pointed { return }
     }
     p.app.receive(event, mut w)
@@ -117,7 +129,7 @@ pub fn Planner.receive(mut p: Planner, event: window.Event, mut w: window.Window
     p.app.prepare()
     if p.app.drag is .None { p.app.write_draft() }
     if p.app.sound is .Some(sound) {
-        if !p.app.preferences.silent { w.play(SOUND_RATE, sound.samples()) }
+        if !p.app.preferences.silent { if p.app.touch { w.vibrate(sound.pulse()) } else { w.play(SOUND_RATE, sound.samples()) } }
         p.app.sound = .None
     }
     if p.app.opening {
@@ -151,6 +163,7 @@ pub fn Planner.develop(mut p: Planner, event: window.Event, mut w: window.Window
         p.app.light_picture.show(plan, view, w.scale)
     } else { p.app.light_picture.show(p.app.design.plan, view, w.scale) }
     if p.app.walk_view.walk is .Some(walk) { p.app.light_picture.follow(p.app.design.plan, walk) }
+    if p.app.screen is .Interior(room) { p.app.light_picture.mark_piece(p.app.marked_piece(room)) }
     p.app.request_samples(w.scale)
     if p.app.light_picture.done && p.app.samples.is_done() { return }
     if !(event is .Timer) { return w.wake_after(0.0) }
@@ -169,6 +182,7 @@ pub fn Planner.draw(mut p: Planner, width: u64, height: u64, scale: f64) {
     p.ui.width = p.app.width
     p.ui.height = p.app.height
     p.ui.pointer = p.app.pointer
+    p.ui.touch = p.app.touch
     p.ui.targets.clear()
     p.app.animate()
     if p.app.screen is .Walk { p.app.keep_walking() }

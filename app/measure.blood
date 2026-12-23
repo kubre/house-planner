@@ -43,13 +43,14 @@ fn App.open_measure(mut app: App) {
     app.screen = .Measure
 }
 
-fn App.measure_area(app: App) -> house.Rect { house.rect(0.0, HEADER_HEIGHT, app.width, app.height - HEADER_HEIGHT - MEASURE_FOOTER) }
+fn App.measure_area(app: App) -> house.Rect { if app.touch { app.phone_layout().plan } else { house.rect(0.0, HEADER_HEIGHT, app.width, app.height - HEADER_HEIGHT - MEASURE_FOOTER) } }
 
 fn App.measuring(app: App) -> View {
     let area = app.measure_area()
     let focus = app.measure_view.focus
     let camera = app.measure_view.camera
-    let scale = ((area.w - 135.0).max(1.0) / focus.w).min((area.h - 135.0).max(1.0) / focus.h) * camera.zoom
+    let margin = if app.touch { 90.0 } else { 135.0 }
+    let scale = ((area.w - margin).max(1.0) / focus.w).min((area.h - margin).max(1.0) / focus.h) * camera.zoom
     View { area, scale, origin: house.point(area.mid_x() + camera.offset.x - focus.mid_x() * scale, area.mid_y() + camera.offset.y - focus.mid_y() * scale) }
 }
 

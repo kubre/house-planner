@@ -84,6 +84,8 @@ pub struct Renderer {
     front: Picture = Picture {}
     back: Picture = Picture {}
     front_view: View
+    duty: Duty = Duty {}
+    crew: Coordinator = Coordinator {}
 }
 
 pub fn Renderer.new(limits: Limits = Limits {}) -> Renderer {
@@ -97,11 +99,25 @@ pub fn Renderer.new(limits: Limits = Limits {}) -> Renderer {
 }
 
 pub fn Renderer.place(mut r: Renderer, move scene: Scene) {
+    if r.crew.helpers > 0 {
+        let p = Packer {}
+        p.scene(scene)
+        r.crew.order(.Scene, p.data)
+        r.crew.moved = true
+    }
     r.scene = .Some(move scene)
     r.parts = .None
 }
 
-pub fn Renderer.move_parts(mut r: Renderer, move mesh: Mesh) { r.parts = .Some(move mesh) }
+pub fn Renderer.move_parts(mut r: Renderer, move mesh: Mesh) {
+    if r.crew.helpers > 0 {
+        let p = Packer {}
+        p.mesh(mesh)
+        r.crew.order(.Parts, p.data)
+        r.crew.moved = true
+    }
+    r.parts = .Some(move mesh)
+}
 
 pub fn Renderer.look(mut r: Renderer, view: View, quick: bool = true) {
     r.view = view
@@ -143,12 +159,16 @@ pub fn Renderer.advance(mut r: Renderer, budget: f32) -> Progress needs { std.ta
         if r.developed > before { fresh = true }
         now = std.sys.Clock.now()
     }
+    if r.crew.helpers > 0 { return r.advance_shared(now) }
     let done = !busy && r.stage == .Rest && !r.stale() && r.pass >= r.limits.passes
     let pause = if busy || done || now >= r.changed + QUIET { 0.0 } else { (r.changed + QUIET - now).to_f32() * 1e-6 }
     Progress { fresh, done, part: if r.live { 0.0 } else { r.pass.to_f32() / r.limits.passes.to_f32() }, pause }
 }
 
-fn Renderer.stale(r: Renderer) -> bool { r.view != r.shown || r.edition != r.shown_edition }
+fn Renderer.stale(r: Renderer) -> bool {
+    if r.duty.helps { return r.duty.look is .Some(look) && look.frame != r.duty.frame }
+    r.view != r.shown || r.edition != r.shown_edition
+}
 
 fn Renderer.advance_step(mut r: Renderer, now: u64, deadline: u64) -> bool needs { std.tasks.Tasks, std.sys.Clock } {
     let scene = std.mem.take(mut r.scene)
@@ -175,9 +195,9 @@ fn Renderer.advance_step(mut r: Renderer, now: u64, deadline: u64) -> bool needs
         r.changed = now
         return true
     }
-    if r.world.fixed.nodes.len() == 0 || r.view.width == 0 || r.view.height == 0 { return false }
+    if r.world.fixed.nodes.len() == 0 || r.view.width == 0 || r.view.height == 0 || r.crew.helpers > 0 { return false }
     match r.stage {
-        .Rest => r.begin(now)
+        .Rest => if r.duty.helps { r.begin_look(now) } else { r.begin(now) }
         .Grow => {
             r.grow(deadline)
             true
@@ -190,10 +210,7 @@ fn Renderer.advance_step(mut r: Renderer, now: u64, deadline: u64) -> bool needs
             r.trace_edges(now)
             true
         }
-        .Develop => {
-            r.develop(now)
-            true
-        }
+        .Develop => r.develop(now)
     }
 }
 
@@ -211,6 +228,7 @@ fn Renderer.settle_in(mut r: Renderer, move coming: Coming, now: u64) needs { st
     r.edition += 1
     r.changed = now
     r.stage = .Rest
+    r.duty.frame = 0
 }
 
 fn Renderer.light(mut r: Renderer, sky: Sky, similar: bool) needs { std.tasks.Tasks } {
@@ -225,11 +243,32 @@ fn Renderer.light(mut r: Renderer, sky: Sky, similar: bool) needs { std.tasks.Ta
     let old = std.mem.replace(mut r.field, move next)
     if old.level > 0 && (old.key != r.world.key || old.sky.studio != sky.studio) { r.fields.push(move old) }
     if r.fields.len() > KEPT_FIELDS { let _ = try r.fields.remove(0) }
+    r.take_early()
 }
 
-fn Renderer.bake(mut r: Renderer) needs { std.tasks.Tasks } {
-    let from = r.field.baked
-    r.field.bake(r.world, from, std.num.min(from + BAKED_RAYS * workers() / LEVELS[r.field.level], r.field.next.len()))
+fn Renderer.bake(mut r: Renderer) -> bool needs { std.tasks.Tasks } {
+    if r.field.finished() { return false }
+    let level = r.field.level
+    let part = r.field.bake(r.world, r.duty.part, r.duty.parts) ?? return true
+    if r.duty.parts > 1 && part == r.duty.part { r.duty.reply(.Share(Share { field: r.field.tag(), level, part }), r.field.packed(part)) }
+    r.field.rise()
+    true
+}
+
+fn Renderer.renew_field(mut r: Renderer, sky: Sky) needs { std.tasks.Tasks } {
+    if !sky.studio || r.field.sky.key.dot(sky.key) >= 0.97 { return }
+    let next = Field.over(r.world, sky)
+    next.probes = r.field.probes.clone()
+    next.level = 1
+    r.field = move next
+    r.take_early()
+}
+
+fn Renderer.trace_again(mut r: Renderer) {
+    r.tick += 1
+    r.shot = Shot.new(r.world, r.camera, r.shot.sky, r.tick, 1, false)
+    r.stage = .Trace
+    r.at = 0
 }
 
 fn Renderer.begin(mut r: Renderer, now: u64) -> bool needs { std.tasks.Tasks } {
@@ -238,43 +277,27 @@ fn Renderer.begin(mut r: Renderer, now: u64) -> bool needs { std.tasks.Tasks } {
         let sky = Sky.over(r.world, r.view.camera)
         if r.field.sky.studio != sky.studio { r.light(sky, false) }
         if r.field.level < (if workers() == 1 { 1 } else { FIRST_LEVELS }) {
-            r.bake()
-            return true
+            return r.bake()
         }
         if r.owed && !r.field.finished() {
             r.owed = false
-            r.bake()
-            return true
+            return r.bake()
         }
         r.changed = now
         r.start(live)
         return true
     }
     if r.live && now - r.changed < QUIET {
-        if r.field.finished() { return false }
-        r.bake()
-        return true
+        return r.bake()
     }
     if r.live {
-        let sky = Sky.over(r.world, r.view.camera)
-        if sky.studio && r.field.sky.key.dot(sky.key) < 0.97 {
-            let next = Field.over(r.world, sky)
-            next.probes = r.field.probes.clone()
-            next.level = 1
-            r.field = move next
-        }
+        r.renew_field(Sky.over(r.world, r.view.camera))
         r.start(false)
         return true
     }
     if r.pass >= r.limits.passes { return false }
-    if !r.field.finished() && r.field.level <= r.pass {
-        r.bake()
-        return true
-    }
-    r.tick += 1
-    r.shot = Shot.new(r.world, r.camera, r.shot.sky, r.tick, 1, false)
-    r.stage = .Trace
-    r.at = 0
+    if !r.field.finished() && r.field.level <= r.pass { return r.bake() }
+    r.trace_again()
     true
 }
 
@@ -285,7 +308,7 @@ fn Renderer.start(mut r: Renderer, live: bool) needs { std.tasks.Tasks } {
     let pixels = (r.view.width * r.view.height).to_f32()
     let still = (r.limits.pixels.to_f32() / pixels).sqrt().at_most(1.0)
     let by = still
-    if live {
+    if r.duty.helps { by = 1.0 } else if live {
         let most = (LIVE_PIXELS / pixels).sqrt().at_most(still)
         if r.pace > 0.0 {
             let wanted = (r.limits.live * 1e6 / (r.pace * pixels)).sqrt() / most * FULL_STEP.to_f32()
@@ -451,19 +474,20 @@ fn differs(a: Block, i: u64, before: f32, b: Block, j: u64, after: f32) -> bool 
     (near - far).abs() > 0.02 * near + 0.02 || (before - after).abs() > 0.3 * (before + after) + 0.02 || a.guide[i].dot(b.guide[j]) < 0.86
 }
 
-fn Renderer.develop(mut r: Renderer, now: u64) needs { std.tasks.Tasks, std.sys.Clock } {
+fn Renderer.develop(mut r: Renderer, now: u64) -> bool needs { std.tasks.Tasks, std.sys.Clock } {
     let levels: u64 = if r.live && r.past.most > 0.0 { 4 } else if r.pass < 16 { 5 } else if r.pass < 64 { 4 } else { 3 }
     if !r.live && r.limits.live > 0.0 && r.stale() && !r.film.busy_keeping(levels) {
         r.stage = .Rest
         r.film.phase = 0
         r.film.row = 0
-        return
+        return true
     }
+    if r.duty.helps && r.film.phase == levels + 2 && !r.has_exposure() { return false }
     let count = r.film.width * r.film.height
     if r.back.pixels.len() != count { r.back.pixels = Vec.filled(count, 0) }
     r.back.width = r.film.width
     r.back.height = r.film.height
-    let change = if r.developed == 0 { 1.0 } else { 1.0 - ((now - r.developed).to_f32() * -4e-9).exp() }
+    let change: Option<f32> = if r.duty.helps { .None } else if r.developed == 0 { .Some(1.0) } else { .Some(1.0 - ((now - r.developed).to_f32() * -4e-9).exp()) }
     let done = r.film.advance(r.blocks, r.masks, r.world, r.field, r.camera, r.shot.indoors, levels, change, r.table, mut r.past, mut r.back.pixels)
     if r.film.phase > levels + 1 || done {
         r.kept = true
@@ -471,14 +495,16 @@ fn Renderer.develop(mut r: Renderer, now: u64) needs { std.tasks.Tasks, std.sys.
     }
     let end = std.sys.Clock.now()
     r.spent += end - now
-    if !done { return }
+    if !done { return true }
     std.mem.swap(mut r.front, mut r.back)
     r.front_view = r.shown
     r.developed = end
     r.stage = .Rest
+    if r.duty.helps { r.deliver() }
     if r.live {
         let pace = r.spent.to_f32() / count.to_f32()
         r.pace = if r.pace == 0.0 { pace } else { r.pace + (pace - r.pace) * 0.3 }
         r.owed = true
     }
+    true
 }

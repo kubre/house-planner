@@ -1,0 +1,305 @@
+namespace app
+
+fn App.draw_phone_page(mut app: App, mut ui: Ui, layout: PhoneLayout) {
+    let safe = layout.safe
+    let page = house.rect(safe.x, safe.y + PHONE_HEADER, safe.w, safe.h - PHONE_HEADER)
+    ui.fill(page, PAPER)
+    app.draw_phone_header(mut ui, house.rect(safe.x, safe.y, safe.w, PHONE_HEADER))
+    match app.screen {
+        .Places => app.places_phone_page(mut ui, page, layout.wide)
+        .Details => app.details_phone_page(mut ui, page)
+        _ => if app.homes_view.plans.compared is .Some(_) { app.compare_phone_page(mut ui, page, layout.wide) } else { app.plans_phone_page(mut ui, page, layout.wide) }
+    }
+}
+
+fn App.places_phone_page(mut app: App, mut ui: Ui, r: house.Rect, wide: bool) {
+    let search = house.rect(r.x + 12.0, r.y + 10.0, r.w - 24.0, 46.0)
+    let query = app.places_view.query
+    app.field(mut ui, search, .PlaceName, query, FieldLook { size: 17.0 })
+    if query == "" { ui.words("Search your state or city", search.x + 18.0, search.mid_y(), Words { size: 16.0, color: MUTED, fit: search.w - 30.0 }) }
+    let typing = app.entry is .Some(_)
+    let keys = if !typing { 0.0f64 } else if wide { 204.0 } else { 244.0 }
+    let body = house.rect(r.x, search.bottom() + 6.0, r.w, r.bottom() - search.bottom() - 6.0 - keys)
+    app.phone_page(mut ui, body, r.w, { a, mut u, mut c =>
+        let found = a.places_view.found
+        let plot = a.design.plan.plot
+        let words = a.places_view.query
+        if found.is_empty() {
+            u.note(mut c, rules.NOT_LISTED.clone(), 14.0, MUTED)
+            c.skip(8.0)
+        }
+        for i in 0..found.len() { u.place_row(c.take(46.0, 4.0), plot, words, .Some(found[i]), words != "" && i == 0) }
+        u.place_row(c.take(46.0, 4.0), plot, words, .None, false)
+    })
+}
+
+fn App.details_phone_page(mut app: App, mut ui: Ui, r: house.Rect) {
+    let tab = app.details_view.tab
+    let flat = app.design.plan.plot.is_flat()
+    ui.segments(house.rect(r.x + 10.0, r.y + 8.0, r.w - 20.0, TOUCH), [Choice { title: shown.title(), action: .Details(.Show(shown)), active: shown == tab } for shown in [DetailsTab.Site, .Rooms, .Build, .Guide] if !flat || shown is .Rooms | .Build])
+    app.phone_page(mut ui, house.rect(r.x, r.y + 58.0, r.w, r.h - 58.0), r.w / 1.08, { a, mut u, mut c =>
+        match a.details_view.tab {
+            .Site => a.draw_site_details(mut u, mut c)
+            .Rooms => a.draw_room_details(mut u, mut c)
+            .Build => a.draw_build_details(mut u, mut c)
+            .Guide => a.draw_guide(mut u, mut c)
+        }
+    })
+}
+
+fn App.plans_phone_page(mut app: App, mut ui: Ui, r: house.Rect, wide: bool) {
+    let shelf = app.homes_view.plans.shelf
+    ui.segments(house.rect(r.x + 10.0, r.y + 8.0, r.w - 20.0, TOUCH), [Choice { title: other.title(), action: plans_action(.Show(other)), active: other == shelf } for other in Shelf.values()])
+    let foot = 64.0
+    let columns: u64 = if wide { 4 } else { 2 }
+    app.phone_page(mut ui, house.rect(r.x, r.y + 58.0, r.w, r.h - 58.0 - foot), r.w, { a, mut u, mut c => a.shelf_page_tiles(mut u, mut c, columns) })
+    ui.rule(r.x, r.bottom() - foot, r.w)
+    let row = house.rect(r.x + 10.0, r.bottom() - foot + 8.0, r.w - 20.0, 48.0)
+    ui.phone_button(row.cell(0, 3, 8.0), plans_action(.NewPlan), Button { title: "New plan", icon: if wide { .Some(.Add) } else { .None }, look: .Solid })
+    ui.phone_button(row.cell(1, 3, 8.0), plans_action(.NewFlat), Button { title: "New flat", icon: if wide { .Some(.Add) } else { .None } })
+    ui.phone_button(row.cell(2, 3, 8.0), .OpenFile, Button { title: "Open file", icon: if wide { .Some(.File) } else { .None } })
+}
+
+fn App.shelf_page_tiles(app: App, mut ui: Ui, mut c: Column, columns: u64) {
+    let shelf = app.homes_view.plans.shelf
+    if shelf == .Saved {
+        let row = c.take(52.0, 10.0)
+        let half = row.w * 0.56
+        ui.phone_button(house.rect(row.x, row.y, half, row.h), .Type(.PlanName), Button { title: app.design.plan.name.clone(), icon: .Some(.Pencil) })
+        ui.phone_button(house.rect(row.x + half + 8.0, row.y, row.w - half - 8.0, row.h), .SaveVersion, Button { title: if app.kept { "Kept" } else { "Keep a copy" }, icon: .Some(if app.kept { .Check } else { .Save }), look: if app.kept { .Framed } else { .Solid } })
+    }
+    let count = app.shelf_count()
+    if count == 0 {
+        ui.words(shelf.none_yet(), c.x + c.w * 0.5, c.y + 60.0, Words { size: 16.0, color: MUTED, bold: true, align: 0.5 })
+        return c.skip(100.0)
+    }
+    let page = app.shelf_page()
+    let row = house.Rect {}
+    for slot in 0..std.num.min(SHELF_PAGE, count - page * SHELF_PAGE) {
+        if slot % columns == 0 { row = c.take(176.0, 10.0) }
+        let tile = row.cell(slot % columns, columns, 10.0)
+        if app.shelved(slot) is .Some(plan) { ui.phone_plan_tile(tile, slot, plan, app.shelf_caption(slot), shelf) } else {
+            ui.frame(tile, EDGE, 1.0, 7.0)
+            ui.words("Cannot open file", tile.mid_x(), tile.mid_y(), Words { size: 13.0, color: WARNING, bold: true, align: 0.5, fit: tile.w - 10.0 })
+        }
+    }
+    let turn = c.take(46.0, 6.0)
+    if page > 0 { ui.phone_button(turn.cell(0, 2, 8.0), plans_action(.Page(page - 1)), Button { title: "Newer" }) }
+    if (page + 1) * SHELF_PAGE < count { ui.phone_button(turn.cell(1, 2, 8.0), plans_action(.Page(page + 1)), Button { title: "Older" }) }
+}
+
+fn Ui.phone_plan_tile(mut ui: Ui, tile: house.Rect, slot: u64, plan: house.Plan, caption: str, shelf: Shelf) {
+    let held = ui.hovers(tile)
+    ui.fill(tile, if held { ACCENT_LIGHT } else { PAPER }, 7.0)
+    ui.frame(tile, if held { ACCENT } else { EDGE }, 1.2, 7.0)
+    let _ = ui.miniature(plan, house.rect(tile.x + 6.0, tile.y + 6.0, tile.w - 12.0, 78.0), .Some(0))
+    ui.words(plan.name, tile.x + 10.0, tile.y + 97.0, Words { size: 14.0, bold: true, fit: tile.w - 20.0 })
+    ui.words("${shelf_size(plan)}  ·  $caption", tile.x + 10.0, tile.y + 115.0, Words { size: 11.5, color: MUTED, fit: tile.w - 20.0 })
+    ui.target(tile, plans_action(.Open(slot)))
+    let row = house.rect(tile.x + 5.0, tile.bottom() - 49.0, tile.w - 10.0, TOUCH)
+    ui.phone_button(row.cell(0, 2, 5.0), plans_action(.Open(slot)), Button { title: if shelf == .History { "Restore" } else { "Open" }, active: true })
+    ui.phone_button(row.cell(1, 2, 5.0), plans_action(.Compare(slot)), Button { title: "Compare" })
+}
+
+fn App.compare_phone_page(app: App, mut ui: Ui, r: house.Rect, wide: bool) {
+    let current = app.design.plan
+    let slot = app.homes_view.plans.compared ?? return
+    let .Some(shelved) = app.shelved(slot) else { return }
+    let other = house.Plan { metric: current.metric, ..shelved.to_owned() }
+    let floor = app.homes_view.plans.floor
+    let foot = 64.0
+    let levels = std.num.max(current.floors, other.floors)
+    let top = if levels > 1 { 52.0 } else { 4.0 }
+    if levels > 1 {
+        let row = house.rect(r.x + 10.0, r.y + 6.0, r.w - 20.0, TOUCH)
+        let shown = app.picked_from(.Compare)
+        if levels < 5 { ui.segments(row, [Choice { title: shown.level_name(i), action: plans_action(.CompareFloor(i)), active: i == floor } for i in 0..levels]) } else { ui.floor_stepper(row, shown, floor, .Compare) }
+    }
+    let area = house.rect(r.x + 8.0, r.y + top, r.w - 16.0, r.h - top - foot)
+    let first = if wide { area.cell(0, 2, 8.0) } else { house.rect(area.x, area.y, area.w, area.h * 0.5 - 4.0) }
+    let second = if wide { area.cell(1, 2, 8.0) } else { first.moved(0.0, area.h * 0.5 + 4.0) }
+    let scale = ((first.w - 90.0) / current.plot.width.max(other.plot.width)).min((first.h - 112.0) / current.plot.depth().max(other.plot.depth()))
+    ui.compared_phone_plan(current, "Now", floor, first, scale)
+    ui.compared_phone_plan(other, app.shelf_caption(slot), floor, second, scale)
+    ui.rule(r.x, r.bottom() - foot, r.w)
+    let row = house.rect(r.x + 10.0, r.bottom() - foot + 8.0, r.w - 20.0, 48.0)
+    ui.phone_button(row.cell(0, 2, 8.0), plans_action(.EndCompare), Button { title: "Keep current" })
+    ui.phone_button(row.cell(1, 2, 8.0), plans_action(.Open(slot)), Button { title: if app.homes_view.plans.shelf == .History { "Restore this" } else { "Open this" }, icon: .Some(.Check), look: .Solid })
+}
+
+fn Ui.compared_phone_plan(mut ui: Ui, plan: house.Plan, caption: str, floor: i32, r: house.Rect, scale: f64) {
+    ui.fill(r, BACKGROUND, 6.0)
+    ui.words("$caption  ·  ${plan.name}", r.x + 10.0, r.y + 15.0, Words { size: 13.5, color: ACCENT, bold: true, fit: r.w - 20.0 })
+    let frame = house.rect(r.x + 2.0, r.y + 26.0, r.w - 4.0, r.h - 28.0)
+    if floor < plan.floors { ui.compared_floor(plan, floor, frame, scale) } else { ui.words("No floor at this level", frame.mid_x(), frame.mid_y(), Words { size: 14.0, color: MUTED, bold: true, align: 0.5 }) }
+}
+
+fn cover_frame(layout: PhoneLayout, height: f64) -> house.Rect {
+    let safe = layout.safe
+    if layout.wide { return house.rect(safe.right() - 360.0, safe.y, 360.0, safe.h) }
+    let h = height.min(safe.h - 60.0)
+    house.rect(safe.x, safe.bottom() - h, safe.w, h)
+}
+
+fn Ui.phone_card(mut ui: Ui, r: house.Rect, title: str, close: Action) -> house.Rect {
+    ui.dim()
+    ui.fill(house.rect(r.x, r.y, r.w, ui.height - r.y), PAPER, 14.0)
+    if r.h < ui.height - 60.0 { ui.fill(house.rect(r.x, r.y + 20.0, r.w, ui.height - r.y - 20.0), PAPER) } else { ui.fill(house.rect(r.x + 20.0, 0.0, ui.width - r.x - 20.0, ui.height), PAPER) }
+    ui.target(r, phone(.Nothing))
+    ui.phone_heading(house.rect(r.x, r.y + 6.0, r.w, 48.0), title, close)
+    house.rect(r.x, r.y + 56.0, r.w, r.h - 56.0)
+}
+
+fn App.draw_phone_cover(mut app: App, mut ui: Ui, layout: PhoneLayout) {
+    let plan = app.design.plan
+    let flat = plan.plot.is_flat()
+    let sheet = app.phone.sheet
+    let floors = plan.floors.to_f64()
+    let (title, height) = match sheet {
+        .Menu => (plan.name.clone(), 560.0f64)
+        .Floors => ("Floors", 56.0 + floors * 58.0 + 250.0)
+        .Files => ("Drawings and files", 370.0f64)
+        .Display => ("Show on the plan", 434.0f64)
+        _ => (if app.design.room() is .Some(i) { plan.spaces[i].title() } else { "" }, 560.0f64)
+    }
+    let body = ui.phone_card(cover_frame(layout, height), title, phone(.Close))
+    match sheet {
+        .Menu => app.phone_page(mut ui, body, body.w, { a, mut u, mut c => a.menu_page(mut u, mut c, flat) })
+        .Floors => app.phone_page(mut ui, body, body.w, { a, mut u, mut c => a.floors_cover(mut u, mut c) })
+        .Files => app.phone_page(mut ui, body, body.w, { a, mut u, mut c => a.files_cover(mut u, mut c) })
+        .Display => app.phone_page(mut ui, body, body.w, { a, mut u, mut c => a.display_cover(mut u, mut c) })
+        _ => app.phone_page(mut ui, body, PHONE_PAGE, { a, mut u, mut c => a.more_cover(mut u, mut c) })
+    }
+}
+
+fn Column.row(mut c: Column, height: f64) -> house.Rect {
+    let r = c.take(height)
+    house.rect(r.x - 14.0, r.y - 6.0, r.w + 28.0, r.h)
+}
+
+fn App.menu_page(app: App, mut ui: Ui, mut c: Column, flat: bool) {
+    let count = app.derived.review.concerns.len()
+    ui.phone_row(c.row(60.0), .File, "My plans", "Open, start new, history, compare", .Open(.Plans))
+    ui.phone_row(c.row(60.0), .Save, if app.kept { "A copy is in My plans" } else { "Keep a copy" }, "Go back to this version later", .SaveVersion)
+    ui.phone_row(c.row(60.0), .Export, "Drawings and files", "Save PDF, pictures, CAD or the plan file", phone(.Open(.Files)))
+    ui.phone_row(c.row(60.0), .Check, "Check plan", if count == 0 { "No problems found" } else { "$count to fix" }, .Review(.Open(.None)))
+    ui.phone_row(c.row(60.0), .Ruler, "Measure", "Sizes of rooms, doors and gaps", .Open(.Measure))
+    ui.phone_row(c.row(60.0), .Grid, "Plan details", if flat { "Room sizes and walls" } else { "Site, room sizes, walls and guide" }, .Open(.Details))
+    ui.phone_row(c.row(60.0), .Eye, "Show on the plan", "Furniture, sizes, grid, feet or metres", phone(.Open(.Display)))
+    ui.phone_row(c.row(60.0), .Pencil, "Rename this plan", "", .Type(.PlanName))
+}
+
+fn App.display_cover(app: App, mut ui: Ui, mut c: Column) {
+    let p = app.preferences
+    let metric = app.design.plan.metric
+    ui.segments(c.take(TOUCH, 12.0), [Choice { title: "Feet", action: .UseMetres(false), active: !metric }, Choice { title: "Metres", action: .UseMetres(true), active: metric }])
+    ui.phone_row(c.row(54.0), .Home, "Furniture", "", .Toggle(.Furniture), .Some(p.furniture))
+    ui.phone_row(c.row(54.0), .Ruler, "Room sizes", "", .Toggle(.Sizes), .Some(p.sizes))
+    ui.phone_row(c.row(54.0), .Fit, "Sizes inside the walls", "", .Toggle(.InsideSizes), .Some(p.inside_sizes))
+    ui.phone_row(c.row(54.0), .Grid, "Grid", "", .Toggle(.Grid), .Some(p.grid))
+    if app.design.plan.floors > 1 { ui.phone_row(c.row(54.0), .Floor, "Floor below", "", .Toggle(.FloorBelow), .Some(p.floor_below)) }
+    ui.phone_row(c.row(54.0), .Sound, "Vibrate on touch", "", .Toggle(.Silent), .Some(!p.silent))
+}
+
+fn App.files_cover(app: App, mut ui: Ui, mut c: Column) {
+    for row in app.export_rows() {
+        let r = c.row(60.0)
+        let action = row.action ?? phone(.Nothing)
+        let enabled = row.action is .Some(_)
+        if enabled && ui.hovers(r) { ui.fill(r, ACCENT_LIGHT) }
+        let badge = house.rect(r.x + 14.0, r.mid_y() - 19.0, 52.0, 38.0)
+        ui.fill(badge, ACCENT_LIGHT, 6.0)
+        ui.words(row.format, badge.mid_x(), badge.mid_y(), Words { size: 12.0, color: if enabled { ACCENT } else { DISABLED }, bold: true, align: 0.5 })
+        ui.words(row.title, r.x + 78.0, r.mid_y() - 9.0, Words { size: 15.5, color: if enabled { INK } else { DISABLED }, bold: true, fit: r.w - 96.0 })
+        ui.words(row.detail, r.x + 78.0, r.mid_y() + 11.0, Words { size: 12.8, color: MUTED, fit: r.w - 96.0 })
+        ui.rule(r.x + 78.0, r.bottom() - 0.5, r.w - 78.0)
+        ui.target(r, action)
+    }
+}
+
+fn App.floors_cover(app: App, mut ui: Ui, mut c: Column) {
+    let plan = app.design.plan
+    let shown = app.design.floor
+    for back in 0..plan.floors {
+        let floor = plan.floors - 1 - back
+        let r = c.take(52.0, 6.0)
+        let active = floor == shown
+        let count = rooms_on(plan, floor).len()
+        ui.fill(r, if active || ui.hovers(r) { ACCENT_LIGHT } else { FIELD }, 7.0)
+        ui.frame(r, if active { ACCENT } else { EDGE }, if active { 1.8 } else { 1.0 }, 7.0)
+        let _ = ui.miniature(plan, house.rect(r.x + 6.0, r.y + 4.0, 62.0, r.h - 8.0), .Some(floor))
+        ui.words(plan.floor_title(floor), r.x + 80.0, r.mid_y() - 9.0, Words { size: 15.5, color: if active { ACCENT } else { INK }, bold: true, fit: r.w - 120.0 })
+        ui.words(if count == 0 { "Empty" } else if count == 1 { "1 space" } else { "$count spaces" }, r.x + 80.0, r.mid_y() + 11.0, Words { size: 12.8, color: MUTED })
+        if active { ui.icon(.Check, house.point(r.right() - 22.0, r.mid_y()), ACCENT, 20.0) }
+        ui.target(r, .Floor(.Show(floor)))
+    }
+    c.skip(6.0)
+    let first = c.take(48.0, 8.0)
+    ui.phone_button(first.cell(0, 2, 8.0), .Floor(.Add), Button { title: "Add floor", icon: .Some(.Add), look: .Solid })
+    ui.phone_button(first.cell(1, 2, 8.0), .Floor(.Copy), Button { title: "Copy this floor", icon: .Some(.Copy), enabled: !plan.spaces.is_empty() })
+    let second = c.take(48.0, 8.0)
+    ui.phone_button(second.cell(0, 2, 8.0), .Floor(.Terrace), Button { title: if plan.roof_floor() is .None { "Add roof" } else { "Go to roof" }, icon: .Some(.Stair), enabled: !plan.spaces.is_empty() })
+    if shown > 0 && !plan.has_stairs_from(shown - 1) { ui.phone_button(second.cell(1, 2, 8.0), .Floor(.AddStairs { lower: shown - 1 }), Button { title: "Add stairs", icon: .Some(.Stair), active: true }) }
+    else { ui.phone_button(second.cell(1, 2, 8.0), .Floor(.Clear), Button { title: "Clear floor", icon: .Some(.Trash) }) }
+    let third = c.take(48.0, 8.0)
+    ui.phone_button(third.cell(0, 2, 8.0), .Floor(.Delete), Button { title: "Remove floor", icon: .Some(.Minus), enabled: plan.floors > 1 })
+    ui.phone_button(third.cell(1, 2, 8.0), .StartOver, Button { title: "Empty the plot", icon: .Some(.File) })
+}
+
+fn App.more_cover(app: App, mut ui: Ui, mut c: Column) {
+    let index = app.design.room() ?? return
+    let plan = app.design.plan
+    let room = plan.spaces[index]
+    if room.kind == .Stairs {
+        app.stair_section(mut ui, mut c, room)
+        app.stair_links(mut ui, mut c, room)
+    } else {
+        ui.pair(c.take(38.0, 7.0), .Type(.RoomName), Button { title: "Rename", icon: .Some(.Pencil) }, .Type(.RoomArea), Button { title: "Set area", icon: .Some(.Ruler) })
+        ui.pair(c.take(38.0, 7.0), .Room(.Divide), Button { title: "Split in two", icon: .Some(.Plot) }, .Room(.Swap), Button { title: "Swap places", icon: .Some(.Rotate) })
+        let outside = room.floor > 0 && room.is_enclosed() && plan.plot.shape == .Rectangle
+        if outside { ui.pair(c.take(38.0, 7.0), .Room(.Link), Button { title: "Join by a door", icon: .Some(.Link) }, .Room(.Balcony), Button { title: "Add balcony", icon: .Some(.Add) }) }
+        else { ui.button(c.take(38.0, 7.0), .Room(.Link), Button { title: "Join by a door", icon: .Some(.Link) }) }
+        if room.kind.is_enclosed() && !plan.plot.is_flat() { ui.button(c.take(38.0, 7.0), .Room(.OpenWalls), Button { title: if room.wall_free { "Restore all walls" } else { "Remove all walls" }, active: room.wall_free }) }
+        c.skip(16.0)
+        ui.check(c.x, c.y, c.w, "Neighbours resize with this room", app.preferences.shared_walls, .Toggle(.SharedWalls))
+        c.skip(36.0)
+        ui.check(c.x, c.y, c.w, "Show sizes inside the walls", app.preferences.inside_sizes, .Toggle(.InsideSizes))
+        c.skip(28.0)
+        if room.kind.is_enclosed() { ui.style_swatches(mut c, room) }
+    }
+    app.wall_rows(mut ui, mut c, room)
+    app.link_rows(mut ui, mut c, room)
+}
+
+fn App.draw_phone_picker(mut app: App, mut ui: Ui, layout: PhoneLayout, picker: FloorPicker) {
+    let height = layout.safe.h * 0.78
+    let close = floors_action(.Close)
+    match picker {
+        .Floors { purpose, floor, .. } => {
+            let plan = app.picked_from(purpose).to_owned()
+            let body = ui.phone_card(cover_frame(layout, height.min(80.0 + plan.floors.to_f64() * 58.0)), "Choose a floor", close)
+            app.phone_page(mut ui, body, body.w, { a, mut u, mut c =>
+                for level in 0..plan.floors { u.phone_button(c.take(50.0, 8.0), purpose.action(level), Button { title: plan.floor_title(level), active: level == floor }) }
+            })
+        }
+        .Rooms { floor, .. } => {
+            let body = ui.phone_card(cover_frame(layout, height), "Which room?", close)
+            app.phone_page(mut ui, body, body.w, { a, mut u, mut c => a.room_cards(mut u, mut c, floor) })
+        }
+    }
+}
+
+fn App.room_cards(app: App, mut ui: Ui, mut c: Column, floor: i32) {
+    let plan = app.design.plan
+    if plan.floors > 1 {
+        let row = c.take(TOUCH, 10.0)
+        if plan.floors < 5 { ui.segments(row, [Choice { title: plan.level_name(i), action: floors_action(.Rooms(i)), active: i == floor } for i in 0..plan.floors]) } else { ui.floor_stepper(row, plan, floor, .Rooms) }
+    }
+    let rooms = rooms_on(plan, floor)
+    if rooms.is_empty() { return ui.words("No rooms on this floor.", c.x + c.w * 0.5, c.y + 40.0, Words { color: MUTED, bold: true, align: 0.5 }) }
+    let row = house.Rect {}
+    for i in 0..rooms.len() {
+        if i % 2 == 0 { row = c.take(138.0, 8.0) }
+        ui.room_choice(row.cell(i % 2, 2, 8.0), plan, plan.spaces[rooms[i]], app.design.selected == .Some(plan.spaces[rooms[i]].id))
+    }
+}

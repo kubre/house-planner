@@ -146,21 +146,17 @@ fn App.draw_room_plan(app: App, mut ui: Ui, room: house.Space, view: View) {
     ui.canvas.restore()
 }
 
-fn App.draw_room_model(app: App, mut ui: Ui, room: house.Space, frame: house.Rect) {
-    ui.words("The 3D picture of ${room.title()} is not in this version yet.", frame.mid_x(), frame.mid_y() - 24.0, Words { color: MUTED, bold: true, align: 0.5, fit: frame.w - 60.0 })
-    ui.button(house.Rect.around(house.point(frame.mid_x(), frame.mid_y() + 16.0), 130.0, 38.0), .Interior(.Look(.Plan)), Button { title: "Show plan", icon: .Some(.Plot) })
-}
-
 fn App.draw_design_bar(app: App, mut ui: Ui, room: house.Space) {
     let w = ui.width
     ui.command_bar()
     ui.words("Interiors", 52.0, 23.0, Words { size: 15.0, color: PAPER, bold: true })
     let title = room.title()
-    let r = house.rect(DESIGN_PANEL + 5.0, 5.0, (canvas.text_width(title, 15.0, true) + 55.0).min(w - DESIGN_PANEL - 200.0), 36.0)
+    let r = house.rect(DESIGN_PANEL + 5.0, 5.0, (canvas.text_width(title, 15.0, true) + 55.0).min(w - DESIGN_PANEL - 290.0), 36.0)
     ui.fill(r, canvas.rgb(if ui.hovers(r) { 0x425a69 } else { 0x344653 }), 3.0)
     ui.words(title, r.x + 12.0, r.mid_y(), Words { size: 15.0, color: PAPER, bold: true, fit: r.w - 39.0 })
     ui.icon(.Chevron, house.point(r.right() - 17.0, r.mid_y()), GLOW, 16.0)
     ui.target(r, .Interior(if app.interior_view.panel == .Rooms { .Back } else { .Show(.Rooms) }), "Choose another room")
+    if app.interior_view.look != .Plan { ui.command(house.rect(w - 270.0, 6.0, 88.0, 34.0), .Export(.Save(.Photo)), Button { title: "Photo", icon: .Some(.Camera), tip: "Save this view without the buttons (P)" }) }
     ui.command(house.rect(w - 177.0, 6.0, 40.0, 34.0), .Undo, Button { icon: .Some(.Undo), enabled: !app.design.past.is_empty(), tip: "Undo" })
     ui.command(house.rect(w - 134.0, 6.0, 40.0, 34.0), .Redo, Button { icon: .Some(.Redo), enabled: !app.design.future.is_empty(), tip: "Redo" })
     ui.command(house.rect(w - 86.0, 6.0, 78.0, 34.0), .Interior(.Done), Button { title: "Done", icon: .Some(.Check), look: .Solid })
@@ -186,6 +182,7 @@ fn App.design_help(app: App, room: house.Space) -> str {
     if app.picked_opening() is .Some(o) {
         return if opening_place(app.design.plan, o) is .Some(_) { "Drag ends to resize    /    Centre to move    /    Delete to remove" } else { "Select a wall or an opening to edit" }
     }
+    if app.interior_view.look == .Inside { return "Drag to look    /    Click an item to edit" }
     match room.kind {
         .Bath => "Drag fittings to a wall    /    Click to change"
         .Kitchen => "Drag the fridge or island    /    Click to change"
@@ -199,8 +196,14 @@ fn App.draw_design_footer(app: App, mut ui: Ui, room: house.Space, r: house.Rect
     ui.button(house.rect(r.x + 12.0, y, 118.0, 36.0), .Interior(.Turn), Button { title: if room.kind == .Stairs { "Turn 90°" } else { "Turn layout" }, icon: .Some(.Rotate) })
     ui.button(house.rect(r.x + 136.0, y, 103.0, 36.0), .Open(.Measure), Button { title: "Measure", icon: .Some(.Ruler) })
     ui.words(app.design_help(room), r.mid_x() + 50.0, r.mid_y(), Words { size: 12.0, color: MUTED, align: 0.5, fit: r.w - 400.0 })
-    ui.button(house.rect(r.right() - 133.0, y, 36.0, 36.0), .Interior(.Zoom { closer: false }), Button { icon: .Some(.Minus), tip: "Zoom out" })
-    ui.button(house.rect(r.right() - 93.0, y, 36.0, 36.0), .Interior(.Zoom { closer: true }), Button { icon: .Some(.Add), tip: "Zoom in" })
+    let first = house.rect(r.right() - 133.0, y, 36.0, 36.0)
+    if app.interior_view.look == .Inside {
+        ui.button(first, .Interior(.Face { right: false }), Button { icon: .Some(.Undo), tip: "Look left" })
+        ui.button(first.moved(40.0, 0.0), .Interior(.Face { right: true }), Button { icon: .Some(.Redo), tip: "Look right" })
+    } else {
+        ui.button(first, .Interior(.Zoom { closer: false }), Button { icon: .Some(.Minus), tip: "Zoom out" })
+        ui.button(first.moved(40.0, 0.0), .Interior(.Zoom { closer: true }), Button { icon: .Some(.Add), tip: "Zoom in" })
+    }
     ui.button(house.rect(r.right() - 53.0, y, 40.0, 36.0), .Interior(.Fit), Button { icon: .Some(.Fit), tip: "Fit room" })
 }
 
@@ -231,6 +234,10 @@ fn App.draw_design_tabs(app: App, mut ui: Ui, room: house.Space, at: house.Point
         tabs.push(if panel is .Decor(_) { Choice { title: "Room", action: .Interior(.Show(.Layout)), active: true } } else { Choice { title: "Decor", action: .Interior(.ShowDecor), tip: "Choose wall finishes, art and lighting" } })
     }
     let x = at.x
+    if app.interior_view.look != .Plan {
+        ui.hour_button(house.rect(x, at.y, 92.0, 33.0), app.model_view.hour)
+        x += 98.0
+    }
     for tab in tabs {
         let w = canvas.text_width(tab.title, 13.0, true) + (if tab.icon is .Some(_) { 46.0 } else { 26.0 })
         ui.button(house.rect(x, at.y, w, 33.0), tab.action, Button { title: tab.title.clone(), icon: tab.icon, active: tab.active, tip: tab.tip.clone() })
@@ -277,7 +284,7 @@ pub fn App.draw_design(mut app: App, mut ui: Ui) -> bool {
     let view = app.view()
     let frame = view.area
     ui.fill(frame, BACKGROUND)
-    if app.interior_view.look == .Plan { app.draw_room_plan(mut ui, room, view) } else { app.draw_room_model(mut ui, room, frame) }
+    if app.interior_view.look == .Plan { app.draw_room_plan(mut ui, room, view) } else { app.draw_room_model(mut ui, room) }
     app.draw_room_arrows(mut ui, room, frame)
     if room.is_enclosed() { app.draw_design_tabs(mut ui, room, house.point(frame.x + 9.0, frame.y + 8.0)) }
     app.draw_design_notice(mut ui, room, frame)

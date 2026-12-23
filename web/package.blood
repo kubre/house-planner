@@ -6,7 +6,7 @@ Package {
         Dep { name: "window", source: .Path { path: "../window" }, allow_ffi: true }
     ]
     ffi: Ffi {
-        symbols: ["start", "turn"]
+        symbols: ["start", "turn", "start_helper", "help", "crew_count", "crew_post", "crew_next", "crew_take"]
         common: Link { ld_flags: ["--allow-undefined"] }
     }
 }

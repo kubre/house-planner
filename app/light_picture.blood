@@ -37,6 +37,7 @@ pub struct LightPicture {
     scale: f64 = 1.0
     shown: ShownPicture
     before: ShownPicture
+    mark: Option<PieceMark> = .None
     drawn: bool = true
     steady: bool = false
     awaited: Option<Awaited> = .None
@@ -51,6 +52,12 @@ pub fn LightPicture.new(limits: light.Limits = light.Limits {}) -> LightPicture 
     let view = renderer.picture_view()
     LightPicture { renderer: move renderer, shown: ShownPicture { view, plan: house.Plan {} }, before: ShownPicture { view, plan: house.Plan {} } }
 }
+
+pub fn LightPicture.share_with(mut p: LightPicture, helpers: u64) { p.renderer.share_with(helpers) }
+
+pub fn LightPicture.posts(mut p: LightPicture) -> Vec<light.Post> { p.renderer.posts() }
+
+pub fn LightPicture.receive(mut p: LightPicture, helper: u64, message: light.Message) needs { std.sys.Clock } { p.renderer.receive(helper, message) }
 
 const FIRST_PLAN_PART: f64 = 0.03
 
@@ -72,6 +79,7 @@ pub fn LightPicture.show(mut p: LightPicture, plan: house.Plan, view: PictureVie
         let built = view.picture.build(plan, view.camera)
         p.renderer.place(move built.scene)
         p.pose = .None
+        p.mark = .None
         p.modelled = .Some(Modelled { plan: plan.clone(), model: move built.model })
     }
     p.steady = view.picture.scope is .Above { .. }
@@ -90,6 +98,14 @@ pub fn LightPicture.follow(mut p: LightPicture, plan: house.Plan, walk: model.Wa
     if p.pose == .Some(pose) { return }
     p.renderer.move_parts(walk.parts(plan, shown.model))
     p.pose = .Some(pose)
+    p.done = false
+}
+
+pub fn LightPicture.mark_piece(mut p: LightPicture, mark: Option<PieceMark>) {
+    let shown = p.modelled ?? return
+    if p.mark == mark { return }
+    p.renderer.move_parts(if mark is .Some(m) { shown.model.selection(shown.plan, m.room, m.item, m.refused) } else { light.Mesh {} })
+    p.mark = mark
     p.done = false
 }
 
@@ -115,6 +131,13 @@ pub fn LightPicture.advance(mut p: LightPicture, budget: f32, time: f64) -> ligh
         p.shown.scope = view.picture.scope
     }
     progress
+}
+
+@derive(Copy, Eq)
+pub struct PieceMark {
+    pub room: i32
+    pub item: u64
+    pub refused: bool = false
 }
 
 fn is_same_kind(before: model.Scope, after: model.Scope) -> bool {
@@ -159,6 +182,10 @@ fn Ui.draw_shown(mut ui: Ui, p: ShownPicture, view: PictureView, opacity: f64 = 
 
 pub fn Ui.draw_light(mut ui: Ui, p: LightPicture, view: PictureView) { if p.is_ready(view) { ui.draw_shown(p.shown, view) } }
 
+fn Ui.draw_latest(mut ui: Ui, p: LightPicture, view: PictureView) { if p.is_ready(view) || (p.shown.image.width > 0 && !(p.shown.scope is .Above { .. })) { ui.draw_shown(p.shown, view) } }
+
+fn LightPicture.shows(p: LightPicture, scope: model.Scope) -> bool { p.shown.image.width > 0 && p.shown.scope == scope }
+
 pub fn LightPicture.pick(p: LightPicture, at: house.Point) -> Option<light.Pick> {
     let view = p.view?
     if !p.renderer.is_placed() || !view.area.contains(at) { return .None }
@@ -179,6 +206,12 @@ pub fn LightPicture.opening_at(p: LightPicture, at: house.Point) -> Option<model
 pub fn LightPicture.opening(p: LightPicture, subject: model.Subject) -> Option<model.Opening> {
     for o in p.modelled?.model.openings { if o.subject == subject { return .Some(o) } }
     .None
+}
+
+pub fn LightPicture.shown_opening(p: LightPicture, subject: model.Subject) -> Option<model.Opening> {
+    if p.opening(subject) is .Some(o) { return .Some(o) }
+    let .Door { room, side, other: .Some(other) } = subject else { return .None }
+    p.opening(.Door { room: other, side: side.across(), other: .Some(room) })
 }
 
 pub fn LightPicture.wall_heights(p: LightPicture, room: house.Space, side: house.Side) -> Option<house.Span> { .Some(p.modelled?.model.wall_heights(room, side)) }

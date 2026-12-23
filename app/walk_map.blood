@@ -33,8 +33,8 @@ fn App.map_view(app: App) -> Option<View> {
     if app.walk_view.hides_map { return .None }
     let plan = app.design.plan
     let area = app.walk_area()
-    let side = house.limit(area.w * 0.163, 172.0, 248.0)
-    let r = house.rect(area.right() - side - 18.0, area.y + 17.0, side, side + 19.0)
+    let side = if app.touch { 128.0 } else { house.limit(area.w * 0.163, 172.0, 248.0) }
+    let r = if app.touch { house.rect(area.right() - side - 8.0, area.y + 62.0, side, side + 19.0) } else { house.rect(area.right() - side - 18.0, area.y + 17.0, side, side + 19.0) }
     let reach = map_reach(plan, walk)
     let width = plan.plot.width + reach[1] + reach[3]
     let depth = plan.plot.depth() + reach[0] + reach[2]

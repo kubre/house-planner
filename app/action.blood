@@ -102,6 +102,7 @@ pub enum Action {
     Measure(MeasureAction)
     Sheets(SheetsAction)
     Export(ExportAction)
+    Phone(PhoneAction)
     Model(ModelAction)
     Walk(WalkAction)
     Dismiss

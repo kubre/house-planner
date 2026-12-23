@@ -23,9 +23,10 @@ strong {display:block;color:#69d8ce;font-size:18px}
 </main>
 <script>
 WINDOW
-const program = Uint8Array.from(atob('PROGRAM'), letter => letter.charCodeAt(0))
+HELPERS
+const module = WebAssembly.compile(Uint8Array.from(atob('PROGRAM'), letter => letter.charCodeAt(0)))
 const note = document.getElementById('status')
-openWindow(program, 'house-planner:/plans/').then(() => note.remove(), () => { note.textContent = 'Could not open House Planner. Reload the page in a current browser.' })
+openWindow(module, 'house-planner:/plans/', startHelpers(module)).then(() => note.remove(), () => { note.textContent = 'Could not open House Planner. Reload the page in a current browser.' })
 </script>
 </body>
 </html>

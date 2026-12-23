@@ -115,6 +115,7 @@ pub fn App.fit(mut app: App) {
 
 fn App.model_frame(app: App) -> model.Frame {
     let area = app.plan_area()
+    if app.touch { return model.Frame { width: area.w, height: area.h, clear: house.rect(14.0, 20.0, area.w - 28.0, area.h - 50.0) } }
     let top = if app.offers_appearance() { TOOLS_HEIGHT } else { HEADING_HEIGHT }
     model.Frame { width: area.w, height: area.h, clear: house.rect(21.0, top, area.w - 42.0, area.h - top - CONTROLS_HEIGHT) }
 }
@@ -142,8 +143,10 @@ fn App.zoom_model(mut app: App, at: house.Point, factor: f64) {
 }
 
 fn App.model_grip(app: App, at: house.Point) -> Option<ModelGrip> {
-    if app.model_view.scope == .Floors || app.site_view.beside_model || app.question is .Some(_) || !app.plan_area().contains(at) || app.target_at(at) is .Some(_) { return .None }
+    let whole = app.screen is .Model
+    if (whole && (app.model_view.scope == .Floors || app.site_view.beside_model)) || app.question is .Some(_) || !app.plan_area().contains(at) || app.target_at(at) is .Some(_) { return .None }
     if app.opening_grip(at) is .Some(grip) { return .Some(.Opening(grip)) }
+    if !whole { return .None }
     let reach: f64 = if app.touch { 13.0 } else { 4.0 }
     for (x, y) in [(0.0f64, 0.0f64), (0.0, -reach), (0.0, reach), (-reach, 0.0), (reach, 0.0)] {
         if app.wall_grip(house.point(at.x + x, at.y + y)) is .Some(grip) { return .Some(.Wall(grip)) }
@@ -193,7 +196,7 @@ fn App.pull_model(mut app: App, mut drag: Drag, hold: ModelHold, at: house.Point
 fn App.drop_model(mut app: App, drag: Drag, hold: ModelHold, at: house.Point, move shown: house.Plan) {
     match hold {
         .Pan(_) => {}
-        _ if !drag.moved => app.click_model(at)
+        _ if !drag.moved => if app.screen is .Interior(_) { app.click_room_model(at) } else { app.click_model(at) }
         .Orbit(_) => {}
         .PullWall(_) => app.drop_wall(drag, shown)
         .PullOpening(grip) => app.drop_grip(drag, grip, shown)

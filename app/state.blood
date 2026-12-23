@@ -192,6 +192,7 @@ pub struct App {
     pub places_view: PlacesView = PlacesView {}
     pub homes_view: HomesView = HomesView {}
     pub interior_view: InteriorView = InteriorView {}
+    pub room_model: RoomModel = RoomModel {}
     pub roof_view: RoofView = RoofView {}
     pub review_view: ReviewView = ReviewView {}
     pub details_view: DetailsView = DetailsView {}
@@ -211,6 +212,7 @@ pub struct App {
     pub width: f64 = 1280.0
     pub height: f64 = 800.0
     pub touch: bool = false
+    pub phone: PhoneView = PhoneView {}
     pub time: f64 = 0.0
     pub pointer: Option<house.Point> = .None
     pub hovering: Option<Action> = .None

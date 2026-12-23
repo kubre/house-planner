@@ -37,8 +37,8 @@ fn is_between_rooms(subject: model.Subject) -> bool { subject is .Door { other: 
 
 fn App.opening_grip(app: App, at: house.Point) -> Option<OpeningGrip> {
     let found = app.light_picture.opening_at(at)?
-    if app.model_view.scope.is_outdoor() && is_between_rooms(found.subject) { return .None }
-    let view = app.model_picture_view()
+    let view = app.picture_view()?
+    if view.picture.scope is .House | .Street && is_between_rooms(found.subject) { return .None }
     let corners = found.corners(view.camera, OPENING_FRAME)?
     let low = corners[3]
     let high = corners[2]
@@ -203,7 +203,7 @@ fn App.draw_window_heights(app: App, mut ui: Ui, view: PictureView, shown: model
 }
 
 fn App.draw_opening_grip(app: App, mut ui: Ui, grip: OpeningGrip) {
-    let view = app.model_picture_view()
+    let view = app.picture_view() ?? return
     let shown = app.light_picture.opening(grip.subject) ?? return
     let corners = shown.corners(view.camera, OPENING_FRAME) ?? return
     for i in 0..4u64 { corners[i] = house.point(corners[i].x + view.area.x, corners[i].y + view.area.y) }

@@ -45,7 +45,7 @@ fn App.show_cover(mut app: App, plan: house.Plan, image: canvas.Image) {
     app.sheets_view.document = .Some(document)
 }
 
-fn App.sheet_area(app: App) -> house.Rect { house.rect(SHEET_LIST, HEADER_HEIGHT, app.width - SHEET_LIST, app.height - HEADER_HEIGHT) }
+fn App.sheet_area(app: App) -> house.Rect { if app.touch { app.phone_layout().plan } else { house.rect(SHEET_LIST, HEADER_HEIGHT, app.width - SHEET_LIST, app.height - HEADER_HEIGHT) } }
 
 fn App.placed_sheet(app: App) -> house.Rect {
     let area = app.sheet_area()

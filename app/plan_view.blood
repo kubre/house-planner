@@ -6,6 +6,7 @@ const PANEL_TOP: f64 = 88.0
 pub fn App.panel_width(app: App) -> f64 { if app.width >= 1230.0 { 294.0 } else { 278.0 } }
 
 pub fn App.plan_area(app: App) -> house.Rect {
+    if app.touch { return app.phone_layout().plan }
     if app.screen is .Interior(_) { return app.design_frame() }
     let left = app.panel_width()
     house.rect(left, HEADER_HEIGHT, app.width - left, app.height - HEADER_HEIGHT)
@@ -15,13 +16,20 @@ pub fn App.offers_ground(app: App) -> bool { !(app.screen is .Site) && app.page 
 
 pub fn App.view_center(app: App) -> house.Point {
     let area = app.plan_area()
-    house.point(area.mid_x(), area.mid_y() - (if app.touch { 0.0 } else if app.offers_ground() { 29.0 } else { 1.0 }))
+    if app.touch {
+        let inset = app.plan_inset()
+        return house.point(area.mid_x() + inset.width * 0.5, area.mid_y() + inset.depth * 0.5)
+    }
+    house.point(area.mid_x(), area.mid_y() - (if app.offers_ground() { 29.0 } else { 1.0 }))
 }
 
 fn App.margins(app: App, area: house.Rect) -> house.Size {
     let flat = app.design.plan.plot.is_flat()
     let rooms = app.page == .Rooms || flat
-    if app.touch { return if rooms { house.Size { width: 92.0, depth: 88.0 } } else { house.Size { width: 112.0, depth: if area.h < 240.0 { 99.0 } else { 130.0 } } } }
+    if app.touch {
+        let inset = app.plan_inset()
+        return if rooms { house.Size { width: 92.0 + inset.width, depth: 88.0 + inset.depth } } else { house.Size { width: 112.0 + inset.width, depth: (if area.h < 240.0 { 99.0 } else { 130.0 }) + inset.depth } }
+    }
     house.Size {
         width: if flat && app.page == .Land { 236.0 } else if rooms { 132.0 } else { 204.0 }
         depth: if rooms { 190.0 } else if app.offers_ground() { 272.0 } else { 216.0 }

@@ -1,0 +1,181 @@
+namespace light
+
+struct Packer { data: Vec<u32> = [] }
+
+fn Packer.number(mut p: Packer, value: f32) { p.data.push(value.to_bits()) }
+
+fn Packer.count(mut p: Packer, value: u64) { p.data.push(value.to_u32()) }
+
+fn Packer.place(mut p: Packer, v: simd<f32, 4>) { for i in 0..4u64 { p.number(v.lane(i)) } }
+
+fn Packer.lamp(mut p: Packer, lamp: Lamp) {
+    p.place(lamp.place)
+    p.number(lamp.power)
+}
+
+fn Packer.mesh(mut p: Packer, mesh: Mesh) {
+    p.count(mesh.faces.len())
+    for f in mesh.faces {
+        p.place(f.corner)
+        p.place(f.across)
+        p.place(f.up)
+        p.data.push(f.paint.colour)
+        p.count(f.paint.finish.index() | (f.paint.layer.index() << 8) | (if f.quad { 1u64 << 16 } else { 0 }))
+        p.count(if f.paint.room is .Some(room) { room.to_u64() + 1 } else { 0 })
+        p.count(if f.paint.shape is .Some(shape) { shape.to_u64() + 1 } else { 0 })
+    }
+    p.count(mesh.curves.len())
+    for c in mesh.curves {
+        p.place(c.center)
+        p.place(c.core)
+        p.place(c.curvature)
+        p.number(c.lean_x)
+        p.number(c.lean_y)
+    }
+    p.count(mesh.leaves.len())
+    for l in mesh.leaves {
+        p.place(l.center)
+        p.place(l.across)
+        p.place(l.up)
+        p.data.push(l.pattern)
+    }
+}
+
+fn Packer.scene(mut p: Packer, scene: Scene) {
+    p.mesh(scene.mesh)
+    p.count(scene.rooms.len())
+    for r in scene.rooms {
+        for value in [r.x, r.y, r.width, r.depth, r.base] { p.number(value) }
+        p.count(r.dimmer.index() * 2 + if r.enclosed { 1 } else { 0 })
+        p.count(r.windows.len())
+        for w in r.windows {
+            p.count(w.side.index())
+            for value in [w.center, w.radius, w.center_z, w.half_height] { p.number(value) }
+        }
+        p.count(r.lamps.len())
+        for lamp in r.lamps { p.lamp(lamp) }
+    }
+    p.count(scene.shafts.len())
+    for s in scene.shafts { for value in [s.x, s.y, s.width, s.depth] { p.number(value) } }
+    p.place(scene.sun)
+    p.place(scene.extent)
+    p.number(scene.ground)
+    p.number(scene.floor)
+    p.count(scene.hour.index() * 8 + (if scene.ceilings { 1 } else { 0 }) + (if scene.overhead { 2 } else { 0 }) + if scene.porch is .Some(_) { 4 } else { 0 })
+    if scene.porch is .Some(lamp) { p.lamp(lamp) }
+    p.count(scene.light_key & 0xffff_ffff)
+    p.count(scene.light_key >> 32)
+}
+
+fn Packer.probe(mut p: Packer, probe: Probe) {
+    for light in probe.light { p.place(light) }
+    for reach in probe.reach { p.number(reach) }
+    p.number(probe.sky)
+    p.number(probe.weight)
+}
+
+struct Unpacker { data: Vec<u32>, at: u64 = 0 }
+
+fn Unpacker.word(mut p: Unpacker) -> u32 {
+    p.at += 1
+    p.data[p.at - 1]
+}
+
+fn Unpacker.number(mut p: Unpacker) -> f32 { std.f32.from_bits(p.word()) }
+
+fn Unpacker.count(mut p: Unpacker) -> u64 { p.word().to_u64() }
+
+fn Unpacker.place(mut p: Unpacker) -> simd<f32, 4> {
+    let x = p.number()
+    let y = p.number()
+    let z = p.number()
+    std.simd.f32x4.from_array([x, y, z, p.number()])
+}
+
+fn Unpacker.lamp(mut p: Unpacker) -> Lamp {
+    let place = p.place()
+    Lamp { place, power: p.number() }
+}
+
+fn Unpacker.mesh(mut p: Unpacker) -> Mesh {
+    let mesh = Mesh {}
+    for _ in 0..p.count() {
+        let corner = p.place()
+        let across = p.place()
+        let up = p.place()
+        let colour = p.word()
+        let kind = p.count()
+        let room = p.count()
+        let shape = p.count()
+        mesh.faces.push(Face {
+            corner, across, up, quad: kind >> 16 == 1
+            paint: Paint {
+                colour, finish: Finish.of(kind & 255), layer: Layer.of((kind >> 8) & 255)
+                room: if room == 0 { .None } else { .Some((room - 1).to_u16()) }
+                shape: if shape == 0 { .None } else { .Some((shape - 1).to_u32()) }
+            }
+        })
+    }
+    for _ in 0..p.count() {
+        let center = p.place()
+        let core = p.place()
+        let curvature = p.place()
+        let lean_x = p.number()
+        mesh.curves.push(Curve { center, core, curvature, lean_x, lean_y: p.number() })
+    }
+    for _ in 0..p.count() {
+        let center = p.place()
+        let across = p.place()
+        let up = p.place()
+        mesh.leaves.push(Leaf { center, across, up, pattern: p.word() })
+    }
+    mesh
+}
+
+fn Unpacker.room(mut p: Unpacker) -> Room {
+    let x = p.number()
+    let y = p.number()
+    let width = p.number()
+    let depth = p.number()
+    let base = p.number()
+    let kind = p.count()
+    let room = Room { x, y, width, depth, base, enclosed: kind % 2 == 1, dimmer: Dimmer.of(kind / 2) }
+    for _ in 0..p.count() {
+        let side = Side.of(p.count())
+        let center = p.number()
+        let radius = p.number()
+        let center_z = p.number()
+        room.windows.push(Window { side, center, radius, center_z, half_height: p.number() })
+    }
+    for _ in 0..p.count() { room.lamps.push(p.lamp()) }
+    room
+}
+
+fn Unpacker.scene(mut p: Unpacker) -> Scene {
+    let mesh = p.mesh()
+    let rooms = [p.room() for _ in 0..p.count()]
+    let shafts: Vec<Shaft> = []
+    for _ in 0..p.count() {
+        let x = p.number()
+        let y = p.number()
+        let width = p.number()
+        shafts.push(Shaft { x, y, width, depth: p.number() })
+    }
+    let sun = p.place()
+    let extent = p.place()
+    let ground = p.number()
+    let floor = p.number()
+    let kind = p.count()
+    let porch: Option<Lamp> = if kind & 4 != 0 { .Some(p.lamp()) } else { .None }
+    let low = p.count()
+    Scene { mesh, rooms, shafts, hour: Hour.of(kind / 8), sun, porch, extent, ground, floor, ceilings: kind & 1 != 0, overhead: kind & 2 != 0, light_key: low | (p.count() << 32) }
+}
+
+fn Unpacker.probe(mut p: Unpacker) -> Probe {
+    let probe = Probe.dark()
+    for i in 0..6u64 { probe.light[i] = p.place() }
+    for i in 0..6u64 { probe.reach[i] = p.number() }
+    probe.sky = p.number()
+    probe.weight = p.number()
+    probe
+}

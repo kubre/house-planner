@@ -1,4 +1,4 @@
-const openWindow = async (source, storagePrefix) => {
+const openWindow = async (module, storagePrefix, additions = () => ({})) => {
     const canvas = document.querySelector('canvas')
     const context = canvas.getContext('2d', {alpha: false})
     const chooser = Object.assign(document.createElement('input'), {type: 'file', hidden: true})
@@ -82,7 +82,8 @@ const openWindow = async (source, storagePrefix) => {
             return bytes.length
         }, -1),
         storage_write: (nameAt, nameLength, at, length) => attempt(() => change(text(nameAt, nameLength), text(at, length)), false),
-        storage_remove: (at, length) => change(text(at, length), null)
+        storage_remove: (at, length) => change(text(at, length), null),
+        ...additions(() => blood.memory.buffer, () => send(18))
     }
 
     const resize = () => {
@@ -170,7 +171,7 @@ const openWindow = async (source, storagePrefix) => {
     canvas.ondragover = event => event.preventDefault()
     canvas.ondrop = event => { event.preventDefault(); receive(event.dataTransfer.files[0], true) }
 
-    blood = (await WebAssembly.instantiate(await source, {env})).instance.exports
+    blood = (await WebAssembly.instantiate(await module, {env})).exports
     blood.__wasm_call_ctors?.()
     page = blood.start()
     resize()

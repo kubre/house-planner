@@ -32,6 +32,7 @@ pub enum InteriorAction {
     Look(RoomLook)
     Zoom { closer: bool }
     Fit
+    Face { right: bool }
     Turn
     Setup(house.Setup)
     EnlargeRoom
@@ -56,6 +57,9 @@ pub enum InteriorHold {
     PressOpening { opening: Opening, part: OpeningPart }
     MoveOpening { opening: Opening, part: OpeningPart }
     MovePiece { item: u64, corner: Option<u64> }
+    Orbit(model.Orbit)
+    Shift(model.Orbit)
+    Look(house.Point)
 }
 
 @derive(Copy, Eq)
@@ -67,7 +71,7 @@ pub struct RoomOffer {
 pub struct InteriorView {
     pub panel: RoomPanel = .Layout
     pub item: Option<u64> = .None
-    pub look: RoomLook = .Plan
+    pub look: RoomLook = .Model
     pub camera: Camera = Camera {}
     pub offer: Option<RoomOffer> = .None
     pub original: house.Decor = house.Decor {}
@@ -100,8 +104,13 @@ pub fn App.open_room(mut app: App, id: i32) {
     let .Some(room) = app.design.plan.space(id) else { return }
     if room.kind == .Cutout { return }
     let floor = room.floor
+    let look = app.interior_view.look
+    if !(app.screen is .Interior(_)) {
+        app.room_model.from_model = app.screen is .Model
+        if look != .Plan { look = .Model }
+    }
     let styles = app.screen is .Interior(_) && app.interior_view.panel == .Styles && room.is_enclosed()
-    app.interior_view = InteriorView { panel: if styles { .Styles } else { .Layout }, look: app.interior_view.look, original: room.decor.clone() }
+    app.interior_view = InteriorView { panel: if styles { .Styles } else { .Layout }, look, original: room.decor.clone() }
     app.design.selected = .Some(id)
     app.design.floor = floor
     app.reset_tools()
@@ -151,7 +160,7 @@ fn App.step_back(mut app: App) {
         .Item { sizing: true } => .Item { sizing: false }
         .Catalogue { .. } if app.interior_view.item is .Some(_) => .Item { sizing: false }
         .Layout | .Fittings | .Equipment => {
-            if app.interior_view.item is .None { return app.show_plan() }
+            if app.interior_view.item is .None { return app.leave_room() }
             app.interior_view.item = .None
             return
         }
@@ -336,7 +345,7 @@ pub fn App.interior(mut app: App, action: InteriorAction) {
         }
         .Furnish { swap } => app.furnish(room, swap)
         .Back => app.step_back()
-        .Done => app.show_plan()
+        .Done => app.leave_room()
         .Step { forward } => app.step_room(room, forward)
         .Look(look) => {
             app.interior_view.look = look
@@ -346,7 +355,11 @@ pub fn App.interior(mut app: App, action: InteriorAction) {
             let middle = app.plan_area().center()
             app.zoom_room(middle, if closer { 1.2 } else { 1.0 / 1.2 })
         }
-        .Fit => { app.interior_view.camera = Camera {} }
+        .Fit => {
+            app.interior_view.camera = Camera {}
+            app.fit_room_model()
+        }
+        .Face { right } => app.look_in_room(if right { FACE_STEP } else { -FACE_STEP }, 0.0)
         .Turn => app.turn_layout(room)
         .Setup(setup) => app.choose_setup(room, setup)
         .EnlargeRoom => if offer is .Some(wanted) { app.enlarge_room(room, wanted) }

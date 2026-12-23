@@ -1,0 +1,313 @@
+namespace app
+
+const TOUCH_SLOP: f64 = 8.0
+const HOLD_TIME: f64 = 0.23
+const STICK_REACH: f64 = 74.0
+const STICK_TRAVEL: f64 = 40.0
+
+@derive(Copy)
+struct Finger {
+    id: u32
+    at: house.Point
+    steers: bool = false
+}
+
+@derive(Copy, Eq)
+enum Grasp { Spent, Waiting, Dragging, Scrolling(f64), Lifting, Looking }
+
+pub fn App.touched(mut app: App, id: u32, phase: window.TouchPhase, at: house.Point) needs { window.Storage, std.sys.Clock } {
+    match phase {
+        .Down => app.finger_down(id, at)
+        .Move => app.finger_moved(id, at)
+        .Up => app.finger_up(id, at)
+        .Cancel => app.cancel_touch()
+    }
+}
+
+fn App.finger_down(mut app: App, id: u32, at: house.Point) {
+    let steers = app.screen is .Walk && app.stick_place().distance(at) < STICK_REACH && app.target_at(at) is .None && !app.phone.fingers.any({ finger => finger.steers })
+    app.phone.fingers.push(Finger { id, at, steers })
+    if steers { return app.phone.stick = app.stick_push(at) }
+    if app.phone.fingers.count({ finger => !finger.steers }) > 1 {
+        app.drop_grasp()
+        return
+    }
+    app.pointer = .Some(at)
+    app.phone.start = at
+    app.phone.since = app.time
+    app.phone.grasp = .Waiting
+}
+
+fn App.drop_grasp(mut app: App) {
+    if app.drag is .Some(drag) {
+        if !(drag.hold is .Pan(_) | .PressLand(_)) { app.design.plan = drag.before.clone() }
+        app.design.floor = drag.floor
+        app.drag = .None
+        app.interior_view.guide = .None
+    }
+    app.phone.grasp = .Spent
+    app.pointer = .None
+}
+
+pub fn App.cancel_touch(mut app: App) {
+    app.drop_grasp()
+    app.phone.fingers = []
+    app.phone.stick = house.Point {}
+}
+
+fn App.finger_moved(mut app: App, id: u32, at: house.Point) needs { window.Storage, std.sys.Clock } {
+    let index = app.phone.fingers.find_index({ finger => finger.id == id }) ?? return
+    let before = app.phone.fingers[index].at
+    app.phone.fingers[index].at = at
+    if app.phone.fingers[index].steers { return app.phone.stick = app.stick_push(at) }
+    let other = app.phone.fingers.find_index({ finger => finger.id != id && !finger.steers })
+    if other is .Some(i) { return app.pinch(before, at, app.phone.fingers[i].at) }
+    match app.phone.grasp {
+        .Waiting => if at.distance(app.phone.start) >= TOUCH_SLOP { app.begin_slide(at) }
+        .Dragging => app.drag_to(at)
+        .Scrolling(from) => { app.scroll = house.limit(from - (at.y - app.phone.start.y) / app.phone.body_scale, 0.0, app.scroll_limit) }
+        .Looking => app.look_around(at.x - before.x, at.y - before.y)
+        .Lifting | .Spent => {}
+    }
+}
+
+fn App.pinch(mut app: App, before: house.Point, after: house.Point, other: house.Point) {
+    let factor = house.limit(after.distance(other) / before.distance(other).max(20.0), 0.5, 2.0)
+    let middle = house.point((after.x + other.x) * 0.5, (after.y + other.y) * 0.5)
+    let by = house.point((after.x - before.x) * 0.5, (after.y - before.y) * 0.5)
+    if app.screen is .Walk { return app.change_walk({ mut w, _ => w.magnify(factor); .None }) }
+    if app.entry is .Some(_) || app.question is .Some(_) || app.homes_view.picker is .Some(_) || app.phone.sheet.covers() || !app.plan_area().contains(middle) { return }
+    match app.screen {
+        .Interior(_) => {
+            app.zoom_room(middle, factor)
+            app.interior_view.camera = app.interior_view.camera.moved(by)
+        }
+        .Measure => {
+            app.zoom_measure(middle, factor)
+            app.measure_view.camera = app.measure_view.camera.moved(by)
+        }
+        .Sheets => {
+            app.zoom_sheet(middle, factor)
+            let camera = app.sheets_view.camera.moved(by)
+            app.move_sheet(camera)
+        }
+        .Model => {
+            app.zoom_model(middle, factor)
+            let shift = app.model_view.orbit.shift
+            app.model_view.orbit.shift = house.point(shift.x + by.x, shift.y + by.y)
+        }
+        .Plan | .Site | .Review => {
+            app.zoom_at(middle, factor)
+            app.design.camera = app.design.camera.moved(by)
+        }
+        _ => {}
+    }
+}
+
+fn Camera.moved(c: Camera, by: house.Point) -> Camera { Camera { offset: house.point(c.offset.x + by.x, c.offset.y + by.y), ..c } }
+
+fn Hold.slides(hold: Hold) -> bool { hold is .Proportions(_) | .Gap(_) | .MoveDoor(_) | .Site(_) | .Interior(_) }
+
+fn App.begin_slide(mut app: App, at: house.Point) needs { window.Storage, std.sys.Clock } {
+    let start = app.phone.start
+    app.phone.grasp = .Spent
+    if app.phone.handle.contains(start) { return app.phone.grasp = .Lifting }
+    if app.screen is .Walk {
+        app.phone.grasp = .Looking
+        return app.look_around(at.x - start.x, at.y - start.y)
+    }
+    if app.entry is .None && app.question is .None && app.target_at(start) is .Some(target) && app.hold_for(target, start) is .Some(hold) && hold.slides() {
+        let sideways = (at.x - start.x).abs() > (at.y - start.y).abs()
+        if sideways || !(hold is .Proportions(_)) {
+            app.press(start, .Left, false)
+            return app.follow_drag(at)
+        }
+    }
+    if app.phone.body.contains(start) && (app.entry is .None || app.screen is .Places) { return app.phone.grasp = .Scrolling(app.scroll) }
+    if app.entry is .Some(_) || app.question is .Some(_) || app.homes_view.picker is .Some(_) || app.phone.sheet.covers() || !app.plan_area().contains(start) { return }
+    app.begin_plan_slide(start)
+    app.follow_drag(at)
+}
+
+fn App.follow_drag(mut app: App, at: house.Point) {
+    if app.drag is .None { return }
+    app.phone.grasp = .Dragging
+    app.drag_to(at)
+}
+
+fn App.begin_plan_slide(mut app: App, at: house.Point) needs { window.Storage, std.sys.Clock } {
+    match app.screen {
+        .Interior(_) => app.press_design(at, .Left)
+        .Measure => app.press_measure(at, .Left)
+        .Sheets => app.press_sheet(at)
+        .Model => {
+            let orbit = app.model_view.orbit
+            app.begin(.Model(.Orbit(orbit)), at)
+        }
+        .Plan => app.begin_room_slide(at)
+        _ => app.begin_pan(at)
+    }
+}
+
+fn App.begin_pan(mut app: App, at: house.Point) {
+    let hold: Hold = .Pan(app.design.camera.offset)
+    app.begin(hold, at)
+}
+
+fn reach_around(r: house.Rect) -> f64 { (r.shorter() * 0.28).min(20.0) }
+
+pub fn touch_grip(r: house.Rect, at: house.Point) -> Option<Grip> {
+    if !r.inset(-20.0).contains(at) { return .None }
+    let inside = reach_around(r)
+    let across = if at.x < r.x + inside { -1i32 } else if at.x > r.right() - inside { 1 } else { 0 }
+    let down = if at.y < r.y + inside { -1i32 } else if at.y > r.bottom() - inside { 1 } else { 0 }
+    if across == 0 && down == 0 { .None } else { .Some(Grip { across, down }) }
+}
+
+fn App.begin_room_slide(mut app: App, at: house.Point) {
+    if app.tool is .Place(kind) { return app.begin(.DrawRoom(kind), at) }
+    if app.page != .Rooms {
+        let edge = app.edge_at(at) ?? return app.begin_pan(at)
+        return app.begin(edge.hold(app.page), at)
+    }
+    if app.tool != .Select { return app.begin_pan(at) }
+    if app.roof_view.picked is .Some(piece) && app.roof_piece_at(at) == .Some(piece) && app.press_roof(at) { return }
+    if app.design.room() is .Some(i) && app.design.plan.spaces[i].floor == app.design.floor {
+        let r = app.view().rect(app.design.plan.spaces[i].bounds)
+        app.wall = .None
+        if touch_grip(r, at) is .Some(grip) { return app.begin(.ResizeRoom(grip), at) }
+        if r.contains(at) { return app.begin(.MoveRoom, at) }
+    }
+    app.begin_pan(at)
+}
+
+fn App.finger_up(mut app: App, id: u32, at: house.Point) needs { window.Storage, std.sys.Clock } {
+    let index = app.phone.fingers.find_index({ finger => finger.id == id }) ?? return
+    let steered = app.phone.fingers[index].steers
+    let _ = (try app.phone.fingers.swap_remove(index)).ok()
+    if steered { return app.phone.stick = house.Point {} }
+    let grasp = app.phone.grasp
+    app.phone.grasp = .Spent
+    match grasp {
+        .Waiting => app.tap(app.phone.start)
+        .Dragging => app.release(at)
+        .Lifting => app.lift_sheet(at.y - app.phone.start.y)
+        _ => {}
+    }
+    app.pointer = .None
+}
+
+fn App.lift_sheet(mut app: App, by: f64) {
+    if by < 0.0 { return app.phone.tall = true }
+    if app.phone.tall { return app.phone.tall = false }
+    if app.phone.sheet != .Closed { app.close_sheet() }
+}
+
+pub fn App.tap(mut app: App, finger: house.Point) needs { window.Storage, std.sys.Clock } {
+    let at = finger
+    let target = app.touched_target(at)
+    if target is .Some(found) { if !found.area.contains(at) { at = found.area.center() } }
+    if target is .Some(found) && found.action is .Phone(action) { return app.phone_action(action) }
+    if app.entry is .Some(_) && !(target is .Some(found) && found.action is .Type(_) | .Places(_)) {
+        let _ = app.finish_entry()
+        return
+    }
+    if target is .None {
+        if app.question is .Some(_) { return app.question = .None }
+        if app.homes_view.picker is .Some(_) { return app.act_on_floors(.Close) }
+        if app.phone.sheet.covers() { return app.close_sheet() }
+        if app.screen is .Walk { return app.press_walk_place(at) }
+        if app.screen is .Plan && app.plan_area().contains(at) { return app.tap_plan(at) }
+        if app.screen is .Review && app.room_at(at) is .Some(id) {
+            app.show_plan()
+            return app.show_tapped_room(id)
+        }
+    }
+    app.press(at, .Left, false)
+    app.release(at)
+}
+
+fn App.touched_target(app: App, at: house.Point) -> Option<Target> {
+    if app.target_at(at) is .Some(found) { return .Some(found) }
+    let nearest: Option<Target> = .None
+    let least = TOUCH * 0.5
+    for target in app.targets {
+        let r = target.area
+        if r.w >= TOUCH && r.h >= TOUCH || r.w <= 0.0 || r.h <= 0.0 { continue }
+        let reach = house.Rect.around(r.center(), r.w.max(TOUCH), r.h.max(TOUCH))
+        let away = (r.x - at.x).max(at.x - r.right()).max(r.y - at.y).max(at.y - r.bottom())
+        if reach.contains(at) && away < least {
+            least = away
+            nearest = .Some(target.clone())
+        }
+    }
+    nearest
+}
+
+fn App.press_walk_place(mut app: App, at: house.Point) {
+    if app.map_view() is .Some(map) && map.area.contains(at) { return app.visit_on_map(map.to_plan(at)) }
+    app.walk_to(at)
+}
+
+fn App.show_tapped_room(mut app: App, id: i32) {
+    if app.page != .Rooms { app.show_page(.Rooms) }
+    app.close_sheet()
+    app.edge = .None
+    app.wall = .None
+    app.pick_room(id)
+}
+
+fn App.tap_plan(mut app: App, at: house.Point) needs { window.Storage, std.sys.Clock } {
+    app.message = .None
+    if app.site_view.dial { return app.site_view.dial = false }
+    let selected = app.design.selected
+    if app.page == .Rooms && app.tool == .Select && selected is .Some(id) {
+        if app.wall_at(at) is .Some(wall) && wall.other is .Some(other) && (wall.room == id || other == id) {
+            app.edge = .None
+            return app.wall = .Some(wall)
+        }
+    }
+    let plain = app.tool is .Select | .AddAt(_)
+    if plain && app.roof_piece_at(at) is .None && app.room_at(at) is .Some(id) { return app.show_tapped_room(id) }
+    if app.edge is .Some(_) && app.edge_at(at) is .None { return app.edge = .None }
+    app.press_workspace(at, .Left)
+    app.release(at)
+    if app.edge is .Some(_) || app.tool is .AddAt(_) { app.close_sheet() }
+}
+
+pub fn App.waits_to_hold(app: App) -> Option<f64> {
+    if app.touch && app.phone.grasp == .Waiting && app.screen is .Model && app.is_idle() && app.target_at(app.phone.start) is .None { .Some(app.phone.since + HOLD_TIME) } else { .None }
+}
+
+pub fn App.hold_still(mut app: App) {
+    let due = app.waits_to_hold() ?? return
+    if app.time + 0.002 < due { return }
+    let at = app.phone.start
+    let grip = app.model_grip(at)
+    app.phone.since = app.time + 3600.0
+    if grip is .None { return }
+    app.press_model(at, .Left)
+    if app.drag is .None { return }
+    app.phone.grasp = .Dragging
+    app.sound = .Some(.Place)
+}
+
+fn App.look_around(mut app: App, x: f64, y: f64) { app.change_walk({ mut w, _ => w.look(x * 1.5, y * 1.5); .None }) }
+
+pub fn App.stick_place(app: App) -> house.Point {
+    let safe = app.phone_layout().safe
+    house.point(safe.x + 82.0, safe.bottom() - 88.0)
+}
+
+fn App.stick_push(app: App, at: house.Point) -> house.Point {
+    let center = app.stick_place()
+    let length = at.distance(center)
+    if length < 6.0 { return house.Point {} }
+    let share = (length / STICK_TRAVEL).min(1.0) / length
+    house.point((at.x - center.x) * share, (at.y - center.y) * share)
+}
+
+pub fn App.phone_steer(app: App) -> model.Steer {
+    let push = app.phone.stick
+    model.Steer { forward: -push.y, across: push.x, looking: app.phone.grasp == .Looking }
+}

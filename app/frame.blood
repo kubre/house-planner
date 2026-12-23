@@ -46,6 +46,7 @@ pub fn App.draw_question(app: App, mut ui: Ui, question: Question) {
 }
 
 pub fn App.draw(mut app: App, mut ui: Ui) {
+    if app.touch { return app.draw_phone(mut ui) }
     ui.fill(house.rect(0.0, 0.0, ui.width, ui.height), BACKGROUND)
     if !app.draw_alone(mut ui) {
         app.draw_middle(mut ui)

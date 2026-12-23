@@ -1,0 +1,173 @@
+namespace light
+
+const TILE_MARGIN: u64 = 16
+const HELPED_FIRST_STEP: u64 = 8
+
+struct Coordinator {
+    helpers: u64 = 0
+    posts: Vec<Post> = []
+    moved: bool = false
+    sent: Option<View> = .None
+    frame: u64 = 0
+    live: bool = false
+    tiles: Vec<Tile> = []
+    arrived: u64 = 0
+    read: u64 = 0
+    reading: Option<Reading> = .None
+    exposure: Option<Exposure> = .None
+    exposed_at: u64 = 0
+    next: Picture = Picture {}
+    passed: u64 = 0
+    fresh: bool = false
+    step: u64 = HELPED_FIRST_STEP
+    sent_at: u64 = 0
+    took: f32 = 0.0
+}
+
+pub struct Post { pub helper: Option<u64>, pub message: Message }
+
+fn Coordinator.order(mut c: Coordinator, order: Order, move data: Vec<u32> = [], helper: Option<u64> = .None) {
+    c.posts.push(Post { helper, message: Message { text: std.json.encode<Order>(order), data } })
+}
+
+pub fn Renderer.share_with(mut r: Renderer, helpers: u64) {
+    if helpers < 2 { return }
+    r.crew = Coordinator { helpers }
+    for part in 0..helpers { r.crew.order(.Begin { part, parts: helpers, passes: r.limits.passes, stages: r.limits.live > 0.0 }, [], .Some(part)) }
+}
+
+pub fn Renderer.posts(mut r: Renderer) -> Vec<Post> { std.mem.take(mut r.crew.posts) }
+
+fn tiles_of(width: u64, height: u64, count: u64) -> Vec<Tile> {
+    let rows = std.num.clamp((count.to_f32() * height.to_f32() / width.to_f32()).sqrt().round().to_u64(), 1, count)
+    let tiles: Vec<Tile> = []
+    let y: u64 = 0
+    let taken: u64 = 0
+    for row in 0..rows {
+        let across = count * (row + 1) / rows - taken
+        taken += across
+        let bottom = if row + 1 == rows { height } else { height * taken / count / TILE * TILE }
+        for i in 0..across {
+            let left = width * i / across / TILE * TILE
+            let right = if i + 1 == across { width } else { width * (i + 1) / across / TILE * TILE }
+            tiles.push(Tile { x: left, y, width: right - left, height: bottom - y })
+        }
+        y = bottom
+    }
+    tiles
+}
+
+fn Tile.with_margin(t: Tile, whole: Tile) -> Tile {
+    let x = t.x.saturating_sub(TILE_MARGIN)
+    let y = t.y.saturating_sub(TILE_MARGIN)
+    Tile { x, y, width: std.num.min(t.x + t.width + TILE_MARGIN, whole.width) - x, height: std.num.min(t.y + t.height + TILE_MARGIN, whole.height) - y }
+}
+
+fn Coordinator.send_look(mut c: Coordinator, view: View, limits: Limits, live: bool, now: u64) {
+    let pixels = (view.width * view.height).to_f32()
+    let by = (limits.pixels.to_f32() / pixels).sqrt().at_most(1.0)
+    if live {
+        by = by.at_most((LIVE_PIXELS / pixels).sqrt())
+        if c.took > 0.0 { c.step = std.num.clamp((c.step.to_f32() * (limits.live / c.took).sqrt().at_most(1.5)).round().to_u64(), 1, FULL_STEP) }
+        let least = ((limits.least / 2).to_f32() / pixels).sqrt() / by * FULL_STEP.to_f32()
+        c.step = std.num.max(c.step, std.num.min(least.ceil().to_u64(), FULL_STEP))
+        by *= c.step.to_f32() / FULL_STEP.to_f32()
+    }
+    let coarse = if live { LIVE_COARSE } else { 1 }
+    let whole = Tile {
+        x: 0, y: 0
+        width: std.num.max((view.width.to_f32() * by / coarse.to_f32()).round().to_u64(), 1) * coarse
+        height: std.num.max((view.height.to_f32() * by / coarse.to_f32()).round().to_u64(), 1) * coarse
+    }
+    let camera = view.camera.sized(by)
+    c.frame += 1
+    c.live = live
+    c.sent = .Some(view)
+    c.moved = false
+    c.arrived = 0
+    c.read = 0
+    c.reading = .None
+    c.passed = 0
+    c.sent_at = now
+    c.tiles = tiles_of(whole.width, whole.height, c.helpers)
+    c.next = Picture { width: whole.width, height: whole.height, pixels: Vec.filled(whole.width * whole.height, 0) }
+    for i in 0..c.tiles.len() {
+        let tile = c.tiles[i]
+        let wide = tile.with_margin(whole)
+        let look = Look {
+            frame: c.frame, live, inner: Tile { x: tile.x - wide.x, y: tile.y - wide.y, width: tile.width, height: tile.height }
+            view: View { width: wide.width, height: wide.height, camera: Camera { offset_x: camera.offset_x - wide.x.to_f32(), offset_y: camera.offset_y - wide.y.to_f32(), ..camera } }
+        }
+        c.order(.Look(look), [], .Some(i))
+    }
+}
+
+fn Renderer.direct(mut r: Renderer, now: u64) {
+    let quick = r.quick && r.limits.live > 0.0
+    if r.crew.sent != .Some(r.view) || r.crew.moved {
+        if r.crew.live && r.crew.passed == 0 { return }
+        r.changed = now
+        r.crew.send_look(r.view, r.limits, quick, now)
+    } else if r.crew.live && r.crew.passed > 0 && now >= r.changed + QUIET { r.crew.send_look(r.view, r.limits, false, now) }
+}
+
+fn Renderer.advance_shared(mut r: Renderer, now: u64) -> Progress {
+    let fresh = std.mem.replace(mut r.crew.fresh, false)
+    if fresh {
+        r.front = Picture { width: r.crew.next.width, height: r.crew.next.height, pixels: r.crew.next.pixels.clone() }
+        r.front_view = r.crew.sent ?? r.view
+    }
+    r.direct(now)
+    let done = !r.crew.live && r.crew.passed >= r.limits.passes && r.crew.sent == .Some(r.view) && !r.crew.moved
+    let part = if r.crew.live { 0.0 } else { r.crew.passed.to_f32() / r.limits.passes.to_f32() }
+    let settles = r.crew.live && r.crew.passed > 0
+    let pause = if !settles { 1000.0 } else if now >= r.changed + QUIET { 0.0 } else { (r.changed + QUIET - now).to_f32() * 1e-6 }
+    Progress { fresh, done, part, pause }
+}
+
+fn Coordinator.put(mut c: Coordinator, tile: Tile, data: [u32]) {
+    if data.len() != tile.width * tile.height { return }
+    for y in 0..tile.height {
+        let to = (tile.y + y) * c.next.width + tile.x
+        for x in 0..tile.width { c.next.pixels[to + x] = data[y * tile.width + x] }
+    }
+}
+
+fn Coordinator.expose(mut c: Coordinator, round: Round, now: u64) {
+    let reading = c.reading ?? return
+    let before = c.exposure ?? Exposure { gain: 0.0, red: 1.0, green: 1.0, blue: 1.0 }
+    let change = if c.exposure is .None { 1.0 } else { 1.0 - ((now - c.exposed_at).to_f32() * -4e-9).exp() }
+    let balance = reading.balance(vec3(before.red, before.green, before.blue), change)
+    let exposure = Exposure { gain: reading.exposure(before.gain, change), red: balance.x(), green: balance.y(), blue: balance.z() }
+    c.exposure = .Some(exposure)
+    c.exposed_at = now
+    c.read = 0
+    c.reading = .None
+    c.order(.Expose { round, exposure })
+}
+
+pub fn Renderer.receive(mut r: Renderer, helper: u64, message: Message) needs { std.sys.Clock } {
+    let reply = std.json.decode<Reply>(message.text) catch { std.json.Bad { .. } => return }
+    let now = std.sys.Clock.now()
+    match reply {
+        .Share(share) => r.crew.order(.Share(share), message.data.clone())
+        .Reading(round) => {
+            if round.frame != r.crew.frame { return }
+            let reading = Reading.unpacked(message.data)
+            if r.crew.reading is .Some(before) { reading.add(before) }
+            r.crew.reading = .Some(reading)
+            r.crew.read += 1
+            if r.crew.read == r.crew.helpers { r.crew.expose(round, now) }
+        }
+        .Tile(round) => {
+            if round.frame != r.crew.frame || helper >= r.crew.tiles.len() { return }
+            r.crew.put(r.crew.tiles[helper], message.data)
+            r.crew.arrived += 1
+            if r.crew.arrived < r.crew.helpers { return }
+            r.crew.arrived = 0
+            r.crew.passed = round.pass
+            r.crew.fresh = true
+            if r.crew.live { r.crew.took = (now - r.crew.sent_at).to_f32() * 1e-6 }
+        }
+    }
+}

@@ -39,6 +39,8 @@ struct Field {
     next: Vec<Probe> = []
     level: u64 = 0
     baked: u64 = 0
+    part: u64 = 0
+    filled: Vec<bool> = []
 }
 
 fn points_along(size: f32, spacing: f32) -> u64 { std.num.max((size / spacing).ceil().to_u64() + 1, 2) }
@@ -391,17 +393,61 @@ fn steady_chance(pass: u64, slot: u64, dimension: u64) -> Pair {
     unit_pair(x ^ across, y ^ down)
 }
 
-fn Field.bake(mut f: Field, w: World, from: u64, to: u64) needs { std.tasks.Tasks } {
+fn Field.tag(f: Field) -> u64 { std.hash.mix64(f.key ^ (f.sky.key.x().to_bits().to_u64() << 32 | f.sky.key.y().to_bits().to_u64()) ^ if f.sky.studio { 1 } else { 0 }) }
+
+fn Field.bounds(f: Field, part: u64) -> (u64, u64) { (f.next.len() * part / f.filled.len(), f.next.len() * (part + 1) / f.filled.len()) }
+
+fn Field.bake(mut f: Field, w: World, part: u64, parts: u64) -> Option<u64> needs { std.tasks.Tasks } {
+    if f.filled.is_empty() {
+        f.filled = Vec.filled(parts, false)
+        f.part = part
+        f.baked = 0
+    }
+    while f.filled[f.part] {
+        f.part = (f.part + 1) % parts
+        f.baked = 0
+    }
     let samples = LEVELS[f.level]
+    let (start, end) = f.bounds(f.part)
+    let from = start + f.baked
+    let to = std.num.min(from + BAKED_RAYS * workers() / samples, end)
     let next = std.mem.take(mut f.next)
     share(mut next[from..to], 4) { part, mut probes =>
         for k in 0..probes.len() { probes[k] = w.probe(f, from + part * 4 + k, samples) }
     }
     f.next = next
-    f.baked = to
-    if to == f.next.len() {
-        f.probes = f.next.clone()
-        f.level += 1
+    f.baked = to - start
+    if to < end { return .None }
+    let finished = f.part
+    f.filled[finished] = true
+    .Some(finished)
+}
+
+fn Field.rise(mut f: Field) {
+    for filled in f.filled { if !filled { return } }
+    f.probes = f.next.clone()
+    f.level += 1
+    f.filled = []
+}
+
+fn Field.packed(f: Field, part: u64) -> Vec<u32> {
+    let (start, end) = f.bounds(part)
+    let p = Packer {}
+    for i in start..end { p.probe(f.next[i]) }
+    p.data
+}
+
+fn Field.take(mut f: Field, share: Share, data: [u32], parts: u64) {
+    if f.finished() || f.level != share.level { return }
+    if f.filled.is_empty() {
+        f.filled = Vec.filled(parts, false)
+        f.part = 0
         f.baked = 0
     }
+    if f.filled[share.part] { return }
+    let (start, end) = f.bounds(share.part)
+    let p = Unpacker { data: data.to_vec() }
+    for i in start..end { f.next[i] = p.probe() }
+    f.filled[share.part] = true
+    f.rise()
 }

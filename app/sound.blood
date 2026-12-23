@@ -29,6 +29,8 @@ fn Note.add_to(note: Note, mut samples: [f32]) {
     }
 }
 
+pub fn Sound.pulse(sound: Sound) -> window.Pulse { match sound { .Step => .Light, .Stop => .Press, _ => .Confirm } }
+
 pub fn Sound.samples(sound: Sound) -> Vec<f32> {
     let notes = sound.notes()
     let end = 0.0f64

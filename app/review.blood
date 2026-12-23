@@ -157,7 +157,7 @@ fn App.draw_no_concerns(app: App, mut ui: Ui, mut c: Column) {
     ui.icon(.Check, house.point(r.x + 24.0, r.y + 24.0), PAPER, 15.0)
     ui.words("No problems found", r.x + 43.0, r.y + 24.0, Words { size: 15.0, bold: true, fit: r.w - 51.0 })
     ui.words("The blue dots mark doorways.", r.x + 14.0, r.y + 53.0, Words { size: 13.0, fit: r.w - 25.0 })
-    ui.words("Click any room to edit it.", r.x + 14.0, r.y + 73.0, Words { size: 13.0, fit: r.w - 25.0 })
+    ui.words(if ui.touch { "Tap any room to edit it." } else { "Click any room to edit it." }, r.x + 14.0, r.y + 73.0, Words { size: 13.0, fit: r.w - 25.0 })
 }
 
 pub fn App.draw_review_panel(mut app: App, mut ui: Ui, r: house.Rect) {

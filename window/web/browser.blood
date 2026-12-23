@@ -116,6 +116,7 @@ fn Window.next_event(mut w: Window, options: Options) -> Option<Event> needs { B
             .FileOpened { source: if n[2] != 0.0 { .Drop } else { .Dialog }, name: Browser.taken_text(n[0].to_u64()), bytes }
         }
         17 => .FileFailed
+        18 => .Woken
         _ => .Timer
     })
 }

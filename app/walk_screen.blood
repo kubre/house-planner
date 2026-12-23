@@ -37,6 +37,7 @@ fn WalkStep.steer(step: WalkStep) -> model.Steer {
 fn WalkView.pressed(v: WalkView, a: window.Key, b: window.Key) -> f64 { if v.keys.contains(a) || v.keys.contains(b) { 1.0 } else { 0.0 } }
 
 fn App.steer(app: App) -> model.Steer {
+    if app.touch { return app.phone_steer() }
     let v = app.walk_view
     let looking = false
     if app.drag is .Some(drag) {
@@ -151,7 +152,7 @@ fn App.hold_key(mut app: App, position: window.Key, down: bool) {
     if app.screen is .Walk && !app.walk_view.keys.contains(position) { app.walk_view.keys.push(position) }
 }
 
-fn App.walk_area(app: App) -> house.Rect { house.rect(0.0, HEADER_HEIGHT, app.width, app.height - HEADER_HEIGHT - WALK_FOOTER) }
+fn App.walk_area(app: App) -> house.Rect { if app.touch { app.phone_layout().safe } else { house.rect(0.0, HEADER_HEIGHT, app.width, app.height - HEADER_HEIGHT - WALK_FOOTER) } }
 
 fn App.walk_picture_view(app: App) -> Option<PictureView> {
     let walk = app.walk_view.walk?

@@ -1,0 +1,311 @@
+namespace app
+
+const FACE_STEP: f64 = 142.8
+
+@derive(Copy, Eq)
+struct RoomAim {
+    room: i32
+    look: RoomLook
+    side: Option<house.Side> = .None
+    beside: Option<i32> = .None
+}
+
+pub struct RoomModel {
+    from_model: bool = false
+    aim: Option<RoomAim> = .None
+    orbit: model.Orbit = model.Orbit { azimuth: 0.39, tilt: 0.82 }
+    walk: Option<model.Walk> = .None
+    plan: house.Plan = house.Plan {}
+}
+
+pub fn App.shows_model(app: App) -> bool { app.screen is .Model || (app.screen is .Interior(_) && app.interior_view.look != .Plan) }
+
+fn App.leave_room(mut app: App) {
+    if !app.room_model.from_model { return app.show_plan() }
+    app.reset_tools()
+    app.screen = .Model
+}
+
+fn App.room_aim(app: App, id: i32) -> RoomAim {
+    let aim = RoomAim { room: id, look: app.interior_view.look }
+    if app.wall is .Some(wall) { return RoomAim { side: .Some(wall.side), beside: wall.other, ..aim } }
+    match app.interior_view.panel {
+        .Window { side, .. } | .Entrance(side) | .Decor(side) => RoomAim { side: .Some(side), ..aim }
+        _ => aim
+    }
+}
+
+pub fn App.prepare_room_model(mut app: App) {
+    let id = if app.screen is .Interior(shown) && app.interior_view.look != .Plan { shown } else {
+        app.room_model.aim = .None
+        app.room_model.walk = .None
+        return
+    }
+    let inside = app.interior_view.look == .Inside
+    let changed = inside && !(app.room_model.walk is .Some(walk) && walk.room == .Some(id) && app.room_model.plan == app.design.plan)
+    if changed && !app.stand_in_room(id) { app.interior_view.look = .Model }
+    let aim = app.room_aim(id)
+    let before = app.room_model.aim
+    app.room_model.aim = .Some(aim)
+    if before == .Some(aim) && !(changed && aim.side is .Some(_)) { return }
+    let same = before is .Some(known) && known.room == aim.room && known.look == aim.look
+    if !same || aim.side is .Some(_) { app.aim_at_room(aim) }
+}
+
+fn App.stand_in_room(mut app: App, id: i32) -> bool {
+    let plan = app.design.plan
+    let room = plan.space(id) ?? return false
+    let next = model.walk_in(plan, room.floor, .Some(id)) catch { refusal => {
+        app.warn(refusal.name())
+        return false
+    } }
+    if app.room_model.walk is .Some(old) && old.room == .Some(id) && next.stand_at(plan, old.position) {
+        next.yaw = old.yaw
+        next.pitch = old.pitch
+        next.lens = old.lens
+        next.drop = old.drop
+    }
+    app.room_model.walk = .Some(next)
+    app.room_model.plan = plan.clone()
+    true
+}
+
+fn App.room_frame(app: App) -> model.Frame {
+    let area = app.design_frame()
+    let clear = if app.interior_view.look == .Inside { house.rect(51.0, 51.0, area.w - 102.0, area.h - 67.0) } else { house.rect(12.0, 53.0, area.w - 24.0, area.h - 65.0) }
+    model.Frame { width: area.w, height: area.h, clear }
+}
+
+fn App.aim_at_room(mut app: App, aim: RoomAim) {
+    let plan = app.design.plan
+    let room = plan.space(aim.room) ?? return
+    let quarter = std.f64.PI * 0.5
+    match aim.look {
+        .Plan => {}
+        .Outside => {
+            let turns = if aim.side is .Some(side) { side.index().to_f64() } else { 2.0 }
+            app.room_model.orbit = model.Orbit { azimuth: (2.0 - turns) * quarter + 0.12, tilt: 0.2 }
+        }
+        .Model => {
+            app.room_model.orbit = if aim.side is .Some(side) { model.Orbit { azimuth: 0.19 - side.index().to_f64() * quarter, tilt: 0.62 } } else { model.Orbit { azimuth: 0.39 - room.facing().to_f64() * quarter, tilt: 0.82 } }
+        }
+        .Inside => {
+            let side = aim.side ?? return
+            let frame = app.room_frame()
+            let decor = app.interior_view.panel is .Decor(_)
+            let span = app.aimed_span(room, side, aim.beside)
+            let heights = app.aimed_heights(room.id, side)
+            let .Some(walk) = std.mem.take(mut app.room_model.walk) else { return }
+            if decor { walk.face_wall(plan, side, span.middle(), house.mm(1660.0)) } else { walk.frame_on_wall(plan, side, span, heights, frame) }
+            app.room_model.walk = .Some(walk)
+        }
+    }
+}
+
+fn App.aimed_span(app: App, room: house.Space, side: house.Side, beside: Option<i32>) -> house.Span {
+    let plan = app.design.plan
+    let whole = house.span(0.0, room.bounds.wall_length(side))
+    if app.interior_view.panel is .Decor(_) {
+        let walls = plan.walls(room, plan.entry_of(room), true)
+        return plan.art_space(room, side, walls[side.index()]) ?? whole
+    }
+    if beside is .Some(other) { return if app.door_beside(room, other) is .Some(door) { door_span(room, side, door) } else { whole } }
+    if app.interior_view.panel is .Entrance(_) { return if entrance_of(plan, Opening { room: room.id, side, entrance: true }) is .Some(door) { door_span(room, side, door) } else { whole } }
+    if window_of(plan, Opening { room: room.id, side }) is .Some(window) { house.span(window.start, window.start + window.width) } else { whole }
+}
+
+fn door_span(room: house.Space, side: house.Side, door: house.Door) -> house.Span {
+    let middle = room.bounds.local(door.center, side.index()).x
+    house.span(middle - door.width * 0.5, middle + door.width * 0.5)
+}
+
+fn App.door_beside(app: App, room: house.Space, other: i32) -> Option<house.Door> {
+    let plan = app.design.plan
+    let link = plan.links[plan.link_position(room.id, other)?]
+    plan.door(room, plan.space(other)?, link.door)
+}
+
+fn App.aimed_heights(app: App, room: i32, side: house.Side) -> house.Span {
+    if app.wall is .Some(_) || app.interior_view.panel is .Entrance(_) { return house.span(0.0, 7.1) }
+    if window_of(app.design.plan, Opening { room, side }) is .Some(window) { house.span(window.sill, window.head) } else { house.span(0.0, 9.45) }
+}
+
+fn App.room_picture_view(app: App) -> Option<PictureView> {
+    let .Interior(id) = app.screen else { return .None }
+    let plan = app.design.plan
+    let area = app.design_frame()
+    let hour = app.model_view.hour
+    let frame = app.room_frame()
+    if app.interior_view.look == .Plan { return .None }
+    if app.interior_view.look == .Inside {
+        let walk = app.room_model.walk?
+        return .Some(PictureView { picture: walk.picture(plan, hour), camera: walk.camera(plan, frame), area })
+    }
+    let picture = model.Picture { scope: if app.interior_view.look == .Outside { .House } else { .Room { id } }, hour }
+    .Some(PictureView { picture, camera: picture.camera(plan, app.room_model.orbit, frame), area })
+}
+
+fn App.marked_piece(app: App, room: i32) -> Option<PieceMark> {
+    let item = app.interior_view.item?
+    .Some(PieceMark { room, item, refused: app.drag is .Some(drag) && drag.refusal is .Some(_) })
+}
+
+fn App.picked_subject(app: App) -> Option<model.Subject> {
+    if app.wall is .Some(wall) { return .Some(model.Subject.Door { room: wall.room, side: wall.side, other: wall.other }) }
+    let o = app.picked_opening()?
+    .Some(if o.entrance { model.Subject.Door { room: o.room, side: o.side, other: .None } } else { .Window { room: o.room, side: o.side } })
+}
+
+fn App.draw_room_model(app: App, mut ui: Ui, room: house.Space) {
+    let view = app.room_picture_view() ?? return
+    if app.interior_view.look != .Inside { ui.draw_backdrop(view.area) }
+    ui.draw_latest(app.light_picture, view)
+    if !app.light_picture.shows(view.picture.scope) { return }
+    ui.canvas.save()
+    ui.canvas.clip_rect(view.area.x, view.area.y, view.area.w, view.area.h)
+    app.draw_model_grip(mut ui)
+    if app.drag is .None && app.model_view.grip is .None {
+        if app.picked_subject() is .Some(subject) { app.draw_chosen_opening(mut ui, view, subject) }
+        app.draw_proposed_doorway(mut ui, room, view)
+    }
+    ui.canvas.restore()
+}
+
+fn App.draw_chosen_opening(app: App, mut ui: Ui, view: PictureView, subject: model.Subject) {
+    let shown = app.light_picture.shown_opening(subject) ?? return
+    let corners = shown.corners(view.camera, OPENING_FRAME) ?? return
+    for i in 0..4u64 { corners[i] = house.point(corners[i].x + view.area.x, corners[i].y + view.area.y) }
+    let middle = middle_of(corners[0], corners[2])
+    let visible = app.light_picture.shows_opening(shown.subject, middle)
+    for corner in corners { visible = visible || app.light_picture.shows_opening(shown.subject, house.point(corner.x * 0.86 + middle.x * 0.14, corner.y * 0.86 + middle.y * 0.14)) }
+    if !visible { return }
+    for i in 0..4u64 {
+        for next in [corners[(i + 1) % 4], corners[(i + 3) % 4]] {
+            let from = corners[i]
+            let share = (13.0 / from.distance(next).max(1.0)).min(0.27)
+            let to = house.point(from.x + (next.x - from.x) * share, from.y + (next.y - from.y) * share)
+            ui.line(from, to, DARK.fade(0.79), 4.5)
+            ui.line(from, to, GLOW, 2.6)
+        }
+    }
+    if is_between_rooms(shown.subject) { return }
+    for end in [middle_of(corners[0], corners[3]), middle_of(corners[1], corners[2])] {
+        ui.dot(end, 5.5, ACCENT)
+        ui.dot(end, 3.0, PAPER)
+    }
+}
+
+fn middle_of(a: house.Point, b: house.Point) -> house.Point { house.point((a.x + b.x) * 0.5, (a.y + b.y) * 0.5) }
+
+fn LightPicture.shows_opening(p: LightPicture, subject: model.Subject, at: house.Point) -> bool { p.opening_at(at) is .Some(found) && found.subject == subject }
+
+fn App.draw_proposed_doorway(app: App, mut ui: Ui, room: house.Space, view: PictureView) {
+    if app.interior_view.look == .Outside { return }
+    let plan = app.design.plan
+    let id = app.neighbour_shown(room) ?? return
+    if plan.link_position(room.id, id) is .Some(_) { return }
+    let wall = wall_between(plan, room.id, id) ?? return
+    let door = plan.door(room, plan.space(id) ?? return) ?? return
+    let middle = if door.upright { door.center.y } else { door.center.x }
+    let base = (app.light_picture.wall_heights(room, wall.side) ?? return).start
+    let corners = view.wall_corners(wall.side, room.bounds.line(wall.side), house.span(middle - door.width * 0.5, middle + door.width * 0.5), house.span(base, base + 7.1)) ?? return
+    let at = house.point((corners[0].x + corners[2].x) * 0.5, (corners[0].y + corners[2].y) * 0.5)
+    let seen = app.light_picture.seen(at) ?? return
+    if seen.room != .Some(room.id) || !view.area.inset(20.0).contains(at) { return }
+    ui.polygon(corners, ACCENT.fade(0.15))
+    ui.polygon_edge(corners, PAPER.fade(0.8), 3.0)
+    ui.canvas.dash(6.0, 4.0)
+    ui.polygon_edge(corners, ACCENT, 1.8)
+    ui.canvas.solid()
+    ui.dot(at, 14.0, ACCENT)
+    ui.ring(at, 14.0, PAPER, 1.6)
+    ui.icon(.Add, at, PAPER, 18.0)
+    ui.target(house.Rect.around(at, 28.0, 28.0), .Interior(.AddDoorway(id)), "Add this doorway")
+}
+
+fn App.press_room_model(mut app: App, at: house.Point, button: window.Button) {
+    let room = app.designed_room() ?? return
+    if !app.design_frame().contains(at) { return }
+    let grip: Option<ModelGrip> = if button == .Left { app.model_grip(at) } else { .None }
+    app.model_view.grip = .None
+    if grip is .Some(.Opening(opening)) { return app.begin_opening_pull(opening, at) }
+    if app.interior_view.look == .Inside { return app.begin(.Interior(.Look(at)), at) }
+    let orbit = app.room_model.orbit
+    if button != .Left { return app.begin(.Interior(.Shift(orbit)), at) }
+    let editing = app.wall is .Some(_) || app.interior_view.panel.opening(room.id) is .Some(_)
+    if !editing && app.interior_view.look == .Model && app.light_picture.seen(at) is .Some(seen) && seen.subject is .Fitting { room: id, index } && id == room.id {
+        if room.kind.takes_furniture() || app.design.plan.fittings(room).pieces[index].article.is_movable_fixture() {
+            app.pick_piece(room, index)
+            return app.begin(.Interior(.MovePiece { item: index, corner: .None }), at)
+        }
+    }
+    app.begin(.Interior(.Orbit(orbit)), at)
+}
+
+fn App.turn_room_model(mut app: App, orbit: model.Orbit, across: f64, down: f64) {
+    app.room_model.orbit = model.Orbit { azimuth: orbit.azimuth - across * 0.009, tilt: house.limit(orbit.tilt + down * 0.006, if app.interior_view.look == .Outside { 0.12 } else { 0.34 }, 1.42), ..orbit }
+}
+
+fn App.look_in_room(mut app: App, across: f64, down: f64) {
+    let .Some(walk) = std.mem.take(mut app.room_model.walk) else { return }
+    walk.look(across, down)
+    app.room_model.walk = .Some(walk)
+}
+
+fn App.zoom_room_model(mut app: App, at: house.Point, factor: f64) {
+    let area = app.design_frame()
+    if app.interior_view.look != .Inside {
+        app.room_model.orbit = app.room_model.orbit.zoomed(factor, house.point(at.x - area.x, at.y - area.y), app.room_frame())
+        return
+    }
+    let least = if app.room_model.aim is .Some(aim) && aim.side is .Some(_) { 0.21 } else { 0.64 }
+    let .Some(walk) = std.mem.take(mut app.room_model.walk) else { return }
+    walk.magnify(factor, least)
+    app.room_model.walk = .Some(walk)
+}
+
+fn App.fit_room_model(mut app: App) {
+    app.room_model.aim = .None
+    app.room_model.walk = .None
+}
+
+fn App.click_room_model(mut app: App, at: house.Point) {
+    let room = app.designed_room() ?? return
+    let plan = app.design.plan
+    if app.light_picture.opening_at(at) is .Some(found) {
+        if found.subject is .Door { room: first, other: .Some(second), .. } { return app.pick_doorway(if first == room.id { second } else { first }) }
+        if opening_of(found.subject) is .Some(o) { return app.show_opening(o) }
+    }
+    let seen = app.light_picture.seen(at) ?? return
+    if seen.subject is .Wall { room: id, side } && plan.space(id) is .Some(owner) && owner.is_enclosed() {
+        let beside = room_beside(plan, owner, side, seen.place)
+        if id != room.id { app.open_room(id) }
+        return app.show_room_panel(if app.interior_view.panel is .Decor(_) { .Decor(side) } else { .Window { side, beside } })
+    }
+    if app.wall is .Some(_) { return app.show_room_panel(.Layout) }
+    if app.interior_view.panel.opening(room.id) is .Some(_) { return }
+    if seen.subject is .Fitting { room: id, index } && id == room.id {
+        if room.kind.has_fittings() { return app.show_fixture(index) }
+        return app.pick_piece(room, index)
+    }
+    if app.interior_view.panel is .Item { .. } | .Catalogue { .. } { app.interior_view.panel = .Layout }
+    app.interior_view.item = .None
+    app.interior_view.offer = .None
+}
+
+fn App.floor_shift(app: App, from: house.Point, to: house.Point) -> Option<house.Point> {
+    let .Interior(id) = app.screen else { return .None }
+    let room = app.design.plan.space(id)?
+    let view = app.room_picture_view()?
+    let height = app.light_picture.wall_heights(room, .Back)?.start
+    let a = model.place_in_picture(view.camera, house.point(from.x - view.area.x, from.y - view.area.y), height)?
+    let b = model.place_in_picture(view.camera, house.point(to.x - view.area.x, to.y - view.area.y), height)?
+    .Some(house.point(b.x - a.x, b.y - a.y))
+}
+
+fn App.room_model_cursor(app: App, at: house.Point) -> window.Cursor {
+    if !app.design_frame().contains(at) { return .Arrow }
+    if app.model_view.grip is .Some(.Opening(grip)) { return grip.cursor() }
+    let seen = app.light_picture.seen(at) ?? return .Move
+    match seen.subject { .Fitting { .. } | .Wall { .. } => .Link, _ => .Move }
+}
