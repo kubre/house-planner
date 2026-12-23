@@ -1,0 +1,71 @@
+namespace model
+
+fn covering_height(article: house.Article, width: f64) -> Option<f64> {
+    match article {
+        .Wardrobe | .Bookcase => .Some(6.93)
+        .Refrigerator => .Some(5.97)
+        .MediaUnit => .Some(4.72)
+        .FruitTree | .ShadeTree => .Some(width * 1.38)
+        _ => .None
+    }
+}
+
+fn Builder.lowered(mut b: Builder, article: house.Article, size: house.Size, m: house.Materials) {
+    let w = size.width
+    let d = size.depth
+    if article.is_tree() { return b.cylinder(w * 0.5, d * 0.5, 0.0, w * 0.06, 0.65, skin(0x775039)) }
+    b.block(0.03, 0.03, 0.02, w - 0.06, d - 0.06, 0.62, skin(m.cabinet), 0.024)
+    b.block(0.01, 0.01, 0.64, w - 0.02, d - 0.02, 0.07, skin(m.surface), 0.015)
+}
+
+fn Builder.furnish(mut b: Builder, p: house.Plan, room: house.Space, set: house.Fittings, mounts: Mounts, floor: f64) {
+    let quarters = room.facing()
+    let decor = room.decor
+    b.soft = true
+    for i in 0..set.pieces.len() {
+        let item = set.pieces[i]
+        let r = room.bounds.placed(item.bounds, quarters)
+        let size = item.size()
+        let m = (item.colour ?? decor.palette).materials()
+        b.at = Placement.of(r, quarters + item.turn, floor)
+        b.fixtures = !b.is_near(quarters + item.turn)
+        b.mark(.Fitting { room: room.id, index: i })
+        if covering_height(item.article, size.width) is .Some(top) && b.hides_person(r, floor + top) {
+            b.lowered(item.article, size, m)
+            continue
+        }
+        b.fitting(p, room, set.setup, item, size, mounts, floor, m)
+    }
+    b.fixtures = true
+    b.soft = false
+}
+
+fn Builder.fitting(mut b: Builder, p: house.Plan, room: house.Space, setup: house.Setup, item: house.Fitting, size: house.Size, mounts: Mounts, floor: f64, m: house.Materials) {
+    let w = size.width
+    let d = size.depth
+    let decor = room.decor
+    let metal = metal_of(decor)
+    match item.article {
+        .KitchenUnit => {
+            let window: Option<house.Span> = if mounts.window is .Some(s) { .Some(house.span(s.start - item.bounds.x, s.end - item.bounds.x)) } else { .None }
+            b.kitchen_counter(w, d, setup, decor, window)
+        }
+        .SideUnit => b.side_counter(w, d, decor)
+        .IslandUnit => b.kitchen_island(w, d, decor)
+        .Refrigerator => b.refrigerator(w, d, decor)
+        .ToiletBowl => {
+            b.toilet(w, d, decor.toilet, metal)
+            if decor.rinse_spray && b.fixtures { b.rinse_spray(w, metal) }
+        }
+        .Basin => b.washbasin(w, d, decor)
+        .BathBody => b.bath(w, d, decor)
+        .ShowerBase | .Drain => {
+            if item.article == .Drain { b.cylinder(w * 0.5, d * 0.5, 0.035, 0.157, 0.017, PIPE) } else { b.shower_tray(w, d, metal) }
+            if mounts.wet is .Some(side) && mounts.shower is .Some(x) && !b.is_near(side.index()) {
+                b.at = Placement.of(room.bounds, side.index(), floor)
+                b.shower_head(x, p.wall_depths(room)[side.index()], decor.shower, metal)
+            }
+        }
+        _ => b.furniture(item.article, m, size)
+    }
+}

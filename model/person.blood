@@ -1,0 +1,96 @@
+namespace model
+
+const PERSON_HEIGHT: f64 = 68.0 / 12.0
+const EYE_HEIGHT: f64 = PERSON_HEIGHT - 4.5 / 12.0
+
+const COMPLEXION: Skin = Skin { colour: 0xb77d5a }
+const HAIR: Skin = Skin { colour: 0x382925 }
+const JACKET: Skin = Skin { colour: 0x226c75 }
+const SEAM: Skin = Skin { colour: 0x124c54 }
+const TROUSERS: Skin = Skin { colour: 0x344254 }
+const SHOE: Skin = Skin { colour: 0xf6f2e5 }
+
+fn Builder.leg(mut b: Builder, side: f64, hip: f64, swing: f64, lift: f64) {
+    let x = side * 0.268
+    let ankle = 0.276 + lift
+    let drop = hip - ankle
+    let reach = drop.hypot(swing)
+    let bend = (1.317 * 1.317 - reach * reach * 0.25).max(0.006).sqrt()
+    let y = swing * 0.5 - bend * drop / reach
+    let knee = (hip + ankle) * 0.5 - bend * swing / reach
+    let foot = side * 0.276
+    b.tube(at(side * 0.241, 0.0, hip), at(x, y, knee), 0.213, TROUSERS)
+    b.ball(x, y, knee, 0.213, 0.208, 0.219, TROUSERS)
+    b.tube(at(x, y, knee), at(foot, swing, ankle), 0.165, skin(0x303e4e))
+    b.ball(x, y * 0.73 + swing * 0.27, knee * 0.71 + ankle * 0.29, 0.189, 0.193, 0.336, TROUSERS)
+    b.cylinder(foot, swing, ankle - 0.101, 0.172, 0.16, skin(0x243340))
+    b.block(foot - 0.163, swing - 0.599, lift + 0.011, 0.326, 0.824, 0.089, skin(0xc6c8c2), 0.154)
+    b.block(foot - 0.163, swing - 0.598, lift + 0.098, 0.326, 0.811, 0.095, SHOE, 0.142)
+    b.ball(foot, swing - 0.121, lift + 0.2, 0.16, 0.358, 0.149, SHOE)
+    for i in 0..3u64 { b.block(foot - 0.095, swing - 0.36 + i.to_f64() * 0.076, lift + 0.3 + i.to_f64() * 0.016, 0.19, 0.027, 0.028, skin(0xc5cdcc)) }
+}
+
+fn Builder.arm(mut b: Builder, side: f64, shoulder: f64, swing: f64) {
+    let elbow = at(side * 0.681, 0.084 + swing * 0.61, shoulder - 0.884 + swing.abs() * 0.127)
+    let wrist = at(side * 0.71, elbow.y - 0.275 + swing * 0.335, elbow.z - 0.799 + (-swing).max(0.0) * 0.303)
+    let cuff = 0.64
+    b.ball(side * 0.594, 0.0, shoulder, 0.185, 0.217, 0.205, JACKET, 12)
+    b.tube(at(side * 0.594, 0.0, shoulder), elbow, 0.168, JACKET)
+    b.ball(elbow.x, elbow.y, elbow.z, 0.156, 0.167, 0.161, JACKET, 12)
+    b.tube(elbow, wrist, 0.125, COMPLEXION)
+    b.tube(elbow, at(side * 0.694, elbow.y * cuff + wrist.y * (1.0 - cuff), elbow.z * cuff + wrist.z * (1.0 - cuff)), 0.155, JACKET)
+    b.tube(at(side * 0.694, elbow.y * 0.69 + wrist.y * 0.31, elbow.z * 0.69 + wrist.z * 0.31), at(side * 0.694, elbow.y * 0.58 + wrist.y * 0.42, elbow.z * 0.58 + wrist.z * 0.42), 0.158, SEAM)
+    if side < 0.0 {
+        b.cylinder(wrist.x, wrist.y, wrist.z, 0.133, 0.095, skin(0x243139))
+        b.block(-0.852, wrist.y - 0.078, wrist.z - 0.016, 0.065, 0.159, 0.156, skin(0x9fb0b5), 0.042)
+    }
+    b.ball(wrist.x, wrist.y - 0.045, wrist.z - 0.137, 0.101, 0.141, 0.21, COMPLEXION, 12)
+    b.ball(side * 0.649, wrist.y - 0.183, wrist.z - 0.078, 0.067, 0.054, 0.101, COMPLEXION)
+}
+
+fn Builder.head(mut b: Builder, top: f64) {
+    let center = top - 0.383
+    b.loft([ring(0.0, -0.121, top - 0.747, 0.119, 0.122), ring(0.0, -0.09, top - 0.627, 0.218, 0.239), ring(0.0, -0.07, top - 0.408, 0.268, 0.296)], COMPLEXION)
+    b.ball(0.0, -0.061, center, 0.268, 0.308, 0.327, COMPLEXION, 16)
+    b.ball(0.0, -0.008, top - 0.298, 0.284, 0.309, 0.297, HAIR, 16)
+    b.ball(0.0, -0.164, top - 0.173, 0.264, 0.223, 0.171, HAIR, 12)
+    b.ball(-0.111, -0.242, top - 0.184, 0.179, 0.132, 0.128, HAIR, 12)
+    b.ball(0.0, 0.108, top - 0.396, 0.252, 0.194, 0.241, HAIR, 14)
+    for i in [-1.0f64, 1.0] {
+        b.ball(0.269 * i, -0.057, center - 0.075, 0.045, 0.06, 0.084, COMPLEXION)
+        b.ball(0.249 * i, -0.063, center + 0.031, 0.037, 0.138, 0.17, HAIR)
+        b.ball(0.102 * i, -0.358, top - 0.375, 0.046, 0.014, 0.019, skin(0xffede0))
+        b.ball(0.102 * i, -0.368, top - 0.376, 0.019, 0.009, 0.02, HAIR)
+        b.tube(at(0.063 * i, -0.351, top - 0.319), at(0.154 * i, -0.322, top - 0.327), 0.013, HAIR)
+    }
+    b.ball(0.0, -0.367, center - 0.066, 0.046, 0.045, 0.071, COMPLEXION, 12)
+    b.ball(0.0, -0.348, center - 0.181, 0.074, 0.014, 0.013, skin(0x804741), 12)
+}
+
+fn Builder.person(mut b: Builder, stride: f64, motion: f64) {
+    let swing = stride.sin() * motion
+    let walk = stride.cos() * motion
+    let bounce = -0.173 * swing * swing
+    let hip = 2.89 + bounce
+    let shoulder = 4.563 + bounce
+    let waist = 3.871 + bounce
+    let planted = 2.16 * stride.sin().asin() / std.f64.PI * motion
+    b.leg(-1.0, hip, if walk > 0.0 { -1.08 * swing } else { -planted }, 0.304 * walk.max(0.0))
+    b.leg(1.0, hip, if walk < 0.0 { 1.08 * swing } else { planted }, 0.304 * (-walk).max(0.0))
+    b.ball(0.0, 0.023, hip + 0.029, 0.498, 0.334, 0.315, TROUSERS, 14)
+    b.loft([ring(0.0, 0.013, hip - 0.081, 0.481, 0.328), ring(0.0, 0.012, hip + 0.288, 0.454, 0.318)], TROUSERS)
+    b.loft([ring(0.0, 0.0, hip + 0.179, 0.505, 0.351), ring(0.0, 0.0, hip + 0.299, 0.502, 0.35)], SEAM)
+    b.loft([
+        ring(0.0, 0.001, hip + 0.298, 0.502, 0.35)
+        ring(0.0, -0.018, waist, 0.533, 0.341)
+        ring(0.0, -0.033, shoulder - 0.117, 0.61, 0.365)
+        ring(0.0, -0.01, shoulder + 0.094, 0.611, 0.303)
+        ring(0.0, -0.031, shoulder + 0.208, 0.24, 0.213)
+    ], JACKET)
+    b.cylinder(0.0, -0.063, shoulder + 0.184, 0.171, 0.374, COMPLEXION)
+    b.loft([ring(0.0, -0.038, shoulder + 0.199, 0.258, 0.233), ring(0.0, -0.046, shoulder + 0.272, 0.234, 0.217)], SEAM)
+    for i in 0..3u64 { b.ball(0.0, -0.395, shoulder - 0.138 - i.to_f64() * 0.112, 0.019, 0.013, 0.019, SHOE, 8) }
+    b.arm(-1.0, shoulder, 0.646 * swing)
+    b.arm(1.0, shoulder, -0.646 * swing)
+    b.head(PERSON_HEIGHT + bounce)
+}

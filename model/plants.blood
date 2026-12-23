@@ -1,0 +1,119 @@
+namespace model
+
+const GOLDEN: f64 = 2.39996
+const BARK: Skin = Skin { colour: 0x6e533d }
+const BRANCH: Skin = Skin { colour: 0x69503d }
+
+@derive(Copy)
+struct Greens { shade: u32, middle: u32, light: u32 }
+
+const GREENS: [Greens; 3] = [
+    Greens { shade: 0x47704b, middle: 0x72964e, light: 0xaac461 }
+    Greens { shade: 0x5c7340, middle: 0x8f9e4e, light: 0xbdc865 }
+    Greens { shade: 0x3f6953, middle: 0x658d59, light: 0x9cb864 }
+]
+
+fn Builder.leaf(mut b: Builder, center: Spot, across: Spot, up: Spot, colour: u32, pattern: u64) {
+    let lift = light.vec3(0.0, 0.0, up.z.to_f32())
+    let leaf = light.Leaf { center: b.at.put(center.x, center.y, center.z), across: b.at.along(across.x, across.y), up: b.at.along(up.x, up.y) + lift, pattern: (pattern % 4).to_u32() }
+    b.mesh.leaf(leaf, b.paint(skin(colour)))
+}
+
+fn Builder.tree(mut b: Builder, x: f64, y: f64, r: f64, variant: u64, distant: bool = false) {
+    let greens = GREENS[variant % 3]
+    let phase = (x * 13.1 + y * 31.9 + variant.to_f64()).sin() * 3.0
+    let cx = x + phase.cos() * 0.068 * r
+    let cy = y + phase.sin() * 0.068 * r
+    let fork = r * (0.72 + 0.09 * phase.cos())
+    b.loft([ring(x, y, if distant { -0.25 } else { 0.0 }, r * 0.092, r * 0.096), ring(cx, cy, fork, r * 0.059, r * 0.059)], BARK)
+    let count: u64 = if distant { 7 } else { 10 }
+    let layers: u64 = if distant { 2 } else { 3 }
+    for i in 0..count {
+        let t = i.to_f64() / (count - 1).to_f64()
+        let angle = i.to_f64() * GOLDEN + phase
+        let reach = r * (0.64 - 0.57 * t * t)
+        let tip = at(cx + angle.cos() * reach, cy + angle.sin() * reach, r * (1.11 + 1.08 * t + 0.115 * (i.to_f64() + phase).cos()))
+        b.loft([ring(cx, cy, fork * (0.7 + 0.3 * t), r * 0.043, r * 0.043), ring(tip.x, tip.y, tip.z, r * 0.015, r * 0.015)], BRANCH)
+        let radius = r * (0.64 + 0.085 * (phase + i.to_f64()).sin())
+        for j in 0..layers {
+            let (v, u) = std.f64.sin_cos(angle + j.to_f64() * 1.79)
+            let bank = match j { 0 => -0.4, 1 => 0.37, _ => 0.87 }
+            let colour = if t > 0.66 || (t > 0.2 && j >= 2) { greens.light } else if t > 0.25 || j > 0 { greens.middle } else { greens.shade }
+            b.leaf(
+                at(tip.x + u * radius * 0.18, tip.y + v * radius * 0.18, tip.z + radius * (j.to_f64() * 0.14 - 0.08))
+                at(v * radius, -u * radius, 0.0)
+                at(u * bank * radius, v * bank * radius, (1.0 - bank * bank).sqrt() * radius)
+                colour
+                variant + i * 3 + j
+            )
+        }
+    }
+}
+
+@derive(Copy)
+struct Blade { size: f64, angle: f64, rise: f64, reach: f64, width: f64 }
+
+fn Builder.blade(mut b: Builder, root: Spot, blade: Blade, s: Skin) {
+    let (sine, cosine) = std.f64.sin_cos(blade.angle)
+    let u = cosine * blade.size
+    let v = sine * blade.size
+    let light_side = skin(s.colour + 0x081208, s.finish)
+    let left = root
+    let middle = root
+    let right = root
+    for i in 1..5u64 {
+        let t = i.to_f64() * 0.25
+        let r = t * blade.reach
+        let h = t * blade.rise + 4.0 * t * (1.0 - t) * 0.32
+        let w = blade.width * 4.0 * t * (1.0 - t)
+        let a = at(root.x + r * u - w * v, root.y + r * v + w * u, root.z + blade.size * h)
+        let c = at(root.x + r * u, root.y + r * v, root.z + blade.size * (h - 0.29 * w))
+        let d = at(root.x + r * u + w * v, root.y + r * v - w * u, root.z + blade.size * h)
+        b.panel(left, middle, c, a, s)
+        b.panel(middle, right, d, c, light_side)
+        left = a
+        middle = c
+        right = d
+    }
+}
+
+fn Builder.potted_plant(mut b: Builder, x: f64, y: f64, z: f64, size: f64) {
+    let base = z + 0.91 * size
+    b.loft([ring(x, y, z, 0.369 * size, 0.369 * size), ring(x, y, base, 0.494 * size, 0.494 * size)], skin(0xd7a57e, .Plaster))
+    b.rim(x, y, base - 0.095 * size, 0.51 * size, 0.51 * size, 0.062 * size, 0.125 * size, skin(0xf1c9a9, .Plaster))
+    b.cylinder(x, y, base - 0.05 * size, 0.46 * size, 0.044 * size, skin(0x574031))
+    for i in 0..15u64 {
+        let angle = i.to_f64() * GOLDEN
+        let level = i.to_f64() / 14.0
+        let u = size * angle.cos() * 0.125
+        let v = size * angle.sin() * 0.125
+        let root = at(x + u, y + v, base + 0.26 * size)
+        b.tube(at(x + u * 0.2, y + v * 0.2, base - 0.03 * size), root, 0.017 * size, skin(0x4b7344))
+        let green: u32 = match i % 3 { 0 => 0x3e7853, 1 => 0x729847, _ => 0x2a6448 }
+        let rise = 0.04 + 1.4 * level + 0.16 * (angle * 2.0).cos()
+        b.blade(root, Blade { size, angle, rise, reach: 0.84 - 0.45 * level, width: 0.156 + 0.053 * (i.to_f64() * 1.3).cos() }, skin(green))
+    }
+}
+
+fn Builder.planting(mut b: Builder, r: house.Rect, z: f64, flowers: bool) {
+    let count = house.limit((r.w / 0.38).ceil(), 3.0, 34.0)
+    for i in 0..count.to_u64() {
+        let k = i.to_f64()
+        let x = r.x + r.w * (k + 0.5) / count
+        let y = r.y + r.h * (0.5 + 0.19 * (k * 2.4).cos())
+        let size = 0.44 + 0.07 * k.cos()
+        for j in 0..8u64 {
+            let green: u32 = if j % 3 == 0 { 0x749744 } else { 0x3b7842 }
+            b.blade(at(x, y, z), Blade { size, angle: j.to_f64() * GOLDEN + k, rise: 0.08 + 0.2958 * (j % 4).to_f64(), reach: 0.86, width: 0.189 }, skin(green))
+        }
+        if !flowers { continue }
+        for j in 0..2u64 {
+            let n = j.to_f64()
+            let head = at(x + 0.16 * (n * 3.17 + k).cos(), y + 0.14 * (k * 2.39 + n).sin(), z + size * (1.14 + 0.47 * (k * 3.12 + n * 1.78).cos()))
+            b.tube(at(x, y, z), head, 0.012, skin(0x527641))
+            let petal: u32 = if i % 3 == 0 { 0xf6e7d0 } else { 0xe46750 }
+            for q in 0..5u64 { b.blade(head, Blade { size: 0.094, angle: q.to_f64() * std.f64.PI * 0.4 + k, rise: 0.27, reach: 0.99, width: 0.43 }, skin(petal)) }
+            b.cylinder(head.x, head.y, head.z, 0.033, 0.044, skin(0xf6be5c))
+        }
+    }
+}

@@ -1,0 +1,121 @@
+namespace model
+
+const OVERHANG: f64 = 0.62
+
+@derive(Copy)
+struct TopRoof { floor: i32, bounds: house.Rect = house.Rect {}, height: f64 = 0.0 }
+
+fn top_roof(p: house.Plan) -> TopRoof {
+    let top: i32 = 0
+    for s in p.spaces { if s.floor > top { top = s.floor } }
+    let bounds: Option<house.Rect> = .None
+    if p.appearance.roof != .Flat {
+        for s in p.spaces { if s.floor == top && s.is_enclosed() { bounds = .Some(if bounds is .Some(b) { b.join(s.bounds) } else { s.bounds }) } }
+    }
+    if bounds is .Some(b) { TopRoof { floor: top, bounds: b, height: (b.shorter() * 0.19).min(6.2) } } else { TopRoof { floor: top } }
+}
+
+fn clipped(points: [house.Point], width: f64, right: bool) -> Vec<house.Point> {
+    let found: Vec<house.Point> = []
+    if points.len() == 0 { return found }
+    let last = points[points.len() - 1]
+    let before = hip_margin(last, width, right)
+    for p in points {
+        let margin = hip_margin(p, width, right)
+        if (before < 0.0) != (margin < 0.0) {
+            let t = before / (before - margin)
+            found.push(house.point(last.x + t * (p.x - last.x), last.y + t * (p.y - last.y)))
+        }
+        if margin >= 0.0 { found.push(p) }
+        before = margin
+        last = p
+    }
+    found
+}
+
+fn hip_margin(p: house.Point, width: f64, right: bool) -> f64 { (if right { width - p.x } else { p.x }) - p.y }
+
+@derive(Copy)
+struct Slope { width: f64, depth: f64, rise: f64, form: house.RoofForm }
+
+fn Slope.height(s: Slope, y: f64) -> f64 { 0.09 + (y + OVERHANG) * s.rise }
+
+fn Slope.outline(s: Slope, r: house.Rect) -> Vec<house.Point> {
+    let end = if s.form == .SingleSlope { r.bottom() } else { r.bottom().min(s.depth * 0.5) }
+    if end <= r.y + house.EPSILON { return [] }
+    let points: Vec<house.Point> = [house.point(r.x, r.y), house.point(r.right(), r.y), house.point(r.right(), end), house.point(r.x, end)]
+    if s.form != .Hip { return points }
+    clipped(clipped(points, s.width, false), s.width, true)
+}
+
+fn Builder.roof_section(mut b: Builder, room: house.Rect, eaves: house.Rect, slope: Slope, style: house.Appearance, turned: bool) {
+    let roof = skin(roof_colour(style))
+    let wall = skin(plaster_colour(style.finish))
+    for a in edges_of(slope.outline(room)) {
+        if a.is_inner(slope) { continue }
+        b.panel(at(a.from.x, a.from.y, 0.0), at(a.to.x, a.to.y, 0.0), at(a.to.x, a.to.y, slope.height(a.to.y)), at(a.from.x, a.from.y, slope.height(a.from.y)), wall)
+    }
+    let points = slope.outline(eaves)
+    if points.len() < 3 { return }
+    for a in edges_of(points) {
+        let low = slope.height(a.from.y)
+        let high = slope.height(a.to.y)
+        if !a.is_inner(slope) {
+            b.panel(at(a.from.x, a.from.y, low), at(a.to.x, a.to.y, high), at(a.to.x, a.to.y, high + 0.2), at(a.from.x, a.from.y, low + 0.2), roof)
+            continue
+        }
+        let radius = 0.091
+        let run = (a.to.x - a.from.x).abs()
+        let inset = if a.is_hip() { radius / run } else { 0.0 }
+        if inset >= 0.5 { continue }
+        let from = house.point(a.from.x + (a.to.x - a.from.x) * inset, a.from.y + (a.to.y - a.from.y) * inset)
+        let to = house.point(a.to.x - (a.to.x - a.from.x) * inset, a.to.y - (a.to.y - a.from.y) * inset)
+        b.tube(at(from.x, from.y, slope.height(from.y) + 0.225), at(to.x, to.y, slope.height(to.y) + 0.225), radius, roof.toned(1.08))
+    }
+    let tiles = style.cover == .Tile || (style.cover == .Matching && style.finish is .Clay | .Sandstone)
+    let finish: light.Finish = if tiles { if turned { .TileRoofAlongY } else { .TileRoofAlongX } } else if turned { .ZincRoofAlongY } else { .ZincRoofAlongX }
+    let paint = b.paint(skin(roof.colour, finish))
+    let first = b.at.put(points[0].x, points[0].y, slope.height(points[0].y) + 0.2)
+    for i in 1..points.len() - 1 {
+        let p = points[i]
+        let q = points[i + 1]
+        b.mesh.triangle(first, b.at.put(p.x, p.y, slope.height(p.y) + 0.2), b.at.put(q.x, q.y, slope.height(q.y) + 0.2), paint)
+    }
+}
+
+@derive(Copy)
+struct Rim { from: house.Point, to: house.Point }
+
+fn edges_of(points: [house.Point]) -> Vec<Rim> {
+    let n = points.len()
+    [Rim { from: points[i], to: points[(i + 1) % n] } for i in 0..n if points[i].distance(points[(i + 1) % n]) > house.EPSILON]
+}
+
+fn Rim.is_hip(r: Rim) -> bool { (r.to.x - r.from.x).abs() > house.EPSILON && (r.to.y - r.from.y).abs() > house.EPSILON }
+
+fn Rim.is_inner(r: Rim, s: Slope) -> bool {
+    r.is_hip() || (s.form != .SingleSlope && (r.to.y - r.from.y).abs() < house.EPSILON && (r.from.y - s.depth * 0.5).abs() < house.EPSILON)
+}
+
+fn local_rect(frame: house.Rect, r: house.Rect, quarters: u64) -> house.Rect {
+    let size = r.size(quarters)
+    house.Rect.around(frame.local(r.center(), quarters), size.width, size.depth)
+}
+
+fn Builder.pitched_roof(mut b: Builder, p: house.Plan, roof: TopRoof, s: house.Space) {
+    let style = p.appearance
+    let frame = roof.bounds
+    let eaves = p.plot.around(s.bounds, OVERHANG)
+    let single = style.roof == .SingleSlope
+    let start: u64 = if single { p.plot.main_road.index() + 2 } else if frame.w < frame.h { 1 } else { 0 }
+    let count: u64 = match style.roof { .SingleSlope => 1, .Gable => 2, _ => 4 }
+    b.mark(.Roof { room: s.id })
+    for i in 0..count {
+        let quarters = (start + i * (if count == 2 { 2 } else { 1 })) % 4
+        let size = frame.size(quarters)
+        let span = if single { size.depth } else { size.width.min(size.depth) * 0.5 }
+        b.at = Placement.of(frame, quarters, house.STOREY_HEIGHT * (roof.floor + 1).to_f64() + 0.2)
+        let slope = Slope { width: size.width, depth: size.depth, rise: roof.height / span, form: style.roof }
+        b.roof_section(local_rect(frame, s.bounds, quarters), local_rect(frame, eaves, quarters), slope, style, quarters % 2 == 1)
+    }
+}

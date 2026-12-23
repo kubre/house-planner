@@ -1,0 +1,101 @@
+namespace model
+
+const TREAD: Skin = Skin { colour: 0xc08856 }
+const NOSING: Skin = Skin { colour: 0xe7c393 }
+const RAIL: Skin = Skin { colour: 0x38464a }
+const SOFFIT: Skin = Skin { colour: 0xeee3ce }
+
+fn Builder.balustrade(mut b: Builder, x: f64, from: f64, to: f64, z: f64, run: house.StairRun) {
+    let last = run.risers - 1
+    let h = last.to_f64() * run.rise
+    for i in 0..run.risers {
+        let part = i.to_f64() / last.to_f64()
+        let y = from + (to - from) * part
+        let end = i == 0 || i == last
+        b.cylinder(x, y, z + h * part - 0.11, if end { 0.048 } else { 0.023 }, 3.09, RAIL)
+        if end { b.cylinder(x, y, z + h * part, 0.091, 0.065, RAIL) }
+    }
+    b.tube(at(x, from, z + 2.92), at(x, to, z + h + 2.92), 0.069, RAIL)
+    b.tube(at(x, from, z + 3.0), at(x, to, z + h + 3.0), 0.086, TREAD)
+    for rail in [0.93f64, 1.86] { b.tube(at(x, from, z + rail), at(x, to, z + h + rail), 0.024, RAIL) }
+}
+
+fn Builder.landing(mut b: Builder, y: f64, w: f64, d: f64) {
+    b.block(0.0, y, -0.54, w, d, 0.54, SOFFIT)
+    b.block(0.01, y, 0.0, w - 0.02, d, 0.026, skin(0xead7bc))
+}
+
+fn Builder.stair_landing(mut b: Builder, run: house.StairRun, guard: bool) {
+    b.landing(run.near, run.width, run.depth - run.near)
+    if !run.folded { b.landing(0.0, run.width, run.far) }
+    if !guard { return }
+    let left = run.clear.x + (if run.right_first { run.flight } else { 0.0 })
+    b.block(left, run.near - 0.04, 0.0, 0.075, 0.09, 3.0, RAIL)
+    b.block(left, run.near - 0.11, 2.97, run.flight, 0.15, 0.12, TREAD)
+    let count = (run.flight / 0.47).ceil()
+    for i in 1..count.to_u64() + 1 { b.block(left + (run.flight - 0.05) * i.to_f64() / count, run.near - 0.067, 0.0, 0.04, 0.05, 3.0, RAIL) }
+}
+
+fn Builder.stair_flight(mut b: Builder, run: house.StairRun, z: f64) {
+    let clear = run.clear
+    let half = run.risers.to_f64() * run.rise
+    if run.folded {
+        b.block(clear.x, clear.y, z + half - 0.38, clear.w, run.far - clear.y, 0.36, SOFFIT)
+        b.block(clear.x, clear.y, z + half - 0.048, clear.w, run.far - clear.y + 0.055, 0.07, NOSING)
+        b.block(clear.x, run.far - 0.085, z + half + 0.022, clear.w, 0.042, 0.008, TREAD)
+    }
+    let flights: u64 = if run.folded { 2 } else { 1 }
+    for k in 0..flights {
+        let back = k == 1
+        let right = run.folded && back != run.right_first
+        let x = clear.x + (if right { run.flight + 0.055 } else { 0.0 })
+        let width = run.flight - (if run.folded { 0.055 } else { 0.0 })
+        let base = z + (if back { half } else { 0.0 })
+        for i in 0..run.risers {
+            let height = base + (i + 1).to_f64() * run.rise
+            let y = if back { run.far + i.to_f64() * run.tread } else { run.near - i.to_f64() * run.tread }
+            b.block(x, y - 0.042, height - run.rise - 0.03, width, 0.084, run.rise, TREAD)
+            if i == run.risers - 1 { continue }
+            let start = if back { y } else { y - run.tread }
+            b.block(x, start, height - 0.34, width, run.tread + 0.02, 0.3, SOFFIT)
+            b.block(x, start - 0.037, height - 0.06, width, run.tread + 0.082, 0.082, NOSING, 0.013)
+            b.block(x + 0.03, if back { start + 0.05 } else { start + run.tread - 0.068 }, height + 0.022, width - 0.06, 0.027, 0.008, TREAD)
+        }
+        for post in [x + 0.094, x + width - 0.09] { b.balustrade(post, if back { run.far } else { run.near }, if back { run.near } else { run.far }, base + run.rise, run) }
+    }
+}
+
+fn Builder.stairs(mut b: Builder, p: house.Plan, s: house.Space, floor: f64, lower_shown: bool, overhead: bool) -> bool {
+    let up = p.flight(s, .Above) is .Some(_)
+    let down = p.flight(s, .Below) is .Some(_)
+    let run = p.stair_run(s)
+    let quarters = s.facing()
+    b.at = Placement.of(s.bounds, quarters, floor)
+    b.mark(.Stairs { room: s.id })
+    if down {
+        let w = run.width
+        let d = run.depth
+        if !b.cut.is_whole() && !lower_shown {
+            let r = s.bounds
+            b.layer = .Shaft
+            b.shafts.push(light.Shaft { x: r.x.to_f32(), y: r.y.to_f32(), width: r.w.to_f32(), depth: r.h.to_f32() })
+            let deep = house.STOREY_HEIGHT
+            b.block(0.0, 0.0, -deep - 0.12, w, d, 0.12, skin(0xafa08d))
+            for x in [0.0f64, w - 0.08] { b.block(x, 0.0, -deep, 0.08, d, deep, skin(0xbdb3a8)) }
+            for y in [0.0f64, d - 0.08] { b.block(0.0, y, -deep, w, 0.08, deep, skin(0xc7bcac)) }
+        }
+        if !lower_shown { b.stair_flight(run, -house.STOREY_HEIGHT) }
+        b.layer = .Visible
+        if overhead {
+            let c = run.clear
+            let s = skin(s.floor_color())
+            b.sheet(0.0, 0.0, 0.0, c.x, d, s)
+            b.sheet(c.right(), 0.0, 0.0, w - c.right(), d, s)
+            b.sheet(c.x, 0.0, 0.0, c.w, c.y, s)
+            b.sheet(c.x, c.bottom(), 0.0, c.w, d - c.bottom(), s)
+        }
+        b.stair_landing(run, !up)
+    }
+    if up || !down { b.stair_flight(run, 0.0) }
+    up
+}

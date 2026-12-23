@@ -1,0 +1,112 @@
+namespace model
+
+const BODY: Skin = Skin { colour: 0xf4f1e8, finish: .Enamel }
+const TRIM: Skin = Skin { colour: 0x253037 }
+const TYRE: Skin = Skin { colour: 0x191f22 }
+const ALLOY: Skin = Skin { colour: 0xbbc4c6, finish: .Steel }
+
+@derive(Copy)
+struct Section { z: f64, radius: f64, front: f64, back: f64, corner: f64 }
+
+const BODY_SECTIONS: [Section; 15] = [
+    Section { z: 0.57, radius: 2.46, front: 6.17, back: 6.28, corner: 0.74 }
+    Section { z: 0.79, radius: 2.64, front: 6.41, back: 6.43, corner: 0.85 }
+    Section { z: 1.07, radius: 2.68, front: 6.49, back: 6.52, corner: 0.78 }
+    Section { z: 1.17, radius: 2.67, front: 6.52, back: 6.53, corner: 0.77 }
+    Section { z: 1.71, radius: 2.73, front: 6.48, back: 6.47, corner: 0.73 }
+    Section { z: 2.04, radius: 2.75, front: 6.34, back: 6.37, corner: 0.69 }
+    Section { z: 2.48, radius: 2.71, front: 6.13, back: 6.28, corner: 0.68 }
+    Section { z: 2.64, radius: 2.65, front: 5.88, back: 6.21, corner: 0.72 }
+    Section { z: 2.79, radius: 2.58, front: 3.94, back: 6.14, corner: 0.61 }
+    Section { z: 2.86, radius: 2.55, front: 3.73, back: 6.12, corner: 0.55 }
+    Section { z: 3.02, radius: 2.49, front: 3.48, back: 6.02, corner: 0.53 }
+    Section { z: 4.38, radius: 2.15, front: 1.64, back: 5.16, corner: 0.51 }
+    Section { z: 4.53, radius: 2.09, front: 1.37, back: 4.95, corner: 0.51 }
+    Section { z: 4.67, radius: 1.99, front: 1.13, back: 4.62, corner: 0.55 }
+    Section { z: 4.76, radius: 1.67, front: 0.69, back: 4.08, corner: 0.44 }
+]
+
+fn Section.outline(s: Section, x: f64, y: f64) -> [Spot; 28] {
+    let points: [Spot; 28] = [at(x, y, s.z); 28]
+    for i in 0..28u64 {
+        let corner = i / 7
+        let step = (if corner % 2 == 0 { i % 7 } else { 6 - i % 7 }).to_f64()
+        let (sine, cosine) = std.f64.sin_cos(step * std.f64.PI / 12.0)
+        let right = corner is 0 | 3
+        let back = corner < 2
+        let across = s.radius - s.corner * (1.0 - cosine)
+        let along = (if back { s.back } else { s.front }) - s.corner * (1.0 - sine)
+        points[i] = at(if right { x + across } else { x - across }, if back { y + along } else { y - along }, s.z)
+    }
+    points
+}
+
+fn Builder.wheel(mut b: Builder, x: f64, y: f64, side: f64) {
+    let z = 1.017
+    let hub = [
+        Hub { from: -0.62, to: 0.013, radius: 1.03, skin: TYRE }
+        Hub { from: 0.011, to: 0.052, radius: 0.958, skin: skin(0x21272b) }
+        Hub { from: 0.051, to: 0.068, radius: 0.707, skin: ALLOY }
+        Hub { from: 0.067, to: 0.08, radius: 0.609, skin: TRIM }
+        Hub { from: 0.085, to: 0.123, radius: 0.188, skin: ALLOY }
+        Hub { from: 0.122, to: 0.14, radius: 0.098, skin: TRIM }
+    ]
+    for h in hub { b.tube(at(x + side * h.from, y, z), at(x + side * h.to, y, z), h.radius, h.skin) }
+    for i in 0..7u64 {
+        let (s, c) = std.f64.sin_cos(i.to_f64() * 2.0 * std.f64.PI / 7.0)
+        let (q, p) = std.f64.sin_cos(i.to_f64() * 2.0 * std.f64.PI / 7.0 + 0.26)
+        b.tube(at(x + side * 0.097, y + c * 0.16, z + s * 0.16), at(x + side * 0.091, y + p * 0.65, z + q * 0.65), 0.064, ALLOY)
+    }
+    for i in 0..12u64 {
+        let (s, c) = std.f64.sin_cos(i.to_f64() * std.f64.PI / 12.0)
+        let (q, p) = std.f64.sin_cos((i + 1).to_f64() * std.f64.PI / 12.0)
+        b.tube(at(x + side * 0.071, y + 1.094 * c, z + 1.094 * s), at(x + side * 0.071, y + 1.094 * p, z + 1.094 * q), 0.078, TRIM)
+    }
+}
+
+@derive(Copy)
+struct Hub { from: f64, to: f64, radius: f64, skin: Skin }
+
+fn Builder.car(mut b: Builder, x: f64, y: f64) {
+    b.block(x - 2.41, y - 5.84, 0.43, 4.82, 11.68, 0.83, TRIM, 0.71)
+    let below = BODY_SECTIONS[0].outline(x, y)
+    for i in 1..BODY_SECTIONS.len() {
+        let above = BODY_SECTIONS[i].outline(x, y)
+        let s = match i { 11 => skin(0x2d404a, .Glazed), 1 | 3 | 10 | 12 => TRIM, _ => BODY }
+        for k in 0..28u64 { b.panel(below[k], below[(k + 1) % 28], above[(k + 1) % 28], above[k], s) }
+        below = above
+    }
+    b.block(x - 1.67, y - 0.69, 4.73, 3.34, 4.77, 0.031, BODY, 0.44)
+    b.block(x - 2.08, y + 4.64, 4.465, 4.16, 0.86, 0.119, BODY, 0.22)
+    b.block(x - 1.12, y + 5.452, 4.41, 2.24, 0.022, 0.075, skin(0x993629), 0.011)
+    b.block(x - 1.73, y - 6.51, 1.41, 3.46, 0.18, 0.66, TRIM, 0.07)
+    for i in 0..4u64 { b.block(x - 1.68, y - 6.54, 1.45 + i.to_f64() * 0.15, 3.36, 0.07, 0.034, skin(0x495559)) }
+    b.block(x - 0.87, y - 6.57, 1.2, 1.74, 0.083, 0.4, skin(0xf3efe0), 0.031)
+    b.block(x - 1.94, y + 6.353, 2.25, 3.88, 0.059, 0.256, TRIM, 0.024)
+    b.block(x - 0.911, y + 6.46, 1.36, 1.822, 0.077, 0.535, skin(0x57616a), 0.03)
+    b.block(x - 0.82, y + 6.534, 1.43, 1.64, 0.043, 0.392, skin(0xece8d7), 0.021)
+    for i in [-1.0f64, 1.0] {
+        let side = x + i * 2.75
+        b.wheel(side, y - 4.05, i)
+        b.wheel(side, y + 4.2, i)
+        for k in 0..2u64 {
+            let door = y - 0.105 + 3.45 * k.to_f64()
+            b.tube(at(side, door, 2.56), at(side, door + 0.52, 2.56), 0.042, skin(0xa5aaa8))
+            let post = y + 0.61 + k.to_f64() * 4.0
+            b.panel(at(x + i * 2.505, post, 3.0), at(x + i * 2.505, post + i * 0.227, 3.0), at(x + i * 2.16, post + i * 0.227 - 0.18, 4.39), at(x + i * 2.16, post - 0.18, 4.39), TRIM)
+        }
+        b.tube(at(side, y - 2.95, 0.83), at(side, y + 3.1, 0.83), 0.066, TRIM)
+        b.tube(at(x + i * 2.45, y - 2.54, 2.98), at(x + i * 2.74, y - 2.52, 3.22), 0.081, TRIM)
+        b.ball(x + i * 2.71, y - 2.55, 3.278, 0.29, 0.19, 0.122, TRIM, 12)
+        b.ball(x + i * 2.71, y - 2.57, 3.341, 0.29, 0.19, 0.099, skin(BODY.colour), 12)
+        let lamp = x + (if i < 0.0 { -2.485 } else { 1.11 })
+        b.block(lamp, y - 6.426, 2.06, 1.375, 0.55, 0.337, TRIM, 0.16)
+        b.block(lamp + 0.093, y - 6.445, 2.18, 1.18, 0.209, 0.13, skin(0xebf5f5), 0.083)
+        b.block(lamp, y + 5.88, 2.169, 1.375, 0.548, 0.465, skin(0x6e2121), 0.154)
+        b.block(lamp + 0.052, y + 6.178, 2.38, 1.271, 0.263, 0.151, skin(0xdc3e31), 0.101)
+        b.block(lamp + 0.078, y + 6.29, 2.236, 1.203, 0.152, 0.072, skin(0xe8946c), 0.046)
+        b.block(x + i * 1.91 - 0.246, y + 6.517, 1.03, 0.492, 0.039, 0.091, skin(0xba4632))
+    }
+    b.block(x - 0.18, y + 6.4, 2.23, 0.36, 0.066, 0.216, ALLOY, 0.025)
+    b.tube(at(x - 0.68, y + 6.058, 3.091), at(x + 0.64, y + 5.95, 3.209), 0.026, TRIM)
+}

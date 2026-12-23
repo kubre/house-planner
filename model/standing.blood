@@ -1,0 +1,105 @@
+namespace model
+
+@derive(Copy)
+struct Stance { place: house.Point, aim: house.Point }
+
+fn on_plan(s: house.Space, x: f64, y: f64) -> house.Point {
+    let r = s.bounds.placed(house.rect(x, y, 0.0, 0.0), s.facing())
+    house.point(r.x, r.y)
+}
+
+fn landing(p: house.Plan, s: house.Space, upper: bool) -> house.Point {
+    let run = p.stair_run(s)
+    let y = if upper && !run.folded { (run.far + run.clear.y) * 0.5 } else { (run.near + run.clear.bottom()) * 0.5 }
+    on_plan(s, run.clear.x + run.flight * (if run.folded && upper != run.right_first { 1.5 } else { 0.5 }), y)
+}
+
+fn stair_stance(p: house.Plan, s: house.Space, descending: bool) -> Stance {
+    let run = p.stair_run(s)
+    let x = run.clear.x + run.flight * (if run.folded && descending != run.right_first { 1.5 } else { 0.5 })
+    Stance { place: landing(p, s, descending), aim: on_plan(s, x, if descending && !run.folded { run.near } else { run.far }) }
+}
+
+fn preferred_stance(s: house.Space, set: house.Fittings, w: f64, d: f64) -> Stance {
+    let usual = Stance { place: house.point((w * 0.22).min(2.63), d - 1.34), aim: house.point(w * 0.53, d * 0.34) }
+    match s.kind {
+        .Stairs | .Passage => Stance { place: house.point(w * 0.5, d - 1.24), ..usual }
+        .Parking => Stance { place: house.point(w * 0.1, d - 1.03), ..usual }
+        .Garden => Stance { place: house.point(w * 0.49, d - 1.03), ..usual }
+        .Bedroom => Stance { place: house.point(w - 1.83, d - 1.43), ..usual }
+        .Office | .Gym => Stance { aim: house.point(w * 0.5, (d * 0.31).min(3.9)), ..usual }
+        .Kitchen => Stance { place: house.point(w * 0.48, d - (if set.setup == .Parallel { 3.14 } else { 1.0 })), aim: house.point(w * 0.5, 1.38) }
+        .Bath => {
+            let side: f64 = if set.setup == .Shower { 1.03 } else if w < 5.15 { w - 1.0 } else { w * 0.4 }
+            Stance { place: house.point(side, if set.setup == .BathTub { house.mm(760.0) + 1.1 } else { 1.06 }), aim: house.point(w * 0.56, d - 1.21) }
+        }
+        .Hall => Stance { place: before_screen(set, usual) ?? usual.place, ..usual }
+        _ => usual
+    }
+}
+
+fn before_screen(set: house.Fittings, usual: Stance) -> Option<house.Point> {
+    for item in set.pieces {
+        if item.article != .MediaUnit { continue }
+        let eye = item.bounds.local(usual.place, item.turn)
+        let aim = item.bounds.local(usual.aim, item.turn)
+        let size = item.size()
+        if eye.y > size.depth || aim.y <= size.depth { continue }
+        let line = eye.x + (aim.x - eye.x) * (size.depth - eye.y) / (aim.y - eye.y)
+        if line < -0.45 || line > size.width + 0.45 { continue }
+        let r = item.bounds.placed(house.rect(size.width * 0.5, size.depth + 1.15, 0.0, 0.0), item.turn)
+        return .Some(house.point(r.x, r.y))
+    }
+    .None
+}
+
+fn is_clear_of(set: house.Fittings, at: house.Point, near_carpets: bool) -> bool {
+    !set.pieces.any { item =>
+        item.article.is_solid() && (gap_to(item.article.footprint(item.bounds), at) < house.PERSON_RADIUS || (near_carpets && item.bounds.inset(-house.PERSON_RADIUS).contains(at)))
+    }
+}
+
+struct Search { size: house.Size, clear: house.Rect, set: house.Fittings, wanted: Stance, cost: f64 = 1e30, best: Option<house.Point> = .None }
+
+fn Search.consider(mut q: Search, p: house.Plan, w: Walkway, s: house.Space, at: house.Point, wide: bool) {
+    let x = at.x - q.wanted.place.x
+    let y = at.y - q.wanted.place.y
+    let cost = x * x + y * y + 6.0 * (3.3 - at.distance(q.wanted.aim)).max(0.0)
+    if cost >= q.cost || !is_clear_of(q.set, at, wide) { return }
+    let here = on_plan(s, at.x, at.y)
+    if !w.is_clear(p, here, here) { return }
+    if !s.is_enclosed() {
+        let ahead = (q.wanted.aim.y - at.y).atan2(q.wanted.aim.x - at.x)
+        for turn in [-0.28f64, 0.0, 0.28] {
+            let (v, u) = std.f64.sin_cos(ahead + turn)
+            if !w.is_clear(p, here, on_plan(s, at.x + 12.0 * u, at.y + 12.0 * v)) { cost += 100.0 }
+            for item in q.set.pieces { if blocks_step(item.bounds, at, house.point(at.x + 6.0 * u, at.y + 6.0 * v)) { cost += 100.0 } }
+        }
+        if cost >= q.cost { return }
+    }
+    q.cost = cost
+    q.best = .Some(at)
+}
+
+fn room_stance(p: house.Plan, w: Walkway, s: house.Space, furnished: bool) -> Option<Stance> {
+    let size = s.bounds.size(s.facing())
+    let clear = p.interior(s).inset(house.PERSON_RADIUS + 0.035)
+    if clear.w < 0.0 || clear.h < 0.0 { return .None }
+    let set = if furnished { p.fittings(s) } else { house.Fittings {} }
+    let wanted = preferred_stance(s, set, size.width, size.depth)
+    let place = house.point(house.limit(wanted.place.x, clear.x, clear.right()), house.limit(wanted.place.y, clear.y, clear.bottom()))
+    let q = Search { size, clear, set: move set, wanted: Stance { place, ..wanted } }
+    q.consider(p, w, s, place, true)
+    if q.best is .None { for wide in [true, false] {
+        for i in 0..13u64 { for j in 0..13u64 { q.consider(p, w, s, house.point(clear.x + clear.w * i.to_f64() / 12.0, clear.y + clear.h * j.to_f64() / 12.0), wide) } }
+        for i in 0..q.set.pieces.len() {
+            let r = q.set.pieces[i].bounds.inset(-house.PERSON_RADIUS - 0.012)
+            let x = house.limit(place.x, r.x, r.right())
+            let y = house.limit(place.y, r.y, r.bottom())
+            for spot in [house.point(x, r.y), house.point(x, r.bottom()), house.point(r.x, y), house.point(r.right(), y)] { if clear.contains(spot) { q.consider(p, w, s, spot, wide) } }
+        }
+        if q.best is .Some(_) { break }
+    } }
+    let best = q.best?
+    .Some(Stance { place: on_plan(s, best.x, best.y), aim: on_plan(s, wanted.aim.x, wanted.aim.y) })
+}

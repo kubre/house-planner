@@ -1,0 +1,215 @@
+namespace model
+
+fn Builder.squat_pan(mut b: Builder, w: f64, d: f64, metal: Skin) {
+    let x = w * 0.5
+    b.block(0.0, 0.0, 0.019, w, d, 0.115, PORCELAIN, 0.21)
+    b.block(x - 0.39, 0.11, 0.136, 0.78, d - 0.22, 0.012, skin(0x99afb1), 0.36)
+    b.block(x - 0.31, 0.2, 0.15, 0.62, d - 0.41, 0.011, skin(0xc0d6d8), 0.29)
+    b.cylinder(x, 0.49, 0.163, 0.184, 0.016, skin(0x506a70))
+    for left in [0.1f64, w - 0.42] { for j in 0..7u64 { b.block(left, 0.31 + j.to_f64() * 0.2, 0.137, 0.32, 0.057, 0.036, skin(0xdce4e1), 0.02) } }
+    if !b.fixtures { return }
+    b.cylinder(x, 0.087, 0.15, 0.063, 2.31, PIPE)
+    b.block(x - 0.42, 0.03, 2.4, 0.84, 0.094, 0.65, metal, 0.067)
+    b.block(x - 0.18, 0.13, 2.61, 0.36, 0.034, 0.23, skin(0xdfedef), 0.04)
+}
+
+fn Builder.toilet(mut b: Builder, w: f64, d: f64, toilet: house.Toilet, metal: Skin) {
+    if toilet == .SquatPan { return b.squat_pan(w, d, metal) }
+    let white = skin(PORCELAIN.colour, .Polished)
+    let trim = skin(metal.colour, .Polished)
+    let x = w * 0.5
+    let y = d - 0.84
+    match toilet {
+        .WallHung => {
+            b.block(0.13, 0.0, 0.64, w - 0.26, 0.59, 0.65, white, 0.11)
+            if b.fixtures {
+                b.block(x - 0.42, 0.0, 3.08, 0.84, 0.055, 0.5, trim, 0.057)
+                b.block(x - 0.31, 0.056, 3.17, 0.36, 0.029, 0.31, white, 0.035)
+                b.block(x + 0.08, 0.056, 3.17, 0.23, 0.029, 0.31, white, 0.035)
+            }
+        }
+        .Washlet => {
+            b.block(0.14, 0.04, 0.015, w - 0.28, d - 0.53, 0.83, white, 0.34)
+            b.block(0.045, 0.02, 0.23, w - 0.09, 0.78, 1.13, white, 0.24)
+            b.block(0.12, 0.16, 1.33, w - 0.24, 0.66, 0.22, skin(0xe3edeb, .Polished), 0.18)
+            b.block(x - 0.21, 0.801, 1.434, 0.42, 0.033, 0.047, skin(0x3888a0, .Polished))
+        }
+        _ => {
+            b.block(0.14, 0.04, 0.015, w - 0.28, d - 0.53, 0.83, white, 0.34)
+            b.block(0.02, 0.02, 0.86, w - 0.04, 0.54, 1.75, white, 0.13)
+            b.block(0.0, 0.007, 2.6, w, 0.58, 0.08, skin(0xe4e5db, .Polished), 0.14)
+            b.cylinder(x, 0.29, 2.685, 0.096, 0.023, trim)
+        }
+    }
+    b.loft([
+        ring(x, y - 0.082, 0.58, w * 0.325, 0.54)
+        ring(x, y - 0.026, 0.79, w * 0.452, 0.735)
+        ring(x, y, 1.076, w * 0.49, 0.817)
+        ring(x, y, 1.25, w * 0.494, 0.829)
+    ], white)
+    b.rim(x, y, 1.249, w * 0.494, 0.829, 0.121, 0.045, white)
+    b.loft([ring(x, y, 1.251, w * 0.494 - 0.121, 0.708), ring(x, y, 1.108, w * 0.344, 0.616)], skin(0xf3f5f2, .Polished))
+    b.loft([ring(x, y, 1.108, w * 0.344, 0.616), ring(x, y - 0.118, 0.89, w * 0.212, 0.343)], skin(0xbacbc8, .Polished))
+    b.cylinder(x, y - 0.118, 0.874, w * 0.224, 0.025, skin(0x98b4b8, .Polished))
+    b.rim(x, y + 0.008, 1.3, w * 0.49, 0.815, 0.153, 0.056, skin(0xfdfbf7, .Polished))
+    b.rim(x, y + 0.008, 1.356, w * 0.49 - 0.021, 0.794, 0.114, 0.029, skin(0xfffef8, .Polished))
+    for side in [-0.31f64, 0.31] { b.block(x + side - 0.064, y - 0.784, 1.273, 0.128, 0.135, 0.111, metal, 0.043) }
+}
+
+fn Builder.rinse_spray(mut b: Builder, w: f64, metal: Skin) {
+    let x = w + 0.198
+    b.block(x - 0.064, 0.015, 2.42, 0.13, 0.155, 0.13, metal, 0.04)
+    b.block(x - 0.072, 0.06, 2.961, 0.144, 0.172, 0.093, metal, 0.028)
+    b.shower_hose(x, 0.137, 2.48, x + 0.093, 2.895, 1.745, metal)
+    b.tube(at(x + 0.093, 0.146, 2.89), at(x - 0.015, 0.201, 3.368), 0.056, metal)
+    b.tube(at(x - 0.015, 0.2, 3.368), at(x - 0.045, 0.394, 3.349), 0.081, metal)
+}
+
+fn Builder.vessel_basin(mut b: Builder, w: f64, d: f64, top: f64, metal: Skin) {
+    let white = skin(PORCELAIN.colour, .Polished)
+    let x = w * 0.5
+    let r = ((d - 0.26) * 0.48).min(w * 0.42)
+    let y = d - r - 0.039
+    b.loft([ring(x, y, top, r * 0.64, r * 0.64), ring(x, y, top + 0.222, r * 0.953, r * 0.953), ring(x, y, top + 0.324, r, r)], white)
+    b.rim(x, y, top + 0.323, r, r, 0.073, 0.113, white)
+    b.loft([ring(x, y, top + 0.331, r - 0.073, r - 0.073), ring(x, y, top + 0.159, r * 0.707, r * 0.707)], white)
+    b.loft([ring(x, y, top + 0.159, r * 0.707, r * 0.707), ring(x, y, top + 0.083, r * 0.53, r * 0.53)], skin(0xe2e7e6, .Polished))
+    b.cylinder(x, y, top + 0.069, r * 0.53, 0.014, skin(0xcedad9, .Polished))
+    b.drain(x, y, top + 0.083, false)
+    b.faucet(x, 0.113, top, house.mm(310.0), metal)
+}
+
+fn Builder.inset_basin(mut b: Builder, w: f64, d: f64, top: f64, opening: house.Rect, metal: Skin) {
+    let white = skin(PORCELAIN.colour, .Polished)
+    let depth = house.mm(126.0)
+    b.slab(house.rect(0.12, 0.22, w - 0.24, d - 0.32), top, 0.14, white, [opening])
+    b.bowl(opening, top + 0.14, depth, house.mm(72.0), white)
+    b.drain(opening.mid_x(), opening.mid_y(), top + 0.14 - depth, false)
+    b.faucet(w * 0.5, 0.13, top, 0.75, metal)
+}
+
+fn Builder.washbasin(mut b: Builder, w: f64, d: f64, decor: house.Decor) {
+    let metal = metal_of(decor)
+    let x = w * 0.5
+    let vessel = decor.basin == .Vessel
+    let top = house.mm(if vessel { 732.0 } else { 800.0 })
+    let opening = house.rect(0.19, 0.31, w - 0.38, d - 0.47)
+    if decor.basin == .Pedestal {
+        let white = skin(PORCELAIN.colour, .Polished)
+        b.loft([ring(x, d * 0.46, 0.01, 0.31, 0.28), ring(x, d * 0.46, 1.92, 0.245, 0.24), ring(x, d * 0.46, 2.39, 0.42, 0.351)], white)
+        b.slab(house.rect(0.024, 0.019, w - 0.048, d - 0.042), 2.33, top - 2.33, white, [opening])
+    } else {
+        let openings: Vec<house.Rect> = if vessel { [] } else { [opening] }
+        b.slab(house.rect(0.04, 0.05, w - 0.08, d - 0.18), 0.77, top - 0.89, skin(decor.palette.materials().cabinet), openings)
+        let drawer = (top - 0.92) * 0.5
+        for z in [0.77f64, 0.77 + drawer] { b.cabinet_front(0.05, d - 0.06, z, w - 0.1, drawer - 0.016, decor) }
+        b.counter(w, d, top, 0.139, decor, openings)
+    }
+    if vessel { b.vessel_basin(w, d, top, metal) } else { b.inset_basin(w, d, top, opening, metal) }
+    let width = w - 0.12
+    let height = if decor.mirror == .Round { width } else { 2.93 }
+    let base = 5.04 - height * 0.5
+    b.lamp(x, 0.41, base + height, 0.64)
+    if !b.fixtures { return }
+    b.mirror(x, 0.095, base, width, height, decor.mirror, skin(metal.colour, .Steel))
+    b.mirror(x, 0.108, base + 0.069, width - 0.134, height - 0.138, decor.mirror, skin(0x9ab2bb, .Mirror))
+    b.block(0.11, 0.027, base + height + 0.061, w - 0.22, 0.218, 0.078, skin(0xffedc6, .Lamp))
+}
+
+fn Builder.mirror(mut b: Builder, x: f64, y: f64, z: f64, w: f64, h: f64, shape: house.Mirror, s: Skin) {
+    if shape == .Rectangular { return b.block(x - w * 0.5, y - 0.012, z, w, 0.012, h, s) }
+    let arch = shape == .Arch
+    let center = if arch { z + h - w * 0.5 } else { z + h * 0.5 }
+    if arch { b.block(x - w * 0.5, y - 0.012, z, w, 0.012, center - z, s) }
+    b.disc(x, y, center, w * 0.5, w * 0.5, 0.0, s, if arch { 20 } else { 40 })
+}
+
+fn Builder.disc(mut b: Builder, x: f64, y: f64, z: f64, across: f64, up: f64, lean: f64, s: Skin, steps: u64 = 40) {
+    let paint = b.paint(s)
+    let (tilt, level) = std.f64.sin_cos(lean)
+    let origin = b.at.put(x, y, z)
+    let last = b.at.put(x + level * across, y, z + tilt * across)
+    for i in 1..steps + 1 {
+        let (sine, cosine) = std.f64.sin_cos(i.to_f64() * std.f64.PI / 20.0)
+        let u = cosine * across
+        let v = sine * up
+        let next = b.at.put(x + level * u - tilt * v, y, z + tilt * u + level * v)
+        b.mesh.triangle(origin, last, next, paint)
+        last = next
+    }
+}
+
+fn Builder.shower_hose(mut b: Builder, x: f64, wall: f64, z: f64, end: f64, height: f64, drop: f64, metal: Skin) {
+    let last = at(x, wall, z)
+    for i in 1..11u64 {
+        let t = i.to_f64() * 0.1
+        let (sine, cosine) = std.f64.sin_cos(t * std.f64.PI)
+        let next = at(x + (end - x) * (0.5 - 0.5 * cosine), wall + 0.135 * sine, z + (height - z) * t - 4.0 * drop * t * (1.0 - t))
+        b.tube(last, next, 0.023, metal)
+        last = next
+    }
+}
+
+fn Builder.shower_head(mut b: Builder, x: f64, wall: f64, head: house.ShowerHead, metal: Skin) {
+    if head != .Hand {
+        b.cylinder(x, wall + 0.15, 3.18, 0.048, 3.94, metal)
+        b.block(x - 0.046, wall + 0.093, 7.01, 0.092, 1.26, 0.114, metal, 0.045)
+        if head == .Round {
+            b.cylinder(x, wall + 1.22, 6.94, 0.411, 0.12, metal)
+            b.cylinder(x, wall + 1.22, 6.91, 0.369, 0.042, skin(0xc2ccc9))
+        } else {
+            b.block(x - 0.55, wall + 0.67, 6.948, 1.1, 1.1, 0.116, metal, 0.042)
+            b.block(x - 0.506, wall + 0.714, 6.93, 1.012, 1.012, 0.021, skin(0xc5d2d1))
+            for i in 0..5u64 { for j in 0..5u64 { b.cylinder(x - 0.38 + i.to_f64() * 0.19, wall + 0.84 + j.to_f64() * 0.19, 6.901, 0.027, 0.03, PIPE) } }
+        }
+    }
+    if head is .Hand | .Dual {
+        let rail = if head == .Dual { x - 0.58 } else { x }
+        b.cylinder(rail, wall + 0.176, 3.54, 0.041, 2.55, metal)
+        for z in [3.59f64, 5.93] { b.block(rail - 0.051, wall, z, 0.102, 0.206, 0.1, metal) }
+        b.block(rail - 0.078, wall + 0.13, 5.023, 0.16, 0.239, 0.136, metal)
+        b.shower_hose(x + 0.14, wall + 0.299, 3.19, rail, 4.906, 2.29, metal)
+        b.tube(at(rail, wall + 0.299, 4.906), at(rail, wall + 0.52, 5.564), 0.063, metal)
+        b.tube(at(rail, wall + 0.51, 5.54), at(rail, wall + 0.614, 5.509), 0.225, metal)
+        b.tube(at(rail, wall + 0.61, 5.51), at(rail, wall + 0.629, 5.504), 0.19, skin(0xd3e3e0))
+    }
+    b.block(x - 0.31, wall + 0.01, 3.12, 0.62, 0.22, 0.38, metal, 0.086)
+    b.block(x - 0.13, wall + 0.205, 3.22, 0.26, 0.122, 0.17, skin(0xc8d7d5), 0.037)
+}
+
+fn Builder.oval_bath(mut b: Builder, w: f64, d: f64, metal: Skin) {
+    let x = w * 0.5
+    let y = d * 0.5
+    b.loft([ring(x, y, 0.023, x * 0.76, y * 0.73), ring(x, y, 0.486, x * 0.87, y * 0.85), ring(x, y, 1.86, x, y)], PORCELAIN)
+    b.rim(x, y, 1.857, x, y, 0.115, 0.092, PORCELAIN)
+    b.rim(x, y, 1.823, x - 0.079, y - 0.079, x.min(y) - 0.079, 0.02, skin(0xb2d7dd))
+    b.rim(x, y, 1.847, x - 0.198, y - 0.198, 0.015, 0.007, skin(0xc3e2e5))
+    if !b.fixtures { return }
+    b.block(x - 0.36, 0.011, 2.188, 0.72, 0.13, 0.251, metal, 0.062)
+    b.block(x - 0.058, 0.126, 2.281, 0.116, 0.584, 0.082, metal, 0.025)
+    b.cylinder(x, 0.644, 2.237, 0.057, 0.073, metal)
+}
+
+fn Builder.bath(mut b: Builder, w: f64, d: f64, decor: house.Decor) {
+    let metal = metal_of(decor)
+    if decor.oval_tub { return b.oval_bath(w, d, metal) }
+    let towel = skin(decor.palette.materials().textile)
+    b.block(0.0, 0.0, 0.023, w, d, 1.68, PORCELAIN, 0.41)
+    b.block(0.142, 0.142, 1.7, w - 0.284, d - 0.284, 0.044, skin(0xd4e3df), 0.59)
+    b.block(0.21, 0.21, 1.749, w - 0.42, d - 0.42, 0.019, skin(0x9bcbd4), 0.63)
+    b.cylinder(0.69, d * 0.5, 1.769, 0.086, 0.016, PIPE)
+    b.faucet(0.49, 0.11, 1.7, 0.82, metal)
+    b.block(w - 1.52, d - 0.35, 1.7, 1.04, 0.35, 0.063, towel, 0.05)
+    b.block(w - 1.52, d, 0.79, 1.04, 0.027, 0.973, towel, 0.012)
+}
+
+fn Builder.shower_tray(mut b: Builder, w: f64, d: f64, metal: Skin) {
+    b.block(0.0, 0.0, 0.015, w, d, 0.114, PORCELAIN, 0.04)
+    b.block(0.084, 0.082, 0.131, w - 0.168, d - 0.164, 0.012, skin(0xcfdeda), 0.054)
+    b.block(0.12, 0.17, 0.145, 0.046, d - 0.18, 0.084, metal)
+    b.cylinder(w * 0.5, d * 0.5, 0.145, 0.157, 0.017, PIPE)
+    if !b.fixtures { return }
+    for y in [0.18f64, d - 0.04] { b.block(0.113, y, 0.155, 0.064, 0.07, 6.52, metal) }
+    b.block(0.109, 0.173, 6.66, 0.075, d - 0.164, 0.085, metal)
+    b.block(0.109, d - 0.183, 2.77, 0.091, 0.15, 1.22, metal)
+}

@@ -1,0 +1,27 @@
+namespace model
+
+@derive(Copy, Eq)
+pub enum Subject {
+    Nothing
+    Site
+    Floor { room: i32 }
+    Wall { room: i32, side: house.Side }
+    Door { room: i32, side: house.Side, other: Option<i32> }
+    Window { room: i32, side: house.Side }
+    Fitting { room: i32, index: u64 }
+    Stairs { room: i32 }
+    Ceiling { room: i32 }
+    Column
+    Roof { room: i32 }
+}
+
+pub fn Subject.room(s: Subject) -> Option<i32> {
+    match s {
+        .Nothing | .Site | .Column => .None
+        .Floor { room } | .Stairs { room } | .Ceiling { room } | .Roof { room } => .Some(room)
+        .Wall { room, .. } | .Door { room, .. } | .Window { room, .. } | .Fitting { room, .. } => .Some(room)
+    }
+}
+
+@derive(Copy)
+struct Part { first: u32, subject: Subject }

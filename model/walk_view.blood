@@ -1,0 +1,165 @@
+namespace model
+
+const CHEST: f64 = PERSON_HEIGHT * 0.51
+const MARK: Skin = Skin { colour: 0x007e83 }
+
+fn eye_lens(w: f64, h: f64) -> f64 { (w * 0.53).max((h * 0.785).min((w * 0.82).max(h * 0.44))) }
+
+fn Walk.shown_level(w: Walk, p: house.Plan) -> i32 {
+    if w.errand is .Climbing { climb, .. } && p.space(climb.lower) is .Some(s) { s.floor } else { w.level }
+}
+
+pub fn Walk.picture(w: Walk, p: house.Plan, hour: light.Hour) -> Picture {
+    let level = w.shown_level(p)
+    Picture {
+        scope: if w.viewpoint == .Eyes { Scope.Inside { level } } else { Scope.Following { level } }
+        hour
+        furniture: w.furnished
+        open_entrance: !p.plot.is_flat()
+        window_marks: false
+    }
+}
+
+pub fn Walk.camera(w: Walk, p: house.Plan, frame: Frame) -> light.Camera {
+    let (sine, cosine) = std.f64.sin_cos(w.yaw)
+    if w.viewpoint == .Eyes {
+        let (rise, run) = std.f64.sin_cos(w.pitch)
+        let lens = eye_lens(frame.width, frame.height)
+        if p.spaces.is_empty() { lens = lens.min(frame.width * 0.7) }
+        return light.Camera {
+            x: w.position.x.to_f32()
+            y: w.position.y.to_f32()
+            z: (w.height + EYE_HEIGHT).to_f32()
+            sine: sine.to_f32()
+            cosine: cosine.to_f32()
+            rise: rise.to_f32()
+            run: run.to_f32()
+            scale: (lens * w.lens).to_f32()
+            offset_x: (frame.width * 0.5).to_f32()
+            offset_y: (frame.height * (0.5 + w.drop)).to_f32()
+            perspective: true
+        }
+    }
+    let (rise, run) = std.f64.sin_cos(w.tilt)
+    let scale = (frame.width / 13.6).min(frame.height / 12.4) * w.zoom
+    let place = house.point(frame.width * 0.5, frame.height * 0.545)
+    if p.spaces.is_empty() {
+        let o = Outline { center: w.position, middle: w.height + CHEST, sine: -sine, cosine, rise, run }
+        for corner in p.plot.outline(.Land) { for z in [0.0f64, PERSON_HEIGHT] { o.include(corner, z) } }
+        o.include_surroundings(p.plot)
+        let whole = o.camera(Orbit { azimuth: 0.0, tilt: 0.0 }, frame)
+        let zoom = w.zoom.max(frame.height * 0.039 / (PERSON_HEIGHT * whole.scale.to_f64()))
+        let near = (zoom - 1.0).abs().min(1.0)
+        scale = whole.scale.to_f64() * zoom
+        place = house.point(whole.offset_x.to_f64() * (1.0 - near) + frame.width * 0.5 * near, whole.offset_y.to_f64() * (1.0 - near) + frame.height * 0.5 * near)
+    }
+    light.Camera {
+        x: w.position.x.to_f32()
+        y: w.position.y.to_f32()
+        z: (w.height + CHEST).to_f32()
+        sine: (-sine).to_f32()
+        cosine: cosine.to_f32()
+        rise: rise.to_f32()
+        run: run.to_f32()
+        scale: scale.to_f32()
+        offset_x: place.x.to_f32()
+        offset_y: place.y.to_f32()
+        perspective: false
+    }
+}
+
+pub fn Walk.parts(w: Walk, p: house.Plan, m: Model) -> light.Mesh {
+    let b = Builder { room: m.room_index(w.room) }
+    if w.viewpoint == .Person {
+        let (v, u) = std.f64.sin_cos(w.bearing)
+        b.at = Placement { x: w.position.x, y: w.position.y, z: w.height + 0.023, u, v }
+        b.person(w.stride, w.motion)
+    }
+    if !(w.errand is .Approach { .. }) { return move b.mesh }
+    let goal = w.route[0]
+    b.at = Placement { z: w.ground_at(p, goal) + 0.047 }
+    b.rim(goal.x, goal.y, 0.0, 0.41, 0.41, 0.13, 0.016, skin(0xf9faf5))
+    b.rim(goal.x, goal.y, 0.017, 0.38, 0.38, 0.072, 0.012, MARK)
+    b.cylinder(goal.x, goal.y, 0.012, 0.14, 0.026, MARK)
+    if w.viewpoint == .Eyes { return move b.mesh }
+    let from = w.position
+    for i in 0..w.route.len() {
+        let to = w.route[w.route.len() - 1 - i]
+        let count = (from.distance(to) / 0.55).ceil().min(80.0)
+        for j in 1..count.max(1.0).to_u64() {
+            let part = j.to_f64() / count
+            let at = house.point(from.x + (to.x - from.x) * part, from.y + (to.y - from.y) * part)
+            b.at = Placement { z: w.ground_at(p, at) + 0.047 }
+            b.cylinder(at.x, at.y, 0.0, 0.061, 0.019, MARK)
+        }
+        from = to
+    }
+    move b.mesh
+}
+
+fn Walk.ground_at(w: Walk, p: house.Plan, at: house.Point) -> f64 {
+    if w.level > 0 { storey_height(w.level) } else { w.way.ground_height(p.plot, at, room_at(p, 0, at) is .Some(_)) }
+}
+
+pub fn Walk.look_at(mut w: Walk, place: house.Point, z: f64) {
+    let distance = w.position.distance(place)
+    if distance < 0.45 { return }
+    w.yaw = heading(w.position, place)
+    w.pitch = house.limit((z - EYE_HEIGHT).atan2(distance), -1.13, 1.25)
+    w.drop = 0.0
+}
+
+pub fn Walk.face_wall(mut w: Walk, p: house.Plan, side: house.Side, at: f64, height: f64) {
+    let .Some(id) = w.room else { return }
+    let .Some(s) = p.space(id) else { return }
+    let width = s.bounds.wall_length(side)
+    let depth = s.bounds.reach(side)
+    let margin = EDGE + 0.035
+    if s.bounds.local(w.position, side.index()).y < 4.6 {
+        let best: f64 = 0.0
+        let far = (depth - margin).min(7.0)
+        for i in 0..9u64 {
+            let back = far - (far - margin) * i.to_f64() / 8.0
+            if back < margin || back <= best { break }
+            for j in 0..12u64 {
+                let x = if j == 0 { house.limit(at, margin, width - margin) } else { margin + (width - 2.0 * margin) * (j - 1).to_f64() / 10.0 }
+                let score = back - 0.28 * (at - x).abs()
+                let r = s.bounds.placed(house.rect(x, back, 0.0, 0.0), side.index())
+                let spot = house.point(r.x, r.y)
+                if score <= best || !w.way.is_clear(p, spot, spot) { continue }
+                w.position = spot
+                best = score
+            }
+        }
+    }
+    let r = s.bounds.placed(house.rect(at, 0.0, 0.0, 0.0), side.index())
+    w.look_at(house.point(r.x, r.y), height)
+    w.lens = house.limit(w.position.distance(house.point(r.x, r.y)) / 5.4, 0.69, 1.0)
+}
+
+pub fn Walk.frame_on_wall(mut w: Walk, p: house.Plan, side: house.Side, along: house.Span, heights: house.Span, frame: Frame) {
+    w.face_wall(p, side, along.middle(), heights.middle())
+    let .Some(id) = w.room else { return }
+    let .Some(s) = p.space(id) else { return }
+    let clear = frame.clear
+    if clear.w <= 0.0 || clear.h <= 0.0 { return }
+    let eye = s.bounds.local(w.position, side.index())
+    let depth = (eye.y - 0.11).max(0.1)
+    let across = along.middle() - eye.x
+    let half = along.length() * 0.5 + 0.13
+    let left = (across - half).atan2(depth)
+    let right = (across + half).atan2(depth)
+    let angle = (left + right) * 0.5
+    let middle = depth * angle.cos() + across * angle.sin()
+    let extent = half * angle.sin().abs()
+    let head = EYE_HEIGHT - heights.end - 0.13
+    let sill = EYE_HEIGHT - heights.start + 0.11
+    let top = head / (if head < 0.0 { middle - extent } else { middle + extent })
+    let base = sill / (if sill > 0.0 { middle - extent } else { middle + extent })
+    let reach = (frame.width * 0.5 - clear.x).min(clear.right() - frame.width * 0.5)
+    let lens = eye_lens(frame.width, frame.height)
+    w.yaw = side.index().to_f64() * std.f64.PI * 0.5 + angle
+    w.pitch = 0.0
+    w.lens = house.limit((reach / ((right - left) * 0.5).tan()).min(clear.h / (base - top)) / lens, 0.21, 1.5)
+    w.drop = (clear.y - (frame.height - clear.bottom()) - (top + base) * w.lens * lens) * 0.5 / frame.height
+}

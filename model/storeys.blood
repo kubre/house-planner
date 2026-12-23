@@ -1,0 +1,110 @@
+namespace model
+
+@derive(Copy)
+struct Levels { low: i32, high: i32 }
+
+fn Levels.has(l: Levels, floor: i32) -> bool { floor >= l.low && floor <= l.high }
+
+const NO_LEVELS: Levels = Levels { low: 1, high: 0 }
+
+fn open_levels(p: house.Plan, level: i32) -> Levels {
+    let l = Levels { low: level, high: level }
+    for s in p.spaces {
+        if s.kind != .Stairs || s.floor != level { continue }
+        if p.flight(s, .Below) is .Some(_) { l.low = level - 1 }
+        if p.flight(s, .Above) is .Some(_) { l.high = level + 1 }
+    }
+    l
+}
+
+fn slab_height(level: i32) -> f64 { house.STOREY_HEIGHT * level.to_f64() + (if level > 0 { 0.19 } else { 0.0 }) }
+
+@derive(Copy)
+struct Storey { level: i32, slab: f64, only: Option<i32> = .None, lower_shown: bool = false }
+
+fn Builder.storey(mut b: Builder, p: house.Plan, frame: house.Frame, picture: Picture, t: Storey) {
+    let floor = storey_floor(t.slab, t.level)
+    let first = b.rooms.len()
+    let whole = b.cut.is_whole()
+    let entry: Option<house.Entry> = if t.level == 0 { p.front_entry() } else { .None }
+    for s in p.spaces {
+        if s.floor != t.level || (t.only is .Some(id) && id != s.id) { continue }
+        b.enter(s, floor)
+        let is_stairs = s.kind == .Stairs
+        if !is_stairs || p.flight(s, .Below) is .None { b.floor_surface(s, t.slab) }
+        let set = p.fittings(s)
+        let mounts = Mounts {}
+        if s.is_guarded() { b.outer_walls(p, s, s.bounds, floor, s.floor, .None, false) }
+        else if s.is_enclosed() {
+            let door: Option<house.Door> = if entry is .Some(e) && e.room == s.id { .Some(e.door) } else { .None }
+            let walls = p.walls(s, door, true)
+            mounts = mounts_of(s, walls, set)
+            b.inner_walls(p, picture, s, walls, mounts, floor)
+        }
+        let size = s.bounds.size(s.facing())
+        let open_above = is_stairs && b.stairs(p, s, floor, t.lower_shown, picture.scope is .Above { .. })
+        if s.is_enclosed() && (whole || !is_stairs) {
+            b.at = Placement.of(s.bounds, s.facing(), floor)
+            b.mark(.Ceiling { room: s.id })
+            if open_above { b.stairwell_trim(s, size.width, size.depth, p.stair_run(s).folded) } else { b.ceiling(s, size.width, size.depth) }
+        }
+        if !is_stairs && (picture.furniture || t.only is .Some(_)) { b.furnish(p, s, set, mounts, floor) }
+    }
+    b.room = .None
+    if t.only is .None { b.storey_columns(p, frame, t.level, first, floor) }
+}
+
+fn Builder.exterior(mut b: Builder, p: house.Plan, frame: house.Frame, roof: TopRoof, open: Levels) {
+    b.room = .None
+    for s in p.spaces {
+        if s.is_enclosed() || open.has(s.floor) { continue }
+        let slab = slab_height(s.floor)
+        let floor = storey_floor(slab, s.floor)
+        if s.kind != .Stairs {
+            b.floor_surface(s, slab)
+            b.furnish(p, s, p.fittings(s), Mounts {}, floor)
+            continue
+        }
+        let up = p.flight(s, .Above) is .Some(_)
+        let down = p.flight(s, .Below) is .Some(_)
+        if !down { b.floor_surface(s, slab) }
+        b.at = Placement.of(s.bounds, s.facing(), floor)
+        b.mark(.Stairs { room: s.id })
+        if down { b.stair_landing(p.stair_run(s), !up) }
+        if up || !down { b.stair_flight(p.stair_run(s), 0.0) }
+    }
+    let entry = p.front_entry()
+    for s in p.spaces {
+        let is_open = open.has(s.floor)
+        if !s.is_enclosed() && (!s.is_guarded() || is_open) { continue }
+        let door: Option<house.Door> = if entry is .Some(e) && e.room == s.id { .Some(e.door) } else { .None }
+        b.outer_room(p, s, roof.floor, door, is_open)
+        if roof.height > 0.0 && s.floor == roof.floor && s.is_enclosed() { b.pitched_roof(p, roof, s) }
+    }
+    b.outer_frame(p, frame, open)
+}
+
+fn Builder.canopy(mut b: Builder, p: house.Plan, level: i32, floor: f64, site_shown: bool, neighbours: [Presence; 4]) {
+    let plot = p.plot
+    b.room = .None
+    b.layer = .Canopy
+    b.mark(.Nothing)
+    let blind = skin(0)
+    if !plot.is_flat() {
+        for side in house.SIDES {
+            let edge = plot.site_edge(side)
+            b.at = Placement.on(edge)
+            if plot.has_house_near(side) && !(site_shown && neighbours[side.index()] == .Shown) { b.box(plot.neighbour_house(side, edge.length), -0.5, plot.edge(side).house_height + 0.5, blind) }
+            else if plot.meets(side, .Trees) && !site_shown && level < 1 { b.boundary_trees(edge.length) }
+        }
+        b.at = Placement {}
+        if !site_shown && level < 1 { b.yard_trees(p) }
+    }
+    b.at = Placement {}
+    for s in p.spaces {
+        if s.floor == level && s.is_enclosed() { b.sheet(s.bounds.x, s.bounds.y, floor + CEILING, s.bounds.w, s.bounds.h, blind) }
+        if s.floor <= level || s.kind is .Garden | .Parking { continue }
+        b.box(s.bounds, storey_floor(slab_height(s.floor), s.floor) - 0.55, if s.is_enclosed() { house.STOREY_HEIGHT + 0.55 } else { 0.55 }, blind)
+    }
+    b.layer = .Visible
+}

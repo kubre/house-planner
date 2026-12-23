@@ -1,0 +1,228 @@
+namespace model
+
+const WINDOW_FRAME: Skin = Skin { colour: 0x475659 }
+const JOINERY: Skin = Skin { colour: 0xb78558 }
+const PLINTH: Skin = Skin { colour: 0xe4d4bd }
+const CORNICE: Skin = Skin { colour: 0xe6dece }
+const CUT_EDGE: Skin = Skin { colour: 0xd3c0a7 }
+
+fn Builder.wall_run(mut b: Builder, x: f64, length: f64, height: f64, s: Skin, depth: f64) {
+    if length < 0.001 { return }
+    let back = 0.145 - depth
+    b.block(x, back, 0.0, length, depth, height, s)
+    if b.cut.is_whole() {
+        b.block(x, 0.0, 0.0, length, 0.17, 0.34, PLINTH)
+        b.block(x, 0.0, 0.34, length, 0.18, 0.042, skin(0xfff8e6))
+        b.block(x, 0.0, height - 0.19, length, 0.16, 0.19, CORNICE)
+        b.block(x, 0.0, height - 0.09, length, 0.175, 0.09, skin(0xfaf6ea))
+    } else {
+        b.block(x, back, height, length, depth, 0.066, CUT_EDGE)
+        b.block(x, back, 0.025, length, depth, 0.23, skin(0xd4c4ae))
+    }
+}
+
+fn Builder.wall_piece(mut b: Builder, run: house.Span, height: f64, window: Option<house.Window>, s: Skin, depth: f64, palette: house.Palette) {
+    let length = run.length()
+    if length < 0.001 { return }
+    let .Some(w) = window else { return b.wall_run(run.start, length, height, s, depth) }
+    if height <= w.sill + 0.32 { return b.wall_run(run.start, length, height, s, depth) }
+    let x = w.start
+    let end = x + w.width
+    b.wall_run(run.start, x - run.start, height, s, depth)
+    b.wall_run(end, run.end - end, height, s, depth)
+    let low = w.sill
+    let high = w.head.min(height)
+    let back = 0.145 - depth
+    b.block(x, back, 0.0, w.width, depth, low, s)
+    b.block(x, back, 0.0, w.width, depth, 0.34, PLINTH)
+    if height > high {
+        b.block(x, back, high, w.width, depth, height - high, s)
+        if b.cut.is_whole() { b.block(x, back, height - 0.19, w.width, depth, 0.19, CORNICE) }
+        else { b.block(x, back, height, w.width, depth, 0.066, CUT_EDGE) }
+    }
+    b.block(x - 0.12, back, low - 0.081, w.width + 0.24, depth + 0.09, 0.105, skin(0xe7c8a2), 0.032)
+    let plane = 0.145 - depth * 0.5
+    if !b.cut.is_whole() || w.frosted { b.block(x, plane - 0.042, low, w.width, 0.084, high - low, skin(if w.frosted { 0xc6d6d5 } else { 0xaed0d7 }, .Glass)) }
+    for i in 0..w.panes + 1 { b.block(x + i.to_f64() * w.width / w.panes.to_f64() - 0.048, plane - 0.097, low, 0.096, 0.194, high - low, WINDOW_FRAME) }
+    for z in [low, high - 0.103] { b.block(x, plane - 0.096, z, w.width, 0.192, 0.103, WINDOW_FRAME) }
+    if w.head - low > 3.4 && high > w.head - 1.31 { b.block(x, plane - 0.067, w.head - 1.31, w.width, 0.134, 0.083, WINDOW_FRAME) }
+    b.window_cover(w, high, palette)
+}
+
+fn Builder.window_cover(mut b: Builder, window: house.Window, top: f64, palette: house.Palette) {
+    if window.cover == .None { return }
+    let x = window.start
+    let w = window.width
+    let sill = window.sill
+    let whole = top >= window.head
+    if whole {
+        b.block(x - 0.21, 0.14, top + 0.13, w + 0.42, 0.18, 0.12, JOINERY, 0.03)
+        b.block(x - 0.19, 0.17, top + 0.119, w + 0.38, 0.21, 0.04, WINDOW_FRAME)
+    }
+    match window.cover {
+        .Drapes => {
+            let cloth = skin(palette.materials().textile, .Fabric)
+            let length = (w * 0.21).min(0.89)
+            let bottom = if sill > 3.1 { sill + 0.05 } else { 0.19 }
+            for start in [x - 0.21, x + w - length + 0.21] {
+                b.block(start, 0.245, bottom, length, 0.051, top - bottom + 0.134, cloth)
+                for i in 0..6u64 {
+                    let fold = start + (i.to_f64() + 0.5) * length / 6.0
+                    b.cylinder(fold, 0.307, bottom + 0.04 * (i * 2).to_f64().cos(), length * 0.097, top - bottom + 0.112, cloth)
+                    if whole { b.cylinder(fold, 0.299, top + 0.087, 0.029, 0.12, WINDOW_FRAME) }
+                }
+            }
+        }
+        .SlattedBlind => {
+            let count = ((window.head - sill) / 0.18).ceil()
+            let step = (window.head - sill) / count
+            for i in 0..count.to_u64() {
+                let z = sill + step * i.to_f64() + 0.043
+                if z > top { break }
+                b.block(x, 0.142, z, w, 0.12, 0.061, skin(JOINERY.colour, .Timber))
+            }
+            for part in [0.15f64, 0.85] { b.block(x + part * w, 0.243, sill, 0.024, 0.028, top - sill, WINDOW_FRAME) }
+        }
+        _ => {
+            b.block(x, 0.172, sill + 0.04, w, 0.04, top - sill, skin(0xe3dbc5, .Fabric))
+            b.block(x - 0.019, 0.15, sill + 0.015, w + 0.038, 0.107, 0.085, JOINERY)
+            b.cylinder(x + w + 0.127, 0.28, sill + 0.36, 0.014, top - sill - 0.25, WINDOW_FRAME)
+            b.cylinder(x + w + 0.127, 0.28, sill + 0.19, 0.042, 0.18, JOINERY)
+        }
+    }
+}
+
+fn Builder.arch(mut b: Builder, start: f64, width: f64, height: f64, s: Skin) {
+    let lintel = house.DOOR_HEAD
+    let radius = (width * 0.5).min(1.28)
+    if height <= lintel - radius { return }
+    let top = height.min(lintel)
+    let last = house.point(start, lintel - radius)
+    for i in 1..37u64 {
+        let (sine, cosine) = std.f64.sin_cos(i.to_f64() * std.f64.PI / 36.0)
+        let next = house.point(start + width * (0.5 - 0.5 * cosine), lintel - radius + radius * sine)
+        if top > last.y || top > next.y {
+            let low = last.y.min(top)
+            let high = next.y.min(top)
+            b.panel(at(last.x, 0.145, low), at(next.x, 0.145, high), at(next.x, 0.145, top), at(last.x, 0.145, top), s)
+            b.panel(at(last.x, 0.145, low), at(next.x, 0.145, high), at(next.x, 0.0, high), at(last.x, 0.0, low), s)
+            b.tube(at(last.x, 0.146, low), at(next.x, 0.146, high), 0.052, skin(0xe1cfb6))
+        }
+        last = next
+    }
+}
+
+fn Builder.door_frame(mut b: Builder, gap: house.Span, s: Skin, kind: house.DoorType, height: f64, depth: f64) {
+    if kind == .NoPartition { return }
+    let lintel = house.DOOR_HEAD
+    let start = gap.start
+    let end = gap.end
+    let width = gap.length()
+    if height > lintel {
+        b.block(start, 0.145 - depth, lintel, width, depth, height - lintel, s)
+        b.block(start, 0.0, height - 0.19, width, 0.16, 0.19, CORNICE)
+    }
+    if kind == .OpenPassage { return }
+    if kind == .Archway { return b.arch(start, width, height, s) }
+    if depth > 0.145 {
+        for x in [start - 0.05, end - 0.05] { b.block(x, 0.145 - depth, 0.0, 0.1, depth - 0.145, height.min(lintel), JOINERY) }
+        if height > lintel { b.block(start, 0.145 - depth, lintel - 0.03, width, depth - 0.145, 0.03, JOINERY) }
+    }
+    if kind == .PocketDoor {
+        for x in [start - 0.185, end - 0.055] {
+            b.block(x, 0.0, 0.0, 0.24, 0.174, height.min(lintel + 0.1), WINDOW_FRAME)
+            b.block(x + 0.022, 0.036, 0.06, 0.196, 0.151, height.min(lintel) - 0.06, skin(0x956043, .Timber))
+            if height > 3.47 { b.block(x + 0.084, 0.181, 2.8, 0.077, 0.056, 0.66, skin(0xe1ba7b)) }
+        }
+        if height >= lintel + 0.1 {
+            b.block(start - 0.2, 0.0, lintel, width + 0.4, 0.21, 0.11, WINDOW_FRAME)
+            b.block(start - 0.2, 0.184, lintel + 0.06, width + 0.4, 0.087, 0.16, skin(0x956043))
+        }
+        return
+    }
+    for right in [false, true] {
+        let x = if right { end - 0.05 } else { start - 0.19 }
+        b.block(x, 0.0, 0.0, 0.24, 0.186, height.min(lintel + 0.17), JOINERY)
+        b.block(x + 0.032, 0.0, 0.03, 0.176, 0.201, (height - 0.03).min(lintel + 0.1), skin(0xd5aa7e))
+        b.block(if right { x } else { x + 0.185 }, 0.0, 0.0, 0.055, 0.145, height.min(lintel), skin(0x846247))
+    }
+    if height > lintel + 0.22 {
+        b.block(start - 0.19, 0.0, lintel, width + 0.38, 0.19, 0.22, JOINERY)
+        b.block(start - 0.16, 0.0, lintel + 0.027, width + 0.32, 0.2, 0.166, skin(0xd7ad85))
+    }
+    b.block(start, 0.0, 0.015, width, 0.17, 0.03, skin(0xc59d72))
+}
+
+fn Builder.window_mark(mut b: Builder, w: house.Window, height: f64, depth: f64) {
+    b.block(w.start, 0.0, height - 0.18, w.width, depth, 0.26, WINDOW_FRAME)
+    b.block(w.start, -0.005, height - 0.135, w.width, depth + 0.01, 0.161, skin(0x81c8d7))
+    b.block(w.start, depth * 0.18, height + 0.08, w.width, depth * 0.64, 0.04, skin(0x97dade))
+    for i in 0..w.panes + 1 { b.block(w.start + i.to_f64() * w.width / w.panes.to_f64() - 0.048, -0.009, height - 0.18, 0.096, depth + 0.018, 0.31, WINDOW_FRAME) }
+}
+
+fn Builder.picture_oval(mut b: Builder, x: f64, y: f64, z: f64, across: f64, up: f64, lean: f64, colour: u32) { b.disc(x, y, z, across, up, lean, skin(colour)) }
+
+fn Builder.wall_art(mut b: Builder, space: house.Span, art: house.WallArt) {
+    let z = house.mm(1660.0)
+    let center = space.middle()
+    if art == .Mirror {
+        let w = space.length().min(house.mm(840.0))
+        b.mirror(center, 0.227, z - w * 0.5, w, w, .Round, skin(0xb08958))
+        b.mirror(center, 0.232, z - w * 0.5 + 0.076, w - 0.152, w - 0.152, .Round, skin(0x9bb7c1, .Mirror))
+        return
+    }
+    let count: u64 = if art == .SunPrints { 2 } else { 1 }
+    let width = space.length().min(house.mm(if art == .Leaf { 630.0 } else { 1330.0 }))
+    let w = (width - 0.12 * (count - 1).to_f64()) / count.to_f64()
+    let h = (w * (if art == .Landscape { 0.61 } else { 1.38 })).min(house.mm(800.0))
+    for i in 0..count {
+        let x = center - width * 0.5 + i.to_f64() * (w + 0.12)
+        let bottom = z - h * 0.5
+        b.block(x, 0.148, bottom, w, 0.077, h, skin(0x684835))
+        b.block(x + 0.048, 0.225, bottom + 0.048, w - 0.096, 0.008, h - 0.096, skin(0xfff7e5))
+        let r = house.rect(x + w * 0.103, bottom + h * 0.115, w * 0.794, h * 0.77)
+        match art {
+            .Landscape => b.landscape_print(r)
+            .SunPrints => b.sun_print(r, i == 1)
+            _ => b.leaf_print(r)
+        }
+    }
+}
+
+fn hill(r: house.Rect, layer: f64, part: f64) -> Spot {
+    at(r.x + r.w * part, 0.242 + 0.004 * layer, r.y + r.h * (0.59 - layer * 0.137 + 0.069 * (7.0 * part + layer * 2.0).sin() + 0.028 * (19.0 * part - layer).cos()))
+}
+
+fn Builder.landscape_print(mut b: Builder, r: house.Rect) {
+    let tones: [u32; 4] = [0xcd8a62, 0x95604d, 0x567876, 0x2c4d52]
+    b.block(r.x, 0.233, r.y, r.w, 0.002, r.h, skin(0xf2d7a8))
+    b.picture_oval(r.x + 0.72 * r.w, 0.239, r.y + 0.69 * r.h, r.h * 0.151, r.h * 0.151, 0.0, 0xd76a49)
+    for i in 0..4u64 {
+        let last = hill(r, i.to_f64(), 0.0)
+        for j in 1..23u64 {
+            let next = hill(r, i.to_f64(), j.to_f64() / 22.0)
+            b.panel(at(last.x, last.y, r.y), last, next, at(next.x, next.y, r.y), skin(tones[i]))
+            last = next
+        }
+    }
+}
+
+fn Builder.sun_print(mut b: Builder, r: house.Rect, dawn: bool) {
+    let ink: u32 = if dawn { 0x354f55 } else { 0xf3d198 }
+    b.block(r.x, 0.233, r.y, r.w, 0.003, r.h, skin(if dawn { 0xe6b68d } else { 0x334e51 }))
+    b.picture_oval(r.x + 0.5 * r.w, 0.24, r.y + 0.68 * r.h, r.w * 0.291, r.w * 0.291, 0.0, ink)
+    for j in 0..6u64 {
+        let length = r.w * (0.35 + 0.086 * j.to_f64())
+        b.block(r.x + (r.w - length) * 0.5, 0.241, r.y + r.h * (0.067 + j.to_f64() * 0.061), length, 0.004, 0.026, skin(ink))
+    }
+}
+
+fn Builder.leaf_print(mut b: Builder, r: house.Rect) {
+    b.picture_oval(r.x + 0.36 * r.w, 0.236, r.y + 0.77 * r.h, r.w * 0.284, r.w * 0.284, 0.0, 0xe7ae7b)
+    b.tube(at(r.x + r.w * 0.47, 0.246, r.y), at(r.x + r.w * 0.55, 0.246, r.y + 0.847 * r.h), 0.015, skin(0x3f5e52))
+    for j in 0..7u64 {
+        let n = j.to_f64()
+        let sign = if j % 2 == 1 { -1.0 } else { 1.0 }
+        b.picture_oval(r.x + r.w * (0.485 + n * 0.009 + sign * 0.163), 0.25 + 0.002 * n, r.y + r.h * (0.198 + n * 0.103), r.w * 0.238, r.w * 0.084, sign * 0.82, if j % 2 == 1 { 0x365748 } else { 0x738568 })
+    }
+}

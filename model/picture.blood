@@ -1,0 +1,114 @@
+namespace model
+
+@derive(Copy, Eq, Hash)
+pub enum Scope {
+    House
+    Street
+    Floors
+    Floor { level: i32 }
+    Room { id: i32 }
+    Above { level: i32 }
+    Inside { level: i32 }
+    Following { level: i32 }
+}
+
+@derive(Copy, Eq)
+pub struct Picture {
+    pub scope: Scope
+    pub hour: light.Hour = .Day
+    pub furniture: bool = true
+    pub adjacent_plots: bool = false
+    pub open_entrance: bool = false
+    pub window_marks: bool = true
+}
+
+@derive(Copy, Eq, Hash)
+enum Facing { Near, Side, Far }
+
+fn facing_of(direction: f64) -> Facing { if direction > 0.6 { .Far } else if direction > 0.03 { .Side } else { .Near } }
+
+fn facings(sine: f64, cosine: f64) -> [Facing; 4] { [facing_of(cosine), facing_of(-sine), facing_of(-cosine), facing_of(sine)] }
+
+@derive(Copy, Eq, Hash)
+enum Presence { Shown, Footprint, Hidden }
+
+@derive(Copy)
+struct Sight { x: f64, y: f64, z: f64, sine: f64, cosine: f64, slope: f64 }
+
+fn Sight.crosses(s: Sight, bounds: house.Rect, top: f64) -> bool {
+    let near: f64 = 0.38
+    let far = (top - s.z - 1.25) * s.slope
+    let r = bounds.inset(-0.54)
+    for way in [at(r.x - s.x, r.right() - s.x, s.sine), at(r.y - s.y, r.bottom() - s.y, s.cosine)] {
+        if way.z.abs() < house.EPSILON {
+            if way.x > 0.0 || way.y < 0.0 { return false }
+            continue
+        }
+        let a = way.x / way.z
+        let c = way.y / way.z
+        near = near.max(a.min(c))
+        far = far.min(a.max(c))
+    }
+    far > near
+}
+
+@derive(Copy)
+struct Screen { bounds: house.Rect, top: f64, lowered: bool }
+
+@derive(Copy)
+enum Cut {
+    Whole
+    Open
+    Room { fittings: bool }
+    Following { sight: Sight }
+}
+
+fn Cut.is_whole(c: Cut) -> bool { c is .Whole }
+
+fn Builder.is_near(b: Builder, side: u64) -> bool { !b.cut.is_whole() && b.facing[side % 4] == .Near }
+
+fn Builder.hides_person(mut b: Builder, bounds: house.Rect, top: f64) -> bool {
+    let .Following { sight } = b.cut else { return false }
+    let lowered = sight.crosses(bounds, top)
+    b.screens.push(Screen { bounds, top, lowered })
+    lowered
+}
+
+fn Builder.wall_height(mut b: Builder, side: u64, inner: bool, bounds: house.Rect, z: f64) -> f64 {
+    let facing = b.facing[side % 4]
+    match b.cut {
+        .Whole => CEILING
+        .Open => if inner { 1.9 } else if facing == .Near { 1.05 } else { 4.8 }
+        .Room { fittings } => match facing { .Far => 7.98, .Side => if fittings { 7.98 } else { 3.85 }, .Near => 0.54 }
+        .Following { .. } => if facing == .Near { 0.42 } else if inner { 1.42 } else if b.hides_person(bounds, z + 8.15) { 0.6 } else { 8.15 }
+    }
+}
+
+@derive(Copy)
+struct WallTop { room: i32, side: house.Side, base: f64, top: f64 }
+
+@derive(Copy)
+pub struct Opening {
+    pub subject: Subject
+    pub side: house.Side
+    pub plane: f64
+    pub along: house.Span
+    pub bottom: f64
+    pub top: f64
+    pub cut: bool
+}
+
+fn Builder.opening(mut b: Builder, subject: Subject, side: house.Side, y: f64, along: house.Span, low: f64, top: f64, cut: bool = false) {
+    let a = b.at.plan(along.start, y)
+    let c = b.at.plan(along.end, y)
+    let upright = side.upright()
+    let from = if upright { a.y } else { a.x }
+    let to = if upright { c.y } else { c.x }
+    b.openings.push(Opening {
+        subject, side, cut
+        plane: if upright { a.x } else { a.y }
+        along: house.span(from.min(to) - 0.13, from.max(to) + 0.13)
+        bottom: b.at.z + low - 0.11
+        top: b.at.z + top + 0.13
+    })
+}

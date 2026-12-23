@@ -1,0 +1,7 @@
+Package {
+    name: "model"
+    deps: [
+        Dep { name: "house", source: .Path { path: "../house" } }
+        Dep { name: "light", source: .Path { path: "../light" } }
+    ]
+}

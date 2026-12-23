@@ -53,6 +53,11 @@ pub fn Decor.store(mut d: Decor, set: Fittings) {
     d.pieces = [f.placement(set.clear) for f in set.pieces]
 }
 
+pub fn Space.store_pieces(mut s: Space, set: Fittings) {
+    s.turns = s.facing()
+    s.decor.store(set)
+}
+
 pub fn Article.collides(a: Article, b: Article) -> bool { (a == .WovenRug) == (b == .WovenRug) }
 
 pub fn Fittings.overlapped(set: Fittings, index: u64, r: Rect) -> Option<u64> {

@@ -1,0 +1,237 @@
+namespace model
+
+@derive(Copy, Eq)
+pub struct Orbit {
+    pub azimuth: f64
+    pub tilt: f64
+    pub zoom: f64 = 1.0
+    pub shift: house.Point = house.Point { x: 0.0, y: 0.0 }
+}
+
+@derive(Copy, Eq)
+pub struct Frame {
+    pub width: f64
+    pub height: f64
+    pub clear: house.Rect
+    pub around: bool = true
+}
+
+pub fn Orbit.zoomed(o: Orbit, factor: f64, place: house.Point, frame: Frame) -> Orbit {
+    let zoom = house.limit(o.zoom * factor, 0.45, 4.0)
+    let by = zoom / o.zoom
+    let c = frame.clear.center()
+    let shift = house.point((place.x - c.x) * (1.0 - by) + o.shift.x * by, (place.y - c.y) * (1.0 - by) + o.shift.y * by)
+    Orbit { zoom, shift, ..o }
+}
+
+struct Outline {
+    center: house.Point
+    middle: f64
+    sine: f64
+    cosine: f64
+    rise: f64
+    run: f64
+    left: f64 = 1e9
+    right: f64 = -1e9
+    top: f64 = 1e9
+    base: f64 = -1e9
+}
+
+fn Outline.include(mut o: Outline, p: house.Point, z: f64) {
+    let x = p.x - o.center.x
+    let y = p.y - o.center.y
+    let across = x * o.cosine - y * o.sine
+    let down = (x * o.sine + y * o.cosine) * o.rise - (z - o.middle) * o.run
+    o.left = o.left.min(across)
+    o.right = o.right.max(across)
+    o.top = o.top.min(down)
+    o.base = o.base.max(down)
+}
+
+fn Outline.include_box(mut o: Outline, r: house.Rect, low: f64, high: f64) {
+    for z in [low, high] { for p in [house.point(r.x, r.y), house.point(r.right(), r.y), house.point(r.right(), r.bottom()), house.point(r.x, r.bottom())] { o.include(p, z) } }
+}
+
+fn Outline.include_surroundings(mut o: Outline, plot: house.Plot) {
+    for side in house.SIDES {
+        let edge = plot.site_edge(side)
+        let e = plot.edge(side)
+        let depth = plot.adjacent_depth(side)
+        if depth > 0.0 { for x in [0.0f64, edge.length] { o.include(edge.at(x, -depth), 0.0) } }
+        if e.surrounding == .Trees { for x in [0.0f64, edge.length] { o.include(edge.at(x, -8.0), 10.0) } }
+        if e.surrounding == .Road {
+            let approach = plot.road_approach(side)
+            let first = side_reach(plot, side.previous(), approach)
+            let last = side_reach(plot, side.next(), approach)
+            o.include(edge.at(-first, -e.road_width), 0.0)
+            o.include(edge.at(edge.length + last, -e.road_width), 0.0)
+        }
+        if !plot.has_house_near(side) { continue }
+        let r = plot.neighbour_house(side, edge.length)
+        for x in [0.0f64, edge.length] { for y in [r.y - 1.0, r.bottom()] { o.include(edge.at(x, y), e.house_height) } }
+    }
+}
+
+fn side_reach(plot: house.Plot, side: house.Side, approach: Option<house.RoadApproach>) -> f64 {
+    if approach is .Some(a) && a.side == side { a.length } else if plot.on_road(side) { plot.edge(side).road_width } else { 0.6 }
+}
+
+fn Outline.camera(o: Outline, orbit: Orbit, frame: Frame) -> light.Camera {
+    let clear = frame.clear
+    let scale = (clear.w / (o.right - o.left + 2.0)).min(clear.h.max(20.0) / (o.base - o.top + 2.0)) * orbit.zoom
+    light.Camera {
+        x: o.center.x.to_f32()
+        y: o.center.y.to_f32()
+        z: o.middle.to_f32()
+        sine: o.sine.to_f32()
+        cosine: o.cosine.to_f32()
+        rise: o.rise.to_f32()
+        run: o.run.to_f32()
+        scale: scale.to_f32()
+        offset_x: (clear.mid_x() + orbit.shift.x - (o.left + o.right) * 0.5 * scale).to_f32()
+        offset_y: (clear.mid_y() + orbit.shift.y - (o.top + o.base) * 0.5 * scale).to_f32()
+        perspective: false
+    }
+}
+
+fn level_bounds(p: house.Plan, level: i32) -> Option<house.Rect> {
+    let found: Option<house.Rect> = .None
+    for s in p.spaces { if s.floor == level { found = .Some(if found is .Some(r) { r.join(s.bounds) } else { s.bounds }) } }
+    found
+}
+
+fn house_bounds(p: house.Plan) -> Option<house.Rect> {
+    let found: Option<house.Rect> = .None
+    for s in p.spaces { found = .Some(if found is .Some(r) { r.join(s.bounds) } else { s.bounds }) }
+    found
+}
+
+fn stack_spacing(p: house.Plan, slope: f64) -> f64 {
+    let reach: f64 = 0.0
+    let below: Option<house.Rect> = .None
+    for level in 0i32..p.floors {
+        let bounds = level_bounds(p, level)
+        if bounds is .Some(a) && below is .Some(c) { reach = reach.max((a.right() - c.x).max(c.right() - a.x).hypot((a.bottom() - c.y).max(c.bottom() - a.y))) }
+        if bounds is .Some(_) { below = bounds }
+    }
+    ((reach * slope + 4.0) / 4.0).ceil().max(3.0) * 4.0
+}
+
+pub fn Picture.camera(picture: Picture, p: house.Plan, orbit: Orbit, frame: Frame) -> light.Camera {
+    let roof = top_roof(p)
+    let roof_line = house.STOREY_HEIGHT * (roof.floor + 1).to_f64() + roof.height
+    if picture.scope == .Street { return street_camera(p, roof_line, orbit, frame) }
+    let (rise, run) = std.f64.sin_cos(orbit.tilt)
+    let (sine, cosine) = std.f64.sin_cos(orbit.azimuth)
+    let land = p.plot.land()
+    let boxes: Vec<Boxed> = []
+    let has_site = true
+    match picture.scope {
+        .Floors => {
+            let spacing = stack_spacing(p, rise / run)
+            for level in 0i32..p.floors { if level_bounds(p, level) is .Some(r) { boxes.push(Boxed { bounds: r, low: level.to_f64() * spacing, high: level.to_f64() * spacing + 5.0 }) } }
+        }
+        .Floor { level } | .Above { level } | .Inside { level } | .Following { level } => {
+            let slab = slab_height(level)
+            if level_bounds(p, level) is .Some(r) {
+                boxes.push(Boxed { bounds: r, low: slab, high: slab + 5.0 })
+                has_site = level == 0 && frame.around
+            }
+        }
+        .Room { id } => {
+            if p.space(id) is .Some(s) {
+                boxes.push(Boxed { bounds: s.bounds, low: slab_height(s.floor), high: slab_height(s.floor) + 8.2 })
+                has_site = false
+            }
+        }
+        _ => if house_bounds(p) is .Some(r) { boxes.push(Boxed { bounds: r, low: 0.0, high: roof_line + 2.0 }) }
+    }
+    let area = if has_site || boxes.is_empty() { land } else { boxes[0].bounds }
+    let low = if boxes.is_empty() { 0.0 } else { boxes[0].low }
+    let high = if boxes.is_empty() { 0.0 } else { boxes[boxes.len() - 1].high }
+    let o = Outline { center: area.center(), middle: (low + high) * 0.5, sine, cosine, rise, run }
+    for b in boxes { o.include_box(b.bounds, b.low, b.high) }
+    if has_site {
+        for corner in p.plot.outline(.Land) { o.include(corner, 0.0) }
+        if (frame.around || boxes.is_empty()) && !p.plot.is_flat() { o.include_surroundings(p.plot) }
+    }
+    o.camera(orbit, frame)
+}
+
+@derive(Copy)
+struct Boxed { bounds: house.Rect, low: f64, high: f64 }
+
+fn street_camera(p: house.Plan, roof_line: f64, orbit: Orbit, frame: Frame) -> light.Camera {
+    let (sine, cosine) = std.f64.sin_cos(orbit.azimuth)
+    let center = p.plot.land().center()
+    let a = sine.abs()
+    let c = cosine.abs()
+    let road = center.x * a + center.y * c
+    let along: f64 = 0.0
+    let across: f64 = 0.0
+    for s in p.spaces {
+        let x = s.bounds.mid_x() - center.x
+        let y = s.bounds.mid_y() - center.y
+        along = along.max(x * sine + y * cosine + (s.bounds.w * a + s.bounds.h * c) * 0.5)
+        across = across.max((x * cosine - y * sine).abs() + (s.bounds.w * c + s.bounds.h * a) * 0.5)
+    }
+    if p.spaces.is_empty() {
+        along = road
+        across = center.x * c + center.y * a
+    }
+    let width = frame.clear.w.max(70.0)
+    let height = frame.clear.h.max(54.0)
+    let lens = (width * 1.11).max(height * 0.9)
+    let vertical = (roof_line + 0.65).max(10.0)
+    let nearest = (road + 10.0 - along).max(lens * ((across + 0.6) * 2.0 / width).max(vertical / height))
+    let distance = along + nearest
+    let z = (EYE_HEIGHT + (orbit.tilt - 0.43) * roof_line.max(12.0)).max(1.4)
+    let scale = lens * orbit.zoom
+    light.Camera {
+        x: (center.x + distance * sine).to_f32()
+        y: (center.y + distance * cosine).to_f32()
+        z: z.to_f32()
+        sine: (-sine).to_f32()
+        cosine: cosine.to_f32()
+        rise: 0.0
+        run: 1.0
+        scale: scale.to_f32()
+        offset_x: (frame.clear.mid_x() + orbit.shift.x).to_f32()
+        offset_y: (frame.clear.mid_y() + (vertical * 0.5 - z) * scale / nearest + orbit.shift.y).to_f32()
+        perspective: true
+    }
+}
+
+pub fn camera_above(level: i32, origin: house.Point, scale: f64) -> light.Camera {
+    light.Camera {
+        x: 0.0
+        y: 0.0
+        z: slab_height(level).to_f32()
+        sine: 0.0
+        cosine: 1.0
+        rise: 1.0
+        run: 0.0
+        scale: scale.to_f32()
+        offset_x: origin.x.to_f32()
+        offset_y: origin.y.to_f32()
+        perspective: false
+    }
+}
+
+pub fn point_in_picture(c: light.Camera, p: house.Point, z: f64) -> Option<house.Point> {
+    let x = p.x - c.x.to_f64()
+    let y = p.y - c.y.to_f64()
+    let up = z - c.z.to_f64()
+    let sine = c.sine.to_f64()
+    let cosine = c.cosine.to_f64()
+    let rise = c.rise.to_f64()
+    let run = c.run.to_f64()
+    let scale = c.scale.to_f64()
+    if !c.perspective {
+        return .Some(house.point(c.offset_x.to_f64() + (x * cosine - y * sine) * scale, c.offset_y.to_f64() + ((x * sine + y * cosine) * rise - up * run) * scale))
+    }
+    let level = x * sine - y * cosine
+    let ahead = level * run + up * rise
+    if ahead < 0.085 { return .None }
+    .Some(house.point(c.offset_x.to_f64() + (x * cosine + y * sine) * scale / ahead, c.offset_y.to_f64() + (level * rise - up * run) * scale / ahead))
+}

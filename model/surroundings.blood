@@ -1,0 +1,236 @@
+namespace model
+
+const STREET_REACH: f64 = 420.0
+const DETAIL_REACH: f64 = 120.0
+const NEIGHBOUR_LEVELS: f64 = 24.0
+
+fn Builder.surrounding(mut b: Builder, plot: house.Plot, side: house.Side, g: Ground) {
+    let e = plot.edge(side)
+    let edge = plot.site_edge(side)
+    let length = edge.length
+    b.at = Placement.on(edge)
+    let near = g.neighbours[side.index()]
+    if near != .Hidden && plot.has_house_near(side) { b.neighbour(plot, edge, side, near, g.level) }
+    match e.surrounding {
+        .Trees => b.boundary_trees(length)
+        .Road => b.road(plot, side, length, g)
+        .OpenLand => {
+            let depth = plot.adjacent_depth(side)
+            if !g.adjacent_plots || depth <= 0.0 { return }
+            b.block(0.0, -depth, -0.94, length, depth, 0.83, ADJACENT_LAND)
+            b.sheet(0.0, -0.1, -0.097, length, 0.1, skin(0x69877c))
+        }
+        .Neighbour => {}
+    }
+}
+
+fn Builder.boundary_trees(mut b: Builder, length: f64) {
+    let radius = house.limit(length * 0.11, 1.4, 3.6)
+    let count = house.limit((length / (radius * 2.0)).floor(), 1.0, 28.0)
+    for i in 0..count.to_u64() { b.tree(length * (i.to_f64() + 0.5) / count, -radius - 1.0, radius, i % 3) }
+}
+
+fn Builder.neighbour(mut b: Builder, plot: house.Plot, edge: house.SiteEdge, side: house.Side, presence: Presence, level: i32) {
+    let e = plot.edge(side)
+    let height = e.house_height
+    let r = plot.neighbour_house(side, edge.length)
+    let road = if plot.on_road(side) { e.road_width } else { 0.0 }
+    let lawn = r.h + e.house_gap + 1.0
+    b.block(0.0, -road - lawn, -0.93, edge.length, lawn, 0.875, skin(0xb6c7a2))
+    b.block(r.x - 0.27, r.y - 0.31, -0.075, r.w + 0.54, r.h + 0.31, 0.18, skin(0x818886))
+    if presence != .Shown { return }
+    let tones: [u32; 4] = [0xddcfbc, 0xeae2d3, 0xd9d3c8, 0xddd5c6]
+    b.box(r, -0.53, height + 0.33, skin(tones[side.index()], .Plaster))
+    b.box(r, height - 0.2, 0.2, skin(0xb7b8aa))
+    b.box(r.inset(0.32), height, 0.015, skin(0x949e9d, .Stone))
+    let corners = [edge.at(r.x, r.bottom()), edge.at(r.right(), r.bottom()), edge.at(r.right(), r.y), edge.at(r.x, r.y)]
+    for i in 0..4u64 {
+        b.at = Placement.between(corners[i], corners[(i + 1) % 4])
+        b.neighbour_wall(corners[i].distance(corners[(i + 1) % 4]), height, if i == 0 { -r.bottom() } else { 3.0 }, level)
+    }
+    b.at = Placement.on(edge)
+}
+
+fn Builder.neighbour_wall(mut b: Builder, length: f64, height: f64, clearance: f64, level: i32) {
+    if height < 3.7 || length < 3.0 || clearance < house.EPSILON { return }
+    let bays = house.limit((length / 6.5).floor(), 1.0, 24.0)
+    let levels = (height / house.STOREY_HEIGHT).round().max(1.0)
+    let span = length / bays
+    let rise = height / levels
+    let width = (span * 0.58).min(4.6)
+    let reveal = (clearance * 0.45).min(0.22)
+    let first = (level.to_f64() - 8.0).max(0.0)
+    for storey in first.to_u64()..levels.min(first + NEIGHBOUR_LEVELS).to_u64() {
+        let z = rise * storey.to_f64()
+        b.block(0.0, -0.03, z + rise - 0.62, length, reveal + 0.03, 0.29, skin(0xa9a599))
+        for bay in 0..bays.to_u64() {
+            let x = (bay.to_f64() + 0.5) * span - width * 0.5
+            if storey == 0 && bay == 0 && bays >= 3.0 {
+                let w = width.min(3.15)
+                b.block(x - 0.16, -0.018, 0.0, w + 0.32, reveal, 7.62, skin(0x575b56))
+                b.block(x, 0.0, 0.16, w, reveal * 1.1, 7.26, skin(0xab7f5e, .Timber))
+                b.block(x + w - 0.28, 0.0, 2.9, 0.086, reveal * 1.45, 1.05, skin(0x505554))
+                continue
+            }
+            let sill = z + rise * 0.28
+            let h = rise * 0.47
+            b.block(x - 0.12, -0.02, sill - 0.11, width + 0.24, reveal * 0.57 + 0.02, h + 0.22, skin(0x5c6564))
+            b.block(x, 0.0, sill, width, reveal * 0.72, h, skin(0x6b807f, .Window))
+            b.block(x + width * 0.5 - 0.048, 0.0, sill, 0.096, reveal * 0.93, h, skin(0xc9c8bd))
+            b.block(x - 0.25, 0.0, sill - 0.14, width + 0.5, reveal * 1.8, 0.18, skin(0xd3d2c8))
+            b.block(x - 0.31, 0.0, sill + h + 0.21, width + 0.62, reveal * 2.0, 0.14, skin(0x858d88))
+        }
+    }
+}
+
+@derive(Copy, Eq)
+enum RoadEnd {
+    Closed
+    Approach { offset: f64 }
+    Crossing { width: f64 }
+    Open
+}
+
+fn road_end(plot: house.Plot, side: house.Side, approach: Option<house.RoadApproach>) -> RoadEnd {
+    if approach is .Some(a) && a.side == side { return .Approach { offset: a.offset } }
+    if plot.is_layout_edge(side) { return .Closed }
+    if plot.on_road(side) { .Crossing { width: plot.edge(side).road_width } } else { .Open }
+}
+
+fn RoadEnd.reach(e: RoadEnd, street: bool) -> f64 {
+    match e {
+        .Closed => 0.0
+        .Approach { offset } => -offset
+        .Crossing { width } => if street { STREET_REACH } else { width }
+        .Open => if street { STREET_REACH } else { 0.6 }
+    }
+}
+
+fn RoadEnd.kerb_reach(e: RoadEnd, street: bool) -> f64 {
+    match e { .Approach { offset } => -offset, .Open => if street { STREET_REACH } else { 0.0 }, _ => 0.0 }
+}
+
+fn RoadEnd.crossing(e: RoadEnd) -> f64 { if e is .Crossing { width } { width } else { 0.0 } }
+
+fn Builder.road(mut b: Builder, plot: house.Plot, side: house.Side, length: f64, g: Ground) {
+    let e = plot.edge(side)
+    let width = e.road_width
+    let approach = plot.road_approach(side)
+    let left = road_end(plot, side.previous(), approach)
+    let right = road_end(plot, side.next(), approach)
+    let start = -left.reach(g.street)
+    let end = length + right.reach(g.street)
+    let near = house.span(-left.kerb_reach(g.street), length + right.kerb_reach(g.street))
+    if approach is .Some(a) { b.road_approach(a, width, length, a.side == side.next(), g, plot.adjacent_depth(a.side)) }
+    b.block(start, -width, -0.72, end - start, width, 0.63, ASPHALT)
+    let marks = house.span(if left is .Closed | .Approach { .. } { 1.0 } else { start.max(-DETAIL_REACH) }, if right is .Closed | .Approach { .. } { length } else { end.min(length + DETAIL_REACH) })
+    b.lane_marks(marks, length, width, left, right)
+    b.block(near.start, -0.42, -0.1, near.length(), 0.42, 0.12, KERB)
+    if left == .Closed { b.block(start, -width, -0.1, 0.42, width - 0.42, 0.12, KERB) }
+    if right == .Closed { b.block(end - 0.42, -width, -0.1, 0.42, width - 0.42, 0.12, KERB) }
+    if !g.street { return b.block(start, -width, -0.1, end - start, 0.24, 0.12, FAR_KERB) }
+    let gutter = house.span(near.start.max(-DETAIL_REACH), near.end.min(length + DETAIL_REACH))
+    b.sheet(gutter.start, -0.77, -0.085, gutter.length(), 0.35, skin(0x52585b))
+    let x = gutter.start + 0.71
+    while x < gutter.end {
+        b.sheet(x, -0.42, 0.024, 0.026, 0.42, skin(0x77776e))
+        x += 3.0
+    }
+    let far = house.span(if left.crossing() > 0.0 { 0.0 } else { start }, if right.crossing() > 0.0 { length } else { end })
+    let path = if e.opposite_house { e.house_gap.min(3.2) } else { 3.2 }
+    b.block(far.start, -width - path, -0.81, far.length(), path, 0.86, FOOTPATH)
+    if path <= 0.36 { return }
+    b.block(far.start, -width - 0.36, 0.05, far.length(), 0.36, 0.036, skin(0xbab9b1))
+    x = far.start.max(-DETAIL_REACH)
+    while x < (far.end - 0.06).min(length + DETAIL_REACH) {
+        b.sheet(x, -width - path, 0.068, 0.033, path - 0.37, skin(0xaaa89d))
+        x += 3.0
+    }
+}
+
+fn Builder.lane_marks(mut b: Builder, run: house.Span, length: f64, width: f64, left: RoadEnd, right: RoadEnd) {
+    let x = 1.0 - 8.0 * ((1.0 - run.start) / 8.0).floor()
+    let stop = run.end - 0.3
+    while x < stop {
+        let before = left.crossing()
+        let after = right.crossing()
+        let crossing = (x < 0.0 && x > -before - 5.0 && before > 0.0) || (x + 4.0 > length && x < length + after && after > 0.0)
+        if !crossing { b.sheet(x, -width * 0.5, -0.081, (run.end - x).min(4.0), 0.25, ROAD_LINE) }
+        x += 8.0
+    }
+}
+
+fn Builder.strip(mut b: Builder, from: Spot, to: Spot, low: f64, high: f64, z: f64, h: f64, s: Skin) {
+    let paint = b.paint(s)
+    b.prism([house.point(from.x, from.y + low), house.point(to.x, to.y + low), house.point(to.x, to.y + high), house.point(from.x, from.y + high)], z, h, paint, paint)
+}
+
+fn Builder.road_approach(mut b: Builder, a: house.RoadApproach, width: f64, length: f64, forward: bool, g: Ground, adjacent_depth: f64) {
+    let edge = if forward { length } else { 0.0 }
+    let step = if forward { 1.0 } else { -1.0 }
+    let end = if g.street { STREET_REACH } else { a.length }
+    let bend = a.bend_length()
+    let adjacent = if g.adjacent_plots { adjacent_depth } else { 0.0 }
+    let count: u64 = if bend > 0.0 { 12 } else { 0 }
+    let from = at(edge - step * a.offset, 0.0, 0.0)
+    for i in 1..count + 2 {
+        let distance = if i > count { end } else { bend * i.to_f64() / count.to_f64() - a.offset }
+        let inset = a.inset(distance)
+        let to = at(edge + step * distance, -inset, 0.0)
+        let far = at(to.x, inset, 0.0)
+        let back = at(from.x, -from.y, 0.0)
+        b.approach_road(from, to, back, far, width)
+        b.strip(from, to, -0.42, 0.0, -0.1, 0.12, KERB)
+        if (adjacent > 0.0 || a.offset > 0.0) && (from.x - edge) * step < adjacent && inset > 0.0 {
+            let reach = distance.min(adjacent)
+            let x = edge + step * reach
+            b.prism([house.point(from.x, 0.0), house.point(x, 0.0), house.point(x, -a.inset(reach)), house.point(from.x, from.y)], -0.94, 0.83, b.paint(ADJACENT_LAND), b.paint(skin(0x91a496)))
+        }
+        if g.street {
+            b.strip(back, far, -width - 3.2, -width, -0.81, 0.86, FOOTPATH)
+            b.strip(back, far, -width - 0.36, -width, 0.05, 0.036, skin(0xbab9b1))
+            b.strip(from, to, -0.77, -0.42, -0.085, 0.0, skin(0x52585b))
+        } else { b.strip(back, far, -width, -width + 0.24, -0.1, 0.12, FAR_KERB) }
+        from = to
+    }
+    let x: f64 = 3.0
+    while x < end.min(128.0) {
+        let span = (end - x).min(4.0)
+        b.sheet(if forward { edge + x } else { edge - x - span }, -width * 0.5, -0.081, span, 0.25, ROAD_LINE)
+        x += 8.0
+    }
+}
+
+fn Builder.approach_road(mut b: Builder, from: Spot, to: Spot, back: Spot, far: Spot, width: f64) {
+    let paint = b.paint(ASPHALT)
+    b.prism([house.point(back.x, back.y - width), house.point(far.x, far.y - width), house.point(to.x, to.y), house.point(from.x, from.y)], -0.72, 0.63, paint, paint)
+}
+
+fn Builder.landscape(mut b: Builder, plot: house.Plot, beyond: [bool; 4]) {
+    let w = plot.width
+    let h = plot.depth()
+    let level = if plot.is_flat() { -32.0 } else { 0.0 }
+    b.at = Placement {}
+    b.mark(.Nothing)
+    b.sheet(-640.0, -640.0, level - 0.24, w + 1280.0, h + 1280.0, skin(0x8da268, .Grass))
+    for side in house.SIDES {
+        if beyond[side.index()] { continue }
+        b.at = Placement.of(plot.land(), side.index(), level)
+        let number = side.index().to_f64()
+        let length = if side.upright() { h } else { w }
+        let offset = if plot.has_house_near(side) { plot.neighbour_distance(side) + 34.0 } else if plot.on_road(side) { plot.edge(side).road_width + 17.0 } else { 33.0 }
+        for i in -6i32..(length / 12.0).floor().to_i32() + 7 {
+            let x = i.to_f64() * 12.0 + (i.to_f64() * 2.37 + number).cos() * 2.5
+            let radius = 5.6 + (x * 2.0 + number).sin() * 1.8
+            let y = -offset - (x + number).cos() * 5.0
+            if !on_any_road(plot, b.at.plan(x, y), radius) { b.tree(x, y, radius, (i + 6).to_u64() + side.index(), true) }
+        }
+    }
+}
+
+fn on_any_road(plot: house.Plot, place: house.Point, margin: f64) -> bool {
+    house.SIDES.any { side =>
+        let distance = -plot.site_edge(side).local(place).y
+        plot.on_road(side) && distance > -margin && distance < plot.edge(side).road_width + margin
+    }
+}

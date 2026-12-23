@@ -1,0 +1,257 @@
+namespace model
+
+const CEILING: f64 = 9.45
+
+fn wall_skin(d: house.Decor, side: house.Side) -> Skin {
+    let finish = d.walls[side.index()].finish
+    skin(d.wall_color(finish), match finish { .OakSlats => .Slat, .Limestone => .Ashlar, _ => .Plain })
+}
+
+fn storey_floor(slab: f64, level: i32) -> f64 { slab + (if level > 0 { 0.015 } else { 0.205 }) }
+
+fn Builder.enter(mut b: Builder, s: house.Space, base: f64) {
+    b.rooms.push(light.Room {
+        x: s.bounds.x.to_f32()
+        y: s.bounds.y.to_f32()
+        width: s.bounds.w.to_f32()
+        depth: s.bounds.h.to_f32()
+        base: base.to_f32()
+        enclosed: s.is_enclosed()
+        dimmer: match s.decor.lighting { .Normal => .Normal, .Dimmed => .Dim, .Bright => .Bright, .Off => .Off }
+    })
+    b.room_ids.push(s.id)
+    b.room = .Some((b.rooms.len() - 1).to_u16())
+}
+
+fn Builder.floor_surface(mut b: Builder, s: house.Space, slab: f64) {
+    if s.kind == .Cutout { return }
+    let r = s.bounds
+    let upper = s.floor > 0
+    let floor = s.floor_color()
+    let base = skin(0xe8e4d5)
+    b.at = Placement.of(r, 0, slab)
+    b.mark(.Floor { room: s.id })
+    if !b.cut.is_whole() || !s.is_enclosed() { if upper { b.block(0.0, 0.0, -0.55, r.w, r.h, 0.55, base) } else { b.block(0.0, 0.0, 0.025, r.w, r.h, 0.165, base) } }
+    let top = if upper { 0.0 } else { 0.19 }
+    let tiled = s.kind.has_tiled_floor(s.decor.floor)
+    if s.kind == .Garden && s.decor.floor == .Standard {
+        b.sheet(0.0, 0.0, top + 0.015, r.w, r.h, skin(floor, .Grass))
+        let y = 0.0
+        while y < r.h {
+            b.sheet(0.0, y, top + 0.018, r.w, (r.h - y).min(1.9), skin(0xa5c786, .Grass))
+            y += 3.8
+        }
+        return
+    }
+    let finish: light.Finish = match s.decor.floor { .Terrazzo => .Chip, .Marble => .Marble, _ => if tiled { .Stone } else { .Oak } }
+    b.sheet(0.0, 0.0, top + 0.015, r.w, r.h, skin(floor, finish))
+    let line = skin(floor).toned(0.87)
+    let step = if !tiled { 0.75 } else if s.kind == .Parking { 3.25 } else { house.mm(600.0) }
+    let x = step
+    while x < r.w {
+        b.sheet(x, 0.0, top + 0.021, 0.028, r.h, line)
+        x += step
+    }
+    if tiled {
+        let y = step
+        while y < r.h {
+            b.sheet(0.0, y, top + 0.021, r.w, 0.028, line)
+            y += step
+        }
+        return
+    }
+    let joint = skin(floor).toned(0.88)
+    for i in 0..(r.w / step).ceil().to_u64() {
+        let left = i.to_f64() * step
+        let width = step.min(r.w - left)
+        if i % 3 == 1 { b.sheet(left, 0.0, top + 0.019, width, r.h, skin(floor, .Oak).toned(0.964)) }
+        let y = 1.0 + (i % 3).to_f64() * 2.6
+        while y < r.h {
+            b.sheet(left, y, top + 0.023, width, 0.024, joint)
+            y += 8.3
+        }
+    }
+}
+
+@derive(Copy)
+struct Mounts { window: Option<house.Span> = .None, wet: Option<house.Side> = .None, shower: Option<f64> = .None }
+
+fn mounts_of(room: house.Space, walls: [house.Wall; 4], set: house.Fittings) -> Mounts {
+    let found = Mounts {}
+    let quarters = room.facing()
+    if room.kind == .Kitchen && walls[quarters].window is .Some(w) { found.window = .Some(house.span(w.start, w.start + w.width)) }
+    if room.kind != .Bath { return found }
+    for side in house.SIDES {
+        if walls[side.index()].shower is .Some(x) {
+            found.wet = .Some(side)
+            found.shower = .Some(x)
+            return found
+        }
+    }
+    for item in set.pieces { if item.article == .BathBody { found.wet = .Some(house.SIDES[(quarters + item.turn) % 4]) } }
+    found
+}
+
+fn Builder.inner_walls(mut b: Builder, p: house.Plan, picture: Picture, s: house.Space, walls: [house.Wall; 4], mounts: Mounts, floor: f64) {
+    for side in house.SIDES { b.inner_wall(p, picture, s, side, walls[side.index()], mounts.wet == .Some(side), floor) }
+}
+
+fn Builder.inner_wall(mut b: Builder, p: house.Plan, picture: Picture, s: house.Space, side: house.Side, wall: house.Wall, wet: bool, floor: f64) {
+    let r = s.bounds
+    let quarters = side.index()
+    let base = Placement.of(r, quarters, floor)
+    let length = r.wall_length(side)
+    let height = b.wall_height(quarters, wall.neighbour is .Some(_), r.placed(house.rect(0.0, 0.0, length, wall.depth), quarters), floor)
+    let whole = b.cut.is_whole()
+    let decor = s.decor.walls[quarters]
+    let tile_top: f64 = if wet { 7.6 } else { 4.22 }
+    let subject = Subject.Wall { room: s.id, side }
+    b.wall_tops.push(WallTop { room: s.id, side, base: floor, top: floor + height })
+    if wall.window is .Some(w) {
+        let window = Subject.Window { room: s.id, side }
+        b.add_window(side, w.start + w.width * 0.5, w.width * 0.5, (w.sill + w.head) * 0.5, (w.head - w.sill) * 0.5)
+        b.at = base
+        b.mark(window)
+        if height > w.sill + 0.32 { b.opening(window, side, wall.depth * 0.5, house.span(w.start, w.start + w.width), w.sill, w.head.min(height)) }
+        else {
+            b.opening(window, side, wall.depth * 0.5, house.span(w.start, w.start + w.width), height - 0.13, height + 0.12, true)
+            if picture.window_marks { b.window_mark(w, height, wall.depth) }
+        }
+    }
+    let x = 0.0
+    for i in 0..wall.doors.len() + 1 {
+        let last = i == wall.doors.len()
+        let stop = if last { length } else { wall.doors[i].at.start }
+        b.mark(subject)
+        for piece in wall.pieces(house.span(x, stop)) {
+            b.at = base.moved(0.0, piece.depth - 0.145)
+            let window: Option<house.Window> = if wall.window is .Some(w) && w.start >= piece.at.start && w.start + w.width <= piece.at.end { .Some(w) } else { .None }
+            b.wall_piece(piece.at, height, window, wall_skin(s.decor, side), piece.depth, s.decor.palette)
+            if s.kind == .Bath && !b.is_near(quarters) { b.wall_tiles(piece.at, window, tile_top.min(height), s.decor) }
+        }
+        if last { break }
+        let door = wall.doors[i]
+        let gap = house.span(stop, x.max(door.at.end))
+        x = gap.end
+        let other: Option<i32> = if door.other > 0 { .Some(door.other) } else { .None }
+        let depth = if other is .Some(id) && wall.partition_depth > 0.0 && p.space(id) is .Some(o) && o.is_enclosed() { wall.partition_depth } else { wall.depth }
+        let part = Subject.Door { room: s.id, side, other }
+        b.at = base
+        if door.kind != .NoPartition { b.opening(part, side, wall.depth * 0.5, door.at, 0.0, height.min(if other is .Some(_) { 7.1 } else { 7.52 })) }
+        b.mark(part)
+        b.at = base.moved(0.0, depth - 0.145)
+        b.door_frame(gap, skin(s.decor.wall_color(decor.finish)), door.kind, height, depth)
+        if other is .Some(_) { continue }
+        if !picture.open_entrance {
+            b.squeeze = 1.0
+            b.entrance_leaf(gap, height, p.entrance.style, true, whole)
+        }
+        if picture.open_entrance { b.add_window(side, gap.middle(), gap.length() * 0.5 - 0.055, 3.675, 3.675) }
+        else if p.entrance.style == .Glazed { b.add_window(side, gap.middle(), gap.length() * 0.5 - 0.4, 3.815, 3.068) }
+    }
+    if decor.art != .None && height > 6.9 && p.art_space(s, side, wall) is .Some(space) {
+        b.mark(subject)
+        b.at = base.moved(0.0, wall.depth - 0.145)
+        b.wall_art(space, decor.art)
+    }
+}
+
+fn Builder.add_window(mut b: Builder, side: house.Side, center: f64, radius: f64, center_z: f64, half_height: f64) {
+    let .Some(room) = b.room else { return }
+    b.rooms[room.to_u64()].windows.push(light.Window {
+        side: light.Side.of(side.index())
+        center: center.to_f32()
+        radius: radius.to_f32()
+        center_z: center_z.to_f32()
+        half_height: half_height.to_f32()
+    })
+}
+
+fn Builder.wall_tiles(mut b: Builder, run: house.Span, window: Option<house.Window>, top: f64, d: house.Decor) {
+    if run.length() <= 0.06 { return }
+    if window is .Some(w) && top > w.sill - 0.09 {
+        let end = w.start + w.width
+        b.tiles(run.start, 0.147, 0.39, w.start - run.start, top - 0.39, d)
+        b.tiles(w.start, 0.147, 0.39, w.width, w.sill - 0.48, d)
+        b.tiles(end, 0.147, 0.39, run.end - end, top - 0.39, d)
+        if top > w.head + 0.02 { b.tiles(w.start, 0.147, w.head + 0.02, w.width, top - w.head - 0.02, d) }
+    } else { b.tiles(run.start, 0.147, 0.39, run.length(), top - 0.39, d) }
+}
+
+fn Builder.stairwell_trim(mut b: Builder, s: house.Space, w: f64, d: f64, folded: bool) {
+    let paint = skin(s.decor.paint_color())
+    if folded {
+        let glow = skin(0xffedc2)
+        let width = (w - 0.94).min(4.4)
+        let left = (w - width) * 0.5
+        b.block(left, 0.162, 7.8, width, 0.082, 5.62, skin(0x76533e))
+        let count = (width / 0.168).ceil()
+        for i in 0..count.to_u64() { b.block(left + i.to_f64() * width / count, 0.217, 7.8, width / count - 0.039, 0.096, 5.62, JOINERY) }
+        b.block(w * 0.5 - 0.055, 0.308, 8.46, 0.11, 0.11, 3.87, WINDOW_FRAME)
+        b.block(w * 0.5 - 0.03, 0.413, 8.56, 0.06, 0.074, 3.66, glow)
+        for side in [-0.52f64, 0.52] {
+            b.block(w * 0.5 + side - 0.055, 0.308, 9.12, 0.11, 0.11, 2.55, WINDOW_FRAME)
+            b.block(w * 0.5 + side - 0.03, 0.413, 9.2, 0.06, 0.074, 2.39, glow)
+        }
+    }
+    let rise = house.STOREY_HEIGHT - CEILING
+    for x in [0.0f64, w - 0.146] { b.block(x, 0.0, CEILING, 0.146, d, rise, paint) }
+    for y in [0.0f64, d - 0.146] { b.block(0.0, y, CEILING, w, 0.146, rise, paint) }
+}
+
+fn Builder.ceiling(mut b: Builder, s: house.Space, w: f64, d: f64) {
+    let lamp = s.ceiling_lamp()
+    let x = w * 0.5
+    let y = d * 0.5
+    match lamp {
+        .WovenShade => b.lamp(x, y, 7.17, 1.42)
+        .GlobeCluster => b.lamp(x, y, 7.53, 1.86)
+        .LinearPendant => b.lamp(x, y, 7.35, 1.63)
+        _ => {}
+    }
+    if !b.cut.is_whole() { return }
+    b.block(0.0, 0.0, CEILING, w, d, 0.17, skin(0xffffff))
+    let columns: u64 = if w > 16.0 { 3 } else if w > 9.0 { 2 } else { 1 }
+    let rows: u64 = if d > 16.0 { 3 } else if d > 9.0 { 2 } else { 1 }
+    for i in 0..columns {
+        for j in 0..rows {
+            let u = w * (i.to_f64() + 0.5) / columns.to_f64()
+            let v = d * (j.to_f64() + 0.5) / rows.to_f64()
+            b.block(u - 0.26, v - 0.26, CEILING - 0.04, 0.52, 0.52, 0.041, skin(0xece3cd))
+            b.block(u - 0.21, v - 0.21, CEILING - 0.052, 0.42, 0.42, 0.012, skin(0xffffee, .Lamp))
+        }
+    }
+    match lamp {
+        .WovenShade => {
+            b.cylinder(x, y, 7.79, 0.038, CEILING - 7.79, WINDOW_FRAME)
+            b.cylinder(x, y, 7.14, 0.84, 0.68, skin(0xe8b778, .Lamp))
+            for i in 0..18u64 {
+                let (sine, cosine) = std.f64.sin_cos(i.to_f64() * std.f64.PI / 9.0)
+                b.cylinder(x + 0.84 * cosine, y + 0.84 * sine, 7.14, 0.026, 0.67, skin(0xc48a53))
+            }
+            b.ball(x, y, 7.14, 0.81, 0.81, 0.12, skin(0xfff0c1, .Lamp), 12)
+        }
+        .GlobeCluster => {
+            b.cylinder(x, y, 9.34, 0.49, 0.11, WINDOW_FRAME)
+            for i in 0..3u64 {
+                let (sine, cosine) = std.f64.sin_cos(i.to_f64() * 2.0 * std.f64.PI / 3.0)
+                let u = x + 0.42 * cosine
+                let v = y + 0.42 * sine
+                let z = 7.36 + i.to_f64() * 0.45
+                b.cylinder(u, v, z, 0.023, 9.36 - z, WINDOW_FRAME)
+                b.cylinder(u, v, z + 0.27, 0.121, 0.18, skin(0xc59452))
+                b.ball(u, v, z, 0.34, 0.34, 0.34, skin(0xffedc9, .Lamp), 14)
+            }
+        }
+        .LinearPendant => {
+            let half = (w.max(d) * 0.32).min(2.5)
+            let along = w >= d
+            for side in [-0.71 * half, 0.71 * half] { b.cylinder(if along { x + side } else { x }, if along { y } else { y + side }, 7.59, 0.018, CEILING - 7.59, WINDOW_FRAME) }
+            let u = if along { half } else { 0.123 }
+            let v = if along { 0.123 } else { half }
+            b.block(x - u, y - v, 7.45, 2.0 * u, 2.0 * v, 0.2, skin(0x2c3335), 0.043)
+            b.block(x - u + 0.027, y - v + 0.027, 7.414, 2.0 * u - 0.054, 2.0 * v - 0.054, 0.042, skin(0xfff3d7, .Lamp), 0.03)
+        }
+        _ => {}
+    }
+}

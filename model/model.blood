@@ -1,0 +1,188 @@
+namespace model
+
+@derive(Copy, Eq, Hash)
+struct Situation {
+    facing: [Facing; 4] = [.Far; 4]
+    neighbours: [Presence; 4] = [.Shown; 4]
+    beyond: [bool; 4] = [false; 4]
+    spacing: f64 = 0.0
+}
+
+fn Picture.situation(picture: Picture, p: house.Plan, c: light.Camera) -> Situation {
+    let sine = c.sine.to_f64()
+    let cosine = c.cosine.to_f64()
+    let found = Situation {}
+    match picture.scope {
+        .Inside { .. } => return found
+        .Street => {
+            let eye = house.point(c.x.to_f64(), c.y.to_f64())
+            let land = p.plot.land()
+            for side in house.SIDES {
+                let i = side.index()
+                let edge = p.plot.site_edge(side)
+                found.beyond[i] = land.local(eye, i).y < 0.0
+                if p.plot.has_house_near(side) && edge.local(eye).y < p.plot.neighbour_house(side, edge.length).bottom() { found.neighbours[i] = .Hidden }
+            }
+            return found
+        }
+        .House => {}
+        _ => found.facing = facings(sine, cosine)
+    }
+    if picture.scope == .Floors { found.spacing = stack_spacing(p, (c.rise / c.run).to_f64()) }
+    if picture.scope == .House && picture.adjacent_plots { return found }
+    let directions = [cosine, -sine, -cosine, sine]
+    for i in 0..4u64 { if directions[i] < -0.03 { found.neighbours[i] = .Footprint } }
+    found
+}
+
+fn Picture.light_key(picture: Picture, p: house.Plan, situation: Situation, screens: [Screen]) -> u64 {
+    let key = std.hash.fnv1a(p.to_text())
+    for part in [picture.scope.hash(), picture.hour.index(), picture.furniture.hash(), picture.adjacent_plots.hash(), picture.open_entrance.hash(), picture.window_marks.hash(), situation.hash()] {
+        key = std.hash.mix64(key ^ part)
+    }
+    for s in screens { key = std.hash.mix64(key ^ s.lowered.hash()) }
+    key
+}
+
+fn sight_of(c: light.Camera) -> Sight {
+    Sight { x: c.x.to_f64(), y: c.y.to_f64(), z: c.z.to_f64() - PERSON_HEIGHT * 0.51, sine: c.sine.to_f64(), cosine: c.cosine.to_f64(), slope: (c.run / c.rise).to_f64() }
+}
+
+pub struct Model {
+    pub picture: Picture
+    pub openings: Vec<Opening>
+    situation: Situation
+    parts: Vec<Part>
+    rooms: Vec<i32>
+    wall_tops: Vec<WallTop>
+    screens: Vec<Screen>
+}
+
+pub struct Built {
+    pub scene: light.Scene
+    pub model: Model
+}
+
+pub fn Model.suits(m: Model, p: house.Plan, picture: Picture, camera: light.Camera) -> bool {
+    if m.picture != picture || m.situation != picture.situation(p, camera) { return false }
+    if m.screens.is_empty() { return true }
+    let sight = sight_of(camera)
+    m.screens.all { s => sight.crosses(s.bounds, s.top) == s.lowered }
+}
+
+pub fn Model.subject(m: Model, face: u64) -> Subject {
+    let low: u64 = 0
+    let high = m.parts.len()
+    while low < high {
+        let middle = (low + high) / 2
+        if m.parts[middle].first.to_u64() <= face { low = middle + 1 } else { high = middle }
+    }
+    if low == 0 { .Nothing } else { m.parts[low - 1].subject }
+}
+
+fn Scope.shows_frame(scope: Scope, p: house.Plan) -> bool {
+    match scope {
+        .House | .Street | .Floors | .Inside { .. } => true
+        .Room { .. } => false
+        .Floor { level } | .Above { level } | .Following { level } => level + 1 < p.floors
+    }
+}
+
+pub fn Picture.build(picture: Picture, p: house.Plan, camera: light.Camera) -> Built {
+    let situation = picture.situation(p, camera)
+    let b = Builder { facing: situation.facing }
+    let frame = if picture.scope.shows_frame(p) { p.frame() } else { house.Frame {} }
+    let roof = top_roof(p)
+    let at_eye_level = picture.scope is .Street | .Inside { .. }
+    let ground = Ground { adjacent_plots: !at_eye_level && (picture.adjacent_plots || p.spaces.is_empty()), neighbours: situation.neighbours }
+    let base: f64 = if p.plot.is_flat() { -0.56 } else { -0.94 }
+    let floor: f64 = 0.0
+    let canopy_level: Option<i32> = .None
+    let site_shown = true
+    match picture.scope {
+        .House => {
+            b.plot(p, ground)
+            b.exterior(p, frame, roof, NO_LEVELS)
+        }
+        .Street => {
+            b.plot(p, Ground { street: true, markers: true, ..ground })
+            b.exterior(p, frame, roof, NO_LEVELS)
+            b.landscape(p.plot, situation.beyond)
+        }
+        .Floors => {
+            b.cut = .Open
+            b.plot(p, Ground { cutaway: true, ..ground })
+            for level in 0i32..p.floors { b.storey(p, frame, picture, Storey { level, slab: level.to_f64() * situation.spacing, lower_shown: true }) }
+            floor = 0.205
+        }
+        .Floor { level } => {
+            b.cut = .Open
+            site_shown = level == 0 || level_bounds(p, level) is .None
+            if level == 0 { b.plot(p, Ground { cutaway: true, ..ground }) } else if site_shown { b.plot_base(p) }
+            b.storey(p, frame, picture, Storey { level, slab: slab_height(level) })
+            canopy_level = .Some(level)
+        }
+        .Room { id } => {
+            site_shown = false
+            if p.space(id) is .Some(s) {
+                b.cut = .Room { fittings: s.kind.has_fixtures() }
+                b.storey(p, frame, picture, Storey { level: s.floor, slab: slab_height(s.floor), only: .Some(id) })
+                canopy_level = .Some(s.floor)
+            }
+        }
+        .Above { level } => {
+            b.cut = .Open
+            site_shown = level == 0
+            if site_shown { b.plot(p, Ground { cutaway: true, surroundings: false, ..ground }) }
+            b.storey(p, frame, picture, Storey { level, slab: slab_height(level) })
+        }
+        .Inside { level } => {
+            let open = open_levels(p, level)
+            b.plot(p, Ground { street: true, markers: true, level, ..ground })
+            b.exterior(p, frame, roof, open)
+            for l in open.low..open.high + 1 { b.storey(p, frame, picture, Storey { level: l, slab: slab_height(l), lower_shown: l > open.low }) }
+            b.landscape(p.plot, situation.beyond)
+        }
+        .Following { level } => {
+            b.cut = .Following { sight: sight_of(camera) }
+            site_shown = level == 0
+            if site_shown { b.plot(p, Ground { cutaway: true, street: !p.spaces.is_empty(), markers: true, ..ground }) }
+            b.storey(p, frame, picture, Storey { level, slab: slab_height(level) })
+            canopy_level = .Some(level)
+        }
+    }
+    let sun = p.plot.sun.sun(picture.hour == .Sunset)
+    let is_above = picture.scope is .Above { .. }
+    let hour: light.Hour = if is_above { .Day } else if sun.elevation <= 0.0 { .Night } else { picture.hour }
+    if canopy_level is .Some(level) {
+        let slab = slab_height(level)
+        floor = storey_floor(slab, level)
+        if !site_shown { base = if level > 0 { slab - 0.56 } else { 0.02 } }
+        if hour != .Night { b.canopy(p, level, floor, site_shown, situation.neighbours) }
+    }
+    if picture.scope is .Above { level } {
+        floor = storey_floor(slab_height(level), level)
+        base = if level > 0 { slab_height(level) - 0.56 } else { 0.02 }
+    }
+    let sunny = hour != .Night && !is_above && picture.scope != .Floors
+    let (rise, run) = std.f64.sin_cos(sun.elevation)
+    let height = if situation.spacing > 0.0 { situation.spacing } else { house.STOREY_HEIGHT }
+    let lamp: Option<light.Lamp> = if b.porch is .Some(l) && hour != .Day { .Some(light.Lamp { place: l.place, power: if hour == .Sunset { 0.56 } else { 1.0 } }) } else { .None }
+    Built {
+        scene: light.Scene {
+            mesh: move b.mesh
+            rooms: move b.rooms
+            shafts: move b.shafts
+            hour
+            sun: if sunny { light.vec3((sun.towards.x * run).to_f32(), (sun.towards.y * run).to_f32(), rise.to_f32()) } else { light.vec3(0.0, 0.0, 0.0) }
+            porch: lamp
+            extent: light.vec3(p.plot.width.to_f32(), p.plot.depth().to_f32(), (p.floors.to_f64() * height).to_f32())
+            ground: base.to_f32()
+            floor: floor.to_f32()
+            ceilings: picture.scope is .Inside { .. }
+            overhead: is_above
+            light_key: picture.light_key(p, situation, b.screens)
+        }
+        model: Model { picture, openings: move b.openings, situation, parts: move b.parts, rooms: move b.room_ids, wall_tops: move b.wall_tops, screens: move b.screens }
+    }
+}

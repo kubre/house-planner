@@ -1,0 +1,148 @@
+namespace model
+
+@derive(Copy)
+pub struct Seen {
+    pub subject: Subject
+    pub room: Option<i32>
+    pub place: house.Point
+    pub height: f64
+}
+
+@derive(Copy)
+struct Ray { from: Spot, way: Spot }
+
+fn ray_at(c: light.Camera, at: house.Point) -> Ray {
+    let x = (at.x - c.offset_x.to_f64()) / c.scale.to_f64()
+    let y = (at.y - c.offset_y.to_f64()) / c.scale.to_f64()
+    let sine = c.sine.to_f64()
+    let cosine = c.cosine.to_f64()
+    let rise = c.rise.to_f64()
+    let run = c.run.to_f64()
+    let from = Spot { x: c.x.to_f64(), y: c.y.to_f64(), z: c.z.to_f64() }
+    if c.perspective {
+        let ahead = run + y * rise
+        return Ray { from, way: Spot { x: cosine * x + sine * ahead, y: sine * x - cosine * ahead, z: rise - y * run } }
+    }
+    Ray {
+        from: Spot { x: from.x + x * cosine + y * sine * rise, y: from.y - x * sine + y * cosine * rise, z: from.z - y * run }
+        way: Spot { x: -sine * run, y: -cosine * run, z: -rise }
+    }
+}
+
+pub fn point_at_height(c: light.Camera, at: house.Point, z: f64) -> Option<house.Point> {
+    let ray = ray_at(c, at)
+    if ray.way.z.abs() < house.EPSILON { return .None }
+    let distance = (z - ray.from.z) / ray.way.z
+    if c.perspective && distance <= 0.0 { return .None }
+    .Some(house.point(ray.from.x + distance * ray.way.x, ray.from.y + distance * ray.way.y))
+}
+
+pub fn Model.seen(m: Model, pick: light.Pick) -> Seen {
+    Seen {
+        subject: if pick.moving { .Nothing } else { m.subject(pick.face) }
+        room: if pick.room is .Some(i) && i.to_u64() < m.rooms.len() { .Some(m.rooms[i.to_u64()]) } else { .None }
+        place: house.point(pick.place.x().to_f64(), pick.place.y().to_f64())
+        height: pick.place.z().to_f64()
+    }
+}
+
+fn Model.room_index(m: Model, room: Option<i32>) -> Option<u16> {
+    let id = room?
+    .Some(m.rooms.find_index { other => other == id }?.to_u16())
+}
+
+pub fn Model.opening_at(m: Model, c: light.Camera, at: house.Point, pick: Option<light.Pick>, reach: f64 = 5.0) -> Option<Opening> {
+    let ray = ray_at(c, at)
+    let nearest: f64 = 1e20
+    if pick is .Some(s) {
+        let way = ray.way
+        let x = s.place.x().to_f64() - ray.from.x
+        let y = s.place.y().to_f64() - ray.from.y
+        let z = s.place.z().to_f64() - ray.from.z
+        nearest = (x * way.x + y * way.y + z * way.z) / (way.x * way.x + way.y * way.y + way.z * way.z) + 0.37
+    }
+    let radius = house.limit(reach / c.scale.to_f64(), 0.36, 0.93)
+    let found: Option<Opening> = .None
+    for o in m.openings {
+        let upright = o.side.upright()
+        let along = if upright { ray.way.x } else { ray.way.y }
+        let cross = o.plane - (if upright { ray.from.x } else { ray.from.y })
+        let distance: f64 = 0.0
+        if o.cut {
+            let up = o.top - ray.from.z
+            let square = along * along + ray.way.z * ray.way.z
+            let gap = cross * ray.way.z - up * along
+            if square < house.EPSILON || gap * gap > radius * radius * square { continue }
+            distance = (cross * along + up * ray.way.z) / square
+        } else {
+            if along.abs() < house.EPSILON { continue }
+            distance = cross / along
+            let z = ray.from.z + ray.way.z * distance
+            if z < o.bottom || z > o.top { continue }
+        }
+        if distance >= nearest || (c.perspective && distance < 0.085) { continue }
+        let place = if upright { ray.from.y + ray.way.y * distance } else { ray.from.x + ray.way.x * distance }
+        if place < o.along.start || place > o.along.end { continue }
+        nearest = distance
+        found = .Some(o)
+    }
+    found
+}
+
+pub fn Opening.point(o: Opening, c: light.Camera, along: f64, z: f64) -> Option<house.Point> {
+    point_in_picture(c, if o.side.upright() { house.point(o.plane, along) } else { house.point(along, o.plane) }, z)
+}
+
+pub fn Opening.corners(o: Opening, c: light.Camera, inset: f64 = 0.0) -> Option<[house.Point; 4]> {
+    let left = o.along.start + inset
+    let right = o.along.end - inset
+    .Some([o.point(c, left, o.top - inset)?, o.point(c, right, o.top - inset)?, o.point(c, right, o.bottom + inset)?, o.point(c, left, o.bottom + inset)?])
+}
+
+pub fn Model.wall_heights(m: Model, room: house.Space, side: house.Side) -> house.Span {
+    for w in m.wall_tops { if w.room == room.id && w.side == side { return house.span(w.base, w.top) } }
+    let base = storey_height(room.floor)
+    house.span(base, base + (if room.is_enclosed() { house.STOREY_HEIGHT - 0.2 } else if room.is_guarded() { 3.3 } else { 0.08 }))
+}
+
+pub fn Model.selection(m: Model, p: house.Plan, room: i32, index: u64, refused: bool) -> light.Mesh {
+    let b = Builder { room: m.room_index(.Some(room)) }
+    let .Some(s) = p.space(room) else { return move b.mesh }
+    let set = p.fittings(s)
+    if index >= set.pieces.len() { return move b.mesh }
+    let item = set.pieces[index]
+    let size = item.size()
+    let mark = skin(if refused { 0xeb6334 } else { 0x008e97 })
+    b.at = Placement.of(s.bounds.placed(item.bounds, s.facing()), s.facing() + item.turn, storey_height(s.floor))
+    for end in [false, true] {
+        let x = if end { size.width + 0.045 } else { -0.128 }
+        let y = if end { size.depth + 0.045 } else { -0.128 }
+        b.block(x, -0.115, 0.088, 0.083, size.depth + 0.23, 0.025, mark)
+        b.block(-0.115, y, 0.088, size.width + 0.23, 0.083, 0.025, mark)
+        for along in [-0.08f64, size.depth + 0.08] { b.cylinder(x + 0.042, along, 0.083, 0.119, 0.047, mark) }
+    }
+    move b.mesh
+}
+
+pub fn Walk.go(mut w: Walk, p: house.Plan, m: Model, c: light.Camera, at: house.Point, pick: Option<light.Pick>) fails { WalkRefusal } {
+    let ray = ray_at(c, at)
+    let place = house.point(ray.from.x + ray.way.x * 4.0, ray.from.y + ray.way.y * 4.0)
+    let room: Option<i32> = .None
+    if pick is .Some(found) {
+        let seen = m.seen(found)
+        place = seen.place
+        room = seen.room
+    }
+    if w.viewpoint == .Person && point_at_height(c, at, storey_height(w.level)) is .Some(floor) { place = floor }
+    if room is .Some(id) && p.space(id) is .Some(s) && s.kind == .Stairs {
+        let run = p.stair_run(s)
+        let local = s.bounds.local(place, s.facing())
+        let up = p.flight(s, .Above) is .Some(_)
+        let down = p.flight(s, .Below) is .Some(_)
+        if local.y < run.near && (up || down) {
+            let first = if run.folded { (local.x < run.clear.mid_x()) != run.right_first } else { local.y > run.clear.mid_y() }
+            return w.take_stairs(p, id, if up && (first || !down) { .Above } else { .Below })?
+        }
+    }
+    w.go_to(p, place)?
+}
