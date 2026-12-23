@@ -1,0 +1,95 @@
+namespace house
+
+@derive(Eq)
+pub struct RoomUse { pub text: str = "", pub good: bool = true }
+
+fn Fittings.clear_width(set: Fittings) -> f64 {
+    let solid = [f.bounds for f in set.pieces if f.article.is_solid()]
+    let xs: Vec<f64> = [set.clear.x, set.clear.right()]
+    let ys: Vec<f64> = [set.clear.y, set.clear.bottom()]
+    for r in solid {
+        for x in [r.x, r.right()] { if x > set.clear.x && x < set.clear.right() { xs.push(x) } }
+        for y in [r.y, r.bottom()] { if y > set.clear.y && y < set.clear.bottom() { ys.push(y) } }
+    }
+    let best: f64 = 0.0
+    for left in xs { for right in xs {
+        if right - left <= best { continue }
+        for top in ys { for bottom in ys {
+            if bottom - top <= best { continue }
+            let open = rect(left, top, right - left, bottom - top)
+            if !solid.any({ r => r.overlaps(open) }) { best = open.shorter() }
+        } }
+    } }
+    best
+}
+
+priv struct Contents {
+    seats: i32 = 0
+    cars: i32 = 0
+    bike: bool = false
+    desks: i32 = 0
+    shower: bool = false
+    bath: bool = false
+    wardrobe: bool = false
+    bed: Option<str> = .None
+}
+
+fn Fittings.contents(set: Fittings) -> Contents {
+    let c = Contents {}
+    for f in set.pieces {
+        match f.article {
+            .SmallSofa | .DiningPair => { c.seats += 2 }
+            .LargeSofa => { c.seats += 3 }
+            .Armchair | .Chaise => { c.seats += 1 }
+            .DiningFour | .PedestalTable => { c.seats += 4 }
+            .DiningSix => { c.seats += 6 }
+            .SingleFrame => { c.bed = .Some(if c.bed is .Some(_) { "Two single beds" } else { "Single bed" }) }
+            .DoubleFrame => { c.bed = .Some("Double bed") }
+            .QueenFrame => { c.bed = .Some("Queen bed") }
+            .KingFrame => { c.bed = .Some("King bed") }
+            .Wardrobe => { c.wardrobe = true }
+            .Desk | .WritingTable => { c.desks += 1 }
+            .ShowerBase => { c.shower = true }
+            .BathBody => { c.bath = true }
+            .Car => { c.cars += 1 }
+            .Motorcycle => { c.bike = true }
+            _ => {}
+        }
+    }
+    c
+}
+
+pub fn Plan.room_use(p: Plan, room: Space) -> RoomUse {
+    if p.misfit(room) is .Some(reason) { return RoomUse { text: reason.name().clone(), good: false } }
+    if room.kind == .Stairs {
+        let tread = p.stair_run(room).tread
+        let good = tread >= mm(250.0) - EPSILON
+        return RoomUse { text: "${if good { "Easy climb" } else { "Steep climb" }}: ${short_length(tread, p.metric)} steps", good }
+    }
+    if room.kind == .Passage {
+        let width = p.clear_inside(room).shorter()
+        let good = width >= mm(900.0) - EPSILON
+        return RoomUse { text: "${if good { "Easy to pass" } else { "Tight" }}: ${short_length(width, p.metric)} wide", good }
+    }
+    let set = p.fittings(room)
+    if set.pieces.is_empty() { return RoomUse {} }
+    let c = set.contents()
+    match room.kind {
+        .Parking if c.cars > 0 => RoomUse { text: "${c.cars} ${if c.cars == 1 { "car" } else { "cars" }}${if c.bike { " and a bike" } else { "" }}" }
+        .Bath => RoomUse { text: if c.bath { "Tub, basin and toilet" } else if c.shower { "Shower, basin and toilet" } else { "Basin and toilet" } }
+        .Office if c.desks > 0 => RoomUse { text: if c.desks == 1 { "Desk for one" } else { "Desks for two" } }
+        .Hall | .Dining if c.seats > 0 => RoomUse { text: "Seats ${c.seats}" }
+        .Kitchen => {
+            let width = set.clear_width()
+            let good = width >= mm(900.0) - EPSILON
+            let text = if width >= mm(1200.0) - EPSILON { "Two can cook" } else if good { "One can cook" } else { "Too tight" }
+            RoomUse { text: "$text: ${short_length(width, p.metric)} clear", good }
+        }
+        .Bedroom => {
+            let .Some(bed) = c.bed else { return RoomUse {} }
+            let good = set.clear_width() >= mm(600.0) - EPSILON
+            RoomUse { text: "$bed${if !good { ", hard to pass" } else if c.wardrobe { ", wardrobe" } else { "" }}", good }
+        }
+        _ => RoomUse {}
+    }
+}

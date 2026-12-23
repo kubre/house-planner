@@ -1,0 +1,34 @@
+namespace house
+
+pub fn Space.title(s: Space) -> str {
+    if !s.name.is_empty() { s.name.clone() } else if s.kind == .Custom && s.wall_free { "Open area" } else { s.kind.name().clone() }
+}
+
+fn ordinal(n: i32) -> str {
+    let ending = if n % 100 >= 11 && n % 100 <= 13 { "th" } else { match n % 10 { 1 => "st", 2 => "nd", 3 => "rd", _ => "th" } }
+    "$n$ending"
+}
+
+pub fn Plan.level_name(p: Plan, level: i32) -> str {
+    if p.plot.is_flat() { return "Flat" }
+    if level > 0 && p.roof_floor() == .Some(level) { return "Roof" }
+    match level {
+        0 => "Ground"
+        1 => "First"
+        2 => "Second"
+        3 => "Third"
+        4 => "Fourth"
+        5 => "Fifth"
+        6 => "Sixth"
+        7 => "Seventh"
+        _ => if level < 0 { "" } else { ordinal(level) }
+    }
+}
+
+pub fn Plan.floor_title(p: Plan, level: i32) -> str {
+    let name = p.level_name(level)
+    if name == "Flat" || name == "Roof" { name } else { "$name floor" }
+}
+
+pub fn Side.label(s: Side) -> str { match s { .Back => "back", .Right => "right", .Front => "front", .Left => "left" } }
+pub fn Side.title(s: Side) -> str { match s { .Back => "Back", .Right => "Right", .Front => "Front", .Left => "Left" } }

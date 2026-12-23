@@ -101,6 +101,14 @@ fn report(p: Plan) -> str {
         }
         s.push("\n")
     }
+    for room in p.spaces {
+        let use = p.room_use(room)
+        s.push("use ${room.id} ${use.text} ${flag(use.good)}\n")
+    }
+    let frame = p.frame()
+    s.push("frame ${frame.omitted} ${frame.shortened}\n")
+    for c in frame.columns { s.push("column ${c.storeys}"); put_rect(mut s, c.bounds); s.push("\n") }
+    for b in frame.beams { s.push("beam"); put_rect(mut s, b); s.push("\n") }
     let r = p.full_review()
     s.push("review ${r.doors} ${r.stairs}")
     for reached in r.reached { s.push(" ${flag(reached)}") }
@@ -108,17 +116,24 @@ fn report(p: Plan) -> str {
     for c in r.concerns {
         s.push("concern ")
         concern_text(mut s, c)
-        s.push("\n")
+        s.push("\n${p.explain_concern(c)} (${p.repair_label(c)})\n")
     }
     s
 }
 
-pub fn main() needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } {
+fn bench(p: Plan) -> str needs { std.sys.Clock } {
+    let clock = std.time.Timer.start()
+    let total: u64 = 0
+    for _ in 0i32..200 { total += p.frame().columns.len() }
+    "$total ${std.text.fmt_f64_fixed(clock.elapsed_ns().to_f64() * 1e-6, 2)} ms"
+}
+
+pub fn main() needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Clock } {
     let args = std.os.args()
     if args.len() < 2 { return }
     try {
         let plan = Plan.from_text(std.sys.Fs.read_text(args[1])?)?
-        std.sys.Stdio.write_out(match args[0] { "report" => report(plan), "edits" => edits(plan), _ => plan.to_text() })?
+        std.sys.Stdio.write_out(match args[0] { "report" => report(plan), "edits" => edits(plan), "bench" => bench(plan), _ => plan.to_text() })?
     } catch {
         Unreadable { line } => std.sys.Stdio.eprintln("unreadable at line $line")
         _ => std.sys.Stdio.eprintln("file error")

@@ -1,0 +1,115 @@
+namespace house
+
+pub fn number_text(value: f64, decimals: u8) -> str {
+    let s = ""
+    std.text.push_f64_trimmed(mut s, value, decimals)
+    s
+}
+
+fn eighths(ticks: i32) -> str {
+    match ticks % 8 { 1 => "⅛", 2 => "¼", 3 => "⅜", 4 => "½", 5 => "⅝", 6 => "¾", 7 => "⅞", _ => "" }
+}
+
+pub fn short_length(feet: f64, metric: bool) -> str {
+    if metric { return "${std.text.fmt_f64_fixed(feet * 304.8, 0)} mm" }
+    let ticks = (feet.max(0.0) * 96.0).round().to_i32()
+    let inches = ticks / 8
+    if inches >= 12 { return "${inches / 12}′ ${inches % 12}${eighths(ticks)}″" }
+    if inches > 0 || ticks == 0 { "$inches${eighths(ticks)}″" } else { "${eighths(ticks)}″" }
+}
+
+pub fn length_text(feet: f64, metric: bool, decimals: u8 = 2) -> str {
+    if metric { return "${number_text(feet * METRES_PER_FOOT, decimals)} m" }
+    if (feet - feet.round()).abs() < 1.0 / 192.0 { "${std.text.fmt_f64_fixed(feet.abs().round(), 0)} ft" } else { short_length(feet, false) }
+}
+
+pub fn rule_length(feet: f64, metric: bool) -> str {
+    if !metric { return length_text(feet, false) }
+    let metres = feet * METRES_PER_FOOT
+    let decimals = if metres > 0.0 { limit(2.0 - metres.log10().floor(), 0.0, 6.0).to_u8() } else { 0 }
+    "${number_text(metres, decimals)} m"
+}
+
+pub fn site_length(feet: f64, metric: bool) -> str {
+    if !metric { return length_text(feet, false) }
+    let metres = feet * METRES_PER_FOOT
+    let decimals = if (metres * 1000.0).round() == 10.0 * (metres * 100.0).round() { 2 } else { 3 }
+    "${std.text.fmt_f64_fixed(metres, decimals)} m"
+}
+
+pub fn area_text(square_feet: f64, metric: bool) -> str {
+    if metric { "${number_text(square_feet * METRES_PER_FOOT * METRES_PER_FOOT, 1)} m²" }
+    else { "${number_text(square_feet, if square_feet < 9.95 { 1 } else { 0 })} ft²" }
+}
+
+pub fn Size.text(s: Size, metric: bool) -> str {
+    if metric { "${std.text.fmt_f64_fixed(s.width * METRES_PER_FOOT, 2)} × ${std.text.fmt_f64_fixed(s.depth * METRES_PER_FOOT, 2)} m" }
+    else { "${length_text(s.width, false)} × ${length_text(s.depth, false)}" }
+}
+
+priv struct Reader { text: str, at: u64 = 0 }
+
+fn Reader.done(r: Reader) -> bool { r.at >= r.text.len() }
+
+fn Reader.peek(r: Reader) -> u8 {
+    let bytes: [u8] = r.text
+    if r.done() { 0 } else { bytes[r.at] }
+}
+
+fn Reader.skip_spaces(mut r: Reader) { while r.peek() == ' ' { r.at += 1 } }
+
+fn Reader.take(mut r: Reader, unit: str) -> bool {
+    if !r.text[r.at..r.text.len()].starts_with(unit) { return false }
+    r.at += unit.len()
+    r.skip_spaces()
+    true
+}
+
+fn Reader.take_any(mut r: Reader, units: [str]) -> bool {
+    for unit in units { if r.take(unit) { return true } }
+    false
+}
+
+fn Reader.number(mut r: Reader) -> Option<f64> {
+    let start = r.at
+    while std.text.is_ascii_digit(r.peek()) || r.peek() == '.' { r.at += 1 }
+    if start == r.at { return .None }
+    let value = std.num.parse_f64(r.text[start..r.at]) ?? return .None
+    r.skip_spaces()
+    .Some(value)
+}
+
+fn Reader.measure(mut r: Reader) -> Option<f64> {
+    let whole = r.number()
+    for i in 1i32..8 { if r.take(eighths(i)) { return .Some((whole ?? 0.0) + i.to_f64() * 0.125) } }
+    let first = whole?
+    if r.take("/") {
+        let divisor = r.number()?
+        return if divisor < 1.0 { .None } else { .Some(first / divisor) }
+    }
+    if !std.text.is_ascii_digit(r.peek()) { return .Some(first) }
+    let top = r.number()?
+    if !r.take("/") { return .None }
+    let divisor = r.number()?
+    if divisor < 1.0 { .None } else { .Some(first + top / divisor) }
+}
+
+pub fn parse_length(text: str, metric: bool) -> Option<f64> {
+    let r = Reader { text: std.text.lower(text) }
+    r.skip_spaces()
+    let value = r.measure()?
+    let feet = if r.done() { if metric { value / METRES_PER_FOOT } else { value } }
+        else if r.take("mm") { mm(value) }
+        else if r.take("cm") { mm(value * 10.0) }
+        else if r.take("m") { value / METRES_PER_FOOT }
+        else if r.take_any(["\"", "″", "in"]) { value / 12.0 }
+        else if r.take_any(["'", "′", "ft"]) {
+            if r.done() { value } else {
+                let inches = r.measure()?
+                if inches >= 12.0 || value != value.floor() { return .None }
+                if !r.done() && !r.take_any(["\"", "″", "in"]) { return .None }
+                value + inches / 12.0
+            }
+        } else { return .None }
+    if r.done() && feet >= 0.0 && feet <= 10_000.0 { .Some(feet) } else { .None }
+}

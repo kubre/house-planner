@@ -1,0 +1,280 @@
+namespace house
+
+@derive(Copy)
+pub struct Column {
+    pub bounds: Rect
+    pub storeys: i32
+}
+
+pub struct Frame {
+    pub columns: Vec<Column> = []
+    pub beams: Vec<Rect> = []
+    pub omitted: i32 = 0
+    pub shortened: i32 = 0
+}
+
+@derive(Copy)
+priv struct Slab { bounds: Rect, floor: i32 }
+
+@derive(Copy)
+priv struct KeepOut { bounds: Rect, movable: bool = false }
+
+priv struct Storeys { slabs: Vec<Slab>, keep_out: Vec<Vec<KeepOut>>, walls: Vec<Vec<Rect>>, size: f64 }
+
+fn Space.is_supported(s: Space) -> bool { s.floor > 0 && !(s.kind is .Balcony | .Garden) }
+
+fn Storeys.top_at(b: Storeys, at: Point) -> i32 {
+    let top: i32 = 0
+    for s in b.slabs { if s.floor > top && s.bounds.contains(at) { top = s.floor } }
+    top
+}
+
+fn Rect.corners(r: Rect) -> [Point; 4] { [point(r.x, r.y), point(r.right(), r.y), point(r.x, r.bottom()), point(r.right(), r.bottom())] }
+
+fn Rect.quadrants(center: Point) -> [Point; 4] { Rect.around(center, 0.2, 0.2).corners() }
+
+fn Storeys.holds(b: Storeys, post: Rect) -> bool { post.inset(mm(20.0)).corners().all { at => b.top_at(at) > 0 } }
+
+fn Storeys.keep_open(mut b: Storeys, floor: i32, r: Rect, movable: bool = false) {
+    if floor.to_u64() < b.keep_out.len() { b.keep_out[floor.to_u64()].push(KeepOut { bounds: r, movable }) }
+}
+
+fn Storeys.keep_door(mut b: Storeys, floor: i32, door: Door) {
+    b.keep_open(floor, door_zone(door.center, door.upright, mm(1300.0), door.width + mm(180.0)))
+}
+
+fn Storeys.is_blocked(b: Storeys, post: Rect, floor: u64) -> bool {
+    if b.keep_out[floor].any({ k => !(k.movable && floor == 0) && k.bounds.overlaps(post) }) { return true }
+    b.walls[floor].any { r =>
+        r.overlaps(post) && (post.right() - r.x).min(r.right() - post.x).min((post.bottom() - r.y).min(r.bottom() - post.y)) > b.size + EPSILON
+    }
+}
+
+fn Plan.keep_rooms_open(p: Plan, mut b: Storeys, top: i32) {
+    let entry = p.front_entry()
+    if entry is .Some(e) {
+        b.keep_door(0, e.door)
+        let path = p.plot.path_to_edge(e.door)
+        if path.w > EPSILON && path.h > EPSILON { b.keep_open(0, path) }
+        if p.position(e.room) is .Some(i) && p.spaces[i].kind == .Garden && p.garden_walk(p.spaces[i], e.door) is .Some(walk) {
+            for r in walk { b.keep_open(0, r) }
+        }
+    }
+    for link in p.links {
+        let .Some(i) = p.position(link.a) else { continue }
+        let .Some(k) = p.position(link.b) else { continue }
+        if p.spaces[i].floor >= top || p.spaces[i].floor != p.spaces[k].floor { continue }
+        if p.door(p.spaces[i], p.spaces[k], link.door) is .Some(door) { b.keep_door(p.spaces[i].floor, door) }
+    }
+    for s in p.spaces {
+        if s.floor >= top { continue }
+        let quarters = s.facing()
+        if s.kind == .Stairs {
+            let run = p.stair_run(s)
+            b.keep_open(s.floor, s.bounds.placed(rect(run.clear.x, run.far, run.clear.w, run.near - run.far).inset(mm(40.0)), quarters))
+            continue
+        }
+        let set = p.fittings(s)
+        if s.kind == .Passage {
+            let edge = limit((s.bounds.shorter() - mm(900.0)) * 0.5, 0.0, mm(450.0))
+            b.keep_open(s.floor, if s.is_enclosed() { s.bounds.placed(set.clear, quarters) } else { s.bounds.inset(edge) })
+        }
+        if s.is_enclosed() {
+            let door: Option<Door> = if entry is .Some(e) && e.room == s.id { .Some(e.door) } else { .None }
+            let walls = p.wall_spans(s, door, false)
+            s.fit_windows(mut walls, set)
+            for side in SIDES {
+                if walls[side.index()].window is .Some(w) {
+                    b.keep_open(s.floor, s.bounds.placed(rect(w.start - mm(50.0), -mm(450.0), w.width + mm(100.0), walls[side.index()].depth + mm(450.0)), side.index()))
+                }
+            }
+        }
+        for f in set.pieces {
+            if !f.article.is_solid() { continue }
+            let piece = s.bounds.placed(f.bounds, quarters)
+            if f.article != .Car {
+                b.keep_open(s.floor, piece.inset(-mm(30.0)), !s.is_enclosed())
+                continue
+            }
+            if s.floor == 0 && p.driveway(s) is .Some(way) { piece = piece.with_line(way.side, way.path.line(way.side)) }
+            b.keep_open(s.floor, piece.inset(-mm(100.0)))
+        }
+    }
+}
+
+fn Plan.frame_lines(p: Plan, side: Side, range: Span, reach: f64) -> Vec<f64> {
+    let lines: Vec<f64> = [range.start]
+    let at = range.start
+    let shortest = mm(1500.0)
+    while range.end - at > reach + EPSILON {
+        let parts = ((range.end - at) / reach - EPSILON).ceil()
+        let target = at + (range.end - at) / parts
+        let next = target
+        let nearest = reach * 0.4
+        for s in p.spaces {
+            if !s.is_supported() { continue }
+            for edge in [s.bounds.line(side), s.bounds.line(side.across())] {
+                if edge < at + shortest || edge > at + reach + EPSILON || range.end - edge < shortest { continue }
+                if (edge - target).abs() < nearest {
+                    next = edge
+                    nearest = (edge - target).abs()
+                }
+            }
+        }
+        lines.push(next)
+        at = next
+    }
+    lines.push(range.end)
+    lines
+}
+
+@derive(Copy)
+priv struct Trial { at: f64, off: f64, cost: f64 }
+
+fn Storeys.trials(b: Storeys, frame: Frame, at: f64, extent: f64, shift: f64, upright: bool) -> Vec<Trial> {
+    let lines = [if upright { c.bounds.mid_x() } else { c.bounds.mid_y() } for c in frame.columns]
+    let values: Vec<f64> = [at - extent * 0.5, at, at + extent * 0.5]
+    let step: f64 = 0.5
+    while step <= shift {
+        values.push(at - step)
+        values.push(at + step)
+        step += 0.5
+    }
+    for line in lines { if (line - at).abs() <= shift && !values.any({ v => v == line }) { values.push(line) } }
+    for r in b.walls[0] {
+        for edge in (if upright { [r.x, r.right()] } else { [r.y, r.bottom()] }) {
+            for offset in [-0.5f64, 0.0, 0.5] {
+                let v = edge + offset * extent
+                if (v - at).abs() <= shift && !values.any({ known => known == v }) { values.push(v) }
+            }
+        }
+    }
+    let trials: Vec<Trial> = []
+    for v in values {
+        let nearest = lines.fold(1e30f64, { least, line => least.min((line - v).abs()) })
+        let off = (v - at).abs()
+        trials.push(Trial { at: v, off: (off - extent * 0.5).max(0.0), cost: off * 0.05 + (if nearest > EPSILON && nearest < shift { 0.65 } else { 0.0 }) })
+    }
+    trials
+}
+
+@derive(Copy)
+priv struct Node { at: Point, side_wall: bool, shift: f64 }
+
+fn Plan.place_column(p: Plan, b: Storeys, mut frame: Frame, node: Node) -> bool {
+    let wanted: i32 = 0
+    for at in Rect.quadrants(node.at) {
+        let top = b.top_at(at)
+        if top > wanted { wanted = top }
+    }
+    if wanted == 0 { return true }
+    let length = b.size * (1.0 + 0.25 * wanted.to_f64().min(3.0))
+    let best: Option<Column> = .None
+    let lowest: f64 = 1e30
+    for turn in 0i32..3 {
+        let deep = (turn == 1) != node.side_wall
+        let w = if turn == 2 || deep { b.size } else { length }
+        let h = if turn < 2 && deep { length } else { b.size }
+        let extra = turn.to_f64() * 0.6
+        let columns = b.trials(frame, node.at.x, w, node.shift, true)
+        let rows = b.trials(frame, node.at.y, h, node.shift, false)
+        for row in rows {
+            if row.off + row.cost + extra >= lowest { continue }
+            for column in columns {
+                let cost = column.off + row.off + column.off.min(row.off) * 3.0 + column.cost + row.cost + extra
+                if cost >= lowest { continue }
+                let post = Rect.around(point(column.at, row.at), w, h)
+                if !b.holds(post) || b.is_blocked(post, 0) || !post.inset(EPSILON).corners().all({ at => p.plot.contains(at, .Buildable) }) { continue }
+                let above = b.top_at(post.center())
+                let storeys: i32 = 1
+                while storeys < above && !b.is_blocked(post, storeys.to_u64()) { storeys += 1 }
+                cost += (wanted - storeys).to_f64() * 2.4
+                if b.keep_out[0].any({ k => k.movable && k.bounds.overlaps(post) }) { cost += 2.5 }
+                if cost >= lowest || frame.columns.any({ c => c.bounds.inset(-mm(900.0)).overlaps(post) }) { continue }
+                best = .Some(Column { bounds: post, storeys })
+                lowest = cost
+            }
+        }
+    }
+    let .Some(column) = best else { return false }
+    frame.columns.push(column)
+    if column.storeys < wanted { frame.shortened += 1 }
+    true
+}
+
+fn Plan.add_beams(p: Plan, mut frame: Frame, upright: bool, axis: f64) {
+    let width = mm(230.0)
+    for s in p.spaces {
+        if s.floor != 1 || !s.is_supported() { continue }
+        let range = if upright { s.bounds.across() } else { s.bounds.along() }
+        if axis < range.start - EPSILON || axis > range.end - EPSILON { continue }
+        let at = limit(axis - width * 0.5, range.start, range.end - width)
+        let open: Vec<Span> = [if upright { s.bounds.along() } else { s.bounds.across() }]
+        for below in p.spaces {
+            if below.floor != 0 || (!below.is_enclosed() && below.kind != .Stairs) { continue }
+            let r = below.bounds
+            if below.kind == .Stairs {
+                let run = p.stair_run(below)
+                r = r.placed(rect(run.clear.x, run.clear.y, run.clear.w, run.near - run.clear.y).inset(mm(230.0)), below.facing())
+            }
+            let across = if upright { r.across() } else { r.along() }
+            if at + width <= across.start + EPSILON || at >= across.end - EPSILON { continue }
+            exclude_span(mut open, if upright { r.along() } else { r.across() })
+        }
+        for o in open {
+            if o.length() > EPSILON { frame.beams.push(if upright { rect(at, o.start, width, o.length()) } else { rect(o.start, at, o.length(), width) }) }
+        }
+    }
+}
+
+pub fn Plan.frame(p: Plan) -> Frame {
+    let frame = Frame {}
+    let slabs = [Slab { bounds: s.bounds.inset(-EPSILON), floor: s.floor } for s in p.spaces if s.is_supported()]
+    if p.floors < 2 || slabs.is_empty() { return frame }
+    let top: i32 = 0
+    let extent: Option<Rect> = .None
+    for s in p.spaces {
+        if !s.is_supported() { continue }
+        if s.floor > top { top = s.floor }
+        extent = .Some(if extent is .Some(r) { r.join(s.bounds) } else { s.bounds })
+    }
+    let plate = extent ?? return frame
+    let size = mm(p.appearance.column_mm.to_f64())
+    let pitch = mm(p.appearance.bay_mm.to_f64())
+    if plate.shorter() < size {
+        frame.omitted = 1
+        return frame
+    }
+    let b = Storeys {
+        slabs
+        keep_out: [[] for _ in 0i32..top]
+        walls: [[s.bounds for s in p.spaces if s.floor == floor && s.is_enclosed()] for floor in 0i32..top]
+        size
+    }
+    p.keep_rooms_open(mut b, top)
+    let across = p.frame_lines(.Left, plate.across(), pitch * 1.25)
+    let along = p.frame_lines(.Back, plate.along(), pitch * 1.25)
+    for corners in [true, false] {
+        for y in along { for x in across {
+            let side = x == plate.x || x == plate.right()
+            let end = y == plate.y || y == plate.bottom()
+            if (side && end) != corners { continue }
+            let node = Node { at: point(x, y), side_wall: side && !end, shift: pitch * (if corners { 0.6 } else { 0.45 }) }
+            if !p.place_column(b, mut frame, node) { frame.omitted += 1 }
+        } }
+    }
+    for s in p.spaces {
+        if !s.is_supported() { continue }
+        for corner in s.bounds.corners() {
+            let covered: i32 = 0
+            for at in Rect.quadrants(corner) { if b.top_at(at) > 0 { covered += 1 } }
+            if covered != 1 { continue }
+            if frame.columns.any({ c => (c.bounds.mid_x() - corner.x).abs() + (c.bounds.mid_y() - corner.y).abs() < pitch * 0.5 }) { continue }
+            if !p.place_column(b, mut frame, Node { at: corner, side_wall: false, shift: pitch * 0.45 }) { frame.omitted += 1 }
+        }
+    }
+    let half = mm(115.0)
+    for x in across { p.add_beams(mut frame, true, if x == plate.right() { x - half } else { x }) }
+    for y in along { p.add_beams(mut frame, false, if y == plate.bottom() { y - half } else { y }) }
+    frame
+}

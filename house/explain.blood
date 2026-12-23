@@ -1,0 +1,91 @@
+namespace house
+
+@derive(Copy, Eq)
+pub enum Tense { Now, Proposed }
+
+fn Tense.pick(t: Tense, now: str, proposed: str) -> str { if t == .Now { now.clone() } else { proposed.clone() } }
+
+fn part_length(feet: f64, metric: bool) -> str { if metric && feet < 2.0 { short_length(feet, true) } else { rule_length(feet, metric) } }
+
+fn Plan.title_of(p: Plan, id: i32) -> str { if p.position(id) is .Some(i) { p.spaces[i].title() } else { "This space" } }
+
+pub fn Plan.explain(p: Plan, c: Conflict, tense: Tense) -> str {
+    let name = if p.position(c.space) is .Some(i) { p.spaces[i].title() } else { c.kind.name().clone() }
+    let is = tense.pick("is", "would be")
+    match c.reason {
+        .TooNarrow => "That leaves no space for $name."
+        .OffPlot { side, by } => {
+            let goes = tense.pick("goes", "would go")
+            let past = if by > 0.0 { "${part_length(by, p.metric)} past the ${side.label()}" } else { "past the" }
+            if !p.plot.is_flat() { "$name $goes $past edge of the plot." } else { "$name $goes $past wall of the flat." }
+        }
+        .ShortGap { side, gap, needed } => {
+            if gap < 0.05 { "$name ${tense.pick("touches", "would touch")} the ${side.label()} edge. It needs a gap of ${rule_length(needed, p.metric)}." }
+            else { "$name $is ${rule_length(gap, p.metric)} from the ${side.label()} edge. It needs ${rule_length(needed, p.metric)}." }
+        }
+        .OffLine => "$name ${tense.pick("crosses", "would cross")} the setback line."
+        .Overlap { other, by } => "$name ${tense.pick("overlaps", "would overlap")} ${p.title_of(other)} by ${part_length(by, p.metric)}."
+        .ClosedSide(side) => "No balcony is allowed on the ${side.label()} side. That boundary is closed."
+        .TooDeep { depth, most, .. } => "$name $is ${rule_length(depth, p.metric)} deep. The most is ${rule_length(most, p.metric)}."
+        .TooShallow { depth, least, .. } => "$name $is ${rule_length(depth, p.metric)} deep. It needs at least ${rule_length(least, p.metric)}."
+        .TooLong { length, most, .. } => "$name $is ${rule_length(length, p.metric)} long. The most is ${rule_length(most, p.metric)} here."
+        .TwoSides(_) => "$name can cross the setback line on one side only."
+        .NoRoomBehind(_) => "$name must touch the outside wall of a room."
+    }
+}
+
+fn Plan.explain_small_room(p: Plan, id: i32, reason: Misfit) -> str {
+    let name = p.title_of(id)
+    let .Some(i) = p.position(id) else { return name }
+    let kind = p.spaces[i].kind
+    if kind.misfit(p.spaces[i].bounds) is .None { return "$name: ${reason.name()}." }
+    let least = kind.least_size()
+    "$name is too small. It needs at least ${rule_length(least.width, p.metric)} × ${rule_length(least.depth, p.metric)}."
+}
+
+pub fn Plan.explain_concern(p: Plan, c: Concern) -> str {
+    match c {
+        .NoEntrance(_) => if p.plot.is_flat() { "There is no main door." } else { "There is no clear way in from the road." }
+        .NoStairs(floor) => "No stairs connect ${p.level_name(floor)} floor to the floor below."
+        .NoDoor { room, neighbour } => {
+            if neighbour == 0 { "You cannot get into ${p.title_of(room)} from the front door." }
+            else { "You cannot get into ${p.title_of(room)}. It needs a door from ${p.title_of(neighbour)}." }
+        }
+        .NoDriveway(room) => "A car cannot drive straight from the road into ${p.title_of(room)}."
+        .TooSmall { room, reason } => p.explain_small_room(room, reason)
+        .BlockedDoor { room, clearance, obstacle, .. } => {
+            if clearance > 0.0 { "${obstacle.name()} in ${p.title_of(room)} leaves only ${short_length(clearance, p.metric)} at a door." }
+            else { "${obstacle.name()} in ${p.title_of(room)} blocks a door." }
+        }
+        .MisplacedLanding(room) => "A door on ${p.title_of(room)} opens onto steps, not the flat landing."
+        .ShortTread(room) => {
+            let tread = if p.position(room) is .Some(i) { p.stair_run(p.spaces[i]).tread } else { 0.0 }
+            "Steps are ${part_length(tread, p.metric)} deep. They need at least ${part_length(mm(250.0), p.metric)}."
+        }
+        .ShortSetback(side) => {
+            let gap = rule_length(p.plot.setback(side), p.metric)
+            let needed = rule_length(p.plot.required_setback(side), p.metric)
+            if p.plot.is_estimated(side) { "The ${side.label()} gap is $gap. About $needed is usual." } else { "The ${side.label()} gap is $gap. It needs $needed." }
+        }
+        .OutsideSetback(room) => {
+            let .Some(i) = p.position(room) else { return "" }
+            if p.boundary_conflict(p.spaces[i]) is .Some(conflict) { p.explain(conflict, .Now) } else { "" }
+        }
+        .OverLimit => p.explain_limit(.Now)
+    }
+}
+
+pub fn Plan.repair_label(p: Plan, c: Concern) -> str {
+    match c {
+        .NoEntrance(_) => if p.entrance.door == .Automatic { "Refit floor" } else { "Add front door" }
+        .NoStairs(_) => "Add stairs"
+        .NoDoor { neighbour, .. } => if neighbour == 0 { "Refit floor" } else { "Add door" }
+        .TooSmall { room, .. } => if p.position(room) is .Some(i) && p.spaces[i].decor.setup == .Individual { "Refit items" } else { "Refit floor" }
+        .NoDriveway(_) => "Refit floor"
+        .BlockedDoor { .. } => "Clear path"
+        .MisplacedLanding(_) | .ShortTread(_) => "Fix stairs"
+        .ShortSetback(_) => "Open gaps"
+        .OutsideSetback(_) => "Fix size"
+        .OverLimit => "Open rules"
+    }
+}
