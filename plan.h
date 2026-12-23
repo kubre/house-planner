@@ -748,7 +748,7 @@ void inspectAccess(const Plan &plan, PlanReview &review);
 bool clearOpening(const Plan &plan,const Space &room,Opening door);
 int blockingPiece(const Plan &plan,const Space &room,Opening &door,double *clearance=nullptr);
 bool clearDoorway(Plan &plan,int index,bool checkWidth=false);
-void keepDoorsClear(Plan &plan,const Plan &before);
+const Space *keepDoorsClear(Plan &plan,const Plan &before);
 bool matchingStairs(const Space &a, const Space &b);
 bool replaceLayout(Plan &plan, int floor, int idea);
 bool arrangeFloor(Plan &plan, int floor, int alternative);

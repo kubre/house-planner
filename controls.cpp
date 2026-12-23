@@ -862,15 +862,9 @@ static void nudgeLimit(Plan &plan,Field field,int direction) {
     setLimit(plan,field,value);
 }
 
-static void keepKitchenAccess(Plan &plan,const Plan &before) {
-    for (int i=0;i<plan.spaces.count;++i) {
-        const Space &room=plan.spaces[i];
-        if (room.kind!=Kitchen || room.decor.layout!=Automatic || room.decor.count ||
-            sameBounds(room.bounds,before.spaces[i].bounds)) continue;
-        Opening door;
-        if (blockingPiece(before,before.spaces[i],door)<0 && clearDoorway(plan,i,true))
-            notify("Moved the counter to keep the doorway clear.");
-    }
+static void clearDoors(Plan &plan,const Plan &before) {
+    const Space *room=keepDoorsClear(plan,before);
+    if (room) notify(room->kind==Kitchen ? "Moved the counter to keep the doorway clear." : "Turned the furniture to keep a doorway clear.");
 }
 
 static bool measureRoom(Plan &plan,const Plan &before,int index,Field field,double d,double value,Conflict &conflict) {
@@ -1037,7 +1031,7 @@ bool finishField() {
             notify(message,true);
             return false;
         }
-        keepKitchenAccess(plan,before);
+        clearDoors(plan,before);
     } else {
         Plot p = plan.plot;
         measurePlot(p,plan,field,d,value);
@@ -2019,7 +2013,7 @@ static void previewAction(Action action, int value, bool sampled) {
             notify("This size would affect other rooms. Try a different layout.",true);
             return;
         }
-        keepKitchenAccess(proposedHome,before);
+        clearDoors(proposedHome,before);
     }
     if (action==PickSpace) {
         if (s.id!=value && !swapSpaces(proposedHome,s.id,value)) {
@@ -2073,7 +2067,7 @@ static bool repairConcern() {
             notify(message,true);
             return false;
         }
-        keepKitchenAccess(plan,before);
+        clearDoors(plan,before);
     } else if (item.problem==NoEntrance && plan.entrance.mode!=AutomaticEntrance) {
         if (!restoreEntryRoute(plan)) return false;
     } else if (item.problem==SmallSpace && plan.spaces[item.index].decor.layout==Individual) {
@@ -3180,7 +3174,7 @@ static void roomAction(Action action,int value) {
         s.decor.count=0;
         view.item=0;
         orientFurniture(plan,s.floor,s.id);
-        keepKitchenAccess(plan,before);
+        clearDoors(plan,before);
         roomCamera(s);
         if (trial) saveTrialEdit(before);
         else commit(before);
@@ -4083,7 +4077,7 @@ void execute(Action action, int value) {
             else if (index>=0 && abs(value)>1) {
                 if (!stepRoom(plan,before,index,value)) return;
             } else if (index>=0 && !scaleRoom(plan,before,index,value,app.sharedWalls)) notify("Try Fit rooms or drag a wall to set the size yourself.",true);
-            keepKitchenAccess(plan,before);
+            clearDoors(plan,before);
             break;
         case ChangeFloor:
             if (value<0 || value>=plan.floors) return;
@@ -5145,7 +5139,7 @@ void release(Point p) {
         if (app.moved) {
             app.drag=NoDrag;
             bool trial=app.menu==HouseIdeas;
-            keepKitchenAccess(trial ? proposedHome : app.plan,app.before);
+            clearDoors(trial ? proposedHome : app.plan,app.before);
             if (trial) saveTrialEdit(app.before);
             else commit(app.before);
             return;
@@ -5269,7 +5263,7 @@ void release(Point p) {
             }
         }
     }
-    if (app.drag==Resize && app.moved) keepKitchenAccess(app.menu==HouseIdeas ? proposedHome : app.plan,app.before);
+    if (app.drag==Resize && app.moved) clearDoors(app.menu==HouseIdeas ? proposedHome : app.plan,app.before);
     if (app.menu==HouseIdeas) {
         if (app.drag==SetGap) {
             if (app.before.plot!=proposedHome.plot) {
