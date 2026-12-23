@@ -1,0 +1,151 @@
+namespace window
+
+pub bundle AndroidHost = { Kernel, Android, AndroidSound, ActivityCallbacks }
+
+struct AndroidScreen<A> {
+    app: A
+    options: Options
+    density: f64
+    window: Window
+    picture: Vec<u32> = []
+    sound: u64 = 0
+    screen: u64 = 0
+}
+
+const ACTIVITY_CALLBACKS: u64 = 15
+
+pub fn open_activity<A: std.Storable>(activity: u64, saved: bool, move options: Options, move app: A, turn: u64) needs { AndroidHost } {
+    let a = Activity { handle: activity }
+    let looper = Android.looper()
+    let waker = Kernel.eventfd(0, 0x80800)
+    Android.watch(looper, waker, -2, 1, ActivityCallbacks.wake().raw(), activity)
+    let settings = Android.create_settings()
+    Android.read_settings(settings, Kernel.word(activity + 64))
+    let density = std.f64.clamp(Android.density(settings).to_f64() / 160.0, 1.0, 5.0)
+    Android.delete_settings(settings)
+    let screen = std.hot.box_new<AndroidScreen<A>>(AndroidScreen<A> { app, options, density, window: Window { waker: Waker { handle: waker.to_u64() }, compact: true } })
+    let inbox = std.hot.box_new<ActivityInbox>(ActivityInbox { activity, looper, clock: Android.choreographer(), turn, waker, screen, restored: saved })
+    let start = ActivityCallbacks.start().raw()
+    let changed = ActivityCallbacks.changed().raw()
+    let callbacks: [u64; 15] = [0, start, ActivityCallbacks.save().raw(), ActivityCallbacks.pause().raw(), 0, ActivityCallbacks.destroy().raw(), ActivityCallbacks.focus().raw(),
+        ActivityCallbacks.window().raw(), ActivityCallbacks.redraw().raw(), ActivityCallbacks.redraw().raw(), ActivityCallbacks.window_gone().raw(),
+        ActivityCallbacks.queue().raw(), ActivityCallbacks.queue_gone().raw(), changed, changed]
+    Kernel.lend_words(Kernel.word(activity), ACTIVITY_CALLBACKS, 1, 1, { mut words => { std.slice.copy_from(mut words, callbacks); 0 } })
+    Kernel.lend_words(activity + 56, 1, 1, 1, { mut words => { words[0] = inbox; 0 } })
+}
+
+fn AndroidScreen.measure<A>(mut s: AndroidScreen<A>, activity: Activity) -> bool needs { Kernel, Android, JavaCall, std.Unsafe } {
+    let wide = Android.width(s.screen).to_f64()
+    let high = Android.height(s.screen).to_f64()
+    if wide <= 0.0 || high <= 0.0 { return false }
+    let scale = s.options.compact_scale(wide, high, s.density)
+    let insets = activity.insets(scale)
+    let changed = s.window.scale != scale || s.window.width != wide / scale || s.window.height != high / scale || s.window.insets != insets
+    s.window.scale = scale
+    s.window.width = wide / scale
+    s.window.height = high / scale
+    s.window.insets = insets
+    s.window.redraw()
+    changed
+}
+
+fn AndroidScreen.answer<A>(mut s: AndroidScreen<A>, activity: Activity, inbox: u64, request: Request) -> Option<Event> needs { Kernel, Android, AndroidSound, JavaCall, std.Unsafe, std.sys.Fs } {
+    match request {
+        .OpenFile { .. } => {
+            if !activity.choose_file() { return .Some(.FileFailed) }
+            std.hot.with_box_mut<ActivityInbox, ()>(inbox) { mut state => state.choosing = true }
+            .None
+        }
+        .SaveFile { name, bytes } | .Download { name, bytes } => .Some(.FileSaved { name: name.clone(), saved: activity.save_document(name, bytes) })
+        .Play { rate, samples } => { s.sound = play_android(s.sound, rate, samples); .None }
+        .Vibrate(pulse) => { activity.vibrate(pulse); .None }
+        .Close => { Android.finish(activity.handle); .None }
+        .SetTitle(_) | .SetCursor(_) | .Copy(_) | .Paste | .TakeText(_) => .None
+    }
+}
+
+fn AndroidScreen.show<A: std.Storable>(mut s: AndroidScreen<A>, draw: (mut A, mut [u32], Frame, mut Window) -> ()) needs { Kernel, Android } {
+    let whole = s.window.whole()
+    let width = whole.width.to_u64()
+    let count = width * whole.height.to_u64()
+    let area = s.window.damage.intersection(whole)
+    if s.picture.len() != count {
+        s.picture = Vec.filled<u32>(count, 0)
+        area = whole
+    }
+    s.window.damage = Area {}
+    draw(mut s.app, mut s.picture, Frame { width, height: whole.height.to_u64(), stride: width, scale: s.window.scale, time: s.window.time, area }, mut s.window)
+    let buffer: [u64; 6] = [0; 6]
+    let sides: [i32; 4] = [area.x, area.y, area.x + area.width, area.y + area.height]
+    if Android.lock(s.screen, mut buffer, mut sides) != 0 { return }
+    let shown = Area { width: (buffer[0] & 0xffffffff).to_i32(), height: (buffer[0] >> 32).to_i32() }
+    let stride = buffer[1] & 0xffffffff
+    let wanted = Area { x: sides[0], y: sides[1], width: sides[2] - sides[0], height: sides[3] - sides[1] }.intersection(shown).intersection(whole)
+    if !wanted.is_empty() {
+        let left = wanted.x.to_u64()
+        let row = wanted.width.to_u64()
+        Kernel.lend(buffer[2], stride * shown.height.to_u64(), 1, 1, { mut pixels =>
+            for y in wanted.y.to_u64()..(wanted.y + wanted.height).to_u64() {
+                swap_colors(mut pixels[y * stride + left..y * stride + left + row], s.picture[y * width + left..y * width + left + row])
+            }
+            0
+        })
+    }
+    let _ = Android.show(s.screen)
+}
+
+fn close_activity<A: std.Storable>(activity: Activity) needs { Kernel, Android, AndroidSound } {
+    let state = std.hot.box_into_inner<ActivityInbox>(activity.inbox())
+    let s = std.hot.box_into_inner<AndroidScreen<A>>(state.screen)
+    if s.sound != 0 { AndroidSound.close(s.sound) }
+    Kernel.lend_words(activity.handle + 56, 1, 1, 1, { mut words => { words[0] = 0; 0 } })
+    Android.stop_watching(state.looper, state.waker)
+    Kernel.close(state.waker)
+}
+
+pub fn turn_activity<A: std.Storable>(activity: u64, on: (mut A, Event, mut Window) -> (), draw: (mut A, mut [u32], Frame, mut Window) -> ()) needs { AndroidHost, JavaCall, std.Unsafe, std.sys.Fs } {
+    let a = Activity { handle: activity }
+    let inbox = a.inbox()
+    if std.hot.with_box_mut<ActivityInbox, bool>(inbox, { mut state => state.closing }) { close_activity<A>(a); return }
+    let state = std.hot.box_take<ActivityInbox>(inbox)
+    let events = std.mem.take(mut state.events)
+    let arriving = std.mem.replace(mut state.arriving, false)
+    let restored = std.mem.replace(mut state.restored, false)
+    let choosing = arriving && std.mem.replace(mut state.choosing, false)
+    let drawing = std.mem.replace(mut state.drawing, false)
+    let handle = state.screen
+    let s = std.hot.box_take<AndroidScreen<A>>(handle)
+    s.screen = state.picture_window
+    std.hot.box_put(inbox, move state)
+    s.window.time = Kernel.now()
+    if arriving { a.follow_bars() }
+    if arriving && a.take_document(if choosing { .Dialog } else { .Sent }) is .Some(event) && !restored { events.push(event) }
+    if s.window.alarm is .Some(at) && at <= s.window.time {
+        s.window.alarm = .None
+        events.push(.Timer)
+    }
+    while events.len() > 0 {
+        for event in std.mem.take(mut events) {
+            match event {
+                .Resized => if s.screen != 0 && s.measure(a) { on(mut s.app, .Resized, mut s.window) }
+                .Touched { finger, phase, x, y } => on(mut s.app, .Touched { finger, phase, x: x / s.window.scale, y: y / s.window.scale }, mut s.window)
+                _ => on(mut s.app, event, mut s.window)
+            }
+        }
+        for request in std.mem.take(mut s.window.requests) {
+            if s.answer(a, inbox, request) is .Some(event) { events.push(event) }
+        }
+    }
+    if drawing && s.screen != 0 && !s.window.damage.is_empty() { s.show(draw) }
+    state = std.hot.box_take<ActivityInbox>(inbox)
+    if s.screen != 0 && !s.window.damage.is_empty() && !state.frame_due {
+        state.frame_due = true
+        Android.next_frame(state.clock, ActivityCallbacks.frame().raw(), inbox)
+    }
+    if s.window.alarm is .Some(at) && (state.alarm == 0.0 || at < state.alarm) {
+        state.alarm = at
+        Android.later_frame(state.clock, ActivityCallbacks.alarm().raw(), inbox, std.f64.max(((at - s.window.time) * 1000.0).ceil(), 0.0).to_i64())
+    }
+    std.hot.box_put(inbox, move state)
+    std.hot.box_put(handle, move s)
+}

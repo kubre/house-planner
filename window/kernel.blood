@@ -1,0 +1,39 @@
+namespace window
+
+pub shareable extern service Kernel {
+    fn socket(domain: i32, kind: i32, protocol: i32) -> i32 fails { std.os.Errno } = "socket"
+    fn connect(socket: i32, @ptr address: [u8], length: u32) -> i32 fails { std.os.Errno } = "connect"
+    fn sendmsg(socket: i32, @ptr message: [u64], flags: i32) -> i64 fails { std.os.Errno } = "sendmsg"
+    fn recvmsg(socket: i32, @ptr mut message: [u64], flags: i32) -> i64 fails { std.os.Errno } = "recvmsg"
+    fn poll(mut entries: [u64], timeout: i32) -> i32 = "poll"
+    fn read(descriptor: i32, mut bytes: [u8]) -> i64 fails { std.os.Errno } = "read"
+    fn write(descriptor: i32, bytes: [u8]) -> i64 fails { std.os.Errno } = "write"
+    fn close(descriptor: i32) = "close"
+    fn pipe(@ptr mut ends: [i32], flags: i32) -> i32 = "pipe2"
+    fn eventfd(value: u32, flags: i32) -> i32 = "eventfd"
+    fn memory_file(@ptr name: [u8], flags: u32) -> i32 fails { std.os.Errno } = "memfd_create"
+    fn truncate(descriptor: i32, size: i64) -> i32 fails { std.os.Errno } = "ftruncate"
+    fn map(place: u64, size: u64, protection: i32, flags: i32, descriptor: i32, offset: i64) -> u64 = "mmap"
+    fn unmap(address: u64, size: u64) = "munmap"
+    fn copy(to: u64, from: u64, size: u64) -> u64 = "memcpy"
+    fn address_of_bytes(bytes: [u8], none: u64) -> u64 = "memset"
+    fn address_of_words(words: [u64], none: u64) -> u64 = "memset"
+    fn lend(pixels: u64, count: u64, one: u64, unit: u64, paint: (mut [u32]) -> i32) = "bsearch"
+    fn lend_bytes(bytes: u64, count: u64, one: u64, unit: u64, take: ([u8]) -> i32) = "bsearch"
+    fn lend_words(words: u64, count: u64, one: u64, unit: u64, take: (mut [u64]) -> i32) = "bsearch"
+    fn length(text: u64) -> u64 = "strlen"
+    fn clock(id: i32, @ptr mut time: [i64]) = "clock_gettime"
+    fn user() -> u32 = "geteuid"
+}
+
+pub fn Kernel.now() -> f64 needs { Kernel } {
+    let time: [i64; 2] = [0, 0]
+    Kernel.clock(match std.os.target() { .MacOs => 8, _ => 1 }, mut time)
+    time[0].to_f64() + time[1].to_f64() / 1000000000.0
+}
+
+fn Kernel.word(address: u64) -> u64 needs { Kernel } {
+    let word: u64 = 0
+    Kernel.lend_words(address, 1, 1, 1, { mut words => { word = words[0]; 0 } })
+    word
+}

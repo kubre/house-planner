@@ -1,0 +1,90 @@
+namespace window
+
+pub extern service JavaCall {
+    @indirect fn call(function: u64, java: u64, a: u64, b: u64, c: u64) -> u64
+    @indirect fn call_number(function: u64, java: u64, a: u64, b: u64, c: u64) -> i32
+    @indirect fn call_text(function: u64, java: u64, @ptr name: [u8]) -> u64
+    @indirect fn call_names(function: u64, java: u64, class: u64, @ptr name: [u8], @ptr kind: [u8]) -> u64
+}
+
+const JAVA_FIND_CLASS: u64 = 6
+const JAVA_CLEAR_EXCEPTION: u64 = 17
+const JAVA_NEW_OBJECT: u64 = 30
+const JAVA_CLASS_OF: u64 = 31
+const JAVA_METHOD: u64 = 33
+const JAVA_CALL_OBJECT: u64 = 36
+const JAVA_CALL_NUMBER: u64 = 51
+const JAVA_STATIC_FIELD: u64 = 144
+const JAVA_GET_STATIC_OBJECT: u64 = 145
+const JAVA_NEW_TEXT: u64 = 167
+const JAVA_TEXT_BYTES: u64 = 169
+const JAVA_FREE_TEXT_BYTES: u64 = 170
+const JAVA_TEXT_SIZE: u64 = 168
+const JAVA_FAILED: u64 = 228
+
+@derive(Copy)
+struct Java { handle: u64 }
+
+fn Java.slot(j: Java, index: u64) -> u64 needs { Kernel } { Kernel.word(Kernel.word(j.handle) + 8 * index) }
+
+fn Java.clean(j: Java) -> bool needs { Kernel, JavaCall, std.Unsafe } {
+    let failed = JavaCall.call_number(j.slot(JAVA_FAILED), j.handle, 0, 0, 0) & 255 != 0
+    if failed { let _ = JavaCall.call(j.slot(JAVA_CLEAR_EXCEPTION), j.handle, 0, 0, 0) }
+    !failed
+}
+
+fn Java.class(j: Java, name: str) -> u64 needs { Kernel, JavaCall, std.Unsafe } {
+    let class = JavaCall.call_text(j.slot(JAVA_FIND_CLASS), j.handle, std.bytes.of_str("$name\0"))
+    if j.clean() { class } else { 0 }
+}
+
+fn Java.text(j: Java, text: str) -> u64 needs { Kernel, JavaCall, std.Unsafe } {
+    JavaCall.call_text(j.slot(JAVA_NEW_TEXT), j.handle, std.bytes.of_str("$text\0"))
+}
+
+fn Java.string(j: Java, text: u64) -> str needs { Kernel, JavaCall, std.Unsafe } {
+    if text == 0 { return "" }
+    let size = JavaCall.call_number(j.slot(JAVA_TEXT_SIZE), j.handle, text, 0, 0)
+    let bytes = JavaCall.call(j.slot(JAVA_TEXT_BYTES), j.handle, text, 0, 0)
+    if bytes == 0 || size <= 0 { return "" }
+    let value = ""
+    Kernel.lend_bytes(bytes, size.to_u64(), 1, 1, { content => { value = std.text.from_utf8_lossy(content); 0 } })
+    let _ = JavaCall.call(j.slot(JAVA_FREE_TEXT_BYTES), j.handle, text, bytes, 0)
+    value
+}
+
+fn Java.method(j: Java, object: u64, name: str, kind: str) -> u64 needs { Kernel, JavaCall, std.Unsafe } {
+    let class = JavaCall.call(j.slot(JAVA_CLASS_OF), j.handle, object, 0, 0)
+    let method = JavaCall.call_names(j.slot(JAVA_METHOD), j.handle, class, std.bytes.of_str("$name\0"), std.bytes.of_str("$kind\0"))
+    if j.clean() { method } else { 0 }
+}
+
+fn Java.ask(j: Java, object: u64, name: str, kind: str, arguments: [u64]) -> u64 needs { Kernel, JavaCall, std.Unsafe } {
+    if object == 0 { return 0 }
+    let method = j.method(object, name, kind)
+    if method == 0 { return 0 }
+    let answer = JavaCall.call(j.slot(JAVA_CALL_OBJECT), j.handle, object, method, Kernel.address_of_words(arguments, 0))
+    if j.clean() { answer } else { 0 }
+}
+
+fn Java.number(j: Java, object: u64, name: str, kind: str, arguments: [u64]) -> Option<i32> needs { Kernel, JavaCall, std.Unsafe } {
+    if object == 0 { return .None }
+    let method = j.method(object, name, kind)
+    if method == 0 { return .None }
+    let answer = JavaCall.call_number(j.slot(JAVA_CALL_NUMBER), j.handle, object, method, Kernel.address_of_words(arguments, 0))
+    if j.clean() { .Some(answer) } else { .None }
+}
+
+fn Java.create(j: Java, name: str, kind: str, arguments: [u64]) -> u64 needs { Kernel, JavaCall, std.Unsafe } {
+    let class = j.class(name)
+    if class == 0 { return 0 }
+    let method = JavaCall.call_names(j.slot(JAVA_METHOD), j.handle, class, b"<init>\0", std.bytes.of_str("$kind\0"))
+    let object = JavaCall.call(j.slot(JAVA_NEW_OBJECT), j.handle, class, method, Kernel.address_of_words(arguments, 0))
+    if j.clean() { object } else { 0 }
+}
+
+fn Java.static_object(j: Java, class: u64, name: str, kind: str) -> u64 needs { Kernel, JavaCall, std.Unsafe } {
+    if class == 0 { return 0 }
+    let field = JavaCall.call_names(j.slot(JAVA_STATIC_FIELD), j.handle, class, std.bytes.of_str("$name\0"), std.bytes.of_str("$kind\0"))
+    if j.clean() { JavaCall.call(j.slot(JAVA_GET_STATIC_OBJECT), j.handle, class, field, 0) } else { 0 }
+}

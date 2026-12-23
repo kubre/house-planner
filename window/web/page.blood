@@ -1,0 +1,76 @@
+namespace window
+
+struct Page<A> {
+    app: A
+    options: Options
+    window: Window = Window {}
+    picture: Vec<u32> = []
+    shown: Vec<u32> = []
+    typing: bool = false
+    accepts_text: bool = false
+    saved: Vec<Event> = []
+}
+
+pub fn open_page<A: std.Storable>(move options: Options, move app: A) -> u64 needs { Browser } {
+    Browser.set_title(std.bytes.of_str(options.title))
+    std.hot.box_new<Page<A>>(Page<A> { app, options })
+}
+
+fn Page.answer<A>(mut p: Page<A>, request: Request) needs { Browser } {
+    match request {
+        .SetTitle(title) => Browser.set_title(std.bytes.of_str(title))
+        .SetCursor(cursor) => Browser.set_cursor(match cursor { .Arrow => 0, .Link => 1, .Text => 2, .Move => 3, .Crosshair => 4, .ResizeHorizontal => 5, .ResizeVertical => 6, .ResizeRising => 7, .ResizeFalling => 8 })
+        .Copy(text) => Browser.copy(std.bytes.of_str(text))
+        .OpenFile { extension, .. } => Browser.open_file(std.bytes.of_str(extension))
+        .SaveFile { name, bytes } => p.saved.push(.FileSaved { name: name.clone(), saved: Browser.download(std.bytes.of_str(name), bytes) })
+        .Download { name, bytes } => p.saved.push(.FileSaved { name: name.clone(), saved: Browser.download(std.bytes.of_str(name), bytes) })
+        .Play { rate, samples } => Browser.play(rate, samples)
+        .TakeText(place) => p.typing = place is .Some(_)
+        .Paste | .Vibrate(_) | .Close => ()
+    }
+}
+
+fn Page.show<A: std.Storable>(mut p: Page<A>, draw: (mut A, mut [u32], Frame, mut Window) -> ()) needs { Browser } {
+    let whole = p.window.whole()
+    let count = whole.width.to_u64() * whole.height.to_u64()
+    let area = p.window.damage.intersection(whole)
+    if p.picture.len() != count {
+        p.picture = Vec.filled<u32>(count, 0)
+        p.shown = Vec.filled<u32>(count, 0)
+        area = whole
+    }
+    p.window.damage = Area {}
+    let frame = Frame { width: whole.width.to_u64(), height: whole.height.to_u64(), stride: whole.width.to_u64(), scale: p.window.scale, time: p.window.time, area }
+    draw(mut p.app, mut p.picture, frame, mut p.window)
+    let row = area.width.to_u64()
+    for y in 0..area.height.to_u64() {
+        let from = (y + area.y.to_u64()) * frame.stride + area.x.to_u64()
+        swap_colors(mut p.shown[y * row..(y + 1) * row], p.picture[from..from + row])
+    }
+    Browser.show(p.shown[..row * area.height.to_u64()], area.x, area.y, area.width, area.height)
+}
+
+fn Page.turn<A: std.Storable>(mut p: Page<A>, drawing: bool, on: (mut A, Event, mut Window) -> (), draw: (mut A, mut [u32], Frame, mut Window) -> ()) needs { Browser } {
+    p.window.time = Browser.now()
+    if p.window.alarm is .Some(at) && at <= p.window.time {
+        p.window.alarm = .None
+        on(mut p.app, .Timer, mut p.window)
+    }
+    while p.window.next_event(p.options) is .Some(event) {
+        if event is .TextEntered(_) && !p.accepts_text { continue }
+        p.accepts_text = p.typing
+        on(mut p.app, event, mut p.window)
+        for request in std.mem.take(mut p.window.requests) { p.answer(request) }
+        for saved in std.mem.take(mut p.saved) { on(mut p.app, saved, mut p.window) }
+    }
+    for request in std.mem.take(mut p.window.requests) { p.answer(request) }
+    if drawing && !p.window.damage.is_empty() { p.show(draw) }
+    if !p.window.damage.is_empty() { Browser.request_frame() }
+    if p.window.alarm is .Some(at) { Browser.wake_at(at) }
+}
+
+pub fn turn_page<A: std.Storable>(page: u64, drawing: bool, on: (mut A, Event, mut Window) -> (), draw: (mut A, mut [u32], Frame, mut Window) -> ()) needs { Browser } {
+    let p = std.hot.box_take<Page<A>>(page)
+    p.turn(drawing, on, draw)
+    std.hot.box_put(page, move p)
+}

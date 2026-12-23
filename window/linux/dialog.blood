@@ -1,0 +1,183 @@
+namespace window
+
+const PORTAL: str = "org.freedesktop.portal.Desktop"
+const PORTAL_PATH: str = "/org/freedesktop/portal/desktop"
+
+enum Choice {
+    Open { description: str, extension: str }
+    Save { name: str, bytes: Vec<u8> }
+}
+
+struct Dialog {
+    channel: Channel = Channel {}
+    greeted: bool = false
+    serial: u32 = 0
+    choice: Option<Choice> = .None
+}
+
+struct Marshal { bytes: Vec<u8> = [] }
+
+fn Marshal.align(mut m: Marshal, size: u64) { while m.bytes.len() % size != 0 { m.bytes.push(0) } }
+
+fn Marshal.number(mut m: Marshal, value: u32) {
+    m.align(4)
+    m.bytes.push_u32_le(value)
+}
+
+fn Marshal.text(mut m: Marshal, value: str) {
+    m.number(value.len().to_u32())
+    m.bytes.push_str(value)
+    m.bytes.push(0)
+}
+
+fn Marshal.signature(mut m: Marshal, value: str) {
+    m.bytes.push(value.len().to_u8())
+    m.bytes.push_str(value)
+    m.bytes.push(0)
+}
+
+fn Marshal.entry(mut m: Marshal, name: str, signature: str) {
+    m.align(8)
+    m.text(name)
+    m.signature(signature)
+}
+
+fn Marshal.header(mut m: Marshal, code: u8, signature: str, value: str) {
+    m.align(8)
+    m.bytes.push(code)
+    m.signature(signature)
+    if signature == "g" { m.signature(value) } else { m.text(value) }
+}
+
+fn Marshal.array(mut m: Marshal, size: u64, fill: (mut Marshal) -> ()) {
+    m.number(0)
+    let mark = m.bytes.len() - 4
+    m.align(size)
+    let start = m.bytes.len()
+    fill(mut m)
+    m.bytes.put_u32_le(mark, (m.bytes.len() - start).to_u32())
+}
+
+fn Dialog.call(mut d: Dialog, destination: str, path: str, interface: str, member: str, signature: str, body: [u8]) {
+    d.serial += 1
+    let m = Marshal {}
+    m.bytes.append_copy([0x6c, 1, 0, 1])
+    m.number(body.len().to_u32())
+    m.number(d.serial)
+    m.array(8) { mut fields =>
+        fields.header(1, "o", path)
+        fields.header(2, "s", interface)
+        fields.header(3, "s", member)
+        fields.header(6, "s", destination)
+        if signature != "" { fields.header(8, "g", signature) }
+    }
+    m.align(8)
+    d.channel.output.push_bytes(m.bytes)
+    d.channel.output.push_bytes(body)
+}
+
+fn Dialog.connect(mut d: Dialog) -> bool needs { Kernel, std.sys.Env } {
+    if d.channel.open { return true }
+    let address = std.sys.Env.var_non_empty("DBUS_SESSION_BUS_ADDRESS") ?? return false
+    let path = ""
+    for part in address.split(",") {
+        if (try part.find("path=")).ok() is .Some(at) { path = part[at + 5..].clone() }
+        if (try part.find("abstract=")).ok() is .Some(at) { path = "@${part[at + 9..]}" }
+    }
+    let channel = Channel.connect(path) catch { _ => return false }
+    let user: Vec<u8> = []
+    for digit in std.bytes.of_str("${Kernel.user()}") { user.push_hex(digit.to_u64(), 2, .Lower) }
+    channel.output.push_byte(0)
+    channel.output.push_str("AUTH EXTERNAL ")
+    channel.output.push_bytes(user)
+    channel.output.push_str("\r\nBEGIN\r\n")
+    d.channel = channel
+    d.greeted = false
+    d.call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "Hello", "", [])
+    true
+}
+
+fn Dialog.ask(mut d: Dialog, move choice: Choice, parent: str, folder: str, mut events: Vec<Event>) needs { Kernel, std.sys.Env } {
+    if d.choice is .Some(_) { return }
+    if !d.connect() { events.push(.FileFailed); return }
+    let m = Marshal {}
+    m.text(if parent == "" { "" } else { "wayland:$parent" })
+    m.text(match choice { .Open { .. } => "Open", .Save { .. } => "Save" })
+    m.array(8) { mut options =>
+        match choice {
+            .Open { description, extension } => {
+                options.entry("filters", "a(sa(us))")
+                options.array(8) { mut filters =>
+                    filters.align(8)
+                    filters.text(description)
+                    filters.array(8) { mut patterns =>
+                        patterns.align(8)
+                        patterns.number(0)
+                        patterns.text("*.$extension")
+                    }
+                }
+            }
+            .Save { name, .. } => {
+                options.entry("current_name", "s")
+                options.text(name)
+            }
+        }
+        options.entry("current_folder", "ay")
+        options.array(1) { mut path =>
+            path.bytes.push_str(folder)
+            path.bytes.push(0)
+        }
+    }
+    let member = match choice { .Open { .. } => "OpenFile", .Save { .. } => "SaveFile" }
+    d.call(PORTAL, PORTAL_PATH, "org.freedesktop.portal.FileChooser", member, "ssa{sv}", m.bytes)
+    d.choice = .Some(choice)
+}
+
+fn Dialog.receive(mut d: Dialog, mut events: Vec<Event>) needs { Kernel, std.sys.Fs } {
+    d.channel.receive()
+    if !d.channel.open {
+        if d.choice is .Some(_) { events.push(.FileFailed) }
+        d.choice = .None
+        d.channel.close()
+        return
+    }
+    if !d.greeted {
+        let line = position(d.channel.input.view_of(), b"\r\n") ?? return
+        d.channel.input.consume(line + 2)
+        d.greeted = true
+    }
+    while d.channel.input.len() >= 16 {
+        let input = d.channel.input.view_of()
+        let start = 16 + (std.bytes.load_u32_le(input, 12).to_u64() + 7) / 8 * 8
+        let size = start + std.bytes.load_u32_le(input, 4).to_u64()
+        if input.len() < size { break }
+        let kind = input[1]
+        let response = kind == 4 && position(input[..start], b"Response\0") is .Some(_)
+        let answer = if response { chosen_path(input[start..size]) } else { Option<str>.None }
+        d.channel.input.consume(size)
+        if response || kind == 3 { d.finish(answer, kind == 3, mut events) }
+    }
+}
+
+fn chosen_path(body: [u8]) -> Option<str> {
+    let key = position(body, b"uris\0\x02as\0") ?? return .None
+    let list = (key + 12) / 4 * 4
+    if std.bytes.load_u32_le(body, list) == 0 { return .None }
+    let length = std.bytes.load_u32_le(body, list + 4).to_u64()
+    .Some(file_path(std.text.from_utf8_lossy(body[list + 8..list + 8 + length])))
+}
+
+fn Dialog.finish(mut d: Dialog, path: Option<str>, refused: bool, mut events: Vec<Event>) needs { std.sys.Fs } {
+    let .Some(choice) = std.mem.take(mut d.choice) else { return }
+    if refused { events.push(.FileFailed); return }
+    let .Some(place) = path else { return }
+    match choice {
+        .Open { .. } => events.push(read_file(place, .Dialog) ?? .FileFailed)
+        .Save { bytes, .. } => events.push(.FileSaved { name: file_name(place), saved: (try std.sys.Fs.write_atomic(place, bytes)).is_ok() })
+    }
+}
+
+fn position(bytes: [u8], part: [u8]) -> Option<u64> {
+    let at = std.bytes.find(bytes, 0, bytes.len(), part)
+    if at == bytes.len() { .None } else { .Some(at) }
+}

@@ -1,0 +1,329 @@
+namespace window
+
+const SHIFT: u32 = 1
+const CONTROL: u32 = 4
+const ALT: u32 = 8
+const LOGO: u32 = 64
+const REAL_MODIFIERS: [str; 8] = ["Shift", "Lock", "Control", "Mod1", "Mod2", "Mod3", "Mod4", "Mod5"]
+const VIRTUAL_MODIFIERS: [str; 6] = ["LevelThree", "LevelFive", "NumLock", "Alt", "Super", "Meta"]
+const UNKNOWN_MODIFIER: u32 = 0x100000
+const ACCENTS: [str; 13] = [
+    " `aàeèiìoòuùnǹ",
+    " ´aáeéiíoóuúyýcćnńsśzźlĺrŕ",
+    " ^aâeêiîoôuûyŷcĉgĝhĥjĵsŝwŵ",
+    " ~aãeẽiĩoõuũnñyỹ",
+    " ¯aāeēiīoōuū",
+    " ˘aăeĕgğiĭoŏuŭ",
+    " ˙cċeėgġzżiı",
+    " \"aäeëiïoöuüyÿ",
+    " °aåuů",
+    " ˝oőuű",
+    " ˇcčdďeěnňrřsštťzžlľ",
+    " ¸cçsşgģkķlļnņrŗtţ",
+    " ˛aąeęiįuų"
+]
+
+struct LevelRule { modifiers: u32, level: u64 }
+
+struct KeyType {
+    name: str
+    modifiers: u32 = 0
+    rules: Vec<LevelRule> = []
+}
+
+struct KeySymbols {
+    name: str
+    code: u32
+    kind: str = ""
+    groups: Vec<Vec<u32>> = []
+}
+
+struct Keymap {
+    kinds: Vec<KeyType> = []
+    keys: Vec<KeySymbols> = []
+    virtuals: [u32; 6] = [0; 6]
+}
+
+struct KeymapReader { words: Vec<str>, at: u64 = 0 }
+
+fn KeymapReader.next(mut r: KeymapReader) -> str {
+    r.at += 1
+    if r.at <= r.words.len() { r.words[r.at - 1].clone() } else { "" }
+}
+
+fn KeymapReader.finished(r: KeymapReader) -> bool { r.at >= r.words.len() }
+
+priv fn is_word(c: u8) -> bool { c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' }
+
+priv fn split_keymap(text: [u8]) -> Vec<str> {
+    let words: Vec<str> = []
+    let at: u64 = 0
+    while at < text.len() && text[at] != 0 {
+        let first = text[at]
+        let start = at
+        at += 1
+        if first <= ' ' { continue }
+        if first == '"' || first == '<' {
+            let close: u8 = if first == '<' { '>' } else { '"' }
+            while at < text.len() && text[at] != close { at += 1 }
+            at += 1
+        } else if is_word(first) {
+            while at < text.len() && is_word(text[at]) { at += 1 }
+        }
+        words.push(std.text.from_utf8_lossy(text[start..std.num.min(at, text.len())]))
+    }
+    words
+}
+
+fn Keymap.parse(text: [u8]) -> Keymap {
+    let map = Keymap {}
+    let r = KeymapReader { words: split_keymap(text) }
+    while !r.finished() {
+        let word = r.next()
+        if word.starts_with("<") {
+            let equals = r.next()
+            let code = std.text.parse_i64(r.next()) ?? continue
+            if equals == "=" { map.keys.push(KeySymbols { name: word, code: code.to_u32() }) }
+            continue
+        }
+        match word {
+            "type" => map.read_type(mut r)
+            "key" => map.read_key(mut r)
+            "modifier_map" => map.read_modifier(mut r)
+            _ => ()
+        }
+    }
+    map
+}
+
+fn KeymapReader.modifiers(mut r: KeymapReader, end: str) -> u32 {
+    let mask: u32 = 0
+    while !r.finished() {
+        let word = r.next()
+        if word == end { break }
+        if word == "+" || word == "=" || word == "none" { continue }
+        mask |= if (REAL_MODIFIERS.find_index { name => name == word }) is .Some(i) { 1u32 << i.to_u32() } else if (VIRTUAL_MODIFIERS.find_index { name => name == word }) is .Some(i) { 256u32 << i.to_u32() } else { UNKNOWN_MODIFIER }
+    }
+    mask
+}
+
+fn Keymap.read_type(mut m: Keymap, mut r: KeymapReader) {
+    let kind = KeyType { name: r.next() }
+    while !r.finished() {
+        match r.next() {
+            "}" => break
+            "modifiers" => kind.modifiers = r.modifiers(";")
+            "map" => {
+                r.next()
+                let modifiers = r.modifiers("]")
+                r.next()
+                let level = std.text.parse_i64(r.next().replace("Level", "")) ?? continue
+                kind.rules.push(LevelRule { modifiers, level: level.to_u64() - 1 })
+            }
+            _ => ()
+        }
+    }
+    m.kinds.push(kind)
+}
+
+fn Keymap.read_key(mut m: Keymap, mut r: KeymapReader) {
+    let name = r.next()
+    let groups: Vec<Vec<u32>> = []
+    let kind = ""
+    let depth: u64 = 0
+    while !r.finished() {
+        let word = r.next()
+        match word {
+            "{" => depth += 1
+            "}" => { depth -= 1; if depth == 0 { break } }
+            "type" => {
+                let next = r.next()
+                if next == "[" { r.next(); r.next(); r.next() }
+                kind = r.next()
+            }
+            "symbols" => { r.next(); r.next(); r.next() }
+            "actions" => { r.next(); r.next(); r.next(); while !r.finished() && r.next() != "]" {} }
+            "[" => groups.push(r.symbols())
+            _ => ()
+        }
+    }
+    for key in mut m.keys {
+        if key.name == name {
+            key.kind = kind.clone()
+            key.groups = groups.clone()
+        }
+    }
+}
+
+fn KeymapReader.symbols(mut r: KeymapReader) -> Vec<u32> {
+    let symbols: Vec<u32> = []
+    let several = false
+    while !r.finished() {
+        match r.next() {
+            "]" => break
+            "," => ()
+            "{" => { several = true; symbols.push(named_symbol(r.next())) }
+            "}" => several = false
+            word => if !several { symbols.push(named_symbol(word)) }
+        }
+    }
+    symbols
+}
+
+fn Keymap.read_modifier(mut m: Keymap, mut r: KeymapReader) {
+    let mask = r.modifiers("{")
+    while !r.finished() {
+        let word = r.next()
+        if word == "}" { break }
+        for key in m.keys {
+            if key.name != word || key.groups.is_empty() || key.groups[0].is_empty() { continue }
+            let slot: u64 = match key.groups[0][0] {
+                0xfe03 => 0
+                0xfe11 => 1
+                0xff7f => 2
+                0xffe9 | 0xffea => 3
+                0xffeb | 0xffec => 4
+                0xffe7 | 0xffe8 => 5
+                _ => continue
+            }
+            m.virtuals[slot] |= mask
+        }
+    }
+}
+
+priv fn named_symbol(word: str) -> u32 {
+    if word.starts_with("0x") { return (std.num.parse_u64_radix(word[2..], 16) ?? 0).to_u32() }
+    if word.len() == 1 { return word.byte(0).to_u32() }
+    if word == "NoSymbol" { return 0 }
+    for line in KEY_NAMES.lines() {
+        if line.len() > word.len() && line.byte(word.len()) == ' ' && line.starts_with(word) {
+            let tail: view str = line[word.len() + 1..]
+            let end = tail.find(" ") ?? tail.len()
+            return (std.num.parse_u64_radix(tail[..end], 16) ?? 0).to_u32()
+        }
+    }
+    if word.starts_with("U") { 0x1000000 + (std.num.parse_u64_radix(word[1..], 16) ?? return 0).to_u32() } else { 0 }
+}
+
+priv fn character(symbol: u32) -> u32 {
+    if symbol >= 0x20 && symbol < 0x7f || symbol >= 0xa0 && symbol < 0x100 { return symbol }
+    if symbol >= 0x1000000 { return symbol - 0x1000000 }
+    if symbol >= 0xffaa && symbol <= 0xffb9 || symbol == 0xffbd || symbol == 0xff80 { return symbol - 0xff80 }
+    if symbol < 0x100 || symbol >= 0xfd00 { return 0 }
+    let ending = std.text.fmt_hex_u64(symbol.to_u64(), 0)
+    for line in KEY_NAMES.lines() {
+        let parts = line.split(" ")
+        if parts.len() == 3 && parts[1] == ending { return (std.num.parse_u64_radix(parts[2], 16) ?? 0).to_u32() }
+    }
+    0
+}
+
+priv fn lower(c: u32) -> u32 { std.text.lower_char(std.text.Char.check(c) ?? return c) }
+priv fn upper(c: u32) -> u32 { std.text.upper_char(std.text.Char.check(c) ?? return c) }
+priv fn is_lower(c: u32) -> bool { c != 0 && upper(c) != c }
+priv fn is_upper(c: u32) -> bool { c != 0 && lower(c) != c }
+priv fn is_keypad(symbol: u32) -> bool { symbol >= 0xff80 && symbol <= 0xffbd }
+
+priv fn automatic_type(symbols: [u32]) -> str {
+    let count = symbols.len()
+    if count < 2 { return "\"ONE_LEVEL\"" }
+    let cased = is_lower(character(symbols[0])) && is_upper(character(symbols[1]))
+    let keypad = is_keypad(symbols[0]) || is_keypad(symbols[1])
+    if count == 2 { return if cased { "\"ALPHABETIC\"" } else if keypad { "\"KEYPAD\"" } else { "\"TWO_LEVEL\"" } }
+    if cased {
+        let both = count > 3 && is_lower(character(symbols[2])) && is_upper(character(symbols[3]))
+        return if both { "\"FOUR_LEVEL_ALPHABETIC\"" } else { "\"FOUR_LEVEL_SEMIALPHABETIC\"" }
+    }
+    if keypad { "\"FOUR_LEVEL_KEYPAD\"" } else { "\"FOUR_LEVEL\"" }
+}
+
+fn Keymap.level(m: Keymap, kind: str, state: u32) -> u64 {
+    let full = state
+    for i in 0..6u64 { if m.virtuals[i] & state != 0 { full |= 256u32 << i.to_u32() } }
+    for entry in m.kinds {
+        if entry.name != kind { continue }
+        for rule in entry.rules { if rule.modifiers == full & entry.modifiers { return rule.level } }
+    }
+    0
+}
+
+fn Keymap.symbol(m: Keymap, code: u32, state: u32, group: u32) -> u32 {
+    for key in m.keys {
+        if key.code != code + 8 || key.groups.is_empty() { continue }
+        let symbols = key.groups[group.to_u64() % key.groups.len()].view_of()
+        if symbols.is_empty() { return 0 }
+        let kind = if key.kind == "" { automatic_type(symbols) } else { key.kind.clone() }
+        let level = m.level(kind, state)
+        return if level < symbols.len() { symbols[level] } else { 0 }
+    }
+    0
+}
+
+fn Keymap.repeats(m: Keymap, code: u32) -> bool {
+    let symbol = m.symbol(code, 0, 0)
+    !(symbol >= 0xffe1 && symbol <= 0xffee || symbol >= 0xfe01 && symbol <= 0xfe13 || symbol == 0xff7f || symbol == 0)
+}
+
+fn Keymap.key(m: Keymap, code: u32, state: u32, group: u32) -> Key {
+    let plain = m.symbol(code, 0, group)
+    let symbol = if is_keypad(plain) { m.symbol(code, state, group) } else { plain }
+    match symbol {
+        0xff0d | 0xff8d => .Enter
+        0xff1b => .Escape
+        0xff08 => .Backspace
+        0xffff | 0xff9f => .Delete
+        0xff09 | 0xfe20 => .Tab
+        0xff51 | 0xff96 => .Left
+        0xff53 | 0xff98 => .Right
+        0xff52 | 0xff97 => .Up
+        0xff54 | 0xff99 => .Down
+        0xff55 | 0xff9a => .PageUp
+        0xff56 | 0xff9b => .PageDown
+        0xffe1 | 0xffe2 => .Shift
+        0xffe3 | 0xffe4 | 0xffeb | 0xffec => .Command
+        _ => {
+            let c = lower(character(symbol))
+            if c >= 128 && key_position(code) is .Character(position) { .Character(position) } else if c != 0 { .Character(c) } else { .Other }
+        }
+    }
+}
+
+const TOP_ROW: [u8; 12] = b"1234567890-="
+const UPPER_ROW: [u8; 12] = b"qwertyuiop[]"
+const MIDDLE_ROW: [u8; 12] = b"asdfghjkl;'`"
+const LOWER_ROW: [u8; 11] = b"\\zxcvbnm,./"
+
+priv fn key_position(code: u32) -> Key {
+    let i = code.to_u64()
+    match code {
+        1 => .Escape
+        14 => .Backspace
+        15 => .Tab
+        28 | 96 => .Enter
+        29 | 97 | 125 | 126 => .Command
+        42 | 54 => .Shift
+        57 => .Character(32)
+        103 => .Up
+        104 => .PageUp
+        105 => .Left
+        106 => .Right
+        108 => .Down
+        109 => .PageDown
+        111 => .Delete
+        _ => if i >= 2 && i < 14 { .Character(TOP_ROW[i - 2].to_u32()) } else if i >= 16 && i < 28 { .Character(UPPER_ROW[i - 16].to_u32()) } else if i >= 30 && i < 42 { .Character(MIDDLE_ROW[i - 30].to_u32()) } else if i >= 43 && i < 54 { .Character(LOWER_ROW[i - 43].to_u32()) } else { .Other }
+    }
+}
+
+priv fn accent_mark(symbol: u32) -> Option<u32> { if symbol >= 0xfe50 && symbol <= 0xfe5c { .Some(symbol) } else { .None } }
+
+priv fn compose(mark: u32, typed: u32) -> u32 {
+    let small = lower(typed)
+    let previous: u32 = 0
+    let first = true
+    for c in ACCENTS[(mark - 0xfe50).to_u64()].chars() {
+        let value: u32 = c
+        if first { previous = value } else if previous == small { return if small == typed { value } else { upper(value) } }
+        first = !first
+    }
+    typed
+}

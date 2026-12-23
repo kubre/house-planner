@@ -1,0 +1,192 @@
+namespace window
+
+@derive(Copy, Eq)
+pub enum Button { Left, Right, Middle }
+
+@derive(Copy, Eq)
+pub enum TouchPhase { Down, Move, Up, Cancel }
+
+@derive(Copy, Eq)
+pub enum Key {
+    Character(u32)
+    Enter
+    Escape
+    Backspace
+    Delete
+    Tab
+    Left
+    Right
+    Up
+    Down
+    PageUp
+    PageDown
+    Shift
+    Command
+    Other
+}
+
+@derive(Copy, Eq)
+pub enum Cursor { Arrow, Link, Text, Move, Crosshair, ResizeHorizontal, ResizeVertical, ResizeRising, ResizeFalling }
+
+@derive(Copy, Eq)
+pub enum Pulse { Light, Press, Confirm }
+
+@derive(Copy, Eq)
+pub enum FileSource { Dialog, Drop, Sent }
+
+pub enum Event {
+    PointerMoved { x: f64, y: f64 }
+    PointerLeft
+    PointerPressed { x: f64, y: f64, button: Button, clicks: u32 }
+    PointerReleased { x: f64, y: f64, button: Button }
+    Wheel { x: f64, y: f64, right: f64, up: f64 }
+    Pinched { x: f64, y: f64, factor: f64 }
+    Touched { finger: u32, phase: TouchPhase, x: f64, y: f64 }
+    KeyPressed { key: Key, position: Key, command: bool, shift: bool, repeat: bool }
+    KeyReleased { position: Key }
+    TextEntered(str)
+    Pasted(str)
+    Resized
+    FocusChanged(bool)
+    CloseRequested
+    BackRequested
+    Paused
+    Resumed
+    FileOpened { source: FileSource, name: str, bytes: Vec<u8> }
+    FileFailed
+    FileSaved { name: str, saved: bool }
+    Timer
+    Woken
+}
+
+@derive(Copy, Eq)
+pub struct Area {
+    pub x: i32 = 0
+    pub y: i32 = 0
+    pub width: i32 = 0
+    pub height: i32 = 0
+}
+
+pub fn Area.is_empty(a: Area) -> bool { a.width <= 0 || a.height <= 0 }
+
+pub fn Area.contains(a: Area, b: Area) -> bool {
+    b.is_empty() || b.x >= a.x && b.y >= a.y && b.x + b.width <= a.x + a.width && b.y + b.height <= a.y + a.height
+}
+
+pub fn Area.union(a: Area, b: Area) -> Area {
+    if a.is_empty() { return b }
+    if b.is_empty() { return a }
+    let x = std.num.min(a.x, b.x)
+    let y = std.num.min(a.y, b.y)
+    Area { x, y, width: std.num.max(a.x + a.width, b.x + b.width) - x, height: std.num.max(a.y + a.height, b.y + b.height) - y }
+}
+
+pub fn Area.intersection(a: Area, b: Area) -> Area {
+    let x = std.num.max(a.x, b.x)
+    let y = std.num.max(a.y, b.y)
+    Area { x, y, width: std.num.min(a.x + a.width, b.x + b.width) - x, height: std.num.min(a.y + a.height, b.y + b.height) - y }
+}
+
+@derive(Copy)
+pub struct Frame {
+    pub width: u64
+    pub height: u64
+    pub stride: u64
+    pub scale: f64
+    pub time: f64
+    pub area: Area
+}
+
+@derive(Copy, Eq)
+pub struct Insets {
+    pub left: f64 = 0.0
+    pub top: f64 = 0.0
+    pub right: f64 = 0.0
+    pub bottom: f64 = 0.0
+}
+
+pub struct Options {
+    pub title: str
+    pub identifier: str
+    pub width: f64
+    pub height: f64
+    pub minimum_width: f64 = 0.0
+    pub minimum_height: f64 = 0.0
+    pub compact_width: f64 = 0.0
+    pub compact_height: f64 = 0.0
+    pub place: Option<(f64, f64)> = .None
+    pub icon: Vec<u32> = []
+}
+
+fn Options.compact_scale(o: Options, width: f64, height: f64, density: f64) -> f64 {
+    let (w, h) = if width > height { (o.compact_height, o.compact_width) } else { (o.compact_width, o.compact_height) }
+    std.f64.min(density, std.f64.min(width / w, height / h))
+}
+
+pub enum Request {
+    SetTitle(str)
+    SetCursor(Cursor)
+    Copy(str)
+    Paste
+    OpenFile { description: str, extension: str }
+    SaveFile { name: str, bytes: Vec<u8> }
+    Download { name: str, bytes: Vec<u8> }
+    Play { rate: u32, samples: Vec<f32> }
+    Vibrate(Pulse)
+    TakeText(Option<Area>)
+    Close
+}
+
+@derive(Copy)
+pub struct Waker { handle: u64 = 0 }
+
+pub struct Window {
+    pub width: f64 = 0.0
+    pub height: f64 = 0.0
+    pub scale: f64 = 1.0
+    pub insets: Insets = Insets {}
+    pub compact: bool = false
+    pub time: f64 = 0.0
+    pub requests: Vec<Request> = []
+    pub damage: Area = Area {}
+    pub alarm: Option<f64> = .None
+    pub waker: Waker = Waker {}
+    cursor: Cursor = .Arrow
+}
+
+pub struct Unavailable { pub reason: str }
+
+pub fn Window.whole(w: Window) -> Area {
+    Area { width: (w.width * w.scale).round().to_i32(), height: (w.height * w.scale).round().to_i32() }
+}
+
+pub fn Window.redraw(mut w: Window) { w.damage = w.whole() }
+
+pub fn Window.redraw_area(mut w: Window, x: f64, y: f64, width: f64, height: f64) {
+    let left = (x * w.scale).floor().to_i32()
+    let top = (y * w.scale).floor().to_i32()
+    let area = Area { x: left, y: top, width: ((x + width) * w.scale).ceil().to_i32() - left, height: ((y + height) * w.scale).ceil().to_i32() - top }
+    w.damage = w.damage.union(area.intersection(w.whole()))
+}
+
+pub fn Window.wake_after(mut w: Window, seconds: f64) {
+    let at = w.time + seconds
+    w.alarm = .Some(if w.alarm is .Some(earlier) { earlier.min(at) } else { at })
+}
+
+pub fn Window.set_cursor(mut w: Window, cursor: Cursor) {
+    if cursor == w.cursor { return }
+    w.cursor = cursor
+    w.requests.push(.SetCursor(cursor))
+}
+
+pub fn Window.set_title(mut w: Window, title: str) { w.requests.push(.SetTitle(title.clone())) }
+pub fn Window.copy_text(mut w: Window, text: str) { w.requests.push(.Copy(text.clone())) }
+pub fn Window.paste(mut w: Window) { w.requests.push(.Paste) }
+pub fn Window.open_file(mut w: Window, description: str, extension: str) { w.requests.push(.OpenFile { description: description.clone(), extension: extension.clone() }) }
+pub fn Window.save_file(mut w: Window, name: str, move bytes: Vec<u8>) { w.requests.push(.SaveFile { name: name.clone(), bytes: move bytes }) }
+pub fn Window.download(mut w: Window, name: str, move bytes: Vec<u8>) { w.requests.push(.Download { name: name.clone(), bytes: move bytes }) }
+pub fn Window.play(mut w: Window, rate: u32, move samples: Vec<f32>) { w.requests.push(.Play { rate, samples: move samples }) }
+pub fn Window.vibrate(mut w: Window, pulse: Pulse) { w.requests.push(.Vibrate(pulse)) }
+pub fn Window.take_text(mut w: Window, place: Option<Area>) { w.requests.push(.TakeText(place)) }
+pub fn Window.close(mut w: Window) { w.requests.push(.Close) }

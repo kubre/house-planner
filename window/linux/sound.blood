@@ -1,0 +1,137 @@
+namespace window
+
+const COMMAND_ERROR: u32 = 0
+const COMMAND_REPLY: u32 = 2
+const COMMAND_CREATE_STREAM: u32 = 3
+const COMMAND_DELETE_STREAM: u32 = 4
+const COMMAND_AUTHENTICATE: u32 = 8
+const COMMAND_SET_NAME: u32 = 9
+const COMMAND_DRAIN: u32 = 12
+const SOUND_PROTOCOL: u32 = 14
+const NONE: u32 = 0xffffffff
+const FLOAT_SAMPLES: u8 = 5
+
+struct Speaker {
+    channel: Channel = Channel {}
+    tag: u32 = 0
+    waiting: Vec<f32> = []
+    create_tag: u32 = NONE
+    drain_tag: u32 = NONE
+    stream: u32 = NONE
+}
+
+fn Speaker.connect(mut s: Speaker, name: str) -> bool needs { Kernel, std.sys.Env } {
+    if s.channel.open { return true }
+    let folder = std.sys.Env.var_non_empty("XDG_RUNTIME_DIR") ?? return false
+    s = Speaker { channel: Channel.connect("$folder/pulse/native") catch { _ => return false } }
+    s.command(COMMAND_AUTHENTICATE) { mut m =>
+        m.number(SOUND_PROTOCOL)
+        m.bytes.push('x')
+        m.bytes.push_u32_be(256)
+        for _ in 0..256u64 { m.bytes.push(0) }
+    }
+    s.command(COMMAND_SET_NAME) { mut m => m.properties("application.name", name) }
+    true
+}
+
+struct SoundMessage { bytes: Vec<u8> = [] }
+
+fn SoundMessage.number(mut m: SoundMessage, value: u32) {
+    m.bytes.push('L')
+    m.bytes.push_u32_be(value)
+}
+
+fn SoundMessage.flags(mut m: SoundMessage, count: u64) { for _ in 0..count { m.bytes.push('0') } }
+
+fn SoundMessage.text(mut m: SoundMessage, value: str) {
+    m.bytes.push('t')
+    m.bytes.push_str(value)
+    m.bytes.push(0)
+}
+
+fn SoundMessage.properties(mut m: SoundMessage, name: str, value: str) {
+    m.bytes.push('P')
+    m.text(name)
+    m.number(value.len().to_u32() + 1)
+    m.bytes.push('x')
+    m.bytes.push_u32_be(value.len().to_u32() + 1)
+    m.bytes.push_str(value)
+    m.bytes.push(0)
+    m.bytes.push('N')
+}
+
+fn Speaker.packet(mut s: Speaker, channel: u32, length: u64) {
+    s.channel.output.push_u32_be(length.to_u32())
+    s.channel.output.push_u32_be(channel)
+    for _ in 0..3u64 { s.channel.output.push_u32_be(0) }
+}
+
+fn Speaker.command(mut s: Speaker, code: u32, fill: (mut SoundMessage) -> ()) -> u32 {
+    let tag = s.tag
+    s.tag += 1
+    let m = SoundMessage {}
+    m.number(code)
+    m.number(tag)
+    fill(mut m)
+    s.packet(NONE, m.bytes.len())
+    s.channel.output.push_bytes(m.bytes)
+    tag
+}
+
+fn Speaker.stop(mut s: Speaker) {
+    if s.stream != NONE { let stream = s.stream; s.command(COMMAND_DELETE_STREAM) { mut m => m.number(stream) } }
+    s.stream = NONE
+    s.drain_tag = NONE
+}
+
+fn Speaker.play(mut s: Speaker, name: str, rate: u32, move samples: Vec<f32>) needs { Kernel, std.sys.Env } {
+    if samples.is_empty() || !s.connect(name) { return }
+    s.stop()
+    let size = 4 * samples.len().to_u32()
+    s.waiting = samples
+    s.create_tag = s.command(COMMAND_CREATE_STREAM) { mut m =>
+        m.bytes.append_copy(['a', FLOAT_SAMPLES, 1])
+        m.bytes.push_u32_be(rate)
+        m.bytes.append_copy(['m', 1, 0])
+        m.number(NONE)
+        m.bytes.push('N')
+        m.number(NONE)
+        m.flags(1)
+        m.number(rate / 5)
+        m.number(size)
+        m.number(NONE)
+        m.number(0)
+        m.bytes.append_copy(['v', 1])
+        m.bytes.push_u32_be(0x10000)
+        m.flags(8)
+        m.bytes.push('1')
+        m.properties("media.role", "event")
+        m.flags(2)
+    }
+}
+
+fn Speaker.receive(mut s: Speaker) needs { Kernel } {
+    s.channel.receive()
+    if !s.channel.open { s.channel.close(); return }
+    while s.channel.input.len() >= 20 {
+        let input = s.channel.input.view_of()
+        let size = 20 + std.bytes.load_u32_be(input, 0).to_u64()
+        if input.len() < size { break }
+        let command = if size >= 30 { std.bytes.load_u32_be(input, 21) } else { NONE }
+        let tag = if size >= 30 { std.bytes.load_u32_be(input, 26) } else { NONE }
+        let value = if size >= 35 { std.bytes.load_u32_be(input, 31) } else { NONE }
+        s.channel.input.consume(size)
+        if command == COMMAND_REPLY && tag == s.create_tag {
+            s.stream = value
+            s.send_samples()
+        } else if command == COMMAND_REPLY && tag == s.drain_tag { s.stop() }
+    }
+}
+
+fn Speaker.send_samples(mut s: Speaker) {
+    let samples = std.mem.take(mut s.waiting)
+    let stream = s.stream
+    s.packet(stream, 4 * samples.len())
+    for sample in samples { s.channel.output.push_u32_le(sample.to_bits()) }
+    s.drain_tag = s.command(COMMAND_DRAIN) { mut m => m.number(stream) }
+}

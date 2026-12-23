@@ -1,0 +1,112 @@
+namespace window
+
+pub extern service Browser {
+    fn next_event(@ptr mut numbers: [f64]) -> u32 = "window_next_event"
+    fn take_bytes(mut bytes: [u8]) = "window_take_bytes"
+    fn now() -> f64 = "window_now"
+    fn show(pixels: [u32], x: i32, y: i32, width: i32, height: i32) = "window_show"
+    fn resize(width: i32, height: i32) = "window_resize"
+    fn request_frame() = "window_request_frame"
+    fn wake_at(time: f64) = "window_wake_at"
+    fn set_title(title: [u8]) = "window_set_title"
+    fn set_cursor(shape: u32) = "window_set_cursor"
+    fn copy(text: [u8]) = "window_copy"
+    fn open_file(extension: [u8]) = "window_open_file"
+    fn download(name: [u8], bytes: [u8]) -> bool = "window_download"
+    fn play(rate: u32, samples: [f32]) = "window_play"
+    fn list() -> i32 = "storage_list"
+    fn read(name: [u8]) -> i32 = "storage_read"
+    fn write(name: [u8], bytes: [u8]) -> bool = "storage_write"
+    fn remove(name: [u8]) -> bool = "storage_remove"
+}
+
+fn Browser.taken(size: u64) -> Vec<u8> needs { Browser } {
+    let bytes = Vec.filled<u8>(size, 0)
+    Browser.take_bytes(mut bytes)
+    bytes
+}
+
+fn Browser.taken_text(size: u64) -> str needs { Browser } { std.text.from_utf8_lossy(Browser.taken(size)) }
+
+pub layer Storage.Page: Storage needs { Browser } {
+    fn list() -> Vec<str> {
+        let size = Browser.list()
+        if size <= 0 { return [] }
+        [name.clone() for name in Browser.taken_text(size.to_u64()).split("\n")]
+    }
+    fn read(name: str) -> Option<Vec<u8>> {
+        let size = Browser.read(std.bytes.of_str(name))
+        if size < 0 { .None } else { .Some(Browser.taken(size.to_u64())) }
+    }
+    fn write(name: str, bytes: [u8]) -> bool { Browser.write(std.bytes.of_str(name), bytes) }
+    fn remove(name: str) -> bool { Browser.remove(std.bytes.of_str(name)) }
+    fn modified(_name: str) -> Option<i64> { .None }
+}
+
+const LARGEST_PAGE: f64 = 2800000.0
+const NAMED_KEY: u32 = 0x110000
+
+fn page_key(code: u32) -> Key {
+    if code < NAMED_KEY { return .Character(code) }
+    match code - NAMED_KEY {
+        0 => .Enter
+        1 => .Escape
+        2 => .Backspace
+        3 => .Delete
+        4 => .Tab
+        5 => .Left
+        6 => .Right
+        7 => .Up
+        8 => .Down
+        9 => .PageUp
+        10 => .PageDown
+        11 => .Shift
+        12 => .Command
+        _ => .Other
+    }
+}
+
+fn page_button(code: f64) -> Button { match code.to_u32() { 1 => .Middle, 2 => .Right, _ => .Left } }
+
+fn Window.fit_page(mut w: Window, options: Options, width: f64, height: f64, ratio: f64, coarse: bool) needs { Browser } {
+    let density = std.f64.min(std.f64.min(2.0, ratio), (LARGEST_PAGE / (width * height)).sqrt())
+    let wide = (width * density).round()
+    let high = (height * density).round()
+    w.compact = coarse || width < options.minimum_width || height < options.minimum_height
+    w.scale = if w.compact { options.compact_scale(wide, high, density) } else { density }
+    w.width = wide / w.scale
+    w.height = high / w.scale
+    w.redraw()
+    Browser.resize(wide.to_i32(), high.to_i32())
+}
+
+fn Window.next_event(mut w: Window, options: Options) -> Option<Event> needs { Browser } {
+    let n: [f64; 8] = [0.0; 8]
+    let kind = Browser.next_event(mut n)
+    let x = n[0] * w.width
+    let y = n[1] * w.height
+    .Some(match kind {
+        0 => return .None
+        1 => { w.fit_page(options, n[0], n[1], n[2], n[3] != 0.0); .Resized }
+        2 => .PointerMoved { x, y }
+        3 => .PointerLeft
+        4 => .PointerPressed { x, y, button: page_button(n[2]), clicks: n[3].to_u32() }
+        5 => .PointerReleased { x, y, button: page_button(n[2]) }
+        6 => .Wheel { x, y, right: n[2], up: n[3] }
+        7 => .Pinched { x, y, factor: n[2] }
+        8 => .Touched { x, y, finger: n[2].to_u32(), phase: match n[3].to_u32() { 0 => .Down, 1 => .Move, 2 => .Up, _ => .Cancel } }
+        9 => .KeyPressed { key: page_key(n[0].to_u32()), position: page_key(n[1].to_u32()), command: n[2] != 0.0, shift: n[3] != 0.0, repeat: n[4] != 0.0 }
+        10 => .KeyReleased { position: page_key(n[0].to_u32()) }
+        11 => .TextEntered(Browser.taken_text(n[0].to_u64()))
+        12 => .Pasted(Browser.taken_text(n[0].to_u64()))
+        13 => .FocusChanged(n[0] != 0.0)
+        14 => .Paused
+        15 => .Resumed
+        16 => {
+            let bytes = Browser.taken(n[1].to_u64())
+            .FileOpened { source: if n[2] != 0.0 { .Drop } else { .Dialog }, name: Browser.taken_text(n[0].to_u64()), bytes }
+        }
+        17 => .FileFailed
+        _ => .Timer
+    })
+}

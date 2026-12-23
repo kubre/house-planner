@@ -1,0 +1,85 @@
+namespace window
+
+pub fn run_wayland<A: std.Storable>(options: Options, mut app: A, on: (mut A, Event, mut Window) -> (), draw: (mut A, mut [u32], Frame, mut Window) -> ()) needs { Kernel, std.sys.Env, std.sys.Fs } fails { Unavailable } {
+    let w = Wayland.connect(options) catch { std.os.Errno { code } => fail Unavailable { reason: "No connection to the Wayland display (error $code)." } }
+    if w.globals.compositor == 0 || w.globals.memory == 0 || w.globals.shell == 0 { fail Unavailable { reason: "The display does not offer application windows." } }
+    let dialog = Dialog {}
+    let speaker = Speaker {}
+    let wake = Kernel.eventfd(0, 0x80800)
+    let window = Window { waker: Waker { handle: wake.to_u64() }, time: Kernel.now() }
+    w.open_window(options)
+    w.join_seat()
+    while w.channel.open && !w.closed {
+        w.channel.flush()
+        dialog.channel.flush()
+        speaker.channel.flush()
+        let descriptors: Vec<i32> = [w.channel.socket, wake, dialog.channel.socket, speaker.channel.socket]
+        for transfer in w.transfers { descriptors.push(transfer.descriptor) }
+        let ready = w.wait(descriptors, w.timeout(window))
+        window.time = Kernel.now()
+        if ready[0] { w.channel.receive(); w.dispatch() }
+        if ready[1] {
+            let count: [u8; 8] = [0; 8]
+            Kernel.read(wake, mut count) catch { _ => 0 }
+            w.events.push(.Woken)
+        }
+        if ready[2] { dialog.receive(mut w.events) }
+        if ready[3] { speaker.receive() }
+        let arrived = [i - 4 for i in 4..ready.len() if ready[i]]
+        while (try arrived.pop()).ok() is .Some(i) { w.read_transfer(i) }
+        w.repeat_key(window.time)
+        if window.alarm is .Some(at) && at <= window.time {
+            window.alarm = .None
+            w.events.push(.Timer)
+        }
+        if w.configured && (window.width != w.width.to_f64() || window.height != w.height.to_f64() || window.scale != w.scale()) {
+            window.width = w.width.to_f64()
+            window.height = w.height.to_f64()
+            window.scale = w.scale()
+            window.redraw()
+            on(mut app, .Resized, mut window)
+        }
+        let events = std.mem.take(mut w.events)
+        for event in events { on(mut app, event, mut window) }
+        for request in std.mem.take(mut window.requests) {
+            match request {
+                .SetTitle(title) => w.send_text(w.toplevel, TOPLEVEL_SET_TITLE, [], title, [])
+                .SetCursor(cursor) => { w.cursor = cursor; w.show_cursor() }
+                .Copy(text) => w.copy_text(text.clone())
+                .Paste => w.paste()
+                .OpenFile { description, extension } => dialog.ask(.Open { description: description.clone(), extension: extension.clone() }, w.exported, downloads_folder(), mut w.events)
+                .SaveFile { name, bytes } => dialog.ask(.Save { name: name.clone(), bytes: bytes.clone() }, w.exported, downloads_folder(), mut w.events)
+                .Download { name, bytes } => w.events.push(write_download(name, bytes))
+                .Play { rate, samples } => speaker.play(options.title, rate, samples.clone())
+                .Vibrate(_) => ()
+                .TakeText(place) => w.take_text(place)
+                .Close => w.closed = true
+            }
+        }
+        if w.configured && !w.frame_due && !window.damage.is_empty() {
+            let whole = window.whole()
+            if w.free_sheet(whole.width, whole.height) is .Some(slot) {
+                let area = w.refresh_sheet(slot, window.damage.intersection(whole))
+                window.damage = Area {}
+                let frame = Frame { width: whole.width.to_u64(), height: whole.height.to_u64(), stride: whole.width.to_u64(), scale: window.scale, time: window.time, area }
+                Kernel.lend(w.sheets[slot].address, frame.width * frame.height, 1, 1, { mut pixels => { draw(mut app, mut pixels, frame, mut window); 0 } })
+                w.show_sheet(slot, area)
+            }
+        }
+        if w.commit_due && w.front is .Some(_) {
+            w.send(w.surface, SURFACE_COMMIT, [])
+            w.commit_due = false
+        }
+    }
+    w.channel.flush()
+    dialog.channel.close()
+    speaker.channel.close()
+    w.channel.close()
+    Kernel.close(wake)
+}
+
+fn Wayland.timeout(w: Wayland, window: Window) -> i32 {
+    if w.events.len() > 0 { return 0 }
+    let at = std.f64.min(window.alarm ?? 1e300, if w.repeat is .Some(repeat) { repeat.at } else { 1e300 })
+    if at == 1e300 { -1 } else { std.f64.clamp(((at - window.time) * 1000.0).ceil(), 0.0, 60000.0).to_i32() }
+}

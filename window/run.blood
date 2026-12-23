@@ -1,0 +1,22 @@
+namespace window
+
+pub bundle Host = { Kernel, Cocoa, ViewCallbacks }
+
+pub fn run<A: std.Storable>(options: Options, mut app: A, on: (mut A, Event, mut Window) -> (), draw: (mut A, mut [u32], Frame, mut Window) -> ()) needs { Host, std.sys.Env, std.sys.Fs } fails { Unavailable } {
+    match std.os.target() {
+        .MacOs => run_cocoa(options, mut app, on, draw)
+        _ => run_wayland(options, mut app, on, draw)?
+    }
+}
+
+pub fn Waker.wake(waker: Waker) needs { Host } {
+    match std.os.target() {
+        .MacOs => {
+            let _ = Cocoa.send_three(waker.handle, Cocoa.selector(c"performSelectorOnMainThread:withObject:waitUntilDone:"), Cocoa.selector(c"wake:"), 0, 0)
+        }
+        _ => {
+            let one: [u8; 8] = [1, 0, 0, 0, 0, 0, 0, 0]
+            let _ = Kernel.write(waker.handle.to_i32(), one) catch { _ => 0 }
+        }
+    }
+}

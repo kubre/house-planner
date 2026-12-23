@@ -1,0 +1,67 @@
+namespace window
+
+const SOCKET_STREAM: i32 = 0x80001
+const SEND_FLAGS: i32 = 0x4000
+const RECEIVE_FLAGS: i32 = 0x40000040
+const RIGHTS: u64 = 0x100000001
+const RECEIVE_SIZE: u64 = 65536
+
+struct Channel {
+    socket: i32 = -1
+    output: std.bytes.Bytes = std.bytes.Bytes.new()
+    input: std.bytes.Bytes = std.bytes.Bytes.new()
+    space: Vec<u8> = []
+    sent: Vec<i32> = []
+    received: Vec<i32> = []
+    open: bool = false
+}
+
+fn Channel.connect(path: str) -> Channel needs { Kernel } fails { std.os.Errno } {
+    let socket = Kernel.socket(1, SOCKET_STREAM, 0)?
+    let address: Vec<u8> = [1, 0]
+    address.push_str(path)
+    if path.starts_with("@") { address[2] = 0 } else { address.push(0) }
+    errdefer Kernel.close(socket)
+    Kernel.connect(socket, address, address.len().to_u32())?
+    Channel { socket, space: std.Vec.zeroed_u8(RECEIVE_SIZE), open: true }
+}
+
+fn Channel.flush(mut c: Channel) needs { Kernel } {
+    while c.open && c.output.len() > 0 {
+        let count = c.sent.len()
+        let control: Vec<u64> = [16 + 4 * count, RIGHTS]
+        for i in 0..(count + 1) / 2 {
+            let high: u64 = if 2 * i + 1 < count { c.sent[2 * i + 1].to_u64() << 32 } else { 0 }
+            control.push(c.sent[2 * i].to_u64() | high)
+        }
+        let part: [u64; 2] = [Kernel.address_of_bytes(c.output.view_of(), 0), c.output.len()]
+        let message: [u64; 7] = [0, 0, Kernel.address_of_words(part, 0), 1, if count > 0 { Kernel.address_of_words(control, 0) } else { 0 }, if count > 0 { 8 * control.len() } else { 0 }, 0]
+        let done = Kernel.sendmsg(c.socket, message, SEND_FLAGS) catch { _ => -1 }
+        if done <= 0 { c.open = false; return }
+        c.output.consume(done.to_u64())
+        for descriptor in c.sent { Kernel.close(descriptor) }
+        c.sent.clear()
+    }
+}
+
+fn Channel.receive(mut c: Channel) needs { Kernel } {
+    let control: [u64; 32] = [0; 32]
+    let part: [u64; 2] = [Kernel.address_of_bytes(c.space, 0), RECEIVE_SIZE]
+    let message: [u64; 7] = [0, 0, Kernel.address_of_words(part, 0), 1, Kernel.address_of_words(control, 0), 256, 0]
+    let count = Kernel.recvmsg(c.socket, mut message, RECEIVE_FLAGS) catch {
+        std.os.Errno { code } => if code == std.os.EAGAIN || code == std.os.EINTR { return } else { 0 }
+    }
+    if count <= 0 { c.open = false; return }
+    c.input.push_bytes(c.space.view_range(0, count.to_u64()))
+    if message[5] >= 20 && control[1] == RIGHTS {
+        for i in 0..(control[0] - 16) / 4 {
+            c.received.push((control[2 + i / 2] >> (32 * (i % 2))).to_i32())
+        }
+    }
+}
+
+fn Channel.close(mut c: Channel) needs { Kernel } {
+    if c.socket >= 0 { Kernel.close(c.socket) }
+    c.socket = -1
+    c.open = false
+}

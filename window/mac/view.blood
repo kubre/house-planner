@@ -1,0 +1,288 @@
+namespace window
+
+const COMMAND_FLAG: u64 = 0x100000
+const CONTROL_FLAG: u64 = 0x40000
+const SHIFT_FLAG: u64 = 0x20000
+const LEFT_COMMAND: u32 = 55
+
+struct Inbox {
+    events: Vec<Event> = []
+    held: Vec<u32> = []
+    step: u64 = 0
+    stepping: bool = false
+    frame_due: bool = false
+    text: Option<Area> = .None
+    composing: u64 = 0
+    cursor: u64 = 0
+}
+
+pub extern service ViewCallbacks {
+    @c_symbol("window_view_event") fn event() -> std.ffi.CFn<fn(u64, u64, u64) -> ()>
+    @c_symbol("window_view_notice") fn notice() -> std.ffi.CFn<fn(u64, u64, u64) -> ()>
+    @c_symbol("window_view_agree") fn agree() -> std.ffi.CFn<fn(u64, u64) -> bool>
+    @c_symbol("window_view_close") fn close() -> std.ffi.CFn<fn(u64, u64, u64) -> u64>
+    @c_symbol("window_view_frame") fn frame() -> std.ffi.CFn<fn(u64, u64, u64) -> ()>
+    @c_symbol("window_view_wake") fn wake() -> std.ffi.CFn<fn(u64, u64, u64) -> ()>
+    @c_symbol("window_view_run") fn run() -> std.ffi.CFn<fn(u64, u64, u64) -> u64>
+    @c_symbol("window_view_before_wait") fn before_wait() -> std.ffi.CFn<fn(u64, u64, u64) -> ()>
+    @c_symbol("window_view_alarm") fn alarm() -> std.ffi.CFn<fn(u64, u64) -> ()>
+    @c_symbol("window_view_drag") fn drag() -> std.ffi.CFn<fn(u64, u64, u64) -> u64>
+    @c_symbol("window_view_drop") fn drop() -> std.ffi.CFn<fn(u64, u64, u64) -> bool>
+    @c_symbol("window_view_insert") fn insert() -> std.ffi.CFn<fn(u64, u64, u64, Span) -> ()>
+    @c_symbol("window_view_compose") fn compose() -> std.ffi.CFn<fn(u64, u64, u64, Span, Span) -> ()>
+    @c_symbol("window_view_composed") fn composed() -> std.ffi.CFn<fn(u64, u64) -> ()>
+    @c_symbol("window_view_composing") fn composing() -> std.ffi.CFn<fn(u64, u64) -> bool>
+    @c_symbol("window_view_range") fn range() -> std.ffi.CFn<fn(u64, u64) -> Span>
+    @c_symbol("window_view_nothing") fn nothing() -> std.ffi.CFn<fn(u64, u64) -> u64>
+    @c_symbol("window_view_text_place") fn text_place() -> std.ffi.CFn<fn(u64, u64, Span, u64) -> Rectangle>
+    @c_symbol("window_view_cursor") fn cursor() -> std.ffi.CFn<fn(u64, u64) -> ()>
+    @c_symbol("window_sound_play") fn sound_play() -> std.ffi.CFn<fn(u64) -> ()>
+    @c_symbol("window_sound_done") fn sound_done() -> std.ffi.CFn<fn(u64, u64, u64) -> ()>
+}
+
+fn inbox_of(view: u64) -> u64 needs { Cocoa } {
+    let handle: u64 = 0
+    Cocoa.get_variable(view, c"inbox", mut handle)
+    handle
+}
+
+fn push_event(view: u64, move event: Event) needs { Cocoa } {
+    let arrived: Option<Event> = .Some(move event)
+    std.hot.with_box_mut<Inbox, ()>(inbox_of(view)) { mut inbox => if std.mem.take(mut arrived) is .Some(event) { inbox.events.push(event) } }
+}
+
+@target(os: "macos") @c_fn("window_view_event")
+fn view_event(view: u64, _command: u64, event: u64) needs { Cocoa, Kernel } {
+    let kind = Cocoa.ask(event, c"type")
+    if kind == 10 || kind == 11 { key_event(view, event, kind == 10); return }
+    if kind == 12 { modifier_event(view, event); return }
+    let place = Cocoa.send_place_for(view, Cocoa.selector(c"convertPoint:fromView:"), Cocoa.place(event, Cocoa.selector(c"locationInWindow")), 0)
+    let x = place.x
+    let y = place.y
+    let button: Button = match kind { 3 | 4 => .Right, 25 | 26 => .Middle, _ => .Left }
+    match kind {
+        1 | 3 | 25 => push_event(view, .PointerPressed { x, y, button, clicks: Cocoa.ask(event, c"clickCount").to_u32() })
+        2 | 4 | 26 => push_event(view, .PointerReleased { x, y, button })
+        5 | 6 | 7 | 8 | 27 => push_event(view, .PointerMoved { x, y })
+        9 => push_event(view, .PointerLeft)
+        22 => {
+            let unit = if Cocoa.ask(event, c"hasPreciseScrollingDeltas") & 0xff != 0 { 0.1 } else { 1.0 }
+            let right = -unit * Cocoa.number(event, Cocoa.selector(c"scrollingDeltaX"))
+            let up = unit * Cocoa.number(event, Cocoa.selector(c"scrollingDeltaY"))
+            if right != 0.0 || up != 0.0 { push_event(view, .Wheel { x, y, right, up }) }
+        }
+        30 => push_event(view, .Pinched { x, y, factor: 1.0 + Cocoa.number(event, Cocoa.selector(c"magnification")) })
+        _ => ()
+    }
+}
+
+fn key_event(view: u64, event: u64, pressed: bool) needs { Cocoa, Kernel } {
+    let code = Cocoa.ask(event, c"keyCode").to_u32() & 0xffff
+    let position = mac_position(code)
+    if !pressed {
+        std.hot.with_box_mut<Inbox, ()>(inbox_of(view)) { mut inbox =>
+            if inbox.held.contains(code) {
+                inbox.held.retain { held => held != code }
+                inbox.events.push(.KeyReleased { position })
+            }
+        }
+        return
+    }
+    let flags = Cocoa.ask(event, c"modifierFlags")
+    let command = flags & (COMMAND_FLAG | CONTROL_FLAG) != 0
+    let plain = Cocoa.string(Cocoa.ask_for(event, c"charactersByApplyingModifiers:", 0))
+    let c = if plain.len() > 0 { std.text.scalar_at(plain, 0) } else { 0 }
+    let key: Key = if position is .Character(at) { if c > 32 && c < 127 { .Character(c) } else { .Character(at) } } else { position }
+    let repeat = Cocoa.ask(event, c"isARepeat") & 0xff != 0
+    let typing = std.hot.with_box_mut<Inbox, bool>(inbox_of(view)) { mut inbox =>
+        if !inbox.held.contains(code) { inbox.held.push(code) }
+        inbox.events.push(.KeyPressed { key, position, command, shift: flags & SHIFT_FLAG != 0, repeat })
+        inbox.text is .Some(_)
+    }
+    if typing && !command { Cocoa.tell(view, c"interpretKeyEvents:", Cocoa.list([event])) }
+}
+
+fn modifier_event(view: u64, event: u64) needs { Cocoa } {
+    let code = Cocoa.ask(event, c"keyCode").to_u32() & 0xffff
+    let flags = Cocoa.ask(event, c"modifierFlags")
+    let position = mac_position(code)
+    let flag = match position { .Shift => SHIFT_FLAG, .Command => if code == 59 || code == 62 { CONTROL_FLAG } else { COMMAND_FLAG }, _ => return }
+    let shift = flags & SHIFT_FLAG != 0
+    std.hot.with_box_mut<Inbox, ()>(inbox_of(view)) { mut inbox =>
+        if position == .Command { inbox.release_keys() }
+        if flags & flag == 0 {
+            inbox.events.push(.KeyReleased { position })
+        } else { inbox.events.push(.KeyPressed { key: position, position, command: position == .Command, shift, repeat: false }) }
+    }
+}
+
+fn Inbox.release_keys(mut inbox: Inbox) {
+    for code in inbox.held { inbox.events.push(.KeyReleased { position: mac_position(code) }) }
+    inbox.held.clear()
+}
+
+@target(os: "macos") @c_fn("window_view_notice")
+fn view_notice(view: u64, _command: u64, notice: u64) needs { Cocoa, Kernel } {
+    let focus = Cocoa.string(Cocoa.ask(notice, c"name")) == "NSWindowDidBecomeKeyNotification"
+    std.hot.with_box_mut<Inbox, ()>(inbox_of(view)) { mut inbox =>
+        if !focus { inbox.release_keys() }
+        inbox.events.push(.FocusChanged(focus))
+    }
+}
+
+@target(os: "macos") @c_fn("window_view_agree") fn view_agree(_view: u64, _command: u64) -> bool { true }
+@target(os: "macos") @c_fn("window_view_nothing") fn view_nothing(_view: u64, _command: u64) -> u64 { 0 }
+
+@target(os: "macos") @c_fn("window_view_close")
+fn view_close(view: u64, _command: u64, _sender: u64) -> u64 needs { Cocoa } { push_event(view, .CloseRequested); 0 }
+
+@target(os: "macos") @c_fn("window_view_frame")
+fn view_frame(view: u64, _command: u64, _link: u64) needs { Cocoa } {
+    std.hot.with_box_mut<Inbox, ()>(inbox_of(view)) { mut inbox => inbox.frame_due = false }
+}
+
+@target(os: "macos") @c_fn("window_view_wake")
+fn view_wake(view: u64, _command: u64, _argument: u64) needs { Cocoa } { push_event(view, .Woken) }
+
+@target(os: "macos") @c_fn("window_view_run")
+fn view_run(view: u64, _command: u64, step: u64) -> u64 needs { Cocoa } {
+    std.hot.with_box_mut<Inbox, ()>(inbox_of(view)) { mut inbox => inbox.step = step }
+    Cocoa.ask(Cocoa.ask(Cocoa.class(c"NSApplication"), c"sharedApplication"), c"run")
+}
+
+@target(os: "macos") @c_fn("window_view_before_wait")
+fn view_before_wait(_observer: u64, _activity: u64, view: u64) needs { Cocoa } {
+    let handle = inbox_of(view)
+    let step = std.hot.with_box_mut<Inbox, u64>(handle) { mut inbox =>
+        if inbox.stepping { 0 } else { inbox.stepping = true; inbox.step }
+    }
+    if step == 0 { return }
+    Cocoa.invoke(view, view, 1, 1, step)
+    std.hot.with_box_mut<Inbox, ()>(handle) { mut inbox => inbox.stepping = false }
+}
+
+@target(os: "macos") @c_fn("window_view_cursor")
+fn view_cursor(view: u64, _command: u64) needs { Cocoa } {
+    let cursor = std.hot.with_box_mut<Inbox, u64>(inbox_of(view)) { mut inbox => inbox.cursor }
+    if cursor != 0 { Cocoa.send_area(view, Cocoa.selector(c"addCursorRect:cursor:"), Cocoa.rectangle(view, Cocoa.selector(c"bounds")), cursor) }
+}
+
+@target(os: "macos") @c_fn("window_sound_done") fn sound_done(_user: u64, _queue: u64, _buffer: u64) {}
+
+@target(os: "macos") @c_fn("window_view_alarm") fn view_alarm(_timer: u64, _view: u64) {}
+
+@target(os: "macos") @c_fn("window_view_drag") fn view_drag(_view: u64, _command: u64, _drag: u64) -> u64 { 1 }
+
+@target(os: "macos") @c_fn("window_view_drop")
+fn view_drop(view: u64, _command: u64, drag: u64) -> bool needs { Cocoa, Kernel } {
+    let address = Cocoa.ask_for(Cocoa.ask(drag, c"draggingPasteboard"), c"stringForType:", Cocoa.text("public.file-url"))
+    if address == 0 { return false }
+    let file = Cocoa.ask_for(Cocoa.class(c"NSURL"), c"URLWithString:", address)
+    let path = Cocoa.string(Cocoa.ask(Cocoa.ask(file, c"filePathURL"), c"path"))
+    push_event(view, read_mac_file(path, .Drop))
+    true
+}
+
+fn read_mac_file(path: str, source: FileSource) -> Event needs { Cocoa, Kernel } {
+    let data = Cocoa.ask_for(Cocoa.class(c"NSData"), c"dataWithContentsOfFile:", Cocoa.text(path))
+    if data == 0 { return .FileFailed }
+    let bytes: Vec<u8> = []
+    let size = Cocoa.ask(data, c"length")
+    if size > 0 { Kernel.lend_bytes(Cocoa.ask(data, c"bytes"), size, 1, 1, { content => { bytes = content.to_vec(); 0 } }) }
+    .FileOpened { source, name: file_name(path), bytes }
+}
+
+@target(os: "macos") @c_fn("window_view_insert")
+fn view_insert(view: u64, _command: u64, text: u64, _range: Span) needs { Cocoa, Kernel } {
+    let typed = Cocoa.string(Cocoa.ask(text, c"description"))
+    std.hot.with_box_mut<Inbox, ()>(inbox_of(view)) { mut inbox =>
+        inbox.composing = 0
+        if inbox.text is .Some(_) { inbox.events.push(.TextEntered(typed.clone())) }
+    }
+}
+
+@target(os: "macos") @c_fn("window_view_compose")
+fn view_compose(view: u64, _command: u64, text: u64, _selected: Span, _range: Span) needs { Cocoa } {
+    let length = Cocoa.ask(text, c"length")
+    std.hot.with_box_mut<Inbox, ()>(inbox_of(view)) { mut inbox => inbox.composing = length }
+}
+
+@target(os: "macos") @c_fn("window_view_composed")
+fn view_composed(view: u64, _command: u64) needs { Cocoa } {
+    std.hot.with_box_mut<Inbox, ()>(inbox_of(view)) { mut inbox => inbox.composing = 0 }
+}
+
+@target(os: "macos") @c_fn("window_view_composing")
+fn view_composing(view: u64, _command: u64) -> bool needs { Cocoa } {
+    std.hot.with_box_mut<Inbox, bool>(inbox_of(view)) { mut inbox => inbox.composing > 0 }
+}
+
+@target(os: "macos") @c_fn("window_view_range")
+fn view_range(view: u64, _command: u64) -> Span needs { Cocoa } {
+    let length = std.hot.with_box_mut<Inbox, u64>(inbox_of(view)) { mut inbox => inbox.composing }
+    if length == 0 { Span { start: 0x7fffffffffffffff } } else { Span { start: 0, length } }
+}
+
+@target(os: "macos") @c_fn("window_view_text_place")
+fn view_text_place(view: u64, _command: u64, _range: Span, _actual: u64) -> Rectangle needs { Cocoa } {
+    let area = std.hot.with_box_mut<Inbox, Area>(inbox_of(view)) { mut inbox => inbox.text ?? Area {} }
+    let place = Rectangle { x: area.x.to_f64(), y: area.y.to_f64(), width: area.width.to_f64(), height: area.height.to_f64() }
+    let inside = Cocoa.send_rectangle(view, Cocoa.selector(c"convertRect:toView:"), place, 0)
+    Cocoa.send_rectangle(Cocoa.ask(view, c"window"), Cocoa.selector(c"convertRectToScreen:"), inside, 0)
+}
+
+const MAC_KEYS: [u8; 51] = b"asdfhgzxcv\0bqweryt123465=97-80]ou[ip\0lj'k;\\,/nm.\0 `"
+
+fn mac_position(code: u32) -> Key {
+    match code {
+        36 | 76 => .Enter
+        48 => .Tab
+        51 => .Backspace
+        53 => .Escape
+        54 | 55 | 59 | 62 => .Command
+        56 | 60 => .Shift
+        116 => .PageUp
+        117 => .Delete
+        121 => .PageDown
+        123 => .Left
+        124 => .Right
+        125 => .Down
+        126 => .Up
+        _ => if code < 51 && MAC_KEYS[code.to_u64()] != 0 { .Character(MAC_KEYS[code.to_u64()].to_u32()) } else { .Other }
+    }
+}
+
+fn create_view_class() -> u64 needs { Cocoa, ViewCallbacks } {
+    let class = Cocoa.create_class(Cocoa.class(c"NSView"), c"WindowPictureView", 0)
+    Cocoa.add_variable(class, c"inbox", 8, 3, c"Q")
+    let event = ViewCallbacks.event().raw()
+    for name in [c"mouseDown:", c"mouseUp:", c"mouseMoved:", c"mouseDragged:", c"mouseEntered:", c"mouseExited:", c"rightMouseDown:", c"rightMouseUp:", c"rightMouseDragged:", c"otherMouseDown:", c"otherMouseUp:", c"otherMouseDragged:", c"scrollWheel:", c"magnifyWithEvent:", c"keyDown:", c"keyUp:", c"flagsChanged:"] {
+        Cocoa.add_method(class, Cocoa.selector(name), event, c"v@:@")
+    }
+    let agree = ViewCallbacks.agree().raw()
+    for name in [c"isFlipped", c"acceptsFirstResponder", c"isOpaque"] { Cocoa.add_method(class, Cocoa.selector(name), agree, c"B@:") }
+    let notice = ViewCallbacks.notice().raw()
+    for name in [c"windowDidBecomeKey:", c"windowDidResignKey:"] { Cocoa.add_method(class, Cocoa.selector(name), notice, c"v@:@") }
+    let close = ViewCallbacks.close().raw()
+    for name in [c"windowShouldClose:", c"applicationShouldTerminate:"] { Cocoa.add_method(class, Cocoa.selector(name), close, c"Q@:@") }
+    let nothing = ViewCallbacks.nothing().raw()
+    for name in [c"attributedSubstringForProposedRange:actualRange:", c"characterIndexForPoint:", c"doCommandBySelector:"] { Cocoa.add_method(class, Cocoa.selector(name), nothing, c"@@:") }
+    let range = ViewCallbacks.range().raw()
+    for name in [c"markedRange", c"selectedRange"] { Cocoa.add_method(class, Cocoa.selector(name), range, c"{_NSRange=QQ}@:") }
+    let drag = ViewCallbacks.drag().raw()
+    for name in [c"draggingEntered:", c"draggingUpdated:"] { Cocoa.add_method(class, Cocoa.selector(name), drag, c"Q@:@") }
+    Cocoa.add_method(class, Cocoa.selector(c"performDragOperation:"), ViewCallbacks.drop().raw(), c"B@:@")
+    Cocoa.add_method(class, Cocoa.selector(c"resetCursorRects"), ViewCallbacks.cursor().raw(), c"v@:")
+    Cocoa.add_method(class, Cocoa.selector(c"nextFrame:"), ViewCallbacks.frame().raw(), c"v@:@")
+    Cocoa.add_method(class, Cocoa.selector(c"wake:"), ViewCallbacks.wake().raw(), c"v@:@")
+    Cocoa.add_method(class, Cocoa.selector(c"runWithStep:"), ViewCallbacks.run().raw(), c"Q@:Q")
+    Cocoa.add_method(class, Cocoa.selector(c"insertText:replacementRange:"), ViewCallbacks.insert().raw(), c"v@:@{_NSRange=QQ}")
+    Cocoa.add_method(class, Cocoa.selector(c"setMarkedText:selectedRange:replacementRange:"), ViewCallbacks.compose().raw(), c"v@:@{_NSRange=QQ}{_NSRange=QQ}")
+    Cocoa.add_method(class, Cocoa.selector(c"unmarkText"), ViewCallbacks.composed().raw(), c"v@:")
+    Cocoa.add_method(class, Cocoa.selector(c"hasMarkedText"), ViewCallbacks.composing().raw(), c"B@:")
+    Cocoa.add_method(class, Cocoa.selector(c"validAttributesForMarkedText"), nothing, c"@@:")
+    Cocoa.add_method(class, Cocoa.selector(c"firstRectForCharacterRange:actualRange:"), ViewCallbacks.text_place().raw(), c"{CGRect={CGPoint=dd}{CGSize=dd}}@:{_NSRange=QQ}^{_NSRange=QQ}")
+    Cocoa.add_protocol(class, Cocoa.protocol(c"NSTextInputClient"))
+    Cocoa.register_class(class)
+    class
+}

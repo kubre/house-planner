@@ -1,0 +1,95 @@
+namespace window
+
+pub service Storage {
+    fn list() -> Vec<str>
+    fn read(name: str) -> Option<Vec<u8>>
+    fn write(name: str, bytes: [u8]) -> bool
+    fn remove(name: str) -> bool
+    fn modified(name: str) -> Option<i64>
+}
+
+pub layer Storage.Folder(move folder: str): Storage needs { std.sys.Fs } {
+    fn list() -> Vec<str> {
+        let entries = std.sys.Fs.list(folder) catch { _ => return [] }
+        [entry.name.clone() for entry in entries]
+    }
+    fn read(name: str) -> Option<Vec<u8>> { (try std.sys.Fs.read("$folder/$name")).ok() }
+    fn write(name: str, bytes: [u8]) -> bool { (try std.sys.Fs.write_atomic("$folder/$name", bytes)).is_ok() }
+    fn remove(name: str) -> bool { (try std.sys.Fs.remove("$folder/$name")).is_ok() }
+    fn modified(name: str) -> Option<i64> {
+        let stat = std.sys.Fs.stat("$folder/$name") catch { _ => return .None }
+        .Some(stat.modified.ns / 1000000000)
+    }
+}
+
+pub fn application_folder(name: str) -> str needs { std.sys.Env, std.sys.Fs } {
+    let home = std.sys.Env.var_non_empty("HOME") ?? "."
+    let base = match std.os.target() {
+        .MacOs => "$home/Library/Application Support"
+        _ => std.sys.Env.var_non_empty("XDG_DATA_HOME") ?? "$home/.local/share"
+    }
+    let folder = "$base/$name"
+    let path = ""
+    for part in folder.split("/") {
+        if part == "" { continue }
+        path.push("/")
+        path.push(part)
+        if !(std.sys.Fs.exists(path) ?? true) { std.sys.Fs.create_dir_mode(path, 0o700) catch { _ => break } }
+    }
+    folder
+}
+
+priv fn downloads_folder() -> str needs { std.sys.Env, std.sys.Fs } {
+    let home = std.sys.Env.var_non_empty("HOME") ?? "."
+    let folder = "$home/Downloads"
+    if std.os.target() is .MacOs { return folder }
+    let settings = std.sys.Env.var_non_empty("XDG_CONFIG_HOME") ?? "$home/.config"
+    let text = std.sys.Fs.read_text("$settings/user-dirs.dirs") catch { _ => return folder }
+    for line in text.lines() {
+        if line.starts_with("XDG_DOWNLOAD_DIR=") {
+            folder = line[17..].clone().replace("\"", "").replace("$$HOME", home)
+        }
+    }
+    folder
+}
+
+priv fn file_name(path: str) -> str {
+    let parts = path.split("/")
+    parts[parts.len() - 1].clone()
+}
+
+priv fn file_path(address: str) -> str {
+    let bytes = std.bytes.of_str(address.trim())
+    let path: Vec<u8> = []
+    let at: u64 = 7
+    while at < bytes.len() {
+        if bytes[at] == '%' && at + 2 < bytes.len() {
+            let code = std.num.parse_u64_radix(std.text.from_utf8_lossy(bytes[at + 1..at + 3]), 16) ?? 0
+            path.push_byte(code.to_u8())
+            at += 3
+        } else {
+            path.push_byte(bytes[at])
+            at += 1
+        }
+    }
+    std.text.from_utf8_lossy(path)
+}
+
+priv fn read_file(path: str, source: FileSource) -> Option<Event> needs { std.sys.Fs } {
+    let bytes = std.sys.Fs.read(path) catch { _ => return .None }
+    .Some(.FileOpened { source, name: file_name(path), bytes })
+}
+
+priv fn write_download(name: str, bytes: [u8]) -> Event needs { std.sys.Env, std.sys.Fs } {
+    let folder = downloads_folder()
+    let dot = name.rfind(".") ?? name.len()
+    let chosen = name.clone()
+    for i in 2..100u64 {
+        if !(std.sys.Fs.exists("$folder/$chosen") ?? true) {
+            let saved = (try std.sys.Fs.write_atomic("$folder/$chosen", bytes)).is_ok()
+            return .FileSaved { name: chosen, saved }
+        }
+        chosen = "${name[..dot]} $i${name[dot..]}"
+    }
+    .FileSaved { name: chosen, saved: false }
+}

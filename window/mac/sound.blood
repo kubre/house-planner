@@ -1,0 +1,45 @@
+namespace window
+
+const LINEAR_SOUND: u64 = 0x6c70636d
+
+struct MacSpeaker {
+    queue: u64 = 0
+    buffer: u64 = 0
+    rate: u32 = 0
+}
+
+fn MacSpeaker.play(mut s: MacSpeaker, rate: u32, samples: [f32]) needs { Cocoa, ViewCallbacks, Kernel } {
+    if samples.len() == 0 { return }
+    if s.queue != 0 { Cocoa.stop_sound(s.queue, true) }
+    if s.rate != rate {
+        if s.queue != 0 { Cocoa.dispose_sound(s.queue, true) }
+        let format: [u64; 5] = [rate.to_f64().to_bits(), LINEAR_SOUND | 9 << 32, 4 | 1 << 32, 4 | 1 << 32, 32]
+        let queue: [u64; 1] = [0]
+        if Cocoa.create_sound(format, ViewCallbacks.sound_done().raw(), 0, 0, 0, 0, mut queue) != 0 { s.queue = 0; return }
+        s.queue = queue[0]
+        s.rate = rate
+        s.buffer = 0
+    }
+    if s.buffer != 0 { Cocoa.free_sound_buffer(s.queue, s.buffer) }
+    let size = 4 * samples.len()
+    let buffer: [u64; 1] = [0]
+    if Cocoa.sound_buffer(s.queue, size.to_u32(), mut buffer) != 0 { s.buffer = 0; return }
+    s.buffer = buffer[0]
+    Kernel.lend(s.buffer, 6, 1, 1, { mut words =>
+        words[4] = size.to_u32()
+        let data = words[2].to_u64() | words[3].to_u64() << 32
+        Cocoa.lend_samples(data, samples.len(), 1, 1, { mut room => { std.slice.copy_from(mut room, samples); 0 } })
+        0
+    })
+    Cocoa.enqueue_sound(s.queue, s.buffer, 0, 0)
+    Cocoa.start_sound(s.queue, 0)
+    Cocoa.stop_sound(s.queue, false)
+}
+
+struct SoundJob { speaker: u64, rate: u32, samples: Vec<f32> }
+
+@target(os: "macos") @c_fn("window_sound_play")
+fn sound_play(job: u64) needs { Cocoa, ViewCallbacks, Kernel } {
+    let sound = std.hot.box_into_inner<SoundJob>(job)
+    std.hot.with_box_mut<MacSpeaker, ()>(sound.speaker) { mut speaker => speaker.play(sound.rate, sound.samples) }
+}

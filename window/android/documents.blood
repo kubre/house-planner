@@ -1,0 +1,136 @@
+namespace window
+
+@derive(Copy)
+struct Activity { handle: u64 }
+
+fn Activity.java(a: Activity) -> Java needs { Kernel } { Java { handle: Kernel.word(a.handle + 16) } }
+fn Activity.object(a: Activity) -> u64 needs { Kernel } { Kernel.word(a.handle + 24) }
+fn Activity.version(a: Activity) -> u32 needs { Kernel } { (Kernel.word(a.handle + 48) & 0xffffffff).to_u32() }
+fn Activity.inbox(a: Activity) -> u64 needs { Kernel } { Kernel.word(a.handle + 56) }
+
+fn Activity.path(a: Activity, offset: u64) -> str needs { Kernel } {
+    let at = Kernel.word(a.handle + offset)
+    let path = ""
+    Kernel.lend_bytes(at, Kernel.length(at), 1, 1, { bytes => { path = std.text.from_utf8_lossy(bytes); 0 } })
+    path
+}
+
+pub fn activity_folder(activity: u64) -> str needs { Kernel } { Activity { handle: activity }.path(32) }
+
+fn Activity.decor(a: Activity) -> u64 needs { Kernel, JavaCall, std.Unsafe } {
+    let j = a.java()
+    j.ask(j.ask(a.object(), "getWindow", "()Landroid/view/Window;", []), "getDecorView", "()Landroid/view/View;", [])
+}
+
+const CONTENT_VIEW: u64 = 0x01020002
+
+fn Activity.follow_bars(a: Activity) needs { Kernel, JavaCall, std.Unsafe } {
+    let j = a.java()
+    let content = j.ask(a.object(), "findViewById", "(I)Landroid/view/View;", [CONTENT_VIEW])
+    let _ = j.number(content, "setFitsSystemWindows", "(Z)V", [1])
+}
+
+fn Activity.insets(a: Activity, scale: f64) -> Insets needs { Kernel, JavaCall, std.Unsafe } {
+    let j = a.java()
+    let bars = j.ask(a.decor(), "getRootWindowInsets", "()Landroid/view/WindowInsets;", [])
+    if bars == 0 { return Insets {} }
+    let sides = [(j.number(bars, "getSystemWindowInset$side", "()I", []) ?? 0).to_f64() / scale for side in ["Left", "Top", "Right", "Bottom"]]
+    Insets { left: sides[0], top: sides[1], right: sides[2], bottom: sides[3] }
+}
+
+fn Activity.vibrate(a: Activity, pulse: Pulse) needs { Kernel, JavaCall, std.Unsafe } {
+    let effect: u64 = match pulse { .Light => 4, .Press => 0, .Confirm => 6 }
+    let _ = a.java().number(a.decor(), "performHapticFeedback", "(I)Z", [effect])
+}
+
+fn Activity.choose_file(a: Activity) -> bool needs { Kernel, JavaCall, std.Unsafe } {
+    let j = a.java()
+    let intent = j.create("android/content/Intent", "(Ljava/lang/String;)V", [j.text("android.intent.action.OPEN_DOCUMENT")])
+    j.ask(intent, "addCategory", "(Ljava/lang/String;)Landroid/content/Intent;", [j.text("android.intent.category.OPENABLE")])
+    j.ask(intent, "setType", "(Ljava/lang/String;)Landroid/content/Intent;", [j.text("*/*")])
+    j.number(a.object(), "startActivityForResult", "(Landroid/content/Intent;I)V", [intent, 1]) is .Some(_)
+}
+
+fn Activity.resolver(a: Activity) -> u64 needs { Kernel, JavaCall, std.Unsafe } {
+    a.java().ask(a.object(), "getContentResolver", "()Landroid/content/ContentResolver;", [])
+}
+
+fn Activity.open_document(a: Activity, address: u64, mode: str) -> Option<i32> needs { Kernel, JavaCall, std.Unsafe } {
+    let j = a.java()
+    let parcel = j.ask(a.resolver(), "openFileDescriptor", "(Landroid/net/Uri;Ljava/lang/String;)Landroid/os/ParcelFileDescriptor;", [address, j.text(mode)])
+    j.number(parcel, "detachFd", "()I", [])
+}
+
+fn Activity.document_name(a: Activity, address: u64) -> str needs { Kernel, JavaCall, std.Unsafe } {
+    let j = a.java()
+    let table = j.ask(a.resolver(), "query", "(Landroid/net/Uri;[Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;Ljava/lang/String;)Landroid/database/Cursor;", [address, 0, 0, 0, 0])
+    let name = ""
+    if (j.number(table, "moveToFirst", "()Z", []) ?? 0) & 255 != 0 {
+        let column = j.number(table, "getColumnIndex", "(Ljava/lang/String;)I", [j.text("_display_name")]) ?? -1
+        if column >= 0 { name = j.string(j.ask(table, "getString", "(I)Ljava/lang/String;", [column.to_u64()])) }
+    }
+    let _ = j.number(table, "close", "()V", [])
+    name
+}
+
+fn read_descriptor(descriptor: i32) -> Option<Vec<u8>> needs { Kernel } {
+    let content: Vec<u8> = []
+    let part = Vec.filled<u8>(65536, 0)
+    defer Kernel.close(descriptor)
+    loop {
+        let count = Kernel.read(descriptor, mut part) catch { _ => return .None }
+        if count == 0 { return .Some(content) }
+        content.push_bytes(part[..count.to_u64()])
+    }
+}
+
+fn Activity.take_document(a: Activity, source: FileSource) -> Option<Event> needs { Kernel, JavaCall, std.Unsafe } {
+    let j = a.java()
+    let intent = j.ask(a.object(), "getIntent", "()Landroid/content/Intent;", [])
+    let address = j.ask(intent, "getData", "()Landroid/net/Uri;", [])
+    if address == 0 { address = j.ask(intent, "getParcelableExtra", "(Ljava/lang/String;)Landroid/os/Parcelable;", [j.text("android.intent.extra.STREAM")]) }
+    if address == 0 { return .None }
+    j.number(a.object(), "setIntent", "(Landroid/content/Intent;)V", [j.create("android/content/Intent", "()V", [])])
+    if j.string(j.ask(address, "getScheme", "()Ljava/lang/String;", [])) != "content" { return .Some(.FileFailed) }
+    let .Some(descriptor) = a.open_document(address, "r") else { return .Some(.FileFailed) }
+    let .Some(bytes) = read_descriptor(descriptor) else { return .Some(.FileFailed) }
+    .Some(.FileOpened { source, name: a.document_name(address), bytes })
+}
+
+fn write_descriptor(descriptor: i32, bytes: [u8]) -> bool needs { Kernel } {
+    defer Kernel.close(descriptor)
+    let done: u64 = 0
+    while done < bytes.len() {
+        let count = Kernel.write(descriptor, bytes[done..]) catch { _ => return false }
+        done += count.to_u64()
+    }
+    true
+}
+
+fn file_kind(name: str) -> str {
+    if name.ends_with(".pdf") { "application/pdf" } else if name.ends_with(".png") { "image/png" } else { "application/octet-stream" }
+}
+
+fn Activity.save_document(a: Activity, name: str, bytes: [u8]) -> bool needs { Kernel, JavaCall, std.Unsafe, std.sys.Fs } {
+    if a.version() < 29 {
+        let path = "${a.path(40)}/$name"
+        return !(std.sys.Fs.exists(path) ?? true) && (try std.sys.Fs.write_atomic(path, bytes)).is_ok()
+    }
+    let j = a.java()
+    let resolver = a.resolver()
+    let collection = j.static_object(j.class("android/provider/MediaStore$$Downloads"), "EXTERNAL_CONTENT_URI", "Landroid/net/Uri;")
+    let values = j.create("android/content/ContentValues", "()V", [])
+    let put = "(Ljava/lang/String;Ljava/lang/String;)V"
+    j.number(values, "put", put, [j.text("_display_name"), j.text(name)])
+    j.number(values, "put", put, [j.text("mime_type"), j.text(file_kind(name))])
+    j.number(values, "put", put, [j.text("is_pending"), j.text("1")])
+    let address = j.ask(resolver, "insert", "(Landroid/net/Uri;Landroid/content/ContentValues;)Landroid/net/Uri;", [collection, values])
+    if address == 0 { return false }
+    if a.open_document(address, "w") is .Some(descriptor) && write_descriptor(descriptor, bytes) {
+        j.number(values, "clear", "()V", [])
+        j.number(values, "put", put, [j.text("is_pending"), j.text("0")])
+        if j.number(resolver, "update", "(Landroid/net/Uri;Landroid/content/ContentValues;Ljava/lang/String;[Ljava/lang/String;)I", [address, values, 0, 0]) == .Some(1) { return true }
+    }
+    j.number(resolver, "delete", "(Landroid/net/Uri;Ljava/lang/String;[Ljava/lang/String;)I", [address, 0, 0])
+    false
+}

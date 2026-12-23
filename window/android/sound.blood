@@ -1,0 +1,41 @@
+namespace window
+
+pub extern service AndroidSound {
+    fn create_builder(@ptr mut builder: [u64]) -> i32 = "AAudio_createStreamBuilder"
+    fn set_rate(builder: u64, rate: i32) = "AAudioStreamBuilder_setSampleRate"
+    fn set_channels(builder: u64, count: i32) = "AAudioStreamBuilder_setChannelCount"
+    fn set_format(builder: u64, format: i32) = "AAudioStreamBuilder_setFormat"
+    fn set_capacity(builder: u64, frames: i32) = "AAudioStreamBuilder_setBufferCapacityInFrames"
+    fn set_usage(builder: u64, usage: i32) = "AAudioStreamBuilder_setUsage"
+    fn open(builder: u64, @ptr mut stream: [u64]) -> i32 = "AAudioStreamBuilder_openStream"
+    fn delete_builder(builder: u64) -> i32 = "AAudioStreamBuilder_delete"
+    fn set_size(stream: u64, frames: i32) -> i32 = "AAudioStream_setBufferSizeInFrames"
+    fn write(stream: u64, @ptr samples: [f32], frames: i32, timeout: i64) -> i32 = "AAudioStream_write"
+    fn start(stream: u64) -> i32 = "AAudioStream_requestStart"
+    fn stop(stream: u64) -> i32 = "AAudioStream_requestStop"
+    fn close(stream: u64) -> i32 = "AAudioStream_close"
+}
+
+const TOUCH_SOUND: i32 = 13
+const SAMPLE_TIME: i64 = 100000000
+
+fn play_android(old: u64, rate: u32, samples: [f32]) -> u64 needs { AndroidSound } {
+    if old != 0 { AndroidSound.close(old) }
+    let builder: [u64; 1] = [0]
+    if samples.len() == 0 || AndroidSound.create_builder(mut builder) != 0 { return 0 }
+    let count = samples.len().to_i32()
+    AndroidSound.set_rate(builder[0], rate.to_i32())
+    AndroidSound.set_channels(builder[0], 1)
+    AndroidSound.set_format(builder[0], 2)
+    AndroidSound.set_usage(builder[0], TOUCH_SOUND)
+    AndroidSound.set_capacity(builder[0], count)
+    let stream: [u64; 1] = [0]
+    let opened = AndroidSound.open(builder[0], mut stream) == 0
+    AndroidSound.delete_builder(builder[0])
+    if !opened { return 0 }
+    AndroidSound.set_size(stream[0], count)
+    AndroidSound.start(stream[0])
+    AndroidSound.write(stream[0], samples, count, SAMPLE_TIME)
+    AndroidSound.stop(stream[0])
+    stream[0]
+}

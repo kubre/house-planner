@@ -1,0 +1,437 @@
+namespace window
+
+const SERVER_OBJECTS: u32 = 0xff000000
+const TEXT_KINDS: [str; 3] = ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain"]
+const FILE_KIND: str = "text/uri-list"
+const CLICK_TIME: u32 = 500
+const CLICK_DISTANCE: f64 = 8.0
+
+@derive(Copy, Eq)
+enum Object {
+    Free
+    Quiet
+    Display
+    Registry
+    Ready
+    Shell
+    ShellSurface
+    Toplevel
+    Surface
+    Fraction
+    Seat
+    Pointer
+    Keyboard
+    Touch
+    PinchGesture
+    DataDevice
+    DataSource
+    TextInput
+    Decoration
+    Exported
+    FrameClock
+    Buffer(u64)
+}
+
+struct Globals {
+    compositor: u32 = 0
+    subcompositor: u32 = 0
+    memory: u32 = 0
+    shell: u32 = 0
+    seat: u32 = 0
+    data: u32 = 0
+    shapes: u32 = 0
+    fractions: u32 = 0
+    viewports: u32 = 0
+    decorations: u32 = 0
+    gestures: u32 = 0
+    icons: u32 = 0
+    text_inputs: u32 = 0
+    exporter: u32 = 0
+}
+
+struct Offer {
+    id: u32
+    kinds: Vec<str> = []
+}
+
+@derive(Copy, Eq)
+enum TransferUse { Paste, Drop(u32) }
+
+struct Transfer {
+    descriptor: i32
+    reason: TransferUse
+    bytes: Vec<u8> = []
+}
+
+struct Touch { finger: u32, x: f64, y: f64 }
+
+struct Repeat { code: u32, at: f64 }
+
+struct Wayland {
+    channel: Channel
+    message: u64 = 0
+    objects: Vec<Object>
+    unused: Vec<u32> = []
+    globals: Globals = Globals {}
+    ready: bool = false
+    closed: bool = false
+
+    surface: u32 = 0
+    shell_surface: u32 = 0
+    toplevel: u32 = 0
+    viewport: u32 = 0
+    exported: str = ""
+    width: i32
+    height: i32
+    asked_width: i32 = 0
+    asked_height: i32 = 0
+    limit_width: i32 = 0
+    limit_height: i32 = 0
+    fraction: u32 = 120
+    configured: bool = false
+    commit_due: bool = false
+    frame_due: bool = false
+    maximized: bool = false
+    frame: TitleBar = TitleBar {}
+
+    sheets: Vec<Sheet> = []
+    front: Option<u64> = .None
+
+    events: Vec<Event> = []
+    serial: u32 = 0
+    pointer: u32 = 0
+    pointer_surface: u32 = 0
+    pointer_serial: u32 = 0
+    shape: u32 = 0
+    cursor: Cursor = .Arrow
+    x: f64 = 0.0
+    y: f64 = 0.0
+    pressed_at: u32 = 0
+    pressed_button: Button = .Left
+    pressed_x: f64 = 0.0
+    pressed_y: f64 = 0.0
+    clicks: u32 = 0
+    wheel_right: f64 = 0.0
+    wheel_up: f64 = 0.0
+    wheel_steps: bool = false
+    pinch: f64 = 1.0
+    touches: Vec<Touch> = []
+
+    keymap: Keymap = Keymap {}
+    modifiers: u32 = 0
+    group: u32 = 0
+    held: Vec<u32> = []
+    accent: u32 = 0
+    repeat_delay: f64 = 0.4
+    repeat_pause: f64 = 0.04
+    repeat: Option<Repeat> = .None
+    takes_text: bool = false
+    text_input: u32 = 0
+    text_focus: bool = false
+    composed: str = ""
+
+    data_device: u32 = 0
+    data_source: u32 = 0
+    copied: str = ""
+    offers: Vec<Offer> = []
+    selection: u32 = 0
+    drag: u32 = 0
+    transfers: Vec<Transfer> = []
+}
+
+fn Wayland.connect(options: Options) -> Wayland needs { Kernel, std.sys.Env } fails { std.os.Errno } {
+    let name = std.sys.Env.var_non_empty("WAYLAND_DISPLAY") ?? "wayland-0"
+    let folder = std.sys.Env.var_non_empty("XDG_RUNTIME_DIR") ?? ""
+    let path = if name.starts_with("/") { name } else { "$folder/$name" }
+    let w = Wayland {
+        channel: Channel.connect(path)?
+        objects: [.Free, .Display, .Registry, .Ready]
+        width: options.width.to_i32()
+        height: options.height.to_i32()
+    }
+    w.send(1, DISPLAY_GET_REGISTRY, [2])
+    w.send(1, DISPLAY_SYNC, [3])
+    while w.channel.open && !w.ready {
+        w.channel.flush()
+        w.wait([w.channel.socket], -1)
+        w.channel.receive()
+        w.dispatch()
+    }
+    if !w.channel.open { fail std.os.Errno { code: std.os.EPIPE } }
+    w
+}
+
+fn Wayland.wait(w: Wayland, descriptors: [i32], timeout: i32) -> Vec<bool> needs { Kernel } {
+    let entries: Vec<u64> = [descriptor.to_u32().to_u64() | (1u64 << 32) for descriptor in descriptors]
+    Kernel.poll(mut entries, timeout)
+    [entry >> 48 != 0 for entry in entries]
+}
+
+fn Wayland.create(mut w: Wayland, kind: Object) -> u32 {
+    if (try w.unused.pop()).ok() is .Some(id) {
+        w.objects[id.to_u64()] = kind
+        return id
+    }
+    w.objects.push(kind)
+    w.objects.len().to_u32() - 1
+}
+
+fn Wayland.send(mut w: Wayland, object: u32, request: u32, words: [u32]) {
+    w.channel.output.push_u32_le(object)
+    w.channel.output.push_u32_le(((8 + 4 * words.len().to_u32()) << 16) | request)
+    for word in words { w.channel.output.push_u32_le(word) }
+}
+
+fn Wayland.send_text(mut w: Wayland, object: u32, request: u32, before: [u32], text: str, after: [u32]) {
+    let length = text.len() + 1
+    let room = (length + 3) / 4 * 4
+    w.channel.output.push_u32_le(object)
+    w.channel.output.push_u32_le(((12 + 4 * (before.len() + after.len()) + room).to_u32() << 16) | request)
+    for word in before { w.channel.output.push_u32_le(word) }
+    w.channel.output.push_u32_le(length.to_u32())
+    w.channel.output.push_str(text)
+    for _ in text.len()..room { w.channel.output.push_byte(0) }
+    for word in after { w.channel.output.push_u32_le(word) }
+}
+
+fn Wayland.word(w: Wayland, i: u64) -> u32 { std.bytes.load_u32_le(w.channel.input.view_of(), w.message + 8 + 4 * i) }
+fn Wayland.number(w: Wayland, i: u64) -> i32 { w.word(i).to_i32() }
+fn Wayland.fixed(w: Wayland, i: u64) -> f64 { w.word(i).to_i32().to_f64() / 256.0 }
+
+fn Wayland.text(w: Wayland, i: u64) -> str {
+    let length = w.word(i).to_u64()
+    let start = w.message + 12 + 4 * i
+    if length == 0 { "" } else { std.text.from_utf8_lossy(w.channel.input.view_range(start, start + length - 1)) }
+}
+
+fn Wayland.descriptor(mut w: Wayland) -> i32 {
+    if w.channel.received.len() > 0 { w.channel.received.remove(0) ?? -1 } else { -1 }
+}
+
+fn Wayland.dispatch(mut w: Wayland) needs { Kernel } {
+    let at: u64 = 0
+    while w.channel.input.len() >= at + 8 {
+        let object = std.bytes.load_u32_le(w.channel.input.view_of(), at)
+        let head = std.bytes.load_u32_le(w.channel.input.view_of(), at + 4)
+        let size = (head >> 16).to_u64()
+        if size < 8 { w.channel.open = false; return }
+        if w.channel.input.len() < at + size { break }
+        w.message = at
+        w.handle(object, head & 0xffff)
+        at += size
+    }
+    w.channel.input.consume(at)
+}
+
+fn Wayland.handle(mut w: Wayland, object: u32, event: u32) needs { Kernel } {
+    if object >= SERVER_OBJECTS {
+        if event == OFFER_KIND {
+            let kind = w.text(0)
+            for offer in mut w.offers { if offer.id == object { offer.kinds.push(kind.clone()) } }
+        }
+        return
+    }
+    if object.to_u64() >= w.objects.len() { return }
+    match w.objects[object.to_u64()] {
+        .Display => if event == DISPLAY_ERROR { w.channel.open = false } else {
+            let id = w.word(0)
+            w.objects[id.to_u64()] = .Free
+            w.unused.push(id)
+        }
+        .Registry => if event == REGISTRY_GLOBAL { w.bind_global(w.word(0), w.text(1), w.word(w.message_words() - 1)) }
+        .Ready => w.ready = true
+        .Shell => w.send(object, SHELL_PONG, [w.word(0)])
+        .ShellSurface => w.configure(w.word(0))
+        .Toplevel => match event {
+            TOPLEVEL_CONFIGURE => {
+                w.asked_width = w.number(0)
+                w.asked_height = w.number(1)
+                w.maximized = false
+                for i in 0..w.word(2).to_u64() / 4 { if w.word(3 + i) == STATE_MAXIMIZED { w.maximized = true } }
+            }
+            TOPLEVEL_CLOSE => w.events.push(.CloseRequested)
+            TOPLEVEL_BOUNDS => {
+                w.limit_width = w.number(0)
+                w.limit_height = w.number(1)
+            }
+            _ => ()
+        }
+        .Fraction => w.fraction = w.word(0)
+        .Surface => if event == SURFACE_PREFERRED_SCALE && w.globals.fractions == 0 { w.fraction = 120 * w.word(0) }
+        .Seat => if event == SEAT_CAPABILITIES { w.use_seat(w.word(0)) }
+        .Pointer => w.handle_pointer(event)
+        .Keyboard => w.handle_keyboard(event)
+        .Touch => w.handle_touch(event)
+        .PinchGesture => match event {
+            PINCH_BEGIN => w.pinch = 1.0
+            PINCH_UPDATE => {
+                let size = w.fixed(3)
+                if size > 0.0 { w.events.push(.Pinched { x: w.x, y: w.y, factor: size / w.pinch }) }
+                w.pinch = size
+            }
+            _ => ()
+        }
+        .DataDevice => w.handle_data_device(event)
+        .DataSource => match event {
+            SOURCE_SEND => {
+                let descriptor = w.descriptor()
+                w.channel.flush()
+                write_all(descriptor, std.bytes.of_str(w.copied))
+                Kernel.close(descriptor)
+            }
+            SOURCE_CANCELLED => {
+                w.send(object, SOURCE_DESTROY, [])
+                if w.data_source == object { w.data_source = 0 }
+            }
+            _ => ()
+        }
+        .TextInput => w.handle_text_input(event)
+        .Decoration => w.frame.own = w.word(0) != SERVER_SIDE
+        .Exported => w.exported = w.text(0)
+        .FrameClock => w.frame_due = false
+        .Buffer(slot) => w.sheets[slot].busy = false
+        .Free | .Quiet => ()
+    }
+}
+
+fn Wayland.message_words(w: Wayland) -> u64 {
+    (std.bytes.load_u32_le(w.channel.input.view_of(), w.message + 4) >> 16).to_u64() / 4 - 2
+}
+
+fn Wayland.bind(mut w: Wayland, name: u32, interface: str, version: u32, offered: u32, kind: Object) -> u32 {
+    let id = w.create(kind)
+    w.send_text(2, REGISTRY_BIND, [name], interface, [std.num.min(version, offered), id])
+    id
+}
+
+fn Wayland.bind_global(mut w: Wayland, name: u32, interface: str, version: u32) {
+    match interface {
+        "wl_compositor" => w.globals.compositor = w.bind(name, interface, 6, version, .Quiet)
+        "wl_subcompositor" => w.globals.subcompositor = w.bind(name, interface, 1, version, .Quiet)
+        "wl_shm" => w.globals.memory = w.bind(name, interface, 1, version, .Quiet)
+        "xdg_wm_base" => w.globals.shell = w.bind(name, interface, 4, version, .Shell)
+        "wl_seat" => if w.globals.seat == 0 { w.globals.seat = w.bind(name, interface, 8, version, .Seat) }
+        "wl_data_device_manager" => w.globals.data = w.bind(name, interface, 3, version, .Quiet)
+        "wp_cursor_shape_manager_v1" => w.globals.shapes = w.bind(name, interface, 1, version, .Quiet)
+        "wp_fractional_scale_manager_v1" => w.globals.fractions = w.bind(name, interface, 1, version, .Quiet)
+        "wp_viewporter" => w.globals.viewports = w.bind(name, interface, 1, version, .Quiet)
+        "zxdg_decoration_manager_v1" => w.globals.decorations = w.bind(name, interface, 1, version, .Quiet)
+        "zwp_pointer_gestures_v1" => w.globals.gestures = w.bind(name, interface, 1, version, .Quiet)
+        "xdg_toplevel_icon_manager_v1" => w.globals.icons = w.bind(name, interface, 1, version, .Quiet)
+        "zwp_text_input_manager_v3" => w.globals.text_inputs = w.bind(name, interface, 1, version, .Quiet)
+        "zxdg_exporter_v2" => w.globals.exporter = w.bind(name, interface, 1, version, .Quiet)
+        _ => ()
+    }
+}
+
+fn Wayland.open_window(mut w: Wayland, options: Options) needs { Kernel } {
+    w.surface = w.create(.Surface)
+    w.send(w.globals.compositor, COMPOSITOR_CREATE_SURFACE, [w.surface])
+    if w.globals.viewports != 0 {
+        w.viewport = w.create(.Quiet)
+        w.send(w.globals.viewports, VIEWPORTS_GET, [w.viewport, w.surface])
+    }
+    if w.globals.fractions != 0 && w.viewport != 0 {
+        let fraction = w.create(.Fraction)
+        w.send(w.globals.fractions, FRACTIONS_GET, [fraction, w.surface])
+    }
+    w.shell_surface = w.create(.ShellSurface)
+    w.send(w.globals.shell, SHELL_GET_SURFACE, [w.shell_surface, w.surface])
+    w.toplevel = w.create(.Toplevel)
+    w.send(w.shell_surface, SHELL_SURFACE_GET_TOPLEVEL, [w.toplevel])
+    w.send_text(w.toplevel, TOPLEVEL_SET_TITLE, [], options.title, [])
+    w.send_text(w.toplevel, TOPLEVEL_SET_APPLICATION, [], options.identifier, [])
+    if w.globals.decorations != 0 {
+        let decoration = w.create(.Decoration)
+        w.send(w.globals.decorations, DECORATIONS_GET, [decoration, w.toplevel])
+        w.send(decoration, DECORATION_SET_MODE, [SERVER_SIDE])
+    } else { w.frame.own = true }
+    if options.icon.len() > 0 && w.globals.icons != 0 { w.set_icon(options.icon) }
+    if w.globals.exporter != 0 {
+        let exported = w.create(.Exported)
+        w.send(w.globals.exporter, EXPORTER_EXPORT, [exported, w.surface])
+    }
+    w.set_minimum(options)
+    w.send(w.surface, SURFACE_COMMIT, [])
+}
+
+fn Wayland.set_minimum(mut w: Wayland, options: Options) {
+    w.send(w.toplevel, TOPLEVEL_SET_MINIMUM, [options.minimum_width.to_u32(), options.minimum_height.to_u32() + w.frame.height().to_u32()])
+}
+
+fn Wayland.configure(mut w: Wayland, serial: u32) {
+    w.send(w.shell_surface, SHELL_SURFACE_ACKNOWLEDGE, [serial])
+    if w.asked_width > 0 && w.asked_height > 0 {
+        w.width = w.asked_width
+        w.height = std.num.max(w.asked_height - w.frame.height(), 1)
+    } else if !w.configured && w.limit_width > 0 {
+        w.width = std.num.min(w.width, w.limit_width - 46)
+        w.height = std.num.min(w.height, w.limit_height - 65)
+    }
+    w.configured = true
+    w.commit_due = true
+}
+
+fn Wayland.scale(w: Wayland) -> f64 { w.fraction.to_f64() / 120.0 }
+
+fn Wayland.use_seat(mut w: Wayland, capabilities: u32) {
+    let seat = w.globals.seat
+    if capabilities & 1 != 0 && w.pointer == 0 {
+        w.pointer = w.create(.Pointer)
+        w.send(seat, SEAT_GET_POINTER, [w.pointer])
+        if w.globals.shapes != 0 {
+            w.shape = w.create(.Quiet)
+            w.send(w.globals.shapes, SHAPES_GET_POINTER, [w.shape, w.pointer])
+        }
+        if w.globals.gestures != 0 {
+            let pinch = w.create(.PinchGesture)
+            w.send(w.globals.gestures, GESTURES_GET_PINCH, [pinch, w.pointer])
+        }
+    }
+    if capabilities & 2 != 0 && !w.objects.contains(.Keyboard) {
+        let keyboard = w.create(.Keyboard)
+        w.send(seat, SEAT_GET_KEYBOARD, [keyboard])
+    }
+    if capabilities & 4 != 0 && !w.objects.contains(.Touch) {
+        let touch = w.create(.Touch)
+        w.send(seat, SEAT_GET_TOUCH, [touch])
+    }
+}
+
+fn Wayland.join_seat(mut w: Wayland) {
+    if w.globals.seat == 0 { return }
+    if w.globals.data != 0 {
+        w.data_device = w.create(.DataDevice)
+        w.send(w.globals.data, DATA_GET_DEVICE, [w.data_device, w.globals.seat])
+    }
+    if w.globals.text_inputs != 0 {
+        w.text_input = w.create(.TextInput)
+        w.send(w.globals.text_inputs, TEXT_INPUTS_GET, [w.text_input, w.globals.seat])
+    }
+}
+
+fn Wayland.set_icon(mut w: Wayland, pixels: [u32]) needs { Kernel } {
+    let side = pixels.len().to_f64().sqrt().to_u32()
+    let size = pixels.len() * 4
+    let shared = SharedMemory.create(size) catch { _ => return }
+    Kernel.lend(shared.address, pixels.len(), 1, 1, { mut target => { std.slice.copy_from(mut target, pixels); 0 } })
+    Kernel.unmap(shared.address, size)
+    let pool = w.create(.Quiet)
+    w.send(w.globals.memory, MEMORY_CREATE_POOL, [pool, size.to_u32()])
+    w.channel.sent.push(shared.descriptor)
+    let buffer = w.create(.Quiet)
+    w.send(pool, POOL_CREATE_BUFFER, [buffer, 0, side, side, side * 4, FORMAT_ARGB])
+    w.send(pool, POOL_DESTROY, [])
+    let icon = w.create(.Quiet)
+    w.send(w.globals.icons, ICONS_CREATE, [icon])
+    w.send(icon, ICON_ADD_BUFFER, [buffer, 1])
+    w.send(w.globals.icons, ICONS_SET, [w.toplevel, icon])
+}
+
+priv fn write_all(descriptor: i32, bytes: [u8]) needs { Kernel } {
+    let done: u64 = 0
+    while done < bytes.len() {
+        let count = Kernel.write(descriptor, bytes[done..]) catch { _ => return }
+        done += count.to_u64()
+    }
+}

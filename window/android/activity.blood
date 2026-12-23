@@ -1,0 +1,163 @@
+namespace window
+
+struct ActivityInbox {
+    activity: u64
+    events: Vec<Event> = []
+    picture_window: u64 = 0
+    queue: u64 = 0
+    looper: u64
+    clock: u64
+    turn: u64
+    waker: i32
+    frame_due: bool = false
+    drawing: bool = false
+    alarm: f64 = 0.0
+    screen: u64
+    restored: bool
+    arriving: bool = false
+    choosing: bool = false
+    closing: bool = false
+}
+
+pub extern service Android {
+    fn choreographer() -> u64 = "AChoreographer_getInstance"
+    fn next_frame(clock: u64, work: u64, data: u64) = "AChoreographer_postFrameCallback"
+    fn later_frame(clock: u64, work: u64, data: u64, milliseconds: i64) = "AChoreographer_postFrameCallbackDelayed"
+    fn looper() -> u64 = "ALooper_forThread"
+    fn watch(looper: u64, descriptor: i32, kind: i32, events: i32, work: u64, data: u64) -> i32 = "ALooper_addFd"
+    fn stop_watching(looper: u64, descriptor: i32) -> i32 = "ALooper_removeFd"
+    fn attach(queue: u64, looper: u64, kind: i32, work: u64, data: u64) = "AInputQueue_attachLooper"
+    fn detach(queue: u64) = "AInputQueue_detachLooper"
+    fn next_input(queue: u64, @ptr mut event: [u64]) -> i32 = "AInputQueue_getEvent"
+    fn pass_input(queue: u64, event: u64) -> i32 = "AInputQueue_preDispatchEvent"
+    fn finish_input(queue: u64, event: u64, handled: i32) = "AInputQueue_finishEvent"
+    fn input_kind(event: u64) -> i32 = "AInputEvent_getType"
+    fn key_code(event: u64) -> i32 = "AKeyEvent_getKeyCode"
+    fn key_action(event: u64) -> i32 = "AKeyEvent_getAction"
+    fn motion_action(event: u64) -> i32 = "AMotionEvent_getAction"
+    fn finger_count(event: u64) -> u64 = "AMotionEvent_getPointerCount"
+    fn finger(event: u64, index: u64) -> i32 = "AMotionEvent_getPointerId"
+    fn finger_x(event: u64, index: u64) -> f32 = "AMotionEvent_getX"
+    fn finger_y(event: u64, index: u64) -> f32 = "AMotionEvent_getY"
+    fn set_format(window: u64, width: i32, height: i32, format: i32) -> i32 = "ANativeWindow_setBuffersGeometry"
+    fn width(window: u64) -> i32 = "ANativeWindow_getWidth"
+    fn height(window: u64) -> i32 = "ANativeWindow_getHeight"
+    fn lock(window: u64, @ptr mut buffer: [u64], @ptr mut damage: [i32]) -> i32 = "ANativeWindow_lock"
+    fn show(window: u64) -> i32 = "ANativeWindow_unlockAndPost"
+    fn finish(activity: u64) = "ANativeActivity_finish"
+    fn create_settings() -> u64 = "AConfiguration_new"
+    fn read_settings(settings: u64, assets: u64) = "AConfiguration_fromAssetManager"
+    fn density(settings: u64) -> i32 = "AConfiguration_getDensity"
+    fn delete_settings(settings: u64) = "AConfiguration_delete"
+    fn allocate(count: u64, size: u64) -> u64 = "calloc"
+    fn invoke(key: u64, base: u64, count: u64, size: u64, turn: u64) -> u64 = "bsearch"
+}
+
+pub extern service ActivityCallbacks {
+    @c_symbol("window_activity_start") fn start() -> std.ffi.CFn<fn(u64) -> ()>
+    @c_symbol("window_activity_pause") fn pause() -> std.ffi.CFn<fn(u64) -> ()>
+    @c_symbol("window_activity_save") fn save() -> std.ffi.CFn<fn(u64, u64) -> u64>
+    @c_symbol("window_activity_destroy") fn destroy() -> std.ffi.CFn<fn(u64) -> ()>
+    @c_symbol("window_activity_focus") fn focus() -> std.ffi.CFn<fn(u64, i32) -> ()>
+    @c_symbol("window_activity_window") fn window() -> std.ffi.CFn<fn(u64, u64) -> ()>
+    @c_symbol("window_activity_window_gone") fn window_gone() -> std.ffi.CFn<fn(u64, u64) -> ()>
+    @c_symbol("window_activity_redraw") fn redraw() -> std.ffi.CFn<fn(u64, u64) -> ()>
+    @c_symbol("window_activity_queue") fn queue() -> std.ffi.CFn<fn(u64, u64) -> ()>
+    @c_symbol("window_activity_queue_gone") fn queue_gone() -> std.ffi.CFn<fn(u64, u64) -> ()>
+    @c_symbol("window_activity_changed") fn changed() -> std.ffi.CFn<fn(u64) -> ()>
+    @c_symbol("window_activity_frame") fn frame() -> std.ffi.CFn<fn(i64, u64) -> ()>
+    @c_symbol("window_activity_alarm") fn alarm() -> std.ffi.CFn<fn(i64, u64) -> ()>
+    @c_symbol("window_activity_input") fn input() -> std.ffi.CFn<fn(i32, i32, u64) -> i32>
+    @c_symbol("window_activity_wake") fn wake() -> std.ffi.CFn<fn(i32, i32, u64) -> i32>
+}
+
+fn activity_turn(activity: u64, change: (mut ActivityInbox) -> ()) needs { Android, Kernel } {
+    let inbox = Activity { handle: activity }.inbox()
+    if inbox == 0 { return }
+    let turn = std.hot.with_box_mut<ActivityInbox, u64>(inbox) { mut state => { change(mut state); state.turn } }
+    let _ = Android.invoke(activity, activity, 1, 1, turn)
+}
+
+fn clock_turn(inbox: u64, change: (mut ActivityInbox) -> ()) needs { Android, Kernel } {
+    let activity = std.hot.try_with_box_mut<ActivityInbox, u64>(inbox) { mut state => state.activity } ?? 0
+    if activity != 0 { activity_turn(activity, change) }
+}
+
+@target(os: "linux") @c_fn("window_activity_start") fn activity_start(activity: u64) needs { Android, Kernel } {
+    activity_turn(activity) { mut state => { state.arriving = true; state.events.push(.Resumed) } }
+}
+@target(os: "linux") @c_fn("window_activity_pause") fn activity_pause(activity: u64) needs { Android, Kernel } {
+    activity_turn(activity) { mut state => state.events.push(.Paused) }
+}
+@target(os: "linux") @c_fn("window_activity_save") fn activity_save(_activity: u64, size: u64) -> u64 needs { Android, Kernel } {
+    Kernel.lend_words(size, 1, 1, 1, { mut words => { words[0] = 1; 0 } })
+    Android.allocate(1, 1)
+}
+@target(os: "linux") @c_fn("window_activity_destroy") fn activity_destroy(activity: u64) needs { Android, Kernel } {
+    activity_turn(activity) { mut state => state.closing = true }
+}
+@target(os: "linux") @c_fn("window_activity_focus") fn activity_focus(activity: u64, focus: i32) needs { Android, Kernel } {
+    activity_turn(activity) { mut state => state.events.push(.FocusChanged(focus != 0)) }
+}
+@target(os: "linux") @c_fn("window_activity_window") fn activity_window(activity: u64, window: u64) needs { Android, Kernel } {
+    Android.set_format(window, 0, 0, 1)
+    activity_turn(activity) { mut state => { state.picture_window = window; state.events.push(.Resized) } }
+}
+@target(os: "linux") @c_fn("window_activity_window_gone") fn activity_window_gone(activity: u64, _window: u64) needs { Android, Kernel } {
+    activity_turn(activity) { mut state => state.picture_window = 0 }
+}
+@target(os: "linux") @c_fn("window_activity_redraw") fn activity_redraw(activity: u64, _window: u64) needs { Android, Kernel } {
+    activity_turn(activity) { mut state => { state.events.push(.Resized); state.drawing = true } }
+}
+@target(os: "linux") @c_fn("window_activity_changed") fn activity_changed(activity: u64) needs { Android, Kernel } {
+    activity_turn(activity) { mut state => state.events.push(.Resized) }
+}
+@target(os: "linux") @c_fn("window_activity_queue") fn activity_queue(activity: u64, queue: u64) needs { Android, Kernel, ActivityCallbacks } {
+    let looper = std.hot.with_box_mut<ActivityInbox, u64>(Activity { handle: activity }.inbox()) { mut state => { state.queue = queue; state.looper } }
+    Android.attach(queue, looper, -2, ActivityCallbacks.input().raw(), activity)
+}
+@target(os: "linux") @c_fn("window_activity_queue_gone") fn activity_queue_gone(activity: u64, queue: u64) needs { Android, Kernel } {
+    Android.detach(queue)
+    std.hot.with_box_mut<ActivityInbox, ()>(Activity { handle: activity }.inbox()) { mut state => state.queue = 0 }
+}
+@target(os: "linux") @c_fn("window_activity_frame") fn activity_frame(_time: i64, inbox: u64) needs { Android, Kernel } {
+    clock_turn(inbox) { mut state => { state.frame_due = false; state.drawing = true } }
+}
+@target(os: "linux") @c_fn("window_activity_alarm") fn activity_alarm(_time: i64, inbox: u64) needs { Android, Kernel } {
+    clock_turn(inbox) { mut state => state.alarm = 0.0 }
+}
+@target(os: "linux") @c_fn("window_activity_wake") fn activity_wake(descriptor: i32, _events: i32, activity: u64) -> i32 needs { Android, Kernel } {
+    let count: [u8; 8] = [0; 8]
+    let _ = Kernel.read(descriptor, mut count) catch { _ => 0 }
+    activity_turn(activity) { mut state => state.events.push(.Woken) }
+    1
+}
+
+const BACK_KEY: i32 = 4
+
+fn motion_events(event: u64, mut events: Vec<Event>) needs { Android } {
+    let action = Android.motion_action(event)
+    let changed = (action >> 8 & 255).to_u64()
+    let phase: TouchPhase = match action & 255 { 0 | 5 => .Down, 1 | 6 => .Up, 2 => .Move, 3 => .Cancel, _ => return }
+    for i in 0..Android.finger_count(event) {
+        if (phase == .Down || phase == .Up) && i != changed { continue }
+        events.push(.Touched { finger: Android.finger(event, i).to_u32(), phase, x: Android.finger_x(event, i).to_f64(), y: Android.finger_y(event, i).to_f64() })
+    }
+}
+
+@target(os: "linux") @c_fn("window_activity_input") fn activity_input(_descriptor: i32, _events: i32, activity: u64) -> i32 needs { Android, Kernel } {
+    let queue = std.hot.with_box_mut<ActivityInbox, u64>(Activity { handle: activity }.inbox()) { mut state => state.queue }
+    let next: [u64; 1] = [0]
+    let events: Vec<Event> = []
+    while queue != 0 && Android.next_input(queue, mut next) >= 0 {
+        let event = next[0]
+        if Android.pass_input(queue, event) != 0 { continue }
+        let touch = Android.input_kind(event) == 2
+        let back = !touch && Android.key_code(event) == BACK_KEY
+        if touch { motion_events(event, mut events) }
+        if back && Android.key_action(event) == 1 { events.push(.BackRequested) }
+        Android.finish_input(queue, event, if touch || back { 1 } else { 0 })
+    }
+    activity_turn(activity) { mut state => state.events.append_move(std.mem.take(mut events)) }
+    1
+}

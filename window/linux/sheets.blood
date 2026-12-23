@@ -1,0 +1,82 @@
+namespace window
+
+const SHEETS: u64 = 3
+
+struct SharedMemory { descriptor: i32, address: u64 }
+
+fn SharedMemory.create(size: u64) -> SharedMemory needs { Kernel } fails { std.os.Errno } {
+    let descriptor = Kernel.memory_file(b"picture\0", 1)?
+    errdefer Kernel.close(descriptor)
+    Kernel.truncate(descriptor, size.to_i64())?
+    let address = Kernel.map(0, size, 3, 1, descriptor, 0)
+    if address.to_i64() == -1 { fail std.os.Errno { code: std.os.ENOMEM } }
+    SharedMemory { descriptor, address }
+}
+
+struct Sheet {
+    address: u64 = 0
+    capacity: u64 = 0
+    pool: u32 = 0
+    buffer: u32 = 0
+    width: i32 = 0
+    height: i32 = 0
+    stale: Area = Area {}
+    busy: bool = false
+}
+
+fn Wayland.free_sheet(mut w: Wayland, width: i32, height: i32) -> Option<u64> needs { Kernel } {
+    let slot = w.sheets.find_index { sheet => !sheet.busy } ?? w.sheets.len()
+    if slot == SHEETS { return .None }
+    if slot == w.sheets.len() { w.sheets.push(Sheet {}) }
+    if w.sheets[slot].width == width && w.sheets[slot].height == height { return .Some(slot) }
+    let size = 4 * width.to_u64() * height.to_u64()
+    if w.sheets[slot].buffer != 0 { w.send(w.sheets[slot].buffer, BUFFER_DESTROY, []) }
+    if w.sheets[slot].capacity < size {
+        if w.sheets[slot].pool != 0 {
+            w.send(w.sheets[slot].pool, POOL_DESTROY, [])
+            Kernel.unmap(w.sheets[slot].address, w.sheets[slot].capacity)
+        }
+        let capacity = size + size / 4
+        let shared = SharedMemory.create(capacity) catch { _ => { w.channel.open = false; return .None } }
+        w.sheets[slot].address = shared.address
+        w.sheets[slot].capacity = capacity
+        w.sheets[slot].pool = w.create(.Quiet)
+        w.send(w.globals.memory, MEMORY_CREATE_POOL, [w.sheets[slot].pool, capacity.to_u32()])
+        w.channel.sent.push(shared.descriptor)
+    }
+    w.sheets[slot].buffer = w.create(.Buffer(slot))
+    w.send(w.sheets[slot].pool, POOL_CREATE_BUFFER, [w.sheets[slot].buffer, 0, width.to_u32(), height.to_u32(), 4 * width.to_u32(), FORMAT_RGB])
+    w.sheets[slot].width = width
+    w.sheets[slot].height = height
+    w.sheets[slot].stale = Area { width, height }
+    .Some(slot)
+}
+
+fn Wayland.refresh_sheet(mut w: Wayland, slot: u64, area: Area) -> Area needs { Kernel } {
+    let sheet = w.sheets[slot]
+    if area.contains(sheet.stale) { return area }
+    let whole = Area { width: sheet.width, height: sheet.height }
+    let .Some(front) = w.front else { return whole }
+    let source = w.sheets[front]
+    if front == slot || source.width != sheet.width || source.height != sheet.height { return whole }
+    copy_area(sheet.address, source.address, 4 * sheet.width.to_u64(), sheet.stale)
+    area
+}
+
+fn Wayland.show_sheet(mut w: Wayland, slot: u64, area: Area) needs { Kernel } {
+    for sheet in mut w.sheets { sheet.stale = sheet.stale.union(area) }
+    w.sheets[slot].stale = Area {}
+    w.sheets[slot].busy = true
+    w.front = .Some(slot)
+    let clock = w.create(.FrameClock)
+    w.send(w.surface, SURFACE_ATTACH, [w.sheets[slot].buffer, 0, 0])
+    w.send(w.surface, SURFACE_DAMAGE, [area.x.to_u32(), area.y.to_u32(), area.width.to_u32(), area.height.to_u32()])
+    w.send(w.surface, SURFACE_FRAME, [clock])
+    if w.viewport != 0 { w.send(w.viewport, VIEWPORT_SET_SIZE, [w.width.to_u32(), w.height.to_u32()]) } else {
+        w.send(w.surface, SURFACE_SET_SCALE, [w.fraction / 120])
+    }
+    w.show_title_bar()
+    w.send(w.surface, SURFACE_COMMIT, [])
+    w.frame_due = true
+    w.commit_due = false
+}

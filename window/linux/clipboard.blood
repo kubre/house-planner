@@ -1,0 +1,86 @@
+namespace window
+
+fn Wayland.copy_text(mut w: Wayland, move text: str) {
+    if w.data_device == 0 { return }
+    w.copied = text
+    w.data_source = w.create(.DataSource)
+    w.send(w.globals.data, DATA_CREATE_SOURCE, [w.data_source])
+    for kind in TEXT_KINDS { w.send_text(w.data_source, SOURCE_OFFER, [], kind, []) }
+    w.send(w.data_device, DEVICE_SET_SELECTION, [w.data_source, w.serial])
+}
+
+fn Wayland.offered(w: Wayland, id: u32, kinds: [str]) -> Option<str> {
+    for offer in w.offers {
+        if offer.id != id { continue }
+        for kind in kinds { if offer.kinds.contains(kind) { return .Some(kind.clone()) } }
+    }
+    .None
+}
+
+fn Wayland.receive_offer(mut w: Wayland, id: u32, kind: str, reason: TransferUse) needs { Kernel } {
+    let ends: [i32; 2] = [0, 0]
+    if Kernel.pipe(mut ends, 0x80000) != 0 { return }
+    w.send_text(id, OFFER_RECEIVE, [], kind, [])
+    w.channel.sent.push(ends[1])
+    w.transfers.push(Transfer { descriptor: ends[0], reason })
+}
+
+fn Wayland.paste(mut w: Wayland) needs { Kernel } {
+    if w.data_source != 0 { w.events.push(.Pasted(w.copied.clone())); return }
+    if w.offered(w.selection, TEXT_KINDS) is .Some(kind) { w.receive_offer(w.selection, kind, .Paste) }
+}
+
+fn Wayland.drop_offer(mut w: Wayland, id: u32) {
+    if id == 0 { return }
+    w.offers.retain { offer => offer.id != id }
+    w.send(id, OFFER_DESTROY, [])
+}
+
+fn Wayland.handle_data_device(mut w: Wayland, event: u32) needs { Kernel } {
+    match event {
+        DEVICE_OFFER => w.offers.push(Offer { id: w.word(0) })
+        DEVICE_SELECTION => {
+            let id = w.word(0)
+            if id != w.selection { w.drop_offer(w.selection) }
+            w.selection = id
+        }
+        DEVICE_ENTER => {
+            w.drag = w.word(4)
+            if w.drag == 0 { return }
+            if w.offered(w.drag, [FILE_KIND]) is .Some(_) {
+                w.send_text(w.drag, OFFER_ACCEPT, [w.word(0)], FILE_KIND, [])
+                w.send(w.drag, OFFER_SET_ACTIONS, [ACTION_COPY, ACTION_COPY])
+            }
+        }
+        DEVICE_LEAVE => {
+            w.drop_offer(w.drag)
+            w.drag = 0
+        }
+        DEVICE_DROP => {
+            if w.offered(w.drag, [FILE_KIND]) is .Some(kind) { w.receive_offer(w.drag, kind, .Drop(w.drag)) } else { w.drop_offer(w.drag) }
+            w.drag = 0
+        }
+        _ => ()
+    }
+}
+
+fn Wayland.read_transfer(mut w: Wayland, i: u64) needs { Kernel, std.sys.Fs } {
+    let count = Kernel.read(w.transfers[i].descriptor, mut w.channel.space) catch { _ => 0 }
+    if count > 0 { w.transfers[i].bytes.append_copy(w.channel.space.slice(0, count.to_u64())); return }
+    let transfer = w.transfers.remove(i) ?? return
+    Kernel.close(transfer.descriptor)
+    let text = std.text.from_utf8_lossy(transfer.bytes)
+    match transfer.reason {
+        .Paste => w.events.push(.Pasted(text))
+        .Drop(offer) => {
+            for line in text.lines() {
+                if line.starts_with("file://") && read_file(file_path(line), .Drop) is .Some(file) {
+                    w.events.push(file)
+                    break
+                }
+            }
+            w.send(offer, OFFER_FINISH, [])
+            w.drop_offer(offer)
+        }
+    }
+}

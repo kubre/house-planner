@@ -1,0 +1,72 @@
+namespace window
+
+const SURFACES: u64 = 3
+const PIXELS_BGRA: u64 = 0x42475241
+
+struct Surface {
+    handle: u64
+    address: u64
+    stride: u64
+    width: i32
+    height: i32
+    stale: Area
+}
+
+struct Screen {
+    view: u64
+    window: u64
+    layer: u64
+    clock: u64
+    colors: u64
+    surfaces: Vec<Surface> = []
+    front: Option<u64> = .None
+}
+
+fn create_surface(width: i32, height: i32, colors: u64) -> Option<Surface> needs { Cocoa } {
+    let values = [Cocoa.number_value(width.to_u64()), Cocoa.number_value(height.to_u64()), Cocoa.number_value(4), Cocoa.number_value(PIXELS_BGRA)]
+    let keys = [Cocoa.text("IOSurfaceWidth"), Cocoa.text("IOSurfaceHeight"), Cocoa.text("IOSurfaceBytesPerElement"), Cocoa.text("IOSurfacePixelFormat")]
+    let handle = Cocoa.create_surface(Cocoa.send_pairs(Cocoa.class(c"NSDictionary"), Cocoa.selector(c"dictionaryWithObjects:forKeys:count:"), values, keys, 4))
+    if handle == 0 { return .None }
+    Cocoa.set_surface_value(handle, Cocoa.text("IOSurfaceColorSpace"), colors)
+    .Some(Surface { handle, address: Cocoa.surface_address(handle), stride: Cocoa.surface_stride(handle), width, height, stale: Area { width, height } })
+}
+
+fn Screen.free_surface(mut s: Screen, width: i32, height: i32) -> Option<u64> needs { Cocoa } {
+    for i in 0..s.surfaces.len() {
+        if s.front != .Some(i) && !Cocoa.surface_busy(s.surfaces[i].handle) {
+            if s.surfaces[i].width != width || s.surfaces[i].height != height {
+                let .Some(surface) = create_surface(width, height, s.colors) else { return .None }
+                Cocoa.release(s.surfaces[i].handle)
+                s.surfaces[i] = surface
+            }
+            return .Some(i)
+        }
+    }
+    if s.surfaces.len() == SURFACES { return .None }
+    let .Some(surface) = create_surface(width, height, s.colors) else { return .None }
+    s.surfaces.push(surface)
+    .Some(s.surfaces.len() - 1)
+}
+
+fn Screen.refresh_surface(mut s: Screen, slot: u64, area: Area) -> Area needs { Kernel } {
+    let target = s.surfaces[slot]
+    if area.contains(target.stale) { return area }
+    let whole = Area { width: target.width, height: target.height }
+    let .Some(front) = s.front else { return whole }
+    let source = s.surfaces[front]
+    if source.width != target.width || source.height != target.height || source.stride != target.stride { return whole }
+    copy_area(target.address, source.address, target.stride, target.stale)
+    area
+}
+
+fn Screen.show_surface(mut s: Screen, slot: u64, area: Area, scale: f64) needs { Cocoa } {
+    for surface in mut s.surfaces { surface.stale = surface.stale.union(area) }
+    s.surfaces[slot].stale = Area {}
+    s.front = .Some(slot)
+    let transaction = Cocoa.class(c"CATransaction")
+    Cocoa.ask(transaction, c"begin")
+    Cocoa.tell(transaction, c"setDisableActions:", 1)
+    Cocoa.send_number(s.layer, Cocoa.selector(c"setContentsScale:"), scale)
+    Cocoa.tell(s.layer, c"setContents:", s.surfaces[slot].handle)
+    let _ = Cocoa.ask(transaction, c"commit")
+}

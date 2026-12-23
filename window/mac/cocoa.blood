@@ -1,0 +1,103 @@
+namespace window
+
+@derive(Copy)
+@repr(C)
+struct Rectangle { x: f64 = 0.0, y: f64 = 0.0, width: f64 = 0.0, height: f64 = 0.0 }
+
+@derive(Copy)
+@repr(C)
+struct Place { x: f64 = 0.0, y: f64 = 0.0 }
+
+@derive(Copy)
+@repr(C)
+struct Span { start: u64, length: u64 = 0 }
+
+pub shareable extern service Cocoa {
+    fn class(name: std.ffi.CStr) -> u64 = "objc_getClass"
+    fn protocol(name: std.ffi.CStr) -> u64 = "objc_getProtocol"
+    fn selector(name: std.ffi.CStr) -> u64 = "sel_registerName"
+    fn create_class(parent: u64, name: std.ffi.CStr, extra: u64) -> u64 = "objc_allocateClassPair"
+    fn register_class(class: u64) = "objc_registerClassPair"
+    fn add_variable(class: u64, name: std.ffi.CStr, size: u64, alignment: u8, types: std.ffi.CStr) -> bool = "class_addIvar"
+    fn add_method(class: u64, selector: u64, method: u64, types: std.ffi.CStr) -> bool = "class_addMethod"
+    fn add_protocol(class: u64, protocol: u64) -> bool = "class_addProtocol"
+    fn set_variable(object: u64, name: std.ffi.CStr, value: u64) -> u64 = "object_setInstanceVariable"
+    fn get_variable(object: u64, name: std.ffi.CStr, mut value: u64) -> u64 = "object_getInstanceVariable"
+    fn open_pool() -> u64 = "objc_autoreleasePoolPush"
+    fn close_pool(pool: u64) = "objc_autoreleasePoolPop"
+
+    fn send(object: u64, selector: u64) -> u64 = "objc_msgSend"
+    fn send_object(object: u64, selector: u64, a: u64) -> u64 = "objc_msgSend"
+    fn send_two(object: u64, selector: u64, a: u64, b: u64) -> u64 = "objc_msgSend"
+    fn order(object: u64, selector: u64, a: u64) = "objc_msgSend"
+    fn order_two(object: u64, selector: u64, a: u64, b: u64) = "objc_msgSend"
+    fn send_three(object: u64, selector: u64, a: u64, b: u64, c: u64) -> u64 = "objc_msgSend"
+    fn send_window(object: u64, selector: u64, move frame: Rectangle, style: u64, backing: u64, later: bool) -> u64 = "objc_msgSend"
+    fn send_event(object: u64, selector: u64, kind: u64, move place: Place, flags: u64, time: f64, window: u64, context: u64, subtype: u64, a: u64, b: u64) -> u64 = "objc_msgSend"
+    fn send_number(object: u64, selector: u64, a: f64) = "objc_msgSend"
+    fn send_place(object: u64, selector: u64, move a: Place) = "objc_msgSend"
+    fn send_place_for(object: u64, selector: u64, move a: Place, b: u64) -> Place = "objc_msgSend"
+    fn send_rectangle(object: u64, selector: u64, move a: Rectangle, b: u64) -> Rectangle = "objc_msgSend"
+    fn send_area(object: u64, selector: u64, move a: Rectangle, b: u64) = "objc_msgSend"
+    fn send_tracking(object: u64, selector: u64, move a: Rectangle, options: u64, owner: u64, details: u64) -> u64 = "objc_msgSend"
+    fn send_text(object: u64, selector: u64, bytes: [u8], encoding: u64) -> u64 = "objc_msgSend"
+    fn send_list(object: u64, selector: u64, @ptr items: [u64], count: u64) -> u64 = "objc_msgSend"
+    fn send_pairs(object: u64, selector: u64, @ptr values: [u64], @ptr keys: [u64], count: u64) -> u64 = "objc_msgSend"
+    fn number(object: u64, selector: u64) -> f64 = "objc_msgSend"
+    fn place(object: u64, selector: u64) -> Place = "objc_msgSend"
+    fn rectangle(object: u64, selector: u64) -> Rectangle = "objc_msgSend"
+    fn send_step(object: u64, selector: u64, step: (u64, u64) -> i32) -> u64 = "objc_msgSend"
+    fn invoke(key: u64, base: u64, count: u64, size: u64, step: u64) -> u64 = "bsearch"
+
+    fn main_loop() -> u64 = "CFRunLoopGetMain"
+    fn observer(allocator: u64, activities: u64, repeats: bool, order: i64, callback: u64, @ptr context: [u64]) -> u64 = "CFRunLoopObserverCreate"
+    fn add_observer(loop_: u64, observer: u64, mode: u64) = "CFRunLoopAddObserver"
+    fn timer(allocator: u64, date: f64, interval: f64, flags: u64, order: i64, callback: u64, @ptr context: [u64]) -> u64 = "CFRunLoopTimerCreate"
+    fn add_timer(loop_: u64, timer: u64, mode: u64) = "CFRunLoopAddTimer"
+    fn set_timer(timer: u64, date: f64) = "CFRunLoopTimerSetNextFireDate"
+    fn date() -> f64 = "CFAbsoluteTimeGetCurrent"
+    fn release(object: u64) = "CFRelease"
+
+    fn create_surface(properties: u64) -> u64 = "IOSurfaceCreate"
+    fn lock_surface(surface: u64, options: u32, seed: u64) = "IOSurfaceLock"
+    fn unlock_surface(surface: u64, options: u32, seed: u64) = "IOSurfaceUnlock"
+    fn surface_address(surface: u64) -> u64 = "IOSurfaceGetBaseAddress"
+    fn surface_stride(surface: u64) -> u64 = "IOSurfaceGetBytesPerRow"
+    fn surface_busy(surface: u64) -> bool = "IOSurfaceIsInUse"
+    fn set_surface_value(surface: u64, key: u64, value: u64) = "IOSurfaceSetValue"
+    fn color_space(name: u64) -> u64 = "CGColorSpaceCreateWithName"
+    fn color_properties(space: u64) -> u64 = "CGColorSpaceCopyPropertyList"
+
+    fn create_queue(name: std.ffi.CStr, attributes: u64) -> u64 = "dispatch_queue_create"
+    fn run_on(queue: u64, context: u64, work: u64) = "dispatch_async_f"
+
+    fn create_sound(@ptr format: [u64], callback: u64, user: u64, loop_: u64, mode: u64, flags: u32, @ptr mut queue: [u64]) -> i32 = "AudioQueueNewOutput"
+    fn sound_buffer(queue: u64, size: u32, @ptr mut buffer: [u64]) -> i32 = "AudioQueueAllocateBuffer"
+    fn free_sound_buffer(queue: u64, buffer: u64) = "AudioQueueFreeBuffer"
+    fn lend_samples(samples: u64, count: u64, one: u64, unit: u64, fill: (mut [f32]) -> i32) -> u64 = "bsearch"
+    fn enqueue_sound(queue: u64, buffer: u64, count: u32, packets: u64) = "AudioQueueEnqueueBuffer"
+    fn start_sound(queue: u64, time: u64) = "AudioQueueStart"
+    fn stop_sound(queue: u64, now: bool) = "AudioQueueStop"
+    fn dispose_sound(queue: u64, now: bool) = "AudioQueueDispose"
+}
+
+fn Cocoa.make(name: std.ffi.CStr) -> u64 needs { Cocoa } { Cocoa.ask(Cocoa.ask(Cocoa.class(name), c"alloc"), c"init") }
+fn Cocoa.ask(object: u64, name: std.ffi.CStr) -> u64 needs { Cocoa } { Cocoa.send(object, Cocoa.selector(name)) }
+fn Cocoa.ask_for(object: u64, name: std.ffi.CStr, value: u64) -> u64 needs { Cocoa } { Cocoa.send_object(object, Cocoa.selector(name), value) }
+fn Cocoa.tell(object: u64, name: std.ffi.CStr, value: u64) needs { Cocoa } { Cocoa.order(object, Cocoa.selector(name), value) }
+fn Cocoa.tell_two(object: u64, name: std.ffi.CStr, a: u64, b: u64) needs { Cocoa } { Cocoa.order_two(object, Cocoa.selector(name), a, b) }
+
+fn Cocoa.text(value: str) -> u64 needs { Cocoa } {
+    let text = Cocoa.send_text(Cocoa.ask(Cocoa.class(c"NSString"), c"alloc"), Cocoa.selector(c"initWithBytes:length:encoding:"), std.bytes.of_str(value), 4)
+    Cocoa.ask(text, c"autorelease")
+}
+
+fn Cocoa.string(text: u64) -> str needs { Cocoa, Kernel } {
+    let at = Cocoa.ask(text, c"UTF8String")
+    let value = ""
+    if at != 0 { Kernel.lend_bytes(at, Cocoa.ask_for(text, c"lengthOfBytesUsingEncoding:", 4), 1, 1, { bytes => { value = std.text.from_utf8_lossy(bytes); 0 } }) }
+    value
+}
+
+fn Cocoa.number_value(value: u64) -> u64 needs { Cocoa } { Cocoa.ask_for(Cocoa.class(c"NSNumber"), c"numberWithUnsignedLongLong:", value) }
+fn Cocoa.list(items: [u64]) -> u64 needs { Cocoa } { Cocoa.send_list(Cocoa.class(c"NSArray"), Cocoa.selector(c"arrayWithObjects:count:"), items, items.len()) }

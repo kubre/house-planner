@@ -1,0 +1,212 @@
+namespace window
+
+fn Wayland.on_window(w: Wayland) -> bool { w.pointer_surface == w.surface }
+
+fn Wayland.show_cursor(mut w: Wayland) {
+    if w.shape == 0 { return }
+    let shape: u32 = if !w.on_window() { w.border_shape() } else {
+        match w.cursor {
+            .Arrow => 1
+            .Link => 4
+            .Text => 9
+            .Move => 13
+            .Crosshair => 8
+            .ResizeHorizontal => 26
+            .ResizeVertical => 27
+            .ResizeRising => 28
+            .ResizeFalling => 29
+        }
+    }
+    w.send(w.shape, SHAPE_SET, [w.pointer_serial, shape])
+}
+
+fn Wayland.move_pointer(mut w: Wayland, x: f64, y: f64) {
+    w.x = x
+    w.y = y
+    if !w.on_window() { w.show_cursor(); return }
+    let count = w.events.len()
+    if count > 0 && w.events[count - 1] is .PointerMoved { .. } { w.events.truncate(count - 1) }
+    w.events.push(.PointerMoved { x, y })
+}
+
+fn Wayland.handle_pointer(mut w: Wayland, event: u32) {
+    match event {
+        POINTER_ENTER => {
+            w.pointer_serial = w.word(0)
+            w.pointer_surface = w.word(1)
+            w.show_cursor()
+            w.move_pointer(w.fixed(2), w.fixed(3))
+        }
+        POINTER_LEAVE => {
+            if w.on_window() { w.events.push(.PointerLeft) }
+            w.pointer_surface = 0
+        }
+        POINTER_MOTION => w.move_pointer(w.fixed(1), w.fixed(2))
+        POINTER_BUTTON => {
+            w.serial = w.word(0)
+            let time = w.word(1)
+            let button: Button = match w.word(2) { 0x110 => .Left, 0x111 => .Right, 0x112 => .Middle, _ => return }
+            if w.word(3) == 0 {
+                if w.on_window() { w.events.push(.PointerReleased { x: w.x, y: w.y, button }) }
+                return
+            }
+            let near = button == w.pressed_button && (w.x - w.pressed_x).abs() <= CLICK_DISTANCE && (w.y - w.pressed_y).abs() <= CLICK_DISTANCE
+            w.clicks = if near && time.wrapping_sub(w.pressed_at) <= CLICK_TIME { w.clicks + 1 } else { 1 }
+            w.pressed_at = time
+            w.pressed_button = button
+            w.pressed_x = w.x
+            w.pressed_y = w.y
+            if w.on_window() { w.events.push(.PointerPressed { x: w.x, y: w.y, button, clicks: w.clicks }) } else if button == .Left { w.press_title_bar(w.clicks) }
+        }
+        POINTER_AXIS => if !w.wheel_steps {
+            if w.word(1) == 0 { w.wheel_up -= w.fixed(2) / 10.0 } else { w.wheel_right += w.fixed(2) / 10.0 }
+        }
+        POINTER_STEPS => {
+            if !w.wheel_steps { w.wheel_up = 0.0; w.wheel_right = 0.0 }
+            w.wheel_steps = true
+            let steps = w.number(1).to_f64() / 120.0
+            if w.word(0) == 0 { w.wheel_up -= steps } else { w.wheel_right += steps }
+        }
+        POINTER_FRAME => {
+            if (w.wheel_up != 0.0 || w.wheel_right != 0.0) && w.on_window() {
+                w.events.push(.Wheel { x: w.x, y: w.y, right: w.wheel_right, up: w.wheel_up })
+            }
+            w.wheel_up = 0.0
+            w.wheel_right = 0.0
+            w.wheel_steps = false
+        }
+        _ => ()
+    }
+}
+
+fn Wayland.handle_touch(mut w: Wayland, event: u32) {
+    match event {
+        TOUCH_DOWN => {
+            w.serial = w.word(0)
+            let touch = Touch { finger: w.word(3), x: w.fixed(4), y: w.fixed(5) }
+            w.events.push(.Touched { finger: touch.finger, phase: .Down, x: touch.x, y: touch.y })
+            w.touches.push(touch)
+        }
+        TOUCH_UP => {
+            let finger = w.word(2)
+            if (w.touches.find_index { touch => touch.finger == finger }) is .Some(i) {
+                w.events.push(.Touched { finger, phase: .Up, x: w.touches[i].x, y: w.touches[i].y })
+                w.touches.retain { touch => touch.finger != finger }
+            }
+        }
+        TOUCH_MOTION => {
+            let finger = w.word(1)
+            if (w.touches.find_index { touch => touch.finger == finger }) is .Some(i) {
+                w.touches[i].x = w.fixed(2)
+                w.touches[i].y = w.fixed(3)
+                w.events.push(.Touched { finger, phase: .Move, x: w.touches[i].x, y: w.touches[i].y })
+            }
+        }
+        TOUCH_CANCEL => {
+            for touch in w.touches { w.events.push(.Touched { finger: touch.finger, phase: .Cancel, x: touch.x, y: touch.y }) }
+            w.touches.clear()
+        }
+        _ => ()
+    }
+}
+
+fn Wayland.handle_keyboard(mut w: Wayland, event: u32) needs { Kernel } {
+    match event {
+        KEYBOARD_KEYMAP => {
+            let descriptor = w.descriptor()
+            let size = w.word(1).to_u64()
+            let address = Kernel.map(0, size, 1, 2, descriptor, 0)
+            Kernel.close(descriptor)
+            if address.to_i64() == -1 { return }
+            Kernel.lend_bytes(address, size, 1, 1, { text => { w.keymap = Keymap.parse(text); 0 } })
+            Kernel.unmap(address, size)
+        }
+        KEYBOARD_ENTER => {
+            w.serial = w.word(0)
+            w.events.push(.FocusChanged(true))
+        }
+        KEYBOARD_LEAVE => {
+            w.release_keys()
+            w.events.push(.FocusChanged(false))
+        }
+        KEYBOARD_KEY => {
+            w.serial = w.word(0)
+            let code = w.word(2)
+            if w.word(3) == 0 {
+                w.held.retain { held => held != code }
+                if w.repeat is .Some(repeat) && repeat.code == code { w.repeat = .None }
+                w.events.push(.KeyReleased { position: key_position(code) })
+            } else if w.word(3) == 1 {
+                w.held.push(code)
+                w.press_key(code, false)
+                w.repeat = if w.repeat_pause > 0.0 && w.keymap.repeats(code) { .Some(Repeat { code, at: Kernel.now() + w.repeat_delay }) } else { .None }
+            } else { w.press_key(code, true) }
+        }
+        KEYBOARD_MODIFIERS => {
+            w.modifiers = w.word(1) | w.word(2) | w.word(3)
+            w.group = w.word(4)
+        }
+        KEYBOARD_REPEAT => {
+            let rate = w.number(0)
+            w.repeat_pause = if rate > 0 { 1.0 / rate.to_f64() } else { 0.0 }
+            w.repeat_delay = w.number(1).to_f64() / 1000.0
+        }
+        _ => ()
+    }
+}
+
+fn Wayland.release_keys(mut w: Wayland) {
+    w.repeat = .None
+    for code in w.held { w.events.push(.KeyReleased { position: key_position(code) }) }
+    w.held.clear()
+}
+
+fn Wayland.repeat_key(mut w: Wayland, now: f64) {
+    if w.repeat is .Some(repeat) && repeat.at <= now {
+        w.press_key(repeat.code, true)
+        w.repeat = .Some(Repeat { code: repeat.code, at: std.f64.max(repeat.at + w.repeat_pause, now) })
+    }
+}
+
+fn Wayland.press_key(mut w: Wayland, code: u32, repeat: bool) {
+    let command = w.modifiers & (CONTROL | LOGO) != 0
+    let position = key_position(code)
+    let symbol = w.keymap.symbol(code, w.modifiers, w.group)
+    w.events.push(.KeyPressed { key: w.keymap.key(code, w.modifiers, w.group), position, command, shift: w.modifiers & SHIFT != 0, repeat })
+    if !w.takes_text || command || w.modifiers & ALT != 0 { return }
+    if accent_mark(symbol) is .Some(mark) { w.accent = mark; return }
+    let typed = character(symbol)
+    if typed < 32 || typed == 127 { return }
+    let typed = if w.accent != 0 { compose(w.accent, typed) } else { typed }
+    w.accent = 0
+    let text: Vec<u8> = []
+    text.push_scalar(typed)
+    w.events.push(.TextEntered(text.into_str() ?? return))
+}
+
+fn Wayland.take_text(mut w: Wayland, place: Option<Area>) {
+    w.takes_text = place is .Some(_)
+    w.accent = 0
+    if w.text_input == 0 || !w.text_focus { return }
+    if place is .Some(area) {
+        w.send(w.text_input, TEXT_ENABLE, [])
+        w.send(w.text_input, TEXT_SET_PLACE, [area.x.to_u32(), area.y.to_u32(), area.width.to_u32(), area.height.to_u32()])
+    } else { w.send(w.text_input, TEXT_DISABLE, []) }
+    w.send(w.text_input, TEXT_APPLY, [])
+}
+
+fn Wayland.handle_text_input(mut w: Wayland, event: u32) {
+    match event {
+        TEXT_ENTER => {
+            w.text_focus = true
+            if w.takes_text { w.take_text(.Some(Area {})) }
+        }
+        TEXT_LEAVE => w.text_focus = false
+        TEXT_COMMIT => w.composed = w.text(0)
+        TEXT_DONE => if w.composed.len() > 0 {
+            w.events.push(.TextEntered(w.composed.clone()))
+            w.composed = ""
+        }
+        _ => ()
+    }
+}

@@ -1,0 +1,226 @@
+namespace window
+
+const BEFORE_WAITING: u64 = 32
+const NEVER: f64 = 1e10
+
+fn Cocoa.application() -> u64 needs { Cocoa } { Cocoa.ask(Cocoa.class(c"NSApplication"), c"sharedApplication") }
+
+fn mac_cursor(cursor: Cursor) -> u64 needs { Cocoa } {
+    let class = Cocoa.class(c"NSCursor")
+    let resize = Cocoa.selector(c"frameResizeCursorFromPosition:inDirections:")
+    match cursor {
+        .Arrow => Cocoa.ask(class, c"arrowCursor")
+        .Link => Cocoa.ask(class, c"pointingHandCursor")
+        .Text => Cocoa.ask(class, c"IBeamCursor")
+        .Move => Cocoa.ask(class, c"openHandCursor")
+        .Crosshair => Cocoa.ask(class, c"crosshairCursor")
+        .ResizeHorizontal => Cocoa.send_two(class, resize, 8, 3)
+        .ResizeVertical => Cocoa.send_two(class, resize, 1, 3)
+        .ResizeRising => Cocoa.send_two(class, resize, 9, 3)
+        .ResizeFalling => Cocoa.send_two(class, resize, 3, 3)
+    }
+}
+
+fn add_menu(bar: u64, title: str, entries: [(str, std.ffi.CStr, str)]) needs { Cocoa } {
+    let menu = Cocoa.ask_for(Cocoa.ask(Cocoa.class(c"NSMenu"), c"alloc"), c"initWithTitle:", Cocoa.text(title))
+    for (label, action, key) in entries {
+        Cocoa.send_three(menu, Cocoa.selector(c"addItemWithTitle:action:keyEquivalent:"), Cocoa.text(label), Cocoa.selector(action), Cocoa.text(key))
+    }
+    let item = Cocoa.make(c"NSMenuItem")
+    Cocoa.tell(item, c"setSubmenu:", menu)
+    Cocoa.tell(bar, c"addItem:", item)
+}
+
+fn open_screen(options: Options, view: u64) -> Screen needs { Cocoa } {
+    let application = Cocoa.application()
+    Cocoa.tell(application, c"setActivationPolicy:", 0)
+    Cocoa.tell(application, c"setDelegate:", view)
+    let bar = Cocoa.make(c"NSMenu")
+    add_menu(bar, options.title, [("Hide ${options.title}", c"hide:", "h"), ("Quit ${options.title}", c"terminate:", "q")])
+    add_menu(bar, "Window", [("Minimize", c"performMiniaturize:", "m"), ("Close", c"performClose:", "w")])
+    Cocoa.tell(application, c"setMainMenu:", bar)
+
+    let display = Cocoa.ask(Cocoa.class(c"NSScreen"), c"mainScreen")
+    let usable = Cocoa.rectangle(display, Cocoa.selector(c"visibleFrame"))
+    let size = Rectangle { width: std.f64.min(options.width, usable.width - 46.0), height: std.f64.min(options.height, usable.height - 65.0) }
+    let window = Cocoa.send_window(Cocoa.ask(Cocoa.class(c"NSWindow"), c"alloc"), Cocoa.selector(c"initWithContentRect:styleMask:backing:defer:"), size, 15, 2, false)
+    Cocoa.tell(window, c"setReleasedWhenClosed:", 0)
+    Cocoa.tell(window, c"setTabbingMode:", 2)
+    Cocoa.tell(window, c"setTitle:", Cocoa.text(options.title))
+    Cocoa.send_place(window, Cocoa.selector(c"setContentMinSize:"), Place { x: options.minimum_width, y: options.minimum_height })
+
+    let layer = Cocoa.ask(Cocoa.class(c"CALayer"), c"layer")
+    Cocoa.tell(layer, c"setContentsGravity:", Cocoa.text("topLeft"))
+    Cocoa.tell(layer, c"setOpaque:", 1)
+    Cocoa.tell(view, c"setLayer:", layer)
+    Cocoa.tell(view, c"setWantsLayer:", 1)
+    let tracking = Cocoa.send_tracking(Cocoa.ask(Cocoa.class(c"NSTrackingArea"), c"alloc"), Cocoa.selector(c"initWithRect:options:owner:userInfo:"), Rectangle {}, 0x223, view, 0)
+    Cocoa.tell(view, c"addTrackingArea:", tracking)
+    Cocoa.tell(view, c"registerForDraggedTypes:", Cocoa.list([Cocoa.text("public.file-url")]))
+    Cocoa.tell(window, c"setContentView:", view)
+    Cocoa.tell(window, c"makeFirstResponder:", view)
+    Cocoa.tell(window, c"setDelegate:", view)
+    if options.place is .Some((x, y)) {
+        Cocoa.send_place(window, Cocoa.selector(c"setFrameTopLeftPoint:"), Place { x, y: Cocoa.rectangle(display, Cocoa.selector(c"frame")).height - y })
+    } else { Cocoa.ask(window, c"center") }
+
+    let clock = Cocoa.send_two(view, Cocoa.selector(c"displayLinkWithTarget:selector:"), view, Cocoa.selector(c"nextFrame:"))
+    Cocoa.tell(clock, c"setPaused:", 1)
+    let colors = Cocoa.color_properties(Cocoa.color_space(Cocoa.text("kCGColorSpaceSRGB")))
+    Screen { view, window, layer, clock, colors }
+}
+
+fn downloads_address() -> u64 needs { Cocoa, std.sys.Env, std.sys.Fs } {
+    Cocoa.ask_for(Cocoa.class(c"NSURL"), c"fileURLWithPath:", Cocoa.text(downloads_folder()))
+}
+
+fn choose_file(extension: str) -> Option<Event> needs { Cocoa, Kernel, std.sys.Env, std.sys.Fs } {
+    let panel = Cocoa.ask(Cocoa.class(c"NSOpenPanel"), c"openPanel")
+    let kind = Cocoa.ask_for(Cocoa.class(c"UTType"), c"typeWithFilenameExtension:", Cocoa.text(extension))
+    if kind != 0 { Cocoa.tell(panel, c"setAllowedContentTypes:", Cocoa.list([kind])) }
+    Cocoa.tell(panel, c"setDirectoryURL:", downloads_address())
+    if Cocoa.ask(panel, c"runModal") != 1 { return .None }
+    .Some(read_mac_file(Cocoa.string(Cocoa.ask(Cocoa.ask(panel, c"URL"), c"path")), .Dialog))
+}
+
+fn choose_place(name: str, bytes: [u8]) -> Option<Event> needs { Cocoa, Kernel, std.sys.Env, std.sys.Fs } {
+    let panel = Cocoa.ask(Cocoa.class(c"NSSavePanel"), c"savePanel")
+    Cocoa.tell(panel, c"setNameFieldStringValue:", Cocoa.text(name))
+    Cocoa.tell(panel, c"setDirectoryURL:", downloads_address())
+    if Cocoa.ask(panel, c"runModal") != 1 { return .None }
+    let path = Cocoa.string(Cocoa.ask(Cocoa.ask(panel, c"URL"), c"path"))
+    .Some(.FileSaved { name: file_name(path), saved: (try std.sys.Fs.write_atomic(path, bytes)).is_ok() })
+}
+
+fn copy_mac_text(text: str) needs { Cocoa } {
+    let board = Cocoa.ask(Cocoa.class(c"NSPasteboard"), c"generalPasteboard")
+    Cocoa.ask(board, c"clearContents")
+    Cocoa.tell_two(board, c"setString:forType:", Cocoa.text(text), Cocoa.text("public.utf8-plain-text"))
+}
+
+fn mac_clipboard() -> str needs { Cocoa, Kernel } {
+    Cocoa.string(Cocoa.ask_for(Cocoa.ask(Cocoa.class(c"NSPasteboard"), c"generalPasteboard"), c"stringForType:", Cocoa.text("public.utf8-plain-text")))
+}
+
+fn stop_application(window: u64) needs { Cocoa } {
+    Cocoa.tell(window, c"orderOut:", 0)
+    Cocoa.tell(Cocoa.application(), c"stop:", 0)
+    let event = Cocoa.send_event(Cocoa.class(c"NSEvent"), Cocoa.selector(c"otherEventWithType:location:modifierFlags:timestamp:windowNumber:context:subtype:data1:data2:"), 15, Place {}, 0, 0.0, 0, 0, 0, 0, 0)
+    Cocoa.tell_two(Cocoa.application(), c"postEvent:atStart:", event, 1)
+}
+
+struct Session {
+    inbox: u64
+    view: u64
+    screen: Screen
+    alarm: u64
+    sounds: u64
+    speaker: u64
+    window: Window
+    ticking: bool = false
+    closed: bool = false
+}
+
+fn Session.measure(mut s: Session) -> bool needs { Cocoa } {
+    let bounds = Cocoa.rectangle(s.view, Cocoa.selector(c"bounds"))
+    let scale = Cocoa.number(s.screen.window, Cocoa.selector(c"backingScaleFactor"))
+    if s.window.width == bounds.width && s.window.height == bounds.height && s.window.scale == scale { return false }
+    s.window.width = bounds.width
+    s.window.height = bounds.height
+    s.window.scale = scale
+    s.window.redraw()
+    std.hot.with_box_mut<Inbox, ()>(s.inbox) { mut inbox => inbox.frame_due = false }
+    true
+}
+
+fn Session.take_events(mut s: Session) -> Vec<Event> {
+    let events = std.hot.with_box_mut<Inbox, Vec<Event>>(s.inbox) { mut inbox => std.mem.take(mut inbox.events) }
+    if s.window.alarm is .Some(at) && at <= s.window.time {
+        s.window.alarm = .None
+        events.push(.Timer)
+    }
+    events
+}
+
+fn Session.answer(mut s: Session, request: Request) needs { Cocoa, ViewCallbacks, Kernel, std.sys.Env, std.sys.Fs } {
+    match request {
+        .SetTitle(title) => Cocoa.tell(s.screen.window, c"setTitle:", Cocoa.text(title))
+        .SetCursor(cursor) => {
+            let shape = mac_cursor(cursor)
+            std.hot.with_box_mut<Inbox, ()>(s.inbox) { mut inbox => inbox.cursor = shape }
+            Cocoa.tell(s.screen.window, c"invalidateCursorRectsForView:", s.view)
+        }
+        .Copy(text) => copy_mac_text(text)
+        .Paste => push_event(s.view, .Pasted(mac_clipboard()))
+        .OpenFile { extension, .. } => if choose_file(extension) is .Some(event) { push_event(s.view, event) }
+        .SaveFile { name, bytes } => if choose_place(name, bytes) is .Some(event) { push_event(s.view, event) }
+        .Download { name, bytes } => push_event(s.view, write_download(name, bytes))
+        .Play { rate, samples } => Cocoa.run_on(s.sounds, std.hot.box_new_shared<SoundJob>(SoundJob { speaker: s.speaker, rate, samples: samples.clone() }), ViewCallbacks.sound_play().raw())
+        .Vibrate(_) => ()
+        .TakeText(place) => {
+            std.hot.with_box_mut<Inbox, ()>(s.inbox) { mut inbox => { inbox.text = place; inbox.composing = 0 } }
+            if place is .None { Cocoa.tell(Cocoa.ask(s.view, c"inputContext"), c"discardMarkedText", 0) }
+        }
+        .Close => s.closed = true
+    }
+}
+
+fn Session.show<A: std.Storable>(mut s: Session, mut app: A, draw: (mut A, mut [u32], Frame, mut Window) -> ()) needs { Cocoa, Kernel } {
+    let frame_due = std.hot.with_box_mut<Inbox, bool>(s.inbox) { mut inbox => inbox.frame_due }
+    let whole = s.window.whole()
+    if !frame_due && !s.window.damage.is_empty() && s.screen.free_surface(whole.width, whole.height) is .Some(slot) {
+        let area = s.screen.refresh_surface(slot, s.window.damage.intersection(whole))
+        s.window.damage = Area {}
+        let surface = s.screen.surfaces[slot]
+        let frame = Frame { width: whole.width.to_u64(), height: whole.height.to_u64(), stride: surface.stride / 4, scale: s.window.scale, time: s.window.time, area }
+        Cocoa.lock_surface(surface.handle, 0, 0)
+        Kernel.lend(surface.address, frame.stride * frame.height, 1, 1, { mut pixels => { draw(mut app, mut pixels, frame, mut s.window); 0 } })
+        Cocoa.unlock_surface(surface.handle, 0, 0)
+        s.screen.show_surface(slot, area, frame.scale)
+        std.hot.with_box_mut<Inbox, ()>(s.inbox) { mut inbox => inbox.frame_due = true }
+        frame_due = true
+    }
+    let needed = frame_due || !s.window.damage.is_empty()
+    if needed != s.ticking {
+        s.ticking = needed
+        Cocoa.tell(s.screen.clock, c"setPaused:", if needed { 0 } else { 1 })
+    }
+}
+
+fn Session.step<A: std.Storable>(mut s: Session, mut app: A, on: (mut A, Event, mut Window) -> (), draw: (mut A, mut [u32], Frame, mut Window) -> ()) needs { Cocoa, ViewCallbacks, Kernel, std.sys.Env, std.sys.Fs } {
+    let pool = Cocoa.open_pool()
+    while !s.closed {
+        s.window.time = Kernel.now()
+        if s.measure() { on(mut app, .Resized, mut s.window) }
+        for event in s.take_events() { on(mut app, event, mut s.window) }
+        let requests = std.mem.take(mut s.window.requests)
+        for request in requests { s.answer(request) }
+        if requests.len() == 0 { break }
+    }
+    if s.closed { stop_application(s.screen.window) } else {
+        s.show(mut app, draw)
+        Cocoa.set_timer(s.alarm, Cocoa.date() + if s.window.alarm is .Some(at) { std.f64.max(at - Kernel.now(), 0.0) } else { NEVER })
+    }
+    Cocoa.close_pool(pool)
+}
+
+pub fn run_cocoa<A: std.Storable>(options: Options, mut app: A, on: (mut A, Event, mut Window) -> (), draw: (mut A, mut [u32], Frame, mut Window) -> ()) needs { Cocoa, ViewCallbacks, Kernel, std.sys.Env, std.sys.Fs } {
+    let pool = Cocoa.open_pool()
+    let inbox = std.hot.box_new<Inbox>(Inbox {})
+    let view = Cocoa.ask(Cocoa.ask(create_view_class(), c"alloc"), c"init")
+    Cocoa.set_variable(view, c"inbox", inbox)
+    let context: [u64; 5] = [0, view, 0, 0, 0]
+    let alarm = Cocoa.timer(0, Cocoa.date() + NEVER, NEVER, 0, 0, ViewCallbacks.alarm().raw(), context)
+    let observer = Cocoa.observer(0, BEFORE_WAITING, true, 0, ViewCallbacks.before_wait().raw(), context)
+    let session = Session { inbox, view, screen: open_screen(options, view), alarm, sounds: Cocoa.create_queue(c"window.sound", 0), speaker: std.hot.box_new_shared<MacSpeaker>(MacSpeaker {}), window: Window { waker: Waker { handle: view }, time: Kernel.now() } }
+    for mode in ["kCFRunLoopDefaultMode", "NSEventTrackingRunLoopMode", "NSModalPanelRunLoopMode"] {
+        Cocoa.add_observer(Cocoa.main_loop(), observer, Cocoa.text(mode))
+        Cocoa.add_timer(Cocoa.main_loop(), alarm, Cocoa.text(mode))
+        Cocoa.tell_two(session.screen.clock, c"addToRunLoop:forMode:", Cocoa.ask(Cocoa.class(c"NSRunLoop"), c"mainRunLoop"), Cocoa.text(mode))
+    }
+    Cocoa.tell(session.screen.window, c"makeKeyAndOrderFront:", 0)
+    Cocoa.ask(Cocoa.application(), c"activate")
+    Cocoa.send_step(view, Cocoa.selector(c"runWithStep:"), { _key, _entry => session.step(mut app, on, draw); 0 })
+    Cocoa.ask(session.screen.clock, c"invalidate")
+    Cocoa.close_pool(pool)
+}
