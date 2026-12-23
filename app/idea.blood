@@ -203,6 +203,7 @@ fn Design.last_own_work(d: Design, home: house.Plan) -> Option<house.Plan> {
 
 fn App.end_idea(mut app: App) -> Option<Design> {
     let idea = std.mem.take(mut app.idea)?
+    app.session_due = .Some(app.time + SESSION_DELAY)
     app.page = idea.page
     app.preferences.floor_actions = false
     app.reset_tools()
