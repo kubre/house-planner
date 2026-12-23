@@ -28,7 +28,7 @@ fn Crew.send(helper: i32, message: light.Message) needs { Crew } { Crew.post(hel
 }
 
 @export("turn") pub fn turn(page: u64, drawing: bool) {
-    provide { window.Browser, window.Storage.Page, window.PageClock, std.tasks.Tasks.Deterministic, Crew } {
+    provide { window.Browser, window.Storage.Page, window.PageClock, std.tasks.Tasks.Deterministic, light.Graphics.Absent, Crew } {
         window.turn_page<app.Planner>(page, drawing, { mut p, event, mut w =>
             if event is .Woken {
                 while Crew.received() is .Some((helper, message)) { p.app.receive_light(helper, message) }
@@ -45,7 +45,7 @@ fn Crew.send(helper: i32, message: light.Message) needs { Crew } { Crew.post(hel
 @export("start_helper") pub fn start_helper() -> u64 { std.hot.box_new<light.Helper>(light.Helper.new()) }
 
 @export("help") pub fn help(state: u64) -> bool {
-    provide { window.Browser, window.PageClock, std.tasks.Tasks.Deterministic, Crew } {
+    provide { window.Browser, window.PageClock, std.tasks.Tasks.Deterministic, light.Graphics.Absent, Crew } {
         let helper = std.hot.box_take<light.Helper>(state)
         while Crew.received() is .Some((_, message)) { helper.receive(message) }
         let busy = helper.advance(8.0)

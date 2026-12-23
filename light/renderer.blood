@@ -89,6 +89,7 @@ pub struct Renderer {
     front_view: View
     duty: Duty = Duty {}
     crew: Coordinator = Coordinator {}
+    chip: Chip = Chip {}
 }
 
 pub fn Renderer.new(limits: Limits = Limits {}) -> Renderer {
@@ -150,7 +151,7 @@ pub fn Renderer.pick(r: Renderer, x: f32, y: f32) -> Option<Pick> {
     })
 }
 
-pub fn Renderer.advance(mut r: Renderer, budget: f32) -> Progress needs { std.tasks.Tasks, std.sys.Clock } {
+pub fn Renderer.advance(mut r: Renderer, budget: f32) -> Progress needs { std.tasks.Tasks, std.sys.Clock, Graphics } {
     let start = std.sys.Clock.now()
     let deadline = start + (budget * 1e6).to_u64()
     let fresh = false
@@ -173,7 +174,7 @@ fn Renderer.stale(r: Renderer) -> bool {
     r.view != r.shown || r.edition != r.shown_edition
 }
 
-fn Renderer.advance_step(mut r: Renderer, now: u64, deadline: u64) -> bool needs { std.tasks.Tasks, std.sys.Clock } {
+fn Renderer.advance_step(mut r: Renderer, now: u64, deadline: u64) -> bool needs { std.tasks.Tasks, std.sys.Clock, Graphics } {
     let scene = std.mem.take(mut r.scene)
     if move scene is .Some(found) {
         let given = move found
@@ -194,11 +195,13 @@ fn Renderer.advance_step(mut r: Renderer, now: u64, deadline: u64) -> bool needs
         let growth = Growth.over(std.mem.take(mut given.faces), r.world.still.faces)
         while !growth.advance(std.u64.MAX) {}
         r.world.moving = std.mem.replace(mut growth.tree, Tree {})
+        if std.os.target() is .MacOs { r.chip.parts = .Some(std.mem.take(mut growth.faces)) }
         r.edition += 1
         r.changed = now
         return true
     }
     if r.world.fixed.nodes.len() == 0 || r.view.width == 0 || r.view.height == 0 || r.crew.helpers > 0 { return false }
+    if std.os.target() is .MacOs && r.uses_chip() { return r.advance_chip(now, deadline) }
     match r.stage {
         .Rest => if r.duty.helps { r.begin_look(now) } else { r.begin(now) }
         .Grow => {
@@ -222,6 +225,10 @@ fn Renderer.settle_in(mut r: Renderer, move coming: Coming, now: u64) needs { st
     next.world.fixed = std.mem.replace(mut next.growth.tree, Tree {})
     next.world.shapes.patterns = std.mem.take(mut r.world.shapes.patterns)
     let similar = r.world.similar(next.world)
+    if std.os.target() is .MacOs {
+        r.chip.faces = .Some(std.mem.take(mut next.growth.faces))
+        if !similar { r.chip.lit = 0 }
+    }
     r.world = move next.world
     if !similar {
         r.kept = false
@@ -307,12 +314,24 @@ fn Renderer.begin(mut r: Renderer, now: u64) -> bool needs { std.tasks.Tasks } {
 pub fn Camera.sized(c: Camera, by: f32) -> Camera { Camera { scale: c.scale * by, offset_x: c.offset_x * by, offset_y: c.offset_y * by, ..c } }
 
 fn Renderer.start(mut r: Renderer, live: bool) needs { std.tasks.Tasks } {
+    let still = r.lay_out(live, r.limits.pixels.to_f32(), LIVE_PIXELS, LIVE_COARSE)
+    r.tiles = blocks_across(r.film.width) * blocks_across(r.film.height)
+    let most = std.num.max(r.tiles, blocks_across((r.view.width.to_f32() * still).round().to_u64() + 2) * blocks_across((r.view.height.to_f32() * still).round().to_u64() + 2))
+    if r.block_room < most {
+        r.blocks = Vec.with_capacity(most)
+        r.block_room = most
+    }
+    r.stage = .Grow
+    r.at = 0
+}
+
+fn Renderer.lay_out(mut r: Renderer, live: bool, still_pixels: f32, live_pixels: f32, live_coarse: u64) -> f32 needs { std.tasks.Tasks } {
     r.past.most = if !r.kept { 0.0 } else if !live { PRIOR } else if r.edition == r.kept_edition { STEADY } else { CHANGED }
     let pixels = (r.view.width * r.view.height).to_f32()
-    let still = (r.limits.pixels.to_f32() / pixels).sqrt().at_most(1.0)
+    let still = (still_pixels / pixels).sqrt().at_most(1.0)
     let by = still
     if r.duty.helps { by = 1.0 } else if live {
-        let most = (LIVE_PIXELS / pixels).sqrt().at_most(still)
+        let most = (live_pixels / pixels).sqrt().at_most(still)
         if r.pace > 0.0 {
             let wanted = (r.limits.live * 1e6 / (r.pace * pixels)).sqrt() / most * FULL_STEP.to_f32()
             if (wanted - r.step.to_f32()).abs() > 1.0 { r.step = wanted.at_least(1.0).at_most(FULL_STEP.to_f32()).to_u64() }
@@ -321,28 +340,19 @@ fn Renderer.start(mut r: Renderer, live: bool) needs { std.tasks.Tasks } {
         r.step = std.num.clamp(r.step, std.num.min(least.ceil().to_u64(), FULL_STEP), FULL_STEP)
         by = most * r.step.to_f32() / FULL_STEP.to_f32()
     }
-    let coarse = if live { LIVE_COARSE } else { 1 }
+    let coarse = if live { live_coarse } else { 1 }
     let width = std.num.max((r.view.width.to_f32() * by / coarse.to_f32()).round().to_u64(), 1) * coarse
     let height = std.num.max((r.view.height.to_f32() * by / coarse.to_f32()).round().to_u64(), 1) * coarse
     r.camera = r.view.camera.sized(by)
     r.tick += 1
-    let still_width = (r.view.width.to_f32() * still).round().to_u64() + 2
-    let still_height = (r.view.height.to_f32() * still).round().to_u64() + 2
-    r.film.resize(width, height, std.num.max(width, still_width), coarse, r.tick % 4)
-    r.tiles = blocks_across(width) * blocks_across(height)
-    let most = std.num.max(r.tiles, blocks_across(still_width) * blocks_across(still_height))
-    if r.block_room < most {
-        r.blocks = Vec.with_capacity(most)
-        r.block_room = most
-    }
+    r.film.resize(width, height, std.num.max(width, (r.view.width.to_f32() * still).round().to_u64() + 2), coarse, r.tick % (coarse * coarse))
     r.live = live
     r.shown = r.view
     r.shown_edition = r.edition
     r.pass = 0
     r.spent = 0
     r.shot = Shot.new(r.world, r.camera, Sky.over(r.world, r.camera), r.tick, coarse * coarse, true)
-    r.stage = .Grow
-    r.at = 0
+    still
 }
 
 fn Renderer.grow(mut r: Renderer, deadline: u64) needs { std.sys.Clock } {

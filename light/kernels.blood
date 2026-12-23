@@ -1,0 +1,1431 @@
+namespace light
+
+pub const KERNELS: str = r#"#include <metal_stdlib>
+#include <metal_raytracing>
+using namespace metal;
+using namespace metal::raytracing;
+
+constant uint nothing = 0xffffffff, nowhere = 0xfff, faceMask = 0x07ffffff;
+constant uint leafFace = 0x08000000, shaftFace = 0x10000000, canopyFace = 0x20000000, glassFace = 0x40000000, lampFace = 0x80000000;
+constant uint secondHalf = 0x80000000, covered = 0x40000000, overlayMask = 0x3fffffff;
+constant float sharedPlane = 0.0005;
+constant uint fan = 1, studio = 2, indoors = 4, ceilings = 8, overhead = 16, sunny = 32, night = 64, sunset = 128, moves = 256, pastFan = 512, lit = 1024;
+constant uint ceilingLamp = 0, roomLamp = 1, openWindow = 2, porchLamp = 3;
+constant float inversePi = 0.31830989, circle = 6.2831853;
+
+enum Finish : uint {
+    Plain, Oak, Stone, Chip, Fabric, Timber, Lamp, Glass, Grass, Marble, Brick, JadeTile, ClayTile, NavyTile, Mirror,
+    Ashlar, TileRoofAlongX, TileRoofAlongY, ZincRoofAlongX, ZincRoofAlongY, Slat, Window, Frosted, Steel, Polished,
+    Glazed, Enamel, Leaf, Plaster, Road
+};
+enum Body : uint { MatteBody, MetalBody, MirrorBody, GlassBody, LeafBody, WindowBody };
+enum Plane : uint { Sharp, Cover, Soft, Gloss, Shine, Open };
+
+struct Eye { packed_float3 place; float scale, sine, cosine, rise, run; float2 offset; uint2 size; };
+struct Skin { packed_float3 normal; uint paint; packed_float3 flat; uint link; };
+struct Overlay { packed_float3 corner; uint tag; packed_float3 across; uint quad; packed_float3 up; uint next; };
+struct Curve { packed_float3 center; float leanX; packed_float3 core; float leanY; packed_float3 curvature; float spare; };
+struct Foliage { packed_float3 center; uint pattern; packed_float3 across; uint blossom; packed_float3 up; float spare; };
+struct Room { float x, y, width, depth, base, gain; uint enclosed, portal, first, count, spare, other; };
+struct Source { packed_float3 place; float power; packed_float3 along; uint kind; packed_float3 outward; float rise, span, cut, spare, other; };
+struct Grid { packed_float3 start; uint first; packed_float3 step; uint wide, deep, high, spare, other; };
+struct Probe { packed_half3 light[6]; half reach[6], sky, weight; };
+struct Trail { packed_float3 place; uint normal; half4 light; };
+struct Guide { packed_float3 place; uint normal; float doubt, reach; };
+struct Received { half4 soft, gloss; };
+struct Reading { half4 light, bare; };
+struct Desk {
+    atomic_float sum[3];
+    atomic_uint count, levels[128], edges;
+    uint groups[3];
+    packed_float3 balance;
+    float exposure;
+};
+struct Pass { uint2 points[4]; float2 shift; uint tick, spare; };
+struct Task { uint count, step, first, spare; float change, strength, target, unlit; device half4 *from, *to; };
+struct View {
+    Eye eye, past;
+    packed_float3 sun; uint flags;
+    packed_float3 sunlight; float level;
+    packed_float3 zenith; float floor;
+    packed_float3 horizon; uint rooms;
+    packed_float3 ground; uint shafts;
+    packed_float3 key; uint grids;
+    packed_float3 tint; uint plain;
+    packed_float3 ownKey; uint movingPlain;
+    uint2 shift, film;
+    uint coarse, porch;
+    float most, prior;
+    device const uint2 *tags, *movingTags;
+    device const Overlay *overlays, *movingOverlays;
+    device const Skin *skins;
+    device const Curve *curves;
+    device const Foliage *leaves;
+    device const Room *roomRows;
+    device const Source *sources;
+    device const float4 *shaftRows;
+    device const Grid *gridRows;
+    device const uchar *patterns;
+    device const uint2 *slots;
+    device float4 *planes;
+    device float4 *places;
+    device uint *normals, *leans;
+    device Guide *guides;
+    device Trail *trails;
+    device Desk *desk;
+    device Reading *readings;
+    device half4 *lines;
+    device half *veils;
+    device uint *edges;
+    device const Probe *probes;
+};
+struct World { constant View &v; primitive_acceleration_structure fixed, moving; intersection_function_table<triangle_data> stops; };
+
+inline float luminance(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }
+inline float3 unitOr(float3 v, float3 other) { float size = dot(v, v); return size > 1e-12 ? v / sqrt(size) : other; }
+inline float3 greyed(float3 c, float part) { return mix(c, float3(luminance(c)), part); }
+inline float3 nudge(float3 p, float3 n) { return p + n * (0.0009 + max3(abs(p.x), abs(p.y), abs(p.z)) * 4e-6); }
+inline float smooth(float low, float high, float value) { float t = saturate((value - low) / (high - low)); return t * t * (3 - 2 * t); }
+inline float3 decoded(int3 c) {
+    float3 v = float3(c) / 255;
+    return select(powr((v + 0.055) / 1.055, 2.4), v / 12.92, v <= 0.04045);
+}
+inline int3 channels(uint paint) { return int3((paint >> 16) & 255, (paint >> 8) & 255, paint & 255); }
+inline float3 linear(uint paint) { return decoded(channels(paint)); }
+
+inline uint packed(float3 n) {
+    if (all(n == 0)) return 0x80008000;
+    n /= abs(n.x) + abs(n.y) + abs(n.z);
+    float2 p = n.z >= 0 ? n.xy : (1 - abs(n.yx)) * select(float2(-1), float2(1), n.xy >= 0);
+    return pack_float_to_snorm2x16(p);
+}
+inline float3 unpacked(uint from) {
+    if (from == 0x80008000) return 0;
+    float2 p = unpack_snorm2x16_to_float(from);
+    float3 n = float3(p, 1 - abs(p.x) - abs(p.y));
+    if (n.z < 0) n.xy = (1 - abs(n.yx)) * select(float2(-1), float2(1), n.xy >= 0);
+    return normalize(n);
+}
+
+struct Hit { float distance; uint face; };
+
+struct Search { device const uint2 *tags; device const Skin *skins; device const uchar *patterns; uint plain, skip; };
+
+[[intersection(triangle, triangle_data)]] bool stops(uint k [[primitive_id]], uint part [[geometry_id]], float2 at [[barycentric_coord]], float3 along [[direction]], ray_data Search &search [[payload]]) {
+    uint2 tag = search.tags[part * search.plain + k];
+    if (tag.x & search.skip) return false;
+    if (!(tag.x & leafFace)) return true;
+    float slope = dot(float3(search.skins[tag.x & faceMask].normal), along);
+    if (slope * slope < 0.07) return false;
+    if (tag.y & secondHalf) at = 1 - at;
+    uint2 p = min(uint2(at * 192), 191u);
+    return search.patterns[((tag.y & 0xffff) * 192 + p.y) * 192 + p.x] != 0;
+}
+
+inline uint uppermost(constant View &v, device const Overlay *over, uint2 tag, float3 p, float3 along, uint skip) {
+    if (!(tag.y & covered)) return tag.x & faceMask;
+    float3 n = v.skins[tag.x & faceMask].normal;
+    float slack = abs(dot(along, n)) * sharedPlane;
+    for (over += tag.y & overlayMask;; ++over) {
+        float3 away = p - float3(over->corner);
+        float x = dot(away, float3(over->across)), y = dot(away, float3(over->up));
+        if (!(over->tag & (skip | leafFace)) && x >= 0 && y >= 0 && x <= 1 && y <= 1 && (over->quad || x + y <= 1) && abs(dot(away, n)) < slack) return over->tag & faceMask;
+        if (over->next == nothing) return tag.x & faceMask;
+    }
+}
+
+inline bool cast(World w, primitive_acceleration_structure part, device const uint2 *tags, device const Overlay *overlays, uint plain, float3 from, float3 along, float limit, uint skip, bool any, thread Hit &hit) {
+    intersector<triangle_data> rays;
+    rays.assume_geometry_type(geometry_type::triangle);
+    rays.accept_any_intersection(any);
+    Search search = {tags, w.v.skins, w.v.patterns, plain, skip};
+    auto found = rays.intersect(ray(from, along, 0, limit), part, w.stops, search);
+    if (found.type != intersection_type::triangle) return false;
+    if (any) return true;
+    hit = {found.distance, uppermost(w.v, overlays, tags[found.geometry_id * plain + found.primitive_id], from + along * found.distance, along, skip)};
+    return true;
+}
+
+inline Hit nearest(World w, float3 from, float3 along, float limit, uint skip) {
+    Hit hit = {limit, nothing};
+    cast(w, w.fixed, w.v.tags, w.v.overlays, w.v.plain, from, along, limit, skip, false, hit);
+    if (w.v.flags & moves) cast(w, w.moving, w.v.movingTags, w.v.movingOverlays, w.v.movingPlain, from, along, hit.distance + sharedPlane, skip, false, hit);
+    return hit;
+}
+
+inline bool blocked(World w, float3 from, float3 along, float limit, uint skip) {
+    Hit hit;
+    if (cast(w, w.fixed, w.v.tags, w.v.overlays, w.v.plain, from, along, limit, skip, true, hit)) return true;
+    return (w.v.flags & moves) && cast(w, w.moving, w.v.movingTags, w.v.movingOverlays, w.v.movingPlain, from, along, limit, skip, true, hit);
+}
+
+struct Ray { float3 from, along; };
+
+inline Ray sight(constant View &v, float2 at) {
+    constant Eye &e = v.eye;
+    float2 p = (at - e.offset) / e.scale;
+    if (v.flags & fan) {
+        float along = e.run + p.y * e.rise;
+        return {float3(e.place), normalize(float3(e.cosine * p.x + along * e.sine, e.sine * p.x - along * e.cosine, e.rise - p.y * e.run))};
+    }
+    float along = p.y * e.rise + 300 * e.run;
+    return {float3(e.place) + float3(p.x * e.cosine + along * e.sine, along * e.cosine - p.x * e.sine, 300 * e.rise - p.y * e.run), float3(-e.run * e.sine, -e.run * e.cosine, -e.rise)};
+}
+
+inline bool holds(Room r, float3 p) { return p.x > r.x && p.y > r.y && p.x < r.x + r.width && p.y < r.y + r.depth && p.z > r.base - 0.6 && p.z < r.base + 9.6; }
+
+inline uint roomAt(constant View &v, float3 p, uint guess) {
+    if (guess != nowhere && holds(v.roomRows[guess], p)) return guess;
+    for (uint i = 0; i < v.rooms; ++i) if (holds(v.roomRows[i], p)) return i;
+    return nowhere;
+}
+
+inline bool withinHome(constant View &v, float3 p, float margin) {
+    for (uint i = 0; i < v.rooms; ++i) {
+        Room r = v.roomRows[i];
+        if (r.enclosed && p.x > r.x - margin && p.y > r.y - margin && p.x < r.x + r.width + margin && p.y < r.y + r.depth + margin && p.z > r.base - margin && p.z < r.base + 10) return true;
+    }
+    return false;
+}
+
+inline bool throughShaft(constant View &v, float3 from, float3 along) {
+    if (v.shafts == 0 || along.z >= 0) return false;
+    float3 p = from + along * ((v.floor - from.z) / along.z);
+    for (uint i = 0; i < v.shafts; ++i) {
+        float4 s = v.shaftRows[i];
+        if (p.x > s.x && p.y > s.y && p.x < s.x + s.z && p.y < s.y + s.w) return true;
+    }
+    return false;
+}
+
+template<typename T> struct Whole;
+template<> struct Whole<float> { using type = int; using bits = uint; };
+template<> struct Whole<float2> { using type = int2; using bits = uint2; };
+template<> struct Whole<float3> { using type = int3; using bits = uint3; };
+
+template<typename U> U hash(U a, U b) {
+    U x = a * 1821285621u + b * 3124139593u;
+    x = (x ^ (x >> 15)) * 2246822507u;
+    return x ^ (x >> 13);
+}
+inline uint hash(int a, int b) { return hash(as_type<uint>(a), as_type<uint>(b)); }
+inline int whole(float v) { return int(floor(v)); }
+
+template<typename T> T noise(T x, T y) {
+    using I = typename Whole<T>::type;
+    using U = typename Whole<T>::bits;
+    T left = floor(x), low = floor(y), u = x - left, s = y - low;
+    U a = as_type<U>(I(left)), b = as_type<U>(I(low));
+    u = u * u * (3 - 2 * u);
+    s = s * s * (3 - 2 * s);
+    T i = mix(T(hash(a, b) & 255), T(hash(a + 1, b) & 255), u);
+    T j = mix(T(hash(a, b + 1) & 255), T(hash(a + 1, b + 1) & 255), u);
+    return mix(i, j, s) / 255;
+}
+
+template<typename T> T layered(T x, T y, uint octaves) {
+    T sum = 0;
+    float weight = 0.5;
+    for (uint i = 0; i < octaves; ++i) {
+        sum += noise(x, y) * weight;
+        T turned = 0.8 * x - 0.6 * y;
+        y = (0.6 * x + 0.8 * y) * 2.03;
+        x = turned * 2.03;
+        weight *= 0.5;
+    }
+    return sum;
+}
+
+template<typename T> T smoothed(float low, float high, T v) { T t = saturate((v - low) / (high - low)); return t * t * (3 - 2 * t); }
+template<typename T> T groove(T v, float width, float soft) { return smoothed(0.5 - width - soft, 0.5 - width, abs(v - floor(v) - 0.5)); }
+
+inline float2 tiling(uint f) { return f == JadeTile ? float2(0.245, 1.09) : f == NavyTile ? float2(0.52, 0.52) : f == Brick ? float2(0.94, 0.36) : float2(0.65, 0.65); }
+
+inline bool isFlat(uint f) {
+    constexpr uint rough = 1 << Brick | 1 << JadeTile | 1 << ClayTile | 1 << NavyTile | 1 << Ashlar | 1 << Oak | 1 << Timber | 1 << Slat | 1 << TileRoofAlongX | 1 << TileRoofAlongY
+        | 1 << ZincRoofAlongX | 1 << ZincRoofAlongY | 1 << Fabric | 1 << Plaster | 1 << Grass | 1 << Road | 1 << Stone;
+    return !((rough >> f) & 1);
+}
+
+inline float3 relief(uint f, float3 x, float3 y, float3 z) {
+    float3 along = x + y;
+    switch (f) {
+        case Brick: {
+            float3 row = z / 0.36, low = floor(row), u = along / 0.94 + (low - floor(low * 0.5) * 2) * 0.5;
+            float3 joint = max(groove(u, 0.008, 0.02), groove(row, 0.02, 0.05));
+            return noise(along * 22, z * 22) * 0.004 - joint * 0.022;
+        }
+        case JadeTile: case ClayTile: case NavyTile: {
+            float2 t = tiling(f);
+            float3 u = along / t.x, s = z / t.y;
+            float3 joint = max(groove(u, 0.004 / t.x, 0.022 / t.x), groove(s, 0.004 / t.y, 0.022 / t.y));
+            return noise(along * 3.4 + floor(u) * 5, z * 3.4 + floor(s) * 7) * 0.0007 - joint * 0.012;
+        }
+        case Ashlar: {
+            float3 row = z * 0.91, u = along * 0.39 + floor(row) * 0.43;
+            float3 joint = max(groove(u, 0.004, 0.012), groove(row, 0.008, 0.022));
+            return layered(along * 9, z * 9, 3) * 0.006 - joint * 0.02;
+        }
+        case Oak: return (noise(x * 46, y * 0.9) * 0.6 + noise(x * 118, y * 2.1) * 0.4) * 0.0016;
+        case Timber: return (noise(along * 46, z * 0.9) * 0.6 + noise(along * 118, z * 2.1) * 0.4) * 0.0016;
+        case Slat: {
+            float3 strip = fract(along * 6.35);
+            return (smoothed(0.2, 0.3, strip) * (1 - smoothed(0.95, 1.0, strip)) - 1) * 0.03;
+        }
+        case TileRoofAlongX: case TileRoofAlongY: {
+            float3 row = z * 3.12, u = (f == TileRoofAlongX ? x : y) * 1.65;
+            u = u - floor(u) - 0.5;
+            return sqrt(max(0.26 - u * u, 0.0)) * 0.12 + (1 - row + floor(row)) * 0.05;
+        }
+        case ZincRoofAlongX: case ZincRoofAlongY: {
+            float3 u = (f == ZincRoofAlongX ? x : y) * 0.735;
+            return (1 - smoothed(0.02, 0.06, abs(u - floor(u + 0.5)))) * 0.09;
+        }
+        case Fabric: {
+            float3 u = (x + z) * 46, s = (y - z) * 46;
+            return (noise(u, s * 0.35) + noise(u * 0.35, s)) * 0.0022 + noise(u * 0.09, s * 0.09) * 0.004;
+        }
+        case Plaster: return layered(along * 13, (z + x * 0.2) * 13, 3) * 0.0012;
+        case Grass: return layered(x * 9, y * 9, 3) * 0.06;
+        case Road: return layered(x * 24, y * 24, 2) * 0.012;
+        case Stone: return noise(x * 7, (y + z) * 7) * 0.0012;
+        default: return 0;
+    }
+}
+
+struct Basis { float3 across, up; };
+
+inline Basis basis(float3 n) {
+    float sign = n.z < 0 ? -1 : 1, f = -1 / (sign + n.z), g = n.x * n.y * f;
+    return {float3(1 + sign * n.x * n.x * f, sign * g, -sign * n.x), float3(g, sign + n.y * n.y * f, -n.y)};
+}
+
+inline float clarity(uint f, float footprint) {
+    if (f == Grass) { float share = min(0.02 / footprint, 1.0); return share * share; }
+    return f == Road ? min(0.004 / footprint, 1.0) : 1;
+}
+
+inline float3 bumped(uint f, float3 p, float3 n, float footprint) {
+    float step = max(footprint, 0.008);
+    if (step > 0.3 || isFlat(f)) return n;
+    Basis b = basis(n);
+    float3 a = b.across * step, c = b.up * step;
+    float3 height = relief(f, p.x + float3(0, a.x, c.x), p.y + float3(0, a.y, c.y), p.z + float3(0, a.z, c.z)) * clarity(f, footprint);
+    float2 slope = clamp((height.yz - height.x) / step, -0.8, 0.8);
+    return normalize(n - b.across * slope.x - b.up * slope.y);
+}
+
+inline float variation(uint f, float3 p, bool roomed, float2 corner) {
+    float x = p.x, y = p.y, z = p.z;
+    switch (f) {
+        case Plaster: return float(int(hash(int((x + y) * 71), int(z * 74)) & 7) - 4);
+        case Grass: case Road: {
+            float2 n = noise(x * float2(0.19, 1.28), y * float2(0.19, 1.28)) - 0.5;
+            float speckle = int(hash(whole(x * 63), whole(y * 64)) & 31) - 16;
+            return f == Grass ? n.x * 21 + n.y * 10 + speckle / 3 : n.x * 9 + n.y * 4 + speckle * 0.25;
+        }
+        case Fabric: return (int(hash(int((x + z) * 62), int((y - z) * 62)) & 31) - 16) * 0.25;
+        case Oak: case Timber: {
+            float along = f == Oak ? y : z, across = f == Oak ? x : x + y, offset = 0;
+            if (f == Oak && roomed) {
+                int board = whole((across - corner.x) / 0.75);
+                float shift = (board - board / 3 * 3) * 2.6;
+                uint seed = hash(board, whole((along - corner.y - 1 - shift) / 8.3));
+                offset = int(seed & 15) - 7;
+                across += ((seed >> 11) & 255) * 0.063;
+            }
+            float2 wide = noise(across * float2(1.3, 7.8), along * float2(0.53, 0.86));
+            float grain = across + 0.065 * wide.x + 0.012 * wide.y;
+            float2 fine = noise(grain * float2(24, 91), along * float2(0.73, 1.3));
+            return offset + (wide.x - 0.5) * 9 + (fine.x - 0.5) * 13 + (fine.y - 0.5) * 13;
+        }
+        case Marble: {
+            float length = x + y * 0.61 + z * 0.82, cross = y + z * 1.13 - x * 0.54;
+            float vein = length * 0.44 + abs(fract(cross * 0.54) - 0.5) * 0.29 + abs(fract(cross * 0.99) - 0.5) * 0.095;
+            float distance = abs(fract(vein) - 0.5), grain = int(hash(int(length * 67), int(cross * 41)) & 7) - 4;
+            return grain - saturate(1 - distance * 55) * 18 - saturate(1 - distance * 11) * 10;
+        }
+        case Brick: case JadeTile: case ClayTile: case NavyTile: {
+            float2 t = tiling(f);
+            float u = x + y, row = floor(z / t.y);
+            if (f == Brick && (int(row) & 1)) u += t.x * 0.5;
+            float column = floor(u / t.x), a = u - column * t.x, b = z - row * t.y;
+            float edge = min(min(a, t.x - a), min(b, t.y - b));
+            if (edge < 0.006) return f == Brick ? 26 : 64;
+            return (int(hash(int(column), int(row)) & 15) - 7) + saturate(1 - edge * 51) * 18;
+        }
+        case Slat: {
+            float strip = (x + y) * 6.35, across = fract(strip);
+            if (across < 0.195) return -78;
+            if (across < 0.255) return -28;
+            if (across > 0.938) return 18;
+            return int(hash(int(strip * 14), int(z * 4)) & 7) - 4 + int(hash(whole(strip), 0) & 31) - 16;
+        }
+        case Ashlar: {
+            float row = floor(z * 0.91), u = (x + y) * 0.39 + row * 0.43;
+            if (abs(fract(u) - 0.5) > 0.493 || abs(z * 0.91 - row - 0.5) > 0.484) return -22;
+            return int(hash(int(u * 98), int(z * 52)) & 15) - 8 + int(hash(int(row), whole(u)) & 31) - 16;
+        }
+        case TileRoofAlongX: case TileRoofAlongY: {
+            float row = z * 3.12, u = (f == TileRoofAlongX ? x : y) * 1.65, s = fract(row);
+            float edge = s < 0.087 ? -28 : s > 0.88 ? 7 : 0;
+            return (int(hash(whole(u), whole(row)) & 15) - 15) + abs(fract(u) - 0.5) * 32 + edge;
+        }
+        case ZincRoofAlongX: case ZincRoofAlongY: {
+            float u = (f == ZincRoofAlongX ? x : y) * 0.735, seam = fract(u);
+            return seam < 0.035 ? 36 : seam < 0.085 ? -21 : int(hash(whole(u), 0) & 7) - 3;
+        }
+        case Stone: case Chip: {
+            int a = int(x * 71), b = int(y * 71);
+            uint v = hash(a / 4, b / 4);
+            if (f == Chip && (v & 15) < 2 && (a & 3) && (b & 3)) return v & 16 ? -66 : 33;
+            return int(hash(a, b) & 7) - 4;
+        }
+        default: return 0;
+    }
+}
+
+struct Surface { float3 normal, colour, glow; float rough, shine; uint body; };
+
+inline float2 glossOf(uint f) {
+    switch (f) {
+        case Enamel: return float2(0.055, 0.04);
+        case Polished: return float2(0.05, 0.1);
+        case Glazed: return float2(0.055, 0.05);
+        case Oak: return float2(0.04, 0.36);
+        case Timber: case Slat: return float2(0.04, 0.42);
+        case Marble: return float2(0.05, 0.13);
+        case Chip: return float2(0.045, 0.24);
+        case Stone: return float2(0.04, 0.34);
+        case JadeTile: case ClayTile: case NavyTile: return float2(0.055, 0.12);
+        case ZincRoofAlongX: case ZincRoofAlongY: return float2(0.16, 0.42);
+        case Plain: return float2(0.035, 0.46);
+        default: return float2(0, 1);
+    }
+}
+
+inline float3 curved(Curve c, float3 p, float3 flat) {
+    if (c.curvature[2] == 0 && abs(flat.z) > 0.99) return flat;
+    float z = p.z - c.center[2];
+    float3 away = p - float3(c.center) - float3(c.leanX * z, c.leanY * z, 0), core = c.core;
+    float3 n = (away - clamp(away, -core, core)) * float3(c.curvature);
+    float3 turned = n - float3(0, 0, c.leanX * n.x + c.leanY * n.y);
+    float size = dot(turned, turned);
+    return size < 1e-9 ? flat : turned * ((dot(turned, flat) < 0 ? -1 : 1) / sqrt(size));
+}
+
+inline float3 lawn(float3 c, float3 p) {
+    float3 n = noise(float3(p.x * 0.23, p.x * 0.9, p.x * 3.7 + p.y), float3(p.y * 0.23 + 7, p.y * 0.9 + 3, p.y * 3.7 - p.x));
+    return mix(mix(c, c * float3(1.32, 1.12, 0.78), n.x * 0.6 + n.y * 0.4), c * float3(0.7, 0.86, 0.72), n.z * 0.5);
+}
+
+inline Surface leafSurface(constant View &v, Skin skin, float3 p, float3 n) {
+    Foliage leaf = v.leaves[skin.link >> 12];
+    float3 away = p - float3(leaf.center), across = leaf.across, up = leaf.up;
+    float x = dot(away, across) / dot(across, across), y = dot(away, up) / dot(up, up);
+    float2 at = (float2(x, y) * 0.5 + 0.5) * 192;
+    float tone = any(at < 0) || any(at >= 192) ? 0 : v.patterns[(leaf.pattern * 192 + uint(at.y)) * 192 + uint(at.x)] / 200.0;
+    float3 lean = n * 0.55 + unitOr(across, float3(1, 0, 0)) * (x * 0.75 + (tone - 0.6) * 0.7) + unitOr(up, float3(0, 0, 1)) * (y * 0.65) + float3(0, 0, 0.4);
+    float3 shade = linear(skin.paint) * (0.34 + 0.66 * tone * tone);
+    return {unitOr(lean, n), leaf.blossom ? shade * 0.8 : greyed(shade, 0.16) * float3(0.68, 0.82, 0.52), 0, 1, 0, LeafBody};
+}
+
+inline Surface surfaceOf(constant View &v, Skin skin, float3 p, float3 n, float footprint) {
+    uint f = skin.paint >> 24, room = skin.link & 0xfff;
+    if (f == Leaf) return leafSurface(v, skin, p, n);
+    Surface s = {n, float3(skin.flat), 0, 1, 0, MatteBody};
+    if ((!isFlat(f) || f == Marble || f == Chip) && (footprint < 0.6 || f == Oak)) {
+        float2 corner = room == nowhere ? 0 : float2(v.roomRows[room].x, v.roomRows[room].y);
+        int change = int(variation(f, p, room != nowhere, corner) * min(0.05 / footprint, 1.0));
+        if (change != 0) {
+            s.colour = greyed(decoded(clamp(channels(skin.paint) + change, 0, 255)) * 0.86, 0.1);
+            if (f == Grass) s.colour = lawn(s.colour * 0.62, p);
+            if (f == Road) s.colour *= 0.62;
+        }
+    }
+    if (f == Brick && footprint < 0.2) {
+        float row = p.z / 0.36, u = (p.x + p.y) / 0.94 + (whole(row) & 1) * 0.5, blur = footprint / 0.36;
+        float joint = max(groove(u, 0.01, 0.01 + blur * 0.4), groove(row, 0.026, 0.01 + blur));
+        s.colour = mix(s.colour, float3(0.5, 0.46, 0.4), joint * 0.55 * (1 - footprint * 5));
+    }
+    s.normal = bumped(f, p, n, footprint);
+    bool dark = v.flags & night;
+    switch (f) {
+        case Lamp: s.glow = float3(skin.flat) * float3(1, 0.82, 0.6) * ((room == nowhere ? 1 : v.roomRows[room].gain) * (dark ? 2.6 : 4.2)); break;
+        case Glass: s.body = GlassBody; s.shine = 0.04; s.rough = 0; break;
+        case Mirror: s.body = MirrorBody; break;
+        case Window: {
+            s.body = WindowBody;
+            s.shine = 0.2;
+            s.rough = 0;
+            float fold = 0.5 + 0.5 * sin((p.x + p.y) * 19.477874);
+            if (dark) s.glow = float3(0.42, 0.2562, 0.1134) * (0.38 + 0.5 * saturate((p.z - floor(p.z * 0.1) * 10) * 0.13) + 0.16 * fold);
+            else s.colour = float3(0.13, 0.14, 0.145) + float3(0.17, 0.16, 0.145) * fold;
+            break;
+        }
+        case Frosted: s.shine = 0.05; s.rough = 0.35; if (dark) s.glow = float3(0.24, 0.168, 0.0912); break;
+        case Steel: s.body = MetalBody; s.rough = 0.27; break;
+        default: { float2 g = glossOf(f); s.shine = g.x; s.rough = g.y; }
+    }
+    return s;
+}
+
+inline float fresnel(float base, float cosine) { float f = 1 - saturate(cosine), g = f * f; return base + (1 - base) * g * g * f; }
+
+inline float specular(float3 view, float3 light, float3 n, float rough, float base) {
+    float3 h = unitOr(view + light, n);
+    float a = rough * rough * rough * rough, nh = saturate(dot(n, h)), nl = saturate(dot(n, light)), nv = saturate(dot(n, view));
+    float d = nh * nh * (a - 1) + 1;
+    float visible = 0.5 / (nl * sqrt(nv * nv * (1 - a) + a) + nv * sqrt(nl * nl * (1 - a) + a) + 1e-6);
+    return a / (3.1415927 * d * d + 1e-9) * visible * fresnel(base, dot(view, h));
+}
+
+inline float3 hemisphere(float3 n, float2 u) {
+    Basis b = basis(n);
+    float cosine, sine = sincos(circle * u.y, cosine), radius = sqrt(u.x);
+    return b.across * (radius * cosine) + b.up * (radius * sine) + n * sqrt(max(1 - u.x, 0.0));
+}
+
+inline float3 glossyDirection(float3 view, float3 n, float rough, float2 u) {
+    float alpha = rough * rough;
+    Basis b = basis(n);
+    float3 seen = normalize(float3(alpha * dot(view, b.across), alpha * dot(view, b.up), dot(view, n)));
+    float flat = dot(seen.xy, seen.xy);
+    float3 t = flat > 1e-9 ? float3(-seen.y, seen.x, 0) / sqrt(flat) : float3(1, 0, 0);
+    float cosine, sine = sincos(circle * u.y, cosine), radius = sqrt(u.x), x = radius * cosine, w = 0.5 * (1 + seen.z);
+    float y = (1 - w) * sqrt(max(1 - x * x, 0.0)) + w * radius * sine;
+    float3 h = t * x + cross(seen, t) * y + seen * sqrt(max(1 - x * x - y * y, 0.0));
+    float3 local = normalize(float3(alpha * h.xy, max(h.z, 1e-5)));
+    float3 facing = b.across * local.x + b.up * local.y + n * local.z;
+    return facing * (2 * dot(view, facing)) - view;
+}
+
+inline float3 skyColour(constant View &v, float3 d) {
+    if (d.z < 0) return v.ground;
+    float3 c = mix(float3(v.horizon), float3(v.zenith), sqrt(d.z));
+    if (v.flags & night) return c;
+    float g = max(dot(d, float3(v.sun)), 0.0);
+    return c + float3(v.sunlight) * (0.045 * g * g * g * g);
+}
+
+inline float3 skyLight(constant View &v, float3 d) {
+    float3 c = skyColour(v, d);
+    return v.flags & night ? c : mix(c, float3(1.04, 1, 0.95) * luminance(c), 0.6);
+}
+
+inline float studioShade(float3 key, float3 d) { float g = max(dot(d, key), 0.0); return 0.36 + 0.38 * d.z + 2.35 * g * g * g * g; }
+inline float3 studioLight(constant View &v, float3 key, float3 d) { return float3(v.tint) * (d.z < 0 ? 0.38 : studioShade(key, d)); }
+inline float3 around(constant View &v, float3 key, float3 d) { return v.flags & studio ? studioLight(v, key, d) : skyLight(v, d); }
+
+inline float star(float3 d) {
+    float u = atan2(d.y, d.x) * 260, s = d.z * 330;
+    uint h = hash(whole(u), whole(s));
+    float2 a = fract(float2(u, s)) - 0.5;
+    return (h & 511) < 3 && dot(a, a) < 0.1 ? ((h >> 9) & 7) * 0.09 : 0;
+}
+
+inline float3 ridges(constant View &v, float3 c, float angle, float slope) {
+    float3 horizon = v.horizon;
+    float glow = luminance(horizon);
+    const float tall[] = {1, 0.62, 0.34}, part[] = {0.52, 0.34, 0.17};
+    const float3 tones[] = {float3(0.42, 0.52, 0.62), float3(0.29, 0.38, 0.38), float3(0.19, 0.26, 0.19)};
+    for (uint i = 0; i < 3; ++i) {
+        float a = angle + i * 1.34;
+        float ridge = (0.05 + 0.02 * cos(7 * a) + 0.012 * sin(21 * a) + 0.004 * sin(53 * a) + 0.002 * cos(137 * a)) * tall[i];
+        float cover = smooth(-0.0009, 0.0009, ridge - slope);
+        if (cover == 0) continue;
+        float3 haze = mix(tones[i] * glow, horizon, part[i]);
+        if (i == 2) haze *= 0.86 + 0.3 * layered(a * 160, slope * 420, 3);
+        c = mix(c, haze * 0.8, cover);
+    }
+    return c;
+}
+
+inline float3 skyPicture(constant View &v, float3 d, bool direct) {
+    float3 sun = v.sun, sunlight = v.sunlight, c = skyColour(v, float3(d.xy, max(d.z, 0.0)));
+    bool dark = v.flags & night;
+    if (d.z > 0) {
+        float reach = 1.1 / (d.z + 0.11), x = d.x * reach + 7.3, y = d.y * reach + 2.1;
+        float density = layered(x, y, direct ? 6 : 3), cover = smooth(0.5, 0.74, density) * smooth(0.01, 0.2, d.z);
+        if (cover > 0) {
+            float toward = layered(x + sun.x * 0.22, y + sun.y * 0.22, direct ? 5 : 2), bright = saturate(0.62 + 2.4 * (density - toward));
+            c = mix(c, sunlight * (0.2 * bright) + float3(v.horizon) * 0.62, cover * (dark ? 0.5 : 0.86));
+        }
+        float g = dot(d, sun);
+        if (dark) {
+            if (direct) c += float3(0.5, 0.55, 0.7) * star(d);
+        } else if (g > 0.93) {
+            c += sunlight * (0.34 * exp(220 * log(g)));
+            if (direct && g > 0.99985) c += sunlight * 6;
+        }
+    }
+    float slope = d.z / sqrt(d.x * d.x + d.y * d.y + 1e-9);
+    if (slope < 0.09) c = ridges(v, c, atan2(d.x, -d.y), slope);
+    return d.z < 0 ? mix(c, float3(v.ground), smooth(0, 0.03, -d.z)) : c;
+}
+
+inline float3 reflectedSky(constant View &v, float3 d) { return v.flags & studio ? studioLight(v, v.key, d) : skyPicture(v, d, false); }
+
+inline uint2 sourcesOf(constant View &v, uint room) {
+    if (room == nowhere) return uint2(0, v.porch);
+    return uint2(v.roomRows[room].first, v.roomRows[room].count);
+}
+
+inline float weightOf(constant View &v, device const Source &s, float3 p, float3 n) {
+    float3 to = float3(s.place) - p;
+    float square = dot(to, to);
+    if (s.kind <= roomLamp) return max(dot(to, n) / sqrt(square) + 0.12, 0.0) * s.power / (square + 0.6) * 0.8;
+    if (s.kind == openWindow) {
+        float size = 1 / sqrt(square), facing = dot(to, float3(s.outward)) * size;
+        return (max(facing, 0.0) + 0.05) * max(dot(to, n) * size + min(s.span * size, 0.6), 0.0) * s.power / (square + 1) * v.horizon[1];
+    }
+    return square < 3000 && dot(to, n) > 0 ? s.power * 6 / (square + 0.4) : 0;
+}
+
+struct Choice { uint source; float share; };
+
+inline Choice choose(constant View &v, uint2 list, float3 p, float3 n, float pick) {
+    uint count = min(list.y, 32u);
+    float total = 0;
+    for (uint i = 0; i < count; ++i) total += weightOf(v, v.sources[list.x + i], p, n);
+    if (total <= 0) return {0, 0};
+    float left = pick * total;
+    for (uint i = 0;; ++i) {
+        float weight = weightOf(v, v.sources[list.x + i], p, n);
+        if (i + 1 == count || left < weight) return {list.x + i, weight > 0 ? total / weight : 0};
+        left -= weight;
+    }
+}
+
+struct Beacon { float3 along, power; float reach; uint skip; bool glossy; };
+
+inline Beacon beaconOf(constant View &v, Source s, float3 p, float2 u, float lift) {
+    Beacon dark = {float3(0, 0, 1), 0, 0, 0, true};
+    if (s.kind <= roomLamp) {
+        float cosine, sine = sincos(circle * u.y, cosine), radius = s.span * sqrt(u.x);
+        float3 to = float3(s.place) + float3(radius * cosine, radius * sine, s.kind == ceilingLamp ? 0 : 0.3 * (lift - 0.5)) - p;
+        float square = dot(to, to), far = sqrt(square);
+        float3 along = to / far;
+        float power = s.power / (square + 0.05) * (s.kind == ceilingLamp ? saturate(along.z * 1.1) : 1);
+        return {along, float3(s.outward) * power, far - s.cut, canopyFace | glassFace | lampFace, true};
+    }
+    if (s.kind == openWindow) {
+        float3 to = float3(s.place) + float3(s.along) * (2 * u.x - 1) + float3(0, 0, s.rise * (2 * u.y - 1)) - p;
+        float square = dot(to, to);
+        float3 along = to / sqrt(square);
+        float facing = dot(along, float3(s.outward));
+        if (facing <= 0 || along.z <= -0.01) return dark;
+        return {along, skyLight(v, along) * (s.power * facing / (square + 0.25) * 0.88), 2000, canopyFace | glassFace | leafFace, false};
+    }
+    float3 to = float3(s.place) - p;
+    float square = dot(to, to), far = sqrt(square);
+    if (square >= 3000) return dark;
+    return {to / far, float3(s.outward) * (s.power * 9 / (square + 0.4)), max(far - 0.5, 0.0), lampFace | glassFace, true};
+}
+
+inline bool reaches(World w, Beacon b, float3 p, float3 n, uint skip) { return b.reach <= 0 || !blocked(w, nudge(p, n), b.along, b.reach, b.skip | skip); }
+
+inline float3 stored(constant View &v, float3 surface, float3 n, uint room) {
+    uint r = roomAt(v, surface + n * 0.3, room);
+    Grid g = v.gridRows[r == nowhere ? 0 : r + 1];
+    float3 start = g.start, step = g.step, last = float3(g.wide - 1, g.deep - 1, g.high - 1);
+    float3 at = clamp((surface + n * (0.34 * min(step.x, 1.5)) - start) / step, 0, last);
+    float3 cell = max(min(floor(at), last - 1), 0), part = at - cell, rest = 1 - part, away = surface - start - cell * step, square = n * n, sum = 0;
+    uint3 side = uint3(n.x > 0 ? 0 : 1, n.y > 0 ? 2 : 3, n.z > 0 ? 4 : 5), toward = uint3(away.x < 0 ? 1 : 0, away.y < 0 ? 3 : 2, away.z < 0 ? 5 : 4);
+    uint base = g.first + (uint(cell.z) * g.deep + uint(cell.y)) * g.wide + uint(cell.x);
+    float total = 0;
+    for (uint i = 0; i < 8; ++i) {
+        bool3 far = bool3(i & 1, i & 2, i & 4);
+        device const Probe &p = v.probes[base + ((i >> 2) * g.deep + ((i >> 1) & 1)) * g.wide + (i & 1)];
+        float3 d = away - select(float3(0), step, far), share = select(rest, part, far);
+        float3 reach = float3(p.reach[far.x ? 1 : toward.x], p.reach[far.y ? 3 : toward.y], p.reach[far.z ? 5 : toward.z]);
+        float3 seen = clamp(1 - (abs(d) - reach - 0.15) * 3, 0.002, 1);
+        float weight = share.x * share.y * share.z * p.weight * clamp(dot(d, n) * -4, 0.002, 1.0) * seen.x * seen.y * seen.z;
+        sum += (float3(p.light[side.x]) * square.x + float3(p.light[side.y]) * square.y + float3(p.light[side.z]) * square.z) * weight;
+        total += weight;
+    }
+    return total > 0 ? sum / total : 0;
+}
+
+inline float openness(constant View &v, float3 p) {
+    Grid g = v.gridRows[0];
+    float2 last = float2(g.wide - 1, g.deep - 1), at = clamp((p.xy - float3(g.start).xy) / float3(g.step).xy, 0, last), cell = min(floor(at), last - 1), part = at - cell;
+    float sum = 0, total = 0;
+    for (uint k = 0; k < 4; ++k) {
+        device const Probe &q = v.probes[g.first + (uint(cell.y) + (k >> 1)) * g.wide + uint(cell.x) + (k & 1)];
+        float weight = (k & 1 ? part.x : 1 - part.x) * (k >> 1 ? part.y : 1 - part.y) * q.weight;
+        sum += weight * q.sky;
+        total += weight;
+    }
+    return total > 0 ? sum / total : 0;
+}
+
+inline float3 nightGlow(constant View &v, uint finish) {
+    if (!(v.flags & night)) return 0;
+    return finish == Window ? float3(0.294, 0.1793, 0.0794) : finish == Frosted ? float3(0.24, 0.168, 0.0912) : float3(0);
+}
+
+inline float3 bounced(World w, float3 from, float3 along, Hit hit, uint skip) {
+    constant View &v = w.v;
+    Skin skin = v.skins[hit.face];
+    uint finish = skin.paint >> 24;
+    if (finish == Lamp) return 0;
+    float3 p = from + along * hit.distance, n = skin.normal, sun = v.sun;
+    if (dot(n, along) > 0) n = -n;
+    float3 arriving = v.flags & lit ? stored(v, p, n, skin.link & 0xfff) : 0;
+    float slope = dot(n, sun);
+    if ((v.flags & sunny) && slope > 0 && !blocked(w, nudge(p, n), sun, 2000, (skip & shaftFace) | glassFace)) arriving += float3(v.sunlight) * (slope * inversePi);
+    float3 light = nightGlow(v, finish) + float3(skin.flat) * arriving;
+    float value = luminance(light), most = v.flags & night ? 3 : v.flags & ceilings ? 4 : 9;
+    return value > most ? light * (most / value) : light;
+}
+
+inline float3 openSky(constant View &v, float3 d, uint room) {
+    if (room == nowhere || !v.roomRows[room].portal) return around(v, v.key, d);
+    return d.z > 0 ? float3(0) : float3(v.ground);
+}
+
+inline uint mixed(uint x) {
+    x = (x ^ (x >> 16)) * 0x7feb352d;
+    x = (x ^ (x >> 15)) * 0x846ca68b;
+    return x ^ (x >> 16);
+}
+inline uint scramble(uint from, uint seed) {
+    uint x = reverse_bits(from);
+    x ^= x * 0x3d20adea;
+    x += seed;
+    x *= (seed >> 16) | 1;
+    x ^= x * 0x05526c56;
+    x ^= x * 0x53a22864;
+    return reverse_bits(x);
+}
+inline float2 unitPair(uint2 bits) { return float2(bits >> 8) / 16777216; }
+inline float2 chance(uint index, uint dimension) {
+    uint seed = mixed(0x51ed270b + 0x9e3779b9 * (dimension + 1)), i = scramble(index, seed), second = 0;
+    uint first = reverse_bits(i);
+    for (uint s = 0x80000000; i != 0; i >>= 1, s ^= s >> 1) if (i & 1) second ^= s;
+    return unitPair(uint2(scramble(first, mixed(seed ^ 0xa511e9b3)), scramble(second, mixed(seed ^ 0x63d83595))));
+}
+
+inline float3 axis(uint k) { float3 a = 0; a[k >> 1] = k & 1 ? -1 : 1; return a; }
+
+inline float3 directLight(World w, float3 p, float3 n, uint room, float pick, float2 u) {
+    Choice c = choose(w.v, sourcesOf(w.v, room), p, n, pick);
+    if (c.share <= 0) return 0;
+    Beacon b = beaconOf(w.v, w.v.sources[c.source], p, u, pick);
+    float slope = dot(b.along, n);
+    if (slope <= 0 || luminance(b.power) <= 0 || !reaches(w, b, p, n, shaftFace)) return 0;
+    return b.power * (slope * c.share * inversePi);
+}
+
+#define SCENE constant View &v [[buffer(0)]], constant Task &t [[buffer(1)]]
+#define WORLD primitive_acceleration_structure fixed [[buffer(2)]], primitive_acceleration_structure moving [[buffer(3)]], intersection_function_table<triangle_data> stops [[buffer(5)]]
+
+[[kernel]] void bake(SCENE, WORLD, uint index [[thread_position_in_grid]]) {
+    World w = {v, fixed, moving, stops};
+    uint grid = 0;
+    while (index >= v.gridRows[grid].first + v.gridRows[grid].wide * v.gridRows[grid].deep * v.gridRows[grid].high) ++grid;
+    Grid g = v.gridRows[grid];
+    uint i = index - g.first, room = grid == 0 ? nowhere : grid - 1, skip = shaftFace | canopyFace | glassFace;
+    float3 p = float3(g.start) + float3(g.step) * float3(i % g.wide, i / g.wide % g.deep, i / (g.wide * g.deep)), light[6] = {};
+    Probe probe;
+    float reach[6];
+    bool confined = true;
+    for (uint k = 0; k < 6; ++k) {
+        reach[k] = nearest(w, p, axis(k), 100, skip).distance;
+        probe.reach[k] = reach[k];
+        if (reach[k] > 3.2) confined = false;
+    }
+    for (uint k = 0; k < 6; k += 2) if (reach[k] + reach[k + 1] < 1) confined = true;
+    if (grid == 0 && roomAt(v, p, nowhere) != nowhere) confined = true;
+    float distances = 0, sky = 0, count = t.count;
+    for (uint j = 0; j < t.count; ++j) {
+        float rise = 1 - (2 * j + 1) / count, flat = sqrt(1 - rise * rise), cosine, sine = sincos(j * 2.3999632 + t.step, cosine);
+        float3 d = float3(flat * cosine, flat * sine, rise), arriving;
+        Hit hit = nearest(w, p, d, 2000, skip);
+        if (hit.face == nothing) {
+            arriving = openSky(v, d, room);
+            if (rise > 0) sky += 4 * rise * (v.rooms > 0 ? studioShade(v.key, d) / 1.245 : 1);
+        } else {
+            arriving = bounced(w, p, d, hit, skip);
+            if (!(v.flags & lit)) {
+                Skin skin = v.skins[hit.face];
+                float3 n = skin.normal;
+                if (dot(n, d) > 0) n = -n;
+                float2 s = chance(j, 5);
+                arriving += float3(skin.flat) * directLight(w, p + d * hit.distance, n, skin.link & 0xfff, s.x, float2(s.y, chance(j, 6).x));
+            }
+        }
+        distances += min(hit.distance, 4.0);
+        for (uint k = 0; k < 3; ++k) light[k * 2 + (d[k] > 0 ? 0 : 1)] += arriving * (abs(d[k]) * 4 / count);
+    }
+    uint2 list = sourcesOf(v, room);
+    uint tries = t.count / 12;
+    for (uint s = 0; s < min(list.y, 32u); ++s) {
+        for (uint j = 0; j < tries; ++j) {
+            Beacon b = beaconOf(v, v.sources[list.x + s], p, chance(j, 7 + s), (j + 0.5) / tries);
+            if (luminance(b.power) <= 0 || !reaches(w, b, p, b.along, shaftFace)) continue;
+            for (uint k = 0; k < 3; ++k) light[k * 2 + (b.along[k] > 0 ? 0 : 1)] += b.power * (abs(b.along[k]) * inversePi / tries);
+        }
+    }
+    for (uint k = 0; k < 6; ++k) probe.light[k] = packed_half3(half3(light[k]));
+    probe.sky = sky / count;
+    probe.weight = confined || distances / count < 1 ? 0.004 : 1;
+    ((device Probe *)t.to)[index] = probe;
+}
+
+struct Pixel { float4 sharp, cover, soft, gloss, shine, open, place; float3 normal; uint lean; };
+struct Record { uint geometric, view, material, gloss; };
+
+inline uint pixelCount(constant View &v) { return v.eye.size.x * v.eye.size.y; }
+inline device uint *liveRow(constant View &v, uint k) { return (device uint *)v.planes + k * pixelCount(v); }
+inline device Record *records(constant View &v) { return (device Record *)liveRow(v, 8); }
+
+inline uint joined(float3 c) {
+    c = min(c, 32000);
+    float peak = max(max3(c.x, c.y, c.z), 2e-5);
+    int power = (as_type<int>(peak) >> 23) - 126;
+    uint3 bits = min(uint3(c * as_type<float>((136 - power) << 23) + 0.5), 511u);
+    return bits.x | bits.y << 9 | bits.z << 18 | uint(power + 16) << 27;
+}
+inline float3 parted(uint from) { return float3(from & 511, (from >> 9) & 511, (from >> 18) & 511) * as_type<float>((int(from >> 27) + 102) << 23); }
+
+template<bool live> float4 placeOf(constant View &v, uint i) {
+    if (!live) return v.places[i];
+    float far = as_type<half>(ushort(liveRow(v, 2)[i] >> 16));
+    return far < 0 ? float4(0, 0, 0, far) : float4(float3(((device packed_float3 *)v.places)[i]), far);
+}
+
+template<bool live> Pixel load(constant View &v, uint i) {
+    if (live) {
+        uint state = liveRow(v, 2)[i], count = state & 3;
+        return {float4(parted(liveRow(v, 0)[i]), count), float4(parted(liveRow(v, 1)[i]), (state >> 2) & 3), 0, 0, state & 16 ? float4(parted(liveRow(v, 3)[i]), 0) : 0,
+            float4(state & 32 ? parted(liveRow(v, 4)[i]) : 0, ((state >> 6) & 1023) / 341.0), placeOf<true>(v, i), unpacked(v.normals[i]), count > 1 ? v.leans[i] : 0};
+    }
+    device const float4 *p = v.planes;
+    uint n = pixelCount(v);
+    return {p[i], p[n + i], p[2 * n + i], p[3 * n + i], p[4 * n + i], p[5 * n + i], v.places[i], unpacked(v.normals[i]), v.leans[i]};
+}
+template<bool live> void store(constant View &v, uint i, Pixel x, bool first) {
+    if (live) {
+        bool glossy = any(x.shine.xyz > 0), open = any(x.open.xyz > 0);
+        liveRow(v, 0)[i] = joined(x.sharp.xyz);
+        liveRow(v, 1)[i] = joined(x.cover.xyz);
+        liveRow(v, 2)[i] = uint(x.sharp.w) | uint(x.cover.w) << 2 | uint(glossy) << 4 | uint(open) << 5 | uint(min(x.open.w, 3.0) * 341 + 0.5) << 6 | uint(as_type<ushort>(half(x.place.w))) << 16;
+        if (glossy) liveRow(v, 3)[i] = joined(x.shine.xyz);
+        if (open) liveRow(v, 4)[i] = joined(x.open.xyz);
+        if (!first) v.leans[i] = x.lean;
+        else {
+            v.normals[i] = packed(x.normal);
+            if (x.place.w > 0) ((device packed_float3 *)v.places)[i] = x.place.xyz;
+        }
+        return;
+    }
+    uint n = pixelCount(v);
+    v.planes[i] = x.sharp;
+    v.planes[n + i] = x.cover;
+    v.planes[2 * n + i] = x.soft;
+    v.planes[3 * n + i] = x.gloss;
+    v.planes[4 * n + i] = x.shine;
+    v.planes[5 * n + i] = x.open;
+    v.leans[i] = x.lean;
+    if (!first) return;
+    v.places[i] = x.place;
+    v.normals[i] = packed(x.normal);
+}
+
+struct Moment { bool first, picked; uint cell; float2 gather, light, pick, sun; };
+
+inline float3 sunAt(constant View &v, float2 u, float spread) {
+    float3 sun = v.sun;
+    Basis b = basis(sun);
+    float cosine, sine = sincos(circle * u.y, cosine), radius = spread * sqrt(u.x);
+    return normalize(sun + b.across * (radius * cosine) + b.up * (radius * sine));
+}
+
+inline float3 averaged(float4 c) { return c.w > 0 ? c.xyz / c.w : 0; }
+
+inline float4 remembered(constant View &v, float3 place, float3 n) {
+    if (v.most == 0) return 0;
+    constant Eye &e = v.past;
+    float3 q = place - float3(e.place);
+    bool wide = v.flags & pastFan;
+    float side = wide ? e.sine : -e.sine, along = wide ? q.x * e.sine - q.y * e.cosine : q.x * e.sine + q.y * e.cosine, far = along * e.run + q.z * e.rise;
+    if (wide && far < 0.01) return 0;
+    float scale = wide ? e.scale / far : e.scale;
+    float2 p = float2(q.x * e.cosine + q.y * side, along * e.rise - q.z * e.run) * scale + e.offset + 0.5;
+    if (!all(p >= 0 && p < float2(e.size) + 1)) return 0;
+    uint2 at = uint2(p);
+    float2 part = p - float2(at);
+    float cell = (wide ? length(q) : 1) / e.scale + 0.01, total = 0;
+    float4 sum = 0;
+    for (uint k = 0; k < 4; ++k) {
+        uint2 u = at + uint2(k & 1, k >> 1);
+        if (any(u == 0) || any(u > e.size)) continue;
+        Trail t = v.trails[(u.y - 1) * e.size.x + u.x - 1];
+        if (t.light.w < 0 || dot(unpacked(t.normal), n) < 0.9 || abs(dot(float3(t.place) - place, n)) > cell) continue;
+        float share = (k & 1 ? part.x : 1 - part.x) * (k >> 1 ? part.y : 1 - part.y);
+        sum += float4(t.light) * share;
+        total += share;
+    }
+    if (total < 0.05 || sum.w <= 0) return 0;
+    float4 light = sum / total;
+    float weight = min(light.w, v.most);
+    return float4(light.xyz * weight, weight);
+}
+
+struct Spot { float3 p, geometric, view; float facing; Surface m; uint room; bool lamp; uint skip; float3 through, light; float travelled; };
+
+inline float leafSlope(float slope) { return slope > 0 ? 0.25 + 0.75 * slope : 0.25 - 0.3 * slope; }
+
+inline float4 lampLight(World w, Spot a, Moment c) {
+    constant View &v = w.v;
+    Choice choice = choose(v, sourcesOf(v, a.room), a.p, a.m.normal, c.pick.x);
+    if (choice.share <= 0) return 0;
+    Beacon b = beaconOf(v, v.sources[choice.source], a.p, c.light, c.gather.x);
+    float slope = dot(b.along, a.m.normal);
+    if (a.m.body == LeafBody) slope = leafSlope(slope);
+    if (slope <= 0 || luminance(b.power) <= 0 || dot(b.along, a.geometric) <= 0 || !reaches(w, b, a.p, a.geometric, a.skip)) return 0;
+    bool metal = a.m.body == MetalBody;
+    float gloss = b.glossy && a.m.rough > 0.09 && (a.m.shine > 0 || metal) ? 3.1415927 * specular(a.view, b.along, a.m.normal, a.m.rough, metal ? 0.9 : a.m.shine) : 0;
+    return float4(b.power * (slope * inversePi * choice.share), gloss);
+}
+
+inline float3 arriving(World w, float3 from, float3 d, uint room, uint skip) {
+    Hit hit = nearest(w, from, d, 2000, skip);
+    return hit.face == nothing ? openSky(w.v, d, room) : bounced(w, from, d, hit, skip);
+}
+
+inline float3 image(World w, float3 from, float3 d, uint skip) {
+    Hit hit = nearest(w, from, d, 400, skip);
+    if (hit.face == nothing) return reflectedSky(w.v, d);
+    uint paint = w.v.skins[hit.face].paint;
+    return paint >> 24 == Lamp ? linear(paint) * float3(2.6, 2.1, 1.5) : bounced(w, from, d, hit, skip);
+}
+
+inline float3 glance(World w, float3 from, float3 d, uint skip) {
+    constant View &v = w.v;
+    Hit hit = nearest(w, from, d, 300, skip | canopyFace | glassFace);
+    if (hit.face != nothing) return linear(v.skins[hit.face].paint) * (v.flags & ceilings ? 0.3 : 0.8);
+    return (v.flags & ceilings) || v.rooms > 0 ? around(v, v.ownKey, d) : skyPicture(v, d, false);
+}
+
+template<bool live> void backdrop(World w, Moment s, thread Pixel &x, float3 from, float3 d, uint bounce, float3 through, float3 light, uint skip) {
+    constant View &v = w.v;
+    bool wide = v.flags & fan;
+    if (s.first) {
+        x.normal = wide ? float3(0) : float3(0, 0, -1);
+        x.place = float4(0, 0, 0, -1);
+    }
+    x.sharp.w += 1;
+    if (wide) {
+        float3 c = skyPicture(v, d, bounce == 0);
+        if (bounce == 0) c *= v.flags & night ? 0.3 : v.flags & sunset ? 0.72 : 1;
+        if (v.flags & indoors) c *= 0.34;
+        x.open.xyz += light + through * c;
+        x.cover.w += 1;
+        return;
+    }
+    float shade = 1;
+    if (bounce == 0 && skip != 0 && d.z < 0 && (s.picked || !s.first)) {
+        float3 p = from + d * ((v.level - from.z) / d.z), above = p + float3(0, 0, 0.002), sun = v.sun;
+        bool bright = (v.flags & sunny) && v.rooms == 0;
+        uint ignored = shaftFace | canopyFace;
+        if (!live && !s.first) {
+            if (bright) sun = sunAt(v, s.sun, 0.02);
+            float3 up = hemisphere(float3(0, 0, 1), s.gather);
+            shade = blocked(w, above, up, 400, ignored) ? 0.12 : v.rooms > 0 ? studioShade(v.ownKey, up) / 1.245 : 1;
+        } else {
+            Grid g = v.gridRows[0];
+            float2 low = float3(g.start).xy, high = low + float3(g.step).xy * float2(g.wide - 1, g.deep - 1), away = max(low - p.xy, p.xy - high);
+            float fade = 1 - saturate(max(away.x, away.y) / 24);
+            shade = 1 - (1 - saturate(openness(v, p))) * fade * fade * 0.88;
+        }
+        if (bright) shade = 0.5 * shade + (blocked(w, above, sun, 2000, ignored) ? 0 : 0.5);
+    }
+    x.open.w += shade;
+}
+
+inline bool expect(World w, Spot a, bool glossy, bool first, thread float4 &soft, thread float4 &gloss) {
+    constant View &v = w.v;
+    float3 n = a.m.normal, mirrored = metal::reflect(-a.view, n);
+    float4 kept = 0;
+    if (soft.w == 0) {
+        if (first) kept = remembered(v, a.p, n);
+        soft = kept.w > 0 ? kept : float4(stored(v, a.p, n, a.room) * v.prior, v.prior);
+    }
+    if (glossy && gloss.w == 0) {
+        bool above = dot(mirrored, a.geometric) > 0;
+        float3 seen = above && a.m.rough < 0.267 ? image(w, nudge(a.p, a.geometric), mirrored, canopyFace | glassFace | a.skip) : stored(v, a.p, above ? mirrored : n, a.room);
+        gloss = float4(seen * v.prior, v.prior);
+    }
+    return kept.w > 0;
+}
+
+inline void gather(World w, Moment s, Spot a, bool glossy, float reflect, thread float4 &soft, thread float4 &gloss) {
+    float3 n = a.m.normal, outside = nudge(a.p, a.geometric);
+    uint skip = canopyFace | glassFace | a.skip;
+    float odds = a.m.body == MetalBody ? 1 : glossy ? clamp(reflect, 0.12, 0.85) : 0;
+    float4 lamp = lampLight(w, a, s);
+    bool diffuse = s.pick.y >= odds;
+    if (!diffuse && !glossy) return;
+    float3 d = diffuse ? hemisphere(n, s.gather) : glossyDirection(a.view, n, a.m.rough, s.gather), light = diffuse ? lamp.xyz : lamp.xyz * (lamp.w / max(reflect, 0.02));
+    bool up = dot(d, a.geometric) > 0;
+    if (up || (diffuse && a.m.body == LeafBody)) light += arriving(w, up ? outside : nudge(a.p, -a.geometric), d, a.room, skip);
+    if (diffuse) soft += float4(light, 1);
+    else gloss += float4(light, 1);
+}
+
+template<bool live> void lightUp(World w, Moment s, thread Pixel &x, Spot a, float2 lean) {
+    constant View &v = w.v;
+    Surface m = a.m;
+    float3 n = m.normal, through = a.through;
+    bool metal = m.body == MetalBody;
+    float dim = (v.flags & indoors) && (a.room == nowhere || !v.roomRows[a.room].enclosed) && !withinHome(v, a.p, 0.9) ? 0.22 : 1;
+    float reflect = metal ? 1 : m.shine > 0 ? fresnel(m.shine, a.facing) * (1 - 0.55 * m.rough) : 0;
+    float3 tint = metal ? through * m.colour : through, extra = a.light + through * m.glow;
+    float3 matte = metal || a.lamp ? float3(0) : through * m.colour * ((1 - reflect) * dim);
+    bool crisp = m.rough < 0.06, plain = m.rough > 0.4 && !metal && live, glossy = !crisp && !plain && reflect > 0;
+    if (plain) matte += tint * (reflect * dim);
+    x.cover += float4(matte, 1);
+    if (glossy && !a.lamp) x.shine.xyz += tint * (reflect * dim);
+    bool agrees = true;
+    if (s.first) {
+        x.normal = n;
+        x.place = float4(a.p, a.travelled);
+        if (live && s.picked) {
+            uint material = a.room | uint(m.rough * 255 + 0.5) << 12 | m.body << 20 | uint(glossy) << 24 | uint(a.lamp) << 25 | uint(a.skip != 0) << 26;
+            records(v)[s.cell] = {packed(a.geometric), packed(a.view), material, pack_float_to_unorm2x16(float2(reflect, m.shine))};
+        }
+    } else if (x.place.w > 0) {
+        float cell = (v.flags & fan ? a.travelled : 1) / v.eye.scale;
+        agrees = abs(dot(a.p - x.place.xyz, x.normal)) < cell + 0.01 && dot(a.geometric, x.normal) > 0.5;
+        if (!agrees) x.lean += 1u << (abs(lean.x) > abs(lean.y) ? (lean.x < 0 ? 0 : 8) : lean.y < 0 ? 16 : 24);
+    }
+    x.sharp.w += 1;
+    if (a.lamp) {
+        x.sharp.xyz += extra * dim;
+        return;
+    }
+    float3 outside = nudge(a.p, a.geometric);
+    if (crisp && reflect > 0) {
+        float3 mirrored = metal::reflect(-a.view, n);
+        if (m.body == WindowBody && !(v.flags & fan)) mirrored.z = abs(mirrored.z);
+        if (dot(mirrored, a.geometric) > 0) extra += tint * image(w, outside, mirrored, canopyFace | glassFace | a.skip) * reflect;
+    }
+    if (!live && agrees) expect(w, a, glossy, s.first, x.soft, x.gloss);
+    if (v.flags & sunny) {
+        float3 sun = !live && !s.first ? sunAt(v, s.sun, 0.011) : float3(v.sun);
+        float slope = dot(n, sun), side = dot(a.geometric, sun);
+        bool leafy = m.body == LeafBody;
+        if (leafy) slope = leafSlope(slope);
+        if (slope > 0 && (side > 0 || leafy) && !blocked(w, side < 0 ? nudge(a.p, -a.geometric) : outside, sun, 2000, shaftFace | glassFace)) {
+            float3 beam = float3(v.sunlight) * slope, seen = matte * beam * inversePi;
+            if (m.rough > 0.09 && reflect > 0) seen += tint * beam * (specular(a.view, sun, n, m.rough, metal ? 0.9 : m.shine) * dim);
+            extra += seen / dim;
+        }
+    }
+    x.sharp.xyz += extra * dim;
+    if (!live && agrees) gather(w, s, a, glossy, reflect, x.soft, x.gloss);
+}
+
+template<bool live> void look(World w, Moment s, thread Pixel &x, uint2 pixel, float2 shift) {
+    constant View &v = w.v;
+    Ray r = sight(v, float2(pixel) + shift);
+    uint skip = throughShaft(v, r.from, r.along) ? 0 : shaftFace;
+    float3 through = 1, light = 0;
+    float travelled = 0;
+    bool paned = false;
+    for (uint bounce = 0; bounce < 6; ++bounce) {
+        Hit hit = nearest(w, r.from, r.along, 5000, skip | canopyFace);
+        if (hit.face == nothing) return backdrop<live>(w, s, x, r.from, r.along, bounce, through, light, skip);
+        travelled += hit.distance;
+        Skin skin = v.skins[hit.face];
+        float3 p = r.from + r.along * hit.distance, view = -r.along, geometric = skin.normal, round;
+        if (dot(geometric, r.along) > 0) geometric = -geometric;
+        uint finish = skin.paint >> 24, shape = skin.link >> 12;
+        round = shape == 0xfffff || finish == Leaf ? geometric : curved(v.curves[shape], p, geometric);
+        Surface m = surfaceOf(v, skin, p, round, (v.flags & fan ? travelled : 1) / v.eye.scale);
+        float facing = dot(m.normal, view);
+        if (m.body != LeafBody && facing < 0.02) {
+            m.normal = unitOr(m.normal + view * (0.03 - facing), geometric);
+            facing = dot(m.normal, view);
+        }
+        facing = saturate(facing);
+        if (m.body == GlassBody) {
+            float reflect = fresnel(0.05, facing);
+            if (!paned) light += through * glance(w, nudge(p, geometric), metal::reflect(r.along, m.normal), skip) * reflect;
+            paned = true;
+            through *= float3(0.93, 0.96, 0.955) * (1 - reflect);
+            r.from = nudge(p, -geometric);
+        } else if (m.body == MirrorBody) {
+            through *= float3(0.86, 0.88, 0.88);
+            r = {nudge(p, geometric), metal::reflect(r.along, m.normal)};
+        } else {
+            return lightUp<live>(w, s, x, {p, geometric, view, facing, m, skin.link & 0xfff, finish == Lamp, skip, through, light, travelled}, shift - 0.5);
+        }
+    }
+}
+
+inline uint rank(uint2 at) {
+    uint a = at.x ^ at.y, y = at.y;
+    return ((a & 1) << 5) | ((y & 1) << 4) | ((a & 2) << 2) | ((y & 2) << 1) | ((a & 4) >> 1) | ((y & 4) >> 2);
+}
+
+inline Moment momentOf(constant View &v, constant Pass &pass, uint2 at, bool first) {
+    device const uint2 *slot = v.slots + rank(at & 7) * 4;
+    return {first, true, 0, unitPair(pass.points[0] ^ slot[0]), unitPair(pass.points[1] ^ slot[1]), unitPair(pass.points[2] ^ slot[2]), unitPair(pass.points[3] ^ slot[3])};
+}
+
+[[kernel]] void expose(SCENE, WORLD, constant Pass *passes [[buffer(4)]], uint2 id [[thread_position_in_grid]]) {
+    uint2 at = id + uint2(0, t.step);
+    uint i = at.y * v.eye.size.x + at.x;
+    bool fresh = t.first == 0;
+    Pixel x = {};
+    if (!fresh) x = load<false>(v, i);
+    for (uint k = 0; k < t.count; ++k) look<false>({v, fixed, moving, stops}, momentOf(v, passes[k], at, fresh && k == 0), x, at, passes[k].shift);
+    store<false>(v, i, x, fresh);
+}
+
+[[kernel]] void exposeLive(SCENE, WORLD, uint2 at [[thread_position_in_grid]]) {
+    uint2 cell = at / v.coarse;
+    Moment s = {true, all(at == cell * v.coarse + v.shift), cell.y * v.film.x + cell.x, 0, 0, 0, 0};
+    Pixel x = {};
+    look<true>({v, fixed, moving, stops}, s, x, at, 0.5);
+    store<true>(v, at.y * v.eye.size.x + at.x, x, true);
+}
+
+[[kernel]] void gatherLight(SCENE, WORLD, constant Pass *passes [[buffer(4)]], uint2 at [[thread_position_in_grid]]) {
+    World w = {v, fixed, moving, stops};
+    uint2 u = at * v.coarse + v.shift;
+    uint i = u.y * v.eye.size.x + u.x, cell = at.y * v.film.x + at.x;
+    Pixel x = load<true>(v, i);
+    Record r = records(v)[cell];
+    float4 soft = 0, gloss = 0;
+    bool seen = x.place.w > 0, glossy = seen && (r.material & 1 << 24);
+    if (!seen) soft = float4(float3(x.open.w / max(x.sharp.w - x.cover.w, 1.0)), 1);
+    else if (!(r.material & 1 << 25)) {
+        float2 mirror = unpack_unorm2x16_to_float(r.gloss);
+        Surface m = {x.normal, 0, 0, ((r.material >> 12) & 255) / 255.0, mirror.y, (r.material >> 20) & 15};
+        Spot a = {x.place.xyz, unpacked(r.geometric), unpacked(r.view), 0, m, r.material & 0xfff, false, r.material & 1 << 26 ? shaftFace : 0, 0, 0, 0};
+        Moment s = momentOf(v, passes[0], at, true);
+        if (!expect(w, a, glossy, true, soft, gloss) || (at.x + at.y + passes[0].tick) % 2 == 0) gather(w, s, a, glossy, mirror.x, soft, gloss);
+    }
+    float size = 1.6 * v.coarse / v.eye.scale * (seen && (v.flags & fan) ? x.place.w : 1);
+    half4 light = half4(half3(averaged(soft)), 0);
+    v.guides[cell] = {packed_float3(x.place.xyz), v.normals[i], rsqrt(max(seen ? soft.w : x.sharp.w, 1.0)) * (seen ? 1 : -1), glossy ? size : -size};
+    ((device Received *)t.to)[cell] = {light, gloss.w > 0 ? half4(half3(averaged(gloss)), 0) : seen ? light : half4(0)};
+}
+
+inline bool differs(float3 n, float near, float before, float3 m, float far, float after) {
+    if (near < 0 || far < 0) return (near < 0) != (far < 0);
+    return abs(near - far) > 0.02 * near + 0.02 || abs(before - after) > 0.3 * (before + after) + 0.02 || dot(n, m) < 0.86;
+}
+
+[[kernel]] void findEdges(SCENE, uint2 at [[thread_position_in_grid]]) {
+    device const uint *sharp = liveRow(v, 0), *cover = liveRow(v, 1), *state = liveRow(v, 2);
+    int2 size = int2(v.eye.size);
+    uint i = at.y * size.x + at.x;
+    float3 normal = unpacked(v.normals[i]);
+    float near = as_type<half>(ushort(state[i] >> 16)), before = luminance(parted(sharp[i]) + parted(cover[i]));
+    const int2 beside[] = {int2(1, 0), int2(-1, 0), int2(0, 1), int2(0, -1)};
+    bool edge = false;
+    for (uint k = 0; k < 4 && !edge; ++k) {
+        int2 u = int2(at) + beside[k];
+        if (any(u < 0) || any(u >= size)) continue;
+        uint j = u.y * size.x + u.x;
+        edge = differs(normal, near, before, unpacked(v.normals[j]), as_type<half>(ushort(state[j] >> 16)), luminance(parted(sharp[j]) + parted(cover[j])));
+    }
+    uint count = simd_sum(uint(edge)), place = simd_prefix_exclusive_sum(uint(edge));
+    if (count == 0) return;
+    uint first = simd_is_first() ? atomic_fetch_add_explicit(&v.desk->edges, count, memory_order_relaxed) : 0;
+    first = simd_broadcast_first(first);
+    if (edge) v.edges[first + place] = i;
+}
+
+[[kernel]] void countEdges(SCENE, uint at [[thread_position_in_grid]]) {
+    v.desk->groups[0] = (atomic_load_explicit(&v.desk->edges, memory_order_relaxed) + 63) / 64;
+    v.desk->groups[1] = 1;
+    v.desk->groups[2] = 1;
+}
+
+[[kernel]] void refineEdges(SCENE, WORLD, uint k [[thread_position_in_grid]]) {
+    if (k >= atomic_load_explicit(&v.desk->edges, memory_order_relaxed)) return;
+    uint i = v.edges[k];
+    uint2 at = uint2(i % v.eye.size.x, i / v.eye.size.x);
+    Pixel x = load<true>(v, i);
+    look<true>({v, fixed, moving, stops}, {}, x, at, float2(0.17, 0.3));
+    look<true>({v, fixed, moving, stops}, {}, x, at, float2(0.83, 0.7));
+    store<true>(v, i, x, false);
+}
+
+[[kernel]] void settle(SCENE, uint2 at [[thread_position_in_grid]]) {
+    device const float4 *p = v.planes;
+    uint n = pixelCount(v), y = at.y * v.film.x, i = y + at.x;
+    float4 place = v.places[i], soft = p[2 * n + i], gloss = p[3 * n + i];
+    bool seen = place.w > 0, glossy = false;
+    float size = 1.6 / v.eye.scale * (seen && (v.flags & fan) ? place.w : 1);
+    Received light = {half4(half3(averaged(soft)), 0), half4(0)};
+    if (!seen) light.soft = half4(half3(p[5 * n + i].w / max(p[i].w - p[n + i].w, 1.0)), 0);
+    else light.gloss = gloss.w > 0 ? half4(half3(averaged(gloss)), 0) : light.soft;
+    for (uint k = 0; k < 8; ++k) {
+        uint column = (at.x & ~7u) + k;
+        if (column < v.film.x && p[3 * n + y + column].w > 0) glossy = true;
+    }
+    ((device Received *)t.to)[i] = light;
+    v.guides[i] = {packed_float3(place.xyz), v.normals[i], rsqrt(max(seen ? soft.w : p[i].w, 1.0)) * (seen ? 1 : -1), glossy ? size : -size};
+}
+
+struct Taps {
+    float4 sum;
+    float square, total, mean, tolerance;
+    void start(float4 c, bool first, float doubt) {
+        mean = luminance(c.xyz);
+        float spread = first ? mean * doubt * 12 : c.w * (2 + doubt * 12);
+        sum = c * 4;
+        square = mean * mean * 4;
+        total = 4;
+        tolerance = 1 / (spread + mean * 0.006 + 1e-5);
+    }
+    void add(float4 c, float away, float share) {
+        float other = luminance(c.xyz), apart = (other - mean) * tolerance, fade = 1 + (away + apart * apart) * 0.25;
+        fade *= fade;
+        float weight = share / (fade * fade);
+        sum += c * weight;
+        square += other * other * weight;
+        total += weight;
+    }
+    half4 finish(bool first, float doubt) {
+        float4 c = sum / total;
+        float middle = luminance(c.xyz);
+        c.w = first ? min(sqrt(max(square / total - middle * middle, 0.0)), middle * doubt * 2.5) : c.w * 0.55;
+        return half4(c);
+    }
+};
+
+[[kernel]] void smoothLight(SCENE, uint2 at [[thread_position_in_grid]]) {
+    device const Received *from = (device const Received *)t.from;
+    uint o = at.y * v.film.x + at.x;
+    Guide g = v.guides[o];
+    float3 n = unpacked(g.normal), p = g.place;
+    bool first = t.step == 1, glossy = g.reach > 0;
+    float reach = 1 / (abs(g.reach) * t.step + 0.004), doubt = abs(g.doubt);
+    Taps soft, gloss;
+    soft.start(float4(from[o].soft), first, doubt);
+    if (glossy) gloss.start(float4(from[o].gloss), first, doubt);
+    for (int y = -1; y <= 1; ++y) {
+        for (int x = -1; x <= 1; ++x) {
+            int2 u = int2(at) + int2(x, y) * int(t.step);
+            if ((x == 0 && y == 0) || any(u < 0) || any(u >= int2(v.film))) continue;
+            uint k = u.y * v.film.x + u.x;
+            float turn = dot(n, unpacked(v.guides[k].normal));
+            if (turn <= 0) continue;
+            float away = abs(dot(n, float3(v.guides[k].place) - p)) * reach;
+            turn *= turn;
+            turn *= turn;
+            turn *= turn;
+            float share = turn * turn * (x == 0 || y == 0 ? 2 : 1);
+            soft.add(float4(from[k].soft), away, share);
+            if (glossy) gloss.add(float4(from[k].gloss), away, share);
+        }
+    }
+    Received out;
+    out.soft = soft.finish(first, doubt);
+    out.gloss = glossy ? gloss.finish(first, doubt) : out.soft;
+    ((device Received *)t.to)[o] = out;
+}
+
+[[kernel]] void keep(SCENE, uint2 at [[thread_position_in_grid]]) {
+    uint i = at.y * t.step * v.film.x + at.x * t.step;
+    Guide g = v.guides[i];
+    v.trails[at.y * (v.film.x / t.step) + at.x] = {g.place, g.normal, half4(((device const Received *)t.from)[i].soft.xyz, g.doubt > 0 ? 1 / (g.doubt * g.doubt) : -1)};
+}
+
+struct Light { float3 soft, gloss; };
+
+inline Light nearby(constant View &v, device const Received *film, uint2 at, float4 place, float3 n, bool edge) {
+    if (v.coarse == 1) {
+        Received r = film[at.y * v.film.x + at.x];
+        return {float3(r.soft.xyz), float3(r.gloss.xyz)};
+    }
+    float2 q = (float2(at) - float2(v.shift)) / v.coarse, low = floor(q), part = q - low;
+    float3 soft = 0, gloss = 0;
+    float total = 0;
+    bool open = v.coarse == 2 && !edge && all(at > 0) && all(at + 1 < v.eye.size);
+    for (uint k = 0; k < 4; ++k) {
+        int2 u = int2(low) + int2(k & 1, k >> 1);
+        float weight = (k & 1 ? part.x : 1 - part.x) * (k >> 1 ? part.y : 1 - part.y);
+        if (weight == 0 || any(u < 0) || any(u >= int2(v.film))) continue;
+        uint c = u.y * v.film.x + u.x;
+        if (!open) {
+            Guide g = v.guides[c];
+            float turn = dot(unpacked(g.normal), n), rest = 2.01 - abs(dot(float3(g.place) - place.xyz, n)) / (abs(g.reach) + 0.004);
+            if (turn < 0.5 || rest <= 0) continue;
+            weight *= turn * turn * turn * turn * rest;
+        }
+        soft += float3(film[c].soft.xyz) * weight;
+        gloss += float3(film[c].gloss.xyz) * weight;
+        total += weight;
+    }
+    if (total > 0) return {soft / total, gloss / total};
+    if (place.w < 0) return {float3(1), float3(0)};
+    float3 light = stored(v, place.xyz, n, nowhere);
+    return {light, light};
+}
+
+template<bool live> Light leaning(constant View &v, device const Received *film, uint2 at, uint lean, float solid) {
+    Light sum = {0, 0};
+    float total = 0, other = 0;
+    for (uint k = 0; k < 5; ++k) {
+        float share = k == 4 ? max(solid - other, total == 0 ? 1.0 : 0.0) : float((lean >> (8 * k)) & 255);
+        if (share <= 0) continue;
+        other += share;
+        uint2 u = at;
+        if (k == 0) u.x -= min(at.x, 1u);
+        if (k == 1) u.x = min(at.x + 1, v.eye.size.x - 1);
+        if (k == 2) u.y -= min(at.y, 1u);
+        if (k == 3) u.y = min(at.y + 1, v.eye.size.y - 1);
+        uint i = u.y * v.eye.size.x + u.x;
+        float4 place = placeOf<live>(v, i);
+        if (place.w <= 0) continue;
+        Light light = nearby(v, film, u, place, unpacked(v.normals[i]), true);
+        sum.soft += light.soft * share;
+        sum.gloss += light.gloss * share;
+        total += share;
+    }
+    total = max(total, 1.0);
+    return {sum.soft / total, sum.gloss / total};
+}
+
+struct Tally { float3 light, albedo, sky; float cover, shade; bool solid; };
+
+template<bool live> Tally tallyOf(constant View &v, device const Received *film, uint2 at, bool every) {
+    Pixel x = load<live>(v, at.y * v.eye.size.x + at.x);
+    float count = max(x.sharp.w, 1.0), part = x.cover.w;
+    bool edge = every || (live && x.sharp.w > 1);
+    if (part == 0) return {0, 0, 0, 0, nearby(v, film, at, x.place, x.normal, edge).soft.x, false};
+    float3 albedo = x.cover.xyz / part, shine = x.shine.xyz / part;
+    Light e = {0, 0};
+    if (x.place.w > 0) e = x.lean == 0 ? nearby(v, film, at, x.place, x.normal, edge) : leaning<live>(v, film, at, x.lean, part);
+    else if (luminance(albedo + shine) != 0) {
+        if (x.soft.w > 0) {
+            e.soft = averaged(x.soft);
+            e.gloss = x.gloss.w > 0 ? averaged(x.gloss) : e.soft;
+        } else e = leaning<live>(v, film, at, 0x01010101, 0);
+    }
+    float shade = part >= count ? 1 : x.place.w > 0 ? x.open.w / (count - part) : nearby(v, film, at, x.place, x.normal, edge).soft.x;
+    return {x.sharp.xyz / part + albedo * e.soft + shine * e.gloss, albedo, x.open.xyz / part, part / count, shade, x.open.x == 0};
+}
+
+template<bool live> [[kernel]] void sampleLight(SCENE, uint k [[thread_position_in_grid]]) {
+    uint at = k * t.step;
+    Tally y = tallyOf<live>(v, (device const Received *)t.from, uint2(at % v.eye.size.x, at / v.eye.size.x), true);
+    float3 bare = luminance(y.albedo) > 0 ? y.light / max(y.albedo, 0.03) : y.light;
+    v.readings[k] = {half4(half3(y.light), 0), half4(half3(bare), y.solid ? 1 : 0)};
+    if (!y.solid) return;
+    float3 c = bare / (luminance(bare) + 0.02);
+    for (uint i = 0; i < 3; ++i) atomic_fetch_add_explicit(&v.desk->sum[i], c[i], memory_order_relaxed);
+    atomic_fetch_add_explicit(&v.desk->count, 1, memory_order_relaxed);
+}
+template [[host_name("sampleLight")]] [[kernel]] void sampleLight<false>(SCENE, uint);
+template [[host_name("sampleLightLive")]] [[kernel]] void sampleLight<true>(SCENE, uint);
+
+[[kernel]] void balanceLight(SCENE, uint at [[thread_position_in_grid]]) {
+    device Desk &d = *v.desk;
+    float3 sum;
+    for (uint i = 0; i < 3; ++i) sum[i] = atomic_exchange_explicit(&d.sum[i], 0, memory_order_relaxed);
+    float size = luminance(sum);
+    if (size <= 0) return;
+    float3 gain = powr(size / max(sum, 1e-9), t.strength);
+    d.balance = mix(float3(d.balance), gain / luminance(gain), t.change);
+}
+
+[[kernel]] void sortLight(SCENE, uint k [[thread_position_in_grid]]) {
+    Reading r = v.readings[k];
+    if (r.bare.w == 0) return;
+    float value = sqrt(max(luminance(float3(r.light.xyz) * float3(v.desk->balance)) * luminance(float3(r.bare.xyz)) * 0.34, 0.0));
+    atomic_fetch_add_explicit(&v.desk->levels[uint(clamp((log2(value + 1e-5) + 14) * 6, 0.0, 127.0))], 1, memory_order_relaxed);
+}
+
+[[kernel]] void exposeLight(SCENE, uint at [[thread_position_in_grid]]) {
+    device Desk &d = *v.desk;
+    float count = atomic_exchange_explicit(&d.count, 0, memory_order_relaxed), low = count * 0.12, high = count * 0.9, seen = 0, part = 0, level = 0;
+    for (uint i = 0; i < 128; ++i) {
+        float held = atomic_exchange_explicit(&d.levels[i], 0, memory_order_relaxed), taken = min(seen + held, high) - max(seen, low);
+        seen += held;
+        if (taken <= 0) continue;
+        level += taken * (i + 0.5);
+        part += taken;
+    }
+    float chosen = v.flags & overhead ? 1 : count == 0 ? t.unlit : t.target / (exp2(level / part / 6 - 14) + 1e-4);
+    d.exposure += (chosen - d.exposure) * t.change;
+    atomic_store_explicit(&d.edges, 0, memory_order_relaxed);
+}
+
+template<bool live> [[kernel]] void compose(SCENE, uint2 at [[thread_position_in_grid]]) {
+    Tally y = tallyOf<live>(v, (device const Received *)t.from, at, false);
+    uint i = at.y * v.eye.size.x + at.x;
+    v.lines[i] = half4(half3((y.sky + y.light * float3(v.desk->balance)) * v.desk->exposure), y.cover);
+    v.veils[i] = min(y.shade, 1.0);
+}
+template [[host_name("compose")]] [[kernel]] void compose<false>(SCENE, uint2);
+template [[host_name("composeLive")]] [[kernel]] void compose<true>(SCENE, uint2);
+
+[[kernel]] void findGlow(SCENE, uint2 at [[thread_position_in_grid]], uint2 size [[threads_per_grid]]) {
+    float3 sum = 0;
+    for (uint y = at.y * 4; y < min(at.y * 4 + 4, v.eye.size.y); ++y) {
+        for (uint x = at.x * 4; x < min(at.x * 4 + 4, v.eye.size.x); ++x) {
+            float3 c = float3(v.lines[y * v.eye.size.x + x].xyz);
+            float value = luminance(c);
+            if (value > 1) sum += c * (min(value - 1, 7.0) / value);
+        }
+    }
+    t.to[at.y * size.x + at.x] = half4(half3(sum / 16), 0);
+}
+
+[[kernel]] void blurGlow(SCENE, uint2 at [[thread_position_in_grid]], uint2 size [[threads_per_grid]]) {
+    float3 sum = 0;
+    float total = 0;
+    int2 along = t.step ? int2(0, 1) : int2(1, 0);
+    for (int i = -9; i <= 9; ++i) {
+        int2 u = int2(at) + along * i;
+        if (any(u < 0) || any(u >= int2(size))) continue;
+        float weight = exp(i * i * -0.035);
+        sum += float3(t.from[u.y * size.x + u.x].xyz) * weight;
+        total += weight;
+    }
+    t.to[at.y * size.x + at.x] = half4(half3(sum / total), 0);
+}
+
+inline float3 toned(float3 from) {
+    float least = min3(from.x, from.y, from.z);
+    float3 c = from - (least < 0.08 ? least - 6.25 * least * least : 0.04);
+    float peak = max3(c.x, c.y, c.z);
+    if (peak < 0.76) return c;
+    float next = 1 - 0.24 * 0.24 / (peak + 0.24 - 0.76), part = 1 - 1 / (0.9 * (peak - next) + 1);
+    return mix(c * (next / peak), float3(next), part);
+}
+
+inline float dither(uint2 at) {
+    uint grain = at.x * 0x6c8e9cf5 + at.y * 0xba369649;
+    grain = (grain ^ (grain >> 15)) * 0x85ebca6b;
+    grain ^= grain >> 13;
+    return (float(grain & 1023) - 511.5) / 1023;
+}
+
+[[kernel]] void develop(SCENE, uint2 at [[thread_position_in_grid]]) {
+    uint2 size = (v.eye.size + 3) / 4;
+    uint i = at.y * v.eye.size.x + at.x;
+    half4 line = v.lines[i];
+    float2 u = max(float2(at) * 0.25 - 0.375, 0.0);
+    uint2 low = uint2(u), high = min(low + 1, size - 1);
+    float2 part = u - float2(low);
+    float3 above = mix(float3(t.from[low.y * size.x + low.x].xyz), float3(t.from[low.y * size.x + high.x].xyz), part.x);
+    float3 below = mix(float3(t.from[high.y * size.x + low.x].xyz), float3(t.from[high.y * size.x + high.x].xyz), part.x);
+    float3 c = saturate(toned(float3(line.xyz) + mix(above, below, part.y) * 0.14));
+    float3 ink = 255 * select(1.055 * powr(c, 1 / 2.4) - 0.055, 12.92 * c, c <= 0.0031308) + dither(at);
+    float cover = line.w, most = cover == 1 ? 255 : (cover + (1 - cover) * (v.flags & overhead ? 0.4 : 0.62) * (1 - float(v.veils[i]))) * 255 + 0.5;
+    uint3 seen = uint3(clamp(ink * cover + 0.5, 0, most));
+    ((device uint *)t.to)[i] = uint(most) << 24 | seen.x << 16 | seen.y << 8 | seen.z;
+}
+"#

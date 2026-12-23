@@ -103,7 +103,7 @@ pub fn App.light_posts(mut app: App) -> Vec<light.Post> {
     posts
 }
 
-pub fn App.advance_still(mut app: App, budget: f32) -> bool needs { std.tasks.Tasks, std.sys.Clock } {
+pub fn App.advance_still(mut app: App, budget: f32) -> bool needs { std.tasks.Tasks, std.sys.Clock, light.Graphics } {
     let taken = std.mem.take(mut app.export_view.still)
     let .Some(still) = move taken else { return false }
     if !still.light.advance(budget, 0.0).done {

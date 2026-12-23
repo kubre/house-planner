@@ -133,11 +133,11 @@ fn World.beacon(w: World, sky: Sky, s: Sources, i: u64, p: simd<f32, 4>, u: f32,
 struct Choice { source: u64, share: f32 }
 
 fn World.choose(w: World, s: Sources, p: simd<f32, 4>, n: simd<f32, 4>, sky: f32, pick: f32) -> Option<Choice> {
-    let count = s.count()
+    let count = std.num.min(s.count(), MOST_SOURCES)
     if count == 0 { return .None }
     let weights: [f32; 32] = [0.0; 32]
     let total: f32 = 0.0
-    for i in 0..std.num.min(count, MOST_SOURCES) {
+    for i in 0..count {
         weights[i] = w.weight(s, i, p, n, sky)
         total += weights[i]
     }

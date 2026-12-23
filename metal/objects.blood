@@ -1,0 +1,68 @@
+namespace metal
+
+@derive(Copy)
+@repr(C)
+struct Size { width: u64, height: u64 = 1, depth: u64 = 1 }
+
+@derive(Copy)
+@repr(C)
+struct StructureSizes { structure: u64, scratch: u64, refit: u64 }
+
+pub shareable extern service Objects {
+    fn class(name: std.ffi.CStr) -> u64 = "objc_getClass"
+    fn selector(name: std.ffi.CStr) -> u64 = "sel_registerName"
+    fn open_pool() -> u64 = "objc_autoreleasePoolPush"
+    fn close_pool(pool: u64) = "objc_autoreleasePoolPop"
+    fn default_device() -> u64 = "MTLCreateSystemDefaultDevice"
+
+    fn send(object: u64, selector: u64) -> u64 = "objc_msgSend"
+    fn send_one(object: u64, selector: u64, a: u64) -> u64 = "objc_msgSend"
+    fn send_two(object: u64, selector: u64, a: u64, b: u64) -> u64 = "objc_msgSend"
+fn send_pipeline(object: u64, selector: u64, descriptor: u64, options: u64, reflection: u64, @ptr mut problem: [u64]) -> u64 = "objc_msgSend"
+    fn send_library(object: u64, selector: u64, source: u64, options: u64, @ptr mut problem: [u64]) -> u64 = "objc_msgSend"
+    fn send_text(object: u64, selector: u64, bytes: [u8], encoding: u64) -> u64 = "objc_msgSend"
+    fn send_words(object: u64, selector: u64, @ptr words: [u32], size: u64, index: u64) = "objc_msgSend"
+    fn send_list(object: u64, selector: u64, @ptr objects: [u64], count: u64, usage: u64) = "objc_msgSend"
+    fn send_sizes(object: u64, selector: u64, move grid: Size, move group: Size) = "objc_msgSend"
+    fn send_counted(object: u64, selector: u64, counts: u64, offset: u64, move group: Size) = "objc_msgSend"
+    fn send_structure(object: u64, selector: u64, structure: u64, descriptor: u64, scratch: u64, offset: u64) = "objc_msgSend"
+    fn send_refit(object: u64, selector: u64, structure: u64, descriptor: u64, destination: u64, scratch: u64, offset: u64) = "objc_msgSend"
+    fn sizes(object: u64, selector: u64, descriptor: u64) -> StructureSizes = "objc_msgSend"
+    fn agrees(object: u64, selector: u64) -> bool = "objc_msgSend"
+    fn agrees_on(object: u64, selector: u64, a: u64) -> bool = "objc_msgSend"
+    fn agrees_within(object: u64, selector: u64, a: u64, b: u64) -> bool = "objc_msgSend"
+    fn seconds(object: u64, selector: u64) -> f64 = "objc_msgSend"
+
+    fn shared_queue(priority: u64, flags: u64) -> u64 = "dispatch_get_global_queue"
+    fn run_later(queue: u64, context: u64, work: u64) = "dispatch_async_f"
+    fn run_each(count: u64, queue: u64, context: u64, work: u64) = "dispatch_apply_f"
+
+    fn copy_rows(to: u64, @ptr from: [simd<f32, 4>], size: u64) -> u64 = "memcpy"
+    fn copy_words(to: u64, @ptr from: [u32], size: u64) -> u64 = "memcpy"
+    fn copy_bytes(to: u64, @ptr from: [u8], size: u64) -> u64 = "memcpy"
+    fn copy_out(@ptr mut to: [u32], from: u64, size: u64) -> u64 = "memcpy"
+    fn lend(words: u64, count: u64, one: u64, unit: u64, take: (mut [u64]) -> i32) = "bsearch"
+}
+
+pub shareable extern service Compilers {
+    @c_symbol("metal_compile") fn library() -> std.ffi.CFn<fn(u64) -> ()>
+    @c_symbol("metal_compile_kernel") fn kernel() -> std.ffi.CFn<fn(u64, u64) -> ()>
+}
+
+pub bundle Host = { Objects, Compilers }
+
+fn Objects.ask(object: u64, name: std.ffi.CStr) -> u64 needs { Objects } { Objects.send(object, Objects.selector(name)) }
+fn Objects.ask_for(object: u64, name: std.ffi.CStr, value: u64) -> u64 needs { Objects } { Objects.send_one(object, Objects.selector(name), value) }
+fn Objects.ask_two(object: u64, name: std.ffi.CStr, a: u64, b: u64) -> u64 needs { Objects } { Objects.send_two(object, Objects.selector(name), a, b) }
+
+fn Objects.text(value: str) -> u64 needs { Objects } {
+    Objects.send_text(Objects.ask(Objects.class(c"NSString"), c"alloc"), Objects.selector(c"initWithBytes:length:encoding:"), std.bytes.of_str(value), 4)
+}
+
+fn Objects.word(address: u64) -> u64 needs { Objects } {
+    let word: u64 = 0
+    Objects.lend(address, 1, 1, 1, { mut words => { word = words[0]; 0 } })
+    word
+}
+
+fn Objects.set_word(address: u64, value: u64) needs { Objects } { Objects.lend(address, 1, 1, 1, { mut words => { words[0] = value; 0 } }) }

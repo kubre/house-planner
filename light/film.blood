@@ -61,8 +61,8 @@ fn Film.resize(mut f: Film, width: u64, height: u64, most: u64, coarse: u64, tur
     f.width = width
     f.height = height
     f.coarse = coarse
-    f.shift_x = if coarse == 1 { 0 } else { (turn >> 1) ^ (turn & 1) }
-    f.shift_y = if coarse == 1 { 0 } else { turn & 1 }
+    f.shift_x = coarse / 2 * ((turn >> 1 ^ turn) & 1) + ((turn >> 3 ^ turn >> 2) & 1)
+    f.shift_y = coarse / 2 * (turn & 1) + (turn >> 2 & 1)
     f.wide = (width + coarse - 1) / coarse
     f.high = (height + coarse - 1) / coarse
     f.phase = 0
@@ -289,7 +289,7 @@ fn Film.smooth(mut f: Film, step: u64, from: u64, to: u64) needs { std.tasks.Tas
     f.spare = move out
 }
 
-@inline fn Film.stride(f: Film) -> u64 { TRAIL / f.coarse }
+@inline fn Film.stride(f: Film) -> u64 { std.num.max(TRAIL / f.coarse, 1) }
 
 fn Film.keep(f: Film, blocks: [Block], mut trails: [Trail], from: u64, to: u64) needs { std.tasks.Tasks } {
     let stride = f.stride()
@@ -321,7 +321,7 @@ fn Film.keep(f: Film, blocks: [Block], mut trails: [Trail], from: u64, to: u64) 
 }
 
 fn Film.trail_camera(f: Film, c: Camera) -> Camera {
-    let by = 1.0 / TRAIL.to_f32()
+    let by = 1.0 / (f.stride() * f.coarse).to_f32()
     Camera { scale: c.scale * by, offset_x: (c.offset_x - f.shift_x.to_f32() - 0.5) * by + 0.5, offset_y: (c.offset_y - f.shift_y.to_f32() - 0.5) * by + 0.5, ..c }
 }
 

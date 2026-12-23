@@ -48,7 +48,7 @@ run-mac: mac
 		plutil -lint "$$app/Contents/Info.plist"; touch "$$app"; \
 		/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$$app"; \
 		for pid in $$(pgrep -x HousePlanner); do \
-			if ps -p "$$pid" -o command= | grep -Fq "$$app/Contents/MacOS/HousePlanner"; then kill -USR1 "$$pid"; fi; \
+			if ps -p "$$pid" -o command= | grep -Fq "$$app/Contents/MacOS/HousePlanner"; then kill -TERM "$$pid"; while kill -0 "$$pid" 2>/dev/null; do sleep 0.1; done; fi; \
 		done; open "$$app"'
 
 web: build/web/index.html

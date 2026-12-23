@@ -160,7 +160,7 @@ fn Planner.send_file(mut p: Planner, mut w: window.Window) {
     if std.mem.take(mut p.app.export_view.file) is .Some(file) { w.download(file.name, file.bytes) }
 }
 
-pub fn Planner.develop(mut p: Planner, event: window.Event, mut w: window.Window) needs { std.tasks.Tasks, std.sys.Clock } {
+pub fn Planner.develop(mut p: Planner, event: window.Event, mut w: window.Window) needs { std.tasks.Tasks, std.sys.Clock, light.Graphics } {
     if p.app.export_view.still is .Some(_) {
         if event is .Timer && p.app.advance_still(PICTURE_TURN) {
             p.send_file(mut w)

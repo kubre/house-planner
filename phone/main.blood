@@ -14,7 +14,7 @@ extern service Turns { @c_symbol("planner_turn") fn planner() -> std.ffi.CFn<fn(
 @c_fn("planner_turn") fn turn(activity: u64, _same: u64) -> i32 {
     provide { std.Unsafe } {
         provide { window.AndroidHost, window.JavaCall, std.sys.SystemFs, std.sys.Clock.Live } {
-            provide { window.Storage.Folder(window.activity_folder(activity)), std.tasks.PoolTasks } {
+            provide { window.Storage.Folder(window.activity_folder(activity)), std.tasks.PoolTasks, light.Graphics.Absent } {
                 window.turn_activity<app.Planner>(activity, { mut p, event, mut w =>
                     p.receive(event, mut w)
                     p.develop(event, mut w)

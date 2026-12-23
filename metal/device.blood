@@ -1,0 +1,197 @@
+namespace metal
+
+const APPLE_SILICON: u64 = 1007
+const METAL_THREE: u64 = 5001
+const PRIVATE_STORE: u64 = 32
+const REFITTED: u64 = 1
+const USER_INITIATED: u64 = 0x19
+const COMPLETED: u64 = 4
+const GROUP: u64 = 8
+const HEADER: u64 = 3
+const FILTER_SLOT: u64 = 5
+
+@derive(Copy)
+pub struct Device {
+    device: u64 = 0
+    queue: u64 = 0
+    compiled: u64 = 0
+    programs: u64 = 0
+    count: u64 = 0
+}
+
+struct Compilation { device: Device, source: u64, names: Vec<u64>, filter: u64 }
+
+pub fn Device.open(source: str, names: [str], filter: str) -> Device needs { Host } {
+    let pool = Objects.open_pool()
+    let device = Objects.default_device()
+    let suits = device != 0 && Objects.agrees_on(device, Objects.selector(c"supportsFamily:"), APPLE_SILICON) && Objects.agrees_on(device, Objects.selector(c"supportsFamily:"), METAL_THREE)
+        && Objects.agrees(device, Objects.selector(c"supportsRaytracing"))
+    let d = Device {}
+    if suits {
+        let programs = Objects.ask_two(device, c"newBufferWithLength:options:", 8 * (HEADER + 2 * names.len()), 0)
+        d = Device { device, queue: Objects.ask(device, c"newCommandQueue"), compiled: Objects.ask(device, c"newSharedEvent"), programs: Objects.ask(programs, c"contents"), count: names.len() }
+        let task = Compilation { device: d, source: Objects.text(source), names: [Objects.text(name) for name in names], filter: Objects.text(filter) }
+        Objects.run_later(Objects.shared_queue(USER_INITIATED, 0), std.hot.box_new_shared<Compilation>(move task), Compilers.library().raw())
+    }
+    Objects.close_pool(pool)
+    d
+}
+
+@target(os: "macos") @c_fn("metal_compile")
+fn compile_library(job: u64) needs { Host } {
+    let task = std.hot.box_into_inner<Compilation>(job)
+    let d = task.device
+    let pool = Objects.open_pool()
+    let problem: [u64; 1] = [0]
+    let library = Objects.send_library(d.device, Objects.selector(c"newLibraryWithSource:options:error:"), task.source, 0, mut problem)
+    if library != 0 {
+        Objects.set_word(d.programs, d.device)
+        Objects.set_word(d.programs + 8, d.count)
+        Objects.set_word(d.programs + 16, Objects.ask_for(library, c"newFunctionWithName:", task.filter))
+        for i in 0..d.count { Objects.set_word(d.pipeline(i), Objects.ask_for(library, c"newFunctionWithName:", task.names[i])) }
+        if d.holds(HEADER + d.count) {
+            Objects.run_each(d.count, Objects.shared_queue(USER_INITIATED, 0), d.programs, Compilers.kernel().raw())
+            if d.holds(HEADER + 2 * d.count) { let _ = Objects.ask_for(d.compiled, c"setSignaledValue:", 1) }
+        }
+    }
+    Objects.close_pool(pool)
+}
+
+fn Device.pipeline(d: Device, kernel: u64) -> u64 { d.programs + 8 * (HEADER + kernel) }
+
+fn Device.holds(d: Device, count: u64) -> bool needs { Objects } {
+    for i in 0..count { if Objects.word(d.programs + 8 * i) == 0 { return false } }
+    true
+}
+
+@target(os: "macos") @c_fn("metal_compile_kernel")
+fn compile_kernel(programs: u64, index: u64) needs { Host } {
+    let pool = Objects.open_pool()
+    let problem: [u64; 1] = [0]
+    let place = programs + 8 * (HEADER + index)
+    let filter = Objects.word(programs + 16)
+    let linked = Objects.ask(Objects.class(c"MTLLinkedFunctions"), c"linkedFunctions")
+    let _ = Objects.ask_for(linked, c"setFunctions:", Objects.ask_for(Objects.class(c"NSArray"), c"arrayWithObject:", filter))
+    let descriptor = Objects.ask(Objects.class(c"MTLComputePipelineDescriptor"), c"new")
+    let _ = Objects.ask_for(descriptor, c"setComputeFunction:", Objects.word(place))
+    let _ = Objects.ask_for(descriptor, c"setLinkedFunctions:", linked)
+    let pipeline = Objects.send_pipeline(Objects.word(programs), Objects.selector(c"newComputePipelineStateWithDescriptor:options:reflection:error:"), descriptor, 0, 0, mut problem)
+    let single = Objects.ask(Objects.class(c"MTLIntersectionFunctionTableDescriptor"), c"new")
+    let _ = Objects.ask_for(single, c"setFunctionCount:", 1)
+    let table = Objects.ask_for(pipeline, c"newIntersectionFunctionTableWithDescriptor:", single)
+    let _ = Objects.ask_two(table, c"setFunction:atIndex:", Objects.ask_for(pipeline, c"functionHandleWithFunction:", filter), 0)
+    Objects.set_word(place, pipeline)
+    Objects.set_word(place + 8 * Objects.word(programs + 8), table)
+    let _ = Objects.ask(descriptor, c"release")
+    let _ = Objects.ask(single, c"release")
+    Objects.close_pool(pool)
+}
+
+fn Device.choose(d: Device, work: light.Work, kernel: u64) needs { Objects } {
+    let _ = Objects.ask_for(work.encoder, c"setComputePipelineState:", Objects.word(d.pipeline(kernel)))
+    let _ = Objects.ask_two(work.encoder, c"setIntersectionFunctionTable:atBufferIndex:", Objects.word(d.pipeline(d.count + kernel)), FILTER_SLOT)
+}
+
+fn Device.descriptor(shape: light.Shape) -> u64 needs { Objects } {
+    let shapes = Objects.ask(Objects.class(c"NSMutableArray"), c"array")
+    for part in 0..2u64 {
+        let g = Objects.ask(Objects.class(c"MTLAccelerationStructureTriangleGeometryDescriptor"), c"descriptor")
+        let _ = Objects.ask_for(g, c"setVertexBuffer:", shape.corners)
+        let _ = Objects.ask_for(g, c"setVertexBufferOffset:", part * shape.opaque * 48)
+        let _ = Objects.ask_for(g, c"setVertexStride:", 16)
+        let _ = Objects.ask_for(g, c"setTriangleCount:", if part == 0 { shape.opaque } else { shape.count - shape.opaque })
+        let _ = Objects.ask_for(g, c"setOpaque:", 1 - part)
+        let _ = Objects.ask_for(shapes, c"addObject:", g)
+    }
+    let whole = Objects.ask(Objects.class(c"MTLPrimitiveAccelerationStructureDescriptor"), c"descriptor")
+    let _ = Objects.ask_for(whole, c"setGeometryDescriptors:", shapes)
+    whole
+}
+
+pub layer light.Graphics.Metal(move d: Device): light.Graphics needs { Objects } {
+    fn is_ready() -> bool { d.compiled != 0 && Objects.ask(d.compiled, c"signaledValue") == 1 }
+
+    fn event() -> u64 { Objects.ask(d.device, c"newSharedEvent") }
+
+    fn reserve(size: u64, shared: bool) -> light.Store {
+        let handle = Objects.ask_two(d.device, c"newBufferWithLength:options:", size, if shared { 0 } else { PRIVATE_STORE })
+        if handle == 0 { return light.Store {} }
+        light.Store { handle, address: Objects.ask(handle, c"gpuAddress"), contents: if shared { Objects.ask(handle, c"contents") } else { 0 }, size }
+    }
+
+    fn release(handle: u64) { if handle != 0 { let _ = Objects.ask(handle, c"release") } }
+
+    fn write_rows(contents: u64, rows: [simd<f32, 4>]) { let _ = Objects.copy_rows(contents, rows, 16 * rows.len()) }
+
+    fn write_words(contents: u64, words: [u32]) { let _ = Objects.copy_words(contents, words, 4 * words.len()) }
+
+    fn write_bytes(contents: u64, bytes: [u8]) { let _ = Objects.copy_bytes(contents, bytes, bytes.len()) }
+
+    fn read_words(contents: u64, mut words: [u32]) { let _ = Objects.copy_out(mut words, contents, 4 * words.len()) }
+
+    fn begin(event: u64, order: u64) -> light.Work {
+        let pool = Objects.open_pool()
+        let commands = Objects.ask(Objects.ask(d.queue, c"commandBuffer"), c"retain")
+        Objects.close_pool(pool)
+        light.Work { commands, event, order }
+    }
+
+    fn build(work: light.Work, shape: light.Shape) -> u64 {
+        let pool = Objects.open_pool()
+        let descriptor = Device.descriptor(shape)
+        let _ = Objects.ask_for(descriptor, c"setUsage:", if shape.moves { REFITTED } else { 0 })
+        let sizes = Objects.sizes(d.device, Objects.selector(c"accelerationStructureSizesWithDescriptor:"), descriptor)
+        let structure = if shape.before != 0 { shape.before } else { Objects.ask_for(d.device, c"newAccelerationStructureWithSize:", sizes.structure) }
+        let scratch = Objects.ask_two(d.device, c"newBufferWithLength:options:", std.num.max(if shape.before != 0 { sizes.refit } else { sizes.scratch }, 16), PRIVATE_STORE)
+        let encoder = Objects.ask(work.commands, c"accelerationStructureCommandEncoder")
+        if shape.before != 0 {
+            Objects.send_refit(encoder, Objects.selector(c"refitAccelerationStructure:descriptor:destination:scratchBuffer:scratchBufferOffset:"), structure, descriptor, structure, scratch, 0)
+        } else {
+            Objects.send_structure(encoder, Objects.selector(c"buildAccelerationStructure:descriptor:scratchBuffer:scratchBufferOffset:"), structure, descriptor, scratch, 0)
+        }
+        let _ = Objects.ask(encoder, c"endEncoding")
+        let _ = Objects.ask(scratch, c"release")
+        Objects.close_pool(pool)
+        structure
+    }
+
+    fn open(mut work: light.Work, used: [u64]) {
+        let pool = Objects.open_pool()
+        work.encoder = Objects.ask(Objects.ask(work.commands, c"computeCommandEncoder"), c"retain")
+        Objects.close_pool(pool)
+        Objects.send_list(work.encoder, Objects.selector(c"useResources:count:usage:"), used, used.len(), 3)
+    }
+
+    fn bind(work: light.Work, index: u64, structure: u64) { let _ = Objects.ask_two(work.encoder, c"setAccelerationStructure:atBufferIndex:", structure, index) }
+
+    fn give(work: light.Work, index: u64, words: [u32]) { Objects.send_words(work.encoder, Objects.selector(c"setBytes:length:atIndex:"), words, 4 * words.len(), index) }
+
+    fn run(work: light.Work, kernel: u64, width: u64, height: u64) {
+        d.choose(work, kernel)
+        Objects.send_sizes(work.encoder, Objects.selector(c"dispatchThreads:threadsPerThreadgroup:"), Size { width, height }, if height > 1 { Size { width: GROUP, height: GROUP } } else { Size { width: GROUP * GROUP } })
+    }
+
+    fn run_counted(work: light.Work, kernel: u64, counts: u64, offset: u64) {
+        d.choose(work, kernel)
+        Objects.send_counted(work.encoder, Objects.selector(c"dispatchThreadgroupsWithIndirectBuffer:indirectBufferOffset:threadsPerThreadgroup:"), counts, offset, Size { width: GROUP * GROUP })
+    }
+
+    fn submit(work: light.Work) {
+        if work.encoder != 0 {
+            let _ = Objects.ask(work.encoder, c"endEncoding")
+            let _ = Objects.ask(work.encoder, c"release")
+        }
+        let _ = Objects.ask_two(work.commands, c"encodeSignalEvent:value:", work.event, work.order)
+        let _ = Objects.ask(work.commands, c"commit")
+    }
+
+    fn outcome(work: light.Work, milliseconds: u64) -> light.Outcome {
+        let signaled = Objects.agrees_within(work.event, Objects.selector(c"waitUntilSignaledValue:timeoutMS:"), work.order, milliseconds)
+        if !signaled && Objects.ask(work.commands, c"status") < COMPLETED { return .Running }
+        let _ = Objects.ask(work.commands, c"waitUntilCompleted")
+        let done = Objects.ask(work.commands, c"status") == COMPLETED
+        let seconds = Objects.seconds(work.commands, Objects.selector(c"GPUEndTime")) - Objects.seconds(work.commands, Objects.selector(c"GPUStartTime"))
+        let _ = Objects.ask(work.commands, c"release")
+        if done { .Done { seconds } } else { .Failed }
+    }
+}

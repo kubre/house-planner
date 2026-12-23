@@ -58,6 +58,7 @@ pub fn LightPicture.share_with(mut p: LightPicture, helpers: u64) { p.renderer.s
 pub fn LightPicture.is_shared(p: LightPicture) -> bool { p.renderer.is_shared() }
 
 fn LightPicture.lend_helpers(p: LightPicture, mut to: LightPicture) {
+    p.renderer.retire(mut to.renderer)
     if !p.renderer.is_shared() { return }
     p.renderer.lend_helpers(mut to.renderer)
     to.modelled = .None
@@ -120,7 +121,7 @@ pub fn LightPicture.mark_piece(mut p: LightPicture, mark: Option<PieceMark>) {
     p.done = false
 }
 
-pub fn LightPicture.advance(mut p: LightPicture, budget: f32, time: f64) -> light.Progress needs { std.tasks.Tasks, std.sys.Clock } {
+pub fn LightPicture.advance(mut p: LightPicture, budget: f32, time: f64) -> light.Progress needs { std.tasks.Tasks, std.sys.Clock, light.Graphics } {
     let progress = p.renderer.advance(budget)
     p.done = progress.done
     p.part = progress.part.to_f64()

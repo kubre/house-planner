@@ -87,6 +87,7 @@ Export an editable `.house` file to back a plan up or move it to another device.
 | `canvas` | 2D drawing, fonts, PNG, PDF |
 | `window` | Windows, input, files and sound on each platform |
 | `light` | The ray tracer behind the plan, 3D and walk pictures |
+| `metal` | The same ray tracer's link to the Mac graphics chip |
 | `model` | The house as a 3D mesh, cameras, walking |
 | `drawings` | Drawing set and DXF |
 | `app` | Screens and panels |

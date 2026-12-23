@@ -44,7 +44,7 @@ pub fn Helper.new() -> Helper { Helper { renderer: Renderer.new() } }
 
 pub fn Helper.replies(mut h: Helper) -> Vec<Message> { std.mem.take(mut h.renderer.duty.replies) }
 
-pub fn Helper.advance(mut h: Helper, budget: f32) -> bool needs { std.tasks.Tasks, std.sys.Clock } {
+pub fn Helper.advance(mut h: Helper, budget: f32) -> bool needs { std.tasks.Tasks, std.sys.Clock, Graphics } {
     let now = std.sys.Clock.now()
     let deadline = now + (budget * 1e6).to_u64()
     while now < deadline {

@@ -65,7 +65,7 @@ fn SamplePictures.show_next(mut s: SamplePictures) {
     s.picture.show(sample.plan, PictureView { picture: sample.picture, camera, area: house.rect(0.0, 0.0, width, height) }, frame.scale)
 }
 
-pub fn SamplePictures.advance(mut s: SamplePictures, budget: f32) -> bool needs { std.tasks.Tasks, std.sys.Clock } {
+pub fn SamplePictures.advance(mut s: SamplePictures, budget: f32) -> bool needs { std.tasks.Tasks, std.sys.Clock, light.Graphics } {
     let next = s.next ?? return false
     if !s.picture.advance(budget, 0.0).done { return false }
     s.tiles[next].image = .Some(s.picture.take_image())

@@ -1,0 +1,738 @@
+namespace light
+
+const CHIP_PIXELS: f32 = 6_000_000.0
+const FINE_PIXELS: u64 = 2_400_000
+const CHIP_SLICE: f32 = 0.008
+const CHIP_PASSES: u64 = 16
+const CHIP_QUEUE: u64 = 2
+const FIRST_COST: f32 = 6e-9
+const METERED: u64 = 16_000
+const DESK_SIZE: u64 = 560
+const PLANE_LISTS: u64 = 65_536
+const PLANES_PER_FOOT: f32 = 487.3
+const SECOND_HALF: u32 = 0x8000_0000
+const COVERED: u32 = 0x4000_0000
+
+@derive(Copy, Eq, std.Enum)
+enum Kernel {
+    Bake, Expose, ExposeLive, FindEdges, CountEdges, RefineEdges, GatherLight, Settle, SmoothLight, Keep
+    SampleLight, SampleLightLive, BalanceLight, SortLight, ExposeLight, Compose, ComposeLive, FindGlow, BlurGlow, Develop
+}
+
+pub const RAY_FILTER: str = "stops"
+
+pub const KERNEL_NAMES: [str; 20] = [
+    "bake", "expose", "exposeLive", "findEdges", "countEdges", "refineEdges", "gatherLight", "settle", "smoothLight", "keep",
+    "sampleLight", "sampleLightLive", "balanceLight", "sortLight", "exposeLight", "compose", "composeLive", "findGlow", "blurGlow", "develop"
+]
+
+@derive(Copy, Eq, std.Enum)
+enum Table {
+    Tags, MovingTags, Overlays, MovingOverlays, Skins, Curves, Leaves, Rooms, Sources, Shafts, Grids, Patterns, Slots, Planes, Places, Normals, Leans, Guides, Trails
+    Desk, Readings, Lines, Veils, Edges, Probes, NextProbes, Film, NextFilm, Glow, NextGlow, Image, Corners, MovingCorners
+}
+
+const VIEWED_TABLES: u64 = 25
+
+@derive(Copy)
+struct Solid { structure: u64 = 0, opaque: u64 = 0, count: u64 = 0 }
+
+@derive(Copy)
+struct Flight {
+    work: Work
+    paced: bool = false
+    shows: bool = false
+    passes: u64 = 0
+    share: f32 = 0.0
+}
+
+struct Chip {
+    event: u64 = 0
+    order: u64 = 0
+    metered: u64 = 0
+    lost: bool = false
+    flights: Vec<Flight> = []
+    stores: [Store; 33] = [Store {}; 33]
+    retired: Vec<u64> = []
+    still: Solid = Solid {}
+    moving: Solid = Solid {}
+    faces: Option<Vec<Face>> = .None
+    parts: Option<Vec<Face>> = .None
+    lit: u64 = 0
+    begun: bool = false
+    held: u64 = 0
+    sent: u64 = 0
+    next: u64 = 0
+    row: u64 = 0
+    cost: f32 = FIRST_COST
+}
+
+@inline fn Chip.store(c: Chip, t: Table) -> Store { c.stores[t.index()] }
+
+fn Chip.fit(mut c: Chip, t: Table, size: u64) needs { Graphics } {
+    let i = t.index()
+    let before = c.stores[i]
+    if before.size >= size && before.size > 0 { return }
+    Graphics.release(before.handle)
+    let shared = i <= Table.Slots.index() || t == .Desk || t == .Image || t == .Corners || t == .MovingCorners
+    c.stores[i] = Graphics.reserve(std.num.max(size + size / 4, 256), shared)
+    if c.stores[i].handle == 0 { c.lost = true }
+}
+
+fn Chip.exchange(mut c: Chip, a: Table, b: Table) {
+    let held = c.stores[a.index()]
+    c.stores[a.index()] = c.stores[b.index()]
+    c.stores[b.index()] = held
+}
+
+fn Chip.handles(c: Chip) -> Vec<u64> {
+    let handles = [c.still.structure, c.moving.structure, c.event]
+    for s in c.stores { handles.push(s.handle) }
+    for f in c.flights { handles.push(f.work.commands) }
+    handles
+}
+
+fn Chip.release(mut c: Chip) needs { Graphics } {
+    for handle in c.handles() { Graphics.release(handle) }
+    c = Chip { lost: c.lost, faces: std.mem.take(mut c.faces), parts: std.mem.take(mut c.parts) }
+}
+
+fn Packer.vector(mut p: Packer, v: simd<f32, 4>) { for i in 0..3u64 { p.number(v.lane(i)) } }
+
+fn Packer.address(mut p: Packer, address: u64) {
+    p.count(address & 0xffff_ffff)
+    p.count(address >> 32)
+}
+
+fn Packer.eye(mut p: Packer, c: Camera, width: u64, height: u64) {
+    for value in [c.x, c.y, c.z, c.scale, c.sine, c.cosine, c.rise, c.run, c.offset_x, c.offset_y] { p.number(value) }
+    p.count(width)
+    p.count(height)
+}
+
+fn World.pack_rooms(w: World, mut rooms: Packer, mut sources: Packer) {
+    if w.porch is .Some(lamp) { sources.porch(lamp) } else { for _ in 0..16 { sources.count(0) } }
+    let next: u64 = 1
+    for i in 0..w.rooms.len() {
+        let r = w.rooms[i]
+        let s = w.sources(i.to_u16())
+        let gain: f32 = match r.dimmer { .Normal => 1.0, .Dim => 0.5, .Bright => 1.5, .Off => 0.0 }
+        for value in [r.x, r.y, r.width, r.depth, r.base, gain] { rooms.number(value) }
+        rooms.count(if r.enclosed { 1 } else { 0 })
+        rooms.count(if w.is_portal(i.to_u16()) { 1 } else { 0 })
+        rooms.count(if r.enclosed { next } else { 0 })
+        rooms.count(std.num.min(s.count(), MOST_SOURCES))
+        rooms.count(0)
+        rooms.count(0)
+        if !r.enclosed { continue }
+        next += s.count()
+        for k in 0..s.lamps {
+            sources.vector(r.lamp_place(k))
+            sources.number(r.lamp_power(k, w.hour))
+            sources.vector(all(0.0))
+            sources.count(if k == 0 { 0 } else { 1 })
+            sources.vector(if w.hour == .Day && k == 0 { vec3(1.0, 0.88, 0.74) } else { vec3(1.0, 0.77, 0.52) })
+            sources.number(0.0)
+            sources.number(if k == 0 { 0.55 } else { 0.24 })
+            sources.number(if k == 0 { 0.06 } else { 0.75 })
+            sources.address(0)
+        }
+        for k in 0..s.windows {
+            let o = r.windows[k]
+            let middle = r.window_point(o, 0.5, 0.5)
+            sources.vector(middle)
+            sources.number(4.0 * o.radius * o.half_height)
+            sources.vector(r.window_point(o, 1.0, 0.5) - middle)
+            sources.count(2)
+            sources.vector(o.side.outward())
+            sources.number(o.half_height)
+            sources.number(o.radius.at_least(o.half_height))
+            sources.number(0.0)
+            sources.address(0)
+        }
+        if s.porch && w.porch is .Some(lamp) { sources.porch(lamp) }
+    }
+}
+
+fn Packer.porch(mut p: Packer, lamp: Lamp) {
+    p.vector(lamp.place)
+    p.number(lamp.power)
+    p.vector(all(0.0))
+    p.count(3)
+    p.vector(vec3(1.0, 0.68, 0.36))
+    for _ in 0..5 { p.count(0) }
+}
+
+@inline fn row(v: simd<f32, 4>, last: u32) -> simd<f32, 4> { std.simd.f32x4.from_array([v.x(), v.y(), v.z(), std.f32.from_bits(last)]) }
+
+fn Chip.write_table(mut c: Chip, t: Table, at: u64, rows: [simd<f32, 4>]) needs { Graphics } {
+    c.fit(t, at + rows.len() * 16)
+    if !c.lost { Graphics.write_rows(c.store(t).contents + at, rows) }
+}
+
+fn Chip.write_words(mut c: Chip, t: Table, words: [u32]) needs { Graphics } {
+    c.fit(t, words.len() * 4)
+    if !c.lost { Graphics.write_words(c.store(t).contents, words) }
+}
+
+fn Chip.fits(c: Chip, s: Shapes) -> bool {
+    c.store(.Skins).size >= s.skins.len() * 32 && c.store(.Curves).size >= s.curves.len() * 48 && c.store(.Leaves).size >= s.leaves.len() * 48
+}
+
+fn skin_rows(skins: [Skin]) -> Vec<simd<f32, 4>> {
+    let rows: Vec<simd<f32, 4>> = Vec.with_capacity(skins.len() * 2)
+    for s in skins {
+        rows.push(row(s.normal, s.colour | (s.finish.index().to_u32() << 24)))
+        rows.push(row(s.flat, (s.room.to_u32() & 0xfff) | (s.shape << 12)))
+    }
+    rows
+}
+
+fn curve_rows(curves: [Curve]) -> Vec<simd<f32, 4>> {
+    let rows: Vec<simd<f32, 4>> = Vec.with_capacity(curves.len() * 3)
+    for c in curves {
+        rows.push(row(c.center, c.lean_x.to_bits()))
+        rows.push(row(c.core, c.lean_y.to_bits()))
+        rows.push(c.curvature)
+    }
+    rows
+}
+
+fn leaf_rows(leaves: [Leaf]) -> Vec<simd<f32, 4>> {
+    let rows: Vec<simd<f32, 4>> = Vec.with_capacity(leaves.len() * 3)
+    for l in leaves {
+        rows.push(row(l.center, l.pattern))
+        rows.push(row(l.across, if l.pattern == BLOSSOM_PICTURE { 1 } else { 0 }))
+        rows.push(l.up)
+    }
+    rows
+}
+
+struct Triangles { corners: Vec<simd<f32, 4>>, overlays: Vec<simd<f32, 4>>, tags: Vec<u32>, opaque: u64 }
+
+fn Face.bounds(f: Face) -> Box {
+    let b = f.corner + f.across
+    let d = f.corner + f.up
+    let whole = Box { low: f.corner.min(b).min(d), high: f.corner.max(b).max(d) }
+    if f.quad { whole.join(Box { low: b + f.up, high: b + f.up }) } else { whole }
+}
+
+fn Box.shares_area(a: Box, b: Box) -> bool {
+    let common = a.high.min(b.high) - a.low.max(b.low)
+    let wide: u64 = 0
+    for i in 0..3u64 {
+        if common.lane(i) < -2.0 * SHARED_PLANE { return false }
+        if common.lane(i) > 4.0 * SHARED_PLANE { wide += 1 }
+    }
+    wide > 1
+}
+
+@overflow(wrap)
+fn plane_list(n: simd<f32, 4>, level: f32) -> u64 {
+    let key = (level * PLANES_PER_FOOT).floor().to_i32().to_u32() * 0x9e37_79b9
+    for i in 0..3u64 { key = (key ^ (n.lane(i) * 211.7 + 0.31).floor().to_i32().to_u32()) * 0x85eb_ca6b }
+    (key >> 16).to_u64()
+}
+
+fn Skin.matches(a: Skin, b: Skin) -> bool { a.colour == b.colour && a.finish == b.finish && a.room == b.room && a.shape == b.shape }
+
+struct Overlay { face: u32, next: u32 }
+
+struct Overlays { latest: Vec<u32>, all: Vec<Overlay> }
+
+fn Skin.plane(s: Skin) -> simd<f32, 4> {
+    let n = s.normal
+    let leading = if n.x().abs() > 0.001 { n.x() } else if n.y().abs() > 0.001 { n.y() } else { n.z() }
+    if leading < 0.0 { n.scaled(-1.0) } else { n }
+}
+
+fn Shapes.overlays(s: Shapes, faces: [Face], base: u64) -> Overlays {
+    let o = Overlays { latest: Vec.filled(faces.len(), NOTHING), all: [] }
+    let shows: Vec<bool> = Vec.filled(faces.len(), false)
+    let levels: Vec<f32> = Vec.with_capacity(faces.len())
+    let earlier: Vec<u32> = Vec.with_capacity(faces.len())
+    let lists: Vec<u32> = Vec.filled(PLANE_LISTS, NOTHING)
+    for i in 0..faces.len() {
+        let skin = s.skins[base + i]
+        let n = skin.plane()
+        let level = faces[i].corner.dot(n)
+        let bounds = faces[i].bounds()
+        let own = plane_list(n, level)
+        let below = plane_list(n, level - SHARED_PLANE)
+        let near = [own, if below != own { below } else { plane_list(n, level + SHARED_PLANE) }]
+        for side in 0..(if near[1] == own { 1u64 } else { 2 }) {
+            let next = lists[near[side]]
+            while next != NOTHING {
+                let j = next.to_u64()
+                next = earlier[j]
+                if (levels[j] - level).abs() >= SHARED_PLANE || s.skins[base + j].normal.dot(n).abs() < 0.9999 || !bounds.shares_area(faces[j].bounds()) { continue }
+                o.all.push(Overlay { face: i.to_u32(), next: o.latest[j] })
+                o.latest[j] = (o.all.len() - 1).to_u32()
+                if !s.skins[base + j].matches(skin) { shows[j] = true }
+            }
+        }
+        levels.push(level)
+        earlier.push(lists[own])
+        lists[own] = i.to_u32()
+    }
+    for i in 0..faces.len() { if !shows[i] { o.latest[i] = NOTHING } }
+    o
+}
+
+fn Triangles.push_overlays(mut t: Triangles, o: Overlays, faces: [Face], base: u64, face: u64) -> u32 {
+    let first = t.overlays.len() / 3
+    let next = o.latest[face]
+    while next != NOTHING {
+        let over = o.all[next.to_u64()]
+        let f = faces[over.face.to_u64()]
+        let facing = f.across.cross(f.up)
+        let size = 1.0 / facing.dot(facing)
+        t.overlays.push(row(f.corner, tag_of(faces, base, over.face.to_u64())))
+        t.overlays.push(row(f.up.cross(facing).scaled(size), if f.quad { 1 } else { 0 }))
+        t.overlays.push(row(facing.cross(f.across).scaled(size), over.next))
+        next = over.next
+    }
+    first.to_u32()
+}
+
+fn Shapes.triangles(s: Shapes, faces: [Face], base: u64) -> Triangles {
+    let overlays = s.overlays(faces, base)
+    let t = Triangles { corners: Vec.with_capacity(faces.len() * 6 + 6), overlays: [], tags: Vec.with_capacity(faces.len() * 4 + 4), opaque: 0 }
+    for part in 0..2u64 {
+        let first = t.tags.len()
+        for i in 0..faces.len() {
+            let tag = tag_of(faces, base, i)
+            if ((tag & KIND_MASK) == 0) != (part == 0) { continue }
+            let f = faces[i]
+            let detail = if (tag & LEAF_FACE) != 0 { s.leaves[s.skins[base + i].shape.to_u64()].pattern } else if overlays.latest[i] != NOTHING { t.push_overlays(overlays, faces, base, i) | COVERED } else { 0 }
+            let b = f.corner + f.across
+            let d = f.corner + f.up
+            t.corners.push(f.corner)
+            t.corners.push(b)
+            t.corners.push(d)
+            t.tags.push(tag)
+            t.tags.push(detail)
+            if !f.quad { continue }
+            t.corners.push(b + f.up)
+            t.corners.push(d)
+            t.corners.push(b)
+            t.tags.push(tag)
+            t.tags.push(detail | SECOND_HALF)
+        }
+        if t.tags.len() == first {
+            for _ in 0..3 { t.corners.push(all(0.0)) }
+            for _ in 0..2 { t.tags.push(0) }
+        }
+        if part == 0 { t.opaque = t.tags.len() / 2 }
+    }
+    t
+}
+
+fn Chip.place(mut c: Chip, w: World, work: Work, faces: [Face], moving: bool) needs { Graphics } {
+    let t = w.shapes.triangles(faces, if moving { w.still.faces } else { 0 })
+    let table: Table = if moving { .MovingCorners } else { .Corners }
+    c.write_table(table, 0, t.corners)
+    c.write_words(if moving { .MovingTags } else { .Tags }, t.tags)
+    if t.overlays.len() == 0 { t.overlays.push(all(0.0)) }
+    c.write_table(if moving { .MovingOverlays } else { .Overlays }, 0, t.overlays)
+    if c.lost { return }
+    let before = if moving { c.moving } else { c.still }
+    let count = t.tags.len() / 2
+    let refits = moving && before.structure != 0 && before.count == count && before.opaque == t.opaque
+    if !refits { Graphics.release(before.structure) }
+    let structure = Graphics.build(work, Shape { corners: c.store(table).handle, opaque: t.opaque, count, moves: moving, before: if refits { before.structure } else { 0 } })
+    let solid = Solid { structure, opaque: t.opaque, count }
+    if moving { c.moving = solid } else { c.still = solid }
+    if structure == 0 { c.lost = true }
+}
+
+fn Chip.furnish(mut c: Chip, w: World) needs { Graphics } {
+    let rooms = Packer {}
+    let sources = Packer {}
+    w.pack_rooms(mut rooms, mut sources)
+    if rooms.data.is_empty() { rooms.count(0) }
+    c.write_words(.Rooms, rooms.data)
+    c.write_words(.Sources, sources.data)
+    let shafts = Packer {}
+    for s in w.shafts { for value in [s.x, s.y, s.width, s.depth] { shafts.number(value) } }
+    if shafts.data.is_empty() { shafts.count(0) }
+    c.write_words(.Shafts, shafts.data)
+    if c.store(.Patterns).handle != 0 || c.lost { return }
+    c.fit(.Patterns, w.shapes.patterns.len())
+    if !c.lost { Graphics.write_bytes(c.store(.Patterns).contents, w.shapes.patterns) }
+    let slots = Packer {}
+    for slot in 0..PIXELS {
+        for dimension in 0..4u64 {
+            let (x, y) = chance_bits(slot, dimension)
+            slots.data.push(x)
+            slots.data.push(y)
+        }
+    }
+    c.write_words(.Slots, slots.data)
+}
+
+fn Chip.begin(mut c: Chip) -> Work needs { Graphics } {
+    c.order += 1
+    Graphics.begin(c.event, c.order)
+}
+
+fn Renderer.chip_view(r: Renderer, lit: bool) -> Vec<u32> {
+    let c = r.chip
+    let w = r.world
+    let own = r.shot.sky
+    let sky = r.field.sky
+    let p = Packer {}
+    p.eye(r.camera, r.film.width, r.film.height)
+    p.eye(r.past.camera, r.past.width, r.past.height)
+    let flags: [bool; 11] = [
+        r.camera.perspective, sky.studio, r.shot.indoors, w.ceilings, w.overhead, sky.sunny(), w.hour == .Night, w.hour == .Sunset, c.moving.count > 0, r.past.camera.perspective, lit
+    ]
+    let bits: u64 = 0
+    for i in 0..flags.len() { if flags[i] { bits |= 1u64 << i.to_u32() } }
+    let tint = match w.hour { .Day => vec3(1.0, 0.985, 0.96), .Sunset => vec3(0.5, 0.395, 0.31), .Night => vec3(0.03025, 0.0396, 0.055) }
+    p.vector(sky.sun)
+    p.count(bits)
+    p.vector(sky.climate.sun)
+    p.number(w.ground)
+    p.vector(sky.climate.zenith)
+    p.number(w.floor)
+    p.vector(sky.climate.horizon)
+    p.count(w.rooms.len())
+    p.vector(sky.climate.ground)
+    p.count(w.shafts.len())
+    p.vector(sky.key)
+    p.count(r.field.grids.len())
+    p.vector(tint)
+    p.count(c.still.opaque)
+    p.vector(own.key)
+    for value in [c.moving.opaque, r.film.shift_x, r.film.shift_y, r.film.wide, r.film.high, r.film.coarse, if w.porch is .Some(_) { 1 } else { 0 }] { p.count(value) }
+    p.number(r.past.most)
+    p.number(if r.live { LIVE_PRIOR } else { PRIOR })
+    for i in 0..VIEWED_TABLES { p.address(c.stores[i].address) }
+    p.data
+}
+
+fn Renderer.open_work(r: Renderer, mut work: Work, lit: bool) needs { Graphics } {
+    let used: Vec<u64> = []
+    for s in r.chip.stores { if s.handle != 0 { used.push(s.handle) } }
+    Graphics.open(mut work, used)
+    Graphics.give(work, 0, r.chip_view(lit))
+    Graphics.bind(work, 2, r.chip.still.structure)
+    if r.chip.moving.count > 0 { Graphics.bind(work, 3, r.chip.moving.structure) }
+}
+
+@derive(Copy)
+struct Step {
+    count: u64 = 0
+    step: u64 = 0
+    first: u64 = 0
+    change: f32 = 0.0
+    strength: f32 = 0.0
+    target: f32 = 0.0
+    unlit: f32 = 0.0
+    from: Option<Table> = .None
+    to: Option<Table> = .None
+}
+
+fn Chip.run(c: Chip, work: Work, kernel: Kernel, s: Step, width: u64, height: u64 = 1) needs { Graphics } {
+    let p = Packer {}
+    for value in [s.count, s.step, s.first, 0] { p.count(value) }
+    for value in [s.change, s.strength, s.target, s.unlit] { p.number(value) }
+    p.address(if s.from is .Some(t) { c.store(t).address } else { 0 })
+    p.address(if s.to is .Some(t) { c.store(t).address } else { 0 })
+    Graphics.give(work, 1, p.data)
+    Graphics.run(work, kernel.index(), width, height)
+}
+
+fn pass_words(tick: u64, count: u64, first: bool) -> Vec<u32> {
+    let p = Packer {}
+    for k in 0..count {
+        for dimension in 0..4u64 {
+            let (x, y) = spread_point(scramble((tick + k).to_u32(), seed_of(dimension)))
+            p.data.push(x)
+            p.data.push(y)
+        }
+        let shift = if first && k == 0 { Pair { a: 0.5, b: 0.5 } } else { chance(tick + k, 9) }
+        p.number(shift.a)
+        p.number(shift.b)
+        p.count(tick + k)
+        p.count(0)
+    }
+    p.data
+}
+
+fn Chip.reserve_picture(mut c: Chip, f: Film) needs { Graphics } {
+    let count = f.width * f.height
+    let spread = f.wide * f.high
+    let quarter = ((f.width + 3) / 4) * ((f.height + 3) / 4)
+    c.fit(.Planes, count * 96)
+    for t in [Table.Places] { c.fit(t, count * 16) }
+    for t in [Table.Normals, Table.Leans, Table.Edges, Table.Image] { c.fit(t, count * 4) }
+    c.fit(.Guides, spread * 24)
+    c.fit(.Trails, count * 6 + 1024)
+    c.fit(.Readings, METERED * 32)
+    c.fit(.Lines, count * 8)
+    c.fit(.Veils, count * 2)
+    c.fit(.Film, spread * 16)
+    c.fit(.NextFilm, spread * 16)
+    c.fit(.Glow, quarter * 8)
+    c.fit(.NextGlow, quarter * 8)
+}
+
+pub fn Renderer.retire(r: Renderer, mut to: Renderer) { if std.os.target() is .MacOs && r.limits.live == 0.0 { to.chip.retired.append_copy(r.chip.handles()) } }
+
+fn Renderer.uses_chip(mut r: Renderer) -> bool needs { Graphics } {
+    for handle in std.mem.take(mut r.chip.retired) { Graphics.release(handle) }
+    if r.chip.lost || r.duty.helps { return false }
+    if r.chip.event != 0 { return true }
+    if r.stage != .Rest || (r.chip.faces is .None && r.chip.still.structure == 0) || !Graphics.is_ready() { return false }
+    r.chip.event = Graphics.event()
+    r.chip.fit(.Desk, DESK_SIZE)
+    if r.chip.event == 0 || r.chip.lost {
+        r.chip.lost = true
+        return false
+    }
+    let p = Packer {}
+    for _ in 0..136 { p.count(0) }
+    p.vector(r.film.balance)
+    p.number(r.film.exposure)
+    r.chip.write_words(.Desk, p.data)
+    r.chip.held = if r.live { 0 } else { r.pass }
+    r.chip.metered = r.developed
+    r.pace = 0.0
+    r.step = FULL_STEP
+    r.kept = false
+    true
+}
+
+fn Renderer.leave_chip(mut r: Renderer) needs { Graphics } {
+    r.chip.lost = true
+    r.chip.release()
+    r.pace = 0.0
+    r.step = 1
+    r.shown.width = 0
+    r.pass = 0
+    r.kept = false
+    r.developed = 0
+}
+
+fn Renderer.advance_chip(mut r: Renderer, now: u64, deadline: u64) -> bool needs { std.tasks.Tasks, std.sys.Clock, Graphics } {
+    if r.chip.lost {
+        r.leave_chip()
+        return true
+    }
+    let live = r.quick && r.limits.live > 0.0
+    let stale = r.stale()
+    let settling = !stale && !r.live && r.chip.begun && r.pass < r.limits.passes
+    if r.chip.flights.len() >= if settling && r.chip.sent < r.limits.passes { CHIP_QUEUE } else { 1 } { return r.collect(now, deadline) }
+    if stale {
+        r.changed = now
+        r.start_on_chip(live, now)
+        return true
+    }
+    if r.live && now - r.changed < QUIET { return false }
+    if r.live || (!r.chip.begun && r.pass < r.limits.passes) {
+        r.start_on_chip(false, now)
+        return true
+    }
+    if r.pass >= r.limits.passes {
+        if r.limits.live == 0.0 { r.chip.release() }
+        return false
+    }
+    r.send_passes(now)
+    true
+}
+
+fn Renderer.start_on_chip(mut r: Renderer, live: bool, now: u64) needs { std.tasks.Tasks, std.sys.Clock, Graphics } {
+    let sky = Sky.over(r.world, r.view.camera)
+    if r.field.sky.studio != sky.studio || (sky.studio && !live && r.field.sky.key.dot(sky.key) < 0.97) { r.field = Field.over(r.world, sky) }
+    let most = if r.limits.live > 0.0 { CHIP_PIXELS } else { r.limits.pixels.to_f32() }
+    r.lay_out(live, most, most, if r.view.width * r.view.height > FINE_PIXELS { 4 } else { 2 })
+    let work = r.chip.begin()
+    let faces = std.mem.take(mut r.chip.faces)
+    let furnished = faces is .Some(_)
+    let parts = std.mem.take(mut r.chip.parts)
+    if move faces is .Some(found) {
+        r.chip.write_table(.Skins, 0, skin_rows(r.world.shapes.skins))
+        r.chip.write_table(.Curves, 0, curve_rows(r.world.shapes.curves))
+        r.chip.write_table(.Leaves, 0, leaf_rows(r.world.shapes.leaves))
+        r.chip.furnish(r.world)
+        r.chip.place(r.world, work, found, false)
+        Graphics.release(r.chip.moving.structure)
+        r.chip.moving = Solid {}
+    }
+    if move parts is .Some(found) {
+        let s = if r.chip.fits(r.world.shapes) { r.world.still } else { Extent { faces: 0, curves: 0, leaves: 0 } }
+        r.chip.write_table(.Skins, s.faces * 32, skin_rows(r.world.shapes.skins[s.faces..]))
+        r.chip.write_table(.Curves, s.curves * 48, curve_rows(r.world.shapes.curves[s.curves..]))
+        r.chip.write_table(.Leaves, s.leaves * 48, leaf_rows(r.world.shapes.leaves[s.leaves..]))
+        if found.is_empty() {
+            Graphics.release(r.chip.moving.structure)
+            r.chip.moving = Solid {}
+        } else { r.chip.place(r.world, work, found, true) }
+    }
+    r.chip.reserve_picture(r.film)
+    if r.chip.lost { return }
+    r.chip.begun = true
+    r.chip.sent = 0
+    r.chip.row = 0
+    r.chip.next = r.next_picture(0)
+    let bakes = r.chip.lit != r.field.tag()
+    if bakes { r.bake_on_chip(mut work) } else { r.open_work(mut work, true) }
+    if live {
+        r.expose_live(work)
+        r.develop_on_chip(work, now)
+        r.chip.sent = 1
+    }
+    Graphics.submit(work)
+    r.chip.flights.push(Flight { work, paced: live && !furnished && !bakes, shows: live, passes: r.chip.sent })
+}
+
+fn Renderer.bake_on_chip(mut r: Renderer, mut work: Work) needs { Graphics } {
+    let count: u64 = 0
+    let grids = Packer {}
+    for g in r.field.grids {
+        grids.vector(g.start)
+        grids.count(g.first)
+        grids.vector(g.step)
+        for value in [g.wide, g.deep, g.high, 0, 0] { grids.count(value) }
+        count += g.count()
+    }
+    r.chip.write_words(.Grids, grids.data)
+    r.chip.fit(.Probes, count * 52)
+    r.chip.fit(.NextProbes, count * 52)
+    if r.chip.lost { return }
+    r.open_work(mut work, false)
+    for level in 0..std.num.min(r.limits.levels, LEVELS.len()) {
+        if level > 0 { Graphics.give(work, 0, r.chip_view(true)) }
+        r.chip.run(work, .Bake, Step { count: LEVELS[level], step: level, to: .Some(.NextProbes) }, count)
+        r.chip.exchange(.Probes, .NextProbes)
+    }
+    Graphics.give(work, 0, r.chip_view(true))
+    r.chip.lit = r.field.tag()
+}
+
+fn Renderer.expose_live(r: Renderer, work: Work) needs { Graphics } {
+    Graphics.give(work, 4, pass_words(r.tick, 1, true))
+    r.chip.run(work, .ExposeLive, Step {}, r.film.width, r.film.height)
+    r.chip.run(work, .FindEdges, Step {}, r.film.width, r.film.height)
+    r.chip.run(work, .CountEdges, Step {}, 1)
+    Graphics.run_counted(work, Kernel.RefineEdges.index(), r.chip.store(.Desk).handle, 132 * 4 + 4)
+}
+
+fn Renderer.next_picture(r: Renderer, sent: u64) -> u64 {
+    if r.limits.live == 0.0 { return r.limits.passes }
+    std.num.min(std.num.max(std.num.max(sent * 4, 4), r.chip.held), r.limits.passes)
+}
+
+fn Renderer.adaptation(r: Renderer, now: u64) -> f32 {
+    if r.developed == 0 { return 1.0 }
+    let gradual = 1.0 - ((now - r.chip.metered).to_f32() * -4e-9).exp()
+    if r.live { return gradual }
+    let pictures: f32 = 1.0
+    let sent = r.chip.sent
+    while sent < r.limits.passes {
+        sent = r.next_picture(sent)
+        pictures += 1.0
+    }
+    gradual.at_least(1.0 / pictures)
+}
+
+fn Renderer.send_passes(mut r: Renderer, now: u64) needs { Graphics } {
+    let work = r.chip.begin()
+    r.open_work(mut work, true)
+    if r.chip.sent == r.chip.next {
+        r.develop_on_chip(work, now)
+        Graphics.submit(work)
+        r.chip.flights.push(Flight { work, shows: true, passes: r.chip.sent })
+        r.chip.next = r.next_picture(r.chip.sent)
+        if r.chip.sent == r.limits.passes { r.chip.sent += 1 }
+        return
+    }
+    let height = r.film.height
+    let line = r.chip.cost * r.film.width.to_f32()
+    let count = std.num.min(CHIP_PASSES, r.chip.next - r.chip.sent)
+    let rows = std.num.min(std.num.max((CHIP_SLICE / (line * count.to_f32())).to_u64(), 8), height - r.chip.row)
+    Graphics.give(work, 4, pass_words(r.tick + r.chip.sent, count, r.chip.sent == 0))
+    r.chip.run(work, .Expose, Step { count, step: r.chip.row, first: r.chip.sent }, r.film.width, rows)
+    Graphics.submit(work)
+    r.chip.flights.push(Flight { work, passes: r.chip.sent, share: (r.film.width * rows * count).to_f32() })
+    r.chip.row += rows
+    if r.chip.row < height { return }
+    r.chip.row = 0
+    r.chip.sent += count
+}
+
+fn Renderer.develop_on_chip(mut r: Renderer, work: Work, now: u64) needs { Graphics } {
+    let f = r.film
+    let live = r.live
+    let passes = r.chip.sent
+    let levels: u64 = if live && r.past.most > 0.0 { 4 } else if passes < 16 { 5 } else if passes < 64 { 4 } else { 3 }
+    r.chip.run(work, if live { .GatherLight } else { .Settle }, Step { to: .Some(.Film) }, f.wide, f.high)
+    for level in 0..levels {
+        r.chip.run(work, .SmoothLight, Step { step: 1u64 << level.to_u32(), from: .Some(.Film), to: .Some(.NextFilm) }, f.wide, f.high)
+        r.chip.exchange(.Film, .NextFilm)
+    }
+    let film = Option<Table>.Some(.Film)
+    let stride = f.stride()
+    r.chip.run(work, .Keep, Step { step: stride, from: film }, f.wide / stride, f.high / stride)
+    r.past.camera = f.trail_camera(r.camera)
+    r.past.width = f.wide / stride
+    r.past.height = f.high / stride
+    r.kept = true
+    r.kept_edition = r.shown_edition
+    let count = f.width * f.height
+    let step = 1 + count / METERED
+    let metered = (count + step - 1) / step
+    let night = r.world.hour == .Night
+    let meter = Step {
+        step, from: film, change: r.adaptation(now), strength: if r.world.hour == .Day { 0.65 } else { 0.5 }
+        target: exposure_target(r.world.hour, r.shot.indoors, r.camera.perspective), unlit: if night { 4.0 } else { 1.0 }
+    }
+    r.chip.metered = now
+    r.chip.run(work, if live { .SampleLightLive } else { .SampleLight }, meter, metered)
+    r.chip.run(work, .BalanceLight, meter, 1)
+    r.chip.run(work, .SortLight, meter, metered)
+    r.chip.run(work, .ExposeLight, meter, 1)
+    r.chip.run(work, if live { .ComposeLive } else { .Compose }, Step { from: film }, f.width, f.height)
+    let across = (f.width + 3) / 4
+    let high = (f.height + 3) / 4
+    r.chip.run(work, .FindGlow, Step { to: .Some(.Glow) }, across, high)
+    for turn in 0..4u64 {
+        r.chip.run(work, .BlurGlow, Step { step: turn % 2, from: .Some(.Glow), to: .Some(.NextGlow) }, across, high)
+        r.chip.exchange(.Glow, .NextGlow)
+    }
+    r.chip.run(work, .Develop, Step { from: .Some(.Glow), to: .Some(.Image) }, f.width, f.height)
+}
+
+fn Renderer.collect(mut r: Renderer, now: u64, deadline: u64) -> bool needs { std.sys.Clock, Graphics } {
+    let flight = r.chip.flights[0]
+    let outcome = Graphics.outcome(flight.work, std.num.max(deadline - std.num.min(now, deadline), 1_000_000) / 1_000_000)
+    if outcome is .Running { return true }
+    let _ = try r.chip.flights.remove(0)
+    let .Done { seconds: spent } = outcome else {
+        r.leave_chip()
+        return true
+    }
+    let seconds = spent.to_f32()
+    let count = r.film.width * r.film.height
+    if flight.paced {
+        let pace = seconds * 1e9 / count.to_f32()
+        r.pace = if r.pace == 0.0 { pace } else { r.pace + (pace - r.pace) * 0.3 }
+    }
+    if flight.share > 0.0 { r.chip.cost += (seconds / flight.share - r.chip.cost) * 0.5 }
+    if !flight.shows || (r.stale() && !r.live) { return true }
+    r.pass = flight.passes
+    if r.back.pixels.len() != count { r.back.pixels = Vec.filled(count, 0) }
+    Graphics.read_words(r.chip.store(.Image).contents, mut r.back.pixels)
+    let shown: [u32; 4] = [0; 4]
+    Graphics.read_words(r.chip.store(.Desk).contents + DESK_SIZE - 16, mut shown)
+    r.film.balance = vec3(std.f32.from_bits(shown[0]), std.f32.from_bits(shown[1]), std.f32.from_bits(shown[2]))
+    r.film.exposure = std.f32.from_bits(shown[3])
+    r.back.width = r.film.width
+    r.back.height = r.film.height
+    std.mem.swap(mut r.front, mut r.back)
+    r.front_view = r.shown
+    r.developed = std.sys.Clock.now()
+    true
+}
