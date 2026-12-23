@@ -1,0 +1,194 @@
+namespace house
+
+const IMPOSSIBLE: f64 = 1e8
+
+@derive(Copy)
+struct MovableRoom {
+    index: u64
+    kind: Kind
+    bounds: Rect
+    share: f64
+}
+
+@derive(Copy)
+struct FixedRoom { kind: Kind, bounds: Rect }
+
+struct FloorRooms {
+    rooms: Vec<MovableRoom> = []
+    fixed: Vec<FixedRoom> = []
+    step: f64
+}
+
+struct Sections {
+    parts: Vec<Rect>
+    groups: Vec<u64> = []
+}
+
+fn Plan.rounding_step(p: Plan) -> f64 { if p.metric { 0.05 / METRES_PER_FOOT } else { 0.25 } }
+
+fn Rect.adjoins(a: Rect, b: Rect) -> bool {
+    let x = a.across().meet(b.across()).length()
+    let y = a.along().meet(b.along()).length();
+    (x.abs() < EPSILON && y >= 2.0) || (y.abs() < EPSILON && x >= 2.0)
+}
+
+fn Kind.preferred_width(kind: Kind) -> f64 {
+    match kind {
+        .Hall => 9.0
+        .Parking | .Bedroom => 8.0
+        .Kitchen | .Dining | .Office => 7.0
+        .Bath => 5.0
+        _ => 3.0
+    }
+}
+
+fn Rect.free_parts(region: Rect, taken: [FixedRoom], across: bool) -> Vec<Rect> {
+    let parts: Vec<Rect> = [region]
+    for room in taken {
+        let j = parts.len()
+        while j > 0 {
+            j -= 1
+            let r = parts[j]
+            if !r.overlaps(room.bounds) { continue }
+            parts.swap_remove(j) ?? continue
+            let x = r.across().meet(room.bounds.across())
+            let y = r.along().meet(room.bounds.along())
+            let wide = if across { r.across() } else { x }
+            let tall = if across { y } else { r.along() }
+            let width = if across { r.w } else { x.length() }
+            let height = if across { y.length() } else { r.h }
+            for part in [
+                rect(wide.start, r.y, width, y.start - r.y)
+                rect(wide.start, y.end, width, r.bottom() - y.end)
+                rect(r.x, tall.start, x.start - r.x, height)
+                rect(x.end, tall.start, r.right() - x.end, height)
+            ] {
+                if part.w >= 2.5 && part.h >= 2.5 { parts.push(part) }
+            }
+        }
+    }
+    parts
+}
+
+fn Sections.share_out(mut s: Sections, available: u64, rooms: u64) {
+    let used = available.min(rooms)
+    s.groups.clear()
+    for i in 0..used {
+        let largest = i
+        for j in i + 1..available { if s.parts[j].area() > s.parts[largest].area() { largest = j } }
+        s.parts.swap(i, largest)
+        s.groups.push(1)
+    }
+    for _ in used..rooms {
+        let best: u64 = 0
+        for j in 1..used { if s.parts[j].area() / s.groups[j].to_f64() > s.parts[best].area() / s.groups[best].to_f64() { best = j } }
+        s.groups[best] += 1
+    }
+}
+
+fn FloorRooms.divide(f: FloorRooms, r: Rect, order: [u64], variant: u64, mut trial: Vec<Rect>) {
+    let count = order.len()
+    if count == 1 {
+        trial[order[0]] = r
+        return
+    }
+    let total: f64 = 0.0
+    for i in order { total += f.rooms[i].share }
+    let split: u64 = 1
+    let amount = f.rooms[order[0]].share
+    while split < count - 1 {
+        let next = amount + f.rooms[order[split]].share
+        if (next - total * 0.5).abs() > (amount - total * 0.5).abs() { break }
+        amount = next
+        split += 1
+    }
+    if variant & 8 != 0 && count > 2 {
+        split = count / 2
+        amount = 0.0
+        for i in order[0..split] { amount += f.rooms[i].share }
+    }
+    let ratio = amount / total
+    let upright = r.w > r.h * (if variant & 1 != 0 { 0.78 } else { 1.28 })
+    let length = if upright { r.w } else { r.h }
+    if count == 2 {
+        let first = f.rooms[order[0]].kind.preferred_width()
+        let second = f.rooms[order[1]].kind.preferred_width()
+        if first + second <= length { ratio = limit(ratio, first / length, 1.0 - second / length) }
+    }
+    let part = limit(snapped(length * ratio, f.step), 0.0, length)
+    let a = r
+    let b = r
+    if upright {
+        a.w = part
+        b.w = r.w - part
+        if variant & 2 != 0 { a.x = b.right() } else { b.x = a.right() }
+    } else {
+        a.h = part
+        b.h = r.h - part
+        if variant & 4 != 0 { a.y = b.bottom() } else { b.y = a.bottom() }
+    }
+    f.divide(a, order[0..split], variant, mut trial)
+    f.divide(b, order[split..count], if variant & 16 != 0 { variant ^ 6 } else { variant }, mut trial)
+}
+
+fn FloorRooms.divide_sections(f: FloorRooms, s: Sections, order: [u64], variant: u64, mut trial: Vec<Rect>) {
+    let first: u64 = 0
+    for i in 0..s.groups.len() {
+        f.divide(s.parts[i], order[first..first + s.groups[i]], variant, mut trial)
+        first += s.groups[i]
+    }
+}
+
+fn Kind.placement_cost(kind: Kind, r: Rect, site: Rect) -> f64 {
+    if r.w < 2.5 || r.h < 2.5 || (kind == .Parking && !r.fits_car()) { return IMPOSSIBLE }
+    let usual = kind.traits()
+    let w = if kind == .Parking { r.shorter() } else { r.w }
+    let h = if kind == .Parking { r.longer() } else { r.h }
+    let squeeze = (1.0 - w / usual.width).max(0.0) + (1.0 - h / usual.depth).max(0.0)
+    let ratio = (w / h) / (usual.width / usual.depth)
+    let cost = squeeze * 8.0 + ratio.ln().abs()
+    if kind == .Bath && w.min(h) < 4.5 { cost += 48.0 }
+    if kind.misfit(r) is .Some(_) { cost += 90.0 }
+    if kind is .Parking | .Balcony { cost += 8.0 * (site.bottom() - r.bottom()) / site.h }
+    if kind == .Hall { cost += 2.0 * r.center().distance(site.center()) / site.longer() }
+    cost
+}
+
+fn Kind.needs_access(kind: Kind) -> bool { !(kind is .Garden | .Parking | .Balcony) }
+
+fn Kind.gives_access(kind: Kind) -> bool { !(kind is .Bath | .Bedroom | .Utility) }
+
+fn FloorRooms.access_cost(f: FloorRooms, trial: [Rect]) -> f64 {
+    let cost: f64 = 0.0
+    for i in 0..trial.len() {
+        let kind = f.rooms[i].kind
+        if !kind.needs_access() { continue }
+        let reached = false
+        let by_stairs = false
+        let by_hall = false
+        for j in 0..trial.len() {
+            let other = f.rooms[j].kind
+            if j == i || !other.gives_access() || !trial[i].adjoins(trial[j]) { continue }
+            reached = true
+            if other is .Hall | .Passage { by_hall = true }
+        }
+        for other in f.fixed {
+            if !other.kind.gives_access() || !trial[i].adjoins(other.bounds) { continue }
+            reached = true
+            if other.kind == .Stairs { by_stairs = true }
+            if other.kind is .Hall | .Passage { by_hall = true }
+        }
+        if !reached && kind != .Bath { cost += 35.0 }
+        if kind == .Hall && by_stairs { cost -= 30.0 }
+        if kind == .Bath && by_stairs && !by_hall { cost += 12.0 }
+        if kind == .Bedroom && !by_hall { cost += 16.0 }
+        if kind != .Hall && by_hall { cost -= 5.0 }
+    }
+    cost
+}
+
+fn FloorRooms.least_access_cost(f: FloorRooms) -> f64 {
+    let cost = -EPSILON
+    for room in f.rooms { if room.kind.needs_access() { cost -= if room.kind == .Hall { 30.0 } else { 5.0 } } }
+    cost
+}

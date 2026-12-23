@@ -14,6 +14,8 @@ struct PlanFile {
     fresh_line: bool = true
 }
 
+pub fn Plan.is_storable(plan: Plan) -> bool { plan.plot.minimum_conflict() is .None && plan.has_valid_projections() }
+
 pub fn Plan.to_text(plan: Plan) -> str {
     let file = PlanFile { direction: .Writing }
     let copy = plan.clone()
@@ -25,6 +27,15 @@ pub fn Plan.from_text(text: str) -> Plan fails { Unreadable } {
     let file = PlanFile { direction: .Reading, text: text.clone() }
     let plan = Plan {}
     file.plan(mut plan)?
+    if plan.plot.enforces() && !plan.has_valid_projections() { plan.plot.setback_mode = .Warn }
+    if !plan.has_valid_projections() { fail file.refusal() }
+    plan
+}
+
+pub fn Plan.opened(text: str) -> Plan fails { Unreadable } {
+    let plan = Plan.from_text(text)?
+    plan.restore_landings()
+    rules.refresh_place(mut plan)
     plan
 }
 
@@ -168,7 +179,8 @@ fn PlanFile.rules(mut f: PlanFile, mut plot: Plot) fails { Unreadable } {
         f.end_line()
     }
     if f.version >= 30 {
-        f.int(mut plot.place, 0, 1_000_000)?
+        f.int(mut plot.place, -2_147_483_648, 2_147_483_647)?
+        if rules.Place.with_code(plot.place) is .None { plot.place = 0 }
         f.choice(mut plot.form)?
         f.end_line()
     }
