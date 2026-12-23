@@ -327,3 +327,32 @@ pub fn Plan.clear_doorway(mut p: Plan, i: u64, check_width: bool = false) -> boo
     p.spaces[i] = original
     false
 }
+
+fn Plan.refit_seating(mut p: Plan, i: u64, seating: Rect) -> bool {
+    if p.spaces[i].decor.setup != .Individual { return true }
+    let quarters = p.spaces[i].facing()
+    let size = seating.size(quarters)
+    let inside = p.interior(p.spaces[i])
+    let zone = Rect.around(p.spaces[i].bounds.local(seating.center(), quarters), size.width, size.depth)
+    let fitted = Fittings { setup: .Individual, clear: inside.common(zone) }
+    for piece in p.fittings(p.spaces[i]).pieces {
+        let at = fitted.pieces.len()
+        let r = piece.bounds.moved(zone.x, zone.y)
+        fitted.pieces.push(Fitting { bounds: r, ..piece })
+        if !fitted.fits(at, r) && !fitted.put(at, Wish { article: piece.article, turn: piece.turn, center: r.center(), anywhere: true }) { return false }
+    }
+    fitted.clear = inside
+    p.spaces[i].decor.store(fitted)
+    p.furniture_fits(p.spaces[i])
+}
+
+pub fn Plan.refit_furniture(mut p: Plan, i: u64) -> bool {
+    if p.spaces[i].decor.setup != .Individual || p.furniture_fits(p.spaces[i]) { return false }
+    let original = p.spaces[i].decor.clone()
+    if !p.refit_seating(i, p.spaces[i].bounds) {
+        p.spaces[i].decor = original
+        return false
+    }
+    let _ = p.clear_doorway(i, true)
+    true
+}

@@ -1,0 +1,259 @@
+namespace house
+
+const STAIR_SIZES: [Size; 9] = [
+    Size { width: 7.5, depth: 14.0 }
+    Size { width: 14.0, depth: 7.5 }
+    Size { width: 7.0, depth: 12.0 }
+    Size { width: 6.0, depth: 10.0 }
+    Size { width: 5.5, depth: 8.0 }
+    Size { width: 10.0, depth: 6.0 }
+    Size { width: 8.0, depth: 5.5 }
+    Size { width: 4.5, depth: 12.0 }
+    Size { width: 3.5, depth: 12.0 }
+]
+
+pub fn Plan.empty() -> Plan { Plan {} }
+
+pub fn Plan.empty_flat() -> Plan {
+    let p = Plan { plot: Plot { area: 900.0, width: 30.0, form: .Flat, setback_mode: .Ignore }, name: "My flat" }
+    p.requirements.ground = .LivingRooms
+    p.plot.share_flat_wall(.Left, true)
+    p
+}
+
+pub fn Plan.roof_floor(p: Plan) -> Option<i32> {
+    let top = p.floors - 1
+    if top < 1 { return .None }
+    let open: f64 = 0.0
+    let rooms: f64 = 0.0
+    for s in p.spaces {
+        if s.floor != top { continue }
+        if s.kind == .Terrace { open += s.bounds.area() } else if s.kind != .Stairs { rooms += s.bounds.area() }
+    }
+    if open > rooms { .Some(top) } else { .None }
+}
+
+pub fn Plan.needs_floor_controls(p: Plan) -> bool {
+    if p.floors > 4 { return true }
+    if p.mode != .Manual { return false }
+    let beds = p.spaces.count { s => s.kind == .Bedroom }
+    if beds > 4 || p.spaces.any({ s => s.kind == .Terrace }) { return true }
+    p.floors > 2 && !p.spaces.any({ s => s.floor == p.floors - 1 && s.kind != .Stairs })
+}
+
+@derive(Copy)
+priv struct NewId { old: i32, id: i32 }
+
+pub fn Plan.with_floor(p: Plan, source: i32, copy: bool) -> Option<Plan> {
+    if p.floors >= FLOOR_LIMIT || source < 0 || source >= p.floors { return .None }
+    let floor = p.floors
+    let next = p.clone()
+    next.floors += 1
+    let ids: Vec<NewId> = []
+    for s in p.spaces {
+        if s.floor != source || (!copy && s.kind != .Stairs) { continue }
+        if next.spaces.len() >= SPACE_LIMIT { return .None }
+        let id = next.next_id
+        next.next_id += 1
+        ids.push(NewId { old: s.id, id })
+        let created = Space { id, floor, ..s.clone() }
+        let lower: Option<i32> = .None
+        if s.kind == .Stairs {
+            if source == floor - 1 { lower = .Some(s.id) } else if p.spaces.find_index({ t => t.stacks_with(created) }) is .Some(i) {
+                lower = .Some(p.spaces[i].id)
+                created.turns = p.spaces[i].turns
+                created.stair = p.spaces[i].stair
+            }
+        }
+        next.spaces.push(created)
+        if lower is .Some(below) && !next.toggle_link(below, id) { return .None }
+    }
+    if !copy { return .Some(next) }
+    for link in p.links {
+        let .Some(a) = ids.find_index({ n => n.old == link.a }) else { continue }
+        let .Some(b) = ids.find_index({ n => n.old == link.b }) else { continue }
+        if next.links.len() >= LINK_LIMIT { return .None }
+        next.links.push(Link { a: ids[a].id, b: ids[b].id, ..link })
+    }
+    .Some(next)
+}
+
+pub fn Plan.with_storey(p: Plan, source: i32, copy: bool) -> Option<Plan> {
+    let .Some(roof) = p.roof_floor() else { return p.with_floor(source, copy) }
+    let lower = p.clone()
+    lower.remove_floor_rooms(roof)
+    lower.floors -= 1
+    let next = lower.with_floor(if copy && source < roof { source } else { roof - 1 }, copy)?
+    if next.floors >= FLOOR_LIMIT { return .None }
+    next.floors += 1
+    for s in p.spaces {
+        if s.floor != roof { continue }
+        if next.spaces.len() >= SPACE_LIMIT { return .None }
+        let raised = Space { floor: s.floor + 1, ..s.clone() }
+        let below = [t.id for t in next.spaces if t.stacks_with(raised)]
+        next.spaces.push(raised)
+        for id in below { if !next.toggle_link(id, s.id) { return .None } }
+    }
+    for link in p.links {
+        let .Some(a) = p.position(link.a) else { continue }
+        let .Some(b) = p.position(link.b) else { continue }
+        if p.spaces[a].floor != roof || p.spaces[b].floor != roof { continue }
+        if next.links.len() >= LINK_LIMIT { return .None }
+        next.links.push(link)
+    }
+    .Some(next)
+}
+
+fn Plan.remove_floor_rooms(mut p: Plan, floor: i32) {
+    for id in [s.id for s in p.spaces if s.floor == floor] { p.remove_space(id) }
+}
+
+pub fn Plan.remove_floor(mut p: Plan, floor: i32) {
+    if p.floors <= 1 || floor < 0 || floor >= p.floors { return }
+    p.remove_floor_rooms(floor)
+    for s in mut p.spaces { if s.floor > floor { s.floor -= 1 } }
+    p.floors -= 1
+    if floor == 0 || floor >= p.floors { return }
+    for id in [s.id for s in p.spaces if s.floor == floor && s.kind == .Stairs] { p.connect_nearest(id) }
+}
+
+pub fn Plan.has_stairs_from(p: Plan, lower: i32) -> bool {
+    for a in p.spaces {
+        if a.floor != lower || a.kind != .Stairs { continue }
+        if p.spaces.any({ b => b.floor == lower + 1 && a.stacks_with(b) && p.linked(a.id, b.id) }) { return true }
+    }
+    false
+}
+
+@derive(Copy)
+priv struct StairPair { lower: Option<i32> = .None, upper: Option<i32> = .None }
+
+fn Plan.add_stair_pair(mut p: Plan, floor: i32, r: Rect, outdoor_entry: bool, pair: StairPair) -> bool {
+    if p.spaces.len() + 2 > SPACE_LIMIT || p.links.len() >= LINK_LIMIT { return false }
+    if (pair.lower is .None && !p.fits(floor, r)) || (pair.upper is .None && !p.fits(floor + 1, r)) { return false }
+    let existing: Option<i32> = match pair.lower { .Some(id) => .Some(id), .None => pair.upper }
+    let form: StairForm = .Automatic
+    let turns: u64 = 0
+    if existing is .Some(id) && p.position(id) is .Some(i) {
+        turns = p.spaces[i].turns
+        form = p.spaces[i].stair
+    }
+    let first = pair.lower ?? p.next_id
+    if pair.lower is .None {
+        p.spaces.push(Space { id: first, floor, kind: .Stairs, bounds: r, turns, stair: form })
+        if outdoor_entry && !p.reaches_street() {
+            p.spaces.truncate(p.spaces.len() - 1)
+            return false
+        }
+        p.next_id += 1
+    }
+    let second = pair.upper ?? p.next_id
+    if pair.upper is .None {
+        p.next_id += 1
+        p.spaces.push(Space { id: second, floor: floor + 1, kind: .Stairs, bounds: r, turns, stair: form })
+    } else if pair.lower is .Some(_) && p.position(second) is .Some(i) {
+        p.spaces[i].turns = turns
+        p.spaces[i].stair = form
+    }
+    p.connect(first, second)
+    p.connect_nearest(first)
+    p.connect_nearest(second)
+    true
+}
+
+pub fn Plan.align_stairs(mut p: Plan, lower: i32) -> bool {
+    if lower < 0 || lower + 1 >= p.floors { return false }
+    let existing = false
+    for i in 0..p.spaces.len() {
+        if p.spaces[i].kind != .Stairs || (p.spaces[i].floor != lower && p.spaces[i].floor != lower + 1) { continue }
+        existing = true
+        let id = p.spaces[i].id
+        let r = p.spaces[i].bounds
+        let below = p.spaces[i].floor == lower
+        let across = if below { lower + 1 } else { lower }
+        let other: Option<i32> = if p.spaces.find_index({ t => t.kind == .Stairs && t.floor == across && t.bounds.matches(r) }) is .Some(k) { .Some(p.spaces[k].id) } else { .None }
+        let pair = if below { StairPair { lower: .Some(id), upper: other } } else { StairPair { lower: other, upper: .Some(id) } }
+        if p.add_stair_pair(lower, r, false, pair) { return true }
+    }
+    if existing { return false }
+    let outdoor_entry = lower == 0 && !p.spaces.any({ s => s.floor == 0 && s.is_enclosed() })
+    let site = p.plot.site()
+    for size in STAIR_SIZES {
+        if site.w < size.width || site.h < size.depth { continue }
+        for r in p.stair_spots(lower, site, size) { if p.add_stair_pair(lower, r, outdoor_entry, StairPair {}) { return true } }
+    }
+    false
+}
+
+fn Plan.stair_spots(p: Plan, lower: i32, site: Rect, size: Size) -> Vec<Rect> {
+    let w = size.width
+    let h = size.depth
+    let right = site.right() - w
+    let base = site.bottom() - h
+    let spots = [rect(right, site.y, w, h), rect(site.x, site.y, w, h), rect(right, base, w, h), rect(site.x, base, w, h)]
+    for s in p.spaces {
+        if s.floor != lower && s.floor != lower + 1 { continue }
+        let r = s.bounds
+        for y in [site.y, base] { for x in [r.right(), r.x - w] { spots.push(rect(x, y, w, h)) } }
+        for y in [r.y - h, r.bottom()] { for x in [right, site.x] { spots.push(rect(x, y, w, h)) } }
+    }
+    spots
+}
+
+fn Plan.concerns_on(p: Plan, floor: i32) -> u64 {
+    let count: u64 = 0
+    for c in p.review().concerns {
+        let at: Option<i32> = match c {
+            .NoStairs(level) => .Some(level)
+            _ => if c.room() is .Some(id) && p.position(id) is .Some(i) { .Some(p.spaces[i].floor) } else { .Some(0i32) }
+        }
+        if at is .Some(level) && level == floor { count += 1 }
+    }
+    count
+}
+
+@derive(Copy, Eq, std.Name, std.Variants)
+pub enum TerraceFault {
+    @std.Name(text: "The house already has the most floors the app can hold.") TooManyFloors
+    @std.Name(text: "No clear space for stairs up to the roof. Make room for them on the floor below.") NoStairs
+    @std.Name(text: "Add rooms on the top floor first. The roof sits on them.") NoRooms
+}
+
+@derive(Eq)
+pub struct RoofTerrace { pub plan: Plan, pub room: i32 }
+
+pub fn Plan.with_roof_terrace(p: Plan) -> RoofTerrace fails { TerraceFault } {
+    let floor = p.floors
+    let .Some(next) = p.with_floor(floor - 1, false) else { fail TerraceFault.TooManyFloors }
+    if !next.has_stairs_from(floor - 1) && !next.align_stairs(floor - 1) { fail TerraceFault.NoStairs }
+    let first = next.spaces.len()
+    for s in p.spaces {
+        if s.floor != floor - 1 || !s.is_enclosed() || s.kind == .Stairs { continue }
+        let .Some(_) = next.add_space(floor, .Terrace, s.bounds) else { fail TerraceFault.NoRooms }
+        next.spaces[next.spaces.len() - 1].decor.setup = .Unfurnished
+    }
+    if first == next.spaces.len() { fail TerraceFault.NoRooms }
+    while next.joinable_pair(first) is .Some(pair) { let _ = next.join_spaces(pair.a, pair.b) }
+    let largest = first
+    for i in first..next.spaces.len() {
+        if next.spaces[i].bounds.area() > next.spaces[largest].bounds.area() { largest = i }
+        for k in p.spaces.len()..i {
+            if next.spaces[k].floor != floor || next.door(next.spaces[i], next.spaces[k]) is .None { continue }
+            if !next.toggle_link(next.spaces[i].id, next.spaces[k].id, true) { fail TerraceFault.NoRooms }
+        }
+    }
+    let covered = next.clone()
+    for s in mut covered.spaces { if s.floor == floor && s.kind == .Stairs { s.wall_free = false } }
+    if covered.concerns_on(floor) <= next.concerns_on(floor) { next = covered }
+    next.appearance.roof = .Flat
+    next.mode = .Manual
+    let room = next.spaces[largest].id
+    RoofTerrace { plan: next, room }
+}
+
+fn Plan.joinable_pair(p: Plan, first: u64) -> Option<Link> {
+    for i in first..p.spaces.len() {
+        for j in i + 1..p.spaces.len() { if p.spaces[i].can_join(p.spaces[j]) { return .Some(Link { a: p.spaces[i].id, b: p.spaces[j].id }) } }
+    }
+    .None
+}

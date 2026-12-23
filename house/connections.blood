@@ -1,0 +1,115 @@
+namespace house
+
+pub fn Plan.space(p: Plan, id: i32) -> Option<Space> {
+    let i = p.position(id)?
+    .Some(p.spaces[i].clone())
+}
+
+pub fn Plan.add_space(mut p: Plan, floor: i32, kind: Kind, bounds: Rect) -> Option<i32> {
+    if p.spaces.len() >= SPACE_LIMIT || floor < 0 || floor >= p.floors || !p.fits(floor, bounds, 0, kind) { return .None }
+    let id = p.next_id
+    p.next_id += 1
+    p.spaces.push(Space { id, floor, kind, bounds, wall_free: p.plot.starts_open(kind) })
+    .Some(id)
+}
+
+pub fn Plan.connect(mut p: Plan, a: i32, b: i32, automatic: bool = false) {
+    if !p.linked(a, b) { let _ = p.toggle_link(a, b, automatic) }
+}
+
+pub fn Plan.connect_nearest(mut p: Plan, id: i32) {
+    let .Some(at) = p.position(id) else { return }
+    let best: Option<i32> = .None
+    let score: f64 = 0.0
+    for i in 0..p.spaces.len() {
+        if i == at { continue }
+        let other = p.spaces[i].id
+        let kind = p.spaces[i].kind
+        if p.spaces[i].floor != p.spaces[at].floor {
+            if p.spaces[at].stacks_with(p.spaces[i]) { p.connect(id, other) }
+            continue
+        }
+        let length = p.spaces[at].bounds.shared_length(p.spaces[i].bounds)
+        if length < 2.0 || kind == .Cutout || (kind == .Bath && p.spaces[at].kind != .Bedroom) { continue }
+        let value = (length + (if kind is .Hall | .Passage { 100.0 } else { 0.0 })) * (if kind is .Bath | .Bedroom { 0.1 } else { 1.0 })
+        if value > score {
+            score = value
+            best = .Some(other)
+        }
+    }
+    if best is .Some(other) { p.connect(id, other, true) }
+}
+
+fn Plan.link_length(p: Plan, l: Link) -> Option<f64> {
+    let a = p.position(l.a)?
+    let b = p.position(l.b)?
+    if p.spaces[a].floor != p.spaces[b].floor { return .None }
+    .Some(p.spaces[a].bounds.shared_length(p.spaces[b].bounds))
+}
+
+pub fn Plan.update_connections(mut p: Plan) {
+    if p.entrance.door is .Placed { room, .. } && p.position(room) is .None { p.entrance = Entrance {} }
+    let i = p.links.len()
+    while i > 0 {
+        i -= 1
+        if p.links[i].automatic && p.link_length(p.links[i]) is .Some(length) && length < 2.0 - EPSILON { p.links.swap_remove(i) ?? return }
+    }
+}
+
+pub fn Space.can_join(a: Space, b: Space) -> bool {
+    if a.floor != b.floor || (a.kind == .Cutout) != (b.kind == .Cutout) || a.kind == .Stairs || b.kind == .Stairs { return false }
+    if a.bounds.shared_length(b.bounds) < EPSILON { return false }
+    let x = a.bounds
+    let y = b.bounds;
+    (touches(x.x, y.x) && touches(x.w, y.w)) || (touches(x.y, y.y) && touches(x.h, y.h))
+}
+
+pub fn Plan.join_spaces(mut p: Plan, keep: i32, remove: i32) -> bool {
+    let .Some(a) = p.position(keep) else { return false }
+    let .Some(b) = p.position(remove) else { return false }
+    if !p.spaces[a].can_join(p.spaces[b]) { return false }
+    p.spaces[a].bounds = p.spaces[a].bounds.join(p.spaces[b].bounds)
+    for i in 0..p.links.len() {
+        if !p.links[i].joins(remove) { continue }
+        let other = p.links[i].other(remove)
+        if other == keep || p.linked(keep, other) { continue }
+        if p.links[i].a == remove { p.links[i].a = keep } else { p.links[i].b = keep }
+    }
+    p.remove_space(remove)
+    true
+}
+
+@derive(Copy)
+pub struct Halves { pub first: Rect, pub second: Rect }
+
+pub fn Rect.divided(r: Rect, across: bool) -> Halves {
+    if across {
+        let h = r.h * 0.5
+        Halves { first: rect(r.x, r.y, r.w, h), second: rect(r.x, r.y + h, r.w, h) }
+    } else {
+        let w = r.w * 0.5
+        Halves { first: rect(r.x, r.y, w, r.h), second: rect(r.x + w, r.y, w, r.h) }
+    }
+}
+
+pub fn Plan.divide_space(mut p: Plan, i: u64, across: bool, kind: Kind) -> Option<i32> {
+    if i >= p.spaces.len() || p.links.len() >= LINK_LIMIT || p.spaces[i].kind == .Stairs { return .None }
+    let old = p.spaces[i].bounds
+    let halves = old.divided(across)
+    let first = p.spaces[i].id
+    p.spaces[i].bounds = halves.first
+    let .Some(id) = p.add_space(p.spaces[i].floor, kind, halves.second) else {
+        p.spaces[i].bounds = old
+        return .None
+    }
+    for k in 0..p.links.len() {
+        if !p.links[k].joins(first) { continue }
+        let .Some(other) = p.position(p.links[k].other(first)) else { continue }
+        let r = p.spaces[other].bounds
+        if p.spaces[other].floor != p.spaces[i].floor || halves.first.shared_length(r) >= 2.0 || halves.second.shared_length(r) < 2.0 { continue }
+        if p.links[k].a == first { p.links[k].a = id } else { p.links[k].b = id }
+    }
+    if halves.first.shared_length(halves.second) >= 2.0 { p.connect(first, id, true) }
+    p.connect_nearest(id)
+    .Some(id)
+}

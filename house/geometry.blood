@@ -99,6 +99,12 @@ pub fn Rect.overlap_depth(a: Rect, b: Rect) -> f64 {
     a.across().meet(b.across()).length().min(a.along().meet(b.along()).length())
 }
 
+pub fn Rect.common(a: Rect, b: Rect) -> Rect {
+    let across = a.across().meet(b.across())
+    let along = a.along().meet(b.along())
+    rect(across.start, along.start, across.length(), along.length())
+}
+
 pub fn Rect.join(a: Rect, b: Rect) -> Rect {
     let x = a.x.min(b.x)
     let y = a.y.min(b.y)

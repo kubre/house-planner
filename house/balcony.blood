@@ -1,0 +1,118 @@
+namespace house
+
+@derive(Copy, Eq, std.Name, std.Variants)
+pub enum BalconyFault {
+    @std.Name(text: "Needs a room on a rectangular upper floor") NoUpperRoom
+    @std.Name(text: "Closed boundary") ClosedBoundary
+    @std.Name(text: "Check the plot setbacks first") ShortSetbacks
+    @std.Name(text: "Room is too close to this boundary") RoomTooClose
+    @std.Name(text: "Too close to the side boundaries") SidesTooClose
+    @std.Name(text: "Too little room left inside") NoRoomInside
+    @std.Name(text: "Too close to the opposite boundary") OppositeTooClose
+    @std.Name(text: "Another room blocks this side") Blocked
+    @std.Name(text: "Would block the existing balcony door") BlocksBalconyDoor
+    @std.Name(text: "Would block an existing doorway") BlocksDoorway
+    @std.Name(text: "Furniture needs more room") Furniture
+    @std.Name(text: "Too little space for a door") NoDoor
+}
+
+@derive(Copy)
+pub struct BalconyPlacement {
+    pub room: Rect
+    pub balcony: Rect
+    pub clearance: f64
+    pub projection: f64
+    pub recess: f64
+    pub warning: bool
+}
+
+pub fn Plan.place_balcony(p: Plan, room: Space, side: Side, depth_mm: i32) -> BalconyPlacement fails { BalconyFault } {
+    let plot = p.plot
+    let r = room.bounds
+    if plot.shape != .Rectangle || room.floor < 1 || !room.is_enclosed() || room.kind == .Stairs || depth_mm < 1000 || depth_mm > 2000 {
+        fail BalconyFault.NoUpperRoom
+    }
+    let enforce = plot.enforces()
+    let clearance = p.balcony_clearance(room.floor, side)
+    let clear = if enforce { clearance } else { 0.0 }
+    let gap = plot.gap_to(r, side)
+    let size = mm(depth_mm.to_f64())
+    if enforce && plot.is_closed(side) { fail BalconyFault.ClosedBoundary }
+    if enforce && plot.has_short_setback() { fail BalconyFault.ShortSetbacks }
+    if gap < clear - EPSILON { fail BalconyFault.RoomTooClose }
+    let needed = size + clear - gap
+    let recess = if needed < BUILD_TOLERANCE { 0.0 } else { needed }
+    let length = r.wall_length(side)
+    let run = r.reach(side)
+    let longest = if p.metric { mm(3000.0) } else { 10.0 }
+    let space = span(0.0, length)
+    let allowed = longest.min(length)
+    if plot.setback_mode != .Ignore {
+        let from = (p.balcony_clearance(room.floor, side.previous()) - plot.gap_to(r, side.previous())).max(0.0)
+        let to = length - (p.balcony_clearance(room.floor, side.next()) - plot.gap_to(r, side.next())).max(0.0)
+        let most = longest.min(to - from).min(plot.balcony_share() * p.building_length(room.floor, side))
+        if enforce || most >= mm(1000.0) {
+            space = span(from, to)
+            allowed = most
+        }
+    }
+    if allowed < mm(1000.0) - EPSILON { fail BalconyFault.SidesTooClose }
+    if run - recess < mm(1000.0) { fail BalconyFault.NoRoomInside }
+    let step = if p.metric { 0.05 / METRES_PER_FOOT } else { 0.25 }
+    let width = mm(1000.0).max((allowed / step + EPSILON).floor() * step)
+    let start = limit(snapped((space.start + space.end - width) * 0.5, step), space.start, space.end - width)
+    let balcony = r.placed(rect(start, recess - size, width, size), side.index())
+    let warning = plot.setback_mode == .Warn && (plot.is_closed(side) || plot.has_short_setback()
+        || SIDES.any({ s => plot.gap_to(balcony, s) + BUILD_TOLERANCE < p.balcony_clearance(room.floor, s) }))
+    let opposite = side.across()
+    if enforce && plot.gap_to(balcony, opposite) + BUILD_TOLERANCE < p.balcony_clearance(room.floor, opposite) { fail BalconyFault.OppositeTooClose }
+    if !p.fits(room.floor, balcony, room.id, .Balcony) { fail BalconyFault.Blocked }
+    let shorter = Space { bounds: r.placed(rect(0.0, recess, length, run - recess), side.index()), ..room.clone() }
+    if recess > EPSILON { p.require_same_doors(room, shorter)? }
+    if p.door(shorter, Space { id: p.next_id, floor: room.floor, kind: .Balcony, bounds: balcony }) is .None { fail BalconyFault.NoDoor }
+    BalconyPlacement {
+        room: shorter.bounds
+        balcony
+        clearance
+        projection: (plot.setback(side) - clear.max(gap - size)).max(0.0)
+        recess
+        warning
+    }
+}
+
+fn Plan.require_same_doors(p: Plan, room: Space, shorter: Space) fails { BalconyFault } {
+    for link in p.links {
+        if !link.joins(room.id) { continue }
+        let .Some(i) = p.position(link.other(room.id)) else { continue }
+        if p.spaces[i].floor != room.floor || p.door(room, p.spaces[i], link.door) is .None { continue }
+        if p.door(shorter, p.spaces[i], link.door) is .None {
+            fail if p.spaces[i].kind == .Balcony { BalconyFault.BlocksBalconyDoor } else { BalconyFault.BlocksDoorway }
+        }
+    }
+    if p.misfit(shorter) is .Some(_) { fail BalconyFault.Furniture }
+}
+
+pub fn Plan.projecting_balcony(p: Plan, room: Space) -> Option<BalconyPlacement> {
+    for turn in 0u64..4 {
+        for size in (if p.metric { [1500i32, 1250, 1000] } else { [1448i32, 1219, 1067] }) {
+            let found = p.place_balcony(room, p.plot.main_road.turned(turn), size) ?? continue
+            if !found.warning && found.recess <= EPSILON { return .Some(found) }
+        }
+    }
+    .None
+}
+
+pub fn Plan.with_balcony(p: Plan, index: u64, placement: BalconyPlacement) -> Option<Plan> {
+    let id = p.spaces[index].id
+    let floor = p.spaces[index].floor
+    let next = p.resized(index, placement.room, false)?
+    if !next.keeps_access(p, index) { return .None }
+    let balcony = next.add_space(floor, .Balcony, placement.balcony)?
+    if !next.toggle_link(id, balcony) || !next.has_valid_projections() { return .None }
+    let door = next.door(next.spaces[index], next.spaces[next.spaces.len() - 1])?
+    if !next.is_door_clear(next.spaces[index], door) {
+        next.turn_furniture(floor, id)
+        if !next.is_door_clear(next.spaces[index], door) && !next.clear_doorway(index, true) { return .None }
+    }
+    .Some(next)
+}

@@ -1,0 +1,63 @@
+namespace house
+
+fn Plot.with_least_setbacks(p: Plot) -> Plot {
+    let next = p
+    if p.setback_mode != .Ignore && p.follows_rules() { for e in mut next.edges { e.setback = e.setback.max(e.plot_minimum) } }
+    next
+}
+
+fn Plot.has_room_to_build(p: Plot) -> bool {
+    let site = p.site()
+    if site.w < 1.0 || site.h < 1.0 { return false }
+    let inner = p.envelope()
+    p.shape != .Corner || (inner.w - p.width * p.cut.width >= 1.0 && inner.h - p.depth() * p.cut.depth >= 1.0)
+}
+
+fn Rect.scaled(r: Rect, from: Rect, to: Rect) -> Rect {
+    let sx = to.w / from.w
+    let sy = to.h / from.h
+    rect(to.x + (r.x - from.x) * sx, to.y + (r.y - from.y) * sy, r.w * sx, r.h * sy)
+}
+
+pub fn Plan.on_plot(p: Plan, desired: Plot) -> Option<Plan> {
+    if !desired.is_usable() { return .None }
+    let plot = desired.with_least_setbacks()
+    let next = p.clone()
+    next.plot = plot
+    if !p.spaces.is_empty() && p.plot.same_geometry(plot) { return if next.has_valid_projections() { .Some(next) } else { .None } }
+    if !plot.has_room_to_build() { return .None }
+    if !plot.enforces() && p.plot.same_outline(plot) { return .Some(next) }
+    if p.plot.shape == plot.shape && next.scale_rooms(p)? { return if next.has_valid_projections() { .Some(next) } else { .None } }
+    let zone = plot.placement_zone()
+    let from = p.plot.largest_rect(zone)
+    for s in p.spaces { from = from.join(s.bounds) }
+    let to = plot.largest_rect(zone)
+    for s in mut next.spaces {
+        s.bounds = s.bounds.scaled(from, to)
+        if !plot.holds(s.bounds, zone) { return .None }
+    }
+    .Some(next)
+}
+
+fn Plan.scale_rooms(mut next: Plan, old: Plan) -> Option<bool> {
+    let from = old.plot.placement_bounds()
+    let to = next.plot.placement_bounds()
+    let zone = next.plot.placement_zone()
+    let targets: Vec<Rect> = []
+    for s in old.spaces {
+        let target = s.bounds.scaled(from, to)
+        if next.plot.enforces() && s.kind == .Balcony && !old.plot.holds(s.bounds, .Buildable) {
+            let side = old.projection_side(s.floor, s.bounds)?
+            if side.upright() {
+                target.x = if side == .Left { target.right() - s.bounds.w } else { target.x }
+                target.w = s.bounds.w
+            } else {
+                target.y = if side == .Back { target.bottom() - s.bounds.h } else { target.y }
+                target.h = s.bounds.h
+            }
+        } else if !next.plot.holds(target, zone) { return .Some(false) }
+        targets.push(target)
+    }
+    next.set_bounds(targets)
+    .Some(true)
+}

@@ -4,3 +4,6 @@ pub fn Plot.follows_rules(p: Plot) -> bool { false }
 pub fn Plot.balcony_edge(p: Plot, side: Side, floor: i32) -> f64 { mm(if p.form == .OldTown { 1000.0 } else { 2000.0 }).min(p.edge(side).plot_minimum) }
 pub fn Plot.balcony_share(p: Plot) -> f64 { 1.0 }
 pub fn Plan.exceeded_limit(p: Plan) -> Option<i32> { .None }
+pub fn Plan.broken_limit(p: Plan, before: Plan) -> Option<i32> { .None }
+pub fn Plan.with_rooms(p: Plan, floor: i32, kinds: [Kind]) -> Option<Plan> { .None }
+pub fn Plan.arranged(p: Plan, floor: i32, alternative: i32) -> Option<Plan> { .None }

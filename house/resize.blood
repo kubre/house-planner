@@ -1,0 +1,400 @@
+namespace house
+
+fn Plan.shift_wall(before: Plan, mut bounds: Vec<Rect>, index: u64, side: Side, target: f64, share: bool) {
+    let upright = side.upright()
+    let position = before.spaces[index].bounds.line(side)
+    before.shift_line(mut bounds, index, upright, position, target, share)
+}
+
+fn Plan.shift_line(before: Plan, mut bounds: Vec<Rect>, index: u64, upright: bool, position: f64, target: f64, share: bool) {
+    if touches(position, target) { return }
+    let queue: Vec<u64> = [index]
+    let adjusted: Vec<bool> = [false for _ in 0..before.spaces.len()]
+    adjusted[index] = true
+    let k: u64 = 0
+    while k < queue.len() {
+        let i = queue[k]
+        k += 1
+        let r = before.spaces[i].bounds
+        let at_start = touches(if upright { r.x } else { r.y }, position)
+        let side: Side = if upright { if at_start { .Left } else { .Right } } else if at_start { .Back } else { .Front }
+        bounds[i] = bounds[i].with_line(side, target)
+        if !share && before.spaces[i].kind != .Stairs { continue }
+        for j in 0..before.spaces.len() {
+            if adjusted[j] { continue }
+            let n = before.spaces[j].bounds
+            if before.spaces[i].floor == before.spaces[j].floor {
+                if !share || !touches(n.line(side.across()), position) || r.wall(side).meet(n.wall(side)).length() <= EPSILON { continue }
+            } else if !before.spaces[i].stacks_with(before.spaces[j]) || !before.linked(before.spaces[i].id, before.spaces[j].id) { continue }
+            adjusted[j] = true
+            queue.push(j)
+        }
+    }
+}
+
+pub fn Plan.resized_bounds(before: Plan, index: u64, desired: Rect, share_walls: bool) -> Vec<Rect> fails { Conflict } {
+    before.require_place(index, desired)?
+    let next: Vec<Rect> = [s.bounds for s in before.spaces]
+    if !share_walls && before.spaces[index].kind != .Stairs { next[index] = desired }
+    else { for side in [Side.Left, Side.Right, Side.Back, Side.Front] { before.shift_wall(mut next, index, side, desired.line(side), share_walls) } }
+    for i in 0..next.len() {
+        if next[i].matches(before.spaces[i].bounds) { continue }
+        before.require_place(i, next[i])?
+        for j in 0..next.len() {
+            if i == j || before.spaces[i].floor != before.spaces[j].floor || !next[i].overlaps(next[j]) { continue }
+            let first = if j == index { j } else { i }
+            let second = if j == index { i } else { j }
+            fail Conflict {
+                space: before.spaces[first].id
+                kind: before.spaces[first].kind
+                bounds: next[first]
+                reason: .Overlap { other: before.spaces[second].id, by: next[i].overlap_depth(next[j]) }
+            }
+        }
+    }
+    next
+}
+
+fn Plan.require_place(p: Plan, i: u64, r: Rect) fails { Conflict } {
+    if p.is_place_allowed(p.spaces[i].floor, p.spaces[i].kind, r) { return }
+    let moved = Space { bounds: r, ..p.spaces[i].clone() }
+    fail p.boundary_conflict(moved) ?? Conflict { space: moved.id, kind: moved.kind, bounds: r, reason: .OffLine }
+}
+
+pub fn Plan.set_bounds(mut p: Plan, bounds: [Rect]) { for i in 0..bounds.len() { p.spaces[i].bounds = bounds[i] } }
+
+pub fn Plan.resize(mut p: Plan, index: u64, desired: Rect, share_walls: bool) fails { Conflict } {
+    let next = p.resized_bounds(index, desired, share_walls)?
+    p.set_bounds(next)
+}
+
+fn Plan.resized(p: Plan, index: u64, desired: Rect, share_walls: bool) -> Option<Plan> {
+    let next = p.resized_bounds(index, desired, share_walls) ?? return .None
+    let changed = p.clone()
+    changed.set_bounds(next)
+    .Some(changed)
+}
+
+pub fn Plan.is_outside_wall(p: Plan, i: u64, side: Side) -> bool {
+    for k in 0..p.spaces.len() {
+        if k == i || p.spaces[k].floor != p.spaces[i].floor || p.spaces[k].kind == .Balcony { continue }
+        if p.spaces[i].bounds.shared_wall(p.spaces[k].bounds) is .Some(w) && w.side == side { return false }
+    }
+    true
+}
+
+pub fn Plan.wall_rooms(p: Plan, i: u64, side: Side, facade: bool) -> Vec<u64> {
+    let rooms: Vec<u64> = [i]
+    if !facade || !p.is_outside_wall(i, side) { return rooms }
+    let at: u64 = 0
+    while at < rooms.len() {
+        let k = rooms[at]
+        at += 1
+        let r = p.spaces[k].bounds
+        for j in 0..p.spaces.len() {
+            let n = p.spaces[j].bounds
+            if (p.spaces[j].floor - p.spaces[k].floor).abs() > 1 || p.spaces[j].kind is .Garden | .Balcony || !touches(n.line(side), r.line(side)) { continue }
+            let least = if p.spaces[j].floor == p.spaces[k].floor { -EPSILON } else { EPSILON }
+            if r.wall(side).meet(n.wall(side)).length() < least || rooms.any({ known => known == j }) || !p.is_outside_wall(j, side) { continue }
+            rooms.push(j)
+        }
+    }
+    rooms
+}
+
+fn Plan.keeps_access(p: Plan, before: Plan, index: u64) -> bool {
+    let ground = false
+    for i in 0..p.spaces.len() {
+        if before.spaces[i].bounds.matches(p.spaces[i].bounds) { continue }
+        if p.spaces[i].floor != before.spaces[index].floor && before.spaces[index].kind != .Stairs { return false }
+        let smaller = p.spaces[i].bounds.area() < before.spaces[i].bounds.area()
+        if p.misfit(p.spaces[i]) is .Some(_) && (smaller || before.misfit(before.spaces[i]) is .None) { return false }
+        if p.spaces[i].floor == 0 { ground = true }
+    }
+    for link in p.links {
+        if p.link_length(link) is .Some(now) && now < 2.0 - EPSILON && before.link_length(link) is .Some(then) && then >= 2.0 - EPSILON { return false }
+    }
+    if !ground { return true }
+    if p.front_entry() is .None && before.front_entry() is .Some(_) { return false }
+    for i in 0..p.spaces.len() {
+        if p.spaces[i].kind != .Parking || p.spaces[i].floor != 0 { continue }
+        if p.driveway(p.spaces[i]) is .None && before.driveway(before.spaces[i]) is .Some(_) { return false }
+    }
+    true
+}
+
+pub fn Plan.pulled_inside(p: Plan, index: u64) -> Option<Plan> {
+    let next = p.clone()
+    for _ in 0i32..4 {
+        let kind = next.spaces[index].kind
+        let r = next.spaces[index].bounds
+        let .Some(conflict) = next.boundary_conflict(next.spaces[index]) else { return .Some(next) }
+        let smallest = if kind == .Balcony { mm(1000.0) } else { kind.least_size().width.max(1.0) }
+        let target = match conflict.reason {
+            .ShortGap { side, gap, needed } => r.cut_back(side, needed - gap, smallest)?
+            .OffPlot { side, by } => r.cut_back(side, by, smallest)?
+            .TooDeep { side, depth, most } => r.cut_back(side, depth - most, smallest)?
+            .TooLong { side, length, most } => {
+                let trim = length - most
+                if side.upright() { rect(r.x, r.y + trim * 0.5, r.w, r.h - trim) } else { rect(r.x + trim * 0.5, r.y, r.w - trim, r.h) }
+            }
+            _ => return .None
+        }
+        next = next.resized(index, target, true) ?? next.resized(index, target, false)?
+    }
+    .None
+}
+
+fn Rect.cut_back(r: Rect, side: Side, by: f64, smallest: f64) -> Option<Rect> {
+    let spare = r.reach(side) - smallest
+    if by <= 0.0 || by > spare + BUILD_TOLERANCE { .None } else { .Some(r.trimmed(side, by.min(spare.max(0.0)))) }
+}
+
+const ANCHORS: [f64; 3] = [0.0, 1.0, 0.5]
+
+pub fn Plan.expansion_for(p: Plan, index: u64, setup: Setup) -> Option<Rect> {
+    let r = p.spaces[index].bounds
+    let traits = setup.traits()
+    let trial = p.clone()
+    trial.spaces[index].decor.setup = setup
+    trial.spaces[index].decor.pieces = []
+    let best: Option<Rect> = .None
+    let cost: f64 = 1e30
+    for turned in [false, true] {
+        let dw = ((if turned { traits.depth } else { traits.width }) - r.w).max(0.0)
+        let dh = ((if turned { traits.width } else { traits.depth }) - r.h).max(0.0)
+        if dw < EPSILON && dh < EPSILON { return .Some(r) }
+        for x in ANCHORS {
+            if x > 0.0 && dw < EPSILON { break }
+            for y in ANCHORS {
+                if y > 0.0 && dh < EPSILON { break }
+                let target = rect(r.x - x * dw, r.y - y * dh, r.w + dw, r.h + dh)
+                let next = p.resized_bounds(index, target, true) ?? continue
+                trial.set_bounds(next)
+                if !trial.keeps_access(p, index) { continue }
+                let change = target.area() - r.area()
+                for i in 0..p.spaces.len() {
+                    if i == index || p.spaces[i].bounds.matches(next[i]) { continue }
+                    if p.spaces[i].kind == .Stairs {
+                        change = 1e30
+                        break
+                    }
+                    change += 10.0 + (p.spaces[i].bounds.area() - next[i].area()).abs()
+                }
+                if change < cost {
+                    cost = change
+                    best = .Some(target)
+                }
+            }
+        }
+    }
+    best
+}
+
+pub fn Plan.scaled_room(p: Plan, index: u64, grow: bool, share_walls: bool) -> Option<Plan> {
+    let r = p.spaces[index].bounds
+    for step in [0.12f64, 0.06, 0.03] {
+        let dx = r.w * (if grow { step } else { -step })
+        let dy = r.h * (if grow { step } else { -step })
+        for next in [rect(r.x, r.y, r.w + dx, r.h), rect(r.x - dx, r.y, r.w + dx, r.h), rect(r.x, r.y, r.w, r.h + dy), rect(r.x, r.y - dy, r.w, r.h + dy)] {
+            if p.resized(index, next, share_walls) is .Some(found) && found.keeps_access(p, index) { return .Some(found) }
+        }
+    }
+    .None
+}
+
+fn Rect.remainder(space: Rect, taken: Rect, freed: Option<Rect>) -> Option<Rect> {
+    if !space.overlaps(taken) { return .Some(space) }
+    let best: Option<Rect> = .None
+    let most: f64 = 0.0
+    for part in [
+        rect(space.x, space.y, taken.x - space.x, space.h)
+        rect(taken.right(), space.y, space.right() - taken.right(), space.h)
+        rect(space.x, space.y, space.w, taken.y - space.y)
+        rect(space.x, taken.bottom(), space.w, space.bottom() - taken.bottom())
+    ] {
+        if part.w < 4.0 || part.h < 4.0 { continue }
+        let whole = part
+        if freed is .Some(f) && f.area() > EPSILON {
+            let joined = part.join(f)
+            if (joined.area() - part.area() - f.area()).abs() < EPSILON { whole = joined }
+        }
+        if whole.area() > most {
+            most = whole.area()
+            best = .Some(whole)
+        }
+    }
+    best
+}
+
+fn Plan.reshaped_alone(before: Plan, index: u64, target: Rect) -> Option<Plan> {
+    let old = before.spaces[index].bounds
+    let floor = before.spaces[index].floor
+    if !before.is_place_allowed(floor, before.spaces[index].kind, target) { return .None }
+    let freed: Option<Rect> = .Some(
+        if target.x > old.x + EPSILON { rect(old.x, old.y, target.x - old.x, old.h) }
+        else if target.right() < old.right() - EPSILON { rect(target.right(), old.y, old.right() - target.right(), old.h) }
+        else if target.y > old.y + EPSILON { rect(old.x, old.y, old.w, target.y - old.y) }
+        else { rect(old.x, target.bottom(), old.w, (old.bottom() - target.bottom()).max(0.0)) }
+    )
+    let next = before.clone()
+    next.spaces[index].bounds = target
+    for i in 0..before.spaces.len() {
+        if i == index || before.spaces[i].floor != floor || !before.spaces[i].bounds.overlaps(target) { continue }
+        if before.spaces[i].is_enclosed() || before.spaces[i].kind is .Parking | .Cutout { return .None }
+        let rest = before.spaces[i].bounds.remainder(target, freed)?
+        if !before.is_place_allowed(floor, before.spaces[i].kind, rest) { return .None }
+        next.spaces[i].bounds = rest
+        freed = .None
+    }
+    .Some(next)
+}
+
+fn Plan.adds_problems(p: Plan, before: Plan, with_doors: bool) -> bool {
+    if p.review().concerns.len() > before.review().concerns.len() { return true }
+    with_doors && p.full_review().concerns.len() > before.full_review().concerns.len()
+}
+
+fn Plan.reconnect(mut p: Plan, before: Plan) {
+    for link in before.links {
+        if p.linked(link.a, link.b) { continue }
+        p.connect_nearest(link.a)
+        p.connect_nearest(link.b)
+    }
+}
+
+fn Plan.keeps_every_door(mut p: Plan, before: Plan) -> bool {
+    for i in 0..p.spaces.len() {
+        if p.spaces[i].bounds.matches(before.spaces[i].bounds) { continue }
+        if p.misfit(p.spaces[i]) is .Some(_) && before.misfit(before.spaces[i]) is .None { return false }
+    }
+    p.update_connections()
+    p.reconnect(before)
+    !p.adds_problems(before, true)
+}
+
+@derive(Copy, Eq)
+pub enum PullLimit { SmallestRoom, LandEdge, RoomAhead, AreaLimit, Furniture, Doorway }
+
+fn Space.shortest_side(room: Space, side: Side, grabbed: bool) -> f64 {
+    let length = room.bounds.reach(side)
+    if room.kind == .Stairs && !grabbed { return length }
+    let least = room.kind.least_size()
+    let wanted = if least.width == 0.0 { if room.kind == .Passage { 3.0 } else { 2.0 } }
+        else { (if room.bounds.wall_length(side) >= least.depth - EPSILON { least.width } else { least.depth }) + (if room.is_enclosed() { 2.0 * INSIDE_WALL } else { 0.0 }) }
+    length.min(wanted)
+}
+
+fn Plan.pushed_bounds(before: Plan, rooms: [u64], side: Side, target: f64) -> Vec<Rect> fails { PullLimit } {
+    let upright = side.upright()
+    let position = before.spaces[rooms[0]].bounds.line(side)
+    let forward = target > position
+    let ahead: Side = if upright { if forward { .Right } else { .Left } } else if forward { .Front } else { .Back }
+    let next: Vec<Rect> = [s.bounds for s in before.spaces]
+    for i in rooms { before.shift_line(mut next, i, upright, position, target, true) }
+    for _ in 0..before.spaces.len() + 1 {
+        let changed = false
+        for i in 0..before.spaces.len() {
+            let old = before.spaces[i].bounds
+            let behind = old.line(ahead.across())
+            let moved = !touches(next[i].line(ahead.across()), behind)
+            let least = before.spaces[i].shortest_side(side, touches(behind, position))
+            let outside = before.is_outside_wall(i, ahead)
+            let balcony = before.spaces[i].kind == .Balcony && moved && outside
+            if if balcony { touches(next[i].reach(side), old.reach(side)) } else { next[i].reach(side) >= least - EPSILON } { continue }
+            if !moved || (!balcony && outside) { fail PullLimit.SmallestRoom }
+            let length = if balcony { old.reach(side) } else { least }
+            let edge = next[i].line(ahead.across()) + (if forward { length } else { -length })
+            before.shift_line(mut next, i, upright, old.line(ahead), edge, true)
+            changed = true
+        }
+        if !changed { break }
+    }
+    next
+}
+
+pub fn Plan.pulled_wall(before: Plan, rooms: [u64], side: Side, target: f64) -> Plan fails { PullLimit } {
+    let next = before.pushed_bounds(rooms, side, target)?
+    for i in 0..next.len() {
+        if next[i].matches(before.spaces[i].bounds) { continue }
+        if next[i].w < 1.0 - EPSILON || next[i].h < 1.0 - EPSILON { fail PullLimit.SmallestRoom }
+        if !before.is_place_allowed(before.spaces[i].floor, before.spaces[i].kind, next[i]) { fail PullLimit.LandEdge }
+        for j in 0..next.len() {
+            if i != j && before.spaces[i].floor == before.spaces[j].floor && next[i].overlaps(next[j]) { fail PullLimit.RoomAhead }
+        }
+    }
+    let p = before.clone()
+    p.set_bounds(next)
+    if !p.has_valid_projections() && before.has_valid_projections() { fail PullLimit.LandEdge }
+    if p.broken_limit(before) is .Some(_) { fail PullLimit.AreaLimit }
+    for i in 0..next.len() { if !next[i].matches(before.spaces[i].bounds) { p.refit_pulled_room(before, i)? } }
+    for link in before.links {
+        if p.link_length(link) is .Some(length) && length < 2.0 - EPSILON && p.link_position(link.a, link.b) is .Some(k) { p.links.swap_remove(k) ?? continue }
+    }
+    p.reconnect(before)
+    if p.adds_problems(before, false) { fail PullLimit.Doorway }
+    p
+}
+
+fn Plan.refit_pulled_room(mut p: Plan, before: Plan, i: u64) fails { PullLimit } {
+    if p.spaces[i].kind == .Stairs {
+        let now = p.stair_run(p.spaces[i])
+        let old = before.stair_run(before.spaces[i])
+        if now.tread < old.tread.min(mm(250.0)) - EPSILON || now.flight < old.flight.min(mm(750.0)) - EPSILON { fail PullLimit.SmallestRoom }
+    }
+    if p.fittings(p.spaces[i]).pieces.is_empty() && !before.fittings(before.spaces[i]).pieces.is_empty() { fail PullLimit.SmallestRoom }
+    if p.misfit(p.spaces[i]) is .None || before.misfit(before.spaces[i]) is .Some(_) { return }
+    if p.spaces[i].decor.setup == .Individual { let _ = p.refit_furniture(i) } else { p.spaces[i].decor.setup = .Automatic }
+    if p.misfit(p.spaces[i]) is .Some(_) { fail PullLimit.Furniture }
+}
+
+fn Plan.crosses_new_setback(p: Plan, before: Plan) -> bool {
+    for i in 0..p.spaces.len() {
+        if before.plot.within_setbacks(before.spaces[i].bounds) && !p.plot.within_setbacks(p.spaces[i].bounds) { return true }
+    }
+    false
+}
+
+@derive(Copy, Eq)
+priv enum TurnRule { ClearDoors, SameDoors, MovedDoors }
+
+fn Plan.accepts_turn(mut p: Plan, before: Plan, index: u64, turned: u64, rule: TurnRule) -> bool {
+    let kind = p.spaces[index].kind
+    let r = p.spaces[index].bounds
+    let warned = before.misfit(before.spaces[index]) is .Some(_)
+    p.spaces[index].turns = kind.facing(r, turned, p.spaces[index].decor.setup)
+    if !warned && p.misfit(p.spaces[index]) is .Some(_) { return false }
+    if rule == .MovedDoors { return p.keeps_every_door(before) }
+    if !p.keeps_access(before, index) { return false }
+    if !p.adds_problems(before, rule == .ClearDoors) { return true }
+    if rule != .ClearDoors || !kind.takes_furniture() || !p.spaces[index].decor.pieces.is_empty() || p.spaces[index].decor.setup == .Individual { return false }
+    p.spaces[index].turns = kind.facing(r, (turned + 2) % 4, p.spaces[index].decor.setup);
+    (warned || p.misfit(p.spaces[index]) is .None) && !p.adds_problems(before, true)
+}
+
+pub fn Plan.turned_space(before: Plan, index: u64) -> Option<Plan> {
+    let kind = before.spaces[index].kind
+    let setup = before.spaces[index].decor.setup
+    let r = before.spaces[index].bounds
+    let turned = (before.spaces[index].facing() + 1) % 4
+    let car = kind == .Parking
+    let cars = (if setup == .Automatic { Setup.OneCar } else { setup }).traits()
+    let narrow = cars.width.max(r.shorter().min(10.0))
+    let deep = limit(r.longer(), cars.depth, 18.0)
+    let tall = if car { turned % 2 == 0 } else { r.w > r.h }
+    for rule in [TurnRule.ClearDoors, TurnRule.SameDoors, TurnRule.MovedDoors] {
+        for size in [1.0f64, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4] {
+            let across = if car { cars.width.max(narrow * size) } else { r.shorter() }
+            let along = if car { cars.depth.max(deep * size) } else { across.max(r.longer() * size) }
+            if !car && ((size < 0.7 && kind != .Passage) || along < across + 0.4 * (r.w - r.h).abs()) { break }
+            let w = if tall { across } else { along }
+            let h = if tall { along } else { across }
+            for share in [false, true] { for x in ANCHORS { for y in ANCHORS {
+                let target = rect(r.x + (r.w - w) * x, r.y + (r.h - h) * (1.0 - y), w, h)
+                let .Some(p) = (if share { before.resized(index, target, true) } else { before.reshaped_alone(index, target) }) else { continue }
+                if !p.crosses_new_setback(before) && p.accepts_turn(before, index, turned, rule) { return .Some(p) }
+            } } }
+        }
+    }
+    .None
+}
