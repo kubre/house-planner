@@ -70,8 +70,8 @@ fn Builder.exterior(mut b: Builder, p: house.Plan, frame: house.Frame, roof: Top
         if !down { b.floor_surface(p, s, slab) }
         b.at = Placement.of(s.bounds, s.facing(), floor)
         b.mark(.Stairs { room: s.id })
-        if down { b.stair_landing(p.stair_run(s), !up) }
-        if up || !down { b.stair_flight(p.stair_run(s), 0.0, s.wall_free) }
+        if down { b.stair_landing(p.stair_run(s), !up && s.railing != .Omitted) }
+        if up || !down { b.stair_flight(p, s, p.stair_run(s), 0.0) }
     }
     let entry = p.front_entry()
     for s in p.spaces {

@@ -156,6 +156,11 @@ fn Plan.kept_ground(p: Plan, ground: GroundUse) -> Option<Plan> {
 }
 
 pub fn Plan.with_ground_kept(p: Plan, options: HomeOptions) -> Option<Plan> {
+    let home = p.home_on_kept_ground(options)?
+    if home.spaces.find_index({ s => home.has_closed_landing(s) }) is .Some(i) { home.with_open_landings(i) } else { .Some(home) }
+}
+
+fn Plan.home_on_kept_ground(p: Plan, options: HomeOptions) -> Option<Plan> {
     if options.ground == .LivingRooms || p.spaces.is_empty() || options.bedrooms < 0 || options.bedrooms > 4 { return .None }
     if options.compact() is .Some(compact) && p.with_ground_kept(compact) is .Some(home) {
         home.requirements.floor_count = 0

@@ -61,6 +61,7 @@ pub enum RoomAction {
     StairSpot(i32)
     StairForm(house.StairForm)
     StairTurn(u64)
+    StairRailing(house.StairRailing)
     Balcony
     BalconySide(house.Side)
     BalconyDepth(i32)

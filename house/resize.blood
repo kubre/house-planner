@@ -277,11 +277,13 @@ fn Plan.keeps_every_door(mut p: Plan, before: Plan) -> bool {
 @derive(Copy, Eq, std.Enum)
 pub enum PullLimit { SmallestRoom, LandEdge, RoomAhead, AreaLimit, Furniture, Doorway }
 
+const LEAST_WALKWAY: f64 = 2.5
+
 fn Space.shortest_side(room: Space, side: Side, grabbed: bool) -> f64 {
     let length = room.bounds.reach(side)
     if room.kind == .Stairs && !grabbed { return length }
     let least = room.kind.least_size()
-    let wanted = if least.width == 0.0 { if room.kind == .Passage { 3.0 } else { 2.0 } }
+    let wanted = if least.width == 0.0 { if room.kind == .Passage { 3.0 } else if room.kind.is_deck() { LEAST_WALKWAY } else { 2.0 } }
         else { (if room.bounds.wall_length(side) >= least.depth - EPSILON { least.width } else { least.depth }) + (if room.is_enclosed() { 2.0 * INSIDE_WALL } else { 0.0 }) }
     length.min(wanted)
 }

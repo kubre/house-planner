@@ -141,7 +141,7 @@ fn App.stairs_page(app: App, mut ui: Ui, mut c: Column, room: house.Space) {
     ui.words(run.text(plan.metric), c.x, c.y + 10.0, Words { size: 12.5, color: if short { WARNING } else { MUTED }, bold: true, fit: c.w })
     ui.words("Stair shape   /   Entry side", c.x, c.y + 31.0, Words { size: 12.5, bold: true, fit: c.w })
     c.skip(47.0)
-    ui.stair_controls(c.take(86.0, 6.0), run, room.facing())
+    ui.stair_controls(c.take(159.0, 8.0), run, room)
     let row = c.take(40.0, 6.0)
     let walls = Button { title: if room.wall_free { "Add walls" } else { "Remove walls" } }
     let next = Button { icon: .Some(.Floor), look: .Solid }

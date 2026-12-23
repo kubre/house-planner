@@ -64,7 +64,7 @@ fn no_repair(plan: house.Plan, concern: house.Concern) -> str {
         .OutsideSetback(room) => "${plan.title_of(room)} cannot shrink enough to fit. Move it or remove it."
         .BlockedDoor { .. } => "No clear spot. Edit the room to change its layout."
         .NoStairs(_) => "Leave a matching space on both floors for the stairs."
-        .ShortTread(_) | .MisplacedLanding(_) => "No clear fit. Move the stairs or give them more space."
+        .ShortTread(_) | .MisplacedLanding(_) | .ClosedLanding(_) => "No clear fit. Move the stairs or give them more space."
         .TooSmall { room, .. } if plan.space(room) is .Some(space) && space.decor.setup == .Individual => "No clear fit. Move a wall or remove an item."
         _ => "No better fit found. Move or resize the room yourself."
     }
@@ -81,7 +81,7 @@ fn App.fix(mut app: App, concern: house.Concern) {
         if concern is .OutsideSetback(_) { app.edit_concern(concern) }
         return app.warn(no_repair(app.design.plan, concern))
     }
-    if concern is .ShortTread(_) | .MisplacedLanding(_) {
+    if concern is .ShortTread(_) | .MisplacedLanding(_) | .ClosedLanding(_) {
         let _ = app.try_idea(Outcome { plan: next, selected: concern.room() })
         return app.tell("Preview. Rooms and doors may move. Check each floor before you keep it.")
     }

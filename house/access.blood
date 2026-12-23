@@ -10,6 +10,7 @@ pub enum Concern {
     ShortSetback { side: Side }
     OutsideSetback { room: i32 }
     MisplacedLanding { room: i32 }
+    ClosedLanding { room: i32 }
     ShortTread { room: i32 }
     BlockedDoor { room: i32, door: Door, clearance: f64, obstacle: Article }
     OverLimit
@@ -26,7 +27,7 @@ pub struct Review {
 
 pub fn Concern.room(c: Concern) -> Option<i32> {
     match c {
-        .NoEntrance(room) | .NoDriveway(room) | .OutsideSetback(room) | .MisplacedLanding(room) | .ShortTread(room) => .Some(room)
+        .NoEntrance(room) | .NoDriveway(room) | .OutsideSetback(room) | .MisplacedLanding(room) | .ClosedLanding(room) | .ShortTread(room) => .Some(room)
         .NoDoor { room, .. } | .TooSmall { room, .. } | .BlockedDoor { room, .. } => .Some(room)
         .NoStairs(_) | .ShortSetback(_) | .OverLimit => .None
     }
@@ -211,6 +212,24 @@ fn Plan.has_misplaced_landing(p: Plan, stairs: Space) -> bool {
     false
 }
 
+fn Plan.has_closed_landing(p: Plan, stairs: Space) -> bool {
+    if stairs.wall_free || p.flight(stairs, .Below) is .None { return false }
+    let run = p.stair_run(stairs)
+    if run.folded { return false }
+    let at_start = p.flight(stairs, .Above) is .None
+    let at_end = false
+    for link in p.links {
+        if !link.joins(stairs.id) { continue }
+        let .Some(i) = p.position(link.other(stairs.id)) else { continue }
+        if stairs.floor != p.spaces[i].floor || p.spaces[i].kind == .Cutout { continue }
+        let .Some(door) = p.door(stairs, p.spaces[i], link.door) else { continue }
+        let y = stairs.bounds.local(door.center, stairs.facing()).y
+        if y >= run.near { at_start = true }
+        if y <= run.far { at_end = true }
+    }
+    !(at_start && at_end)
+}
+
 pub fn Plan.full_review(p: Plan) -> Review {
     let r = p.review(true)
     for side in SIDES { if p.plot.is_short(side) { r.concerns.push(.ShortSetback(side)) } }
@@ -218,6 +237,7 @@ pub fn Plan.full_review(p: Plan) -> Review {
         if p.plot.setback_mode == .Warn && p.crosses_setback(s) { r.concerns.push(.OutsideSetback(s.id)) }
         if s.kind == .Stairs {
             if p.has_misplaced_landing(s) { r.concerns.push(.MisplacedLanding(s.id)) }
+            else if p.has_closed_landing(s) { r.concerns.push(.ClosedLanding(s.id)) }
             else if p.flight(s, .Below) is .None && p.stair_run(s).tread < mm(250.0) - EPSILON { r.concerns.push(.ShortTread(s.id)) }
         } else if p.blockage(s, true) is .Some(b) {
             r.concerns.push(.BlockedDoor { room: s.id, door: b.door, clearance: b.clearance, obstacle: p.fittings(s).pieces[b.piece].article })

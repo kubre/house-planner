@@ -5,19 +5,60 @@ const NOSING: Skin = Skin { colour: 0xe7c393 }
 const RAIL: Skin = Skin { colour: 0x38464a }
 const SOFFIT: Skin = Skin { colour: 0xeee3ce }
 
-fn Builder.balustrade(mut b: Builder, x: f64, from: f64, to: f64, z: f64, run: house.StairRun) {
-    let last = run.risers - 1
-    let h = last.to_f64() * run.rise
-    for i in 0..run.risers {
-        let part = i.to_f64() / last.to_f64()
-        let y = from + (to - from) * part
+const STAIR_CUT: f64 = 3.6
+
+@derive(Copy)
+struct Flight { x: f64, from: f64, to: f64, z: f64, steps: i32 }
+
+fn Flight.at_step(f: Flight, run: house.StairRun, i: i32, height: f64) -> Spot {
+    at(f.x, f.from + (f.to - f.from) * i.to_f64() / (run.risers - 1).to_f64(), f.z + i.to_f64() * run.rise + height)
+}
+
+fn Builder.balustrade(mut b: Builder, f: Flight, run: house.StairRun) {
+    let last = f.steps - 1
+    for i in 0..f.steps {
+        let foot = f.at_step(run, i, 0.0)
         let end = i == 0 || i == last
-        b.cylinder(x, y, z + h * part - 0.11, if end { 0.048 } else { 0.023 }, 3.09, RAIL)
-        if end { b.cylinder(x, y, z + h * part, 0.091, 0.065, RAIL) }
+        b.cylinder(foot.x, foot.y, foot.z - 0.11, if end { 0.048 } else { 0.023 }, 3.09, RAIL)
+        if end { b.cylinder(foot.x, foot.y, foot.z, 0.091, 0.065, RAIL) }
     }
-    b.tube(at(x, from, z + 2.92), at(x, to, z + h + 2.92), 0.069, RAIL)
-    b.tube(at(x, from, z + 3.0), at(x, to, z + h + 3.0), 0.086, TREAD)
-    for rail in [0.93f64, 1.86] { b.tube(at(x, from, z + rail), at(x, to, z + h + rail), 0.024, RAIL) }
+    b.tube(f.at_step(run, 0, 2.92), f.at_step(run, last, 2.92), 0.069, RAIL)
+    b.tube(f.at_step(run, 0, 3.0), f.at_step(run, last, 3.0), 0.086, TREAD)
+    for rail in [0.93f64, 1.86] { b.tube(f.at_step(run, 0, rail), f.at_step(run, last, rail), 0.024, RAIL) }
+}
+
+fn Builder.wall_handrail(mut b: Builder, f: Flight, run: house.StairRun, wall: f64) {
+    let last = f.steps - 1
+    b.tube(f.at_step(run, 0, 2.95), f.at_step(run, last, 2.95), 0.07, TREAD)
+    for i in [1i32, last / 2, last - 1] {
+        let rail = f.at_step(run, i, 2.88)
+        b.tube(at(wall, rail.y, rail.z - 0.12), rail, 0.024, RAIL)
+    }
+}
+
+@derive(Copy)
+struct FlightRails { outer: [bool; 2], inner: bool, on_walls: bool }
+
+fn is_open_beside(p: house.Plan, s: house.Space, run: house.StairRun, side: house.Side) -> bool {
+    if !s.wall_free || p.plot.adjoins(s, side) { return false }
+    !p.spaces.any { room =>
+        room.floor == s.floor && room.id != s.id && room.is_enclosed()
+            && s.bounds.shared_wall(room.bounds) is .Some(wall) && wall.side == side && wall.span.length() > 0.5 * (run.near - run.far)
+    }
+}
+
+fn flight_rails(p: house.Plan, s: house.Space, run: house.StairRun) -> FlightRails {
+    match s.railing {
+        .Automatic => FlightRails {
+            outer: [is_open_beside(p, s, run, house.Side.Left.turned(s.facing())), is_open_beside(p, s, run, house.Side.Right.turned(s.facing()))]
+            inner: true
+            on_walls: true
+        }
+        .Omitted => FlightRails { outer: [false, false], inner: false, on_walls: false }
+        .Left => FlightRails { outer: [true, false], inner: true, on_walls: false }
+        .Right => FlightRails { outer: [false, true], inner: true, on_walls: false }
+        .Both => FlightRails { outer: [true, true], inner: true, on_walls: false }
+    }
 }
 
 fn Builder.handrail(mut b: Builder, from: Spot, to: Spot) {
@@ -47,14 +88,15 @@ fn Builder.stair_landing(mut b: Builder, run: house.StairRun, guard: bool) {
     for i in 1..count.to_u64() + 1 { b.block(left + (run.flight - 0.05) * i.to_f64() / count, run.near - 0.067, 0.0, 0.04, 0.05, 3.0, RAIL) }
 }
 
-fn Builder.stair_flight(mut b: Builder, run: house.StairRun, z: f64, open: bool) {
+fn Builder.stair_flight(mut b: Builder, p: house.Plan, s: house.Space, run: house.StairRun, z: f64, limit: f64 = house.STOREY_HEIGHT) {
+    let rails = flight_rails(p, s, run)
     let clear = run.clear
     let half = run.risers.to_f64() * run.rise
-    if run.folded {
+    if run.folded && z + half <= limit {
         b.block(clear.x, clear.y, z + half - 0.38, clear.w, run.far - clear.y, 0.36, SOFFIT)
         b.block(clear.x, clear.y, z + half - 0.048, clear.w, run.far - clear.y + 0.055, 0.07, NOSING)
         b.block(clear.x, run.far - 0.085, z + half + 0.022, clear.w, 0.042, 0.008, TREAD)
-        if open {
+        if s.wall_free && s.railing != .Omitted {
             let back = clear.y + 0.09
             b.handrail(at(clear.x + 0.09, run.far, z + half), at(clear.x + 0.09, back, z + half))
             b.handrail(at(clear.x + 0.09, back, z + half), at(clear.right() - 0.09, back, z + half))
@@ -68,7 +110,8 @@ fn Builder.stair_flight(mut b: Builder, run: house.StairRun, z: f64, open: bool)
         let x = clear.x + (if right { run.flight + 0.055 } else { 0.0 })
         let width = run.flight - (if run.folded { 0.055 } else { 0.0 })
         let base = z + (if back { half } else { 0.0 })
-        for i in 0..run.risers {
+        let steps = std.num.min(((limit - base) / run.rise + house.EPSILON).floor().max(0.0).to_i32(), run.risers)
+        for i in 0..steps {
             let height = base + (i + 1).to_f64() * run.rise
             let y = if back { run.far + i.to_f64() * run.tread } else { run.near - i.to_f64() * run.tread }
             b.block(x, y - 0.042, height - run.rise - 0.03, width, 0.084, run.rise, TREAD)
@@ -78,13 +121,22 @@ fn Builder.stair_flight(mut b: Builder, run: house.StairRun, z: f64, open: bool)
             b.block(x, start - 0.037, height - 0.06, width, run.tread + 0.082, 0.082, NOSING, 0.013)
             b.block(x + 0.03, if back { start + 0.05 } else { start + run.tread - 0.068 }, height + 0.022, width - 0.06, 0.027, 0.008, TREAD)
         }
-        for post in [x + 0.094, x + width - 0.09] { b.balustrade(post, if back { run.far } else { run.near }, if back { run.near } else { run.far }, base + run.rise, run) }
+        if steps < 2 { continue }
+        for k in 0..2u64 {
+            let inner = run.folded && (k == 1) != right
+            let wall = if k == 0 { x } else { x + width }
+            let railing = if inner { rails.inner } else { rails.outer[k] }
+            let inset = if railing { 0.092 } else { 0.2 }
+            let f = Flight { x: if k == 0 { wall + inset } else { wall - inset }, from: if back { run.far } else { run.near }, to: if back { run.near } else { run.far }, z: base + run.rise, steps }
+            if railing { b.balustrade(f, run) } else if rails.on_walls && b.cut.is_whole() { b.wall_handrail(f, run, wall) }
+        }
     }
 }
 
 fn Builder.stairs(mut b: Builder, p: house.Plan, s: house.Space, floor: f64, lower_shown: bool, overhead: bool) -> bool {
     let up = p.flight(s, .Above) is .Some(_)
-    let down = p.flight(s, .Below) is .Some(_)
+    let below = p.flight(s, .Below)
+    let down = below is .Some(_)
     let run = p.stair_run(s)
     let quarters = s.facing()
     b.at = Placement.of(s.bounds, quarters, floor)
@@ -101,7 +153,7 @@ fn Builder.stairs(mut b: Builder, p: house.Plan, s: house.Space, floor: f64, low
             for x in [0.0f64, w - 0.08] { b.block(x, 0.0, -deep, 0.08, d, deep, skin(0xbdb3a8)) }
             for y in [0.0f64, d - 0.08] { b.block(0.0, y, -deep, w, 0.08, deep, skin(0xc7bcac)) }
         }
-        if !lower_shown { b.stair_flight(run, -house.STOREY_HEIGHT, s.wall_free) }
+        if !lower_shown && below is .Some(k) { b.stair_flight(p, p.spaces[k], run, -house.STOREY_HEIGHT) }
         b.layer = .Visible
         if overhead {
             let c = run.clear
@@ -111,8 +163,8 @@ fn Builder.stairs(mut b: Builder, p: house.Plan, s: house.Space, floor: f64, low
             b.sheet(c.x, 0.0, 0.0, c.w, c.y, s)
             b.sheet(c.x, c.bottom(), 0.0, c.w, d - c.bottom(), s)
         }
-        b.stair_landing(run, !up)
+        b.stair_landing(run, !up && s.railing != .Omitted)
     }
-    if up || !down { b.stair_flight(run, 0.0, s.wall_free) }
+    if up || !down { b.stair_flight(p, s, run, 0.0, if b.cut is .Open && !overhead { if run.folded { 0.5 * house.STOREY_HEIGHT } else { STAIR_CUT } } else { house.STOREY_HEIGHT }) }
     up
 }

@@ -123,6 +123,23 @@ fn Space.largest_part_beside(room: Space, stairs: Rect) -> Option<Rect> {
     best
 }
 
+const MOST_FOLLOWED: f64 = 2.0
+
+fn Plan.follow_cut_edge(mut p: Plan, i: u64, old: Rect) {
+    let now = p.spaces[i].bounds
+    for side in SIDES {
+        let moved = (now.line(side) - old.line(side)).abs()
+        if moved < EPSILON || moved > MOST_FOLLOWED { continue }
+        for j in 0..p.spaces.len() {
+            let room = p.spaces[j]
+            if j == i || room.floor != p.spaces[i].floor || room.kind == .Stairs || !touches(room.bounds.line(side.across()), old.line(side)) { continue }
+            if room.bounds.wall(side).meet(old.wall(side)).length() < 1.0 { continue }
+            let grown = room.bounds.with_line(side.across(), now.line(side))
+            if p.fits(room.floor, grown, room.id) { p.spaces[j].bounds = grown }
+        }
+    }
+}
+
 fn Plan.trim_around_stairs(mut p: Plan, index: u64) -> bool {
     let floor = p.spaces[index].floor
     let r = p.spaces[index].bounds
@@ -134,7 +151,9 @@ fn Plan.trim_around_stairs(mut p: Plan, index: u64) -> bool {
             let wider = best.with_line(.Left, r.x)
             if p.fits(floor, wider, p.spaces[i].id) { best = wider }
         }
+        let old = p.spaces[i].bounds
         p.spaces[i].bounds = best
+        p.follow_cut_edge(i, old)
     }
     for i in 0..p.spaces.len() {
         let path = p.spaces[i].bounds

@@ -82,7 +82,12 @@ pub fn Plan.repaired(p: Plan, concern: Concern) -> Option<Plan> {
             let i = p.position(room)?
             return .Some(p.with_aligned_landings(i) ?? p.without_step_doors(i)?)
         }
-        .ShortTread(room) => return p.with_easier_stairs(p.position(room)?)
+        .ClosedLanding(room) => return p.with_open_landings(p.position(room)?)
+        .ShortTread(room) => {
+            let i = p.position(room)?
+            if p.flights(i).any({ k => p.has_closed_landing(p.spaces[k]) }) && p.with_open_landings(i) is .Some(opened) { return .Some(opened) }
+            return p.with_easier_stairs(i)
+        }
         .ShortSetback(side) => return p.with_wider_gap(side)
         .OutsideSetback(room) => return p.pulled_inside(p.position(room)?)
         .OverLimit => false

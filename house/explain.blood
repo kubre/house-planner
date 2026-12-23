@@ -58,6 +58,7 @@ pub fn Plan.explain_concern(p: Plan, c: Concern) -> str {
             else { "${obstacle.name()} in ${p.title_of(room)} blocks a door." }
         }
         .MisplacedLanding(room) => "A door on ${p.title_of(room)} opens onto steps, not the flat landing."
+        .ClosedLanding(room) => "The stairs up to ${p.title_of(room)} end at a wall. You cannot get off them."
         .ShortTread(room) => {
             let tread = if p.position(room) is .Some(i) { p.stair_run(p.spaces[i]).tread } else { 0.0 }
             "Steps are ${part_length(tread, p.metric)} deep. They need at least ${part_length(mm(250.0), p.metric)}."
@@ -83,7 +84,7 @@ pub fn Plan.repair_label(p: Plan, c: Concern) -> str {
         .TooSmall { room, .. } => if p.position(room) is .Some(i) && p.spaces[i].decor.setup == .Individual { "Refit items" } else { "Refit floor" }
         .NoDriveway(_) => "Refit floor"
         .BlockedDoor { .. } => "Clear path"
-        .MisplacedLanding(_) | .ShortTread(_) => "Fix stairs"
+        .MisplacedLanding(_) | .ClosedLanding(_) | .ShortTread(_) => "Fix stairs"
         .ShortSetback(_) => "Open gaps"
         .OutsideSetback(_) => "Fix size"
         .OverLimit => "Open rules"

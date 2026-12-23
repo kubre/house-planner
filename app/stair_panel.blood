@@ -65,7 +65,8 @@ fn Ui.stair_map(mut ui: Ui, frame: house.Rect, plan: house.Plan, stairs: house.S
     }
 }
 
-pub fn Ui.stair_controls(mut ui: Ui, r: house.Rect, run: house.StairRun, turn: u64) {
+pub fn Ui.stair_controls(mut ui: Ui, r: house.Rect, run: house.StairRun, stairs: house.Space) {
+    let turn = stairs.facing()
     let form: house.StairForm = if !run.folded { .Straight } else if run.right_first { .RightFlight } else { .LeftFlight }
     ui.choices(house.rect(r.x, r.y, r.w, 40.0), [
         Choice { title: "Straight", action: .Room(.StairForm(.Straight)), active: form == .Straight }
@@ -73,12 +74,20 @@ pub fn Ui.stair_controls(mut ui: Ui, r: house.Rect, run: house.StairRun, turn: u
         Choice { title: "Right first", action: .Room(.StairForm(.RightFlight)), active: form == .RightFlight }
     ], 5.0)
     ui.choices(house.rect(r.x, r.y + 46.0, r.w, 40.0), [Choice { title: house.Side.Front.turned(i).title(), action: .Room(.StairTurn(i)), active: turn == i, tip: "Walk in from the ${house.Side.Front.turned(i).label()}" } for i in 0..4u64], 5.0)
+    ui.words("Railing on this floor", r.x, r.y + 104.0, Words { size: 12.5, bold: true, fit: r.w })
+    ui.choices(house.rect(r.x, r.y + 121.0, r.w, 38.0), [
+        Choice { title: "Auto", action: .Room(.StairRailing(.Automatic)), active: stairs.railing == .Automatic, tip: "Only where there is no wall" }
+        Choice { title: "None", action: .Room(.StairRailing(.Omitted)), active: stairs.railing == .Omitted }
+        Choice { title: "Left", action: .Room(.StairRailing(.Left)), active: stairs.railing == .Left }
+        Choice { title: "Right", action: .Room(.StairRailing(.Right)), active: stairs.railing == .Right }
+        Choice { title: "Both", action: .Room(.StairRailing(.Both)), active: stairs.railing == .Both }
+    ], 5.0)
 }
 
 pub fn App.stair_section(app: App, mut ui: Ui, mut c: Column, stairs: house.Space) {
     app.stair_scale(mut ui, mut c, stairs)
     c.skip(4.0)
-    ui.stair_controls(c.take(86.0, 21.0), app.design.plan.stair_run(stairs), stairs.facing())
+    ui.stair_controls(c.take(159.0, 21.0), app.design.plan.stair_run(stairs), stairs)
     ui.words("Move stairs", c.x, c.y, Words { bold: true })
     let moved = if app.trial is .Some(trial) && trial.action is .Room(.StairSpot(_)) && trial.result is .Some(outcome) { outcome.plan.space(stairs.id) } else { Option<house.Space>.None }
     let bounds = if moved is .Some(room) { room.bounds } else { stairs.bounds }

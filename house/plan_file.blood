@@ -1,6 +1,6 @@
 namespace house
 
-pub const FILE_VERSION: i32 = 31
+pub const FILE_VERSION: i32 = 32
 
 pub struct Unreadable { pub line: u64 }
 
@@ -340,6 +340,7 @@ fn PlanFile.space(mut f: PlanFile, mut plan: Plan, i: u64) fails { Unreadable } 
     f.rest_of_line(mut s.name)
     if f.version >= 26 && s.kind == .Stairs {
         f.choice(mut s.stair)?
+        if f.version >= 32 { f.choice(mut s.railing)? }
         f.end_line()
     }
     f.fixtures(mut s)?

@@ -288,6 +288,11 @@ pub fn App.room_outcome(app: App, action: RoomAction) -> Outcome fails { Refusal
             d.with_stair_form(plan.spaces[i].facing(), .Some(form))?
         }
         .StairTurn(turn) => d.with_stair_form(turn, .None)?
+        .StairRailing(railing) => {
+            let .Some(i) = d.room() else { fail nothing() }
+            plan.spaces[i].railing = railing
+            Outcome { plan, selected: d.selected }
+        }
         .AddBalcony => if app.tool is .Balcony { side, depth_mm } { d.with_balcony(side, depth_mm)? } else { fail nothing() }
         .Style(palette) => {
             let .Some(i) = d.room() else { fail nothing() }

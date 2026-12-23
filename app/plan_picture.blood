@@ -43,7 +43,7 @@ pub fn App.is_picture_fading(app: App) -> bool {
 }
 
 fn looks_alike(s: house.Space, other: house.Space) -> bool {
-    s.floor == other.floor && s.kind == other.kind && s.turns == other.turns && s.decor == other.decor && s.wall_free == other.wall_free && s.stair == other.stair
+    s.floor == other.floor && s.kind == other.kind && s.turns == other.turns && s.decor == other.decor && s.wall_free == other.wall_free && s.stair == other.stair && s.railing == other.railing
 }
 
 fn changed_areas(before: house.Plan, after: house.Plan, floor: i32) -> Vec<house.Rect> {

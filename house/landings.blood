@@ -118,6 +118,67 @@ pub fn Plan.with_aligned_landings(p: Plan, index: u64) -> Option<Plan> {
     if next.accepts_stairs(p.full_review(), p.spaces[index].id, .Landing) { .Some(next) } else { .None }
 }
 
+fn Plan.with_landing_doors(p: Plan, stack: [u64]) -> Plan {
+    let next = p.clone()
+    for i in stack {
+        for kinds in [[Kind.Hall, .Passage], [Kind.Balcony, .Terrace], [Kind.Dining, .Kitchen], [Kind.Office, .Custom]] {
+            for k in 0..p.spaces.len() {
+                if !next.has_closed_landing(next.spaces[i]) { break }
+                let room = next.spaces[k]
+                if room.floor != next.spaces[i].floor || !kinds.any({ kind => kind == room.kind }) || next.linked(room.id, next.spaces[i].id) { continue }
+                let trial = next.clone()
+                if trial.toggle_link(next.spaces[i].id, room.id, true) && !trial.has_closed_landing(trial.spaces[i]) { next = trial }
+            }
+        }
+    }
+    next
+}
+
+const FOLDED_WIDTHS: [f64; 3] = [6.1, 6.7, 7.5]
+
+fn Plan.accepts_landings(p: Plan, before: Plan, original: Review) -> bool {
+    for old in before.spaces { if p.space(old.id) is .Some(room) && room.bounds.shorter() < old.bounds.shorter().min(LEAST_WALKWAY) - EPSILON { return false } }
+    !p.full_review().concerns.any { c => c is .ClosedLanding(_) || !original.concerns.any({ old => old.matches(c) }) }
+}
+
+pub fn Plan.with_open_landings(p: Plan, index: u64) -> Option<Plan> {
+    let original = p.full_review()
+    let stack = p.flights(index)
+    let doors = p.with_landing_doors(stack)
+    if doors.accepts_landings(p, original) { return .Some(doors) }
+    let r = p.spaces[index].bounds
+    let turn = p.spaces[index].facing()
+    let across = turn % 2 == 1
+    for width in FOLDED_WIDTHS {
+        let growth = (width - r.size(turn).width).max(0.0)
+        for anchor in ANCHORS {
+            let target = if across { rect(r.x, r.y - growth * anchor, r.w, r.h + growth) } else { rect(r.x - growth * anchor, r.y, r.w + growth, r.h) }
+            for way in [turn, (turn + 2) % 4] {
+                let trial = p.clone()
+                for i in stack {
+                    trial.spaces[i].turns = way
+                    trial.spaces[i].stair = .LeftFlight
+                }
+                for side in SIDES {
+                    if touches(target.line(side), r.line(side)) { continue }
+                    let pulled = trial.pulled_wall([index], side, target.line(side)) ?? continue
+                    if pulled.spaces[index].bounds.matches(target) && pulled.accepts_landings(p, original) { return .Some(pulled) }
+                }
+                if trial.resized(index, target, true) is .Some(next) {
+                    next.update_connections()
+                    next.reconnect(p)
+                    if next.accepts_landings(p, original) { return .Some(next) }
+                }
+                if trial.with_stair_opening(index, target) is .Some(next) && next.accepts_landings(p, original) { return .Some(next) }
+            }
+        }
+    }
+    for t in 0..4u64 {
+        if p.with_stair_form(index, (turn + t) % 4, .LeftFlight) is .Some(change) && change.plan.accepts_landings(p, original) { return .Some(change.plan) }
+    }
+    .None
+}
+
 pub fn Plan.with_easier_stairs(p: Plan, index: u64) -> Option<Plan> {
     let id = p.spaces[index].id
     let r = p.spaces[index].bounds
