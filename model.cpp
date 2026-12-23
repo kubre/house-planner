@@ -2797,7 +2797,8 @@ static bool modelScene(const Plan &plan,int level,ModelView mode,bool miniature,
     scene.rise=sin(tilt);scene.run=cos(tilt);
     Rect frame={0,0,plan.plot.width,depth(plan.plot)};
     int visible=0;
-    if (sample || (!all && (level>0 || focus))) {
+    bool ground=!all && !level && !focus && !miniature && !app.exporting && !app.sitePanel && !flat(plan.plot);
+    if (sample || ground || (!all && (level>0 || focus))) {
         for (int i=0;i<plan.spaces.count;++i) {
             const Space &s=plan.spaces[i];
             if (sample && exterior ? !enclosed(s) : s.floor!=level || (focus && s.id!=focus)) continue;
@@ -2813,6 +2814,7 @@ static bool modelScene(const Plan &plan,int level,ModelView mode,bool miniature,
         if (app.holdFrame) frame=app.modelFrame;
         else app.modelFrame=frame;
     }
+    if (ground) visible=0;
     double w=fmax(frame.w,focus ? 4 : 10),h=fmax(frame.h,focus ? 4 : 10);
     double span=w*fabs(scene.cosine)+h*fabs(scene.sine);
     double recession=w*fabs(scene.sine)+h*fabs(scene.cosine);
@@ -2850,7 +2852,7 @@ static bool modelScene(const Plan &plan,int level,ModelView mode,bool miniature,
         double height=(recession+1)*scene.rise+8*scene.run;
         double top=touch ? 51 : 41;
         scene.scale=fmin((view.w-24)*sx/(span+1),fmax(30,view.h-24-top)*sy/height)*app.modelZoom;
-    } else if (all || !level) {
+    } else if (all) {
         double margin=0;
         if (!flat(plan.plot)) for (Surrounding side:plan.plot.sides) {
             if (side==Neighbour) margin=14;
