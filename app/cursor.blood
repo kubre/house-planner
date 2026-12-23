@@ -17,13 +17,15 @@ fn App.held_cursor(app: App, hold: Hold) -> window.Cursor {
         .Gap(side) => across(side)
         .ResizeRoom(grip) => grip.cursor()
         .MoveDoor(_) => if app.wall is .Some(wall) { along(wall.side) } else { window.Cursor.Move }
-        .DrawRoom(_) => .Crosshair
+        .DrawRoom(_) | .Site(.North(_)) => .Crosshair
+        .Site(.Bend) => along(app.site_view.side)
         _ => .Move
     }
 }
 
 fn App.target_cursor(app: App, action: Action) -> window.Cursor {
     match action {
+        .Type(.Site(.BendOffset)) if app.plan_area().contains(app.pointer ?? return .Text) => along(app.site_view.side)
         .Type(_) => .Text
         .Land(.DragProportions) => .ResizeHorizontal
         .Land(.PickEdge(.Gap(side))) => across(side)
@@ -43,6 +45,7 @@ pub fn App.cursor(app: App) -> window.Cursor {
     if app.tool is .Place(_) | .Link(_) | .Swap(_) { return .Crosshair }
     if app.wall_at(at) is .Some(wall) { return if wall.other is .Some(_) && !app.preferences.shared_walls { .Link } else { across(wall.side) } }
     if app.design.room() is .Some(i) && grip_at(app.view().rect(app.design.plan.spaces[i].bounds), at) is .Some(grip) { return grip.cursor() }
+    if app.yard_at(at) is .Some(_) { return .Link }
     if app.page == .Rooms { return .Arrow }
     if app.edge_at(at) is .Some(edge) { return match edge { .Cut => .Move, .Side(side) => across(side) } }
     if app.design.plan.plot.contains(app.view().to_plan(at), .Land) { .Link } else { .Arrow }

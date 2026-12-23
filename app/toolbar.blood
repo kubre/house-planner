@@ -44,7 +44,7 @@ fn App.draw_commands(app: App, mut ui: Ui) {
     let left = (w * 0.5 - 141.0).max(282.0)
     app.draw_plan_name(mut ui, house.rect(160.0, 6.0, (left - 168.0).min(240.0), 34.0))
     let slot: f64 = if w >= 1060.0 { 94.0 } else { 76.0 }
-    ui.command(house.rect(left, 0.0, slot, 46.0), .Open(.Plan), Button { title: "Plan", icon: .Some(.Plot), active: app.screen is .Plan })
+    ui.command(house.rect(left, 0.0, slot, 46.0), .Open(.Plan), Button { title: "Plan", icon: .Some(.Plot), active: app.screen is .Plan | .Site | .Places })
     ui.command(house.rect(left + slot, 0.0, slot, 46.0), .Open(.Model), Button { title: "3D", icon: .Some(.Cube), active: app.screen is .Model })
     ui.command(house.rect(left + 2.0 * slot, 0.0, slot, 46.0), .Open(.Walk), Button { title: "Walk", icon: .Some(.Eye) })
     let x = left + 3.0 * slot + 8.0
@@ -59,7 +59,7 @@ fn App.draw_commands(app: App, mut ui: Ui) {
     if app.draft == .Unavailable && w - 273.0 - x >= 178.0 { ui.words("Not saved", w - 283.0, 23.0, Words { size: 12.0, color: canvas.rgb(0xffb27b), bold: true, align: 1.0 }) }
     let kept = app.kept && app.draft != .Unavailable
     ui.command(house.rect(w - 188.0, 6.0, 86.0, 34.0), .SaveVersion, Button { title: if kept { "Saved" } else { "Save" }, icon: .Some(if kept { .Check } else { .Save }), look: if kept { .Plain } else { .Solid }, tip: "Save a version in My plans" })
-    ui.command(house.rect(w - 98.0, 6.0, 90.0, 34.0), .Open(.Export), Button { title: "Export", icon: .Some(.Export) })
+    ui.command(house.rect(w - 98.0, 6.0, 90.0, 34.0), .Export(.Menu), Button { title: "Export", icon: .Some(.Export) })
 }
 
 fn Ui.badge(mut ui: Ui, at: house.Point, count: u64) {
@@ -130,7 +130,7 @@ fn App.draw_plan_header(app: App, mut ui: Ui) {
     let flat = plan.plot.is_flat()
     if app.page == .Rooms {
         if !flat { app.draw_floor_tabs(mut ui) }
-        let busy = app.design.selected is .Some(_) || app.tool is .Replace | .Divide { .. } || app.preferences.floor_actions
+        let busy = app.design.selected is .Some(_) || app.tool is .Replace | .Divide { .. } || app.preferences.floor_actions || app.screen is .Site
         if busy { ui.button(house.rect(ui.width - 118.0, 54.0, 106.0, 32.0), .ShowPage(.Rooms), Button { title: "Add room", icon: .Some(.Add), look: .Solid }) }
         return
     }
@@ -138,6 +138,7 @@ fn App.draw_plan_header(app: App, mut ui: Ui) {
     let land = app.page == .Land
     let total = "${house.number_text(app.value(.Area), 3)} ${area_unit(plan.metric)}"
     let hint = if flat { "Drag an edge or type the size. Click a side to share its wall." }
+        else if plan.spaces.is_empty() && app.screen is .Site { if app.studies_sun() { "Set north, latitude, date and solar time to preview sunlight." } else { "Click a side to edit it. Drag a road to move it." } }
         else if plan.spaces.is_empty() { if land { "Click or drag an edge to reshape your land" } else { "$total of land  ·  Click or drag an edge to leave space outside" } }
         else if land { "$total  ·  Click or drag an edge" }
         else { "${if plan.plot.has_estimates() { "≈ " } else { "" }}${house.area_text(plan.plot.buildable_area(), plan.metric)} inside setbacks" }
@@ -154,7 +155,7 @@ fn App.draw_view_tools(app: App, mut ui: Ui) {
     let area = app.plan_area()
     if app.page == .Rooms && (app.edge is .Some(_) || app.tool is .AddAt(_)) { return }
     let y = ui.height - 45.0
-    let rooms = app.page == .Rooms && !plan.spaces.is_empty()
+    let rooms = app.page == .Rooms && !(app.screen is .Site) && !plan.spaces.is_empty()
     ui.card(house.rect(area.x + 9.0, y - 4.0, if rooms { 286.0 } else { 190.0 }, 42.0))
     let x = area.x + 14.0
     ui.button(house.rect(x, y, 32.0, 34.0), .UseTool(.Select), Button { icon: .Some(.Arrow), look: .Plain, active: app.tool == .Select, tip: "Select" })
@@ -166,7 +167,7 @@ fn App.draw_view_tools(app: App, mut ui: Ui) {
     let span = ((ui.width - 189.0 - left) / options).min(39.0)
     ui.card(house.rect(left - 3.0, y - 4.0, options * span + 6.0, 42.0))
     app.draw_switches(mut ui, house.rect(left, y, span, 34.0))
-    if rooms && app.screen is .Plan && app.is_idle() && app.message is .None {
+    if rooms && app.screen is .Plan && app.is_idle() && app.message is .None && !app.site_view.dial {
         let gap = house.rect(area.x + 303.0, ui.height - 51.0, left - area.x - 314.0, 46.0)
         app.draw_concern_bar(mut ui, if gap.w < 330.0 { house.rect(area.x + 12.0, ui.height - 103.0, area.w - 24.0, 46.0) } else { gap })
     }

@@ -87,7 +87,7 @@ pub enum FloorAction {
 }
 
 @derive(Copy, Eq, std.Show)
-pub enum Screen { Plan, Model, Walk, Measure, Details, Sheets, Review, Plans, Places, Ideas, Export, Site, Exterior, Floors, Interior(i32) }
+pub enum Screen { Plan, Model, Walk, Measure, Details, Sheets, Review, Plans, Places, Ideas, Site, Exterior, Floors, Interior(i32) }
 
 @derive(Copy, Eq)
 pub enum Action {

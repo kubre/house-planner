@@ -10,8 +10,13 @@ pub fn App.press(mut app: App, at: house.Point, button: window.Button, twice: bo
     let target = app.target_at(at)
     if app.entry is .Some(entry) && target is .Some(t) && t.action == .Type(entry.field) { return }
     if !app.finish_entry() { return }
+    if app.site_view.dial && target is .None {
+        app.site_view.dial = false
+        return
+    }
     if target is .Some(t) { return app.press_target(t, at) }
     if app.question is .Some(_) { return app.cancel() }
+    if app.export_view.open { return app.export_view.open = false }
     app.press_screen(at, button, twice)
 }
 
@@ -72,7 +77,7 @@ fn App.press_plan(mut app: App, at: house.Point) {
 pub fn App.drag_to(mut app: App, at: house.Point) {
     app.pointer = .Some(at)
     let .Some(drag) = std.mem.take(mut app.drag) else { return }
-    let reach = if drag.hold is .NewRoom(_) { 7.0f64 } else if drag.hold is .Proportions(_) { 0.0 } else { 3.0 }
+    let reach = if drag.hold is .NewRoom(_) { 7.0f64 } else if drag.hold is .Proportions(_) || (app.site_view.dial && drag.hold is .Site(.North(_))) { 0.0 } else { 3.0 }
     if drag.moved || at.distance(drag.start) >= reach {
         drag.moved = true
         app.pull(mut drag, at)
@@ -279,7 +284,10 @@ fn App.pull_stairs(mut app: App, mut drag: Drag, index: u64, wanted: house.Rect)
 pub fn App.release(mut app: App, at: house.Point) needs { window.Storage, std.sys.Clock } {
     app.drag_to(at)
     let .Some(drag) = std.mem.take(mut app.drag) else { return }
-    if drag.hold is .Pan(_) { return }
+    if drag.hold is .Pan(_) {
+        if !drag.moved && app.yard_at(at) is .Some(side) { app.act(.Site(.PickYard(side))) }
+        return
+    }
     if !drag.moved { return app.click(drag, at) }
     let shown = std.mem.replace(mut app.design.plan, drag.before.clone())
     let floor = app.design.floor

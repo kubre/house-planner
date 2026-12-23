@@ -1,8 +1,107 @@
 namespace app
 
+const PLACE_ROW: f64 = 44.0
+
 @derive(Copy, Eq)
-pub enum PlacesAction { Close }
+pub enum PlacesAction { Choose(Option<rules.Place>), ShowFrom(u64), Close }
 
-pub struct PlacesView {}
+pub struct PlacesView {
+    pub query: str = ""
+    pub found: Vec<rules.Place> = []
+    pub top: f64 = 0.0
+}
 
-fn App.places(mut app: App, action: PlacesAction) { app.screen = .Plan }
+pub fn App.open_places(mut app: App) {
+    if app.design.plan.plot.is_flat() { return }
+    app.edge = .None
+    app.screen = .Places
+    app.places_view = PlacesView { found: rules.Place.search("") }
+    if !app.touch { app.type_into(.PlaceName) }
+}
+
+pub fn App.search_places(mut app: App) {
+    let .Some(entry) = app.entry else { return }
+    if entry.field != .PlaceName || entry.text == app.places_view.query { return }
+    app.places_view = PlacesView { query: entry.text.clone(), found: rules.Place.search(entry.text) }
+}
+
+pub fn App.places(mut app: App, action: PlacesAction) {
+    match action {
+        .Close => app.back_to_plan()
+        .ShowFrom(row) => {
+            app.places_view.top = row.to_f64()
+            if !app.touch { app.type_into(.PlaceName) }
+        }
+        .Choose(place) => app.choose_place(place)
+    }
+}
+
+fn App.choose_place(mut app: App, place: Option<rules.Place>) {
+    app.entry = .None
+    app.back_to_plan()
+    let code = if place is .Some(chosen) { chosen.code() } else { 0i32 }
+    if code == app.design.plan.plot.place { return }
+    let next = app.design.plan.clone()
+    rules.choose_place(mut next, place)
+    next.plot.sun.latitude = next.plot.sun.latitude.abs()
+    app.apply_rules(next)
+}
+
+pub fn App.places_key(mut app: App, key: window.Key) -> bool {
+    if key == .Escape { app.back_to_plan() }
+    if key == .Enter && app.entry is .Some(entry) && entry.text != "" && !app.places_view.found.is_empty() { app.choose_place(.Some(app.places_view.found[0])) }
+    key is .Escape | .Enter
+}
+
+fn App.places_area(app: App) -> house.Rect { house.Rect.around(house.point(app.width * 0.5, app.height * 0.5), 460.0, (app.height - 24.0).min(566.0)) }
+
+fn App.place_rows(app: App) -> u64 { house.limit(((app.places_area().h - 172.0) / PLACE_ROW).floor() - 1.0, 1.0, 100.0).to_u64() }
+
+pub fn App.scroll_places(mut app: App, up: f64) {
+    let extra = app.places_view.found.len().to_f64() - app.place_rows().to_f64()
+    app.places_view.top = house.limit(app.places_view.top - up, 0.0, extra.max(0.0))
+}
+
+fn Ui.place_row(mut ui: Ui, r: house.Rect, plot: house.Plot, query: str, place: Option<rules.Place>, first: bool) {
+    let hover = ui.hovers(r)
+    let ready = if place is .Some(chosen) { chosen.has_rules() } else { false }
+    let status = rules.place_status(place, plot)
+    ui.fill(r, if first { ACCENT_LIGHT } else if hover { BACKGROUND } else { PAPER }, 8.0)
+    if first || place is .None { ui.frame(r, if first || hover { ACCENT } else { FIELD_EDGE }, 1.0, 8.0) }
+    ui.words(if place is .Some(chosen) { chosen.matched_name(query) } else { "Custom" }, r.x + 12.0, r.mid_y(), Words { size: 15.0, color: if first { ACCENT } else { INK }, bold: first, fit: r.w - canvas.text_width(status, 12.5) - 38.0 })
+    ui.words(status, r.right() - 12.0, r.mid_y(), Words { size: 12.5, color: if ready { canvas.rgb(0x2f7a55) } else { MUTED }, align: 1.0 })
+    ui.target(r, .Places(.Choose(place)))
+}
+
+pub fn App.draw_places(app: App, mut ui: Ui) {
+    ui.targets = []
+    let found = app.places_view.found
+    let query = app.places_view.query
+    let plot = app.design.plan.plot
+    let r = app.places_area()
+    ui.fill(house.rect(0.0, 0.0, ui.width, ui.height), INK.fade(0.33))
+    ui.fill(r, PAPER, 4.0)
+    ui.frame(r, EDGE, 1.0, 4.0)
+    let c = Column { x: r.x + 26.0, y: r.y + 20.0, w: r.w - 52.0 }
+    ui.words("Where is your plot?", c.x, c.y + 20.0, Words { size: 20.0, bold: true, fit: c.w - 46.0 })
+    ui.button(house.rect(c.right() - 38.0, c.y, 38.0, 40.0), .Places(.Close), Button { icon: .Some(.Close), look: .Plain })
+    c.skip(50.0)
+    let search = c.take(42.0, 8.0)
+    app.field(mut ui, search, .PlaceName, query)
+    if query == "" { ui.words("Search your state or city", search.x + 16.0, search.mid_y(), Words { size: 15.0, color: MUTED, fit: search.w - 30.0 }) }
+    if found.is_empty() {
+        ui.words(rules.NOT_LISTED, c.x + 12.0, c.y + 18.0, Words { size: 13.5, color: MUTED, fit: c.w - 24.0 })
+        c.skip(PLACE_ROW)
+    }
+    let count = found.len()
+    let rows = app.place_rows()
+    let top = app.places_view.top.to_u64()
+    let end = std.num.min(top + rows, count)
+    for i in top..end { ui.place_row(c.take(PLACE_ROW - 4.0, 4.0), plot, query, .Some(found[i]), query != "" && i == 0) }
+    ui.place_row(c.take(PLACE_ROW - 4.0, 4.0), plot, query, .None, false)
+    if count <= rows { return }
+    let y = r.bottom() - 46.0
+    ui.words("${top + 1} to $end of $count", c.x + 12.0, y + 19.0, Words { size: 12.5, color: MUTED })
+    if top > 0 { ui.button(house.rect(c.right() - 180.0, y, 86.0, 38.0), .Places(.ShowFrom(if top > rows { top - rows } else { 0 })), Button { title: "Back" }) }
+    if end < count { ui.button(house.rect(c.right() - 86.0, y, 86.0, 38.0), .Places(.ShowFrom(end)), Button { title: "More" }) }
+}

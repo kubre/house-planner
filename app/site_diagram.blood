@@ -1,0 +1,276 @@
+namespace app
+
+const ROADWAY: canvas.Color = canvas.Color { argb: 0xffd9e2e7 }
+const NEXT_LAND: canvas.Color = canvas.Color { argb: 0xffe2e9ec }
+const SIDE_BREADTH: f64 = 45.0
+const MEASURE_GAP: f64 = 30.0
+
+fn shown_reach(plot: house.Plot) -> [f64; 4] {
+    let reach: [f64; 4] = [0.0; 4]
+    for side in house.SIDES {
+        if !plot.on_road(side) { continue }
+        reach[side.index()] = plot.edge(side).road_width
+        if plot.road_approach(side) is .Some(approach) { reach[approach.side.index()] = approach.length }
+    }
+    reach
+}
+
+pub fn App.diagram_view(app: App) -> Option<View> {
+    let plan = app.design.plan
+    let plot = plan.plot
+    let shown = app.screen is .Site && app.site_view.tab == .Sides && app.idea is .None && plot.shape == .Rectangle && !plot.has_short_setback()
+    if !shown || (!plan.spaces.is_empty() && !plot.has_measured_surroundings()) { return .None }
+    let area = app.plan_area()
+    let reach = shown_reach(plot)
+    let width = plot.width + reach[1] + reach[3]
+    let depth = plot.depth() + reach[0] + reach[2]
+    let scale = ((area.w - 120.0) / width).min((area.h - 202.0) / depth)
+    if scale <= 0.0 || plot.land().shorter() * scale < 40.0 { return .None }
+    let camera = app.design.camera
+    scale *= camera.zoom
+    .Some(View { area, scale, origin: house.point(area.mid_x() + camera.offset.x + (reach[3] - width * 0.5) * scale, area.mid_y() + camera.offset.y + (reach[0] - depth * 0.5) * scale) })
+}
+
+fn Ui.site_measure(mut ui: Ui, at: house.Point, span: f64, upright: bool, text: str, field: Option<SiteField> = .None) {
+    if span < 34.0 { return }
+    let w = (span - 6.0).min(canvas.text_width(text, 15.0, true) + 10.0)
+    let middle = if upright { house.point(at.x, at.y + span * 0.5) } else { house.point(at.x + span * 0.5, at.y) }
+    let box = if upright { house.Rect.around(middle, 27.0, w) } else { house.Rect.around(middle, w, 27.0) }
+    let hover = field is .Some(_) && ui.hovers(box)
+    if field is .Some(name) { ui.target(box, .Type(.Site(name)), "Enter the road width") }
+    ui.enter_strip(middle, upright)
+    ui.line(house.point(-span * 0.5, 0.0), house.point(span * 0.5, 0.0), MUTED, 1.1)
+    for x in [-span * 0.5, span * 0.5] {
+        ui.line(house.point(x, -7.0), house.point(x, 7.0), MUTED)
+        ui.line(house.point(x - 3.0, 3.0), house.point(x + 3.0, -3.0), INK, 1.8)
+    }
+    ui.fill(house.rect(-w * 0.5, -10.5, w, 21.0), if hover { ACCENT } else { PAPER }, 3.0)
+    ui.words(text, 0.0, 0.0, Words { size: 15.0, color: if hover { PAPER } else if field is .Some(_) { ACCENT } else { INK }, bold: true, align: 0.5, fit: w - 6.0 })
+    ui.canvas.restore()
+}
+
+fn Ui.draw_approach(mut ui: Ui, approach: house.RoadApproach, road: f64, beyond: f64, scale: f64, color: canvas.Color) {
+    let change = approach.transition * scale * 0.5
+    let begin = -approach.offset * scale
+    let bend = approach.bend_length() * scale
+    let length = approach.length * scale
+    if beyond > 0.0 { ui.fill(house.rect(0.0, -change, beyond * scale, change + 0.5), NEXT_LAND) }
+    if begin < 0.0 { ui.fill(house.rect(begin, -change, -begin, change), canvas.rgb(0xe7ebdd)) }
+    ui.canvas.move_to(begin, 0.0)
+    ui.canvas.curve_to(begin + bend / 3.0, 0.0, begin + bend * 2.0 / 3.0, -change, begin + bend, -change)
+    ui.canvas.line_to(length, -change)
+    ui.canvas.line_to(length, change - road)
+    ui.canvas.line_to(begin + bend, change - road)
+    ui.canvas.curve_to(begin + bend * 2.0 / 3.0, change - road, begin + bend / 3.0, -road, begin, -road)
+    ui.canvas.fill_stroke(color, MUTED)
+    ui.draw_centre_line(0.0, length, -road * 0.5)
+}
+
+fn Ui.draw_centre_line(mut ui: Ui, from: f64, to: f64, y: f64) {
+    ui.canvas.dash(18.0, 11.0)
+    ui.line(house.point(from, y), house.point(to, y), PAPER, 2.5)
+    ui.canvas.solid()
+}
+
+fn Ui.draw_road(mut ui: Ui, plot: house.Plot, side: house.Side, view: View, color: canvas.Color) {
+    let approach = plot.road_approach(side)
+    let forward = if approach is .Some(a) { a.side == side.next() } else { true }
+    let edge = plot.site_edge(side)
+    let corner = view.at(edge.at(if forward { edge.length } else { 0.0 }, 0.0))
+    let road = plot.edge(side).road_width * view.scale
+    let bend = if approach is .Some(a) { a.offset * view.scale } else { 0.0 }
+    let start = -edge.length * view.scale
+    ui.canvas.save()
+    ui.canvas.translate(corner.x, corner.y)
+    ui.canvas.rotate(side.index().to_f64() * std.f64.PI * 0.5)
+    if !forward { ui.canvas.scale(-1.0, 1.0) }
+    if approach is .Some(a) { ui.draw_approach(a, road, plot.adjacent_depth(a.side), view.scale, color) }
+    ui.fill(house.rect(start, -road, -start - bend, road), color)
+    ui.draw_centre_line(start, 0.0, -road * 0.5)
+    for y in [-road, 0.0] { ui.line(house.point(start, y), house.point(-bend, y), MUTED) }
+    ui.canvas.restore()
+}
+
+struct SiteSide { side: house.Side, strip: house.Rect, road: f64, beyond: f64 }
+
+fn shown_side(plot: house.Plot, side: house.Side, view: View, reach: [f64; 4]) -> SiteSide {
+    let road = if plot.on_road(side) { plot.edge(side).road_width } else { 0.0 }
+    let beyond = plot.adjacent_depth(side)
+    let breadth = if beyond > 0.0 && reach[side.index()] > 0.0 { beyond * view.scale } else if road > 0.0 { road * view.scale } else { SIDE_BREADTH }
+    SiteSide { side, strip: beside(view.rect(plot.land()), side, breadth * 0.5, breadth), road, beyond }
+}
+
+fn SiteSide.breadth(s: SiteSide) -> f64 { s.strip.reach(s.side) }
+fn SiteSide.span(s: SiteSide) -> f64 { s.strip.wall_length(s.side) }
+
+fn SiteSide.title(s: SiteSide, plot: house.Plot) -> str {
+    let span = s.span()
+    if s.road > 0.0 { return if span < 85.0 { "Road" } else { "${s.side.title()} road" } }
+    if plot.is_layout_edge(s.side) { return if span < 105.0 { "Boundary" } else { "Layout boundary" } }
+    if plot.is_marked(s.side) { return parcel_name(plot, s.side) }
+    if plot.meets(s.side, .OpenLand) { s.side.title() } else { surrounding_name(plot.edge(s.side).surrounding) }
+}
+
+fn App.draw_diagram_side(app: App, mut ui: Ui, view: View, s: SiteSide, lit: bool, live: bool, reaches: bool) {
+    let plan = app.design.plan
+    let plot = plan.plot
+    let approach = plot.road_approach(s.side)
+    let color = if lit { if s.road > 0.0 { canvas.rgb(0xc4dfe3) } else { ACCENT_LIGHT } } else if s.road > 0.0 { ROADWAY } else if plot.is_layout_edge(s.side) { canvas.rgb(0xfff6f3) } else { NEXT_LAND }
+    if s.road > 0.0 { ui.draw_road(plot, s.side, view, color) } else { ui.fill(s.strip, color) }
+    if approach is .Some(a) { app.draw_approach_width(mut ui, view, s.side, a, live) }
+    if live { ui.target(s.strip, .Site(.PickSide(s.side)), if s.road > 0.0 { "Drag to move the road" } else { "Edit this side" }) }
+    let breadth = s.breadth()
+    let span = s.span()
+    if span > 34.0 && breadth > 21.0 {
+        let level = s.side.upright() && s.road == 0.0 && s.beyond > 0.0 && breadth > 75.0
+        let title = s.title(plot)
+        let w = (if level { breadth } else { span }).min(canvas.text_width(title, 14.0, true) + 16.0)
+        ui.enter_strip(s.strip.center(), s.side.upright() && !level)
+        ui.fill(house.rect(-w * 0.5, -10.0, w, 20.0), color)
+        ui.words(title, 0.0, 0.0, Words { color: if lit { ACCENT } else if plot.is_layout_edge(s.side) { canvas.rgb(0xa33f35) } else { MUTED }, bold: true, align: 0.5, fit: w - 4.0 })
+        ui.canvas.restore()
+    }
+    if reaches && s.beyond > 0.0 && breadth > 69.0 && span > 87.0 {
+        let at = if s.side.upright() { house.point(s.strip.x, s.strip.bottom() - MEASURE_GAP * 0.8) } else { house.point(s.strip.x + MEASURE_GAP * 0.8, s.strip.y) }
+        ui.site_measure(at, breadth, !s.side.upright(), house.site_length(s.beyond, plan.metric))
+    }
+    if lit && approach is .None { ui.frame(s.strip.inset(1.0), ACCENT, 2.0, 2.0) }
+}
+
+fn App.draw_approach_width(app: App, mut ui: Ui, view: View, side: house.Side, approach: house.RoadApproach, live: bool) {
+    let plan = app.design.plan
+    let edge = plan.plot.site_edge(side)
+    let road = plan.plot.edge(side).road_width
+    let forward = approach.side == side.next()
+    let near = view.at(edge.at(if forward { edge.length } else { 0.0 }, 0.0))
+    let far = view.at(edge.at(if forward { edge.length + approach.length } else { -approach.length }, -road))
+    let extent = house.rect(near.x.min(far.x), near.y.min(far.y), (near.x - far.x).abs(), (near.y - far.y).abs())
+    if live { ui.target(extent, .Site(.PickSide(side)), "Edit the approach width or move the road") }
+    let margin = (road - approach.width) * view.scale * 0.5
+    let at = if side.upright() { house.point(extent.x + margin, far.y) } else { house.point(far.x, extent.y + margin) }
+    let text = "${if plan.plot.edge(side).estimated_approach { "≈ " } else { "" }}${house.site_length(approach.width, plan.metric)}"
+    ui.site_measure(at, approach.width * view.scale, !side.upright(), text, if live && side == app.site_view.side { .Some(.ApproachWidth) } else { .None })
+}
+
+fn App.draw_road_width(app: App, mut ui: Ui, view: View, s: SiteSide, live: bool) {
+    let plot = app.design.plan.plot
+    let r = view.rect(plot.land())
+    let approach = plot.road_approach(s.side)
+    let far = if approach is .Some(a) { a.side is .Left | .Back } else { s.side is .Left | .Front }
+    let at = if s.side.upright() { house.point(s.strip.x, if far { r.bottom() + MEASURE_GAP } else { r.y - MEASURE_GAP }) } else { house.point(if far { r.right() + MEASURE_GAP } else { r.x - MEASURE_GAP }, s.strip.y) }
+    let editing = live && s.side == app.site_view.side
+    ui.site_measure(at, s.breadth(), !s.side.upright(), house.site_length(s.road, app.design.plan.metric), if editing { .Some(.RoadWidth) } else { .None })
+    if editing && approach is .Some(a) && has_bend_handle(plot, s.side, view) { app.draw_bend_handle(mut ui, view, s, a) }
+}
+
+fn has_bend_handle(plot: house.Plot, side: house.Side, view: View) -> bool {
+    let bends = if plot.road_approach(side) is .Some(approach) { approach.transition != 0.0 } else { false }
+    bends && plot.edge(side).road_width * view.scale > 84.0 && plot.site_edge(side).length * view.scale > 78.0
+}
+
+fn App.draw_bend_handle(app: App, mut ui: Ui, view: View, s: SiteSide, approach: house.RoadApproach) {
+    let edge = app.design.plan.plot.site_edge(s.side)
+    let x = if approach.side == s.side.next() { edge.length - approach.offset } else { approach.offset }
+    let corner = view.at(edge.at(x, 0.0))
+    let handle = view.at(edge.at(x, -(31.0f64).min(s.breadth() * 0.25) / view.scale))
+    let box = house.Rect.around(handle, 40.0, 40.0)
+    ui.line(corner, handle, ACCENT, 1.4)
+    ui.dot(corner, 3.0, ACCENT)
+    ui.draw_edge_handle(handle, if s.side.upright() { 0.5 } else { 0.0 }, false, ui.hovers(box) || app.drag is .Some(_))
+    ui.target(box, .Type(.Site(.BendOffset)), "Drag along the frontage or click to enter a distance from the corner")
+}
+
+pub fn App.draw_site_diagram(app: App, mut ui: Ui, view: View) {
+    let plan = app.design.plan
+    let plot = plan.plot
+    let r = view.rect(plot.land())
+    let reach = shown_reach(plot)
+    let moving = app.road_target(view)
+    let live = app.edits_sides() && moving is .None
+    let chosen = if moving is .Some(road) { road.1 } else { app.site_view.side }
+    let sides = [shown_side(plot, side, view, reach) for side in house.SIDES]
+    for side in house.SIDES {
+        if !plot.on_road(side) || !plot.on_road(side.next()) { continue }
+        let level = sides[(if side.upright() { side.next() } else { side }).index()].strip
+        let upright = sides[(if side.upright() { side } else { side.next() }).index()].strip
+        ui.fill(house.rect(upright.x, level.y, upright.w, level.h), ROADWAY)
+    }
+    ui.fill(r, canvas.rgb(0xe7f1e2))
+    if plot.has_setbacks() {
+        let inside = view.rect(plot.envelope())
+        ui.fill(inside, canvas.rgb(0xfafcf7))
+        ui.canvas.dash(7.0, 4.0)
+        ui.frame(inside, ACCENT, 1.6)
+        ui.canvas.solid()
+    }
+    for s in sides {
+        app.draw_diagram_side(mut ui, view, s, s.side == chosen || (live && ui.hovers(s.strip)), live, reach[s.side.index()] > 0.0)
+        if s.road > 0.0 { app.draw_road_width(mut ui, view, s, live) }
+    }
+    if !plan.spaces.is_empty() {
+        ui.canvas.save()
+        ui.canvas.clip_rect(r.x, r.y, r.w, r.h)
+        app.draw_quiet_floor(mut ui, view)
+        ui.canvas.restore()
+    }
+    ui.frame(r, ACCENT, 2.0)
+    for s in sides {
+        if !plot.is_layout_edge(s.side) { continue }
+        let edge = plot.site_edge(s.side)
+        let before = sides[s.side.previous().index()].drawn_depth(view)
+        let after = sides[s.side.next().index()].drawn_depth(view)
+        ui.line(view.at(edge.at(-before, 0.0)), view.at(edge.at(edge.length + after, 0.0)), LAYOUT_LINE, 2.8)
+    }
+    if plot.has_setbacks() && moving is .None { app.draw_gap_distances(mut ui, view, false) }
+    app.draw_diagram_sizes(mut ui, view, sides[3].drawn_depth(view) * view.scale, live && chosen == .Front && has_bend_handle(plot, .Front, view))
+}
+
+fn SiteSide.drawn_depth(s: SiteSide, view: View) -> f64 { if s.road > 0.0 || s.beyond > 0.0 { s.breadth() / view.scale } else { 0.0 } }
+
+fn App.draw_quiet_floor(app: App, mut ui: Ui, view: View) {
+    let plan = app.design.plan
+    let floor = app.design.floor
+    let furnished = app.preferences.furniture
+    ui.draw_floor(plan, floor, view, FloorStyle { furnished })
+    for room in plan.spaces { if room.floor == floor { ui.room_label(room, view, app.room_note(plan, room, false), furnished) } }
+}
+
+fn App.draw_diagram_sizes(app: App, mut ui: Ui, view: View, left: f64, bend_handle: bool) {
+    let plan = app.design.plan
+    let plot = plan.plot
+    let r = view.rect(plot.land())
+    let across = house.site_length(plot.width, plan.metric)
+    let down = house.site_length(plot.depth(), plan.metric)
+    let near = MEASURE_GAP * 0.8
+    if plan.spaces.is_empty() && !plot.has_setbacks() {
+        if r.shorter() > 90.0 {
+            ui.words(plan.name, r.mid_x() + 10.0, r.mid_y() - 9.0, Words { size: 26.0, bold: true, align: 0.5, fit: r.w - 60.0 })
+            ui.words("${house.number_text(app.value(.Area), 3)} ${area_unit(plan.metric)}", r.mid_x() + 10.0, r.mid_y() + 24.0, Words { size: 19.0, color: ACCENT, bold: true, align: 0.5, fit: r.w - 60.0 })
+        }
+        if r.h > 53.0 { ui.site_measure(house.point(r.x, r.bottom() - near), r.w, false, across) }
+        if r.w > 53.0 { ui.site_measure(house.point(r.x + near, r.y), r.h, true, down) }
+        return
+    }
+    if plan.spaces.is_empty() { ui.draw_inside_size(plan, view.rect(plot.envelope())) }
+    let road = if plot.on_road(.Front) { plot.edge(.Front).road_width * view.scale } else { 0.0 }
+    let below = if bend_handle { (31.0f64).min(road * 0.25) + 28.0 } else { near }
+    if r.h > 53.0 && road > 2.0 * below { ui.site_measure(house.point(r.x, r.bottom() + below), r.w, false, across) }
+    if r.w > 53.0 && left > 2.0 * MEASURE_GAP {
+        let beyond = if left > 4.0 * MEASURE_GAP && !plot.is_closed(.Left) && !plot.edge(.Left).estimated_minimum { near } else { left + MEASURE_GAP * 0.7 }
+        ui.site_measure(house.point(r.x - beyond, r.y), r.h, true, down)
+    }
+}
+
+fn Ui.draw_inside_size(mut ui: Ui, plan: house.Plan, inner: house.Rect) {
+    if inner.w <= 82.0 || inner.h <= 68.0 { return }
+    let plot = plan.plot
+    let fit = inner.w - 13.0
+    let size = house.limit(inner.shorter() * 0.14, 13.0, 26.0)
+    let sizes = inner.h > size * 4.3 && inner.w > 112.0
+    let x = inner.mid_x()
+    let y = inner.mid_y() - (if sizes { size * 0.5 } else { 0.0 })
+    ui.words(plan.name, x, y - size * 1.03, Words { size: size * 0.76, bold: true, align: 0.5, fit })
+    ui.words(house.area_text(plot.buildable_area(), plan.metric), x, y, Words { size, color: ACCENT, bold: true, align: 0.5, fit })
+    if sizes { ui.words("${house.site_length(plot.envelope().w, plan.metric)} × ${house.site_length(plot.envelope().h, plan.metric)}", x, y + size * 0.94, Words { size: (size * 0.6).max(11.0), bold: true, align: 0.5, fit }) }
+    ui.words(if plot.has_estimates() { "Estimated outline" } else { "Inside setbacks" }, x, y + size * (if sizes { 1.86 } else { 1.15 }), Words { size: (size * 0.56).max(10.0), color: MUTED, align: 0.5, fit })
+}

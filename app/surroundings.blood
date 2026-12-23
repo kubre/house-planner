@@ -1,0 +1,250 @@
+namespace app
+
+const ROAD: canvas.Color = canvas.Color { argb: 0xffd3e0e4 }
+const SIDE_ROAD: canvas.Color = canvas.Color { argb: 0xffdfe5e9 }
+const LAYOUT_LINE: canvas.Color = canvas.Color { argb: 0xffc5453a }
+const FLUSH: canvas.Color = canvas.Color { argb: 0xff276294 }
+const SHORT: canvas.Color = canvas.Color { argb: 0xffffe2cd }
+
+fn beside(r: house.Rect, side: house.Side, offset: f64, size: f64) -> house.Rect {
+    let near = offset - size * 0.5
+    match side {
+        .Back => house.rect(r.x, r.y - near - size, r.w, size)
+        .Right => house.rect(r.right() + near, r.y, size, r.h)
+        .Front => house.rect(r.x, r.bottom() + near, r.w, size)
+        .Left => house.rect(r.x - near - size, r.y, size, r.h)
+    }
+}
+
+fn Ui.enter_strip(mut ui: Ui, center: house.Point, upright: bool) {
+    ui.canvas.save()
+    ui.canvas.translate(center.x, center.y)
+    if upright { ui.canvas.rotate(-std.f64.PI * 0.5) }
+}
+
+fn surrounding_name(what: house.Surrounding) -> str { match what { .OpenLand => "Land", .Road => "Road", .Trees => "Trees", .Neighbour => "House" } }
+
+fn parcel_name(plot: house.Plot, side: house.Side) -> str {
+    let edge = plot.edge(side)
+    "Plot ${edge.plot_number}${match edge.surrounding { .Neighbour => " · House", .Trees => " · Trees", _ => "" }}"
+}
+
+fn side_name(plot: house.Plot, side: house.Side) -> str {
+    if plot.is_layout_edge(side) { return "Layout boundary" }
+    if plot.is_marked(side) { return parcel_name(plot, side) }
+    match plot.edge(side).surrounding {
+        .Road if side == plot.main_road => "Main road"
+        .Neighbour if plot.neighbour_distance(side) < house.EPSILON => "At plot line"
+        what => surrounding_name(what)
+    }
+}
+
+fn side_size(plan: house.Plan, plot: house.Plot, side: house.Side) -> str {
+    let edge = plot.edge(side)
+    let length = house.length_text(plot.site_edge(side).length, plan.metric)
+    match edge.surrounding {
+        .Road => "  ·  ${house.length_text(edge.road_width, plan.metric)} wide"
+        .Neighbour => "  ·  ${house.length_text(edge.house_height, plan.metric)} high"
+        _ => if plot.is_marked(side) && !plot.is_layout_edge(side) { "   ·   Shared edge $length" } else if plot.is_marked(side) || side is .Left | .Back { "   /   $length" } else { "" }
+    }
+}
+
+fn side_caption(plan: house.Plan, plot: house.Plot, side: house.Side, width: f64) -> str {
+    let name = side_name(plot, side)
+    if plot.is_short(side) {
+        let least = house.length_text(plot.required_setback(side), plan.metric, 3)
+        let guide = plot.is_estimated(side)
+        if width > 306.0 { return "${side.title()}   ·   $name   /   ${if guide { "Guide ≈" } else { "Setback min" }} $least" }
+        return if width > 132.0 { "${side.title()}   /   ${if guide { "Guide ≈" } else { "Min" }} $least" } else { "Check gap" }
+    }
+    if width < 135.0 { return if plot.is_layout_edge(side) { "Boundary" } else if plot.on_road(side) { "Road" } else { name } }
+    let size = side_size(plan, plot, side)
+    if plot.is_marked(side) { return "$name$size" }
+    if width > 207.0 { return "${side.title()}   ·   $name$size" }
+    if width > 142.0 { "${surrounding_name(plot.edge(side).surrounding)}$size" } else { name }
+}
+
+pub fn App.edits_sides(app: App) -> bool { app.edits_plan() && app.question is .None && app.tool != .Pan }
+
+fn App.chosen_side(app: App) -> Option<house.Side> { if app.screen is .Site && app.site_view.tab != .Sun { .Some(app.site_view.side) } else { .None } }
+
+fn App.road_target(app: App, view: View) -> Option<(house.Side, house.Side)> {
+    let .Some(drag) = app.drag else { return .None }
+    let .Site(.Road(from)) = drag.hold else { return .None }
+    if !drag.moved { return .None }
+    .Some((from, nearest_side(app.design.plan.plot, view.to_plan(app.pointer?))))
+}
+
+fn Ui.draw_strip_pattern(mut ui: Ui, what: house.Surrounding, w: f64) {
+    match what {
+        .Road => {
+            ui.canvas.dash(12.0, 9.0)
+            ui.line(house.point(6.0 - w * 0.5, 0.0), house.point(w * 0.5 - 6.0, 0.0), PAPER.fade(0.88), 1.7)
+            ui.canvas.solid()
+        }
+        .Trees => {
+            let x = 14.0 - w * 0.5
+            while x < w * 0.5 - 6.0 {
+                ui.dot(house.point(x, 1.0), 8.0, canvas.rgb(0x8aaa77))
+                ui.dot(house.point(x - 1.0, -1.0), 6.0, canvas.rgb(0xa4c190))
+                x += 22.0
+            }
+        }
+        .Neighbour => {
+            let x = 15.0 - w * 0.5
+            while x < w * 0.5 - 10.0 {
+                ui.icon(.Home, house.point(x, 0.0), canvas.rgb(0xb8afa4), 16.0)
+                x += 35.0
+            }
+        }
+        .OpenLand => {}
+    }
+}
+
+fn strip_colors(plot: house.Plot, side: house.Side, lit: bool) -> (canvas.Color, canvas.Color) {
+    if plot.is_short(side) { return if lit { (WARNING, PAPER) } else { (SHORT, canvas.rgb(0x913711)) } }
+    if lit { return (ACCENT, PAPER) }
+    let main = plot.on_road(side) && side == plot.main_road
+    let base = match plot.edge(side).surrounding { .Trees => canvas.rgb(0xd6e6d1), .Neighbour => canvas.rgb(0xe7e1d9), _ => if main { ROAD } else { SIDE_ROAD } }
+    (base, canvas.rgb(if main { 0x345865 } else { 0x586d78 }))
+}
+
+pub fn App.draw_surroundings(app: App, mut ui: Ui, view: View) {
+    let plan = app.design.plan
+    let plot = plan.plot
+    let live = app.edits_sides()
+    let moving = app.road_target(view)
+    if moving is .Some(road) { plot.move_road(road.0, road.1) }
+    let chosen = app.chosen_side()
+    let land = app.page != .Rooms && app.idea is .None
+    for side in house.SIDES {
+        let what = plot.edge(side).surrounding
+        let marked = plot.is_marked(side)
+        if what == .OpenLand && !marked && !plot.is_short(side) && moving is .None && !(live && chosen is .Some(_)) { continue }
+        let upright = side.upright()
+        let offset: f64 = if !land { if upright { 32.0 } else { 28.0 } } else if !upright { 44.0 } else if app.touch { 39.0 } else { 62.0 }
+        let bar = beside(view.rect(plot.land()), side, offset, if land { 30.0 } else { 27.0 })
+        if !view.shows(bar) { continue }
+        let lit = (live && moving is .None && ui.hovers(bar)) || chosen == .Some(side) || (moving is .Some(road) && road.1 == side)
+        let colors = strip_colors(plot, side, lit)
+        let w = bar.wall_length(side)
+        let h = bar.reach(side)
+        ui.enter_strip(bar.center(), upright)
+        ui.fill(house.rect(-w * 0.5, -h * 0.5, w, h), if what == .OpenLand && !lit { colors.0.fade(0.66) } else { colors.0 }, 2.0)
+        ui.draw_strip_pattern(what, w)
+        let caption = side_caption(plan, plot, side, w)
+        let title = w.min(canvas.text_width(caption, 12.0, true) + 24.0)
+        ui.fill(house.rect(-title * 0.5, -h * 0.5, title, h), colors.0, 2.0)
+        ui.words(caption, 0.0, 0.0, Words { size: 12.0, color: colors.1, bold: true, align: 0.5, fit: (title - 10.0).max(1.0) })
+        ui.canvas.restore()
+        if plot.is_layout_edge(side) && plot.shape == .Rectangle { ui.draw_layout_edge(plot.site_edge(side), view, if land { 1.3 } else { 4.5 }, if land { 2.6 } else { 2.0 }) }
+        if live && moving is .None { ui.target(bar, .Site(.PickSide(side)), if plot.is_short(side) { "Check the setback on this side" } else if what == .Road { "Click to edit, or drag the road to a different side" } else { "Change what is beside the plot" }) }
+    }
+}
+
+fn Ui.draw_layout_edge(mut ui: Ui, edge: house.SiteEdge, view: View, offset: f64, width: f64) {
+    let out = offset / view.scale
+    ui.line(view.at(edge.at(0.0, -out)), view.at(edge.at(edge.length, -out)), LAYOUT_LINE, width)
+}
+
+pub fn App.draw_flat_sides(app: App, mut ui: Ui, view: View) {
+    let plan = app.design.plan
+    let plot = plan.plot
+    let shaping = app.page == .Land && app.idea is .None
+    for side in house.SIDES {
+        let what = plot.edge(side).surrounding
+        if what == .OpenLand && !shaping { continue }
+        let bar = beside(view.rect(plot.land()), side, if shaping { 34.0 } else { 22.0 }, 24.0)
+        if !view.shows(bar) { continue }
+        let live = shaping && what != .Road && app.edits_sides()
+        let hover = live && app.drag is .None && ui.hovers(bar)
+        let w = bar.wall_length(side)
+        let r = house.rect(-w * 0.5, -12.0, w, 24.0)
+        ui.enter_strip(bar.center(), side.upright())
+        ui.fill(r, if hover { ACCENT } else { match what { .Road => ROAD, .Neighbour => canvas.rgb(0xdcd6cc), _ => PAPER } }, 3.0)
+        if what == .OpenLand {
+            ui.canvas.dash(5.0, 4.0)
+            ui.frame(r, if hover { ACCENT } else { canvas.rgb(0x9ab7a4) }, 1.2, 3.0)
+            ui.canvas.solid()
+        }
+        let name = match what { .Road => if w > 150.0 { "Main door side" } else { "Main door" }, .Neighbour => "Shared wall", _ => "Open side" }
+        let caption = if side is .Back | .Left && w > 170.0 { "$name  ·  ${house.site_length(plot.site_edge(side).length, plan.metric)}" } else { name }
+        ui.words(caption, 0.0, 0.0, Words { size: 12.0, color: if hover { PAPER } else { canvas.rgb(if what == .OpenLand { 0x3f7a55 } else { 0x4d5a60 }) }, bold: true, align: 0.5, fit: w - 8.0 })
+        ui.canvas.restore()
+        if live { ui.target(bar, .Land(.FlatWall(side)), if what == .Neighbour { "Make this an open side with windows" } else { "Share this wall with the next flat" }) }
+    }
+}
+
+fn gap_caption(plan: house.Plan, side: house.Side) -> str {
+    let edge = plan.plot.edge(side)
+    let estimated = edge.estimated_minimum && (edge.plot_minimum - edge.setback).abs() < house.EPSILON
+    "${if estimated { "≈ " } else { "" }}${if edge.setback < house.EPSILON { if plan.metric { "0 m" } else { "0 ft" } } else { house.site_length(edge.setback, plan.metric) }}"
+}
+
+pub fn App.draw_gap_distances(app: App, mut ui: Ui, view: View, land: bool) {
+    let plan = app.design.plan
+    let plot = plan.plot
+    let outer = view.rect(plot.land())
+    let inner = view.rect(plot.envelope())
+    let live = app.edits_sides() && app.drag is .None
+    for side in house.SIDES {
+        let gap = plot.setback(side)
+        let flush = gap < house.EPSILON
+        if flush && !plot.is_closed(side) && !plot.edge(side).estimated_minimum { continue }
+        let upright = side.upright()
+        let span = inner.wall_length(side)
+        if span < 65.0 || (!flush && gap * view.scale < 20.0) { continue }
+        let text = gap_caption(plan, side)
+        let w = canvas.text_width(text, 13.0, true) + 12.0
+        let h: f64 = 21.0
+        if w > span - 5.0 { continue }
+        let offset = if flush { -h * 0.68 } else { gap * view.scale * 0.5 }
+        let middle = beside(outer, side, -offset, 0.0).center()
+        let along = if upright { inner.mid_y() } else { inner.mid_x() }
+        if flush && !land {
+            if outer.wall_length(side) < 2.0 * w + 15.0 { continue }
+            along = (if upright { outer.y } else { outer.x }) + w * 0.5 + 6.0
+        } else if land && offset < h * 0.5 + 18.0 {
+            if span < w + 42.0 { continue }
+            along = (if upright { inner.y } else { inner.x }) + w * 0.5 + 5.0
+        }
+        let at = if upright { house.point(middle.x, along) } else { house.point(along, middle.y) }
+        let box = if upright { house.Rect.around(at, h + 5.0, w) } else { house.Rect.around(at, w, h + 5.0) }
+        let hover = live && ui.hovers(box)
+        let color = if plot.is_short(side) { WARNING } else if flush { FLUSH } else { ACCENT }
+        let tag = house.rect(-w * 0.5, -h * 0.5, w, h)
+        ui.enter_strip(at, upright)
+        ui.fill(tag, (if hover { color } else { PAPER }).fade(0.97), 3.0)
+        if live { ui.frame(tag, color, 1.0, 3.0) }
+        ui.words(text, 0.0, 0.0, Words { size: 13.0, color: if hover { PAPER } else { color }, bold: true, align: 0.5 })
+        ui.canvas.restore()
+        if live { ui.target(box, .Site(.PickGap(side)), "Check or change this setback") }
+    }
+}
+
+pub fn Ui.draw_gap_limit(mut ui: Ui, plot: house.Plot, side: house.Side, view: View) {
+    if !plot.is_short(side) { return }
+    let points = plot.outline(.Land)
+    let edge = plot.site_edge(side)
+    let start = plot.setback(side)
+    let end = plot.required_setback(side)
+    ui.canvas.save()
+    ui.outline(view.points(points))
+    ui.canvas.clip()
+    for i in 0..points.len() {
+        if outline_side(plot, i) != side { continue }
+        let part = house.SiteEdge { origin: points[i], along: edge.along, length: edge.length }
+        let reach = part.local(points[(i + 1) % points.len()]).x
+        let spread = if plot.shape == .Taper { plot.width } else { 0.0 }
+        let from = reach.min(0.0) - spread
+        let to = reach.max(0.0) + spread
+        let a = view.at(part.at(from, end))
+        let b = view.at(part.at(to, end))
+        ui.polygon([view.at(part.at(from, start)), view.at(part.at(to, start)), b, a], canvas.rgb(0xef6b28).fade(0.19))
+        ui.line(a, b, PAPER, 3.5)
+        ui.canvas.dash(7.0, 4.0)
+        ui.line(a, b, WARNING, 2.1)
+        ui.canvas.solid()
+    }
+    ui.canvas.restore()
+}

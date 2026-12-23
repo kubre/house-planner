@@ -1,6 +1,7 @@
 namespace app
 
 const HISTORY_LIMIT: u64 = 80
+const RULES_BROKEN: str = "This house breaks a rule, so the app will only warn for now."
 
 pub fn Design.remember(mut d: Design, move before: Moment) {
     if d.past.len() == HISTORY_LIMIT { let _ = d.past.remove(0) catch { _ => Moment { plan: house.Plan {}, floor: 0 } } }
@@ -72,7 +73,11 @@ pub fn App.change(mut app: App, move next: house.Plan, opened: bool = false) -> 
 
 pub fn App.apply_rules(mut app: App, move next: house.Plan) {
     if next.plot == app.design.plan.plot { return }
-    if rules.warn_when_broken(mut next) { app.tell("This house breaks a rule, so the app will only warn for now.") }
+    if rules.warn_when_broken(mut next) { app.tell(RULES_BROKEN) }
+    app.record(next)
+}
+
+fn App.record(mut app: App, move next: house.Plan) {
     app.design.replace(next)
     app.kept = false
     app.draft = .Unsaved

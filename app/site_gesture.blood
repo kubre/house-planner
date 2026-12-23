@@ -1,0 +1,85 @@
+namespace app
+
+pub fn App.site_hold(app: App, target: Target, at: house.Point) -> Option<Hold> {
+    match target.action {
+        .Site(.TurnNorth) => .Some(.Site(.North(target.area.center())))
+        .Site(.PickSide(side)) if app.plan_area().contains(at) && app.design.plan.plot.on_road(side) => .Some(.Site(.Road(side)))
+        .Type(.Site(.BendOffset)) if app.plan_area().contains(at) => .Some(.Site(.Bend))
+        _ => .None
+    }
+}
+
+fn bend_at(drag: Drag, side: house.Side, at: house.Point) -> Option<f64> {
+    let plot = drag.before.plot
+    let approach = plot.road_approach(side)?
+    let change = (if side.upright() { at.y - drag.start.y } else { at.x - drag.start.x }) / drag.view.scale
+    let step = if drag.before.metric { house.mm(10.0) } else { 1.0 / 12.0 }
+    let position = house.snapped(approach.offset + (if approach.side is .Right | .Front { -change } else { change }), step)
+    .Some(house.limit(position, 0.0, plot.site_edge(side).length))
+}
+
+pub fn App.pull_site(mut app: App, drag: Drag, hold: SiteHold, at: house.Point) {
+    match hold {
+        .North(center) => {
+            app.design.plan.plot.sun.north_set = true
+            if center.distance(at) > 6.0 { app.design.plan.plot.sun.north = ((at.x - center.x).atan2(center.y - at.y) * 180.0 / std.f64.PI).round().rem_euclid(360.0) }
+        }
+        .Bend => {
+            let side = app.site_view.side
+            app.design.plan.plot.edges[side.index()].bend_offset = bend_at(drag, side, at) ?? return
+            app.design.plan.plot.edges[side.index()].estimated_bend = false
+        }
+        .Road(_) => {}
+    }
+}
+
+pub fn App.drop_site(mut app: App, drag: Drag, hold: SiteHold, at: house.Point, shown: house.Plan) needs { window.Storage, std.sys.Clock } {
+    let on_plan = app.plan_area().contains(at)
+    match hold {
+        .North(_) => {
+            if drag.moved { let _ = app.change_site(shown.plot) }
+            app.site_view.dial = true
+        }
+        .Bend => if !drag.moved { app.act(.Type(.Site(.BendOffset))) } else if on_plan { let _ = app.change_site(shown.plot) }
+        .Road(from) => {
+            if !drag.moved { app.act(.Site(.PickSide(from))) }
+            else if on_plan { app.act(.Site(.MoveRoad { from, to: nearest_side(app.design.plan.plot, app.view().to_plan(at)) })) }
+        }
+    }
+}
+
+pub fn App.press_site(mut app: App, at: house.Point, button: window.Button) {
+    if !app.plan_area().contains(at) { return }
+    if button != .Left { return app.press_workspace(at, button) }
+    if app.site_view.tab == .Yard && app.yard_at(at) is .Some(side) { return app.site(.PickYard(side)) }
+    app.back_to_plan()
+    if app.screen is .Plan && app.room_at(at) is .Some(_) { app.press_workspace(at, button) }
+}
+
+pub fn App.leave_dial(mut app: App) -> bool {
+    let turning = if app.drag is .Some(drag) && drag.hold is .Site(.North(_)) { app.design.plan = drag.before.clone(); true } else { false }
+    if !turning && !app.site_view.dial { return false }
+    if turning { app.drag = .None }
+    app.site_view.dial = false
+    app.entry = .None
+    true
+}
+
+pub fn App.yard_at(app: App, at: house.Point) -> Option<house.Side> {
+    let plain = app.tool is .Select | .AddAt(_)
+    if !plain || !app.edits_plan() || (app.page != .Rooms && app.idea is .None) || app.design.floor > 0 || app.question is .Some(_) || !app.plan_area().contains(at) || app.room_at(at) is .Some(_) { return .None }
+    let plot = app.design.plan.plot
+    let view = app.view()
+    let p = view.to_plan(at)
+    if !plot.contains(p, .Land) { return .None }
+    for side in house.SIDES { if plot.setback(side) < house.PLOT_WALL_THICKNESS && plot.site_edge(side).local(p).y < 12.0 / view.scale { return .Some(side) } }
+    gap_strip_at(plot, p, view.scale)
+}
+
+fn nearest_side(plot: house.Plot, p: house.Point) -> house.Side {
+    let x = p.x / plot.width - 0.5
+    let y = p.y / plot.depth() - 0.5
+    if x.abs() > y.abs() { if x > 0.0 { .Right } else { .Left } } else if y > 0.0 { .Front } else { .Back }
+}
+
+pub fn App.site_cursor(app: App, at: house.Point) -> Option<window.Cursor> { if app.yard_at(at) is .Some(_) { .Some(.Link) } else { .None } }

@@ -1,6 +1,102 @@
 namespace app
 
 @derive(Copy, Eq)
-pub enum ExportAction { Close }
+pub enum FileKind { Document, Cad, Presentation, FloorPicture, HousePicture, Plan }
 
-fn App.export(mut app: App, action: ExportAction) { app.screen = .Plan }
+@derive(Copy, Eq)
+pub enum ExportAction { Menu, Save(FileKind) }
+
+pub struct SavedFile { pub name: str, pub bytes: Vec<u8> }
+
+pub struct ExportView {
+    open: bool = false
+    kind: FileKind = .Document
+    file: Option<SavedFile> = .None
+}
+
+struct ExportRow { format: str, title: str, detail: str, action: Option<Action> }
+
+fn FileKind.extension(kind: FileKind) -> str { match kind { .Document => "pdf", .Cad => "dxf", .Plan => "house", _ => "png" } }
+
+fn FileKind.saved_text(kind: FileKind) -> str {
+    match kind {
+        .Document => "PDF drawings saved to Downloads."
+        .Cad => "CAD file saved to Downloads."
+        .Presentation => "Presentation saved to Downloads."
+        .FloorPicture => "Floor image saved to Downloads."
+        .HousePicture => "3D image saved to Downloads."
+        .Plan => "Editable plan saved to Downloads. Open it from My plans."
+    }
+}
+
+fn App.file_name(app: App, kind: FileKind) -> str needs { std.sys.Clock } {
+    let plan = app.design.plan
+    let view = match kind {
+        .Presentation => " - Presentation"
+        .HousePicture => " - 3D"
+        .FloorPicture => if plan.plot.is_flat() { " - Plan" } else if plan.spaces.is_empty() { " - Site" } else { " - ${plan.level_name(app.design.floor)}" }
+        _ => ""
+    }
+    let now = std.time.Timestamp { ns: std.time.wall_ns() }
+    let date = std.time.format_civil(std.time.local(now) ?? std.time.utc(now), "%Y-%m-%d %H-%M-%S")
+    let title = ""
+    for ch in plan.name.chars() {
+        if title == "" && (ch == ' ' || ch == '.') { continue }
+        if ch < ' ' || ch is '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|' { title.push("-") } else { title.push_char(ch) }
+    }
+    "${if title == "" { "House plan" } else { title }}$view $date.${kind.extension()}"
+}
+
+fn App.file_bytes(app: App, kind: FileKind) -> Vec<u8> needs { std.sys.Clock } {
+    let plan = app.design.plan
+    let furnished = app.preferences.furniture
+    match kind {
+        .Document => if app.sheets_view.document is .Some(document) { document.pdf() } else { drawings.document(plan, drawings.issue_date(), .None, furnished).pdf() }
+        .Cad => std.bytes.of_str(drawings.cad_file(plan))
+        .Plan => std.bytes.of_str(plan.to_text())
+        .FloorPicture => drawings.plan_picture(plan, app.design.floor, drawings.PlanStyle { furnished }).png()
+        .Presentation | .HousePicture => drawings.cover_picture(plan).png()
+    }
+}
+
+fn App.export(mut app: App, action: ExportAction) needs { std.sys.Clock } {
+    match action {
+        .Menu => { app.export_view.open = true }
+        .Save(kind) => {
+            app.export_view.kind = kind
+            app.export_view.file = .Some(SavedFile { name: app.file_name(kind), bytes: app.file_bytes(kind) })
+        }
+    }
+}
+
+fn App.file_saved(mut app: App, saved: bool) { if saved { app.tell(app.export_view.kind.saved_text()) } else { app.warn("Could not write the file to Downloads.") } }
+
+fn App.export_rows(app: App) -> [ExportRow; 5] {
+    let has_rooms = !app.design.plan.spaces.is_empty()
+    [
+        ExportRow { format: "PDF", title: "Drawing set", detail: "Every sheet, as PDF or CAD", action: .Some(.Open(.Sheets)) }
+        ExportRow { format: "PNG", title: "Presentation", detail: if has_rooms { "The whole house in one picture" } else { "Add rooms first" }, action: if has_rooms { Option<Action>.Some(.Export(.Save(.Presentation))) } else { .None } }
+        ExportRow { format: "PNG", title: if has_rooms { "Floor plan" } else { "Site plan" }, detail: if has_rooms { "Current floor in PNG format" } else { "Land and surroundings" }, action: .Some(.Export(.Save(.FloorPicture))) }
+        ExportRow { format: "PNG", title: "3D image", detail: "Current floor, centred to fit", action: .Some(.Export(.Save(.HousePicture))) }
+        ExportRow { format: "HOUSE", title: "Editable plan", detail: "Reopen from My plans", action: .Some(.Export(.Save(.Plan))) }
+    ]
+}
+
+fn App.draw_export_menu(app: App, mut ui: Ui) {
+    let rows = app.export_rows()
+    let r = house.rect(ui.width - 319.0, HEADER_HEIGHT + 6.0, 311.0, 49.0 + rows.len().to_f64() * 59.0)
+    ui.targets.clear()
+    ui.card(r)
+    ui.words("Drawings and files", r.x + 18.0, r.y + 23.0, Words { size: 15.0, bold: true })
+    for i in 0..rows.len() {
+        let row = rows[i]
+        let option = house.rect(r.x + 7.0, r.y + 42.0 + i.to_f64() * 59.0, r.w - 14.0, 57.0)
+        let enabled = row.action is .Some(_)
+        if enabled && ui.hovers(option) { ui.fill(option, ACCENT_LIGHT, 4.0) }
+        ui.fill(house.rect(option.x + 10.0, option.y + 9.0, 48.0, 39.0), ACCENT_LIGHT, 4.0)
+        ui.words(row.format, option.x + 34.0, option.mid_y(), Words { size: 11.0, color: if enabled { ACCENT } else { DISABLED }, bold: true, align: 0.5, fit: 42.0 })
+        ui.words(row.title, option.x + 70.0, option.y + 18.0, Words { color: if enabled { INK } else { DISABLED }, bold: true })
+        ui.words(row.detail, option.x + 70.0, option.y + 38.0, Words { size: 12.5, color: MUTED })
+        if row.action is .Some(action) { ui.target(option, action) }
+    }
+}

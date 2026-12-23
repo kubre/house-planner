@@ -7,6 +7,7 @@ priv struct Pointed {
     wall: Option<WallPick> = .None
     edge: Option<LandEdge> = .None
     room: Option<i32> = .None
+    yard: Option<house.Side> = .None
     roof: Option<RoofPiece> = .None
 }
 
@@ -25,11 +26,11 @@ fn App.pointed(app: App) -> Pointed {
     let at = app.pointer ?? return Pointed {}
     if app.target_at(at) is .Some(t) { return Pointed { target: .Some(t.action), area: .Some(t.area) } }
     if !app.plan_area().contains(at) { return Pointed {} }
-    Pointed { wall: app.wall_at(at), edge: if app.page == .Rooms { Option<LandEdge>.None } else { app.edge_at(at) }, room: app.room_at(at), roof: app.roof_piece_at(at) }
+    Pointed { wall: app.wall_at(at), edge: if app.page == .Rooms { Option<LandEdge>.None } else { app.edge_at(at) }, room: app.room_at(at), roof: app.roof_piece_at(at), yard: app.yard_at(at) }
 }
 
 fn App.open_file(mut app: App, bytes: [u8]) needs { window.Storage, std.sys.Clock } {
-    if app.idea is .Some(_) || !app.is_idle() || !(app.screen is .Plan) { return app.warn("Finish this edit before opening a plan.") }
+    if app.idea is .Some(_) || !app.is_idle() || !(app.screen is .Plan | .Site) { return app.warn("Finish this edit before opening a plan.") }
     let plan = house.Plan.opened(std.text.from_utf8_lossy(bytes)) catch { _ => return app.warn("Cannot open this plan. Your design has not changed.") }
     if app.protect() && app.open_design(plan) { app.tell("Plan opened. Undo goes back.") }
 }
@@ -74,6 +75,7 @@ fn App.receive(mut app: App, event: window.Event, mut w: window.Window) needs { 
         .CloseRequested => w.close()
         .Paused => app.close()
         .FileOpened { bytes, .. } => app.open_file(bytes)
+        .FileSaved { saved, .. } => app.file_saved(saved)
         .FileFailed => app.warn("The file dialog could not open.")
         _ => {}
     }
@@ -115,6 +117,7 @@ pub fn Planner.receive(mut p: Planner, event: window.Event, mut w: window.Window
         w.open_file("House Planner", "house")
         p.app.opening = false
     }
+    if std.mem.take(mut p.app.export_view.file) is .Some(file) { w.download(file.name, file.bytes) }
     p.follow_entry(mut w)
     p.app.schedule(mut w)
     w.redraw()

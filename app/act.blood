@@ -57,7 +57,10 @@ pub fn App.zoom_at(mut app: App, at: house.Point, factor: f64) { app.design.came
 
 pub fn App.act(mut app: App, action: Action) needs { window.Storage, std.sys.Clock } {
     app.message = .None
+    app.export_view.open = false
     if !(action is .Type(_)) && !(action is .Dismiss) && !app.finish_entry() { return }
+    if action != .Type(.Site(.North)) { app.site_view.dial = false }
+    if app.screen is .Site && !action.keeps_site() { app.back_to_plan() }
     match action {
         .Open(screen) => app.open(screen)
         .Site(action) => app.site(action)

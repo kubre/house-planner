@@ -124,6 +124,7 @@ pub enum Field {
     DoorWidth
     PlanName
     PlaceName
+    Site(SiteField)
 }
 
 @derive(Eq)
@@ -194,6 +195,7 @@ pub struct App {
     pub details_view: DetailsView = DetailsView {}
     pub measure_view: MeasureView = MeasureView {}
     pub sheets_view: SheetsView = SheetsView {}
+    pub export_view: ExportView = ExportView {}
     pub model_view: ModelView = ModelView {}
     pub walk_view: WalkView = WalkView {}
     pub motion: Motion = Motion {}

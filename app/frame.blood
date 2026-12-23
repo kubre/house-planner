@@ -3,7 +3,7 @@ namespace app
 const TIP_DELAY: f64 = 0.45
 
 fn App.draw_tip(app: App, mut ui: Ui) {
-    if app.time - app.hovering_since < TIP_DELAY || !app.is_idle() { return }
+    if app.time - app.hovering_since < TIP_DELAY || !app.is_idle() || app.site_view.dial { return }
     let target = ui.found(ui.pointer ?? return) ?? return
     if target.tip == "" { return }
     let w = canvas.text_width(target.tip, 12.0, true) + 18.0
@@ -54,6 +54,7 @@ pub fn App.draw(mut app: App, mut ui: Ui) {
         if app.screen is .Plan { app.draw_edit_marks(mut ui) }
         app.draw_dialog(mut ui)
     }
+    if app.export_view.open { app.draw_export_menu(mut ui) }
     app.draw_message(mut ui)
     app.draw_drag_problem(mut ui)
     app.draw_entry_problem(mut ui)

@@ -39,12 +39,21 @@ fn App.draw_land_size(app: App, mut ui: Ui, view: View) {
     let r = view.rect(plot.site())
     if r.h <= 85.0 || r.w <= 100.0 || app.tool is .AddAt(_) { return }
     let rules_page = app.page == .Rules
-    let caption = if rules_page { if plot.has_estimates() { "Estimated outline" } else { "Inside setbacks" } } else { "${house.site_length(plot.width, plan.metric)} × ${house.site_length(plot.depth(), plan.metric)}" }
+    let numbered = house.SIDES.any({ side => plot.is_marked(side) })
+    let sizes = numbered && plot.shape == .Rectangle && r.h >= 135.0 && r.w >= 136.0
+    let summary = sizes && !rules_page && plot.has_setbacks() && r.h >= 164.0
+    let shown = if rules_page && numbered { plot.envelope() } else { plot.land() }
+    let across = "${house.site_length(shown.w, plan.metric)} × ${house.site_length(shown.h, plan.metric)}"
+    let caption = if rules_page { if plot.has_estimates() { "Estimated outline" } else { "Inside setbacks" } } else if numbered { plan.name.clone() } else { across.clone() }
     let value = if rules_page { house.area_text(plot.buildable_area(), plan.metric) } else { "${house.number_text(app.value(.Area), 3)} ${area_unit(plan.metric)}" }
     let size = house.limit((r.w * 0.102).min(r.h * 0.114), 16.0, 32.0)
     let fit = (r.w - 60.0).max(30.0)
-    ui.words(caption, r.mid_x(), r.mid_y() - (size * 0.84).max(21.0), Words { color: ACCENT, bold: true, align: 0.5, fit })
-    ui.words(value, r.mid_x(), r.mid_y() + size * 0.1, Words { size, bold: true, align: 0.5, fit })
+    let y = r.mid_y() - (if summary { 23.0 } else if sizes { 12.0 } else { 0.0 })
+    ui.words(caption, r.mid_x(), y - (size * 0.84).max(21.0), Words { color: ACCENT, bold: true, align: 0.5, fit })
+    ui.words(value, r.mid_x(), y + size * 0.1, Words { size, bold: true, align: 0.5, fit })
+    if !sizes { return }
+    ui.words(across, r.mid_x(), y + size * 0.63 + 9.0, Words { color: ACCENT, bold: true, align: 0.5, fit })
+    if summary { ui.words("${if plot.has_estimates() { "Inside ≈" } else { "Inside" }}  ${house.area_text(plot.buildable_area(), plan.metric)}", r.mid_x(), y + size * 0.63 + 29.0, Words { bold: true, align: 0.5, fit: r.w - 20.0 }) }
 }
 
 fn App.draw_gap_measures(app: App, mut ui: Ui, view: View, occupied: bool) {
@@ -109,10 +118,16 @@ pub fn App.draw_land(app: App, mut ui: Ui, view: View) {
         ui.polygon_edge(view.points(plot.outline(.Buildable)), ACCENT, 2.5)
         ui.canvas.solid()
     }
-    if !occupied { app.draw_land_size(mut ui, view) }
+    if !occupied {
+        app.draw_gap_check(mut ui, view)
+        let open = !(app.screen is .Site) || app.site_view.tab == .Spacing
+        if open && !rules_page && plot.has_setbacks() && plot.shape == .Rectangle { app.draw_gap_distances(mut ui, view, true) }
+        app.draw_land_size(mut ui, view)
+    }
     ui.draw_yards(plan, 0, view)
     ui.draw_tanks(plan, view)
-    if app.tool is .AddAt(_) { return }
+    app.draw_site(mut ui, view)
+    if app.tool is .AddAt(_) || app.screen is .Site { return }
     if rules_page { app.draw_gap_measures(mut ui, view, occupied) }
     app.draw_plot_handles(mut ui, view)
     if rules_page { return }

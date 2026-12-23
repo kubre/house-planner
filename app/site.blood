@@ -1,13 +1,215 @@
 namespace app
 
-@derive(Copy, Eq)
-pub enum SiteAction { Close }
+@derive(Copy, Eq, std.Enum)
+pub enum SiteTab { Sides, Spacing, Yard, Sun }
 
 @derive(Copy, Eq)
-pub enum SiteHold { Pan(house.Point) }
+pub enum SiteAction {
+    Close
+    Show(SiteTab)
+    PickSide(house.Side)
+    PickGap(house.Side)
+    PickYard(house.Side)
+    Surround(house.Surrounding)
+    MainRoad
+    MoveRoad { from: house.Side, to: house.Side }
+    FaceRoad
+    Step { field: SiteField, up: bool }
+    HouseFloors(i32)
+    OppositeHouse
+    LayoutEdge
+    ClosedEdge
+    ShareWall(bool)
+    ApplyMinimum
+    Surface(house.YardSurface)
+    Fence(house.Fence)
+    Tank(i32)
+    Overhang { deeper: bool }
+    Time(i32)
+    Day(i32)
+    North(i32)
+    Latitude { south: bool }
+    TurnNorth
+    CloseDial
+}
 
-pub struct SiteView {}
+@derive(Copy, Eq)
+pub enum SiteHold { North(house.Point), Road(house.Side), Bend }
 
-fn App.site(mut app: App, action: SiteAction) { app.screen = .Plan }
+pub struct SiteView {
+    pub tab: SiteTab = .Sides
+    pub side: house.Side = .Front
+    pub dial: bool = false
+}
 
-fn App.draw_site(app: App, mut ui: Ui, view: View) {}
+pub fn Action.keeps_site(action: Action) -> bool {
+    match action { .Site(_) | .Type(.Site(_)) | .Open(.Site) | .Open(.Plan) | .Open(.Model) | .Open(.Walk) | .Undo | .Redo | .ZoomIn | .ZoomOut | .Fit | .Floor(.Show(_)) => true, _ => false }
+}
+
+pub fn App.back_to_plan(mut app: App) { app.screen = if app.idea is .Some(_) { .Ideas } else { .Plan } }
+
+pub fn App.open_site(mut app: App) {
+    if app.screen is .Site { return app.back_to_plan() }
+    let plot = app.design.plan.plot
+    if plot.is_flat() { return }
+    let short = house.SIDES.find_index({ side => plot.is_short(side) })
+    app.site_view.side = if short is .Some(i) { house.SIDES[i] } else { plot.main_road }
+    app.site_view.tab = if short is .Some(_) { .Spacing } else { .Sides }
+    app.show_site()
+}
+
+fn App.show_site(mut app: App) {
+    app.screen = .Site
+    app.tool = .Select
+    app.wall = .None
+    app.edge = .None
+}
+
+fn App.pick_side(mut app: App, side: house.Side, tab: SiteTab) {
+    app.site_view.side = side
+    app.site_view.tab = tab
+    app.show_site()
+}
+
+pub fn App.site(mut app: App, action: SiteAction) {
+    let view = app.site_view
+    let plot = app.design.plan.plot
+    match action {
+        .Close => app.back_to_plan()
+        .CloseDial => {}
+        .TurnNorth => { app.site_view.dial = true }
+        .Show(tab) => app.pick_side(if app.screen is .Site { view.side } else { plot.main_road }, tab)
+        .PickSide(side) => {
+            let keeps = app.screen is .Site && view.tab != .Sun
+            app.pick_side(side, if keeps { view.tab } else if plot.is_short(side) { .Spacing } else { .Sides })
+        }
+        .PickGap(side) => app.pick_side(side, .Spacing)
+        .PickYard(side) => app.pick_side(side, .Yard)
+        .Surround(what) => {
+            plot.set_surrounding(view.side, what)
+            app.change_roads(plot, false)
+        }
+        .MainRoad => {
+            plot.main_road = view.side
+            plot.edges[view.side.index()].surrounding = .Road
+            app.change_roads(plot, true)
+        }
+        .MoveRoad { from, to } => {
+            app.site_view.side = to
+            plot.move_road(from, to)
+            app.change_roads(plot, false)
+        }
+        .FaceRoad => app.face_road()
+        _ => {
+            let next = revised_site(app.design.plan, view.side, action) catch { refusal => return app.refuse(refusal) }
+            let _ = app.change_site(next)
+        }
+    }
+}
+
+pub fn App.draw_site(app: App, mut ui: Ui, view: View) { if app.design.plan.plot.is_flat() { app.draw_flat_sides(mut ui, view) } else { app.draw_surroundings(mut ui, view) } }
+
+fn App.draw_gap_check(app: App, mut ui: Ui, view: View) { if app.screen is .Site && app.site_view.tab == .Spacing { ui.draw_gap_limit(app.design.plan.plot, app.site_view.side, view) } }
+
+fn revised_site(plan: house.Plan, side: house.Side, action: SiteAction) -> house.Plot fails { Refusal } {
+    let plot = plan.plot
+    let edge = plot.edge(side)
+    let needs_gap = match action { .Surface(surface) => surface != .ExistingGround, .Tank(spot) => spot > 0, .Overhang { .. } => true, _ => false }
+    if needs_gap && edge.setback == 0.0 { fail refused("Set a gap on this side in Spacing first.") }
+    match action {
+        .Step { field, up } => return stepped_site(plan, side, field, up)?
+        .ApplyMinimum => {
+            set_gap(mut plot, side, plot.required_setback(side), false)
+            return plot
+        }
+        .ShareWall(shared) => return with_shared_wall(plot, side, shared)?
+        .HouseFloors(count) => { edge.house_height = count.to_f64() * house.STOREY_HEIGHT }
+        .OppositeHouse => { edge.opposite_house = !edge.opposite_house }
+        .LayoutEdge => {
+            edge.layout_edge = !edge.layout_edge
+            if edge.layout_edge { edge.plot_number = 0 }
+        }
+        .ClosedEdge => { edge.closed = !edge.closed }
+        .Surface(surface) => { edge.surface = surface }
+        .Fence(fence) => { edge.fence = fence }
+        .Tank(spot) => {
+            let site = plot.site()
+            if spot > 0 && (edge.setback < house.mm(1500.0) || site.wall_length(side) < house.mm(2100.0)) { fail refused("A tank needs a 2.1 × 1.5 m clear strip.") }
+            edge.tank_position = spot
+        }
+        .Overhang { deeper } => {
+            let most = (edge.setback * 304.8 + house.EPSILON).floor().min(1500.0)
+            edge.overhang_mm = house.limit(edge.overhang_mm.to_f64() + (if deeper { 150.0 } else { -150.0 }), 0.0, most).to_i32()
+        }
+        .Time(minutes) => { plot.sun.minutes = minutes }
+        .Day(day) => { plot.sun.day = day }
+        .North(degrees) => {
+            plot.sun.north = degrees.to_f64()
+            plot.sun.north_set = true
+        }
+        .Latitude { south } => { plot.sun.latitude = plot.sun.latitude.abs() * (if south { -1.0 } else { 1.0 }) }
+        _ => {}
+    }
+    plot.edges[side.index()] = edge
+    plot
+}
+
+fn with_shared_wall(from: house.Plot, side: house.Side, shared: bool) -> house.Plot fails { Refusal } {
+    let plot = from
+    plot.edges[side.index()].house_gap = if shared { 0.0 } else { (house.Edge {}).house_gap }
+    if !shared { return plot }
+    if plot.enforces() && plot.required_setback(side, false) > house.EPSILON && rules.shared_side(plot) != .Some(side.across()) { fail refused("Your minimum gap prevents a shared wall. Check Spacing.") }
+    set_gap(mut plot, side, 0.0, false)
+    plot
+}
+
+fn on_site(plan: house.Plan, plot: house.Plot) -> house.Plan fails { Refusal } {
+    let next = plan.clone()
+    next.plot = plot
+    let fits = rules.follow_place(mut next) && next.has_valid_projections()
+    if next.plot != plot && !fits && next.plot.enforces() && plan.mode != .FitToLand { fail refused(NEEDS_WIDER_GAPS) }
+    if setback_shortfall(next.plot, plan.metric) is .Some(text) { fail refused(text) }
+    if plan.plot.same_geometry(next.plot) {
+        if next.projection_conflict() is .Some(conflict) { fail refused_by(plan, conflict) }
+        return next
+    }
+    if !fits { next = plan.on_plot(next.plot) ?? fail plot_refusal(plan, next.plot) }
+    if plan.mode == .FitToLand && next.plot.enforces() { return next.designed(plan.requirements) ?? fail refused("The rooms do not fit. Try a smaller gap.") }
+    next.update_connections()
+    next
+}
+
+pub fn App.change_site(mut app: App, plot: house.Plot) -> bool {
+    if plot == app.design.plan.plot { return true }
+    let next = on_site(app.design.plan, plot) catch { refusal => {
+        app.refuse(refusal)
+        return false
+    } }
+    if next.plot != app.design.plan.plot { app.record(next) }
+    else if gap_note(plot, next.metric) is .Some(note) { app.tell(note) }
+    true
+}
+
+fn App.change_roads(mut app: App, plot: house.Plot, chosen: bool) {
+    if plot == app.design.plan.plot { return }
+    let next = app.design.plan.clone()
+    next.plot = plot
+    if app.idea is .None {
+        let ruled = next.clone()
+        rules.follow_place(mut ruled)
+        if chosen || app.site_view.side.upright() != plot.main_road.upright() { rules.share_with_neighbour(mut ruled) }
+        if !ruled.plot.enforces() || ruled.has_valid_projections() { next = ruled }
+        if rules.warn_when_broken(mut next) { app.tell(RULES_BROKEN) }
+    }
+    let _ = app.change(next)
+}
+
+fn App.face_road(mut app: App) {
+    let refusal = "Try a different land shape or leave less space outside."
+    let .Some(next) = app.design.plan.designed(app.design.plan.requirements) else { return app.warn(refusal) }
+    next.entrance = house.Entrance {}
+    if !next.reaches_street() { return app.warn(refusal) }
+    if !app.change(next, true) { return }
+    app.design.floor = 0
+    app.design.selected = .None
+}

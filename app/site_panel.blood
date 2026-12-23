@@ -1,0 +1,295 @@
+namespace app
+
+const HOUSE_FLOORS: [i32; 4] = [1, 2, 3, 5]
+
+fn App.site_row(app: App, mut ui: Ui, r: house.Rect, field: SiteField, title: str = "") {
+    let w = (r.w * 0.64).min(156.0)
+    let input = house.rect(r.right() - w + 33.0, r.y, w - 66.0, r.h)
+    ui.words(if title == "" { field.title() } else { title }, r.x, r.mid_y(), Words { size: 13.0, fit: r.w - w - 5.0 })
+    ui.button(house.rect(r.right() - w, r.y, 30.0, r.h), .Site(.Step { field, up: false }), Button { icon: .Some(.Minus) })
+    if app.is_typing(.Site(field)) { app.field(mut ui, input, .Site(field), "") }
+    else { ui.button(input, .Type(.Site(field)), Button { title: site_text(app.design.plan, app.site_view.side, field), active: true, tip: "Click to enter a value" }) }
+    ui.button(house.rect(r.right() - 30.0, r.y, 30.0, r.h), .Site(.Step { field, up: true }), Button { icon: .Some(.Add) })
+}
+
+fn Ui.site_tabs(mut ui: Ui, r: house.Rect, shown: SiteTab) {
+    for tab in SiteTab.values() {
+        let cell = r.cell(tab.index(), 4, 5.0)
+        let title = match tab { .Sides => "Sides", .Spacing => "Spacing", .Yard => "Yard", .Sun => "Sun" }
+        ui.button(cell, .Site(.Show(tab)), Button { title, icon: if tab == .Sun { .Some(.Sun) } else { .None }, look: .Plain, active: tab == shown })
+        ui.line(house.point(cell.x, cell.bottom()), house.point(cell.right(), cell.bottom()), if tab == shown { ACCENT } else { EDGE }, if tab == shown { 2.0 } else { 1.0 })
+    }
+}
+
+fn App.side_buttons(app: App, mut ui: Ui, r: house.Rect, with_kind: bool) {
+    let plot = app.design.plan.plot
+    for i in 0..4u64 {
+        let side = EDGE_ORDER[i]
+        let cell = r.cell(i, 4, 5.0)
+        let active = side == app.site_view.side
+        ui.button(cell, .Site(.PickSide(side)), Button { title: if with_kind { "" } else { side.title() }, active })
+        if with_kind {
+            let road = plot.on_road(side)
+            ui.words(side.title(), cell.mid_x(), cell.mid_y() - 8.0, Words { size: 13.0, color: if active { ACCENT } else { INK }, bold: true, align: 0.5, fit: cell.w - 6.0 })
+            ui.words(surrounding_name(plot.edge(side).surrounding), cell.mid_x(), cell.mid_y() + 9.0, Words { size: 12.0, color: if road { ACCENT } else { MUTED }, bold: road, align: 0.5, fit: cell.w - 6.0 })
+        }
+        if plot.is_short(side) { ui.dot(house.point(cell.right() - 6.0, cell.y + 6.0), 3.5, WARNING) }
+    }
+}
+
+pub fn App.draw_site_panel(app: App, mut ui: Ui, r: house.Rect) {
+    ui.fill(r, PAPER)
+    ui.line(house.point(r.right() - 0.5, r.y), house.point(r.right() - 0.5, r.bottom()), EDGE)
+    let c = Column { x: r.x + 15.0, y: r.y + 11.0, w: r.w - 30.0 }
+    let compact = r.h < 685.0
+    let height: f64 = if compact { 32.0 } else { 37.0 }
+    let last = r.bottom() - 12.0
+    ui.words("Roads & sunlight", c.x, c.y + 15.0, Words { size: 17.0, bold: true, fit: c.w - 38.0 })
+    ui.button(house.rect(c.right() - 30.0, c.y, 30.0, 30.0), .Site(.Close), Button { icon: .Some(.Close), look: .Plain })
+    c.skip(36.0)
+    ui.site_tabs(c.take(33.0, 13.0), app.site_view.tab)
+    match app.site_view.tab {
+        .Sides => app.sides_tab(mut ui, mut c, height, last - 5.0, compact)
+        .Spacing => {
+            app.side_buttons(mut ui, c.take(34.0, 11.0), false)
+            app.draw_spacing(mut ui, c.take(if compact { 113.0 } else { 164.0 }, 12.0))
+            app.spacing_rows(mut ui, mut c, height, last)
+        }
+        .Yard => {
+            app.side_buttons(mut ui, c.take(37.0, 13.0), false)
+            app.yard_rows(mut ui, mut c, height, last)
+        }
+        .Sun => {
+            ui.draw_sun_path(c.take(if compact { 102.0 } else { 144.0 }, if compact { 11.0 } else { 14.0 }), app.design.plan.plot.sun)
+            app.sun_rows(mut ui, mut c, height, last)
+        }
+    }
+}
+
+struct RoadAccess { text: str, refits: bool, blocked: bool }
+
+fn road_access(plan: house.Plan) -> RoadAccess {
+    let plot = plan.plot
+    let main = plot.main_road
+    let blocked = !plot.on_road(main)
+    let entry: Option<house.Side> = if plan.front_entry() is .Some(found) && plot.on_road(found.door.side) { .Some(found.door.side) } else { .None }
+    let parks = plan.has_driveways()
+    let text = if blocked { "Add a road for access." }
+        else if plan.spaces.is_empty() { "Main road at ${main.title()}" }
+        else if !parks { "No clear driveway to a road." }
+        else if entry is .Some(side) { "Entrance at ${side.title()}    ·    Main road at ${main.title()}" }
+        else { "No clear path to an entrance." }
+    RoadAccess { text, refits: !plan.spaces.is_empty() && (!parks || entry != .Some(main)), blocked }
+}
+
+fn App.main_road_row(app: App, mut ui: Ui, r: house.Rect, access: RoadAccess) {
+    let plan = app.design.plan
+    let plot = plan.plot
+    let side = app.site_view.side
+    let refits = access.refits && !access.blocked && plan.mode == .FitToLand
+    let w = if refits { r.w - 112.0 } else { r.w }
+    let main = plot.on_road(side) && plot.main_road == side
+    let moves = !plot.on_road(side) && !access.blocked
+    let icon: Option<Icon> = if w < 160.0 { .None } else if main { .Some(.Check) } else { .Some(.Road) }
+    ui.button(house.rect(r.x, r.y, w, r.h), if moves { .Site(.MoveRoad { from: plot.main_road, to: side }) } else { .Site(.MainRoad) }, Button { title: if main { "Main road" } else if moves { "Move main road here" } else { "Use as main road" }, icon, active: main })
+    if refits { ui.button(house.rect(r.right() - 106.0, r.y, 106.0, r.h), .Site(.FaceRoad), Button { title: "Refit to road", look: .Solid, tip: "Refit rooms to face the main road. Undo restores your layout." }) }
+}
+
+fn App.sides_tab(app: App, mut ui: Ui, mut c: Column, height: f64, last: f64, compact: bool) {
+    let plan = app.design.plan
+    let kind = plan.plot.edge(app.site_view.side).surrounding
+    app.side_buttons(mut ui, if compact { c.take(44.0, 8.0) } else { c.take(50.0, 10.0) }, true)
+    ui.choices(c.take(height, 5.0), [Choice { title: surrounding_name(what), action: .Site(.Surround(what)), active: what == kind, solid: what == kind } for what in house.Surrounding.values()], 5.0)
+    let access = road_access(plan)
+    app.main_road_row(mut ui, c.take(height, 5.0), access)
+    ui.words(access.text, c.x, c.y + 10.0, Words { size: 12.3, color: if access.refits || access.blocked { WARNING } else { MUTED }, fit: c.w })
+    c.skip(if compact { 28.0 } else { 39.0 })
+    ui.divide(mut c, if compact { 9.0 } else { 15.0 })
+    app.size_rows(mut ui, mut c, height, last)
+}
+
+fn App.size_rows(app: App, mut ui: Ui, mut c: Column, usual: f64, last: f64) {
+    let plan = app.design.plan
+    let plot = plan.plot
+    let side = app.site_view.side
+    let edge = plot.edge(side)
+    let road = plot.on_road(side)
+    let near = plot.has_house_near(side)
+    let approach = plot.approach_side(side)
+    let bends = approach is .Some(_) && edge.approach_width > 0.0
+    let height = if near && approach is .Some(_) { usual.min((last - c.y + 5.0) / (if bends { 7.0 } else { 6.0 }) - 5.0) } else { usual }
+    if edge.surrounding == .OpenLand {
+        app.site_row(mut ui, c.take(height, 5.0), .PlotNumber)
+        if edge.plot_number > 0 { app.site_row(mut ui, c.take(height, 5.0), .PlotDepth, if side.upright() { "Plot width" } else { "Plot depth" }) }
+        ui.button(c.take(height, 5.0), .Site(.LayoutEdge), Button { title: "Layout boundary", icon: if edge.layout_edge { .Some(.Check) } else { .None }, active: edge.layout_edge })
+    }
+    if road {
+        app.site_row(mut ui, c.take(height, 5.0), .RoadWidth, if approach is .Some(_) { "At plot" } else { "" })
+        if approach is .Some(from) {
+            app.site_row(mut ui, c.take(height, 5.0), .ApproachWidth, "Approach")
+            if bends { app.site_row(mut ui, c.take(height, 5.0), .BendOffset, "Bend from ${from.title()}") }
+        }
+        ui.button(c.take(height, 5.0), .Site(.OppositeHouse), Button { title: "House across the road", icon: .Some(if edge.opposite_house { .Check } else { .Add }), active: edge.opposite_house })
+    }
+    if near { app.house_rows(mut ui, mut c, height) }
+    if c.y + height <= last + house.EPSILON { app.site_row(mut ui, c.take(height, 5.0), .Setback) }
+    if c.y + 19.0 > last { return }
+    ui.words(if near { walls_text(plan, side) } else { side_text(edge, road, bends) }, c.x, c.y + 11.0, Words { size: 12.6, color: MUTED, fit: c.w })
+}
+
+fn App.house_rows(app: App, mut ui: Ui, mut c: Column, height: f64) {
+    let plot = app.design.plan.plot
+    let edge = plot.edge(app.site_view.side)
+    if edge.surrounding != .Road {
+        let joined = edge.house_gap < house.EPSILON && edge.setback < house.EPSILON
+        ui.choices(c.take(height, 5.0), [
+            Choice { title: "Separate", action: .Site(.ShareWall(false)), active: !joined }
+            Choice { title: "Shared wall", action: .Site(.ShareWall(true)), icon: .Some(.Link), active: joined, tip: "Set both setbacks to zero. Remove windows where the walls meet." }
+        ], 5.0)
+    }
+    app.site_row(mut ui, c.take(height, 5.0), .HouseGap)
+    app.site_row(mut ui, c.take(height, 5.0), .HouseHeight)
+    ui.choices(c.take(height, 5.0), [Choice { title: if count == 1 { "1 floor" } else { "$count floors" }, action: .Site(.HouseFloors(count)), active: (edge.house_height - count.to_f64() * house.STOREY_HEIGHT).abs() < house.EPSILON, tip: "Use 10 ft per floor" } for count in HOUSE_FLOORS], 5.0)
+}
+
+fn walls_text(plan: house.Plan, side: house.Side) -> str {
+    let distance = plan.plot.setback(side) + plan.plot.neighbour_distance(side)
+    if distance >= house.EPSILON { return "At least ${house.length_text(distance, plan.metric, 3)} between walls" }
+    let shared = plan.spaces.count({ room => room.is_enclosed() && plan.plot.adjoins(room, side) })
+    if shared == 0 { "Walls can meet at the plot line." } else { "$shared shared ${if shared == 1 { "wall" } else { "walls" }}   ·   No windows" }
+}
+
+fn side_text(edge: house.Edge, road: bool, bends: bool) -> str {
+    if !road { return if edge.layout_edge { "The layout ends at this side." } else if edge.plot_number > 0 { "No building height specified." } else { "No building specified on this side." } }
+    if bends && edge.estimated_approach { return if edge.estimated_bend { "Approach and bend are estimates." } else { "Approach width is an estimate." } }
+    if bends && edge.estimated_bend { "Bend position is an estimate." } else { "Measure between the two plot lines." }
+}
+
+fn App.spacing_rows(app: App, mut ui: Ui, mut c: Column, height: f64, last: f64) {
+    let plot = app.design.plan.plot
+    let side = app.site_view.side
+    let edge = plot.edge(side)
+    app.site_row(mut ui, c.take(height, 5.0), .Setback)
+    ui.heading(if edge.estimated_minimum { "ESTIMATE FROM THE LAYOUT" } else { "YOUR MINIMUM DISTANCES" }, c.x, c.y + 15.0)
+    c.skip(33.0)
+    app.site_row(mut ui, c.take(height, 5.0), .PlotMinimum)
+    if plot.on_road(side) { app.site_row(mut ui, c.take(height, 5.0), .RoadMinimum) }
+    if plot.has_house_near(side) { app.site_row(mut ui, c.take(height, 5.0), .HouseMinimum) }
+    if !plot.on_road(side) { ui.button(c.take(height, 5.0), .Site(.ClosedEdge), Button { title: "No openings at plot line", icon: if edge.closed { .Some(.Check) } else { .None }, active: edge.closed, tip: "Keep walls on this boundary free of doors and windows, even if the next plot is vacant." }) }
+    app.least_gap_row(mut ui, c.take(height, 5.0))
+    if c.y + 21.0 < last { ui.words(if edge.estimated_minimum { "Confirm the gap with the planning office." } else { "Use limits from your local authority." }, c.x, c.y + 12.0, Words { size: 12.5, color: MUTED, fit: c.w }) }
+}
+
+fn least_gap_text(plan: house.Plan, side: house.Side) -> str {
+    let plot = plan.plot
+    let edge = plot.edge(side)
+    let least = plot.required_setback(side)
+    let value = house.length_text(least, plan.metric, 3)
+    let short = plot.is_short(side)
+    if plot.setback_mode == .Ignore { return "Setback checks off" }
+    if plot.is_estimated(side) { return if short { "Below guide  ≈ $value" } else { "Drawing guide  ≈ $value" } }
+    if short { return "Need $value setback" }
+    if least > house.EPSILON { return "Minimum $value" }
+    let entered = edge.plot_minimum > 0.0 || (plot.on_road(side) && edge.road_minimum > 0.0) || (plot.has_house_near(side) && edge.house_minimum > 0.0)
+    if entered { "Your distances are met" } else { "No minimum entered" }
+}
+
+fn App.least_gap_row(app: App, mut ui: Ui, r: house.Rect) {
+    let plot = app.design.plan.plot
+    let side = app.site_view.side
+    let short = plot.is_short(side)
+    let guided = plot.setback_mode != .Ignore && plot.is_estimated(side)
+    let applies = short || (guided && plot.setback(side) > plot.required_setback(side) + house.EPSILON)
+    ui.fill(r, if short { canvas.rgb(0xffeadc) } else { ACCENT_LIGHT }, 4.0)
+    ui.words(least_gap_text(app.design.plan, side), r.x + 8.0, r.mid_y(), Words { size: 13.0, color: if short { WARNING } else { ACCENT }, bold: true, fit: r.w - (if applies { 89.0 } else { 16.0 }) })
+    if applies { ui.button(house.rect(r.right() - 76.0, r.y, 76.0, r.h), .Site(.ApplyMinimum), Button { title: "Apply", look: .Solid, tip: if guided { "Set the gap to the drawing estimate." } else { "Increase the setback to the specified minimum." } }) }
+}
+
+fn Ui.draw_storeys(mut ui: Ui, r: house.Rect, storey: f64, wall: canvas.Color, trim: canvas.Color) {
+    ui.fill(r, wall)
+    ui.line(house.point(r.x, r.y), house.point(r.right(), r.y), trim, 2.0)
+    if storey < 6.0 { return }
+    let y = r.bottom() - storey
+    while y > r.y + 2.0 {
+        ui.line(house.point(r.x, y), house.point(r.right(), y), trim.fade(0.65))
+        y -= storey
+    }
+}
+
+fn App.draw_spacing(app: App, mut ui: Ui, r: house.Rect) {
+    let plan = app.design.plan
+    let plot = plan.plot
+    let side = app.site_view.side
+    let edge = plot.edge(side)
+    let near = plot.has_house_near(side)
+    let road = if plot.on_road(side) { edge.road_width } else { 0.0 }
+    let outside = if near { plot.neighbour_distance(side) } else { road }
+    let gap = edge.setback
+    let home = house.STOREY_HEIGHT * plan.floors.to_f64()
+    let tallest = if near { home.max(edge.house_height) } else { home }
+    let scale = ((r.w - 24.0) / (gap + outside + 18.0)).min((r.h - 57.0) / tallest)
+    let y = r.bottom() - 26.0
+    let x = r.mid_x() + (gap - outside) * scale * 0.5
+    let left = x - gap * scale
+    let end = x + outside * scale
+    let w = ((r.w - (gap + outside) * scale) * 0.5 - 10.0).min(54.0)
+    ui.fill(r, canvas.rgb(0xf3f7f7), 4.0)
+    ui.fill(house.rect(r.x + 9.0, y, r.w - 18.0, 4.0), canvas.rgb(0x8aa98f))
+    if road > 0.0 {
+        ui.fill(house.rect(x, y, road * scale, 5.0), canvas.rgb(0x667d84))
+        ui.canvas.dash(3.0, 3.0)
+        ui.line(house.point(x + road * scale * 0.5, r.y + 26.0), house.point(x + road * scale * 0.5, y + 5.0), MUTED)
+        ui.canvas.solid()
+    }
+    let storey = house.STOREY_HEIGHT * scale
+    ui.draw_storeys(house.rect(left - w, y - home * scale, w, home * scale), storey, canvas.rgb(0x8fc5c5), canvas.rgb(0x2b767a))
+    if near { ui.draw_storeys(house.rect(end, y - edge.house_height * scale, w, edge.house_height * scale), storey, canvas.rgb(0xd3c8ba), canvas.rgb(0x988778)) }
+    ui.line(house.point(x, r.y + 27.0), house.point(x, y + 7.0), ACCENT, 1.6)
+    let measured = if near { "Gap at setback" } else if road > 0.0 { "To far road edge" } else { "To plot line" }
+    ui.words("$measured   ·   ${house.length_text(gap + outside, plan.metric, 3)}", r.mid_x(), r.y + 13.0, Words { size: 12.5, bold: true, align: 0.5, fit: r.w - 8.0 })
+    if end - left > 3.0 {
+        ui.line(house.point(left, y - 7.0), house.point(end, y - 7.0), INK, 1.3)
+        for mark in [left, end] { ui.line(house.point(mark, y - 12.0), house.point(mark, y - 2.0), INK, 1.3) }
+    }
+    if plot.is_short(side) {
+        let need = (x - plot.required_setback(side) * scale).max(r.x + 7.0)
+        ui.fill(house.rect(need, y - 5.0, left - need, 10.0), canvas.rgb(0xd56633))
+        ui.canvas.dash(4.0, 3.0)
+        ui.line(house.point(need, r.y + 27.0), house.point(need, y + 6.0), WARNING, 1.7)
+        ui.canvas.solid()
+    }
+    ui.words("Plot line", house.limit(x, r.x + 31.0, r.right() - 31.0), y + 17.0, Words { size: 11.0, color: ACCENT, bold: true, align: 0.5 })
+}
+
+fn yard_text(plan: house.Plan, side: house.Side) -> str {
+    let edge = plan.plot.edge(side)
+    let yard = plan.yard(side)
+    if edge.tank_position > 0 && yard.tank is .None { "The tank needs more space." }
+    else if edge.overhang_mm > 0 && yard.shades.is_empty() { "No ground wall on this setback line." }
+    else if edge.fence != .None && edge.setback < house.PLOT_WALL_THICKNESS { "Built where no room stands on the line." }
+    else { "Keep entry and driveway openings clear." }
+}
+
+fn App.yard_rows(app: App, mut ui: Ui, mut c: Column, height: f64, last: f64) {
+    let plan = app.design.plan
+    let edge = plan.plot.edge(app.site_view.side)
+    let full = last - c.y >= (height + 5.0) * 4.0 + 120.0
+    if full { ui.row_title(mut c, "Ground finish") }
+    ui.choices(c.take(height, 5.0), [Choice { title: match surface { .ExistingGround => "Original", .ConcretePaving => "Concrete", .PlantedGarden => "Garden" }, action: .Site(.Surface(surface)), active: edge.surface == surface } for surface in house.YardSurface.values()], 5.0)
+    if full { ui.row_title(mut c, "Boundary") }
+    ui.choices(c.take(height, 5.0), [Choice { title: match fence { .None => "Open", .BoundaryWall => "Wall", .EntryGate => "Wall + gate" }, action: .Site(.Fence(fence)), active: edge.fence == fence } for fence in house.Fence.values()], 5.0)
+    if full { ui.row_title(mut c, "Underground tank   ·   1.8 × 1.2 m") }
+    ui.choices(c.take(height, 5.0), [Choice { title: match spot { 0 => "No tank", 1 => "Start", 2 => "Centre", _ => "End" }, action: .Site(.Tank(spot)), active: edge.tank_position == spot } for spot in 0i32..4], 5.0)
+    let r = c.take(height, 5.0)
+    ui.words("Overhang   ${edge.overhang_mm} mm", r.x, r.mid_y(), Words { size: 13.0, bold: true, fit: r.w - 98.0 })
+    ui.button(house.rect(r.right() - 92.0, r.y, 43.0, r.h), .Site(.Overhang { deeper: false }), Button { icon: .Some(.Minus), look: .Plain })
+    ui.button(house.rect(r.right() - 44.0, r.y, 44.0, r.h), .Site(.Overhang { deeper: true }), Button { icon: .Some(.Add), look: .Plain })
+    if !full { return }
+    ui.words(yard_text(plan, app.site_view.side), c.x, c.y + 11.0, Words { size: 12.5, color: ACCENT, fit: c.w })
+    ui.words("Check local permission before building.", c.x, c.y + 32.0, Words { size: 12.5, color: WARNING, bold: true, fit: c.w })
+}
+
+fn Ui.row_title(mut ui: Ui, mut c: Column, text: str) {
+    ui.words(text, c.x, c.y + 10.0, Words { size: 13.0, bold: true, fit: c.w })
+    c.skip(24.0)
+}

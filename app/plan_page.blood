@@ -214,9 +214,14 @@ pub fn App.draw_plan(app: App, mut ui: Ui) {
     let area = view.area
     ui.canvas.save()
     ui.canvas.clip_rect(area.x, area.y, area.w, area.h)
+    if app.diagram_view() is .Some(_) {
+        app.draw_site_diagram(mut ui, view)
+        app.draw_compass(mut ui, area)
+        return ui.canvas.restore()
+    }
     if app.preferences.grid { app.draw_grid(mut ui, view) }
     if app.page != .Rooms && app.idea is .None && !app.design.plan.plot.is_flat() { app.draw_land(mut ui, view) } else { app.draw_rooms(mut ui, view) }
-    app.draw_site(mut ui, view)
+    app.draw_compass(mut ui, area)
     ui.canvas.restore()
 }
 
@@ -227,13 +232,15 @@ fn App.draw_rooms(app: App, mut ui: Ui, view: View) {
     ui.draw_ground(plan, floor, view, furnished && floor == 0 && !plan.spaces.is_empty())
     ui.draw_plot_lines(plan.plot, view)
     app.draw_picked_gap(mut ui, view)
-    app.draw_plot_sizes(mut ui, view)
+    if !(app.screen is .Site) && !(plan.plot.is_flat() && app.page == .Land) { app.draw_plot_sizes(mut ui, view) }
+    app.draw_site(mut ui, view)
     if app.shown_trial() is .Some(outcome) {
         app.draw_trial(mut ui, outcome, view)
         plan = outcome.plan
     } else {
         ui.draw_floor(plan, floor, view, FloorStyle { furnished, selected: app.design.selected })
         if floor > 0 && !app.preferences.floor_below { ui.label_open_floor(plan, floor, view) }
+        app.draw_gap_check(mut ui, view)
         app.draw_roof_marks(mut ui, view)
         app.draw_room_labels(mut ui, plan, view)
         app.draw_drag(mut ui, plan, view)

@@ -1,0 +1,191 @@
+namespace app
+
+@derive(Copy, Eq)
+pub enum SiteField { Setback, PlotNumber, PlotDepth, RoadWidth, ApproachWidth, BendOffset, HouseHeight, HouseGap, PlotMinimum, RoadMinimum, HouseMinimum, North, Latitude, Day, Time }
+
+const LARGEST_PLOT_NUMBER: f64 = 999_999.0
+const DAY_MINUTES: i32 = 1440
+
+pub fn SiteField.is_length(field: SiteField) -> bool { !(field is .PlotNumber | .North | .Latitude | .Day | .Time) }
+
+pub fn SiteField.title(field: SiteField) -> str {
+    match field {
+        .Setback => "My setback"
+        .PlotNumber => "Plot number"
+        .PlotDepth => "Depth beyond"
+        .RoadWidth => "Road width"
+        .ApproachWidth => "Approach width"
+        .BendOffset => "Bend from corner"
+        .HouseHeight => "House height"
+        .HouseGap => "Their setback"
+        .PlotMinimum => "From plot line"
+        .RoadMinimum => "From road centre"
+        .HouseMinimum => "Wall to wall"
+        .North => "North on plan"
+        .Latitude => "Latitude"
+        .Day => "Day of month"
+        .Time => "Solar time"
+    }
+}
+
+fn site_value(plan: house.Plan, side: house.Side, field: SiteField) -> f64 {
+    let plot = plan.plot
+    let edge = plot.edge(side)
+    match field {
+        .Setback => edge.setback
+        .PlotNumber => edge.plot_number.to_f64()
+        .PlotDepth => edge.plot_depth
+        .RoadWidth => edge.road_width
+        .ApproachWidth => if edge.approach_width > 0.0 { edge.approach_width } else { edge.road_width }
+        .BendOffset => if plot.road_approach(side) is .Some(approach) { approach.offset } else { 0.0 }
+        .HouseHeight => edge.house_height
+        .HouseGap => edge.house_gap
+        .PlotMinimum => edge.plot_minimum
+        .RoadMinimum => edge.road_minimum
+        .HouseMinimum => edge.house_minimum
+        .North => plot.sun.north
+        .Latitude => plot.sun.latitude.abs()
+        .Day => house.day_of_month(plot.sun.day).to_f64()
+        .Time => plot.sun.minutes.to_f64()
+    }
+}
+
+fn is_south(sun: house.SunStudy) -> bool { (1.0f64).copysign(sun.latitude) < 0.0 }
+
+pub fn clock_text(minutes: i32) -> str {
+    let text = ""
+    std.text.push_u64_pad_start(mut text, (minutes / 60).to_u64(), 2, std.text.Char('0'))
+    text.push(":")
+    std.text.push_u64_pad_start(mut text, (minutes % 60).to_u64(), 2, std.text.Char('0'))
+    text
+}
+
+fn clock_minutes(text: str) -> Option<i32> {
+    let parts = text.split(":")
+    let count = text.len()
+    let hours = if parts.len() > 1 { parts[0].clone() } else if count <= 2 { text.clone() } else { text[..count - 2].clone() }
+    let minutes = if parts.len() > 1 { parts[1].clone() } else if count <= 2 { "00" } else { text[count - 2..].clone() }
+    if parts.len() > 2 || hours.len() > 2 || minutes.len() != 2 { return .None }
+    let hour = std.num.parse_i32(hours) ?? return .None
+    let minute = std.num.parse_i32(minutes) ?? return .None
+    if hour < 24 && minute < 60 { .Some(hour * 60 + minute) } else { .None }
+}
+
+fn site_text(plan: house.Plan, side: house.Side, field: SiteField) -> str {
+    let edge = plan.plot.edge(side)
+    let sun = plan.plot.sun
+    let value = site_value(plan, side, field)
+    match field {
+        .PlotNumber => if edge.plot_number == 0 { "None" } else { "${edge.plot_number}" }
+        .Day => house.date_text(sun.day)
+        .Time => clock_text(sun.minutes)
+        .North => "${house.number_text(value, 3)}°"
+        .Latitude => "${house.number_text(value, 3)}° ${if is_south(sun) { "S" } else { "N" }}"
+        .PlotDepth if value == 0.0 => "Unknown"
+        .ApproachWidth if edge.approach_width == 0.0 => "Same width"
+        _ => {
+            let estimated = match field { .PlotMinimum => edge.estimated_minimum, .ApproachWidth => edge.estimated_approach, .BendOffset => edge.estimated_bend, _ => false }
+            "${if estimated { "≈ " } else { "" }}${house.length_text(value, plan.metric, 3)}"
+        }
+    }
+}
+
+fn with_site_value(plan: house.Plan, side: house.Side, field: SiteField, value: f64) -> house.Plot fails { Refusal } {
+    let plot = plan.plot
+    let edge = plot.edge(side)
+    let whole = value == value.floor()
+    if value < 1.0 && (field is .RoadWidth | .HouseHeight || (field == .ApproachWidth && value > 0.0)) { fail refused("Enter at least 1 ft (304.8 mm).") }
+    match field {
+        .Setback => {
+            set_gap(mut plot, side, value, false)
+            return plot
+        }
+        .PlotNumber => {
+            if !whole || value > LARGEST_PLOT_NUMBER { fail refused("Use a whole plot number up to 999999. Zero clears it.") }
+            edge.plot_number = value.to_i32()
+            if value > 0.0 { edge.layout_edge = false }
+        }
+        .PlotDepth => { edge.plot_depth = value }
+        .RoadWidth => {
+            edge.road_width = value
+            if edge.approach_width >= value { edge = with_approach(edge, 0.0) }
+        }
+        .ApproachWidth => {
+            if value > edge.road_width + house.EPSILON { fail refused("The approach can be as wide as the road end or narrower.") }
+            edge = with_approach(edge, if value >= edge.road_width - house.EPSILON { 0.0 } else { value })
+        }
+        .BendOffset => {
+            if edge.approach_width == 0.0 || value > plot.site_edge(side).length + house.EPSILON { fail refused("The bend must start along this edge of the plot.") }
+            edge.bend_offset = value
+            edge.estimated_bend = false
+        }
+        .HouseHeight => { edge.house_height = value }
+        .HouseGap => { edge.house_gap = value }
+        .PlotMinimum => {
+            plot.place = 0
+            edge.plot_minimum = value
+            edge.estimated_minimum = false
+        }
+        .RoadMinimum => { edge.road_minimum = value }
+        .HouseMinimum => { edge.house_minimum = value }
+        .North => {
+            if value > 360.0 { fail refused("North can be 0 to 360 degrees.") }
+            plot.sun.north = value % 360.0
+            plot.sun.north_set = true
+        }
+        .Latitude => {
+            if value > 90.0 { fail refused("Enter 0 to 90 degrees.") }
+            plot.sun.latitude = if is_south(plot.sun) { -value } else { value }
+        }
+        .Day => {
+            if !whole || value < 1.0 || value > house.month_of(plot.sun.day).days().to_f64() { fail refused("Enter a day in the selected month.") }
+            plot.sun.day += value.to_i32() - house.day_of_month(plot.sun.day)
+        }
+        .Time => { plot.sun.minutes = value.to_i32() }
+    }
+    plot.edges[side.index()] = edge
+    plot
+}
+
+fn with_approach(from: house.Edge, width: f64) -> house.Edge {
+    if width > 0.0 { return house.Edge { approach_width: width, estimated_approach: false, ..from } }
+    house.Edge { approach_width: 0.0, estimated_approach: false, bend_offset: 0.0, estimated_bend: false, ..from }
+}
+
+fn stepped_site(plan: house.Plan, side: house.Side, field: SiteField, up: bool) -> house.Plot fails { Refusal } {
+    let plot = plan.plot
+    let change: f64 = if up { 1.0 } else { -1.0 }
+    let value = site_value(plan, side, field)
+    match field {
+        .Day => {
+            let month = house.month_of(plot.sun.day)
+            let next: Option<house.Month> = std.Variants.at((std.arena.Ordinal.index(month) + (if up { 1u64 } else { 11 })) % 12)
+            plot.sun.day = house.day_in(next ?? month, house.day_of_month(plot.sun.day))
+            return plot
+        }
+        .Time => {
+            plot.sun.minutes = (plot.sun.minutes + (if up { 15i32 } else { DAY_MINUTES - 15 })) % DAY_MINUTES
+            return plot
+        }
+        .North => return with_site_value(plan, side, field, (value + change * 15.0).rem_euclid(360.0))?
+        .Latitude => return with_site_value(plan, side, field, house.limit(value + change, 0.0, 90.0))?
+        .PlotNumber => return with_site_value(plan, side, field, house.limit(value + change, 0.0, LARGEST_PLOT_NUMBER))?
+        _ => {}
+    }
+    let large = field is .RoadWidth | .ApproachWidth | .HouseHeight
+    let step: f64 = if large { if plan.metric { 0.5 } else { 2.0 } } else if plan.metric { 0.1 } else { 0.5 }
+    let most = match field { .ApproachWidth => plot.edge(side).road_width, .BendOffset => plot.site_edge(side).length, _ => 10_000.0 }
+    with_site_value(plan, side, field, house.limit((value * plan.unit() + step * change) / plan.unit(), if large { 1.0 } else { 0.0 }, most))?
+}
+
+fn App.set_site_value(mut app: App, field: SiteField, value: f64) -> bool {
+    let plan = app.design.plan
+    let leaves_place = field == .PlotMinimum && rules.has_rules(plan.plot)
+    let plot = with_site_value(plan, app.site_view.side, field, value) catch { refusal => {
+        app.refuse(refusal)
+        return false
+    } }
+    let changed = app.change_site(plot)
+    if changed && leaves_place && app.message is .None { app.tell("Now using your own rules.") }
+    changed
+}

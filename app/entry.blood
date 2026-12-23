@@ -7,7 +7,7 @@ const NUMBER_LIMIT: u64 = 14
 pub fn Field.takes_words(f: Field) -> bool { f is .RoomName | .PlanName | .PlaceName }
 
 pub fn Field.takes_length(f: Field) -> bool {
-    match f { .Width | .Depth | .Gap(_) | .Limit(.Height) | .RoomWidth | .RoomDepth | .DoorWidth => true, _ => false }
+    match f { .Width | .Depth | .Gap(_) | .Limit(.Height) | .RoomWidth | .RoomDepth | .DoorWidth => true, .Site(field) => field.is_length(), _ => false }
 }
 
 fn App.measured(app: App) -> house.Rect {
@@ -33,6 +33,7 @@ pub fn App.value(app: App, field: Field) -> f64 {
         .RoomDepth => app.measured().h * unit
         .RoomArea => app.measured().area() * unit * unit
         .DoorWidth => if app.picked_door() is .Some(door) { door.width * unit } else { 0.0 }
+        .Site(field) => site_value(plan, app.site_view.side, field) * (if field.is_length() { unit } else { 1.0 })
         .RoomName | .PlanName | .PlaceName => 0.0
     }
 }
@@ -41,7 +42,8 @@ pub fn App.type_into(mut app: App, field: Field) {
     let text = match field {
         .PlanName => app.design.plan.name.clone()
         .RoomName => if app.design.room() is .Some(i) { app.design.plan.spaces[i].title() } else { "" }
-        .PlaceName => ""
+        .PlaceName => app.places_view.query.clone()
+        .Site(.Time) => clock_text(app.design.plan.plot.sun.minutes)
         _ => house.number_text(app.value(field), 4)
     }
     app.entry = .Some(Entry { field, text, fresh: field != .PlaceName })
@@ -52,7 +54,7 @@ fn typed(field: Field, text: str) -> Option<str> {
     let kept = ""
     for ch in text.chars() {
         if ch == ',' || (ch == ' ' && !field.takes_length()) { continue }
-        if !field.takes_length() && !(ch >= '0' && ch <= '9') && ch != '.' { return .None }
+        if !field.takes_length() && !(ch >= '0' && ch <= '9') && ch != (if field == .Site(.Time) { ':' } else { '.' }) { return .None }
         kept.push_char(ch)
     }
     if kept.is_empty() { .None } else { .Some(kept) }
@@ -93,6 +95,7 @@ fn entered_number(entry: Entry, metric: bool) -> f64 fails { Refusal } {
     if entry.field.takes_length() {
         return house.parse_length(entry.text, metric) ?? fail refused("Use a length such as 5′ 8″ or 1727 mm.")
     }
+    if entry.field == .Site(.Time) { return (clock_minutes(entry.text) ?? fail refused("Enter a time such as 08:30 or 1430.")).to_f64() }
     let value = std.num.parse_f64(entry.text) ?? fail refused("Enter a positive number.")
     if value.is_finite() && value >= 0.0 { value } else { fail refused("Enter a positive number.") }
 }
@@ -139,8 +142,8 @@ fn App.entered(app: App, entry: Entry) -> Outcome fails { Refusal } {
 
 pub fn App.entry_problem(app: App) -> Option<str> {
     let .Some(entry) = app.entry else { return .None }
-    if entry.fresh || entry.field.takes_words() { return .None }
-    if entry.field is .Limit(_) {
+    if entry.fresh || entry.field.takes_words() || entry.field == .Site(.Time) { return .None }
+    if entry.field is .Limit(_) | .Site(_) {
         let _ = entered_number(entry, app.design.plan.metric) catch { refusal => return .Some(refusal.text) }
         return .None
     }
@@ -160,6 +163,13 @@ pub fn App.finish_entry(mut app: App) -> bool {
         } }
         app.set_limit(limit, value)
         return true
+    }
+    if entry.field is .Site(field) {
+        let value = entered_number(entry, app.design.plan.metric) catch { refusal => {
+            app.refuse(refusal)
+            return false
+        } }
+        return app.set_site_value(field, value)
     }
     let outcome = app.entered(entry) catch { refusal => {
         app.refuse(refusal)
