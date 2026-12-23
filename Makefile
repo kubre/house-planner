@@ -8,7 +8,7 @@ export BLOOD_WASM_LD ?= $(LLVM)/wasm-ld
 BUNDLE = build/House\ Planner.app/Contents
 STAGE = build/web/stage
 
-.PHONY: all desktop mac run-mac web
+.PHONY: all desktop mac run-mac web android
 all: build/house-planner
 
 build/house-planner: $(SOURCES)
@@ -62,3 +62,8 @@ build/web/index.html: $(SOURCES) build/in.kubre.houseplanner.png
 	base64 build/in.kubre.houseplanner.png > build/web/icon.txt
 	sed -e '/^WINDOW$$/{r window/web/window.js' -e 'd}' -e '/^HELPERS$$/{r web/helpers.js' -e 'd}' \
 		-e '/^PROGRAM$$/{r build/web/program.txt' -e 'd}' -e '/^ICON$$/{r build/web/icon.txt' -e 'd}' web/index.html > $@
+
+android: build/android/HousePlanner.apk
+
+build/android/HousePlanner.apk: $(SOURCES)
+	PATH="$(dir $(BLOOD)):$$PATH" ANDROID_NDK_HOME="$(NDK)" sh phone/package.sh build/android
