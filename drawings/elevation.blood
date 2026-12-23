@@ -1,0 +1,79 @@
+namespace drawings
+
+fn level_value(height: f64, metric: bool) -> str {
+    let sign = if height < -house.EPSILON { "-" } else if height > house.EPSILON { "+" } else { "±" }
+    let size = height.abs()
+    "$sign${if metric { std.text.fmt_f64_fixed(size * house.METRES_PER_FOOT, 3) } else { house.short_length(size, false) }}"
+}
+
+fn title_scale(ratio: f64) -> str { "SCALE 1:${std.text.fmt_f64_fixed(ratio, 0)}" }
+
+fn Draft.add_title(mut d: Draft, name: str) {
+    let extent = d.extent()
+    let text = std.text.upper(name)
+    let x = extent.mid_x()
+    let y = extent.bottom() + d.paper(6.0)
+    let half = d.width_of(text, 3.2, true) * 0.5 + d.paper(2.0)
+    d.note(house.point(x, y), text, 3.2, true)
+    d.line(house.point(x - half, y + d.paper(2.6)), house.point(x + half, y + d.paper(2.6)), .Outline)
+    d.note(house.point(x, y + d.paper(5.0)), title_scale(d.ratio), 2.4)
+}
+
+struct LevelMark { height: f64, name: str }
+
+fn Survey.levels(s: Survey, roof: Roof, ridge: f64) -> Vec<LevelMark> {
+    let marks: Vec<LevelMark> = [LevelMark { height: 0.0, name: "GROUND LINE" }]
+    for level in 0..roof.top + 1 {
+        marks.push(LevelMark { height: floor_height(level), name: if level == 0 { "GROUND FLOOR" } else { std.text.upper(s.plan.floor_title(level)) } })
+    }
+    if roof.covers.is_empty() { return marks }
+    marks.push(LevelMark { height: roof.base(), name: "ROOF SLAB" })
+    marks.push(if roof.form == .Flat { LevelMark { height: roof.base() + PARAPET, name: "PARAPET" } } else { LevelMark { height: ridge, name: "RIDGE" } })
+    marks
+}
+
+fn Draft.add_levels(mut d: Draft, levels: [LevelMark], left: f64, right: f64, metric: bool) {
+    let x = right + d.paper(7.0)
+    let size = d.paper(1.6)
+    let above = d.paper(9.0)
+    for m in levels {
+        let y = -m.height
+        let shelf = y.min(above - d.paper(3.4))
+        let bend = x + d.paper(2.0)
+        let rise = y - shelf
+        above = shelf
+        d.path([house.point(right + d.paper(2.0), y), house.point(bend, y), house.point(bend + rise, shelf), house.point(x + d.paper(34.0), shelf)], .Dimension)
+        d.polygon([house.point(x, y), house.point(x - size * 0.6, y - size), house.point(x + size * 0.6, y - size)], .Dimension)
+        d.notes.push(Note { at: house.point(bend + rise + d.paper(0.4), shelf - d.paper(1.6)), text: "${level_value(m.height - floor_height(0), metric)}  ${m.name}", size: 2.2, align: 0.0 })
+    }
+    let from = left - d.paper(2.0)
+    let highest = levels[levels.len() - 1].height
+    let stops = [-m.height for m in levels if m.name != "GROUND FLOOR"]
+    let several = stops.len() > 2
+    d.chain(stops, true, left - d.paper(8.0), from, metric)
+    if several { d.chain([-highest, 0.0], true, left - d.paper(14.5), from, metric) }
+}
+
+fn Draft.add_ground(mut d: Draft, start: f64, end: f64) {
+    d.line(house.point(start, 0.0), house.point(end, 0.0), .Ground)
+    let length = d.paper(1.8)
+    let x = start + length
+    while x < end {
+        d.line(house.point(x, 0.0), house.point(x - length, length), .Detail)
+        x += d.paper(3.2)
+    }
+}
+
+fn Survey.elevation_draft(s: Survey, side: house.Side, ratio: f64) -> Draft {
+    let d = Draft { ratio }
+    let roof = s.roof()
+    let view = View { plot: s.plan.plot.land(), from: side }
+    let seen = s.draw_facade(mut d, view, roof, [])
+    let .Some(built) = seen.built else { return d }
+    let left = built.start.min(0.0)
+    let right = built.end.max(view.length())
+    d.add_ground(left - d.paper(2.0), right + d.paper(2.0))
+    d.add_levels(s.levels(roof, seen.ridge), left - d.paper(3.0), right + d.paper(2.0), s.plan.metric)
+    d.add_title("${side.title()} elevation")
+    d
+}

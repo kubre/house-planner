@@ -1,0 +1,71 @@
+namespace drawings
+
+@derive(Copy, Eq, std.Name, std.Variants)
+enum OpeningKind {
+    @std.Name(text: "Main door") Entrance
+    @std.Name(text: "Outside door") Outside
+    @std.Name(text: "Sliding door") Sliding
+    @std.Name(text: "Framed opening") Framed
+    @std.Name(text: "Pocket door") Pocket
+    @std.Name(text: "Arch opening") Archway
+    @std.Name(text: "Open passage") Passage
+    @std.Name(text: "Window") Window
+}
+
+@derive(Copy, Eq)
+struct OpeningType {
+    kind: OpeningKind
+    width: i32
+    height: i32
+    sill: i32 = 0
+}
+
+struct Opening {
+    form: OpeningType
+    mark: str
+    count: u64 = 1
+}
+
+@derive(Copy)
+struct InnerDoor {
+    a: u64
+    b: u64
+    door: house.Door
+    form: OpeningType
+}
+
+fn millimetres(feet: f64) -> i32 { (feet * 304.8).round().to_i32() }
+
+fn door_form(kind: OpeningKind, width: f64) -> OpeningType { OpeningType { kind, width: millimetres(width), height: millimetres(house.DOOR_HEAD) } }
+
+fn window_form(w: house.Window) -> OpeningType {
+    OpeningType { kind: .Window, width: millimetres(w.width), height: millimetres(w.head - w.sill), sill: millimetres(w.sill) }
+}
+
+fn is_private(kind: house.Kind) -> bool { kind is .Bedroom | .Bath | .Office }
+
+fn inner_form(a: house.Space, b: house.Space, door: house.Door) -> OpeningType {
+    let kind: OpeningKind = match door.kind {
+        .PocketDoor => .Pocket
+        .Archway => .Archway
+        .OpenPassage | .NoPartition => .Passage
+        .WoodFrame => if !a.is_enclosed() || !b.is_enclosed() { .Outside } else if is_private(a.kind) || is_private(b.kind) { .Sliding } else { .Framed }
+    }
+    door_form(kind, door.width)
+}
+
+fn Survey.count_opening(mut s: Survey, form: OpeningType) {
+    if s.openings.find_index({ o => o.form == form }) is .Some(i) {
+        s.openings[i].count += 1
+        return
+    }
+    let window = form.kind == .Window
+    let number = s.openings.count({ o => (o.form.kind == .Window) == window }) + 1
+    s.openings.push(Opening { form, mark: if window { "W$number" } else { "D$number" } })
+}
+
+fn Survey.mark_opening(s: Survey, mut d: Draft, center: house.Point, form: OpeningType) {
+    let .Some(i) = s.openings.find_index({ o => o.form == form }) else { return }
+    d.ring(center, d.paper(2.5), .Mark)
+    d.notes.push(Note { at: center, text: s.openings[i].mark.clone(), size: 2.0, bold: true, layer: .Mark })
+}

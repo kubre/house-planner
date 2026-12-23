@@ -1,0 +1,148 @@
+namespace drawings
+
+struct RoadLine { edge: house.SiteEdge, width: f64, approach: Option<house.RoadApproach>, forward: bool }
+
+fn RoadLine.at(r: RoadLine, along: f64, out: f64) -> house.Point { r.edge.at(if r.forward { r.edge.length + along } else { -along }, -out) }
+
+fn road_line(plot: house.Plot, side: house.Side) -> RoadLine {
+    let approach = plot.road_approach(side)
+    let forward = if approach is .Some(a) { a.side == side.next() } else { true }
+    RoadLine { edge: plot.site_edge(side), width: plot.edge(side).road_width, approach, forward }
+}
+
+const BEND_STEPS: u64 = 16
+
+fn Draft.add_measured_road(mut d: Draft, plot: house.Plot, side: house.Side, metric: bool) {
+    let road = road_line(plot, side)
+    let start = -road.edge.length
+    let end: f64 = 0.0
+    let narrow = road.width
+    if road.approach is .Some(a) {
+        end = a.length
+        narrow = a.width
+    } else {
+        if plot.on_road(side.next()) { end = plot.edge(side.next()).road_width }
+        if plot.on_road(side.previous()) { start -= plot.edge(side.previous()).road_width }
+    }
+    for far in [false, true] {
+        let points: Vec<house.Point> = [road.at(start, if far { road.width } else { 0.0 })]
+        if road.approach is .Some(a) {
+            for i in 0..BEND_STEPS + 1 {
+                let x = -a.offset + a.bend_length() * i.to_f64() / BEND_STEPS.to_f64()
+                points.push(road.at(x, if far { road.width - a.inset(x) } else { a.inset(x) }))
+            }
+        }
+        points.push(road.at(end, if far { (road.width + narrow) * 0.5 } else { (road.width - narrow) * 0.5 }))
+        d.path(points, .Outline)
+    }
+    let middle = road.width * 0.5
+    let center = road.at(-road.edge.length * 0.5, middle)
+    let name = if side == plot.main_road { "MAIN ROAD" } else { "ROAD" }
+    let half = d.width_of(name, 2.8, true) * 0.5 + d.paper(2.0)
+    d.line(road.at(start, middle), road.at(-road.edge.length * 0.5 - half, middle), .Hidden)
+    d.line(road.at(-road.edge.length * 0.5 + half, middle), road.at(end, middle), .Hidden)
+    d.notes.push(Note { at: center, text: name, size: 2.8, bold: true, upright: side.upright() })
+    d.add_road_width(road, start, -1.0, 0.0, road.width, metric)
+    if narrow != road.width { d.add_road_width(road, end, 1.0, (road.width - narrow) * 0.5, narrow, metric) }
+}
+
+fn Draft.add_road_width(mut d: Draft, road: RoadLine, along: f64, toward: f64, from: f64, width: f64, metric: bool) {
+    let upright = road.edge.along.y.abs() < 0.5
+    let a = road.at(along, from)
+    let b = road.at(along, from + width)
+    let line = road.at(along + toward * d.paper(5.0), from)
+    if upright { d.chain([a.y, b.y], true, line.x, a.x, metric) } else { d.chain([a.x, b.x], false, line.y, a.y, metric) }
+}
+
+fn neighbour_name(plot: house.Plot, side: house.Side) -> str {
+    let edge = plot.edge(side)
+    if plot.is_layout_edge(side) { return "LAYOUT BOUNDARY" }
+    let kind = match edge.surrounding { .Neighbour => "HOUSE", .Trees => "TREES", _ => "" }
+    if edge.plot_number == 0 { kind } else if kind == "" { "PLOT ${edge.plot_number}" } else { "PLOT ${edge.plot_number}, $kind" }
+}
+
+fn Draft.add_adjacent_plot(mut d: Draft, plot: house.Plot, side: house.Side, metric: bool) {
+    let edge = plot.site_edge(side)
+    let name = neighbour_name(plot, side)
+    let deep = plot.adjacent_depth(side)
+    let shown = if deep > 0.0 { deep.min(d.paper(45.0)) } else { d.paper(12.0) }
+    if plot.is_layout_edge(side) {
+        let before = if plot.on_road(side.previous()) { plot.edge(side.previous()).road_width } else { 0.0 }
+        let after = if plot.on_road(side.next()) { plot.edge(side.next()).road_width } else { 0.0 }
+        d.line(edge.at(-before, 0.0), edge.at(edge.length + after, 0.0), .Ground)
+        d.notes.push(Note { at: edge.at(edge.length * 0.5, -d.paper(4.0)), text: name, size: 2.6, bold: true, upright: side.upright() })
+        return
+    }
+    if name == "" { return }
+    for x in [0.0f64, edge.length] { d.line(edge.at(x, 0.0), edge.at(x, -shown), if deep > 0.0 { .Outline } else { .Hidden }) }
+    if deep > 0.0 && deep == shown { d.line(edge.at(0.0, -shown), edge.at(edge.length, -shown), .Outline) }
+    d.notes.push(Note { at: edge.at(edge.length * 0.5, -shown * 0.5), text: name, size: 2.8, bold: true, upright: side.upright() && d.width_of(name, 2.8, true) > shown })
+    if deep == 0.0 || deep > shown { return }
+    let near = edge.at(edge.length * 0.85, 0.0)
+    let far = edge.at(edge.length * 0.85, -deep)
+    if side.upright() { d.chain([near.x, far.x], false, near.y, near.y, metric) } else { d.chain([near.y, far.y], true, near.x, near.x, metric) }
+}
+
+fn Survey.location_draft(s: Survey, ratio: f64) -> Draft {
+    let d = Draft { ratio }
+    let plot = s.plan.plot
+    let land = plot.land()
+    let metric = s.plan.metric
+    d.polygon(plot.outline(.Land), .Land)
+    if plot.has_setbacks() { d.polygon(plot.outline(.Buildable), .Setback) }
+    let building = [room.bounds for room in s.plan.spaces if is_on_site(room)]
+    s.add_building(mut d, building)
+    for side in house.SIDES { if plot.on_road(side) { d.add_measured_road(plot, side, metric) } else { d.add_adjacent_plot(plot, side, metric) } }
+    let outer = d.extent()
+    d.chain([0.0, land.w], false, outer.y - d.paper(4.0), outer.y, metric)
+    d.chain([0.0, land.h], true, outer.x - d.paper(4.0), outer.x, metric)
+    d.add_title("Location plan")
+    d
+}
+
+fn surrounding_text(plot: house.Plot, side: house.Side, metric: bool) -> str {
+    let edge = plot.edge(side)
+    let text = if plot.on_road(side) { "Road, ${house.site_length(edge.road_width, metric)} wide" }
+        else if plot.is_layout_edge(side) { "Layout boundary" }
+        else {
+            let kind = match edge.surrounding { .Neighbour => "House", .Trees => "Trees", _ => "" }
+            let deep = plot.adjacent_depth(side)
+            if edge.plot_number == 0 { if kind == "" { "Not entered" } else { kind } }
+            else if deep > 0.0 { "Plot ${edge.plot_number}, ${house.site_length(deep, metric)} ${if side.upright() { "wide" } else { "deep" }}" }
+            else if kind == "" { "Plot ${edge.plot_number}" }
+            else { "Plot ${edge.plot_number}, $kind" }
+        }
+    if plot.is_closed(side) { "$text. No openings" } else { text }
+}
+
+fn Survey.location_sheet(s: Survey) -> Option<Sheet> {
+    let plot = s.plan.plot
+    let metric = s.plan.metric
+    let land = plot.land()
+    let draft = fitted(house.rect(BODY.x, BODY.y, BODY.w - 520.0, BODY.h), land, { ratio => s.location_draft(ratio) })?
+    let sheet = drawing_sheet("Location plan", draft, DRAWING_AREA, true)
+    let rows: Vec<Vec<Cell>> = [cells(["Item", "Size"])]
+    rows.push(cells(["Width", house.site_length(land.w, metric)]))
+    rows.push(cells(["Depth", house.site_length(land.h, metric)]))
+    rows.push(cells(["Perimeter", house.site_length(2.0 * (land.w + land.h), metric)]))
+    rows.push(cells(["Area", area_value(plot.area, metric)]))
+    if plot.has_setbacks() {
+        let inside = plot.envelope()
+        rows.push(cells(["Inside the setbacks", "${house.site_length(inside.w, metric)} × ${house.site_length(inside.h, metric)}"]))
+    }
+    let sizes = Table { title: "PLOT", at: SIDE_TABLE, widths: [226.0, 244.0], rows }
+    let around: Vec<Vec<Cell>> = [cells(["Side", "Beside the plot"])]
+    for side in [house.Side.Front, .Back, .Left, .Right] { around.push(cells([side.title(), surrounding_text(plot, side, metric)])) }
+    let sides = Table { title: "SURROUNDINGS", at: house.point(SIDE_TABLE.x, sizes.bottom() + 44.0), widths: [120.0, 350.0], rows: around }
+    let y = sides.bottom() + 20.0
+    let texts: Vec<str> = ["Only parts of the neighbouring plots are shown."]
+    let bends = [side for side in house.SIDES if plot.edge(side).approach_width != 0.0 && plot.approach_side(side) is .Some(_)]
+    if bends.any({ side => plot.edge(side).estimated_approach }) { texts.push("The approach width and curve are estimates.") }
+    else if !bends.is_empty() { texts.push("The road curve is approximate.") }
+    if plot.has_estimates() { texts.push("Setbacks were estimated from the layout. Confirm them with the planning authority.") }
+    for i in 0..texts.len() { sheet.remarks.push(Remark { text: texts[i].clone(), at: house.point(SIDE_TABLE.x, y + 20.0 * i.to_f64()), size: 12.0, fit: 470.0 }) }
+    sheet.tables.push(sizes)
+    sheet.tables.push(sides)
+    sheet.north = .Some(house.point(BODY.right() - 50.0, BODY.y + 58.0))
+    .Some(sheet)
+}

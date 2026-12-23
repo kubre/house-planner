@@ -1,0 +1,135 @@
+namespace drawings
+
+pub const VIEW_HEIGHT: f64 = 620.0
+
+fn paint_footer(mut c: canvas.Canvas, text: str, number: Option<u64>) {
+    rule(mut c, 46.0, 989.0, 1454.0, 989.0, EDGE, 1.5)
+    write(mut c, text, 46.0, 1021.0, 15.0, MUTED)
+    let mark = if number is .Some(n) { if n < 10 { "House Planner     /     0$n" } else { "House Planner     /     $n" } } else { "House Planner" }
+    write(mut c, mark, 1454.0, 1021.0, 15.0, PINE, true, 0.0, 1.0)
+}
+
+fn land_summary(plan: house.Plan) -> (str, str) {
+    let plot = plan.plot
+    let metric = plan.metric
+    if plot.is_flat() { return ("Flat area   ${area_value(plan.flat_area(), metric)}", "${house.site_length(plot.width, metric)} wide     /     ${house.site_length(plot.depth(), metric)} deep") }
+    let land = "Land   ${house.number_text(if metric { plot.area * house.METRES_PER_FOOT * house.METRES_PER_FOOT } else { plot.area }, 3)} ${if metric { "m²" } else { "ft²" }}"
+    if !plot.has_setbacks() { return (land, if plot.has_short_setback() { "Below setback limit" } else { "No setbacks entered" }) }
+    let gaps = ["${side.title()}  ${house.short_length(plot.setback(side), metric)}" for side in [house.Side.Front, .Back, .Left, .Right]]
+    let limits = if plot.has_short_setback() { "Below setback limit    /    " } else { "" }
+    ("$land     /     Inside setbacks   ${if plot.has_estimates() { "≈ " } else { "" }}${area_value(plot.buildable_area(), metric)}", "$limits${std.text.join(gaps, "     ")}")
+}
+
+fn paint_header(mut c: canvas.Canvas, plan: house.Plan, title: str) {
+    c.fill_rect(0.0, 0.0, PAGE_WIDTH, PAGE_HEIGHT, canvas.rgb(0xffffff))
+    symbols.draw_mark(mut c, 46.0, 35.0, 44.0)
+    write(mut c, plan.name, 104.0, 56.0, 28.0, INK, true, 670.0)
+    write(mut c, title, 104.0, 88.0, 18.0, MUTED, true)
+    let summary = land_summary(plan)
+    write(mut c, summary.0, 1454.0, 53.0, 17.0, INK, true, 640.0, 1.0)
+    write(mut c, summary.1, 1454.0, 85.0, 16.0, if plan.plot.has_short_setback() { WARNING } else { MUTED }, false, 720.0, 1.0)
+}
+
+fn plan_notice(plot: house.Plot) -> str {
+    if plot.is_flat() { "Concept only. Measure the flat and ask an engineer before you move a wall." }
+    else if plot.has_estimates() { "Concept only. The dashed layout was measured to estimate setbacks. Confirm them with the planning authority." }
+    else { "Concept only. Confirm boundaries, access, structure and local rules with an architect." }
+}
+
+fn paint_scale_bar(mut c: canvas.Canvas, ratio: f64, metric: bool, printed: bool) {
+    let scale = UNITS_PER_FOOT / ratio / (if metric { house.METRES_PER_FOOT } else { 1.0 })
+    let length: f64 = if metric { 1.0 } else { 5.0 }
+    while length * scale < 86.0 { length *= 2.0 }
+    while length * scale > 200.0 { length *= 0.5 }
+    let step = length * scale * 0.25
+    write(mut c, "0", 46.0, 940.0, 14.0, MUTED)
+    write(mut c, "${house.number_text(length, 4)} ${if metric { "m" } else { "ft" }}", 46.0 + step * 4.0, 940.0, 14.0, MUTED, false, 0.0, 1.0)
+    for i in 0u64..4 {
+        let x = 46.0 + i.to_f64() * step
+        c.fill_rect(x, 955.0, step, 7.0, canvas.rgb(if i % 2 == 0 { INK } else { 0xffffff }))
+        c.stroke_rect(x, 955.0, step, 7.0, canvas.rgb(INK), 1.0)
+    }
+    if printed { write(mut c, "1 : ${std.text.fmt_f64_fixed(ratio, 0)}    /    A3 at 100%", 66.0 + step * 4.0, 958.0, 15.0, INK, true) }
+}
+
+fn Survey.paint_plan_page(s: Survey, mut c: canvas.Canvas, level: i32, style: PlanStyle, number: Option<u64>) {
+    paint_header(mut c, s.plan, s.plan.floor_title(level))
+    let ratio = s.paint_plan(mut c, level, style)
+    paint_scale_bar(mut c, ratio, s.plan.metric, number is .Some(_))
+    if number is .Some(_) && !s.plan.spaces.is_empty() { write(mut c, "Room numbers match the room dimensions table.", 1454.0, 958.0, 15.0, MUTED, false, 0.0, 1.0) }
+    paint_footer(mut c, plan_notice(s.plan.plot), number)
+}
+
+fn paint_fact(mut c: canvas.Canvas, x: f64, y: f64, name: str, value: str) {
+    write(mut c, name, x, y, 15.0, MUTED)
+    write(mut c, value, x, y + 25.0, 21.0, INK, true, 236.0)
+}
+
+fn Survey.paint_facts(s: Survey, mut c: canvas.Canvas, y: f64) {
+    let plan = s.plan
+    let plot = plan.plot
+    let flat = plot.is_flat()
+    let built: f64 = 0.0
+    let bedrooms: u64 = 0
+    let baths: u64 = 0
+    let has_parking = false
+    for room in plan.spaces {
+        if room.is_enclosed() { built += room.bounds.area() }
+        match room.kind {
+            .Bedroom => bedrooms += 1
+            .Bath => baths += 1
+            .Parking => has_parking = true
+            _ => ()
+        }
+    }
+    let floors = plan.roof_floor() ?? plan.floors
+    paint_fact(mut c, 46.0, y, if flat { "Flat" } else { "Plot" }, "${house.site_length(plot.width, plan.metric)} × ${house.site_length(plot.depth(), plan.metric)}")
+    paint_fact(mut c, 296.0, y, if flat { "Flat area" } else { "Plot area" }, house.area_text(if flat { plan.flat_area() } else { plot.area }, plan.metric))
+    paint_fact(mut c, 46.0, y + 72.0, "Built area", house.area_text(built, plan.metric))
+    paint_fact(mut c, 296.0, y + 72.0, "Floors", if floors > 1 { "Ground + ${floors - 1}" } else { "One" })
+    paint_fact(mut c, 46.0, y + 144.0, "Bedrooms", "$bedrooms")
+    paint_fact(mut c, 171.0, y + 144.0, "Baths", "$baths")
+    if has_parking { paint_fact(mut c, 296.0, y + 144.0, "Parking", "Yes") }
+}
+
+fn Survey.paint_miniature(s: Survey, mut c: canvas.Canvas, frame: house.Rect, shown: house.Rect, level: i32) {
+    c.fill_rect(frame.x, frame.y, frame.w, frame.h, canvas.rgb(0xf2f5f6), 3.0)
+    let scale = ((frame.w - 5.0) / shown.w).min((frame.h - 5.0) / shown.h)
+    let v = PlanView { origin: house.point(frame.mid_x() - shown.mid_x() * scale, frame.mid_y() - shown.mid_y() * scale), scale }
+    s.paint_rooms(mut c, v, level, true)
+    for room in s.plan.spaces {
+        if room.floor != level { continue }
+        let q = v.rect(room.bounds)
+        c.stroke_rect(q.x, q.y, q.w, q.h, canvas.rgb(0x455c4e), 1.2)
+    }
+}
+
+fn Survey.cover_draft(s: Survey) -> Option<Draft> {
+    let frame = house.rect(0.0, 0.0, PAGE_WIDTH - 200.0, VIEW_HEIGHT - 60.0)
+    if s.plan.plot.is_flat() { fitted(frame, s.plan.plot.land(), { ratio => s.floor_draft(0, ratio) }) }
+    else { fitted(frame, house.rect(0.0, 0.0, 0.0, 0.0), { ratio => s.elevation_draft(s.plan.plot.main_road, ratio) }) }
+}
+
+fn Survey.paint_cover(s: Survey, mut c: canvas.Canvas, view: Option<canvas.Image>) {
+    c.fill_rect(0.0, 0.0, PAGE_WIDTH, PAGE_HEIGHT, canvas.rgb(0xffffff))
+    if view is .Some(image) { c.draw_image(image, 0.0, 0.0, PAGE_WIDTH, VIEW_HEIGHT) }
+    else if s.cover_draft() is .Some(draft) {
+        let drawing = placed_in(draft, house.rect(0.0, 0.0, PAGE_WIDTH, VIEW_HEIGHT))
+        drawing.draft.paint(mut c, drawing.origin)
+        rule(mut c, 46.0, VIEW_HEIGHT, 1454.0, VIEW_HEIGHT, EDGE, 1.5)
+    }
+    let y = VIEW_HEIGHT + 52.0
+    symbols.draw_mark(mut c, 46.0, y - 24.0, 44.0)
+    write(mut c, s.plan.name, 104.0, y, 30.0, INK, true, 420.0)
+    s.paint_facts(mut c, y + 62.0)
+    let slot = 894.0 / s.plan.floors.to_f64()
+    let caption = std.num.min(slot - 14.0, 290.0)
+    let bounds = [room.bounds for room in s.plan.spaces]
+    let shown = enclosing(bounds).inset(-1.0)
+    for level in 0..s.plan.floors {
+        let frame = house.rect(560.0 + level.to_f64() * slot, 646.0, slot - 14.0, 286.0)
+        s.paint_miniature(mut c, frame, shown, level)
+        write(mut c, s.plan.floor_title(level), frame.mid_x(), frame.bottom() + 20.0, 15.0, INK, true, caption, 0.5)
+    }
+    paint_footer(mut c, "Concept only. Confirm boundaries, structure and local rules before you build.", .None)
+}

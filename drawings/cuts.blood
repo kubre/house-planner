@@ -1,0 +1,66 @@
+namespace drawings
+
+@derive(Copy)
+struct Cut {
+    upright: bool
+    at: f64
+    from: house.Side = .Left
+}
+
+fn reach_across(r: house.Rect, upright: bool) -> house.Span { if upright { r.across() } else { r.along() } }
+
+fn Cut.facing_most(c: Cut, plan: house.Plan) -> Cut {
+    let before: f64 = 0.0
+    let after: f64 = 0.0
+    for s in plan.spaces {
+        if !s.is_enclosed() { continue }
+        let reach = reach_across(s.bounds, c.upright)
+        before += s.bounds.area() * house.limit((c.at - reach.start) / reach.length(), 0.0, 1.0)
+        after += s.bounds.area() * house.limit((reach.end - c.at) / reach.length(), 0.0, 1.0)
+    }
+    let from: house.Side = if c.upright { if after >= before { .Left } else { .Right } } else { if before >= after { .Front } else { .Back } }
+    Cut { from, ..c }
+}
+
+fn section_cuts(p: house.Plan) -> Vec<Cut> {
+    let first = main_cut(p)
+    [first.facing_most(p), cross_cut(p, !first.upright).facing_most(p)]
+}
+
+fn main_cut(p: house.Plan) -> Cut {
+    for s in p.spaces {
+        if s.kind != .Stairs || p.flight(s, .Above) is .None { continue }
+        let run = p.stair_run(s)
+        let quarters = s.facing()
+        let across = run.clear.x + run.flight * (if run.folded && run.right_first { 1.5 } else { 0.5 })
+        let on = at(s.bounds, quarters, across, run.depth * 0.5)
+        let upright = quarters % 2 == 0
+        return Cut { upright, at: if upright { on.x } else { on.y } }
+    }
+    let largest = house.Rect {}
+    for s in p.spaces { if s.is_enclosed() && s.bounds.area() > largest.area() { largest = s.bounds } }
+    Cut { upright: true, at: largest.mid_x() }
+}
+
+fn cross_cut(p: house.Plan, upright: bool) -> Cut {
+    let best = Cut { upright, at: 0.0 }
+    let highest: f64 = -1e9
+    for s in p.spaces {
+        let reach = reach_across(s.bounds, upright)
+        for part in [1.0f64, 2.0, 3.0] {
+            let line = reach.start + reach.length() * part * 0.25
+            let score: f64 = if part == 2.0 { 0.2 } else { 0.0 }
+            for other in p.spaces {
+                let span = reach_across(other.bounds, upright)
+                if (line - span.start).abs() < 0.6 || (line - span.end).abs() < 0.6 { score -= 5.0 }
+                if line <= span.start || line >= span.end { continue }
+                score += if other.kind == .Stairs { -1.5 } else if other.is_enclosed() { 1.0 } else { 0.1 }
+            }
+            if score > highest {
+                highest = score
+                best.at = line
+            }
+        }
+    }
+    best
+}

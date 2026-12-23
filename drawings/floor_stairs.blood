@@ -1,0 +1,42 @@
+namespace drawings
+
+fn Survey.draw_stairs(s: Survey, mut d: Draft, stairs: house.Space) {
+    let run = s.plan.stair_run(stairs)
+    let r = stairs.bounds
+    let q = stairs.facing()
+    let clear = run.clear
+    let descending = s.plan.flight(stairs, .Below) is .Some(_) && s.plan.flight(stairs, .Above) is .None
+    let gap = if run.folded { 0.055 } else { 0.0 }
+    let first = if run.folded && run.right_first { clear.x + run.flight + gap } else { clear.x }
+    let last = if run.folded { clear.x * 2.0 + run.flight + gap - first } else { first }
+    let width = run.flight - gap
+    for i in 0..run.risers {
+        let y = run.near - i.to_f64() * run.tread
+        d.line(at(r, q, first, y), at(r, q, first + width, y), .Stair)
+        if run.folded { d.line(at(r, q, last, y), at(r, q, last + width, y), .Stair) }
+    }
+    let entry = (if descending { last } else { first }) + width * 0.5
+    let head = d.paper(1.5)
+    let start = run.near + d.paper(1.6)
+    let below: f64 = 1.0
+    let end = run.far
+    let exit = entry
+    if run.folded {
+        d.rect(r.placed(house.rect(clear.x + run.flight - 0.05, run.far, 0.1, run.near - run.far), q), .Stair)
+        exit = first + last + width - entry
+        end = run.near
+        let turn = (clear.y + run.far) * 0.5
+        d.path([at(r, q, entry, start), at(r, q, entry, turn), at(r, q, exit, turn), at(r, q, exit, end)], .Stair)
+    } else {
+        if descending {
+            start = run.far - d.paper(1.6)
+            end = run.near
+            below = -1.0
+        }
+        d.line(at(r, q, entry, start), at(r, q, entry, end), .Stair)
+    }
+    d.ring(at(r, q, entry, start), d.paper(0.6), .Stair)
+    let back = if run.folded || descending { -head } else { head }
+    for side in ENDS { d.line(at(r, q, exit, end), at(r, q, exit + side * head * 0.5, end + back), .Stair) }
+    d.notes.push(Note { at: at(r, q, entry, start + below * d.paper(2.6)), text: if descending { "DN" } else { "UP" }, size: 2.2, bold: true, masked: true, layer: .Stair })
+}

@@ -1,0 +1,193 @@
+namespace drawings
+
+fn Survey.guard_strips(s: Survey, roof: Roof, i: u64) -> Vec<house.Rect> {
+    let room = s.plan.spaces[i]
+    let strips: Vec<house.Rect> = []
+    if !room.is_enclosed() || (room.floor == roof.top && roof.form != .Flat) { return strips }
+    for side in house.SIDES {
+        let wall = s.rooms[i].walls[side.index()]
+        let whole: Vec<house.Span> = [house.span(0.0, room.bounds.wall_length(side))]
+        let spans = if room.floor < roof.top { s.plan.lower_roof_edge(room, side, wall) } else if wall.adjoining { whole } else { wall.exposed.clone() }
+        for e in spans { strips.push(room.bounds.placed(house.rect(e.start, 0.0, e.length(), house.RAIL_DEPTH), side.index())) }
+    }
+    strips
+}
+
+fn add_inside_corners(mut strips: Vec<house.Rect>) {
+    let count = strips.len()
+    for i in 0..count {
+        let a = strips[i]
+        if a.w < a.h { continue }
+        for k in 0..count {
+            let b = strips[k]
+            if b.w > b.h { continue }
+            let beside = (a.x - b.right()).abs().min((a.right() - b.x).abs()) < house.EPSILON
+            let past = (a.y - b.bottom()).abs().min((a.bottom() - b.y).abs()) < house.EPSILON
+            if beside && past { strips.push(house.rect(b.x, a.y, b.w, a.h)) }
+        }
+    }
+}
+
+fn Survey.is_open_above(s: Survey, room: house.Space) -> bool {
+    let above: f64 = 0.0
+    for other in s.plan.spaces { if other.floor > room.floor && takes_plan(other.kind) { above += other.bounds.overlap_area(room.bounds) } }
+    above < room.bounds.area() * 0.5
+}
+
+fn on_rect(a: house.Point, b: house.Point, r: house.Rect) -> house.Span {
+    let found = house.span(0.0, 1.0)
+    for upright in [false, true] {
+        let start = if upright { a.y } else { a.x }
+        let step = (if upright { b.y } else { b.x }) - start
+        let within = if upright { r.along() } else { r.across() }
+        if step.abs() < house.EPSILON {
+            if start < within.start - house.EPSILON || start > within.end + house.EPSILON { return house.Span {} }
+            continue
+        }
+        found = found.meet(between((within.start - start) / step, (within.end - start) / step))
+    }
+    found
+}
+
+fn Draft.line_on(mut d: Draft, a: house.Point, b: house.Point, areas: [house.Rect], layer: Layer) {
+    let missing: Vec<house.Span> = [house.span(0.0, 1.0)]
+    for r in areas {
+        let part = on_rect(a, b, r)
+        if part.length() > 0.0 { house.exclude_span(mut missing, part) }
+    }
+    let shown: Vec<house.Span> = [house.span(0.0, 1.0)]
+    for part in missing { house.exclude_span(mut shown, part) }
+    for part in shown { d.line(house.point(a.x + (b.x - a.x) * part.start, a.y + (b.y - a.y) * part.start), house.point(a.x + (b.x - a.x) * part.end, a.y + (b.y - a.y) * part.end), layer) }
+}
+
+fn Draft.add_ridges(mut d: Draft, roof: Roof) {
+    let f = roof.frame
+    let q = roof.first.index()
+    let w = f.wall_length(roof.first)
+    let run = f.reach(roof.first) * 0.5
+    match roof.form {
+        .Gable => d.line_on(at(f, q, -OVERHANG, run), at(f, q, w + OVERHANG, run), roof.covers, .Outline)
+        .Hip => {
+            d.line_on(at(f, q, run, run), at(f, q, w - run, run), roof.covers, .Outline)
+            for y in [-OVERHANG, run * 2.0 + OVERHANG] {
+                d.line_on(at(f, q, -OVERHANG, y), at(f, q, run, run), roof.covers, .Outline)
+                d.line_on(at(f, q, w + OVERHANG, y), at(f, q, w - run, run), roof.covers, .Outline)
+            }
+        }
+        _ => ()
+    }
+}
+
+fn Roof.is_over(roof: Roof, p: house.Point) -> bool { roof.covers.any({ c => c.contains(p) }) }
+
+fn Roof.slope_line(roof: Roof, side: house.Side, run: f64) -> Option<f64> {
+    let f = roof.frame
+    let q = side.index()
+    for part in [0.5f64, 0.3, 0.7, 0.15, 0.85] {
+        let x = f.wall_length(side) * part
+        if roof.is_over(at(f, q, x, run * 0.25)) && roof.is_over(at(f, q, x, run * 0.475)) && roof.is_over(at(f, q, x, run * 0.7)) { return .Some(x) }
+    }
+    .None
+}
+
+fn Draft.add_slope(mut d: Draft, roof: Roof, side: house.Side) {
+    let f = roof.frame
+    let q = side.index()
+    let run = if roof.form == .SingleSlope { f.reach(side) } else { f.wall_length(side).min(f.reach(side)) * 0.5 }
+    let .Some(x) = roof.slope_line(side, run) else { return }
+    let start = at(f, q, x, run * 0.7)
+    let end = at(f, q, x, run * 0.25)
+    let head = d.paper(1.6)
+    d.line(start, end, .Dimension)
+    for wing in ENDS { d.line(end, at(f, q, x + wing * head * 0.5, run * 0.25 + head), .Dimension) }
+    let pitch = (roof.height / run).atan() * 180.0 / std.f64.PI
+    let c = at(f, q, x, run * 0.475)
+    let gap = d.paper(1.8)
+    d.notes.push(Note { at: if side.upright() { house.point(c.x, c.y - gap) } else { house.point(c.x - gap, c.y) }, text: "FALL ${std.text.fmt_f64_fixed(pitch, 0)}°", size: 2.2, upright: !side.upright() })
+}
+
+fn Draft.label_level(mut d: Draft, center: house.Point, name: str, height: f64, metric: bool) {
+    d.masked_note(house.point(center.x, center.y - d.paper(1.8)), name, 2.4, true)
+    d.masked_note(house.point(center.x, center.y + d.paper(1.8)), level_value(height - floor_height(0), metric), 2.2)
+}
+
+struct RoofBreaks { across: Vec<f64> = [], along: Vec<f64> = [] }
+
+fn RoofBreaks.add(mut b: RoofBreaks, g: Grid) {
+    for x in g.breaks(true) { b.across.push(x) }
+    for y in g.breaks(false) { b.along.push(y) }
+}
+
+fn Draft.dimension_roof(mut d: Draft, b: RoofBreaks, whole: house.Rect, metric: bool) {
+    for side in [house.Side.Back, .Left] {
+        let stops = merged(if side.upright() { b.along.clone() } else { b.across.clone() }, house.mm(12.0))
+        let line = whole.line(side) - d.paper(10.5)
+        let from = whole.line(side) - d.paper(4.0)
+        let several = stops.len() > 2
+        let ends: Vec<f64> = [stops[0], stops[stops.len() - 1]]
+        d.chain(stops, side.upright(), line, from, metric)
+        if several { d.chain(ends, side.upright(), line - d.paper(6.5), from, metric) }
+    }
+}
+
+fn Survey.covers_above(s: Survey, roof: Roof, level: i32) -> Vec<house.Rect> {
+    let covers = if roof.is_pitched() { roof.covers.clone() } else { [] }
+    for room in s.plan.spaces { if room.floor > level && takes_plan(room.kind) { covers.push(room.bounds) } }
+    covers
+}
+
+fn Survey.roof_draft(s: Survey, ratio: f64) -> Draft {
+    let d = Draft { ratio }
+    let roof = s.roof()
+    let metric = s.plan.metric
+    let breaks = RoofBreaks {}
+    let whole: Vec<house.Rect> = []
+    for level in 0..roof.top + 1 {
+        let above = s.covers_above(roof, level)
+        let flat: Vec<house.Rect> = []
+        let guards: Vec<house.Rect> = []
+        for i in 0..s.plan.spaces.len() {
+            let room = s.plan.spaces[i]
+            if room.floor != level || !takes_plan(room.kind) || !s.is_open_above(room) { continue }
+            if room.is_enclosed() {
+                for strip in s.guard_strips(roof, i) { guards.push(strip) }
+                if level < roof.top || roof.form == .Flat { flat.push(room.bounds) }
+            } else if level > 0 {
+                let seen = Grid.of_rest([room.bounds], above)
+                let .Some(place) = seen.largest() else { continue }
+                d.outline_union(seen, .Detail)
+                d.notes.push(Note { at: place.center(), text: std.text.upper(room.title()), size: 2.2 })
+                whole.push(room.bounds)
+            }
+        }
+        let seen = Grid.of_rest(flat, above)
+        let .Some(place) = seen.largest() else { continue }
+        add_inside_corners(mut guards)
+        let edge = Grid.of_rest(guards, above)
+        d.fill_union(edge, .BuildingFill)
+        d.outline_union(edge, .Detail)
+        d.outline_union(seen, .Outline)
+        d.label_level(place.center(), "FLAT ROOF", floor_height(level + 1), metric)
+        breaks.add(seen)
+        for r in flat { whole.push(r) }
+    }
+    if roof.is_pitched() {
+        let rooms = [room.bounds for room in s.plan.spaces if room.floor == roof.top && room.is_enclosed()]
+        let walls = Grid.of(rooms)
+        let covers = Grid.of(roof.covers)
+        d.outline_union(walls, .Hidden)
+        d.outline_union(covers, .Outline)
+        breaks.add(walls)
+        breaks.add(covers)
+        d.add_ridges(roof)
+        for side in roof.slopes() { d.add_slope(roof, side) }
+        let center = roof.frame.center()
+        if roof.form != .SingleSlope && roof.is_over(center) { d.label_level(center, "RIDGE", roof.base() + roof.rise(roof.slopes(), center), metric) }
+        whole.push(enclosing(roof.covers))
+    }
+    if breaks.across.is_empty() { return d }
+    d.dimension_roof(breaks, enclosing(whole), metric)
+    let outer = d.extent()
+    for i in 0..s.cuts.len() { d.mark_cut(s.cuts[i], cut_letter(i), outer) }
+    d
+}

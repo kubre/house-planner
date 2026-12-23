@@ -1,0 +1,48 @@
+namespace drawings
+
+const DIMENSION_SIZE: f64 = 2.4
+
+fn Draft.chain(mut d: Draft, move points: Vec<f64>, upright: bool, line: f64, from: f64, metric: bool) {
+    let stops = merged(points, house.mm(12.0))
+    let count = stops.len()
+    if count < 2 { return }
+    let tick = d.paper(0.9)
+    let space = d.paper(0.5)
+    let height = d.paper(DIMENSION_SIZE)
+    let toward = if from > line { 1.0 } else { -1.0 }
+    d.line(along(upright, stops[0], line), along(upright, stops[count - 1], line), .Dimension)
+    for p in stops {
+        d.line(along(upright, p, from - toward * d.paper(1.0)), along(upright, p, line - toward * d.paper(1.2)), .Dimension)
+        let rise = if upright { -tick } else { tick }
+        d.line(along(upright, p - rise, line + rise), along(upright, p + rise, line - rise), .Dimension)
+    }
+    let crowded: u64 = 0
+    let last: [Option<u64>; 2] = [.None, .None]
+    for i in 1..count {
+        let start = stops[i - 1]
+        let length = stops[i] - start
+        let text = if metric { std.text.fmt_f64_fixed(length * 304.8, 0) } else { house.short_length(length, false) }
+        let width = d.width_of(text, DIMENSION_SIZE, false)
+        let middle = start + length * 0.5
+        let lift = -(space + height * 0.5)
+        if width + space * 2.0 <= length { crowded = 0 }
+        else if count > 2 && i == 1 { middle = start - tick * 1.5 - width * 0.5 }
+        else if count > 2 && i + 1 == count { middle = stops[i] + tick * 1.5 + width * 0.5 }
+        else {
+            if crowded % 2 == 0 { lift = space + height * 0.55 }
+            crowded += 1
+        }
+        let row: u64 = if lift < 0.0 { 0 } else { 1 }
+        let size = DIMENSION_SIZE
+        if last[row] is .Some(k) {
+            let gap = (if upright { d.notes[k].at.y } else { d.notes[k].at.x }) - middle
+            let need = (width + d.width_of(d.notes[k].text, DIMENSION_SIZE, false)) * 0.5 + space
+            if need > gap.abs() {
+                size *= (gap.abs() / need).max(LEAST_LABEL)
+                d.notes[k].size = d.notes[k].size.min(size)
+            }
+        }
+        last[row] = .Some(d.notes.len())
+        d.notes.push(Note { at: along(upright, middle, line + lift), text, size, upright, layer: .Dimension })
+    }
+}

@@ -1,0 +1,55 @@
+namespace drawings
+
+@derive(Copy, Eq, std.Name, std.Variants, std.arena.Ordinal)
+pub enum Layer {
+    @std.Name(text: "A-WALL") Wall
+    @std.Name(text: "A-WALL-PATT") WallFill
+    @std.Name(text: "A-SITE-BLDG") BuildingFill
+    @std.Name(text: "A-ELEV-OTLN") Outline
+    @std.Name(text: "A-DETL") Detail
+    @std.Name(text: "A-DOOR") Door
+    @std.Name(text: "A-GLAZ") Window
+    @std.Name(text: "A-FLOR-STRS") Stair
+    @std.Name(text: "A-FURN") Fixture
+    @std.Name(text: "A-HIDD") Hidden
+    @std.Name(text: "A-ANNO-DIMS") Dimension
+    @std.Name(text: "A-ANNO-TEXT") Text
+    @std.Name(text: "C-PROP") Land
+    @std.Name(text: "C-PROP-STBK") Setback
+    @std.Name(text: "A-GRND") Ground
+    @std.Name(text: "A-ANNO-SECT") Section
+    @std.Name(text: "S-GRID") Grid
+    @std.Name(text: "A-ANNO-SYMB") Mark
+}
+
+@derive(Copy)
+struct LayerStyle {
+    weight: f64 = 0.0
+    ink: u32
+    dash: f64 = 0.0
+    gap: f64 = 0.0
+    cad_color: u32
+}
+
+const LAYER_STYLES: [LayerStyle; 18] = [
+    LayerStyle { weight: 0.42, ink: 0x111111, cad_color: 7 }
+    LayerStyle { ink: 0x5d6468, cad_color: 253 }
+    LayerStyle { ink: 0xdfe3e4, cad_color: 254 }
+    LayerStyle { weight: 0.42, ink: 0x111111, cad_color: 7 }
+    LayerStyle { weight: 0.13, ink: 0x4c5357, cad_color: 8 }
+    LayerStyle { weight: 0.22, ink: 0x111111, cad_color: 1 }
+    LayerStyle { weight: 0.18, ink: 0x111111, cad_color: 4 }
+    LayerStyle { weight: 0.18, ink: 0x24292c, cad_color: 2 }
+    LayerStyle { weight: 0.1, ink: 0x6d767b, cad_color: 9 }
+    LayerStyle { weight: 0.15, ink: 0x4c5357, dash: 1.6, gap: 0.9, cad_color: 8 }
+    LayerStyle { weight: 0.1, ink: 0x24292c, cad_color: 3 }
+    LayerStyle { weight: 0.1, ink: 0x111111, cad_color: 7 }
+    LayerStyle { weight: 0.5, ink: 0x111111, dash: 5.0, gap: 1.2, cad_color: 6 }
+    LayerStyle { weight: 0.15, ink: 0x4c5357, dash: 2.4, gap: 1.2, cad_color: 5 }
+    LayerStyle { weight: 0.6, ink: 0x111111, cad_color: 7 }
+    LayerStyle { weight: 0.35, ink: 0x111111, cad_color: 1 }
+    LayerStyle { weight: 0.13, ink: 0x4c5357, dash: 6.0, gap: 1.4, cad_color: 1 }
+    LayerStyle { weight: 0.1, ink: 0x111111, cad_color: 3 }
+]
+
+fn Layer.style(layer: Layer) -> LayerStyle { LAYER_STYLES[std.arena.Ordinal.index(layer)] }

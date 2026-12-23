@@ -1,0 +1,30 @@
+namespace drawings
+
+const PARAPET: f64 = 0.895
+const RAIL_HEIGHT: f64 = 3.51
+const ROOF_GUARD: f64 = 3.3
+
+fn floor_height(level: i32) -> f64 { house.STOREY_HEIGHT * level.to_f64() + 0.2 }
+
+@derive(Copy)
+struct View {
+    plot: house.Rect
+    from: house.Side
+    cut: f64 = 0.0
+}
+
+fn View.length(v: View) -> f64 { v.plot.wall_length(v.from) }
+fn View.across(v: View, p: house.Point) -> f64 { v.length() - v.plot.local(p, v.from.index()).x }
+fn View.away(v: View, p: house.Point) -> f64 { v.plot.local(p, v.from.index()).y }
+fn View.point(v: View, across: f64, away: f64) -> house.Point { at(v.plot, v.from.index(), v.length() - across, away) }
+
+fn between(a: f64, b: f64) -> house.Span { house.span(a.min(b), a.max(b)) }
+
+fn View.reach(v: View, r: house.Rect) -> house.Span { between(v.across(house.point(r.x, r.y)), v.across(house.point(r.right(), r.bottom()))) }
+fn View.depth(v: View, r: house.Rect) -> house.Span { between(v.away(house.point(r.x, r.y)), v.away(house.point(r.right(), r.bottom()))) }
+
+fn upright_rect(across: house.Span, low: f64, high: f64) -> house.Rect { house.rect(across.start, -high, across.length(), high - low) }
+
+fn View.wall(v: View, room: house.Rect, side: house.Side, along: house.Span) -> house.Span {
+    between(v.across(at(room, side.index(), along.start, 0.0)), v.across(at(room, side.index(), along.end, 0.0)))
+}

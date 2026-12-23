@@ -1,0 +1,116 @@
+namespace drawings.symbols
+
+fn stair_route(mut c: canvas.Canvas, run: house.StairRun) {
+    let clear = run.clear
+    let x = clear.x + run.flight * 0.5
+    let entry = (run.near + clear.bottom()) * 0.5
+    circle(mut c, x, entry, 0.15, PINE)
+    if !run.folded {
+        let point = run.far - 0.44
+        line(mut c, x, entry, x, point, PINE, 0.105)
+        for side in ENDS { line(mut c, x, point, x + side * 0.46, point + 0.82, SLATE, 0.09) }
+        return
+    }
+    let point = (clear.y + run.far) * 0.5
+    let other = x + run.flight
+    line(mut c, x, entry, x, point, PINE, 0.105)
+    line(mut c, clear.mid_x(), run.far, clear.mid_x(), run.near, 0x495b56, 0.17)
+    line(mut c, x, point, other, point, PINE, 0.105)
+    line(mut c, other, entry, other, point, PINE, 0.105)
+    for side in ENDS { line(mut c, other, entry, other + side * 0.47, entry - 0.76, PINE, 0.11) }
+}
+
+fn face_first_flight(mut c: canvas.Canvas, run: house.StairRun) {
+    if run.right_first {
+        c.translate(run.clear.mid_x() * 2.0, 0.0)
+        c.scale(-1.0, 1.0)
+    }
+}
+
+fn stair_steps(mut c: canvas.Canvas, run: house.StairRun) {
+    let clear = run.clear
+    face_first_flight(mut c, run)
+    fill(mut c, house.rect(clear.x, run.far, clear.w, run.near - run.far), 0xf6dfbf)
+    for i in 0..run.risers {
+        let y = run.far + i.to_f64() * run.tread
+        if i + 1 < run.risers { fill(mut c, house.rect(clear.x, y, clear.w, run.tread * 0.22), 0xceb99c) }
+        line(mut c, clear.x, y, clear.right(), y, 0x937f64, 0.055)
+    }
+    stair_route(mut c, run)
+}
+
+fn joints(mut c: canvas.Canvas, kind: house.Kind, tiled: bool, size: house.Size) {
+    let step = if !tiled { 0.75 } else if kind == .Parking { 3.25 } else { house.mm(600.0) }
+    let x = step
+    while x < size.width {
+        line(mut c, x, 0.0, x, size.depth, if tiled { PAPER } else { 0xb4936e }, if tiled { 0.066 } else { 0.031 }, if tiled { 0.61 } else { 0.34 })
+        x += step
+    }
+    if !tiled { return }
+    let y = step
+    while y < size.depth {
+        line(mut c, 0.0, y, size.width, y, PAPER, 0.066, 0.61)
+        y += step
+    }
+}
+
+fn floor(mut c: canvas.Canvas, kind: house.Kind, decor: house.Decor, size: house.Size) {
+    let standard = decor.floor == .Standard
+    if !standard || (kind.has_fittings() && decor.palette != .Natural) {
+        fill(mut c, house.rect(0.0, 0.0, size.width, size.depth), if standard { decor.palette.materials().tiles } else { decor.floor.color() })
+    }
+    if kind == .Stairs { return }
+    if kind == .Garden && standard { grass(mut c, size.width, size.depth) } else { joints(mut c, kind, kind.has_tiled_floor(decor.floor), size) }
+}
+
+fn is_visible(frame: house.Rect, scale: f64) -> bool { frame.w >= 10.0 && frame.h >= 10.0 && scale >= 1.0 }
+
+fn enter_room(mut c: canvas.Canvas, frame: house.Rect, quarters: u64, scale: f64) -> house.Size {
+    c.translate(frame.mid_x(), frame.mid_y())
+    turn(mut c, quarters)
+    c.scale(scale, scale)
+    let shown = frame.size(quarters)
+    let size = house.Size { width: shown.width / scale, depth: shown.depth / scale }
+    c.translate(-size.width * 0.5, -size.depth * 0.5)
+    size
+}
+
+pub fn draw_room(mut c: canvas.Canvas, plan: house.Plan, room: house.Space, frame: house.Rect, scale: f64) {
+    if !is_visible(frame, scale) { return }
+    c.save()
+    c.clip_rect(frame.x + 1.0, frame.y + 1.0, frame.w - 2.0, frame.h - 2.0)
+    let size = enter_room(mut c, frame, room.facing(), scale)
+    floor(mut c, room.kind, room.decor, size)
+    if room.kind == .Stairs { stair_steps(mut c, plan.stair_run(room)) } else {
+        let set = plan.fittings(room)
+        for item in set.pieces { draw_fitting(mut c, item, set.setup, room.decor) }
+    }
+    c.restore()
+}
+
+pub fn draw_sample(mut c: canvas.Canvas, kind: house.Kind, frame: house.Rect, scale: f64, turns: u64, decor: house.Decor = house.Decor {}) {
+    if !is_visible(frame, scale) { return }
+    c.save()
+    c.clip_rect(frame.x + 1.0, frame.y + 1.0, frame.w - 2.0, frame.h - 2.0)
+    let quarters = kind.facing(house.rect(0.0, 0.0, frame.w / scale, frame.h / scale), turns, decor.setup)
+    let size = enter_room(mut c, frame, quarters, scale)
+    floor(mut c, kind, decor, size)
+    if kind == .Stairs {
+        let inside = house.rect(0.0, 0.0, size.width, size.depth).inset(house.INSIDE_WALL)
+        stair_steps(mut c, house.StairForm.Automatic.run(size.width, size.depth, inside))
+    } else {
+        let set = decor.fittings(kind, size.width, size.depth)
+        for item in set.pieces { draw_fitting(mut c, item, set.setup, decor) }
+    }
+    c.restore()
+}
+
+pub fn draw_stair_arrow(mut c: canvas.Canvas, plan: house.Plan, stairs: house.Space, frame: house.Rect, scale: f64) {
+    if !is_visible(frame, scale) { return }
+    let run = plan.stair_run(stairs)
+    c.save()
+    let _ = enter_room(mut c, frame, stairs.facing(), scale)
+    face_first_flight(mut c, run)
+    stair_route(mut c, run)
+    c.restore()
+}

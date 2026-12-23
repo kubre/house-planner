@@ -1,0 +1,309 @@
+namespace drawings
+
+fn paged(title: str, move tables: Vec<Table>, move remarks: Vec<Remark>) -> Vec<Sheet> {
+    let sheets: Vec<Sheet> = []
+    let start: u64 = 1
+    while true {
+        let sheet = Sheet { title: title.clone() }
+        let bottom: f64 = 0.0
+        for t in tables {
+            if start >= t.rows.len() { continue }
+            let rows: Vec<Vec<Cell>> = [t.rows[0].clone()]
+            for i in start..std.num.min(start + ROWS_PER_SHEET, t.rows.len()) { rows.push(t.rows[i].clone()) }
+            let part = Table { title: t.title.clone(), at: t.at, widths: t.widths.clone(), rows }
+            bottom = bottom.max(part.bottom())
+            sheet.tables.push(part)
+        }
+        if sheet.tables.is_empty() { return sheets }
+        for i in 0..remarks.len() {
+            let remark = remarks[i].clone()
+            remark.at = house.point(TABLE_START.x, bottom + 22.0 + 20.0 * i.to_f64())
+            sheet.remarks.push(remark)
+        }
+        sheets.push(sheet)
+        start += ROWS_PER_SHEET
+    }
+    sheets
+}
+
+fn site_value(feet: f64, metric: bool) -> str { if metric { house.site_length(feet, true) } else { house.short_length(feet, false) } }
+
+fn Survey.windows_on_boundary(s: Survey) -> u64 {
+    let count: u64 = 0
+    for i in 0..s.rooms.len() {
+        let room = s.plan.spaces[i]
+        if !room.is_enclosed() { continue }
+        for side in house.SIDES {
+            let .Some(w) = s.rooms[i].walls[side.index()].window else { continue }
+            let beside = room.bounds.placed(house.rect(w.start, -house.mm(500.0), w.width, house.mm(500.0)), side.index())
+            if !s.plan.plot.on_road(side) && !s.plan.plot.holds(beside, .Land) { count += 1 }
+        }
+    }
+    count
+}
+
+fn Survey.has_low_stair_window(s: Survey) -> bool {
+    for i in 0..s.rooms.len() {
+        if s.plan.spaces[i].kind != .Stairs { continue }
+        for wall in s.rooms[i].walls { if wall.window is .Some(w) && w.sill < house.STOREY_HEIGHT * 0.5 + house.mm(900.0) { return true } }
+    }
+    false
+}
+
+fn limit_value(limit: f64, text: str) -> str { if limit > 0.0 { text.clone() } else { "No limit set" } }
+
+fn Survey.area_statement(s: Survey) -> Table {
+    let p = s.plan
+    let use = rules.building_use(p)
+    let limits = p.plot.limits
+    let rows: Vec<Vec<Cell>> = [cells(["Item", "Design", "Allowed"]), cells(["Plot area", area_value(p.plot.area, p.metric), ""])]
+    for level in 0..p.floors {
+        let built: f64 = 0.0
+        for room in p.spaces { if room.floor == level && room.is_enclosed() { built += room.bounds.area() } }
+        if built > house.EPSILON { rows.push(cells(["${p.floor_title(level)}, built area", area_value(built, p.metric), ""])) }
+    }
+    rows.push(cells(["Ground coverage", "${std.text.fmt_f64_fixed(use.cover, 1)} %", limit_value(limits.cover, "${std.text.fmt_f64_fixed(limits.cover, 1)} %")]))
+    rows.push(cells(["Floor area ratio (FSI)", std.text.fmt_f64_fixed(use.ratio, 2), limit_value(limits.ratio, std.text.fmt_f64_fixed(limits.ratio, 2))]))
+    rows.push(cells(["Building height", site_value(use.height, p.metric), limit_value(limits.height, site_value(limits.height, p.metric))]))
+    let site = [room.bounds for room in p.spaces if is_on_site(room)]
+    let built = if site.is_empty() { p.plot.land() } else { enclosing(site) }
+    for side in [house.Side.Front, .Back, .Left, .Right] {
+        let least = p.plot.required_setback(side)
+        rows.push(cells(["${side.title()} open space", site_value(p.plot.gap_to(built, side), p.metric), if least > 0.0 { "Min ${site_value(least, p.metric)}" } else { "No limit set" }]))
+    }
+    Table { title: "AREA STATEMENT", at: SIDE_TABLE, widths: [226.0, 122.0, 122.0], rows }
+}
+
+fn Table.bottom(t: Table) -> f64 { t.at.y + 16.0 + ROW_HEIGHT * t.rows.len().to_f64() }
+
+fn Survey.site_remarks(s: Survey, x: f64, y: f64) -> Vec<Remark> {
+    let remarks: Vec<Remark> = []
+    let at = house.point(x, y + 18.0)
+    if rules.has_rules(s.plan.plot) {
+        remarks.push(Remark { text: "Rules: ${rules.rulebook_title(s.plan.plot)}", at, size: 12.0, fit: 470.0 })
+        at.y += 22.0
+    }
+    let count = s.windows_on_boundary()
+    if count == 0 { return remarks }
+    remarks.push(Remark { text: if count == 1 { "1 window stands on a plot line." } else { "$count windows stand on a plot line." }, at: house.point(x, at.y + 2.0), bold: true, color: BLACK, fit: 470.0 })
+    remarks.push(Remark { text: "Most local rules ask for an open gap there. Check before you build.", at: house.point(x, at.y + 20.0), size: 12.0, fit: 470.0 })
+    remarks
+}
+
+fn OpeningType.label(t: OpeningType) -> str {
+    if t.kind != .Window { return t.kind.name().clone() }
+    if t.sill >= 1400 { "High window" } else if t.height >= 1800 { "Tall window" } else { "Window" }
+}
+
+fn Survey.opening_table(s: Survey, windows: bool) -> Table {
+    let metric = s.plan.metric
+    let rows: Vec<Vec<Cell>> = [cells(["Mark", "Type", "Width", "Height", "Sill", "Number"])]
+    for o in s.openings {
+        let f = o.form
+        if (f.kind == .Window) != windows { continue }
+        let sill = if windows { mm_value(f.sill, metric) } else { "" }
+        rows.push(cells([o.mark.clone(), f.label(), mm_value(f.width, metric), mm_value(f.height, metric), sill, "${o.count}"]))
+    }
+    Table { title: if windows { "WINDOWS" } else { "DOORS" }, at: house.point(if windows { 764.0 } else { TABLE_START.x }, TABLE_START.y), widths: [66.0, 196.0, 112.0, 112.0, 112.0, 82.0], rows }
+}
+
+fn mm_value(millimetres: i32, metric: bool) -> str { house.short_length(house.mm(millimetres.to_f64()), metric) }
+
+fn Survey.opening_sheets(s: Survey) -> Vec<Sheet> {
+    let remarks: Vec<Remark> = [Remark { text: "Widths and heights are structural openings. Heights are measured from the finished floor. On the plans, an inside door without a size stands against the cross wall." }]
+    if s.has_low_stair_window() {
+        let least = if s.plan.metric { "1000 mm" } else { "3' 6\"" }
+        remarks.push(Remark { text: "Windows beside stairs and landings need a fixed guard to $least above the step or landing.", bold: true, color: BLACK })
+    }
+    paged("Door and window schedule", [s.opening_table(false), s.opening_table(true)], remarks)
+}
+
+fn Survey.column_table(s: Survey) -> Table {
+    let rows: Vec<Vec<Cell>> = [cells(["Mark", "Size", "Holds up to", "Number"])]
+    let types = column_types(s.frame.columns)
+    for i in 0..types.len() {
+        let t = types[i]
+        rows.push(cells(["C${i + 1}", "${mm_value(t.width, s.plan.metric)} x ${mm_value(t.length, s.plan.metric)}", s.plan.floor_title(t.storeys), "${t.count}"]))
+    }
+    Table { title: "COLUMNS", at: SIDE_TABLE, widths: [60.0, 166.0, 160.0, 84.0], rows }
+}
+
+fn column_remarks(x: f64, y: f64) -> Vec<Remark> {
+    [
+        Remark { text: "Dashed boxes are beams. Grey is the floor above.", at: house.point(x, y + 20.0), size: 12.0, fit: 470.0 }
+        Remark { text: "These are concept positions. A structural engineer must", at: house.point(x, y + 44.0), size: 12.0, bold: true, color: BLACK, fit: 470.0 }
+        Remark { text: "design the columns, beams, steel and foundations.", at: house.point(x, y + 61.0), size: 12.0, bold: true, color: BLACK, fit: 470.0 }
+        Remark { text: "Above the floor named in the table, walls carry the load.", at: house.point(x, y + 88.0), size: 12.0, bold: true, color: BLACK, fit: 470.0 }
+        Remark { text: "Columns stand on the grid lines. A shift is written beside the mark.", at: house.point(x, y + 108.0), size: 12.0, fit: 470.0 }
+    ]
+}
+
+fn Survey.room_sheets(s: Survey) -> Vec<Sheet> {
+    let units: [bool] = [s.plan.metric, !s.plan.metric]
+    let heading = cells(["No.", "Room", "Floor"])
+    let widths: Vec<f64> = [50.0, 190.0, 118.0]
+    for metric in units {
+        let area = if metric { "m²" } else { "ft²" }
+        let length = if metric { "mm" } else { "ft" }
+        for part in ["Plan", "Inside"] {
+            heading.push(cell("$part, $length"))
+            heading.push(cell(area))
+        }
+        let wide: f64 = if metric { 138.0 } else { 160.0 }
+        for w in [wide, 92.0, wide, 92.0] { widths.push(w) }
+    }
+    let rows: Vec<Vec<Cell>> = [heading]
+    for level in 0..s.plan.floors {
+        for room in s.plan.spaces {
+            if room.floor != level || room.kind == .Cutout { continue }
+            let row = cells([room_number(room), room.title(), s.plan.floor_title(level)])
+            for metric in units {
+                row.push(cell(size_value(room.bounds, metric)))
+                row.push(cell(area_number(room.bounds, metric)))
+                if room.is_enclosed() || room.kind.is_deck() {
+                    let inside = s.plan.clear_inside(room)
+                    row.push(cell(size_value(inside, metric)))
+                    row.push(cell(area_number(inside, metric)))
+                } else { for text in ["Open", ""] { row.push(cell(text)) } }
+            }
+            rows.push(row)
+        }
+    }
+    let look = s.plan.appearance
+    let columns = if s.frame.columns.is_empty() { "" } else { ", columns from ${look.column_mm} mm" }
+    paged("Room dimensions", [Table { title: "ROOM DIMENSIONS", at: TABLE_START, widths, rows }], [
+        Remark { text: "Plan sizes run to the outer face or to the middle of an inside wall. Inside sizes run between finished faces." }
+        Remark { text: "Outside walls ${look.exterior_mm} mm, inside walls ${look.partition_mm} mm$columns. Check every size on site." }
+    ])
+}
+
+fn floor_label(kind: house.Kind, floor: house.Flooring) -> str {
+    match floor {
+        .Standard => if kind.has_tiled_floor(floor) { "Tiles to match" } else { "Oak planks" }
+        .LightOak => "Light oak planks"
+        .DarkOak => "Dark oak planks"
+        .Limestone => "Limestone tiles"
+        .Marble => "Marble tiles"
+        .Terrazzo => "Terrazzo"
+    }
+}
+
+fn paint_label(paint: house.Paint) -> str { match paint { .Standard => "Off-white", .Chalk => "Chalk", .Sand => "Sand", .Celadon => "Celadon", .Mist => "Mist", .Rose => "Rose" } }
+fn worktop_label(top: house.Worktop) -> str { match top { .Matching => "To match", .Quartz => "Quartz", .Granite => "Granite", .Wood => "Wood", .Terrazzo => "Terrazzo" } }
+fn tile_label(tile: house.WallTile) -> str { match tile { .Matching => "To match", .Jade => "Jade", .Marble => "Marble", .Clay => "Clay", .Navy => "Navy" } }
+fn metal_label(metal: house.Metal) -> str { match metal { .Matching => "To match", .Chrome => "Chrome", .Brass => "Brass", .MattBlack => "Matt black" } }
+fn feature_label(finish: house.WallFinish) -> str { match finish { .RoomPaint => "", .Moss => "Moss paint", .Ocean => "Blue paint", .Clay => "Clay paint", .OakSlats => "Oak slats", .Limestone => "Limestone" } }
+fn lamp_label(lamp: house.CeilingLamp) -> str { match lamp { .Automatic => "", .Downlights => "Downlights", .WovenShade => "Woven shade", .GlobeCluster => "Globe cluster", .LinearPendant => "Linear pendant" } }
+
+fn sample(text: str, color: u32) -> Cell { Cell { text: text.clone(), swatch: .Some(color) } }
+
+fn Survey.finish_rows(s: Survey, room: house.Space) -> Vec<Vec<Cell>> {
+    let d = room.decor
+    let name = if s.plan.floors > 1 { "${room.title()}, ${s.plan.floor_title(room.floor)}" } else { room.title() }
+    let features: Vec<Cell> = []
+    for side in house.SIDES {
+        let finish = d.walls[side.index()].finish
+        if finish != .RoomPaint { features.push(sample("${feature_label(finish)}, ${side.title()}", d.wall_color(finish))) }
+    }
+    let first: Vec<Cell> = [cell(room_number(room)), cell(name), sample(floor_label(room.kind, d.floor), room.floor_color()), sample(paint_label(d.paint), d.paint_color())]
+    first.push(if features.is_empty() { cell("") } else { features[0].clone() })
+    first.push(sample(d.palette.label(), d.palette.materials().cabinet))
+    if room.kind.has_fittings() {
+        first.push(sample(worktop_label(d.worktop), d.worktop.color(d.palette)))
+        first.push(sample(tile_label(d.tile), d.tile.color(d.palette)))
+        first.push(sample(metal_label(d.metal), d.metal.color(d.palette)))
+    } else { for _ in 0..3 { first.push(cell("")) } }
+    first.push(cell(lamp_label(room.ceiling_lamp())))
+    let rows: Vec<Vec<Cell>> = [first]
+    for i in 1..features.len() { rows.push([cell(""), cell(""), cell(""), cell(""), features[i].clone(), cell(""), cell(""), cell(""), cell(""), cell("")]) }
+    rows
+}
+
+fn Survey.finish_sheets(s: Survey) -> Vec<Sheet> {
+    let rows: Vec<Vec<Cell>> = [cells(["No.", "Room", "Floor", "Walls", "Feature wall", "Woodwork", "Worktop", "Wall tiles", "Metal", "Ceiling light"])]
+    for level in 0..s.plan.floors {
+        for room in s.plan.spaces {
+            if room.floor != level || !room.kind.is_enclosed() || room.kind == .Stairs { continue }
+            for row in s.finish_rows(room) { rows.push(row.clone()) }
+        }
+    }
+    let table = Table { title: "FINISHES", at: TABLE_START, widths: [52.0, 196.0, 170.0, 140.0, 198.0, 136.0, 122.0, 116.0, 116.0, 142.0], rows }
+    let remark = Remark { text: "Room numbers match the coloured plans. \"To match\" means the colour shown. Choose the exact product and shade from samples." }
+    paged("Finishes schedule", [table], [remark])
+}
+
+struct Quantity { name: str, power: u64, amounts: Vec<f64> }
+
+fn quantity_items(q: house.Quantities, structure: bool) -> Vec<Quantity> {
+    let items: Vec<Quantity> = [
+        Quantity { name: "Walls", power: 3, amounts: [q.wall_volume] }
+        Quantity { name: "Inside wall faces", power: 2, amounts: [q.inside_wall] }
+        Quantity { name: "Outside wall faces", power: 2, amounts: [q.outside_wall] }
+        Quantity { name: "Ceilings", power: 2, amounts: [q.ceiling] }
+        Quantity { name: "Floors, dry rooms", power: 2, amounts: [q.dry_floor] }
+        Quantity { name: "Floors, kitchen and wet rooms", power: 2, amounts: [q.wet_floor] }
+        Quantity { name: "Floors, stairs", power: 2, amounts: [q.stair_floor] }
+        Quantity { name: "Floors, balconies and terraces", power: 2, amounts: [q.open_floor] }
+        Quantity { name: "Windows", power: 2, amounts: [q.window] }
+        Quantity { name: "Railings", power: 1, amounts: [q.railing] }
+    ]
+    if structure {
+        items.push(Quantity { name: "Slab above", power: 2, amounts: [q.slab] })
+        items.push(Quantity { name: "Columns", power: 3, amounts: [q.column_volume] })
+        items.push(Quantity { name: "Plot wall, length", power: 1, amounts: [q.plot_wall_length] })
+        items.push(Quantity { name: "Plot wall", power: 3, amounts: [q.plot_wall_volume] })
+    }
+    items
+}
+
+fn unit_name(power: u64, metric: bool) -> str {
+    match power {
+        3 => if metric { "m³" } else { "ft³" }
+        2 => if metric { "m²" } else { "ft²" }
+        _ => if metric { "m" } else { "ft" }
+    }
+}
+
+fn amount_text(amount: f64, power: u64, metric: bool) -> str {
+    if amount < house.EPSILON { return "-" }
+    let value = amount
+    if metric { for _ in 0..power { value *= house.METRES_PER_FOOT } }
+    std.text.fmt_f64_fixed(value, 1)
+}
+
+const MOST_FLOOR_COLUMNS: i32 = 8
+
+fn Survey.quantity_sheets(s: Survey) -> Vec<Sheet> {
+    let p = s.plan
+    let items = quantity_items(p.quantities(0), !p.plot.is_flat())
+    for level in 1..p.floors {
+        let more = quantity_items(p.quantities(level), !p.plot.is_flat())
+        for i in 0..items.len() { items[i].amounts.push(more[i].amounts[0]) }
+    }
+    let detailed = p.floors <= MOST_FLOOR_COLUMNS
+    let heading = cells(["Item", "Unit"])
+    let widths: Vec<f64> = [270.0, 66.0]
+    if detailed {
+        for level in 0..p.floors {
+            heading.push(cell(p.floor_title(level)))
+            widths.push(118.0)
+        }
+    }
+    heading.push(cell("Total"))
+    widths.push(118.0)
+    let rows: Vec<Vec<Cell>> = [heading]
+    for item in items {
+        let total: f64 = 0.0
+        for a in item.amounts { total += a }
+        if total < house.EPSILON { continue }
+        let row = cells([item.name.clone(), unit_name(item.power, p.metric)])
+        if detailed { for a in item.amounts { row.push(cell(amount_text(a, item.power, p.metric))) } }
+        row.push(cell(amount_text(total, item.power, p.metric)))
+        rows.push(row)
+    }
+    let table = Table { title: "QUANTITIES", at: TABLE_START, widths, rows }
+    paged("Quantities", [table], [
+        Remark { text: "Measured from this design. Door and window openings are taken out. Waste is not added." }
+        Remark { text: "Beams, foundations, steel, roof covering, roof edge walls, gates and services are not included." }
+    ])
+}

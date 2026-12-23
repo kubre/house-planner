@@ -1,0 +1,268 @@
+namespace drawings.symbols
+
+const ENDS: [f64; 2] = [-1.0, 1.0]
+const PAIR: [f64; 2] = [0.0, 1.0]
+
+fn sofa(mut c: canvas.Canvas, r: house.Rect, m: house.Materials) {
+    let w = r.w
+    let d = r.h
+    let seats: f64 = if w > 6.0 { 3.0 } else if w > 4.0 { 2.0 } else { 1.0 }
+    let part = (w - 0.88) / seats
+    slab(mut c, r, m.textile, SLATE, 0.34)
+    for i in 0..seats.to_u64() {
+        let x = 0.44 + i.to_f64() * part
+        slab(mut c, house.rect(x, 0.49, part, d - 0.67), m.textile, SLATE, 0.23, 0.04)
+        fill(mut c, house.rect(x, 0.4, part - 0.02, 0.52), LINEN, 0.19, 0.56)
+    }
+    for i in PAIR {
+        if d < 4.0 { slab(mut c, house.rect(0.065 + i * (w - 0.43), 0.35, 0.365, d - 0.51), m.textile, SLATE, 0.16, 0.046) }
+        if i == 1.0 && seats == 1.0 { continue }
+        c.save()
+        c.translate(1.06 + i * (w - 2.12), 1.34)
+        c.rotate(if i == 0.0 { 0.22 } else { -0.22 })
+        slab(mut c, house.rect(-0.49, -0.49, 0.98, 0.98), if i == 0.0 { m.accent } else { m.cabinet }, SLATE, 0.16, 0.037)
+        c.restore()
+    }
+}
+
+fn bed(mut c: canvas.Canvas, r: house.Rect, m: house.Materials) {
+    let w = r.w
+    let h = r.h
+    let pillows: f64 = if w < 4.0 { 1.0 } else { 2.0 }
+    let step = (w - 0.42) / pillows
+    slab(mut c, r, m.cabinet, WALNUT, 0.1)
+    slab(mut c, house.rect(0.065, 0.33, w - 0.13, h - 0.44), LINEN, WALNUT, 0.17)
+    for i in 0..pillows.to_u64() {
+        let x = 0.22 + i.to_f64() * step
+        slab(mut c, house.rect(x, 0.58, step - 0.08, 1.34), PAPER, 0xbcac9c, 0.24, 0.042)
+        line(mut c, x + 0.07, 0.79, x + 0.07, 1.72, m.textile, 0.077)
+    }
+    slab(mut c, house.rect(0.02, 2.07, w - 0.04, h - 2.09), m.textile, 0x987968, 0.12)
+    fill(mut c, house.rect(0.028, 2.08, w - 0.056, 0.78), 0xfffaf2, 0.11, 0.66)
+    fill(mut c, house.rect(0.014, h - 1.43, w - 0.028, 0.9), m.accent, 0.091)
+    for y in [h - 1.31, h - 0.66] { line(mut c, 0.07, y, w - 0.07, y, LINEN, 0.033, 0.8) }
+}
+
+fn chair(mut c: canvas.Canvas, m: house.Materials) {
+    slab(mut c, house.rect(-0.72, -0.65, 1.44, 1.34), m.textile, WALNUT, 0.24)
+    line(mut c, -0.52, -0.52, 0.52, -0.52, m.accent, 0.13)
+}
+
+fn plate(mut c: canvas.Canvas, x: f64, y: f64, m: house.Materials) {
+    circle(mut c, x, y, 0.39, LINEN)
+    ring(mut c, x, y, 0.297, m.tiles, 0.039)
+}
+
+fn round_table(mut c: canvas.Canvas, x: f64, y: f64, m: house.Materials) {
+    for i in 0u64..4 {
+        c.save()
+        c.translate(x, y)
+        turn(mut c, i)
+        c.translate(0.0, 0.68 - y)
+        chair(mut c, m)
+        c.restore()
+    }
+    circle(mut c, x, y, 1.87, m.cabinet)
+    ring(mut c, x, y, 1.87, WALNUT, 0.062)
+    for i in ENDS {
+        plate(mut c, x + 1.21 * i, y, m)
+        plate(mut c, x, y + 1.21 * i, m)
+    }
+    plant(mut c, x, y, 0.46)
+}
+
+fn long_table(mut c: canvas.Canvas, r: house.Rect, chairs: u64, m: house.Materials) {
+    let step = r.w / chairs.to_f64()
+    for i in 0..chairs {
+        let x = step * (i.to_f64() + 0.5)
+        for far in [false, true] {
+            c.save()
+            c.translate(x, if far { r.h - 0.68 } else { 0.68 })
+            if far { turn(mut c, 2) }
+            chair(mut c, m)
+            c.restore()
+        }
+    }
+    slab(mut c, house.rect(0.075, 1.26, r.w - 0.15, r.h - 2.52), m.cabinet, WALNUT, 0.29)
+    for i in 0..chairs {
+        let x = step * (i.to_f64() + 0.5)
+        plate(mut c, x, 1.88, m)
+        plate(mut c, x, r.h - 1.88, m)
+    }
+    plant(mut c, r.w * 0.5, r.h * 0.5, 0.46)
+}
+
+fn small_table(mut c: canvas.Canvas, r: house.Rect, article: house.Article, m: house.Materials) {
+    let x = r.w * 0.5
+    let y = r.h * 0.5
+    slab(mut c, r, m.cabinet, WALNUT, if article == .CoffeeTable { 0.63 } else { 0.16 })
+    if article == .Nightstand {
+        circle(mut c, x, y, 0.45, LINEN)
+        ring(mut c, x, y, 0.45, m.hardware, 0.058)
+        return
+    }
+    plant(mut c, r.w * 0.64, y, 0.46)
+    if article == .CoffeeTable {
+        slab(mut c, house.rect(0.54, 0.49, 0.99, 0.97), LINEN, WALNUT, 0.045, 0.032)
+        line(mut c, 0.68, 0.72, 1.29, 0.72, m.accent, 0.076)
+    }
+}
+
+fn cupboard(mut c: canvas.Canvas, r: house.Rect, screen: bool, m: house.Materials) {
+    slab(mut c, r, m.cabinet, WALNUT, 0.065)
+    if screen { fill(mut c, house.rect(0.25, r.h * 0.5 - 0.19, r.w - 0.5, 0.32), 0x25353a, 0.047) }
+    else { for part in [0.25f64, 0.5, 0.75] { line(mut c, r.w * part, 0.0, r.w * part, r.h, WALNUT, 0.042) } }
+    line(mut c, 0.04, r.h - 0.12, r.w - 0.04, r.h - 0.12, m.hardware, 0.06)
+}
+
+fn rug(mut c: canvas.Canvas, r: house.Rect, m: house.Materials) {
+    fill(mut c, r, m.textile, 0.17)
+    border(mut c, r.inset(0.13), m.accent, 0.073, 0.13)
+    border(mut c, r.inset(0.33), LINEN, 0.062, 0.11)
+    let x: f64 = 0.15
+    while x < r.w - 0.1 {
+        line(mut c, x, r.h - 0.14, x, r.h, WALNUT, 0.041)
+        x += 0.15
+    }
+}
+
+fn desk(mut c: canvas.Canvas, r: house.Rect, m: house.Materials) {
+    let x = r.w * 0.5
+    slab(mut c, house.rect(0.0, 0.0, r.w, 1.95), m.cabinet, WALNUT, 0.106)
+    fill(mut c, house.rect(x - 1.21, 0.42, 2.42, 0.26), INK, 0.067)
+    slab(mut c, house.rect(x - 0.81, 1.02, 1.62, 0.62), 0xe0e4df, SLATE, 0.058, 0.045)
+    slab(mut c, house.rect(x - 0.91, r.h - 1.79, 1.82, 1.77), SLATE, INK, 0.32)
+    line(mut c, x - 0.74, r.h - 0.19, x + 0.74, r.h - 0.19, m.accent, 0.22)
+}
+
+fn piano(mut c: canvas.Canvas, r: house.Rect) {
+    let key = (r.w - 0.24) / 40.0
+    slab(mut c, house.rect(0.0, 0.0, r.w, 1.95), INK, WALNUT, 0.106)
+    for i in 0u64..40 { fill(mut c, house.rect(0.12 + i.to_f64() * key, 1.17, key - 0.016, 0.64), LINEN) }
+    for i in 1u64..40 { if !(i % 7 is 0 | 3) { fill(mut c, house.rect(0.074 + i.to_f64() * key, 1.14, 0.077, 0.42), INK) } }
+    slab(mut c, house.rect(r.w * 0.5 - 0.91, r.h - 1.79, 1.82, 1.77), SLATE, INK, 0.32)
+}
+
+fn slatted_seat(mut c: canvas.Canvas, r: house.Rect, lounger: bool, m: house.Materials) {
+    slab(mut c, r, m.cabinet, WALNUT, 0.08)
+    let y: f64 = 0.13
+    while y < r.h {
+        line(mut c, 0.05, y, r.w - 0.05, y, WALNUT, 0.036)
+        y += 0.31
+    }
+    if lounger {
+        fill(mut c, r.inset(0.16), m.textile, 0.23)
+        slab(mut c, house.rect(0.23, 0.47, r.w - 0.46, 1.42), LINEN, WALNUT, 0.14)
+    }
+}
+
+fn bowl(mut c: canvas.Canvas, x: f64, y: f64, inside: u32, middle: u32, m: house.Materials) {
+    circle(mut c, x, y, x, m.cabinet)
+    ring(mut c, x, y, x, WALNUT, 0.064)
+    circle(mut c, x, y, x - 0.18, inside)
+    ring(mut c, x, y, x * 0.58, LINEN, 0.057)
+    circle(mut c, x, y, 0.37, middle)
+}
+
+fn weight_bench(mut c: canvas.Canvas, r: house.Rect, m: house.Materials) {
+    let x = r.w * 0.5
+    slab(mut c, house.rect(x - 0.79, 0.32, 1.58, r.h - 1.69), SLATE, INK, 0.24)
+    slab(mut c, house.rect(x - 0.79, r.h - 1.29, 1.58, 1.25), SLATE, INK, 0.21)
+    line(mut c, 0.19, 1.26, r.w - 0.19, 1.26, 0x9fadb3, 0.15)
+    for i in PAIR {
+        let left = 0.29 + i * (r.w - 1.04)
+        fill(mut c, house.rect(left, 0.59, 0.46, 1.34), INK, 0.09)
+        fill(mut c, house.rect(left + 0.12, 0.64, 0.18, 1.24), m.accent, 0.075)
+    }
+}
+
+fn dumbbell_rack(mut c: canvas.Canvas, r: house.Rect) {
+    slab(mut c, r, SLATE, INK, 0.1)
+    for part in [0.125f64, 0.375, 0.625, 0.875] {
+        let x = r.w * part
+        line(mut c, x, 0.26, x, r.h - 0.26, 0x91a3aa, 0.12)
+        for end in PAIR { fill(mut c, house.rect(x - 0.36, 0.16 + end * (r.h - 0.71), 0.72, 0.39), 0x263338, 0.07) }
+    }
+}
+
+fn treadmill(mut c: canvas.Canvas, r: house.Rect) {
+    let x = r.w * 0.5
+    slab(mut c, r, SLATE, INK, 0.17)
+    fill(mut c, house.rect(0.19, 0.68, r.w - 0.38, r.h - 0.91), 0x242e35, 0.1)
+    for rail in [0.12f64, r.w - 0.12] { line(mut c, rail, 0.57, rail, 2.66, 0x91a3aa, 0.145) }
+    slab(mut c, house.rect(0.14, 0.28, r.w - 0.28, 0.84), INK, SLATE, 0.16)
+    fill(mut c, house.rect(x - 0.69, 0.38, 1.38, 0.43), 0x6d999b, 0.08)
+    circle(mut c, x, 0.96, 0.085, 0xe98c54)
+}
+
+fn exercise_bike(mut c: canvas.Canvas, r: house.Rect, m: house.Materials) {
+    let x = r.w * 0.5
+    for y in [0.28f64, r.h - 0.28] { line(mut c, 0.12, y, r.w - 0.12, y, SLATE, 0.23) }
+    line(mut c, x, 0.19, x, r.h - 0.19, INK, 0.38)
+    line(mut c, 0.29, 0.66, r.w - 0.29, 0.66, SLATE, 0.18)
+    line(mut c, 0.31, r.h * 0.54, r.w - 0.31, r.h * 0.54, m.accent, 0.17)
+    slab(mut c, house.rect(x - 0.54, r.h * 0.56, 1.08, 1.05), INK, SLATE, 0.42)
+}
+
+fn exercise_mat(mut c: canvas.Canvas, r: house.Rect, m: house.Materials) {
+    slab(mut c, r, m.accent, SLATE, 0.11, 0.034)
+    let y: f64 = 0.25
+    while y < r.h - 0.2 {
+        line(mut c, 0.12, y, r.w - 0.12, y, LINEN, 0.012, 0.44)
+        y += 0.12
+    }
+    ring(mut c, r.w * 0.5, 0.57, 0.23, LINEN, 0.032)
+}
+
+fn laundry_machine(mut c: canvas.Canvas, r: house.Rect, m: house.Materials) {
+    slab(mut c, r, PAPER, SLATE, 0.075)
+    line(mut c, 0.04, r.h - 0.21, r.w - 0.04, r.h - 0.21, SLATE, 0.06)
+    circle(mut c, r.w - 0.38, r.h - 0.4, 0.12, m.accent)
+}
+
+pub fn draw_product(mut c: canvas.Canvas, article: house.Article, m: house.Materials, size: house.Size) {
+    let x = size.width * 0.5
+    let y = size.depth * 0.5
+    let r = house.rect(0.0, 0.0, size.width, size.depth)
+    match article {
+        .SingleFrame | .DoubleFrame | .QueenFrame | .KingFrame => bed(mut c, r, m)
+        .SmallSofa | .LargeSofa | .Armchair | .Chaise | .GardenChair => sofa(mut c, r, m)
+        .Nightstand | .EndTable | .CoffeeTable => small_table(mut c, r, article, m)
+        .Wardrobe | .Chest | .Bookcase => cupboard(mut c, r, false, m)
+        .MediaUnit => cupboard(mut c, r, true, m)
+        .WovenRug => rug(mut c, r, m)
+        .PedestalTable => round_table(mut c, x, y, m)
+        .DiningPair => long_table(mut c, r, 1, m)
+        .DiningFour | .OutdoorTable => long_table(mut c, r, 2, m)
+        .DiningSix => long_table(mut c, r, 3, m)
+        .Desk | .WritingTable => desk(mut c, r, m)
+        .Piano => piano(mut c, r)
+        .FloorLamp => {
+            circle(mut c, x, y, x, LINEN)
+            ring(mut c, x, y, x, m.hardware, 0.07)
+            circle(mut c, x, y, 0.21, m.accent)
+        }
+        .Houseplant | .LargePlant => plant(mut c, x, y, x)
+        .WeightBench => weight_bench(mut c, r, m)
+        .DumbbellRack => dumbbell_rack(mut c, r)
+        .Treadmill => treadmill(mut c, r)
+        .ExerciseBike => exercise_bike(mut c, r, m)
+        .ExerciseMat => exercise_mat(mut c, r, m)
+        .ShadeTree => draw_tree(mut c, x, y, x, 0)
+        .FruitTree => fruit_tree(mut c, x, y)
+        .Flowers => planted_bed(mut c, r, true, m)
+        .Herbs => planted_bed(mut c, r, false, m)
+        .GardenBench => slatted_seat(mut c, r, false, m)
+        .SunLounger => slatted_seat(mut c, r, true, m)
+        .Brazier => bowl(mut c, x, y, 0x6e4c40, 0xef964f, m)
+        .WaterBowl => bowl(mut c, x, y, 0x79bcc4, 0xeef7fa, m)
+        .Washer | .Dryer => laundry_machine(mut c, r, m)
+        .Car => car(mut c, x, y)
+        .Motorcycle => motorcycle(mut c, r, m)
+        .WaterTank => water_tank(mut c, x, y, x - 0.05)
+        .TankTower => tank_tower(mut c, r)
+        .SolarPanels => solar_panels(mut c, r)
+        .SolarHeater => solar_heater(mut c, r)
+        .KitchenUnit | .SideUnit | .IslandUnit | .Refrigerator | .ToiletBowl | .Basin | .ShowerBase | .BathBody | .Drain => ()
+    }
+}

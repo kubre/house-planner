@@ -1,0 +1,189 @@
+namespace drawings
+
+@derive(Copy)
+struct WallStop { side: house.Side, line: f64, position: f64 }
+
+fn WallStop.shares_line(a: WallStop, b: WallStop) -> bool { a.side == b.side && house.touches(a.line, b.line) }
+
+fn outward(side: house.Side) -> f64 { if side is .Right | .Front { 1.0 } else { -1.0 } }
+
+fn wall_position(r: house.Rect, side: house.Side, x: f64) -> f64 {
+    let p = at(r, side.index(), x, 0.0)
+    if side.upright() { p.y } else { p.x }
+}
+
+struct FloorDraft {
+    draft: Draft
+    level: i32
+    bounds: house.Rect
+    solid: Vec<house.Rect> = []
+    stops: Vec<WallStop> = []
+    openings: [Vec<f64>; 4] = [[], [], [], []]
+    rooms: [Vec<f64>; 4] = [[], [], [], []]
+}
+
+fn Survey.is_clear_beside(s: Survey, room: house.Space, side: house.Side, reach: f64) -> bool {
+    let strip = room.bounds.placed(house.rect(0.0, -reach, room.bounds.wall_length(side), reach), side.index())
+    !s.plan.spaces.any({ o => o.floor == room.floor && o.is_enclosed() && o.bounds.overlaps(strip) })
+}
+
+fn FloorDraft.add_room_ends(mut f: FloorDraft, r: house.Rect, side: house.Side) {
+    f.rooms[side.index()].push(wall_position(r, side, 0.0))
+    f.rooms[side.index()].push(wall_position(r, side, r.wall_length(side)))
+}
+
+fn FloorDraft.add_wall_stops(mut f: FloorDraft, room: house.Space, side: house.Side, wall: house.Wall, exposed: house.Span, own: bool) {
+    let ends: Vec<f64> = [exposed.start, exposed.end]
+    if wall.window is .Some(w) && w.start >= exposed.start && w.start < exposed.end {
+        ends.push(w.start)
+        ends.push(w.start + w.width)
+    }
+    for door in wall.doors {
+        if door.at.start < exposed.start - house.EPSILON || door.at.start >= exposed.end { continue }
+        ends.push(door.at.start)
+        ends.push(door.at.end)
+    }
+    for x in ends {
+        let position = wall_position(room.bounds, side, x)
+        if own { f.stops.push(WallStop { side, line: room.bounds.line(side), position }) } else { f.openings[side.index()].push(position) }
+    }
+}
+
+fn Survey.draw_wall(s: Survey, mut f: FloorDraft, room: house.Space, side: house.Side, wall: house.Wall) {
+    let r = room.bounds
+    if room.kind != .Garden && house.touches(r.line(side), f.bounds.line(side)) { f.add_room_ends(r, side) }
+    let enclosed = room.is_enclosed()
+    if !wall.exposed.is_empty() && (enclosed || room.kind.is_deck()) { f.add_room_ends(r, side) }
+    if enclosed {
+        let own = (r.line(side) - f.bounds.line(side)).abs() > 8.0 && s.is_clear_beside(room, side, f.draft.paper(24.0))
+        for exposed in wall.exposed { f.add_wall_stops(room, side, wall, exposed, own) }
+        f.add_solid(room, side, wall)
+        if wall.window is .Some(w) { s.draw_window(mut f.draft, r, side, wall.depth, w) }
+    } else if room.is_guarded() {
+        for e in wall.exposed {
+            f.draft.line(at(r, side.index(), e.start, 0.0), at(r, side.index(), e.end, 0.0), .Outline)
+            f.draft.line(at(r, side.index(), e.start, house.RAIL_DEPTH), at(r, side.index(), e.end, house.RAIL_DEPTH), .Detail)
+        }
+    }
+}
+
+fn FloorDraft.add_solid(mut f: FloorDraft, room: house.Space, side: house.Side, wall: house.Wall) {
+    let parts: Vec<house.Span> = [house.span(0.0, room.bounds.wall_length(side))]
+    for door in wall.doors { house.exclude_span(mut parts, door.at) }
+    if wall.window is .Some(w) { house.exclude_span(mut parts, house.span(w.start, w.start + w.width)) }
+    for part in parts {
+        for piece in wall.pieces(part) { f.solid.push(room.bounds.placed(house.rect(piece.at.start, 0.0, piece.at.length(), piece.depth), side.index())) }
+    }
+}
+
+fn Survey.draw_room(s: Survey, mut f: FloorDraft, i: u64) {
+    let room = s.plan.spaces[i]
+    let r = room.bounds
+    if room.kind == .Cutout {
+        f.draft.rect(r, .Outline)
+        f.draft.line(house.point(r.x, r.y), house.point(r.right(), r.bottom()), .Detail)
+        f.draft.line(house.point(r.right(), r.y), house.point(r.x, r.bottom()), .Detail)
+        return
+    }
+    for side in house.SIDES { s.draw_wall(mut f, room, side, s.rooms[i].walls[side.index()]) }
+    if !room.is_enclosed() && !room.is_guarded() { f.draft.rect(r, .Detail) }
+    if s.entry_of(room) is .Some(door) {
+        if room.is_enclosed() { s.draw_hinged_door(mut f.draft, r, door, door.side, s.rooms[i].walls[door.side.index()].depth, door_form(.Entrance, door.width)) }
+        else { f.draft.draw_entry_arrow(r, door) }
+    }
+    if room.kind == .Stairs {
+        s.draw_stairs(mut f.draft, room)
+        return
+    }
+    let set = s.rooms[i].fittings
+    for item in set.pieces { f.draft.draw_fitting(room, item, set.setup) }
+}
+
+fn FloorDraft.dimension_walls(mut f: FloorDraft, metric: bool) {
+    let stops = f.stops
+    for i in 0..stops.len() {
+        let stop = stops[i]
+        if stops[0..i].any({ other => other.shares_line(stop) }) { continue }
+        let points = [other.position for other in stops if other.shares_line(stop)]
+        let away = outward(stop.side)
+        f.draft.chain(points, stop.side.upright(), stop.line + away * f.draft.paper(11.0), stop.line + away * f.draft.paper(1.0), metric)
+    }
+}
+
+fn FloorDraft.dimension_floor(mut f: FloorDraft, drawn: house.Rect, metric: bool) {
+    if f.bounds.is_empty() { return }
+    for side in house.SIDES {
+        let i = side.index()
+        let away = outward(side)
+        let from = drawn.line(side) + away * f.draft.paper(4.0)
+        let line = drawn.line(side) + away * f.draft.paper(10.5)
+        let step = away * f.draft.paper(6.5)
+        let openings = merged(f.openings[i].clone(), house.mm(12.0))
+        let rooms = merged(f.rooms[i].clone(), house.mm(12.0))
+        if openings.len() > rooms.len() {
+            f.draft.chain(openings, side.upright(), line, from, metric)
+            line += step
+        }
+        if rooms.len() > 2 {
+            f.draft.chain(rooms, side.upright(), line, from, metric)
+            line += step
+        }
+        if side is .Front | .Right { continue }
+        let whole = f.bounds.wall(side)
+        f.draft.chain([whole.start, whole.end], side.upright(), line, from, metric)
+    }
+}
+
+fn Draft.mark_cut(mut d: Draft, cut: Cut, letter: str, outer: house.Rect) {
+    let ahead = if cut.from is .Left | .Back { 1.0 } else { -1.0 }
+    let span = if cut.upright { outer.along() } else { outer.across() }
+    let size = d.paper(5.0)
+    for end in ENDS {
+        let start = (if end < 0.0 { span.start } else { span.end }) + end * d.paper(1.0)
+        let corner = start + end * size
+        let tip = along(cut.upright, corner, cut.at + ahead * d.paper(3.0))
+        d.path([along(cut.upright, start, cut.at), along(cut.upright, corner, cut.at), tip], .Section)
+        for wing in ENDS { d.line(tip, along(cut.upright, corner + wing * d.paper(0.8), cut.at + ahead * d.paper(2.0)), .Section) }
+        d.notes.push(Note { at: along(cut.upright, start + end * size * 0.6, cut.at - ahead * d.paper(2.4)), text: letter.clone(), size: 3.0, bold: true, layer: .Section })
+    }
+}
+
+fn cut_letter(i: u64) -> str { if i == 0 { "A" } else { "B" } }
+
+fn Survey.floor_walls(s: Survey, level: i32, ratio: f64) -> FloorDraft {
+    let f = FloorDraft { draft: Draft { ratio }, level, bounds: s.floor_bounds(level) }
+    for i in 0..s.plan.spaces.len() { if s.plan.spaces[i].floor == level { s.draw_room(mut f, i) } }
+    for inner in s.doors { if s.floor_of(inner) == level { s.draw_inner_door(mut f.draft, inner) } }
+    for c in s.frame.columns { if c.storeys > level { f.solid.push(c.bounds) } }
+    f.draft.union(f.solid, .Some(.Wall), .WallFill)
+    f
+}
+
+fn Survey.floor_draft(s: Survey, level: i32, ratio: f64) -> Draft {
+    let f = s.floor_walls(level, ratio)
+    let metric = s.plan.metric
+    let partition = house.mm(s.plan.appearance.partition_mm.to_f64() * 0.5)
+    let drawn = [room.bounds for room in s.plan.spaces if room.floor == level || (room.floor == level + 1 && room.kind == .Balcony)]
+    f.dimension_walls(metric)
+    let measured: Vec<house.Rect> = []
+    for inner in s.doors {
+        if s.floor_of(inner) != level || inner.form.kind == .Outside { continue }
+        if f.draft.dimension_door(inner.door, partition, f.solid, measured, metric) is .Some(r) { measured.push(r) }
+    }
+    let taken = f.solid.clone()
+    for r in measured { taken.push(r) }
+    for n in f.draft.notes { taken.push(f.draft.reserved(n)) }
+    s.mark_balconies_above(mut f.draft, level, mut taken)
+    for i in 0..s.plan.spaces.len() {
+        let room = s.plan.spaces[i]
+        if room.floor == level && !(room.kind is .Stairs | .Cutout) { s.label_room(mut f.draft, i, taken) }
+    }
+    if s.plan.plot.is_flat() {
+        f.draft.polygon(s.plan.plot.outline(.Land), .Outline)
+        drawn.push(s.plan.plot.land())
+    }
+    f.dimension_floor(enclosing(drawn), metric)
+    let outer = f.draft.extent()
+    if !f.bounds.is_empty() { for i in 0..s.cuts.len() { f.draft.mark_cut(s.cuts[i], cut_letter(i), outer) } }
+    f.draft
+}

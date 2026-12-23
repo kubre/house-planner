@@ -1,0 +1,173 @@
+namespace drawings
+
+const BLACK: u32 = 0x111111
+const GREY: u32 = 0x4c5357
+const BORDER: house.Rect = house.Rect { x: 36.0, y: 36.0, w: 1428.0, h: 988.0 }
+const BODY: house.Rect = house.Rect { x: 54.0, y: 50.0, w: 1392.0, h: 884.0 }
+const DRAWING_AREA: house.Rect = house.Rect { x: 54.0, y: 50.0, w: 892.0, h: 884.0 }
+const TITLE_HEIGHT: f64 = 76.0
+const ROW_HEIGHT: f64 = 30.0
+const ROWS_PER_SHEET: u64 = 26
+const SIDE_TABLE: house.Point = house.Point { x: 970.0, y: 200.0 }
+const TABLE_START: house.Point = house.Point { x: 56.0, y: 72.0 }
+
+struct Cell { text: str, swatch: Option<u32> = .None }
+
+struct Table {
+    title: str
+    at: house.Point
+    widths: Vec<f64>
+    rows: Vec<Vec<Cell>>
+}
+
+struct Remark {
+    text: str
+    at: house.Point = house.Point {}
+    size: f64 = 13.0
+    bold: bool = false
+    color: u32 = GREY
+    fit: f64 = 0.0
+}
+
+struct Drawing {
+    draft: Draft
+    origin: house.Point
+    titled: bool = false
+}
+
+pub struct Sheet {
+    pub title: str
+    pub ratio: Option<f64> = .None
+    drawings: Vec<Drawing> = []
+    tables: Vec<Table> = []
+    remarks: Vec<Remark> = []
+    north: Option<house.Point> = .None
+}
+
+pub struct TitleBlock {
+    pub project: str
+    pub date: str
+    pub metric: bool
+    pub north: Option<f64> = .None
+}
+
+pub fn title_block(plan: house.Plan, date: str) -> TitleBlock {
+    TitleBlock { project: plan.name.clone(), date: date.clone(), metric: plan.metric, north: if plan.plot.sun.north_set { .Some(plan.plot.sun.north) } else { .None } }
+}
+
+pub fn issue_date() -> str needs { std.sys.Clock } {
+    let now = std.time.Timestamp { ns: std.time.wall_ns() }
+    std.time.format_civil(std.time.local(now) ?? std.time.utc(now), "%d %b %Y")
+}
+
+fn scale_text(ratio: f64) -> str { "1:${std.text.fmt_f64_fixed(ratio, 0)}" }
+
+pub fn Sheet.detail(s: Sheet) -> str { if s.ratio is .Some(ratio) { scale_text(ratio) } else { "Table" } }
+
+fn cell(text: str) -> Cell { Cell { text: text.clone() } }
+fn cells(texts: [str]) -> Vec<Cell> { [cell(text) for text in texts] }
+
+fn page_extent(d: Draft) -> house.Rect {
+    let r = d.extent()
+    let scale = d.scale()
+    house.rect(r.x * scale, r.y * scale, r.w * scale, r.h * scale)
+}
+
+fn placed_in(move draft: Draft, frame: house.Rect, titled: bool = false) -> Drawing {
+    let r = page_extent(draft)
+    Drawing { draft, origin: house.point(frame.mid_x() - r.mid_x(), frame.mid_y() - r.mid_y()), titled }
+}
+
+fn write(mut c: canvas.Canvas, text: str, x: f64, y: f64, size: f64, color: u32, bold: bool = false, fit: f64 = 0.0, align: f64 = 0.0) {
+    c.label(text, x, y, canvas.Text { size, color: canvas.rgb(color), bold, fit, align })
+}
+
+fn rule(mut c: canvas.Canvas, x1: f64, y1: f64, x2: f64, y2: f64, color: u32, width: f64) { c.draw_line(x1, y1, x2, y2, canvas.rgb(color), width) }
+
+pub fn Sheet.paint(s: Sheet, mut c: canvas.Canvas, block: TitleBlock, number: u64) {
+    s.paint_frame(mut c, block, number)
+    for d in s.drawings { d.draft.paint(mut c, d.origin) }
+    for t in s.tables { t.paint(mut c) }
+    for r in s.remarks { write(mut c, r.text, r.at.x, r.at.y, r.size, r.color, r.bold, r.fit) }
+    if s.north is .Some(at) { paint_north(mut c, at, block.north) }
+}
+
+fn title_cell(mut c: canvas.Canvas, x: f64, w: f64, name: str, value: str) {
+    let top = BORDER.bottom() - TITLE_HEIGHT
+    write(mut c, name, x + 10.0, top + 16.0, 10.0, GREY)
+    write(mut c, value, x + 10.0, top + 45.0, 17.0, BLACK, true, w - 20.0)
+}
+
+fn Sheet.paint_frame(s: Sheet, mut c: canvas.Canvas, block: TitleBlock, number: u64) {
+    c.fill_rect(0.0, 0.0, PAGE_WIDTH, PAGE_HEIGHT, canvas.rgb(0xffffff))
+    c.stroke_rect(BORDER.x, BORDER.y, BORDER.w, BORDER.h, canvas.rgb(BLACK), 1.8)
+    let top = BORDER.bottom() - TITLE_HEIGHT
+    rule(mut c, BORDER.x, top, BORDER.right(), top, BLACK, 1.4)
+    for x in [620.0f64, 980.0, 1130.0, 1290.0] { rule(mut c, x, top, x, BORDER.bottom(), BLACK, 0.7) }
+    title_cell(mut c, BORDER.x, 584.0, "PROJECT", block.project)
+    title_cell(mut c, 620.0, 360.0, "DRAWING", s.title)
+    title_cell(mut c, 980.0, 150.0, "SCALE", if s.ratio is .Some(ratio) { "${scale_text(ratio)} at A3" } else { "Not to scale" })
+    title_cell(mut c, 1130.0, 160.0, "DATE", block.date)
+    title_cell(mut c, 1290.0, BORDER.right() - 1290.0, "SHEET", if number < 10 { "0$number" } else { "$number" })
+    write(mut c, "Concept drawing. An architect and an engineer must check it before you build.", BORDER.x + 10.0, top + 65.0, 10.0, GREY)
+    write(mut c, if block.metric { "Dimensions in mm. Levels in m." } else { "Dimensions in feet and inches." }, 1300.0, top + 65.0, 10.0, GREY)
+}
+
+fn Table.paint(t: Table, mut c: canvas.Canvas) {
+    write(mut c, t.title, t.at.x, t.at.y, 16.0, BLACK, true)
+    let total: f64 = 0.0
+    for w in t.widths { total += w }
+    let y = t.at.y + 16.0
+    let bottom = y + ROW_HEIGHT * t.rows.len().to_f64()
+    c.fill_rect(t.at.x, y, total, ROW_HEIGHT, canvas.rgb(0xe4e7e8))
+    for i in 0..t.rows.len() {
+        let row = y + ROW_HEIGHT * i.to_f64()
+        rule(mut c, t.at.x, row, t.at.x + total, row, GREY, 0.6)
+        let x = t.at.x
+        for k in 0..t.rows[i].len() {
+            t.rows[i][k].paint(mut c, x, row, t.widths[k], i == 0)
+            x += t.widths[k]
+        }
+    }
+    rule(mut c, t.at.x, bottom, t.at.x + total, bottom, GREY, 0.6)
+    let x = t.at.x
+    rule(mut c, x, y, x, bottom, GREY, 0.6)
+    for w in t.widths {
+        x += w
+        rule(mut c, x, y, x, bottom, GREY, 0.6)
+    }
+}
+
+fn Cell.paint(cell: Cell, mut c: canvas.Canvas, x: f64, y: f64, width: f64, heading: bool) {
+    let middle = y + ROW_HEIGHT * 0.5
+    let .Some(color) = cell.swatch else {
+        write(mut c, cell.text, x + 9.0, middle, if heading { 12.0 } else { 13.0 }, BLACK, heading, width - 16.0)
+        return
+    }
+    c.fill_rect(x + 9.0, y + 8.0, 14.0, 14.0, canvas.rgb(color))
+    c.stroke_rect(x + 9.0, y + 8.0, 14.0, 14.0, canvas.rgb(GREY), 0.6)
+    write(mut c, cell.text, x + 30.0, middle, 13.0, BLACK, false, width - 36.0)
+}
+
+fn paint_north(mut c: canvas.Canvas, at: house.Point, north: Option<f64>) {
+    let .Some(degrees) = north else {
+        write(mut c, "North not set", at.x + 34.0, at.y, 13.0, GREY, false, 0.0, 1.0)
+        return
+    }
+    let ink = canvas.rgb(BLACK)
+    c.save()
+    c.translate(at.x, at.y)
+    c.rotate(degrees * std.f64.PI / 180.0)
+    c.stroke_circle(0.0, 0.0, 25.0, ink, 1.0)
+    for side in ENDS {
+        c.move_to(0.0, -25.0)
+        c.line_to(side * 9.0, 16.0)
+        c.line_to(0.0, 9.0)
+        c.close()
+        if side < 0.0 { c.fill(ink) } else { c.stroke(ink, 1.0) }
+    }
+    c.translate(0.0, -37.0)
+    c.rotate(-degrees * std.f64.PI / 180.0)
+    write(mut c, "N", 0.0, 0.0, 15.0, BLACK, true, 0.0, 0.5)
+    c.restore()
+}

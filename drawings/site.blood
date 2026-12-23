@@ -1,0 +1,127 @@
+namespace drawings
+
+fn is_on_site(room: house.Space) -> bool { !(room.kind is .Garden | .Balcony | .Cutout) && (room.is_enclosed() || room.floor > 0) }
+
+@derive(Copy)
+struct PlotSide { side: house.Side, edge: f64, length: f64 }
+
+fn PlotSide.point(s: PlotSide, position: f64, out: f64) -> house.Point { along(s.side.upright(), position, s.edge + outward(s.side) * out) }
+
+fn plot_side(land: house.Rect, side: house.Side) -> PlotSide { PlotSide { side, edge: land.line(side), length: land.wall_length(side) } }
+
+fn side_name(plot: house.Plot, side: house.Side) -> str {
+    let edge = plot.edge(side)
+    if edge.plot_number != 0 { return "PLOT ${edge.plot_number}" }
+    match edge.surrounding {
+        .Neighbour => "NEIGHBOURING HOUSE"
+        .Trees => "TREES"
+        _ => if plot.is_layout_edge(side) { "LAYOUT BOUNDARY" } else { "ADJOINING LAND" }
+    }
+}
+
+fn Draft.add_road(mut d: Draft, plot: house.Plot, s: PlotSide, metric: bool) -> f64 {
+    let width = plot.edge(s.side).road_width
+    let depth = width.min(d.paper(14.0))
+    let near = d.paper(1.0)
+    let before = -d.paper(6.0)
+    let after = s.length + d.paper(6.0)
+    let middle = near + depth * 0.5
+    let gap = d.paper(26.0)
+    for out in [near, near + depth] { d.line(s.point(before, out), s.point(after, out), .Detail) }
+    d.line(s.point(before, middle), s.point(s.length * 0.5 - gap, middle), .Hidden)
+    d.line(s.point(s.length * 0.5 + gap, middle), s.point(after, middle), .Hidden)
+    let name = if s.side == plot.main_road { "MAIN ROAD" } else { "ROAD" }
+    d.notes.push(Note { at: s.point(s.length * 0.5, middle), text: "$name   ${house.site_length(width, metric)} WIDE", size: 2.8, bold: true, upright: s.side.upright() })
+    depth + d.paper(8.0)
+}
+
+fn Draft.add_plot_sides(mut d: Draft, plot: house.Plot, metric: bool) {
+    let land = plot.land()
+    for side in house.SIDES {
+        let s = plot_side(land, side)
+        let reach = d.paper(9.0)
+        if plot.on_road(side) { reach = d.add_road(plot, s, metric) }
+        else { d.notes.push(Note { at: s.point(s.length * 0.5, d.paper(3.0)), text: side_name(plot, side), size: 2.4, upright: side.upright() }) }
+        if side is .Back | .Left { d.chain([0.0, s.length], side.upright(), s.edge - reach, s.edge - d.paper(1.0), metric) }
+    }
+}
+
+fn Survey.add_yard(s: Survey, mut d: Draft, side: house.Side) {
+    let yard = s.plan.yard(side)
+    let edge = s.plan.plot.site_edge(side)
+    for w in yard.walls {
+        let around = [edge.at(w.x, w.y), edge.at(w.right(), w.y), edge.at(w.right(), w.bottom()), edge.at(w.x, w.bottom())]
+        d.area(around, .WallFill)
+        d.polygon(around, .Outline)
+    }
+    if s.plan.plot.edge(side).fence != .EntryGate { return }
+    for g in yard.gates {
+        let leaf = g.w * 0.5
+        let shut = edge.at(g.x + leaf, g.bottom())
+        for x in [g.x, g.right()] {
+            let hinge = edge.at(x, g.bottom())
+            let open = edge.at(x, g.bottom() + leaf)
+            d.line(hinge, open, .Door)
+            d.arc(hinge, open, shut, .Detail)
+        }
+        let text = "GATE ${house.site_length(g.w, s.plan.metric)}"
+        d.notes.push(Note { at: edge.at(g.x + leaf, g.bottom() + d.paper(2.4)), text, size: 1.9, upright: side.upright(), masked: true })
+    }
+}
+
+fn Survey.storeys_text(s: Survey) -> str {
+    let above = (s.plan.roof_floor() ?? s.plan.floors) - 1
+    if above > 0 { "GROUND + $above" } else { "GROUND FLOOR ONLY" }
+}
+
+fn building_center(building: [house.Rect]) -> house.Point {
+    let center = enclosing(building).center()
+    if building.any({ b => b.contains(center) }) { return center }
+    let largest = building[0]
+    for b in building { if b.area() > largest.area() { largest = b } }
+    largest.center()
+}
+
+fn Survey.has_gate_at(s: Survey, side: house.Side, position: f64, margin: f64) -> bool {
+    if s.plan.plot.edge(side).fence != .EntryGate { return false }
+    let edge = s.plan.plot.site_edge(side)
+    for g in s.plan.yard(side).gates {
+        let center = edge.at(g.mid_x(), g.y)
+        if ((if side.upright() { center.y } else { center.x }) - position).abs() < g.w * 0.5 + margin { return true }
+    }
+    false
+}
+
+fn Survey.add_building(s: Survey, mut d: Draft, building: [house.Rect]) {
+    d.union(building, .Some(.Wall), .BuildingFill)
+    if building.is_empty() { return }
+    let extent = enclosing(building)
+    let center = building_center(building)
+    d.note(house.point(center.x, center.y - d.paper(2.0)), "BUILDING", 2.8, true)
+    d.note(house.point(center.x, center.y + d.paper(2.0)), s.storeys_text(), 2.0)
+    let land = s.plan.plot.land()
+    for side in house.SIDES {
+        if s.plan.plot.gap_to(extent, side) < house.mm(50.0) { continue }
+        let run = extent.wall(side)
+        let middle = run.start + run.length() * (if s.has_gate_at(side, run.start + run.length() * 0.72, d.paper(2.0)) { 0.28 } else { 0.72 })
+        d.chain([land.line(side), extent.line(side)], !side.upright(), middle, middle, s.plan.metric)
+    }
+}
+
+fn Survey.site_draft(s: Survey, ratio: f64) -> Draft {
+    let d = Draft { ratio }
+    let plot = s.plan.plot
+    d.polygon(plot.outline(.Land), .Land)
+    if plot.has_setbacks() { d.polygon(plot.outline(.Buildable), .Setback) }
+    for room in s.plan.spaces {
+        if room.kind != .Balcony || room.floor == 0 { continue }
+        d.rect(room.bounds, .Hidden)
+        d.masked_note(room.bounds.center(), "BALCONY", 1.9)
+    }
+    let building = [room.bounds for room in s.plan.spaces if is_on_site(room)]
+    s.add_building(mut d, building)
+    d.add_plot_sides(plot, s.plan.metric)
+    for side in house.SIDES { s.add_yard(mut d, side) }
+    d.add_title("Site plan")
+    d
+}

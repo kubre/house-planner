@@ -1,0 +1,57 @@
+namespace drawings.symbols
+
+const PAPER: u32 = 0xffffff
+const INK: u32 = 0x202e39
+const PINE: u32 = 0x006b78
+const WOOD: u32 = 0xc99362
+const WALNUT: u32 = 0x9c714d
+const LINEN: u32 = 0xfff9ed
+const SLATE: u32 = 0x45575b
+
+fn fill(mut c: canvas.Canvas, r: house.Rect, color: u32, radius: f64 = 0.0, opacity: f64 = 1.0) {
+    c.fill_rect(r.x, r.y, r.w, r.h, canvas.rgb(color).fade(opacity), radius)
+}
+
+fn border(mut c: canvas.Canvas, r: house.Rect, color: u32, width: f64, radius: f64 = 0.0) {
+    c.stroke_rect(r.x, r.y, r.w, r.h, canvas.rgb(color), width, radius)
+}
+
+fn line(mut c: canvas.Canvas, x1: f64, y1: f64, x2: f64, y2: f64, color: u32, width: f64, opacity: f64 = 1.0) {
+    c.draw_line(x1, y1, x2, y2, canvas.rgb(color).fade(opacity), width)
+}
+
+fn circle(mut c: canvas.Canvas, x: f64, y: f64, radius: f64, color: u32, opacity: f64 = 1.0) {
+    c.fill_circle(x, y, radius, canvas.rgb(color).fade(opacity))
+}
+
+fn ring(mut c: canvas.Canvas, x: f64, y: f64, radius: f64, color: u32, width: f64) {
+    c.stroke_circle(x, y, radius, canvas.rgb(color), width)
+}
+
+fn polygon(mut c: canvas.Canvas, points: [house.Point], color: u32, opacity: f64 = 1.0) {
+    for p in points { c.line_to(p.x, p.y) }
+    c.close()
+    c.fill(canvas.rgb(color).fade(opacity))
+}
+
+fn slab(mut c: canvas.Canvas, r: house.Rect, top: u32, outline: u32, radius: f64 = 0.18, width: f64 = 0.065) {
+    fill(mut c, r.moved(0.07, 0.14), INK, radius, 0.12)
+    fill(mut c, r, top, radius)
+    border(mut c, r, outline, width, radius)
+}
+
+fn turn(mut c: canvas.Canvas, quarters: u64) {
+    match quarters % 4 {
+        0 => ()
+        2 => c.scale(-1.0, -1.0)
+        q => c.rotate(q.to_f64() * std.f64.HALF_PI)
+    }
+}
+
+fn enter(mut c: canvas.Canvas, r: house.Rect, quarters: u64) -> house.Size {
+    let size = r.size(quarters)
+    c.translate(r.mid_x(), r.mid_y())
+    turn(mut c, quarters)
+    c.translate(-size.width * 0.5, -size.depth * 0.5)
+    size
+}

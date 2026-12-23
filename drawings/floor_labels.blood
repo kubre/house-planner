@@ -1,0 +1,125 @@
+namespace drawings
+
+fn covered(taken: [house.Rect], r: house.Rect) -> f64 {
+    let sum: f64 = 0.0
+    for t in taken { sum += t.overlap_area(r) }
+    sum
+}
+
+fn Draft.reserved(d: Draft, n: Note) -> house.Rect {
+    let w = d.width_of(n.text, n.size, n.bold) + d.paper(1.6)
+    let h = d.paper(n.size + 1.2)
+    if n.upright { house.rect(n.at.x - h * 0.5, n.at.y - w * 0.5, h, w) } else { house.rect(n.at.x - w * n.align, n.at.y - h * 0.5, w, h) }
+}
+
+fn area_value(square_feet: f64, metric: bool) -> str {
+    if metric { "${std.text.fmt_f64_fixed(square_feet * house.METRES_PER_FOOT * house.METRES_PER_FOOT, 2)} m²" }
+    else { "${std.text.fmt_f64_fixed(square_feet, 2)} ft²" }
+}
+
+fn area_number(r: house.Rect, metric: bool) -> str { std.text.fmt_f64_fixed(r.area() * (if metric { house.METRES_PER_FOOT * house.METRES_PER_FOOT } else { 1.0 }), 2) }
+
+fn size_value(r: house.Rect, metric: bool) -> str {
+    if metric { "${std.text.fmt_f64_fixed(r.w * 304.8, 0)} × ${std.text.fmt_f64_fixed(r.h * 304.8, 0)}" }
+    else { "${house.short_length(r.w, false)} × ${house.short_length(r.h, false)}" }
+}
+
+const LEAST_LABEL: f64 = 0.72
+
+fn turned(s: house.Size, upright: bool) -> house.Size { if upright { house.Size { width: s.depth, depth: s.width } } else { s } }
+
+@derive(Copy)
+struct Spot { center: house.Point, hidden: f64 = 0.0 }
+
+fn best_spot(inside: house.Rect, size: house.Size, spare: house.Size, taken: [house.Rect], pieces: [house.Rect]) -> Spot {
+    let best = Spot { center: inside.center() }
+    let lowest: f64 = 1e9
+    for j in 0i32..9 {
+        for i in 0i32..9 {
+            let away = house.point((i.to_f64() / 8.0 - 0.5) * spare.width, (j.to_f64() / 8.0 - 0.5) * spare.depth)
+            let center = house.point(inside.mid_x() + away.x, inside.mid_y() + away.y)
+            let r = house.Rect.around(center, size.width, size.depth)
+            let hidden = covered(taken, r)
+            let cost = 0.05 * away.x.hypot(away.y) + 4.0 * hidden + covered(pieces, r)
+            if cost < lowest - house.EPSILON {
+                lowest = cost
+                best = Spot { center, hidden }
+            }
+        }
+    }
+    best
+}
+
+fn Survey.label_room(s: Survey, mut d: Draft, i: u64, taken: [house.Rect]) {
+    for n in s.room_label(d, i, std.text.upper(s.plan.spaces[i].title()), taken) { d.notes.push(Note { masked: true, ..n.clone() }) }
+}
+
+fn Survey.room_label(s: Survey, d: Draft, i: u64, name: str, taken: [house.Rect]) -> Vec<Note> {
+    let room = s.plan.spaces[i]
+    let metric = s.plan.metric
+    let inside = if room.is_enclosed() || room.kind.is_deck() { s.plan.clear_inside(room) } else { room.bounds }
+    let size = size_value(inside, metric)
+    let name_size = 2.7
+    let text_size = 2.2
+    let margin = d.paper(1.0)
+    let width = d.width_of(name, name_size, true).max(d.width_of(size, text_size, false)) + margin
+    let upright = inside.w - margin < width * LEAST_LABEL && inside.h > inside.w * 1.5
+    let across = if upright { inside.h } else { inside.w }
+    let down = if upright { inside.w } else { inside.h }
+    let largest = if upright { 0.8 } else { 1.0 }
+    if width * largest > across - margin || upright {
+        let shrink = ((across - margin) / width).min(largest).max(LEAST_LABEL)
+        name_size *= shrink
+        text_size *= shrink
+        width *= shrink
+    }
+    let step = d.paper(text_size * 1.45)
+    let first = d.paper(name_size)
+    let name_width = d.width_of(name, name_size, true) + margin
+    let crowded = d.paper(1.5) * d.paper(1.5)
+    let least = turned(house.Size { width, depth: first + 2.0 * step }, upright)
+    let zone = house.Rect.around(inside.center(), inside.w.max(least.width), inside.h.max(least.depth))
+    let near = [t for t in taken if t.overlaps(zone)]
+    let quarters = room.facing()
+    let pieces = [room.bounds.placed(f.bounds, quarters) for f in s.rooms[i].fittings.pieces if f.article != .WovenRug]
+    let lines: u64 = if first + 2.0 * step < down - margin { 3 } else if first + step < down { 2 } else { 1 }
+    let height = first
+    let spot = Spot { center: inside.center() }
+    while lines > 0 {
+        height = first + (lines - 1).to_f64() * step
+        let wide = if lines == 1 { name_width } else { width }
+        let spare = house.Size { width: (across - wide - d.paper(3.0)).max(0.0), depth: (down - height - d.paper(1.5)).max(0.0) }
+        spot = best_spot(inside, turned(house.Size { width: wide, depth: height }, upright), turned(spare, upright), near, pieces)
+        if lines == 1 || spot.hidden < (if lines == 2 { crowded } else { house.EPSILON }) { break }
+        lines -= 1
+    }
+    let line = (if upright { spot.center.x } else { spot.center.y }) - height * 0.5 + first * 0.5
+    let middle = if upright { spot.center.y } else { spot.center.x }
+    let notes: Vec<Note> = [Note { at: along(upright, middle, line), text: name.clone(), size: name_size, bold: true, upright }]
+    line += (first + step) * 0.5
+    if lines > 1 { notes.push(Note { at: along(upright, middle, line), text: size, size: text_size, upright }) }
+    if lines > 2 { notes.push(Note { at: along(upright, middle, line + step), text: area_value(inside.area(), metric), size: text_size, upright }) }
+    notes
+}
+
+fn Survey.mark_balconies_above(s: Survey, mut d: Draft, level: i32, mut taken: Vec<house.Rect>) {
+    let text = "BALCONY ABOVE"
+    let away = d.paper(1.8)
+    let wide = d.width_of(text, 1.9, false)
+    for room in s.plan.spaces {
+        if room.floor != level + 1 || room.kind != .Balcony { continue }
+        let r = room.bounds
+        d.rect(r, .Hidden)
+        let best = r.bottom() + away
+        let lowest: f64 = 1e9
+        for y in [r.bottom() + away, r.bottom() - away, r.y + away, r.y - away] {
+            let hidden = covered(taken, house.rect(r.mid_x() - wide * 0.5, y - away * 0.5, wide, away))
+            if hidden < lowest - house.EPSILON {
+                lowest = hidden
+                best = y
+            }
+        }
+        d.masked_note(house.point(r.mid_x(), best), text, 1.9)
+        taken.push(d.reserved(d.notes[d.notes.len() - 1]))
+    }
+}

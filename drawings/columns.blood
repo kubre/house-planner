@@ -1,0 +1,121 @@
+namespace drawings
+
+const GRID_LETTERS: str = "ABCDEFGHJKLMNPQRSTUVWXYZ"
+
+struct ColumnType { width: i32, length: i32, storeys: i32, count: u64 = 1 }
+
+fn grid_name(index: u64, letters: bool) -> str {
+    if !letters { return "${index + 1}" }
+    let count = GRID_LETTERS.len()
+    let last = GRID_LETTERS[index % count..index % count + 1].clone()
+    if index < count { return last }
+    let first = index / count - 1
+    "${GRID_LETTERS[first..first + 1]}$last"
+}
+
+fn type_of(types: [ColumnType], c: house.Column) -> Option<u64> {
+    let width = millimetres(c.bounds.shorter())
+    let length = millimetres(c.bounds.longer())
+    types.find_index { t => t.width == width && t.length == length && t.storeys == c.storeys }
+}
+
+fn column_types(columns: [house.Column]) -> Vec<ColumnType> {
+    let types: Vec<ColumnType> = []
+    for c in columns {
+        if type_of(types, c) is .Some(i) { types[i].count += 1 }
+        else { types.push(ColumnType { width: millimetres(c.bounds.shorter()), length: millimetres(c.bounds.longer()), storeys: c.storeys }) }
+    }
+    types
+}
+
+fn spread(move marks: Vec<f64>, least: f64) -> Vec<f64> {
+    for _ in 0..100 {
+        let moved = false
+        for i in 1..marks.len() {
+            let missing = least - (marks[i] - marks[i - 1])
+            if missing < house.mm(2.0) { continue }
+            marks[i - 1] -= missing * 0.5
+            marks[i] += missing * 0.5
+            moved = true
+        }
+        if !moved { break }
+    }
+    marks
+}
+
+fn columns_on(centers: [f64], line: f64) -> u64 {
+    let near = [c for c in centers if (c - line).abs() <= house.mm(12.0)]
+    near.len()
+}
+
+fn grid_lines(centers: [f64]) -> Vec<f64> {
+    let places = merged(centers.to_vec(), house.mm(12.0))
+    let lines: Vec<f64> = []
+    let start: f64 = -1e9
+    for place in places {
+        if place - start >= house.mm(230.0) {
+            start = place
+            lines.push(place)
+        } else if columns_on(centers, place) > columns_on(centers, lines[lines.len() - 1]) { lines[lines.len() - 1] = place }
+    }
+    lines
+}
+
+fn grid_offset(lines: [f64], center: f64) -> f64 {
+    let offset = center - lines[0]
+    for line in lines { if (center - line).abs() < offset.abs() { offset = center - line } }
+    if offset.abs() <= house.mm(12.0) { 0.0 } else { offset }
+}
+
+fn Draft.add_grid(mut d: Draft, lines: [f64], upright: bool, extent: house.Rect, metric: bool) {
+    let across = if upright { extent.across() } else { extent.along() }
+    let bend = across.start - d.paper(14.0)
+    let end = across.start - d.paper(21.0)
+    let radius = d.paper(4.0)
+    d.chain(lines.to_vec(), upright, across.start - d.paper(8.0), across.start - d.paper(1.0), metric)
+    let marks = spread(lines.to_vec(), radius * 2.2)
+    for i in 0..lines.len() {
+        d.line(along(upright, lines[i], bend), along(upright, lines[i], across.end + d.paper(5.0)), .Grid)
+        d.line(along(upright, marks[i], end), along(upright, lines[i], bend), .Dimension)
+        let center = along(upright, marks[i], end - radius)
+        d.ring(center, radius, .Dimension)
+        d.note(center, grid_name(i, upright), 2.6, true)
+    }
+}
+
+fn Draft.label_column(mut d: Draft, r: house.Rect, name: str, down: f64, right: f64, metric: bool) {
+    let x = r.right() + d.paper(0.8)
+    let y = r.y - d.paper(1.4)
+    d.notes.push(Note { at: house.point(x, y), text: name.clone(), size: 2.2, align: 0.0, bold: true, masked: true })
+    for upright in [true, false] {
+        let offset = if upright { down } else { right }
+        if offset == 0.0 { continue }
+        let toward = if upright { if offset > 0.0 { "down" } else { "up" } } else { if offset > 0.0 { "right" } else { "left" } }
+        let length = if metric { std.text.fmt_f64_fixed(offset.abs() * 304.8, 0) } else { house.short_length(offset.abs(), false) }
+        y -= d.paper(2.6)
+        d.notes.push(Note { at: house.point(x, y), text: "$length $toward", size: 1.9, align: 0.0, masked: true })
+    }
+}
+
+fn Survey.column_draft(s: Survey, ratio: f64) -> Draft {
+    let d = Draft { ratio }
+    let columns = s.frame.columns
+    let slab = [room.bounds for room in s.plan.spaces if room.floor == 1 && (room.is_enclosed() || room.kind.is_deck())]
+    d.union(slab, .Some(.Hidden), .BuildingFill)
+    for beam in s.frame.beams { d.rect(beam, .Hidden) }
+    let solid = [c.bounds for c in columns]
+    d.union(solid, .Some(.Wall), .WallFill)
+    let extent = d.extent()
+    let across = [r.mid_x() for r in solid]
+    let down = [r.mid_y() for r in solid]
+    let numbered = grid_lines(across)
+    let lettered = grid_lines(down)
+    d.add_grid(numbered, false, extent, s.plan.metric)
+    d.add_grid(lettered, true, extent, s.plan.metric)
+    let types = column_types(columns)
+    for c in columns {
+        let name = "C${(type_of(types, c) ?? 0) + 1}"
+        d.label_column(c.bounds, name, grid_offset(lettered, c.bounds.mid_y()), grid_offset(numbered, c.bounds.mid_x()), s.plan.metric)
+    }
+    d
+}

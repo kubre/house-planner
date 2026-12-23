@@ -1,0 +1,77 @@
+namespace drawings
+
+@derive(Copy)
+struct Piece { bounds: house.Rect, quarters: u64, size: house.Size }
+
+fn Piece.point(p: Piece, x: f64, y: f64) -> house.Point { at(p.bounds, p.quarters, x, y) }
+
+fn Draft.part(mut d: Draft, p: Piece, x: f64, y: f64, w: f64, h: f64) { d.rect(p.bounds.placed(house.rect(x, y, w, h), p.quarters), .Fixture) }
+fn Draft.edge(mut d: Draft, p: Piece, x1: f64, y1: f64, x2: f64, y2: f64) { d.line(p.point(x1, y1), p.point(x2, y2), .Fixture) }
+
+fn Draft.draw_plant(mut d: Draft, center: house.Point, radius: f64) {
+    d.ring(center, radius, .Fixture)
+    for i in 0i32..4 {
+        let angle = i.to_f64() * std.f64.PI * 0.25
+        let x = radius * angle.cos()
+        let y = radius * angle.sin()
+        d.line(house.point(center.x - x, center.y - y), house.point(center.x + x, center.y + y), .Fixture)
+    }
+}
+
+fn Draft.draw_fitting(mut d: Draft, room: house.Space, item: house.Fitting, setup: house.Setup) {
+    let quarters = room.facing()
+    let bounds = room.bounds.placed(item.bounds, quarters)
+    let turned = (quarters + item.turn) % 4
+    let p = Piece { bounds, quarters: turned, size: bounds.size(turned) }
+    let w = p.size.width
+    let h = p.size.depth
+    let radius = bounds.shorter() * 0.5
+    match item.article {
+        .WovenRug | .ExerciseMat => return
+        .Houseplant | .LargePlant | .ShadeTree | .FruitTree | .Flowers | .Herbs => {
+            d.draw_plant(bounds.center(), radius)
+            return
+        }
+        .Drain | .FloorLamp | .PedestalTable | .WaterBowl | .WaterTank | .Brazier => {
+            d.ring(bounds.center(), radius, .Fixture)
+            return
+        }
+        _ => d.rect(bounds, .Fixture)
+    }
+    match item.article {
+        .SingleFrame | .DoubleFrame | .QueenFrame | .KingFrame => {
+            let pillows: u64 = if w > 4.0 { 2 } else { 1 }
+            let width = w / pillows.to_f64()
+            for i in 0..pillows { d.part(p, (i.to_f64() + 0.1) * width, 0.25, width * 0.8, 1.2) }
+            d.edge(p, 0.0, 1.9, w, 1.9)
+        }
+        .SmallSofa | .LargeSofa | .Armchair | .Chaise => {
+            let back = (h * 0.28).min(0.75)
+            d.edge(p, 0.0, back, w, back)
+            d.edge(p, back * 0.7, back, back * 0.7, h)
+            d.edge(p, w - back * 0.7, back, w - back * 0.7, h)
+        }
+        .ToiletBowl => {
+            d.part(p, w * 0.05, 0.0, w * 0.9, h * 0.28)
+            d.ring(p.point(w * 0.5, h * 0.62), (w * 0.42).min(h * 0.34), .Fixture)
+        }
+        .Basin => d.ring(bounds.center(), radius * 0.68, .Fixture)
+        .BathBody => d.part(p, w * 0.08, h * 0.08, w * 0.84, h * 0.84)
+        .ShowerBase => {
+            d.edge(p, 0.0, 0.0, w, h)
+            d.edge(p, w, 0.0, 0.0, h)
+        }
+        .KitchenUnit => {
+            let top = room.decor.appliances(setup, item.bounds.w)
+            for part in [top.sink, top.hob] { if part.w > 0.0 { d.rect(room.bounds.placed(part.moved(item.bounds.x, item.bounds.y), quarters), .Fixture) } }
+        }
+        .Wardrobe => d.edge(p, 0.0, h * 0.5, w, h * 0.5)
+        .Refrigerator | .Washer | .Dryer => d.edge(p, 0.0, h * 0.85, w, h * 0.85)
+        .Car => {
+            d.part(p, w * 0.12, h * 0.24, w * 0.76, h * 0.14)
+            d.part(p, w * 0.12, h * 0.72, w * 0.76, h * 0.1)
+        }
+        .SolarPanels | .SolarHeater => d.edge(p, 0.0, 0.0, w, h)
+        _ => ()
+    }
+}

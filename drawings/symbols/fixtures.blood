@@ -1,0 +1,182 @@
+namespace drawings.symbols
+
+fn counter(mut c: canvas.Canvas, r: house.Rect, decor: house.Decor) {
+    let cabinet = decor.palette.materials().cabinet
+    let step = r.w / (r.w / house.mm(600.0)).round().max(1.0)
+    slab(mut c, r, decor.worktop.color(decor.palette), cabinet, 0.08)
+    let x: f64 = 0.0
+    while x < r.w - 0.01 {
+        line(mut c, x + 0.02, r.h - 0.048, x + step - 0.02, r.h - 0.048, cabinet, 0.144)
+        x += step
+    }
+}
+
+fn fruit_bowl(mut c: canvas.Canvas, r: house.Rect, accent: u32) {
+    let x = r.w * 0.66
+    let y = r.h * 0.5
+    circle(mut c, x, y, 0.57, accent)
+    for i in 0u64..6 {
+        let angle = i.to_f64() * 2.4
+        circle(mut c, x + 0.29 * angle.cos(), y + 0.24 * angle.sin(), 0.165, if i % 2 == 1 { 0xf4ac47 } else { 0x94aa55 })
+    }
+    for i in PAIR { circle(mut c, r.w * 0.27 + i * 0.6, r.h * 0.6, 0.22, 0xa6bab8) }
+}
+
+fn sink(mut c: canvas.Canvas, r: house.Rect, decor: house.Decor) {
+    let bowls = decor.sink_bowls(r)
+    let bowl = bowls[0]
+    slab(mut c, r, 0x9daeb1, SLATE, 0.15)
+    for b in bowls {
+        fill(mut c, b, 0xbdcdd0, 0.12)
+        circle(mut c, b.mid_x(), b.mid_y(), 0.094, SLATE)
+    }
+    if decor.sink == .Drainboard {
+        let x = if decor.sink_right { r.x + 0.09 } else { bowl.right() + 0.053 }
+        for i in 0u64..6 {
+            let y = r.y + 0.16 + i.to_f64() * 0.213
+            line(mut c, x, y, x + r.w - bowl.w - 0.218, y, SLATE, 0.03)
+        }
+    }
+    let tap = if decor.sink == .Twin { r.mid_x() } else { bowl.mid_x() }
+    line(mut c, tap, 0.17, tap, 0.68, decor.metal.color(decor.palette), 0.12)
+}
+
+fn hob(mut c: canvas.Canvas, r: house.Rect, cooktop: house.Cooktop) {
+    fill(mut c, r, 0x354348, 0.07)
+    let across: u64 = if r.w < 1.72 { 1 } else { 2 }
+    for i in 0..across { for j in 0u64..2 {
+        let x = r.x + r.w * (i.to_f64() + 0.5) / across.to_f64()
+        let y = r.y + r.h * (j.to_f64() + 0.5) * 0.5
+        ring(mut c, x, y, if i == j { 0.28 } else { 0.236 }, 0xb6c1bc, 0.04)
+        circle(mut c, x, y, 0.1, 0x20272d)
+        if cooktop == .Gas {
+            for end in ENDS {
+                line(mut c, x + end * 0.143, y, x + end * 0.33, y, 0x929da0, 0.067)
+                line(mut c, x, y + end * 0.143, x, y + end * 0.33, 0x929da0, 0.067)
+            }
+        }
+    } }
+}
+
+fn kitchen_unit(mut c: canvas.Canvas, r: house.Rect, setup: house.Setup, decor: house.Decor) {
+    counter(mut c, r, decor)
+    let top = decor.appliances(setup, r.w)
+    sink(mut c, top.sink, decor)
+    if decor.oven {
+        let half = house.mm(300.0)
+        line(mut c, top.hob.mid_x() - half, r.h - 0.038, top.hob.mid_x() + half, r.h - 0.038, 0x293337, 0.096)
+    }
+    hob(mut c, top.hob, decor.cooktop)
+    let free = if decor.sink_right { house.span(top.hob.right(), top.sink.x) } else { house.span(top.sink.right(), top.hob.x) }
+    if free.length() > 1.65 { slab(mut c, house.rect(free.start + 0.27, 0.54, 1.05, 0.85), WOOD, WALNUT, 0.14, 0.04) }
+}
+
+fn squat_pan(mut c: canvas.Canvas, r: house.Rect) {
+    slab(mut c, r, PAPER, 0x859fa0, 0.22)
+    for left in [0.1f64, r.w - 0.42] { for j in 0u64..7 {
+        let y = 0.34 + j.to_f64() * 0.2
+        line(mut c, left, y, left + 0.31, y, 0x9bb3b0, 0.054)
+    } }
+    fill(mut c, house.rect(r.mid_x() - 0.34, 0.16, 0.68, r.h - 0.32), 0xb4c7c7, 0.34)
+    circle(mut c, r.mid_x(), 0.49, 0.22, 0x577276)
+}
+
+fn toilet(mut c: canvas.Canvas, r: house.Rect, kind: house.Toilet) {
+    if kind == .SquatPan {
+        squat_pan(mut c, r)
+        return
+    }
+    let tank = if kind == .WallHung { 0.16 } else { 0.63 }
+    slab(mut c, house.rect(0.01, tank - 0.06, r.w - 0.02, r.h - tank + 0.06), PAPER, 0x789398, 0.58)
+    if kind != .WallHung {
+        slab(mut c, house.rect(0.0, 0.0, r.w, tank), if kind == .Washlet { 0xdde4e3 } else { PAPER }, 0x89a0a2, 0.12)
+        circle(mut c, r.mid_x(), tank * 0.5, 0.088, 0x95a9ac)
+    }
+    fill(mut c, house.rect(0.22, tank + 0.15, r.w - 0.44, r.h - tank - 0.36), 0xc4d8da, 0.42)
+    border(mut c, house.rect(0.19, tank + 0.12, r.w - 0.38, r.h - tank - 0.3), 0x91aaa9, 0.046, 0.45)
+    if kind == .Washlet { line(mut c, 0.23, tank + 0.15, r.w - 0.23, tank + 0.15, PINE, 0.105) }
+}
+
+fn basin(mut c: canvas.Canvas, r: house.Rect, decor: house.Decor) {
+    let x = r.mid_x()
+    let pedestal = decor.basin == .Pedestal
+    slab(mut c, r, if pedestal { 0xfdfefa } else { decor.worktop.color(decor.palette) }, decor.palette.materials().cabinet, if pedestal { 0.31 } else { 0.09 })
+    if decor.basin == .Vessel {
+        let radius = ((r.h - 0.26) * 0.48).min(r.w * 0.42)
+        circle(mut c, x, r.h - radius - 0.039, radius, PAPER)
+        circle(mut c, x, r.h - radius - 0.039, radius - 0.073, 0xc5d3d3)
+    } else { fill(mut c, house.rect(0.15, 0.28, r.w - 0.3, r.h - 0.4), 0xb5ced1, 0.26) }
+    circle(mut c, x, r.mid_y() + 0.11, 0.078, SLATE)
+    line(mut c, x, 0.07, x, 0.44, decor.metal.color(decor.palette), 0.106)
+}
+
+fn bath(mut c: canvas.Canvas, r: house.Rect, decor: house.Decor) {
+    if decor.oval_tub {
+        c.save()
+        c.translate(r.mid_x(), r.mid_y())
+        c.scale(r.w / r.h, 1.0)
+        circle(mut c, 0.0, 0.0, r.h * 0.5, PAPER)
+        ring(mut c, 0.0, 0.0, r.h * 0.485, 0x819ca4, 0.044)
+        circle(mut c, 0.0, 0.0, r.h * 0.422, 0xb2d7dd)
+        c.restore()
+        line(mut c, r.mid_x(), 0.0, r.mid_x(), 0.67, decor.metal.color(decor.palette), 0.1)
+        return
+    }
+    slab(mut c, r, PAPER, 0x819ca4, 0.37)
+    fill(mut c, r.inset(0.22), 0xc1dbe0, 0.6)
+    circle(mut c, 0.67, r.mid_y(), 0.12, SLATE)
+    line(mut c, 0.06, r.mid_y(), 0.55, r.mid_y(), SLATE, 0.1)
+}
+
+fn shower_base(mut c: canvas.Canvas, r: house.Rect) {
+    slab(mut c, r, 0xe5f0f1, 0x86a4a7, 0.05)
+    for y in [0.0f64, r.h] { for x in [0.0f64, r.w] { line(mut c, r.mid_x(), r.mid_y(), x, y, 0x99b7b9, 0.031) } }
+    circle(mut c, r.mid_x(), r.mid_y(), 0.14, SLATE)
+    line(mut c, 0.03, 0.0, 0.03, r.h, 0x62999e, 0.09)
+}
+
+fn refrigerator(mut c: canvas.Canvas, r: house.Rect, decor: house.Decor) {
+    let color = match decor.fridge { .BrushedSteel => 0xcfdbda, .BlackSteel => 0x394849, .CabinetPanel => decor.palette.materials().cabinet }
+    slab(mut c, r, color, 0x566668, 0.1)
+    line(mut c, 0.03, r.h - 0.26, r.w - 0.03, r.h - 0.26, SLATE, 0.06)
+    line(mut c, 0.25, r.h - 0.19, 0.25, r.h, SLATE, 0.12)
+}
+
+fn drain(mut c: canvas.Canvas, r: house.Rect) {
+    fill(mut c, r, SLATE, 0.05)
+    for i in 0u64..4 {
+        let y = 0.06 + i.to_f64() * 0.085
+        line(mut c, 0.06, y, r.w - 0.06, y, LINEN, 0.025)
+    }
+}
+
+pub fn draw_fitting(mut c: canvas.Canvas, item: house.Fitting, setup: house.Setup, decor: house.Decor) {
+    c.save()
+    let size = enter(mut c, item.bounds, item.turn)
+    let r = house.rect(0.0, 0.0, size.width, size.depth)
+    match item.article {
+        .KitchenUnit => kitchen_unit(mut c, r, setup, decor)
+        .SideUnit => {
+            counter(mut c, r, decor)
+            if r.w > 3.6 { plant(mut c, r.w * 0.68, r.mid_y(), 0.48) }
+        }
+        .IslandUnit => {
+            counter(mut c, r, decor)
+            fruit_bowl(mut c, r, decor.palette.materials().accent)
+        }
+        .Refrigerator => refrigerator(mut c, r, decor)
+        .ToiletBowl => {
+            toilet(mut c, r, decor.toilet)
+            if decor.rinse_spray {
+                line(mut c, r.w + 0.214, 0.0, r.w + 0.214, 0.34, decor.metal.color(decor.palette), 0.086)
+                circle(mut c, r.w + 0.214, 0.316, 0.094, SLATE)
+            }
+        }
+        .Basin => basin(mut c, r, decor)
+        .ShowerBase => shower_base(mut c, r)
+        .BathBody => bath(mut c, r, decor)
+        .Drain => drain(mut c, r)
+        _ => draw_product(mut c, item.article, (item.colour ?? decor.palette).materials(), size)
+    }
+    c.restore()
+}

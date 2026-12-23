@@ -1,0 +1,135 @@
+namespace drawings
+
+struct Grid {
+    across: Vec<f64>
+    along: Vec<f64>
+    filled: Vec<bool> = []
+}
+
+fn index_of(values: [f64], value: f64) -> u64 {
+    let low: u64 = 0
+    let high = values.len() - 1
+    while low < high {
+        let middle = (low + high) / 2
+        if values[middle] < value - 1e-4 { low = middle + 1 } else { high = middle }
+    }
+    low
+}
+
+fn Grid.mark(mut g: Grid, areas: [house.Rect], filled: bool) {
+    for r in areas {
+        for y in index_of(g.along, r.y)..index_of(g.along, r.bottom()) {
+            for x in index_of(g.across, r.x)..index_of(g.across, r.right()) { g.filled[(y + 1) * (g.across.len() + 1) + x + 1] = filled }
+        }
+    }
+}
+
+fn Grid.of(areas: [house.Rect]) -> Grid { Grid.of_rest(areas, []) }
+
+fn Grid.of_rest(areas: [house.Rect], without: [house.Rect]) -> Grid {
+    let across: Vec<f64> = []
+    let along: Vec<f64> = []
+    for part in [areas, without] {
+        for r in part {
+            across.push(r.x)
+            across.push(r.right())
+            along.push(r.y)
+            along.push(r.bottom())
+        }
+    }
+    let g = Grid { across: merged(across, 1e-4), along: merged(along, 1e-4) }
+    g.filled = Vec.filled((g.across.len() + 1) * (g.along.len() + 1), false)
+    g.mark(areas, true)
+    g.mark(without, false)
+    g
+}
+
+fn Grid.at(g: Grid, column: u64, row: u64) -> bool { g.filled[row * (g.across.len() + 1) + column] }
+
+fn Grid.largest(g: Grid) -> Option<house.Rect> {
+    let found: Option<house.Rect> = .None
+    let most: f64 = 0.0
+    for top in 1..g.along.len() {
+        let open: Vec<bool> = Vec.filled(g.across.len(), true)
+        for row in top..g.along.len() {
+            let first: u64 = 1
+            for x in 1..g.across.len() {
+                open[x] = open[x] && g.at(x, row)
+                if !open[x] {
+                    first = x + 1
+                    continue
+                }
+                let r = house.rect(g.across[first - 1], g.along[top - 1], g.across[x] - g.across[first - 1], g.along[row] - g.along[top - 1])
+                if r.area() > most {
+                    most = r.area()
+                    found = .Some(r)
+                }
+            }
+        }
+    }
+    found
+}
+
+fn Draft.fill_union(mut d: Draft, g: Grid, layer: Layer) {
+    for row in 1..g.along.len() {
+        let x: u64 = 1
+        while x < g.across.len() {
+            let first = x
+            while g.at(x, row) { x += 1 }
+            if x == first {
+                x += 1
+                continue
+            }
+            let left = g.across[first - 1]
+            d.area(corners(house.rect(left, g.along[row - 1], g.across[x - 1] - left, g.along[row] - g.along[row - 1])), layer)
+        }
+    }
+}
+
+fn Grid.edge(g: Grid, upright: bool, line: u64, step: u64) -> (bool, bool) {
+    let after = if upright { g.at(line, step) } else { g.at(step, line) }
+    let before = if upright { g.at(line - 1, step) } else { g.at(step, line - 1) }
+    (after != before, after)
+}
+
+fn Grid.breaks(g: Grid, upright: bool) -> Vec<f64> {
+    let lines: [f64] = if upright { g.across } else { g.along }
+    let steps: u64 = if upright { g.along.len() } else { g.across.len() }
+    let found: Vec<f64> = []
+    for line in 1..lines.len() + 1 {
+        for step in 1..steps {
+            if g.edge(upright, line, step).0 {
+                found.push(lines[line - 1])
+                break
+            }
+        }
+    }
+    found
+}
+
+fn Draft.outline_union(mut d: Draft, g: Grid, layer: Layer) {
+    for upright in [false, true] {
+        let lines: [f64] = if upright { g.across } else { g.along }
+        let steps: [f64] = if upright { g.along } else { g.across }
+        for line in 1..lines.len() + 1 {
+            let step: u64 = 1
+            while step < steps.len() {
+                let first = step
+                let start = g.edge(upright, line, step)
+                while step < steps.len() && start.0 && g.edge(upright, line, step) == start { step += 1 }
+                if step == first {
+                    step += 1
+                    continue
+                }
+                d.line(along(upright, steps[first - 1], lines[line - 1]), along(upright, steps[step - 1], lines[line - 1]), layer)
+            }
+        }
+    }
+}
+
+fn Draft.union(mut d: Draft, areas: [house.Rect], edge: Option<Layer>, inside: Layer) {
+    if areas.is_empty() { return }
+    let g = Grid.of(areas)
+    d.fill_union(g, inside)
+    if edge is .Some(layer) { d.outline_union(g, layer) }
+}

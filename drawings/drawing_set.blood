@@ -1,0 +1,139 @@
+namespace drawings
+
+const SCALES: [f64; 7] = [50.0, 100.0, 200.0, 250.0, 500.0, 1000.0, 2000.0]
+
+fn fitted(frame: house.Rect, bare: house.Rect, build: |f64| -> Draft) -> Option<Draft> {
+    for ratio in SCALES {
+        if bare.w * UNITS_PER_FOOT / ratio > frame.w || bare.h * UNITS_PER_FOOT / ratio > frame.h { continue }
+        let draft = build(ratio)
+        let r = page_extent(draft)
+        if r.w <= frame.w && r.h <= frame.h { return .Some(draft) }
+    }
+    .None
+}
+
+fn drawing_sheet(title: str, move draft: Draft, frame: house.Rect, titled: bool = false) -> Sheet {
+    let ratio = draft.ratio
+    Sheet { title: title.clone(), ratio: .Some(ratio), drawings: [placed_in(draft, frame, titled)] }
+}
+
+fn Survey.site_sheet(s: Survey) -> Option<Sheet> {
+    let draft = fitted(house.rect(BODY.x, BODY.y, BODY.w - 520.0, BODY.h), s.plan.plot.land(), { ratio => s.site_draft(ratio) })?
+    let sheet = drawing_sheet("Site plan and area statement", draft, DRAWING_AREA, true)
+    let table = s.area_statement()
+    sheet.remarks = s.site_remarks(table.at.x, table.bottom())
+    sheet.tables.push(table)
+    sheet.north = .Some(house.point(BODY.right() - 50.0, BODY.y + 58.0))
+    .Some(sheet)
+}
+
+fn Survey.plan_sheet(s: Survey, title: str, bare: house.Rect, build: |f64| -> Draft) -> Option<Sheet> {
+    let draft = fitted(BODY, bare, build)?
+    if draft.lines.is_empty() { return .None }
+    let sheet = drawing_sheet(title, draft, BODY)
+    sheet.north = .Some(house.point(BODY.right() - 34.0, BODY.y + 48.0))
+    .Some(sheet)
+}
+
+fn Survey.column_sheet(s: Survey) -> Option<Sheet> {
+    if s.frame.columns.is_empty() || s.plan.plot.is_flat() { return .None }
+    let draft = fitted(house.rect(BODY.x, BODY.y, BODY.w - 520.0, BODY.h), s.floor_bounds(1), { ratio => s.column_draft(ratio) })?
+    let sheet = drawing_sheet("Column layout", draft, DRAWING_AREA)
+    let table = s.column_table()
+    sheet.remarks = column_remarks(table.at.x, table.bottom())
+    sheet.tables.push(table)
+    sheet.north = .Some(house.point(BODY.right() - 50.0, BODY.y + 58.0))
+    .Some(sheet)
+}
+
+fn Survey.section_sheet(s: Survey, index: u64) -> Option<Sheet> {
+    let cut = s.cuts[index]
+    let land = s.plan.plot.land()
+    let draft = fitted(BODY, house.rect(0.0, 0.0, land.wall_length(cut.from), 0.0), { ratio => s.section_draft(index, ratio) })?
+    if draft.lines.is_empty() { .None } else { .Some(drawing_sheet("Section ${cut_letter(index)}-${cut_letter(index)}", draft, BODY, true)) }
+}
+
+const VIEWS: [house.Side; 4] = [.Front, .Right, .Back, .Left]
+
+fn Survey.elevation_sheets(s: Survey) -> Vec<Sheet> {
+    let land = s.plan.plot.land()
+    for ratio in SCALES {
+        if ratio > 50.0 && land.longer() * UNITS_PER_FOOT / ratio > BODY.w { continue }
+        let drafts = [s.elevation_draft(side, ratio) for side in VIEWS]
+        if drafts.all({ d => d.lines.is_empty() }) { return [] }
+        let sizes = [page_extent(d) for d in drafts]
+        let widths = [sizes[0].w + sizes[1].w, sizes[2].w + sizes[3].w]
+        let heights = [sizes[0].h.max(sizes[1].h), sizes[2].h.max(sizes[3].h)]
+        let tallest = heights[0].max(heights[1])
+        let paired = widths[0].max(widths[1]) <= BODY.w - 30.0 && tallest <= BODY.h
+        if paired {
+            let together = heights[0] + heights[1] <= BODY.h - 24.0
+            return elevation_pairs(drafts, sizes, widths, heights, together)
+        }
+        if ratio < 100.0 || tallest > BODY.h || sizes.any({ r => r.w > BODY.w }) { continue }
+        return [drawing_sheet("${VIEWS[i].title()} elevation", drafts[i].clone(), BODY, true) for i in 0u64..4]
+    }
+    []
+}
+
+fn elevation_pairs(drafts: [Draft], sizes: [house.Rect], widths: [f64], heights: [f64], together: bool) -> Vec<Sheet> {
+    let spare = BODY.h - heights[0] - heights[1]
+    let sheets: Vec<Sheet> = []
+    for k in 0u64..2 {
+        let first = k * 2
+        let gap = (BODY.w - widths[k]) / 3.0
+        let top = if !together { BODY.y } else if k == 0 { BODY.y + spare * 0.33 } else { BODY.y + spare * 0.67 + heights[0] }
+        let height = if together { heights[k] } else { BODY.h }
+        let left = placed_in(drafts[first].clone(), house.rect(BODY.x + gap, top, sizes[first].w, height), true)
+        let right = placed_in(drafts[first + 1].clone(), house.rect(BODY.x + 2.0 * gap + sizes[first].w, top, sizes[first + 1].w, height), true)
+        if together && k == 1 {
+            sheets[0].drawings.push(left)
+            sheets[0].drawings.push(right)
+            continue
+        }
+        let title = if together { "Elevations" } else { "${VIEWS[first].title()} and ${VIEWS[first + 1].label()} elevations" }
+        sheets.push(Sheet { title, ratio: .Some(drafts[first].ratio), drawings: [left, right] })
+    }
+    sheets
+}
+
+fn Survey.sheets(s: Survey) -> Vec<Sheet> {
+    let sheets: Vec<Sheet> = []
+    let house_plan = !s.plan.plot.is_flat()
+    if s.plan.plot.has_measured_surroundings() && s.location_sheet() is .Some(sheet) { sheets.push(sheet) }
+    if house_plan && s.site_sheet() is .Some(sheet) { sheets.push(sheet) }
+    if s.plan.spaces.is_empty() { return sheets }
+    for level in 0..s.plan.floors {
+        if s.plan_sheet("${s.plan.floor_title(level)} plan", s.floor_bounds(level), { ratio => s.floor_draft(level, ratio) }) is .Some(sheet) { sheets.push(sheet) }
+    }
+    if house_plan {
+        if s.plan.roof_floor() is .None && s.plan_sheet("Roof plan", s.built_bounds(), { ratio => s.roof_draft(ratio) }) is .Some(sheet) { sheets.push(sheet) }
+        if s.column_sheet() is .Some(sheet) { sheets.push(sheet) }
+        for i in 0..s.cuts.len() { if s.section_sheet(i) is .Some(sheet) { sheets.push(sheet) } }
+        for sheet in s.elevation_sheets() { sheets.push(sheet.clone()) }
+    }
+    for sheet in s.opening_sheets() { sheets.push(sheet.clone()) }
+    for sheet in s.room_sheets() { sheets.push(sheet.clone()) }
+    for sheet in s.finish_sheets() { sheets.push(sheet.clone()) }
+    for sheet in s.quantity_sheets() { sheets.push(sheet.clone()) }
+    sheets
+}
+
+pub fn drawing_sheets(plan: house.Plan) -> Vec<Sheet> { survey(plan).sheets() }
+
+pub fn cad_text(sheets: [Sheet]) -> str {
+    let f = CadFile {}
+    f.begin()
+    for s in sheets {
+        for d in s.drawings {
+            if d.titled {
+                f.add(d.draft)
+                continue
+            }
+            let named = d.draft.clone()
+            named.add_title(s.title)
+            f.add(named)
+        }
+    }
+    f.finish()
+}

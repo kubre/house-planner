@@ -1,0 +1,142 @@
+namespace drawings
+
+pub const PAGE_WIDTH: f64 = 1500.0
+pub const PAGE_HEIGHT: f64 = 1060.0
+pub const PAPER_WIDTH_MM: f64 = 420.0
+pub const PAPER_HEIGHT_MM: f64 = 297.0
+const MM_PER_UNIT: f64 = 0.28
+const UNITS_PER_FOOT: f64 = 304.8 / 0.28
+
+@derive(Copy)
+pub struct Line {
+    pub a: house.Point
+    pub b: house.Point
+    pub layer: Layer
+}
+
+@derive(Copy)
+pub struct Arc {
+    pub center: house.Point
+    pub radius: f64
+    pub start: f64
+    pub end: f64
+    pub layer: Layer
+}
+
+@derive(Copy)
+pub struct Area {
+    pub corners: [house.Point; 4]
+    pub layer: Layer
+}
+
+pub struct Note {
+    pub at: house.Point
+    pub text: str
+    pub size: f64
+    pub align: f64 = 0.5
+    pub bold: bool = false
+    pub upright: bool = false
+    pub masked: bool = false
+    pub layer: Layer = .Text
+}
+
+pub struct Draft {
+    pub ratio: f64
+    pub lines: Vec<Line> = []
+    pub arcs: Vec<Arc> = []
+    pub areas: Vec<Area> = []
+    pub notes: Vec<Note> = []
+}
+
+fn ascending(a: f64, b: f64) -> std.Ordering { if a < b { .Less } else if a > b { .Greater } else { .Equal } }
+
+fn merged(move values: Vec<f64>, within: f64) -> Vec<f64> {
+    values.sort_by { a, b => ascending(a, b) }
+    let kept: Vec<f64> = []
+    for v in values { if kept.is_empty() || v - kept[kept.len() - 1] > within { kept.push(v) } }
+    kept
+}
+
+fn at(r: house.Rect, quarters: u64, x: f64, y: f64) -> house.Point {
+    let p = r.placed(house.Rect { x, y }, quarters)
+    house.point(p.x, p.y)
+}
+
+fn along(upright: bool, position: f64, line: f64) -> house.Point { if upright { house.point(line, position) } else { house.point(position, line) } }
+
+fn corners(r: house.Rect) -> [house.Point; 4] {
+    [house.point(r.x, r.y), house.point(r.right(), r.y), house.point(r.right(), r.bottom()), house.point(r.x, r.bottom())]
+}
+
+pub fn Draft.paper(d: Draft, millimetres: f64) -> f64 { millimetres * d.ratio / 304.8 }
+
+fn Draft.line(mut d: Draft, a: house.Point, b: house.Point, layer: Layer) {
+    if a.distance(b) > house.EPSILON { d.lines.push(Line { a, b, layer }) }
+}
+
+fn Draft.path(mut d: Draft, points: [house.Point], layer: Layer) {
+    for i in 1..points.len() { d.line(points[i - 1], points[i], layer) }
+}
+
+fn Draft.polygon(mut d: Draft, points: [house.Point], layer: Layer) {
+    d.path(points, layer)
+    d.line(points[points.len() - 1], points[0], layer)
+}
+
+fn Draft.rect(mut d: Draft, r: house.Rect, layer: Layer) { d.polygon(corners(r), layer) }
+fn Draft.area(mut d: Draft, corners: [house.Point; 4], layer: Layer) { d.areas.push(Area { corners, layer }) }
+fn Draft.ring(mut d: Draft, center: house.Point, radius: f64, layer: Layer) { d.arcs.push(Arc { center, radius, start: 0.0, end: std.f64.TAU, layer }) }
+
+fn Draft.arc(mut d: Draft, center: house.Point, from: house.Point, to: house.Point, layer: Layer) {
+    let start = (from.y - center.y).atan2(from.x - center.x)
+    let turn = (to.y - center.y).atan2(to.x - center.x) - start
+    turn -= (turn / std.f64.TAU).round() * std.f64.TAU
+    d.arcs.push(Arc { center, radius: center.distance(from), start: start + turn.min(0.0), end: start + turn.max(0.0), layer })
+}
+
+fn Draft.note(mut d: Draft, at: house.Point, text: str, size: f64, bold: bool = false) { d.notes.push(Note { at, text: text.clone(), size, bold }) }
+fn Draft.masked_note(mut d: Draft, at: house.Point, text: str, size: f64, bold: bool = false) {
+    d.notes.push(Note { at, text: text.clone(), size, bold, masked: true })
+}
+
+fn Draft.width_of(d: Draft, text: str, size: f64, bold: bool) -> f64 { d.paper(canvas.text_width(text, size / MM_PER_UNIT, bold) * MM_PER_UNIT) }
+
+fn Draft.bounds_of(d: Draft, n: Note) -> house.Rect {
+    let w = d.width_of(n.text, n.size, n.bold)
+    let h = d.paper(n.size) * 1.2
+    if n.upright { house.rect(n.at.x - h * 0.5, n.at.y - w * (1.0 - n.align), h, w) } else { house.rect(n.at.x - w * n.align, n.at.y - h * 0.5, w, h) }
+}
+
+@derive(Copy)
+struct Extent { left: f64 = 1e9, top: f64 = 1e9, right: f64 = -1e9, bottom: f64 = -1e9 }
+
+fn Extent.take(mut e: Extent, p: house.Point) {
+    e.left = e.left.min(p.x)
+    e.top = e.top.min(p.y)
+    e.right = e.right.max(p.x)
+    e.bottom = e.bottom.max(p.y)
+}
+
+fn Arc.point(a: Arc, angle: f64) -> house.Point { house.point(a.center.x + a.radius * angle.cos(), a.center.y + a.radius * angle.sin()) }
+
+fn Extent.take_arc(mut e: Extent, a: Arc) {
+    e.take(a.point(a.start))
+    e.take(a.point(a.end))
+    let quarter = (a.start / std.f64.HALF_PI).ceil() * std.f64.HALF_PI
+    while quarter < a.end {
+        e.take(a.point(quarter))
+        quarter += std.f64.HALF_PI
+    }
+}
+
+pub fn Draft.extent(d: Draft) -> house.Rect {
+    let e = Extent {}
+    for l in d.lines {
+        e.take(l.a)
+        e.take(l.b)
+    }
+    for a in d.arcs { e.take_arc(a) }
+    for a in d.areas { for p in a.corners { e.take(p) } }
+    for n in d.notes { for p in corners(d.bounds_of(n)) { e.take(p) } }
+    if e.right < e.left { house.Rect {} } else { house.rect(e.left, e.top, e.right - e.left, e.bottom - e.top) }
+}

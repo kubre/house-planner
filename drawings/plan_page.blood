@@ -1,0 +1,277 @@
+namespace drawings
+
+const INK: u32 = 0x202e39
+const MUTED: u32 = 0x596b78
+const PINE: u32 = 0x006b78
+const EDGE: u32 = 0xd3dbe0
+const WARNING: u32 = 0xae4e20
+const PLAN_AREA: house.Rect = house.Rect { x: 46.0, y: 114.0, w: 1408.0, h: 806.0 }
+const STRIP_WIDTH: f64 = 27.0
+const STRIP_GAP: f64 = 28.0
+const CHAIN_ROOM: f64 = 50.0
+const PLAN_LAYERS: [Layer; 7] = [.Wall, .WallFill, .Outline, .Detail, .Door, .Window, .Hidden]
+
+pub struct PlanStyle {
+    pub furnished: bool = true
+    pub picture: Option<canvas.Image> = .None
+}
+
+@derive(Copy)
+struct PlanView { origin: house.Point, scale: f64 }
+
+fn PlanView.at(v: PlanView, p: house.Point) -> house.Point { house.point(v.origin.x + p.x * v.scale, v.origin.y + p.y * v.scale) }
+fn PlanView.rect(v: PlanView, r: house.Rect) -> house.Rect { house.rect(v.origin.x + r.x * v.scale, v.origin.y + r.y * v.scale, r.w * v.scale, r.h * v.scale) }
+
+fn PlanView.trace(v: PlanView, mut c: canvas.Canvas, points: [house.Point]) {
+    for p in points {
+        let q = v.at(p)
+        c.line_to(q.x, q.y)
+    }
+    c.close()
+}
+
+fn PlanView.fill(v: PlanView, mut c: canvas.Canvas, points: [house.Point], color: u32) {
+    v.trace(mut c, points)
+    c.fill(canvas.rgb(color))
+}
+
+fn PlanView.fill_rect(v: PlanView, mut c: canvas.Canvas, r: house.Rect, color: u32) {
+    let q = v.rect(r)
+    c.fill_rect(q.x, q.y, q.w, q.h, canvas.rgb(color))
+}
+
+fn plan_ratio(land: house.Rect, frame: house.Rect) -> f64 {
+    let least = (UNITS_PER_FOOT * land.w / frame.w).max(UNITS_PER_FOOT * land.h / frame.h)
+    let step: f64 = if least <= 50.0 { 5.0 } else if least <= 100.0 { 10.0 } else if least <= 250.0 { 25.0 } else if least <= 1000.0 { 50.0 } else { 100.0 }
+    (least / step).ceil() * step
+}
+
+fn paint_tiles(mut c: canvas.Canvas, r: house.Rect, across: bool, step: f64, color: u32, joint: u32) {
+    c.fill_rect(r.x, r.y, r.w, r.h, canvas.rgb(color))
+    let length = if across { r.w } else { r.h }
+    let count = house.limit((length / step).round(), 1.0, 64.0)
+    for i in 1..count.to_u64() {
+        let at = length * i.to_f64() / count
+        if across { rule(mut c, r.x + at, r.y, r.x + at, r.bottom(), joint, 0.95) } else { rule(mut c, r.x, r.y + at, r.right(), r.y + at, joint, 0.95) }
+    }
+}
+
+fn Survey.paint_yard(s: Survey, mut c: canvas.Canvas, v: PlanView, side: house.Side) {
+    let yard = s.plan.yard(side)
+    let edge = s.plan.plot.site_edge(side)
+    if yard.strip is .Some(strip) {
+        let planted = s.plan.plot.edge(side).surface == .PlantedGarden
+        v.fill(mut c, edge_corners(edge, strip), if planted { 0xa8c58c } else { 0xd6d5cb })
+        let count = house.limit((strip.w / 2.5).floor(), 1.0, 30.0).to_u64()
+        for i in 0..count {
+            let x = strip.x + strip.w * (i.to_f64() + (if planted { 0.5 } else { 0.0 })) / count.to_f64()
+            if planted {
+                if yard.tank is .Some(t) && x >= t.x && x <= t.right() { continue }
+                let p = v.at(edge.at(x, strip.mid_y()))
+                symbols.draw_tree(mut c, p.x, p.y, (strip.h * 0.28).min(1.03) * v.scale, i % 3)
+            } else if i > 0 {
+                let a = v.at(edge.at(x, strip.y))
+                let b = v.at(edge.at(x, strip.bottom()))
+                rule(mut c, a.x, a.y, b.x, b.y, 0xbabcb8, 0.8)
+            }
+        }
+    }
+    for wall in yard.walls { v.fill(mut c, edge_corners(edge, wall), 0x374a4c) }
+    if yard.tank is .Some(tank) {
+        v.fill(mut c, edge_corners(edge, tank), 0xd6edf1)
+        let center = v.at(edge.at(tank.mid_x(), tank.mid_y()))
+        write(mut c, "TANK", center.x, center.y, 11.0, 0x22596c, true, v.scale * tank.shorter() - 2.0, 0.5)
+    }
+}
+
+fn edge_corners(edge: house.SiteEdge, r: house.Rect) -> [house.Point; 4] { [edge.at(r.x, r.y), edge.at(r.right(), r.y), edge.at(r.right(), r.bottom()), edge.at(r.x, r.bottom())] }
+
+fn Survey.paint_ground(s: Survey, mut c: canvas.Canvas, v: PlanView, level: i32) {
+    let plot = s.plan.plot
+    v.fill(mut c, plot.outline(.Land), if level == 0 { 0xd5e6c6 } else { 0xe8edde })
+    if plot.is_flat() { return }
+    v.fill(mut c, plot.outline(.Buildable), 0xfffdf7)
+    if level != 0 { return }
+    for side in house.SIDES { s.paint_yard(mut c, v, side) }
+    for room in s.plan.spaces { if s.plan.driveway(room) is .Some(way) { paint_tiles(mut c, v.rect(way.path), !way.side.upright(), 2.0 * v.scale, 0xdedfd7, 0xc5c9be) } }
+    if s.entry is .Some(e) {
+        let path = plot.path_to_edge(e.door)
+        if path.reach(e.door.side) > 0.0 { paint_tiles(mut c, v.rect(path), e.door.side.upright(), 1.5 * v.scale, 0xf3eee1, 0xd4d5c6) }
+    }
+}
+
+fn Survey.paint_rooms(s: Survey, mut c: canvas.Canvas, v: PlanView, level: i32, furnished: bool) {
+    for room in s.plan.spaces {
+        if room.floor != level { continue }
+        v.fill_rect(mut c, room.bounds, room.kind.traits().fill)
+        if s.entry is .Some(e) && e.room == room.id && room.kind == .Garden && s.plan.garden_walk(room, e.door) is .Some(walk) {
+            for i in 0u64..2 { paint_tiles(mut c, v.rect(walk[i]), i == 0, 1.46 * v.scale, 0xf1ead8, 0xc2bca9) }
+        }
+        if furnished || room.kind == .Stairs { symbols.draw_room(mut c, s.plan, room, v.rect(room.bounds), v.scale) }
+    }
+}
+
+fn Survey.paint_glass(s: Survey, mut c: canvas.Canvas, v: PlanView, level: i32) {
+    for i in 0..s.plan.spaces.len() {
+        let room = s.plan.spaces[i]
+        if room.floor != level || !room.is_enclosed() { continue }
+        for side in house.SIDES {
+            let wall = s.rooms[i].walls[side.index()]
+            if wall.window is .Some(w) { v.fill_rect(mut c, room.bounds.placed(house.rect(w.start, 0.0, w.width, wall.depth), side.index()), 0xe5f4f8) }
+        }
+    }
+}
+
+fn Survey.paint_entry(s: Survey, mut c: canvas.Canvas, v: PlanView) {
+    let .Some(entry) = s.entry else { return }
+    let .Some(room) = s.plan.space(entry.room) else { return }
+    let q = entry.door.side.index()
+    let x = room.bounds.local(entry.door.center, q).x
+    let tip = v.at(at(room.bounds, q, x, -7.0 / v.scale))
+    for from in [house.point(0.0, -23.0), house.point(-5.0, -13.0), house.point(5.0, -13.0)] {
+        let start = v.at(at(room.bounds, q, x + from.x / v.scale, from.y / v.scale))
+        rule(mut c, start.x, start.y, tip.x, tip.y, PINE, 2.0)
+    }
+}
+
+struct SideStyle { fill: u32, ink: u32 }
+
+fn side_style(plot: house.Plot, side: house.Side) -> SideStyle {
+    if plot.is_short(side) { return SideStyle { fill: 0xffe2cd, ink: 0x913711 } }
+    match plot.edge(side).surrounding {
+        .Road => if side == plot.main_road { SideStyle { fill: 0xd3e0e4, ink: 0x345865 } } else { SideStyle { fill: 0xdfe5e9, ink: 0x586d78 } }
+        .Trees => SideStyle { fill: 0xd6e6d1, ink: 0x586d78 }
+        .Neighbour => SideStyle { fill: 0xe7e1d9, ink: 0x586d78 }
+        .OpenLand => SideStyle { fill: 0xedf0f1, ink: 0x586d78 }
+    }
+}
+
+fn side_text(plot: house.Plot, side: house.Side, metric: bool) -> str {
+    let edge = plot.edge(side)
+    if plot.is_flat() { return match edge.surrounding { .Road => "Main door side", .Neighbour => "Shared wall", _ => "" } }
+    if plot.is_short(side) { return "${if plot.is_estimated(side) { "Guide ≈" } else { "Setback min" }} ${house.length_text(plot.required_setback(side), metric, 3)}" }
+    if plot.is_layout_edge(side) { return "Layout boundary" }
+    let name = match edge.surrounding {
+        .Road => if side == plot.main_road { "Main road" } else { "Road" }
+        .Neighbour => if plot.neighbour_distance(side) < house.EPSILON { "House at plot line" } else { "House" }
+        .Trees => "Trees"
+        .OpenLand => ""
+    }
+    let size = match edge.surrounding {
+        .Road => "${house.length_text(edge.road_width, metric)} wide"
+        .Neighbour => "${house.length_text(edge.house_height, metric)} high"
+        _ => ""
+    }
+    let parts = [part.clone() for part in [if edge.plot_number != 0 { "Plot ${edge.plot_number}" } else { "" }, name, size] if part != ""]
+    std.text.join(parts, "  ·  ")
+}
+
+fn Survey.paint_side(s: Survey, mut c: canvas.Canvas, land: house.Rect, side: house.Side) {
+    let plot = s.plan.plot
+    let text = side_text(plot, side, s.plan.metric)
+    if text == "" { return }
+    let style = side_style(plot, side)
+    let out = outward(side) * (STRIP_GAP + STRIP_WIDTH * 0.5)
+    let w = land.wall_length(side)
+    c.save()
+    if side.upright() {
+        c.translate(land.line(side) + out, land.mid_y())
+        c.rotate(-std.f64.HALF_PI)
+    } else { c.translate(land.mid_x(), land.line(side) + out) }
+    c.fill_rect(-w * 0.5, -STRIP_WIDTH * 0.5, w, STRIP_WIDTH, canvas.rgb(style.fill), 2.0)
+    let full = if plot.is_flat() { text } else { "${side.title()}  ·  $text" }
+    let shown = if canvas.text_width(full, 12.0, true) + 16.0 < w { full } else { text }
+    let half = canvas.text_width(shown, 12.0, true).min(w - 10.0) * 0.5 + 12.0
+    match plot.edge(side).surrounding {
+        .Road => if !plot.is_flat() {
+            c.dash(12.0, 9.0)
+            rule(mut c, -w * 0.5 + 6.0, 0.0, -half, 0.0, 0xffffff, 1.7)
+            rule(mut c, half, 0.0, w * 0.5 - 6.0, 0.0, 0xffffff, 1.7)
+            c.solid()
+        }
+        .Trees => {
+            let x = -w * 0.5 + 14.0
+            while x < w * 0.5 - 8.0 {
+                if x.abs() > half + 8.0 {
+                    c.fill_circle(x, 1.0, 8.0, canvas.rgb(0x8aaa77))
+                    c.fill_circle(x - 1.0, -1.0, 6.0, canvas.rgb(0xa4c190))
+                }
+                x += 22.0
+            }
+        }
+        _ => ()
+    }
+    write(mut c, shown, 0.0, 0.0, 12.0, style.ink, true, w - 10.0, 0.5)
+    c.restore()
+    if !plot.is_layout_edge(side) { return }
+    let line = land.line(side) + outward(side) * 4.5
+    let red: u32 = 0xc5453a
+    if side.upright() { rule(mut c, line, land.y, line, land.bottom(), red, 2.0) } else { rule(mut c, land.x, line, land.right(), line, red, 2.0) }
+}
+
+fn Survey.paint_labels(s: Survey, mut c: canvas.Canvas, v: PlanView, f: FloorDraft) {
+    for i in 0..s.plan.spaces.len() {
+        let room = s.plan.spaces[i]
+        if room.floor != f.level || room.kind == .Cutout { continue }
+        let notes = s.room_label(f.draft, i, "${room_number(room)}  ${room.title()}", f.solid)
+        let back = f.draft.reserved(notes[0])
+        for n in notes { back = back.join(f.draft.reserved(n)) }
+        let r = v.rect(back)
+        c.fill_rect(r.x, r.y, r.w, r.h, canvas.rgb(0xfffffc).fade(0.92), 2.0)
+        for n in notes { n.paint(mut c, v.at(n.at)) }
+    }
+}
+
+fn room_number(room: house.Space) -> str { if room.id < 10 { "0${room.id}" } else { "${room.id}" } }
+
+fn Survey.plan_dimensions(s: Survey, f: FloorDraft, land: house.Rect) -> Draft {
+    let d = Draft { ratio: f.draft.ratio }
+    let squared = s.plan.plot.shape is .Rectangle | .Corner
+    let first = (STRIP_GAP + STRIP_WIDTH + 4.0) * MM_PER_UNIT
+    for side in [house.Side.Back, .Left] {
+        let stops = f.rooms[side.index()].clone()
+        let ends: Vec<f64> = [0.0, land.wall_length(side)]
+        if squared { for e in ends { stops.push(e) } }
+        let line = -d.paper(first + 6.0)
+        let from = -d.paper(first)
+        if merged(stops.clone(), house.mm(12.0)).len() >= (if squared { 3 } else { 2 }) {
+            d.chain(stops, side.upright(), line, from, s.plan.metric)
+            line -= d.paper(6.5)
+        }
+        d.chain(ends, side.upright(), line, from, s.plan.metric)
+    }
+    d
+}
+
+fn Survey.paint_plan(s: Survey, mut c: canvas.Canvas, level: i32, style: PlanStyle) -> f64 {
+    let plot = s.plan.plot
+    let land = plot.land()
+    let side_room = STRIP_GAP + STRIP_WIDTH
+    let spare = side_room * 2.0 + CHAIN_ROOM
+    let ratio = plan_ratio(land, house.rect(0.0, 0.0, PLAN_AREA.w - spare, PLAN_AREA.h - spare))
+    let scale = UNITS_PER_FOOT / ratio
+    let v = PlanView { origin: house.point(PLAN_AREA.mid_x() + (CHAIN_ROOM - land.w * scale) * 0.5, PLAN_AREA.mid_y() + (CHAIN_ROOM - land.h * scale) * 0.5), scale }
+    let frame = v.rect(land)
+    if style.picture is .Some(image) { c.draw_image(image, frame.x, frame.y, frame.w, frame.h) } else {
+        s.paint_ground(mut c, v, level)
+        s.paint_rooms(mut c, v, level, style.furnished)
+    }
+    s.paint_glass(mut c, v, level)
+    v.trace(mut c, plot.outline(.Land))
+    c.stroke(canvas.rgb(0x476656), if plot.is_flat() { 3.0 } else { 1.6 })
+    if !plot.is_flat() {
+        c.dash(6.0, 5.0)
+        v.trace(mut c, plot.outline(.Buildable))
+        c.stroke(canvas.rgb(0x52926f), 1.4)
+        c.solid()
+    }
+    let f = s.floor_walls(level, ratio)
+    let layers: Vec<Layer> = [layer for layer in PLAN_LAYERS]
+    f.draft.paint_layers(mut c, v.origin, layers)
+    if level == 0 { s.paint_entry(mut c, v) }
+    s.paint_labels(mut c, v, f)
+    for side in house.SIDES { s.paint_side(mut c, frame, side) }
+    s.plan_dimensions(f, land).paint(mut c, v.origin)
+    if plot.sun.north_set { paint_north(mut c, house.point(PLAN_AREA.right() - 30.0, PLAN_AREA.y + 62.0), .Some(plot.sun.north)) }
+    ratio
+}

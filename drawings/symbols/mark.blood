@@ -1,0 +1,28 @@
+namespace drawings.symbols
+
+pub fn draw_mark(mut c: canvas.Canvas, x: f64, y: f64, size: f64) {
+    c.save()
+    c.translate(x, y)
+    c.scale(size / 1024.0, size / 1024.0)
+    c.save()
+    c.clip_rect(96.0, 96.0, 832.0, 832.0, 188.0)
+    c.paint_linear(155.0, 100.0, 844.0, 927.0, [canvas.stop(0.0, canvas.rgb(0x269174)), canvas.stop(1.0, canvas.rgb(0x054639))])
+    if size >= 64.0 {
+        for i in 0u64..9 {
+            let at = 96.0 + i.to_f64() * 104.0
+            line(mut c, at, 0.0, at, 1024.0, PAPER, 2.0, 0.065)
+            line(mut c, 0.0, at, 1024.0, at, PAPER, 2.0, 0.065)
+        }
+    }
+    polygon(mut c, corners([202, 755, 441, 222, 613, 222, 1055, 589, 1055, 1050, 510, 1050]), 0x032e24, 0.26)
+    c.restore()
+    c.stroke_rect(101.0, 101.0, 822.0, 822.0, canvas.rgb(PAPER).fade(0.28), if size < 64.0 { 16.0 } else { 6.0 }, 184.0)
+    polygon(mut c, corners([202, 404, 435, 222, 666, 404, 666, 756, 516, 756, 516, 476, 435, 415, 353, 476, 353, 756, 202, 756]), 0xfffef4)
+    polygon(mut c, corners([704, 446, 821, 446, 821, 683, 704, 756]), 0xace3be)
+    polygon(mut c, corners([493, 222, 613, 222, 835, 404, 714, 404]), 0xf6cd87)
+    c.restore()
+}
+
+fn corners(values: [i32]) -> Vec<house.Point> {
+    [house.point(values[i * 2].to_f64(), values[i * 2 + 1].to_f64()) for i in 0..values.len() / 2]
+}

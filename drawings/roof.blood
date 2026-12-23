@@ -1,0 +1,147 @@
+namespace drawings
+
+const OVERHANG: f64 = 0.62
+
+struct Roof {
+    form: house.RoofForm
+    top: i32 = 0
+    frame: house.Rect = house.Rect {}
+    height: f64 = 0.0
+    first: house.Side = .Back
+    covers: Vec<house.Rect> = []
+}
+
+fn Survey.roof(s: Survey) -> Roof {
+    let p = s.plan
+    let r = Roof { form: p.appearance.roof }
+    for room in p.spaces { if room.floor > r.top { r.top = room.floor } }
+    let rooms = [room.bounds for room in p.spaces if room.floor == r.top && room.is_enclosed()]
+    r.covers = [p.plot.around(b, OVERHANG) for b in rooms]
+    r.frame = enclosing(rooms)
+    r.height = (r.frame.shorter() * 0.19).min(6.2)
+    r.first = if r.form == .SingleSlope { p.plot.main_road.across() } else if r.frame.w < r.frame.h { .Right } else { .Back }
+    r
+}
+
+fn Roof.is_pitched(r: Roof) -> bool { r.form != .Flat && !r.covers.is_empty() }
+fn Roof.base(r: Roof) -> f64 { floor_height(r.top + 1) }
+
+fn Roof.slopes(r: Roof) -> Vec<house.Side> {
+    match r.form {
+        .Flat => []
+        .SingleSlope => [r.first]
+        .Gable => [r.first, r.first.across()]
+        .Hip => [.Back, .Right, .Front, .Left]
+    }
+}
+
+fn Roof.slope_height(r: Roof, side: house.Side, p: house.Point) -> f64 {
+    let depth = r.frame.reach(side)
+    let run = if r.form == .SingleSlope { depth } else { r.frame.wall_length(side).min(depth) * 0.5 }
+    0.29 + (r.frame.local(p, side.index()).y + OVERHANG) * r.height / run
+}
+
+fn Roof.rise(r: Roof, slopes: [house.Side], p: house.Point) -> f64 {
+    let lowest: f64 = 1e9
+    for side in slopes { lowest = lowest.min(r.slope_height(side, p)) }
+    lowest
+}
+
+fn Roof.highest(r: Roof, slopes: [house.Side], a: house.Point, b: house.Point) -> f64 {
+    let best = r.rise(slopes, a).max(r.rise(slopes, b))
+    for i in 1..slopes.len() {
+        for j in 0..i {
+            let near = r.slope_height(slopes[i], a) - r.slope_height(slopes[j], a)
+            let far = r.slope_height(slopes[i], b) - r.slope_height(slopes[j], b)
+            if near * far >= 0.0 { continue }
+            let t = near / (near - far)
+            best = best.max(r.rise(slopes, house.point(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)))
+        }
+    }
+    best
+}
+
+struct RoofView {
+    view: View
+    depth: house.Span
+    slopes: Vec<house.Side>
+    points: Vec<house.Point> = []
+}
+
+fn Roof.height_at(r: Roof, v: RoofView, across: f64) -> house.Point {
+    let highest: f64 = 0.0
+    for c in r.covers {
+        let reach = v.view.reach(c)
+        let depth = v.view.depth(c).meet(v.depth)
+        if across < reach.start || across > reach.end || depth.length() < 0.0 { continue }
+        highest = highest.max(r.highest(v.slopes, v.view.point(across, depth.start), v.view.point(across, depth.end)))
+    }
+    house.point(across, highest)
+}
+
+fn half_way(a: house.Point, b: house.Point) -> house.Point { house.point((a.x + b.x) * 0.5, (a.y + b.y) * 0.5) }
+
+fn Roof.trace(r: Roof, mut v: RoofView, a: house.Point, b: house.Point) {
+    let middle = r.height_at(v, (a.x + b.x) * 0.5)
+    let straight = [half_way(a, middle), half_way(middle, b), half_way(a, b)].all({ p => (r.height_at(v, p.x).y - p.y).abs() < 1e-6 })
+    if straight || b.x - a.x < 0.001 {
+        v.add(b)
+        return
+    }
+    r.trace(mut v, a, middle)
+    r.trace(mut v, middle, b)
+}
+
+fn RoofView.add(mut v: RoofView, p: house.Point) {
+    let n = v.points.len()
+    if n > 0 && v.points[n - 1].distance(p) < 0.01 {
+        if p.y > v.points[n - 1].y - 1e-6 { v.points[n - 1] = p }
+        return
+    }
+    if n >= 2 {
+        let a = v.points[n - 2]
+        let b = v.points[n - 1]
+        if ((b.x - a.x) * (p.y - a.y) - (p.x - a.x) * (b.y - a.y)).abs() < 1e-3 * a.distance(p) {
+            v.points[n - 1] = p
+            return
+        }
+    }
+    v.points.push(p)
+}
+
+fn Roof.profile(r: Roof, view: View, depth: house.Span) -> Vec<house.Point> {
+    let v = RoofView { view, depth, slopes: r.slopes() }
+    let edges: Vec<f64> = []
+    for c in r.covers {
+        let reach = view.reach(c)
+        edges.push(reach.start)
+        edges.push(reach.end)
+    }
+    let stops = merged(edges, 1e-5)
+    v.add(house.point(stops[0], 0.0))
+    for i in 1..stops.len() {
+        let a = r.height_at(v, stops[i - 1] + 1e-6)
+        let b = r.height_at(v, stops[i] - 1e-6)
+        v.add(a)
+        r.trace(mut v, a, b)
+    }
+    v.add(house.point(stops[stops.len() - 1], 0.0))
+    v.points
+}
+
+fn Draft.draw_profile(mut d: Draft, profile: [house.Point], base: f64, lift: f64, layer: Layer) {
+    for i in 1..profile.len() {
+        let a = house.point(profile[i - 1].x, profile[i - 1].y + lift)
+        let b = house.point(profile[i].x, profile[i].y + lift)
+        if a.y <= 0.0 && b.y <= 0.0 { continue }
+        if a.y < 0.0 { a = house.point(a.x - a.y * (b.x - a.x) / (b.y - a.y), 0.0) }
+        if b.y < 0.0 { b = house.point(b.x - b.y * (a.x - b.x) / (a.y - b.y), 0.0) }
+        d.line(house.point(a.x, -(base + a.y)), house.point(b.x, -(base + b.y)), layer)
+    }
+}
+
+fn top_of(profile: [house.Point]) -> f64 {
+    let highest: f64 = 0.0
+    for p in profile { highest = highest.max(p.y) }
+    highest
+}

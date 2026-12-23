@@ -1,0 +1,224 @@
+namespace drawings
+
+const WAIST: f64 = 0.5
+
+struct Section {
+    draft: Draft
+    view: View
+    roof: Roof
+    solid: Vec<house.Rect> = []
+    hidden: Vec<Face> = []
+    built: Option<house.Span> = .None
+}
+
+@derive(Copy)
+struct Flight { x: f64, width: f64, second: bool, base: f64 }
+
+fn Section.add_solid(mut c: Section, across: house.Span, low: f64, high: f64) { if high > low { c.solid.push(upright_rect(across, low, high)) } }
+
+fn Section.is_cut(c: Section, r: house.Rect) -> bool {
+    let depth = c.view.depth(r)
+    c.view.cut > depth.start + house.EPSILON && c.view.cut < depth.end - house.EPSILON
+}
+
+fn Survey.cut_stairs(s: Survey, mut c: Section, stairs: house.Space) {
+    let run = s.plan.stair_run(stairs)
+    let r = stairs.bounds
+    let q = stairs.facing()
+    let v = c.view
+    let on = r.local(v.point(v.reach(r).middle(), v.cut), q)
+    let lengthwise = stairs.facing() % 2 != v.from.index() % 2
+    let floor = floor_height(stairs.floor)
+    let half = run.risers.to_f64() * run.rise
+    let place = Steps { view: v, room: r, quarters: q }
+    if run.folded {
+        if lengthwise { c.add_solid(between(place.across(on.x, run.clear.y), place.across(on.x, run.far)), floor + half - house.SLAB_DEPTH, floor + half) }
+        else if on.y < run.far { c.add_solid(between(place.across(run.clear.x, on.y), place.across(run.clear.right(), on.y)), floor + half - house.SLAB_DEPTH, floor + half) }
+    }
+    let gap = if run.folded { 0.055 } else { 0.0 }
+    let flights: u64 = if run.folded { 2 } else { 1 }
+    for k in 0..flights {
+        let on_right = run.folded && (k == 1) != run.right_first
+        let f = Flight { x: if on_right { run.clear.x + run.flight + gap } else { run.clear.x }, width: run.flight - gap, second: k == 1, base: if k == 1 { floor + half } else { floor } }
+        if lengthwise { c.cut_along(run, place, f, on) } else { c.cut_through(run, place, f, on.y) }
+    }
+}
+
+@derive(Copy)
+struct Steps { view: View, room: house.Rect, quarters: u64 }
+
+fn Steps.across(p: Steps, x: f64, y: f64) -> f64 { p.view.across(at(p.room, p.quarters, x, y)) }
+
+fn Flight.nosing(f: Flight, run: house.StairRun, step: i32) -> f64 {
+    if f.second { run.far + step.to_f64() * run.tread } else { run.near - step.to_f64() * run.tread }
+}
+
+fn Section.cut_along(mut c: Section, run: house.StairRun, place: Steps, f: Flight, on: house.Point) {
+    let severed = on.x >= f.x && on.x <= f.x + f.width
+    let middle = at(place.room, place.quarters, f.x + f.width * 0.5, (run.near + run.far) * 0.5)
+    if !severed && c.view.away(middle) <= c.view.cut { return }
+    let layer: Layer = if severed { .Outline } else { .Detail }
+    for i in 0..run.risers {
+        let top = f.base + (i + 1).to_f64() * run.rise
+        let a = place.across(f.x, f.nosing(run, i))
+        let b = place.across(f.x, f.nosing(run, i + 1))
+        c.draft.line(house.point(a, run.rise - top), house.point(a, -top), layer)
+        if i + 1 == run.risers { continue }
+        c.draft.line(house.point(a, -top), house.point(b, -top), layer)
+        let low = house.point(a, run.rise + WAIST - top)
+        let high = house.point(b, WAIST - top)
+        let buried = if i > 0 || f.second { 0.0 } else { (WAIST / run.rise).min(1.0) }
+        c.draft.line(house.point(low.x + (high.x - low.x) * buried, low.y + (high.y - low.y) * buried), high, layer)
+        if i + 2 == run.risers { c.draft.line(high, house.point(b, -top), layer) }
+        if severed { c.draft.area([house.point(a, -top), house.point(b, -top), high, low], .WallFill) }
+    }
+}
+
+fn Section.cut_through(mut c: Section, run: house.StairRun, place: Steps, f: Flight, y: f64) {
+    for i in 0..run.risers - 1 {
+        let tread = between(f.nosing(run, i), f.nosing(run, i + 1))
+        if y < tread.start || y >= tread.end { continue }
+        let top = f.base + (i + 1).to_f64() * run.rise
+        c.add_solid(between(place.across(f.x, y), place.across(f.x + f.width, y)), top - 0.4, top)
+    }
+}
+
+fn is_within(spans: [house.Span], x: f64) -> bool { spans.any({ s => x > s.start && x < s.end }) }
+
+fn Survey.cut_end_wall(s: Survey, mut c: Section, i: u64, at_end: bool) {
+    let room = s.plan.spaces[i]
+    let r = room.bounds
+    let side = if at_end { c.view.from.previous() } else { c.view.from.next() }
+    let wall = s.rooms[i].walls[side.index()]
+    let reach = c.view.reach(r)
+    let position = r.local(c.view.point(if at_end { reach.end } else { reach.start }, c.view.cut), side.index()).x
+    let floor = floor_height(room.floor)
+    let top = floor + house.STOREY_HEIGHT
+    let guard = inner_strip(reach, house.RAIL_DEPTH, at_end)
+    if !room.is_enclosed() {
+        if !room.is_guarded() || !is_within(wall.exposed, position) { return }
+        c.add_solid(guard, floor, floor + 0.58)
+        c.draft.rect(upright_rect(house.span(guard.start + 0.1, guard.start + 0.26), floor + 0.58, floor + RAIL_HEIGHT), .Detail)
+        return
+    }
+    let pieces = wall.pieces(house.span(position - 0.001, position + 0.001))
+    let thickness = inner_strip(reach, pieces[pieces.len() - 1].depth, at_end)
+    let door = wall.doors.find_index { d => position > d.at.start && position < d.at.end }
+    if door is .Some(k) {
+        let open = wall.doors[k].kind == .NoPartition
+        c.add_solid(thickness, if open { top - house.SLAB_DEPTH } else { floor + house.DOOR_HEAD }, top)
+        if !open { c.draft.rect(upright_rect(thickness, floor, floor + house.DOOR_HEAD), .Detail) }
+    } else if wall.window is .Some(w) && position > w.start && position < w.start + w.width {
+        c.add_solid(thickness, floor, floor + w.sill)
+        c.add_solid(thickness, floor + w.head, top)
+        c.draft.rect(upright_rect(thickness, floor + w.sill, floor + w.head), .Window)
+        c.draft.line(house.point(thickness.middle(), -(floor + w.head)), house.point(thickness.middle(), -(floor + w.sill)), .Window)
+    } else { c.add_solid(thickness, floor, top) }
+    if c.roof.form == .Flat && room.floor == c.roof.top && (wall.adjoining || is_within(wall.exposed, position)) { c.add_solid(guard, top, top + PARAPET) }
+    if room.floor < c.roof.top && is_within(s.plan.lower_roof_edge(room, side, wall), position) { c.add_solid(guard, top, top + ROOF_GUARD) }
+}
+
+fn inner_strip(reach: house.Span, depth: f64, at_end: bool) -> house.Span {
+    if at_end { house.span(reach.end - depth, reach.end) } else { house.span(reach.start, reach.start + depth) }
+}
+
+fn Survey.draw_wall_behind(s: Survey, mut c: Section, i: u64) {
+    let room = s.plan.spaces[i]
+    let side = c.view.from.across()
+    let wall = s.rooms[i].walls[side.index()]
+    let floor = floor_height(room.floor)
+    if wall.window is .Some(w) {
+        let across = c.view.wall(room.bounds, side, house.span(w.start, w.start + w.width))
+        let pane = w.width / w.panes.to_f64()
+        for k in 0..w.panes { c.draft.rect(house.rect(across.start + pane * k.to_f64(), -(floor + w.head), pane, w.head - w.sill), .Detail) }
+    }
+    for door in wall.doors {
+        if door.kind != .NoPartition { c.draft.rect(upright_rect(c.view.wall(room.bounds, side, door.at), floor, floor + house.DOOR_HEAD), .Detail) }
+    }
+}
+
+fn Survey.cut_floor(s: Survey, mut c: Section, room: house.Space) {
+    let across = c.view.reach(room.bounds)
+    let floor = floor_height(room.floor)
+    if room.floor == 0 {
+        c.add_solid(across, if room.is_enclosed() { -0.3 } else { 0.0 }, 0.2)
+        return
+    }
+    if room.kind == .Stairs && s.plan.flight(room, .Below) is .Some(_) {
+        let run = s.plan.stair_run(room)
+        let landing = room.bounds.placed(house.rect(0.0, run.near, run.width, run.depth - run.near), room.facing())
+        if !c.is_cut(landing) { return }
+        across = c.view.reach(landing)
+    }
+    c.add_solid(across, floor - house.SLAB_DEPTH, floor)
+}
+
+fn Survey.cut_room(s: Survey, mut c: Section, i: u64) {
+    let room = s.plan.spaces[i]
+    if room.kind == .Garden || !c.is_cut(room.bounds) { return }
+    let across = c.view.reach(room.bounds)
+    let floor = floor_height(room.floor)
+    let enclosed = room.is_enclosed()
+    if enclosed { c.hidden.push(Face { area: upright_rect(across, floor, floor + house.STOREY_HEIGHT), depth: -1.0 }) }
+    if room.kind != .Parking || room.floor > 0 || s.plan.floors > 1 {
+        let built = c.built ?? across
+        c.built = .Some(house.span(built.start.min(across.start), built.end.max(across.end)))
+    }
+    s.cut_floor(mut c, room)
+    let rises = room.kind == .Stairs && s.plan.flight(room, .Above) is .Some(_)
+    if rises || (room.kind == .Stairs && s.plan.flight(room, .Below) is .None) { s.cut_stairs(mut c, room) }
+    for at_end in [false, true] { s.cut_end_wall(mut c, i, at_end) }
+    let name = std.text.upper(room.title())
+    if !enclosed {
+        if room.floor > 0 { c.draft.masked_note(house.point(across.middle(), -(floor + 1.9)), name, 2.2) }
+        else if s.plan.floors > 1 { c.draft.masked_note(house.point(across.middle(), -4.5), name, 2.4) }
+        return
+    }
+    if !rises { c.add_solid(across, floor + house.STOREY_HEIGHT - house.SLAB_DEPTH, floor + house.STOREY_HEIGHT) }
+    s.draw_wall_behind(mut c, i)
+    if room.kind != .Stairs { c.draft.masked_note(house.point(across.middle(), -(floor + house.STOREY_HEIGHT - 1.6)), name, 2.4) }
+}
+
+fn Survey.cut_plot_walls(s: Survey, mut c: Section) {
+    if s.plan.plot.shape != .Rectangle { return }
+    let whole = house.span(0.0, c.view.length())
+    for at_end in [false, true] {
+        let side = if at_end { c.view.from.previous() } else { c.view.from.next() }
+        let position = s.plan.plot.site_edge(side).local(c.view.point(if at_end { whole.end } else { 0.0 }, c.view.cut)).x
+        for w in s.plan.yard(side).walls { if position > w.x && position < w.right() { c.add_solid(inner_strip(whole, house.PLOT_WALL_THICKNESS, at_end), 0.0, house.PLOT_WALL_HEIGHT) } }
+    }
+}
+
+fn Survey.section_draft(s: Survey, index: u64, ratio: f64) -> Draft {
+    let cut = s.cuts[index]
+    let plot = s.plan.plot.land()
+    let view = View { plot, from: cut.from, cut: (cut.at - plot.line(cut.from)).abs() }
+    let c = Section { draft: Draft { ratio }, view, roof: s.roof() }
+    for i in 0..s.plan.spaces.len() { s.cut_room(mut c, i) }
+    let .Some(built) = c.built else { return c.draft }
+    s.cut_plot_walls(mut c)
+    c.draft.union(c.solid, .Some(.Wall), .WallFill)
+    let ridge: f64 = 0.0
+    if c.roof.is_pitched() {
+        let profile = c.roof.profile(view, house.span(view.cut, view.cut))
+        c.draft.draw_profile(profile, c.roof.base(), 0.0, .Wall)
+        c.draft.draw_profile(profile, c.roof.base(), -0.35, .Detail)
+        ridge = c.roof.base() + top_of(profile)
+    }
+    for area in c.solid { c.hidden.push(Face { area, depth: -1.0 }) }
+    let seen = s.draw_facade(mut c.draft, view, c.roof, std.mem.take(mut c.hidden))
+    let length = view.length()
+    let left = built.start.min(0.0)
+    let right = built.end.max(length)
+    let edge = c.draft.paper(3.0)
+    c.draft.add_ground(left - edge, right + edge)
+    for x in [0.0f64, length] {
+        c.draft.line(house.point(x, edge), house.point(x, -6.0), .Setback)
+        let beside = if x > 0.0 { c.draft.paper(1.8) } else { -c.draft.paper(1.8) }
+        c.draft.notes.push(Note { at: house.point(x + beside, -3.0), text: "PLOT LINE", size: 1.9, upright: true })
+    }
+    c.draft.chain([0.0, built.start, built.end, length], false, c.draft.paper(8.0), c.draft.paper(2.5), s.plan.metric)
+    c.draft.add_levels(s.levels(c.roof, ridge.max(seen.ridge)), left - c.draft.paper(4.0), right + edge, s.plan.metric)
+    c.draft.add_title("Section ${cut_letter(index)}-${cut_letter(index)}")
+    c.draft
+}

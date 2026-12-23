@@ -1,0 +1,71 @@
+namespace drawings
+
+pub struct PageName { pub title: str, pub detail: str }
+
+pub struct Document {
+    pub title: str
+    pub names: Vec<PageName> = []
+    pub pages: Vec<canvas.Page> = []
+}
+
+const PICTURE_SCALE: f64 = 2.0
+
+fn new_page() -> canvas.Canvas {
+    let c = canvas.Canvas.recording(PAGE_WIDTH, PAGE_HEIGHT)
+    c.cap(.Round)
+    c.join(.Round)
+    c
+}
+
+fn Document.add(mut d: Document, title: str, detail: str, mut c: canvas.Canvas) {
+    d.names.push(PageName { title: title.clone(), detail: detail.clone() })
+    d.pages.push(c.take_page())
+}
+
+pub fn document(plan: house.Plan, date: str, view: Option<canvas.Image> = .None, furnished: bool = true) -> Document {
+    let s = survey(plan)
+    let d = Document { title: plan.name.clone() }
+    let has_rooms = !plan.spaces.is_empty()
+    if has_rooms {
+        let c = new_page()
+        s.paint_cover(mut c, view)
+        d.add("Cover", if view is .Some(_) { "Street view" } else { "Drawing" }, mut c)
+    }
+    let number: u64 = 0
+    let style = PlanStyle { furnished }
+    for level in 0..plan.floors {
+        if !has_rooms && level > 0 { break }
+        number += 1
+        let c = new_page()
+        s.paint_plan_page(mut c, level, style, .Some(number))
+        d.add(plan.floor_title(level), "Colour plan", mut c)
+    }
+    let block = title_block(plan, date)
+    for sheet in s.sheets() {
+        number += 1
+        let c = new_page()
+        sheet.paint(mut c, block, number)
+        d.add(sheet.title, sheet.detail(), mut c)
+    }
+    d
+}
+
+pub fn Document.pdf(d: Document) -> Vec<u8> { canvas.pdf(d.pages, d.title, "House Planner", PAPER_WIDTH_MM, PAPER_HEIGHT_MM) }
+
+pub fn cad_file(plan: house.Plan) -> str { cad_text(drawing_sheets(plan)) }
+
+pub fn plan_picture(plan: house.Plan, level: i32, style: PlanStyle = PlanStyle {}) -> canvas.Image {
+    let c = canvas.Canvas.new((PAGE_WIDTH * PICTURE_SCALE).to_u64(), (PAGE_HEIGHT * PICTURE_SCALE).to_u64())
+    c.scale(PICTURE_SCALE, PICTURE_SCALE)
+    c.cap(.Round)
+    c.join(.Round)
+    survey(plan).paint_plan_page(mut c, level, style, .None)
+    std.mem.replace(mut c.image, canvas.Image {})
+}
+
+pub fn cover_picture(plan: house.Plan, view: Option<canvas.Image> = .None) -> canvas.Image {
+    let c = canvas.Canvas.new((PAGE_WIDTH * PICTURE_SCALE).to_u64(), (PAGE_HEIGHT * PICTURE_SCALE).to_u64())
+    c.scale(PICTURE_SCALE, PICTURE_SCALE)
+    survey(plan).paint_cover(mut c, view)
+    std.mem.replace(mut c.image, canvas.Image {})
+}

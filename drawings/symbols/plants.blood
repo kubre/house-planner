@@ -1,0 +1,92 @@
+namespace drawings.symbols
+
+const LEAVES: [u32; 3] = [0x4f8358, 0x7ca663, 0x305f44]
+
+@derive(Copy)
+struct Foliage { dark: u32, green: u32, light: u32 }
+
+const FOLIAGE: [Foliage; 3] = [
+    Foliage { dark: 0x4e875d, green: 0x73a763, light: 0x98c175 }
+    Foliage { dark: 0x65965a, green: 0x8db767, light: 0xb2ce78 }
+    Foliage { dark: 0x41785b, green: 0x65a278, light: 0x8bbb78 }
+]
+
+fn plant(mut c: canvas.Canvas, x: f64, y: f64, radius: f64) {
+    c.save()
+    c.translate(x, y)
+    c.scale(radius, radius)
+    circle(mut c, 0.08, 0.12, 0.91, INK, 0.12)
+    circle(mut c, 0.0, 0.0, 0.6, LINEN)
+    ring(mut c, 0.0, 0.0, 0.6, WALNUT, 0.06)
+    for i in 0u64..10 {
+        c.rotate(2.39)
+        let length = 0.95 - 0.045 * i.to_f64()
+        c.move_to(0.0, 0.0)
+        c.curve_to(-0.32, -0.18, -0.28, -length * 0.9, 0.0, -length)
+        c.curve_to(0.29, -length * 0.85, 0.27, -0.15, 0.0, 0.0)
+        c.fill(canvas.rgb(LEAVES[i % 3]))
+        line(mut c, 0.0, -0.04, 0.0, -length * 0.78, 0xc0d78c, 0.025)
+    }
+    c.restore()
+}
+
+pub fn draw_tree(mut c: canvas.Canvas, x: f64, y: f64, radius: f64, variant: u64) {
+    let leaves = FOLIAGE[variant % 3]
+    c.save()
+    c.translate(x, y)
+    c.scale(radius, radius)
+    c.rotate(variant.to_f64() * 0.67)
+    circle(mut c, 0.09, 0.13, 0.96, 0x2b5239, 0.18)
+    circle(mut c, 0.0, 0.0, 0.84, leaves.dark)
+    for i in 0u64..14 {
+        let n = i.to_f64()
+        let angle = n * std.f64.TAU / 14.0
+        let distance = 0.61 + 0.05 * (n * 2.2).cos()
+        let size = 0.34 + 0.06 * (n * 1.7).sin()
+        let a = angle.cos() * distance
+        let b = angle.sin() * distance
+        circle(mut c, a, b, size, leaves.dark)
+        circle(mut c, a - 0.025, b - 0.035, size * 0.92, leaves.green)
+    }
+    for i in 0u64..9 {
+        let a = (i.to_f64() * 2.4).cos()
+        let b = (i.to_f64() * 2.4).sin()
+        line(mut c, 0.0, 0.0, a * 0.8, b * 0.8, leaves.dark, 0.028, 0.7)
+        line(mut c, a * 0.48, b * 0.48, a * 0.6 + b * 0.19, b * 0.6 - a * 0.19, leaves.dark, 0.021, 0.75)
+        circle(mut c, a * 0.42 - 0.05, b * 0.42 - 0.08, 0.29, leaves.light, 0.85)
+    }
+    circle(mut c, -0.03, -0.05, 0.32, leaves.green)
+    for i in 1u64..=45 {
+        let n = i.to_f64()
+        let distance = (n / 50.0).sqrt() * 0.93
+        circle(mut c, (2.4 * n).cos() * distance, (2.4 * n).sin() * distance, 0.032 + 0.015 * n.sin(), if i % 3 == 0 { 0x315a46 } else { 0xedf1ae }, 0.55)
+    }
+    c.restore()
+}
+
+fn fruit_tree(mut c: canvas.Canvas, x: f64, y: f64) {
+    draw_tree(mut c, x, y, x, 1)
+    for i in 0u64..12 {
+        let angle = i.to_f64() * 2.4
+        circle(mut c, x + x * 0.71 * angle.cos(), y + y * 0.68 * angle.sin(), 0.112, 0xf8b44f)
+    }
+}
+
+fn planted_bed(mut c: canvas.Canvas, r: house.Rect, flowers: bool, m: house.Materials) {
+    slab(mut c, r, m.cabinet, WALNUT, 0.11)
+    fill(mut c, r.inset(0.12), 0x79563a, 0.06)
+    for i in 0u64..7 {
+        let n = i.to_f64()
+        let x = r.w * (n + 0.5) / 7.0
+        plant(mut c, x, r.h * 0.5 + 0.12 * n.sin(), 0.52)
+        if flowers { circle(mut c, x, r.h * 0.5 + 0.14 * n.cos(), 0.17, if i % 2 == 1 { 0xfbf5cf } else { 0xf17f68 }) }
+    }
+}
+
+fn grass(mut c: canvas.Canvas, w: f64, d: f64) {
+    let x = -d
+    while x < w {
+        line(mut c, x, 0.0, x + d, d, 0xf1f5d5, 1.38, 0.22)
+        x += 3.2
+    }
+}

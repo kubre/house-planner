@@ -1,0 +1,130 @@
+namespace drawings
+
+const ENDS: [f64; 2] = [-1.0, 1.0]
+
+fn Survey.draw_window(s: Survey, mut d: Draft, room: house.Rect, side: house.Side, depth: f64, w: house.Window) {
+    let q = side.index()
+    let end = w.start + w.width
+    let middle = depth * 0.5
+    for y in [0.0f64, depth, middle - 0.045, middle + 0.045] { d.line(at(room, q, w.start, y), at(room, q, end, y), .Window) }
+    for i in 1..w.panes {
+        let x = w.start + w.width * i.to_f64() / w.panes.to_f64()
+        d.line(at(room, q, x, middle - 0.12), at(room, q, x, middle + 0.12), .Window)
+    }
+    s.mark_opening(mut d, at(room, q, w.start + w.width * 0.5, -d.paper(3.4)), window_form(w))
+}
+
+fn Survey.draw_hinged_door(s: Survey, mut d: Draft, room: house.Rect, door: house.Door, side: house.Side, depth: f64, form: OpeningType) {
+    let q = side.index()
+    let start = room.local(door.center, q).x - door.width * 0.5
+    let end = start + door.width
+    let open = depth + door.width
+    let hinge = at(room, q, start, depth)
+    let leaf = at(room, q, start, open)
+    d.path([hinge, leaf, at(room, q, start + 0.13, open), at(room, q, start + 0.13, depth)], .Door)
+    d.arc(hinge, leaf, at(room, q, end, depth), .Detail)
+    d.line(at(room, q, start, 0.0), at(room, q, end, 0.0), .Detail)
+    s.mark_opening(mut d, at(room, q, start + door.width * 0.5, -d.paper(3.4)), form)
+}
+
+fn Draft.draw_entry_arrow(mut d: Draft, room: house.Rect, door: house.Door) {
+    let q = door.side.index()
+    let x = room.local(door.center, q).x
+    let size = d.paper(1.6)
+    let tip = at(room, q, x, size * 3.5)
+    d.line(at(room, q, x, 0.0), tip, .Section)
+    for end in ENDS { d.line(tip, at(room, q, x + end * size * 0.6, size * 2.5), .Section) }
+    d.masked_note(at(room, q, x, size * 5.0), "ENTRY", 2.0, true)
+}
+
+fn Survey.draw_inner_door(s: Survey, mut d: Draft, inner: InnerDoor) {
+    let door = inner.door
+    if inner.form.kind == .Outside {
+        let first = s.plan.spaces[inner.a].is_enclosed()
+        let room = s.plan.spaces[if first { inner.a } else { inner.b }].bounds
+        let .Some(wall) = room.shared_wall(s.plan.spaces[if first { inner.b } else { inner.a }].bounds) else { return }
+        s.draw_hinged_door(mut d, room, door, wall.side, house.mm(s.plan.appearance.exterior_mm.to_f64()), inner.form)
+        return
+    }
+    let depth = house.mm(s.plan.appearance.partition_mm.to_f64() * 0.5)
+    let half = door.width * 0.5
+    match inner.form.kind {
+        .Sliding => {
+            for end in ENDS {
+                let y = end * depth * 0.42
+                let inner_end = -end * half * 0.12
+                d.polygon([beside(door, end * half, y - 0.05), beside(door, end * half, y + 0.05), beside(door, inner_end, y + 0.05), beside(door, inner_end, y - 0.05)], .Door)
+            }
+        }
+        .Pocket => {
+            for end in ENDS { for y in [-0.05f64, 0.05] { d.line(beside(door, end * half * 0.45, y), beside(door, end * half * 1.7, y), .Hidden) } }
+        }
+        _ => {
+            let layer: Layer = if inner.form.kind == .Framed { .Detail } else { .Hidden }
+            for end in ENDS { d.line(beside(door, -half, end * depth), beside(door, half, end * depth), layer) }
+        }
+    }
+    s.mark_opening(mut d, beside(door, 0.0, d.paper(3.0) + depth), inner.form)
+}
+
+fn beside(door: house.Door, x: f64, y: f64) -> house.Point {
+    if door.upright { house.point(door.center.x + y, door.center.y + x) } else { house.point(door.center.x + x, door.center.y + y) }
+}
+
+@derive(Copy)
+struct Offset { length: f64, away: f64, toward: f64 }
+
+fn nearest_wall(solid: [house.Rect], door: house.Door, depth: f64) -> Option<Offset> {
+    let half = door.width * 0.5
+    let line = if door.upright { door.center.x } else { door.center.y }
+    let middle = if door.upright { door.center.y } else { door.center.x }
+    let best: Option<Offset> = .None
+    let least: f64 = 1e8
+    for away in ENDS {
+        let beside = line + away * (depth + 0.04)
+        for r in solid {
+            let across = if door.upright { r.across() } else { r.along() }
+            if across.start > beside || across.end < beside { continue }
+            let run = if door.upright { r.along() } else { r.across() }
+            let before = middle - half - run.end
+            let after = run.start - middle - half
+            for toward in ENDS {
+                let length = if toward < 0.0 { before } else { after }
+                if length <= -half || length >= least - house.EPSILON { continue }
+                least = length
+                best = .Some(Offset { length, away, toward })
+            }
+        }
+    }
+    if least < house.mm(100.0) { .None } else { best }
+}
+
+fn Draft.dimension_door(mut d: Draft, door: house.Door, depth: f64, solid: [house.Rect], taken: [house.Rect], metric: bool) -> Option<house.Rect> {
+    let o = nearest_wall(solid, door, depth)?
+    let face = (if door.upright { door.center.x } else { door.center.y }) + o.away * depth
+    let jamb = (if door.upright { door.center.y } else { door.center.x }) + o.toward * door.width * 0.5
+    let wall = jamb + o.toward * o.length
+    let tick = d.paper(0.9)
+    let size = 2.2
+    let text = if metric { std.text.fmt_f64_fixed(o.length * 304.8, 0) } else { house.short_length(o.length, false) }
+    let from_wall = o.length.max(d.width_of(text, size, false) + d.paper(1.0)) * 0.5
+    let line = face
+    let n = Note { at: door.center, text, size, upright: door.upright, masked: true, layer: .Dimension }
+    let used = house.rect(0.0, 0.0, 0.0, 0.0)
+    for reach in [2.6f64, 6.2, 9.8] {
+        line = face + o.away * d.paper(reach)
+        n.at = along(door.upright, wall - o.toward * from_wall, line + o.away * d.paper(0.6 + size * 0.5))
+        let a = along(door.upright, wall, line - o.away * d.paper(1.0))
+        let b = along(door.upright, jamb, line + o.away * d.paper(1.0))
+        used = house.rect(a.x.min(b.x), a.y.min(b.y), (b.x - a.x).abs(), (b.y - a.y).abs()).join(d.reserved(n))
+        if covered(taken, used) < house.EPSILON { break }
+    }
+    d.line(along(door.upright, wall, line), along(door.upright, jamb, line), .Dimension)
+    d.line(along(door.upright, jamb, face), along(door.upright, jamb, line + o.away * d.paper(1.2)), .Dimension)
+    for stop in [wall, jamb] {
+        let p = along(door.upright, stop, line)
+        d.line(house.point(p.x - tick, p.y + tick), house.point(p.x + tick, p.y - tick), .Dimension)
+    }
+    d.notes.push(n)
+    .Some(used)
+}

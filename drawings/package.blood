@@ -1,0 +1,4 @@
+Package {
+    name: "drawings"
+    deps: [Dep { name: "house", source: .Path { path: "../house" } }, Dep { name: "canvas", source: .Path { path: "../canvas" } }]
+}

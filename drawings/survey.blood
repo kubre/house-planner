@@ -1,0 +1,66 @@
+namespace drawings
+
+struct RoomSurvey {
+    walls: [house.Wall; 4]
+    fittings: house.Fittings
+}
+
+struct Survey {
+    plan: house.Plan
+    entry: Option<house.Entry>
+    rooms: Vec<RoomSurvey> = []
+    doors: Vec<InnerDoor> = []
+    openings: Vec<Opening> = []
+    frame: house.Frame = house.Frame {}
+    cuts: Vec<Cut> = []
+}
+
+fn survey(plan: house.Plan) -> Survey {
+    let s = Survey { plan: plan.clone(), entry: plan.front_entry() }
+    if s.entry is .Some(e) && plan.space(e.room) is .Some(room) && room.is_enclosed() { s.count_opening(door_form(.Entrance, e.door.width)) }
+    for link in plan.links { s.add_door(link) }
+    for room in plan.spaces {
+        s.rooms.push(RoomSurvey { walls: plan.walls(room, s.entry_of(room), true), fittings: plan.fittings(room) })
+        if !room.is_enclosed() { continue }
+        for side in house.SIDES { if s.rooms[s.rooms.len() - 1].walls[side.index()].window is .Some(w) { s.count_opening(window_form(w)) } }
+    }
+    if plan.floors > 1 { s.frame = plan.frame() }
+    if !plan.plot.is_flat() { s.cuts = section_cuts(plan) }
+    s
+}
+
+fn Survey.entry_of(s: Survey, room: house.Space) -> Option<house.Door> { if s.entry is .Some(e) && e.room == room.id { .Some(e.door) } else { .None } }
+
+fn Survey.add_door(mut s: Survey, link: house.Link) {
+    let .Some(a) = s.plan.position(link.a) else { return }
+    let .Some(b) = s.plan.position(link.b) else { return }
+    let first = s.plan.spaces[a]
+    let second = s.plan.spaces[b]
+    if first.floor != second.floor || (!first.is_enclosed() && !second.is_enclosed()) { return }
+    let .Some(door) = s.plan.door(first, second, link.door) else { return }
+    if door.kind == .NoPartition { return }
+    let form = inner_form(first, second, door)
+    s.doors.push(InnerDoor { a, b, door, form })
+    s.count_opening(form)
+}
+
+fn Survey.floor_of(s: Survey, d: InnerDoor) -> i32 { s.plan.spaces[d.a].floor }
+
+fn takes_plan(kind: house.Kind) -> bool { !(kind is .Garden | .Cutout) }
+
+fn enclosing(rects: [house.Rect]) -> house.Rect {
+    if rects.is_empty() { return house.Rect {} }
+    let all = rects[0]
+    for r in rects { all = all.join(r) }
+    all
+}
+
+fn Survey.floor_bounds(s: Survey, level: i32) -> house.Rect {
+    let bounds = [r.bounds for r in s.plan.spaces if r.floor == level && takes_plan(r.kind)]
+    enclosing(bounds)
+}
+
+fn Survey.built_bounds(s: Survey) -> house.Rect {
+    let bounds = [r.bounds for r in s.plan.spaces if takes_plan(r.kind)]
+    enclosing(bounds)
+}

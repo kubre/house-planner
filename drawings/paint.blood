@@ -1,0 +1,55 @@
+namespace drawings
+
+fn Draft.scale(d: Draft) -> f64 { UNITS_PER_FOOT / d.ratio }
+
+fn Draft.paint(d: Draft, mut c: canvas.Canvas, origin: house.Point) { d.paint_layers(mut c, origin, std.Variants.values()) }
+
+fn Draft.paint_layers(d: Draft, mut c: canvas.Canvas, origin: house.Point, layers: Vec<Layer>) {
+    let scale = d.scale()
+    for a in d.areas {
+        if !layers.contains(a.layer) { continue }
+        for p in a.corners { c.line_to(origin.x + p.x * scale, origin.y + p.y * scale) }
+        c.close()
+        let ink = canvas.rgb(a.layer.style().ink)
+        c.fill_stroke(ink, ink, 0.8)
+    }
+    c.save()
+    c.join(.Miter)
+    for layer in layers { d.paint_layer(mut c, origin, scale, layer) }
+    c.restore()
+    for n in d.notes { if layers.contains(n.layer) { n.paint(mut c, house.point(origin.x + n.at.x * scale, origin.y + n.at.y * scale)) } }
+}
+
+fn Draft.paint_layer(d: Draft, mut c: canvas.Canvas, origin: house.Point, scale: f64, layer: Layer) {
+    let style = layer.style()
+    if style.weight == 0.0 { return }
+    let used = false
+    for l in d.lines {
+        if l.layer != layer { continue }
+        used = true
+        c.move_to(origin.x + l.a.x * scale, origin.y + l.a.y * scale)
+        c.line_to(origin.x + l.b.x * scale, origin.y + l.b.y * scale)
+    }
+    for a in d.arcs {
+        if a.layer != layer { continue }
+        used = true
+        c.arc(origin.x + a.center.x * scale, origin.y + a.center.y * scale, a.radius * scale, a.start, a.end)
+    }
+    if !used { return }
+    c.cap(if style.dash > 0.0 { .Butt } else { .Square })
+    c.dash(style.dash / MM_PER_UNIT, style.gap / MM_PER_UNIT)
+    c.stroke(canvas.rgb(style.ink), style.weight / MM_PER_UNIT)
+}
+
+fn Note.paint(n: Note, mut c: canvas.Canvas, p: house.Point) {
+    let size = n.size / MM_PER_UNIT
+    c.save()
+    c.translate(p.x, p.y)
+    if n.upright { c.rotate(-std.f64.HALF_PI) }
+    if n.masked {
+        let w = canvas.text_width(n.text, size, n.bold) + 4.0
+        c.fill_rect(-w * n.align, -size * 0.62, w, size * 1.24, canvas.rgb(0xffffff))
+    }
+    c.label(n.text, 0.0, 0.0, canvas.Text { size, color: canvas.rgb(n.layer.style().ink), bold: n.bold, align: n.align })
+    c.restore()
+}
