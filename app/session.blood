@@ -1,6 +1,7 @@
 namespace app
 
 const SESSION: str = "Session"
+const SESSION_DELAY: f64 = 1.0
 
 fn write_moments(mut out: str, moments: [Moment]) {
     for moment in moments {
@@ -18,7 +19,13 @@ fn write_design(mut out: str, page: Page, design: Design) {
     write_moments(mut out, design.future)
 }
 
-pub fn App.write_session(app: App) needs { window.Storage } {
+fn App.keep_session(mut app: App) needs { window.Storage } {
+    if !(app.session_due is .Some(at) && at <= app.time) { return }
+    if app.drag is .Some(_) { app.session_due = .Some(app.time + SESSION_DELAY) } else { app.write_session() }
+}
+
+pub fn App.write_session(mut app: App) needs { window.Storage } {
+    app.session_due = .None
     let out = if app.kept { "1\n" } else { "0\n" }
     if app.idea is .Some(idea) {
         write_design(mut out, idea.page, app.aside)
@@ -79,6 +86,7 @@ fn Reader.workspace(mut r: Reader, plan: house.Plan) -> Option<Workspace> {
 pub fn App.open_session(mut app: App) needs { window.Storage } {
     let bytes = window.Storage.read(SESSION) ?? return
     let _ = window.Storage.remove(SESSION)
+    app.session_due = .Some(app.time)
     let r = Reader { text: std.text.from_utf8_lossy(bytes) }
     let kept = r.number() ?? return
     let home = r.workspace(app.design.plan) ?? return

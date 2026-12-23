@@ -49,6 +49,7 @@ pub fn App.reset_tools(mut app: App) {
 }
 
 fn App.mark_edited(mut app: App) {
+    app.session_due = .Some(app.time + SESSION_DELAY)
     if app.idea is .Some(_) { return }
     app.kept = false
     app.draft = .Unsaved

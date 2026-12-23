@@ -222,6 +222,7 @@ pub struct App {
     pub scroll_limit: f64 = 0.0
     pub sound: Option<Sound> = .None
     pub draft: Draft = .Unsaved
+    pub session_due: Option<f64> = .None
     pub kept: bool = false
     pub opening: bool = false
 }

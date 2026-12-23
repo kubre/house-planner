@@ -124,7 +124,10 @@ fn App.is_looking_around(app: App) -> bool {
 
 pub fn Planner.receive(mut p: Planner, event: window.Event, mut w: window.Window) needs { window.Storage, std.sys.Clock } {
     p.app.time = w.time
-    if event is .Timer && !(p.due is .Some(at) && at <= w.time) { return if p.due is .Some(at) { w.wake_after(at - w.time) } }
+    if event is .Timer && !(p.due is .Some(at) && at <= w.time) {
+        p.app.keep_session()
+        return p.wake(mut w)
+    }
     if event is .PointerMoved { x, y } && p.app.drag is .None {
         p.app.pointer = .Some(house.point(x, y))
         if p.app.shows_model() { p.app.point_model(house.point(x, y)) }
@@ -145,8 +148,13 @@ pub fn Planner.receive(mut p: Planner, event: window.Event, mut w: window.Window
     p.send_file(mut w)
     p.follow_entry(mut w)
     p.due = p.app.next_change()
-    if p.due is .Some(at) { w.wake_after(at - w.time) }
+    p.wake(mut w)
     if !(event is .PointerMoved { .. } && p.app.is_looking_around()) { w.redraw() }
+}
+
+fn Planner.wake(p: Planner, mut w: window.Window) {
+    if p.due is .Some(at) { w.wake_after(at - w.time) }
+    if p.app.session_due is .Some(at) { w.wake_after(at - w.time) }
 }
 
 fn Planner.send_file(mut p: Planner, mut w: window.Window) {
