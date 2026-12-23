@@ -837,6 +837,7 @@ static bool fitStairPassage(Plan &plan,int index,bool left) {
         }
         int passage=addSpace(plan,floor,Passage,path);
         if (!passage || !toggleLink(plan,passage,id,true) || !toggleLink(plan,passage,room,true)) return false;
+        matchHomeStyle(plan,passage);
         orientFurniture(plan,floor);
         if (kitchen>=0) clearDoorway(plan,kitchen,true);
     }

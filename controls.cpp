@@ -1223,10 +1223,12 @@ void previewFloorEdit() {
     } else if (app.replacing && index>=0) {
         Space &s=proposedHome.spaces[index];
         s.kind=(Kind)t.value;s.name[0]=0;s.decor={};s.wallFree=startsOpen(app.plan.plot,s.kind);
+        matchHomeStyle(proposedHome,s.id);
         app.sampleSpace=s.id;
         app.sampleFits=true;
     } else {
         app.sampleSpace=quickAdd(proposedHome,app.level,(Kind)t.value);
+        matchHomeStyle(proposedHome,app.sampleSpace);
         app.sampleFits=app.sampleSpace!=0;
         for (int i=0;i<app.plan.spaces.count && !app.sampleMovesRooms;++i)
             app.sampleMovesRooms=memcmp(&proposedHome.spaces[i].bounds,&app.plan.spaces[i].bounds,sizeof(Rect))!=0;
@@ -1847,10 +1849,18 @@ static int tryAddition(Plan &trial, Kind kind) {
 
 static int tryRoomType(Plan &plan, Kind kind) {
     if (kind==Stairs || kind>=kindCount) return 0;
-    if (app.addingRoom) return tryAddition(plan,kind);
+    if (app.addingRoom) {
+        int id=tryAddition(plan,kind);
+        matchHomeStyle(plan,id);
+        return id;
+    }
     int index=findSpace(plan,app.ideaSelected);
     if (index<0 || plan.spaces[index].kind==Stairs) return 0;
-    if (app.dividing) return divideSpace(plan,index,app.across,kind);
+    if (app.dividing) {
+        int id=divideSpace(plan,index,app.across,kind);
+        matchHomeStyle(plan,id);
+        return id;
+    }
     Space &room=plan.spaces[index];
     if (room.kind!=kind) {
         room.kind=kind;
@@ -1858,6 +1868,7 @@ static int tryRoomType(Plan &plan, Kind kind) {
         room.decor={};
         room.name[0]=0;
         room.turns=furnitureTurns(kind,room.bounds,0);
+        matchHomeStyle(plan,room.id);
     }
     return room.id;
 }
@@ -4005,6 +4016,7 @@ void execute(Action action, int value) {
             if (app.dividing) {
                 int id=divideSpace(plan,index,app.across,(Kind)value);
                 if (!id) {notify("Too little space to split that way. Try the other direction.",true);return;}
+                matchHomeStyle(plan,id);
                 app.selected=id;app.dividing=false;app.scroll=0;
                 break;
             }
@@ -4016,6 +4028,7 @@ void execute(Action action, int value) {
                     s.name[0]=0;
                     s.decor={};
                     s.turns=furnitureTurns(s.kind,s.bounds,0);
+                    matchHomeStyle(plan,s.id);
                 }
                 app.replacing=false;app.scroll=0;break;
             }
@@ -4025,6 +4038,7 @@ void execute(Action action, int value) {
             if (sampled && !app.anchored) {plan=proposedHome;id=app.sampleSpace;}
             else id=quickAdd(plan,app.level,(Kind)value,app.anchored ? &app.anchor : nullptr);
             if (!id) {notify("No room there. Try another spot or make a space smaller.",true);return;}
+            matchHomeStyle(plan,id);
             app.anchored=false;app.selected=app.linkSource=0;app.hand=false;app.lastAdded=id;app.scroll=0;
             if (action==AddHere && app.step!=Rooms) {
                 PlanView previous={true,app.step,app.level};
@@ -5315,6 +5329,7 @@ void release(Point p) {
         int id=addSpace(app.plan,app.level,app.placing,r);
         if (id) {
             connectNearest(app.plan,id);
+            matchHomeStyle(app.plan,id);
             app.selected=id; app.placing=kindCount; app.scroll=0;
         } else {
             refusePlace(app.placing,r);

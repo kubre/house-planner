@@ -59,6 +59,21 @@ void styleHome(Plan &plan,Palette palette) {
     }
 }
 
+void matchHomeStyle(Plan &plan,int id) {
+    int index=findSpace(plan,id);
+    if (index<0 || !enclosed(plan.spaces[index].kind) || plan.spaces[index].kind==Stairs) return;
+    Space &room=plan.spaces[index];
+    double uses[paletteCount]={};
+    int common=0;
+    for (int i=0;i<plan.spaces.count;++i) {
+        const Space &other=plan.spaces[i];
+        if (i==index || !enclosed(other.kind) || other.kind==Stairs || !other.decor.floor) continue;
+        uses[other.decor.palette]+=other.kind==room.kind ? spaceLimit : 1;
+        if (uses[other.decor.palette]>uses[common]) common=other.decor.palette;
+    }
+    if (uses[common]) styleRoom(room,(Palette)common);
+}
+
 const unsigned paintColors[paintCount]={0,0xfdfdf8,0xefe2cb,0xc3d6c7,0xc3d6e3,0xe8c5bb};
 const unsigned floorColors[flooringCount]={0,0xe3bd8e,0x995f3f,0xd4cbba,0xedece8,0xd6dad4};
 

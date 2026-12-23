@@ -48,6 +48,7 @@ InteriorStyle styleChoice(Kind kind,Palette palette);
 void applyStyle(Decor &decor,Kind kind,InteriorStyle style);
 void styleRoom(Space &room,Palette palette);
 void styleHome(Plan &plan,Palette palette);
+void matchHomeStyle(Plan &plan,int id);
 extern const unsigned paintColors[paintCount];
 extern const unsigned floorColors[flooringCount];
 unsigned worktopColor(WorkSurface surface,Palette palette);
