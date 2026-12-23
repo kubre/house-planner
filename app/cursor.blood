@@ -23,9 +23,9 @@ fn App.held_cursor(app: App, hold: Hold) -> window.Cursor {
     }
 }
 
-fn App.target_cursor(app: App, action: Action) -> window.Cursor {
+fn App.target_cursor(app: App, action: Action, at: house.Point) -> window.Cursor {
     match action {
-        .Type(.Site(.BendOffset)) if app.plan_area().contains(app.pointer ?? return .Text) => along(app.site_view.side)
+        .Type(.Site(.BendOffset)) if app.plan_area().contains(at) => along(app.site_view.side)
         .Type(_) => .Text
         .Land(.DragProportions) => .ResizeHorizontal
         .Land(.PickEdge(.Gap(side))) => across(side)
@@ -37,7 +37,7 @@ fn App.target_cursor(app: App, action: Action) -> window.Cursor {
 pub fn App.cursor(app: App) -> window.Cursor {
     if app.drag is .Some(drag) { return app.held_cursor(drag.hold) }
     let at = app.pointer ?? return .Arrow
-    if app.target_at(at) is .Some(target) { return app.target_cursor(target.action) }
+    if app.target_at(at) is .Some(target) { return app.target_cursor(target.action, at) }
     if app.question is .Some(_) { return .Arrow }
     if app.screen_cursor(at) is .Some(cursor) { return cursor }
     if !app.shows_plan() || !app.plan_area().contains(at) { return .Arrow }

@@ -29,7 +29,7 @@ fn FileKind.saved_text(kind: FileKind) -> str {
     }
 }
 
-fn App.file_name(app: App, kind: FileKind) -> str needs { std.sys.Clock } {
+fn App.file_name(app: App, kind: FileKind) -> str {
     let plan = app.design.plan
     let view = match kind {
         .Presentation => " - Presentation"
@@ -37,14 +37,12 @@ fn App.file_name(app: App, kind: FileKind) -> str needs { std.sys.Clock } {
         .FloorPicture => if plan.plot.is_flat() { " - Plan" } else if plan.spaces.is_empty() { " - Site" } else { " - ${plan.level_name(app.design.floor)}" }
         _ => ""
     }
-    let now = std.time.Timestamp { ns: std.time.wall_ns() }
-    let date = std.time.format_civil(std.time.local(now) ?? std.time.utc(now), "%Y-%m-%d %H-%M-%S")
     let title = ""
     for ch in plan.name.chars() {
         if title == "" && (ch == ' ' || ch == '.') { continue }
         if ch < ' ' || ch is '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|' { title.push("-") } else { title.push_char(ch) }
     }
-    "${if title == "" { "House plan" } else { title }}$view $date.${kind.extension()}"
+    "${if title == "" { "House plan" } else { title }}$view.${kind.extension()}"
 }
 
 fn App.file_bytes(app: App, kind: FileKind) -> Vec<u8> needs { std.sys.Clock } {
