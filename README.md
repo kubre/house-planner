@@ -170,7 +170,7 @@ The front setback stays on the lower edge of the plan when you move a road. The 
 
 Point at a room, or drag its wall, to see what the space allows: seats at the table, the bed size, the clear floor in a kitchen or the depth of a stair step. These notes describe the furniture shown and do not replace a professional check.
 
-- Select a room, then one of the six colours to restyle it. **Whole home** applies that style to every room.
+- Select a room, then one of the six colours to restyle it. **Whole home** applies that style to every room. In **3D**, each furnished floor shows the six styles on your own rooms, and one click restyles the whole home.
 - Double-click a selected room to open its room editor.
 - Drag an outside wall of a room to resize it. Change setbacks in **Rules**.
 - Select a road on the drawing to change it. Select a room to return to it.
@@ -183,7 +183,7 @@ Open **3D → Interiors** and select a floor and room. You can also select the r
 
 | Goal | Controls |
 | --- | --- |
-| See a complete look | **Styles** shows six finishes on the current room. **Original** restores the finishes from when you opened Styles. Matching rooms can share a finish. |
+| See a complete look | **Styles** shows six finishes on the current room, and a coloured feature wall changes with them. **Original** restores the finishes from when you opened Styles. Matching rooms can share a finish. |
 | Plan a kitchen | **Layout** offers straight, L, U, galley and island layouts when space permits. **Fittings** changes doors, surfaces, taps, sink side and hob. **Appliances** changes sink bowls, wall storage, oven and fridge. |
 | Choose a toilet | In a bathroom, open **Layout**. Select **Western**, **Wall hung**, **Indian squat** or **Smart**. Try a shower, tub, wet room or WC only. |
 | Change bath fittings | **Fittings** changes basin, mirror, tiles and metal. **Bath** changes the shower head, hand spray or tub. Drag fittings along a wall. |

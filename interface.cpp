@@ -699,7 +699,7 @@ void balconyControls(Rect r) {
 
 static double roomStyles(double x,double y,double w,const Space &room) {
     label("Style",x,y+9,14,ink,true);
-    button({x+w-117,y-6,117,30},StyleHome,0,HomeIcon,"Whole home",false,false,true,"Use this style in every room");
+    button({x+w-117,y-6,117,30},StyleHome,room.decor.palette,HomeIcon,"Whole home",false,false,true,"Use this style in every room");
     y+=32;
     double step=(w+6)/paletteCount;
     for (int i=0;i<paletteCount;++i) {
@@ -1441,19 +1441,33 @@ static void plotWallButton(Rect r) {
     button(r,TogglePlotWall,0,walled ? CheckIcon : AddIcon,"Plot wall and gate",walled,false,true);
 }
 
+static void homeStyleTile(Rect panel,int columns,int index,const char *name,Action action,bool active) {
+    double w=(panel.w+6)/columns,h=(panel.h+6)/(homeStyleCount/columns);
+    Rect r={panel.x+index%columns*w,panel.y+index/columns*h,w-6,h-6};
+    fill(r,active ? mint : contains(r,app.mouse) ? 0xf1f6f7 : paper,4);
+    drawHomePicture({r.x+4,r.y+4,r.w-8,r.h-24},index);
+    label(name,midX(r),bottom(r)-10,12,active ? pine : ink,true,.5,r.w-6);
+    border(inset(r,.5),active ? pine : edge,active ? 1.8 : 1,4);
+    target(r,action,index);
+}
+
 void exteriorStyleTiles(Rect panel,int columns,Appearance style) {
-    int rows=exteriorStyleCount/columns;
-    double w=(panel.w+6)/columns,h=(panel.h+6)/rows;
-    for (int i=0;i<exteriorStyleCount;++i) {
+    for (int i=0;i<homeStyleCount;++i) {
         const ExteriorStyle &choice=exteriorStyles[i];
-        Rect r={panel.x+i%columns*w,panel.y+i/columns*h,w-6,h-6};
-        bool active=style.finish==choice.finish && style.roof==choice.roof && style.cladding==choice.cladding && style.cover==choice.cover;
-        fill(r,active ? mint : contains(r,app.mouse) ? 0xf1f6f7 : paper,4);
-        drawExteriorPicture({r.x+4,r.y+4,r.w-8,r.h-24},i);
-        label(choice.name,midX(r),bottom(r)-10,12,active ? pine : ink,true,.5,r.w-6);
-        border(inset(r,.5),active ? pine : edge,active ? 1.8 : 1,4);
-        target(r,ChooseExterior,i);
+        homeStyleTile(panel,columns,i,choice.name,ChooseExterior,
+                      style.finish==choice.finish && style.roof==choice.roof && style.cladding==choice.cladding && style.cover==choice.cover);
     }
+}
+
+void interiorStyleTiles(Rect panel,int columns,const Plan &plan) {
+    int shared=-1;
+    for (int i=0;i<plan.spaces.count;++i) {
+        const Space &s=plan.spaces[i];
+        if (!enclosed(s.kind) || s.kind==Stairs) continue;
+        if (shared<0) shared=s.decor.palette;
+        else if (shared!=s.decor.palette) shared=paletteCount;
+    }
+    for (int i=0;i<homeStyleCount;++i) homeStyleTile(panel,columns,i,styleNames[i],StyleHome,shared==i);
 }
 
 void exteriorChoices(Rect panel,Appearance style) {
@@ -1548,6 +1562,8 @@ static void modelPanel(double width, double height, double panel, double left) {
         squareText(summary,sizeof(summary),flatArea(app.plan),app.plan.metric);
         label(summary,x,y+36,14,muted);
         miniature(app.plan,{x,y+62,w,w*.8},0,true);
+        double top=y+72+w*.8,space=bottom(r)-125-top;
+        if (space>=150 && furnishedFloor(app.plan,0)) interiorStyleTiles({x,top,w,fmin(space,300)},2,app.plan);
         checkbox(x,bottom(r)-111,w,app.furniture,"Show furniture",ToggleFurniture);
         line(x,bottom(r)-84,x+w,bottom(r)-84,edge);
         button({x,bottom(r)-66,w,46},ShowPlan,0,PlotIcon,"Back to floor plan",false,true);
@@ -1580,7 +1596,8 @@ static void modelPanel(double width, double height, double panel, double left) {
         first=(int)limit(app.level-visible/2,0,floors-visible);
         last=first+visible;
     }
-    double step=fmin(exteriorView(app.modelView) ? 52 : 91,(bottom(r)-142-y)/(last-first));
+    bool rooms=app.modelView==FloorCutaway && furnishedFloor(app.plan,app.level);
+    double step=fmin(exteriorView(app.modelView) || rooms ? 52 : 91,(bottom(r)-142-y)/(last-first));
     for (int i=first;i<last;++i) {
         Rect tile={x,y,w,step-fmin(10,step*.12)};
         bool selected=app.modelView==FloorCutaway && app.level==i;
@@ -1620,11 +1637,15 @@ static void modelPanel(double width, double height, double panel, double left) {
             const Space &s=app.plan.spaces[i];
             if (s.floor!=app.level || s.kind!=Stairs) continue;
             button({x,y,w,39},ChooseInterior,s.id,StairIcon,"Edit stairs",false,false,true);
+            y+=46;
             break;
         }
     }
-    if (y+100<bottom(r)-135 && !exteriorView(app.modelView))
-        button({x,y+46,w,39},BrowsePlans,1,FileIcon,"Example houses",false,false,true);
+    if (rooms) {
+        double space=bottom(r)-130-y;
+        if (space>=158) interiorStyleTiles({x,y+6,w,fmin(space-14,300)},space>=240 ? 2 : 3,app.plan);
+    } else if (y+54<bottom(r)-135 && !exteriorView(app.modelView))
+        button({x,y,w,39},BrowsePlans,1,FileIcon,"Example houses",false,false,true);
     if (exteriorView(app.modelView)) {
         if (app.plan.spaces.count && y+44<bottom(r)-135) {
             plotWallButton({x,y,w,39});

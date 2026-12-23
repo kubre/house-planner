@@ -361,7 +361,8 @@ void drawRuler(double width,double height) {
                 } else snprintf(notes,sizeof(notes),"%s",secondary);
             }
         } else {
-            snprintf(title,sizeof(title),"Land    /    %.2f %s",plan.plot.area*squareUnit(plan),areaUnit());
+            char amount[40];number(amount,sizeof(amount),plan.plot.area*squareUnit(plan),2);
+            snprintf(title,sizeof(title),"Land    /    %s %s",amount,areaUnit());
             snprintf(value,sizeof(value),"%s%s",plan.plot.shape==Rectangle ? "" : "Overall   ",primary);
             snprintf(notes,sizeof(notes),"%s a room, item, window or door",verb);
         }

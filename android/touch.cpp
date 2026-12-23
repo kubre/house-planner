@@ -594,6 +594,11 @@ static void moreTools(Rect r) {
 static void modelTools(Rect r) {
     double y=r.y;
     if (flat(design().plot)) {
+        if (furnishedFloor(app.plan,0)) {
+            interiorStyleTiles({r.x,y,r.w,r.h-50},3,app.plan);
+            tile({r.x,bottom(r)-44,r.w,42},Fit,0,"Reset view",false,FitIcon);
+            return;
+        }
         label("Drag to turn. Pinch to zoom.",r.x,y+15,14,ink,true,0,r.w);
         label("Hold a wall, window or door, then drag.",r.x,y+39,13,muted,false,0,r.w);
         tile({r.x,y+66,r.w,46},Fit,0,"Reset view",false,FitIcon);
@@ -608,6 +613,13 @@ static void modelTools(Rect r) {
         exteriorChoices({r.x,y-9,r.w,184},design().appearance);
         return;
     } else {
+        if (app.modelView==FloorCutaway && app.menu!=HouseIdeas && furnishedFloor(app.plan,app.level)) {
+            interiorStyleTiles({r.x,y-9,r.w,140},3,app.plan);
+            Rect row={r.x,y+137,r.w,38};
+            tile(cell(row,0,2),TouchPage,FloorsPage,"Floors",false,FloorIcon);
+            tile(cell(row,1,2),Fit,0,"Reset view",false,FitIcon);
+            return;
+        }
         label("Drag to turn. Pinch to zoom.",r.x,y+15,14,ink,true,0,r.w);
         label("Hold a wall, window or door, then drag.",r.x,y+39,13,muted,false,0,r.w);
         y+=54;
@@ -963,7 +975,7 @@ static void navigation(Rect row,Page page) {
     }
     for (int i=0;i<5;++i) {
         Page option=pages[i];
-        bool chosen=page==option || (i==3 && (page==DetailPage || page==AddPage || page==ReadyPage || page==LayoutsPage || page==FloorsPage));
+        bool chosen=page==option || (i==3 && (page==DetailPage || page==AddPage || page==ReadyPage || page==LayoutsPage || page==FloorsPage || page==MorePage || page==ChangePage || page==SplitPage));
         Rect b=cell(row,i,5,0);
         Color c=chosen ? pine : muted;
         if (chosen) {

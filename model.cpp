@@ -11,10 +11,10 @@ static cairo_surface_t *exampleImage;
 static cairo_surface_t *exampleHomes[pageSize];
 static cairo_surface_t *motionImage;
 static cairo_surface_t *sunImage;
-static cairo_surface_t *styleImages,*exteriorImages;
-static constexpr int sampleWidth=218,sampleHeight=164,exteriorHeight=112;
+static cairo_surface_t *styleImages,*homeImages;
+static constexpr int sampleWidth=218,sampleHeight=164,homePictureHeight=112;
 static Plan picturedHome;
-const ExteriorStyle exteriorStyles[exteriorStyleCount]={
+const ExteriorStyle exteriorStyles[homeStyleCount]={
     {"White",Ivory,FlatRoof,SmoothPlaster,MatchingRoof},
     {"Timber",Ivory,FlatRoof,WoodCladding,ZincRoof},
     {"Brick",Sandstone,FlatRoof,FiredBrick,MatchingRoof},
@@ -2202,8 +2202,8 @@ void releaseModel() {
     motionImage=nullptr;
     if (styleImages) cairo_surface_destroy(styleImages);
     styleImages=nullptr;
-    if (exteriorImages) cairo_surface_destroy(exteriorImages);
-    exteriorImages=nullptr;
+    if (homeImages) cairo_surface_destroy(homeImages);
+    homeImages=nullptr;
 }
 
 const Plan &houseExample(HomeOptions options) {
@@ -2742,16 +2742,16 @@ static bool modelScene(const Plan &plan,int level,ModelView mode,bool miniature,
     if (miniature) scene.light=Daylight;
     double sx=scene.ratioX,sy=scene.ratioY;
     int width=scene.width,height=scene.height,left=scene.left,top=scene.top;
-    double angle=miniature ? .49+(FrontSide-plan.plot.mainRoad)*pi*.5 : app.azimuth,tilt=miniature ? .43 : app.elevation;
+    bool sample=&plan==&picturedHome;
+    double angle=miniature ? .49+(FrontSide-plan.plot.mainRoad)*pi*.5 : app.azimuth,tilt=miniature ? (sample && !all ? .87 : .43) : app.elevation;
     scene.sine=sin(angle);scene.cosine=cos(angle);
     scene.rise=sin(tilt);scene.run=cos(tilt);
     Rect frame={0,0,plan.plot.width,depth(plan.plot)};
     int visible=0;
-    bool sample=&plan==&picturedHome;
     if (sample || (!all && (level>0 || focus))) {
         for (int i=0;i<plan.spaces.count;++i) {
             const Space &s=plan.spaces[i];
-            if (sample ? !enclosed(s) : s.floor!=level || (focus && s.id!=focus)) continue;
+            if (sample && exterior ? !enclosed(s) : s.floor!=level || (focus && s.id!=focus)) continue;
             Rect r=s.bounds;
             if (!visible++) frame=r;
             else {
@@ -2794,7 +2794,7 @@ static bool modelScene(const Plan &plan,int level,ModelView mode,bool miniature,
     bool outsideTools=exterior && !app.room.outside && !app.exporting;
     double topTools=all && !miniature && app.touch && !app.exporting ? 44 : 0;
     bool fitted=outsideTools && !miniature && !flat(plan.plot);
-    scene.scale=sample ? fmin((view.w-12)/span,(view.h-8)/((recession+2)*scene.rise+(stack+storeyHeight+roofHeight)*scene.run)) :
+    scene.scale=sample ? fmin((view.w-12)/span,(view.h-8)/((recession+(all ? 2 : 0))*scene.rise+(all ? stack+storeyHeight+roofHeight : 4)*scene.run)) :
                   miniature ? fmin((view.w-16)/(span+3),(view.h-18)/vertical) :
                             fmin((view.w-(touch ? 24 : 86))*sx/(span+5),(view.h-(touch ? 32+topTools : outsideTools ? 221 : 177))*sy/vertical)*app.modelZoom;
     if (focus) {
@@ -2851,7 +2851,7 @@ static bool modelScene(const Plan &plan,int level,ModelView mode,bool miniature,
     }
     cairo_restore(pen);
     cairo_surface_flush(out);
-    if (!visible || sample) plotBase(plan,all || level==0,context,!exterior);
+    if (!visible || (sample && exterior)) plotBase(plan,all || level==0,context,!exterior);
     if (exterior) drawExterior(plan,highest,roof,roofHeight);
     else if (all) {
         for (int i=0;i<plan.floors;++i) drawLevel(plan,i,i*step);
@@ -3110,40 +3110,53 @@ static bool develop(Rect frame,Draw draw) {
     return valid;
 }
 
-static int exteriorPictures;
+static int homePictures,pictureLevel;
+static bool picturesWanted;
 
-bool exteriorPicturesWaiting() {
-    return exteriorImages && exteriorPictures<exteriorStyleCount && app.model && exteriorView(app.modelView) && !app.room.id && !app.walk.active &&
-           !(app.touch ? app.exteriorColours : app.menu==HouseIdeas);
+bool homePicturesWaiting() {
+    return picturesWanted && homePictures<homeStyleCount && app.model && !app.room.id && !app.walk.active;
 }
 
-static void prepareExteriorPictures(const Plan &plan) {
+bool furnishedFloor(const Plan &plan,int level) {
+    for (int i=0;i<plan.spaces.count;++i) {
+        const Space &s=plan.spaces[i];
+        if (s.floor==level && enclosed(s.kind) && s.kind!=Stairs && s.kind!=Passage) return true;
+    }
+    return false;
+}
+
+static void prepareHomePictures(const Plan &plan,int level) {
     Appearance &look=picturedHome.appearance;
     look.finish=plan.appearance.finish;look.roof=plan.appearance.roof;
     look.cladding=plan.appearance.cladding;look.cover=plan.appearance.cover;
-    if (!exteriorImages) {
-        exteriorImages=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,sampleWidth,exteriorHeight*exteriorStyleCount);
-        exteriorPictures=0;
-    }
-    if (!samePlan(picturedHome,plan,false)) {picturedHome=plan;exteriorPictures=0;}
-    if (cairo_surface_status(exteriorImages)!=CAIRO_STATUS_SUCCESS || exteriorPictures>=exteriorStyleCount) return;
+    if (!homeImages) homeImages=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,sampleWidth,homePictureHeight*homeStyleCount);
+    if (cairo_surface_status(homeImages)!=CAIRO_STATUS_SUCCESS) {homePictures=homeStyleCount;return;}
+    bool changed=!samePlan(picturedHome,plan,false) || pictureLevel!=level;
+    if (!changed && homePictures>=homeStyleCount) return;
     cairo_t *original=pen;
-    pen=cairo_create(exteriorImages);
+    pen=cairo_create(homeImages);
+    if (changed) {
+        picturedHome=plan;pictureLevel=level;homePictures=0;
+        color(0xeff2ef);cairo_paint(pen);
+    }
+    cairo_surface_flush(homeImages);
     unsigned long long start=now();
-    while (exteriorPictures<exteriorStyleCount && now()-start<25) {
-        Rect frame={0,double(exteriorHeight*exteriorPictures),sampleWidth,exteriorHeight};
-        const ExteriorStyle &style=exteriorStyles[exteriorPictures++];
-        look.finish=style.finish;look.roof=style.roof;look.cladding=style.cladding;look.cover=style.cover;
-        fill(frame,0xeff2ef);
-        cairo_surface_flush(exteriorImages);
-        if (!modelScene(picturedHome,0,HouseExterior,true,frame)) break;
+    while (homePictures<homeStyleCount && now()-start<25) {
+        Rect frame={0,double(homePictureHeight*homePictures),sampleWidth,homePictureHeight};
+        if (level<0) {
+            const ExteriorStyle &style=exteriorStyles[homePictures];
+            look.finish=style.finish;look.roof=style.roof;look.cladding=style.cladding;look.cover=style.cover;
+        } else styleHome(picturedHome,(Palette)homePictures);
+        bool drawn=modelScene(picturedHome,fmax(level,0),level<0 ? HouseExterior : FloorCutaway,true,frame);
+        if (level>=0) picturedHome.spaces=plan.spaces;
+        homePictures=drawn ? homePictures+1 : homeStyleCount;
     }
     cairo_destroy(pen);
     pen=original;
 }
 
-void drawExteriorPicture(Rect r,int index) {
-    if (exteriorImages) drawSample(r,exteriorImages,exteriorHeight,index);
+void drawHomePicture(Rect r,int index) {
+    if (homeImages) drawSample(r,homeImages,homePictureHeight,index);
 }
 
 bool quickModel(const Plan &plan,int level,ModelView mode) {return modelScene(plan,level,mode,false,app.view.canvas);}
@@ -3154,8 +3167,13 @@ bool drawModel(const Plan &plan,int level,ModelView mode,bool miniature) {
         Rect frame={0,0,(double)cairo_image_surface_get_width(out),(double)cairo_image_surface_get_height(out)};
         return modelScene(plan,level,mode,true,frame);
     }
-    if (exteriorView(mode) && !movingScene() && !app.exporting && !app.room.id && plan.spaces.count && !flat(plan.plot) &&
-        !(app.touch ? app.exteriorColours : app.menu==HouseIdeas)) prepareExteriorPictures(plan);
+    if (!app.exporting) {
+        bool outside=exteriorView(mode);
+        bool trial=app.menu==HouseIdeas;
+        picturesWanted=!app.room.id && (outside ? plan.spaces.count && !flat(plan.plot) && !(app.touch ? app.exteriorColours : trial) :
+                                                  !trial && mode==FloorCutaway && furnishedFloor(plan,level));
+        if (picturesWanted && !movingScene()) prepareHomePictures(plan,outside ? -1 : level);
+    }
     auto draw=[&](Rect frame){return modelScene(plan,level,mode,false,frame);};
     if (!movingScene() || app.exporting) return develop(app.view.canvas,draw);
     return drawMoving(app.view.canvas,app.touch ? 412000 : 865000,draw);

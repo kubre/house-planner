@@ -211,8 +211,8 @@ static void roomDetails(Rect r) {
         return;
     }
     char value[128],enclosedText[48],outsideText[48];
-    areaText(enclosedText,sizeof(enclosedText),inside,plan.metric);
-    areaText(outsideText,sizeof(outsideText),open,plan.metric);
+    areaText(enclosedText,sizeof(enclosedText),inside,plan.metric,plan.metric ? 2 : 1);
+    areaText(outsideText,sizeof(outsideText),open,plan.metric,plan.metric ? 2 : 1);
     snprintf(value,sizeof(value),"Enclosed  %s     /     Open  %s",enclosedText,outsideText);
     label(value,x,y+14,15,pine,true,0,w);
     y+=33;
@@ -239,7 +239,7 @@ static void roomDetails(Rect r) {
         shortDistance(across,sizeof(across),net.w,plan.metric);
         shortDistance(along,sizeof(along),net.h,plan.metric);
         snprintf(size,sizeof(size),"%s × %s",across,along);
-        areaText(value,sizeof(value),area(net),plan.metric);
+        areaText(value,sizeof(value),area(net),plan.metric,plan.metric ? 2 : 1);
         Rect row={x,y,w-43,step};
         Rect walk={end-43,y,43,step};
         if (contains(row,app.mouse)) fill(row,mint,3);
@@ -295,13 +295,14 @@ static void constructionDetails(Rect r) {
     }
     ColumnLayout layout;
     supportColumns(app.plan,layout);
-    if (layout.shortened) snprintf(text,sizeof(text),"%d posts · %d skipped · %d end early",layout.columns.count,layout.omitted,layout.shortened);
-    else snprintf(text,sizeof(text),"%d suggested columns · %d skipped",layout.columns.count,layout.omitted);
+    int used=snprintf(text,sizeof(text),"%d columns",layout.columns.count);
+    if (layout.shortened) used+=snprintf(text+used,sizeof(text)-used,"  ·  %d stop below a room",layout.shortened);
+    if (layout.omitted) snprintf(text+used,sizeof(text)-used,"  ·  %d left out",layout.omitted);
     label(text,r.x,y+11,13,layout.omitted || layout.shortened ? warning : pine,true,0,r.w-(compact ? 86 : 0));
     label("Concept only. Ask a structural engineer.",r.x,y+31,12.5,muted,false,0,r.w-(compact ? 86 : 0));
     if (!compact && r.h>430) {
         y+=45;
-        label("Posts stop below rooms and openings in their path.",r.x,y+8,13,muted,false,0,r.w);
+        label("Columns stop where a room or opening is in the way.",r.x,y+8,13,muted,false,0,r.w);
         label("Check room sizes after changing wall thickness.",r.x,y+28,13,muted,false,0,r.w);
     }
     button({right(r)-82,compact ? y : y+48,82,41},ResetConstruction,0,NoIcon,"Reset",false,false,true);

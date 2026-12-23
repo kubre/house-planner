@@ -1096,6 +1096,7 @@ static void stylePanel(Rect panel,const Space &room,bool compact) {
         Rect b=optionCell({x,y+(i/columns)*step,w,step-5},i%columns,columns,5);
         Decor decor=room.decor;
         applyStyle(decor,room.kind,styleChoice(room.kind,(Palette)i));
+        for (int side=0;side<4;++side) decor.finishes[side]=room.decor.finishes[side];
         bool selected=room.decor==decor;
         bool active=optionFrame(b,ChooseRoomStyle,i,selected);
         Rect image={b.x+4,b.y+4,b.w-8,b.h-25};

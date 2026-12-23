@@ -838,11 +838,6 @@ static bool setSiteValue(Field field,double value);
 static bool setOpeningSize(Field field,double feet);
 static void refitInsideOpening();
 
-static void styleRoom(Space &room,Palette palette) {
-    applyStyle(room.decor,room.kind,styleChoice(room.kind,palette));
-    for (int i=0;i<room.decor.count;++i) room.decor.pieces[i].colour=paletteCount;
-}
-
 static void setLimit(Plan &plan,Field field,double value) {
     Plot &p=plan.plot;
     if (field==CoverLimit) p.coverLimit=limit(value,0,100);
@@ -1655,7 +1650,7 @@ static void checkTrial() {
     const Concern &issue=review.concerns[0];
     if (issue.problem==NoDoor) {
         char text[170];
-        snprintf(text,sizeof(text),"%s needs a way in. Click a wall to add a doorway.",spaceName(proposedHome.spaces[issue.index]));
+        snprintf(text,sizeof(text),"No way into %s. %s a wall to add a doorway.",spaceName(proposedHome.spaces[issue.index]),app.touch ? "Tap" : "Click");
         notify(text,true);
     } else if (issue.problem==NoEntrance) notify("Keep a clear way from the road to the hall or stairs.",true);
     else if (issue.problem==NoDriveway) notify("Leave a clear way from parking to the road.",true);
@@ -3012,6 +3007,7 @@ static void roomAction(Action action,int value) {
         finishOpening();
         if (view.category==StyleTab && enclosed(next)) {
             view.initialStyle=roomStyle(next.decor);
+            for (int i=0;i<4;++i) view.initialWalls[i]=next.decor.finishes[i];
             view.stylePictures=false;
         } else view.category=ArrangementTab;
         view.item=0;
@@ -3094,6 +3090,7 @@ static void roomAction(Action action,int value) {
         if (value==StyleTab) {
             if (!enclosed(s)) return;
             view.initialStyle=roomStyle(s.decor);
+            for (int i=0;i<4;++i) view.initialWalls[i]=s.decor.finishes[i];
             view.stylePictures=false;
         }
         view.category=value;
@@ -3123,6 +3120,7 @@ static void roomAction(Action action,int value) {
         if (!enclosed(s) || value<0 || value>=paletteCount) return;
         Decor decor=s.decor;
         applyStyle(decor,s.kind,action==RestoreRoomStyle ? view.initialStyle : styleChoice(s.kind,(Palette)value));
+        if (action==RestoreRoomStyle) for (int i=0;i<4;++i) decor.finishes[i]=view.initialWalls[i];
         setDecor(s,decor);
         return;
     }
@@ -3781,7 +3779,7 @@ void execute(Action action, int value) {
             if (action==ChooseFinish && value<finishCount) next.finish=(Finish)value;
             if (action==ChooseCladding && value<claddingCount) next.cladding=(Cladding)value;
             if (action==ChooseRoofCover && value<roofCoverCount) next.cover=(RoofCover)value;
-            if (action==ChooseExterior && value<exteriorStyleCount) {
+            if (action==ChooseExterior && value<homeStyleCount) {
                 const ExteriorStyle &style=exteriorStyles[value];
                 next.finish=style.finish;next.roof=style.roof;next.cladding=style.cladding;next.cover=style.cover;
             }
@@ -3953,16 +3951,11 @@ void execute(Action action, int value) {
             if (index<0 || value<0 || value>=paletteCount) return;
             styleRoom(plan.spaces[index],(Palette)value);
             break;
-        case StyleHome: {
-            if (index<0) return;
-            Palette palette=plan.spaces[index].decor.palette;
-            for (int i=0;i<plan.spaces.count;++i) {
-                Space &room=plan.spaces[i];
-                if (enclosed(room.kind) && room.kind!=Stairs) styleRoom(room,palette);
-            }
-            notify("Every room now uses this style. Undo goes back.");
+        case StyleHome:
+            if (value<0 || value>=paletteCount) return;
+            styleHome(plan,(Palette)value);
+            if (!app.model) notify("Every room now uses this style. Undo goes back.");
             break;
-        }
         case MatchGaps:
             app.matchGaps=!app.matchGaps;
             if (app.matchGaps) {

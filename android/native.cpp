@@ -210,7 +210,7 @@ void android_main(android_app *device) {
     bool moving=false;
     while (!device->destroyRequested) {
         bool active=focused && device->window;
-        int timeout=active && app.dirty ? 0 : active && (moving || roomsMoving() || floorPictureFading() || exteriorPicturesWaiting()) ? 8 : -1;
+        int timeout=active && app.dirty ? 0 : active && (moving || roomsMoving() || floorPictureFading() || homePicturesWaiting()) ? 8 : -1;
         if (active && app.messageUntil) {
             unsigned long long time=now();
             int wait=app.messageUntil<=time ? 0 : (int)(app.messageUntil-time);
@@ -233,7 +233,7 @@ void android_main(android_app *device) {
             app.exporting=NoFile;
         }
         if (app.messageUntil && time>=app.messageUntil) {app.messageUntil=0;app.dirty=true;}
-        if (roomsMoving() || floorPictureFading() || exteriorPicturesWaiting()) app.dirty=true;
+        if (roomsMoving() || floorPictureFading() || homePicturesWaiting()) app.dirty=true;
         if (app.sound) {
             constexpr int tick=4,press=0,confirm=6;
             pulse(device->activity,app.sound==StepSound ? tick : app.sound==StopSound ? press : confirm);

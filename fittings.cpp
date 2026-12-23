@@ -11,17 +11,19 @@ const Materials materials[paletteCount]={
 const char *const styleNames[paletteCount]={"Pale oak","Sage & brass","Deep blue","Terracotta","Walnut","Graphite"};
 
 InteriorStyle roomStyle(const Decor &d) {
-    return {d.palette,d.floor,d.paint,d.front,d.worktop,d.tile,d.metal,d.basin,d.mirror};
+    WallFinish feature=RoomPaint;
+    for (WallFinish finish:d.finishes) if (!feature) feature=finish;
+    return {d.palette,d.floor,d.paint,d.front,d.worktop,d.tile,d.metal,d.basin,d.mirror,feature};
 }
 
 InteriorStyle styleChoice(Kind kind,Palette palette) {
     constexpr InteriorStyle styles[paletteCount]={
-        {Natural,LightOak,Chalk,SlabFront,QuartzTop,MarbleTile,Chrome,Vanity,RoundMirror},
-        {Sage,LightOak,Sand,ShakerFront,QuartzTop,JadeTile,Brass,Vessel,ArchMirror},
-        {Indigo,DarkOak,Mist,FlutedFront,QuartzTop,MarbleTile,Brass,Vanity,RoundMirror},
-        {Terracotta,Terrazzo,Rose,Handleless,TerrazzoTop,ClayTile,MattBlack,Pedestal,ArchMirror},
-        {Walnut,DarkOak,Sand,FlutedFront,GraniteTop,NavyTile,Brass,Vessel,RectangularMirror},
-        {Graphite,Limestone,Chalk,Handleless,WoodTop,MatchingTile,MattBlack,Vanity,RectangularMirror}
+        {Natural,LightOak,Chalk,SlabFront,QuartzTop,MarbleTile,Chrome,Vanity,RoundMirror,OakSlats},
+        {Sage,LightOak,Sand,ShakerFront,QuartzTop,JadeTile,Brass,Vessel,ArchMirror,MossPaint},
+        {Indigo,DarkOak,Mist,FlutedFront,QuartzTop,MarbleTile,Brass,Vanity,RoundMirror,OceanPaint},
+        {Terracotta,Terrazzo,Rose,Handleless,TerrazzoTop,ClayTile,MattBlack,Pedestal,ArchMirror,ClayPaint},
+        {Walnut,DarkOak,Sand,FlutedFront,GraniteTop,NavyTile,Brass,Vessel,RectangularMirror,OakSlats},
+        {Graphite,Limestone,Chalk,Handleless,WoodTop,MatchingTile,MattBlack,Vanity,RectangularMirror,LimestoneWall}
     };
     InteriorStyle style=styles[palette];
     if (kind==Bath || kind==Utility) {
@@ -36,12 +38,25 @@ void applyStyle(Decor &d,Kind kind,InteriorStyle style) {
     d.palette=style.palette;
     d.floor=style.floor;
     d.paint=style.paint;
+    for (WallFinish &finish:d.finishes) if (finish && style.feature) finish=style.feature;
     if (!hasFittings(kind)) return;
     d.worktop=style.worktop;
     d.tile=style.tile;
     d.metal=style.metal;
     if (kind==Kitchen) d.front=style.front;
     else {d.basin=style.basin;d.mirror=style.mirror;}
+}
+
+void styleRoom(Space &room,Palette palette) {
+    applyStyle(room.decor,room.kind,styleChoice(room.kind,palette));
+    for (int i=0;i<room.decor.count;++i) room.decor.pieces[i].colour=paletteCount;
+}
+
+void styleHome(Plan &plan,Palette palette) {
+    for (int i=0;i<plan.spaces.count;++i) {
+        Space &room=plan.spaces[i];
+        if (enclosed(room.kind) && room.kind!=Stairs) styleRoom(room,palette);
+    }
 }
 
 const unsigned paintColors[paintCount]={0,0xfdfdf8,0xefe2cb,0xc3d6c7,0xc3d6e3,0xe8c5bb};

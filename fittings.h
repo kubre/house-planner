@@ -45,6 +45,8 @@ extern const char *const styleNames[paletteCount];
 InteriorStyle roomStyle(const Decor &decor);
 InteriorStyle styleChoice(Kind kind,Palette palette);
 void applyStyle(Decor &decor,Kind kind,InteriorStyle style);
+void styleRoom(Space &room,Palette palette);
+void styleHome(Plan &plan,Palette palette);
 extern const unsigned paintColors[paintCount];
 extern const unsigned floorColors[flooringCount];
 unsigned worktopColor(WorkSurface surface,Palette palette);

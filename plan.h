@@ -294,6 +294,7 @@ struct InteriorStyle {
     Hardware metal;
     BasinType basin;
     MirrorShape mirror;
+    WallFinish feature;
 };
 
 struct Decor {
