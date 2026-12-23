@@ -435,6 +435,42 @@ static void wallDimensions(Draft &d,const Records<WallMark> &marks,bool metric) 
     }
 }
 
+static void placeDoor(Draft &d,const Plan &plan,const Opening &door,const Records<Rect> &solid,Records<Rect> &taken) {
+    bool vertical=door.vertical;
+    double depth=mm(plan.appearance.partitionMM*.5),half=door.width*.5;
+    double line=vertical ? door.center.x : door.center.y,middle=vertical ? door.center.y : door.center.x;
+    double nearest=1e9,away=-1,along=1;
+    for (int side=-1;side<=1;side+=2) {
+        double beside=line+side*(depth+.04);
+        for (int i=0;i<solid.count;++i) {
+            const Rect &r=solid[i];
+            if ((vertical ? r.x : r.y)>beside || (vertical ? right(r) : bottom(r))<beside) continue;
+            double before=middle-half-(vertical ? bottom(r) : right(r)),after=(vertical ? r.y : r.x)-middle-half;
+            if (before>-half && before<nearest-epsilon) {nearest=before;away=side;along=-1;}
+            if (after>-half && after<nearest-epsilon) {nearest=after;away=side;along=1;}
+        }
+    }
+    if (nearest<mm(100) || nearest>1e8) return;
+    auto place=[&](double across,double from) {
+        double x=line+away*(depth+across),y=middle+along*(half+nearest-from);
+        return vertical ? Point{x,y} : Point{y,x};
+    };
+    double at=onPaper(d,2.6),tick=onPaper(d,.9),size=2.2;
+    char text[32];
+    if (plan.metric) snprintf(text,sizeof(text),"%.0f",nearest*304.8);
+    else shortDistance(text,sizeof(text),nearest,false);
+    double width=noteWidth(d,text,size,false);
+    stroke(d,place(at,0),place(at,nearest),DimensionLayer);
+    stroke(d,place(0,nearest),place(at+onPaper(d,1.2),nearest),DimensionLayer);
+    for (int i=0;i<2;++i) {
+        Point p=place(at,i*nearest);
+        stroke(d,{p.x-tick,p.y+tick},{p.x+tick,p.y-tick},DimensionLayer);
+    }
+    note(d,place(at+onPaper(d,.6+size*.5),fmax(nearest,width+onPaper(d,1))*.5),text,size,.5,false,vertical,true);
+    Point first=place(at-onPaper(d,1),0),last=place(at+onPaper(d,1),nearest);
+    taken.append()={fmin(first.x,last.x),fmin(first.y,last.y),fabs(last.x-first.x),fabs(last.y-first.y)};
+}
+
 void floorDraft(Draft &d,const Plan &plan,int level,const Records<OpeningType> &types) {
     Records<WallMark> inner;
     Records<Rect> solid;
@@ -517,6 +553,10 @@ void floorDraft(Draft &d,const Plan &plan,int level,const Records<OpeningType> &
     outlineAreas(d,solid,WallLayer,WallFill);
     wallDimensions(d,inner,plan.metric);
     Records<Rect> taken=solid;
+    for (int i=0;i<plan.links.count;++i) {
+        Opening door=planDoor(plan,plan.links[i],level);
+        if (door.width && !doorType(plan,plan.links[i],door).outside) placeDoor(d,plan,door,solid,taken);
+    }
     for (int i=0;i<d.notes.count;++i) taken.append()=noteBounds(d,d.notes[i]);
     for (int i=0;i<plan.spaces.count;++i) {
         const Space &s=plan.spaces[i];

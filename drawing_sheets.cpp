@@ -229,7 +229,7 @@ static int openingSheets(int page,const Records<OpeningType> &types) {
                 y=tableRow(x,y,widths,cells,6,false);
             }
         }
-        label("Widths and heights are structural openings. Heights are measured from the finished floor.",56,910,13,grey);
+        label("Widths and heights are structural openings. Heights are measured from the finished floor. On the plans, an inside door without a size stands against the cross wall.",56,910,13,grey);
         if (openStairWindow(app.plan)) label(app.plan.metric ? "Windows beside stairs and landings need a fixed guard to 1000 mm above the step or landing." :
                                             "Windows beside stairs and landings need a fixed guard to 3' 6\" above the step or landing.",56,930,13,black,true);
         finishPage();
