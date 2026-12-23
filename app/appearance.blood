@@ -38,7 +38,7 @@ fn App.style_tiles(app: App, mut ui: Ui, mut c: Column, titles: [str], picked: O
         ui.fill(r, if active { ACCENT_LIGHT } else if hover { HOVER } else { PAPER }, 4.0)
         let frame = house.rect(r.x + 4.0, r.y + 4.0, r.w - 8.0, r.h - 28.0)
         ui.fill(frame, canvas.rgb(0xeff2ef))
-        if app.samples.image(i) is .Some(image) {
+        if app.samples.image(app.style_use(), i) is .Some(image) {
             let shown = frame.w * frame.h / (size.depth - 28.0)
             ui.canvas.draw_image(image, frame.mid_x() - shown * 0.5, frame.y, shown, frame.h)
         }

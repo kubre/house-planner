@@ -10,6 +10,7 @@ pub enum IdeaAction {
     Suggestion(u64)
     Flip
     ShowLayouts
+    ShowModel
     Use
     Leave
 }
@@ -244,6 +245,12 @@ fn App.act_on_idea(mut app: App, action: IdeaAction) needs { window.Storage, std
             app.page = .Rooms
             app.preferences.floor_actions = false
             app.close_selection()
+        }
+        .ShowModel => {
+            app.open_ideas()
+            if app.design.plan.is_unfitted() { return }
+            app.open_model()
+            app.show_scope(.House)
         }
         .Use => app.use_idea()
         .Leave => app.leave_idea()

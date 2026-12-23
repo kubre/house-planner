@@ -55,6 +55,16 @@ pub fn LightPicture.new(limits: light.Limits = light.Limits {}) -> LightPicture 
 
 pub fn LightPicture.share_with(mut p: LightPicture, helpers: u64) { p.renderer.share_with(helpers) }
 
+pub fn LightPicture.is_shared(p: LightPicture) -> bool { p.renderer.is_shared() }
+
+fn LightPicture.lend_helpers(p: LightPicture, mut to: LightPicture) {
+    if !p.renderer.is_shared() { return }
+    p.renderer.lend_helpers(mut to.renderer)
+    to.modelled = .None
+    to.view = .None
+    to.drawn = true
+}
+
 pub fn LightPicture.posts(mut p: LightPicture) -> Vec<light.Post> { p.renderer.posts() }
 
 pub fn LightPicture.receive(mut p: LightPicture, helper: u64, message: light.Message) needs { std.sys.Clock } { p.renderer.receive(helper, message) }

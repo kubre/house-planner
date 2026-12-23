@@ -13,6 +13,7 @@ pub enum PlansAction {
     Open(u64)
     Compare(u64)
     CompareFloor(i32)
+    ComparePictures
     EndCompare
     NewPlan
     NewFlat
@@ -34,6 +35,7 @@ pub struct PlansView {
     pub shelf: Shelf = .Saved
     pub compared: Option<u64> = .None
     pub floor: i32 = 0
+    pub pictured: bool = false
     page: u64 = 0
     stored: u64 = 0
     cards: Vec<ShelfCard> = []
@@ -114,7 +116,11 @@ fn App.act_on_plans(mut app: App, action: PlansAction) needs { window.Storage, s
             app.homes_view.plans.compared = .Some(slot)
             app.homes_view.plans.floor = if app.design.floor < floors { app.design.floor } else { 0 }
         }
-        .CompareFloor(floor) => { app.homes_view.plans.floor = floor }
+        .CompareFloor(floor) => {
+            app.homes_view.plans.floor = floor
+            app.homes_view.plans.pictured = false
+        }
+        .ComparePictures => { app.homes_view.plans.pictured = true }
         .EndCompare => { app.homes_view.plans.compared = .None }
         .NewPlan => app.start_plan()
         .NewFlat => app.start_flat()

@@ -25,13 +25,14 @@ fn App.draw_progress(app: App, mut ui: Ui, r: house.Rect) {
     }
 }
 
-enum Footer { Empty, Progress, Next { title: str, action: Action }, Ideas { title: str, action: Action } }
+enum Footer { Empty, Progress, Next { title: str, action: Action }, Ideas { title: str, action: Action }, Example { height: f64 } }
 
 fn App.footer(app: App) -> Footer {
     let choosing = app.tool is .AddAt(_) | .Replace | .Divide { .. }
     if app.idea is .Some(_) && !choosing {
         return if app.shows_home_layouts() || app.design.selected is .Some(_) { .Empty } else { .Next { title: "Back to house ideas", action: .Homes(.Idea(.ShowLayouts)) } }
     }
+    if app.offers_example() { return .Example { height: app.example_height() } }
     if app.page == .Rooms {
         if choosing { return .Next { title: "Cancel", action: .Dismiss } }
         return if app.design.selected is .None && !app.edits_floors() { .Progress } else { .Empty }
@@ -66,6 +67,7 @@ fn App.draw_footer(app: App, mut ui: Ui, r: house.Rect, footer: Footer) {
         return app.draw_progress(mut ui, house.rect(r.x + 15.0, r.y + 13.0, r.w - 30.0, 76.0))
     }
     ui.rule(r.x + 22.0, r.y, r.w - 44.0)
+    if footer is .Example { .. } { return app.draw_example(mut ui) }
     if app.fits_itself() {
         ui.check(inside.x + 3.0, r.y + 28.0, inside.w - 6.0, "Fit rooms automatically", app.design.plan.mode == .FitToLand, .Land(.FollowPlot))
         inside.y += 40.0
@@ -81,8 +83,8 @@ fn App.draw_footer(app: App, mut ui: Ui, r: house.Rect, footer: Footer) {
 }
 
 fn Footer.height(footer: Footer, fits_itself: bool) -> f64 {
-    let rows: f64 = match footer { .Empty => 12.0, .Progress => 102.0, .Next { .. } => 85.0, .Ideas { .. } => 126.0 }
-    if fits_itself { rows + 41.0 } else { rows }
+    let rows: f64 = match footer { .Empty => 12.0, .Progress => 102.0, .Next { .. } => 85.0, .Ideas { .. } => 126.0, .Example { height } => height }
+    if fits_itself && !(footer is .Example { .. }) { rows + 41.0 } else { rows }
 }
 
 pub struct Scrolled {

@@ -182,6 +182,7 @@ fn App.begin_room_slide(mut app: App, at: house.Point) {
 }
 
 fn App.finger_up(mut app: App, id: u32, at: house.Point) needs { window.Storage, std.sys.Clock } {
+    if app.phone.grasp == .Waiting { app.finger_moved(id, at) }
     let index = app.phone.fingers.find_index({ finger => finger.id == id }) ?? return
     let steered = app.phone.fingers[index].steers
     let _ = (try app.phone.fingers.swap_remove(index)).ok()

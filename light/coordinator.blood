@@ -30,9 +30,13 @@ fn Coordinator.order(mut c: Coordinator, order: Order, move data: Vec<u32> = [],
     c.posts.push(Post { helper, message: Message { text: std.json.encode<Order>(order), data } })
 }
 
-pub fn Renderer.share_with(mut r: Renderer, helpers: u64) {
+pub fn Renderer.is_shared(r: Renderer) -> bool { r.crew.helpers > 0 }
+
+pub fn Renderer.lend_helpers(r: Renderer, mut to: Renderer) { to.share_with(r.crew.helpers, r.crew.frame) }
+
+pub fn Renderer.share_with(mut r: Renderer, helpers: u64, after: u64 = 0) {
     if helpers < 2 { return }
-    r.crew = Coordinator { helpers }
+    r.crew = Coordinator { helpers, frame: after, exposure: r.crew.exposure, exposed_at: r.crew.exposed_at }
     for part in 0..helpers { r.crew.order(.Begin { part, parts: helpers, passes: r.limits.passes, stages: r.limits.live > 0.0 }, [], .Some(part)) }
 }
 

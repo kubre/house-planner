@@ -1,6 +1,6 @@
 namespace app
 
-const STILL_PASSES: u64 = 64
+const STILL_PASSES: u64 = 32
 const STILL_PIXELS: u64 = 6_000_000
 const PAGE_DETAIL: f64 = 2.0
 const PHOTO_SIDE: f64 = 1920.0
@@ -16,8 +16,10 @@ struct Still {
     light: LightPicture
 }
 
-fn App.still_of(app: App, view: PictureView, detail: f64, kind: Option<FileKind>, of_cover: bool = false) -> Still {
+fn App.still_of(mut app: App, view: PictureView, detail: f64, kind: Option<FileKind>, of_cover: bool = false) -> Still {
+    if app.export_view.still is .Some(underway) { underway.light.lend_helpers(mut app.light_picture) }
     let light = LightPicture.new(light.Limits { pixels: STILL_PIXELS, passes: STILL_PASSES, live: 0.0 })
+    app.light_picture.lend_helpers(mut light)
     light.show(app.design.plan, view, detail)
     if app.walk_view.walk is .Some(walk) && !of_cover { light.follow(app.design.plan, walk) }
     Still { kind, of_cover, plan: app.design.plan.clone(), light: move light }
@@ -30,8 +32,10 @@ fn App.known_cover(app: App) -> Option<canvas.Image> {
 fn App.request_cover(mut app: App, kind: Option<FileKind>) {
     let plan = app.design.plan
     if plan.spaces.is_empty() { return }
-    let underway = std.mem.take(mut app.export_view.still)
-    if move underway is .Some(still) && still.of_cover && still.plan == plan {
+    let known = app.export_view.still is .Some(still) && still.of_cover && still.plan == plan
+    if known {
+        let underway = std.mem.take(mut app.export_view.still)
+        let .Some(still) = move underway else { return }
         if kind is .Some(_) { still.kind = kind }
         app.export_view.still = .Some(move still)
         return
@@ -76,6 +80,21 @@ fn App.begin_still(mut app: App, kind: FileKind) {
     app.tell(STILL_NOTICE)
 }
 
+pub fn App.receive_light(mut app: App, helper: u64, message: light.Message) needs { std.sys.Clock } {
+    let taken = std.mem.take(mut app.export_view.still)
+    let .Some(still) = move taken else { return app.light_picture.receive(helper, message) }
+    still.light.receive(helper, message)
+    app.export_view.still = .Some(move still)
+}
+
+pub fn App.light_posts(mut app: App) -> Vec<light.Post> {
+    let taken = std.mem.take(mut app.export_view.still)
+    let .Some(still) = move taken else { return app.light_picture.posts() }
+    let posts = still.light.posts()
+    app.export_view.still = .Some(move still)
+    posts
+}
+
 pub fn App.advance_still(mut app: App, budget: f32) -> bool needs { std.tasks.Tasks, std.sys.Clock } {
     let taken = std.mem.take(mut app.export_view.still)
     let .Some(still) = move taken else { return false }
@@ -85,6 +104,7 @@ pub fn App.advance_still(mut app: App, budget: f32) -> bool needs { std.tasks.Ta
         if quiet { app.tell(STILL_NOTICE) }
         return quiet
     }
+    still.light.lend_helpers(mut app.light_picture)
     let image = still.light.take_image()
     if still.of_cover { app.show_cover(still.plan, image) }
     if still.kind is .Some(kind) { app.make_file(kind, still.plan, .Some(image.clone())) }

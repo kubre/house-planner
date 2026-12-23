@@ -28,11 +28,14 @@ fn Ui.plan_pictures(mut ui: Ui, plan: house.Plan, r: house.Rect) {
     for floor in 0..2i32 { let _ = ui.miniature(plan, r.cell(floor.to_u64(), 2, 5.0), .Some(floor)) }
 }
 
-fn Ui.plan_tile(mut ui: Ui, tile: house.Rect, slot: u64, plan: house.Plan, caption: str) {
+fn Ui.plan_tile(mut ui: Ui, tile: house.Rect, slot: u64, plan: house.Plan, caption: str, picture: Option<view canvas.Image>) {
     let hover = ui.hovers(tile)
     ui.fill(tile, if hover { HOVER } else { PAPER }, 4.0)
     ui.frame(tile, if hover { ACCENT } else { EDGE }, if hover { 1.8 } else { 1.0 }, 4.0)
-    ui.plan_pictures(plan, house.rect(tile.x + 7.0, tile.y + 7.0, tile.w - 14.0, 86.0))
+    if picture is .Some(image) {
+        ui.canvas.draw_image(image, tile.x + 2.0, tile.y + 2.0, SHELF_PICTURE.width, SHELF_PICTURE.depth)
+        let _ = ui.miniature(plan, house.rect(tile.x + 131.0, tile.y + 10.0, 93.0, 79.0), .Some(if plan.floors > 1 { 1 } else { 0 }))
+    } else { ui.plan_pictures(plan, house.rect(tile.x + 7.0, tile.y + 7.0, tile.w - 14.0, 86.0)) }
     ui.words(plan.name, tile.x + 12.0, tile.y + 110.0, Words { bold: true, fit: tile.w - 86.0 })
     ui.words(shelf_size(plan), tile.right() - 12.0, tile.y + 110.0, Words { size: 12.5, color: MUTED, align: 1.0 })
     ui.words(caption, tile.x + 12.0, tile.y + 141.0, Words { size: 12.0, color: MUTED, fit: 130.0 })
@@ -83,7 +86,7 @@ pub fn App.draw_plans(app: App, mut ui: Ui) {
     for slot in 0..std.num.min(SHELF_PAGE, count - app.shelf_page() * SHELF_PAGE) {
         let tile = house.rect(r.x + 28.0 + (slot % 3).to_f64() * 248.0, r.y + 122.0 + (slot / 3).to_f64() * 180.0, 234.0, 166.0)
         if app.shelved(slot) is .Some(plan) {
-            ui.plan_tile(tile, slot, plan, app.shelf_caption(slot))
+            ui.plan_tile(tile, slot, plan, app.shelf_caption(slot), app.samples.image(.Shelf, slot))
         } else {
             ui.frame(tile, EDGE, 1.0, 4.0)
             ui.words("Cannot open file", tile.mid_x(), tile.mid_y() - 10.0, Words { size: 13.0, color: WARNING, bold: true, align: 0.5 })

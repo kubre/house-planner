@@ -95,6 +95,7 @@ pub fn App.act(mut app: App, action: Action) needs { window.Storage, std.sys.Clo
         .SaveVersion => app.save_version()
         .OpenFile => { app.opening = true }
         .UseTool(tool) => {
+            if tool == .AddRoom && app.screen is .Model { app.screen = .Plan }
             app.reset_tools()
             app.tool = tool
         }

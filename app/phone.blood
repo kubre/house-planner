@@ -7,8 +7,9 @@ const PHONE_SIDE: f64 = 312.0
 const PHONE_DOCK: f64 = 184.0
 const PHONE_PAGE: f64 = 292.0
 const PHONE_KEYPAD: f64 = 338.0
-const PHONE_LETTERS: f64 = 292.0
 const TOUCH: f64 = 44.0
+const PHONE_PICTURE_PIXELS: u64 = 600_000
+const PHONE_PICTURE_PASSES: u64 = 48
 
 @derive(Copy, Eq)
 pub enum Sheet { Closed, Menu, Add, Floors, Layouts, More, Shape, Limits, Looks, Files, Display }
@@ -43,6 +44,14 @@ pub struct PhoneLayout {
     pub plan: house.Rect
     pub panel: house.Rect
     pub tabs: house.Rect
+}
+
+pub fn Planner.on_phone() -> Planner needs { window.Storage, std.sys.Clock } {
+    let planner = Planner.opened()
+    planner.app.touch = true
+    planner.app.light_picture = LightPicture.new(light.Limits { pixels: PHONE_PICTURE_PIXELS, passes: PHONE_PICTURE_PASSES })
+    if !planner.app.design.plan.spaces.is_empty() { planner.app.page = .Rooms }
+    planner
 }
 
 fn phone(action: PhoneAction) -> Action { .Phone(action) }
@@ -297,7 +306,7 @@ fn App.draw_phone_tabs(app: App, mut ui: Ui, layout: PhoneLayout) {
 pub fn App.has_floor_button(app: App) -> bool {
     let plan = app.design.plan
     if plan.plot.is_flat() || plan.floors == 1 && plan.spaces.is_empty() { return false }
-    app.phone.sheet == .Closed && app.phone_dock() is .Land | .Edge | .Rooms | .Room | .Command | .Door | .Roof | .Idea
+    (app.phone.sheet == .Closed || app.phone.sheet.covers()) && app.phone_dock() is .Land | .Edge | .Rooms | .Room | .Command | .Door | .Roof | .Idea
 }
 
 pub fn App.plan_inset(app: App) -> house.Size {
@@ -387,8 +396,8 @@ pub fn App.draw_phone(mut app: App, mut ui: Ui) {
     let layout = app.phone_layout()
     app.phone.body = house.Rect {}
     app.phone.handle = house.Rect {}
-    ui.fill(house.rect(0.0, 0.0, ui.width, ui.height), if app.screen is .Walk { DARK } else { BACKGROUND })
-    if layout.safe.y > 0.0 { ui.fill(house.rect(0.0, 0.0, ui.width, layout.safe.y), DARK) }
+    ui.fill(house.rect(0.0, 0.0, ui.width, ui.height), DARK)
+    if !(app.screen is .Walk) { ui.fill(layout.safe, BACKGROUND) }
     match app.screen {
         .Walk => {
             app.draw_phone_walk(mut ui, layout)
@@ -407,6 +416,7 @@ pub fn App.draw_phone(mut app: App, mut ui: Ui) {
     app.draw_drag_problem(mut ui)
     if app.entry is .Some(entry) { app.draw_phone_keys(mut ui, layout, entry) }
     if app.question is .Some(question) { app.draw_phone_question(mut ui, layout, question) }
+    if layout.safe.bottom() < ui.height { ui.fill(house.rect(0.0, layout.safe.bottom(), ui.width, ui.height - layout.safe.bottom()), DARK) }
 }
 
 fn App.draw_phone_workspace(mut app: App, mut ui: Ui, layout: PhoneLayout, dock: Dock) {

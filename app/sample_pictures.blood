@@ -1,87 +1,193 @@
 namespace app
 
-const SAMPLE_PASSES: u64 = 24
+const SAMPLE_LIMITS: light.Limits = light.Limits { passes: 16, levels: 3, live: 0.0 }
 const FIRST_SAMPLE_PART: f64 = 0.06
+const SHELF_PICTURE: house.Size = house.Size { width: 125.0, depth: 98.0 }
+const ROOM_PICTURE: house.Size = house.Size { width: 126.0, depth: 126.0 }
 
-pub struct Sample {
-    pub plan: house.Plan
-    pub picture: model.Picture
-    pub orbit: model.Orbit
-}
+@derive(Copy, Eq)
+pub enum SampleUse { Exterior, Floor { level: i32 }, Room { id: i32 }, Shelf, Comparison, Example }
+
+@derive(Copy, Eq)
+struct SampleFrame { purpose: SampleUse, size: house.Size, scale: f64 }
 
 @derive(Eq)
-struct SampleSet { plan: house.Plan, picture: model.Picture, width: f64, height: f64, scale: f64 }
+struct Sample { plan: house.Plan, picture: model.Picture, orbit: model.Orbit, around: bool = false }
+
+struct SampleTile {
+    sample: Option<Sample>
+    image: Option<canvas.Image> = .None
+    ready: bool
+}
 
 pub struct SamplePictures {
-    pub images: Vec<canvas.Image> = []
-    set: Option<SampleSet> = .None
-    waiting: Vec<Sample> = []
-    next: u64 = 0
+    frame: Option<SampleFrame> = .None
+    plans: Vec<Option<house.Plan>> = []
+    tiles: Vec<SampleTile> = []
+    next: Option<u64> = .None
+    shown: bool = false
     picture: LightPicture
 }
 
-pub fn SamplePictures.new() -> SamplePictures { SamplePictures { picture: LightPicture.new(light.Limits { passes: SAMPLE_PASSES, live: 0.0 }) } }
+pub fn SamplePictures.new() -> SamplePictures { SamplePictures { picture: LightPicture.new(SAMPLE_LIMITS) } }
 
-pub fn SamplePictures.is_done(s: SamplePictures) -> bool { s.next >= s.waiting.len() }
+pub fn SamplePictures.is_done(s: SamplePictures) -> bool { !s.shown || s.next is .None }
 
-pub fn SamplePictures.image(s: SamplePictures, index: u64) -> Option<view canvas.Image> { s.images.get_view(index) }
+pub fn SamplePictures.image(s: SamplePictures, purpose: SampleUse, index: u64) -> Option<view canvas.Image> from { s } {
+    if index >= s.tiles.len() || !(s.frame is .Some(frame) && frame.purpose == purpose) { return .None }
+    if s.tiles[index].image is .Some(image) { .Some(image) } else { .None }
+}
 
-pub fn SamplePictures.begin(mut s: SamplePictures, move set: SampleSet, move samples: Vec<Sample>) {
-    if s.set is .Some(known) && known.picture != set.picture { s.images.clear() }
-    s.set = .Some(move set)
-    s.images.truncate(samples.len())
+fn SamplePictures.begin(mut s: SamplePictures, frame: SampleFrame, move plans: Vec<Option<house.Plan>>, move samples: Vec<Option<Sample>>) {
+    let before = std.mem.take(mut s.tiles)
+    let same_frame = s.frame == .Some(frame)
+    let same_use = s.frame is .Some(known) && known.purpose == frame.purpose && frame.purpose != .Shelf
+    for i in 0..samples.len() {
+        let kept = i < before.len() && (same_use || same_frame && before[i].sample == samples[i])
+        let ready = samples[i] is .None || kept && same_frame && before[i].ready && before[i].sample == samples[i]
+        let image: Option<canvas.Image> = if kept { std.mem.take(mut before[i].image) } else { .None }
+        s.tiles.push(SampleTile { sample: std.mem.take(mut samples[i]), image, ready })
+    }
+    s.frame = .Some(frame)
+    s.plans = move plans
     s.picture.abandon()
-    s.waiting = move samples
-    s.next = 0
     s.show_next()
 }
 
 fn SamplePictures.show_next(mut s: SamplePictures) {
-    if s.is_done() { return }
-    let .Some(set) = s.set else { return }
-    let sample = s.waiting[s.next]
-    let frame = model.Frame { width: set.width, height: set.height, clear: house.rect(3.0, 3.0, set.width - 6.0, set.height - 6.0), around: false }
-    let camera = sample.picture.camera(sample.plan, sample.orbit, frame)
-    s.picture.show(sample.plan, PictureView { picture: sample.picture, camera, area: house.rect(0.0, 0.0, set.width, set.height) }, set.scale)
+    s.next = s.tiles.find_index { tile => !tile.ready }
+    let next = s.next ?? return
+    let frame = s.frame ?? return
+    let .Some(sample) = s.tiles[next].sample else { return }
+    let width = frame.size.width
+    let height = frame.size.depth
+    let camera = sample.picture.camera(sample.plan, sample.orbit, model.Frame { width, height, clear: house.rect(3.0, 3.0, width - 6.0, height - 6.0), around: sample.around })
+    s.picture.show(sample.plan, PictureView { picture: sample.picture, camera, area: house.rect(0.0, 0.0, width, height) }, frame.scale)
 }
 
 pub fn SamplePictures.advance(mut s: SamplePictures, budget: f32) -> bool needs { std.tasks.Tasks, std.sys.Clock } {
-    if s.is_done() { return false }
+    let next = s.next ?? return false
     if !s.picture.advance(budget, 0.0).done { return false }
-    let image = s.picture.take_image()
-    if s.next < s.images.len() { s.images[s.next] = image } else { s.images.push(image) }
-    s.next += 1
+    s.tiles[next].image = .Some(s.picture.take_image())
+    s.tiles[next].ready = true
     s.show_next()
     true
 }
 
-fn App.style_set(app: App, scale: f64) -> Option<SampleSet> {
-    if !app.offers_styles() { return .None }
-    let plan = app.design.plan
-    let floor = app.design.floor
-    let picture = model.Picture { scope: if app.offers_appearance() { .House } else { .Floor { level: floor } } }
-    let size = app.style_size()
-    .Some(SampleSet { plan: plan.clone(), picture, width: size.width - 8.0, height: size.depth - 28.0, scale })
+fn home_sample(plan: house.Plan) -> Option<Sample> {
+    if plan.spaces.is_empty() { return .None }
+    let single = plan.floors == 1
+    .Some(Sample {
+        plan: plan.clone()
+        picture: model.Picture { scope: if single { .Floor { level: 0 } } else { .House } }
+        orbit: facing_road(plan, if single { .Floor } else { .House })
+        around: single
+    })
 }
 
-fn style_samples(set: SampleSet) -> Vec<Sample> {
-    let outdoor = set.picture.scope is .House
-    let orbit = facing_road(set.plan, .House)
-    if !outdoor { orbit.tilt = INDOOR_TILT }
-    orbit.zoom = if outdoor { 1.1 } else { 1.35 }
-    let samples: Vec<Sample> = []
-    for i in 0..EXTERIOR_STYLES.len() {
-        let plan = set.plan.clone()
-        if outdoor { plan.appearance = EXTERIOR_STYLES[i].on(plan.appearance) } else { plan.apply_palette(house.Palette.values()[i]) }
-        samples.push(Sample { plan: move plan, picture: set.picture, orbit })
+fn room_sample(plan: house.Plan, id: i32, palette: house.Palette) -> Option<Sample> {
+    let index = plan.position(id)?
+    let next = plan.clone()
+    let kind = next.spaces[index].kind
+    next.spaces[index].decor.apply(kind, palette.style_for(kind))
+    let turns = next.spaces[index].facing().to_f64()
+    .Some(Sample {
+        plan: next
+        picture: model.Picture { scope: .Room { id } }
+        orbit: model.Orbit { azimuth: 0.35 - turns * std.f64.PI * 0.5, tilt: if kind.has_fittings() { 0.71 } else { 0.86 }, zoom: 1.1 }
+    })
+}
+
+fn floor_sample(plan: house.Plan, level: i32, palette: house.Palette) -> Option<Sample> {
+    let next = plan.clone()
+    next.apply_palette(palette)
+    .Some(Sample { plan: next, picture: model.Picture { scope: .Floor { level } }, orbit: model.Orbit { zoom: 1.35, ..facing_road(plan, .Floor) } })
+}
+
+fn exterior_sample(plan: house.Plan, style: ExteriorStyle) -> Option<Sample> {
+    .Some(Sample { plan: house.Plan { appearance: style.on(plan.appearance), ..plan.clone() }, picture: model.Picture { scope: .House }, orbit: model.Orbit { zoom: 1.1, ..facing_road(plan, .House) } })
+}
+
+fn PlansView.sample_use(v: PlansView) -> Option<SampleUse> {
+    if v.compared is .Some(_) { return if v.pictured { .Some(.Comparison) } else { .None } }
+    if v.shelf == .History { .None } else { .Some(.Shelf) }
+}
+
+fn App.style_use(app: App) -> SampleUse { if app.offers_appearance() { .Exterior } else { .Floor { level: app.design.floor } } }
+
+fn App.sample_use(app: App) -> Option<SampleUse> {
+    match app.screen {
+        .Model => if app.offers_styles() && (if app.touch { app.phone.sheet == .Looks } else { !app.shows_home_layouts() }) { .Some(app.style_use()) } else { .None }
+        .Interior(id) => if app.interior_view.panel == .Styles { .Some(.Room { id }) } else { .None }
+        .Plans if !app.touch => app.homes_view.plans.sample_use()
+        .Plan if app.offers_example() => .Some(.Example)
+        _ => .None
     }
-    samples
+}
+
+fn App.sample_size(app: App, purpose: SampleUse) -> house.Size {
+    match purpose {
+        .Exterior | .Floor { .. } => {
+            let size = app.style_size()
+            house.Size { width: size.width - 8.0, depth: size.depth - 28.0 }
+        }
+        .Room { .. } => ROOM_PICTURE
+        .Shelf => SHELF_PICTURE
+        .Comparison => {
+            let frame = compared_frame(app.compared_panel(0))
+            house.Size { width: frame.w, depth: frame.h }
+        }
+        .Example => {
+            let frame = example_picture(app.example_tile())
+            house.Size { width: frame.w, depth: frame.h }
+        }
+    }
+}
+
+fn App.sampled_plan(app: App, purpose: SampleUse, index: u64) -> Option<view house.Plan> from { app } {
+    match purpose {
+        .Shelf => app.shelved(index)
+        .Comparison => if index == 0 { .Some(app.design.plan) } else { app.compared_plan() }
+        .Example => app.example_home()
+        _ => .Some(app.design.plan)
+    }
+}
+
+fn App.sampled_plans(app: App, purpose: SampleUse) -> u64 {
+    match purpose {
+        .Shelf => app.homes_view.plans.cards.len()
+        .Comparison => 2
+        _ => 1
+    }
+}
+
+fn App.has_samples(app: App, frame: SampleFrame) -> bool {
+    if app.samples.frame != .Some(frame) || app.samples.plans.len() != app.sampled_plans(frame.purpose) { return false }
+    for i in 0..app.samples.plans.len() {
+        let same = if app.sampled_plan(frame.purpose, i) is .Some(plan) { app.samples.plans[i] is .Some(known) && known == plan } else { app.samples.plans[i] is .None }
+        if !same { return false }
+    }
+    true
+}
+
+fn App.samples_of(app: App, purpose: SampleUse) -> Vec<Option<Sample>> {
+    let plan = app.design.plan
+    match purpose {
+        .Exterior => [exterior_sample(plan, style) for style in EXTERIOR_STYLES]
+        .Floor { level } => [floor_sample(plan, level, palette) for palette in house.Palette.values()]
+        .Room { id } => [room_sample(plan, id, palette) for palette in house.Palette.values()]
+        _ => [if app.sampled_plan(purpose, i) is .Some(home) { home_sample(home) } else { .None } for i in 0..app.sampled_plans(purpose)]
+    }
 }
 
 pub fn App.request_samples(mut app: App, scale: f64) {
+    let wanted = app.sample_use()
+    app.samples.shown = wanted is .Some(_)
+    let purpose = wanted ?? return
     if app.drag is .Some(_) { return }
-    let set = app.style_set(scale) ?? return
-    if app.samples.set is .Some(known) && known == set { return }
-    let samples = style_samples(set)
-    app.samples.begin(set, samples)
+    let frame = SampleFrame { purpose, size: app.sample_size(purpose), scale }
+    if app.has_samples(frame) { return }
+    let plans: Vec<Option<house.Plan>> = [if app.sampled_plan(purpose, i) is .Some(plan) { .Some(plan.to_owned()) } else { .None } for i in 0..app.sampled_plans(purpose)]
+    let samples = app.samples_of(purpose)
+    app.samples.begin(frame, plans, samples)
 }

@@ -58,7 +58,7 @@ fn App.draw_side(mut app: App, mut ui: Ui, r: house.Rect) {
     match app.screen {
         .Site => app.draw_site_panel(mut ui, r)
         .Review => app.draw_review_panel(mut ui, r)
-        .Model => if app.site_view.beside_model { app.draw_site_panel(mut ui, r) } else { app.draw_model_panel(mut ui, r) }
+        .Model => if app.site_view.beside_model { app.draw_site_panel(mut ui, r) } else if app.shows_home_layouts() { app.draw_panel(mut ui, house.rect(r.x, HEADER_HEIGHT, r.w, r.bottom() - HEADER_HEIGHT)) } else { app.draw_model_panel(mut ui, r) }
         _ => if !app.draw_door_panel(mut ui, r) { app.draw_panel(mut ui, r) }
     }
 }
@@ -207,6 +207,7 @@ fn App.picture_view(app: App) -> Option<PictureView> {
         .Model => .Some(app.model_picture_view())
         .Walk => app.walk_picture_view()
         .Interior(_) => app.room_picture_view()
+        .Plans if app.homes_view.plans.compared is .Some(_) => .None
         _ => app.plan_picture_view()
     }
 }

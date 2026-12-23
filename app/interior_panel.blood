@@ -151,20 +151,25 @@ fn App.stairs_page(app: App, mut ui: Ui, mut c: Column, room: house.Space) {
     if short { ui.button(c.take(40.0), .Review(.Open(.None)), Button { title: "Check steps" }) }
 }
 
-fn Ui.style_tile(mut ui: Ui, r: house.Rect, plan: house.Plan, room: house.Space, palette: house.Palette) {
+fn Ui.style_tile(mut ui: Ui, r: house.Rect, plan: house.Plan, room: house.Space, palette: house.Palette, picture: Option<view canvas.Image>) {
     let sample = room.clone()
     sample.decor.apply(room.kind, palette.style_for(room.kind))
     let active = sample.decor == room.decor
     let color = ui.tile(r, .Style(palette), active)
     let image = house.rect(r.x + 4.0, r.y + 4.0, r.w - 8.0, r.h - 28.0)
-    let scale = (image.w / room.bounds.w).min((image.h - 11.0) / room.bounds.h)
-    let floor = house.Rect.around(house.point(image.mid_x(), image.y + (image.h - 11.0) * 0.5), room.bounds.w * scale, room.bounds.h * scale)
     let materials = palette.materials()
     ui.canvas.save()
     ui.canvas.clip_rect(image.x, image.y, image.w, image.h)
-    ui.fill(image, canvas.rgb(sample.decor.paint_color()))
-    ui.fill(floor, canvas.rgb(sample.floor_color()))
-    drawings.symbols.draw_room(mut ui.canvas, plan, sample, floor, scale)
+    if picture is .Some(shown) {
+        ui.fill(image, canvas.rgb(0xeff2ef))
+        ui.canvas.draw_image(shown, image.x, image.y, image.w, image.h - 8.0)
+    } else {
+        let scale = (image.w / room.bounds.w).min((image.h - 11.0) / room.bounds.h)
+        let floor = house.Rect.around(house.point(image.mid_x(), image.y + (image.h - 11.0) * 0.5), room.bounds.w * scale, room.bounds.h * scale)
+        ui.fill(image, canvas.rgb(sample.decor.paint_color()))
+        ui.fill(floor, canvas.rgb(sample.floor_color()))
+        drawings.symbols.draw_room(mut ui.canvas, plan, sample, floor, scale)
+    }
     let bands = [materials.cabinet, if room.kind.has_fittings() { sample.decor.tile.color(palette) } else { materials.textile }, sample.floor_color()]
     for i in 0..3u64 { ui.fill(house.rect(image.x + i.to_f64() * image.w / 3.0, image.bottom() - 8.0, image.w / 3.0 + 0.5, 8.0), canvas.rgb(bands[i])) }
     ui.canvas.restore()
@@ -201,7 +206,7 @@ fn App.styles_page(app: App, mut ui: Ui, mut c: Column, room: house.Space) {
     ui.line_of(mut c, "Try a finish on your layout.", MUTED, false)
     c.skip(8.0)
     let palettes = house.Palette.values()
-    for i in 0..palettes.len() { ui.style_tile(grid_cell(c, i, 2, 2, 162.0), plan, room, palettes[i]) }
+    for i in 0..palettes.len() { ui.style_tile(grid_cell(c, i, 2, 2, 162.0), plan, room, palettes[i], app.samples.image(.Room { id: room.id }, i)) }
     c.skip_grid(palettes.len(), 2, 162.0)
     let rooms = plan.spaces.count { other => other.kind == room.kind }
     if rooms > 1 { ui.button(c.take(42.0, 7.0), .Interior(.MatchRooms), Button { title: "Use in all $rooms ${kind_plural(room.kind)}", icon: .Some(.Copy), tip: "Copy these finishes to every room of this type" }) }

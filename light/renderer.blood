@@ -16,6 +16,7 @@ pub struct Limits {
     pub pixels: u64 = 1_600_000
     pub passes: u64 = 128
     pub live: f32 = 28.0
+    pub levels: u64 = 5
     pub least: u64 = 180_000
 }
 
@@ -279,7 +280,7 @@ fn Renderer.begin(mut r: Renderer, now: u64) -> bool needs { std.tasks.Tasks } {
         if r.field.level < (if workers() == 1 { 1 } else { FIRST_LEVELS }) {
             return r.bake()
         }
-        if r.owed && !r.field.finished() {
+        if r.owed && r.field.level < r.limits.levels {
             r.owed = false
             return r.bake()
         }
@@ -296,7 +297,7 @@ fn Renderer.begin(mut r: Renderer, now: u64) -> bool needs { std.tasks.Tasks } {
         return true
     }
     if r.pass >= r.limits.passes { return false }
-    if !r.field.finished() && r.field.level <= r.pass { return r.bake() }
+    if !r.field.finished() && r.field.level < r.limits.levels && r.field.level <= r.pass { return r.bake() }
     r.trace_again()
     true
 }

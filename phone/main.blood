@@ -1,0 +1,26 @@
+namespace phone
+
+extern service Turns { @c_symbol("planner_turn") fn planner() -> std.ffi.CFn<fn(u64, u64) -> i32> }
+
+@export("ANativeActivity_onCreate") pub fn open(activity: u64, state: u64, _size: u64) {
+    provide { std.Unsafe } {
+        provide { window.AndroidHost, Turns, std.sys.SystemFs, std.sys.Clock.Live } {
+            let planner = provide { window.Storage.Folder(window.activity_folder(activity)) } { app.Planner.on_phone() }
+            window.open_activity(activity, state != 0, window.Options { compact_width: 340.0, ..app.options() }, planner, Turns.planner().raw())
+        }
+    }
+}
+
+@c_fn("planner_turn") fn turn(activity: u64, _same: u64) -> i32 {
+    provide { std.Unsafe } {
+        provide { window.AndroidHost, window.JavaCall, std.sys.SystemFs, std.sys.Clock.Live } {
+            provide { window.Storage.Folder(window.activity_folder(activity)), std.tasks.PoolTasks } {
+                window.turn_activity<app.Planner>(activity, { mut p, event, mut w =>
+                    p.receive(event, mut w)
+                    p.develop(event, mut w)
+                }, { mut p, mut pixels, frame, mut w => p.present(mut pixels, frame, mut w) })
+            }
+        }
+    }
+    0
+}

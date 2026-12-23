@@ -50,7 +50,7 @@ fn App.draw_model_controls(app: App, mut ui: Ui, area: house.Rect) {
     ui.button(house.rect(zoom.x + 47.0, y + 5.0, 40.0, 36.0), .ZoomIn, Button { icon: .Some(.Add), look: .Plain })
     ui.button(house.rect(zoom.x + 91.0, y + 5.0, 40.0, 36.0), .Fit, Button { icon: .Some(.Fit), look: .Plain, tip: "Reset the view" })
     if app.message is .Some(_) { return }
-    if app.site_view.beside_model && !empty {
+    if (app.site_view.beside_model || app.shows_home_layouts()) && !empty {
         let all = app.design.plan.floors > 1
         let slot = ((zoom.x - turn.right() - 16.0) / (if all { 2.0 } else { 1.0 })).min(118.0)
         let middle = (turn.right() + zoom.x) * 0.5

@@ -116,6 +116,11 @@ fn App.next_change(app: App) -> Option<f64> {
     .Some(if ends is .Some(at) { at.min(tip) } else { tip })
 }
 
+fn App.is_looking_around(app: App) -> bool {
+    let drag = app.drag ?? return false
+    drag.hold is .Walk(.Look(_)) | .Model(.Orbit(_) | .Pan(_)) && app.picture_view() is .Some(_)
+}
+
 pub fn Planner.receive(mut p: Planner, event: window.Event, mut w: window.Window) needs { window.Storage, std.sys.Clock } {
     p.app.time = w.time
     if event is .Timer && !(p.due is .Some(at) && at <= w.time) { return if p.due is .Some(at) { w.wake_after(at - w.time) } }
@@ -140,7 +145,7 @@ pub fn Planner.receive(mut p: Planner, event: window.Event, mut w: window.Window
     p.follow_entry(mut w)
     p.due = p.app.next_change()
     if p.due is .Some(at) { w.wake_after(at - w.time) }
-    w.redraw()
+    if !(event is .PointerMoved { .. } && p.app.is_looking_around()) { w.redraw() }
 }
 
 fn Planner.send_file(mut p: Planner, mut w: window.Window) {
@@ -153,31 +158,42 @@ pub fn Planner.develop(mut p: Planner, event: window.Event, mut w: window.Window
             p.send_file(mut w)
             w.redraw()
         }
+        return w.wake_after(if p.app.export_view.still is .Some(_) && p.app.light_picture.is_shared() { 1.0 } else { 0.0 })
+    }
+    p.app.request_samples(w.scale)
+    let view = p.app.picture_view()
+    if view is .Some(shown) && !p.place_picture(shown, mut w) { return }
+    let finished = view is .None || p.app.light_picture.done
+    if finished && p.app.samples.is_done() { return }
+    if !(event is .Timer) { return w.wake_after(0.0) }
+    if !p.app.samples.is_done() && (finished || p.app.screen is .Plans || p.app.light_picture.part >= FIRST_SAMPLE_PART) {
+        if p.app.samples.advance(PICTURE_TURN) { if p.app.screen is .Plans { w.redraw() } else { w.redraw_area(0.0, 0.0, DESIGN_PANEL, p.app.height) } }
         return w.wake_after(0.0)
     }
-    let view = p.app.picture_view() ?? return
+    let area = (view ?? return).area
+    let progress = p.app.light_picture.advance(PICTURE_TURN, w.time)
+    if progress.fresh { w.redraw_area(area.x, area.y, area.w, area.h) }
+    if !progress.done || !p.app.samples.is_done() { w.wake_after(progress.pause.to_f64() / 1000.0) }
+}
+
+fn Planner.place_picture(mut p: Planner, view: PictureView, mut w: window.Window) -> bool {
     if view.picture.scope is .Above { .. } {
         let plan = p.app.shown_floor().plan
         let rest = p.app.light_picture.rest_before(plan, view, w.time)
-        if rest > 0.0 { return w.wake_after(rest) }
+        if rest > 0.0 {
+            w.wake_after(rest)
+            return false
+        }
         p.app.light_picture.show(plan, view, w.scale)
     } else { p.app.light_picture.show(p.app.design.plan, view, w.scale) }
     if p.app.walk_view.walk is .Some(walk) { p.app.light_picture.follow(p.app.design.plan, walk) }
     if p.app.screen is .Interior(room) { p.app.light_picture.mark_piece(p.app.marked_piece(room)) }
-    p.app.request_samples(w.scale)
-    if p.app.light_picture.done && p.app.samples.is_done() { return }
-    if !(event is .Timer) { return w.wake_after(0.0) }
-    if !p.app.samples.is_done() && (p.app.light_picture.done || p.app.light_picture.part >= FIRST_SAMPLE_PART) {
-        if p.app.samples.advance(PICTURE_TURN) { w.redraw_area(0.0, 0.0, p.app.panel_width(), p.app.height) }
-        return w.wake_after(0.0)
-    }
-    let progress = p.app.light_picture.advance(PICTURE_TURN, w.time)
-    if progress.fresh { w.redraw_area(view.area.x, view.area.y, view.area.w, view.area.h) }
-    if !progress.done || !p.app.samples.is_done() { w.wake_after(progress.pause.to_f64() / 1000.0) }
+    true
 }
 
-pub fn Planner.draw(mut p: Planner, width: u64, height: u64, scale: f64) {
+pub fn Planner.draw(mut p: Planner, width: u64, height: u64, scale: f64, damage: Option<window.Area> = .None) {
     p.ui.canvas.resize(width, height)
+    if damage is .Some(area) { p.ui.canvas.clip_rect(area.x.to_f64(), area.y.to_f64(), area.width.to_f64(), area.height.to_f64()) }
     p.ui.canvas.scale(scale, scale)
     p.ui.width = p.app.width
     p.ui.height = p.app.height
@@ -193,7 +209,7 @@ pub fn Planner.draw(mut p: Planner, width: u64, height: u64, scale: f64) {
 
 pub fn Planner.present(mut p: Planner, mut pixels: [u32], frame: window.Frame, mut w: window.Window) {
     p.app.time = frame.time
-    p.draw(frame.width, frame.height, frame.scale)
+    p.draw(frame.width, frame.height, frame.scale, .Some(frame.area))
     let left = frame.area.x.to_u64()
     let count = frame.area.width.to_u64()
     for row in frame.area.y.to_u64()..(frame.area.y + frame.area.height).to_u64() {

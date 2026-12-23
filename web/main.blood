@@ -31,13 +31,13 @@ fn Crew.send(helper: i32, message: light.Message) needs { Crew } { Crew.post(hel
     provide { window.Browser, window.Storage.Page, window.PageClock, std.tasks.Tasks.Deterministic, Crew } {
         window.turn_page<app.Planner>(page, drawing, { mut p, event, mut w =>
             if event is .Woken {
-                while Crew.received() is .Some((helper, message)) { p.app.light_picture.receive(helper, message) }
+                while Crew.received() is .Some((helper, message)) { p.app.receive_light(helper, message) }
                 p.develop(.Timer, mut w)
             } else {
                 p.receive(event, mut w)
                 p.develop(event, mut w)
             }
-            for post in p.app.light_picture.posts() { Crew.send(if post.helper is .Some(helper) { helper.to_i32() } else { -1 }, post.message) }
+            for post in p.app.light_posts() { Crew.send(if post.helper is .Some(helper) { helper.to_i32() } else { -1 }, post.message) }
         }, { mut p, mut pixels, frame, mut w => p.present(mut pixels, frame, mut w) })
     }
 }

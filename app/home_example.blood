@@ -1,0 +1,57 @@
+namespace app
+
+pub struct HomeExample {
+    site: Option<house.Plan> = .None
+    home: house.Plan = house.Plan {}
+}
+
+fn App.offers_example(app: App) -> bool { !app.touch && app.page == .Land && app.offers_ground() }
+
+fn App.example_home(app: App) -> Option<view house.Plan> from { app } {
+    if app.derived.example.home.spaces.is_empty() { .None } else { .Some(app.derived.example.home) }
+}
+
+fn App.prepare_example(mut app: App) {
+    if !app.offers_example() || app.derived.example.site is .Some(site) && site == app.design.plan { return }
+    let plan = app.design.plan
+    app.derived.example = HomeExample { site: .Some(plan.clone()), home: plan.first_idea() }
+}
+
+fn App.example_height(app: App) -> f64 {
+    let height = app.height - PANEL_TOP
+    house.limit(height - (if height < 650.0 { 402.0 } else { 505.0 }), 126.0, 261.0)
+}
+
+fn App.example_tile(app: App) -> house.Rect {
+    let height = app.example_height()
+    house.rect(14.0, app.height - height + 8.0, app.panel_width() - 28.0, height - 67.0)
+}
+
+fn example_picture(tile: house.Rect) -> house.Rect { house.rect(tile.x + 2.0, tile.y + 1.0, tile.w * (if tile.h < 88.0 { 0.36 } else { 0.48 }), tile.h - 2.0) }
+
+fn App.draw_example(app: App, mut ui: Ui) {
+    let r = app.example_tile()
+    if app.example_home() is .Some(home) {
+        let hover = ui.hovers(r)
+        let picture = example_picture(r)
+        ui.fill(r, if hover { ACCENT_LIGHT } else { BACKGROUND }, 3.0)
+        if hover { ui.frame(r, ACCENT, 1.0, 3.0) }
+        if app.samples.image(.Example, 0) is .Some(image) { ui.canvas.draw_image(image, picture.x, picture.y, picture.w, picture.h) } else { ui.icon(.Home, picture.center(), ACCENT, 38.0) }
+        let x = picture.right() + 4.0
+        let fit = r.right() - x - 8.0
+        let small = r.h < 88.0
+        if !small {
+            ui.words(home.requirements.layout_name(), x, r.mid_y() - 28.0, Words { size: 17.0, bold: true, fit })
+            ui.words("${bedrooms_text(home.requirements.bedrooms)}  ·  ${floors_text(home.floors)}", x, r.mid_y() - 4.0, Words { size: 13.0, color: MUTED, fit })
+        }
+        let y = r.mid_y() + (if small { 0.0 } else { 26.0 })
+        ui.icon(.Cube, house.point(x + 9.0, y), ACCENT)
+        ui.words("Try in 3D", x + 25.0, y, Words { color: ACCENT, bold: true, fit: fit - 27.0 })
+        ui.target(r, .Homes(.Idea(.ShowModel)))
+    } else {
+        ui.words("Try another layout", r.mid_x(), r.mid_y() - 10.0, Words { size: 15.0, bold: true, align: 0.5, fit: r.w - 10.0 })
+        ui.words("See what fits this land", r.mid_x(), r.mid_y() + 12.0, Words { size: 13.0, color: ACCENT, align: 0.5, fit: r.w - 10.0 })
+        ui.target(r, .Open(.Ideas))
+    }
+    ui.pair(house.rect(r.x, app.height - 50.0, r.w, 38.0), .ShowPage(.Rules), Button { title: "Rules", icon: .Some(.Margin) }, .Open(.Ideas), Button { title: "House ideas", icon: .Some(.Home), look: .Solid })
+}

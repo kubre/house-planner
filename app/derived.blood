@@ -19,6 +19,7 @@ pub struct Derived {
     pub breaks_rules: bool = false
     pub choices: Vec<FloorChoice> = []
     pub choices_for: Option<Moment> = .None
+    pub example: HomeExample = HomeExample {}
 }
 
 const FLOOR_ORDER: [house.FloorIdea; 9] = [.TwoBedrooms, .TwoBedsAndBalcony, .TwoBedHome, .OneBedHome, .ThreeBedrooms, .BedroomAndOffice, .HallAndKitchen, .HallAndBalcony, .GardenAndCar]
@@ -73,6 +74,7 @@ pub fn App.prepare(mut app: App) {
     if app.drag is .Some(_) { return }
     if app.screen is .Places { app.search_places() }
     app.prepare_room_model()
+    app.prepare_example()
     let current = if app.derived.plan is .Some(known) { known == app.design.plan } else { false }
     if !current {
         let done = app.derived.steps_done()
