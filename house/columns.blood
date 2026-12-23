@@ -129,7 +129,9 @@ fn Plan.frame_lines(p: Plan, side: Side, range: Span, reach: f64) -> Vec<f64> {
 }
 
 @derive(Copy)
-priv struct Trial { at: f64, off: f64, cost: f64 }
+priv struct Trial { at: f64, off: f64, cost: f64, order: u64 }
+
+fn Trial.least(t: Trial) -> f64 { t.off + t.cost }
 
 fn Storeys.trials(b: Storeys, frame: Frame, at: f64, extent: f64, shift: f64, upright: bool) -> Vec<Trial> {
     let lines = [if upright { c.bounds.mid_x() } else { c.bounds.mid_y() } for c in frame.columns]
@@ -153,8 +155,9 @@ fn Storeys.trials(b: Storeys, frame: Frame, at: f64, extent: f64, shift: f64, up
     for v in values {
         let nearest = lines.fold(1e30f64, { least, line => least.min((line - v).abs()) })
         let off = (v - at).abs()
-        trials.push(Trial { at: v, off: (off - extent * 0.5).max(0.0), cost: off * 0.05 + (if nearest > EPSILON && nearest < shift { 0.65 } else { 0.0 }) })
+        trials.push(Trial { at: v, off: (off - extent * 0.5).max(0.0), cost: off * 0.05 + (if nearest > EPSILON && nearest < shift { 0.65 } else { 0.0 }), order: trials.len() })
     }
+    trials.sort_by { a, b => ascending(a.least(), b.least()) }
     trials
 }
 
@@ -171,6 +174,7 @@ fn Plan.place_column(p: Plan, b: Storeys, mut frame: Frame, node: Node) -> bool 
     let length = b.size * (1.0 + 0.25 * wanted.to_f64().min(3.0))
     let best: Option<Column> = .None
     let lowest: f64 = 1e30
+    let first: u64 = 0
     for turn in 0i32..3 {
         let deep = (turn == 1) != node.side_wall
         let w = if turn == 2 || deep { b.size } else { length }
@@ -179,10 +183,12 @@ fn Plan.place_column(p: Plan, b: Storeys, mut frame: Frame, node: Node) -> bool 
         let columns = b.trials(frame, node.at.x, w, node.shift, true)
         let rows = b.trials(frame, node.at.y, h, node.shift, false)
         for row in rows {
-            if row.off + row.cost + extra >= lowest { continue }
+            if row.least() + extra > lowest + EPSILON { break }
             for column in columns {
+                if column.least() + row.least() + extra > lowest + EPSILON { break }
                 let cost = column.off + row.off + column.off.min(row.off) * 3.0 + column.cost + row.cost + extra
-                if cost >= lowest { continue }
+                let order = (turn.to_u64() * 4096 + row.order) * 4096 + column.order
+                if cost > lowest || (cost == lowest && order > first) { continue }
                 let post = Rect.around(point(column.at, row.at), w, h)
                 if !b.holds(post) || b.is_blocked(post, 0) || !post.inset(EPSILON).corners().all({ at => p.plot.contains(at, .Buildable) }) { continue }
                 let above = b.top_at(post.center())
@@ -190,9 +196,10 @@ fn Plan.place_column(p: Plan, b: Storeys, mut frame: Frame, node: Node) -> bool 
                 while storeys < above && !b.is_blocked(post, storeys.to_u64()) { storeys += 1 }
                 cost += (wanted - storeys).to_f64() * 2.4
                 if b.keep_out[0].any({ k => k.movable && k.bounds.overlaps(post) }) { cost += 2.5 }
-                if cost >= lowest || frame.columns.any({ c => c.bounds.inset(-mm(900.0)).overlaps(post) }) { continue }
+                if cost > lowest || (cost == lowest && order > first) || frame.columns.any({ c => c.bounds.inset(-mm(900.0)).overlaps(post) }) { continue }
                 best = .Some(Column { bounds: post, storeys })
                 lowest = cost
+                first = order
             }
         }
     }
