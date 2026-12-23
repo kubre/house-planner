@@ -161,12 +161,28 @@ pub fn Renderer.advance(mut r: Renderer, budget: f32) -> Progress needs { std.ta
         let before = r.developed
         busy = r.advance_step(now, deadline)
         if r.developed > before { fresh = true }
+        if fresh && r.live && r.chip.event != 0 { break }
         now = std.sys.Clock.now()
     }
     if r.crew.helpers > 0 { return r.advance_shared(now) }
     let done = !busy && r.stage == .Rest && !r.stale() && r.pass >= r.limits.passes
     let pause = if busy || done || now >= r.changed + QUIET { 0.0 } else { (r.changed + QUIET - now).to_f32() * 1e-6 }
     Progress { fresh, done, part: if r.live { 0.0 } else { r.pass.to_f32() / r.limits.passes.to_f32() }, pause }
+}
+
+pub fn Renderer.begin_early(mut r: Renderer) needs { std.tasks.Tasks, std.sys.Clock, Graphics } {
+    if r.chip.event == 0 || r.chip.lost { return }
+    let late = r.chip.flights.len() >= CHIP_QUEUE
+    r.fit_step(late)
+    if late || r.world.fixed.nodes.len() == 0 || !(r.chip.flights.is_empty() || r.can_queue()) { return }
+    let now = std.sys.Clock.now()
+    if r.is_placed() {
+        let parts = std.mem.take(mut r.parts)
+        if move parts is .Some(found) { r.dress(move found) }
+    } else if r.parts is .Some(found) { r.dress(found.clone()) }
+    if !r.stale() || !r.quick || r.limits.live == 0.0 { return }
+    r.changed = now
+    r.start_on_chip(true, now)
 }
 
 fn Renderer.stale(r: Renderer) -> bool {
@@ -190,13 +206,7 @@ fn Renderer.advance_step(mut r: Renderer, now: u64, deadline: u64) -> bool needs
     }
     let parts = std.mem.take(mut r.parts)
     if move parts is .Some(found) {
-        let given = move found
-        r.world.dress(given)
-        let growth = Growth.over(std.mem.take(mut given.faces), r.world.still.faces)
-        while !growth.advance(std.u64.MAX) {}
-        r.world.moving = std.mem.replace(mut growth.tree, Tree {})
-        if std.os.target() is .MacOs { r.chip.parts = .Some(std.mem.take(mut growth.faces)) }
-        r.edition += 1
+        r.dress(move found)
         r.changed = now
         return true
     }
@@ -218,6 +228,16 @@ fn Renderer.advance_step(mut r: Renderer, now: u64, deadline: u64) -> bool needs
         }
         .Develop => r.develop(now)
     }
+}
+
+fn Renderer.dress(mut r: Renderer, move parts: Mesh) needs { std.tasks.Tasks, std.sys.Clock } {
+    let given = move parts
+    r.world.dress(given)
+    let growth = Growth.over(std.mem.take(mut given.faces), r.world.still.faces)
+    while !growth.advance(std.u64.MAX) {}
+    r.world.moving = std.mem.replace(mut growth.tree, Tree {})
+    if std.os.target() is .MacOs { r.chip.parts = .Some(std.mem.take(mut growth.faces)) }
+    r.edition += 1
 }
 
 fn Renderer.settle_in(mut r: Renderer, move coming: Coming, now: u64) needs { std.tasks.Tasks } {

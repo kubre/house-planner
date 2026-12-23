@@ -9,6 +9,8 @@ fn Walk.shown_level(w: Walk, p: house.Plan) -> i32 {
     if w.errand is .Climbing { climb, .. } && p.space(climb.lower) is .Some(s) { s.floor } else { w.level }
 }
 
+fn Walk.shown_height(w: Walk) -> f64 { w.height + w.lag }
+
 pub fn Walk.picture(w: Walk, p: house.Plan, hour: light.Hour) -> Picture {
     let level = w.shown_level(p)
     Picture {
@@ -29,7 +31,7 @@ pub fn Walk.camera(w: Walk, p: house.Plan, frame: Frame) -> light.Camera {
         return light.Camera {
             x: w.position.x.to_f32()
             y: w.position.y.to_f32()
-            z: (w.height + EYE_HEIGHT).to_f32()
+            z: (w.shown_height() + EYE_HEIGHT).to_f32()
             sine: sine.to_f32()
             cosine: cosine.to_f32()
             rise: rise.to_f32()
@@ -44,7 +46,7 @@ pub fn Walk.camera(w: Walk, p: house.Plan, frame: Frame) -> light.Camera {
     let scale = (frame.width / 13.6).min(frame.height / 12.4) * w.zoom
     let place = house.point(frame.width * 0.5, frame.height * 0.545)
     if p.spaces.is_empty() {
-        let o = Outline { center: w.position, middle: w.height + CHEST, sine: -sine, cosine, rise, run }
+        let o = Outline { center: w.position, middle: w.shown_height() + CHEST, sine: -sine, cosine, rise, run }
         for corner in p.plot.outline(.Land) { for z in [0.0f64, PERSON_HEIGHT] { o.include(corner, z) } }
         o.include_surroundings(p.plot)
         let whole = o.camera(Orbit { azimuth: 0.0, tilt: 0.0 }, frame)
@@ -56,7 +58,7 @@ pub fn Walk.camera(w: Walk, p: house.Plan, frame: Frame) -> light.Camera {
     light.Camera {
         x: w.position.x.to_f32()
         y: w.position.y.to_f32()
-        z: (w.height + CHEST).to_f32()
+        z: (w.shown_height() + CHEST).to_f32()
         sine: (-sine).to_f32()
         cosine: cosine.to_f32()
         rise: rise.to_f32()
@@ -72,7 +74,7 @@ pub fn Walk.parts(w: Walk, p: house.Plan, m: Model) -> light.Mesh {
     let b = Builder { room: m.room_index(w.room) }
     if w.viewpoint == .Person {
         let (v, u) = std.f64.sin_cos(w.bearing)
-        b.at = Placement { x: w.position.x, y: w.position.y, z: w.height + 0.023, u, v }
+        b.at = Placement { x: w.position.x, y: w.position.y, z: w.shown_height() + 0.023, u, v }
         b.person(w.stride, w.motion)
     }
     if !(w.errand is .Approach { .. }) { return move b.mesh }

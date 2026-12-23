@@ -102,8 +102,10 @@ fn App.walk_for(mut app: App, seconds: f64, steer: model.Steer) -> bool {
     moving
 }
 
+fn App.take_step(mut app: App, step: WalkStep) { app.change_walk({ mut w, _ => w.push(step.steer(), 0.135); .None }) }
+
 fn App.keep_walking(mut app: App) {
-    let elapsed = if app.walk_view.moving { house.limit(app.time - app.walk_view.time, 0.001, 0.065) } else { 0.016 }
+    let elapsed = if app.walk_view.moving { house.limit(app.time - app.walk_view.time, 0.001, 0.25) } else { 0.016 }
     app.walk_view.time = app.time
     app.walk_view.moving = app.walk_for(elapsed, app.steer())
 }
@@ -129,7 +131,7 @@ fn App.resume_walk(mut app: App, move walk: model.Walk) -> bool {
 
 fn App.walk(mut app: App, action: WalkAction) needs { window.Storage, std.sys.Clock } {
     match action {
-        .Step(step) => { let _ = app.walk_for(0.135, step.steer()) }
+        .Step(step) => app.take_step(step)
         .Person => app.tell("Drag the person onto clear floor to walk from there.")
         .Viewpoint => app.change_walk({ mut w, _ => w.change_viewpoint(); .None })
         .Map => { app.walk_view.hides_map = !app.walk_view.hides_map }
@@ -199,14 +201,14 @@ fn App.pull_walk(mut app: App, mut drag: Drag, hold: WalkHold, at: house.Point) 
 fn App.drop_walk(mut app: App, drag: Drag, hold: WalkHold, at: house.Point) {
     match hold {
         .Look(_) => if !drag.moved { app.walk_to(at) }
-        .Step(step) => if app.time - app.walk_view.since < 0.13 { let _ = app.walk_for(0.135, step.steer()) }
+        .Step(step) => if app.time - app.walk_view.since < 0.13 { app.take_step(step) }
         .Person => app.drop_person(at)
     }
 }
 
 fn App.zoom_walk(mut app: App, up: f64) {
     let .Some(walk) = std.mem.take(mut app.walk_view.walk) else { return }
-    if walk.viewpoint == .Person { walk.magnify((up * 0.09).exp()) } else { let _ = walk.advance(app.design.plan, (up.abs() * 0.05).min(0.18), model.Steer { forward: if up > 0.0 { 1.0 } else { -1.0 } }) }
+    if walk.viewpoint == .Person { walk.magnify((up * 0.09).exp()) } else { walk.push(model.Steer { forward: if up > 0.0 { 1.0 } else { -1.0 } }, (up.abs() * 0.05).min(0.18)) }
     app.walk_view.walk = .Some(walk)
 }
 

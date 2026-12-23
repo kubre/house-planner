@@ -40,6 +40,7 @@ pub struct LightPicture {
     mark: Option<PieceMark> = .None
     drawn: bool = true
     steady: bool = false
+    waits: bool = false
     awaited: Option<Awaited> = .None
     pub ready_since: f64 = 0.0
     pub count: u64 = 0
@@ -121,6 +122,12 @@ pub fn LightPicture.mark_piece(mut p: LightPicture, mark: Option<PieceMark>) {
     p.done = false
 }
 
+fn LightPicture.begin(mut p: LightPicture) needs { std.tasks.Tasks, std.sys.Clock, light.Graphics } {
+    p.waits = false
+    let view = p.view ?? return
+    if p.renderer.is_placed() || p.is_ready(view) { p.renderer.begin_early() }
+}
+
 pub fn LightPicture.advance(mut p: LightPicture, budget: f32, time: f64) -> light.Progress needs { std.tasks.Tasks, std.sys.Clock, light.Graphics } {
     let progress = p.renderer.advance(budget)
     p.done = progress.done
@@ -128,6 +135,7 @@ pub fn LightPicture.advance(mut p: LightPicture, budget: f32, time: f64) -> ligh
     let view = p.view ?? return progress
     if progress.fresh && (!p.steady || p.part >= FIRST_PLAN_PART) {
         p.count += 1
+        p.waits = true
         let renewed = !p.drawn && p.renderer.is_placed()
         let other = !p.is_ready(view)
         if renewed || other {

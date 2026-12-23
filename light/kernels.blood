@@ -1428,4 +1428,17 @@ inline float dither(uint2 at) {
     uint3 seen = uint3(clamp(ink * cover + 0.5, 0, most));
     ((device uint *)t.to)[i] = uint(most) << 24 | seen.x << 16 | seen.y << 8 | seen.z;
 }
+
+inline float4 pixelAt(device const uint *from, uint2 at, uint width) { return unpack_unorm4x8_to_float(from[at.y * width + at.x]); }
+
+[[kernel]] void enlarge(SCENE, uint2 at [[thread_position_in_grid]], uint2 size [[threads_per_grid]]) {
+    device const uint *from = (device const uint *)t.from;
+    uint2 whole = v.eye.size;
+    float2 u = clamp((float2(at) + 0.5) * float2(whole) / float2(size) - 0.5, 0.0, float2(whole - 1));
+    uint2 low = uint2(u), high = min(low + 1, whole - 1);
+    float2 part = u - float2(low);
+    float4 above = mix(pixelAt(from, low, whole.x), pixelAt(from, uint2(high.x, low.y), whole.x), part.x);
+    float4 below = mix(pixelAt(from, uint2(low.x, high.y), whole.x), pixelAt(from, high, whole.x), part.x);
+    ((device uint *)t.to)[at.y * size.x + at.x] = pack_float_to_unorm4x8(mix(above, below, part.y));
+}
 "#

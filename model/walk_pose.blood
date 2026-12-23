@@ -1,26 +1,21 @@
 namespace model
 
 @derive(Copy, Eq)
+struct Stride { position: house.Point, height: f64, bearing: f64, stride: f64, motion: f64 }
+
+@derive(Copy, Eq)
 pub struct Pose {
-    viewpoint: Viewpoint
-    position: house.Point
-    height: f64
-    bearing: f64
-    stride: f64
-    motion: f64
+    figure: Option<Stride>
     room: Option<i32>
     goal: Option<house.Point>
 }
 
 pub fn Walk.pose(w: Walk) -> Pose {
+    let figure = w.viewpoint == .Person
+    let goal: Option<house.Point> = if w.errand is .Approach { .. } { .Some(w.route[0]) } else { .None }
     Pose {
-        viewpoint: w.viewpoint
-        position: w.position
-        height: w.height
-        bearing: w.bearing
-        stride: w.stride
-        motion: w.motion
-        room: w.room
-        goal: if w.errand is .Approach { .. } { .Some(w.route[0]) } else { .None }
+        figure: if figure { .Some(Stride { position: w.position, height: w.shown_height(), bearing: w.bearing, stride: w.stride, motion: w.motion }) } else { .None }
+        room: if figure || goal is .Some(_) { w.room } else { .None }
+        goal
     }
 }

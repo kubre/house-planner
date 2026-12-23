@@ -172,15 +172,19 @@ pub fn Planner.develop(mut p: Planner, event: window.Event, mut w: window.Window
     let view = p.app.picture_view()
     if view is .Some(shown) && !p.place_picture(shown, mut w) { return }
     let finished = view is .None || p.app.light_picture.done
-    if finished && p.app.samples.is_done() { return }
+    if finished && p.app.samples.is_done() {
+        if p.app.walk_view.moving { w.redraw() }
+        return
+    }
     if !(event is .Timer) { return w.wake_after(0.0) }
     if !p.app.samples.is_done() && (finished || p.app.screen is .Plans || p.app.light_picture.part >= FIRST_SAMPLE_PART) {
         if p.app.samples.advance(PICTURE_TURN) { if p.app.screen is .Plans { w.redraw() } else { w.redraw_area(0.0, 0.0, DESIGN_PANEL, p.app.height) } }
         return w.wake_after(0.0)
     }
+    if p.app.walk_view.moving && p.app.light_picture.waits { return }
     let area = (view ?? return).area
     let progress = p.app.light_picture.advance(PICTURE_TURN, w.time)
-    if progress.fresh { w.redraw_area(area.x, area.y, area.w, area.h) }
+    if progress.fresh { if p.app.walk_view.moving { w.redraw() } else { w.redraw_area(area.x, area.y, area.w, area.h) } }
     if !progress.done || !p.app.samples.is_done() { w.wake_after(progress.pause.to_f64() / 1000.0) }
 }
 
@@ -199,6 +203,11 @@ fn Planner.place_picture(mut p: Planner, view: PictureView, mut w: window.Window
     true
 }
 
+pub fn Planner.animate(mut p: Planner) {
+    p.app.animate()
+    if p.app.screen is .Walk { p.app.keep_walking() } else { p.app.walk_view.moving = false }
+}
+
 pub fn Planner.draw(mut p: Planner, width: u64, height: u64, scale: f64, damage: Option<window.Area> = .None) {
     p.ui.canvas.resize(width, height)
     if damage is .Some(area) { p.ui.canvas.clip_rect(area.x.to_f64(), area.y.to_f64(), area.width.to_f64(), area.height.to_f64()) }
@@ -208,15 +217,15 @@ pub fn Planner.draw(mut p: Planner, width: u64, height: u64, scale: f64, damage:
     p.ui.pointer = p.app.pointer
     p.ui.touch = p.app.touch
     p.ui.targets.clear()
-    p.app.animate()
-    if p.app.screen is .Walk { p.app.keep_walking() }
     p.app.draw(mut p.ui)
     p.app.targets = std.mem.take(mut p.ui.targets)
     p.pointed = p.app.pointed()
 }
 
-pub fn Planner.present(mut p: Planner, mut pixels: [u32], frame: window.Frame, mut w: window.Window) {
+pub fn Planner.present(mut p: Planner, mut pixels: [u32], frame: window.Frame, mut w: window.Window) needs { std.tasks.Tasks, std.sys.Clock, light.Graphics } {
     p.app.time = frame.time
+    p.animate()
+    if p.app.walk_view.moving && p.app.export_view.still is .None && p.app.picture_view() is .Some(view) && p.place_picture(view, mut w) { p.app.light_picture.begin() }
     p.draw(frame.width, frame.height, frame.scale, .Some(frame.area))
     let left = frame.area.x.to_u64()
     let count = frame.area.width.to_u64()
@@ -226,7 +235,11 @@ pub fn Planner.present(mut p: Planner, mut pixels: [u32], frame: window.Frame, m
         std.slice.copy_from(mut pixels[to..to + count], p.ui.canvas.image.pixels[from..from + count])
     }
     w.set_cursor(p.app.cursor())
-    if p.app.motion.moving is .Some(_) || p.app.walk_view.moving || p.app.is_picture_fading() { return w.redraw() }
+    if p.app.walk_view.moving {
+        w.wake_after(0.0)
+        w.redraw()
+    }
+    if p.app.motion.moving is .Some(_) || p.app.is_picture_fading() { return w.redraw() }
     if p.pointed.target != p.app.hovering {
         p.app.prepare()
         w.redraw()

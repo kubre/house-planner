@@ -3,6 +3,11 @@ namespace light
 const CHIP_PIXELS: f32 = 6_000_000.0
 const FINE_PIXELS: u64 = 2_400_000
 const CHIP_SLICE: f32 = 0.008
+const FIRST_STEP: u64 = 11
+const BUSY: f32 = 0.0145
+const DRAIN: u64 = 6
+const TRIAL: u64 = 30
+const RETRY: u64 = 1200
 const CHIP_PASSES: u64 = 16
 const CHIP_QUEUE: u64 = 2
 const FIRST_COST: f32 = 6e-9
@@ -16,20 +21,21 @@ const COVERED: u32 = 0x4000_0000
 @derive(Copy, Eq, std.Enum)
 enum Kernel {
     Bake, Expose, ExposeLive, FindEdges, CountEdges, RefineEdges, GatherLight, Settle, SmoothLight, Keep
-    SampleLight, SampleLightLive, BalanceLight, SortLight, ExposeLight, Compose, ComposeLive, FindGlow, BlurGlow, Develop
+    SampleLight, SampleLightLive, BalanceLight, SortLight, ExposeLight, Compose, ComposeLive, FindGlow, BlurGlow, Develop, Enlarge
 }
 
 pub const RAY_FILTER: str = "stops"
 
-pub const KERNEL_NAMES: [str; 20] = [
+pub const KERNEL_NAMES: [str; 21] = [
     "bake", "expose", "exposeLive", "findEdges", "countEdges", "refineEdges", "gatherLight", "settle", "smoothLight", "keep",
-    "sampleLight", "sampleLightLive", "balanceLight", "sortLight", "exposeLight", "compose", "composeLive", "findGlow", "blurGlow", "develop"
+    "sampleLight", "sampleLightLive", "balanceLight", "sortLight", "exposeLight", "compose", "composeLive", "findGlow", "blurGlow", "develop", "enlarge"
 ]
 
 @derive(Copy, Eq, std.Enum)
 enum Table {
     Tags, MovingTags, Overlays, MovingOverlays, Skins, Curves, Leaves, Rooms, Sources, Shafts, Grids, Patterns, Slots, Planes, Places, Normals, Leans, Guides, Trails
-    Desk, Readings, Lines, Veils, Edges, Probes, NextProbes, Film, NextFilm, Glow, NextGlow, Image, Corners, MovingCorners
+    Desk, Readings, Lines, Veils, Edges, Probes, NextProbes, Film, NextFilm, Glow, NextGlow, Image, Picture, Corners, MovingCorners
+    OtherTags, OtherOverlays, OtherCorners, OtherSkins, OtherCurves, OtherLeaves, OtherImage, OtherPicture
 }
 
 const VIEWED_TABLES: u64 = 25
@@ -44,7 +50,14 @@ struct Flight {
     shows: bool = false
     passes: u64 = 0
     share: f32 = 0.0
+    width: u64 = 0
+    height: u64 = 0
+    pixels: u64 = 0
+    view: Option<View> = .None
 }
+
+@derive(Copy)
+struct Replaced { handle: u64, order: u64 }
 
 struct Chip {
     event: u64 = 0
@@ -52,19 +65,24 @@ struct Chip {
     metered: u64 = 0
     lost: bool = false
     flights: Vec<Flight> = []
-    stores: [Store; 33] = [Store {}; 33]
+    stores: [Store; 42] = [Store {}; 42]
     retired: Vec<u64> = []
+    replaced: Vec<Replaced> = []
     still: Solid = Solid {}
     moving: Solid = Solid {}
     faces: Option<Vec<Face>> = .None
     parts: Option<Vec<Face>> = .None
     lit: u64 = 0
+    grids: Vec<u32> = []
     begun: bool = false
     held: u64 = 0
     sent: u64 = 0
     next: u64 = 0
     row: u64 = 0
     cost: f32 = FIRST_COST
+    took: f32 = 0.0
+    steady: u64 = 0
+    ceiling: u64 = FULL_STEP
 }
 
 @inline fn Chip.store(c: Chip, t: Table) -> Store { c.stores[t.index()] }
@@ -73,11 +91,13 @@ fn Chip.fit(mut c: Chip, t: Table, size: u64) needs { Graphics } {
     let i = t.index()
     let before = c.stores[i]
     if before.size >= size && before.size > 0 { return }
-    Graphics.release(before.handle)
-    let shared = i <= Table.Slots.index() || t == .Desk || t == .Image || t == .Corners || t == .MovingCorners
+    c.replace(before.handle)
+    let shared = i <= Table.Slots.index() || t == .Desk || i >= Table.Image.index()
     c.stores[i] = Graphics.reserve(std.num.max(size + size / 4, 256), shared)
     if c.stores[i].handle == 0 { c.lost = true }
 }
+
+fn Chip.replace(mut c: Chip, handle: u64) needs { Graphics } { if c.flights.is_empty() { Graphics.release(handle) } else { c.replaced.push(Replaced { handle, order: c.order }) } }
 
 fn Chip.exchange(mut c: Chip, a: Table, b: Table) {
     let held = c.stores[a.index()]
@@ -88,6 +108,7 @@ fn Chip.exchange(mut c: Chip, a: Table, b: Table) {
 fn Chip.handles(c: Chip) -> Vec<u64> {
     let handles = [c.still.structure, c.moving.structure, c.event]
     for s in c.stores { handles.push(s.handle) }
+    for r in c.replaced { handles.push(r.handle) }
     for f in c.flights { handles.push(f.work.commands) }
     handles
 }
@@ -173,6 +194,20 @@ fn Chip.write_table(mut c: Chip, t: Table, at: u64, rows: [simd<f32, 4>]) needs 
 fn Chip.write_words(mut c: Chip, t: Table, words: [u32]) needs { Graphics } {
     c.fit(t, words.len() * 4)
     if !c.lost { Graphics.write_words(c.store(t).contents, words) }
+}
+
+fn Chip.renew(mut c: Chip) needs { Graphics } {
+    if c.flights.is_empty() { return }
+    for t in [Table.Tags, Table.Overlays, Table.Corners, Table.Skins, Table.Curves, Table.Leaves, Table.OtherSkins, Table.OtherCurves, Table.OtherLeaves, Table.Rooms, Table.Sources, Table.Shafts] {
+        c.replace(c.store(t).handle)
+        c.stores[t.index()] = Store {}
+    }
+}
+
+fn Chip.exchange_shapes(mut c: Chip) {
+    c.exchange(.Skins, .OtherSkins)
+    c.exchange(.Curves, .OtherCurves)
+    c.exchange(.Leaves, .OtherLeaves)
 }
 
 fn Chip.fits(c: Chip, s: Shapes) -> bool {
@@ -331,6 +366,11 @@ fn Shapes.triangles(s: Shapes, faces: [Face], base: u64) -> Triangles {
 fn Chip.place(mut c: Chip, w: World, work: Work, faces: [Face], moving: bool) needs { Graphics } {
     let t = w.shapes.triangles(faces, if moving { w.still.faces } else { 0 })
     let table: Table = if moving { .MovingCorners } else { .Corners }
+    if moving {
+        c.exchange(.MovingCorners, .OtherCorners)
+        c.exchange(.MovingTags, .OtherTags)
+        c.exchange(.MovingOverlays, .OtherOverlays)
+    }
     c.write_table(table, 0, t.corners)
     c.write_words(if moving { .MovingTags } else { .Tags }, t.tags)
     if t.overlays.len() == 0 { t.overlays.push(all(0.0)) }
@@ -339,7 +379,7 @@ fn Chip.place(mut c: Chip, w: World, work: Work, faces: [Face], moving: bool) ne
     let before = if moving { c.moving } else { c.still }
     let count = t.tags.len() / 2
     let refits = moving && before.structure != 0 && before.count == count && before.opaque == t.opaque
-    if !refits { Graphics.release(before.structure) }
+    if !refits { c.replace(before.structure) }
     let structure = Graphics.build(work, Shape { corners: c.store(table).handle, opaque: t.opaque, count, moves: moving, before: if refits { before.structure } else { 0 } })
     let solid = Solid { structure, opaque: t.opaque, count }
     if moving { c.moving = solid } else { c.still = solid }
@@ -461,7 +501,7 @@ fn pass_words(tick: u64, count: u64, first: bool) -> Vec<u32> {
     p.data
 }
 
-fn Chip.reserve_picture(mut c: Chip, f: Film) needs { Graphics } {
+fn Chip.reserve_picture(mut c: Chip, f: Film, shown: View) needs { Graphics } {
     let count = f.width * f.height
     let spread = f.wide * f.high
     let quarter = ((f.width + 3) / 4) * ((f.height + 3) / 4)
@@ -477,6 +517,7 @@ fn Chip.reserve_picture(mut c: Chip, f: Film) needs { Graphics } {
     c.fit(.NextFilm, spread * 16)
     c.fit(.Glow, quarter * 8)
     c.fit(.NextGlow, quarter * 8)
+    if f.width != shown.width || f.height != shown.height { c.fit(.Picture, shown.width * shown.height * 4) }
 }
 
 pub fn Renderer.retire(r: Renderer, mut to: Renderer) { if std.os.target() is .MacOs && r.limits.live == 0.0 { to.chip.retired.append_copy(r.chip.handles()) } }
@@ -500,7 +541,7 @@ fn Renderer.uses_chip(mut r: Renderer) -> bool needs { Graphics } {
     r.chip.held = if r.live { 0 } else { r.pass }
     r.chip.metered = r.developed
     r.pace = 0.0
-    r.step = FULL_STEP
+    r.step = FIRST_STEP
     r.kept = false
     true
 }
@@ -553,31 +594,43 @@ fn Renderer.start_on_chip(mut r: Renderer, live: bool, now: u64) needs { std.tas
     let furnished = faces is .Some(_)
     let parts = std.mem.take(mut r.chip.parts)
     if move faces is .Some(found) {
-        r.chip.write_table(.Skins, 0, skin_rows(r.world.shapes.skins))
-        r.chip.write_table(.Curves, 0, curve_rows(r.world.shapes.curves))
-        r.chip.write_table(.Leaves, 0, leaf_rows(r.world.shapes.leaves))
+        r.chip.renew()
+        let skins = skin_rows(r.world.shapes.skins)
+        let curves = curve_rows(r.world.shapes.curves)
+        let leaves = leaf_rows(r.world.shapes.leaves)
+        for _ in 0..2 {
+            r.chip.exchange_shapes()
+            r.chip.write_table(.Skins, 0, skins)
+            r.chip.write_table(.Curves, 0, curves)
+            r.chip.write_table(.Leaves, 0, leaves)
+        }
         r.chip.furnish(r.world)
         r.chip.place(r.world, work, found, false)
-        Graphics.release(r.chip.moving.structure)
+        r.chip.replace(r.chip.moving.structure)
         r.chip.moving = Solid {}
     }
     if move parts is .Some(found) {
+        r.chip.exchange_shapes()
         let s = if r.chip.fits(r.world.shapes) { r.world.still } else { Extent { faces: 0, curves: 0, leaves: 0 } }
         r.chip.write_table(.Skins, s.faces * 32, skin_rows(r.world.shapes.skins[s.faces..]))
         r.chip.write_table(.Curves, s.curves * 48, curve_rows(r.world.shapes.curves[s.curves..]))
         r.chip.write_table(.Leaves, s.leaves * 48, leaf_rows(r.world.shapes.leaves[s.leaves..]))
         if found.is_empty() {
-            Graphics.release(r.chip.moving.structure)
+            r.chip.replace(r.chip.moving.structure)
             r.chip.moving = Solid {}
         } else { r.chip.place(r.world, work, found, true) }
     }
-    r.chip.reserve_picture(r.film)
+    if live {
+        r.chip.exchange(.Image, .OtherImage)
+        r.chip.exchange(.Picture, .OtherPicture)
+    }
+    r.chip.reserve_picture(r.film, r.shown)
     if r.chip.lost { return }
     r.chip.begun = true
     r.chip.sent = 0
     r.chip.row = 0
     r.chip.next = r.next_picture(0)
-    let bakes = r.chip.lit != r.field.tag()
+    let bakes = r.needs_bake(live)
     if bakes { r.bake_on_chip(mut work) } else { r.open_work(mut work, true) }
     if live {
         r.expose_live(work)
@@ -585,20 +638,27 @@ fn Renderer.start_on_chip(mut r: Renderer, live: bool, now: u64) needs { std.tas
         r.chip.sent = 1
     }
     Graphics.submit(work)
-    r.chip.flights.push(Flight { work, paced: live && !furnished && !bakes, shows: live, passes: r.chip.sent })
+    r.chip.flights.push(Flight { paced: live && !furnished && !bakes, shows: live, ..r.flight(work) })
 }
 
-fn Renderer.bake_on_chip(mut r: Renderer, mut work: Work) needs { Graphics } {
-    let count: u64 = 0
+fn Field.layout(f: Field) -> Vec<u32> {
     let grids = Packer {}
-    for g in r.field.grids {
+    for g in f.grids {
         grids.vector(g.start)
         grids.count(g.first)
         grids.vector(g.step)
         for value in [g.wide, g.deep, g.high, 0, 0] { grids.count(value) }
-        count += g.count()
     }
-    r.chip.write_words(.Grids, grids.data)
+    grids.data
+}
+
+fn Renderer.needs_bake(r: Renderer, live: bool) -> bool { r.chip.lit != r.field.tag() && !(live && r.chip.lit != 0 && r.chip.grids == r.field.layout()) }
+
+fn Renderer.bake_on_chip(mut r: Renderer, mut work: Work) needs { Graphics } {
+    let count: u64 = 0
+    for g in r.field.grids { count += g.count() }
+    r.chip.grids = r.field.layout()
+    r.chip.write_words(.Grids, r.chip.grids.clone())
     r.chip.fit(.Probes, count * 52)
     r.chip.fit(.NextProbes, count * 52)
     if r.chip.lost { return }
@@ -638,13 +698,23 @@ fn Renderer.adaptation(r: Renderer, now: u64) -> f32 {
     gradual.at_least(1.0 / pictures)
 }
 
+fn Renderer.flight(r: Renderer, work: Work) -> Flight {
+    let enlarged = r.enlarges()
+    Flight {
+        work, passes: r.chip.sent, width: if enlarged { r.shown.width } else { r.film.width }, height: if enlarged { r.shown.height } else { r.film.height }
+        pixels: r.chip.store(if enlarged { .Picture } else { .Image }).contents, view: .Some(r.shown)
+    }
+}
+
+fn Renderer.can_queue(r: Renderer) -> bool { r.live && r.chip.begun && !r.needs_bake(true) && r.field.sky.studio == Sky.over(r.world, r.view.camera).studio }
+
 fn Renderer.send_passes(mut r: Renderer, now: u64) needs { Graphics } {
     let work = r.chip.begin()
     r.open_work(mut work, true)
     if r.chip.sent == r.chip.next {
         r.develop_on_chip(work, now)
         Graphics.submit(work)
-        r.chip.flights.push(Flight { work, shows: true, passes: r.chip.sent })
+        r.chip.flights.push(Flight { shows: true, ..r.flight(work) })
         r.chip.next = r.next_picture(r.chip.sent)
         if r.chip.sent == r.limits.passes { r.chip.sent += 1 }
         return
@@ -703,6 +773,21 @@ fn Renderer.develop_on_chip(mut r: Renderer, work: Work, now: u64) needs { Graph
         r.chip.exchange(.Glow, .NextGlow)
     }
     r.chip.run(work, .Develop, Step { from: .Some(.Glow), to: .Some(.Image) }, f.width, f.height)
+    if r.enlarges() { r.chip.run(work, .Enlarge, Step { from: .Some(.Image), to: .Some(.Picture) }, r.shown.width, r.shown.height) }
+}
+
+fn Renderer.enlarges(r: Renderer) -> bool { r.live && (r.film.width != r.shown.width || r.film.height != r.shown.height) }
+
+fn Renderer.fit_step(mut r: Renderer, late: bool) {
+    r.chip.steady += 1
+    if late && r.chip.took > BUSY && r.chip.steady > DRAIN {
+        r.step = std.num.max(r.step, 2) - 1
+        r.chip.ceiling = r.step
+        r.chip.steady = 0
+    } else if r.chip.steady == RETRY {
+        r.chip.ceiling = FULL_STEP
+        r.chip.steady = 0
+    } else if r.chip.steady % TRIAL == 0 && r.step < r.chip.ceiling && r.chip.took < BUSY { r.step += 1 }
 }
 
 fn Renderer.collect(mut r: Renderer, now: u64, deadline: u64) -> bool needs { std.sys.Clock, Graphics } {
@@ -714,25 +799,25 @@ fn Renderer.collect(mut r: Renderer, now: u64, deadline: u64) -> bool needs { st
         r.leave_chip()
         return true
     }
+    let kept: Vec<Replaced> = []
+    for old in r.chip.replaced { if old.order <= flight.work.order { Graphics.release(old.handle) } else { kept.push(old) } }
+    r.chip.replaced = move kept
     let seconds = spent.to_f32()
-    let count = r.film.width * r.film.height
-    if flight.paced {
-        let pace = seconds * 1e9 / count.to_f32()
-        r.pace = if r.pace == 0.0 { pace } else { r.pace + (pace - r.pace) * 0.3 }
-    }
+    if flight.paced { r.chip.took = seconds }
     if flight.share > 0.0 { r.chip.cost += (seconds / flight.share - r.chip.cost) * 0.5 }
     if !flight.shows || (r.stale() && !r.live) { return true }
     r.pass = flight.passes
-    if r.back.pixels.len() != count { r.back.pixels = Vec.filled(count, 0) }
-    Graphics.read_words(r.chip.store(.Image).contents, mut r.back.pixels)
+    r.back.width = flight.width
+    r.back.height = flight.height
+    let size = flight.width * flight.height
+    if r.back.pixels.len() != size { r.back.pixels = Vec.filled(size, 0) }
+    Graphics.read_words(flight.pixels, mut r.back.pixels)
     let shown: [u32; 4] = [0; 4]
     Graphics.read_words(r.chip.store(.Desk).contents + DESK_SIZE - 16, mut shown)
     r.film.balance = vec3(std.f32.from_bits(shown[0]), std.f32.from_bits(shown[1]), std.f32.from_bits(shown[2]))
     r.film.exposure = std.f32.from_bits(shown[3])
-    r.back.width = r.film.width
-    r.back.height = r.film.height
     std.mem.swap(mut r.front, mut r.back)
-    r.front_view = r.shown
+    r.front_view = flight.view ?? r.shown
     r.developed = std.sys.Clock.now()
     true
 }
