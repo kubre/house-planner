@@ -8,6 +8,15 @@ const SOFFIT: Skin = Skin { colour: 0xeee3ce }
 const STAIR_CUT: f64 = 3.6
 
 @derive(Copy)
+struct StairSkins { tread: Skin, riser: Skin, edge: Skin, landing: Skin }
+
+fn stair_skins(look: house.Floor) -> StairSkins {
+    if look.flooring == .LightOak { return StairSkins { tread: NOSING, riser: TREAD, edge: TREAD, landing: skin(0xead7bc) } }
+    let tread = floor_skin(look)
+    StairSkins { tread, riser: if look.flooring == .Granite { skin(0xeee8da, .Porcelain) } else { tread.toned(0.88) }, edge: skin(look.colour).toned(0.7), landing: tread }
+}
+
+@derive(Copy)
 struct Flight { x: f64, from: f64, to: f64, z: f64, steps: i32 }
 
 fn Flight.at_step(f: Flight, run: house.StairRun, i: i32, height: f64) -> Spot {
@@ -72,14 +81,14 @@ fn Builder.handrail(mut b: Builder, from: Spot, to: Spot) {
     for rail in [0.93f64, 1.86] { b.tube(at(from.x, from.y, from.z + rail), at(to.x, to.y, to.z + rail), 0.024, RAIL) }
 }
 
-fn Builder.landing(mut b: Builder, y: f64, w: f64, d: f64) {
+fn Builder.landing(mut b: Builder, y: f64, w: f64, d: f64, surface: Skin) {
     b.block(0.0, y, -0.54, w, d, 0.54, SOFFIT)
-    b.block(0.01, y, 0.0, w - 0.02, d, 0.026, skin(0xead7bc))
+    b.block(0.01, y, 0.0, w - 0.02, d, 0.026, surface)
 }
 
-fn Builder.stair_landing(mut b: Builder, run: house.StairRun, guard: bool) {
-    b.landing(run.near, run.width, run.depth - run.near)
-    if !run.folded { b.landing(0.0, run.width, run.far) }
+fn Builder.stair_landing(mut b: Builder, run: house.StairRun, guard: bool, surface: Skin) {
+    b.landing(run.near, run.width, run.depth - run.near, surface)
+    if !run.folded { b.landing(0.0, run.width, run.far, surface) }
     if !guard { return }
     let left = run.clear.x + (if run.right_first { run.flight } else { 0.0 })
     b.block(left, run.near - 0.04, 0.0, 0.075, 0.09, 3.0, RAIL)
@@ -90,12 +99,13 @@ fn Builder.stair_landing(mut b: Builder, run: house.StairRun, guard: bool) {
 
 fn Builder.stair_flight(mut b: Builder, p: house.Plan, s: house.Space, run: house.StairRun, z: f64, limit: f64 = house.STOREY_HEIGHT) {
     let rails = flight_rails(p, s, run)
+    let skins = stair_skins(p.floor_of(s))
     let clear = run.clear
     let half = run.risers.to_f64() * run.rise
     if run.folded && z + half <= limit {
         b.block(clear.x, clear.y, z + half - 0.38, clear.w, run.far - clear.y, 0.36, SOFFIT)
-        b.block(clear.x, clear.y, z + half - 0.048, clear.w, run.far - clear.y + 0.055, 0.07, NOSING)
-        b.block(clear.x, run.far - 0.085, z + half + 0.022, clear.w, 0.042, 0.008, TREAD)
+        b.block(clear.x, clear.y, z + half - 0.048, clear.w, run.far - clear.y + 0.055, 0.07, skins.tread)
+        b.block(clear.x, run.far - 0.085, z + half + 0.022, clear.w, 0.042, 0.008, skins.edge)
         if s.wall_free && s.railing != .Omitted {
             let back = clear.y + 0.09
             b.handrail(at(clear.x + 0.09, run.far, z + half), at(clear.x + 0.09, back, z + half))
@@ -114,12 +124,12 @@ fn Builder.stair_flight(mut b: Builder, p: house.Plan, s: house.Space, run: hous
         for i in 0..steps {
             let height = base + (i + 1).to_f64() * run.rise
             let y = if back { run.far + i.to_f64() * run.tread } else { run.near - i.to_f64() * run.tread }
-            b.block(x, y - 0.042, height - run.rise - 0.03, width, 0.084, run.rise, TREAD)
+            b.block(x, y - 0.042, height - run.rise - 0.03, width, 0.084, run.rise, skins.riser)
             if i == run.risers - 1 { continue }
             let start = if back { y } else { y - run.tread }
             b.block(x, start, height - 0.34, width, run.tread + 0.02, 0.3, SOFFIT)
-            b.block(x, start - 0.037, height - 0.06, width, run.tread + 0.082, 0.082, NOSING, 0.013)
-            b.block(x + 0.03, if back { start + 0.05 } else { start + run.tread - 0.068 }, height + 0.022, width - 0.06, 0.027, 0.008, TREAD)
+            b.block(x, start - 0.037, height - 0.06, width, run.tread + 0.082, 0.082, skins.tread, 0.013)
+            b.block(x + 0.03, if back { start + 0.05 } else { start + run.tread - 0.068 }, height + 0.022, width - 0.06, 0.027, 0.008, skins.edge)
         }
         if steps < 2 { continue }
         for k in 0..2u64 {
@@ -157,13 +167,13 @@ fn Builder.stairs(mut b: Builder, p: house.Plan, s: house.Space, floor: f64, low
         b.layer = .Visible
         if overhead {
             let c = run.clear
-            let s = skin(s.floor_color())
+            let s = stair_skins(p.floor_of(s)).landing
             b.sheet(0.0, 0.0, 0.0, c.x, d, s)
             b.sheet(c.right(), 0.0, 0.0, w - c.right(), d, s)
             b.sheet(c.x, 0.0, 0.0, c.w, c.y, s)
             b.sheet(c.x, c.bottom(), 0.0, c.w, d - c.bottom(), s)
         }
-        b.stair_landing(run, !up && s.railing != .Omitted)
+        b.stair_landing(run, !up && s.railing != .Omitted, stair_skins(p.floor_of(s)).landing)
     }
     if up || !down { b.stair_flight(p, s, run, 0.0, if b.cut is .Open && !overhead { if run.folded { 0.5 * house.STOREY_HEIGHT } else { STAIR_CUT } } else { house.STOREY_HEIGHT }) }
     up

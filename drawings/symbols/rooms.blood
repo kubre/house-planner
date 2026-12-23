@@ -39,14 +39,16 @@ fn stair_steps(mut c: canvas.Canvas, run: house.StairRun) {
     stair_route(mut c, run)
 }
 
-fn joints(mut c: canvas.Canvas, kind: house.Kind, tiled: bool, size: house.Size) {
-    let step = if !tiled { 0.75 } else if kind == .Parking { 3.25 } else { house.mm(600.0) }
+fn strips(mut c: canvas.Canvas, step: f64, size: house.Size, color: u32, width: f64, opacity: f64) {
     let x = step
     while x < size.width {
-        line(mut c, x, 0.0, x, size.depth, if tiled { PAPER } else { 0xb4936e }, if tiled { 0.066 } else { 0.031 }, if tiled { 0.61 } else { 0.34 })
+        line(mut c, x, 0.0, x, size.depth, color, width, opacity)
         x += step
     }
-    if !tiled { return }
+}
+
+fn tiles(mut c: canvas.Canvas, step: f64, size: house.Size) {
+    strips(mut c, step, size, PAPER, 0.066, 0.61)
     let y = step
     while y < size.depth {
         line(mut c, 0.0, y, size.width, y, PAPER, 0.066, 0.61)
@@ -54,13 +56,79 @@ fn joints(mut c: canvas.Canvas, kind: house.Kind, tiled: bool, size: house.Size)
     }
 }
 
-fn floor(mut c: canvas.Canvas, kind: house.Kind, decor: house.Decor, size: house.Size, tiled: bool) {
-    let standard = decor.floor == .Standard
-    if !standard || (kind.has_fittings() && decor.palette != .Natural) {
-        fill(mut c, house.rect(0.0, 0.0, size.width, size.depth), if standard { decor.palette.materials().tiles } else { decor.floor.color() })
+fn herringbone(mut c: canvas.Canvas, size: house.Size) {
+    let board = 0.62
+    let reach = ((size.width + size.depth) * 0.36 / board).ceil().to_i64() + 4
+    c.save()
+    c.translate(size.width * 0.5, size.depth * 0.5)
+    c.rotate(std.f64.PI * 0.25)
+    for j in -reach..reach {
+        for i in -reach..reach {
+            let turn = ((i - j) % 8 + 8) % 8
+            if turn != 0 && turn != 7 { continue }
+            let x = i.to_f64() * board
+            let y = j.to_f64() * board
+            let across = turn == 0
+            c.move_to(x + (if across { 4.0 } else { 0.0 }) * board, y + (if across { 0.0 } else { 4.0 }) * board)
+            c.line_to(x, y)
+            c.line_to(x + (if across { 0.0 } else { board }), y + (if across { board } else { 0.0 }))
+        }
     }
-    if kind == .Stairs { return }
-    if kind == .Garden && standard { sample_garden(mut c, size, .Lawn) } else { joints(mut c, kind, tiled, size) }
+    c.stroke(canvas.rgb(0x7f5b36).fade(0.42), 0.04)
+    c.restore()
+}
+
+fn motif(mut c: canvas.Canvas, size: house.Size) {
+    let step = house.MOTIF_TILE * 2.0
+    fill(mut c, house.rect(0.0, 0.0, size.width, size.depth), 0xebe3d2)
+    let half = step * 0.3
+    for color in [0x4d7480u32, 0xb5654a] {
+        let shift = if color == 0xb5654a { step * 0.5 } else { 0.0 }
+        let reach = if color == 0xb5654a { half * 0.45 } else { half }
+        let y = step * 0.5 - shift
+        while y < size.depth + reach {
+            let x = step * 0.5 - shift
+            while x < size.width + reach {
+                c.move_to(x - reach, y)
+                c.line_to(x, y - reach)
+                c.line_to(x + reach, y)
+                c.line_to(x, y + reach)
+                c.close()
+                x += step
+            }
+            y += step
+        }
+        c.fill(canvas.rgb(color).fade(0.6))
+    }
+}
+
+fn lay(mut c: canvas.Canvas, look: house.Floor, size: house.Size) {
+    match look.laying {
+        .Planks => strips(mut c, 0.75, size, if look.flooring == .DarkOak { 0x583a1d } else { 0xb4936e }, 0.031, 0.34)
+        .Tiles(step) => tiles(mut c, step, size)
+        .Herringbone => herringbone(mut c, size)
+        .Motif => motif(mut c, size)
+        .Seamless => {}
+    }
+}
+
+fn floor(mut c: canvas.Canvas, room: house.Space, locale: house.Locale, size: house.Size) {
+    if room.kind == .Stairs { return }
+    if room.kind == .Garden && room.decor.floor == .Standard { return sample_garden(mut c, size, .Lawn) }
+    let look = room.floor_in(locale)
+    if room.decor.floor != .Standard || (room.kind.has_fittings() && room.decor.palette != .Natural) { fill(mut c, house.rect(0.0, 0.0, size.width, size.depth), look.colour) }
+    lay(mut c, look, size)
+}
+
+pub fn draw_flooring(mut c: canvas.Canvas, look: house.Floor, frame: house.Rect, scale: f64) {
+    c.save()
+    c.clip_rect(frame.x, frame.y, frame.w, frame.h, 2.0)
+    c.translate(frame.x, frame.y)
+    c.scale(scale, scale)
+    let size = house.Size { width: frame.w / scale, depth: frame.h / scale }
+    fill(mut c, house.rect(0.0, 0.0, size.width, size.depth), look.colour)
+    lay(mut c, look, size)
+    c.restore()
 }
 
 fn is_visible(frame: house.Rect, scale: f64) -> bool { frame.w >= 10.0 && frame.h >= 10.0 && scale >= 1.0 }
@@ -82,7 +150,7 @@ pub fn draw_room(mut c: canvas.Canvas, plan: house.Plan, room: house.Space, fram
     let planted = room.kind == .Garden && room.decor.floor == .Standard
     if planted { garden(mut c, plan, room, frame, scale) }
     let size = enter_room(mut c, frame, room.facing(), scale)
-    if !planted { floor(mut c, room.kind, room.decor, size, room.is_tiled()) }
+    if !planted { floor(mut c, room, plan.locale(), size) }
     if room.kind == .Stairs { stair_steps(mut c, plan.stair_run(room)) } else {
         let set = plan.fittings(room)
         for item in set.pieces { draw_fitting(mut c, item, set.setup, room.decor) }
@@ -90,13 +158,13 @@ pub fn draw_room(mut c: canvas.Canvas, plan: house.Plan, room: house.Space, fram
     c.restore()
 }
 
-pub fn draw_sample(mut c: canvas.Canvas, kind: house.Kind, frame: house.Rect, scale: f64, turns: u64, decor: house.Decor = house.Decor {}) {
+pub fn draw_sample(mut c: canvas.Canvas, kind: house.Kind, frame: house.Rect, scale: f64, turns: u64, decor: house.Decor = house.Decor {}, locale: house.Locale = .India) {
     if !is_visible(frame, scale) { return }
     c.save()
     c.clip_rect(frame.x + 1.0, frame.y + 1.0, frame.w - 2.0, frame.h - 2.0)
     let quarters = kind.facing(house.rect(0.0, 0.0, frame.w / scale, frame.h / scale), turns, decor.setup)
     let size = enter_room(mut c, frame, quarters, scale)
-    floor(mut c, kind, decor, size, kind.has_tiled_floor(decor.floor))
+    floor(mut c, house.Space { kind, decor: decor.clone() }, locale, size)
     if kind == .Stairs {
         let inside = house.rect(0.0, 0.0, size.width, size.depth).inset(house.INSIDE_WALL)
         stair_steps(mut c, house.StairForm.Automatic.run(size.width, size.depth, inside))

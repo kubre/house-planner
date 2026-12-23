@@ -127,4 +127,5 @@ pub enum Action {
     Land(LandAction)
     Room(RoomAction)
     Floor(FloorAction)
+    Flooring(FlooringAction)
 }

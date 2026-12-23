@@ -107,7 +107,7 @@ fn App.draw_room_plan(app: App, mut ui: Ui, room: house.Space, view: View) {
     let panel = app.interior_view.panel
     ui.canvas.save()
     ui.canvas.clip_rect(view.area.x, view.area.y, view.area.w, view.area.h)
-    ui.fill(floor, canvas.rgb(room.floor_color()))
+    ui.fill(floor, canvas.rgb(plan.floor_of(room).colour))
     drawings.symbols.draw_room(mut ui.canvas, plan, room, floor, view.scale)
     let entry = plan.entry_of(room)
     let walls = plan.walls(room, entry, true)

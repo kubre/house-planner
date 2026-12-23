@@ -3,7 +3,6 @@ namespace app
 @derive(Copy, Eq)
 pub enum Finish {
     Palette(house.Palette)
-    Floor(house.Flooring)
     Paint(house.Paint)
     Front(house.CabinetFront)
     Worktop(house.Worktop)
@@ -31,7 +30,6 @@ pub fn with_finish(decor: house.Decor, finish: Finish, side: house.Side) -> hous
     let next = decor.clone()
     match finish {
         .Palette(value) => { next.palette = value }
-        .Floor(value) => { next.floor = value }
         .Paint(value) => { next.paint = value }
         .Front(value) => { next.front = value }
         .Worktop(value) => { next.worktop = value }
@@ -125,28 +123,6 @@ fn Ui.draw_chips(mut ui: Ui, r: house.Rect, count: u64, size: f64, light: canvas
     for i in 0..count {
         let t = i.to_f64()
         ui.dot(house.point(r.mid_x() + (t * 7.9).cos() * r.w * 0.44, r.mid_y() + (t * 12.8).sin() * r.h * 0.43), size, if i % 3 == 0 { dark } else { light })
-    }
-}
-
-fn Ui.draw_boards(mut ui: Ui, r: house.Rect) {
-    let grain = canvas.rgb(0x583a1d).fade(0.5)
-    for i in 1..4u64 {
-        let x = r.x + i.to_f64() * r.w * 0.25
-        ui.line(house.point(x, r.y), house.point(x, r.bottom()), grain)
-    }
-    ui.line(house.point(r.x, r.mid_y()), house.point(r.x + r.w * 0.25, r.mid_y()), grain)
-    ui.line(house.point(r.mid_x(), r.y + r.h * 0.73), house.point(r.x + r.w * 0.75, r.y + r.h * 0.73), grain)
-}
-
-fn Ui.draw_floor_sample(mut ui: Ui, r: house.Rect, floor: house.Flooring, room: house.Space) {
-    let sample = room.clone()
-    sample.decor.floor = floor
-    ui.fill(r, canvas.rgb(sample.floor_color()), 2.0)
-    match floor {
-        .LightOak | .DarkOak => ui.draw_boards(r)
-        .Terrazzo => ui.draw_chips(r, 20, 1.1, canvas.rgb(0xf5eae1), canvas.rgb(0x596b6d))
-        .Marble => ui.draw_vein(r)
-        _ => {}
     }
 }
 
@@ -444,7 +420,6 @@ pub fn Ui.draw_finish(mut ui: Ui, r: house.Rect, finish: Finish, room: house.Spa
     let metal = canvas.rgb(decor.metal.color(palette))
     match finish {
         .Palette(value) => ui.draw_palette(r, value)
-        .Floor(value) => ui.draw_floor_sample(r, value, room)
         .Paint(value) => ui.fill(r, canvas.rgb(with_finish(decor, .Paint(value), .Back).paint_color()), 2.0)
         .Front(value) => ui.draw_front(r, value, wood, metal)
         .Worktop(value) => ui.draw_worktop(r, value, palette)

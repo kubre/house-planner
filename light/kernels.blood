@@ -16,7 +16,7 @@ constant float inversePi = 0.31830989, circle = 6.2831853;
 enum Finish : uint {
     Plain, Oak, Stone, Chip, Fabric, Timber, Lamp, Glass, Grass, Marble, Brick, JadeTile, ClayTile, NavyTile, Mirror,
     Ashlar, TileRoofAlongX, TileRoofAlongY, ZincRoofAlongX, ZincRoofAlongY, Slat, Window, Frosted, Steel, Polished,
-    Glazed, Enamel, Leaf, Plaster, Road
+    Glazed, Enamel, Leaf, Plaster, Road, Porcelain, Granite, Kota, Terracotta, Cement, Concrete, Herringbone
 };
 enum Body : uint { MatteBody, MetalBody, MirrorBody, GlassBody, LeafBody, WindowBody };
 enum Plane : uint { Sharp, Cover, Soft, Gloss, Shine, Open };
@@ -202,6 +202,7 @@ template<typename T> struct Whole;
 template<> struct Whole<float> { using type = int; using bits = uint; };
 template<> struct Whole<float2> { using type = int2; using bits = uint2; };
 template<> struct Whole<float3> { using type = int3; using bits = uint3; };
+template<> struct Whole<float4> { using type = int4; using bits = uint4; };
 
 template<typename U> U hash(U a, U b) {
     U x = a * 1821285621u + b * 3124139593u;
@@ -244,7 +245,7 @@ inline float2 tiling(uint f) { return f == JadeTile ? float2(0.245, 1.09) : f ==
 inline bool isFlat(uint f) {
     constexpr uint rough = 1 << Brick | 1 << JadeTile | 1 << ClayTile | 1 << NavyTile | 1 << Ashlar | 1 << Oak | 1 << Timber | 1 << Slat | 1 << TileRoofAlongX | 1 << TileRoofAlongY
         | 1 << ZincRoofAlongX | 1 << ZincRoofAlongY | 1 << Fabric | 1 << Plaster | 1 << Grass | 1 << Road | 1 << Stone;
-    return !((rough >> f) & 1);
+    return f > Road || !((rough >> f) & 1);
 }
 
 inline float3 relief(uint f, float3 x, float3 y, float3 z) {
@@ -315,6 +316,39 @@ inline float3 bumped(uint f, float3 p, float3 n, float footprint) {
     return normalize(n - b.across * slope.x - b.up * slope.y);
 }
 
+inline bool hasVariation(uint f) {
+    return !isFlat(f) || f == Marble || f == Chip || f == Porcelain || f == Granite || f == Kota || f == Terracotta || f == Concrete || f == Herringbone;
+}
+
+inline float cloud(float2 p, float4 scales, float4 shares) { return dot(noise(p.x * scales, p.y * scales) - 0.5, shares); }
+
+inline float tileTone(float2 p, float2 corner, float size, int spread) {
+    float2 at = (p - corner) / size;
+    return int(hash(whole(at.x), whole(at.y)) & (spread * 2 - 1)) - spread;
+}
+
+inline float herringboneTone(float x, float y) {
+    float u = (x + y) * 1.8130943, v = (y - x) * 1.8130943;
+    int i = whole(u), j = whole(v), k = ((i - j) % 10 + 10) % 10;
+    bool lies = k < 5;
+    int start = lies ? i - k : j + k - 9;
+    float across = lies ? v - j : u - i, along = (lies ? u : v) - start;
+    float edge = min(min(across, 1 - across), min(along, 5 - along));
+    if (edge < 0.014) return -42;
+    uint seed = hash(start, lies ? j * 2 : i * 2 + 1);
+    float shift = (seed >> 8) & 255;
+    float2 grain = noise(across * float2(3, 24) + shift, along * float2(0.34, 0.43)) - 0.5;
+    return (int(seed & 15) - 7) * 1.7 + grain.x * 12 + grain.y * 15 - saturate(1 - edge * 22) * 9;
+}
+
+inline float3 cementColour(float2 p, float footprint) {
+    float2 at = abs(fract(p * 1.524) - 0.5);
+    float soft = 1 / (0.012 + footprint * 1.524), corner = length(0.5 - at), most = max(at.x, at.y), least = min(at.x, at.y);
+    float star = min(most, (most + least) * 0.70710678) - 0.19, ring = abs(corner - 0.26) - 0.045, petal = 0.5 - most + least - 0.09;
+    float ink = saturate(0.5 - min(min(star, ring), petal) * soft), accent = saturate(0.5 - min(length(at) - 0.085, corner - 0.1) * soft);
+    return mix(mix(float3(0.71, 0.66, 0.56), float3(0.05, 0.112, 0.14), ink), float3(0.38, 0.118, 0.065), accent);
+}
+
 inline float variation(uint f, float3 p, bool roomed, float2 corner) {
     float x = p.x, y = p.y, z = p.z;
     switch (f) {
@@ -375,6 +409,15 @@ inline float variation(uint f, float3 p, bool roomed, float2 corner) {
             float u = (f == ZincRoofAlongX ? x : y) * 0.735, seam = fract(u);
             return seam < 0.035 ? 36 : seam < 0.085 ? -21 : int(hash(whole(u), 0) & 7) - 3;
         }
+        case Porcelain: return cloud(p.xy, float4(0.7, 2.6, 0, 0), float4(9, 5, 0, 0));
+        case Concrete: return cloud(p.xy, float4(0.45, 1.9, 8, 0), float4(17, 13, 6, 0));
+        case Kota: return tileTone(p.xy, corner, 1.8372703, 8) + cloud(p.xy, float4(0.8, 3.1, 11, 0), float4(18, 11, 5, 0));
+        case Terracotta: return tileTone(p.xy, corner, 0.98425197, 16) + cloud(p.xy, float4(4.6, 17, 0, 0), float4(18, 9, 0, 0));
+        case Granite: {
+            uint v = hash(whole(x * 110), whole(y * 110)) & 7;
+            return (v == 0 ? 44 : v < 3 ? -24 : v == 3 ? 18 : 0) + cloud(p.xy, float4(2.4, 15, 0, 0), float4(10, 26, 0, 0));
+        }
+        case Herringbone: return herringboneTone(x, y);
         case Stone: case Chip: {
             int a = int(x * 71), b = int(y * 71);
             uint v = hash(a / 4, b / 4);
@@ -397,6 +440,13 @@ inline float2 glossOf(uint f) {
         case Marble: return float2(0.05, 0.13);
         case Chip: return float2(0.045, 0.24);
         case Stone: return float2(0.04, 0.34);
+        case Porcelain: return float2(0.05, 0.09);
+        case Granite: return float2(0.05, 0.08);
+        case Kota: return float2(0.045, 0.2);
+        case Terracotta: return float2(0.04, 0.4);
+        case Cement: return float2(0.042, 0.3);
+        case Concrete: return float2(0.04, 0.28);
+        case Herringbone: return float2(0.04, 0.33);
         case JadeTile: case ClayTile: case NavyTile: return float2(0.055, 0.12);
         case ZincRoofAlongX: case ZincRoofAlongY: return float2(0.16, 0.42);
         case Plain: return float2(0.035, 0.46);
@@ -434,7 +484,7 @@ inline Surface surfaceOf(constant View &v, Skin skin, float3 p, float3 n, float 
     uint f = skin.paint >> 24, room = skin.link & 0xfff;
     if (f == Leaf) return leafSurface(v, skin, p, n);
     Surface s = {n, float3(skin.flat), 0, 1, 0, MatteBody};
-    if ((!isFlat(f) || f == Marble || f == Chip) && (footprint < 0.6 || f == Oak)) {
+    if (hasVariation(f) && (footprint < 0.6 || f == Oak)) {
         float2 corner = room == nowhere ? 0 : float2(v.roomRows[room].x, v.roomRows[room].y);
         int change = int(variation(f, p, room != nowhere, corner) * min(0.05 / footprint, 1.0));
         if (change != 0) {
@@ -443,6 +493,7 @@ inline Surface surfaceOf(constant View &v, Skin skin, float3 p, float3 n, float 
             if (f == Road) s.colour *= 0.62;
         }
     }
+    if (f == Cement) s.colour = mix(s.colour, cementColour(p.xy, footprint), min(0.12 / footprint, 1.0));
     if (f == Brick && footprint < 0.2) {
         float row = p.z / 0.36, u = (p.x + p.y) / 0.94 + (whole(row) & 1) * 0.5, blur = footprint / 0.36;
         float joint = max(groove(u, 0.01, 0.01 + blur * 0.4), groove(row, 0.026, 0.01 + blur));

@@ -94,7 +94,7 @@ fn App.stair_links(app: App, mut ui: Ui, mut c: Column, stairs: house.Space) {
     ui.button(row.cell(1, 2, 12.0), .Open(.Interior(stairs.id)), Button { title: "Stairs in 3D", icon: .Some(.Cube) })
 }
 
-fn Ui.style_swatches(mut ui: Ui, mut c: Column, room: house.Space) {
+fn Ui.style_swatches(mut ui: Ui, mut c: Column, room: house.Space, locale: house.Locale) {
     ui.words("Style", c.x, c.y + 9.0, Words { bold: true })
     ui.button(house.rect(c.right() - 117.0, c.y - 6.0, 117.0, 30.0), .Floor(.Style(room.decor.palette)), Button { title: "Whole home", icon: .Some(.Home), tip: "Use this style in every room" })
     c.skip(32.0)
@@ -105,7 +105,7 @@ fn Ui.style_swatches(mut ui: Ui, mut c: Column, room: house.Space) {
         let r = row.cell(i, palettes.len(), 6.0)
         let active = room.decor.palette == palette
         let materials = palette.materials()
-        let bands = [palette.style_for(room.kind).floor.color(), materials.cabinet, materials.textile]
+        let bands = [palette.floor(room.kind, locale).color(), materials.cabinet, materials.textile]
         ui.canvas.save()
         ui.canvas.rect(r.x, r.y, r.w, r.h, 6.0)
         ui.canvas.clip()
@@ -203,10 +203,10 @@ pub fn App.room_page(app: App, mut ui: Ui, mut c: Column, room: house.Space) {
             ui.button(c.take(38.0, 15.0), .Open(.Interior(room.id)), Button { title: design_title(room.kind), icon: .Some(.Cube), look: .Solid, tip: "Or double-click the room" })
             if room.kind.is_enclosed() {
                 c.skip(3.0)
-                ui.style_swatches(mut c, room)
+                ui.style_swatches(mut c, room, plan.locale())
+                app.flooring_choices(mut ui, mut c, room)
             }
             if room.floor > 0 && room.is_enclosed() && plan.plot.shape == .Rectangle {
-                c.skip(-8.0)
                 ui.button(c.take(38.0, 15.0), .Room(.Balcony), Button { title: "Balcony", icon: .Some(.Add) })
             }
             app.room_looks(mut ui, mut c)

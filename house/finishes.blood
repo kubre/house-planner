@@ -59,7 +59,7 @@ pub enum Toilet { FloorMounted, WallHung, SquatPan, Washlet }
 @derive(Copy, Eq, std.Enum)
 pub enum Palette { Natural, Sage, Indigo, Terracotta, Walnut, Graphite }
 @derive(Copy, Eq, std.Enum)
-pub enum Flooring { Standard, LightOak, DarkOak, Limestone, Marble, Terrazzo }
+pub enum Flooring { Standard, LightOak, DarkOak, Limestone, Marble, Terrazzo, Vitrified, Granite, Kota, Terracotta, Patterned, Concrete, Herringbone, Carpet }
 @derive(Copy, Eq, std.Enum)
 pub enum Paint { Standard, Chalk, Sand, Celadon, Mist, Rose }
 @derive(Copy, Eq, std.Enum)

@@ -23,46 +23,77 @@ fn Builder.enter(mut b: Builder, s: house.Space, base: f64) {
     b.room = .Some((b.rooms.len() - 1).to_u16())
 }
 
+fn floor_skin(look: house.Floor) -> Skin {
+    skin(look.colour, match look.flooring {
+        .LightOak | .DarkOak => .Oak
+        .Herringbone => .Herringbone
+        .Terrazzo => .Chip
+        .Marble => .Marble
+        .Vitrified => .Porcelain
+        .Granite => .Granite
+        .Kota => .Kota
+        .Terracotta => .Terracotta
+        .Patterned => .Cement
+        .Concrete => .Concrete
+        .Carpet => .Fabric
+        .Standard | .Limestone => .Stone
+    })
+}
+
 fn Builder.floor_surface(mut b: Builder, p: house.Plan, s: house.Space, slab: f64) {
     if s.kind == .Cutout { return }
     let r = s.bounds
     let upper = s.floor > 0
-    let floor = s.floor_color()
     let base = skin(0xe8e4d5)
     b.at = Placement.of(r, 0, slab)
     b.mark(.Floor { room: s.id })
     if !b.cut.is_whole() || !s.is_enclosed() { if upper { b.block(0.0, 0.0, -0.55, r.w, r.h, 0.55, base) } else { b.block(0.0, 0.0, 0.025, r.w, r.h, 0.165, base) } }
     let top = if upper { 0.0 } else { 0.19 }
-    let tiled = s.is_tiled()
     if s.kind == .Garden && s.decor.floor == .Standard {
         b.garden_ground(p, s, slab + top + 0.015)
         return
     }
-    let finish: light.Finish = match s.decor.floor { .Terrazzo => .Chip, .Marble => .Marble, _ => if tiled { .Stone } else { .Oak } }
-    b.sheet(0.0, 0.0, top + 0.015, r.w, r.h, skin(floor, finish))
-    let line = skin(floor).toned(0.87)
-    let step = if !tiled { 0.75 } else if s.kind == .Parking { 3.25 } else { house.mm(600.0) }
+    let look = p.floor_of(s)
+    b.sheet(0.0, 0.0, top + 0.015, r.w, r.h, floor_skin(look))
+    match look.laying {
+        .Tiles(step) => b.tile_joints(look, r, top + 0.021, step)
+        .Planks => b.plank_joints(look, r, top)
+        .Herringbone | .Motif | .Seamless => {}
+    }
+}
+
+fn Builder.tile_joints(mut b: Builder, look: house.Floor, r: house.Rect, z: f64, step: f64) {
+    let polished = look.flooring is .Vitrified | .Marble | .Granite
+    let grout = if look.flooring == .Terracotta { skin(0xd8c6ac) } else { skin(look.colour).toned(if polished { 0.76 } else { 0.87 }) }
+    let width = if polished { 0.013 } else { 0.028 }
     let x = step
     while x < r.w {
-        b.sheet(x, 0.0, top + 0.021, 0.028, r.h, line)
+        b.sheet(x, 0.0, z, width, r.h, grout)
         x += step
     }
-    if tiled {
-        let y = step
-        while y < r.h {
-            b.sheet(0.0, y, top + 0.021, r.w, 0.028, line)
-            y += step
-        }
-        return
+    let y = step
+    while y < r.h {
+        b.sheet(0.0, y, z, r.w, width, grout)
+        y += step
     }
-    let joint = skin(floor).toned(0.88)
-    for i in 0..(r.w / step).ceil().to_u64() {
-        let left = i.to_f64() * step
-        let width = step.min(r.w - left)
-        if i % 3 == 1 { b.sheet(left, 0.0, top + 0.019, width, r.h, skin(floor, .Oak).toned(0.964)) }
+}
+
+fn Builder.plank_joints(mut b: Builder, look: house.Floor, r: house.Rect, top: f64) {
+    let board = 0.75
+    let gap = skin(look.colour).toned(0.87)
+    let x = board
+    while x < r.w {
+        b.sheet(x, 0.0, top + 0.021, 0.028, r.h, gap)
+        x += board
+    }
+    let end = skin(look.colour).toned(0.88)
+    for i in 0..(r.w / board).ceil().to_u64() {
+        let left = i.to_f64() * board
+        let width = board.min(r.w - left)
+        if i % 3 == 1 { b.sheet(left, 0.0, top + 0.019, width, r.h, skin(look.colour, .Oak).toned(0.964)) }
         let y = 1.0 + (i % 3).to_f64() * 2.6
         while y < r.h {
-            b.sheet(left, y, top + 0.023, width, 0.024, joint)
+            b.sheet(left, y, top + 0.023, width, 0.024, end)
             y += 8.3
         }
     }

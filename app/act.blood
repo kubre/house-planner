@@ -82,6 +82,7 @@ pub fn App.act(mut app: App, action: Action) needs { window.Storage, std.sys.Clo
         .Phone(_) => {}
         .Model(action) => app.model(action)
         .Walk(action) => app.walk(action)
+        .Flooring(action) => app.flooring(action)
         .Dismiss => app.cancel()
         .Confirm => {
             let question = std.mem.take(mut app.question) ?? return

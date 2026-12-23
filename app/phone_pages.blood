@@ -265,7 +265,10 @@ fn App.more_cover(app: App, mut ui: Ui, mut c: Column) {
         c.skip(36.0)
         ui.check(c.x, c.y, c.w, "Show sizes inside the walls", app.preferences.inside_sizes, .Toggle(.InsideSizes))
         c.skip(28.0)
-        if room.kind.is_enclosed() { ui.style_swatches(mut c, room) }
+        if room.kind.is_enclosed() {
+            ui.style_swatches(mut c, room, plan.locale())
+            app.flooring_choices(mut ui, mut c, room)
+        }
     }
     app.wall_rows(mut ui, mut c, room)
     app.link_rows(mut ui, mut c, room)

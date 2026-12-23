@@ -1,7 +1,6 @@
 namespace app
 
 const TOILETS: [(Finish, str); 4] = [(.Toilet(.FloorMounted), "Western"), (.Toilet(.WallHung), "Wall hung"), (.Toilet(.SquatPan), "Indian squat"), (.Toilet(.Washlet), "Smart")]
-const FLOORS: [(Finish, str); 6] = [(.Floor(.Standard), "Default"), (.Floor(.LightOak), "Oak"), (.Floor(.DarkOak), "Walnut"), (.Floor(.Limestone), "Stone"), (.Floor(.Marble), "Marble"), (.Floor(.Terrazzo), "Terrazzo")]
 const PAINTS: [(Finish, str); 6] = [(.Paint(.Standard), "Default"), (.Paint(.Chalk), "Chalk"), (.Paint(.Sand), "Sand"), (.Paint(.Celadon), "Celadon"), (.Paint(.Mist), "Mist"), (.Paint(.Rose), "Rose")]
 const FRONTS: [(Finish, str); 4] = [(.Front(.Slab), "Flat"), (.Front(.Shaker), "Shaker"), (.Front(.Fluted), "Fluted"), (.Front(.Handleless), "No pull")]
 const COOKTOPS: [(Finish, str); 2] = [(.Cooktop(.Induction), "Induction"), (.Cooktop(.Gas), "Gas")]
@@ -33,7 +32,7 @@ fn setup_sample_size(kind: house.Kind, setup: house.Setup) -> house.Size {
     }
 }
 
-fn Ui.setup_tile(mut ui: Ui, r: house.Rect, room: house.Space, setup: house.Setup, fits: bool) {
+fn Ui.setup_tile(mut ui: Ui, r: house.Rect, room: house.Space, setup: house.Setup, fits: bool, locale: house.Locale) {
     let active = room.decor.setup == setup
     let color = ui.tile(r, .Setup(setup), active, if fits { "" } else { "Needs a larger room" })
     let h = r.h - 22.0
@@ -45,7 +44,7 @@ fn Ui.setup_tile(mut ui: Ui, r: house.Rect, room: house.Space, setup: house.Setu
         decor.setup = setup
         decor.pieces = []
         ui.fill(frame, canvas.rgb(if room.kind == .Garden { room.kind.traits().fill } else { 0xeeeae2 }), 1.0)
-        drawings.symbols.draw_sample(mut ui.canvas, room.kind, frame, scale, 0, decor)
+        drawings.symbols.draw_sample(mut ui.canvas, room.kind, frame, scale, 0, decor, locale)
         ui.frame(frame, canvas.rgb(0x6f8183), 0.85, 1.0)
     }
     if !fits {
@@ -62,7 +61,7 @@ fn App.setup_grid(app: App, mut ui: Ui, mut c: Column, room: house.Space) {
     let height: f64 = if room.kind == .Bath { 47.0 } else { 63.0 }
     ui.heading_row(mut c, title, app.design.plan.fittings(room).setup.name())
     let space = app.design.plan.furniture_space(room)
-    for i in 0..setups.len() { ui.setup_tile(grid_cell(c, i, 3, 3, height), room, setups[i], setups[i].fits_either_way(space)) }
+    for i in 0..setups.len() { ui.setup_tile(grid_cell(c, i, 3, 3, height), room, setups[i], setups[i].fits_either_way(space), app.design.plan.locale()) }
     c.skip_grid(setups.len(), 3, height)
 }
 
@@ -81,7 +80,7 @@ fn App.layout_page(app: App, mut ui: Ui, mut c: Column, room: house.Space) {
     if room.kind == .Bath { ui.finish_row(mut c, room, "TOILET", TOILETS, SampleSize { height: 50.0, columns: 4 }) }
     let palettes: Vec<(Finish, str)> = [(.Palette(palette), palette.label()) for palette in house.Palette.values()]
     ui.finish_row(mut c, room, "COLOURS & MATERIALS", palettes, SampleSize { height: 50.0, columns: 3 })
-    if room.kind != .Garden { ui.finish_row(mut c, room, "FLOORING", FLOORS, SampleSize { height: 37.0, named: false }) }
+    if room.kind != .Garden { app.flooring_choices(mut ui, mut c, room) }
     if room.is_enclosed() { ui.finish_row(mut c, room, "WALL PAINT", PAINTS, SampleSize { height: 37.0, named: false }) }
 }
 
@@ -154,7 +153,7 @@ fn App.stairs_page(app: App, mut ui: Ui, mut c: Column, room: house.Space) {
 
 fn Ui.style_tile(mut ui: Ui, r: house.Rect, plan: house.Plan, room: house.Space, palette: house.Palette, picture: Option<view canvas.Image>) {
     let sample = room.clone()
-    sample.decor.apply(room.kind, palette.style_for(room.kind))
+    sample.decor.apply(room.kind, palette.style_for(room.kind, plan.locale()))
     let active = sample.decor == room.decor
     let color = ui.tile(r, .Style(palette), active)
     let image = house.rect(r.x + 4.0, r.y + 4.0, r.w - 8.0, r.h - 28.0)
@@ -168,10 +167,9 @@ fn Ui.style_tile(mut ui: Ui, r: house.Rect, plan: house.Plan, room: house.Space,
         let scale = (image.w / room.bounds.w).min((image.h - 11.0) / room.bounds.h)
         let floor = house.Rect.around(house.point(image.mid_x(), image.y + (image.h - 11.0) * 0.5), room.bounds.w * scale, room.bounds.h * scale)
         ui.fill(image, canvas.rgb(sample.decor.paint_color()))
-        ui.fill(floor, canvas.rgb(sample.floor_color()))
         drawings.symbols.draw_room(mut ui.canvas, plan, sample, floor, scale)
     }
-    let bands = [materials.cabinet, if room.kind.has_fittings() { sample.decor.tile.color(palette) } else { materials.textile }, sample.floor_color()]
+    let bands = [materials.cabinet, if room.kind.has_fittings() { sample.decor.tile.color(palette) } else { materials.textile }, plan.floor_of(sample).colour]
     for i in 0..3u64 { ui.fill(house.rect(image.x + i.to_f64() * image.w / 3.0, image.bottom() - 8.0, image.w / 3.0 + 0.5, 8.0), canvas.rgb(bands[i])) }
     ui.canvas.restore()
     if active { ui.selected_mark(house.point(r.right() - 13.0, r.y + 13.0)) }
@@ -200,6 +198,7 @@ fn kind_plural(kind: house.Kind) -> str {
 
 fn App.styles_page(app: App, mut ui: Ui, mut c: Column, room: house.Space) {
     let plan = app.design.plan
+    if app.touch && room.kind != .Garden { app.flooring_choices(mut ui, mut c, room) }
     let r = c.take(39.0, 6.0)
     ui.words("Room styles", r.x, r.mid_y(), Words { size: 17.0, bold: true, fit: r.w - 145.0 })
     ui.button(house.rect(r.right() - 142.0, r.y, 74.0, r.h), .Interior(.OriginalStyle), Button { title: "Original", tip: "Restore the finishes from when you opened Styles" })

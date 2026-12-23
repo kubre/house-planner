@@ -151,7 +151,7 @@ fn Action.keeps_sheet(action: Action) -> bool {
     match action {
         .Toggle(_) | .UseMetres(_) | .Type(_) | .Dismiss | .Confirm | .Land(_) | .Model(_) | .Undo | .Redo | .ZoomIn | .ZoomOut | .Fit => true
         .Floor(.OtherLayout(_)) | .Floor(.MoreLayouts) | .Floor(.KeepRoom(_)) | .Floor(.Layout(_)) | .Floor(.FlatLayout(_)) | .Floor(.Style(_)) => true
-        .Room(.Style(_)) | .Room(.Unlink(_)) => true
+        .Room(.Style(_)) | .Room(.Unlink(_)) | .Flooring(_) => true
         _ => false
     }
 }

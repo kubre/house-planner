@@ -1,0 +1,66 @@
+namespace app
+
+const USUAL_FLOORS: u64 = 7
+const FLOOR_TILE: f64 = 55.0
+
+@derive(Copy, Eq)
+pub enum FlooringAction {
+    Lay { room: i32, floor: house.Flooring }
+    LayEverywhere(house.Flooring)
+    ShowAll
+}
+
+pub fn App.flooring(mut app: App, action: FlooringAction) {
+    let next = app.design.plan.clone()
+    match action {
+        .ShowAll => { app.all_floors = true }
+        .Lay { room, floor } => {
+            let i = next.position(room) ?? return
+            next.spaces[i].decor.floor = floor
+            let _ = app.decorate(next)
+        }
+        .LayEverywhere(floor) => {
+            next.lay_floors(floor)
+            if app.decorate(next) { app.tell("${floor.name(app.design.plan.locale())} in every room. Bathrooms keep their own floor.") }
+        }
+    }
+}
+
+fn Ui.draw_floor_sample(mut ui: Ui, r: house.Rect, floor: house.Flooring) {
+    drawings.symbols.draw_flooring(mut ui.canvas, house.Floor { flooring: floor, colour: floor.color(), laying: floor.laying() }, r, 14.0)
+    match floor {
+        .Terrazzo => ui.draw_chips(r, 40, 0.9, canvas.rgb(0xf5eae1), canvas.rgb(0x596b6d))
+        .Granite => ui.draw_chips(r, 70, 0.6, canvas.rgb(0xa9aaa8), canvas.rgb(0x35373a))
+        .Marble => ui.draw_vein(r)
+        _ => {}
+    }
+}
+
+fn App.flooring_choices(app: App, mut ui: Ui, mut c: Column, room: house.Space) {
+    let plan = app.design.plan
+    let locale = plan.locale()
+    let floors = locale.floors()
+    let chosen = plan.floor_of(room).flooring
+    let place = floors.find_index({ floor => floor == chosen })
+    let all = app.all_floors || (place is .Some(i) && i >= USUAL_FLOORS)
+    if app.screen is .Interior(_) { ui.words("FLOOR", c.x, c.y + 9.0, Words { size: 12.5, color: MUTED, bold: true }) } else { ui.words("Floor", c.x, c.y + 9.0, Words { bold: true }) }
+    if room.is_enclosed() && chosen != .Standard {
+        ui.button(house.rect(c.right() - 117.0, c.y - 6.0, 117.0, 30.0), .Flooring(.LayEverywhere(chosen)), Button { title: "Whole home", icon: .Some(.Home), tip: "Use this floor in every room" })
+    }
+    c.skip(32.0)
+    let count = if all { floors.len() } else { USUAL_FLOORS + 1 }
+    for i in 0..count {
+        let r = grid_cell(c, i, count, 4, FLOOR_TILE)
+        let picture = house.rect(r.x + 4.0, r.y + 4.0, r.w - 8.0, r.h - 27.0)
+        if i == USUAL_FLOORS && !all {
+            let color = ui.option_tile(r, .Flooring(.ShowAll), false, "Show every floor")
+            ui.icon(.More, picture.center(), color, 20.0)
+            ui.tile_name(r, "More", color)
+            continue
+        }
+        let color = ui.option_tile(r, .Flooring(.Lay { room: room.id, floor: floors[i] }), place == .Some(i))
+        ui.draw_floor_sample(picture, floors[i])
+        ui.tile_name(r, floors[i].name(locale), color)
+    }
+    c.skip_grid(count, 4, FLOOR_TILE)
+}

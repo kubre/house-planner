@@ -1,0 +1,133 @@
+namespace house
+
+@derive(Copy, Eq)
+pub enum Locale { India, NorthAmerica, NorthEurope, SouthEurope }
+
+const UNITED_STATES: i32 = 840
+const SOUTH_EUROPE: [i32; 6] = [196, 300, 380, 470, 620, 724]
+
+pub fn Plot.locale(p: Plot) -> Locale {
+    if p.place < 100_000 { return .India }
+    let country = (p.place - 100_000) / 100
+    if country == UNITED_STATES { .NorthAmerica } else if SOUTH_EUROPE.any({ code => code == country }) { .SouthEurope } else { .NorthEurope }
+}
+
+@derive(Copy, Eq)
+pub enum Laying { Planks, Herringbone, Tiles(f64), Motif, Seamless }
+
+@derive(Copy, Eq)
+pub struct Floor {
+    pub flooring: Flooring
+    pub colour: u32
+    pub laying: Laying
+}
+
+pub const MOTIF_TILE: f64 = 0.656168
+pub const HERRINGBONE_BOARD: f64 = 0.39
+
+fn tiles_of(size: f64) -> Laying { .Tiles(mm(size)) }
+
+pub fn Flooring.laying(floor: Flooring) -> Laying {
+    match floor {
+        .LightOak | .DarkOak => .Planks
+        .Herringbone => .Herringbone
+        .Patterned => .Motif
+        .Concrete | .Carpet => .Seamless
+        .Vitrified | .Marble | .Granite => tiles_of(800.0)
+        .Kota => tiles_of(560.0)
+        .Terracotta => tiles_of(300.0)
+        .Standard | .Limestone | .Terrazzo => tiles_of(600.0)
+    }
+}
+
+pub fn Flooring.color(floor: Flooring) -> u32 {
+    match floor {
+        .Standard => 0
+        .LightOak => 0xe3bd8e
+        .DarkOak => 0x995f3f
+        .Limestone => 0xd4cbba
+        .Marble => 0xedece8
+        .Terrazzo => 0xd6dad4
+        .Vitrified => 0xded3bf
+        .Granite => 0x5c5e60
+        .Kota => 0x868d84
+        .Terracotta => 0xb9704e
+        .Patterned => 0xc5bfb4
+        .Concrete => 0xaeaca7
+        .Herringbone => 0xc99b69
+        .Carpet => 0xc9bfb1
+    }
+}
+
+pub fn Flooring.name(floor: Flooring, locale: Locale) -> str {
+    match floor {
+        .Standard => "To match"
+        .LightOak => "Oak"
+        .DarkOak => "Walnut"
+        .Limestone => "Limestone"
+        .Marble => "Marble"
+        .Terrazzo => "Terrazzo"
+        .Vitrified => if locale == .India { "Vitrified" } else { "Porcelain" }
+        .Granite => "Granite"
+        .Kota => if locale == .India { "Kota" } else { "Slate" }
+        .Terracotta => "Terracotta"
+        .Patterned => "Pattern"
+        .Concrete => "Concrete"
+        .Herringbone => "Herringbone"
+        .Carpet => "Carpet"
+    }
+}
+
+const INDIAN_FLOORS: [Flooring; 13] = [Flooring.Vitrified, .Marble, .Granite, .Kota, .Terracotta, .Patterned, .LightOak, .Limestone, .Terrazzo, .DarkOak, .Herringbone, .Concrete, .Carpet]
+const AMERICAN_FLOORS: [Flooring; 13] = [Flooring.LightOak, .DarkOak, .Carpet, .Vitrified, .Herringbone, .Marble, .Concrete, .Kota, .Limestone, .Terracotta, .Terrazzo, .Patterned, .Granite]
+const NORTH_EUROPEAN_FLOORS: [Flooring; 13] = [Flooring.LightOak, .DarkOak, .Herringbone, .Vitrified, .Concrete, .Carpet, .Terrazzo, .Limestone, .Kota, .Marble, .Patterned, .Terracotta, .Granite]
+const SOUTH_EUROPEAN_FLOORS: [Flooring; 13] = [Flooring.Vitrified, .Terracotta, .Terrazzo, .Marble, .Patterned, .LightOak, .Herringbone, .Limestone, .DarkOak, .Concrete, .Kota, .Granite, .Carpet]
+
+pub fn Locale.floors(locale: Locale) -> [Flooring; 13] {
+    match locale { .India => INDIAN_FLOORS, .NorthAmerica => AMERICAN_FLOORS, .NorthEurope => NORTH_EUROPEAN_FLOORS, .SouthEurope => SOUTH_EUROPEAN_FLOORS }
+}
+
+fn Kind.is_wet(kind: Kind) -> bool { kind is .Bath | .Utility }
+
+pub fn Palette.floor(palette: Palette, kind: Kind, locale: Locale) -> Flooring {
+    if kind.is_wet() { return match palette { .Natural | .Terracotta => .Limestone, .Sage | .Walnut => .Marble, .Indigo | .Graphite => .Terrazzo } }
+    match locale {
+        .India => match palette { .Natural | .Sage | .Walnut => .Vitrified, .Indigo => .Marble, .Terracotta => .Terracotta, .Graphite => .Kota }
+        .NorthAmerica => if kind == .Bedroom { .Carpet } else { match palette { .Natural | .Sage | .Terracotta => .LightOak, .Indigo | .Walnut => .DarkOak, .Graphite => .Concrete } }
+        .NorthEurope => match palette { .Natural => .LightOak, .Sage => .Herringbone, .Indigo | .Walnut => .DarkOak, .Terracotta => .Terrazzo, .Graphite => .Concrete }
+        .SouthEurope => match palette { .Natural => .Vitrified, .Sage => .Terrazzo, .Indigo => .Marble, .Terracotta => .Terracotta, .Walnut => .Herringbone, .Graphite => .Limestone }
+    }
+}
+
+fn Locale.usual_floor(locale: Locale, kind: Kind) -> Flooring {
+    match locale {
+        .India => if kind == .Stairs { .Granite } else { .Vitrified }
+        .NorthAmerica => if kind == .Bedroom { .Carpet } else { .LightOak }
+        .NorthEurope => .LightOak
+        .SouthEurope => if kind == .Stairs { .Marble } else { .Vitrified }
+    }
+}
+
+pub fn Space.floor_in(s: Space, locale: Locale) -> Floor {
+    if s.decor.floor != .Standard { return Floor { flooring: s.decor.floor, colour: s.decor.floor.color(), laying: s.decor.floor.laying() } }
+    let plain: Option<u32> = match s.kind {
+        .Parking => .Some(0xc9cfce)
+        .Garden => .Some(0x9ec17f)
+        .Kitchen | .Bath => .Some(s.decor.palette.materials().tiles)
+        .Balcony | .Terrace | .Utility => .Some(0xe1dfd3)
+        _ => if s.is_enclosed() { .None } else { .Some(0xdcd5c4) }
+    }
+    if plain is .Some(colour) { return Floor { flooring: .Standard, colour, laying: .Tiles(if s.kind == .Parking { 3.25 } else { mm(600.0) }) } }
+    let flooring = locale.usual_floor(s.kind)
+    Floor { flooring, colour: flooring.color(), laying: flooring.laying() }
+}
+
+pub fn Plan.locale(p: Plan) -> Locale { p.plot.locale() }
+pub fn Plan.floor_of(p: Plan, s: Space) -> Floor { s.floor_in(p.locale()) }
+
+pub fn Plan.lay_floors(mut p: Plan, floor: Flooring) {
+    for room in mut p.spaces {
+        if !room.kind.is_enclosed() || room.kind.is_wet() || (room.kind == .Kitchen && floor == .Carpet) { continue }
+        room.decor.floor = floor
+    }
+}

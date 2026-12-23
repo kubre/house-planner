@@ -6,11 +6,13 @@ fn Ui.heading_row(mut ui: Ui, mut c: Column, name: str, value: str = "") {
     ui.words(value, r.right(), r.mid_y(), Words { size: 12.5, color: ACCENT, bold: true, align: 1.0, fit: r.w * 0.6 })
 }
 
-fn Ui.tile(mut ui: Ui, r: house.Rect, action: InteriorAction, active: bool, tip: str = "") -> canvas.Color {
+fn Ui.tile(mut ui: Ui, r: house.Rect, action: InteriorAction, active: bool, tip: str = "") -> canvas.Color { ui.option_tile(r, .Interior(action), active, tip) }
+
+fn Ui.option_tile(mut ui: Ui, r: house.Rect, action: Action, active: bool, tip: str = "") -> canvas.Color {
     let lit = active || ui.hovers(r)
     ui.fill(r, if active { ACCENT_LIGHT } else if lit { HOVER } else { PAPER }, 4.0)
     ui.frame(r.inset(0.5), if lit { ACCENT } else { EDGE }, if active { 1.65 } else { 1.0 }, 4.0)
-    ui.target(r, .Interior(action), tip)
+    ui.target(r, action, tip)
     if lit { ACCENT } else { INK }
 }
 

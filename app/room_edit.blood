@@ -296,7 +296,7 @@ pub fn App.room_outcome(app: App, action: RoomAction) -> Outcome fails { Refusal
         .AddBalcony => if app.tool is .Balcony { side, depth_mm } { d.with_balcony(side, depth_mm)? } else { fail nothing() }
         .Style(palette) => {
             let .Some(i) = d.room() else { fail nothing() }
-            plan.spaces[i].apply_palette(palette)
+            plan.spaces[i].apply_palette(palette, plan.locale())
             Outcome { plan, selected: d.selected }
         }
         _ => fail nothing()

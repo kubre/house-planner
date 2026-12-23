@@ -177,14 +177,20 @@ fn Survey.room_sheets(s: Survey) -> Vec<Sheet> {
     ])
 }
 
-fn floor_label(kind: house.Kind, floor: house.Flooring) -> str {
+fn floor_label(floor: house.Flooring, locale: house.Locale) -> str {
     match floor {
-        .Standard => if kind.has_tiled_floor(floor) { "Tiles to match" } else { "Oak planks" }
+        .Standard => "Tiles to match"
         .LightOak => "Light oak planks"
         .DarkOak => "Dark oak planks"
         .Limestone => "Limestone tiles"
-        .Marble => "Marble tiles"
-        .Terrazzo => "Terrazzo"
+        .Marble => "Polished marble"
+        .Vitrified | .Terracotta => "${floor.name(locale)} tiles"
+        .Granite => "Polished granite"
+        .Kota => if locale == .India { "Kota stone slabs" } else { "Slate tiles" }
+        .Patterned => "Patterned cement tiles"
+        .Concrete => "Polished concrete"
+        .Herringbone => "Oak herringbone"
+        .Terrazzo | .Carpet => floor.name(locale)
     }
 }
 
@@ -205,7 +211,8 @@ fn Survey.finish_rows(s: Survey, room: house.Space) -> Vec<Vec<Cell>> {
         let finish = d.walls[side.index()].finish
         if finish != .RoomPaint { features.push(sample("${feature_label(finish)}, ${side.title()}", d.wall_color(finish))) }
     }
-    let first: Vec<Cell> = [cell(room_number(room)), cell(name), sample(floor_label(room.kind, d.floor), room.floor_color()), sample(paint_label(d.paint), d.paint_color())]
+    let floor = s.plan.floor_of(room)
+    let first: Vec<Cell> = [cell(room_number(room)), cell(name), sample(floor_label(floor.flooring, s.plan.locale()), floor.colour), sample(paint_label(d.paint), d.paint_color())]
     first.push(if features.is_empty() { cell("") } else { features[0].clone() })
     first.push(sample(d.palette.label(), d.palette.materials().cabinet))
     if room.kind.has_fittings() {

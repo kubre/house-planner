@@ -157,6 +157,10 @@ fn Finish.relief(f: Finish, x: simd<f32, 4>, y: simd<f32, 4>, z: simd<f32, 4>) -
     }
 }
 
+fn Finish.has_variation(f: Finish) -> bool {
+    !f.is_flat() || f is .Marble | .Chip | .Porcelain | .Granite | .Kota | .Terracotta | .Concrete | .Herringbone
+}
+
 fn Finish.is_flat(f: Finish) -> bool {
     match f {
         .Brick | .JadeTile | .ClayTile | .NavyTile | .Ashlar | .Oak | .Timber | .Slat | .TileRoofAlongX | .TileRoofAlongY => false
@@ -205,6 +209,51 @@ fn Finish.bumped(f: Finish, p: simd<f32, 4>, n: simd<f32, 4>, footprint: f32) ->
 }
 
 @inline fn whole(v: f32) -> i32 { v.floor().to_i32() }
+
+fn cloud(x: f32, y: f32, scales: [f32; 4], shares: [f32; 4]) -> f32 {
+    let s = std.simd.f32x4.from_array(scales)
+    ((noise4(all(x) * s, all(y) * s) - all(0.5)) * std.simd.f32x4.from_array(shares)).reduce_add()
+}
+
+fn tile_tone(x: f32, y: f32, corner: Option<simd<f32, 4>>, size: f32, spread: i32) -> f32 {
+    let from = corner ?? all(0.0)
+    let tone = hash(whole((x - from.x()) / size), whole((y - from.y()) / size)) & (spread * 2 - 1)
+    (tone - spread).to_f32()
+}
+
+fn herringbone_tone(x: f32, y: f32) -> f32 {
+    let u = (x + y) * 1.8130943
+    let v = (y - x) * 1.8130943
+    let i = whole(u)
+    let j = whole(v)
+    let k = ((i - j) % 10 + 10) % 10
+    let lies = k < 5
+    let start = if lies { i - k } else { j + k - 9 }
+    let across = if lies { v - j.to_f32() } else { u - i.to_f32() }
+    let along = (if lies { u } else { v }) - start.to_f32()
+    let edge = across.at_most(1.0 - across).at_most(along.at_most(5.0 - along))
+    if edge < 0.014 { return -42.0 }
+    let seed = hash(start, if lies { j * 2 } else { i * 2 + 1 })
+    let shift = ((seed >> 8) & 255).to_f32()
+    let grain = noise4(std.simd.f32x4.from_array([across * 3.0 + shift, across * 24.0 + shift, 0.0, 0.0]), std.simd.f32x4.from_array([along * 0.34, along * 0.43, 0.0, 0.0]))
+    ((seed & 15) - 7).to_f32() * 1.7 + (grain.x() - 0.5) * 12.0 + (grain.y() - 0.5) * 15.0 - unit_clamp(1.0 - edge * 22.0) * 9.0
+}
+
+fn cement_colour(x: f32, y: f32, footprint: f32) -> simd<f32, 4> {
+    let a = x * 1.524
+    let b = y * 1.524
+    let u = (a - a.floor() - 0.5).abs()
+    let v = (b - b.floor() - 0.5).abs()
+    let soft = 1.0 / (0.012 + footprint * 1.524)
+    let center = u.hypot(v)
+    let corner = (0.5 - u).hypot(0.5 - v)
+    let star = u.at_least(v).at_most((u + v) * 0.70710678) - 0.19
+    let ring = (corner - 0.26).abs() - 0.045
+    let petal = (0.5 - u.at_least(v)) + u.at_most(v) - 0.09
+    let ink = unit_clamp(0.5 - star.at_most(ring).at_most(petal) * soft)
+    let accent = unit_clamp(0.5 - (center - 0.085).at_most(corner - 0.1) * soft)
+    vec3(0.71, 0.66, 0.56).mix(vec3(0.05, 0.112, 0.14), ink).mix(vec3(0.38, 0.118, 0.065), accent)
+}
 
 fn Finish.variation(f: Finish, p: simd<f32, 4>, corner: Option<simd<f32, 4>>) -> f32 {
     let x = p.x()
@@ -284,6 +333,16 @@ fn Finish.variation(f: Finish, p: simd<f32, 4>, corner: Option<simd<f32, 4>>) ->
             let seam = u - u.floor()
             if seam < 0.035 { 36.0 } else if seam < 0.085 { -21.0 } else { ((hash(whole(u), 0) & 7) - 3).to_f32() }
         }
+        .Porcelain => cloud(x, y, [0.7, 2.6, 0.0, 0.0], [9.0, 5.0, 0.0, 0.0])
+        .Concrete => cloud(x, y, [0.45, 1.9, 8.0, 0.0], [17.0, 13.0, 6.0, 0.0])
+        .Kota => tile_tone(x, y, corner, 1.8372703, 8) + cloud(x, y, [0.8, 3.1, 11.0, 0.0], [18.0, 11.0, 5.0, 0.0])
+        .Terracotta => tile_tone(x, y, corner, 0.98425197, 16) + cloud(x, y, [4.6, 17.0, 0.0, 0.0], [18.0, 9.0, 0.0, 0.0])
+        .Granite => {
+            let v = hash(whole(x * 110.0), whole(y * 110.0))
+            let fleck: f32 = match v & 7 { 0 => 44.0, 1 | 2 => -24.0, 3 => 18.0, _ => 0.0 }
+            fleck + cloud(x, y, [2.4, 15.0, 0.0, 0.0], [10.0, 26.0, 0.0, 0.0])
+        }
+        .Herringbone => herringbone_tone(x, y)
         .Stone | .Chip => {
             let a = (x * 71.0).to_i32()
             let b = (y * 71.0).to_i32()

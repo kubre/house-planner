@@ -199,8 +199,7 @@ fn World.surface(w: World, skin: Skin, p: simd<f32, 4>, n: simd<f32, 4>, footpri
     let f = skin.finish
     if f == .Leaf { return w.leaf_surface(skin, p, n) }
     let s = Surface { normal: n, colour: skin.flat, glow: all(0.0), rough: 1.0, shine: 0.0, body: .Matte }
-    let varied = !f.is_flat() || f == .Marble || f == .Chip
-    if varied && (footprint < 0.6 || f == .Oak) {
+    if f.has_variation() && (footprint < 0.6 || f == .Oak) {
         let corner: Option<simd<f32, 4>> = if skin.room == NOWHERE { .None } else { .Some(vec3(w.rooms[skin.room.to_u64()].x, w.rooms[skin.room.to_u64()].y, 0.0)) }
         let change = (f.variation(p, corner) * (0.05 / footprint).at_most(1.0)).to_i32()
         if change != 0 {
@@ -210,6 +209,7 @@ fn World.surface(w: World, skin: Skin, p: simd<f32, 4>, n: simd<f32, 4>, footpri
             if f == .Road { s.colour = s.colour.scaled(0.62) }
         }
     }
+    if f == .Cement { s.colour = s.colour.mix(cement_colour(p.x(), p.y(), footprint), (0.12 / footprint).at_most(1.0)) }
     if f == .Brick && footprint < 0.2 {
         let row = p.z() / 0.36
         let u = (p.x() + p.y()) / 0.94 + (row.floor().to_i32() & 1).to_f32() * 0.5
@@ -267,6 +267,13 @@ fn Finish.gloss(f: Finish) -> Gloss {
         .Marble => Gloss { shine: 0.05, rough: 0.13 }
         .Chip => Gloss { shine: 0.045, rough: 0.24 }
         .Stone => Gloss { shine: 0.04, rough: 0.34 }
+        .Porcelain => Gloss { shine: 0.05, rough: 0.09 }
+        .Granite => Gloss { shine: 0.05, rough: 0.08 }
+        .Kota => Gloss { shine: 0.045, rough: 0.2 }
+        .Terracotta => Gloss { shine: 0.04, rough: 0.4 }
+        .Cement => Gloss { shine: 0.042, rough: 0.3 }
+        .Concrete => Gloss { shine: 0.04, rough: 0.28 }
+        .Herringbone => Gloss { shine: 0.04, rough: 0.33 }
         .JadeTile | .ClayTile | .NavyTile => Gloss { shine: 0.055, rough: 0.12 }
         .ZincRoofAlongX | .ZincRoofAlongY => Gloss { shine: 0.16, rough: 0.42 }
         .Plain => Gloss { shine: 0.035, rough: 0.46 }

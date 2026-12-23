@@ -4,9 +4,10 @@ fn Plan.with_suggested_furniture(p: Plan) -> Plan {
     let next = p.clone()
     let turns = p.plot.main_road.across().index()
     let style = p.requirements.style()
+    let locale = p.locale()
     let has_garden = false
     for s in mut next.spaces {
-        s.decor = s.suggested_decor(style, has_garden)
+        s.decor = s.suggested_decor(style, locale, has_garden)
         if s.kind == .Garden { has_garden = true }
         if s.kind != .Stairs { s.turns = turns }
     }
@@ -28,7 +29,8 @@ fn Plan.matching_room(p: Plan, old: Space, matched: [bool]) -> Option<u64> {
 fn Plan.has_suggested_decor(p: Plan, i: u64) -> bool {
     let style = p.requirements.style()
     let s = p.spaces[i]
-    s.decor == s.suggested_decor(style) || (s.kind == .Garden && s.decor == s.suggested_decor(style, true))
+    let locale = p.locale()
+    s.decor == s.suggested_decor(style, locale) || (s.kind == .Garden && s.decor == s.suggested_decor(style, locale, true))
 }
 
 fn Plan.keep_room_details(mut p: Plan, source: Plan) {

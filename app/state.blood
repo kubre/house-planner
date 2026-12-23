@@ -184,6 +184,7 @@ pub struct App {
     pub edge: Option<EdgePick> = .None
     pub edge_anchor: house.Point = house.Point {}
     pub added: Option<i32> = .None
+    pub all_floors: bool = false
     pub alternative: i32 = 0
     pub layouts: Layouts = Layouts {}
     pub derived: Derived = Derived {}

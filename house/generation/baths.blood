@@ -87,8 +87,8 @@ fn Plan.with_private_bath(p: Plan, first: u64, bedroom: u64, split: BedroomSplit
     next.update_connections()
     next.keep_connected(bedroom)
     if !next.opens_to_hall(bedroom) || !next.link_with(id, bath, .PocketDoor) { return .None }
-    next.spaces[bedroom].decor = next.spaces[bedroom].suggested_decor(style)
-    next.spaces[at].decor = next.spaces[at].suggested_decor(style)
+    next.spaces[bedroom].decor = next.spaces[bedroom].suggested_decor(style, next.locale())
+    next.spaces[at].decor = next.spaces[at].suggested_decor(style, next.locale())
     let cost = split.cost() + (if next.has_window(at) { 0.0 } else { 2.0 })
     if cost >= most { return .None }
     if split.dressing is .Some(r) {
@@ -186,7 +186,7 @@ fn Plan.with_divided_bath(p: Plan, first: u64, i: u64, bath_last: bool) -> Optio
     next.keep_connected(i)
     next.connect_nearest(id)
     if p.opens_to_hall(i) && !next.opens_to_hall(i) { return .None }
-    next.spaces[i].decor = next.spaces[i].suggested_decor(p.requirements.style())
+    next.spaces[i].decor = next.spaces[i].suggested_decor(p.requirements.style(), p.locale())
     next.turn_furniture(floor)
     next.clear_suggested_doors(first)
     .Some(next)

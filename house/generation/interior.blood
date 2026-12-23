@@ -78,7 +78,7 @@ fn Decor.suggest_living(mut d: Decor, kind: Kind, r: Rect, style: HomeStyle, com
     if kind == .Dining && style == .Hearth && r.shorter() >= 10.0 { d.setup = .RoundTable }
 }
 
-fn Space.suggested_decor(room: Space, style: HomeStyle, second_garden: bool = false) -> Decor {
+fn Space.suggested_decor(room: Space, style: HomeStyle, locale: Locale, second_garden: bool = false) -> Decor {
     let kind = room.kind
     let r = room.bounds
     let d = Decor {}
@@ -92,7 +92,7 @@ fn Space.suggested_decor(room: Space, style: HomeStyle, second_garden: bool = fa
         .Hearth => if shared { .Terracotta } else { .Walnut }
         .Loft => if shared { .Indigo } else { .Graphite }
     }
-    d.apply(kind, palette.style_for(kind))
+    d.apply(kind, palette.style_for(kind, locale))
     let compact = r.area() < 200.0 || r.shorter() < 13.0
     match kind {
         .Kitchen => d.suggest_kitchen(r, style, compact)
@@ -100,18 +100,19 @@ fn Space.suggested_decor(room: Space, style: HomeStyle, second_garden: bool = fa
         .Hall | .Bedroom | .Office | .Dining => d.suggest_living(kind, r, style, compact)
         _ => ()
     }
-    if room.wall_free && room.floor == 0 { d.floor = .Limestone }
+    if room.wall_free && room.floor == 0 { d.floor = if locale == .India { .Kota } else { .Limestone } }
     d
 }
 
 fn Plan.suggest_interiors(mut p: Plan, first: u64) {
     let style = p.requirements.style()
+    let locale = p.locale()
     let open_ground = p.requirements.ground != .LivingRooms
     let has_garden = false
     for i in first..p.spaces.len() {
         let kind = p.spaces[i].kind
         if p.spaces[i].floor == 0 && open_ground && (kind == .Passage || (kind == .Stairs && style == .Loft)) { p.spaces[i].wall_free = true }
-        p.spaces[i].decor = p.spaces[i].suggested_decor(style, has_garden)
+        p.spaces[i].decor = p.spaces[i].suggested_decor(style, locale, has_garden)
         if kind == .Garden { has_garden = true }
     }
     for k in 0..p.links.len() {

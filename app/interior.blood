@@ -367,7 +367,7 @@ pub fn App.interior(mut app: App, action: InteriorAction) {
         .Finish(finish) => app.choose_finish(room, finish)
         .Style(palette) => {
             let decor = room.decor.clone()
-            decor.apply(room.kind, palette.style_for(room.kind))
+            decor.apply(room.kind, palette.style_for(room.kind, app.design.plan.locale()))
             let _ = app.change_room(room.id, decor)
         }
         .OriginalStyle => app.restore_style(room)

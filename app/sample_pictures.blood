@@ -89,7 +89,7 @@ fn room_sample(plan: house.Plan, id: i32, palette: house.Palette) -> Option<Samp
     let index = plan.position(id)?
     let next = plan.clone()
     let kind = next.spaces[index].kind
-    next.spaces[index].decor.apply(kind, palette.style_for(kind))
+    next.spaces[index].decor.apply(kind, palette.style_for(kind, plan.locale()))
     let turns = next.spaces[index].facing().to_f64()
     .Some(Sample {
         plan: next
