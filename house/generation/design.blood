@@ -1,0 +1,187 @@
+namespace house
+
+pub fn Plot.starting_options(p: Plot, ground: GroundUse) -> HomeOptions { HomeOptions { ground, bedrooms: if p.site().area() >= 700.0 { 2 } else { 1 } } }
+
+fn Plan.facing_road(p: Plan, options: HomeOptions, site: Rect, side: Side) -> Option<Plan> {
+    let quarters = side.across().index()
+    let base = Plan {
+        plot: Plot { area: site.area(), width: site.size(quarters).width }
+        metric: p.metric
+        appearance: p.appearance
+        name: p.name.clone()
+    }
+    let home = base.fitted_home_with_rooms(p, options)?
+    home.plot = p.plot
+    for s in mut home.spaces {
+        s.bounds = site.placed(s.bounds, quarters)
+        s.turns = (s.turns + quarters) % 4
+    }
+    if home.reaches_street_at(side) { .Some(home) } else { .None }
+}
+
+fn Plot.site_beside_cut(p: Plot, site: Rect) -> Rect {
+    let second = p.envelope()
+    let cut = p.cut_point(.Buildable)
+    if site.w < second.w - EPSILON {
+        if !p.cut.front { second.y = cut.y }
+        second.h -= p.depth() * p.cut.depth
+    } else {
+        if p.cut.left { second.x = cut.x }
+        second.w -= p.width * p.cut.width
+    }
+    second
+}
+
+fn Plan.home_on_plot(p: Plan, options: HomeOptions) -> Option<Plan> {
+    if options.variant >= LAYOUT_COUNT { return .None }
+    let plot = p.plot
+    let faces_front = plot.main_road == .Front && plot.on_road(.Front)
+    if faces_front && p.fitted_home_with_rooms(p, options) is .Some(home) {
+        if plot.shape != .Corner || !plot.cut.front || (home.automatic_entry() is .Some(e) && e.door.side == .Front) { return .Some(home) }
+    }
+    let site = plot.site()
+    for i in 0u64..4 {
+        let side = plot.main_road.turned(i)
+        if !plot.on_road(side) { continue }
+        if p.facing_road(options, site, side) is .Some(home) { return .Some(home) }
+        if plot.shape == .Corner && p.facing_road(options, plot.site_beside_cut(site), side) is .Some(home) { return .Some(home) }
+    }
+    p.fitted_home_with_rooms(p, options)
+}
+
+fn Plot.within_cover(p: Plot) -> Plot {
+    let cover = p.area * p.limits.cover * 0.01
+    let limited = p
+    if cover == 0.0 || p.buildable_area() <= cover { return limited }
+    let back = Side.Back.index()
+    let low = p.setback(.Back)
+    let high = p.depth() - p.setback(.Front)
+    for _ in 0u64..40 {
+        limited.edges[back].setback = (low + high) * 0.5
+        if limited.buildable_area() > cover { low = limited.edges[back].setback } else { high = limited.edges[back].setback }
+    }
+    limited.edges[back].setback = high
+    limited
+}
+
+fn Plan.home_within_limits(p: Plan, options: HomeOptions) -> Option<Plan> {
+    if !p.plot.enforces() || !p.plot.limits.any() { return p.home_on_plot(options) }
+    let home = (Plan { plot: p.plot.within_cover(), ..p.clone() }).home_on_plot(options)?
+    home.plot = p.plot
+    if home.exceeded_limit() is .None { .Some(home) } else { .None }
+}
+
+fn Plan.with_road_balcony(p: Plan) -> Option<Plan> {
+    for kind in [Kind.Hall, .Bedroom] {
+        for i in 0..p.spaces.len() {
+            if p.spaces[i].kind != kind { continue }
+            let .Some(placement) = p.projecting_balcony(p.spaces[i]) else { continue }
+            let .Some(wall) = placement.room.shared_wall(placement.balcony) else { continue }
+            if wall.side != p.plot.main_road { continue }
+            let .Some(next) = p.with_balcony(i, placement) else { continue }
+            next.spaces[next.spaces.len() - 1].decor.setup = .Planters
+            return .Some(next)
+        }
+    }
+    .None
+}
+
+fn HomeOptions.compact(o: HomeOptions) -> Option<HomeOptions> {
+    if o.variant != LAYOUT_COUNT - 1 || o.floor_count != 0 { return .None }
+    .Some(HomeOptions { floor_count: if o.ground == .LivingRooms { 1 } else { 2 }, ..o })
+}
+
+pub fn Plan.designed(p: Plan, options: HomeOptions) -> Option<Plan> {
+    if options.compact() is .Some(compact) && p.designed(compact) is .Some(home) {
+        home.requirements.floor_count = 0
+        return .Some(home)
+    }
+    if options.balcony && p.home_within_limits(HomeOptions { balcony: false, ..options }) is .Some(home) && home.with_road_balcony() is .Some(next)
+        && next.exceeded_limit() is .None {
+        next.requirements = options
+        return .Some(next)
+    }
+    p.home_within_limits(options)
+}
+
+fn Plan.add_upper_rooms(mut p: Plan, options: HomeOptions, bedrooms: i32, sleeping: bool) -> bool {
+    let kinds: Vec<Kind> = [if sleeping { .Passage } else { .Hall }]
+    if !sleeping {
+        kinds.push(.Kitchen)
+        if options.dining { kinds.push(.Dining) }
+        if options.office { kinds.push(.Office) }
+        if options.balcony { kinds.push(.Balcony) }
+    }
+    for _ in 0i32..bedrooms { kinds.push(.Bedroom) }
+    kinds.push(.Bath)
+    let floor = p.floors - 1
+    for kind in kinds { let _ = p.append_unplaced(floor, kind) }
+    p.arrange(floor, options.variant.to_u64()) && p.review().concerns.is_empty()
+}
+
+fn Plan.with_floors_around_stairs(p: Plan, options: HomeOptions) -> Option<Plan> {
+    let base = p.with_floor(0, false)?
+    if (!base.has_stairs_from(0) && !base.align_stairs(0)) || !base.reaches_street() { return .None }
+    for above in 0i32..=options.bedrooms {
+        if options.floor_count != 0 && options.floor_count != (if above > 0 { 3 } else { 2 }) { continue }
+        let next = base.clone()
+        if !next.add_upper_rooms(options, options.bedrooms - above, false) { continue }
+        if above > 0 {
+            let .Some(taller) = next.with_floor(1, false) else { continue }
+            next = taller
+            if !next.add_upper_rooms(options, above, true) { continue }
+        }
+        next.requirements = options
+        return .Some(next)
+    }
+    .None
+}
+
+fn Plan.kept_ground(p: Plan, ground: GroundUse) -> Option<Plan> {
+    let base = p.clone()
+    while base.floors > 1 { base.remove_floor(base.floors - 1) }
+    let has_parking = false
+    let has_garden = false
+    let stairs: u64 = 0
+    for s in base.spaces {
+        match s.kind {
+            .Stairs => { stairs += 1 }
+            .Parking => { has_parking = true }
+            .Garden => { has_garden = true }
+            .Passage => ()
+            _ => return .None
+        }
+    }
+    if stairs > 1 || has_parking != (ground != .GardenOnly) || has_garden != (ground != .ParkingOnly) { .None } else { .Some(base) }
+}
+
+pub fn Plan.with_ground_kept(p: Plan, options: HomeOptions) -> Option<Plan> {
+    if options.ground == .LivingRooms || p.spaces.is_empty() || options.bedrooms < 0 || options.bedrooms > 4 { return .None }
+    if options.compact() is .Some(compact) && p.with_ground_kept(compact) is .Some(home) {
+        home.requirements.floor_count = 0
+        return .Some(home)
+    }
+    let base = p.kept_ground(options.ground)?
+    let site = base.plot.site()
+    if base.spaces.find_index({ s => s.kind == .Stairs }) is .Some(i) {
+        let r = base.spaces[i].bounds
+        if !base.reaches_street() || Kind.Stairs.misfit(r) is .Some(_) { return .None }
+        let in_corner = (touches(r.x, site.x) || touches(r.right(), site.right())) && (touches(r.y, site.y) || touches(r.bottom(), site.bottom()))
+        if in_corner && base.fitted_home_with_rooms(p, options, .Some(i)) is .Some(home) { return .Some(home) }
+        return base.with_floors_around_stairs(options)?.with_rooms_of(p)
+    }
+    for size in STAIR_SIZES {
+        if size.width > site.w || size.depth > site.h { continue }
+        for y in [site.y, site.bottom() - size.depth] {
+            for x in [site.right() - size.width, site.x] {
+                let .Some(id) = base.add_space(0, .Stairs, rect(x, y, size.width, size.depth)) else { continue }
+                if base.reaches_street() {
+                    base.connect_nearest(id)
+                    if base.fitted_home_with_rooms(p, options, .Some(base.spaces.len() - 1)) is .Some(home) { return .Some(home) }
+                }
+                base.remove_space(id)
+            }
+        }
+    }
+    base.with_floors_around_stairs(options)?.with_rooms_of(p)
+}

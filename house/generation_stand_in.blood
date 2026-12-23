@@ -1,6 +1,0 @@
-namespace house
-
-pub fn Plan.with_rooms(p: Plan, floor: i32, kinds: [Kind]) -> Option<Plan> { .None }
-pub fn Plan.arranged(p: Plan, floor: i32, alternative: i32) -> Option<Plan> { .None }
-pub fn Plot.stair_spot(p: Plot, stairs: Rect, position: i32) -> Rect { stairs }
-pub fn Plan.with_stairs_at(p: Plan, index: u64, target: Rect) -> Option<Plan> { .None }

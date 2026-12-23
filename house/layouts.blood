@@ -1,7 +1,7 @@
 namespace house
 
 @derive(Copy, Eq, std.Enum)
-pub enum FloorIdea { ParkingGarden, Living, Bedrooms, Home }
+pub enum FallbackLayout { ParkingGarden, Living, Bedrooms, Home }
 
 priv struct FloorWork { plan: Plan, floor: i32, site: Rect, stairs: Rect }
 
@@ -116,7 +116,7 @@ fn FloorWork.lay_bedrooms(mut w: FloorWork) -> Option<i32> {
     .Some(last)
 }
 
-fn FloorIdea.rooms(idea: FloorIdea) -> Vec<Kind> {
+fn FallbackLayout.rooms(idea: FallbackLayout) -> Vec<Kind> {
     match idea {
         .ParkingGarden => [Kind.Parking, .Garden]
         .Living => [Kind.Hall, .Kitchen]
@@ -131,7 +131,7 @@ fn Plan.with_quick_rooms(p: Plan, floor: i32, kinds: [Kind]) -> Option<Plan> {
     .Some(next)
 }
 
-fn Plan.filled_floor(p: Plan, floor: i32, idea: FloorIdea) -> Option<Plan> {
+fn Plan.filled_floor(p: Plan, floor: i32, idea: FallbackLayout) -> Option<Plan> {
     if floor < 0 || floor >= p.floors { return .None }
     let site = p.plot.site()
     if site.w < 13.0 || site.h < 8.0 { return .None }
@@ -143,10 +143,10 @@ fn Plan.filled_floor(p: Plan, floor: i32, idea: FloorIdea) -> Option<Plan> {
     if idea == .ParkingGarden && site.h >= 25.0 { h = h.min(site.h - 15.0) }
     let work = FloorWork { plan: p.clone(), floor, site, stairs: rect(site.right() - w, site.y, w, h) }
     let id = work.add(.Stairs, work.stairs)?
-    move work.finished(idea, id, p.spaces.len() + 1)
+    move work.finished(idea, id, p.spaces.len())
 }
 
-fn Plan.filled_around(p: Plan, floor: i32, idea: FloorIdea, stairs: Space) -> Option<Plan> {
+fn Plan.filled_around(p: Plan, floor: i32, idea: FallbackLayout, stairs: Space) -> Option<Plan> {
     if floor > 0 {
         let fitted: Option<Plan> = match idea {
             .Living => p.with_rooms(floor, [.Hall, .Kitchen])
@@ -172,7 +172,7 @@ fn Plan.filled_around(p: Plan, floor: i32, idea: FloorIdea, stairs: Space) -> Op
     .Some(next)
 }
 
-fn FloorWork.finished(move work: FloorWork, idea: FloorIdea, stairs: i32, first: u64) -> Option<Plan> {
+fn FloorWork.finished(move work: FloorWork, idea: FallbackLayout, stairs: i32, first: u64) -> Option<Plan> {
     match idea {
         .ParkingGarden => { work.lay_ground()? }
         .Living => { work.lay_living()? }

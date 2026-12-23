@@ -1,0 +1,207 @@
+namespace house
+
+const BATH_WIDTH: f64 = 5.5
+
+@derive(Copy)
+struct BedroomSplit { room: Rect, bath: Rect, dressing: Option<Rect> }
+
+fn Rect.with_bath_strip(r: Rect, side: Side) -> BedroomSplit {
+    let room = r.trimmed(side, BATH_WIDTH)
+    let bath = match side {
+        .Back => rect(r.x, r.y, r.w, BATH_WIDTH)
+        .Right => rect(room.right(), r.y, BATH_WIDTH, r.h)
+        .Front => rect(r.x, room.bottom(), r.w, BATH_WIDTH)
+        .Left => rect(r.x, r.y, BATH_WIDTH, r.h)
+    }
+    BedroomSplit { room, bath, dressing: .None }
+}
+
+fn Rect.with_private_bath(r: Rect, side: Side, bath_first: bool) -> Option<BedroomSplit> {
+    let split = r.with_bath_strip(side)
+    if split.room.shorter() < 10.0 || split.room.area() < 115.0 { return .None }
+    let bath = split.bath
+    if bath.longer() <= 13.0 { return if bath_first { .Some(split) } else { .None } }
+    let dressing = bath
+    if bath.w > bath.h {
+        bath.w = 8.5
+        dressing.w -= 8.5
+        if bath_first { dressing.x += 8.5 } else { bath.x += dressing.w }
+    } else {
+        bath.h = 8.5
+        dressing.h -= 8.5
+        if bath_first { dressing.y += 8.5 } else { bath.y += dressing.h }
+    }
+    if dressing.longer() > 10.0 { .None } else { .Some(BedroomSplit { room: split.room, bath, dressing: .Some(dressing) }) }
+}
+
+fn BedroomSplit.cost(s: BedroomSplit) -> f64 { (s.room.w / s.room.h).ln().abs() * 3.0 + (s.bath.longer() - 9.0).max(0.0) * 0.3 }
+
+fn Plan.has_window(p: Plan, i: u64) -> bool { p.windows(p.spaces[i]).any({ w => w.window is .Some(_) }) }
+
+fn Plan.keep_connected(mut p: Plan, i: u64) {
+    let id = p.spaces[i].id
+    let floor = p.spaces[i].floor
+    if p.links.any({ l => l.joins(id) && p.position(l.other(id)) is .Some(k) && p.spaces[k].floor == floor }) { return }
+    p.connect_nearest(id)
+}
+
+fn Plan.opens_to_hall(p: Plan, i: u64) -> bool {
+    let id = p.spaces[i].id
+    p.links.any({ l => l.joins(id) && p.position(l.other(id)) is .Some(k) && p.spaces[k].kind is .Hall | .Passage && p.door(p.spaces[i], p.spaces[k]) is .Some(_) })
+}
+
+fn Plan.link_with(mut p: Plan, a: i32, b: i32, kind: DoorType) -> bool {
+    if !p.toggle_link(a, b, true) || p.links.is_empty() { return false }
+    p.links[p.links.len() - 1].door.kind = kind
+    true
+}
+
+fn Plan.furnish_dressing(mut p: Plan, i: u64) {
+    p.spaces[i].name = "Dressing"
+    p.spaces[i].decor.setup = .Individual
+    for length in [2400.0f64, 1800.0, 1200.0] {
+        for turn in 0u64..4 {
+            let set = p.fittings(p.spaces[i])
+            let r = set.clear
+            let size = Size { width: mm(length), depth: mm(600.0) }
+            let depth = size.depth * 0.5 + 0.02
+            let center = match turn { 0 => point(r.mid_x(), r.y + depth), 1 => point(r.right() - depth, r.mid_y()), 2 => point(r.mid_x(), r.bottom() - depth), _ => point(r.x + depth, r.mid_y()) }
+            if !set.put(0, Wish { article: .Wardrobe, turn, center, size: .Some(size) }) { continue }
+            p.spaces[i].decor.store(set)
+            if p.furniture_fits(p.spaces[i]) && p.blockage(p.spaces[i], true) is .None { return }
+            p.spaces[i].decor.pieces.clear()
+        }
+    }
+}
+
+struct BathPlan { plan: Plan, cost: f64 }
+
+fn Plan.with_private_bath(p: Plan, first: u64, bedroom: u64, split: BedroomSplit, most: f64) -> Option<BathPlan> {
+    let next = p.clone()
+    let style = p.requirements.style()
+    let floor = p.spaces[bedroom].floor
+    let id = p.spaces[bedroom].id
+    next.spaces[bedroom].bounds = split.room
+    let bath = next.add_space(floor, .Bath, split.bath)?
+    let at = next.spaces.len() - 1
+    next.update_connections()
+    next.keep_connected(bedroom)
+    if !next.opens_to_hall(bedroom) || !next.link_with(id, bath, .PocketDoor) { return .None }
+    next.spaces[bedroom].decor = next.spaces[bedroom].suggested_decor(style)
+    next.spaces[at].decor = next.spaces[at].suggested_decor(style)
+    let cost = split.cost() + (if next.has_window(at) { 0.0 } else { 2.0 })
+    if cost >= most { return .None }
+    if split.dressing is .Some(r) {
+        let dressing = next.add_space(floor, .Custom, r)?
+        if !next.link_with(id, dressing, .OpenPassage) { return .None }
+        next.spaces[at + 1].wall_free = false
+    }
+    next.turn_furniture(floor)
+    next.clear_suggested_doors(first)
+    if split.dressing is .Some(_) { next.furnish_dressing(at + 1) }
+    if next.has_window(bedroom) { .Some(BathPlan { plan: next, cost }) } else { .None }
+}
+
+fn Plan.add_second_bath(mut p: Plan, first: u64) {
+    if p.spaces.count({ s => s.kind == .Bedroom }) < 2 || p.spaces.count({ s => s.kind == .Bath }) != 1 { return }
+    let accepted = p.review().concerns.len()
+    let least = std.f64.INFINITY
+    let best: Option<Plan> = .None
+    for i in first..p.spaces.len() {
+        if p.spaces[i].kind != .Bedroom { continue }
+        for side in SIDES {
+            for bath_first in [true, false] {
+                let .Some(split) = p.spaces[i].bounds.with_private_bath(side, bath_first) else { continue }
+                if split.cost() >= least { continue }
+                let .Some(next) = p.with_private_bath(first, i, split, least) else { continue }
+                if next.plan.review().concerns.len() > accepted { continue }
+                least = next.cost
+                best = .Some(next.plan)
+            }
+        }
+    }
+    if best is .Some(next) { p = next }
+}
+
+fn Plan.is_spare_bath(p: Plan, first: u64, i: u64) -> bool {
+    if p.spaces[i].kind != .Bath || !p.opens_to_hall(i) { return false }
+    for j in first..p.spaces.len() {
+        if j != i && p.spaces[j].kind == .Bath && p.spaces[j].floor == p.spaces[i].floor && p.opens_to_hall(j) { return true }
+    }
+    false
+}
+
+fn Plan.with_bath_for(p: Plan, first: u64, bath: u64, bedroom: u64) -> Option<Plan> {
+    let next = p.clone()
+    let id = p.spaces[bath].id
+    let k = next.links.len()
+    while k > 0 {
+        k -= 1
+        if next.links[k].joins(id) { next.links.swap_remove(k) ?? return .None }
+    }
+    if !next.link_with(p.spaces[bedroom].id, id, .PocketDoor) || !next.opens_to_hall(bedroom) || next.door(next.spaces[bedroom], next.spaces[bath]) is .None { return .None }
+    next.turn_furniture(p.spaces[bath].floor)
+    next.clear_suggested_doors(first)
+    .Some(next)
+}
+
+fn Plan.attach_spare_bath(mut p: Plan, first: u64) {
+    let baths = [i for i in first..p.spaces.len() if p.is_spare_bath(first, i)]
+    if baths.is_empty() { return }
+    let accepted = p.review().concerns.len()
+    let least = std.f64.INFINITY
+    let best: Option<Plan> = .None
+    for i in baths {
+        for j in first..p.spaces.len() {
+            if p.spaces[j].kind != .Bedroom || p.spaces[j].floor != p.spaces[i].floor || p.spaces[j].bounds.shared_length(p.spaces[i].bounds) < 3.0 { continue }
+            let cost = p.spaces[i].bounds.area() - p.spaces[j].bounds.area()
+            if cost >= least { continue }
+            let .Some(next) = p.with_bath_for(first, i, j) else { continue }
+            if next.review().concerns.len() > accepted { continue }
+            least = cost
+            best = .Some(next)
+        }
+    }
+    if best is .Some(next) { p = next }
+}
+
+fn Plan.with_divided_bath(p: Plan, first: u64, i: u64, bath_last: bool) -> Option<Plan> {
+    let r = p.spaces[i].bounds
+    let bath = r
+    let wash = r
+    if r.h > r.w {
+        bath.h = 8.0
+        wash.h = r.h - 8.0
+        if bath_last { bath.y += wash.h } else { wash.y += 8.0 }
+    } else {
+        bath.w = 8.0
+        wash.w = r.w - 8.0
+        if bath_last { bath.x += wash.w } else { wash.x += 8.0 }
+    }
+    let next = p.clone()
+    let floor = p.spaces[i].floor
+    next.spaces[i].bounds = bath
+    let id = next.add_space(floor, .Utility, wash)?
+    next.update_connections()
+    next.keep_connected(i)
+    next.connect_nearest(id)
+    if p.opens_to_hall(i) && !next.opens_to_hall(i) { return .None }
+    next.spaces[i].decor = next.spaces[i].suggested_decor(p.requirements.style())
+    next.turn_furniture(floor)
+    next.clear_suggested_doors(first)
+    .Some(next)
+}
+
+fn Plan.divide_long_baths(mut p: Plan, first: u64) {
+    let baths = [i for i in first..p.spaces.len() if p.spaces[i].kind == .Bath && p.spaces[i].bounds.longer() >= 13.0 && p.spaces[i].bounds.shorter() >= 5.0]
+    if baths.is_empty() { return }
+    let accepted = p.review().concerns.len()
+    for i in baths {
+        for bath_last in [false, true] {
+            if p.with_divided_bath(first, i, bath_last) is .Some(next) && next.review().concerns.len() <= accepted {
+                p = next
+                break
+            }
+        }
+    }
+}

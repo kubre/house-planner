@@ -1,0 +1,308 @@
+namespace house
+
+const STAIR_MOVE_SIZES: [Size; 14] = [
+    Size { width: 7.0, depth: 12.5 }
+    Size { width: 6.0, depth: 12.5 }
+    Size { width: 5.5, depth: 12.5 }
+    Size { width: 12.5, depth: 6.0 }
+    Size { width: 12.5, depth: 5.5 }
+    Size { width: 7.0, depth: 12.0 }
+    Size { width: 7.0, depth: 11.0 }
+    Size { width: 6.0, depth: 10.0 }
+    Size { width: 5.5, depth: 8.0 }
+    Size { width: 10.0, depth: 6.0 }
+    Size { width: 4.0, depth: 20.0 }
+    Size { width: 3.5, depth: 20.0 }
+    Size { width: 4.5, depth: 12.0 }
+    Size { width: 3.5, depth: 12.0 }
+]
+
+@derive(Copy)
+struct FloorSpan { lowest: i32, highest: i32 }
+
+fn FloorSpan.holds(s: FloorSpan, floor: i32) -> bool { floor >= s.lowest && floor <= s.highest }
+
+fn Plan.floor_span(p: Plan, stack: [u64]) -> FloorSpan { FloorSpan { lowest: p.spaces[stack[0]].floor, highest: p.spaces[stack[stack.len() - 1]].floor } }
+
+pub fn Plot.stair_spot(p: Plot, stairs: Rect, position: i32) -> Rect {
+    let site = p.site()
+    rect(
+        site.x + (site.w - stairs.w) * (position % 3).to_f64() * 0.5
+        site.y + (site.h - stairs.h) * (position / 3).to_f64() * 0.5
+        stairs.w
+        stairs.h
+    )
+}
+
+fn Plan.connect_moved_floors(mut p: Plan, stack: [u64]) -> bool {
+    let floors = p.floor_span(stack)
+    p.update_connections()
+    for link in p.links {
+        if link.automatic { continue }
+        let .Some(a) = p.position(link.a) else { continue }
+        let .Some(b) = p.position(link.b) else { continue }
+        if p.spaces[a].floor == p.spaces[b].floor && floors.holds(p.spaces[a].floor) && p.door(p.spaces[a], p.spaces[b]) is .None { return false }
+    }
+    for i in stack { p.connect_nearest(p.spaces[i].id) }
+    for _ in 0..p.spaces.len() {
+        let concerns = p.review().concerns
+        if concerns.is_empty() { return true }
+        let .NoDoor { room, neighbour } = concerns[0] else { return false }
+        let .Some(i) = p.position(room) else { return false }
+        if neighbour == 0 || !floors.holds(p.spaces[i].floor) || !p.toggle_link(room, neighbour, true) { return false }
+    }
+    false
+}
+
+fn Plan.with_flights_at(p: Plan, stack: [u64], target: Rect, reversed: bool) -> Option<Plan> {
+    let next = p.clone()
+    let floors = p.floor_span(stack)
+    for i in stack {
+        let floor = next.spaces[i].floor
+        let id = next.spaces[i].id
+        next.spaces[i].bounds = target
+        if reversed { next.spaces[i].turns = (next.spaces[i].turns + 2) % 4 }
+        if next.fits(floor, target, id) { continue }
+        if !next.arrange(floor, 0, .Some(target)) || !next.fits(floor, target, id) { return .None }
+    }
+    if !next.connect_moved_floors(stack) { return .None }
+    let k = next.links.len()
+    while k > 0 {
+        k -= 1
+        if !next.links[k].is_suggested() { continue }
+        let .Some(a) = next.position(next.links[k].a) else { continue }
+        let .Some(b) = next.position(next.links[k].b) else { continue }
+        if next.spaces[a].floor != next.spaces[b].floor || !floors.holds(next.spaces[a].floor) { continue }
+        if next.spaces[a].kind != .Stairs && next.spaces[b].kind != .Stairs { continue }
+        if next.door(next.spaces[a], next.spaces[b]) is .None { next.links.swap_remove(k) ?? break }
+    }
+    for i in 0..next.spaces.len() {
+        if !floors.holds(next.spaces[i].floor) || next.spaces[i].kind == .Stairs { continue }
+        if next.spaces[i].decor.setup == .Automatic && next.spaces[i].decor.pieces.is_empty() { let _ = next.clear_doorway(i, true) }
+    }
+    next.mode = .Manual
+    .Some(next)
+}
+
+pub fn Plan.with_stairs_at(p: Plan, index: u64, target: Rect) -> Option<Plan> {
+    if index >= p.spaces.len() || p.spaces[index].kind != .Stairs { return .None }
+    if target == p.spaces[index].bounds { return .Some(p.clone()) }
+    let stack = p.flights(index)
+    if p.with_flights_at(stack, target, false) is .Some(next) { return .Some(next) }
+    let site = p.plot.site()
+    for position in 0i32..9 {
+        let spot = p.plot.stair_spot(target, position)
+        if !touches(spot.x, target.x) || !touches(spot.y, target.y) { continue }
+        for size in STAIR_MOVE_SIZES {
+            if (size.width == target.w && size.depth == target.h) || size.width > site.w || size.depth > site.h { continue }
+            let candidate = p.plot.stair_spot(rect(0.0, 0.0, size.width, size.depth), position)
+            if p.with_flights_at(stack, candidate, false) is .Some(next) { return .Some(next) }
+            if size.width >= 5.5 && size.width <= size.depth { continue }
+            if p.with_flights_at(stack, candidate, true) is .Some(next) { return .Some(next) }
+        }
+        return .None
+    }
+    .None
+}
+
+fn Space.largest_part_beside(room: Space, stairs: Rect) -> Option<Rect> {
+    let old = room.bounds
+    let best: Option<Rect> = .None
+    for part in [
+        old.with_line(.Right, stairs.x)
+        rect(stairs.right(), old.y, old.right() - stairs.right(), old.h)
+        old.with_line(.Front, stairs.y)
+        rect(old.x, stairs.bottom(), old.w, old.bottom() - stairs.bottom())
+    ] {
+        if part.w < 2.5 || part.h < 2.5 || room.kind.misfit(part) is .Some(_) { continue }
+        if best is .Some(b) && part.area() <= b.area() { continue }
+        let setup = room.decor.setup
+        if !(setup is .Automatic | .Individual | .Unfurnished) && !setup.fits_either_way(part) { continue }
+        best = .Some(part)
+    }
+    best
+}
+
+fn Plan.trim_around_stairs(mut p: Plan, index: u64) -> bool {
+    let floor = p.spaces[index].floor
+    let r = p.spaces[index].bounds
+    for i in 0..p.spaces.len() {
+        if p.spaces[i].floor != floor || i == index || !r.overlaps(p.spaces[i].bounds) { continue }
+        if p.spaces[i].kind == .Stairs { return false }
+        let .Some(best) = p.spaces[i].largest_part_beside(r) else { return false }
+        if best.x > r.x && best.x - r.x < 1.0 && best.y >= r.bottom() - EPSILON {
+            let wider = best.with_line(.Left, r.x)
+            if p.fits(floor, wider, p.spaces[i].id) { best = wider }
+        }
+        p.spaces[i].bounds = best
+    }
+    for i in 0..p.spaces.len() {
+        let path = p.spaces[i].bounds
+        if p.spaces[i].kind != .Passage || p.spaces[i].floor != floor || !path.adjoins(r) || p.door(p.spaces[index], p.spaces[i]) is .Some(_) { continue }
+        let turn = p.spaces[index].facing()
+        if (turn == 1 || (turn == 3 && path.x - r.x < 3.0)) && path.x > r.x {
+            let longer = path.with_line(.Left, r.x)
+            if (try p.resized_bounds(i, longer, true)) is .Ok(bounds) {
+                p.set_bounds(bounds)
+                path = longer
+            }
+        }
+        if turn == 3 && path.right() < r.right() { path = path.with_line(.Right, r.right()) }
+        if turn == 2 && path.y > r.y { path = path.with_line(.Back, r.y) }
+        if turn == 0 && path.bottom() < r.bottom() { path = path.with_line(.Front, r.bottom()) }
+        if !path.matches(p.spaces[i].bounds) && p.fits(floor, path, p.spaces[i].id) && (try p.resized_bounds(i, path, false)) is .Ok(bounds) { p.set_bounds(bounds) }
+    }
+    true
+}
+
+fn Rect.extended_to(b: Rect, a: Rect) -> Rect {
+    if b.y > a.bottom() { return b.with_line(.Back, a.bottom()) }
+    if b.bottom() < a.y { return b.with_line(.Front, a.y) }
+    if b.x > a.right() { return b.with_line(.Left, a.right()) }
+    if b.right() < a.x { return b.with_line(.Right, a.x) }
+    b
+}
+
+fn Plan.has_landing_door(p: Plan, index: u64) -> bool {
+    p.links.any { link =>
+        link.joins(p.spaces[index].id) && p.position(link.other(p.spaces[index].id)) is .Some(i) && p.spaces[i].floor == p.spaces[index].floor
+            && !(p.spaces[i].kind is .Stairs | .Bath) && p.door(p.spaces[index], p.spaces[i], link.door) is .Some(_)
+    }
+}
+
+fn Plan.connect_landing(mut p: Plan, index: u64) {
+    if p.has_landing_door(index) { return }
+    let stairs = p.spaces[index].clone()
+    let best: Option<u64> = .None
+    let score: f64 = 0.0
+    let extension = stairs.bounds
+    for i in 0..p.spaces.len() {
+        let kind = p.spaces[i].kind
+        if p.spaces[i].floor != stairs.floor || kind is .Stairs | .Bath { continue }
+        let b = p.spaces[i].bounds
+        if !stairs.bounds.adjoins(b) {
+            if kind != .Passage && !p.spaces[i].wall_free { continue }
+            b = b.extended_to(stairs.bounds)
+            if !stairs.bounds.adjoins(b) || !p.fits(stairs.floor, b, p.spaces[i].id) { continue }
+        }
+        let .Some(door) = p.door(stairs, Space { bounds: b, ..p.spaces[i].clone() }) else { continue }
+        let value = door.width + (if kind is .Passage | .Hall { 10.0 } else { 0.0 }) + (if kind == .Bedroom { 0.0 } else { 4.0 })
+        if value <= score { continue }
+        best = .Some(i)
+        score = value
+        extension = b
+    }
+    let .Some(i) = best else {
+        p.add_landing_passage(stairs)
+        return
+    }
+    p.spaces[i].bounds = extension
+    let _ = p.toggle_link(stairs.id, p.spaces[i].id, true)
+}
+
+fn Rect.landing_bridge(a: Rect, b: Rect, turn: u64) -> Rect {
+    let width = mm(1200.0)
+    match turn {
+        3 => rect(b.right(), a.bottom(), a.right() - b.right(), width)
+        1 => rect(a.x, a.bottom(), b.x - a.x, width)
+        2 => rect(a.x - width, a.y, width, b.y - a.y)
+        _ => rect(a.x - width, b.bottom(), width, a.bottom() - b.bottom())
+    }
+}
+
+fn Plan.add_landing_passage(mut p: Plan, stairs: Space) {
+    let floor = stairs.floor
+    for i in 0..p.spaces.len() {
+        let kind = p.spaces[i].kind
+        if p.spaces[i].floor != floor || p.spaces[i].id == stairs.id || (!(kind is .Passage | .Hall) && !p.spaces[i].wall_free) { continue }
+        let bounds = stairs.bounds.landing_bridge(p.spaces[i].bounds, stairs.facing())
+        if bounds.w < 3.0 || bounds.h < 3.0 || !p.fits(floor, bounds) { continue }
+        let wall_free = floor == 0 && p.spaces[i].wall_free
+        let path = Space { floor, kind: .Passage, bounds, wall_free }
+        if p.door(stairs, path) is .None || p.door(path, p.spaces[i]) is .None { continue }
+        let room = p.spaces[i].id
+        let .Some(added) = p.add_space(floor, .Passage, bounds) else { return }
+        p.spaces[p.spaces.len() - 1].wall_free = wall_free
+        if p.toggle_link(stairs.id, added, true) { let _ = p.toggle_link(room, added, true) }
+        return
+    }
+}
+
+fn Plan.extend_entry_passage(mut p: Plan, stairs: u64) {
+    if p.entrance.door != .Automatic || p.front_entry() is .Some(_) { return }
+    for i in 0..p.spaces.len() {
+        if p.spaces[i].floor != 0 || p.spaces[i].kind != .Passage || !p.linked(p.spaces[i].id, p.spaces[stairs].id) { continue }
+        for j in 0..p.spaces.len() {
+            let a = p.spaces[i].bounds
+            let b = p.spaces[j].bounds
+            if p.spaces[j].floor != 0 || p.spaces[j].kind != .Garden || !p.spaces[j].decor.pieces.is_empty() || !a.adjoins(b) { continue }
+            let side: Side = if touches(a.bottom(), b.y) { .Front } else if touches(b.bottom(), a.y) { .Back } else if touches(a.right(), b.x) { .Right } else { .Left }
+            if !p.plot.on_road(side) { continue }
+            let quarters = side.index()
+            let size = a.size(quarters)
+            let lane = Rect.around(b.local(a.center(), quarters), size.width, size.depth)
+            let yard = rect(0.0, 0.0, b.size(quarters).width, b.size(quarters).depth)
+            if !touches(lane.y, yard.h) { continue }
+            if touches(lane.x, 0.0) { yard = yard.trimmed(.Left, lane.w) } else if touches(lane.right(), yard.w) { yard.w -= lane.w } else { continue }
+            if yard.w < 3.0 { continue }
+            p.spaces[i].bounds = b.placed(rect(lane.x, 0.0, lane.w, lane.h + lane.y), quarters)
+            p.spaces[j].bounds = b.placed(yard, quarters)
+            if p.front_entry() is .Some(_) && p.door(p.spaces[i], p.spaces[stairs]) is .Some(_) { return }
+            p.spaces[i].bounds = a
+            p.spaces[j].bounds = b
+        }
+    }
+}
+
+fn Plan.repair_doors(mut p: Plan, floors: FloorSpan) {
+    let k = p.links.len()
+    while k > 0 {
+        k -= 1
+        let link = p.links[k]
+        let .Some(a) = p.position(link.a) else { continue }
+        let .Some(b) = p.position(link.b) else { continue }
+        if p.spaces[a].floor != p.spaces[b].floor || !floors.holds(p.spaces[a].floor) || p.door(p.spaces[a], p.spaces[b], link.door) is .Some(_) { continue }
+        if p.door(p.spaces[a], p.spaces[b]) is .Some(_) { p.links[k].door = DoorChoice { kind: link.door.kind } } else { p.links.swap_remove(k) ?? return }
+    }
+}
+
+fn Plan.connect_closed_rooms(mut p: Plan, open_ground: bool) {
+    for _ in 0..p.spaces.len() {
+        let missing: Option<Link> = .None
+        for c in p.review(open_ground).concerns {
+            if c is .NoDoor { room, neighbour } && neighbour != 0 {
+                missing = .Some(Link { a: room, b: neighbour })
+                break
+            }
+        }
+        let .Some(link) = missing else { return }
+        if p.linked(link.a, link.b) || !p.toggle_link(link.a, link.b, true) { return }
+    }
+}
+
+pub fn Plan.with_stair_opening(p: Plan, index: u64, target: Rect) -> Option<Plan> {
+    if !p.fits(-1, target) { return .None }
+    let next = p.clone()
+    let flights = p.flights(index)
+    let floors = p.floor_span(flights)
+    let at = (p.spaces[index].floor - floors.lowest).to_u64()
+    let stack: Vec<u64> = [flights[if k < flights.len() - at { at + k } else { flights.len() - 1 - k }] for k in 0..flights.len()]
+    for i in stack { next.spaces[i].bounds = target }
+    for i in stack {
+        let floor = next.spaces[i].floor
+        let id = next.spaces[i].id
+        if next.fits(floor, target, id) { continue }
+        if !next.trim_around_stairs(i) && !next.arrange(floor, 0, .Some(target)) { return .None }
+        if !next.fits(floor, target, id) { return .None }
+    }
+    if floors.lowest == 0 { next.extend_entry_passage(flights[0]) }
+    next.repair_doors(floors)
+    for i in stack { next.connect_landing(i) }
+    next.connect_closed_rooms(false)
+    for i in 0..next.spaces.len() {
+        if next.spaces[i].kind == .Stairs || !floors.holds(next.spaces[i].floor) { continue }
+        if next.spaces[i].decor.setup == .Individual && !next.furniture_fits(next.spaces[i]) { let _ = next.refit_furniture(i) }
+        else { let _ = next.clear_doorway(i, true) }
+    }
+    .Some(next)
+}

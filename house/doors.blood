@@ -21,9 +21,13 @@ fn door_zone(at: Point, upright: bool, through: f64, across: f64) -> Rect {
     if upright { Rect.around(at, through, across) } else { Rect.around(at, across, through) }
 }
 
-pub fn Plan.obstruction(p: Plan, room: Space, door: Door) -> f64 {
+fn Plan.door_obstacles(p: Plan, room: Space) -> Vec<Fitting> {
+    if room.kind is .Stairs | .Passage | .Custom { [] } else { p.fittings(room).pieces }
+}
+
+fn Plan.obstruction_by(p: Plan, room: Space, obstacles: [Fitting], door: Door) -> f64 {
     if room.kind == .Stairs { return if p.on_landing(room, door) { 0.0 } else { 10_000.0 } }
-    if room.kind is .Passage | .Custom { return 0.0 }
+    if obstacles.is_empty() { return 0.0 }
     let quarters = room.facing()
     let at = room.bounds.local(door.center, quarters)
     let upright = door.upright != (quarters % 2 == 1)
@@ -34,7 +38,7 @@ pub fn Plan.obstruction(p: Plan, room: Space, door: Door) -> f64 {
     let route = door_zone(at, upright, 2.0 * reach, 2.0 * half)
     let approach = door_zone(at, upright, 10.0, width)
     let blocked: f64 = 0.0
-    for item in p.fittings(room).pieces {
+    for item in obstacles {
         let solid = item.article.is_solid()
         if !solid && item.article != .ShowerBase { continue }
         blocked += clear.overlap_area(item.bounds)
@@ -43,6 +47,8 @@ pub fn Plan.obstruction(p: Plan, room: Space, door: Door) -> f64 {
     }
     blocked
 }
+
+pub fn Plan.obstruction(p: Plan, room: Space, door: Door) -> f64 { p.obstruction_by(room, p.door_obstacles(room), door) }
 
 fn place_door(origin: Point, along: f64, width: f64, upright: bool, kind: DoorType) -> Door {
     Door { center: if upright { point(origin.x, origin.y + along) } else { point(origin.x + along, origin.y) }, width, upright, kind }
@@ -92,9 +98,11 @@ pub fn Plan.door(p: Plan, a: Space, b: Space, choice: DoorChoice = DoorChoice {}
     let least: f64 = 1e9
     let first = if upright { high } else { low }
     let last = if upright { low } else { high }
+    let in_a = p.door_obstacles(a)
+    let in_b = p.door_obstacles(b)
     for t in [first, (high + low) * 0.5, last, low + 0.25 * (high - low), low + 0.75 * (high - low)] {
         let trial = place_door(origin, t, width, upright, kind)
-        let cost = p.obstruction(a, trial) + p.obstruction(b, trial)
+        let cost = p.obstruction_by(a, in_a, trial) + p.obstruction_by(b, in_b, trial)
         if cost < least {
             least = cost
             best = .Some(trial)

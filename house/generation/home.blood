@@ -1,0 +1,260 @@
+namespace house
+
+const HOME_STAIR_SIZES: [Size; 14] = [
+    Size { width: 7.5, depth: 14.0 }
+    Size { width: 7.5, depth: 15.5 }
+    Size { width: 7.0, depth: 14.0 }
+    Size { width: 6.0, depth: 14.0 }
+    Size { width: 7.0, depth: 13.0 }
+    Size { width: 6.0, depth: 13.0 }
+    Size { width: 7.0, depth: 11.0 }
+    Size { width: 8.0, depth: 12.0 }
+    Size { width: 6.0, depth: 10.0 }
+    Size { width: 6.5, depth: 9.0 }
+    Size { width: 7.5, depth: 10.0 }
+    Size { width: 8.0, depth: 9.0 }
+    Size { width: 5.5, depth: 8.0 }
+    Size { width: 7.0, depth: 15.0 }
+]
+
+@derive(Copy)
+struct HomeSearch {
+    options: HomeOptions
+    site: Rect
+    stairs: Option<u64>
+    office_upstairs: bool = false
+    balcony_upstairs: bool = false
+    extra_floor: bool = false
+}
+
+@derive(Copy)
+struct HomeStoreys { upstairs: i32, top: i32, has_upper: bool, floors: i32 }
+
+struct HomeLayout { stairs: Option<Rect>, floors: Vec<FloorLayout>, cost: f64 }
+
+struct BestHome { plan: Option<Plan> = .None, cost: f64 = std.f64.INFINITY }
+
+fn Plan.wall_allowance(p: Plan) -> f64 { mm(p.appearance.exterior_mm.to_f64() + p.appearance.partition_mm.to_f64() * 0.5) - 2.0 * INSIDE_WALL }
+
+fn Plan.add_layout(mut p: Plan, floor: i32, rooms: [PlannedRoom], stairs: Option<Rect>, mut lower: Option<i32>) -> bool {
+    let first = p.spaces.len()
+    if stairs is .Some(r) {
+        let .Some(id) = p.add_space(floor, .Stairs, r) else { return false }
+        if lower is .Some(below) && !p.toggle_link(below, id) { return false }
+        lower = .Some(id)
+    }
+    for room in rooms { if p.add_space(floor, room.kind, room.bounds) is .None { return false } }
+    let kitchen: Option<u64> = .None
+    let dining: Option<u64> = .None
+    for i in first..p.spaces.len() {
+        let id = p.spaces[i].id
+        let kind = p.spaces[i].kind
+        if kind == .Kitchen { kitchen = .Some(i) }
+        if kind == .Dining { dining = .Some(i) }
+        p.connect_nearest(id)
+        if stairs is .Some(_) && kind == .Passage && lower is .Some(flight) && !p.linked(flight, id) && p.door(p.spaces[i], p.spaces[first]) is .Some(_) {
+            let _ = p.toggle_link(flight, id, true)
+        }
+    }
+    let .Some(a) = kitchen else { return true }
+    let .Some(b) = dining else { return true }
+    if !p.linked(p.spaces[a].id, p.spaces[b].id) && p.door(p.spaces[a], p.spaces[b]) is .Some(door) && door.width >= mm(800.0) {
+        let _ = p.toggle_link(p.spaces[a].id, p.spaces[b].id, true)
+    }
+    true
+}
+
+fn HomeSearch.is_outdoors(h: HomeSearch) -> bool { h.options.ground != .LivingRooms }
+
+fn HomeSearch.prefers_private_floors(h: HomeSearch) -> bool {
+    let o = h.options
+    let floors = if h.is_outdoors() { 3 } else { 2 }
+    o.variant == 1 && o.bedrooms == 2 && !h.extra_floor && !h.office_upstairs && !h.balcony_upstairs && (o.floor_count == 0 || o.floor_count == floors)
+}
+
+fn HomeSearch.storeys_for(h: HomeSearch, upstairs: i32) -> Option<HomeStoreys> {
+    if (upstairs == 0 && h.balcony_upstairs && !h.office_upstairs) || (h.extra_floor && upstairs < 2) { return .None }
+    let has_upper = upstairs > 0 || h.office_upstairs
+    let floors = 1 + (if h.is_outdoors() { 1 } else { 0 }) + (if has_upper { 1 } else { 0 }) + (if h.extra_floor { 1 } else { 0 })
+    if h.options.floor_count != 0 && h.options.floor_count != floors { return .None }
+    .Some(HomeStoreys { upstairs, top: if h.extra_floor { (upstairs + 1) / 2 } else { 0 }, has_upper, floors })
+}
+
+fn Plan.home_stair_cost(p: Plan, w: f64, h: f64, cost: f64) -> f64 {
+    let run = StairForm.Automatic.run(w, h, rect(0.0, 0.0, w, h).inset(mm(p.appearance.exterior_mm.to_f64())))
+    let total = cost + ((w - 7.5).abs() * 0.5 + (h - 14.0).abs() * 0.3 + (mm(250.0) - run.tread).max(0.0) * 50.0)
+    if run.tread < mm(250.0) - EPSILON { total += 24.0 }
+    if run.flight < mm(800.0) - EPSILON { total += 15.0 } else if run.flight < mm(900.0) - EPSILON { total += 2.0 }
+    total
+}
+
+fn HomeSearch.layout_for(h: HomeSearch, p: Plan, storeys: HomeStoreys, stairs: Option<Rect>, most: f64) -> Option<HomeLayout> {
+    let o = h.options
+    let site = h.site
+    let corner = stairs ?? rect(site.right(), site.y, 0.0, 0.0)
+    let known = if storeys.has_upper { 12.0 } else { 0.0 }
+    if stairs is .Some(r) { known = p.home_stair_cost(r.w, r.h, known) }
+    let outside: Option<FloorLayout> = .None
+    if h.is_outdoors() && h.stairs is .None { outside = .Some(o.outdoor_layout(site, corner)?) }
+    let floors: Vec<FloorLayout> = []
+    if storeys.upstairs == 2 && h.prefers_private_floors() && o.private_floors(site, corner) is .Some(private) {
+        known -= 28.0
+        floors = private
+    } else {
+        let options = HomeOptions { office: o.office && !h.office_upstairs, balcony: o.balcony && !h.balcony_upstairs, ..o }
+        floors.push((FloorProgram { site, stairs: corner, options, bedrooms: o.bedrooms - storeys.upstairs, allowance: p.wall_allowance() }).layout()?)
+    }
+    let is_private = floors.len() > 1
+    if stairs is .Some(r) { for floor in mut floors { floor.grow(site, r) } }
+    if floors[0].cost + known >= most + EPSILON { return .None }
+    if storeys.has_upper && !is_private {
+        let options = HomeOptions { variant: o.variant, office: h.office_upstairs, balcony: h.balcony_upstairs }
+        floors.push(h.sleeping_floor(p, corner, options, storeys.upstairs - storeys.top)?)
+    }
+    if storeys.top > 0 { floors.push(h.sleeping_floor(p, corner, HomeOptions {}, storeys.top)?) }
+    let cost: f64 = 0.0
+    for floor in floors { cost += floor.cost }
+    if storeys.has_upper { cost += 12.0 }
+    if is_private { cost -= 28.0 }
+    if stairs is .Some(r) { cost = p.home_stair_cost(r.w, r.h, cost) }
+    if cost >= most { return .None }
+    if outside is .Some(ground) { floors.insert(0, ground.clone()) ?? return .None }
+    for floor in mut floors { floor.round(site, corner, p.rounding_step()) }
+    .Some(HomeLayout { stairs, floors, cost })
+}
+
+fn HomeSearch.sleeping_floor(h: HomeSearch, p: Plan, stairs: Rect, options: HomeOptions, bedrooms: i32) -> Option<FloorLayout> {
+    let floor = (FloorProgram { site: h.site, stairs, options, bedrooms, sleeping: true, allowance: p.wall_allowance() }).layout()?
+    floor.grow(h.site, stairs)
+    .Some(floor)
+}
+
+fn HomeSearch.build(h: HomeSearch, p: Plan, layout: HomeLayout, floors: i32) -> Option<Plan> {
+    let keeps_ground = h.stairs is .Some(_)
+    let next = if keeps_ground { p.clone() } else { Plan { plot: p.plot, metric: p.metric, appearance: p.appearance, name: p.name.clone() } }
+    next.mode = if keeps_ground { .Manual } else { .FitToLand }
+    next.requirements = h.options
+    next.floors = floors
+    let lower: Option<i32> = if h.stairs is .Some(i) { .Some(p.spaces[i].id) } else { .None }
+    let floor: i32 = if keeps_ground { 1 } else { 0 }
+    for rooms in layout.floors {
+        if !next.add_layout(floor, rooms.rooms, layout.stairs, mut lower) { return .None }
+        floor += 1
+    }
+    .Some(next)
+}
+
+fn Plan.home_fault_cost(p: Plan, cost: f64) -> f64 {
+    let total = cost
+    for s in p.spaces {
+        if s.kind == .Passage && s.floor > 0 { if p.clear_inside(s).shorter() < mm(900.0) { total += 6.0 } }
+        else if p.misfit(s) is .Some(_) { total += 45.0 }
+    }
+    for link in p.links {
+        let .Some(a) = p.position(link.a) else { continue }
+        let .Some(b) = p.position(link.b) else { continue }
+        if p.spaces[a].floor != p.spaces[b].floor { continue }
+        if p.spaces[a].kind != .Stairs && p.spaces[b].kind != .Stairs && p.spaces[a].bounds.shared_length(p.spaces[b].bounds) >= 5.0 { continue }
+        if p.door(p.spaces[a], p.spaces[b]) is .None { total += 75.0 }
+    }
+    total
+}
+
+fn HomeSearch.best_home(h: HomeSearch, p: Plan) -> Option<Plan> {
+    let best = BestHome {}
+    let site = h.site
+    for upstairs in 0i32..=h.options.bedrooms {
+        let .Some(storeys) = h.storeys_for(upstairs) else { continue }
+        let sizes: Vec<Option<Rect>> = []
+        if h.stairs is .Some(i) {
+            let r = p.spaces[i].bounds
+            if r.w < site.w { sizes.push(.Some(rect(site.right() - r.w, site.y, r.w, r.h))) }
+        } else if h.is_outdoors() || storeys.has_upper {
+            for size in HOME_STAIR_SIZES {
+                let depth = site.h.min(size.depth)
+                if size.width >= site.w || depth < 8.0 { continue }
+                if site.h - depth < 2.5 { depth = site.h }
+                sizes.push(.Some(rect(site.right() - size.width, site.y, size.width, depth)))
+            }
+        } else { sizes.push(.None) }
+        for stairs in sizes {
+            let .Some(layout) = h.layout_for(p, storeys, stairs, best.cost) else { continue }
+            let .Some(next) = h.build(p, layout, storeys.floors) else { continue }
+            let cost = if h.stairs is .None { next.home_fault_cost(layout.cost) } else { layout.cost }
+            if cost < best.cost { best = BestHome { plan: .Some(next), cost } }
+        }
+        if best.cost < 12.0 && !h.prefers_private_floors() { break }
+    }
+    best.plan
+}
+
+fn Plan.turn_front(mut p: Plan, site: Rect, turns: u64) {
+    for s in mut p.spaces {
+        s.bounds.y = site.y + site.bottom() - s.bounds.bottom()
+        if s.kind == .Stairs { s.turns = turns }
+    }
+}
+
+fn HomeSearch.place_new_home(h: HomeSearch, mut home: Plan) {
+    let site = h.site
+    if h.options.mirrored { for s in mut home.spaces { s.bounds.x = site.x + site.right() - s.bounds.right() } }
+    if h.options.style() != .Loft || home.floors < 2 { return }
+    if h.is_outdoors() && !home.spaces.any({ s => s.floor == 0 && s.kind == .Passage && s.bounds.h >= site.h - EPSILON }) { return }
+    home.turn_front(site, 2)
+    if !home.reaches_street() { home.turn_front(site, 0) }
+}
+
+fn HomeSearch.place_upper_floors(h: HomeSearch, mut home: Plan, stairs: Space, first: u64) {
+    let site = h.site
+    let mirrored = touches(stairs.bounds.x, site.x)
+    let at_front = !touches(stairs.bounds.y, site.y)
+    for i in first..home.spaces.len() {
+        let r = home.spaces[i].bounds
+        if mirrored { r.x = site.x + site.right() - r.right() }
+        if at_front { r.y = site.y + site.bottom() - r.bottom() }
+        home.spaces[i].bounds = r
+        if home.spaces[i].kind == .Stairs {
+            home.spaces[i].stair = stairs.stair
+            home.spaces[i].turns = stairs.turns
+        }
+    }
+}
+
+fn HomeSearch.home(h: HomeSearch, p: Plan) -> Option<Plan> {
+    let home = h.best_home(p)?
+    let first: u64 = if h.stairs is .Some(_) { p.spaces.len() } else { 0 }
+    home.suggest_exterior(p)
+    home.suggest_interiors(first)
+    if h.stairs is .Some(i) { h.place_upper_floors(mut home, p.spaces[i].clone(), first) } else { h.place_new_home(mut home) }
+    if p.plot.shape == .Corner && p.plot.cut.front && !home.reaches_street() { return .None }
+    for floor in (if first > 0 { 1i32 } else { 0 })..home.floors { home.turn_furniture(floor) }
+    home.clear_suggested_doors(first)
+    home.add_second_bath(first)
+    home.attach_spare_bath(first)
+    home.divide_long_baths(first)
+    .Some(home)
+}
+
+fn Plan.fitted_home(p: Plan, options: HomeOptions, stairs: Option<u64>) -> Option<Plan> {
+    if options.bedrooms < 0 || options.bedrooms > 4 { return .None }
+    let plot = p.plot
+    let whole = plot.envelope()
+    let sites: Vec<Rect> = [plot.site()]
+    if stairs is .None && plot.shape == .Corner && plot.cut.front && sites[0].h < whole.h - EPSILON {
+        let cut = plot.width * plot.cut.width
+        sites.push(whole.trimmed(if plot.cut.left { .Left } else { .Right }, cut))
+    }
+    for site in sites {
+        for extra_floor in [false, true] {
+            if extra_floor && options.bedrooms < 2 { continue }
+            for balcony_upstairs in [false, true] {
+                for office_upstairs in [false, true] {
+                    if (balcony_upstairs && !options.balcony) || (office_upstairs && !options.office) { continue }
+                    let search = HomeSearch { options, site, stairs, office_upstairs, balcony_upstairs, extra_floor }
+                    if search.home(p) is .Some(home) { return .Some(home) }
+                }
+            }
+        }
+    }
+    .None
+}

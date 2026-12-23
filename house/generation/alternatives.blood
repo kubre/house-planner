@@ -1,0 +1,243 @@
+namespace house
+
+const CANDIDATE_LIMIT: u64 = 48
+const SHUFFLES: u64 = 80
+
+@derive(Copy)
+struct RoomShape {
+    area: f64
+    most_ratio: f64
+    misfits: bool
+    turns: u64
+    setup: Setup
+}
+
+struct Candidate { bounds: Vec<Rect>, cost: f64 }
+
+struct AlternativeSearch {
+    floor_rooms: FloorRooms
+    shapes: Vec<RoomShape>
+    frame: Rect
+    open_sides: [bool; 4]
+    least_access: f64
+    least_change: f64
+    trial: Vec<Rect>
+    found: Vec<Candidate> = []
+    most: f64 = std.f64.INFINITY
+}
+
+fn Rect.ratio(r: Rect) -> f64 { (r.w / r.h).max(r.h / r.w) }
+
+fn Kind.needs_window(kind: Kind) -> bool { kind is .Bedroom | .Hall | .Kitchen | .Office | .Dining }
+
+fn AlternativeSearch.lacks_window(s: AlternativeSearch, r: Rect) -> bool {
+    !SIDES.any { side => s.open_sides[side.index()] && touches(r.line(side), s.frame.line(side)) }
+}
+
+fn AlternativeSearch.trial_cost(s: AlternativeSearch, start: f64) -> Option<f64> {
+    let cost = start
+    let change: f64 = 0.0
+    for i in 0..s.trial.len() {
+        let kind = s.floor_rooms.rooms[i].kind
+        let old = s.floor_rooms.rooms[i].bounds
+        let shape = s.shapes[i]
+        let r = s.trial[i]
+        let growth = r.area() / shape.area
+        if kind != .Passage && (r.ratio() > shape.most_ratio || growth < 0.55 || growth > 1.8) { return .None }
+        cost += kind.placement_cost(r, s.frame) + 4.0 * growth.ln().abs()
+        if cost >= IMPOSSIBLE || cost + s.least_access >= s.most || (!shape.misfits && kind.misfit(r) is .Some(_)) { return .None }
+        if kind.needs_window() && s.lacks_window(r) { cost += 14.0 }
+        change += (r.mid_x() - old.mid_x()).abs() + (r.mid_y() - old.mid_y()).abs()
+    }
+    if change < s.least_change { .None } else { .Some(cost + s.floor_rooms.access_cost(s.trial)) }
+}
+
+fn AlternativeSearch.resembles(s: AlternativeSearch, other: Candidate) -> bool {
+    let change: f64 = 0.0
+    for i in 0..s.trial.len() {
+        let a = s.trial[i]
+        let b = other.bounds[i]
+        change += (a.mid_x() - b.mid_x()).abs() + (a.mid_y() - b.mid_y()).abs()
+        if change >= s.least_change { return false }
+    }
+    true
+}
+
+fn AlternativeSearch.keeps_fixtures(s: AlternativeSearch, p: Plan) -> bool {
+    for i in 0..s.trial.len() {
+        let room = s.floor_rooms.rooms[i]
+        if !room.kind.has_fixtures() { continue }
+        let size = s.trial[i].size(room.kind.facing(s.trial[i], s.shapes[i].turns, s.shapes[i].setup))
+        if p.spaces[room.index].decor.fittings(room.kind, size.width, size.depth).pieces.is_empty() { return false }
+    }
+    true
+}
+
+fn AlternativeSearch.consider(mut s: AlternativeSearch, p: Plan, start: f64 = 0.0) {
+    let .Some(cost) = s.trial_cost(start) else { return }
+    let place = s.found.find_index({ c => s.resembles(c) }) ?? s.found.len()
+    if place == CANDIDATE_LIMIT {
+        place = 0
+        for k in 1..CANDIDATE_LIMIT { if s.found[k].cost > s.found[place].cost { place = k } }
+    }
+    let is_new = place == s.found.len()
+    if (!is_new && cost >= s.found[place].cost) || !s.keeps_fixtures(p) { return }
+    if is_new { s.found.push(Candidate { bounds: s.trial.clone(), cost }) } else {
+        s.found[place].bounds.clear()
+        s.found[place].bounds.append_copy(s.trial)
+        s.found[place].cost = cost
+    }
+    if s.found.len() < CANDIDATE_LIMIT { return }
+    s.most = 0.0
+    for c in s.found { s.most = s.most.max(c.cost) }
+}
+
+fn AlternativeSearch.try_exchanges(mut s: AlternativeSearch, p: Plan) {
+    let count = s.trial.len()
+    for a in 0..count {
+        for b in a + 1..count {
+            s.trial.swap(a, b)
+            s.consider(p)
+            for c in a..count {
+                for d in c + 1..count {
+                    if c == a && d <= b { continue }
+                    s.trial.swap(c, d)
+                    s.consider(p)
+                    s.trial.swap(c, d)
+                }
+            }
+            s.trial.swap(a, b)
+        }
+    }
+}
+
+fn AlternativeSearch.try_reflections(mut s: AlternativeSearch, p: Plan) {
+    for flip in 1u64..4 {
+        for i in 0..s.trial.len() {
+            let r = s.floor_rooms.rooms[i].bounds
+            if flip & 1 != 0 { r.x = 2.0 * s.frame.mid_x() - r.right() }
+            if flip & 2 != 0 { r.y = 2.0 * s.frame.mid_y() - r.bottom() }
+            s.trial[i] = r
+        }
+        if !s.floor_rooms.fixed.any({ f => s.trial.any({ r => r.overlaps(f.bounds) }) }) { s.consider(p) }
+    }
+}
+
+fn AlternativeSearch.try_divisions(mut s: AlternativeSearch, p: Plan) {
+    let count = s.trial.len()
+    let shuffles = if count < 4 { count * (count - 1) } else { SHUFFLES }
+    let order: Vec<u64> = [i for i in 0..count]
+    let seed: u32 = 1
+    for across in [false, true] {
+        let sections = Sections { parts: s.frame.free_parts(s.floor_rooms.fixed, across) }
+        let available = sections.parts.len()
+        if available == 0 { continue }
+        sections.share_out(available, count)
+        let largest = sections.groups.len()
+        for fewer in 0u64..(if largest > 1 { 2 } else { 1 }) {
+            if fewer > 0 { sections.share_out(largest - fewer, count) }
+            let unused: f64 = 0.0
+            for i in sections.groups.len()..available { unused += sections.parts[i].area() }
+            let start = 30.0 * unused / s.frame.area()
+            for _ in 0..shuffles {
+                for i in 0..count { order[i] = i }
+                let i = count - 1
+                while i > 0 {
+                    seed = seed.wrapping_mul(1664525).wrapping_add(1013904223)
+                    order.swap(i, ((seed >> 16) % (i + 1).to_u32()).to_u64())
+                    i -= 1
+                }
+                for variant in 0u64..32 {
+                    s.floor_rooms.divide_sections(sections, order, variant, mut s.trial)
+                    s.consider(p, start)
+                }
+            }
+        }
+    }
+}
+
+fn Plan.alternative_search(p: Plan, floor: i32, fixed: [bool]) -> Option<AlternativeSearch> {
+    let f = FloorRooms { step: p.rounding_step() }
+    let shapes: Vec<RoomShape> = []
+    let around: Option<Rect> = .None
+    for i in 0..p.spaces.len() {
+        let kind = p.spaces[i].kind
+        let r = p.spaces[i].bounds
+        if p.spaces[i].floor != floor { continue }
+        if fixed[i] {
+            f.fixed.push(FixedRoom { kind, bounds: r })
+            continue
+        }
+        f.rooms.push(MovableRoom { index: i, kind, bounds: r, share: r.area() })
+        shapes.push(RoomShape { area: r.area(), most_ratio: r.ratio().max(2.6), misfits: kind.misfit(r) is .Some(_), turns: p.spaces[i].turns, setup: p.spaces[i].decor.setup })
+        around = .Some(match around { .Some(a) => a.join(r), .None => r })
+    }
+    if f.rooms.len() < 2 { return .None }
+    let frame = around?
+    let least_change = 0.12 * (f.rooms.len().to_f64() * frame.shorter())
+    let least_access = f.least_access_cost()
+    let trial = [room.bounds for room in f.rooms]
+    let open_sides: [bool; 4] = [false; 4]
+    for side in SIDES { open_sides[side.index()] = !p.plot.is_closed(side) }
+    .Some(AlternativeSearch { floor_rooms: f, shapes, frame, open_sides, least_access, least_change, trial })
+}
+
+fn Plan.settle_moved_room(mut p: Plan, before: Plan, i: u64) -> bool {
+    if p.spaces[i].decor.setup == .Individual { let _ = p.refit_furniture(i) }
+    else if p.spaces[i].decor.setup != .Automatic && p.misfit(p.spaces[i]) is .Some(_) { p.spaces[i].decor.setup = .Automatic }
+    let _ = p.clear_doorway(i, true)
+    let furnished = !before.fittings(before.spaces[i]).pieces.is_empty()
+    if !p.spaces[i].kind.has_fixtures() && ((furnished && p.fittings(p.spaces[i]).pieces.is_empty()) || p.blockage(p.spaces[i], true) is .Some(_)) {
+        p.spaces[i].decor.setup = .Automatic
+        p.spaces[i].decor.pieces.clear()
+        let _ = p.clear_doorway(i, true)
+    }
+    !furnished || !p.fittings(p.spaces[i]).pieces.is_empty()
+}
+
+fn Plan.settle_moved_rooms(mut p: Plan, before: Plan, floor: i32, fixed: [bool], accepted: u64) -> bool {
+    let k = p.links.len()
+    while k > 0 {
+        k -= 1
+        let .Some(a) = p.position(p.links[k].a) else { continue }
+        let .Some(b) = p.position(p.links[k].b) else { continue }
+        if p.spaces[a].floor != floor || p.spaces[b].floor != floor { continue }
+        if !fixed[a] || !fixed[b] { p.links[k].door.position = .None }
+        if p.door(p.spaces[a], p.spaces[b], p.links[k].door) is .None { p.links.swap_remove(k) ?? return false }
+    }
+    p.connect_floor(floor)
+    p.connect_closed_rooms(true)
+    p.turn_furniture(floor)
+    for i in 0..before.spaces.len() {
+        if p.spaces[i].floor != floor || p.spaces[i].kind == .Stairs { continue }
+        if fixed[i] { p.spaces[i] = before.spaces[i].clone() } else if !p.settle_moved_room(before, i) { return false }
+    }
+    p.full_review().concerns.len() <= accepted
+}
+
+pub fn Plan.other_layouts(p: Plan, floor: i32, kept: [i32], most: u64, skip: u64 = 0) -> Vec<Plan> {
+    let plans: Vec<Plan> = []
+    let fixed = [s.kind is .Stairs | .Balcony | .Parking | .Garden | .Cutout || kept.any({ id => id == s.id }) for s in p.spaces]
+    let .Some(search) = p.alternative_search(floor, fixed) else { return plans }
+    search.try_exchanges(p)
+    search.try_reflections(p)
+    search.try_divisions(p)
+    let accepted = p.full_review().concerns.len()
+    let was_valid = p.has_valid_projections()
+    let left = skip
+    let order: Vec<u64> = [i for i in 0..search.found.len()]
+    order.sort_by({ a, b => search.found[a].cost.cmp(search.found[b].cost) })
+    for k in order {
+        if plans.len() == most { break }
+        let next = p.clone()
+        for i in 0..search.trial.len() { next.spaces[search.floor_rooms.rooms[i].index].bounds = search.found[k].bounds[i] }
+        if (was_valid && !next.has_valid_projections()) || !next.settle_moved_rooms(p, floor, fixed, accepted) { continue }
+        if left > 0 {
+            left -= 1
+            continue
+        }
+        next.mode = .Manual
+        plans.push(next)
+    }
+    plans
+}

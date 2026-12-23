@@ -1,0 +1,141 @@
+namespace house
+
+@derive(Copy, Eq, std.Name, std.Variants, std.arena.Ordinal)
+pub enum FloorIdea {
+    @std.Name(text: "Garden + car") GardenAndCar
+    @std.Name(text: "Hall + kitchen") HallAndKitchen
+    @std.Name(text: "2 bedrooms") TwoBedrooms
+    @std.Name(text: "1-bed home") OneBedHome
+    @std.Name(text: "2-bed home") TwoBedHome
+    @std.Name(text: "3 bedrooms") ThreeBedrooms
+    @std.Name(text: "Bedroom + office") BedroomAndOffice
+    @std.Name(text: "2 beds + balcony") TwoBedsAndBalcony
+    @std.Name(text: "Hall + balcony") HallAndBalcony
+}
+
+fn FloorIdea.bedrooms(idea: FloorIdea) -> i32 {
+    match idea {
+        .GardenAndCar | .HallAndKitchen | .HallAndBalcony => 0
+        .OneBedHome | .BedroomAndOffice => 1
+        .TwoBedrooms | .TwoBedHome | .TwoBedsAndBalcony => 2
+        .ThreeBedrooms => 3
+    }
+}
+
+fn FloorIdea.has_living(idea: FloorIdea) -> bool { idea is .HallAndKitchen | .OneBedHome | .TwoBedHome | .HallAndBalcony }
+
+fn FloorIdea.has_balcony(idea: FloorIdea) -> bool { idea is .TwoBedsAndBalcony | .HallAndBalcony }
+
+fn FloorIdea.fallback(idea: FloorIdea) -> Option<FallbackLayout> {
+    match idea {
+        .GardenAndCar => .Some(.ParkingGarden)
+        .HallAndKitchen => .Some(.Living)
+        .TwoBedrooms => .Some(.Bedrooms)
+        .OneBedHome => .Some(.Home)
+        _ => .None
+    }
+}
+
+@derive(Copy)
+priv struct Reflection { site: Rect, across: bool, along: bool }
+
+priv fn Reflection.apply(m: Reflection, r: Rect) -> Rect {
+    rect(
+        if m.across { m.site.x + m.site.right() - r.right() } else { r.x }
+        if m.along { m.site.y + m.site.bottom() - r.bottom() } else { r.y }
+        r.w
+        r.h
+    )
+}
+
+fn Plan.reflection_around(p: Plan, stairs: Rect) -> Option<Reflection> {
+    let site = p.plot.site()
+    let tolerance = mm(20.0)
+    let across = (stairs.right() - site.right()).abs() >= tolerance
+    let along = (stairs.y - site.y).abs() >= tolerance
+    if (across && (stairs.x - site.x).abs() >= tolerance) || (along && (stairs.bottom() - site.bottom()).abs() >= tolerance) { return .None }
+    let x = if across { stairs.x } else { site.x }
+    let y = if along { site.y } else { stairs.y }
+    let right = if across { site.right() } else { stairs.right() }
+    let base = if along { stairs.bottom() } else { site.bottom() }
+    .Some(Reflection { site: rect(x, y, right - x, base - y), across, along })
+}
+
+fn Plan.with_idea_around(p: Plan, floor: i32, stairs: u64, idea: FloorIdea, balcony: bool) -> Option<Plan> {
+    let steps = p.spaces[stairs].bounds
+    let reflection = p.reflection_around(steps)?
+    let corner = reflection.apply(steps)
+    let options = HomeOptions {
+        ground: if floor > 0 { .ParkingOnly } else { .LivingRooms }
+        bedrooms: idea.bedrooms()
+        office: idea == .BedroomAndOffice
+        balcony
+        variant: p.requirements.variant
+    }
+    let program = FloorProgram { site: reflection.site, stairs: corner, options, bedrooms: options.bedrooms, sleeping: !idea.has_living(), allowance: p.wall_allowance() }
+    let layout = program.layout()?
+    layout.round(reflection.site, corner, p.rounding_step())
+    for room in mut layout.rooms { room.bounds = reflection.apply(room.bounds) }
+    let next = p.clone()
+    let first = p.spaces.len()
+    let lower: Option<i32> = .None
+    if !next.add_layout(floor, layout.rooms, .None, mut lower) { return .None }
+    next.connect_nearest(p.spaces[stairs].id)
+    next.suggest_interiors(first)
+    next.turn_furniture(floor)
+    next.clear_suggested_doors(first)
+    .Some(next)
+}
+
+fn Plan.is_sound_on(p: Plan, floor: i32) -> bool {
+    p.concerns_on(floor) == 0 && !p.spaces.any({ s => s.floor == floor && p.misfit(s) is .Some(_) })
+}
+
+fn Plan.with_idea_beside(p: Plan, floor: i32, stairs: u64, idea: FloorIdea) -> Option<Plan> {
+    if !idea.has_balcony() {
+        let next = p.with_idea_around(floor, stairs, idea, false)?
+        return if next.is_sound_on(floor) { .Some(next) } else { .None }
+    }
+    if p.with_idea_around(floor, stairs, idea, false) is .Some(plain) && plain.with_projecting_balcony(floor) is .Some(next) && next.is_sound_on(floor) { return .Some(next) }
+    let next = p.with_idea_around(floor, stairs, idea, true)?
+    if next.is_sound_on(floor) { .Some(next) } else { .None }
+}
+
+fn Plan.with_floor_idea(p: Plan, floor: i32, idea: FloorIdea) -> Option<Plan> {
+    if idea == .GardenAndCar || floor < 0 || floor >= p.floors || (idea.has_balcony() && floor == 0) { return .None }
+    let base = p.clone()
+    if floor > 0 && !base.has_stairs_from(floor - 1) { let _ = base.align_stairs(floor - 1) }
+    let present = [i for i in 0..base.spaces.len() if base.spaces[i].floor == floor]
+    if present.len() > 1 || (present.len() == 1 && base.spaces[present[0]].kind != .Stairs) { return .None }
+    if present.len() == 1 { return base.with_idea_beside(floor, present[0], idea) }
+    let site = p.plot.site()
+    for size in STAIR_SIZES {
+        if size.width > site.w || size.depth > site.h { continue }
+        let next = base.clone()
+        if next.add_space(floor, .Stairs, rect(site.right() - size.width, site.y, size.width, size.depth)) is .None { continue }
+        if next.with_idea_beside(floor, next.spaces.len() - 1, idea) is .Some(found) { return .Some(found) }
+    }
+    .None
+}
+
+pub fn Plan.furnished(p: Plan, floor: i32, idea: FloorIdea) -> Option<Plan> {
+    if p.with_floor_idea(floor, idea) is .Some(next) { return .Some(next) }
+    let layout = idea.fallback()?
+    if floor > 0 && p.is_first_room_above(floor) {
+        let next = p.clone()
+        if next.align_stairs(floor - 1) { return next.filled_floor(floor, layout) }
+    }
+    p.filled_floor(floor, layout)
+}
+
+fn Plan.with_cleared_floor(p: Plan, floor: i32) -> Plan {
+    let next = p.clone()
+    let i = next.spaces.len()
+    while i > 0 {
+        i -= 1
+        if next.spaces[i].floor == floor && !(next.spaces[i].kind is .Stairs | .Cutout) { next.remove_space(next.spaces[i].id) }
+    }
+    next
+}
+
+pub fn Plan.with_floor_replaced(p: Plan, floor: i32, idea: FloorIdea) -> Option<Plan> { p.with_cleared_floor(floor).furnished(floor, idea) }

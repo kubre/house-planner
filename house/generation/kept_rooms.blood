@@ -1,0 +1,112 @@
+namespace house
+
+fn Plan.with_suggested_furniture(p: Plan) -> Plan {
+    let next = p.clone()
+    let turns = p.plot.main_road.across().index()
+    let style = p.requirements.style()
+    let has_garden = false
+    for s in mut next.spaces {
+        s.decor = s.suggested_decor(style, has_garden)
+        if s.kind == .Garden { has_garden = true }
+        if s.kind != .Stairs { s.turns = turns }
+    }
+    for floor in 0i32..next.floors { next.turn_furniture(floor) }
+    next.clear_suggested_doors(0)
+    next
+}
+
+fn Plan.matching_room(p: Plan, old: Space, matched: [bool]) -> Option<u64> {
+    let found: Option<u64> = .None
+    for j in 0..p.spaces.len() {
+        if p.spaces[j].kind != old.kind || matched[j] { continue }
+        if p.spaces[j].floor == old.floor { return .Some(j) }
+        if found is .None { found = .Some(j) }
+    }
+    found
+}
+
+fn Plan.has_suggested_decor(p: Plan, i: u64) -> bool {
+    let style = p.requirements.style()
+    let s = p.spaces[i]
+    s.decor == s.suggested_decor(style) || (s.kind == .Garden && s.decor == s.suggested_decor(style, true))
+}
+
+fn Plan.keep_room_details(mut p: Plan, source: Plan) {
+    let entrance = source.entrance.room()
+    if source.entrance.door == .Removed { p.entrance = source.entrance }
+    let plain = Decor {}
+    if source.spaces.all({ s => s.name.is_empty() && s.decor == plain && s.id != entrance }) { return }
+    let matched = [false for _ in p.spaces]
+    let suggested: Option<Plan> = .None
+    for i in 0..source.spaces.len() {
+        let old = source.spaces[i].clone()
+        let .Some(next) = p.matching_room(old, matched) else { continue }
+        matched[next] = true
+        if source.entrance.door is .Placed { side, position, .. } && old.id == entrance && p.spaces[next].floor == 0 {
+            p.entrance = Entrance { door: .Placed { room: p.spaces[next].id, side, position }, ..source.entrance }
+        }
+        if !old.name.is_empty() { p.spaces[next].name = old.name.clone() }
+        if source.mode == .FitToLand {
+            if source.has_suggested_decor(i) { continue }
+            let usual = suggested ?? source.with_suggested_furniture()
+            let unchanged = old.decor == usual.spaces[i].decor && old.turns == usual.spaces[i].turns
+            suggested = .Some(usual)
+            if unchanged { continue }
+        }
+        if !old.decor.pieces.is_empty() || old.decor.setup == .Individual { p.spaces[next].turns = old.turns }
+        p.spaces[next].decor = old.decor
+    }
+}
+
+fn HomeOptions.replaces(o: HomeOptions, room: Space) -> bool {
+    match room.kind {
+        .Stairs | .Passage | .Bedroom => true
+        .Custom => room.wall_free
+        .Office => !o.office
+        .Dining => !o.dining
+        .Balcony => !o.balcony
+        .Garden => !(o.ground is .GardenOnly | .GardenAndParking)
+        .Parking => !(o.ground is .ParkingOnly | .GardenAndParking)
+        _ => false
+    }
+}
+
+fn Plan.with_kept_room(p: Plan, room: Space) -> Option<Plan> {
+    let outside = room.kind is .Parking | .Garden
+    let first = if outside || p.requirements.ground == .LivingRooms { 0 } else { 1 }
+    let count = (if outside { 1 } else { p.floors }) - first
+    let preferred = if room.floor >= first && room.floor < first + count { room.floor - first } else { 0 }
+    for offset in 0i32..count {
+        if p.with_room(first + (preferred + offset) % count, room.kind) is .Some(added) { return .Some(Plan { mode: .Manual, ..added.plan }) }
+    }
+    .None
+}
+
+fn Plan.with_rooms_of(home: Plan, source: Plan) -> Option<Plan> {
+    if source.spaces.is_empty() { return .Some(home.clone()) }
+    let next = home.clone()
+    if source.mode == .Manual {
+        let available = [next.spaces.count({ s => s.kind == kind }) for kind in Kind.values()]
+        for room in source.spaces {
+            if next.requirements.replaces(room) { continue }
+            let kind = room.kind.index()
+            if available[kind] > 0 { available[kind] -= 1 } else { next = next.with_kept_room(room)? }
+        }
+    }
+    next.keep_room_details(source)
+    .Some(next)
+}
+
+fn Plan.fitted_home_with_rooms(p: Plan, source: Plan, options: HomeOptions, stairs: Option<u64> = .None) -> Option<Plan> {
+    let home = p.fitted_home(options, stairs)?
+    if home.with_rooms_of(source) is .Some(found) { return .Some(found) }
+    if options.floor_count != 0 { return .None }
+    let most = 1 + (if options.ground != .LivingRooms { 1 } else { 0 }) + (if options.bedrooms > 0 || options.office { 1 } else { 0 }) + (if options.bedrooms >= 2 { 1 } else { 0 })
+    for floor_count in home.floors + 1..=most {
+        let .Some(larger) = p.fitted_home(HomeOptions { floor_count, ..options }, stairs) else { continue }
+        let .Some(found) = larger.with_rooms_of(source) else { continue }
+        found.requirements.floor_count = 0
+        return .Some(found)
+    }
+    .None
+}

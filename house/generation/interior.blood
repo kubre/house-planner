@@ -1,0 +1,186 @@
+namespace house
+
+@derive(Copy, Eq, std.Enum)
+enum HomeStyle { Grove, Hearth, Loft }
+
+fn HomeOptions.style(o: HomeOptions) -> HomeStyle { match o.variant % 3 { 0 => .Grove, 1 => .Hearth, _ => .Loft } }
+
+fn Appearance.styled(a: Appearance, style: HomeStyle) -> Appearance {
+    match style {
+        .Grove => Appearance { finish: .Ivory, roof: .Hip, cladding: .Wood, cover: .Copper, ..a }
+        .Hearth => Appearance { finish: .Sandstone, roof: .Flat, cladding: .FiredBrick, cover: .Matching, ..a }
+        .Loft => Appearance { finish: .Slate, roof: .SingleSlope, cladding: .Limestone, cover: .Zinc, ..a }
+    }
+}
+
+fn Plan.suggest_exterior(mut p: Plan, source: Plan) {
+    let plain = Appearance { finish: .Ivory, roof: .Flat, cladding: .Wood, cover: .Matching, ..p.appearance }
+    let unchanged = (source.spaces.is_empty() && source.appearance == plain)
+        || (source.mode == .FitToLand && source.appearance == plain.styled(source.requirements.style()))
+    if unchanged { p.appearance = plain.styled(p.requirements.style()) }
+}
+
+fn Rect.garden_setup(r: Rect, style: HomeStyle, second: bool) -> Setup {
+    let choice: Setup = match style {
+        .Grove => if second { .GardenPatio } else { .Orchard }
+        .Hearth => if second { .VegetableGarden } else { .GardenPatio }
+        .Loft => if second { .FlowerGarden } else { .VegetableGarden }
+    }
+    if choice.fits_either_way(r) { choice } else if Setup.FlowerGarden.fits_either_way(r) { .FlowerGarden } else { .Lawn }
+}
+
+fn Rect.deck_setup(r: Rect, style: HomeStyle) -> Setup {
+    let choice: Setup = match style { .Grove => .RoofGarden, .Hearth => .OutdoorDining, .Loft => .SunDeck }
+    if choice.fits_either_way(r) { choice } else if Setup.Bistro.fits_either_way(r) { .Bistro } else { .Automatic }
+}
+
+fn Decor.suggest_kitchen(mut d: Decor, r: Rect, style: HomeStyle, compact: bool) {
+    d.oven = true
+    d.lamp = if compact { .Downlights } else { .LinearPendant }
+    match style {
+        .Grove => {
+            d.sink = .Drainboard
+            d.storage = .Mixed
+            d.fridge = .CabinetPanel
+            d.cooktop = .Induction
+        }
+        .Hearth => {
+            d.sink = .Twin
+            d.storage = .OpenShelves
+            d.fridge = .CabinetPanel
+            d.cooktop = .Gas
+            if r.shorter() >= 13.0 { d.setup = .Island }
+        }
+        .Loft => {
+            d.sink = .Single
+            d.storage = .FullCabinets
+            d.fridge = .BlackSteel
+            d.cooktop = .Induction
+        }
+    }
+    if compact { d.tile = .Matching }
+}
+
+fn Decor.suggest_bath(mut d: Decor, style: HomeStyle) {
+    d.shower = if style == .Loft { .Dual } else { .Rain }
+    d.toilet = match style { .Grove => .WallHung, .Hearth => .FloorMounted, .Loft => .Washlet }
+    d.rinse_spray = true
+    d.lamp = .Downlights
+}
+
+fn Decor.suggest_living(mut d: Decor, kind: Kind, r: Rect, style: HomeStyle, compact: bool) {
+    let feature: WallFinish = match style { .Grove => .Moss, .Hearth => .Clay, .Loft => .OakSlats }
+    if !compact { d.walls[Side.Back.index()].finish = if kind == .Bedroom { .OakSlats } else { feature } }
+    d.walls[Side.Right.index()].art = match style { .Grove => .Leaf, .Hearth => .SunPrints, .Loft => .Landscape }
+    d.lamp = if compact { .Downlights } else { match style { .Grove => .WovenShade, .Hearth => .GlobeCluster, .Loft => .LinearPendant } }
+    if kind is .Bedroom | .Hall { for wall in mut d.walls { wall.window.cover = if style == .Loft { .SlattedBlind } else { .Drapes } } }
+    if kind == .Office && style == .Grove && r.shorter() >= 9.0 { d.setup = .ReadingRoom }
+    if kind == .Dining && style == .Hearth && r.shorter() >= 10.0 { d.setup = .RoundTable }
+}
+
+fn Space.suggested_decor(room: Space, style: HomeStyle, second_garden: bool = false) -> Decor {
+    let kind = room.kind
+    let r = room.bounds
+    let d = Decor {}
+    if kind == .Garden { d.setup = r.garden_setup(style, second_garden) }
+    if kind == .Parking && style == .Loft && Setup.CarAndBike.fits_either_way(r) { d.setup = .CarAndBike }
+    if kind.is_deck() { d.setup = r.deck_setup(style) }
+    if kind is .Garden | .Parking | .Balcony | .Terrace { return d }
+    let shared = kind is .Hall | .Kitchen | .Office
+    let palette: Palette = match style {
+        .Grove => if shared { .Sage } else { .Natural }
+        .Hearth => if shared { .Terracotta } else { .Walnut }
+        .Loft => if shared { .Indigo } else { .Graphite }
+    }
+    d.apply(kind, palette.style_for(kind))
+    let compact = r.area() < 200.0 || r.shorter() < 13.0
+    match kind {
+        .Kitchen => d.suggest_kitchen(r, style, compact)
+        .Bath => d.suggest_bath(style)
+        .Hall | .Bedroom | .Office | .Dining => d.suggest_living(kind, r, style, compact)
+        _ => ()
+    }
+    d
+}
+
+fn Plan.suggest_interiors(mut p: Plan, first: u64) {
+    let style = p.requirements.style()
+    let open_ground = p.requirements.ground != .LivingRooms
+    let has_garden = false
+    for i in first..p.spaces.len() {
+        let kind = p.spaces[i].kind
+        p.spaces[i].decor = p.spaces[i].suggested_decor(style, has_garden)
+        if kind == .Garden { has_garden = true }
+        if p.spaces[i].floor == 0 && open_ground && (kind == .Passage || (kind == .Stairs && style == .Loft)) { p.spaces[i].wall_free = true }
+    }
+    for k in 0..p.links.len() {
+        if !p.links[k].automatic { continue }
+        let .Some(a) = p.position(p.links[k].a) else { continue }
+        let .Some(b) = p.position(p.links[k].b) else { continue }
+        if a < first || b < first || p.spaces[a].floor != p.spaces[b].floor { continue }
+        let one = p.spaces[a].kind
+        let two = p.spaces[b].kind
+        if one is .Hall | .Kitchen | .Dining && two is .Hall | .Kitchen | .Dining {
+            p.links[k].door.kind = if style == .Hearth { .Archway } else { .OpenPassage }
+            p.links[k].door.width = match style { .Grove => 15000, .Hearth => 19000, .Loft => 24000 }
+        } else if one == .Bath || two == .Bath { p.links[k].door.kind = .PocketDoor }
+    }
+}
+
+fn Plan.move_blocking_fixture(mut p: Plan, i: u64, b: Blockage) -> bool {
+    let set = p.fittings(p.spaces[i])
+    let quarters = p.spaces[i].facing()
+    let size = p.spaces[i].bounds.size(quarters)
+    let entry = p.spaces[i].bounds.local(b.door.center, quarters)
+    let clear = set.clear
+    let x = if entry.x < clear.mid_x() { clear.right() } else { clear.x }
+    let y = if entry.y < clear.mid_y() { clear.bottom() } else { clear.y }
+    for target in [point(x, y), point(x, clear.mid_y()), point(clear.mid_x(), y), point(x, entry.y), point(entry.x, y)] {
+        if !p.spaces[i].decor.move_fixture(set, b.piece, target, size.width, size.depth) { continue }
+        let next = p.fittings(p.spaces[i])
+        if !next.restored && next.pieces.len() == set.pieces.len() && p.blockage(p.spaces[i], true) is .None { return true }
+        p.spaces[i].decor.pieces.clear()
+    }
+    false
+}
+
+fn Plan.leave_aisle(mut p: Plan, i: u64, piece: u64) -> bool {
+    let original = p.spaces[i].clone()
+    let set = p.fittings(original)
+    let article = set.pieces[piece].article
+    let clear = set.clear
+    let sizes: Vec<Size> = [article.size()]
+    if article.size_range() is .Some(range) { sizes.push(range.least) }
+    p.spaces[i].turns = original.facing()
+    for size in sizes {
+        for turn in 0u64..4 {
+            let s = size.turned(turn)
+            if s.width <= clear.w && s.depth <= clear.h {
+                let dx = ((clear.w - s.width) * 0.5).min((mm(950.0) - (clear.w - s.width) * 0.5).max(0.0))
+                let dy = ((clear.h - s.depth) * 0.5).min((mm(950.0) - (clear.h - s.depth) * 0.5).max(0.0))
+                for shift in [point(-dx, 0.0), point(dx, 0.0), point(0.0, -dy), point(0.0, dy)] {
+                    if shift.x == 0.0 && shift.y == 0.0 { continue }
+                    if !set.put(piece, Wish { article, turn, center: point(clear.mid_x() + shift.x, clear.mid_y() + shift.y), size: .Some(size) }) { continue }
+                    p.spaces[i].decor.store(set)
+                    if p.blockage(p.spaces[i], true) is .None && p.furniture_fits(p.spaces[i]) { return true }
+                }
+                if original.kind == .Dining && turn > 0 { break }
+            }
+        }
+    }
+    p.spaces[i] = original
+    false
+}
+
+fn Plan.clear_suggested_doors(mut p: Plan, first: u64) {
+    for i in first..p.spaces.len() {
+        let kind = p.spaces[i].kind
+        if kind is .Stairs | .Passage { continue }
+        let .Some(b) = p.blockage(p.spaces[i], true) else { continue }
+        if kind == .Bath && p.move_blocking_fixture(i, b) { continue }
+        if kind == .Dining && p.leave_aisle(i, b.piece) { continue }
+        if p.clear_doorway(i, true) { continue }
+        if kind == .Balcony { p.spaces[i].decor.setup = .Planters }
+        if kind is .Office | .Hall | .Bedroom { let _ = p.leave_aisle(i, b.piece) }
+    }
+}

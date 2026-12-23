@@ -1,0 +1,114 @@
+namespace house
+
+@derive(Copy)
+priv struct Growth { stairs: Rect, across: f64, along: f64 }
+
+priv fn Growth.column(g: Growth, x: f64) -> f64 { if x < g.stairs.x { g.stairs.x - (g.stairs.x - x) * g.across } else { x } }
+
+priv fn Growth.row(g: Growth, y: f64) -> f64 { if y > g.stairs.bottom() { g.stairs.bottom() + (y - g.stairs.bottom()) * g.along } else { y } }
+
+fn FloorLayout.grow(mut f: FloorLayout, site: Rect, stairs: Rect) {
+    let left = stairs.x
+    let base = stairs.bottom()
+    let hall: f64 = 0.0
+    for room in f.rooms {
+        left = left.min(room.bounds.x)
+        base = base.max(room.bounds.bottom())
+        if room.kind == .Hall { hall = room.bounds.area() }
+    }
+    let widens = left < stairs.x - EPSILON
+    let deepens = base > stairs.bottom() + EPSILON
+    let across = if widens { ((stairs.x - site.x) / (stairs.x - left)).min(1.25) } else { 1.0 }
+    let along = if deepens { ((site.bottom() - stairs.bottom()) / (base - stairs.bottom())).min(1.25) } else { 1.0 }
+    if hall * across * along > 400.0 {
+        along = limit(400.0 / (hall * across), 1.0, along)
+        across = limit(400.0 / (hall * along), 1.0, across)
+    }
+    if widens && stairs.x - (stairs.x - left) * across < site.x + 2.5 { across = (stairs.x - site.x) / (stairs.x - left) }
+    if deepens && stairs.bottom() + (base - stairs.bottom()) * along > site.bottom() - 2.5 { along = (site.bottom() - stairs.bottom()) / (base - stairs.bottom()) }
+    let growth = Growth { stairs, across, along }
+    for room in mut f.rooms {
+        let r = room.bounds
+        let x = growth.column(r.x)
+        let y = growth.row(r.y)
+        room.bounds = rect(x, y, growth.column(r.right()) - x, growth.row(r.bottom()) - y)
+        f.cost += room.kind.shape_cost(room.bounds) - room.kind.shape_cost(r)
+    }
+}
+
+@derive(Copy)
+priv struct Rounding { site: Rect, stairs: Rect, step: f64, shift: Point }
+
+priv fn Rounding.nearest(r: Rounding, distance: f64, most: f64, shift: f64) -> f64 {
+    if distance < EPSILON || distance > most - EPSILON { distance } else { ((distance / r.step + shift).round() * r.step).min(most) }
+}
+
+priv fn Rounding.column(r: Rounding, x: f64) -> f64 {
+    if x < r.stairs.x { r.stairs.x - r.nearest(r.stairs.x - x, r.stairs.x - r.site.x, r.shift.x) }
+    else { r.site.right() - r.nearest(r.site.right() - x, r.stairs.w, r.shift.x) }
+}
+
+priv fn Rounding.row(r: Rounding, y: f64) -> f64 {
+    let base = r.stairs.bottom()
+    if y > base { base + r.nearest(y - base, r.site.bottom() - base, r.shift.y) } else { r.site.y + r.nearest(y - r.site.y, r.stairs.h, r.shift.y) }
+}
+
+priv fn Rounding.apply(edges: Rounding, room: PlannedRoom) -> Option<Rect> {
+    let r = room.bounds
+    let x = edges.column(r.x)
+    let y = edges.row(r.y)
+    let next = rect(x, y, edges.column(r.right()) - x, edges.row(r.bottom()) - y)
+    if room.kind == .Parking && r.fits_car() && !next.fits_car() { return .None }
+    if next.w < edges.step || next.h < edges.step || (room.kind.misfit(next) is .Some(_) && room.kind.misfit(r) is .None) { return .None }
+    let least = match room.kind { .Passage => 3.75f64, .Bath => 4.5, .Kitchen => 6.75, _ => 0.0 }
+    if next.shorter() < least.min(r.shorter() - EPSILON) { .None } else { .Some(next) }
+}
+
+fn FloorLayout.round(mut f: FloorLayout, site: Rect, stairs: Rect, step: f64) {
+    let shifts = [0.0f64, 0.3, -0.3, 0.49, -0.49]
+    let rounded: Vec<PlannedRoom> = Vec.with_capacity<PlannedRoom>(f.rooms.len())
+    for across in shifts {
+        for along in shifts {
+            let edges = Rounding { site, stairs, step, shift: point(across, along) }
+            rounded.clear()
+            for room in f.rooms {
+                let .Some(bounds) = edges.apply(room) else { break }
+                rounded.push(PlannedRoom { kind: room.kind, bounds })
+            }
+            if rounded.len() == f.rooms.len() {
+                f.rooms = rounded
+                return
+            }
+        }
+    }
+}
+
+fn HomeOptions.private_floors(o: HomeOptions, site: Rect, stairs: Rect) -> Option<Vec<FloorLayout>> {
+    let width = site.w.min(28.0)
+    let depth = (site.h - stairs.h).min(16.0)
+    let lobby = limit(width - stairs.w - 11.5, 5.25, 6.5)
+    let room = width - stairs.w - lobby
+    if room < 9.5 || room > 15.0 || depth < 10.5 || stairs.w < 7.0 || stairs.h < 13.0 || stairs.h > 17.0 || (o.dining && stairs.h < 15.0) { return .None }
+    let x = site.right() - width
+    let y = site.y
+    let split = stairs.bottom()
+    let bath_depth = (stairs.h - 5.5).min(8.0)
+    let bath = rect(stairs.x - lobby, y, lobby, bath_depth)
+    let landing = rect(stairs.x - lobby, bath.bottom(), lobby, stairs.h - bath_depth)
+    let kitchen = if o.dining { stairs.h * 0.5 } else { stairs.h }
+    let front = depth.min(13.5)
+    let living = FloorLayout {}
+    living.add(.Hall, rect(x, split, if o.office { width - stairs.w } else { width }, depth))
+    living.add(.Kitchen, rect(x, y, room, kitchen))
+    if o.dining { living.add(.Dining, rect(x, y + kitchen, room, stairs.h - kitchen)) }
+    living.add(.Passage, landing)
+    living.add(.Bath, bath)
+    if o.office { living.add(.Office, rect(stairs.x, split, stairs.w, depth)) }
+    let sleeping = FloorLayout {}
+    sleeping.add(.Passage, landing)
+    sleeping.add(.Bath, bath)
+    sleeping.add(.Bedroom, rect(x, y, room, stairs.h))
+    sleeping.add(.Bedroom, rect(x, split, width - stairs.w, front))
+    if o.balcony { sleeping.add(.Balcony, rect(stairs.x, split, stairs.w, front)) }
+    .Some([living, sleeping])
+}

@@ -1,0 +1,82 @@
+namespace house
+
+fn FloorLayout.place(mut f: FloorLayout, kind: Kind, r: Rect) { f.rooms.push(PlannedRoom { kind, bounds: r }) }
+
+fn FloorLayout.place_gardens(mut f: FloorLayout, r: Rect, style: HomeStyle) {
+    let last = r
+    if r.h >= 25.0 && r.w >= 10.0 {
+        let front = match style { .Grove => 13.0f64, .Hearth => r.h * 0.54, .Loft => 10.0 }
+        f.place(.Garden, rect(r.x, r.y, r.w, r.h - front))
+        last = rect(r.x, r.bottom() - front, r.w, front)
+    } else if r.w >= 24.0 && r.h >= 12.0 {
+        let first = r.w * 0.53
+        f.place(.Garden, rect(r.x, r.y, first, r.h))
+        last = r.trimmed(.Left, first)
+    }
+    f.place(.Garden, last)
+}
+
+fn FloorLayout.place_narrow_front(mut f: FloorLayout, r: Rect, stairs: Rect, door: f64) {
+    let below = r.h - stairs.h
+    f.place(.Garden, rect(r.x, r.y, r.w - stairs.w, stairs.h))
+    f.place(.Parking, rect(r.x, stairs.bottom(), r.w - door, below))
+    f.place(.Passage, rect(r.right() - door, stairs.bottom(), door, below))
+}
+
+fn FloorLayout.place_front_parking(mut f: FloorLayout, r: Rect, stairs: Rect, strip: f64, door: f64) -> bool {
+    let bay = rect(r.right() - strip, stairs.bottom(), strip - door, r.h - stairs.h)
+    if strip < stairs.w || !bay.fits_car() { return false }
+    f.place(.Parking, bay)
+    f.place(.Passage, rect(bay.right(), bay.y, door, bay.h))
+    if strip - stairs.w >= 2.5 { f.place(.Passage, rect(bay.x, r.y, strip - stairs.w, stairs.h)) }
+    true
+}
+
+fn HomeOptions.outdoor_layout(o: HomeOptions, r: Rect, stairs: Rect) -> Option<FloorLayout> {
+    let f = FloorLayout {}
+    let style = o.style()
+    let has_parking = o.ground != .GardenOnly
+    let has_garden = o.ground != .ParkingOnly
+    let garden: f64 = if o.ground == .GardenAndParking { 4.0 } else { 0.0 }
+    let below = r.h - stairs.h
+    let free = r.w - stairs.w - (if has_parking { 8.0 } else { 0.0 }) - (if has_garden { 4.0 } else { 0.0 })
+    let aisle = if style == .Loft && free >= 2.85 && (r.h >= 15.0 || !has_parking) { free.min(3.5) } else { 0.0 }
+    let entry_below = below >= 2.5 && aisle == 0.0
+    let strip = stairs.w + aisle
+    let garden_x = r.x
+    if aisle > 0.0 { f.place(.Passage, rect(stairs.x - aisle, r.y, aisle, r.h)) }
+    if has_parking {
+        let front = below >= 15.0 && r.w - stairs.w < 8.0 + garden
+        let width = if !has_garden { (if front { r.w } else { r.w - stairs.w }).min(19.0) }
+            else if r.h < 15.0 { 16.0 }
+            else { match style { .Grove => 10.0, .Hearth => 9.0, .Loft => 12.0 } }
+        if front {
+            if r.w < 11.0 { return .None }
+            let door = (r.w - 8.0).min(3.5)
+            if has_garden && r.w < 8.0 + door + garden {
+                if r.w - stairs.w < garden { return .None }
+                f.place_narrow_front(r, stairs, door)
+                return .Some(f)
+            }
+            entry_below = false
+            strip = (width + door).max(stairs.w).min(r.w - garden)
+            if !f.place_front_parking(r, stairs, strip, door) { return .None }
+        } else {
+            width = width.min(r.w - strip - garden)
+            let bay = rect(stairs.x - aisle - width, r.y, width, r.h)
+            if style == .Hearth && has_garden {
+                bay.x = r.x
+                garden_x = bay.right()
+            }
+            if !bay.fits_car() { return .None }
+            f.place(.Parking, bay)
+            strip += width
+        }
+    }
+    if has_garden {
+        if r.w - strip < 4.0 { return .None }
+        f.place_gardens(rect(garden_x, r.y, r.w - strip, r.h), style)
+    }
+    if entry_below { f.place(.Passage, rect(stairs.x, stairs.bottom(), stairs.w, below)) }
+    .Some(f)
+}

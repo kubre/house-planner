@@ -296,7 +296,7 @@ pub fn Plan.quick_add(mut p: Plan, floor: i32, kind: Kind, at: Option<Point> = .
         }
         if kind == .Cutout {
             let size = kind.usual_size()
-            for y in [p.plot.depth() - size.depth, 0.0] { for x in [p.plot.width - size.width, 0.0] {
+            for y in [0.0f64, p.plot.depth() - size.depth] { for x in [p.plot.width - size.width, 0.0] {
                 let corner = rect(x, y, size.width, size.depth)
                 if p.fits(floor, corner, 0, kind) { return p.add_space(floor, kind, corner) }
             } }

@@ -1,0 +1,481 @@
+namespace house
+
+@derive(Copy)
+struct Extent {
+    least_width: f64 = 0.0
+    least_depth: f64 = 0.0
+    width: f64 = 0.0
+    depth: f64 = 0.0
+}
+
+@derive(Copy)
+struct PlannedRoom { kind: Kind, bounds: Rect }
+
+struct FloorLayout {
+    rooms: Vec<PlannedRoom> = []
+    cost: f64 = 0.0
+}
+
+@derive(Copy)
+struct RoomLimits {
+    compact: bool = false
+    allowance: f64 = 0.0
+}
+
+fn room_extent(least_width: f64, least_depth: f64, width: f64, depth: f64) -> Extent { Extent { least_width, least_depth, width, depth } }
+
+fn Kind.extent(kind: Kind, l: RoomLimits = RoomLimits {}) -> Extent {
+    let extra = l.allowance
+    match kind {
+        .Hall => room_extent(8.0 + extra, 10.0, 15.0, 16.0)
+        .Bedroom => room_extent(if l.compact { 7.0 } else { 7.5 + extra }, 8.0 + extra, 12.0, 12.0)
+        .Kitchen => room_extent(if l.compact { 5.0 } else { 6.0 + extra }, 6.0 + extra, 10.0, 10.0)
+        .Bath => room_extent(if l.compact { 3.5 } else { 4.0 + extra }, 5.0 + extra, 6.0, 7.0)
+        .Dining => room_extent(if l.compact { 6.0 } else { 7.0 + extra }, 7.0 + extra, 10.0, 10.0)
+        .Office => room_extent(if l.compact { 5.0 } else { 6.0 + extra }, 6.0 + extra, 9.0, 10.0)
+        .Gym => room_extent(5.0, 7.0, 11.0, 12.0)
+        .Balcony => room_extent(3.5, 4.0, 6.0, 8.0)
+        .Terrace => room_extent(5.0, 5.0, 14.0, 12.0)
+        .Utility => room_extent(5.0, 5.0, 7.0, 7.0)
+        .Custom => room_extent(5.0, 5.0, 10.0, 10.0)
+        .Passage => room_extent(3.0 + extra, 3.0, 4.0, 12.0)
+        _ => room_extent(3.0, 3.0, 4.0, 12.0)
+    }
+}
+
+fn Kind.wing_extent(kind: Kind, l: RoomLimits) -> Extent {
+    let e = kind.extent(l)
+    if l.compact { Extent { least_width: e.least_depth, least_depth: e.least_width, ..e } } else { e }
+}
+
+fn Extent.stack(mut wing: Extent, room: Extent) {
+    wing.least_width = wing.least_width.max(room.least_width)
+    wing.least_depth += room.least_depth
+    wing.width = wing.width.max(room.width)
+    wing.depth += room.depth
+}
+
+fn Extent.line_up(mut row: Extent, room: Extent) {
+    row.least_width += room.least_width
+    row.least_depth = row.least_depth.max(room.least_depth)
+    row.width += room.width
+    row.depth = row.depth.max(room.depth)
+}
+
+fn Kind.shape_cost(kind: Kind, r: Rect) -> f64 {
+    let area = r.area()
+    if kind == .Passage { return 0.9 + area / 106.0 }
+    let width = r.shorter()
+    let excess = (r.longer() / width - (if kind == .Hall { 1.6 } else { 1.95 })).max(0.0)
+    let cost = (if kind == .Hall { 3.9f64 } else { 2.8 }) * excess * excess
+    let usual = kind.extent()
+    let x = (r.w / usual.width).ln()
+    let y = (r.h / usual.depth).ln()
+    cost += (x * x + y * y) * 2.0 + (x - y) * (x - y)
+    match kind {
+        .Bath => { if area > 75.0 { cost += (area - 75.0) / 20.0 } }
+        .Hall => {
+            if area > 340.0 { cost += (area - 340.0) / 28.0 }
+            if area < 137.0 { cost += (137.0 - area) / 44.0 }
+        }
+        .Kitchen => {
+            if area > 200.0 { cost += (area - 200.0) / 55.0 }
+            if width < 8.0 { cost += (8.0 - width) * 0.85 }
+            if area < 80.0 { cost += (80.0 - area) * 0.08 }
+        }
+        .Bedroom => {
+            if area > 200.0 { cost += (area - 200.0) / 40.0 }
+            if width < 10.0 { cost += (10.0 - width) * 1.05 }
+            if area < 98.0 { cost += (98.0 - area) * 0.097 }
+        }
+        .Office => { if width < 6.5 { cost += 6.5 - width } }
+        _ => ()
+    }
+    cost
+}
+
+fn FloorLayout.add(mut f: FloorLayout, kind: Kind, r: Rect) {
+    f.rooms.push(PlannedRoom { kind, bounds: r })
+    f.cost += kind.shape_cost(r)
+}
+
+fn FloorLayout.clear(mut f: FloorLayout) {
+    f.rooms.clear()
+    f.cost = 0.0
+}
+
+fn FloorLayout.has_same_arrangement(a: FloorLayout, b: FloorLayout) -> bool {
+    a.rooms.all { room => room.kind == .Passage || b.rooms.any({ other => room.kind == other.kind && room.bounds.center().distance(other.bounds.center()) < 4.0 }) }
+}
+
+fn FloorLayout.separates_table(f: FloorLayout) -> bool {
+    let kitchen = Rect {}
+    let table = Rect {}
+    for room in f.rooms {
+        if room.kind == .Kitchen { kitchen = room.bounds }
+        if room.kind == .Dining { table = room.bounds }
+    }
+    kitchen.shared_length(table) < 4.0
+}
+
+fn FloorLayout.lacks_bedroom_bath(f: FloorLayout) -> bool {
+    let baths: u64 = 0
+    for bath in f.rooms {
+        if bath.kind != .Bath { continue }
+        baths += 1
+        for room in f.rooms { if room.kind == .Bedroom && bath.bounds.shared_length(room.bounds) >= 3.0 { return false } }
+    }
+    baths > 1
+}
+
+struct LayoutSearch {
+    site: Rect
+    stairs: Rect
+    common: Kind
+    limits: RoomLimits = RoomLimits {}
+    hall_weight: f64 = 1.0
+    flexible: bool = false
+    dining: bool = false
+    sleeping: bool = false
+    usual: Option<FloorLayout> = .None
+    best: FloorLayout = FloorLayout { cost: std.f64.INFINITY }
+    trial: FloorLayout = FloorLayout {}
+}
+
+@derive(Copy)
+struct FloorFrame {
+    turned: bool
+    site: Rect
+    width: f64
+    depth: f64
+}
+
+fn Rect.frame(site: Rect, turned: bool) -> FloorFrame {
+    FloorFrame { turned, site, width: if turned { site.h } else { site.w }, depth: if turned { site.w } else { site.h } }
+}
+
+fn FloorFrame.from_corner(f: FloorFrame, r: Rect) -> Rect {
+    if f.turned { rect(f.site.right() - r.bottom(), f.site.y + f.site.h - r.right(), r.h, r.w) } else { r.moved(f.site.x, f.site.y) }
+}
+
+fn LayoutSearch.found(s: LayoutSearch) -> bool { !s.best.rooms.is_empty() }
+
+fn LayoutSearch.has_stairs(s: LayoutSearch) -> bool { s.stairs.w > 0.0 }
+
+fn LayoutSearch.stair_size(s: LayoutSearch, turned: bool) -> Size { s.stairs.size(if turned { 1 } else { 0 }) }
+
+fn LayoutSearch.sized_frame(s: LayoutSearch, turned: bool, width: f64, depth: f64) -> FloorFrame {
+    let site = s.site
+    let w = site.w.min(if turned { depth } else { width })
+    let h = site.h.min(if turned { width } else { depth })
+    if w + 3.0 > site.w { w = site.w }
+    if h + 3.0 > site.h { h = site.h }
+    let r = if s.has_stairs() { rect(site.right() - w, site.y, w, h) } else { rect(site.mid_x() - w * 0.5, site.mid_y() - h * 0.5, w, h) }
+    r.frame(turned)
+}
+
+fn LayoutSearch.is_too_costly(s: LayoutSearch) -> bool { s.trial.cost >= s.best.cost }
+
+fn LayoutSearch.consider(mut s: LayoutSearch, frame: FloorFrame, checks_table: bool = true) {
+    if s.flexible { s.trial.cost += 8.0 * (frame.site.longer() / frame.site.shorter() - 2.2).max(0.0) }
+    if s.is_too_costly() { return }
+    if checks_table && s.dining && !s.sleeping && s.trial.separates_table() { s.trial.cost += 7.0 }
+    if s.is_too_costly() { return }
+    if s.trial.lacks_bedroom_bath() { s.trial.cost += 6.0 }
+    if s.is_too_costly() { return }
+    for room in mut s.trial.rooms { room.bounds = frame.from_corner(room.bounds) }
+    if s.usual is .Some(usual) && s.trial.has_same_arrangement(usual) { return }
+    std.mem.swap(mut s.best, mut s.trial)
+}
+
+fn LayoutSearch.plan_wings(mut s: LayoutSearch, rooms: [Kind], turned: bool, ground: bool) {
+    let stairs = s.stair_size(turned)
+    let center = s.common.extent(s.limits)
+    if s.common == .Hall { center.width *= s.hall_weight }
+    let frame = s.site.frame(turned)
+    if frame.depth < center.least_depth { return }
+    let sizes = [kind.wing_extent(s.limits) for kind in rooms]
+    for mask in 0u64..(1u64 << rooms.len()) {
+        let sides: [Extent; 2] = [Extent {}; 2]
+        for i in 0..sizes.len() { sides[(mask >> i) & 1].stack(sizes[i]) }
+        let entry: f64 = if ground && turned && sides[0].depth > 0.0 { 3.5 } else { 0.0 }
+        if s.flexible {
+            let depth = center.depth.max((sides[0].depth + entry).max(sides[1].depth + stairs.depth))
+            let middle = if s.common == .Hall { limit(400.0 / depth, 11.0, center.width) } else { center.width }
+            let width = sides[0].width + middle + (if s.has_stairs() { stairs.width } else { sides[1].width })
+            frame = s.sized_frame(turned, width * 1.1, depth * 1.08)
+        }
+        let w = frame.width
+        let h = frame.depth
+        if sides[0].least_depth > h - entry || sides[1].least_depth > h - stairs.depth + EPSILON || (s.has_stairs() && sides[1].least_width > stairs.width) { continue }
+        let least = center.least_width + sides[0].least_width + (if s.has_stairs() { stairs.width } else { sides[1].least_width })
+        if least > w + EPSILON { continue }
+        let extra = w - least
+        let total = sides[0].width + center.width + (if s.has_stairs() { 0.0 } else { sides[1].width })
+        let left = sides[0].least_width + extra * sides[0].width / total
+        let right = if s.has_stairs() { stairs.width } else { sides[1].least_width + extra * sides[1].width / total }
+        let middle = w - left - right
+        if s.common == .Passage && left > 0.0 && middle > 5.0 {
+            left += middle - 5.0
+            middle = 5.0
+        }
+        s.trial.clear()
+        s.trial.add(s.common, rect(left, 0.0, middle, h))
+        if entry > 0.0 { s.trial.add(.Passage, rect(0.0, 0.0, left, entry)) }
+        let top = [entry, stairs.depth]
+        for i in 0..rooms.len() {
+            if s.is_too_costly() { break }
+            let k = (mask >> i) & 1
+            let spare = h - (if k == 1 { stairs.depth } else { entry }) - sides[k].least_depth
+            let depth = sizes[i].least_depth + sizes[i].depth / sides[k].depth * spare
+            let r = if k == 1 { rect(w - right, top[1], right, depth) } else { rect(0.0, top[0], left, depth) }
+            s.trial.add(rooms[i], r)
+            if rooms[i] == .Balcony && (k == 1 || turned) && r.y > EPSILON && r.bottom() < h - EPSILON { s.trial.cost += 2.0 }
+            top[k] += depth
+        }
+        if s.has_stairs() && sides[1].depth == 0.0 { s.trial.cost += stairs.width * (h - stairs.depth) / 15.0 }
+        s.consider(frame)
+    }
+}
+
+fn LayoutSearch.plan_row(mut s: LayoutSearch, rooms: [Kind], turned: bool) {
+    let stairs = s.stair_size(turned)
+    let frame = s.site.frame(turned)
+    let has_hall = s.common == .Hall
+    let h = if s.sleeping && s.has_stairs() { stairs.depth } else { frame.depth }
+    let path = if s.sleeping { (h * 0.35).min(4.2) } else { (h * 0.27).min(4.0) }
+    if path < 3.0 || rooms.len() < 2 { return }
+    let least: f64 = if has_hall { 8.0 } else { 0.0 }
+    let preferred = if has_hall { 14.0 * s.hall_weight } else { 0.0 }
+    let depth = stairs.depth.max(if has_hall { 16.0 } else { 0.0 })
+    for kind in rooms {
+        let room = kind.extent(s.limits)
+        if h - path < room.least_depth { return }
+        least += room.least_width
+        preferred += room.width
+        depth = depth.max(room.depth + path)
+    }
+    if s.flexible {
+        frame = s.sized_frame(turned, stairs.width + preferred * 1.08, if s.sleeping { h } else { depth })
+        if !s.sleeping { h = frame.depth }
+    }
+    let available = frame.width - stairs.width
+    if least > available { return }
+    let extra = (available - least) / preferred
+    let living = if has_hall { 8.0 + extra * 14.0 * s.hall_weight } else { 0.0 }
+    if living == 0.0 && s.has_stairs() && h - stairs.depth > path - 2.0 { return }
+    let length = available - living
+    s.trial.clear()
+    if living > 0.0 { s.trial.add(.Hall, rect(length, 0.0, living, h)) }
+    s.trial.add(.Passage, rect(0.0, h - path, length, path))
+    let x: f64 = 0.0
+    for kind in rooms {
+        let room = kind.extent(s.limits)
+        let width = room.least_width + extra * room.width
+        s.trial.add(kind, rect(x, 0.0, width, h - path))
+        x += width
+    }
+    s.trial.cost += stairs.width * (h - stairs.depth) / 15.0
+    s.consider(frame, false)
+}
+
+fn LayoutSearch.add_row(mut s: LayoutSearch, area: Rect, rooms: [Kind], row: Extent) {
+    let x = area.x
+    for kind in rooms {
+        let room = kind.extent(s.limits)
+        let width = room.least_width + (area.w - row.least_width) * room.width / row.width
+        s.trial.add(kind, rect(x, area.y, width, area.h))
+        x += width
+    }
+}
+
+fn LayoutSearch.stacked(s: LayoutSearch, rooms: [Kind]) -> Extent {
+    let wing = Extent {}
+    for kind in rooms { wing.stack(kind.wing_extent(s.limits)) }
+    wing
+}
+
+fn LayoutSearch.plan_cross_passage(mut s: LayoutSearch, rooms: [Kind], turned: bool) {
+    let stairs = s.stair_size(turned)
+    let site = s.site.frame(turned)
+    let count = rooms.len()
+    let path = (3.25 + s.limits.allowance * 0.5).max(3.75)
+    if stairs.depth > 0.0 && stairs.depth < path + 5.0 { return }
+    let hall = Kind.Hall.extent(s.limits)
+    hall.width *= limit(s.hall_weight, 0.8, 1.35)
+    let rear = Extent {}
+    for back in 1..=count {
+        rear.line_up(rooms[back - 1].extent(s.limits))
+        if rear.least_width + stairs.width > site.width || (stairs.depth > 0.0 && rear.least_depth + path > stairs.depth) { break }
+        let front = Extent {}
+        for end in back..=count {
+            if end > back { front.line_up(rooms[end - 1].extent(s.limits)) }
+            let side = s.stacked(rooms[end..count])
+            let least = front.least_width + hall.least_width + side.least_width
+            let least_depth = hall.least_depth.max(front.least_depth.max(side.least_depth))
+            let back_depth = if stairs.depth > 0.0 { stairs.depth - path } else { rear.depth.min(site.depth - path - least_depth) }
+            if least > site.width || back_depth < rear.least_depth || back_depth + path + least_depth > site.depth { continue }
+            let preferred = front.width + hall.width + side.width
+            let width = (rear.width + stairs.width).max(preferred)
+            let depth = back_depth + path + hall.depth.max(front.depth.max(side.depth))
+            let frame = s.sized_frame(turned, width * 1.055, depth * 1.055)
+            let w = frame.width
+            let extra = (w - least) / preferred
+            let left = front.least_width + extra * front.width
+            let right = side.least_width + extra * side.width
+            if w - stairs.width - left < 3.5 { continue }
+            let y = back_depth + path
+            let front_depth = frame.depth - y
+            s.trial.clear()
+            s.trial.add(.Hall, rect(left, y, w - left - right, front_depth))
+            s.trial.add(.Passage, rect(0.0, back_depth, w - stairs.width, path))
+            s.add_row(rect(0.0, 0.0, w - stairs.width, back_depth), rooms[0..back], rear)
+            s.add_row(rect(0.0, y, left, front_depth), rooms[back..end], front)
+            for kind in rooms[end..count] {
+                let room = kind.extent(s.limits)
+                let d = room.least_depth + (front_depth - side.least_depth) * room.depth / side.depth
+                s.trial.add(kind, rect(w - right, y, right, d))
+                y += d
+            }
+            s.consider(frame)
+        }
+    }
+}
+
+fn LayoutSearch.plan_end_hall(mut s: LayoutSearch, rooms: [Kind], turned: bool, ground: bool) {
+    let stairs = s.stair_size(turned)
+    let site = s.site.frame(turned)
+    let count = rooms.len()
+    let hall = Kind.Hall.extent(s.limits)
+    hall.width *= limit(s.hall_weight, 0.82, 1.32)
+    let rear = Extent {}
+    for back in 1..=count {
+        rear.line_up(rooms[back - 1].extent(s.limits))
+        let back_depth = rear.depth.min(site.depth - hall.least_depth)
+        if s.has_stairs() { back_depth = back_depth.min(stairs.depth - 3.55) }
+        if back_depth < rear.least_depth || rear.least_width + stairs.width > site.width { break }
+        for end in back..=count {
+            if end > back && ground && turned { break }
+            if !s.has_stairs() && end < count { continue }
+            let left = s.stacked(rooms[back..end])
+            let side = s.stacked(rooms[end..count])
+            if side.least_width > stairs.width || side.least_depth + stairs.depth > site.depth
+                || left.least_width + hall.least_width + stairs.width > site.width || left.least_depth + back_depth > site.depth { continue }
+            let width = (left.width + hall.width).max(rear.width) + stairs.width
+            let depth = (back_depth + hall.depth.max(left.depth)).max(stairs.depth + side.depth)
+            let frame = s.sized_frame(turned, width * 1.045, depth * 1.035)
+            let w = frame.width
+            let h = frame.depth
+            let extra = w - left.least_width - hall.least_width - stairs.width
+            let first = rooms[0].extent(s.limits)
+            let first_width = first.least_width + (w - stairs.width - rear.least_width) * first.width / rear.width
+            let left_width = (left.least_width + extra * left.width / (left.width + hall.width)).min(first_width - 3.5)
+            if left_width < left.least_width { continue }
+            s.trial.clear()
+            s.trial.add(.Hall, rect(left_width, back_depth, w - left_width - stairs.width, h - back_depth))
+            s.add_row(rect(0.0, 0.0, w - stairs.width, back_depth), rooms[0..back], rear)
+            let y = back_depth
+            for i in back..count {
+                let beside_stairs = i >= end
+                if i == end { y = stairs.depth }
+                let wing = if beside_stairs { side } else { left }
+                let room = rooms[i].extent(s.limits)
+                let spare = h - (if beside_stairs { stairs.depth } else { back_depth }) - wing.least_depth
+                let d = room.least_depth + spare * room.depth / wing.depth
+                s.trial.add(rooms[i], if beside_stairs { rect(w - stairs.width, y, stairs.width, d) } else { rect(0.0, y, left_width, d) })
+                y += d
+            }
+            if s.has_stairs() && side.depth == 0.0 { s.trial.cost += stairs.width * (h - stairs.depth) / 20.0 }
+            s.consider(frame)
+        }
+    }
+}
+
+fn LayoutSearch.plan_central_hall(mut s: LayoutSearch) {
+    let site = s.site
+    let stairs = s.stairs
+    let width = site.w.min(28.0)
+    let living = width - stairs.w
+    let rear = if s.dining { limit(living * 0.6, 8.75, 11.0) } else { 9.0 }
+    let split = (rear + 10.0).max(stairs.h + 5.5)
+    if stairs.w < 6.75 || stairs.h < 13.0 || living < 15.0 || split + 9.5 > site.h { return }
+    let bedroom = width * 0.5
+    if living - bedroom < 3.75 { return }
+    let front = (site.h - split).min(13.0)
+    let x = site.right() - width
+    let y = site.y
+    s.trial.clear()
+    s.trial.add(.Hall, rect(x, y + rear, living, split - rear))
+    s.trial.add(.Kitchen, rect(x, y, if s.dining { living * 0.5 } else { living }, rear))
+    if s.dining { s.trial.add(.Dining, rect(x + living * 0.5, y, living * 0.5, rear)) }
+    s.trial.add(.Bath, rect(stairs.x, stairs.bottom(), stairs.w, split - stairs.h))
+    s.trial.add(.Bedroom, rect(x, y + split, bedroom, front))
+    s.trial.add(.Bedroom, rect(x + bedroom, y + split, bedroom, front))
+    if !s.is_too_costly() { std.mem.swap(mut s.best, mut s.trial) }
+}
+
+@derive(Copy)
+struct FloorProgram {
+    site: Rect
+    stairs: Rect = Rect {}
+    options: HomeOptions
+    bedrooms: i32
+    sleeping: bool = false
+    allowance: f64
+}
+
+fn FloorProgram.kinds(f: FloorProgram) -> Vec<Kind> {
+    let kinds: Vec<Kind> = [Kind.Bedroom for _ in 0i32..f.bedrooms]
+    if !f.sleeping {
+        kinds.push(.Kitchen)
+        if f.options.dining { kinds.push(.Dining) }
+    }
+    if f.options.office { kinds.push(.Office) }
+    kinds.push(.Bath)
+    if f.options.balcony { kinds.push(.Balcony) }
+    kinds
+}
+
+fn FloorProgram.layout(f: FloorProgram) -> Option<FloorLayout> {
+    let options = f.options
+    let style = options.style()
+    let usual: Option<FloorLayout> = .None
+    if options.variant >= 3 { usual = .Some((FloorProgram { options: HomeOptions { variant: options.variant % 3, ..options }, ..f }).layout()?) }
+    let kinds = f.kinds()
+    let target: f64 = if f.sleeping { 80.0 } else { 240.0 }
+    target += f.stairs.area()
+    for kind in kinds { target += kind.extent().width * kind.extent().depth }
+    let flexible = f.site.area() > (target * 1.4).max(900.0)
+    if flexible && f.bedrooms > 2 { kinds.insert(1, .Bath) ?? return .None }
+    let orders: Vec<Vec<Kind>> = if style == .Hearth { [[kinds[kinds.len() - 1 - i] for i in 0..kinds.len()], kinds] } else { [kinds] }
+    let weight = match style { .Grove => 1.0f64, .Hearth => 2.2, .Loft => 0.45 }
+    let central = usual is .None && f.bedrooms == 2 && !f.sleeping && options.ground != .LivingRooms && !options.office && !options.balcony
+    let s = LayoutSearch {
+        site: f.site
+        stairs: f.stairs
+        common: if f.sleeping { .Passage } else { .Hall }
+        hall_weight: if flexible { limit(weight, 0.74, 1.25) } else { weight }
+        flexible
+        dining: options.dining
+        sleeping: f.sleeping
+        usual: move usual
+    }
+    let ground = !f.sleeping && options.ground == .LivingRooms
+    let has_allowance = f.allowance > 0.0
+    for pass in (if has_allowance { 0u64 } else { 1 })..3 {
+        if s.found() { break }
+        s.limits = RoomLimits { compact: pass == 2, allowance: if pass == 0 { f.allowance } else { 0.0 } }
+        for turned in [false, true] {
+            s.plan_wings(orders[0], turned, ground)
+            s.plan_row(orders[0], turned)
+            if f.sleeping || s.limits.compact { continue }
+            for order in orders {
+                s.plan_cross_passage(order, turned)
+                s.plan_end_hall(order, turned, ground)
+            }
+        }
+        if s.found() && pass > 0 && has_allowance { s.best.cost += if pass == 1 { 14.0 } else { 24.0 } }
+    }
+    if central { s.plan_central_hall() }
+    if s.found() { .Some(s.best) } else { .None }
+}

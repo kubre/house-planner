@@ -42,8 +42,8 @@ fn Kind.preferred_width(kind: Kind) -> f64 {
     }
 }
 
-fn Rect.free_parts(region: Rect, taken: [FixedRoom], across: bool) -> Vec<Rect> {
-    let parts: Vec<Rect> = [region]
+fn Rect.free_parts(area: Rect, taken: [FixedRoom], across: bool) -> Vec<Rect> {
+    let parts: Vec<Rect> = [area]
     for room in taken {
         let j = parts.len()
         while j > 0 {
@@ -71,7 +71,7 @@ fn Rect.free_parts(region: Rect, taken: [FixedRoom], across: bool) -> Vec<Rect> 
 }
 
 fn Sections.share_out(mut s: Sections, available: u64, rooms: u64) {
-    let used = available.min(rooms)
+    let used = if available < rooms { available } else { rooms }
     s.groups.clear()
     for i in 0..used {
         let largest = i

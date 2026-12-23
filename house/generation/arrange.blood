@@ -71,27 +71,27 @@ fn Plan.floor_rooms(p: Plan, floor: i32) -> FloorRooms {
     f
 }
 
-fn ArrangementSearch.stair_move_cost(s: ArrangementSearch, stairs: Rect) -> Option<f64> {
-    let cost: f64 = 0.0
+fn ArrangementSearch.with_stair_access(s: ArrangementSearch, cost: f64, stairs: Rect) -> Option<f64> {
+    let total = cost
     for i in 0..s.trial.len() {
         let kind = s.floor_rooms.rooms[i].kind
         let r = s.trial[i]
         let at_front = r.bottom() >= s.site.bottom() - EPSILON
         if kind.misfit(r) is .Some(_) || (s.ground && kind == .Parking && !at_front) { return .None }
         if kind != .Passage { continue }
-        if r.adjoins(stairs) { cost -= 5.0 }
-        if s.ground && at_front { cost -= 6.0 }
-        if r.area() > 55.0 { cost += 0.16 * (r.area() - 55.0) }
+        if r.adjoins(stairs) { total -= 5.0 }
+        if s.ground && at_front { total -= 6.0 }
+        if r.area() > 55.0 { total += 0.16 * (r.area() - 55.0) }
     }
-    .Some(cost)
+    .Some(total)
 }
 
 fn ArrangementSearch.passage_gap(s: ArrangementSearch, sections: Sections) -> Option<Rect> {
     let used = sections.groups.len()
-    if !s.can_add_passage || s.trial.len() < 2 || sections.parts.len() != used + 1 { return .None }
+    if !s.can_add_passage || s.best.len() < 2 || sections.parts.len() != used + 1 { return .None }
     let gap = sections.parts[used]
     let neighbours: u64 = 0
-    for r in s.trial { if gap.adjoins(r) { neighbours += 1 } }
+    for r in s.best { if gap.adjoins(r) { neighbours += 1 } }
     if neighbours >= 2 && gap.shorter() <= 7.0 { .Some(gap) } else { .None }
 }
 
@@ -106,8 +106,8 @@ fn ArrangementSearch.consider(mut s: ArrangementSearch, sections: Sections) {
         change += (r.x - room.bounds.x).abs() + (r.y - room.bounds.y).abs() + (r.w - room.bounds.w).abs() + (r.h - room.bounds.h).abs()
     }
     if s.moving is .Some(stairs) {
-        let .Some(extra) = s.stair_move_cost(stairs) else { return }
-        cost += extra + 0.1 * change / (s.site.w + s.site.h)
+        let .Some(total) = s.with_stair_access(cost, stairs) else { return }
+        cost = total + 0.1 * change / (s.site.w + s.site.h)
     } else if change < EPSILON { return }
     for i in sections.groups.len()..sections.parts.len() { cost += 25.0 * sections.parts[i].area() / s.site.area() }
     cost += s.floor_rooms.access_cost(s.trial)
@@ -120,11 +120,11 @@ fn ArrangementSearch.consider(mut s: ArrangementSearch, sections: Sections) {
 fn ArrangementSearch.run(mut s: ArrangementSearch, alternative: u64) {
     let count = s.trial.len()
     let sequences: Vec<Vec<u64>> = [[i for i in 0..count], [i for i in 0..count]]
-    sequences[1].sort_by({ a, b => s.floor_rooms.rooms[b].share.total_cmp(s.floor_rooms.rooms[a].share) })
+    sequences[1].sort_by({ a, b => s.floor_rooms.rooms[b].share.cmp(s.floor_rooms.rooms[a].share) })
     if sequences[1] == sequences[0] { sequences.truncate(1) }
-    let shifts = count.min(12)
+    let shifts = if count < 12 { count } else { 12 }
     let variants: u64 = if count < 3 { 8 } else { 32 }
-    let order: Vec<u64> = [0; count]
+    let order: Vec<u64> = [0 for _ in 0..count]
     for across in [false, true] {
         let has_stairs = !s.floor_rooms.fixed.is_empty()
         if across && !has_stairs { break }

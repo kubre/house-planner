@@ -1,0 +1,238 @@
+namespace house
+
+@derive(Copy, Eq, std.Name, std.Variants, std.arena.Ordinal)
+pub enum FlatIdea {
+    @std.Name(text: "1 RK") OneRoomKitchen
+    @std.Name(text: "1 BHK") OneBedroom
+    @std.Name(text: "1 BHK + balcony") OneBedroomBalcony
+    @std.Name(text: "2 BHK") TwoBedrooms
+    @std.Name(text: "2 BHK + balcony") TwoBedroomsBalcony
+    @std.Name(text: "3 BHK") ThreeBedrooms
+}
+
+fn FlatIdea.bedrooms(idea: FlatIdea) -> i32 {
+    match idea { .OneRoomKitchen => 0, .OneBedroom | .OneBedroomBalcony => 1, .TwoBedrooms | .TwoBedroomsBalcony => 2, .ThreeBedrooms => 3 }
+}
+
+fn FlatIdea.has_balcony(idea: FlatIdea) -> bool { idea is .OneBedroomBalcony | .TwoBedroomsBalcony }
+
+@derive(Copy, Eq)
+priv enum WingUse { Free, Bedroom, Balcony }
+
+struct FlatChoice { rooms: Vec<PlannedRoom>, score: f64 }
+
+struct GridLines { across: Vec<f64> = [], along: Vec<f64> = [] }
+
+fn GridLines.add(mut g: GridLines, r: Rect) {
+    for x in [r.x, r.right()] { if !g.across.contains(x) { g.across.push(x) } }
+    for y in [r.y, r.bottom()] { if !g.along.contains(y) { g.along.push(y) } }
+}
+
+fn Plan.largest_free_area(p: Plan) -> Rect {
+    let lines = GridLines {}
+    lines.add(p.plot.envelope())
+    lines.add(p.plot.site())
+    if p.plot.shape == .Corner {
+        let cut = p.plot.cut_point(.Land)
+        lines.add(rect(cut.x, cut.y, 0.0, 0.0))
+    }
+    for s in p.spaces { lines.add(s.bounds) }
+    let best = Rect {}
+    for left in lines.across {
+        for right in lines.across {
+            if right < left + 3.0 { continue }
+            for top in lines.along {
+                for base in lines.along {
+                    let r = rect(left, top, right - left, base - top)
+                    if r.h >= 3.0 && r.area() > best.area() + EPSILON && p.fits(0, r) { best = r }
+                }
+            }
+        }
+    }
+    best
+}
+
+fn Plot.daylight(p: Plot, r: Rect) -> f64 {
+    let length: f64 = 0.0
+    let land = p.land()
+    for side in SIDES {
+        let outside = match side {
+            .Back => r.y < EPSILON
+            .Right => r.right() > land.w - EPSILON
+            .Front => r.bottom() > land.h - EPSILON
+            .Left => r.x < EPSILON
+        }
+        if outside && p.meets(side, .OpenLand) { length = length.max(r.wall_length(side)) }
+    }
+    length
+}
+
+fn FloorLayout.stretched(f: FloorLayout, site: Rect, quarters: u64, mirrored: bool) -> FloorLayout {
+    let x: f64 = 1e9
+    let y: f64 = 1e9
+    let right: f64 = 0.0
+    let base: f64 = 0.0
+    for room in f.rooms {
+        x = x.min(room.bounds.x)
+        y = y.min(room.bounds.y)
+        right = right.max(room.bounds.right())
+        base = base.max(room.bounds.bottom())
+    }
+    let size = site.size(quarters)
+    let sx = size.width / (right - x)
+    let sy = size.depth / (base - y)
+    let next = FloorLayout { cost: f.cost }
+    for room in f.rooms {
+        let r = rect((room.bounds.x - x) * sx, (room.bounds.y - y) * sy, room.bounds.w * sx, room.bounds.h * sy)
+        if mirrored { r.x = size.width - r.right() }
+        next.rooms.push(PlannedRoom { kind: room.kind, bounds: site.placed(r, quarters) })
+    }
+    next
+}
+
+fn Plot.flat_score(p: Plot, f: FloorLayout) -> f64 {
+    let score = f.cost
+    for room in f.rooms {
+        let main = room.kind is .Hall | .Bedroom
+        if p.daylight(room.bounds) >= (if main { 5.0 } else { 3.0 }) { continue }
+        score += match room.kind { .Balcony => 1000.0f64, .Hall | .Bedroom => 9.0, .Kitchen => 4.0, .Bath => 1.0, _ => 0.0 }
+    }
+    score
+}
+
+fn Plan.grow_flat_rooms(mut p: Plan, first: u64) {
+    let lines = GridLines {}
+    lines.add(p.plot.land())
+    for i in 0..first { lines.add(p.spaces[i].bounds) }
+    for i in first..p.spaces.len() {
+        if p.spaces[i].kind == .Passage { continue }
+        for side in SIDES {
+            for at in (if side.upright() { lines.across } else { lines.along }) {
+                let r = p.spaces[i].bounds.with_line(side, at)
+                if r.w > 0.0 && r.h > 0.0 && r.area() > p.spaces[i].bounds.area() + EPSILON && p.fits(0, r, p.spaces[i].id) { p.spaces[i].bounds = r }
+            }
+        }
+    }
+}
+
+fn Plan.finish_flat(mut p: Plan, first: u64) -> bool {
+    p.suggest_interiors(first)
+    p.turn_furniture(0)
+    p.clear_suggested_doors(first)
+    p.review().concerns.is_empty()
+}
+
+fn Plan.has_bedroom_through_kitchen(p: Plan) -> bool {
+    p.spaces.any { room => room.kind == .Bedroom && p.is_reached_through_kitchen(room) }
+}
+
+fn Plan.is_reached_through_kitchen(p: Plan, bedroom: Space) -> bool {
+    let kitchen = false
+    for link in p.links {
+        if !link.joins(bedroom.id) { continue }
+        let .Some(i) = p.position(link.other(bedroom.id)) else { continue }
+        if p.spaces[i].floor != bedroom.floor || p.door(bedroom, p.spaces[i], link.door) is .None { continue }
+        match p.spaces[i].kind {
+            .Kitchen => { kitchen = true }
+            .Bath | .Utility | .Balcony | .Bedroom => ()
+            _ => return false
+        }
+    }
+    kitchen
+}
+
+fn Plan.with_flat_bath(p: Plan, first: u64) -> Option<Plan> {
+    let largest: Option<u64> = .None
+    for i in first..p.spaces.len() {
+        if p.spaces[i].kind == .Bedroom && !(largest is .Some(k) && p.spaces[i].bounds.area() <= p.spaces[k].bounds.area()) { largest = .Some(i) }
+    }
+    let bedroom = largest?
+    let id = p.spaces[bedroom].id
+    for side in SIDES {
+        let split = p.spaces[bedroom].bounds.with_bath_strip(side)
+        if split.room.shorter() < 9.5 || split.bath.longer() > 13.0 || p.plot.daylight(split.room) < 5.0 { continue }
+        let next = p.clone()
+        next.spaces[bedroom].bounds = split.room
+        let .Some(bath) = next.add_space(0, .Bath, split.bath) else { continue }
+        if !next.toggle_link(id, bath) { continue }
+        next.update_connections()
+        next.connect_nearest(id)
+        if next.finish_flat(first) && !next.has_bedroom_through_kitchen() { return .Some(next) }
+    }
+    .None
+}
+
+fn Plan.with_free_area_used(p: Plan, first: u64) -> Option<Plan> {
+    let free = p.largest_free_area()
+    if free.area() < 16.0 { return .None }
+    let next = p.clone()
+    let id = next.add_space(0, .Utility, free)?
+    next.update_connections()
+    next.connect_nearest(id)
+    if next.finish_flat(first) && next.full_review().concerns.is_empty() { .Some(next) } else { .None }
+}
+
+fn FlatIdea.choices(idea: FlatIdea, p: Plan, site: Rect, wing: Rect) -> Vec<FlatChoice> {
+    let choices: Vec<FlatChoice> = []
+    for wing_use in [WingUse.Free, .Bedroom, .Balcony] {
+        if wing_use == .Bedroom && (idea.bedrooms() < 1 || Kind.Bedroom.misfit(wing) is .Some(_)) { continue }
+        if wing_use == .Balcony && (!idea.has_balcony() || wing.shorter() < 3.5) { continue }
+        for turned in [false, true] {
+            for variant in 0u32..3 {
+                let frame = if turned { rect(0.0, 0.0, site.h, site.w) } else { rect(0.0, 0.0, site.w, site.h) }
+                let options = HomeOptions {
+                    ground: .LivingRooms
+                    bedrooms: idea.bedrooms() - (if wing_use == .Bedroom { 1 } else { 0 })
+                    balcony: idea.has_balcony() && wing_use != .Balcony
+                    variant
+                }
+                let .Some(found) = (FloorProgram { site: frame, options, bedrooms: options.bedrooms, allowance: p.wall_allowance() }).layout() else { continue }
+                found.round(frame, rect(frame.w, 0.0, 0.0, 0.0), p.rounding_step())
+                for half in 0u64..2 {
+                    for mirrored in [false, true] {
+                        let rooms = found.stretched(site, half * 2 + (if turned { 1 } else { 0 }), mirrored)
+                        if wing_use != .Free { rooms.add(if wing_use == .Bedroom { .Bedroom } else { .Balcony }, wing) }
+                        let score = p.plot.flat_score(rooms) + (if wing_use == .Free { wing.area() * 0.03 } else { 0.0 })
+                        if score < 900.0 { choices.push(FlatChoice { rooms: rooms.rooms, score }) }
+                    }
+                }
+            }
+        }
+    }
+    choices
+}
+
+fn Plan.with_flat_rooms(p: Plan, rooms: [PlannedRoom]) -> Option<Plan> {
+    let next = p.clone()
+    let first = p.spaces.len()
+    let lower: Option<i32> = .None
+    next.entrance = Entrance {}
+    if !next.add_layout(0, rooms, .None, mut lower) { return .None }
+    let grown = next.clone()
+    grown.grow_flat_rooms(first)
+    if grown.finish_flat(first) { return .Some(grown) }
+    if next.finish_flat(first) { .Some(next) } else { .None }
+}
+
+pub fn Plan.with_flat_idea(p: Plan, idea: FlatIdea) -> Option<Plan> {
+    let first = p.spaces.len()
+    let site = p.largest_free_area()
+    if site.w < 8.0 || site.h < 8.0 { return .None }
+    let taken = p.clone()
+    let wing = if taken.add_space(0, .Custom, site) is .Some(_) { taken.largest_free_area() } else { Rect {} }
+    let choices = idea.choices(p, site, wing)
+    let reserve: Option<Plan> = .None
+    while !choices.is_empty() {
+        let best: u64 = 0
+        for i in 1..choices.len() { if choices[i].score < choices[best].score { best = i } }
+        let choice = choices.swap_remove(best) ?? break
+        let .Some(made) = p.with_flat_rooms(choice.rooms) else { continue }
+        if idea.bedrooms() > 1 && made.with_flat_bath(first) is .Some(next) { made = next }
+        if made.with_free_area_used(first) is .Some(next) { made = next }
+        if !made.has_bedroom_through_kitchen() { return .Some(made) }
+        if reserve is .None { reserve = .Some(made) }
+    }
+    reserve
+}
+
+pub fn Plan.with_flat_replaced(p: Plan, idea: FlatIdea) -> Option<Plan> { p.with_cleared_floor(0).with_flat_idea(idea) }

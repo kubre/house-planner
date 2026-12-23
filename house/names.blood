@@ -32,3 +32,11 @@ pub fn Plan.floor_title(p: Plan, level: i32) -> str {
 
 pub fn Side.label(s: Side) -> str { match s { .Back => "back", .Right => "right", .Front => "front", .Left => "left" } }
 pub fn Side.title(s: Side) -> str { match s { .Back => "Back", .Right => "Right", .Front => "Front", .Left => "Left" } }
+
+pub fn Kind.label(kind: Kind) -> str { if kind == .Custom { "Open area" } else { kind.name().clone() } }
+
+pub fn StairRun.text(run: StairRun, metric: bool) -> str {
+    let steps = if run.folded { run.risers * 2 } else { run.risers }
+    if metric { "$steps rises of ${number_text(run.rise * 304.8, 0)} mm  /  ${number_text(run.tread * 304.8, 0)} mm tread" }
+    else { "$steps rises of ${short_length(run.rise, false)}  /  ${short_length(run.tread, false)} tread" }
+}

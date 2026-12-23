@@ -1,0 +1,146 @@
+namespace house
+
+fn exchanged_id(id: i32, a: i32, b: i32) -> i32 { if id == a { b } else if id == b { a } else { id } }
+
+fn Link.exchanged(l: Link, a: i32, b: i32) -> Link { Link { a: exchanged_id(l.a, a, b), b: exchanged_id(l.b, a, b), ..l } }
+
+pub fn Plan.with_rooms_swapped(p: Plan, a: i32, b: i32) -> Option<Plan> {
+    let i = p.position(a)?
+    let j = p.position(b)?
+    let first = p.spaces[i].bounds
+    let second = p.spaces[j].bounds
+    if i == j || p.spaces[i].floor != p.spaces[j].floor || p.spaces[i].kind == .Stairs || p.spaces[j].kind == .Stairs { return .None }
+    if (p.spaces[i].kind == .Parking && !second.fits_car()) || (p.spaces[j].kind == .Parking && !first.fits_car()) { return .None }
+    let next = p.clone()
+    next.spaces[i].bounds = second
+    next.spaces[j].bounds = first
+    let joined_a = false
+    let joined_b = false
+    let k = next.links.len()
+    while k > 0 {
+        k -= 1
+        let link = next.links[k]
+        if !link.automatic || !(link.joins(a) || link.joins(b)) { continue }
+        let moved = link.exchanged(a, b)
+        joined_a = joined_a || moved.joins(a)
+        joined_b = joined_b || moved.joins(b)
+        if next.links.any({ l => !l.automatic && l.connects(moved.a, moved.b) }) { next.links.swap_remove(k) ?? return .None } else { next.links[k] = moved }
+    }
+    if !joined_a { next.connect_nearest(a) }
+    if !joined_b { next.connect_nearest(b) }
+    .Some(next)
+}
+
+pub struct RoomAddition { pub plan: Plan, pub room: i32 }
+
+pub fn Plan.with_room(p: Plan, floor: i32, kind: Kind) -> Option<RoomAddition> {
+    if p.spaces.len() >= SPACE_LIMIT || floor < 0 || floor >= p.floors { return .None }
+    let quick = p.clone()
+    if quick.quick_add(floor, kind) is .Some(room) {
+        quick.update_connections()
+        if quick.review().concerns.is_empty() { return .Some(RoomAddition { plan: quick, room }) }
+    }
+    let next = p.clone()
+    let room = next.append_unplaced(floor, kind)
+    if !next.arrange(floor, 0) || !next.review().concerns.is_empty() { return .None }
+    .Some(RoomAddition { plan: next, room })
+}
+
+fn Plan.append_unplaced(mut p: Plan, floor: i32, kind: Kind) -> i32 {
+    let id = p.next_id
+    p.next_id += 1
+    p.spaces.push(Space { id, floor, kind })
+    id
+}
+
+struct FloorContents {
+    rooms: Vec<u64> = []
+    kinds: Vec<Kind> = []
+    hall: Option<u64> = .None
+    passage: Option<u64> = .None
+    stairs: Rect = Rect {}
+}
+
+fn Plan.floor_contents(p: Plan, floor: i32, added: [Kind]) -> Option<FloorContents> {
+    let site = p.plot.site()
+    let f = FloorContents {}
+    for i in 0..p.spaces.len() + added.len() {
+        let is_new = i >= p.spaces.len()
+        if !is_new && p.spaces[i].floor != floor { continue }
+        let kind = if is_new { added[i - p.spaces.len()] } else { p.spaces[i].kind }
+        match kind {
+            .Parking | .Garden | .Cutout => return .None
+            .Passage => {
+                if f.passage is .Some(_) { return .None }
+                f.passage = .Some(i)
+            }
+            .Hall => {
+                if f.hall is .Some(_) { return .None }
+                f.hall = .Some(i)
+            }
+            .Stairs => {
+                if is_new || f.stairs.w > 0.0 { return .None }
+                f.stairs = p.spaces[i].bounds
+                if !touches(f.stairs.y, site.y) || (!touches(f.stairs.x, site.x) && !touches(f.stairs.right(), site.right())) { return .None }
+            }
+            _ => {
+                if f.rooms.len() == 9 { return .None }
+                f.rooms.push(i)
+                f.kinds.push(kind)
+            }
+        }
+    }
+    if f.rooms.is_empty() { .None } else { .Some(f) }
+}
+
+fn FloorContents.layout(f: FloorContents, site: Rect, ground: bool) -> Option<FloorLayout> {
+    let common: Kind = if f.hall is .Some(_) { .Hall } else { .Passage }
+    let needs_passage = f.hall is .Some(_) && f.passage is .Some(_)
+    for compact in [false, true] {
+        let best: Option<FloorLayout> = .None
+        for turned in [false, true] {
+            let search = LayoutSearch { site, stairs: f.stairs, common, limits: RoomLimits { compact } }
+            search.plan_wings(f.kinds, turned, ground)
+            if needs_passage && search.best.rooms.len() == f.rooms.len() + 1 { search.best = FloorLayout { cost: std.f64.INFINITY } }
+            search.plan_row(f.kinds, turned)
+            if !search.found() || (best is .Some(b) && search.best.cost >= b.cost) { continue }
+            best = .Some(search.best)
+        }
+        if best is .Some(_) { return best }
+    }
+    .None
+}
+
+pub fn Plan.with_rooms(p: Plan, floor: i32, kinds: [Kind]) -> Option<Plan> {
+    if kinds.is_empty() || floor < 0 || floor >= p.floors { return .None }
+    let f = p.floor_contents(floor, kinds)?
+    let center = match f.hall { .Some(i) => i, .None => f.passage? }
+    let site = p.plot.site()
+    let layout = f.layout(site, floor == 0)?
+    if f.stairs.w > 0.0 && touches(f.stairs.x, site.x) { for room in mut layout.rooms { room.bounds.x = site.x + site.right() - room.bounds.right() } }
+    let next = p.clone()
+    for kind in kinds { let _ = next.append_unplaced(floor, kind) }
+    next.spaces[center].bounds = layout.rooms[0].bounds
+    let start = layout.rooms.len() - f.rooms.len()
+    for i in 0..f.rooms.len() { next.spaces[f.rooms[i]].bounds = layout.rooms[start + i].bounds }
+    if f.hall is .Some(_) && f.passage is .Some(i) { next.spaces[i].bounds = layout.rooms[1].bounds }
+    else if start > 1 { next.add_space(floor, .Passage, layout.rooms[1].bounds)? }
+    let k = next.links.len()
+    while k > 0 {
+        k -= 1
+        let a = next.position(next.links[k].a)?
+        let b = next.position(next.links[k].b)?
+        if next.spaces[a].floor != floor || next.spaces[b].floor != floor { continue }
+        if next.links[k].automatic { next.links.swap_remove(k) ?? return .None } else if next.door(next.spaces[a], next.spaces[b]) is .None { return .None }
+    }
+    for i in 0..next.spaces.len() {
+        if next.spaces[i].floor != floor { continue }
+        let id = next.spaces[i].id
+        let r = next.spaces[i].bounds
+        if !next.fits(floor, r, id) || next.spaces[i].kind.misfit(r) is .Some(_) { return .None }
+        next.connect_nearest(id)
+    }
+    if floor == 0 && next.entrance.door != .Removed && next.front_entry() is .None { return .None }
+    next.turn_furniture(floor)
+    .Some(next)
+}
