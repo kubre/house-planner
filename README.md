@@ -1,10 +1,10 @@
 # House Planner
 
-House Planner 3.8 lets you start with the land area alone. The Android app, the offline web page and the desktop app use the same C++ geometry, room editor, 3D renderer and editable plan files.
+House Planner 4.0 lets you start with the land area alone. The Android app, the offline web page and the desktop app are written in [Blood](https://blood-lang.org) and share the same geometry, room editor, 3D renderer and editable plan files.
 
 ## Start here
 
-Open `HousePlanner.html` in a browser with WebAssembly, or install `HousePlanner.apk` on an Android 8 or later ARM64 or x86-64 device. The web page includes the program, fonts and examples. You can disconnect from the network after you download it.
+Open `HousePlanner.html` in a browser with WebAssembly, or install `HousePlanner.apk` on an Android 9 or later ARM64 device. The web page includes the program, fonts and examples. You can disconnect from the network after you download it.
 
 1. On a phone, open **Files → Examples**. On a large screen, use **My plans → Examples**. Select **Two-bedroom home**. Choose **Compare** first to see the two plans at the same scale. Change floors with the arrows, or choose **3D** to see both homes side by side.
 2. Drag the compass to point north. Click the compass to enter degrees clockwise from the top. Open **Details → Site**. Select a side to change the gap. **Roads** opens the controls for road width, adjoining land and buildings. **Direct sunlight** uses the north direction, latitude, date and solar time. Solar time can differ from local clock time.
@@ -32,13 +32,25 @@ Select **Roof** beside the floor names. The first time, this adds stairs up from
 
 An engineer must check the weight of tanks, towers and panels on the roof. On a phone, open the roof from the floor controls.
 
+## Garden, border and railing
+
+In **3D**, choose **Garden**, **Border** or **Railing** beside **House**. Each choice is pictured on a small sample. The same choices appear when you select a garden or balcony in the plan, in the room editor and on a phone.
+
+| Choice | Options |
+| --- | --- |
+| **Garden** | Lawn, Flowers, Tropical, Gravel, Formal, Meadow |
+| **Border** | None, Hedge, Bamboo, Tall trees, Green wall |
+| **Railing** | Metal bars, Glass, Solid wall, Timber, Jali, Planters |
+
+A garden style also plants the open ground around a house that has no garden space. Railings stand only where a balcony, terrace or stair landing is open to a drop. They leave out house walls, neighbouring decks and ground level. Elevations and sections draw the railing you chose.
+
 ## Building rules
 
 Open **Rules** and select the box under the title. Search for your state or city, or choose **Custom** to enter your own numbers.
 
 - **Rules ready** means the app has the local rulebook. It fills in the gaps, ground cover, floor area and height limits for your road width and plot size, and updates them when you change the road, land or number of floors.
 - **No rules yet** means no readable rulebook was found for that place. Enter your own numbers there.
-- Most states use one rulebook. Cities, hill areas and old towns with their own rules have separate entries. [Rulebook sources](rulebooks/SOURCES.md) lists every document, its date and what the app does not cover.
+- Most states use one rulebook. Cities, hill areas and old towns with their own rules have separate entries. [Rulebook sources](house/rules/rulebooks/SOURCES.md) lists every document, its date and what the app does not cover.
 - Choose **Detached**, **Semi-detached**, **Row house** or **Old town** where the rulebook treats them differently. A semi-detached house shares its wall with the neighbouring house, or with the side nearest the rooms. Use **Shared wall: Left / Right** to change the side, or type 0 for the gap on the side that should share the wall. Old town means the congested area marked on the development plan, or an old village area.
 - When a rulebook has no gaps for your plot size, road or height, the panel says so.
 
@@ -120,7 +132,7 @@ The panel starts with the deepest balcony, up to 1.5 m, that hangs outside the w
 
 The floor below shows the balcony as a dashed outline named **Balcony above**.
 
-Each place uses the balcony limits from its own rulebook: how far it may project for the size of the gap, the floor and the plot, how much must stay clear to the boundary, and how long it may be. The limits are in [rulebooks/balconies.json](rulebooks/balconies.json). A place without a balcony rule keeps balconies inside the setback line.
+Each place uses the balcony limits from its own rulebook: how far it may project for the size of the gap, the floor and the plot, how much must stay clear to the boundary, and how long it may be. The limits are in [balconies.json](house/rules/rulebooks/balconies.json). A place without a balcony rule keeps balconies inside the setback line.
 
 For the common Maharashtra rules, unless you choose **Old town**, where the preview keeps 1 m clear, it uses the non-congested case in [Maharashtra UDCPR, 30 January 2025, §9.14](https://dtp.maharashtra.gov.in/en/acts-rules/). Balcony depth is 1 to 2 m. Below 24 m building height, the preview keeps 2 m clear to each boundary. From 24 m it uses 6 m on the first floor and 4.5 m above. The app estimates height at 3.048 m per floor. It respects larger minimum distances you enter. Check the site classification, actual height, local rules and structural support with a professional. The check covers this balcony tool only. It does not certify existing balconies or allow enclosed rooms past the line.
 
@@ -193,11 +205,11 @@ Open **3D → Interiors** and select a floor and room. You can also select the r
 
 ## Walk through the house
 
-On a computer, the walk and 3D views keep the same light, materials and shadows while you move, and sharpen in place when you stop. The plan view, phones and edits show a quick picture first. Saved floor images, 3D images and photos use the same light. PDF sheets stay as line drawings. The web page shows the quick picture only. On a Mac with Apple silicon, the graphics chip draws the plan, 3D, walk and exported pictures. If the chip is unavailable, the processor draws them.
+The walk and 3D views keep the same light, materials and shadows while you move, and sharpen in place when you stop. This includes the web page. Saved floor images, 3D images and photos use the same light. PDF sheets stay as line drawings. On a Mac with Apple silicon, the graphics chip draws the plan, 3D, walk and exported pictures. If the chip is unavailable, the processor draws them.
 
 In **3D**, drag a wall to move it. The label shows the exact size of the room, and the wall stops where a neighbouring room, a rule or the furniture sets the limit. Drag a window to slide it, or pull one of its edges to change its width, sill or top. It lines up with the centre of the wall and with other openings on the same side, on every floor. The main door slides and widens the same way, and inside doors slide in the floor view. Every edit is the same as in the plan. On a phone, hold the wall, window or door until it lights up, then drag. Drag anywhere else to rotate, and scroll or pinch to zoom. **Exterior** offers six complete styles, each pictured on your own house, and changes the walls and roof one by one. On a phone, select **Colours and roof** for the single choices. **Street view** faces the main road. Use **Walk in** to start at the entrance. **Walk** on an open ground floor also starts there.
 
-**Inside** shows the room at eye level while you edit. **Walk** lets you move. Select a point on the floor to walk to it or select a room on the map to go there directly. Select the stairs or use **Up** and **Down**. Select **Edit room** during a walk, then **Resume** to return. Use **Eyes** for a first-person view or **Person** to follow a 5 ft 8 in figure. Some objects in front of the camera are cut away in Person view.
+**Inside** shows the room at eye level while you edit. **Walk** lets you move. Select a point on the floor to walk to it or select a room on the map to go there directly. Select the stairs or use **Up** and **Down**. Select **Edit room** during a walk, then **Done** to return to it. Use **Eyes** for a first-person view or **Person** to follow a 5 ft 8 in figure. Some objects in front of the camera are cut away in Person view.
 
 On Android, use the left thumb control to move. Drag with the other thumb to look around. Pinch to zoom in Person view. Use Android Back to go up one step.
 
@@ -238,44 +250,39 @@ Before you switch to another house, clear a floor or replace a furnished floor, 
 - **Desktop** — Use **Export** for a PDF drawing set, a CAD file, a floor image, a 3D image or an editable `.house` file. Drop a `.house` file on the window or choose **My plans → Open a plan file**. On macOS the local folder is `~/Library/Application Support/House Planner/`.
 - **Android** — Tap **Files → Import .house** to choose a plan. Use **Files → Backup** to export a `.house` file. **Image** saves the plan or 3D view. **PDF** and **CAD** hold the full drawing set. Use the system file manager to open a `.house` file with House Planner or share it to the app. The imported copy appears in **Files**. Select it to open it. The app keeps the current design until you make that choice.
 - **Web** — Drop a `.house` file onto the drawing or use **My plans → Open a plan file**. On narrow screens, use **Files → Import .house**. Download a copy with **Export → Editable plan** or **Files → Backup**. Browser saves stay on this device. Moving the HTML file or clearing browser data can separate you from those saves. Private windows discard local data when they close.
-- **Storage** — Exports go to Downloads on desktop and Android 10 or later. Android 8 and 9 use the app's external files folder. Keep a separate copy before removing the app. This release reads versions 1 through 30. A plan with a place or house type uses format 30 and requires version 2.1 or later. A plan with a ground cover, FSI or height limit uses format 29 and requires version 2.0 or later. Without limits, Enforce uses format 27. Warn and No rules use format 28 and require version 1.9 or later. Older files open in Enforce unless a setback falls below a specified minimum, in which case they open in Warn. Earlier files retain their walls. Use a current build on both devices.
+- **Storage** — Exports go to Downloads on desktop and Android 10 or later. Android 9 uses the app's external files folder. Keep a separate copy before removing the app. This release reads versions 1 through 31 and saves version 31, which version 3.8 and earlier cannot open. Older files open in Enforce unless a setback falls below a specified minimum, in which case they open in Warn. Earlier files retain their walls. Use a current build on both devices.
 
-## Build on Linux
+## Build
 
-The application uses C++17 with exceptions and run-time type information disabled. Install GNU Make, a C++ compiler, SDL 3, Cairo and their development headers. With Linux development packages, run
+The app needs [Blood](https://blood-lang.org) 0.0.19 in `~/.blood/bin` and no other libraries. The Makefile takes Clang from Android NDK 29.0.14206865. Set `NDK`, `BLOOD` or `BLOOD_CC` if yours are elsewhere. All four targets build on Linux.
 
-```sh
-make all INCLUDES="$(pkg-config --cflags sdl3 cairo)"
-build/house-planner --frame build/land.png 1370 839
-build/house-planner
-```
+| Command | Result |
+| --- | --- |
+| `make` | `build/house-planner` for Linux with Wayland |
+| `make desktop` | The same, with a desktop entry in `build` |
+| `make web` | `build/web/index.html`, one file that works offline |
+| `make mac` | `build/House Planner.app` for Apple silicon. Needs Zig 0.16.0 for the system library stubs. |
+| `make android` | `build/android/HousePlanner.apk` for ARM64 with Android 9 or later |
 
-The ASUS workspace already has the headers in `build/mac`. In that workspace `make all` suffices.
-
-### Web
-
-Activate Emscripten 4.0.20. Install CMake, Meson, Ninja, pkg-config, Cairo development files, curl, tar and Liberation Sans. On ASUS use the existing SDK.
+`make android` also needs JDK 21 and SDK platform 35 with build tools 35.0.0. Set `ANDROID_HOME` and `JAVA_HOME` to your paths. The package is signed with `build/android/development.keystore`. Keep that file: Android accepts an update only when it has the same signature. Install with
 
 ```sh
-source build/web-tools/emsdk/emsdk_env.sh
-make -j6 web
-```
-
-The result is `build/web/index.html`. On other systems set `WEB_FONTS` to the directory with the regular and bold Liberation Sans fonts, and `WEB_FONT_LICENSE` to the font licence file. If the Mac headers are absent, pass `INCLUDES="$(pkg-config --cflags cairo)"` to make.
-
-### Android
-
-The native APK targets ARM64 and x86-64, with Android 8.0 or later. This is a locally signed test build. To update an existing installation of this build, keep the signing key in the ignored build directory.
-
-Use JDK 21, SDK platform 35, build tools 35.0.0, NDK 29.0.14206865, CMake, Ninja, Meson, pkg-config, curl, tar and zip. Set `ANDROID_HOME`, `ANDROID_NDK_HOME` and `JAVA_HOME` to your installed paths. The first build downloads verified sources for Cairo, Pixman, FreeType and libpng. The icon generator needs Cairo on the build host.
-
-```sh
-make android
 adb install -r build/android/HousePlanner.apk
 ```
 
-If the cached Mac headers are absent, add `INCLUDES="$(pkg-config --cflags cairo)"` to the make command. Install only on a device you select for testing.
+`make run-mac` copies the app to the SSH host `mac` and opens it there.
 
-### Mac preview
+### Packages
 
-The preview targets Apple silicon on macOS 13 or later. The Mac needs Homebrew SDL 3 and Cairo under `/opt/homebrew`. The ASUS uses Zig 0.16.0 to cross-compile. Run `make mac-sdk` with rsync and SSH host `mac` only to obtain or refresh these headers and libraries. After that `make -j2 all preview` works offline. Only `build/House Planner.app` goes to the Mac.
+| Folder | Contents |
+| --- | --- |
+| `house` | Plans, rules, layouts, furniture, checks and the file format |
+| `canvas` | 2D drawing, fonts, PNG and PDF |
+| `window` | Windows, input, files and sound on the four platforms |
+| `light` | Light pictures |
+| `model` | The house in 3D, cameras and walking |
+| `drawings` | The drawing set and CAD files |
+| `app` | The interface |
+| `web`, `phone`, `icons` | The web page, the Android package and the icons |
+
+To change a rulebook, edit its JSON file in `house/rules/rulebooks` and run `blood run rulebooks.main` in that folder.
