@@ -3,6 +3,7 @@ namespace app
 pub fn App.open(mut app: App, screen: Screen) needs { window.Storage, std.sys.Clock } {
     match screen {
         .Plan => app.show_plan()
+        .Details => app.open_details()
         _ => app.tell("${screen} is not in this version yet.")
     }
 }
@@ -17,8 +18,10 @@ pub fn App.shows_plan(app: App) -> bool { app.screen is .Plan | .Site | .Ideas |
 
 fn App.draw_alone(mut app: App, mut ui: Ui) -> bool {
     match app.screen {
-        _ => false
+        .Details => app.draw_details(mut ui)
+        _ => return false
     }
+    true
 }
 
 fn App.draw_middle(mut app: App, mut ui: Ui) {
@@ -88,6 +91,10 @@ fn App.key_screen(mut app: App, key: window.Key, shift: bool) -> bool needs { wi
 
 fn App.wheel_screen(mut app: App, at: house.Point, up: f64) -> bool {
     match app.screen {
+        .Details => {
+            app.scroll_by(up)
+            true
+        }
         _ => !app.shows_plan()
     }
 }

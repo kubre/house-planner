@@ -63,5 +63,7 @@ pub fn App.key(mut app: App, key: window.Key, command: bool, shift: bool, repeat
 pub fn App.wheel(mut app: App, at: house.Point, up: f64) {
     if app.drag is .Some(_) || app.question is .Some(_) || app.wheel_screen(at, up) { return }
     if app.plan_area().contains(at) { return app.zoom_at(at, (up * 0.09).exp()) }
-    if at.x < app.panel_width() { app.scroll = house.limit(app.scroll - up * 38.0, 0.0, app.scroll_limit) }
+    if at.x < app.panel_width() { app.scroll_by(up) }
 }
+
+pub fn App.scroll_by(mut app: App, up: f64) { app.scroll = house.limit(app.scroll - up * 38.0, 0.0, app.scroll_limit) }

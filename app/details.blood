@@ -1,8 +1,339 @@
 namespace app
 
+const SHEET_PANEL: f64 = 470.0
+
 @derive(Copy, Eq)
-pub enum DetailsAction { Close }
+pub enum DetailsTab { Site, Rooms, Build, Guide }
 
-pub struct DetailsView {}
+fn DetailsTab.title(tab: DetailsTab) -> str { match tab { .Site => "Site", .Rooms => "Rooms", .Build => "Build", .Guide => "Guide" } }
 
-fn App.details(mut app: App, action: DetailsAction) { app.screen = .Plan }
+@derive(Copy, Eq)
+pub enum BuildPart { OutsideWalls, Partitions, Columns, Spacing }
+
+@derive(Copy, Eq)
+pub enum DetailsAction { Show(DetailsTab), Inside(bool), Step { part: BuildPart, up: bool }, Reset, Edit(i32), Walk(i32), Close }
+
+pub struct DetailsView {
+    tab: DetailsTab = .Site
+    inside: bool = true
+}
+
+struct BuildRange { title: str, value: i32, step: i32, least: i32, most: i32 }
+
+fn BuildPart.range(part: BuildPart, a: house.Appearance) -> BuildRange {
+    match part {
+        .OutsideWalls => BuildRange { title: "Outside walls", value: a.exterior_mm, step: 10, least: 100, most: 450 }
+        .Partitions => BuildRange { title: "Partitions", value: a.partition_mm, step: 5, least: 65, most: 300 }
+        .Columns => BuildRange { title: "Square columns", value: a.column_mm, step: 25, least: 150, most: 750 }
+        .Spacing => BuildRange { title: "Target spacing", value: a.bay_mm, step: 100, least: 2000, most: 8000 }
+    }
+}
+
+fn BuildPart.stepped(part: BuildPart, before: house.Appearance, up: bool) -> house.Appearance {
+    let r = part.range(before)
+    let value = std.num.min(std.num.max(r.value + (if up { r.step } else { -r.step }), r.least), r.most)
+    let a = before
+    match part {
+        .OutsideWalls => { a.exterior_mm = value }
+        .Partitions => { a.partition_mm = value }
+        .Columns => { a.column_mm = value }
+        .Spacing => { a.bay_mm = value }
+    }
+    a
+}
+
+fn App.open_details(mut app: App) {
+    app.show_plan()
+    app.design.selected = .None
+    app.details_view = DetailsView { tab: if app.design.plan.plot.is_flat() { .Rooms } else { .Site } }
+    app.screen = .Details
+}
+
+fn App.show_room(mut app: App, id: i32) {
+    let room = app.design.plan.space(id) ?? return
+    let floor = room.floor
+    app.show_plan()
+    app.page = .Rooms
+    app.design.floor = floor
+    app.design.selected = .Some(id)
+}
+
+fn App.build_with(mut app: App, appearance: house.Appearance) {
+    let next = app.design.plan.clone()
+    next.appearance = appearance
+    let _ = app.change(next)
+}
+
+fn App.details(mut app: App, action: DetailsAction) needs { window.Storage, std.sys.Clock } {
+    let built = app.design.plan.appearance
+    match action {
+        .Show(tab) => {
+            app.details_view.tab = tab
+            app.scroll = 0.0
+        }
+        .Inside(inside) => { app.details_view.inside = inside }
+        .Step { part, up } => app.build_with(part.stepped(built, up))
+        .Reset => app.build_with(house.Appearance { finish: built.finish, roof: built.roof, cladding: built.cladding, cover: built.cover })
+        .Edit(id) => app.show_room(id)
+        .Walk(id) => {
+            app.show_room(id)
+            app.open(.Walk)
+        }
+        .Close => app.show_plan()
+    }
+}
+
+fn exact_area(square_feet: f64, metric: bool, decimals: u8) -> str { "${house.number_text(if metric { square_feet * house.METRES_PER_FOOT * house.METRES_PER_FOOT } else { square_feet }, decimals)} ${area_unit(metric)}" }
+
+fn about(estimated: bool) -> str { if estimated { "≈ " } else { "" } }
+
+fn Ui.link_row(mut ui: Ui, mut c: Column, height: f64, action: Action, tip: str = "") -> house.Rect {
+    let r = c.take(height)
+    if ui.hovers(r) { ui.fill(r, ACCENT_LIGHT, 3.0) }
+    ui.rule(r.x, r.bottom() - 0.5, r.w)
+    let tip_at = house.point(r.right() - 7.0, r.mid_y())
+    ui.line(house.point(tip_at.x - 4.0, tip_at.y - 4.5), tip_at, ACCENT, 1.6)
+    ui.line(house.point(tip_at.x - 4.0, tip_at.y + 4.5), tip_at, ACCENT, 1.6)
+    ui.target(r, action, tip)
+    r
+}
+
+fn Ui.fact(mut ui: Ui, mut c: Column, title: str, value: str, color: canvas.Color = INK) {
+    let r = c.take(25.0)
+    ui.words(title, r.x, r.mid_y(), Words { size: 13.0, color: MUTED })
+    ui.words(value, r.right(), r.mid_y(), Words { color, bold: true, align: 1.0, fit: r.w - 116.0 })
+}
+
+fn surrounding_text(plan: house.Plan, side: house.Side) -> str {
+    let plot = plan.plot
+    let edge = plot.edge(side)
+    let closed = if plot.is_closed(side) { "   ·   No openings" } else { "" }
+    if plot.on_road(side) {
+        let width = house.site_length(edge.road_width, plan.metric)
+        if plot.approach_side(side) is .Some(_) && edge.approach_width > 0.0 && edge.approach_width < edge.road_width {
+            return "Road  ${about(edge.estimated_approach)}${house.site_length(edge.approach_width, plan.metric)} to $width"
+        }
+        return "${if side == plot.main_road { "Main" } else { "Side" }} road   ·   $width"
+    }
+    if plot.is_layout_edge(side) { return "Layout boundary" }
+    if edge.plot_number > 0 { return "Plot ${edge.plot_number}$closed" }
+    match edge.surrounding {
+        .Neighbour => "${if edge.house_gap < house.EPSILON && edge.setback < house.EPSILON { "Shared wall" } else { "House" }}   ·   ${house.site_length(edge.house_height, plan.metric)} high"
+        .Trees => "Trees$closed"
+        _ => "Open land$closed"
+    }
+}
+
+fn setback_text(plan: house.Plan, side: house.Side) -> str {
+    let edge = plan.plot.edge(side)
+    let estimated = edge.estimated_minimum && (edge.plot_minimum - edge.setback).abs() < house.EPSILON
+    "${about(estimated)}${house.site_length(edge.setback, plan.metric)}"
+}
+
+fn sun_text(study: house.SunStudy) -> str {
+    if !study.north_set { return "Set north and latitude to study shade." }
+    let height = study.sun().elevation * 180.0 / std.f64.PI
+    let minutes = study.minutes % 60
+    let place = if height > 0.0 { "Sun ${std.text.fmt_f64_fixed(height, 1)}° above horizon" } else { "Sun below horizon" }
+    "${house.date_text(study.day)}   ·   ${study.minutes / 60}:${if minutes < 10 { "0" } else { "" }}$minutes solar   ·   $place"
+}
+
+fn App.draw_site_details(app: App, mut ui: Ui, mut c: Column) {
+    let plan = app.design.plan
+    let plot = plan.plot
+    let inside = plot.buildable_area()
+    let limited = plot.has_setbacks()
+    let guessed = plot.has_estimates()
+    let r = c.take(76.0)
+    ui.words("Land area", r.x, r.y + 9.0, Words { size: 12.5, color: MUTED, bold: true })
+    ui.words(if limited { "Inside setbacks" } else { "Setbacks" }, r.right(), r.y + 9.0, Words { size: 12.5, color: MUTED, bold: true, align: 1.0 })
+    ui.words(exact_area(plot.area, plan.metric, 3), r.x, r.y + 33.0, Words { size: 22.0, bold: true, fit: r.w * 0.48 })
+    ui.words(if limited { "${about(guessed)}${exact_area(inside, plan.metric, 2)}" } else { "None entered" }, r.right(), r.y + 33.0, Words { size: 22.0, color: ACCENT, bold: true, align: 1.0, fit: r.w * 0.5 })
+    ui.words(exact_area(plot.area, !plan.metric, 3), r.x, r.y + 57.0, Words { size: 13.0, color: MUTED, fit: r.w * 0.48 })
+    if limited { ui.words(exact_area(inside, !plan.metric, 2), r.right(), r.y + 57.0, Words { size: 13.0, color: MUTED, align: 1.0, fit: r.w * 0.48 }) }
+    ui.meter(c.x, c.y + 4.0, c.w, inside / plot.area, ACCENT)
+    c.skip(19.0)
+    let land = plot.land()
+    ui.fact(mut c, if plot.shape == .Rectangle { "Plot size" } else { "Overall size" }, "${house.site_length(land.w, plan.metric)} × ${house.site_length(land.h, plan.metric)}")
+    if limited && plot.shape == .Rectangle {
+        let box = plot.envelope()
+        ui.fact(mut c, "Inside setbacks", "${house.site_length(box.w, plan.metric)} × ${house.site_length(box.h, plan.metric)}", ACCENT)
+    }
+    c.skip(14.0)
+    ui.heading("Side", c.x + 4.0, c.y + 6.0)
+    ui.words("Setback", c.right() - 24.0, c.y + 6.0, Words { size: 11.5, color: MUTED, bold: true, align: 1.0 })
+    c.skip(20.0)
+    ui.rule(c.x, c.y, c.w)
+    for side in [house.Side.Front, .Back, .Left, .Right] {
+        let short = plot.is_short(side)
+        let row = ui.link_row(mut c, 56.0, .Land(.LeaveSpace(side)))
+        ui.words(side.title(), row.x + 4.0, row.mid_y() - 10.0, Words { bold: true })
+        ui.words(surrounding_text(plan, side), row.x + 4.0, row.mid_y() + 10.0, Words { size: 12.5, color: MUTED, fit: row.w - 134.0 })
+        ui.words(setback_text(plan, side), row.right() - 24.0, row.mid_y() - (if short { 10.0 } else { 0.0 }), Words { color: if short { WARNING } else { ACCENT }, bold: true, align: 1.0, fit: 104.0 })
+        if short { ui.words("Below limit", row.right() - 24.0, row.mid_y() + 10.0, Words { size: 12.0, color: WARNING, bold: true, align: 1.0 }) }
+    }
+    let sun = ui.link_row(mut c, 56.0, .Open(.Site))
+    ui.icon(.Sun, house.point(sun.x + 14.0, sun.mid_y()), canvas.rgb(0x9f6725), 22.0)
+    ui.words("Direct sunlight", sun.x + 35.0, sun.mid_y() - 10.0, Words { bold: true })
+    ui.words(sun_text(plot.sun), sun.x + 35.0, sun.mid_y() + 10.0, Words { size: 12.5, color: MUTED, fit: sun.w - 59.0 })
+    c.skip(18.0)
+    ui.note(mut c, if guessed { "≈ Estimated from the dashed outline. Confirm these gaps with the planning authority." } else { "Check local rules before you use these sizes." }, 12.5, if guessed { WARNING } else { MUTED })
+}
+
+fn App.draw_room_details(app: App, mut ui: Ui, mut c: Column) {
+    let plan = app.design.plan
+    let measured = app.details_view.inside
+    let rooms = [s.clone() for s in plan.spaces if s.floor == app.design.floor && s.kind != .Cutout]
+    let row = c.take(38.0, 12.0)
+    if plan.plot.is_flat() { ui.words("Room sizes", row.x, row.mid_y(), Words { size: 17.0, bold: true }) } else { ui.floor_stepper(house.rect(row.x, row.y, row.w - 144.0, row.h), plan, app.design.floor) }
+    ui.choices(house.rect(row.right() - 136.0, row.y, 136.0, row.h), [
+        Choice { title: "Plan", action: .Details(.Inside(false)), active: !measured, tip: "Outer faces and partition centres" }
+        Choice { title: "Inside", action: .Details(.Inside(true)), active: measured, tip: "Without wall edges and terrace rails" }
+    ], 4.0)
+    if rooms.is_empty() {
+        ui.words(if plan.plot.is_flat() { "No rooms yet" } else { "No spaces on this floor" }, c.x + c.w * 0.5, c.y + 60.0, Words { size: 17.0, bold: true, align: 0.5 })
+        return ui.button(house.rect(c.x + c.w * 0.5 - 96.0, c.y + 86.0, 192.0, 41.0), .ShowPage(.Rooms), Button { title: "Plan rooms", icon: .Some(.Add), look: .Solid })
+    }
+    let enclosed = 0.0
+    let open = 0.0
+    for room in rooms {
+        let area = (if measured { plan.clear_inside(room) } else { room.bounds }).area()
+        if room.is_enclosed() { enclosed += area } else { open += area }
+    }
+    let decimals: u8 = if plan.metric { 2 } else { 1 }
+    ui.fact(mut c, "Enclosed", exact_area(enclosed, plan.metric, decimals), ACCENT)
+    if open > 0.0 { ui.fact(mut c, "Open", exact_area(open, plan.metric, decimals), ACCENT) }
+    c.skip(8.0)
+    ui.rule(c.x, c.y, c.w)
+    for room in rooms {
+        let net = if measured { plan.clear_inside(room) } else { room.bounds }
+        let r = c.take(44.0)
+        let edit = house.rect(r.x, r.y, r.w - 46.0, r.h)
+        let walk = house.rect(r.right() - 46.0, r.y, 46.0, r.h)
+        for part in [edit, walk] { if ui.hovers(part) { ui.fill(part, ACCENT_LIGHT, 3.0) } }
+        ui.rule(r.x, r.bottom() - 0.5, r.w)
+        ui.fill(house.rect(r.x + 2.0, r.mid_y() - 9.0, 4.0, 18.0), canvas.rgb(room.kind.traits().ink), 1.0)
+        ui.words(room.title(), r.x + 13.0, r.mid_y(), Words { bold: true, fit: edit.w * 0.36 })
+        ui.words("${house.short_length(net.w, plan.metric)} × ${house.short_length(net.h, plan.metric)}", r.x + edit.w * 0.59, r.mid_y(), Words { size: 13.0, color: MUTED, align: 0.5, fit: edit.w * 0.38 })
+        ui.words(exact_area(net.area(), plan.metric, decimals), edit.right() - 4.0, r.mid_y(), Words { size: 13.0, bold: true, align: 1.0, fit: edit.w * 0.22 })
+        ui.icon(.Eye, walk.center(), ACCENT, 20.0)
+        ui.target(edit, .Details(.Edit(room.id)), "Edit this room")
+        ui.target(walk, .Details(.Walk(room.id)), "Start a walk here")
+    }
+}
+
+fn App.draw_build_details(app: App, mut ui: Ui, mut c: Column) {
+    let plan = app.design.plan
+    let flat = plan.plot.is_flat()
+    ui.title(c, if flat { "Walls" } else { "Walls and supports" }, 90.0)
+    ui.button(house.rect(c.right() - 82.0, c.y - 3.0, 82.0, 34.0), .Details(.Reset), Button { title: "Reset", enabled: plan.appearance != (house.Appearance { finish: plan.appearance.finish, roof: plan.appearance.roof, cladding: plan.appearance.cladding, cover: plan.appearance.cover }) })
+    c.skip(46.0)
+    for part in [BuildPart.OutsideWalls, .Partitions, .Columns, .Spacing] {
+        if flat && part is .Columns | .Spacing { continue }
+        let range = part.range(plan.appearance)
+        let r = c.take(50.0)
+        ui.words(range.title, r.x, r.y + 19.0, Words { bold: true, fit: r.w - 170.0 })
+        ui.button(house.rect(r.right() - 162.0, r.y, 40.0, 38.0), .Details(.Step { part, up: false }), Button { icon: .Some(.Minus), enabled: range.value > range.least })
+        ui.words("${range.value} mm", r.right() - 81.0, r.y + 19.0, Words { color: ACCENT, bold: true, align: 0.5, fit: 76.0 })
+        ui.button(house.rect(r.right() - 40.0, r.y, 40.0, 38.0), .Details(.Step { part, up: true }), Button { icon: .Some(.Add), enabled: range.value < range.most })
+    }
+    c.skip(12.0)
+    if flat { return ui.note(mut c, "Measure your walls and enter them here.", 13.0, MUTED) }
+    let frame = plan.frame()
+    let summary = "${frame.columns.len()} columns"
+    if frame.shortened > 0 { summary.push("  ·  ${frame.shortened} stop below a room") }
+    if frame.omitted > 0 { summary.push("  ·  ${frame.omitted} left out") }
+    ui.words(summary, c.x, c.y, Words { size: 13.0, color: if frame.omitted + frame.shortened > 0 { WARNING } else { ACCENT }, bold: true, fit: c.w })
+    c.skip(22.0)
+    ui.note(mut c, "Columns stop where a room or opening is in the way. Concept only: ask a structural engineer.", 12.5, MUTED)
+}
+
+struct Topic { icon: Icon, title: str, detail: str, action: Action }
+
+fn App.topics(app: App) -> Vec<Topic> {
+    let plan = app.design.plan
+    let topics: Vec<Topic> = [
+        Topic { icon: .Land, title: "Start with the area", detail: "Drag an edge. The area stays fixed.", action: .ShowPage(.Land) }
+        Topic { icon: .Road, title: "Set roads and neighbours", detail: "Move a road or give each side its own use.", action: .Open(.Site) }
+        Topic { icon: .Home, title: "Try a layout", detail: "Choose the ground floor, then the bedrooms.", action: .Open(.Ideas) }
+    ]
+    let stairs = plan.spaces.find_index({ s => s.kind == .Stairs })
+    if stairs is .Some(i) { topics.push(Topic { icon: .Stair, title: "Move the stairs", detail: "Drag them or pick a spot. Linked flights move together.", action: .Details(.Edit(plan.spaces[i].id)) }) }
+    if plan.spaces.is_empty() {
+        topics.push(Topic { icon: .File, title: "Open a furnished example", detail: "Try the two-bedroom home or roof terrace.", action: .Open(.Plans) })
+        topics.push(Topic { icon: .Eye, title: "Walk the land", detail: "Pick a point on the ground to walk there.", action: .Open(.Walk) })
+    } else {
+        topics.push(Topic { icon: .Pencil, title: "Furnish a room", detail: "Choose a room for finishes, fittings and windows.", action: .Open(.Floors) })
+    }
+    topics
+}
+
+fn App.draw_guide(app: App, mut ui: Ui, mut c: Column) {
+    for topic in app.topics() {
+        let r = ui.link_row(mut c, 62.0, topic.action)
+        ui.icon(topic.icon, house.point(r.x + 16.0, r.mid_y()), ACCENT, 22.0)
+        ui.words(topic.title, r.x + 38.0, r.mid_y() - 10.0, Words { bold: true, fit: r.w - 60.0 })
+        ui.words(topic.detail, r.x + 38.0, r.mid_y() + 10.0, Words { size: 12.5, color: MUTED, fit: r.w - 60.0 })
+    }
+    c.skip(18.0)
+    ui.note(mut c, "Keep a copy before you try a new layout. A .house file moves your plan between devices.", 12.5, MUTED)
+}
+
+fn App.draw_details_sheet(app: App, mut ui: Ui, r: house.Rect) {
+    let plan = app.design.plan
+    let floor = app.design.floor
+    let scale = ((r.w - 114.0) / plan.plot.width).min((r.h - 155.0) / plan.plot.depth())
+    let view = View.fitted(r, plan.plot, scale, house.point(r.mid_x() + 9.0, r.mid_y()))
+    let first = ui.targets.len()
+    ui.canvas.save()
+    ui.canvas.clip_rect(r.x, r.y, r.w, r.h)
+    ui.draw_ground(plan, floor, view, floor == 0 && !plan.spaces.is_empty())
+    ui.draw_plot_lines(plan.plot, view)
+    ui.draw_floor(plan, floor, view)
+    for room in plan.spaces {
+        if room.floor != floor { continue }
+        let note = if app.details_view.tab == .Rooms { RoomNote { text: house.area_text(measured_room(plan, room, app.details_view.inside).area(), plan.metric) } } else { RoomNote { text: room.bounds.size(0).text(plan.metric) } }
+        ui.room_label(room, view, .Some(note), true)
+    }
+    app.draw_gap_labels(mut ui, plan, floor, view)
+    app.draw_site(mut ui, view)
+    ui.canvas.restore()
+    ui.targets.truncate(first)
+    let title = if plan.plot.is_flat() { "Floor plan" } else if plan.spaces.is_empty() { "Site plan" } else { plan.floor_title(floor) }
+    ui.words(title, r.mid_x(), r.y + 18.0, Words { size: 16.0, bold: true, align: 0.5, fit: r.w })
+    ui.words("Click the drawing to edit this plan", r.mid_x(), r.bottom() - 15.0, Words { size: 13.0, color: ACCENT, bold: true, align: 0.5, fit: r.w })
+    ui.target(r, .ShowPage(.Rooms))
+}
+
+fn Ui.screen_bar(mut ui: Ui, title: str, done: Action) {
+    ui.command_bar()
+    ui.words(title, 54.0, HEADER_HEIGHT * 0.5, Words { size: 16.0, color: PAPER, bold: true, fit: ui.width - 160.0 })
+    ui.command(house.rect(ui.width - 94.0, 4.0, 86.0, HEADER_HEIGHT - 8.0), done, Button { title: "Done", icon: .Some(.Check), look: .Solid })
+}
+
+pub fn App.draw_details(mut app: App, mut ui: Ui) {
+    let split = ui.width >= 850.0
+    let tab = app.details_view.tab
+    let flat = app.design.plan.plot.is_flat()
+    let r = house.rect(0.0, HEADER_HEIGHT, if split { SHEET_PANEL } else { ui.width }, ui.height - HEADER_HEIGHT)
+    ui.screen_bar(app.design.plan.name, .Details(.Close))
+    if split { app.draw_details_sheet(mut ui, house.rect(r.right() + 20.0, r.y + 14.0, ui.width - r.right() - 40.0, r.h - 28.0)) }
+    ui.side_panel(r)
+    let inside = r.inset(16.0)
+    let tabs = [Choice { title: shown.title(), action: .Details(.Show(shown)), active: shown == tab } for shown in [DetailsTab.Site, .Rooms, .Build, .Guide] if !flat || shown is .Rooms | .Build]
+    ui.choices(house.rect(inside.x, inside.y, inside.w, 38.0), tabs, 6.0)
+    let scroll = app.begin_scroll(mut ui, house.rect(r.x + 2.0, inside.y + 48.0, r.w - 4.0, inside.h - 104.0))
+    match tab {
+        .Site => app.draw_site_details(mut ui, mut scroll.column)
+        .Rooms => app.draw_room_details(mut ui, mut scroll.column)
+        .Build => app.draw_build_details(mut ui, mut scroll.column)
+        .Guide => app.draw_guide(mut ui, mut scroll.column)
+    }
+    app.end_scroll(mut ui, scroll)
+    let first = if tab == .Rooms || flat { Choice { title: "Check", icon: .Some(.Check), action: .Review(.Open(.None)) } } else { Choice { title: "Roads", icon: .Some(.Road), action: .Open(.Site) } }
+    ui.choices(house.rect(inside.x, inside.bottom() - 42.0, inside.w, 42.0), [
+        first
+        Choice { title: "3D", icon: .Some(.Cube), action: .Open(.Model) }
+        Choice { title: "Walk", icon: .Some(.Eye), action: .Open(.Walk), solid: true }
+    ], 6.0)
+}
