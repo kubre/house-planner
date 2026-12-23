@@ -56,7 +56,7 @@ pub fn title_block(plan: house.Plan, date: str) -> TitleBlock {
 }
 
 pub fn issue_date() -> str needs { std.sys.Clock } {
-    let now = std.time.Timestamp { ns: std.time.wall_ns() }
+    let now = std.sys.Clock.wall()
     std.time.format_civil(std.time.local(now) ?? std.time.utc(now), "%d %b %Y")
 }
 

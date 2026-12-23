@@ -1,0 +1,14 @@
+namespace web
+
+@export("start") pub fn start() -> u64 {
+    provide { window.Browser, window.Storage.Page, window.PageClock } { window.open_page(app.options(), app.Planner.opened()) }
+}
+
+@export("turn") pub fn turn(page: u64, drawing: bool) {
+    provide { window.Browser, window.Storage.Page, window.PageClock, std.tasks.Tasks.Deterministic } {
+        window.turn_page<app.Planner>(page, drawing, { mut p, event, mut w =>
+            p.receive(event, mut w)
+            p.develop(event, mut w)
+        }, { mut p, mut pixels, frame, mut w => p.present(mut pixels, frame, mut w) })
+    }
+}

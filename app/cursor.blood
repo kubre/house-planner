@@ -20,6 +20,7 @@ fn App.held_cursor(app: App, hold: Hold) -> window.Cursor {
         .DrawRoom(_) | .Site(.North(_)) => .Crosshair
         .Site(.Bend) => along(app.site_view.side)
         .Interior(held) => held.cursor()
+        .Model(held) => held.cursor()
         _ => .Move
     }
 }

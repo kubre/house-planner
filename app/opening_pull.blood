@@ -1,0 +1,236 @@
+namespace app
+
+const OPENING_FRAME: f64 = 0.13
+
+@derive(Copy, Eq)
+pub enum WindowEdge { Whole, Sill, Head }
+
+@derive(Copy, Eq)
+pub enum OpeningTravel {
+    Undecided
+    Along(OpeningPart)
+    Up(WindowEdge)
+}
+
+@derive(Copy, Eq)
+pub struct OpeningGrip {
+    pub subject: model.Subject
+    pub travel: OpeningTravel
+    pub along: house.Point
+    pub up: house.Point
+}
+
+struct RaisedWindow {
+    plan: house.Plan
+    guide: Option<f64> = .None
+}
+
+fn opening_of(subject: model.Subject) -> Option<Opening> {
+    match subject {
+        .Window { room, side } => .Some(Opening { room, side })
+        .Door { room, side, other: .None } => .Some(Opening { room, side, entrance: true })
+        _ => .None
+    }
+}
+
+fn is_between_rooms(subject: model.Subject) -> bool { subject is .Door { other: .Some(_), .. } }
+
+fn App.opening_grip(app: App, at: house.Point) -> Option<OpeningGrip> {
+    let found = app.light_picture.opening_at(at)?
+    if app.model_view.scope.is_outdoor() && is_between_rooms(found.subject) { return .None }
+    let view = app.model_picture_view()
+    let corners = found.corners(view.camera, OPENING_FRAME)?
+    let low = corners[3]
+    let high = corners[2]
+    let top = corners[0]
+    let across = house.point(high.x - low.x, high.y - low.y)
+    let up = house.point(top.x - low.x, top.y - low.y)
+    let from = house.point(at.x - view.area.x - low.x, at.y - view.area.y - low.y)
+    let width = length_of(across)
+    let height = length_of(up)
+    let long = found.along.length() - 2.0 * OPENING_FRAME
+    if width < 12.0 || long < house.EPSILON || width / long < 1.5 { return .None }
+    let reach: f64 = if app.touch { 20.0 } else { 9.0 }
+    let area = across.x * up.y - across.y * up.x
+    let upright = found.subject is .Window { .. } && !found.cut && height > 12.0 && area.abs() > width * height * 0.2
+    let share = if upright { (from.x * up.y - from.y * up.x) / area } else { feet_along(from, across) }
+    let zone = (reach / width).min(0.25)
+    let part: OpeningPart = if is_between_rooms(found.subject) { .Whole } else if share < zone { .Low } else if share > 1.0 - zone { .High } else { .Whole }
+    let grip = OpeningGrip { subject: found.subject, travel: .Along(part), along: house.point(across.x / long, across.y / long), up: house.point(0.0, 0.0) }
+    if !upright || part != .Whole { return .Some(grip) }
+    let tall = found.top - found.bottom - 2.0 * OPENING_FRAME
+    let rise = (across.x * from.y - across.y * from.x) / area
+    let margin = (reach / height).min(0.25)
+    .Some(OpeningGrip {
+        travel: if rise < margin { .Up(.Sill) } else if rise > 1.0 - margin { .Up(.Head) } else { .Undecided }
+        up: house.point(up.x / tall, up.y / tall)
+        ..grip
+    })
+}
+
+fn raised_window(plan: house.Plan, o: Opening, edge: WindowEdge, distance: f64, scale: f64) -> RaisedWindow fails { Refusal } {
+    let window = window_of(plan, o) ?? fail nothing()
+    let height = window.head - window.sill
+    let raw = (if edge == .Head { window.head } else { window.sill }) + distance
+    let snap = LineSnap { wanted: house.snapped(raw, opening_step(plan.metric)), reach: (8.0 / scale).min(0.3) }
+    for room in plan.spaces {
+        if !room.is_enclosed() || room.id == o.room { continue }
+        let other = plan.windows(room)[o.side.index()].window ?? continue
+        for line in [other.sill, other.head] {
+            snap.offer(raw, line)
+            if edge == .Whole { snap.offer(raw, line, height) }
+        }
+    }
+    let sill = window.sill
+    let head = window.head
+    match edge {
+        .Head => { head = house.limit(snap.wanted, sill + LEAST_WINDOW_HEIGHT, HIGHEST_WINDOW_HEAD.max(head)) }
+        .Sill => { sill = house.limit(snap.wanted, window.least_sill, window.least_sill.max(head - LEAST_WINDOW_HEIGHT)) }
+        .Whole => {
+            sill = house.limit(snap.wanted, window.least_sill, window.least_sill.max(HIGHEST_WINDOW_HEAD - height))
+            head = sill + height
+        }
+    }
+    let guide: Option<f64> = if ((if edge == .Head { head } else { sill }) - snap.wanted).abs() < house.mm(2.0) { snap.line } else { .None }
+    if house.touches(sill, window.sill) && house.touches(head, window.head) { return RaisedWindow { plan: plan.clone(), guide } }
+    let choice = house.WindowChoice { sill_mm: (sill * 304.8).round().to_i32(), height_mm: ((head - sill) * 304.8).round().to_i32(), ..window_choice(plan, o) }
+    RaisedWindow { plan: with_window(plan, o, choice), guide }
+}
+
+fn App.begin_opening_pull(mut app: App, grip: OpeningGrip, at: house.Point) {
+    let plan = app.design.plan
+    app.interior_view.guide = .None
+    if opening_of(grip.subject) is .Some(o) { app.interior_view.lines = opening_lines(plan, o) }
+    app.begin(.Model(.PullOpening(grip)), at)
+}
+
+fn OpeningTravel.decided(grip: OpeningGrip, by: house.Point) -> OpeningTravel {
+    let sideways = feet_along(by, grip.along).abs() * length_of(grip.along)
+    let upward = feet_along(by, grip.up).abs() * length_of(grip.up)
+    if sideways.max(upward) < 6.0 { .Undecided } else if upward > 1.3 * sideways { .Up(.Whole) } else { .Along(.Whole) }
+}
+
+fn App.pull_grip(mut app: App, mut drag: Drag, held: OpeningGrip, at: house.Point) {
+    let grip = held
+    let by = house.point(at.x - drag.start.x, at.y - drag.start.y)
+    if grip.subject is .Door { room, other: .Some(other), .. } {
+        let link = drag.before.link_position(room, other) ?? return
+        app.wall = wall_between(drag.before, room, other)
+        return app.pull_door(drag, link, feet_along(by, grip.along))
+    }
+    if grip.travel == .Undecided {
+        grip.travel = OpeningTravel.decided(grip, by)
+        drag.hold = .Model(.PullOpening(grip))
+    }
+    let o = opening_of(grip.subject) ?? return
+    match grip.travel {
+        .Undecided => {}
+        .Along(part) => {
+            drag.view.scale = length_of(grip.along)
+            let distance = feet_along(by, grip.along) * drag.view.scale
+            app.pull_opening(mut drag, o, part, if o.side.upright() { house.point(at.x, drag.start.y + distance) } else { house.point(drag.start.x + distance, at.y) })
+        }
+        .Up(edge) => {
+            let guided = app.interior_view.guide is .Some(_)
+            let raised = raised_window(drag.before, o, edge, feet_along(by, grip.up), length_of(grip.up)) catch { _ => return }
+            app.design.plan = raised.plan
+            app.interior_view.guide = raised.guide
+            if raised.guide is .Some(_) && !guided { app.sound = .Some(.Step) }
+        }
+    }
+}
+
+fn App.drop_grip(mut app: App, drag: Drag, grip: OpeningGrip, move shown: house.Plan) {
+    if grip.subject is .Door { room, other: .Some(other), .. } {
+        if drag.before.link_position(room, other) is .Some(link) { app.drop_door(link, shown) }
+        app.wall = .None
+        return
+    }
+    app.drop_opening(drag, shown)
+}
+
+fn Ui.guide_line(mut ui: Ui, a: house.Point, b: house.Point) {
+    ui.line(a, b, DARK.fade(0.6), 3.6)
+    ui.canvas.dash(7.0, 5.0)
+    ui.line(a, b, GLOW, 2.0)
+    ui.canvas.solid()
+}
+
+fn App.grip_span(app: App, subject: model.Subject) -> Option<house.Span> {
+    let plan = app.design.plan
+    if opening_of(subject) is .Some(o) { return .Some(opening_place(plan, o)?.span()) }
+    let .Door { room, other: .Some(other), .. } = subject else { return .None }
+    let link = plan.links[plan.link_position(room, other)?]
+    let door = plan.door(plan.space(room)?, plan.space(other)?, link.door)?
+    let middle = if door.upright { door.center.y } else { door.center.x }
+    .Some(house.span(middle - door.width * 0.5, middle + door.width * 0.5))
+}
+
+fn App.draw_opening_place(app: App, mut ui: Ui, view: PictureView, shown: model.Opening, refusal: Option<Refusal>) {
+    let plan = app.design.plan
+    let room = plan.space(shown.subject.room() ?? return) ?? return
+    let place = app.grip_span(shown.subject) ?? return
+    let side = shown.side
+    let height = if shown.cut { shown.top - OPENING_FRAME } else { (shown.bottom + shown.top) * 0.5 }
+    if app.interior_view.guide is .Some(line) && app.light_picture.wall_heights(room, side) is .Some(heights) {
+        let base = along_wall(side, shown.plane, line)
+        if view.at(base, heights.start) is .Some(a) && view.at(base, heights.end) is .Some(b) { ui.guide_line(a, b) }
+    }
+    let inside = plan.clear_inside(room).wall(side)
+    let from = view.at(along_wall(side, shown.plane, inside.start), height) ?? return
+    let low = view.at(along_wall(side, shown.plane, place.start), height) ?? return
+    let high = view.at(along_wall(side, shown.plane, place.end), height) ?? return
+    let to = view.at(along_wall(side, shown.plane, inside.end), height) ?? return
+    ui.measured_gap(from, low, place.start - inside.start, plan.metric)
+    ui.measured_gap(high, to, inside.end - place.end, plan.metric)
+    let lift: f64 = if ui.touch { 46.0 } else { 26.0 }
+    let steep = (high.x - low.x).abs() < (high.y - low.y).abs()
+    let at = house.point((low.x + high.x) * 0.5, (if steep { low.y.min(high.y) } else { (low.y + high.y) * 0.5 }) - lift)
+    ui.limit_caption(if refusal is .Some(r) { r.text } else { "${house.short_length(place.length(), plan.metric)} wide" }, at, refusal is .Some(_))
+}
+
+fn App.draw_window_heights(app: App, mut ui: Ui, view: PictureView, shown: model.Opening, top: house.Point) {
+    let plan = app.design.plan
+    let o = opening_of(shown.subject) ?? return
+    let room = plan.space(o.room) ?? return
+    let window = window_of(plan, o) ?? return
+    if app.interior_view.guide is .Some(line) {
+        let wall = room.bounds.wall(o.side)
+        let height = shown.bottom + 0.11 + line - window.sill
+        if view.at(along_wall(o.side, shown.plane, wall.start), height) is .Some(a) && view.at(along_wall(o.side, shown.plane, wall.end), height) is .Some(b) { ui.guide_line(a, b) }
+    }
+    ui.caption("${house.short_length(window.head - window.sill, plan.metric)} high  ·  ${house.short_length(window.sill, plan.metric)} from floor", house.point(top.x, top.y - (if ui.touch { 46.0 } else { 26.0 })))
+}
+
+fn App.draw_opening_grip(app: App, mut ui: Ui, grip: OpeningGrip) {
+    let view = app.model_picture_view()
+    let shown = app.light_picture.opening(grip.subject) ?? return
+    let corners = shown.corners(view.camera, OPENING_FRAME) ?? return
+    for i in 0..4u64 { corners[i] = house.point(corners[i].x + view.area.x, corners[i].y + view.area.y) }
+    let pulling = app.drag is .Some(_)
+    let refusal: Option<Refusal> = if app.drag is .Some(drag) { drag.refusal.clone() } else { .None }
+    let tint = if refusal is .Some(_) { PULL_LIMIT } else { GLOW }
+    ui.polygon(corners, tint.fade(if pulling { 0.2 } else { 0.26 }))
+    ui.polygon_edge(corners, DARK.fade(0.7), 4.4)
+    ui.polygon_edge(corners, tint, 2.4)
+    let (first, second) = match grip.travel {
+        .Along(.Low) => (0u64, 3u64)
+        .Along(.High) => (1u64, 2u64)
+        .Up(.Sill) => (3u64, 2u64)
+        .Up(.Head) => (0u64, 1u64)
+        _ => (0u64, 2u64)
+    }
+    let a = corners[first]
+    let b = corners[second]
+    let middle = house.point((a.x + b.x) * 0.5, (a.y + b.y) * 0.5)
+    if first + second != 2 { ui.line(a, b, PAPER, 4.0) }
+    if !(grip.travel is .Up(_)) { ui.pull_arrows(middle, grip.along, tint) }
+    if !(grip.travel is .Along(_)) { ui.pull_arrows(middle, grip.up, tint) }
+    let .Some(drag) = app.drag else { return }
+    if !drag.moved { return }
+    match grip.travel {
+        .Undecided => {}
+        .Along(_) => app.draw_opening_place(mut ui, view, shown, refusal)
+        .Up(_) => app.draw_window_heights(mut ui, view, shown, house.point((corners[0].x + corners[1].x) * 0.5, corners[0].y.min(corners[1].y).min(corners[2].y).min(corners[3].y)))
+    }
+}

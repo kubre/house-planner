@@ -1,0 +1,173 @@
+namespace app
+
+const PULL_LIMIT: canvas.Color = canvas.Color { argb: 0xffff9954 }
+
+@derive(Copy, Eq)
+pub struct WallGrip {
+    pub room: i32
+    pub side: house.Side
+    pub place: house.Point
+    pub height: f64
+}
+
+@derive(Copy, Eq)
+pub struct WallPull {
+    pub grip: WallGrip
+    pub axis: house.Point
+    pub from: f64
+    pub wanted: f64
+    pub refused: f64
+    pub limit: Option<house.PullLimit> = .None
+    pub aligned: bool = false
+}
+
+fn length_of(v: house.Point) -> f64 { v.x.hypot(v.y) }
+
+fn feet_along(by: house.Point, axis: house.Point) -> f64 { (by.x * axis.x + by.y * axis.y) / (axis.x * axis.x + axis.y * axis.y) }
+
+fn App.wall_grip(app: App, at: house.Point) -> Option<WallGrip> {
+    let seen = app.light_picture.seen(at)?
+    let plan = app.design.plan
+    let (id, side) = match seen.subject {
+        .Wall { room, side } => (room, side)
+        _ => {
+            let room = plan.space(seen.room?)?
+            if room.is_enclosed() { return .None }
+            (room.id, wall_side_at(room, seen.place, 0.55)?)
+        }
+    }
+    if app.model_view.scope.is_outdoor() && !plan.is_outside_wall(plan.position(id)?, side) { return .None }
+    .Some(WallGrip { room: id, side, place: seen.place, height: seen.height })
+}
+
+fn App.wall_pull(app: App, grip: WallGrip) -> Option<WallPull> {
+    let view = app.model_picture_view()
+    let ahead = grip.place
+    if grip.side.upright() { ahead.x += 1.0 } else { ahead.y += 1.0 }
+    let a = view.at(grip.place, grip.height)?
+    let b = view.at(ahead, grip.height)?
+    let least = 0.35 * (if view.camera.perspective { 12.0 } else { view.camera.scale.to_f64() })
+    let axis = house.point(b.x - a.x, b.y - a.y)
+    let length = length_of(axis)
+    if length < house.EPSILON { axis = house.point(0.0, least) } else if length < least { axis = house.point(axis.x * least / length, axis.y * least / length) }
+    let line = app.design.plan.space(grip.room)?.bounds.line(grip.side)
+    .Some(WallPull { grip, axis, from: line, wanted: line, refused: line })
+}
+
+fn WallPull.is_past_limit(pull: WallPull, line: f64) -> bool {
+    let ahead = (line - pull.from).signum()
+    pull.limit is .Some(_) && (line - pull.refused) * ahead >= 0.0 && (pull.refused - pull.from) * ahead > 0.0
+}
+
+fn WallPull.snapped(pull: WallPull, before: house.Plan, line: f64) -> LineSnap {
+    let snap = LineSnap { wanted: house.snapped(line, length_step(before.metric)), reach: (9.0 / length_of(pull.axis)).min(0.45) }
+    let site = before.plot.placement_bounds()
+    let across = pull.grip.side.across()
+    for edge in [site.line(pull.grip.side), site.line(across)] { snap.offer(line, edge) }
+    for room in before.spaces { for edge in [room.bounds.line(pull.grip.side), room.bounds.line(across)] { snap.offer(line, edge) } }
+    snap
+}
+
+fn App.pull_wall(mut app: App, mut drag: Drag, pull: WallPull, at: house.Point) {
+    let next = pull
+    let before = drag.before
+    let snap = pull.snapped(before, pull.from + feet_along(house.point(at.x - drag.start.x, at.y - drag.start.y), pull.axis))
+    if house.touches(snap.wanted, pull.wanted) { return }
+    next.wanted = snap.wanted
+    if !pull.is_past_limit(snap.wanted) {
+        let index = before.position(pull.grip.room) ?? return
+        let side = pull.grip.side
+        let found = before.wall_pulled_towards(before.wall_rooms(index, side, app.model_view.scope.is_outdoor()), side, snap.wanted, length_step(before.metric))
+        next.refused = found.refused
+        next.limit = found.limit
+        next.aligned = snap.line is .Some(_)
+        if (next.limit is .Some(_) && pull.limit is .None) || (next.aligned && !pull.aligned) { app.sound = .Some(.Step) }
+        app.design.plan = found.plan
+    }
+    drag.hold = .Model(.PullWall(next))
+}
+
+fn App.drop_wall(mut app: App, drag: Drag, move shown: house.Plan) {
+    let selected = app.design.selected
+    let _ = app.accept(with_clear_doors(drag.before, shown, selected))
+}
+
+fn limit_reason(plan: house.Plan, limit: house.PullLimit) -> str {
+    match limit {
+        .SmallestRoom => "Smallest size"
+        .LandEdge => if plan.plot.enforces() { "Building line" } else { "Edge of the land" }
+        .RoomAhead => "Next room"
+        .AreaLimit => "Most area allowed"
+        .Furniture => "Furniture"
+        .Doorway => "Doorway"
+    }
+}
+
+fn Ui.pull_arrows(mut ui: Ui, middle: house.Point, axis: house.Point, tint: canvas.Color) {
+    let length = length_of(axis)
+    let way = if length < 1.0 { house.point(0.0, 1.0) } else { house.point(axis.x / length, axis.y / length) }
+    let reach: f64 = if ui.touch { 25.0 } else { 19.0 }
+    for end in [-1.0f64, 1.0] {
+        let tip = house.point(middle.x + way.x * reach * end, middle.y + way.y * reach * end)
+        let wing = house.point(tip.x - way.x * 8.0 * end, tip.y - way.y * 8.0 * end)
+        let arrow = [tip, house.point(wing.x - way.y * 6.0, wing.y + way.x * 6.0), house.point(wing.x + way.y * 6.0, wing.y - way.x * 6.0)]
+        ui.line(middle, wing, DARK.fade(0.8), 5.0)
+        ui.polygon_edge(arrow, DARK.fade(0.8), 3.4)
+        ui.line(middle, wing, PAPER, 2.6)
+        ui.polygon(arrow, PAPER)
+    }
+    ui.dot(middle, 5.0, DARK.fade(0.8))
+    ui.dot(middle, 3.6, tint)
+}
+
+fn Ui.limit_caption(mut ui: Ui, text: str, at: house.Point, limited: bool) {
+    if limited { ui.tag(text, at, canvas.text_width(text, 13.0, true) + 20.0, 25.0, 13.0, WARNING) } else { ui.caption(text, at) }
+}
+
+fn Ui.pulled_size(mut ui: Ui, view: PictureView, room: house.Space, side: house.Side, wall: house.Point, height: f64, reason: Option<str>, metric: bool, limited: bool) {
+    let size = room.bounds.reach(side)
+    let inward = (size * 0.5).min(3.4) * (if side is .Back | .Left { 1.0 } else { -1.0 })
+    let at = view.at(if side.upright() { house.point(wall.x + inward, wall.y) } else { house.point(wall.x, wall.y + inward) }, height) ?? return
+    if ui.touch { at.y -= 52.0 }
+    let length = house.short_length(size, metric)
+    ui.limit_caption(if reason is .Some(text) { "$length  ·  $text" } else { length }, at, limited)
+}
+
+fn App.draw_wall_grip(app: App, mut ui: Ui, grip: WallGrip, pull: Option<WallPull>) {
+    let plan = app.design.plan
+    let index = plan.position(grip.room) ?? return
+    let room = plan.spaces[index]
+    let view = app.model_picture_view()
+    let pulling = pull is .Some(_)
+    let limit: Option<house.PullLimit> = if pull is .Some(now) { now.limit } else { .None }
+    let tint = if limit is .Some(_) { PULL_LIMIT } else { GLOW }
+    for i in plan.wall_rooms(index, grip.side, app.model_view.scope.is_outdoor()) {
+        let part = plan.spaces[i]
+        let heights = app.light_picture.wall_heights(part, grip.side) ?? return
+        let line = part.bounds.line(grip.side)
+        let wall = part.bounds.wall(grip.side)
+        let corners = view.wall_corners(grip.side, line, wall, heights) ?? continue
+        ui.polygon(corners, tint.fade(if pulling { 0.34 } else { 0.24 }))
+        ui.polygon_edge(corners, tint.fade(0.95), if pulling { 2.6 } else { 1.8 })
+    }
+    let line = room.bounds.line(grip.side)
+    let along = if grip.side.upright() { grip.place.y } else { grip.place.x }
+    let wall = along_wall(grip.side, line, along)
+    let heights = app.light_picture.wall_heights(room, grip.side) ?? return
+    let height = house.limit(grip.height, heights.start, heights.end)
+    let middle = view.at(wall, height) ?? return
+    let ahead = view.at(along_wall(grip.side, line + 1.0, along), height) ?? return
+    ui.pull_arrows(middle, house.point(ahead.x - middle.x, ahead.y - middle.y), tint)
+    let .Some(now) = pull else { return }
+    let reason: Option<str> = if limit is .Some(l) { .Some(limit_reason(plan, l)) } else { .None }
+    let shrinks = (now.wanted - now.from) * (if grip.side is .Right | .Front { 1.0 } else { -1.0 }) < 0.0
+    let own = shrinks || limit != .Some(.SmallestRoom)
+    let limited = limit is .Some(_)
+    ui.pulled_size(view, room, grip.side, wall, height, if own { reason.clone() } else { .None }, plan.metric, limited)
+    for other in plan.spaces {
+        if other.id == room.id || other.floor != room.floor || !house.touches(other.bounds.line(grip.side.across()), line) { continue }
+        let beside = other.bounds.wall(grip.side)
+        if along < beside.start || along > beside.end { continue }
+        return ui.pulled_size(view, other, grip.side.across(), wall, height, if own { .None } else { reason }, plan.metric, limited)
+    }
+}

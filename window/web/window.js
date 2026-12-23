@@ -39,6 +39,8 @@ const openWindow = async (source, storagePrefix) => {
         },
         window_take_bytes: (at, length) => memory(at, length).set(parts.shift()),
         window_now: () => performance.now() / 1000,
+        window_wall: () => Date.now() / 1000,
+        window_zone: seconds => -60 * new Date(1000 * seconds).getTimezoneOffset(),
         window_show: (at, count, x, y, width, height) => context.putImageData(new ImageData(new Uint8ClampedArray(blood.memory.buffer, Number(at), 4 * Number(count)), width, height), x, y),
         window_resize: (width, height) => { if (canvas.width !== width || canvas.height !== height) Object.assign(canvas, {width, height}) },
         window_request_frame: () => { frame ||= requestAnimationFrame(() => { frame = 0; turn(true) }) },

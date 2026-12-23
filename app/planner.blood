@@ -9,6 +9,7 @@ priv struct Pointed {
     room: Option<i32> = .None
     yard: Option<house.Side> = .None
     roof: Option<RoofPiece> = .None
+    grip: Option<ModelGrip> = .None
 }
 
 pub struct Planner {
@@ -25,10 +26,18 @@ pub fn Planner.new() -> Planner {
     Planner { app: App { design: Design { plan: house.Plan.empty() }, light_picture: LightPicture.new(), samples: SamplePictures.new() }, ui: Ui { canvas: canvas.Canvas.new(1, 1), width: 1.0, height: 1.0 } }
 }
 
+pub fn Planner.opened() -> Planner needs { window.Storage, std.sys.Clock } {
+    let planner = Planner.new()
+    planner.app.open_draft()
+    planner.app.open_session()
+    planner
+}
+
 fn App.pointed(app: App) -> Pointed {
     let at = app.pointer ?? return Pointed {}
     if app.target_at(at) is .Some(t) { return Pointed { target: .Some(t.action), area: .Some(t.area) } }
     if !app.plan_area().contains(at) { return Pointed {} }
+    if app.screen is .Model { return Pointed { grip: app.model_view.grip } }
     Pointed { wall: app.wall_at(at), edge: if app.page == .Rooms { Option<LandEdge>.None } else { app.edge_at(at) }, room: app.room_at(at), roof: app.roof_piece_at(at), yard: app.yard_at(at) }
 }
 
@@ -100,6 +109,7 @@ pub fn Planner.receive(mut p: Planner, event: window.Event, mut w: window.Window
     if event is .Timer && !(p.due is .Some(at) && at <= w.time) { return if p.due is .Some(at) { w.wake_after(at - w.time) } }
     if event is .PointerMoved { x, y } && p.app.drag is .None {
         p.app.pointer = .Some(house.point(x, y))
+        if p.app.screen is .Model { p.app.point_model(house.point(x, y)) }
         if p.app.pointed() == p.pointed { return }
     }
     p.app.receive(event, mut w)

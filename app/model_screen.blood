@@ -25,12 +25,22 @@ pub enum ModelAction {
 pub enum ModelHold {
     Orbit(model.Orbit)
     Pan(model.Orbit)
+    PullWall(WallPull)
+    PullOpening(OpeningGrip)
+}
+
+@derive(Copy, Eq)
+pub enum ModelGrip {
+    Wall(WallGrip)
+    Opening(OpeningGrip)
 }
 
 pub struct ModelView {
     pub scope: ModelScope = .Floor
     pub orbit: model.Orbit = model.Orbit { azimuth: 0.49, tilt: INDOOR_TILT }
     pub hour: light.Hour = .Day
+    pub grip: Option<ModelGrip> = .None
+    pub fitted: Option<house.Plan> = .None
 }
 
 pub fn ModelScope.is_outdoor(scope: ModelScope) -> bool { scope is .House | .Street }
@@ -48,6 +58,8 @@ fn App.show_scope(mut app: App, scope: ModelScope) {
     if !scope.is_outdoor() && before.is_outdoor() { orbit.tilt = INDOOR_TILT }
     app.model_view.scope = scope
     app.model_view.orbit = orbit
+    app.model_view.grip = .None
+    app.model_view.fitted = .None
     app.scroll = 0.0
 }
 
@@ -92,7 +104,9 @@ fn App.model(mut app: App, action: ModelAction) needs { window.Storage, std.sys.
 }
 
 pub fn App.fit(mut app: App) {
-    if app.screen is .Model { app.model_view.orbit = facing_road(app.design.plan, app.model_view.scope) } else { app.design.camera = Camera {} }
+    if !(app.screen is .Model) { return app.design.camera = Camera {} }
+    app.model_view.orbit = facing_road(app.design.plan, app.model_view.scope)
+    app.model_view.fitted = .None
 }
 
 fn App.model_frame(app: App) -> model.Frame {
@@ -112,7 +126,9 @@ fn App.model_picture(app: App) -> model.Picture {
 
 fn App.model_picture_view(app: App) -> PictureView {
     let picture = app.model_picture()
-    PictureView { picture, camera: picture.camera(app.design.plan, app.model_view.orbit, app.model_frame()), area: app.plan_area() }
+    let view = app.model_view
+    let frame = app.model_frame()
+    PictureView { picture, camera: if view.fitted is .Some(plan) { picture.camera(plan, view.orbit, frame) } else { picture.camera(app.design.plan, view.orbit, frame) }, area: app.plan_area() }
 }
 
 fn App.zoom_model(mut app: App, at: house.Point, factor: f64) {
@@ -120,9 +136,37 @@ fn App.zoom_model(mut app: App, at: house.Point, factor: f64) {
     app.model_view.orbit = app.model_view.orbit.zoomed(factor, house.point(at.x - area.x, at.y - area.y), app.model_frame())
 }
 
+fn App.model_grip(app: App, at: house.Point) -> Option<ModelGrip> {
+    if app.model_view.scope == .Floors || app.question is .Some(_) || !app.plan_area().contains(at) || app.target_at(at) is .Some(_) { return .None }
+    if app.opening_grip(at) is .Some(grip) { return .Some(.Opening(grip)) }
+    let reach: f64 = if app.touch { 13.0 } else { 4.0 }
+    for (x, y) in [(0.0f64, 0.0f64), (0.0, -reach), (0.0, reach), (-reach, 0.0), (reach, 0.0)] {
+        if app.wall_grip(house.point(at.x + x, at.y + y)) is .Some(grip) { return .Some(.Wall(grip)) }
+    }
+    .None
+}
+
+fn ModelGrip.is_same(a: ModelGrip, b: ModelGrip) -> bool {
+    match (a, b) {
+        (.Wall(first), .Wall(second)) => first.room == second.room && first.side == second.side
+        (.Opening(first), .Opening(second)) => first.subject == second.subject && first.travel == second.travel
+        _ => false
+    }
+}
+
+pub fn App.point_model(mut app: App, at: house.Point) {
+    let grip = app.model_grip(at)
+    if grip is .Some(next) && app.model_view.grip is .Some(now) && next.is_same(now) { return }
+    app.model_view.grip = grip
+}
+
 fn App.press_model(mut app: App, at: house.Point, button: window.Button) {
     if !app.plan_area().contains(at) { return }
     let orbit = app.model_view.orbit
+    let grip: Option<ModelGrip> = if button == .Left { app.model_grip(at) } else { .None }
+    app.model_view.grip = .None
+    if grip is .Some(.Opening(opening)) { return app.begin_opening_pull(opening, at) }
+    if grip is .Some(.Wall(wall)) && app.wall_pull(wall) is .Some(pull) { return app.begin(.Model(.PullWall(pull)), at) }
     let hold: ModelHold = if button == .Left { .Orbit(orbit) } else { .Pan(orbit) }
     app.begin(.Model(hold), at)
 }
@@ -133,21 +177,80 @@ fn App.pull_model(mut app: App, mut drag: Drag, hold: ModelHold, at: house.Point
     match hold {
         .Orbit(orbit) => { app.model_view.orbit = model.Orbit { azimuth: orbit.azimuth - across * 0.009, tilt: house.limit(orbit.tilt + down * 0.006, if app.model_view.scope.is_outdoor() { 0.12 } else { 0.34 }, 1.42), ..orbit } }
         .Pan(orbit) => { app.model_view.orbit = model.Orbit { shift: house.point(orbit.shift.x + across, orbit.shift.y + down), ..orbit } }
+        .PullWall(pull) => {
+            if app.model_view.fitted is .None { app.model_view.fitted = .Some(drag.before.clone()) }
+            app.pull_wall(mut drag, pull, at)
+        }
+        .PullOpening(grip) => app.pull_grip(mut drag, grip, at)
     }
 }
 
 fn App.drop_model(mut app: App, drag: Drag, hold: ModelHold, at: house.Point, move shown: house.Plan) {
     match hold {
-        .Orbit(_) if !drag.moved => app.click_model(at)
-        _ => {}
+        .Pan(_) => {}
+        _ if !drag.moved => app.click_model(at)
+        .Orbit(_) => {}
+        .PullWall(_) => app.drop_wall(drag, shown)
+        .PullOpening(grip) => app.drop_grip(drag, grip, shown)
     }
 }
 
 fn App.click_model(mut app: App, at: house.Point) {
+    let plan = app.design.plan
+    if app.light_picture.opening_at(at) is .Some(found) {
+        if found.subject is .Door { room, other: .Some(other), .. } {
+            app.open_room(room)
+            return app.pick_doorway(other)
+        }
+        if opening_of(found.subject) is .Some(o) { return app.show_opening(o) }
+    }
     let seen = app.light_picture.seen(at) ?? return
-    if seen.room is .Some(id) {
-        app.show_room(id)
-        app.design.camera = Camera {}
+    if seen.subject is .Wall { room: id, side } && plan.space(id) is .Some(room) {
+        let beside = room_beside(plan, room, side, seen.place)
+        app.open_room(id)
+        return app.show_room_panel(.Window { side, beside })
+    }
+    let id = seen.room ?? return
+    let piece: Option<RoofPiece> = if seen.subject is .Fitting { room, index } && roof_item(plan, RoofPiece { room, index }) is .Some(_) { .Some(RoofPiece { room, index }) } else { .None }
+    app.show_room(id)
+    app.design.camera = Camera {}
+    app.roof_view.picked = piece
+}
+
+fn ModelHold.cursor(hold: ModelHold) -> window.Cursor {
+    match hold {
+        .Orbit(_) | .Pan(_) => .Move
+        .PullWall(pull) => slope_cursor(pull.axis)
+        .PullOpening(grip) => grip.cursor()
+    }
+}
+
+fn slope_cursor(axis: house.Point) -> window.Cursor { if axis.x.abs() > axis.y.abs() { .ResizeHorizontal } else { .ResizeVertical } }
+
+fn OpeningGrip.cursor(grip: OpeningGrip) -> window.Cursor {
+    match grip.travel { .Undecided => .Move, .Along(_) => slope_cursor(grip.along), .Up(_) => slope_cursor(grip.up) }
+}
+
+fn App.model_cursor(app: App, at: house.Point) -> window.Cursor {
+    if !app.plan_area().contains(at) { return .Arrow }
+    match app.model_view.grip {
+        .Some(.Opening(grip)) => grip.cursor()
+        .Some(.Wall(grip)) => if app.wall_pull(grip) is .Some(pull) { slope_cursor(pull.axis) } else { window.Cursor.Move }
+        .None => if app.light_picture.seen(at) is .Some(seen) && seen.room is .Some(_) { .Link } else { .Move }
+    }
+}
+
+fn App.draw_model_grip(app: App, mut ui: Ui) {
+    let hold: Option<Hold> = if app.drag is .Some(drag) { .Some(drag.hold) } else { .None }
+    match hold {
+        .Some(.Model(.PullWall(pull))) => app.draw_wall_grip(mut ui, pull.grip, .Some(pull))
+        .Some(.Model(.PullOpening(grip))) => app.draw_opening_grip(mut ui, grip)
+        .Some(_) => {}
+        .None => match app.model_view.grip {
+            .Some(.Wall(grip)) => app.draw_wall_grip(mut ui, grip, .None)
+            .Some(.Opening(grip)) => app.draw_opening_grip(mut ui, grip)
+            .None => {}
+        }
     }
 }
 

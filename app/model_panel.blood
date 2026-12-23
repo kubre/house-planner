@@ -16,6 +16,10 @@ fn App.draw_model(app: App, mut ui: Ui) {
     let view = app.model_picture_view()
     ui.draw_backdrop(view.area)
     ui.draw_light(app.light_picture, view)
+    ui.canvas.save()
+    ui.canvas.clip_rect(view.area.x, view.area.y, view.area.w, view.area.h)
+    app.draw_model_grip(mut ui)
+    ui.canvas.restore()
     if app.offers_appearance() { app.draw_appearance(mut ui, view.area) }
     app.draw_model_controls(mut ui, view.area)
 }

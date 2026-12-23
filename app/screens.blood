@@ -196,6 +196,7 @@ fn App.screen_cursor(app: App, at: house.Point) -> Option<window.Cursor> {
         .Walk => .Some(if app.map_view() is .Some(map) && map.area.contains(at) { .Link } else { .Crosshair })
         .Places | .Plans => .Some(.Arrow)
         .Measure => .Some(if app.measure_view.pan { .Move } else { .Crosshair })
+        .Model => .Some(app.model_cursor(at))
         _ => .None
     }
 }

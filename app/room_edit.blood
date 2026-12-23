@@ -327,14 +327,20 @@ fn App.pick_room(mut app: App, id: i32) {
     app.page = .Rooms
 }
 
-fn App.show_wall(mut app: App, other: i32) {
-    let .Some(room) = app.design.plan.space(app.design.selected ?? 0) else { return }
-    let .Some(next) = app.design.plan.space(other) else { return }
-    let .Some(shared) = room.bounds.shared_wall(next.bounds) else { return }
-    if room.bounds.shared_length(next.bounds) < 2.0 - house.EPSILON { return }
+fn wall_between(plan: house.Plan, id: i32, other: i32) -> Option<WallPick> {
+    let room = plan.space(id)?
+    let next = plan.space(other)?
+    let shared = room.bounds.shared_wall(next.bounds)?
+    if room.bounds.shared_length(next.bounds) < 2.0 - house.EPSILON { return .None }
     let common = room.bounds.common(next.bounds)
+    .Some(WallPick { room: id, other: .Some(other), side: shared.side, from: house.point(common.x, common.y), to: house.point(common.right(), common.bottom()) })
+}
+
+fn App.show_wall(mut app: App, other: i32) {
+    let wall = wall_between(app.design.plan, app.design.selected ?? 0, other)
+    if wall is .None { return }
     app.reset_tools()
-    app.wall = .Some(WallPick { room: room.id, other: .Some(other), side: shared.side, from: house.point(common.x, common.y), to: house.point(common.right(), common.bottom()) })
+    app.wall = wall
 }
 
 pub fn App.room(mut app: App, action: RoomAction) {

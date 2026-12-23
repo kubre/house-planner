@@ -1,6 +1,6 @@
 namespace app
 
-fn options() -> window.Options {
+pub fn options() -> window.Options {
     let mark = canvas.Canvas.new(256, 256)
     drawings.symbols.draw_mark(mut mark, 0.0, 0.0, 256.0)
     window.Options { title: "House Planner", identifier: "in.kubre.houseplanner", width: 1280.0, height: 800.0, minimum_width: 900.0, minimum_height: 640.0, icon: mark.image.pixels }
@@ -9,9 +9,7 @@ fn options() -> window.Options {
 pub fn main() needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock } {
     let folder = window.application_folder("House Planner")
     provide { window.Host, window.Storage.Folder(folder), std.tasks.PoolTasks } {
-        let planner = Planner.new()
-        planner.app.open_draft()
-        planner.app.open_session()
+        let planner = Planner.opened()
         window.run(options(), mut planner, { mut p, event, mut w => p.receive(event, mut w); p.develop(event, mut w) }, { mut p, mut pixels, frame, mut w => p.present(mut pixels, frame, mut w) }) catch {
             window.Unavailable { reason } => std.sys.Stdio.eprintln(reason)
         }

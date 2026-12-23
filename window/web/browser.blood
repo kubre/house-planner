@@ -1,9 +1,11 @@
 namespace window
 
-pub extern service Browser {
+pub shareable extern service Browser {
     fn next_event(@ptr mut numbers: [f64]) -> u32 = "window_next_event"
     fn take_bytes(mut bytes: [u8]) = "window_take_bytes"
     fn now() -> f64 = "window_now"
+    fn wall() -> f64 = "window_wall"
+    fn zone(seconds: f64) -> f64 = "window_zone"
     fn show(pixels: [u32], x: i32, y: i32, width: i32, height: i32) = "window_show"
     fn resize(width: i32, height: i32) = "window_resize"
     fn request_frame() = "window_request_frame"
@@ -41,6 +43,13 @@ pub layer Storage.Page: Storage needs { Browser } {
     fn write(name: str, bytes: [u8]) -> bool { Browser.write(std.bytes.of_str(name), bytes) }
     fn remove(name: str) -> bool { Browser.remove(std.bytes.of_str(name)) }
     fn modified(_name: str) -> Option<i64> { .None }
+}
+
+pub layer PageClock: std.sys.Clock needs { Browser } {
+    fn now() -> u64 { (Browser.now() * 1e9).to_u64() }
+    fn wall() -> std.time.Timestamp { std.time.Timestamp { ns: (Browser.wall() * 1e9).to_i64() } }
+    fn zone_offset(t: std.time.Timestamp) -> i64 fails { std.sys.IoError } { Browser.zone(t.ns.to_f64() / 1e9).to_i64() }
+    fn sleep(_duration: std.time.Duration) {}
 }
 
 const LARGEST_PAGE: f64 = 2800000.0

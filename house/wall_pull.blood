@@ -1,0 +1,35 @@
+namespace house
+
+pub struct PulledWall {
+    pub plan: Plan
+    pub reached: f64
+    pub refused: f64
+    pub limit: Option<PullLimit> = .None
+}
+
+const LIMIT_SEARCH_STEPS: i32 = 26
+
+fn PulledWall.pull_to(mut w: PulledWall, before: Plan, rooms: [u64], side: Side, line: f64) -> bool {
+    w.plan = before.pulled_wall(rooms, side, line) catch { limit => {
+        w.limit = .Some(limit)
+        w.refused = line
+        return false
+    } }
+    w.reached = line
+    true
+}
+
+pub fn Plan.wall_pulled_towards(before: Plan, rooms: [u64], side: Side, line: f64, step: f64) -> PulledWall {
+    let from = before.spaces[rooms[0]].bounds.line(side)
+    let found = PulledWall { plan: before.clone(), reached: from, refused: line }
+    if touches(from, line) || found.pull_to(before, rooms, side, line) { return found }
+    let ahead = (line - from).signum() * step
+    let steps = ((line - from).abs() / step).ceil() - 1.0
+    while steps > 0.0 && !found.pull_to(before, rooms, side, from + steps * ahead) { steps -= 1.0 }
+    for _ in 0..LIMIT_SEARCH_STEPS { let _ = found.pull_to(before, rooms, side, (found.reached + found.refused) * 0.5) }
+    if (found.reached - from).abs() <= 0.0001 {
+        found.plan = before.clone()
+        found.reached = from
+    }
+    found
+}

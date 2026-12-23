@@ -1,0 +1,12 @@
+Package {
+    name: "web"
+    entry: "web.main"
+    deps: [
+        Dep { name: "app", source: .Path { path: "../app" }, allow_ffi: true }
+        Dep { name: "window", source: .Path { path: "../window" }, allow_ffi: true }
+    ]
+    ffi: Ffi {
+        symbols: ["start", "turn"]
+        common: Link { ld_flags: ["--allow-undefined"] }
+    }
+}
