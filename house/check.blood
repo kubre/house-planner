@@ -118,7 +118,7 @@ pub fn main() needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } {
     if args.len() < 2 { return }
     try {
         let plan = Plan.from_text(std.sys.Fs.read_text(args[1])?)?
-        std.sys.Stdio.write_out(match args[0] { "report" => report(plan), _ => plan.to_text() })?
+        std.sys.Stdio.write_out(match args[0] { "report" => report(plan), "edits" => edits(plan), _ => plan.to_text() })?
     } catch {
         Unreadable { line } => std.sys.Stdio.eprintln("unreadable at line $line")
         _ => std.sys.Stdio.eprintln("file error")

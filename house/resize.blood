@@ -273,7 +273,7 @@ fn Plan.keeps_every_door(mut p: Plan, before: Plan) -> bool {
     !p.adds_problems(before, true)
 }
 
-@derive(Copy, Eq)
+@derive(Copy, Eq, std.Enum)
 pub enum PullLimit { SmallestRoom, LandEdge, RoomAhead, AreaLimit, Furniture, Doorway }
 
 fn Space.shortest_side(room: Space, side: Side, grabbed: bool) -> f64 {

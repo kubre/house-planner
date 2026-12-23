@@ -1,0 +1,191 @@
+namespace house
+
+@derive(Copy, Eq, std.Enum)
+pub enum FloorIdea { ParkingGarden, Living, Bedrooms, Home }
+
+priv struct FloorWork { plan: Plan, floor: i32, site: Rect, stairs: Rect }
+
+fn FloorWork.add(mut w: FloorWork, kind: Kind, r: Rect) -> Option<i32> { w.plan.add_space(w.floor, kind, r) }
+
+fn FloorWork.below_stairs(w: FloorWork) -> f64 { w.site.h - w.stairs.h }
+
+fn FloorWork.beside_stairs(w: FloorWork) -> f64 { w.site.w - w.stairs.w }
+
+fn FloorWork.under_stairs(w: FloorWork) -> Rect { rect(w.stairs.x, w.stairs.bottom(), w.stairs.w, w.below_stairs()) }
+
+fn FloorWork.lay_ground(mut w: FloorWork) -> Option<i32> {
+    let r = w.site
+    let stairs = w.stairs
+    let below = w.below_stairs()
+    let garden = r
+    let parking = if below >= 15.0 && r.w >= 14.0 {
+        let drive = (if r.w >= 37.0 { 19.0f64 } else { (r.w - 4.0).min(10.5) }).max(stairs.w)
+        garden.w -= drive
+        rect(r.right() - drive, stairs.bottom(), drive, below)
+    } else {
+        let drive = (if r.h >= 15.0 { 9.5f64 } else { 17.0 }).min(w.beside_stairs() - 4.0)
+        garden.w -= stairs.w + drive
+        rect(stairs.x - drive, r.y, drive, r.h)
+    }
+    if !parking.fits_car() || garden.w < 3.5 { return .None }
+    if parking.y > r.y {
+        if parking.w - stairs.w >= 2.7 { w.add(.Passage, rect(parking.x, r.y, parking.w - stairs.w, stairs.h)) }
+    } else if below >= 2.5 { w.add(.Passage, w.under_stairs()) }
+    w.add(.Garden, garden)?
+    w.add(.Parking, parking)
+}
+
+fn FloorWork.lay_living(mut w: FloorWork) -> Option<i32> {
+    let r = w.site
+    let stairs = w.stairs
+    let below = w.below_stairs()
+    let available = w.beside_stairs()
+    let hall = r
+    let kitchen = r
+    let dining: Option<Rect> = .None
+    let passage: Option<Rect> = .None
+    if below >= 8.0 {
+        let strip = stairs.w.max((r.w * 0.4).min(15.0))
+        if strip - stairs.w < 3.0 { strip = stairs.w }
+        hall.w -= strip
+        kitchen = rect(r.right() - strip, stairs.bottom(), strip, below)
+        if strip - stairs.w >= 3.0 { passage = .Some(rect(kitchen.x, r.y, strip - stairs.w, stairs.h)) }
+        if below >= 16.0 && strip >= 8.0 {
+            let d = (below * 0.48).min(12.0)
+            dining = .Some(rect(kitchen.x, kitchen.y, strip, d))
+            kitchen.y += d
+            kitchen.h -= d
+        } else if hall.w >= 10.0 && hall.h >= 24.0 {
+            let d = (hall.h * 0.38).min(12.0)
+            dining = .Some(rect(hall.x, hall.bottom() - d, hall.w, d))
+            hall.h -= d
+        }
+    } else {
+        kitchen.w = (available * 0.34).min(12.0)
+        hall.x = kitchen.right()
+        hall.w = available - kitchen.w
+        if available >= 25.0 {
+            let d = (available * 0.28).min(11.0)
+            dining = .Some(rect(hall.x, r.y, d, r.h))
+            hall.x += d
+            hall.w -= d
+        }
+        if below >= 2.5 { passage = .Some(w.under_stairs()) }
+    }
+    if passage is .Some(p) { w.add(.Passage, p) }
+    if hall.w < 7.0 || kitchen.w < 5.0 { return .None }
+    w.add(.Hall, hall)?
+    let last = w.add(.Kitchen, kitchen)?
+    if dining is .Some(d) { w.add(.Dining, d) } else { .Some(last) }
+}
+
+fn FloorWork.lay_bedrooms(mut w: FloorWork) -> Option<i32> {
+    let r = w.site
+    let stairs = w.stairs
+    let below = w.below_stairs()
+    let available = w.beside_stairs()
+    let landing: Option<Rect> = .None
+    let bath: Option<Rect> = .None
+    let first = r
+    let second = r
+    if available >= 16.0 && r.h >= 11.0 {
+        let between = if below < 5.5 && available >= 23.0 { (available * 0.23).min(7.0) } else { 0.0 }
+        let depth = (r.h * 0.27).min(4.0)
+        first = rect(r.x, r.y, (available - between) / 2.0, r.h - depth)
+        second = Rect { x: first.right() + between, ..first }
+        landing = .Some(rect(r.x, first.bottom(), available, depth))
+        if between > 0.0 { bath = .Some(rect(first.right(), r.y, between, first.h)) } else if below >= 5.5 { bath = .Some(w.under_stairs()) }
+        if below >= 5.5 && available > 19.0 {
+            first.w -= 1.75
+            second.w -= 1.75
+            second.x -= 1.75
+            w.add(.Passage, rect(second.right(), r.y, 3.5, first.h))?
+        }
+    } else if available >= 7.5 && r.h >= 17.0 {
+        first = rect(r.x, r.y, available, r.h * 0.5)
+        second = rect(r.x, first.bottom(), available, r.h * 0.5)
+        if below > 12.0 {
+            bath = .Some(rect(stairs.x, r.bottom() - 7.0, stairs.w, 7.0))
+            landing = .Some(rect(stairs.x, stairs.bottom(), stairs.w, below - 7.0))
+        } else if below > 3.0 { landing = .Some(w.under_stairs()) }
+    } else { return .None }
+    w.add(.Bedroom, first)?
+    let last = w.add(.Bedroom, second)?
+    if landing is .Some(l) { last = w.add(.Passage, l)? }
+    if bath is .Some(b) { last = w.add(.Bath, b)? }
+    .Some(last)
+}
+
+fn FloorIdea.rooms(idea: FloorIdea) -> Vec<Kind> {
+    match idea {
+        .ParkingGarden => [Kind.Parking, .Garden]
+        .Living => [Kind.Hall, .Kitchen]
+        .Bedrooms => [Kind.Bedroom, .Bedroom, .Bath]
+        .Home => [Kind.Hall, .Kitchen, .Bedroom, .Bath]
+    }
+}
+
+fn Plan.with_quick_rooms(p: Plan, floor: i32, kinds: [Kind]) -> Option<Plan> {
+    let next = p.clone()
+    for kind in kinds { next.quick_add(floor, kind)? }
+    .Some(next)
+}
+
+fn Plan.filled_floor(p: Plan, floor: i32, idea: FloorIdea) -> Option<Plan> {
+    if floor < 0 || floor >= p.floors { return .None }
+    let site = p.plot.site()
+    if site.w < 13.0 || site.h < 8.0 { return .None }
+    let present = [s.clone() for s in p.spaces if s.floor == floor]
+    if present.len() > 1 || (present.len() == 1 && present[0].kind != .Stairs) { return .None }
+    if present.len() == 1 { return p.filled_around(floor, idea, present[0]) }
+    let w = (site.w * 0.34).min(7.0)
+    let h = if site.h < 14.0 { site.h } else { (site.h * 0.59).min(12.0) }
+    if idea == .ParkingGarden && site.h >= 25.0 { h = h.min(site.h - 15.0) }
+    let work = FloorWork { plan: p.clone(), floor, site, stairs: rect(site.right() - w, site.y, w, h) }
+    let id = work.add(.Stairs, work.stairs)?
+    move work.finished(idea, id, p.spaces.len() + 1)
+}
+
+fn Plan.filled_around(p: Plan, floor: i32, idea: FloorIdea, stairs: Space) -> Option<Plan> {
+    if floor > 0 {
+        let fitted: Option<Plan> = match idea {
+            .Living => p.with_rooms(floor, [.Hall, .Kitchen])
+            .Home => p.with_rooms(floor, [.Hall, .Kitchen, .Bedroom, .Bath])
+            .Bedrooms => match p.with_rooms(floor, [.Passage, .Bedroom, .Bedroom, .Bath]) {
+                .Some(next) => .Some(next)
+                .None => p.with_rooms(floor, [.Passage, .Bedroom, .Bedroom])
+            }
+            .ParkingGarden => .None
+        }
+        if fitted is .Some(_) { return fitted }
+    }
+    let site = p.plot.site()
+    let r = stairs.bounds
+    if touches(r.right(), site.right()) && touches(r.y, site.y) {
+        let work = FloorWork { plan: p.clone(), floor, site, stairs: r }
+        return move work.finished(idea, stairs.id, p.spaces.len())
+    }
+    let next = p.with_quick_rooms(floor, idea.rooms())?
+    if next.arranged(floor, 0) is .Some(better) { next = better }
+    for i in p.spaces.len()..next.spaces.len() { if next.spaces[i].kind == .Parking && !next.spaces[i].bounds.fits_car() { return .None } }
+    next.update_connections()
+    .Some(next)
+}
+
+fn FloorWork.finished(move work: FloorWork, idea: FloorIdea, stairs: i32, first: u64) -> Option<Plan> {
+    match idea {
+        .ParkingGarden => { work.lay_ground()? }
+        .Living => { work.lay_living()? }
+        .Bedrooms => { work.lay_bedrooms()? }
+        .Home => {
+            let next = work.plan.with_quick_rooms(work.floor, idea.rooms())?.arranged(work.floor, 0)?
+            next.update_connections()
+            return .Some(next)
+        }
+    }
+    let next = work.plan
+    for id in [next.spaces[i].id for i in first..next.spaces.len()] { next.connect_nearest(id) }
+    next.connect_nearest(stairs)
+    next.turn_furniture(work.floor)
+    .Some(next)
+}

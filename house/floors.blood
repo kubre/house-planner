@@ -105,7 +105,11 @@ pub fn Plan.with_storey(p: Plan, source: i32, copy: bool) -> Option<Plan> {
 }
 
 fn Plan.remove_floor_rooms(mut p: Plan, floor: i32) {
-    for id in [s.id for s in p.spaces if s.floor == floor] { p.remove_space(id) }
+    let i = p.spaces.len()
+    while i > 0 {
+        i -= 1
+        if p.spaces[i].floor == floor { p.remove_space(p.spaces[i].id) }
+    }
 }
 
 pub fn Plan.remove_floor(mut p: Plan, floor: i32) {

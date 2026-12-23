@@ -1,0 +1,136 @@
+namespace house
+
+fn state(mut s: str, label: str, result: Option<Plan>) {
+    let .Some(p) = result else {
+        s.push("$label no\n")
+        return
+    }
+    s.push("$label yes ${p.floors} ${p.next_id}")
+    put(mut s, [p.plot.width, p.plot.depth()])
+    s.push("\n")
+    for r in p.spaces {
+        s.push("  ${r.id} ${r.floor} ${r.kind.index()}")
+        put_rect(mut s, r.bounds)
+        s.push(" ${r.turns} ${r.stair.index()} ${flag(r.wall_free)} ${r.decor.setup.index()} ${r.decor.pieces.len()}\n")
+    }
+    s.push("  links")
+    for l in p.links { s.push(" ${l.a}-${l.b}/${l.door.kind.index()}${if l.automatic { "a" } else { "" }}") }
+    s.push("\n")
+}
+
+fn done(p: Plan, ok: bool) -> Option<Plan> { if ok { .Some(p.clone()) } else { .None } }
+
+fn sign(d: i32) -> str { if d < 0 { "-${-d}" } else { "$d" } }
+
+fn room_edits(mut s: str, before: Plan, i: u64) {
+    let r = before.spaces[i].bounds
+    let id = before.spaces[i].id
+    let targets = [rect(r.x - 1.5, r.y, r.w + 1.5, r.h), rect(r.x, r.y, r.w + 2.0, r.h), rect(r.x, r.y, r.w, r.h - 2.0), rect(r.x + 1.0, r.y + 1.0, r.w - 1.0, r.h - 1.0), rect(r.x + 2.0, r.y - 1.0, r.w, r.h)]
+    for t in 0..targets.len() { for share in [false, true] {
+        let p = before.clone()
+        let label = "resize $id $t ${flag(share)}"
+        try {
+            p.resize(i, targets[t], share)?
+            state(mut s, label, .Some(p.clone()))
+        } catch {
+            c => {
+                state(mut s, label, .None)
+                s.push(" conflict ")
+                reason_text(mut s, c)
+                s.push("\n")
+            }
+        }
+    } }
+    for d in [-1i32, 1] { for share in [false, true] { state(mut s, "scale $id ${sign(d)} ${flag(share)}", before.scaled_room(i, d > 0, share)) } }
+    state(mut s, "turn $id", before.turned_space(i))
+    state(mut s, "inside $id", before.pulled_inside(i))
+    for side in SIDES { for facade in [false, true] {
+        let rooms = before.wall_rooms(i, side, facade)
+        for by in [-3i32, -1, 1, 3] {
+            let label = "pull $id ${side.index()} ${flag(facade)} ${sign(by)}"
+            try {
+                let p = before.pulled_wall(rooms, side, r.line(side) + by.to_f64())?
+                state(mut s, label, .Some(p))
+            } catch {
+                limit => {
+                    state(mut s, label, .None)
+                    s.push("  limit ${limit.index() + 1}\n")
+                }
+            }
+        }
+    } }
+    for side in SIDES {
+        let label = "balcony $id ${side.index()}"
+        try {
+            let b = before.place_balcony(before.spaces[i], side, 1200)?
+            state(mut s, label, before.with_balcony(i, b))
+        } catch { _ => state(mut s, label, .None) }
+    }
+    for j in i + 1..before.spaces.len() {
+        if !before.spaces[i].can_join(before.spaces[j]) { continue }
+        let p = before.clone()
+        let ok = p.join_spaces(id, before.spaces[j].id)
+        state(mut s, "join $id ${before.spaces[j].id}", done(p, ok))
+    }
+    for across in [false, true] {
+        let p = before.clone()
+        let ok = p.divide_space(i, across, .Bath) is .Some(_)
+        state(mut s, "divide $id ${flag(across)}", done(p, ok))
+    }
+    let p = before.clone()
+    p.remove_space(id)
+    state(mut s, "remove $id", .Some(p))
+    let q = before.clone()
+    let ok = q.clear_doorway(i, true)
+    state(mut s, "clear $id", done(q, ok))
+}
+
+fn floor_edits(mut s: str, before: Plan, f: i32) {
+    for copy in [false, true] { state(mut s, "storey $f ${flag(copy)}", before.with_storey(f, copy)) }
+    let dropped = before.clone()
+    dropped.remove_floor(f)
+    state(mut s, "drop $f", .Some(dropped))
+    let aligned = before.clone()
+    let ok = aligned.align_stairs(f)
+    state(mut s, "align $f", done(aligned, ok))
+    let turned = before.clone()
+    turned.turn_furniture(f)
+    state(mut s, "orient $f", .Some(turned))
+    let e = before.plot.envelope()
+    for kind in Kind.values() { for at in 0i32..9 {
+        s.push("place $f ${kind.index()} $at")
+        if before.place_at(f, kind, point(e.x + e.w * ((at % 3).to_f64() + 0.5) / 3.0, e.y + e.h * ((at / 3).to_f64() + 0.5) / 3.0)) is .Some(r) { put_rect(mut s, r) }
+        s.push("\n")
+    } }
+    for kind in Kind.values() {
+        let p = before.clone()
+        let added = p.quick_add(f, kind, .Some(point(e.x + e.w * 0.5, e.y + e.h * 0.9))) is .Some(_)
+        state(mut s, "put $f ${kind.index()}", done(p, added))
+    }
+}
+
+fn edits(before: Plan) -> str {
+    let s = ""
+    for i in 0..before.spaces.len() { room_edits(mut s, before, i) }
+    for f in 0i32..before.floors { floor_edits(mut s, before, f) }
+    try {
+        let t = before.with_roof_terrace()?
+        state(mut s, "terrace", .Some(t.plan.clone()))
+    } catch {
+        fault => {
+            state(mut s, "terrace", .None)
+            s.push("${fault.name()}\n")
+        }
+    }
+    for k in [0.9f64, 1.1, 1.4] { for way in 0i32..3 {
+        let plot = before.plot.clone()
+        if way != 1 { plot.width *= k }
+        if way != 0 { plot.area *= k }
+        s.push("")
+        state(mut s, "plot ${std.text.fmt_f64_fixed(k, 1)} $way", before.on_plot(plot))
+    } }
+    s.push("roof ${match before.roof_floor() { .Some(f) => sign(f), .None => "-1" }} controls ${flag(before.needs_floor_controls())} area")
+    put(mut s, [before.flat_area()])
+    s.push("\n")
+    s
+}
