@@ -129,6 +129,27 @@ fn edits(before: Plan) -> str {
         s.push("")
         state(mut s, "plot ${std.text.fmt_f64_fixed(k, 1)} $way", before.on_plot(plot))
     } }
+    let review = before.full_review()
+    for k in 0..review.concerns.len() { state(mut s, "repair $k", before.repaired(review.concerns[k])) }
+    let all = before.clone()
+    let count = all.repair()
+    state(mut s, "repairall $count", .Some(all))
+    let landed = before.clone()
+    landed.restore_landings()
+    state(mut s, "landings", .Some(landed))
+    for i in 0..before.spaces.len() {
+        let moved = before.clone()
+        moved.spaces[i].turns = (moved.spaces[i].turns + 1) % 4
+        let id = moved.spaces[i].id
+        let worse = moved.full_review()
+        for k in 0..worse.concerns.len() {
+            state(mut s, "turned $id $k", moved.repaired(worse.concerns[k]))
+        }
+        let kept = moved.keep_doors_clear(before)
+        state(mut s, "keep $id ${match kept { .Some(n) => n.to_i64(), .None => -1 }}", .Some(moved))
+        let easier = before.with_easier_stairs(i)
+        if before.spaces[i].kind == .Stairs { state(mut s, "easier $id", easier) }
+    }
     s.push("roof ${match before.roof_floor() { .Some(f) => sign(f), .None => "-1" }} controls ${flag(before.needs_floor_controls())} area")
     put(mut s, [before.flat_area()])
     s.push("\n")

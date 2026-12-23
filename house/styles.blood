@@ -1,0 +1,186 @@
+namespace house
+
+@derive(Copy)
+pub struct Materials {
+    pub cabinet: u32
+    pub surface: u32
+    pub textile: u32
+    pub accent: u32
+    pub hardware: u32
+    pub wall: u32
+    pub tiles: u32
+}
+
+const MATERIALS: [Materials; 6] = [
+    Materials { cabinet: 0xc69260, surface: 0xfff9ec, textile: 0xece1cd, accent: 0x9c593d, hardware: 0x574c42, wall: 0xfff9eb, tiles: 0xe6e4d9 }
+    Materials { cabinet: 0x799987, surface: 0xfffaf3, textile: 0xcdd6ba, accent: 0x29594a, hardware: 0xbf9661, wall: 0xf4f6e8, tiles: 0xc1d6c7 }
+    Materials { cabinet: 0x34486b, surface: 0xe4eaec, textile: 0xb2c8d8, accent: 0x2a4066, hardware: 0xe2b16c, wall: 0xf1f4f5, tiles: 0xc8d7e6 }
+    Materials { cabinet: 0xba7057, surface: 0xf6e7d3, textile: 0xe0ad8f, accent: 0x944432, hardware: 0x614840, wall: 0xfff0e4, tiles: 0xe6c5af }
+    Materials { cabinet: 0x835437, surface: 0xe5d4bb, textile: 0xbe9c78, accent: 0x69503f, hardware: 0xd7b06c, wall: 0xfff5e5, tiles: 0xd8c3ab }
+    Materials { cabinet: 0x414b50, surface: 0xbbc6c6, textile: 0x889799, accent: 0x39464b, hardware: 0xd4d6d1, wall: 0xe8eeec, tiles: 0xbfcaca }
+]
+
+pub fn Palette.materials(p: Palette) -> Materials { MATERIALS[p.index()] }
+
+pub fn Palette.label(p: Palette) -> str {
+    match p {
+        .Natural => "White oak"
+        .Sage => "Sage"
+        .Indigo => "Indigo"
+        .Terracotta => "Clay"
+        .Walnut => "Walnut"
+        .Graphite => "Charcoal"
+    }
+}
+
+pub fn Palette.style_label(p: Palette) -> str {
+    match p {
+        .Natural => "Pale oak"
+        .Sage => "Sage & brass"
+        .Indigo => "Deep blue"
+        .Terracotta => "Terracotta"
+        .Walnut => "Walnut"
+        .Graphite => "Graphite"
+    }
+}
+
+@derive(Copy, Eq)
+pub struct InteriorStyle {
+    pub palette: Palette = .Natural
+    pub floor: Flooring = .Standard
+    pub paint: Paint = .Standard
+    pub front: CabinetFront = .Slab
+    pub worktop: Worktop = .Matching
+    pub tile: WallTile = .Matching
+    pub metal: Metal = .Matching
+    pub basin: Basin = .Vanity
+    pub mirror: Mirror = .Rectangular
+    pub feature: WallFinish = .RoomPaint
+}
+
+pub fn Decor.style(d: Decor) -> InteriorStyle {
+    let feature: WallFinish = .RoomPaint
+    for w in d.walls { if feature == .RoomPaint { feature = w.finish } }
+    InteriorStyle {
+        palette: d.palette
+        floor: d.floor
+        paint: d.paint
+        front: d.front
+        worktop: d.worktop
+        tile: d.tile
+        metal: d.metal
+        basin: d.basin
+        mirror: d.mirror
+        feature
+    }
+}
+
+fn Palette.dry_style(palette: Palette) -> InteriorStyle {
+    match palette {
+        .Natural => InteriorStyle { palette, floor: .LightOak, paint: .Chalk, front: .Slab, worktop: .Quartz, tile: .Marble, metal: .Chrome, basin: .Vanity, mirror: .Round, feature: .OakSlats }
+        .Sage => InteriorStyle { palette, floor: .LightOak, paint: .Sand, front: .Shaker, worktop: .Quartz, tile: .Jade, metal: .Brass, basin: .Vessel, mirror: .Arch, feature: .Moss }
+        .Indigo => InteriorStyle { palette, floor: .DarkOak, paint: .Mist, front: .Fluted, worktop: .Quartz, tile: .Marble, metal: .Brass, basin: .Vanity, mirror: .Round, feature: .Ocean }
+        .Terracotta => InteriorStyle { palette, floor: .Terrazzo, paint: .Rose, front: .Handleless, worktop: .Terrazzo, tile: .Clay, metal: .MattBlack, basin: .Pedestal, mirror: .Arch, feature: .Clay }
+        .Walnut => InteriorStyle { palette, floor: .DarkOak, paint: .Sand, front: .Fluted, worktop: .Granite, tile: .Navy, metal: .Brass, basin: .Vessel, mirror: .Rectangular, feature: .OakSlats }
+        .Graphite => InteriorStyle { palette, floor: .Limestone, paint: .Chalk, front: .Handleless, worktop: .Wood, tile: .Matching, metal: .MattBlack, basin: .Vanity, mirror: .Rectangular, feature: .Limestone }
+    }
+}
+
+pub fn Palette.style_for(palette: Palette, kind: Kind) -> InteriorStyle {
+    let style = palette.dry_style()
+    if !(kind is .Bath | .Utility) { return style }
+    let floor: Flooring = match palette {
+        .Natural | .Terracotta => .Limestone
+        .Sage | .Walnut => .Marble
+        .Indigo | .Graphite => .Terrazzo
+    }
+    InteriorStyle { floor, tile: if palette == .Indigo { WallTile.Navy } else { style.tile }, ..style }
+}
+
+pub fn Kind.has_fittings(k: Kind) -> bool { k is .Kitchen | .Bath }
+
+pub fn Decor.apply(mut d: Decor, kind: Kind, style: InteriorStyle) {
+    d.palette = style.palette
+    d.floor = style.floor
+    d.paint = style.paint
+    if style.feature != .RoomPaint { for w in mut d.walls { if w.finish != .RoomPaint { w.finish = style.feature } } }
+    if !kind.has_fittings() { return }
+    d.worktop = style.worktop
+    d.tile = style.tile
+    d.metal = style.metal
+    if kind == .Kitchen { d.front = style.front } else {
+        d.basin = style.basin
+        d.mirror = style.mirror
+    }
+}
+
+pub fn Space.apply_palette(mut room: Space, palette: Palette) {
+    room.decor.apply(room.kind, palette.style_for(room.kind))
+    for piece in mut room.decor.pieces { piece.colour = .None }
+}
+
+fn Kind.has_interior(k: Kind) -> bool { k.is_enclosed() && k != .Stairs }
+
+pub fn Plan.apply_palette(mut p: Plan, palette: Palette) {
+    for room in mut p.spaces { if room.kind.has_interior() { room.apply_palette(palette) } }
+}
+
+pub fn Plan.match_home_style(mut p: Plan, id: i32) {
+    let .Some(i) = p.position(id) else { return }
+    if !p.spaces[i].kind.has_interior() { return }
+    let uses: [u64; 6] = [0; 6]
+    let common: Option<Palette> = .None
+    for other in p.spaces {
+        if other.id == id || !other.kind.has_interior() || other.decor.floor == .Standard { continue }
+        let palette = other.decor.palette
+        uses[palette.index()] += if other.kind == p.spaces[i].kind { SPACE_LIMIT } else { 1 }
+        if uses[palette.index()] > uses[(common ?? Palette.Natural).index()] || common is .None { common = .Some(palette) }
+    }
+    if common is .Some(palette) { p.spaces[i].apply_palette(palette) }
+}
+
+pub fn Paint.color(paint: Paint) -> u32 {
+    match paint { .Standard => 0, .Chalk => 0xfdfdf8, .Sand => 0xefe2cb, .Celadon => 0xc3d6c7, .Mist => 0xc3d6e3, .Rose => 0xe8c5bb }
+}
+
+pub fn Flooring.color(floor: Flooring) -> u32 {
+    match floor { .Standard => 0, .LightOak => 0xe3bd8e, .DarkOak => 0x995f3f, .Limestone => 0xd4cbba, .Marble => 0xedece8, .Terrazzo => 0xd6dad4 }
+}
+
+pub fn Worktop.color(top: Worktop, palette: Palette) -> u32 {
+    match top { .Matching => palette.materials().surface, .Quartz => 0xfffdf6, .Granite => 0x364146, .Wood => 0xc68c55, .Terrazzo => 0xe1d4c3 }
+}
+
+pub fn WallTile.color(tile: WallTile, palette: Palette) -> u32 {
+    match tile { .Matching => palette.materials().tiles, .Jade => 0x387b6e, .Marble => 0xe9e8e3, .Clay => 0xbc674b, .Navy => 0x294a65 }
+}
+
+pub fn Metal.color(metal: Metal, palette: Palette) -> u32 {
+    match metal { .Matching => palette.materials().hardware, .Chrome => 0xc7d3d3, .Brass => 0xd9a354, .MattBlack => 0x273033 }
+}
+
+pub fn Decor.paint_color(d: Decor) -> u32 { if d.paint == .Standard { d.palette.materials().wall } else { d.paint.color() } }
+
+pub fn Decor.wall_color(d: Decor, finish: WallFinish) -> u32 {
+    match finish { .RoomPaint => d.paint_color(), .Moss => 0x597565, .Ocean => 0x365972, .Clay => 0xc37558, .OakSlats => 0xbf895c, .Limestone => 0xe3d4bd }
+}
+
+pub fn Space.floor_color(s: Space) -> u32 {
+    if s.decor.floor != .Standard { return s.decor.floor.color() }
+    match s.kind {
+        .Parking => 0xc9cfce
+        .Garden => 0x9ec17f
+        .Kitchen | .Bath => s.decor.palette.materials().tiles
+        .Balcony | .Terrace | .Utility => 0xe1dfd3
+        _ => 0xedd5b0
+    }
+}
+
+pub fn Kind.has_tiled_floor(kind: Kind, floor: Flooring) -> bool {
+    if floor != .Standard { return !(floor is .LightOak | .DarkOak) }
+    kind is .Kitchen | .Bath | .Parking | .Utility | .Balcony | .Terrace
+}
+
+pub fn Space.ceiling_lamp(s: Space) -> CeilingLamp {
+    if s.decor.lamp != .Automatic { s.decor.lamp } else if s.kind is .Dining | .Hall { .WovenShade } else { .Downlights }
+}

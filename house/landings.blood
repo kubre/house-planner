@@ -1,0 +1,260 @@
+namespace house
+
+fn Link.is_suggested(l: Link) -> bool { l.automatic && l.door == DoorChoice {} }
+
+fn Plan.flights(p: Plan, index: u64) -> Vec<u64> {
+    let lowest = index
+    while p.flight(p.spaces[lowest], .Below) is .Some(i) { lowest = i }
+    let stack: Vec<u64> = [lowest]
+    while p.flight(p.spaces[stack[stack.len() - 1]], .Above) is .Some(i) { stack.push(i) }
+    stack
+}
+
+fn Plan.landing_access(p: Plan, stairs: Space) -> f64 {
+    let kept: f64 = 0.0
+    let access: f64 = 0.0
+    for link in p.links {
+        if !link.joins(stairs.id) { continue }
+        let .Some(i) = p.position(link.other(stairs.id)) else { continue }
+        if p.spaces[i].floor != stairs.floor { continue }
+        let .Some(door) = p.door(stairs, p.spaces[i], link.door) else { continue }
+        if p.obstruction(p.spaces[i], door) >= 70.0 { continue }
+        if !link.automatic { kept += 10.0 }
+        if p.spaces[i].kind is .Hall | .Passage { access = 4.0 } else if access == 0.0 { access = 1.0 }
+    }
+    kept + access
+}
+
+fn Plan.best_landing(p: Plan, stack: [u64]) -> u64 {
+    let first = p.spaces[stack[0]].facing()
+    let turn = first
+    let best: f64 = -1.0
+    for t in 0u64..4 {
+        let turns = (first + t) % 4
+        let score: f64 = 0.0
+        for i in stack {
+            let stairs = Space { turns, ..p.spaces[i].clone() }
+            score += p.landing_access(stairs) + p.stair_run(stairs).tread.min(mm(260.0))
+        }
+        if score > best {
+            best = score
+            turn = turns
+        }
+    }
+    turn
+}
+
+fn Plan.reached_through_hall(p: Plan, a: Space, b: Space) -> bool {
+    p.spaces.any { hall =>
+        hall.floor == a.floor && hall.kind is .Hall | .Passage && p.has_door(hall, a) && p.has_door(hall, b)
+    }
+}
+
+fn Plan.has_door(p: Plan, a: Space, b: Space) -> bool {
+    let .Some(k) = p.link_position(a.id, b.id) else { return false }
+    p.door(a, b, p.links[k].door) is .Some(_)
+}
+
+fn Plan.align_landings(mut p: Plan, index: u64) {
+    let stack = p.flights(index)
+    if stack.len() > 1 {
+        let turns = p.best_landing(stack)
+        for i in stack { p.spaces[i].turns = turns }
+    }
+    let k = p.links.len()
+    while k > 0 {
+        k -= 1
+        if !p.links[k].is_suggested() { continue }
+        let .Some(a) = p.position(p.links[k].a) else { continue }
+        let .Some(b) = p.position(p.links[k].b) else { continue }
+        if p.spaces[a].floor != p.spaces[b].floor { continue }
+        let room = if p.spaces[a].kind == .Stairs { b } else { a }
+        let stairs = if room == b { a } else { b }
+        if p.spaces[room].kind is .Hall | .Passage || !stack.any({ i => i == stairs }) { continue }
+        if p.reached_through_hall(p.spaces[a], p.spaces[b]) { p.links.swap_remove(k) ?? return }
+    }
+}
+
+fn Plan.has_chosen_door(p: Plan, stairs: Rect) -> bool {
+    p.links.any { link =>
+        !link.is_suggested() && p.position(link.a) is .Some(a) && p.position(link.b) is .Some(b) && p.spaces[a].floor == p.spaces[b].floor
+            && ((p.spaces[a].kind == .Stairs && p.spaces[a].bounds.matches(stairs)) || (p.spaces[b].kind == .Stairs && p.spaces[b].bounds.matches(stairs)))
+    }
+}
+
+pub fn Plan.restore_landings(mut p: Plan) {
+    if p.floors < 2 { return }
+    let k: u64 = 0
+    while k < p.links.len() {
+        let link = p.links[k]
+        k += 1
+        let .Some(a) = p.position(link.a) else { continue }
+        let .Some(b) = p.position(link.b) else { continue }
+        if !p.spaces[a].stacks_with(p.spaces[b]) || p.spaces[a].facing() == p.spaces[b].facing() || p.has_chosen_door(p.spaces[a].bounds) { continue }
+        let lower = if p.spaces[b].floor < p.spaces[a].floor { b } else { a }
+        if p.with_aligned_landings(lower) is .Some(next) {
+            p = next
+            k = 0
+        }
+    }
+}
+
+@derive(Copy, Eq)
+priv enum StairFault { Landing, Tread }
+
+fn Concern.is_fault(c: Concern, fault: StairFault, stairs: i32) -> bool {
+    if fault == .Landing { c == .MisplacedLanding(stairs) } else { c == .ShortTread(stairs) }
+}
+
+fn Plan.accepts_stairs(p: Plan, original: Review, stairs: i32, fault: StairFault) -> bool {
+    !p.full_review().concerns.any { c =>
+        c.is_fault(fault, stairs) || (!(fault == .Landing && c is .ShortTread(_)) && !original.concerns.any({ old => old.matches(c) }))
+    }
+}
+
+pub fn Plan.with_aligned_landings(p: Plan, index: u64) -> Option<Plan> {
+    let next = p.clone()
+    next.align_landings(index)
+    if next.accepts_stairs(p.full_review(), p.spaces[index].id, .Landing) { .Some(next) } else { .None }
+}
+
+pub fn Plan.with_easier_stairs(p: Plan, index: u64) -> Option<Plan> {
+    let id = p.spaces[index].id
+    let r = p.spaces[index].bounds
+    let run = p.stair_run(p.spaces[index])
+    let across = p.spaces[index].facing() % 2 == 1
+    let steps = (run.risers - 1).to_f64()
+    let growth = mm(250.0) * steps + mm(1800.0) - run.clear.h
+    if growth <= EPSILON { return .None }
+    let original = p.full_review()
+    for anchor in ANCHORS {
+        let target = if across { rect(r.x - growth * anchor, r.y, r.w + growth, r.h) } else { rect(r.x, r.y - growth * anchor, r.w, r.h + growth) }
+        if p.resized(index, target, true) is .Some(next) && next.accepts_stairs(original, id, .Tread) { return .Some(next) }
+    }
+    let site = p.plot.site()
+    let length = mm(250.0) * steps + mm(1900.0 + 2.0 * p.appearance.exterior_mm.to_f64())
+    let width = if run.folded { 7.5 } else { 4.8 }
+    let size = if across { rect(0.0, 0.0, length, width) } else { rect(0.0, 0.0, width, length) }
+    if size.w > site.w || size.h > site.h { size = rect(0.0, 0.0, size.h, size.w) }
+    if size.w > site.w || size.h > site.h { return .None }
+    let column = limit((3.0 * (r.mid_x() - site.x) / site.w - 0.5).round(), 0.0, 2.0).to_i32()
+    let row = limit((3.0 * (r.mid_y() - site.y) / site.h - 0.5).round(), 0.0, 2.0).to_i32()
+    for i in 0i32..9 {
+        let .Some(next) = p.with_stairs_at(index, p.plot.stair_spot(size, (row * 3 + column + i) % 9)) else { continue }
+        if next.stair_run(next.spaces[index]).tread < mm(250.0) - EPSILON { continue }
+        next.align_landings(index)
+        if next.accepts_stairs(original, id, .Tread) { return .Some(next) }
+    }
+    for left in [true, false] {
+        if p.with_stair_passage(index, left) is .Some(next) && next.accepts_stairs(original, id, .Tread) { return .Some(next) }
+    }
+    .None
+}
+
+@derive(Copy)
+priv struct NarrowHouse {
+    site: Rect
+    turn: u64
+    width: f64
+    start: f64
+    stair_width: f64
+    left: bool
+}
+
+fn NarrowHouse.strip(h: NarrowHouse, y: f64, depth: f64) -> Rect { h.site.placed(rect(0.0, y, h.width, depth), h.turn) }
+
+fn NarrowHouse.beside(h: NarrowHouse, on_stairs: bool, y: f64, depth: f64) -> Rect {
+    let w = if on_stairs { h.stair_width } else { h.width - h.stair_width }
+    h.site.placed(rect(if h.left == on_stairs { 0.0 } else { h.width - w }, y, w, depth), h.turn)
+}
+
+fn Plan.with_stair_passage(p: Plan, index: u64, left: bool) -> Option<Plan> {
+    let depth: f64 = 12.5
+    let site = p.plot.site()
+    let turn = p.plot.main_road.across().index()
+    let size = site.size(turn)
+    if size.width < 9.75 || size.width > 13.0 || size.depth < depth || p.spaces[index].floor != 0 || !p.plot.on_road(p.plot.main_road) { return .None }
+    let house = NarrowHouse { site, turn, width: size.width, start: size.depth - depth, stair_width: (size.width - 3.5).min(7.5), left }
+    let next = p.clone()
+    let at: Option<u64> = .Some(index)
+    while at is .Some(i) {
+        let above = next.flight(next.spaces[i], .Above)
+        next.fit_passage_floor(i, house, depth)?
+        at = above
+    }
+    .Some(next)
+}
+
+fn Plan.fit_passage_floor(mut p: Plan, i: u64, house: NarrowHouse, depth: f64) -> Option<i32> {
+    let floor = p.spaces[i].floor
+    let id = p.spaces[i].id
+    let hall: Option<u64> = .None
+    let kitchen: Option<u64> = .None
+    let bath: Option<u64> = .None
+    for k in 0..p.spaces.len() {
+        if p.spaces[k].floor != floor || k == i { continue }
+        match p.spaces[k].kind {
+            .Hall if hall is .None => { hall = .Some(k) }
+            .Kitchen if kitchen is .None => { kitchen = .Some(k) }
+            .Bath if bath is .None => { bath = .Some(k) }
+            _ => return .None
+        }
+    }
+    p.spaces[i].bounds = house.beside(true, house.start, depth)
+    p.spaces[i].turns = house.turn
+    if hall is .None && kitchen is .None && bath is .None { return .Some(id) }
+    let hall_at = hall?
+    let spare = house.start - 9.5 - (if kitchen is .Some(_) { 8.5 } else { 0.0 }) - (if bath is .Some(_) { 5.0 } else { 0.0 })
+    if spare < 0.0 { return .None }
+    let y: f64 = 0.0
+    if bath is .Some(k) {
+        y = limit(p.spaces[k].bounds.size(house.turn).depth, 5.0, 5.0 + spare)
+        spare -= y - 5.0
+        p.spaces[k].bounds = house.strip(0.0, y)
+    }
+    if kitchen is .Some(k) {
+        let d = limit(p.spaces[k].bounds.size(house.turn).depth, 8.5, 8.5 + spare)
+        p.spaces[k].bounds = house.strip(y, d)
+        y += d
+    }
+    p.spaces[hall_at].bounds = house.strip(y, house.start - y)
+    if !p.refit_seating(hall_at, house.beside(true, y, house.start - y)) { return .None }
+    let room = p.spaces[hall_at].id
+    if p.link_position(id, room) is .Some(k) {
+        if !p.links[k].is_suggested() { return .None }
+        let _ = p.toggle_link(id, room)
+    }
+    let passage = p.add_space(floor, .Passage, house.beside(false, house.start, depth))?
+    if !p.toggle_link(passage, id, true) || !p.toggle_link(passage, room, true) { return .None }
+    p.match_home_style(passage)
+    p.turn_furniture(floor)
+    if kitchen is .Some(k) { let _ = p.clear_doorway(k, true) }
+    .Some(passage)
+}
+
+pub fn Plan.keep_doors_clear(mut p: Plan, before: Plan) -> Option<u64> {
+    p.update_connections()
+    let changed: Option<u64> = .None
+    for i in 0..p.spaces.len() {
+        if p.spaces[i].kind == .Stairs || !p.spaces[i].decor.pieces.is_empty() || p.spaces[i].decor.setup == .Individual { continue }
+        if p.blockage(p.spaces[i], true) is .None || before.blockage(before.spaces[i], true) is .Some(_) { continue }
+        let original = p.spaces[i].clone()
+        if p.turn_from_doors(i) {
+            changed = .Some(i)
+            continue
+        }
+        p.spaces[i] = original.clone()
+        if original.kind != .Kitchen || !p.clear_doorway(i, true) { continue }
+        if p.misfit(p.spaces[i]) is .Some(_) && before.misfit(before.spaces[i]) is .None { p.spaces[i] = original } else { changed = .Some(i) }
+    }
+    changed
+}
+
+fn Plan.turn_from_doors(mut p: Plan, i: u64) -> bool {
+    let first = p.spaces[i].turns
+    for turn in [2u64, 1, 3] {
+        p.spaces[i].turns = (first + turn) % 4
+        if p.spaces[i].facing() == p.spaces[i].turns && p.misfit(p.spaces[i]) is .None && p.blockage(p.spaces[i], true) is .None { return true }
+    }
+    false
+}

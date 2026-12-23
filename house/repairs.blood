@@ -1,0 +1,109 @@
+namespace house
+
+fn Plan.problem_count(p: Plan) -> u64 { p.full_review().concerns.len() }
+
+fn Plan.link_unreached(mut p: Plan, i: u64) -> bool {
+    let review = p.review(true)
+    let id = p.spaces[i].id
+    for c in review.concerns {
+        if c is .NoDoor { room, neighbour } && room == id { return neighbour != 0 && p.toggle_link(id, neighbour, true) }
+    }
+    review.reached[i]
+}
+
+fn Plan.enlarged(p: Plan, i: u64, needs_door: bool) -> Option<Plan> {
+    let count = p.problem_count()
+    for step in 1i32..=16 {
+        let distance = step.to_f64() * 0.5
+        for side in SIDES {
+            let outward = if side is .Right | .Front { distance } else { -distance }
+            let next = p.pulled_wall(p.wall_rooms(i, side, false), side, p.spaces[i].bounds.line(side) + outward) ?? continue
+            if needs_door && !next.link_unreached(i) { continue }
+            if !needs_door && next.misfit(next.spaces[i]) is .Some(_) { continue }
+            if next.problem_count() < count { return .Some(next) }
+        }
+    }
+    .None
+}
+
+fn Plan.with_wider_gap(p: Plan, side: Side) -> Option<Plan> {
+    let next = p.clone()
+    next.plot.edges[side.index()].setback += p.plot.required_setback(side) - p.plot.setback(side)
+    let site = next.plot.site()
+    if site.w < 1.0 || site.h < 1.0 { return .None }
+    for i in 0..p.spaces.len() {
+        if next.crosses_setback(next.spaces[i]) && !p.crosses_setback(p.spaces[i]) && next.pulled_inside(i) is .Some(better) { next = better }
+    }
+    .Some(next)
+}
+
+fn Plan.without_step_doors(p: Plan, i: u64) -> Option<Plan> {
+    let next = p.clone()
+    let id = p.spaces[i].id
+    let closed = false
+    for link in p.links {
+        if !link.joins(id) { continue }
+        let .Some(k) = p.position(link.other(id)) else { continue }
+        if p.spaces[k].floor != p.spaces[i].floor || p.door(p.spaces[i], p.spaces[k], link.door) is .Some(_) { continue }
+        closed = next.toggle_link(link.a, link.b) || closed
+    }
+    if closed { .Some(next) } else { .None }
+}
+
+fn Plan.with_refit_room(p: Plan, i: u64) -> Option<Plan> {
+    let next = p.clone()
+    match p.spaces[i].decor.setup {
+        .Individual => return if next.refit_furniture(i) { .Some(next) } else { .None }
+        .Automatic => {}
+        _ => {
+            next.spaces[i].decor.setup = .Automatic
+            if next.misfit(next.spaces[i]) is .None { return .Some(next) }
+        }
+    }
+    p.enlarged(i, false)
+}
+
+pub fn Plan.repaired(p: Plan, concern: Concern) -> Option<Plan> {
+    let next = p.clone()
+    let ok = match concern {
+        .NoEntrance(_) => {
+            next.entrance = Entrance {}
+            p.entrance.door != .Automatic && p.automatic_entry() is .Some(_)
+        }
+        .NoStairs(floor) => next.align_stairs(floor - 1)
+        .NoDoor { room, neighbour } => {
+            if neighbour == 0 { return p.enlarged(p.position(room)?, true) }
+            next.toggle_link(room, neighbour, true)
+        }
+        .TooSmall { room, .. } => return p.with_refit_room(p.position(room)?)
+        .NoDriveway(room) => return p.turned_space(p.position(room)?)
+        .BlockedDoor { room, .. } => next.clear_doorway(p.position(room)?, true)
+        .MisplacedLanding(room) => {
+            let i = p.position(room)?
+            return .Some(p.with_aligned_landings(i) ?? p.without_step_doors(i)?)
+        }
+        .ShortTread(room) => return p.with_easier_stairs(p.position(room)?)
+        .ShortSetback(side) => return p.with_wider_gap(side)
+        .OutsideSetback(room) => return p.pulled_inside(p.position(room)?)
+        .OverLimit => false
+    }
+    if ok { .Some(next) } else { .None }
+}
+
+pub fn Plan.repair(mut p: Plan) -> u64 {
+    let concerns = p.full_review().concerns
+    let first = concerns.len()
+    let i: u64 = 0
+    while i < concerns.len() {
+        let concern = concerns[i]
+        i += 1
+        let .Some(next) = p.repaired(concern) else { continue }
+        next.update_connections()
+        let after = next.full_review().concerns
+        if after.len() >= concerns.len() { continue }
+        p = next
+        concerns = after
+        i = 0
+    }
+    first - concerns.len()
+}
