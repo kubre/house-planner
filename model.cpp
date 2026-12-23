@@ -2518,7 +2518,7 @@ static void fitSite(const Plot &plot,double height,double zoom) {
         }
     }
     double xMargin=spacing ? 54 : app.touch ? 7 : 21;
-    double topMargin=compact ? 25 : spacing ? 66 : app.touch ? 56 : app.sitePanel || !height ? 53 : 136;
+    double topMargin=compact ? 25 : spacing ? 66 : app.touch ? 56 : app.sitePanel || !height || !exteriorView(app.modelView) ? 53 : 136;
     double bottomMargin=compact ? 16 : spacing ? 37 : app.touch ? 8 : 90;
     double width=scene.width-2*xMargin*scene.ratioX;
     double depth=scene.height-(topMargin+bottomMargin)*scene.ratioY;
@@ -2732,6 +2732,23 @@ static void streetCamera(Rect view,const Plan &plan,double roofLine) {
     daylightSky(view,view.y+scene.offsetY/sy);
 }
 
+static double floorSpacing(const Plan &plan) {
+    double reach=0,below=0;
+    for (int floor=0;floor<plan.floors;++floor) {
+        double back=1e9,front=-1e9;
+        for (int i=0;i<plan.spaces.count;++i) {
+            const Space &s=plan.spaces[i];
+            if (s.floor!=floor) continue;
+            double middle=midX(s.bounds)*scene.sine+midY(s.bounds)*scene.cosine;
+            double half=(s.bounds.w*fabs(scene.sine)+s.bounds.h*fabs(scene.cosine))*.5;
+            back=fmin(back,middle-half);front=fmax(front,middle+half);
+        }
+        if (floor && front>back) reach=fmax(reach,front-below);
+        if (front>back) below=back;
+    }
+    return fmax(12,reach*scene.rise/scene.run+4);
+}
+
 static bool modelScene(const Plan &plan,int level,ModelView mode,bool miniature,Rect view) {
     bool all=mode!=FloorCutaway;
     bool exterior=exteriorView(mode);
@@ -2787,13 +2804,13 @@ static bool modelScene(const Plan &plan,int level,ModelView mode,bool miniature,
         cairo_surface_mark_dirty_rectangle(out,left,top,width,height);
         return true;
     }
-    double step=exterior ? storeyHeight : all ? fmax(12,recession*scene.rise/scene.run*.84+5.5) : 0;
+    double step=exterior ? storeyHeight : all ? floorSpacing(plan) : 0;
     double stack=step*highest;
     double vertical=(recession+4)*scene.rise+(stack+(exterior ? 13+roofHeight : 8))*scene.run;
     bool touch=app.touch && (!app.exporting || app.exporting==ViewImage);
     bool outsideTools=exterior && !app.room.outside && !app.exporting;
     double topTools=all && !miniature && app.touch && !app.exporting ? 44 : 0;
-    bool fitted=outsideTools && !miniature && !flat(plan.plot);
+    bool fitted=all && !app.room.outside && !app.exporting && !miniature && !flat(plan.plot);
     scene.scale=sample ? fmin((view.w-12)/span,(view.h-8)/((recession+(all ? 2 : 0))*scene.rise+(all ? stack+storeyHeight+roofHeight : 4)*scene.run)) :
                   miniature ? fmin((view.w-16)/(span+3),(view.h-18)/vertical) :
                             fmin((view.w-(touch ? 24 : 86))*sx/(span+5),(view.h-(touch ? 32+topTools : outsideTools ? 221 : 177))*sy/vertical)*app.modelZoom;
