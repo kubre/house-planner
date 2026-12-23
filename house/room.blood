@@ -1,0 +1,102 @@
+namespace house
+
+pub fn Rect.size(r: Rect, quarters: u64) -> Size {
+    if quarters % 2 == 1 { Size { width: r.h, depth: r.w } } else { Size { width: r.w, depth: r.h } }
+}
+
+pub fn Rect.fits_car(r: Rect) -> bool { r.shorter() >= 8.0 - EPSILON && r.longer() >= 15.0 - EPSILON }
+
+pub fn Kind.least_size(kind: Kind) -> Size {
+    match kind {
+        .Parking => Size { width: 8.0, depth: 15.0 }
+        .Bedroom => Size { width: 7.0, depth: 8.0 }
+        .Kitchen => Size { width: 5.0, depth: 6.0 }
+        .Bath => Size { width: 3.5, depth: 5.0 }
+        .Hall => Size { width: 8.0, depth: 10.0 }
+        .Dining => Size { width: 6.0, depth: 7.0 }
+        .Stairs => Size { width: 3.0, depth: 8.0 }
+        .Office => Size { width: 5.0, depth: 6.0 }
+        .Gym => Size { width: 5.0, depth: 7.0 }
+        .Utility => Size { width: 3.0, depth: 5.0 }
+        _ => Size {}
+    }
+}
+
+@derive(Copy, Eq, std.Name, std.Variants)
+pub enum Misfit {
+    @std.Name(text: "Car won't fit") Car
+    @std.Name(text: "Bed won't fit") Bed
+    @std.Name(text: "Too small for counters") Counters
+    @std.Name(text: "Too small for fixtures") Fixtures
+    @std.Name(text: "Too small for sofa") Sofa
+    @std.Name(text: "Table won't fit") Table
+    @std.Name(text: "Too small for stairs") Stairs
+    @std.Name(text: "Desk won't fit") Desk
+    @std.Name(text: "Too small for a mat") Mat
+    @std.Name(text: "Too small for appliances") Appliances
+    @std.Name(text: "The furniture does not fit") Pieces
+    @std.Name(text: "Too small for the furniture") Room
+}
+
+pub fn Kind.misfit(kind: Kind, r: Rect) -> Option<Misfit> {
+    let least = kind.least_size()
+    if r.shorter() >= least.width - EPSILON && r.longer() >= least.depth - EPSILON { return .None }
+    match kind {
+        .Parking => .Some(.Car)
+        .Bedroom => .Some(.Bed)
+        .Kitchen => .Some(.Counters)
+        .Bath => .Some(.Fixtures)
+        .Hall => .Some(.Sofa)
+        .Dining => .Some(.Table)
+        .Stairs => .Some(.Stairs)
+        .Office => .Some(.Desk)
+        .Gym => .Some(.Mat)
+        .Utility => .Some(.Appliances)
+        _ => .None
+    }
+}
+
+pub fn Plan.misfit(p: Plan, room: Space) -> Option<Misfit> {
+    match room.decor.setup {
+        .Unfurnished => return .None
+        .Individual => return if p.furniture_fits(room) { .None } else { .Some(.Pieces) }
+        _ => ()
+    }
+    if !room.decor.pieces.is_empty() && !p.furniture_fits(room) { return .Some(.Pieces) }
+    if p.mode == .FitToLand && room.kind is .Kitchen | .Bath | .Bedroom | .Dining | .Hall | .Office && p.fittings(room).pieces.is_empty() {
+        return .Some(.Room)
+    }
+    if room.decor.setup != .Automatic {
+        return if room.decor.setup.fits_either_way(room.bounds) { .None } else { .Some(.Pieces) }
+    }
+    room.kind.misfit(room.bounds)
+}
+
+fn Kind.lies_across(kind: Kind, s: Size) -> bool {
+    let w = s.width
+    let d = s.depth
+    match kind {
+        .Stairs | .Bedroom => d < 8.0 && w >= 8.0
+        .Parking => w.min(d) >= 8.0 - EPSILON && w >= 15.0 - EPSILON && d < 15.0 - EPSILON
+        .Gym => d < 7.0 && w >= 7.0
+        .Office => d < 6.0 && w >= 6.0
+        .Kitchen => (w < 9.5 && d >= 9.5) || (w < 6.0 - EPSILON && d >= 6.0 - EPSILON)
+        .Bath => (d < 6.0 && w >= 6.0) || (d < 5.0 - EPSILON && w >= 5.0 - EPSILON)
+        .Utility => w < 5.25 && d >= 5.25
+        .Hall => d < 10.0 && w >= 10.0
+        _ => false
+    }
+}
+
+pub fn Kind.facing(kind: Kind, r: Rect, turns: u64, setup: Setup = .Automatic) -> u64 {
+    let size = r.size(turns)
+    if setup != .Automatic {
+        if setup.fits(size.width, size.depth) { return turns }
+        if setup.fits(size.depth, size.width) { return (turns + 1) % 4 }
+    }
+    if kind.lies_across(size) { (turns + 1) % 4 } else { turns }
+}
+
+pub fn Space.facing(s: Space) -> u64 {
+    if s.kind == .Stairs && s.stair != .Automatic { s.turns } else { s.kind.facing(s.bounds, s.turns, s.decor.setup) }
+}

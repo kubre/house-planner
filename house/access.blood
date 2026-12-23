@@ -1,0 +1,329 @@
+namespace house
+
+@derive(Copy, Eq)
+pub enum Concern {
+    NoStairs { floor: i32 }
+    NoEntrance { room: i32 }
+    NoDoor { room: i32, neighbour: i32 }
+    TooSmall { room: i32, reason: Misfit }
+    NoDriveway { room: i32 }
+    ShortSetback { side: Side }
+    OutsideSetback { room: i32 }
+    MisplacedLanding { room: i32 }
+    ShortTread { room: i32 }
+    BlockedDoor { room: i32, door: Door, clearance: f64, obstacle: Article }
+    OverLimit
+}
+
+@derive(Eq)
+pub struct Review {
+    pub entry: Option<Entry> = .None
+    pub doors: u64 = 0
+    pub stairs: u64 = 0
+    pub reached: Vec<bool> = []
+    pub concerns: Vec<Concern> = []
+}
+
+pub fn Concern.room(c: Concern) -> Option<i32> {
+    match c {
+        .NoEntrance(room) | .NoDriveway(room) | .OutsideSetback(room) | .MisplacedLanding(room) | .ShortTread(room) => .Some(room)
+        .NoDoor { room, .. } | .TooSmall { room, .. } | .BlockedDoor { room, .. } => .Some(room)
+        .NoStairs(_) | .ShortSetback(_) | .OverLimit => .None
+    }
+}
+
+pub fn Concern.matches(a: Concern, b: Concern) -> bool {
+    match a {
+        .NoDoor { room, .. } => b is .NoDoor { room: other, .. } && other == room
+        .TooSmall { room, .. } => b is .TooSmall { room: other, .. } && other == room
+        .BlockedDoor { room, .. } => b is .BlockedDoor { room: other, .. } && other == room
+        _ => a == b
+    }
+}
+
+fn Plan.is_outdoor(p: Plan, s: Space) -> bool {
+    s.kind is .Parking | .Garden | .Cutout || (s.wall_free && !p.plot.is_flat() && s.floor == 0 && s.kind != .Stairs)
+}
+
+fn Kind.door_priority(kind: Kind) -> i32 {
+    match kind {
+        .Hall | .Passage => 4
+        .Dining | .Stairs => 3
+        .Kitchen | .Office | .Utility | .Custom | .Gym => 2
+        .Bath => 0
+        _ => 1
+    }
+}
+
+fn Plan.open_ground_route(p: Plan) -> Option<i32> {
+    for s in p.spaces {
+        if s.floor != 0 || s.is_enclosed() || s.kind is .Stairs | .Cutout { continue }
+        for side in SIDES {
+            let wall = s.bounds.wall(side)
+            if !p.plot.on_road(side) || wall.length() < 3.0 { continue }
+            for step in 0i32..5 {
+                if p.exits_to_road(s.bounds.exit(side, wall.start + 1.5 + (wall.length() - 3.0) * step.to_f64() * 0.25, 3.0)) { return .Some(s.id) }
+            }
+        }
+    }
+    .None
+}
+
+fn group_of(groups: [u64], i: u64) -> u64 {
+    let at = i
+    while groups[at] != at { at = groups[at] }
+    at
+}
+
+pub fn Plan.review(p: Plan, open_ground: bool = false) -> Review {
+    let count = p.spaces.len()
+    let r = Review { entry: p.front_entry() }
+    let groups: Vec<u64> = [i for i in 0..count]
+    let highest: i32 = 0
+    let first: Option<u64> = .None
+    for i in 0..count {
+        if p.spaces[i].floor > highest { highest = p.spaces[i].floor }
+        if p.spaces[i].floor == 0 && !p.is_outdoor(p.spaces[i]) && (first is .None || p.spaces[i].kind == .Hall) { first = .Some(i) }
+    }
+    let climbed: Vec<bool> = [false for _ in 0i32..highest]
+    for link in p.links {
+        let .Some(a) = p.position(link.a) else { continue }
+        let .Some(b) = p.position(link.b) else { continue }
+        if p.spaces[a].floor == p.spaces[b].floor {
+            if p.door(p.spaces[a], p.spaces[b], link.door) is .None { continue }
+            if p.spaces[a].is_enclosed() || p.spaces[b].is_enclosed() { r.doors += 1 }
+        } else {
+            if !p.spaces[a].stacks_with(p.spaces[b]) { continue }
+            let lower = if p.spaces[a].floor < p.spaces[b].floor { p.spaces[a].floor } else { p.spaces[b].floor }
+            climbed[lower.to_u64()] = true
+            r.stairs += 1
+        }
+        let joined = group_of(groups, b)
+        groups[joined] = group_of(groups, a)
+    }
+    for i in 0..climbed.len() { if !climbed[i] { r.concerns.push(.NoStairs(i.to_i32() + 1)) } }
+    let start: Option<i32> = match r.entry { .Some(e) => .Some(e.room), .None => .None }
+    if open_ground && start is .None && p.open_ground_route() is .Some(open) && p.position(open) is .Some(at) {
+        let group = group_of(groups, at)
+        for i in 0..count {
+            if p.spaces[i].floor == 0 && !p.is_outdoor(p.spaces[i]) && group_of(groups, i) == group { start = .Some(open) }
+        }
+    }
+    let faces_road = r.entry is .None || r.entry is .Some(e) && p.plot.on_road(e.door.side)
+    if first is .Some(i) && (start is .None || !faces_road) { r.concerns.push(.NoEntrance(p.spaces[i].id)) }
+    r.reached = [false for _ in 0..count]
+    if start is .Some(id) && p.position(id) is .Some(at) { p.find_closed_rooms(mut r, groups, group_of(groups, at), climbed) }
+    for s in p.spaces {
+        if p.misfit(s) is .Some(reason) { r.concerns.push(.TooSmall { room: s.id, reason }) }
+        else if s.kind == .Parking && s.floor == 0 && p.driveway(s) is .None { r.concerns.push(.NoDriveway(s.id)) }
+    }
+    r
+}
+
+@derive(Copy)
+priv struct ClosedGroup { note: Option<u64> = .None, best: i32 = 0 }
+
+fn Plan.find_closed_rooms(p: Plan, mut r: Review, groups: [u64], entry: u64, climbed: [bool]) {
+    let count = p.spaces.len()
+    for i in 0..count { r.reached[i] = group_of(groups, i) == entry }
+    let last_floor = climbed.find_index({ c => !c }) ?? climbed.len()
+    let closed: Vec<ClosedGroup> = [ClosedGroup {} for _ in 0..count]
+    for i in 0..count {
+        if r.reached[i] || p.spaces[i].floor.to_u64() > last_floor || p.is_outdoor(p.spaces[i]) { continue }
+        let group = group_of(groups, i)
+        let note = closed[group].note ?? r.concerns.len()
+        if closed[group].note is .None {
+            closed[group].note = .Some(note)
+            r.concerns.push(.NoDoor { room: p.spaces[i].id, neighbour: 0 })
+        }
+        for k in 0..count {
+            if p.spaces[k].floor != p.spaces[i].floor || !r.reached[k] || p.spaces[k].kind == .Bath { continue }
+            let priority = p.spaces[k].kind.door_priority() * 5 + p.spaces[i].kind.door_priority()
+            if priority <= closed[group].best || p.door(p.spaces[i], p.spaces[k]) is .None { continue }
+            closed[group].best = priority
+            r.concerns[note] = .NoDoor { room: p.spaces[i].id, neighbour: p.spaces[k].id }
+        }
+    }
+}
+
+@derive(Copy)
+pub struct Obstacle { pub piece: u64, pub clearance: f64 }
+
+@derive(Copy)
+pub struct Blockage { pub door: Door, pub piece: u64, pub clearance: f64 }
+
+pub fn Space.obstacle(room: Space, set: Fittings, door: Door, check_width: bool) -> Option<Obstacle> {
+    let width = door.clear_width()
+    let quarters = room.facing()
+    let at = room.bounds.local(door.center, quarters)
+    let upright = door.upright != (quarters % 2 == 1)
+    let across = if upright { at.y } else { at.x }
+    let along = if upright { at.x } else { at.y }
+    let doorway = span(across - width * 0.5, across + width * 0.5)
+    let open: Vec<Span> = [doorway]
+    let hit: Option<u64> = .None
+    for i in 0..set.pieces.len() {
+        if open.is_empty() { break }
+        let piece = set.pieces[i]
+        if !piece.article.is_solid() { continue }
+        let b = piece.article.footprint(piece.bounds)
+        let taken = if upright { b.along() } else { b.across() }
+        let away = if upright { b.across() } else { b.along() }
+        if taken.end <= doorway.start || taken.start >= doorway.end { continue }
+        if (away.start - along).max(along - away.end) >= PERSON_RADIUS + 1.08 { continue }
+        exclude_span(mut open, taken)
+        if hit is .None { hit = .Some(i) }
+    }
+    let .Some(piece) = hit else { return .None }
+    let widest = if Span.widest(open) is .Some(s) { s.length().max(0.0) } else { 0.0 }
+    let narrow = check_width && room.is_enclosed() && widest < mm(900.0) && width - widest >= mm(100.0)
+    if !narrow && widest >= 2.0 * (PERSON_RADIUS + 0.012) { .None } else { .Some(Obstacle { piece, clearance: widest }) }
+}
+
+pub fn Plan.is_door_clear(p: Plan, room: Space, door: Door) -> bool { room.obstacle(p.fittings(room), door, true) is .None }
+
+fn Entrance.room(e: Entrance) -> i32 { if e.door is .Placed { room, .. } { room } else { 0 } }
+
+pub fn Plan.blockage(p: Plan, room: Space, check_width: bool = false) -> Option<Blockage> {
+    if room.kind == .Stairs { return .None }
+    let set = p.fittings(room)
+    if set.pieces.is_empty() { return .None }
+    if room.floor == 0 && (room.kind is .Hall | .Dining || p.entrance.room() == room.id) && p.entry_of(room) is .Some(door) {
+        if room.obstacle(set, door, check_width) is .Some(o) { return .Some(Blockage { door, piece: o.piece, clearance: o.clearance }) }
+    }
+    for link in p.links {
+        if !link.joins(room.id) { continue }
+        let .Some(i) = p.position(link.other(room.id)) else { continue }
+        if room.floor != p.spaces[i].floor || (!room.is_enclosed() && !p.spaces[i].is_enclosed()) { continue }
+        let .Some(door) = p.door(room, p.spaces[i], link.door) else { continue }
+        if room.obstacle(set, door, check_width) is .Some(o) { return .Some(Blockage { door, piece: o.piece, clearance: o.clearance }) }
+    }
+    .None
+}
+
+fn Plan.has_misplaced_landing(p: Plan, stairs: Space) -> bool {
+    if p.flight(stairs, .Above) is .Some(i) && stairs.facing() != p.spaces[i].facing() { return true }
+    for link in p.links {
+        if !link.joins(stairs.id) { continue }
+        let .Some(i) = p.position(link.other(stairs.id)) else { continue }
+        if stairs.floor == p.spaces[i].floor && p.door(stairs, p.spaces[i], link.door) is .None { return true }
+    }
+    false
+}
+
+pub fn Plan.full_review(p: Plan) -> Review {
+    let r = p.review(true)
+    for side in SIDES { if p.plot.is_short(side) { r.concerns.push(.ShortSetback(side)) } }
+    for s in p.spaces {
+        if p.plot.setback_mode == .Warn && p.crosses_setback(s) { r.concerns.push(.OutsideSetback(s.id)) }
+        if s.kind == .Stairs {
+            if p.has_misplaced_landing(s) { r.concerns.push(.MisplacedLanding(s.id)) }
+            else if p.flight(s, .Below) is .None && p.stair_run(s).tread < mm(250.0) - EPSILON { r.concerns.push(.ShortTread(s.id)) }
+        } else if p.blockage(s, true) is .Some(b) {
+            r.concerns.push(.BlockedDoor { room: s.id, door: b.door, clearance: b.clearance, obstacle: p.fittings(s).pieces[b.piece].article })
+        }
+    }
+    if p.plot.setback_mode != .Ignore && p.exceeded_limit() is .Some(_) { r.concerns.push(.OverLimit) }
+    r
+}
+
+pub fn Plan.turn_furniture(mut p: Plan, floor: i32, only: i32 = 0) {
+    let entry: Option<Entry> = if floor == 0 { p.front_entry() } else { .None }
+    for i in 0..p.spaces.len() {
+        if p.spaces[i].floor != floor || (only != 0 && p.spaces[i].id != only) || !p.spaces[i].decor.pieces.is_empty() || p.spaces[i].decor.setup == .Individual { continue }
+        if p.spaces[i].kind is .Stairs | .Passage | .Custom | .Parking | .Garden | .Terrace | .Cutout { continue }
+        let door: Option<Door> = if entry is .Some(e) && e.room == p.spaces[i].id { .Some(e.door) } else { .None }
+        let first = p.spaces[i].turns
+        let choice = first
+        let best: f64 = 1e9
+        for t in 0u64..4 {
+            p.spaces[i].turns = (first + t) % 4
+            let cost = p.facing_cost(i, door, best)
+            if cost < best {
+                best = cost
+                choice = p.spaces[i].turns
+            }
+            if best < EPSILON { break }
+        }
+        p.spaces[i].turns = choice
+    }
+}
+
+fn Plan.facing_cost(p: Plan, i: u64, entry: Option<Door>, best: f64) -> f64 {
+    let room = p.spaces.get_view(i) ?? return best
+    let cost = if entry is .Some(door) { p.obstruction(room, door) } else { 0.0 }
+    for link in p.links {
+        if !link.joins(room.id) { continue }
+        let .Some(k) = p.position(link.other(room.id)) else { continue }
+        if p.spaces[k].floor != room.floor { continue }
+        if p.door(room, p.spaces[k], link.door) is .Some(door) { cost += p.obstruction(room, door) + p.obstruction(p.spaces[k], door) }
+    }
+    if cost >= best { return cost }
+    if p.misfit(room) is .Some(_) { cost += 100.0 }
+    if room.kind == .Bath && p.fittings(room).setup == .WetRoom { cost += 2.0 }
+    if room.kind is .Bedroom | .Kitchen | .Office | .Hall && !p.walls(room, entry, false).any({ w => w.window is .Some(_) }) { cost += 8.0 }
+    cost
+}
+
+fn Space.passage_zone(s: Space, door: Door) -> Rect {
+    let quarters = s.facing()
+    door_zone(s.bounds.local(door.center, quarters), door.upright != (quarters % 2 == 1), 2.0 * (PERSON_RADIUS + 1.08), 2.0 * (PERSON_RADIUS + 0.012))
+}
+
+fn Fittings.leave_doorway(mut set: Fittings, index: u64, room: Space, door: Door) -> bool {
+    let piece = set.pieces[index]
+    let size = room.bounds.size(room.turns)
+    let at = room.bounds.local(door.center, room.turns)
+    let upright = door.upright != (room.turns % 2 == 1)
+    let zone = door_zone(at, upright, 6.2, door.width + 0.26)
+    let center = piece.bounds.center()
+    let wish = Wish { article: piece.article, turn: piece.turn, center, avoid: .Some(zone), anywhere: true }
+    if piece.article is .SmallSofa | .LargeSofa && upright != (piece.turn % 2 == 1) {
+        let across = if upright { point(center.x, size.depth - center.y) } else { point(size.width - center.x, center.y) }
+        if set.put(index, Wish { turn: (piece.turn + 2) % 4, center: across, ..wish }) { return true }
+    }
+    if piece.article is .Wardrobe | .Bookcase | .MediaUnit {
+        let band = if upright { rect(0.0, zone.y, size.width, zone.h) } else { rect(zone.x, 0.0, zone.w, size.depth) }
+        if set.put(index, Wish { avoid: .Some(band), ..wish }) { return true }
+    }
+    set.put(index, wish) || set.put(index, Wish { avoid: .Some(room.passage_zone(door)), ..wish })
+}
+
+fn Plan.move_blocking_pieces(mut p: Plan, i: u64, first: Blockage, check_width: bool) -> bool {
+    p.spaces[i].turns = p.spaces[i].facing()
+    let set = p.fittings(p.spaces[i])
+    let moved: Vec<bool> = [false for _ in set.pieces]
+    let next: Option<Blockage> = .Some(first)
+    while next is .Some(b) {
+        if moved[b.piece] || !set.leave_doorway(b.piece, p.spaces[i], b.door) { return false }
+        p.spaces[i].decor.store(set)
+        moved[b.piece] = true
+        next = p.blockage(p.spaces[i], check_width)
+    }
+    p.furniture_fits(p.spaces[i])
+}
+
+pub fn Plan.clear_doorway(mut p: Plan, i: u64, check_width: bool = false) -> bool {
+    let .Some(first) = p.blockage(p.spaces[i], check_width) else { return false }
+    let original = p.spaces[i].clone()
+    if original.kind.takes_furniture() {
+        if p.move_blocking_pieces(i, first, check_width) { return true }
+        p.spaces[i] = original.clone()
+    }
+    for t in 1u64..4 {
+        p.spaces[i].turns = (original.turns + t) % 4
+        if p.furniture_fits(p.spaces[i]) && p.blockage(p.spaces[i], check_width) is .None { return true }
+    }
+    if original.kind == .Kitchen && original.decor.setup == .Automatic && original.decor.pieces.is_empty() {
+        for setup in [Setup.CornerKitchen, Setup.OneWall] {
+            if !setup.fits_either_way(original.bounds) { continue }
+            p.spaces[i].decor.setup = setup
+            for t in 0u64..4 {
+                p.spaces[i].turns = (original.turns + t) % 4
+                if p.spaces[i].facing() == p.spaces[i].turns && p.blockage(p.spaces[i], check_width) is .None { return true }
+            }
+        }
+    }
+    p.spaces[i] = original
+    false
+}

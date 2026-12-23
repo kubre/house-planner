@@ -1,0 +1,3 @@
+Workspace {
+    members: ["house", "rules", "rules/rulebooks"]
+}

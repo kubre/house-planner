@@ -1,0 +1,682 @@
+namespace house
+
+@derive(Copy, Eq)
+pub struct Fitting {
+    pub article: Article
+    pub bounds: Rect
+    pub turn: u64 = 0
+    pub colour: Option<Palette> = .None
+}
+
+@derive(Eq)
+pub struct Fittings {
+    pub pieces: Vec<Fitting> = []
+    pub setup: Setup = .Automatic
+    pub restored: bool = false
+    pub clear: Rect = Rect {}
+}
+
+pub fn Fitting.size(f: Fitting) -> Size { f.bounds.size(f.turn) }
+
+pub fn Placement.bounds(p: Placement, size: Size, w: f64, d: f64) -> Rect {
+    let r = size.turned(p.turn.to_u64())
+    rect(
+        INSIDE_WALL + (w - r.width - 2.0 * INSIDE_WALL) * p.across.to_f64() / 65535.0,
+        INSIDE_WALL + (d - r.depth - 2.0 * INSIDE_WALL) * p.along.to_f64() / 65535.0,
+        r.width,
+        r.depth
+    )
+}
+
+fn share(distance: f64, span: f64) -> u16 {
+    let part = if span > EPSILON { limit(distance / span, 0.0, 1.0) } else { 0.5 };
+    (part * 65535.0).round().to_u16()
+}
+
+pub fn Fitting.placement(f: Fitting, clear: Rect) -> Placement {
+    let r = f.bounds
+    let size = f.size()
+    let standard = !f.article.is_furniture() || size == f.article.size()
+    Placement {
+        article: f.article
+        across: share(r.x - clear.x, clear.w - r.w)
+        along: share(r.y - clear.y, clear.h - r.h)
+        turn: f.turn.to_u8()
+        colour: f.colour
+        width_microns: if standard { 0 } else { (size.width * 304800.0).round().to_u32() }
+        depth_microns: if standard { 0 } else { (size.depth * 304800.0).round().to_u32() }
+    }
+}
+
+pub fn Decor.store(mut d: Decor, set: Fittings) {
+    d.setup = .Individual
+    d.pieces = [f.placement(set.clear) for f in set.pieces]
+}
+
+pub fn Article.collides(a: Article, b: Article) -> bool { (a == .WovenRug) == (b == .WovenRug) }
+
+pub fn Fittings.overlapped(set: Fittings, index: u64, r: Rect) -> Option<u64> {
+    let article = set.pieces[index].article
+    for i in 0..set.pieces.len() {
+        let other = set.pieces[i]
+        if i != index && article.collides(other.article) && r.overlaps(other.bounds) { return .Some(i) }
+    }
+    .None
+}
+
+pub fn Fittings.fits(set: Fittings, index: u64, r: Rect) -> bool { set.clear.holds(r) && set.overlapped(index, r) is .None }
+
+pub fn Plan.furniture_fits(p: Plan, room: Space) -> bool {
+    if room.decor.setup != .Individual { return room.decor.pieces.is_empty() || !p.fittings(room).restored }
+    let set = p.fittings(room)
+    for i in 0..set.pieces.len() { if !set.fits(i, set.pieces[i].bounds) { return false } }
+    true
+}
+
+@derive(Copy)
+pub struct Appliances { pub sink: Rect, pub hob: Rect }
+
+pub fn Decor.appliances(d: Decor, setup: Setup, width: f64) -> Appliances {
+    let left = if setup == .ThreeWalls { mm(660.0) } else { mm(110.0) }
+    let right = if setup is .CornerKitchen | .ThreeWalls { mm(660.0) } else { mm(110.0) }
+    let space = width - left - right
+    let end = width - right
+    let sink = mm(780.0).min(if d.sink == .Single { space * 0.4 } else { space - mm(760.0) })
+    let hob = mm(760.0).min(if d.sink == .Single { space * 0.42 } else { space - sink - mm(160.0) })
+    Appliances {
+        sink: rect(if d.sink_right { end - sink } else { left }, mm(112.0), sink, mm(415.0))
+        hob: rect(if d.sink_right { left } else { end - hob }, mm(62.0), hob, mm(480.0))
+    }
+}
+
+pub fn Decor.sink_bowls(d: Decor, sink: Rect) -> Vec<Rect> {
+    let edge = mm(22.0)
+    let whole = sink.inset(edge)
+    let part = whole.w - mm(26.0)
+    match d.sink {
+        .Single => [whole]
+        .Twin => [rect(whole.x, whole.y, part * 0.5, whole.h), rect(sink.right() - edge - part * 0.5, whole.y, part * 0.5, whole.h)]
+        .Drainboard => [rect(if d.sink_right { sink.right() - edge - part * 0.61 } else { whole.x }, whole.y, part * 0.61, whole.h)]
+    }
+}
+
+priv struct Arrangement {
+    w: f64
+    d: f64
+    pieces: Vec<Fitting> = []
+}
+
+priv fn Arrangement.add(mut a: Arrangement, article: Article, bounds: Rect, turn: u64 = 0) {
+    a.pieces.push(Fitting { article, bounds, turn })
+}
+
+priv fn Arrangement.place(mut a: Arrangement, article: Article, x: f64, y: f64, turn: u64 = 0) -> bool {
+    let size = article.size().turned(turn)
+    let r = Rect.around(point(x, y), size.width, size.depth)
+    if a.pieces.len() >= PIECE_LIMIT || !rect(0.0, 0.0, a.w, a.d).inset(INSIDE_WALL).holds(r) { return false }
+    for other in a.pieces {
+        if article != .WovenRug && other.article != .WovenRug && r.overlaps(other.bounds) { return false }
+    }
+    a.add(article, r, turn)
+    true
+}
+
+priv fn Arrangement.try_place(mut a: Arrangement, article: Article, x: f64, y: f64, turn: u64 = 0) {
+    let _ = a.place(article, x, y, turn)
+}
+
+fn Setup.kitchen(setup: Setup, w: f64, d: f64) -> Setup {
+    if setup != .Automatic { setup } else if Setup.CornerKitchen.fits(w, d) { .CornerKitchen } else { .OneWall }
+}
+
+priv fn Arrangement.kitchen(mut a: Arrangement, setup: Setup) {
+    let w = a.w
+    let d = a.d
+    let side = INSIDE_WALL
+    let depth = mm(600.0)
+    if !Setup.OneWall.fits(w, d) { return }
+    let corner = setup is .CornerKitchen | .ThreeWalls
+    let left = setup == .ThreeWalls
+    let tall = !corner && w >= 9.5
+    let fridge = if tall { mm(720.0) } else { 0.0 }
+    let x = side + fridge
+    let width = if left { w - side - x } else { (w - side - x).min(15.0) }
+    if corner { x = w - side - width } else if w > width + 2.0 * side + fridge { x = (w - width + fridge) * 0.5 }
+    a.add(.KitchenUnit, rect(x, side, width, depth))
+    if tall { a.add(.Refrigerator, rect(x - mm(720.0), side, mm(710.0), mm(730.0))) }
+    if corner {
+        let length = (d - 3.25 - depth - side).min(9.0)
+        let end = side + depth
+        let refrigerator = length > 4.6
+        a.add(.SideUnit, rect(w - side - depth, end, depth, if refrigerator { length - mm(730.0) } else { length }), 1)
+        if refrigerator { a.add(.Refrigerator, rect(w - side - mm(730.0), end + length - mm(720.0), mm(730.0), mm(710.0)), 1) }
+        if left { a.add(.SideUnit, rect(x, end, depth, length), 3) }
+    } else if setup == .Parallel {
+        let length = (w - side * 2.0 - 3.48).min(10.0)
+        a.add(.SideUnit, rect(w - side - length, d - side - depth, length, depth), 2)
+    } else if setup == .Island {
+        let length = mm(2400.0).min(w - side * 2.0 - 6.0)
+        let span = mm(850.0)
+        a.add(.IslandUnit, rect((w - length) / 2.0, (d + depth - span) / 2.0, length, span), 2)
+    }
+}
+
+fn Setup.bathroom(setup: Setup, w: f64, d: f64) -> Setup {
+    if setup != .Automatic || w < 3.5 - EPSILON || d < 5.0 - EPSILON { setup } else if Setup.Shower.fits(w, d) { .Shower } else { .WetRoom }
+}
+
+priv fn Arrangement.bathroom(mut a: Arrangement, setup: Setup, toilet: Toilet) {
+    let w = a.w
+    let d = a.d
+    let side = INSIDE_WALL
+    if w < 3.5 - EPSILON || d < 5.0 - EPSILON { return }
+    match setup {
+        .BathTub => a.add(.BathBody, rect(side, side, mm(1700.0), mm(760.0)))
+        .Shower => a.add(.ShowerBase, rect(w - side - mm(900.0), side, mm(900.0), mm(900.0)))
+        .WetRoom => a.add(.Drain, rect(w - side - 0.87, side + 0.54, 0.38, 0.38))
+        _ => ()
+    }
+    let bowl = if toilet == .SquatPan { mm(580.0) } else { mm(395.0) }
+    let length = match toilet { .WallHung => mm(560.0), .SquatPan => mm(610.0), _ => mm(700.0) }
+    let x = w - side - (if w < 5.15 { 1.21 } else { 1.36 }) - bowl * 0.5
+    a.add(.ToiletBowl, rect(x, d - side - length, bowl, length), 2)
+    if w >= 5.15 && w < 7.9 && d >= 9.1 {
+        a.add(.Basin, rect(side, d * 0.49 - mm(300.0), mm(440.0), mm(600.0)), 3)
+    } else if w >= 5.15 {
+        a.add(.Basin, rect(side, d - side - mm(470.0), mm(830.0).min(w - 3.28), mm(470.0)), 2)
+    } else if setup == .Shower && w < 2.0 * side + mm(1360.0) {
+        a.add(.Basin, rect(side, d - side - mm(315.0), mm(440.0), mm(315.0)), 2)
+    } else {
+        a.add(.Basin, rect(side, side, mm(440.0), mm(315.0)))
+    }
+}
+
+fn Kind.usual_setup(kind: Kind, w: f64, d: f64) -> Setup {
+    match kind {
+        .Bedroom => if w >= 14.0 && d >= 13.0 { .KingBed } else if w >= 11.5 && d >= 11.0 { .QueenBed } else if w * d < 74.0 { .SingleBed } else { .DoubleBed }
+        .Hall => if w >= 14.5 && d >= 12.5 { .Sectional } else if w >= 11.0 && d >= 11.0 { .ThreeSeat } else { .Loveseat }
+        .Dining => if w >= 9.0 && d >= 8.0 { .LargeTable } else if w >= 7.0 && d >= 7.0 { .FamilyTable } else { .Breakfast }
+        .Office => .StudyDesk
+        .Gym => if w >= 12.0 && d >= 13.0 { .MixedGym } else if w >= 8.0 && d >= 11.0 { .CardioRoom } else { .YogaRoom }
+        .Balcony | .Terrace => .Planters
+        .Garden => .Orchard
+        .Parking => if w >= 18.0 { .TwoCars } else { .OneCar }
+        .Utility => if w >= 5.0 { .WashAndDry } else { .Laundry }
+        _ => .Unfurnished
+    }
+}
+
+priv fn Arrangement.bedroom(mut a: Arrangement, setup: Setup) {
+    let w = a.w
+    let d = a.d
+    let bed: Article = match setup { .KingBed => .KingFrame, .QueenBed => .QueenFrame, .DoubleBed => .DoubleFrame, _ => .SingleFrame }
+    let size = bed.size()
+    let half = size.width * 0.5
+    let y = INSIDE_WALL + size.depth * 0.5
+    if setup == .TwinBeds {
+        a.try_place(bed, 0.52 + half, y)
+        a.try_place(bed, w - 0.52 - half, y)
+        a.try_place(.Nightstand, w * 0.5, 1.05)
+    } else {
+        let middle = if setup == .SingleBed { INSIDE_WALL + half } else { (w * 0.5).min(w - half - 1.9) }
+        let x = limit(middle, INSIDE_WALL + half, w - INSIDE_WALL - half)
+        if !a.place(bed, x, y) { return }
+        a.try_place(.Nightstand, x + half + 0.92, 1.04)
+        a.try_place(.Nightstand, x - half - 0.92, 1.04)
+    }
+    if d >= 12.2 && w >= 9.3 { a.try_place(.Wardrobe, (w * 0.5).max(6.06), d - 1.16, 2) }
+    else if w > 12.8 { a.try_place(.Wardrobe, w - 1.16, (d * 0.38).max(3.4), 1) }
+    if w >= 12.5 && d >= 11.0 { a.try_place(.LargePlant, 1.52, d - 1.52) }
+    if w >= 13.5 && d >= 13.0 { a.try_place(.Armchair, w - 1.63, d - 1.63, 2) }
+}
+
+priv fn Arrangement.lounge(mut a: Arrangement, setup: Setup) {
+    let w = a.w
+    let d = a.d
+    let roomy = w * d >= 200.0
+    let sofa: Article = if setup == .Loveseat { .SmallSofa } else { .LargeSofa }
+    let half = sofa.size().width * 0.5
+    let x = w * 0.5
+    if setup == .Sectional { x += 1.15 }
+    if setup == .Loveseat && w < 9.25 { x = w - 2.03 - half }
+    if setup == .Cinema {
+        a.try_place(.WovenRug, x, d * 0.46)
+        a.try_place(.LargeSofa, x, d - 4.15, 2)
+        a.try_place(.Armchair, x - 2.11, d * 0.42, 2)
+        a.try_place(.Armchair, x + 2.11, d * 0.42, 2)
+        a.try_place(.MediaUnit, x, 0.88)
+        a.try_place(.Bookcase, w - 1.88, 0.77)
+    } else {
+        let y = if setup == .Conversation { 3.02 } else { ((d - 9.4) * 0.5).max(3.54) }
+        a.try_place(.WovenRug, x, y + 2.65)
+        a.try_place(sofa, x, y)
+        if setup == .Sectional { a.try_place(.Chaise, x - half - 1.43, y + 1.35) }
+        if w >= 9.1 { a.try_place(.CoffeeTable, x, y + 3.93) }
+        if setup == .Conversation {
+            a.try_place(.Armchair, x - 1.89, y + 8.04, 2)
+            a.try_place(.Armchair, x + 1.89, y + 8.04, 2)
+            a.try_place(.EndTable, x, y + 8.08, 2)
+        } else {
+            a.try_place(.MediaUnit, x, (y + 12.0).min(d - 0.91), 2)
+        }
+        let table = x + half + 1.0
+        if table + 2.78 < w && roomy { a.try_place(.EndTable, table, y) }
+    }
+    if w >= 11.0 && roomy { a.try_place(.FloorLamp, w - 2.71, 2.76) }
+    if w > 12.0 && d > 14.0 { a.try_place(.LargePlant, w - 1.52, d - 1.52) }
+    if d > 15.0 && w > 13.0 { a.try_place(.Armchair, w - 3.36, d * 0.56, 1) }
+}
+
+priv fn Arrangement.study(mut a: Arrangement, setup: Setup) {
+    let w = a.w
+    let d = a.d
+    if setup == .ReadingRoom {
+        a.try_place(.Bookcase, w * 0.5, 0.76)
+        a.try_place(.Bookcase, 0.76, d * 0.46, 3)
+        a.try_place(.Armchair, w * 0.58, d * 0.65, 2)
+        a.try_place(.FloorLamp, w - 0.92, d - 0.92)
+        a.try_place(.EndTable, 1.36, d - 1.2)
+    } else if setup == .DoubleDesk {
+        a.try_place(.Desk, w * 0.25, 2.65)
+        a.try_place(.Desk, w * 0.75, 2.65)
+    } else if setup == .StudyDesk && (w < 7.1 || d < 7.6) {
+        let desk = Article.WritingTable.size()
+        a.try_place(.WritingTable, INSIDE_WALL + desk.width * 0.5, INSIDE_WALL + desk.depth * 0.5)
+        if w > 7.6 { a.try_place(.Bookcase, w - 0.74, d * 0.35, 1) }
+        return
+    } else {
+        a.try_place(if setup == .MusicStudio { .Piano } else { .Desk }, w * 0.5, 2.64)
+        if w >= 8.0 { a.try_place(.Bookcase, w - 0.74, d * 0.35, 1) }
+        if d >= 10.5 { a.try_place(.Armchair, w - 1.74, d - 1.73, 2) }
+    }
+    a.try_place(.Houseplant, 1.0, d - 1.05)
+}
+
+priv fn Arrangement.gym(mut a: Arrangement, setup: Setup) {
+    let w = a.w
+    let d = a.d
+    match setup {
+        .MixedGym => {
+            a.try_place(.Treadmill, 1.87, 3.7)
+            a.try_place(.ExerciseBike, 5.3, 2.61)
+            a.try_place(.DumbbellRack, w - 2.66, 1.2)
+            a.try_place(.WeightBench, w - 3.18, d * 0.59)
+            a.try_place(.ExerciseMat, 4.86, d - 3.57)
+            a.try_place(.FloorLamp, w - 0.97, d - 1.0)
+        }
+        .WeightRoom => {
+            a.try_place(.DumbbellRack, w * 0.5, 1.12)
+            a.try_place(.WeightBench, w * 0.5, d * 0.5 + 1.21)
+        }
+        .CardioRoom => {
+            a.try_place(.Treadmill, w * 0.28, 3.5)
+            a.try_place(.ExerciseBike, w * 0.73, 2.6)
+            a.try_place(.DumbbellRack, w * 0.5, d - 1.07, 2)
+        }
+        _ => {
+            a.try_place(.ExerciseMat, w * 0.5, d * 0.5)
+            if w > 9.0 {
+                a.try_place(.ExerciseMat, w * 0.5 - 3.1, d * 0.5)
+                a.try_place(.ExerciseMat, w * 0.5 + 3.1, d * 0.5)
+            }
+            a.try_place(.Houseplant, 1.04, 1.18)
+            a.try_place(.Houseplant, w - 1.04, 1.18)
+            if d > 11.0 { a.try_place(.GardenBench, w * 0.5, d - 1.25, 2) }
+        }
+    }
+}
+
+priv fn Arrangement.garden(mut a: Arrangement, setup: Setup) {
+    let w = a.w
+    let d = a.d
+    match setup {
+        .Lawn => ()
+        .VegetableGarden => {
+            let border = if w > 10.0 { 3.04 } else { 1.29 }
+            for y in [3.01f64, 11.11, 19.21] {
+                if y + 2.84 > d { break }
+                a.try_place(.Herbs, border, y, 3)
+                a.try_place(.Herbs, w - border, y, 1)
+            }
+            a.try_place(.GardenBench, w * 0.5, d - 1.21, 2)
+        }
+        .FlowerGarden => {
+            a.try_place(.Flowers, w * 0.5, 1.05)
+            a.try_place(.Flowers, 1.03, d * 0.5, 3)
+            a.try_place(.Flowers, w - 1.03, d * 0.5, 1)
+            a.try_place(.GardenBench, w * 0.5, d - 1.23, 2)
+            if w >= 9.0 && d >= 9.0 { a.try_place(.WaterBowl, w * 0.5, d * 0.5) }
+        }
+        .GardenPatio => {
+            a.try_place(.OutdoorTable, w * 0.54, d * 0.57)
+            a.try_place(.Flowers, w * 0.5, 1.04)
+            a.try_place(.FruitTree, 2.24, 2.46)
+            a.try_place(.GardenBench, w - 1.23, d * 0.52, 1)
+            a.try_place(.Houseplant, w - 1.12, d - 1.13)
+        }
+        _ => {
+            if w < 10.6 || !a.place(.ShadeTree, 3.18, 3.18) { a.try_place(.FruitTree, 2.25, 2.25) }
+            a.try_place(.FruitTree, w - 2.38, 2.41)
+            if !a.place(.ShadeTree, 3.16, d - 3.16) { a.try_place(.FruitTree, 2.3, d - 2.3) }
+            if d >= 11.0 { a.try_place(.GardenBench, w - 1.21, d * 0.61, 1) }
+            if d >= 17.0 { a.try_place(.Flowers, 1.05, d * 0.5, 3) }
+            if w >= 13.0 { a.try_place(.Flowers, w * 0.53, d - 1.06, 2) }
+            if a.pieces.is_empty() { a.try_place(.Houseplant, w * 0.5, d * 0.5) }
+        }
+    }
+}
+
+priv fn Arrangement.terrace(mut a: Arrangement, setup: Setup) {
+    let w = a.w
+    let d = a.d
+    match setup {
+        .Bistro => a.try_place(.DiningPair, w * 0.5, d * 0.5)
+        .SunDeck => {
+            a.try_place(.SunLounger, w * 0.24, d * 0.5)
+            a.try_place(.SunLounger, w * 0.76, d * 0.5)
+            a.try_place(.EndTable, w * 0.5, d * 0.34)
+        }
+        .OutdoorDining => a.try_place(.OutdoorTable, w * 0.5, d * 0.5)
+        .RoofGarden => {
+            a.try_place(.GardenBench, w * 0.5, d - 1.22, 2)
+            a.try_place(.Flowers, w * 0.5, 1.07)
+            a.try_place(.Herbs, 1.26, d * 0.5, 3)
+            a.try_place(.Flowers, w - 1.1, d * 0.5, 1)
+        }
+        _ => ()
+    }
+    if setup != .Planters && w >= 9.0 && d >= 10.0 { a.try_place(.GardenChair, w - 1.67, d - 1.68, 2) }
+    if w.min(d) < 4.7 || !a.place(.LargePlant, 1.52, 1.52) { a.try_place(.Houseplant, 1.02, 1.02) }
+    if w >= 5.0 { a.try_place(.Houseplant, w - 1.02, 1.02) }
+}
+
+priv fn Arrangement.dining(mut a: Arrangement, setup: Setup) {
+    let table: Article = match setup { .RoundTable => .PedestalTable, .LargeTable => .DiningSix, .FamilyTable => .DiningFour, _ => .DiningPair }
+    let half = table.size().width * 0.5
+    a.try_place(table, limit(a.w * 0.5, INSIDE_WALL + half, a.w - half - 1.91), a.d * 0.5)
+}
+
+priv fn Arrangement.parking(mut a: Arrangement, setup: Setup) {
+    let w = a.w
+    if w < 8.0 - EPSILON || a.d < 15.0 - EPSILON { return }
+    let y = limit(a.d * 0.46, 7.2, a.d - 7.2)
+    match setup {
+        .TwoCars => {
+            a.try_place(.Car, w * 0.25, y)
+            a.try_place(.Car, w * 0.75, y)
+        }
+        .CarAndBike => {
+            a.try_place(.Car, (w - 3.8) * 0.5, y)
+            a.try_place(.Motorcycle, w - 2.03, y - 2.4)
+        }
+        _ => a.try_place(.Car, w * 0.5, y)
+    }
+}
+
+priv fn Arrangement.utility(mut a: Arrangement, setup: Setup) {
+    let w = a.w
+    if setup == .Storage {
+        if !a.place(.Wardrobe, w * 0.5, 1.2) { a.try_place(.Bookcase, w * 0.5, 0.77) }
+        a.try_place(.Bookcase, w - 0.75, a.d * 0.5, 1)
+        return
+    }
+    a.try_place(.Washer, 1.26, 1.3)
+    if setup == .WashAndDry { a.try_place(.Dryer, 3.41, 1.3) }
+    if w > 9.0 { a.try_place(.Bookcase, w - 1.92, 0.78) }
+}
+
+fn Decor.pieces_for(d: Decor, kind: Kind, setup: Setup, w: f64, depth: f64) -> Vec<Fitting> {
+    let a = Arrangement { w, d: depth }
+    match kind {
+        .Kitchen => a.kitchen(setup)
+        .Bath => a.bathroom(setup, d.toilet)
+        .Bedroom => a.bedroom(setup)
+        .Hall => a.lounge(setup)
+        .Office => a.study(setup)
+        .Dining => a.dining(setup)
+        .Gym => a.gym(setup)
+        .Garden => a.garden(setup)
+        .Terrace | .Balcony => a.terrace(setup)
+        .Parking => a.parking(setup)
+        .Utility => a.utility(setup)
+        _ => ()
+    }
+    a.pieces
+}
+
+fn Fittings.apply_positions(mut set: Fittings, placements: Vec<Placement>, w: f64, d: f64) -> bool {
+    for p in placements {
+        let .Some(i) = set.pieces.find_index({ f => f.article == p.article }) else { return false }
+        let size = set.pieces[i].size()
+        set.pieces[i].bounds = p.bounds(size, w, d)
+        set.pieces[i].turn = p.turn.to_u64()
+    }
+    let basin_moved = placements.any { p => p.article == .Basin }
+    if !basin_moved && set.setup == .Shower && w < 5.15 {
+        let last = set.pieces.len() - 1
+        if !set.fits(last, set.pieces[last].bounds) {
+            let turned = 2 - set.pieces[last].turn
+            set.pieces[last].turn = turned
+            set.pieces[last].bounds.y = if turned == 0 { INSIDE_WALL } else { d - INSIDE_WALL - set.pieces[last].bounds.h }
+            if !set.fits(last, set.pieces[last].bounds) { set.pieces.truncate(last) }
+        }
+    }
+    for i in 0..set.pieces.len() { if !set.fits(i, set.pieces[i].bounds) { return false } }
+    true
+}
+
+pub fn Decor.fittings(decor: Decor, kind: Kind, w: f64, d: f64) -> Fittings {
+    let clear = rect(0.0, 0.0, w, d).inset(INSIDE_WALL)
+    let chosen: Setup = if decor.setup.fits(w, d) { decor.setup } else { .Automatic }
+    if chosen == .Individual {
+        let pieces = [Fitting {
+            article: p.article
+            bounds: p.bounds(p.custom_size() ?? p.article.size(), w, d)
+            turn: p.turn.to_u64()
+            colour: p.colour
+        } for p in decor.pieces]
+        return Fittings { pieces, setup: chosen, clear }
+    }
+    if kind == .Stairs { return Fittings { setup: chosen, clear } }
+    let setup = match kind {
+        .Kitchen => chosen.kitchen(w, d)
+        .Bath => chosen.bathroom(w, d)
+        _ => if chosen == .Automatic { kind.usual_setup(w, d) } else { chosen }
+    }
+    if setup == .Unfurnished { return Fittings { setup, clear } }
+    let set = Fittings { pieces: decor.pieces_for(kind, setup, w, d), setup, clear }
+    if kind.has_fixtures() && !decor.pieces.is_empty() && !set.apply_positions(decor.pieces, w, d) {
+        return Fittings { pieces: decor.pieces_for(kind, setup, w, d), setup, restored: true, clear }
+    }
+    set
+}
+
+pub fn Plan.fittings(p: Plan, room: Space) -> Fittings {
+    let inside = p.interior(room)
+    let clear = if room.is_enclosed() || room.kind.is_deck() { inside } else { inside.inset(INSIDE_WALL) }
+    let frame = clear.inset(-INSIDE_WALL)
+    let set = room.decor.fittings(room.kind, frame.w, frame.h)
+    set.clear = clear
+    for f in mut set.pieces { f.bounds = f.bounds.moved(frame.x, frame.y) }
+    set
+}
+
+@derive(Copy)
+pub struct Wish {
+    pub article: Article
+    pub turn: u64
+    pub center: Point
+    pub size: Option<Size> = .None
+    pub avoid: Option<Rect> = .None
+    pub anywhere: bool = false
+}
+
+@derive(Copy)
+priv struct Nearest {
+    target: Point
+    limit: f64
+    found: Option<Rect> = .None
+}
+
+priv fn Nearest.offer(mut n: Nearest, set: Fittings, index: u64, r: Rect, avoid: Option<Rect>) {
+    let c = r.center()
+    let x = c.x - n.target.x
+    let y = c.y - n.target.y
+    let distance = x * x + y * y
+    if distance >= n.limit || (avoid is .Some(a) && a.overlaps(r)) || !set.fits(index, r) { return }
+    n.limit = distance
+    n.found = .Some(r)
+}
+
+pub fn Fittings.put(mut set: Fittings, index: u64, wish: Wish) -> bool {
+    let added = index == set.pieces.len()
+    if index > set.pieces.len() || index >= PIECE_LIMIT { return false }
+    let old: Option<Fitting> = if added { .None } else { .Some(set.pieces[index]) }
+    let kept = match old { .Some(f) if f.article == wish.article => f.size(), _ => wish.article.size() }
+    let size = (wish.size ?? kept).turned(wish.turn)
+    let clear = set.clear
+    let wanted = rect(
+        limit(wish.center.x - size.width * 0.5, clear.x, clear.right() - size.width)
+        limit(wish.center.y - size.depth * 0.5, clear.y, clear.bottom() - size.depth)
+        size.width
+        size.depth
+    )
+    if !clear.holds(wanted) { return false }
+    let piece = Fitting { article: wish.article, bounds: wanted, turn: wish.turn, colour: match old { .Some(f) => f.colour, .None => .None } }
+    if added { set.pieces.push(piece) } else { set.pieces[index] = piece }
+    let travel = match old { .Some(f) => f.bounds, .None => Rect {} }
+    let reach = (wanted.x - travel.x) * (wanted.x - travel.x) + (wanted.y - travel.y) * (wanted.y - travel.y)
+    let best = Nearest { target: wanted.center(), limit: if wish.anywhere { 1e30 } else { reach } }
+    best.offer(set, index, wanted, wish.avoid)
+    if best.found is .None {
+        let gap = (clear.longer() / 32768.0).max(0.018)
+        let xs = [wanted.x, clear.x, clear.right() - wanted.w]
+        let ys = [wanted.y, clear.y, clear.bottom() - wanted.h]
+        let obstacles: Vec<Rect> = match wish.avoid { .Some(r) => [r], .None => [] }
+        for i in 0..set.pieces.len() {
+            if i != index && wish.article.collides(set.pieces[i].article) { obstacles.push(set.pieces[i].bounds) }
+        }
+        let across: Vec<f64> = [x for x in xs]
+        let along: Vec<f64> = [y for y in ys]
+        for r in obstacles {
+            across.push(r.x - wanted.w - gap)
+            across.push(r.right() + gap)
+            along.push(r.y - wanted.h - gap)
+            along.push(r.bottom() + gap)
+        }
+        for x in across { for y in along { best.offer(set, index, rect(x, y, wanted.w, wanted.h), wish.avoid) } }
+    }
+    if best.found is .Some(r) {
+        set.pieces[index].bounds = r
+        return true
+    }
+    if old is .Some(f) { set.pieces[index] = f } else { set.pieces.truncate(index) }
+    false
+}
+
+@derive(Copy)
+priv struct FixturePosition { bounds: Rect, turn: u64 }
+
+fn Fittings.nearest_fixture(set: Fittings, index: u64, target: Point, w: f64, d: f64) -> Option<FixturePosition> {
+    let source = set.pieces[index]
+    let old = source.bounds
+    let free = source.article == .IslandUnit
+    let clear = set.clear
+    let gap = (w.max(d) / 32768.0).max(mm(8.0))
+    let start = old.center()
+    let closest = (start.x - target.x) * (start.x - target.x) + (start.y - target.y) * (start.y - target.y)
+    let chosen: Option<FixturePosition> = .None
+    for k in 0u64..(if free { 1 } else { 4 }) {
+        let turn = (source.turn + k) % 4
+        let size = old.size(k)
+        if size.width > clear.w || size.depth > clear.h { continue }
+        let upright = turn % 2 == 1
+        let margin = if source.article == .ToiletBowl { (mm(375.0) - (if upright { size.depth } else { size.width }) * 0.5).max(0.0) } else { 0.0 }
+        let edge_x = if upright { 0.0 } else { margin }
+        let edge_y = if upright { margin } else { 0.0 }
+        let x = limit(target.x - size.width * 0.5, clear.x + edge_x, clear.right() - edge_x - size.width)
+        let y = limit(target.y - size.depth * 0.5, clear.y + edge_y, clear.bottom() - edge_y - size.depth)
+        if !free {
+            match turn {
+                0 => y = clear.y
+                1 => x = clear.right() - size.width
+                2 => y = clear.bottom() - size.depth
+                _ => x = clear.x
+            }
+        }
+        let spots: Vec<Point> = [point(x, y)]
+        for i in 0..set.pieces.len() {
+            if i == index { continue }
+            let r = set.pieces[i].bounds
+            if !upright || free {
+                spots.push(point(r.x - size.width - gap, y))
+                spots.push(point(r.right() + gap, y))
+            }
+            if upright || free {
+                spots.push(point(x, r.y - size.depth - gap))
+                spots.push(point(x, r.bottom() + gap))
+            }
+        }
+        for p in spots {
+            let r = rect(p.x, p.y, size.width, size.depth)
+            let c = r.center()
+            let distance = (c.x - target.x) * (c.x - target.x) + (c.y - target.y) * (c.y - target.y)
+            if distance >= closest - EPSILON || !set.fits(index, r) { continue }
+            chosen = .Some(FixturePosition { bounds: r, turn })
+            closest = distance
+        }
+    }
+    chosen
+}
+
+pub fn Decor.move_fixture(mut decor: Decor, set: Fittings, index: u64, target: Point, w: f64, d: f64) -> bool {
+    let .Some(spot) = set.nearest_fixture(index, target, w, d) else { return false }
+    let article = set.pieces[index].article
+    let placed = (Fitting { article, bounds: spot.bounds, turn: spot.turn }).placement(set.clear)
+    if article != .IslandUnit {
+        match spot.turn { 0 => placed.along = 0, 1 => placed.across = 65535, 2 => placed.along = 65535, _ => placed.across = 0 }
+    }
+    if decor.pieces.find_index({ p => p.article == article }) is .Some(slot) {
+        decor.pieces[slot] = placed
+        return true
+    }
+    if decor.pieces.len() >= PIECE_LIMIT { return false }
+    decor.pieces.push(placed)
+    true
+}
+
+@derive(Copy)
+pub struct Clearance { pub gap: f64 = 0.0, pub axis: f64 = 0.0 }
+
+pub fn Space.clearances(s: Space, set: Fittings, index: u64) -> [Clearance; 4] {
+    let quarters = s.facing()
+    let r = s.bounds.placed(set.pieces[index].bounds, quarters)
+    let inside = if s.is_enclosed() || s.kind.is_deck() { s.bounds.placed(set.clear, quarters) } else { s.bounds }
+    let found = [
+        Clearance { gap: r.y - inside.y, axis: r.mid_x() }
+        Clearance { gap: inside.right() - r.right(), axis: r.mid_y() }
+        Clearance { gap: inside.bottom() - r.bottom(), axis: r.mid_x() }
+        Clearance { gap: r.x - inside.x, axis: r.mid_y() }
+    ]
+    for i in 0..set.pieces.len() {
+        let piece = set.pieces[i]
+        if i == index || piece.article is .WovenRug | .ExerciseMat | .Drain { continue }
+        let b = s.bounds.placed(piece.bounds, quarters)
+        let across = b.across().meet(r.across())
+        let along = b.along().meet(r.along())
+        if across.length() > EPSILON {
+            let above = r.y - b.bottom()
+            let below = b.y - r.bottom()
+            if above >= -EPSILON && above < found[0].gap { found[0] = Clearance { gap: above, axis: across.middle() } }
+            if below >= -EPSILON && below < found[2].gap { found[2] = Clearance { gap: below, axis: across.middle() } }
+        }
+        if along.length() > EPSILON {
+            let left = r.x - b.right()
+            let right = b.x - r.right()
+            if left >= -EPSILON && left < found[3].gap { found[3] = Clearance { gap: left, axis: along.middle() } }
+            if right >= -EPSILON && right < found[1].gap { found[1] = Clearance { gap: right, axis: along.middle() } }
+        }
+    }
+    for c in mut found { c.gap = c.gap.max(0.0) }
+    found
+}

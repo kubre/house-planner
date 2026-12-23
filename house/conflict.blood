@@ -1,0 +1,157 @@
+namespace house
+
+pub const BUILD_TOLERANCE: f64 = 20.0 / 304.8
+
+@derive(Copy, Eq)
+pub enum Reason {
+    TooNarrow
+    OffPlot { side: Side, by: f64 }
+    ShortGap { side: Side, gap: f64, needed: f64 }
+    OffLine
+    Overlap { other: i32, by: f64 }
+    ClosedSide { side: Side }
+    TooDeep { side: Side, depth: f64, most: f64 }
+    TooShallow { side: Side, depth: f64, least: f64 }
+    TooLong { side: Side, length: f64, most: f64 }
+    TwoSides { side: Side }
+    NoRoomBehind { side: Side }
+}
+
+@derive(Copy, Eq)
+pub struct Conflict {
+    pub space: i32
+    pub kind: Kind
+    pub bounds: Rect
+    pub reason: Reason
+}
+
+pub fn Plot.within_setbacks(p: Plot, r: Rect) -> bool { p.holds(r, .Land) && p.holds(r.inset(BUILD_TOLERANCE), .Buildable) }
+
+pub fn Plot.area_inside_setbacks(p: Plot, s: Space) -> f64 {
+    if p.setback_mode == .Ignore || s.kind != .Balcony || p.shape != .Rectangle { s.bounds.area() } else { s.bounds.overlap_area(p.envelope()) }
+}
+
+pub fn Plan.balcony_clearance(p: Plan, floor: i32, side: Side) -> f64 {
+    if p.plot.follows_rules() { return p.plot.balcony_edge(side, floor).min(p.plot.setback(side)) }
+    let clearance = mm(if p.floors.to_f64() * STOREY_HEIGHT < mm(24_000.0) { 2000.0 } else if floor == 1 { 6000.0 } else { 4500.0 })
+    clearance.max(p.plot.required_setback(side, false))
+}
+
+pub fn Plan.building_length(p: Plan, floor: i32, side: Side) -> f64 {
+    let whole: Option<Span> = .None
+    for s in p.spaces {
+        if s.floor != floor || s.kind is .Balcony | .Garden { continue }
+        let wall = s.bounds.wall(side.next())
+        whole = .Some(if whole is .Some(w) { span(w.start.min(wall.start), w.end.max(wall.end)) } else { wall })
+    }
+    if whole is .Some(w) { w.length() } else { 0.0 }
+}
+
+fn Plan.projection_side(p: Plan, floor: i32, r: Rect) -> Option<Side> {
+    if floor < 1 || p.plot.shape != .Rectangle || r.w < 1.0 - EPSILON || r.h < 1.0 - EPSILON || p.plot.has_short_setback() { return .None }
+    let found: Option<Side> = .None
+    for side in SIDES {
+        let gap = p.plot.gap_to(r, side) + BUILD_TOLERANCE
+        if gap < p.balcony_clearance(floor, side) { return .None }
+        if gap >= p.plot.setback(side) { continue }
+        let depth = r.reach(side)
+        if found is .Some(_) || p.plot.is_closed(side) || depth < mm(1000.0) - EPSILON || depth > mm(2000.0) + EPSILON { return .None }
+        if gap + depth < p.plot.setback(side) || r.wall_length(side) > p.plot.balcony_share() * p.building_length(floor, side) + EPSILON { return .None }
+        found = .Some(side)
+    }
+    found
+}
+
+pub fn Plan.crosses_setback(p: Plan, s: Space) -> bool {
+    if p.plot.within_setbacks(s.bounds) { return false }
+    if s.kind != .Balcony { return true }
+    let .Some(side) = p.projection_side(s.floor, s.bounds) else { return true }
+    !p.spaces.any { room =>
+        room.floor == s.floor && room.is_enclosed() && room.kind != .Stairs && room.bounds.shared_wall(s.bounds) is .Some(w) && w.side == side
+            && room.bounds.shared_length(s.bounds) >= 2.0 - EPSILON
+    }
+}
+
+fn Plan.is_placed(p: Plan, s: Space) -> bool { if p.plot.enforces() { !p.crosses_setback(s) } else { p.plot.holds(s.bounds, .Land) } }
+
+pub fn Plan.has_valid_projections(p: Plan) -> bool { p.spaces.all { s => p.is_placed(s) } }
+
+pub fn Plan.projection_conflict(p: Plan) -> Option<Conflict> {
+    let i = p.spaces.find_index({ s => !p.is_placed(s) })?
+    p.boundary_conflict(p.spaces[i])
+}
+
+pub fn Plan.boundary_conflict(p: Plan, s: Space) -> Option<Conflict> {
+    let reason = p.boundary_reason(s)?
+    .Some(Conflict { space: s.id, kind: s.kind, bounds: s.bounds, reason })
+}
+
+fn Plan.boundary_reason(p: Plan, s: Space) -> Option<Reason> {
+    let r = s.bounds
+    let plot = p.plot
+    if r.w < 1.0 - EPSILON || r.h < 1.0 - EPSILON { return .Some(.TooNarrow) }
+    if !plot.holds(r, .Land) {
+        let side: Side = .Front
+        let by: f64 = 0.0
+        for edge in SIDES {
+            let over = -plot.gap_to(r, edge)
+            if over > by {
+                by = over
+                side = edge
+            }
+        }
+        return .Some(.OffPlot { side, by })
+    }
+    if plot.setback_mode == .Ignore || !p.crosses_setback(s) { return .None }
+    let projecting = s.kind == .Balcony && s.floor > 0 && plot.shape == .Rectangle
+    let shortfall = BUILD_TOLERANCE
+    let short: Option<Reason> = .None
+    for side in SIDES {
+        let gap = plot.gap_to(r, side)
+        let needed = if projecting { p.balcony_clearance(s.floor, side) } else { plot.setback(side) }
+        if needed - gap <= shortfall { continue }
+        shortfall = needed - gap
+        short = .Some(.ShortGap { side, gap: gap.max(0.0), needed })
+    }
+    if short is .Some(_) { return short }
+    if !projecting || plot.has_short_setback() { return .Some(.OffLine) }
+    let last: Side = .Front
+    let projected = false
+    for side in SIDES {
+        if plot.gap_to(r, side) + BUILD_TOLERANCE >= plot.setback(side) { continue }
+        let depth = r.reach(side)
+        let length = r.wall_length(side)
+        let longest = plot.balcony_share() * p.building_length(s.floor, side)
+        if plot.is_closed(side) { return .Some(.ClosedSide(side)) }
+        if depth > mm(2000.0) + EPSILON { return .Some(.TooDeep { side, depth, most: mm(2000.0) }) }
+        if depth < mm(1000.0) - EPSILON { return .Some(.TooShallow { side, depth, least: mm(1000.0) }) }
+        if length > longest + EPSILON { return .Some(.TooLong { side, length, most: longest }) }
+        if projected { return .Some(.TwoSides(side)) }
+        projected = true
+        last = side
+    }
+    .Some(.NoRoomBehind(last))
+}
+
+fn Plan.is_place_allowed(p: Plan, floor: i32, kind: Kind, r: Rect) -> bool {
+    if !p.plot.enforces() { return p.plot.holds(r, .Land) }
+    p.plot.within_setbacks(r) || (kind == .Balcony && p.projection_side(floor, r) is .Some(_))
+}
+
+pub fn Plan.fits(p: Plan, floor: i32, r: Rect, except: i32 = 0, kind: Kind = .Cutout) -> bool {
+    p.is_place_allowed(floor, kind, r) && !p.spaces.any({ s => s.id != except && s.floor == floor && r.overlaps(s.bounds) })
+}
+
+pub fn Plan.space_conflict(p: Plan, s: Space) -> Option<Conflict> {
+    if !p.is_place_allowed(s.floor, s.kind, s.bounds) { return p.boundary_conflict(s) }
+    let worst: Option<Conflict> = .None
+    let most: f64 = 0.0
+    for other in p.spaces {
+        if other.id == s.id || other.floor != s.floor || !s.bounds.overlaps(other.bounds) { continue }
+        let by = s.bounds.overlap_depth(other.bounds)
+        if worst is .Some(_) && by <= most { continue }
+        most = by
+        worst = .Some(Conflict { space: s.id, kind: s.kind, bounds: s.bounds, reason: .Overlap { other: other.id, by } })
+    }
+    worst
+}

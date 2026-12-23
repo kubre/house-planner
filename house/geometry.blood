@@ -156,3 +156,21 @@ pub fn touches(a: f64, b: f64) -> bool { (a - b).abs() < EPSILON }
 pub fn limit(value: f64, low: f64, high: f64) -> f64 { low.max(high.min(value)) }
 
 pub fn snapped(value: f64, step: f64) -> f64 { (value / step).round() * step }
+
+pub fn Rect.holds(outer: Rect, r: Rect) -> bool {
+    r.x >= outer.x - EPSILON && r.y >= outer.y - EPSILON && r.right() <= outer.right() + EPSILON && r.bottom() <= outer.bottom() + EPSILON
+}
+
+pub fn Rect.overlap_area(a: Rect, b: Rect) -> f64 {
+    a.across().meet(b.across()).length().max(0.0) * a.along().meet(b.along()).length().max(0.0)
+}
+
+pub fn Rect.around(center: Point, w: f64, h: f64) -> Rect { rect(center.x - w * 0.5, center.y - h * 0.5, w, h) }
+pub fn Rect.moved(r: Rect, x: f64, y: f64) -> Rect { rect(r.x + x, r.y + y, r.w, r.h) }
+pub fn Rect.is_empty(r: Rect) -> bool { r.w <= 0.0 || r.h <= 0.0 }
+
+pub fn Span.widest(spans: [Span]) -> Option<Span> {
+    let best: Option<Span> = .None
+    for s in spans { if best is .Some(b) && s.length() <= b.length() { continue }; best = .Some(s) }
+    best
+}

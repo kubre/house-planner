@@ -1,0 +1,194 @@
+namespace house
+
+@derive(Copy, Eq)
+pub struct Entry {
+    pub room: i32
+    pub door: Door
+}
+
+pub fn Plot.path_to_edge(p: Plot, door: Door) -> Rect {
+    let c = door.center
+    let w = door.width
+    let depth = p.depth()
+    let inset = if p.shape == .Taper { p.width * p.cut.width * 0.5 * (1.0 - c.y / depth) } else { 0.0 }
+    match door.side {
+        .Back => rect(c.x - w / 2.0, 0.0, w, c.y)
+        .Front => rect(c.x - w / 2.0, c.y, w, (depth - c.y).max(0.0))
+        .Left => rect(inset, c.y - w / 2.0, (c.x - inset).max(0.0), w)
+        .Right => rect(c.x, c.y - w / 2.0, (p.width - inset - c.x).max(0.0), w)
+    }
+}
+
+fn Plan.is_clear_to_road(p: Plan, path: Rect, side: Side) -> bool {
+    if path.h < EPSILON || path.w < EPSILON { return true }
+    if p.plot.shape == .Corner {
+        let r = path.inset(EPSILON)
+        for corner in [point(r.x, r.y), point(r.right(), r.y), point(r.right(), r.bottom()), point(r.x, r.bottom())] {
+            if !p.plot.contains(corner, .Land) { return false }
+        }
+    }
+    if path.reach(side) <= p.plot.setback(side) + EPSILON { return true }
+    !p.spaces.any { s => s.floor == 0 && s.bounds.overlaps(path) }
+}
+
+fn Rect.exit(r: Rect, side: Side, along: f64, width: f64) -> Door {
+    let line = r.line(side)
+    let upright = side.upright()
+    Door { center: if upright { point(line, along) } else { point(along, line) }, width, upright, side }
+}
+
+fn Plan.exits_to_road(p: Plan, door: Door) -> bool { p.is_clear_to_road(p.plot.path_to_edge(door), door.side) }
+
+fn Plan.street_sides(p: Plan) -> Vec<Side> { [p.plot.main_road.turned(i) for i in 0u64..4 if p.plot.on_road(p.plot.main_road.turned(i))] }
+
+pub fn Plan.garden_walk(p: Plan, garden: Space, gate: Door) -> Option<[Rect; 2]> {
+    let items = p.fittings(garden)
+    let quarters = garden.facing()
+    let ground = garden.bounds.inset(-EPSILON)
+    for link in p.links {
+        if !link.joins(garden.id) { continue }
+        let .Some(i) = p.position(link.other(garden.id)) else { continue }
+        if p.spaces[i].floor != 0 || !(p.spaces[i].kind is .Passage | .Hall | .Stairs) { continue }
+        let .Some(door) = p.door(garden, p.spaces[i], link.door) else { continue }
+        if door.upright == gate.upright || door.clear_width() < 2.0 || p.obstruction(p.spaces[i], door) >= 70.0 { continue }
+        let half = (door.clear_width() * 0.5).min(1.45)
+        let corner = if gate.upright { point(door.center.x, gate.center.y) } else { point(gate.center.x, door.center.y) }
+        let start = if gate.upright { gate.center } else { door.center }
+        let end = if gate.upright { door.center } else { gate.center }
+        let first = rect(start.x.min(corner.x - half), corner.y - half, (start.x - corner.x).abs() + half, 2.0 * half)
+        let second = rect(corner.x - half, end.y.min(corner.y + half), 2.0 * half, (end.y - corner.y).abs() - half)
+        if second.h < 0.0 || !ground.contains(point(first.x, first.y)) || !ground.contains(point(first.right(), first.bottom())) { continue }
+        let narrow = half - PERSON_RADIUS
+        let blocked = false
+        for item in items.pieces {
+            if !item.article.is_solid() { continue }
+            let r = item.article.footprint(garden.bounds.placed(item.bounds, quarters))
+            if r.overlaps(first.inset(narrow)) || r.overlaps(second.inset(narrow)) {
+                blocked = true
+                break
+            }
+        }
+        if !blocked { return .Some([first, second]) }
+    }
+    .None
+}
+
+pub fn Article.footprint(a: Article, r: Rect) -> Rect { if a.is_tree() { r.inset(r.w * 0.448) } else { r } }
+
+@derive(Copy, Eq)
+pub struct Driveway { pub path: Rect, pub side: Side }
+
+pub fn Plan.driveway(p: Plan, parking: Space) -> Option<Driveway> {
+    if parking.floor != 0 || parking.kind != .Parking || !parking.bounds.fits_car() { return .None }
+    for side in p.street_sides() {
+        let wall = parking.bounds.wall(side)
+        let path = p.plot.path_to_edge(parking.bounds.exit(side, wall.middle(), wall.length()))
+        if p.is_clear_to_road(path, side) { return .Some(Driveway { path, side }) }
+    }
+    .None
+}
+
+pub fn Plan.entrance_span(p: Plan, room: Space, side: Side) -> Span {
+    let r = room.bounds
+    let found = p.clear_inside(room).wall(side)
+    if room.kind != .Stairs { return found }
+    let quarters = room.facing()
+    if (quarters % 2 == 1) == side.upright() { return if (quarters + 2) % 4 == side.index() { found } else { Span {} } }
+    let edge = p.stair_run(room).near + 0.075
+    let whole = r.wall(side)
+    if quarters is 0 | 3 { span(found.start.max(whole.start + edge), found.end) } else { span(found.start, found.end.min(whole.end - edge)) }
+}
+
+pub fn Plan.entrance_position(p: Plan, room: Space, door: Door) -> i32 {
+    let s = p.entrance_span(room, door.side)
+    let travel = s.length() - door.width
+    if travel < EPSILON { return 500 }
+    let offset = (if door.upright { door.center.y } else { door.center.x }) - s.start - door.width * 0.5;
+    (limit(offset / travel, 0.0, 1.0) * 1000.0).round().to_i32()
+}
+
+pub fn Plan.placed_entry(p: Plan, id: i32, side: Side, position: i32 = 500, width_mm: i32 = 0) -> Option<Entry> {
+    let .Some(i) = p.position(id) else { return .None }
+    let room = p.spaces.get_view(i)?
+    if room.floor != 0 || !room.is_enclosed() || p.plot.adjoins(room, side) || (p.plot.is_flat() && !p.plot.on_road(side)) { return .None }
+    let s = p.entrance_span(room, side)
+    let wanted = if width_mm != 0 { width_mm.to_f64() / 3048.0 } else { (room.bounds.wall_length(side) * 0.82).min(3.3) }
+    let width = wanted.min(s.length())
+    if width < mm(600.0) - EPSILON { return .None }
+    let door = room.bounds.exit(side, s.start + width * 0.5 + (s.length() - width) * position.to_f64() * 0.001, width)
+    if !p.exits_to_road(door) || (room.kind == .Stairs && !p.on_landing(room, door)) { return .None }
+    .Some(Entry { room: id, door })
+}
+
+pub fn Plan.front_entry(p: Plan) -> Option<Entry> {
+    match p.entrance.door {
+        .Automatic => p.automatic_entry()
+        .Placed { room, side, position } => p.placed_entry(room, side, position, p.entrance.width)
+        .Removed => .None
+    }
+}
+
+fn Kind.entry_preference(kind: Kind) -> Option<f64> {
+    match kind { .Hall => .Some(4.0), .Passage => .Some(3.0), .Stairs => .Some(2.0), .Dining => .Some(1.0), _ => .None }
+}
+
+pub fn Plan.automatic_entry(p: Plan) -> Option<Entry> {
+    for side in p.street_sides() {
+        let missed_landing = false
+        let best: Option<Entry> = .None
+        let top: f64 = -1e9
+        for s in p.spaces {
+            let length = s.bounds.wall_length(side)
+            if s.floor != 0 || length < 2.8 { continue }
+            let .Some(preference) = s.kind.entry_preference() else { continue }
+            let allowed = p.entrance_span(s, side)
+            let width = allowed.length().min((length * 0.82).min(3.3))
+            if width < mm(600.0) {
+                if s.kind == .Stairs { missed_landing = true }
+                continue
+            }
+            let center = allowed.middle()
+            let offset = (allowed.length() - width) * 0.5
+            for along in [center, center - offset, center + offset] {
+                let door = s.bounds.exit(side, along, width)
+                let path = p.plot.path_to_edge(door)
+                if !p.is_clear_to_road(path, side) { continue }
+                if s.kind == .Stairs && !p.on_landing(s, door) {
+                    missed_landing = true
+                    continue
+                }
+                let score = preference - p.obstruction(s, door) - 0.05 * (along - center).abs() / length - path.reach(side) * 0.06
+                if along == center && s.kind is .Hall | .Dining && offset < mm(450.0) + 0.92 { score -= 0.12 }
+                if score > top {
+                    top = score
+                    best = .Some(Entry { room: s.id, door })
+                }
+            }
+        }
+        if best is .Some(_) { return best }
+        if missed_landing && p.landing_entry(side) is .Some(entry) { return .Some(entry) }
+    }
+    .None
+}
+
+fn Plan.landing_entry(p: Plan, side: Side) -> Option<Entry> {
+    for s in p.spaces {
+        if s.kind == .Stairs && s.floor == 0 && p.placed_entry(s.id, side) is .Some(entry) { return .Some(entry) }
+    }
+    for s in p.spaces {
+        let wall = s.bounds.wall(side)
+        if s.floor != 0 || s.kind != .Garden || wall.length() < 3.3 { continue }
+        let offset = (wall.length() - 3.3) * 0.4
+        for along in [wall.middle(), wall.middle() - offset, wall.middle() + offset] {
+            let gate = s.bounds.exit(side, along, 3.3)
+            if p.exits_to_road(gate) && p.garden_walk(s, gate) is .Some(_) { return .Some(Entry { room: s.id, door: gate }) }
+        }
+    }
+    .None
+}
+
+pub fn Plan.has_driveways(p: Plan) -> bool { p.spaces.all { s => s.floor != 0 || s.kind != .Parking || p.driveway(s) is .Some(_) } }
+
+pub fn Plan.reaches_street(p: Plan) -> bool { p.front_entry() is .Some(e) && p.plot.on_road(e.door.side) && p.has_driveways() }
+
+pub fn Plan.reaches_street_at(p: Plan, side: Side) -> bool { p.automatic_entry() is .Some(e) && e.door.side == side && p.has_driveways() }

@@ -1,0 +1,137 @@
+namespace house
+
+@derive(Copy, Eq)
+pub struct Door {
+    pub center: Point
+    pub width: f64
+    pub upright: bool
+    pub side: Side = .Front
+    pub kind: DoorType = .WoodFrame
+}
+
+pub fn Door.clear_width(d: Door) -> f64 {
+    (d.width - (if d.kind is .NoPartition | .OpenPassage | .Archway { 0.0 } else { 0.11 })).max(0.0)
+}
+
+pub fn Plan.can_remove_wall(p: Plan, a: Space, b: Space) -> bool {
+    a.is_enclosed() && b.is_enclosed() && p.door(a, b, DoorChoice { kind: .NoPartition }) is .Some(d) && d.kind == .NoPartition
+}
+
+fn door_zone(at: Point, upright: bool, through: f64, across: f64) -> Rect {
+    if upright { Rect.around(at, through, across) } else { Rect.around(at, across, through) }
+}
+
+pub fn Plan.obstruction(p: Plan, room: Space, door: Door) -> f64 {
+    if room.kind == .Stairs { return if p.on_landing(room, door) { 0.0 } else { 10_000.0 } }
+    if room.kind is .Passage | .Custom { return 0.0 }
+    let quarters = room.facing()
+    let at = room.bounds.local(door.center, quarters)
+    let upright = door.upright != (quarters % 2 == 1)
+    let width = door.width + 0.18
+    let half = PERSON_RADIUS + 0.025
+    let reach = 1.1 + half
+    let clear = door_zone(at, upright, 4.0, width)
+    let route = door_zone(at, upright, 2.0 * reach, 2.0 * half)
+    let approach = door_zone(at, upright, 10.0, width)
+    let blocked: f64 = 0.0
+    for item in p.fittings(room).pieces {
+        let solid = item.article.is_solid()
+        if !solid && item.article != .ShowerBase { continue }
+        blocked += clear.overlap_area(item.bounds)
+        if solid && route.overlaps(item.bounds) { blocked += 70.0 }
+        if item.article is .Refrigerator | .Wardrobe { blocked += approach.overlap_area(item.bounds) * 0.6 }
+    }
+    blocked
+}
+
+fn place_door(origin: Point, along: f64, width: f64, upright: bool, kind: DoorType) -> Door {
+    Door { center: if upright { point(origin.x, origin.y + along) } else { point(origin.x + along, origin.y) }, width, upright, kind }
+}
+
+pub fn Plan.door(p: Plan, a: Space, b: Space, choice: DoorChoice = DoorChoice {}) -> Option<Door> {
+    let across = a.bounds.across().meet(b.bounds.across())
+    let along = a.bounds.along().meet(b.bounds.along())
+    let upright = across.length().abs() < EPSILON
+    let wall = if upright { along } else { across }
+    if wall.length() < 2.0 - EPSILON || (!upright && along.length().abs() > EPSILON) { return .None }
+    let inner_a = p.clear_inside(a)
+    let inner_b = p.clear_inside(b)
+    let open = if upright { inner_a.along().meet(inner_b.along()) } else { inner_a.across().meet(inner_b.across()) }
+    if open.length() < mm(600.0) - EPSILON { return .None }
+    let origin = point(across.start, along.start)
+    let length = wall.length()
+    let kind = choice.kind
+    let climbing = a.kind == .Stairs || b.kind == .Stairs
+    if kind == .NoPartition {
+        let door = place_door(origin, open.middle() - wall.start, open.length(), upright, .NoPartition)
+        let clear = !climbing || (if a.kind == .Stairs { p.opens_on_landing(a, door) } else { p.opens_on_landing(b, door) })
+        if clear { return .Some(door) }
+        kind = .OpenPassage
+    }
+    let width = if choice.width != 0 { (choice.width.to_f64() / 3048.0).min(length - 0.4) } else { (length * 0.72).min(3.0) }
+    width = width.min(open.length())
+    let margin = width * 0.5 + ((length - width) * 0.5).min(0.36)
+    if climbing && upright != ((if a.kind == .Stairs { a.facing() } else { b.facing() }) % 2 == 1) {
+        let space = if a.kind == .Stairs { p.landing_space(a, origin, wall, open, choice, width) } else { p.landing_space(b, origin, wall, open, choice, width) }
+        let .Some(found) = space else { return .None }
+        width = found.width
+        open = found.open
+        margin = width * 0.5 + ((length - width) * 0.5).min(0.2)
+    }
+    let low = margin.max(open.start - wall.start + width * 0.5)
+    let high = (length - margin).min(open.end - wall.start - width * 0.5)
+    if high < low {
+        low = open.start - wall.start + width * 0.5
+        high = open.end - wall.start - width * 0.5
+    }
+    if choice.position is .Some(position) {
+        let door = place_door(origin, low + (high - low) * position.to_f64() * 0.001, width, upright, kind)
+        return if p.reaches_landing(a, b, door) { .Some(door) } else { .None }
+    }
+    let best: Option<Door> = .None
+    let least: f64 = 1e9
+    let first = if upright { high } else { low }
+    let last = if upright { low } else { high }
+    for t in [first, (high + low) * 0.5, last, low + 0.25 * (high - low), low + 0.75 * (high - low)] {
+        let trial = place_door(origin, t, width, upright, kind)
+        let cost = p.obstruction(a, trial) + p.obstruction(b, trial)
+        if cost < least {
+            least = cost
+            best = .Some(trial)
+        }
+        if least < EPSILON { break }
+    }
+    let .Some(door) = best else { return .None }
+    if p.reaches_landing(a, b, door) { .Some(door) } else { .None }
+}
+
+fn Plan.reaches_landing(p: Plan, a: Space, b: Space, door: Door) -> bool {
+    if a.kind == .Stairs { p.on_landing(a, door) } else { b.kind != .Stairs || p.on_landing(b, door) }
+}
+
+fn Plan.opens_on_landing(p: Plan, stairs: Space, door: Door) -> bool {
+    door.upright == (stairs.facing() % 2 == 1) && p.on_landing(stairs, door)
+}
+
+@derive(Copy)
+priv struct LandingSpace { open: Span, width: f64 }
+
+fn Plan.landing_space(p: Plan, stairs: Space, origin: Point, wall: Span, open: Span, choice: DoorChoice, width: f64) -> Option<LandingSpace> {
+    let run = p.stair_run(stairs)
+    let quarters = stairs.facing()
+    let start = stairs.bounds.local(origin, quarters).y
+    let forward = quarters is 0 | 3
+    let direction = if forward { 1.0 } else { -1.0 }
+    let near = wall.start + (run.near - start) * direction
+    let far = wall.start + (run.far - start) * direction
+    let lower = if forward { span(open.start.max(near + 0.075), open.end) } else { span(open.start, open.end.min(near - 0.075)) }
+    let upper = if forward { span(open.start, open.end.min(far - 0.075)) } else { span(open.start.max(far + 0.075), open.end) }
+    let sized = choice.width != 0
+    let arrives = !run.folded && stairs.floor > 0 && upper.length() >= (if sized { width } else { mm(600.0) }) - EPSILON
+    let landing = if arrives { upper } else { lower }
+    let fitted = if sized { width } else { width.min(landing.length()) }
+    if fitted < mm(600.0) - EPSILON { return .None }
+    if choice.position is .Some(_) { return .Some(LandingSpace { open, width: fitted }) }
+    if landing.length() < fitted - EPSILON { return .None }
+    .Some(LandingSpace { open: landing, width: fitted })
+}

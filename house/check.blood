@@ -1,12 +1,124 @@
 namespace house
 
+fn put(mut s: str, values: [f64]) {
+    for v in values {
+        s.push_byte(' ')
+        std.text.push_f64(mut s, if v.abs() < 0.0005 { 0.0 } else { v }, 3)
+    }
+}
+
+fn put_rect(mut s: str, r: Rect) { put(mut s, [r.x, r.y, r.w, r.h]) }
+
+fn flag(b: bool) -> u64 { if b { 1 } else { 0 } }
+
+fn report_walls(mut s: str, p: Plan, room: Space) {
+    let walls = p.walls(room, p.entry_of(room), true)
+    for side in SIDES {
+        let wall = walls[side.index()].clone()
+        s.push("  wall ${side.index()} adjoining ${flag(wall.adjoining)} next ${match wall.neighbour { .Some(i) => i.to_i64(), .None => -1 }}")
+        put(mut s, [wall.depth, wall.partition_depth, wall.window_space, wall.shower ?? 0.0])
+        for e in wall.exposed { s.push(" e"); put(mut s, [e.start, e.end]) }
+        for e in wall.decks { s.push(" k"); put(mut s, [e.start, e.end]) }
+        for d in wall.doors { s.push(" d${d.kind.index()}/${d.other}"); put(mut s, [d.at.start, d.at.end]) }
+        if wall.window is .Some(w) {
+            s.push(" w${w.panes}")
+            put(mut s, [w.start, w.width, w.sill, w.head, w.travel, w.origin, w.least_sill])
+        }
+        if p.art_space(room, side, wall) is .Some(a) { s.push(" art"); put(mut s, [a.start, a.end]) }
+        s.push("\n")
+    }
+}
+
+fn reason_text(mut s: str, c: Conflict) {
+    match c.reason {
+        .TooNarrow => s.push("narrow")
+        .OffPlot { side, by } => { s.push("plot ${side.index()}"); put(mut s, [by]) }
+        .ShortGap { side, gap, needed } => { s.push("gap ${side.index()}"); put(mut s, [gap, needed]) }
+        .OffLine => s.push("line")
+        .Overlap { other, by } => { s.push("overlap $other"); put(mut s, [by]) }
+        .ClosedSide(side) => s.push("closed ${side.index()}")
+        .TooDeep { side, depth, most } => { s.push("deep ${side.index()}"); put(mut s, [depth, most]) }
+        .TooShallow { side, depth, least } => { s.push("shallow ${side.index()}"); put(mut s, [depth, least]) }
+        .TooLong { side, length, most } => { s.push("long ${side.index()}"); put(mut s, [length, most]) }
+        .TwoSides(side) => s.push("corner ${side.index()}")
+        .NoRoomBehind(side) => s.push("loose ${side.index()}")
+    }
+}
+
+fn concern_text(mut s: str, c: Concern) {
+    match c {
+        .NoStairs(floor) => s.push("stairs $floor")
+        .NoEntrance(room) => s.push("entrance $room")
+        .NoDoor { room, neighbour } => s.push("door $room $neighbour")
+        .TooSmall { room, .. } => s.push("small $room")
+        .NoDriveway(room) => s.push("driveway $room")
+        .ShortSetback(side) => s.push("short ${side.index()}")
+        .OutsideSetback(room) => s.push("outside $room")
+        .MisplacedLanding(room) => s.push("landing $room")
+        .ShortTread(room) => s.push("tread $room")
+        .BlockedDoor { room, door, clearance, obstacle } => {
+            s.push("blocked $room ${std.arena.Ordinal.index(obstacle)}")
+            put(mut s, [door.center.x, door.center.y, clearance])
+        }
+        .OverLimit => s.push("limit")
+    }
+}
+
+fn report(p: Plan) -> str {
+    let s = ""
+    if p.front_entry() is .Some(e) {
+        s.push("entry ${e.room} ${e.door.side.index()}")
+        put(mut s, [e.door.center.x, e.door.center.y, e.door.width])
+        s.push("\n")
+    }
+    for room in p.spaces {
+        s.push("room ${room.id} facing ${room.facing()} fits ${flag(p.furniture_fits(room))}")
+        put_rect(mut s, p.clear_inside(room))
+        if p.misfit(room) is .Some(m) { s.push(" ${m.name()}") }
+        if p.space_conflict(room) is .Some(c) { s.push(" conflict "); reason_text(mut s, c) }
+        s.push("\n")
+        let set = p.fittings(room)
+        for i in 0..set.pieces.len() {
+            let f = set.pieces[i]
+            s.push("  piece ${std.arena.Ordinal.index(f.article)} ${f.turn}")
+            put_rect(mut s, f.bounds)
+            for c in room.clearances(set, i) { put(mut s, [c.gap, c.axis]) }
+            s.push("\n")
+        }
+        if room.is_enclosed() || room.kind.is_deck() { report_walls(mut s, p, room) }
+        if room.kind == .Stairs {
+            let run = p.stair_run(room)
+            s.push("  stairs ${flag(run.folded)} ${run.risers}")
+            put(mut s, [run.flight, run.near, run.far, run.tread, run.rise])
+            s.push("\n")
+        }
+    }
+    for link in p.links {
+        s.push("link ${link.a} ${link.b}")
+        if p.position(link.a) is .Some(a) && p.position(link.b) is .Some(b) && p.spaces[a].floor == p.spaces[b].floor && p.door(p.spaces[a], p.spaces[b], link.door) is .Some(d) {
+            s.push(" ${d.kind.index()}")
+            put(mut s, [d.center.x, d.center.y, d.width, p.obstruction(p.spaces[a], d), p.obstruction(p.spaces[b], d)])
+        }
+        s.push("\n")
+    }
+    let r = p.full_review()
+    s.push("review ${r.doors} ${r.stairs}")
+    for reached in r.reached { s.push(" ${flag(reached)}") }
+    s.push("\n")
+    for c in r.concerns {
+        s.push("concern ")
+        concern_text(mut s, c)
+        s.push("\n")
+    }
+    s
+}
+
 pub fn main() needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } {
     let args = std.os.args()
     if args.len() < 2 { return }
-    let path = args[args.len() - 1]
     try {
-        let plan = Plan.from_text(std.sys.Fs.read_text(path)?)?
-        std.sys.Stdio.write_out(plan.to_text())?
+        let plan = Plan.from_text(std.sys.Fs.read_text(args[1])?)?
+        std.sys.Stdio.write_out(match args[0] { "report" => report(plan), _ => plan.to_text() })?
     } catch {
         Unreadable { line } => std.sys.Stdio.eprintln("unreadable at line $line")
         _ => std.sys.Stdio.eprintln("file error")

@@ -1,4 +1,4 @@
 Package {
-    name: "house_planner"
+    name: "house"
     entry: "house.main"
 }

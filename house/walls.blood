@@ -1,0 +1,393 @@
+namespace house
+
+pub const RAIL_DEPTH: f64 = 0.36
+pub const WINDOW_MARGIN: f64 = 0.46
+
+@derive(Copy)
+pub struct Shared {
+    pub side: Side
+    pub span: Span
+}
+
+pub fn Rect.shared_wall(r: Rect, other: Rect) -> Option<Shared> {
+    let found = if touches(r.y, other.bottom()) {
+        Shared { side: .Back, span: span(other.x - r.x, other.right() - r.x) }
+    } else if touches(r.right(), other.x) {
+        Shared { side: .Right, span: span(other.y - r.y, other.bottom() - r.y) }
+    } else if touches(r.bottom(), other.y) {
+        Shared { side: .Front, span: span(r.right() - other.right(), r.right() - other.x) }
+    } else if touches(r.x, other.right()) {
+        Shared { side: .Left, span: span(r.bottom() - other.bottom(), r.bottom() - other.y) }
+    } else {
+        return .None
+    }
+    if found.span.end <= EPSILON || found.span.start >= r.wall_length(found.side) - EPSILON { .None } else { .Some(found) }
+}
+
+pub fn Plan.wall_depths(p: Plan, room: Space) -> [f64; 4] {
+    if !room.is_enclosed() { return if room.kind.is_deck() { [INSIDE_WALL; 4] } else { [0.0; 4] } }
+    let shared: [f64; 4] = [0.0; 4]
+    for other in p.spaces {
+        if room.floor != other.floor || room.id == other.id || !other.is_enclosed() { continue }
+        let .Some(wall) = room.bounds.shared_wall(other.bounds) else { continue }
+        shared[wall.side.index()] += span(0.0, room.bounds.wall_length(wall.side)).meet(wall.span).length()
+    }
+    let depths: [f64; 4] = [0.0; 4]
+    for side in SIDES {
+        let inner = shared[side.index()] >= room.bounds.wall_length(side) - EPSILON
+        depths[side.index()] = mm(if inner { p.appearance.partition_mm.to_f64() * 0.5 } else { p.appearance.exterior_mm.to_f64() })
+    }
+    depths
+}
+
+pub fn Plan.clear_inside(p: Plan, room: Space) -> Rect {
+    let depth = p.wall_depths(room)
+    let r = room.bounds
+    rect(r.x + depth[3], r.y + depth[0], (r.w - depth[3] - depth[1]).max(0.0), (r.h - depth[0] - depth[2]).max(0.0))
+}
+
+pub fn Plan.interior(p: Plan, room: Space) -> Rect {
+    let r = p.clear_inside(room)
+    let quarters = room.facing()
+    let size = r.size(quarters)
+    Rect.around(room.bounds.local(r.center(), quarters), size.width, size.depth)
+}
+
+@derive(Copy, Eq)
+pub struct DoorSpan {
+    pub at: Span
+    pub kind: DoorType
+    pub other: i32 = 0
+}
+
+@derive(Copy, Eq)
+pub struct Window {
+    pub start: f64
+    pub width: f64
+    pub sill: f64
+    pub head: f64
+    pub available: f64
+    pub travel: f64
+    pub origin: f64
+    pub least_sill: f64
+    pub panes: u32
+    pub cover: WindowCover
+    pub frosted: bool
+}
+
+@derive(Eq)
+pub struct Wall {
+    pub doors: Vec<DoorSpan> = []
+    pub exposed: Vec<Span> = []
+    pub decks: Vec<Span> = []
+    pub window: Option<Window> = .None
+    pub window_space: f64 = 0.0
+    pub shower: Option<f64> = .None
+    pub depth: f64 = 0.0
+    pub partition_depth: f64 = 0.0
+    pub neighbour: Option<u64> = .None
+    pub adjoining: bool = false
+}
+
+fn Wall.add_door(mut wall: Wall, at: Span, kind: DoorType, other: i32 = 0) {
+    if at.length() <= EPSILON { return }
+    let i = wall.doors.len()
+    while i > 0 && wall.doors[i - 1].at.start > at.start { i -= 1 }
+    wall.doors.insert(i, DoorSpan { at, kind, other }) ?? return
+}
+
+fn Plot.at_edge(p: Plot, r: Rect, side: Side) -> bool { p.gap_to(r, side) < EPSILON }
+
+pub fn Plot.adjoins(p: Plot, room: Space, side: Side) -> bool {
+    let e = p.edge(side)
+    let joined = p.is_closed(side)
+        || (e.surrounding == .Neighbour && e.house_gap <= EPSILON && e.house_height > room.floor.to_f64() * STOREY_HEIGHT + EPSILON)
+    joined && p.at_edge(room.bounds, side)
+}
+
+fn Plot.meets_corridor(p: Plot, r: Rect, side: Side) -> bool { p.is_flat() && p.on_road(side) && p.at_edge(r, side) }
+
+fn Plan.is_wall_removed(p: Plan, room: Space, side: Side, at_end: bool) -> bool {
+    for link in p.links {
+        if link.door.kind != .NoPartition || !link.joins(room.id) { continue }
+        let .Some(i) = p.position(link.other(room.id)) else { continue }
+        if p.spaces[i].floor != room.floor { continue }
+        let .Some(wall) = room.bounds.shared_wall(p.spaces[i].bounds) else { continue }
+        if wall.side != side { continue }
+        if if at_end { wall.span.end >= room.bounds.wall_length(side) - EPSILON } else { wall.span.start <= EPSILON } {
+            return p.door(room, p.spaces[i], link.door) is .Some(d) && d.kind == .NoPartition
+        }
+    }
+    false
+}
+
+pub fn Plan.removed_span(p: Plan, room: Space, wall: Shared, open: Span) -> Span {
+    let length = room.bounds.wall_length(wall.side)
+    let start = if wall.span.start > EPSILON { wall.span.start } else if p.is_wall_removed(room, wall.side.previous(), true) { 0.0 } else { open.start }
+    let end = if wall.span.end < length - EPSILON { wall.span.end } else if p.is_wall_removed(room, wall.side.next(), false) { length } else { open.end }
+    span(start, end)
+}
+
+pub fn Plan.wall_spans(p: Plan, room: Space, entry: Option<Door>, inside_doors: bool) -> [Wall; 4] {
+    let r = room.bounds
+    let walls: [Wall; 4] = [Wall {}, Wall {}, Wall {}, Wall {}]
+    for side in SIDES {
+        let i = side.index()
+        walls[i].adjoining = p.plot.adjoins(room, side) || p.plot.meets_corridor(r, side)
+        walls[i].depth = mm(p.appearance.exterior_mm.to_f64())
+        if !walls[i].adjoining { walls[i].exposed.push(span(0.0, r.wall_length(side))) }
+    }
+    if entry is .Some(door) {
+        let center = r.local(door.center, door.side.index()).x
+        walls[door.side.index()].add_door(span(center - door.width * 0.5, center + door.width * 0.5), door.kind)
+    }
+    let railing = room.is_guarded()
+    for j in 0..p.spaces.len() {
+        if room.floor != p.spaces[j].floor || room.id == p.spaces[j].id { continue }
+        let .Some(wall) = r.shared_wall(p.spaces[j].bounds) else { continue }
+        let i = wall.side.index()
+        if railing || p.spaces[j].is_enclosed() {
+            exclude_span(mut walls[i].exposed, wall.span)
+            let middle = r.wall_length(wall.side) * 0.5
+            if walls[i].neighbour is .None || (wall.span.start <= middle && wall.span.end > middle) { walls[i].neighbour = .Some(j) }
+            if railing || !inside_doors { continue }
+        }
+        if p.spaces[j].kind.is_deck() { walls[i].decks.push(wall.span) }
+        let .Some(link) = p.link_position(room.id, p.spaces[j].id) else { continue }
+        let .Some(door) = p.door(room, p.spaces[j], p.links[link].door) else { continue }
+        let center = r.local(door.center, i).x
+        let open = span(center - door.width * 0.5, center + door.width * 0.5)
+        walls[i].add_door(if door.kind == .NoPartition { p.removed_span(room, wall, open) } else { open }, door.kind, p.spaces[j].id)
+    }
+    if !room.is_enclosed() { return walls }
+    for wall in mut walls {
+        if wall.adjoining || wall.neighbour is .None { continue }
+        wall.partition_depth = mm(p.appearance.partition_mm.to_f64() * 0.5)
+        if wall.exposed.is_empty() { wall.depth = wall.partition_depth }
+    }
+    walls
+}
+
+fn Kind.usual_window(kind: Kind) -> WindowType {
+    match kind { .Bath | .Utility => .High, .Hall | .Dining => .Wide, .Stairs | .Passage => .Tall, _ => .Casement }
+}
+
+@derive(Copy)
+priv struct Backdrop { counter: bool = false, headboard: bool = false, screen: bool = false }
+
+fn Space.fit_window(room: Space, mut wall: Wall, side: Side, set: Fittings, above_furniture: bool) {
+    if wall.exposed.is_empty() { return }
+    let choice = room.decor.walls[side.index()].window
+    let kind: WindowType = if above_furniture && room.kind == .Hall { .High } else if choice.kind == .Automatic { room.kind.usual_window() } else { choice.kind }
+    let over_sink = above_furniture && room.kind == .Kitchen
+    let free = wall.exposed.clone()
+    for door in wall.doors { exclude_span(mut free, span(door.at.start - 0.18, door.at.end + 0.18)) }
+    for rail in wall.decks {
+        exclude_span(mut free, span(rail.start, rail.start + RAIL_DEPTH))
+        exclude_span(mut free, span(rail.end - RAIL_DEPTH, rail.end))
+    }
+    let r = room.bounds
+    let quarters = room.facing()
+    let inner = r.placed(set.clear, quarters)
+    let middle = r.local(inner.center(), side.index()).x
+    let half = inner.wall_length(side) * 0.5
+    exclude_span(mut free, span(-1.0, middle - half - WINDOW_MARGIN))
+    exclude_span(mut free, span(middle + half + WINDOW_MARGIN, 1e8))
+    let behind = Backdrop {}
+    for f in set.pieces {
+        if free.is_empty() { break }
+        let bed = f.article is .SingleFrame | .DoubleFrame | .QueenFrame | .KingFrame && (quarters + f.turn) % 4 == side.index()
+        if !bed && !(f.article is .KitchenUnit | .Refrigerator | .SideUnit | .Wardrobe | .Bookcase | .MediaUnit | .Basin) { continue }
+        let piece = r.placed(f.bounds, quarters)
+        let gap = match side { .Back => piece.y - r.y, .Right => r.right() - piece.right(), .Front => r.bottom() - piece.bottom(), .Left => piece.x - r.x }
+        if gap > wall.depth + 0.29 { continue }
+        if f.article == .MediaUnit && kind == .High { behind.screen = true; continue }
+        if bed { behind.headboard = true; continue }
+        if f.article == .SideUnit { behind.counter = true; continue }
+        let start = match side { .Back => piece.x - r.x, .Right => piece.y - r.y, .Front => r.right() - piece.right(), .Left => r.bottom() - piece.bottom() }
+        if over_sink && f.article == .KitchenUnit && quarters == side.index() {
+            let hob = room.decor.appliances(set.setup, f.bounds.w).hob
+            exclude_span(mut free, span(start + hob.x - 0.13, start + hob.right() + 0.13))
+            continue
+        }
+        exclude_span(mut free, span(start, start + piece.wall_length(side)))
+    }
+    let mirrored = side is .Front | .Left
+    let length = r.wall_length(side)
+    let usable: Option<Span> = .None
+    let nearest: f64 = 1e20
+    for s in free {
+        if s.length() < 2.0 * WINDOW_MARGIN + mm(450.0) { continue }
+        if choice.offset_microns != 0 {
+            let origin = (if mirrored { length - s.end } else { s.start }) + WINDOW_MARGIN
+            let travel = s.length() - 2.0 * WINDOW_MARGIN - mm(choice.width_mm.to_f64())
+            let along = choice.offset_microns.to_f64() / 3048.0
+            let gap = (along - limit(along, origin, origin + travel.max(0.0))).abs() + (-travel).max(0.0)
+            if gap < nearest {
+                nearest = gap
+                usable = .Some(s)
+            }
+            continue
+        }
+        let better = match usable {
+            .None => true
+            .Some(best) => if choice.position == 50 { s.length() > best.length() }
+                else if (choice.position < 50) != mirrored { s.start < best.start } else { s.end > best.end }
+        }
+        if better { usable = .Some(s) }
+    }
+    let .Some(place) = usable else { return }
+    let available = place.length() - 2.0 * WINDOW_MARGIN
+    if available < mm(450.0) { return }
+    wall.window_space = available.min(mm(6000.0))
+    if kind == .SolidWall { return }
+    let usual = mm(match kind { .High => 900.0, .Tall => 1200.0, .Wide => 2400.0, _ => 1500.0 })
+    let wanted = if choice.width_mm != 0 { mm(choice.width_mm.to_f64()) }
+        else if choice.kind == .Automatic { usual.min((available * 0.74).max(mm(450.0))) } else { usual }
+    let width = limit(wanted, mm(450.0), wall.window_space)
+    let travel = available - width
+    let origin = (if mirrored { length - place.end } else { place.start }) + WINDOW_MARGIN
+    let offset = if choice.offset_microns != 0 { limit(choice.offset_microns.to_f64() / 3048.0 - origin, 0.0, travel) } else { travel * choice.position.to_f64() * 0.01 }
+    let least_sill = mm(match room.kind {
+        .Kitchen => if over_sink { 1520.0 } else if behind.counter { 1380.0 } else { 1100.0 }
+        .Bath => 1450.0
+        _ => if behind.screen { 1800.0 } else if behind.headboard { 1200.0 } else { 120.0 }
+    })
+    let usual_sill: f64 = match kind { .High => 1800.0, .Tall => 450.0, _ => 900.0 }
+    let sill = least_sill.max(mm(if choice.sill_mm != 0 { choice.sill_mm.to_f64() } else { usual_sill }))
+    wall.window = .Some(Window {
+        start: place.start + WINDOW_MARGIN + (if mirrored { travel - offset } else { offset })
+        width
+        sill
+        head: if choice.height_mm != 0 { (sill + mm(choice.height_mm.to_f64())).min(mm(2700.0)) } else { mm(2400.0) }
+        available: wall.window_space
+        travel
+        origin
+        least_sill
+        panes: limit((width / mm(875.0)).ceil(), 1.0, 8.0).to_u32()
+        cover: choice.cover
+        frosted: room.kind == .Bath
+    })
+}
+
+pub fn Space.fit_windows(room: Space, mut walls: [Wall; 4], set: Fittings) {
+    for side in SIDES { room.fit_window(mut walls[side.index()], side, set, false) }
+    if room.kind == .Hall {
+        if walls.any({ w => w.window is .Some(_) }) { return }
+        for side in SIDES {
+            let i = side.index()
+            if room.decor.walls[i].window.kind != .Automatic || walls[i].exposed.is_empty() { continue }
+            room.fit_window(mut walls[i], side, set, true)
+            if walls[i].window is .Some(_) { return }
+        }
+    } else if room.kind == .Kitchen {
+        let i = room.facing()
+        if walls[i].window_space > 0.0 || walls[i].exposed.is_empty() { return }
+        let lit = walls.any { w => w.window is .Some(_) }
+        room.fit_window(mut walls[i], SIDES[i], set, true)
+        if lit && room.decor.walls[i].window.kind == .Automatic { walls[i].window = .None }
+    }
+}
+
+fn Space.place_shower(room: Space, mut walls: [Wall; 4], set: Fittings) {
+    if set.pieces.is_empty() || !(set.setup is .Shower | .WetRoom) { return }
+    let r = room.bounds
+    let quarters = room.facing()
+    let item = set.pieces[0]
+    let tray = r.placed(item.bounds, quarters)
+    let fixed = item.article == .ShowerBase
+    let first = SIDES[(quarters + item.turn) % 4]
+    let best: f64 = 1e30
+    let chosen: Option<Side> = .None
+    let center: f64 = 0.0
+    for step in 0u64..4 {
+        let side = first.turned(step)
+        let local = r.local(tray.center(), side.index())
+        let half = tray.wall_length(side) * 0.5
+        if fixed && local.y > walls[side.index()].depth + half + EPSILON { continue }
+        let free: Vec<Span> = [span(walls[side.previous().index()].depth, r.wall_length(side) - walls[side.next().index()].depth)]
+        for door in walls[side.index()].doors { exclude_span(mut free, span(door.at.start - 0.22, door.at.end + 0.22)) }
+        if walls[side.index()].window is .Some(w) { exclude_span(mut free, span(w.start - 0.25, w.start + w.width + 0.25)) }
+        for i in 1..set.pieces.len() {
+            let b = r.placed(set.pieces[i].bounds, quarters)
+            let p = r.local(b.center(), side.index())
+            let reach = b.wall_length(side) * 0.5
+            if p.y - b.reach(side) * 0.5 < 0.85 { exclude_span(mut free, span(p.x - reach - 0.08, p.x + reach + 0.08)) }
+        }
+        for s in free {
+            let a = (s.start + 0.36).max(0.81)
+            let b = (s.end - 0.36).min(r.wall_length(side) - 0.81)
+            if fixed {
+                a = a.max(local.x - half + 0.68)
+                b = b.min(local.x + half - 0.68)
+            }
+            if a > b { continue }
+            let left = a.max(s.start + 0.88)
+            let right = b.min(s.end - 0.68)
+            let roomy = left <= right
+            let x = if roomy { limit(local.x, left, right) } else { limit(local.x, a, b) }
+            let cost = (x - local.x).abs() + (local.y - 1.37).abs() + (if step > 0 { 0.24 } else { 0.0 }) + (if roomy { 0.0 } else { 1.8 })
+            if cost < best {
+                best = cost
+                center = x
+                chosen = .Some(side)
+            }
+        }
+    }
+    if chosen is .Some(side) { walls[side.index()].shower = .Some(center) }
+}
+
+pub fn Plan.walls(p: Plan, room: Space, entry: Option<Door>, inside_doors: bool) -> [Wall; 4] {
+    let walls = p.wall_spans(room, entry, inside_doors)
+    if !room.is_enclosed() { return walls }
+    let set = p.fittings(room)
+    room.fit_windows(mut walls, set)
+    if room.kind == .Bath && inside_doors { room.place_shower(mut walls, set) }
+    walls
+}
+
+pub fn Plan.entry_of(p: Plan, room: Space) -> Option<Door> {
+    if room.floor != 0 { return .None }
+    let .Some(entry) = p.front_entry() else { return .None }
+    if entry.room == room.id { .Some(entry.door) } else { .None }
+}
+
+pub fn Plan.windows(p: Plan, room: Space) -> [Wall; 4] { p.walls(room, p.entry_of(room), false) }
+
+pub fn Plan.lower_roof_edge(p: Plan, room: Space, side: Side, wall: Wall) -> Vec<Span> {
+    if !room.is_enclosed() { return [] }
+    let r = room.bounds
+    let length = r.wall_length(side)
+    let strip = r.placed(rect(0.0, 0.02, length, 0.02), side.index())
+    let edge: Vec<Span> = if wall.adjoining { [span(0.0, length)] } else { wall.exposed.clone() }
+    let below = false
+    for other in p.spaces {
+        if other.floor != room.floor + 1 { continue }
+        below = true
+        let b = other.bounds
+        if !b.overlaps(strip) { continue }
+        let start = match side { .Back => b.x - r.x, .Right => b.y - r.y, .Front => r.right() - b.right(), .Left => r.bottom() - b.bottom() }
+        exclude_span(mut edge, span(start, start + b.wall_length(side)))
+    }
+    if below { edge } else { [] }
+}
+
+pub fn Plan.art_space(p: Plan, room: Space, side: Side, wall: Wall) -> Option<Span> {
+    let r = room.bounds
+    let free: Vec<Span> = [span(0.37, r.wall_length(side) - 0.37)]
+    for door in wall.doors { exclude_span(mut free, span(door.at.start - 0.34, door.at.end + 0.34)) }
+    if wall.window is .Some(w) { exclude_span(mut free, span(w.start - 0.39, w.start + w.width + 0.39)) }
+    if wall.shower is .Some(x) { exclude_span(mut free, span(x - 0.97, x + 0.68)) }
+    let quarters = room.facing()
+    let set = p.fittings(room)
+    for piece in set.pieces {
+        if free.is_empty() { break }
+        if !(piece.article is .KitchenUnit | .Refrigerator | .Basin | .ShowerBase | .BathBody | .Drain | .Wardrobe | .MediaUnit | .Bookcase | .FloorLamp | .LargePlant | .DumbbellRack) { continue }
+        let b = r.placed(piece.bounds, quarters)
+        let center = r.local(b.center(), side.index())
+        let half = b.wall_length(side) * 0.5
+        if center.y - b.reach(side) * 0.5 < wall.depth + 0.38 { exclude_span(mut free, span(center.x - half - 0.12, center.x + half + 0.12)) }
+    }
+    let .Some(best) = Span.widest(free) else { return .None }
+    if best.length() >= mm(450.0) { .Some(best) } else { .None }
+}
