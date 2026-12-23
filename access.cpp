@@ -770,6 +770,29 @@ static bool refitSeating(const Plan &plan,Space &room,Rect seating) {
     return furnitureFits(plan,room);
 }
 
+void keepDoorsClear(Plan &plan,const Plan &before) {
+    updateConnections(plan);
+    for (int i=0;i<plan.spaces.count;++i) {
+        Space &room=plan.spaces[i];
+        const Space &old=before.spaces[i];
+        Opening door;
+        double width;
+        if (room.kind==Stairs || room.decor.count || room.decor.layout==Individual) continue;
+        if (blockingPiece(plan,room,door,&width)<0 || blockingPiece(before,old,door,&width)>=0) continue;
+        const int turns[]={2,1,3};
+        const Space original=room;
+        bool clear=false;
+        for (int turn:turns) {
+            room.turns=(original.turns+turn)%4;
+            clear=roomTurn(room)==room.turns && !furnitureWarning(plan,room) && blockingPiece(plan,room,door,&width)<0;
+            if (clear) break;
+        }
+        if (clear) continue;
+        room=original;
+        if (clearDoorway(plan,i,true) && furnitureWarning(plan,room) && !furnitureWarning(before,old)) room=original;
+    }
+}
+
 bool refitFurniture(Plan &plan,int index) {
     Space &room=plan.spaces[index];
     if (room.decor.layout!=Individual || furnitureFits(plan,room)) return false;

@@ -1524,7 +1524,15 @@ bool turnSpace(Plan &plan,int index) {
             Space &next=plan.spaces[index];
             next.turns=furnitureTurns(room.kind,target,turned,room.decor.layout);
             if (!warned && furnitureWarning(plan,next)) continue;
-            if (pass==2 ? keepsEveryDoor(plan,before) : keepsAccess(plan,before,index) && !addsProblems(plan,before,!pass)) return true;
+            if (pass==2) {
+                if (keepsEveryDoor(plan,before)) return true;
+                continue;
+            }
+            if (!keepsAccess(plan,before,index)) continue;
+            if (!addsProblems(plan,before,!pass)) return true;
+            if (pass || !movableRoom(room.kind) || room.decor.count || room.decor.layout==Individual) continue;
+            next.turns=furnitureTurns(room.kind,target,(turned+2)%4,room.decor.layout);
+            if ((warned || !furnitureWarning(plan,next)) && !addsProblems(plan,before,true)) return true;
         }
     }
     plan=before;

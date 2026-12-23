@@ -1633,6 +1633,7 @@ static bool turnRoom(Plan &plan,int index) {
         notify(text,true);
         return false;
     }
+    keepDoorsClear(plan,before);
     const char *changed=nullptr;
     int count=0;
     for (int i=0;i<plan.spaces.count;++i) {
