@@ -485,6 +485,7 @@ bool changePlot(Plan &plan, const Plot &p);
 enum BuildingLimit { WithinLimits, GroundCover, FloorArea, BuildingHeight };
 struct BuildingUse {
     double cover,ratio,height;
+    bool parkingFree;
 };
 
 BuildingUse buildingUse(const Plan &plan);

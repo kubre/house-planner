@@ -340,6 +340,10 @@ static double placeChecks(double x,double y,double w) {
         fill({x,y+23,w,5},edge,2.5);
         fill({x,y+23,w*fmin(1,use.height/p.heightLimit),5},over ? warning : 0x2f9a63,2.5);
     }
+    if (use.parkingFree) {
+        label("Measured above the parking floor.",x,y+(p.heightLimit ? 42 : 30),12,muted,false,0,w);
+        y+=20;
+    }
     y+=46;
     RuleCheck checks[ruleCheckLimit];
     int count=ruleChecks(plan,checks);

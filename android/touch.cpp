@@ -250,12 +250,12 @@ static void placeLimits(Rect r) {
         }
         if (limit) snprintf(text,sizeof(text),"%s of %s",now,most);
         else snprintf(text,sizeof(text),"%s, no limit",now);
-        const char *names[]={"Ground cover","Floor area (FSI)","Height"};
+        const char *names[]={"Ground cover","Floor area (FSI)",use.parkingFree ? "Height above parking" : "Height"};
         label(names[i],r.x+4,y+height/2-3,13.5,ink,true);
         label(text,right(r)-4,y+height/2-3,13.5,over ? warning : pine,true,1);
         if (limit) {
-            fill({r.x+4,y+height-8,r.w-8,4},edge,2);
-            fill({r.x+4,y+height-8,(r.w-8)*fmin(1,used/limit),4},over ? warning : 0x2f9a63,2);
+            fill({r.x+4,y+height-6,r.w-8,4},edge,2);
+            fill({r.x+4,y+height-6,(r.w-8)*fmin(1,used/limit),4},over ? warning : 0x2f9a63,2);
         }
         y+=height;
     }

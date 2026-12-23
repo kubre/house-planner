@@ -52,7 +52,7 @@ BuildingUse buildingUse(const Plan &plan) {
         if (room.kind!=Stairs && room.floor>=storeys) storeys=room.floor+1;
     }
     if (roof<storeys) floorArea+=stairRooms;
-    return {coveredArea(plan)*100/plan.plot.area,floorArea/plan.plot.area,fmax(0,storeys-(parking && !counted.parkingHeight))*counted.storey};
+    return {coveredArea(plan)*100/plan.plot.area,floorArea/plan.plot.area,fmax(0,storeys-(parking && !counted.parkingHeight))*counted.storey,parking && !counted.parkingHeight};
 }
 
 static bool above(double amount,double maximum) {return maximum>0 && amount>maximum+.0001;}
