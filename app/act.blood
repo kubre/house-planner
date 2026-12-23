@@ -1,0 +1,103 @@
+namespace app
+
+fn Preferences.flip(mut p: Preferences, option: Switch) {
+    match option {
+        .Grid => { p.grid = !p.grid }
+        .Furniture => { p.furniture = !p.furniture }
+        .Sizes => { p.sizes = !p.sizes }
+        .InsideSizes => { p.inside_sizes = !p.inside_sizes }
+        .FloorBelow => { p.floor_below = !p.floor_below }
+        .SharedWalls => { p.shared_walls = !p.shared_walls }
+        .EqualGaps => { p.equal_gaps = !p.equal_gaps }
+        .Limits => { p.limits = !p.limits }
+        .Silent => { p.silent = !p.silent }
+        .RoomActions => { p.room_actions = !p.room_actions }
+        .FloorActions => { p.floor_actions = !p.floor_actions }
+    }
+}
+
+fn App.toggle(mut app: App, option: Switch) {
+    app.preferences.flip(option)
+    if option == .FloorActions { app.scroll = 0.0 }
+    if option == .EqualGaps && app.preferences.equal_gaps {
+        let plot = app.design.plan.plot
+        let gap = (plot.setback(.Back) + plot.setback(.Right) + plot.setback(.Front) + plot.setback(.Left)) / 4.0
+        for edge in mut plot.edges { edge.setback = gap }
+        if !app.change_plot(plot) { app.preferences.equal_gaps = false }
+    }
+}
+
+pub fn App.cancel(mut app: App) {
+    if app.drag is .Some(drag) {
+        if !(drag.hold is .Pan(_) | .PressLand(_)) { app.design.plan = drag.before.clone() }
+        app.design.floor = drag.floor
+        app.drag = .None
+    }
+    app.question = .None
+    app.entry = .None
+    app.message = .None
+    app.reset_tools()
+}
+
+fn App.show_page(mut app: App, page: Page) {
+    if page == .Rooms && app.page == .Rooms { return app.close_selection() }
+    app.page = page
+    app.design.selected = .None
+    app.design.camera = Camera {}
+    app.reset_tools()
+}
+
+pub fn App.close_selection(mut app: App) {
+    app.cancel()
+    app.design.selected = .None
+}
+
+pub fn App.zoom_at(mut app: App, at: house.Point, factor: f64) {
+    if factor <= 0.0 { return }
+    let middle = app.view_center()
+    let camera = app.design.camera
+    let zoom = house.limit(camera.zoom * factor, 0.35, 8.0)
+    let ratio = zoom / camera.zoom
+    app.design.camera = Camera { zoom, offset: house.point(at.x - middle.x - (at.x - middle.x - camera.offset.x) * ratio, at.y - middle.y - (at.y - middle.y - camera.offset.y) * ratio) }
+}
+
+pub fn App.act(mut app: App, action: Action) needs { window.Storage, std.sys.Clock } {
+    app.message = .None
+    if !(action is .Type(_)) && !(action is .Dismiss) && !app.finish_entry() { return }
+    match action {
+        .Dismiss => app.cancel()
+        .Confirm => {
+            let question = std.mem.take(mut app.question) ?? return
+            if app.protect() { app.answer(question) }
+        }
+        .Undo => app.recall(false)
+        .Redo => app.recall(true)
+        .ShowPage(page) => app.show_page(page)
+        .CloseSelection => app.close_selection()
+        .SaveVersion => app.save_version()
+        .UseTool(tool) => {
+            app.reset_tools()
+            app.tool = tool
+        }
+        .Toggle(option) => app.toggle(option)
+        .UseMetres(metric) => {
+            app.design.plan.metric = metric
+            app.draft = .Unsaved
+        }
+        .ZoomIn => {
+            let middle = app.plan_area().center()
+            app.zoom_at(middle, 1.2)
+        }
+        .ZoomOut => {
+            let middle = app.plan_area().center()
+            app.zoom_at(middle, 1.0 / 1.2)
+        }
+        .Fit => { app.design.camera = Camera {} }
+        .Type(field) => {
+            if app.finish_entry() { app.type_into(field) }
+        }
+        .Land(land) => app.land(land)
+        .Room(room) => app.room(room)
+        .Floor(floor) => app.floor(floor)
+    }
+}

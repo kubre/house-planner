@@ -1,0 +1,205 @@
+namespace app
+
+const HEADER_HEIGHT: f64 = 46.0
+const PANEL_TOP: f64 = 88.0
+
+pub fn App.panel_width(app: App) -> f64 { if app.width >= 1230.0 { 294.0 } else { 278.0 } }
+
+pub fn App.plan_area(app: App) -> house.Rect {
+    let left = app.panel_width()
+    house.rect(left, HEADER_HEIGHT, app.width - left, app.height - HEADER_HEIGHT)
+}
+
+pub fn App.offers_ground(app: App) -> bool { app.page != .Rooms && app.idea is .None && !app.design.plan.plot.is_flat() && app.design.plan.spaces.is_empty() }
+
+pub fn App.view_center(app: App) -> house.Point {
+    let area = app.plan_area()
+    house.point(area.mid_x(), area.mid_y() - (if app.touch { 0.0 } else if app.offers_ground() { 29.0 } else { 1.0 }))
+}
+
+fn App.margins(app: App, area: house.Rect) -> house.Size {
+    let flat = app.design.plan.plot.is_flat()
+    let rooms = app.page == .Rooms || app.idea is .Some(_) || flat
+    if app.touch { return if rooms { house.Size { width: 92.0, depth: 88.0 } } else { house.Size { width: 112.0, depth: if area.h < 240.0 { 99.0 } else { 130.0 } } } }
+    house.Size {
+        width: if flat && app.page == .Land && app.idea is .None { 236.0 } else if rooms { 132.0 } else { 204.0 }
+        depth: if rooms { 190.0 } else if app.offers_ground() { 272.0 } else { 216.0 }
+    }
+}
+
+pub fn App.view(app: App) -> View {
+    let area = app.plan_area()
+    let plot = app.design.plan.plot
+    let margins = app.margins(area)
+    let fitted = ((area.w - margins.width).max(30.0) / plot.width).min((area.h - margins.depth).max(30.0) / plot.depth())
+    let scale = if app.drag is .Some(drag) && drag.hold is .PlotWidth(_) | .PlotDepth(_) | .Notch { drag.view.scale } else { fitted * app.design.camera.zoom }
+    let middle = app.view_center()
+    View.fitted(area, plot, scale, house.point(middle.x + app.design.camera.offset.x, middle.y + app.design.camera.offset.y))
+}
+
+pub fn App.room_at(app: App, at: house.Point) -> Option<i32> {
+    let p = app.view().to_plan(at)
+    let i = app.design.plan.spaces.len()
+    while i > 0 {
+        i -= 1
+        let room = app.design.plan.spaces[i]
+        if room.floor == app.design.floor && room.bounds.contains(p) { return .Some(room.id) }
+    }
+    .None
+}
+
+fn room_with_wall(plan: house.Plan, floor: i32, at: house.Point, side: house.Side, reach: f64) -> Option<u64> {
+    let found: Option<u64> = .None
+    for i in 0..plan.spaces.len() {
+        let room = plan.spaces[i]
+        if room.floor != floor { continue }
+        let near = reach.min(room.bounds.shorter() * 0.25)
+        let wall = room.bounds.wall(side)
+        let across = if side.upright() { at.x } else { at.y }
+        let along = if side.upright() { at.y } else { at.x }
+        if along > wall.start + near * 0.5 && along < wall.end - near * 0.5 && (across - room.bounds.line(side)).abs() < near { found = .Some(i) }
+    }
+    found
+}
+
+fn whole_wall(room: house.Space, side: house.Side) -> WallPick {
+    let wall = room.bounds.wall(side)
+    let line = room.bounds.line(side)
+    let ends = if side.upright() { (house.point(line, wall.start), house.point(line, wall.end)) } else { (house.point(wall.start, line), house.point(wall.end, line)) }
+    WallPick { room: room.id, other: .None, side, from: ends.0, to: ends.1 }
+}
+
+fn wall_near(d: Design, at: house.Point, reach: f64) -> Option<WallPick> {
+    let plan = d.plan
+    for side in [house.Side.Right, .Front] {
+        let first = room_with_wall(plan, d.floor, at, side, reach)
+        let second = room_with_wall(plan, d.floor, at, side.across(), reach)
+        if first is .Some(i) && second is .None { return .Some(whole_wall(plan.spaces[i], side)) }
+        if first is .None && second is .Some(j) { return .Some(whole_wall(plan.spaces[j], side.across())) }
+        let i = first ?? continue
+        let j = second ?? continue
+        if i == j { continue }
+        let a = plan.spaces[i]
+        let b = plan.spaces[j]
+        if !a.is_enclosed() && !b.is_enclosed() && (a.wall_free || b.wall_free) { continue }
+        if (a.bounds.line(side) - b.bounds.line(side.across())).abs() > house.EPSILON { continue }
+        let shared = a.bounds.common(b.bounds)
+        let from = house.point(shared.x, shared.y)
+        let to = house.point(shared.right(), shared.bottom())
+        return .Some(if d.selected == .Some(b.id) { WallPick { room: b.id, other: .Some(a.id), side: side.across(), from, to } } else { WallPick { room: a.id, other: .Some(b.id), side, from, to } })
+    }
+    .None
+}
+
+pub fn App.wall_at(app: App, at: house.Point) -> Option<WallPick> {
+    let editing = app.idea is .Some(_) || app.page == .Rooms
+    if !editing || app.tool != .Select || app.question is .Some(_) || app.drag is .Some(_) || !app.plan_area().contains(at) { return .None }
+    let view = app.view()
+    wall_near(app.design, view.to_plan(at), (if app.touch { 16.0 } else { 7.0 }) / view.scale)
+}
+
+pub fn grip_at(r: house.Rect, at: house.Point) -> Option<Grip> {
+    if !r.inset(-8.0).contains(at) { return .None }
+    let across = if (at.x - r.x).abs() <= 7.0 { -1i32 } else if (at.x - r.right()).abs() <= 7.0 { 1 } else { 0 }
+    let down = if (at.y - r.y).abs() <= 7.0 { -1i32 } else if (at.y - r.bottom()).abs() <= 7.0 { 1 } else { 0 }
+    if across == 0 && down == 0 { .None } else { .Some(Grip { across, down }) }
+}
+
+pub fn gap_handle(plot: house.Plot, side: house.Side, page: Page) -> house.Point {
+    let inside = page == .Rules
+    let zone: house.Zone = if inside { .Buildable } else { .Land }
+    let r = plot.frame(zone)
+    let cut = plot.cut_point(zone)
+    let corner = plot.shape == .Corner
+    if !side.upright() {
+        let shortened = corner && (side == .Front) == plot.cut.front
+        return house.point(if shortened { (cut.x + (if plot.cut.left { r.right() } else { r.x })) * 0.5 } else { r.mid_x() }, r.line(side))
+    }
+    let shortened = corner && (side == .Left) == plot.cut.left
+    let y = if shortened { (cut.y + (if plot.cut.front { r.y } else { r.bottom() })) * 0.5 } else { r.mid_y() }
+    let x = r.line(side)
+    if plot.shape == .Taper {
+        let slope = plot.width * plot.cut.width * 0.5 / plot.depth()
+        let slant = (plot.depth() - y) * slope + (if inside { plot.setback(side) * ((1.0 + slope * slope).sqrt() - 1.0) } else { 0.0 })
+        x += if side == .Left { slant } else { -slant }
+    }
+    house.point(x, y)
+}
+
+pub fn outline_side(plot: house.Plot, edge: u64) -> house.Side {
+    if plot.shape != .Corner { return house.SIDES[edge] }
+    let across: house.Side = if plot.cut.front { .Front } else { .Back }
+    let upright: house.Side = if plot.cut.left { .Left } else { .Right }
+    match edge { 0 | 2 => across, 4 => across.across(), 5 => upright.across(), _ => upright }
+}
+
+fn distance_to(at: house.Point, a: house.Point, b: house.Point) -> f64 {
+    let dx = b.x - a.x
+    let dy = b.y - a.y
+    let t = house.limit(((at.x - a.x) * dx + (at.y - a.y) * dy) / (dx * dx + dy * dy).max(house.EPSILON), 0.0, 1.0)
+    at.distance(house.point(a.x + t * dx, a.y + t * dy))
+}
+
+fn gap_strip_at(plot: house.Plot, p: house.Point, scale: f64) -> Option<house.Side> {
+    if plot.contains(p, .Buildable) { return .None }
+    let inside = plot.contains(p, .Land)
+    let points = plot.outline(.Land)
+    let best = 1.0 + house.EPSILON
+    let found: Option<house.Side> = .None
+    for i in 0..points.len() {
+        let side = outline_side(plot, i)
+        let gap = if inside { plot.setback(side) } else { 6.0 / scale }
+        if gap <= house.EPSILON { continue }
+        let distance = distance_to(p, points[i], points[(i + 1) % points.len()]) / gap
+        if distance < best {
+            best = distance
+            found = .Some(side)
+        }
+    }
+    found
+}
+
+@derive(Copy, Eq)
+pub enum LandEdge { Side(house.Side), Cut }
+
+pub fn LandEdge.pick(edge: LandEdge, page: Page) -> EdgePick {
+    match edge {
+        .Cut => .Notch
+        .Side(side) => if page == .Rules { .Gap(side) } else if side.upright() { .Width } else { .Depth }
+    }
+}
+
+pub fn LandEdge.hold(edge: LandEdge, page: Page) -> Hold {
+    match edge {
+        .Cut => .Notch
+        .Side(side) => if page == .Rules { .Gap(side) } else if side.upright() { .PlotWidth(side) } else { .PlotDepth(side) }
+    }
+}
+
+pub fn App.edge_at(app: App, at: house.Point) -> Option<LandEdge> {
+    if app.tool is .AddAt(_) { return .None }
+    let view = app.view()
+    let plot = app.design.plan.plot
+    let land = app.page == .Land
+    let result: Option<LandEdge> = .None
+    if land && plot.shape != .Rectangle && view.at(plot.cut_point(.Land)).distance(at) < 22.0 { return .Some(.Cut) }
+    let closest = 24.0
+    for side in [house.Side.Front, .Back, .Left, .Right] {
+        let distance = view.at(gap_handle(plot, side, app.page)).distance(at)
+        if distance < closest {
+            closest = distance
+            result = .Some(.Side(side))
+        }
+    }
+    if result is .Some(_) { return result }
+    if !land && gap_strip_at(plot, view.to_plan(at), view.scale) is .Some(side) { return .Some(.Side(side)) }
+    let points = view.points(plot.outline(if land { .Land } else { .Buildable }))
+    closest = 10.0
+    for i in 0..points.len() {
+        let distance = distance_to(at, points[i], points[(i + 1) % points.len()])
+        if distance > closest { continue }
+        closest = distance
+        result = .Some(if land && plot.shape == .Corner && (i == 1 || i == 2) { .Cut } else { .Side(outline_side(plot, i)) })
+    }
+    result
+}

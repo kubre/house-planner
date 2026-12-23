@@ -1,0 +1,78 @@
+namespace app
+
+const HISTORY_LIMIT: u64 = 80
+
+pub fn Design.remember(mut d: Design, move before: Moment) {
+    if d.past.len() == HISTORY_LIMIT { let _ = d.past.remove(0) catch { _ => Moment { plan: house.Plan {}, floor: 0 } } }
+    d.past.push(before)
+    d.future = []
+}
+
+pub fn Design.replace(mut d: Design, move next: house.Plan) {
+    let before = Moment { plan: std.mem.replace(mut d.plan, next), floor: d.floor }
+    d.remember(before)
+    d.keep_in_range()
+}
+
+fn Design.keep_in_range(mut d: Design) {
+    d.floor = std.num.min(d.floor, d.plan.floors - 1)
+    if d.room() is .None { d.selected = .None }
+}
+
+pub fn Design.recall(mut d: Design, page: Page, redo: bool) -> Option<Page> {
+    let moment = (if redo { (try d.future.pop()).ok() } else { (try d.past.pop()).ok() })?
+    if d.selected is .Some(id) {
+        let kept = if d.plan.space(id) is .Some(a) && moment.plan.space(id) is .Some(b) { a.floor == b.floor && a.kind == b.kind } else { false }
+        if !kept || moment.page is .Some(_) { d.selected = .None }
+    }
+    let turned = moment.page is .Some(_)
+    let shown = Moment { plan: std.mem.replace(mut d.plan, moment.plan), floor: d.floor, page: if turned { .Some(page) } else { .None } }
+    if redo { d.past.push(shown) } else { d.future.push(shown) }
+    if turned {
+        d.floor = moment.floor
+        d.camera = Camera {}
+    }
+    d.keep_in_range()
+    .Some(moment.page ?? page)
+}
+
+pub fn App.reset_tools(mut app: App) {
+    app.tool = .Select
+    app.wall = .None
+    app.edge = .None
+    app.added = .None
+    app.trial = .None
+    app.scroll = 0.0
+}
+
+pub fn App.recall(mut app: App, redo: bool) {
+    let page = app.design.recall(app.page, redo) ?? return
+    app.page = page
+    app.reset_tools()
+    app.kept = false
+    app.draft = .Unsaved
+}
+
+pub fn App.change(mut app: App, move next: house.Plan, opened: bool = false) -> bool {
+    if next == app.design.plan { return false }
+    let settled = settle(app.design.plan, next, opened) catch { refusal => {
+        app.warn(refusal.text)
+        return false
+    } }
+    let before = Moment { plan: std.mem.replace(mut app.design.plan, settled.plan), floor: app.design.floor, page: if opened { .Some(app.page) } else { .None } }
+    app.design.remember(before)
+    app.design.keep_in_range()
+    app.sound = .Some(.Place)
+    app.kept = false
+    app.draft = .Unsaved
+    if settled.note is .Some(note) { app.tell(note) }
+    true
+}
+
+pub fn App.apply_rules(mut app: App, move next: house.Plan) {
+    if next.plot == app.design.plan.plot { return }
+    if rules.warn_when_broken(mut next) { app.tell("This house breaks a rule, so the app will only warn for now.") }
+    app.design.replace(next)
+    app.kept = false
+    app.draft = .Unsaved
+}

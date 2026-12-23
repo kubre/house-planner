@@ -1,0 +1,74 @@
+namespace app
+
+const NEEDS_WIDER_GAPS: str = "The rules need wider gaps for this. Move rooms in first, or choose Warn."
+
+pub struct Settled { pub plan: house.Plan, pub note: Option<str> = .None }
+
+fn refused(text: str) -> Refusal { Refusal { text: text.clone() } }
+
+fn refused_by(plan: house.Plan, conflict: house.Conflict) -> Refusal {
+    Refusal { text: plan.explain(conflict, .Proposed), conflict: .Some(conflict) }
+}
+
+fn length_step(metric: bool) -> f64 { if metric { 0.1 / house.METRES_PER_FOOT } else { 0.5 } }
+
+fn setback_shortfall(plot: house.Plot, metric: bool) -> Option<str> {
+    let side = plot.minimum_conflict()?
+    .Some("${side.title()} gap needs at least ${house.rule_length(plot.required_setback(side, false), metric)}.")
+}
+
+pub fn plot_refusal(plan: house.Plan, plot: house.Plot) -> Refusal {
+    if setback_shortfall(plot, plan.metric) is .Some(text) { return refused(text) }
+    if plan.plot.same_geometry(plot) {
+        let changed = plan.clone()
+        changed.plot = plot
+        if changed.projection_conflict() is .Some(conflict) { return refused_by(plan, conflict) }
+    }
+    let site = plot.site()
+    refused(if site.w < 1.0 || site.h < 1.0 { "That leaves no land to build on. Use smaller gaps." } else { "The rooms would not fit in what is left. Make them smaller first." })
+}
+
+pub fn gap_note(plan: house.Plan) -> Option<str> {
+    let plot = plan.plot
+    if plot.setback_mode == .Ignore || !rules.has_rules(plot) { return .None }
+    for side in house.SIDES {
+        let least = plot.edge(side).plot_minimum
+        if plot.setback(side) + house.EPSILON >= least { continue }
+        let text = house.rule_length(least, plan.metric)
+        return .Some(if rules.shared_side(plot) == .Some(side.across()) { "This side needs $text. Move the shared wall here to go lower." } else { "The rules need at least $text here." })
+    }
+    .None
+}
+
+fn follow_rules(move plan: house.Plan) -> house.Plan fails { Refusal } {
+    let next = plan.clone()
+    if !rules.follow_place(mut next) || !next.plot.enforces() || next.has_valid_projections() { return next }
+    if plan.mode == .FitToLand && plan.on_plot(next.plot) is .Some(fitted) { return fitted }
+    fail refused(NEEDS_WIDER_GAPS)
+}
+
+pub fn settle(before: house.Plan, move next: house.Plan, keep_mode: bool = false) -> Settled fails { Refusal } {
+    let plan = follow_rules(next)?
+    let note: Option<str> = .None
+    if before.plot != plan.plot && setback_shortfall(plan.plot, plan.metric) is .Some(text) { fail refused(text) }
+    if plan.projection_conflict() is .Some(conflict) { fail refused_by(plan, conflict) }
+    if !keep_mode && plan.mode != .Manual {
+        let moved = !before.plot.same_geometry(plan.plot)
+        if plan.mode == .FitToLand && (moved && plan.plot.enforces() || before.mode == .KeepPositions) {
+            if plan.designed(plan.requirements) is .Some(fitted) {
+                if fitted.floors != before.floors {
+                    note = .Some(if fitted.floors > before.floors { "Added a floor to fit your rooms." } else { "Your rooms now fit on fewer floors." })
+                }
+                plan = fitted
+            } else {
+                note = .Some("Some rooms may be too small. Try another shape or leave less space outside.")
+            }
+        } else if !moved && (plan.floors != before.floors || plan.spaces != before.spaces || plan.links != before.links) {
+            plan.mode = .Manual
+        }
+        plan = follow_rules(plan)?
+    }
+    if plan.broken_limit(before) is .Some(limit) { fail refused(rules.limit_text(plan, limit, .Proposed)) }
+    plan.update_connections()
+    Settled { plan, note }
+}

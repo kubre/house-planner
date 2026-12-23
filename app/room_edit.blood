@@ -1,0 +1,384 @@
+namespace app
+
+pub struct Outcome {
+    pub plan: house.Plan
+    pub selected: Option<i32> = .None
+    pub added: Option<i32> = .None
+    pub note: Option<str> = .None
+    pub preview: bool = false
+}
+
+pub fn Outcome.moves_rooms(o: Outcome, before: house.Plan) -> bool { moved_rooms(before, o.plan).len() > 0 }
+
+fn moved_rooms(before: house.Plan, after: house.Plan) -> Vec<i32> {
+    [room.id for room in before.spaces if after.space(room.id) is .Some(now) && !now.bounds.matches(room.bounds)]
+}
+
+fn nothing() -> Refusal { Refusal { text: "" } }
+
+fn added_room(before: house.Plan, move plan: house.Plan, id: i32) -> Outcome {
+    plan.match_home_style(id)
+    let kind = if plan.space(id) is .Some(room) { room.kind.name() } else { "" }
+    let moved = moved_rooms(before, plan)
+    let note: Option<str> = .None
+    if moved.len() == 1 && plan.spaces.len() == before.spaces.len() + 1 && before.space(moved[0]) is .Some(room) {
+        note = .Some("Split ${room.title()} to make room for $kind. Undo to restore it.")
+    } else if moved.len() > 0 {
+        note = .Some("Fitted the rooms together to add $kind. Undo to go back.")
+    }
+    Outcome { plan, added: .Some(id), note }
+}
+
+fn Design.free_floor(d: Design) -> i32 { if d.plan.roof_floor() == .Some(d.floor) { d.floor - 1 } else { d.floor } }
+
+fn Design.with_kind(d: Design, tool: Tool, kind: house.Kind) -> Outcome fails { Refusal } {
+    let plan = d.plan.clone()
+    match tool {
+        .Divide { across } => {
+            let .Some(i) = d.room() else { fail nothing() }
+            let .Some(id) = plan.divide_space(i, across, kind) else { fail refused("Too little space to split that way. Try the other direction.") }
+            plan.match_home_style(id)
+            return Outcome { plan, selected: .Some(id) }
+        }
+        .Replace => {
+            let .Some(i) = d.room() else { fail nothing() }
+            let room = d.plan.spaces[i]
+            if room.kind != kind && room.kind != .Stairs {
+                plan.spaces[i] = house.Space { id: room.id, floor: room.floor, kind, bounds: room.bounds, wall_free: plan.plot.starts_open(kind), turns: kind.facing(room.bounds, 0) }
+                plan.match_home_style(room.id)
+            }
+            return Outcome { plan, selected: d.selected }
+        }
+        .AddAt(at) => if plan.quick_add(d.floor, kind, .Some(at)) is .Some(id) { return added_room(d.plan, plan, id) }
+        _ => if plan.with_room(d.free_floor(), kind) is .Some(addition) { return added_room(d.plan, addition.plan, addition.room) }
+    }
+    fail refused("No room there. Try another spot or make a space smaller.")
+}
+
+fn door_note(before: house.Plan, after: house.Plan) -> Option<str> {
+    for room in after.spaces {
+        let .Some(old) = before.space(room.id) else { continue }
+        if old.turns == room.turns && old.decor == room.decor { continue }
+        return .Some(if room.kind == .Kitchen { "Moved the counter to keep the doorway clear." } else { "Turned the furniture to keep a doorway clear." })
+    }
+    .None
+}
+
+fn with_clear_doors(before: house.Plan, move plan: house.Plan, selected: Option<i32>) -> Outcome {
+    let note: Option<str> = if plan.keep_doors_clear(before) is .Some(_) { door_note(before, plan) } else { .None }
+    Outcome { plan, selected, note }
+}
+
+pub fn measured_room(plan: house.Plan, room: house.Space, inside: bool) -> house.Rect { if inside { plan.clear_inside(room) } else { room.bounds } }
+
+fn Design.with_room_size(d: Design, size: house.Size, p: Preferences) -> Outcome fails { Refusal } {
+    let .Some(i) = d.room() else { fail nothing() }
+    let room = d.plan.spaces[i]
+    let current = measured_room(d.plan, room, p.inside_sizes)
+    let wanted = room.bounds
+    wanted.w += size.width - current.w
+    wanted.h += size.depth - current.h
+    let moved = wanted.moved(-(wanted.w - room.bounds.w).max(0.0), -(wanted.h - room.bounds.h).max(0.0))
+    let first: Option<house.Conflict> = .None
+    for r in [wanted, moved] {
+        for share in [p.shared_walls, false] {
+            let next = d.plan.clone()
+            next.resize(i, r, share) catch { conflict => {
+                if first is .None { first = .Some(conflict) }
+                continue
+            } }
+            return with_clear_doors(d.plan, next, d.selected)
+        }
+    }
+    if first is .Some(conflict) { fail refused_by(d.plan, conflict) }
+    fail nothing()
+}
+
+fn Design.with_room_step(d: Design, across: bool, more: bool, p: Preferences) -> Outcome fails { Refusal } {
+    let .Some(i) = d.room() else { fail nothing() }
+    let current = measured_room(d.plan, d.plan.spaces[i], p.inside_sizes)
+    let step = length_step(d.plan.metric)
+    let steps = (if across { current.w } else { current.h }) / step
+    let length = (if more { (steps + 0.02).floor() + 1.0 } else { (steps - 0.02).ceil() - 1.0 }) * step
+    if length < 2.0 { fail refused("This is the smallest size.") }
+    d.with_room_size(if across { house.Size { width: length, depth: current.h } } else { house.Size { width: current.w, depth: length } }, p)?
+}
+
+fn Design.with_room_turned(d: Design) -> Outcome fails { Refusal } {
+    let .Some(i) = d.room() else { fail nothing() }
+    if d.plan.spaces[i].kind == .Stairs { return d.with_stair_form((d.plan.spaces[i].facing() + 1) % 4, .None)? }
+    let turned = d.plan.with_room_turned(i) catch { blocked => {
+        let reason = if blocked.conflict is .Some(conflict) { d.plan.explain(conflict, .Proposed) } else { "Another room would lose its door." }
+        fail refused("No space to turn it. $reason")
+    } }
+    let note: Option<str> = match turned.changed.len() {
+        0 => .None
+        1 => if d.plan.space(turned.changed[0]) is .Some(room) { .Some("Turned. ${room.title()} changed size to make room.") } else { .None }
+        n => .Some("Turned. $n other spaces changed size to make room.")
+    }
+    Outcome { plan: turned.plan, selected: d.selected, note }
+}
+
+fn Design.with_stair_form(d: Design, turn: u64, chosen: Option<house.StairForm>) -> Outcome fails { Refusal } {
+    let .Some(i) = d.room() else { fail nothing() }
+    let run = d.plan.stair_run(d.plan.spaces[i])
+    let form: house.StairForm = chosen ?? (if !run.folded { .Straight } else if run.right_first { .RightFlight } else { .LeftFlight })
+    let .Some(change) = d.plan.with_stair_form(i, turn, form) else { fail refused("This flight needs more space. Move the stairs or change the setbacks.") }
+    let note = change.plan.stair_advice(i) ?? (if change.flights > 1 { "Changed the stairs on all connected floors." } else { "" })
+    Outcome { plan: change.plan, selected: d.selected, note: if note == "" { .None } else { .Some(note) }, preview: change.rooms_moved }
+}
+
+fn Design.with_stairs_in_spot(d: Design, spot: i32) -> Outcome fails { Refusal } {
+    let .Some(i) = d.room() else { fail nothing() }
+    let .Some(next) = d.plan.with_stairs_in_spot(i, spot) else { fail refused("No clear route here. Try another position.") }
+    let preview = next.spaces.len() != d.plan.spaces.len() || moved_rooms(d.plan, next).any({ id => d.plan.space(id) is .Some(room) && room.kind != .Stairs })
+    Outcome { plan: next, selected: d.selected, note: .Some("Stairs moved on all linked floors."), preview }
+}
+
+fn Design.linked_to(d: Design, id: i32) -> Outcome fails { Refusal } {
+    let from = d.selected ?? 0
+    let plan = d.plan.clone()
+    let existed = plan.linked(from, id)
+    if !plan.toggle_link(from, id) { fail nothing() }
+    let .Some(a) = plan.space(from) else { fail nothing() }
+    let .Some(b) = plan.space(id) else { fail nothing() }
+    let note = if existed { "Connection removed." }
+        else if a.floor != b.floor { "Linked across floors. Stairs provide physical access." }
+        else if plan.door(a, b) is .Some(_) { "Doorway added." }
+        else { "Link saved. A doorway appears when the rooms share a wall." }
+    Outcome { plan, selected: d.selected, note: .Some(note) }
+}
+
+fn Design.with_doorway(d: Design, wall: WallPick) -> Outcome fails { Refusal } {
+    let .Some(id) = wall.other else { fail nothing() }
+    let plan = d.plan.clone()
+    let .Some(a) = plan.space(wall.room) else { fail nothing() }
+    let .Some(b) = plan.space(id) else { fail nothing() }
+    let existed = plan.linked(wall.room, id)
+    if !existed && plan.door(a, b) is .None {
+        fail refused(if a.kind == .Stairs || b.kind == .Stairs { "No landing here. Choose the wall beside the flat part of the stairs." } else { "This shared wall is too short for an opening." })
+    }
+    if !plan.toggle_link(wall.room, id, true) { fail refused("The plan has reached its connection limit.") }
+    Outcome { plan, selected: d.selected, note: .Some(if existed { "Doorway closed." } else { "Doorway added." }) }
+}
+
+fn Design.with_door(d: Design, wall: WallPick, action: RoomAction) -> Outcome fails { Refusal } {
+    let .Some(id) = wall.other else { fail nothing() }
+    let plan = d.plan.clone()
+    let .Some(a) = plan.space(wall.room) else { fail nothing() }
+    let .Some(b) = plan.space(id) else { fail nothing() }
+    let index = match plan.link_position(wall.room, id) {
+        .Some(i) => i
+        .None => {
+            if action != .DoorType(.NoPartition) { fail nothing() }
+            if !plan.toggle_link(wall.room, id, true) { fail refused("The plan has reached its connection limit.") }
+            plan.links.len() - 1
+        }
+    }
+    let choice = plan.links[index].door
+    match action {
+        .MoveDoor(position) => { choice.position = .Some(position) }
+        .UsualDoorWidth => { choice.width = 0 }
+        .DoorType(kind) => { choice.kind = kind }
+        .StepDoorWidth { wider } => {
+            let .Some(door) = plan.door(a, b, choice) else { fail nothing() }
+            let current = (door.width * 3048.0).round()
+            let most = ((wall.from.distance(wall.to) - 0.4) * 3048.0).floor().min(40000.0)
+            let step: f64 = if plan.metric { 750.0 } else { 762.0 }
+            let width = (current + (if wider { step } else { -step })).max(6000.0).min(most)
+            if wider && width <= current { fail refused("The wall has no more room.") }
+            if !wider && width >= current { fail refused("This is the smallest opening.") }
+            choice.width = width.to_i32()
+        }
+        _ => {}
+    }
+    plan.links[index].door = choice
+    d.with_door_placed(plan, index)?
+}
+
+fn keeps_landing(plan: house.Plan, room: house.Space, door: Option<house.Door>) -> bool {
+    if room.kind != .Stairs { return true }
+    if door is .Some(open) { plan.on_landing(room, open) } else { false }
+}
+
+pub fn Design.with_door_placed(d: Design, move plan: house.Plan, index: u64) -> Outcome fails { Refusal } {
+    let link = plan.links[index]
+    let .Some(a) = plan.space(link.a) else { fail nothing() }
+    let .Some(b) = plan.space(link.b) else { fail nothing() }
+    let door = plan.door(a, b, link.door)
+    if !keeps_landing(plan, a, door) || !keeps_landing(plan, b, door) { fail refused("Keep this door on the landing. Try Auto.") }
+    let blocked = plan.blockage(a) is .Some(_) || plan.blockage(b) is .Some(_)
+    Outcome { plan, selected: d.selected, note: if blocked { .Some("Furniture blocks the way. Try Auto or move the item.") } else { .None } }
+}
+
+fn Design.with_balcony(d: Design, side: house.Side, depth_mm: i32) -> Outcome fails { Refusal } {
+    let .Some(i) = d.room() else { fail nothing() }
+    let placement = d.plan.place_balcony(d.plan.spaces[i], side, depth_mm) catch { fault => fail refused(fault.name()) }
+    let .Some(next) = d.plan.with_balcony(i, placement) else { fail refused("Keep the existing doors and furniture clear. Try a different side or depth.") }
+    let id = next.spaces[next.spaces.len() - 1].id
+    Outcome { plan: next, selected: .Some(id) }
+}
+
+fn Design.with_walls_toggled(d: Design) -> Outcome fails { Refusal } {
+    let .Some(i) = d.room() else { fail nothing() }
+    let plan = d.plan.clone()
+    let room = plan.spaces[i].clone()
+    if !room.kind.is_enclosed() { fail nothing() }
+    plan.spaces[i].wall_free = !room.wall_free
+    plan.mode = .Manual
+    if !room.wall_free && plan.entrance.door is .Placed { room: id, .. } && id == room.id { plan.entrance = house.Entrance {} }
+    let note = if room.wall_free { "Walls restored." } else if room.floor > 0 { "Open area. Exposed edges have a guard rail." } else { "Walls removed. The area keeps its size and name." }
+    Outcome { plan, selected: d.selected, note: .Some(note) }
+}
+
+pub fn App.room_outcome(app: App, action: RoomAction) -> Outcome fails { Refusal } {
+    let d = app.design
+    let selected = d.selected ?? 0
+    let plan = d.plan.clone()
+    match action {
+        .Add(kind) => d.with_kind(app.tool, kind)?
+        .Turn => d.with_room_turned()?
+        .Resize { grow } => {
+            let .Some(i) = d.room() else { fail nothing() }
+            let .Some(next) = plan.scaled_room(i, grow, app.preferences.shared_walls) else { fail refused("Drag a wall to set the size yourself.") }
+            with_clear_doors(d.plan, next, d.selected)
+        }
+        .StepWidth { wider } => d.with_room_step(true, wider, app.preferences)?
+        .StepDepth { deeper } => d.with_room_step(false, deeper, app.preferences)?
+        .Remove => {
+            plan.remove_space(selected)
+            Outcome { plan }
+        }
+        .Unlink(id) => {
+            let _ = plan.toggle_link(selected, id)
+            Outcome { plan, selected: d.selected }
+        }
+        .ToggleDoor => if app.wall is .Some(wall) { d.with_doorway(wall)? } else { fail nothing() }
+        .MoveDoor(_) | .StepDoorWidth { .. } | .UsualDoorWidth | .DoorType(_) => if app.wall is .Some(wall) { d.with_door(wall, action)? } else { fail nothing() }
+        .Join => {
+            let .Some(wall) = app.wall else { fail nothing() }
+            let .Some(other) = wall.other else { fail nothing() }
+            if !plan.join_spaces(wall.room, other) { fail nothing() }
+            Outcome { plan, selected: .Some(wall.room) }
+        }
+        .OpenWalls => d.with_walls_toggled()?
+        .StairSpot(spot) => d.with_stairs_in_spot(spot)?
+        .StairForm(form) => {
+            let .Some(i) = d.room() else { fail nothing() }
+            d.with_stair_form(plan.spaces[i].facing(), .Some(form))?
+        }
+        .StairTurn(turn) => d.with_stair_form(turn, .None)?
+        .AddBalcony => if app.tool is .Balcony { side, depth_mm } { d.with_balcony(side, depth_mm)? } else { fail nothing() }
+        .Style(palette) => {
+            let .Some(i) = d.room() else { fail nothing() }
+            plan.spaces[i].apply_palette(palette)
+            Outcome { plan, selected: d.selected }
+        }
+        _ => fail nothing()
+    }
+}
+
+pub fn App.accept(mut app: App, outcome: Outcome) -> bool {
+    if outcome.preview && app.idea is .None { return app.try_idea(outcome.clone()) }
+    if !app.change(outcome.plan.clone()) { return false }
+    app.design.selected = outcome.selected
+    app.added = outcome.added
+    app.scroll = 0.0
+    if outcome.note is .Some(note) { app.tell(note) }
+    true
+}
+
+pub fn App.refuse(mut app: App, refusal: Refusal) { if refusal.text != "" { app.warn(refusal.text) } }
+
+fn App.pick_room(mut app: App, id: i32) {
+    match app.tool {
+        .Swap(from) if from != id => {
+            let .Some(next) = app.design.plan.with_rooms_swapped(from, id) else { return app.warn("The stairs must align, and a parking bay must fit a car.") }
+            let _ = app.accept(Outcome { plan: next, selected: .Some(from) })
+        }
+        .Link(from) if from != id => {
+            let outcome = app.design.linked_to(id) catch { refusal => return app.refuse(refusal) }
+            let _ = app.accept(outcome)
+        }
+        _ => {}
+    }
+    if app.design.selected != .Some(id) { app.preferences.room_actions = false }
+    if !(app.tool is .Swap(_)) { app.design.selected = .Some(id) }
+    app.reset_tools()
+    app.page = .Rooms
+}
+
+fn App.show_wall(mut app: App, other: i32) {
+    let .Some(room) = app.design.plan.space(app.design.selected ?? 0) else { return }
+    let .Some(next) = app.design.plan.space(other) else { return }
+    let .Some(shared) = room.bounds.shared_wall(next.bounds) else { return }
+    if room.bounds.shared_length(next.bounds) < 2.0 - house.EPSILON { return }
+    let common = room.bounds.common(next.bounds)
+    app.reset_tools()
+    app.wall = .Some(WallPick { room: room.id, other: .Some(other), side: shared.side, from: house.point(common.x, common.y), to: house.point(common.right(), common.bottom()) })
+}
+
+pub fn App.room(mut app: App, action: RoomAction) {
+    match action {
+        .Pick(id) => return app.pick_room(id)
+        .Add(kind) if app.tool == .Draw => {
+            app.tool = .Place(kind)
+            return
+        }
+        .ShowKinds => {
+            app.tool = if app.tool == .Replace { .Select } else { .Replace }
+            app.scroll = 0.0
+            return
+        }
+        .Divide => {
+            if app.design.room() is .Some(i) && app.design.plan.spaces[i].kind != .Stairs {
+                let r = app.design.plan.spaces[i].bounds
+                app.tool = .Divide { across: r.h > r.w }
+                app.scroll = 0.0
+            }
+            return
+        }
+        .TurnDivision => {
+            if app.tool is .Divide { across } { app.tool = .Divide { across: !across } }
+            return
+        }
+        .Link => {
+            app.tool = if app.tool is .Link(_) { .Select } else { .Link(app.design.selected ?? 0) }
+            return
+        }
+        .Swap => {
+            app.tool = if app.tool is .Swap(_) { .Select } else { .Swap(app.design.selected ?? 0) }
+            return
+        }
+        .Follow(id) => {
+            let .Some(room) = app.design.plan.space(id) else { return }
+            app.reset_tools()
+            app.design.floor = room.floor
+            app.design.selected = .Some(id)
+            app.design.camera = Camera {}
+            return
+        }
+        .ShowWall(id) => return app.show_wall(id)
+        .Balcony => {
+            app.tool = if app.tool is .Balcony { .. } { .Select } else { .Balcony { side: app.design.plan.plot.main_road, depth_mm: if app.design.plan.metric { 1000 } else { 1067 } } }
+            return
+        }
+        .BalconySide(side) => {
+            if app.tool is .Balcony { depth_mm, .. } { app.tool = .Balcony { side, depth_mm } }
+            return
+        }
+        .BalconyDepth(depth_mm) => {
+            if app.tool is .Balcony { side, .. } { app.tool = .Balcony { side, depth_mm } }
+            return
+        }
+        _ => {}
+    }
+    let outcome = app.sampled(.Room(action)) ?? app.room_outcome(action) catch { refusal => return app.refuse(refusal) }
+    let opens = !(app.page == .Rooms) && app.tool is .AddAt(_)
+    if !app.accept(outcome) { return }
+    if opens { app.page = .Rooms }
+    let wall = app.wall
+    app.tool = .Select
+    app.edge = .None
+    app.wall = if action is .MoveDoor(_) | .StepDoorWidth { .. } | .UsualDoorWidth | .DoorType(_) { wall } else { .None }
+}

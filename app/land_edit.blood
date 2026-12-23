@@ -1,0 +1,184 @@
+namespace app
+
+fn is_whole(value: f64) -> bool { (value - value.round()).abs() < house.EPSILON }
+
+fn use_whole_sides(mut p: house.Plot, metric: bool) {
+    if p.shape != .Rectangle || (p.width - p.depth()).abs() < house.EPSILON { return }
+    let step = if metric { 0.5 / house.METRES_PER_FOOT } else { 1.0 }
+    let common = if metric { 2.0f64 } else { 5.0 }
+    let from = p.width
+    let best: f64 = 1.0
+    let w = (from * (-0.15f64).exp() / step).ceil() * step
+    while w < from * (0.15f64).exp() {
+        let across = w / step
+        let along = p.area / w / step
+        if is_whole(along) {
+            let cost = (w / from).ln().abs() + (if is_whole(across / common) && is_whole(along / common) { 0.0 } else { 0.05 })
+            if cost < best {
+                best = cost
+                p.width = w
+            }
+        }
+        w += step
+    }
+}
+
+fn set_gap(mut p: house.Plot, side: house.Side, feet: f64, equal: bool) {
+    if equal && !rules.has_rules(p) {
+        for edge in mut p.edges { edge.setback = feet }
+        return
+    }
+    let across = side.across()
+    if rules.shared_side(p) == .Some(across) && feet < p.edge(across).plot_minimum + house.EPSILON { rules.share_side(mut p, side) }
+    p.edges[side.index()].setback = feet
+}
+
+fn next_gap(p: house.Plot, side: house.Side, wider: bool, step: f64) -> f64 {
+    let gap = p.setback(side)
+    let least = p.required_setback(side)
+    let next = if wider { ((gap / step + house.EPSILON).floor() + 1.0) * step } else { (((gap / step - house.EPSILON).ceil() - 1.0) * step).max(0.0) }
+    let passes = if wider { least > gap + house.EPSILON && least < next } else { least < gap - house.EPSILON && least > next }
+    if passes { least } else { next }
+}
+
+pub fn near_gap(p: house.Plot, side: house.Side, feet: f64, metric: bool) -> f64 {
+    let least = p.required_setback(side)
+    let stop = house.snapped(feet, length_step(metric))
+    if (feet - least).abs() <= (feet - stop).abs() { least } else { stop }
+}
+
+fn with_shape(from: house.Plot, shape: house.Shape, ratio: f64, metric: bool) -> house.Plot {
+    let p = from
+    p.shape = shape
+    if from.shape != shape && shape != .Rectangle && p.cut.width < 0.12 { p.cut.width = 0.32 }
+    p.width = (p.depth() * p.width * ratio).sqrt()
+    use_whole_sides(mut p, metric)
+    p
+}
+
+pub fn proportion_width(p: house.Plot, share: f64) -> f64 {
+    let ratio = if (share - 0.5).abs() < 0.015 { 1.0 } else { (16.0f64).pow(share - 0.5) }
+    (p.width * p.depth() * ratio).sqrt()
+}
+
+pub fn proportion_share(p: house.Plot) -> f64 { house.limit(0.5 + (p.width / p.depth()).ln() / (16.0f64).ln(), 0.0, 1.0) }
+
+pub fn revised_plot(plan: house.Plan, action: LandAction, equal: bool) -> house.Plot {
+    let p = plan.plot
+    match action {
+        .Shape(shape) => { p = with_shape(p, shape, if shape == .Rectangle { 1.0 } else { 1.22 }, plan.metric) }
+        .Proportions(ratio) => { p = with_shape(p, .Rectangle, ratio, plan.metric) }
+        .Corner { left, front } => {
+            p.cut.left = left
+            p.cut.front = front
+        }
+        .Area(area) => {
+            p.width *= (area / p.area).sqrt()
+            p.area = area
+            if plan.spaces.is_empty() { use_whole_sides(mut p, plan.metric) }
+        }
+        .Width(width) => {
+            p.area *= width / p.width
+            p.width = width
+        }
+        .Depth(depth) => { p.area *= depth / p.depth() }
+        .StepProportions { wider } => { p.width *= if wider { 1.08 } else { 1.0 / 1.08 } }
+        .StepNotch { larger } => {
+            let change: f64 = if larger { 0.05 } else { -0.05 }
+            p.cut.width = house.limit(p.cut.width + change, 0.05, 0.8)
+            if p.shape == .Corner { p.cut.depth = house.limit(p.cut.depth + change, 0.05, 0.8) }
+        }
+        .NotchWidth(share) => { p.cut.width = share }
+        .NotchDepth(share) => { p.cut.depth = share }
+        .AllGaps(share) => {
+            let step = plan.unit() * (if plan.metric { 10.0 } else { 2.0 })
+            let gap = (p.width.min(p.depth()) * share * step).round() / step
+            for edge in mut p.edges { edge.setback = gap }
+        }
+        .Gap { side, feet } => set_gap(mut p, side, feet, equal)
+        .StepGap { side, wider } => set_gap(mut p, side, next_gap(p, side, wider, length_step(plan.metric)), equal)
+        .FlatEntrance(side) => {
+            let road = p.main_road
+            p.move_road(road, side)
+        }
+        .FlatWall(side) => p.share_flat_wall(side, p.edge(side).surrounding != .Neighbour)
+        _ => {}
+    }
+    p
+}
+
+fn App.set_limit(mut app: App, limit: rules.Limit, value: f64) {
+    let next = app.design.plan.clone()
+    match limit {
+        .GroundCover => { next.plot.limits.cover = house.limit(value, 0.0, 100.0) }
+        .FloorArea => { next.plot.limits.ratio = house.limit(value, 0.0, 100.0) }
+        .Height => { next.plot.limits.height = house.limit(value, 0.0, 10000.0) }
+    }
+    let over = next.plot.enforces() && rules.exceeded_limit(next) is .Some(_)
+    if over { next.plot.setback_mode = .Warn }
+    if app.change(next) && over { app.tell("This house is over that limit. Rules now warn until it fits.") }
+}
+
+fn stepped_limit(plan: house.Plan, limit: rules.Limit, up: bool) -> Option<f64> {
+    let usage = rules.building_use(plan).usage(limit, plan.plot.limits)
+    let step: f64 = match limit { .GroundCover => 5.0, .FloorArea => 0.1, .Height => if plan.metric { 1.0 / house.METRES_PER_FOOT } else { 5.0 } }
+    let start: f64 = match limit { .GroundCover => 60.0, .FloorArea => 1.0, .Height => 10.0 / house.METRES_PER_FOOT }
+    if usage.most == 0.0 { return if up { .Some((start.max(usage.used) / step - 0.001).ceil() * step) } else { .None } }
+    .Some((if up { (usage.most / step + 0.001).floor() + 1.0 } else { (usage.most / step - 0.001).ceil() - 1.0 }) * step)
+}
+
+fn App.set_mode(mut app: App, mode: house.SetbackMode) {
+    let next = app.design.plan.clone()
+    if next.plot.setback_mode == mode { return }
+    if mode == .Enforce {
+        for room in next.spaces { if next.crosses_setback(room) && next.boundary_conflict(room) is .Some(conflict) { return app.warn(next.explain(conflict, .Now)) } }
+    }
+    next.plot.setback_mode = mode
+    if mode == .Enforce && rules.exceeded_limit(next) is .Some(limit) { return app.warn(rules.limit_text(next, limit, .Now)) }
+    app.edge = .None
+    let _ = app.change(next)
+}
+
+pub fn App.change_plot(mut app: App, plot: house.Plot) -> bool {
+    let .Some(next) = app.design.plan.on_plot(plot) else {
+        app.warn(plot_refusal(app.design.plan, plot).text)
+        return false
+    }
+    let changed = app.change(next)
+    if changed && gap_note(app.design.plan) is .Some(note) { app.tell(note) }
+    changed
+}
+
+pub fn App.land(mut app: App, action: LandAction) {
+    match action {
+        .PickEdge(edge) => { app.edge = if app.edge == .Some(edge) { .None } else { .Some(edge) } }
+        .Mode(mode) => app.set_mode(mode)
+        .StepLimit { limit, up } => if stepped_limit(app.design.plan, limit, up) is .Some(value) { app.set_limit(limit, value) }
+        .Form(form) => {
+            let next = app.design.plan.clone()
+            rules.choose_house_form(mut next, form)
+            app.apply_rules(next)
+        }
+        .SharedSide(side) => {
+            let next = app.design.plan.clone()
+            rules.share_side(mut next.plot, side)
+            app.apply_rules(next)
+        }
+        .FollowPlot => {
+            let next = app.design.plan.clone()
+            if next.mode == .Manual { return }
+            next.mode = if next.mode == .FitToLand { .KeepPositions } else { .FitToLand }
+            let _ = app.change(next)
+        }
+        .FlatEntrance(side) => {
+            let next = app.design.plan.clone()
+            next.plot = revised_plot(next, action, false)
+            next.entrance = house.Entrance {}
+            let _ = app.change(next)
+        }
+        _ => {
+            let changed = app.change_plot(revised_plot(app.design.plan, action, app.preferences.equal_gaps))
+            if changed && action is .Shape(_) | .Proportions(_) { app.design.camera = Camera {} }
+        }
+    }
+}

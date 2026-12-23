@@ -1,0 +1,356 @@
+namespace app
+
+fn App.begin(mut app: App, hold: Hold, at: house.Point) {
+    app.drag = .Some(Drag { hold, start: at, view: app.view(), before: app.design.plan.clone(), floor: app.design.floor })
+}
+
+pub fn App.press(mut app: App, at: house.Point, button: window.Button, twice: bool) needs { window.Storage, std.sys.Clock } {
+    app.pointer = .Some(at)
+    if app.drag is .Some(_) { return }
+    let target = app.target_at(at)
+    if app.entry is .Some(entry) && target is .Some(t) && t.action == .Type(entry.field) { return }
+    if !app.finish_entry() { return }
+    if target is .Some(t) { return app.press_target(t, at) }
+    if app.question is .Some(_) { return app.cancel() }
+    app.edge = .None
+    if !app.plan_area().contains(at) { return }
+    if app.tool == .Pan || button != .Left {
+        let hold: Hold = .Pan(app.design.camera.offset)
+        return app.begin(hold, at)
+    }
+    if app.tool is .Place(kind) { return app.begin(.DrawRoom(kind), at) }
+    app.press_plan(at)
+}
+
+fn App.press_target(mut app: App, target: Target, at: house.Point) needs { window.Storage, std.sys.Clock } {
+    match target.action {
+        .Land(.DragProportions) => {
+            app.begin(.Proportions(target.area), at)
+            app.drag_to(at)
+        }
+        .Land(.PickEdge(.Gap(side))) if app.plan_area().contains(at) => app.begin(.Gap(side), at)
+        .Room(.Add(kind)) if app.tool is .Select | .Pan | .AddRoom => app.begin(.NewRoom(kind), at)
+        action => app.act(action)
+    }
+}
+
+fn App.press_plan(mut app: App, at: house.Point) {
+    let editing = app.idea is .Some(_) || app.page == .Rooms
+    let linking = app.tool is .Link(_) | .Swap(_)
+    if app.tool is .Balcony { .. } { app.tool = .Select }
+    if app.wall_at(at) is .Some(wall) {
+        app.pick_room(wall.room)
+        app.wall = if wall.other is .Some(_) { .Some(wall) } else { .None }
+        return app.begin(.ResizeRoom(Grip.along(wall.side)), at)
+    }
+    if editing && !linking && app.design.room() is .Some(i) {
+        if grip_at(app.view().rect(app.design.plan.spaces[i].bounds), at) is .Some(grip) { return app.begin(.ResizeRoom(grip), at) }
+    }
+    if !editing {
+        let hold: Hold = if app.edge_at(at) is .Some(edge) { edge.hold(app.page) } else { .PressLand(app.design.camera.offset) }
+        app.tool = .Select
+        return app.begin(hold, at)
+    }
+    if app.room_at(at) is .Some(id) {
+        app.pick_room(id)
+        if !linking { app.begin(.MoveRoom, at) }
+        return
+    }
+    app.design.selected = .None
+    app.reset_tools()
+    let p = app.view().to_plan(at)
+    if app.design.plan.place_at(app.design.floor, .Custom, p) is .Some(_) { app.tool = .AddAt(p) }
+    let hold: Hold = .Pan(app.design.camera.offset)
+    app.begin(hold, at)
+}
+
+pub fn App.drag_to(mut app: App, at: house.Point) {
+    app.pointer = .Some(at)
+    let .Some(drag) = std.mem.take(mut app.drag) else { return }
+    let reach = if drag.hold is .NewRoom(_) { 7.0f64 } else if drag.hold is .Proportions(_) { 0.0 } else { 3.0 }
+    if drag.moved || at.distance(drag.start) >= reach {
+        drag.moved = true
+        app.pull(mut drag, at)
+    }
+    app.drag = .Some(drag)
+}
+
+fn App.pull(mut app: App, mut drag: Drag, at: house.Point) {
+    let across = at.x - drag.start.x
+    let down = at.y - drag.start.y
+    match drag.hold {
+        .Pan(offset) | .PressLand(offset) => {
+            app.tool = if app.tool is .AddAt(_) { .Select } else { app.tool }
+            app.design.camera.offset = house.point(offset.x + across, offset.y + down)
+        }
+        .NewRoom(kind) => app.pull_new_room(mut drag, kind, at)
+        .DrawRoom(kind) => app.pull_drawn_room(mut drag, kind, at)
+        .MoveRoom | .ResizeRoom(_) => app.pull_room(mut drag, at, across / drag.view.scale, down / drag.view.scale)
+        .Gap(_) | .PlotWidth(_) | .PlotDepth(_) | .Notch | .Proportions(_) => app.pull_plot(mut drag, pulled_plot(drag, at))
+    }
+}
+
+fn placing_refusal(plan: house.Plan, floor: i32, kind: house.Kind, bounds: house.Rect) -> Refusal {
+    let room = house.Space { id: 0, floor, kind, bounds }
+    refused_by(plan, plan.space_conflict(room) ?? house.Conflict { space: 0, kind, bounds, reason: .TooNarrow })
+}
+
+fn App.pull_new_room(mut app: App, mut drag: Drag, kind: house.Kind, at: house.Point) {
+    drag.ghost = .None
+    drag.refusal = .None
+    if !app.plan_area().contains(at) { return }
+    let p = app.view().to_plan(at)
+    if app.design.plan.place_at(app.design.floor, kind, p) is .Some(spot) {
+        drag.ghost = .Some(spot)
+        return
+    }
+    let spot = house.Rect.around(p, 4.0, 4.0)
+    drag.ghost = .Some(spot)
+    drag.refusal = .Some(placing_refusal(app.design.plan, app.design.floor, kind, spot))
+}
+
+fn App.pull_drawn_room(mut app: App, mut drag: Drag, kind: house.Kind, at: house.Point) {
+    let step = length_step(app.design.plan.metric)
+    let a = drag.view.to_plan(drag.start)
+    let b = drag.view.to_plan(at)
+    let drawn = house.rect(house.snapped(a.x.min(b.x), step), house.snapped(a.y.min(b.y), step), house.snapped((a.x - b.x).abs(), step), house.snapped((a.y - b.y).abs(), step))
+    for grip in [Grip { across: -1, down: -1 }, Grip { across: 1, down: 1 }] { drawn = snapped_to_walls(drawn, app.design.plan, app.design.floor, 0, grip, drag.view.scale) }
+    drag.ghost = .Some(drawn)
+    drag.refusal = if app.design.plan.fits(app.design.floor, drawn) { .None } else { .Some(placing_refusal(app.design.plan, app.design.floor, kind, drawn)) }
+}
+
+fn pulled_plot(drag: Drag, at: house.Point) -> house.Plot {
+    let before = drag.before.plot
+    let plot = before
+    let metric = drag.before.metric
+    let step = length_step(metric)
+    let dx = (at.x - drag.start.x) / drag.view.scale
+    let dy = (at.y - drag.start.y) / drag.view.scale
+    match drag.hold {
+        .Proportions(slider) => { plot.width = proportion_width(plot, house.limit((at.x - slider.x) / slider.w, 0.0, 1.0)) }
+        .Gap(side) => {
+            let inward = match side { .Front => -dy, .Back => dy, .Left => dx, .Right => -dx }
+            if plot.shape == .Taper && side.upright() { inward /= (1.0f64).hypot(plot.width * plot.cut.width * 0.5 / plot.depth()) }
+            plot = revised_plot(drag.before, .Gap { side, feet: near_gap(plot, side, (plot.setback(side) + inward).max(0.0), metric) }, false)
+        }
+        .PlotWidth(side) => {
+            let outward = if side == .Left { -dx } else { dx }
+            plot.width = house.snapped(before.width + outward / (if plot.shape == .Taper { 0.5 - 0.25 * plot.cut.width } else { 0.5 }), step).max(3.0)
+            if plot.is_flat() { plot.area *= plot.width / before.width }
+        }
+        .PlotDepth(side) => {
+            let outward = if side == .Back { -dy } else { dy }
+            let depth = house.snapped(before.depth() + 2.0 * outward, step).max(3.0)
+            if plot.is_flat() { plot.area *= depth / before.depth() } else { plot.width *= before.depth() / depth }
+        }
+        .Notch => {
+            let corner = plot.shape == .Corner
+            let direction: f64 = if corner && plot.cut.left { -1.0 } else { 1.0 }
+            plot.cut.width = house.limit(before.cut.width - direction * dx / before.width * (if corner { 1.0 } else { 2.0 }), 0.05, 0.8)
+            if corner { plot.cut.depth = house.limit(before.cut.depth + dy / before.depth() * (if plot.cut.front { -1.0 } else { 1.0 }), 0.05, 0.8) }
+        }
+        _ => {}
+    }
+    plot
+}
+
+fn App.pull_plot(mut app: App, mut drag: Drag, plot: house.Plot) {
+    if plot == app.design.plan.plot { return drag.refusal = .None }
+    drag.refusal = .None
+    if plot == drag.before.plot {
+        app.design.plan = drag.before.clone()
+        return
+    }
+    let fitted: Option<house.Plan> = if plot.minimum_conflict() is .None { drag.before.on_plot(plot) } else { .None }
+    let .Some(next) = fitted else { return drag.refusal = .Some(plot_refusal(drag.before, plot)) }
+    if drag.hold is .Gap(_) && next.mode == .FitToLand && plot.enforces() {
+        let .Some(designed) = next.designed(next.requirements) else { return drag.refusal = .Some(refused("The rooms would not fit in what is left. Use a smaller gap.")) }
+        next = designed
+    }
+    app.design.plan = next
+    app.design.floor = std.num.min(drag.floor, app.design.plan.floors - 1)
+}
+
+fn App.pull_room(mut app: App, mut drag: Drag, at: house.Point, dx: f64, dy: f64) {
+    let id = app.design.selected ?? return
+    let index = drag.before.position(id) ?? return
+    let step = length_step(drag.before.metric)
+    let bounds = drag.before.spaces[index].bounds
+    let grip = if drag.hold is .ResizeRoom(grip) { grip } else { Grip {} }
+    let wanted = grip.pulled(bounds, dx, dy)
+    let left = house.snapped(wanted.x, step)
+    let top = house.snapped(wanted.y, step)
+    wanted = if grip.is_whole() { house.rect(left, top, bounds.w, bounds.h) } else { grip.resized(bounds, dx, dy, step) }
+    wanted = snapped_to_walls(wanted, drag.before, app.design.floor, id, grip, drag.view.scale)
+    if grip.is_whole() && drag.before.spaces[index].kind == .Stairs { return app.pull_stairs(mut drag, index, wanted) }
+    drag.ghost = .Some(wanted)
+    drag.refusal = .None
+    let next = drag.before.clone()
+    let share = app.preferences.shared_walls || app.idea is .Some(_)
+    next.resize(index, wanted, share && !grip.is_whole()) catch { conflict => {
+        let alone = drag.before.clone()
+        let separate = share && !grip.is_whole() && app.wall is .None && (try alone.resize(index, wanted, false)).is_ok()
+        if !separate {
+            drag.refusal = .Some(refused_by(drag.before, conflict))
+            drag.onto = if grip.is_whole() { app.room_under(drag.before, id, at) } else { .None }
+            return
+        }
+        next = alone
+    } }
+    drag.onto = .None
+    if next.plot.enforces() {
+        if next.projection_conflict() is .Some(conflict) { return drag.refusal = .Some(refused_by(drag.before, conflict)) }
+        if next.broken_limit(drag.before) is .Some(limit) { return drag.refusal = .Some(Refusal { text: rules.limit_text(next, limit, .Proposed) }) }
+    }
+    app.design.plan = next
+}
+
+fn Grip.resized(g: Grip, r: house.Rect, dx: f64, dy: f64, step: f64) -> house.Rect {
+    let left = if g.across < 0 { house.snapped(r.x + dx, step).min(r.right() - 1.0) } else { r.x }
+    let top = if g.down < 0 { house.snapped(r.y + dy, step).min(r.bottom() - 1.0) } else { r.y }
+    let width = if g.across > 0 { house.snapped(r.w + dx, step).max(1.0) } else { r.right() - left }
+    let depth = if g.down > 0 { house.snapped(r.h + dy, step).max(1.0) } else { r.bottom() - top }
+    house.rect(left, top, width, depth)
+}
+
+fn App.room_under(app: App, plan: house.Plan, except: i32, at: house.Point) -> Option<i32> {
+    let p = app.view().to_plan(at)
+    for room in plan.spaces {
+        if room.floor != app.design.floor || room.id == except || room.kind == .Stairs { continue }
+        if room.bounds.inset(0.14 * room.bounds.shorter()).contains(p) { return .Some(room.id) }
+    }
+    .None
+}
+
+fn App.pull_stairs(mut app: App, mut drag: Drag, index: u64, wanted: house.Rect) {
+    let before = drag.before
+    let site = before.plot.placement_bounds()
+    let spot = house.rect(house.limit(wanted.x, site.x, site.right() - wanted.w), house.limit(wanted.y, site.y, site.bottom() - wanted.h), wanted.w, wanted.h)
+    let middle = before.plot.stair_spot(spot, 4)
+    let reach = (12.0 / drag.view.scale).max(0.31)
+    if (middle.x - spot.x).abs() < reach { spot.x = middle.x }
+    if (middle.y - spot.y).abs() < reach { spot.y = middle.y }
+    if drag.ghost == .Some(spot) { return }
+    drag.ghost = .Some(spot)
+    drag.refusal = .None
+    if before.with_stairs_at(index, spot) is .Some(next) && next.spaces[index].bounds.matches(spot) {
+        app.design.plan = next
+        return
+    }
+    app.design.plan = before.clone()
+    if before.fits(-1, spot) { return drag.refusal = .Some(Refusal { text: "Let go to move the other rooms around the stairs.", refit: true }) }
+    let moved = before.spaces[index].clone()
+    moved.bounds = spot
+    let conflict: Option<house.Conflict> = before.boundary_conflict(moved)
+    drag.refusal = .Some(if conflict is .Some(c) { refused_by(before, c) } else { refused("No clear route here. Try another position.") })
+}
+
+pub fn App.release(mut app: App, at: house.Point) needs { window.Storage, std.sys.Clock } {
+    app.drag_to(at)
+    let .Some(drag) = std.mem.take(mut app.drag) else { return }
+    if drag.hold is .Pan(_) { return }
+    if !drag.moved { return app.click(drag, at) }
+    let shown = std.mem.replace(mut app.design.plan, drag.before.clone())
+    let floor = app.design.floor
+    app.design.floor = drag.floor
+    match drag.hold {
+        .NewRoom(kind) => {
+            if app.target_at(at) is .Some(t) && t.action == .Room(.Add(kind)) { return app.room(.Add(kind)) }
+            if !app.plan_area().contains(at) { return }
+            app.tool = .AddAt(app.view().to_plan(at))
+            app.room(.Add(kind))
+        }
+        .DrawRoom(kind) => if drag.ghost is .Some(bounds) { app.place_room(kind, bounds) }
+        .MoveRoom | .ResizeRoom(_) => app.drop_room(drag, shown)
+        .PressLand(_) | .Pan(_) => {}
+        _ => {
+            if app.change(shown) { app.design.floor = floor }
+            if drag.refusal is .Some(refusal) { app.refuse(refusal) }
+        }
+    }
+}
+
+fn App.place_room(mut app: App, kind: house.Kind, bounds: house.Rect) {
+    let next = app.design.plan.clone()
+    let floor = app.design.floor
+    let .Some(id) = next.add_space(floor, kind, bounds) else { return app.refuse(placing_refusal(app.design.plan, floor, kind, bounds)) }
+    next.connect_nearest(id)
+    next.match_home_style(id)
+    if app.accept(Outcome { plan: next, selected: .Some(id) }) { app.reset_tools() }
+}
+
+fn App.drop_room(mut app: App, drag: Drag, move shown: house.Plan) {
+    let id = app.design.selected ?? return
+    if drag.hold == .MoveRoom && drag.onto is .Some(other) {
+        let .Some(next) = drag.before.with_rooms_swapped(id, other) else { return app.warn("The car does not fit in that space.") }
+        let _ = app.accept(Outcome { plan: next, selected: .Some(id) })
+        return
+    }
+    if drag.refusal is .Some(refusal) {
+        if refusal.refit && drag.ghost is .Some(spot) && drag.before.position(id) is .Some(index) {
+            if drag.before.with_stair_opening(index, spot) is .Some(next) {
+                let _ = app.accept(Outcome { plan: next, selected: .Some(id), preview: true })
+                return
+            }
+        }
+        app.refuse(refusal)
+    }
+    let outcome = if drag.hold == .MoveRoom { Outcome { plan: shown, selected: .Some(id) } } else { with_clear_doors(drag.before, shown, .Some(id)) }
+    let wall = app.wall
+    let warned = app.message.clone()
+    let _ = app.accept(outcome)
+    if warned is .Some(_) { app.message = warned }
+    app.wall = if drag.moved { .None } else { wall }
+}
+
+fn App.click(mut app: App, drag: Drag, at: house.Point) needs { window.Storage, std.sys.Clock } {
+    match drag.hold {
+        .NewRoom(kind) => app.room(.Add(kind))
+        .DrawRoom(kind) => {
+            let p = drag.view.to_plan(at)
+            let .Some(spot) = app.design.plan.place_at(app.design.floor, kind, p) else {
+                return app.refuse(placing_refusal(app.design.plan, app.design.floor, kind, house.Rect.around(p, 4.0, 4.0)))
+            }
+            app.place_room(kind, spot)
+        }
+        .PlotWidth(_) => app.pick_edge(.Width, at)
+        .PlotDepth(_) => app.pick_edge(.Depth, at)
+        .Notch => app.pick_edge(.Notch, at)
+        .Gap(side) => app.pick_edge(.Gap(side), at)
+        .PressLand(_) => app.click_land(drag.view.to_plan(at), at)
+        _ => {}
+    }
+}
+
+fn App.pick_edge(mut app: App, edge: EdgePick, at: house.Point) {
+    if app.design.plan.plot.is_flat() && edge is .Width | .Depth {
+        app.type_into(if edge == .Width { .Width } else { .Depth })
+        return
+    }
+    app.edge = .Some(edge)
+    app.edge_anchor = at
+}
+
+fn App.click_land(mut app: App, p: house.Point, at: house.Point) {
+    let plan = app.design.plan
+    if plan.spaces.is_empty() { app.design.floor = 0 }
+    if app.room_at(at) is .Some(id) { return app.pick_room(id) }
+    if app.design.plan.place_at(app.design.floor, .Custom, p) is .Some(_) {
+        app.tool = .AddAt(p)
+        return
+    }
+    if app.design.plan.plot.contains(p, .Buildable) { return app.warn("Too little room here. Try a larger open spot.") }
+    if app.design.plan.plot.contains(p, .Land) {
+        if app.page == .Land { app.show_page(.Rules) }
+        app.tell("This area is set aside. Drag an edge to change it.")
+    }
+}
+
+pub fn App.target_at(app: App, at: house.Point) -> Option<Target> {
+    let i = app.targets.len()
+    while i > 0 {
+        i -= 1
+        if app.targets[i].area.contains(at) { return .Some(app.targets[i].clone()) }
+    }
+    .None
+}

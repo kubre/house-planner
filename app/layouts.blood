@@ -1,0 +1,56 @@
+namespace app
+
+const LAYOUT_CHOICES: u64 = 4
+
+pub struct Layouts {
+    pub base: house.Plan = house.Plan {}
+    pub floor: i32 = -1
+    pub options: Vec<house.Plan> = []
+    pub chosen: Option<u64> = .None
+    pub skipped: u64 = 0
+    pub kept: Vec<i32> = []
+    pub searched_with: Vec<i32> = []
+}
+
+fn Layouts.search(mut l: Layouts) {
+    l.options = l.base.other_layouts(l.floor, l.kept, LAYOUT_CHOICES, l.skipped)
+    if l.options.is_empty() && l.skipped > 0 {
+        l.skipped = 0
+        l.options = l.base.other_layouts(l.floor, l.kept, LAYOUT_CHOICES)
+    }
+    l.searched_with = l.kept.clone()
+}
+
+fn Layouts.start(mut l: Layouts, plan: house.Plan, floor: i32) {
+    l.base = plan.clone()
+    l.floor = floor
+    l.chosen = .None
+    l.skipped = 0
+    l.search()
+}
+
+pub fn Layouts.refresh(mut l: Layouts, plan: house.Plan, floor: i32) {
+    if l.floor == floor && l.kept == l.searched_with {
+        l.chosen = .None
+        if l.base == plan { return }
+        for i in 0..l.options.len() { if l.options[i] == plan { l.chosen = .Some(i) } }
+        if l.chosen is .Some(_) { return }
+    }
+    l.start(plan, floor)
+}
+
+pub fn Layouts.choice(l: Layouts, index: u64) -> Option<house.Plan> {
+    if l.chosen == .Some(index) { return .Some(l.base.clone()) }
+    if index < l.options.len() { .Some(l.options[index].clone()) } else { .None }
+}
+
+pub fn Layouts.advance(mut l: Layouts, plan: house.Plan, floor: i32) {
+    l.refresh(plan, floor)
+    if l.chosen is .Some(_) { return l.start(plan, floor) }
+    l.skipped += LAYOUT_CHOICES
+    l.search()
+}
+
+pub fn Layouts.toggle_kept(mut l: Layouts, id: i32) {
+    if l.kept.find_index({ kept => kept == id }) is .Some(i) { let _ = l.kept.swap_remove(i) ?? 0 } else { l.kept.push(id) }
+}

@@ -1,0 +1,46 @@
+namespace app
+
+fn nearest_shift(shift: f64, edges: house.Span, lines: house.Span) -> f64 {
+    let best = shift
+    for edge in [edges.start, edges.end] { for line in [lines.start, lines.end] { if (line - edge).abs() < best.abs() { best = line - edge } } }
+    best
+}
+
+fn Grip.held(g: Grip, r: house.Rect) -> house.Rect {
+    if g.across == 0 && g.down == 0 { return r }
+    house.rect(if g.across > 0 { r.right() } else { r.x }, if g.down > 0 { r.bottom() } else { r.y }, 0.0, 0.0)
+}
+
+pub fn Grip.pulled(g: Grip, r: house.Rect, dx: f64, dy: f64) -> house.Rect {
+    let next = r
+    if g.across < 0 {
+        next.x += dx
+        next.w -= dx
+    }
+    if g.across > 0 { next.w += dx }
+    if g.down < 0 {
+        next.y += dy
+        next.h -= dy
+    }
+    if g.down > 0 { next.h += dy }
+    if g.across == 0 && g.down == 0 { next = r.moved(dx, dy) }
+    next
+}
+
+fn Grip.is_whole(g: Grip) -> bool { g.across == 0 && g.down == 0 }
+
+pub fn snapped_to_walls(r: house.Rect, plan: house.Plan, floor: i32, except: i32, grip: Grip, scale: f64) -> house.Rect {
+    let reach = (7.0 / scale).min(1.25)
+    let held = grip.held(r)
+    let bounds = plan.plot.placement_bounds()
+    let dx = nearest_shift(reach, held.across(), bounds.across())
+    let dy = nearest_shift(reach, held.along(), bounds.along())
+    for room in plan.spaces {
+        if room.id == except || room.floor != floor { continue }
+        dx = nearest_shift(dx, held.across(), room.bounds.across())
+        dy = nearest_shift(dy, held.along(), room.bounds.along())
+    }
+    let whole = grip.is_whole()
+    grip.pulled(r, if dx.abs() < reach && (whole || grip.across != 0) { dx } else { 0.0 }, if dy.abs() < reach && (whole || grip.down != 0) { dy } else { 0.0 })
+}
+

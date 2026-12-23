@@ -1,0 +1,7 @@
+namespace app
+
+pub fn App.sampled(mut app: App, action: Action) -> Option<Outcome> {
+    let trial = std.mem.take(mut app.trial)?
+    if trial.action != action { return .None }
+    trial.result
+}

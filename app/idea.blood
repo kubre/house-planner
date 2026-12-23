@@ -1,0 +1,12 @@
+namespace app
+
+pub fn App.home(app: App) -> view house.Plan from { app } { if app.idea is .Some(_) { app.aside.plan } else { app.design.plan } }
+
+pub fn App.try_idea(mut app: App, move outcome: Outcome) -> bool {
+    let trial = Design { plan: outcome.plan, floor: app.design.floor, selected: outcome.selected, camera: app.design.camera }
+    let options = trial.plan.requirements
+    app.aside = std.mem.replace(mut app.design, trial)
+    app.idea = .Some(Idea { options })
+    app.reset_tools()
+    true
+}

@@ -1,0 +1,74 @@
+namespace app
+
+const DRAFT: str = "Current.house"
+const DRAFT_LOST: str = "Draft unavailable. Save a version or export a .house file."
+
+fn version_name(copy: i32) -> str needs { std.sys.Clock } {
+    let seconds = "${std.time.wall_ns() / 1000000000}"
+    let name = "Design-"
+    for _ in seconds.len()..12 { name.push("0") }
+    name.push(seconds)
+    name.push(if copy < 10 { "-0$copy.house" } else { "-$copy.house" })
+    name
+}
+
+pub fn is_version(name: str) -> bool { name.len() > 14 && name.starts_with("Design-") && name.ends_with(".house") }
+
+pub fn read_plan(name: str) -> Option<house.Plan> needs { window.Storage } {
+    let bytes = window.Storage.read(name)?
+    (try house.Plan.opened(std.text.from_utf8_lossy(bytes))).ok()
+}
+
+pub fn keep_plan(plan: house.Plan) -> bool needs { window.Storage, std.sys.Clock } {
+    for copy in 0..100i32 {
+        let name = version_name(copy)
+        if window.Storage.modified(name) is .None { return window.Storage.write(name, std.bytes.of_str(plan.to_text())) }
+    }
+    false
+}
+
+pub fn App.write_draft(mut app: App) needs { window.Storage } {
+    if app.draft != .Unsaved { return }
+    if window.Storage.write(DRAFT, std.bytes.of_str(app.home().to_text())) {
+        app.draft = .Saved
+        return
+    }
+    app.draft = .Unavailable
+    app.warn("Could not save this edit. Save a copy of your plan as a .house file.")
+}
+
+fn set_aside(bytes: [u8]) -> bool needs { window.Storage, std.sys.Clock } {
+    window.Storage.write(version_name(99), bytes) && window.Storage.remove(DRAFT)
+}
+
+pub fn App.open_draft(mut app: App) needs { window.Storage, std.sys.Clock } {
+    let .Some(bytes) = window.Storage.read(DRAFT) else { return }
+    if read_plan(DRAFT) is .Some(plan) {
+        app.design = Design { plan }
+        app.draft = .Saved
+        return
+    }
+    if set_aside(bytes) { return app.warn("Could not open your last plan. It is kept in My plans.") }
+    app.draft = .Unavailable
+    app.warn("Could not read your previous plan. Autosave is off.")
+}
+
+pub fn App.protect(mut app: App) -> bool needs { window.Storage, std.sys.Clock } {
+    if app.kept || app.home().spaces.is_empty() { return true }
+    if !keep_plan(app.home()) {
+        app.warn("Cannot save the current plan. Nothing was replaced.")
+        return false
+    }
+    app.kept = true
+    true
+}
+
+pub fn App.save_version(mut app: App) needs { window.Storage, std.sys.Clock } {
+    if app.drag is .Some(_) || !app.finish_entry() { return }
+    if app.idea is .Some(_) {
+        return if keep_plan(app.design.plan) { app.tell("Idea saved in My plans.") } else { app.warn("Version not saved. Export a .house file.") }
+    }
+    if !app.kept && !keep_plan(app.design.plan) { return app.warn("Version not saved. Export a .house file.") }
+    app.kept = true
+    if app.draft == .Unavailable { app.warn("Version saved. Draft unavailable.") } else { app.tell("Version saved in My plans.") }
+}

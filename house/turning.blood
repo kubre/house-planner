@@ -1,0 +1,42 @@
+namespace house
+
+pub struct NoTurn { pub conflict: Option<Conflict> }
+
+pub struct RoomTurn { pub plan: Plan, pub changed: Vec<i32> }
+
+fn Plan.turn_conflict(p: Plan, room: Space) -> Option<Conflict> {
+    let r = room.bounds
+    let nearest: Option<Conflict> = .None
+    for i in 0..9i32 {
+        let bounds = rect(r.x + (r.w - r.h) * (i % 3).to_f64() * 0.5, r.y + (r.h - r.w) * (i / 3).to_f64() * 0.5, r.h, r.w)
+        let turned = Space { bounds, ..room.clone() }
+        let found = p.space_conflict(turned)
+        if found is .None && !p.plot.within_setbacks(bounds) { found = .Some(Conflict { space: room.id, kind: room.kind, bounds, reason: .OffLine }) }
+        if i == 0 || is_closer(found, nearest) { nearest = found }
+    }
+    nearest
+}
+
+fn is_closer(a: Option<Conflict>, b: Option<Conflict>) -> bool {
+    let .Some(found) = a else { return false }
+    let .Overlap { by, .. } = found.reason else { return false }
+    let .Some(other) = b else { return true }
+    if other.reason is .Overlap { by: least, .. } { by < least } else { true }
+}
+
+pub fn Space.turn_contents(mut s: Space) { s.turns = s.kind.facing(s.bounds, (s.facing() + 1) % 4, s.decor.setup) }
+
+pub fn Plan.with_room_turned(p: Plan, index: u64) -> RoomTurn fails { NoTurn } {
+    let room = p.spaces[index]
+    let r = room.bounds
+    let in_place = if room.kind == .Parking { room.kind.facing(r, (room.facing() + 1) % 4, room.decor.setup) % 2 != room.facing() % 2 } else { (r.w - r.h).abs() < 0.5 }
+    if in_place {
+        let next = p.clone()
+        next.spaces[index].turn_contents()
+        return RoomTurn { plan: next, changed: [] }
+    }
+    let .Some(next) = p.turned_space(index) else { fail NoTurn { conflict: p.turn_conflict(room) } }
+    let _ = next.keep_doors_clear(p)
+    let changed = [p.spaces[i].id for i in 0..p.spaces.len() if i != index && !next.spaces[i].bounds.matches(p.spaces[i].bounds)]
+    RoomTurn { plan: next, changed }
+}

@@ -1,0 +1,208 @@
+namespace app
+
+@derive(Copy, Eq, std.Enum)
+pub enum Page { Land, Rules, Rooms }
+
+@derive(Copy, Eq)
+pub struct Camera {
+    pub zoom: f64 = 1.0
+    pub offset: house.Point = house.Point {}
+}
+
+pub struct Moment {
+    pub plan: house.Plan
+    pub floor: i32
+    pub page: Option<Page> = .None
+}
+
+pub struct Design {
+    pub plan: house.Plan
+    pub floor: i32 = 0
+    pub selected: Option<i32> = .None
+    pub camera: Camera = Camera {}
+    pub past: Vec<Moment> = []
+    pub future: Vec<Moment> = []
+}
+
+@derive(Copy, Eq)
+pub enum Tool {
+    Select
+    Pan
+    Place(house.Kind)
+    Draw
+    Link(i32)
+    Swap(i32)
+    Divide { across: bool }
+    Replace
+    AddAt(house.Point)
+    AddRoom
+    Balcony { side: house.Side, depth_mm: i32 }
+}
+
+@derive(Copy, Eq)
+pub enum Question {
+    ClearFloor
+    DeleteFloor
+    StartOver
+    ReplaceLayout(FloorAction)
+}
+
+@derive(Copy, Eq)
+pub struct WallPick {
+    pub room: i32
+    pub other: Option<i32>
+    pub side: house.Side
+    pub from: house.Point
+    pub to: house.Point
+}
+
+@derive(Copy, Eq)
+pub struct Grip {
+    pub across: i32 = 0
+    pub down: i32 = 0
+}
+
+pub fn Grip.along(side: house.Side) -> Grip {
+    match side { .Left => Grip { across: -1 }, .Right => Grip { across: 1 }, .Back => Grip { down: -1 }, .Front => Grip { down: 1 } }
+}
+
+@derive(Copy, Eq)
+pub enum Hold {
+    Pan(house.Point)
+    PressLand(house.Point)
+    MoveRoom
+    ResizeRoom(Grip)
+    DrawRoom(house.Kind)
+    NewRoom(house.Kind)
+    PlotWidth(house.Side)
+    PlotDepth(house.Side)
+    Notch
+    Gap(house.Side)
+    Proportions(house.Rect)
+}
+
+@derive(Eq)
+pub struct Refusal {
+    pub text: str
+    pub conflict: Option<house.Conflict> = .None
+    pub refit: bool = false
+}
+
+pub struct Drag {
+    pub hold: Hold
+    pub start: house.Point
+    pub view: View
+    pub before: house.Plan
+    pub floor: i32
+    pub moved: bool = false
+    pub ghost: Option<house.Rect> = .None
+    pub onto: Option<i32> = .None
+    pub refusal: Option<Refusal> = .None
+}
+
+@derive(Copy, Eq)
+pub enum Field {
+    Area
+    Width
+    Depth
+    Gap(house.Side)
+    NotchWidth
+    NotchDepth
+    Limit(rules.Limit)
+    RoomWidth
+    RoomDepth
+    RoomArea
+    RoomName
+    PlanName
+    PlaceName
+}
+
+@derive(Eq)
+pub struct Entry {
+    pub field: Field
+    pub text: str
+    pub fresh: bool = true
+}
+
+@derive(Eq)
+pub struct Message {
+    pub text: str
+    pub error: bool
+    pub until: f64
+}
+
+pub struct Trial {
+    pub action: Action
+    pub area: house.Rect
+    pub result: Option<Outcome>
+}
+
+@derive(Copy, Eq)
+pub struct Preferences {
+    pub grid: bool = true
+    pub furniture: bool = true
+    pub sizes: bool = true
+    pub inside_sizes: bool = false
+    pub floor_below: bool = false
+    pub shared_walls: bool = true
+    pub equal_gaps: bool = false
+    pub limits: bool = false
+    pub silent: bool = false
+    pub room_actions: bool = false
+    pub floor_actions: bool = false
+}
+
+@derive(Copy, Eq, std.Enum)
+pub enum Sound { Step, Place, Done, Stop }
+
+@derive(Copy, Eq)
+pub enum Draft { Saved, Unsaved, Unavailable }
+
+pub struct Idea {
+    pub options: house.HomeOptions
+}
+
+pub struct App {
+    pub design: Design
+    pub aside: Design = Design { plan: house.Plan {} }
+    pub idea: Option<Idea> = .None
+    pub page: Page = .Land
+    pub tool: Tool = .Select
+    pub question: Option<Question> = .None
+    pub wall: Option<WallPick> = .None
+    pub edge: Option<EdgePick> = .None
+    pub edge_anchor: house.Point = house.Point {}
+    pub added: Option<i32> = .None
+    pub alternative: i32 = 0
+    pub layouts: Layouts = Layouts {}
+    pub drag: Option<Drag> = .None
+    pub trial: Option<Trial> = .None
+    pub entry: Option<Entry> = .None
+    pub message: Option<Message> = .None
+    pub preferences: Preferences = Preferences {}
+    pub width: f64 = 1280.0
+    pub height: f64 = 800.0
+    pub touch: bool = false
+    pub time: f64 = 0.0
+    pub pointer: Option<house.Point> = .None
+    pub targets: Vec<Target> = []
+    pub scroll: f64 = 0.0
+    pub scroll_limit: f64 = 0.0
+    pub sound: Option<Sound> = .None
+    pub draft: Draft = .Unsaved
+    pub kept: bool = false
+}
+
+pub fn Design.room(d: Design) -> Option<u64> {
+    let id = d.selected?
+    d.plan.position(id)
+}
+
+pub fn App.tell(mut app: App, text: str) { app.message = .Some(Message { text: text.clone(), error: false, until: app.time + 3.6 }) }
+
+pub fn App.warn(mut app: App, text: str) {
+    app.message = .Some(Message { text: text.clone(), error: true, until: app.time + 2.6 + 0.055 * text.len().to_f64() })
+    app.sound = .Some(.Stop)
+}
+
+pub fn App.is_idle(app: App) -> bool { app.drag is .None && app.entry is .None && app.question is .None }

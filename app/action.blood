@@ -1,8 +1,106 @@
 namespace app
 
 @derive(Copy, Eq)
+pub enum Switch { Grid, Furniture, Sizes, InsideSizes, FloorBelow, SharedWalls, EqualGaps, Limits, Silent, RoomActions, FloorActions }
+
+@derive(Copy, Eq)
+pub enum EdgePick { Width, Depth, Notch, Gap(house.Side) }
+
+@derive(Copy, Eq)
+pub enum LandAction {
+    Shape(house.Shape)
+    Corner { left: bool, front: bool }
+    Area(f64)
+    Width(f64)
+    Depth(f64)
+    Proportions(f64)
+    DragProportions
+    StepProportions { wider: bool }
+    NotchWidth(f64)
+    NotchDepth(f64)
+    StepNotch { larger: bool }
+    AllGaps(f64)
+    Gap { side: house.Side, feet: f64 }
+    StepGap { side: house.Side, wider: bool }
+    PickEdge(EdgePick)
+    Mode(house.SetbackMode)
+    Form(house.HouseForm)
+    SharedSide(house.Side)
+    StepLimit { limit: rules.Limit, up: bool }
+    FlatEntrance(house.Side)
+    FlatWall(house.Side)
+    FollowPlot
+}
+
+@derive(Copy, Eq)
+pub enum RoomAction {
+    Pick(i32)
+    Add(house.Kind)
+    Remove
+    Turn
+    Resize { grow: bool }
+    StepWidth { wider: bool }
+    StepDepth { deeper: bool }
+    ShowKinds
+    Divide
+    TurnDivision
+    Link
+    Unlink(i32)
+    Follow(i32)
+    Swap
+    ShowWall(i32)
+    ToggleDoor
+    MoveDoor(i32)
+    StepDoorWidth { wider: bool }
+    UsualDoorWidth
+    DoorType(house.DoorType)
+    Join
+    OpenWalls
+    StairSpot(i32)
+    StairForm(house.StairForm)
+    StairTurn(u64)
+    Balcony
+    BalconySide(house.Side)
+    BalconyDepth(i32)
+    AddBalcony
+    Style(house.Palette)
+}
+
+@derive(Copy, Eq)
+pub enum FloorAction {
+    Show(i32)
+    Add
+    Copy
+    Delete
+    Clear
+    Terrace
+    AddStairs { lower: i32 }
+    Arrange
+    Layout(house.FloorIdea)
+    FlatLayout(house.FlatIdea)
+    OtherLayout(u64)
+    MoreLayouts
+    KeepRoom(i32)
+    Style(house.Palette)
+}
+
+@derive(Copy, Eq)
 pub enum Action {
     Dismiss
+    Confirm
     Undo
     Redo
+    ShowPage(Page)
+    CloseSelection
+    SaveVersion
+    UseTool(Tool)
+    Toggle(Switch)
+    UseMetres(bool)
+    ZoomIn
+    ZoomOut
+    Fit
+    Type(Field)
+    Land(LandAction)
+    Room(RoomAction)
+    Floor(FloorAction)
 }
