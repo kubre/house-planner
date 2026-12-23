@@ -315,13 +315,15 @@ static void spaceLabel(const Plan &plan,const Space &s,bool selected=false) {
     }
     double nameWidth=textWidth(name,size,true);
     bool lit=direct>=.01;
-    if (nameWidth+10>r.w && nameWidth+18<r.h) {
-        y=limit(y,r.y+nameWidth/2+9,bottom(r)-nameWidth/2-9);
+    bool cramped=!app.exporting && (r.w-14)*size<8.5*nameWidth && (r.h-14)*size>=8.5*nameWidth;
+    if (nameWidth+10>r.w && (nameWidth+18<r.h || cramped)) {
+        double length=fmin(nameWidth,r.h-14);
+        y=limit(y,r.y+length/2+(cramped ? 7 : 9),bottom(r)-length/2-(cramped ? 7 : 9));
         cairo_save(pen);
         cairo_translate(pen,midX(r),y);
         cairo_rotate(pen,-pi/2);
-        fill({-nameWidth/2-7,-10,nameWidth+14,20},0xfffffc,1,.92);
-        label(name,0,0,size,ink,true,.5);
+        fill({-length/2-7,-10,length+14,20},0xfffffc,1,.92);
+        label(name,0,0,size,ink,true,.5,length);
         cairo_restore(pen);
         return;
     }
