@@ -216,7 +216,7 @@ The set opens with a cover: the house from the street, every floor and the main 
 
 The PDF starts with the coloured plans and adds black line sheets on A3: a site plan with the area statement, one plan per floor with dimension chains, a column layout, two sections, four elevations, a door and window schedule and a table of quantities. Section A cuts the stairs. The marks D1 and W1 on the plans match the schedule. A flat has the plan, the schedule and the quantities.
 
-The column layout numbers the grid lines across and letters them down, with the distance between them, the beams and the size of each column. The quantities give the walls, plaster faces, ceilings, floors, windows, railings, slabs and columns of each floor, with door and window openings taken out. Waste, foundations, steel and services are not included.
+The column layout numbers the grid lines across and letters them down, with the distance between them, the beams and the size of each column. The quantities give the walls, plaster faces, ceilings, floors, windows, railings, slabs and columns of each floor and the plot wall, with door and window openings taken out. Waste, foundations, steel and services are not included.
 
 The CAD file holds the same drawings side by side in DXF R12, at full size in millimetres, with one layer per kind of object (`A-WALL`, `A-DOOR` and so on). The fills of a wall are separate triangles and rectangles on `A-WALL-PATT`.
 

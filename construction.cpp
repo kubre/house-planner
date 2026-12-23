@@ -384,5 +384,5 @@ void yardLayout(const Plan &plan,int side,YardLayout &yard) {
         if (center.y-d*.5<mm(150)-epsilon) excludeSpan(clear,center.x-width*.5,center.x+width*.5);
     }
     for (int i=0;i<clear.count;++i)
-        if (clear[i].end-clear[i].start>mm(100)) yard.walls.append()={clear[i].start,0,clear[i].end-clear[i].start,mm(150)};
+        if (clear[i].end-clear[i].start>mm(100)) yard.walls.append()={clear[i].start,0,clear[i].end-clear[i].start,plotWallThickness};
 }

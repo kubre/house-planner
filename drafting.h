@@ -55,7 +55,7 @@ struct OpeningType {
 };
 
 struct Quantities {
-    double wallVolume,insideWall,outsideWall,ceiling,dryFloor,wetFloor,stairFloor,openFloor,window,railing,slab,columnVolume;
+    double wallVolume,insideWall,outsideWall,ceiling,dryFloor,wetFloor,stairFloor,openFloor,window,railing,slab,columnVolume,plotWallLength,plotWallVolume;
 };
 
 constexpr double doorHead=7.35,slabDepth=.42;

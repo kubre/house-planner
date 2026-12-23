@@ -1015,7 +1015,7 @@ static void yardModel(const Plan &plan,bool cutaway) {
         }
         for (int i=0;i<yard.walls.count;++i) {
             Rect r=yard.walls[i];
-            double h=mm(cutaway ? 475 : 1450);
+            double h=cutaway ? mm(475) : plotWallHeight;
             surfaceFinish(PlasterSurface);
             block(r.x,0,0,r.w,r.h,h,0xe8ded2);
             surfaceFinish(PlainSurface);

@@ -271,7 +271,8 @@ static int quantitySheet(int page) {
         {"Floors, dry rooms",&Quantities::dryFloor,2,false},{"Floors, kitchen and wet rooms",&Quantities::wetFloor,2,false},
         {"Floors, stairs",&Quantities::stairFloor,2,false},{"Floors, balconies and terraces",&Quantities::openFloor,2,false},
         {"Windows",&Quantities::window,2,false},{"Railings",&Quantities::railing,1,false},
-        {"Slab above",&Quantities::slab,2,true},{"Columns",&Quantities::columnVolume,3,true}
+        {"Slab above",&Quantities::slab,2,true},{"Columns",&Quantities::columnVolume,3,true},
+        {"Plot wall, length",&Quantities::plotWallLength,1,true},{"Plot wall",&Quantities::plotWallVolume,3,true}
     };
     constexpr int most=8;
     const Plan &plan=app.plan;
@@ -311,7 +312,7 @@ static int quantitySheet(int page) {
         y=tableRow(56,y,widths,cells,floors+3,false);
     }
     label("Measured from this design. Door and window openings are taken out. Waste is not added.",56,y+22,13,grey);
-    label("Beams, foundations, steel, roof covering, roof edge walls, plot walls and services are not included.",56,y+42,13,grey);
+    label("Beams, foundations, steel, roof covering, roof edge walls, gates and services are not included.",56,y+42,13,grey);
     finishPage();
     return page;
 }

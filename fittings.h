@@ -6,6 +6,7 @@ constexpr double mm(double value) { return value/304.8; }
 constexpr double insideWall=mm(57.5);
 constexpr double personRadius=mm(230);
 constexpr double storeyHeight=10;
+constexpr double plotWallHeight=mm(1450),plotWallThickness=mm(150);
 
 struct StairRun {
     bool folded;

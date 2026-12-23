@@ -75,6 +75,24 @@ Quantities measureFloor(const Plan &plan,int level) {
     }
     q.wallVolume+=joinedArea(walls)*clearHeight;
     q.slab=joinedArea(slab);
+    if (!level && !flat(plan.plot)) {
+        Records<Rect> joined;
+        double covered=0;
+        for (int side=0;side<4;++side) {
+            YardLayout yard;
+            yardLayout(plan,side,yard);
+            SiteEdge edge=siteEdge(plan.plot,side);
+            for (int i=0;i<yard.walls.count;++i) {
+                Rect r=yard.walls[i];
+                if (plan.plot.shape!=Rectangle) {covered+=area(r);continue;}
+                Point a=edge.at(r.x,r.y),b=edge.at(right(r),bottom(r));
+                joined.append()={fmin(a.x,b.x),fmin(a.y,b.y),fabs(b.x-a.x),fabs(b.y-a.y)};
+            }
+        }
+        covered+=joinedArea(joined);
+        q.plotWallLength=covered/plotWallThickness;
+        q.plotWallVolume=covered*plotWallHeight;
+    }
     ColumnLayout layout;
     supportColumns(plan,layout);
     for (int i=0;i<layout.columns.count;++i)
