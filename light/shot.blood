@@ -1,0 +1,541 @@
+namespace light
+
+const PIXELS: u64 = 64
+const PRIOR: f32 = 2.0
+const LIVE_PRIOR: f32 = 4.0
+
+@derive(Copy)
+struct Block {
+    sharp: [simd<f32, 4>; 64]
+    cover: [simd<f32, 4>; 64]
+    soft: [simd<f32, 4>; 64]
+    gloss: [simd<f32, 4>; 64]
+    shine: [simd<f32, 4>; 64]
+    sky: [simd<f32, 4>; 64]
+    guide: [simd<f32, 4>; 64]
+    place: [simd<f32, 4>; 64]
+    lean: [u32; 64]
+}
+
+fn Block.empty() -> Block {
+    Block { sharp: [all(0.0); 64], cover: [all(0.0); 64], soft: [all(0.0); 64], gloss: [all(0.0); 64], shine: [all(0.0); 64], sky: [all(0.0); 64], guide: [all(0.0); 64], place: [all(0.0); 64], lean: [0; 64] }
+}
+
+fn Block.reset(mut b: Block) {
+    b.sharp = [all(0.0); 64]
+    b.cover = [all(0.0); 64]
+    b.soft = [all(0.0); 64]
+    b.gloss = [all(0.0); 64]
+    b.shine = [all(0.0); 64]
+    b.sky = [all(0.0); 64]
+    b.lean = [0; 64]
+}
+
+@derive(Copy)
+struct Chances {
+    gather: Pair
+    light: Pair
+    pick: Pair
+    sun: Pair
+}
+
+struct Shot {
+    camera: Camera
+    sky: Sky
+    indoors: bool
+    shift: Pair
+    chances: Vec<Chances>
+    turn: u64
+    tick: u64
+    first: bool
+    sampled: bool
+}
+
+@overflow(wrap)
+fn rank(x: u64, y: u64) -> u64 {
+    let a = x ^ y
+    ((a & 1) << 5) | ((y & 1) << 4) | ((a & 2) << 2) | ((y & 2) << 1) | ((a & 4) >> 1) | ((y & 4) >> 2)
+}
+
+@inline fn lane_x(i: u64) -> u64 { ((i >> 3) & 1) * 4 + (i & 3) }
+@inline fn lane_y(i: u64) -> u64 { (i >> 4) * 2 + ((i >> 2) & 1) }
+@inline fn lane_of(x: u64, y: u64) -> u64 { ((y >> 1) << 4) | ((x >> 2) << 3) | ((y & 1) << 2) | (x & 3) }
+
+fn Shot.new(w: World, camera: Camera, sky: Sky, pass: u64, rate: u64, first: bool) -> Shot {
+    let slots = PIXELS / rate
+    let chances: Vec<Chances> = Vec.with_capacity(slots)
+    for i in 0..slots {
+        let n = pass * slots + (i ^ (pass & (slots - 1)))
+        chances.push(Chances { gather: chance(n, 0), light: chance(n, 1), pick: chance(n, 2), sun: chance(n, 3) })
+    }
+    let shift = if first { Pair { a: 0.5, b: 0.5 } } else { chance(pass, 9) }
+    let indoors = w.ceilings && w.within_home(vec3(camera.x, camera.y, camera.z), 0.0)
+    Shot { camera, sky, indoors, shift, chances: move chances, turn: pass % rate, tick: pass, first, sampled: true }
+}
+
+fn Shot.glimpse(s: Shot, shift: Pair) -> Shot {
+    Shot { camera: s.camera, sky: s.sky, indoors: s.indoors, shift, chances: s.chances.clone(), turn: s.turn, tick: s.tick, first: false, sampled: false }
+}
+
+@derive(Copy)
+struct Turn { slot: u64, picked: bool }
+
+@inline
+fn Shot.turn_of(s: Shot, lane: u64) -> Turn {
+    let order = rank(lane_x(lane), lane_y(lane))
+    let slots = s.chances.len()
+    Turn { slot: order % slots, picked: s.sampled && order / slots == s.turn }
+}
+
+fn Camera.place(c: Camera) -> simd<f32, 4> { vec3(c.x, c.y, c.z) }
+
+fn Camera.ray(c: Camera, x: f32, y: f32) -> Ray {
+    let u = (x - c.offset_x) / c.scale
+    let v = (y - c.offset_y) / c.scale
+    if c.perspective {
+        let along = c.run + v * c.rise
+        let d = vec3(c.cosine * u + along * c.sine, c.sine * u - along * c.cosine, c.rise - v * c.run).unit()
+        return Ray { origin: c.place(), direction: d, limit: 5000.0, skip: SHAFT_FACE | CANOPY_FACE }
+    }
+    let along = v * c.rise + 300.0 * c.run
+    let origin = c.place() + vec3(u * c.cosine + along * c.sine, along * c.cosine - u * c.sine, 300.0 * c.rise - v * c.run)
+    Ray { origin, direction: vec3(-c.run * c.sine, -c.run * c.cosine, -c.rise), limit: 5000.0, skip: SHAFT_FACE | CANOPY_FACE }
+}
+
+fn Camera.tile(c: Camera, x: f32, y: f32) -> Beam {
+    let zero = Rays.same(all(0.0))
+    let b = Beam {
+        origin: zero, direction: zero, reach: [wide(5000.0); 8], face: [std.simd.u32x8.splat(NOTHING); 8], live: [255; 8]
+        skip: CANOPY_FACE, spread: if c.perspective { .Fan } else { .Loose }, shadow: false
+    }
+    let across = std.simd.f32x8.from_array([0.0, 1.0, 2.0, 3.0, 0.0, 1.0, 2.0, 3.0])
+    let down = std.simd.f32x8.from_array([0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0])
+    let size = wide(1.0 / c.scale)
+    let sine = wide(c.sine)
+    let cosine = wide(c.cosine)
+    let rise = wide(c.rise)
+    let run = wide(c.run)
+    for g in 0..GROUPS {
+        let u = (wide(x + ((g & 1) * 4).to_f32() - c.offset_x) + across) * size
+        let v = (wide(y + ((g >> 1) * 2).to_f32() - c.offset_y) + down) * size
+        if c.perspective {
+            let along = run + v * rise
+            let dx = cosine * u + along * sine
+            let dy = sine * u - along * cosine
+            let dz = rise - v * run
+            let unit = wide(1.0) / (dx * dx + dy * dy + dz * dz).sqrt()
+            b.direction.x[g] = dx * unit
+            b.direction.y[g] = dy * unit
+            b.direction.z[g] = dz * unit
+            b.origin.x[g] = wide(c.x)
+            b.origin.y[g] = wide(c.y)
+            b.origin.z[g] = wide(c.z)
+        } else {
+            let along = v * rise + wide(300.0) * run
+            b.origin.x[g] = wide(c.x) + u * cosine + along * sine
+            b.origin.y[g] = wide(c.y) + along * cosine - u * sine
+            b.origin.z[g] = wide(c.z) + wide(300.0) * rise - v * run
+            b.direction.x[g] = wide(0.0) - run * sine
+            b.direction.y[g] = wide(0.0) - run * cosine
+            b.direction.z[g] = wide(0.0) - rise
+        }
+    }
+    b
+}
+
+@derive(Copy)
+struct Trail {
+    normal: [simd<f32, 4>; 64]
+    place: [simd<f32, 4>; 64]
+    light: [simd<f32, 4>; 64]
+}
+
+struct Past {
+    trails: Vec<Trail> = []
+    camera: Camera
+    width: u64 = 0
+    height: u64 = 0
+    most: f32 = 0.0
+}
+
+fn Past.light(p: Past, place: simd<f32, 4>, n: simd<f32, 4>) -> simd<f32, 4> {
+    if p.most == 0.0 { return all(0.0) }
+    let c = p.camera
+    let q = place - c.place()
+    let side = if c.perspective { c.sine } else { -c.sine }
+    let along = if c.perspective { q.x() * c.sine - q.y() * c.cosine } else { q.x() * c.sine + q.y() * c.cosine }
+    let far = along * c.run + q.z() * c.rise
+    if c.perspective && far < 0.01 { return all(0.0) }
+    let scale = if c.perspective { c.scale / far } else { c.scale }
+    let x = (q.x() * c.cosine + q.y() * side) * scale + c.offset_x + 0.5
+    let y = (along * c.rise - q.z() * c.run) * scale + c.offset_y + 0.5
+    if !(x >= 0.0 && y >= 0.0 && x < p.width.to_f32() + 1.0 && y < p.height.to_f32() + 1.0) { return all(0.0) }
+    let column = x.to_u64()
+    let row = y.to_u64()
+    let part_x = x - column.to_f32()
+    let part_y = y - row.to_f32()
+    let across = blocks_across(p.width)
+    let cell = (if c.perspective { q.length() } else { 1.0 }) / c.scale + 0.01
+    let sum = all(0.0)
+    let total: f32 = 0.0
+    for k in 0..4u64 {
+        let u = column + (k & 1)
+        let v = row + (k >> 1)
+        if u == 0 || v == 0 || u > p.width || v > p.height { continue }
+        let block = pixel_block(u - 1, v - 1, across)
+        let lane = lane_of((u - 1) & 7, (v - 1) & 7)
+        let before = p.trails[block].place[lane]
+        if before.w() <= 0.0 || p.trails[block].normal[lane].dot(n) < 0.9 || (before - place).dot(n).abs() > cell { continue }
+        let share = (if (k & 1) == 0 { 1.0 - part_x } else { part_x }) * (if (k >> 1) == 0 { 1.0 - part_y } else { part_y })
+        sum += p.trails[block].light[lane].scaled(share)
+        total += share
+    }
+    if total < 0.05 || sum.w() <= 0.0 { return all(0.0) }
+    let light = sum.scaled(1.0 / total)
+    let weight = light.w().at_most(p.most)
+    opaque(light).scaled(weight) + vec4_one().scaled(weight)
+}
+
+@derive(Copy)
+struct Lanes {
+    x: [[f32; 8]; 8]
+    y: [[f32; 8]; 8]
+    z: [[f32; 8]; 8]
+    live: [u32; 8]
+}
+
+fn Lanes.none() -> Lanes { Lanes { x: [[0.0; 8]; 8], y: [[0.0; 8]; 8], z: [[0.0; 8]; 8], live: [0; 8] } }
+
+@inline fn Lanes.set(mut l: Lanes, i: u64, v: simd<f32, 4>) {
+    let g = i >> 3
+    let k = i & 7
+    l.x[g][k] = v.x()
+    l.y[g][k] = v.y()
+    l.z[g][k] = v.z()
+    l.live[g] |= LANES[k]
+}
+
+fn Lanes.rays(l: Lanes) -> Rays {
+    let r = Rays.same(all(0.0))
+    for g in 0..GROUPS {
+        r.x[g] = std.simd.f32x8.from_array(l.x[g])
+        r.y[g] = std.simd.f32x8.from_array(l.y[g])
+        r.z[g] = std.simd.f32x8.from_array(l.z[g])
+    }
+    r
+}
+
+struct Sunlit {
+    origin: Lanes
+    toward: Lanes
+    colour: [simd<f32, 4>; 64]
+    any: bool
+}
+
+fn World.expose(w: World, f: Field, past: Past, s: Shot, mut block: Block, x: u64, y: u64, lanes: [u32; 8]) {
+    if s.first { block.reset() }
+    let beam = s.camera.tile(x.to_f32() + s.shift.a, y.to_f32() + s.shift.b)
+    beam.live = lanes
+    let sun = Sunlit { origin: Lanes.none(), toward: Lanes.none(), colour: [all(0.0); 64], any: false }
+    let shafts: [u32; 8] = [0; 8]
+    if w.shafts.len() > 0 {
+        for g in 0..GROUPS {
+            for k in 0..8u64 {
+                let i = g * 8 + k
+                if (lanes[g] & LANES[k]) != 0 && w.through_shaft(beam.origin.lane(i), beam.direction.lane(i)) { shafts[g] |= LANES[k] }
+            }
+        }
+    }
+    let through: [simd<f32, 4>; 64] = [all(1.0); 64]
+    let light: [simd<f32, 4>; 64] = [all(0.0); 64]
+    let paned: [bool; 64] = [false; 64]
+    for bounce in 0..6u64 {
+        w.follow_shafts(mut beam, shafts)
+        let onward = Lanes.none()
+        let turned = Lanes.none()
+        for g in 0..GROUPS {
+            let rest = beam.live[g]
+            while rest != 0 {
+                let k = rest.trailing_zeros().to_u64()
+                rest &= rest - 1
+                let i = g * 8 + k
+                let from = beam.origin.lane(i)
+                let d = beam.direction.lane(i)
+                let face = beam.face[g].lane(k)
+                let skip = if (shafts[g] & LANES[k]) != 0 { 0 } else { SHAFT_FACE }
+                if face == NOTHING {
+                    w.backdrop(f, s, mut block, i, from, d, bounce, through[i], light[i], skip)
+                    continue
+                }
+                let distance = beam.reach[g].lane(k) - SHARED_PLANE
+                let travelled = distance + through[i].w() - 1.0
+                let skin = w.shapes.skins[face.to_u64()]
+                let p = from + d.scaled(distance)
+                let geometric = if skin.normal.dot(d) > 0.0 { all(0.0) - skin.normal } else { skin.normal }
+                let round = if skin.shape == NOTHING || skin.finish == .Leaf { geometric } else { w.shapes.curves[skin.shape.to_u64()].normal(p, geometric) }
+                let footprint = if s.camera.perspective { travelled / s.camera.scale } else { 1.0 / s.camera.scale }
+                let m = w.surface(skin, p, round, footprint)
+                let view = all(0.0) - d
+                if m.body != .Leaf && m.normal.dot(view) < 0.02 {
+                    m.normal = (m.normal + view.scaled(0.03 - m.normal.dot(view))).unit_or(geometric)
+                }
+                let facing = unit_clamp(m.normal.dot(view))
+                if m.body == .Glass {
+                    let reflect = fresnel(0.05, facing)
+                    if !paned[i] {
+                        light[i] = light[i] + through[i] * w.glance(s, nudge(p, geometric), d.mirrored(m.normal), skip).scaled(reflect)
+                        paned[i] = true
+                    }
+                    through[i] = through[i] * vec3(0.93, 0.96, 0.955).scaled(1.0 - reflect) + vec4_one().scaled(1.0 + travelled)
+                    onward.set(i, nudge(p, all(0.0) - geometric))
+                    turned.set(i, d)
+                    continue
+                }
+                if m.body == .Mirror {
+                    through[i] = through[i] * vec3(0.86, 0.88, 0.88) + vec4_one().scaled(1.0 + travelled)
+                    onward.set(i, nudge(p, geometric))
+                    turned.set(i, d.mirrored(m.normal))
+                    continue
+                }
+                w.light_up(f, past, s, mut block, mut sun, Spot { p, geometric, view, facing, surface: m, room: skin.room, lamp: skin.finish == .Lamp, skip, through: through[i], light: light[i], travelled }, i, ((x + y) / 2 + lane_x(i) / 2 + lane_y(i) / 2 + s.tick) & 1 == 0)
+            }
+        }
+        let left: u32 = 0
+        for g in 0..GROUPS { left |= onward.live[g] }
+        if left == 0 { break }
+        beam.origin = onward.rays()
+        beam.direction = turned.rays()
+        beam.live = onward.live
+        beam.reach = [wide(5000.0); 8]
+        beam.face = [std.simd.u32x8.splat(NOTHING); 8]
+        beam.spread = .Loose
+    }
+    if sun.any {
+        let rays = Beam {
+            origin: sun.origin.rays(), direction: sun.toward.rays(), reach: [wide(2000.0); 8], face: [std.simd.u32x8.splat(NOTHING); 8]
+            live: sun.origin.live, skip: SHAFT_FACE | GLASS_FACE, spread: .Loose, shadow: true
+        }
+        w.unblocked(mut rays)
+        for g in 0..GROUPS {
+            let rest = rays.live[g]
+            while rest != 0 {
+                let i = g * 8 + rest.trailing_zeros().to_u64()
+                rest &= rest - 1
+                block.sharp[i] = block.sharp[i] + sun.colour[i]
+            }
+        }
+    }
+}
+
+fn World.follow_shafts(w: World, mut b: Beam, shafts: [u32; 8]) {
+    let lanes = b.live
+    let mixed: u32 = 0
+    for g in 0..GROUPS {
+        mixed |= lanes[g] & shafts[g]
+        b.live[g] = lanes[g] & (shafts[g] ^ 255)
+    }
+    b.skip = CANOPY_FACE | SHAFT_FACE
+    w.follow(mut b)
+    if mixed != 0 {
+        for g in 0..GROUPS { b.live[g] = lanes[g] & shafts[g] }
+        b.skip = CANOPY_FACE
+        w.follow(mut b)
+        b.live = lanes
+    }
+}
+
+@derive(Copy)
+struct Spot {
+    p: simd<f32, 4>
+    geometric: simd<f32, 4>
+    view: simd<f32, 4>
+    facing: f32
+    surface: Surface
+    room: u16
+    lamp: bool
+    skip: u32
+    through: simd<f32, 4>
+    light: simd<f32, 4>
+    travelled: f32
+}
+
+@inline fn opaque(c: simd<f32, 4>) -> simd<f32, 4> { c * vec3(1.0, 1.0, 1.0) }
+
+fn Shot.leaning(s: Shot) -> u32 {
+    let across = s.shift.a - 0.5
+    let down = s.shift.b - 0.5
+    if across.abs() > down.abs() { if across < 0.0 { 0 } else { 8 } } else if down < 0.0 { 16 } else { 24 }
+}
+
+fn World.light_up(w: World, f: Field, past: Past, s: Shot, mut block: Block, mut sun: Sunlit, a: Spot, i: u64, even: bool) {
+    let m = a.surface
+    let n = m.normal
+    let metal = m.body == .Metal
+    let through = opaque(a.through)
+    let dim: f32 = if s.indoors && (a.room == NOWHERE || !w.rooms[a.room.to_u64()].enclosed) && !w.within_home(a.p, 0.9) { 0.22 } else { 1.0 }
+    let reflect = if metal { 1.0 } else if m.shine > 0.0 { fresnel(m.shine, a.facing) * (1.0 - 0.55 * m.rough) } else { 0.0 }
+    let tint = if metal { through * m.colour } else { through }
+    let extra = opaque(a.light) + through * m.glow
+    let matte = if metal || a.lamp { all(0.0) } else { (through * m.colour).scaled((1.0 - reflect) * dim) }
+    let crisp = m.rough < 0.06
+    let plain = m.rough > 0.4 && !metal && s.chances.len() < PIXELS
+    let glossy = !crisp && !plain && reflect > 0.0
+    if plain { matte += tint.scaled(reflect * dim) }
+    block.cover[i] = block.cover[i] + matte + vec4_one()
+    if glossy && !a.lamp { block.shine[i] = block.shine[i] + tint.scaled(reflect * dim) }
+    let agrees = true
+    if s.first {
+        block.guide[i] = opaque(n) + vec4_one().scaled(n.dot(a.p))
+        block.place[i] = opaque(a.p) + vec4_one().scaled(a.travelled)
+    } else if block.place[i].w() > 0.0 {
+        let cell = (if s.camera.perspective { a.travelled } else { 1.0 }) / s.camera.scale
+        agrees = (a.p.dot(block.guide[i]) - block.guide[i].w()).abs() < cell + 0.01 && a.geometric.dot(block.guide[i]) > 0.5
+        if !agrees { block.lean[i] += 1u32 << s.leaning() }
+    }
+    if a.lamp {
+        block.sharp[i] = block.sharp[i] + extra.scaled(dim) + vec4_one()
+        return
+    }
+    let turn = s.turn_of(i)
+    let waits = false
+    let prior = if s.chances.len() < PIXELS { LIVE_PRIOR } else { PRIOR }
+    let skip = CANOPY_FACE | GLASS_FACE | a.skip
+    let mirrored = (all(0.0) - a.view).mirrored(n)
+    let above = mirrored.dot(a.geometric) > 0.0
+    let outside = nudge(a.p, a.geometric)
+    if crisp && above && reflect > 0.0 { extra += tint * w.image(f, outside, mirrored, skip).scaled(reflect) }
+    if agrees && turn.picked {
+        if block.soft[i].w() == 0.0 {
+            let kept = if s.first { past.light(a.p, n) } else { all(0.0) }
+            if kept.w() > 0.0 && s.chances.len() < PIXELS && !even { waits = true }
+            block.soft[i] = if kept.w() > 0.0 { kept } else { opaque(f.stored(w, a.p, n, a.room)).scaled(prior) + vec4_one().scaled(prior) }
+        }
+        if glossy && block.gloss[i].w() == 0.0 {
+            let image = if above && m.rough < 0.267 { w.image(f, outside, mirrored, skip) } else { opaque(f.stored(w, a.p, if above { mirrored } else { n }, a.room)) }
+            block.gloss[i] = image.scaled(prior) + vec4_one().scaled(prior)
+        }
+    }
+    let sunlight = s.sky.sun
+    if s.sky.sunny() {
+        if s.sampled && !s.first {
+            let c = s.chances[turn.slot].sun
+            let b = basis(sunlight)
+            let radius = 0.011 * c.a.sqrt()
+            let (sine, cosine) = std.f32.sin_cos(6.2831853 * c.b)
+            sunlight = (sunlight + b.across.scaled(radius * cosine) + b.up.scaled(radius * sine)).unit()
+        }
+        let slope = n.dot(sunlight)
+        let side = a.geometric.dot(sunlight)
+        if m.body == .Leaf { slope = if slope > 0.0 { 0.25 + 0.75 * slope } else { 0.25 - 0.3 * slope } }
+        if slope > 0.0 && (side > 0.0 || m.body == .Leaf) {
+            let beam = s.sky.climate.sun.scaled(slope)
+            let lit = (matte * beam).scaled(INVERSE_PI)
+            if m.rough > 0.09 && reflect > 0.0 {
+                lit += (tint * beam).scaled(specular(a.view, sunlight, n, m.rough, if metal { 0.9 } else { m.shine }) * dim)
+            }
+            sun.any = true
+            sun.colour[i] = lit
+            sun.origin.set(i, if side < 0.0 { nudge(a.p, all(0.0) - a.geometric) } else { outside })
+            sun.toward.set(i, sunlight)
+        }
+    }
+    block.sharp[i] = block.sharp[i] + extra.scaled(dim) + vec4_one()
+    if !agrees || !turn.picked || waits { return }
+    let c = s.chances[turn.slot]
+    let odds: f32 = if metal { 1.0 } else if glossy { reflect.at_least(0.12).at_most(0.85) } else { 0.0 }
+    let light = w.lamp_light(s, a, c)
+    if !metal {
+        let diffuse = opaque(light)
+        let weight: f32 = 0.0
+        if c.pick.b >= odds {
+            weight = 1.0
+            let d = hemisphere(n, c.gather.a, c.gather.b)
+            let above_ground = d.dot(a.geometric) > 0.0
+            if above_ground || m.body == .Leaf {
+                diffuse += w.arriving(f, if above_ground { outside } else { nudge(a.p, all(0.0) - a.geometric) }, d, a.room, skip)
+            }
+        } else { diffuse = all(0.0) }
+        block.soft[i] = block.soft[i] + diffuse + vec4_one().scaled(weight)
+    }
+    if glossy && c.pick.b < odds {
+        let bright = opaque(light).scaled(light.w() / reflect.at_least(0.02))
+        let d = glossy_direction(a.view, n, m.rough, c.gather.a, c.gather.b)
+        if d.dot(a.geometric) > 0.0 { bright += w.arriving(f, outside, d, a.room, skip) }
+        block.gloss[i] = block.gloss[i] + bright + vec4_one()
+    }
+}
+
+fn World.lamp_light(w: World, s: Shot, a: Spot, c: Chances) -> simd<f32, 4> {
+    let sources = w.sources(a.room)
+    let .Some(choice) = w.choose(sources, a.p, a.surface.normal, s.sky.climate.horizon.y(), c.pick.a) else { return all(0.0) }
+    let b = w.beacon(s.sky, sources, choice.source, a.p, c.light.a, c.light.b, c.gather.a)
+    let m = a.surface
+    let slope = b.direction.dot(m.normal)
+    if m.body == .Leaf { slope = if slope > 0.0 { 0.25 + 0.75 * slope } else { 0.25 - 0.3 * slope } }
+    if slope <= 0.0 || b.power.luminance() <= 0.0 || b.direction.dot(a.geometric) <= 0.0 { return all(0.0) }
+    if !b.reaches(w, a.p, a.geometric, a.skip) { return all(0.0) }
+    let gloss: f32 = 0.0
+    if b.glossy && m.rough > 0.09 && (m.shine > 0.0 || m.body == .Metal) {
+        gloss = 3.1415927 * specular(a.view, b.direction, m.normal, m.rough, if m.body == .Metal { 0.9 } else { m.shine })
+    }
+    b.power.scaled(slope * INVERSE_PI * choice.share) + vec4_one().scaled(gloss)
+}
+
+fn World.arriving(w: World, f: Field, origin: simd<f32, 4>, d: simd<f32, 4>, room: u16, skip: u32) -> simd<f32, 4> {
+    let hit = w.nearest(Ray { origin, direction: d, limit: 2000.0, skip })
+    if hit.face == NOTHING { w.open_sky(f.sky, d, room) } else { opaque(w.bounced(f, origin, d, hit, skip)) }
+}
+
+fn World.image(w: World, f: Field, origin: simd<f32, 4>, d: simd<f32, 4>, skip: u32) -> simd<f32, 4> {
+    let hit = w.nearest(Ray { origin, direction: d, limit: 400.0, skip })
+    if hit.face == NOTHING { return f.sky.reflected(d) }
+    let skin = w.shapes.skins[hit.face.to_u64()]
+    if skin.finish == .Lamp { return w.linear(skin.colour) * vec3(2.6, 2.1, 1.5) }
+    opaque(w.bounced(f, origin, d, hit, skip))
+}
+
+fn World.glance(w: World, s: Shot, origin: simd<f32, 4>, d: simd<f32, 4>, skip: u32) -> simd<f32, 4> {
+    let hit = w.nearest(Ray { origin, direction: d, limit: 300.0, skip: skip | CANOPY_FACE | GLASS_FACE })
+    if hit.face != NOTHING { return w.linear(w.shapes.skins[hit.face.to_u64()].colour).scaled(if w.ceilings { 0.3 } else { 0.8 }) }
+    if w.ceilings || w.rooms.len() > 0 { s.sky.around(d) } else { s.sky.picture(d, false) }
+}
+
+fn World.backdrop(w: World, f: Field, s: Shot, mut block: Block, i: u64, from: simd<f32, 4>, d: simd<f32, 4>, bounce: u64, through: simd<f32, 4>, light: simd<f32, 4>, skip: u32) {
+    if s.first {
+        block.guide[i] = all(0.0)
+        block.place[i] = vec4_one().scaled(-1.0)
+    }
+    if s.camera.perspective {
+        let c = s.sky.picture(d, bounce == 0)
+        if bounce == 0 { c = c.scaled(match w.hour { .Night => 0.3, .Sunset => 0.72, .Day => 1.0 }) }
+        if s.indoors { c = c.scaled(0.34) }
+        block.sky[i] = block.sky[i] + opaque(light) + opaque(through) * c
+        block.sharp[i] = block.sharp[i] + vec4_one()
+        block.cover[i] = block.cover[i] + vec4_one()
+        return
+    }
+    if s.first { block.guide[i] = vec3(0.0, 0.0, -1.0) }
+    let shade: f32 = 1.0
+    let turn = s.turn_of(i)
+    if bounce == 0 && skip != 0 && d.z() < 0.0 && (turn.picked || !s.sampled) {
+        let p = from + d.scaled((w.ground - from.z()) / d.z())
+        let sunny = s.sky.sunny() && w.rooms.len() == 0
+        let ignore = SHAFT_FACE | CANOPY_FACE
+        let sky: f32 = 0.0
+        if s.sampled && !s.first {
+            let c = s.chances[turn.slot].gather
+            let up = hemisphere(vec3(0.0, 0.0, 1.0), c.a, c.b)
+            sky = if w.blocks(Ray { origin: p + vec3(0.0, 0.0, 0.002), direction: up, limit: 400.0, skip: ignore }) { 0.12 } else if w.rooms.len() > 0 { s.sky.studio_share(up) } else { 1.0 }
+        } else {
+            let g = f.grids[0]
+            let far = (g.start.x() - p.x()).at_least(p.x() - g.start.x() - g.step.x() * (g.wide - 1).to_f32()).at_least((g.start.y() - p.y()).at_least(p.y() - g.start.y() - g.step.y() * (g.deep - 1).to_f32()))
+            let open = unit_clamp(f.openness(w, p))
+            let fade = 1.0 - unit_clamp(far / 24.0)
+            sky = 1.0 - (1.0 - open) * fade * fade * 0.88
+        }
+        shade = sky
+        if sunny { shade = 0.5 * sky + if w.blocks(Ray { origin: p + vec3(0.0, 0.0, 0.002), direction: s.sky.sun, limit: 2000.0, skip: ignore }) { 0.0 } else { 0.5 } }
+    }
+    block.sky[i] = block.sky[i] + vec4_one().scaled(shade)
+    block.sharp[i] = block.sharp[i] + vec4_one()
+}

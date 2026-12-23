@@ -1,0 +1,327 @@
+namespace light
+
+const SLOT: u64 = 8
+const LEAF_SIZE: u64 = 4
+const BINS: u64 = 16
+const LEAF_BIT: u32 = 0x8000_0000
+const NOTHING: u32 = 0xffff_ffff
+const FAR: f32 = 1e30
+
+const LEAF_FACE: u32 = 0x0800_0000
+const SHAFT_FACE: u32 = 0x1000_0000
+const CANOPY_FACE: u32 = 0x2000_0000
+const GLASS_FACE: u32 = 0x4000_0000
+const LAMP_FACE: u32 = 0x8000_0000
+const FACE_MASK: u32 = 0x07ff_ffff
+const KIND_MASK: u32 = 0xf800_0000
+
+@derive(Copy)
+struct Node {
+    bounds: [simd<f32, 8>; 6]
+    child: [u32; 8]
+}
+
+@derive(Copy)
+struct Pack {
+    corner: [simd<f32, 4>; 3]
+    across: [simd<f32, 4>; 3]
+    up: [simd<f32, 4>; 3]
+    limit: simd<f32, 4>
+    tag: [u32; 4]
+}
+
+@derive(Copy)
+struct Skin {
+    normal: simd<f32, 4>
+    flat: simd<f32, 4>
+    colour: u32
+    shape: u32
+    room: u16
+    finish: Finish
+}
+
+struct Tree {
+    nodes: Vec<Node> = []
+    packs: Vec<Pack> = []
+}
+
+@derive(Copy)
+struct Box {
+    low: simd<f32, 4>
+    high: simd<f32, 4>
+}
+
+@inline fn Box.empty() -> Box { Box { low: all(FAR), high: all(-FAR) } }
+@inline fn Box.join(a: Box, b: Box) -> Box { Box { low: a.low.min(b.low), high: a.high.max(b.high) } }
+@inline fn Box.area(b: Box) -> f32 { (b.high - b.low).area() }
+
+@derive(Copy)
+struct Part {
+    box: Box
+    start: u64
+    end: u64
+}
+
+@inline fn Part.count(p: Part) -> u64 { p.end - p.start }
+
+@derive(Copy)
+struct Bin {
+    box: Box
+    count: u64
+}
+
+fn bounds_of(boxes: [Box]) -> Box {
+    let sum = Box.empty()
+    for b in boxes { sum = sum.join(b) }
+    sum
+}
+
+@inline fn packs_for(count: u64) -> f32 { ((count + LEAF_SIZE - 1) / LEAF_SIZE).to_f32() }
+
+@overflow(wrap)
+fn split(mut boxes: [Box], part: Part) -> (Part, Part) {
+    let low = all(FAR)
+    let high = all(-FAR)
+    for i in part.start..part.end {
+        let middle = boxes[i].low + boxes[i].high
+        low = low.min(middle)
+        high = high.max(middle)
+    }
+    let extent = high - low
+    let scale = all(BINS.to_f32() * 0.9999) / extent.max(all(1e-6))
+    let empty = Bin { box: Box.empty(), count: 0 }
+    let bins: [Bin; 48] = [empty; 48]
+    for i in part.start..part.end {
+        let b = boxes[i]
+        let at = ((b.low + b.high - low) * scale).to_i32().to_array()
+        for axis in 0..3u64 {
+            let slot = axis * BINS + at[axis].to_u64()
+            bins[slot].box = bins[slot].box.join(b)
+            bins[slot].count += 1
+        }
+    }
+    let best = FAR
+    let best_axis: u64 = 3
+    let best_bin: u64 = 0
+    let left = Box.empty()
+    let right = Box.empty()
+    for axis in 0..3u64 {
+        if extent.lane(axis) < 1e-6 { continue }
+        let first = axis * BINS
+        let after: [Bin; 16] = [empty; 16]
+        let side = empty
+        let i = BINS
+        while i > 1 {
+            i -= 1
+            side = Bin { box: side.box.join(bins[first + i].box), count: side.count + bins[first + i].count }
+            after[i] = side
+        }
+        side = empty
+        for i in 1..BINS {
+            side = Bin { box: side.box.join(bins[first + i - 1].box), count: side.count + bins[first + i - 1].count }
+            if side.count == 0 || after[i].count == 0 { continue }
+            let cost = side.box.area() * packs_for(side.count) + after[i].box.area() * packs_for(after[i].count)
+            if cost < best {
+                best = cost
+                best_axis = axis
+                best_bin = i
+                left = side.box
+                right = after[i].box
+            }
+        }
+    }
+    if best_axis == 3 {
+        let middle = part.start + part.count() / 2
+        let a = Part { box: bounds_of(boxes[part.start..middle]), start: part.start, end: middle }
+        return (a, Part { box: bounds_of(boxes[middle..part.end]), start: middle, end: part.end })
+    }
+    let edge = low.lane(best_axis)
+    let step = scale.lane(best_axis)
+    let i = part.start
+    let j = part.end
+    while i < j {
+        let b = boxes[i]
+        if ((b.low.lane(best_axis) + b.high.lane(best_axis) - edge) * step).to_i32().to_u64() < best_bin {
+            i += 1
+        } else {
+            j -= 1
+            boxes[i] = boxes[j]
+            boxes[j] = b
+        }
+    }
+    (Part { box: left, start: part.start, end: i }, Part { box: right, start: i, end: part.end })
+}
+
+@derive(Copy)
+struct Family {
+    parts: [Part; 8]
+    count: u64
+}
+
+fn widen(mut boxes: [Box], root: Part) -> Family {
+    let family = Family { parts: [root; 8], count: 1 }
+    while family.count < SLOT {
+        let largest = SLOT
+        let size: f32 = -1.0
+        for i in 0..family.count {
+            let p = family.parts[i]
+            if p.count() > LEAF_SIZE && p.box.area() > size {
+                size = p.box.area()
+                largest = i
+            }
+        }
+        if largest == SLOT { break }
+        let (a, b) = split(mut boxes, family.parts[largest])
+        family.parts[largest] = a
+        family.parts[family.count] = b
+        family.count += 1
+    }
+    family
+}
+
+fn Family.node(f: Family) -> Node {
+    let sides: [[f32; 8]; 6] = [[FAR; 8], [-FAR; 8], [FAR; 8], [-FAR; 8], [FAR; 8], [-FAR; 8]]
+    for i in 0..f.count {
+        let b = f.parts[i].box
+        for axis in 0..3u64 {
+            sides[axis * 2][i] = b.low.lane(axis)
+            sides[axis * 2 + 1][i] = b.high.lane(axis)
+        }
+    }
+    let bounds: [simd<f32, 8>; 6] = [wide(0.0); 6]
+    for i in 0..6u64 { bounds[i] = std.simd.f32x8.from_array(sides[i]) }
+    Node { bounds, child: [NOTHING; 8] }
+}
+
+fn tag_of(faces: [Face], base: u64, index: u64) -> u32 {
+    let p = faces[index].paint
+    let kind: u32 = match p.finish { .Leaf => LEAF_FACE, .Glass => GLASS_FACE, .Lamp => LAMP_FACE, _ => 0 }
+    let layer: u32 = match p.layer { .Visible => 0, .Shaft => SHAFT_FACE, .Canopy => CANOPY_FACE }
+    (base + index).to_u32() | kind | layer
+}
+
+fn pack(faces: [Face], base: u64, boxes: [Box], part: Part) -> Pack {
+    let sides: [[f32; 4]; 9] = [[0.0; 4]; 9]
+    let limit: [f32; 4] = [-1.0; 4]
+    let tag: [u32; 4] = [0; 4]
+    for i in 0..part.count() {
+        let index = boxes[part.start + i].low.w().to_u64()
+        let f = faces[index]
+        for axis in 0..3u64 {
+            sides[axis][i] = f.corner.lane(axis)
+            sides[axis + 3][i] = f.across.lane(axis)
+            sides[axis + 6][i] = f.up.lane(axis)
+        }
+        limit[i] = if f.quad { 2.1 } else { 1.000001 }
+        tag[i] = tag_of(faces, base, index)
+    }
+    let row: [simd<f32, 4>; 9] = [all(0.0); 9]
+    for i in 0..9u64 { row[i] = std.simd.f32x4.from_array(sides[i]) }
+    Pack {
+        corner: [row[0], row[1], row[2]], across: [row[3], row[4], row[5]], up: [row[6], row[7], row[8]]
+        limit: std.simd.f32x4.from_array(limit), tag
+    }
+}
+
+@derive(Copy)
+struct Pending {
+    part: Part
+    node: u64
+    slot: u64
+}
+
+fn grow(mut tree: Tree, faces: [Face], base: u64, mut boxes: [Box], mut pending: Vec<Pending>, crop: u64, mut later: Vec<Pending>) {
+    let at = pending[pending.len() - 1]
+    pending.truncate(pending.len() - 1)
+    let family = widen(mut boxes, at.part)
+    let index = tree.nodes.len()
+    tree.nodes.push(family.node())
+    if at.node < index { tree.nodes[at.node].child[at.slot] = index.to_u32() }
+    for i in 0..family.count {
+        let p = family.parts[i]
+        if p.count() <= LEAF_SIZE {
+            tree.nodes[index].child[i] = tree.packs.len().to_u32() | LEAF_BIT
+            tree.packs.push(pack(faces, base, boxes, p))
+        } else if p.count() <= crop {
+            later.push(Pending { part: p, node: index, slot: i })
+        } else {
+            pending.push(Pending { part: p, node: index, slot: i })
+        }
+    }
+}
+
+struct Branch {
+    from: Pending
+    tree: Tree
+}
+
+struct Growth {
+    faces: Vec<Face>
+    base: u64
+    boxes: Vec<Box>
+    tree: Tree = Tree {}
+    pending: Vec<Pending> = []
+    later: Vec<Pending> = []
+    crop: u64
+    grafted: u64 = 0
+}
+
+fn Growth.over(move faces: Vec<Face>, base: u64) -> Growth {
+    let count = faces.len()
+    let boxes: Vec<Box> = Vec.with_capacity(count)
+    for i in 0..count {
+        let f = faces[i]
+        let b = f.corner + f.across
+        let c = f.corner + f.up
+        let d = if f.quad { b + f.up } else { b }
+        let low = f.corner.min(b).min(c.min(d))
+        let high = f.corner.max(b).max(c.max(d))
+        boxes.push(Box { low: low + std.simd.f32x4.from_array([0.0, 0.0, 0.0, i.to_f32()]), high })
+    }
+    let g = Growth { faces: move faces, base, boxes: move boxes, crop: std.num.max(count / 64, 256) }
+    if count > 0 {
+        g.pending.push(Pending { part: Part { box: bounds_of(g.boxes), start: 0, end: count }, node: 0, slot: 0 })
+    } else if base == 0 {
+        g.tree.nodes.push(Family { parts: [Part { box: Box.empty(), start: 0, end: 0 }; 8], count: 0 }.node())
+    }
+    g
+}
+
+fn Growth.advance(mut g: Growth, deadline: u64) -> bool needs { std.tasks.Tasks, std.sys.Clock } {
+    while g.pending.len() > 0 {
+        if std.sys.Clock.now() >= deadline { return false }
+        grow(mut g.tree, g.faces, g.base, mut g.boxes, mut g.pending, g.crop, mut g.later)
+    }
+    let batch = 4 * workers()
+    while g.grafted < g.later.len() {
+        if std.sys.Clock.now() >= deadline { return false }
+        let end = std.num.min(g.grafted + batch, g.later.len())
+        let branches: Vec<Branch> = [Branch { from: p, tree: Tree {} } for p in g.later[g.grafted..end]]
+        share(mut branches[..], 1) { _, mut own =>
+            let part = own[0].from.part
+            let boxes = g.boxes[part.start..part.end].to_vec()
+            let pending: Vec<Pending> = [Pending { part: Part { box: part.box, start: 0, end: part.count() }, node: 0, slot: 0 }]
+            let none: Vec<Pending> = []
+            while pending.len() > 0 { grow(mut own[0].tree, g.faces, g.base, mut boxes, mut pending, 0, mut none) }
+        }
+        for b in branches { g.tree.graft(b) }
+        g.grafted = end
+    }
+    true
+}
+
+fn Tree.graft(mut tree: Tree, b: Branch) {
+    let node = tree.nodes.len().to_u32()
+    let leaf = tree.packs.len().to_u32()
+    tree.nodes[b.from.node].child[b.from.slot] = node
+    for n in b.tree.nodes {
+        let moved = n
+        for i in 0..SLOT {
+            let c = n.child[i]
+            if c == NOTHING { continue }
+            moved.child[i] = if (c & LEAF_BIT) != 0 { c + leaf } else { c + node }
+        }
+        tree.nodes.push(moved)
+    }
+    tree.packs.append_copy(b.tree.packs)
+}

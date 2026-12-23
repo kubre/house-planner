@@ -1,0 +1,83 @@
+namespace light
+
+const LEAF_PICTURE: u64 = 192
+const LEAF_PICTURES: u64 = 4
+
+struct Dice { state: u32 }
+
+@overflow(wrap)
+fn Dice.roll(mut d: Dice) -> f64 {
+    d.state = 1664525 * d.state + 1013904223
+    (d.state >> 8).to_f64() / 16777216.0
+}
+
+struct Blade {
+    x: f64
+    y: f64
+    angle: f64
+    length: f64
+    radius: f64
+    tone: f64
+}
+
+fn Blade.draw(b: Blade, mut picture: [u8]) {
+    let u = b.angle.cos()
+    let v = b.angle.sin()
+    let edge = LEAF_PICTURE.to_f64()
+    let middle_x = b.x + u * b.length * 0.5
+    let middle_y = b.y + v * b.length * 0.5
+    let half_x = (u * b.length).abs() * 0.5 + v.abs() * b.radius
+    let half_y = (v * b.length).abs() * 0.5 + u.abs() * b.radius
+    let left = (middle_x - half_x).max(0.0).to_u64()
+    let right = (middle_x + half_x + 1.0).min(edge).max(0.0).to_u64()
+    let bottom = (middle_y - half_y).max(0.0).to_u64()
+    let top = (middle_y + half_y + 1.0).min(edge).max(0.0).to_u64()
+    for j in bottom..top {
+        for i in left..right {
+            let dx = i.to_f64() + 0.5 - b.x
+            let dy = j.to_f64() + 0.5 - b.y
+            let along = (dx * u + dy * v) / b.length
+            if along < 0.0 || along > 1.0 { continue }
+            let across = dy * u - dx * v
+            if across.abs() > b.radius * 4.0 * along * (1.0 - along) { continue }
+            let side: f64 = if across > 0.0 { 9.0 } else { -9.0 }
+            picture[j * LEAF_PICTURE + i] = (b.tone + along * 22.0 + side).max(1.0).min(255.0).to_u8()
+        }
+    }
+}
+
+fn draw_foliage(mut picture: [u8], variant: u32) {
+    let dice = Dice { state: 4321 + variant * 120071 }
+    let middle = LEAF_PICTURE.to_f64() * 0.5
+    for i in 0..38u64 {
+        let angle = i.to_f64() * 2.39996 + dice.roll() * 0.43
+        let length = if i < 9 { 9.0 + dice.roll() * 21.0 } else { 21.0 + 46.0 * dice.roll().sqrt() }
+        if i % 3 == 0 {
+            Blade { x: middle, y: middle, angle, length: length + 6.0, radius: 0.74, tone: 93.0 }.draw(mut picture)
+        }
+        let x = middle + angle.cos() * length
+        let y = middle + angle.sin() * length
+        for _ in 0..4u64 {
+            let direction = angle + (dice.roll() - 0.5) * 3.9
+            let spread = dice.roll() * 18.0
+            let u = x + direction.cos() * spread
+            let v = y + direction.sin() * spread
+            Blade { x, y, angle: direction, length: spread + 2.0, radius: 0.78, tone: 92.0 }.draw(mut picture)
+            let tone = (74.0 + dice.roll() * 84.0 + v * 0.2).floor()
+            for _ in 0..9u64 {
+                let leaf = direction + (dice.roll() - 0.5) * 5.4
+                let shade = tone + (dice.roll() * 53.0).floor() - 23.0
+                let radius = 1.85 + dice.roll() * 2.1
+                let size = 6.0 + dice.roll() * 10.0
+                Blade { x: u, y: v, angle: leaf, length: size, radius, tone: shade }.draw(mut picture)
+            }
+        }
+    }
+}
+
+fn foliage() -> Vec<u8> {
+    let size = LEAF_PICTURE * LEAF_PICTURE
+    let pictures: Vec<u8> = Vec.filled(size * LEAF_PICTURES, 0)
+    for i in 0..LEAF_PICTURES { draw_foliage(mut pictures[i * size..(i + 1) * size], i.to_u32()) }
+    pictures
+}

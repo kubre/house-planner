@@ -1,0 +1,11 @@
+namespace light
+
+@inline fn workers() -> u64 needs { std.tasks.Tasks } { 1 }
+
+fn share<T: std.Portable>(mut items: [T], size: u64, work: |u64, mut [T]| -> () from {}) needs { std.tasks.Tasks } {
+    let count = items.len()
+    for part in 0..(count + size - 1) / size {
+        let from = part * size
+        work(part, mut items[from..std.num.min(from + size, count)])
+    }
+}

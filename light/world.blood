@@ -1,0 +1,309 @@
+namespace light
+
+const NOWHERE: u16 = 0xffff
+const STOREY: f32 = 10.0
+
+struct World {
+    fixed: Tree = Tree {}
+    moving: Tree = Tree {}
+    shapes: Shapes = Shapes {}
+    still: Extent = Extent { faces: 0, curves: 0, leaves: 0 }
+    tones: Vec<f32> = []
+    rooms: Vec<Room> = []
+    shafts: Vec<Shaft> = []
+    porch: Option<Lamp> = .None
+    hour: Hour = .Day
+    sun: simd<f32, 4>
+    extent: simd<f32, 4>
+    key: u64 = 0
+    ground: f32 = 0.0
+    floor: f32 = 0.0
+    ceilings: bool = false
+    overhead: bool = false
+}
+
+@derive(Copy, Eq)
+struct Extent { faces: u64, curves: u64, leaves: u64 }
+
+fn decode(value: f32) -> f32 { if value <= 0.04045 { value / 12.92 } else { ((value + 0.055) / 1.055).pow(2.4) } }
+
+fn decoding_table() -> Vec<f32> {
+    let table: Vec<f32> = Vec.with_capacity(256)
+    for i in 0..256u64 { table.push(decode(i.to_f32() / 255.0)) }
+    table
+}
+
+@inline fn World.linear(w: World, c: u32) -> simd<f32, 4> {
+    vec3(w.tones[((c >> 16) & 255).to_u64()], w.tones[((c >> 8) & 255).to_u64()], w.tones[(c & 255).to_u64()])
+}
+
+@inline fn greyed(c: simd<f32, 4>, part: f32) -> simd<f32, 4> {
+    let grey = c.luminance()
+    c.mix(vec3(grey, grey, grey), part)
+}
+
+fn World.flat_colour(w: World, p: Paint) -> simd<f32, 4> {
+    let c = w.linear(p.colour)
+    match p.finish {
+        .Leaf => greyed(c.scaled(0.58), 0.16) * vec3(0.68, 0.82, 0.52)
+        .Mirror => vec3(0.86, 0.88, 0.88)
+        .Window => if w.hour == .Night { greyed(c.scaled(0.86), 0.1) } else { vec3(0.215, 0.22, 0.2175) }
+        .Steel => c.scaled(0.92) + vec3(0.04, 0.04, 0.04)
+        .Grass => greyed(greyed(c.scaled(0.86), 0.1), 0.1).scaled(0.55)
+        .Road => greyed(c.scaled(0.86), 0.1).scaled(0.62)
+        _ => greyed(c.scaled(0.86), 0.1)
+    }
+}
+
+fn World.of(scene: Scene) -> World {
+    let w = World {
+        tones: decoding_table(), rooms: scene.rooms.clone(), shafts: scene.shafts.clone(), porch: scene.porch, hour: scene.hour, sun: scene.sun
+        extent: scene.extent, key: scene.light_key, ground: scene.ground, floor: scene.floor, ceilings: scene.ceilings, overhead: scene.overhead
+    }
+    w.dress(scene.mesh)
+    w.still = Extent { faces: scene.mesh.faces.len(), curves: scene.mesh.curves.len(), leaves: scene.mesh.leaves.len() }
+    w
+}
+
+fn World.dress(mut w: World, mesh: Mesh) {
+    let curve = w.still.curves.to_u32()
+    let leaf = w.still.leaves.to_u32()
+    w.shapes.skins.truncate(w.still.faces)
+    w.shapes.curves.truncate(w.still.curves)
+    w.shapes.leaves.truncate(w.still.leaves)
+    for f in mesh.faces {
+        let shape = f.paint.shape ?? NOTHING
+        if shape != NOTHING { shape += if f.paint.finish == .Leaf { leaf } else { curve } }
+        w.shapes.skins.push(Skin {
+            normal: f.across.cross(f.up).unit_or(vec3(0.0, 0.0, 1.0)), flat: w.flat_colour(f.paint)
+            colour: f.paint.colour, shape, room: f.paint.room ?? NOWHERE, finish: f.paint.finish
+        })
+    }
+    w.shapes.curves.append_copy(mesh.curves)
+    w.shapes.leaves.append_copy(mesh.leaves)
+}
+
+fn World.similar(a: World, b: World) -> bool {
+    let turned = a.sun - b.sun
+    let grown = a.extent - b.extent
+    if a.hour != b.hour || turned.dot(turned) + grown.dot(grown) > 0.0 || a.ceilings != b.ceilings || a.rooms.len() != b.rooms.len() { return false }
+    for i in 0..a.rooms.len() {
+        let p = a.rooms[i]
+        let q = b.rooms[i]
+        if p.x != q.x || p.y != q.y || p.width != q.width || p.depth != q.depth || p.base != q.base || p.dimmer != q.dimmer { return false }
+    }
+    true
+}
+
+fn World.nearest(w: World, r: Ray) -> Hit {
+    let hit = w.fixed.nearest(w.shapes, r, Hit { distance: r.limit, face: NOTHING })
+    if w.moving.nodes.len() == 0 { hit } else { w.moving.nearest(w.shapes, r, hit) }
+}
+
+fn World.blocks(w: World, r: Ray) -> bool { w.fixed.blocks(w.shapes, r) || w.moving.blocks(w.shapes, r) }
+
+fn World.follow(w: World, mut b: Beam) {
+    w.fixed.follow(w.shapes, mut b)
+    w.moving.follow(w.shapes, mut b)
+}
+
+fn World.unblocked(w: World, mut b: Beam) {
+    w.fixed.unblocked(w.shapes, mut b, 1.0)
+    if w.moving.nodes.len() > 0 { w.moving.unblocked(w.shapes, mut b, 1.0) }
+}
+
+@inline fn Room.holds(r: Room, p: simd<f32, 4>) -> bool {
+    p.x() > r.x && p.y() > r.y && p.x() < r.x + r.width && p.y() < r.y + r.depth && p.z() > r.base - 0.6 && p.z() < r.base + 9.6
+}
+
+fn World.room_at(w: World, p: simd<f32, 4>, guess: u16) -> u16 {
+    if guess != NOWHERE && w.rooms[guess.to_u64()].holds(p) { return guess }
+    for i in 0..w.rooms.len() { if w.rooms[i].holds(p) { return i.to_u16() } }
+    NOWHERE
+}
+
+fn World.within_home(w: World, p: simd<f32, 4>, margin: f32) -> bool {
+    for r in w.rooms {
+        if r.enclosed && p.x() > r.x - margin && p.y() > r.y - margin && p.x() < r.x + r.width + margin && p.y() < r.y + r.depth + margin
+            && p.z() > r.base - margin && p.z() < r.base + STOREY { return true }
+    }
+    false
+}
+
+fn World.through_shaft(w: World, origin: simd<f32, 4>, direction: simd<f32, 4>) -> bool {
+    if direction.z() >= 0.0 { return false }
+    let p = origin + direction.scaled((w.floor - origin.z()) / direction.z())
+    for s in w.shafts { if p.x() > s.x && p.y() > s.y && p.x() < s.x + s.width && p.y() < s.y + s.depth { return true } }
+    false
+}
+
+fn Curve.normal(c: Curve, p: simd<f32, 4>, flat: simd<f32, 4>) -> simd<f32, 4> {
+    if c.curvature.z() == 0.0 && flat.z().abs() > 0.99 { return flat }
+    let z = p.z() - c.center.z()
+    let away = p - c.center - vec3(c.lean_x * z, c.lean_y * z, 0.0)
+    let past = (away.min(c.core) .max(all(0.0) - c.core))
+    let n = (away - past) * c.curvature
+    let turned = n - vec3(0.0, 0.0, c.lean_x * n.x() + c.lean_y * n.y())
+    let size = turned.dot(turned)
+    if size < 1e-9 { return flat }
+    turned.scaled((if turned.dot(flat) < 0.0 { -1.0 } else { 1.0 }) / size.sqrt())
+}
+
+@inline fn nudge(p: simd<f32, 4>, n: simd<f32, 4>) -> simd<f32, 4> {
+    p + n.scaled(0.0009 + p.x().abs().at_least(p.y().abs()).at_least(p.z().abs()) * 4e-6)
+}
+
+@derive(Copy, Eq)
+enum Body { Matte, Metal, Mirror, Glass, Leaf }
+
+@derive(Copy)
+struct Surface {
+    normal: simd<f32, 4>
+    colour: simd<f32, 4>
+    glow: simd<f32, 4>
+    rough: f32
+    shine: f32
+    body: Body
+}
+
+fn World.leaf_surface(w: World, skin: Skin, p: simd<f32, 4>, n: simd<f32, 4>) -> Surface {
+    let leaf = w.shapes.leaves[skin.shape.to_u64()]
+    let away = p - leaf.center
+    let x = away.dot(leaf.across) / leaf.across.dot(leaf.across)
+    let y = away.dot(leaf.up) / leaf.up.dot(leaf.up)
+    let tone = w.shapes.leaf_tone(leaf, away).to_f32() / 200.0
+    let side = leaf.across.unit_or(vec3(1.0, 0.0, 0.0))
+    let rise = leaf.up.unit_or(vec3(0.0, 0.0, 1.0))
+    let lean = n.scaled(0.55) + side.scaled(x * 0.75 + (tone - 0.6) * 0.7) + rise.scaled(y * 0.65) + vec3(0.0, 0.0, 0.4)
+    Surface {
+        normal: lean.unit_or(n), colour: greyed(w.linear(skin.colour).scaled(0.34 + 0.66 * tone * tone), 0.16) * vec3(0.68, 0.82, 0.52)
+        glow: all(0.0), rough: 1.0, shine: 0.0, body: .Leaf
+    }
+}
+
+@inline fn shifted(channel: u32, change: i32) -> u64 { std.num.clamp(channel.to_i32() + change, 0, 255).to_u64() }
+
+fn World.surface(w: World, skin: Skin, p: simd<f32, 4>, n: simd<f32, 4>, footprint: f32) -> Surface {
+    let f = skin.finish
+    if f == .Leaf { return w.leaf_surface(skin, p, n) }
+    let s = Surface { normal: n, colour: skin.flat, glow: all(0.0), rough: 1.0, shine: 0.0, body: .Matte }
+    let varied = !f.is_flat() || f == .Marble || f == .Chip
+    if varied && (footprint < 0.6 || f == .Oak) {
+        let corner: Option<simd<f32, 4>> = if skin.room == NOWHERE { .None } else { .Some(vec3(w.rooms[skin.room.to_u64()].x, w.rooms[skin.room.to_u64()].y, 0.0)) }
+        let change = (f.variation(p, corner) * (0.05 / footprint).at_most(1.0)).to_i32()
+        if change != 0 {
+            let c = vec3(w.tones[shifted((skin.colour >> 16) & 255, change)], w.tones[shifted((skin.colour >> 8) & 255, change)], w.tones[shifted(skin.colour & 255, change)])
+            s.colour = greyed(c.scaled(0.86), 0.1)
+            if f == .Grass { s.colour = greyed(s.colour, 0.1).scaled(0.55) }
+            if f == .Road { s.colour = s.colour.scaled(0.62) }
+        }
+    }
+    if f == .Brick && footprint < 0.2 {
+        let row = p.z() / 0.36
+        let u = (p.x() + p.y()) / 0.94 + (row.floor().to_i32() & 1).to_f32() * 0.5
+        let blur = footprint / 0.36
+        let joint = groove(u, 0.01, 0.01 + blur * 0.4).at_least(groove(row, 0.026, 0.01 + blur))
+        s.colour = s.colour.mix(vec3(0.5, 0.46, 0.4), joint * 0.55 * (1.0 - footprint * 5.0))
+    }
+    s.normal = f.bumped(p, n, footprint)
+    match f {
+        .Lamp => s.glow = w.lamp_glow(skin)
+        .Glass => {
+            s.body = .Glass
+            s.shine = 0.04
+            s.rough = 0.0
+        }
+        .Mirror => s.body = .Mirror
+        .Window => {
+            let fold = 0.5 + 0.5 * ((p.x() + p.y()) * 19.477874).sin()
+            s.shine = 0.2
+            s.rough = 0.0
+            if w.hour == .Night {
+                let height = p.z() - (p.z() * 0.1).floor() * 10.0
+                s.glow = vec3(0.42, 0.2562, 0.1134).scaled(0.38 + 0.5 * unit_clamp(height * 0.13) + 0.16 * fold)
+            } else { s.colour = vec3(0.13, 0.14, 0.145) + vec3(0.17, 0.16, 0.145).scaled(fold) }
+        }
+        .Frosted => {
+            s.shine = 0.05
+            s.rough = 0.35
+            if w.hour == .Night { s.glow = vec3(0.24, 0.168, 0.0912) }
+        }
+        .Steel => {
+            s.body = .Metal
+            s.rough = 0.27
+        }
+        _ => {
+            let g = f.gloss()
+            s.shine = g.shine
+            s.rough = g.rough
+        }
+    }
+    s
+}
+
+@derive(Copy)
+struct Gloss { shine: f32, rough: f32 }
+
+fn Finish.gloss(f: Finish) -> Gloss {
+    match f {
+        .Enamel => Gloss { shine: 0.055, rough: 0.04 }
+        .Polished => Gloss { shine: 0.05, rough: 0.1 }
+        .Glazed => Gloss { shine: 0.055, rough: 0.05 }
+        .Oak => Gloss { shine: 0.04, rough: 0.36 }
+        .Timber | .Slat => Gloss { shine: 0.04, rough: 0.42 }
+        .Marble => Gloss { shine: 0.05, rough: 0.13 }
+        .Chip => Gloss { shine: 0.045, rough: 0.24 }
+        .Stone => Gloss { shine: 0.04, rough: 0.34 }
+        .JadeTile | .ClayTile | .NavyTile => Gloss { shine: 0.055, rough: 0.12 }
+        .ZincRoofAlongX | .ZincRoofAlongY => Gloss { shine: 0.16, rough: 0.42 }
+        .Plain => Gloss { shine: 0.035, rough: 0.46 }
+        _ => Gloss { shine: 0.0, rough: 1.0 }
+    }
+}
+
+fn World.lamp_glow(w: World, skin: Skin) -> simd<f32, 4> {
+    let gain: f32 = if skin.room == NOWHERE { 1.0 } else {
+        match w.rooms[skin.room.to_u64()].dimmer { .Normal => 1.0, .Dim => 0.5, .Bright => 1.5, .Off => 0.0 }
+    }
+    skin.flat * vec3(1.0, 0.82, 0.6).scaled(gain * if w.hour == .Night { 2.6 } else { 4.2 })
+}
+
+@inline fn fresnel(base: f32, cosine: f32) -> f32 {
+    let f = 1.0 - unit_clamp(cosine)
+    base + (1.0 - base) * f * f * f * f * f
+}
+
+fn specular(view: simd<f32, 4>, light: simd<f32, 4>, n: simd<f32, 4>, rough: f32, base: f32) -> f32 {
+    let h = (view + light).unit_or(n)
+    let a = rough * rough * rough * rough
+    let nh = unit_clamp(n.dot(h))
+    let nl = unit_clamp(n.dot(light))
+    let nv = unit_clamp(n.dot(view))
+    let d = nh * nh * (a - 1.0) + 1.0
+    let visible = 0.5 / (nl * (nv * nv * (1.0 - a) + a).sqrt() + nv * (nl * nl * (1.0 - a) + a).sqrt() + 1e-6)
+    a / (3.1415927 * d * d + 1e-9) * visible * fresnel(base, view.dot(h))
+}
+
+fn glossy_direction(view: simd<f32, 4>, n: simd<f32, 4>, rough: f32, u: f32, v: f32) -> simd<f32, 4> {
+    let alpha = rough * rough
+    let b = basis(n)
+    let seen = vec3(alpha * view.dot(b.across), alpha * view.dot(b.up), view.dot(n)).unit()
+    let flat = seen.x() * seen.x() + seen.y() * seen.y()
+    let t = if flat > 1e-9 { vec3(-seen.y(), seen.x(), 0.0).scaled(1.0 / flat.sqrt()) } else { vec3(1.0, 0.0, 0.0) }
+    let radius = u.sqrt()
+    let (sine, cosine) = std.f32.sin_cos(6.2831853 * v)
+    let x = radius * cosine
+    let w = 0.5 * (1.0 + seen.z())
+    let y = (1.0 - w) * (1.0 - x * x).at_least(0.0).sqrt() + w * radius * sine
+    let h = t.scaled(x) + seen.cross(t).scaled(y) + seen.scaled((1.0 - x * x - y * y).at_least(0.0).sqrt())
+    let local = vec3(alpha * h.x(), alpha * h.y(), h.z().at_least(1e-5)).unit()
+    let facing = b.across.scaled(local.x()) + b.up.scaled(local.y()) + n.scaled(local.z())
+    facing.scaled(2.0 * view.dot(facing)) - view
+}
+
+fn hemisphere(n: simd<f32, 4>, u: f32, v: f32) -> simd<f32, 4> {
+    let b = basis(n)
+    let radius = u.sqrt()
+    let (sine, cosine) = std.f32.sin_cos(6.2831853 * v)
+    b.across.scaled(radius * cosine) + b.up.scaled(radius * sine) + n.scaled((1.0 - u).at_least(0.0).sqrt())
+}

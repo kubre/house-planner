@@ -1,0 +1,315 @@
+namespace light
+
+const INVERSE_PI: f32 = 0.31830989
+const LEVELS: [u64; 4] = [48, 64, 128, 256]
+
+@derive(Copy)
+struct Grid {
+    start: simd<f32, 4>
+    step: simd<f32, 4>
+    wide: u64
+    deep: u64
+    high: u64
+    first: u64
+}
+
+@inline fn Grid.count(g: Grid) -> u64 { g.wide * g.deep * g.high }
+
+fn Grid.place(g: Grid, i: u64) -> simd<f32, 4> {
+    g.start + g.step * vec3((i % g.wide).to_f32(), (i / g.wide % g.deep).to_f32(), (i / (g.wide * g.deep)).to_f32())
+}
+
+@derive(Copy)
+struct Probe {
+    light: [simd<f32, 4>; 6]
+    reach: [f32; 6]
+    sky: f32
+    weight: f32
+}
+
+fn Probe.dark() -> Probe { Probe { light: [all(0.0); 6], reach: [0.0; 6], sky: 0.0, weight: 0.0 } }
+
+struct Field {
+    key: u64
+    sky: Sky
+    grids: Vec<Grid> = []
+    probes: Vec<Probe> = []
+    next: Vec<Probe> = []
+    level: u64 = 0
+    baked: u64 = 0
+}
+
+fn points_along(size: f32, spacing: f32) -> u64 { std.num.max((size / spacing).ceil().to_u64() + 1, 2) }
+
+fn Field.add_grid(mut f: Field, low: simd<f32, 4>, high: simd<f32, 4>, spacing: simd<f32, 4>) {
+    let size = high - low
+    let wide = points_along(size.x(), spacing.x())
+    let deep = points_along(size.y(), spacing.y())
+    let tall = points_along(size.z(), spacing.z())
+    let step = vec3(size.x() / (wide - 1).to_f32(), size.y() / (deep - 1).to_f32(), size.z() / (tall - 1).to_f32())
+    let g = Grid { start: low, step, wide, deep, high: tall, first: f.next.len() }
+    f.grids.push(g)
+    for _ in 0..g.count() { f.next.push(Probe.dark()) }
+}
+
+fn Field.over(w: World, sky: Sky) -> Field {
+    let f = Field { key: w.key, sky }
+    let spacing = (w.extent.x().at_least(w.extent.y()) / 22.0).at_least(3.0)
+    f.add_grid(vec3(-9.0, -9.0, w.ground + 1.2), vec3(w.extent.x() + 9.0, w.extent.y() + 9.0, w.extent.z() + 4.0), vec3(spacing, spacing, 4.4))
+    for r in w.rooms {
+        let gap = (r.width.at_least(r.depth) / 18.0).at_least(1.25)
+        let across = (r.width * 0.3).at_most(0.95)
+        let along = (r.depth * 0.3).at_most(0.95)
+        f.add_grid(vec3(r.x + across, r.y + along, r.base + 0.3), vec3(r.x + r.width - across, r.y + r.depth - along, r.base + 9.0), vec3(gap, gap, 1.45))
+    }
+    f
+}
+
+@inline fn Field.lit(f: Field) -> bool { f.level > 0 }
+@inline fn Field.finished(f: Field) -> bool { f.level == LEVELS.len() }
+
+@overflow(wrap)
+fn Field.stored(f: Field, w: World, surface: simd<f32, 4>, n: simd<f32, 4>, room: u16) -> simd<f32, 4> {
+    if f.probes.len() == 0 { return all(0.0) }
+    let r = w.room_at(surface + n.scaled(0.3), room)
+    let g = f.grids[if r == NOWHERE { 0 } else { r.to_u64() + 1 }]
+    let last = vec3((g.wide - 1).to_f32(), (g.deep - 1).to_f32(), (g.high - 1).to_f32())
+    let p = (surface + n.scaled(0.34 * g.step.x().at_most(1.5)) - g.start) / (g.step + vec4_one())
+    let at = p.max(all(0.0)).min(last)
+    let cell = at.to_i32().to_f32().min(last - all(1.0)).max(all(0.0))
+    let part = at - cell
+    let rest = all(1.0) - part
+    let away = surface - g.start - cell * g.step
+    let x: u64 = if n.x() > 0.0 { 0 } else { 1 }
+    let y: u64 = if n.y() > 0.0 { 2 } else { 3 }
+    let z: u64 = if n.z() > 0.0 { 4 } else { 5 }
+    let base = g.first + (cell.z().to_u64() * g.deep + cell.y().to_u64()) * g.wide + cell.x().to_u64()
+    let toward_x: u64 = if away.x() < 0.0 { 1 } else { 0 }
+    let toward_y: u64 = if away.y() < 0.0 { 3 } else { 2 }
+    let toward_z: u64 = if away.z() < 0.0 { 5 } else { 4 }
+    let kept: [f32; 8] = [0.0; 8]
+    let reach_x: [f32; 8] = [0.0; 8]
+    let reach_y: [f32; 8] = [0.0; 8]
+    let reach_z: [f32; 8] = [0.0; 8]
+    let index: [u64; 8] = [0; 8]
+    for i in 0..8u64 {
+        let k = base + ((i >> 2) * g.deep + ((i >> 1) & 1)) * g.wide + (i & 1)
+        index[i] = k
+        kept[i] = f.probes[k].weight
+        reach_x[i] = f.probes[k].reach[if (i & 1) == 1 { 1 } else { toward_x }]
+        reach_y[i] = f.probes[k].reach[if (i & 2) == 2 { 3 } else { toward_y }]
+        reach_z[i] = f.probes[k].reach[if (i & 4) == 4 { 5 } else { toward_z }]
+    }
+    let far_x = std.simd.f32x8.from_array([0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0])
+    let far_y = std.simd.f32x8.from_array([0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 1.0, 1.0])
+    let far_z = std.simd.f32x8.from_array([0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0])
+    let one = wide(1.0)
+    let dx = wide(away.x()) - far_x * wide(g.step.x())
+    let dy = wide(away.y()) - far_y * wide(g.step.y())
+    let dz = wide(away.z()) - far_z * wide(g.step.z())
+    let behind = dx * wide(n.x()) + dy * wide(n.y()) + dz * wide(n.z())
+    let least = wide(0.002)
+    let seen_x = (one - (dx.abs() - std.simd.f32x8.from_array(reach_x) - wide(0.15)) * wide(3.0)).min(one).max(least)
+    let seen_y = (one - (dy.abs() - std.simd.f32x8.from_array(reach_y) - wide(0.15)) * wide(3.0)).min(one).max(least)
+    let seen_z = (one - (dz.abs() - std.simd.f32x8.from_array(reach_z) - wide(0.15)) * wide(3.0)).min(one).max(least)
+    let across = wide(rest.x()) + far_x * wide(part.x() - rest.x())
+    let along = wide(rest.y()) + far_y * wide(part.y() - rest.y())
+    let up = wide(rest.z()) + far_z * wide(part.z() - rest.z())
+    let weights = across * along * up * std.simd.f32x8.from_array(kept) * (behind * wide(-4.0)).min(one).max(least) * seen_x * seen_y * seen_z
+    let total = weights.reduce_add()
+    if total <= 0.0 { return all(0.0) }
+    let shares = weights.to_array()
+    let square = n * n
+    let a = all(square.x())
+    let b = all(square.y())
+    let c = all(square.z())
+    let sum = all(0.0)
+    for i in 0..8u64 {
+        let k = index[i]
+        sum += (f.probes[k].light[x] * a + f.probes[k].light[y] * b + f.probes[k].light[z] * c) * all(shares[i])
+    }
+    sum.scaled(1.0 / total)
+}
+
+@inline fn vec4_one() -> simd<f32, 4> { std.simd.f32x4.from_array([0.0, 0.0, 0.0, 1.0]) }
+
+fn Field.openness(f: Field, w: World, p: simd<f32, 4>) -> f32 {
+    if f.probes.len() == 0 { return 1.0 }
+    let g = f.grids[0]
+    let at = (p - g.start) / (g.step + vec4_one())
+    let x = at.x().at_least(0.0).at_most((g.wide - 1).to_f32())
+    let y = at.y().at_least(0.0).at_most((g.deep - 1).to_f32())
+    let i = std.num.min(x.to_u64(), g.wide - 2)
+    let j = std.num.min(y.to_u64(), g.deep - 2)
+    let u = x - i.to_f32()
+    let v = y - j.to_f32()
+    let sum: f32 = 0.0
+    let total: f32 = 0.0
+    for k in 0..4u64 {
+        let index = g.first + (j + (k >> 1)) * g.wide + i + (k & 1)
+        let weight = (if (k & 1) == 1 { u } else { 1.0 - u }) * (if (k >> 1) == 1 { v } else { 1.0 - v }) * f.probes[index].weight
+        sum += weight * f.probes[index].sky
+        total += weight
+    }
+    if total > 0.0 { sum / total } else { 0.0 }
+}
+
+fn World.bounced(w: World, f: Field, origin: simd<f32, 4>, direction: simd<f32, 4>, hit: Hit, skip: u32) -> simd<f32, 4> {
+    let skin = w.shapes.skins[hit.face.to_u64()]
+    if skin.finish == .Lamp { return all(0.0) }
+    let p = origin + direction.scaled(hit.distance)
+    let n = if skin.normal.dot(direction) > 0.0 { all(0.0) - skin.normal } else { skin.normal }
+    let arriving = f.stored(w, p, n, skin.room)
+    let slope = n.dot(f.sky.sun)
+    if f.sky.sunny() && slope > 0.0 && !w.blocks(Ray { origin: nudge(p, n), direction: f.sky.sun, limit: 2000.0, skip: (skip & SHAFT_FACE) | GLASS_FACE }) {
+        arriving += f.sky.climate.sun.scaled(slope * INVERSE_PI)
+    }
+    let light = w.night_glow(skin) + skin.flat * arriving
+    let value = light.luminance()
+    let most: f32 = if w.hour == .Night { 3.0 } else if w.ceilings { 4.0 } else { 9.0 }
+    if value > most { light.scaled(most / value) } else { light }
+}
+
+@inline fn World.night_glow(w: World, skin: Skin) -> simd<f32, 4> {
+    if w.hour != .Night { return all(0.0) }
+    if skin.finish == .Window { vec3(0.294, 0.1793, 0.0794) } else if skin.finish == .Frosted { vec3(0.24, 0.168, 0.0912) } else { all(0.0) }
+}
+
+@inline fn World.is_portal(w: World, room: u16) -> bool {
+    w.ceilings && room != NOWHERE && w.rooms[room.to_u64()].enclosed && w.rooms[room.to_u64()].windows.len() > 0
+}
+
+fn World.open_sky(w: World, sky: Sky, d: simd<f32, 4>, room: u16) -> simd<f32, 4> {
+    if !w.is_portal(room) { sky.around(d) } else if d.z() > 0.0 { all(0.0) } else { sky.climate.ground }
+}
+
+fn World.direct(w: World, sky: Sky, p: simd<f32, 4>, n: simd<f32, 4>, room: u16, pick: f32, u: f32, v: f32) -> simd<f32, 4> {
+    let s = w.sources(room)
+    let .Some(c) = w.choose(s, p, n, sky.climate.horizon.y(), pick) else { return all(0.0) }
+    let b = w.beacon(sky, s, c.source, p, u, v, pick)
+    let slope = b.direction.dot(n)
+    if slope <= 0.0 || b.power.luminance() <= 0.0 || !b.reaches(w, p, n, SHAFT_FACE) { return all(0.0) }
+    b.power.scaled(slope * c.share * INVERSE_PI)
+}
+
+fn World.probe(w: World, f: Field, index: u64, samples: u64) -> Probe {
+    let grid: u64 = 0
+    while index >= f.grids[grid].first + f.grids[grid].count() { grid += 1 }
+    let p = f.grids[grid].place(index - f.grids[grid].first)
+    let room = if grid == 0 { NOWHERE } else { (grid - 1).to_u16() }
+    let axes = [vec3(1.0, 0.0, 0.0), vec3(-1.0, 0.0, 0.0), vec3(0.0, 1.0, 0.0), vec3(0.0, -1.0, 0.0), vec3(0.0, 0.0, 1.0), vec3(0.0, 0.0, -1.0)]
+    let probe = Probe.dark()
+    let skip = SHAFT_FACE | CANOPY_FACE | GLASS_FACE
+    let distances: f32 = 0.0
+    let sky: f32 = 0.0
+    let count = samples.to_f32()
+    for j in 0..samples {
+        let rise = 1.0 - (2.0 * j.to_f32() + 1.0) / count
+        let flat = (1.0 - rise * rise).sqrt()
+        let (sine, cosine) = std.f32.sin_cos(j.to_f32() * 2.3999632 + f.level.to_f32())
+        let d = vec3(flat * cosine, flat * sine, rise)
+        let hit = w.nearest(Ray { origin: p, direction: d, limit: 2000.0, skip })
+        let light = if hit.face == NOTHING { w.open_sky(f.sky, d, room) } else { w.bounced(f, p, d, hit, skip) }
+        if hit.face == NOTHING {
+            if rise > 0.0 { sky += 4.0 * rise * if w.rooms.len() > 0 { f.sky.studio_share(d) } else { 1.0 } }
+        } else if !f.lit() {
+            let skin = w.shapes.skins[hit.face.to_u64()]
+            let q = p + d.scaled(hit.distance)
+            let n = if skin.normal.dot(d) > 0.0 { all(0.0) - skin.normal } else { skin.normal }
+            let s = chance(j, 5)
+            light += skin.flat * w.direct(f.sky, q, n, skin.room, s.a, s.b, chance(j, 6).a)
+        }
+        distances += hit.distance.at_most(4.0)
+        for k in 0..6u64 {
+            let slope = d.dot(axes[k])
+            if slope > 0.0 { probe.light[k] = probe.light[k] + light.scaled(slope * 4.0 / count) }
+        }
+    }
+    let s = w.sources(room)
+    let tries = samples / 12
+    for i in 0..std.num.min(s.count(), MOST_SOURCES) {
+        for j in 0..tries {
+            let c = chance(j, 7 + i)
+            let b = w.beacon(f.sky, s, i, p, c.a, c.b, (j.to_f32() + 0.5) / tries.to_f32())
+            if b.power.luminance() <= 0.0 { continue }
+            if !b.reaches(w, p, b.direction, SHAFT_FACE) { continue }
+            for k in 0..6u64 {
+                let slope = b.direction.dot(axes[k])
+                if slope > 0.0 { probe.light[k] = probe.light[k] + b.power.scaled(slope * INVERSE_PI / tries.to_f32()) }
+            }
+        }
+    }
+    let confined = true
+    for k in 0..6u64 {
+        let hit = w.nearest(Ray { origin: p, direction: axes[k], limit: 100.0, skip })
+        probe.reach[k] = hit.distance
+        if hit.distance > 3.2 { confined = false }
+    }
+    for k in 0..3u64 { if probe.reach[k * 2] + probe.reach[k * 2 + 1] < 1.0 { confined = true } }
+    probe.sky = sky / count
+    probe.weight = if confined || (grid == 0 && w.room_at(p, NOWHERE) != NOWHERE) || distances / count < 1.0 { 0.004 } else { 1.0 }
+    probe
+}
+
+@derive(Copy)
+struct Pair { a: f32, b: f32 }
+
+@overflow(wrap)
+fn mixed(from: u32) -> u32 {
+    let x = from
+    x = (x ^ (x >> 16)) * 0x7feb352d
+    x = (x ^ (x >> 15)) * 0x846ca68b
+    x ^ (x >> 16)
+}
+
+@inline @overflow(wrap)
+fn u32_reversed(from: u32) -> u32 {
+    let x = (from >> 16) | (from << 16)
+    x = ((x & 0x00ff00ff) << 8) | ((x & 0xff00ff00) >> 8)
+    x = ((x & 0x0f0f0f0f) << 4) | ((x & 0xf0f0f0f0) >> 4)
+    x = ((x & 0x33333333) << 2) | ((x & 0xcccccccc) >> 2)
+    ((x & 0x55555555) << 1) | ((x & 0xaaaaaaaa) >> 1)
+}
+
+@overflow(wrap)
+fn scramble(from: u32, seed: u32) -> u32 {
+    let x = u32_reversed(from)
+    x ^= x * 0x3d20adea
+    x += seed
+    x *= (seed >> 16) | 1
+    x ^= x * 0x05526c56
+    x ^= x * 0x53a22864
+    u32_reversed(x)
+}
+
+@overflow(wrap)
+fn chance(sample: u64, dimension: u64) -> Pair {
+    let seed = mixed(0x51ed270b + 0x9e3779b9 * (dimension.to_u32() + 1))
+    let index = scramble(sample.to_u32(), seed)
+    let second: u32 = 0
+    let v: u32 = 0x8000_0000
+    let i = index
+    while i != 0 {
+        if (i & 1) == 1 { second ^= v }
+        i >>= 1
+        v ^= v >> 1
+    }
+    let x = scramble(u32_reversed(index), mixed(seed ^ 0xa511e9b3))
+    let y = scramble(second, mixed(seed ^ 0x63d83595))
+    Pair { a: (x >> 8).to_f32() / 16777216.0, b: (y >> 8).to_f32() / 16777216.0 }
+}
+
+fn Field.bake(mut f: Field, w: World, from: u64, to: u64) needs { std.tasks.Tasks } {
+    let samples = LEVELS[f.level]
+    let next = std.mem.take(mut f.next)
+    share(mut next[from..to], 4) { part, mut probes =>
+        for k in 0..probes.len() { probes[k] = w.probe(f, from + part * 4 + k, samples) }
+    }
+    f.next = next
+    f.baked = to
+    if to == f.next.len() {
+        f.probes = f.next.clone()
+        f.level += 1
+        f.baked = 0
+    }
+}

@@ -1,0 +1,157 @@
+namespace light
+
+@derive(Copy, Eq, std.Enum)
+pub enum Finish {
+    Plain, Oak, Stone, Chip, Fabric, Timber, Lamp, Glass, Grass, Marble, Brick, JadeTile, ClayTile, NavyTile, Mirror
+    Ashlar, TileRoofAlongX, TileRoofAlongY, ZincRoofAlongX, ZincRoofAlongY, Slat, Window, Frosted, Steel, Polished
+    Glazed, Enamel, Leaf, Plaster, Road
+}
+
+@derive(Copy, Eq, std.Enum)
+pub enum Layer { Visible, Shaft, Canopy }
+
+@derive(Copy, Eq, std.Enum)
+pub enum Hour { Day, Sunset, Night }
+
+@derive(Copy, Eq, std.Enum)
+pub enum Dimmer { Normal, Dim, Bright, Off }
+
+@derive(Copy, Eq)
+pub struct Paint {
+    pub colour: u32
+    pub finish: Finish = .Plain
+    pub layer: Layer = .Visible
+    pub room: Option<u16> = .None
+    pub shape: Option<u32> = .None
+}
+
+@derive(Copy)
+pub struct Face {
+    pub corner: simd<f32, 4>
+    pub across: simd<f32, 4>
+    pub up: simd<f32, 4>
+    pub paint: Paint
+    pub quad: bool
+}
+
+@derive(Copy)
+pub struct Curve {
+    pub center: simd<f32, 4>
+    pub core: simd<f32, 4>
+    pub curvature: simd<f32, 4>
+    pub lean_x: f32
+    pub lean_y: f32
+}
+
+@derive(Copy)
+pub struct Leaf {
+    pub center: simd<f32, 4>
+    pub across: simd<f32, 4>
+    pub up: simd<f32, 4>
+    pub pattern: u32
+}
+
+pub struct Mesh {
+    pub faces: Vec<Face> = []
+    pub curves: Vec<Curve> = []
+    pub leaves: Vec<Leaf> = []
+}
+
+pub fn Mesh.triangle(mut m: Mesh, a: simd<f32, 4>, b: simd<f32, 4>, c: simd<f32, 4>, paint: Paint) {
+    m.faces.push(Face { corner: a, across: b - a, up: c - a, paint, quad: false })
+}
+
+pub fn Mesh.quad(mut m: Mesh, a: simd<f32, 4>, b: simd<f32, 4>, c: simd<f32, 4>, d: simd<f32, 4>, paint: Paint) {
+    let gap = (b - a) - (c - d)
+    if gap.dot(gap) < 1e-8 {
+        m.faces.push(Face { corner: a, across: b - a, up: d - a, paint, quad: true })
+    } else {
+        m.triangle(a, b, c, paint)
+        m.triangle(a, c, d, paint)
+    }
+}
+
+pub fn Mesh.leaf(mut m: Mesh, leaf: Leaf, paint: Paint) {
+    let corner = leaf.center - leaf.across - leaf.up
+    let index = m.leaves.len().to_u32()
+    m.leaves.push(leaf)
+    m.faces.push(Face {
+        corner, across: leaf.across + leaf.across, up: leaf.up + leaf.up, quad: true
+        paint: Paint { finish: .Leaf, shape: .Some(index), ..paint }
+    })
+}
+
+@derive(Copy)
+pub struct Lamp {
+    pub place: simd<f32, 4>
+    pub power: f32
+}
+
+@derive(Copy, Eq, std.Enum)
+pub enum Side { LowY, HighX, HighY, LowX }
+
+@derive(Copy)
+pub struct Window {
+    pub side: Side
+    pub center: f32
+    pub radius: f32
+    pub center_z: f32
+    pub half_height: f32
+}
+
+pub struct Room {
+    pub x: f32
+    pub y: f32
+    pub width: f32
+    pub depth: f32
+    pub base: f32
+    pub enclosed: bool = true
+    pub dimmer: Dimmer = .Normal
+    pub windows: Vec<Window> = []
+    pub lamps: Vec<Lamp> = []
+}
+
+@derive(Copy)
+pub struct Shaft {
+    pub x: f32
+    pub y: f32
+    pub width: f32
+    pub depth: f32
+}
+
+pub struct Scene {
+    pub mesh: Mesh = Mesh {}
+    pub rooms: Vec<Room> = []
+    pub shafts: Vec<Shaft> = []
+    pub hour: Hour = .Day
+    pub sun: simd<f32, 4>
+    pub porch: Option<Lamp> = .None
+    pub extent: simd<f32, 4>
+    pub ground: f32 = 0.0
+    pub floor: f32 = 0.0
+    pub ceilings: bool = false
+    pub overhead: bool = false
+    pub light_key: u64 = 0
+}
+
+@derive(Copy, Eq)
+pub struct Camera {
+    pub x: f32
+    pub y: f32
+    pub z: f32
+    pub sine: f32
+    pub cosine: f32
+    pub rise: f32
+    pub run: f32
+    pub scale: f32
+    pub offset_x: f32
+    pub offset_y: f32
+    pub perspective: bool
+}
+
+@derive(Copy, Eq)
+pub struct View {
+    pub camera: Camera
+    pub width: u64
+    pub height: u64
+}

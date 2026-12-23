@@ -1,0 +1,218 @@
+namespace light
+
+const SHARED_PLANE: f32 = 0.0005
+
+@derive(Copy)
+struct Hit {
+    distance: f32
+    face: u32
+}
+
+@derive(Copy)
+struct Ray {
+    origin: simd<f32, 4>
+    direction: simd<f32, 4>
+    limit: f32
+    skip: u32
+}
+
+@derive(Copy)
+struct Slabs {
+    origin: [simd<f32, 8>; 3]
+    inverse: [simd<f32, 8>; 3]
+    entry: [u64; 3]
+}
+
+@inline fn inverse_of(value: f32) -> f32 {
+    if value.abs() < 1e-9 { if value < 0.0 { -1e9 } else { 1e9 } } else { 1.0 / value }
+}
+
+@inline
+fn Ray.slabs(r: Ray) -> Slabs {
+    let x = inverse_of(r.direction.x())
+    let y = inverse_of(r.direction.y())
+    let z = inverse_of(r.direction.z())
+    Slabs {
+        origin: [wide(r.origin.x()), wide(r.origin.y()), wide(r.origin.z())]
+        inverse: [wide(x), wide(y), wide(z)]
+        entry: [if x < 0.0 { 1 } else { 0 }, if y < 0.0 { 3 } else { 2 }, if z < 0.0 { 5 } else { 4 }]
+    }
+}
+
+@derive(Copy)
+struct Span {
+    near: simd<f32, 8>
+    found: u32
+}
+
+@inline @overflow(wrap)
+fn Slabs.span(s: Slabs, nodes: [Node], at: u64, reach: f32) -> Span {
+    let near_x = (nodes[at].bounds[s.entry[0]] - s.origin[0]) * s.inverse[0]
+    let near_y = (nodes[at].bounds[s.entry[1]] - s.origin[1]) * s.inverse[1]
+    let near_z = (nodes[at].bounds[s.entry[2]] - s.origin[2]) * s.inverse[2]
+    let far_x = (nodes[at].bounds[s.entry[0] ^ 1] - s.origin[0]) * s.inverse[0]
+    let far_y = (nodes[at].bounds[s.entry[1] ^ 1] - s.origin[1]) * s.inverse[1]
+    let far_z = (nodes[at].bounds[s.entry[2] ^ 1] - s.origin[2]) * s.inverse[2]
+    let near = near_x.max(near_y).max(near_z.max(wide(0.0)))
+    let far = far_x.min(far_y).min(far_z.min(wide(reach)))
+    Span { near, found: (near <= far * wide(1.0000004)).bitmask() }
+}
+
+@derive(Copy)
+struct Crossing {
+    distance: simd<f32, 4>
+    found: u32
+}
+
+@inline
+fn crossing(packs: [Pack], at: u64, r: Ray, reach: f32) -> Crossing {
+    let dx = all(r.direction.x())
+    let dy = all(r.direction.y())
+    let dz = all(r.direction.z())
+    let px = dy * packs[at].up[2] - dz * packs[at].up[1]
+    let py = dz * packs[at].up[0] - dx * packs[at].up[2]
+    let pz = dx * packs[at].up[1] - dy * packs[at].up[0]
+    let scale = all(1.0) / (packs[at].across[0] * px + packs[at].across[1] * py + packs[at].across[2] * pz)
+    let tx = all(r.origin.x()) - packs[at].corner[0]
+    let ty = all(r.origin.y()) - packs[at].corner[1]
+    let tz = all(r.origin.z()) - packs[at].corner[2]
+    let u = (tx * px + ty * py + tz * pz) * scale
+    let qx = ty * packs[at].across[2] - tz * packs[at].across[1]
+    let qy = tz * packs[at].across[0] - tx * packs[at].across[2]
+    let qz = tx * packs[at].across[1] - ty * packs[at].across[0]
+    let v = (dx * qx + dy * qy + dz * qz) * scale
+    let distance = (packs[at].up[0] * qx + packs[at].up[1] * qy + packs[at].up[2] * qz) * scale
+    let low = all(-1e-6)
+    let one = all(1.000001)
+    let inside = (u >= low) & (v >= low) & (u <= one) & (v <= one) & (u + v <= packs[at].limit)
+    Crossing { distance, found: (inside & (distance > all(0.0)) & (distance < all(reach))).bitmask() }
+}
+
+@overflow(wrap)
+fn Tree.nearest(tree: Tree, shapes: Shapes, r: Ray, before: Hit) -> Hit {
+    if tree.nodes.len() == 0 { return before }
+    let slabs = r.slabs()
+    let best = before
+    let reach = before.distance
+    if best.face != NOTHING { reach = (reach + SHARED_PLANE).min(r.limit) }
+    let stack: [u64; 72] = [0; 72]
+    let top: u64 = 0
+    let at: u32 = 0
+    loop {
+        if (at & LEAF_BIT) == 0 {
+            let index = at.to_u64()
+            let span = slabs.span(tree.nodes, index, reach)
+            let found = span.found
+            if found != 0 {
+                let first = found.trailing_zeros().to_u64()
+                found &= found - 1
+                if found == 0 {
+                    at = tree.nodes[index].child[first]
+                    continue
+                }
+                let start = top
+                stack[top] = (span.near.lane(first).to_bits().to_u64() << 32) | tree.nodes[index].child[first].to_u64()
+                top += 1
+                while found != 0 {
+                    let i = found.trailing_zeros().to_u64()
+                    found &= found - 1
+                    let entry = (span.near.lane(i).to_bits().to_u64() << 32) | tree.nodes[index].child[i].to_u64()
+                    let j = top
+                    while j > start && stack[j - 1] < entry {
+                        stack[j] = stack[j - 1]
+                        j -= 1
+                    }
+                    stack[j] = entry
+                    top += 1
+                }
+                top -= 1
+                at = (stack[top] & 0xffff_ffff).to_u32()
+                continue
+            }
+        } else {
+            let index = (at ^ LEAF_BIT).to_u64()
+            let crossed = crossing(tree.packs, index, r, reach)
+            let found = crossed.found
+            while found != 0 {
+                let i = found.trailing_zeros().to_u64()
+                found &= found - 1
+                let distance = crossed.distance.lane(i)
+                let tag = tree.packs[index].tag[i]
+                let face = tag & FACE_MASK
+                if distance >= reach { continue }
+                if best.face != NOTHING && distance > best.distance - SHARED_PLANE && face < best.face { continue }
+                if (tag & KIND_MASK) != 0 && !shapes.solid_at(r, tag, distance) { continue }
+                best = Hit { distance, face }
+                reach = (distance + SHARED_PLANE).min(r.limit)
+            }
+        }
+        loop {
+            if top == 0 { return best }
+            top -= 1
+            let entry = stack[top]
+            if (entry >> 32) < reach.to_bits().to_u64() {
+                at = (entry & 0xffff_ffff).to_u32()
+                break
+            }
+        }
+    }
+}
+
+@overflow(wrap)
+fn Tree.blocks(tree: Tree, shapes: Shapes, r: Ray) -> bool {
+    if tree.nodes.len() == 0 { return false }
+    let slabs = r.slabs()
+    let stack: [u32; 72] = [0; 72]
+    let top: u64 = 1
+    while top > 0 {
+        top -= 1
+        let at = stack[top]
+        if (at & LEAF_BIT) == 0 {
+            let index = at.to_u64()
+            let found = slabs.span(tree.nodes, index, r.limit).found
+            while found != 0 {
+                stack[top] = tree.nodes[index].child[found.trailing_zeros().to_u64()]
+                found &= found - 1
+                top += 1
+            }
+        } else {
+            let index = (at ^ LEAF_BIT).to_u64()
+            let crossed = crossing(tree.packs, index, r, r.limit)
+            let found = crossed.found
+            while found != 0 {
+                let i = found.trailing_zeros().to_u64()
+                found &= found - 1
+                let tag = tree.packs[index].tag[i]
+                if (tag & KIND_MASK) == 0 || shapes.solid_at(r, tag, crossed.distance.lane(i)) { return true }
+            }
+        }
+    }
+    false
+}
+
+struct Shapes {
+    skins: Vec<Skin> = []
+    curves: Vec<Curve> = []
+    leaves: Vec<Leaf> = []
+    patterns: Vec<u8> = []
+}
+
+fn Shapes.solid_at(s: Shapes, r: Ray, tag: u32, distance: f32) -> bool {
+    if (tag & r.skip) != 0 { return false }
+    if (tag & LEAF_FACE) == 0 { return true }
+    let leaf = s.leaves[s.skins[(tag & FACE_MASK).to_u64()].shape.to_u64()]
+    let away = r.origin + r.direction.scaled(distance) - leaf.center
+    let facing = leaf.across.cross(leaf.up)
+    let slope = facing.dot(r.direction)
+    if slope * slope < 0.07 * facing.dot(facing) { return false }
+    s.leaf_tone(leaf, away) != 0
+}
+
+@overflow(wrap)
+fn Shapes.leaf_tone(s: Shapes, leaf: Leaf, away: simd<f32, 4>) -> u8 {
+    let size = LEAF_PICTURE.to_f32()
+    let u = (away.dot(leaf.across) / leaf.across.dot(leaf.across) * 0.5 + 0.5) * size
+    let v = (away.dot(leaf.up) / leaf.up.dot(leaf.up) * 0.5 + 0.5) * size
+    if u < 0.0 || v < 0.0 || u >= size || v >= size { return 0 }
+    s.patterns[(leaf.pattern.to_u64() * LEAF_PICTURE + v.to_u64()) * LEAF_PICTURE + u.to_u64()]
+}

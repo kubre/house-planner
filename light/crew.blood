@@ -1,0 +1,8 @@
+namespace light
+
+@inline fn workers() -> u64 needs { std.tasks.Tasks } { std.tasks.Tasks.width() }
+
+@inline
+fn share<T: std.Portable>(mut items: [T], size: u64, work: |u64, mut [T]| -> () from {}) needs { std.tasks.Tasks } {
+    std.tasks.par_for_chunks_mut(mut items, size, work)
+}

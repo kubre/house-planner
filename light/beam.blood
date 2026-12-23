@@ -1,0 +1,292 @@
+namespace light
+
+const GROUPS: u64 = 8
+const TILE: u64 = 8
+
+@derive(Copy)
+struct Rays {
+    x: [simd<f32, 8>; 8]
+    y: [simd<f32, 8>; 8]
+    z: [simd<f32, 8>; 8]
+}
+
+@inline fn Rays.same(v: simd<f32, 4>) -> Rays { Rays { x: [wide(v.x()); 8], y: [wide(v.y()); 8], z: [wide(v.z()); 8] } }
+
+@inline fn Rays.lane(r: Rays, i: u64) -> simd<f32, 4> {
+    vec3(r.x[i >> 3].lane(i & 7), r.y[i >> 3].lane(i & 7), r.z[i >> 3].lane(i & 7))
+}
+
+@derive(Copy, Eq)
+enum Spread { Fan, Loose }
+
+struct Beam {
+    origin: Rays
+    direction: Rays
+    reach: [simd<f32, 8>; 8]
+    face: [simd<u32, 8>; 8]
+    live: [u32; 8]
+    skip: u32
+    spread: Spread
+    shadow: bool
+}
+
+@derive(Copy)
+struct Sides {
+    low: simd<f32, 4>
+    high: simd<f32, 4>
+}
+
+const LANES: [u32; 8] = [1, 2, 4, 8, 16, 32, 64, 128]
+
+@inline fn lanes_of(bits: u32) -> simd<bool, 8> {
+    let picked = std.simd.u32x8.splat(bits) & std.simd.u32x8.from_array(LANES)
+    picked != std.simd.u32x8.splat(0)
+}
+
+fn Beam.sides(b: Beam, r: Rays) -> Sides {
+    let low = [wide(FAR); 3]
+    let high = [wide(-FAR); 3]
+    for g in 0..GROUPS {
+        if b.live[g] == 0 { continue }
+        let on = lanes_of(b.live[g])
+        low[0] = low[0].min(r.x[g].select_or(on, wide(FAR)))
+        low[1] = low[1].min(r.y[g].select_or(on, wide(FAR)))
+        low[2] = low[2].min(r.z[g].select_or(on, wide(FAR)))
+        high[0] = high[0].max(r.x[g].select_or(on, wide(-FAR)))
+        high[1] = high[1].max(r.y[g].select_or(on, wide(-FAR)))
+        high[2] = high[2].max(r.z[g].select_or(on, wide(-FAR)))
+    }
+    Sides {
+        low: vec3(low[0].reduce_min(), low[1].reduce_min(), low[2].reduce_min())
+        high: vec3(high[0].reduce_max(), high[1].reduce_max(), high[2].reduce_max())
+    }
+}
+
+@inline fn std.simd.f32x8.select_or(v: simd<f32, 8>, on: simd<bool, 8>, other: simd<f32, 8>) -> simd<f32, 8> {
+    std.simd.f32x8.select(on, v, other)
+}
+
+@derive(Copy)
+struct Gate {
+    entry: u64
+    near_origin: simd<f32, 8>
+    near: simd<f32, 8>
+    far_origin: simd<f32, 8>
+    far: simd<f32, 8>
+    split: bool
+}
+
+fn gate(axis: u64, origin_low: f32, origin_high: f32, low: f32, high: f32) -> Gate {
+    let split = low <= 0.0 && high >= 0.0
+    if split || low > 0.0 {
+        Gate {
+            entry: axis * 2, near_origin: wide(origin_high), near: wide(1.0 / high.max(1e-9))
+            far_origin: wide(origin_low), far: wide(1.0 / if split { low.min(-1e-9) } else { low.max(1e-9) }), split
+        }
+    } else {
+        Gate {
+            entry: axis * 2 + 1, near_origin: wide(origin_low), near: wide(1.0 / low.min(-1e-9))
+            far_origin: wide(origin_high), far: wide(1.0 / high.min(-1e-9)), split
+        }
+    }
+}
+
+struct Gates {
+    gate: [Gate; 3]
+    split: bool
+}
+
+fn Beam.gates(b: Beam) -> Gates {
+    let from = b.sides(b.origin)
+    let to = b.sides(b.direction)
+    let x = gate(0, from.low.x(), from.high.x(), to.low.x(), to.high.x())
+    let y = gate(1, from.low.y(), from.high.y(), to.low.y(), to.high.y())
+    let z = gate(2, from.low.z(), from.high.z(), to.low.z(), to.high.z())
+    Gates { gate: [x, y, z], split: x.split || y.split || z.split }
+}
+
+@inline @overflow(wrap)
+fn Gates.span(s: Gates, nodes: [Node], at: u64, reach: f32) -> Span {
+    let near = wide(0.0)
+    let far = wide(reach)
+    for a in 0..3u64 {
+        let enter = (nodes[at].bounds[s.gate[a].entry] - s.gate[a].near_origin) * s.gate[a].near
+        let leave = (nodes[at].bounds[s.gate[a].entry ^ 1] - s.gate[a].far_origin) * s.gate[a].far
+        near = near.max(enter)
+        if s.gate[a].split { near = near.max(leave) } else { far = far.min(leave) }
+    }
+    Span { near, found: (near <= far * wide(1.000001)).bitmask() }
+}
+
+@inline
+fn Beam.offer(mut b: Beam, shapes: Shapes, g: u64, inside: simd<bool, 8>, distance: simd<f32, 8>, u: simd<f32, 8>, v: simd<f32, 8>, tag: u32) -> bool {
+    let index = std.simd.u32x8.splat(tag & FACE_MASK)
+    let edge = b.reach[g] - wide(2.0 * SHARED_PLANE)
+    let found = (inside & (distance > wide(0.0)) & (distance < b.reach[g])).bitmask() & b.live[g]
+    if found == 0 { return false }
+    let nearer = (distance <= edge) | (index > b.face[g]) | (b.face[g] == std.simd.u32x8.splat(NOTHING))
+    found &= nearer.bitmask()
+    if (tag & LEAF_FACE) != 0 { found = shapes.leaf_lanes(tag, found, u, v) }
+    if found == 0 { return false }
+    if b.shadow {
+        b.live[g] ^= found
+        return true
+    }
+    let taken = lanes_of(found)
+    b.reach[g] = std.simd.f32x8.select(taken, distance + wide(SHARED_PLANE), b.reach[g])
+    b.face[g] = std.simd.u32x8.select(taken, index, b.face[g])
+    true
+}
+
+@overflow(wrap)
+fn Shapes.leaf_lanes(s: Shapes, tag: u32, found: u32, u: simd<f32, 8>, v: simd<f32, 8>) -> u32 {
+    let start = s.leaves[s.skins[(tag & FACE_MASK).to_u64()].shape.to_u64()].pattern.to_u64() * LEAF_PICTURE * LEAF_PICTURE
+    let last = std.simd.i32x8.splat(191)
+    let none = std.simd.i32x8.splat(0)
+    let column = (u * wide(192.0)).to_i32().max(none).min(last)
+    let row = (v * wide(192.0)).to_i32().max(none).min(last)
+    let kept: u32 = 0
+    let rest = found
+    while rest != 0 {
+        let bit = rest & (0 - rest)
+        let i = rest.trailing_zeros().to_u64()
+        rest ^= bit
+        if s.patterns[start + row.lane(i).to_u64() * LEAF_PICTURE + column.lane(i).to_u64()] != 0 { kept |= bit }
+    }
+    kept
+}
+
+@overflow(wrap)
+fn Tree.meet(tree: Tree, shapes: Shapes, at: u64, mut b: Beam) -> bool {
+    let changed = false
+    for i in 0..LEAF_SIZE {
+        let tag = tree.packs[at].tag[i]
+        if (tag & b.skip) != 0 || tree.packs[at].limit.lane(i) < 0.0 { continue }
+        let cx = wide(tree.packs[at].corner[0].lane(i))
+        let cy = wide(tree.packs[at].corner[1].lane(i))
+        let cz = wide(tree.packs[at].corner[2].lane(i))
+        let ax = wide(tree.packs[at].across[0].lane(i))
+        let ay = wide(tree.packs[at].across[1].lane(i))
+        let az = wide(tree.packs[at].across[2].lane(i))
+        let ux = wide(tree.packs[at].up[0].lane(i))
+        let uy = wide(tree.packs[at].up[1].lane(i))
+        let uz = wide(tree.packs[at].up[2].lane(i))
+        let limit = wide(tree.packs[at].limit.lane(i))
+        let nx = uy * az - uz * ay
+        let ny = uz * ax - ux * az
+        let nz = ux * ay - uy * ax
+        let low = wide(-1e-6)
+        let one = wide(1.000001)
+        let slope = if (tag & LEAF_FACE) != 0 { wide(0.07) * (nx * nx + ny * ny + nz * nz) } else { wide(-1.0) }
+        if b.spread == .Fan {
+            let tx = b.origin.x[0] - cx
+            let ty = b.origin.y[0] - cy
+            let tz = b.origin.z[0] - cz
+            let px = uy * tz - uz * ty
+            let py = uz * tx - ux * tz
+            let pz = ux * ty - uy * tx
+            let qx = ty * az - tz * ay
+            let qy = tz * ax - tx * az
+            let qz = tx * ay - ty * ax
+            let height = ux * qx + uy * qy + uz * qz
+            for g in 0..GROUPS {
+                if b.live[g] == 0 { continue }
+                let det = b.direction.x[g] * nx + b.direction.y[g] * ny + b.direction.z[g] * nz
+                let size = det * det
+                let u = (b.direction.x[g] * px + b.direction.y[g] * py + b.direction.z[g] * pz) * det
+                let v = (b.direction.x[g] * qx + b.direction.y[g] * qy + b.direction.z[g] * qz) * det
+                let most = size * one
+                let least = size * low
+                let inside = (u >= least) & (v >= least) & (u <= most) & (v <= most) & (u + v <= size * limit) & (size >= slope)
+                if inside.bitmask() == 0 { continue }
+                if b.offer(shapes, g, inside, height / det, u / size, v / size, tag) { changed = true }
+            }
+        } else {
+            for g in 0..GROUPS {
+                if b.live[g] == 0 { continue }
+                let dx = b.direction.x[g]
+                let dy = b.direction.y[g]
+                let dz = b.direction.z[g]
+                let det = dx * nx + dy * ny + dz * nz
+                let scale = wide(1.0) / det
+                let tx = b.origin.x[g] - cx
+                let ty = b.origin.y[g] - cy
+                let tz = b.origin.z[g] - cz
+                let u = (tx * (dy * uz - dz * uy) + ty * (dz * ux - dx * uz) + tz * (dx * uy - dy * ux)) * scale
+                let qx = ty * az - tz * ay
+                let qy = tz * ax - tx * az
+                let qz = tx * ay - ty * ax
+                let v = (dx * qx + dy * qy + dz * qz) * scale
+                let inside = (u >= low) & (v >= low) & (u <= one) & (v <= one) & (u + v <= limit) & (det * det >= slope)
+                if inside.bitmask() == 0 { continue }
+                if b.offer(shapes, g, inside, (ux * qx + uy * qy + uz * qz) * scale, u, v, tag) { changed = true }
+            }
+        }
+    }
+    changed
+}
+
+fn Beam.furthest(b: Beam) -> f32 {
+    let most = wide(0.0)
+    for g in 0..GROUPS { if b.live[g] != 0 { most = most.max(b.reach[g].select_or(lanes_of(b.live[g]), wide(0.0))) } }
+    most.reduce_max()
+}
+
+@overflow(wrap)
+fn Tree.follow(tree: Tree, shapes: Shapes, mut b: Beam) {
+    if tree.nodes.len() == 0 { return }
+    let gates = b.gates()
+    let reach = b.furthest()
+    let stack: [u64; 72] = [0; 72]
+    let top: u64 = 1
+    while top > 0 {
+        top -= 1
+        let entry = stack[top]
+        if (entry >> 32) >= reach.to_bits().to_u64() { continue }
+        let at = (entry & 0xffff_ffff).to_u32()
+        if (at & LEAF_BIT) != 0 {
+            if tree.meet(shapes, (at ^ LEAF_BIT).to_u64(), mut b) { reach = b.furthest() }
+            continue
+        }
+        let index = at.to_u64()
+        let span = gates.span(tree.nodes, index, reach)
+        let found = span.found
+        let start = top
+        while found != 0 {
+            let i = found.trailing_zeros().to_u64()
+            found &= found - 1
+            let next = (span.near.lane(i).to_bits().to_u64() << 32) | tree.nodes[index].child[i].to_u64()
+            let j = top
+            while j > start && stack[j - 1] < next {
+                stack[j] = stack[j - 1]
+                j -= 1
+            }
+            stack[j] = next
+            top += 1
+        }
+    }
+}
+
+@overflow(wrap)
+fn Tree.unblocked(tree: Tree, shapes: Shapes, mut b: Beam, near: f32) {
+    let rest = b.live
+    let clear: [u32; 8] = [0; 8]
+    for g in 0..GROUPS {
+        while rest[g] != 0 {
+            let i = rest[g].trailing_zeros().to_u64()
+            let x = wide(b.origin.x[g].lane(i))
+            let y = wide(b.origin.y[g].lane(i))
+            let z = wide(b.origin.z[g].lane(i))
+            for k in 0..GROUPS {
+                b.live[k] = 0
+                if rest[k] == 0 { continue }
+                let away = (b.origin.x[k] - x).abs().max((b.origin.y[k] - y).abs()).max((b.origin.z[k] - z).abs())
+                b.live[k] = (away <= wide(near)).bitmask() & rest[k]
+                rest[k] ^= b.live[k]
+            }
+            tree.follow(shapes, mut b)
+            for k in 0..GROUPS { clear[k] |= b.live[k] }
+        }
+    }
+    b.live = clear
+}

@@ -1,0 +1,474 @@
+namespace light
+
+const QUIET: u64 = 80_000_000
+const STEADY: f32 = 12.0
+const CHANGED: f32 = 4.0
+const FIRST_LEVELS: u64 = 2
+const LIVE_COARSE: u64 = 2
+const LIVE_PIXELS: f32 = 1_500_000.0
+const FULL_STEP: u64 = 16
+const KEPT_FIELDS: u64 = 4
+
+@derive(Copy)
+pub struct Limits {
+    pub pixels: u64 = 1_600_000
+    pub passes: u64 = 128
+    pub live: f32 = 28.0
+    pub least: u64 = 180_000
+}
+
+pub struct Picture {
+    pub width: u64 = 0
+    pub height: u64 = 0
+    pub pixels: Vec<u32> = []
+}
+
+@derive(Copy, Eq)
+pub struct Progress {
+    pub fresh: bool
+    pub done: bool
+    pub part: f32
+}
+
+@derive(Copy)
+pub struct Pick {
+    pub face: u64
+    pub moving: bool
+    pub room: Option<u16>
+    pub place: simd<f32, 4>
+}
+
+@derive(Copy, Eq)
+enum Stage { Rest, Grow, Trace, Edges, Develop }
+
+struct Coming { world: World, growth: Growth }
+
+pub struct Renderer {
+    limits: Limits
+    scene: Option<Scene> = .None
+    coming: Option<Coming> = .None
+    parts: Option<Mesh> = .None
+    world: World
+    field: Field
+    fields: Vec<Field> = []
+    view: View
+    shown: View
+    edition: u64 = 0
+    shown_edition: u64 = 0
+    changed: u64 = 0
+    stage: Stage = .Rest
+    live: bool = false
+    camera: Camera
+    shot: Shot
+    blocks: Vec<Block> = []
+    tiles: u64 = 0
+    block_room: u64 = 0
+    kept_edition: u64 = 0
+    kept: bool = false
+    past: Past
+    masks: Vec<[u32; 8]> = []
+    pass: u64 = 0
+    tick: u64 = 0
+    at: u64 = 0
+    owed: bool = false
+    step: u64 = 1
+    spent: u64 = 0
+    pace: f32 = 0.0
+    film: Film
+    table: Vec<f32>
+    developed: u64 = 0
+    front: Picture = Picture {}
+    back: Picture = Picture {}
+}
+
+pub fn Renderer.new(limits: Limits = Limits {}) -> Renderer {
+    let camera = Camera { x: 0.0, y: 0.0, z: 0.0, sine: 0.0, cosine: 1.0, rise: 0.0, run: 1.0, scale: 1.0, offset_x: 0.0, offset_y: 0.0, perspective: false }
+    let view = View { camera, width: 0, height: 0 }
+    let world = World { sun: all(0.0), extent: all(0.0) }
+    world.shapes.patterns = foliage()
+    let sky = Sky.over(world, camera)
+    let shot = Shot { camera, sky, indoors: false, shift: Pair { a: 0.5, b: 0.5 }, chances: [], turn: 0, tick: 0, first: true, sampled: false }
+    Renderer { limits, world: move world, field: Field { key: 0, sky }, view, shown: view, camera, shot: move shot, past: Past { camera }, film: Film.new(), table: encoding_table() }
+}
+
+pub fn Renderer.place(mut r: Renderer, move scene: Scene) {
+    r.scene = .Some(move scene)
+    r.parts = .None
+}
+
+pub fn Renderer.move_parts(mut r: Renderer, move mesh: Mesh) { r.parts = .Some(move mesh) }
+
+pub fn Renderer.look(mut r: Renderer, view: View) {
+    if r.view == view { return }
+    r.view = view
+}
+
+pub fn Renderer.picture(r: Renderer) -> view Picture { r.front }
+
+pub fn Renderer.pick(r: Renderer, x: f32, y: f32) -> Option<Pick> {
+    if r.world.fixed.nodes.len() == 0 { return .None }
+    let ray = r.view.camera.ray(x, y)
+    ray.skip = CANOPY_FACE | GLASS_FACE | if r.world.through_shaft(ray.origin, ray.direction) { 0 } else { SHAFT_FACE }
+    let hit = r.world.nearest(ray)
+    if hit.face == NOTHING { return .None }
+    let face = hit.face.to_u64()
+    let room = r.world.shapes.skins[face].room
+    let moving = face >= r.world.still.faces
+    .Some(Pick {
+        face: if moving { face - r.world.still.faces } else { face }, moving, room: if room == NOWHERE { .None } else { .Some(room) }
+        place: ray.origin + ray.direction.scaled(hit.distance)
+    })
+}
+
+pub fn Renderer.advance(mut r: Renderer, budget: f32) -> Progress needs { std.tasks.Tasks, std.sys.Clock } {
+    let start = std.sys.Clock.now()
+    let deadline = start + (budget * 1e6).to_u64()
+    let fresh = false
+    let busy = true
+    let now = start
+    while busy && now < deadline {
+        let before = r.developed
+        busy = r.advance_step(now, deadline)
+        if r.developed > before { fresh = true }
+        now = std.sys.Clock.now()
+    }
+    let done = !busy && r.stage == .Rest && !r.stale() && r.pass >= r.limits.passes
+    Progress { fresh, done, part: if r.live { 0.0 } else { r.pass.to_f32() / r.limits.passes.to_f32() } }
+}
+
+fn Renderer.stale(r: Renderer) -> bool { r.view != r.shown || r.edition != r.shown_edition }
+
+fn Renderer.advance_step(mut r: Renderer, now: u64, deadline: u64) -> bool needs { std.tasks.Tasks, std.sys.Clock } {
+    let scene = std.mem.take(mut r.scene)
+    if move scene is .Some(found) {
+        let given = move found
+        let world = World.of(given)
+        r.coming = .Some(Coming { world: move world, growth: Growth.over(std.mem.take(mut given.mesh.faces), 0) })
+        return true
+    }
+    let coming = std.mem.take(mut r.coming)
+    if move coming is .Some(found) {
+        let next = move found
+        if next.growth.advance(deadline) { r.settle_in(move next, now) } else { r.coming = .Some(move next) }
+        return true
+    }
+    let parts = std.mem.take(mut r.parts)
+    if move parts is .Some(found) {
+        let given = move found
+        r.world.dress(given)
+        let growth = Growth.over(std.mem.take(mut given.faces), r.world.still.faces)
+        while !growth.advance(std.u64.MAX) {}
+        r.world.moving = std.mem.replace(mut growth.tree, Tree {})
+        r.edition += 1
+        r.changed = now
+        return true
+    }
+    if r.world.fixed.nodes.len() == 0 || r.view.width == 0 || r.view.height == 0 { return false }
+    match r.stage {
+        .Rest => r.begin(now)
+        .Grow => {
+            r.grow(deadline)
+            true
+        }
+        .Trace => {
+            r.trace(now)
+            true
+        }
+        .Edges => {
+            r.trace_edges(now)
+            true
+        }
+        .Develop => {
+            r.develop(now)
+            true
+        }
+    }
+}
+
+fn Renderer.settle_in(mut r: Renderer, move coming: Coming, now: u64) {
+    let next = move coming
+    next.world.fixed = std.mem.replace(mut next.growth.tree, Tree {})
+    next.world.shapes.patterns = std.mem.take(mut r.world.shapes.patterns)
+    let similar = r.world.similar(next.world)
+    r.world = move next.world
+    if !similar {
+        r.kept = false
+        r.developed = 0
+    }
+    if r.field.key != r.world.key || !similar { r.light(Sky.over(r.world, r.view.camera), similar) }
+    r.edition += 1
+    r.changed = now
+    r.stage = .Rest
+}
+
+fn Renderer.light(mut r: Renderer, sky: Sky, similar: bool) {
+    let next = Field.over(r.world, sky)
+    for i in 0..r.fields.len() {
+        if r.fields[i].key == r.world.key && r.fields[i].sky.studio == sky.studio {
+            next = r.fields.remove(i) ?? break
+            break
+        }
+    }
+    if next.level == 0 && similar && r.field.level > 0 && r.field.sky.studio == sky.studio {
+        next.probes = r.field.probes.clone()
+        next.level = 1
+    }
+    let old = std.mem.replace(mut r.field, move next)
+    if old.level > 0 && (old.key != r.world.key || old.sky.studio != sky.studio) { r.fields.push(move old) }
+    if r.fields.len() > KEPT_FIELDS { let _ = try r.fields.remove(0) }
+}
+
+fn Renderer.bake(mut r: Renderer) needs { std.tasks.Tasks } {
+    let from = r.field.baked
+    r.field.bake(r.world, from, std.num.min(from + 8 * workers(), r.field.next.len()))
+}
+
+fn Renderer.begin(mut r: Renderer, now: u64) -> bool needs { std.tasks.Tasks } {
+    let live = r.limits.live > 0.0
+    if r.stale() {
+        let sky = Sky.over(r.world, r.view.camera)
+        if r.field.sky.studio != sky.studio { r.light(sky, false) }
+        if r.field.level < FIRST_LEVELS {
+            r.bake()
+            return true
+        }
+        if r.owed && !r.field.finished() {
+            r.owed = false
+            r.bake()
+            return true
+        }
+        r.changed = now
+        r.start(live)
+        return true
+    }
+    if r.live && now - r.changed < QUIET {
+        if r.field.finished() { return false }
+        r.bake()
+        return true
+    }
+    if r.live {
+        let sky = Sky.over(r.world, r.view.camera)
+        if sky.studio && r.field.sky.key.dot(sky.key) < 0.97 {
+            let next = Field.over(r.world, sky)
+            next.probes = r.field.probes.clone()
+            next.level = 1
+            r.field = move next
+        }
+        r.start(false)
+        return true
+    }
+    if r.pass >= r.limits.passes { return false }
+    if !r.field.finished() && r.field.level <= r.pass {
+        r.bake()
+        return true
+    }
+    r.tick += 1
+    r.shot = Shot.new(r.world, r.camera, r.shot.sky, r.tick, 1, false)
+    r.stage = .Trace
+    r.at = 0
+    true
+}
+
+fn Camera.sized(c: Camera, by: f32) -> Camera { Camera { scale: c.scale * by, offset_x: c.offset_x * by, offset_y: c.offset_y * by, ..c } }
+
+fn Renderer.start(mut r: Renderer, live: bool) {
+    r.past.most = if !r.kept { 0.0 } else if !live { PRIOR } else if r.edition == r.kept_edition { STEADY } else { CHANGED }
+    let pixels = (r.view.width * r.view.height).to_f32()
+    let still = (r.limits.pixels.to_f32() / pixels).sqrt().at_most(1.0)
+    let by = still
+    if live {
+        let most = (LIVE_PIXELS / pixels).sqrt().at_most(still)
+        if r.pace > 0.0 {
+            let wanted = (r.limits.live * 1e6 / (r.pace * pixels)).sqrt() / most * FULL_STEP.to_f32()
+            if (wanted - r.step.to_f32()).abs() > 1.0 { r.step = wanted.at_least(1.0).at_most(FULL_STEP.to_f32()).to_u64() }
+        }
+        let least = (r.limits.least.to_f32() / pixels).sqrt() / most * FULL_STEP.to_f32()
+        r.step = std.num.clamp(r.step, std.num.min(least.ceil().to_u64(), FULL_STEP), FULL_STEP)
+        by = most * r.step.to_f32() / FULL_STEP.to_f32()
+    }
+    let coarse = if live { LIVE_COARSE } else { 1 }
+    let width = std.num.max((r.view.width.to_f32() * by / coarse.to_f32()).round().to_u64(), 1) * coarse
+    let height = std.num.max((r.view.height.to_f32() * by / coarse.to_f32()).round().to_u64(), 1) * coarse
+    r.camera = r.view.camera.sized(by)
+    r.tick += 1
+    let still_width = (r.view.width.to_f32() * still).round().to_u64() + 2
+    let still_height = (r.view.height.to_f32() * still).round().to_u64() + 2
+    r.film.resize(width, height, std.num.max(width, still_width), coarse, r.tick % 4)
+    r.tiles = blocks_across(width) * blocks_across(height)
+    let most = std.num.max(r.tiles, blocks_across(still_width) * blocks_across(still_height))
+    if r.block_room < most {
+        r.blocks = Vec.with_capacity(most)
+        r.block_room = most
+    }
+    r.live = live
+    r.shown = r.view
+    r.shown_edition = r.edition
+    r.pass = 0
+    r.spent = 0
+    r.shot = Shot.new(r.world, r.camera, Sky.over(r.world, r.camera), r.tick, coarse * coarse, true)
+    r.stage = .Grow
+    r.at = 0
+}
+
+fn Renderer.grow(mut r: Renderer, deadline: u64) needs { std.sys.Clock } {
+    while std.sys.Clock.now() < deadline {
+        if r.blocks.len() < r.tiles {
+            for _ in 0..std.num.min(r.tiles - r.blocks.len(), 32) { r.blocks.push(Block.empty()) }
+        } else if !r.film.grow() {
+            r.stage = .Trace
+            return
+        }
+    }
+}
+
+fn Renderer.slice(r: Renderer) -> u64 needs { std.tasks.Tasks } {
+    let width = workers()
+    std.num.min(r.at + if width == 1 { 16 } else if r.live { 96 * width } else { 32 * width }, r.tiles)
+}
+
+fn Renderer.trace(mut r: Renderer, now: u64) needs { std.tasks.Tasks, std.sys.Clock } {
+    if !r.live && r.limits.live > 0.0 && r.stale() {
+        r.stage = .Rest
+        return
+    }
+    let from = r.at
+    let to = r.slice()
+    let across = blocks_across(r.film.width)
+    let blocks = std.mem.take(mut r.blocks)
+    share(mut blocks[from..to], 4) { part, mut tiles =>
+        for k in 0..tiles.len() {
+            let at = from + part * 4 + k
+            r.world.expose(r.field, r.past, r.shot, mut tiles[k], at % across * TILE, at / across * TILE, [255; 8])
+        }
+    }
+    r.blocks = move blocks
+    r.at = to
+    r.spent += std.sys.Clock.now() - now
+    if to < r.tiles { return }
+    r.at = 0
+    r.pass += 1
+    if r.live {
+        r.stage = .Edges
+        r.mark_edges()
+    } else {
+        r.stage = if r.pass == r.limits.passes || (r.limits.live > 0.0 && (r.pass & (r.pass - 1)) == 0) { .Develop } else { .Rest }
+    }
+}
+
+fn Renderer.mark_edges(mut r: Renderer) needs { std.tasks.Tasks } {
+    let across = blocks_across(r.film.width)
+    let count = r.tiles
+    if r.masks.len() < count { r.masks = Vec.filled(count, [0; 8]) }
+    let masks = std.mem.take(mut r.masks)
+    share(mut masks[0..count], 16) { part, mut tiles =>
+        for k in 0..tiles.len() { tiles[k] = edge_lanes(r.blocks, across, count / across, part * 16 + k) }
+    }
+    r.masks = move masks
+}
+
+const EDGE_SHIFTS: [Pair; 2] = [Pair { a: 0.17, b: 0.3 }, Pair { a: 0.83, b: 0.7 }]
+
+fn Renderer.trace_edges(mut r: Renderer, now: u64) needs { std.tasks.Tasks, std.sys.Clock } {
+    let from = r.at
+    let to = r.slice()
+    let across = blocks_across(r.film.width)
+    let shots = [r.shot.glimpse(EDGE_SHIFTS[0]), r.shot.glimpse(EDGE_SHIFTS[1])]
+    let blocks = std.mem.take(mut r.blocks)
+    share(mut blocks[from..to], 4) { part, mut tiles =>
+        for k in 0..tiles.len() {
+            let at = from + part * 4 + k
+            if r.masks[at] == [0u32; 8] { continue }
+            for s in shots { r.world.expose(r.field, r.past, s, mut tiles[k], at % across * TILE, at / across * TILE, r.masks[at]) }
+        }
+    }
+    r.blocks = move blocks
+    r.at = to
+    r.spent += std.sys.Clock.now() - now
+    if to < r.tiles { return }
+    r.at = 0
+    r.stage = .Develop
+}
+
+@inline fn Block.tone(b: Block, i: u64) -> f32 { (b.cover[i] + b.sharp[i]).luminance() }
+
+fn edge_lanes(blocks: [Block], across: u64, down: u64, tile: u64) -> [u32; 8] {
+    let masks: [u32; 8] = [0; 8]
+    let tones: [f32; 64] = [0.0; 64]
+    for i in 0..PIXELS { tones[i] = blocks[tile].tone(i) }
+    let column = tile % across
+    let row = tile / across
+    for i in 0..PIXELS {
+        let x = lane_x(i)
+        let y = lane_y(i)
+        let edge = false
+        if x < TILE - 1 {
+            let j = lane_of(x + 1, y)
+            if differs(blocks[tile], i, tones[i], blocks[tile], j, tones[j]) {
+                edge = true
+                masks[j >> 3] |= LANES[j & 7]
+            }
+        } else if column + 1 < across {
+            let j = lane_of(0, y)
+            if differs(blocks[tile], i, tones[i], blocks[tile + 1], j, blocks[tile + 1].tone(j)) { edge = true }
+        }
+        if x == 0 && column > 0 {
+            let j = lane_of(TILE - 1, y)
+            if differs(blocks[tile], i, tones[i], blocks[tile - 1], j, blocks[tile - 1].tone(j)) { edge = true }
+        }
+        if y < TILE - 1 {
+            let j = lane_of(x, y + 1)
+            if differs(blocks[tile], i, tones[i], blocks[tile], j, tones[j]) {
+                edge = true
+                masks[j >> 3] |= LANES[j & 7]
+            }
+        } else if row + 1 < down {
+            let j = lane_of(x, 0)
+            if differs(blocks[tile], i, tones[i], blocks[tile + across], j, blocks[tile + across].tone(j)) { edge = true }
+        }
+        if y == 0 && row > 0 {
+            let j = lane_of(x, TILE - 1)
+            if differs(blocks[tile], i, tones[i], blocks[tile - across], j, blocks[tile - across].tone(j)) { edge = true }
+        }
+        if edge { masks[i >> 3] |= LANES[i & 7] }
+    }
+    masks
+}
+
+@inline
+fn differs(a: Block, i: u64, before: f32, b: Block, j: u64, after: f32) -> bool {
+    let near = a.place[i].w()
+    let far = b.place[j].w()
+    if near < 0.0 || far < 0.0 { return (near < 0.0) != (far < 0.0) }
+    (near - far).abs() > 0.02 * near + 0.02 || (before - after).abs() > 0.3 * (before + after) + 0.02 || a.guide[i].dot(b.guide[j]) < 0.86
+}
+
+fn Renderer.develop(mut r: Renderer, now: u64) needs { std.tasks.Tasks, std.sys.Clock } {
+    let levels: u64 = if r.live && r.past.most > 0.0 { 4 } else if r.pass < 16 { 5 } else if r.pass < 64 { 4 } else { 3 }
+    if !r.live && r.limits.live > 0.0 && r.stale() && !r.film.busy_keeping(levels) {
+        r.stage = .Rest
+        r.film.phase = 0
+        r.film.row = 0
+        return
+    }
+    let count = r.film.width * r.film.height
+    if r.back.pixels.len() != count { r.back.pixels = Vec.filled(count, 0) }
+    r.back.width = r.film.width
+    r.back.height = r.film.height
+    let change = if r.developed == 0 { 1.0 } else { 1.0 - ((now - r.developed).to_f32() * -4e-9).exp() }
+    let done = r.film.advance(r.blocks, r.masks, r.world, r.field, r.camera, r.shot.indoors, levels, change, r.table, mut r.past, mut r.back.pixels)
+    if r.film.phase > levels + 1 || done {
+        r.kept = true
+        r.kept_edition = r.shown_edition
+    }
+    let end = std.sys.Clock.now()
+    r.spent += end - now
+    if !done { return }
+    std.mem.swap(mut r.front, mut r.back)
+    r.developed = end
+    r.stage = .Rest
+    if r.live {
+        let pace = r.spent.to_f32() / count.to_f32()
+        r.pace = if r.pace == 0.0 { pace } else { r.pace + (pace - r.pace) * 0.3 }
+        r.owed = true
+    }
+}

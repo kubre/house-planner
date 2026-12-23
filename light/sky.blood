@@ -1,0 +1,122 @@
+namespace light
+
+@derive(Copy)
+struct Climate {
+    sun: simd<f32, 4>
+    zenith: simd<f32, 4>
+    horizon: simd<f32, 4>
+    ground: simd<f32, 4>
+}
+
+fn Hour.climate(h: Hour) -> Climate {
+    match h {
+        .Day => Climate { sun: vec3(12.6, 11.5, 9.9), zenith: vec3(0.42, 0.82, 1.72), horizon: vec3(1.62, 1.86, 2.1), ground: vec3(0.62, 0.62, 0.5) }
+        .Sunset => Climate { sun: vec3(8.2, 4.3, 1.8), zenith: vec3(0.36, 0.44, 0.86), horizon: vec3(1.7, 1.06, 0.68), ground: vec3(0.42, 0.36, 0.27) }
+        .Night => Climate { sun: vec3(0.1, 0.13, 0.21), zenith: vec3(0.01, 0.018, 0.045), horizon: vec3(0.03, 0.044, 0.085), ground: vec3(0.008, 0.011, 0.012) }
+    }
+}
+
+@derive(Copy)
+struct Sky {
+    hour: Hour
+    sun: simd<f32, 4>
+    climate: Climate
+    studio: bool
+    key: simd<f32, 4>
+}
+
+fn Sky.over(w: World, camera: Camera) -> Sky {
+    let key = vec3(camera.sine * 0.28 - camera.cosine * 0.62, camera.sine * 0.62 + camera.cosine * 0.28, 0.92).unit()
+    let studio = !camera.perspective && (w.sun.z() <= 0.0 || w.rooms.len() > 0)
+    Sky { hour: w.hour, sun: w.sun, climate: w.hour.climate(), studio, key }
+}
+
+@inline fn Sky.sunny(s: Sky) -> bool { s.sun.z() > 0.0 }
+
+fn Sky.colour(s: Sky, d: simd<f32, 4>) -> simd<f32, 4> {
+    if d.z() < 0.0 { return s.climate.ground }
+    let c = s.climate.horizon.mix(s.climate.zenith, d.z().sqrt())
+    if s.hour == .Night { return c }
+    let g = d.dot(s.sun).at_least(0.0)
+    c + s.climate.sun.scaled(0.045 * g * g * g * g)
+}
+
+fn Sky.light(s: Sky, d: simd<f32, 4>) -> simd<f32, 4> {
+    let c = s.colour(d)
+    if s.hour == .Night { c } else { c.mix(vec3(1.04, 1.0, 0.95).scaled(c.luminance()), 0.6) }
+}
+
+fn Sky.key_share(s: Sky, d: simd<f32, 4>) -> f32 {
+    let g = d.dot(s.key).at_least(0.0)
+    g * g * g * g
+}
+
+fn Sky.studio_light(s: Sky, d: simd<f32, 4>) -> simd<f32, 4> {
+    let tint = match s.hour {
+        .Day => vec3(1.0, 0.985, 0.96)
+        .Sunset => vec3(0.5, 0.395, 0.31)
+        .Night => vec3(0.03025, 0.0396, 0.055)
+    }
+    if d.z() < 0.0 { tint.scaled(0.38) } else { tint.scaled(0.36 + 0.38 * d.z() + 2.35 * s.key_share(d)) }
+}
+
+fn Sky.studio_share(s: Sky, d: simd<f32, 4>) -> f32 { (0.36 + 0.38 * d.z() + 2.35 * s.key_share(d)) / 1.245 }
+
+fn Sky.around(s: Sky, d: simd<f32, 4>) -> simd<f32, 4> { if s.studio { s.studio_light(d) } else { s.light(d) } }
+
+fn Sky.reflected(s: Sky, d: simd<f32, 4>) -> simd<f32, 4> { if s.studio { s.studio_light(d) } else { s.picture(d, false) } }
+
+@overflow(wrap)
+fn Sky.star(d: simd<f32, 4>) -> f32 {
+    let u = d.y().atan2(d.x()) * 260.0
+    let v = d.z() * 330.0
+    let h = hash(whole(u), whole(v))
+    let a = u - u.floor() - 0.5
+    let b = v - v.floor() - 0.5
+    if (h & 511) < 3 && a * a + b * b < 0.1 { ((h >> 9) & 7).to_f32() * 0.09 } else { 0.0 }
+}
+
+fn Sky.picture(s: Sky, d: simd<f32, 4>, direct: bool) -> simd<f32, 4> {
+    let height = d.z()
+    let c = s.colour(vec3(d.x(), d.y(), height.at_least(0.0)))
+    if height > 0.0 {
+        let reach = 1.1 / (height + 0.11)
+        let x = d.x() * reach + 7.3
+        let y = d.y() * reach + 2.1
+        let density = layered(x, y, if direct { 6 } else { 3 })
+        let cover = smooth(0.5, 0.74, density) * smooth(0.01, 0.2, height)
+        if cover > 0.0 {
+            let toward = layered(x + s.sun.x() * 0.22, y + s.sun.y() * 0.22, if direct { 5 } else { 2 })
+            let lit = unit_clamp(0.62 + 2.4 * (density - toward))
+            let white = s.climate.sun.scaled(0.2 * lit) + s.climate.horizon.scaled(0.62)
+            c = c.mix(white, cover * if s.hour == .Night { 0.5 } else { 0.86 })
+        }
+        let g = d.dot(s.sun)
+        if s.hour == .Night {
+            if direct { c += vec3(0.5, 0.55, 0.7).scaled(Sky.star(d)) }
+        } else if g > 0.93 {
+            c += s.climate.sun.scaled(0.34 * (220.0 * g.ln()).exp())
+            if direct && g > 0.99985 { c += s.climate.sun.scaled(6.0) }
+        }
+    }
+    let slope = height / (d.x() * d.x() + d.y() * d.y() + 1e-9).sqrt()
+    if slope < 0.09 { c = s.ridges(c, d.x().atan2(-d.y()), slope) }
+    if height < 0.0 { c.mix(s.climate.ground, smooth(0.0, 0.03, -height)) } else { c }
+}
+
+fn Sky.ridges(s: Sky, behind: simd<f32, 4>, angle: f32, slope: f32) -> simd<f32, 4> {
+    let c = behind
+    let glow = s.climate.horizon.luminance()
+    for layer in 0..3u64 {
+        let a = angle + layer.to_f32() * 1.34
+        let tall: f32 = if layer == 0 { 1.0 } else if layer == 1 { 0.62 } else { 0.34 }
+        let ridge = (0.05 + 0.02 * (7.0 * a).cos() + 0.012 * (21.0 * a).sin() + 0.004 * (53.0 * a).sin() + 0.002 * (137.0 * a).cos()) * tall
+        let cover = smooth(-0.0009, 0.0009, ridge - slope)
+        if cover == 0.0 { continue }
+        let tone = if layer == 0 { vec3(0.42, 0.52, 0.62) } else if layer == 1 { vec3(0.29, 0.38, 0.38) } else { vec3(0.19, 0.26, 0.19) }
+        let haze = tone.scaled(glow).mix(s.climate.horizon, if layer == 0 { 0.52 } else if layer == 1 { 0.34 } else { 0.17 })
+        if layer == 2 { haze = haze.scaled(0.86 + 0.3 * layered(a * 160.0, slope * 420.0, 3)) }
+        c = c.mix(haze.scaled(0.8), cover)
+    }
+    c
+}
