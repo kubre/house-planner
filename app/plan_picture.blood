@@ -107,6 +107,13 @@ fn Ui.draw_changed_floor(mut ui: Ui, p: ShownPicture, picture: PictureView, show
     }
 }
 
+fn App.is_ground_pictured(app: App, plan: house.Plan, floor: i32) -> bool {
+    if floor != 0 { return false }
+    let picture = app.plan_picture_view() ?? return false
+    let shown = app.light_picture.shown
+    app.light_picture.is_ready(picture) && shown.plan.plot == plan.plot && shown.covers(picture) && (shown.plan != plan || app.time >= app.light_picture.ready_since + PICTURE_FADE)
+}
+
 fn App.draw_plan_picture(app: App, mut ui: Ui, shown: ShownFloor, view: View) -> bool {
     let picture = app.plan_picture_view() ?? return false
     if !app.light_picture.is_ready(picture) || app.light_picture.shown.plan.plot != shown.plan.plot { return false }

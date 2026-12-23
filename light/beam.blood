@@ -188,7 +188,7 @@ fn Tree.meet(tree: Tree, shapes: Shapes, at: u64, mut b: Beam) -> bool {
             let qx = ty * az - tz * ay
             let qy = tz * ax - tx * az
             let qz = tx * ay - ty * ax
-            let height = ux * qx + uy * qy + uz * qz
+            let height = wide(0.0) - tx * nx - ty * ny - tz * nz
             for g in 0..GROUPS {
                 if b.live[g] == 0 { continue }
                 let det = b.direction.x[g] * nx + b.direction.y[g] * ny + b.direction.z[g] * nz
@@ -219,7 +219,7 @@ fn Tree.meet(tree: Tree, shapes: Shapes, at: u64, mut b: Beam) -> bool {
                 let v = (dx * qx + dy * qy + dz * qz) * scale
                 let inside = (u >= low) & (v >= low) & (u <= one) & (v <= one) & (u + v <= limit) & (det * det >= slope)
                 if inside.bitmask() == 0 { continue }
-                if b.offer(shapes, g, inside, (ux * qx + uy * qy + uz * qz) * scale, u, v, tag) { changed = true }
+                if b.offer(shapes, g, inside, (wide(0.0) - tx * nx - ty * ny - tz * nz) * scale, u, v, tag) { changed = true }
             }
         }
     }

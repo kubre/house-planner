@@ -180,7 +180,10 @@ struct Basis { across: simd<f32, 4>, up: simd<f32, 4> }
 
 fn Finish.clarity(f: Finish, footprint: f32) -> f32 {
     match f {
-        .Grass => (0.02 / footprint).at_most(1.0)
+        .Grass => {
+            let share = (0.02 / footprint).at_most(1.0)
+            share * share
+        }
         .Road => (0.004 / footprint).at_most(1.0)
         _ => 1.0
     }

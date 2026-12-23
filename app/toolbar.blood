@@ -152,6 +152,7 @@ fn App.draw_plan_header(app: App, mut ui: Ui) {
         else if land { "$total  ·  Click or drag an edge" }
         else { "${if plan.plot.has_estimates() { "≈ " } else { "" }}${house.area_text(plan.plot.buildable_area(), plan.metric)} inside setbacks" }
     let crowded = !flat && !plan.spaces.is_empty() && app.idea is .None
+    if app.has_tools_above() { return ui.words(if land { "Click or drag an edge" } else { "$total  ·  Click an edge" }, area.mid_x() + 10.0, 67.0, Words { size: 13.0, color: MUTED, bold: true, align: 0.5, fit: area.w - 400.0 }) }
     ui.words(hint, area.mid_x(), 67.0, Words { size: 13.0, color: if crowded { ACCENT } else { MUTED }, bold: true, align: 0.5, fit: area.w - (if crowded { 330.0 } else { 40.0 }) })
     if !crowded { return }
     let next = (app.design.floor + 1) % plan.floors
@@ -159,11 +160,13 @@ fn App.draw_plan_header(app: App, mut ui: Ui) {
     ui.button(house.rect(ui.width - 139.0, 51.0, 130.0, 32.0), .Open(.Ideas), Button { title: "House ideas", icon: .Some(.Home), look: .Plain })
 }
 
+fn App.has_tools_above(app: App) -> bool { app.offers_ground() && app.plan_area().w < 900.0 }
+
 fn App.draw_view_tools(app: App, mut ui: Ui) {
     let plan = app.design.plan
     let area = app.plan_area()
     if app.page == .Rooms && (app.edge is .Some(_) || app.tool is .AddAt(_)) { return }
-    let y = ui.height - 45.0
+    let y = if app.has_tools_above() { HEADER_HEIGHT + 4.0 } else { ui.height - 45.0 }
     if app.offers_ground() { app.draw_ground_choices(mut ui) }
     let rooms = app.page == .Rooms && !(app.screen is .Site) && !plan.spaces.is_empty()
     ui.card(house.rect(area.x + 9.0, y - 4.0, if rooms { 286.0 } else { 190.0 }, 42.0))

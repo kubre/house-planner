@@ -234,10 +234,6 @@ fn App.draw_design_tabs(app: App, mut ui: Ui, room: house.Space, at: house.Point
         tabs.push(if panel is .Decor(_) { Choice { title: "Room", action: .Interior(.Show(.Layout)), active: true } } else { Choice { title: "Decor", action: .Interior(.ShowDecor), tip: "Choose wall finishes, art and lighting" } })
     }
     let x = at.x
-    if app.interior_view.look != .Plan {
-        ui.hour_button(house.rect(x, at.y, 92.0, 33.0), app.model_view.hour)
-        x += 98.0
-    }
     for tab in tabs {
         let w = canvas.text_width(tab.title, 13.0, true) + (if tab.icon is .Some(_) { 46.0 } else { 26.0 })
         ui.button(house.rect(x, at.y, w, 33.0), tab.action, Button { title: tab.title.clone(), icon: tab.icon, active: tab.active, tip: tab.tip.clone() })
@@ -286,7 +282,12 @@ pub fn App.draw_design(mut app: App, mut ui: Ui) -> bool {
     ui.fill(frame, BACKGROUND)
     if app.interior_view.look == .Plan { app.draw_room_plan(mut ui, room, view) } else { app.draw_room_model(mut ui, room) }
     app.draw_room_arrows(mut ui, room, frame)
-    if room.is_enclosed() { app.draw_design_tabs(mut ui, room, house.point(frame.x + 9.0, frame.y + 8.0)) }
+    let tabs = house.point(frame.x + 9.0, frame.y + 8.0)
+    if app.interior_view.look != .Plan {
+        ui.hour_button(house.rect(tabs.x, tabs.y, 92.0, 33.0), app.model_view.hour)
+        tabs.x += 98.0
+    }
+    if room.is_enclosed() { app.draw_design_tabs(mut ui, room, tabs) }
     app.draw_design_notice(mut ui, room, frame)
     app.draw_fixture_size(mut ui, room, frame)
     app.draw_design_bar(mut ui, room)

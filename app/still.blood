@@ -2,10 +2,17 @@ namespace app
 
 const STILL_PASSES: u64 = 32
 const STILL_PIXELS: u64 = 6_000_000
+const STILL_SECONDS: f32 = 12.0
+const PHONE_STILL_PASSES: u64 = 16
+const PHONE_STILL_PIXELS: u64 = 1_200_000
 const PAGE_DETAIL: f64 = 2.0
 const PHOTO_SIDE: f64 = 1920.0
 const PHOTO_AREA: f64 = 2073600.0
 const STILL_NOTICE: str = "Making the picture…"
+
+fn page_frame(whole: house.Rect, across: f64, top: f64, base: f64) -> model.Frame {
+    model.Frame { width: whole.w, height: whole.h, clear: house.rect(across, top, whole.w - 2.0 * across, whole.h - top - base) }
+}
 
 struct Cover { plan: house.Plan, image: canvas.Image }
 
@@ -18,7 +25,8 @@ struct Still {
 
 fn App.still_of(mut app: App, view: PictureView, detail: f64, kind: Option<FileKind>, of_cover: bool = false) -> Still {
     if app.export_view.still is .Some(underway) { underway.light.lend_helpers(mut app.light_picture) }
-    let light = LightPicture.new(light.Limits { pixels: STILL_PIXELS, passes: STILL_PASSES, live: 0.0 })
+    let limits = if app.touch { light.Limits { pixels: PHONE_STILL_PIXELS, passes: PHONE_STILL_PASSES, live: 0.0 } } else { light.Limits { pixels: STILL_PIXELS, passes: STILL_PASSES, live: 0.0, seconds: STILL_SECONDS } }
+    let light = LightPicture.new(limits)
     app.light_picture.lend_helpers(mut light)
     light.show(app.design.plan, view, detail)
     if app.walk_view.walk is .Some(walk) && !of_cover { light.follow(app.design.plan, walk) }
@@ -43,7 +51,7 @@ fn App.request_cover(mut app: App, kind: Option<FileKind>) {
     let scope: ModelScope = if plan.plot.is_flat() { .Floor } else { .Street }
     let picture = model.Picture { scope: if plan.plot.is_flat() { .Floor { level: 0 } } else { .Street } }
     let whole = house.rect(0.0, 0.0, drawings.PAGE_WIDTH, drawings.VIEW_HEIGHT)
-    let camera = picture.camera(plan, facing_road(plan, scope), model.Frame { width: whole.w, height: whole.h, clear: whole })
+    let camera = picture.camera(plan, facing_road(plan, scope), page_frame(whole, 65.0, 55.0, 76.0))
     app.export_view.still = .Some(app.still_of(PictureView { picture, camera, area: whole }, PAGE_DETAIL, kind, true))
 }
 
@@ -70,7 +78,7 @@ fn App.page_view(app: App) -> PictureView {
     let picture = if app.screen is .Model { app.model_picture() } else { model.Picture { scope: .Floor { level: app.design.floor }, furniture: app.preferences.furniture } }
     let turned = if app.screen is .Model { app.model_view.orbit } else { facing_road(app.design.plan, .Floor) }
     let orbit = model.Orbit { azimuth: turned.azimuth, tilt: turned.tilt }
-    PictureView { picture, camera: picture.camera(app.design.plan, orbit, model.Frame { width: whole.w, height: whole.h, clear: whole }), area: whole }
+    PictureView { picture, camera: picture.camera(app.design.plan, orbit, page_frame(whole, 30.0, 20.0, 20.0)), area: whole }
 }
 
 fn App.begin_still(mut app: App, kind: FileKind) {

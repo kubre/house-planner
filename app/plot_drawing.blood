@@ -36,14 +36,18 @@ fn Ui.hatch(mut ui: Ui, area: house.Rect, spacing: f64, color: canvas.Color, wid
     ui.canvas.stroke(color, width)
 }
 
+fn Ui.draw_plot_shadow(mut ui: Ui, plot: house.Plot, view: View) {
+    ui.canvas.save()
+    ui.canvas.translate(1.0, 4.0)
+    ui.polygon(view.points(plot.outline(.Land)), INK.fade(0.08))
+    ui.canvas.restore()
+}
+
 pub fn Ui.draw_ground(mut ui: Ui, plan: house.Plan, floor: i32, view: View, planted: bool) {
     let plot = plan.plot
     let outer = view.points(plot.outline(.Land))
     let bounds = view.rect(plot.land())
-    ui.canvas.save()
-    ui.canvas.translate(1.0, 4.0)
-    ui.polygon(outer, INK.fade(0.08))
-    ui.canvas.restore()
+    ui.draw_plot_shadow(plot, view)
     ui.polygon(outer, if planted { LAWN } else { SOIL })
     ui.canvas.save()
     ui.outline(outer)

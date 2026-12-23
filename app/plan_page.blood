@@ -231,7 +231,7 @@ fn App.draw_rooms(app: App, mut ui: Ui, view: View) {
     let floor = shown.floor
     let plan = shown.plan
     let furnished = app.preferences.furniture
-    ui.draw_ground(plan, floor, view, furnished && floor == 0 && !plan.spaces.is_empty())
+    if app.is_ground_pictured(plan, floor) { ui.draw_plot_shadow(plan.plot, view) } else { ui.draw_ground(plan, floor, view, furnished && floor == 0 && !plan.spaces.is_empty()) }
     let pictured = app.draw_plan_picture(mut ui, shown, view)
     ui.draw_plot_lines(plan.plot, view)
     app.draw_picked_gap(mut ui, view)
