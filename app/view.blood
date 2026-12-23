@@ -1,0 +1,24 @@
+namespace app
+
+@derive(Copy, Eq)
+pub struct View {
+    pub area: house.Rect = house.Rect {}
+    pub scale: f64 = 1.0
+    pub origin: house.Point = house.Point {}
+}
+
+pub fn View.fitted(area: house.Rect, plot: house.Plot, scale: f64, center: house.Point) -> View {
+    View { area, scale, origin: house.point(center.x - plot.width * scale * 0.5, center.y - plot.depth() * scale * 0.5) }
+}
+
+pub fn View.at(v: View, p: house.Point) -> house.Point { house.point(v.origin.x + p.x * v.scale, v.origin.y + p.y * v.scale) }
+
+pub fn View.rect(v: View, r: house.Rect) -> house.Rect {
+    house.rect(v.origin.x + r.x * v.scale, v.origin.y + r.y * v.scale, r.w * v.scale, r.h * v.scale)
+}
+
+pub fn View.points(v: View, points: [house.Point]) -> Vec<house.Point> { [v.at(p) for p in points] }
+
+pub fn View.to_plan(v: View, p: house.Point) -> house.Point { house.point((p.x - v.origin.x) / v.scale, (p.y - v.origin.y) / v.scale) }
+
+pub fn View.shows(v: View, r: house.Rect) -> bool { r.overlaps(v.area) }

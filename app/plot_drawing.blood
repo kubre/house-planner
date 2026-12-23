@@ -1,0 +1,137 @@
+namespace app
+
+const SOIL: canvas.Color = canvas.Color { argb: 0xffe8edde }
+const LAWN: canvas.Color = canvas.Color { argb: 0xffd5e6c6 }
+const FLOOR: canvas.Color = canvas.Color { argb: 0xfffffdf7 }
+
+pub fn Ui.enter_side(mut ui: Ui, bounds: house.Rect, view: View, side: house.Side) {
+    let start = bounds.placed(house.Rect {}, side.index())
+    let corner = view.at(house.point(start.x, start.y))
+    ui.canvas.save()
+    ui.canvas.translate(corner.x, corner.y)
+    ui.canvas.rotate(side.index().to_f64() * std.f64.PI * 0.5)
+}
+
+@derive(Copy)
+priv struct SiteStrip { edge: house.SiteEdge, view: View }
+
+fn SiteStrip.at(s: SiteStrip, x: f64, y: f64) -> house.Point { s.view.at(s.edge.at(x, y)) }
+
+fn SiteStrip.corners(s: SiteStrip, r: house.Rect) -> [house.Point; 4] {
+    [
+        s.at(r.x, r.y)
+        s.at(r.right(), r.y)
+        s.at(r.right(), r.bottom())
+        s.at(r.x, r.bottom())
+    ]
+}
+
+fn Ui.hatch(mut ui: Ui, area: house.Rect, spacing: f64, color: canvas.Color, width: f64) {
+    let x = area.x - area.h
+    while x < area.right() {
+        ui.line(house.point(x, area.bottom()), house.point(x + area.h, area.y), color, width)
+        x += spacing
+    }
+}
+
+pub fn Ui.draw_ground(mut ui: Ui, plan: house.Plan, floor: i32, view: View, planted: bool) {
+    let plot = plan.plot
+    let outer = view.points(plot.outline(.Land))
+    let bounds = view.rect(plot.land())
+    ui.canvas.save()
+    ui.canvas.translate(1.0, 4.0)
+    ui.polygon(outer, INK.fade(0.08))
+    ui.canvas.restore()
+    ui.polygon(outer, if planted { LAWN } else { SOIL })
+    ui.canvas.save()
+    ui.outline(outer)
+    ui.canvas.clip()
+    if planted {
+        let spacing = house.limit(view.scale * 1.9, 16.0, 45.0)
+        ui.hatch(bounds, spacing, canvas.rgb(0xf1f5d5).fade(0.24), spacing * 0.35)
+        let back = plot.edge(.Back)
+        let deep = plot.setback(.Back)
+        if back.surface == .ExistingGround && back.tank_position == 0 && plot.shape == .Rectangle && deep >= 3.0 && plot.width >= 8.0 && back.surrounding != .Road {
+            let radius = (deep * 0.42).min(2.9)
+            let scale = view.scale
+            drawings.symbols.draw_tree(mut ui.canvas, bounds.x + (radius + 1.0) * scale, bounds.y + (radius + 0.35) * scale, radius * scale, 1)
+            if plot.width >= 15.0 {
+                drawings.symbols.draw_tree(mut ui.canvas, bounds.right() - (radius + 0.8) * scale, bounds.y + (radius + 0.43) * scale, radius * scale * 0.82, 0)
+            }
+        }
+    } else {
+        ui.hatch(bounds, 8.0, canvas.rgb(0x94ac8e).fade(0.34), 0.73)
+    }
+    ui.canvas.restore()
+    ui.polygon(view.points(plot.outline(.Buildable)), FLOOR)
+    ui.draw_yards(plan, floor, view)
+}
+
+pub fn Ui.draw_plot_lines(mut ui: Ui, plot: house.Plot, view: View) {
+    let outer = view.points(plot.outline(.Land))
+    ui.polygon_edge(outer, canvas.rgb(0x476656), 1.6)
+    if plot.is_flat() {
+        ui.polygon_edge(outer, DARK, 3.0)
+        return
+    }
+    ui.canvas.dash(6.0, 5.0)
+    ui.polygon_edge(view.points(plot.outline(.Buildable)), canvas.rgb(0x52926f), 1.6)
+    ui.canvas.solid()
+}
+
+fn Ui.draw_strip(mut ui: Ui, strip: house.Rect, tank: Option<house.Rect>, surface: house.YardSurface, site: SiteStrip) {
+    let planted = surface == .PlantedGarden
+    ui.polygon(site.corners(strip), canvas.rgb(if planted { 0xa8c58c } else { 0xd6d5cb }))
+    let count = house.limit((strip.w / 2.5).floor(), 1.0, 30.0).to_u64()
+    for i in 0..count {
+        let x = strip.x + strip.w * (i.to_f64() + (if planted { 0.5 } else { 0.0 })) / count.to_f64()
+        if planted {
+            if tank is .Some(t) && x >= t.x && x <= t.right() { continue }
+            let at = site.at(x, strip.mid_y())
+            drawings.symbols.draw_tree(mut ui.canvas, at.x, at.y, (strip.h * 0.28).min(1.03) * site.view.scale, i % 3)
+        } else if i > 0 {
+            ui.line(site.at(x, 0.0), site.at(x, strip.h), canvas.rgb(0xbabcb8), 0.8)
+        }
+    }
+}
+
+pub fn Ui.draw_yards(mut ui: Ui, plan: house.Plan, floor: i32, view: View) {
+    for side in house.SIDES {
+        let edge = plan.plot.edge(side)
+        if edge.surface == .ExistingGround && edge.fence == .None && edge.tank_position == 0 && edge.overhang_mm == 0 { continue }
+        let yard = plan.yard(side)
+        let site = SiteStrip { edge: plan.plot.site_edge(side), view }
+        if floor == 0 {
+            if yard.strip is .Some(strip) { ui.draw_strip(strip, yard.tank, edge.surface, site) }
+            for wall in yard.walls { ui.polygon(site.corners(wall), canvas.rgb(0x374a4c)) }
+            if edge.fence == .EntryGate {
+                ui.canvas.dash(4.0, 3.0)
+                for gate in yard.gates { ui.line(site.at(gate.x, gate.mid_y()), site.at(gate.right(), gate.mid_y()), canvas.rgb(0x965f32), 2.0) }
+                ui.canvas.solid()
+            }
+        }
+        if floor <= 1 {
+            for shade in yard.shades {
+                ui.polygon(site.corners(shade), canvas.rgb(0xad8050).fade(0.24))
+                ui.canvas.dash(5.0, 2.0)
+                ui.polygon_edge(site.corners(shade), canvas.rgb(0x946237), 1.0)
+                ui.canvas.solid()
+            }
+        }
+    }
+}
+
+pub fn Ui.draw_tanks(mut ui: Ui, plan: house.Plan, view: View) {
+    for side in house.SIDES {
+        if plan.plot.edge(side).tank_position == 0 { continue }
+        let .Some(tank) = plan.yard(side).tank else { continue }
+        let site = SiteStrip { edge: plan.plot.site_edge(side), view }
+        let corners = site.corners(tank)
+        ui.polygon(corners, canvas.rgb(0xd6edf1))
+        ui.canvas.dash(4.0, 3.0)
+        ui.polygon_edge(corners, canvas.rgb(0x35718a), 1.4)
+        ui.canvas.solid()
+        let center = site.at(tank.mid_x(), tank.mid_y())
+        ui.words("TANK", center.x, center.y, Words { size: 11.0, color: canvas.rgb(0x22596c), bold: true, align: 0.5, fit: view.scale * tank.h - 2.0 })
+    }
+}

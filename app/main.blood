@@ -1,18 +1,22 @@
 namespace app
 
-pub fn main() needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } {
-    let ui = Ui { canvas: canvas.Canvas.new(900, 400), width: 900.0, height: 400.0, pointer: .Some(house.point(60.0, 330.0)) }
-    ui.fill(house.rect(0.0, 0.0, 900.0, 400.0), BACKGROUND)
-    let i: u64 = 0
-    for icon in Icon.values() {
-        ui.icon(icon, house.point(40.0 + (i % 13).to_f64() * 64.0, 45.0 + (i / 13).to_f64() * 80.0), INK, 44.0)
-        i += 1
+pub fn main() needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Clock } {
+    let args = std.os.args()
+    let text = std.sys.Fs.read_text(args[0]) catch { _ => return std.sys.Stdio.eprintln("cannot read") }
+    let plan = house.Plan.opened(text) catch { _ => return std.sys.Stdio.eprintln("cannot open") }
+    let floor = (std.text.parse_i64(args[2]) ?? 0).to_i32()
+    let ui = Ui { canvas: canvas.Canvas.new(1000, 900), width: 1000.0, height: 900.0 }
+    let area = house.rect(0.0, 0.0, 1000.0, 900.0)
+    let scale = (900.0 / plan.plot.width).min(800.0 / plan.plot.depth())
+    let view = View.fitted(area, plan.plot, scale, area.center())
+    let timer = std.time.Timer.start()
+    for _ in 0..20 {
+        ui.canvas.restart()
+        ui.fill(area, BACKGROUND)
+        ui.draw_ground(plan, floor, view, floor == 0)
+        ui.draw_plot_lines(plan.plot, view)
+        ui.draw_floor(plan, floor, view)
     }
-    let row = house.rect(20.0, 310.0, 860.0, 40.0)
-    ui.button(row.cell(0, 5), .Undo, Button { title: "Undo", icon: .Some(.Undo) })
-    ui.button(row.cell(1, 5), .Undo, Button { title: "Add a kitchen", icon: .Some(.Add), look: .Solid })
-    ui.button(row.cell(2, 5), .Undo, Button { title: "Active", active: true })
-    ui.button(row.cell(3, 5), .Undo, Button { title: "Disabled", enabled: false })
-    ui.check(row.cell(4, 5).x, 330.0, 150.0, "Show furniture", true, .Undo)
-    std.sys.Fs.write_atomic(std.os.args()[0], ui.canvas.image.png()) catch { _ => std.sys.Stdio.eprintln("cannot write") }
+    std.sys.Stdio.eprintln("${timer.elapsed_ns().to_f64() / 20000000.0} ms")
+    std.sys.Fs.write_atomic(args[1], ui.canvas.image.png()) catch { _ => std.sys.Stdio.eprintln("cannot write") }
 }

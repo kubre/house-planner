@@ -1,0 +1,279 @@
+namespace app
+
+const WALL: canvas.Color = canvas.Color { argb: 0xff394a46 }
+const GLASS: canvas.Color = canvas.Color { argb: 0xffe5f4f8 }
+const GLAZING: canvas.Color = canvas.Color { argb: 0xff456d78 }
+
+fn Ui.draw_driveways(mut ui: Ui, plan: house.Plan, view: View) {
+    for room in plan.spaces {
+        let .Some(way) = plan.driveway(room) else { continue }
+        let r = view.rect(way.path)
+        if r.w < 1.0 || r.h < 1.0 || !view.shows(r) { continue }
+        ui.fill(r, canvas.rgb(0xdedfd7))
+        let upright = way.side.upright()
+        let width = r.wall_length(way.side)
+        let step = house.limit(2.0 * view.scale, 7.0, (width * 0.5).max(7.0))
+        let x = step * 0.5
+        while x < width {
+            if upright { ui.line(house.point(r.x, r.y + x), house.point(r.right(), r.y + x), canvas.rgb(0xc5c9be), 0.95) }
+            else { ui.line(house.point(r.x + x, r.y), house.point(r.x + x, r.bottom()), canvas.rgb(0xc5c9be), 0.95) }
+            x += step
+        }
+        ui.frame(r, canvas.rgb(0x9caa9b))
+    }
+}
+
+fn Ui.draw_footpath(mut ui: Ui, path: house.Rect, side: house.Side, scale: f64) {
+    let length = path.reach(side)
+    if length <= 0.0 { return }
+    ui.fill(path, canvas.rgb(0xd4d5c6))
+    let stones = house.limit((length / (scale * 1.5).max(12.0)).floor(), 1.0, 22.0)
+    let step = length / stones
+    for i in 0..stones.to_u64() {
+        let at = i.to_f64() * step
+        ui.fill(if side.upright() { house.rect(path.x + at, path.y, step * 0.9, path.h) } else { house.rect(path.x, path.y + at, path.w, step * 0.9) }, canvas.rgb(0xf3eee1), 1.0)
+    }
+}
+
+fn Ui.draw_garden_walk(mut ui: Ui, walk: [house.Rect; 2], view: View) {
+    for j in 0..2u64 {
+        let path = view.rect(walk[j])
+        ui.fill(path, canvas.rgb(0xf1ead8))
+        let length = if j == 0 { path.w } else { path.h }
+        let count = house.limit((length / (1.46 * view.scale)).round(), 1.0, 64.0)
+        for k in 1..count.to_u64() {
+            let d = length * k.to_f64() / count
+            if j == 0 { ui.line(house.point(path.x + d, path.y), house.point(path.x + d, path.bottom()), canvas.rgb(0xc2bca9)) }
+            else { ui.line(house.point(path.x, path.y + d), house.point(path.right(), path.y + d), canvas.rgb(0xc2bca9)) }
+        }
+    }
+}
+
+fn Ui.draw_room_area(mut ui: Ui, plan: house.Plan, room: house.Space, entry: Option<house.Entry>, view: View, furnished: bool) {
+    let r = view.rect(room.bounds)
+    ui.fill(r, canvas.rgb(room.kind.traits().fill))
+    if room.kind == .Cutout {
+        ui.canvas.save()
+        ui.canvas.clip_rect(r.x, r.y, r.w, r.h)
+        ui.hatch(r, 9.0, canvas.rgb(0x8d999f).fade(0.7), 1.2)
+        ui.canvas.restore()
+        return
+    }
+    if entry is .Some(e) && e.room == room.id && room.kind == .Garden && plan.garden_walk(room, e.door) is .Some(walk) { ui.draw_garden_walk(walk, view) }
+    if furnished || room.kind == .Stairs { drawings.symbols.draw_room(mut ui.canvas, plan, room, r, view.scale) }
+}
+
+fn Ui.draw_open_edges(mut ui: Ui, room: house.Space, view: View) {
+    if room.is_enclosed() { return }
+    if room.wall_free { ui.canvas.dash(5.0, 4.0) }
+    ui.frame(view.rect(room.bounds), canvas.rgb(0x6c8173), 1.6)
+    ui.canvas.solid()
+}
+
+pub fn Ui.draw_shower(mut ui: Ui, room: house.Space, walls: [house.Wall; 4], view: View) {
+    if view.scale < 3.0 { return }
+    let head = room.decor.shower
+    let metal = canvas.rgb(room.decor.metal.color(room.decor.palette))
+    for side in house.SIDES {
+        let wall = walls[side.index()]
+        let .Some(x) = wall.shower else { continue }
+        ui.enter_side(room.bounds, view, side)
+        ui.canvas.scale(view.scale, view.scale)
+        ui.canvas.translate(x, wall.depth)
+        let c = house.point(0.0, 1.22)
+        if head != .Hand {
+            ui.line(house.point(0.0, 0.0), c, metal, 0.08)
+            if head == .Round {
+                ui.dot(c, 0.41, PAPER)
+                ui.ring(c, 0.41, metal, 0.061)
+            } else {
+                let plate = house.Rect.around(c, 1.1, 1.1)
+                ui.fill(plate, PAPER, 0.045)
+                ui.frame(plate, metal, 0.055, 0.045)
+            }
+            if view.scale > 7.0 {
+                for i in 0..9i32 { ui.dot(house.point(0.19 * (i % 3 - 1).to_f64(), 1.22 + 0.19 * (i / 3 - 1).to_f64()), 0.032, metal) }
+            }
+        }
+        if head is .Hand | .Dual {
+            let rail: f64 = if head == .Dual { -0.58 } else { 0.0 }
+            ui.line(house.point(rail, 0.0), house.point(rail, 0.52), metal, 0.079)
+            ui.dot(house.point(rail, 0.52), 0.22, PAPER)
+            ui.ring(house.point(rail, 0.52), 0.22, metal, 0.061)
+        }
+        ui.canvas.restore()
+        return
+    }
+}
+
+fn Ui.draw_party_wall(mut ui: Ui, length: f64) {
+    ui.line(house.point(0.0, -3.5), house.point(length, -3.5), canvas.rgb(0xf6dfb7), 7.0)
+    let t: f64 = 0.0
+    while t < length - 6.0 {
+        ui.line(house.point(t, -0.5), house.point(t + 6.0, -6.5), canvas.rgb(0x976f41), 1.3)
+        t += 6.0
+    }
+    ui.line(house.point(0.0, -7.0), house.point(length, -7.0), canvas.rgb(0x926942), 1.1)
+}
+
+fn Ui.draw_window(mut ui: Ui, window: house.Window, thickness: f64, scale: f64, picked: bool) {
+    let x = window.start * scale
+    let w = window.width * scale
+    if w <= 1.0 { return }
+    let middle = thickness * 0.5
+    let offset = thickness * 0.37
+    let color = if picked { ACCENT } else { GLAZING }
+    ui.line(house.point(x, middle), house.point(x + w, middle), if picked { GLOW } else { GLASS }, thickness + 0.85)
+    for y in [middle - offset, middle + offset] { ui.line(house.point(x, y), house.point(x + w, y), color) }
+    for j in 0..window.panes + 1 {
+        let at = x + w * j.to_f64() / window.panes.to_f64()
+        ui.line(house.point(at, middle - offset), house.point(at, middle + offset), color, 1.3)
+    }
+}
+
+pub struct WallMarks {
+    pub picked: Option<house.Side> = .None
+    pub picks_window: bool = false
+    pub shared_edge: bool = true
+}
+
+pub fn Ui.draw_walls(mut ui: Ui, bounds: house.Rect, walls: [house.Wall; 4], view: View, marks: WallMarks = WallMarks {}) {
+    let scale = view.scale
+    ui.canvas.cap(.Butt)
+    for side in house.SIDES {
+        let wall = walls[side.index()]
+        let length = bounds.wall_length(side)
+        let picked = marks.picked == .Some(side)
+        ui.enter_side(bounds, view, side)
+        let from: f64 = 0.0
+        for j in 0..wall.doors.len() + 1 {
+            let last = j == wall.doors.len()
+            for piece in wall.pieces(house.span(from, if last { length } else { wall.doors[j].at.start })) {
+                let depth = (piece.depth * scale).max(1.0)
+                let overlap: f64 = if piece.depth == wall.partition_depth { 0.5 } else { 0.0 }
+                let y = (depth - overlap) * 0.5
+                ui.line(house.point(piece.at.start * scale, y), house.point(piece.at.end * scale, y), if picked { ACCENT } else { WALL }, depth + overlap)
+            }
+            if !last { from = from.max(wall.doors[j].at.end) }
+        }
+        if wall.adjoining && marks.shared_edge { ui.draw_party_wall(length * scale) }
+        if wall.window is .Some(window) { ui.draw_window(window, (wall.depth * scale).max(1.0), scale, picked && marks.picks_window) }
+        ui.canvas.restore()
+    }
+    ui.canvas.cap(.Round)
+}
+
+fn Ui.draw_door(mut ui: Ui, door: house.Door, private: bool, partition: f64, view: View) {
+    let c = view.at(door.center)
+    let half = door.width * view.scale * 0.5
+    let weight = partition.max(2.0) + 1.0
+    ui.canvas.save()
+    ui.canvas.translate(c.x, c.y)
+    if door.upright { ui.canvas.rotate(std.f64.PI * 0.5) }
+    ui.canvas.cap(.Butt)
+    ui.line(house.point(-half, 0.0), house.point(half, 0.0), canvas.rgb(0xfffaf1), weight + 1.0)
+    for x in [-half, half] { ui.line(house.point(x, -weight * 0.7), house.point(x, weight * 0.7), canvas.rgb(0x455d53), 1.7) }
+    match door.kind {
+        .Archway => {
+            let rise = (half * 0.44).min(12.0)
+            ui.canvas.move_to(-half, 0.0)
+            ui.canvas.curve_to(-half * 0.88, -rise, half * 0.88, -rise, half, 0.0)
+            ui.canvas.stroke(canvas.rgb(0x796c56), 1.45)
+        }
+        .PocketDoor => for x in [-half, half] {
+            ui.line(house.point(x, 0.0), house.point(x * 1.56, 0.0), canvas.rgb(0xd0a675), 2.9)
+            ui.line(house.point(x, -weight * 0.6), house.point(x, weight * 0.6), canvas.rgb(0x7d5034), 2.3)
+        }
+        .WoodFrame => if private {
+            ui.line(house.point(-half * 0.98, -weight * 0.16), house.point(half * 0.12, -weight * 0.16), canvas.rgb(0xa27854), 1.4)
+            ui.line(house.point(-half * 0.12, weight * 0.16), house.point(half * 0.98, weight * 0.16), canvas.rgb(0xa27854), 1.4)
+        }
+        _ => {}
+    }
+    ui.canvas.restore()
+}
+
+fn Ui.draw_doors(mut ui: Ui, plan: house.Plan, floor: i32, view: View, selected: Option<i32>) {
+    let partition = house.mm(plan.appearance.partition_mm.to_f64()) * view.scale
+    for link in plan.links {
+        let .Some(i) = plan.position(link.a) else { continue }
+        let .Some(j) = plan.position(link.b) else { continue }
+        if plan.spaces[i].floor != floor || plan.spaces[j].floor != floor || !plan.spaces[i].is_enclosed() && !plan.spaces[j].is_enclosed() { continue }
+        if plan.door(plan.spaces[i], plan.spaces[j], link.door) is .Some(door) {
+            let private = [plan.spaces[i].kind, plan.spaces[j].kind].any { k => k is .Bedroom | .Bath | .Office }
+            if door.kind != .NoPartition { ui.draw_door(door, private, partition, view) }
+        } else if selected is .Some(id) && link.joins(id) {
+            ui.canvas.dash(5.0, 5.0)
+            ui.line(view.at(plan.spaces[i].bounds.center()), view.at(plan.spaces[j].bounds.center()), ACCENT, 2.0)
+            ui.canvas.solid()
+        }
+    }
+}
+
+fn Ui.draw_entrance(mut ui: Ui, plan: house.Plan, door: house.Door, view: View) {
+    let c = view.at(door.center)
+    let width = door.width * view.scale
+    let weight = (house.mm(plan.appearance.exterior_mm.to_f64()) * view.scale).max(2.0) + 1.0
+    ui.canvas.save()
+    ui.canvas.translate(c.x, c.y)
+    ui.canvas.rotate((door.side.index().to_f64() - house.Side.Front.index().to_f64()) * std.f64.PI * 0.5)
+    ui.canvas.cap(.Butt)
+    ui.line(house.point(-width * 0.47, 0.0), house.point(width * 0.47, 0.0), canvas.rgb(0xfff7e5), weight)
+    for x in [-width * 0.5, width * 0.5] { ui.line(house.point(x, -weight * 0.67), house.point(x, weight * 0.67), canvas.rgb(0x604f3d), 1.8) }
+    if width > 17.0 && plan.plot.path_to_edge(door).reach(door.side) * view.scale > 26.0 {
+        for from in [house.point(0.0, 19.0), house.point(-4.0, 11.0), house.point(4.0, 11.0)] { ui.line(from, house.point(0.0, 7.0), ACCENT, 1.9) }
+    }
+    ui.canvas.restore()
+}
+
+fn Ui.draw_columns(mut ui: Ui, plan: house.Plan, floor: i32, view: View) {
+    if floor + 1 >= plan.floors { return }
+    for column in plan.frame().columns { if floor < column.storeys { ui.fill(view.rect(column.bounds), canvas.rgb(0x213e45)) } }
+}
+
+fn Ui.draw_balconies_above(mut ui: Ui, plan: house.Plan, floor: i32, view: View) {
+    for deck in plan.spaces {
+        if deck.floor != floor + 1 || deck.kind != .Balcony { continue }
+        let caption = house.rect(deck.bounds.x, deck.bounds.bottom(), deck.bounds.w, 22.0 / view.scale)
+        if plan.spaces.any({ s => s.floor == floor && s.is_enclosed() && s.bounds.overlaps(deck.bounds) }) { continue }
+        let r = view.rect(deck.bounds)
+        ui.canvas.dash(9.0, 5.0)
+        ui.frame(r, canvas.rgb(0x40554b), 1.4)
+        ui.canvas.solid()
+        if r.w > 92.0 && !plan.spaces.any({ s => s.floor == floor && s.bounds.overlaps(caption) }) {
+            ui.words("Balcony above", r.x + 3.0, r.bottom() + 13.0, Words { size: 11.0, color: canvas.rgb(0x40554b), fit: r.w })
+        }
+    }
+}
+
+pub struct FloorStyle {
+    pub furnished: bool = true
+    pub pictured: bool = false
+    pub selected: Option<i32> = .None
+}
+
+pub fn Ui.draw_floor(mut ui: Ui, plan: house.Plan, floor: i32, view: View, style: FloorStyle = FloorStyle {}) {
+    let entry: Option<house.Entry> = if floor == 0 { plan.front_entry() } else { .None }
+    let rooms = [i for i in 0..plan.spaces.len() if plan.spaces[i].floor == floor && view.shows(view.rect(plan.spaces[i].bounds))]
+    if style.pictured {
+        for i in rooms { if plan.spaces[i].kind == .Stairs { drawings.symbols.draw_stair_arrow(mut ui.canvas, plan, plan.spaces[i], view.rect(plan.spaces[i].bounds), view.scale) } }
+    } else {
+        if floor == 0 { ui.draw_driveways(plan, view) }
+        if entry is .Some(e) { ui.draw_footpath(view.rect(plan.plot.path_to_edge(e.door)), e.door.side, view.scale) }
+        if floor == 0 { ui.draw_tanks(plan, view) }
+        for i in rooms { ui.draw_room_area(plan, plan.spaces[i], entry, view, style.furnished) }
+    }
+    for i in rooms { ui.draw_open_edges(plan.spaces[i], view) }
+    ui.draw_balconies_above(plan, floor, view)
+    for i in rooms {
+        let room = plan.spaces[i]
+        if !room.is_enclosed() { continue }
+        let door: Option<house.Door> = if entry is .Some(e) && e.room == room.id { .Some(e.door) } else { .None }
+        let walls = plan.walls(room, door, true)
+        if !style.pictured && style.furnished && room.kind == .Bath { ui.draw_shower(room, walls, view) }
+        ui.draw_walls(room.bounds, walls, view, WallMarks { shared_edge: !plan.plot.is_flat() })
+    }
+    ui.draw_doors(plan, floor, view, style.selected)
+    if entry is .Some(e) { ui.draw_entrance(plan, e.door, view) }
+    ui.draw_columns(plan, floor, view)
+}

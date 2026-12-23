@@ -1,5 +1,9 @@
 Package {
     name: "app"
     entry: "app.main"
-    deps: [Dep { name: "house", source: .Path { path: "../house" } }, Dep { name: "canvas", source: .Path { path: "../canvas" } }]
+    deps: [
+        Dep { name: "house", source: .Path { path: "../house" } }
+        Dep { name: "canvas", source: .Path { path: "../canvas" } }
+        Dep { name: "drawings", source: .Path { path: "../drawings" } }
+    ]
 }
