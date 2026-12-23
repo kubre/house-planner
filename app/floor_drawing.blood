@@ -70,6 +70,22 @@ fn Ui.draw_open_edges(mut ui: Ui, room: house.Space, view: View) {
     ui.canvas.solid()
 }
 
+fn Ui.draw_railings(mut ui: Ui, plan: house.Plan, room: house.Space, view: View) {
+    if room.is_enclosed() || room.kind == .Stairs || !plan.is_guarded(room) { return }
+    let walls = plan.walls(room, .None, true)
+    let depth = (house.RAIL_DEPTH * view.scale).max(2.5)
+    for side in house.SIDES {
+        if walls[side.index()].exposed.is_empty() { continue }
+        ui.enter_side(room.bounds, view, side)
+        for run in walls[side.index()].exposed {
+            let r = house.rect(run.start * view.scale, 0.0, run.length() * view.scale, depth)
+            ui.fill(r, canvas.rgb(0xc68f6a))
+            ui.frame(r, canvas.rgb(0x6d4a35), 1.0)
+        }
+        ui.canvas.restore()
+    }
+}
+
 pub fn Ui.draw_shower(mut ui: Ui, room: house.Space, walls: [house.Wall; 4], view: View) {
     if view.scale < 3.0 { return }
     let head = room.decor.shower
@@ -265,6 +281,7 @@ pub fn Ui.draw_floor(mut ui: Ui, plan: house.Plan, floor: i32, view: View, style
         for i in rooms { ui.draw_room_area(plan, plan.spaces[i], entry, view, style.furnished) }
     }
     for i in rooms { ui.draw_open_edges(plan.spaces[i], view) }
+    if !style.pictured { for i in rooms { ui.draw_railings(plan, plan.spaces[i], view) } }
     ui.draw_balconies_above(plan, floor, view)
     for i in rooms {
         let room = plan.spaces[i]

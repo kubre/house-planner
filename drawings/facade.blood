@@ -90,6 +90,19 @@ fn Survey.add_columns(s: Survey, mut f: Facade) {
     }
 }
 
+fn Survey.add_overhangs(s: Survey, mut f: Facade) {
+    for side in house.SIDES {
+        let edge = s.plan.plot.site_edge(side)
+        for r in s.plan.yard(side).shades {
+            let a = edge.at(r.x, r.y)
+            let b = edge.at(r.right(), r.bottom())
+            let area = house.rect(a.x.min(b.x), a.y.min(b.y), (a.x - b.x).abs(), (a.y - b.y).abs())
+            let depth = f.view.depth(area).start
+            if depth >= f.view.cut { f.cover(f.view.reach(area), house.STOREY_HEIGHT - house.SLAB_DEPTH, house.STOREY_HEIGHT, depth) }
+        }
+    }
+}
+
 fn Facade.add_outlines(mut f: Facade) {
     for i in 0..f.faces.len() {
         let depth = f.faces[i].depth
@@ -132,6 +145,7 @@ fn Survey.draw_facade(s: Survey, mut d: Draft, view: View, roof: Roof, move face
     let f = Facade { view, outline: if view.cut > 0.0 { .Detail } else { .Outline }, faces }
     for i in 0..s.plan.spaces.len() { s.add_wall_face(mut f, i, roof) }
     s.add_columns(mut f)
+    s.add_overhangs(mut f)
     f.add_outlines()
     f.draw(mut d)
     if !roof.is_pitched() { return Seen { built: f.built, ridge: 0.0 } }

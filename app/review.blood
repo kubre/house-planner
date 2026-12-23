@@ -45,6 +45,13 @@ fn App.edit_concern(mut app: App, concern: house.Concern) {
     app.design.selected = concern.room()
 }
 
+fn App.edit_room(mut app: App, id: i32) {
+    app.show_plan()
+    app.page = .Rooms
+    if app.design.plan.space(id) is .Some(room) { app.design.floor = room.floor }
+    app.design.selected = .Some(id)
+}
+
 fn better_plan(plan: house.Plan, concern: house.Concern, count: u64) -> Option<house.Plan> {
     if plan.repaired(concern) is .Some(next) { return .Some(next) }
     let refits = match concern {
@@ -55,7 +62,7 @@ fn better_plan(plan: house.Plan, concern: house.Concern, count: u64) -> Option<h
     }
     if !refits { return .None }
     let next = plan.arranged(concern_floor(plan, concern)?, 0)?
-    let left = next.full_review().concerns
+    let left = next.problems().concerns
     if left.len() < count && !left.contains(concern) { .Some(next) } else { .None }
 }
 

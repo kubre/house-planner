@@ -46,9 +46,16 @@ fn Draft.add_plot_sides(mut d: Draft, plot: house.Plot, metric: bool) {
     }
 }
 
+fn Draft.add_hidden_area(mut d: Draft, edge: house.SiteEdge, r: house.Rect, move text: str, upright: bool) {
+    d.polygon([edge.at(r.x, r.y), edge.at(r.right(), r.y), edge.at(r.right(), r.bottom()), edge.at(r.x, r.bottom())], .Hidden)
+    d.notes.push(Note { at: edge.at(r.mid_x(), r.mid_y()), text, size: 1.9, upright, masked: true })
+}
+
 fn Survey.add_yard(s: Survey, mut d: Draft, side: house.Side) {
     let yard = s.plan.yard(side)
     let edge = s.plan.plot.site_edge(side)
+    for r in yard.shades { d.add_hidden_area(edge, r, "OVERHANG", side.upright()) }
+    if yard.tank is .Some(r) { d.add_hidden_area(edge, r, "WATER TANK BELOW", side.upright()) }
     for w in yard.walls {
         let around = [edge.at(w.x, w.y), edge.at(w.right(), w.y), edge.at(w.right(), w.bottom()), edge.at(w.x, w.bottom())]
         d.area(around, .WallFill)

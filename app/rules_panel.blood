@@ -90,6 +90,22 @@ pub fn App.limit_rows(app: App, mut ui: Ui, mut c: Column) {
     }
 }
 
+fn Ui.check_row(mut ui: Ui, mut c: Column, plan: house.Plan, check: rules.Check) {
+    let broken = check.is_broken()
+    let room = plan.space(check.room ?? 0)
+    let r = c.take(if room is .Some(_) { 74.0 } else { 34.0 }, if room is .Some(_) { 12.0 } else { 5.0 })
+    let title = if room is .Some(place) { "${place.title()}  ·  ${plan.floor_title(place.floor)}" } else { check.subject.name().clone() }
+    ui.dot(house.point(r.x + 9.0, r.y + 13.0), 9.0, if broken { canvas.rgb(0xfbe9df) } else { canvas.rgb(0xdff3e7) })
+    ui.icon(if broken { .Close } else { .Check }, house.point(r.x + 9.0, r.y + 13.0), if broken { WARNING } else { SUCCESS }, 13.0)
+    ui.words(title, r.x + 27.0, r.y + 6.0, Words { size: 13.5, bold: true, fit: r.w - 90.0 })
+    ui.words(check.text(plan.metric), r.x + 27.0, r.y + 23.0, Words { size: 12.0, color: if broken { WARNING } else { MUTED }, fit: r.w - 27.0 })
+    ui.words(check.clause(), r.right(), r.y + 6.0, Words { size: 11.5, color: MUTED, align: 1.0 })
+    let place = room ?? return
+    let row = house.rect(r.x + 27.0, r.y + 38.0, r.w - 27.0, 34.0)
+    ui.button(row.cell(0, 2, 7.0), .Land(.MeetRule(place.id)), Button { title: "Fix", look: .Solid, tip: "Move its walls to meet the rule" })
+    ui.button(row.cell(1, 2, 7.0), .Land(.ShowRoom(place.id)), Button { title: "Show", icon: .Some(.Eye), tip: "Open it on the plan" })
+}
+
 pub fn App.place_checks(app: App, mut ui: Ui, mut c: Column) {
     let plan = app.design.plan
     let plot = plan.plot
@@ -120,15 +136,7 @@ pub fn App.place_checks(app: App, mut ui: Ui, mut c: Column) {
         }
     }
     c.skip(4.0)
-    for check in rules.rule_checks(plan) {
-        let broken = check.is_broken()
-        let r = c.take(34.0, 5.0)
-        ui.dot(house.point(r.x + 9.0, r.y + 13.0), 9.0, if broken { canvas.rgb(0xfbe9df) } else { canvas.rgb(0xdff3e7) })
-        ui.icon(if broken { .Close } else { .Check }, house.point(r.x + 9.0, r.y + 13.0), if broken { WARNING } else { SUCCESS }, 13.0)
-        ui.words(check.subject.name(), r.x + 27.0, r.y + 6.0, Words { size: 13.5, bold: true, fit: r.w - 90.0 })
-        ui.words(check.text(plan.metric), r.x + 27.0, r.y + 23.0, Words { size: 12.0, color: if broken { WARNING } else { MUTED }, fit: r.w - 27.0 })
-        ui.words(check.clause(), r.right(), r.y + 6.0, Words { size: 11.5, color: MUTED, align: 1.0 })
-    }
+    for check in rules.rule_checks(plan) { ui.check_row(mut c, plan, check) }
     for note in rules.place_notes(plot) {
         c.skip(8.0)
         ui.note(mut c, note, 12.0, INK)

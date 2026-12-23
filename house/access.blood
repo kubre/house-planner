@@ -14,6 +14,7 @@ pub enum Concern {
     ShortTread { room: i32 }
     BlockedDoor { room: i32, door: Door, clearance: f64, obstacle: Article }
     OverLimit
+    BrokenRule { check: rules.Check }
 }
 
 @derive(Eq)
@@ -29,6 +30,7 @@ pub fn Concern.room(c: Concern) -> Option<i32> {
     match c {
         .NoEntrance(room) | .NoDriveway(room) | .OutsideSetback(room) | .MisplacedLanding(room) | .ClosedLanding(room) | .ShortTread(room) => .Some(room)
         .NoDoor { room, .. } | .TooSmall { room, .. } | .BlockedDoor { room, .. } => .Some(room)
+        .BrokenRule(check) => check.room
         .NoStairs(_) | .ShortSetback(_) | .OverLimit => .None
     }
 }
@@ -244,6 +246,16 @@ pub fn Plan.full_review(p: Plan) -> Review {
         }
     }
     if p.plot.setback_mode != .Ignore && p.exceeded_limit() is .Some(_) { r.concerns.push(.OverLimit) }
+    r
+}
+
+pub fn Plan.problems(p: Plan) -> Review {
+    let r = p.full_review()
+    if p.plot.setback_mode == .Ignore { return r }
+    for check in rules.rule_checks(p) {
+        let room = check.room ?? continue
+        if check.is_broken() && !r.concerns.contains(.ShortTread(room)) { r.concerns.push(.BrokenRule(check)) }
+    }
     r
 }
 

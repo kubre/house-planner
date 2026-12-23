@@ -16,7 +16,7 @@ pub struct Derived {
     pub plan: Option<house.Plan> = .None
     pub review: house.Review = house.Review {}
     pub goals: Vec<Goal> = []
-    pub breaks_rules: bool = false
+    pub checks: Vec<rules.Check> = []
     pub choices: Vec<FloorChoice> = []
     pub choices_for: Option<Moment> = .None
     pub example: HomeExample = HomeExample {}
@@ -25,13 +25,13 @@ pub struct Derived {
 const FLOOR_ORDER: [house.FloorIdea; 9] = [.TwoBedrooms, .TwoBedsAndBalcony, .TwoBedHome, .OneBedHome, .ThreeBedrooms, .BedroomAndOffice, .HallAndKitchen, .HallAndBalcony, .GardenAndCar]
 const FLAT_ORDER: [house.FlatIdea; 6] = [.TwoBedrooms, .TwoBedroomsBalcony, .OneBedroom, .OneBedroomBalcony, .ThreeBedrooms, .OneRoomKitchen]
 
-fn goals(plan: house.Plan, review: house.Review) -> Vec<Goal> {
+fn goals(plan: house.Plan, review: house.Review, checks: [rules.Check]) -> Vec<Goal> {
     let flat = plan.plot.is_flat()
     let started = plan.spaces.any({ s => s.kind != .Cutout })
     let has = [plan.spaces.any({ s => s.kind == kind }) for kind in [house.Kind.Hall, .Kitchen, .Bath, .Bedroom]]
     let blocked = review.concerns.any({ c => c is .NoEntrance { .. } | .NoStairs { .. } })
     let closed = review.concerns.any({ c => c is .NoDoor { .. } })
-    let outside = review.concerns.any({ c => c is .ShortSetback { .. } | .OutsideSetback { .. } | .OverLimit }) || rules.breaks_rules(plan)
+    let outside = review.concerns.any({ c => c is .ShortSetback { .. } | .OutsideSetback { .. } | .OverLimit | .BrokenRule { .. } }) || checks.any({ check => check.is_broken() })
     let tight = review.concerns.any({ c => c is .TooSmall { .. } | .NoDriveway { .. } | .MisplacedLanding { .. } | .ShortTread { .. } | .BlockedDoor { .. } })
     let check: Action = .Review(.Open(.None))
     let steps = [
@@ -78,10 +78,11 @@ pub fn App.prepare(mut app: App) {
     let current = if app.derived.plan is .Some(known) { known == app.design.plan } else { false }
     if !current {
         let done = app.derived.steps_done()
-        let review = app.design.plan.full_review()
-        app.derived.goals = goals(app.design.plan, review)
+        let review = app.design.plan.problems()
+        let checks = rules.rule_checks(app.design.plan)
+        app.derived.goals = goals(app.design.plan, review, checks)
         app.derived.review = review
-        app.derived.breaks_rules = rules.breaks_rules(app.design.plan)
+        app.derived.checks = checks
         let total = app.derived.goals.len()
         if app.idea is .None && app.derived.plan is .Some(_) && done < total && app.derived.steps_done() == total { app.sound = .Some(.Done) }
         app.derived.plan = .Some(app.design.plan.clone())

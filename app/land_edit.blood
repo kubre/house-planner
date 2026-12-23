@@ -150,6 +150,10 @@ pub fn App.change_plot(mut app: App, plot: house.Plot) -> bool {
     changed
 }
 
+fn App.meet_rule(mut app: App, id: i32) {
+    for concern in app.derived.review.concerns { if concern == .ShortTread(id) || concern is .BrokenRule(check) && check.room == .Some(id) { return app.fix(concern) } }
+}
+
 pub fn App.land(mut app: App, action: LandAction) {
     match action {
         .PickEdge(edge) => app.pick_edge(edge)
@@ -157,6 +161,8 @@ pub fn App.land(mut app: App, action: LandAction) {
             app.show_page(.Rules)
             app.edge = .Some(.Gap(side))
         }
+        .ShowRoom(room) => app.edit_room(room)
+        .MeetRule(room) => app.meet_rule(room)
         .Mode(mode) => app.set_mode(mode)
         .StepLimit { limit, up } => if stepped_limit(app.design.plan, limit, up) is .Some(value) { app.set_limit(limit, value) }
         .Form(form) => {

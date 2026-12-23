@@ -123,9 +123,15 @@ fn Plan.eaves(p: Plan, side: Side, strip: Rect) -> Vec<Rect> {
         let center = edge.local(s.bounds.center())
         if (center.y - s.bounds.reach(side) * 0.5 - gap).abs() > EPSILON { continue }
         let half = s.bounds.wall_length(side) * 0.5
-        let start = (center.x - half).max(strip.x)
-        let end = (center.x + half).min(strip.right())
-        if end > start { shades.push(rect(start, gap - extent, end - start, extent)) }
+        let open: Vec<Span> = [span((center.x - half).max(strip.x), (center.x + half).min(strip.right()))]
+        for deck in p.spaces {
+            if deck.floor != 1 || deck.kind != .Balcony { continue }
+            let middle = edge.local(deck.bounds.center())
+            let reach = deck.bounds.reach(side) * 0.5
+            let across = deck.bounds.wall_length(side) * 0.5
+            if middle.y - reach < gap - EPSILON && middle.y + reach > gap - extent + EPSILON { exclude_span(mut open, span(middle.x - across, middle.x + across)) }
+        }
+        for s in open { if s.length() > EPSILON { shades.push(rect(s.start, gap - extent, s.length(), extent)) } }
     }
     shades
 }

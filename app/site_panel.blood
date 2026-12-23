@@ -265,7 +265,7 @@ fn yard_text(plan: house.Plan, side: house.Side) -> str {
     let edge = plan.plot.edge(side)
     let yard = plan.yard(side)
     if edge.tank_position > 0 && yard.tank is .None { "The tank needs more space." }
-    else if edge.overhang_mm > 0 && yard.shades.is_empty() { "No ground wall on this setback line." }
+    else if edge.overhang_mm > 0 && yard.shades.is_empty() { "No uncovered ground wall on this line." }
     else if edge.fence != .None && edge.setback < house.PLOT_WALL_THICKNESS { "Built where no room stands on the line." }
     else { "Keep entry and driveway openings clear." }
 }

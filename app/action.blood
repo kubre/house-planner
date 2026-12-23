@@ -24,6 +24,8 @@ pub enum LandAction {
     StepGap { side: house.Side, wider: bool }
     PickEdge(EdgePick)
     LeaveSpace(house.Side)
+    ShowRoom(i32)
+    MeetRule(i32)
     Mode(house.SetbackMode)
     Form(house.HouseForm)
     SharedSide(house.Side)

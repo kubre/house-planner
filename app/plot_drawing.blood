@@ -43,6 +43,18 @@ fn Ui.draw_plot_shadow(mut ui: Ui, plot: house.Plot, view: View) {
     ui.canvas.restore()
 }
 
+fn Ui.draw_back_trees(mut ui: Ui, plot: house.Plot, bounds: house.Rect, scale: f64) {
+    let back = plot.edge(.Back)
+    let deep = plot.setback(.Back)
+    if back.surface == .ExistingGround && back.tank_position == 0 && plot.shape == .Rectangle && deep >= 3.0 && plot.width >= 8.0 && back.surrounding != .Road {
+        let radius = (deep * 0.42).min(2.9)
+        drawings.symbols.draw_tree(mut ui.canvas, bounds.x + (radius + 1.0) * scale, bounds.y + (radius + 0.35) * scale, radius * scale, 1)
+        if plot.width >= 15.0 {
+            drawings.symbols.draw_tree(mut ui.canvas, bounds.right() - (radius + 0.8) * scale, bounds.y + (radius + 0.43) * scale, radius * scale * 0.82, 0)
+        }
+    }
+}
+
 pub fn Ui.draw_ground(mut ui: Ui, plan: house.Plan, floor: i32, view: View, planted: bool) {
     let plot = plan.plot
     let outer = view.points(plot.outline(.Land))
@@ -55,16 +67,7 @@ pub fn Ui.draw_ground(mut ui: Ui, plan: house.Plan, floor: i32, view: View, plan
     if planted {
         let spacing = house.limit(view.scale * 1.9, 16.0, 45.0)
         ui.hatch(bounds, spacing, canvas.rgb(0xf1f5d5).fade(0.24), spacing * 0.35)
-        let back = plot.edge(.Back)
-        let deep = plot.setback(.Back)
-        if back.surface == .ExistingGround && back.tank_position == 0 && plot.shape == .Rectangle && deep >= 3.0 && plot.width >= 8.0 && back.surrounding != .Road {
-            let radius = (deep * 0.42).min(2.9)
-            let scale = view.scale
-            drawings.symbols.draw_tree(mut ui.canvas, bounds.x + (radius + 1.0) * scale, bounds.y + (radius + 0.35) * scale, radius * scale, 1)
-            if plot.width >= 15.0 {
-                drawings.symbols.draw_tree(mut ui.canvas, bounds.right() - (radius + 0.8) * scale, bounds.y + (radius + 0.43) * scale, radius * scale * 0.82, 0)
-            }
-        }
+        ui.draw_back_trees(plot, bounds, view.scale)
     } else {
         ui.hatch(bounds, 8.0, canvas.rgb(0x94ac8e).fade(0.34), 0.73)
     }
@@ -95,14 +98,18 @@ fn Ui.draw_paving(mut ui: Ui, strip: house.Rect, site: SiteStrip) {
 }
 
 pub fn Ui.draw_yards(mut ui: Ui, plan: house.Plan, floor: i32, view: View) {
-    if floor == 0 { drawings.symbols.draw_outdoor_planting(mut ui.canvas, plan, view.at(house.Point {}), view.scale) }
+    if floor == 0 {
+        for side in house.SIDES {
+            if plan.plot.edge(side).surface == .ConcretePaving && plan.yard(side).strip is .Some(strip) { ui.draw_paving(strip, SiteStrip { edge: plan.plot.site_edge(side), view }) }
+        }
+        drawings.symbols.draw_outdoor_planting(mut ui.canvas, plan, view.at(house.Point {}), view.scale)
+    }
     for side in house.SIDES {
         let edge = plan.plot.edge(side)
         if edge.surface == .ExistingGround && edge.fence == .None && edge.tank_position == 0 && edge.overhang_mm == 0 { continue }
         let yard = plan.yard(side)
         let site = SiteStrip { edge: plan.plot.site_edge(side), view }
         if floor == 0 {
-            if yard.strip is .Some(strip) && edge.surface == .ConcretePaving { ui.draw_paving(strip, site) }
             for wall in yard.walls { ui.polygon(site.corners(wall), canvas.rgb(0x374a4c)) }
             if edge.fence == .EntryGate {
                 ui.canvas.dash(4.0, 3.0)
@@ -116,6 +123,12 @@ pub fn Ui.draw_yards(mut ui: Ui, plan: house.Plan, floor: i32, view: View) {
                 ui.canvas.dash(5.0, 2.0)
                 ui.polygon_edge(site.corners(shade), canvas.rgb(0x946237), 1.0)
                 ui.canvas.solid()
+                let along = (if side.upright() { shade.h } else { shade.w }) * view.scale
+                let tall = (if side.upright() { shade.w } else { shade.h }) * view.scale
+                if along > 60.0 && tall > 16.0 {
+                    let center = site.at(shade.mid_x(), shade.mid_y())
+                    ui.words("Overhang", center.x, center.y, Words { size: 11.0, color: canvas.rgb(0x6f4722), bold: true, align: 0.5, fit: along - 6.0 })
+                }
             }
         }
     }

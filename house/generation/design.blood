@@ -91,8 +91,10 @@ fn HomeOptions.compact(o: HomeOptions) -> Option<HomeOptions> {
     .Some(HomeOptions { floor_count: if o.ground == .LivingRooms { 1 } else { 2 }, ..o })
 }
 
-pub fn Plan.designed(p: Plan, options: HomeOptions) -> Option<Plan> {
-    if options.compact() is .Some(compact) && p.designed(compact) is .Some(home) {
+pub fn Plan.designed(p: Plan, options: HomeOptions) -> Option<Plan> { .Some(rules.with_room_rules_met(p.first_design(options)?)) }
+
+fn Plan.first_design(p: Plan, options: HomeOptions) -> Option<Plan> {
+    if options.compact() is .Some(compact) && p.first_design(compact) is .Some(home) {
         home.requirements.floor_count = 0
         return .Some(home)
     }
@@ -157,7 +159,8 @@ fn Plan.kept_ground(p: Plan, ground: GroundUse) -> Option<Plan> {
 
 pub fn Plan.with_ground_kept(p: Plan, options: HomeOptions) -> Option<Plan> {
     let home = p.home_on_kept_ground(options)?
-    if home.spaces.find_index({ s => home.has_closed_landing(s) }) is .Some(i) { home.with_open_landings(i) } else { .Some(home) }
+    if home.spaces.find_index({ s => home.has_closed_landing(s) }) is .Some(i) { home = home.with_open_landings(i)? }
+    .Some(rules.with_room_rules_met(home))
 }
 
 fn Plan.home_on_kept_ground(p: Plan, options: HomeOptions) -> Option<Plan> {
