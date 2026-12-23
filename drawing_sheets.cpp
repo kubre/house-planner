@@ -365,21 +365,45 @@ int drawingSheets(int page) {
         Draft views[4];
         for (int ratio:scales) {
             if (ratio<50) continue;
-            double widths[2]={},heights[2]={};
+            Rect extents[4];
+            double widest=0,pairs[2],tallest=0,heights[2];
             for (int i=0;i<4;++i) {
                 views[i]={};
                 views[i].ratio=ratio;
                 elevationDraft(views[i],plan,order[i]);
-                Rect r=pageExtent(views[i]);
-                widths[i%2]=fmax(widths[i%2],r.w);
-                heights[i/2]=fmax(heights[i/2],r.h);
+                extents[i]=pageExtent(views[i]);
+                widest=fmax(widest,extents[i].w);
+                tallest=fmax(tallest,extents[i].h);
             }
-            double spareX=body.w-widths[0]-widths[1],spareY=body.h-heights[0]-heights[1];
-            if (spareX<30 || spareY<24) continue;
-            sheetFrame("Elevations",++page,ratio);
-            for (int i=0;i<4;++i)
-                placeDraft(views[i],{body.x+spareX*(i%2 ? .67 : .33)+i%2*widths[0],body.y+spareY*(i/2 ? .67 : .33)+i/2*heights[0],widths[i%2],heights[i/2]});
-            finishPage();
+            for (int i=0;i<2;++i) {
+                pairs[i]=extents[2*i].w+extents[2*i+1].w;
+                heights[i]=fmax(extents[2*i].h,extents[2*i+1].h);
+            }
+            bool paired=fmax(pairs[0],pairs[1])<=body.w-30 && tallest<=body.h;
+            bool together=paired && heights[0]+heights[1]<=body.h-24;
+            if (!paired && (ratio<100 || widest>body.w || tallest>body.h)) continue;
+            double spare=body.h-heights[0]-heights[1];
+            for (int i=0;i<4;++i) {
+                if (!i || !paired || (i==2 && !together)) {
+                    char title[40];
+                    if (together) snprintf(title,sizeof(title),"Elevations");
+                    else if (paired) snprintf(title,sizeof(title),"%s and %s elevations",sideNames[order[i]],i ? "left" : "right");
+                    else snprintf(title,sizeof(title),"%s elevation",sideNames[order[i]]);
+                    sheetFrame(title,++page,ratio);
+                }
+                Rect frame=body;
+                if (paired) {
+                    double gap=(body.w-pairs[i/2])/3;
+                    frame.x+=i%2 ? 2*gap+extents[i-1].w : gap;
+                    frame.w=extents[i].w;
+                }
+                if (together) {
+                    frame.y+=spare*(i/2 ? .67 : .33)+i/2*heights[0];
+                    frame.h=heights[i/2];
+                }
+                placeDraft(views[i],frame);
+                if (!paired || i==3 || (i==1 && !together)) finishPage();
+            }
             break;
         }
     }

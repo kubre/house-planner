@@ -994,6 +994,15 @@ void sectionDraft(Draft &d,const Plan &plan,int index) {
         if (s.kind!=Stairs) note(d,{(a+b)*.5,-(z+storeyHeight-1.6)},name,2.4,.5,false,false,true);
     }
     if (last<left) return;
+    if (plan.plot.shape==Rectangle) for (int e=0;e<2;++e) {
+        int side=cut.vertical ? (e ? FrontSide : BackSide) : e ? RightSide : LeftSide;
+        YardLayout yard;
+        yardLayout(plan,side,yard);
+        double along=siteEdge(plan.plot,side).local(cut.vertical ? Point{cut.at,e ? end : 0} : Point{e ? end : 0,cut.at}).x;
+        for (int i=0;i<yard.walls.count;++i)
+            if (along>yard.walls[i].x && along<right(yard.walls[i]))
+                solid.append()={e ? end-plotWallThickness : 0,-plotWallHeight,plotWallThickness,plotWallHeight};
+    }
     outlineAreas(d,solid,WallLayer,WallFill);
     double ridge=0;
     if (roof.form!=FlatRoof && roof.frame.w) {
