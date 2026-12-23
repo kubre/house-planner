@@ -1,0 +1,13 @@
+namespace app
+
+@derive(Copy, Eq)
+pub enum RoofAction { Close }
+
+@derive(Copy, Eq)
+pub enum RoofHold { Pan(house.Point) }
+
+pub struct RoofView {}
+
+fn App.roof(mut app: App, action: RoofAction) { app.screen = .Plan }
+
+fn App.roof_page(app: App, mut ui: Ui, mut c: Column) { app.floors_page(mut ui, mut c) }

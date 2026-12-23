@@ -47,18 +47,16 @@ pub fn App.draw_question(app: App, mut ui: Ui, question: Question) {
 
 pub fn App.draw(mut app: App, mut ui: Ui) {
     ui.fill(house.rect(0.0, 0.0, ui.width, ui.height), BACKGROUND)
-    app.draw_plan(mut ui)
-    let panel = house.rect(0.0, PANEL_TOP, app.panel_width(), ui.height - PANEL_TOP)
-    let limit = app.scroll_limit
-    if !app.draw_door_panel(mut ui, panel) {
-        limit = app.draw_panel(mut ui, panel)
+    if !app.draw_alone(mut ui) {
+        app.draw_middle(mut ui)
+        app.draw_side(mut ui, house.rect(0.0, PANEL_TOP, app.panel_width(), ui.height - PANEL_TOP))
+        app.draw_toolbar(mut ui)
+        if app.screen is .Plan { app.draw_edit_marks(mut ui) }
+        app.draw_dialog(mut ui)
     }
-    app.draw_toolbar(mut ui)
-    app.draw_edit_marks(mut ui)
     app.draw_message(mut ui)
     app.draw_drag_problem(mut ui)
     app.draw_entry_problem(mut ui)
     app.draw_tip(mut ui)
     if app.question is .Some(question) { app.draw_question(mut ui, question) }
-    app.scroll_limit = limit
 }

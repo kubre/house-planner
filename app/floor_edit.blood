@@ -26,6 +26,7 @@ fn App.open_floor(mut app: App, move next: house.Plan, floor: i32) -> bool {
     next.mode = .Manual
     if !app.change(next, app.page != .Rooms || app.design.floor != floor) { return false }
     app.reset_tools()
+    app.preferences.floor_actions = false
     app.page = .Rooms
     app.design.floor = floor
     app.design.selected = .None
@@ -46,6 +47,8 @@ fn App.add_terrace(mut app: App) {
 pub fn App.show_floor(mut app: App, floor: i32) {
     if floor < 0 || floor >= app.design.plan.floors { return }
     app.reset_tools()
+    app.preferences.floor_actions = false
+    app.scroll = 0.0
     app.design.floor = floor
     app.design.selected = .None
 }

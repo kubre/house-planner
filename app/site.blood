@@ -1,0 +1,13 @@
+namespace app
+
+@derive(Copy, Eq)
+pub enum SiteAction { Close }
+
+@derive(Copy, Eq)
+pub enum SiteHold { Pan(house.Point) }
+
+pub struct SiteView {}
+
+fn App.site(mut app: App, action: SiteAction) { app.screen = .Plan }
+
+fn App.draw_site(app: App, mut ui: Ui, view: View) {}

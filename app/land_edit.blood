@@ -145,7 +145,7 @@ pub fn App.change_plot(mut app: App, plot: house.Plot) -> bool {
         return false
     }
     let changed = app.change(next)
-    if changed && gap_note(app.design.plan) is .Some(note) { app.tell(note) }
+    if app.message is .None && gap_note(plot, app.design.plan.metric) is .Some(note) { app.tell(note) }
     changed
 }
 

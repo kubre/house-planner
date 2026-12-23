@@ -1,0 +1,6 @@
+namespace app
+
+@derive(Copy, Eq)
+pub enum ExportAction { Close }
+
+fn App.export(mut app: App, action: ExportAction) { app.screen = .Plan }

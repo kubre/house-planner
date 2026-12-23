@@ -1,0 +1,8 @@
+namespace app
+
+@derive(Copy, Eq)
+pub enum DetailsAction { Close }
+
+pub struct DetailsView {}
+
+fn App.details(mut app: App, action: DetailsAction) { app.screen = .Plan }

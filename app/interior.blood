@@ -1,0 +1,11 @@
+namespace app
+
+@derive(Copy, Eq)
+pub enum InteriorAction { Close }
+
+@derive(Copy, Eq)
+pub enum InteriorHold { Pan(house.Point) }
+
+pub struct InteriorView {}
+
+fn App.interior(mut app: App, action: InteriorAction) { app.screen = .Plan }

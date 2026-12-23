@@ -52,7 +52,7 @@ pub fn App.door_controls(app: App, mut ui: Ui, mut c: Column, a: house.Space, b:
     let forms = c.take(49.0, 5.0)
     for i in 0..4u64 { ui.door_form(forms.cell(i, 4, 4.0), DOOR_FORMS[i].0, DOOR_FORMS[i].1, choice.kind == DOOR_FORMS[i].0) }
     if door.kind == .NoPartition { return }
-    app.door_position_row(mut ui, c.take(40.0, 5.0), door.side.upright(), choice.position)
+    app.door_position_row(mut ui, c.take(40.0, 5.0), door.upright, choice.position)
     app.door_width_row(mut ui, c.take(41.0, 6.0), door)
     let row = c.take(40.0, 6.0)
     let close = Button { title: "Close doorway", tip: "Fill this opening with a wall" }
@@ -93,7 +93,7 @@ pub fn App.draw_door_panel(app: App, mut ui: Ui, panel: house.Rect) -> bool {
 fn App.door_distances(app: App, mut ui: Ui, c: Column, wall: WallPick, door: house.Door) {
     if door.kind == .NoPartition { return }
     let metric = app.design.plan.metric
-    let upright = door.side.upright()
+    let upright = door.upright
     let before = wall.from.distance(door.center) - door.width * 0.5
     let after = wall.to.distance(door.center) - door.width * 0.5
     ui.words("${if upright { "Back" } else { "Left" }}  ${house.short_length(before, metric)}     ${if upright { "Front" } else { "Right" }}  ${house.short_length(after, metric)}", c.x, c.y + 8.0, Words { size: 13.0, fit: c.w })

@@ -86,16 +86,24 @@ pub enum FloorAction {
     Style(house.Palette)
 }
 
-@derive(Copy, Eq)
-pub enum ReviewAction { Open(Option<u64>), Fix(u64), FixAll }
-
 @derive(Copy, Eq, std.Show)
 pub enum Screen { Plan, Model, Walk, Measure, Details, Sheets, Review, Plans, Places, Ideas, Export, Site, Exterior, Floors, Interior(i32) }
 
 @derive(Copy, Eq)
 pub enum Action {
     Open(Screen)
+    Site(SiteAction)
+    Places(PlacesAction)
+    Homes(HomesAction)
+    Interior(InteriorAction)
+    Roof(RoofAction)
     Review(ReviewAction)
+    Details(DetailsAction)
+    Measure(MeasureAction)
+    Sheets(SheetsAction)
+    Export(ExportAction)
+    Model(ModelAction)
+    Walk(WalkAction)
     Dismiss
     Confirm
     StartOver

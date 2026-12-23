@@ -185,7 +185,7 @@ fn App.draw_door_handle(app: App, mut ui: Ui, view: View) {
     let at = view.at(door.center)
     ui.line(a, view.at(wall.to), ACCENT.fade(0.8), 4.0)
     if door.kind == .NoPartition { return }
-    let upright = door.side.upright()
+    let upright = door.upright
     let half = door.width * view.scale * 0.5
     ui.canvas.save()
     ui.canvas.translate(at.x, at.y)

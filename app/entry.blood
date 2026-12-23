@@ -134,7 +134,7 @@ fn App.entered(app: App, entry: Entry) -> Outcome fails { Refusal } {
         _ => fail nothing()
     }
     let plot = revised_plot(plan, action, app.preferences.equal_gaps)
-    if plan.on_plot(plot) is .Some(next) { Outcome { plan: next, selected, note: gap_note(next) } } else { fail plot_refusal(plan, plot) }
+    if plan.on_plot(plot) is .Some(next) { Outcome { plan: next, selected, note: gap_note(plot, plan.metric) } } else { fail plot_refusal(plan, plot) }
 }
 
 pub fn App.entry_problem(app: App) -> Option<str> {

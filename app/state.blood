@@ -80,6 +80,13 @@ pub enum Hold {
     Notch
     Gap(house.Side)
     Proportions(house.Rect)
+    Site(SiteHold)
+    Interior(InteriorHold)
+    Roof(RoofHold)
+    Measure(MeasureHold)
+    Sheets(SheetsHold)
+    Model(ModelHold)
+    Walk(WalkHold)
 }
 
 @derive(Eq)
@@ -178,6 +185,17 @@ pub struct App {
     pub alternative: i32 = 0
     pub layouts: Layouts = Layouts {}
     pub derived: Derived = Derived {}
+    pub site_view: SiteView = SiteView {}
+    pub places_view: PlacesView = PlacesView {}
+    pub homes_view: HomesView = HomesView {}
+    pub interior_view: InteriorView = InteriorView {}
+    pub roof_view: RoofView = RoofView {}
+    pub review_view: ReviewView = ReviewView {}
+    pub details_view: DetailsView = DetailsView {}
+    pub measure_view: MeasureView = MeasureView {}
+    pub sheets_view: SheetsView = SheetsView {}
+    pub model_view: ModelView = ModelView {}
+    pub walk_view: WalkView = WalkView {}
     pub motion: Motion = Motion {}
     pub drag: Option<Drag> = .None
     pub trial: Option<Trial> = .None

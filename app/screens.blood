@@ -1,15 +1,90 @@
 namespace app
 
-fn App.open(mut app: App, screen: Screen) {
-    if screen == .Plan {
-        app.screen = .Plan
-        return
+pub fn App.open(mut app: App, screen: Screen) needs { window.Storage, std.sys.Clock } {
+    match screen {
+        .Plan => app.show_plan()
+        _ => app.tell("${screen} is not in this version yet.")
     }
-    app.tell("${screen} is not in this version yet.")
 }
 
-fn App.review(mut app: App, action: ReviewAction) { app.open(.Review) }
+pub fn App.show_plan(mut app: App) {
+    app.screen = .Plan
+    app.reset_tools()
+}
 
-fn App.draw_site(app: App, mut ui: Ui, view: View) {}
+pub fn App.shows_plan(app: App) -> bool { app.screen is .Plan | .Site | .Ideas | .Review | .Plans | .Places | .Export | .Floors }
 
-fn App.roof_page(app: App, mut ui: Ui, mut c: Column) { app.floors_page(mut ui, mut c) }
+fn App.draw_alone(mut app: App, mut ui: Ui) -> bool {
+    match app.screen {
+        _ => false
+    }
+}
+
+fn App.draw_middle(mut app: App, mut ui: Ui) {
+    match app.screen {
+        _ => app.draw_plan(mut ui)
+    }
+}
+
+fn App.draw_side(mut app: App, mut ui: Ui, r: house.Rect) {
+    match app.screen {
+        _ => if !app.draw_door_panel(mut ui, r) { app.scroll_limit = app.draw_panel(mut ui, r) }
+    }
+}
+
+fn App.draw_dialog(mut app: App, mut ui: Ui) {
+    match app.screen {
+        _ => {}
+    }
+}
+
+fn App.hold_for(app: App, target: Target, at: house.Point) -> Option<Hold> {
+    match target.action {
+        .Land(.DragProportions) => .Some(.Proportions(target.area))
+        .Land(.PickEdge(.Gap(side))) if app.plan_area().contains(at) => .Some(.Gap(side))
+        .Room(.DragDoor) => .Some(.MoveDoor(app.picked_link()?))
+        .Room(.Add(kind)) if app.tool is .Select | .Pan | .AddRoom => .Some(.NewRoom(kind))
+        _ => .None
+    }
+}
+
+fn App.press_screen(mut app: App, at: house.Point, button: window.Button, twice: bool) needs { window.Storage, std.sys.Clock } {
+    match app.screen {
+        .Plan => app.press_workspace(at, button)
+        _ => {}
+    }
+}
+
+fn App.pull_screen(mut app: App, mut drag: Drag, at: house.Point) {
+    match drag.hold {
+        _ => {}
+    }
+}
+
+fn App.drop_screen(mut app: App, drag: Drag, at: house.Point, move shown: house.Plan) needs { window.Storage, std.sys.Clock } {
+    match drag.hold {
+        _ => {}
+    }
+}
+
+fn App.key_screen(mut app: App, key: window.Key, shift: bool) -> bool needs { window.Storage, std.sys.Clock } {
+    match app.screen {
+        .Plan => false
+        _ => {
+            if key == .Escape { app.show_plan() }
+            key == .Escape
+        }
+    }
+}
+
+fn App.wheel_screen(mut app: App, at: house.Point, up: f64) -> bool {
+    match app.screen {
+        _ => !app.shows_plan()
+    }
+}
+
+fn App.screen_cursor(app: App, at: house.Point) -> Option<window.Cursor> {
+    match app.screen {
+        _ => .None
+    }
+}

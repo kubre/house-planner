@@ -1,0 +1,8 @@
+namespace app
+
+@derive(Copy, Eq)
+pub enum PlacesAction { Close }
+
+pub struct PlacesView {}
+
+fn App.places(mut app: App, action: PlacesAction) { app.screen = .Plan }

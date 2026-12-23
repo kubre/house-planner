@@ -1,0 +1,11 @@
+namespace app
+
+@derive(Copy, Eq)
+pub enum SheetsAction { Close }
+
+@derive(Copy, Eq)
+pub enum SheetsHold { Pan(house.Point) }
+
+pub struct SheetsView {}
+
+fn App.sheets(mut app: App, action: SheetsAction) { app.screen = .Plan }

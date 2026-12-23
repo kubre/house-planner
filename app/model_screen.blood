@@ -1,0 +1,11 @@
+namespace app
+
+@derive(Copy, Eq)
+pub enum ModelAction { Close }
+
+@derive(Copy, Eq)
+pub enum ModelHold { Pan(house.Point) }
+
+pub struct ModelView {}
+
+fn App.model(mut app: App, action: ModelAction) { app.screen = .Plan }

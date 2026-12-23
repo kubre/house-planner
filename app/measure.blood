@@ -1,0 +1,11 @@
+namespace app
+
+@derive(Copy, Eq)
+pub enum MeasureAction { Close }
+
+@derive(Copy, Eq)
+pub enum MeasureHold { Pan(house.Point) }
+
+pub struct MeasureView {}
+
+fn App.measure(mut app: App, action: MeasureAction) { app.screen = .Plan }

@@ -36,7 +36,9 @@ pub fn App.cursor(app: App) -> window.Cursor {
     if app.drag is .Some(drag) { return app.held_cursor(drag.hold) }
     let at = app.pointer ?? return .Arrow
     if app.target_at(at) is .Some(target) { return app.target_cursor(target.action) }
-    if app.question is .Some(_) || !app.plan_area().contains(at) { return .Arrow }
+    if app.question is .Some(_) { return .Arrow }
+    if app.screen_cursor(at) is .Some(cursor) { return cursor }
+    if !app.shows_plan() || !app.plan_area().contains(at) { return .Arrow }
     if app.tool == .Pan { return .Move }
     if app.tool is .Place(_) | .Link(_) | .Swap(_) { return .Crosshair }
     if app.wall_at(at) is .Some(wall) { return if wall.other is .Some(_) && !app.preferences.shared_walls { .Link } else { across(wall.side) } }

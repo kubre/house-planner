@@ -1,0 +1,11 @@
+namespace app
+
+@derive(Copy, Eq)
+pub enum WalkAction { Close }
+
+@derive(Copy, Eq)
+pub enum WalkHold { Pan(house.Point) }
+
+pub struct WalkView {}
+
+fn App.walk(mut app: App, action: WalkAction) { app.screen = .Plan }

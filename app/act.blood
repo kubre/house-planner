@@ -66,7 +66,18 @@ pub fn App.act(mut app: App, action: Action) needs { window.Storage, std.sys.Clo
     if !(action is .Type(_)) && !(action is .Dismiss) && !app.finish_entry() { return }
     match action {
         .Open(screen) => app.open(screen)
-        .Review(review) => app.review(review)
+        .Site(action) => app.site(action)
+        .Places(action) => app.places(action)
+        .Homes(action) => app.homes(action)
+        .Interior(action) => app.interior(action)
+        .Roof(action) => app.roof(action)
+        .Review(action) => app.review(action)
+        .Details(action) => app.details(action)
+        .Measure(action) => app.measure(action)
+        .Sheets(action) => app.sheets(action)
+        .Export(action) => app.export(action)
+        .Model(action) => app.model(action)
+        .Walk(action) => app.walk(action)
         .Dismiss => app.cancel()
         .Confirm => {
             let question = std.mem.take(mut app.question) ?? return

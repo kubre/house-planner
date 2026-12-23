@@ -28,13 +28,12 @@ pub fn plot_refusal(plan: house.Plan, plot: house.Plot) -> Refusal {
     refused(if site.w < 1.0 || site.h < 1.0 { "That leaves no land to build on. Use smaller gaps." } else { "The rooms would not fit in what is left. Make them smaller first." })
 }
 
-pub fn gap_note(plan: house.Plan) -> Option<str> {
-    let plot = plan.plot
+pub fn gap_note(plot: house.Plot, metric: bool) -> Option<str> {
     if plot.setback_mode == .Ignore || !rules.has_rules(plot) { return .None }
     for side in house.SIDES {
         let least = plot.edge(side).plot_minimum
         if plot.setback(side) + house.EPSILON >= least { continue }
-        let text = house.rule_length(least, plan.metric)
+        let text = house.rule_length(least, metric)
         return .Some(if rules.shared_side(plot) == .Some(side.across()) { "This side needs $text. Move the shared wall here to go lower." } else { "The rules need at least $text here." })
     }
     .None
