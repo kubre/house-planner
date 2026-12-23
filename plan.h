@@ -85,7 +85,7 @@ inline bool operator==(const Boundary &a,const Boundary &b) {
 
 struct SunStudy {
     double north=0, latitude=20;
-    int day=80, minutes=840;
+    int day=20, minutes=840;
     bool northSet=false;
 };
 
