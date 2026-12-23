@@ -456,6 +456,7 @@ void orientFurniture(Plan &plan, int floor, int id) {
             }
             if (cost>=best) continue;
             if (furnitureWarning(plan,room)) cost+=100;
+            if (room.kind==Bath && roomFittings(plan,room).layout==WetRoom) cost+=2;
             if (room.kind==Bedroom || room.kind==Kitchen || room.kind==Office || room.kind==Hall) {
                 RoomWall sides[4];
                 roomWalls(plan,room,entrance==room.id ? &entry : nullptr,sides,false);
