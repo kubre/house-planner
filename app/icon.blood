@@ -1,0 +1,156 @@
+namespace app
+
+@derive(Copy, Eq, std.Enum)
+pub enum Icon {
+    Add, Arrow, Camera, Check, Chevron, Close, Copy, Cube, Dusk, Export, Eye, File, Fit, Floor, Grid, Hand, Home, Land, Link, Lock
+    Margin, Minus, Moon, More, North, Pencil, Plot, Redo, Road, Rotate, Ruler, Save, Sound, Stair, Sun, Trash, Undo
+}
+
+fn Icon.shape(icon: Icon) -> view str {
+    match icon {
+        .Add => "M12 5V19M5 12H19"
+        .Arrow => "M5 3L20 13L13 14L10 21Z"
+        .Camera => "M2 7H7L9 4H15L17 7H22V20H2ZO12 13 4D19 10 .95"
+        .Check => "M4 12L9 17L20 6"
+        .Chevron => "M6 9L12 15L18 9"
+        .Close => "M6 6L18 18M18 6L6 18"
+        .Copy => "R8 8 13 13M3 15V3H15"
+        .Cube => "M12 2L21 7V17L12 22L3 17V7ZM3 7L12 12L21 7M12 12V22"
+        .Dusk => "A12 15 6 .5 1M2 15H22M5 19H19M12 3V6M3 6L5 8M19 8L21 6"
+        .Export => "M12 3V15M7 8L12 3L17 8M4 14V20H20V14"
+        .Eye => "M2 12C7 3 17 3 22 12C17 21 7 21 2 12O12 12 3"
+        .File => "R5 3 14 18M9 9H15M9 13H15"
+        .Fit => "M4 9V4H9M15 4H20V9M20 15V20H15M9 20H4V15"
+        .Floor => "M2 8L12 3L22 8L12 13ZM2 12L12 17L22 12M2 16L12 21L22 16"
+        .Grid => "R3 3 7 7R13 3 7 7R3 13 7 7R13 13 7 7"
+        .Hand => "M7 13V6C7 3 10 3 10 6V11V4C10 1.5 13 1.5 13 4V11V5C13 2.5 16 2.5 16 5V12V8C16 5 19 5 19 8V15C19 23 11 23 8 19L3 12C2 10 4 9 7 13"
+        .Home => "M2 11L12 3L22 11R6 10 12 11"
+        .Land => "M3 8L17 4L21 17L6 20ZO3 8 1.7O17 4 1.7O21 17 1.7O6 20 1.7"
+        .Link => "M1.4 17L7.8 10.6L13.4 16.2L7 22.6ZM10.6 7.8L17 1.4L22.6 7L16.2 13.4ZM8.5 15.5L15.5 8.5"
+        .Lock => "R5 10 14 11A12 9 4 .5 1M8 9V10M16 9V10M12 14V16"
+        .Margin => "R2.5 3.5 19 17M7 8H9M12 8H15M17 8V10M17 13V16M14 16H11M8 16H7V14M7 12V10"
+        .Minus => "M5 12H19"
+        .Moon => "M15 3C1 0 0 20 12 21C17 21 20 18 21 15C13 18 9 8 15 3"
+        .More => "D5 12 1.7D12 12 1.7D19 12 1.7"
+        .North => "M12 1L20 22L12 17L4 22ZF12 1L20 22L12 17Z"
+        .Pencil => "M4 20L5 15L17 3L21 7L9 19ZM14 6L18 10"
+        .Plot => "R4 4 16 16M13 4V12M4 14H9M13 12H20"
+        .Redo => "M15 4L20 9L15 14M20 9H10C5 9 3 12 4 18"
+        .Road => "M3 20L8 4M21 20L16 4M12 18V21M12 11V14M12 4V7"
+        .Rotate => "A12 12 8 -.385 .485M5 3V8H10"
+        .Ruler => "M1 16.6L16.6 1L23 7.4L7.4 23ZM3.9 13.8L7.1 17M6.3 11.3L8.1 13.1M8.8 8.8L12.1 12.1M11.3 6.3L13.1 8.1M13.8 3.9L17 7.1"
+        .Save => "R4 4 16 16R8 4 8 6R8 14 8 6"
+        .Sound => "M3 9H7L12 4V20L7 15H3ZA12 12 5 -.127 .127A12 12 9 -.127 .127"
+        .Stair => "M2 20H7V15H12V10H17V5H22"
+        .Sun => "O12 12 5M12 1V4M12 20V23M1 12H4M20 12H23M19.8 4.2L17.7 6.3M19.8 19.8L17.7 17.7M4.2 19.8L6.3 17.7M4.2 4.2L6.3 6.3"
+        .Trash => "M4 6H20M9 3H15M6 7L7 20H17L18 7M10 10V16M14 10V16"
+        .Undo => "M9 4L4 9L9 14M4 9H14C19 9 21 12 20 18"
+    }
+}
+
+struct IconReader {
+    bytes: [u8]
+    at: u64 = 0
+}
+
+fn IconReader.number(mut r: IconReader) -> f64 {
+    while r.at < r.bytes.len() && r.bytes[r.at] == ' ' { r.at += 1 }
+    let sign: f64 = 1.0
+    if r.at < r.bytes.len() && r.bytes[r.at] == '-' {
+        sign = -1.0
+        r.at += 1
+    }
+    let value: f64 = 0.0
+    let place: f64 = 0.0
+    while r.at < r.bytes.len() {
+        let c = r.bytes[r.at]
+        if c == '.' {
+            place = 1.0
+        } else if c >= '0' && c <= '9' {
+            value = value * 10.0 + (c - '0').to_f64()
+            place *= 10.0
+        } else {
+            break
+        }
+        r.at += 1
+    }
+    sign * (if place > 0.0 { value / place } else { value })
+}
+
+pub fn Ui.icon(mut ui: Ui, icon: Icon, center: house.Point, color: canvas.Color, size: f64 = 18.0) {
+    ui.canvas.save()
+    ui.canvas.translate(center.x - size * 0.5, center.y - size * 0.5)
+    ui.canvas.scale(size / 24.0, size / 24.0)
+    ui.canvas.cap(.Round)
+    ui.canvas.join(.Round)
+    let r = IconReader { bytes: icon.shape() }
+    let x: f64 = 0.0
+    let y: f64 = 0.0
+    let filled = false
+    while r.at < r.bytes.len() {
+        let command = r.bytes[r.at]
+        r.at += 1
+        match command {
+            'M' | 'F' => {
+                ui.canvas.stroke(color, ICON_LINE)
+                filled = command == 'F'
+                x = r.number()
+                y = r.number()
+                ui.canvas.move_to(x, y)
+            }
+            'L' => {
+                x = r.number()
+                y = r.number()
+                ui.canvas.line_to(x, y)
+            }
+            'H' => {
+                x = r.number()
+                ui.canvas.line_to(x, y)
+            }
+            'V' => {
+                y = r.number()
+                ui.canvas.line_to(x, y)
+            }
+            'C' => {
+                let x1 = r.number()
+                let y1 = r.number()
+                let x2 = r.number()
+                let y2 = r.number()
+                x = r.number()
+                y = r.number()
+                ui.canvas.curve_to(x1, y1, x2, y2, x, y)
+            }
+            'Z' => {
+                ui.canvas.close()
+                if filled { ui.canvas.fill(color) }
+            }
+            'R' => {
+                let left = r.number()
+                let top = r.number()
+                let width = r.number()
+                ui.canvas.stroke(color, ICON_LINE)
+                ui.canvas.stroke_rect(left, top, width, r.number(), color, ICON_LINE, 1.5)
+            }
+            'O' | 'D' => {
+                let cx = r.number()
+                let cy = r.number()
+                let radius = r.number()
+                ui.canvas.stroke(color, ICON_LINE)
+                if command == 'O' { ui.canvas.stroke_circle(cx, cy, radius, color, ICON_LINE) } else { ui.canvas.fill_circle(cx, cy, radius, color) }
+            }
+            'A' => {
+                let cx = r.number()
+                let cy = r.number()
+                let radius = r.number()
+                let start = r.number()
+                ui.canvas.stroke(color, ICON_LINE)
+                ui.canvas.arc(cx, cy, radius, start * std.f64.PI * 2.0, r.number() * std.f64.PI * 2.0)
+            }
+            _ => {}
+        }
+    }
+    ui.canvas.stroke(color, ICON_LINE)
+    ui.canvas.restore()
+}
+
+const ICON_LINE: f64 = 1.85

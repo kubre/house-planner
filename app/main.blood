@@ -1,0 +1,18 @@
+namespace app
+
+pub fn main() needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } {
+    let ui = Ui { canvas: canvas.Canvas.new(900, 400), width: 900.0, height: 400.0, pointer: .Some(house.point(60.0, 330.0)) }
+    ui.fill(house.rect(0.0, 0.0, 900.0, 400.0), BACKGROUND)
+    let i: u64 = 0
+    for icon in Icon.values() {
+        ui.icon(icon, house.point(40.0 + (i % 13).to_f64() * 64.0, 45.0 + (i / 13).to_f64() * 80.0), INK, 44.0)
+        i += 1
+    }
+    let row = house.rect(20.0, 310.0, 860.0, 40.0)
+    ui.button(row.cell(0, 5), .Undo, Button { title: "Undo", icon: .Some(.Undo) })
+    ui.button(row.cell(1, 5), .Undo, Button { title: "Add a kitchen", icon: .Some(.Add), look: .Solid })
+    ui.button(row.cell(2, 5), .Undo, Button { title: "Active", active: true })
+    ui.button(row.cell(3, 5), .Undo, Button { title: "Disabled", enabled: false })
+    ui.check(row.cell(4, 5).x, 330.0, 150.0, "Show furniture", true, .Undo)
+    std.sys.Fs.write_atomic(std.os.args()[0], ui.canvas.image.png()) catch { _ => std.sys.Stdio.eprintln("cannot write") }
+}

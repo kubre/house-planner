@@ -1,0 +1,8 @@
+namespace app
+
+@derive(Copy, Eq)
+pub enum Action {
+    Dismiss
+    Undo
+    Redo
+}

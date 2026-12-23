@@ -173,6 +173,11 @@ pub fn Rect.overlap_area(a: Rect, b: Rect) -> f64 {
 
 pub fn Rect.around(center: Point, w: f64, h: f64) -> Rect { rect(center.x - w * 0.5, center.y - h * 0.5, w, h) }
 pub fn Rect.moved(r: Rect, x: f64, y: f64) -> Rect { rect(r.x + x, r.y + y, r.w, r.h) }
+pub fn Rect.cell(r: Rect, index: u64, count: u64, gap: f64 = 7.0) -> Rect {
+    let width = (r.w + gap) / count.to_f64()
+    rect(r.x + index.to_f64() * width, r.y, width - gap, r.h)
+}
+
 pub fn Rect.is_empty(r: Rect) -> bool { r.w <= 0.0 || r.h <= 0.0 }
 
 pub fn Span.widest(spans: [Span]) -> Option<Span> {
