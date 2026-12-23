@@ -63,7 +63,7 @@ fn Survey.area_statement(s: Survey) -> Table {
         if built > house.EPSILON { rows.push(cells(["${p.floor_title(level)}, built area", area_value(built, p.metric), ""])) }
     }
     rows.push(cells(["Ground coverage", "${std.text.fmt_f64_fixed(use.cover, 1)} %", limit_value(limits.cover, "${std.text.fmt_f64_fixed(limits.cover, 1)} %")]))
-    rows.push(cells(["Floor area ratio (FSI)", std.text.fmt_f64_fixed(use.ratio, 2), limit_value(limits.ratio, std.text.fmt_f64_fixed(limits.ratio, 2))]))
+    rows.push(cells([if p.locale() == .India { "Floor area ratio (FSI)" } else { "Floor area ratio (FAR)" }, std.text.fmt_f64_fixed(use.ratio, 2), limit_value(limits.ratio, std.text.fmt_f64_fixed(limits.ratio, 2))]))
     rows.push(cells(["Building height", site_value(use.height, p.metric), limit_value(limits.height, site_value(limits.height, p.metric))]))
     let site = [room.bounds for room in p.spaces if is_on_site(room)]
     let built = if site.is_empty() { p.plot.land() } else { enclosing(site) }
@@ -156,7 +156,7 @@ fn Survey.room_sheets(s: Survey) -> Vec<Sheet> {
     for level in 0..s.plan.floors {
         for room in s.plan.spaces {
             if room.floor != level || room.kind == .Cutout { continue }
-            let row = cells([room_number(room), room.title(), s.plan.floor_title(level)])
+            let row = cells([room_number(room), room.title(s.plan.locale()), s.plan.floor_title(level)])
             for metric in units {
                 row.push(cell(size_value(room.bounds, metric)))
                 row.push(cell(area_number(room.bounds, metric)))
@@ -205,7 +205,7 @@ fn sample(text: str, color: u32) -> Cell { Cell { text: text.clone(), swatch: .S
 
 fn Survey.finish_rows(s: Survey, room: house.Space) -> Vec<Vec<Cell>> {
     let d = room.decor
-    let name = if s.plan.floors > 1 { "${room.title()}, ${s.plan.floor_title(room.floor)}" } else { room.title() }
+    let name = if s.plan.floors > 1 { "${room.title(s.plan.locale())}, ${s.plan.floor_title(room.floor)}" } else { room.title(s.plan.locale()) }
     let features: Vec<Cell> = []
     for side in house.SIDES {
         let finish = d.walls[side.index()].finish

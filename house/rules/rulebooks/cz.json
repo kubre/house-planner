@@ -1,0 +1,69 @@
+{
+ "id": "cz",
+ "covers": "National rules for a house in Czechia outside Prague, Brno and Ostrava, which have their own building regulations. The municipal plan can set the height, the coverage and other distances.",
+ "title": "Vyhláška č. 146/2024 Sb., o požadavcích na výstavbu, ve znění účinném od 1. 7. 2026",
+ "date": "2026-07",
+ "short": "Czechia Decree 146/2024, § 11",
+ "url": "https://e-sbirka.gov.cz/sb/2024/146/2026-07-01",
+ "source_kind": "official",
+ "gaps": [
+  {
+   "when": {},
+   "front": 0,
+   "rear": 2,
+   "side1": 2,
+   "side2": 2,
+   "quote": 0
+  }
+ ],
+ "limits": [],
+ "parking": [
+  {
+   "when": {},
+   "cars": 1,
+   "per": "120 sqm",
+   "quote": 2
+  }
+ ],
+ "minimums": {
+  "stair_width": 0,
+  "tread": 0,
+  "riser": 0,
+  "bath_area": 0,
+  "bath_width": 0,
+  "wc_area": 0,
+  "wc_width": 0
+ },
+ "counts": {},
+ "slabs": false,
+ "quotes": [
+  {
+   "text": "Stavba musí být umístěna minimálně 2 m od hranice pozemku vyjma pozemku veřejného prostranství.",
+   "english": "The building must stand at least 2 m from the plot boundary, except towards public space.",
+   "url": "https://e-sbirka.gov.cz/sb/2024/146/2026-07-01",
+   "page": "§ 11(2)"
+  },
+  {
+   "text": "Stavba se umisťuje v souladu se stavební čárou stanovenou podle převažujícího charakteru zástavby a jejího vztahu k veřejnému prostranství.",
+   "english": "The building follows the building line set by the prevailing character of the buildings around it and their relation to public space.",
+   "url": "https://e-sbirka.gov.cz/sb/2024/146/2026-07-01",
+   "page": "§ 11(1)"
+  },
+  {
+   "text": "bydlení [...] podlahová plocha [...] m2 [...] 120",
+   "english": "Housing: one parking space for each 120 square metres of floor area.",
+   "url": "https://e-sbirka.gov.cz/sb/2024/146/2026-07-01",
+   "page": "Annex 1, table 1, row 1a"
+  }
+ ],
+ "not_encoded": [
+  "The house follows the building line of the street, so the neighbours' fronts decide the front distance (§ 11(1)).",
+  "The 2 m does not apply to a structure up to 2 m high, or where building closer is usual in that place (§ 11(3)).",
+  "A wall on the boundary must have no openings (§ 11(4)).",
+  "Windows of neighbouring dwellings need free light, checked with a 45 degree angle (§ 20(4) and Annex 4).",
+  "The municipal plan can raise or lower the number of parking spaces (Annex 1).",
+  "Height and coverage come from the municipal plan. The decree gives no stair or bathroom sizes that are encoded here.",
+  "Act 215/2026 repeals this decree on 1 January 2027. Its rules are still followed until the new government decree takes effect, at the latest until 31 December 2027."
+ ],
+ "confidence": "high"
+}

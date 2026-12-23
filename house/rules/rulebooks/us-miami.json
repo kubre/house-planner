@@ -1,0 +1,96 @@
+{
+ "id": "us-miami",
+ "covers": "City of Miami, transect zone T3-R (one house on a lot of at least 5,000 sq ft). Miami Beach, Coral Gables and other nearby cities have their own rules.",
+ "title": "Miami 21 Code, Article 5.3 and Illustration 5.3, amended to Ordinance 14484 (28 July 2026)",
+ "date": "2026-07",
+ "short": "Miami 21 zone T3-R (2026)",
+ "url": "https://codehub.gridics.com/us/fl/miami",
+ "source_kind": "official",
+ "gaps": [
+  {
+   "when": {},
+   "front": 6.096,
+   "rear": 6.096,
+   "side1": {
+    "pct": 10,
+    "of": "width",
+    "min": 1.524
+   },
+   "side2": {
+    "pct": 10,
+    "of": "width",
+    "min": 1.524
+   },
+   "quote": 0
+  }
+ ],
+ "limits": [
+  {
+   "when": {},
+   "cover": 50,
+   "height": 7.62,
+   "quote": 1
+  }
+ ],
+ "parking": [
+  {
+   "when": {},
+   "cars": 2,
+   "quote": 2
+  }
+ ],
+ "minimums": {
+  "stair_width": 0.9144,
+  "tread": 0.254,
+  "riser": 0.19685,
+  "bath_area": 0,
+  "bath_width": 0,
+  "wc_area": 0,
+  "wc_width": 0
+ },
+ "counts": {},
+ "slabs": false,
+ "quotes": [
+  {
+   "text": "a. Principal Front | 20 ft. min. ... c. Side | 20% Lot Width min. in aggregate (10% Lot Width min. for Lots with only one (1) side) and a 5ft min. per side. d. Rear | 20 ft. min.",
+   "english": "",
+   "url": "https://codehub.gridics.com/us/fl/miami",
+   "page": "Illustration 5.3, Building Setback"
+  },
+  {
+   "text": "c. Lot Coverage | 50% max. first floor 30% max. second floor (T3-R & T3-L only) ... a. Principal Building | 2 Stories and 25 ft. max. to top of slab or eave",
+   "english": "",
+   "url": "https://codehub.gridics.com/us/fl/miami",
+   "page": "Illustration 5.3, Lot Occupation and Building Height"
+  },
+  {
+   "text": "Minimum of 2 parking spaces per principal Dwelling Unit.",
+   "english": "",
+   "url": "https://codehub.gridics.com/us/fl/miami",
+   "page": "Article 4, Table 4, T3-R"
+  },
+  {
+   "text": "balconies, bay windows and roofs shall be a maximum three (3) feet deep and may encroach up to three (3) feet of the depth of the Setback. ... Awnings, balconies, bay windows, chimneys, roofs and stairs may encroach up to fifty percent (50%) of the depth of the Side Setback or three (3) feet, whichever is less. ... Roofs, balconies, and stairs may encroach up to three (3) feet into the rear Setback.",
+   "english": "",
+   "url": "https://codehub.gridics.com/us/fl/miami",
+   "page": "Section 5.3.2.b"
+  },
+  {
+   "text": "Stairways shall be not less than 36\" in clear width at all points above the permitted handrail height FBC (311.7.1) ... The riser height shall not be more than 7-3/4\". ... The tread depth shall be not less than 10\". ... FBC (R311.7.5.2)",
+   "english": "",
+   "url": "https://www.jacksonville.gov/getContentAsset/4f1463b3-e7cf-4801-911b-aefeb3dac835/135b97c9-84fa-4e82-b956-0fbccec4aa1f/Mobile-Home-Egress-Requirements-Rev-3-30-2026.pdf?language=en",
+   "page": "City of Jacksonville sheet of 30 March 2026 quoting the Florida Building Code, Residential, items 6, 7 and 11"
+  }
+ ],
+ "not_encoded": [
+  "The two side gaps together must make 20% of the lot width; they are shown as 10% each, but may be unequal if neither is under 5 ft (1.52 m).",
+  "The upper floor may cover only 30% of the lot.",
+  "At most 2 stories. The height is counted to the top of the slab or to the eave; a sloping roof may rise above it.",
+  "Corner lot: 10 ft on the second street.",
+  "At least 25% of the lot must stay green space.",
+  "No floor area ratio is set for this zone.",
+  "The stair numbers come from a City of Jacksonville sheet for mobile homes that quotes the statewide Florida Building Code, Residential, section R311.7.",
+  "The bathroom and toilet sizes were not found as a minimum room size in the text that was read, so none is given."
+ ],
+ "confidence": "high"
+}

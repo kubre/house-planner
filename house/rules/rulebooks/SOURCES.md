@@ -10,7 +10,12 @@ Each number in `tables.blood` comes from the documents below. The JSON file for 
 | Andhra Pradesh | [Andhra Pradesh Building Rules, 2017 (G.O.Ms.No.119, MA&UD, 28.03.2017), Table 17 as substituted by G.O.Ms.No.161, MA&UD (M), 29.07.2026](https://crda.ap.gov.in/apcrdacommuni/media/apcrdadocs/developmentpromotion/Andhra%20Pradesh%20G.O.Ms.No.119,Dt.28-03-2017-AP%20Building%20Rules-2017.pdf) | 2026-07 | high |
 | Arunachal Pradesh | [Arunachal Pradesh Building Bye-Laws 2019, as amended by the Arunachal Pradesh Building Bye-Laws (Amendment) 2026](https://eodb.arunachal.gov.in/uploads/policyguideline_documents/2c60196ca5c752b33edc9b6fb8ecfe9c.pdf) | 2019-09 | high |
 | Assam | [Assam Unified Building Construction (Regulation) Byelaws, 2022 (as amended 2024, 2025 and 2026)](https://gmda.assam.gov.in/sites/default/files/swf1/dms72_no._688_dohua-ecf-236697-2_dated_15-10-22_compressed.pdf) | 2022-10 | high |
+| Augsburg | [Bayerische Bauordnung (BayBO), Art. 6(5a), text valid from 1 May 2026](https://www.gesetze-bayern.de/Content/Document/BayBO-6) | 2026-05 | medium |
+| Austin | [Austin Land Development Code, Chapter 25-2 (Section 25-2-492, Subchapter F) with Ordinance 20240516-006 (HOME phase 2)](https://services.austintexas.gov/edims/document.cfm?id=430451) | 2024-05 | medium |
+| Baden-Wurttemberg | [Landesbauordnung für Baden-Württemberg (LBO), section 5, text valid from 28 February 2026](https://www.landesrecht-bw.de/perma?j=BauO_BW_!_5) | 2026-02 | high |
+| Bavaria | [Bayerische Bauordnung (BayBO), Art. 6, text valid from 1 May 2026](https://www.gesetze-bayern.de/Content/Document/BayBO-6) | 2026-05 | high |
 | Bengaluru | [Zoning Regulations of the Revised Master Plan 2015 as amended up to 17-10-2026, with the Bangalore Mahanagara Palike Building Bye-laws 2003](https://data.opencity.in/dataset/31a482fe-4ffd-4929-a61d-2fdcca90be91/resource/36f1c5e6-5f5d-4356-bfba-00c5fe1020e2/download/udd-235-mnj-2025e-05.01.2026.pdf) | 2007-06 | medium |
+| Berlin | [Bauordnung für Berlin (BauO Bln), section 6, text valid from 23 July 2026](https://gesetze.berlin.de/perma?j=BauO_BE_!_6) | 2026-07 | high |
 | Bharuch-Ankleshwar | [Comprehensive General Development Control Regulations 2017, Part II Planning Regulations (as modified up to October 2019)](https://townplanning.gujarat.gov.in/ecitizen/CGDCR) | 2019-10 | high |
 | Bharuch-Ankleshwar, old town | [Comprehensive General Development Control Regulations 2017, Part II Planning Regulations (as modified up to October 2019)](https://townplanning.gujarat.gov.in/ecitizen/CGDCR) | 2019-10 | high |
 | Bhavnagar | [Comprehensive General Development Control Regulations 2017, Part II Planning Regulations (as modified up to October 2019)](https://townplanning.gujarat.gov.in/ecitizen/CGDCR) | 2019-10 | high |
@@ -20,18 +25,33 @@ Each number in `tables.blood` comes from the documents below. The JSON file for 
 | Bihar | [Bihar Building Byelaws 2026 (Notification No. 11445 of 12 November 2026, Urban Development and Housing Department)](https://pmaa.bihar.gov.in/sites/default/files/downloads/BBL_2026e_0.pdf) | 2026-11 | high |
 | Bilaspur, Chhattisgarh | [Bilaspur Development Plan (Revised) 2031, chapter 22, Tables 22.2 and 22.3 (in force from 30 March 2018)](https://tcp.cg.gov.in/vikasyojna/BILASPUR/dev/Bilaspur/Bilapur%20Vikas%20Yojana%20punarvilokit%202031%20Final.pdf) | 2018-03 | high |
 | Bilaspur, Chhattisgarh, old town | [Bilaspur Development Plan (Revised) 2031, chapter 22, Tables 22.2 and 22.3 (in force from 30 March 2018)](https://tcp.cg.gov.in/vikasyojna/BILASPUR/dev/Bilaspur/Bilapur%20Vikas%20Yojana%20punarvilokit%202031%20Final.pdf) | 2018-03 | high |
+| Boston | [City of Boston open data, Boston Zoning Subdistricts (Zoning Code Article 56, West Roxbury Neighborhood District), records of 9 October 2026](https://data.boston.gov/dataset/61396e0c-f1e6-4625-ab38-08e9e7e355bd) | 2026-10 | medium |
+| Brandenburg | [Brandenburgische Bauordnung (BbgBO), section 6, last changed 29 June 2026](https://bravors.brandenburg.de/gesetze/bbgbo_2016) | 2026-06 | high |
+| Bremen | [Bremische Landesbauordnung (BremLBO) of 29 May 2024, section 6, in force since 1 July 2024](https://www.gesetzblatt.bremen.de/fastmedia/218/2024_06_25_GBl_Nr_0060_signed.pdf) | 2024-07 | high |
+| Brno | [Nařízení statutárního města Brna č. 14/2024 o požadavcích na výstavbu ve statutárním městě Brně (brněnské stavební předpisy), ve znění nařízení č. 23/2026](https://sbirkapp.gov.cz/detail/SPPFAUNEEHOB4WDO) | 2026-11 | high |
+| Bulgaria | [Закон за устройство на територията (ЗУТ), изм. ДВ бр. 47 от 10.06.2025](https://lovech-os.justice.bg/upload/141444/%D0%97%D0%90%D0%9A%D0%9E%D0%9D%20%D0%B7%D0%B0%20%D1%83%D1%81%D1%82%D1%80%D0%BE%D0%B9%D1%81%D1%82%D0%B2%D0%BE%20%D0%BD%D0%B0%20%D1%82%D0%B5%D1%80%D0%B8%D1%82%D0%BE%D1%80%D0%B8%D1%8F%D1%82%D0%B0.pdf) | 2025-06 | medium |
 | Chandigarh | [Chandigarh Building Rules (Urban), 2017 (notification 11/2/70-UTFI(4)-2017/6994 of 25.07.2017)](https://web.archive.org/web/20170809031521id_/http://chandigarh.gov.in:80/pdf/fin2017-not6997.pdf) | 2017-07 | medium |
+| Charlotte | [Charlotte Unified Development Ordinance, Article 4 (text of March 2026)](https://admin.charlotteudo.org/assets/19e0d9fd-cbdb-4bf8-abca-e28cd729e147.pdf) | 2026-03 | high |
 | Chhattisgarh, other town | [Chhattisgarh Bhumi Vikas Niyam 1984 (छत्तीसगढ़ भूमि विकास नियम, 1984), consolidated to 24 December 2024, with the amendment of 23 October 2025](https://tcp.cg.gov.in/Circular/Bhoomi_Vikas_Niyam%20_1984_Amendment/BVN-23-10-25.pdf) | 2025-10 | high |
+| Columbus | [City of Columbus, General Development Standards for Residential Zoning Districts, 2026 (Columbus City Code Chapter 3332)](https://columbus.gov/files/sharedassets/city/v/2/building-and-zoning/gen-development-standards-for-residential-zoning-districts-2026.pdf) | 2026-11 | medium |
+| Czechia | [Vyhláška č. 146/2024 Sb., o požadavcích na výstavbu, ve znění účinném od 1. 7. 2026](https://e-sbirka.gov.cz/sb/2024/146/2026-07-01) | 2026-07 | high |
 | Dadra and Nagar Haveli | [General Development Rules 2023 for Dadra and Nagar Haveli District, Part 3 (I) and 3 (II)](https://cdnbbsr.s3waas.gov.in/s371e09b16e21f7b6919bbfc43f6a5b2f0/uploads/2023/11/202311101147372628.pdf) | 2023-11 | high |
+| Dallas | [City of Dallas, Zoning District R-7.5(A) Single Family 7,500 Square Feet, yard, lot and space regulations (Dallas Development Code 51A-4.112)](https://dallascityhall.com/departments/sustainabledevelopment/planning/Pages/R75A.aspx) | 2026-12 | high |
 | Daman | [General Development Rules 2023 for Daman District, Part 3 (I) and 3 (II)](https://cdnbbsr.s3waas.gov.in/s371e09b16e21f7b6919bbfc43f6a5b2f0/uploads/2023/10/20231024463877458.pdf) | 2023-10 | high |
 | Daman, old town | [General Development Rules 2023 for Daman District, Part 3 (I) and 3 (II)](https://cdnbbsr.s3waas.gov.in/s371e09b16e21f7b6919bbfc43f6a5b2f0/uploads/2023/10/20231024463877458.pdf) | 2023-10 | high |
 | Delhi | [Master Plan for Delhi 2047 (gazette notification of 20.08.2026), clause 7.2.1 Plotted Housing, with Unified Building Bye Laws for Delhi 2016 (amendments up to 12.02.2020)](https://dda.gov.in/sites/default/files/planning%20files/mpd-2047_gazette_english.pdf) | 2026-08 | high |
+| Denmark | [Bygningsreglement 2018 (BR18), chapter 8, current text](https://www.bygningsreglementet.dk/tekniske-bestemmelser/08/krav/168_186/) | 2026-12 | high |
+| Denver | [Denver Zoning Code, Article 5 Urban Neighborhood Context, republished February 25, 2025](https://denvergov.org/files/assets/public/community-planning-and-development/documents/zoning/denver-zoning-code/denver_zoning_code_article5_urban.pdf) | 2025-02 | high |
+| Detroit | [Detroit City Code Chapter 50 (Zoning), Sections 50-13-2, 50-13-24 and 50-13-185, as printed in the City Planning Commission draft of 23 October 2026](https://detroitmi.gov/sites/detroitmi.localhost/files/2026-10/Small%20Lot%20Housing%20Zoning%20Text%20Amendment_Discussion%20Draft%2010-23-2026.pdf) | 2026-10 | medium |
 | Diu | [General Development Rules 2024 for Diu District, Part 3 (I) and 3 (II)](https://cdn.s3waas.gov.in/s3beb22fb694d513edcf5533cf006dfeae/uploads/2024/01/2024013040.pdf) | 2024-01 | high |
 | Diu, old town | [General Development Rules 2024 for Diu District, Part 3 (I) and 3 (II)](https://cdn.s3waas.gov.in/s3beb22fb694d513edcf5533cf006dfeae/uploads/2024/01/2024013040.pdf) | 2024-01 | high |
 | Durg-Bhilai | [Durg-Bhilai Development Plan (Revised) 2031, chapter 14, Tables 14.2 and 14.3 (in force from 4 January 2020)](https://tcp.cg.gov.in/vikasyojna/DURG/dev/Durg/Durg-Bhilai%20Master%20Plan%20Book.pdf) | 2020-01 | high |
 | Durg-Bhilai, old town | [Durg-Bhilai Development Plan (Revised) 2031, chapter 14, Tables 14.2 and 14.3 (in force from 4 January 2020)](https://tcp.cg.gov.in/vikasyojna/DURG/dev/Durg/Durg-Bhilai%20Master%20Plan%20Book.pdf) | 2020-01 | high |
 | Dwarka-Okha | [Comprehensive General Development Control Regulations 2017, Part II Planning Regulations (as modified up to October 2019)](https://townplanning.gujarat.gov.in/ecitizen/CGDCR) | 2019-10 | high |
 | Dwarka-Okha, old town | [Comprehensive General Development Control Regulations 2017, Part II Planning Regulations (as modified up to October 2019)](https://townplanning.gujarat.gov.in/ecitizen/CGDCR) | 2019-10 | high |
+| Finland | [Land Use and Building Decree 895/1999, section 57, with the Building Act 751/2023, section 45](https://www.finlex.fi/fi/lainsaadanto/1999/895) | 2026-12 | medium |
+| Fort Worth | [Fort Worth Zoning Ordinance, Section 4.705 One-Family (A-5) District, as printed in the City Plan Commission docket of October 29, 2026](https://www.fortworthtexas.gov/files/assets/public/v/1/development-services/documents/platting/city-plan-commission-dockets/10-29-2026-cpc-docket.pdf) | 2026-10 | high |
+| France | [Code de l'urbanisme, articles R. 111-16 et R. 111-17 (règlement national d'urbanisme)](https://questions.assemblee-nationale.fr/dyn/16/questions/QANR5L16QE6653.pdf) | 2023-10 | medium |
 | Gandhidham | [Gandhidham (Development and Control on Erection of Buildings) Directions 2016, Gandhidham Development Authority](https://gda.net.in/wp-content/uploads/2013/08/Gandhidham-Directions-2016_Final_Gazatte.pdf) | 2017-05 | medium |
 | Gandhidham, outside the township | [Gandhidham (Development and Control on Erection of Buildings) Directions 2016, Gandhidham Development Authority](https://gda.net.in/wp-content/uploads/2013/08/Gandhidham-Directions-2016_Final_Gazatte.pdf) | 2017-05 | high |
 | Gandhinagar | [Comprehensive General Development Control Regulations 2017, Part II Planning Regulations (as modified up to October 2019)](https://townplanning.gujarat.gov.in/ecitizen/CGDCR) | 2019-10 | medium |
@@ -40,6 +60,7 @@ Each number in `tables.blood` comes from the documents below. The JSON file for 
 | Gandhinagar, outside the sectors, old town | [Comprehensive General Development Control Regulations 2017, Part II Planning Regulations (as modified up to October 2019)](https://townplanning.gujarat.gov.in/ecitizen/CGDCR) | 2019-10 | high |
 | Goa | [The Goa Land Development and Building Construction Regulations, 2010 (incorporating amendments up to September 2018)](https://tcp.goa.gov.in/wp-content/uploads/2018/12/Gldbcr_2010_original-_Amm2018sept-with_appeal-fee.pdf) | 2018-09 | high |
 | Greater Noida, older sector | [The Greater Noida Industrial Development Area Building Regulations, 2010 (as amended to 2018)](https://gnida.up.gov.in/pdf/attachments/blawsengpart3.pdf) | 2018-02 | medium |
+| Greece | [Ν. 4067/2012 Νέος Οικοδομικός Κανονισμός (ΦΕΚ Α΄ 79/9.4.2012)](https://ia37rg02wpsa01.blob.core.windows.net/fek/01/2012/20120100079.pdf) | 2012-04 | medium |
 | Gujarat, industrial estate | [Comprehensive General Development Control Regulations 2017, Part II Planning Regulations (as modified up to October 2019)](https://townplanning.gujarat.gov.in/ecitizen/CGDCR) | 2019-10 | medium |
 | Gujarat, industrial estate, old town | [Comprehensive General Development Control Regulations 2017, Part II Planning Regulations (as modified up to October 2019)](https://townplanning.gujarat.gov.in/ecitizen/CGDCR) | 2019-10 | high |
 | Gujarat, larger town | [Comprehensive General Development Control Regulations 2017, Part II Planning Regulations (as modified up to October 2019)](https://townplanning.gujarat.gov.in/ecitizen/CGDCR) | 2019-10 | high |
@@ -50,12 +71,19 @@ Each number in `tables.blood` comes from the documents below. The JSON file for 
 | Gujarat, smaller town, old town | [Comprehensive General Development Control Regulations 2017, Part II Planning Regulations (as modified up to October 2019)](https://townplanning.gujarat.gov.in/ecitizen/CGDCR) | 2019-10 | high |
 | Gujarat, village | [Comprehensive General Development Control Regulations 2017, Part II Planning Regulations (as modified up to October 2019)](https://townplanning.gujarat.gov.in/ecitizen/CGDCR) | 2019-10 | high |
 | Gujarat, village, old town | [Comprehensive General Development Control Regulations 2017, Part II Planning Regulations (as modified up to October 2019)](https://townplanning.gujarat.gov.in/ecitizen/CGDCR) | 2019-10 | high |
+| Hamburg | [Hamburgische Bauordnung (HBauO) of 6 January 2025, section 6, in force since 1 January 2026, reading version of the city of 25 September 2025](https://www.hamburg.de/resource/blob/1120174/a1f3778eb712e7a95605fbc6872df915/hamburgische-bauordnung-hbauo-2025-nichtamtliche-lesefassung-data.pdf) | 2026-01 | high |
 | Haryana | [The Haryana Building Code, 2017 (with amendments up to 13.08.2026)](https://tcpharyana.gov.in/Haryana%20Building%20Code/hbc2017_upto_13082026.pdf) | 2026-08 | high |
 | Haryana, old town | [The Haryana Building Code, 2017 (with amendments up to 13.08.2026)](https://tcpharyana.gov.in/Haryana%20Building%20Code/hbc2017_upto_13082026.pdf) | 2026-08 | high |
+| Hesse | [Hessische Bauordnung (HBO), section 6, text valid from 14 October 2025](https://www.rv.hessenrecht.hessen.de/perma?j=BauO_HE_!_6) | 2025-10 | high |
 | Himachal Pradesh | [Himachal Pradesh Town and Country Planning Rules, 2014, Appendix-1, as substituted by the (Sixteenth Amendment) Rules, 2025](https://avantiscdnprodstorage.blob.core.windows.net/legalupdatedocs/50482/Himachal-Pradesh-Town-and-Country-Planning--Sixteenth-Amendment--Rules--2025-December092025.pdf) | 2025-12 | high |
+| Houston | [Houston Code of Ordinances, Chapter 42, Section 42-150 building lines, current language as printed by the city in February 2023](https://houstontx.gov/planning/docs_pdfs/Chapter-42-Recommendations-Proposed-Draft.pdf) | 2023-02 | medium |
 | Howrah | [Kolkata Municipal Corporation Building Rules, 2009, as applied to Howrah, with relaxation No. 876/UDMA of 26 August 2022](https://www.kmcgov.in/KMCPortal/downloads/Building_%20Rules2009.pdf) | 2022-08 | medium |
+| Hungary | [280/2024. (IX. 30.) Korm. rendelet a településrendezési és építési követelmények alapszabályzatáról (TÉKA)](https://njt.jog.gov.hu/jogszabaly/2024-280-20-22) | 2026-02 | high |
+| Indianapolis | [Consolidated Zoning and Subdivision Ordinance, Indianapolis-Marion County, effective 19 August 2026](https://us-east-1-indy.graphassets.com/ActDBC5rvRWeCZlNNnLrDz/cmt92eutl0sby06k4j93lzpo6) | 2026-08 | high |
 | Indore | [Indore Development Plan 2021, chapter 6, Table 6.02, read with MP Bhumi Vikas Rules 2012](https://mptownplan.gov.in/NewsPDF/indoreDP2021.pdf) | 2008-01 | high |
 | Indore, old town | [Indore Development Plan 2021, section 6.17 (Central Area), read with MP Bhumi Vikas Rules 2012](https://mptownplan.gov.in/NewsPDF/indoreDP2021.pdf) | 2008-01 | medium |
+| Italy | [Codice civile (R.D. 16 marzo 1942, n. 262), articoli 873 e 905; D.M. 2 aprile 1968, n. 1444; D.M. 14 giugno 1989, n. 236](https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:regio.decreto:1942-03-16;262) | 2026-12 | medium |
+| Jacksonville | [Jacksonville Zoning Code Chapter 656, city summary of the Residential Low Density (RLD) Districts, 31 January 2022, still the city's current sheet in December 2026](https://www.jacksonville.gov/getContentAsset/09ec4f01-5cf9-49cf-bbb1-56f9bd70f4f2/135b97c9-84fa-4e82-b956-0fbccec4aa1f/RLDs.pdf?language=en) | 2022-01 | medium |
 | Jammu and Kashmir | [Jammu and Kashmir Unified Building Bye-Laws, 2021, as amended by S.O. 304 of 01.12.2025](https://obps.jk.gov.in/BPAMSClient/seConfigFiles/Downloads/SO) | 2025-12 | medium |
 | Jamnagar | [Comprehensive General Development Control Regulations 2017, Part II Planning Regulations (as modified up to October 2019)](https://townplanning.gujarat.gov.in/ecitizen/CGDCR) | 2019-10 | high |
 | Jamnagar, old town | [Comprehensive General Development Control Regulations 2017, Part II Planning Regulations (as modified up to October 2019)](https://townplanning.gujarat.gov.in/ecitizen/CGDCR) | 2019-10 | high |
@@ -70,26 +98,49 @@ Each number in `tables.blood` comes from the documents below. The JSON file for 
 | Kutch towns, old town | [Comprehensive General Development Control Regulations 2017, Part II Planning Regulations (as modified up to October 2019)](https://townplanning.gujarat.gov.in/ecitizen/CGDCR) | 2019-10 | high |
 | Ladakh | [Ladakh Building Bye-laws, 2025 (S.O. 121 of 07.11.2025)](https://egazette.ladakh.gov.in/WriteReadData/2025/1689.pdf) | 2026-02 | high |
 | Ladakh, old town | [Ladakh Building Bye-laws, 2025 (S.O. 121 of 07.11.2025)](https://egazette.ladakh.gov.in/WriteReadData/2025/1689.pdf) | 2026-02 | high |
+| Las Vegas | [City of Las Vegas Unified Development Code, Title 19, Section 19.06.070 (city copy of 2023)](https://files.lasvegasnevada.gov/planning/Vegas-Rising/Exhibit-J---UDC.pdf) | 2023-10 | medium |
+| Latvia | [Ministru kabineta 2013. gada 30. aprīļa noteikumi Nr. 240 "Vispārīgie teritorijas plānošanas, izmantošanas un apbūves noteikumi" un būvnormatīvs LBN 200-21](https://likumi.lv/ta/id/256866) | 2026-10 | high |
+| Ljubljana | [Odlok o občinskem prostorskem načrtu Mestne občine Ljubljana – izvedbeni del (Uradni list RS 78/10 do 1596/26), neuradno prečiščeno besedilo NPB25](https://www.ljubljana.si/assets/OPN-MOL/2010-78-4264-NPB25.pdf) | 2026-10 | high |
 | Lonavala, villages around the town | [Unified Development Control and Promotion Regulations for Maharashtra, regulation 5.9.1 (planning areas of growth centres at sector R, Pune Regional Plan), updated to 30 January 2023](https://cdnbbsr.s3waas.gov.in/s3524e7ce0a1c6e07eab12cfa2ff7d8865/uploads/2025/09/20250929811182561.pdf) | 2023-01 | medium |
+| Los Angeles | [Generalized Summary of Zoning Regulations, City of Los Angeles (CP-7150), January 2026, with Ordinance 184,802 for the floor area](https://planning.lacity.gov/odocument/eadcb225-a16b-4ce6-bc94-c915408c2b04/Zoning_Code_Summary) | 2026-01 | high |
+| Lower Austria | [NÖ Bauordnung 2014, section 50, as explained by the state of Lower Austria (questions on building law)](https://www.noe-gestalten.at/faq-baurecht/) | 2026-12 | medium |
+| Lower Saxony | [Niedersächsische Bauordnung (NBauO), sections 5 and 6, text of the state ministry as of 23 June 2025](https://www.mw.niedersachsen.de/download/219553) | 2025-06 | high |
+| Luxembourg City | [Ville de Luxembourg, PAP « quartiers existants », partie écrite, version coordonnée août 2026](https://www.vdl.lu/sites/default/files/media/ni/document/VDL_PE%20PAP%20QE_Mopo%2009_%20texte%20coordonn%C3%A9_2026-06.pdf) | 2026-08 | high |
 | Madhya Pradesh | [Madhya Pradesh Bhumi Vikas Rules, 2012 (updated up to 6 March 2025), with amendments read to December 2025](https://mptownplan.gov.in/NewsPDF/bvn06032025E.pdf) | 2025-03 | high |
+| Madrid | [Compendio de las Normas Urbanísticas del Plan General de Ordenación Urbana de Madrid de 1997, edición 30 de octubre de 2026](https://transparencia.madrid.es/UnidadesDescentralizadas/UDCUrbanismo/PGOUM/CompendioNNUU/Compendio_2026_octubre/COMPENDIO%20MPG%20NNUU%20(30-10-2026).pdf) | 2026-10 | high |
+| Malta | [Development Planning (Health and Sanitary) Regulations, S.L. 552.22 (L.N. 227 of 2016, as amended by L.N. 374 of 2020)](https://legislation.mt/eli/sl/552.22/eng/pdf) | 2020-09 | medium |
 | Manipur | [Model Manipur Unified Building Bye-laws, 2024 (adopted as The Imphal Municipal Corporation Building Bye-Laws, 2025 and by other municipal councils)](https://www.tpmanipur.mn.gov.in/media/filer_public/5b/3d/5b3d9440-3e85-4cf5-bd26-d113882dfb9a/model_manipur_ubbl_final_gazette.pdf) | 2024-12 | high |
+| Mecklenburg-Vorpommern | [Landesbauordnung Mecklenburg-Vorpommern (LBauO M-V), sections 2 and 6, text valid from 12 June 2026](https://www.landesrecht-mv.de/perma?j=BauO_MV_!_6) | 2026-06 | high |
 | Meghalaya | [Meghalaya Building Bye-Laws, 2021, as amended in 2024 and 2025](https://megpns.gov.in/gazette/2021/03/25-03-21-IIA.pdf) | 2021-03 | high |
 | Meghalaya, steep plot | [Meghalaya Building Bye-Laws, 2021, Section I(a) Table I(a), as amended in 2025](https://megpns.gov.in/gazette/2021/03/25-03-21-IIA.pdf) | 2021-03 | high |
+| Miami | [Miami 21 Code, Article 5.3 and Illustration 5.3, amended to Ordinance 14484 (28 July 2026)](https://codehub.gridics.com/us/fl/miami) | 2026-07 | high |
+| Minneapolis | [Minneapolis Built Form Overlay Districts Handbook, March 2026 (Zoning Code Title 20, Chapter 540)](https://www.minneapolismn.gov/media/-www-content-assets/documents/planning-and-zoning/Built-Form-Districts-Handbook.pdf) | 2026-03 | high |
 | Mohali and planned areas | [Punjab Urban Planning and Development Building Rules, 2021 (G.S.R. 144/P.A.11/1995/Ss.180 and 43/2021), rule 3(A)(1) Residential Plots or Villas](https://web.archive.org/web/20220714071859/https://puda.punjab.gov.in/sites/default/files/Building%20Rules%202021.pdf) | 2021-09 | medium |
 | Mumbai island city | [Development Control and Promotion Regulations 2034 for Greater Mumbai](https://portal.mcgm.gov.in/irj/go/km/docs/documents/MCGM%20Department%20List/Chief%20Engineer%20(Development%20Plan)/Docs/SANCTIONED%20DP2034/DCPR/DCPR%202034.pdf) | 2018-05 | medium |
 | Mumbai suburbs | [Development Control and Promotion Regulations 2034 for Greater Mumbai](https://portal.mcgm.gov.in/irj/go/km/docs/documents/MCGM%20Department%20List/Chief%20Engineer%20(Development%20Plan)/Docs/SANCTIONED%20DP2034/DCPR/DCPR%202034.pdf) | 2018-05 | medium |
 | Mumbai suburbs, old town | [Development Control and Promotion Regulations 2034 for Greater Mumbai](https://portal.mcgm.gov.in/irj/go/km/docs/documents/MCGM%20Department%20List/Chief%20Engineer%20(Development%20Plan)/Docs/SANCTIONED%20DP2034/DCPR/DCPR%202034.pdf) | 2018-05 | medium |
+| Munich | [Bayerische Bauordnung (BayBO), Art. 6(5a), text valid from 1 May 2026](https://www.gesetze-bayern.de/Content/Document/BayBO-6) | 2026-05 | medium |
 | Mysuru | [Master Plan II - 2031, Mysore Nanjangud Local Planning Area, Volume III: Zoning of Landuse and Development Control Regulations](https://www.biltraxmedia.com/wp-content/uploads/2019/08/DCR_Mysore_2031-1.pdf) | 2013 | medium |
 | Nagaland | [The Nagaland Building Bye-Laws 2012](https://kmc.nagaland.gov.in/wp-content/uploads/2023/12/Building-Bye-Laws.pdf) | 2012 | medium |
 | NAINA, Navi Mumbai airport area | [Sanctioned Development Control and Promotion Regulations for the Development Plan of NAINA, with the modification notified on 15 March 2024 (TPS-1222/390/CR.127/23/UD-12)](https://cidco.maharashtra.gov.in/Upload/20250706181615928.pdf) | 2024-03 | medium |
 | NAINA, urban village | [Sanctioned Development Control and Promotion Regulations for the Development Plan of NAINA, with the modification notified on 15 March 2024 (TPS-1222/390/CR.127/23/UD-12)](https://cidco.maharashtra.gov.in/Upload/20250706181615928.pdf) | 2024-03 | medium |
 | Nava Raipur | [Nava Raipur Atal Nagar Development Plan 2031, clauses 18.5.3.1 and Table 18.6 as amended on 19 May 2022 (gazette of 3 June 2022)](https://tcp.cg.gov.in/Dhara_23_k/RAIPUR/Atal%20nagar/Nayaraipur.PDF) | 2022-06 | high |
+| New York City | [New York City Zoning Resolution, Article II Chapter 3 (last amended 5 December 2024), and New York City Building Code 2022, Chapter 10](https://zoningresolution.planning.nyc.gov/article-ii/chapter-3) | 2024-12 | high |
 | Noida and Greater Noida, new sector | [Building Regulations, 2026 for the Industrial Development Authorities of Uttar Pradesh (Notification 5322/LXXVII-4-26, 12 October 2026)](https://upeida.up.gov.in/downloadmedia/siteContent/202611201548395707Model%20Building%20Regulations%202026.pdf) | 2026-10 | high |
 | Noida, older sector | [The New Okhla Industrial Development Area Building Regulations, 2010](https://noidaauthorityonline.in/site/writereaddata/siteContent/201902021236542020NOIDA_Building_Regulation_English_1.pdf) | 2010-11 | high |
+| North Rhine-Westphalia | [Landesbauordnung 2018 (BauO NRW 2018), section 6, text as of 1 September 2026](https://recht.nrw.de/lrgv/gesetz/01092026-landesbauordnung-2018-bauo-nrw-2018/) | 2026-09 | high |
+| Nuremberg | [Bayerische Bauordnung (BayBO), Art. 6(5a), text valid from 1 May 2026](https://www.gesetze-bayern.de/Content/Document/BayBO-6) | 2026-05 | medium |
 | Odisha | [Odisha Development Authorities (Planning and Building Standards) Rules, 2020, as amended to October 2026](https://urban.odisha.gov.in/sites/default/files/2023-09/ODA%20%28P%20and%20BS%29%20Rules%202020.pdf) | 2020-08 | high |
+| Ostrava | [Nařízení města č. 17/2024 o požadavcích na výstavbu ve statutárním městě Ostravě (ostravské stavební předpisy)](https://sbirkapp.gov.cz/detail/SPPF72QZJGSOC4YU) | 2025-01 | medium |
+| Philadelphia | [Philadelphia Zoning Code, Table 14-701-1, in the city's Zoning Quick Guide of February 2026](https://www.phila.gov/media/20260213170558/ZONING-QUICK-GUIDE_feb-2026.pdf) | 2026-02 | high |
+| Phoenix | [Phoenix Zoning Ordinance, Section 613 R1-6, as printed in staff report Z-TA-1-25-Y of August 29, 2025](https://www.phoenix.gov/content/dam/phoenix/pddsite/documents/staffreports/z-ta-1-25-y-and-z-3-25-4-7-8-combined-staff-report.pdf) | 2025-08 | medium |
+| Poland | [Rozporządzenie Ministra Finansów i Gospodarki z dnia 20 listopada 2026 r. w sprawie warunków technicznych, jakim powinny odpowiadać budynki i ich usytuowanie (Dz.U. 2026 poz. 1579)](https://dziennikustaw.gov.pl/D2026000157901.pdf) | 2026-11 | high |
 | Port Blair | [Master Plan for Port Blair Planning Area 2030, Volume II, Development Regulations (applied by the Sri Vijaya Puram Municipal Council Building Bye-Laws, 1999, clause 14.3)](http://apwd.and.nic.in/townplan/port%20blair/Master%20Plan-English%20version/English%20Volume%20II.pdf) | 2012-03 | high |
 | Port Blair, old town | [Master Plan for Port Blair Planning Area 2030, Volume II, Development Regulations (applied by the Sri Vijaya Puram Municipal Council Building Bye-Laws, 1999, clause 14.3)](http://apwd.and.nic.in/townplan/port%20blair/Master%20Plan-English%20version/English%20Volume%20II.pdf) | 2012-03 | high |
 | Port Blair, surrounding villages | [Master Plan for Port Blair Planning Area 2030, Volume II, Development Regulations (applied by the Sri Vijaya Puram Municipal Council Building Bye-Laws, 1999, clause 14.3)](http://apwd.and.nic.in/townplan/port%20blair/Master%20Plan-English%20version/English%20Volume%20II.pdf) | 2012-03 | high |
+| Portland | [Portland City Code Title 33, Planning and Zoning, Chapter 33.110 Single-Dwelling Zones, edition of January 1, 2025](https://efiles.portlandoregon.gov/record/17078679/file/document) | 2025-01 | medium |
+| Portugal | [Regulamento Geral das Edificações Urbanas, Decreto-Lei n.º 38 382 de 7 de agosto de 1951, com alterações](https://www.cm-viseu.pt/fotos/editor2/rgeu.pdf) | 2001-06 | medium |
+| Prague | [Nařízení č. 12/2024 Sb. hl. m. Prahy, kterým se stanovují požadavky na výstavbu v hlavním městě Praze (Pražské stavební předpisy)](https://sbirkapp.gov.cz/detail/SPPDFBZDKD366UXQ) | 2024-07 | high |
 | Puducherry | [Puducherry Building Bye-Laws and Zoning Regulations, 2012](https://ppa.py.gov.in/sites/default/files/puducherry-bye-law-20121.pdf) | 2012-03 | medium |
 | Puducherry, old town | [Puducherry Building Bye-Laws and Zoning Regulations, 2012](https://ppa.py.gov.in/sites/default/files/puducherry-bye-law-20121.pdf) | 2012-03 | medium |
 | Punjab, city or town | [Punjab Municipal Building Bye-Laws 2018 (No. CTP(LG)/2018/3548, 22.11.2018) with amendments of 31.12.2019](https://web.archive.org/web/20190713054359/http://lgpunjab.gov.in:80/upload/5bfb9b6b8b129Final%20PMBBL,%2022-11-2018.pdf) | 2018-11 | medium |
@@ -98,23 +149,44 @@ Each number in `tables.blood` comes from the documents below. The JSON file for 
 | Rajasthan | [मॉडल राजस्थान भवन विनियम, 2025 (Model Rajasthan (Urban Areas) Building Regulations, 2025), order of 12.05.2025](https://frontdesk.co.in/wp-content/uploads/2025/05/Order-Modal-Building-Bye-Laws-2025.pdf) | 2025-05 | medium |
 | Rajkot | [Comprehensive General Development Control Regulations 2017, Part II Planning Regulations (as modified up to October 2019)](https://townplanning.gujarat.gov.in/ecitizen/CGDCR) | 2019-10 | high |
 | Rajkot, old town | [Comprehensive General Development Control Regulations 2017, Part II Planning Regulations (as modified up to October 2019)](https://townplanning.gujarat.gov.in/ecitizen/CGDCR) | 2019-10 | high |
+| Raleigh | [Raleigh Unified Development Ordinance, Sec. 2.2.1 Detached House (online text, December 2026)](https://udo.raleighnc.gov/sec-221-detached-house) | 2026-12 | high |
+| Rhineland-Palatinate | [Landesbauordnung Rheinland-Pfalz (LBauO), section 8, text valid from 1 November 2025, and section 33](https://www.landesrecht.rlp.de/perma?j=BauO_RP_!_8) | 2025-11 | high |
+| Saarland | [Landesbauordnung Saarland (LBO), section 7, text valid from 26 April 2025](https://recht.saarland.de/perma?j=BauO_SL_!_7) | 2025-04 | high |
+| Sacramento | [Sacramento Planning and Development Code, R-1 standards as summarised by the city (Housing Element 2021 and 2024 summary), with Ordinance 2024-0027](https://www.cityofsacramento.gov/content/dam/portal/cdd/Planning/Housing/Missing-Middle-Housing/Summary%20of%20MMH%20Interim%20Ordinance.pdf) | 2024-09 | medium |
 | Salt Lake | [West Bengal Municipal (Building) Rules, 2007, special part for Salt Lake (rules 93 to 153), as amended by No. 227/MA of 9 April 2010](https://udma.wb.gov.in/uploads/act_rules_pdf/The_WB_Municipal%20_Building_Rules2007.pdf) | 2010-04 | medium |
+| San Antonio | [San Antonio Unified Development Code, Table 310-1, as amended by Ordinance 2015-12-17-1077](https://docsonline.sanantonio.gov/FileUploads/dsd/UDCFINALAMENDED.pdf) | 2015-12 | medium |
+| San Diego | [San Diego Municipal Code, Chapter 13, Article 1, Division 4: Residential Base Zones (edition 9-2026)](https://docs.sandiego.gov/municode/MuniCodeChapter13/Ch13Art01Division04.pdf) | 2026-09 | high |
+| San Francisco | [Zoning Administrator Bulletin No. 5: Buildable Area for Lots in RH, RM, RC and RTO Districts, revised September 2025](https://sfplanning.org/sites/default/files/documents/publications/ZAB_05_Buildable_Area.pdf) | 2025-09 | medium |
+| Saxony | [Sächsische Bauordnung (SächsBO), section 6, text as of 23 December 2026](https://www.revosax.sachsen.de/vorschrift/1779-SaechsBO) | 2026-12 | high |
+| Saxony-Anhalt | [Bauordnung des Landes Sachsen-Anhalt (BauO LSA), section 6, text valid from 24 January 2026](https://www.landesrecht.sachsen-anhalt.de/perma?j=BauO_ST_!_6) | 2026-01 | high |
+| Schleswig-Holstein | [Landesbauordnung für das Land Schleswig-Holstein (LBO), section 6, text valid from 5 July 2024](https://www.gesetze-rechtsprechung.sh.juris.de/perma?j=BauO_SH_!_6) | 2024-07 | high |
+| Seattle | [Seattle Municipal Code Chapter 23.44, Neighborhood Residential, as adopted by Ordinance 127376](https://clerk.seattle.gov/~archives/Ordinances/Ord_127376.pdf) | 2026-01 | high |
 | Sikkim | [The Sikkim Building Construction Regulations, 1991 (as amended in 2000 and 2001)](https://www.sikkim.gov.in/uploads/Notifications/building-construction-regulation_1991_48_20190712.pdf) | 1991-03 | medium |
+| Slovakia | [Vyhláška Ministerstva životného prostredia Slovenskej republiky č. 532/2002 Z. z. o všeobecných technických požiadavkách na výstavbu, v znení vyhlášky č. 34/2020 Z. z.](https://static.slov-lex.sk/static/SK/ZZ/2002/532/20200301.html) | 2020-03 | high |
+| Styria | [Steiermärkisches Baugesetz (Stmk. BauG), section 13, text of the state valid from 4 April 2025](https://www.technik.steiermark.at/cms/dokumente/11549819_58813874/f85a3653/2025-04-28%20Baugesetz_Rev3.1_.pdf) | 2025-04 | high |
 | Surat | [Comprehensive General Development Control Regulations 2017, Part II Planning Regulations (as modified up to October 2019)](https://townplanning.gujarat.gov.in/ecitizen/CGDCR) | 2019-10 | high |
 | Surat, old town | [Comprehensive General Development Control Regulations 2017, Part II Planning Regulations (as modified up to October 2019)](https://townplanning.gujarat.gov.in/ecitizen/CGDCR) | 2019-10 | high |
+| Sweden | [Byggnadsstadga (1959:612), section 39, as quoted by the Land and Environment Court of Appeal, case P 12113-21, 6 October 2022](https://www.domstol.se/globalassets/filer/domstol/markochmiljooverdomstolen/avgoranden/2022/p-12113-21-dom-2022-10-06.pdf) | 2022-10 | medium |
 | Tamil Nadu | [Tamil Nadu Combined Development and Building Rules, 2019](https://www.cmdachennai.gov.in/pdfs/TNCDBR-2019.pdf) | 2026-12 | high |
 | Tamil Nadu, old town | [Tamil Nadu Combined Development and Building Rules, 2019, continuous building areas](https://www.cmdachennai.gov.in/pdfs/TNCDBR-2019.pdf) | 2026-12 | high |
 | Tamil Nadu, hill station | [Tamil Nadu District Municipalities (Hill Stations) Building Rules, 1993](https://onlineppa.tn.gov.in/sites/default/files/2023-12/Tamil_Distrit_Municipalities_HillStations_Building_1993%20%284%29.pdf) | 1993 | medium |
+| Tampa | [City of Tampa, Land Development Code Assessment, Table II-3 Current Zoning Districts (February 2025), with Variance Review Board records of 2025 and 2026](https://www.tampa.gov/sites/default/files/document/2025/tampa-ldc-assessment-public-draft-feb-2025.pdf) | 2026-05 | medium |
 | Telangana | [Telangana Building Rules, 2012 (issued as Andhra Pradesh Building Rules, 2012), G.O.Ms.No.168, MA&UD (M) Department, dated 07.04.2012](https://tg-bn-website-assets.flowwlabs.tech/GOs-and-ACTs/1_GOMsNo_168_MA_UD_dt_07042012.pdf) | 2012-04 | high |
+| Thuringia | [Thüringer Bauordnung (ThürBO), section 6, text valid from 24 July 2026](https://landesrecht.thueringen.de/perma?j=BauO_TH_!_6) | 2026-07 | high |
 | Tripura | [The Tripura Building Rules, 2017 (as amended up to the 5th Amendment of 5 July 2025)](https://www.thc.nic.in/Tripura%20State%20Lagislation%20Rules/Building%20Rules,%20Tripura,%20%202017%20(As%20Amended%20upto%205th%20Amendment%20dt.%2005.07.2025).pdf) | 2017 | high |
 | Tripura, hill area | [The Tripura Building Rules, 2017 (as amended up to the 5th Amendment of 5 July 2025)](https://www.thc.nic.in/Tripura%20State%20Lagislation%20Rules/Building%20Rules,%20Tripura,%20%202017%20(As%20Amended%20upto%205th%20Amendment%20dt.%2005.07.2025).pdf) | 2017 | medium |
+| Tucson | [Tucson Unified Development Code, Tables 6.3-2.A and Section 6.4.5, as printed in the Code Tucson draft of May 28, 2026](https://www.tucsonaz.gov/files/sharedassets/public/v/1/pdsd/documents/code-tucson-26/code-tucson-_udc-edits_draft05282026.pdf) | 2026-05 | medium |
+| Upper Austria | [Oö. Bautechnikgesetz 2013, sections 40 and 41, as explained by the state of Upper Austria](https://www.land-oberoesterreich.gv.at/29743.htm) | 2026-12 | high |
 | Uttar Pradesh | [Model Building Construction and Development Byelaws and Model Zoning Regulations for Development Authorities of Uttar Pradesh, 2025](https://invest.up.gov.in/wp-content/uploads/2026/08/Model_Building_Byla_250826.pdf) | 2025-07 | high |
 | Uttarakhand, hills | [उत्तराखण्ड भवन निर्माण एवं विकास उपविधि / विनियम, 2011 (संशोधन 2015-2019), with the notification of 27 September 2022](https://cdnbbsr.s3waas.gov.in/s3ac1ad983e08ad3304a97e147f522747e/uploads/2025/01/20250104472272478.pdf) | 2025-12 | high |
 | Uttarakhand, plains | [उत्तराखण्ड भवन निर्माण एवं विकास उपविधि / विनियम, 2011 (संशोधन 2015-2019), with the notification of 27 September 2022](https://cdnbbsr.s3waas.gov.in/s3ac1ad983e08ad3304a97e147f522747e/uploads/2025/01/20250104472272478.pdf) | 2025-12 | high |
 | Vadodara | [Comprehensive General Development Control Regulations 2017, Part II Planning Regulations (as modified up to October 2019)](https://townplanning.gujarat.gov.in/ecitizen/CGDCR) | 2019-10 | high |
 | Vadodara, old town | [Comprehensive General Development Control Regulations 2017, Part II Planning Regulations (as modified up to October 2019)](https://townplanning.gujarat.gov.in/ecitizen/CGDCR) | 2019-10 | high |
+| Vienna | [Bauordnung für Wien (BO), sections 75, 76 and 79, as set out by the city in the papers for the 2023 amendment](https://www.wien.gv.at/ma08/hist-gesetzesentwurf/2023/beilage-21-23.pdf) | 2023-12 | medium |
+| Washington DC | [District of Columbia Municipal Regulations, Title 11 (Zoning Regulations of 2016), Subtitle D Chapter 2](https://www.dcregs.dc.gov/Common/DCMR/RuleList.aspx?ChapterNum=11-D2) | 2026-07 | medium |
 | West Bengal | [West Bengal Municipal (Building) Rules, 2007, as amended by notification No. 105/MA of 26 February 2016](https://udma.wb.gov.in/uploads/act_rules_pdf/The_WB_Municipal%20_Building_Rules2007.pdf) | 2024-02 | high |
 | West Bengal, hill town | [West Bengal Municipal (Building) Rules, 2007, Part XI, Special Provision for Municipalities in the Hill Areas](https://udma.wb.gov.in/uploads/act_rules_pdf/The_WB_Municipal%20_Building_Rules2007.pdf) | 2024-02 | high |
+| Zagreb | [Generalni urbanistički plan grada Zagreba, pročišćeni tekst (Službeni glasnik Grada Zagreba 16/07, 8/09, 7/13, 9/16, 17/24, 28/25)](https://www.zagreb.hr/userdocsimages/arhiva/prostorni_planovi/izid%20gup%20grada%20zagreba_2023-/gup_2025_donesen%20plan/GUP%20GZ%20-%20pro%C4%8Di%C5%A1%C4%87eni%20tekst%202025%20(1).pdf) | 2025-10 | high |
 
 ## What the app does not cover
 
@@ -224,6 +296,70 @@ Each number in `tables.blood` comes from the documents below. The JSON file for 
 - On a commercial zone plot up to 802 sq m, 1.5 m sides apply up to 12.6 m height; that is for commercial use.
 - A lift is needed at 12 m or above 4 floors. In hilly areas 30% of the plot must stay green.
 - No minimum WC size is given. A kitchen needs 3.35 sq m and 1.5 m width.
+
+### Lower Austria NOe BO s. 50 (2026)
+
+- Above 8 m building height a wall longer than 15 m needs the full height as distance. The program always asks for half the height.
+- Front: the plan sets the distance to the road (vorderer Bauwich). No fixed number was found, so the program asks for none. Ask the town.
+- The town's plan (Bebauungsplan) can set the building line, other distances, the height, the coverage and the density. Ask the building office.
+- Height, coverage and density come from the plan and are not encoded.
+- The numbers were read in the state's own questions and answers, not in the text of the law. The state law portal (RIS) answered with a robot check and was not read.
+- Balconies in the distance strip are not encoded.
+- Building on the boundary is possible where the plan allows it. This is not encoded, so semi-detached and row houses are not offered.
+- Stairs: twice the step height plus the step depth must be 59 to 65 cm (62 cm plus or minus 3 cm). This is not encoded.
+- The stair numbers come from OIB Guideline 4 (May 2023). The 2019 edition has the same numbers for stairs inside a home.
+- No bathroom or toilet size was found in the texts that were read.
+- Parking places are not encoded.
+
+### Styria Building Act s. 13 (2025)
+
+- Front: the act sets no distance towards public roads. The plan or the road law can. Ask the town.
+- The town's plan (Bebauungsplan) can set the building line, other distances, the height, the coverage and the density. Ask the building office.
+- Height, coverage and density come from the plan and from a separate ordinance on building density. They are not encoded.
+- Storeys are counted at each corner from the natural ground, so a house on a slope can need more distance.
+- Building directly on the boundary is possible where the plan allows it. This is not encoded, so semi-detached and row houses are not offered.
+- Above 15 m the program always asks for 8 m.
+- Stairs: twice the step height plus the step depth must be 59 to 65 cm (62 cm plus or minus 3 cm). This is not encoded.
+- The stair numbers come from OIB Guideline 4 (May 2023). The 2019 edition has the same numbers for stairs inside a home.
+- No bathroom or toilet size was found in the texts that were read.
+- Parking places are not encoded.
+
+### Upper Austria BauTG s. 40 (2026)
+
+- Front: within 8 m of the edge of a state or town road you need the consent of the road office (road act, section 18). The law gives no fixed distance, so the program asks for none. Ask the town.
+- The town's plan (Bebauungsplan) can set the building line, other distances, the height, the coverage and the density. Ask the building office.
+- Height, coverage and density come from the plan and are not encoded.
+- A normal roof overhang may stand in the 3 m strip. This is not encoded.
+- Garages and small sheds may stand closer to the boundary within limits. This is not encoded.
+- Building on the boundary is possible where the plan allows it. This is not encoded, so semi-detached and row houses are not offered.
+- Stairs: twice the step height plus the step depth must be 59 to 65 cm (62 cm plus or minus 3 cm). This is not encoded.
+- The stair numbers come from OIB Guideline 4 (May 2023). The 2019 edition has the same numbers for stairs inside a home.
+- No bathroom or toilet size was found in the texts that were read.
+- Parking places are not encoded.
+
+### Vienna BO class I, open (2023)
+
+- Front: the plan sets the building line (Baulinie, Baufluchtlinie), often with a front garden. No fixed number was found, so the program asks for no distance at the road. Look at the plan of your street.
+- The half height only holds for a front of at most 15 m length, and the part of the house inside the 6 m strip may cover at most 45 square metres per front and 90 square metres on the plot. The program gives the half height to the two sides and keeps 6 m at the rear.
+- The law also limits the built-up area of one building in class I in square metres. The number was only read in an old text, so it is not encoded.
+- In streets with other classes or closed building other numbers hold. The town's plan (Bebauungsplan) can set the building line, other distances, the height, the coverage and the density. Ask the building office.
+- The distances were read in the city's own papers for the 2023 amendment, not in the final law. The state law portal (RIS) answered with a robot check and was not read.
+- Ten percent of a plot part above 500 square metres must stay unsealed, and gardens and distance strips must stay mostly green. This is not encoded.
+- Balconies in the distance strip have their own rule (section 84), which is not encoded.
+- Stairs: twice the step height plus the step depth must be 59 to 65 cm (62 cm plus or minus 3 cm). This is not encoded.
+- The stair numbers come from OIB Guideline 4 (May 2023). The 2019 edition has the same numbers for stairs inside a home.
+- No bathroom or toilet size was found in the texts that were read.
+- Parking places are set by a separate Vienna law and are not encoded.
+
+### Bulgaria Spatial Planning Act, 31
+
+- The detailed plan sets the building line on the street side.
+- A house deeper than 16 m stands further from the sides: 30 percent of the depth above 16 m is added (Article 31(5)).
+- A house higher than 10 m counts as medium-rise and needs more distance: a third of its height at the sides and 6 m at the rear (Article 31(2)).
+- A house on the side boundary needs the neighbour's consent, signed at a notary (Article 21(5)).
+- In villa zones the height is at most 7 m and the distances are larger.
+- Coverage, floor area and green area come from the plan and Regulation No 7 of 2003. No official text of that regulation could be read.
+- The text read here has the changes up to June 2025. Later changes could not be checked, because the open law sites refused.
 
 ### Bihar Building Byelaws 2026
 
@@ -368,6 +504,48 @@ Each number in `tables.blood` comes from the documents below. The JSON file for 
 - Balcony: 10% of the floor area may be joined to the room. Projections must not cut the minimum open space (rule 58).
 - Premium FAR may add at most 50% of the allowed FAR, in areas and at rates set by the government.
 
+### Brno building rules 14/2024, § 22
+
+- The street side follows the building line of the plan or of the street (§ 14).
+- The 2 m does not apply where a smaller distance is usual in that place or the plan asks for it (§ 22(2)).
+- Parts up to 2.5 m high, or up to 3.5 m high and 9 m long along one neighbour, may stand closer (§ 22(2)).
+- A wall on the boundary must have no openings (§ 22(4)).
+- Windows of neighbouring dwellings need free light, checked with a 45 degree angle (§ 21).
+- Parking depends on the city zone (§ 25, Annexes 2 and 3).
+- Height and coverage come from the zoning plan.
+- The amendment 23/2026 does not change § 22. Some of its other parts take effect on 1 January 2027.
+
+### Ostrava building rules 17/2024
+
+- Next to an empty plot where a family house is allowed, the distance is 3.5 m. It can be smaller if a house of 10 m by 10 m still fits on that plot (Article 5(12)).
+- Free-standing family houses must also be 7 m apart. In tight conditions 4 m is enough if no facing wall has a window of a habitable room (Article 5(11)).
+- The distances can be smaller if the owners of the plots concerned agree in writing (Article 5(13)).
+- The distance is measured to walls, balconies, loggias and terraces (Article 5(14)).
+- The house follows the building line of the plan or of the street (Article 5(2)).
+- The 2 m does not apply where building closer is usual in that place (Article 5(7)). A wall on the boundary must have no openings (Article 5(8)).
+- Parking starts from one space for each 120 sq m and is then corrected by a percentage for the place (Annex 1), so it is not checked.
+- Height and coverage come from the zoning plan.
+
+### Prague building rules 12/2024, §22
+
+- The street side follows the building line of the plan or of the street.
+- The 2 m does not apply where a smaller distance is usual in that place or the plan asks for it (§ 22(2)).
+- Parts up to 2.5 m high, or up to 3.5 m high and 9 m long along one neighbour, may stand closer (§ 22(2)).
+- A wall on the boundary must have no openings (§ 22(4)).
+- Windows of neighbouring dwellings need free light, checked with a 45 degree angle (§ 21).
+- Parking depends on the city zone (Annexes 2 and 3).
+- Height and coverage come from the zoning plan.
+
+### Czechia Decree 146/2024, § 11
+
+- The house follows the building line of the street, so the neighbours' fronts decide the front distance (§ 11(1)).
+- The 2 m does not apply to a structure up to 2 m high, or where building closer is usual in that place (§ 11(3)).
+- A wall on the boundary must have no openings (§ 11(4)).
+- Windows of neighbouring dwellings need free light, checked with a 45 degree angle (§ 20(4) and Annex 4).
+- The municipal plan can raise or lower the number of parking spaces (Annex 1).
+- Height and coverage come from the municipal plan. The decree gives no stair or bathroom sizes that are encoded here.
+- Act 215/2026 repeals this decree on 1 January 2027. Its rules are still followed until the new government decree takes effect, at the latest until 31 December 2027.
+
 ### DNH Development Rules 2023
 
 - The front gap is measured from the centre of the road; where the road is not in the Outline Development Plan it is presumed to be at least 9 m wide and the plot edge is taken at least 4.5 m from the road centre (rule 7.5.1(4) as amended 2025).
@@ -412,6 +590,235 @@ Each number in `tables.blood` comes from the documents below. The JSON file for 
 - Figures are for Development Zones; agriculture, recreation, preservation and coastal (CRZ) zones have much lower FSI (0 to 0.75).
 - Table 14.4A lists A-2 at 1.0 m and A-1 at 1.25 m, while the same rules class a detached house as A-1; 1.25 m is therefore used, although the A-2 row carries the row-house note and 1.0 m may be what was meant.
 
+### Baden-Wurttemberg LBO s. 5 (2026)
+
+- Your town's plan (Bebauungsplan) or a local statute may ask for other distances and sets building lines, height, storeys, coverage and floor area ratio. Without a plan the houses around yours set the measure. Ask the building office (Bauamt).
+- No coverage or floor area ratio is encoded: the federal land use ordinance (BauNVO section 17) only gives guide values for town plans, for residential areas 40 % coverage and a floor area ratio of 1.2.
+- In core, village, urban and special residential areas 0.2 of the wall height is enough, with the same smallest distances. This is not encoded, so the program is stricter there.
+- A wall of at most 5 m width may stand 2 m from the boundary. This is not encoded, so the program asks for 2.5 m.
+- Front: the distance area may lie on a public road up to the middle of the road, so the house may stand close to a wide road. On a private road or path the full distance must lie on your own plot. Above 12 m building height the program asks for the full distance without the road.
+- The wall height is the height of the wall from the ground plus a share of the roof, measured for each wall. The program uses the building height without a roof, so a steep roof or a gable can need more distance.
+- Semi-detached and row houses: building on the shared boundary is only free of distance where the town's plan requires or allows it.
+- Garages, carports and small sheds may stand on the boundary within limits of height and length. This is not encoded.
+- Two buildings on the same plot need their own distance from each other. This is not encoded.
+- Parking places are set by the town or by a separate rule and are not encoded.
+- Section 28(4) names 0.8 m for some stairs but does not cover stairs inside a home with more than one storey, so no stair width is checked.
+- No bathroom or toilet size was found in the parts of the code that were read.
+
+### Bavaria big cities Art. 6(5a) 2026
+
+- Your town's plan (Bebauungsplan) or a local statute may ask for other distances and sets building lines, height, storeys, coverage and floor area ratio. Without a plan the houses around yours set the measure. Ask the building office (Bauamt).
+- The half height is given to the two sides, the full height to front and rear. The law lets you choose which two walls get the half height. It is only allowed for walls of at most 16 m length: a longer side wall needs the full height. The 16 m limit is not checked.
+- In a neighbourhood mainly of taller buildings the normal Bavarian rule holds instead: 0.4 of the height, at least 3 m.
+- The city can have its own statute on distances. Ask the building office.
+- No coverage or floor area ratio is encoded: the federal land use ordinance (BauNVO section 17) only gives guide values for town plans, for residential areas 40 % coverage and a floor area ratio of 1.2.
+- Front: the distance area may lie on a public road up to the middle of the road, so the house may stand close to a wide road. On a private road or path the full distance must lie on your own plot. Above 12 m building height the program asks for the full distance without the road.
+- H is the height of the wall from the ground plus a share of the roof, measured for each wall. The program uses the building height without a roof, so a steep roof or a gable can need more distance. In these cities a part of steep roofs and gables counts more than elsewhere in Bavaria.
+- Semi-detached and row houses: building on the shared boundary is only free of distance where the town's plan requires or allows it.
+- Garages, carports and small sheds may stand on the boundary within limits of height and length. This is not encoded.
+- Two buildings on the same plot need their own distance from each other. This is not encoded.
+- Parking places are set by the town or by a separate rule and are not encoded.
+- The code only says that stairs must be wide enough for the most people expected. It gives no number, so the program checks no stair size.
+- No bathroom or toilet size was found in the parts of the code that were read.
+
+### Bavaria BayBO Art. 6 (2026)
+
+- Your town's plan (Bebauungsplan) or a local statute may ask for other distances and sets building lines, height, storeys, coverage and floor area ratio. Without a plan the houses around yours set the measure. Ask the building office (Bauamt).
+- Many Bavarian towns have a statute with larger distances (Abstandsflächensatzung). Ask the town before you plan.
+- No coverage or floor area ratio is encoded: the federal land use ordinance (BauNVO section 17) only gives guide values for town plans, for residential areas 40 % coverage and a floor area ratio of 1.2.
+- Front: the distance area may lie on a public road up to the middle of the road, so the house may stand close to a wide road. On a private road or path the full distance must lie on your own plot. Above 12 m building height the program asks for the full distance without the road.
+- H is the height of the wall from the ground plus a share of the roof, measured for each wall. The program uses the building height without a roof, so a steep roof or a gable can need more distance.
+- Semi-detached and row houses: building on the shared boundary is only free of distance where the town's plan requires or allows it.
+- Garages, carports and small sheds may stand on the boundary within limits of height and length. This is not encoded.
+- Two buildings on the same plot need their own distance from each other. This is not encoded.
+- Parking places are set by the town or by a separate rule and are not encoded.
+- The code only says that stairs must be wide enough for the most people expected. It gives no number, so the program checks no stair size.
+- No bathroom or toilet size was found in the parts of the code that were read.
+
+### Berlin BauO Bln s. 6 (2026)
+
+- Your town's plan (Bebauungsplan) or a local statute may ask for other distances and sets building lines, height, storeys, coverage and floor area ratio. Without a plan the houses around yours set the measure. Ask the building office (Bauamt).
+- No coverage or floor area ratio is encoded: the federal land use ordinance (BauNVO section 17) only gives guide values for town plans, for residential areas 40 % coverage and a floor area ratio of 1.2.
+- Front: the distance area may lie on a public road up to the middle of the road, so the house may stand close to a wide road. On a private road or path the full distance must lie on your own plot. Above 12 m building height the program asks for the full distance without the road.
+- H is the height of the wall from the ground plus a share of the roof, measured for each wall. The program uses the building height without a roof, so a steep roof or a gable can need more distance. The 3 m up to three storeys hold for buildings of building classes 1 and 2 (top floor at most 7 m above the ground, at most two homes with together 400 square metres).
+- Semi-detached and row houses: building on the shared boundary is only free of distance where the town's plan requires or allows it.
+- Garages, carports and small sheds may stand on the boundary within limits of height and length. This is not encoded.
+- Two buildings on the same plot need their own distance from each other. This is not encoded.
+- Parking places are set by the town or by a separate rule and are not encoded.
+- Stair and bathroom sizes: that part of the code was not read, so the program checks no such size.
+
+### Brandenburg BbgBO s. 6 (2026)
+
+- Your town's plan (Bebauungsplan) or a local statute may ask for other distances and sets building lines, height, storeys, coverage and floor area ratio. Without a plan the houses around yours set the measure. Ask the building office (Bauamt).
+- No coverage or floor area ratio is encoded: the federal land use ordinance (BauNVO section 17) only gives guide values for town plans, for residential areas 40 % coverage and a floor area ratio of 1.2.
+- Front: the distance area may lie on a public road up to the middle of the road, so the house may stand close to a wide road. On a private road or path the full distance must lie on your own plot. Above 12 m building height the program asks for the full distance without the road.
+- H is the height of the wall from the ground plus a share of the roof, measured for each wall. The program uses the building height without a roof, so a steep roof or a gable can need more distance. The 3 m up to three storeys hold for buildings of building classes 1 and 2 (top floor at most 7 m above the ground, at most two homes with together 400 square metres).
+- Semi-detached and row houses: building on the shared boundary is only free of distance where the town's plan requires or allows it.
+- Garages, carports and small sheds may stand on the boundary within limits of height and length. This is not encoded.
+- Two buildings on the same plot need their own distance from each other. This is not encoded.
+- Parking places are set by the town or by a separate rule and are not encoded.
+- The code only says that stairs must be wide enough for the most people expected. It gives no number, so the program checks no stair size.
+- No bathroom or toilet size was found in the parts of the code that were read.
+- Balconies: each at most 5 m wide, 2 m deep and 2 m from the opposite neighbour. The 5 m width is not encoded.
+
+### Bremen BremLBO s. 6 (2024)
+
+- Your town's plan (Bebauungsplan) or a local statute may ask for other distances and sets building lines, height, storeys, coverage and floor area ratio. Without a plan the houses around yours set the measure. Ask the building office (Bauamt).
+- No coverage or floor area ratio is encoded: the federal land use ordinance (BauNVO section 17) only gives guide values for town plans, for residential areas 40 % coverage and a floor area ratio of 1.2.
+- Front: the distance area may lie on a public road up to the middle of the road, so the house may stand close to a wide road. On a private road or path the full distance must lie on your own plot. Above 12 m building height the program asks for the full distance without the road.
+- H is the height of the wall from the ground plus a share of the roof, measured for each wall. The program uses the building height without a roof, so a steep roof or a gable can need more distance. The 3 m up to three storeys hold for buildings of building classes 1 and 2 (top floor at most 7 m above the ground, at most two homes with together 400 square metres).
+- Semi-detached and row houses: building on the shared boundary is only free of distance where the town's plan requires or allows it.
+- Garages, carports and small sheds may stand on the boundary within limits of height and length. This is not encoded.
+- Two buildings on the same plot need their own distance from each other. This is not encoded.
+- Parking places are set by the town or by a separate rule and are not encoded.
+- The code only says that stairs must be wide enough for the most people expected. It gives no number, so the program checks no stair size.
+- No bathroom or toilet size was found in the parts of the code that were read.
+- No distance is needed either where section 34 of the federal building code allows the house because the houses around stand the same way. Ask the building office.
+- A bill of 2026 (Drs. 21/1943) adds a paragraph about wind turbines. It was not checked whether it has passed. It does not concern houses.
+
+### Hamburg HBauO s. 6 (2026)
+
+- Your town's plan (Bebauungsplan) or a local statute may ask for other distances and sets building lines, height, storeys, coverage and floor area ratio. Without a plan the houses around yours set the measure. Ask the building office (Bauamt).
+- No coverage or floor area ratio is encoded: the federal land use ordinance (BauNVO section 17) only gives guide values for town plans, for residential areas 40 % coverage and a floor area ratio of 1.2.
+- Front: the distance area may lie on a public road up to the middle of the road, so the house may stand close to a wide road. On a private road or path the full distance must lie on your own plot. Above 12 m building height the program asks for the full distance without the road.
+- H is the height of the wall from the ground plus a share of the roof, measured for each wall. The program uses the building height without a roof, so a steep roof or a gable can need more distance.
+- Semi-detached and row houses: building on the shared boundary is only free of distance where the town's plan requires or allows it.
+- Garages, carports and small sheds may stand on the boundary within limits of height and length. This is not encoded.
+- Two buildings on the same plot need their own distance from each other. This is not encoded.
+- Parking places are set by the town or by a separate rule and are not encoded.
+- Stair and bathroom sizes: no number was found in the text of the code, so the program checks no such size.
+
+### Hesse HBO s. 6 (2025)
+
+- Your town's plan (Bebauungsplan) or a local statute may ask for other distances and sets building lines, height, storeys, coverage and floor area ratio. Without a plan the houses around yours set the measure. Ask the building office (Bauamt).
+- No coverage or floor area ratio is encoded: the federal land use ordinance (BauNVO section 17) only gives guide values for town plans, for residential areas 40 % coverage and a floor area ratio of 1.2.
+- Front: the distance area may lie on a public road up to the middle of the road, so the house may stand close to a wide road. On a private road or path the full distance must lie on your own plot. Above 12 m building height the program asks for the full distance without the road.
+- H is the height of the wall from the ground plus a share of the roof, measured for each wall. The program uses the building height without a roof, so a steep roof or a gable can need more distance.
+- The state lets the distance be rounded down to the next 10 cm. This is not encoded.
+- Semi-detached and row houses: building on the shared boundary is only free of distance where the town's plan requires or allows it.
+- Garages, carports and small sheds may stand on the boundary within limits of height and length. This is not encoded.
+- Two buildings on the same plot need their own distance from each other. This is not encoded.
+- Parking places are set by the town or by a separate rule and are not encoded.
+- The code only says that stairs must be wide enough for the most people expected. It gives no number, so the program checks no stair size.
+- No bathroom or toilet size was found in the parts of the code that were read.
+
+### Lower Saxony NBauO s. 5 (2025)
+
+- Your town's plan (Bebauungsplan) or a local statute may ask for other distances and sets building lines, height, storeys, coverage and floor area ratio. Without a plan the houses around yours set the measure. Ask the building office (Bauamt).
+- No coverage or floor area ratio is encoded: the federal land use ordinance (BauNVO section 17) only gives guide values for town plans, for residential areas 40 % coverage and a floor area ratio of 1.2.
+- Front: the distance area may lie on a public road up to the middle of the road, so the house may stand close to a wide road. On a private road or path the full distance must lie on your own plot. Above 12 m building height the program asks for the full distance without the road.
+- H is the height of each point of the house above the ground, so a part of the house that is lower may stand closer. The program uses the height of the whole house.
+- The state allows the distance to be rounded down to the next 10 cm. This is not encoded.
+- Semi-detached and row houses: building on the shared boundary is only free of distance where the town's plan requires or allows it.
+- Garages, carports and small sheds may stand on the boundary within limits of height and length. This is not encoded.
+- Two buildings on the same plot need their own distance from each other. This is not encoded.
+- Parking places are set by the town or by a separate rule and are not encoded.
+- The code only says that stairs must be wide enough for the most people expected. It gives no number, so the program checks no stair size.
+- No bathroom or toilet size was found in the parts of the code that were read.
+
+### Mecklenburg-Vorp. LBauO s. 6 2026
+
+- Your town's plan (Bebauungsplan) or a local statute may ask for other distances and sets building lines, height, storeys, coverage and floor area ratio. Without a plan the houses around yours set the measure. Ask the building office (Bauamt).
+- No coverage or floor area ratio is encoded: the federal land use ordinance (BauNVO section 17) only gives guide values for town plans, for residential areas 40 % coverage and a floor area ratio of 1.2.
+- Front: the distance area may lie on a public road up to the middle of the road, so the house may stand close to a wide road. On a private road or path the full distance must lie on your own plot.
+- The building class depends on the floor level of the top storey. The program counts 3 m per storey: up to 3 storeys the top floor lies at most 7 m high (3 m distance), 4 and 5 storeys lie at most 13 m high (4 m distance), taller houses need 5 m.
+- No distance is needed either where the houses around stand closer in the sense of section 34 of the federal building code. Ask the building office.
+- Semi-detached and row houses: building on the shared boundary is only free of distance where the town's plan requires or allows it.
+- Garages, carports and small sheds may stand on the boundary within limits of height and length. This is not encoded.
+- Two buildings on the same plot need their own distance from each other. This is not encoded.
+- Parking places are set by the town or by a separate rule and are not encoded.
+- Stair and bathroom sizes: that part of the code was not read, so the program checks no such size.
+
+### NRW BauO NRW s. 6 (2026)
+
+- Your town's plan (Bebauungsplan) or a local statute may ask for other distances and sets building lines, height, storeys, coverage and floor area ratio. Without a plan the houses around yours set the measure. Ask the building office (Bauamt).
+- No coverage or floor area ratio is encoded: the federal land use ordinance (BauNVO section 17) only gives guide values for town plans, for residential areas 40 % coverage and a floor area ratio of 1.2.
+- Front: the distance area may lie on a public road up to the middle of the road, so the house may stand close to a wide road. On a private road or path the full distance must lie on your own plot. Above 12 m building height the program asks for the full distance without the road.
+- H is the height of the wall from the ground plus a share of the roof, measured for each wall. The program uses the building height without a roof, so a steep roof or a gable can need more distance. The 3 m up to three storeys hold for residential buildings of building classes 1 and 2 (top floor at most 7 m above the ground, at most two homes with together 400 square metres).
+- Semi-detached and row houses: building on the shared boundary is only free of distance where the town's plan requires or allows it.
+- Garages, carports and small sheds may stand on the boundary within limits of height and length. This is not encoded.
+- Two buildings on the same plot need their own distance from each other. This is not encoded.
+- Parking places are set by the town or by a separate rule and are not encoded.
+- The code only says that stairs must be wide enough for the most people expected. It gives no number, so the program checks no stair size.
+- No bathroom or toilet size was found in the parts of the code that were read.
+
+### Rhineland-Palat. LBauO s. 8 2025
+
+- Your town's plan (Bebauungsplan) or a local statute may ask for other distances and sets building lines, height, storeys, coverage and floor area ratio. Without a plan the houses around yours set the measure. Ask the building office (Bauamt).
+- No coverage or floor area ratio is encoded: the federal land use ordinance (BauNVO section 17) only gives guide values for town plans, for residential areas 40 % coverage and a floor area ratio of 1.2.
+- Front: the distance area may lie on a public road up to the middle of the road, so the house may stand close to a wide road. On a private road or path the full distance must lie on your own plot. Above 12 m building height the program asks for the full distance without the road.
+- H is the height of the wall from the ground plus a share of the roof, measured for each wall. The program uses the building height without a roof, so a steep roof or a gable can need more distance.
+- Semi-detached and row houses: building on the shared boundary is only free of distance where the town's plan requires or allows it.
+- Garages, carports and small sheds may stand on the boundary within limits of height and length. This is not encoded.
+- Two buildings on the same plot need their own distance from each other. This is not encoded.
+- Parking places are set by the town or by a separate rule and are not encoded.
+- Step height and step depth of stairs: no number was found in section 33, so only the stair width is checked.
+- No bathroom or toilet size was found in the parts of the code that were read.
+
+### Saarland LBO s. 7 (2025)
+
+- Your town's plan (Bebauungsplan) or a local statute may ask for other distances and sets building lines, height, storeys, coverage and floor area ratio. Without a plan the houses around yours set the measure. Ask the building office (Bauamt).
+- No coverage or floor area ratio is encoded: the federal land use ordinance (BauNVO section 17) only gives guide values for town plans, for residential areas 40 % coverage and a floor area ratio of 1.2.
+- Front: the distance area may lie on a public road up to the middle of the road, so the house may stand close to a wide road. On a private road or path the full distance must lie on your own plot. Above 12 m building height the program asks for the full distance without the road.
+- H is the height of the wall from the ground plus a share of the roof, measured for each wall. The program uses the building height without a roof, so a steep roof or a gable can need more distance. The 3 m up to three storeys hold for residential buildings of building classes 1 and 2 (top floor at most 7 m above the ground, at most two homes with together 400 square metres).
+- Semi-detached and row houses: building on the shared boundary is only free of distance where the town's plan requires or allows it.
+- Garages, carports and small sheds may stand on the boundary within limits of height and length. This is not encoded.
+- Two buildings on the same plot need their own distance from each other. This is not encoded.
+- Parking places are set by the town or by a separate rule and are not encoded.
+- The code only says that stairs must be wide enough for the most people expected. It gives no number, so the program checks no stair size.
+- No bathroom or toilet size was found in the parts of the code that were read.
+
+### Saxony-Anhalt BauO LSA s. 6 (2026)
+
+- Your town's plan (Bebauungsplan) or a local statute may ask for other distances and sets building lines, height, storeys, coverage and floor area ratio. Without a plan the houses around yours set the measure. Ask the building office (Bauamt).
+- No coverage or floor area ratio is encoded: the federal land use ordinance (BauNVO section 17) only gives guide values for town plans, for residential areas 40 % coverage and a floor area ratio of 1.2.
+- Front: the distance area may lie on a public road up to the middle of the road, so the house may stand close to a wide road. On a private road or path the full distance must lie on your own plot. Above 12 m building height the program asks for the full distance without the road.
+- H is the height of the wall from the ground plus a share of the roof, measured for each wall. The program uses the building height without a roof, so a steep roof or a gable can need more distance. The 3 m up to three storeys hold for residential buildings of building classes 1 and 2 (top floor at most 7 m above the ground, at most two homes with together 400 square metres).
+- Semi-detached and row houses: building on the shared boundary is only free of distance where the town's plan requires or allows it.
+- Garages, carports and small sheds may stand on the boundary within limits of height and length. This is not encoded.
+- Two buildings on the same plot need their own distance from each other. This is not encoded.
+- Parking places are set by the town or by a separate rule and are not encoded.
+- Stair and bathroom sizes: that part of the code was not read, so the program checks no such size.
+
+### Saxony SaechsBO s. 6 (2026)
+
+- Your town's plan (Bebauungsplan) or a local statute may ask for other distances and sets building lines, height, storeys, coverage and floor area ratio. Without a plan the houses around yours set the measure. Ask the building office (Bauamt).
+- No coverage or floor area ratio is encoded: the federal land use ordinance (BauNVO section 17) only gives guide values for town plans, for residential areas 40 % coverage and a floor area ratio of 1.2.
+- Front: the distance area may lie on a public road up to the middle of the road, so the house may stand close to a wide road. On a private road or path the full distance must lie on your own plot. Above 12 m building height the program asks for the full distance without the road.
+- H is the height of the wall from the ground plus a share of the roof, measured for each wall. The program uses the building height without a roof, so a steep roof or a gable can need more distance. The 3 m up to three storeys hold for residential buildings of building classes 1 and 2 (top floor at most 7 m above the ground, at most two homes with together 400 square metres).
+- Semi-detached and row houses: building on the shared boundary is only free of distance where the town's plan requires or allows it.
+- Garages, carports and small sheds may stand on the boundary within limits of height and length. This is not encoded.
+- Two buildings on the same plot need their own distance from each other. This is not encoded.
+- Parking places are set by the town or by a separate rule and are not encoded.
+- The code only says that stairs must be wide enough for the most people expected. It gives no number, so the program checks no stair size.
+- No bathroom or toilet size was found in the parts of the code that were read.
+
+### Schleswig-Holstein LBO s. 6 (2024)
+
+- Your town's plan (Bebauungsplan) or a local statute may ask for other distances and sets building lines, height, storeys, coverage and floor area ratio. Without a plan the houses around yours set the measure. Ask the building office (Bauamt).
+- No coverage or floor area ratio is encoded: the federal land use ordinance (BauNVO section 17) only gives guide values for town plans, for residential areas 40 % coverage and a floor area ratio of 1.2.
+- Front: the distance area may lie on a public road up to the middle of the road, so the house may stand close to a wide road. On a private road or path the full distance must lie on your own plot. Above 12 m building height the program asks for the full distance without the road.
+- H is the height of the wall from the ground plus a share of the roof, measured for each wall. The program uses the building height without a roof, so a steep roof or a gable can need more distance. The 3 m up to three storeys hold for residential buildings of building classes 1 and 2 (top floor at most 7 m above the ground, at most two homes with together 400 square metres).
+- Semi-detached and row houses: building on the shared boundary is only free of distance where the town's plan requires or allows it.
+- Garages, carports and small sheds may stand on the boundary within limits of height and length. This is not encoded.
+- Two buildings on the same plot need their own distance from each other. This is not encoded.
+- Parking places are set by the town or by a separate rule and are not encoded.
+- Stair and bathroom sizes: that part of the code was not read, so the program checks no such size.
+- No distance is needed either where the houses around stand closer in the sense of section 34 of the federal building code. Ask the building office.
+
+### Thuringia ThuerBO s. 6 (2026)
+
+- Your town's plan (Bebauungsplan) or a local statute may ask for other distances and sets building lines, height, storeys, coverage and floor area ratio. Without a plan the houses around yours set the measure. Ask the building office (Bauamt).
+- No coverage or floor area ratio is encoded: the federal land use ordinance (BauNVO section 17) only gives guide values for town plans, for residential areas 40 % coverage and a floor area ratio of 1.2.
+- Front: the distance area may lie on a public road up to the middle of the road, so the house may stand close to a wide road. On a private road or path the full distance must lie on your own plot. Above 12 m building height the program asks for the full distance without the road.
+- H is the height of the wall from the ground plus a share of the roof, measured for each wall. The program uses the building height without a roof, so a steep roof or a gable can need more distance. The 3 m up to three storeys hold for buildings of building classes 1 and 2 (top floor at most 7 m above the ground, at most two homes with together 400 square metres).
+- Semi-detached and row houses: building on the shared boundary is only free of distance where the town's plan requires or allows it.
+- Garages, carports and small sheds may stand on the boundary within limits of height and length. This is not encoded.
+- Two buildings on the same plot need their own distance from each other. This is not encoded.
+- Parking places are set by the town or by a separate rule and are not encoded.
+- Stair and bathroom sizes: that part of the code was not read, so the program checks no such size.
+- No distance is needed either where section 34 of the federal building code allows the house because the houses around stand the same way. Ask the building office.
+
 ### Delhi MPD 2047 + UBBL 2016
 
 - Height is 15 m without stilt parking and 17.5 m with stilt parking (stilt + 4 floors). Stilt is mandatory for plots above 100 and up to 750 sq m, so those rows carry 17.5; the other rows carry 15 and may go to 17.5 with a stilt. Quote: (iv) Maximum height of the building shall be 15m (i.e. Ground+3 habitable floors) in plots without stilt parking. In plots with stilt parking height of the building shall be upto 17.5m (i.e. stilt + 4 habitable floors). (v) If the building is constructed with stilt area as per UBBL and used for parking, such stilts shall not be included in FAR but will be counted towards the height of the building. (vi) Provision of stilt shall be mandatory for plots with area above 100 sqm up to 750 sqm. For plots above 750 sqm area, parking may be provided in the setback/stilt to achieve parking/ECS as per norms.
@@ -452,6 +859,51 @@ Each number in `tables.blood` comes from the documents below. The JSON file for 
 - Figures are for Development Zones; agriculture, recreation, preservation and coastal (CRZ) zones have much lower FSI (0 to 0.75).
 - Table 7.4 says no development on roads under 9 m outside the core area.
 
+### Denmark BR18 ch. 8 (2026)
+
+- A local plan (lokalplan) or a private easement on your plot can set other numbers. Ask the town.
+- These are the numbers the town cannot refuse. A larger house is possible after a full assessment by the town (helhedsvurdering).
+- The height limit of 8.5 m counts to the top of the roof. The program measures storeys only, so a high roof must be checked by hand. At most 2 storeys are allowed.
+- The height of 1.4 times the distance holds for each part of the house, so a low part may stand closer than a high part. The program uses the height of the whole house.
+- A new plot for a detached house should have at least 700 square metres (section 173).
+- Garages, carports and sheds may stand closer than 2.5 m to the boundary if they are at most 2.5 m high there, have at most 12 m of walls along the boundaries and no windows or doors facing them. This is not encoded.
+- Row houses: only the 40 percent is fixed, height and distances are assessed by the town, so row houses are not offered.
+- Stairs: the regulation gives numbers only for shared stairs of several homes, none for stairs inside a house.
+- Every home needs a toilet and a bathroom of a useful size, but no number is given.
+- Holiday houses have other numbers (15 percent, one storey, 5 m to the neighbour). They are not encoded.
+- Parking places are set by the town and are not encoded.
+
+### Madrid plan, zone 8 grade 3 (2026)
+
+- Grade 1 asks for 7 m at the sides and 10 m at the street, grade 2 for 5 m and 7 m. Grades 4 and 5 keep 3 m at the sides and allow 50 percent coverage (Articles 8.8.6 to 8.8.8).
+- A new plot in grade 3 has at least 250 sq m (Article 8.8.4).
+- Touching a side edge needs a neighbour's wall that is already there, one shared project, or a registered agreement with the neighbour (Article 6.3.13).
+- A row of joined houses is at most 48 m long (Article 8.8.6(6)).
+- The coverage counts the parts above and below ground together. Only one basement floor is allowed (Article 8.8.8).
+- The height is measured to the eaves. A small top floor of up to 10 percent of the floor below may reach 12.50 m (Article 8.8.10).
+- Parking depends on the part of the city (Article 7.5.35, table 1).
+- The city publishes this edition for information. The official text is in the regional gazette (BOCM). The plan gives no stair sizes for a house.
+
+### Finland outside town plans (2026)
+
+- Inside a town plan area (asemakaava), where most city plots lie, the plan sets distances, height and floor area. Ask the building office of the town.
+- The Building Act of 2025 itself asks for 4 m to the boundary. The older decree, still listed as valid, asks for 5 m unless the neighbour agrees. The program uses 5 m.
+- Keep 10 m to a house on the next plot unless the owner agrees. This is not encoded.
+- Outside a town plan area the plot must have at least 1,000 square metres. This is not encoded.
+- Along state roads (maantie) the protected strip of the road law must also stay free. This is not encoded.
+- The building ordinance of the town (rakennusjärjestys) can set coverage, height and other distances.
+- Stairs: the decree gives no number for step height and depth inside a home.
+- No bathroom or toilet size was read.
+- Changes to the Building Act (1233/2026) partly start on 1 January 2027. Check again then.
+
+### France RNU, R. 111-16 and 111-17
+
+- Most towns have their own plan (PLU). Its distances, height and coverage replace these numbers.
+- The height of the front wall is limited by the street: no point may be higher than its distance to the opposite side of the street (R. 111-16).
+- A house may stand on the plot edge itself. Between the edge and 3 m it may not (R. 111-17).
+- The town can ask that the house stands on the street line or in line with the houses beside it (R. 111-16).
+- The national rules give no number for coverage, floor area or parking.
+
 ### Goa Building Regulations 2010
 
 - Other house zones, same 3 m front and same height-based gaps, 40% cover: S1 FAR 100 and 15.0 m; S3 FAR 60 and 9.0 m; S4 FAR 50 and 7.6 m.
@@ -464,6 +916,16 @@ Each number in `tables.blood` comes from the documents below. The JSON file for 
 - Conservation zones, coastal (CRZ) land, orchard and agricultural zones have their own limits.
 - Parking rows use the extra key 'built' (floor area of the home, sq m). The rule prints 1.25 and 1.5 spaces per home.
 - Combined bath and WC: 3.0 sq m, 1.25 m wide.
+
+### Greece NOK, law 4067/2012
+
+- The law gives a formula. The rows use steps of 1 m of height, rounded up, so the rear distance can be up to 10 cm larger than the law asks and the side distance up to 5 cm.
+- A house may touch the side edge if the neighbouring plot is empty or the neighbour's building also touches it (Article 14(1)).
+- If the distances leave less than 9 m for the house, it may stand closer (Article 14(1)f).
+- The largest height follows the floor area ratio of the area: 10.75 m for a ratio up to 0.4, 14 m up to 0.8, 17.25 m up to 1.2 (Article 15(1)).
+- At the street line the height is at most 1.5 times the street width, or 7.5 m if that is more (Article 15(5)).
+- The town plan sets the front line and the floor area. Traditional villages and plots outside a town plan have other rules.
+- Later laws changed parts of this law. This file uses the official text of 2012, because no official text with all changes could be read.
 
 ### Greater Noida Regulations 2010
 
@@ -723,6 +1185,32 @@ Each number in `tables.blood` comes from the documents below. The JSON file for 
 - Rooms at least 6 sq m, 2.4 m wide and 2.90 m high; kitchen 4.5 sq m, 1.5 m wide.
 - Sunshades and ledges may project 0.6 m and cupboards 0.5 m (from the first floor). No balcony width is stated.
 
+### Zagreb GUP rule 2.4 (2025)
+
+- The plot must have at least 350 sq m for a detached house, 220 sq m for a semi-detached and 132 sq m for a row house. Smaller plots have extra conditions.
+- At most three storeys above ground, the third as an attic or a set-back floor. The plan gives no height in metres.
+- The gross floor area is at most 400 sq m, whatever the size of the plot.
+- At least 30 percent of the plot stays natural ground.
+- Some main streets named in the plan allow more (points 14 and 15).
+- Under rules 2.2 and 2.3 (hillside areas) the front distance is 5 m and the plot must have at least 600 sq m.
+
+### Hungary TÉKA 280/2024, § 46
+
+- The local building code (HÉSZ) sets the real distances, height and coverage and can differ from these numbers.
+- The law measures the height to the eaves (párkánymagasság), also for the rear garden.
+- At least 45 percent of the plot stays green (Annex 1).
+- In a village zone (falusias lakóterület) the coverage is 30 percent and the eaves height 6.0 m (Annex 1).
+- Where houses stand on one side boundary, the other side garden is 4.00 m (§ 46(3)b).
+- Balconies may enter the gardens only when the local code allows it (§ 47).
+
+### Italy Civil Code, art. 873 and 905
+
+- The town plan (PRG or similar) and the town building rules set the real distances, the height, the coverage and the floor area. Ask the town.
+- Buildings on neighbouring plots that do not touch must be 3 m apart (Civil Code, article 873).
+- A wall with windows must be 10 m from the wall of a building in front of it (D.M. 1444/1968, article 9).
+- In new expansion zones (zone C) buildings on both sides of a road stay 5, 7.5 or 10 m from it, depending on the road width (D.M. 1444/1968, article 9).
+- The 1.5 m does not apply towards a public street (Civil Code, article 905). A wall without windows may touch the neighbour's building.
+
 ### J&K Unified Bye-laws 2021 (2025)
 
 - INTERPRETATION: the table prints 'Setbacks other than front setback' as 10%, 15% or 25% without saying of what. It is encoded as that share of the plot depth (rear) and of the plot width (each open side), with common walls at 0 for row and semi-detached types. The other reading, a share of the plot area in total, gives smaller gaps. Confirm with the authority.
@@ -859,6 +1347,30 @@ Each number in `tables.blood` comes from the documents below. The JSON file for 
 - No height in metres and no FSI is printed; two floors at 25% cover give about 0.5.
 - Classified roads: the larger of these gaps and the ribbon development rule.
 
+### Luxembourg City HAB-1 (2026)
+
+- This is the City of Luxembourg only. Every other town in the country has its own plan.
+- Look up your sector first on the city's map (PAP QE). Sectors HAB-1c (8.5 m to the eaves), HAB-1k and HAB-1k+ and the protected old quarters have other numbers.
+- Front: where the houses on the street stand in one line, your house must follow that line. The program uses 6 m and 5 m, which hold where there is no such line.
+- Side and rear distances are averages. A part of the house may come closer, to 3 m at the side and 8 m at the rear, if the rest stands further away. The program asks for the average everywhere.
+- On a short plot a house of 9 m depth is always allowed, whatever is left at the rear. This is not encoded.
+- The main house may be at most 20 m deep in HAB-1a and 13 m in HAB-1b. This is not encoded.
+- A row house must keep 4 m on average at the side in some cases, for example next to a neighbour who has to keep a distance. This is not encoded.
+- The height counts to the eaves (corniche). A flat roof edge may be 0.30 m higher. Roof storeys have their own rules, which are not encoded.
+- One low extension at the back, up to 4 m deep and 4.5 m high, is allowed if 8 m stay free. This is not encoded.
+- All balconies together may be at most 10 percent of the floor area of the home. This is not encoded.
+- No coverage or floor area ratio was found in the text for this zone.
+- Parking places and stair and bathroom sizes were not read and are not encoded.
+
+### Latvia Regulation 240, 130 and 132
+
+- On a main street or a street of town or village importance the front distance is 6 m (point 130.1).
+- The front distances apply where there is no street network or established building line yet. Elsewhere the house follows the building line of the street (point 130).
+- The distance to a neighbour can be smaller with the neighbour's written consent (point 132).
+- In the countryside the protection zone of the road sets the front distance (point 131).
+- Height, coverage and floor area come from the municipal plan.
+- The building code gives no smallest stair width for a house, so stairs are not checked.
+
 ### Bhopal old city rules
 
 - The old-city section sets no gaps and no height, so there is no gap row. The state rules (rule 56, file madhya-pradesh) are the fallback for what the plan does not set.
@@ -974,6 +1486,16 @@ Each number in `tables.blood` comes from the documents below. The JSON file for 
 - Chajjas and sunshades may project 0.45 m into a gap that is at least 1.2 m wide.
 - Combined bath and WC: 2.8 sq m and 1.2 m wide.
 - The regulations give no limit by road width.
+
+### Malta S.L. 552.22, backyards
+
+- The local plan sets the building line, the number of floors and the height.
+- In villa and bungalow areas the planning policies also ask for side distances and limit the coverage. Those numbers could not be read in an official source.
+- Balconies and other projections may reach 1.0 m into a backyard of 3.0 m (regulation 16(1)).
+- The backyard depth follows the height of the rear facade above the floor of the dwelling. The program uses the whole height of the house.
+- Above 25.6 m the backyard is deeper than the 6.6 m used here (regulation 16(1)).
+- The street width is measured between the building fronts. The height rule does not apply on the seafront or outside the development zone (regulation 14).
+- A house between two streets needs no backyard (regulation 17).
 
 ### Mumbai DCPR 2034, gaothan
 
@@ -1098,6 +1620,25 @@ Each number in `tables.blood` comes from the documents below. The JSON file for 
 - No general maximum height for houses was found in these rules; airport, monument and development plan limits apply.
 - Plantation: one tree per 80 sq m of plot for plots above 115 sq m. Chajjas in gaps up to 0.75 m.
 
+### Poland building rules (Nov 2026)
+
+- A wall without windows or doors may stand 3 m from the edge instead of 4 m (§ 11(1)).
+- On a plot where no square of 16 m by 16 m fits, the wall 1.5 m from the edge must have no window, door or glazed part. It may also stand on the boundary itself (§ 11(3) point 3a).
+- The local plan can allow a wall without windows 1.5 m from the edge or on it (§ 11(3) point 1).
+- The distances do not apply towards a road or a public square (§ 11(7)). The local plan and the road law set the distance to the street.
+- Height, coverage, floor area and parking come from the local plan or the planning decision.
+- Light and fire rules can ask for more distance to buildings on the neighbouring plot (§ 12 and §§ 283-285).
+
+### Portugal RGEU, art. 59 and 73
+
+- The municipal plan (PDM) sets the distances to the plot edges, the coverage and the floor area. Ask the town hall.
+- The 3 m is the distance from a window to a wall in front of it, taken here as a wall on the plot edge. A wall without windows may stand closer if the plan allows it.
+- Facades with room windows that face each other must be 10 m apart (Article 60).
+- The height rule uses the building across the street. The program takes the street width plus the front distance.
+- Stairs in a one-family house must be at least 0.80 m wide (Article 46(1)). The regulation gives no step height for such houses, so stairs are not checked.
+- Bathrooms: at least 3.5 sq m in a home with up to two bedrooms and 4.5 sq m, in two separate rooms, with three or four bedrooms (Article 68).
+- The text read is the copy of the town of Viseu with the changes up to 2001. A law of 2024 plans to replace the regulation.
+
 ### Puducherry Bye-laws 2012, old town
 
 - French precinct (Boulevard town east of the Grand Canal): coverage 50%, FAR 120, front facade at most 10.50 m including stilt; one more floor of 3.0 m if set back at least 5.0 m from the facade (2015 amendment). The rows here do not include this.
@@ -1168,6 +1709,25 @@ Each number in `tables.blood` comes from the documents below. The JSON file for 
 - Balcony over a gap: one third of the gap, at most 1.2 m, for gaps under 4.5 m; 1.5 m for gaps of 4.5 to 12 m. Porch, garage (max 20 sq m, side gap of at least 3 m) and one basement up to 1000 sq m have their own rules.
 - Other road sides of a corner plot count as side gaps but take their depth from the road table. Farm houses: 3.0 m on all other sides, 10% coverage, 10 m height.
 
+### Sweden, plans before 1987
+
+- Plans made since July 1987 set their own distances. If such a plan says nothing, the distance is not fixed there. Ask the town (byggnadsnämnden).
+- The half height counts from the greatest height the plan allows. The program uses the height of your house, so a lower house can need more distance than shown.
+- Front: the rule read here is about the boundary with a neighbour's plot. No fixed distance to the street was found, so the program asks for none.
+- The building committee may allow exceptions after asking the neighbour.
+- Height, coverage and floor area are set by the plan and are not encoded.
+- The rule was read in a court decision that quotes it. The site of the housing agency (Boverket) refused automated reading, so stair and bathroom sizes were not read.
+- Houses built together with the neighbour are not covered, so semi-detached and row houses are not offered.
+
+### Ljubljana OPN MOL ID, SSse (2026)
+
+- On a public path or a road of a lower category the front distance is 3 m (Article 24(10)). A building line on the city map comes first.
+- The distance is measured to the part that sticks out most, such as eaves or a balcony (Article 24(25)).
+- With the neighbour's written consent the 4 m can shrink to 1.5 m (Article 24(6)).
+- At least 35 percent of the plot stays open green area, 30 percent for a row house.
+- Some city units have their own numbers in Annex 1 of the plan. Parts of the 2026 amendment are challenged in court.
+- Stairs are not checked: the national dwelling rules give step sizes, but no stair width for one dwelling was found.
+
 ### Sikkim Building Regulations 1991
 
 - Height is set in storeys by the land stability zone on the Mines and Geology map (2001 amendment): zone 1, 5 1/2 storeys; zone 2, 1 1/2; zone 3, 3 1/2; zone 4, 2 1/2; zone 5, 1 1/2; zone 6, no building. These are the printed figures; no height in metres is given.
@@ -1181,6 +1741,17 @@ Each number in `tables.blood` comes from the documents below. The JSON file for 
 - No building on slopes of about 70 degrees or more, or in sinking or landslide areas.
 - Room height at least 9 ft above 4500 ft altitude and 10 ft below it. A house with more than one storey needs a garbage chute.
 - No stair, bath or WC sizes are given.
+
+### Slovakia Decree 532/2002, § 6
+
+- Free-standing family houses must also be 7 m apart, so a neighbour's house close to the edge can ask for more than 2 m (§ 6(3)).
+- In tight conditions 4 m between the houses is enough if no facing wall has a window of a habitable room. The 2 m to the edge is then not required (§ 6(4)).
+- A front with windows of habitable rooms stays 3 m from the edge of the road, measured from the road and not from the plot edge (§ 6(6)).
+- A house may stand on the boundary if this does not permanently limit the use of the neighbouring plot (§ 6(2)).
+- Parts that stick out more than 1.5 m from the wall count for the distances (§ 6(7)).
+- The main stair in a family house is at least 0.90 m wide and a secondary stair 0.75 m (§ 45(3)). The step height comes from a standard, so stairs are not checked.
+- Height, coverage and floor area come from the municipal plan.
+- Building Act 25/2025, § 84(23), keeps this decree in force until its replacement takes effect, at the latest until 31 March 2027.
 
 ### TN Hill Stations Rules 1993
 
@@ -1258,6 +1829,290 @@ Each number in `tables.blood` comes from the documents below. The JSON file for 
 - An inner court must be 3.00 m or 30% of the height, whichever is more.
 - Within 15 m of a river bank or a large water body: height 5.00 m, or 6.50 m on stilts.
 - No tread or riser size is given for houses. Combined bath and WC: 2.6 sq m.
+
+### Austin SF-3 (LDC 25-2, 2024)
+
+- Paved and roofed area together (impervious cover) may be at most 45% of the plot.
+- On plots under 5,750 sq ft the home may have at most 2,300 sq ft (214 sq m) of floor, and at least 1,650 sq ft (153 sq m) is always allowed.
+- The 0.4 ratio and the 32 ft height apply inside the Subchapter F area (most of the older city). Outside it the height limit is 35 ft and there is no ratio.
+- Inside that area the house must also fit under slopes that start 15 ft above the side lines, and the front gap may follow the neighbours.
+- A side gap next to a street is 15 ft on standard plots and 5 to 10 ft on small plots.
+- The council asked in 2026 for changes to the SF-3 rules; no adopted text was found.
+- The change that removed parking minimums in 2023 was not read. Stair sizes were not found in a current official text.
+- Bathroom and toilet sizes: no minimum floor area was found or encoded; fixture clearances still apply.
+
+### Boston 1F-6000 West Roxbury (2026)
+
+- Other one-family areas differ. Hyde Park and Roslindale 1F-6000: 25 ft front, 10 ft side, 40 ft rear, floor area ratio 0.5. Dorchester 1F-5000: 15, 10 and 20 ft, ratio 0.5.
+- At most 2.5 floors.
+- The numbers come from the city's data table; the notes in the code itself (open space, neighbours' front line, parking) could not be opened.
+- The smallest stair width was not found in an official text, so the program does not check stairs.
+- The bathroom and toilet sizes were not found as a minimum room size in the text that was read, so none is given.
+
+### Charlotte N1-A to N1-E (2026)
+
+- A front setback drawn on the recorded plat of the lot replaces the number given here.
+- On a street that is already built up, the house may instead stand at or behind the average of the two closest houses, but never closer than 10 ft.
+- Corner lot: 13.5 ft (N1-A, N1-B) or 10 ft (N1-C, N1-D, N1-E) on the second street.
+- On an arterial street the front gap is measured from 2 ft behind the future sidewalk.
+- Zone N1-F (row houses and small apartment houses) is left out.
+- No floor area ratio is set.
+- The smallest stair width and step depth of the state residential code were not found in an open official text, so the program does not check stairs.
+- The bathroom and toilet sizes were not found as a minimum room size in the text that was read, so none is given.
+
+### Columbus R-1, R-2, R-3 (2026)
+
+- The front line of 25 ft can change with the houses next door; in old streets the city has worked with 10 ft. Ask the city for your building line.
+- The rear rule is an area: 25% of the lot. It is shown as 25% of the lot depth, which is the same for a rectangular lot.
+- The two side gaps together must make 20% of the lot width; they are shown as 10% each, but may be unequal if neither is under 5 ft.
+- The city's map lists every one-family area in height district H-35, read as 35 ft; the wording of the height rule itself could not be opened.
+- Zones for larger lots (SR, RR, RRR, LRR, R) need wider sides.
+- No floor area ratio is on the city's sheet.
+- The bathroom and toilet sizes were not found as a minimum room size in the text that was read, so none is given.
+
+### Dallas R-7.5(A) (51A-4.112, 2026)
+
+- A building line on the plat, or a stricter zone in the same block, can ask for a deeper front gap.
+- Zone R-5(A) for smaller plots has a front gap of 20 ft and otherwise the same numbers.
+- Stairs that serve fewer than 10 people may have steps up to 8 in high and at least 9 in deep. The smallest stair width was not found in a city text.
+- The city page has no date.
+- Bathroom and toilet sizes: no minimum floor area was found or encoded; fixture clearances still apply.
+
+### Denver U-SU-C (Zoning Code, 2025)
+
+- The front gap is the smaller front gap of the two nearest houses; 20 ft applies only where there are too few houses to compare.
+- In the rear 35% of the plot depth the house may be only 17 ft (5.18 m) high.
+- With an alley behind the plot the rear gap is 12 ft (3.66 m) instead of 20 ft.
+- Side street gaps are 3, 5, 5 and 7.5 ft for the four plot widths.
+- The house must stay under a 45 degree slope that starts 17 ft above the side lines (10 ft in the rear part).
+- At most 2.5 stories in front and 1 story in the rear part.
+- Stair sizes were not found in an official text: the city's guide names the code sections but not the numbers.
+- Bathroom and toilet sizes: no minimum floor area was found or encoded; fixture clearances still apply.
+
+### Detroit zone R1 (2026)
+
+- The city is working on new small-lot rules (draft of 23 October 2026: 15 ft front, 5 ft sides, 20 ft rear, 40% coverage). They were a proposal when read. Check whether they are in force.
+- The two side gaps must make 14 ft together, less on narrow lots. They are shown as the smallest allowed gap on one side and the rest on the other; another split is allowed.
+- Lots under 35 ft wide next to an alley may have sides of 6 ft together, 3 ft each at least (Sec. 50-13-24(2)).
+- The front gap may follow the houses next door (Sec. 50-13-23).
+- No floor area ratio is set for a house in R1.
+- The stair numbers come from another Michigan city's guide to the same state code.
+- The bathroom and toilet sizes were not found as a minimum room size in the text that was read, so none is given.
+
+### Fort Worth A-5 (ZO 4.705, 2026)
+
+- A building line on the plat or the front gaps of nearby houses can ask for a deeper front gap (section 6.101(d)).
+- On a corner plot the gap to the side street is 10 ft (3.05 m), and more where the code asks for a projected front yard.
+- On a limited local street the front gap is 15 ft.
+- Parking depends on the number of bedrooms: a city agenda of March 2026 asks for three spaces for four bedrooms. The full rule was not read.
+- The stair sizes come from permit comments of 2021; the city may use a newer code now.
+- Bathroom and toilet sizes: no minimum floor area was found or encoded; fixture clearances still apply.
+
+### Houston building lines (Ch. 42)
+
+- The front line may be 10 ft if the plat shows it and the garage door stays 19 or 20 ft back, and 5 or 0 ft in some special layouts.
+- On a corner plot the usual line toward the side street is 10 ft (3.05 m), and 20 ft for a garage facing it.
+- Along a major thoroughfare or collector street the line is usually 25 ft (7.62 m).
+- Private deed restrictions often set gaps, height and size, and the city can enforce them.
+- Walls close to a neighbour need fire-rated construction under the residential code; those distances were not read.
+- No height, coverage or floor area limit was found for a normal house. Paving, drainage and parking rules were not read.
+- Stair sizes were not found in a city text that could be opened.
+- Bathroom and toilet sizes: no minimum floor area was found or encoded; fixture clearances still apply.
+
+### Indianapolis zone D-5 (2026)
+
+- The law sets the least open space (60%, 40% or 20% of the lot); the coverage given here is the rest of the lot.
+- The front of the house must stand between 20 and 50 ft from the street. If most houses on the block stand closer, 10 to 19.9 ft is used instead.
+- At most 2.5 stories.
+- Corner lot: 10 ft (medium lot) or 8 ft on the second street.
+- Zones D-3 and D-4 (larger suburban lots) have other gaps.
+- No floor area ratio is set for a detached house.
+- The smallest stair width was not found in an official text, so the program does not check stairs.
+- The bathroom and toilet sizes were not found as a minimum room size in the text that was read, so none is given.
+
+### Jacksonville RLD zones (2022)
+
+- A front porch without walls may reach 5 ft (1.52 m) into the front gap; so may a garage whose door does not face the street.
+- Row houses (RLD-TNH) and houses with alley access (RLD-TND) have their own numbers.
+- The limit on hard surfaces (Section 654.129) is not given.
+- The parking rule for a house is in another part of the code that was not read.
+- Corner lots: no separate number in the summary, except for RLD-TND.
+- The stair numbers come from a City of Jacksonville sheet for mobile homes that quotes the statewide Florida Building Code, Residential, section R311.7.
+- The bathroom and toilet sizes were not found as a minimum room size in the text that was read, so none is given.
+
+### Las Vegas R-1 (LVMC 19.06, 2023)
+
+- The house may have at most 2 stories.
+- On a corner plot the gap to the side street is 15 ft (4.57 m).
+- A pitched roof is measured to the middle between eaves and ridge, a flat roof to the top of its edge.
+- The city's copy dates from October 2023; later changes were not found.
+- Stair sizes were not found in an official text.
+- Bathroom and toilet sizes: no minimum floor area was found or encoded; fixture clearances still apply.
+
+### Los Angeles R1 (LAMC 12.08, 2026)
+
+- The front gap may not be smaller than the usual (prevailing) front gap of the houses on the street.
+- Roofs with a slope of 25% or more may reach 33 ft (10.06 m); the file uses the 28 ft (8.53 m) limit of flatter roofs.
+- On plots under 50 ft wide with walls above 18 ft, the side gap is 10% of the width plus 1 or 2 ft. The file rounds the width up to the next 5 ft, so its gap is at most 6 in (15 cm) too large.
+- Above 20 ft the walls must stay inside a slope that leans inward from the front and side gaps (encroachment plane).
+- Side walls longer than 45 ft and higher than 14 ft need a 5 ft offset.
+- Hillside areas, the coastal zone, and the R1 variation zones have other rules. The summary covers Chapter 1 of the city code only.
+- The stair sizes are quoted from the City of Sacramento's sheet on the 2025 California Residential Code, the state code all California cities start from. Local changes by this city were not checked.
+- Bathroom and toilet sizes: no minimum floor area was found or encoded; fixture clearances still apply.
+
+### Miami 21 zone T3-R (2026)
+
+- The two side gaps together must make 20% of the lot width; they are shown as 10% each, but may be unequal if neither is under 5 ft (1.52 m).
+- The upper floor may cover only 30% of the lot.
+- At most 2 stories. The height is counted to the top of the slab or to the eave; a sloping roof may rise above it.
+- Corner lot: 10 ft on the second street.
+- At least 25% of the lot must stay green space.
+- No floor area ratio is set for this zone.
+- The stair numbers come from a City of Jacksonville sheet for mobile homes that quotes the statewide Florida Building Code, Residential, section R311.7.
+- The bathroom and toilet sizes were not found as a minimum room size in the text that was read, so none is given.
+
+### Minneapolis Interior 1-2 (2026)
+
+- The top of a sloping roof may reach 33 ft (10.06 m). If at least half of the houses within 100 ft are taller, 35 ft and a 40 ft roof top are allowed.
+- At most 2.5 stories.
+- The front gap can also change with the houses next door.
+- Corner lot: 8 ft on the second street. A side entrance as the main door needs a wider side gap.
+- Hard surfaces may cover at most 60% of the lot (65% on lots under 6,000 sq ft without an alley).
+- Interior 3 (denser streets) allows 60% coverage with the same gaps and height for one house.
+- The handbook gives no parking number for a house.
+- The bathroom and toilet sizes were not found as a minimum room size in the text that was read, so none is given.
+
+### New York City R2 and R3-2 (2024)
+
+- The outside walls may be only 25 ft (7.62 m) high; above that the roof must slope up to the 35 ft (10.67 m) ridge. Only the ridge height is checked.
+- Corner lot: one front yard may be 5 ft less (never under 5 ft), and coverage may reach 80%.
+- If the house next door stands closer to the street, the front yard may be as shallow as that one.
+- Lots less than 95 ft deep that already existed: the rear yard may shrink by 6 inches per missing foot, but not under 10 ft. Narrow old lots may have side yards down to 3 ft.
+- A semi-detached house also needs 8 ft of open space between it and the house on the next lot.
+- Parking depends on the transit zone on the city map: none in the Inner Transit Zone, one space per home in R2 farther out.
+- Other districts have other numbers; R1 needs 20 ft in front and 8 ft at each side.
+- The bathroom and toilet sizes were not found as a minimum room size in the text that was read, so none is given.
+
+### Philadelphia RSA-5, RSD-3 (2026)
+
+- RSA-5 front gap: the front must lie between the fronts of the two next-door houses, or match the closest house on the block. It is 0 only if the block has no house. No number is given.
+- RSA-5: if both next-door houses have two stories, a third story of a row house must stand 8 ft (2.44 m) farther back.
+- Corner lot in RSA-5: coverage may reach 80%. Corner lots in the other districts have other side gaps.
+- RSD-3: the two side gaps must be at least 10 ft each and 25 ft together; they are shown as 10 ft and 15 ft.
+- RSA-2 and RSA-3: the side gaps also depend on whether the houses next door are attached (note 8).
+- The parking rule (Chapter 14-800) is not in the guide and was not read.
+- Historic districts and overlays have their own rules.
+- The bathroom and toilet sizes were not found as a minimum room size in the text that was read, so none is given.
+
+### Phoenix R1-6 (Section 613, 2025)
+
+- The house may have at most 2 stories.
+- Another 10% of the plot may be covered by a second small home or attached shade roofs, 60% in total.
+- Land divided after May 1, 1998 (conventional option): front 10 ft, rear 10 ft, both together 35 ft, sides together 13 ft with 3 ft on one side, street side 10 ft.
+- Text amendment Z-TA-1-25 renames this option Standard and keeps the same gaps, height and coverage. Whether the council has adopted it was not confirmed.
+- Parking for one house and the largest step height and smallest step depth were not found in an official text.
+- Bathroom and toilet sizes: no minimum floor area was found or encoded; fixture clearances still apply.
+
+### Portland R5 (PCC 33.110, 2025)
+
+- A garage door facing the street must be 18 ft (5.49 m) from the street line.
+- No gap is needed from an alley.
+- On plots under 32 ft wide the house may be at most 1.5 times as high as it is wide.
+- Every home also needs at least 250 sq ft of usable outdoor space.
+- A newer text took effect on July 1, 2026 and could not be opened, so numbers may have changed.
+- Parking was not read.
+- Bathroom and toilet sizes: no minimum floor area was found or encoded; fixture clearances still apply.
+
+### Raleigh R-4, R-6, R-10 (2026)
+
+- Older streets (zones R-4, R-6, R-10): the front must also lie within the range of the closest houses, and side walls may be only 25 ft high at the side gap line, rising 1 ft for each foot farther in (Sec. 2.2.7).
+- At most 3 stories.
+- Side facing a second street: 20 ft in R-4, 10 ft in R-6 and R-10.
+- Zone R-2 (lots of 20,000 sq ft) has the same gaps and height as R-4.
+- No lot coverage, floor area ratio or least number of parking spaces is set for a detached house.
+- The smallest stair width and step depth of the state residential code were not found in an open official text, so the program does not check stairs.
+- The bathroom and toilet sizes were not found as a minimum room size in the text that was read, so none is given.
+
+### Sacramento R-1 (Title 17, 2024)
+
+- The front gap is the average of the two nearest houses, between 10 and 25 ft; the file uses the 20 ft of the city's table.
+- On plots under 6,250 sq ft (581 sq m) the house may cover 2,500 sq ft (232 sq m), which is more than 40%.
+- A side gap next to a street must be 12.5 ft (3.81 m).
+- With a public alley behind the plot the rear gap may be 5 ft, or 4 ft under the 2024 ordinance.
+- The general plan limits the floor area ratio; that map was not read.
+- Owners of larger plots may choose the 2024 ordinance: no coverage limit, but open space and roof slope rules.
+- The current text of chapter 17.204 could not be opened, so later changes may be missing. Parking was not read.
+- Bathroom and toilet sizes: no minimum floor area was found or encoded; fixture clearances still apply.
+
+### San Antonio R-6 (UDC 310, 2015)
+
+- The house may have at most 2½ stories.
+- The code allows more height with larger gaps (section 35-517(d)).
+- The 2015 text is the newest full table found; a city bulletin of 2023 still gives the same height for R-6.
+- The largest step height and smallest step depth were not found in a city text.
+- Bathroom and toilet sizes: no minimum floor area was found or encoded; fixture clearances still apply.
+
+### San Diego RS-1-7 (SDMC 131, 2026)
+
+- The full 30 ft height is allowed only away from the sides: from 24 ft at the side gap the house must stay under a slope of 45 degrees (30 degrees on plots 75 to 150 ft wide).
+- A side gap next to a street must be at least 5 ft (1.52 m).
+- A plot with an alley behind it may count part of the alley toward the rear gap.
+- No parking space is required in a Transit Priority Area.
+- On steep hillsides the house may cover at most half of the plot.
+- The amendment of June 2026 (O-22109) does not apply in the Coastal Overlay Zone until the state certifies it.
+- The stair sizes are quoted from the City of Sacramento's sheet on the 2025 California Residential Code, the state code all California cities start from. Local changes by this city were not checked.
+- Bathroom and toilet sizes: no minimum floor area was found or encoded; fixture clearances still apply.
+
+### San Francisco RH-1 (ZAB 5, 2025)
+
+- The front gap equals the smaller front gap of the two neighbours, up to 10 ft (15 ft on streets with deep front yards).
+- At the front line the house may be 30 ft high; from there the limit rises at 45 degrees to 35 ft.
+- Zone RH-1(D) also needs side gaps of 3 to 5 ft on plots 28 ft wide and more.
+- Some areas have special use districts with a deeper rear yard or a limit on large homes.
+- The Family Zoning Plan signed in December 2025 was not read; it may add options for some plots.
+- Parking and any floor area limit were not read.
+- The stair sizes are quoted from the City of Sacramento's sheet on the 2025 California Residential Code, the state code all California cities start from. Local changes by this city were not checked.
+- Bathroom and toilet sizes: no minimum floor area was found or encoded; fixture clearances still apply.
+
+### Seattle NR (SMC 23.44, 2026)
+
+- Plots under 5,000 sq ft (465 sq m) near frequent transit may use 5 ft at the rear and 3 ft at the sides. The file uses the general gaps.
+- The side gap may drop to 3 ft in places if it is 5 ft on average.
+- With an alley behind the plot no rear gap is needed.
+- A pitched roof may go 5 ft higher, and keeping or planting trees may raise the limit to 42 ft.
+- On plots under 5,000 sq ft the house may have up to 2,500 sq ft (232 sq m) of floor even if the ratio gives less.
+- Parking: one space for every two homes, rounded down, so one house needs none.
+- Stair sizes are from the 2021 Seattle Residential Code; a newer edition may apply.
+- The code sets clearances around bathroom fixtures but no smallest bathroom area.
+
+### Tampa RS-50 and RS-60 (2026)
+
+- The code itself could not be opened, so the numbers come from the city's own summary table and its board records.
+- A new code that joins RS-50 and RS-60 into one zone was a public draft in February 2026. Check whether it is in force.
+- The parking rule for a house was not found in a text that could be opened.
+- Corner lots and old narrow lots have extra rules that were not read.
+- Lot coverage and floor area ratio are not in the table that was read.
+- The stair numbers come from a City of Jacksonville sheet for mobile homes that quotes the statewide Florida Building Code, Residential, section R311.7.
+- The bathroom and toilet sizes were not found as a minimum room size in the text that was read, so none is given.
+
+### Tucson R-1 (UDC 6.3, 2026)
+
+- On a corner plot the gap to the second street is 10 ft (3.05 m). A garage or carport facing any street needs 20 ft.
+- The table comes from a draft of other changes; the unmarked numbers are taken as the code in force. The adopted ordinance itself was not read. Before 2026 the side and rear gap was 6 ft or two thirds of the wall height.
+- Parking was not encoded: the R-1 zone has its own parking rule that was not read.
+- The stair sizes come from the city's 2018 reference sheet; the city may use a newer code now.
+- Bathroom and toilet sizes: no minimum floor area was found or encoded; fixture clearances still apply.
+
+### Washington DC R-1B and R-3 (2026)
+
+- Front gap: the front of a detached house must stand within the range of the existing houses on the same side of the street in the block. A row or semi-detached house must line up with one of the two next-door houses. No number can be given.
+- At most 3 stories.
+- A row or semi-detached house may not reach more than 10 ft (3.05 m) past the rear wall of the next-door house.
+- Parking: one space per house, but none if the lot has no open public alley at least 10 ft wide, so no row is given.
+- Part of the lot must let rain water through: 50% in R-1, 30% in R-2, 20% in R-3.
+- Many row house streets are in RF zones or historic districts, which have other numbers.
+- The stair numbers come from the city's guide for house decks, which follows the same residential code.
+- The bathroom and toilet sizes were not found as a minimum room size in the text that was read, so none is given.
 
 ### UP Building Byelaws 2025
 

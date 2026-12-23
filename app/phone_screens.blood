@@ -226,7 +226,7 @@ fn App.draw_phone_walk(app: App, mut ui: Ui, layout: PhoneLayout) {
     let base = r.bottom() - 62.0
     let first = r.x + 172.0
     if walk.door_ahead(plan) is .Some(door) {
-        let label = if door.room is .Some(id) && plan.space(id) is .Some(room) { "Enter ${room.title()}" } else { "Go outside" }
+        let label = if door.room is .Some(id) && plan.space(id) is .Some(room) { "Enter ${room.title(plan.locale())}" } else { "Go outside" }
         ui.phone_button(house.rect(end - (end - first).min(190.0), base, (end - first).min(190.0), 50.0), .Walk(.Door), Button { title: label, look: .Solid })
         base -= 58.0
     }

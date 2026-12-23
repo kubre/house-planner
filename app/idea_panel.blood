@@ -75,7 +75,7 @@ fn App.idea_options(app: App, mut ui: Ui, mut c: Column) {
         ui.ground_tile(house.rect(tiles.x, tiles.y + (i / 2).to_f64() * 61.0, tiles.w, 56.0).cell(i % 2, 2, 6.0), ground, options.ground == ground)
     }
     ui.option_row(mut c, "BEDROOMS", [Choice { title: if count == 0 { "None" } else { "$count" }, action: .Homes(.Idea(.Bedrooms(count))), active: options.bedrooms == count } for count in 0i32..5])
-    ui.option_row(mut c, "EXTRA SPACES", [Choice { title: kind.label(), action: .Homes(.Idea(.Extra(kind))), active: options.has(kind) } for kind in [house.Kind.Dining, .Office, .Balcony]])
+    ui.option_row(mut c, "EXTRA SPACES", [Choice { title: kind.label(app.design.plan.locale()), action: .Homes(.Idea(.Extra(kind))), active: options.has(kind) } for kind in [house.Kind.Dining, .Office, .Balcony]])
     ui.option_row(mut c, "FLOORS", floor_choices(options, plan.floors))
 }
 
@@ -137,7 +137,7 @@ pub fn App.idea_hint(app: App, action: IdeaAction, tried: Option<Outcome>) -> st
     let options = outcome.plan.requirements
     let subject = match action {
         .Ground(ground) => GROUND_NAMES[ground.index()].clone()
-        .Extra(kind) => "${if options.has(kind) { "Add" } else { "Remove" }} ${kind.label()}"
+        .Extra(kind) => "${if options.has(kind) { "Add" } else { "Remove" }} ${kind.label(app.design.plan.locale())}"
         .Layout(_) => options.layout_name()
         _ => bedrooms_text(options.bedrooms)
     }

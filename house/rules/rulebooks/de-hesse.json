@@ -1,0 +1,349 @@
+{
+ "id": "de-hesse",
+ "covers": "New house in Hesse where the town's plan sets no other distance: distances to the plot edges from the state building code. No coverage, floor area ratio or height limit exists at state level.",
+ "title": "Hessische Bauordnung (HBO), section 6, text valid from 14 October 2025",
+ "date": "2025-10",
+ "short": "Hesse HBO s. 6 (2025)",
+ "url": "https://www.rv.hessenrecht.hessen.de/perma?j=BauO_HE_!_6",
+ "source_kind": "official",
+ "gaps": [
+  {
+   "when": {
+    "form": [
+     "semi"
+    ],
+    "height": [
+     0,
+     6.251
+    ]
+   },
+   "front": {
+    "centre": 2.5,
+    "min": 0
+   },
+   "rear": 2.5,
+   "side1": 0,
+   "side2": 2.5,
+   "quote": 2
+  },
+  {
+   "when": {
+    "form": [
+     "semi"
+    ],
+    "height": [
+     6.251,
+     9.001
+    ]
+   },
+   "front": {
+    "centre": 3.6,
+    "min": 0
+   },
+   "rear": {
+    "pct": 40,
+    "of": "height",
+    "min": 2.5
+   },
+   "side1": 0,
+   "side2": {
+    "pct": 40,
+    "of": "height",
+    "min": 2.5
+   },
+   "quote": 2
+  },
+  {
+   "when": {
+    "form": [
+     "semi"
+    ],
+    "height": [
+     9.001,
+     12.001
+    ]
+   },
+   "front": {
+    "centre": 4.8,
+    "min": 0
+   },
+   "rear": {
+    "pct": 40,
+    "of": "height",
+    "min": 2.5
+   },
+   "side1": 0,
+   "side2": {
+    "pct": 40,
+    "of": "height",
+    "min": 2.5
+   },
+   "quote": 2
+  },
+  {
+   "when": {
+    "form": [
+     "semi"
+    ],
+    "height": [
+     12.001,
+     null
+    ]
+   },
+   "front": {
+    "pct": 40,
+    "of": "height",
+    "min": 2.5
+   },
+   "rear": {
+    "pct": 40,
+    "of": "height",
+    "min": 2.5
+   },
+   "side1": 0,
+   "side2": {
+    "pct": 40,
+    "of": "height",
+    "min": 2.5
+   },
+   "quote": 2
+  },
+  {
+   "when": {
+    "form": [
+     "row"
+    ],
+    "height": [
+     0,
+     6.251
+    ]
+   },
+   "front": {
+    "centre": 2.5,
+    "min": 0
+   },
+   "rear": 2.5,
+   "side1": 0,
+   "side2": 0,
+   "quote": 2
+  },
+  {
+   "when": {
+    "form": [
+     "row"
+    ],
+    "height": [
+     6.251,
+     9.001
+    ]
+   },
+   "front": {
+    "centre": 3.6,
+    "min": 0
+   },
+   "rear": {
+    "pct": 40,
+    "of": "height",
+    "min": 2.5
+   },
+   "side1": 0,
+   "side2": 0,
+   "quote": 2
+  },
+  {
+   "when": {
+    "form": [
+     "row"
+    ],
+    "height": [
+     9.001,
+     12.001
+    ]
+   },
+   "front": {
+    "centre": 4.8,
+    "min": 0
+   },
+   "rear": {
+    "pct": 40,
+    "of": "height",
+    "min": 2.5
+   },
+   "side1": 0,
+   "side2": 0,
+   "quote": 2
+  },
+  {
+   "when": {
+    "form": [
+     "row"
+    ],
+    "height": [
+     12.001,
+     null
+    ]
+   },
+   "front": {
+    "pct": 40,
+    "of": "height",
+    "min": 2.5
+   },
+   "rear": {
+    "pct": 40,
+    "of": "height",
+    "min": 2.5
+   },
+   "side1": 0,
+   "side2": 0,
+   "quote": 2
+  },
+  {
+   "when": {
+    "height": [
+     0,
+     6.251
+    ]
+   },
+   "front": {
+    "centre": 2.5,
+    "min": 0
+   },
+   "rear": 2.5,
+   "side1": 2.5,
+   "side2": 2.5,
+   "quote": 0
+  },
+  {
+   "when": {
+    "height": [
+     6.251,
+     9.001
+    ]
+   },
+   "front": {
+    "centre": 3.6,
+    "min": 0
+   },
+   "rear": {
+    "pct": 40,
+    "of": "height",
+    "min": 2.5
+   },
+   "side1": {
+    "pct": 40,
+    "of": "height",
+    "min": 2.5
+   },
+   "side2": {
+    "pct": 40,
+    "of": "height",
+    "min": 2.5
+   },
+   "quote": 0
+  },
+  {
+   "when": {
+    "height": [
+     9.001,
+     12.001
+    ]
+   },
+   "front": {
+    "centre": 4.8,
+    "min": 0
+   },
+   "rear": {
+    "pct": 40,
+    "of": "height",
+    "min": 2.5
+   },
+   "side1": {
+    "pct": 40,
+    "of": "height",
+    "min": 2.5
+   },
+   "side2": {
+    "pct": 40,
+    "of": "height",
+    "min": 2.5
+   },
+   "quote": 0
+  },
+  {
+   "when": {
+    "height": [
+     12.001,
+     null
+    ]
+   },
+   "front": {
+    "pct": 40,
+    "of": "height",
+    "min": 2.5
+   },
+   "rear": {
+    "pct": 40,
+    "of": "height",
+    "min": 2.5
+   },
+   "side1": {
+    "pct": 40,
+    "of": "height",
+    "min": 2.5
+   },
+   "side2": {
+    "pct": 40,
+    "of": "height",
+    "min": 2.5
+   },
+   "quote": 0
+  }
+ ],
+ "limits": [],
+ "parking": [],
+ "minimums": {
+  "stair_width": 0,
+  "tread": 0,
+  "riser": 0,
+  "bath_area": 0,
+  "bath_width": 0,
+  "wc_area": 0,
+  "wc_width": 0
+ },
+ "counts": {},
+ "slabs": false,
+ "quotes": [
+  {
+   "text": "Die Tiefe der Abstandsfläche beträgt 1. allgemein 0,4 H … In allen Fällen muss die Tiefe der Abstandsflächen mindestens 2,50 m betragen.",
+   "english": "The depth of the distance area is in general 0.4 H. In all cases the depth of the distance areas must be at least 2.50 m.",
+   "url": "https://www.rv.hessenrecht.hessen.de/perma?j=BauO_HE_!_6",
+   "page": "section 6(5) sentences 1 and 4"
+  },
+  {
+   "text": "auch auf öffentlichen Verkehrsflächen, öffentlichen Grünflächen und öffentlichen Wasserflächen liegen, jedoch nur bis zu deren Mitte",
+   "english": "They may also lie on public roads, green areas and water, but only up to their middle.",
+   "url": "https://www.rv.hessenrecht.hessen.de/perma?j=BauO_HE_!_6",
+   "page": "section 6(2)"
+  },
+  {
+   "text": "wenn nach planungsrechtlichen Vorschriften 1. das Gebäude an die Grenze gebaut werden muss oder 2. das Gebäude an die Grenze gebaut werden darf und öffentlich-rechtlich gesichert ist, dass vom Nachbargrundstück angebaut wird.",
+   "english": "No distance area is needed in front of outer walls built on the plot boundary, if planning rules require or allow building on the boundary (where it is only allowed: if it is secured that the neighbour also builds on the boundary).",
+   "url": "https://www.rv.hessenrecht.hessen.de/perma?j=BauO_HE_!_6",
+   "page": "section 6(1)"
+  }
+ ],
+ "not_encoded": [
+  "Your town's plan (Bebauungsplan) or a local statute may ask for other distances and sets building lines, height, storeys, coverage and floor area ratio. Without a plan the houses around yours set the measure. Ask the building office (Bauamt).",
+  "No coverage or floor area ratio is encoded: the federal land use ordinance (BauNVO section 17) only gives guide values for town plans, for residential areas 40 % coverage and a floor area ratio of 1.2.",
+  "Front: the distance area may lie on a public road up to the middle of the road, so the house may stand close to a wide road. On a private road or path the full distance must lie on your own plot. Above 12 m building height the program asks for the full distance without the road.",
+  "H is the height of the wall from the ground plus a share of the roof, measured for each wall. The program uses the building height without a roof, so a steep roof or a gable can need more distance.",
+  "The state lets the distance be rounded down to the next 10 cm. This is not encoded.",
+  "Semi-detached and row houses: building on the shared boundary is only free of distance where the town's plan requires or allows it.",
+  "Garages, carports and small sheds may stand on the boundary within limits of height and length. This is not encoded.",
+  "Two buildings on the same plot need their own distance from each other. This is not encoded.",
+  "Parking places are set by the town or by a separate rule and are not encoded.",
+  "The code only says that stairs must be wide enough for the most people expected. It gives no number, so the program checks no stair size.",
+  "No bathroom or toilet size was found in the parts of the code that were read."
+ ],
+ "confidence": "high"
+}

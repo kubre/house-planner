@@ -1,0 +1,142 @@
+{
+ "id": "lu-luxembourg-city",
+ "covers": "New house in Luxembourg City in residential zone 1 of the existing quarters: detached and semi-detached houses follow sector HAB-1a, row houses follow sector HAB-1b.",
+ "title": "Ville de Luxembourg, PAP « quartiers existants », partie écrite, version coordonnée août 2026",
+ "date": "2026-08",
+ "short": "Luxembourg City HAB-1 (2026)",
+ "url": "https://www.vdl.lu/sites/default/files/media/ni/document/VDL_PE%20PAP%20QE_Mopo%2009_%20texte%20coordonn%C3%A9_2026-06.pdf",
+ "source_kind": "official",
+ "gaps": [
+  {
+   "when": {
+    "form": [
+     "semi"
+    ]
+   },
+   "front": 6,
+   "rear": 12,
+   "side1": 0,
+   "side2": 5,
+   "quote": 2
+  },
+  {
+   "when": {
+    "form": [
+     "row"
+    ]
+   },
+   "front": 5,
+   "rear": 12,
+   "side1": 0,
+   "side2": 0,
+   "quote": 3
+  },
+  {
+   "when": {},
+   "front": 6,
+   "rear": 12,
+   "side1": 5,
+   "side2": 5,
+   "quote": 1
+  }
+ ],
+ "limits": [
+  {
+   "when": {
+    "form": [
+     "row"
+    ]
+   },
+   "height": 7.5,
+   "quote": 6
+  },
+  {
+   "when": {},
+   "height": 6,
+   "quote": 5
+  }
+ ],
+ "parking": [],
+ "minimums": {
+  "stair_width": 0,
+  "tread": 0,
+  "riser": 0,
+  "bath_area": 0,
+  "bath_width": 0,
+  "wc_area": 0,
+  "wc_width": 0
+ },
+ "counts": {},
+ "slabs": false,
+ "quotes": [
+  {
+   "text": "En l’absence d’alignement des façades sur rue, le recul sur la limite cadastrale antérieure est fixé à 6 mètres pour les secteurs [HAB-1•a] et à 5 mètres pour les secteurs [HAB-1•b] et [HAB-1•c].",
+   "english": "Where the houses do not stand in one line along the street, the distance to the front boundary is 6 m in sector HAB-1a and 5 m in sectors HAB-1b and HAB-1c.",
+   "url": "https://www.vdl.lu/sites/default/files/media/ni/document/VDL_PE%20PAP%20QE_Mopo%2009_%20texte%20coordonn%C3%A9_2026-06.pdf",
+   "page": "article B.3.2.1, page 27"
+  },
+  {
+   "text": "les constructions principales doivent observer un recul moyen sur les limites cadastrales latérales d’au moins 5 mètres, sans que le point le plus rapproché de la construction ne puisse être distant de moins de 3 mètres de la limite cadastrale latérale.",
+   "english": "In sector HAB-1a main buildings must keep an average distance of at least 5 m to the side boundaries, and no point may be closer than 3 m.",
+   "url": "https://www.vdl.lu/sites/default/files/media/ni/document/VDL_PE%20PAP%20QE_Mopo%2009_%20texte%20coordonn%C3%A9_2026-06.pdf",
+   "page": "article B.3.2.2 a), page 28"
+  },
+  {
+   "text": "Les constructions principales peuvent être implantées sans recul sur une limite cadastrale latérale à condition que les deux terrains limitrophes soient destinés à recevoir la construction de deux maisons jumelées ou qu’il y ait un pignon nu en attente.",
+   "english": "Main buildings may stand on one side boundary if both plots are meant for two semi-detached houses or a bare gable wall is waiting there.",
+   "url": "https://www.vdl.lu/sites/default/files/media/ni/document/VDL_PE%20PAP%20QE_Mopo%2009_%20texte%20coordonn%C3%A9_2026-06.pdf",
+   "page": "article B.3.2.2 a), page 28"
+  },
+  {
+   "text": "Dans les secteurs [HAB-1•b] et [HAB-1•c], les constructions principales doivent être implantées sur les limites cadastrales latérales de deux places à bâtir adjacentes",
+   "english": "In sectors HAB-1b and HAB-1c main buildings must stand on the side boundaries of two neighbouring plots, with some exceptions.",
+   "url": "https://www.vdl.lu/sites/default/files/media/ni/document/VDL_PE%20PAP%20QE_Mopo%2009_%20texte%20coordonn%C3%A9_2026-06.pdf",
+   "page": "article B.3.2.2 b), page 28"
+  },
+  {
+   "text": "doivent observer un recul moyen sur la limite cadastrale postérieure d'au moins 12 mètres sans que le point le plus rapproché de la construction ne puisse être distant de moins de 8 mètres de cette limite cadastrale.",
+   "english": "Main buildings must keep an average distance of at least 12 m to the rear boundary, and no point may be closer than 8 m.",
+   "url": "https://www.vdl.lu/sites/default/files/media/ni/document/VDL_PE%20PAP%20QE_Mopo%2009_%20texte%20coordonn%C3%A9_2026-06.pdf",
+   "page": "article B.3.2.3 a), page 29"
+  },
+  {
+   "text": "Dans les secteurs [HAB-1•a], la hauteur à la corniche de la façade ne peut être supérieure à 6 mètres.",
+   "english": "In sector HAB-1a the height of the front up to the eaves may not be more than 6 m.",
+   "url": "https://www.vdl.lu/sites/default/files/media/ni/document/VDL_PE%20PAP%20QE_Mopo%2009_%20texte%20coordonn%C3%A9_2026-06.pdf",
+   "page": "article B.3.4, page 30"
+  },
+  {
+   "text": "Dans les secteurs [HAB-1•b], la hauteur à la corniche de la façade ne peut être supérieure à 7,50 mètres.",
+   "english": "In sector HAB-1b the height of the front up to the eaves may not be more than 7.50 m.",
+   "url": "https://www.vdl.lu/sites/default/files/media/ni/document/VDL_PE%20PAP%20QE_Mopo%2009_%20texte%20coordonn%C3%A9_2026-06.pdf",
+   "page": "article B.3.4, page 30"
+  },
+  {
+   "text": "que leur saillie ne dépasse pas 1,50 mètre à mesurer à partir du plan de la façade",
+   "english": "Balconies may project at most 1.50 m from the front.",
+   "url": "https://www.vdl.lu/sites/default/files/media/ni/document/VDL_PE%20PAP%20QE_Mopo%2009_%20texte%20coordonn%C3%A9_2026-06.pdf",
+   "page": "article B.2.5.2, page 23"
+  },
+  {
+   "text": "qu’ils respectent un recul de 1,90 mètre sur les limites cadastrales latérales",
+   "english": "Balconies must keep 1.90 m to the side boundaries.",
+   "url": "https://www.vdl.lu/sites/default/files/media/ni/document/VDL_PE%20PAP%20QE_Mopo%2009_%20texte%20coordonn%C3%A9_2026-06.pdf",
+   "page": "article B.2.5.2, page 23"
+  }
+ ],
+ "not_encoded": [
+  "This is the City of Luxembourg only. Every other town in the country has its own plan.",
+  "Look up your sector first on the city's map (PAP QE). Sectors HAB-1c (8.5 m to the eaves), HAB-1k and HAB-1k+ and the protected old quarters have other numbers.",
+  "Front: where the houses on the street stand in one line, your house must follow that line. The program uses 6 m and 5 m, which hold where there is no such line.",
+  "Side and rear distances are averages. A part of the house may come closer, to 3 m at the side and 8 m at the rear, if the rest stands further away. The program asks for the average everywhere.",
+  "On a short plot a house of 9 m depth is always allowed, whatever is left at the rear. This is not encoded.",
+  "The main house may be at most 20 m deep in HAB-1a and 13 m in HAB-1b. This is not encoded.",
+  "A row house must keep 4 m on average at the side in some cases, for example next to a neighbour who has to keep a distance. This is not encoded.",
+  "The height counts to the eaves (corniche). A flat roof edge may be 0.30 m higher. Roof storeys have their own rules, which are not encoded.",
+  "One low extension at the back, up to 4 m deep and 4.5 m high, is allowed if 8 m stay free. This is not encoded.",
+  "All balconies together may be at most 10 percent of the floor area of the home. This is not encoded.",
+  "No coverage or floor area ratio was found in the text for this zone.",
+  "Parking places and stair and bathroom sizes were not read and are not encoded."
+ ],
+ "confidence": "high"
+}

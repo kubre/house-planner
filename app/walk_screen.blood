@@ -253,7 +253,7 @@ fn position_on_land(plot: house.Plot, at: house.Point) -> str {
 }
 
 fn walked_place(plan: house.Plan, walk: model.Walk) -> str {
-    if walk.room is .Some(id) && plan.space(id) is .Some(room) { return room.title() }
+    if walk.room is .Some(id) && plan.space(id) is .Some(room) { return room.title(plan.locale()) }
     if plan.spaces.is_empty() { return position_on_land(plan.plot, walk.position) }
     if plan.plot.contains(walk.position, .Land) { "Outside" } else { "Road" }
 }
@@ -319,7 +319,7 @@ fn App.draw_walk(mut app: App, mut ui: Ui) {
     ui.button(house.rect(112.0, r.y + 14.0, 89.0, 34.0), .Export(.Save(.Photo)), Button { title: "Photo", icon: .Some(.Camera), tip: "Save this view without the buttons (P)" })
     if walk.room is .Some(_) && !walk.is_climbing() { ui.button(house.rect(14.0, r.y + 55.0, 111.0, 36.0), .Walk(.EditRoom), Button { title: "Edit room", icon: .Some(.Pencil) }) }
     if walk.door_ahead(plan) is .Some(door) {
-        let title = if door.room is .Some(id) && plan.space(id) is .Some(room) { "Enter ${room.title()}" } else { "Go outside" }
+        let title = if door.room is .Some(id) && plan.space(id) is .Some(room) { "Enter ${room.title(plan.locale())}" } else { "Go outside" }
         ui.button(house.rect(ui.width * 0.5 - 89.0, r.bottom() - 53.0, 178.0, 39.0), .Walk(.Door), Button { title, icon: .Some(.Arrow), look: .Solid, tip: "Walk through this door (Enter)" })
     }
     if plan.spaces.is_empty() && app.walk_picture_view() is .Some(view) && app.light_picture.is_ready(view) { app.draw_edge_labels(mut ui, view, walk) }

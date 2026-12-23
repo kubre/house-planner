@@ -1,0 +1,98 @@
+{
+ "id": "us-raleigh",
+ "covers": "Raleigh detached house by lot size: lots of 10,000 sq ft (929 sq m) or more follow zone R-4, smaller lots follow R-6 and R-10. Look up your real zone; the same lot can be in either.",
+ "title": "Raleigh Unified Development Ordinance, Sec. 2.2.1 Detached House (online text, December 2026)",
+ "date": "2026-12",
+ "short": "Raleigh R-4, R-6, R-10 (2026)",
+ "url": "https://udo.raleighnc.gov/sec-221-detached-house",
+ "source_kind": "official",
+ "gaps": [
+  {
+   "when": {
+    "area": [
+     0,
+     929.03
+    ]
+   },
+   "front": 3.048,
+   "rear": 6.096,
+   "side1": 1.524,
+   "side2": 1.524,
+   "quote": 0
+  },
+  {
+   "when": {
+    "area": [
+     929.03,
+     null
+    ]
+   },
+   "front": 6.096,
+   "rear": 9.144,
+   "side1": 3.048,
+   "side2": 3.048,
+   "quote": 1
+  }
+ ],
+ "limits": [
+  {
+   "when": {},
+   "height": 12.192,
+   "quote": 2
+  }
+ ],
+ "parking": [],
+ "minimums": {
+  "stair_width": 0,
+  "tread": 0,
+  "riser": 0.20955,
+  "bath_area": 0,
+  "bath_width": 0,
+  "wc_area": 0,
+  "wc_width": 0
+ },
+ "counts": {},
+ "slabs": false,
+ "quotes": [
+  {
+   "text": "[R-6 and R-10 columns] Area (min) 6,000 sf, 4,000 sf; From primary street (min) 10', 10'; From side lot line (min) 5', 5'; From rear lot line (min) 20', 20'",
+   "english": "",
+   "url": "https://udo.raleighnc.gov/sec-221-detached-house",
+   "page": "Sec. 2.2.1, rows A1, B1, B3, B4"
+  },
+  {
+   "text": "[R-4 column] Area (min) 10,000 sf; From primary street (min) 20'; From side lot line (min) 10'; From rear lot line (min) 30'",
+   "english": "",
+   "url": "https://udo.raleighnc.gov/sec-221-detached-house",
+   "page": "Sec. 2.2.1, rows A1, B1, B3, B4"
+  },
+  {
+   "text": "Principal building (max) | 40'/ 3 stories | 40'/ 3 stories | 40'/ 3 stories | 40'/ 3 stories",
+   "english": "",
+   "url": "https://udo.raleighnc.gov/sec-221-detached-house",
+   "page": "Sec. 2.2.1, row D1"
+  },
+  {
+   "text": "Balconies ... may extend up to 6 feet into a required setback, provided that the landing is at least 3 feet from the vertical plane of any lot line.",
+   "english": "",
+   "url": "https://udo.raleighnc.gov/sec-154-building-setbacks",
+   "page": "Sec. 1.5.4.D"
+  },
+  {
+   "text": "R311.7.5.1 Risers. The riser height shall be not more than 81/4 inches.",
+   "english": "",
+   "url": "https://www.ncosfm.gov/residential/0311751-risers-adjoining-cross-sloped-paved-surface/open",
+   "page": "North Carolina Residential Code, State Fire Marshal interpretation"
+  }
+ ],
+ "not_encoded": [
+  "Older streets (zones R-4, R-6, R-10): the front must also lie within the range of the closest houses, and side walls may be only 25 ft high at the side gap line, rising 1 ft for each foot farther in (Sec. 2.2.7).",
+  "At most 3 stories.",
+  "Side facing a second street: 20 ft in R-4, 10 ft in R-6 and R-10.",
+  "Zone R-2 (lots of 20,000 sq ft) has the same gaps and height as R-4.",
+  "No lot coverage, floor area ratio or least number of parking spaces is set for a detached house.",
+  "The smallest stair width and step depth of the state residential code were not found in an open official text, so the program does not check stairs.",
+  "The bathroom and toilet sizes were not found as a minimum room size in the text that was read, so none is given."
+ ],
+ "confidence": "high"
+}

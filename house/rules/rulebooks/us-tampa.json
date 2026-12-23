@@ -1,0 +1,92 @@
+{
+ "id": "us-tampa",
+ "covers": "Tampa detached house by lot size: lots of 6,000 sq ft (557 sq m) or more follow zone RS-60, smaller lots follow RS-50. Look up your real zone; the only difference is the front gap.",
+ "title": "City of Tampa, Land Development Code Assessment, Table II-3 Current Zoning Districts (February 2025), with Variance Review Board records of 2025 and 2026",
+ "date": "2026-05",
+ "short": "Tampa RS-50 and RS-60 (2026)",
+ "url": "https://www.tampa.gov/sites/default/files/document/2025/tampa-ldc-assessment-public-draft-feb-2025.pdf",
+ "source_kind": "official",
+ "gaps": [
+  {
+   "when": {
+    "area": [
+     0,
+     557.41
+    ]
+   },
+   "front": 6.096,
+   "rear": 6.096,
+   "side1": 2.1336,
+   "side2": 2.1336,
+   "quote": 0
+  },
+  {
+   "when": {
+    "area": [
+     557.41,
+     null
+    ]
+   },
+   "front": 7.62,
+   "rear": 6.096,
+   "side1": 2.1336,
+   "side2": 2.1336,
+   "quote": 1
+  }
+ ],
+ "limits": [
+  {
+   "when": {},
+   "height": 10.668,
+   "quote": 2
+  }
+ ],
+ "parking": [],
+ "minimums": {
+  "stair_width": 0.9144,
+  "tread": 0.254,
+  "riser": 0.19685,
+  "bath_area": 0,
+  "bath_width": 0,
+  "wc_area": 0,
+  "wc_width": 0
+ },
+ "counts": {},
+ "slabs": false,
+ "quotes": [
+  {
+   "text": "RS-50: Min. lot area 5,000 sf; Min. lot width 50 ft; Min. front yard: 20 ft; Min. side yard: 7 ft; Max. height: 35 ft. ... [rear, board minutes of 12 May 2026, RS-60 case under the same table, Code Section 27-156] Reduce rear yard setback from 20 feet to 3 feet.",
+   "english": "",
+   "url": "https://www.tampa.gov/sites/default/files/document/2025/tampa-ldc-assessment-public-draft-feb-2025.pdf",
+   "page": "Assessment Table II-3; rear gap from https://www.tampa.gov/sites/default/files/document/2026/vrb-may-12-2026-minutes-ada.pdf"
+  },
+  {
+   "text": "RS-60: Min. lot area 6,000 sf; Min. lot width 50 ft; Min. front yard: 25 ft; Min. side yard: 7 ft; Max. height: 35 ft. ... [RS-60 case VRB-26-60, Code Section 27-156] Reduce side yard setback from 7 feet to 3 feet ... Reduce rear yard setback from 20 feet to 3 feet.",
+   "english": "",
+   "url": "https://www.tampa.gov/sites/default/files/document/2025/tampa-ldc-assessment-public-draft-feb-2025.pdf",
+   "page": "Assessment Table II-3; case VRB-26-60 in https://www.tampa.gov/sites/default/files/document/2026/vrb-may-12-2026-minutes-ada.pdf"
+  },
+  {
+   "text": "RS-60 ... Max. height: 35 ft ... RS-50 ... Max. height: 35 ft",
+   "english": "",
+   "url": "https://www.tampa.gov/sites/default/files/document/2025/tampa-ldc-assessment-public-draft-feb-2025.pdf",
+   "page": "Assessment Table II-3"
+  },
+  {
+   "text": "Stairways shall be not less than 36\" in clear width at all points above the permitted handrail height FBC (311.7.1) ... The riser height shall not be more than 7-3/4\". ... The tread depth shall be not less than 10\". ... FBC (R311.7.5.2)",
+   "english": "",
+   "url": "https://www.jacksonville.gov/getContentAsset/4f1463b3-e7cf-4801-911b-aefeb3dac835/135b97c9-84fa-4e82-b956-0fbccec4aa1f/Mobile-Home-Egress-Requirements-Rev-3-30-2026.pdf?language=en",
+   "page": "City of Jacksonville sheet of 30 March 2026 quoting the Florida Building Code, Residential, items 6, 7 and 11"
+  }
+ ],
+ "not_encoded": [
+  "The code itself could not be opened, so the numbers come from the city's own summary table and its board records.",
+  "A new code that joins RS-50 and RS-60 into one zone was a public draft in February 2026. Check whether it is in force.",
+  "The parking rule for a house was not found in a text that could be opened.",
+  "Corner lots and old narrow lots have extra rules that were not read.",
+  "Lot coverage and floor area ratio are not in the table that was read.",
+  "The stair numbers come from a City of Jacksonville sheet for mobile homes that quotes the statewide Florida Building Code, Residential, section R311.7.",
+  "The bathroom and toilet sizes were not found as a minimum room size in the text that was read, so none is given."
+ ],
+ "confidence": "medium"
+}

@@ -1,0 +1,137 @@
+{
+ "id": "us-washington-dc",
+ "covers": "Washington DC. Detached house: zone R-1B. Semi-detached and row house: zone R-3. The front gap follows the neighbours and is not a number.",
+ "title": "District of Columbia Municipal Regulations, Title 11 (Zoning Regulations of 2016), Subtitle D Chapter 2",
+ "date": "2026-07",
+ "short": "Washington DC R-1B and R-3 (2026)",
+ "url": "https://www.dcregs.dc.gov/Common/DCMR/RuleList.aspx?ChapterNum=11-D2",
+ "source_kind": "official",
+ "gaps": [
+  {
+   "when": {
+    "form": [
+     "detached"
+    ]
+   },
+   "rear": 7.62,
+   "side1": 2.4384,
+   "side2": 2.4384,
+   "quote": 0
+  },
+  {
+   "when": {
+    "form": [
+     "semi"
+    ]
+   },
+   "rear": 6.096,
+   "side1": 0.0,
+   "side2": 1.524,
+   "quote": 1
+  },
+  {
+   "when": {
+    "form": [
+     "row"
+    ]
+   },
+   "rear": 6.096,
+   "side1": 0.0,
+   "side2": 0.0,
+   "quote": 2
+  }
+ ],
+ "limits": [
+  {
+   "when": {
+    "form": [
+     "detached"
+    ]
+   },
+   "cover": 40,
+   "height": 12.192,
+   "quote": 3
+  },
+  {
+   "when": {
+    "form": [
+     "semi"
+    ]
+   },
+   "cover": 40,
+   "height": 12.192,
+   "quote": 3
+  },
+  {
+   "when": {
+    "form": [
+     "row"
+    ]
+   },
+   "cover": 60,
+   "height": 12.192,
+   "quote": 4
+  }
+ ],
+ "parking": [],
+ "minimums": {
+  "stair_width": 0.9144,
+  "tread": 0.2286,
+  "riser": 0.20955,
+  "bath_area": 0,
+  "bath_width": 0,
+  "wc_area": 0,
+  "wc_width": 0
+ },
+ "counts": {},
+ "slabs": false,
+ "quotes": [
+  {
+   "text": "R-1 | 25 [minimum rear yard, ft.]. Two (2) side yards, each a minimum of eight feet (8 ft.) in width, shall be provided for all detached buildings.",
+   "english": "",
+   "url": "https://www.dcregs.dc.gov/Common/DCMR/RuleList.aspx?ChapterNum=11-D2",
+   "page": "11-D DCMR 207.1 and 208.2"
+  },
+  {
+   "text": "R-3 | 20 [minimum rear yard, ft.]. In any of the R-3 zones, one (1) side yard, a minimum of five feet (5 ft.) in width, shall be provided for all semi-detached buildings.",
+   "english": "",
+   "url": "https://www.dcregs.dc.gov/Common/DCMR/RuleList.aspx?ChapterNum=11-D2",
+   "page": "11-D DCMR 207.1 and 208.4"
+  },
+  {
+   "text": "R-3 | 20 [minimum rear yard, ft.]. No side yards are required for row buildings.",
+   "english": "",
+   "url": "https://www.dcregs.dc.gov/Common/DCMR/RuleList.aspx?ChapterNum=11-D2",
+   "page": "11-D DCMR 207.1 and 208.5"
+  },
+  {
+   "text": "R-1 | 40 | 3; R-3 | 40 | 3 [maximum height in ft., maximum number of stories]. R-1, R-2: All Other Structures | 40; R-3: All Other Structures | 40 [maximum percentage of lot occupancy].",
+   "english": "",
+   "url": "https://www.dcregs.dc.gov/Common/DCMR/RuleList.aspx?ChapterNum=11-D2",
+   "page": "11-D DCMR 203.2 and 210.1"
+  },
+  {
+   "text": "R-3 | 40 | 3 [maximum height in ft., maximum number of stories]. R-3: Single Household Row Building | 60 [maximum percentage of lot occupancy].",
+   "english": "",
+   "url": "https://www.dcregs.dc.gov/Common/DCMR/RuleList.aspx?ChapterNum=11-D2",
+   "page": "11-D DCMR 203.2 and 210.1"
+  },
+  {
+   "text": "The minimum width of a stairway is 36 inches. [Figure 37: Treads and Risers] 9\" min. tread; 8 1/4\" max riser",
+   "english": "",
+   "url": "https://dob.dc.gov/sites/default/files/dc/sites/dob/publication/attachments/Deck%20Guide%20-%202017%20Construction%20Codes.pdf",
+   "page": "Department of Buildings Deck Guide, 2017 Construction Codes, stairs page and Figure 37"
+  }
+ ],
+ "not_encoded": [
+  "Front gap: the front of a detached house must stand within the range of the existing houses on the same side of the street in the block. A row or semi-detached house must line up with one of the two next-door houses. No number can be given.",
+  "At most 3 stories.",
+  "A row or semi-detached house may not reach more than 10 ft (3.05 m) past the rear wall of the next-door house.",
+  "Parking: one space per house, but none if the lot has no open public alley at least 10 ft wide, so no row is given.",
+  "Part of the lot must let rain water through: 50% in R-1, 30% in R-2, 20% in R-3.",
+  "Many row house streets are in RF zones or historic districts, which have other numbers.",
+  "The stair numbers come from the city's guide for house decks, which follows the same residential code.",
+  "The bathroom and toilet sizes were not found as a minimum room size in the text that was read, so none is given."
+ ],
+ "confidence": "medium"
+}

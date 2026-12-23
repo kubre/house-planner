@@ -1,0 +1,70 @@
+{
+ "id": "fi",
+ "covers": "New house in Finland outside a detailed town plan area (asemakaava): distance to land of others from the national decree. Inside a town plan area the plan sets distances, height and floor area.",
+ "title": "Land Use and Building Decree 895/1999, section 57, with the Building Act 751/2023, section 45",
+ "date": "2026-12",
+ "short": "Finland outside town plans (2026)",
+ "url": "https://www.finlex.fi/fi/lainsaadanto/1999/895",
+ "source_kind": "official",
+ "gaps": [
+  {
+   "when": {},
+   "front": 5,
+   "rear": 5,
+   "side1": 5,
+   "side2": 5,
+   "quote": 0
+  }
+ ],
+ "limits": [],
+ "parking": [],
+ "minimums": {
+  "stair_width": 0.85,
+  "tread": 0,
+  "riser": 0,
+  "bath_area": 0,
+  "bath_width": 0,
+  "wc_area": 0,
+  "wc_width": 0
+ },
+ "counts": {},
+ "slabs": false,
+ "quotes": [
+  {
+   "text": "Rakennusta ei saa asemakaava-alueen ulkopuolella ilman asianomaisen suostumusta rakentaa viittä metriä lähemmäksi toisen omistamaa tai hallitsemaa maata eikä kymmentä metriä lähemmäksi rakennusta, joka on toisen omistamalla tai hallitsemalla maalla, ellei siihen ole erityistä syytä.",
+   "english": "Outside a town plan area a building may not be built, without consent, closer than five metres to land owned or held by someone else, nor closer than ten metres to a building on such land, unless there is a special reason.",
+   "url": "https://www.finlex.fi/fi/lainsaadanto/1999/895",
+   "page": "decree 895/1999, section 57"
+  },
+  {
+   "text": "rakennukset voidaan sijoittaa vähintään neljän metrin etäisyydelle kiinteistön rajasta",
+   "english": "The buildings can be placed at least four metres from the boundary of the property.",
+   "url": "https://www.finlex.fi/fi/lainsaadanto/2023/751",
+   "page": "Building Act 751/2023, section 45, conditions outside a town plan area"
+  },
+  {
+   "text": "rakennuspaikka on kooltaan vähintään 1 000 neliömetriä",
+   "english": "The building plot is at least 1,000 square metres.",
+   "url": "https://www.finlex.fi/fi/lainsaadanto/2023/751",
+   "page": "Building Act 751/2023, section 45"
+  },
+  {
+   "text": "Poistumisalueen sisäisen portaan vähimmäisleveys on 0,85 metriä.",
+   "english": "The smallest width of stairs inside an exit area (for example a home) is 0.85 m.",
+   "url": "https://www.finlex.fi/fi/lainsaadanto/saadoskokoelma/2017/1007",
+   "page": "decree 1007/2017 on safety of use of buildings"
+  }
+ ],
+ "not_encoded": [
+  "Inside a town plan area (asemakaava), where most city plots lie, the plan sets distances, height and floor area. Ask the building office of the town.",
+  "The Building Act of 2025 itself asks for 4 m to the boundary. The older decree, still listed as valid, asks for 5 m unless the neighbour agrees. The program uses 5 m.",
+  "Keep 10 m to a house on the next plot unless the owner agrees. This is not encoded.",
+  "Outside a town plan area the plot must have at least 1,000 square metres. This is not encoded.",
+  "Along state roads (maantie) the protected strip of the road law must also stay free. This is not encoded.",
+  "The building ordinance of the town (rakennusjärjestys) can set coverage, height and other distances.",
+  "Stairs: the decree gives no number for step height and depth inside a home.",
+  "No bathroom or toilet size was read.",
+  "Changes to the Building Act (1233/2026) partly start on 1 January 2027. Check again then."
+ ],
+ "confidence": "medium"
+}

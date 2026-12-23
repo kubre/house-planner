@@ -77,8 +77,15 @@ pub fn refresh_place(mut plan: house.Plan) -> bool { follow_place(mut plan) && w
 
 pub fn choose_place(mut plan: house.Plan, place: Option<Place>) {
     let had_rules = has_rules(plan.plot)
-    plan.plot.place = if place is .Some(chosen) { chosen.code() } else { 0 }
-    if place is .None { return }
+    let .Some(chosen) = place else {
+        plan.plot.place = plan.plot.own_rules_place()
+        return
+    }
+    let before = plan.locale()
+    let usual_latitude = if Place.with_code(plan.plot.place) is .Some(old) { old.latitude() } else { INDIAN_LATITUDE }
+    plan.plot.place = chosen.code()
+    if plan.locale() != before { plan.metric = plan.locale().uses_metres() }
+    plan.plot.sun.latitude = if chosen.latitude() == usual_latitude { plan.plot.sun.latitude.abs() } else { chosen.latitude() }
     if !house_forms(plan.plot).contains(plan.plot.form) { plan.plot.form = .Detached }
     if has_rules(plan.plot) {
         if plan.plot.setback_mode == .Ignore { plan.plot.setback_mode = .Warn }

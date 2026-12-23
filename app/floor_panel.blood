@@ -62,7 +62,7 @@ fn App.kind_tile(app: App, mut ui: Ui, r: house.Rect, kind: house.Kind) {
     if kind == .Custom { ui.canvas.dash(3.0, 3.0) }
     ui.frame(picture, if active || hover { ACCENT } else { canvas.rgb(0x8b999e) }, 1.0, 2.0)
     ui.canvas.solid()
-    ui.words(kind.label(), r.mid_x(), r.bottom() - 11.0, Words { size: 12.5, color: if hover { ACCENT } else { INK }, bold: hover || active, align: 0.5, fit: r.w - 3.0 })
+    ui.words(kind.label(app.design.plan.locale()), r.mid_x(), r.bottom() - 11.0, Words { size: 12.5, color: if hover { ACCENT } else { INK }, bold: hover || active, align: 0.5, fit: r.w - 3.0 })
     ui.target(r, .Room(.Add(kind)))
 }
 

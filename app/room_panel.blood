@@ -44,10 +44,10 @@ fn App.room_heading(app: App, mut ui: Ui, mut c: Column, room: house.Space) {
     let measured = room.is_enclosed() || room.kind.is_deck()
     let title = c.take(35.0)
     if app.is_typing(.RoomName) {
-        app.field(mut ui, house.rect(title.x, title.y - 6.0, title.w - 44.0, 40.0), .RoomName, room.title())
+        app.field(mut ui, house.rect(title.x, title.y - 6.0, title.w - 44.0, 40.0), .RoomName, room.title(plan.locale()))
     } else {
         let w = title.w - (if measured { 136.0 } else { 60.0 })
-        ui.words(room.title(), title.x, title.y + 14.0, Words { size: 18.0, bold: true, fit: w })
+        ui.words(room.title(plan.locale()), title.x, title.y + 14.0, Words { size: 18.0, bold: true, fit: w })
         ui.target(house.rect(title.x, title.y, w, 30.0), .Type(.RoomName))
         if measured { ui.size_basis(house.rect(title.right() - 127.0, title.y - 3.0, 86.0, 34.0), app.preferences.inside_sizes) }
     }
@@ -136,7 +136,7 @@ fn App.wall_rows(app: App, mut ui: Ui, mut c: Column, room: house.Space) {
         let r = c.take(36.0)
         if ui.hovers(r) { ui.fill(r, ACCENT_LIGHT, 3.0) }
         ui.words(shared.side.title(), r.x + 4.0, r.y + 18.0, Words { size: 12.0, color: MUTED, fit: 44.0 })
-        ui.words(other.title(), r.x + 53.0, r.y + 18.0, Words { size: 13.0, bold: true, fit: r.w - 143.0 })
+        ui.words(other.title(plan.locale()), r.x + 53.0, r.y + 18.0, Words { size: 13.0, bold: true, fit: r.w - 143.0 })
         ui.words(state, r.right() - 23.0, r.y + 18.0, Words { size: 12.0, color: ACCENT, bold: true, align: 1.0, fit: 65.0 })
         ui.line(house.point(r.right() - 13.0, r.y + 14.0), house.point(r.right() - 9.0, r.y + 18.0), ACCENT, 1.6)
         ui.line(house.point(r.right() - 9.0, r.y + 18.0), house.point(r.right() - 13.0, r.y + 22.0), ACCENT, 1.6)
@@ -156,7 +156,7 @@ fn App.link_rows(app: App, mut ui: Ui, mut c: Column, room: house.Space) {
         if ui.hovers(jump) { ui.fill(jump, ACCENT_LIGHT, 7.0) }
         ui.target(jump, .Room(.Follow(other.id)), "Go to this space")
         ui.dot(house.point(r.x + 7.0, r.y + 16.0), 5.0, canvas.rgb(other.kind.traits().ink))
-        ui.words(other.title(), r.x + 21.0, r.y + 16.0, Words { size: 13.0, bold: true, fit: r.w - 111.0 })
+        ui.words(other.title(plan.locale()), r.x + 21.0, r.y + 16.0, Words { size: 13.0, bold: true, fit: r.w - 111.0 })
         ui.words(plan.level_name(other.floor), r.right() - 36.0, r.y + 16.0, Words { size: 12.0, color: MUTED, align: 1.0 })
         ui.button(house.rect(r.right() - 28.0, r.y + 2.0, 28.0, 28.0), .Room(.Unlink(other.id)), Button { icon: .Some(.Close), look: .Plain, tip: "Remove connection" })
     }

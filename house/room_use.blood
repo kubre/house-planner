@@ -63,7 +63,7 @@ pub fn Plan.room_use(p: Plan, room: Space) -> RoomUse {
     if p.misfit(room) is .Some(reason) { return RoomUse { text: reason.name().clone(), good: false } }
     if room.kind == .Stairs {
         let tread = p.stair_run(room).tread
-        let good = tread >= mm(250.0) - EPSILON
+        let good = tread >= p.plot.least_tread() - EPSILON
         return RoomUse { text: "${if good { "Easy climb" } else { "Steep climb" }}: ${short_length(tread, p.metric)} steps", good }
     }
     if room.kind == .Passage {

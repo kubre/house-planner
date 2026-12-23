@@ -99,7 +99,7 @@ fn App.draw_walk_map(app: App, mut ui: Ui, map: View, walk: model.Walk) {
         let here = walk.room == .Some(room.id)
         ui.fill(place, canvas.rgb(if here { 0x56aaa9 } else { room.kind.traits().fill }))
         ui.frame(place, DARK, 1.5)
-        if place.w > 30.0 && place.h > 15.0 && !here { ui.words(room.title(), place.mid_x(), place.mid_y(), Words { size: 10.0, color: DARK, bold: true, align: 0.5, fit: place.w - 5.0 }) }
+        if place.w > 30.0 && place.h > 15.0 && !here { ui.words(room.title(plan.locale()), place.mid_x(), place.mid_y(), Words { size: 10.0, color: DARK, bold: true, align: 0.5, fit: place.w - 5.0 }) }
     }
     for passage in walk.way.passages {
         let door = passage.door

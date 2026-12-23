@@ -167,7 +167,7 @@ pub fn draw_sample(mut c: canvas.Canvas, kind: house.Kind, frame: house.Rect, sc
     floor(mut c, house.Space { kind, decor: decor.clone() }, locale, size)
     if kind == .Stairs {
         let inside = house.rect(0.0, 0.0, size.width, size.depth).inset(house.INSIDE_WALL)
-        stair_steps(mut c, house.StairForm.Automatic.run(size.width, size.depth, inside))
+        stair_steps(mut c, house.StairForm.Automatic.run(size.width, size.depth, inside, house.mm(250.0)))
     } else {
         let set = decor.fittings(kind, size.width, size.depth)
         for item in set.pieces { draw_fitting(mut c, item, set.setup, decor) }

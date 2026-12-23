@@ -207,7 +207,7 @@ fn App.draw_room_details(app: App, mut ui: Ui, mut c: Column) {
         for part in [edit, walk] { if ui.hovers(part) { ui.fill(part, ACCENT_LIGHT, 3.0) } }
         ui.rule(r.x, r.bottom() - 0.5, r.w)
         ui.fill(house.rect(r.x + 2.0, r.mid_y() - 9.0, 4.0, 18.0), canvas.rgb(room.kind.traits().ink), 1.0)
-        ui.words(room.title(), r.x + 13.0, r.mid_y(), Words { bold: true, fit: edit.w * 0.36 })
+        ui.words(room.title(plan.locale()), r.x + 13.0, r.mid_y(), Words { bold: true, fit: edit.w * 0.36 })
         ui.words("${house.short_length(net.w, plan.metric)} × ${house.short_length(net.h, plan.metric)}", r.x + edit.w * 0.59, r.mid_y(), Words { size: 13.0, color: MUTED, align: 0.5, fit: edit.w * 0.38 })
         ui.words(exact_area(net.area(), plan.metric, decimals), edit.right() - 4.0, r.mid_y(), Words { size: 13.0, bold: true, align: 1.0, fit: edit.w * 0.22 })
         ui.icon(.Eye, walk.center(), ACCENT, 20.0)
@@ -287,7 +287,7 @@ fn App.draw_details_sheet(app: App, mut ui: Ui, r: house.Rect) {
     for room in plan.spaces {
         if room.floor != floor { continue }
         let note = if app.details_view.tab == .Rooms { RoomNote { text: house.area_text(measured_room(plan, room, app.details_view.inside).area(), plan.metric) } } else { RoomNote { text: room.bounds.size(0).text(plan.metric) } }
-        ui.room_label(room, view, .Some(note), true)
+        ui.room_label(room, plan.locale(), view, .Some(note), true)
     }
     app.draw_gap_labels(mut ui, plan, floor, view)
     app.draw_site(mut ui, view)

@@ -61,10 +61,10 @@ fn Decor.suggest_kitchen(mut d: Decor, r: Rect, style: HomeStyle, compact: bool)
     if compact { d.tile = .Matching }
 }
 
-fn Decor.suggest_bath(mut d: Decor, style: HomeStyle) {
+fn Decor.suggest_bath(mut d: Decor, style: HomeStyle, locale: Locale) {
     d.shower = if style == .Loft { .Dual } else { .Rain }
     d.toilet = match style { .Grove => .WallHung, .Hearth => .FloorMounted, .Loft => .Washlet }
-    d.rinse_spray = true
+    d.rinse_spray = locale == .India
     d.lamp = .Downlights
 }
 
@@ -96,7 +96,7 @@ fn Space.suggested_decor(room: Space, style: HomeStyle, locale: Locale, second_g
     let compact = r.area() < 200.0 || r.shorter() < 13.0
     match kind {
         .Kitchen => d.suggest_kitchen(r, style, compact)
-        .Bath => d.suggest_bath(style)
+        .Bath => d.suggest_bath(style, locale)
         .Hall | .Bedroom | .Office | .Dining => d.suggest_living(kind, r, style, compact)
         _ => ()
     }

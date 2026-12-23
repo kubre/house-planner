@@ -1,0 +1,152 @@
+{
+ "id": "hu",
+ "covers": "National fallback for a house in a garden suburb (kertvárosias lakóterület). It applies where the local building code (HÉSZ) gives no own number.",
+ "title": "280/2024. (IX. 30.) Korm. rendelet a településrendezési és építési követelmények alapszabályzatáról (TÉKA)",
+ "date": "2026-02",
+ "short": "Hungary TÉKA 280/2024, § 46",
+ "url": "https://njt.jog.gov.hu/jogszabaly/2024-280-20-22",
+ "source_kind": "official",
+ "gaps": [
+  {
+   "when": {
+    "form": [
+     "semi"
+    ]
+   },
+   "front": 5,
+   "rear": {
+    "pct": 100,
+    "of": "height",
+    "min": 6
+   },
+   "side1": 0,
+   "side2": 4,
+   "quote": 3
+  },
+  {
+   "when": {
+    "form": [
+     "row"
+    ]
+   },
+   "front": 5,
+   "rear": {
+    "pct": 100,
+    "of": "height",
+    "min": 6
+   },
+   "side1": 0,
+   "side2": 0,
+   "quote": 4
+  },
+  {
+   "when": {},
+   "front": 5,
+   "rear": {
+    "pct": 100,
+    "of": "height",
+    "min": 6
+   },
+   "side1": 4,
+   "side2": 4,
+   "quote": 1
+  }
+ ],
+ "limits": [
+  {
+   "when": {},
+   "cover": 35,
+   "height": 8,
+   "quote": 5
+  }
+ ],
+ "parking": [
+  {
+   "when": {},
+   "cars": 1,
+   "quote": 6
+  }
+ ],
+ "minimums": {
+  "stair_width": 0.8,
+  "tread": 0.2,
+  "riser": 0.2,
+  "bath_area": 0,
+  "bath_width": 0,
+  "wc_area": 0,
+  "wc_width": 0
+ },
+ "counts": {},
+ "slabs": false,
+ "quotes": [
+  {
+   "text": "Az előkert legkisebb mélysége a) a helyi építési szabályzatban meghatározott érték, b) a kialakult állapot alapján a helyi építési szabályzatban megállapított érték, vagy c) az a) és b) pontban foglaltak hiányában 5,00 méter.",
+   "english": "The front garden is as deep as the local building code says or, without such a rule, at least 5.00 m.",
+   "url": "https://njt.jog.gov.hu/jogszabaly/2024-280-20-22",
+   "page": "§ 46(2)"
+  },
+  {
+   "text": "szabadon álló és ikresen csatlakozó beépítési mód esetén az adott építési övezetre meghatározott legnagyobb párkánymagasság fele",
+   "english": "For free-standing and twin houses the side garden is at least half of the largest eaves height of the zone. With 8.0 m in a garden suburb this is 4.0 m.",
+   "url": "https://njt.jog.gov.hu/jogszabaly/2024-280-20-22",
+   "page": "§ 46(3)a"
+  },
+  {
+   "text": "az épület hátsókertre néző párkánymagasságának mértéke, de legalább 6,00 méter",
+   "english": "Without a local rule the rear garden is as deep as the eaves height on the rear side, at least 6.00 m.",
+   "url": "https://njt.jog.gov.hu/jogszabaly/2024-280-20-22",
+   "page": "§ 46(4)c"
+  },
+  {
+   "text": "ikres beépítési mód esetén a teleknek az ikresen csatlakozó szomszédos telekkel közös oldalhatára, az azzal szemközti előírt oldalkerti építési határvonala",
+   "english": "For twin houses the building area reaches from the shared side boundary to the side garden on the opposite side.",
+   "url": "https://njt.jog.gov.hu/jogszabaly/2024-280-20-22",
+   "page": "§ 45(1)c"
+  },
+  {
+   "text": "zárt sorú beépítési mód esetén a teleknek a két oldalhatára, az elő- és hátsókerti építési határvonalai által határolt területe",
+   "english": "For row houses the building area reaches from one side boundary to the other.",
+   "url": "https://njt.jog.gov.hu/jogszabaly/2024-280-20-22",
+   "page": "§ 45(1)d"
+  },
+  {
+   "text": "kertvárosias lakóterület 35 8,0 45",
+   "english": "Garden suburb: largest coverage 35 percent, largest eaves height 8.0 m, smallest green area 45 percent.",
+   "url": "https://njt.jog.gov.hu/jogszabaly/2024-280-20-22",
+   "page": "Annex 1, table row 5"
+  },
+  {
+   "text": "Egy személygépkocsi elhelyezését kell biztosítani: [...] minden lakás és üdülő önálló rendeltetési egység után",
+   "english": "One car space for every dwelling.",
+   "url": "https://njt.jog.gov.hu/jogszabaly/2024-280-20-22",
+   "page": "Annex 4, I.1"
+  },
+  {
+   "text": "a lakáson belüli lépcső esetén 0,80 méternél",
+   "english": "A stair inside a dwelling is at least 0.80 m wide.",
+   "url": "https://njt.jog.gov.hu/jogszabaly/2024-280-20-22",
+   "page": "§ 87(6)"
+  },
+  {
+   "text": "legfeljebb 20 centiméter lehet",
+   "english": "Inside a dwelling a step may be at most 20 cm high.",
+   "url": "https://njt.jog.gov.hu/jogszabaly/2024-280-20-22",
+   "page": "§ 88(3)"
+  },
+  {
+   "text": "2m+sz = 60–64 cm",
+   "english": "Twice the step height plus the step depth is 60 to 64 cm. With the largest step height of 20 cm the depth is at least 20 cm.",
+   "url": "https://njt.jog.gov.hu/jogszabaly/2024-280-20-22",
+   "page": "§ 88(1)"
+  }
+ ],
+ "not_encoded": [
+  "The local building code (HÉSZ) sets the real distances, height and coverage and can differ from these numbers.",
+  "The law measures the height to the eaves (párkánymagasság), also for the rear garden.",
+  "At least 45 percent of the plot stays green (Annex 1).",
+  "In a village zone (falusias lakóterület) the coverage is 30 percent and the eaves height 6.0 m (Annex 1).",
+  "Where houses stand on one side boundary, the other side garden is 4.00 m (§ 46(3)b).",
+  "Balconies may enter the gardens only when the local code allows it (§ 47)."
+ ],
+ "confidence": "high"
+}

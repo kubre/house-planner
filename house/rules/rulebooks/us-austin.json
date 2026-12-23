@@ -1,0 +1,39 @@
+{
+ "id": "us-austin",
+ "covers": "Austin, zone SF-3 (family residence). Plots of 5,750 sq ft and more: single-family use. Smaller plots: small lot single-family use (HOME phase 2).",
+ "title": "Austin Land Development Code, Chapter 25-2 (Section 25-2-492, Subchapter F) with Ordinance 20240516-006 (HOME phase 2)",
+ "date": "2024-05",
+ "short": "Austin SF-3 (LDC 25-2, 2024)",
+ "url": "https://services.austintexas.gov/edims/document.cfm?id=430451",
+ "source_kind": "official",
+ "gaps": [
+  {"when": {"area": [0, 534.19248]}, "front": 3.048, "rear": 1.524, "side1": 1.524, "side2": 1.524, "quote": 0},
+  {"when": {"area": [534.19248, null]}, "front": 7.62, "rear": 3.048, "side1": 1.524, "side2": 1.524, "quote": 2}
+ ],
+ "limits": [
+  {"when": {"area": [0, 534.19248]}, "far": 0.55, "height": 10.668, "quote": 1, "height_quote": 2},
+  {"when": {"area": [534.19248, null]}, "far": 0.4, "cover": 40, "height": 9.7536, "quote": 3, "cover_quote": 2, "height_quote": 4}
+ ],
+ "parking": [],
+ "minimums": {},
+ "counts": {},
+ "slabs": false,
+ "quotes": [
+  {"text": "A lot must be at least 1,800 square feet but less than 5,750 square feet. … The minimum side yard setback is: … five feet; … The minimum front yard setback is: … 10 feet; or … The minimum rear yard setback is: … five feet; or", "english": "", "url": "https://services.austintexas.gov/edims/document.cfm?id=430451", "page": "Ordinance 20240516-006, section 25-2-779(F), pages 3 and 4"},
+  {"text": "The gross floor area may not exceed the greater of 1,650 square feet or a floor-to-area ratio of 0.55. … The maximum unit size is 2,300 square feet. … Building cover limits do not apply to a property zoned family residence (SF-3) district or more restrictive.", "english": "", "url": "https://services.austintexas.gov/edims/document.cfm?id=430451", "page": "Ordinance 20240516-006, section 25-2-779(G) and (J), pages 4 and 5"},
+  {"text": "SF-11 SF-2 SF-3 … MAXIMUM HEIGHT: 35 35 35 MINIMUM SETBACKS: FRONT YARD: 25 25 25 STREET SIDE YARD: 15 15 15 INTERIOR SIDE YARD: 5 5 5 REAR YARD: 10 10 10 MAXIMUM BUILDING 35% 40% 40%", "english": "", "url": "https://services.austintexas.gov/edims/document.cfm?id=419480", "page": "City staff backup of November 2023 with the table of section 25-2-492(D), page 29, column SF-3"},
+  {"text": "The maximum amount of development permitted on a property subject to this Subchapter is limited to the greater of 0.4 to 1.0 floor-to-area ratio or 2,300 square feet of gross floor area", "english": "", "url": "https://services.austintexas.gov/edims/document.cfm?id=98539", "page": "Subchapter F, section 2.1, with Ordinance 20060928-022, page 15"},
+  {"text": "Subchapter F height restrictions (32 feet) still apply to single-family residential use.", "english": "", "url": "https://www.austintexas.gov/development-services/home-amendments", "page": "City page on the HOME amendments, Height Regulations"}
+ ],
+ "not_encoded": [
+  "Paved and roofed area together (impervious cover) may be at most 45% of the plot.",
+  "On plots under 5,750 sq ft the home may have at most 2,300 sq ft (214 sq m) of floor, and at least 1,650 sq ft (153 sq m) is always allowed.",
+  "The 0.4 ratio and the 32 ft height apply inside the Subchapter F area (most of the older city). Outside it the height limit is 35 ft and there is no ratio.",
+  "Inside that area the house must also fit under slopes that start 15 ft above the side lines, and the front gap may follow the neighbours.",
+  "A side gap next to a street is 15 ft on standard plots and 5 to 10 ft on small plots.",
+  "The council asked in 2026 for changes to the SF-3 rules; no adopted text was found.",
+  "The change that removed parking minimums in 2023 was not read. Stair sizes were not found in a current official text.",
+  "Bathroom and toilet sizes: no minimum floor area was found or encoded; fixture clearances still apply."
+ ],
+ "confidence": "medium"
+}

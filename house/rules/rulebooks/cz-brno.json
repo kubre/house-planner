@@ -1,0 +1,63 @@
+{
+ "id": "cz-brno",
+ "covers": "City building regulations for a house in Brno. The zoning plan can set the height, the coverage and other distances.",
+ "title": "Nařízení statutárního města Brna č. 14/2024 o požadavcích na výstavbu ve statutárním městě Brně (brněnské stavební předpisy), ve znění nařízení č. 23/2026",
+ "date": "2026-11",
+ "short": "Brno building rules 14/2024, § 22",
+ "url": "https://sbirkapp.gov.cz/detail/SPPFAUNEEHOB4WDO",
+ "source_kind": "official",
+ "gaps": [
+  {
+   "when": {},
+   "front": 0,
+   "rear": 2,
+   "side1": 2,
+   "side2": 2,
+   "quote": 0
+  }
+ ],
+ "limits": [],
+ "parking": [],
+ "minimums": {
+  "stair_width": 0,
+  "tread": 0,
+  "riser": 0,
+  "bath_area": 0,
+  "bath_width": 0,
+  "wc_area": 0,
+  "wc_width": 0
+ },
+ "counts": {},
+ "slabs": false,
+ "quotes": [
+  {
+   "text": "musí být odstup stavby od hranice sousedního pozemku minimálně 2 metry",
+   "english": "The building must be at least 2 metres from the boundary of the neighbouring plot.",
+   "url": "https://sbirkapp.gov.cz/detail/SPPFAUNEEHOB4WDO",
+   "page": "§ 22(2)"
+  },
+  {
+   "text": "Odstup od hranice pozemku a požadavky na umisťování staveb při hranici pozemku se neuplatní na hranici s veřejným prostranstvím a vodními plochami.",
+   "english": "The distance does not apply on the boundary with public space and water.",
+   "url": "https://sbirkapp.gov.cz/detail/SPPFAUNEEHOB4WDO",
+   "page": "§ 22(1)"
+  },
+  {
+   "text": "Minimální odstup od hranice pozemku může překročit střecha maximálně o 0,5 metru",
+   "english": "A roof may reach at most 0.5 metre into this distance.",
+   "url": "https://sbirkapp.gov.cz/detail/SPPFAUNEEHOB4WDO",
+   "page": "§ 22(3)"
+  }
+ ],
+ "not_encoded": [
+  "The street side follows the building line of the plan or of the street (§ 14).",
+  "The 2 m does not apply where a smaller distance is usual in that place or the plan asks for it (§ 22(2)).",
+  "Parts up to 2.5 m high, or up to 3.5 m high and 9 m long along one neighbour, may stand closer (§ 22(2)).",
+  "A wall on the boundary must have no openings (§ 22(4)).",
+  "Windows of neighbouring dwellings need free light, checked with a 45 degree angle (§ 21).",
+  "Parking depends on the city zone (§ 25, Annexes 2 and 3).",
+  "Height and coverage come from the zoning plan.",
+  "The amendment 23/2026 does not change § 22. Some of its other parts take effect on 1 January 2027."
+ ],
+ "confidence": "high"
+}

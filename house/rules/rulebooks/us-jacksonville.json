@@ -1,0 +1,225 @@
+{
+ "id": "us-jacksonville",
+ "covers": "Jacksonville detached house in the Residential Low Density zones by lot size: RLD-40 below 5,000 sq ft (465 sq m), then RLD-50/60, RLD-70/80/90, RLD-100B, RLD-100A and RLD-120. Look up your real zone.",
+ "title": "Jacksonville Zoning Code Chapter 656, city summary of the Residential Low Density (RLD) Districts, 31 January 2022, still the city's current sheet in December 2026",
+ "date": "2022-01",
+ "short": "Jacksonville RLD zones (2022)",
+ "url": "https://www.jacksonville.gov/getContentAsset/09ec4f01-5cf9-49cf-bbb1-56f9bd70f4f2/135b97c9-84fa-4e82-b956-0fbccec4aa1f/RLDs.pdf?language=en",
+ "source_kind": "official",
+ "gaps": [
+  {
+   "when": {
+    "area": [
+     0,
+     464.51
+    ]
+   },
+   "front": 6.096,
+   "rear": 3.048,
+   "side1": 0.9144,
+   "side2": 0.9144,
+   "quote": 0
+  },
+  {
+   "when": {
+    "area": [
+     464.51,
+     668.9
+    ]
+   },
+   "front": 6.096,
+   "rear": 3.048,
+   "side1": 1.524,
+   "side2": 1.524,
+   "quote": 1
+  },
+  {
+   "when": {
+    "area": [
+     668.9,
+     1300.64
+    ]
+   },
+   "front": 6.096,
+   "rear": 3.048,
+   "side1": 1.524,
+   "side2": 1.524,
+   "quote": 2
+  },
+  {
+   "when": {
+    "area": [
+     1300.64,
+     2023.42
+    ]
+   },
+   "front": 6.096,
+   "rear": 3.048,
+   "side1": 2.286,
+   "side2": 2.286,
+   "quote": 3
+  },
+  {
+   "when": {
+    "area": [
+     2023.42,
+     4046.85
+    ]
+   },
+   "front": 7.62,
+   "rear": 3.048,
+   "side1": 2.286,
+   "side2": 2.286,
+   "quote": 4
+  },
+  {
+   "when": {
+    "area": [
+     4046.85,
+     null
+    ]
+   },
+   "front": 7.62,
+   "rear": 3.048,
+   "side1": 2.286,
+   "side2": 2.286,
+   "quote": 5
+  }
+ ],
+ "limits": [
+  {
+   "when": {
+    "area": [
+     0,
+     668.9
+    ]
+   },
+   "cover": 50,
+   "height": 10.668,
+   "quote": 6
+  },
+  {
+   "when": {
+    "area": [
+     668.9,
+     1300.64
+    ]
+   },
+   "cover": 45,
+   "height": 10.668,
+   "quote": 7
+  },
+  {
+   "when": {
+    "area": [
+     1300.64,
+     4046.85
+    ]
+   },
+   "cover": 40,
+   "height": 10.668,
+   "quote": 8
+  },
+  {
+   "when": {
+    "area": [
+     4046.85,
+     null
+    ]
+   },
+   "cover": 25,
+   "height": 10.668,
+   "quote": 9
+  }
+ ],
+ "parking": [],
+ "minimums": {
+  "stair_width": 0.9144,
+  "tread": 0.254,
+  "riser": 0.19685,
+  "bath_area": 0,
+  "bath_width": 0,
+  "wc_area": 0,
+  "wc_width": 0
+ },
+ "counts": {},
+ "slabs": false,
+ "quotes": [
+  {
+   "text": "Area: RLD-40—4,000 square feet. Minimum yard requirements: RLD-40: Front—20 feet. Side—3 feet. Rear—10 feet.",
+   "english": "",
+   "url": "https://www.jacksonville.gov/getContentAsset/09ec4f01-5cf9-49cf-bbb1-56f9bd70f4f2/135b97c9-84fa-4e82-b956-0fbccec4aa1f/RLDs.pdf?language=en",
+   "page": "Part (d)(2) and part (f)"
+  },
+  {
+   "text": "Area: RLD-50—5,000 square feet, RLD-60—6,000 square feet. Minimum yard requirements: RLD-50, RLD-60: Front—20 feet. Side—5 feet. Rear—10 feet.",
+   "english": "",
+   "url": "https://www.jacksonville.gov/getContentAsset/09ec4f01-5cf9-49cf-bbb1-56f9bd70f4f2/135b97c9-84fa-4e82-b956-0fbccec4aa1f/RLDs.pdf?language=en",
+   "page": "Part (d)(2) and part (f)"
+  },
+  {
+   "text": "Area: RLD-70—7,200 square feet, RLD-80—8,800 square feet, RLD-90—9,900 square feet. Minimum yard requirements: RLD-70, RLD-80, RLD-90: Front—20 feet. Side—5 feet. Rear—10 feet.",
+   "english": "",
+   "url": "https://www.jacksonville.gov/getContentAsset/09ec4f01-5cf9-49cf-bbb1-56f9bd70f4f2/135b97c9-84fa-4e82-b956-0fbccec4aa1f/RLDs.pdf?language=en",
+   "page": "Part (d)(2) and part (f)"
+  },
+  {
+   "text": "Area: RLD-100B—14,000 square feet. Minimum yard requirements: RLD-100B: Front—20 feet. Side—7.5 feet. Rear—10 feet.",
+   "english": "",
+   "url": "https://www.jacksonville.gov/getContentAsset/09ec4f01-5cf9-49cf-bbb1-56f9bd70f4f2/135b97c9-84fa-4e82-b956-0fbccec4aa1f/RLDs.pdf?language=en",
+   "page": "Part (d)(2) and part (f)"
+  },
+  {
+   "text": "Area: RLD-100A—21,780 square feet. Minimum yard requirements: RLD-100A: Front—25 feet. Side—7.5 feet. Rear—10 feet.",
+   "english": "",
+   "url": "https://www.jacksonville.gov/getContentAsset/09ec4f01-5cf9-49cf-bbb1-56f9bd70f4f2/135b97c9-84fa-4e82-b956-0fbccec4aa1f/RLDs.pdf?language=en",
+   "page": "Part (d)(2) and part (f)"
+  },
+  {
+   "text": "Area: RLD-120—43,560 square feet. Minimum yard requirements: RLD-120: Front—25 feet. Side—7.5 feet. Rear—10 feet.",
+   "english": "",
+   "url": "https://www.jacksonville.gov/getContentAsset/09ec4f01-5cf9-49cf-bbb1-56f9bd70f4f2/135b97c9-84fa-4e82-b956-0fbccec4aa1f/RLDs.pdf?language=en",
+   "page": "Part (d)(2) and part (f)"
+  },
+  {
+   "text": "Maximum lot coverage by all buildings and structures. RLD-60, RLD-50, RLD-40—50 percent. ... Maximum height of structures. 35 feet.",
+   "english": "",
+   "url": "https://www.jacksonville.gov/getContentAsset/09ec4f01-5cf9-49cf-bbb1-56f9bd70f4f2/135b97c9-84fa-4e82-b956-0fbccec4aa1f/RLDs.pdf?language=en",
+   "page": "Parts (e) and (g)"
+  },
+  {
+   "text": "Maximum lot coverage by all buildings and structures. RLD-90, RLD-80, RLD-70—45 percent. ... Maximum height of structures. 35 feet.",
+   "english": "",
+   "url": "https://www.jacksonville.gov/getContentAsset/09ec4f01-5cf9-49cf-bbb1-56f9bd70f4f2/135b97c9-84fa-4e82-b956-0fbccec4aa1f/RLDs.pdf?language=en",
+   "page": "Parts (e) and (g)"
+  },
+  {
+   "text": "Maximum lot coverage by all buildings and structures. RLD-100A, RLD-100B,—40 percent. ... Maximum height of structures. 35 feet.",
+   "english": "",
+   "url": "https://www.jacksonville.gov/getContentAsset/09ec4f01-5cf9-49cf-bbb1-56f9bd70f4f2/135b97c9-84fa-4e82-b956-0fbccec4aa1f/RLDs.pdf?language=en",
+   "page": "Parts (e) and (g)"
+  },
+  {
+   "text": "Maximum lot coverage by all buildings and structures. RLD-120—25 percent. ... Maximum height of structures. 35 feet.",
+   "english": "",
+   "url": "https://www.jacksonville.gov/getContentAsset/09ec4f01-5cf9-49cf-bbb1-56f9bd70f4f2/135b97c9-84fa-4e82-b956-0fbccec4aa1f/RLDs.pdf?language=en",
+   "page": "Parts (e) and (g)"
+  },
+  {
+   "text": "Stairways shall be not less than 36\" in clear width at all points above the permitted handrail height FBC (311.7.1) ... The riser height shall not be more than 7-3/4\". ... The tread depth shall be not less than 10\". ... FBC (R311.7.5.2)",
+   "english": "",
+   "url": "https://www.jacksonville.gov/getContentAsset/4f1463b3-e7cf-4801-911b-aefeb3dac835/135b97c9-84fa-4e82-b956-0fbccec4aa1f/Mobile-Home-Egress-Requirements-Rev-3-30-2026.pdf?language=en",
+   "page": "City of Jacksonville sheet of 30 March 2026 quoting the Florida Building Code, Residential, items 6, 7 and 11"
+  }
+ ],
+ "not_encoded": [
+  "A front porch without walls may reach 5 ft (1.52 m) into the front gap; so may a garage whose door does not face the street.",
+  "Row houses (RLD-TNH) and houses with alley access (RLD-TND) have their own numbers.",
+  "The limit on hard surfaces (Section 654.129) is not given.",
+  "The parking rule for a house is in another part of the code that was not read.",
+  "Corner lots: no separate number in the summary, except for RLD-TND.",
+  "The stair numbers come from a City of Jacksonville sheet for mobile homes that quotes the statewide Florida Building Code, Residential, section R311.7.",
+  "The bathroom and toilet sizes were not found as a minimum room size in the text that was read, so none is given."
+ ],
+ "confidence": "medium"
+}

@@ -1,0 +1,44 @@
+{
+ "id": "us-denver",
+ "covers": "Denver, zone U-SU-C (urban neighborhood, single unit, lots of 5,500 sq ft), building form Urban House.",
+ "title": "Denver Zoning Code, Article 5 Urban Neighborhood Context, republished February 25, 2025",
+ "date": "2025-02",
+ "short": "Denver U-SU-C (Zoning Code, 2025)",
+ "url": "https://denvergov.org/files/assets/public/community-planning-and-development/documents/zoning/denver-zoning-code/denver_zoning_code_article5_urban.pdf",
+ "source_kind": "official",
+ "gaps": [
+  {"when": {"width": [0, 9.154]}, "front": 6.096, "rear": 6.096, "side1": 0.9144, "side2": 0.9144, "quote": 0, "front_quote": 1},
+  {"when": {"width": [9.154, 12.202]}, "front": 6.096, "rear": 6.096, "side1": 0.9144, "side2": 2.1336, "quote": 0, "front_quote": 1},
+  {"when": {"width": [12.202, 22.86]}, "front": 6.096, "rear": 6.096, "side1": 1.524, "side2": 1.524, "quote": 0, "front_quote": 1},
+  {"when": {"width": [22.86, null]}, "front": 6.096, "rear": 6.096, "side1": 3.048, "side2": 3.048, "quote": 0, "front_quote": 1}
+ ],
+ "limits": [
+  {"when": {"width": [0, 9.154]}, "cover": 60, "height": 9.144, "quote": 0, "height_quote": 2},
+  {"when": {"width": [9.154, 16.764]}, "cover": 45, "height": 9.144, "quote": 0, "height_quote": 2},
+  {"when": {"width": [16.764, 18.288]}, "cover": 45, "height": 9.4488, "quote": 0, "height_quote": 2},
+  {"when": {"width": [18.288, 19.812]}, "cover": 45, "height": 9.7536, "quote": 0, "height_quote": 2},
+  {"when": {"width": [19.812, 21.336]}, "cover": 45, "height": 10.0584, "quote": 0, "height_quote": 2},
+  {"when": {"width": [21.336, 22.86]}, "cover": 45, "height": 10.3632, "quote": 0, "height_quote": 2},
+  {"when": {"width": [22.86, null]}, "cover": 40, "height": 10.668, "quote": 0, "height_quote": 2}
+ ],
+ "parking": [],
+ "minimums": {},
+ "counts": {},
+ "slabs": false,
+ "quotes": [
+  {"text": "Side Interior (min) 3’ 5’ 10’ 10’ min combined … Rear, where Alley (public or private) abuts a Rear Zone Lot Line (min) 12’ 12’ 12’ 12’ … 20’ 20’ 20’ 20’ … Building Coverage per Zone Lot, including all accessory structures (max) 60% 45% 45% 40%", "english": "", "url": "https://denvergov.org/files/assets/public/community-planning-and-development/documents/zoning/denver-zoning-code/denver_zoning_code_article5_urban.pdf", "page": "page 5.3-7, Urban House, by lot width: 30' or less, up to 40' (3' min one side), less than 75', 75' or greater"},
+  {"text": "The Primary Street setback offset distance shall be equal to the one shortest distance measured from a Façade of a Primary Residential Structure on the Reference Zone Lots to its respective Primary Street Zone Lot Line. … All Other … All Building Forms … 20 feet", "english": "", "url": "https://denvergov.org/files/assets/public/community-planning-and-development/documents/zoning/denver-zoning-code/denver_zoning_code_article13_rom_definitions.pdf", "page": "pages 13.1-49 and 13.1-50, section 13.1.5.9.C"},
+  {"text": "Feet, front 65% / rear 35% of zone lot depth (max) 30’/17’ 30’/17’ 30’/17’ … 1’ for every 5’ increase in Zone Lot width over 50’ … up to a maximum height of 35’", "english": "", "url": "https://denvergov.org/files/assets/public/community-planning-and-development/documents/zoning/denver-zoning-code/denver_zoning_code_article5_urban.pdf", "page": "page 5.3-7, Urban House, Height"}
+ ],
+ "not_encoded": [
+  "The front gap is the smaller front gap of the two nearest houses; 20 ft applies only where there are too few houses to compare.",
+  "In the rear 35% of the plot depth the house may be only 17 ft (5.18 m) high.",
+  "With an alley behind the plot the rear gap is 12 ft (3.66 m) instead of 20 ft.",
+  "Side street gaps are 3, 5, 5 and 7.5 ft for the four plot widths.",
+  "The house must stay under a 45 degree slope that starts 17 ft above the side lines (10 ft in the rear part).",
+  "At most 2.5 stories in front and 1 story in the rear part.",
+  "Stair sizes were not found in an official text: the city's guide names the code sections but not the numbers.",
+  "Bathroom and toilet sizes: no minimum floor area was found or encoded; fixture clearances still apply."
+ ],
+ "confidence": "high"
+}

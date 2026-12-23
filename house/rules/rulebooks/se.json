@@ -1,0 +1,68 @@
+{
+ "id": "se",
+ "covers": "New detached house in Sweden under a town plan made before 1 July 1987 that has no distance rule of its own: the old building ordinance then gives the distance to neighbours. Newer plans set their own numbers.",
+ "title": "Byggnadsstadga (1959:612), section 39, as quoted by the Land and Environment Court of Appeal, case P 12113-21, 6 October 2022",
+ "date": "2022-10",
+ "short": "Sweden, plans before 1987",
+ "url": "https://www.domstol.se/globalassets/filer/domstol/markochmiljooverdomstolen/avgoranden/2022/p-12113-21-dom-2022-10-06.pdf",
+ "source_kind": "official",
+ "gaps": [
+  {
+   "when": {},
+   "front": 0,
+   "rear": {
+    "pct": 50,
+    "of": "height",
+    "min": 4.5
+   },
+   "side1": {
+    "pct": 50,
+    "of": "height",
+    "min": 4.5
+   },
+   "side2": {
+    "pct": 50,
+    "of": "height",
+    "min": 4.5
+   },
+   "quote": 0
+  }
+ ],
+ "limits": [],
+ "parking": [],
+ "minimums": {
+  "stair_width": 0,
+  "tread": 0,
+  "riser": 0,
+  "bath_area": 0,
+  "bath_width": 0,
+  "wc_area": 0,
+  "wc_width": 0
+ },
+ "counts": {},
+ "slabs": false,
+ "quotes": [
+  {
+   "text": "Enligt 39 § byggnadsstadgan får bland annat byggnad, som inte sammanbyggs eller förväntas sammanbyggas med byggnad på granntomt, inte läggas på mindre avstånd från gränsen än som motsvarar hälften av den för byggnaden tillåtna största höjden och inte närmare gränsen än 4,5 meter.",
+   "english": "Under section 39 of the building ordinance a building that is not built together with a building on the next plot may not stand closer to the boundary than half of the greatest height allowed for the building, and not closer than 4.5 m.",
+   "url": "https://www.domstol.se/globalassets/filer/domstol/markochmiljooverdomstolen/avgoranden/2022/p-12113-21-dom-2022-10-06.pdf",
+   "page": "grounds of the Court of Appeal"
+  },
+  {
+   "text": "Om inte annat är föreskrivet i sådan plan eller bestämmelse som enligt första stycket skall gälla som detaljplan enligt denna lag, skall 39 § byggnadsstadgan (1959:612) tillämpas som bestämmelse i planen.",
+   "english": "If such an older plan says nothing else, section 39 of the building ordinance (1959:612) applies as a rule of the plan.",
+   "url": "https://data.riksdagen.se/dokument/sfs-1987-10.text",
+   "page": "Plan- och bygglag (1987:10), chapter 17, section 4"
+  }
+ ],
+ "not_encoded": [
+  "Plans made since July 1987 set their own distances. If such a plan says nothing, the distance is not fixed there. Ask the town (byggnadsnämnden).",
+  "The half height counts from the greatest height the plan allows. The program uses the height of your house, so a lower house can need more distance than shown.",
+  "Front: the rule read here is about the boundary with a neighbour's plot. No fixed distance to the street was found, so the program asks for none.",
+  "The building committee may allow exceptions after asking the neighbour.",
+  "Height, coverage and floor area are set by the plan and are not encoded.",
+  "The rule was read in a court decision that quotes it. The site of the housing agency (Boverket) refused automated reading, so stair and bathroom sizes were not read.",
+  "Houses built together with the neighbour are not covered, so semi-detached and row houses are not offered."
+ ],
+ "confidence": "medium"
+}

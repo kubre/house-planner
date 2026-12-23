@@ -1,0 +1,150 @@
+{
+ "id": "mt",
+ "covers": "National health and sanitary rules for a dwelling in Malta and Gozo. The local plan sets the front line, the height and, in villa and bungalow areas, the side distances and coverage.",
+ "title": "Development Planning (Health and Sanitary) Regulations, S.L. 552.22 (L.N. 227 of 2016, as amended by L.N. 374 of 2020)",
+ "date": "2020-09",
+ "short": "Malta S.L. 552.22, backyards",
+ "url": "https://legislation.mt/eli/sl/552.22/eng/pdf",
+ "source_kind": "official",
+ "gaps": [
+  {
+   "when": {
+    "height": [
+     0,
+     10.11
+    ]
+   },
+   "front": 0,
+   "rear": 3,
+   "side1": 0,
+   "side2": 0,
+   "quote": 0
+  },
+  {
+   "when": {
+    "height": [
+     10.11,
+     14.11
+    ]
+   },
+   "front": 0,
+   "rear": 3.9,
+   "side1": 0,
+   "side2": 0,
+   "quote": 0
+  },
+  {
+   "when": {
+    "height": [
+     14.11,
+     18.61
+    ]
+   },
+   "front": 0,
+   "rear": 4.8,
+   "side1": 0,
+   "side2": 0,
+   "quote": 0
+  },
+  {
+   "when": {
+    "height": [
+     18.61,
+     21.61
+    ]
+   },
+   "front": 0,
+   "rear": 5.7,
+   "side1": 0,
+   "side2": 0,
+   "quote": 0
+  },
+  {
+   "when": {
+    "height": [
+     21.61,
+     null
+    ]
+   },
+   "front": 0,
+   "rear": 6.6,
+   "side1": 0,
+   "side2": 0,
+   "quote": 0
+  }
+ ],
+ "limits": [
+  {
+   "when": {
+    "road": [
+     0,
+     3.01
+    ]
+   },
+   "height": {
+    "road_times": 2
+   },
+   "quote": 2
+  },
+  {
+   "when": {
+    "road": [
+     3.01,
+     15.01
+    ]
+   },
+   "height": {
+    "road_times": 3
+   },
+   "quote": 3
+  }
+ ],
+ "parking": [],
+ "minimums": {
+  "stair_width": 0,
+  "tread": 0,
+  "riser": 0,
+  "bath_area": 0,
+  "bath_width": 0,
+  "wc_area": 0,
+  "wc_width": 0
+ },
+ "counts": {},
+ "slabs": false,
+ "quotes": [
+  {
+   "text": "Up to 10.1m 3.0m 3.0m 1.0m > 10.1m to 14.1m 3.9m 3.5m 1.0m > 14.1m to 18.6m 4.8m 4.0m 1.3m > 18.6m to 21.6m 5.7m 4.5m 1.3m > 21.6m to 25.6m 6.6m 5.0m 1.6m",
+   "english": "",
+   "url": "https://legislation.mt/eli/sl/552.22/eng/pdf",
+   "page": "Regulation 16(1): facade height, backyard, internal yard, projection"
+  },
+  {
+   "text": "Every dwelling shall have a backyard with a depth in proportion to the height of the building.",
+   "english": "",
+   "url": "https://legislation.mt/eli/sl/552.22/eng/pdf",
+   "page": "Regulation 16(1)"
+  },
+  {
+   "text": "In streets or open spaces which are three metres wide or less, the overall height of the façade should not exceed twice the width of the street or open space",
+   "english": "",
+   "url": "https://legislation.mt/eli/sl/552.22/eng/pdf",
+   "page": "Regulation 14(1), streets up to 3 m wide"
+  },
+  {
+   "text": "In streets or open spaces which are wider than three meters but less than or equal to fifteen metres, the overall height of the façade should not exceed three times the width of the street or open space",
+   "english": "",
+   "url": "https://legislation.mt/eli/sl/552.22/eng/pdf",
+   "page": "Regulation 14(2), streets wider than 3 m and up to 15 m"
+  }
+ ],
+ "not_encoded": [
+  "The local plan sets the building line, the number of floors and the height.",
+  "In villa and bungalow areas the planning policies also ask for side distances and limit the coverage. Those numbers could not be read in an official source.",
+  "Balconies and other projections may reach 1.0 m into a backyard of 3.0 m (regulation 16(1)).",
+  "The backyard depth follows the height of the rear facade above the floor of the dwelling. The program uses the whole height of the house.",
+  "Above 25.6 m the backyard is deeper than the 6.6 m used here (regulation 16(1)).",
+  "The street width is measured between the building fronts. The height rule does not apply on the seafront or outside the development zone (regulation 14).",
+  "A house between two streets needs no backyard (regulation 17)."
+ ],
+ "confidence": "medium"
+}

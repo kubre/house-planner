@@ -1,0 +1,99 @@
+{
+ "id": "at-vienna",
+ "covers": "New detached house in Vienna in a residential area of building class I with open building (Bauklasse I, offene Bauweise), the usual class for one-family houses.",
+ "title": "Bauordnung für Wien (BO), sections 75, 76 and 79, as set out by the city in the papers for the 2023 amendment",
+ "date": "2023-12",
+ "short": "Vienna BO class I, open (2023)",
+ "url": "https://www.wien.gv.at/ma08/hist-gesetzesentwurf/2023/beilage-21-23.pdf",
+ "source_kind": "official",
+ "gaps": [
+  {
+   "when": {},
+   "front": 0,
+   "rear": 6,
+   "side1": {
+    "pct": 50,
+    "of": "height",
+    "min": 3
+   },
+   "side2": {
+    "pct": 50,
+    "of": "height",
+    "min": 3
+   },
+   "quote": 0
+  }
+ ],
+ "limits": [
+  {
+   "when": {},
+   "cover": 33.33,
+   "height": 9,
+   "quote": 2
+  }
+ ],
+ "parking": [],
+ "minimums": {
+  "stair_width": 0.9,
+  "tread": 0.24,
+  "riser": 0.2,
+  "bath_area": 0,
+  "bath_width": 0,
+  "wc_area": 0,
+  "wc_width": 0
+ },
+ "counts": {},
+ "slabs": false,
+ "quotes": [
+  {
+   "text": "In der offenen Bauweise muss der Abstand der Gebäude von Nachbargrenzen in den Bauklassen I und II mindestens 6 m",
+   "english": "In open building the distance of buildings from neighbouring boundaries must be at least 6 m in building classes I and II.",
+   "url": "https://www.wien.gv.at/ma08/hist-gesetzesentwurf/2023/beilage-21-23.pdf",
+   "page": "section 79(3), proposed text"
+  },
+  {
+   "text": "In die Abstandsflächen darf mit Gebäuden in Wohngebieten der Bauklasse I in der offenen Bauweise auf höchstens die halbe Gebäudehöhe der der Nachbargrenze zugewandten Gebäudefront mit einer Frontlänge von maximal 15 m an die jeweilige Nachbargrenze herangerückt werden, wobei der Abstand mindestens 3 m betragen muss.",
+   "english": "In residential areas of building class I with open building, a building front of at most 15 m length may come as near to the boundary as half the height of that front, but the distance must be at least 3 m.",
+   "url": "https://www.wien.gv.at/ma08/hist-gesetzesentwurf/2023/beilage-21-23.pdf",
+   "page": "section 79(3), proposed text"
+  },
+  {
+   "text": "Bauklasse I mindestens 2,5 m höchstens 9 m",
+   "english": "Building class I: at least 2.5 m, at most 9 m high.",
+   "url": "https://www.wien.gv.at/pdf/ma21/plan-lesen-verstehen.pdf",
+   "page": "page 13, picture of the building classes"
+  },
+  {
+   "text": "darf bei offener, bei offener oder gekuppelter, bei gekuppelter und bei der Gruppenbauweise das Ausmaß der bebauten Fläche nicht mehr als ein Drittel der Bauplatzfläche betragen.",
+   "english": "With open, semi-detached and group building the built-up area may not be more than one third of the plot.",
+   "url": "https://www.wien.gv.at/ma08/hist-gesetzesentwurf/2008/beilage-27-08.pdf",
+   "page": "section 76(10), text in force in 2008; the 2023 papers leave it unchanged"
+  },
+  {
+   "text": "Wohnungstreppen 0,90",
+   "english": "Table 1, clear width of stairs in m: stairs inside a home 0.90.",
+   "url": "https://www.oib.or.at/wp-content/uploads/richtlinien/richtlinie_2023/oib-rl_4_ausgabe_mai_2023.pdf",
+   "page": "OIB Guideline 4, May 2023, point 2.4.3, table 1"
+  },
+  {
+   "text": "Wohnungstreppen 20 24",
+   "english": "Table 3, stairs inside a home: step height at most 20 cm, step depth at least 24 cm.",
+   "url": "https://www.oib.or.at/wp-content/uploads/richtlinien/richtlinie_2023/oib-rl_4_ausgabe_mai_2023.pdf",
+   "page": "OIB Guideline 4, May 2023, point 3.2.1, table 3"
+  }
+ ],
+ "not_encoded": [
+  "Front: the plan sets the building line (Baulinie, Baufluchtlinie), often with a front garden. No fixed number was found, so the program asks for no distance at the road. Look at the plan of your street.",
+  "The half height only holds for a front of at most 15 m length, and the part of the house inside the 6 m strip may cover at most 45 square metres per front and 90 square metres on the plot. The program gives the half height to the two sides and keeps 6 m at the rear.",
+  "The law also limits the built-up area of one building in class I in square metres. The number was only read in an old text, so it is not encoded.",
+  "In streets with other classes or closed building other numbers hold. The town's plan (Bebauungsplan) can set the building line, other distances, the height, the coverage and the density. Ask the building office.",
+  "The distances were read in the city's own papers for the 2023 amendment, not in the final law. The state law portal (RIS) answered with a robot check and was not read.",
+  "Ten percent of a plot part above 500 square metres must stay unsealed, and gardens and distance strips must stay mostly green. This is not encoded.",
+  "Balconies in the distance strip have their own rule (section 84), which is not encoded.",
+  "Stairs: twice the step height plus the step depth must be 59 to 65 cm (62 cm plus or minus 3 cm). This is not encoded.",
+  "The stair numbers come from OIB Guideline 4 (May 2023). The 2019 edition has the same numbers for stairs inside a home.",
+  "No bathroom or toilet size was found in the texts that were read.",
+  "Parking places are set by a separate Vienna law and are not encoded."
+ ],
+ "confidence": "medium"
+}

@@ -76,7 +76,7 @@ pub fn App.draw_door_panel(app: App, mut ui: Ui, panel: house.Rect) -> bool {
     ui.fill(panel, PAPER)
     ui.line(house.point(panel.right() - 0.5, panel.y), house.point(panel.right() - 0.5, panel.bottom()), EDGE)
     let r = panel.inset(15.0)
-    ui.words("${a.title()}  /  ${b.title()}", r.x, r.y + 14.0, Words { size: 15.0, bold: true, fit: r.w - 42.0 })
+    ui.words("${a.title(plan.locale())}  /  ${b.title(plan.locale())}", r.x, r.y + 14.0, Words { size: 15.0, bold: true, fit: r.w - 42.0 })
     ui.button(house.rect(r.right() - 36.0, r.y - 4.0, 36.0, 36.0), .Dismiss, Button { icon: .Some(.Close), look: .Plain })
     let c = Column { x: r.x, y: r.y + 38.0, w: r.w }
     if app.picked_link() is .Some(link) && app.picked_door() is .Some(door) {

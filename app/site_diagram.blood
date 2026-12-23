@@ -232,7 +232,7 @@ fn App.draw_quiet_floor(app: App, mut ui: Ui, view: View) {
     let floor = app.design.floor
     let furnished = app.preferences.furniture
     ui.draw_floor(plan, floor, view, FloorStyle { furnished })
-    for room in plan.spaces { if room.floor == floor { ui.room_label(room, view, app.room_note(plan, room, false), furnished) } }
+    for room in plan.spaces { if room.floor == floor { ui.room_label(room, plan.locale(), view, app.room_note(plan, room, false), furnished) } }
 }
 
 fn App.draw_diagram_sizes(app: App, mut ui: Ui, view: View, left: f64, bend_handle: bool) {

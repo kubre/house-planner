@@ -1,0 +1,127 @@
+{
+ "id": "dk",
+ "covers": "New one-family house in Denmark where the local plan says nothing else: the building right of the national building regulations, which the town cannot refuse. Semi-detached houses with a shared wall are covered too, row houses are not.",
+ "title": "Bygningsreglement 2018 (BR18), chapter 8, current text",
+ "date": "2026-12",
+ "short": "Denmark BR18 ch. 8 (2026)",
+ "url": "https://www.bygningsreglementet.dk/tekniske-bestemmelser/08/krav/168_186/",
+ "source_kind": "official",
+ "gaps": [
+  {
+   "when": {
+    "form": [
+     "semi"
+    ]
+   },
+   "front": 2.5,
+   "rear": {
+    "pct": 71.43,
+    "of": "height",
+    "min": 2.5
+   },
+   "side1": 0,
+   "side2": {
+    "pct": 71.43,
+    "of": "height",
+    "min": 2.5
+   },
+   "quote": 0
+  },
+  {
+   "when": {},
+   "front": 2.5,
+   "rear": {
+    "pct": 71.43,
+    "of": "height",
+    "min": 2.5
+   },
+   "side1": {
+    "pct": 71.43,
+    "of": "height",
+    "min": 2.5
+   },
+   "side2": {
+    "pct": 71.43,
+    "of": "height",
+    "min": 2.5
+   },
+   "quote": 0
+  }
+ ],
+ "limits": [
+  {
+   "when": {
+    "form": [
+     "semi"
+    ]
+   },
+   "far": 0.4,
+   "height": 8.5,
+   "quote": 2
+  },
+  {
+   "when": {},
+   "far": 0.3,
+   "height": 8.5,
+   "quote": 1
+  }
+ ],
+ "parking": [],
+ "minimums": {
+  "stair_width": 0,
+  "tread": 0,
+  "riser": 0,
+  "bath_area": 0,
+  "bath_width": 0,
+  "wc_area": 0,
+  "wc_width": 0
+ },
+ "counts": {},
+ "slabs": false,
+ "quotes": [
+  {
+   "text": "Ved fritliggende enfamiliehuse, tofamiliehuse med vandret lejlighedsskel og dobbelthuse med lodret lejlighedsskel kan kommunalbestyrelsen ikke nægte at godkende bygningshøjde og afstandsforhold, når følgende betingelser er opfyldt: 1) Maksimal højde er 1,4 x afstand til naboskel og sti. 2) Mindste afstand til skel på 2,50 m mod nabo og sti. 3) Mindste afstand mod vej på 2,5 m.",
+   "english": "For detached one-family houses, two-family houses with one home above the other and semi-detached houses, the town cannot refuse height and distances if: 1) the height is at most 1.4 times the distance to the neighbour's boundary and path; 2) the distance to the boundary with a neighbour or path is at least 2.50 m; 3) the distance to the road is at least 2.5 m.",
+   "url": "https://www.bygningsreglementet.dk/tekniske-bestemmelser/08/krav/168_186/",
+   "page": "section 177"
+  },
+  {
+   "text": "30 pct. for fritliggende en - og tofamiliehuse med vandret lejlighedsskel beliggende i et parcelhusområde.",
+   "english": "The floor area may be 30 percent of the plot for detached one-family houses in an area of detached houses.",
+   "url": "https://www.bygningsreglementet.dk/tekniske-bestemmelser/08/krav/168_186/",
+   "page": "section 170(2) no. 3"
+  },
+  {
+   "text": "40 pct. for helt eller delvist sammenbyggede enfamiliehuse, herunder dobbelthuse, rækkehuse, kædehuse og lignende tæt/lav bebyggelse.",
+   "english": "40 percent for one-family houses that are built together fully or partly, such as semi-detached and row houses.",
+   "url": "https://www.bygningsreglementet.dk/tekniske-bestemmelser/08/krav/168_186/",
+   "page": "section 170(2) no. 2"
+  },
+  {
+   "text": "når det maksimalt består af 2 etager, og ingen del af bygningens ydervægge eller tag er hævet mere end 8,50 m over terræn.",
+   "english": "if it has at most 2 storeys and no part of the outer walls or the roof is more than 8.50 m above the ground.",
+   "url": "https://www.bygningsreglementet.dk/tekniske-bestemmelser/08/krav/168_186/",
+   "page": "section 176"
+  },
+  {
+   "text": "Mindste afstand til skel mod nabo og sti, samt mod vej ved fritliggende enfamiliehuse, tofamiliehuse, dobbelthuse og rækkehuse på 2,5 m.",
+   "english": "Balconies, outside stairs, roof terraces and raised terraces must keep at least 2.5 m to the boundary with a neighbour, path or road.",
+   "url": "https://www.bygningsreglementet.dk/tekniske-bestemmelser/08/krav/168_186/",
+   "page": "section 179"
+  }
+ ],
+ "not_encoded": [
+  "A local plan (lokalplan) or a private easement on your plot can set other numbers. Ask the town.",
+  "These are the numbers the town cannot refuse. A larger house is possible after a full assessment by the town (helhedsvurdering).",
+  "The height limit of 8.5 m counts to the top of the roof. The program measures storeys only, so a high roof must be checked by hand. At most 2 storeys are allowed.",
+  "The height of 1.4 times the distance holds for each part of the house, so a low part may stand closer than a high part. The program uses the height of the whole house.",
+  "A new plot for a detached house should have at least 700 square metres (section 173).",
+  "Garages, carports and sheds may stand closer than 2.5 m to the boundary if they are at most 2.5 m high there, have at most 12 m of walls along the boundaries and no windows or doors facing them. This is not encoded.",
+  "Row houses: only the 40 percent is fixed, height and distances are assessed by the town, so row houses are not offered.",
+  "Stairs: the regulation gives numbers only for shared stairs of several homes, none for stairs inside a house.",
+  "Every home needs a toilet and a bathroom of a useful size, but no number is given.",
+  "Holiday houses have other numbers (15 percent, one storey, 5 m to the neighbour). They are not encoded.",
+  "Parking places are set by the town and are not encoded."
+ ],
+ "confidence": "high"
+}

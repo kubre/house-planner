@@ -1,0 +1,126 @@
+{
+ "id": "si-ljubljana",
+ "covers": "Ljubljana, general one and two family housing areas (SSse), house types NA (detached or twin), ND and NB (row).",
+ "title": "Odlok o občinskem prostorskem načrtu Mestne občine Ljubljana – izvedbeni del (Uradni list RS 78/10 do 1596/26), neuradno prečiščeno besedilo NPB25",
+ "date": "2026-10",
+ "short": "Ljubljana OPN MOL ID, SSse (2026)",
+ "url": "https://www.ljubljana.si/assets/OPN-MOL/2010-78-4264-NPB25.pdf",
+ "source_kind": "official",
+ "gaps": [
+  {
+   "when": {
+    "form": [
+     "semi"
+    ]
+   },
+   "front": 5,
+   "rear": 4,
+   "side1": 0,
+   "side2": 4,
+   "quote": 1
+  },
+  {
+   "when": {
+    "form": [
+     "row"
+    ]
+   },
+   "front": 5,
+   "rear": 4,
+   "side1": 0,
+   "side2": 0,
+   "quote": 1
+  },
+  {
+   "when": {},
+   "front": 5,
+   "rear": 4,
+   "side1": 4,
+   "side2": 4,
+   "quote": 0
+  }
+ ],
+ "limits": [
+  {
+   "when": {
+    "form": [
+     "row"
+    ]
+   },
+   "cover": 50,
+   "height": 10,
+   "quote": 4
+  },
+  {
+   "when": {},
+   "cover": 40,
+   "height": 11,
+   "quote": 3
+  }
+ ],
+ "parking": [
+  {
+   "when": {},
+   "cars": 2,
+   "quote": 5
+  }
+ ],
+ "minimums": {
+  "stair_width": 0,
+  "tread": 0,
+  "riser": 0,
+  "bath_area": 0,
+  "bath_width": 0,
+  "wc_area": 0,
+  "wc_width": 0
+ },
+ "counts": {},
+ "slabs": false,
+ "quotes": [
+  {
+   "text": "Če ni z gradbeno črto določeno drugače, mora biti odmik stavb tipov NA, NB (niz) in ND (nad terenom) od meje gradbene parcele stavbe najmanj 4,00 m.",
+   "english": "Unless a building line says otherwise, buildings of types NA, NB (row) and ND stand at least 4.00 m from the edge of the building plot.",
+   "url": "https://www.ljubljana.si/assets/OPN-MOL/2010-78-4264-NPB25.pdf",
+   "page": "Article 24(1)"
+  },
+  {
+   "text": "Gradnja stavb na mejo gradbene parcele je dopustna: 1. brez pisnega soglasja lastnikov sosednjih parcel, če gre za gradnjo: - na skupni meji gradbenih parcel (dvojček)",
+   "english": "Building on the plot edge is allowed without the neighbours' consent on the shared edge of a twin house and on the shared edges of a row.",
+   "url": "https://www.ljubljana.si/assets/OPN-MOL/2010-78-4264-NPB25.pdf",
+   "page": "Article 24(2)"
+  },
+  {
+   "text": "odmaknjeni (nad terenom in pod njim) najmanj 5,00 m oziroma 3,00 m od javne poti ali ceste nižje kategorije",
+   "english": "Buildings stand at least 5.00 m from the line of a public road, or 3.00 m from a public path or a road of a lower category.",
+   "url": "https://www.ljubljana.si/assets/OPN-MOL/2010-78-4264-NPB25.pdf",
+   "page": "Article 24(10)"
+  },
+  {
+   "text": "NA Eno- in [...] 40 % 35 % [...] NA do P+1+Po ali T do 11,00 m",
+   "english": "Detached house (type NA): coverage at most 40 percent, open green area at least 35 percent, ground floor, one floor and an attic or set-back floor, height at most 11.00 m.",
+   "url": "https://www.ljubljana.si/assets/OPN-MOL/2010-78-4264-NPB25.pdf",
+   "page": "Table of coverage for SSse, and Article 21, table 7"
+  },
+  {
+   "text": "NB Vrstna hiša, verižna [...] 50 % 30 % [...] Vrstna hiša, verižna hiša: do 10,00 m",
+   "english": "Row house (type NB): coverage at most 50 percent, open green area at least 30 percent, height at most 10.00 m.",
+   "url": "https://www.ljubljana.si/assets/OPN-MOL/2010-78-4264-NPB25.pdf",
+   "page": "Table of coverage for SSse, and Article 21, table 7"
+  },
+  {
+   "text": "11100 Enostanovanjske stavbe 2 PM/stanovanje",
+   "english": "One-family houses: 2 parking spaces per dwelling.",
+   "url": "https://www.ljubljana.si/assets/OPN-MOL/2010-78-4264-NPB25.pdf",
+   "page": "Article 38, table 11"
+  }
+ ],
+ "not_encoded": [
+  "On a public path or a road of a lower category the front distance is 3 m (Article 24(10)). A building line on the city map comes first.",
+  "The distance is measured to the part that sticks out most, such as eaves or a balcony (Article 24(25)).",
+  "With the neighbour's written consent the 4 m can shrink to 1.5 m (Article 24(6)).",
+  "At least 35 percent of the plot stays open green area, 30 percent for a row house.",
+  "Some city units have their own numbers in Annex 1 of the plan. Parts of the 2026 amendment are challenged in court.",
+  "Stairs are not checked: the national dwelling rules give step sizes, but no stair width for one dwelling was found."
+ ],
+ "confidence": "high"
+}

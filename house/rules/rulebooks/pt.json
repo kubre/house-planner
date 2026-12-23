@@ -1,0 +1,101 @@
+{
+ "id": "pt",
+ "covers": "National rules for a house in Portugal (RGEU). The municipal plan (PDM) sets the real distances, the coverage and often a lower height.",
+ "title": "Regulamento Geral das Edificações Urbanas, Decreto-Lei n.º 38 382 de 7 de agosto de 1951, com alterações",
+ "date": "2001-06",
+ "short": "Portugal RGEU, art. 59 and 73",
+ "url": "https://www.cm-viseu.pt/fotos/editor2/rgeu.pdf",
+ "source_kind": "official",
+ "gaps": [
+  {
+   "when": {
+    "form": [
+     "semi"
+    ]
+   },
+   "front": 0,
+   "rear": 3,
+   "side1": 0,
+   "side2": 3,
+   "quote": 0
+  },
+  {
+   "when": {
+    "form": [
+     "row"
+    ]
+   },
+   "front": 0,
+   "rear": 3,
+   "side1": 0,
+   "side2": 0,
+   "quote": 0
+  },
+  {
+   "when": {},
+   "front": 0,
+   "rear": 3,
+   "side1": 3,
+   "side2": 3,
+   "quote": 0
+  }
+ ],
+ "limits": [
+  {
+   "when": {},
+   "height": {
+    "road_times": 1,
+    "plus_front": 1
+   },
+   "quote": 1
+  }
+ ],
+ "parking": [],
+ "minimums": {
+  "stair_width": 0,
+  "tread": 0,
+  "riser": 0,
+  "bath_area": 0,
+  "bath_width": 0,
+  "wc_area": 0,
+  "wc_width": 0
+ },
+ "counts": {},
+ "slabs": false,
+ "quotes": [
+  {
+   "text": "As janelas dos compartimentos das habitações deverão ser sempre dispostas de forma que o seu afastamento de qualquer muro ou fachada fronteiros, medido perpendicularmente ao plano da janela e atendendo ao disposto no artigo 75.º, não seja inferior a metade da altura desse muro ou fachada acima do nível do pavimento do compartimento, com o mínimo de 3 metros.",
+   "english": "Windows of rooms must be at least 3 metres from any wall or facade in front of them, and at least half the height of that wall above the floor of the room.",
+   "url": "https://www.cm-viseu.pt/fotos/editor2/rgeu.pdf",
+   "page": "Article 73"
+  },
+  {
+   "text": "nenhum dos seus elementos, com excepção de chaminés e acessórios decorativos, ultrapasse o limite definido pela linha recta a 45 graus, traçada em cada um desses planos a partir do alinhamento da edificação fronteira",
+   "english": "No part of the building, except chimneys and decoration, may rise above a line of 45 degrees drawn from the front line of the building on the other side.",
+   "url": "https://www.cm-viseu.pt/fotos/editor2/rgeu.pdf",
+   "page": "Article 59"
+  },
+  {
+   "text": "a distância mínima entre fachadas de edificações nas quais existam vãos de compartimentos de habitação não poderá ser inferior a 10 metros",
+   "english": "Facades with windows of rooms must be at least 10 metres apart.",
+   "url": "https://www.cm-viseu.pt/fotos/editor2/rgeu.pdf",
+   "page": "Article 60"
+  },
+  {
+   "text": "A largura dos lanços das escadas nas moradias unifamiliares será, no mínimo, de 0,80m.",
+   "english": "Stairs in one-family houses are at least 0.80 m wide.",
+   "url": "https://www.cm-viseu.pt/fotos/editor2/rgeu.pdf",
+   "page": "Article 46(1)"
+  }
+ ],
+ "not_encoded": [
+  "The municipal plan (PDM) sets the distances to the plot edges, the coverage and the floor area. Ask the town hall.",
+  "The 3 m is the distance from a window to a wall in front of it, taken here as a wall on the plot edge. A wall without windows may stand closer if the plan allows it.",
+  "Facades with room windows that face each other must be 10 m apart (Article 60).",
+  "The height rule uses the building across the street. The program takes the street width plus the front distance.",
+  "Stairs in a one-family house must be at least 0.80 m wide (Article 46(1)). The regulation gives no step height for such houses, so stairs are not checked.",
+  "Bathrooms: at least 3.5 sq m in a home with up to two bedrooms and 4.5 sq m, in two separate rooms, with three or four bedrooms (Article 68).",
+  "The text read is the copy of the town of Viseu with the changes up to 2001. A law of 2024 plans to replace the regulation."
+ ],
+ "confidence": "medium"
+}

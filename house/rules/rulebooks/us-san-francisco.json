@@ -1,0 +1,37 @@
+{
+ "id": "us-san-francisco",
+ "covers": "San Francisco, zone RH-1 (residential house, one family), where houses may touch both side lines.",
+ "title": "Zoning Administrator Bulletin No. 5: Buildable Area for Lots in RH, RM, RC and RTO Districts, revised September 2025",
+ "date": "2025-09",
+ "short": "San Francisco RH-1 (ZAB 5, 2025)",
+ "url": "https://sfplanning.org/sites/default/files/documents/publications/ZAB_05_Buildable_Area.pdf",
+ "source_kind": "official",
+ "gaps": [
+  {"when": {}, "front": 3.048, "rear": {"pct": 30, "of": "depth"}, "side1": 0, "side2": 0, "quote": 0, "rear_quote": 1, "side_quote": 2, "note": "10 ft is the most the front rule normally asks for. A neighbour closer to the street makes it smaller."}
+ ],
+ "limits": [
+  {"when": {}, "height": 10.668, "quote": 3}
+ ],
+ "parking": [],
+ "minimums": {"stair_width": 0.9144, "tread": 0.254, "riser": 0.19685},
+ "counts": {},
+ "slabs": false,
+ "quotes": [
+  {"text": "The depth of the required front setback in these districts is the depth of the adjacent building with the shortest front setback, except for special lot situations outlined below. The maximum required front setback cannot be greater than 10 feet, except in cases where more than 75 percent of the properties on the subject block face have a setback of 15 feet or greater, and both adjacent buildings have a front setback of 15 feet or greater, in which case the maximum required front setback is 15 feet.", "english": "", "url": "https://sfplanning.org/sites/default/files/documents/publications/ZAB_05_Buildable_Area.pdf", "page": "page 2"},
+  {"text": "The rear yard requirement in these districts is 30% of lot depth", "english": "", "url": "https://sfplanning.org/sites/default/files/documents/publications/ZAB_05_Buildable_Area.pdf", "page": "page 5"},
+  {"text": "Side yards are required only in RH-1(D) (Single-Family, Detached) districts.", "english": "", "url": "https://sfplanning.org/sites/default/files/documents/publications/ZAB_05_Buildable_Area.pdf", "page": "page 4"},
+  {"text": "In RH-1 districts, regardless of the mapped height limit, the maximum allowable height is 35 feet.", "english": "", "url": "https://sfplanning.org/sites/default/files/documents/publications/ZAB_05_Buildable_Area.pdf", "page": "page 8"},
+  {"text": "Private stairways shall be constructed with a 7-3/4-inch maximum rise, a 10-inch minimum run, and a 36 inch minimum width. … 2025 CRC, Section R318.7.", "english": "", "url": "https://www.cityofsacramento.gov/content/dam/portal/cdd/Building/Forms/CDD-0250_Residential-Building-Code-Requirements.pdf", "page": "City of Sacramento, Residential Code Requirements, 2025 codes, page 2, item B-16"}
+ ],
+ "not_encoded": [
+  "The front gap equals the smaller front gap of the two neighbours, up to 10 ft (15 ft on streets with deep front yards).",
+  "At the front line the house may be 30 ft high; from there the limit rises at 45 degrees to 35 ft.",
+  "Zone RH-1(D) also needs side gaps of 3 to 5 ft on plots 28 ft wide and more.",
+  "Some areas have special use districts with a deeper rear yard or a limit on large homes.",
+  "The Family Zoning Plan signed in December 2025 was not read; it may add options for some plots.",
+  "Parking and any floor area limit were not read.",
+  "The stair sizes are quoted from the City of Sacramento's sheet on the 2025 California Residential Code, the state code all California cities start from. Local changes by this city were not checked.",
+  "Bathroom and toilet sizes: no minimum floor area was found or encoded; fixture clearances still apply."
+ ],
+ "confidence": "medium"
+}

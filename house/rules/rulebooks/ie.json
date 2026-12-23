@@ -1,0 +1,45 @@
+{
+ "id": "ie",
+ "covers": "House in Ireland: smallest stairs from the national building regulations. Distances, height and coverage are set by the plan of each council and are not encoded.",
+ "title": "Building Regulations 2014, Technical Guidance Document K: Stairways, Ladders, Ramps and Guards, for works from 1 January 2015",
+ "date": "2015-01",
+ "short": "Ireland TGD K stairs (2014)",
+ "url": "https://assets.gov.ie/static/documents/technical-guidance-document-k-stairways-ladders-ramps-and-guards-2014.pdf",
+ "source_kind": "official",
+ "gaps": [],
+ "limits": [],
+ "parking": [],
+ "minimums": {
+  "stair_width": 0.8,
+  "tread": 0.22,
+  "riser": 0.22,
+  "bath_area": 0,
+  "bath_width": 0,
+  "wc_area": 0,
+  "wc_width": 0
+ },
+ "counts": {},
+ "slabs": false,
+ "quotes": [
+  {
+   "text": "1.1.10 Private stairs should have a clear width of not less than 800 mm",
+   "english": "Private stairs should have a clear width of not less than 800 mm.",
+   "url": "https://assets.gov.ie/static/documents/technical-guidance-document-k-stairways-ladders-ramps-and-guards-2014.pdf",
+   "page": "paragraph 1.1.10"
+  },
+  {
+   "text": "Private1 175 220 220 250 35 42",
+   "english": "Table 1, private stairs: rise best 175 mm, at most 220 mm; going at least 220 mm, best 250 mm; pitch best 35, at most 42 degrees.",
+   "url": "https://assets.gov.ie/static/documents/technical-guidance-document-k-stairways-ladders-ramps-and-guards-2014.pdf",
+   "page": "table 1"
+  }
+ ],
+ "not_encoded": [
+  "Each council sets distances, height and coverage in its development plan and decides case by case. No national number for the distance of a new house to the boundary was found. Ask the council.",
+  "Dublin City's site refused automated reading, so its development plan was not read.",
+  "National planning guidelines of 2024 ask for 16 m between opposite upper windows of living rooms and bedrooms of two houses, and for private gardens of 20 to 50 square metres by number of bedrooms. This is not a distance to the boundary and is not encoded.",
+  "Twice the rise plus the going of stairs should be checked by hand, and the pitch may be at most 42 degrees.",
+  "A toilet at the entrance level needs a free space of 0.75 by 1.20 m beside it (Technical Guidance Document M). This is not encoded."
+ ],
+ "confidence": "high"
+}

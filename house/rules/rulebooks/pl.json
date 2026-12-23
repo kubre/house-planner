@@ -1,0 +1,141 @@
+{
+ "id": "pl",
+ "covers": "National rules for a new house for one family on a building plot anywhere in Poland. The local plan or the planning decision can set other distances, the height and the coverage.",
+ "title": "Rozporządzenie Ministra Finansów i Gospodarki z dnia 20 listopada 2026 r. w sprawie warunków technicznych, jakim powinny odpowiadać budynki i ich usytuowanie (Dz.U. 2026 poz. 1579)",
+ "date": "2026-11",
+ "short": "Poland building rules (Nov 2026)",
+ "url": "https://dziennikustaw.gov.pl/D2026000157901.pdf",
+ "source_kind": "official",
+ "gaps": [
+  {
+   "when": {
+    "form": [
+     "semi"
+    ]
+   },
+   "front": 0,
+   "rear": 4,
+   "side1": 0,
+   "side2": 4,
+   "quote": 3
+  },
+  {
+   "when": {
+    "form": [
+     "row"
+    ]
+   },
+   "front": 0,
+   "rear": 4,
+   "side1": 0,
+   "side2": 0,
+   "quote": 3
+  },
+  {
+   "when": {
+    "width": [
+     0,
+     16
+    ]
+   },
+   "front": 0,
+   "rear": 4,
+   "side1": 1.5,
+   "side2": 4,
+   "quote": 2
+  },
+  {
+   "when": {
+    "depth": [
+     0,
+     16
+    ]
+   },
+   "front": 0,
+   "rear": 4,
+   "side1": 1.5,
+   "side2": 4,
+   "quote": 2
+  },
+  {
+   "when": {},
+   "front": 0,
+   "rear": 4,
+   "side1": 4,
+   "side2": 4,
+   "quote": 1
+  }
+ ],
+ "limits": [],
+ "parking": [],
+ "minimums": {
+  "stair_width": 0.8,
+  "tread": 0.22,
+  "riser": 0.19,
+  "bath_area": 0,
+  "bath_width": 0,
+  "wc_area": 0,
+  "wc_width": 0.9
+ },
+ "counts": {},
+ "slabs": false,
+ "quotes": [
+  {
+   "text": "budynek na działce budowlanej sytuuje się w odległości niemniejszej niż 3 m od granicy tej działki do jego ściany",
+   "english": "A building on a building plot is placed at least 3 m from the plot boundary, measured to its wall.",
+   "url": "https://dziennikustaw.gov.pl/D2026000157901.pdf",
+   "page": "§ 11(1)"
+  },
+  {
+   "text": "Odległość od granicy działki budowlanej, na której sytuuje się budynek, nie może być mniejsza niż: 1) 4 m do zewnętrznej krawędzi okna, drzwi lub elementu doświetlającego w ścianie zwróconej w stronę tej granicy",
+   "english": "The distance from the plot boundary must be at least 4 m to the outer edge of a window, door or glazed element in a wall that faces this boundary.",
+   "url": "https://dziennikustaw.gov.pl/D2026000157901.pdf",
+   "page": "§ 11(2) point 1"
+  },
+  {
+   "text": "sytuowanie budynku ścianą bez okna, drzwi lub elementu doświetlającego bezpośrednio przy granicy tej działki budowlanej lub w odległości mniejszej niż określona w ust. 1, lecz niemniejszej niż 1,5 m, na działce budowlanej, na której nie ma możliwości wyznaczenia kwadratu o bokach 16 m × 16 m",
+   "english": "In one-family housing, a wall without windows or doors may stand on the boundary or closer than 3 m, but not closer than 1.5 m, on a plot where a square of 16 m by 16 m does not fit.",
+   "url": "https://dziennikustaw.gov.pl/D2026000157901.pdf",
+   "page": "§ 11(3) point 3a"
+  },
+  {
+   "text": "sytuowanie budynku bezpośrednio przy granicy tej działki budowlanej, pod warunkiem że będzie on przylegał całą długością swojej ściany do ściany budynku istniejącego na sąsiedniej działce oraz jego wysokość będzie zgodna z miejscowym planem",
+   "english": "A building may stand on the boundary if its whole wall adjoins the wall of an existing building on the neighbouring plot and its height follows the local plan.",
+   "url": "https://dziennikustaw.gov.pl/D2026000157901.pdf",
+   "page": "§ 11(3) point 2"
+  },
+  {
+   "text": "1,5 m do okapu lub gzymsu zwróconego w stronę tej granicy, a także do balkonu, daszku, galerii, tarasu, schodów zewnętrznych, rampy lub pochylni",
+   "english": "1.5 m to eaves or a cornice facing the boundary, and to a balcony, canopy, gallery, terrace, outside stairs or ramp.",
+   "url": "https://dziennikustaw.gov.pl/D2026000157901.pdf",
+   "page": "§ 11(2) point 4"
+  },
+  {
+   "text": "Budynek mieszkalny jednorodzinny, budynek w zabudowie zagrodowej, budynek rekreacji indywidualnej, lokal mieszkalny 1 0,8 0,8 0,19",
+   "english": "One-family house: flight width 0.8 m, landing 0.8 m, largest step height 0.19 m.",
+   "url": "https://dziennikustaw.gov.pl/D2026000157901.pdf",
+   "page": "§ 63(1), table row 1"
+  },
+  {
+   "text": "2h + s = 0,6 do 0,65 m, gdzie h oznacza wysokość stopnia, a s – jego szerokość",
+   "english": "Twice the step height plus the step depth is 0.60 to 0.65 m. With the largest step height of 0.19 m the depth is at least 0.22 m.",
+   "url": "https://dziennikustaw.gov.pl/D2026000157901.pdf",
+   "page": "§ 64(4)"
+  },
+  {
+   "text": "Najmniejszy wymiar poziomy (szerokość) kabiny ustępowej (ustępu wydzielonego) nieprzeznaczonej dla osób niepełnosprawnych ma wynosić w świetle co najmniej 0,9 m.",
+   "english": "The smallest clear width of a separate toilet is 0.9 m.",
+   "url": "https://dziennikustaw.gov.pl/D2026000157901.pdf",
+   "page": "§ 77(1)"
+  }
+ ],
+ "not_encoded": [
+  "A wall without windows or doors may stand 3 m from the edge instead of 4 m (§ 11(1)).",
+  "On a plot where no square of 16 m by 16 m fits, the wall 1.5 m from the edge must have no window, door or glazed part. It may also stand on the boundary itself (§ 11(3) point 3a).",
+  "The local plan can allow a wall without windows 1.5 m from the edge or on it (§ 11(3) point 1).",
+  "The distances do not apply towards a road or a public square (§ 11(7)). The local plan and the road law set the distance to the street.",
+  "Height, coverage, floor area and parking come from the local plan or the planning decision.",
+  "Light and fire rules can ask for more distance to buildings on the neighbouring plot (§ 12 and §§ 283-285)."
+ ],
+ "confidence": "high"
+}

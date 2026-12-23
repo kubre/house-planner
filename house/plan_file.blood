@@ -184,7 +184,7 @@ fn PlanFile.rules(mut f: PlanFile, mut plot: Plot) fails { Unreadable } {
     }
     if f.version >= 30 {
         f.int(mut plot.place, -2_147_483_648, 2_147_483_647)?
-        if rules.Place.with_code(plot.place) is .None { plot.place = 0 }
+        if rules.Place.with_code(plot.place) is .None { plot.place = plot.own_rules_place() }
         f.choice(mut plot.form)?
         f.end_line()
     }

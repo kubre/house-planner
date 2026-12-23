@@ -1,0 +1,225 @@
+{
+ "id": "de-mecklenburg-vorpommern",
+ "covers": "New house in Mecklenburg-Vorpommern where the town's plan sets no other distance: fixed distances to the plot edges by building class. No coverage, floor area ratio or height limit exists at state level.",
+ "title": "Landesbauordnung Mecklenburg-Vorpommern (LBauO M-V), sections 2 and 6, text valid from 12 June 2026",
+ "date": "2026-06",
+ "short": "Mecklenburg-Vorp. LBauO s. 6 2026",
+ "url": "https://www.landesrecht-mv.de/perma?j=BauO_MV_!_6",
+ "source_kind": "official",
+ "gaps": [
+  {
+   "when": {
+    "form": [
+     "semi"
+    ],
+    "height": [
+     0,
+     9.001
+    ]
+   },
+   "front": {
+    "centre": 3,
+    "min": 0
+   },
+   "rear": 3,
+   "side1": 0,
+   "side2": 3,
+   "quote": 2
+  },
+  {
+   "when": {
+    "form": [
+     "semi"
+    ],
+    "height": [
+     9.001,
+     15.001
+    ]
+   },
+   "front": {
+    "centre": 4,
+    "min": 0
+   },
+   "rear": 4,
+   "side1": 0,
+   "side2": 4,
+   "quote": 2
+  },
+  {
+   "when": {
+    "form": [
+     "semi"
+    ],
+    "height": [
+     15.001,
+     null
+    ]
+   },
+   "front": {
+    "centre": 5,
+    "min": 0
+   },
+   "rear": 5,
+   "side1": 0,
+   "side2": 5,
+   "quote": 2
+  },
+  {
+   "when": {
+    "form": [
+     "row"
+    ],
+    "height": [
+     0,
+     9.001
+    ]
+   },
+   "front": {
+    "centre": 3,
+    "min": 0
+   },
+   "rear": 3,
+   "side1": 0,
+   "side2": 0,
+   "quote": 2
+  },
+  {
+   "when": {
+    "form": [
+     "row"
+    ],
+    "height": [
+     9.001,
+     15.001
+    ]
+   },
+   "front": {
+    "centre": 4,
+    "min": 0
+   },
+   "rear": 4,
+   "side1": 0,
+   "side2": 0,
+   "quote": 2
+  },
+  {
+   "when": {
+    "form": [
+     "row"
+    ],
+    "height": [
+     15.001,
+     null
+    ]
+   },
+   "front": {
+    "centre": 5,
+    "min": 0
+   },
+   "rear": 5,
+   "side1": 0,
+   "side2": 0,
+   "quote": 2
+  },
+  {
+   "when": {
+    "height": [
+     0,
+     9.001
+    ]
+   },
+   "front": {
+    "centre": 3,
+    "min": 0
+   },
+   "rear": 3,
+   "side1": 3,
+   "side2": 3,
+   "quote": 0
+  },
+  {
+   "when": {
+    "height": [
+     9.001,
+     15.001
+    ]
+   },
+   "front": {
+    "centre": 4,
+    "min": 0
+   },
+   "rear": 4,
+   "side1": 4,
+   "side2": 4,
+   "quote": 0
+  },
+  {
+   "when": {
+    "height": [
+     15.001,
+     null
+    ]
+   },
+   "front": {
+    "centre": 5,
+    "min": 0
+   },
+   "rear": 5,
+   "side1": 5,
+   "side2": 5,
+   "quote": 0
+  }
+ ],
+ "limits": [],
+ "parking": [],
+ "minimums": {
+  "stair_width": 0,
+  "tread": 0,
+  "riser": 0,
+  "bath_area": 0,
+  "bath_width": 0,
+  "wc_area": 0,
+  "wc_width": 0
+ },
+ "counts": {},
+ "slabs": false,
+ "quotes": [
+  {
+   "text": "Die Tiefe der Abstandsflächen beträgt: 1. 3 m vor den Außenwänden von Gebäuden der Gebäudeklassen 1 bis 3, 2. 4 m vor den Außenwänden von Gebäuden der Gebäudeklasse 4, 3. 5 m vor den Außenwänden von Gebäuden der Gebäudeklasse 5",
+   "english": "The depth of the distance areas is 3 m in front of outer walls of buildings of classes 1 to 3, 4 m for class 4 and 5 m for class 5.",
+   "url": "https://www.landesrecht-mv.de/perma?j=BauO_MV_!_6",
+   "page": "section 6(5)"
+  },
+  {
+   "text": "Sie dürfen auch auf öffentlichen Verkehrs-, Grün- und Wasserflächen liegen, jedoch nur bis zu deren Mitte",
+   "english": "They may also lie on public roads, green areas and water, but only up to their middle.",
+   "url": "https://www.landesrecht-mv.de/perma?j=BauO_MV_!_6",
+   "page": "section 6(2)"
+  },
+  {
+   "text": "wenn nach planungsrechtlichen Vorschriften an die Grenze gebaut werden muss oder gebaut werden darf",
+   "english": "No distance area is needed in front of outer walls built on the plot boundary, if planning rules require or allow building on the boundary.",
+   "url": "https://www.landesrecht-mv.de/perma?j=BauO_MV_!_6",
+   "page": "section 6(1)"
+  },
+  {
+   "text": "Gebäudeklasse 3: sonstige Gebäude mit einer Höhe bis zu 7 m, 4. Gebäudeklasse 4: Gebäude mit einer Höhe bis zu 13 m und Nutzungseinheiten mit jeweils nicht mehr als 400 m2 … Höhe im Sinne des Satzes 1 ist das Maß der Fußbodenoberkante des höchstgelegenen Geschosses, in dem ein Aufenthaltsraum möglich ist, über der Geländeoberfläche im Mittel.",
+   "english": "Class 3: other buildings with a height of up to 7 m. Class 4: buildings with a height of up to 13 m and units of at most 400 square metres each. Height means the floor level of the highest storey that can hold a living room, above the average ground level.",
+   "url": "https://www.landesrecht-mv.de/perma?j=BauO_MV_!_2",
+   "page": "section 2(3)"
+  }
+ ],
+ "not_encoded": [
+  "Your town's plan (Bebauungsplan) or a local statute may ask for other distances and sets building lines, height, storeys, coverage and floor area ratio. Without a plan the houses around yours set the measure. Ask the building office (Bauamt).",
+  "No coverage or floor area ratio is encoded: the federal land use ordinance (BauNVO section 17) only gives guide values for town plans, for residential areas 40 % coverage and a floor area ratio of 1.2.",
+  "Front: the distance area may lie on a public road up to the middle of the road, so the house may stand close to a wide road. On a private road or path the full distance must lie on your own plot.",
+  "The building class depends on the floor level of the top storey. The program counts 3 m per storey: up to 3 storeys the top floor lies at most 7 m high (3 m distance), 4 and 5 storeys lie at most 13 m high (4 m distance), taller houses need 5 m.",
+  "No distance is needed either where the houses around stand closer in the sense of section 34 of the federal building code. Ask the building office.",
+  "Semi-detached and row houses: building on the shared boundary is only free of distance where the town's plan requires or allows it.",
+  "Garages, carports and small sheds may stand on the boundary within limits of height and length. This is not encoded.",
+  "Two buildings on the same plot need their own distance from each other. This is not encoded.",
+  "Parking places are set by the town or by a separate rule and are not encoded.",
+  "Stair and bathroom sizes: that part of the code was not read, so the program checks no such size."
+ ],
+ "confidence": "high"
+}

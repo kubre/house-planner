@@ -91,7 +91,18 @@ fn HomeOptions.compact(o: HomeOptions) -> Option<HomeOptions> {
     .Some(HomeOptions { floor_count: if o.ground == .LivingRooms { 1 } else { 2 }, ..o })
 }
 
-pub fn Plan.designed(p: Plan, options: HomeOptions) -> Option<Plan> { .Some(rules.with_room_rules_met(p.first_design(options)?)) }
+const HEIGHT_ATTEMPTS: u64 = 4
+
+pub fn Plan.designed(p: Plan, options: HomeOptions) -> Option<Plan> {
+    let site = p.clone()
+    for _ in 0..HEIGHT_ATTEMPTS {
+        let home = rules.with_room_rules_met(site.first_design(options)?)
+        let ruled = home.clone()
+        if !rules.follow_place(mut ruled) || !p.plot.enforces() || ruled.has_valid_projections() { return .Some(home) }
+        site.plot = ruled.plot
+    }
+    .None
+}
 
 fn Plan.first_design(p: Plan, options: HomeOptions) -> Option<Plan> {
     if options.compact() is .Some(compact) && p.first_design(compact) is .Some(home) {

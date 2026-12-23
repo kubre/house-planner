@@ -2,11 +2,11 @@
 
 Type the area of your land and House Planner puts a house on it. You move the walls, furnish the rooms, walk through the result and export drawings you can hand to an architect.
 
-It has the building rules of Indian states and cities, and warns you when a wall is too close to the plot edge or the house is too tall.
+It has building rules for India, 28 US cities and 20 European countries. It warns you when a wall is too close to the plot edge or the house is too tall.
 
 ![A two-storey house with a tropical garden in the 3D view](docs/screenshots/exterior.jpg)
 
-It runs on Linux, macOS, Android and in a browser. The browser version is one 2.4 MB file that works offline. It is written in [Blood](https://blood-lang.org) with no libraries. The 2D drawing, the ray tracer, the PDF writer and the window code are all in this repository. The only other code is a little JavaScript for the browser and one Java class for Android.
+It runs on Linux, macOS, Android and in a browser. The browser version is one 2.5 MB file that works offline. It is written in [Blood](https://blood-lang.org) with no libraries. The 2D drawing, the ray tracer, the PDF writer and the window code are all in this repository. The only other code is a little JavaScript for the browser and one Java class for Android.
 
 ## Draw the plan
 
@@ -58,7 +58,9 @@ The APK is signed with `build/android/development.keystore`, which is not in thi
 
 ## Building rules
 
-The app has 91 rulebooks for Indian states, cities, hill areas and old towns. Search for your place under Rules, or type your own limits. A rulebook covers gaps to the plot edge, ground cover, floor area and height. Some also cover balconies and parking.
+The app has 161 rulebooks: Indian states, cities, hill areas and old towns, 28 large US cities, and 20 European countries. Search for your place under Rules, or type your own limits. A rulebook covers gaps to the plot edge, ground cover, floor area and height. Some also cover balconies, stairs and parking.
+
+Picking a place also sets feet or metres, room and floor names, and the floors a new house gets: tiles in India and southern Europe, wood and carpet in the US, wood in northern Europe.
 
 [How the rules work and what they leave out](docs/building-rules.md) is worth reading before you rely on them. Every number has its source in [SOURCES.md](house/rules/rulebooks/SOURCES.md).
 

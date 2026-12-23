@@ -1,7 +1,6 @@
 namespace app
 
 const PERSON_HEIGHT: f64 = 68.0 / 12.0
-const EASY_TREAD: f64 = 250.0 / 304.8
 
 pub fn Ui.person(mut ui: Ui, x: f64, base: f64, height: f64, color: canvas.Color) {
     let u = height / 100.0
@@ -32,7 +31,8 @@ fn Ui.stair_profile(mut ui: Ui, r: house.Rect, run: house.StairRun, color: canva
 fn App.stair_scale(app: App, mut ui: Ui, mut c: Column, stairs: house.Space) {
     let metric = app.design.plan.metric
     let run = app.design.plan.stair_run(stairs)
-    let short = run.tread < EASY_TREAD - house.EPSILON
+    let least = app.design.plan.plot.least_tread()
+    let short = run.tread < least - house.EPSILON
     let r = c.take(108.0)
     ui.stair_profile(r, run, if short { WARNING } else { INK })
     ui.words("${house.short_length(run.flight, metric)} wide   ·   ${if run.folded { "Two flights" } else { "Straight" }}", c.x, c.y, Words { size: 13.0, bold: true, fit: c.w })
@@ -40,7 +40,7 @@ fn App.stair_scale(app: App, mut ui: Ui, mut c: Column, stairs: house.Space) {
     c.skip(40.0)
     if !short { return }
     let landing = if run.folded { house.limit(run.flight, house.mm(780.0), house.mm(860.0)) } else { house.mm(860.0) }
-    let needed = EASY_TREAD * (run.risers - 1).to_f64() + 2.0 * landing
+    let needed = least * (run.risers - 1).to_f64() + 2.0 * landing
     ui.words("Aim for ${house.short_length(needed, metric)} clear length", c.x, c.y + 1.0, Words { size: 13.0, color: WARNING, bold: true, fit: c.w })
     c.skip(21.0)
 }

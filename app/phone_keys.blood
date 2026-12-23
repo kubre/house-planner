@@ -28,12 +28,12 @@ fn App.entry_title(app: App, field: Field) -> str {
     match field {
         .PlanName => "Plan name"
         .RoomName => "Room name"
-        .PlaceName => "Your state or city"
+        .PlaceName => "Your city, state or country"
         .Area => if app.design.plan.plot.is_flat() { "Flat area" } else { "Land area" }
         .RoomArea => "Room area"
         .NotchWidth => "Cut width"
         .NotchDepth => "Cut depth"
-        .Limit(limit) => limit_name(limit)
+        .Limit(limit) => limit_name(limit, app.design.plan.locale())
         .Gap(side) => "Space to leave at the ${side.label()}"
         _ => app.field_title(field)
     }

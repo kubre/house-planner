@@ -343,7 +343,7 @@ fn Plan.refit_pulled_room(mut p: Plan, before: Plan, i: u64) fails { PullLimit }
     if p.spaces[i].kind == .Stairs {
         let now = p.stair_run(p.spaces[i])
         let old = before.stair_run(before.spaces[i])
-        if now.tread < old.tread.min(mm(250.0)) - EPSILON || now.flight < old.flight.min(mm(750.0)) - EPSILON { fail PullLimit.SmallestRoom }
+        if now.tread < old.tread.min(p.plot.least_tread()) - EPSILON || now.flight < old.flight.min(mm(750.0)) - EPSILON { fail PullLimit.SmallestRoom }
     }
     if p.fittings(p.spaces[i]).pieces.is_empty() && !before.fittings(before.spaces[i]).pieces.is_empty() { fail PullLimit.SmallestRoom }
     if p.misfit(p.spaces[i]) is .None || before.misfit(before.spaces[i]) is .Some(_) { return }

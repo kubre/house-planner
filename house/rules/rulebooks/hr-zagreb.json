@@ -1,0 +1,136 @@
+{
+ "id": "hr-zagreb",
+ "covers": "Zagreb, areas of individual houses under urban rule 2.4 (for example Rudeš, Stenjevec, Trnava, Botinec, Savica), residential and mixed zones. Other areas of the city have their own rule.",
+ "title": "Generalni urbanistički plan grada Zagreba, pročišćeni tekst (Službeni glasnik Grada Zagreba 16/07, 8/09, 7/13, 9/16, 17/24, 28/25)",
+ "date": "2025-10",
+ "short": "Zagreb GUP rule 2.4 (2025)",
+ "url": "https://www.zagreb.hr/userdocsimages/arhiva/prostorni_planovi/izid%20gup%20grada%20zagreba_2023-/gup_2025_donesen%20plan/GUP%20GZ%20-%20pro%C4%8Di%C5%A1%C4%87eni%20tekst%202025%20(1).pdf",
+ "source_kind": "official",
+ "gaps": [
+  {
+   "when": {
+    "form": [
+     "semi"
+    ]
+   },
+   "front": 3,
+   "rear": 3,
+   "side1": 0,
+   "side2": 3,
+   "quote": 2
+  },
+  {
+   "when": {
+    "form": [
+     "row"
+    ]
+   },
+   "front": 3,
+   "rear": 3,
+   "side1": 0,
+   "side2": 0,
+   "quote": 3
+  },
+  {
+   "when": {},
+   "front": 3,
+   "rear": 3,
+   "side1": 3,
+   "side2": 3,
+   "quote": 1
+  }
+ ],
+ "limits": [
+  {
+   "when": {
+    "form": [
+     "semi"
+    ]
+   },
+   "far": 1.2,
+   "cover": 40,
+   "quote": 4
+  },
+  {
+   "when": {
+    "form": [
+     "row"
+    ]
+   },
+   "far": 1.2,
+   "cover": 50,
+   "quote": 4
+  },
+  {
+   "when": {},
+   "far": 1.0,
+   "cover": 30,
+   "quote": 4
+  }
+ ],
+ "parking": [
+  {
+   "when": {},
+   "cars": 1,
+   "quote": 5
+  }
+ ],
+ "minimums": {
+  "stair_width": 0,
+  "tread": 0,
+  "riser": 0,
+  "bath_area": 0,
+  "bath_width": 0,
+  "wc_area": 0,
+  "wc_width": 0
+ },
+ "counts": {},
+ "slabs": false,
+ "quotes": [
+  {
+   "text": "odnosno od regulacijske linije ako za ulicu nije planirano ili nije potrebno osigurati proširenje, najmanje je 3,0 m",
+   "english": "The front building line is at least 3.0 m from the street line, or from the line reserved for widening the street.",
+   "url": "https://www.zagreb.hr/userdocsimages/arhiva/prostorni_planovi/izid%20gup%20grada%20zagreba_2023-/gup_2025_donesen%20plan/GUP%20GZ%20-%20pro%C4%8Di%C5%A1%C4%87eni%20tekst%202025%20(1).pdf",
+   "page": "Article 71(3)a, point 10"
+  },
+  {
+   "text": "najmanja udaljenost građevine od međe susjedne građevne čestice je 3,0 m",
+   "english": "The building stands at least 3.0 m from the boundary of the neighbouring plot.",
+   "url": "https://www.zagreb.hr/userdocsimages/arhiva/prostorni_planovi/izid%20gup%20grada%20zagreba_2023-/gup_2025_donesen%20plan/GUP%20GZ%20-%20pro%C4%8Di%C5%A1%C4%87eni%20tekst%202025%20(1).pdf",
+   "page": "Article 71(3)a, point 11"
+  },
+  {
+   "text": "poluugrađena građevina - građevina kojoj se jedna bočna strana nalazi na međi građevne čestice, a s drugih strana ima neizgrađeni prostor",
+   "english": "A semi-detached building has one side on the plot boundary and open space on the other sides.",
+   "url": "https://www.zagreb.hr/userdocsimages/arhiva/prostorni_planovi/izid%20gup%20grada%20zagreba_2023-/gup_2025_donesen%20plan/GUP%20GZ%20-%20pro%C4%8Di%C5%A1%C4%87eni%20tekst%202025%20(1).pdf",
+   "page": "Definitions, point 44"
+  },
+  {
+   "text": "ugrađena građevina - građevina kojoj se dvije bočne strane nalaze na međama",
+   "english": "A row building has both sides on the plot boundaries.",
+   "url": "https://www.zagreb.hr/userdocsimages/arhiva/prostorni_planovi/izid%20gup%20grada%20zagreba_2023-/gup_2025_donesen%20plan/GUP%20GZ%20-%20pro%C4%8Di%C5%A1%C4%87eni%20tekst%202025%20(1).pdf",
+   "page": "Definitions, point 66"
+  },
+  {
+   "text": "najveća izgrađenost građevne čestice je za slobodnostojeću 30%, poluugrađenu 40%, a za ugrađenu građevinu 50%; 4. najveći kisn za slobodnostojeću građevinu 1,0, za poluugrađenu i ugrađenu 1,2; najveći GBP je 400 m²",
+   "english": "Coverage at most 30 percent for a detached, 40 percent for a semi-detached and 50 percent for a row building. Floor area ratio above ground at most 1.0 for a detached building and 1.2 for the others. Gross floor area at most 400 square metres.",
+   "url": "https://www.zagreb.hr/userdocsimages/arhiva/prostorni_planovi/izid%20gup%20grada%20zagreba_2023-/gup_2025_donesen%20plan/GUP%20GZ%20-%20pro%C4%8Di%C5%A1%C4%87eni%20tekst%202025%20(1).pdf",
+   "page": "Article 71(3)a, points 3 and 4"
+  },
+  {
+   "text": "najmanje 1 PGM/1 stan, uz obvezan smještaj vozila na građevnoj čestici",
+   "english": "At least one parking space per dwelling, on the plot.",
+   "url": "https://www.zagreb.hr/userdocsimages/arhiva/prostorni_planovi/izid%20gup%20grada%20zagreba_2023-/gup_2025_donesen%20plan/GUP%20GZ%20-%20pro%C4%8Di%C5%A1%C4%87eni%20tekst%202025%20(1).pdf",
+   "page": "Article 71(3)a, point 8"
+  }
+ ],
+ "not_encoded": [
+  "The plot must have at least 350 sq m for a detached house, 220 sq m for a semi-detached and 132 sq m for a row house. Smaller plots have extra conditions.",
+  "At most three storeys above ground, the third as an attic or a set-back floor. The plan gives no height in metres.",
+  "The gross floor area is at most 400 sq m, whatever the size of the plot.",
+  "At least 30 percent of the plot stays natural ground.",
+  "Some main streets named in the plan allow more (points 14 and 15).",
+  "Under rules 2.2 and 2.3 (hillside areas) the front distance is 5 m and the plot must have at least 600 sq m."
+ ],
+ "confidence": "high"
+}

@@ -1,12 +1,13 @@
 namespace rules
 
-pub const NOT_LISTED: str = "Not listed. Search your state, or choose Custom."
+pub const NOT_LISTED: str = "Not listed. Search your state or country, or choose Custom."
 
 pub fn Place.with_code(code: i32) -> Option<Place> {
     let i = PLACES.find_index({ entry => entry.code == code })?
     std.Variants.at(i)
 }
 
+fn Place.latitude(place: Place) -> f64 { PLACES[place.index()].latitude }
 pub fn Place.code(place: Place) -> i32 { PLACES[place.index()].code }
 fn Place.source(place: Place) -> Source { PLACES[place.index()].rules }
 pub fn Place.has_rules(place: Place) -> bool { !(place.source() is .Unlisted) }
@@ -45,15 +46,15 @@ fn Place.rank(place: Place, words: [view str]) -> Option<u64> {
     for word in words {
         if has_word(name, word) { continue }
         named = false
-        if !has_word(place.state(), word) && !has_word(place.other_names(), word) { return .None }
+        if !has_word(place.state(), word) && !has_word(place.country(), word) && !has_word(place.other_names(), word) { return .None }
     }
-    .Some(if !named { 2 } else if words.is_empty() || has_word_at(name, 0, words[0]) { 0 } else { 1 })
+    .Some(if !named { 4 } else if words.is_empty() || has_word_at(name, 0, words[0]) { 0 } else { 2 })
 }
 
-pub fn Place.search(query: view str) -> Vec<Place> {
+pub fn Place.search(query: view str, country: i32) -> Vec<Place> {
     let words = query_words(query)
     let found: Vec<Match> = []
-    for place in Place.values() { if place.rank(words) is .Some(rank) { found.push(Match { place, rank }) } }
+    for place in Place.values() { if place.rank(words) is .Some(rank) { found.push(Match { place, rank: rank + (if house.country_of(place.code()) == country { 0 } else { 1 }) }) } }
     found.sort_by_key({ m => m.rank })
     found.map({ m => m.place })
 }
@@ -61,17 +62,24 @@ pub fn Place.search(query: view str) -> Vec<Place> {
 pub fn Place.matched_name(place: Place, query: view str) -> str {
     let words = query_words(query)
     let name = place.name()
-    if words.is_empty() || has_word(name, words[0]) || has_word(place.state(), words[0]) { return name }
+    if words.is_empty() || has_word(name, words[0]) || has_word(place.state(), words[0]) || has_word(place.country(), words[0]) { return name }
     for other in std.text.split_views(place.other_names(), ", ") { if has_word(other, words[0]) { return "$other, $name" } }
     name
 }
 
+pub fn Place.region(place: Place) -> str {
+    let country = place.country()
+    if country.is_empty() { return place.state() }
+    let short = std.text.split(country, ", ")[0].clone()
+    if place.state().is_empty() { if short == place.name() { "" } else { short } } else { "${place.state()}, $short" }
+}
+
 pub fn place_status(place: Option<Place>, plot: house.Plot) -> str {
-    let .Some(place) = place else { return if plot.place == 0 { "In use" } else { "Add your own rules" } }
+    let .Some(place) = place else { return if Place.with_code(plot.place) is .None { "In use" } else { "Add your own rules" } }
     if plot.place == place.code() { "In use" } else if place.has_rules() { "Rules ready" } else { "No rules yet" }
 }
 
 pub fn place_label(plot: house.Plot) -> str {
     if Place.with_code(plot.place) is .Some(place) { return place.name() }
-    if plot.enforces() && !plot.has_setbacks() && !plot.limits.any() { "Find your city or state" } else { "Custom rules" }
+    if plot.enforces() && !plot.has_setbacks() && !plot.limits.any() { "Find your city, state or country" } else { "Custom rules" }
 }

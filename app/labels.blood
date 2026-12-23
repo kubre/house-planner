@@ -130,11 +130,11 @@ pub fn App.room_note(app: App, plan: house.Plan, room: house.Space, selected: bo
     if selected { .Some(RoomNote { text: house.area_text(measured.area(), plan.metric) }) } else { .None }
 }
 
-pub fn Ui.room_label(mut ui: Ui, room: house.Space, view: View, note: Option<RoomNote>, furnished: bool) {
+pub fn Ui.room_label(mut ui: Ui, room: house.Space, locale: house.Locale, view: View, note: Option<RoomNote>, furnished: bool) {
     let r = view.rect(room.bounds)
     if r.w < 28.0 || r.h < 20.0 { return }
     let size = house.limit(view.scale * 1.05, 11.5, 14.0)
-    let name = room.title()
+    let name = room.title(locale)
     let name_width = canvas.text_width(name, size, true)
     let y = r.y + r.h * (if furnished { label_share(room) } else { 0.5 })
     let cramped = (r.w - 14.0) * size < 8.5 * name_width && (r.h - 14.0) * size >= 8.5 * name_width

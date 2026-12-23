@@ -131,8 +131,11 @@ enum Source {
     Handbook { book: Book, old_town: Option<Book> = .None }
 }
 
+const INDIAN_LATITUDE: f64 = 20.0
+
 @derive(Copy)
 struct PlaceEntry {
     code: i32
     rules: Source
+    latitude: f64 = INDIAN_LATITUDE
 }

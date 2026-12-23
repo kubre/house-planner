@@ -68,7 +68,7 @@ pub fn App.roof_piece_at(app: App, at: house.Point) -> Option<RoofPiece> {
 }
 
 fn south_turn(plot: house.Plot) -> u64 {
-    let southern = plot.sun.latitude < 0.0 && plot.place == 0
+    let southern = plot.sun.latitude < 0.0 && rules.Place.with_code(plot.place) is .None
     let angle = (if southern { 0.0 } else { std.f64.PI }) + plot.sun.north * std.f64.PI / 180.0
     let x = angle.sin()
     let y = -angle.cos()

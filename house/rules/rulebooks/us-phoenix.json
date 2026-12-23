@@ -1,0 +1,32 @@
+{
+ "id": "us-phoenix",
+ "covers": "Phoenix, zone R1-6 (single-family, lots of 6,000 sq ft), subdivision option, for land divided before May 1, 1998.",
+ "title": "Phoenix Zoning Ordinance, Section 613 R1-6, as printed in staff report Z-TA-1-25-Y of August 29, 2025",
+ "date": "2025-08",
+ "short": "Phoenix R1-6 (Section 613, 2025)",
+ "url": "https://www.phoenix.gov/content/dam/phoenix/pddsite/documents/staffreports/z-ta-1-25-y-and-z-3-25-4-7-8-combined-staff-report.pdf",
+ "source_kind": "official",
+ "gaps": [
+  {"when": {}, "front": 6.096, "rear": 7.62, "side1": 0.9144, "side2": 3.048, "quote": 0}
+ ],
+ "limits": [
+  {"when": {}, "cover": 50, "height": 9.144, "quote": 0}
+ ],
+ "parking": [],
+ "minimums": {"stair_width": 0.9144},
+ "counts": {},
+ "slabs": false,
+ "quotes": [
+  {"text": "Table 613.B R1-6 Development Options … Single-Family Detached Development (Subdivided Prior to May 1, 1998) … Building setbacks 20' front, 25' rear, 10' and 3' side … Maximum height 2 stories and 30' … Lot coverage 50%, plus an additional 10% for an ADU and/or attached shade structures Total: 60%", "english": "", "url": "https://www.phoenix.gov/content/dam/phoenix/pddsite/documents/staffreports/z-ta-1-25-y-and-z-3-25-4-7-8-combined-staff-report.pdf", "page": "page 86, Table 613.B, column Subdivision"},
+  {"text": "Minimum width is 36”.", "english": "", "url": "https://www.phoenix.gov/content/dam/phoenix/pddsite/documents/trt/external/dsd_trt_pdf_00081.pdf", "page": "Residential Inspection Checklist, revised 09/25, page 4 (stairs)"}
+ ],
+ "not_encoded": [
+  "The house may have at most 2 stories.",
+  "Another 10% of the plot may be covered by a second small home or attached shade roofs, 60% in total.",
+  "Land divided after May 1, 1998 (conventional option): front 10 ft, rear 10 ft, both together 35 ft, sides together 13 ft with 3 ft on one side, street side 10 ft.",
+  "Text amendment Z-TA-1-25 renames this option Standard and keeps the same gaps, height and coverage. Whether the council has adopted it was not confirmed.",
+  "Parking for one house and the largest step height and smallest step depth were not found in an official text.",
+  "Bathroom and toilet sizes: no minimum floor area was found or encoded; fixture clearances still apply."
+ ],
+ "confidence": "medium"
+}

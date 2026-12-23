@@ -1,0 +1,77 @@
+{
+ "id": "us-minneapolis",
+ "covers": "Minneapolis detached house in the Interior 1 and Interior 2 built form districts with Urban Neighborhood zoning, which hold most of the city's house streets.",
+ "title": "Minneapolis Built Form Overlay Districts Handbook, March 2026 (Zoning Code Title 20, Chapter 540)",
+ "date": "2026-03",
+ "short": "Minneapolis Interior 1-2 (2026)",
+ "url": "https://www.minneapolismn.gov/media/-www-content-assets/documents/planning-and-zoning/Built-Form-Districts-Handbook.pdf",
+ "source_kind": "official",
+ "gaps": [
+  {
+   "when": {},
+   "front": 6.096,
+   "rear": 1.524,
+   "side1": 1.524,
+   "side2": 1.524,
+   "quote": 0
+  }
+ ],
+ "limits": [
+  {
+   "when": {},
+   "far": 0.5,
+   "cover": 45,
+   "height": 8.5344,
+   "quote": 1
+  }
+ ],
+ "parking": [],
+ "minimums": {
+  "stair_width": 0.9144,
+  "tread": 0.254,
+  "riser": 0.19685,
+  "bath_area": 0,
+  "bath_width": 0,
+  "wc_area": 0,
+  "wc_width": 0
+ },
+ "counts": {},
+ "slabs": false,
+ "quotes": [
+  {
+   "text": "MINIMUM YARD SETBACKS: Interior Side and Rear Yard 5 feet min.; Front Yard 20 feet min.; Corner Side Yard 8 feet min.",
+   "english": "",
+   "url": "https://www.minneapolismn.gov/media/-www-content-assets/documents/planning-and-zoning/Built-Form-Districts-Handbook.pdf",
+   "page": "Interior 1 (page 2) and Interior 2 (page 3)"
+  },
+  {
+   "text": "FLOOR AREA RATIO (FAR): 1-3 Unit Dwellings, Maximum FAR 0.5. MAXIMUM HEIGHT: 1-3 Unit Dwellings 2.5 stories, 28 feet. MAXIMUM LOT COVERAGE: Lot Coverage (UN, RM) 45%",
+   "english": "",
+   "url": "https://www.minneapolismn.gov/media/-www-content-assets/documents/planning-and-zoning/Built-Form-Districts-Handbook.pdf",
+   "page": "Interior 1 (page 2) and Interior 2 (page 3)"
+  },
+  {
+   "text": "R311.7.1.2 Width. Stairways shall not be less than 36 inches (914 mm) in clear width at all points above the permitted handrail height",
+   "english": "",
+   "url": "https://www.revisor.mn.gov/rules/1309.0311/",
+   "page": "Minnesota Rules 1309.0311, R311.7.1.2"
+  },
+  {
+   "text": "Stair treads must be 10 inches minimum in depth, stair risers 7.75",
+   "english": "",
+   "url": "https://www.dli.mn.gov/sites/default/files/pdf/tiny_houses.pdf",
+   "page": "Minnesota Department of Labor and Industry fact sheet on the 2020 Minnesota Residential Code"
+  }
+ ],
+ "not_encoded": [
+  "The top of a sloping roof may reach 33 ft (10.06 m). If at least half of the houses within 100 ft are taller, 35 ft and a 40 ft roof top are allowed.",
+  "At most 2.5 stories.",
+  "The front gap can also change with the houses next door.",
+  "Corner lot: 8 ft on the second street. A side entrance as the main door needs a wider side gap.",
+  "Hard surfaces may cover at most 60% of the lot (65% on lots under 6,000 sq ft without an alley).",
+  "Interior 3 (denser streets) allows 60% coverage with the same gaps and height for one house.",
+  "The handbook gives no parking number for a house.",
+  "The bathroom and toilet sizes were not found as a minimum room size in the text that was read, so none is given."
+ ],
+ "confidence": "high"
+}

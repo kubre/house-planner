@@ -1,0 +1,269 @@
+{
+ "id": "de-saxony-anhalt",
+ "covers": "New house in Saxony-Anhalt where the town's plan sets no other distance: distances to the plot edges from the state building code. No coverage, floor area ratio or height limit exists at state level.",
+ "title": "Bauordnung des Landes Sachsen-Anhalt (BauO LSA), section 6, text valid from 24 January 2026",
+ "date": "2026-01",
+ "short": "Saxony-Anhalt BauO LSA s. 6 (2026)",
+ "url": "https://www.landesrecht.sachsen-anhalt.de/perma?j=BauO_ST_!_6",
+ "source_kind": "official",
+ "gaps": [
+  {
+   "when": {
+    "form": [
+     "semi"
+    ],
+    "height": [
+     0,
+     9.001
+    ]
+   },
+   "front": {
+    "centre": 3,
+    "min": 0
+   },
+   "rear": 3,
+   "side1": 0,
+   "side2": 3,
+   "quote": 2
+  },
+  {
+   "when": {
+    "form": [
+     "semi"
+    ],
+    "height": [
+     9.001,
+     12.001
+    ]
+   },
+   "front": {
+    "centre": 4.8,
+    "min": 0
+   },
+   "rear": {
+    "pct": 40,
+    "of": "height",
+    "min": 3
+   },
+   "side1": 0,
+   "side2": {
+    "pct": 40,
+    "of": "height",
+    "min": 3
+   },
+   "quote": 2
+  },
+  {
+   "when": {
+    "form": [
+     "semi"
+    ],
+    "height": [
+     12.001,
+     null
+    ]
+   },
+   "front": {
+    "pct": 40,
+    "of": "height",
+    "min": 3
+   },
+   "rear": {
+    "pct": 40,
+    "of": "height",
+    "min": 3
+   },
+   "side1": 0,
+   "side2": {
+    "pct": 40,
+    "of": "height",
+    "min": 3
+   },
+   "quote": 2
+  },
+  {
+   "when": {
+    "form": [
+     "row"
+    ],
+    "height": [
+     0,
+     9.001
+    ]
+   },
+   "front": {
+    "centre": 3,
+    "min": 0
+   },
+   "rear": 3,
+   "side1": 0,
+   "side2": 0,
+   "quote": 2
+  },
+  {
+   "when": {
+    "form": [
+     "row"
+    ],
+    "height": [
+     9.001,
+     12.001
+    ]
+   },
+   "front": {
+    "centre": 4.8,
+    "min": 0
+   },
+   "rear": {
+    "pct": 40,
+    "of": "height",
+    "min": 3
+   },
+   "side1": 0,
+   "side2": 0,
+   "quote": 2
+  },
+  {
+   "when": {
+    "form": [
+     "row"
+    ],
+    "height": [
+     12.001,
+     null
+    ]
+   },
+   "front": {
+    "pct": 40,
+    "of": "height",
+    "min": 3
+   },
+   "rear": {
+    "pct": 40,
+    "of": "height",
+    "min": 3
+   },
+   "side1": 0,
+   "side2": 0,
+   "quote": 2
+  },
+  {
+   "when": {
+    "height": [
+     0,
+     9.001
+    ]
+   },
+   "front": {
+    "centre": 3,
+    "min": 0
+   },
+   "rear": 3,
+   "side1": 3,
+   "side2": 3,
+   "quote": 0
+  },
+  {
+   "when": {
+    "height": [
+     9.001,
+     12.001
+    ]
+   },
+   "front": {
+    "centre": 4.8,
+    "min": 0
+   },
+   "rear": {
+    "pct": 40,
+    "of": "height",
+    "min": 3
+   },
+   "side1": {
+    "pct": 40,
+    "of": "height",
+    "min": 3
+   },
+   "side2": {
+    "pct": 40,
+    "of": "height",
+    "min": 3
+   },
+   "quote": 0
+  },
+  {
+   "when": {
+    "height": [
+     12.001,
+     null
+    ]
+   },
+   "front": {
+    "pct": 40,
+    "of": "height",
+    "min": 3
+   },
+   "rear": {
+    "pct": 40,
+    "of": "height",
+    "min": 3
+   },
+   "side1": {
+    "pct": 40,
+    "of": "height",
+    "min": 3
+   },
+   "side2": {
+    "pct": 40,
+    "of": "height",
+    "min": 3
+   },
+   "quote": 0
+  }
+ ],
+ "limits": [],
+ "parking": [],
+ "minimums": {
+  "stair_width": 0,
+  "tread": 0,
+  "riser": 0,
+  "bath_area": 0,
+  "bath_width": 0,
+  "wc_area": 0,
+  "wc_width": 0
+ },
+ "counts": {},
+ "slabs": false,
+ "quotes": [
+  {
+   "text": "Die Tiefe der Abstandsflächen beträgt 0,4 H, mindestens 3 m. … Vor den Außenwänden von Wohngebäuden der Gebäudeklassen 1 und 2 mit nicht mehr als drei oberirdischen Geschossen genügt als Tiefe der Abstandsfläche 3 m.",
+   "english": "The depth of the distance areas is 0.4 H, at least 3 m. In front of the outer walls of residential buildings of building classes 1 and 2 with no more than three storeys above ground, a distance depth of 3 m is enough.",
+   "url": "https://www.landesrecht.sachsen-anhalt.de/perma?j=BauO_ST_!_6",
+   "page": "section 6(5)"
+  },
+  {
+   "text": "Sie dürfen auch auf öffentlichen Verkehrs-, Grün- und Wasserflächen liegen, jedoch nur bis zu deren Mitte",
+   "english": "They may also lie on public roads, green areas and water, but only up to their middle.",
+   "url": "https://www.landesrecht.sachsen-anhalt.de/perma?j=BauO_ST_!_6",
+   "page": "section 6(2)"
+  },
+  {
+   "text": "wenn nach planungsrechtlichen Vorschriften an die Grenze gebaut werden muss oder gebaut werden darf",
+   "english": "No distance area is needed in front of outer walls built on the plot boundary, if planning rules require or allow building on the boundary.",
+   "url": "https://www.landesrecht.sachsen-anhalt.de/perma?j=BauO_ST_!_6",
+   "page": "section 6(1)"
+  }
+ ],
+ "not_encoded": [
+  "Your town's plan (Bebauungsplan) or a local statute may ask for other distances and sets building lines, height, storeys, coverage and floor area ratio. Without a plan the houses around yours set the measure. Ask the building office (Bauamt).",
+  "No coverage or floor area ratio is encoded: the federal land use ordinance (BauNVO section 17) only gives guide values for town plans, for residential areas 40 % coverage and a floor area ratio of 1.2.",
+  "Front: the distance area may lie on a public road up to the middle of the road, so the house may stand close to a wide road. On a private road or path the full distance must lie on your own plot. Above 12 m building height the program asks for the full distance without the road.",
+  "H is the height of the wall from the ground plus a share of the roof, measured for each wall. The program uses the building height without a roof, so a steep roof or a gable can need more distance. The 3 m up to three storeys hold for residential buildings of building classes 1 and 2 (top floor at most 7 m above the ground, at most two homes with together 400 square metres).",
+  "Semi-detached and row houses: building on the shared boundary is only free of distance where the town's plan requires or allows it.",
+  "Garages, carports and small sheds may stand on the boundary within limits of height and length. This is not encoded.",
+  "Two buildings on the same plot need their own distance from each other. This is not encoded.",
+  "Parking places are set by the town or by a separate rule and are not encoded.",
+  "Stair and bathroom sizes: that part of the code was not read, so the program checks no such size."
+ ],
+ "confidence": "high"
+}

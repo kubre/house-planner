@@ -1,0 +1,41 @@
+{
+ "id": "us-seattle",
+ "covers": "Seattle, Neighborhood Residential (NR) zones, one house on a lot, rules in force since January 2026.",
+ "title": "Seattle Municipal Code Chapter 23.44, Neighborhood Residential, as adopted by Ordinance 127376",
+ "date": "2026-01",
+ "short": "Seattle NR (SMC 23.44, 2026)",
+ "url": "https://clerk.seattle.gov/~archives/Ordinances/Ord_127376.pdf",
+ "source_kind": "official",
+ "gaps": [
+  {"when": {}, "front": 4.572, "rear": 4.572, "side1": 1.524, "side2": 1.524, "quote": 0}
+ ],
+ "limits": [
+  {"when": {"area": [0, 148.654864]}, "far": 1.6, "cover": 50, "height": 9.7536, "quote": 1, "cover_quote": 2, "height_quote": 3},
+  {"when": {"area": [148.654864, 204.396688]}, "far": 1.0, "cover": 50, "height": 9.7536, "quote": 1, "cover_quote": 2, "height_quote": 3},
+  {"when": {"area": [204.396688, 371.62216]}, "far": 0.8, "cover": 50, "height": 9.7536, "quote": 1, "cover_quote": 2, "height_quote": 3},
+  {"when": {"area": [371.62216, null]}, "far": 0.6, "cover": 50, "height": 9.7536, "quote": 1, "cover_quote": 2, "height_quote": 3}
+ ],
+ "parking": [],
+ "minimums": {"stair_width": 0.9144, "tread": 0.254, "riser": 0.19685},
+ "counts": {},
+ "slabs": false,
+ "quotes": [
+  {"text": "Table A for 23.44.090 Required setbacks in Neighborhood Residential zones1 Front2 Lots with one or two dwelling units: 15 feet; … Rear3 Lots with one or two principal dwelling units not abutting an alley: 15 feet; … Lots under 5,000 square feet within frequent transit service areas: 5 feet; If the rear setback abuts an alley, no rear setback is required. Side Lots under 5,000 square feet within frequent transit service areas: 3 feet; All other lots: 5 feet average, 3 feet minimum.", "english": "", "url": "https://clerk.seattle.gov/~archives/Ordinances/Ord_127376.pdf", "page": "page 64, Table A for 23.44.090"},
+  {"text": "Less dense than 1 unit / 4,000 square feet 0.6 1 unit / 4,000 square feet to 1 unit / 2,201 square feet 0.8 … 1 unit / 2,200 square feet to 1 unit / 1,601 square feet 1.0 … 1 unit / 1,600 square feet or denser 1.6 for attached and detached dwelling units", "english": "", "url": "https://clerk.seattle.gov/~archives/Ordinances/Ord_127376.pdf", "page": "page 49, Table A for 23.44.050"},
+  {"text": "the maximum lot coverage … allowed for structures is 50 percent.", "english": "", "url": "https://clerk.seattle.gov/~archives/Ordinances/Ord_127376.pdf", "page": "page 62, section 23.44.080.A"},
+  {"text": "the height limit is … 32 feet for any structure not listed in subsections 23.44.070.A.2 or 23.44.070.A.3", "english": "", "url": "https://clerk.seattle.gov/~archives/Ordinances/Ord_127376.pdf", "page": "page 55, section 23.44.070.A.1"},
+  {"text": "R311.7.1 Width. Stairways shall be not less than 36 inches (914 mm) in clear width … R311.7.5.1 Risers. The riser height shall be not more than 7-3/4 inches (196 mm). … R311.7.5.2 Treads. The tread depth shall be not less than 10 inches (254 mm).", "english": "", "url": "https://www.seattle.gov/documents/Departments/SDCI/Codes/SeattleResidentialCode/2021SRCChapter3.pdf", "page": "2021 Seattle Residential Code, section R311.7"},
+  {"text": "Unenclosed decks and balconies may project a maximum of 4 feet into required … setbacks if each one is: … No closer than 5 feet to any lot line; … No more than 20 feet wide", "english": "", "url": "https://clerk.seattle.gov/~archives/Ordinances/Ord_127376.pdf", "page": "page 115, subsection G.7"}
+ ],
+ "not_encoded": [
+  "Plots under 5,000 sq ft (465 sq m) near frequent transit may use 5 ft at the rear and 3 ft at the sides. The file uses the general gaps.",
+  "The side gap may drop to 3 ft in places if it is 5 ft on average.",
+  "With an alley behind the plot no rear gap is needed.",
+  "A pitched roof may go 5 ft higher, and keeping or planting trees may raise the limit to 42 ft.",
+  "On plots under 5,000 sq ft the house may have up to 2,500 sq ft (232 sq m) of floor even if the ratio gives less.",
+  "Parking: one space for every two homes, rounded down, so one house needs none.",
+  "Stair sizes are from the 2021 Seattle Residential Code; a newer edition may apply.",
+  "The code sets clearances around bathroom fixtures but no smallest bathroom area."
+ ],
+ "confidence": "high"
+}

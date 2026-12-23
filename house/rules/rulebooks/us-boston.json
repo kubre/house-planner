@@ -1,0 +1,67 @@
+{
+ "id": "us-boston",
+ "covers": "Boston subdistrict 1F-6000 as mapped in West Roxbury, the largest one-family area in the city. Each Boston neighbourhood has its own numbers.",
+ "title": "City of Boston open data, Boston Zoning Subdistricts (Zoning Code Article 56, West Roxbury Neighborhood District), records of 9 October 2026",
+ "date": "2026-10",
+ "short": "Boston 1F-6000 West Roxbury (2026)",
+ "url": "https://data.boston.gov/dataset/61396e0c-f1e6-4625-ab38-08e9e7e355bd",
+ "source_kind": "official",
+ "gaps": [
+  {
+   "when": {},
+   "front": 6.096,
+   "rear": 9.144,
+   "side1": 3.048,
+   "side2": 3.048,
+   "quote": 0
+  }
+ ],
+ "limits": [
+  {
+   "when": {},
+   "far": 0.4,
+   "height": 10.668,
+   "quote": 1
+  }
+ ],
+ "parking": [],
+ "minimums": {
+  "stair_width": 0,
+  "tread": 0.2286,
+  "riser": 0.20955,
+  "bath_area": 0,
+  "bath_width": 0,
+  "wc_area": 0,
+  "wc_width": 0
+ },
+ "counts": {},
+ "slabs": false,
+ "quotes": [
+  {
+   "text": "Zoning_Subdistrict: 1F-6000; Zoning_District: West Roxbury Neighborhood; Article: 56; Subdistrict_Type: One-Family Residential; Condition_Text: 1 Family Detached; Front_Setback: 20; Side_Setback: 10; Rear_Setback: 30",
+   "english": "",
+   "url": "https://data.boston.gov/dataset/61396e0c-f1e6-4625-ab38-08e9e7e355bd",
+   "page": "Boston Zoning Subdistricts table"
+  },
+  {
+   "text": "Zoning_Subdistrict: 1F-6000; Zoning_District: West Roxbury Neighborhood; Article: 56; Max_FAR: 0.4; Max_Height: 35; Max_Number_of_Floors: 2.5",
+   "english": "",
+   "url": "https://data.boston.gov/dataset/61396e0c-f1e6-4625-ab38-08e9e7e355bd",
+   "page": "Boston Zoning Subdistricts table"
+  },
+  {
+   "text": "R311.7.5.1 Risers. The riser height shall be not more than 8 ¼ inches (210 mm). ... R311.7.5.2 Treads. The tread depth shall not be less than 9 inches (229mm).",
+   "english": "",
+   "url": "https://www.mass.gov/doc/10th-edition-residential-chapter-3-building-planning/download",
+   "page": "780 CMR 51.00, tenth edition, chapter R3"
+  }
+ ],
+ "not_encoded": [
+  "Other one-family areas differ. Hyde Park and Roslindale 1F-6000: 25 ft front, 10 ft side, 40 ft rear, floor area ratio 0.5. Dorchester 1F-5000: 15, 10 and 20 ft, ratio 0.5.",
+  "At most 2.5 floors.",
+  "The numbers come from the city's data table; the notes in the code itself (open space, neighbours' front line, parking) could not be opened.",
+  "The smallest stair width was not found in an official text, so the program does not check stairs.",
+  "The bathroom and toilet sizes were not found as a minimum room size in the text that was read, so none is given."
+ ],
+ "confidence": "medium"
+}

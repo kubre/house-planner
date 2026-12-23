@@ -1,0 +1,119 @@
+{
+ "id": "us-columbus",
+ "covers": "Columbus, Ohio: detached house in the one-family zones R-1, R-2 and R-3 (R-2F and R-4 have the same gaps).",
+ "title": "City of Columbus, General Development Standards for Residential Zoning Districts, 2026 (Columbus City Code Chapter 3332)",
+ "date": "2026-11",
+ "short": "Columbus R-1, R-2, R-3 (2026)",
+ "url": "https://columbus.gov/files/sharedassets/city/v/2/building-and-zoning/gen-development-standards-for-residential-zoning-districts-2026.pdf",
+ "source_kind": "official",
+ "gaps": [
+  {
+   "when": {
+    "width": [
+     0,
+     12.202
+    ]
+   },
+   "front": 7.62,
+   "rear": {
+    "pct": 25,
+    "of": "depth"
+   },
+   "side1": 0.9144,
+   "side2": 0.9144,
+   "quote": 0
+  },
+  {
+   "when": {
+    "width": [
+     12.202,
+     null
+    ]
+   },
+   "front": 7.62,
+   "rear": {
+    "pct": 25,
+    "of": "depth"
+   },
+   "side1": {
+    "pct": 10,
+    "of": "width",
+    "min": 1.524
+   },
+   "side2": {
+    "pct": 10,
+    "of": "width",
+    "min": 1.524
+   },
+   "quote": 1
+  }
+ ],
+ "limits": [
+  {
+   "when": {},
+   "cover": 50,
+   "height": 10.668,
+   "quote": 2
+  }
+ ],
+ "parking": [
+  {
+   "when": {},
+   "cars": 2,
+   "quote": 3
+  }
+ ],
+ "minimums": {
+  "stair_width": 0.9144,
+  "tread": 0.2286,
+  "riser": 0.20955,
+  "bath_area": 0,
+  "bath_width": 0,
+  "wc_area": 0,
+  "wc_width": 0
+ },
+ "counts": {},
+ "slabs": false,
+ "quotes": [
+  {
+   "text": "Maximum required total on a lot 40 ft wide or less in any district is 6 ft ... 3 ft on a lot 40ft wide or less in any district ... Rear yard must be at least 25% of total lot area (3332.27) ... [front, Board of Zoning Adjustment agenda, 22 September 2026] Existing Zoning: R-2, Residential District ... 3332.21, Building lines: To reduce the required 25-foot building line to 19 feet",
+   "english": "",
+   "url": "https://columbus.gov/files/sharedassets/city/v/2/building-and-zoning/gen-development-standards-for-residential-zoning-districts-2026.pdf",
+   "page": "General Development Standards 2026; https://www.columbus.gov/files/06341cc8-8cf7-429b-b890-fd2882a3140a/9-22-2026-Board-of-Zoning-Adjustment-Agenda.pdf"
+  },
+  {
+   "text": "The combined side yard requirement is 20% of lot width (3332.25.B.) ... 5 ft for a lot over 40 ft wide in the SR, R-1, R-2, R-2F, R-3 and R-4 districts ... Rear yard must be at least 25% of total lot area (3332.27) ... [front, Board of Zoning Adjustment agenda, 22 September 2026] Existing Zoning: R-2, Residential District ... 3332.21, Building lines: To reduce the required 25-foot building line to 19 feet",
+   "english": "",
+   "url": "https://columbus.gov/files/sharedassets/city/v/2/building-and-zoning/gen-development-standards-for-residential-zoning-districts-2026.pdf",
+   "page": "General Development Standards 2026; https://www.columbus.gov/files/06341cc8-8cf7-429b-b890-fd2882a3140a/9-22-2026-Board-of-Zoning-Adjustment-Agenda.pdf"
+  },
+  {
+   "text": "No more than 50% of the lot may be covered by buildings/structures (3332.18(D)) ... [height, city zoning map data] CLASSIFICATION: R3; HEIGHT_DISTRICT: H-35",
+   "english": "",
+   "url": "https://columbus.gov/files/sharedassets/city/v/2/building-and-zoning/gen-development-standards-for-residential-zoning-districts-2026.pdf",
+   "page": "General Development Standards 2026; https://maps2.columbus.gov/arcgis/rest/services/Schemas/BuildingZoning/MapServer/4 (every R1, R2, R3, R2F and R4 area is H-35)"
+  },
+  {
+   "text": "2 off-street parking spaces are required for each dwelling unit (3312.49)",
+   "english": "",
+   "url": "https://columbus.gov/files/sharedassets/city/v/2/building-and-zoning/gen-development-standards-for-residential-zoning-districts-2026.pdf",
+   "page": "General Development Standards 2026"
+  },
+  {
+   "text": "311.7.1 Width. Stairways shall be not less than 36 inches (914 mm) in clear width ... 311.7.5.1 Risers. The riser height shall be not more than 8 1/4 -inches (209 mm) ... 311.7.5.2 Treads. The tread depth shall be not less than 9 -inches (229 mm).",
+   "english": "",
+   "url": "https://dam.assets.ohio.gov/image/upload/com.ohio.gov/documents/bbst_ResidentialCodeofOhioEffectiveJuly1,2019.pdf",
+   "page": "Residential Code of Ohio, section 311.7"
+  }
+ ],
+ "not_encoded": [
+  "The front line of 25 ft can change with the houses next door; in old streets the city has worked with 10 ft. Ask the city for your building line.",
+  "The rear rule is an area: 25% of the lot. It is shown as 25% of the lot depth, which is the same for a rectangular lot.",
+  "The two side gaps together must make 20% of the lot width; they are shown as 10% each, but may be unequal if neither is under 5 ft.",
+  "The city's map lists every one-family area in height district H-35, read as 35 ft; the wording of the height rule itself could not be opened.",
+  "Zones for larger lots (SR, RR, RRR, LRR, R) need wider sides.",
+  "No floor area ratio is on the city's sheet.",
+  "The bathroom and toilet sizes were not found as a minimum room size in the text that was read, so none is given."
+ ],
+ "confidence": "medium"
+}

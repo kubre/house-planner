@@ -122,7 +122,7 @@ fn with_site_value(plan: house.Plan, side: house.Side, field: SiteField, value: 
         .HouseHeight => { edge.house_height = value }
         .HouseGap => { edge.house_gap = value }
         .PlotMinimum => {
-            plot.place = 0
+            plot.place = plot.own_rules_place()
             edge.plot_minimum = value
             edge.estimated_minimum = false
         }

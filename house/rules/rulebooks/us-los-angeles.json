@@ -1,0 +1,67 @@
+{
+ "id": "us-los-angeles",
+ "covers": "City of Los Angeles, zone R1 (one-family residential, lots of 5,000 sq ft and more), outside hillside areas and the coastal zone, not the R1 variation zones (R1V, R1F, R1R, R1H).",
+ "title": "Generalized Summary of Zoning Regulations, City of Los Angeles (CP-7150), January 2026, with Ordinance 184,802 for the floor area",
+ "date": "2026-01",
+ "short": "Los Angeles R1 (LAMC 12.08, 2026)",
+ "url": "https://planning.lacity.gov/odocument/eadcb225-a16b-4ce6-bc94-c915408c2b04/Zoning_Code_Summary",
+ "source_kind": "official",
+ "gaps": [
+  {"when": {"depth": [0, 30.48], "width": [0, 15.24], "height": [0, 5.4964]}, "front": {"pct": 20, "of": "depth"}, "rear": 4.572, "side1": {"pct": 10, "of": "width", "min": 0.9144}, "side2": {"pct": 10, "of": "width", "min": 0.9144}, "quote": 0, "side_quote": 1},
+  {"when": {"depth": [0, 30.48], "width": [15.24, null], "height": [0, 5.4964]}, "front": {"pct": 20, "of": "depth"}, "rear": 4.572, "side1": 1.524, "side2": 1.524, "quote": 0, "side_quote": 1},
+  {"when": {"depth": [0, 30.48], "width": [0, 9.154], "height": [5.4964, 8.5444]}, "front": {"pct": 20, "of": "depth"}, "rear": 4.572, "side1": 1.2192, "side2": 1.2192, "quote": 0, "side_quote": 1},
+  {"when": {"depth": [0, 30.48], "width": [9.154, 10.678], "height": [5.4964, 8.5444]}, "front": {"pct": 20, "of": "depth"}, "rear": 4.572, "side1": 1.3716, "side2": 1.3716, "quote": 0, "side_quote": 1},
+  {"when": {"depth": [0, 30.48], "width": [10.678, 12.202], "height": [5.4964, 8.5444]}, "front": {"pct": 20, "of": "depth"}, "rear": 4.572, "side1": 1.524, "side2": 1.524, "quote": 0, "side_quote": 1},
+  {"when": {"depth": [0, 30.48], "width": [12.202, 13.726], "height": [5.4964, 8.5444]}, "front": {"pct": 20, "of": "depth"}, "rear": 4.572, "side1": 1.6764, "side2": 1.6764, "quote": 0, "side_quote": 1},
+  {"when": {"depth": [0, 30.48], "width": [13.726, 15.24], "height": [5.4964, 8.5444]}, "front": {"pct": 20, "of": "depth"}, "rear": 4.572, "side1": 1.8288, "side2": 1.8288, "quote": 0, "side_quote": 1},
+  {"when": {"depth": [0, 30.48], "width": [15.24, null], "height": [5.4964, 8.5444]}, "front": {"pct": 20, "of": "depth"}, "rear": 4.572, "side1": 1.8288, "side2": 1.8288, "quote": 0, "side_quote": 1},
+  {"when": {"depth": [0, 30.48], "width": [0, 9.154], "height": [8.5444, null]}, "front": {"pct": 20, "of": "depth"}, "rear": 4.572, "side1": 1.524, "side2": 1.524, "quote": 0, "side_quote": 1},
+  {"when": {"depth": [0, 30.48], "width": [9.154, 10.678], "height": [8.5444, null]}, "front": {"pct": 20, "of": "depth"}, "rear": 4.572, "side1": 1.6764, "side2": 1.6764, "quote": 0, "side_quote": 1},
+  {"when": {"depth": [0, 30.48], "width": [10.678, 12.202], "height": [8.5444, null]}, "front": {"pct": 20, "of": "depth"}, "rear": 4.572, "side1": 1.8288, "side2": 1.8288, "quote": 0, "side_quote": 1},
+  {"when": {"depth": [0, 30.48], "width": [12.202, 13.726], "height": [8.5444, null]}, "front": {"pct": 20, "of": "depth"}, "rear": 4.572, "side1": 1.9812, "side2": 1.9812, "quote": 0, "side_quote": 1},
+  {"when": {"depth": [0, 30.48], "width": [13.726, 15.24], "height": [8.5444, null]}, "front": {"pct": 20, "of": "depth"}, "rear": 4.572, "side1": 2.1336, "side2": 2.1336, "quote": 0, "side_quote": 1},
+  {"when": {"depth": [0, 30.48], "width": [15.24, null], "height": [8.5444, null]}, "front": {"pct": 20, "of": "depth"}, "rear": 4.572, "side1": 2.1336, "side2": 2.1336, "quote": 0, "side_quote": 1},
+  {"when": {"depth": [30.48, null], "width": [0, 15.24], "height": [0, 5.4964]}, "front": 6.096, "rear": 4.572, "side1": {"pct": 10, "of": "width", "min": 0.9144}, "side2": {"pct": 10, "of": "width", "min": 0.9144}, "quote": 0, "side_quote": 1},
+  {"when": {"depth": [30.48, null], "width": [15.24, null], "height": [0, 5.4964]}, "front": 6.096, "rear": 4.572, "side1": 1.524, "side2": 1.524, "quote": 0, "side_quote": 1},
+  {"when": {"depth": [30.48, null], "width": [0, 9.154], "height": [5.4964, 8.5444]}, "front": 6.096, "rear": 4.572, "side1": 1.2192, "side2": 1.2192, "quote": 0, "side_quote": 1},
+  {"when": {"depth": [30.48, null], "width": [9.154, 10.678], "height": [5.4964, 8.5444]}, "front": 6.096, "rear": 4.572, "side1": 1.3716, "side2": 1.3716, "quote": 0, "side_quote": 1},
+  {"when": {"depth": [30.48, null], "width": [10.678, 12.202], "height": [5.4964, 8.5444]}, "front": 6.096, "rear": 4.572, "side1": 1.524, "side2": 1.524, "quote": 0, "side_quote": 1},
+  {"when": {"depth": [30.48, null], "width": [12.202, 13.726], "height": [5.4964, 8.5444]}, "front": 6.096, "rear": 4.572, "side1": 1.6764, "side2": 1.6764, "quote": 0, "side_quote": 1},
+  {"when": {"depth": [30.48, null], "width": [13.726, 15.24], "height": [5.4964, 8.5444]}, "front": 6.096, "rear": 4.572, "side1": 1.8288, "side2": 1.8288, "quote": 0, "side_quote": 1},
+  {"when": {"depth": [30.48, null], "width": [15.24, null], "height": [5.4964, 8.5444]}, "front": 6.096, "rear": 4.572, "side1": 1.8288, "side2": 1.8288, "quote": 0, "side_quote": 1},
+  {"when": {"depth": [30.48, null], "width": [0, 9.154], "height": [8.5444, null]}, "front": 6.096, "rear": 4.572, "side1": 1.524, "side2": 1.524, "quote": 0, "side_quote": 1},
+  {"when": {"depth": [30.48, null], "width": [9.154, 10.678], "height": [8.5444, null]}, "front": 6.096, "rear": 4.572, "side1": 1.6764, "side2": 1.6764, "quote": 0, "side_quote": 1},
+  {"when": {"depth": [30.48, null], "width": [10.678, 12.202], "height": [8.5444, null]}, "front": 6.096, "rear": 4.572, "side1": 1.8288, "side2": 1.8288, "quote": 0, "side_quote": 1},
+  {"when": {"depth": [30.48, null], "width": [12.202, 13.726], "height": [8.5444, null]}, "front": 6.096, "rear": 4.572, "side1": 1.9812, "side2": 1.9812, "quote": 0, "side_quote": 1},
+  {"when": {"depth": [30.48, null], "width": [13.726, 15.24], "height": [8.5444, null]}, "front": 6.096, "rear": 4.572, "side1": 2.1336, "side2": 2.1336, "quote": 0, "side_quote": 1},
+  {"when": {"depth": [30.48, null], "width": [15.24, null], "height": [8.5444, null]}, "front": 6.096, "rear": 4.572, "side1": 2.1336, "side2": 2.1336, "quote": 0, "side_quote": 1}
+ ],
+ "limits": [
+  {"when": {}, "far": 0.45, "height": 8.5344, "quote": 2, "height_quote": 3, "note": "28 ft is the limit for flat and low roofs. A roof slope of 25% or more allows 33 ft."}
+ ],
+ "parking": [
+  {"when": {}, "cars": 2, "quote": 4}
+ ],
+ "minimums": {"stair_width": 0.9144, "tread": 0.254, "riser": 0.19685},
+ "counts": {},
+ "slabs": false,
+ "quotes": [
+  {"text": "R1 … One-Family Residential … 20% lot depth; 20 ft max, but not less than prevailing (6b) … 5 ft; or 10% lot width where lot is < 50 ft wide, not less than 3 ft (7); additional 5 ft offset required for side walls >45 ft long & >14 ft high … 15 ft min", "english": "", "url": "https://planning.lacity.gov/odocument/eadcb225-a16b-4ce6-bc94-c915408c2b04/Zoning_Code_Summary", "page": "page 2, Table 1a"},
+  {"text": "One foot shall be added to the width of each required side yard for each increment of ten feet, or fraction thereof, above the first 18 feet of height of the main building.", "english": "", "url": "https://planning.lacity.gov/odocument/eadcb225-a16b-4ce6-bc94-c915408c2b04/Zoning_Code_Summary", "page": "page 6, note 7"},
+  {"text": "For lots outside of a Hillside Area or Coastal Zone, the maximum Residential Floor Area contained in all buildings and accessory buildings shall not exceed 45 percent of the lot area (a Residential Floor Area ratio of 0.45).", "english": "", "url": "https://cityclerk.lacity.org/onlinedocs/2016/16-1460_ORD_184802_3-13-17.pdf", "page": "page 13, section 12.08 C.5(a)"},
+  {"text": "R1**§ … Roof ≥25%: 33 ft … Roof <25%: 28 ft", "english": "", "url": "https://planning.lacity.gov/odocument/eadcb225-a16b-4ce6-bc94-c915408c2b04/Zoning_Code_Summary", "page": "page 8, Table 2"},
+  {"text": "2 covered spaces per dwelling unit", "english": "", "url": "https://planning.lacity.gov/odocument/eadcb225-a16b-4ce6-bc94-c915408c2b04/Zoning_Code_Summary", "page": "page 2, Table 1a"},
+  {"text": "Private stairways shall be constructed with a 7-3/4-inch maximum rise, a 10-inch minimum run, and a 36 inch minimum width. … 2025 CRC, Section R318.7.", "english": "", "url": "https://www.cityofsacramento.gov/content/dam/portal/cdd/Building/Forms/CDD-0250_Residential-Building-Code-Requirements.pdf", "page": "City of Sacramento, Residential Code Requirements, 2025 codes, page 2, item B-16"}
+ ],
+ "not_encoded": [
+  "The front gap may not be smaller than the usual (prevailing) front gap of the houses on the street.",
+  "Roofs with a slope of 25% or more may reach 33 ft (10.06 m); the file uses the 28 ft (8.53 m) limit of flatter roofs.",
+  "On plots under 50 ft wide with walls above 18 ft, the side gap is 10% of the width plus 1 or 2 ft. The file rounds the width up to the next 5 ft, so its gap is at most 6 in (15 cm) too large.",
+  "Above 20 ft the walls must stay inside a slope that leans inward from the front and side gaps (encroachment plane).",
+  "Side walls longer than 45 ft and higher than 14 ft need a 5 ft offset.",
+  "Hillside areas, the coastal zone, and the R1 variation zones have other rules. The summary covers Chapter 1 of the city code only.",
+  "The stair sizes are quoted from the City of Sacramento's sheet on the 2025 California Residential Code, the state code all California cities start from. Local changes by this city were not checked.",
+  "Bathroom and toilet sizes: no minimum floor area was found or encoded; fixture clearances still apply."
+ ],
+ "confidence": "high"
+}

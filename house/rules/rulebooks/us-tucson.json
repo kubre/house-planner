@@ -1,0 +1,33 @@
+{
+ "id": "us-tucson",
+ "covers": "City of Tucson, zone R-1 (lots of 6,000 sq ft and more).",
+ "title": "Tucson Unified Development Code, Tables 6.3-2.A and Section 6.4.5, as printed in the Code Tucson draft of May 28, 2026",
+ "date": "2026-05",
+ "short": "Tucson R-1 (UDC 6.3, 2026)",
+ "url": "https://www.tucsonaz.gov/files/sharedassets/public/v/1/pdsd/documents/code-tucson-26/code-tucson-_udc-edits_draft05282026.pdf",
+ "source_kind": "official",
+ "gaps": [
+  {"when": {}, "front": 6.096, "rear": 1.524, "side1": 1.524, "side2": 1.524, "quote": 0, "rear_quote": 1, "side_quote": 1}
+ ],
+ "limits": [
+  {"when": {}, "cover": 70, "height": 7.62, "quote": 2}
+ ],
+ "parking": [],
+ "minimums": {"stair_width": 0.9144, "tread": 0.254, "riser": 0.19685},
+ "counts": {},
+ "slabs": false,
+ "quotes": [
+  {"text": "For single-family, duplex, and middle housing development, the minimum required front street perimeter yardsetback is 20 feet measured from the street property line.", "english": "", "url": "https://www.tucsonaz.gov/files/sharedassets/public/v/1/pdsd/documents/code-tucson-26/code-tucson-_udc-edits_draft05282026.pdf", "page": "page 164, section 6.4.5.C.1.a"},
+  {"text": "Perimeter YardSetback [Standard based on the proposed use’s adjacency to a residential or nonresidential zone or street ] … Res Use 5’ 5’ 5’ 5’ 5’ Res. Zone Res Use 5’ 5’ 5’ 5’ 5’ Nonres Zone", "english": "", "url": "https://www.tucsonaz.gov/files/sharedassets/public/v/1/pdsd/documents/code-tucson-26/code-tucson-_udc-edits_draft05282026.pdf", "page": "page 139, Table 6.3-2.A, first column (R-1)"},
+  {"text": "TABLE 6.3-2.A: DIMENSIONAL STANDARDS FOR THE R-1, R-2, R-3, MH-1, & MH-2 ZONES … Lot Coverage … 70% … (maximum) … 25' 25' Offices: 25' 25' 25' (maximum)", "english": "", "url": "https://www.tucsonaz.gov/files/sharedassets/public/v/1/pdsd/documents/code-tucson-26/code-tucson-_udc-edits_draft05282026.pdf", "page": "pages 138 and 139, Table 6.3-2.A, first column (R-1): lot coverage and height"},
+  {"text": "Min. width: 36” … Min. tread depth: 10” … Max. riser height: 7 ¾”", "english": "", "url": "https://beta.tucsonaz.gov/files/sharedassets/public/v/1/pdsd/documents/permits/residential-permits/common_code_references_2018.pdf", "page": "Common Code References 2018, page 2, Stairs, R311.7"}
+ ],
+ "not_encoded": [
+  "On a corner plot the gap to the second street is 10 ft (3.05 m). A garage or carport facing any street needs 20 ft.",
+  "The table comes from a draft of other changes; the unmarked numbers are taken as the code in force. The adopted ordinance itself was not read. Before 2026 the side and rear gap was 6 ft or two thirds of the wall height.",
+  "Parking was not encoded: the R-1 zone has its own parking rule that was not read.",
+  "The stair sizes come from the city's 2018 reference sheet; the city may use a newer code now.",
+  "Bathroom and toilet sizes: no minimum floor area was found or encoded; fixture clearances still apply."
+ ],
+ "confidence": "medium"
+}

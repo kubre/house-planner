@@ -3,12 +3,19 @@ namespace house
 @derive(Copy, Eq)
 pub enum Locale { India, NorthAmerica, NorthEurope, SouthEurope }
 
+pub fn Locale.uses_metres(locale: Locale) -> bool { locale is .NorthEurope | .SouthEurope }
+
 const UNITED_STATES: i32 = 840
 const SOUTH_EUROPE: [i32; 6] = [196, 300, 380, 470, 620, 724]
 
+const FIRST_ABROAD: i32 = 100_000
+
+pub fn country_of(place: i32) -> i32 { if place < FIRST_ABROAD { 0 } else { (place - FIRST_ABROAD) / 100 } }
+pub fn Plot.own_rules_place(p: Plot) -> i32 { if p.place < FIRST_ABROAD { 0 } else { p.place - p.place % 100 } }
+
 pub fn Plot.locale(p: Plot) -> Locale {
-    if p.place < 100_000 { return .India }
-    let country = (p.place - 100_000) / 100
+    if p.place < FIRST_ABROAD { return .India }
+    let country = country_of(p.place)
     if country == UNITED_STATES { .NorthAmerica } else if SOUTH_EUROPE.any({ code => code == country }) { .SouthEurope } else { .NorthEurope }
 }
 
@@ -23,7 +30,6 @@ pub struct Floor {
 }
 
 pub const MOTIF_TILE: f64 = 0.656168
-pub const HERRINGBONE_BOARD: f64 = 0.39
 
 fn tiles_of(size: f64) -> Laying { .Tiles(mm(size)) }
 

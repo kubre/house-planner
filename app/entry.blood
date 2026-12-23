@@ -58,7 +58,7 @@ pub fn App.value(app: App, field: Field) -> f64 {
 pub fn App.type_into(mut app: App, field: Field) {
     let text = match field {
         .PlanName => app.design.plan.name.clone()
-        .RoomName => if app.design.room() is .Some(i) { app.design.plan.spaces[i].title() } else { "" }
+        .RoomName => if app.design.room() is .Some(i) { app.design.plan.title_at(i) } else { "" }
         .PlaceName => app.places_view.query.clone()
         .Site(.Time) => clock_text(app.design.plan.plot.sun.minutes)
         _ => house.number_text(app.value(field), 4)

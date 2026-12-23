@@ -1,0 +1,63 @@
+{
+ "id": "cz-ostrava",
+ "covers": "City building regulations for a house in Ostrava. The zoning plan can set the height, the coverage and other distances.",
+ "title": "Nařízení města č. 17/2024 o požadavcích na výstavbu ve statutárním městě Ostravě (ostravské stavební předpisy)",
+ "date": "2025-01",
+ "short": "Ostrava building rules 17/2024",
+ "url": "https://sbirkapp.gov.cz/detail/SPPF72QZJGSOC4YU",
+ "source_kind": "official",
+ "gaps": [
+  {
+   "when": {},
+   "front": 0,
+   "rear": 2,
+   "side1": 2,
+   "side2": 2,
+   "quote": 0
+  }
+ ],
+ "limits": [],
+ "parking": [],
+ "minimums": {
+  "stair_width": 0,
+  "tread": 0,
+  "riser": 0,
+  "bath_area": 0,
+  "bath_width": 0,
+  "wc_area": 0,
+  "wc_width": 0
+ },
+ "counts": {},
+ "slabs": false,
+ "quotes": [
+  {
+   "text": "Vzdálenost rodinných domů od společných hranic pozemků nesmí být menší než 2 m.",
+   "english": "Family houses must be at least 2 m from shared plot boundaries.",
+   "url": "https://sbirkapp.gov.cz/detail/SPPF72QZJGSOC4YU",
+   "page": "Article 5(11)"
+  },
+  {
+   "text": "Stavba musí být umístěna nejméně 2 m od hranice pozemku vyjma pozemku veřejného prostranství.",
+   "english": "The building must stand at least 2 m from the plot boundary, except towards public space.",
+   "url": "https://sbirkapp.gov.cz/detail/SPPF72QZJGSOC4YU",
+   "page": "Article 5(6)"
+  },
+  {
+   "text": "V případě, kdy s pozemkem, na kterém je umisťován rodinný dům, sousedí pozemek, na kterém územní plán umožňuje umístění rodinného domu, ale zatím na něm rodinný dům umístěn ani povolen není, vzdálenost od společných hranic pozemků nesmí být menší než 3,5 m.",
+   "english": "Next to a plot where the zoning plan allows a family house but none is built or permitted yet, the distance to the shared boundary must be at least 3.5 m.",
+   "url": "https://sbirkapp.gov.cz/detail/SPPF72QZJGSOC4YU",
+   "page": "Article 5(12)"
+  }
+ ],
+ "not_encoded": [
+  "Next to an empty plot where a family house is allowed, the distance is 3.5 m. It can be smaller if a house of 10 m by 10 m still fits on that plot (Article 5(12)).",
+  "Free-standing family houses must also be 7 m apart. In tight conditions 4 m is enough if no facing wall has a window of a habitable room (Article 5(11)).",
+  "The distances can be smaller if the owners of the plots concerned agree in writing (Article 5(13)).",
+  "The distance is measured to walls, balconies, loggias and terraces (Article 5(14)).",
+  "The house follows the building line of the plan or of the street (Article 5(2)).",
+  "The 2 m does not apply where building closer is usual in that place (Article 5(7)). A wall on the boundary must have no openings (Article 5(8)).",
+  "Parking starts from one space for each 120 sq m and is then corrected by a percentage for the place (Annex 1), so it is not checked.",
+  "Height and coverage come from the zoning plan."
+ ],
+ "confidence": "medium"
+}

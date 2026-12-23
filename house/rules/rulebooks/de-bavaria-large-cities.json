@@ -1,0 +1,429 @@
+{
+ "id": "de-bavaria-large-cities",
+ "covers": "New house in a Bavarian city of more than 250,000 people (Munich, Nuremberg, Augsburg), in a neighbourhood mainly of small houses (building classes 1 to 3): full height as distance in front and behind, half the height on two sides.",
+ "title": "Bayerische Bauordnung (BayBO), Art. 6(5a), text valid from 1 May 2026",
+ "date": "2026-05",
+ "short": "Bavaria big cities Art. 6(5a) 2026",
+ "url": "https://www.gesetze-bayern.de/Content/Document/BayBO-6",
+ "source_kind": "official",
+ "gaps": [
+  {
+   "when": {
+    "form": [
+     "semi"
+    ],
+    "height": [
+     0,
+     3.001
+    ]
+   },
+   "front": {
+    "centre": 3,
+    "min": 0
+   },
+   "rear": 3,
+   "side1": 0,
+   "side2": 3,
+   "quote": 2
+  },
+  {
+   "when": {
+    "form": [
+     "semi"
+    ],
+    "height": [
+     3.001,
+     6.001
+    ]
+   },
+   "front": {
+    "centre": 6,
+    "min": 0
+   },
+   "rear": {
+    "pct": 100,
+    "of": "height",
+    "min": 3
+   },
+   "side1": 0,
+   "side2": {
+    "pct": 50,
+    "of": "height",
+    "min": 3
+   },
+   "quote": 2
+  },
+  {
+   "when": {
+    "form": [
+     "semi"
+    ],
+    "height": [
+     6.001,
+     9.001
+    ]
+   },
+   "front": {
+    "centre": 9,
+    "min": 0
+   },
+   "rear": {
+    "pct": 100,
+    "of": "height",
+    "min": 3
+   },
+   "side1": 0,
+   "side2": {
+    "pct": 50,
+    "of": "height",
+    "min": 3
+   },
+   "quote": 2
+  },
+  {
+   "when": {
+    "form": [
+     "semi"
+    ],
+    "height": [
+     9.001,
+     12.001
+    ]
+   },
+   "front": {
+    "centre": 12,
+    "min": 0
+   },
+   "rear": {
+    "pct": 100,
+    "of": "height",
+    "min": 3
+   },
+   "side1": 0,
+   "side2": {
+    "pct": 50,
+    "of": "height",
+    "min": 3
+   },
+   "quote": 2
+  },
+  {
+   "when": {
+    "form": [
+     "semi"
+    ],
+    "height": [
+     12.001,
+     null
+    ]
+   },
+   "front": {
+    "pct": 100,
+    "of": "height",
+    "min": 3
+   },
+   "rear": {
+    "pct": 100,
+    "of": "height",
+    "min": 3
+   },
+   "side1": 0,
+   "side2": {
+    "pct": 50,
+    "of": "height",
+    "min": 3
+   },
+   "quote": 2
+  },
+  {
+   "when": {
+    "form": [
+     "row"
+    ],
+    "height": [
+     0,
+     3.001
+    ]
+   },
+   "front": {
+    "centre": 3,
+    "min": 0
+   },
+   "rear": 3,
+   "side1": 0,
+   "side2": 0,
+   "quote": 2
+  },
+  {
+   "when": {
+    "form": [
+     "row"
+    ],
+    "height": [
+     3.001,
+     6.001
+    ]
+   },
+   "front": {
+    "centre": 6,
+    "min": 0
+   },
+   "rear": {
+    "pct": 100,
+    "of": "height",
+    "min": 3
+   },
+   "side1": 0,
+   "side2": 0,
+   "quote": 2
+  },
+  {
+   "when": {
+    "form": [
+     "row"
+    ],
+    "height": [
+     6.001,
+     9.001
+    ]
+   },
+   "front": {
+    "centre": 9,
+    "min": 0
+   },
+   "rear": {
+    "pct": 100,
+    "of": "height",
+    "min": 3
+   },
+   "side1": 0,
+   "side2": 0,
+   "quote": 2
+  },
+  {
+   "when": {
+    "form": [
+     "row"
+    ],
+    "height": [
+     9.001,
+     12.001
+    ]
+   },
+   "front": {
+    "centre": 12,
+    "min": 0
+   },
+   "rear": {
+    "pct": 100,
+    "of": "height",
+    "min": 3
+   },
+   "side1": 0,
+   "side2": 0,
+   "quote": 2
+  },
+  {
+   "when": {
+    "form": [
+     "row"
+    ],
+    "height": [
+     12.001,
+     null
+    ]
+   },
+   "front": {
+    "pct": 100,
+    "of": "height",
+    "min": 3
+   },
+   "rear": {
+    "pct": 100,
+    "of": "height",
+    "min": 3
+   },
+   "side1": 0,
+   "side2": 0,
+   "quote": 2
+  },
+  {
+   "when": {
+    "height": [
+     0,
+     3.001
+    ]
+   },
+   "front": {
+    "centre": 3,
+    "min": 0
+   },
+   "rear": 3,
+   "side1": 3,
+   "side2": 3,
+   "quote": 0
+  },
+  {
+   "when": {
+    "height": [
+     3.001,
+     6.001
+    ]
+   },
+   "front": {
+    "centre": 6,
+    "min": 0
+   },
+   "rear": {
+    "pct": 100,
+    "of": "height",
+    "min": 3
+   },
+   "side1": {
+    "pct": 50,
+    "of": "height",
+    "min": 3
+   },
+   "side2": {
+    "pct": 50,
+    "of": "height",
+    "min": 3
+   },
+   "quote": 0
+  },
+  {
+   "when": {
+    "height": [
+     6.001,
+     9.001
+    ]
+   },
+   "front": {
+    "centre": 9,
+    "min": 0
+   },
+   "rear": {
+    "pct": 100,
+    "of": "height",
+    "min": 3
+   },
+   "side1": {
+    "pct": 50,
+    "of": "height",
+    "min": 3
+   },
+   "side2": {
+    "pct": 50,
+    "of": "height",
+    "min": 3
+   },
+   "quote": 0
+  },
+  {
+   "when": {
+    "height": [
+     9.001,
+     12.001
+    ]
+   },
+   "front": {
+    "centre": 12,
+    "min": 0
+   },
+   "rear": {
+    "pct": 100,
+    "of": "height",
+    "min": 3
+   },
+   "side1": {
+    "pct": 50,
+    "of": "height",
+    "min": 3
+   },
+   "side2": {
+    "pct": 50,
+    "of": "height",
+    "min": 3
+   },
+   "quote": 0
+  },
+  {
+   "when": {
+    "height": [
+     12.001,
+     null
+    ]
+   },
+   "front": {
+    "pct": 100,
+    "of": "height",
+    "min": 3
+   },
+   "rear": {
+    "pct": 100,
+    "of": "height",
+    "min": 3
+   },
+   "side1": {
+    "pct": 50,
+    "of": "height",
+    "min": 3
+   },
+   "side2": {
+    "pct": 50,
+    "of": "height",
+    "min": 3
+   },
+   "quote": 0
+  }
+ ],
+ "limits": [],
+ "parking": [],
+ "minimums": {
+  "stair_width": 0,
+  "tread": 0,
+  "riser": 0,
+  "bath_area": 0,
+  "bath_width": 0,
+  "wc_area": 0,
+  "wc_width": 0
+ },
+ "counts": {},
+ "slabs": false,
+ "quotes": [
+  {
+   "text": "Abweichend von Abs. 5 Satz 1 beträgt die Abstandsfläche in Gemeinden mit mehr als 250 000 Einwohnern außerhalb von Gewerbe-, Kern- und Industriegebieten sowie festgesetzten urbanen Gebieten 1 H, mindestens jedoch 3 m, wenn die nähere Umgebung überwiegend durch Gebäude der Gebäudeklassen 1, 2 oder 3 geprägt ist. … Vor bis zu zwei Außenwänden von nicht mehr als 16 m Länge genügen in diesen Fällen 0,5 H, mindestens jedoch 3 m, wenn das Gebäude an mindestens zwei Außenwänden Satz 1 beachtet.",
+   "english": "In towns of more than 250,000 people, outside commercial, core, industrial and planned urban areas, the distance area is 1 H, at least 3 m, if the neighbourhood is mainly made of buildings of classes 1, 2 or 3. In front of up to two outer walls of at most 16 m length, 0.5 H, at least 3 m, is enough if the building keeps sentence 1 at two or more outer walls.",
+   "url": "https://www.gesetze-bayern.de/Content/Document/BayBO-6",
+   "page": "Art. 6(5a) sentences 1 and 2"
+  },
+  {
+   "text": "Sie dürfen auch auf öffentlichen Verkehrs-, Grün- und Wasserflächen liegen, jedoch nur bis zu deren Mitte",
+   "english": "They may also lie on public roads, green areas and water, but only up to their middle.",
+   "url": "https://www.gesetze-bayern.de/Content/Document/BayBO-6",
+   "page": "Art. 6(2)"
+  },
+  {
+   "text": "wenn nach planungsrechtlichen Vorschriften an die Grenze gebaut werden muss oder gebaut werden darf",
+   "english": "No distance area is needed in front of outer walls built on the plot boundary, if planning rules require or allow building on the boundary.",
+   "url": "https://www.gesetze-bayern.de/Content/Document/BayBO-6",
+   "page": "Art. 6(1)"
+  }
+ ],
+ "not_encoded": [
+  "Your town's plan (Bebauungsplan) or a local statute may ask for other distances and sets building lines, height, storeys, coverage and floor area ratio. Without a plan the houses around yours set the measure. Ask the building office (Bauamt).",
+  "The half height is given to the two sides, the full height to front and rear. The law lets you choose which two walls get the half height. It is only allowed for walls of at most 16 m length: a longer side wall needs the full height. The 16 m limit is not checked.",
+  "In a neighbourhood mainly of taller buildings the normal Bavarian rule holds instead: 0.4 of the height, at least 3 m.",
+  "The city can have its own statute on distances. Ask the building office.",
+  "No coverage or floor area ratio is encoded: the federal land use ordinance (BauNVO section 17) only gives guide values for town plans, for residential areas 40 % coverage and a floor area ratio of 1.2.",
+  "Front: the distance area may lie on a public road up to the middle of the road, so the house may stand close to a wide road. On a private road or path the full distance must lie on your own plot. Above 12 m building height the program asks for the full distance without the road.",
+  "H is the height of the wall from the ground plus a share of the roof, measured for each wall. The program uses the building height without a roof, so a steep roof or a gable can need more distance. In these cities a part of steep roofs and gables counts more than elsewhere in Bavaria.",
+  "Semi-detached and row houses: building on the shared boundary is only free of distance where the town's plan requires or allows it.",
+  "Garages, carports and small sheds may stand on the boundary within limits of height and length. This is not encoded.",
+  "Two buildings on the same plot need their own distance from each other. This is not encoded.",
+  "Parking places are set by the town or by a separate rule and are not encoded.",
+  "The code only says that stairs must be wide enough for the most people expected. It gives no number, so the program checks no stair size.",
+  "No bathroom or toilet size was found in the parts of the code that were read."
+ ],
+ "confidence": "medium"
+}

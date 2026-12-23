@@ -1,0 +1,131 @@
+{
+ "id": "es-madrid",
+ "covers": "City of Madrid, zone 8 (one-family houses), grade 3. The other grades of zone 8 have their own numbers. The code on the city plan shows the grade of a plot.",
+ "title": "Compendio de las Normas Urbanísticas del Plan General de Ordenación Urbana de Madrid de 1997, edición 30 de octubre de 2026",
+ "date": "2026-10",
+ "short": "Madrid plan, zone 8 grade 3 (2026)",
+ "url": "https://transparencia.madrid.es/UnidadesDescentralizadas/UDCUrbanismo/PGOUM/CompendioNNUU/Compendio_2026_octubre/COMPENDIO%20MPG%20NNUU%20(30-10-2026).pdf",
+ "source_kind": "official",
+ "gaps": [
+  {
+   "when": {
+    "form": [
+     "semi"
+    ]
+   },
+   "front": 4,
+   "rear": {
+    "pct": 66.667,
+    "of": "height",
+    "min": 4
+   },
+   "side1": 0,
+   "side2": 3,
+   "quote": 3
+  },
+  {
+   "when": {
+    "form": [
+     "row"
+    ]
+   },
+   "front": 4,
+   "rear": {
+    "pct": 66.667,
+    "of": "height",
+    "min": 4
+   },
+   "side1": 0,
+   "side2": 0,
+   "quote": 4
+  },
+  {
+   "when": {},
+   "front": 4,
+   "rear": {
+    "pct": 66.667,
+    "of": "height",
+    "min": 4
+   },
+   "side1": 3,
+   "side2": 3,
+   "quote": 0
+  }
+ ],
+ "limits": [
+  {
+   "when": {},
+   "far": 0.7,
+   "cover": 40,
+   "height": 10.5,
+   "quote": 5
+  }
+ ],
+ "parking": [],
+ "minimums": {
+  "stair_width": 0,
+  "tread": 0,
+  "riser": 0,
+  "bath_area": 3,
+  "bath_width": 0,
+  "wc_area": 0,
+  "wc_width": 0
+ },
+ "counts": {},
+ "slabs": false,
+ "quotes": [
+  {
+   "text": "La separación de las fachadas a los linderos laterales será como mínimo: [...] Grado 3º: Tres (3) metros.",
+   "english": "The facades stay at least 3 metres from the side edges in grade 3.",
+   "url": "https://transparencia.madrid.es/UnidadesDescentralizadas/UDCUrbanismo/PGOUM/CompendioNNUU/Compendio_2026_octubre/COMPENDIO%20MPG%20NNUU%20(30-10-2026).pdf",
+   "page": "Article 8.8.6(1)c"
+  },
+  {
+   "text": "Respecto al lindero testero, la separación será igual o superior a 2H:3 con un mínimo de cuatro (4) metros. Siendo el valor de (H), la altura de cornisa de los citados cuerpos",
+   "english": "From the rear edge the distance is at least two thirds of the eaves height H, and at least 4 metres.",
+   "url": "https://transparencia.madrid.es/UnidadesDescentralizadas/UDCUrbanismo/PGOUM/CompendioNNUU/Compendio_2026_octubre/COMPENDIO%20MPG%20NNUU%20(30-10-2026).pdf",
+   "page": "Article 8.8.6(2)"
+  },
+  {
+   "text": "La separación entre el plano de la fachada y la alineación oficial será superior a los siguientes valores: [...] Grado 3º: Cuatro (4) metros.",
+   "english": "The distance between the facade and the street line is more than 4 metres in grade 3.",
+   "url": "https://transparencia.madrid.es/UnidadesDescentralizadas/UDCUrbanismo/PGOUM/CompendioNNUU/Compendio_2026_octubre/COMPENDIO%20MPG%20NNUU%20(30-10-2026).pdf",
+   "page": "Article 8.8.7(1)c"
+  },
+  {
+   "text": "En los grados 3º, 4º y 5º, la edificación podrá adosarse a uno de los linderos",
+   "english": "In grades 3, 4 and 5 the house may touch one of the plot edges.",
+   "url": "https://transparencia.madrid.es/UnidadesDescentralizadas/UDCUrbanismo/PGOUM/CompendioNNUU/Compendio_2026_octubre/COMPENDIO%20MPG%20NNUU%20(30-10-2026).pdf",
+   "page": "Article 8.8.6(3)"
+  },
+  {
+   "text": "En los grados 3º, 4º y 5º, la construcción podrá adosarse a los linderos en solución de vivienda unifamiliar agrupada, en hilera o adosada",
+   "english": "In grades 3, 4 and 5 row houses may touch the plot edges.",
+   "url": "https://transparencia.madrid.es/UnidadesDescentralizadas/UDCUrbanismo/PGOUM/CompendioNNUU/Compendio_2026_octubre/COMPENDIO%20MPG%20NNUU%20(30-10-2026).pdf",
+   "page": "Article 8.8.6(5)"
+  },
+  {
+   "text": "Grado 3º: Cuarenta por ciento (40%). [...] Grado 3º: Siete (7) metros cuadrados por cada diez (10) metros cuadrados. [...] la edificación no podrá superar una altura de tres (3) plantas, ni una altura de cornisa de mil cincuenta (1.050) centímetros",
+   "english": "Grade 3: coverage at most 40 percent, floor area at most 7 square metres for each 10 of plot, at most three storeys and an eaves height of 10.50 metres.",
+   "url": "https://transparencia.madrid.es/UnidadesDescentralizadas/UDCUrbanismo/PGOUM/CompendioNNUU/Compendio_2026_octubre/COMPENDIO%20MPG%20NNUU%20(30-10-2026).pdf",
+   "page": "Articles 8.8.8(1)c, 8.8.9(1)c and 8.8.10(1)"
+  },
+  {
+   "text": "Baño: estará compuesto, al menos, por bañera/ducha, lavabo e inodoro y su superficie útil mínima será de tres (3) metros cuadrados.",
+   "english": "A bathroom has at least a bath or shower, a basin and a toilet, and at least 3 square metres.",
+   "url": "https://transparencia.madrid.es/UnidadesDescentralizadas/UDCUrbanismo/PGOUM/CompendioNNUU/Compendio_2026_octubre/COMPENDIO%20MPG%20NNUU%20(30-10-2026).pdf",
+   "page": "Article 7.3.4, point d"
+  }
+ ],
+ "not_encoded": [
+  "Grade 1 asks for 7 m at the sides and 10 m at the street, grade 2 for 5 m and 7 m. Grades 4 and 5 keep 3 m at the sides and allow 50 percent coverage (Articles 8.8.6 to 8.8.8).",
+  "A new plot in grade 3 has at least 250 sq m (Article 8.8.4).",
+  "Touching a side edge needs a neighbour's wall that is already there, one shared project, or a registered agreement with the neighbour (Article 6.3.13).",
+  "A row of joined houses is at most 48 m long (Article 8.8.6(6)).",
+  "The coverage counts the parts above and below ground together. Only one basement floor is allowed (Article 8.8.8).",
+  "The height is measured to the eaves. A small top floor of up to 10 percent of the floor below may reach 12.50 m (Article 8.8.10).",
+  "Parking depends on the part of the city (Article 7.5.35, table 1).",
+  "The city publishes this edition for information. The official text is in the regional gazette (BOCM). The plan gives no stair sizes for a house."
+ ],
+ "confidence": "high"
+}

@@ -3,6 +3,8 @@ namespace house
 pub fn Plot.follows_rules(p: Plot) -> bool { rules.has_rules(p) }
 pub fn Plot.balcony_edge(p: Plot, side: Side, floor: i32) -> f64 { rules.balcony_edge(p, side, floor) }
 pub fn Plot.balcony_share(p: Plot) -> f64 { rules.balcony_share(p) }
+pub fn Plot.least_tread(p: Plot) -> f64 { rules.least_steps(p).depth }
+fn Plot.least_flight(p: Plot) -> f64 { rules.least_steps(p).width }
 pub fn Plan.exceeded_limit(p: Plan) -> Option<rules.Limit> { rules.exceeded_limit(p) }
 pub fn Plan.broken_limit(p: Plan, before: Plan) -> Option<rules.Limit> { rules.broken_limit(p, before) }
 pub fn Plan.explain_limit(p: Plan, tense: Tense) -> str { if rules.exceeded_limit(p) is .Some(limit) { rules.limit_text(p, limit, tense) } else { "" } }

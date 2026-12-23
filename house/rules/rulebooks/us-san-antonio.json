@@ -1,0 +1,35 @@
+{
+ "id": "us-san-antonio",
+ "covers": "San Antonio, zones R-6, R-5 and R-4 (single-family, lots of 6,000, 5,000 and 4,000 sq ft); all three have the same gaps and height.",
+ "title": "San Antonio Unified Development Code, Table 310-1, as amended by Ordinance 2015-12-17-1077",
+ "date": "2015-12",
+ "short": "San Antonio R-6 (UDC 310, 2015)",
+ "url": "https://docsonline.sanantonio.gov/FileUploads/dsd/UDCFINALAMENDED.pdf",
+ "source_kind": "official",
+ "gaps": [
+  {"when": {}, "front": 3.048, "rear": 6.096, "side1": 1.524, "side2": 1.524, "quote": 0}
+ ],
+ "limits": [
+  {"when": {}, "height": 10.668, "quote": 0}
+ ],
+ "parking": [
+  {"when": {}, "cars": 1, "quote": 1}
+ ],
+ "minimums": {"stair_width": 0.9144},
+ "counts": {},
+ "slabs": false,
+ "quotes": [
+  {"text": "Table 310-1 Lot and Building Dimensions Table … R-61 6,000 7 30 50 150 10 — 5 20 35/2-½ … R-51 5,000 9 30 45 150 10 — 5 20 35/2-½ … R-41 4,000 11 20 35 150 10 — 5 20 35/2-½", "english": "", "url": "https://docsonline.sanantonio.gov/FileUploads/dsd/UDCFINALAMENDED.pdf", "page": "pages 19 and 20, Table 310-1: columns (G) front, (I) side, (J) rear, (K) height"},
+  {"text": "DWELLING - 1 FAMILY (Detached) cluster parking allowed 1 per unit N/A", "english": "", "url": "https://docsonline.sanantonio.gov/FileUploads/dsd/UDCFINALAMENDED.pdf", "page": "Table 526-3a, parking"},
+  {"text": "Stairway width – minimum 36 in. (Sections R311.7.1- See COSA Amendments)", "english": "", "url": "https://docsonline.sanantonio.gov/FileUploads/DSD/RESIDENTIALCHECKLIST.pdf", "page": "Plan Review Residential Checklist, 2024 IRC, item 85"},
+  {"text": "If the RM or MF lot is abutting an R-6 lot, the height restriction within the first 50 feet is 35 feet and 2 ½ stories.", "english": "", "url": "https://docsonline.sanantonio.gov/FileUploads/DSD/IB577RMandMFChanges.pdf", "page": "Information Bulletin 577, revised July 21, 2023"}
+ ],
+ "not_encoded": [
+  "The house may have at most 2½ stories.",
+  "The code allows more height with larger gaps (section 35-517(d)).",
+  "The 2015 text is the newest full table found; a city bulletin of 2023 still gives the same height for R-6.",
+  "The largest step height and smallest step depth were not found in a city text.",
+  "Bathroom and toilet sizes: no minimum floor area was found or encoded; fixture clearances still apply."
+ ],
+ "confidence": "medium"
+}

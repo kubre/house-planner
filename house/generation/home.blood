@@ -81,10 +81,12 @@ fn HomeSearch.storeys_for(h: HomeSearch, upstairs: i32) -> Option<HomeStoreys> {
 }
 
 fn Plan.home_stair_cost(p: Plan, w: f64, h: f64, cost: f64) -> f64 {
-    let run = StairForm.Automatic.run(w, h, rect(0.0, 0.0, w, h).inset(mm(p.appearance.exterior_mm.to_f64())))
-    let total = cost + ((w - 7.5).abs() * 0.5 + (h - 14.0).abs() * 0.3 + (mm(250.0) - run.tread).max(0.0) * 50.0)
-    if run.tread < mm(250.0) - EPSILON { total += 24.0 }
-    if run.flight < mm(800.0) - EPSILON { total += 15.0 } else if run.flight < mm(900.0) - EPSILON { total += 2.0 }
+    let least = p.plot.least_tread()
+    let flight = p.plot.least_flight()
+    let run = StairForm.Automatic.run(w, h, rect(0.0, 0.0, w, h).inset(mm(p.appearance.exterior_mm.to_f64())), least)
+    let total = cost + ((w - 7.5).abs() * 0.5 + (h - 14.0).abs() * 0.3 + (least - run.tread).max(0.0) * 50.0)
+    if run.tread < least - EPSILON { total += 24.0 }
+    if run.flight < flight.max(mm(800.0)) - EPSILON { total += 15.0 } else if run.flight < mm(900.0) - EPSILON { total += 2.0 }
     total
 }
 

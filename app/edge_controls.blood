@@ -133,7 +133,7 @@ fn App.placement_bar(app: App, mut ui: Ui) {
         let side: f64 = if large { 43.0 } else { 29.0 }
         let picture = house.rect(tile.mid_x() - side * 0.65, tile.y + (if large { 9.0 } else { 5.0 }), side * 1.3, side)
         if i == 6 { ui.icon(.More, picture.center(), ACCENT, 26.0) } else { ui.kind_picture(kinds[i], picture) }
-        ui.words(if i == 6 { "More" } else { kinds[i].label() }, tile.mid_x(), tile.bottom() - (if large { 16.0 } else { 12.0 }), Words { size: 13.5, color: if hover { ACCENT } else { INK }, bold: true, align: 0.5, fit: w - 8.0 })
+        ui.words(if i == 6 { "More" } else { kinds[i].label(app.design.plan.locale()) }, tile.mid_x(), tile.bottom() - (if large { 16.0 } else { 12.0 }), Words { size: 13.5, color: if hover { ACCENT } else { INK }, bold: true, align: 0.5, fit: w - 8.0 })
         ui.target(tile, if i == 6 { .ShowPage(.Rooms) } else { .Room(.Add(kinds[i])) })
     }
 }

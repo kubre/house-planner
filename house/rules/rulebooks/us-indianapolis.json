@@ -1,0 +1,164 @@
+{
+ "id": "us-indianapolis",
+ "covers": "Indianapolis detached house in zone D-5 by lot width: medium lot from 60 ft (18.29 m), small lot from 40 ft (12.19 m). Lots narrower than 40 ft follow the compact lot type, allowed in D-5II but not in D-5.",
+ "title": "Consolidated Zoning and Subdivision Ordinance, Indianapolis-Marion County, effective 19 August 2026",
+ "date": "2026-08",
+ "short": "Indianapolis zone D-5 (2026)",
+ "url": "https://us-east-1-indy.graphassets.com/ActDBC5rvRWeCZlNNnLrDz/cmt92eutl0sby06k4j93lzpo6",
+ "source_kind": "official",
+ "gaps": [
+  {
+   "when": {
+    "width": [
+     0,
+     12.192
+    ]
+   },
+   "front": 6.096,
+   "rear": 4.572,
+   "side1": 0.9144,
+   "side2": 0.9144,
+   "quote": 0
+  },
+  {
+   "when": {
+    "width": [
+     12.192,
+     18.288
+    ]
+   },
+   "front": 6.096,
+   "rear": 6.096,
+   "side1": 1.524,
+   "side2": 1.524,
+   "quote": 1
+  },
+  {
+   "when": {
+    "width": [
+     18.288,
+     null
+    ]
+   },
+   "front": 6.096,
+   "rear": 6.096,
+   "side1": 2.1336,
+   "side2": 2.1336,
+   "quote": 2
+  }
+ ],
+ "limits": [
+  {
+   "when": {
+    "width": [
+     0,
+     12.192
+    ]
+   },
+   "cover": 80,
+   "height": 10.668,
+   "quote": 3
+  },
+  {
+   "when": {
+    "width": [
+     12.192,
+     18.288
+    ]
+   },
+   "cover": 60,
+   "height": 10.668,
+   "quote": 4
+  },
+  {
+   "when": {
+    "width": [
+     18.288,
+     null
+    ]
+   },
+   "cover": 40,
+   "height": 10.668,
+   "quote": 5
+  }
+ ],
+ "parking": [
+  {
+   "when": {},
+   "cars": 1,
+   "quote": 6
+  }
+ ],
+ "minimums": {
+  "stair_width": 0,
+  "tread": 0.2286,
+  "riser": 0.20955,
+  "bath_area": 0,
+  "bath_width": 0,
+  "wc_area": 0,
+  "wc_width": 0
+ },
+ "counts": {},
+ "slabs": false,
+ "quotes": [
+  {
+   "text": "Detached House – Compact Lot | Width 25' | Side 3' | Rear 15'. ... Neighborhood Yard Frontage, Generally – Applicable in D-5 and D-5II: Front Building Line (\"Build to Range\") 20’ – 50’",
+   "english": "",
+   "url": "https://us-east-1-indy.graphassets.com/ActDBC5rvRWeCZlNNnLrDz/cmt92eutl0sby06k4j93lzpo6",
+   "page": "Table 742.103.03 (page 195) and Table 744-701-2 (page 565)"
+  },
+  {
+   "text": "Detached House – Small Lot | Width 40' | Side 5' | Rear 20'. ... Neighborhood Yard Frontage, Generally – Applicable in D-5 and D-5II: Front Building Line (\"Build to Range\") 20’ – 50’",
+   "english": "",
+   "url": "https://us-east-1-indy.graphassets.com/ActDBC5rvRWeCZlNNnLrDz/cmt92eutl0sby06k4j93lzpo6",
+   "page": "Table 742.103.03 (page 195) and Table 744-701-2 (page 565)"
+  },
+  {
+   "text": "Detached House – Medium Lot | Width 60' | Side 7' | Rear 20'. ... Neighborhood Yard Frontage, Generally – Applicable in D-5 and D-5II: Front Building Line (\"Build to Range\") 20’ – 50’",
+   "english": "",
+   "url": "https://us-east-1-indy.graphassets.com/ActDBC5rvRWeCZlNNnLrDz/cmt92eutl0sby06k4j93lzpo6",
+   "page": "Table 742.103.03 (page 195) and Table 744-701-2 (page 565)"
+  },
+  {
+   "text": "Detached House – Compact Lot | Height (max.) 35' / 2.5 story | Open Space 20%. ... In the ... D-5, D-5II districts ... Uncovered Open Space is the Lot Area minus the Building Area. ... the Open Space is divided by the Lot Area and then multiplied by 100 to yield the percentage of open space.",
+   "english": "",
+   "url": "https://us-east-1-indy.graphassets.com/ActDBC5rvRWeCZlNNnLrDz/cmt92eutl0sby06k4j93lzpo6",
+   "page": "Table 742.103.03 (page 195) and Open Space calculations, paragraphs D.1 and D.4"
+  },
+  {
+   "text": "Detached House – Small Lot | Height (max.) 35' / 2.5 story | Open Space 40%. ... In the ... D-5, D-5II districts ... Uncovered Open Space is the Lot Area minus the Building Area. ... the Open Space is divided by the Lot Area and then multiplied by 100 to yield the percentage of open space.",
+   "english": "",
+   "url": "https://us-east-1-indy.graphassets.com/ActDBC5rvRWeCZlNNnLrDz/cmt92eutl0sby06k4j93lzpo6",
+   "page": "Table 742.103.03 (page 195) and Open Space calculations, paragraphs D.1 and D.4"
+  },
+  {
+   "text": "Detached House – Medium Lot | Height (max.) 35' / 2.5 story | Open Space 60%. ... In the ... D-5, D-5II districts ... Uncovered Open Space is the Lot Area minus the Building Area. ... the Open Space is divided by the Lot Area and then multiplied by 100 to yield the percentage of open space.",
+   "english": "",
+   "url": "https://us-east-1-indy.graphassets.com/ActDBC5rvRWeCZlNNnLrDz/cmt92eutl0sby06k4j93lzpo6",
+   "page": "Table 742.103.03 (page 195) and Open Space calculations, paragraphs D.1 and D.4"
+  },
+  {
+   "text": "Single-Family Detached Dwellings and Dwelling Structures with Four or Fewer Units | 1 per dwelling unit",
+   "english": "",
+   "url": "https://us-east-1-indy.graphassets.com/ActDBC5rvRWeCZlNNnLrDz/cmt92eutl0sby06k4j93lzpo6",
+   "page": "Table 744-402-1"
+  },
+  {
+   "text": "The riser height shall not be more than 8 1/4 inches (210 mm). ... The tread depth shall be not less than 9 inches (229 mm).",
+   "english": "",
+   "url": "https://iar.iga.in.gov/code/2026/675/14",
+   "page": "675 IAC 14-4.4-16 and 14-4.4-17"
+  }
+ ],
+ "not_encoded": [
+  "The law sets the least open space (60%, 40% or 20% of the lot); the coverage given here is the rest of the lot.",
+  "The front of the house must stand between 20 and 50 ft from the street. If most houses on the block stand closer, 10 to 19.9 ft is used instead.",
+  "At most 2.5 stories.",
+  "Corner lot: 10 ft (medium lot) or 8 ft on the second street.",
+  "Zones D-3 and D-4 (larger suburban lots) have other gaps.",
+  "No floor area ratio is set for a detached house.",
+  "The smallest stair width was not found in an official text, so the program does not check stairs.",
+  "The bathroom and toilet sizes were not found as a minimum room size in the text that was read, so none is given."
+ ],
+ "confidence": "high"
+}

@@ -1,0 +1,96 @@
+{
+ "id": "it",
+ "covers": "National minimum for a wall with windows, from the Civil Code. It applies everywhere in Italy, but the town plan sets the real distances, which can be larger.",
+ "title": "Codice civile (R.D. 16 marzo 1942, n. 262), articoli 873 e 905; D.M. 2 aprile 1968, n. 1444; D.M. 14 giugno 1989, n. 236",
+ "date": "2026-12",
+ "short": "Italy Civil Code, art. 873 and 905",
+ "url": "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:regio.decreto:1942-03-16;262",
+ "source_kind": "official",
+ "gaps": [
+  {
+   "when": {
+    "form": [
+     "semi"
+    ]
+   },
+   "front": 0,
+   "rear": 1.5,
+   "side1": 0,
+   "side2": 1.5,
+   "quote": 1
+  },
+  {
+   "when": {
+    "form": [
+     "row"
+    ]
+   },
+   "front": 0,
+   "rear": 1.5,
+   "side1": 0,
+   "side2": 0,
+   "quote": 1
+  },
+  {
+   "when": {},
+   "front": 0,
+   "rear": 1.5,
+   "side1": 1.5,
+   "side2": 1.5,
+   "quote": 0
+  }
+ ],
+ "limits": [],
+ "parking": [],
+ "minimums": {
+  "stair_width": 0.8,
+  "tread": 0.25,
+  "riser": 0.195,
+  "bath_area": 0,
+  "bath_width": 0,
+  "wc_area": 0,
+  "wc_width": 0
+ },
+ "counts": {},
+ "slabs": false,
+ "quotes": [
+  {
+   "text": "Non si possono aprire vedute dirette verso il fondo chiuso o non chiuso e neppure sopra il tetto del vicino, se tra il fondo di questo e la faccia esteriore del muro in cui si aprono le vedute dirette non vi è la distanza di un metro e mezzo.",
+   "english": "No window with a direct view towards the neighbour's land may be opened if the distance between that land and the outer face of the wall is less than one and a half metres.",
+   "url": "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:regio.decreto:1942-03-16;262",
+   "page": "Civil Code, article 905"
+  },
+  {
+   "text": "Le costruzioni su fondi finitimi, se non sono unite o aderenti, devono essere tenute a distanza non minore di tre metri. Nei regolamenti locali può essere stabilita una distanza maggiore.",
+   "english": "Buildings on neighbouring plots, if they do not touch, must be at least three metres apart. Local rules can ask for more.",
+   "url": "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:regio.decreto:1942-03-16;262",
+   "page": "Civil Code, article 873"
+  },
+  {
+   "text": "e' prescritta in tutti i casi la distanza minima assoluta di m. 10 tra pareti finestrate e pareti di edifici antistanti",
+   "english": "For new buildings outside historic zones, at least 10 m between a wall with windows and the wall of a building in front of it.",
+   "url": "https://www.gazzettaufficiale.it/eli/id/1968/04/16/1288Q004/sg",
+   "page": "D.M. 1444/1968, article 9, point 2"
+  },
+  {
+   "text": "Le rampe di scale che non costituiscono parte comune o non sono di uso pubblico devono avere una larghezza minima di 0.80 m. In tal caso devono comunque essere rispettati il gia' citato rapporto tra alzata e pedata (in questo caso minimo 25 cm)",
+   "english": "Private stairs are at least 0.80 m wide, with a step depth of at least 25 cm and the same relation between height and depth.",
+   "url": "https://www.normattiva.it/uri-res/N2Ls?urn:nir:ministero.lavori.pubblici:decreto:1989-06-14;236",
+   "page": "D.M. 236/1989, point 8.1.10"
+  },
+  {
+   "text": "la somma tra il doppio dell'alzata e la pedata deve essere compresa tra 62/64 cm",
+   "english": "Twice the step height plus the step depth is 62 to 64 cm. With a depth of 25 cm the height is at most 19.5 cm.",
+   "url": "https://www.normattiva.it/uri-res/N2Ls?urn:nir:ministero.lavori.pubblici:decreto:1989-06-14;236",
+   "page": "D.M. 236/1989, point 8.1.10"
+  }
+ ],
+ "not_encoded": [
+  "The town plan (PRG or similar) and the town building rules set the real distances, the height, the coverage and the floor area. Ask the town.",
+  "Buildings on neighbouring plots that do not touch must be 3 m apart (Civil Code, article 873).",
+  "A wall with windows must be 10 m from the wall of a building in front of it (D.M. 1444/1968, article 9).",
+  "In new expansion zones (zone C) buildings on both sides of a road stay 5, 7.5 or 10 m from it, depending on the road width (D.M. 1444/1968, article 9).",
+  "The 1.5 m does not apply towards a public street (Civil Code, article 905). A wall without windows may touch the neighbour's building."
+ ],
+ "confidence": "medium"
+}

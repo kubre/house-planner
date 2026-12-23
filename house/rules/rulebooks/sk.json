@@ -1,0 +1,69 @@
+{
+ "id": "sk",
+ "covers": "National rules for a family house in Slovakia. The municipal zoning plan can set other distances, the height and the coverage.",
+ "title": "Vyhláška Ministerstva životného prostredia Slovenskej republiky č. 532/2002 Z. z. o všeobecných technických požiadavkách na výstavbu, v znení vyhlášky č. 34/2020 Z. z.",
+ "date": "2020-03",
+ "short": "Slovakia Decree 532/2002, § 6",
+ "url": "https://static.slov-lex.sk/static/SK/ZZ/2002/532/20200301.html",
+ "source_kind": "official",
+ "gaps": [
+  {
+   "when": {},
+   "front": 0,
+   "rear": 2,
+   "side1": 2,
+   "side2": 2,
+   "quote": 0
+  }
+ ],
+ "limits": [],
+ "parking": [
+  {
+   "when": {},
+   "cars": 1,
+   "quote": 2
+  }
+ ],
+ "minimums": {
+  "stair_width": 0,
+  "tread": 0,
+  "riser": 0,
+  "bath_area": 0,
+  "bath_width": 0,
+  "wc_area": 0,
+  "wc_width": 0
+ },
+ "counts": {},
+ "slabs": false,
+ "quotes": [
+  {
+   "text": "Ak rodinné domy vytvárajú medzi sebou voľný priestor, vzdialenosť medzi nimi nesmie byť menšia ako 7 m. Vzdialenosť rodinných domov od spoločných hraníc pozemkov nesmie byť menšia ako 2 m.",
+   "english": "If family houses leave free space between them, the distance between them must be at least 7 m. Family houses must be at least 2 m from shared plot boundaries.",
+   "url": "https://static.slov-lex.sk/static/SK/ZZ/2002/532/20200301.html",
+   "page": "§ 6(3)"
+  },
+  {
+   "text": "Vzdialenosť priečelí budov, v ktorých sú okná obytných miestností, musí byť najmenej 3 m od okraja pozemnej komunikácie",
+   "english": "Building fronts with windows of habitable rooms must be at least 3 m from the edge of the road.",
+   "url": "https://static.slov-lex.sk/static/SK/ZZ/2002/532/20200301.html",
+   "page": "§ 6(6)"
+  },
+  {
+   "text": "Rodinný dom má mať najmenej jedno garážové stojisko na jeden byt. Ak nemožno garážové stojisko umiestniť v dome, stavebným napojením naň alebo samostatne na pozemku rodinného domu, musí byť na tomto pozemku vymedzená zodpovedajúca plocha na odstavenie vozidla.",
+   "english": "A family house has at least one garage space per dwelling, or a matching parking area on the plot.",
+   "url": "https://static.slov-lex.sk/static/SK/ZZ/2002/532/20200301.html",
+   "page": "§ 45(1)"
+  }
+ ],
+ "not_encoded": [
+  "Free-standing family houses must also be 7 m apart, so a neighbour's house close to the edge can ask for more than 2 m (§ 6(3)).",
+  "In tight conditions 4 m between the houses is enough if no facing wall has a window of a habitable room. The 2 m to the edge is then not required (§ 6(4)).",
+  "A front with windows of habitable rooms stays 3 m from the edge of the road, measured from the road and not from the plot edge (§ 6(6)).",
+  "A house may stand on the boundary if this does not permanently limit the use of the neighbouring plot (§ 6(2)).",
+  "Parts that stick out more than 1.5 m from the wall count for the distances (§ 6(7)).",
+  "The main stair in a family house is at least 0.90 m wide and a secondary stair 0.75 m (§ 45(3)). The step height comes from a standard, so stairs are not checked.",
+  "Height, coverage and floor area come from the municipal plan.",
+  "Building Act 25/2025, § 84(23), keeps this decree in force until its replacement takes effect, at the latest until 31 March 2027."
+ ],
+ "confidence": "high"
+}

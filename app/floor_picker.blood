@@ -144,7 +144,7 @@ fn Ui.room_choice(mut ui: Ui, r: house.Rect, plan: house.Plan, room: house.Space
         ui.dot(mark, 9.0, ACCENT)
         ui.icon(.Check, mark, PAPER, 13.0)
     }
-    ui.words(room.title(), r.mid_x(), base, Words { color: if active || hover { ACCENT } else { INK }, bold: true, align: 0.5, fit: r.w - 12.0 })
+    ui.words(room.title(plan.locale()), r.mid_x(), base, Words { color: if active || hover { ACCENT } else { INK }, bold: true, align: 0.5, fit: r.w - 12.0 })
     ui.words(room.bounds.size(0).text(plan.metric), r.mid_x(), base + 20.0, Words { size: 12.6, color: MUTED, align: 0.5, fit: r.w - 12.0 })
     ui.target(r, .Open(.Interior(room.id)))
 }

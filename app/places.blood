@@ -16,14 +16,14 @@ pub fn App.open_places(mut app: App) {
     app.edge = .None
     if app.tool is .AddAt(_) { app.tool = .Select }
     app.screen = .Places
-    app.places_view = PlacesView { found: rules.Place.search("") }
+    app.places_view = PlacesView { found: rules.Place.search("", house.country_of(app.design.plan.plot.place)) }
     if !app.touch { app.type_into(.PlaceName) }
 }
 
 pub fn App.search_places(mut app: App) {
     let .Some(entry) = app.entry else { return }
     if entry.field != .PlaceName || entry.text == app.places_view.query { return }
-    app.places_view = PlacesView { query: entry.text.clone(), found: rules.Place.search(entry.text) }
+    app.places_view = PlacesView { query: entry.text.clone(), found: rules.Place.search(entry.text, house.country_of(app.design.plan.plot.place)) }
 }
 
 pub fn App.places(mut app: App, action: PlacesAction) {
@@ -40,11 +40,9 @@ pub fn App.places(mut app: App, action: PlacesAction) {
 fn App.choose_place(mut app: App, place: Option<rules.Place>) {
     app.entry = .None
     app.back_to_plan()
-    let code = if place is .Some(chosen) { chosen.code() } else { 0i32 }
-    if code == app.design.plan.plot.place { return }
     let next = app.design.plan.clone()
     rules.choose_place(mut next, place)
-    next.plot.sun.latitude = next.plot.sun.latitude.abs()
+    if next.plot.place == app.design.plan.plot.place { return }
     app.apply_rules(next)
 }
 
@@ -72,7 +70,11 @@ fn Ui.place_row(mut ui: Ui, r: house.Rect, plot: house.Plot, query: str, place: 
     let status = rules.place_status(place, plot)
     ui.fill(r, if first { ACCENT_LIGHT } else if hover { BACKGROUND } else { PAPER }, 8.0)
     if first || place is .None { ui.frame(r, if first || hover { ACCENT } else { FIELD_EDGE }, 1.0, 8.0) }
-    ui.words(if place is .Some(chosen) { chosen.matched_name(query) } else { "Custom" }, r.x + 12.0, r.mid_y(), Words { size: 15.0, color: if first { ACCENT } else { INK }, bold: first, fit: r.w - canvas.text_width(status, 12.5) - 38.0 })
+    let name = if place is .Some(chosen) { chosen.matched_name(query) } else { "Custom" }
+    let room = r.w - canvas.text_width(status, 12.5) - 38.0
+    ui.words(name, r.x + 12.0, r.mid_y(), Words { size: 15.0, color: if first { ACCENT } else { INK }, bold: first, fit: room })
+    let beside = canvas.text_width(name, 15.0, first) + 10.0
+    if place is .Some(chosen) && room - beside > 40.0 { ui.words(chosen.region(), r.x + 12.0 + beside, r.mid_y(), Words { size: 12.5, color: MUTED, fit: room - beside }) }
     ui.words(status, r.right() - 12.0, r.mid_y(), Words { size: 12.5, color: if ready { canvas.rgb(0x2f7a55) } else { MUTED }, align: 1.0 })
     ui.target(r, .Places(.Choose(place)))
 }
@@ -92,7 +94,7 @@ pub fn App.draw_places(app: App, mut ui: Ui) {
     c.skip(50.0)
     let search = c.take(42.0, 8.0)
     app.field(mut ui, search, .PlaceName, query)
-    if query == "" { ui.words("Search your state or city", search.x + 16.0, search.mid_y(), Words { size: 15.0, color: MUTED, fit: search.w - 30.0 }) }
+    if query == "" { ui.words("Search your city, state or country", search.x + 16.0, search.mid_y(), Words { size: 15.0, color: MUTED, fit: search.w - 30.0 }) }
     if found.is_empty() {
         ui.words(rules.NOT_LISTED, c.x + 12.0, c.y + 18.0, Words { size: 13.5, color: MUTED, fit: c.w - 24.0 })
         c.skip(PLACE_ROW)

@@ -1,0 +1,33 @@
+{
+ "id": "us-houston",
+ "covers": "City of Houston, single-family lot on a local street. Houston has no zoning; the row is the building line of Chapter 42 of the city code.",
+ "title": "Houston Code of Ordinances, Chapter 42, Section 42-150 building lines, current language as printed by the city in February 2023",
+ "date": "2023-02",
+ "short": "Houston building lines (Ch. 42)",
+ "url": "https://houstontx.gov/planning/docs_pdfs/Chapter-42-Recommendations-Proposed-Draft.pdf",
+ "source_kind": "official",
+ "gaps": [
+  {"when": {}, "front": 6.096, "rear": 0, "side1": 0, "side2": 0, "quote": 0, "note": "Chapter 42 sets lines toward streets. In the parts read it has no gap toward neighbours."}
+ ],
+ "limits": [],
+ "parking": [],
+ "minimums": {},
+ "counts": {},
+ "slabs": false,
+ "quotes": [
+  {"text": "Single-family residential 20 feet, if the lot meets the standards of section 42-156(b) 10 feet, if the lot meets the standards of section 42-156(b) or section 42-157(b)", "english": "", "url": "https://houstontx.gov/planning/docs_pdfs/LP-20230314-Over-Housing-Recommendations.pdf", "page": "page 14, section 42-150, row Local streets (unchanged text); the same words stand under Current language in the side by side document of February 16, 2023"},
+  {"text": "The BL will be 20 feet minimum for the front of the garage and 10 feet minimum for the side of the garage.", "english": "", "url": "https://www.houstontx.gov/sites/default/files/migrated/planning/DevelopRegs/docs_pdfs/Policy-clarification-document_Garage_BLs-corner-lots-ETJ.pdf", "page": "Policy clarification on section 42-156"},
+  {"text": "The City of Houston does not have a city-wide comprehensive zoning ordinance.", "english": "", "url": "https://www.houstontx.gov/sites/default/files/migrated/planning/DevelopRegs/docs_pdfs/2026/No-Zoning-Letter-and-Boundary-Map-061726.pdf", "page": "Official zoning letter of January 6, 2026"}
+ ],
+ "not_encoded": [
+  "The front line may be 10 ft if the plat shows it and the garage door stays 19 or 20 ft back, and 5 or 0 ft in some special layouts.",
+  "On a corner plot the usual line toward the side street is 10 ft (3.05 m), and 20 ft for a garage facing it.",
+  "Along a major thoroughfare or collector street the line is usually 25 ft (7.62 m).",
+  "Private deed restrictions often set gaps, height and size, and the city can enforce them.",
+  "Walls close to a neighbour need fire-rated construction under the residential code; those distances were not read.",
+  "No height, coverage or floor area limit was found for a normal house. Paving, drainage and parking rules were not read.",
+  "Stair sizes were not found in a city text that could be opened.",
+  "Bathroom and toilet sizes: no minimum floor area was found or encoded; fixture clearances still apply."
+ ],
+ "confidence": "medium"
+}

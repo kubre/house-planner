@@ -1,0 +1,153 @@
+{
+ "id": "at-styria",
+ "covers": "New detached house in Styria where the town's plan sets no other distance: distance to the neighbours by number of storeys, from the state building act.",
+ "title": "Steiermärkisches Baugesetz (Stmk. BauG), section 13, text of the state valid from 4 April 2025",
+ "date": "2025-04",
+ "short": "Styria Building Act s. 13 (2025)",
+ "url": "https://www.technik.steiermark.at/cms/dokumente/11549819_58813874/f85a3653/2025-04-28%20Baugesetz_Rev3.1_.pdf",
+ "source_kind": "official",
+ "gaps": [
+  {
+   "when": {
+    "height": [
+     0,
+     3.001
+    ]
+   },
+   "front": 0,
+   "rear": 3,
+   "side1": 3,
+   "side2": 3,
+   "quote": 0
+  },
+  {
+   "when": {
+    "height": [
+     3.001,
+     6.001
+    ]
+   },
+   "front": 0,
+   "rear": 4,
+   "side1": 4,
+   "side2": 4,
+   "quote": 0
+  },
+  {
+   "when": {
+    "height": [
+     6.001,
+     9.001
+    ]
+   },
+   "front": 0,
+   "rear": 5,
+   "side1": 5,
+   "side2": 5,
+   "quote": 0
+  },
+  {
+   "when": {
+    "height": [
+     9.001,
+     12.001
+    ]
+   },
+   "front": 0,
+   "rear": 6,
+   "side1": 6,
+   "side2": 6,
+   "quote": 0
+  },
+  {
+   "when": {
+    "height": [
+     12.001,
+     15.001
+    ]
+   },
+   "front": 0,
+   "rear": 7,
+   "side1": 7,
+   "side2": 7,
+   "quote": 0
+  },
+  {
+   "when": {
+    "height": [
+     15.001,
+     null
+    ]
+   },
+   "front": 0,
+   "rear": 8,
+   "side1": 8,
+   "side2": 8,
+   "quote": 0
+  }
+ ],
+ "limits": [],
+ "parking": [],
+ "minimums": {
+  "stair_width": 0.9,
+  "tread": 0.24,
+  "riser": 0.2,
+  "bath_area": 0,
+  "bath_width": 0,
+  "wc_area": 0,
+  "wc_width": 0
+ },
+ "counts": {},
+ "slabs": false,
+ "quotes": [
+  {
+   "text": "Jede Gebäudefront, die nicht unmittelbar an einer Nachbargrenze errichtet wird, muß von dieser mindestens so viele Meter entfernt sein, wie die Anzahl der Geschosse, vermehrt um 2, ergibt (Grenzabstand).",
+   "english": "Every front of a building that is not built directly on a neighbour's boundary must be at least as many metres away from it as the number of storeys plus 2.",
+   "url": "https://www.technik.steiermark.at/cms/dokumente/11549819_58813874/f85a3653/2025-04-28%20Baugesetz_Rev3.1_.pdf",
+   "page": "section 13(2)"
+  },
+  {
+   "text": "Die Abs. 1 bis 11 gelten nicht für … Gebäude gegenüber öffentlichen Verkehrsflächen",
+   "english": "Paragraphs 1 to 11 do not apply to buildings towards public roads.",
+   "url": "https://www.technik.steiermark.at/cms/dokumente/11549819_58813874/f85a3653/2025-04-28%20Baugesetz_Rev3.1_.pdf",
+   "page": "section 13(13)"
+  },
+  {
+   "text": "unter Zugrundelegung einer fiktiven Geschoßeinteilung mit einer Höhe von 3,0 m an jeder Gebäudeecke über dem natürlichen Gelände vorzunehmen. Restgeschoßhöhen von mehr als 1,5 m sind als Geschoß anzurechnen.",
+   "english": "Storeys are counted with an assumed height of 3.0 m at each corner of the building above the natural ground. A rest of more than 1.5 m counts as a storey.",
+   "url": "https://www.technik.steiermark.at/cms/dokumente/11549819_58813874/f85a3653/2025-04-28%20Baugesetz_Rev3.1_.pdf",
+   "page": "section 13(6)"
+  },
+  {
+   "text": "Balkone, Erker, Vordächer, offene Treppenläufe jeweils bis maximal 1,5 m vorspringen dürfen",
+   "english": "Balconies, bay windows, canopies and open stairs may project up to 1.5 m from the building front.",
+   "url": "https://www.technik.steiermark.at/cms/dokumente/11549819_58813874/f85a3653/2025-04-28%20Baugesetz_Rev3.1_.pdf",
+   "page": "section 4, definition of the building front"
+  },
+  {
+   "text": "Wohnungstreppen 0,90",
+   "english": "Table 1, clear width of stairs in m: stairs inside a home 0.90.",
+   "url": "https://www.oib.or.at/wp-content/uploads/richtlinien/richtlinie_2023/oib-rl_4_ausgabe_mai_2023.pdf",
+   "page": "OIB Guideline 4, May 2023, point 2.4.3, table 1"
+  },
+  {
+   "text": "Wohnungstreppen 20 24",
+   "english": "Table 3, stairs inside a home: step height at most 20 cm, step depth at least 24 cm.",
+   "url": "https://www.oib.or.at/wp-content/uploads/richtlinien/richtlinie_2023/oib-rl_4_ausgabe_mai_2023.pdf",
+   "page": "OIB Guideline 4, May 2023, point 3.2.1, table 3"
+  }
+ ],
+ "not_encoded": [
+  "Front: the act sets no distance towards public roads. The plan or the road law can. Ask the town.",
+  "The town's plan (Bebauungsplan) can set the building line, other distances, the height, the coverage and the density. Ask the building office.",
+  "Height, coverage and density come from the plan and from a separate ordinance on building density. They are not encoded.",
+  "Storeys are counted at each corner from the natural ground, so a house on a slope can need more distance.",
+  "Building directly on the boundary is possible where the plan allows it. This is not encoded, so semi-detached and row houses are not offered.",
+  "Above 15 m the program always asks for 8 m.",
+  "Stairs: twice the step height plus the step depth must be 59 to 65 cm (62 cm plus or minus 3 cm). This is not encoded.",
+  "The stair numbers come from OIB Guideline 4 (May 2023). The 2019 edition has the same numbers for stairs inside a home.",
+  "No bathroom or toilet size was found in the texts that were read.",
+  "Parking places are not encoded."
+ ],
+ "confidence": "high"
+}

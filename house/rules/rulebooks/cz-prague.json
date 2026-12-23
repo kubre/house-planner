@@ -1,0 +1,62 @@
+{
+ "id": "cz-prague",
+ "covers": "City building regulations for a house in Prague. The zoning plan can set the height, the coverage and other distances.",
+ "title": "Nařízení č. 12/2024 Sb. hl. m. Prahy, kterým se stanovují požadavky na výstavbu v hlavním městě Praze (Pražské stavební předpisy)",
+ "date": "2024-07",
+ "short": "Prague building rules 12/2024, §22",
+ "url": "https://sbirkapp.gov.cz/detail/SPPDFBZDKD366UXQ",
+ "source_kind": "official",
+ "gaps": [
+  {
+   "when": {},
+   "front": 0,
+   "rear": 2,
+   "side1": 2,
+   "side2": 2,
+   "quote": 0
+  }
+ ],
+ "limits": [],
+ "parking": [],
+ "minimums": {
+  "stair_width": 0,
+  "tread": 0,
+  "riser": 0,
+  "bath_area": 0,
+  "bath_width": 0,
+  "wc_area": 0,
+  "wc_width": 0
+ },
+ "counts": {},
+ "slabs": false,
+ "quotes": [
+  {
+   "text": "musí být odstup stavby od hranice sousedního pozemku minimálně 2 metry",
+   "english": "The building must be at least 2 metres from the boundary of the neighbouring plot.",
+   "url": "https://sbirkapp.gov.cz/detail/SPPDFBZDKD366UXQ",
+   "page": "§ 22(2)"
+  },
+  {
+   "text": "Odstup od hranice pozemku a požadavky na umisťování staveb při hranici pozemku se neuplatní na hranici s veřejným prostranstvím a vodními plochami.",
+   "english": "The distance does not apply on the boundary with public space and water.",
+   "url": "https://sbirkapp.gov.cz/detail/SPPDFBZDKD366UXQ",
+   "page": "§ 22(1)"
+  },
+  {
+   "text": "Minimální odstup od hranice pozemku může překročit střecha maximálně o 0,5 metru",
+   "english": "A roof may reach at most 0.5 metre into this distance.",
+   "url": "https://sbirkapp.gov.cz/detail/SPPDFBZDKD366UXQ",
+   "page": "§ 22(3)"
+  }
+ ],
+ "not_encoded": [
+  "The street side follows the building line of the plan or of the street.",
+  "The 2 m does not apply where a smaller distance is usual in that place or the plan asks for it (§ 22(2)).",
+  "Parts up to 2.5 m high, or up to 3.5 m high and 9 m long along one neighbour, may stand closer (§ 22(2)).",
+  "A wall on the boundary must have no openings (§ 22(4)).",
+  "Windows of neighbouring dwellings need free light, checked with a 45 degree angle (§ 21).",
+  "Parking depends on the city zone (Annexes 2 and 3).",
+  "Height and coverage come from the zoning plan."
+ ],
+ "confidence": "high"
+}

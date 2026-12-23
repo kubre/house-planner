@@ -1,8 +1,14 @@
 namespace house
 
-pub fn Space.title(s: Space) -> str {
-    if !s.name.is_empty() { s.name.clone() } else if s.kind == .Custom && s.wall_free { "Open area" } else { s.kind.name().clone() }
+pub fn Kind.label(kind: Kind, locale: Locale) -> str {
+    if kind == .Custom { "Open area" } else if kind == .Hall && locale != .India { "Living room" } else { kind.name().clone() }
 }
+
+pub fn Space.title(s: Space, locale: Locale) -> str {
+    if !s.name.is_empty() { s.name.clone() } else if s.kind == .Custom && !s.wall_free { s.kind.name().clone() } else { s.kind.label(locale) }
+}
+
+pub fn Plan.title_at(p: Plan, i: u64) -> str { p.spaces[i].title(p.locale()) }
 
 fn ordinal(n: i32) -> str {
     let ending = if n % 100 >= 11 && n % 100 <= 13 { "th" } else { match n % 10 { 1 => "st", 2 => "nd", 3 => "rd", _ => "th" } }
@@ -12,7 +18,8 @@ fn ordinal(n: i32) -> str {
 pub fn Plan.level_name(p: Plan, level: i32) -> str {
     if p.plot.is_flat() { return "Flat" }
     if level > 0 && p.roof_floor() == .Some(level) { return "Roof" }
-    match level {
+    let number = if p.locale() == .NorthAmerica && level >= 0 { level + 1 } else { level }
+    match number {
         0 => "Ground"
         1 => "First"
         2 => "Second"
@@ -21,7 +28,7 @@ pub fn Plan.level_name(p: Plan, level: i32) -> str {
         5 => "Fifth"
         6 => "Sixth"
         7 => "Seventh"
-        _ => if level < 0 { "" } else { ordinal(level) }
+        _ => if level < 0 { "" } else { ordinal(number) }
     }
 }
 
@@ -32,8 +39,6 @@ pub fn Plan.floor_title(p: Plan, level: i32) -> str {
 
 pub fn Side.label(s: Side) -> str { match s { .Back => "back", .Right => "right", .Front => "front", .Left => "left" } }
 pub fn Side.title(s: Side) -> str { match s { .Back => "Back", .Right => "Right", .Front => "Front", .Left => "Left" } }
-
-pub fn Kind.label(kind: Kind) -> str { if kind == .Custom { "Open area" } else { kind.name().clone() } }
 
 pub fn StairRun.text(run: StairRun, metric: bool) -> str {
     let steps = if run.folded { run.risers * 2 } else { run.risers }

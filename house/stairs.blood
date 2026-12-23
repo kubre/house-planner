@@ -22,12 +22,12 @@ pub fn StairForm.is_folded(form: StairForm, width: f64, depth: f64) -> bool {
     match form { .Automatic => width >= 5.5 && depth >= 7.5, .Straight => false, .LeftFlight | .RightFlight => true }
 }
 
-pub fn StairForm.run(form: StairForm, width: f64, depth: f64, clear: Rect) -> StairRun {
+pub fn StairForm.run(form: StairForm, width: f64, depth: f64, clear: Rect, tread: f64) -> StairRun {
     let folded = form.is_folded(width, depth)
     let risers = if folded { 9 } else { 17 }
     let steps = (risers - 1).to_f64()
     let least = if folded { limit(clear.w * 0.5, mm(780.0), mm(860.0)) } else { mm(860.0) }
-    let landing = limit((clear.h - mm(250.0) * steps) * 0.5, least, mm(950.0))
+    let landing = limit((clear.h - tread * steps) * 0.5, least, mm(950.0))
     let near = clear.bottom() - landing.min(clear.h * 0.34)
     let far = clear.y + landing.min(clear.h * 0.30)
     StairRun {
@@ -77,7 +77,7 @@ pub fn Plan.stair_run(p: Plan, stairs: Space) -> StairRun {
         clear = rect(across.start, along.start, across.length().max(0.01), along.length().max(0.01))
     }
     let size = stairs.bounds.size(quarters)
-    stairs.stair.run(size.width, size.depth, clear)
+    stairs.stair.run(size.width, size.depth, clear, p.plot.least_tread())
 }
 
 pub fn Plan.on_landing(p: Plan, stairs: Space, door: Door) -> bool {

@@ -1,0 +1,67 @@
+{
+ "id": "lv",
+ "covers": "National rules for a new house on a plot in a town or village in Latvia. The municipal plan sets the height, the coverage and often a building line.",
+ "title": "Ministru kabineta 2013. gada 30. aprīļa noteikumi Nr. 240 \"Vispārīgie teritorijas plānošanas, izmantošanas un apbūves noteikumi\" un būvnormatīvs LBN 200-21",
+ "date": "2026-10",
+ "short": "Latvia Regulation 240, 130 and 132",
+ "url": "https://likumi.lv/ta/id/256866",
+ "source_kind": "official",
+ "gaps": [
+  {
+   "when": {},
+   "front": 3,
+   "rear": 4,
+   "side1": 4,
+   "side2": 4,
+   "quote": 0
+  }
+ ],
+ "limits": [],
+ "parking": [],
+ "minimums": {
+  "stair_width": 0,
+  "tread": 0.24,
+  "riser": 0.18,
+  "bath_area": 0,
+  "bath_width": 0,
+  "wc_area": 0,
+  "wc_width": 0
+ },
+ "counts": {},
+ "slabs": false,
+ "quotes": [
+  {
+   "text": "132. Jaunbūvējamās būves izvieto ne tuvāk par 4 m no zemes vienības robežām. Šo attālumu var samazināt, ja blakus esošā zemes vienība pieder tam pašam īpašniekam vai ja saņemts blakus esošās zemes vienības īpašnieka saskaņojums.",
+   "english": "New buildings stand at least 4 m from the plot boundaries. The distance can be smaller if the neighbouring plot has the same owner or its owner agrees.",
+   "url": "https://likumi.lv/ta/id/256866",
+   "page": "point 132"
+  },
+  {
+   "text": "130.2. vietējas nozīmes ielām, piebrauktuvēm, gājēju ielām un ceļiem – ne mazāk kā 3 m.",
+   "english": "Between the street line and the building line: at least 3 m on local streets, driveways and paths.",
+   "url": "https://likumi.lv/ta/id/256866",
+   "page": "point 130.2"
+  },
+  {
+   "text": "130.1. maģistrālajām ielām, pilsētas vai ciema nozīmes ielām – ne mazāk kā 6 m",
+   "english": "At least 6 m on main streets and streets of town or village importance.",
+   "url": "https://likumi.lv/ta/id/256866",
+   "page": "point 130.1"
+  },
+  {
+   "text": "Pakāpiena augstums ir no 12 līdz 18 cm. Pakāpiena platuma un divu augstumu summai jābūt no 60 līdz 65 cm.",
+   "english": "A step is 12 to 18 cm high. The step depth plus twice the height is 60 to 65 cm, so with 18 cm the depth is at least 24 cm.",
+   "url": "https://likumi.lv/ta/id/326992",
+   "page": "LBN 200-21, point 62"
+  }
+ ],
+ "not_encoded": [
+  "On a main street or a street of town or village importance the front distance is 6 m (point 130.1).",
+  "The front distances apply where there is no street network or established building line yet. Elsewhere the house follows the building line of the street (point 130).",
+  "The distance to a neighbour can be smaller with the neighbour's written consent (point 132).",
+  "In the countryside the protection zone of the road sets the front distance (point 131).",
+  "Height, coverage and floor area come from the municipal plan.",
+  "The building code gives no smallest stair width for a house, so stairs are not checked."
+ ],
+ "confidence": "high"
+}

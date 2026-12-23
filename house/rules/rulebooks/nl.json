@@ -1,0 +1,74 @@
+{
+ "id": "nl",
+ "covers": "House in the Netherlands that a private person builds for their own use: smallest stairs and toilet from the national building decree. Distances, height and coverage are set by the plan of each town and are not encoded.",
+ "title": "Infoblad Besluit bouwwerken leefomgeving (Bbl) en woning, government information point (IPLO), file of February 2026",
+ "date": "2026-02",
+ "short": "Netherlands Bbl sheet (2026)",
+ "url": "https://iplo.nl/publish/pages/245968/infoblad-besluit-bouwwerken-leefomgeving-en-woning_200223-februari-2026-2-.pdf",
+ "source_kind": "official",
+ "gaps": [],
+ "limits": [],
+ "parking": [],
+ "minimums": {
+  "stair_width": 0.7,
+  "tread": 0.13,
+  "riser": 0.22,
+  "bath_area": 0,
+  "bath_width": 0,
+  "wc_area": 0.64,
+  "wc_width": 0.6
+ },
+ "counts": {},
+ "slabs": false,
+ "quotes": [
+  {
+   "text": "Als een nieuwe woning in particulier opdrachtgeverschap wordt gebouwd, zijn niet alle voorschriften van het Bbl van toepassing. In dit geval is er namelijk vrijstelling gegeven van de nieuwbouwvoorschriften voor: • trappen en hellingbanen",
+   "english": "If a private person has a new home built for their own use, not all rules of the decree apply. There is an exemption from the rules for new buildings on stairs and ramps, railings, daylight and usability (which includes toilet and bathroom).",
+   "url": "https://iplo.nl/publish/pages/245968/infoblad-besluit-bouwwerken-leefomgeving-en-woning_200223-februari-2026-2-.pdf",
+   "page": "PDF page 22, section 2.4.4"
+  },
+  {
+   "text": "Zijn er voor hetzelfde onderwerp eisen voor bestaande bouw? Dan blijven die van toepassing.",
+   "english": "If there are rules for existing buildings on the same subject, those still apply.",
+   "url": "https://iplo.nl/publish/pages/245968/infoblad-besluit-bouwwerken-leefomgeving-en-woning_200223-februari-2026-2-.pdf",
+   "page": "PDF page 22, section 2.4.4"
+  },
+  {
+   "text": "minimum breedte van de trap: 70 cm",
+   "english": "Existing buildings: smallest width of the stairs 70 cm.",
+   "url": "https://iplo.nl/publish/pages/245968/infoblad-besluit-bouwwerken-leefomgeving-en-woning_200223-februari-2026-2-.pdf",
+   "page": "PDF page 147, articles 3.18 to 3.22"
+  },
+  {
+   "text": "minimum aantrede ter plaatse van de klimlijn, gemeten loodrecht op de voorkant van de trede: 13 cm - maximum hoogte van de optrede: 22 cm",
+   "english": "Existing buildings: smallest step depth on the walking line 13 cm, largest step height 22 cm.",
+   "url": "https://iplo.nl/publish/pages/245968/infoblad-besluit-bouwwerken-leefomgeving-en-woning_200223-februari-2026-2-.pdf",
+   "page": "PDF page 147, articles 3.18 to 3.22"
+  },
+  {
+   "text": "een vloeroppervlakte van minimaal 0,64 m² - een breedte van 0,6 m",
+   "english": "Existing buildings: a toilet room has a floor of at least 0.64 square metres and is 0.6 m wide.",
+   "url": "https://iplo.nl/publish/pages/245968/infoblad-besluit-bouwwerken-leefomgeving-en-woning_200223-februari-2026-2-.pdf",
+   "page": "PDF page 174, articles 3.91 to 3.93"
+  },
+  {
+   "text": "minimum breedte van de trap: 80 cm … maximum hoogte van de optrede: 18,8 cm",
+   "english": "New homes built by others: smallest stair width 80 cm, largest step height 18.8 cm.",
+   "url": "https://iplo.nl/publish/pages/245968/infoblad-besluit-bouwwerken-leefomgeving-en-woning_200223-februari-2026-2-.pdf",
+   "page": "PDF page 56, articles 4.24 to 4.28"
+  },
+  {
+   "text": "De vloeroppervlakte van de badruimte is minimaal 1,6 m2. De breedte is minimaal 0,80 m.",
+   "english": "New homes built by others: the bathroom has at least 1.6 square metres and is at least 0.80 m wide.",
+   "url": "https://iplo.nl/publish/pages/245968/infoblad-besluit-bouwwerken-leefomgeving-en-woning_200223-februari-2026-2-.pdf",
+   "page": "PDF page 103, articles 4.168 to 4.170"
+  }
+ ],
+ "not_encoded": [
+  "Distances to the plot edges, height, coverage and parking are set by the plan of the town (omgevingsplan). No national number was found. Ask the town.",
+  "If a developer builds the house, stricter numbers hold: stairs 0.80 m wide, steps at most 18.8 cm high, toilet 0.90 by 1.20 m, bathroom 1.6 square metres and 0.80 m wide. They make a more comfortable house and are a good guide for everyone.",
+  "The numbers come from the government's information sheet, which says that no rights can be taken from it. The law text itself was not used, because its site checks for robots.",
+  "A bathroom is not required for a house built for own use."
+ ],
+ "confidence": "medium"
+}

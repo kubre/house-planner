@@ -1,0 +1,39 @@
+{
+ "id": "us-portland",
+ "covers": "Portland, Oregon, zone R5 (single-dwelling, about one home for 5,000 sq ft), one house on a lot.",
+ "title": "Portland City Code Title 33, Planning and Zoning, Chapter 33.110 Single-Dwelling Zones, edition of January 1, 2025",
+ "date": "2025-01",
+ "short": "Portland R5 (PCC 33.110, 2025)",
+ "url": "https://efiles.portlandoregon.gov/record/17078679/file/document",
+ "source_kind": "official",
+ "gaps": [
+  {"when": {}, "front": 3.048, "rear": 1.524, "side1": 1.524, "side2": 1.524, "quote": 0}
+ ],
+ "limits": [
+  {"when": {"area": [0, 278.70912]}, "far": 0.5, "cover": 50, "height": 9.144, "quote": 0, "cover_quote": 1},
+  {"when": {"area": [278.70912, 464.5152]}, "far": 0.5, "cover": 37.5, "height": 9.144, "quote": 0, "cover_quote": 1},
+  {"when": {"area": [464.5152, 1858.0608]}, "far": 0.5, "cover": 15, "height": 9.144, "quote": 0, "cover_quote": 1},
+  {"when": {"area": [1858.0608, null]}, "far": 0.5, "cover": 7.5, "height": 9.144, "quote": 0, "cover_quote": 1}
+ ],
+ "parking": [],
+ "minimums": {"stair_width": 0.9144, "tread": 0.2286, "riser": 0.2032},
+ "counts": {},
+ "slabs": true,
+ "quotes": [
+  {"text": "Standard RF R20 R10 R7 R5 R2.5 Maximum FAR - 1 total dwelling unit [1] 0.4 to 1 0.4 to 1 0.4 to 1 0.5 to 1 0.7 to 1 … Maximum Height 30 ft. 30 ft. [3] 30 ft. [3] 30 ft. [3] 30 ft. [3] 35 ft. … Minimum Setbacks - Front building 20 ft. 20 ft. 20 ft. 15 ft. 10 ft. 10 ft. setback - Side building 10 ft. 10 ft. 10 ft. 5 ft. 5 ft. 5 ft. setback - Rear building 10 ft. 10 ft. 10 ft. 5 ft. 5 ft. 5 ft. setback - Garage entrance 18 ft. 18 ft. 18 ft. 18 ft. 18 ft. 18 ft.", "english": "", "url": "https://efiles.portlandoregon.gov/record/17078679/file/document", "page": "page 110-10, Table 110-4, column R5"},
+  {"text": "Less than 3,000 sq. ft. 50% of lot area 3,000 sq. ft or more but less than 5,000 sq. ft. 1,500 sq. ft. + 37.5% of lot area over 3,000 sq. ft. 5,000 sq. ft. or more but less than 20,000 sq. ft. 2,250 sq. ft + 15% of lot area over 5,000 sq. ft. 20,000 sq. ft. or more 4,500 sq. ft. + 7.5% of lot area over 20,000 sq. ft.", "english": "", "url": "https://efiles.portlandoregon.gov/record/17078679/file/document", "page": "page 110-19, Table 110-5"},
+  {"text": "R311.7.1 Width. Stairways shall be not less than 36 inches (914 mm) in clear width", "english": "", "url": "https://www.oregon.gov/bcd/codes-stand/Documents/23orsc-summaryofamendments.pdf", "page": "Oregon Residential Specialty Code 2023, section R311.7.1"},
+  {"text": "Allows the required riser height for stairs to be 8 inches instead of 7 3/4 inches. … Allows the required tread depth for stairs to 9 inches instead of 10 inches.", "english": "", "url": "https://www.oregon.gov/bcd/codes-stand/Documents/26orsc-matrix.pdf", "page": "2026 Oregon Residential Specialty Code, change table, page 5, R318.7.5.1 and R318.7.5.2"},
+  {"text": "The following features of a building may extend into a required building setback up to 20 percent of the depth of the setback. However, the feature must be at least three feet from a lot line: … Decks, stairways, wheelchair ramps and uncovered balconies", "english": "", "url": "https://efiles.portlandoregon.gov/record/17078679/file/document", "page": "page 110-14, section 33.110.220.C.1"}
+ ],
+ "not_encoded": [
+  "A garage door facing the street must be 18 ft (5.49 m) from the street line.",
+  "No gap is needed from an alley.",
+  "On plots under 32 ft wide the house may be at most 1.5 times as high as it is wide.",
+  "Every home also needs at least 250 sq ft of usable outdoor space.",
+  "A newer text took effect on July 1, 2026 and could not be opened, so numbers may have changed.",
+  "Parking was not read.",
+  "Bathroom and toilet sizes: no minimum floor area was found or encoded; fixture clearances still apply."
+ ],
+ "confidence": "medium"
+}

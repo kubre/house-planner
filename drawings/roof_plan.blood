@@ -156,7 +156,7 @@ fn Survey.roof_draft(s: Survey, ratio: f64) -> Draft {
                 let seen = Grid.of_rest([room.bounds], above)
                 let .Some(place) = seen.largest() else { continue }
                 d.outline_union(seen, .Detail)
-                d.notes.push(Note { at: place.center(), text: std.text.upper(room.title()), size: 2.2 })
+                d.notes.push(Note { at: place.center(), text: std.text.upper(room.title(s.plan.locale())), size: 2.2 })
                 whole.push(room.bounds)
             }
         }

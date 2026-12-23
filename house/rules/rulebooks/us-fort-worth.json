@@ -1,0 +1,33 @@
+{
+ "id": "us-fort-worth",
+ "covers": "Fort Worth, zone A-5 (one-family, lots of 5,000 sq ft and more), the city's usual one-family zone.",
+ "title": "Fort Worth Zoning Ordinance, Section 4.705 One-Family (A-5) District, as printed in the City Plan Commission docket of October 29, 2026",
+ "date": "2026-10",
+ "short": "Fort Worth A-5 (ZO 4.705, 2026)",
+ "url": "https://www.fortworthtexas.gov/files/assets/public/v/1/development-services/documents/platting/city-plan-commission-dockets/10-29-2026-cpc-docket.pdf",
+ "source_kind": "official",
+ "gaps": [
+  {"when": {}, "front": 6.096, "rear": 1.524, "side1": 1.524, "side2": 1.524, "quote": 0}
+ ],
+ "limits": [
+  {"when": {}, "cover": 50, "height": 10.668, "quote": 1}
+ ],
+ "parking": [],
+ "minimums": {"stair_width": 0.9144, "tread": 0.254, "riser": 0.19685},
+ "counts": {},
+ "slabs": false,
+ "quotes": [
+  {"text": "One-Family (“A-5”) District … Front yard* 20 feet minimum (local street) 15 feet minimum (limited local street) Rear yard 5 feet minimum Side yard* 5 feet minimum Interior lot 10 feet minimum adjacent to side street and Corner lot** 5 feet minimum for interior lot line", "english": "", "url": "https://www.fortworthtexas.gov/files/assets/public/v/1/development-services/documents/platting/city-plan-commission-dockets/10-29-2026-cpc-docket.pdf", "page": "page 12, zoning comments"},
+  {"text": "Lot coverage 50% maximum … Height 35 feet maximum (see Chapter 6, Development Standards, § 6.100, Height)", "english": "", "url": "https://www.fortworthtexas.gov/files/assets/public/v/1/development-services/documents/platting/city-plan-commission-dockets/10-29-2026-cpc-docket.pdf", "page": "page 12, zoning comments"},
+  {"text": "Maximum riser height 7 ¾” and a minimum run of 10”. Stairway minimum width of 36”", "english": "", "url": "https://www.fortworthtexas.gov/files/assets/public/v/1/development-services/documents/issued-permits-report/september2021_pbuild.pdf", "page": "Issued permits report of September 2021, page 39, standard comments for new houses, R311.7"}
+ ],
+ "not_encoded": [
+  "A building line on the plat or the front gaps of nearby houses can ask for a deeper front gap (section 6.101(d)).",
+  "On a corner plot the gap to the side street is 10 ft (3.05 m), and more where the code asks for a projected front yard.",
+  "On a limited local street the front gap is 15 ft.",
+  "Parking depends on the number of bedrooms: a city agenda of March 2026 asks for three spaces for four bedrooms. The full rule was not read.",
+  "The stair sizes come from permit comments of 2021; the city may use a newer code now.",
+  "Bathroom and toilet sizes: no minimum floor area was found or encoded; fixture clearances still apply."
+ ],
+ "confidence": "high"
+}

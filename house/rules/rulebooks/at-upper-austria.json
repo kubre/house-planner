@@ -1,0 +1,107 @@
+{
+ "id": "at-upper-austria",
+ "covers": "New detached house in Upper Austria where the town's plan sets no other distance: distance to the neighbours from the state building technology act.",
+ "title": "Oö. Bautechnikgesetz 2013, sections 40 and 41, as explained by the state of Upper Austria",
+ "date": "2026-12",
+ "short": "Upper Austria BauTG s. 40 (2026)",
+ "url": "https://www.land-oberoesterreich.gv.at/29743.htm",
+ "source_kind": "official",
+ "gaps": [
+  {
+   "when": {
+    "height": [
+     0,
+     9.001
+    ]
+   },
+   "front": 0,
+   "rear": 3,
+   "side1": 3,
+   "side2": 3,
+   "quote": 0
+  },
+  {
+   "when": {
+    "height": [
+     9.001,
+     null
+    ]
+   },
+   "front": 0,
+   "rear": {
+    "pct": 33.3334,
+    "of": "height",
+    "min": 3
+   },
+   "side1": {
+    "pct": 33.3334,
+    "of": "height",
+    "min": 3
+   },
+   "side2": {
+    "pct": 33.3334,
+    "of": "height",
+    "min": 3
+   },
+   "quote": 0
+  }
+ ],
+ "limits": [],
+ "parking": [],
+ "minimums": {
+  "stair_width": 0.9,
+  "tread": 0.24,
+  "riser": 0.2,
+  "bath_area": 0,
+  "bath_width": 0,
+  "wc_area": 0,
+  "wc_width": 0
+ },
+ "counts": {},
+ "slabs": false,
+ "quotes": [
+  {
+   "text": "Überdies vergrößert sich der gesetzliche Mindestabstand von 3 m von der Grundgrenze, wenn Gebäudeteile höher als 9 m sind. In diesem Fall muss der Abstand mindestens ein Drittel dieser Höhe betragen (§ 40 Z. 1 Oö. BauTG 2013).",
+   "english": "The legal minimum distance of 3 m from the boundary grows when parts of the building are higher than 9 m. Then the distance must be at least one third of this height.",
+   "url": "https://www.land-oberoesterreich.gv.at/29743.htm",
+   "page": "questions on section 40"
+  },
+  {
+   "text": "Zu öffentlichen Verkehrsflächen ist der sich aus straßenrechtlichen Abstandsbestimmungen ergebende Abstand einzuhalten.",
+   "english": "Towards public roads the distance given by the road law must be kept.",
+   "url": "https://www2.land-oberoesterreich.gv.at/internetltgbeilagen/0.4541729939089909.pdf?id=15811&l=0&n=18015&j=2020&d=60",
+   "page": "section 40 no. 5"
+  },
+  {
+   "text": "Mit das zukünftige Gelände überragenden Terrassen und Balkonen kann der gesetzliche Mindestabstand von 3 m unterschritten werden, allerdings muss ein Mindestabstand von 2 m eingehalten werden",
+   "english": "Terraces and balconies may stand closer than 3 m, but at least 2 m must be kept.",
+   "url": "https://www.land-oberoesterreich.gv.at/29743.htm",
+   "page": "questions on section 41"
+  },
+  {
+   "text": "Wohnungstreppen 0,90",
+   "english": "Table 1, clear width of stairs in m: stairs inside a home 0.90.",
+   "url": "https://www.oib.or.at/wp-content/uploads/richtlinien/richtlinie_2023/oib-rl_4_ausgabe_mai_2023.pdf",
+   "page": "OIB Guideline 4, May 2023, point 2.4.3, table 1"
+  },
+  {
+   "text": "Wohnungstreppen 20 24",
+   "english": "Table 3, stairs inside a home: step height at most 20 cm, step depth at least 24 cm.",
+   "url": "https://www.oib.or.at/wp-content/uploads/richtlinien/richtlinie_2023/oib-rl_4_ausgabe_mai_2023.pdf",
+   "page": "OIB Guideline 4, May 2023, point 3.2.1, table 3"
+  }
+ ],
+ "not_encoded": [
+  "Front: within 8 m of the edge of a state or town road you need the consent of the road office (road act, section 18). The law gives no fixed distance, so the program asks for none. Ask the town.",
+  "The town's plan (Bebauungsplan) can set the building line, other distances, the height, the coverage and the density. Ask the building office.",
+  "Height, coverage and density come from the plan and are not encoded.",
+  "A normal roof overhang may stand in the 3 m strip. This is not encoded.",
+  "Garages and small sheds may stand closer to the boundary within limits. This is not encoded.",
+  "Building on the boundary is possible where the plan allows it. This is not encoded, so semi-detached and row houses are not offered.",
+  "Stairs: twice the step height plus the step depth must be 59 to 65 cm (62 cm plus or minus 3 cm). This is not encoded.",
+  "The stair numbers come from OIB Guideline 4 (May 2023). The 2019 edition has the same numbers for stairs inside a home.",
+  "No bathroom or toilet size was found in the texts that were read.",
+  "Parking places are not encoded."
+ ],
+ "confidence": "high"
+}

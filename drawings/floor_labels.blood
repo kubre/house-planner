@@ -51,7 +51,7 @@ fn best_spot(inside: house.Rect, size: house.Size, spare: house.Size, taken: [ho
 }
 
 fn Survey.label_room(s: Survey, mut d: Draft, i: u64, taken: [house.Rect]) {
-    for n in s.room_label(d, i, std.text.upper(s.plan.spaces[i].title()), taken) { d.notes.push(Note { masked: true, ..n.clone() }) }
+    for n in s.room_label(d, i, std.text.upper(s.plan.title_at(i)), taken) { d.notes.push(Note { masked: true, ..n.clone() }) }
 }
 
 fn Survey.room_label(s: Survey, d: Draft, i: u64, name: str, taken: [house.Rect]) -> Vec<Note> {

@@ -1,0 +1,561 @@
+{
+ "id": "gr",
+ "covers": "National rules (New Building Regulation, NOK) for a house on a plot inside a town plan. The rules of the area set the front line, the floor area and often a lower height.",
+ "title": "Ν. 4067/2012 Νέος Οικοδομικός Κανονισμός (ΦΕΚ Α΄ 79/9.4.2012)",
+ "date": "2012-04",
+ "short": "Greece NOK, law 4067/2012",
+ "url": "https://ia37rg02wpsa01.blob.core.windows.net/fek/01/2012/20120100079.pdf",
+ "source_kind": "official",
+ "gaps": [
+  {
+   "when": {
+    "form": [
+     "semi"
+    ],
+    "height": [
+     0,
+     4.01
+    ]
+   },
+   "front": 0,
+   "rear": 3.4,
+   "side1": 0,
+   "side2": 2.7,
+   "quote": 3
+  },
+  {
+   "when": {
+    "form": [
+     "semi"
+    ],
+    "height": [
+     4.01,
+     5.01
+    ]
+   },
+   "front": 0,
+   "rear": 3.5,
+   "side1": 0,
+   "side2": 2.75,
+   "quote": 3
+  },
+  {
+   "when": {
+    "form": [
+     "semi"
+    ],
+    "height": [
+     5.01,
+     6.01
+    ]
+   },
+   "front": 0,
+   "rear": 3.6,
+   "side1": 0,
+   "side2": 2.8,
+   "quote": 3
+  },
+  {
+   "when": {
+    "form": [
+     "semi"
+    ],
+    "height": [
+     6.01,
+     7.01
+    ]
+   },
+   "front": 0,
+   "rear": 3.7,
+   "side1": 0,
+   "side2": 2.85,
+   "quote": 3
+  },
+  {
+   "when": {
+    "form": [
+     "semi"
+    ],
+    "height": [
+     7.01,
+     8.01
+    ]
+   },
+   "front": 0,
+   "rear": 3.8,
+   "side1": 0,
+   "side2": 2.9,
+   "quote": 3
+  },
+  {
+   "when": {
+    "form": [
+     "semi"
+    ],
+    "height": [
+     8.01,
+     9.01
+    ]
+   },
+   "front": 0,
+   "rear": 3.9,
+   "side1": 0,
+   "side2": 2.95,
+   "quote": 3
+  },
+  {
+   "when": {
+    "form": [
+     "semi"
+    ],
+    "height": [
+     9.01,
+     10.01
+    ]
+   },
+   "front": 0,
+   "rear": 4.0,
+   "side1": 0,
+   "side2": 3.0,
+   "quote": 3
+  },
+  {
+   "when": {
+    "form": [
+     "semi"
+    ],
+    "height": [
+     10.01,
+     11.01
+    ]
+   },
+   "front": 0,
+   "rear": 4.1,
+   "side1": 0,
+   "side2": 3.05,
+   "quote": 3
+  },
+  {
+   "when": {
+    "form": [
+     "semi"
+    ],
+    "height": [
+     11.01,
+     12.01
+    ]
+   },
+   "front": 0,
+   "rear": 4.2,
+   "side1": 0,
+   "side2": 3.1,
+   "quote": 3
+  },
+  {
+   "when": {
+    "form": [
+     "semi"
+    ],
+    "height": [
+     12.01,
+     13.01
+    ]
+   },
+   "front": 0,
+   "rear": 4.3,
+   "side1": 0,
+   "side2": 3.15,
+   "quote": 3
+  },
+  {
+   "when": {
+    "form": [
+     "semi"
+    ],
+    "height": [
+     13.01,
+     14.01
+    ]
+   },
+   "front": 0,
+   "rear": 4.4,
+   "side1": 0,
+   "side2": 3.2,
+   "quote": 3
+  },
+  {
+   "when": {
+    "form": [
+     "row"
+    ],
+    "height": [
+     0,
+     4.01
+    ]
+   },
+   "front": 0,
+   "rear": 3.4,
+   "side1": 0,
+   "side2": 0,
+   "quote": 3
+  },
+  {
+   "when": {
+    "form": [
+     "row"
+    ],
+    "height": [
+     4.01,
+     5.01
+    ]
+   },
+   "front": 0,
+   "rear": 3.5,
+   "side1": 0,
+   "side2": 0,
+   "quote": 3
+  },
+  {
+   "when": {
+    "form": [
+     "row"
+    ],
+    "height": [
+     5.01,
+     6.01
+    ]
+   },
+   "front": 0,
+   "rear": 3.6,
+   "side1": 0,
+   "side2": 0,
+   "quote": 3
+  },
+  {
+   "when": {
+    "form": [
+     "row"
+    ],
+    "height": [
+     6.01,
+     7.01
+    ]
+   },
+   "front": 0,
+   "rear": 3.7,
+   "side1": 0,
+   "side2": 0,
+   "quote": 3
+  },
+  {
+   "when": {
+    "form": [
+     "row"
+    ],
+    "height": [
+     7.01,
+     8.01
+    ]
+   },
+   "front": 0,
+   "rear": 3.8,
+   "side1": 0,
+   "side2": 0,
+   "quote": 3
+  },
+  {
+   "when": {
+    "form": [
+     "row"
+    ],
+    "height": [
+     8.01,
+     9.01
+    ]
+   },
+   "front": 0,
+   "rear": 3.9,
+   "side1": 0,
+   "side2": 0,
+   "quote": 3
+  },
+  {
+   "when": {
+    "form": [
+     "row"
+    ],
+    "height": [
+     9.01,
+     10.01
+    ]
+   },
+   "front": 0,
+   "rear": 4.0,
+   "side1": 0,
+   "side2": 0,
+   "quote": 3
+  },
+  {
+   "when": {
+    "form": [
+     "row"
+    ],
+    "height": [
+     10.01,
+     11.01
+    ]
+   },
+   "front": 0,
+   "rear": 4.1,
+   "side1": 0,
+   "side2": 0,
+   "quote": 3
+  },
+  {
+   "when": {
+    "form": [
+     "row"
+    ],
+    "height": [
+     11.01,
+     12.01
+    ]
+   },
+   "front": 0,
+   "rear": 4.2,
+   "side1": 0,
+   "side2": 0,
+   "quote": 3
+  },
+  {
+   "when": {
+    "form": [
+     "row"
+    ],
+    "height": [
+     12.01,
+     13.01
+    ]
+   },
+   "front": 0,
+   "rear": 4.3,
+   "side1": 0,
+   "side2": 0,
+   "quote": 3
+  },
+  {
+   "when": {
+    "form": [
+     "row"
+    ],
+    "height": [
+     13.01,
+     14.01
+    ]
+   },
+   "front": 0,
+   "rear": 4.4,
+   "side1": 0,
+   "side2": 0,
+   "quote": 3
+  },
+  {
+   "when": {
+    "height": [
+     0,
+     4.01
+    ]
+   },
+   "front": 0,
+   "rear": 3.4,
+   "side1": 2.7,
+   "side2": 2.7,
+   "quote": 0
+  },
+  {
+   "when": {
+    "height": [
+     4.01,
+     5.01
+    ]
+   },
+   "front": 0,
+   "rear": 3.5,
+   "side1": 2.75,
+   "side2": 2.75,
+   "quote": 0
+  },
+  {
+   "when": {
+    "height": [
+     5.01,
+     6.01
+    ]
+   },
+   "front": 0,
+   "rear": 3.6,
+   "side1": 2.8,
+   "side2": 2.8,
+   "quote": 0
+  },
+  {
+   "when": {
+    "height": [
+     6.01,
+     7.01
+    ]
+   },
+   "front": 0,
+   "rear": 3.7,
+   "side1": 2.85,
+   "side2": 2.85,
+   "quote": 0
+  },
+  {
+   "when": {
+    "height": [
+     7.01,
+     8.01
+    ]
+   },
+   "front": 0,
+   "rear": 3.8,
+   "side1": 2.9,
+   "side2": 2.9,
+   "quote": 0
+  },
+  {
+   "when": {
+    "height": [
+     8.01,
+     9.01
+    ]
+   },
+   "front": 0,
+   "rear": 3.9,
+   "side1": 2.95,
+   "side2": 2.95,
+   "quote": 0
+  },
+  {
+   "when": {
+    "height": [
+     9.01,
+     10.01
+    ]
+   },
+   "front": 0,
+   "rear": 4.0,
+   "side1": 3.0,
+   "side2": 3.0,
+   "quote": 0
+  },
+  {
+   "when": {
+    "height": [
+     10.01,
+     11.01
+    ]
+   },
+   "front": 0,
+   "rear": 4.1,
+   "side1": 3.05,
+   "side2": 3.05,
+   "quote": 0
+  },
+  {
+   "when": {
+    "height": [
+     11.01,
+     12.01
+    ]
+   },
+   "front": 0,
+   "rear": 4.2,
+   "side1": 3.1,
+   "side2": 3.1,
+   "quote": 0
+  },
+  {
+   "when": {
+    "height": [
+     12.01,
+     13.01
+    ]
+   },
+   "front": 0,
+   "rear": 4.3,
+   "side1": 3.15,
+   "side2": 3.15,
+   "quote": 0
+  },
+  {
+   "when": {
+    "height": [
+     13.01,
+     14.01
+    ]
+   },
+   "front": 0,
+   "rear": 4.4,
+   "side1": 3.2,
+   "side2": 3.2,
+   "quote": 0
+  }
+ ],
+ "limits": [
+  {
+   "when": {},
+   "cover": 60,
+   "quote": 2
+  }
+ ],
+ "parking": [],
+ "minimums": {
+  "stair_width": 0,
+  "tread": 0,
+  "riser": 0,
+  "bath_area": 0,
+  "bath_width": 0,
+  "wc_area": 0,
+  "wc_width": 0
+ },
+ "counts": {},
+ "slabs": false,
+ "quotes": [
+  {
+   "text": "Δ: είναι η απόσταση του κτιρίου από τα όρια οικοπέδου ή κτιρίου, κατά περίπτωση, και ορίζεται σε: 3,00 μ.+0,10Η, δ: είναι η απόσταση του κτιρίου από τα όρια οικοπέδου ή κτιρίου, κατά περίπτωση, και ορίζεται σε: 2,50μ. + 0,05Η, Η: είναι το μέγιστο πραγματοποιούμενο ύψος",
+   "english": "Δ, a distance from the plot edge, is 3.00 m plus a tenth of the height H. δ is 2.50 m plus a twentieth of H. H is the largest built height. For 8 m this gives 3.80 m and 2.90 m.",
+   "url": "https://ia37rg02wpsa01.blob.core.windows.net/fek/01/2012/20120100079.pdf",
+   "page": "Article 2, definitions"
+  },
+  {
+   "text": "Η όψη του κτιρίου στο πίσω όριο του οικοπέδου απέχει κατ’ ελάχιστο απόσταση Δ [...] από αυτό.",
+   "english": "The rear face of the building stays at least the distance Δ away from the rear edge of the plot.",
+   "url": "https://ia37rg02wpsa01.blob.core.windows.net/fek/01/2012/20120100079.pdf",
+   "page": "Article 14(1)a"
+  },
+  {
+   "text": "Το ποσοστό κάλυψης του οικοπέδου δεν μπορεί να υπερβαίνει το 60% της επιφάνειάς του.",
+   "english": "The building may cover at most 60 percent of the plot.",
+   "url": "https://ia37rg02wpsa01.blob.core.windows.net/fek/01/2012/20120100079.pdf",
+   "page": "Article 12(1)a"
+  },
+  {
+   "text": "το κτίριο επιτρέπεται να εφάπτεται ή να απέχει από το πλάγιο κοινό όριο απόσταση δ",
+   "english": "If the neighbouring plot is empty, the building may touch the shared side edge or stay the distance δ away from it.",
+   "url": "https://ia37rg02wpsa01.blob.core.windows.net/fek/01/2012/20120100079.pdf",
+   "page": "Article 14(1)d"
+  }
+ ],
+ "not_encoded": [
+  "The law gives a formula. The rows use steps of 1 m of height, rounded up, so the rear distance can be up to 10 cm larger than the law asks and the side distance up to 5 cm.",
+  "A house may touch the side edge if the neighbouring plot is empty or the neighbour's building also touches it (Article 14(1)).",
+  "If the distances leave less than 9 m for the house, it may stand closer (Article 14(1)f).",
+  "The largest height follows the floor area ratio of the area: 10.75 m for a ratio up to 0.4, 14 m up to 0.8, 17.25 m up to 1.2 (Article 15(1)).",
+  "At the street line the height is at most 1.5 times the street width, or 7.5 m if that is more (Article 15(5)).",
+  "The town plan sets the front line and the floor area. Traditional villages and plots outside a town plan have other rules.",
+  "Later laws changed parts of this law. This file uses the official text of 2012, because no official text with all changes could be read."
+ ],
+ "confidence": "medium"
+}

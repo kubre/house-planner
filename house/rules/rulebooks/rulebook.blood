@@ -114,6 +114,8 @@ pub struct Place {
     pub code: i32
     pub name: str
     pub state: str = ""
+    pub country: str = ""
+    pub latitude: Option<f64> = .None
     pub aliases: Vec<str> = []
     pub note: str = ""
     pub authority: Option<str> = .None

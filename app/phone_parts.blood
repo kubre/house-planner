@@ -147,7 +147,7 @@ fn Ui.phone_heading(mut ui: Ui, r: house.Rect, title: str, close: Action) {
     ui.target(button, close)
 }
 
-fn Ui.phone_kind(mut ui: Ui, r: house.Rect, kind: house.Kind) {
+fn Ui.phone_kind(mut ui: Ui, r: house.Rect, kind: house.Kind, locale: house.Locale) {
     let traits = kind.traits()
     let held = ui.hovers(r)
     ui.fill(r, if held { ACCENT_LIGHT } else { FIELD }, 7.0)
@@ -157,6 +157,6 @@ fn Ui.phone_kind(mut ui: Ui, r: house.Rect, kind: house.Kind) {
     ui.fill(picture, canvas.rgb(traits.fill), 2.0)
     drawings.symbols.draw_sample(mut ui.canvas, kind, picture, scale, 0)
     ui.frame(picture, canvas.rgb(0x8b999e), 1.0, 2.0)
-    ui.words(kind.label(), r.mid_x(), r.bottom() - 13.0, Words { size: 12.8, bold: true, align: 0.5, fit: r.w - 6.0 })
+    ui.words(kind.label(locale), r.mid_x(), r.bottom() - 13.0, Words { size: 12.8, bold: true, align: 0.5, fit: r.w - 6.0 })
     ui.target(r, .Room(.Add(kind)))
 }

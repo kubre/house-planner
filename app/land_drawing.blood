@@ -113,7 +113,7 @@ pub fn App.draw_land(app: App, mut ui: Ui, view: View) {
     ui.draw_tanks(plan, view)
     if occupied {
         ui.draw_floor(plan, floor, view, FloorStyle { furnished: app.preferences.furniture })
-        for room in plan.spaces { if room.floor == floor { ui.room_label(room, view, app.room_note(plan, room, false), app.preferences.furniture) } }
+        for room in plan.spaces { if room.floor == floor { ui.room_label(room, plan.locale(), view, app.room_note(plan, room, false), app.preferences.furniture) } }
     }
     app.draw_sunlight(mut ui, view)
     if rules_page {

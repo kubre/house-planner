@@ -77,7 +77,7 @@ fn App.draw_room_labels(app: App, mut ui: Ui, plan: house.Plan, view: View) {
         if selected { if !choosing { ui.draw_grips(r) } }
         else if app.added == .Some(room.id) { ui.frame(r.inset(1.0), ACCENT, 2.7) }
         else if hovering && ui.hovers(r) { ui.frame(r.inset(2.0), ACCENT, 2.0) }
-        ui.room_label(room, view, app.room_note(plan, room, selected), app.preferences.furniture)
+        ui.room_label(room, plan.locale(), view, app.room_note(plan, room, selected), app.preferences.furniture)
     }
 }
 
@@ -92,7 +92,7 @@ fn App.draw_drag(app: App, mut ui: Ui, plan: house.Plan, view: View) {
     if !drag.moved { return }
     if drag.onto is .Some(other) && plan.space(other) is .Some(room) {
         let r = view.rect(room.bounds)
-        let caption = "Swap with ${room.title()}"
+        let caption = "Swap with ${room.title(plan.locale())}"
         ui.fill(r, ACCENT.fade(0.18))
         ui.frame(r, ACCENT, 3.0)
         return ui.tag(caption, r.center(), (canvas.text_width(caption, 13.0, true) + 26.0).min(192.0), 36.0, 13.0)
@@ -194,7 +194,7 @@ fn App.draw_room_uses(app: App, mut ui: Ui, plan: house.Plan, view: View) {
 fn App.draw_trial(app: App, mut ui: Ui, outcome: Outcome, view: View, pictured: bool) {
     let floor = outcome.floor ?? app.design.floor
     ui.draw_floor(outcome.plan, floor, view, FloorStyle { furnished: app.preferences.furniture, pictured })
-    for room in outcome.plan.spaces { if room.floor == floor { ui.room_label(room, view, app.room_note(outcome.plan, room, false), app.preferences.furniture) } }
+    for room in outcome.plan.spaces { if room.floor == floor { ui.room_label(room, outcome.plan.locale(), view, app.room_note(outcome.plan, room, false), app.preferences.furniture) } }
     let added = outcome.plan.space(outcome.added ?? app.design.selected ?? 0) ?? return
     let r = view.rect(added.bounds)
     if r.shorter() > 23.0 { r = r.inset(6.0) }

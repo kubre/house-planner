@@ -1,0 +1,92 @@
+{
+ "id": "bg",
+ "covers": "National rules for a low-rise house (up to 10 m) on a regulated plot in Bulgaria. The detailed plan sets the front line, the coverage and the floor area.",
+ "title": "Закон за устройство на територията (ЗУТ), изм. ДВ бр. 47 от 10.06.2025",
+ "date": "2025-06",
+ "short": "Bulgaria Spatial Planning Act, 31",
+ "url": "https://lovech-os.justice.bg/upload/141444/%D0%97%D0%90%D0%9A%D0%9E%D0%9D%20%D0%B7%D0%B0%20%D1%83%D1%81%D1%82%D1%80%D0%BE%D0%B9%D1%81%D1%82%D0%B2%D0%BE%20%D0%BD%D0%B0%20%D1%82%D0%B5%D1%80%D0%B8%D1%82%D0%BE%D1%80%D0%B8%D1%8F%D1%82%D0%B0.pdf",
+ "source_kind": "official",
+ "gaps": [
+  {
+   "when": {
+    "form": [
+     "semi"
+    ]
+   },
+   "front": 0,
+   "rear": 5,
+   "side1": 0,
+   "side2": 3,
+   "quote": 2
+  },
+  {
+   "when": {
+    "form": [
+     "row"
+    ]
+   },
+   "front": 0,
+   "rear": 5,
+   "side1": 0,
+   "side2": 0,
+   "quote": 2
+  },
+  {
+   "when": {},
+   "front": 0,
+   "rear": 5,
+   "side1": 3,
+   "side2": 3,
+   "quote": 0
+  }
+ ],
+ "limits": [
+  {
+   "when": {},
+   "height": 10,
+   "quote": 1
+  }
+ ],
+ "parking": [],
+ "minimums": {
+  "stair_width": 0,
+  "tread": 0,
+  "riser": 0,
+  "bath_area": 0,
+  "bath_width": 0,
+  "wc_area": 0,
+  "wc_width": 0
+ },
+ "counts": {},
+ "slabs": false,
+ "quotes": [
+  {
+   "text": "При ниско жилищно застрояване нормативите за разстоянията на сградите на основното застрояване са: 1. до страничната граница на урегулирания поземлен имот - най-малко 3 м; 2. до границата към дъното на урегулирания поземлен имот - най-малко 5 м.",
+   "english": "For low-rise housing the main building stands at least 3 m from the side boundary and at least 5 m from the rear boundary of the plot.",
+   "url": "https://lovech-os.justice.bg/upload/141444/%D0%97%D0%90%D0%9A%D0%9E%D0%9D%20%D0%B7%D0%B0%20%D1%83%D1%81%D1%82%D1%80%D0%BE%D0%B9%D1%81%D1%82%D0%B2%D0%BE%20%D0%BD%D0%B0%20%D1%82%D0%B5%D1%80%D0%B8%D1%82%D0%BE%D1%80%D0%B8%D1%8F%D1%82%D0%B0.pdf",
+   "page": "Article 31(1)"
+  },
+  {
+   "text": "ниско застрояване - с височина до 10 м",
+   "english": "Low-rise means a height of up to 10 m.",
+   "url": "https://lovech-os.justice.bg/upload/141444/%D0%97%D0%90%D0%9A%D0%9E%D0%9D%20%D0%B7%D0%B0%20%D1%83%D1%81%D1%82%D1%80%D0%BE%D0%B9%D1%81%D1%82%D0%B2%D0%BE%20%D0%BD%D0%B0%20%D1%82%D0%B5%D1%80%D0%B8%D1%82%D0%BE%D1%80%D0%B8%D1%8F%D1%82%D0%B0.pdf",
+   "page": "Article 23(1) point 1"
+  },
+  {
+   "text": "Свързано ниско застрояване се допуска при наличие на нотариално заверено писмено съгласие на собствениците на съседните урегулирани поземлени имоти, в които се установява свързаното застрояване.",
+   "english": "Attached low-rise houses are allowed with the notarised written consent of the owners of the neighbouring plots concerned.",
+   "url": "https://lovech-os.justice.bg/upload/141444/%D0%97%D0%90%D0%9A%D0%9E%D0%9D%20%D0%B7%D0%B0%20%D1%83%D1%81%D1%82%D1%80%D0%BE%D0%B9%D1%81%D1%82%D0%B2%D0%BE%20%D0%BD%D0%B0%20%D1%82%D0%B5%D1%80%D0%B8%D1%82%D0%BE%D1%80%D0%B8%D1%8F%D1%82%D0%B0.pdf",
+   "page": "Article 21(5)"
+  }
+ ],
+ "not_encoded": [
+  "The detailed plan sets the building line on the street side.",
+  "A house deeper than 16 m stands further from the sides: 30 percent of the depth above 16 m is added (Article 31(5)).",
+  "A house higher than 10 m counts as medium-rise and needs more distance: a third of its height at the sides and 6 m at the rear (Article 31(2)).",
+  "A house on the side boundary needs the neighbour's consent, signed at a notary (Article 21(5)).",
+  "In villa zones the height is at most 7 m and the distances are larger.",
+  "Coverage, floor area and green area come from the plan and Regulation No 7 of 2003. No official text of that regulation could be read.",
+  "The text read here has the changes up to June 2025. Later changes could not be checked, because the open law sites refused."
+ ],
+ "confidence": "medium"
+}

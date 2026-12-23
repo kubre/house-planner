@@ -1,6 +1,5 @@
 namespace house
 
-const EASY_TREAD: f64 = 250.0 / 304.8
 const EASY_FLIGHT: f64 = 750.0 / 304.8
 
 pub struct StairChange {
@@ -9,7 +8,7 @@ pub struct StairChange {
     pub flights: u64 = 1
 }
 
-fn StairRun.is_tight(r: StairRun) -> bool { r.tread < EASY_TREAD - EPSILON || r.flight < EASY_FLIGHT }
+fn StairRun.is_tight(r: StairRun, tread: f64) -> bool { r.tread < tread - EPSILON || r.flight < EASY_FLIGHT }
 
 fn Plan.stair_footprint(p: Plan, stairs: Space, turn: u64, form: StairForm) -> Rect {
     let split = form != .Straight
@@ -18,7 +17,7 @@ fn Plan.stair_footprint(p: Plan, stairs: Space, turn: u64, form: StairForm) -> R
     let along = size.width.max(size.depth)
     let walls = mm(p.appearance.exterior_mm.to_f64() * 2.0)
     let width = if split { across.max(mm(1800.0) + walls) } else if across > 6.0 { mm(950.0) + walls } else { across.max(mm(900.0) + walls) }
-    let length = along.max(mm(if split { 3820.0 } else { 5780.0 }) + walls)
+    let length = along.max(mm(if split { 1820.0 } else { 1780.0 }) + p.plot.least_tread() * (if split { 8.0 } else { 16.0 }) + walls)
     let site = p.plot.site()
     let depth = if turn % 2 == 1 { site.w } else { site.h }
     if length > depth && along <= depth { length = depth }
@@ -28,7 +27,7 @@ fn Plan.stair_footprint(p: Plan, stairs: Space, turn: u64, form: StairForm) -> R
 pub fn Plan.with_stairs_in_spot(p: Plan, index: u64, position: i32) -> Option<Plan> {
     let stairs = p.spaces[index]
     let run = p.stair_run(stairs)
-    let size = if run.is_tight() { p.stair_footprint(stairs, stairs.facing(), if run.folded { .LeftFlight } else { .Straight }) } else { stairs.bounds }
+    let size = if run.is_tight(p.plot.least_tread()) { p.stair_footprint(stairs, stairs.facing(), if run.folded { .LeftFlight } else { .Straight }) } else { stairs.bounds }
     let target = p.plot.stair_spot(size, position)
     if target.matches(stairs.bounds) { return .Some(p.clone()) }
     if stairs.stair == .Automatic && p.with_stairs_at(index, target) is .Some(moved) && moved.spaces[index].bounds.matches(target) { return .Some(moved) }
@@ -38,7 +37,7 @@ pub fn Plan.with_stairs_in_spot(p: Plan, index: u64, position: i32) -> Option<Pl
 fn Plan.stair_target(p: Plan, stairs: Space, turn: u64, form: StairForm) -> Rect {
     let r = stairs.bounds
     let run = p.stair_run(stairs)
-    if turn % 2 == stairs.facing() % 2 && run.folded == (form != .Straight) && !run.is_tight() { return r }
+    if turn % 2 == stairs.facing() % 2 && run.folded == (form != .Straight) && !run.is_tight(p.plot.least_tread()) { return r }
     let size = p.stair_footprint(stairs, turn, form)
     let site = p.plot.site()
     let near = turn % 2 == 1
@@ -90,7 +89,7 @@ pub fn Plan.with_stair_form(p: Plan, index: u64, turn: u64, form: StairForm) -> 
 
 pub fn Plan.stair_advice(p: Plan, index: u64) -> Option<str> {
     let run = p.stair_run(p.spaces[index])
-    if run.tread < EASY_TREAD - EPSILON { return .Some("Short treads. Lengthen the flight or use Check steps.") }
+    if run.tread < p.plot.least_tread() - EPSILON { return .Some("Short treads. Lengthen the flight or use Check steps.") }
     if run.flight < EASY_FLIGHT { return .Some("Narrow flight. Increase the stair width.") }
     .None
 }

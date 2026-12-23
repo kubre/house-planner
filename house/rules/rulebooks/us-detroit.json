@@ -1,0 +1,310 @@
+{
+ "id": "us-detroit",
+ "covers": "Detroit one-family zone R1, detached house. Narrow lots (under 50 ft, 15.24 m) and small lots (under 4,000 sq ft, 372 sq m) have their own rows.",
+ "title": "Detroit City Code Chapter 50 (Zoning), Sections 50-13-2, 50-13-24 and 50-13-185, as printed in the City Planning Commission draft of 23 October 2026",
+ "date": "2026-10",
+ "short": "Detroit zone R1 (2026)",
+ "url": "https://detroitmi.gov/sites/detroitmi.localhost/files/2026-10/Small%20Lot%20Housing%20Zoning%20Text%20Amendment_Discussion%20Draft%2010-23-2026.pdf",
+ "source_kind": "official",
+ "gaps": [
+  {
+   "when": {
+    "width": [
+     0,
+     13.2588
+    ]
+   },
+   "front": 6.096,
+   "rear": 9.144,
+   "side1": 0.9144,
+   "side2": 2.286,
+   "quote": 1
+  },
+  {
+   "when": {
+    "width": [
+     13.2588,
+     13.5636
+    ]
+   },
+   "front": 6.096,
+   "rear": 9.144,
+   "side1": 0.9144,
+   "side2": 2.4384,
+   "quote": 1
+  },
+  {
+   "when": {
+    "width": [
+     13.5636,
+     13.8684
+    ]
+   },
+   "front": 6.096,
+   "rear": 9.144,
+   "side1": 0.9144,
+   "side2": 2.5908,
+   "quote": 1
+  },
+  {
+   "when": {
+    "width": [
+     13.8684,
+     14.1732
+    ]
+   },
+   "front": 6.096,
+   "rear": 9.144,
+   "side1": 0.9144,
+   "side2": 2.7432,
+   "quote": 1
+  },
+  {
+   "when": {
+    "width": [
+     14.1732,
+     14.478
+    ]
+   },
+   "front": 6.096,
+   "rear": 9.144,
+   "side1": 0.9144,
+   "side2": 2.8956,
+   "quote": 1
+  },
+  {
+   "when": {
+    "width": [
+     14.478,
+     14.7828
+    ]
+   },
+   "front": 6.096,
+   "rear": 9.144,
+   "side1": 0.9144,
+   "side2": 3.048,
+   "quote": 1
+  },
+  {
+   "when": {
+    "width": [
+     14.7828,
+     15.0876
+    ]
+   },
+   "front": 6.096,
+   "rear": 9.144,
+   "side1": 0.9144,
+   "side2": 3.2004,
+   "quote": 1
+  },
+  {
+   "when": {
+    "width": [
+     15.0876,
+     null
+    ]
+   },
+   "front": 6.096,
+   "rear": 9.144,
+   "side1": 1.2192,
+   "side2": 3.048,
+   "quote": 0
+  }
+ ],
+ "limits": [
+  {
+   "when": {
+    "area": [
+     0,
+     278.71999999999997
+    ]
+   },
+   "cover": 45,
+   "height": 10.668,
+   "quote": 3
+  },
+  {
+   "when": {
+    "area": [
+     278.71999999999997,
+     288.01
+    ]
+   },
+   "cover": 44,
+   "height": 10.668,
+   "quote": 3
+  },
+  {
+   "when": {
+    "area": [
+     288.01,
+     297.29999999999995
+    ]
+   },
+   "cover": 43,
+   "height": 10.668,
+   "quote": 3
+  },
+  {
+   "when": {
+    "area": [
+     297.29999999999995,
+     306.59999999999997
+    ]
+   },
+   "cover": 42,
+   "height": 10.668,
+   "quote": 3
+  },
+  {
+   "when": {
+    "area": [
+     306.59999999999997,
+     315.89
+    ]
+   },
+   "cover": 41,
+   "height": 10.668,
+   "quote": 3
+  },
+  {
+   "when": {
+    "area": [
+     315.89,
+     325.18
+    ]
+   },
+   "cover": 40,
+   "height": 10.668,
+   "quote": 3
+  },
+  {
+   "when": {
+    "area": [
+     325.18,
+     334.46999999999997
+    ]
+   },
+   "cover": 39,
+   "height": 10.668,
+   "quote": 3
+  },
+  {
+   "when": {
+    "area": [
+     334.46999999999997,
+     343.76
+    ]
+   },
+   "cover": 38,
+   "height": 10.668,
+   "quote": 3
+  },
+  {
+   "when": {
+    "area": [
+     343.76,
+     353.04999999999995
+    ]
+   },
+   "cover": 37,
+   "height": 10.668,
+   "quote": 3
+  },
+  {
+   "when": {
+    "area": [
+     353.04999999999995,
+     362.34
+    ]
+   },
+   "cover": 36,
+   "height": 10.668,
+   "quote": 3
+  },
+  {
+   "when": {
+    "area": [
+     362.34,
+     null
+    ]
+   },
+   "cover": 35,
+   "height": 10.668,
+   "quote": 2
+  }
+ ],
+ "parking": [
+  {
+   "when": {},
+   "cars": 2,
+   "quote": 4
+  }
+ ],
+ "minimums": {
+  "stair_width": 0.9144,
+  "tread": 0.2286,
+  "riser": 0.20955,
+  "bath_area": 0,
+  "bath_width": 0,
+  "wc_area": 0,
+  "wc_width": 0
+ },
+ "counts": {},
+ "slabs": false,
+ "quotes": [
+  {
+   "text": "Single-family dwellings [current text] | 5,000 | 50 | Front 20 | Side 4 ft. minimum/ 14 ft. combined | Rear 30",
+   "english": "",
+   "url": "https://detroitmi.gov/sites/detroitmi.localhost/files/2026-10/Small%20Lot%20Housing%20Zoning%20Text%20Amendment_Discussion%20Draft%2010-23-2026.pdf",
+   "page": "Sec. 50-13-2, current text shown struck through, page 12"
+  },
+  {
+   "text": "Side setbacks on zoning lots of less than minimum width. The required combined width of side setbacks may be reduced by six inches for each foot or major fraction thereof by which the width of such lot is less than that required, provided, that the combined width of both side setbacks shall not be less than ten feet, six inches, nor shall the width of either side setback be less than three feet; [front 20 and rear 30 as in Sec. 50-13-2]",
+   "english": "",
+   "url": "https://detroitmi.gov/sites/detroitmi.localhost/files/2026-10/Small%20Lot%20Housing%20Zoning%20Text%20Amendment_Discussion%20Draft%2010-23-2026.pdf",
+   "page": "Sec. 50-13-24(1), page 22, and Sec. 50-13-2, page 12"
+  },
+  {
+   "text": "Single-family dwellings [current text] | Max. Height 35 | Max. Lot Coverage 35 including all accessory buildings/ structures.",
+   "english": "",
+   "url": "https://detroitmi.gov/sites/detroitmi.localhost/files/2026-10/Small%20Lot%20Housing%20Zoning%20Text%20Amendment_Discussion%20Draft%2010-23-2026.pdf",
+   "page": "Sec. 50-13-2, page 12"
+  },
+  {
+   "text": "shall not exceed 35 percent of the area of the zoning lot ..., provided, that on zoning lots of less than 4,000 square feet in area on land zoned R1, R2, R3, R4, R5, or R6, the allowable percentage of lot coverage may be increased by one percent for each 100 square feet where the area of the zoning lot is less than 4,000 square feet, with a maximum coverage that is not in excess of 45 percent [height 35 as in Sec. 50-13-2]",
+   "english": "",
+   "url": "https://detroitmi.gov/sites/detroitmi.localhost/files/2026-10/Small%20Lot%20Housing%20Zoning%20Text%20Amendment_Discussion%20Draft%2010-23-2026.pdf",
+   "page": "Sec. 50-13-185(1), page 33, and Sec. 50-13-2, page 12"
+  },
+  {
+   "text": "Single-family detached dwelling | 2 per dwelling unit | Same lot",
+   "english": "",
+   "url": "https://detroitmi.gov/sites/detroitmi.localhost/files/2025-10/Lets%20Build%20More%20Housing%20Text%20Amendment_Approved%20as%20Revised%2010-16-25%20-%20signed.pdf",
+   "page": "Parking table, page 51 of the 2025 amendment draft; this line is not marked as changed"
+  },
+  {
+   "text": "project not more than six feet into a front or rear setback, and three feet into a side setback",
+   "english": "",
+   "url": "https://detroitmi.gov/sites/detroitmi.localhost/files/2026-10/Small%20Lot%20Housing%20Zoning%20Text%20Amendment_Discussion%20Draft%2010-23-2026.pdf",
+   "page": "Balconies, page 39, words not marked as new"
+  },
+  {
+   "text": "Stairways to have a minimum width of 36” with a maximum rise of 8¼” and a minimum run of 9”. ... (MRC 311)",
+   "english": "",
+   "url": "https://www.grandrapidsmi.gov/media/ucspzuyq/residential-deck-guide-1.pdf",
+   "page": "City of Grand Rapids guide to the Michigan Residential Code, stairs, item 2"
+  }
+ ],
+ "not_encoded": [
+  "The city is working on new small-lot rules (draft of 23 October 2026: 15 ft front, 5 ft sides, 20 ft rear, 40% coverage). They were a proposal when read. Check whether they are in force.",
+  "The two side gaps must make 14 ft together, less on narrow lots. They are shown as the smallest allowed gap on one side and the rest on the other; another split is allowed.",
+  "Lots under 35 ft wide next to an alley may have sides of 6 ft together, 3 ft each at least (Sec. 50-13-24(2)).",
+  "The front gap may follow the houses next door (Sec. 50-13-23).",
+  "No floor area ratio is set for a house in R1.",
+  "The stair numbers come from another Michigan city's guide to the same state code.",
+  "The bathroom and toilet sizes were not found as a minimum room size in the text that was read, so none is given."
+ ],
+ "confidence": "medium"
+}

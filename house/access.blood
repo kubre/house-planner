@@ -240,7 +240,7 @@ pub fn Plan.full_review(p: Plan) -> Review {
         if s.kind == .Stairs {
             if p.has_misplaced_landing(s) { r.concerns.push(.MisplacedLanding(s.id)) }
             else if p.has_closed_landing(s) { r.concerns.push(.ClosedLanding(s.id)) }
-            else if p.flight(s, .Below) is .None && p.stair_run(s).tread < mm(250.0) - EPSILON { r.concerns.push(.ShortTread(s.id)) }
+            else if p.flight(s, .Below) is .None && p.stair_run(s).tread < p.plot.least_tread() - EPSILON { r.concerns.push(.ShortTread(s.id)) }
         } else if p.blockage(s, true) is .Some(b) {
             r.concerns.push(.BlockedDoor { room: s.id, door: b.door, clearance: b.clearance, obstacle: p.fittings(s).pieces[b.piece].article })
         }

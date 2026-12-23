@@ -150,7 +150,7 @@ fn App.draw_design_bar(app: App, mut ui: Ui, room: house.Space) {
     let w = ui.width
     ui.command_bar()
     ui.words("Interiors", 52.0, 23.0, Words { size: 15.0, color: PAPER, bold: true })
-    let title = room.title()
+    let title = room.title(app.design.plan.locale())
     let r = house.rect(DESIGN_PANEL + 5.0, 5.0, (canvas.text_width(title, 15.0, true) + 55.0).min(w - DESIGN_PANEL - 290.0), 36.0)
     ui.fill(r, canvas.rgb(if ui.hovers(r) { 0x425a69 } else { 0x344653 }), 3.0)
     ui.words(title, r.x + 12.0, r.mid_y(), Words { size: 15.0, color: PAPER, bold: true, fit: r.w - 39.0 })

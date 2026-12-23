@@ -1,0 +1,47 @@
+{
+ "id": "be-brussels",
+ "covers": "New home in the Brussels region: smallest toilet from the regional planning regulation. The regulation gives no fixed distance for detached houses, so none is encoded.",
+ "title": "Règlement régional d'urbanisme (RRU) of 21 November 2006, titles I and II",
+ "date": "2006-11",
+ "short": "Brussels RRU 2006",
+ "url": "https://urbanisme.irisnet.be/pdf/RRU_Titre_2_FR.pdf",
+ "source_kind": "official",
+ "gaps": [],
+ "limits": [],
+ "parking": [],
+ "minimums": {
+  "stair_width": 0,
+  "tread": 0,
+  "riser": 0,
+  "bath_area": 0,
+  "bath_width": 0,
+  "wc_area": 0.96,
+  "wc_width": 0.8
+ },
+ "counts": {},
+ "slabs": false,
+ "quotes": [
+  {
+   "text": "La toilette a des dimensions au moins égales à 0,80 mètre x 1,20 mètre.",
+   "english": "The toilet room measures at least 0.80 m by 1.20 m.",
+   "url": "https://urbanisme.irisnet.be/pdf/RRU_Titre_2_FR.pdf",
+   "page": "title II, article 8"
+  },
+  {
+   "text": "Ce paragraphe ne contient pas de dispositions relatives à des distances minimales à respecter par rapport aux constructions voisines.",
+   "english": "This paragraph has no smallest distances to neighbouring buildings.",
+   "url": "https://urbanisme.irisnet.be/pdf/RRU_Titre_1_FR.pdf",
+   "page": "title I, article 7, comment"
+  }
+ ],
+ "not_encoded": [
+  "Detached houses stand at a fitting distance from the boundaries, and the authority that gives the permit decides what is fitting.",
+  "For houses in a row the front line, depth and height follow the neighbours (title I, section 1). The program does not know the neighbours, so this is not encoded.",
+  "The official comment names the civil code: a wall with windows facing the boundary stays 1.90 m away from it, windows with a side view 0.60 m.",
+  "Every home needs a bathroom or shower room, but no size is given.",
+  "No stair size was found in title II.",
+  "A new regulation (Good Living) was approved as a draft in 2024. No official text saying that it is in force was found, so the regulation of 2006 is used.",
+  "A town or a local plan can have stricter rules."
+ ],
+ "confidence": "medium"
+}

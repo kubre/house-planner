@@ -16,7 +16,7 @@ fn App.places_phone_page(mut app: App, mut ui: Ui, r: house.Rect, wide: bool) {
     let search = house.rect(r.x + 12.0, r.y + 10.0, r.w - 24.0, 46.0)
     let query = app.places_view.query
     app.field(mut ui, search, .PlaceName, query, FieldLook { size: 17.0 })
-    if query == "" { ui.words("Search your state or city", search.x + 18.0, search.mid_y(), Words { size: 16.0, color: MUTED, fit: search.w - 30.0 }) }
+    if query == "" { ui.words("Search your city, state or country", search.x + 18.0, search.mid_y(), Words { size: 16.0, color: MUTED, fit: search.w - 30.0 }) }
     let typing = app.entry is .Some(_)
     let keys = if !typing { 0.0f64 } else if wide { 204.0 } else { 244.0 }
     let body = house.rect(r.x, search.bottom() + 6.0, r.w, r.bottom() - search.bottom() - 6.0 - keys)
@@ -160,7 +160,7 @@ fn App.draw_phone_cover(mut app: App, mut ui: Ui, layout: PhoneLayout) {
         .Floors => ("Floors", 56.0 + floors * 58.0 + 250.0)
         .Files => ("Drawings and files", 370.0f64)
         .Display => ("Show on the plan", 434.0f64)
-        _ => (if app.design.room() is .Some(i) { plan.spaces[i].title() } else { "" }, 560.0f64)
+        _ => (if app.design.room() is .Some(i) { plan.title_at(i) } else { "" }, 560.0f64)
     }
     let body = ui.phone_card(cover_frame(layout, height), title, phone(.Close))
     match sheet {

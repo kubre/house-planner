@@ -37,7 +37,7 @@ fn Ui.place_button(mut ui: Ui, r: house.Rect, title: str) {
     ui.icon(.Land, house.point(r.x + 20.0, r.mid_y()), ACCENT)
     ui.words(title, r.x + 38.0, r.mid_y(), Words { size: 14.5, bold: true, fit: r.w - 70.0 })
     ui.icon(.Pencil, house.point(r.right() - 17.0, r.mid_y()), ACCENT, 16.0)
-    ui.target(r, .Open(.Places), "Search your state or city")
+    ui.target(r, .Open(.Places), "Search your city, state or country")
 }
 
 fn App.house_form_rows(app: App, mut ui: Ui, mut c: Column) {
@@ -73,7 +73,7 @@ pub fn Ui.stepper(mut ui: Ui, r: house.Rect, less: Action, more: Action) {
     ui.button(house.rect(r.right() - 36.0, r.y, 36.0, r.h), more, Button { icon: .Some(.Add) })
 }
 
-fn limit_name(limit: rules.Limit) -> str { match limit { .GroundCover => "Cover", .FloorArea => "FSI (FAR)", .Height => "Height" } }
+fn limit_name(limit: rules.Limit, locale: house.Locale) -> str { match limit { .GroundCover => "Cover", .FloorArea => if locale == .India { "FSI (FAR)" } else { "FAR" }, .Height => "Height" } }
 
 pub fn App.limit_rows(app: App, mut ui: Ui, mut c: Column) {
     let plan = app.design.plan
@@ -82,7 +82,7 @@ pub fn App.limit_rows(app: App, mut ui: Ui, mut c: Column) {
         let usage = use.usage(limit, plan.plot.limits)
         let r = c.take(48.0, 10.0)
         let over = usage.is_over()
-        ui.words(limit_name(limit), r.x, r.y + 10.0, Words { bold: true })
+        ui.words(limit_name(limit, plan.locale()), r.x, r.y + 10.0, Words { bold: true })
         ui.words("Now ${usage.used_text(plan.metric)}", r.x, r.y + 29.0, Words { size: 12.0, color: if over { WARNING } else { MUTED }, bold: over, fit: r.w - 170.0 })
         ui.stepper(house.rect(r.right() - 165.0, r.y + 1.0, 165.0, 36.0), .Land(.StepLimit { limit, up: false }), .Land(.StepLimit { limit, up: true }))
         app.amount(mut ui, house.rect(r.right() - 126.0, r.y + 1.0, 85.0, 36.0), .Limit(limit), usage.most_text(plan.metric), "Set exact limit", if usage.most > 0.0 { ACCENT } else { MUTED })
@@ -94,7 +94,7 @@ fn Ui.check_row(mut ui: Ui, mut c: Column, plan: house.Plan, check: rules.Check)
     let broken = check.is_broken()
     let room = plan.space(check.room ?? 0)
     let r = c.take(if room is .Some(_) { 74.0 } else { 34.0 }, if room is .Some(_) { 12.0 } else { 5.0 })
-    let title = if room is .Some(place) { "${place.title()}  ·  ${plan.floor_title(place.floor)}" } else { check.subject.name().clone() }
+    let title = if room is .Some(place) { "${place.title(plan.locale())}  ·  ${plan.floor_title(place.floor)}" } else { check.subject.name().clone() }
     ui.dot(house.point(r.x + 9.0, r.y + 13.0), 9.0, if broken { canvas.rgb(0xfbe9df) } else { canvas.rgb(0xdff3e7) })
     ui.icon(if broken { .Close } else { .Check }, house.point(r.x + 9.0, r.y + 13.0), if broken { WARNING } else { SUCCESS }, 13.0)
     ui.words(title, r.x + 27.0, r.y + 6.0, Words { size: 13.5, bold: true, fit: r.w - 90.0 })
@@ -121,7 +121,7 @@ pub fn App.place_checks(app: App, mut ui: Ui, mut c: Column) {
         let usage = use.usage(limit, plot.limits)
         if limit == .GroundCover && usage.most <= 0.0 { continue }
         let over = usage.is_over()
-        ui.words(limit.name(), c.x, c.y + 9.0, Words { bold: true })
+        ui.words(limit.label(plan.locale()), c.x, c.y + 9.0, Words { bold: true })
         ui.words(usage.text(plan.metric), c.right(), c.y + 9.0, Words { color: if over { WARNING } else { ACCENT }, bold: true, align: 1.0 })
         if usage.most > 0.0 {
             let paid = limit == .FloorArea && charge is .Some(_)

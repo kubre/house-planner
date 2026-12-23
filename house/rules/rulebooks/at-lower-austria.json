@@ -1,0 +1,84 @@
+{
+ "id": "at-lower-austria",
+ "covers": "New detached house in Lower Austria where the town's plan sets no other distance: side and rear distance from the state building code, as explained by the state.",
+ "title": "NÖ Bauordnung 2014, section 50, as explained by the state of Lower Austria (questions on building law)",
+ "date": "2026-12",
+ "short": "Lower Austria NOe BO s. 50 (2026)",
+ "url": "https://www.noe-gestalten.at/faq-baurecht/",
+ "source_kind": "official",
+ "gaps": [
+  {
+   "when": {},
+   "front": 0,
+   "rear": {
+    "pct": 50,
+    "of": "height",
+    "min": 3
+   },
+   "side1": {
+    "pct": 50,
+    "of": "height",
+    "min": 3
+   },
+   "side2": {
+    "pct": 50,
+    "of": "height",
+    "min": 3
+   },
+   "quote": 0
+  }
+ ],
+ "limits": [],
+ "parking": [],
+ "minimums": {
+  "stair_width": 0.9,
+  "tread": 0.24,
+  "riser": 0.2,
+  "bath_area": 0,
+  "bath_width": 0,
+  "wc_area": 0,
+  "wc_width": 0
+ },
+ "counts": {},
+ "slabs": false,
+ "quotes": [
+  {
+   "text": "der seitliche und hintere Bauwich entspricht der halben Gebäudehöhe, jedoch mindestens 3 m.",
+   "english": "The side and rear distance strip is half the building height, but at least 3 m.",
+   "url": "https://www.noe-gestalten.at/faq-baurecht/",
+   "page": "questions on building law"
+  },
+  {
+   "text": "Bei einer Gebäudehöhe von mehr als 8 m dürfen der seitliche und hintere Bauwich nur für Gebäudefronten mit einer Länge von insgesamt nicht mehr als 15 m je Bauwich der halben Gebäudehöhe entsprechen.",
+   "english": "With a building height of more than 8 m, the side and rear strip may be half the height only for fronts of together at most 15 m length per strip.",
+   "url": "https://www.noe-gestalten.at/faq-baurecht/",
+   "page": "questions on building law"
+  },
+  {
+   "text": "Wohnungstreppen 0,90",
+   "english": "Table 1, clear width of stairs in m: stairs inside a home 0.90.",
+   "url": "https://www.oib.or.at/wp-content/uploads/richtlinien/richtlinie_2023/oib-rl_4_ausgabe_mai_2023.pdf",
+   "page": "OIB Guideline 4, May 2023, point 2.4.3, table 1"
+  },
+  {
+   "text": "Wohnungstreppen 20 24",
+   "english": "Table 3, stairs inside a home: step height at most 20 cm, step depth at least 24 cm.",
+   "url": "https://www.oib.or.at/wp-content/uploads/richtlinien/richtlinie_2023/oib-rl_4_ausgabe_mai_2023.pdf",
+   "page": "OIB Guideline 4, May 2023, point 3.2.1, table 3"
+  }
+ ],
+ "not_encoded": [
+  "Above 8 m building height a wall longer than 15 m needs the full height as distance. The program always asks for half the height.",
+  "Front: the plan sets the distance to the road (vorderer Bauwich). No fixed number was found, so the program asks for none. Ask the town.",
+  "The town's plan (Bebauungsplan) can set the building line, other distances, the height, the coverage and the density. Ask the building office.",
+  "Height, coverage and density come from the plan and are not encoded.",
+  "The numbers were read in the state's own questions and answers, not in the text of the law. The state law portal (RIS) answered with a robot check and was not read.",
+  "Balconies in the distance strip are not encoded.",
+  "Building on the boundary is possible where the plan allows it. This is not encoded, so semi-detached and row houses are not offered.",
+  "Stairs: twice the step height plus the step depth must be 59 to 65 cm (62 cm plus or minus 3 cm). This is not encoded.",
+  "The stair numbers come from OIB Guideline 4 (May 2023). The 2019 edition has the same numbers for stairs inside a home.",
+  "No bathroom or toilet size was found in the texts that were read.",
+  "Parking places are not encoded."
+ ],
+ "confidence": "medium"
+}

@@ -49,8 +49,10 @@ pub fn Usage.most_text(u: Usage, metric: bool) -> str {
 }
 
 pub fn Usage.text(u: Usage, metric: bool) -> str {
-    if u.most > 0.0 { "${u.used_text(metric)} of ${u.most_text(metric)}" } else { "${u.used_text(metric)}, no limit" }
+    if u.most > 0.0 { "${u.used_text(metric)} of ${u.most_text(metric)}" } else { u.used_text(metric) }
 }
+
+pub fn Limit.label(limit: Limit, locale: house.Locale) -> str { if limit == .FloorArea && locale != .India { "Floor area (FAR)" } else { limit.name().clone() } }
 
 pub fn limit_text(plan: house.Plan, limit: Limit, tense: house.Tense) -> str {
     let use = building_use(plan)
@@ -84,7 +86,7 @@ pub fn PlaceRules.charge_text(rules: PlaceRules, use: BuildingUse) -> Option<str
 
 pub fn gap_text(plan: house.Plan, side: house.Side, outside: bool) -> str {
     let least = plan.plot.required_setback(side)
-    if least <= house.EPSILON { return if outside { "No rule found" } else { "No gap needed" } }
+    if least <= house.EPSILON { return if outside { "No rule found" } else { "No gap in these rules" } }
     let length = house.length_text(least, plan.metric)
     if plan.plot.setback_mode == .Ignore { "Rule: $length" } else { "At least $length" }
 }

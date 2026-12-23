@@ -1,0 +1,35 @@
+{
+ "id": "us-dallas",
+ "covers": "City of Dallas, zone R-7.5(A) (single family, lots of 7,500 sq ft), the city's usual single-family zone.",
+ "title": "City of Dallas, Zoning District R-7.5(A) Single Family 7,500 Square Feet, yard, lot and space regulations (Dallas Development Code 51A-4.112)",
+ "date": "2026-12",
+ "short": "Dallas R-7.5(A) (51A-4.112, 2026)",
+ "url": "https://dallascityhall.com/departments/sustainabledevelopment/planning/Pages/R75A.aspx",
+ "source_kind": "official",
+ "gaps": [
+  {"when": {}, "front": 7.62, "rear": 1.524, "side1": 1.524, "side2": 1.524, "quote": 0}
+ ],
+ "limits": [
+  {"when": {}, "cover": 45, "height": 9.144, "quote": 1}
+ ],
+ "parking": [
+  {"when": {}, "cars": 1, "quote": 2}
+ ],
+ "minimums": {"tread": 0.254, "riser": 0.19685},
+ "counts": {},
+ "slabs": false,
+ "quotes": [
+  {"text": "Minimum front yard is: 25 feet … Minimum side yard is: 5 feet single family structures … Minimum rear yard is: 5 feet for single family structures", "english": "", "url": "https://dallascityhall.com/departments/sustainabledevelopment/planning/Pages/R75A.aspx", "page": "city page, read in December 2026"},
+  {"text": "Maximum structure height is: 30 feet … No maximum floor area ratio … Maximum lot coverage is: 45% for residential structures", "english": "", "url": "https://dallascityhall.com/departments/sustainabledevelopment/planning/Pages/R75A.aspx", "page": "city page, read in December 2026"},
+  {"text": "Minimum 1 space per dwelling unit in R, D, TH zonings.", "english": "", "url": "https://dallascityhall.com/departments/pnv/Documents/Parking%20Reform%20Summary_053025.pdf", "page": "Parking reform summary of May 30, 2025, page 1"},
+  {"text": "The riser height shall be not more than 7 % inches (196 mm). … The tread depth shall be not less than 10 inches (254 mm).", "english": "", "url": "https://dallascityhall.com/departments/sustainabledevelopment/buildinginspection/DCH%20documents/pdf/code_amendments/2021_codes/23-0471.pdf", "page": "Ordinance 32424 (2021 IRC with Dallas changes), sections R311.7.5.1 and R311.7.5.2; the scan shows 7¾ as 7 %"}
+ ],
+ "not_encoded": [
+  "A building line on the plat, or a stricter zone in the same block, can ask for a deeper front gap.",
+  "Zone R-5(A) for smaller plots has a front gap of 20 ft and otherwise the same numbers.",
+  "Stairs that serve fewer than 10 people may have steps up to 8 in high and at least 9 in deep. The smallest stair width was not found in a city text.",
+  "The city page has no date.",
+  "Bathroom and toilet sizes: no minimum floor area was found or encoded; fixture clearances still apply."
+ ],
+ "confidence": "high"
+}

@@ -158,6 +158,14 @@ fn Place.rules(place: Place, books: Vec<Rulebook>) -> str {
     ".Handbook { ${f.text} }"
 }
 
+fn Place.entry(place: Place, books: Vec<Rulebook>) -> str {
+    let f = Fields {}
+    f.add("code", "${place.code}")
+    f.add("rules", place.rules(books))
+    f.add_number("latitude", place.latitude)
+    f.literal("PlaceEntry")
+}
+
 fn text_method(name: str, places: Vec<Place>, texts: Vec<str>) -> str {
     let arms = ""
     for i in 0..places.len() {
@@ -179,8 +187,10 @@ fn Tables.text(t: Tables, books: Vec<Rulebook>, places: Vec<Place>) -> str {
     out.push(table("PARKING_ROWS", "ParkingRow", t.parking_rows))
     out.push(table("BALCONIES", "Balcony", t.balcony_rows))
     out.push(table("RULEBOOKS", "Rulebook", t.books))
-    out.push(table("PLACES", "PlaceEntry", ["PlaceEntry { code: ${p.code}, rules: ${p.rules(books)} }" for p in places]))
+    out.push(table("PLACES", "PlaceEntry", [p.entry(books) for p in places]))
     out.push(text_method("state", places, [p.state.clone() for p in places]))
+    out.push("\n")
+    out.push(text_method("country", places, [p.country.clone() for p in places]))
     out.push("\n")
     out.push(text_method("other_names", places, [std.text.join(p.aliases, ", ") for p in places]))
     out.push("\n")

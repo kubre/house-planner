@@ -326,7 +326,7 @@ fn room_reading(plan: house.Plan, room: house.Space) -> Reading {
     let metric = plan.metric
     let r = room.bounds
     Reading {
-        title: "${room.title()}    /    ${house.area_text(r.area(), metric)}"
+        title: "${room.title(plan.locale())}    /    ${house.area_text(r.area(), metric)}"
         value: size_text(r, metric)
         note: if room.is_enclosed() || room.kind.is_deck() { "Clear inside    ${size_text(plan.clear_inside(room), metric)}" } else { size_text(r, !metric) }
     }

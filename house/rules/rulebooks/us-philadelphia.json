@@ -1,0 +1,405 @@
+{
+ "id": "us-philadelphia",
+ "covers": "Philadelphia. Row and semi-detached house: district RSA-5, the most common row house district. Detached house by lot size: RSD-3 from 5,000 sq ft (465 sq m), RSA-2 from 3,150, RSA-3 from 2,250, RSA-5 below that. Lot between two others, not a corner.",
+ "title": "Philadelphia Zoning Code, Table 14-701-1, in the city's Zoning Quick Guide of February 2026",
+ "date": "2026-02",
+ "short": "Philadelphia RSA-5, RSD-3 (2026)",
+ "url": "https://www.phila.gov/media/20260213170558/ZONING-QUICK-GUIDE_feb-2026.pdf",
+ "source_kind": "official",
+ "gaps": [
+  {
+   "when": {
+    "form": [
+     "semi"
+    ],
+    "depth": [
+     0,
+     13.726
+    ]
+   },
+   "rear": 2.1336,
+   "side1": 0.0,
+   "side2": 1.524,
+   "quote": 6
+  },
+  {
+   "when": {
+    "form": [
+     "semi"
+    ],
+    "depth": [
+     13.726,
+     null
+    ]
+   },
+   "rear": 2.7432,
+   "side1": 0.0,
+   "side2": 1.524,
+   "quote": 5
+  },
+  {
+   "when": {
+    "form": [
+     "row"
+    ],
+    "depth": [
+     0,
+     13.726
+    ]
+   },
+   "rear": 2.1336,
+   "side1": 0.0,
+   "side2": 0.0,
+   "quote": 8
+  },
+  {
+   "when": {
+    "form": [
+     "row"
+    ],
+    "depth": [
+     13.726,
+     null
+    ]
+   },
+   "rear": 2.7432,
+   "side1": 0.0,
+   "side2": 0.0,
+   "quote": 7
+  },
+  {
+   "when": {
+    "form": [
+     "detached"
+    ],
+    "depth": [
+     0,
+     13.726
+    ],
+    "area": [
+     0,
+     209.03
+    ]
+   },
+   "rear": 2.1336,
+   "side1": 1.524,
+   "side2": 1.524,
+   "quote": 4
+  },
+  {
+   "when": {
+    "form": [
+     "detached"
+    ],
+    "depth": [
+     13.726,
+     null
+    ],
+    "area": [
+     0,
+     209.03
+    ]
+   },
+   "rear": 2.7432,
+   "side1": 1.524,
+   "side2": 1.524,
+   "quote": 3
+  },
+  {
+   "when": {
+    "form": [
+     "detached"
+    ],
+    "area": [
+     209.03,
+     292.64
+    ]
+   },
+   "front": 2.4384,
+   "rear": 4.572,
+   "side1": 2.4384,
+   "side2": 2.4384,
+   "quote": 2
+  },
+  {
+   "when": {
+    "form": [
+     "detached"
+    ],
+    "area": [
+     292.64,
+     464.51
+    ]
+   },
+   "front": 4.572,
+   "rear": 6.096,
+   "side1": 2.4384,
+   "side2": 2.4384,
+   "quote": 1
+  },
+  {
+   "when": {
+    "form": [
+     "detached"
+    ],
+    "area": [
+     464.51,
+     null
+    ]
+   },
+   "front": 7.62,
+   "rear": 7.62,
+   "side1": 3.048,
+   "side2": 4.572,
+   "quote": 0
+  }
+ ],
+ "limits": [
+  {
+   "when": {
+    "form": [
+     "semi"
+    ],
+    "depth": [
+     0,
+     13.726
+    ]
+   },
+   "height": 11.5824,
+   "quote": 13
+  },
+  {
+   "when": {
+    "form": [
+     "semi"
+    ],
+    "depth": [
+     13.726,
+     null
+    ]
+   },
+   "cover": 75,
+   "height": 11.5824,
+   "quote": 12
+  },
+  {
+   "when": {
+    "form": [
+     "row"
+    ],
+    "depth": [
+     0,
+     13.726
+    ]
+   },
+   "height": 11.5824,
+   "quote": 13
+  },
+  {
+   "when": {
+    "form": [
+     "row"
+    ],
+    "depth": [
+     13.726,
+     null
+    ]
+   },
+   "cover": 75,
+   "height": 11.5824,
+   "quote": 12
+  },
+  {
+   "when": {
+    "form": [
+     "detached"
+    ],
+    "depth": [
+     0,
+     13.726
+    ],
+    "area": [
+     0,
+     209.03
+    ]
+   },
+   "height": 11.5824,
+   "quote": 13
+  },
+  {
+   "when": {
+    "form": [
+     "detached"
+    ],
+    "depth": [
+     13.726,
+     null
+    ],
+    "area": [
+     0,
+     209.03
+    ]
+   },
+   "cover": 75,
+   "height": 11.5824,
+   "quote": 12
+  },
+  {
+   "when": {
+    "form": [
+     "detached"
+    ],
+    "area": [
+     209.03,
+     292.64
+    ]
+   },
+   "cover": 50,
+   "height": 11.5824,
+   "quote": 11
+  },
+  {
+   "when": {
+    "form": [
+     "detached"
+    ],
+    "area": [
+     292.64,
+     464.51
+    ]
+   },
+   "cover": 40,
+   "height": 11.5824,
+   "quote": 10
+  },
+  {
+   "when": {
+    "form": [
+     "detached"
+    ],
+    "area": [
+     464.51,
+     null
+    ]
+   },
+   "cover": 30,
+   "height": 11.5824,
+   "quote": 9
+  }
+ ],
+ "parking": [],
+ "minimums": {
+  "stair_width": 0.9144,
+  "tread": 0.2286,
+  "riser": 0.20955,
+  "bath_area": 0,
+  "bath_width": 0,
+  "wc_area": 0,
+  "wc_width": 0
+ },
+ "counts": {},
+ "slabs": false,
+ "quotes": [
+  {
+   "text": "[RSD-3] Min. Lot Area 5,000 sq. ft.; Min. Front Setback 25 ft.; Min. Side Yard Intermediate Lot: 2/10 ft. each, 25 ft. total; Min. Rear Yard Depth 25 ft.",
+   "english": "",
+   "url": "https://www.phila.gov/media/20260213170558/ZONING-QUICK-GUIDE_feb-2026.pdf",
+   "page": "Table 14-701-1, guide page 7"
+  },
+  {
+   "text": "[RSA-2] Min. Lot Area 3,150 sq. ft.; Min. Front Setback 15 ft.; Min. Side Yard Detached, Intermediate Lot: 2/8 ft. each; Min. Rear Yard Depth 20 ft.",
+   "english": "",
+   "url": "https://www.phila.gov/media/20260213170558/ZONING-QUICK-GUIDE_feb-2026.pdf",
+   "page": "Table 14-701-1, guide page 9"
+  },
+  {
+   "text": "[RSA-3] Min. Lot Area 2,250 sq. ft.; Min. Front Setback 8 ft.; Min. Side Yard Detached, Intermediate Lot: 2/8 ft. each; Min. Rear Yard Depth Single-Family: 15 ft.",
+   "english": "",
+   "url": "https://www.phila.gov/media/20260213170558/ZONING-QUICK-GUIDE_feb-2026.pdf",
+   "page": "Table 14-701-1, guide page 9"
+  },
+  {
+   "text": "[RSA-5] Min. Front Setback Based on adjacent [4,5]; Min. Side Yard Detached, Intermediate Lot: 2/5ft. each; Min. Rear Yard Depth 9 ft. [7]",
+   "english": "",
+   "url": "https://www.phila.gov/media/20260213170558/ZONING-QUICK-GUIDE_feb-2026.pdf",
+   "page": "Table 14-701-1, guide page 11"
+  },
+  {
+   "text": "[RSA-5] Min. Front Setback Based on adjacent [4,5]; Min. Side Yard Detached, Intermediate Lot: 2/5ft. each; [7] In the RSA-5 district, the minimum rear yard depth for lots equal to or less than 45 ft. in depth shall be 7 ft.",
+   "english": "",
+   "url": "https://www.phila.gov/media/20260213170558/ZONING-QUICK-GUIDE_feb-2026.pdf",
+   "page": "Table 14-701-1 and note 7, guide page 11"
+  },
+  {
+   "text": "[RSA-5] Min. Front Setback Based on adjacent [4,5]; Min. Side Yard Semi-Detached: 5 ft.; Min. Rear Yard Depth 9 ft. [7]",
+   "english": "",
+   "url": "https://www.phila.gov/media/20260213170558/ZONING-QUICK-GUIDE_feb-2026.pdf",
+   "page": "Table 14-701-1, guide page 11"
+  },
+  {
+   "text": "[RSA-5] Min. Front Setback Based on adjacent [4,5]; Min. Side Yard Semi-Detached: 5 ft.; [7] In the RSA-5 district, the minimum rear yard depth for lots equal to or less than 45 ft. in depth shall be 7 ft.",
+   "english": "",
+   "url": "https://www.phila.gov/media/20260213170558/ZONING-QUICK-GUIDE_feb-2026.pdf",
+   "page": "Table 14-701-1 and note 7, guide page 11"
+  },
+  {
+   "text": "[RSA-5] Min. Front Setback Based on adjacent [4,5]; Min. Side Yard: Detached 2/5ft. each, Semi-Detached: 5 ft. [none for Attached]; Min. Rear Yard Depth 9 ft. [7]; Building Types Detached, Semi-Detached, Attached",
+   "english": "",
+   "url": "https://www.phila.gov/media/20260213170558/ZONING-QUICK-GUIDE_feb-2026.pdf",
+   "page": "Table 14-701-1, guide page 11"
+  },
+  {
+   "text": "[RSA-5] Min. Front Setback Based on adjacent [4,5]; Building Types Detached, Semi-Detached, Attached; [7] In the RSA-5 district, the minimum rear yard depth for lots equal to or less than 45 ft. in depth shall be 7 ft.",
+   "english": "",
+   "url": "https://www.phila.gov/media/20260213170558/ZONING-QUICK-GUIDE_feb-2026.pdf",
+   "page": "Table 14-701-1 and note 7, guide page 11"
+  },
+  {
+   "text": "[RSD-3] Max. Occupied Area 30%; Max. Height 38 ft.",
+   "english": "",
+   "url": "https://www.phila.gov/media/20260213170558/ZONING-QUICK-GUIDE_feb-2026.pdf",
+   "page": "Table 14-701-1, guide page 7"
+  },
+  {
+   "text": "[RSA-2] Max. Occupied Area 40%; Max. Height 38 ft.",
+   "english": "",
+   "url": "https://www.phila.gov/media/20260213170558/ZONING-QUICK-GUIDE_feb-2026.pdf",
+   "page": "Table 14-701-1, guide page 9"
+  },
+  {
+   "text": "[RSA-3] Max. Occupied Area 50%; Max. Height 38 ft.",
+   "english": "",
+   "url": "https://www.phila.gov/media/20260213170558/ZONING-QUICK-GUIDE_feb-2026.pdf",
+   "page": "Table 14-701-1, guide page 9"
+  },
+  {
+   "text": "[RSA-5] Max. Occupied Area Intermediate: 75%, Corner: 80% [3]; Max. Height 38 ft.",
+   "english": "",
+   "url": "https://www.phila.gov/media/20260213170558/ZONING-QUICK-GUIDE_feb-2026.pdf",
+   "page": "Table 14-701-1, guide page 11"
+  },
+  {
+   "text": "[3] In the RSA-5 and RSA-6 districts, buildings on lots equal to or less than 45 ft. in depth are exempt from the maximum occupied area requirement. ... [RSA-5] Max. Height 38 ft.",
+   "english": "",
+   "url": "https://www.phila.gov/media/20260213170558/ZONING-QUICK-GUIDE_feb-2026.pdf",
+   "page": "Table 14-701-1, note 3, guide page 11"
+  },
+  {
+   "text": "(A) The maximum riser height is 8 1/4 inches. ... (B) The minimum tread depth is 9 inches measured from tread nosing to tread nosing. ... (E) Stairways may not be less than 3 feet in clear width",
+   "english": "",
+   "url": "https://www.pacodeandbulletin.gov/Display/pacode?file=/secure/pacode/data/034/chapter403/s403.21.html&d=reduce",
+   "page": "34 Pa. Code 403.21(a)(7)(ii)"
+  }
+ ],
+ "not_encoded": [
+  "RSA-5 front gap: the front must lie between the fronts of the two next-door houses, or match the closest house on the block. It is 0 only if the block has no house. No number is given.",
+  "RSA-5: if both next-door houses have two stories, a third story of a row house must stand 8 ft (2.44 m) farther back.",
+  "Corner lot in RSA-5: coverage may reach 80%. Corner lots in the other districts have other side gaps.",
+  "RSD-3: the two side gaps must be at least 10 ft each and 25 ft together; they are shown as 10 ft and 15 ft.",
+  "RSA-2 and RSA-3: the side gaps also depend on whether the houses next door are attached (note 8).",
+  "The parking rule (Chapter 14-800) is not in the guide and was not read.",
+  "Historic districts and overlays have their own rules.",
+  "The bathroom and toilet sizes were not found as a minimum room size in the text that was read, so none is given."
+ ],
+ "confidence": "high"
+}

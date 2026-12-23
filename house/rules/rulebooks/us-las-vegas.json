@@ -1,0 +1,35 @@
+{
+ "id": "us-las-vegas",
+ "covers": "City of Las Vegas, zone R-1 (single family residential, lots of 6,500 sq ft and more).",
+ "title": "City of Las Vegas Unified Development Code, Title 19, Section 19.06.070 (city copy of 2023)",
+ "date": "2023-10",
+ "short": "Las Vegas R-1 (LVMC 19.06, 2023)",
+ "url": "https://files.lasvegasnevada.gov/planning/Vegas-Rising/Exhibit-J---UDC.pdf",
+ "source_kind": "official",
+ "gaps": [
+  {"when": {}, "front": 6.096, "rear": 4.572, "side1": 1.524, "side2": 1.524, "quote": 0}
+ ],
+ "limits": [
+  {"when": {}, "cover": 50, "height": 10.668, "quote": 0, "height_quote": 1}
+ ],
+ "parking": [
+  {"when": {}, "cars": 2, "quote": 2}
+ ],
+ "minimums": {},
+ "counts": {},
+ "slabs": false,
+ "quotes": [
+  {"text": "19.06.070 R-1 Single Family Residential District … Max. Lot Coverage Dwelling Units per Lot 50% 1 C. Minimum Front Yard Setback 20 feet D. Minimum Side Yard Setback 5 feet E. Minimum Corner Side Yard Setback 15 feet F. Minimum Rear Yard Setback 15 feet", "english": "", "url": "https://files.lasvegasnevada.gov/planning/Vegas-Rising/Exhibit-J---UDC.pdf", "page": "page 123, Table 1"},
+  {"text": "Stories 2 max B. Flat Roof - Max. Height 35 feet measured to the top of the roof coping C. Pitched Roof - Max. Height 35 feet measured to the midpoint between the eaves and ridgeline of a pitched roof", "english": "", "url": "https://files.lasvegasnevada.gov/planning/Vegas-Rising/Exhibit-J---UDC.pdf", "page": "page 124, Table 3"},
+  {"text": "Minimum On-site Parking Requirement 1 - Single Family Residential 2 unimpeded spaces per dwelling unit", "english": "", "url": "https://files.lasvegasnevada.gov/planning/Vegas-Rising/Exhibit-J---UDC.pdf", "page": "page 125, Table 6"}
+ ],
+ "not_encoded": [
+  "The house may have at most 2 stories.",
+  "On a corner plot the gap to the side street is 15 ft (4.57 m).",
+  "A pitched roof is measured to the middle between eaves and ridge, a flat roof to the top of its edge.",
+  "The city's copy dates from October 2023; later changes were not found.",
+  "Stair sizes were not found in an official text.",
+  "Bathroom and toilet sizes: no minimum floor area was found or encoded; fixture clearances still apply."
+ ],
+ "confidence": "medium"
+}

@@ -225,7 +225,7 @@ fn App.leave_plan_state(mut app: App) -> bool needs { window.Storage, std.sys.Cl
 
 fn App.phone_title(app: App) -> str {
     match app.screen {
-        .Interior(_) => if app.designed_room() is .Some(room) { room.title() } else { "" }
+        .Interior(_) => if app.designed_room() is .Some(room) { room.title(app.design.plan.locale()) } else { "" }
         .Site => "Roads and sun"
         .Review => "Check plan"
         .Measure => "Measure"

@@ -1,0 +1,252 @@
+{
+ "id": "us-new-york",
+ "covers": "New York City. Detached house: district R2, single-family houses only. Semi-detached and row house: district R3-2. Interior lot (not a corner), one home.",
+ "title": "New York City Zoning Resolution, Article II Chapter 3 (last amended 5 December 2024), and New York City Building Code 2022, Chapter 10",
+ "date": "2024-12",
+ "short": "New York City R2 and R3-2 (2024)",
+ "url": "https://zoningresolution.planning.nyc.gov/article-ii/chapter-3",
+ "source_kind": "official",
+ "gaps": [
+  {
+   "when": {
+    "form": [
+     "detached"
+    ]
+   },
+   "front": 4.572,
+   "rear": 6.096,
+   "side1": 1.524,
+   "side2": 1.524,
+   "quote": 0
+  },
+  {
+   "when": {
+    "form": [
+     "semi"
+    ],
+    "width": [
+     0,
+     12.192
+    ]
+   },
+   "front": 4.572,
+   "rear": 9.144,
+   "side1": 0.0,
+   "side2": 1.524,
+   "quote": 1
+  },
+  {
+   "when": {
+    "form": [
+     "semi"
+    ],
+    "width": [
+     12.192,
+     null
+    ]
+   },
+   "front": 4.572,
+   "rear": 6.096,
+   "side1": 0.0,
+   "side2": 1.524,
+   "quote": 1
+  },
+  {
+   "when": {
+    "form": [
+     "row"
+    ],
+    "width": [
+     0,
+     12.192
+    ]
+   },
+   "front": 4.572,
+   "rear": 9.144,
+   "side1": 0.0,
+   "side2": 0.0,
+   "quote": 2
+  },
+  {
+   "when": {
+    "form": [
+     "row"
+    ],
+    "width": [
+     12.192,
+     null
+    ]
+   },
+   "front": 4.572,
+   "rear": 6.096,
+   "side1": 0.0,
+   "side2": 0.0,
+   "quote": 2
+  }
+ ],
+ "limits": [
+  {
+   "when": {
+    "form": [
+     "detached"
+    ],
+    "area": [
+     0,
+     371.61
+    ]
+   },
+   "far": 0.75,
+   "cover": 40,
+   "height": 10.668,
+   "quote": 3
+  },
+  {
+   "when": {
+    "form": [
+     "detached"
+    ],
+    "area": [
+     371.61,
+     null
+    ]
+   },
+   "far": 0.6,
+   "cover": 40,
+   "height": 10.668,
+   "quote": 3
+  },
+  {
+   "when": {
+    "form": [
+     "semi"
+    ],
+    "area": [
+     0,
+     371.61
+    ]
+   },
+   "far": 0.75,
+   "cover": 50,
+   "height": 10.668,
+   "quote": 4
+  },
+  {
+   "when": {
+    "form": [
+     "semi"
+    ],
+    "area": [
+     371.61,
+     null
+    ]
+   },
+   "far": 0.6,
+   "cover": 50,
+   "height": 10.668,
+   "quote": 4
+  },
+  {
+   "when": {
+    "form": [
+     "row"
+    ],
+    "area": [
+     0,
+     371.61
+    ]
+   },
+   "far": 0.75,
+   "cover": 50,
+   "height": 10.668,
+   "quote": 5
+  },
+  {
+   "when": {
+    "form": [
+     "row"
+    ],
+    "area": [
+     371.61,
+     null
+    ]
+   },
+   "far": 0.6,
+   "cover": 50,
+   "height": 10.668,
+   "quote": 5
+  }
+ ],
+ "parking": [],
+ "minimums": {
+  "stair_width": 0.9144,
+  "tread": 0.2286,
+  "riser": 0.20955,
+  "bath_area": 0,
+  "bath_width": 0,
+  "wc_area": 0,
+  "wc_width": 0
+ },
+ "counts": {},
+ "slabs": false,
+ "quotes": [
+  {
+   "text": "R2 R2A R2X R3-1 R3-2 | 15 feet [front yard table]. ... for zoning lots containing only single- or two-family detached residences, two side yards, shall be provided. In R1 Districts the minimum width of each side yard shall be eight feet, and in all other districts, the minimum width shall be five feet. ... For detached and zero lot line buildings, ... a rear yard with a depth of not less than 20 feet shall be provided at every rear lot line on any zoning lot",
+   "english": "",
+   "url": "https://zoningresolution.planning.nyc.gov/article-ii/chapter-3/23-321",
+   "page": "23-321, 23-332(a), 23-342(a)"
+  },
+  {
+   "text": "R2 R2A R2X R3-1 R3-2 | 15 feet [front yard table]. ... for zoning lots containing only single- or two-family semi-detached or zero lot line residences, a side yard with a minimum width of five feet shall be provided. ... for zoning lots with a lot width of less than 40 feet, a rear yard with a depth of not less than 30 feet shall be provided ... for zoning lots with a lot width of 40 feet or greater, ... a rear yard with a depth of not less than 20 feet shall be provided",
+   "english": "",
+   "url": "https://zoningresolution.planning.nyc.gov/article-ii/chapter-3/23-332",
+   "page": "23-321, 23-332(b), 23-342(b)"
+  },
+  {
+   "text": "R2 R2A R2X R3-1 R3-2 | 15 feet [front yard table]. ... for zoning lots containing residences that are not subject to paragraphs (a) or (b) of this Section, no side yards shall be required. ... for zoning lots with a lot width of less than 40 feet, a rear yard with a depth of not less than 30 feet shall be provided ... for zoning lots with a lot width of 40 feet or greater, ... a rear yard with a depth of not less than 20 feet shall be provided",
+   "english": "",
+   "url": "https://zoningresolution.planning.nyc.gov/article-ii/chapter-3/23-332",
+   "page": "23-321, 23-332(c), 23-342(b)"
+  },
+  {
+   "text": "R2A R2 R3A R3X R3-1 R3-2 | 0.75 [floor area ratio, standard zoning lots]. For standard zoning lots with a lot area of 4,000 square feet or more, the maximum residential floor area associated with any single dwelling unit shall not exceed an equivalent floor area ratio of 0.60. ... R1 R2 | 40 | 80 [lot coverage in percent, interior lots, corner lots]. ... These planes start at the maximum permitted height of the perimeter walls and meet at a ridge line of 35 feet above the base plane.",
+   "english": "",
+   "url": "https://zoningresolution.planning.nyc.gov/article-ii/chapter-3/23-21",
+   "page": "23-21, 23-361, 23-421"
+  },
+  {
+   "text": "R2A R2 R3A R3X R3-1 R3-2 | 0.75 [floor area ratio, standard zoning lots]. For standard zoning lots with a lot area of 4,000 square feet or more, the maximum residential floor area associated with any single dwelling unit shall not exceed an equivalent floor area ratio of 0.60. ... R3 | 50 | 80 [lot coverage in percent, interior lots, corner lots]. ... These planes start at the maximum permitted height of the perimeter walls and meet at a ridge line of 35 feet above the base plane.",
+   "english": "",
+   "url": "https://zoningresolution.planning.nyc.gov/article-ii/chapter-3/23-361",
+   "page": "23-21, 23-361, 23-421"
+  },
+  {
+   "text": "R2A R2 R3A R3X R3-1 R3-2 | 0.75 [floor area ratio, standard zoning lots]. For standard zoning lots with a lot area of 4,000 square feet or more, the maximum residential floor area associated with any single dwelling unit shall not exceed an equivalent floor area ratio of 0.60. ... R3 | 50 | 80 [lot coverage in percent, interior lots, corner lots]. ... R3-2 R4: In the districts indicated, for residences not subject to the provisions of Section 23-421, the maximum building height shall be 35 feet.",
+   "english": "",
+   "url": "https://zoningresolution.planning.nyc.gov/article-ii/chapter-3/23-422",
+   "page": "23-21, 23-361, 23-422"
+  },
+  {
+   "text": "within any yards, courts, or other required open areas, such balcony shall: not project by more than one third of the depth of such areas specified above, or a distance greater than seven feet, whichever is less, ... have an aggregate width, at the level of any story, not exceeding 50 percent of the width at that level of the plane surface of the building wall from which it projects",
+   "english": "",
+   "url": "https://zoningresolution.planning.nyc.gov/article-ii/chapter-3/23-62",
+   "page": "23-62; 23-312 keeps balconies out of side yards and 5 feet from the rear lot line"
+  },
+  {
+   "text": "A width of not less than 36 inches (914.4 mm) shall be permitted in ... Dimensions of treads and risers. The maximum riser height shall be 81/4 inches (209.6 mm) and the minimum tread depth shall be 9 inches (228.6 mm) plus nosing",
+   "english": "",
+   "url": "https://www.nyc.gov/assets/buildings/codes-pdf/cons_codes_2022/2022BC_Chapter10_EgressWBwm.pdf",
+   "page": "Building Code 2022, 1011.2 exception 1 and 1011.5.2 exception 4.2"
+  }
+ ],
+ "not_encoded": [
+  "The outside walls may be only 25 ft (7.62 m) high; above that the roof must slope up to the 35 ft (10.67 m) ridge. Only the ridge height is checked.",
+  "Corner lot: one front yard may be 5 ft less (never under 5 ft), and coverage may reach 80%.",
+  "If the house next door stands closer to the street, the front yard may be as shallow as that one.",
+  "Lots less than 95 ft deep that already existed: the rear yard may shrink by 6 inches per missing foot, but not under 10 ft. Narrow old lots may have side yards down to 3 ft.",
+  "A semi-detached house also needs 8 ft of open space between it and the house on the next lot.",
+  "Parking depends on the transit zone on the city map: none in the Inner Transit Zone, one space per home in R2 farther out.",
+  "Other districts have other numbers; R1 needs 20 ft in front and 8 ft at each side.",
+  "The bathroom and toilet sizes were not found as a minimum room size in the text that was read, so none is given."
+ ],
+ "confidence": "high"
+}

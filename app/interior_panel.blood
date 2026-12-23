@@ -1,6 +1,7 @@
 namespace app
 
 const TOILETS: [(Finish, str); 4] = [(.Toilet(.FloorMounted), "Western"), (.Toilet(.WallHung), "Wall hung"), (.Toilet(.SquatPan), "Indian squat"), (.Toilet(.Washlet), "Smart")]
+const TOILETS_ABROAD: [(Finish, str); 3] = [(.Toilet(.FloorMounted), "Standard"), (.Toilet(.WallHung), "Wall hung"), (.Toilet(.Washlet), "Smart")]
 const PAINTS: [(Finish, str); 6] = [(.Paint(.Standard), "Default"), (.Paint(.Chalk), "Chalk"), (.Paint(.Sand), "Sand"), (.Paint(.Celadon), "Celadon"), (.Paint(.Mist), "Mist"), (.Paint(.Rose), "Rose")]
 const FRONTS: [(Finish, str); 4] = [(.Front(.Slab), "Flat"), (.Front(.Shaker), "Shaker"), (.Front(.Fluted), "Fluted"), (.Front(.Handleless), "No pull")]
 const COOKTOPS: [(Finish, str); 2] = [(.Cooktop(.Induction), "Induction"), (.Cooktop(.Gas), "Gas")]
@@ -77,7 +78,7 @@ fn App.layout_page(app: App, mut ui: Ui, mut c: Column, room: house.Space) {
     }
     app.room_looks(mut ui, mut c)
     app.setup_grid(mut ui, mut c, room)
-    if room.kind == .Bath { ui.finish_row(mut c, room, "TOILET", TOILETS, SampleSize { height: 50.0, columns: 4 }) }
+    if room.kind == .Bath { if app.design.plan.locale() == .India { ui.finish_row(mut c, room, "TOILET", TOILETS, SampleSize { height: 50.0, columns: 4 }) } else { ui.finish_row(mut c, room, "TOILET", TOILETS_ABROAD, SampleSize { height: 50.0 }) } }
     let palettes: Vec<(Finish, str)> = [(.Palette(palette), palette.label()) for palette in house.Palette.values()]
     ui.finish_row(mut c, room, "COLOURS & MATERIALS", palettes, SampleSize { height: 50.0, columns: 3 })
     if room.kind != .Garden { app.flooring_choices(mut ui, mut c, room) }
@@ -136,7 +137,7 @@ fn App.fixtures_page(app: App, mut ui: Ui, mut c: Column, room: house.Space, pan
 fn App.stairs_page(app: App, mut ui: Ui, mut c: Column, room: house.Space) {
     let plan = app.design.plan
     let run = plan.stair_run(room)
-    let short = run.tread < EASY_TREAD - house.EPSILON
+    let short = run.tread < plan.plot.least_tread() - house.EPSILON
     ui.words(run.text(plan.metric), c.x, c.y + 10.0, Words { size: 12.5, color: if short { WARNING } else { MUTED }, bold: true, fit: c.w })
     ui.words("Stair shape   /   Entry side", c.x, c.y + 31.0, Words { size: 12.5, bold: true, fit: c.w })
     c.skip(47.0)
@@ -180,7 +181,7 @@ fn kind_plural(kind: house.Kind) -> str {
     match kind {
         .Garden => "gardens"
         .Parking => "parking spaces"
-        .Hall => "halls"
+        .Hall => "living rooms"
         .Stairs => "stairs"
         .Bedroom => "bedrooms"
         .Kitchen => "kitchens"
@@ -255,7 +256,7 @@ fn App.rooms_list(app: App, mut ui: Ui, mut c: Column, room: house.Space) {
             let row = c.take(34.0, 4.0)
             let color = ui.tile(row, .Visit(other.id), other.id == room.id)
             ui.dot(house.point(row.x + 14.0, row.mid_y()), 5.0, canvas.rgb(other.kind.traits().ink))
-            ui.words(other.title(), row.x + 27.0, row.mid_y(), Words { size: 13.0, color, bold: true, fit: row.w - 105.0 })
+            ui.words(other.title(plan.locale()), row.x + 27.0, row.mid_y(), Words { size: 13.0, color, bold: true, fit: row.w - 105.0 })
             ui.words(house.area_text(measured_room(plan, other, app.preferences.inside_sizes).area(), plan.metric), row.right() - 10.0, row.mid_y(), Words { size: 12.0, color: MUTED, align: 1.0 })
         }
         c.skip(6.0)

@@ -1,6 +1,6 @@
 # How the building rules work
 
-Open Rules and search for your state or city. "Rules ready" means the app has a rulebook for it. "No rules yet" means we found no readable rulebook, so you type the numbers yourself. Most states share one rulebook. Cities, hill areas and old towns with their own rules have separate entries.
+Open Rules and search for your city, state or country. "Rules ready" means the app has a rulebook for it. "No rules yet" means we found no readable rulebook, so you type the numbers yourself. In India most states share one rulebook, and cities, hill areas and old towns with their own rules have separate entries. The US has one entry per city. Europe has one entry per country, with separate ones for the German and Austrian states and some cities.
 
 The app fills in the limits for your road width and plot size, and updates them when either changes. Choosing a place never moves your rooms.
 
@@ -41,6 +41,23 @@ The numbers come from the [Unified Development Control and Promotion Regulations
 | Bathrooms | 9.4 | Area and width |
 | Stairs | 9.28, 9.29 | Width, tread and riser for an individual house |
 | Parking | 8.2 | Car spaces needed against the ones that fit |
+
+## United States
+
+Each city entry uses one common zone for single houses, and the panel names it. Your lot may be in another zone with other numbers, so look it up on the city's zoning map first.
+
+Chicago, San Jose, Atlanta, Nashville and Orlando have no rulebook because their code sites block automated reading. The app designs masonry walls and concrete columns everywhere, so it does not draw timber frame walls.
+
+## Europe
+
+Most European towns decide setbacks, height and floor area in a local plan, and that plan comes before the numbers in the app. The app holds the state or national rule that applies where the local plan is silent, mostly the distance to the boundary.
+
+- France: only for towns without their own plan.
+- Sweden: only for plans made before July 1987.
+- Finland: only outside town plans.
+- Italy and Portugal: the gaps come from rules about the distance between windows.
+- Spain, Croatia and Slovenia: only Madrid, Zagreb and Ljubljana.
+- Belgium, Cyprus, Estonia, Ireland, Lithuania, the Netherlands and Romania: no rules yet.
 
 ## What the app does not check
 

@@ -207,7 +207,7 @@ fn Survey.paint_labels(s: Survey, mut c: canvas.Canvas, v: PlanView, f: FloorDra
     for i in 0..s.plan.spaces.len() {
         let room = s.plan.spaces[i]
         if room.floor != f.level || room.kind == .Cutout { continue }
-        let notes = s.room_label(f.draft, i, "${room_number(room)}  ${room.title()}", f.solid)
+        let notes = s.room_label(f.draft, i, "${room_number(room)}  ${room.title(s.plan.locale())}", f.solid)
         let back = f.draft.reserved(notes[0])
         for n in notes { back = back.join(f.draft.reserved(n)) }
         let r = v.rect(back)

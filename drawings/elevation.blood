@@ -24,7 +24,7 @@ struct LevelMark { height: f64, name: str }
 fn Survey.levels(s: Survey, roof: Roof, ridge: f64) -> Vec<LevelMark> {
     let marks: Vec<LevelMark> = [LevelMark { height: 0.0, name: "GROUND LINE" }]
     for level in 0..roof.top + 1 {
-        marks.push(LevelMark { height: floor_height(level), name: if level == 0 { "GROUND FLOOR" } else { std.text.upper(s.plan.floor_title(level)) } })
+        marks.push(LevelMark { height: floor_height(level), name: std.text.upper(s.plan.floor_title(level)) })
     }
     if roof.covers.is_empty() { return marks }
     marks.push(LevelMark { height: roof.base(), name: "ROOF SLAB" })

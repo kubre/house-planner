@@ -1,0 +1,102 @@
+{
+ "id": "fr",
+ "covers": "National rules (règlement national d'urbanisme) for towns and villages without their own plan. Where a plan (PLU) exists, that plan sets the distances.",
+ "title": "Code de l'urbanisme, articles R. 111-16 et R. 111-17 (règlement national d'urbanisme)",
+ "date": "2023-10",
+ "short": "France RNU, R. 111-16 and 111-17",
+ "url": "https://questions.assemblee-nationale.fr/dyn/16/questions/QANR5L16QE6653.pdf",
+ "source_kind": "official",
+ "gaps": [
+  {
+   "when": {
+    "form": [
+     "semi"
+    ]
+   },
+   "front": 0,
+   "rear": {
+    "pct": 50,
+    "of": "height",
+    "min": 3
+   },
+   "side1": 0,
+   "side2": {
+    "pct": 50,
+    "of": "height",
+    "min": 3
+   },
+   "quote": 0
+  },
+  {
+   "when": {
+    "form": [
+     "row"
+    ]
+   },
+   "front": 0,
+   "rear": {
+    "pct": 50,
+    "of": "height",
+    "min": 3
+   },
+   "side1": 0,
+   "side2": 0,
+   "quote": 0
+  },
+  {
+   "when": {},
+   "front": 0,
+   "rear": {
+    "pct": 50,
+    "of": "height",
+    "min": 3
+   },
+   "side1": {
+    "pct": 50,
+    "of": "height",
+    "min": 3
+   },
+   "side2": {
+    "pct": 50,
+    "of": "height",
+    "min": 3
+   },
+   "quote": 0
+  }
+ ],
+ "limits": [],
+ "parking": [],
+ "minimums": {
+  "stair_width": 0,
+  "tread": 0,
+  "riser": 0,
+  "bath_area": 0,
+  "bath_width": 0,
+  "wc_area": 0,
+  "wc_width": 0
+ },
+ "counts": {},
+ "slabs": false,
+ "quotes": [
+  {
+   "text": "À moins que le bâtiment à construire ne jouxte la limite parcellaire, la distance comptée horizontalement de tout point de ce bâtiment au point de la limite parcellaire qui en est le plus rapproché doit être au moins égale à la moitié de la différence d'altitude entre ces deux points, sans pouvoir être inférieure à trois mètres.",
+   "english": "Unless the building touches the plot boundary, every point of it stays away from the nearest point of the boundary by at least half the height difference between the two points, and never less than three metres.",
+   "url": "https://questions.assemblee-nationale.fr/dyn/16/questions/QANR5L16QE6653.pdf",
+   "page": "Article R. 111-17, quoted in the National Assembly, question 6653"
+  },
+  {
+   "text": "la distance comptée horizontalement de tout point de l'immeuble au point le plus proche de l'alignement opposé doit être au moins égale à la différence d'altitude entre ces deux points",
+   "english": "On a public street, every point of the building stays away from the opposite street line by at least the height difference between the two points.",
+   "url": "https://questions.assemblee-nationale.fr/dyn/16/questions/QANR5L16QE6653.pdf",
+   "page": "Article R. 111-16, quoted in the National Assembly, question 6653"
+  }
+ ],
+ "not_encoded": [
+  "Most towns have their own plan (PLU). Its distances, height and coverage replace these numbers.",
+  "The height of the front wall is limited by the street: no point may be higher than its distance to the opposite side of the street (R. 111-16).",
+  "A house may stand on the plot edge itself. Between the edge and 3 m it may not (R. 111-17).",
+  "The town can ask that the house stands on the street line or in line with the houses beside it (R. 111-16).",
+  "The national rules give no number for coverage, floor area or parking."
+ ],
+ "confidence": "medium"
+}

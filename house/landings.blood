@@ -185,7 +185,7 @@ pub fn Plan.with_easier_stairs(p: Plan, index: u64) -> Option<Plan> {
     let run = p.stair_run(p.spaces[index])
     let across = p.spaces[index].facing() % 2 == 1
     let steps = (run.risers - 1).to_f64()
-    let growth = mm(250.0) * steps + mm(1800.0) - run.clear.h
+    let growth = p.plot.least_tread() * steps + mm(1800.0) - run.clear.h
     if growth <= EPSILON { return .None }
     let original = p.full_review()
     for anchor in ANCHORS {
@@ -193,7 +193,7 @@ pub fn Plan.with_easier_stairs(p: Plan, index: u64) -> Option<Plan> {
         if p.resized(index, target, true) is .Some(next) && next.accepts_stairs(original, id, .Tread) { return .Some(next) }
     }
     let site = p.plot.site()
-    let length = mm(250.0) * steps + mm(1900.0 + 2.0 * p.appearance.exterior_mm.to_f64())
+    let length = p.plot.least_tread() * steps + mm(1900.0 + 2.0 * p.appearance.exterior_mm.to_f64())
     let width = if run.folded { 7.5 } else { 4.8 }
     let size = if across { rect(0.0, 0.0, length, width) } else { rect(0.0, 0.0, width, length) }
     if size.w > site.w || size.h > site.h { size = rect(0.0, 0.0, size.h, size.w) }
@@ -202,7 +202,7 @@ pub fn Plan.with_easier_stairs(p: Plan, index: u64) -> Option<Plan> {
     let row = limit((3.0 * (r.mid_y() - site.y) / site.h - 0.5).round(), 0.0, 2.0).to_i32()
     for i in 0i32..9 {
         let .Some(next) = p.with_stairs_at(index, p.plot.stair_spot(size, (row * 3 + column + i) % 9)) else { continue }
-        if next.stair_run(next.spaces[index]).tread < mm(250.0) - EPSILON { continue }
+        if next.stair_run(next.spaces[index]).tread < p.plot.least_tread() - EPSILON { continue }
         next.align_landings(index)
         if next.accepts_stairs(original, id, .Tread) { return .Some(next) }
     }

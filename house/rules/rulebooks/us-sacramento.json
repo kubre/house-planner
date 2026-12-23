@@ -1,0 +1,40 @@
+{
+ "id": "us-sacramento",
+ "covers": "City of Sacramento, zone R-1 (single-unit or duplex dwelling). Plots under 2,900 sq ft follow the missing-middle housing ordinance of 2024.",
+ "title": "Sacramento Planning and Development Code, R-1 standards as summarised by the city (Housing Element 2021 and 2024 summary), with Ordinance 2024-0027",
+ "date": "2024-09",
+ "short": "Sacramento R-1 (Title 17, 2024)",
+ "url": "https://www.cityofsacramento.gov/content/dam/portal/cdd/Planning/Housing/Missing-Middle-Housing/Summary%20of%20MMH%20Interim%20Ordinance.pdf",
+ "source_kind": "official",
+ "gaps": [
+  {"when": {"area": [0, 269.418816], "width": [0, 15.8496]}, "front": 3.81, "rear": 1.2192, "side1": 0.9144, "side2": 0.9144, "quote": 2},
+  {"when": {"area": [0, 269.418816], "width": [15.8496, null]}, "front": 3.81, "rear": 1.2192, "side1": 1.524, "side2": 1.524, "quote": 2},
+  {"when": {"area": [269.418816, null], "width": [0, 15.8496]}, "front": 6.096, "rear": 4.572, "side1": 0.9144, "side2": 0.9144, "quote": 0, "side_quote": 1},
+  {"when": {"area": [269.418816, null], "width": [15.8496, null]}, "front": 6.096, "rear": 4.572, "side1": 1.524, "side2": 1.524, "quote": 0, "side_quote": 1}
+ ],
+ "limits": [
+  {"when": {"area": [0, 580.644]}, "height": 10.668, "quote": 0, "note": "Coverage is 40% or 2,500 sq ft (232 sq m), so it is above 40% on plots this small."},
+  {"when": {"area": [580.644, null]}, "cover": 40, "height": 10.668, "quote": 0}
+ ],
+ "parking": [],
+ "minimums": {"stair_width": 0.9144, "tread": 0.254, "riser": 0.19685},
+ "counts": {},
+ "slabs": false,
+ "quotes": [
+  {"text": "Table H 5-2 Development Standards in Zoning Districts that Permit Housing … 40% or 2,500 … R-1 1 unit per lot SU, D 35 20(1) 15(2) 3 or 5 12.5 … 10- to 25-feet; average of two nearest buildings … 5 feet if abuts alley", "english": "", "url": "https://www.cityofsacramento.gov/content/dam/portal/cdd/Planning/Long-Range/Housing-Element/H5_Sac-HE_Amended_Final_Constraints_Dec142021.pdf", "page": "pages H 5-6 and H 5-7, Table H 5-2: height, front, rear, side, street side, coverage"},
+  {"text": "then the current requirement of 5 feet (or 3 feet if the lot width is less than 52 feet) will remain the same", "english": "", "url": "https://www.cityofsacramento.gov/content/dam/portal/cdd/Planning/Housing/Missing-Middle-Housing/Summary%20of%20MMH%20Interim%20Ordinance.pdf", "page": "page 2, item 6"},
+  {"text": "If there is no other building with a front-yard setback on the same side of the street on the same block as the lot for which the setback is being determined, the front-yard setback is— i. 12.5 feet; … a minimum interior side-yard setback of 5 feet is required unless the lot for which the setback is being determined has a width of less than 52 feet, in which case a minimum interior side-yard setback of 3 feet is required. … If the lot is less than 2,900 square feet, or if the rear lot line abuts a public alley, the minimum rear-yard setback is 4 feet", "english": "", "url": "https://records.cityofsacramento.org/ViewDoc.aspx?ID=s6tFBnt4W+Iqe+LCJXP2moME9slfcypL", "page": "Ordinance 2024-0027 of September 17, 2024, section 6.F, pages 6 to 8"},
+  {"text": "Private stairways shall be constructed with a 7-3/4-inch maximum rise, a 10-inch minimum run, and a 36 inch minimum width. … 2025 CRC, Section R318.7.", "english": "", "url": "https://www.cityofsacramento.gov/content/dam/portal/cdd/Building/Forms/CDD-0250_Residential-Building-Code-Requirements.pdf", "page": "City of Sacramento, Residential Code Requirements, 2025 codes, page 2, item B-16"}
+ ],
+ "not_encoded": [
+  "The front gap is the average of the two nearest houses, between 10 and 25 ft; the file uses the 20 ft of the city's table.",
+  "On plots under 6,250 sq ft (581 sq m) the house may cover 2,500 sq ft (232 sq m), which is more than 40%.",
+  "A side gap next to a street must be 12.5 ft (3.81 m).",
+  "With a public alley behind the plot the rear gap may be 5 ft, or 4 ft under the 2024 ordinance.",
+  "The general plan limits the floor area ratio; that map was not read.",
+  "Owners of larger plots may choose the 2024 ordinance: no coverage limit, but open space and roof slope rules.",
+  "The current text of chapter 17.204 could not be opened, so later changes may be missing. Parking was not read.",
+  "Bathroom and toilet sizes: no minimum floor area was found or encoded; fixture clearances still apply."
+ ],
+ "confidence": "medium"
+}

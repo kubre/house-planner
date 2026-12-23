@@ -1,0 +1,208 @@
+{
+ "id": "us-charlotte",
+ "covers": "Charlotte detached house in the Neighborhood 1 zones by lot size: N1-A from 10,000 sq ft (929 sq m), N1-B from 8,000, N1-C from 6,000, N1-D from 3,500, N1-E below that. Look up your real zone.",
+ "title": "Charlotte Unified Development Ordinance, Article 4 (text of March 2026)",
+ "date": "2026-03",
+ "short": "Charlotte N1-A to N1-E (2026)",
+ "url": "https://admin.charlotteudo.org/assets/19e0d9fd-cbdb-4bf8-abca-e28cd729e147.pdf",
+ "source_kind": "official",
+ "gaps": [
+  {
+   "when": {
+    "area": [
+     0,
+     325.16
+    ]
+   },
+   "front": 3.048,
+   "rear": 6.096,
+   "side1": 1.524,
+   "side2": 1.524,
+   "quote": 0
+  },
+  {
+   "when": {
+    "area": [
+     325.16,
+     557.41
+    ]
+   },
+   "front": 5.1816,
+   "rear": 7.62,
+   "side1": 1.524,
+   "side2": 1.524,
+   "quote": 1
+  },
+  {
+   "when": {
+    "area": [
+     557.41,
+     743.22
+    ]
+   },
+   "front": 5.1816,
+   "rear": 9.144,
+   "side1": 1.524,
+   "side2": 1.524,
+   "quote": 2
+  },
+  {
+   "when": {
+    "area": [
+     743.22,
+     929.03
+    ]
+   },
+   "front": 8.2296,
+   "rear": 10.668,
+   "side1": 1.524,
+   "side2": 1.524,
+   "quote": 3
+  },
+  {
+   "when": {
+    "area": [
+     929.03,
+     null
+    ]
+   },
+   "front": 8.2296,
+   "rear": 12.192,
+   "side1": 1.524,
+   "side2": 1.524,
+   "quote": 4
+  }
+ ],
+ "limits": [
+  {
+   "when": {
+    "area": [
+     0,
+     743.22
+    ]
+   },
+   "cover": 50,
+   "height": 12.192,
+   "quote": 5
+  },
+  {
+   "when": {
+    "area": [
+     743.22,
+     929.03
+    ]
+   },
+   "cover": 50,
+   "height": 14.6304,
+   "quote": 6
+  },
+  {
+   "when": {
+    "area": [
+     929.03,
+     null
+    ]
+   },
+   "cover": 40,
+   "height": 14.6304,
+   "quote": 7
+  }
+ ],
+ "parking": [
+  {
+   "when": {},
+   "cars": 2,
+   "quote": 8
+  }
+ ],
+ "minimums": {
+  "stair_width": 0,
+  "tread": 0,
+  "riser": 0.20955,
+  "bath_area": 0,
+  "bath_width": 0,
+  "wc_area": 0,
+  "wc_width": 0
+ },
+ "counts": {},
+ "slabs": false,
+ "quotes": [
+  {
+   "text": "[N1-E column] Minimum Lot Area – Residential (square feet) 3,000; Min. Front Setback from Street (Measured from Right-of-Way) (feet) 10; Minimum Side Setback (feet) 5; Minimum Rear Setback (feet) 20",
+   "english": "",
+   "url": "https://admin.charlotteudo.org/assets/19e0d9fd-cbdb-4bf8-abca-e28cd729e147.pdf",
+   "page": "Table 4-1 and Table 4-2, pages 4-2 and 4-3"
+  },
+  {
+   "text": "[N1-D column] Minimum Lot Area – Residential (square feet) 3,500; Min. Front Setback from Street (Measured from Right-of-Way) (feet) 17; Minimum Side Setback (feet) 5; Minimum Rear Setback (feet) 25",
+   "english": "",
+   "url": "https://admin.charlotteudo.org/assets/19e0d9fd-cbdb-4bf8-abca-e28cd729e147.pdf",
+   "page": "Table 4-1 and Table 4-2, pages 4-2 and 4-3"
+  },
+  {
+   "text": "[N1-C column] Minimum Lot Area – Residential (square feet) 6,000; Min. Front Setback from Street (Measured from Right-of-Way) (feet) 17; Minimum Side Setback (feet) 5; Minimum Rear Setback (feet) 30",
+   "english": "",
+   "url": "https://admin.charlotteudo.org/assets/19e0d9fd-cbdb-4bf8-abca-e28cd729e147.pdf",
+   "page": "Table 4-1 and Table 4-2, pages 4-2 and 4-3"
+  },
+  {
+   "text": "[N1-B column] Minimum Lot Area – Residential (square feet) 8,000; Min. Front Setback from Street (Measured from Right-of-Way) (feet) 27; Minimum Side Setback (feet) 5; Minimum Rear Setback (feet) 35",
+   "english": "",
+   "url": "https://admin.charlotteudo.org/assets/19e0d9fd-cbdb-4bf8-abca-e28cd729e147.pdf",
+   "page": "Table 4-1 and Table 4-2, pages 4-2 and 4-3"
+  },
+  {
+   "text": "[N1-A column] Minimum Lot Area – Residential (square feet) 10,000; Min. Front Setback from Street (Measured from Right-of-Way) (feet) 27; Minimum Side Setback (feet) 5; Minimum Rear Setback (feet) 40",
+   "english": "",
+   "url": "https://admin.charlotteudo.org/assets/19e0d9fd-cbdb-4bf8-abca-e28cd729e147.pdf",
+   "page": "Table 4-1 and Table 4-2, pages 4-2 and 4-3"
+  },
+  {
+   "text": "Maximum Building Coverage (%): Lots Less than 10,000 square feet: 50. Maximum Building Height – Residential (feet): N1-C 40, N1-D 40, N1-E 40",
+   "english": "",
+   "url": "https://admin.charlotteudo.org/assets/19e0d9fd-cbdb-4bf8-abca-e28cd729e147.pdf",
+   "page": "Table 4-1 and Table 4-3, pages 4-2 and 4-4"
+  },
+  {
+   "text": "Maximum Building Coverage (%): Lots Less than 10,000 square feet: 50. Maximum Building Height – Residential (feet): N1-B 48",
+   "english": "",
+   "url": "https://admin.charlotteudo.org/assets/19e0d9fd-cbdb-4bf8-abca-e28cd729e147.pdf",
+   "page": "Table 4-1 and Table 4-3, pages 4-2 and 4-4"
+  },
+  {
+   "text": "Maximum Building Coverage (%): Lots 10,000 square feet and greater: 40. Maximum Building Height – Residential (feet): N1-A 48",
+   "english": "",
+   "url": "https://admin.charlotteudo.org/assets/19e0d9fd-cbdb-4bf8-abca-e28cd729e147.pdf",
+   "page": "Table 4-1 and Table 4-3, pages 4-2 and 4-4"
+  },
+  {
+   "text": "Dwelling – Single-Family | [Tier 1, Neighborhood 1 Zoning Districts, Minimum] 2/dwelling unit",
+   "english": "",
+   "url": "https://admin.charlotteudo.org/assets/19e0d9fd-cbdb-4bf8-abca-e28cd729e147.pdf",
+   "page": "Table 19-1"
+  },
+  {
+   "text": "No such extension shall encroach into the rear setback more than 25% of the depth of the required rear setback. No such extension shall be more than 50% of the width of the dwelling at the rear building line.",
+   "english": "",
+   "url": "https://admin.charlotteudo.org/assets/19e0d9fd-cbdb-4bf8-abca-e28cd729e147.pdf",
+   "page": "Section 18.2.B.3; Table 18-1 does not permit a balcony in the front or side setback"
+  },
+  {
+   "text": "R311.7.5.1 Risers. The riser height shall be not more than 81/4 inches.",
+   "english": "",
+   "url": "https://www.ncosfm.gov/residential/0311751-risers-adjoining-cross-sloped-paved-surface/open",
+   "page": "North Carolina Residential Code, State Fire Marshal interpretation"
+  }
+ ],
+ "not_encoded": [
+  "A front setback drawn on the recorded plat of the lot replaces the number given here.",
+  "On a street that is already built up, the house may instead stand at or behind the average of the two closest houses, but never closer than 10 ft.",
+  "Corner lot: 13.5 ft (N1-A, N1-B) or 10 ft (N1-C, N1-D, N1-E) on the second street.",
+  "On an arterial street the front gap is measured from 2 ft behind the future sidewalk.",
+  "Zone N1-F (row houses and small apartment houses) is left out.",
+  "No floor area ratio is set.",
+  "The smallest stair width and step depth of the state residential code were not found in an open official text, so the program does not check stairs.",
+  "The bathroom and toilet sizes were not found as a minimum room size in the text that was read, so none is given."
+ ],
+ "confidence": "high"
+}

@@ -30,7 +30,7 @@ fn App.neighbour_shown(app: App, room: house.Space) -> Option<i32> {
 fn App.shared_wall_page(app: App, mut ui: Ui, mut c: Column, room: house.Space, side: house.Side, id: i32) {
     let plan = app.design.plan
     let next = plan.space(id) ?? return
-    ui.words("${side.title()} wall shared with ${next.title()}", c.x, c.y + 13.0, Words { size: 14.5, bold: true, fit: c.w })
+    ui.words("${side.title()} wall shared with ${next.title(plan.locale())}", c.x, c.y + 13.0, Words { size: 14.5, bold: true, fit: c.w })
     c.skip(31.0)
     if plan.link_position(room.id, id) is .Some(link) {
         if plan.door(room, next, plan.links[link].door) is .Some(_) { ui.button(c.take(40.0, 8.0), .Interior(.PickDoorway(id)), Button { title: "Edit connecting door" }) }
@@ -40,8 +40,8 @@ fn App.shared_wall_page(app: App, mut ui: Ui, mut c: Column, room: house.Space, 
     let there = plan.windows(next)[side.index()]
     let entry = plan.front_entry()
     let entrance = if entry is .Some(e) { e.room == id && e.door.side == side } else { room.floor == 0 && plan.placed_entry(id, side) is .Some(_) }
-    if there.window_space <= 0.0 && !entrance { return ui.button(c.take(40.0), .Interior(.Visit(id)), Button { title: "Go to ${next.title()}", look: .Solid }) }
-    ui.line_of(mut c, "${next.title()}   ·   Outside wall", MUTED, true)
+    if there.window_space <= 0.0 && !entrance { return ui.button(c.take(40.0), .Interior(.Visit(id)), Button { title: "Go to ${next.title(plan.locale())}", look: .Solid }) }
+    ui.line_of(mut c, "${next.title(plan.locale())}   ·   Outside wall", MUTED, true)
     c.skip(6.0)
     let options: Vec<Choice> = []
     if there.window_space > 0.0 { options.push(Choice { title: if there.window is .Some(_) { "Window" } else { "Add window" }, action: .Interior(.PickOpening(Opening { room: id, side })), solid: true }) }
@@ -195,7 +195,7 @@ fn App.entrance_page(app: App, mut ui: Ui, mut c: Column, room: house.Space, sid
 fn App.doorway_page(app: App, mut ui: Ui, mut c: Column, room: house.Space, link: u64, door: house.Door, wall: WallPick) {
     let plan = app.design.plan
     let other = plan.space(wall.other ?? return) ?? return
-    ui.words("${room.title()}  /  ${other.title()}", c.x, c.y + 14.0, Words { size: 15.0, bold: true, fit: c.w })
+    ui.words("${room.title(plan.locale())}  /  ${other.title(plan.locale())}", c.x, c.y + 14.0, Words { size: 15.0, bold: true, fit: c.w })
     c.skip(38.0)
     app.door_controls(mut ui, mut c, room, other, door, plan.links[link].door)
     app.door_distances(mut ui, c, wall, door)

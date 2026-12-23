@@ -169,7 +169,7 @@ fn Survey.cut_room(s: Survey, mut c: Section, i: u64) {
     let rises = room.kind == .Stairs && s.plan.flight(room, .Above) is .Some(_)
     if rises || (room.kind == .Stairs && s.plan.flight(room, .Below) is .None) { s.cut_stairs(mut c, room) }
     for at_end in [false, true] { s.cut_end_wall(mut c, i, at_end) }
-    let name = std.text.upper(room.title())
+    let name = std.text.upper(room.title(s.plan.locale()))
     if !enclosed {
         if room.floor > 0 { c.draft.masked_note(house.point(across.middle(), -(floor + 1.9)), name, 2.2) }
         else if s.plan.floors > 1 { c.draft.masked_note(house.point(across.middle(), -4.5), name, 2.4) }

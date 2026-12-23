@@ -20,11 +20,11 @@ fn nothing() -> Refusal { Refusal { text: "" } }
 
 fn added_room(before: house.Plan, move plan: house.Plan, id: i32) -> Outcome {
     plan.match_home_style(id)
-    let kind = if plan.space(id) is .Some(room) { room.kind.name() } else { "" }
+    let kind = if plan.space(id) is .Some(room) { room.kind.label(plan.locale()) } else { "" }
     let moved = moved_rooms(before, plan)
     let note: Option<str> = .None
     if moved.len() == 1 && plan.spaces.len() == before.spaces.len() + 1 && before.space(moved[0]) is .Some(room) {
-        note = .Some("Split ${room.title()} to make room for $kind. Undo to restore it.")
+        note = .Some("Split ${room.title(plan.locale())} to make room for $kind. Undo to restore it.")
     } else if moved.len() > 0 {
         note = .Some("Fitted the rooms together to add $kind. Undo to go back.")
     }
@@ -116,7 +116,7 @@ fn Design.with_room_turned(d: Design) -> Outcome fails { Refusal } {
     } }
     let note: Option<str> = match turned.changed.len() {
         0 => .None
-        1 => if d.plan.space(turned.changed[0]) is .Some(room) { .Some("Turned. ${room.title()} changed size to make room.") } else { .None }
+        1 => if d.plan.space(turned.changed[0]) is .Some(room) { .Some("Turned. ${room.title(d.plan.locale())} changed size to make room.") } else { .None }
         n => .Some("Turned. $n other spaces changed size to make room.")
     }
     Outcome { plan: turned.plan, selected: d.selected, note }
