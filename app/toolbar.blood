@@ -104,24 +104,32 @@ fn App.draw_tabs(app: App, mut ui: Ui) {
     ui.tab(house.rect(slot * 3.0 + 16.0, 47.0, slot + 4.0, 39.0), "Rooms", .ShowPage(.Rooms), !site && app.page == .Rooms)
 }
 
+fn floor_slot(plan: house.Plan, room: f64) -> Option<f64> {
+    let slot = (room / plan.floors.to_f64()).min(96.0)
+    if slot < 50.0 || plan.floors > 7 { .None } else { .Some(slot) }
+}
+
+fn floors_width(plan: house.Plan, slot: Option<f64>) -> f64 { if slot is .Some(w) { plan.floors.to_f64() * w } else { 242.0 } }
+
+fn Ui.floor_tabs(mut ui: Ui, x: f64, slot: Option<f64>, plan: house.Plan, floor: i32) {
+    let .Some(w) = slot else { return ui.floor_stepper(house.rect(x, 51.0, 236.0, 32.0), plan, floor) }
+    for i in 0..plan.floors {
+        let name = plan.level_name(i)
+        let short = if i == 0 { "G" } else { "$i" }
+        ui.button(house.rect(x + i.to_f64() * w, 51.0, w - 3.0, 32.0), .Floor(.Show(i)), Button { title: if w < 63.0 { short } else { name.clone() }, look: .Plain, active: floor == i, tip: name })
+    }
+}
+
 fn App.draw_floor_tabs(app: App, mut ui: Ui) {
     let plan = app.design.plan
     let area = app.plan_area()
     let add_width: f64 = 36.0
     let roof_width: f64 = if !plan.spaces.is_empty() && plan.roof_floor() is .None { 92.0 } else { 0.0 }
-    let floors = plan.floors.to_f64()
-    let slot = ((area.w - 214.0 - add_width - roof_width) / floors).min(96.0)
-    let many = slot < 50.0 || plan.floors > 7
-    let tabs_width = if many { 242.0 } else { floors * slot }
+    let slot = floor_slot(plan, area.w - 214.0 - add_width - roof_width)
+    let tabs_width = floors_width(plan, slot)
     ui.card(house.rect(area.x + 5.0, 49.0, tabs_width + add_width + roof_width + 6.0, 38.0))
     let x = area.x + 6.0
-    if many { ui.floor_stepper(house.rect(x, 51.0, 236.0, 32.0), plan, app.design.floor) } else {
-        for i in 0..plan.floors {
-            let name = plan.level_name(i)
-            let short = if i == 0 { "G" } else { "$i" }
-            ui.button(house.rect(x + i.to_f64() * slot, 51.0, slot - 3.0, 32.0), .Floor(.Show(i)), Button { title: if slot < 63.0 { short } else { name.clone() }, look: .Plain, active: app.design.floor == i, tip: name })
-        }
-    }
+    ui.floor_tabs(x, slot, plan, app.design.floor)
     ui.button(house.rect(x + tabs_width, 51.0, add_width - 4.0, 32.0), .Floor(.Add), Button { icon: .Some(.Add), look: .Plain, tip: "Add a floor" })
     if roof_width > 0.0 { ui.button(house.rect(x + tabs_width + add_width, 51.0, roof_width - 4.0, 32.0), .Floor(.Terrace), Button { title: "Roof", icon: .Some(.Stair), look: .Plain, tip: "Add the roof, with stairs up to it" }) }
 }
@@ -153,10 +161,15 @@ fn App.draw_plan_header(app: App, mut ui: Ui) {
         else { "${if plan.plot.has_estimates() { "≈ " } else { "" }}${house.area_text(plan.plot.buildable_area(), plan.metric)} inside setbacks" }
     let crowded = !flat && !plan.spaces.is_empty() && app.idea is .None
     if app.has_tools_above() { return ui.words(if land { "Click or drag an edge" } else { "$total  ·  Click an edge" }, area.mid_x() + 10.0, 67.0, Words { size: 13.0, color: MUTED, bold: true, align: 0.5, fit: area.w - 400.0 }) }
-    ui.words(hint, area.mid_x(), 67.0, Words { size: 13.0, color: if crowded { ACCENT } else { MUTED }, bold: true, align: 0.5, fit: area.w - (if crowded { 330.0 } else { 40.0 }) })
-    if !crowded { return }
-    let next = (app.design.floor + 1) % plan.floors
-    ui.button(house.rect(area.x + 9.0, 51.0, 112.0, 32.0), if plan.floors > 1 { .Floor(.Show(next)) } else { .ShowPage(.Rooms) }, Button { title: plan.level_name(app.design.floor), icon: .Some(.Floor), look: .Plain, tip: if plan.floors > 1 { "View the next floor" } else { "Edit rooms" } })
+    if !crowded { return ui.words(hint, area.mid_x(), 67.0, Words { size: 13.0, color: MUTED, bold: true, align: 0.5, fit: area.w - 40.0 }) }
+    let slot = floor_slot(plan, area.w - 370.0)
+    let left = area.x + 6.0 + (if plan.floors > 1 { floors_width(plan, slot) } else { 0.0 })
+    let right = ui.width - 139.0
+    if plan.floors > 1 {
+        ui.line(house.point(area.x + 1.0, 55.0), house.point(area.x + 1.0, 79.0), EDGE)
+        ui.floor_tabs(area.x + 6.0, slot, plan, app.design.floor)
+    }
+    ui.words(hint, (left + right) * 0.5, 67.0, Words { size: 13.0, color: ACCENT, bold: true, align: 0.5, fit: right - left - 20.0 })
     ui.button(house.rect(ui.width - 139.0, 51.0, 130.0, 32.0), .Open(.Ideas), Button { title: "House ideas", icon: .Some(.Home), look: .Plain })
 }
 
