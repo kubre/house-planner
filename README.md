@@ -1,12 +1,12 @@
 # House Planner
 
-House Planner 3.5 lets you start with the land area alone. The Android app, the offline web page and the desktop app use the same C++ geometry, room editor, 3D renderer and editable plan files.
+House Planner 3.6 lets you start with the land area alone. The Android app, the offline web page and the desktop app use the same C++ geometry, room editor, 3D renderer and editable plan files.
 
 ## Start here
 
 Open `HousePlanner.html` in a browser with WebAssembly, or install `HousePlanner.apk` on an Android 8 or later ARM64 or x86-64 device. The web page includes the program, fonts and examples. You can disconnect from the network after you download it.
 
-1. On a phone, open **Files → Examples**. On a large screen, use **My plans → Examples**. Select **Two-bedroom home**. Choose **Compare** first to see the two plans at the same scale. Change floors with the arrows.
+1. On a phone, open **Files → Examples**. On a large screen, use **My plans → Examples**. Select **Two-bedroom home**. Choose **Compare** first to see the two plans at the same scale. Change floors with the arrows, or choose **3D** to see both homes side by side.
 2. Drag the compass to point north. Click the compass to enter degrees clockwise from the top. Open **Details → Site**. Select a side to change the gap. **Roads** opens the controls for road width, adjoining land and buildings. **Direct sunlight** uses the north direction, latitude, date and solar time. Solar time can differ from local clock time.
 3. Select **Room sizes** and go to **First**. Compare **Plan** and **Inside**. Select a room name to edit it. Select the eye in its row to start a walk in that room. Try the kitchen. Use **Person** to see the figure, or **Eyes** for the view at eye level. Select **Exit** to see that floor in 3D.
 4. Use **Details → Guide** for shortcuts to the stairs, land, sunlight, house ideas and furnishings. Choose **Save** to keep a version in **My plans**. Export an editable file for a separate backup.
@@ -170,7 +170,8 @@ The front setback stays on the lower edge of the plan when you move a road. The 
 
 Point at a room, or drag its wall, to see what the space allows: seats at the table, the bed size, the clear floor in a kitchen or the depth of a stair step. These notes describe the furniture shown and do not replace a professional check.
 
-- Select a room, then one of the six colours to restyle it. **Whole home** applies that style to every room. In **3D**, each furnished floor shows the six styles on your own rooms, and one click restyles the whole home.
+- Select a room, then one of the six colours to restyle it. **Whole home** applies that style to every room. In **3D**, each furnished floor shows the six styles on your own rooms, and one click restyles the whole home. A room you add later takes the style of the home.
+- When you turn a room or move a wall, furniture you have not arranged yourself turns to keep doorways clear.
 - Double-click a selected room to open its room editor.
 - Drag an outside wall of a room to resize it. Change setbacks in **Rules**.
 - Select a road on the drawing to change it. Select a room to return to it.

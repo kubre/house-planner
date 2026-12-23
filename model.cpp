@@ -12,6 +12,8 @@ static cairo_surface_t *designPictures[pageSize];
 static Plan picturedDesigns[pageSize];
 static unsigned long long designPictured;
 static bool designsWaiting;
+static cairo_surface_t *comparedPictures[2];
+static Plan picturedComparison[2];
 static cairo_surface_t *motionImage;
 static cairo_surface_t *sunImage;
 static cairo_surface_t *styleImages,*homeImages;
@@ -2192,6 +2194,10 @@ void releaseModel() {
         if (image) cairo_surface_destroy(image);
         image=nullptr;
     }
+    for (auto &image:comparedPictures) {
+        if (image) cairo_surface_destroy(image);
+        image=nullptr;
+    }
     free(scene.samples);
     for (auto &faces:bandFaces) faces.release();
     scene.triangles.count=apertures.count=0;
@@ -2279,6 +2285,16 @@ bool drawDesignPicture(int index,Rect frame) {
         return drawn;
     }
     return housePicture(plan,picture,frame,268,206,plan.floors==1 ? FloorCutaway : HouseExterior);
+}
+
+bool drawComparedHome(int side,const Plan &plan,Rect frame) {
+    cairo_surface_t *&picture=comparedPictures[side];
+    if (!samePlan(picturedComparison[side],plan,false)) {
+        if (picture) cairo_surface_destroy(picture);
+        picture=nullptr;
+        picturedComparison[side]=plan;
+    }
+    return plan.spaces.count && housePicture(plan,picture,frame,720,560,plan.floors==1 ? FloorCutaway : HouseExterior);
 }
 
 static bool quickPicture;

@@ -407,12 +407,14 @@ void illuminate(const Scene &s,int start,int end) {
                 blue+=(rgb&255)*(stop-i);
                 i=stop;
             }
+            unsigned alpha=255*count;
             if (first) {
+                alpha-=(255-(out[x]>>24))*first;
                 red+=(out[x]>>16&255)*first;
                 green+=(out[x]>>8&255)*first;
                 blue+=(out[x]&255)*first;
             }
-            out[x]=0xff000000u|(((red+count/2)/count)<<16)|(((green+count/2)/count)<<8)|((blue+count/2)/count);
+            out[x]=((alpha/count)<<24)|(((red+count/2)/count)<<16)|(((green+count/2)/count)<<8)|((blue+count/2)/count);
         }
     }
 }

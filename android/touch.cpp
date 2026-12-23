@@ -775,17 +775,21 @@ static void compareFiles(double width,double height) {
     bool landscape=width>=height;
     int count=copy.floors>app.plan.floors ? copy.floors : app.plan.floors;
     double bar=landscape ? 52 : 102;
+    bool pictured=app.comparisonFloor<0;
+    Rect floors;
     fill({0,0,width,bar},graphite);
     commandButton({6,5,95,42},BrowsePlans,FileIcon,showingHistory ? "History" : showingExamples ? "Examples" : "Files");
     button({width-105,5,99,42},SelectPlan,app.comparedPlan,CheckIcon,showingHistory ? "Restore" : "Open",false,true);
     if (landscape) {
         fill({width*.5-140,4,280,44},paper,5);
-        floorNavigation({width*.5-138,6,276,40},CompareFloor,app.comparisonFloor,count);
+        floors={width*.5-138,6,276,40};
     } else {
         label("Compare",width*.5-6,25,16,paper,true,.5,width-202);
         fill({0,52,width,50},paper);
-        floorNavigation({10,56,width-20,42},CompareFloor,app.comparisonFloor,count);
+        floors={10,56,width-20,42};
     }
+    floorNavigation({floors.x,floors.y,floors.w-68,floors.h},CompareFloor,pictured ? 0 : app.comparisonFloor,count,!pictured);
+    button({right(floors)-62,floors.y,62,floors.h},CompareFloor,pictured ? 0 : -1,NoIcon,"3D",pictured,false,true);
     double gap=7;
     Rect panel={gap,bar+gap,landscape ? (width-3*gap)*.5 : width-2*gap,
                 landscape ? height-bar-2*gap-30 : (height-bar-3*gap-30)*.5};
@@ -803,7 +807,8 @@ static void compareFiles(double width,double height) {
         label(summary,panel.x+10,panel.y+35,12.5,muted,false,0,panel.w-20);
         Rect frame={panel.x+4,panel.y+49,panel.w-8,panel.h-53};
         fill(frame,canvas,3);
-        if (app.comparisonFloor<plan.floors) {
+        if (pictured) drawComparedHome(i,plan,frame);
+        else if (app.comparisonFloor<plan.floors) {
             int targets=app.targetCount;
             drawComparisonFloor(plan,app.comparisonFloor,frame,scale);
             app.targetCount=targets;
@@ -811,7 +816,7 @@ static void compareFiles(double width,double height) {
         if (landscape) panel.x+=panel.w+gap;
         else panel.y+=panel.h+gap;
     }
-    label("Same scale   ·   Open to edit the selected plan",width*.5,height-17,12.5,muted,true,.5,width-18);
+    label(pictured ? "Open to edit the selected plan" : "Same scale   ·   Open to edit the selected plan",width*.5,height-17,12.5,muted,true,.5,width-18);
 }
 
 static void keypad(Rect r) {

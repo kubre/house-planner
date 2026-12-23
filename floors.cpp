@@ -68,13 +68,13 @@ static void levelStep(Rect r,Action action,int value,bool next) {
     cairo_restore(pen);
 }
 
-void floorNavigation(Rect r,Action action,int level,int floors) {
+void floorNavigation(Rect r,Action action,int level,int floors,bool selected) {
     double w=fmin(r.h+6,43);
     levelStep({r.x,r.y,w,r.h},level ? action : None,level-1,false);
     levelStep({right(r)-w,r.y,w,r.h},level+1<floors ? action : None,level+1,true);
     char title[52];
     snprintf(title,sizeof(title),"%s  /  %d",levelName(level),floors);
-    button({r.x+w+4,r.y,r.w-2*w-8,r.h},BrowseFloors,action,FloorIcon,title,true,false,true,"Choose a floor");
+    button({r.x+w+4,r.y,r.w-2*w-8,r.h},BrowseFloors,action,FloorIcon,title,selected,false,true,"Choose a floor");
 }
 
 static void roomLocation(const Plot &plot,Rect room,Rect frame) {

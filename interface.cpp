@@ -2362,13 +2362,17 @@ static void comparePlans(double width, double height) {
     button({width-176,15,154,42},SelectPlan,app.comparedPlan,CheckIcon,showingHistory ? "Restore" : "Open copy",false,true);
     line(0,71.5,width,71.5,edge);
     int count=copy.floors>app.plan.floors ? copy.floors : app.plan.floors;
-    double slot=fmin(146,(width-62)/count);
-    Rect levels={(width-slot*count)*.5-5,89,slot*count+10,49};
-    if (count>7 || slot<75) floorNavigation({width*.5-139,94,278,39},CompareFloor,app.comparisonFloor,count);
-    else {
+    bool pictured=app.comparisonFloor<0;
+    double slot=fmin(146,(width-62)/(count+1));
+    Rect levels={(width-slot*(count+1))*.5-5,89,slot*(count+1)+10,49};
+    if (count>7 || slot<75) {
+        floorNavigation({width*.5-179,94,278,39},CompareFloor,pictured ? 0 : app.comparisonFloor,count,!pictured);
+        button({width*.5+105,94,74,39},CompareFloor,pictured ? 0 : -1,NoIcon,"3D",pictured,false,true);
+    } else {
         card(levels,12);
-        for (int i=0;i<count;++i)
-            button({levels.x+5+i*slot,levels.y+5,slot,39},CompareFloor,i,NoIcon,levelName(i),i==app.comparisonFloor);
+        for (int i=0;i<=count;++i)
+            button({levels.x+5+i*slot,levels.y+5,slot,39},CompareFloor,i<count ? i : -1,NoIcon,i<count ? levelName(i) : "3D",
+                   app.comparisonFloor==(i<count ? i : -1));
     }
     Rect panel={22,154,(width-62)*.5,height-206};
     double scale=fmin((panel.w-104)/fmax(app.plan.plot.width,copy.plot.width),
@@ -2391,11 +2395,12 @@ static void comparePlans(double width, double height) {
         label(summary,panel.x+22,panel.y+82,14,muted,false,0,panel.w-44);
         Rect frame={panel.x+10,panel.y+102,panel.w-20,panel.h-112};
         fill(frame,canvas,10);
-        if (app.comparisonFloor<plan.floors) drawComparisonFloor(plan,app.comparisonFloor,frame,scale);
+        if (pictured) drawComparedHome(i,plan,frame);
+        else if (app.comparisonFloor<plan.floors) drawComparisonFloor(plan,app.comparisonFloor,frame,scale);
         else label("This plan has no floor at this level.",midX(frame),midY(frame),15,muted,true,.5,frame.w-35);
         panel.x+=panel.w+18;
     }
-    label(app.error && app.messageUntil>now() ? app.message : "Both plans use the same scale.",width*.5,height-26,14,muted,false,.5);
+    label(app.error && app.messageUntil>now() ? app.message : pictured ? "" : "Both plans use the same scale.",width*.5,height-26,14,muted,false,.5);
 }
 
 static void plansMenu(double width, double height) {
