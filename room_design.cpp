@@ -311,7 +311,7 @@ static void cataloguePanel(Rect r,const Space &room,bool compact) {
     int groups=enclosed(room) ? Rooftop : collectionCount;
     const char *heading=v.swap ? "Swap furniture" : "Add furniture";
     label(heading,x,y+18,16,ink,true,0,w-85);
-    button({right(r)-66,y,66,37},CloseCatalogue,0,NoIcon,"Back",false,false,true);
+    button({right(r)-66,y,66,37},compact && v.collections ? ShowCollections : CloseCatalogue,0,NoIcon,"Back",false,false,true);
     y+=43;
     if (!compact || v.collections) {
         int columns=compact ? 3 : 2;
@@ -320,11 +320,7 @@ static void cataloguePanel(Rect r,const Space &room,bool compact) {
             Rect cell=optionCell({x,y+i/columns*stride,w,stride-4},i%columns,columns,4);
             button(cell,SelectCollection,i,NoIcon,collections[i],v.collection==i,false,true);
         }
-        if (compact) {
-            Rect back=optionCell({x,y+3*stride,w,stride-4},2,3,4);
-            button(back,ShowCollections,0,NoIcon,"Return",false,true);
-            return;
-        }
+        if (compact) return;
         y+=(groups+1)/2*stride+10;
     } else {
         button({x,y,42,40},SelectCollection,(v.collection+groups-1)%groups,NoIcon,"‹",false,false,true);
