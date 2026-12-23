@@ -1,0 +1,282 @@
+namespace canvas
+
+@derive(Copy)
+struct Face {
+    glyphs: u64 = 0
+    places: u64 = 0
+    advances: u64 = 0
+    advance_count: u64 = 0
+    glyph_count: u64 = 0
+    segments: u64 = 0
+    segment_count: u64 = 0
+    long_places: bool = false
+}
+
+const UNITS: f64 = 2048.0
+const REGULAR_FACE: Face = face(REGULAR)
+const BOLD_FACE: Face = face(BOLD)
+
+fn word(data: [u8], at: u64) -> u64 { data[at].to_u64() << 8 | data[at + 1].to_u64() }
+fn long(data: [u8], at: u64) -> u64 { word(data, at) << 16 | word(data, at + 2) }
+fn short(data: [u8], at: u64) -> f64 { word(data, at).to_i16().to_f64() }
+
+fn table(data: [u8], name: [u8]) -> u64 {
+    for i in 0..word(data, 4) {
+        let entry = 12 + i * 16
+        if data[entry..entry + 4].eq(name) { return long(data, entry + 8) }
+    }
+    0
+}
+
+fn face(data: [u8]) -> Face {
+    let map = table(data, b"cmap")
+    let found = Face {
+        glyphs: table(data, b"glyf")
+        places: table(data, b"loca")
+        advances: table(data, b"hmtx")
+        advance_count: word(data, table(data, b"hhea") + 34)
+        glyph_count: word(data, table(data, b"maxp") + 4)
+        long_places: word(data, table(data, b"head") + 50) == 1
+    }
+    for i in 0..word(data, map + 2) {
+        let part = map + long(data, map + 4 + i * 8 + 4)
+        if word(data, part) == 4 {
+            found.segments = part + 14
+            found.segment_count = word(data, part + 6) / 2
+        }
+    }
+    found
+}
+
+fn Face.glyph(f: Face, data: [u8], code: u32) -> u64 {
+    let low: u64 = 0
+    let high = f.segment_count
+    if code < 127 { high = 1 }
+    while low < high {
+        let middle = (low + high) / 2
+        if word(data, f.segments + middle * 2) < code { low = middle + 1 } else { high = middle }
+    }
+    if low == f.segment_count { return 0 }
+    let starts = f.segments + f.segment_count * 2 + 2
+    let start = word(data, starts + low * 2)
+    if code < start { return 0 }
+    let shift = word(data, starts + (f.segment_count + low) * 2)
+    let offset_at = starts + (f.segment_count * 2 + low) * 2
+    let offset = word(data, offset_at)
+    if offset == 0 { return (code.to_u64() + shift) & 0xffff }
+    let glyph = word(data, offset_at + offset + (code.to_u64() - start) * 2)
+    if glyph == 0 { 0 } else { (glyph + shift) & 0xffff }
+}
+
+fn Face.advance(f: Face, data: [u8], glyph: u64) -> u64 {
+    word(data, f.advances + std.num.min(glyph, f.advance_count - 1) * 4)
+}
+
+fn Face.place(f: Face, data: [u8], glyph: u64) -> (u64, u64) {
+    if glyph >= f.glyph_count { return (0, 0) }
+    if f.long_places { return (long(data, f.places + glyph * 4), long(data, f.places + glyph * 4 + 4)) }
+    (word(data, f.places + glyph * 2) * 2, word(data, f.places + glyph * 2 + 2) * 2)
+}
+
+@derive(Copy)
+struct Part {
+    glyph: u64
+    matrix: Matrix
+    at: u64
+}
+
+fn composite_part(data: [u8], at: u64) -> (Part, bool) {
+    let flags = word(data, at)
+    let next = at + 4
+    let x: f64 = 0.0
+    let y: f64 = 0.0
+    if flags & 1 != 0 {
+        x = short(data, next)
+        y = short(data, next + 2)
+        next += 4
+    } else {
+        x = data[next].to_i8().to_f64()
+        y = data[next + 1].to_i8().to_f64()
+        next += 2
+    }
+    let m = Matrix { x, y }
+    if flags & 8 != 0 {
+        m.xx = short(data, next) / 16384.0
+        m.yy = m.xx
+        next += 2
+    } else if flags & 0x40 != 0 {
+        m.xx = short(data, next) / 16384.0
+        m.yy = short(data, next + 2) / 16384.0
+        next += 4
+    } else if flags & 0x80 != 0 {
+        m = Matrix { xx: short(data, next) / 16384.0, yx: short(data, next + 2) / 16384.0, xy: short(data, next + 4) / 16384.0, yy: short(data, next + 6) / 16384.0, x, y }
+        next += 8
+    }
+    (Part { glyph: word(data, at + 2), matrix: m, at: next }, flags & 0x20 != 0)
+}
+
+@derive(Copy)
+struct Fit {
+    matrix: Matrix
+    scale: f64
+    low: f64 = 0.0
+    middle: f64 = 0.0
+    capital: f64 = 0.0
+    top: f64 = 0.0
+    fitted: bool = false
+}
+
+const LOWER: f64 = 1082.0
+const CAPITAL: f64 = 1409.0
+const ASCENT: f64 = 1484.0
+const DESCENT: f64 = 431.0
+const ROUND: f64 = 26.0
+
+fn fit(m: Matrix, size: f64) -> Fit {
+    let scale = size / UNITS
+    let height = m.yy * scale
+    let plain = Fit { matrix: Matrix { xx: m.xx * scale, yx: m.yx * scale, xy: -m.xy * scale, yy: -m.yy * scale }, scale: height }
+    if !m.upright() || m.yy * size > 60.0 || m.yy * size < 6.0 { return plain }
+    let middle = (LOWER * height + 0.625).floor()
+    let ratio = middle / LOWER
+    let capital = (CAPITAL * ratio).round()
+    Fit { low: (DESCENT * ratio).round(), middle, capital, top: (ASCENT * ratio).round().max(capital), fitted: true, ..plain }
+}
+
+fn Fit.place(f: Fit, p: Point) -> Point {
+    if !f.fitted { return f.matrix.apply(p) }
+    let y = if p.y < -ROUND { -f.low * (p.y + ROUND) / (ROUND - DESCENT) }
+        else if p.y < 0.0 { 0.0 }
+        else if p.y < LOWER { p.y * f.middle / LOWER }
+        else if p.y < LOWER + ROUND { f.middle }
+        else if p.y < CAPITAL { f.middle + (p.y - LOWER - ROUND) * (f.capital - f.middle) / (CAPITAL - LOWER - ROUND) }
+        else if p.y < CAPITAL + ROUND { f.capital }
+        else if p.y < ASCENT { f.capital + (p.y - CAPITAL - ROUND) * (f.top - f.capital) / (ASCENT - CAPITAL - ROUND) }
+        else { f.top + (p.y - ASCENT) * f.scale }
+    at(f.matrix.xx * p.x, -y)
+}
+
+fn Outline.quad(mut o: Outline, a: Point, b: Point, c: Point) {
+    let bend = (a.x - 2.0 * b.x + c.x).hypot(a.y - 2.0 * b.y + c.y)
+    let parts = (bend * 5.0).sqrt().ceil().max(1.0)
+    let step = 1.0 / parts
+    for i in 1..parts.to_u64() {
+        let t = i.to_f64() * step
+        let s = 1.0 - t
+        o.add(at(s * s * a.x + 2.0 * s * t * b.x + t * t * c.x, s * s * a.y + 2.0 * s * t * b.y + t * t * c.y))
+    }
+    o.add(c)
+}
+
+fn Outline.glyph(mut o: Outline, f: Face, data: [u8], glyph: u64, own: Matrix, fit: Fit) {
+    let (from, to) = f.place(data, glyph)
+    if from == to { return }
+    let start = f.glyphs + from
+    let contours = word(data, start)
+    if contours >= 0x8000 {
+        let at = start + 10
+        loop {
+            let (part, more) = composite_part(data, at)
+            o.glyph(f, data, part.glyph, own.after(part.matrix), fit)
+            if !more { return }
+            at = part.at
+        }
+    }
+    if contours == 0 { return }
+    let ends = start + 10
+    let count = word(data, ends + (contours - 1) * 2) + 1
+    let flags_at = ends + contours * 2 + 2 + word(data, ends + contours * 2)
+    let flags: Vec<u8> = Vec.with_capacity(count)
+    let at = flags_at
+    while flags.len() < count {
+        let flag = data[at]
+        at += 1
+        flags.push(flag)
+        if flag & 8 != 0 {
+            for _ in 0..data[at].to_u64() { flags.push(flag) }
+            at += 1
+        }
+    }
+    let points: Vec<Point> = Vec.filled(count, Point {})
+    let value: f64 = 0.0
+    for i in 0..count {
+        value += delta(data, mut at, flags[i] & 2 != 0, flags[i] & 16 != 0)
+        points[i].x = value
+    }
+    value = 0.0
+    for i in 0..count {
+        value += delta(data, mut at, flags[i] & 4 != 0, flags[i] & 32 != 0)
+        points[i].y = value
+    }
+    for i in 0..count { points[i] = fit.place(own.apply(points[i])) }
+    let first: u64 = 0
+    for c in 0..contours {
+        let end = word(data, ends + c * 2) + 1
+        if end > first + 1 { o.glyph_contour(points[first..end], flags[first..end]) }
+        first = end
+    }
+}
+
+fn delta(data: [u8], mut at: u64, small: bool, same: bool) -> f64 {
+    if small {
+        at += 1
+        return if same { data[at - 1].to_f64() } else { -data[at - 1].to_f64() }
+    }
+    if same { return 0.0 }
+    at += 2
+    short(data, at - 2)
+}
+
+fn Outline.glyph_contour(mut o: Outline, points: [Point], flags: [u8]) {
+    let count = points.len()
+    let on = flags[0] & 1 != 0
+    let last = points[count - 1]
+    let start = if on { points[0] } else if flags[count - 1] & 1 != 0 { last } else { points[0].plus(last).times(0.5) }
+    o.begin(start)
+    let from = start
+    let control: Option<Point> = .None
+    for i in (if on { 1u64 } else { 0u64 })..count {
+        let p = points[i]
+        if flags[i] & 1 != 0 {
+            if control is .Some(q) { o.quad(from, q, p) } else { o.add(p) }
+            from = p
+            control = .None
+        } else {
+            if control is .Some(q) {
+                let middle = q.plus(p).times(0.5)
+                o.quad(from, q, middle)
+                from = middle
+            }
+            control = .Some(p)
+        }
+    }
+    if control is .Some(q) { o.quad(from, q, start) }
+    o.close()
+}
+
+fn glyph_of(code: u32, bold: bool) -> u64 {
+    if bold { BOLD_FACE.glyph(BOLD, code) } else { REGULAR_FACE.glyph(REGULAR, code) }
+}
+
+fn advance_of(glyph: u64, bold: bool) -> f64 {
+    (if bold { BOLD_FACE.advance(BOLD, glyph) } else { REGULAR_FACE.advance(REGULAR, glyph) }).to_f64()
+}
+
+fn Outline.letter(mut o: Outline, glyph: u64, bold: bool, fit: Fit) {
+    if bold { o.glyph(BOLD_FACE, BOLD, glyph, Matrix {}, fit) } else { o.glyph(REGULAR_FACE, REGULAR, glyph, Matrix {}, fit) }
+}
+
+fn scalar_length(code: u32) -> u64 {
+    if code < 0x80 { 1 } else if code < 0x800 { 2 } else if code < 0x10000 { 3 } else { 4 }
+}
+
+pub fn text_width(value: str, size: f64, bold: bool = false) -> f64 {
+    let sum: f64 = 0.0
+    let at: u64 = 0
+    while at < value.len() {
+        let code = std.text.scalar_at(value, at)
+        at += scalar_length(code)
+        sum += advance_of(glyph_of(code, bold), bold)
+    }
+    sum * size / UNITS
+}

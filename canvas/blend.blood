@@ -1,0 +1,75 @@
+namespace canvas
+
+const PAIR: u32 = 0x00ff00ff
+
+@inline(always) @overflow(wrap)
+fn settle(low: u32, high: u32) -> u32 {
+    let a = low + 0x00800080
+    let b = high + 0x00800080
+    ((a + ((a >> 8) & PAIR)) >> 8 & PAIR) | ((b + ((b >> 8) & PAIR)) & 0xff00ff00)
+}
+
+@inline(always) @overflow(wrap)
+fn dimmed(color: u32, by: u32) -> u32 { settle((color & PAIR) * by, (color >> 8 & PAIR) * by) }
+
+fn Color.premultiplied(c: Color) -> u32 {
+    if c.alpha() == 255 { c.argb } else { dimmed(c.argb | 0xff000000, c.alpha()) }
+}
+
+@overflow(wrap)
+fn blend_even(mut to: [u32], color: u32) {
+    let keep = 255 - (color >> 24)
+    if keep == 0 {
+        for i in 0..to.len() { to[i] = color }
+        return
+    }
+    for i in 0..to.len() { to[i] = color + dimmed(to[i], keep) }
+}
+
+@overflow(wrap)
+fn blend_mixed(mut to: [u32], covers: [u8], color: u32) {
+    let share = covers[..to.len()]
+    let alpha = color >> 24
+    let low = color & PAIR
+    let high = color >> 8 & PAIR
+    for i in 0..to.len() {
+        let c = share[i].to_u32()
+        let part = alpha * c + 128
+        let keep = 255 - ((part + (part >> 8)) >> 8)
+        let d = to[i]
+        to[i] = settle(low * c + (d & PAIR) * keep, high * c + (d >> 8 & PAIR) * keep)
+    }
+}
+
+@overflow(wrap)
+fn blend_row(mut to: [u32], from: [u32], opacity: u32) {
+    let source = from[..to.len()]
+    let common: u32 = 0xffffffff
+    for s in source { common &= s }
+    if opacity == 255 && common >> 24 == 255 {
+        for i in 0..to.len() { to[i] = source[i] }
+        return
+    }
+    for i in 0..to.len() {
+        let s = source[i]
+        let part = (s >> 24) * opacity + 128
+        let keep = 255 - ((part + (part >> 8)) >> 8)
+        let d = to[i]
+        to[i] = settle((s & PAIR) * opacity + (d & PAIR) * keep, (s >> 8 & PAIR) * opacity + (d >> 8 & PAIR) * keep)
+    }
+}
+
+@overflow(wrap)
+fn blend_row_mixed(mut to: [u32], from: [u32], covers: [u8], opacity: u32) {
+    let source = from[..to.len()]
+    let share = covers[..to.len()]
+    for i in 0..to.len() {
+        let s = source[i]
+        let part = share[i].to_u32() * opacity + 128
+        let c = (part + (part >> 8)) >> 8
+        let gone = (s >> 24) * c + 128
+        let keep = 255 - ((gone + (gone >> 8)) >> 8)
+        let d = to[i]
+        to[i] = settle((s & PAIR) * c + (d & PAIR) * keep, (s >> 8 & PAIR) * c + (d >> 8 & PAIR) * keep)
+    }
+}

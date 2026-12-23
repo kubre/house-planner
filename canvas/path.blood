@@ -1,0 +1,142 @@
+namespace canvas
+
+@derive(Copy)
+enum Step {
+    Move(Point)
+    Line(Point)
+    Curve(Point, Point, Point)
+    Close
+}
+
+fn arc_steps(mut steps: Vec<Step>, x: f64, y: f64, radius: f64, start: f64, end: f64, joined: bool) {
+    let whole = (end - start).max(-std.f64.TAU).min(std.f64.TAU)
+    let parts = (whole.abs() / std.f64.HALF_PI - 0.000001).ceil().max(1.0)
+    let sweep = whole / parts
+    let reach = radius * 4.0 / 3.0 * (sweep * 0.25).tan()
+    let from = at(start.cos(), start.sin())
+    let first = at(x + from.x * radius, y + from.y * radius)
+    steps.push(if joined { .Line(first) } else { .Move(first) })
+    for i in 0..parts.to_u64() {
+        let angle = start + sweep * (i + 1).to_f64()
+        let to = at(angle.cos(), angle.sin())
+        let end = at(x + to.x * radius, y + to.y * radius)
+        steps.push(.Curve(
+            at(x + from.x * radius - from.y * reach, y + from.y * radius + from.x * reach),
+            at(end.x + to.y * reach, end.y - to.x * reach),
+            end,
+        ))
+        from = to
+    }
+}
+
+fn rect_steps(mut steps: Vec<Step>, x: f64, y: f64, w: f64, h: f64, radius: f64) {
+    let r = radius.min(w * 0.5).min(h * 0.5)
+    if r <= 0.0 {
+        steps.push(.Move(at(x, y)))
+        steps.push(.Line(at(x + w, y)))
+        steps.push(.Line(at(x + w, y + h)))
+        steps.push(.Line(at(x, y + h)))
+    } else {
+        let k = r * 0.4477152501692065
+        let right = x + w
+        let bottom = y + h
+        steps.push(.Move(at(right - r, y)))
+        steps.push(.Curve(at(right - k, y), at(right, y + k), at(right, y + r)))
+        steps.push(.Line(at(right, bottom - r)))
+        steps.push(.Curve(at(right, bottom - k), at(right - k, bottom), at(right - r, bottom)))
+        steps.push(.Line(at(x + r, bottom)))
+        steps.push(.Curve(at(x + k, bottom), at(x, bottom - k), at(x, bottom - r)))
+        steps.push(.Line(at(x, y + r)))
+        steps.push(.Curve(at(x, y + k), at(x + k, y), at(x + r, y)))
+    }
+    steps.push(.Close)
+}
+
+@derive(Copy)
+struct Contour {
+    start: u64
+    end: u64
+    closed: bool = false
+}
+
+struct Outline {
+    points: Vec<Point> = []
+    contours: Vec<Contour> = []
+}
+
+fn Outline.clear(mut o: Outline) {
+    o.points.clear()
+    o.contours.clear()
+}
+
+fn Outline.begin(mut o: Outline, p: Point) {
+    o.contours.push(Contour { start: o.points.len(), end: o.points.len() + 1 })
+    o.points.push(p)
+}
+
+fn Outline.add(mut o: Outline, p: Point) {
+    let last = o.points.len() - 1
+    if o.points[last] == p { return }
+    o.points.push(p)
+    let contour = o.contours.len() - 1
+    o.contours[contour].end = o.points.len()
+}
+
+fn Outline.close(mut o: Outline) {
+    if o.contours.len() == 0 { return }
+    let contour = o.contours.len() - 1
+    let start = o.contours[contour].start
+    if o.contours[contour].end - start > 1 && o.points[start] == o.points[o.points.len() - 1] {
+        o.points.truncate(o.points.len() - 1)
+        o.contours[contour].end = o.points.len()
+    }
+    o.contours[contour].closed = true
+}
+
+fn Outline.flatten(mut o: Outline, steps: [Step], m: Matrix, tolerance: f64) {
+    o.clear()
+    let last = at(0.0, 0.0)
+    let start = last
+    let open = false
+    for step in steps {
+        match step {
+            .Move(p) => {
+                last = m.apply(p).bounded()
+                start = last
+                open = true
+                o.begin(last)
+            }
+            .Line(p) => {
+                if !open { o.begin(last) }
+                open = true
+                last = m.apply(p).bounded()
+                o.add(last)
+            }
+            .Curve(p, q, r) => {
+                if !open { o.begin(last) }
+                open = true
+                last = o.curve(last, m.apply(p).bounded(), m.apply(q).bounded(), m.apply(r).bounded(), tolerance)
+            }
+            .Close => {
+                o.close()
+                last = start
+                open = false
+            }
+        }
+    }
+}
+
+fn Outline.curve(mut o: Outline, a: Point, b: Point, c: Point, d: Point, tolerance: f64) -> Point {
+    let bend = (a.x - 2.0 * b.x + c.x).hypot(a.y - 2.0 * b.y + c.y).max((b.x - 2.0 * c.x + d.x).hypot(b.y - 2.0 * c.y + d.y))
+    let parts = (0.75 * bend / tolerance).sqrt().ceil().max(1.0).min(500.0)
+    let c1 = b.minus(a).times(3.0)
+    let c3 = at(d.x - a.x + 3.0 * (b.x - c.x), d.y - a.y + 3.0 * (b.y - c.y))
+    let c2 = at(d.x - a.x - c1.x - c3.x, d.y - a.y - c1.y - c3.y)
+    let step = 1.0 / parts
+    for i in 1..parts.to_u64() {
+        let t = i.to_f64() * step
+        o.add(at(a.x + t * (c1.x + t * (c2.x + t * c3.x)), a.y + t * (c1.y + t * (c2.y + t * c3.y))))
+    }
+    o.add(d)
+    d
+}

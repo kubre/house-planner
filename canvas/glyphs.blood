@@ -1,0 +1,104 @@
+namespace canvas
+
+const GLYPH_LIMIT: u64 = 6000
+const COVER_LIMIT: u64 = 3000000
+const TABLE: u64 = 16384
+
+@derive(Copy)
+struct Letter {
+    left: i32
+    top: i32
+    width: u64
+    height: u64
+    at: u64
+}
+
+@derive(Copy, Eq)
+struct Cut {
+    bold: bool
+    size: f64
+    matrix: Matrix
+}
+
+struct Glyphs {
+    cuts: Vec<Cut> = []
+    keys: Vec<u64> = []
+    places: Vec<u32> = []
+    letters: Vec<Letter> = []
+    covers: Vec<u8> = []
+    outline: Outline = Outline {}
+    raster: Raster = Raster {}
+}
+
+fn Glyphs.clear(mut g: Glyphs) {
+    g.cuts.clear()
+    g.letters.clear()
+    g.covers.clear()
+    g.keys = Vec.filled(TABLE, 0u64)
+    g.places = Vec.filled(TABLE, 0u32)
+}
+
+fn Glyphs.cut(mut g: Glyphs, cut: Cut) -> u64 {
+    if g.keys.len() == 0 || g.letters.len() > GLYPH_LIMIT || g.covers.len() > COVER_LIMIT || g.cuts.len() > 200 { g.clear() }
+    let i = g.cuts.len()
+    while i > 0 {
+        i -= 1
+        if g.cuts[i] == cut { return i }
+    }
+    g.cuts.push(cut)
+    g.cuts.len() - 1
+}
+
+@overflow(wrap)
+fn Glyphs.letter(mut g: Glyphs, cut: u64, glyph: u64, across: i32, down: i32) -> Letter {
+    let phase = ((down & 3) << 2 | (across & 3)).to_u64()
+    let key = 1u64 << 40 | cut << 20 | glyph << 4 | phase
+    let slot = (key * 0x9e3779b97f4a7c15) >> 50
+    while g.keys[slot] != 0 {
+        if g.keys[slot] == key { return g.letters[g.places[slot].to_u64()] }
+        slot = (slot + 1) & (TABLE - 1)
+    }
+    g.keys[slot] = key
+    g.places[slot] = g.letters.len().to_u32()
+    let letter = g.draw(g.cuts[cut], glyph, (across & 3).to_f64() * 0.25, (down & 3).to_f64() * 0.25)
+    g.letters.push(letter)
+    letter
+}
+
+fn Glyphs.draw(mut g: Glyphs, cut: Cut, glyph: u64, x: f64, y: f64) -> Letter {
+    g.outline.clear()
+    g.outline.letter(glyph, cut.bold, fit(cut.matrix, cut.size))
+    if g.outline.points.len() == 0 { return Letter { left: 0, top: 0, width: 0, height: 0, at: 0 } }
+    let low = at(1000000.0, 1000000.0)
+    let high = at(-1000000.0, -1000000.0)
+    for p in mut g.outline.points {
+        p.x += x
+        p.y += y
+        low = at(low.x.min(p.x), low.y.min(p.y))
+        high = at(high.x.max(p.x), high.y.max(p.y))
+    }
+    let area = Box { left: low.x.floor().to_i32(), top: low.y.floor().to_i32(), right: high.x.floor().to_i32() + 1, bottom: high.y.floor().to_i32() + 1 }
+    let width = ((area.width() + 7) / 8 * 8).to_u64()
+    let height = area.height().to_u64()
+    let start = g.covers.len()
+    g.covers.reserve(width * height)
+    g.raster.start(area)
+    g.raster.path(g.outline)
+    for y in area.top..area.bottom {
+        let row = g.covers.len()
+        for _ in 0..width { g.covers.push(0) }
+        if y < g.raster.first_row() || y >= g.raster.end_row() { continue }
+        g.raster.scan(y)
+        g.raster.spread(mut g.covers.slice_mut(row, row + width))
+    }
+    Letter { left: area.left, top: area.top, width, height, at: start }
+}
+
+fn Raster.spread(r: Raster, mut to: [u8]) {
+    for s in r.spans {
+        match s {
+            .Even { from, to: end, alpha } => for i in from..end { to[i] = alpha.to_u8() }
+            .Mixed { from, to: end } => for i in from..end { to[i] = r.covers[i] }
+        }
+    }
+}

@@ -1,0 +1,148 @@
+namespace canvas
+
+fn Image.opaque(image: Image) -> bool {
+    let common: u32 = 0xffffffff
+    for p in image.pixels { common &= p }
+    common >> 24 == 255
+}
+
+fn straight(pixel: u32) -> u32 {
+    let alpha = pixel >> 24
+    if alpha == 255 || alpha == 0 { return pixel }
+    let part = pixel & 0xff000000
+    for shift in [0u32, 8, 16] { part |= std.num.min(((pixel >> shift & 255) * 255 + alpha / 2) / alpha, 255) << shift }
+    part
+}
+
+@overflow(wrap)
+fn Image.colors(image: Image) -> Vec<u8> {
+    let out: Vec<u8> = Vec.filled(image.pixels.len() * 3, 0u8)
+    for i in 0..image.pixels.len() {
+        let p = straight(image.pixels[i])
+        out[i * 3] = (p >> 16 & 255).to_u8()
+        out[i * 3 + 1] = (p >> 8 & 255).to_u8()
+        out[i * 3 + 2] = (p & 255).to_u8()
+    }
+    out
+}
+
+@overflow(wrap)
+fn Image.colors_alpha(image: Image) -> Vec<u8> {
+    let out: Vec<u8> = Vec.filled(image.pixels.len() * 4, 0u8)
+    for i in 0..image.pixels.len() {
+        let p = straight(image.pixels[i])
+        out[i * 4] = (p >> 16 & 255).to_u8()
+        out[i * 4 + 1] = (p >> 8 & 255).to_u8()
+        out[i * 4 + 2] = (p & 255).to_u8()
+        out[i * 4 + 3] = (p >> 24).to_u8()
+    }
+    out
+}
+
+fn Image.alphas(image: Image) -> Vec<u8> { Vec.from_fn(image.pixels.len()) { i => (image.pixels[i] >> 24).to_u8() } }
+
+@inline(always) @overflow(wrap)
+fn cost(value: u8) -> u32 { std.num.min(value, 0 - value).to_u32() }
+
+@overflow(wrap)
+fn filter_plain(mut to: [u8], row: [u8]) -> u32 {
+    let total: u32 = 0
+    for i in 0..to.len() {
+        to[i] = row[i]
+        total += cost(row[i])
+    }
+    total
+}
+
+@overflow(wrap)
+fn filter_difference(mut to: [u8], row: [u8], other: [u8]) -> u32 {
+    let a = row[..to.len()]
+    let b = other[..to.len()]
+    let total: u32 = 0
+    for i in 0..to.len() {
+        let d = a[i] - b[i]
+        to[i] = d
+        total += cost(d)
+    }
+    total
+}
+
+@overflow(wrap)
+fn filter_paeth(mut to: [u8], row: [u8], left: [u8], above: [u8], corner: [u8]) -> u32 {
+    let count = to.len()
+    let r = row[..count]
+    let a = left[..count]
+    let b = above[..count]
+    let c = corner[..count]
+    let total: u32 = 0
+    for i in 0..count {
+        let x = a[i].to_i32()
+        let y = b[i].to_i32()
+        let z = c[i].to_i32()
+        let far_left = magnitude(y - z)
+        let far_above = magnitude(x - z)
+        let far_corner = magnitude(x + y - z - z)
+        let near = if far_above <= far_corner { b[i] } else { c[i] }
+        let guess = if far_left <= far_above && far_left <= far_corner { a[i] } else { near }
+        let d = r[i] - guess
+        to[i] = d
+        total += cost(d)
+    }
+    total
+}
+
+@overflow(wrap)
+fn filtered(raw: [u8], stride: u64, depth: u64) -> Vec<u8> {
+    let rows = raw.len() / stride
+    let lead = stride + depth
+    let out: Vec<u8> = Vec.with_capacity(raw.len() + rows)
+    let above: Vec<u8> = Vec.filled(lead, 0u8)
+    let row: Vec<u8> = Vec.filled(lead, 0u8)
+    let best: Vec<u8> = Vec.filled(stride, 0u8)
+    let trial: Vec<u8> = Vec.filled(stride, 0u8)
+    for y in 0..rows {
+        row.truncate(depth)
+        row.push_bytes(raw[y * stride..(y + 1) * stride])
+        let least = filter_plain(mut best, row[depth..])
+        let kind: u8 = 0
+        for k in [1u8, 2, 4] {
+            let total = match k {
+                1 => filter_difference(mut trial, row[depth..], row[..stride])
+                2 => filter_difference(mut trial, row[depth..], above[depth..])
+                _ => filter_paeth(mut trial, row[depth..], row[..stride], above[depth..], above[..stride])
+            }
+            if total < least {
+                least = total
+                kind = k
+                std.mem.swap(mut best, mut trial)
+            }
+        }
+        out.push(kind)
+        out.push_bytes(best)
+        std.mem.swap(mut above, mut row)
+    }
+    out
+}
+
+fn put_chunk(mut out: Vec<u8>, name: [u8], data: [u8]) {
+    out.push_u32_be(data.len().to_u32())
+    out.push_bytes(name)
+    out.push_bytes(data)
+    out.push_u32_be(std.hash.crc32_from(std.hash.crc32(name), data))
+}
+
+pub fn Image.png(image: Image) -> Vec<u8> {
+    let solid = image.opaque()
+    let depth: u64 = if solid { 3 } else { 4 }
+    let raw = if solid { image.colors() } else { image.colors_alpha() }
+    let header: Vec<u8> = []
+    header.push_u32_be(image.width.to_u32())
+    header.push_u32_be(image.height.to_u32())
+    header.push_bytes([8u8, if solid { 2 } else { 6 }, 0, 0, 0])
+    let out: Vec<u8> = []
+    out.push_bytes([137u8, 80, 78, 71, 13, 10, 26, 10])
+    put_chunk(mut out, b"IHDR", header)
+    put_chunk(mut out, b"IDAT", std.compress.deflate.deflate_zlib_level(filtered(raw, image.width * depth, depth), 6))
+    put_chunk(mut out, b"IEND", [])
+    out
+}

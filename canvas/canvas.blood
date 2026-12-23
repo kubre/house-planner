@@ -1,0 +1,604 @@
+namespace canvas
+
+@derive(Copy)
+struct State {
+    matrix: Matrix = Matrix {}
+    clip: Clip = Clip {}
+    cap: Cap = .Round
+    join: Join = .Round
+    dash: f64 = 0.0
+    gap: f64 = 0.0
+}
+
+pub struct Canvas {
+    pub image: Image
+    recording: bool = false
+    page: Page = Page { width: 0.0, height: 0.0 }
+    state: State = State {}
+    saved: Vec<State> = []
+    path: Vec<Step> = []
+    outline: Outline = Outline {}
+    raster: Raster = Raster {}
+    masks: Vec<Mask> = []
+    glyphs: Glyphs = Glyphs {}
+    line: Vec<u32> = []
+    limited: Vec<u8> = []
+}
+
+pub struct Text {
+    pub size: f64 = 14.0
+    pub color: Color
+    pub bold: bool = false
+    pub align: f64 = 0.0
+    pub fit: f64 = 0.0
+}
+
+pub fn Canvas.new(width: u64, height: u64) -> Canvas {
+    let c = Canvas { image: Image.new(width, height) }
+    c.restart()
+    c
+}
+
+pub fn Canvas.recording(width: f64, height: f64) -> Canvas {
+    let c = Canvas { image: Image {}, recording: true, page: Page { width, height } }
+    c.restart()
+    c
+}
+
+pub fn Canvas.is_page(c: Canvas) -> bool { c.recording }
+
+pub fn Canvas.take_page(mut c: Canvas) -> Page {
+    let commands = std.mem.take(mut c.page.commands)
+    c.restart()
+    Page { width: c.page.width, height: c.page.height, commands }
+}
+
+pub fn Canvas.resize(mut c: Canvas, width: u64, height: u64) {
+    if c.image.width != width || c.image.height != height { c.image = Image.new(width, height) }
+    c.restart()
+}
+
+pub fn Canvas.restart(mut c: Canvas) {
+    c.saved.clear()
+    c.masks.clear()
+    c.path.clear()
+    c.state = State { clip: Clip { area: c.whole() } }
+}
+
+fn Canvas.whole(c: Canvas) -> Box {
+    Box { left: 0, top: 0, right: c.image.width.to_i32(), bottom: c.image.height.to_i32() }
+}
+
+fn Canvas.record(mut c: Canvas, move command: Command) {
+    if c.recording { c.page.commands.push(command) }
+}
+
+pub fn Canvas.save(mut c: Canvas) {
+    c.record(.Save)
+    c.saved.push(c.state)
+}
+
+pub fn Canvas.restore(mut c: Canvas) {
+    c.record(.Restore)
+    c.state = c.saved.pop() ?? return
+    c.masks.truncate(c.state.clip.mask)
+}
+
+fn Canvas.transform(mut c: Canvas, m: Matrix) {
+    c.record(.Transform(m))
+    c.state.matrix = c.state.matrix.after(m)
+}
+
+pub fn Canvas.translate(mut c: Canvas, x: f64, y: f64) { c.transform(Matrix { x, y }) }
+pub fn Canvas.scale(mut c: Canvas, x: f64, y: f64) { c.transform(Matrix { xx: x, yy: y }) }
+pub fn Canvas.rotate(mut c: Canvas, angle: f64) { c.transform(rotation(angle)) }
+
+pub fn Canvas.to_device(c: Canvas, x: f64, y: f64) -> Point { c.state.matrix.apply(at(x, y)) }
+pub fn Canvas.device_scale(c: Canvas) -> Point { at(c.state.matrix.across(), c.state.matrix.down()) }
+
+pub fn Canvas.cap(mut c: Canvas, cap: Cap) { c.state.cap = cap }
+pub fn Canvas.join(mut c: Canvas, join: Join) { c.state.join = join }
+
+pub fn Canvas.dash(mut c: Canvas, length: f64, gap: f64) {
+    c.state.dash = length
+    c.state.gap = gap
+}
+
+pub fn Canvas.solid(mut c: Canvas) { c.dash(0.0, 0.0) }
+
+pub fn Canvas.move_to(mut c: Canvas, x: f64, y: f64) { c.path.push(.Move(at(x, y))) }
+pub fn Canvas.line_to(mut c: Canvas, x: f64, y: f64) { c.path.push(if c.path.len() == 0 { .Move(at(x, y)) } else { .Line(at(x, y)) }) }
+pub fn Canvas.curve_to(mut c: Canvas, x1: f64, y1: f64, x2: f64, y2: f64, x: f64, y: f64) { c.path.push(.Curve(at(x1, y1), at(x2, y2), at(x, y))) }
+pub fn Canvas.close(mut c: Canvas) { c.path.push(.Close) }
+pub fn Canvas.arc(mut c: Canvas, x: f64, y: f64, radius: f64, start: f64, end: f64) { arc_steps(mut c.path, x, y, radius, start, end, false) }
+
+pub fn Canvas.rect(mut c: Canvas, x: f64, y: f64, w: f64, h: f64, radius: f64 = 0.0) { rect_steps(mut c.path, x, y, w, h, radius) }
+
+pub fn Canvas.circle(mut c: Canvas, x: f64, y: f64, radius: f64) {
+    arc_steps(mut c.path, x, y, radius, 0.0, std.f64.TAU, false)
+    c.path.push(.Close)
+}
+
+pub fn Canvas.fill(mut c: Canvas, color: Color) {
+    let steps = std.mem.take(mut c.path)
+    c.fill_steps(steps, color)
+    c.finish(move steps)
+}
+
+pub fn Canvas.stroke(mut c: Canvas, color: Color, width: f64 = 1.0) {
+    let steps = std.mem.take(mut c.path)
+    c.stroke_steps(steps, color, c.pen_line(width))
+    c.finish(move steps)
+}
+
+pub fn Canvas.fill_stroke(mut c: Canvas, inside: Color, edge: Color, width: f64 = 1.0) {
+    let steps = std.mem.take(mut c.path)
+    c.fill_steps(steps, inside)
+    c.stroke_steps(steps, edge, c.pen_line(width))
+    c.finish(move steps)
+}
+
+fn Canvas.finish(mut c: Canvas, move steps: Vec<Step>) {
+    steps.clear()
+    c.path = steps
+}
+
+fn Canvas.pen_line(c: Canvas, width: f64) -> Line {
+    Line { width, cap: c.state.cap, join: c.state.join, dash: c.state.dash, gap: c.state.gap }
+}
+
+pub fn Canvas.fill_rect(mut c: Canvas, x: f64, y: f64, w: f64, h: f64, color: Color, radius: f64 = 0.0) {
+    if radius <= 0.0 && c.state.matrix.upright() && !c.recording {
+        c.fill_box(x, y, w, h, color)
+        return
+    }
+    c.rect(x, y, w, h, radius)
+    c.fill(color)
+}
+
+pub fn Canvas.stroke_rect(mut c: Canvas, x: f64, y: f64, w: f64, h: f64, color: Color, width: f64 = 1.0, radius: f64 = 0.0) {
+    c.rect(x, y, w, h, radius)
+    c.stroke(color, width)
+}
+
+pub fn Canvas.draw_line(mut c: Canvas, x1: f64, y1: f64, x2: f64, y2: f64, color: Color, width: f64 = 1.0) {
+    c.move_to(x1, y1)
+    c.line_to(x2, y2)
+    c.stroke(color, width)
+}
+
+pub fn Canvas.fill_circle(mut c: Canvas, x: f64, y: f64, radius: f64, color: Color) {
+    c.circle(x, y, radius)
+    c.fill(color)
+}
+
+pub fn Canvas.stroke_circle(mut c: Canvas, x: f64, y: f64, radius: f64, color: Color, width: f64 = 1.0) {
+    c.circle(x, y, radius)
+    c.stroke(color, width)
+}
+
+fn Canvas.fill_steps(mut c: Canvas, steps: [Step], color: Color) {
+    if c.recording {
+        c.record(.Fill { steps: steps.to_vec(), color })
+        return
+    }
+    if color.alpha() == 0 || c.state.clip.area.empty() { return }
+    c.outline.flatten(steps, c.state.matrix, TOLERANCE)
+    c.raster.start(c.state.clip.area)
+    c.raster.path(c.outline)
+    c.paint_raster(color.premultiplied())
+}
+
+fn Canvas.stroke_steps(mut c: Canvas, steps: [Step], color: Color, line: Line) {
+    if c.recording {
+        c.record(.Stroke { steps: steps.to_vec(), color, line })
+        return
+    }
+    if color.alpha() == 0 || line.width <= 0.0 || c.state.clip.area.empty() { return }
+    c.outline.flatten(steps, Matrix {}, TOLERANCE / c.state.matrix.scale().max(0.000001))
+    c.raster.start(c.state.clip.area)
+    if line.dash > 0.0 && line.gap >= 0.0 && line.dash + line.gap >= 0.01 {
+        c.raster.stroke(c.outline.dashed(line.dash, line.gap), line, c.state.matrix)
+    } else {
+        c.raster.stroke(c.outline, line, c.state.matrix)
+    }
+    c.paint_raster(color.premultiplied())
+}
+
+fn Canvas.paint_raster(mut c: Canvas, color: u32) {
+    for y in c.raster.first_row()..c.raster.end_row() {
+        c.raster.scan(y)
+        c.paint_spans(y, color)
+    }
+}
+
+fn Canvas.fill_box(mut c: Canvas, x: f64, y: f64, w: f64, h: f64, color: Color) {
+    let m = c.state.matrix
+    let area = c.state.clip.area
+    let a = m.apply(at(x, y))
+    let b = m.apply(at(x + w, y + h))
+    if area.empty() { return }
+    let across = edges(a.x.min(b.x), a.x.max(b.x), area.left, area.right)
+    let down = edges(a.y.min(b.y), a.y.max(b.y), area.top, area.bottom)
+    c.raster.start(area)
+    let paint = color.premultiplied()
+    for part in down {
+        if part.share == 0 || part.to <= part.from { continue }
+        c.raster.spans.clear()
+        for piece in across {
+            let alpha = share(piece.share, part.share).to_u32()
+            if alpha > 0 && piece.to > piece.from {
+                c.raster.spans.push(.Even { from: (piece.from - area.left).to_u64(), to: (piece.to - area.left).to_u64(), alpha })
+            }
+        }
+        for y in part.from..part.to { c.paint_spans(y, paint) }
+    }
+}
+
+@derive(Copy)
+struct Piece {
+    from: i32
+    to: i32
+    share: u8
+}
+
+fn edges(from: f64, to: f64, low: i32, high: i32) -> [Piece; 3] {
+    let start = from.max(low.to_f64()).min(high.to_f64())
+    let end = to.max(start).min(high.to_f64())
+    let first = start.floor()
+    let last = end.floor()
+    let a = first.to_i32()
+    let b = last.to_i32()
+    if a == b { return [part(a, a + 1, end - start), part(a, a, 0.0), part(a, a, 0.0)] }
+    [part(a, a + 1, first + 1.0 - start), part(a + 1, b, 1.0), part(b, std.num.min(b + 1, high), end - last)]
+}
+
+fn part(from: i32, to: i32, share: f64) -> Piece { Piece { from, to, share: (share * 255.0 + 0.5).to_u8() } }
+
+fn Canvas.paint_spans(mut c: Canvas, y: i32, color: u32) {
+    let left = c.raster.area.left.to_u64()
+    let start = y.to_u64() * c.image.width
+    let masked = c.state.clip.mask
+    for i in 0..c.raster.spans.len() {
+        match c.raster.spans[i] {
+            .Even { from, to, alpha } => {
+                let paint = if alpha == 255 { color } else { dimmed(color, alpha) }
+                if masked == 0 {
+                    blend_even(mut c.image.pixels.slice_mut(start + left + from, start + left + to), paint)
+                    continue
+                }
+                let run = c.full_run(y, left + from, left + to)
+                let mask = c.masks[masked - 1]
+                let covers = mask.line(y)
+                let edge = mask.area.left.to_u64()
+                blend_mixed(mut c.image.pixels.slice_mut(start + left + from, start + run.from), covers[left + from - edge..run.from - edge], paint)
+                blend_even(mut c.image.pixels.slice_mut(start + run.from, start + run.to), paint)
+                blend_mixed(mut c.image.pixels.slice_mut(start + run.to, start + left + to), covers[run.to - edge..left + to - edge], paint)
+            }
+            .Mixed { from, to } => {
+                if masked == 0 {
+                    blend_mixed(mut c.image.pixels.slice_mut(start + left + from, start + left + to), c.raster.covers[from..to], color)
+                    continue
+                }
+                limit(mut c.limited, c.masks[masked - 1], y, left + from, c.raster.covers[from..to])
+                blend_mixed(mut c.image.pixels.slice_mut(start + left + from, start + left + to), c.limited, color)
+            }
+        }
+    }
+}
+
+fn limit(mut out: Vec<u8>, mask: Mask, y: i32, left: u64, covers: [u8]) {
+    let shift = left - mask.area.left.to_u64()
+    let limits = mask.line(y)[shift..shift + covers.len()]
+    out.clear()
+    for i in 0..covers.len() { out.push(share(covers[i], limits[i])) }
+}
+
+fn Canvas.full_run(c: Canvas, y: i32, from: u64, to: u64) -> Run {
+    let mask = c.masks[c.state.clip.mask - 1]
+    let run = mask.full[(y - mask.area.top).to_u64()]
+    let left = mask.area.left.to_u64()
+    let start = std.num.min(std.num.max(run.from + left, from), to)
+    Run { from: start, to: std.num.max(std.num.min(run.to + left, to), start) }
+}
+
+pub fn Canvas.clip_rect(mut c: Canvas, x: f64, y: f64, w: f64, h: f64, radius: f64 = 0.0) {
+    let m = c.state.matrix
+    if radius > 0.0 || !m.upright() || c.recording {
+        c.rect(x, y, w, h, radius)
+        c.clip()
+        return
+    }
+    let a = m.apply(at(x, y))
+    let b = m.apply(at(x + w, y + h))
+    c.state.clip.area = c.state.clip.area.meet(rounded(a, b))
+}
+
+fn rounded(a: Point, b: Point) -> Box {
+    Box { left: a.x.min(b.x).round().to_i32(), top: a.y.min(b.y).round().to_i32(), right: a.x.max(b.x).round().to_i32(), bottom: a.y.max(b.y).round().to_i32() }
+}
+
+pub fn Canvas.clip(mut c: Canvas) {
+    let steps = std.mem.take(mut c.path)
+    if c.recording {
+        c.record(.Clip(move steps))
+        return
+    }
+    if !c.state.clip.area.empty() {
+        c.outline.flatten(steps, c.state.matrix, TOLERANCE)
+        let low = at(1000000.0, 1000000.0)
+        let high = at(-1000000.0, -1000000.0)
+        for p in c.outline.points {
+            low = at(low.x.min(p.x), low.y.min(p.y))
+            high = at(high.x.max(p.x), high.y.max(p.y))
+        }
+        let area = Box { left: low.x.floor().to_i32(), top: low.y.floor().to_i32(), right: high.x.ceil().to_i32(), bottom: high.y.ceil().to_i32() }.meet(c.state.clip.area)
+        c.raster.start(area)
+        c.raster.path(c.outline)
+        let old = c.state.clip.mask
+        let mask = if old == 0 { c.raster.mask(.None) } else { c.raster.mask(.Some(c.masks[old - 1])) }
+        c.state.clip = Clip { area: mask.area, mask: c.masks.len() + 1 }
+        c.masks.push(mask)
+    }
+    c.finish(move steps)
+}
+
+pub fn Canvas.paint(mut c: Canvas, color: Color) {
+    if c.recording {
+        c.record(.Paint(color))
+        return
+    }
+    let area = c.state.clip.area
+    c.raster.start(area)
+    c.raster.spans.clear()
+    c.raster.spans.push(.Even { from: 0, to: area.width().to_u64(), alpha: 255 })
+    for y in area.top..area.bottom { c.paint_spans(y, color.premultiplied()) }
+}
+
+fn Canvas.put_row(mut c: Canvas, y: i32, left: u64, row: [u32], opacity: u32) {
+    let start = y.to_u64() * c.image.width
+    let right = left + row.len()
+    if c.state.clip.mask == 0 {
+        blend_row(mut c.image.pixels.slice_mut(start + left, start + right), row, opacity)
+        return
+    }
+    let run = c.full_run(y, left, right)
+    let mask = c.masks[c.state.clip.mask - 1]
+    let covers = mask.line(y)
+    let edge = mask.area.left.to_u64()
+    blend_row_mixed(mut c.image.pixels.slice_mut(start + left, start + run.from), row, covers[left - edge..run.from - edge], opacity)
+    blend_row(mut c.image.pixels.slice_mut(start + run.from, start + run.to), row[run.from - left..], opacity)
+    blend_row_mixed(mut c.image.pixels.slice_mut(start + run.to, start + right), row[run.to - left..], covers[run.to - edge..right - edge], opacity)
+}
+
+fn Canvas.take_line(mut c: Canvas, width: u64) -> Vec<u32> {
+    let line = std.mem.take(mut c.line)
+    if line.len() < width { line = Vec.filled(width, 0u32) }
+    line
+}
+
+fn shades(stops: [Stop]) -> Vec<u32> {
+    Vec.from_fn(257) { i => mixed(stops, i.to_f64() / 256.0).premultiplied() }
+}
+
+fn shade(at: f64) -> u64 { (at * 256.0 + 0.5).max(0.0).min(256.0).to_u64() }
+
+pub fn Canvas.paint_linear(mut c: Canvas, x1: f64, y1: f64, x2: f64, y2: f64, stops: [Stop]) {
+    if c.recording {
+        c.record(.Linear { from: at(x1, y1), to: at(x2, y2), stops: stops.to_vec() })
+        return
+    }
+    let area = c.state.clip.area
+    let back = c.state.matrix.inverse()
+    let along = at(x2 - x1, y2 - y1)
+    let scale = 1.0 / along.dot(along).max(0.000001)
+    let step = (back.xx * along.x + back.yx * along.y) * scale
+    let colors = shades(stops)
+    let width = area.width().to_u64()
+    let line = c.take_line(width)
+    for y in area.top..area.bottom {
+        let first = back.apply(at(area.left.to_f64() + 0.5, y.to_f64() + 0.5)).minus(at(x1, y1)).dot(along) * scale
+        for i in 0..width { line[i] = colors[shade(first + step * i.to_f64())] }
+        c.put_row(y, area.left.to_u64(), line[..width], 255)
+    }
+    c.line = line
+}
+
+pub fn Canvas.paint_radial(mut c: Canvas, x: f64, y: f64, radius: f64, stops: [Stop]) {
+    if c.recording {
+        c.record(.Radial { center: at(x, y), radius, stops: stops.to_vec() })
+        return
+    }
+    let area = c.state.clip.area
+    let back = c.state.matrix.inverse()
+    let colors = shades(stops)
+    let width = area.width().to_u64()
+    let line = c.take_line(width)
+    for row in area.top..area.bottom {
+        let p = back.apply(at(area.left.to_f64() + 0.5, row.to_f64() + 0.5)).minus(at(x, y))
+        for i in 0..width {
+            let d = at(p.x + back.xx * i.to_f64(), p.y + back.yx * i.to_f64())
+            line[i] = colors[shade(d.dot(d).sqrt() / radius)]
+        }
+        c.put_row(row, area.left.to_u64(), line[..width], 255)
+    }
+    c.line = line
+}
+
+pub fn Canvas.draw_image(mut c: Canvas, image: Image, x: f64, y: f64, w: f64, h: f64, opacity: f64 = 1.0) {
+    if c.recording {
+        c.record(.Picture { image: image.clone(), x, y, w, h, opacity })
+        return
+    }
+    let a = c.state.matrix.apply(at(x, y))
+    let b = c.state.matrix.apply(at(x + w, y + h))
+    let whole = rounded(a, b)
+    let area = whole.meet(c.state.clip.area)
+    let alpha = part_of_255(opacity)
+    if area.empty() || image.width == 0 || image.height == 0 { return }
+    let left = area.left.to_u64()
+    let width = area.width().to_u64()
+    if (b.x - a.x - image.width.to_f64()).abs() < 0.01 && (b.y - a.y - image.height.to_f64()).abs() < 0.01 {
+        for row in area.top..area.bottom {
+            let start = (row - whole.top).to_u64() * image.width + (area.left - whole.left).to_u64()
+            c.put_row(row, left, image.pixels[start..start + width], alpha)
+        }
+        return
+    }
+    let columns = taps(a.x, b.x, area.left, area.right, image.width)
+    let rows = taps(a.y, b.y, area.top, area.bottom, image.height)
+    let count = rows.count
+    let ready: Vec<u32> = Vec.filled(width * count, 0u32)
+    let holds: Vec<u64> = Vec.filled(count, image.height)
+    let low: Vec<u32> = Vec.filled(width, 0u32)
+    let high: Vec<u32> = Vec.filled(width, 0u32)
+    let shares: Vec<u32> = []
+    if columns.count == 2 {
+        for i in 0..width { shares.push(columns.weights[i * 2 + 1]) }
+    }
+    let line = c.take_line(width)
+    for row in area.top..area.bottom {
+        let i = (row - area.top).to_u64()
+        let start = rows.starts[i]
+        let weights = rows.weights[i * count..(i + 1) * count]
+        for source in start..start + count {
+            let slot = source % count
+            if holds[slot] == source { continue }
+            holds[slot] = source
+            let pixels = image.pixels[source * image.width..(source + 1) * image.width]
+            if columns.count == 2 {
+                neighbours(mut low, mut high, pixels, columns.starts)
+                between_columns(mut ready.slice_mut(slot * width, (slot + 1) * width), low, high, shares)
+            } else {
+                across(mut ready.slice_mut(slot * width, (slot + 1) * width), pixels, columns)
+            }
+        }
+        if count == 2 {
+            let a = start % 2 * width
+            let b = width - a
+            between_rows(mut line.slice_mut(0, width), ready[a..a + width], ready[b..b + width], weights[1])
+        } else {
+            for k in 0..width { low[k] = 0 }
+            for k in 0..width { high[k] = 0 }
+            for k in 0..count {
+                let slot = (start + k) % count
+                gather(mut low, mut high, ready[slot * width..(slot + 1) * width], weights[k])
+            }
+            combine(mut line.slice_mut(0, width), low, high)
+        }
+        c.put_row(row, left, line[..width], alpha)
+    }
+    c.line = line
+}
+
+pub fn Canvas.tile(mut c: Canvas, image: Image, x: f64, y: f64) {
+    if c.recording { return }
+    let area = c.state.clip.area
+    let origin = c.to_device(x, y)
+    let across = origin.x.round().to_i32()
+    let down = origin.y.round().to_i32()
+    let wide = image.width.to_i32()
+    let high = image.height.to_i32()
+    let width = area.width().to_u64()
+    let line = c.take_line(width)
+    for row in area.top..area.bottom {
+        let start = remainder(row - down, high) * image.width
+        let column = remainder(area.left - across, wide)
+        for i in 0..width {
+            line[i] = image.pixels[start + column]
+            column = if column + 1 == image.width { 0 } else { column + 1 }
+        }
+        c.put_row(row, area.left.to_u64(), line[..width], 255)
+    }
+    c.line = line
+}
+
+fn remainder(value: i32, by: i32) -> u64 { ((value % by + by) % by).to_u64() }
+
+pub fn Canvas.draw_text(mut c: Canvas, value: str, x: f64, y: f64, size: f64, color: Color, bold: bool = false) {
+    if c.recording {
+        c.record(.Letters { value: value.clone(), x, y, size, color, bold })
+        return
+    }
+    let m = c.state.matrix
+    let tall = (m.across() + m.down()) * size
+    if !(tall > 0.0 && tall < 40000.0) { return }
+    let origin = m.apply(at(x, y)).bounded()
+    if m.upright() { origin.y = origin.y.round() }
+    let area = c.state.clip.area
+    if m.upright() && (origin.y - m.yy * size * 1.2 > area.bottom.to_f64() || origin.y + m.yy * size * 0.4 < area.top.to_f64()) { return }
+    let paint = color.premultiplied()
+    if m.scale() * size > 120.0 {
+        c.draw_outlines(value, origin, size, paint, bold)
+        return
+    }
+    let cut = c.glyphs.cut(Cut { bold, size, matrix: Matrix { x: 0.0, y: 0.0, ..m } })
+    let step = at(m.xx * size / UNITS * 4.0, m.yx * size / UNITS * 4.0)
+    let start = at(origin.x * 4.0 + 0.5, origin.y * 4.0 + 0.5)
+    let moved: f64 = 0.0
+    let next: u64 = 0
+    while next < value.len() {
+        let code = std.text.scalar_at(value, next)
+        next += scalar_length(code)
+        let glyph = glyph_of(code, bold)
+        let across = (start.x + step.x * moved).floor().to_i32()
+        let down = (start.y + step.y * moved).floor().to_i32()
+        c.put_letter(c.glyphs.letter(cut, glyph, across, down), across >> 2, down >> 2, paint)
+        moved += advance_of(glyph, bold)
+    }
+}
+
+fn Canvas.draw_outlines(mut c: Canvas, value: str, origin: Point, size: f64, color: u32, bold: bool) {
+    let m = c.state.matrix
+    let shape = fit(m, size)
+    let next: u64 = 0
+    let moved: f64 = 0.0
+    c.outline.clear()
+    while next < value.len() {
+        let code = std.text.scalar_at(value, next)
+        next += scalar_length(code)
+        let glyph = glyph_of(code, bold)
+        let first = c.outline.points.len()
+        c.outline.letter(glyph, bold, shape)
+        let from = origin.plus(at(m.xx, m.yx).times(moved * size / UNITS))
+        for i in first..c.outline.points.len() { c.outline.points[i] = c.outline.points[i].plus(from) }
+        moved += advance_of(glyph, bold)
+    }
+    c.raster.start(c.state.clip.area)
+    c.raster.path(c.outline)
+    c.paint_raster(color)
+}
+
+fn Canvas.put_letter(mut c: Canvas, letter: Letter, x: i32, y: i32, color: u32) {
+    let clip = c.state.clip.area
+    let spot = Box { left: x + letter.left, top: y + letter.top, right: x + letter.left + letter.width.to_i32(), bottom: y + letter.top + letter.height.to_i32() }
+    let area = spot.meet(clip)
+    if area.empty() { return }
+    let skip = (area.left - spot.left).to_u64()
+    let width = area.width().to_u64()
+    for row in area.top..area.bottom {
+        let from = letter.at + (row - spot.top).to_u64() * letter.width + skip
+        let start = row.to_u64() * c.image.width + area.left.to_u64()
+        if c.state.clip.mask == 0 {
+            blend_mixed(mut c.image.pixels.slice_mut(start, start + width), c.glyphs.covers[from..from + width], color)
+            continue
+        }
+        limit(mut c.limited, c.masks[c.state.clip.mask - 1], row, area.left.to_u64(), c.glyphs.covers[from..from + width])
+        blend_mixed(mut c.image.pixels.slice_mut(start, start + width), c.limited, color)
+    }
+}
+
+pub fn Canvas.label(mut c: Canvas, value: str, x: f64, y: f64, style: Text) {
+    if value.len() == 0 { return }
+    let size = style.size
+    let left = x
+    if style.align != 0.0 || style.fit > 0.0 {
+        let width = text_width(value, size, style.bold)
+        if style.fit > 0.0 && width > style.fit {
+            size *= style.fit / width
+            width = style.fit
+        }
+        left -= width * style.align
+    }
+    c.draw_text(value, left, y + size * 0.34, size, style.color, style.bold)
+}

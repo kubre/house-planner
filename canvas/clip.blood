@@ -1,0 +1,61 @@
+namespace canvas
+
+@derive(Copy)
+struct Run {
+    from: u64 = 0
+    to: u64 = 0
+}
+
+struct Mask {
+    area: Box
+    covers: Vec<u8>
+    full: Vec<Run> = []
+}
+
+@derive(Copy)
+struct Clip {
+    area: Box = Box {}
+    mask: u64 = 0
+}
+
+fn Mask.line(m: Mask, y: i32) -> [u8] {
+    let width = m.area.width().to_u64()
+    let start = (y - m.area.top).to_u64() * width
+    m.covers[start..start + width]
+}
+
+fn Raster.mask(mut r: Raster, old: Option<view Mask>) -> Mask {
+    let width = r.area.width().to_u64()
+    let top = r.first_row()
+    let area = Box { top, bottom: std.num.max(r.end_row(), top), ..r.area }
+    let mask = Mask { area, covers: Vec.filled(width * area.height().to_u64(), 0u8) }
+    for y in area.top..area.bottom {
+        r.scan(y)
+        let start = (y - area.top).to_u64() * width
+        r.spread(mut mask.covers.slice_mut(start, start + width))
+        if old is .Some(outer) {
+            let offset = (area.left - outer.area.left).to_u64()
+            let limits = outer.line(y)
+            for i in 0..width { mask.covers[start + i] = share(mask.covers[start + i], limits[offset + i]) }
+        }
+        mask.full.push(full_run(mask.covers[start..start + width]))
+    }
+    mask
+}
+
+@overflow(wrap)
+fn share(a: u8, b: u8) -> u8 {
+    let product = a.to_u32() * b.to_u32() + 128
+    ((product + (product >> 8)) >> 8).to_u8()
+}
+
+fn full_run(covers: [u8]) -> Run {
+    let best = Run {}
+    let start: u64 = 0
+    for i in 0..covers.len() + 1 {
+        if i < covers.len() && covers[i] == 255 { continue }
+        if i - start > best.to - best.from { best = Run { from: start, to: i } }
+        start = i + 1
+    }
+    best
+}

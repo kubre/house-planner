@@ -1,0 +1,41 @@
+namespace canvas
+
+@derive(Copy, Eq)
+pub struct Color { pub argb: u32 }
+
+pub fn rgb(value: u32) -> Color { Color { argb: 0xff000000 | value } }
+
+pub fn Color.alpha(c: Color) -> u32 { c.argb >> 24 }
+
+fn part_of_255(share: f64) -> u32 { (share.max(0.0).min(1.0) * 255.0 + 0.5).to_u32() }
+
+pub fn Color.fade(c: Color, opacity: f64) -> Color {
+    let alpha = (c.alpha().to_f64() * opacity.max(0.0).min(1.0) + 0.5).to_u32()
+    Color { argb: alpha << 24 | (c.argb & 0x00ffffff) }
+}
+
+@derive(Copy)
+pub struct Stop {
+    pub at: f64
+    pub color: Color
+}
+
+pub fn stop(at: f64, color: Color) -> Stop { Stop { at, color } }
+
+fn mixed(stops: [Stop], at: f64) -> Color {
+    for i in 0..stops.len() {
+        let next = stops[i]
+        if at > next.at { continue }
+        if i == 0 { return next.color }
+        let from = stops[i - 1]
+        let share = (at - from.at) / (next.at - from.at).max(0.000001)
+        let argb: u32 = 0
+        for lane in 0u32..4 {
+            let a = (from.color.argb >> (lane * 8) & 255).to_f64()
+            let b = (next.color.argb >> (lane * 8) & 255).to_f64()
+            argb |= (a + (b - a) * share + 0.5).to_u32() << (lane * 8)
+        }
+        return Color { argb }
+    }
+    stops[stops.len() - 1].color
+}

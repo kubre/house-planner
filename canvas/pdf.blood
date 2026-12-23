@@ -1,0 +1,339 @@
+namespace canvas
+
+const POINTS_PER_MILLIMETRE: f64 = 72.0 / 25.4
+
+struct Writer {
+    out: Vec<u8> = []
+    places: Vec<u64> = []
+    regular: Vec<u32> = []
+    bold: Vec<u32> = []
+    images: str = ""
+    shadings: str = ""
+    opacities: Vec<u32> = []
+}
+
+fn Writer.object(mut w: Writer) -> u64 {
+    w.places.push(0)
+    w.places.len()
+}
+
+fn Writer.begin(mut w: Writer, id: u64) {
+    w.places[id - 1] = w.out.len()
+    w.text("${id} 0 obj\n")
+}
+
+fn Writer.text(mut w: Writer, value: str) { w.out.push_bytes(std.bytes.of_str(value)) }
+
+fn Writer.put(mut w: Writer, id: u64, body: str) {
+    w.begin(id)
+    w.text(body)
+    w.text("\nendobj\n")
+}
+
+fn Writer.stream(mut w: Writer, id: u64, entries: str, data: [u8]) {
+    let packed = std.compress.deflate.deflate_zlib_level(data, 6)
+    w.begin(id)
+    w.text("<< ${entries} /Filter /FlateDecode /Length ${packed.len()} >>\nstream\n")
+    w.out.push_bytes(packed)
+    w.text("\nendstream\nendobj\n")
+}
+
+fn numbers(mut out: str, values: [f64], decimals: u8) {
+    for v in values {
+        std.text.push_f64_trimmed(mut out, limited(v), decimals)
+        out.push(" ")
+    }
+}
+
+fn put(mut out: str, values: [f64], operator: str) {
+    numbers(mut out, values, 3)
+    out.push(operator)
+    out.push("\n")
+}
+
+fn put_matrix(mut out: str, m: Matrix) {
+    numbers(mut out, [m.xx, m.yx, m.xy, m.yy, m.x, m.y], 6)
+    out.push("cm\n")
+}
+
+fn put_path(mut out: str, steps: [Step]) {
+    for step in steps {
+        match step {
+            .Move(p) => put(mut out, [p.x, p.y], "m")
+            .Line(p) => put(mut out, [p.x, p.y], "l")
+            .Curve(a, b, p) => put(mut out, [a.x, a.y, b.x, b.y, p.x, p.y], "c")
+            .Close => out.push("h\n")
+        }
+    }
+}
+
+fn put_color(mut out: str, argb: u32, operator: str) {
+    put(mut out, [(argb >> 16 & 255).to_f64() / 255.0, (argb >> 8 & 255).to_f64() / 255.0, (argb & 255).to_f64() / 255.0], operator)
+}
+
+struct Ink {
+    fill: Option<u32> = .None
+    stroke: Option<u32> = .None
+    opacity: Option<u32> = .None
+    line: Option<Line> = .None
+}
+
+fn Writer.opacity(mut w: Writer, mut out: str, mut ink: Ink, alpha: u32) {
+    if ink.opacity == .Some(alpha) { return }
+    ink.opacity = .Some(alpha)
+    if !w.opacities.contains(alpha) { w.opacities.push(alpha) }
+    out.push("/A${alpha} gs\n")
+}
+
+fn Writer.fill_ink(mut w: Writer, mut out: str, mut ink: Ink, color: Color) {
+    w.opacity(mut out, mut ink, color.alpha())
+    if ink.fill == .Some(color.argb) { return }
+    ink.fill = .Some(color.argb)
+    put_color(mut out, color.argb, "rg")
+}
+
+fn Writer.stroke_ink(mut w: Writer, mut out: str, mut ink: Ink, color: Color, line: Line) {
+    w.opacity(mut out, mut ink, color.alpha())
+    if ink.stroke != .Some(color.argb) { put_color(mut out, color.argb, "RG") }
+    if ink.line != .Some(line) {
+        let cap = match line.cap { .Butt => 0u64, .Round => 1, .Square => 2 }
+        let join = match line.join { .Miter => 0u64, .Round => 1, .Bevel => 2 }
+        out.push("${cap} J ${join} j ")
+        if line.dash > 0.0 {
+            out.push("[")
+            numbers(mut out, [line.dash, line.gap], 3)
+            out.push("] 0 d ")
+        } else { out.push("[] 0 d ") }
+        put(mut out, [line.width], "w")
+    }
+    ink.stroke = .Some(color.argb)
+    ink.line = .Some(line)
+}
+
+fn color_values(c: Color) -> str {
+    let out = ""
+    numbers(mut out, [(c.argb >> 16 & 255).to_f64() / 255.0, (c.argb >> 8 & 255).to_f64() / 255.0, (c.argb & 255).to_f64() / 255.0], 4)
+    out
+}
+
+fn blend_function(stops: [Stop]) -> str {
+    let list: Vec<Stop> = []
+    if stops[0].at > 0.0 { list.push(Stop { at: 0.0, color: stops[0].color }) }
+    for s in stops { list.push(s) }
+    if list[list.len() - 1].at < 1.0 { list.push(Stop { at: 1.0, color: list[list.len() - 1].color }) }
+    let parts = ""
+    let bounds = ""
+    let encode = ""
+    for i in 1..list.len() {
+        parts.push("<< /FunctionType 2 /Domain [0 1] /N 1 /C0 [${color_values(list[i - 1].color)}] /C1 [${color_values(list[i].color)}] >> ")
+        encode.push("0 1 ")
+        if i + 1 < list.len() { numbers(mut bounds, [list[i].at], 5) }
+    }
+    "<< /FunctionType 3 /Domain [0 1] /Functions [${parts}] /Bounds [${bounds}] /Encode [${encode}] >>"
+}
+
+fn Writer.shading(mut w: Writer, mut out: str, mut ink: Ink, kind: u64, points: [f64], stops: [Stop]) {
+    let places = ""
+    numbers(mut places, points, 3)
+    let id = w.object()
+    w.put(id, "<< /ShadingType ${kind} /ColorSpace /DeviceRGB /Coords [${places}] /Extend [true true] /Function ${blend_function(stops)} >>")
+    w.shadings.push("/S${id} ${id} 0 R ")
+    w.opacity(mut out, mut ink, 255)
+    out.push("/S${id} sh\n")
+}
+
+fn Writer.picture(mut w: Writer, image: Image) -> u64 {
+    let size = "/Type /XObject /Subtype /Image /Width ${image.width} /Height ${image.height} /BitsPerComponent 8"
+    let predictor = "/Predictor 15 /BitsPerComponent 8 /Columns ${image.width}"
+    let mask = ""
+    if !image.opaque() {
+        let id = w.object()
+        w.stream(id, "${size} /ColorSpace /DeviceGray /DecodeParms << ${predictor} /Colors 1 >>", filtered(image.alphas(), image.width, 1))
+        mask = "/SMask ${id} 0 R"
+    }
+    let id = w.object()
+    w.stream(id, "${size} /ColorSpace /DeviceRGB /DecodeParms << ${predictor} /Colors 3 >> ${mask}", filtered(image.colors(), image.width * 3, 3))
+    w.images.push("/I${id} ${id} 0 R ")
+    id
+}
+
+fn Writer.letters(mut w: Writer, mut out: str, value: str, bold: bool) {
+    let next: u64 = 0
+    out.push("<")
+    while next < value.len() {
+        let code = std.text.scalar_at(value, next)
+        next += scalar_length(code)
+        let glyph = glyph_of(code, bold)
+        let shown = if glyph == 0 { 0xfffd } else { code }
+        if bold { w.bold[glyph] = shown } else { w.regular[glyph] = shown }
+        std.text.push_hex_u64(mut out, glyph, 4)
+    }
+    out.push("> Tj ET\n")
+}
+
+fn Writer.content(mut w: Writer, page: Page, scale: f64, height: f64) -> str {
+    let out = ""
+    let ink = Ink {}
+    put_matrix(mut out, Matrix { xx: scale, yy: -scale, x: 0.0, y: height })
+    for command in page.commands {
+        match command {
+            .Save => out.push("q\n")
+            .Restore => {
+                out.push("Q\n")
+                ink = Ink {}
+            }
+            .Transform(m) => put_matrix(mut out, m)
+            .Clip(steps) => {
+                if steps.len() == 0 { out.push("0 0 0 0 re\n") }
+                put_path(mut out, steps)
+                out.push("W n\n")
+            }
+            .Paint(color) => w.shading(mut out, mut ink, 2, [0.0, 0.0, 1.0, 0.0], [stop(0.0, color), stop(1.0, color)])
+            .Linear { from, to, stops } => w.shading(mut out, mut ink, 2, [from.x, from.y, to.x, to.y], stops)
+            .Radial { center, radius, stops } => w.shading(mut out, mut ink, 3, [center.x, center.y, 0.0, center.x, center.y, radius], stops)
+            .Fill { steps, color } => {
+                w.fill_ink(mut out, mut ink, color)
+                put_path(mut out, steps)
+                out.push("f\n")
+            }
+            .Stroke { steps, color, line } => {
+                w.stroke_ink(mut out, mut ink, color, line)
+                put_path(mut out, steps)
+                out.push("S\n")
+            }
+            .Letters { value, x, y, size, color, bold } => {
+                w.fill_ink(mut out, mut ink, color)
+                out.push(if bold { "BT /F1 " } else { "BT /F0 " })
+                put(mut out, [size], "Tf")
+                put(mut out, [1.0, 0.0, 0.0, -1.0, x, y], "Tm")
+                w.letters(mut out, value, bold)
+            }
+            .Picture { image, x, y, w: width, h, opacity } => {
+                let id = w.picture(image)
+                w.opacity(mut out, mut ink, part_of_255(opacity))
+                out.push("q\n")
+                put_matrix(mut out, Matrix { xx: width, yy: -h, x, y: y + h })
+                out.push("/I${id} Do Q\n")
+            }
+        }
+    }
+    out
+}
+
+fn utf16(value: str) -> str {
+    let out = "<feff"
+    let next: u64 = 0
+    while next < value.len() {
+        let code = std.text.scalar_at(value, next)
+        next += scalar_length(code)
+        if code > 0xffff {
+            std.text.push_hex_u64(mut out, (0xd800 + (code - 0x10000 >> 10)).to_u64(), 4)
+            std.text.push_hex_u64(mut out, (0xdc00 + (code - 0x10000 & 0x3ff)).to_u64(), 4)
+        } else { std.text.push_hex_u64(mut out, code.to_u64(), 4) }
+    }
+    out.push(">")
+    out
+}
+
+fn character_map(codes: [u32]) -> str {
+    let lines: Vec<str> = []
+    for glyph in 0..codes.len() {
+        if codes[glyph] == 0 { continue }
+        let line = "<"
+        std.text.push_hex_u64(mut line, glyph, 4)
+        line.push("> <")
+        std.text.push_hex_u64(mut line, codes[glyph].to_u64(), 4)
+        line.push(">\n")
+        lines.push(line)
+    }
+    let out = "/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n/CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n1 begincodespacerange\n<0000> <ffff>\nendcodespacerange\n"
+    let at: u64 = 0
+    while at < lines.len() {
+        let end = std.num.min(at + 100, lines.len())
+        out.push("${end - at} beginbfchar\n")
+        for i in at..end { out.push(lines[i]) }
+        out.push("endbfchar\n")
+        at = end
+    }
+    out.push("endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend\n")
+    out
+}
+
+fn Writer.font(mut w: Writer, name: str, data: [u8], face: Face, codes: [u32], stem: u64) -> u64 {
+    let per_unit = 1000.0 / UNITS
+    let widths = ""
+    for glyph in 0..codes.len() {
+        if codes[glyph] == 0 { continue }
+        widths.push("${glyph} [")
+        numbers(mut widths, [face.advance(data, glyph).to_f64() * per_unit], 3)
+        widths.push("] ")
+    }
+    let head = table_bytes(data, b"head")
+    let hhea = table_bytes(data, b"hhea")
+    let bounds = ""
+    numbers(mut bounds, [short(head, 36) * per_unit, short(head, 38) * per_unit, short(head, 40) * per_unit, short(head, 42) * per_unit], 0)
+    let heights = "/Ascent "
+    numbers(mut heights, [short(hhea, 4) * per_unit], 0)
+    heights.push("/Descent ")
+    numbers(mut heights, [short(hhea, 6) * per_unit], 0)
+    let file = w.object()
+    let subset = font_subset(data, face, codes)
+    w.stream(file, "/Length1 ${subset.len()}", subset)
+    let descriptor = w.object()
+    w.put(descriptor, "<< /Type /FontDescriptor /FontName /${name} /Flags 4 /FontBBox [${bounds}] /ItalicAngle 0 ${heights}/CapHeight 688 /StemV ${stem} /FontFile2 ${file} 0 R >>")
+    let glyphs = w.object()
+    w.put(glyphs, "<< /Type /Font /Subtype /CIDFontType2 /BaseFont /${name} /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor ${descriptor} 0 R /CIDToGIDMap /Identity /DW 0 /W [${widths}] >>")
+    let map = w.object()
+    w.stream(map, "", std.bytes.of_str(character_map(codes)))
+    let id = w.object()
+    w.put(id, "<< /Type /Font /Subtype /Type0 /BaseFont /${name} /Encoding /Identity-H /DescendantFonts [${glyphs} 0 R] /ToUnicode ${map} 0 R >>")
+    id
+}
+
+pub fn pdf(pages: [Page], title: str, creator: str, width: f64, height: f64) -> Vec<u8> {
+    let w = Writer { regular: Vec.filled(REGULAR_FACE.glyph_count, 0u32), bold: Vec.filled(BOLD_FACE.glyph_count, 0u32) }
+    w.text("%PDF-1.7\n")
+    w.out.push_bytes([37u8, 226, 227, 207, 211, 10])
+    let catalog = w.object()
+    let list = w.object()
+    let info = w.object()
+    let resources = w.object()
+    let across = width * POINTS_PER_MILLIMETRE
+    let down = height * POINTS_PER_MILLIMETRE
+    let kids = ""
+    for page in pages {
+        let body = w.content(page, across / page.width, down)
+        let content = w.object()
+        w.stream(content, "", std.bytes.of_str(body))
+        let id = w.object()
+        let size = ""
+        numbers(mut size, [across, down], 2)
+        w.put(id, "<< /Type /Page /Parent ${list} 0 R /MediaBox [0 0 ${size}] /Resources ${resources} 0 R /Contents ${content} 0 R >>")
+        kids.push("${id} 0 R ")
+    }
+    let fonts = ""
+    let regular = std.mem.take(mut w.regular)
+    let bold = std.mem.take(mut w.bold)
+    if regular.any({ code => code != 0 }) { fonts.push("/F0 ${w.font("CANVAS+CanvasSans", REGULAR, REGULAR_FACE, regular, 80)} 0 R ") }
+    if bold.any({ code => code != 0 }) { fonts.push("/F1 ${w.font("CANVAS+CanvasSans-Bold", BOLD, BOLD_FACE, bold, 140)} 0 R ") }
+    let states = ""
+    for alpha in w.opacities {
+        let value = ""
+        std.text.push_f64_trimmed(mut value, alpha.to_f64() / 255.0, 4)
+        states.push("/A${alpha} << /ca ${value} /CA ${value} >> ")
+    }
+    let entries = "<< /Font << ${fonts}>> /XObject << ${w.images}>> /Shading << ${w.shadings}>> /ExtGState << ${states}>> >>"
+    w.put(resources, entries)
+    w.put(catalog, "<< /Type /Catalog /Pages ${list} 0 R >>")
+    w.put(list, "<< /Type /Pages /Count ${pages.len()} /Kids [${kids}] >>")
+    w.put(info, "<< /Title ${utf16(title)} /Creator ${utf16(creator)} >>")
+    let table = w.out.len()
+    let index = "xref\n0 ${w.places.len() + 1}\n0000000000 65535 f \n"
+    for place in w.places {
+        std.text.push_u64_pad_start(mut index, place, 10, std.text.Char('0'))
+        index.push(" 00000 n \n")
+    }
+    index.push("trailer\n<< /Size ${w.places.len() + 1} /Root ${catalog} 0 R /Info ${info} 0 R >>\nstartxref\n${table}\n%%EOF\n")
+    w.text(index)
+    w.out
+}

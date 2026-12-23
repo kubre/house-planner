@@ -1,0 +1,114 @@
+namespace canvas
+
+pub struct Image {
+    pub width: u64 = 0
+    pub height: u64 = 0
+    pub pixels: Vec<u32> = []
+}
+
+pub fn Image.new(width: u64, height: u64) -> Image {
+    Image { width, height, pixels: Vec.filled(width * height, 0u32) }
+}
+
+struct Taps {
+    count: u64
+    starts: Vec<u64> = []
+    weights: Vec<u32> = []
+}
+
+fn taps(from: f64, to: f64, first: i32, end: i32, size: u64) -> Taps {
+    let ratio = size.to_f64() / (to - from)
+    let reach = ratio.abs().max(1.0)
+    let last = size.to_f64() - 1.0
+    let taps = Taps { count: std.num.min(reach.ceil().to_u64() + 1, size) }
+    for i in first..end {
+        let low = (i.to_f64() + 0.5 - from) * ratio - reach * 0.5
+        let high = low + reach
+        let start = low.floor().max(0.0).min(last - (taps.count - 1).to_f64())
+        taps.starts.push(start.to_u64())
+        let left: u32 = 256
+        let sum: f64 = 0.0
+        for k in 0..taps.count {
+            let pixel = start + k.to_f64()
+            let begin = if pixel == 0.0 { low.min(0.0) } else { low.max(pixel) }
+            let finish = if pixel == last { high.max(size.to_f64()) } else { high.min(pixel + 1.0) }
+            sum += (finish - begin).max(0.0) / reach
+            let weight = std.num.min((sum * 256.0 + 0.5).to_u32() - (256 - left), left)
+            left -= weight
+            taps.weights.push(weight)
+        }
+        let largest = taps.weights.len() - 1
+        taps.weights[largest] += left
+    }
+    taps
+}
+
+const LANES: u64 = 0x00ff00ff00ff00ff
+
+@inline(always) @overflow(wrap)
+fn lanes(pixel: u32) -> u64 {
+    let p = pixel.to_u64()
+    (p | p << 24) & LANES
+}
+
+@inline(always) @overflow(wrap)
+fn packed(sum: u64) -> u32 {
+    let p = (sum + 0x0080008000800080) >> 8 & LANES
+    ((p | p >> 24) & 0xffffffff).to_u32()
+}
+
+@overflow(wrap)
+fn across(mut to: [u32], from: [u32], taps: Taps) {
+    let count = taps.count
+    for i in 0..to.len() {
+        let start = taps.starts[i]
+        let pixels = from[start..start + count]
+        let weights = taps.weights[i * count..(i + 1) * count]
+        let sum: u64 = 0
+        for k in 0..count { sum += lanes(pixels[k]) * weights[k].to_u64() }
+        to[i] = packed(sum)
+    }
+}
+
+fn neighbours(mut left: [u32], mut right: [u32], from: [u32], starts: [u64]) {
+    for i in 0..starts.len() {
+        let pair = from[starts[i]..starts[i] + 2]
+        left[i] = pair[0]
+        right[i] = pair[1]
+    }
+}
+
+@inline(always) @overflow(wrap)
+fn between_pixels(a: u32, b: u32, share: u32) -> u32 {
+    let low = (a & PAIR) * (256 - share) + (b & PAIR) * share + 0x00800080
+    let high = (a >> 8 & PAIR) * (256 - share) + (b >> 8 & PAIR) * share + 0x00800080
+    (low >> 8 & PAIR) | (high & 0xff00ff00)
+}
+
+fn between_columns(mut to: [u32], left: [u32], right: [u32], shares: [u32]) {
+    let a = left[..to.len()]
+    let b = right[..to.len()]
+    let share = shares[..to.len()]
+    for i in 0..to.len() { to[i] = between_pixels(a[i], b[i], share[i]) }
+}
+
+fn between_rows(mut to: [u32], upper: [u32], lower: [u32], share: u32) {
+    let a = upper[..to.len()]
+    let b = lower[..to.len()]
+    for i in 0..to.len() { to[i] = between_pixels(a[i], b[i], share) }
+}
+
+@overflow(wrap)
+fn gather(mut low: [u32], mut high: [u32], from: [u32], weight: u32) {
+    for i in 0..from.len() {
+        low[i] += (from[i] & PAIR) * weight
+        high[i] += (from[i] >> 8 & PAIR) * weight
+    }
+}
+
+@overflow(wrap)
+fn combine(mut to: [u32], low: [u32], high: [u32]) {
+    let a = low[..to.len()]
+    let b = high[..to.len()]
+    for i in 0..to.len() { to[i] = ((a[i] + 0x00800080) >> 8 & PAIR) | ((b[i] + 0x00800080) & 0xff00ff00) }
+}

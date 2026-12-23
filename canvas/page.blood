@@ -1,0 +1,45 @@
+namespace canvas
+
+enum Command {
+    Save
+    Restore
+    Transform(Matrix)
+    Clip(Vec<Step>)
+    Paint(Color)
+    Linear { from: Point, to: Point, stops: Vec<Stop> }
+    Radial { center: Point, radius: f64, stops: Vec<Stop> }
+    Fill { steps: Vec<Step>, color: Color }
+    Stroke { steps: Vec<Step>, color: Color, line: Line }
+    Letters { value: str, x: f64, y: f64, size: f64, color: Color, bold: bool }
+    Picture { image: Image, x: f64, y: f64, w: f64, h: f64, opacity: f64 }
+}
+
+pub struct Page {
+    pub width: f64
+    pub height: f64
+    commands: Vec<Command> = []
+}
+
+pub fn Canvas.draw_page(mut c: Canvas, page: Page) {
+    c.save()
+    c.clip_rect(0.0, 0.0, page.width, page.height)
+    for command in page.commands {
+        match command {
+            .Save => c.save()
+            .Restore => c.restore()
+            .Transform(m) => c.transform(m)
+            .Clip(steps) => {
+                c.path = steps.clone()
+                c.clip()
+            }
+            .Paint(color) => c.paint(color)
+            .Linear { from, to, stops } => c.paint_linear(from.x, from.y, to.x, to.y, stops)
+            .Radial { center, radius, stops } => c.paint_radial(center.x, center.y, radius, stops)
+            .Fill { steps, color } => c.fill_steps(steps, color)
+            .Stroke { steps, color, line } => c.stroke_steps(steps, color, line)
+            .Letters { value, x, y, size, color, bold } => c.draw_text(value, x, y, size, color, bold)
+            .Picture { image, x, y, w, h, opacity } => c.draw_image(image, x, y, w, h, opacity)
+        }
+    }
+    c.restore()
+}

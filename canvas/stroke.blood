@@ -1,0 +1,185 @@
+namespace canvas
+
+@derive(Copy, Eq)
+pub enum Cap { Butt, Round, Square }
+
+@derive(Copy, Eq)
+pub enum Join { Miter, Round, Bevel }
+
+@derive(Copy, Eq)
+struct Line {
+    width: f64 = 1.0
+    cap: Cap = .Round
+    join: Join = .Round
+    dash: f64 = 0.0
+    gap: f64 = 0.0
+}
+
+const MITER_LIMIT: f64 = 10.0
+const TOLERANCE: f64 = 0.1
+
+fn side(direction: Point, half: f64) -> Point { at(direction.y * half, -direction.x * half) }
+
+struct Pen {
+    line: Line
+    matrix: Matrix
+    half: f64
+    slack: f64
+    turn: f64
+    directions: Vec<Point> = []
+    lengths: Vec<f64> = []
+}
+
+fn Raster.stroke(mut r: Raster, o: Outline, line: Line, m: Matrix) {
+    let half = line.width * 0.5
+    let reach = (half * m.scale()).max(0.000001)
+    let pen = Pen { line, matrix: m, half, slack: TOLERANCE / reach, turn: (2.0 * (1.0 - (TOLERANCE / reach).min(1.0)).acos()).max(0.01) }
+    for c in o.contours { pen.contour(o.points[c.start..c.end], c.closed, mut r) }
+}
+
+fn Pen.put(pen: Pen, p: Point, offset: Point, mut r: Raster) { r.to(pen.matrix.apply(p.plus(offset))) }
+
+fn Pen.contour(mut pen: Pen, points: [Point], closed: bool, mut r: Raster) {
+    let count = points.len()
+    let half = pen.half
+    if count < 2 {
+        if pen.line.cap != .Butt { pen.dot(points[0], mut r) }
+        return
+    }
+    let edges = if closed && count > 2 { count } else { count - 1 }
+    pen.directions.clear()
+    pen.lengths.clear()
+    for i in 0..edges {
+        let d = points[(i + 1) % count].minus(points[i])
+        let length = d.x.hypot(d.y)
+        pen.lengths.push(length)
+        pen.directions.push(d.times(1.0 / length))
+    }
+    let last = edges - 1
+    let first = pen.directions[0]
+    let final = pen.directions[last]
+    if edges == count {
+        r.begin(pen.matrix.apply(points[0].plus(side(first, half))))
+        for i in 1..count { pen.corner(points[i], i - 1, i, false, mut r) }
+        pen.corner(points[0], last, 0, false, mut r)
+        r.finish()
+        r.begin(pen.matrix.apply(points[0].plus(side(final, -half))))
+        for i in 1..count { pen.corner(points[count - i], count - i, count - i - 1, true, mut r) }
+        pen.corner(points[0], 0, last, true, mut r)
+        r.finish()
+        return
+    }
+    r.begin(pen.matrix.apply(points[0].plus(side(first, half))))
+    for i in 1..last + 1 { pen.corner(points[i], i - 1, i, false, mut r) }
+    pen.end(points[count - 1], final, mut r)
+    for i in 1..last + 1 { pen.corner(points[last + 1 - i], last + 1 - i, last - i, true, mut r) }
+    pen.end(points[0], first.times(-1.0), mut r)
+    r.finish()
+}
+
+fn Pen.dot(pen: Pen, p: Point, mut r: Raster) {
+    let up = at(0.0, -1.0)
+    r.begin(pen.matrix.apply(p.plus(side(up, pen.half))))
+    pen.end(p, up, mut r)
+    pen.end(p, at(0.0, 1.0), mut r)
+    r.finish()
+}
+
+fn Pen.end(pen: Pen, p: Point, d: Point, mut r: Raster) {
+    let n = side(d, pen.half)
+    match pen.line.cap {
+        .Butt => {
+            pen.put(p, n, mut r)
+            pen.put(p, n.times(-1.0), mut r)
+        }
+        .Square => {
+            let ahead = p.plus(d.times(pen.half))
+            pen.put(ahead, n, mut r)
+            pen.put(ahead, n.times(-1.0), mut r)
+        }
+        .Round => pen.arc(p, n, std.f64.PI, mut r)
+    }
+}
+
+fn Pen.arc(pen: Pen, p: Point, from: Point, angle: f64, mut r: Raster) {
+    let parts = (angle / pen.turn).ceil().max(1.0)
+    let turn = at((angle / parts).cos(), (angle / parts).sin())
+    let offset = from
+    pen.put(p, offset, mut r)
+    for _ in 0..parts.to_u64() {
+        offset = offset.turned(turn)
+        pen.put(p, offset, mut r)
+    }
+}
+
+fn Pen.corner(pen: Pen, p: Point, before: u64, after: u64, back: bool, mut r: Raster) {
+    let sign = if back { -1.0 } else { 1.0 }
+    let a = pen.directions[before]
+    let b = pen.directions[after]
+    let dot = a.dot(b)
+    let cross = a.cross(b)
+    let from = side(a, pen.half * sign)
+    let to = side(b, pen.half * sign)
+    let ratio = 2.0 / (1.0 + dot).max(0.000001)
+    let tip = from.plus(to).times(ratio * 0.5)
+    let outer = cross > 0.0 || (cross == 0.0 && dot < 0.0)
+    if outer {
+        if ratio.sqrt() - 1.0 < pen.slack {
+            pen.put(p, tip, mut r)
+            return
+        }
+        if pen.line.join is .Miter && ratio <= MITER_LIMIT * MITER_LIMIT {
+            pen.put(p, tip, mut r)
+        } else if pen.line.join is .Round {
+            pen.arc(p, from, dot.max(-1.0).min(1.0).acos(), mut r)
+        } else {
+            pen.put(p, from, mut r)
+            pen.put(p, to, mut r)
+        }
+        return
+    }
+    let reach = pen.half * ((1.0 - dot) * ratio * 0.5).max(0.0).sqrt()
+    if reach * 2.0 <= pen.lengths[before].min(pen.lengths[after]) {
+        pen.put(p, tip, mut r)
+        return
+    }
+    pen.put(p, from, mut r)
+    pen.put(p, at(0.0, 0.0), mut r)
+    pen.put(p, to, mut r)
+}
+
+fn Outline.dashed(o: Outline, dash: f64, gap: f64) -> Outline {
+    let out = Outline {}
+    for c in o.contours {
+        let count = c.end - c.start
+        let edges = if c.closed { count } else { count - 1 }
+        let first = out.contours.len()
+        let drawn = true
+        let left = dash
+        out.begin(o.points[c.start])
+        for i in 0..edges {
+            let a = o.points[c.start + i]
+            let b = o.points[c.start + (i + 1) % count]
+            let step = b.minus(a)
+            let whole = step.x.hypot(step.y)
+            let along: f64 = 0.0
+            while whole - along > left {
+                along += left
+                let p = a.plus(step.times(along / whole))
+                if drawn { out.add(p) } else { out.begin(p) }
+                drawn = !drawn
+                left = if drawn { dash } else { gap }
+            }
+            left -= whole - along
+            if drawn { out.add(b) }
+        }
+        if c.closed && drawn && out.contours.len() > first + 1 { out.join_ends(first) }
+    }
+    out
+}
+
+fn Outline.join_ends(mut o: Outline, first: u64) {
+    let head = o.contours[first]
+    for i in head.start + 1..head.end { o.add(o.points[i]) }
+    let _ = o.contours.try_remove(first)
+}

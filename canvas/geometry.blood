@@ -1,0 +1,80 @@
+namespace canvas
+
+@derive(Copy, Eq)
+pub struct Point {
+    pub x: f64 = 0.0
+    pub y: f64 = 0.0
+}
+
+fn at(x: f64, y: f64) -> Point { Point { x, y } }
+fn limited(value: f64) -> f64 { value.max(-1000000.0).min(1000000.0) }
+fn Point.bounded(p: Point) -> Point { at(limited(p.x), limited(p.y)) }
+fn Point.plus(a: Point, b: Point) -> Point { at(a.x + b.x, a.y + b.y) }
+fn Point.minus(a: Point, b: Point) -> Point { at(a.x - b.x, a.y - b.y) }
+fn Point.times(a: Point, by: f64) -> Point { at(a.x * by, a.y * by) }
+fn Point.dot(a: Point, b: Point) -> f64 { a.x * b.x + a.y * b.y }
+fn Point.cross(a: Point, b: Point) -> f64 { a.x * b.y - a.y * b.x }
+fn Point.turned(a: Point, turn: Point) -> Point { at(a.x * turn.x - a.y * turn.y, a.x * turn.y + a.y * turn.x) }
+
+@derive(Copy, Eq)
+struct Matrix {
+    xx: f64 = 1.0
+    yx: f64 = 0.0
+    xy: f64 = 0.0
+    yy: f64 = 1.0
+    x: f64 = 0.0
+    y: f64 = 0.0
+}
+
+fn Matrix.apply(m: Matrix, p: Point) -> Point {
+    at(m.xx * p.x + m.xy * p.y + m.x, m.yx * p.x + m.yy * p.y + m.y)
+}
+
+fn Matrix.after(m: Matrix, inner: Matrix) -> Matrix {
+    let origin = m.apply(at(inner.x, inner.y))
+    Matrix {
+        xx: m.xx * inner.xx + m.xy * inner.yx
+        yx: m.yx * inner.xx + m.yy * inner.yx
+        xy: m.xx * inner.xy + m.xy * inner.yy
+        yy: m.yx * inner.xy + m.yy * inner.yy
+        x: origin.x
+        y: origin.y
+    }
+}
+
+fn Matrix.inverse(m: Matrix) -> Matrix {
+    let area = m.xx * m.yy - m.xy * m.yx
+    let scale = if area == 0.0 { 0.0 } else { 1.0 / area }
+    let turned = Matrix { xx: m.yy * scale, yx: -m.yx * scale, xy: -m.xy * scale, yy: m.xx * scale, x: 0.0, y: 0.0 }
+    let origin = turned.apply(at(m.x, m.y))
+    Matrix { x: -origin.x, y: -origin.y, ..turned }
+}
+
+fn Matrix.across(m: Matrix) -> f64 { m.xx.hypot(m.yx) }
+fn Matrix.down(m: Matrix) -> f64 { m.xy.hypot(m.yy) }
+fn Matrix.scale(m: Matrix) -> f64 { m.across().max(m.down()) }
+fn Matrix.upright(m: Matrix) -> bool { m.yx == 0.0 && m.xy == 0.0 }
+
+fn rotation(angle: f64) -> Matrix {
+    let c = angle.cos()
+    let s = angle.sin()
+    Matrix { xx: c, yx: s, xy: -s, yy: c }
+}
+
+@derive(Copy, Eq)
+struct Box {
+    left: i32 = 0
+    top: i32 = 0
+    right: i32 = 0
+    bottom: i32 = 0
+}
+
+fn Box.meet(a: Box, b: Box) -> Box {
+    let left = std.num.max(a.left, b.left)
+    let top = std.num.max(a.top, b.top)
+    Box { left, top, right: std.num.max(std.num.min(a.right, b.right), left), bottom: std.num.max(std.num.min(a.bottom, b.bottom), top) }
+}
+
+fn Box.empty(b: Box) -> bool { b.right <= b.left || b.bottom <= b.top }
+fn Box.width(b: Box) -> i32 { b.right - b.left }
+fn Box.height(b: Box) -> i32 { b.bottom - b.top }

@@ -1,0 +1,95 @@
+namespace canvas
+
+fn table_bytes(data: [u8], name: [u8]) -> [u8] {
+    for i in 0..word(data, 4) {
+        let entry = 12 + i * 16
+        if data[entry..entry + 4].eq(name) {
+            let from = long(data, entry + 8)
+            return data[from..from + long(data, entry + 12)]
+        }
+    }
+    data[..0]
+}
+
+fn mark_glyph(mut marked: Vec<bool>, data: [u8], face: Face, glyph: u64) {
+    if marked[glyph] { return }
+    marked[glyph] = true
+    let (from, to) = face.place(data, glyph)
+    if from == to || word(data, face.glyphs + from) < 0x8000 { return }
+    let at = face.glyphs + from + 10
+    loop {
+        let (part, more) = composite_part(data, at)
+        mark_glyph(mut marked, data, face, part.glyph)
+        if !more { return }
+        at = part.at
+    }
+}
+
+@overflow(wrap)
+fn checksum(data: [u8]) -> u32 {
+    let sum: u32 = 0
+    for i in 0..data.len() { sum += data[i].to_u32() << (24 - (i % 4 * 8).to_u32()) }
+    sum
+}
+
+fn pad(mut out: Vec<u8>) {
+    while out.len() % 4 != 0 { out.push(0) }
+}
+
+@overflow(wrap)
+fn font_subset(data: [u8], face: Face, codes: [u32]) -> Vec<u8> {
+    let marked: Vec<bool> = Vec.filled(face.glyph_count, false)
+    mark_glyph(mut marked, data, face, 0)
+    for glyph in 0..codes.len() {
+        if codes[glyph] != 0 { mark_glyph(mut marked, data, face, glyph) }
+    }
+    let shapes: Vec<u8> = []
+    let places: Vec<u8> = []
+    let advances: Vec<u8> = []
+    let metrics = table_bytes(data, b"hmtx")
+    for glyph in 0..face.glyph_count {
+        places.push_u32_be(shapes.len().to_u32())
+        let (from, to) = face.place(data, glyph)
+        if marked[glyph] {
+            shapes.push_bytes(data[face.glyphs + from..face.glyphs + to])
+            pad(mut shapes)
+        }
+        let size: u64 = if glyph < face.advance_count { 4 } else { 2 }
+        let start = std.num.min(glyph, face.advance_count) * 4 + (glyph - std.num.min(glyph, face.advance_count)) * 2
+        for i in start..start + size { advances.push(if marked[glyph] { metrics[i] } else { 0 }) }
+    }
+    places.push_u32_be(shapes.len().to_u32())
+    let head: Vec<u8> = []
+    head.push_bytes(table_bytes(data, b"head"))
+    for i in 8..12u64 { head[i] = 0 }
+    head[51] = 1
+    let hhea: Vec<u8> = []
+    hhea.push_bytes(table_bytes(data, b"hhea"))
+    let maxp: Vec<u8> = []
+    maxp.push_bytes(table_bytes(data, b"maxp"))
+    let names: [[u8; 4]; 6] = [b"glyf", b"head", b"hhea", b"hmtx", b"loca", b"maxp"]
+    let tables: Vec<Vec<u8>> = []
+    tables.push(shapes)
+    tables.push(head)
+    tables.push(hhea)
+    tables.push(advances)
+    tables.push(places)
+    tables.push(maxp)
+    let out: Vec<u8> = []
+    out.push_bytes([0u8, 1, 0, 0, 0, 6, 0, 64, 0, 2, 0, 32])
+    let at = 12 + 6 * 16u64
+    for i in 0..6u64 {
+        out.push_bytes(names[i])
+        out.push_u32_be(checksum(tables[i]))
+        out.push_u32_be(at.to_u32())
+        out.push_u32_be(tables[i].len().to_u32())
+        at += (tables[i].len() + 3) / 4 * 4
+    }
+    let head_at = 12 + 6 * 16 + (tables[0].len() + 3) / 4 * 4
+    for t in tables {
+        out.push_bytes(t)
+        pad(mut out)
+    }
+    out.put_u32_be(head_at + 8, 0xb1b0afbau32 - checksum(out))
+    out
+}
