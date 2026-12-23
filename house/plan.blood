@@ -1,0 +1,287 @@
+namespace house
+
+pub const FLOOR_LIMIT: i32 = 100_000
+pub const SPACE_LIMIT: u64 = 1_000_000
+pub const LINK_LIMIT: u64 = 3_000_000
+pub const LAYOUT_COUNT: u32 = 6
+
+@derive(Copy, Eq, std.Name, std.Variants, std.arena.Ordinal)
+pub enum Kind {
+    @std.Name(text: "Garden") Garden
+    @std.Name(text: "Parking") Parking
+    @std.Name(text: "Hall") Hall
+    @std.Name(text: "Stairs") Stairs
+    @std.Name(text: "Bedroom") Bedroom
+    @std.Name(text: "Kitchen") Kitchen
+    @std.Name(text: "Bath") Bath
+    @std.Name(text: "Dining") Dining
+    @std.Name(text: "Office") Office
+    @std.Name(text: "Balcony") Balcony
+    @std.Name(text: "Utility") Utility
+    @std.Name(text: "Passage") Passage
+    @std.Name(text: "Other") Custom
+    @std.Name(text: "Terrace") Terrace
+    @std.Name(text: "Home gym") Gym
+    @std.Name(text: "Cut-out") Cutout
+}
+
+@derive(Copy)
+pub struct KindTraits {
+    pub width: f64
+    pub depth: f64
+    pub fill: u32
+    pub ink: u32
+}
+
+@derive(Copy, Eq, std.Enum)
+pub enum Shape { Rectangle, Taper, Corner }
+
+@derive(Copy, Eq, std.Enum)
+pub enum Surrounding { OpenLand, Road, Trees, Neighbour }
+
+@derive(Copy, Eq, std.Enum)
+pub enum YardSurface { ExistingGround, ConcretePaving, PlantedGarden }
+
+@derive(Copy, Eq, std.Enum)
+pub enum Fence { None, BoundaryWall, EntryGate }
+
+@derive(Copy, Eq, std.Enum)
+pub enum SetbackMode { Enforce, Warn, Ignore }
+
+@derive(Copy, Eq, std.Enum)
+pub enum HouseForm { Detached, SemiDetached, RowHouse, OldTown, Flat }
+
+@derive(Copy, Eq)
+pub struct Edge {
+    pub setback: f64 = 0.0
+    pub surrounding: Surrounding = .OpenLand
+    pub road_width: f64 = 20.0
+    pub house_gap: f64 = 3.0
+    pub house_height: f64 = 20.0
+    pub plot_minimum: f64 = 0.0
+    pub road_minimum: f64 = 0.0
+    pub house_minimum: f64 = 0.0
+    pub estimated_minimum: bool = false
+    pub opposite_house: bool = false
+    pub plot_number: i32 = 0
+    pub plot_depth: f64 = 0.0
+    pub layout_edge: bool = false
+    pub approach_width: f64 = 0.0
+    pub estimated_approach: bool = false
+    pub bend_offset: f64 = 0.0
+    pub estimated_bend: bool = false
+    pub closed: bool = false
+    pub surface: YardSurface = .ExistingGround
+    pub fence: Fence = .None
+    pub tank_position: i32 = 0
+    pub overhang_mm: i32 = 0
+}
+
+@derive(Copy, Eq)
+pub struct SunStudy {
+    pub north: f64 = 0.0
+    pub north_set: bool = false
+    pub latitude: f64 = 20.0
+    pub day: i32 = 20
+    pub minutes: i32 = 840
+}
+
+@derive(Copy, Eq)
+pub struct Limits {
+    pub cover: f64 = 0.0
+    pub ratio: f64 = 0.0
+    pub height: f64 = 0.0
+}
+
+@derive(Copy, Eq)
+pub struct Cut {
+    pub width: f64 = 0.33
+    pub depth: f64 = 0.38
+    pub left: bool = false
+    pub front: bool = false
+}
+
+@derive(Copy, Eq)
+pub struct Plot {
+    pub area: f64 = 2400.0
+    pub width: f64 = 40.0
+    pub shape: Shape = .Rectangle
+    pub cut: Cut = Cut {}
+    pub edges: [Edge; 4] = [Edge {}, Edge {}, Edge { surrounding: .Road }, Edge {}]
+    pub main_road: Side = .Front
+    pub sun: SunStudy = SunStudy {}
+    pub setback_mode: SetbackMode = .Enforce
+    pub limits: Limits = Limits {}
+    pub place: i32 = 0
+    pub form: HouseForm = .Detached
+}
+
+@derive(Copy, Eq, std.Enum)
+pub enum StairForm { Automatic, Straight, LeftFlight, RightFlight }
+
+@derive(Eq)
+pub struct Space {
+    pub id: i32 = 0
+    pub floor: i32 = 0
+    pub kind: Kind
+    pub bounds: Rect = Rect {}
+    pub turns: u64 = 0
+    pub name: str = ""
+    pub decor: Decor = Decor {}
+    pub wall_free: bool = false
+    pub stair: StairForm = .Automatic
+}
+
+@derive(Copy, Eq, std.Enum)
+pub enum DoorType { WoodFrame, OpenPassage, Archway, PocketDoor, NoPartition }
+
+@derive(Copy, Eq)
+pub struct DoorChoice {
+    pub kind: DoorType = .WoodFrame
+    pub position: Option<i32> = .None
+    pub width: i32 = 0
+}
+
+@derive(Copy, Eq)
+pub struct Link {
+    pub a: i32
+    pub b: i32
+    pub automatic: bool = false
+    pub door: DoorChoice = DoorChoice {}
+}
+
+@derive(Copy, Eq, std.Enum)
+pub enum GroundUse { GardenAndParking, ParkingOnly, GardenOnly, LivingRooms }
+@derive(Copy, Eq, std.Enum)
+pub enum ArrangementMode { Manual, FitToLand, KeepPositions }
+@derive(Copy, Eq, std.Enum)
+pub enum Finish { Ivory, Clay, Slate, Sandstone, Laurel, Charcoal }
+@derive(Copy, Eq, std.Enum)
+pub enum Cladding { Wood, SmoothPlaster, FiredBrick, Limestone }
+@derive(Copy, Eq, std.Enum)
+pub enum RoofForm { Flat, Gable, Hip, SingleSlope }
+@derive(Copy, Eq, std.Enum)
+pub enum RoofCover { Matching, Zinc, Tile, Copper }
+
+@derive(Copy, Eq)
+pub struct Appearance {
+    pub finish: Finish = .Ivory
+    pub roof: RoofForm = .Flat
+    pub cladding: Cladding = .Wood
+    pub cover: RoofCover = .Matching
+    pub exterior_mm: i32 = 230
+    pub partition_mm: i32 = 115
+    pub column_mm: i32 = 300
+    pub bay_mm: i32 = 3600
+}
+
+@derive(Copy, Eq)
+pub struct HomeOptions {
+    pub ground: GroundUse = .GardenAndParking
+    pub bedrooms: i32 = 0
+    pub dining: bool = false
+    pub office: bool = false
+    pub balcony: bool = false
+    pub mirrored: bool = false
+    pub variant: u32 = 0
+    pub floor_count: i32 = 0
+}
+
+@derive(Copy, Eq, std.Enum)
+pub enum EntranceStyle { Timber, Painted, Glazed }
+
+@derive(Copy, Eq)
+pub enum EntranceDoor {
+    Automatic
+    Placed { room: i32, side: Side, position: i32 }
+    Removed
+}
+
+@derive(Copy, Eq)
+pub struct Entrance {
+    pub door: EntranceDoor = .Automatic
+    pub width: i32 = 0
+    pub style: EntranceStyle = .Timber
+}
+
+@derive(Eq)
+pub struct Plan {
+    pub plot: Plot = Plot {}
+    pub metric: bool = false
+    pub floors: i32 = 1
+    pub next_id: i32 = 1
+    pub spaces: Vec<Space> = []
+    pub links: Vec<Link> = []
+    pub name: str = "My home"
+    pub mode: ArrangementMode = .Manual
+    pub appearance: Appearance = Appearance {}
+    pub requirements: HomeOptions = HomeOptions {}
+    pub entrance: Entrance = Entrance {}
+}
+
+const KINDS: [KindTraits; 16] = [
+    KindTraits { width: 14.0, depth: 15.0, fill: 0xd8e8c4, ink: 0x3b643f }
+    KindTraits { width: 10.0, depth: 18.0, fill: 0xe2e6e8, ink: 0x455666 }
+    KindTraits { width: 16.0, depth: 14.0, fill: 0xf6e5c9, ink: 0x80572e }
+    KindTraits { width: 7.5, depth: 14.0, fill: 0xeee6dc, ink: 0x725941 }
+    KindTraits { width: 12.0, depth: 12.0, fill: 0xecdcd7, ink: 0x874f45 }
+    KindTraits { width: 10.0, depth: 11.0, fill: 0xe0e8d9, ink: 0x4b694e }
+    KindTraits { width: 7.0, depth: 8.0, fill: 0xd5e8ed, ink: 0x396276 }
+    KindTraits { width: 11.0, depth: 10.0, fill: 0xf3e7cc, ink: 0x80572e }
+    KindTraits { width: 10.0, depth: 10.0, fill: 0xe4dfed, ink: 0x624e80 }
+    KindTraits { width: 10.0, depth: 5.0, fill: 0xe6e9da, ink: 0x576848 }
+    KindTraits { width: 7.0, depth: 6.0, fill: 0xdce5e4, ink: 0x455d62 }
+    KindTraits { width: 4.0, depth: 10.0, fill: 0xeeeae2, ink: 0x635c4d }
+    KindTraits { width: 10.0, depth: 10.0, fill: 0xf0e4d7, ink: 0x725941 }
+    KindTraits { width: 14.0, depth: 12.0, fill: 0xe4e5d8, ink: 0x576848 }
+    KindTraits { width: 12.0, depth: 12.0, fill: 0xd6e6e5, ink: 0x26575d }
+    KindTraits { width: 6.0, depth: 6.0, fill: 0xdde1e3, ink: 0x5c6870 }
+]
+
+pub fn Kind.traits(k: Kind) -> KindTraits { KINDS[k.index()] }
+pub fn Kind.is_deck(k: Kind) -> bool { k is .Balcony | .Terrace }
+pub fn Kind.is_enclosed(k: Kind) -> bool { !(k is .Garden | .Parking | .Cutout | .Balcony | .Terrace) }
+pub fn Kind.has_fixtures(k: Kind) -> bool { k is .Kitchen | .Bath }
+pub fn Kind.takes_furniture(k: Kind) -> bool { !(k is .Stairs | .Kitchen | .Bath) }
+
+pub fn Space.is_enclosed(s: Space) -> bool { !s.wall_free && s.kind.is_enclosed() }
+pub fn Space.is_guarded(s: Space) -> bool { s.kind.is_deck() || (s.wall_free && s.floor > 0) }
+
+pub fn Link.joins(l: Link, id: i32) -> bool { l.a == id || l.b == id }
+pub fn Link.connects(l: Link, a: i32, b: i32) -> bool { (l.a == a && l.b == b) || (l.a == b && l.b == a) }
+pub fn Link.other(l: Link, id: i32) -> i32 { if l.a == id { l.b } else { l.a } }
+
+pub fn Plan.unit(p: Plan) -> f64 { if p.metric { METRES_PER_FOOT } else { 1.0 } }
+
+pub fn Plan.position(p: Plan, id: i32) -> Option<u64> {
+    if id <= 0 { return .None }
+    let guess = (id - 1).to_u64()
+    if guess < p.spaces.len() && p.spaces[guess].id == id { return .Some(guess) }
+    p.spaces.find_index { s => s.id == id }
+}
+
+pub fn Plan.link_position(p: Plan, a: i32, b: i32) -> Option<u64> { p.links.find_index { l => l.connects(a, b) } }
+pub fn Plan.linked(p: Plan, a: i32, b: i32) -> bool { p.link_position(a, b) is .Some(_) }
+
+pub fn Plan.toggle_link(mut p: Plan, a: i32, b: i32, automatic: bool = false) -> bool {
+    if p.link_position(a, b) is .Some(i) {
+        p.links.swap_remove(i) ?? return false
+        return true
+    }
+    let .Some(first) = p.position(a) else { return false }
+    let .Some(second) = p.position(b) else { return false }
+    if a == b || p.links.len() >= LINK_LIMIT || p.spaces[first].kind == .Cutout || p.spaces[second].kind == .Cutout { return false }
+    p.links.push(Link { a, b, automatic })
+    true
+}
+
+pub fn Plan.remove_space(mut p: Plan, id: i32) {
+    let .Some(i) = p.position(id) else { return }
+    if p.entrance.door is .Placed { room, .. } && room == id { p.entrance = Entrance {} }
+    p.spaces.remove(i) ?? return
+    let k = p.links.len()
+    while k > 0 {
+        k -= 1
+        if p.links[k].joins(id) { p.links.swap_remove(k) ?? return }
+    }
+}

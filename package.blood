@@ -1,0 +1,4 @@
+Package {
+    name: "house_planner"
+    entry: "house.main"
+}

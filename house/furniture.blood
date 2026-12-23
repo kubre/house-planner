@@ -1,0 +1,235 @@
+namespace house
+
+pub const INSIDE_WALL: f64 = 57.5 / 304.8
+pub const PERSON_RADIUS: f64 = 230.0 / 304.8
+pub const STOREY_HEIGHT: f64 = 10.0
+
+@derive(Copy, Eq, std.Enum)
+pub enum Collection { Fixtures, Sleeping, Seating, Dining, Work, Accents, Fitness, Plants, Patio, Appliances, Vehicles, Rooftop }
+
+@derive(Copy, Eq)
+pub struct Size {
+    pub width: f64 = 0.0
+    pub depth: f64 = 0.0
+}
+
+pub fn size_mm(width: f64, depth: f64) -> Size { Size { width: mm(width), depth: mm(depth) } }
+pub fn Size.turned(s: Size, quarters: u64) -> Size { if quarters % 2 == 1 { Size { width: s.depth, depth: s.width } } else { s } }
+
+@derive(Copy)
+pub struct Product {
+    pub width_mm: f64 = 0.0
+    pub depth_mm: f64 = 0.0
+    pub group: Collection = .Fixtures
+}
+
+const PRODUCTS: [Product; 58] = [
+    Product {}
+    Product {}
+    Product {}
+    Product {}
+    Product {}
+    Product {}
+    Product {}
+    Product {}
+    Product {}
+    Product { width_mm: 980.0, depth_mm: 2070.0, group: .Sleeping }
+    Product { width_mm: 1420.0, depth_mm: 2070.0, group: .Sleeping }
+    Product { width_mm: 1600.0, depth_mm: 2100.0, group: .Sleeping }
+    Product { width_mm: 1900.0, depth_mm: 2100.0, group: .Sleeping }
+    Product { width_mm: 450.0, depth_mm: 430.0, group: .Sleeping }
+    Product { width_mm: 1800.0, depth_mm: 600.0, group: .Sleeping }
+    Product { width_mm: 1150.0, depth_mm: 475.0, group: .Accents }
+    Product { width_mm: 1610.0, depth_mm: 860.0, group: .Seating }
+    Product { width_mm: 2170.0, depth_mm: 910.0, group: .Seating }
+    Product { width_mm: 845.0, depth_mm: 845.0, group: .Seating }
+    Product { width_mm: 850.0, depth_mm: 1710.0, group: .Seating }
+    Product { width_mm: 1040.0, depth_mm: 590.0, group: .Seating }
+    Product { width_mm: 495.0, depth_mm: 495.0, group: .Seating }
+    Product { width_mm: 1660.0, depth_mm: 420.0, group: .Accents }
+    Product { width_mm: 2000.0, depth_mm: 1730.0, group: .Accents }
+    Product { width_mm: 830.0, depth_mm: 1570.0, group: .Dining }
+    Product { width_mm: 1460.0, depth_mm: 1680.0, group: .Dining }
+    Product { width_mm: 1960.0, depth_mm: 1800.0, group: .Dining }
+    Product { width_mm: 1860.0, depth_mm: 1860.0, group: .Dining }
+    Product { width_mm: 1390.0, depth_mm: 1460.0, group: .Work }
+    Product { width_mm: 1100.0, depth_mm: 1310.0, group: .Work }
+    Product { width_mm: 970.0, depth_mm: 330.0, group: .Work }
+    Product { width_mm: 1460.0, depth_mm: 1250.0, group: .Work }
+    Product { width_mm: 425.0, depth_mm: 425.0, group: .Accents }
+    Product { width_mm: 430.0, depth_mm: 430.0, group: .Plants }
+    Product { width_mm: 760.0, depth_mm: 760.0, group: .Plants }
+    Product { width_mm: 1420.0, depth_mm: 1620.0, group: .Fitness }
+    Product { width_mm: 1380.0, depth_mm: 520.0, group: .Fitness }
+    Product { width_mm: 860.0, depth_mm: 1910.0, group: .Fitness }
+    Product { width_mm: 615.0, depth_mm: 1210.0, group: .Fitness }
+    Product { width_mm: 650.0, depth_mm: 1830.0, group: .Fitness }
+    Product { width_mm: 1790.0, depth_mm: 1790.0, group: .Plants }
+    Product { width_mm: 1240.0, depth_mm: 1240.0, group: .Plants }
+    Product { width_mm: 1430.0, depth_mm: 490.0, group: .Plants }
+    Product { width_mm: 1660.0, depth_mm: 625.0, group: .Plants }
+    Product { width_mm: 1460.0, depth_mm: 560.0, group: .Patio }
+    Product { width_mm: 740.0, depth_mm: 780.0, group: .Patio }
+    Product { width_mm: 750.0, depth_mm: 1950.0, group: .Patio }
+    Product { width_mm: 1700.0, depth_mm: 1810.0, group: .Patio }
+    Product { width_mm: 790.0, depth_mm: 790.0, group: .Patio }
+    Product { width_mm: 1250.0, depth_mm: 1250.0, group: .Patio }
+    Product { width_mm: 610.0, depth_mm: 660.0, group: .Appliances }
+    Product { width_mm: 610.0, depth_mm: 640.0, group: .Appliances }
+    Product { width_mm: 1830.0, depth_mm: 4020.0, group: .Vehicles }
+    Product { width_mm: 805.0, depth_mm: 2080.0, group: .Vehicles }
+    Product { width_mm: 1130.0, depth_mm: 1130.0, group: .Rooftop }
+    Product { width_mm: 1500.0, depth_mm: 1500.0, group: .Rooftop }
+    Product { width_mm: 3420.0, depth_mm: 2140.0, group: .Rooftop }
+    Product { width_mm: 1900.0, depth_mm: 1750.0, group: .Rooftop }
+]
+
+pub fn Article.product(a: Article) -> Product { PRODUCTS[a.index()] }
+pub fn Article.is_furniture(a: Article) -> bool { a.index() >= Article.SingleFrame.index() }
+pub fn Article.is_solid(a: Article) -> bool { !(a is .Drain | .ShowerBase | .WovenRug | .ExerciseMat) }
+pub fn Article.is_movable_fixture(a: Article) -> bool { a is .IslandUnit | .Refrigerator | .ToiletBowl | .Basin | .ShowerBase | .BathBody }
+pub fn Article.is_tree(a: Article) -> bool { a is .ShadeTree | .FruitTree }
+
+pub fn Article.size(a: Article) -> Size {
+    let p = a.product()
+    size_mm(p.width_mm, p.depth_mm)
+}
+
+@derive(Copy)
+pub struct SizeRange { pub least: Size, pub most: Size }
+
+fn range_mm(width: f64, depth: f64, most_width: f64, most_depth: f64) -> Option<SizeRange> {
+    .Some(SizeRange { least: size_mm(width, depth), most: size_mm(most_width, most_depth) })
+}
+
+pub fn Article.size_range(a: Article) -> Option<SizeRange> {
+    match a {
+        .SingleFrame | .DoubleFrame | .QueenFrame | .KingFrame => range_mm(760.0, 1680.0, 2600.0, 2600.0)
+        .SmallSofa | .LargeSofa => range_mm(1250.0, 680.0, 3600.0, 1200.0)
+        .Armchair | .GardenChair => range_mm(650.0, 660.0, 1200.0, 1200.0)
+        .Chaise => range_mm(680.0, 1350.0, 1250.0, 2400.0)
+        .Nightstand | .EndTable => range_mm(330.0, 330.0, 850.0, 850.0)
+        .Wardrobe => range_mm(750.0, 370.0, 4500.0, 900.0)
+        .Chest | .MediaUnit => range_mm(750.0, 330.0, 3200.0, 800.0)
+        .Bookcase => range_mm(580.0, 230.0, 2600.0, 650.0)
+        .CoffeeTable => range_mm(760.0, 510.0, 2000.0, 1200.0)
+        .WovenRug => range_mm(410.0, 410.0, 6000.0, 6000.0)
+        .ExerciseMat => range_mm(460.0, 1200.0, 1200.0, 2500.0)
+        .Desk | .WritingTable => range_mm(860.0, 1200.0, 2800.0, 2200.0)
+        .DiningPair => range_mm(680.0, 1450.0, 1300.0, 2100.0)
+        .DiningFour | .OutdoorTable => range_mm(1100.0, 1450.0, 2200.0, 2400.0)
+        .SolarPanels => range_mm(1140.0, 1700.0, 6840.0, 2400.0)
+        .DiningSix => range_mm(1620.0, 1450.0, 3000.0, 2400.0)
+        _ => .None
+    }
+}
+
+pub fn SizeRange.accepts(r: SizeRange, s: Size) -> bool {
+    s.width >= r.least.width - EPSILON && s.width <= r.most.width + EPSILON
+        && s.depth >= r.least.depth - EPSILON && s.depth <= r.most.depth + EPSILON
+}
+
+@derive(Copy)
+pub struct SetupTraits {
+    pub kind: Kind = .Custom
+    pub width: f64 = 0.0
+    pub depth: f64 = 0.0
+}
+
+const SETUPS: [SetupTraits; 50] = [
+    SetupTraits {}
+    SetupTraits { kind: .Kitchen, width: 6.0, depth: 5.0 }
+    SetupTraits { kind: .Kitchen, width: 8.5, depth: 7.5 }
+    SetupTraits { kind: .Kitchen, width: 7.0, depth: 8.0 }
+    SetupTraits { kind: .Kitchen, width: 11.5, depth: 11.0 }
+    SetupTraits { kind: .Kitchen, width: 9.5, depth: 8.0 }
+    SetupTraits { kind: .Bath, width: 4.5, depth: 7.25 }
+    SetupTraits { kind: .Bath, width: 6.1, depth: 7.25 }
+    SetupTraits { kind: .Bath, width: 3.5, depth: 5.0 }
+    SetupTraits { kind: .Bath, width: 3.5, depth: 5.0 }
+    SetupTraits { kind: .Bedroom, width: 5.25, depth: 8.0 }
+    SetupTraits { kind: .Bedroom, width: 9.5, depth: 9.5 }
+    SetupTraits { kind: .Bedroom, width: 7.0, depth: 8.0 }
+    SetupTraits { kind: .Bedroom, width: 9.0, depth: 9.5 }
+    SetupTraits { kind: .Bedroom, width: 10.0, depth: 10.0 }
+    SetupTraits { kind: .Hall, width: 8.0, depth: 10.0 }
+    SetupTraits { kind: .Hall, width: 10.0, depth: 11.0 }
+    SetupTraits { kind: .Hall, width: 12.0, depth: 12.0 }
+    SetupTraits { kind: .Hall, width: 12.0, depth: 14.0 }
+    SetupTraits { kind: .Hall, width: 13.0, depth: 15.0 }
+    SetupTraits { kind: .Dining, width: 5.0, depth: 6.0 }
+    SetupTraits { kind: .Dining, width: 7.0, depth: 7.0 }
+    SetupTraits { kind: .Dining, width: 9.0, depth: 8.0 }
+    SetupTraits { kind: .Dining, width: 8.25, depth: 8.0 }
+    SetupTraits { kind: .Office, width: 5.0, depth: 6.0 }
+    SetupTraits { kind: .Office, width: 10.0, depth: 7.0 }
+    SetupTraits { kind: .Office, width: 7.0, depth: 7.0 }
+    SetupTraits { kind: .Office, width: 7.0, depth: 7.0 }
+    SetupTraits { kind: .Gym, width: 8.0, depth: 9.0 }
+    SetupTraits { kind: .Gym, width: 8.0, depth: 11.0 }
+    SetupTraits { kind: .Gym, width: 5.0, depth: 7.0 }
+    SetupTraits { kind: .Gym, width: 12.0, depth: 13.0 }
+    SetupTraits { kind: .Garden }
+    SetupTraits { kind: .Garden, width: 9.0, depth: 10.0 }
+    SetupTraits { kind: .Garden, width: 6.0, depth: 7.0 }
+    SetupTraits { kind: .Garden, width: 7.5, depth: 9.0 }
+    SetupTraits { kind: .Garden, width: 10.0, depth: 11.0 }
+    SetupTraits { kind: .Terrace, width: 3.0, depth: 3.0 }
+    SetupTraits { kind: .Terrace, width: 6.0, depth: 7.0 }
+    SetupTraits { kind: .Terrace, width: 8.0, depth: 9.0 }
+    SetupTraits { kind: .Terrace, width: 8.0, depth: 8.0 }
+    SetupTraits { kind: .Terrace, width: 9.0, depth: 8.0 }
+    SetupTraits { kind: .Parking, width: 8.0, depth: 15.0 }
+    SetupTraits { kind: .Parking, width: 18.0, depth: 15.0 }
+    SetupTraits { kind: .Parking, width: 12.0, depth: 15.0 }
+    SetupTraits { kind: .Utility, width: 3.0, depth: 5.0 }
+    SetupTraits { kind: .Utility, width: 5.0, depth: 5.0 }
+    SetupTraits { kind: .Utility, width: 5.0, depth: 4.0 }
+    SetupTraits {}
+    SetupTraits {}
+]
+
+pub fn Setup.traits(s: Setup) -> SetupTraits { SETUPS[s.index()] }
+
+pub fn Setup.suits(setup: Setup, kind: Kind) -> bool {
+    match setup {
+        .Automatic => true
+        .Unfurnished | .Individual => kind.takes_furniture()
+        _ => setup.traits().kind == (if kind == .Balcony { .Terrace } else { kind })
+    }
+}
+
+pub fn Kind.setups(kind: Kind) -> Vec<Setup> {
+    if kind == .Kitchen { return [.Automatic, .OneWall, .CornerKitchen, .Parallel, .ThreeWalls, .Island] }
+    let found: Vec<Setup> = []
+    for setup in Setup.values() { if setup.suits(kind) && !(setup is .Unfurnished | .Individual) { found.push(setup) } }
+    if kind is .Parking | .Utility { found.push(.Unfurnished) }
+    if found.len() == 1 { found.clear() }
+    found
+}
+
+pub fn Setup.fits(setup: Setup, width: f64, depth: f64) -> bool {
+    let t = setup.traits()
+    width >= t.width - EPSILON && depth >= t.depth - EPSILON
+}
+
+pub fn Setup.fits_either_way(setup: Setup, r: Rect) -> bool { setup.fits(r.w, r.h) || setup.fits(r.h, r.w) }
+
+pub fn Placement.custom_size(p: Placement) -> Option<Size> {
+    if p.width_microns == 0 { return .None }
+    .Some(Size { width: p.width_microns.to_f64() / 304800.0, depth: p.depth_microns.to_f64() / 304800.0 })
+}
+
+pub fn Space.accepts(s: Space, p: Placement) -> bool {
+    if s.decor.setup == .Individual {
+        if !p.article.is_furniture() { return false }
+    } else {
+        if !p.article.is_movable_fixture() || (s.kind == .Kitchen) != (p.article is .IslandUnit | .Refrigerator) { return false }
+        if s.decor.pieces.any({ q => q.article == p.article }) { return false }
+        let at_wall = match p.turn { 0 => p.along == 0, 1 => p.across == 65535, 2 => p.along == 65535, _ => p.across == 0 }
+        if p.article != .IslandUnit && !at_wall { return false }
+    }
+    if p.width_microns == 0 && p.depth_microns == 0 { return true }
+    let size = Size { width: p.width_microns.to_f64() / 304800.0, depth: p.depth_microns.to_f64() / 304800.0 }
+    if p.article.size_range() is .Some(r) { r.accepts(size) } else { false }
+}

@@ -1,0 +1,317 @@
+namespace house
+
+@derive(Copy, Eq)
+pub enum Zone { Land, Buildable }
+
+pub fn Plot.edge(p: Plot, side: Side) -> Edge { p.edges[side.index()] }
+pub fn Plot.setback(p: Plot, side: Side) -> f64 { p.edges[side.index()].setback }
+pub fn Plot.meets(p: Plot, side: Side, what: Surrounding) -> bool { p.edges[side.index()].surrounding == what }
+pub fn Plot.on_road(p: Plot, side: Side) -> bool { p.meets(side, .Road) }
+pub fn Plot.is_flat(p: Plot) -> bool { p.form == .Flat }
+pub fn Plot.enforces(p: Plot) -> bool { p.setback_mode == .Enforce }
+pub fn Plot.starts_open(p: Plot, kind: Kind) -> bool { kind == .Custom && !p.is_flat() }
+pub fn Plot.has_setbacks(p: Plot) -> bool { p.edges.any { e => e.setback != 0.0 } }
+pub fn Plot.has_estimates(p: Plot) -> bool { p.edges.any { e => e.estimated_minimum } }
+pub fn Limits.any(l: Limits) -> bool { l.cover > 0.0 || l.ratio > 0.0 || l.height > 0.0 }
+
+pub fn Plot.same_outline(a: Plot, b: Plot) -> bool {
+    a.area == b.area && a.width == b.width && a.shape == b.shape && a.cut == b.cut
+}
+
+pub fn Plot.same_geometry(a: Plot, b: Plot) -> bool {
+    if !a.same_outline(b) { return false }
+    for side in SIDES { if a.setback(side) != b.setback(side) { return false } }
+    true
+}
+
+pub fn Plot.depth(p: Plot) -> f64 {
+    let fraction = match p.shape {
+        .Rectangle => 1.0
+        .Taper => 1.0 - p.cut.width * 0.5
+        .Corner => 1.0 - p.cut.width * p.cut.depth
+    }
+    p.area / (p.width * fraction)
+}
+
+pub fn Plot.land(p: Plot) -> Rect { rect(0.0, 0.0, p.width, p.depth()) }
+
+pub fn Plot.envelope(p: Plot) -> Rect {
+    let left = p.setback(.Left)
+    let back = p.setback(.Back)
+    rect(left, back, p.width - left - p.setback(.Right), p.depth() - p.setback(.Front) - back)
+}
+
+pub fn Plot.frame(p: Plot, zone: Zone) -> Rect { if zone == .Buildable { p.envelope() } else { p.land() } }
+pub fn Plot.placement_zone(p: Plot) -> Zone { if p.enforces() { .Buildable } else { .Land } }
+pub fn Plot.placement_bounds(p: Plot) -> Rect { p.frame(p.placement_zone()) }
+
+pub fn Plot.is_usable(p: Plot) -> bool {
+    let depth = p.depth()
+    p.edges.all({ e => e.setback >= 0.0 }) && p.area >= 25.0 && p.area <= 10_000_000.0 && p.width >= 3.0 && p.width <= 10_000.0
+        && p.cut.width >= 0.05 && p.cut.width <= 0.8 && p.cut.depth >= 0.05 && p.cut.depth <= 0.8 && depth >= 3.0 && depth <= 10_000.0
+}
+
+pub fn Plot.taper_offset(p: Plot, y: f64) -> f64 {
+    let depth = p.depth()
+    (depth - y) * (p.width * p.cut.width * 0.5 / depth)
+}
+
+pub fn Plot.taper_span(p: Plot, y: f64, zone: Zone) -> Span {
+    let x = p.taper_offset(y)
+    if zone == .Land { return span(x, p.width - x) }
+    let slant = (p.taper_offset(0.0) / p.depth()).hypot(1.0)
+    span(x + p.setback(.Left) * slant, p.width - x - p.setback(.Right) * slant)
+}
+
+pub fn Plot.cut_point(p: Plot, zone: Zone) -> Point {
+    let r = p.frame(zone)
+    if p.shape == .Taper {
+        return point(if zone == .Buildable { p.taper_span(r.y, zone).end } else { p.width * (1.0 - p.cut.width * 0.5) }, r.y)
+    }
+    let w = p.width * p.cut.width
+    let h = p.depth() * p.cut.depth
+    point(if p.cut.left { r.x + w } else { r.right() - w }, if p.cut.front { r.bottom() - h } else { r.y + h })
+}
+
+pub fn Plot.in_cut(p: Plot, at: Point, zone: Zone) -> bool {
+    let c = p.cut_point(zone);
+    (if p.cut.left { at.x < c.x } else { at.x > c.x }) && (if p.cut.front { at.y > c.y } else { at.y < c.y })
+}
+
+pub fn Plot.outline(p: Plot, zone: Zone) -> Vec<Point> {
+    let r = p.frame(zone)
+    match p.shape {
+        .Rectangle => [point(r.x, r.y), point(r.right(), r.y), point(r.right(), r.bottom()), point(r.x, r.bottom())]
+        .Taper => {
+            let top = p.taper_span(r.y, zone)
+            let base = p.taper_span(r.bottom(), zone);
+            [point(top.start, r.y), point(top.end, r.y), point(base.end, r.bottom()), point(base.start, r.bottom())]
+        }
+        .Corner => {
+            let c = p.cut_point(zone)
+            let x = if p.cut.left { r.right() } else { r.x }
+            let y = if p.cut.front { r.bottom() } else { r.y }
+            let far_x = if p.cut.left { r.x } else { r.right() }
+            let far_y = if p.cut.front { r.y } else { r.bottom() };
+            [point(x, y), point(c.x, y), c, point(far_x, c.y), point(far_x, far_y), point(x, far_y)]
+        }
+    }
+}
+
+pub fn Plot.contains(p: Plot, at: Point, zone: Zone) -> bool {
+    if !p.frame(zone).contains(at) { return false }
+    match p.shape {
+        .Rectangle => true
+        .Corner => !p.in_cut(at, zone)
+        .Taper => {
+            let s = p.taper_span(at.y, zone)
+            at.x >= s.start && at.x <= s.end
+        }
+    }
+}
+
+pub fn Plot.holds(p: Plot, r: Rect, zone: Zone) -> bool {
+    let frame = p.frame(zone)
+    if r.y < frame.y - EPSILON || r.bottom() > frame.bottom() + EPSILON { return false }
+    let across = if p.shape == .Taper { p.taper_span(r.y, zone) } else { frame.across() }
+    if r.x < across.start - EPSILON || r.right() > across.end + EPSILON { return false }
+    if p.shape == .Corner {
+        let c = p.cut_point(zone)
+        let cut_x = if p.cut.left { r.x < c.x - EPSILON } else { r.right() > c.x + EPSILON }
+        let cut_y = if p.cut.front { r.bottom() > c.y + EPSILON } else { r.y < c.y - EPSILON }
+        if cut_x && cut_y { return false }
+    }
+    r.w >= 1.0 - EPSILON && r.h >= 1.0 - EPSILON
+}
+
+pub fn polygon_area(points: [Point]) -> f64 {
+    let sum: f64 = 0.0
+    for i in 0..points.len() {
+        let a = points[i]
+        let b = points[(i + 1) % points.len()]
+        sum += a.x * b.y - b.x * a.y
+    }
+    sum.abs() * 0.5
+}
+
+pub fn Plot.buildable_area(p: Plot) -> f64 { polygon_area(p.outline(.Buildable)) }
+pub fn Plot.available_area(p: Plot) -> f64 { if p.setback_mode == .Ignore { p.area } else { p.buildable_area() } }
+
+pub fn Plot.largest_rect(p: Plot, zone: Zone) -> Rect {
+    let r = p.frame(zone)
+    match p.shape {
+        .Rectangle => r
+        .Taper => {
+            let s = p.taper_span(r.y, zone)
+            rect(s.start, r.y, s.length(), r.h)
+        }
+        .Corner => {
+            let c = p.cut_point(zone)
+            let tall = rect(if p.cut.left { c.x } else { r.x }, r.y, r.w - p.width * p.cut.width, r.h)
+            let wide = rect(r.x, if p.cut.front { r.y } else { c.y }, r.w, r.h - p.depth() * p.cut.depth)
+            if tall.area() > wide.area() { tall } else { wide }
+        }
+    }
+}
+
+pub fn Plot.site(p: Plot) -> Rect { p.largest_rect(.Buildable) }
+
+pub fn Plot.gap_to(p: Plot, r: Rect, side: Side) -> f64 {
+    match side { .Back => r.y, .Right => p.width - r.right(), .Front => p.depth() - r.bottom(), .Left => r.x }
+}
+
+pub fn Plot.around(p: Plot, room: Rect, distance: f64) -> Rect {
+    let depth = p.depth()
+    let left = (room.x - distance).max(0.0)
+    let top = (room.y - distance).max(0.0)
+    let right = p.width.min(room.right() + distance)
+    let base = depth.min(room.bottom() + distance)
+    if p.shape == .Taper && p.cut.width > 0.0 {
+        let clearance = room.x.min(p.width - room.right())
+        top = top.max(depth - clearance * depth / p.taper_offset(0.0))
+        let offset = p.taper_offset(top)
+        left = left.max(offset)
+        right = right.min(p.width - offset)
+    } else if p.shape == .Corner {
+        let c = p.cut_point(.Land)
+        let across = if p.cut.left { room.x - c.x } else { c.x - room.right() }
+        let along = if p.cut.front { c.y - room.bottom() } else { room.y - c.y }
+        if across >= along {
+            if p.cut.left { left = left.max(c.x) } else { right = right.min(c.x) }
+        } else if p.cut.front {
+            base = base.min(c.y)
+        } else {
+            top = top.max(c.y)
+        }
+    }
+    rect(left, top, right - left, base - top)
+}
+
+pub fn Plot.width_handle(p: Plot) -> Point {
+    let y = p.depth() / 2.0
+    if p.shape == .Corner && !p.cut.left { y += p.depth() * p.cut.depth * (if p.cut.front { -0.5 } else { 0.5 }) }
+    point(if p.shape == .Taper { p.width * (1.0 - p.cut.width * 0.25) } else { p.width }, y)
+}
+
+pub fn Plot.depth_handle(p: Plot) -> Point {
+    let x = p.width / 2.0
+    if p.shape == .Corner && p.cut.front { x += p.width * p.cut.width * (if p.cut.left { 0.5 } else { -0.5 }) }
+    point(x, p.depth())
+}
+
+pub fn Plot.is_layout_edge(p: Plot, side: Side) -> bool { p.meets(side, .OpenLand) && p.edge(side).layout_edge }
+
+pub fn Plot.is_marked(p: Plot, side: Side) -> bool {
+    p.is_layout_edge(side) || (!p.on_road(side) && p.edge(side).plot_number != 0)
+}
+
+pub fn Plot.adjacent_depth(p: Plot, side: Side) -> f64 {
+    let e = p.edge(side)
+    if e.surrounding == .OpenLand && e.plot_number != 0 { e.plot_depth } else { 0.0 }
+}
+
+pub fn Plot.approach_side(p: Plot, road: Side) -> Option<Side> {
+    if !p.on_road(road) || p.shape != .Rectangle { return .None }
+    let before = road.previous()
+    let after = road.next()
+    let closed = p.is_layout_edge(before)
+    if p.on_road(before) || p.on_road(after) || closed == p.is_layout_edge(after) { return .None }
+    .Some(if closed { after } else { before })
+}
+
+pub fn Plot.has_measured_surroundings(p: Plot) -> bool {
+    if p.shape != .Rectangle { return false }
+    for side in SIDES {
+        if p.adjacent_depth(side) != 0.0 || (p.edge(side).approach_width != 0.0 && p.approach_side(side) is .Some(_)) { return true }
+    }
+    false
+}
+
+pub fn Plot.has_house_near(p: Plot, side: Side) -> bool {
+    !p.is_flat() && (p.meets(side, .Neighbour) || (p.on_road(side) && p.edge(side).opposite_house))
+}
+
+pub fn Plot.neighbour_distance(p: Plot, side: Side) -> f64 {
+    let e = p.edge(side)
+    e.house_gap + (if e.surrounding == .Road { e.road_width } else { 0.0 })
+}
+
+pub fn Plot.required_setback(p: Plot, side: Side, with_estimates: bool = true) -> f64 {
+    let e = p.edge(side)
+    let distance = if with_estimates || !e.estimated_minimum { e.plot_minimum } else { 0.0 }
+    if e.surrounding == .Road { distance = distance.max(e.road_minimum - e.road_width * 0.5) }
+    if p.has_house_near(side) { distance = distance.max(e.house_minimum - p.neighbour_distance(side)) }
+    distance
+}
+
+pub fn Plot.minimum_conflict(p: Plot) -> Option<Side> {
+    if p.enforces() {
+        for side in SIDES { if p.setback(side) + EPSILON < p.required_setback(side, false) { return .Some(side) } }
+    }
+    .None
+}
+
+pub fn Plot.is_short(p: Plot, side: Side) -> bool {
+    p.setback_mode != .Ignore && p.setback(side) + EPSILON < p.required_setback(side)
+}
+
+pub fn Plot.has_short_setback(p: Plot) -> bool { SIDES.any { side => p.is_short(side) } }
+
+pub fn Plot.is_estimated(p: Plot, side: Side) -> bool {
+    let e = p.edge(side)
+    e.estimated_minimum && p.required_setback(side) <= e.plot_minimum + EPSILON
+}
+
+pub fn Plot.is_closed(p: Plot, side: Side) -> bool { !p.on_road(side) && p.edge(side).closed }
+
+pub fn Plot.set_surrounding(mut p: Plot, side: Side, what: Surrounding) {
+    p.edges[side.index()].surrounding = what
+    if p.on_road(p.main_road) { return }
+    for other in SIDES {
+        if p.on_road(other) {
+            p.main_road = other
+            return
+        }
+    }
+}
+
+pub fn Plot.move_road(mut p: Plot, from: Side, to: Side) {
+    if from == to || !p.on_road(from) { return }
+    let source = p.edge(from)
+    let target = p.edge(to)
+    if target.surrounding != .Road {
+        p.edges[to.index()] = Edge {
+            setback: target.setback
+            plot_minimum: target.plot_minimum
+            estimated_minimum: target.estimated_minimum
+            closed: target.closed
+            surface: target.surface
+            fence: target.fence
+            tank_position: target.tank_position
+            overhang_mm: target.overhang_mm
+            ..source
+        }
+        p.edges[from.index()] = Edge {
+            setback: source.setback
+            plot_minimum: source.plot_minimum
+            estimated_minimum: source.estimated_minimum
+            closed: source.closed
+            surface: source.surface
+            fence: source.fence
+            tank_position: source.tank_position
+            overhang_mm: source.overhang_mm
+            ..target
+        }
+    } else {
+        p.edges[from.index()].surrounding = .OpenLand
+    }
+    if p.main_road == from { p.main_road = to }
+}
+
+pub fn Plot.share_flat_wall(mut p: Plot, side: Side, shared: bool) {
+    if p.on_road(side) { return }
+    let i = side.index()
+    p.edges[i].surrounding = if shared { .Neighbour } else { .OpenLand }
+    p.edges[i].closed = shared
+    p.edges[i].house_gap = if shared { 0.0 } else { (Edge {}).house_gap }
+}

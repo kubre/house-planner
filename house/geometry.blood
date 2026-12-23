@@ -1,0 +1,158 @@
+namespace house
+
+pub const EPSILON: f64 = 0.000001
+pub const METRES_PER_FOOT: f64 = 0.3048
+
+pub fn mm(value: f64) -> f64 { value / 304.8 }
+
+@derive(Copy, Eq)
+pub struct Point {
+    pub x: f64 = 0.0
+    pub y: f64 = 0.0
+}
+
+pub fn point(x: f64, y: f64) -> Point { Point { x, y } }
+
+pub fn Point.distance(a: Point, b: Point) -> f64 { (a.x - b.x).hypot(a.y - b.y) }
+
+@derive(Copy, Eq)
+pub struct Span {
+    pub start: f64 = 0.0
+    pub end: f64 = 0.0
+}
+
+pub fn span(start: f64, end: f64) -> Span { Span { start, end } }
+pub fn Span.length(s: Span) -> f64 { s.end - s.start }
+pub fn Span.middle(s: Span) -> f64 { (s.start + s.end) * 0.5 }
+pub fn Span.meet(a: Span, b: Span) -> Span { Span { start: a.start.max(b.start), end: a.end.min(b.end) } }
+
+pub fn exclude_span(mut open: Vec<Span>, taken: Span) {
+    let i = open.len()
+    while i > 0 {
+        i -= 1
+        let s = open[i]
+        if s.end <= taken.start || s.start >= taken.end { continue }
+        if s.start < taken.start {
+            open[i].end = taken.start
+            if s.end > taken.end { open.push(Span { start: taken.end, end: s.end }) }
+        } else if s.end > taken.end {
+            open[i].start = taken.end
+        } else {
+            let last = open.len() - 1
+            open[i] = open[last]
+            open.truncate(last)
+        }
+    }
+}
+
+@derive(Copy, Eq, std.Enum)
+pub enum Side { Back, Right, Front, Left }
+
+pub const SIDES: [Side; 4] = [.Back, .Right, .Front, .Left]
+
+pub fn Side.turned(s: Side, quarters: u64) -> Side { SIDES[(s.index() + quarters) % 4] }
+pub fn Side.across(s: Side) -> Side { s.turned(2) }
+pub fn Side.next(s: Side) -> Side { s.turned(1) }
+pub fn Side.previous(s: Side) -> Side { s.turned(3) }
+pub fn Side.upright(s: Side) -> bool { s is .Right | .Left }
+pub fn Side.from(s: Side, origin: Side) -> u64 { (s.index() + 4 - origin.index()) % 4 }
+
+@derive(Copy, Eq)
+pub struct Rect {
+    pub x: f64 = 0.0
+    pub y: f64 = 0.0
+    pub w: f64 = 0.0
+    pub h: f64 = 0.0
+}
+
+pub fn rect(x: f64, y: f64, w: f64, h: f64) -> Rect { Rect { x, y, w, h } }
+
+pub fn Rect.right(r: Rect) -> f64 { r.x + r.w }
+pub fn Rect.bottom(r: Rect) -> f64 { r.y + r.h }
+pub fn Rect.mid_x(r: Rect) -> f64 { r.x + r.w * 0.5 }
+pub fn Rect.mid_y(r: Rect) -> f64 { r.y + r.h * 0.5 }
+pub fn Rect.center(r: Rect) -> Point { point(r.mid_x(), r.mid_y()) }
+pub fn Rect.area(r: Rect) -> f64 { r.w * r.h }
+pub fn Rect.shorter(r: Rect) -> f64 { r.w.min(r.h) }
+pub fn Rect.longer(r: Rect) -> f64 { r.w.max(r.h) }
+pub fn Rect.across(r: Rect) -> Span { span(r.x, r.right()) }
+pub fn Rect.along(r: Rect) -> Span { span(r.y, r.bottom()) }
+pub fn Rect.wall(r: Rect, side: Side) -> Span { if side.upright() { r.along() } else { r.across() } }
+pub fn Rect.wall_length(r: Rect, side: Side) -> f64 { if side.upright() { r.h } else { r.w } }
+pub fn Rect.reach(r: Rect, side: Side) -> f64 { if side.upright() { r.w } else { r.h } }
+
+pub fn Rect.line(r: Rect, side: Side) -> f64 {
+    match side { .Back => r.y, .Right => r.right(), .Front => r.bottom(), .Left => r.x }
+}
+
+pub fn Rect.contains(r: Rect, p: Point) -> bool {
+    p.x >= r.x && p.y >= r.y && p.x <= r.right() && p.y <= r.bottom()
+}
+
+pub fn Rect.inset(r: Rect, by: f64) -> Rect { rect(r.x + by, r.y + by, r.w - by * 2.0, r.h - by * 2.0) }
+
+pub fn Rect.overlaps(a: Rect, b: Rect) -> bool {
+    a.x < b.right() - EPSILON && a.right() > b.x + EPSILON && a.y < b.bottom() - EPSILON && a.bottom() > b.y + EPSILON
+}
+
+pub fn Rect.overlap_depth(a: Rect, b: Rect) -> f64 {
+    a.across().meet(b.across()).length().min(a.along().meet(b.along()).length())
+}
+
+pub fn Rect.join(a: Rect, b: Rect) -> Rect {
+    let x = a.x.min(b.x)
+    let y = a.y.min(b.y)
+    rect(x, y, a.right().max(b.right()) - x, a.bottom().max(b.bottom()) - y)
+}
+
+pub fn Rect.matches(a: Rect, b: Rect) -> bool {
+    touches(a.x, b.x) && touches(a.y, b.y) && touches(a.w, b.w) && touches(a.h, b.h)
+}
+
+pub fn Rect.shared_length(a: Rect, b: Rect) -> f64 {
+    if touches(a.x, b.right()) || touches(a.right(), b.x) { return a.along().meet(b.along()).length().max(0.0) }
+    if touches(a.y, b.bottom()) || touches(a.bottom(), b.y) { return a.across().meet(b.across()).length().max(0.0) }
+    0.0
+}
+
+pub fn Rect.trimmed(r: Rect, side: Side, by: f64) -> Rect {
+    match side {
+        .Back => rect(r.x, r.y + by, r.w, r.h - by)
+        .Right => rect(r.x, r.y, r.w - by, r.h)
+        .Front => rect(r.x, r.y, r.w, r.h - by)
+        .Left => rect(r.x + by, r.y, r.w - by, r.h)
+    }
+}
+
+pub fn Rect.with_line(r: Rect, side: Side, line: f64) -> Rect {
+    match side {
+        .Back => rect(r.x, line, r.w, r.bottom() - line)
+        .Right => rect(r.x, r.y, line - r.x, r.h)
+        .Front => rect(r.x, r.y, r.w, line - r.y)
+        .Left => rect(line, r.y, r.right() - line, r.h)
+    }
+}
+
+pub fn Rect.placed(room: Rect, r: Rect, quarters: u64) -> Rect {
+    match quarters % 4 {
+        1 => rect(room.right() - r.bottom(), room.y + r.x, r.h, r.w)
+        2 => rect(room.right() - r.right(), room.bottom() - r.bottom(), r.w, r.h)
+        3 => rect(room.x + r.y, room.bottom() - r.right(), r.h, r.w)
+        _ => rect(room.x + r.x, room.y + r.y, r.w, r.h)
+    }
+}
+
+pub fn Rect.local(r: Rect, p: Point, quarters: u64) -> Point {
+    match quarters % 4 {
+        1 => point(p.y - r.y, r.right() - p.x)
+        2 => point(r.right() - p.x, r.bottom() - p.y)
+        3 => point(r.bottom() - p.y, p.x - r.x)
+        _ => point(p.x - r.x, p.y - r.y)
+    }
+}
+
+pub fn touches(a: f64, b: f64) -> bool { (a - b).abs() < EPSILON }
+
+pub fn limit(value: f64, low: f64, high: f64) -> f64 { low.max(high.min(value)) }
+
+pub fn snapped(value: f64, step: f64) -> f64 { (value / step).round() * step }

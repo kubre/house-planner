@@ -1,0 +1,454 @@
+namespace house
+
+pub const FILE_VERSION: i32 = 30
+
+pub struct Unreadable { pub line: u64 }
+
+enum Direction { Reading, Writing }
+
+struct PlanFile {
+    direction: Direction
+    version: i32 = FILE_VERSION
+    text: str = ""
+    at: u64 = 0
+    fresh_line: bool = true
+}
+
+pub fn Plan.to_text(plan: Plan) -> str {
+    let file = PlanFile { direction: .Writing }
+    let copy = plan.clone()
+    file.plan(mut copy) ?? {}
+    file.text
+}
+
+pub fn Plan.from_text(text: str) -> Plan fails { Unreadable } {
+    let file = PlanFile { direction: .Reading, text: text.clone() }
+    let plan = Plan {}
+    file.plan(mut plan)?
+    plan
+}
+
+fn PlanFile.reading(f: PlanFile) -> bool { f.direction is .Reading }
+
+fn PlanFile.refusal(f: PlanFile) -> Unreadable {
+    let line: u64 = 1
+    for i in 0..f.at { if f.text.byte(i) == '\n' { line += 1 } }
+    Unreadable { line }
+}
+
+fn PlanFile.token(mut f: PlanFile) -> str fails { Unreadable } {
+    let bytes: [u8] = f.text
+    let start = f.at
+    while start < bytes.len() && bytes[start] <= ' ' { start += 1 }
+    let end = start
+    while end < bytes.len() && bytes[end] > ' ' && bytes[end] != '|' { end += 1 }
+    let found = f.text[start..end].clone()
+    f.at = end
+    if start == end { fail f.refusal() }
+    found
+}
+
+fn PlanFile.write(mut f: PlanFile, item: str) {
+    if !f.fresh_line { f.text.push(" ") }
+    f.fresh_line = false
+    f.text.push(item)
+}
+
+fn PlanFile.end_line(mut f: PlanFile) {
+    if f.reading() { return }
+    f.text.push("\n")
+    f.fresh_line = true
+}
+
+fn PlanFile.int(mut f: PlanFile, mut value: i32, low: i32, high: i32) fails { Unreadable } {
+    if !f.reading() {
+        f.write("$value")
+        return
+    }
+    let found = std.text.parse_i64(f.token()?) ?? fail f.refusal()
+    if found < low.to_i64() || found > high.to_i64() { fail f.refusal() }
+    value = found.to_i32()
+}
+
+fn PlanFile.number(mut f: PlanFile, mut value: f64, low: f64, high: f64) fails { Unreadable } {
+    if !f.reading() {
+        let item = ""
+        std.text.push_f64_shortest(mut item, value)
+        f.write(item)
+        return
+    }
+    let found = std.num.parse_f64(f.token()?) ?? fail f.refusal()
+    if !(found >= low && found <= high) { fail f.refusal() }
+    value = found
+}
+
+fn PlanFile.flag(mut f: PlanFile, mut value: bool) fails { Unreadable } {
+    let digit: i32 = if value { 1 } else { 0 }
+    f.int(mut digit, 0, 1)?
+    value = digit == 1
+}
+
+fn PlanFile.choice<T: std.Variants + std.arena.Ordinal>(mut f: PlanFile, mut value: T) fails { Unreadable } {
+    let code = std.arena.Ordinal.index(value).to_i32()
+    f.int(mut code, 0, 1000)?
+    if !f.reading() { return }
+    let found: Option<T> = std.Variants.at(code.to_u64())
+    let .Some(choice) = found else { fail f.refusal() }
+    value = choice
+}
+
+fn PlanFile.rest_of_line(mut f: PlanFile, mut value: str) fails { Unreadable } {
+    if !f.reading() {
+        f.text.push(value)
+        f.end_line()
+        return
+    }
+    let bytes: [u8] = f.text
+    let end = f.at
+    while end < bytes.len() && bytes[end] != '\n' { end += 1 }
+    let found = f.text[f.at..end].trim()
+    f.at = if end < bytes.len() { end + 1 } else { end }
+    value = found
+}
+
+fn PlanFile.plan(mut f: PlanFile, mut plan: Plan) fails { Unreadable } {
+    if f.reading() {
+        if f.token()? != "HousePlanner" { fail f.refusal() }
+        let version: i32 = 0
+        f.int(mut version, 1, FILE_VERSION)?
+        f.version = version
+        let after = ""
+        f.rest_of_line(mut after)?
+    } else {
+        f.text.push("HousePlanner $FILE_VERSION\n")
+    }
+    f.rest_of_line(mut plan.name)?
+    f.rules(mut plan.plot)?
+    f.land(mut plan.plot)?
+    let spaces = plan.spaces.len().to_i32()
+    let links = plan.links.len().to_i32()
+    f.flag(mut plan.metric)?
+    f.int(mut plan.floors, 1, FLOOR_LIMIT)?
+    f.int(mut plan.next_id, 1, 100_000_000)?
+    f.int(mut spaces, 0, SPACE_LIMIT.to_i32())?
+    f.int(mut links, 0, LINK_LIMIT.to_i32())?
+    f.end_line()
+    if f.version >= 3 { f.choices(mut plan)? }
+    if f.reading() && plan.plot.minimum_conflict() is .Some(_) { plan.plot.setback_mode = .Warn }
+    for i in 0..spaces.to_u64() { f.space(mut plan, i)? }
+    if plan.entrance.door is .Placed { room, .. } && plan.position(room) is .None { plan.entrance = Entrance {} }
+    for i in 0..links.to_u64() { f.link(mut plan, i)? }
+    if f.version >= 26 {
+        f.int(mut plan.appearance.exterior_mm, 100, 450)?
+        f.int(mut plan.appearance.partition_mm, 65, 300)?
+        f.int(mut plan.appearance.column_mm, 150, 750)?
+        f.int(mut plan.appearance.bay_mm, 2000, 8000)?
+        f.end_line()
+    }
+    if f.version >= 27 {
+        for edge in mut plan.plot.edges {
+            f.choice(mut edge.surface)?
+            f.choice(mut edge.fence)?
+            f.int(mut edge.tank_position, 0, 3)?
+            f.int(mut edge.overhang_mm, 0, 1500)?
+            f.end_line()
+        }
+    }
+}
+
+fn PlanFile.rules(mut f: PlanFile, mut plot: Plot) fails { Unreadable } {
+    if f.version >= 28 {
+        f.choice(mut plot.setback_mode)?
+        f.end_line()
+    }
+    if f.version >= 29 {
+        f.number(mut plot.limits.cover, 0.0, 100.0)?
+        f.number(mut plot.limits.ratio, 0.0, 100.0)?
+        f.number(mut plot.limits.height, 0.0, 10000.0)?
+        f.end_line()
+    }
+    if f.version >= 30 {
+        f.int(mut plot.place, 0, 1_000_000)?
+        f.choice(mut plot.form)?
+        f.end_line()
+    }
+}
+
+fn PlanFile.land(mut f: PlanFile, mut plot: Plot) fails { Unreadable } {
+    let corner: i32 = if plot.cut.left { 1 } else { 0 }
+    if plot.cut.front { corner += 2 }
+    f.number(mut plot.area, 25.0, 10_000_000.0)?
+    f.number(mut plot.width, 3.0, 10_000.0)?
+    f.number(mut plot.edges[2].setback, 0.0, 10_000.0)?
+    f.number(mut plot.edges[0].setback, 0.0, 10_000.0)?
+    f.number(mut plot.edges[3].setback, 0.0, 10_000.0)?
+    f.number(mut plot.edges[1].setback, 0.0, 10_000.0)?
+    f.choice(mut plot.shape)?
+    f.number(mut plot.cut.width, 0.05, 0.8)?
+    f.number(mut plot.cut.depth, 0.05, 0.8)?
+    f.int(mut corner, 0, 3)?
+    f.end_line()
+    plot.cut.left = corner % 2 == 1
+    plot.cut.front = corner >= 2
+    if f.reading() && !plot.is_usable() { fail f.refusal() }
+}
+
+fn PlanFile.choices(mut f: PlanFile, mut plan: Plan) fails { Unreadable } {
+    f.choice(mut plan.mode)?
+    f.choice(mut plan.requirements.ground)?
+    f.int(mut plan.requirements.bedrooms, 0, 4)?
+    f.flag(mut plan.requirements.dining)?
+    f.flag(mut plan.requirements.office)?
+    f.flag(mut plan.requirements.balcony)?
+    f.flag(mut plan.requirements.mirrored)?
+    if f.version >= 4 {
+        let variant = plan.requirements.variant.to_i32()
+        f.int(mut variant, 0, LAYOUT_COUNT.to_i32() - 1)?
+        plan.requirements.variant = variant.to_u32()
+    }
+    f.end_line()
+    if f.version >= 5 {
+        f.choice(mut plan.appearance.finish)?
+        f.choice(mut plan.appearance.roof)?
+    }
+    if f.version >= 6 { f.int(mut plan.requirements.floor_count, 0, 4)? }
+    if f.version >= 14 {
+        f.choice(mut plan.appearance.cladding)?
+        f.choice(mut plan.appearance.cover)?
+    }
+    f.end_line()
+    if f.version >= 7 {
+        for edge in mut plan.plot.edges { f.choice(mut edge.surrounding)? }
+        f.choice(mut plan.plot.main_road)?
+        f.end_line()
+    }
+    if f.version >= 18 { f.surroundings(mut plan.plot)? }
+    if f.version >= 19 { f.entrance(mut plan)? }
+}
+
+fn PlanFile.surroundings(mut f: PlanFile, mut plot: Plot) fails { Unreadable } {
+    f.number(mut plot.sun.north, 0.0, 359.9999999999)?
+    f.number(mut plot.sun.latitude, -90.0, 90.0)?
+    f.int(mut plot.sun.day, 1, 365)?
+    f.int(mut plot.sun.minutes, 0, 1439)?
+    if f.version >= 21 { f.flag(mut plot.sun.north_set)? } else { plot.sun.north_set = plot.sun.north != 0.0 }
+    f.end_line()
+    for edge in mut plot.edges {
+        f.number(mut edge.road_width, 1.0, 10_000.0)?
+        f.number(mut edge.house_gap, 0.0, 10_000.0)?
+        f.number(mut edge.house_height, 1.0, 10_000.0)?
+        f.number(mut edge.plot_minimum, 0.0, 10_000.0)?
+        f.number(mut edge.road_minimum, 0.0, 10_000.0)?
+        f.number(mut edge.house_minimum, 0.0, 10_000.0)?
+        f.flag(mut edge.opposite_house)?
+        if f.version >= 21 {
+            f.int(mut edge.plot_number, 0, 999_999)?
+            f.flag(mut edge.layout_edge)?
+            if edge.layout_edge && edge.plot_number != 0 { fail f.refusal() }
+        }
+        if f.version >= 22 {
+            f.number(mut edge.plot_depth, 0.0, 10_000.0)?
+            f.number(mut edge.approach_width, 0.0, edge.road_width)?
+            f.flag(mut edge.estimated_approach)?
+            if (edge.approach_width > 0.0 && edge.approach_width < 1.0) || (edge.estimated_approach && edge.approach_width == 0.0) { fail f.refusal() }
+        }
+        if f.version >= 23 {
+            f.number(mut edge.bend_offset, 0.0, 10_000.0)?
+            f.flag(mut edge.estimated_bend)?
+            if (edge.bend_offset > 0.0 && edge.approach_width == 0.0) || (edge.estimated_bend && edge.bend_offset == 0.0) { fail f.refusal() }
+        }
+        if f.version >= 24 {
+            f.flag(mut edge.estimated_minimum)?
+            f.flag(mut edge.closed)?
+        }
+        f.end_line()
+    }
+}
+
+fn PlanFile.entrance(mut f: PlanFile, mut plan: Plan) fails { Unreadable } {
+    let mode: i32 = 0
+    let room: i32 = 0
+    let side: Side = .Front
+    let position: i32 = 500
+    match plan.entrance.door {
+        .Automatic => {}
+        .Placed { room: r, side: s, position: p } => {
+            mode = 1
+            room = r
+            side = s
+            position = p
+        }
+        .Removed => { mode = 2 }
+    }
+    f.int(mut mode, 0, 2)?
+    f.int(mut room, 0, plan.next_id - 1)?
+    f.choice(mut side)?
+    f.int(mut position, 0, 1000)?
+    f.int(mut plan.entrance.width, 0, 60_000)?
+    f.choice(mut plan.entrance.style)?
+    f.end_line()
+    if (mode == 1) != (room > 0) || (plan.entrance.width > 0 && plan.entrance.width < 6000) { fail f.refusal() }
+    plan.entrance.door = match mode {
+        1 => .Placed { room, side, position }
+        2 => .Removed
+        _ => .Automatic
+    }
+}
+
+fn PlanFile.space(mut f: PlanFile, mut plan: Plan, i: u64) fails { Unreadable } {
+    let s = if f.reading() { Space { kind: .Garden } } else { plan.spaces[i].clone() }
+    let turns = s.turns.to_i32()
+    f.int(mut s.id, 1, plan.next_id - 1)?
+    f.int(mut s.floor, 0, plan.floors - 1)?
+    f.choice(mut s.kind)?
+    f.number(mut s.bounds.x, -1e12, 1e12)?
+    f.number(mut s.bounds.y, -1e12, 1e12)?
+    f.number(mut s.bounds.w, 1.0 - EPSILON, 10_000.0)?
+    f.number(mut s.bounds.h, 1.0 - EPSILON, 10_000.0)?
+    f.int(mut turns, 0, 3)?
+    s.turns = turns.to_u64()
+    if f.version >= 8 {
+        f.choice(mut s.decor.setup)?
+        f.choice(mut s.decor.toilet)?
+        f.choice(mut s.decor.palette)?
+        f.choice(mut s.decor.floor)?
+        f.choice(mut s.decor.paint)?
+        if !s.decor.setup.suits(s.kind) { fail f.refusal() }
+    }
+    if f.reading() {
+        if f.at >= f.text.len() || f.text.byte(f.at) != '|' { fail f.refusal() }
+        f.at += 1
+    } else {
+        f.text.push("|")
+    }
+    f.rest_of_line(mut s.name)?
+    if f.version >= 26 && s.kind == .Stairs {
+        f.choice(mut s.stair)?
+        f.end_line()
+    }
+    f.fixtures(mut s)?
+    f.pieces(mut s)?
+    if f.version >= 12 { f.windows(mut s.decor)? }
+    if f.version >= 17 && s.kind.is_enclosed() {
+        f.choice(mut s.decor.lamp)?
+        f.choice(mut s.decor.lighting)?
+        if f.version >= 25 { f.flag(mut s.wall_free)? }
+        for wall in mut s.decor.walls {
+            f.choice(mut wall.finish)?
+            f.choice(mut wall.art)?
+        }
+        f.end_line()
+    }
+    if f.reading() {
+        if plan.position(s.id) is .Some(_) { fail f.refusal() }
+        plan.spaces.push(s)
+    }
+}
+
+fn PlanFile.fixtures(mut f: PlanFile, mut s: Space) fails { Unreadable } {
+    if f.version >= 10 && s.kind.has_fixtures() {
+        f.choice(mut s.decor.front)?
+        f.choice(mut s.decor.worktop)?
+        f.choice(mut s.decor.tile)?
+        f.choice(mut s.decor.metal)?
+        f.choice(mut s.decor.basin)?
+        f.choice(mut s.decor.mirror)?
+        f.choice(mut s.decor.cooktop)?
+        f.flag(mut s.decor.sink_right)?
+        f.end_line()
+    }
+    if f.version < 15 { return }
+    if s.kind == .Kitchen {
+        f.choice(mut s.decor.sink)?
+        f.choice(mut s.decor.storage)?
+        f.flag(mut s.decor.oven)?
+        f.choice(mut s.decor.fridge)?
+        f.end_line()
+    } else if s.kind == .Bath {
+        f.choice(mut s.decor.shower)?
+        f.flag(mut s.decor.oval_tub)?
+        f.flag(mut s.decor.rinse_spray)?
+        f.end_line()
+    }
+}
+
+fn PlanFile.pieces(mut f: PlanFile, mut s: Space) fails { Unreadable } {
+    let individual = s.decor.setup == .Individual
+    if !individual && !(f.version >= 11 && s.kind.has_fixtures()) { return }
+    let count = s.decor.pieces.len().to_i32()
+    f.int(mut count, 0, PIECE_LIMIT.to_i32())?
+    f.end_line()
+    for i in 0..count.to_u64() {
+        let piece = if f.reading() { Placement { article: .KitchenUnit, across: 0, along: 0 } } else { s.decor.pieces[i] }
+        let across = piece.across.to_i32()
+        let along = piece.along.to_i32()
+        let turn = piece.turn.to_i32()
+        let colour = if piece.colour is .Some(c) { c.index().to_i32() } else { Palette.count().to_i32() }
+        let width = piece.width_microns.to_i32()
+        let depth = piece.depth_microns.to_i32()
+        f.choice(mut piece.article)?
+        f.int(mut across, 0, 65535)?
+        f.int(mut along, 0, 65535)?
+        f.int(mut turn, 0, 3)?
+        f.int(mut colour, 0, Palette.count().to_i32())?
+        if f.version >= 16 {
+            f.int(mut width, 0, 2_000_000_000)?
+            f.int(mut depth, 0, 2_000_000_000)?
+        }
+        f.end_line()
+        if !f.reading() { continue }
+        piece = Placement {
+            article: piece.article
+            across: across.to_u16()
+            along: along.to_u16()
+            turn: turn.to_u8()
+            colour: Palette.at(colour.to_u64())
+            width_microns: width.to_u32()
+            depth_microns: depth.to_u32()
+        }
+        if !s.accepts(piece) { fail f.refusal() }
+        s.decor.pieces.push(piece)
+    }
+}
+
+fn PlanFile.windows(mut f: PlanFile, mut decor: Decor) fails { Unreadable } {
+    let changed: i32 = 0
+    for i in 0u64..4 { if decor.walls[i].window != (WindowChoice {}) { changed += 1i32 << i.to_i32() } }
+    f.int(mut changed, 0, 15)?
+    for i in 0u64..4 {
+        if (changed >> i.to_i32()) & 1 == 0 { continue }
+        let w = decor.walls[i].window
+        f.choice(mut w.kind)?
+        f.choice(mut w.cover)?
+        f.int(mut w.position, 0, 100)?
+        f.int(mut w.width_mm, 0, 6000)?
+        if f.version >= 20 {
+            f.int(mut w.offset_microns, 0, 30_480_000)?
+            f.int(mut w.sill_mm, 0, 2400)?
+            f.int(mut w.height_mm, 0, 2580)?
+        }
+        if (w.sill_mm > 0 && w.sill_mm < 120) || (w.height_mm > 0 && w.height_mm < 300) || w.sill_mm + w.height_mm > 2700 { fail f.refusal() }
+        decor.walls[i].window = w
+    }
+    f.end_line()
+}
+
+fn PlanFile.link(mut f: PlanFile, mut plan: Plan, i: u64) fails { Unreadable } {
+    let link = if f.reading() { Link { a: 0, b: 0 } } else { plan.links[i] }
+    f.int(mut link.a, 1, 100_000_000)?
+    f.int(mut link.b, 1, 100_000_000)?
+    if f.version >= 2 { f.flag(mut link.automatic)? }
+    if f.version >= 13 {
+        let position = link.door.position ?? -1
+        f.choice(mut link.door.kind)?
+        f.int(mut position, -1, 1000)?
+        f.int(mut link.door.width, 0, 40_000)?
+        link.door.position = if position < 0 { .None } else { .Some(position) }
+    }
+    f.end_line()
+    if !f.reading() || plan.linked(link.a, link.b) { return }
+    if plan.toggle_link(link.a, link.b, link.automatic) {
+        let last = plan.links.len() - 1
+        plan.links[last].door = link.door
+    }
+}

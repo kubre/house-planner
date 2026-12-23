@@ -1,0 +1,219 @@
+namespace house
+
+@derive(Copy, Eq, std.Name, std.Variants, std.arena.Ordinal)
+pub enum Setup {
+    @std.Name(text: "Auto") Automatic
+    @std.Name(text: "Straight") OneWall
+    @std.Name(text: "L-shape") CornerKitchen
+    @std.Name(text: "Galley") Parallel
+    @std.Name(text: "Island") Island
+    @std.Name(text: "U-shape") ThreeWalls
+    @std.Name(text: "Shower") Shower
+    @std.Name(text: "Bathtub") BathTub
+    @std.Name(text: "Wet room") WetRoom
+    @std.Name(text: "WC only") ToiletOnly
+    @std.Name(text: "Single") SingleBed
+    @std.Name(text: "Twin") TwinBeds
+    @std.Name(text: "Double") DoubleBed
+    @std.Name(text: "Queen") QueenBed
+    @std.Name(text: "King") KingBed
+    @std.Name(text: "Two seats") Loveseat
+    @std.Name(text: "Sofa") ThreeSeat
+    @std.Name(text: "Lounge") Sectional
+    @std.Name(text: "Salon") Conversation
+    @std.Name(text: "Cinema") Cinema
+    @std.Name(text: "Two seats") Breakfast
+    @std.Name(text: "Four seats") FamilyTable
+    @std.Name(text: "Six seats") LargeTable
+    @std.Name(text: "Round") RoundTable
+    @std.Name(text: "Desk") StudyDesk
+    @std.Name(text: "Two desks") DoubleDesk
+    @std.Name(text: "Library") ReadingRoom
+    @std.Name(text: "Piano") MusicStudio
+    @std.Name(text: "Weights") WeightRoom
+    @std.Name(text: "Cardio") CardioRoom
+    @std.Name(text: "Yoga") YogaRoom
+    @std.Name(text: "Full gym") MixedGym
+    @std.Name(text: "Lawn") Lawn
+    @std.Name(text: "Orchard") Orchard
+    @std.Name(text: "Flowers") FlowerGarden
+    @std.Name(text: "Kitchen plot") VegetableGarden
+    @std.Name(text: "Patio") GardenPatio
+    @std.Name(text: "Planters") Planters
+    @std.Name(text: "Bistro") Bistro
+    @std.Name(text: "Sun deck") SunDeck
+    @std.Name(text: "Garden") RoofGarden
+    @std.Name(text: "Dining") OutdoorDining
+    @std.Name(text: "One car") OneCar
+    @std.Name(text: "Two cars") TwoCars
+    @std.Name(text: "Car + bike") CarAndBike
+    @std.Name(text: "Washer") Laundry
+    @std.Name(text: "Wash + dry") WashAndDry
+    @std.Name(text: "Storage") Storage
+    @std.Name(text: "Empty") Unfurnished
+    @std.Name(text: "Custom") Individual
+}
+
+@derive(Copy, Eq, std.Enum)
+pub enum Toilet { FloorMounted, WallHung, SquatPan, Washlet }
+@derive(Copy, Eq, std.Enum)
+pub enum Palette { Natural, Sage, Indigo, Terracotta, Walnut, Graphite }
+@derive(Copy, Eq, std.Enum)
+pub enum Flooring { Standard, LightOak, DarkOak, Limestone, Marble, Terrazzo }
+@derive(Copy, Eq, std.Enum)
+pub enum Paint { Standard, Chalk, Sand, Celadon, Mist, Rose }
+@derive(Copy, Eq, std.Enum)
+pub enum CabinetFront { Slab, Shaker, Fluted, Handleless }
+@derive(Copy, Eq, std.Enum)
+pub enum Worktop { Matching, Quartz, Granite, Wood, Terrazzo }
+@derive(Copy, Eq, std.Enum)
+pub enum WallTile { Matching, Jade, Marble, Clay, Navy }
+@derive(Copy, Eq, std.Enum)
+pub enum Metal { Matching, Chrome, Brass, MattBlack }
+@derive(Copy, Eq, std.Enum)
+pub enum Basin { Vanity, Vessel, Pedestal }
+@derive(Copy, Eq, std.Enum)
+pub enum Mirror { Rectangular, Round, Arch }
+@derive(Copy, Eq, std.Enum)
+pub enum Cooktop { Induction, Gas }
+@derive(Copy, Eq, std.Enum)
+pub enum Sink { Single, Twin, Drainboard }
+@derive(Copy, Eq, std.Enum)
+pub enum WallStorage { Mixed, FullCabinets, OpenShelves, None }
+@derive(Copy, Eq, std.Enum)
+pub enum FridgeFinish { BrushedSteel, BlackSteel, CabinetPanel }
+@derive(Copy, Eq, std.Enum)
+pub enum ShowerHead { Round, Rain, Hand, Dual }
+@derive(Copy, Eq, std.Enum)
+pub enum WindowType { Automatic, SolidWall, Casement, Wide, Tall, High }
+@derive(Copy, Eq, std.Enum)
+pub enum WindowCover { None, Drapes, SlattedBlind, RollerShade }
+@derive(Copy, Eq, std.Enum)
+pub enum WallFinish { RoomPaint, Moss, Ocean, Clay, OakSlats, Limestone }
+@derive(Copy, Eq, std.Enum)
+pub enum WallArt { None, Landscape, SunPrints, Leaf, Mirror }
+@derive(Copy, Eq, std.Enum)
+pub enum CeilingLamp { Automatic, Downlights, WovenShade, GlobeCluster, LinearPendant }
+@derive(Copy, Eq, std.Enum)
+pub enum Lighting { Normal, Dimmed, Bright, Off }
+
+@derive(Copy, Eq, std.Name, std.Variants, std.arena.Ordinal)
+pub enum Article {
+    @std.Name(text: "Counter") KitchenUnit
+    @std.Name(text: "Counter") SideUnit
+    @std.Name(text: "Island") IslandUnit
+    @std.Name(text: "Fridge") Refrigerator
+    @std.Name(text: "Toilet") ToiletBowl
+    @std.Name(text: "Basin") Basin
+    @std.Name(text: "Shower") ShowerBase
+    @std.Name(text: "Bath") BathBody
+    @std.Name(text: "Drain") Drain
+    @std.Name(text: "Single bed") SingleFrame
+    @std.Name(text: "Double bed") DoubleFrame
+    @std.Name(text: "Queen bed") QueenFrame
+    @std.Name(text: "King bed") KingFrame
+    @std.Name(text: "Bedside table") Nightstand
+    @std.Name(text: "Wardrobe") Wardrobe
+    @std.Name(text: "Dresser") Chest
+    @std.Name(text: "Two-seat sofa") SmallSofa
+    @std.Name(text: "Three-seat sofa") LargeSofa
+    @std.Name(text: "Armchair") Armchair
+    @std.Name(text: "Chaise") Chaise
+    @std.Name(text: "Coffee table") CoffeeTable
+    @std.Name(text: "Side table") EndTable
+    @std.Name(text: "TV cabinet") MediaUnit
+    @std.Name(text: "Wool rug") WovenRug
+    @std.Name(text: "Table for two") DiningPair
+    @std.Name(text: "Table for four") DiningFour
+    @std.Name(text: "Table for six") DiningSix
+    @std.Name(text: "Round table") PedestalTable
+    @std.Name(text: "Desk") Desk
+    @std.Name(text: "Writing desk") WritingTable
+    @std.Name(text: "Bookcase") Bookcase
+    @std.Name(text: "Piano") Piano
+    @std.Name(text: "Floor lamp") FloorLamp
+    @std.Name(text: "Plant") Houseplant
+    @std.Name(text: "Palm") LargePlant
+    @std.Name(text: "Weight bench") WeightBench
+    @std.Name(text: "Dumbbell rack") DumbbellRack
+    @std.Name(text: "Treadmill") Treadmill
+    @std.Name(text: "Exercise bike") ExerciseBike
+    @std.Name(text: "Yoga mat") ExerciseMat
+    @std.Name(text: "Shade tree") ShadeTree
+    @std.Name(text: "Citrus tree") FruitTree
+    @std.Name(text: "Flower bed") Flowers
+    @std.Name(text: "Herb garden") Herbs
+    @std.Name(text: "Bench") GardenBench
+    @std.Name(text: "Deck chair") GardenChair
+    @std.Name(text: "Sun lounger") SunLounger
+    @std.Name(text: "Patio set") OutdoorTable
+    @std.Name(text: "Fire bowl") Brazier
+    @std.Name(text: "Fountain") WaterBowl
+    @std.Name(text: "Washer") Washer
+    @std.Name(text: "Dryer") Dryer
+    @std.Name(text: "Hatchback") Car
+    @std.Name(text: "Motorbike") Motorcycle
+    @std.Name(text: "Water tank") WaterTank
+    @std.Name(text: "Water tower") TankTower
+    @std.Name(text: "Solar panels") SolarPanels
+    @std.Name(text: "Solar water heater") SolarHeater
+}
+
+pub const PIECE_LIMIT: u64 = 20
+
+@derive(Copy, Eq)
+pub struct Placement {
+    pub article: Article
+    pub across: u16
+    pub along: u16
+    pub turn: u8 = 0
+    pub colour: Option<Palette> = .None
+    pub width_microns: u32 = 0
+    pub depth_microns: u32 = 0
+}
+
+@derive(Copy, Eq)
+pub struct WindowChoice {
+    pub kind: WindowType = .Automatic
+    pub cover: WindowCover = .None
+    pub position: i32 = 50
+    pub width_mm: i32 = 0
+    pub offset_microns: i32 = 0
+    pub sill_mm: i32 = 0
+    pub height_mm: i32 = 0
+}
+
+@derive(Copy, Eq)
+pub struct WallDecor {
+    pub window: WindowChoice = WindowChoice {}
+    pub finish: WallFinish = .RoomPaint
+    pub art: WallArt = .None
+}
+
+@derive(Eq)
+pub struct Decor {
+    pub setup: Setup = .Automatic
+    pub palette: Palette = .Natural
+    pub floor: Flooring = .Standard
+    pub paint: Paint = .Standard
+    pub front: CabinetFront = .Slab
+    pub worktop: Worktop = .Matching
+    pub tile: WallTile = .Matching
+    pub metal: Metal = .Matching
+    pub basin: Basin = .Vanity
+    pub mirror: Mirror = .Rectangular
+    pub toilet: Toilet = .FloorMounted
+    pub shower: ShowerHead = .Round
+    pub oval_tub: bool = false
+    pub rinse_spray: bool = false
+    pub cooktop: Cooktop = .Induction
+    pub sink: Sink = .Single
+    pub sink_right: bool = false
+    pub storage: WallStorage = .Mixed
+    pub fridge: FridgeFinish = .BrushedSteel
+    pub oven: bool = false
+    pub lamp: CeilingLamp = .Automatic
+    pub lighting: Lighting = .Normal
+    pub walls: [WallDecor; 4] = [WallDecor {}; 4]
+    pub pieces: Vec<Placement> = []
+}
