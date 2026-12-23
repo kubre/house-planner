@@ -720,15 +720,14 @@ static void plansTools(Rect r) {
     tile(cell({r.x,y,r.w,40},2,columns),BlankFlat,0,"New flat",false,AddIcon);
     y+=48;
     tile(cell({r.x,y,r.w,40},0,columns),ViewDrawings,0,"Drawings",false,FileIcon);
-    tile(cell({r.x,y,r.w,40},1,columns),ExportFile,app.model ? ModelImage : Picture,"Image");
-    tile(cell({r.x,y,r.w,40},2,columns),ExportFile,Editable,"Backup");
+    tile(cell({r.x,y,r.w,40},1,columns),app.plan.spaces.count ? ExportFile : None,CoverImage,"Presentation");
+    tile(cell({r.x,y,r.w,40},2,columns),ExportFile,app.model ? ModelImage : Picture,app.model ? "3D image" : "Plan image");
     y+=49;
     bool paged=designCount>pageSize;
-    if (paged) {
-        tile(cell({r.x,y,r.w,38},0,3),designPage ? VersionPage : None,designPage-1,"Previous");
-        tile(cell({r.x,y,r.w,38},1,3),(designPage+1)*pageSize<designCount ? VersionPage : None,designPage+1,"Next");
-    }
-    if (app.plan.spaces.count) tile(paged ? cell({r.x,y,r.w,38},2,3) : Rect{r.x,y,r.w,38},ExportFile,CoverImage,paged ? "Picture" : "Presentation picture",false,paged ? NoIcon : CameraIcon);
+    tile(paged ? cell({r.x,y,r.w,38},0,columns) : Rect{r.x,y,r.w,38},ExportFile,Editable,"Backup");
+    if (!paged) return;
+    tile(cell({r.x,y,r.w,38},1,columns),designPage ? VersionPage : None,designPage-1,"Previous");
+    tile(cell({r.x,y,r.w,38},2,columns),(designPage+1)*pageSize<designCount ? VersionPage : None,designPage+1,"Next");
 }
 
 static void planList(Rect r) {
@@ -791,7 +790,7 @@ static void compareFiles(double width,double height) {
     Rect panel={gap,bar+gap,landscape ? (width-3*gap)*.5 : width-2*gap,
                 landscape ? height-bar-2*gap-30 : (height-bar-3*gap-30)*.5};
     double scale=fmin((panel.w-90)/fmax(app.plan.plot.width,copy.plot.width),
-                      (panel.h-116)/fmax(depth(app.plan.plot),depth(copy.plot)));
+                      (panel.h-136)/fmax(depth(app.plan.plot),depth(copy.plot)));
     for (int i=0;i<2;++i) {
         const Plan &plan=i ? copy : app.plan;
         fill(panel,paper,5);
