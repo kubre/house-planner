@@ -89,21 +89,6 @@ pub fn gap_text(plan: house.Plan, side: house.Side, outside: bool) -> str {
     if plan.plot.setback_mode == .Ignore { "Rule: $length" } else { "At least $length" }
 }
 
-pub fn minimum_text(plan: house.Plan) -> Option<str> {
-    let plot = plan.plot
-    if plot.setback_mode == .Ignore || !has_rules(plot) { return .None }
-    for side in house.SIDES {
-        let least = plot.edge(side).plot_minimum
-        if plot.setback(side) + house.EPSILON >= least { continue }
-        let length = house.rule_length(least, plan.metric)
-        let other = side.across()
-        if shared_side(plot) != .Some(other) { return .Some("The rules need at least $length here.") }
-        let movable = if plot.edge(other).plot_minimum < house.EPSILON { "shared wall" } else { "smaller gap" }
-        return .Some("This side needs $length. Move the $movable here to go lower.")
-    }
-    .None
-}
-
 pub fn setback_mode_text(mode: house.SetbackMode) -> str {
     match mode {
         .Enforce => "The app stops anything outside your rules."
@@ -172,9 +157,3 @@ fn step_text(metres: f64, metric: bool) -> str {
     if metric { "${significant_text(metres * 100.0, 3.0)} cm" } else { "${significant_text(metres / 0.0254, 3.0)} in" }
 }
 
-pub fn checks_text(checks: Vec<Check>, metric: bool) -> str {
-    let broken = checks.filter({ check => check.is_broken() })
-    if broken.is_empty() { return if checks.is_empty() { "" } else { "Bathrooms, stairs and parking fit" } }
-    let text = "${broken[0].subject.name()}: ${broken[0].text(metric)}"
-    if broken.len() == 1 { text } else { "$text  +${broken.len() - 1}" }
-}

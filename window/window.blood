@@ -129,7 +129,6 @@ pub enum Request {
     Copy(str)
     Paste
     OpenFile { description: str, extension: str }
-    SaveFile { name: str, bytes: Vec<u8> }
     Download { name: str, bytes: Vec<u8> }
     Play { rate: u32, samples: Vec<f32> }
     Vibrate(Pulse)
@@ -184,7 +183,6 @@ pub fn Window.set_title(mut w: Window, title: str) { w.requests.push(.SetTitle(t
 pub fn Window.copy_text(mut w: Window, text: str) { w.requests.push(.Copy(text.clone())) }
 pub fn Window.paste(mut w: Window) { w.requests.push(.Paste) }
 pub fn Window.open_file(mut w: Window, description: str, extension: str) { w.requests.push(.OpenFile { description: description.clone(), extension: extension.clone() }) }
-pub fn Window.save_file(mut w: Window, name: str, move bytes: Vec<u8>) { w.requests.push(.SaveFile { name: name.clone(), bytes: move bytes }) }
 pub fn Window.download(mut w: Window, name: str, move bytes: Vec<u8>) { w.requests.push(.Download { name: name.clone(), bytes: move bytes }) }
 pub fn Window.play(mut w: Window, rate: u32, move samples: Vec<f32>) { w.requests.push(.Play { rate, samples: move samples }) }
 pub fn Window.vibrate(mut w: Window, pulse: Pulse) { w.requests.push(.Vibrate(pulse)) }

@@ -22,7 +22,6 @@ fn Page.answer<A>(mut p: Page<A>, request: Request) needs { Browser } {
         .SetCursor(cursor) => Browser.set_cursor(match cursor { .Arrow => 0, .Link => 1, .Text => 2, .Move => 3, .Crosshair => 4, .ResizeHorizontal => 5, .ResizeVertical => 6, .ResizeRising => 7, .ResizeFalling => 8 })
         .Copy(text) => Browser.copy(std.bytes.of_str(text))
         .OpenFile { extension, .. } => Browser.open_file(std.bytes.of_str(extension))
-        .SaveFile { name, bytes } => p.saved.push(.FileSaved { name: name.clone(), saved: Browser.download(std.bytes.of_str(name), bytes) })
         .Download { name, bytes } => p.saved.push(.FileSaved { name: name.clone(), saved: Browser.download(std.bytes.of_str(name), bytes) })
         .Play { rate, samples } => Browser.play(rate, samples)
         .TakeText(place) => p.typing = place is .Some(_)

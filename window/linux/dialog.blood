@@ -3,16 +3,11 @@ namespace window
 const PORTAL: str = "org.freedesktop.portal.Desktop"
 const PORTAL_PATH: str = "/org/freedesktop/portal/desktop"
 
-enum Choice {
-    Open { description: str, extension: str }
-    Save { name: str, bytes: Vec<u8> }
-}
-
 struct Dialog {
     channel: Channel = Channel {}
     greeted: bool = false
     serial: u32 = 0
-    choice: Option<Choice> = .None
+    asking: bool = false
 }
 
 struct Marshal { bytes: Vec<u8> = [] }
@@ -97,29 +92,21 @@ fn Dialog.connect(mut d: Dialog) -> bool needs { Kernel, std.sys.Env } {
     true
 }
 
-fn Dialog.ask(mut d: Dialog, move choice: Choice, parent: str, folder: str, mut events: Vec<Event>) needs { Kernel, std.sys.Env } {
-    if d.choice is .Some(_) { return }
+fn Dialog.ask(mut d: Dialog, description: str, extension: str, parent: str, folder: str, mut events: Vec<Event>) needs { Kernel, std.sys.Env } {
+    if d.asking { return }
     if !d.connect() { events.push(.FileFailed); return }
     let m = Marshal {}
     m.text(if parent == "" { "" } else { "wayland:$parent" })
-    m.text(match choice { .Open { .. } => "Open", .Save { .. } => "Save" })
+    m.text("Open")
     m.array(8) { mut options =>
-        match choice {
-            .Open { description, extension } => {
-                options.entry("filters", "a(sa(us))")
-                options.array(8) { mut filters =>
-                    filters.align(8)
-                    filters.text(description)
-                    filters.array(8) { mut patterns =>
-                        patterns.align(8)
-                        patterns.number(0)
-                        patterns.text("*.$extension")
-                    }
-                }
-            }
-            .Save { name, .. } => {
-                options.entry("current_name", "s")
-                options.text(name)
+        options.entry("filters", "a(sa(us))")
+        options.array(8) { mut filters =>
+            filters.align(8)
+            filters.text(description)
+            filters.array(8) { mut patterns =>
+                patterns.align(8)
+                patterns.number(0)
+                patterns.text("*.$extension")
             }
         }
         options.entry("current_folder", "ay")
@@ -128,16 +115,15 @@ fn Dialog.ask(mut d: Dialog, move choice: Choice, parent: str, folder: str, mut 
             path.bytes.push(0)
         }
     }
-    let member = match choice { .Open { .. } => "OpenFile", .Save { .. } => "SaveFile" }
-    d.call(PORTAL, PORTAL_PATH, "org.freedesktop.portal.FileChooser", member, "ssa{sv}", m.bytes)
-    d.choice = .Some(choice)
+    d.call(PORTAL, PORTAL_PATH, "org.freedesktop.portal.FileChooser", "OpenFile", "ssa{sv}", m.bytes)
+    d.asking = true
 }
 
 fn Dialog.receive(mut d: Dialog, mut events: Vec<Event>) needs { Kernel, std.sys.Fs } {
     d.channel.receive()
     if !d.channel.open {
-        if d.choice is .Some(_) { events.push(.FileFailed) }
-        d.choice = .None
+        if d.asking { events.push(.FileFailed) }
+        d.asking = false
         d.channel.close()
         return
     }
@@ -168,13 +154,11 @@ fn chosen_path(body: [u8]) -> Option<str> {
 }
 
 fn Dialog.finish(mut d: Dialog, path: Option<str>, refused: bool, mut events: Vec<Event>) needs { std.sys.Fs } {
-    let .Some(choice) = std.mem.take(mut d.choice) else { return }
+    if !d.asking { return }
+    d.asking = false
     if refused { events.push(.FileFailed); return }
     let .Some(place) = path else { return }
-    match choice {
-        .Open { .. } => events.push(read_file(place, .Dialog) ?? .FileFailed)
-        .Save { bytes, .. } => events.push(.FileSaved { name: file_name(place), saved: (try std.sys.Fs.write_atomic(place, bytes)).is_ok() })
-    }
+    events.push(read_file(place, .Dialog) ?? .FileFailed)
 }
 
 fn position(bytes: [u8], part: [u8]) -> Option<u64> {

@@ -187,18 +187,6 @@ pub fn Plot.around(p: Plot, room: Rect, distance: f64) -> Rect {
     rect(left, top, right - left, base - top)
 }
 
-pub fn Plot.width_handle(p: Plot) -> Point {
-    let y = p.depth() / 2.0
-    if p.shape == .Corner && !p.cut.left { y += p.depth() * p.cut.depth * (if p.cut.front { -0.5 } else { 0.5 }) }
-    point(if p.shape == .Taper { p.width * (1.0 - p.cut.width * 0.25) } else { p.width }, y)
-}
-
-pub fn Plot.depth_handle(p: Plot) -> Point {
-    let x = p.width / 2.0
-    if p.shape == .Corner && p.cut.front { x += p.width * p.cut.width * (if p.cut.left { 0.5 } else { -0.5 }) }
-    point(x, p.depth())
-}
-
 pub fn Plot.is_layout_edge(p: Plot, side: Side) -> bool { p.meets(side, .OpenLand) && p.edge(side).layout_edge }
 
 pub fn Plot.is_marked(p: Plot, side: Side) -> bool {

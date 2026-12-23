@@ -170,8 +170,6 @@ fn ShownPicture.area(p: ShownPicture, view: PictureView) -> house.Rect {
 
 pub fn LightPicture.is_placed(p: LightPicture) -> bool { p.renderer.is_placed() }
 
-pub fn LightPicture.is_fresh(p: LightPicture) -> bool { p.view is .Some(v) && p.shown.view == light.View { camera: v.camera.sized(p.scale.to_f32()), width: (v.area.w * p.scale).round().to_u64(), height: (v.area.h * p.scale).round().to_u64() } }
-
 pub fn LightPicture.take_image(mut p: LightPicture) -> canvas.Image { std.mem.replace(mut p.shown.image, canvas.Image {}) }
 
 fn ShownPicture.is_ready(p: ShownPicture, view: PictureView) -> bool { p.image.width > 0 && is_same_kind(p.scope, view.picture.scope) }

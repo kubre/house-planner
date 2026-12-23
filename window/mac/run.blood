@@ -83,15 +83,6 @@ fn choose_file(extension: str) -> Option<Event> needs { Cocoa, Kernel, std.sys.E
     .Some(read_mac_file(Cocoa.string(Cocoa.ask(Cocoa.ask(panel, c"URL"), c"path")), .Dialog))
 }
 
-fn choose_place(name: str, bytes: [u8]) -> Option<Event> needs { Cocoa, Kernel, std.sys.Env, std.sys.Fs } {
-    let panel = Cocoa.ask(Cocoa.class(c"NSSavePanel"), c"savePanel")
-    Cocoa.tell(panel, c"setNameFieldStringValue:", Cocoa.text(name))
-    Cocoa.tell(panel, c"setDirectoryURL:", downloads_address())
-    if Cocoa.ask(panel, c"runModal") != 1 { return .None }
-    let path = Cocoa.string(Cocoa.ask(Cocoa.ask(panel, c"URL"), c"path"))
-    .Some(.FileSaved { name: file_name(path), saved: (try std.sys.Fs.write_atomic(path, bytes)).is_ok() })
-}
-
 fn copy_mac_text(text: str) needs { Cocoa } {
     let board = Cocoa.ask(Cocoa.class(c"NSPasteboard"), c"generalPasteboard")
     Cocoa.ask(board, c"clearContents")
@@ -153,7 +144,6 @@ fn Session.answer(mut s: Session, request: Request) needs { Cocoa, ViewCallbacks
         .Copy(text) => copy_mac_text(text)
         .Paste => push_event(s.view, .Pasted(mac_clipboard()))
         .OpenFile { extension, .. } => if choose_file(extension) is .Some(event) { push_event(s.view, event) }
-        .SaveFile { name, bytes } => if choose_place(name, bytes) is .Some(event) { push_event(s.view, event) }
         .Download { name, bytes } => push_event(s.view, write_download(name, bytes))
         .Play { rate, samples } => Cocoa.run_on(s.sounds, std.hot.box_new_shared<SoundJob>(SoundJob { speaker: s.speaker, rate, samples: samples.clone() }), ViewCallbacks.sound_play().raw())
         .Vibrate(_) => ()

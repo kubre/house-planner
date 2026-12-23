@@ -14,8 +14,6 @@ struct PlanFile {
     fresh_line: bool = true
 }
 
-pub fn Plan.is_storable(plan: Plan) -> bool { plan.plot.minimum_conflict() is .None && plan.has_valid_projections() }
-
 pub fn Plan.to_text(plan: Plan) -> str {
     let file = PlanFile { direction: .Writing }
     let copy = plan.clone()
@@ -108,7 +106,7 @@ fn PlanFile.choice<T: std.Variants + std.arena.Ordinal>(mut f: PlanFile, mut val
     value = choice
 }
 
-fn PlanFile.rest_of_line(mut f: PlanFile, mut value: str) fails { Unreadable } {
+fn PlanFile.rest_of_line(mut f: PlanFile, mut value: str) {
     if !f.reading() {
         f.text.push(value)
         f.end_line()
@@ -129,11 +127,11 @@ fn PlanFile.plan(mut f: PlanFile, mut plan: Plan) fails { Unreadable } {
         f.int(mut version, 1, FILE_VERSION)?
         f.version = version
         let after = ""
-        f.rest_of_line(mut after)?
+        f.rest_of_line(mut after)
     } else {
         f.text.push("HousePlanner $FILE_VERSION\n")
     }
-    f.rest_of_line(mut plan.name)?
+    f.rest_of_line(mut plan.name)
     f.rules(mut plan.plot)?
     f.land(mut plan.plot)?
     let spaces = plan.spaces.len().to_i32()
@@ -339,7 +337,7 @@ fn PlanFile.space(mut f: PlanFile, mut plan: Plan, i: u64) fails { Unreadable } 
     } else {
         f.text.push("|")
     }
-    f.rest_of_line(mut s.name)?
+    f.rest_of_line(mut s.name)
     if f.version >= 26 && s.kind == .Stairs {
         f.choice(mut s.stair)?
         f.end_line()

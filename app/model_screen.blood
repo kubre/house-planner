@@ -86,7 +86,7 @@ fn App.open_model(mut app: App) {
 
 fn next_hour(hour: light.Hour) -> light.Hour { match hour { .Day => .Sunset, .Sunset => .Night, .Night => .Day } }
 
-fn App.model(mut app: App, action: ModelAction) needs { window.Storage, std.sys.Clock } {
+fn App.model(mut app: App, action: ModelAction) {
     match action {
         .Show(scope) => app.show_scope(scope)
         .ShowFloor(floor) => {

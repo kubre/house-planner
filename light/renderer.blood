@@ -258,7 +258,7 @@ fn Renderer.bake(mut r: Renderer) -> bool needs { std.tasks.Tasks } {
     true
 }
 
-fn Renderer.renew_field(mut r: Renderer, sky: Sky) needs { std.tasks.Tasks } {
+fn Renderer.renew_field(mut r: Renderer, sky: Sky) {
     if !sky.studio || r.field.sky.key.dot(sky.key) >= 0.97 { return }
     let next = Field.over(r.world, sky)
     next.probes = r.field.probes.clone()

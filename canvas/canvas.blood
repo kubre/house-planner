@@ -45,8 +45,6 @@ pub fn Canvas.recording(width: f64, height: f64) -> Canvas {
     c
 }
 
-pub fn Canvas.is_page(c: Canvas) -> bool { c.recording }
-
 pub fn Canvas.take_page(mut c: Canvas) -> Page {
     let commands = std.mem.take(mut c.page.commands)
     c.restart()
@@ -94,7 +92,6 @@ pub fn Canvas.scale(mut c: Canvas, x: f64, y: f64) { c.transform(Matrix { xx: x,
 pub fn Canvas.rotate(mut c: Canvas, angle: f64) { c.transform(rotation(angle)) }
 
 pub fn Canvas.to_device(c: Canvas, x: f64, y: f64) -> Point { c.state.matrix.apply(at(x, y)) }
-pub fn Canvas.device_scale(c: Canvas) -> Point { at(c.state.matrix.across(), c.state.matrix.down()) }
 
 pub fn Canvas.cap(mut c: Canvas, cap: Cap) { c.state.cap = cap }
 pub fn Canvas.join(mut c: Canvas, join: Join) { c.state.join = join }

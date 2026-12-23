@@ -47,8 +47,7 @@ pub fn run_wayland<A: std.Storable>(options: Options, mut app: A, on: (mut A, Ev
                 .SetCursor(cursor) => { w.cursor = cursor; w.show_cursor() }
                 .Copy(text) => w.copy_text(text.clone())
                 .Paste => w.paste()
-                .OpenFile { description, extension } => dialog.ask(.Open { description: description.clone(), extension: extension.clone() }, w.exported, downloads_folder(), mut w.events)
-                .SaveFile { name, bytes } => dialog.ask(.Save { name: name.clone(), bytes: bytes.clone() }, w.exported, downloads_folder(), mut w.events)
+                .OpenFile { description, extension } => dialog.ask(description, extension, w.exported, downloads_folder(), mut w.events)
                 .Download { name, bytes } => w.events.push(write_download(name, bytes))
                 .Play { rate, samples } => speaker.play(options.title, rate, samples.clone())
                 .Vibrate(_) => ()

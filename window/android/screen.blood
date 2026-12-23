@@ -15,7 +15,6 @@ struct AndroidScreen<A> {
 const ACTIVITY_CALLBACKS: u64 = 15
 
 pub fn open_activity<A: std.Storable>(activity: u64, saved: bool, move options: Options, move app: A, turn: u64) needs { AndroidHost } {
-    let a = Activity { handle: activity }
     let looper = Android.looper()
     let waker = Kernel.eventfd(0, 0x80800)
     Android.watch(looper, waker, -2, 1, ActivityCallbacks.wake().raw(), activity)
@@ -56,7 +55,7 @@ fn AndroidScreen.answer<A>(mut s: AndroidScreen<A>, activity: Activity, inbox: u
             std.hot.with_box_mut<ActivityInbox, ()>(inbox) { mut state => state.choosing = true }
             .None
         }
-        .SaveFile { name, bytes } | .Download { name, bytes } => .Some(.FileSaved { name: name.clone(), saved: activity.save_document(name, bytes) })
+        .Download { name, bytes } => .Some(.FileSaved { name: name.clone(), saved: activity.save_document(name, bytes) })
         .Play { rate, samples } => { s.sound = play_android(s.sound, rate, samples); .None }
         .Vibrate(pulse) => { activity.vibrate(pulse); .None }
         .Close => { Android.finish(activity.handle); .None }

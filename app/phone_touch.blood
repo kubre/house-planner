@@ -135,7 +135,7 @@ fn App.follow_drag(mut app: App, at: house.Point) {
     app.drag_to(at)
 }
 
-fn App.begin_plan_slide(mut app: App, at: house.Point) needs { window.Storage, std.sys.Clock } {
+fn App.begin_plan_slide(mut app: App, at: house.Point) {
     match app.screen {
         .Interior(_) => app.press_design(at, .Left)
         .Measure => app.press_measure(at, .Left)
