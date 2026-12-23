@@ -1696,6 +1696,24 @@ static bool finishFlat(Plan &plan,int first) {
     return !review.count;
 }
 
+static bool bedroomThroughKitchen(const Plan &plan) {
+    for (int i=0;i<plan.spaces.count;++i) {
+        const Space &room=plan.spaces[i];
+        if (room.kind!=Bedroom) continue;
+        bool kitchen=false,direct=false;
+        for (int j=0;j<plan.links.count;++j) {
+            const Link &link=plan.links[j];
+            if (link.a!=room.id && link.b!=room.id) continue;
+            const Space &other=plan.spaces[findSpace(plan,link.a==room.id ? link.b : link.a)];
+            if (other.floor!=room.floor || !opening(plan,room,other,link.door).width) continue;
+            if (other.kind==Kitchen) kitchen=true;
+            else if (other.kind!=Bath && other.kind!=Utility && other.kind!=Balcony && other.kind!=Bedroom) direct=true;
+        }
+        if (kitchen && !direct) return true;
+    }
+    return false;
+}
+
 static bool attachFlatBath(Plan &plan,int first) {
     int largest=-1;
     for (int i=first;i<plan.spaces.count;++i) {
@@ -1713,7 +1731,7 @@ static bool attachFlatBath(Plan &plan,int first) {
         if (!id || !toggleLink(next,next.spaces[largest].id,id)) continue;
         updateConnections(next);
         connectNearest(next,next.spaces[largest].id);
-        if (finishFlat(next,first)) {plan=next;return true;}
+        if (finishFlat(next,first) && !bedroomThroughKitchen(next)) {plan=next;return true;}
     }
     return false;
 }
@@ -1761,6 +1779,8 @@ bool flatLayout(Plan &plan,int idea) {
             }
         }
     }
+    Plan reserve;
+    bool reserved=false;
     while (choices.count) {
         int best=0;
         for (int i=1;i<choices.count;++i) if (choices[i].score<choices[best].score) best=i;
@@ -1772,13 +1792,16 @@ bool flatLayout(Plan &plan,int idea) {
             growRooms(grown,first);
             bool full=finishFlat(grown,first);
             if (full || finishFlat(next,first)) {
-                plan=full ? grown : next;
-                if (bedrooms[idea]>1) attachFlatBath(plan,first);
-                fillFreeArea(plan,first);
-                return true;
+                Plan &made=full ? grown : next;
+                if (bedrooms[idea]>1) attachFlatBath(made,first);
+                fillFreeArea(made,first);
+                if (!bedroomThroughKitchen(made)) {plan=made;return true;}
+                if (!reserved) reserve=made;
+                reserved=true;
             }
         }
         choices[best]=choices[--choices.count];
     }
-    return false;
+    if (reserved) plan=reserve;
+    return reserved;
 }
