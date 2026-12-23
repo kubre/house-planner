@@ -2436,7 +2436,7 @@ static void plansMenu(double width, double height) {
             label("Cannot open file",midX(tile),midY(tile),13,warning,true,.5);
             continue;
         }
-        if (showingExamples && drawExampleHome(i,{tile.x+1,tile.y+2,125,98})) {
+        if (drawDesignPicture(i,{tile.x+1,tile.y+2,125,98})) {
             miniature(design.plan,{tile.x+131,tile.y+10,93,79},design.plan.floors>1 ? 1 : 0);
         } else if (design.plan.floors==1) miniature(design.plan,{tile.x+7,tile.y+7,tile.w-14,86});
         else {

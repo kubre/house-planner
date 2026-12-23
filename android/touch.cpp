@@ -749,10 +749,10 @@ static void planList(Rect r) {
             label("Cannot open file",row.x+12,midY(row),14,warning,true);
             continue;
         }
-        double size=fmin(63,row.h-6);
-        Rect picture={row.x+4,midY(row)-size*.5,size,size};
-        if (!showingExamples || size<37 || !drawExampleHome(i,picture)) miniature(plan,picture);
-        double x=row.x+size+11;
+        double size=fmin(66,row.h-6),across=size<37 ? size : size*1.3;
+        Rect picture={row.x+4,midY(row)-size*.5,across,size};
+        if (size<37 || !drawDesignPicture(i,picture)) miniature(plan,picture);
+        double x=row.x+across+11;
         double width=right(row)-x-94;
         char detail[120],area[30];
         number(area,sizeof(area),plan.plot.area*squareUnit(plan),3);

@@ -8,7 +8,10 @@ static TraceScene recorded;
 static Plan example;
 static Appearance exampleSource;
 static cairo_surface_t *exampleImage;
-static cairo_surface_t *exampleHomes[pageSize];
+static cairo_surface_t *designPictures[pageSize];
+static Plan picturedDesigns[pageSize];
+static unsigned long long designPictured;
+static bool designsWaiting;
 static cairo_surface_t *motionImage;
 static cairo_surface_t *sunImage;
 static cairo_surface_t *styleImages,*homeImages;
@@ -2185,7 +2188,7 @@ void releaseModel() {
     stopTrace();
     releaseStages();
     releaseFloorPictures();
-    for (auto &image:exampleHomes) {
+    for (auto &image:designPictures) {
         if (image) cairo_surface_destroy(image);
         image=nullptr;
     }
@@ -2259,10 +2262,23 @@ bool drawHouseExample(Rect frame) {
     return housePicture(example,exampleImage,frame,480,384,HouseExterior);
 }
 
-bool drawExampleHome(int index,Rect frame) {
+bool drawDesignPicture(int index,Rect frame) {
     const Plan &plan=designs[index].plan;
-    if (!showingExamples || !plan.spaces.count) return false;
-    return housePicture(plan,exampleHomes[index],frame,268,206,plan.floors==1 ? FloorCutaway : HouseExterior);
+    if (showingHistory || !plan.spaces.count) return false;
+    cairo_surface_t *&picture=designPictures[index];
+    if (!samePlan(picturedDesigns[index],plan,false)) {
+        if (picture) cairo_surface_destroy(picture);
+        picture=nullptr;
+        picturedDesigns[index]=plan;
+    }
+    if (!index) designsWaiting=false;
+    if (!picture) {
+        if (now()-designPictured<12) {designsWaiting=true;return false;}
+        bool drawn=housePicture(plan,picture,frame,268,206,plan.floors==1 ? FloorCutaway : HouseExterior);
+        designPictured=now();
+        return drawn;
+    }
+    return housePicture(plan,picture,frame,268,206,plan.floors==1 ? FloorCutaway : HouseExterior);
 }
 
 static bool quickPicture;
@@ -3131,6 +3147,7 @@ static int homePictures,pictureLevel;
 static bool picturesWanted;
 
 bool homePicturesWaiting() {
+    if (app.menu==BrowsePlans) return designsWaiting;
     return picturesWanted && homePictures<homeStyleCount && app.model && !app.room.id && !app.walk.active;
 }
 

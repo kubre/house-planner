@@ -459,7 +459,7 @@ bool drawDoorAction(Rect bounds);
 int connectingStair(const Plan &plan, int direction);
 const Plan &houseExample(HomeOptions options);
 bool drawHouseExample(Rect frame);
-bool drawExampleHome(int index,Rect frame);
+bool drawDesignPicture(int index,Rect frame);
 void releaseModel();
 int modelSpace(Point mouse);
 int modelSurface(Point mouse,Point &location,double &z);
