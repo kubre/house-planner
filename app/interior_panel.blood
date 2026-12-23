@@ -1,0 +1,281 @@
+namespace app
+
+const TOILETS: [(Finish, str); 4] = [(.Toilet(.FloorMounted), "Western"), (.Toilet(.WallHung), "Wall hung"), (.Toilet(.SquatPan), "Indian squat"), (.Toilet(.Washlet), "Smart")]
+const FLOORS: [(Finish, str); 6] = [(.Floor(.Standard), "Default"), (.Floor(.LightOak), "Oak"), (.Floor(.DarkOak), "Walnut"), (.Floor(.Limestone), "Stone"), (.Floor(.Marble), "Marble"), (.Floor(.Terrazzo), "Terrazzo")]
+const PAINTS: [(Finish, str); 6] = [(.Paint(.Standard), "Default"), (.Paint(.Chalk), "Chalk"), (.Paint(.Sand), "Sand"), (.Paint(.Celadon), "Celadon"), (.Paint(.Mist), "Mist"), (.Paint(.Rose), "Rose")]
+const FRONTS: [(Finish, str); 4] = [(.Front(.Slab), "Flat"), (.Front(.Shaker), "Shaker"), (.Front(.Fluted), "Fluted"), (.Front(.Handleless), "No pull")]
+const COOKTOPS: [(Finish, str); 2] = [(.Cooktop(.Induction), "Induction"), (.Cooktop(.Gas), "Gas")]
+const SINK_SIDES: [(Finish, str); 2] = [(.SinkRight(false), "Sink on left"), (.SinkRight(true), "Sink on right")]
+const BASINS: [(Finish, str); 3] = [(.Basin(.Vanity), "Vanity"), (.Basin(.Vessel), "Vessel"), (.Basin(.Pedestal), "Pedestal")]
+const MIRRORS: [(Finish, str); 3] = [(.Mirror(.Rectangular), "Rectangle"), (.Mirror(.Round), "Round"), (.Mirror(.Arch), "Arch")]
+const WORKTOPS: [(Finish, str); 5] = [(.Worktop(.Matching), "Match"), (.Worktop(.Quartz), "Quartz"), (.Worktop(.Granite), "Granite"), (.Worktop(.Wood), "Wood"), (.Worktop(.Terrazzo), "Chips")]
+const TILES: [(Finish, str); 5] = [(.Tile(.Matching), "Match"), (.Tile(.Jade), "Jade"), (.Tile(.Marble), "Marble"), (.Tile(.Clay), "Clay"), (.Tile(.Navy), "Navy")]
+const METALS: [(Finish, str); 4] = [(.Metal(.Matching), "Match"), (.Metal(.Chrome), "Chrome"), (.Metal(.Brass), "Brass"), (.Metal(.MattBlack), "Black")]
+const SINKS: [(Finish, str); 3] = [(.Sink(.Single), "Single"), (.Sink(.Twin), "Double"), (.Sink(.Drainboard), "Drainer")]
+const OVENS: [(Finish, str); 2] = [(.Oven(false), "Storage"), (.Oven(true), "Oven")]
+const STORAGES: [(Finish, str); 4] = [(.Storage(.Mixed), "Mixed"), (.Storage(.FullCabinets), "Doors"), (.Storage(.OpenShelves), "Open"), (.Storage(.None), "None")]
+const FRIDGES: [(Finish, str); 3] = [(.Fridge(.BrushedSteel), "Steel"), (.Fridge(.BlackSteel), "Black"), (.Fridge(.CabinetPanel), "Panel")]
+const SHOWERS: [(Finish, str); 4] = [(.Shower(.Round), "Round"), (.Shower(.Rain), "Rain"), (.Shower(.Hand), "Hand"), (.Shower(.Dual), "Both")]
+const TUBS: [(Finish, str); 2] = [(.OvalTub(false), "Fitted"), (.OvalTub(true), "Oval")]
+const SPRAYS: [(Finish, str); 2] = [(.RinseSpray(false), "None"), (.RinseSpray(true), "Hand spray")]
+const WALL_FINISHES: [(Finish, str); 6] = [(.Wall(.RoomPaint), "Room"), (.Wall(.Moss), "Moss"), (.Wall(.Ocean), "Blue"), (.Wall(.Clay), "Clay"), (.Wall(.OakSlats), "Slats"), (.Wall(.Limestone), "Stone")]
+const ARTS: [(Finish, str); 5] = [(.Art(.None), "None"), (.Art(.Landscape), "Hills"), (.Art(.SunPrints), "Pair"), (.Art(.Leaf), "Leaf"), (.Art(.Mirror), "Mirror")]
+const LAMPS: [(Finish, str); 5] = [(.Lamp(.Automatic), "Auto"), (.Lamp(.Downlights), "Spots"), (.Lamp(.WovenShade), "Woven"), (.Lamp(.GlobeCluster), "Globes"), (.Lamp(.LinearPendant), "Bar")]
+const LIGHTS: [(Finish, str); 4] = [(.Lighting(.Off), "Off"), (.Lighting(.Dimmed), "Dim"), (.Lighting(.Normal), "Normal"), (.Lighting(.Bright), "Bright")]
+
+fn setup_sample_size(kind: house.Kind, setup: house.Setup) -> house.Size {
+    let traits = setup.traits()
+    let usual = kind.traits()
+    match kind {
+        .Bath => house.Size { width: 8.0, depth: 9.0 }
+        .Kitchen => house.Size { width: 13.0, depth: 11.0 }
+        _ => house.Size { width: traits.width.max(usual.width), depth: traits.depth.max(usual.depth) }
+    }
+}
+
+fn Ui.setup_tile(mut ui: Ui, r: house.Rect, room: house.Space, setup: house.Setup) {
+    let fits = setup.fits_either_way(room.bounds)
+    let active = room.decor.setup == setup
+    let color = ui.tile(r, .Setup(setup), active, if fits { "" } else { "Needs a larger room" })
+    let h = r.h - 22.0
+    if setup == .Automatic { ui.icon(.Fit, house.point(r.mid_x(), r.y + h * 0.5 + 1.0), if active { ACCENT } else { MUTED }, h.min(22.0)) } else {
+        let size = setup_sample_size(room.kind, setup)
+        let scale = (h / size.depth).min((r.w - 9.0) / size.width)
+        let frame = house.rect(r.mid_x() - size.width * scale * 0.5, r.y + 3.0, size.width * scale, size.depth * scale)
+        let decor = room.decor.clone()
+        decor.setup = setup
+        decor.pieces = []
+        ui.fill(frame, canvas.rgb(if room.kind == .Garden { room.kind.traits().fill } else { 0xeeeae2 }), 1.0)
+        drawings.symbols.draw_sample(mut ui.canvas, room.kind, frame, scale, 0, decor)
+        ui.frame(frame, canvas.rgb(0x6f8183), 0.85, 1.0)
+    }
+    if !fits {
+        ui.fill(r.inset(2.0), PAPER.fade(0.59), 2.0)
+        ui.icon(.Lock, house.point(r.right() - 10.0, r.y + 10.0), MUTED, 11.0)
+    }
+    ui.tile_name(r, setup.name(), if fits { color } else { MUTED })
+}
+
+fn App.setup_grid(app: App, mut ui: Ui, mut c: Column, room: house.Space) {
+    let setups = room.kind.setups()
+    if setups.is_empty() { return }
+    let title = match room.kind { .Bath => "BATHING", .Kitchen => "COUNTERS", _ => "LAYOUT" }
+    let height: f64 = if room.kind == .Bath { 47.0 } else { 63.0 }
+    ui.heading_row(mut c, title, app.design.plan.fittings(room).setup.name())
+    for i in 0..setups.len() { ui.setup_tile(grid_cell(c, i, 3, 3, height), room, setups[i]) }
+    c.skip_grid(setups.len(), 3, height)
+}
+
+fn App.layout_page(app: App, mut ui: Ui, mut c: Column, room: house.Space) {
+    if !room.kind.has_fittings() {
+        ui.title(c, design_title(room.kind))
+        c.skip(37.0)
+        if room.kind.takes_furniture() {
+            let r = c.take(39.0, 10.0)
+            ui.button(house.rect(r.x, r.y, r.w - 91.0, r.h), .Interior(.Furnish { swap: false }), Button { title: "Add furniture", icon: .Some(.Add), look: .Solid })
+            ui.button(house.rect(r.right() - 84.0, r.y, 84.0, r.h), .Interior(.Piece(.Empty)), Button { title: "Empty", tip: "Remove all furniture" })
+        }
+    }
+    app.setup_grid(mut ui, mut c, room)
+    if room.kind == .Bath { ui.finish_row(mut c, room, "TOILET", TOILETS, SampleSize { height: 50.0, columns: 4 }) }
+    let palettes: Vec<(Finish, str)> = [(.Palette(palette), palette.label()) for palette in house.Palette.values()]
+    ui.finish_row(mut c, room, "COLOURS & MATERIALS", palettes, SampleSize { height: 50.0, columns: 3 })
+    ui.finish_row(mut c, room, "FLOORING", FLOORS, SampleSize { height: 37.0, named: false })
+    if room.is_enclosed() { ui.finish_row(mut c, room, "WALL PAINT", PAINTS, SampleSize { height: 37.0, named: false }) }
+}
+
+fn App.has_piece(app: App, room: house.Space, article: house.Article) -> bool { app.design.plan.fittings(room).pieces.any({ piece => piece.article == article }) }
+
+fn App.fittings_page(app: App, mut ui: Ui, mut c: Column, room: house.Space) {
+    let kitchen = room.kind == .Kitchen
+    let basin = !kitchen && app.has_piece(room, .Basin)
+    if kitchen {
+        ui.finish_row(mut c, room, "CABINET FRONTS", FRONTS, SampleSize { height: 69.0 })
+        ui.heading_row(mut c, "COOKTOP & SINK")
+        ui.finish_choices(c.take(42.0, 6.0), room, COOKTOPS)
+        ui.finish_choices(c.take(42.0, 12.0), room, SINK_SIDES)
+    } else if basin {
+        ui.finish_row(mut c, room, "BASIN", BASINS, SampleSize { height: 69.0 })
+        ui.finish_row(mut c, room, "MIRROR", MIRRORS, SampleSize { height: 69.0 })
+    } else {
+        ui.line_of(mut c, "This layout has no basin.", INK, true)
+        ui.button(c.take(41.0, 16.0), .Interior(.Show(.Layout)), Button { title: "Choose a layout", look: .Solid })
+    }
+    let sample = SampleSize { height: 56.0 }
+    if kitchen || (basin && room.decor.basin != .Pedestal) { ui.finish_row(mut c, room, "WORKTOP", WORKTOPS, sample) }
+    ui.finish_row(mut c, room, "WALL TILES", TILES, sample)
+    ui.finish_row(mut c, room, "TAPS & HANDLES", METALS, sample)
+}
+
+fn App.equipment_page(app: App, mut ui: Ui, mut c: Column, room: house.Space) {
+    let sample = SampleSize { height: 76.0 }
+    if room.kind == .Kitchen {
+        ui.finish_row(mut c, room, "SINK", SINKS, sample)
+        ui.finish_row(mut c, room, "UNDER THE COOKTOP", OVENS, sample)
+        ui.finish_row(mut c, room, "WALL STORAGE", STORAGES, sample)
+        return if app.has_piece(room, .Refrigerator) { ui.finish_row(mut c, room, "FRIDGE FINISH", FRIDGES, sample) } else { ui.line_of(mut c, "No fridge in this layout.", MUTED, true) }
+    }
+    let setup = app.design.plan.fittings(room).setup
+    if setup is .Shower | .WetRoom { ui.finish_row(mut c, room, "SHOWER HEAD", SHOWERS, sample) }
+    if setup == .BathTub { ui.finish_row(mut c, room, "BATH SHAPE", TUBS, sample) }
+    ui.finish_row(mut c, room, "TOILET SPRAY", SPRAYS, sample)
+    ui.button(c.take(42.0), .Interior(.Show(.Layout)), Button { title: "Toilet type & layout" })
+}
+
+fn App.fixtures_page(app: App, mut ui: Ui, mut c: Column, room: house.Space, panel: RoomPanel) {
+    let details = panel == .Fittings
+    let equipment = panel == .Equipment
+    ui.choices(c.take(38.0, 11.0), [
+        Choice { title: "Layout", action: .Interior(.Show(.Layout)), active: !details && !equipment }
+        Choice { title: "Fittings", action: .Interior(.Show(.Fittings)), active: details }
+        Choice { title: if room.kind == .Kitchen { "Appliances" } else { "Bath" }, action: .Interior(.Show(.Equipment)), active: equipment }
+    ], 4.0)
+    if details { app.fittings_page(mut ui, mut c, room) } else if equipment { app.equipment_page(mut ui, mut c, room) } else { app.layout_page(mut ui, mut c, room) }
+}
+
+fn App.stairs_page(app: App, mut ui: Ui, mut c: Column, room: house.Space) {
+    let plan = app.design.plan
+    let run = plan.stair_run(room)
+    let short = run.tread < EASY_TREAD - house.EPSILON
+    ui.words(run.text(plan.metric), c.x, c.y + 10.0, Words { size: 12.5, color: if short { WARNING } else { MUTED }, bold: true, fit: c.w })
+    ui.words("Stair shape   /   Entry side", c.x, c.y + 31.0, Words { size: 12.5, bold: true, fit: c.w })
+    c.skip(47.0)
+    ui.stair_controls(c.take(86.0, 6.0), run, room.facing())
+    let row = c.take(40.0, 6.0)
+    let walls = Button { title: if room.wall_free { "Add walls" } else { "Remove walls" } }
+    let next = Button { icon: .Some(.Floor), look: .Solid }
+    if room.floor == plan.floors - 1 { ui.pair(row, .Room(.OpenWalls), walls, .Floor(.Add), Button { title: "Add floor above", icon: .Some(.Add), look: .Solid }) }
+    else if plan.flight(room, .Above) is .Some(i) { ui.pair(row, .Room(.OpenWalls), walls, .Interior(.Visit(plan.spaces[i].id)), Button { title: "View above", ..next }) }
+    else if plan.flight(room, .Below) is .Some(i) { ui.pair(row, .Room(.OpenWalls), walls, .Interior(.Visit(plan.spaces[i].id)), Button { title: "View below", ..next }) }
+    else { ui.button(row, .Room(.OpenWalls), walls) }
+    if short { ui.button(c.take(40.0), .Review(.Open(.None)), Button { title: "Check steps" }) }
+}
+
+fn Ui.style_tile(mut ui: Ui, r: house.Rect, plan: house.Plan, room: house.Space, palette: house.Palette) {
+    let sample = room.clone()
+    sample.decor.apply(room.kind, palette.style_for(room.kind))
+    let active = sample.decor == room.decor
+    let color = ui.tile(r, .Style(palette), active)
+    let image = house.rect(r.x + 4.0, r.y + 4.0, r.w - 8.0, r.h - 28.0)
+    let scale = (image.w / room.bounds.w).min((image.h - 11.0) / room.bounds.h)
+    let floor = house.Rect.around(house.point(image.mid_x(), image.y + (image.h - 11.0) * 0.5), room.bounds.w * scale, room.bounds.h * scale)
+    let materials = palette.materials()
+    ui.canvas.save()
+    ui.canvas.clip_rect(image.x, image.y, image.w, image.h)
+    ui.fill(image, canvas.rgb(sample.decor.paint_color()))
+    ui.fill(floor, canvas.rgb(sample.floor_color()))
+    drawings.symbols.draw_room(mut ui.canvas, plan, sample, floor, scale)
+    let bands = [materials.cabinet, if room.kind.has_fittings() { sample.decor.tile.color(palette) } else { materials.textile }, sample.floor_color()]
+    for i in 0..3u64 { ui.fill(house.rect(image.x + i.to_f64() * image.w / 3.0, image.bottom() - 8.0, image.w / 3.0 + 0.5, 8.0), canvas.rgb(bands[i])) }
+    ui.canvas.restore()
+    if active { ui.selected_mark(house.point(r.right() - 13.0, r.y + 13.0)) }
+    ui.tile_name(r, palette.style_label(), color)
+}
+
+fn kind_plural(kind: house.Kind) -> str {
+    match kind {
+        .Garden => "gardens"
+        .Parking => "parking spaces"
+        .Hall => "halls"
+        .Stairs => "stairs"
+        .Bedroom => "bedrooms"
+        .Kitchen => "kitchens"
+        .Bath => "bathrooms"
+        .Dining => "dining rooms"
+        .Office => "offices"
+        .Balcony => "balconies"
+        .Utility => "utility rooms"
+        .Passage => "passages"
+        .Terrace => "terraces"
+        .Gym => "home gyms"
+        _ => "open areas"
+    }
+}
+
+fn App.styles_page(app: App, mut ui: Ui, mut c: Column, room: house.Space) {
+    let plan = app.design.plan
+    let r = c.take(39.0, 6.0)
+    ui.words("Room styles", r.x, r.mid_y(), Words { size: 17.0, bold: true, fit: r.w - 145.0 })
+    ui.button(house.rect(r.right() - 142.0, r.y, 74.0, r.h), .Interior(.OriginalStyle), Button { title: "Original", tip: "Restore the finishes from when you opened Styles" })
+    ui.button(house.rect(r.right() - 63.0, r.y, 63.0, r.h), .Interior(.Back), Button { title: "Back", look: .Solid })
+    ui.line_of(mut c, "Try a finish on your layout.", MUTED, false)
+    c.skip(8.0)
+    let palettes = house.Palette.values()
+    for i in 0..palettes.len() { ui.style_tile(grid_cell(c, i, 2, 2, 162.0), plan, room, palettes[i]) }
+    c.skip_grid(palettes.len(), 2, 162.0)
+    let rooms = plan.spaces.count { other => other.kind == room.kind }
+    if rooms > 1 { ui.button(c.take(42.0, 7.0), .Interior(.MatchRooms), Button { title: "Use in all $rooms ${kind_plural(room.kind)}", icon: .Some(.Copy), tip: "Copy these finishes to every room of this type" }) }
+    ui.line_of(mut c, if room.kind.has_fittings() { "The layout and fixtures stay where they are." } else { "The furniture stays where it is." }, MUTED, false)
+}
+
+fn App.side_tabs(app: App, mut ui: Ui, mut c: Column, side: house.Side, action: fn(house.Side) -> RoomPanel, marked: [bool; 4], closed: [bool; 4] = [false, false, false, false]) {
+    let row = c.take(41.0, 12.0)
+    for option in house.SIDES {
+        let r = row.cell(option.index(), 4, 4.0)
+        let color = ui.tile(r, .Show(action(option)), option == side)
+        ui.words(option.title(), r.mid_x(), r.mid_y() - 1.0, Words { size: 13.0, color: if closed[option.index()] && option != side { canvas.rgb(0x86939c) } else { color }, bold: true, align: 0.5, fit: r.w - 6.0 })
+        if marked[option.index()] { ui.line(house.point(r.mid_x() - 10.0, r.bottom() - 6.0), house.point(r.mid_x() + 10.0, r.bottom() - 6.0), ACCENT, 2.0) }
+    }
+}
+
+fn App.decor_page(app: App, mut ui: Ui, mut c: Column, room: house.Space, side: house.Side) {
+    let plan = app.design.plan
+    let walls = plan.walls(room, plan.entry_of(room), true)
+    let space = [plan.art_space(room, option, walls[option.index()]) is .Some(_) for option in house.SIDES]
+    ui.heading_row(mut c, "WALL", side.title())
+    app.side_tabs(mut ui, mut c, side, { option => RoomPanel.Decor(option) }, [space[0], space[1], space[2], space[3]])
+    ui.finish_row(mut c, room, "WALL FINISH", WALL_FINISHES, SampleSize { height: 62.0 }, side)
+    if space[side.index()] || room.decor.walls[side.index()].art != .None { ui.finish_row(mut c, room, "WALL ART", ARTS, SampleSize { height: 70.0 }, side) } else {
+        ui.heading_row(mut c, "WALL ART", "No space")
+        let r = c.take(70.0, 12.0)
+        ui.fill(r, BACKGROUND, 3.0)
+        ui.words("No room for art. Try another wall.", r.mid_x(), r.mid_y(), Words { size: 13.0, color: MUTED, bold: true, align: 0.5, fit: r.w - 10.0 })
+    }
+    ui.finish_row(mut c, room, "CEILING LIGHT", LAMPS, SampleSize { height: 70.0 })
+    ui.heading_row(mut c, "ROOM LIGHTS")
+    ui.finish_choices(c.take(40.0, 8.0), room, LIGHTS)
+    ui.line_of(mut c, "Underlined walls have room for art.", MUTED, false)
+    ui.line_of(mut c, "Switch to Night to see the lights.", MUTED, false)
+}
+
+fn App.rooms_list(app: App, mut ui: Ui, mut c: Column, room: house.Space) {
+    let plan = app.design.plan
+    let r = c.take(38.0, 8.0)
+    ui.words("Choose a room", r.x, r.mid_y(), Words { size: 17.0, bold: true })
+    ui.button(house.rect(r.right() - 66.0, r.y, 66.0, r.h), .Interior(.Back), Button { title: "Back" })
+    for floor in 0..plan.floors {
+        ui.heading_row(mut c, plan.level_name(floor))
+        for other in plan.spaces {
+            if other.floor != floor || other.kind == .Cutout { continue }
+            let row = c.take(34.0, 4.0)
+            let color = ui.tile(row, .Visit(other.id), other.id == room.id)
+            ui.dot(house.point(row.x + 14.0, row.mid_y()), 5.0, canvas.rgb(other.kind.traits().ink))
+            ui.words(other.title(), row.x + 27.0, row.mid_y(), Words { size: 13.0, color, bold: true, fit: row.w - 105.0 })
+            ui.words(house.area_text(measured_room(plan, other, app.preferences.inside_sizes).area(), plan.metric), row.right() - 10.0, row.mid_y(), Words { size: 12.0, color: MUTED, align: 1.0 })
+        }
+        c.skip(6.0)
+    }
+}
+
+fn App.draw_design_page(app: App, mut ui: Ui, mut c: Column, room: house.Space) {
+    if app.picked_link() is .Some(link) && app.picked_door() is .Some(door) && app.wall is .Some(wall) { return app.doorway_page(mut ui, mut c, room, link, door, wall) }
+    let panel = app.interior_view.panel
+    let furnished = room.kind.takes_furniture()
+    match panel {
+        .Window { side, beside } => app.window_page(mut ui, mut c, room, side)
+        .Entrance(side) => app.entrance_page(mut ui, mut c, room, side)
+        .Styles => app.styles_page(mut ui, mut c, room)
+        .Decor(side) => app.decor_page(mut ui, mut c, room, side)
+        .Rooms => app.rooms_list(mut ui, mut c, room)
+        .Catalogue { group, swap } if furnished => app.catalogue_page(mut ui, mut c, room, group, swap)
+        .Item { sizing } if furnished && app.interior_view.item is .Some(_) => app.item_page(mut ui, mut c, room, sizing)
+        _ => if room.kind == .Stairs { app.stairs_page(mut ui, mut c, room) } else if room.kind.has_fittings() { app.fixtures_page(mut ui, mut c, room, panel) } else { app.layout_page(mut ui, mut c, room) }
+    }
+}
+
+pub fn App.draw_design_panel(mut app: App, mut ui: Ui, room: house.Space, r: house.Rect) {
+    ui.side_panel(r)
+    let page = app.begin_scroll(mut ui, house.rect(r.x + 3.0, r.y + 7.0, r.w - 6.0, r.h - 7.0))
+    app.draw_design_page(mut ui, mut page.column, room)
+    app.end_scroll(mut ui, page)
+}

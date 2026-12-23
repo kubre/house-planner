@@ -43,10 +43,10 @@ pub struct SiteView {
 }
 
 pub fn Action.keeps_site(action: Action) -> bool {
-    match action { .Site(_) | .Type(.Site(_)) | .Open(.Site) | .Open(.Plan) | .Open(.Model) | .Open(.Walk) | .Undo | .Redo | .ZoomIn | .ZoomOut | .Fit | .Floor(.Show(_)) => true, _ => false }
+    match action { .Site(_) | .Type(.Site(_)) | .Open(.Site) | .Open(.Plan) | .Open(.Model) | .Open(.Walk) | .SaveVersion | .Undo | .Redo | .ZoomIn | .ZoomOut | .Fit | .Floor(.Show(_)) => true, _ => false }
 }
 
-pub fn App.back_to_plan(mut app: App) { app.screen = if app.idea is .Some(_) { .Ideas } else { .Plan } }
+pub fn App.back_to_plan(mut app: App) { app.screen = .Plan }
 
 pub fn App.open_site(mut app: App) {
     if app.screen is .Site { return app.back_to_plan() }
@@ -192,15 +192,17 @@ pub fn App.change_site(mut app: App, plot: house.Plot) -> bool {
 
 fn App.change_roads(mut app: App, plot: house.Plot, chosen: bool) {
     if plot == app.design.plan.plot { return }
+    if app.idea is .Some(_) {
+        let _ = app.reshape_idea(plot)
+        return
+    }
     let next = app.design.plan.clone()
     next.plot = plot
-    if app.idea is .None {
-        let ruled = next.clone()
-        rules.follow_place(mut ruled)
-        if chosen || app.site_view.side.upright() != plot.main_road.upright() { rules.share_with_neighbour(mut ruled) }
-        if !ruled.plot.enforces() || ruled.has_valid_projections() { next = ruled }
-        if rules.warn_when_broken(mut next) { app.tell(RULES_BROKEN) }
-    }
+    let ruled = next.clone()
+    rules.follow_place(mut ruled)
+    if chosen || app.site_view.side.upright() != plot.main_road.upright() { rules.share_with_neighbour(mut ruled) }
+    if !ruled.plot.enforces() || ruled.has_valid_projections() { next = ruled }
+    if rules.warn_when_broken(mut next) { app.tell(RULES_BROKEN) }
     let _ = app.change(next)
 }
 

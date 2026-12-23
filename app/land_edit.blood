@@ -140,6 +140,7 @@ fn App.set_mode(mut app: App, mode: house.SetbackMode) {
 }
 
 pub fn App.change_plot(mut app: App, plot: house.Plot) -> bool {
+    if app.idea is .Some(_) { return app.reshape_idea(plot) }
     let .Some(next) = app.design.plan.on_plot(plot) else {
         app.warn(plot_refusal(app.design.plan, plot).text)
         return false

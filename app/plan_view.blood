@@ -6,6 +6,7 @@ const PANEL_TOP: f64 = 88.0
 pub fn App.panel_width(app: App) -> f64 { if app.width >= 1230.0 { 294.0 } else { 278.0 } }
 
 pub fn App.plan_area(app: App) -> house.Rect {
+    if app.screen is .Interior(_) { return app.design_frame() }
     let left = app.panel_width()
     house.rect(left, HEADER_HEIGHT, app.width - left, app.height - HEADER_HEIGHT)
 }
@@ -19,15 +20,16 @@ pub fn App.view_center(app: App) -> house.Point {
 
 fn App.margins(app: App, area: house.Rect) -> house.Size {
     let flat = app.design.plan.plot.is_flat()
-    let rooms = app.page == .Rooms || app.idea is .Some(_) || flat
+    let rooms = app.page == .Rooms || flat
     if app.touch { return if rooms { house.Size { width: 92.0, depth: 88.0 } } else { house.Size { width: 112.0, depth: if area.h < 240.0 { 99.0 } else { 130.0 } } } }
     house.Size {
-        width: if flat && app.page == .Land && app.idea is .None { 236.0 } else if rooms { 132.0 } else { 204.0 }
+        width: if flat && app.page == .Land { 236.0 } else if rooms { 132.0 } else { 204.0 }
         depth: if rooms { 190.0 } else if app.offers_ground() { 272.0 } else { 216.0 }
     }
 }
 
 pub fn App.view(app: App) -> View {
+    if app.screen is .Interior(id) && app.design.plan.space(id) is .Some(room) { return app.design_view(room) }
     if app.diagram_view() is .Some(view) { return view }
     let area = app.plan_area()
     let plot = app.design.plan.plot
@@ -93,8 +95,7 @@ fn wall_near(d: Design, at: house.Point, reach: f64) -> Option<WallPick> {
 }
 
 pub fn App.wall_at(app: App, at: house.Point) -> Option<WallPick> {
-    let editing = app.idea is .Some(_) || app.page == .Rooms
-    if !editing || !(app.tool is .Select | .AddAt(_)) || app.question is .Some(_) || app.drag is .Some(_) || !app.plan_area().contains(at) { return .None }
+    if app.page != .Rooms || !(app.tool is .Select | .AddAt(_)) || app.question is .Some(_) || app.drag is .Some(_) || !app.plan_area().contains(at) { return .None }
     let view = app.view()
     wall_near(app.design, view.to_plan(at), (if app.touch { 16.0 } else { 7.0 }) / view.scale)
 }

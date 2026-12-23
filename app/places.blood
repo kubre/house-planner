@@ -14,6 +14,7 @@ pub struct PlacesView {
 pub fn App.open_places(mut app: App) {
     if app.design.plan.plot.is_flat() { return }
     app.edge = .None
+    if app.tool is .AddAt(_) { app.tool = .Select }
     app.screen = .Places
     app.places_view = PlacesView { found: rules.Place.search("") }
     if !app.touch { app.type_into(.PlaceName) }
@@ -48,7 +49,10 @@ fn App.choose_place(mut app: App, place: Option<rules.Place>) {
 }
 
 pub fn App.places_key(mut app: App, key: window.Key) -> bool {
-    if key == .Escape { app.back_to_plan() }
+    if key == .Escape {
+        app.entry = .None
+        app.back_to_plan()
+    }
     if key == .Enter && app.entry is .Some(entry) && entry.text != "" && !app.places_view.found.is_empty() { app.choose_place(.Some(app.places_view.found[0])) }
     key is .Escape | .Enter
 }

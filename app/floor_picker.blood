@@ -1,0 +1,170 @@
+namespace app
+
+const LEVELS_SHOWN: i32 = 20
+const LEVEL_COLUMNS: i32 = 5
+const ROOMS_SHOWN: u64 = 6
+
+@derive(Copy, Eq)
+pub enum FloorPurpose { Edit, Compare, Rooms }
+
+@derive(Copy, Eq)
+pub enum FloorsAction {
+    Choose(FloorPurpose)
+    Rooms(i32)
+    Page(i32)
+    Close
+}
+
+@derive(Copy, Eq)
+pub enum FloorPicker {
+    Floors { purpose: FloorPurpose, floor: i32, page: i32 }
+    Rooms { floor: i32, page: i32 }
+}
+
+pub fn FloorPurpose.action(purpose: FloorPurpose, floor: i32) -> Action {
+    match purpose {
+        .Edit => .Floor(.Show(floor))
+        .Compare => .Homes(.Plans(.CompareFloor(floor)))
+        .Rooms => .Homes(.Floors(.Rooms(floor)))
+    }
+}
+
+fn floors_action(action: FloorsAction) -> Action { .Homes(.Floors(action)) }
+
+fn rooms_on(plan: house.Plan, floor: i32) -> Vec<u64> { [i for i in 0..plan.spaces.len() if plan.spaces[i].floor == floor && plan.spaces[i].kind != .Cutout] }
+
+fn App.compared_plan(app: App) -> Option<view house.Plan> from { app } { app.shelved(app.homes_view.plans.compared?) }
+
+fn App.picked_from(app: App, purpose: FloorPurpose) -> view house.Plan from { app } {
+    if purpose == .Compare && app.compared_plan() is .Some(other) && other.floors > app.design.plan.floors { other } else { app.design.plan }
+}
+
+fn App.choose_floor(mut app: App, purpose: FloorPurpose) {
+    let floor = match purpose {
+        .Edit => app.design.floor
+        .Compare => app.homes_view.plans.floor
+        .Rooms => if app.homes_view.picker is .Some(.Rooms { floor, .. }) { floor } else { app.design.floor }
+    }
+    app.homes_view.picker = .Some(.Floors { purpose, floor, page: floor / LEVELS_SHOWN })
+}
+
+fn App.choose_room(mut app: App, floor: i32) {
+    let rooms = rooms_on(app.design.plan, floor)
+    let place = if app.design.room() is .Some(i) { rooms.find_index({ room => room == i }) ?? 0 } else { 0 }
+    app.homes_view.picker = .Some(.Rooms { floor, page: (place / ROOMS_SHOWN).to_i32() })
+}
+
+fn App.act_on_floors(mut app: App, action: FloorsAction) {
+    match action {
+        .Choose(purpose) => app.choose_floor(purpose)
+        .Rooms(floor) => app.choose_room(floor)
+        .Page(page) => {
+            let shown = app.homes_view.picker ?? return
+            app.homes_view.picker = match shown {
+                .Floors { purpose, floor, .. } => .Some(.Floors { purpose, floor, page })
+                .Rooms { floor, .. } => .Some(.Rooms { floor, page })
+            }
+        }
+        .Close => { app.homes_view.picker = if app.homes_view.picker is .Some(.Floors { purpose: .Rooms, floor, .. }) { .Some(.Rooms { floor, page: 0 }) } else { .None } }
+    }
+}
+
+fn App.draw_picker(app: App, mut ui: Ui, picker: FloorPicker) {
+    ui.dim()
+    ui.target(house.rect(0.0, 0.0, ui.width, ui.height), floors_action(.Close))
+    match picker {
+        .Floors { purpose, floor, page } => ui.floor_choices(app.picked_from(purpose), purpose, floor, page)
+        .Rooms { floor, page } => app.draw_room_choices(mut ui, floor, page)
+    }
+}
+
+fn Ui.picker_card(mut ui: Ui, w: f64, h: f64, title: str) -> house.Rect {
+    let r = house.Rect.around(house.point(ui.width * 0.5, ui.height * 0.5), w, h)
+    ui.card(r)
+    ui.words(title, r.x + 16.0, r.y + 32.0, Words { size: 18.0, bold: true })
+    ui.button(house.rect(r.right() - 52.0, r.y + 11.0, 42.0, 42.0), floors_action(.Close), Button { icon: .Some(.Close), look: .Plain, tip: "Close" })
+    r
+}
+
+fn Ui.page_buttons(mut ui: Ui, r: house.Rect, page: i32, pages: i32) {
+    ui.button(house.rect(r.x, r.y, 99.0, r.h), floors_action(.Page(page - 1)), Button { title: "Previous", enabled: page > 0 })
+    ui.words("${page + 1} / $pages", r.mid_x(), r.mid_y(), Words { size: 13.0, bold: true, align: 0.5 })
+    ui.button(house.rect(r.right() - 99.0, r.y, 99.0, r.h), floors_action(.Page(page + 1)), Button { title: "Next", enabled: page + 1 < pages })
+}
+
+fn Ui.floor_choice(mut ui: Ui, r: house.Rect, plan: house.Plan, floor: i32, action: Action, active: bool) {
+    let count = rooms_on(plan, floor).len()
+    let pictured = r.h >= 90.0
+    ui.button(r, action, Button { active })
+    if pictured { let _ = ui.miniature(plan, house.rect(r.x + 6.0, r.y + 6.0, r.w - 12.0, r.h - 48.0), .Some(floor)) }
+    let base = if pictured { r.bottom() - 30.0 } else { r.mid_y() - 10.0 }
+    ui.words(plan.level_name(floor), r.mid_x(), base, Words { color: if active { ACCENT } else { INK }, bold: true, align: 0.5, fit: r.w - 7.0 })
+    ui.words(if count == 0 { "Empty" } else { "$count ${if count == 1 { "space" } else { "spaces" }}" }, r.mid_x(), base + 18.0, Words { size: 12.0, color: MUTED, align: 0.5, fit: r.w - 8.0 })
+}
+
+fn Ui.floor_choices(mut ui: Ui, plan: house.Plan, purpose: FloorPurpose, active: i32, page: i32) {
+    let pages = (plan.floors + LEVELS_SHOWN - 1) / LEVELS_SHOWN
+    let columns = std.num.max(std.num.min(plan.floors, LEVEL_COLUMNS), 3)
+    let rows = (std.num.min(plan.floors, LEVELS_SHOWN) + columns - 1) / columns
+    let footer: f64 = if pages > 1 { 64.0 } else { 11.0 }
+    let step = ((ui.height - 84.0 - footer) / rows.to_f64()).min(136.0)
+    let r = ui.picker_card(24.0 + columns.to_f64() * 127.0, 68.0 + rows.to_f64() * step + footer, "Choose a floor")
+    let first = page * LEVELS_SHOWN
+    for floor in first..std.num.min(first + LEVELS_SHOWN, plan.floors) {
+        let place = floor - first
+        ui.floor_choice(house.rect(r.x + 14.0 + (place % columns).to_f64() * 127.0, r.y + 68.0 + (place / columns).to_f64() * step, 122.0, step - 6.0), plan, floor, purpose.action(floor), floor == active)
+    }
+    if pages > 1 { ui.page_buttons(house.rect(r.x + 14.0, r.bottom() - 54.0, r.w - 28.0, 42.0), page, pages) }
+}
+
+fn Ui.room_location(mut ui: Ui, plot: house.Plot, room: house.Rect, frame: house.Rect) {
+    let view = View.fitted(frame, plot, (frame.w / plot.width).min(frame.h / plot.depth()), frame.center())
+    let points = view.points(plot.outline(.Land))
+    ui.polygon(points, canvas.rgb(0xe9eff1))
+    ui.polygon_edge(points, canvas.rgb(0x92a7b0), 1.0)
+    ui.fill(view.rect(room), ACCENT)
+}
+
+fn Ui.room_choice(mut ui: Ui, r: house.Rect, plan: house.Plan, room: house.Space, active: bool) {
+    let hover = ui.hovers(r)
+    ui.fill(r, if active { ACCENT_LIGHT } else if hover { HOVER } else { PAPER }, 4.0)
+    ui.frame(r, if active || hover { ACCENT } else { EDGE }, if active { 1.75 } else { 1.0 }, 4.0)
+    let base = r.bottom() - 36.0
+    let picture = house.rect(r.x + 12.0, r.y + 8.0, r.w - 24.0, base - r.y - 24.0)
+    let map = picture.h.min(house.limit(r.w * 0.17, 22.0, 36.0))
+    ui.room_location(plan.plot, room.bounds, house.rect(r.x + 7.0, r.y + 8.0, map, map))
+    let scale = ((r.w - 2.0 * map - 23.0) / room.bounds.w).min(picture.h / room.bounds.h)
+    let shape = house.Rect.around(picture.center(), room.bounds.w * scale, room.bounds.h * scale)
+    let looks = room.kind.traits()
+    ui.fill(shape, canvas.rgb(looks.fill))
+    drawings.symbols.draw_room(mut ui.canvas, plan, room, shape, scale)
+    ui.frame(shape, canvas.rgb(looks.ink), 1.1)
+    if active {
+        let mark = house.point(r.right() - 15.0, r.y + 15.0)
+        ui.dot(mark, 9.0, ACCENT)
+        ui.icon(.Check, mark, PAPER, 13.0)
+    }
+    ui.words(room.title(), r.mid_x(), base, Words { color: if active || hover { ACCENT } else { INK }, bold: true, align: 0.5, fit: r.w - 12.0 })
+    ui.words(room.bounds.size(0).text(plan.metric), r.mid_x(), base + 20.0, Words { size: 12.6, color: MUTED, align: 0.5, fit: r.w - 12.0 })
+    ui.target(r, .Open(.Interior(room.id)))
+}
+
+fn App.draw_room_choices(app: App, mut ui: Ui, floor: i32, page: i32) {
+    let plan = app.design.plan
+    let rooms = rooms_on(plan, floor)
+    let first = page.to_u64() * ROOMS_SHOWN
+    let end = std.num.min(first + ROOMS_SHOWN, rooms.len())
+    let rows = if rooms.len() > 3 { 2.0f64 } else { 1.0 }
+    let footer: f64 = if rooms.len() > ROOMS_SHOWN { 62.0 } else { 11.0 }
+    let w = (ui.width - 16.0).min(687.0)
+    let cell = house.Size { width: (w - 18.0) / 3.0, depth: ((ui.height - 87.0 - footer) / rows).min(177.0) }
+    let r = ui.picker_card(w, 69.0 + cell.depth * rows + footer, "Interiors")
+    if plan.floors > 1 { ui.floor_stepper(house.rect(r.right() - 333.0, r.y + 11.0, 263.0, 41.0), plan, floor, .Rooms) }
+    if rooms.is_empty() { ui.words(if plan.plot.is_flat() { "No rooms yet." } else { "No rooms on this floor." }, r.mid_x(), r.y + 69.0 + cell.depth * 0.5, Words { color: MUTED, bold: true, align: 0.5 }) }
+    for i in first..end {
+        let room = plan.spaces[rooms[i]]
+        let place = i - first
+        ui.room_choice(house.rect(r.x + 12.0 + (place % 3).to_f64() * cell.width, r.y + 69.0 + (place / 3).to_f64() * cell.depth, cell.width - 6.0, cell.depth - 6.0), plan, room, app.design.selected == .Some(room.id))
+    }
+    if rooms.len() > ROOMS_SHOWN { ui.page_buttons(house.rect(r.x + 12.0, r.bottom() - 54.0, r.w - 24.0, 43.0), page, ((rooms.len() + ROOMS_SHOWN - 1) / ROOMS_SHOWN).to_i32()) }
+}

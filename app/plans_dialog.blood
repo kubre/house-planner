@@ -1,0 +1,93 @@
+namespace app
+
+const PLANS_SIZE: house.Size = house.Size { width: 786.0, depth: 556.0 }
+
+fn Shelf.title(shelf: Shelf) -> str { match shelf { .Saved => "My plans", .Examples => "Examples", .History => "History" } }
+
+fn Shelf.none_yet(shelf: Shelf) -> str { if shelf == .History { "No earlier edits" } else { "No saved versions yet" } }
+
+fn plot_area_text(plan: house.Plan) -> str { "${house.number_text(plan.plot.area * plan.unit() * plan.unit(), 3)} ${area_unit(plan.metric)}" }
+
+fn shelf_size(plan: house.Plan) -> str {
+    if plan.spaces.is_empty() { return plot_area_text(plan) }
+    if plan.plot.is_flat() { "Flat" } else { floors_text(plan.floors) }
+}
+
+fn plans_action(action: PlansAction) -> Action { .Homes(.Plans(action)) }
+
+pub fn Ui.dim(mut ui: Ui) {
+    ui.targets.clear()
+    ui.fill(house.rect(0.0, 0.0, ui.width, ui.height), INK.fade(0.33))
+}
+
+fn Ui.plan_pictures(mut ui: Ui, plan: house.Plan, r: house.Rect) {
+    if plan.floors == 1 {
+        let _ = ui.miniature(plan, r, .Some(0))
+        return
+    }
+    for floor in 0..2i32 { let _ = ui.miniature(plan, r.cell(floor.to_u64(), 2, 5.0), .Some(floor)) }
+}
+
+fn Ui.plan_tile(mut ui: Ui, tile: house.Rect, slot: u64, plan: house.Plan, caption: str) {
+    let hover = ui.hovers(tile)
+    ui.fill(tile, if hover { HOVER } else { PAPER }, 4.0)
+    ui.frame(tile, if hover { ACCENT } else { EDGE }, if hover { 1.8 } else { 1.0 }, 4.0)
+    ui.plan_pictures(plan, house.rect(tile.x + 7.0, tile.y + 7.0, tile.w - 14.0, 86.0))
+    ui.words(plan.name, tile.x + 12.0, tile.y + 110.0, Words { bold: true, fit: tile.w - 86.0 })
+    ui.words(shelf_size(plan), tile.right() - 12.0, tile.y + 110.0, Words { size: 12.5, color: MUTED, align: 1.0 })
+    ui.words(caption, tile.x + 12.0, tile.y + 141.0, Words { size: 12.0, color: MUTED, fit: 130.0 })
+    ui.target(tile, plans_action(.Open(slot)))
+    ui.button(house.rect(tile.right() - 87.0, tile.y + 126.0, 80.0, 31.0), plans_action(.Compare(slot)), Button { title: "Compare", tip: "See it next to your plan" })
+}
+
+fn App.draw_plans_header(app: App, mut ui: Ui, r: house.Rect) {
+    let shelf = app.homes_view.plans.shelf
+    for i in 0..3u64 {
+        let other = [Shelf.Saved, .Examples, .History][i]
+        ui.button(house.rect(r.x + 20.0 + i.to_f64() * 98.0, r.y + 16.0, 94.0, 40.0), plans_action(.Show(other)), Button { title: other.title(), look: .Plain, active: other == shelf })
+    }
+    ui.button(house.rect(r.x + 364.0, r.y + 16.0, 98.0, 40.0), plans_action(.NewPlan), Button { title: "New plan", icon: .Some(.Add) })
+    ui.button(house.rect(r.x + 469.0, r.y + 16.0, 91.0, 40.0), plans_action(.NewFlat), Button { title: "New flat", icon: .Some(.Add), tip: "Plan the inside of an apartment" })
+    let kept = app.kept && !(app.entry is .Some(entry) && !entry.fresh)
+    ui.button(house.rect(r.right() - 219.0, r.y + 16.0, 147.0, 40.0), .SaveVersion, Button { title: if kept { "In My plans" } else { "Save version" }, icon: .Some(if kept { .Check } else { .Save }), look: if kept { .Framed } else { .Solid }, active: kept })
+    ui.button(house.rect(r.right() - 64.0, r.y + 17.0, 38.0, 38.0), plans_action(.Close), Button { icon: .Some(.Close), look: .Plain })
+    ui.words("Plan name", r.x + 28.0, r.y + 80.0, Words { bold: true })
+    app.field(mut ui, house.rect(r.x + 116.0, r.y + 62.0, 251.0, 35.0), .PlanName, app.design.plan.name)
+    let lost = app.draft == .Unavailable
+    let note = match shelf { .History => "Restore an earlier edit", .Examples => "Open an example", .Saved => if lost { "Draft not saved" } else { "Draft on this device" } }
+    ui.words(note, r.right() - 28.0, r.y + 80.0, Words { color: if lost { WARNING } else { MUTED }, align: 1.0, fit: 350.0 })
+}
+
+fn App.draw_plans_footer(app: App, mut ui: Ui, r: house.Rect) {
+    ui.rule(r.x + 28.0, r.y + 484.0, r.w - 56.0)
+    ui.button(house.rect(r.x + 28.0, r.y + 501.0, 160.0, 38.0), .OpenFile, Button { title: "Open a plan file", icon: .Some(.File) })
+    let page = app.shelf_page()
+    if page > 0 { ui.button(house.rect(r.right() - 215.0, r.y + 501.0, 89.0, 38.0), plans_action(.Page(page - 1)), Button { title: "Newer" }) }
+    if (page + 1) * SHELF_PAGE < app.shelf_count() { ui.button(house.rect(r.right() - 117.0, r.y + 501.0, 89.0, 38.0), plans_action(.Page(page + 1)), Button { title: "Older" }) }
+}
+
+pub fn App.draw_plans(app: App, mut ui: Ui) {
+    let r = house.Rect.around(house.point(ui.width * 0.5, ui.height * 0.5), PLANS_SIZE.width, PLANS_SIZE.depth)
+    ui.dim()
+    ui.card(r)
+    app.draw_plans_header(mut ui, r)
+    ui.rule(r.x + 28.0, r.y + 106.0, r.w - 56.0)
+    app.draw_plans_footer(mut ui, r)
+    let count = app.shelf_count()
+    if count == 0 {
+        let plan = app.design.plan
+        ui.plan_pictures(plan, house.rect(r.mid_x() - 175.0, r.y + 133.0, 350.0, 191.0))
+        ui.words(plan.name, r.mid_x(), r.y + 350.0, Words { size: 18.0, bold: true, align: 0.5, fit: 500.0 })
+        return ui.words(app.homes_view.plans.shelf.none_yet(), r.mid_x(), r.y + 380.0, Words { color: MUTED, align: 0.5 })
+    }
+    for slot in 0..std.num.min(SHELF_PAGE, count - app.shelf_page() * SHELF_PAGE) {
+        let tile = house.rect(r.x + 28.0 + (slot % 3).to_f64() * 248.0, r.y + 122.0 + (slot / 3).to_f64() * 180.0, 234.0, 166.0)
+        if app.shelved(slot) is .Some(plan) {
+            ui.plan_tile(tile, slot, plan, app.shelf_caption(slot))
+        } else {
+            ui.frame(tile, EDGE, 1.0, 4.0)
+            ui.words("Cannot open file", tile.mid_x(), tile.mid_y() - 10.0, Words { size: 13.0, color: WARNING, bold: true, align: 0.5 })
+            ui.words(app.shelf_caption(slot), tile.mid_x(), tile.mid_y() + 12.0, Words { size: 12.0, color: MUTED, align: 0.5 })
+        }
+    }
+}

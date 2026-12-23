@@ -50,6 +50,14 @@ pub fn document(plan: house.Plan, date: str, view: Option<canvas.Image> = .None,
     d
 }
 
+pub fn Document.show_view(mut d: Document, plan: house.Plan, view: canvas.Image) {
+    if plan.spaces.is_empty() { return }
+    let c = new_page()
+    survey(plan).paint_cover(mut c, .Some(view.clone()))
+    d.names[0].detail = "Street view"
+    d.pages[0] = c.take_page()
+}
+
 pub fn Document.pdf(d: Document) -> Vec<u8> { canvas.pdf(d.pages, d.title, "House Planner", PAPER_WIDTH_MM, PAPER_HEIGHT_MM) }
 
 pub fn cad_file(plan: house.Plan) -> str { cad_text(drawing_sheets(plan)) }
@@ -60,6 +68,13 @@ pub fn plan_picture(plan: house.Plan, level: i32, style: PlanStyle = PlanStyle {
     c.cap(.Round)
     c.join(.Round)
     survey(plan).paint_plan_page(mut c, level, style, .None)
+    std.mem.replace(mut c.image, canvas.Image {})
+}
+
+pub fn view_picture(plan: house.Plan, title: str, view: canvas.Image) -> canvas.Image {
+    let c = canvas.Canvas.new((PAGE_WIDTH * PICTURE_SCALE).to_u64(), (PAGE_HEIGHT * PICTURE_SCALE).to_u64())
+    c.scale(PICTURE_SCALE, PICTURE_SCALE)
+    paint_view_page(mut c, plan, title, view)
     std.mem.replace(mut c.image, canvas.Image {})
 }
 

@@ -1,0 +1,188 @@
+namespace app
+
+const DESIGN_PANEL: f64 = 306.0
+const DESIGN_STRIP: f64 = 45.0
+const DESIGN_FOOTER: f64 = 59.0
+
+pub fn App.design_frame(app: App) -> house.Rect {
+    let top = HEADER_HEIGHT + DESIGN_STRIP
+    house.rect(DESIGN_PANEL, top, app.width - DESIGN_PANEL, app.height - top - DESIGN_FOOTER)
+}
+
+pub fn App.design_view(app: App, room: house.Space) -> View {
+    let frame = app.design_frame()
+    let r = room.bounds
+    let camera = app.interior_view.camera
+    let scale = ((frame.w - 160.0) / r.w).min((frame.h - 160.0) / r.h) * camera.zoom
+    View { area: frame, scale, origin: house.point(frame.mid_x() + camera.offset.x - r.mid_x() * scale, frame.mid_y() + camera.offset.y - r.mid_y() * scale) }
+}
+
+pub fn App.zoom_room(mut app: App, at: house.Point, factor: f64) {
+    let middle = app.design_frame().center()
+    app.interior_view.camera = app.interior_view.camera.zoomed(at, middle, factor, 0.35, 8.0)
+}
+
+pub fn App.interior_hold(app: App, action: InteriorAction) -> Option<Hold> {
+    match action {
+        .PickOpening(opening) => .Some(.Interior(.PressOpening { opening, part: .Whole }))
+        .PullOpening { opening, part } => .Some(.Interior(.PressOpening { opening, part }))
+        .PullCorner(corner) => .Some(.Interior(.MovePiece { item: app.interior_view.item?, corner: .Some(corner) }))
+        _ => .None
+    }
+}
+
+fn App.pick_piece(mut app: App, room: house.Space, item: u64) {
+    let known = app.interior_view.item == .Some(item)
+    let panel = app.interior_view.panel
+    let next: RoomPanel = if room.kind.has_fittings() { if panel is .Fittings | .Equipment { panel } else { .Layout } } else { .Item { sizing: known && panel == .Item { sizing: true } } }
+    app.show_room_panel(next)
+    app.interior_view.item = .Some(item)
+}
+
+pub fn App.press_design(mut app: App, at: house.Point) {
+    let room = app.designed_room() ?? return
+    if app.interior_view.look != .Plan || !app.design_frame().contains(at) { return }
+    let editing = app.wall is .Some(_) || app.interior_view.panel.opening(room.id) is .Some(_)
+    if !editing && room.kind != .Stairs && piece_at(app.design.plan, room, app.view().to_plan(at)) is .Some(item) {
+        if room.kind.takes_furniture() || app.design.plan.fittings(room).pieces[item].article.is_movable_fixture() {
+            app.pick_piece(room, item)
+            return app.begin(.Interior(.MovePiece { item, corner: .None }), at)
+        }
+    }
+    let offset = app.interior_view.camera.offset
+    app.begin(.Interior(.Pan(offset)), at)
+}
+
+pub fn App.pull_interior(mut app: App, mut drag: Drag, held: InteriorHold, at: house.Point) {
+    match held {
+        .Pan(offset) => { app.interior_view.camera.offset = house.point(offset.x + at.x - drag.start.x, offset.y + at.y - drag.start.y) }
+        .PressOpening { opening, part } => app.press_opening(mut drag, opening, part, at)
+        .MoveOpening { opening, part } => app.pull_opening(mut drag, opening, part, at)
+        .MovePiece { item, corner } => {
+            let .Interior(id) = app.screen else { return }
+            if corner is .Some(_) { app.interior_view.panel = .Item { sizing: true } }
+            let by = house.point((at.x - drag.start.x) / drag.view.scale, (at.y - drag.start.y) / drag.view.scale)
+            drag.refusal = .None
+            app.design.plan = with_piece_pulled(drag.before, id, item, corner, by, drag.view.scale) catch { refusal => {
+                drag.refusal = .Some(refusal)
+                return
+            } }
+        }
+    }
+}
+
+pub fn App.drop_interior(mut app: App, drag: Drag, held: InteriorHold, at: house.Point, move shown: house.Plan) {
+    match held {
+        .Pan(_) => if !drag.moved { app.click_design(at) }
+        .PressOpening { opening, .. } => app.show_opening(opening)
+        .MoveOpening { .. } => app.drop_opening(drag, shown)
+        .MovePiece { item, .. } => {
+            if !drag.moved { return app.show_fixture(item) }
+            let _ = app.change(shown)
+            if drag.refusal is .Some(refusal) { app.refuse(refusal) }
+        }
+    }
+}
+
+fn App.show_fixture(mut app: App, item: u64) {
+    let room = app.designed_room() ?? return
+    if !room.kind.has_fittings() { return }
+    let panel: RoomPanel = match app.design.plan.fittings(room).pieces[item].article {
+        .Refrigerator | .ShowerBase | .Drain | .BathBody => .Equipment
+        .Basin | .KitchenUnit | .SideUnit | .IslandUnit => .Fittings
+        _ => .Layout
+    }
+    app.show_room_panel(panel)
+    app.interior_view.item = .Some(item)
+}
+
+fn wall_side_at(room: house.Space, p: house.Point, reach: f64) -> Option<house.Side> {
+    let nearest = reach
+    let found: Option<house.Side> = .None
+    for side in house.SIDES {
+        let wall = room.bounds.wall(side)
+        let along = if side.upright() { p.y } else { p.x }
+        let distance = ((if side.upright() { p.x } else { p.y }) - room.bounds.line(side)).abs()
+        if distance > nearest || along < wall.start || along > wall.end { continue }
+        nearest = distance
+        found = .Some(side)
+    }
+    found
+}
+
+fn room_beside(plan: house.Plan, room: house.Space, side: house.Side, p: house.Point) -> Option<i32> {
+    for other in plan.spaces {
+        if other.id == room.id || other.floor != room.floor || !other.is_enclosed() { continue }
+        let shared = room.bounds.shared_wall(other.bounds) ?? continue
+        let wall = room.bounds.common(other.bounds).wall(side)
+        let along = if side.upright() { p.y } else { p.x }
+        if shared.side == side && along >= wall.start && along <= wall.end { return .Some(other.id) }
+    }
+    .None
+}
+
+fn App.click_design(mut app: App, at: house.Point) {
+    let room = app.designed_room() ?? return
+    let view = app.view()
+    let p = view.to_plan(at)
+    if room.is_enclosed() && wall_side_at(room, p, (6.0 / view.scale).min(0.36)) is .Some(side) {
+        let beside = room_beside(app.design.plan, room, side, p)
+        return app.show_room_panel(if app.interior_view.panel is .Decor(_) { .Decor(side) } else { .Window { side, beside } })
+    }
+    if app.wall is .Some(_) { return app.show_room_panel(.Layout) }
+    if app.interior_view.panel.opening(room.id) is .Some(_) { return }
+    if app.interior_view.panel is .Item { .. } | .Catalogue { .. } { app.interior_view.panel = .Layout }
+    app.interior_view.item = .None
+    app.interior_view.offer = .None
+    if room.kind.has_fittings() && piece_at(app.design.plan, room, p) is .Some(item) { app.show_fixture(item) }
+}
+
+fn App.removal(app: App, room: house.Space) -> Option<Action> {
+    if app.picked_link() is .Some(_) { return .Some(.Room(.ToggleDoor)) }
+    if app.interior_view.panel.opening(room.id) is .Some(_) { return .Some(.Interior(.Edit(.Remove))) }
+    if room.kind.takes_furniture() && app.interior_view.item is .Some(_) { .Some(.Interior(.Piece(.Remove))) } else { .None }
+}
+
+fn App.design_shortcut(app: App, key: window.Key) -> Option<Action> {
+    let room = app.designed_room()?
+    let look: InteriorAction = match key {
+        .Backspace | .Delete => return app.removal(room)
+        .Character('w') => return .Some(.Open(.Walk))
+        .Enter => .Done
+        .Character('r') => if room.kind.takes_furniture() && app.interior_view.item is .Some(_) { .Piece(.Turn) } else { .Turn }
+        .Character('f') | .Character('0') => .Fit
+        .Character('=') | .Character('+') => .Zoom { closer: true }
+        .Character('-') => .Zoom { closer: false }
+        .Character('m') => .Look(if app.interior_view.look == .Plan { .Model } else { .Plan })
+        .Character('i') => .Look(.Inside)
+        _ => return .None
+    }
+    .Some(.Interior(look))
+}
+
+pub fn App.key_design(mut app: App, key: window.Key) -> bool needs { window.Storage, std.sys.Clock } {
+    if key == .Escape { app.act(.Interior(.Back)) } else if app.design_shortcut(key) is .Some(action) { app.act(action) }
+    true
+}
+
+pub fn App.wheel_design(mut app: App, at: house.Point, up: f64) -> bool {
+    if at.x < DESIGN_PANEL { app.scroll = house.limit(app.scroll - up * 38.0, 0.0, app.scroll_limit) }
+    else if app.design_frame().contains(at) { app.zoom_room(at, (up * 0.09).exp()) }
+    true
+}
+
+pub fn InteriorAction.cursor(action: InteriorAction) -> window.Cursor {
+    match action {
+        .PickOpening(opening) | .PullOpening { opening, .. } => along(opening.side)
+        .PullCorner(corner) => if corner is 0 | 3 { .ResizeFalling } else { .ResizeRising }
+        _ => .Link
+    }
+}
+
+pub fn InteriorHold.cursor(held: InteriorHold) -> window.Cursor {
+    match held {
+        .PressOpening { opening, .. } | .MoveOpening { opening, .. } => along(opening.side)
+        .MovePiece { corner: .Some(corner), .. } => InteriorAction.PullCorner(corner).cursor()
+        _ => .Move
+    }
+}

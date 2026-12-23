@@ -102,7 +102,7 @@ fn App.draw_land_base(app: App, mut ui: Ui, view: View, occupied: bool) {
 }
 
 pub fn App.draw_land(app: App, mut ui: Ui, view: View) {
-    let plan = app.design.plan
+    let plan = app.tried_home() ?? app.design.plan.clone()
     let plot = plan.plot
     let floor = app.design.floor
     let rules_page = app.page == .Rules
@@ -113,6 +113,7 @@ pub fn App.draw_land(app: App, mut ui: Ui, view: View) {
         for room in plan.spaces { if room.floor == floor { ui.room_label(room, view, app.room_note(plan, room, false), app.preferences.furniture) } }
         if rules_page { app.draw_problems(mut ui, plan, floor, view) }
     }
+    app.draw_sunlight(mut ui, view)
     if rules_page {
         ui.canvas.dash(8.0, 5.0)
         ui.polygon_edge(view.points(plot.outline(.Buildable)), ACCENT, 2.5)

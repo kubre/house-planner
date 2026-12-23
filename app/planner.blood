@@ -16,10 +16,13 @@ pub struct Planner {
     pub ui: Ui
     pointed: Pointed = Pointed {}
     typing: bool = false
+    due: Option<f64> = .None
 }
 
+const PICTURE_TURN: f32 = 6.0
+
 pub fn Planner.new() -> Planner {
-    Planner { app: App { design: Design { plan: house.Plan.empty() } }, ui: Ui { canvas: canvas.Canvas.new(1, 1), width: 1.0, height: 1.0 } }
+    Planner { app: App { design: Design { plan: house.Plan.empty() }, light_picture: LightPicture.new(), samples: SamplePictures.new() }, ui: Ui { canvas: canvas.Canvas.new(1, 1), width: 1.0, height: 1.0 } }
 }
 
 fn App.pointed(app: App) -> Pointed {
@@ -30,20 +33,9 @@ fn App.pointed(app: App) -> Pointed {
 }
 
 fn App.open_file(mut app: App, bytes: [u8]) needs { window.Storage, std.sys.Clock } {
-    if app.idea is .Some(_) || !app.is_idle() || !(app.screen is .Plan | .Site) { return app.warn("Finish this edit before opening a plan.") }
+    if app.idea is .Some(_) || !app.is_idle() || !(app.screen is .Plan | .Site | .Plans) { return app.warn("Finish this edit before opening a plan.") }
     let plan = house.Plan.opened(std.text.from_utf8_lossy(bytes)) catch { _ => return app.warn("Cannot open this plan. Your design has not changed.") }
-    if app.protect() && app.open_design(plan) { app.tell("Plan opened. Undo goes back.") }
-}
-
-fn App.open_design(mut app: App, move plan: house.Plan) -> bool {
-    if !app.change(plan, true) { return false }
-    app.page = .Rooms
-    app.design.floor = 0
-    app.design.selected = .None
-    app.design.camera = Camera {}
-    app.reset_tools()
-    app.kept = true
-    true
+    if app.replace_design(plan) { app.tell("Plan opened. Undo goes back.") }
 }
 
 fn App.close(mut app: App) needs { window.Storage, std.sys.Clock } {
@@ -61,11 +53,14 @@ fn App.receive(mut app: App, event: window.Event, mut w: window.Window) needs { 
         .PointerReleased { x, y, .. } => app.release(house.point(x, y))
         .Wheel { x, y, up, .. } => app.wheel(house.point(x, y), up)
         .Pinched { x, y, factor } => if app.is_idle() && app.plan_area().contains(house.point(x, y)) { app.zoom_at(house.point(x, y), factor) }
-        .KeyPressed { key, command, shift, repeat, .. } => {
+        .KeyPressed { key, position, command, shift, repeat } => {
+            if !command { app.hold_key(position, true) }
             if command && key == .Character('q') { return w.close() }
             if command && key == .Character('v') { return if app.entry is .Some(_) { w.paste() } }
             app.key(key, command, shift, repeat)
         }
+        .KeyReleased { position } => app.hold_key(position, false)
+        .FocusChanged(_) => app.walk_view.keys.clear()
         .TextEntered(text) | .Pasted(text) => app.type_text(text)
         .Resized => {
             app.width = w.width
@@ -93,14 +88,16 @@ fn Planner.follow_entry(mut p: Planner, mut w: window.Window) {
     w.take_text(place)
 }
 
-fn App.schedule(app: App, mut w: window.Window) {
-    if app.message is .Some(message) { w.wake_after(message.until - app.time) }
-    let tip = app.hovering_since + TIP_DELAY - app.time
-    if app.hovering is .Some(_) && tip > 0.0 { w.wake_after(tip) }
+fn App.next_change(app: App) -> Option<f64> {
+    let tip = app.hovering_since + TIP_DELAY
+    let ends: Option<f64> = if app.message is .Some(message) { .Some(message.until) } else { .None }
+    if app.hovering is .None || tip <= app.time { return ends }
+    .Some(if ends is .Some(at) { at.min(tip) } else { tip })
 }
 
 pub fn Planner.receive(mut p: Planner, event: window.Event, mut w: window.Window) needs { window.Storage, std.sys.Clock } {
     p.app.time = w.time
+    if event is .Timer && !(p.due is .Some(at) && at <= w.time) { return if p.due is .Some(at) { w.wake_after(at - w.time) } }
     if event is .PointerMoved { x, y } && p.app.drag is .None {
         p.app.pointer = .Some(house.point(x, y))
         if p.app.pointed() == p.pointed { return }
@@ -117,10 +114,38 @@ pub fn Planner.receive(mut p: Planner, event: window.Event, mut w: window.Window
         w.open_file("House Planner", "house")
         p.app.opening = false
     }
-    if std.mem.take(mut p.app.export_view.file) is .Some(file) { w.download(file.name, file.bytes) }
+    p.send_file(mut w)
     p.follow_entry(mut w)
-    p.app.schedule(mut w)
+    p.due = p.app.next_change()
+    if p.due is .Some(at) { w.wake_after(at - w.time) }
     w.redraw()
+}
+
+fn Planner.send_file(mut p: Planner, mut w: window.Window) {
+    if std.mem.take(mut p.app.export_view.file) is .Some(file) { w.download(file.name, file.bytes) }
+}
+
+pub fn Planner.develop(mut p: Planner, event: window.Event, mut w: window.Window) needs { std.tasks.Tasks, std.sys.Clock } {
+    if p.app.export_view.still is .Some(_) {
+        if event is .Timer && p.app.advance_still(PICTURE_TURN) {
+            p.send_file(mut w)
+            w.redraw()
+        }
+        return w.wake_after(0.0)
+    }
+    let view = p.app.picture_view() ?? return
+    p.app.light_picture.show(p.app.design.plan, view, w.scale)
+    if p.app.walk_view.walk is .Some(walk) { p.app.light_picture.follow(p.app.design.plan, walk) }
+    p.app.request_samples(w.scale)
+    if p.app.light_picture.done && p.app.samples.is_done() { return }
+    if !(event is .Timer) { return w.wake_after(0.0) }
+    if !p.app.samples.is_done() && (p.app.light_picture.done || p.app.light_picture.part >= FIRST_SAMPLE_PART) {
+        if p.app.samples.advance(PICTURE_TURN) { w.redraw_area(0.0, 0.0, p.app.panel_width(), p.app.height) }
+        return w.wake_after(0.0)
+    }
+    let progress = p.app.light_picture.advance(PICTURE_TURN)
+    if progress.fresh { w.redraw_area(view.area.x, view.area.y, view.area.w, view.area.h) }
+    if !progress.done || !p.app.samples.is_done() { w.wake_after(progress.pause.to_f64() / 1000.0) }
 }
 
 pub fn Planner.draw(mut p: Planner, width: u64, height: u64, scale: f64) {
@@ -131,6 +156,7 @@ pub fn Planner.draw(mut p: Planner, width: u64, height: u64, scale: f64) {
     p.ui.pointer = p.app.pointer
     p.ui.targets.clear()
     p.app.animate()
+    if p.app.screen is .Walk { p.app.keep_walking() }
     p.app.draw(mut p.ui)
     p.app.targets = std.mem.take(mut p.ui.targets)
     p.pointed = p.app.pointed()
@@ -147,7 +173,7 @@ pub fn Planner.present(mut p: Planner, mut pixels: [u32], frame: window.Frame, m
         std.slice.copy_from(mut pixels[to..to + count], p.ui.canvas.image.pixels[from..from + count])
     }
     w.set_cursor(p.app.cursor())
-    if p.app.motion.moving is .Some(_) { return w.redraw() }
+    if p.app.motion.moving is .Some(_) || p.app.walk_view.moving { return w.redraw() }
     if p.pointed.target != p.app.hovering {
         p.app.prepare()
         w.redraw()

@@ -1,12 +1,251 @@
 namespace app
 
+@derive(Copy, Eq)
+pub enum IdeaAction {
+    Ground(house.GroundUse)
+    Bedrooms(i32)
+    Extra(house.Kind)
+    Floors(i32)
+    Layout(u64)
+    Suggestion(u64)
+    Flip
+    ShowLayouts
+    Use
+    Leave
+}
+
+pub struct Idea {
+    pub page: Page
+    pub layouts: Vec<house.Plan> = []
+    pub chosen: Option<u64> = .None
+    pub sound: Option<u64> = .None
+    pub suggestions: Vec<house.Suggestion> = []
+    pub ground: house.GroundChange = .Same
+    pub upstairs: bool = false
+    prepared: Option<house.Plan> = .None
+}
+
 pub fn App.home(app: App) -> view house.Plan from { app } { if app.idea is .Some(_) { app.aside.plan } else { app.design.plan } }
 
-pub fn App.try_idea(mut app: App, move outcome: Outcome) -> bool {
-    let trial = Design { plan: outcome.plan, floor: app.design.floor, selected: outcome.selected, camera: app.design.camera }
-    let options = trial.plan.requirements
+fn App.begin_idea(mut app: App, move plan: house.Plan, floor: i32) {
+    let trial = Design { plan, floor }
     app.aside = std.mem.replace(mut app.design, trial)
-    app.idea = .Some(Idea { options })
+    app.idea = .Some(Idea { page: app.page })
+    app.page = .Rooms
+    app.preferences.floor_actions = false
     app.reset_tools()
+}
+
+pub fn App.open_ideas(mut app: App) {
+    app.show_plan()
+    if app.idea is .Some(_) || app.design.plan.plot.is_flat() { return app.show_page(.Rooms) }
+    let home = app.design.plan
+    let plan = home.first_idea()
+    let floor = if plan.same_layout(home) { app.design.floor } else { upper_floor(plan) }
+    app.begin_idea(plan, floor)
+}
+
+pub fn App.try_idea(mut app: App, move outcome: Outcome) -> bool {
+    let plan = outcome.plan
+    plan.mode = .Manual
+    plan.requirements = plan.described()
+    let camera = app.design.camera
+    let floor = app.design.floor
+    app.begin_idea(plan, floor)
+    app.design.camera = camera
+    app.design.selected = outcome.selected
+    app.tell("Preview. Rooms and doors may move. Check each floor before you use it.")
     true
+}
+
+fn App.idea_source(app: App) -> view house.Plan from { app } {
+    let i = app.design.past.len()
+    if !app.design.plan.is_unfitted() { return app.design.plan }
+    while i > 0 {
+        i -= 1
+        if !app.design.past[i].plan.is_unfitted() { return app.design.past[i].plan }
+    }
+    app.aside.plan
+}
+
+fn IdeaAction.options(action: IdeaAction, plan: house.Plan, started: bool) -> house.HomeOptions {
+    let options = plan.requirements
+    match action {
+        .Ground(ground) => if started { house.HomeOptions { ground, ..options } } else { plan.plot.starting_options(ground) }
+        .Bedrooms(bedrooms) => house.HomeOptions { bedrooms, ..options }
+        .Extra(kind) => options.toggled(kind)
+        .Floors(floor_count) => house.HomeOptions { floor_count, ..options }
+        _ => options
+    }
+}
+
+fn App.idea_plan(app: App, action: IdeaAction) -> Option<house.Plan> {
+    let plan = app.design.plan
+    let .Some(idea) = app.idea else { return if action is .Ground(ground) { plan.started(ground) } else { .None } }
+    let options = action.options(plan, true)
+    match action {
+        .Layout(i) => if i < idea.layouts.len() { .Some(idea.layouts[i].clone()) } else { .None }
+        .Suggestion(i) => if i < idea.suggestions.len() { .Some(idea.suggestions[i].plan.clone()) } else { .None }
+        .Floors(count) if !plan.is_unfitted() && (count == plan.floors || count == 0 && plan.mode == .Manual) => .Some(house.Plan { requirements: options, ..plan.clone() })
+        _ => app.idea_source().redesigned(plan, options)
+    }
+}
+
+fn upper_floor(plan: house.Plan) -> i32 { if plan.floors > 1 && plan.requirements.ground != .LivingRooms { 1 } else { 0 } }
+
+fn IdeaAction.floor(action: IdeaAction, plan: house.Plan, shown: i32) -> i32 {
+    match action {
+        .Ground(_) => 0
+        .Flip => shown
+        .Layout(_) if shown > 0 || plan.requirements.ground == .LivingRooms => std.num.min(shown, plan.floors - 1)
+        .Bedrooms(count) if count > 0 => plan.floors - 1
+        .Floors(_) => plan.floors - 1
+        .Extra(kind) => {
+            for room in plan.spaces { if room.kind == kind { return room.floor } }
+            upper_floor(plan)
+        }
+        _ => upper_floor(plan)
+    }
+}
+
+fn App.changes_idea(app: App, action: IdeaAction) -> bool {
+    let .Some(idea) = app.idea else { return action is .Ground(_) }
+    match action {
+        .Ground(_) | .Bedrooms(_) | .Extra(_) | .Floors(_) => action.options(app.design.plan, true) != app.design.plan.requirements
+        .Layout(i) => idea.chosen != .Some(i)
+        .Suggestion(_) => true
+        _ => false
+    }
+}
+
+pub fn App.idea_outcome(app: App, action: IdeaAction) -> Option<Outcome> {
+    let plan = app.idea_plan(action)?
+    let floor = action.floor(plan, app.design.floor)
+    .Some(Outcome { plan, floor: .Some(floor) })
+}
+
+fn App.choose_idea(mut app: App, action: IdeaAction) {
+    if !app.changes_idea(action) {
+        let floor = action.floor(app.design.plan, app.design.floor)
+        return app.show_floor(floor)
+    }
+    let options = action.options(app.design.plan, app.idea is .Some(_))
+    let found: Option<house.Plan> = if app.sampled(.Homes(.Idea(action))) is .Some(outcome) { .Some(outcome.plan) } else { app.idea_plan(action) }
+    app.show_idea(found ?? app.design.plan.unfitted(options), action)
+}
+
+fn App.show_idea(mut app: App, move plan: house.Plan, action: IdeaAction) {
+    let floor = action.floor(plan, app.design.floor)
+    if app.idea is .None { return app.begin_idea(plan, floor) }
+    app.design.replace(plan)
+    app.design.camera = Camera {}
+    app.show_floor(floor)
+}
+
+fn App.flip_idea(mut app: App) {
+    let next = app.design.plan.flipped() catch { fault => return app.warn(fault.name()) }
+    app.show_idea(next, .Flip)
+}
+
+pub fn App.reshape_idea(mut app: App, plot: house.Plot) -> bool {
+    let .Some(next) = app.design.plan.on_plot(plot) else {
+        app.warn(plot_refusal(app.design.plan, plot).text)
+        return false
+    }
+    if !next.is_unfitted() && (next.mode != .FitToLand || !plot.enforces()) { return app.change(next) }
+    let options = next.requirements
+    app.design.replace(app.idea_source().redesigned(next, options) ?? next.unfitted(options))
+    true
+}
+
+fn App.tried_home(app: App) -> Option<house.Plan> {
+    let trial = app.trial?
+    let outcome = trial.result?
+    if trial.action is .Homes(_) { .Some(outcome.plan.clone()) } else { .None }
+}
+
+pub fn App.shows_home_layouts(app: App) -> bool {
+    app.idea is .Some(_) && app.page == .Rooms && app.design.selected is .None && app.tool is .Select | .Pan && !app.edits_floors()
+}
+
+pub fn App.edits_floors(app: App) -> bool { app.preferences.floor_actions || (app.idea is .Some(_) && !(app.tool is .AddRoom) && app.design.plan.needs_floor_controls()) }
+
+pub fn App.prepare_idea(mut app: App) {
+    if !app.shows_home_layouts() { return }
+    let .Some(idea) = std.mem.take(mut app.idea) else { return }
+    let plan = app.design.plan
+    let upstairs = plan.mode == .Manual && app.design.floor > 0 && plan.requirements.ground != .LivingRooms
+    let known = idea.upstairs == upstairs && idea.prepared is .Some(before) && before == plan
+    if !known {
+        if idea.layouts.find_index({ layout => layout == plan }) is .None { idea.layouts = if plan.is_unfitted() { [] } else { plan.home_layouts(app.design.floor) } }
+        idea.chosen = idea.layouts.find_index({ layout => layout.same_layout(plan) })
+        idea.suggestions = if plan.is_unfitted() { plan.suggestions(app.idea_source()) } else { [] }
+        idea.sound = if plan.is_unfitted() { .None } else { plan.sound_layout(idea.layouts) }
+        idea.ground = app.aside.plan.ground_change(plan)
+        idea.upstairs = upstairs
+        idea.prepared = .Some(plan.clone())
+    }
+    app.idea = .Some(idea)
+}
+
+fn Design.last_own_work(d: Design, home: house.Plan) -> Option<house.Plan> {
+    if d.past.is_empty() { return .None }
+    let i = d.past.len() + 1
+    while i > 0 {
+        i -= 1
+        let plan = if i == d.past.len() { d.plan } else { d.past[i].plan }
+        if plan.mode == .Manual && !plan.spaces.is_empty() && !(plan == home) { return .Some(plan.clone()) }
+    }
+    .None
+}
+
+fn App.end_idea(mut app: App) -> Option<Design> {
+    let idea = std.mem.take(mut app.idea)?
+    app.page = idea.page
+    app.preferences.floor_actions = false
+    app.reset_tools()
+    let home = std.mem.replace(mut app.aside, Design { plan: house.Plan {} })
+    .Some(std.mem.replace(mut app.design, home))
+}
+
+pub fn App.leave_idea(mut app: App) needs { window.Storage, std.sys.Clock } {
+    let .Some(tried) = app.end_idea() else { return }
+    let .Some(plan) = tried.last_own_work(app.design.plan) else { return }
+    let kept = keep_plan(plan)
+    let floor = std.num.min(tried.floor, plan.floors - 1)
+    app.design.remember(Moment { plan, floor, page: .Some(.Rooms) })
+    app.tell(if kept { "Your idea is in My plans. Undo opens it again." } else { "Undo opens your idea again." })
+}
+
+fn App.use_idea(mut app: App) needs { window.Storage, std.sys.Clock } {
+    let home = app.aside.plan.clone()
+    let wanted = app.design.plan.clone()
+    if wanted.is_unfitted() {
+        if !home.spaces.is_empty() { return }
+        wanted = house.Plan { plot: wanted.plot, ..home.clone() }
+    }
+    let settled = settle(home, wanted, true) catch { refusal => return app.warn(refusal.text) }
+    let same = settled.plan.requirements.floor_count == home.requirements.floor_count && house.Plan { requirements: home.requirements, ..settled.plan.clone() } == home
+    let building = home.spaces.is_empty() && home.plot == settled.plan.plot
+    if !same && !building && !app.protect() { return }
+    let .Some(tried) = app.end_idea() else { return }
+    if !same { app.adopt(settled, true) }
+    app.page = .Rooms
+    app.design.floor = tried.floor
+    app.design.selected = tried.selected
+    app.design.camera = Camera {}
+}
+
+fn App.act_on_idea(mut app: App, action: IdeaAction) needs { window.Storage, std.sys.Clock } {
+    match action {
+        .Flip => app.flip_idea()
+        .ShowLayouts => {
+            app.page = .Rooms
+            app.preferences.floor_actions = false
+            app.close_selection()
+        }
+        .Use => app.use_idea()
+        .Leave => app.leave_idea()
+        _ => app.choose_idea(action)
+    }
 }

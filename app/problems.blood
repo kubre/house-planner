@@ -84,6 +84,7 @@ pub fn Ui.draw_conflict(mut ui: Ui, plan: house.Plan, conflict: house.Conflict, 
 }
 
 pub fn App.draw_problems(app: App, mut ui: Ui, plan: house.Plan, floor: i32, view: View) {
+    if app.screen is .Site | .Places { return }
     let marked: Vec<i32> = []
     let concerns = app.derived.review.concerns
     for i in 0..concerns.len() {
@@ -184,7 +185,7 @@ pub fn App.draw_entry_problem(app: App, mut ui: Ui) {
     let area = app.plan_area()
     let box = house.rect(area.mid_x() - 144.0, if r.mid_y() < app.height * 0.5 { app.height - 139.0 } else { 101.0 }, 288.0, 61.0)
     ui.fill(box, DARK.fade(0.97), 4.0)
-    let sizes = if house.parse_length(entry.text, app.design.plan.metric) is .Some(feet) { "${app.field_title(entry.field)}    ${house.short_length(feet, false)}    /    ${house.short_length(feet, true)}" } else { "Enter a length" }
+    let sizes = if typed_length(entry, app.design.plan.metric) is .Some(feet) { "${app.field_title(entry.field)}    ${house.short_length(feet, false)}    /    ${house.short_length(feet, true)}" } else { "Enter a length" }
     ui.words(sizes, box.x + 12.0, box.y + 18.0, Words { color: PAPER, bold: true, fit: box.w - 24.0 })
     ui.words("Try 5′ 8″, 68 in, 1.727 m or 1727 mm", box.x + 12.0, box.y + 42.0, Words { size: 12.5, color: GLOW, fit: box.w - 24.0 })
 }
@@ -197,7 +198,10 @@ fn App.field_title(app: App, field: Field) -> str {
         .Depth => if flat { "Flat depth" } else { "Land depth" }
         .RoomWidth => if inside { "Inside width" } else { "Width" }
         .RoomDepth => if inside { "Inside depth" } else { "Depth" }
-        .Limit(_) => "Height"
+        .Limit(_) | .WindowHeight => "Height"
+        .ItemWidth | .OpeningWidth | .DoorWidth => "Width"
+        .ItemDepth => "Depth"
+        .WindowSill => "Sill height"
         .Site(field) => field.title()
         _ => "Setback"
     }

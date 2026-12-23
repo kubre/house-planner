@@ -123,6 +123,7 @@ fn label_share(room: house.Space) -> f64 {
 pub struct RoomNote { pub text: str, pub color: canvas.Color = canvas.Color { argb: 0xff47535c }, pub lit: bool = false }
 
 pub fn App.room_note(app: App, plan: house.Plan, room: house.Space, selected: bool) -> Option<RoomNote> {
+    if app.sun_note(room) is .Some(note) { return .Some(note) }
     if plan.misfit(room) is .Some(misfit) { return .Some(RoomNote { text: misfit.name(), color: WARNING }) }
     let measured = if selected { measured_room(plan, room, app.preferences.inside_sizes) } else { room.bounds }
     if app.preferences.sizes { return .Some(RoomNote { text: measured.size(0).text(plan.metric) }) }

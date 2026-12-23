@@ -153,7 +153,8 @@ pub fn Picture.camera(picture: Picture, p: house.Plan, orbit: Orbit, frame: Fram
     for b in boxes { o.include_box(b.bounds, b.low, b.high) }
     if has_site {
         for corner in p.plot.outline(.Land) { o.include(corner, 0.0) }
-        if (frame.around || boxes.is_empty()) && !p.plot.is_flat() { o.include_surroundings(p.plot) }
+        let around = boxes.is_empty() || (frame.around && !(picture.scope is .Floor { .. }))
+        if around && !p.plot.is_flat() { o.include_surroundings(p.plot) }
     }
     o.camera(orbit, frame)
 }

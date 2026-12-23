@@ -1,11 +1,392 @@
 namespace app
 
 @derive(Copy, Eq)
-pub enum InteriorAction { Close }
+pub enum RoomPanel {
+    Layout
+    Fittings
+    Equipment
+    Styles
+    Decor(house.Side)
+    Item { sizing: bool }
+    Catalogue { group: house.Collection, swap: bool }
+    Window { side: house.Side, beside: Option<i32> }
+    Entrance(house.Side)
+    Rooms
+}
+
+@derive(Copy, Eq, std.Enum)
+pub enum RoomLook { Plan, Model, Inside, Outside }
 
 @derive(Copy, Eq)
-pub enum InteriorHold { Pan(house.Point) }
+pub enum InteriorAction {
+    Show(RoomPanel)
+    ShowWindows
+    ShowEntrance
+    ShowDecor
+    ShowStyles
+    Furnish { swap: bool }
+    Back
+    Done
+    Visit(i32)
+    Step { forward: bool }
+    Look(RoomLook)
+    Zoom { closer: bool }
+    Fit
+    Turn
+    Setup(house.Setup)
+    EnlargeRoom
+    Finish(Finish)
+    Style(house.Palette)
+    OriginalStyle
+    MatchRooms
+    ResetPositions
+    ClearDoorway
+    PickOpening(Opening)
+    PullOpening { opening: Opening, part: OpeningPart }
+    Edit(OpeningEdit)
+    PickDoorway(i32)
+    AddDoorway(i32)
+    Piece(PieceEdit)
+    PullCorner(u64)
+}
 
-pub struct InteriorView {}
+@derive(Copy, Eq)
+pub enum InteriorHold {
+    Pan(house.Point)
+    PressOpening { opening: Opening, part: OpeningPart }
+    MoveOpening { opening: Opening, part: OpeningPart }
+    MovePiece { item: u64, corner: Option<u64> }
+}
 
-fn App.interior(mut app: App, action: InteriorAction) { app.screen = .Plan }
+@derive(Copy, Eq)
+pub struct RoomOffer {
+    pub setup: house.Setup
+    pub bounds: house.Rect
+}
+
+pub struct InteriorView {
+    pub panel: RoomPanel = .Layout
+    pub item: Option<u64> = .None
+    pub look: RoomLook = .Plan
+    pub camera: Camera = Camera {}
+    pub offer: Option<RoomOffer> = .None
+    pub original: house.Decor = house.Decor {}
+    pub lines: Vec<house.Span> = []
+    pub guide: Option<f64> = .None
+}
+
+pub fn InteriorView.release(mut v: InteriorView) {
+    v.item = .None
+    v.offer = .None
+    if v.panel is .Item { .. } { v.panel = .Layout }
+}
+
+fn RoomPanel.opening(panel: RoomPanel, room: i32) -> Option<Opening> {
+    match panel {
+        .Window { side, .. } => .Some(Opening { room, side })
+        .Entrance(side) => .Some(Opening { room, side, entrance: true })
+        _ => .None
+    }
+}
+
+pub fn App.designed_room(app: App) -> Option<house.Space> {
+    let .Interior(id) = app.screen else { return .None }
+    .Some(app.design.plan.space(id)?.clone())
+}
+
+pub fn App.picked_opening(app: App) -> Option<Opening> { if app.screen is .Interior(id) && app.picked_link() is .None { app.interior_view.panel.opening(id) } else { .None } }
+
+pub fn App.open_room(mut app: App, id: i32) {
+    let .Some(room) = app.design.plan.space(id) else { return }
+    if room.kind == .Cutout { return }
+    let floor = room.floor
+    let styles = app.screen is .Interior(_) && app.interior_view.panel == .Styles && room.is_enclosed()
+    app.interior_view = InteriorView { panel: if styles { .Styles } else { .Layout }, look: app.interior_view.look, original: room.decor.clone() }
+    app.design.selected = .Some(id)
+    app.design.floor = floor
+    app.reset_tools()
+    app.page = .Rooms
+    app.screen = .Interior(id)
+}
+
+pub fn App.show_opening(mut app: App, o: Opening) {
+    if app.screen != .Interior(o.room) { app.open_room(o.room) }
+    app.show_room_panel(if o.entrance { .Entrance(o.side) } else { .Window { side: o.side, beside: .None } })
+}
+
+fn App.show_room_panel(mut app: App, panel: RoomPanel) {
+    app.wall = .None
+    app.scroll = 0.0
+    app.interior_view.offer = .None
+    if !(panel is .Item { .. } | .Catalogue { .. }) { app.interior_view.item = .None }
+    if app.interior_view.look == .Outside && panel.opening(0) is .None { app.interior_view.look = .Model }
+    app.interior_view.panel = panel
+}
+
+fn first_window_side(plan: house.Plan, room: house.Space) -> house.Side {
+    let walls = plan.windows(room)
+    if plan.entry_of(room) is .Some(door) && walls[door.side.index()].window_space > 0.0 { return door.side }
+    for side in house.SIDES { if walls[side.index()].window_space > 0.0 { return side } }
+    .Back
+}
+
+fn first_decor_side(plan: house.Plan, room: house.Space) -> house.Side {
+    let walls = plan.walls(room, plan.entry_of(room), true)
+    let best: house.Side = .Back
+    let most = -1.0
+    for side in house.SIDES {
+        let space = if plan.art_space(room, side, walls[side.index()]) is .Some(span) { span.length().min(4.0) } else { 0.0 }
+        let score = space + (if room.decor.walls[side.index()].art != .None { 6.0 } else { 0.0 })
+        if score > most {
+            most = score
+            best = side
+        }
+    }
+    best
+}
+
+fn App.step_back(mut app: App) {
+    if app.wall is .Some(_) { return app.show_room_panel(.Layout) }
+    let next: RoomPanel = match app.interior_view.panel {
+        .Item { sizing: true } => .Item { sizing: false }
+        .Catalogue { .. } if app.interior_view.item is .Some(_) => .Item { sizing: false }
+        .Layout | .Fittings | .Equipment => {
+            if app.interior_view.item is .None { return app.show_plan() }
+            app.interior_view.item = .None
+            return
+        }
+        _ => .Layout
+    }
+    app.show_room_panel(next)
+}
+
+fn App.step_room(mut app: App, room: house.Space, forward: bool) {
+    let plan = app.design.plan
+    let count = plan.spaces.len()
+    let i = plan.position(room.id) ?? return
+    for _ in 1..count {
+        i = (i + (if forward { 1 } else { count - 1 })) % count
+        let next = plan.spaces[i]
+        if next.floor == room.floor && next.kind != .Cutout {
+            let id = next.id
+            return app.open_room(id)
+        }
+    }
+}
+
+fn App.change_room(mut app: App, id: i32, move decor: house.Decor) -> bool {
+    let next = app.design.plan.clone()
+    let i = next.position(id) ?? return false
+    if decor.setup == .Individual { next.spaces[i].turns = next.spaces[i].facing() }
+    next.spaces[i].decor = decor
+    app.change(next)
+}
+
+fn App.rearrange(mut app: App, room: house.Space, move decor: house.Decor) {
+    let next = app.design.plan.clone()
+    let i = next.position(room.id) ?? return
+    if decor == room.decor { return }
+    next.spaces[i].decor = decor
+    next.turn_furniture(room.floor, room.id)
+    if app.change(next) { app.interior_view.item = .None }
+}
+
+fn App.turn_layout(mut app: App, room: house.Space) {
+    if room.kind is .Stairs | .Parking { return app.room(.Turn) }
+    let next = app.design.plan.clone()
+    let i = next.position(room.id) ?? return
+    next.spaces[i].turn_contents()
+    if room.decor.setup == .Individual || !room.decor.pieces.is_empty() {
+        if !next.furniture_fits(next.spaces[i]) {
+            next.spaces[i].turns = (room.turns + 2) % 4
+            if !next.furniture_fits(next.spaces[i]) { return app.warn("Move the pieces apart before turning the room.") }
+        }
+    }
+    let _ = app.change(next)
+}
+
+fn rounded_up(size: house.Size, metric: bool) -> house.Size {
+    let step = if metric { house.mm(10.0) } else { 1.0 / 96.0 }
+    house.Size { width: (size.width / step - house.EPSILON).ceil() * step, depth: (size.depth / step - house.EPSILON).ceil() * step }
+}
+
+fn App.choose_setup(mut app: App, room: house.Space, setup: house.Setup) {
+    if setup.fits_either_way(room.bounds) {
+        let decor = room.decor.clone()
+        decor.setup = setup
+        decor.pieces = []
+        return app.rearrange(room, decor)
+    }
+    let index = app.design.plan.position(room.id) ?? return
+    if app.design.plan.expansion_for(index, setup) is .Some(bounds) {
+        app.interior_view.offer = .Some(RoomOffer { setup, bounds })
+        return
+    }
+    let traits = setup.traits()
+    let metric = app.design.plan.metric
+    app.warn("${setup.name()} needs ${rounded_up(house.Size { width: traits.width, depth: traits.depth }, metric).text(metric)}. There is no space to make this room larger.")
+}
+
+fn App.enlarge_room(mut app: App, room: house.Space, offer: RoomOffer) {
+    let next = app.design.plan.clone()
+    let index = next.position(room.id) ?? return
+    next.resize(index, offer.bounds, true) catch { conflict => return app.refuse(refused_by(app.design.plan, conflict)) }
+    next.spaces[index].decor.setup = offer.setup
+    next.spaces[index].decor.pieces = []
+    next.turn_furniture(room.floor, room.id)
+    let _ = next.keep_doors_clear(app.design.plan)
+    if app.accept(Outcome { plan: next, selected: .Some(room.id), note: .Some("Moved the walls to fit. Undo restores the previous size.") }) {
+        app.interior_view.item = .None
+        app.interior_view.camera = Camera {}
+    }
+}
+
+fn App.choose_finish(mut app: App, room: house.Space, finish: Finish) {
+    let plan = app.design.plan
+    let side = if app.interior_view.panel is .Decor(chosen) { chosen } else { house.Side.Back }
+    if finish is .Art(art) && art != .None {
+        let walls = plan.walls(room, plan.entry_of(room), true)
+        if plan.art_space(room, side, walls[side.index()]) is .None { return app.warn("No clear wall here. Choose a different side.") }
+    }
+    let decor = with_finish(room.decor, finish, side)
+    if !(finish is .Toilet(_)) {
+        let _ = app.change_room(room.id, decor)
+        return
+    }
+    let trial = room.clone()
+    trial.decor = decor.clone()
+    if !decor.pieces.is_empty() && !plan.furniture_fits(trial) { return app.warn("Move the toilet to make space for this type.") }
+    app.rearrange(room, decor)
+}
+
+fn App.match_rooms(mut app: App, room: house.Space) {
+    let style = room.decor.style()
+    let next = app.design.plan.clone()
+    let changed: u64 = 0
+    for other in mut next.spaces {
+        if other.id == room.id || other.kind != room.kind { continue }
+        let decor = other.decor.clone()
+        decor.apply(room.kind, style)
+        if decor == other.decor { continue }
+        other.decor = decor
+        changed += 1
+    }
+    if changed == 0 { return app.tell("The finishes already match.") }
+    if app.change(next) { app.tell("Updated $changed other ${if changed == 1 { "room" } else { "rooms" }}. Undo to restore.") }
+}
+
+fn App.restore_style(mut app: App, room: house.Space) {
+    let decor = room.decor.clone()
+    let original = app.interior_view.original.clone()
+    decor.apply(room.kind, original.style())
+    for i in 0..4u64 { decor.walls[i].finish = original.walls[i].finish }
+    let _ = app.change_room(room.id, decor)
+}
+
+fn App.clear_doorway(mut app: App, room: house.Space) {
+    let next = app.design.plan.clone()
+    let index = next.position(room.id) ?? return
+    if !next.clear_doorway(index) { return app.warn("No clear spot. Try a different layout or more space.") }
+    if app.change(next) { app.tell("Doorway cleared. Undo restores the arrangement.") }
+}
+
+fn App.edit_opening(mut app: App, edit: OpeningEdit) {
+    let o = app.picked_opening() ?? return
+    let next = with_opening_edit(app.design.plan, o, edit) catch { refusal => return app.refuse(refusal) }
+    if app.change(next) && o.entrance && edit == .Automatic && app.design.plan.front_entry() is .Some(entry) && entry.room == o.room { app.show_room_panel(.Entrance(entry.door.side)) }
+}
+
+fn App.pick_doorway(mut app: App, other: i32) {
+    app.show_wall(other)
+    let wall = app.wall ?? return
+    app.show_room_panel(.Window { side: wall.side, beside: .Some(other) })
+    app.wall = .Some(wall)
+}
+
+fn App.edit_piece(mut app: App, room: house.Space, edit: PieceEdit) {
+    let sizing = app.interior_view.panel == .Item { sizing: true }
+    let change = with_piece_edit(app.design.plan, room.id, app.interior_view.item, edit) catch { refusal => return app.refuse(refusal) }
+    if !app.change(change.plan) { return }
+    app.interior_view.item = change.item
+    app.show_room_panel(if change.item is .Some(_) { .Item { sizing } } else { .Layout })
+}
+
+fn App.furnish(mut app: App, room: house.Space, swap: bool) {
+    let set = app.design.plan.fittings(room)
+    let group = if app.interior_view.item is .Some(i) && i < set.pieces.len() { set.pieces[i].article.product().group } else { usual_group(room.kind) }
+    app.show_room_panel(.Catalogue { group, swap })
+}
+
+pub fn App.interior(mut app: App, action: InteriorAction) {
+    if action is .PickOpening(o) { return app.show_opening(o) }
+    if action is .Visit(id) { return app.open_room(id) }
+    let room = app.designed_room() ?? return app.show_plan()
+    let offer = std.mem.take(mut app.interior_view.offer)
+    match action {
+        .Show(panel) => app.show_room_panel(panel)
+        .ShowWindows => app.show_room_panel(.Window { side: first_window_side(app.design.plan, room), beside: .None })
+        .ShowEntrance => app.show_room_panel(.Entrance(if app.design.plan.entry_of(room) is .Some(door) { door.side } else { app.design.plan.plot.main_road }))
+        .ShowDecor => app.show_room_panel(.Decor(first_decor_side(app.design.plan, room)))
+        .ShowStyles => {
+            app.interior_view.original = room.decor.clone()
+            app.show_room_panel(.Styles)
+        }
+        .Furnish { swap } => app.furnish(room, swap)
+        .Back => app.step_back()
+        .Done => app.show_plan()
+        .Step { forward } => app.step_room(room, forward)
+        .Look(look) => {
+            app.interior_view.look = look
+            app.interior_view.camera = Camera {}
+        }
+        .Zoom { closer } => {
+            let middle = app.plan_area().center()
+            app.zoom_room(middle, if closer { 1.2 } else { 1.0 / 1.2 })
+        }
+        .Fit => { app.interior_view.camera = Camera {} }
+        .Turn => app.turn_layout(room)
+        .Setup(setup) => app.choose_setup(room, setup)
+        .EnlargeRoom => if offer is .Some(wanted) { app.enlarge_room(room, wanted) }
+        .Finish(finish) => app.choose_finish(room, finish)
+        .Style(palette) => {
+            let decor = room.decor.clone()
+            decor.apply(room.kind, palette.style_for(room.kind))
+            let _ = app.change_room(room.id, decor)
+        }
+        .OriginalStyle => app.restore_style(room)
+        .MatchRooms => app.match_rooms(room)
+        .ResetPositions => {
+            let decor = room.decor.clone()
+            decor.pieces = []
+            app.rearrange(room, decor)
+        }
+        .ClearDoorway => app.clear_doorway(room)
+        .Edit(edit) => app.edit_opening(edit)
+        .PickDoorway(other) => app.pick_doorway(other)
+        .AddDoorway(other) => {
+            app.show_wall(other)
+            app.room(.ToggleDoor)
+            app.pick_doorway(other)
+        }
+        .Piece(edit) => app.edit_piece(room, edit)
+        .PickOpening(_) | .Visit(_) | .PullOpening { .. } | .PullCorner(_) => {}
+    }
+}
+
+pub fn App.interior_length(app: App, field: Field) -> f64 {
+    if app.picked_opening() is .Some(o) { return opening_length(app.design.plan, o, field) }
+    let room = app.designed_room() ?? return 0.0
+    let set = app.design.plan.fittings(room)
+    let item = app.interior_view.item ?? return 0.0
+    if item >= set.pieces.len() { return 0.0 }
+    if field == .ItemWidth { set.pieces[item].size().width } else { set.pieces[item].size().depth }
+}
+
+pub fn App.with_interior_length(app: App, field: Field, feet: f64) -> Outcome fails { Refusal } {
+    let plan = app.design.plan
+    let selected = app.design.selected
+    if app.picked_opening() is .Some(o) { return Outcome { plan: with_opening_size(plan, o, field, feet)?, selected } }
+    let .Interior(id) = app.screen else { fail nothing() }
+    let item = app.interior_view.item ?? fail nothing()
+    Outcome { plan: with_piece_size(plan, id, item, field, feet)?, selected }
+}

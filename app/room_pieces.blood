@@ -1,8 +1,224 @@
 namespace app
 
+@derive(Copy, Eq)
+pub enum PieceEdit {
+    Place { article: house.Article, swap: bool }
+    Turn
+    Copy
+    Remove
+    Colour(Option<house.Palette>)
+    Step { size: Field, more: bool }
+    UsualSize
+    Empty
+}
+
+pub struct PieceChange {
+    pub plan: house.Plan
+    pub item: Option<u64> = .None
+}
+
+pub fn usual_group(kind: house.Kind) -> house.Collection {
+    match kind {
+        .Bedroom => .Sleeping
+        .Dining => .Dining
+        .Office => .Work
+        .Gym => .Fitness
+        .Utility => .Appliances
+        .Garden => .Plants
+        .Balcony | .Terrace => .Patio
+        .Parking => .Vehicles
+        _ => .Seating
+    }
+}
+
+pub fn piece_at(plan: house.Plan, room: house.Space, p: house.Point) -> Option<u64> {
+    let local = room.bounds.local(p, room.facing())
+    let set = plan.fittings(room)
+    let found: Option<u64> = .None
+    let i = set.pieces.len()
+    while i > 0 {
+        i -= 1
+        if !set.pieces[i].bounds.contains(local) { continue }
+        found = .Some(i)
+        if set.pieces[i].article != .WovenRug { break }
+    }
+    found
+}
+
+fn no_space_for(article: house.Article, metric: bool) -> Refusal { Refusal { text: "No space for ${article.name()}  ·  ${article.size().text(metric)}" } }
+
+fn put_piece(mut set: house.Fittings, index: u64, wish: house.Wish, may_turn: bool) -> bool {
+    set.put(index, wish) || (may_turn && set.put(index, house.Wish { turn: (wish.turn + 1) % 4, ..wish }))
+}
+
+fn piece_range(article: house.Article) -> house.SizeRange fails { Refusal } { article.size_range() ?? fail nothing() }
+
+fn stepped_size(piece: house.Fitting, size: Field, more: bool, metric: bool) -> house.Size fails { Refusal } {
+    let range = piece_range(piece.article)?
+    let now = piece.size()
+    let step = (if metric { house.mm(50.0) } else { 1.0 / 6.0 }) * (if more { 1.0 } else { -1.0 })
+    if size == .ItemWidth { house.Size { width: house.limit(now.width + step, range.least.width, range.most.width), depth: now.depth } } else { house.Size { width: now.width, depth: house.limit(now.depth + step, range.least.depth, range.most.depth) } }
+}
+
+fn typed_size(piece: house.Fitting, size: Field, feet: f64, metric: bool) -> house.Size fails { Refusal } {
+    let range = piece_range(piece.article)?
+    let across = size == .ItemWidth
+    let least = if across { range.least.width } else { range.least.depth }
+    let most = if across { range.most.width } else { range.most.depth }
+    if feet < least - house.EPSILON || feet > most + house.EPSILON {
+        fail refused("${if across { "Width" } else { "Depth" }} must be ${house.short_length(least, metric)} to ${house.short_length(most, metric)} for this item.")
+    }
+    let length = house.limit((feet * 304800.0).round() / 304800.0, least, most)
+    let now = piece.size()
+    if across { house.Size { width: length, depth: now.depth } } else { house.Size { width: now.width, depth: length } }
+}
+
+fn resize_piece(mut set: house.Fittings, index: u64, size: house.Size) fails { Refusal } {
+    let piece = set.pieces[index]
+    if !set.put(index, house.Wish { article: piece.article, turn: piece.turn, center: piece.bounds.center(), size: .Some(size), anywhere: true }) {
+        fail refused("That size will not fit. Move another item or try a smaller size.")
+    }
+}
+
+fn stored_pieces(plan: house.Plan, index: u64, set: house.Fittings, item: Option<u64>) -> PieceChange {
+    let next = plan.clone()
+    next.spaces[index].store_pieces(set)
+    PieceChange { plan: next, item }
+}
+
+fn with_new_piece(plan: house.Plan, index: u64, item: Option<u64>, article: house.Article, swap: bool) -> PieceChange fails { Refusal } {
+    let room = plan.spaces[index]
+    let set = plan.fittings(room)
+    let near: Option<house.Fitting> = if item is .Some(i) && i < set.pieces.len() { .Some(set.pieces[i]) } else { .None }
+    let slot = if swap && near is .Some(_) { item ?? set.pieces.len() } else { set.pieces.len() }
+    if slot >= house.PIECE_LIMIT { fail refused("This room is full. Remove a piece to add another.") }
+    let size = room.bounds.size(room.facing())
+    let center = if near is .Some(piece) { piece.bounds.center() } else { house.point(size.width * 0.5, size.depth * 0.5) }
+    let turn = if near is .Some(piece) { piece.turn } else { 0 }
+    if !put_piece(mut set, slot, house.Wish { article, turn, center, size: .Some(article.size()), anywhere: true }, true) { fail no_space_for(article, plan.metric) }
+    stored_pieces(plan, index, set, .Some(slot))
+}
+
+pub fn with_piece_edit(plan: house.Plan, id: i32, item: Option<u64>, edit: PieceEdit) -> PieceChange fails { Refusal } {
+    let index = plan.position(id) ?? fail nothing()
+    let room = plan.spaces[index]
+    if !room.kind.takes_furniture() { fail nothing() }
+    if edit is .Place { article, swap } { return with_new_piece(plan, index, item, article, swap)? }
+    if edit == .Empty {
+        let next = plan.clone()
+        next.spaces[index].decor.pieces = []
+        next.spaces[index].decor.setup = .Unfurnished
+        return PieceChange { plan: next }
+    }
+    let set = plan.fittings(room)
+    let chosen = item ?? fail nothing()
+    if chosen >= set.pieces.len() { fail nothing() }
+    let piece = set.pieces[chosen]
+    let wish = house.Wish { article: piece.article, turn: piece.turn, center: piece.bounds.center(), size: .Some(piece.size()), anywhere: true }
+    match edit {
+        .Turn => if !set.put(chosen, house.Wish { turn: (piece.turn + 1) % 4, ..wish }) { fail no_space_for(piece.article, plan.metric) }
+        .Copy => {
+            let slot = set.pieces.len()
+            if slot >= house.PIECE_LIMIT { fail refused("This room is full. Remove a piece to add another.") }
+            if !put_piece(mut set, slot, house.Wish { center: house.point(wish.center.x + piece.bounds.w + 0.23, wish.center.y), ..wish }, true) { fail no_space_for(piece.article, plan.metric) }
+            set.pieces[slot].colour = piece.colour
+            return stored_pieces(plan, index, set, .Some(slot))
+        }
+        .Remove => {
+            let _ = set.pieces.remove(chosen) catch { _ => piece }
+            return stored_pieces(plan, index, set, .None)
+        }
+        .Colour(colour) => {
+            if piece.colour == colour { fail nothing() }
+            set.pieces[chosen].colour = colour
+        }
+        .Step { size, more } => {
+            let wanted = stepped_size(piece, size, more, plan.metric)?
+            if wanted == piece.size() { fail refused("This is the ${if more { "largest" } else { "smallest" }} size for this item.") }
+            resize_piece(mut set, chosen, wanted)?
+        }
+        .UsualSize => resize_piece(mut set, chosen, piece.article.size())?
+        .Place { .. } | .Empty => {}
+    }
+    stored_pieces(plan, index, set, .Some(chosen))
+}
+
+pub fn with_piece_size(plan: house.Plan, id: i32, item: u64, size: Field, feet: f64) -> house.Plan fails { Refusal } {
+    let index = plan.position(id) ?? fail nothing()
+    let set = plan.fittings(plan.spaces[index])
+    if item >= set.pieces.len() { fail nothing() }
+    resize_piece(mut set, item, typed_size(set.pieces[item], size, feet, plan.metric)?)?
+    stored_pieces(plan, index, set, .Some(item)).plan
+}
+
+fn piece_refusal(set: house.Fittings, index: u64, center: house.Point) -> Refusal {
+    let piece = set.pieces[index]
+    let wanted = house.Rect.around(center, piece.bounds.w, piece.bounds.h)
+    let clear = set.clear
+    let near = house.rect(house.limit(wanted.x, clear.x, clear.right() - wanted.w), house.limit(wanted.y, clear.y, clear.bottom() - wanted.h), wanted.w, wanted.h)
+    let name = piece.article.name()
+    let direct = set.overlapped(index, wanted)
+    let touched = if direct is .Some(_) { direct } else { set.overlapped(index, near) }
+    if touched is .Some(other) {
+        let hit = set.pieces[other].article.name()
+        return Refusal { text: "$name would hit ${if hit == name { "another " } else { "" }}$hit." }
+    }
+    if wanted.center().distance(near.center()) > house.EPSILON { return Refusal { text: "$name is against the wall. It cannot go further." } }
+    Refusal { text: "$name has no clear space there." }
+}
+
+@derive(Copy)
+struct CornerPull {
+    step: f64
+    scale: f64
+}
+
+fn CornerPull.pulled(c: CornerPull, piece: house.Span, clear: house.Span, sizes: house.Span, movement: f64, far: bool) -> house.Span {
+    if movement.abs() * c.scale < 1.0 { return piece }
+    let room = if far { clear.end - piece.start } else { piece.end - clear.start }
+    let length = house.limit(house.snapped(piece.length() + (if far { movement } else { -movement }), c.step), sizes.start, sizes.end.min(room))
+    if far { house.span(piece.start, piece.start + length) } else { house.span(piece.end - length, piece.end) }
+}
+
+fn pull_corner(mut set: house.Fittings, index: u64, corner: u64, quarters: u64, by: house.Point, pull: CornerPull) fails { Refusal } {
+    let piece = set.pieces[index]
+    let range = piece_range(piece.article)?
+    let least = range.least.turned(piece.turn)
+    let most = range.most.turned(piece.turn)
+    let end = house.rect(0.0, 0.0, 1.0, 1.0).local(house.point((corner % 2).to_f64(), (corner / 2).to_f64()), quarters)
+    let across = pull.pulled(piece.bounds.across(), set.clear.across(), house.span(least.width, most.width), by.x, end.x > 0.5)
+    let along = pull.pulled(piece.bounds.along(), set.clear.along(), house.span(least.depth, most.depth), by.y, end.y > 0.5)
+    let next = house.rect(across.start, along.start, across.length(), along.length())
+    if !set.fits(index, next) { fail piece_refusal(set, index, next.center()) }
+    set.pieces[index].bounds = next
+}
+
+pub fn with_piece_pulled(plan: house.Plan, id: i32, item: u64, corner: Option<u64>, by: house.Point, scale: f64) -> house.Plan fails { Refusal } {
+    let index = plan.position(id) ?? fail nothing()
+    let room = plan.spaces[index]
+    let quarters = room.facing()
+    let local = (house.Rect {}).local(by, quarters)
+    let set = plan.fittings(room)
+    if item >= set.pieces.len() || local.x.hypot(local.y) < 0.01 { return plan.clone() }
+    let piece = set.pieces[item]
+    let center = house.point(piece.bounds.mid_x() + local.x, piece.bounds.mid_y() + local.y)
+    if room.kind.has_fittings() {
+        let next = plan.clone()
+        let size = room.bounds.size(quarters)
+        if set.restored { next.spaces[index].decor.pieces = [] }
+        if !next.spaces[index].decor.move_fixture(set, item, center, size.width, size.depth) { fail piece_refusal(set, item, center) }
+        return next
+    }
+    if corner is .Some(c) { pull_corner(mut set, item, c, quarters, local, CornerPull { step: if plan.metric { house.mm(10.0) } else { 1.0 / 48.0 }, scale })? }
+    else if !set.put(item, house.Wish { article: piece.article, turn: piece.turn, center, size: .Some(piece.size()) }) { fail piece_refusal(set, item, center) }
+    stored_pieces(plan, index, set, .Some(item)).plan
+}
+
 pub fn Ui.draw_article(mut ui: Ui, r: house.Rect, article: house.Article, size: house.Size, palette: house.Palette) {
-    let scale = (r.w / size.width).min(r.h / size.depth)
+    let scale = ((r.w - 3.0) / size.width).min((r.h - 3.0) / size.depth)
+    if scale <= 0.0 { return }
     ui.canvas.save()
+    ui.canvas.clip_rect(r.x, r.y, r.w, r.h)
     ui.canvas.translate(r.mid_x() - size.width * scale * 0.5, r.mid_y() - size.depth * scale * 0.5)
     ui.canvas.scale(scale, scale)
     drawings.symbols.draw_product(mut ui.canvas, article, palette.materials(), size)

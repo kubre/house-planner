@@ -1,0 +1,93 @@
+namespace app
+
+const STILL_PASSES: u64 = 64
+const STILL_PIXELS: u64 = 6_000_000
+const PAGE_DETAIL: f64 = 2.0
+const PHOTO_SIDE: f64 = 1920.0
+const PHOTO_AREA: f64 = 2073600.0
+const STILL_NOTICE: str = "Making the picture…"
+
+struct Cover { plan: house.Plan, image: canvas.Image }
+
+struct Still {
+    kind: Option<FileKind>
+    of_cover: bool
+    plan: house.Plan
+    light: LightPicture
+}
+
+fn App.still_of(app: App, view: PictureView, detail: f64, kind: Option<FileKind>, of_cover: bool = false) -> Still {
+    let light = LightPicture.new(light.Limits { pixels: STILL_PIXELS, passes: STILL_PASSES, live: 0.0 })
+    light.show(app.design.plan, view, detail)
+    if app.walk_view.walk is .Some(walk) && !of_cover { light.follow(app.design.plan, walk) }
+    Still { kind, of_cover, plan: app.design.plan.clone(), light: move light }
+}
+
+fn App.known_cover(app: App) -> Option<canvas.Image> {
+    if app.export_view.cover is .Some(cover) && cover.plan == app.design.plan { .Some(cover.image.clone()) } else { .None }
+}
+
+fn App.request_cover(mut app: App, kind: Option<FileKind>) {
+    let plan = app.design.plan
+    if plan.spaces.is_empty() { return }
+    let underway = std.mem.take(mut app.export_view.still)
+    if move underway is .Some(still) && still.of_cover && still.plan == plan {
+        if kind is .Some(_) { still.kind = kind }
+        app.export_view.still = .Some(move still)
+        return
+    }
+    let scope: ModelScope = if plan.plot.is_flat() { .Floor } else { .Street }
+    let picture = model.Picture { scope: if plan.plot.is_flat() { .Floor { level: 0 } } else { .Street } }
+    let whole = house.rect(0.0, 0.0, drawings.PAGE_WIDTH, drawings.VIEW_HEIGHT)
+    let camera = picture.camera(plan, facing_road(plan, scope), model.Frame { width: whole.w, height: whole.h, clear: whole })
+    app.export_view.still = .Some(app.still_of(PictureView { picture, camera, area: whole }, PAGE_DETAIL, kind, true))
+}
+
+fn App.save_with_cover(mut app: App, kind: FileKind) needs { std.sys.Clock } {
+    let cover = app.known_cover()
+    if cover is .Some(_) || app.design.plan.spaces.is_empty() { return app.make_file(kind, app.design.plan.clone(), cover) }
+    app.request_cover(.Some(kind))
+    app.tell(STILL_NOTICE)
+}
+
+fn App.view_title(app: App) -> str {
+    let plan = app.design.plan
+    let scope = if app.screen is .Model { app.model_view.scope } else { ModelScope.Floor }
+    match scope {
+        .Street => "Street view"
+        .House => "Exterior concept"
+        .Floors => "3D view   /   All floors"
+        .Floor => if plan.plot.is_flat() { "3D view" } else { "3D view   /   ${plan.floor_title(app.design.floor)}" }
+    }
+}
+
+fn App.page_view(app: App) -> PictureView {
+    let whole = house.rect(0.0, 0.0, drawings.PAGE_WIDTH, drawings.VIEW_BOTTOM - drawings.VIEW_TOP)
+    let picture = if app.screen is .Model { app.model_picture() } else { model.Picture { scope: .Floor { level: app.design.floor }, furniture: app.preferences.furniture } }
+    let turned = if app.screen is .Model { app.model_view.orbit } else { facing_road(app.design.plan, .Floor) }
+    let orbit = model.Orbit { azimuth: turned.azimuth, tilt: turned.tilt }
+    PictureView { picture, camera: picture.camera(app.design.plan, orbit, model.Frame { width: whole.w, height: whole.h, clear: whole }), area: whole }
+}
+
+fn App.begin_still(mut app: App, kind: FileKind) {
+    let view = if kind == .Photo { app.picture_view() ?? return } else { app.page_view() }
+    let detail = if kind == .Photo { (PHOTO_SIDE / view.area.w.max(view.area.h)).min((PHOTO_AREA / view.area.area()).sqrt()) } else { PAGE_DETAIL }
+    app.export_view.still = .Some(app.still_of(view, detail, .Some(kind)))
+    app.tell(STILL_NOTICE)
+}
+
+pub fn App.advance_still(mut app: App, budget: f32) -> bool needs { std.tasks.Tasks, std.sys.Clock } {
+    let taken = std.mem.take(mut app.export_view.still)
+    let .Some(still) = move taken else { return false }
+    if !still.light.advance(budget).done {
+        let quiet = still.kind is .Some(_) && app.message is .None
+        app.export_view.still = .Some(move still)
+        if quiet { app.tell(STILL_NOTICE) }
+        return quiet
+    }
+    let image = still.light.take_image()
+    if still.of_cover { app.show_cover(still.plan, image) }
+    if still.kind is .Some(kind) { app.make_file(kind, still.plan, .Some(image.clone())) }
+    if still.of_cover { app.export_view.cover = .Some(Cover { plan: still.plan.clone(), image: move image }) }
+    true
+}

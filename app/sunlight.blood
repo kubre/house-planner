@@ -1,0 +1,153 @@
+namespace app
+
+const SUNLIGHT_SIZE: f64 = 560.0
+const FLOOR_LIFT: f64 = 0.3
+
+pub struct Sunlight {
+    plan: Option<house.Plan> = .None
+    floor: i32 = 0
+    furnished: bool = true
+    night: bool = false
+    image: canvas.Image = canvas.Image {}
+    rooms: Vec<(i32, f64)> = []
+}
+
+fn shadow(p: simd<f32, 4>, sun: simd<f32, 4>, base: f32) -> house.Point {
+    let reach = (p.z() - base) / sun.z()
+    house.point((p.x() - sun.x() * reach).to_f64(), (p.y() - sun.y() * reach).to_f64())
+}
+
+fn shadow_outline(face: light.Face, sun: simd<f32, 4>, base: f32) -> Vec<house.Point> {
+    let a = face.corner
+    let b = a + face.across
+    let d = a + face.up
+    let c = b + face.up
+    let half = light.vec3(0.5, 0.5, 0.5)
+    let corners = if face.paint.finish == .Leaf { [(a + b) * half, (b + c) * half, (c + d) * half, (d + a) * half] } else { [a, b, if face.quad { c } else { d }, d] }
+    let points: Vec<house.Point> = []
+    for i in 0..corners.len() {
+        let from = corners[i]
+        let to = corners[(i + 1) % corners.len()]
+        let above = from.z() >= base
+        if above { points.push(shadow(from, sun, base)) }
+        if above != (to.z() >= base) {
+            let part = (base - from.z()) / (to.z() - from.z())
+            points.push(shadow(from + (to - from) * light.vec3(part, part, part), sun, base))
+        }
+    }
+    points
+}
+
+fn turned_area(points: [house.Point]) -> f64 {
+    let sum: f64 = 0.0
+    for i in 0..points.len() {
+        let a = points[i]
+        let b = points[(i + 1) % points.len()]
+        sum += a.x * b.y - b.x * a.y
+    }
+    sum * 0.5
+}
+
+fn falls_on(points: [house.Point], land: house.Rect) -> bool {
+    points.any({ p => p.x > 0.0 }) && points.any({ p => p.x < land.w }) && points.any({ p => p.y > 0.0 }) && points.any({ p => p.y < land.h })
+}
+
+fn shade(plan: house.Plan, floor: i32, furnished: bool, scale: f64) -> canvas.Image {
+    let land = plan.plot.land()
+    let c = canvas.Canvas.new((land.w * scale).ceil().to_u64(), (land.h * scale).ceil().to_u64())
+    let above = light.Camera { x: land.mid_x().to_f32(), y: land.mid_y().to_f32(), z: 0.0, sine: 0.0, cosine: 1.0, rise: 1.0, run: 0.0, scale: 1.0, offset_x: 0.0, offset_y: 0.0, perspective: true }
+    let built = (model.Picture { scope: .Inside { level: floor }, furniture: furnished }).build(plan, above)
+    let base = (house.STOREY_HEIGHT * floor.to_f64() + FLOOR_LIFT).to_f32()
+    let smallest = 0.25 / (scale * scale)
+    c.scale(scale, scale)
+    for i in 0..built.scene.mesh.faces.len() {
+        let face = built.scene.mesh.faces[i]
+        let subject = built.model.subject(i)
+        let is_clear = face.paint.finish == .Glass && !(subject is .Wall { .. })
+        let is_scenery = subject is .Nothing && !land.contains(house.point(face.corner.x().to_f64(), face.corner.y().to_f64()))
+        if is_clear || is_scenery { continue }
+        let points = shadow_outline(face, built.scene.sun, base)
+        let area = turned_area(points)
+        if area.abs() < smallest || !falls_on(points, land) { continue }
+        for j in 0..points.len() {
+            let p = points[if area > 0.0 { j } else { points.len() - 1 - j }]
+            if j == 0 { c.move_to(p.x, p.y) } else { c.line_to(p.x, p.y) }
+        }
+        c.close()
+    }
+    c.fill(canvas.rgb(0))
+    move c.image
+}
+
+fn sunlit(shade: u32) -> f64 { 1.0 - (shade >> 24).to_f64() / 255.0 }
+
+fn mixed(shade: f64, sun: f64, lit: f64) -> u32 { (shade + lit * (sun - shade) + 0.5).to_u32() }
+
+fn sunlight_color(lit: f64) -> u32 { mixed(44.0, 160.0, lit) << 24 | mixed(8.0, 160.0, lit) << 16 | mixed(17.0, 108.0, lit) << 8 | 25 }
+
+fn sunlit_area(image: canvas.Image, r: house.Rect, scale: f64) -> Option<f64> {
+    let left = (r.x * scale).round().to_u64()
+    let right = (r.right() * scale).round().to_u64()
+    let top = (r.y * scale).round().to_u64()
+    let bottom = (r.bottom() * scale).round().to_u64()
+    if right < left + 3 || bottom < top + 3 { return .None }
+    let sum: f64 = 0.0
+    for y in top..bottom { for x in left..right { sum += sunlit(image.pixels[y * image.width + x]) } }
+    .Some(sum / (scale * scale))
+}
+
+fn sunlight_on(plan: house.Plan, floor: i32, furnished: bool) -> Sunlight {
+    let rooms = [s.id for s in plan.spaces if s.floor == floor && s.kind != .Stairs]
+    let known = Sunlight { plan: .Some(plan.clone()), floor, furnished }
+    if plan.plot.sun.sun().elevation <= 0.0 {
+        known.night = true
+        known.rooms = [(id, 0.0) for id in rooms]
+        return known
+    }
+    let land = plan.plot.land()
+    let scale = SUNLIGHT_SIZE / land.longer()
+    let image = shade(plan, floor, furnished, scale)
+    for id in rooms {
+        let room = plan.space(id) ?? continue
+        if sunlit_area(image, plan.clear_inside(room), scale) is .Some(area) { known.rooms.push((id, area)) }
+    }
+    for i in 0..image.pixels.len() { image.pixels[i] = sunlight_color(sunlit(image.pixels[i])) }
+    known.image = image
+    known
+}
+
+pub fn App.prepare_sunlight(mut app: App) {
+    if !app.studies_sun() { return }
+    let known = app.sunlight
+    let furnished = app.preferences.furniture
+    if known.plan is .Some(plan) && known.floor == app.design.floor && known.furnished == furnished && plan == app.design.plan { return }
+    app.sunlight = sunlight_on(app.design.plan, app.design.floor, furnished)
+}
+
+pub fn App.draw_sunlight(app: App, mut ui: Ui, view: View) {
+    if !app.studies_sun() { return }
+    let plan = app.design.plan
+    let land = view.rect(plan.plot.land())
+    ui.canvas.save()
+    if app.design.floor == 0 { ui.outline(view.points(plan.plot.outline(.Land))) }
+    else {
+        for s in plan.spaces {
+            if s.floor != app.design.floor { continue }
+            let r = view.rect(s.bounds)
+            ui.canvas.rect(r.x, r.y, r.w, r.h)
+        }
+    }
+    ui.canvas.clip()
+    if app.sunlight.night { ui.fill(land, canvas.rgb(0x203757).fade(0.34)) } else { ui.canvas.draw_image(app.sunlight.image, land.x, land.y, land.w, land.h) }
+    ui.canvas.restore()
+}
+
+pub fn App.sun_note(app: App, room: house.Space) -> Option<RoomNote> {
+    if !app.studies_sun() { return .None }
+    let found = app.sunlight.rooms.find({ known => known.0 == room.id })?
+    if found.1 < 0.01 { return .Some(RoomNote { text: "Shade" }) }
+    let plan = app.design.plan
+    let amount = found.1 * plan.unit() * plan.unit()
+    let text = if amount < 0.05 { "<0.1" } else { house.number_text(amount, 1) }
+    .Some(RoomNote { text: "$text ${if plan.metric { "m²" } else { "ft²" }} sun", color: canvas.rgb(0x83490c), lit: true })
+}

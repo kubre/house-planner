@@ -1,0 +1,142 @@
+namespace app
+
+const NEAR_ROAD: f64 = 6.5
+const MAP_ROAD: canvas.Color = canvas.Color { argb: 0xff63727a }
+const MAP_LAND: canvas.Color = canvas.Color { argb: 0xff475d57 }
+const MAP_ROUTE: canvas.Color = canvas.Color { argb: 0xff69d8ce }
+
+fn shows_whole_road(plan: house.Plan, side: house.Side, walk: model.Walk) -> bool {
+    if plan.spaces.is_empty() { return true }
+    let leaves = walk.room is .None || (!walk.route.is_empty() && !plan.plot.contains(walk.route[0], .Land))
+    leaves && plan.plot.road_approach(side) is .Some(_)
+}
+
+fn map_reach(plan: house.Plan, walk: model.Walk) -> [f64; 4] {
+    let plot = plan.plot
+    let reach: [f64; 4] = [0.0; 4]
+    if walk.level > 0 || plot.is_flat() { return reach }
+    for side in house.SIDES {
+        if !plot.on_road(side) { continue }
+        let edge = plot.site_edge(side)
+        let road = plot.edge(side).road_width
+        let seen = NEAR_ROAD.max(-edge.local(walk.position).y)
+        if !walk.route.is_empty() { seen = seen.max(-edge.local(walk.route[0]).y) }
+        let whole = shows_whole_road(plan, side, walk)
+        reach[side.index()] = if whole { road } else { road.min(seen) }
+        if whole && plot.road_approach(side) is .Some(approach) { reach[approach.side.index()] = approach.length }
+    }
+    reach
+}
+
+fn App.map_view(app: App) -> Option<View> {
+    let walk = app.walk_view.walk?
+    if app.walk_view.hides_map { return .None }
+    let plan = app.design.plan
+    let area = app.walk_area()
+    let side = house.limit(area.w * 0.163, 172.0, 248.0)
+    let r = house.rect(area.right() - side - 18.0, area.y + 17.0, side, side + 19.0)
+    let reach = map_reach(plan, walk)
+    let width = plan.plot.width + reach[1] + reach[3]
+    let depth = plan.plot.depth() + reach[0] + reach[2]
+    let scale = ((r.w - 26.0) / width).min((r.h - 49.0) / depth)
+    .Some(View { area: r, scale, origin: house.point(r.mid_x() + (reach[3] - width * 0.5) * scale, r.mid_y() + (reach[0] - depth * 0.5) * scale - 10.0) })
+}
+
+fn road_surface(plot: house.Plot, side: house.Side, start: f64, end: f64, depth: f64) -> Vec<house.Point> {
+    let edge = plot.site_edge(side);
+    [edge.at(start, 0.0), edge.at(end, 0.0), edge.at(end, -depth), edge.at(start, -depth)]
+}
+
+fn approach_surface(plot: house.Plot, side: house.Side, a: house.RoadApproach, start: f64, depth: f64) -> Vec<house.Point> {
+    let edge = plot.site_edge(side)
+    let near: Vec<house.Point> = [house.point(start, 0.0)]
+    for i in 0u64..9 {
+        let d = if i == 8 { a.length } else { a.bend_length() * i.to_f64() / 7.0 - a.offset }
+        near.push(house.point(edge.length + d, a.inset(d)))
+    }
+    let count = near.len()
+    for i in 0..count { near.push(house.point(near[count - 1 - i].x, depth - near[count - 1 - i].y)) }
+    [edge.at(if a.side == side.next() { p.x } else { edge.length - p.x }, -p.y) for p in near]
+}
+
+fn corner_reach(plot: house.Plot, side: house.Side, reach: [f64; 4]) -> f64 { if plot.shape == .Taper || !plot.on_road(side) { 0.0 } else { reach[side.index()] } }
+
+fn Ui.draw_map_roads(mut ui: Ui, plan: house.Plan, map: View, walk: model.Walk) {
+    let plot = plan.plot
+    let reach = map_reach(plan, walk)
+    for side in house.SIDES {
+        let depth = reach[side.index()]
+        if depth <= 0.0 || !plot.on_road(side) { continue }
+        let approach: Option<house.RoadApproach> = if shows_whole_road(plan, side, walk) { plot.road_approach(side) } else { .None }
+        let surface = if approach is .Some(a) { approach_surface(plot, side, a, -corner_reach(plot, a.side.turned(2), reach), depth) }
+            else { road_surface(plot, side, -corner_reach(plot, side.previous(), reach), plot.site_edge(side).length + corner_reach(plot, side.next(), reach), depth) }
+        ui.polygon(map.points(surface), MAP_ROAD)
+    }
+}
+
+fn App.draw_walk_map(app: App, mut ui: Ui, map: View, walk: model.Walk) {
+    let plan = app.design.plan
+    let r = map.area
+    ui.fill(r, DARK.fade(0.94), 4.0)
+    ui.frame(r, canvas.rgb(0xb6c9d0).fade(0.66), 1.0, 4.0)
+    ui.canvas.save()
+    ui.canvas.clip_rect(r.x, r.y, r.w, r.h)
+    ui.draw_map_roads(plan, map, walk)
+    let land = map.points(plan.plot.outline(.Land))
+    ui.polygon(land, MAP_LAND)
+    ui.polygon_edge(land, canvas.rgb(0x9eafa7), 1.0)
+    if plan.spaces.is_empty() && land.len() == house.SIDES.len() {
+        for i in 0..land.len() { if plan.plot.is_layout_edge(house.SIDES[i]) { ui.line(land[i], land[(i + 1) % land.len()], canvas.rgb(0xff8875), 2.0) } }
+    }
+    if plan.spaces.is_empty() && plan.plot.has_setbacks() {
+        ui.canvas.dash(3.0, 2.0)
+        ui.polygon_edge(map.points(plan.plot.outline(.Buildable)), canvas.rgb(0xffbf45), 1.0)
+        ui.canvas.solid()
+    }
+    for room in plan.spaces {
+        if room.floor != walk.level || room.kind == .Cutout { continue }
+        let place = map.rect(room.bounds)
+        let here = walk.room == .Some(room.id)
+        ui.fill(place, canvas.rgb(if here { 0x56aaa9 } else { room.kind.traits().fill }))
+        ui.frame(place, DARK, 1.5)
+        if place.w > 30.0 && place.h > 15.0 && !here { ui.words(room.title(), place.mid_x(), place.mid_y(), Words { size: 10.0, color: DARK, bold: true, align: 0.5, fit: place.w - 5.0 }) }
+    }
+    for passage in walk.way.passages {
+        let door = passage.door
+        let half = door.width * 0.42
+        let step = if door.upright { house.point(0.0, half) } else { house.point(half, 0.0) }
+        ui.line(map.at(house.point(door.center.x - step.x, door.center.y - step.y)), map.at(house.point(door.center.x + step.x, door.center.y + step.y)), if passage.other is .Some(_) { PAPER } else { MAP_ROUTE }, 2.5)
+    }
+    ui.draw_map_route(map, walk)
+    ui.draw_map_person(map.at(walk.position), walk.yaw)
+    ui.canvas.restore()
+    let verb = if app.touch { "Tap" } else { "Click" }
+    ui.words(if plan.spaces.is_empty() { "$verb the map to walk" } else { "$verb a room to visit it" }, r.mid_x(), r.bottom() - 16.0, Words { size: 12.0, color: PAPER, bold: true, align: 0.5, fit: r.w - 15.0 })
+}
+
+fn Ui.draw_map_route(mut ui: Ui, map: View, walk: model.Walk) {
+    let from = map.at(walk.position)
+    let i = walk.route.len()
+    if i == 0 { return }
+    while i > 0 {
+        i -= 1
+        let to = map.at(walk.route[i])
+        ui.line(from, to, DARK, 3.5)
+        ui.line(from, to, MAP_ROUTE, 2.0)
+        from = to
+    }
+    ui.dot(from, 4.6, DARK)
+    ui.dot(from, 3.0, MAP_ROUTE)
+}
+
+fn Ui.draw_map_person(mut ui: Ui, at: house.Point, yaw: f64) {
+    let color = canvas.rgb(0x007395)
+    ui.canvas.save()
+    ui.canvas.translate(at.x, at.y)
+    ui.canvas.rotate(yaw)
+    ui.polygon([house.point(0.0, 0.0), house.point(-13.0, -20.0), house.point(13.0, -20.0)], color.fade(0.4))
+    ui.dot(house.Point {}, 6.0, PAPER)
+    ui.dot(house.Point {}, 4.5, color)
+    ui.line(house.point(0.0, -2.0), house.point(0.0, -9.0), PAPER, 2.2)
+    ui.canvas.restore()
+}

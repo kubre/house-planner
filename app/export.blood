@@ -1,7 +1,7 @@
 namespace app
 
 @derive(Copy, Eq)
-pub enum FileKind { Document, Cad, Presentation, FloorPicture, HousePicture, Plan }
+pub enum FileKind { Document, Cad, Presentation, FloorPicture, HousePicture, Photo, Plan }
 
 @derive(Copy, Eq)
 pub enum ExportAction { Menu, Save(FileKind) }
@@ -12,6 +12,8 @@ pub struct ExportView {
     open: bool = false
     kind: FileKind = .Document
     file: Option<SavedFile> = .None
+    cover: Option<Cover> = .None
+    still: Option<Still> = .None
 }
 
 struct ExportRow { format: str, title: str, detail: str, action: Option<Action> }
@@ -25,6 +27,7 @@ fn FileKind.saved_text(kind: FileKind) -> str {
         .Presentation => "Presentation saved to Downloads."
         .FloorPicture => "Floor image saved to Downloads."
         .HousePicture => "3D image saved to Downloads."
+        .Photo => "Photo saved to Downloads."
         .Plan => "Editable plan saved to Downloads. Open it from My plans."
     }
 }
@@ -34,6 +37,7 @@ fn App.file_name(app: App, kind: FileKind) -> str {
     let view = match kind {
         .Presentation => " - Presentation"
         .HousePicture => " - 3D"
+        .Photo => " - Photo"
         .FloorPicture => if plan.plot.is_flat() { " - Plan" } else if plan.spaces.is_empty() { " - Site" } else { " - ${plan.level_name(app.design.floor)}" }
         _ => ""
     }
@@ -45,24 +49,31 @@ fn App.file_name(app: App, kind: FileKind) -> str {
     "${if title == "" { "House plan" } else { title }}$view.${kind.extension()}"
 }
 
-fn App.file_bytes(app: App, kind: FileKind) -> Vec<u8> needs { std.sys.Clock } {
-    let plan = app.design.plan
+fn App.file_bytes(app: App, kind: FileKind, plan: house.Plan, view: Option<canvas.Image>) -> Vec<u8> needs { std.sys.Clock } {
     let furnished = app.preferences.furniture
     match kind {
-        .Document => if app.sheets_view.document is .Some(document) { document.pdf() } else { drawings.document(plan, drawings.issue_date(), .None, furnished).pdf() }
+        .Document => if app.sheets_view.document is .Some(document) { document.pdf() } else { drawings.document(plan, drawings.issue_date(), view, furnished).pdf() }
         .Cad => std.bytes.of_str(drawings.cad_file(plan))
         .Plan => std.bytes.of_str(plan.to_text())
         .FloorPicture => drawings.plan_picture(plan, app.design.floor, drawings.PlanStyle { furnished }).png()
-        .Presentation | .HousePicture => drawings.cover_picture(plan).png()
+        .Presentation => drawings.cover_picture(plan, view).png()
+        .HousePicture => if view is .Some(image) { drawings.view_picture(plan, app.view_title(), image).png() } else { [] }
+        .Photo => if view is .Some(image) { image.png() } else { [] }
     }
+}
+
+fn App.make_file(mut app: App, kind: FileKind, plan: house.Plan, view: Option<canvas.Image>) needs { std.sys.Clock } {
+    app.export_view.kind = kind
+    app.export_view.file = .Some(SavedFile { name: app.file_name(kind), bytes: app.file_bytes(kind, plan, view) })
 }
 
 fn App.export(mut app: App, action: ExportAction) needs { std.sys.Clock } {
     match action {
         .Menu => { app.export_view.open = true }
-        .Save(kind) => {
-            app.export_view.kind = kind
-            app.export_view.file = .Some(SavedFile { name: app.file_name(kind), bytes: app.file_bytes(kind) })
+        .Save(kind) => match kind {
+            .Document | .Presentation => app.save_with_cover(kind)
+            .HousePicture | .Photo => app.begin_still(kind)
+            _ => app.make_file(kind, app.design.plan.clone(), .None)
         }
     }
 }

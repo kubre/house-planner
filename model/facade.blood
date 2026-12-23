@@ -10,11 +10,11 @@ const SILL_DEPTH: f64 = 0.58
 const PROJECTION: f64 = 1.33
 const ROOF_GUARD: f64 = 3.3
 
-fn plaster_colour(f: house.Finish) -> u32 {
+pub fn plaster_colour(f: house.Finish) -> u32 {
     match f { .Ivory => 0xfff8e9, .Clay => 0xe49a72, .Slate => 0x849aa2, .Sandstone => 0xd3bb97, .Laurel => 0x8e9d83, .Charcoal => 0x494f56 }
 }
 
-fn roof_colour(a: house.Appearance) -> u32 {
+pub fn roof_colour(a: house.Appearance) -> u32 {
     match a.cover {
         .Zinc => 0x384958
         .Tile => 0xae5940

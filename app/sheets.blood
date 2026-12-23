@@ -26,12 +26,23 @@ fn small_picture(page: canvas.Page) -> canvas.Image {
 }
 
 fn App.open_sheets(mut app: App) needs { std.sys.Clock } {
-    let document = drawings.document(app.design.plan, drawings.issue_date(), .None, app.preferences.furniture)
+    let cover = app.known_cover()
+    let document = drawings.document(app.design.plan, drawings.issue_date(), cover, app.preferences.furniture)
     let pictures = [small_picture(page) for page in document.pages]
     app.show_plan()
     app.sheets_view = SheetsView { document: .Some(document), pictures }
     app.scroll = 0.0
     app.screen = .Sheets
+    if cover is .None { app.request_cover(.None) }
+}
+
+fn App.show_cover(mut app: App, plan: house.Plan, image: canvas.Image) {
+    let .Some(document) = std.mem.take(mut app.sheets_view.document) else { return }
+    if app.design.plan == plan {
+        document.show_view(plan, image)
+        app.sheets_view.pictures[0] = small_picture(document.pages[0])
+    }
+    app.sheets_view.document = .Some(document)
 }
 
 fn App.sheet_area(app: App) -> house.Rect { house.rect(SHEET_LIST, HEADER_HEIGHT, app.width - SHEET_LIST, app.height - HEADER_HEIGHT) }

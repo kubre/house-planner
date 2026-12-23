@@ -250,6 +250,7 @@ pub struct FloorStyle {
     pub furnished: bool = true
     pub pictured: bool = false
     pub selected: Option<i32> = .None
+    pub openings: bool = false
 }
 
 pub fn Ui.draw_floor(mut ui: Ui, plan: house.Plan, floor: i32, view: View, style: FloorStyle = FloorStyle {}) {
@@ -272,6 +273,10 @@ pub fn Ui.draw_floor(mut ui: Ui, plan: house.Plan, floor: i32, view: View, style
         let walls = plan.walls(room, door, true)
         if !style.pictured && style.furnished && room.kind == .Bath { ui.draw_shower(room, walls, view) }
         ui.draw_walls(room.bounds, walls, view, WallMarks { shared_edge: !plan.plot.is_flat() })
+        if style.openings {
+            ui.window_targets(room, walls, view)
+            if entry is .Some(e) && e.room == room.id { ui.entrance_target(e, view) }
+        }
     }
     ui.draw_doors(plan, floor, view, style.selected)
     if entry is .Some(e) { ui.draw_entrance(plan, e.door, view) }

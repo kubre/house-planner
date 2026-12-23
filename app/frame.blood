@@ -54,6 +54,7 @@ pub fn App.draw(mut app: App, mut ui: Ui) {
         if app.screen is .Plan { app.draw_edit_marks(mut ui) }
         app.draw_dialog(mut ui)
     }
+    if app.homes_view.picker is .Some(picker) { app.draw_picker(mut ui, picker) }
     if app.export_view.open { app.draw_export_menu(mut ui) }
     app.draw_message(mut ui)
     app.draw_drag_problem(mut ui)

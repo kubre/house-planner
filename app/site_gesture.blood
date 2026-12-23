@@ -52,8 +52,11 @@ pub fn App.press_site(mut app: App, at: house.Point, button: window.Button) {
     if !app.plan_area().contains(at) { return }
     if button != .Left { return app.press_workspace(at, button) }
     if app.site_view.tab == .Yard && app.yard_at(at) is .Some(side) { return app.site(.PickYard(side)) }
+    let room = app.room_at(at)
+    let drawn = app.diagram_view() is .Some(_)
     app.back_to_plan()
-    if app.screen is .Plan && app.room_at(at) is .Some(_) { app.press_workspace(at, button) }
+    let id = room ?? return
+    if drawn { app.pick_room(id) } else if app.screen is .Plan { app.press_workspace(at, button) }
 }
 
 pub fn App.leave_dial(mut app: App) -> bool {
@@ -82,4 +85,3 @@ fn nearest_side(plot: house.Plot, p: house.Point) -> house.Side {
     if x.abs() > y.abs() { if x > 0.0 { .Right } else { .Left } } else if y > 0.0 { .Front } else { .Back }
 }
 
-pub fn App.site_cursor(app: App, at: house.Point) -> Option<window.Cursor> { if app.yard_at(at) is .Some(_) { .Some(.Link) } else { .None } }

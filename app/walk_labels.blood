@@ -1,0 +1,81 @@
+namespace app
+
+const LAYOUT_EDGE: canvas.Color = canvas.Color { argb: 0xffac382b }
+
+struct EdgeLabel { at: house.Point, title: str, length: str, color: canvas.Color, upright: bool }
+
+fn edge_title(plot: house.Plot, side: house.Side) -> str {
+    let number = plot.edge(side).plot_number
+    if plot.is_layout_edge(side) { "Layout edge" } else if !plot.on_road(side) && number != 0 { "By plot $number" } else { side.title() }
+}
+
+fn App.edge_labels(app: App, view: PictureView) -> Vec<EdgeLabel> {
+    let plan = app.design.plan
+    let plot = plan.plot
+    let corners = plot.outline(.Land)
+    let shown = view.area.inset(4.0)
+    let camera = view.camera
+    let labels: Vec<EdgeLabel> = []
+    for i in 0..corners.len() {
+        let a = corners[i]
+        let b = corners[(i + 1) % corners.len()]
+        let middle = model.point_in_picture(camera, house.point((a.x + b.x) * 0.5, (a.y + b.y) * 0.5), 0.03) ?? continue
+        let at = house.point(view.area.x + middle.x, view.area.y + middle.y)
+        if !shown.contains(at) { continue }
+        let across = (b.x - a.x) * camera.cosine.to_f64() - (b.y - a.y) * camera.sine.to_f64()
+        let down = (b.x - a.x) * camera.sine.to_f64() + (b.y - a.y) * camera.cosine.to_f64()
+        let known = corners.len() == house.SIDES.len()
+        labels.push(EdgeLabel {
+            at
+            title: if known { edge_title(plot, house.SIDES[i]) } else { "" }
+            length: house.site_length(a.distance(b), plan.metric)
+            color: if known && plot.is_layout_edge(house.SIDES[i]) { LAYOUT_EDGE } else { ACCENT }
+            upright: !camera.perspective && across.abs() < down.abs()
+        })
+    }
+    labels
+}
+
+fn EdgeLabel.boxes(l: EdgeLabel, area: house.Rect, size: f64, gap: f64) -> [house.Rect; 6] {
+    let w = canvas.text_width(l.length, size + 1.0, true).max(canvas.text_width(l.title, size, true)) + 18.0
+    let h = if l.title == "" { size + 12.0 } else { 2.0 * size + 13.0 }
+    let shift = house.limit((l.at.x - area.mid_x()) * 0.2, -22.0, 22.0)
+    let left = house.limit(l.at.x + shift - w * 0.5, area.x + 5.0, area.right() - w - 5.0)
+    let above = house.rect(left, l.at.y - gap - h, w, h)
+    let below = house.rect(left, l.at.y + gap, w, h)
+    let before = house.rect(l.at.x - gap - w, l.at.y - h * 0.5, w, h)
+    let after = house.rect(l.at.x + gap, l.at.y - h * 0.5, w, h)
+    let (first, second) = if l.at.y > area.mid_y() { (below, above) } else { (above, below) }
+    let (outer, inner) = if l.at.x > area.mid_x() { (after, before) } else { (before, after) }
+    if l.upright { [outer, first, second, inner, above, below] } else { [first, outer, second, inner, above, below] }
+}
+
+fn App.draw_edge_labels(app: App, mut ui: Ui, view: PictureView, walk: model.Walk) {
+    let area = view.area
+    let size = if area.w < 660.0 { 11.0 } else { 13.0 }
+    let taken = [t.area for t in ui.targets]
+    if app.map_view() is .Some(map) { taken.push(map.area) }
+    if walk.viewpoint == .Person {
+        let height = model.PERSON_HEIGHT * view.camera.scale.to_f64()
+        taken.push(house.Rect.around(house.point(area.x + view.camera.offset_x.to_f64(), area.y + view.camera.offset_y.to_f64()), height * 0.45, height))
+    }
+    let shown = area.inset(4.0)
+    for label in app.edge_labels(view) {
+        let near = house.Rect.around(label.at, 8.0, 8.0)
+        if taken.any({ r => r.overlaps(near) }) { continue }
+        for box in label.boxes(area, size, if walk.viewpoint == .Eyes && size > 12.0 { 26.0 } else { 15.0 }) {
+            let clear = box.inset(-5.0)
+            if box.x < shown.x || box.right() > shown.right() || box.y < shown.y || box.bottom() > shown.bottom() || taken.any({ r => r.overlaps(clear) }) { continue }
+            taken.push(box)
+            ui.line(label.at, box.center(), PAPER, 3.0)
+            ui.line(label.at, box.center(), label.color, 1.35)
+            ui.dot(label.at, 3.7, PAPER)
+            ui.dot(label.at, 2.4, label.color)
+            ui.fill(box, PAPER, 4.0)
+            ui.frame(box, label.color, 1.0, 4.0)
+            if label.title != "" { ui.words(label.title, box.mid_x(), box.y + size * 0.5 + 5.0, Words { size, color: label.color, bold: true, align: 0.5 }) }
+            ui.words(label.length, box.mid_x(), box.bottom() - size * 0.5 - 6.0, Words { size: size + 1.0, bold: true, align: 0.5 })
+            break
+        }
+    }
+}

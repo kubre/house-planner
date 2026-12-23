@@ -2,6 +2,7 @@ namespace app
 
 fn App.escape(mut app: App) needs { window.Storage, std.sys.Clock } {
     if app.export_view.open { return app.export_view.open = false }
+    if app.homes_view.picker is .Some(_) { return app.act_on_floors(.Close) }
     if app.leave_dial() { return }
     if app.entry is .Some(_) && app.drag is .None && !(app.screen is .Places) {
         app.entry = .None
@@ -53,6 +54,7 @@ fn App.command_key(mut app: App, key: window.Key, shift: bool) needs { window.St
 pub fn App.key(mut app: App, key: window.Key, command: bool, shift: bool, repeat: bool) needs { window.Storage, std.sys.Clock } {
     if command && key == .Character('s') { return if !repeat { app.save_version() } }
     if key == .Escape { return app.escape() }
+    if app.homes_view.picker is .Some(_) { return }
     if command { return app.command_key(key, shift) }
     if app.screen is .Places && app.places_key(key) { return }
     if app.entry is .Some(_) { return app.entry_key(key) }

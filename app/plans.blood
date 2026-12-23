@@ -1,0 +1,164 @@
+namespace app
+
+const SHELF_PAGE: u64 = 6
+const FILE_DATE: str = "%d %b %Y, %H:%M"
+
+@derive(Copy, Eq, std.Enum)
+pub enum Shelf { Saved, Examples, History }
+
+@derive(Copy, Eq)
+pub enum PlansAction {
+    Show(Shelf)
+    Page(u64)
+    Open(u64)
+    Compare(u64)
+    CompareFloor(i32)
+    EndCompare
+    NewPlan
+    NewFlat
+    Close
+}
+
+priv struct ShelfCard {
+    caption: str
+    plan: house.Plan
+    readable: bool
+}
+
+fn ShelfCard.of(move caption: str, move plan: Option<house.Plan>) -> ShelfCard {
+    let readable = plan is .Some(_)
+    ShelfCard { caption, readable, plan: plan ?? house.Plan {} }
+}
+
+pub struct PlansView {
+    pub shelf: Shelf = .Saved
+    pub compared: Option<u64> = .None
+    pub floor: i32 = 0
+    page: u64 = 0
+    stored: u64 = 0
+    cards: Vec<ShelfCard> = []
+}
+
+fn Design.version(d: Design, index: u64) -> Option<view house.Plan> from { d } {
+    let ahead = d.future.len()
+    if index < ahead { return .Some(d.future[index].plan) }
+    let back = index - ahead
+    if back < d.past.len() { .Some(d.past[d.past.len() - 1 - back].plan) } else { .None }
+}
+
+fn Design.steps_to(d: Design, index: u64) -> (bool, u64) {
+    let ahead = d.future.len()
+    if index < ahead { (true, ahead - index) } else { (false, index - ahead + 1) }
+}
+
+fn App.shelf_count(app: App) -> u64 {
+    if app.homes_view.plans.shelf == .History { app.design.past.len() + app.design.future.len() } else { app.homes_view.plans.stored }
+}
+
+fn App.shelf_page(app: App) -> u64 {
+    let count = app.shelf_count()
+    if count == 0 { 0 } else { std.num.min(app.homes_view.plans.page, (count - 1) / SHELF_PAGE) }
+}
+
+fn App.shelved(app: App, slot: u64) -> Option<view house.Plan> from { app } {
+    if app.homes_view.plans.shelf == .History { return app.design.version(app.shelf_page() * SHELF_PAGE + slot) }
+    if slot < app.homes_view.plans.cards.len() && app.homes_view.plans.cards[slot].readable { .Some(app.homes_view.plans.cards[slot].plan) } else { .None }
+}
+
+fn App.shelf_caption(app: App, slot: u64) -> str {
+    if app.homes_view.plans.shelf != .History { return app.homes_view.plans.cards[slot].caption.clone() }
+    let steps = app.design.steps_to(app.shelf_page() * SHELF_PAGE + slot)
+    "${steps.1} ${if steps.1 == 1 { "edit" } else { "edits" }} ${if steps.0 { "ahead" } else { "ago" }}"
+}
+
+fn file_date(name: str) -> str needs { window.Storage, std.sys.Clock } {
+    let seconds = window.Storage.modified(name) ?? return ""
+    let date = std.time.local(std.time.Timestamp { ns: seconds * 1000000000 }) catch { _ => return "" }
+    std.time.format_civil(date, FILE_DATE)
+}
+
+fn App.show_shelf(mut app: App, shelf: Shelf, page: u64) needs { window.Storage, std.sys.Clock } {
+    let shown = PlansView { shelf, page }
+    app.homes_view.plans = shown
+    match shelf {
+        .History => {}
+        .Examples => {
+            app.homes_view.plans.stored = EXAMPLES.len()
+            app.homes_view.plans.cards = [ShelfCard.of(example.caption.clone(), (try house.Plan.opened(example.text)).ok()) for example in EXAMPLES]
+        }
+        .Saved => {
+            let names = [name.clone() for name in window.Storage.list() if is_version(name)]
+            names.sort_by { a, b => b.cmp(a) }
+            app.homes_view.plans.stored = names.len()
+            let first = app.shelf_page() * SHELF_PAGE
+            app.homes_view.plans.cards = [ShelfCard.of(file_date(names[i]), read_plan(names[i])) for i in first..std.num.min(first + SHELF_PAGE, names.len())]
+        }
+    }
+}
+
+fn App.open_plans(mut app: App, shelf: Shelf) needs { window.Storage, std.sys.Clock } {
+    app.show_shelf(shelf, 0)
+    app.screen = .Plans
+}
+
+fn App.act_on_plans(mut app: App, action: PlansAction) needs { window.Storage, std.sys.Clock } {
+    match action {
+        .Show(shelf) => app.open_plans(shelf)
+        .Page(page) => {
+            let shelf = app.homes_view.plans.shelf
+            app.show_shelf(shelf, page)
+        }
+        .Open(slot) => app.open_shelved(slot)
+        .Compare(slot) => {
+            let floors = (app.shelved(slot) ?? return).floors
+            app.homes_view.plans.compared = .Some(slot)
+            app.homes_view.plans.floor = if app.design.floor < floors { app.design.floor } else { 0 }
+        }
+        .CompareFloor(floor) => { app.homes_view.plans.floor = floor }
+        .EndCompare => { app.homes_view.plans.compared = .None }
+        .NewPlan => app.start_plan()
+        .NewFlat => app.start_flat()
+        .Close => app.show_plan()
+    }
+}
+
+pub fn App.replace_design(mut app: App, move plan: house.Plan) -> bool needs { window.Storage, std.sys.Clock } {
+    let page = if plan.spaces.is_empty() { Page.Land } else { Page.Rooms }
+    if plan != app.design.plan && !(app.protect() && app.change(plan, true)) { return false }
+    app.page = page
+    app.design.floor = 0
+    app.design.selected = .None
+    app.design.camera = Camera {}
+    app.show_plan()
+    true
+}
+
+fn App.open_shelved(mut app: App, slot: u64) needs { window.Storage, std.sys.Clock } {
+    let shelf = app.homes_view.plans.shelf
+    if shelf == .History { return app.restore_version(app.shelf_page() * SHELF_PAGE + slot) }
+    let .Some(plan) = app.shelved(slot) else { return }
+    if !app.replace_design(plan.to_owned()) { return }
+    if shelf == .Saved && app.shelved(slot) is .Some(saved) && saved == app.design.plan { app.kept = true }
+    app.tell("Plan opened. Undo goes back.")
+}
+
+fn App.restore_version(mut app: App, index: u64) needs { window.Storage, std.sys.Clock } {
+    if index >= app.shelf_count() || !app.protect() { return }
+    let steps = app.design.steps_to(index)
+    for _ in 0..steps.1 { app.recall(steps.0) }
+    app.design.selected = .None
+    app.page = if app.design.plan.spaces.is_empty() { .Land } else { .Rooms }
+    app.show_plan()
+    app.tell("Restored as draft. Save a version to keep it.")
+}
+
+fn App.start_plan(mut app: App) needs { window.Storage, std.sys.Clock } {
+    let same_plot = !app.design.plan.plot.is_flat()
+    let blank = house.Plan { metric: app.design.plan.metric, ..house.Plan.empty() }
+    if same_plot { blank.plot = app.design.plan.plot.clone() }
+    if app.replace_design(blank) { app.tell(if same_plot { "New draft on the same plot. Undo goes back." } else { "New plan. Undo goes back." }) }
+}
+
+fn App.start_flat(mut app: App) needs { window.Storage, std.sys.Clock } {
+    if app.replace_design(house.Plan { metric: app.design.plan.metric, ..house.Plan.empty_flat() }) { app.tell("New flat. Undo goes back.") }
+}

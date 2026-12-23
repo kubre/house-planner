@@ -28,6 +28,7 @@ pub struct Progress {
     pub fresh: bool
     pub done: bool
     pub part: f32
+    pub pause: f32
 }
 
 @derive(Copy)
@@ -79,6 +80,7 @@ pub struct Renderer {
     developed: u64 = 0
     front: Picture = Picture {}
     back: Picture = Picture {}
+    front_view: View
 }
 
 pub fn Renderer.new(limits: Limits = Limits {}) -> Renderer {
@@ -88,7 +90,7 @@ pub fn Renderer.new(limits: Limits = Limits {}) -> Renderer {
     world.shapes.patterns = foliage()
     let sky = Sky.over(world, camera)
     let shot = Shot { camera, sky, indoors: false, shift: Pair { a: 0.5, b: 0.5 }, chances: [], turn: 0, tick: 0, first: true, sampled: false }
-    Renderer { limits, world: move world, field: Field { key: 0, sky }, view, shown: view, camera, shot: move shot, past: Past { camera }, film: Film.new(), table: encoding_table() }
+    Renderer { limits, world: move world, field: Field { key: 0, sky }, view, shown: view, front_view: view, camera, shot: move shot, past: Past { camera }, film: Film.new(), table: encoding_table() }
 }
 
 pub fn Renderer.place(mut r: Renderer, move scene: Scene) {
@@ -104,6 +106,12 @@ pub fn Renderer.look(mut r: Renderer, view: View) {
 }
 
 pub fn Renderer.picture(r: Renderer) -> view Picture { r.front }
+
+pub fn Renderer.picture_view(r: Renderer) -> View { r.front_view }
+
+pub fn Renderer.exchange_picture(mut r: Renderer, mut held: Picture) { std.mem.swap(mut r.front, mut held) }
+
+pub fn Renderer.is_placed(r: Renderer) -> bool { r.scene is .None && r.coming is .None && r.world.fixed.nodes.len() > 0 }
 
 pub fn Renderer.pick(r: Renderer, x: f32, y: f32) -> Option<Pick> {
     if r.world.fixed.nodes.len() == 0 { return .None }
@@ -133,7 +141,8 @@ pub fn Renderer.advance(mut r: Renderer, budget: f32) -> Progress needs { std.ta
         now = std.sys.Clock.now()
     }
     let done = !busy && r.stage == .Rest && !r.stale() && r.pass >= r.limits.passes
-    Progress { fresh, done, part: if r.live { 0.0 } else { r.pass.to_f32() / r.limits.passes.to_f32() } }
+    let pause = if busy || done || now >= r.changed + QUIET { 0.0 } else { (r.changed + QUIET - now).to_f32() * 1e-6 }
+    Progress { fresh, done, part: if r.live { 0.0 } else { r.pass.to_f32() / r.limits.passes.to_f32() }, pause }
 }
 
 fn Renderer.stale(r: Renderer) -> bool { r.view != r.shown || r.edition != r.shown_edition }
@@ -269,7 +278,7 @@ fn Renderer.begin(mut r: Renderer, now: u64) -> bool needs { std.tasks.Tasks } {
     true
 }
 
-fn Camera.sized(c: Camera, by: f32) -> Camera { Camera { scale: c.scale * by, offset_x: c.offset_x * by, offset_y: c.offset_y * by, ..c } }
+pub fn Camera.sized(c: Camera, by: f32) -> Camera { Camera { scale: c.scale * by, offset_x: c.offset_x * by, offset_y: c.offset_y * by, ..c } }
 
 fn Renderer.start(mut r: Renderer, live: bool) {
     r.past.most = if !r.kept { 0.0 } else if !live { PRIOR } else if r.edition == r.kept_edition { STEADY } else { CHANGED }
@@ -464,6 +473,7 @@ fn Renderer.develop(mut r: Renderer, now: u64) needs { std.tasks.Tasks, std.sys.
     r.spent += end - now
     if !done { return }
     std.mem.swap(mut r.front, mut r.back)
+    r.front_view = r.shown
     r.developed = end
     r.stage = .Rest
     if r.live {

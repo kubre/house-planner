@@ -1,0 +1,100 @@
+namespace app
+
+fn group_title(group: house.Collection) -> str {
+    match group {
+        .Fixtures => "Fixtures"
+        .Sleeping => "Bedroom"
+        .Seating => "Seating"
+        .Dining => "Dining"
+        .Work => "Office"
+        .Accents => "Decor"
+        .Fitness => "Home gym"
+        .Plants => "Plants"
+        .Patio => "Outdoor"
+        .Appliances => "Laundry"
+        .Vehicles => "Vehicles"
+        .Rooftop => "Roof"
+    }
+}
+
+fn item_size(size: house.Size, metric: bool) -> str { if metric { "${std.text.fmt_f64_fixed(size.width * 304.8, 0)} × ${house.short_length(size.depth, true)}" } else { size.text(false) } }
+
+fn App.catalogue_page(app: App, mut ui: Ui, mut c: Column, room: house.Space, group: house.Collection, swap: bool) {
+    let metric = app.design.plan.metric
+    let head = c.take(37.0, 6.0)
+    ui.words(if swap { "Swap furniture" } else { "Add furniture" }, head.x, head.mid_y(), Words { size: 16.0, bold: true, fit: head.w - 85.0 })
+    ui.button(house.rect(head.right() - 66.0, head.y, 66.0, head.h), .Interior(.Back), Button { title: "Back" })
+    let groups = [g for g in house.Collection.values() if g != .Fixtures && (g != .Rooftop || !room.is_enclosed())]
+    for i in 0..groups.len() { ui.button(grid_cell(c, i, 2, 2, 31.0), .Interior(.Show(.Catalogue { group: groups[i], swap })), Button { title: group_title(groups[i]), active: groups[i] == group }) }
+    c.skip_grid(groups.len(), 2, 31.0)
+    let articles = [article for article in house.Article.values() if article.product().group == group && article.is_furniture()]
+    for i in 0..articles.len() {
+        let article = articles[i]
+        let r = grid_cell(c, i, 2, 2, 108.0)
+        let color = ui.tile(r, .Piece(.Place { article, swap }), false)
+        ui.draw_article(house.rect(r.x + 4.0, r.y + 4.0, r.w - 8.0, r.h - 47.0), article, article.size(), room.decor.palette)
+        ui.words(article.name(), r.mid_x(), r.bottom() - 29.0, Words { size: 12.4, color, bold: true, align: 0.5, fit: r.w - 5.0 })
+        ui.words(item_size(article.size(), metric), r.mid_x(), r.bottom() - 12.0, Words { size: 11.6, color: MUTED, align: 0.5, fit: r.w - 4.0 })
+    }
+    c.skip_grid(articles.len(), 2, 108.0)
+    ui.line_of(mut c, if swap { "Select a new piece." } else { "Choose a piece, then drag it in the room." }, MUTED, false)
+}
+
+fn App.item_sizes(app: App, mut ui: Ui, mut c: Column, piece: house.Fitting) {
+    ui.heading_row(mut c, "FURNITURE SIZE", if app.design.plan.metric { "50 mm step" } else { "2 in step" })
+    c.skip(6.0)
+    for row in [(Field.ItemWidth, "Width"), (.ItemDepth, "Depth")] { app.size_row(mut ui, c.take(42.0, 7.0), row.1, row.0, .Piece(.Step { size: row.0, more: false }), .Piece(.Step { size: row.0, more: true })) }
+    ui.button(c.take(41.0, 6.0), .Interior(.Piece(.UsualSize)), Button { title: "Restore catalogue size", icon: .Some(.Undo) })
+    if piece.article.product().group == .Dining || piece.article is .OutdoorTable | .Desk | .WritingTable { ui.line_of(mut c, "The size includes the chair space.", MUTED, false) }
+}
+
+fn Ui.item_colours(mut ui: Ui, mut c: Column, piece: house.Fitting, palette: house.Palette) {
+    ui.heading_row(mut c, "ITEM COLOUR", palette.label())
+    let row = c.take(54.0, 8.0)
+    let palettes = house.Palette.values()
+    for i in 0..palettes.len() {
+        let r = row.cell(i, palettes.len(), 4.0)
+        let materials = palettes[i].materials()
+        let active = piece.colour == .Some(palettes[i])
+        let _ = ui.tile(r, .Piece(.Colour(.Some(palettes[i]))), active, palettes[i].label())
+        ui.fill(r.inset(4.0), canvas.rgb(materials.cabinet), 2.0)
+        ui.fill(house.rect(r.x + 4.0, r.mid_y(), r.w - 8.0, r.h * 0.5 - 4.0), canvas.rgb(materials.textile), 2.0)
+        if active { ui.selected_mark(r.center()) }
+    }
+}
+
+fn App.item_page(app: App, mut ui: Ui, mut c: Column, room: house.Space, sizing: bool) {
+    let plan = app.design.plan
+    let set = plan.fittings(room)
+    let item = app.interior_view.item ?? return
+    if item >= set.pieces.len() { return }
+    let piece = set.pieces[item]
+    let article = piece.article
+    let palette = piece.colour ?? room.decor.palette
+    let adjustable = article.size_range() is .Some(_)
+    let head = c.take(40.0, 11.0)
+    let w = head.w - (if adjustable { 146.0 } else { 68.0 })
+    ui.words(article.name(), head.x, head.y + 11.0, Words { size: 17.0, bold: true, fit: w })
+    ui.words(item_size(piece.size(), plan.metric), head.x, head.y + 32.0, Words { size: 12.9, color: MUTED, bold: true, fit: w })
+    if adjustable { ui.button(house.rect(head.right() - 140.0, head.y, 72.0, head.h), .Interior(.Show(.Item { sizing: !sizing })), Button { title: if sizing { "Back" } else { "Size" }, active: sizing }) }
+    ui.button(house.rect(head.right() - 62.0, head.y, 62.0, head.h), .Interior(.Show(.Layout)), Button { title: "Done", look: .Solid })
+    let picture = c.take(136.0, 13.0)
+    ui.fill(picture, BACKGROUND, 3.0)
+    ui.draw_article(house.rect(picture.x + 13.0, picture.y + 9.0, picture.w - 26.0, 118.0), article, piece.size(), palette)
+    if sizing && adjustable { app.item_sizes(mut ui, mut c, piece) } else {
+        ui.pair(c.take(42.0, 6.0), .Interior(.Piece(.Turn)), Button { title: "Turn", icon: .Some(.Rotate) }, .Interior(.Furnish { swap: true }), Button { title: "Swap", icon: .Some(.Rotate) })
+        ui.pair(c.take(42.0, 12.0), .Interior(.Piece(.Copy)), Button { title: "Copy", icon: .Some(.Copy) }, .Interior(.Piece(.Remove)), Button { title: "Remove", icon: .Some(.Trash) })
+        ui.item_colours(mut c, piece, palette)
+        ui.pair(c.take(42.0, 8.0), .Interior(.Piece(.Colour(.None))), Button { title: "Match room", active: piece.colour is .None }, .Interior(.Furnish { swap: false }), Button { title: "Add item", icon: .Some(.Add) })
+        ui.line_of(mut c, if adjustable { "Drag a corner to resize the item." } else { "Gaps stop at the nearest object or wall." }, MUTED, false)
+    }
+    c.skip(12.0)
+    ui.heading_row(mut c, "CLEAR SPACE")
+    let gaps = room.clearances(set, item)
+    for side in house.SIDES {
+        let r = house.rect(c.x, c.y + (side.index() / 2).to_f64() * 29.0, c.w, 27.0).cell(side.index() % 2, 2, 18.0)
+        ui.words(side.title(), r.x, r.mid_y(), Words { size: 12.0, color: MUTED, bold: true })
+        ui.words(house.short_length(gaps[side.index()].gap, plan.metric), r.right(), r.mid_y(), Words { size: 12.3, bold: true, align: 1.0 })
+    }
+    c.skip(60.0)
+}

@@ -1,0 +1,203 @@
+namespace app
+
+const WINDOW_KINDS: [(house.WindowType, str); 6] = [(.Automatic, "Auto"), (.SolidWall, "None"), (.Casement, "Standard"), (.Wide, "Wide"), (.Tall, "Tall"), (.High, "High")]
+const COVERS: [(house.WindowCover, str); 4] = [(.None, "Bare"), (.Drapes, "Curtain"), (.SlattedBlind, "Blinds"), (.RollerShade, "Shade")]
+const DOOR_STYLES: [(house.EntranceStyle, str); 3] = [(.Timber, "Timber"), (.Painted, "Painted"), (.Glazed, "Glass")]
+
+fn neighbour_beside(plan: house.Plan, wall: house.Wall, beside: Option<i32>, least: f64) -> Option<i32> {
+    let next = wall.neighbour?
+    if wall.adjoining { return .None }
+    if beside is .Some(_) { return beside }
+    if wall.exposed.any({ span => span.length() >= least }) { return .None }
+    .Some(plan.spaces[next].id)
+}
+
+fn App.neighbour_shown(app: App, room: house.Space) -> Option<i32> {
+    let plan = app.design.plan
+    match app.interior_view.panel {
+        .Window { side, beside } => {
+            let wall = plan.windows(room)[side.index()]
+            if wall.window_space > 0.0 && beside is .None { .None } else { neighbour_beside(plan, wall, beside, LEAST_WINDOW_WIDTH + 0.92) }
+        }
+        .Entrance(side) => {
+            if entrance_of(plan, Opening { room: room.id, side, entrance: true }) is .Some(_) { return .None }
+            neighbour_beside(plan, plan.walls(room, plan.entry_of(room), false)[side.index()], .None, LEAST_DOOR_WIDTH)
+        }
+        _ => .None
+    }
+}
+
+fn App.shared_wall_page(app: App, mut ui: Ui, mut c: Column, room: house.Space, side: house.Side, id: i32) {
+    let plan = app.design.plan
+    let next = plan.space(id) ?? return
+    ui.words("${side.title()} wall shared with ${next.title()}", c.x, c.y + 13.0, Words { size: 14.5, bold: true, fit: c.w })
+    c.skip(31.0)
+    if plan.link_position(room.id, id) is .Some(link) {
+        if plan.door(room, next, plan.links[link].door) is .Some(_) { ui.button(c.take(40.0, 8.0), .Interior(.PickDoorway(id)), Button { title: "Edit connecting door" }) }
+    } else if plan.door(room, next) is .Some(_) { ui.button(c.take(40.0, 8.0), .Interior(.AddDoorway(id)), Button { title: "Add connecting door", icon: .Some(.Add), look: .Solid }) }
+    else { ui.line_of(mut c, if room.kind == .Stairs || next.kind == .Stairs { "No landing on this wall." } else { "Too short for a door." }, MUTED, false) }
+    c.skip(14.0)
+    let there = plan.windows(next)[side.index()]
+    let entry = plan.front_entry()
+    let entrance = if entry is .Some(e) { e.room == id && e.door.side == side } else { room.floor == 0 && plan.placed_entry(id, side) is .Some(_) }
+    if there.window_space <= 0.0 && !entrance { return ui.button(c.take(40.0), .Interior(.Visit(id)), Button { title: "Go to ${next.title()}", look: .Solid }) }
+    ui.line_of(mut c, "${next.title()}   ·   Outside wall", MUTED, true)
+    let options: Vec<Choice> = []
+    if there.window_space > 0.0 { options.push(Choice { title: if there.window is .Some(_) { "Window" } else { "Add window" }, action: .Interior(.PickOpening(Opening { room: id, side })), solid: true }) }
+    if entrance { options.push(Choice { title: "Entry door", action: .Interior(.PickOpening(Opening { room: id, side, entrance: true })), solid: options.is_empty() }) }
+    ui.choices(c.take(41.0), options, 5.0)
+}
+
+fn no_window_reason(plot: house.Plot, side: house.Side, wall: house.Wall) -> (str, str) {
+    if !wall.adjoining { return if wall.exposed.is_empty() { ("This wall joins another room", "Select a wall that faces outside.") } else { ("Too little clear wall", "Try another side or move a tall item.") } }
+    if plot.is_flat() { return (if plot.on_road(side) { "Main door side" } else { "Shared wall" }, "Windows fit only on the open sides.") }
+    if plot.is_closed(side) { ("No openings at this plot line", "See Roads › Spacing for this side.") } else { ("Shared wall with the next house", "Choose another side or change the gap.") }
+}
+
+fn no_door_reason(plot: house.Plot, side: house.Side, adjoining: bool, elsewhere: bool) -> (str, str) {
+    if plot.is_flat() && !plot.on_road(side) { return ("Not the main door side", "Change it on the Flat tab.") }
+    if adjoining { return if plot.is_closed(side) { ("No openings at this plot line", "See Roads › Spacing for this side.") } else { ("Shared wall with the next house", "Try another side or change the gap.") } }
+    (if elsewhere { "The entrance is on another wall" } else { "No entrance door" }, "Choose a position on the plan.")
+}
+
+fn Ui.reason(mut ui: Ui, mut c: Column, reason: (str, str)) {
+    ui.words(reason.0, c.x, c.y + 14.0, Words { size: 14.5, bold: true, fit: c.w })
+    ui.words(reason.1, c.x, c.y + 38.0, Words { size: 13.0, color: MUTED, fit: c.w })
+    c.skip(60.0)
+}
+
+fn Ui.draw_window_kind(mut ui: Ui, at: house.Point, kind: house.WindowType) {
+    let size: (f64, f64, u64) = match kind { .Wide => (46.0, 21.0, 3), .Tall => (21.0, 29.0, 1), .High => (30.0, 9.0, 2), _ => (30.0, 21.0, 2) }
+    let line = canvas.rgb(0x4d656e)
+    ui.fill(house.Rect.around(at, 54.0, 37.0), canvas.rgb(0xe9e2d7), 1.0)
+    let glass = house.rect(at.x - size.0 * 0.5, at.y - 13.0, size.0, size.1)
+    ui.fill(glass, canvas.rgb(0xb0d3de))
+    ui.frame(glass, line, 1.35)
+    for i in 1..size.2 { ui.line(house.point(glass.x + i.to_f64() * size.0 / size.2.to_f64(), glass.y), house.point(glass.x + i.to_f64() * size.0 / size.2.to_f64(), glass.bottom()), line) }
+    ui.line(house.point(glass.x - 2.0, glass.bottom() + 1.0), house.point(glass.right() + 2.0, glass.bottom() + 1.0), canvas.rgb(0xac8659), 1.5)
+}
+
+fn Ui.draw_door_style(mut ui: Ui, at: house.Point, style: house.EntranceStyle) {
+    let leaf = house.Rect.around(at, 28.0, 55.0)
+    ui.fill(leaf.inset(-2.0), DARK)
+    ui.fill(leaf, canvas.rgb(if style == .Timber { 0xab7650 } else { 0x3f5d5d }))
+    match style {
+        .Timber => for i in 1..8u64 { ui.line(house.point(leaf.x, leaf.y + i.to_f64() * 7.0), house.point(leaf.right(), leaf.y + i.to_f64() * 7.0), canvas.rgb(0x855839), 0.8) }
+        .Painted => {
+            ui.frame(house.rect(leaf.x + 4.0, leaf.y + 4.0, 20.0, 24.0), canvas.rgb(0x7b9490))
+            ui.frame(house.rect(leaf.x + 4.0, leaf.y + 32.0, 20.0, 18.0), canvas.rgb(0x7b9490))
+        }
+        .Glazed => for i in 0..3u64 { ui.fill(house.rect(leaf.x + 4.0, leaf.y + 4.0 + i.to_f64() * 16.0, 20.0, 14.0), canvas.rgb(0xc3d7dd)) }
+    }
+    ui.line(house.point(leaf.x + 3.0, leaf.y + 25.0), house.point(leaf.x + 3.0, leaf.y + 35.0), canvas.rgb(0xf0d7a6), 1.6)
+}
+
+fn Ui.position_row(mut ui: Ui, mut c: Column, side: house.Side, now: Option<i32>) {
+    ui.heading_row(mut c, "POSITION ON PLAN")
+    let names = if side.upright() { ["Back", "Centre", "Front"] } else { ["Left", "Centre", "Right"] }
+    ui.choices(c.take(40.0, 14.0), [Choice { title: names[i].clone(), action: .Interior(.Edit(.Position(i.to_i32() * 50))), active: now == .Some(i.to_i32() * 50) } for i in 0..3u64], 4.0)
+}
+
+fn App.opening_size_row(app: App, mut ui: Ui, r: house.Rect, title: str, size: Field) { app.size_row(mut ui, r, title, size, .Edit(.Step { size, more: false }), .Edit(.Step { size, more: true })) }
+
+fn App.window_page(app: App, mut ui: Ui, mut c: Column, room: house.Space, side: house.Side) {
+    let plan = app.design.plan
+    let walls = plan.windows(room)
+    let wall = walls[side.index()]
+    let choice = room.decor.walls[side.index()].window
+    ui.heading_row(mut c, "WALL OPENINGS", side.title())
+    app.side_tabs(mut ui, mut c, side, { option => RoomPanel.Window { side: option, beside: .None } }, [walls[0].window is .Some(_), walls[1].window is .Some(_), walls[2].window is .Some(_), walls[3].window is .Some(_)], [walls[0].window_space <= 0.0, walls[1].window_space <= 0.0, walls[2].window_space <= 0.0, walls[3].window_space <= 0.0])
+    if app.neighbour_shown(room) is .Some(id) { return app.shared_wall_page(mut ui, mut c, room, side, id) }
+    if wall.window_space <= 0.0 {
+        ui.reason(mut c, no_window_reason(plan.plot, side, wall))
+        return ui.button(c.take(42.0), .Interior(.Show(.Layout)), Button { title: "Back to room", look: .Solid })
+    }
+    let chosen = WINDOW_KINDS[choice.kind.index()].1
+    ui.heading_row(mut c, "WINDOW", chosen)
+    for i in 0..6u64 {
+        let kind = WINDOW_KINDS[i].0
+        let r = grid_cell(c, i, 6, 3, 66.0)
+        let color = ui.tile(r, .Edit(.Kind(kind)), choice.kind == kind, if kind == .SolidWall { "Leave a solid wall" } else { "" })
+        let at = house.point(r.mid_x(), r.y + 23.0)
+        if kind != .SolidWall {
+            ui.draw_window_kind(at, kind)
+            ui.tile_name(r, WINDOW_KINDS[i].1, color)
+            continue
+        }
+        let removed = choice.kind == .SolidWall
+        ui.icon(if removed { .Check } else { .Trash }, at, if removed { ACCENT } else { WARNING }, 22.0)
+        ui.tile_name(r, if removed { "None" } else { "Delete" }, if removed { ACCENT } else { WARNING })
+    }
+    c.skip_grid(6, 3, 66.0)
+    if wall.window is .None { return ui.line_of(mut c, "Choose a window to let light in.", MUTED, false) }
+    ui.heading_row(mut c, "COVER", COVERS[choice.cover.index()].1)
+    ui.choices(c.take(40.0, 9.0), [Choice { title: cover.1.clone(), action: .Interior(.Edit(.Cover(cover.0))), active: choice.cover == cover.0 } for cover in COVERS], 4.0)
+    for row in [(Field.OpeningWidth, "Width"), (.WindowHeight, "Height"), (.WindowSill, "Sill")] { app.opening_size_row(mut ui, c.take(40.0, 5.0), row.1, row.0) }
+    c.skip(4.0)
+    ui.position_row(mut c, side, .Some(choice.position))
+    ui.line_of(mut c, if room.kind == .Bath { "Frosted glass for privacy." } else { "The sill is measured from the floor." }, MUTED, false)
+}
+
+fn App.entrance_styles(app: App, mut ui: Ui, mut c: Column, door: house.Door) {
+    let plan = app.design.plan
+    let style = plan.entrance.style
+    ui.heading_row(mut c, "FINISH", DOOR_STYLES[style.index()].1)
+    let row = c.take(88.0, 12.0)
+    for i in 0..3u64 {
+        let r = row.cell(i, 3, 4.0)
+        let color = ui.tile(r, .Edit(.Style(DOOR_STYLES[i].0)), style == DOOR_STYLES[i].0)
+        ui.draw_door_style(house.point(r.mid_x(), r.y + 36.0), DOOR_STYLES[i].0)
+        ui.tile_name(r, DOOR_STYLES[i].1, color)
+    }
+    ui.heading_row(mut c, "DOOR WIDTH", house.short_length(door.width, plan.metric))
+    let r = c.take(40.0, 12.0)
+    app.opening_size_row(mut ui, house.rect(r.x, r.y, r.w - 44.0, r.h), "", .OpeningWidth)
+    ui.button(house.rect(r.right() - 40.0, r.y, 40.0, r.h), .Interior(.Edit(.UsualWidth)), Button { icon: .Some(.Undo), tip: "Restore the standard width" })
+}
+
+fn App.entrance_note(app: App, mut ui: Ui, mut c: Column, room: house.Space, door: Option<house.Door>) {
+    let plan = app.design.plan
+    let flat = plan.plot.is_flat()
+    let entry = plan.front_entry()
+    let facing = if entry is .Some(e) { plan.plot.on_road(e.door.side) } else { false }
+    let note = if entry is .None { "Check plan will report no entrance." } else if !facing { "This entrance has no road in front." } else if door is .None { "Only one main entrance is active." } else if flat { "The door is on the main door side." } else { "The door faces a road." }
+    c.skip(12.0)
+    ui.divide(mut c, 9.0)
+    ui.line_of(mut c, note, if facing { MUTED } else { WARNING }, true)
+    let detail = if door is .Some(open) { "${house.short_length(open.clear_width(), plan.metric)} clear ${if room.kind == .Stairs { "on the landing" } else { "between jambs" }}" } else if flat { "Auto entrance picks the hall." } else { "Auto entrance finds a route to the road." }
+    ui.line_of(mut c, detail, MUTED, false)
+}
+
+fn App.entrance_page(app: App, mut ui: Ui, mut c: Column, room: house.Space, side: house.Side) {
+    let plan = app.design.plan
+    let here = plan.entry_of(room)
+    let door = entrance_of(plan, Opening { room: room.id, side, entrance: true })
+    ui.heading_row(mut c, "ENTRY DOOR", side.title())
+    let marked = [false, false, false, false]
+    if here is .Some(open) { marked[open.side.index()] = true }
+    app.side_tabs(mut ui, mut c, side, { option => RoomPanel.Entrance(option) }, marked)
+    let wall = plan.walls(room, here, false)[side.index()]
+    let suits = if plan.plot.is_flat() { plan.plot.on_road(side) } else { !wall.adjoining }
+    if door is .Some(open) { app.entrance_styles(mut ui, mut c, open) } else {
+        if app.neighbour_shown(room) is .Some(id) { return app.shared_wall_page(mut ui, mut c, room, side, id) }
+        let elsewhere = plan.front_entry() is .Some(_)
+        ui.reason(mut c, no_door_reason(plan.plot, side, wall.adjoining, elsewhere))
+        if suits { ui.button(c.take(40.0, 14.0), .Interior(.Edit(.Position(50))), Button { title: if elsewhere { "Move door here" } else { "Add door" }, icon: .Some(.Add), look: .Solid }) }
+    }
+    if door is .Some(_) || suits { ui.position_row(mut c, side, if door is .Some(open) { let at = plan.entrance_position(room, open); if at % 10 == 0 { .Some(at / 10) } else { .None } } else { .None }) }
+    let automatic = Choice { title: "Auto entrance", action: .Interior(.Edit(.Automatic)), active: plan.entrance.door == .Automatic, tip: "Let the planner choose a door facing the road" }
+    let removal = Choice { title: "Delete door", action: .Interior(.Edit(.Remove)), icon: .Some(.Trash), tip: "Remove the entrance door" }
+    ui.choices(c.take(40.0), if door is .Some(_) { [removal, automatic] } else { [automatic] }, 6.0)
+    app.entrance_note(mut ui, mut c, room, door)
+}
+
+fn App.doorway_page(app: App, mut ui: Ui, mut c: Column, room: house.Space, link: u64, door: house.Door, wall: WallPick) {
+    let plan = app.design.plan
+    let other = plan.space(wall.other ?? return) ?? return
+    ui.words("${room.title()}  /  ${other.title()}", c.x, c.y + 14.0, Words { size: 15.0, bold: true, fit: c.w })
+    c.skip(38.0)
+    app.door_controls(mut ui, mut c, room, other, door, plan.links[link].door)
+    app.door_distances(mut ui, c, wall, door)
+    c.skip(28.0)
+    ui.button(c.take(38.0), .Interior(.Show(.Layout)), Button { title: "Done", icon: .Some(.Check), look: .Solid })
+}

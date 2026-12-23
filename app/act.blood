@@ -53,11 +53,15 @@ pub fn App.close_selection(mut app: App) {
     app.design.selected = .None
 }
 
-pub fn App.zoom_at(mut app: App, at: house.Point, factor: f64) { app.design.camera = app.design.camera.zoomed(at, app.view_center(), factor, 0.35, 8.0) }
+pub fn App.zoom_at(mut app: App, at: house.Point, factor: f64) {
+    if app.screen is .Model { return app.zoom_model(at, factor) }
+    app.design.camera = app.design.camera.zoomed(at, app.view_center(), factor, 0.35, 8.0)
+}
 
 pub fn App.act(mut app: App, action: Action) needs { window.Storage, std.sys.Clock } {
     app.message = .None
     app.export_view.open = false
+    if !(action is .Homes(.Floors(_))) { app.homes_view.picker = .None }
     if !(action is .Type(_)) && !(action is .Dismiss) && !app.finish_entry() { return }
     if action != .Type(.Site(.North)) { app.site_view.dial = false }
     if app.screen is .Site && !action.keeps_site() { app.back_to_plan() }
@@ -94,7 +98,7 @@ pub fn App.act(mut app: App, action: Action) needs { window.Storage, std.sys.Clo
         .Toggle(option) => app.toggle(option)
         .UseMetres(metric) => {
             app.design.plan.metric = metric
-            app.draft = .Unsaved
+            if app.idea is .None { app.draft = .Unsaved }
         }
         .ZoomIn => {
             let middle = app.plan_area().center()
@@ -104,7 +108,7 @@ pub fn App.act(mut app: App, action: Action) needs { window.Storage, std.sys.Clo
             let middle = app.plan_area().center()
             app.zoom_at(middle, 1.0 / 1.2)
         }
-        .Fit => { app.design.camera = Camera {} }
+        .Fit => app.fit()
         .Type(field) => {
             if app.finish_entry() { app.type_into(field) }
         }

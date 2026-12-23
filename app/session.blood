@@ -11,11 +11,20 @@ fn write_moments(mut out: str, moments: [Moment]) {
     }
 }
 
+fn write_design(mut out: str, page: Page, design: Design) {
+    let view = design.camera
+    out.push("${page.index()} ${design.floor} ${view.zoom} ${view.offset.x} ${view.offset.y} ${design.past.len()} ${design.future.len()}\n")
+    write_moments(mut out, design.past)
+    write_moments(mut out, design.future)
+}
+
 pub fn App.write_session(app: App) needs { window.Storage } {
-    let view = app.design.camera
-    let out = "${app.page.index()} ${app.design.floor} ${view.zoom} ${view.offset.x} ${view.offset.y} ${app.design.past.len()} ${app.design.future.len()}\n"
-    write_moments(mut out, app.design.past)
-    write_moments(mut out, app.design.future)
+    let out = if app.kept { "1\n" } else { "0\n" }
+    if app.idea is .Some(idea) {
+        write_design(mut out, idea.page, app.aside)
+        write_moments(mut out, [Moment { plan: app.design.plan.clone(), floor: app.design.floor }])
+    }
+    write_design(mut out, app.page, app.design)
     let _ = window.Storage.write(SESSION, std.bytes.of_str(out))
 }
 
@@ -53,8 +62,9 @@ fn Reader.moments(mut r: Reader, count: f64) -> Option<Vec<Moment>> {
     .Some(moments)
 }
 
-fn read_session(text: str, plan: house.Plan) -> Option<(Page, Design)> {
-    let r = Reader { text: text.clone() }
+struct Workspace { page: Page, design: Design }
+
+fn Reader.workspace(mut r: Reader, plan: house.Plan) -> Option<Workspace> {
     let page = r.page()?
     let floor = std.num.min(std.num.max(r.number()?.to_i32(), 0), plan.floors - 1)
     let camera = Camera { zoom: r.number()?, offset: house.point(r.number()?, r.number()?) }
@@ -63,13 +73,21 @@ fn read_session(text: str, plan: house.Plan) -> Option<(Page, Design)> {
     let after = r.number()?
     let past = r.moments(before)?
     let future = r.moments(after)?
-    .Some((page, Design { plan: plan.clone(), floor, camera, past, future }))
+    .Some(Workspace { page, design: Design { plan: plan.clone(), floor, camera, past, future } })
 }
 
 pub fn App.open_session(mut app: App) needs { window.Storage } {
     let bytes = window.Storage.read(SESSION) ?? return
     let _ = window.Storage.remove(SESSION)
-    let .Some((page, design)) = read_session(std.text.from_utf8_lossy(bytes), app.design.plan) else { return }
-    app.page = page
-    app.design = design
+    let r = Reader { text: std.text.from_utf8_lossy(bytes) }
+    let kept = r.number() ?? return
+    let home = r.workspace(app.design.plan) ?? return
+    app.kept = kept == 1.0
+    app.page = home.page
+    app.design = home.design
+    let trial = r.moment() ?? return
+    let idea = r.workspace(trial.plan) ?? return
+    app.idea = .Some(Idea { page: home.page })
+    app.aside = std.mem.replace(mut app.design, idea.design)
+    app.page = idea.page
 }

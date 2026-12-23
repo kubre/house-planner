@@ -1,0 +1,64 @@
+namespace app
+
+fn plan_summary(plan: house.Plan) -> str {
+    let beds = plan.spaces.count { s => s.kind == .Bedroom }
+    let baths = plan.spaces.count { s => s.kind == .Bath }
+    "${plot_area_text(plan)}   ·   ${floors_text(plan.floors)}   ·   $beds ${if beds == 1 { "bedroom" } else { "bedrooms" }}   ·   $baths ${if baths == 1 { "bath" } else { "baths" }}"
+}
+
+fn Ui.compared_floor(mut ui: Ui, plan: house.Plan, floor: i32, frame: house.Rect, scale: f64) {
+    let view = View.fitted(frame, plan.plot, scale, house.point(frame.mid_x() + 9.0, frame.mid_y()))
+    ui.canvas.save()
+    ui.canvas.clip_rect(frame.x, frame.y, frame.w, frame.h)
+    ui.draw_ground(plan, floor, view, floor == 0 && !plan.spaces.is_empty())
+    ui.draw_plot_lines(plan.plot, view)
+    ui.draw_sides(plan, view)
+    ui.draw_floor(plan, floor, view)
+    for room in plan.spaces { if room.floor == floor { ui.room_label(room, view, .Some(RoomNote { text: room.bounds.size(0).text(plan.metric) }), true) } }
+    ui.canvas.restore()
+}
+
+fn Ui.compared_plan(mut ui: Ui, plan: house.Plan, floor: i32, panel: house.Rect, scale: f64) {
+    ui.words(plan.name, panel.x + 22.0, panel.y + 52.0, Words { size: 21.0, bold: true, fit: panel.w - 44.0 })
+    ui.words(plan_summary(plan), panel.x + 22.0, panel.y + 82.0, Words { color: MUTED, fit: panel.w - 44.0 })
+    let frame = house.rect(panel.x + 10.0, panel.y + 102.0, panel.w - 20.0, panel.h - 112.0)
+    ui.fill(frame, BACKGROUND, 3.0)
+    if floor < plan.floors { ui.compared_floor(plan, floor, frame, scale) } else { ui.words("This plan has no floor at this level.", frame.mid_x(), frame.mid_y(), Words { size: 15.0, color: MUTED, bold: true, align: 0.5, fit: frame.w - 35.0 }) }
+}
+
+fn Ui.compared_levels(mut ui: Ui, plan: house.Plan, floor: i32) {
+    if plan.floors < 2 { return }
+    let slot = ((ui.width - 62.0) / plan.floors.to_f64()).min(146.0)
+    if plan.floors > 7 || slot < 75.0 { return ui.floor_stepper(house.rect(ui.width * 0.5 - 139.0, 94.0, 278.0, 39.0), plan, floor, .Compare) }
+    let r = house.rect((ui.width - slot * plan.floors.to_f64()) * 0.5 - 5.0, 89.0, slot * plan.floors.to_f64() + 10.0, 49.0)
+    ui.card(r)
+    for i in 0..plan.floors { ui.button(house.rect(r.x + 5.0 + i.to_f64() * slot, r.y + 5.0, slot, 39.0), FloorPurpose.Compare.action(i), Button { title: plan.level_name(i), look: .Plain, active: i == floor }) }
+}
+
+pub fn App.draw_comparison(app: App, mut ui: Ui) -> bool {
+    let current = app.design.plan
+    let .Some(slot) = app.homes_view.plans.compared else { return false }
+    let .Some(shelved) = app.shelved(slot) else { return false }
+    let other = house.Plan { metric: current.metric, ..shelved.to_owned() }
+    let shelf = app.homes_view.plans.shelf
+    let floor = app.homes_view.plans.floor
+    ui.fill(house.rect(0.0, 0.0, ui.width, 72.0), PAPER)
+    ui.rule(0.0, 71.5, ui.width)
+    drawings.symbols.draw_mark(mut ui.canvas, 24.0, 18.0, 36.0)
+    ui.words("Compare plans", 72.0, 36.0, Words { size: 21.0, bold: true })
+    ui.button(house.rect(ui.width - 456.0, 15.0, 119.0, 42.0), plans_action(.EndCompare), Button { title: shelf.title(), icon: .Some(.File) })
+    ui.button(house.rect(ui.width - 325.0, 15.0, 137.0, 42.0), plans_action(.Close), Button { title: "Keep current" })
+    ui.button(house.rect(ui.width - 176.0, 15.0, 154.0, 42.0), plans_action(.Open(slot)), Button { title: if shelf == .History { "Restore" } else { "Open copy" }, icon: .Some(.Check), look: .Solid })
+    ui.compared_levels(app.picked_from(.Compare), floor)
+    let panel = house.rect(22.0, 154.0, (ui.width - 62.0) * 0.5, ui.height - 206.0)
+    let scale = ((panel.w - 104.0) / current.plot.width.max(other.plot.width)).min((panel.h - 212.0) / current.plot.depth().max(other.plot.depth()))
+    let beside = house.rect(panel.right() + 18.0, panel.y, panel.w, panel.h)
+    for r in [panel, beside] { ui.card(r) }
+    ui.words("Current plan", panel.x + 22.0, panel.y + 25.0, Words { size: 13.0, color: ACCENT, bold: true })
+    ui.words(match shelf { .Saved => "Saved copy", .Examples => "Example", .History => "History" }, beside.x + 22.0, beside.y + 25.0, Words { size: 13.0, color: ACCENT, bold: true })
+    ui.words(app.shelf_caption(slot), beside.right() - 22.0, beside.y + 25.0, Words { size: 13.0, color: MUTED, align: 1.0 })
+    ui.compared_plan(current, floor, panel, scale)
+    ui.compared_plan(other, floor, beside, scale)
+    ui.words("Both plans use the same scale.", ui.width * 0.5, ui.height - 26.0, Words { color: MUTED, align: 0.5 })
+    true
+}

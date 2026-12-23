@@ -1,0 +1,10 @@
+namespace house
+
+pub fn Plot.is_walled(p: Plot) -> bool { p.edges.all { edge => edge.fence != .None } }
+
+pub fn Plot.set_walled(mut p: Plot, walled: bool) {
+    for side in SIDES {
+        let before = p.edges[side.index()].fence
+        p.edges[side.index()].fence = if !walled { .None } else if side == p.main_road { .EntryGate } else if before == .None { .BoundaryWall } else { before }
+    }
+}

@@ -10,7 +10,7 @@ fn shown_reach(plot: house.Plot) -> [f64; 4] {
     for side in house.SIDES {
         if !plot.on_road(side) { continue }
         reach[side.index()] = plot.edge(side).road_width
-        if plot.road_approach(side) is .Some(approach) { reach[approach.side.index()] = approach.length }
+        if plot.road_approach(side) is .Some(approach) { reach[approach.side.index()] = approach.length.max(reach[approach.side.index()]) }
     }
     reach
 }

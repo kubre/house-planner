@@ -1,0 +1,216 @@
+namespace house
+
+const LAYOUT_NAMES: [str; 6] = ["Grove", "Hearth", "Loft", "Harbour", "Meadow", "Ridge"]
+
+pub fn HomeOptions.layout_name(o: HomeOptions) -> str { LAYOUT_NAMES[o.variant.to_u64() % LAYOUT_NAMES.len()].clone() }
+
+pub fn HomeOptions.has(o: HomeOptions, extra: Kind) -> bool { match extra { .Dining => o.dining, .Office => o.office, .Balcony => o.balcony, _ => false } }
+
+pub fn HomeOptions.toggled(o: HomeOptions, extra: Kind) -> HomeOptions {
+    let next = o
+    match extra {
+        .Dining => { next.dining = !o.dining }
+        .Office => { next.office = !o.office }
+        .Balcony => { next.balcony = !o.balcony }
+        _ => {}
+    }
+    next
+}
+
+pub fn HomeOptions.least_floors(o: HomeOptions) -> i32 { if o.ground == .LivingRooms { 1 } else { 2 } }
+
+pub fn Plan.unfitted(p: Plan, options: HomeOptions) -> Plan {
+    Plan { plot: p.plot, metric: p.metric, appearance: p.appearance, name: p.name.clone(), mode: .FitToLand, requirements: options }
+}
+
+pub fn Plan.is_unfitted(p: Plan) -> bool { p.spaces.is_empty() && p.mode == .FitToLand }
+
+fn Plan.ground_use(p: Plan) -> GroundUse {
+    let garden = p.spaces.any { s => s.floor == 0 && s.kind == .Garden }
+    let parking = p.spaces.any { s => s.floor == 0 && s.kind == .Parking }
+    if garden && parking { .GardenAndParking } else if garden { .GardenOnly } else if parking { .ParkingOnly } else { .LivingRooms }
+}
+
+pub fn Plan.described(p: Plan) -> HomeOptions {
+    let has = p.requirements
+    HomeOptions {
+        ground: p.ground_use()
+        bedrooms: std.num.min(p.spaces.count { s => s.kind == .Bedroom }.to_i32(), 4)
+        dining: p.spaces.any { s => s.kind == .Dining }
+        office: p.spaces.any { s => s.kind == .Office }
+        balcony: p.spaces.any { s => s.kind == .Balcony }
+        mirrored: has.mirrored
+        variant: has.variant
+        floor_count: if has.floor_count == p.floors { p.floors } else { 0 }
+    }
+}
+
+pub fn Plan.started(p: Plan, ground: GroundUse) -> Option<Plan> {
+    let options = p.plot.starting_options(ground)
+    if p.designed(options) is .Some(home) { return .Some(home) }
+    if options.bedrooms > 1 { p.designed(HomeOptions { bedrooms: 1, ..options }) } else { .None }
+}
+
+pub fn Plan.first_idea(p: Plan) -> Plan {
+    if p.spaces.is_empty() { return p.started(.GardenAndParking) ?? p.unfitted(p.plot.starting_options(.GardenAndParking)) }
+    if p.mode != .Manual { return p.designed(p.requirements) ?? p.unfitted(p.requirements) }
+    let options = p.described()
+    let rooms = p.spaces.count { s => !(s.kind is .Parking | .Garden | .Passage | .Stairs) }
+    if rooms >= 2 || p.needs_floor_controls() { return Plan { requirements: options, ..p.clone() } }
+    if options.bedrooms == 0 { options.bedrooms = p.plot.starting_options(options.ground).bedrooms }
+    p.redesigned(p, options) ?? p.unfitted(options)
+}
+
+pub fn Plan.redesigned(p: Plan, site: Plan, options: HomeOptions) -> Option<Plan> {
+    if p.spaces.is_empty() || p.mode != .Manual { return site.designed(options) }
+    if p.plot == site.plot && p.with_ground_kept(options) is .Some(home) { return .Some(home) }
+    (Plan { plot: site.plot, appearance: site.appearance, ..p.clone() }).designed(options)
+}
+
+@derive(Copy, Eq, std.Name, std.Variants, std.arena.Ordinal)
+pub enum FlipFault {
+    @std.Name(text: "The rooms would cross the land boundary. Try another layout.") CrossesLand
+    @std.Name(text: "Flipping would block the way to the road. Try another layout.") BlocksRoad
+}
+
+pub fn Plan.flipped(p: Plan) -> Plan fails { FlipFault } {
+    let next = p.clone()
+    let left = p.plot.width
+    let right: f64 = 0.0
+    for s in p.spaces {
+        left = left.min(s.bounds.x)
+        right = right.max(s.bounds.right())
+    }
+    for s in mut next.spaces { s.bounds.x = left + right - s.bounds.right() }
+    if p.plot.shape != .Rectangle && next.spaces.any({ s => !next.fits(s.floor, s.bounds, s.id) }) { fail .CrossesLand }
+    if p.plot.shape == .Corner && p.plot.cut.front && !next.reaches_street() { fail .BlocksRoad }
+    next.requirements.mirrored = !p.requirements.mirrored
+    if p.mode != .Manual { for floor in 0..p.floors { next.turn_furniture(floor) } }
+    next
+}
+
+fn Space.same_place(a: Space, b: Space) -> bool { a.floor == b.floor && a.kind == b.kind && a.turns == b.turns && a.bounds == b.bounds }
+
+pub fn Plan.same_layout(a: Plan, b: Plan) -> bool {
+    if a.spaces.len() != b.spaces.len() { return false }
+    for i in 0..a.spaces.len() { if !a.spaces[i].same_place(b.spaces[i]) { return false } }
+    true
+}
+
+@derive(Copy, Eq)
+pub enum GroundChange { Same, StairsAdded, Changed }
+
+pub fn Plan.ground_change(p: Plan, next: Plan) -> GroundChange {
+    let before = [s.clone() for s in p.spaces if s.floor == 0]
+    let after = [s.clone() for s in next.spaces if s.floor == 0]
+    if after.len() < before.len() { return .Changed }
+    for i in 0..before.len() { if !before[i].same_place(after[i]) { return .Changed } }
+    if after.len() == before.len() { return .Same }
+    if after.len() == before.len() + 1 && after[before.len()].kind == .Stairs { .StairsAdded } else { .Changed }
+}
+
+pub fn Plan.home_layouts(p: Plan, floor: i32) -> Vec<Plan> {
+    let layouts: Vec<Plan> = []
+    let options = p.requirements
+    if p.mode == .Manual && floor > 0 && options.ground != .LivingRooms {
+        for variant in 0..LAYOUT_COUNT { if p.with_ground_kept(HomeOptions { variant, ..options }) is .Some(home) { layouts.push(home) } }
+    }
+    if layouts.is_empty() {
+        for variant in 0..LAYOUT_COUNT {
+            let home: Option<Plan> = if variant == options.variant && p.mode == .FitToLand { .Some(p.clone()) } else { p.designed(HomeOptions { variant, ..options }) }
+            if home is .Some(found) { layouts.push(found) }
+        }
+    }
+    let distinct: Vec<Plan> = []
+    for i in 0..layouts.len() {
+        let twin = distinct.find_index({ known => known.same_layout(layouts[i]) })
+        if twin is .Some(k) { if layouts[i] == p { distinct[k] = layouts[i].clone() } } else { distinct.push(layouts[i].clone()) }
+    }
+    distinct
+}
+
+fn Plan.count_of(p: Plan, kind: Kind) -> u64 { p.spaces.count { s => s.kind == kind } }
+
+fn Plan.has_rooms_of(p: Plan, other: Plan) -> bool { !other.spaces.any({ s => !(s.kind is .Stairs | .Passage) && p.count_of(s.kind) < other.count_of(s.kind) }) }
+
+pub fn Plan.sound_layout(p: Plan, layouts: [Plan]) -> Option<u64> {
+    let concerns = p.review(true).concerns
+    if concerns.is_empty() || concerns[0] is .NoDoor { .. } | .NoEntrance(_) { return .None }
+    let best: Option<u64> = .None
+    for i in 0..layouts.len() {
+        if best is .Some(k) && layouts[i].floors >= layouts[k].floors { continue }
+        if !layouts[i].has_rooms_of(p) || !layouts[i].review().concerns.is_empty() { continue }
+        best = .Some(i)
+        if layouts[i].floors == p.floors { break }
+    }
+    best
+}
+
+@derive(Copy, Eq)
+pub enum Compromise { AnyFloors, Wider, Deeper, Ground(GroundUse), Without(Kind), Bedrooms(i32), OneBedroomHome, Studio }
+
+pub struct Suggestion {
+    pub compromise: Compromise
+    pub plan: Plan
+}
+
+pub fn Suggestion.title(s: Suggestion) -> str {
+    match s.compromise {
+        .AnyFloors => if s.plan.floors == 1 { "Try 1 floor" } else { "Try ${s.plan.floors} floors" }
+        .Wider => "Make the plot wider"
+        .Deeper => "Make the plot deeper"
+        .Ground(.ParkingOnly) => "Keep parking, no garden"
+        .Ground(.GardenOnly) => "Keep the garden, no parking"
+        .Ground(_) => "Living rooms downstairs"
+        .Without(.Office) => "Leave out the office"
+        .Without(.Balcony) => "Leave out the balcony"
+        .Without(_) => "Leave out the dining room"
+        .Bedrooms(0) => "Leave out the bedroom"
+        .Bedrooms(1) => "Try 1 bedroom"
+        .Bedrooms(n) => "Try $n bedrooms"
+        .OneBedroomHome => "Try a one-bedroom home"
+        .Studio => "Try a studio"
+    }
+}
+
+fn Plan.reshaped(site: Plan, source: Plan) -> Option<Suggestion> {
+    for step in 1i32..=6 {
+        for wider in [false, true] {
+            let plot = site.plot
+            plot.width *= (1.14f64).pow(if wider { step.to_f64() } else { -step.to_f64() })
+            let .Some(land) = site.on_plot(plot) else { continue }
+            if source.redesigned(land, site.requirements) is .Some(plan) { return .Some(Suggestion { compromise: if wider { .Wider } else { .Deeper }, plan }) }
+        }
+    }
+    .None
+}
+
+const SUGGESTION_LIMIT: u64 = 6
+
+pub fn Plan.suggestions(site: Plan, source: Plan) -> Vec<Suggestion> {
+    let wanted = site.requirements
+    let found: Vec<Suggestion> = []
+    if wanted.floor_count != 0 && source.redesigned(site, HomeOptions { floor_count: 0, ..wanted }) is .Some(plan) { found.push(Suggestion { compromise: .AnyFloors, plan }) }
+    if found.is_empty() && site.reshaped(source) is .Some(suggestion) { found.push(suggestion) }
+    let tries: Vec<(Compromise, HomeOptions)> = []
+    if wanted.ground == .GardenAndParking { for ground in [GroundUse.ParkingOnly, .GardenOnly] { tries.push((.Ground(ground), HomeOptions { ground, ..wanted })) } }
+    if wanted.ground != .LivingRooms { tries.push((.Ground(.LivingRooms), HomeOptions { ground: .LivingRooms, ..wanted })) }
+    for extra in [Kind.Office, .Balcony, .Dining] { if wanted.has(extra) { tries.push((.Without(extra), wanted.toggled(extra))) } }
+    for attempt in tries {
+        if found.len() == SUGGESTION_LIMIT { break }
+        if source.redesigned(site, attempt.1) is .Some(plan) { found.push(Suggestion { compromise: attempt.0, plan }) }
+    }
+    let bedrooms = wanted.bedrooms
+    while bedrooms > 0 && found.len() < SUGGESTION_LIMIT {
+        bedrooms -= 1
+        let .Some(plan) = source.redesigned(site, HomeOptions { bedrooms, ..wanted }) else { continue }
+        found.push(Suggestion { compromise: .Bedrooms(bedrooms), plan })
+        break
+    }
+    if !found.is_empty() { return found }
+    for bedrooms in [1i32, 0] {
+        let .Some(plan) = source.redesigned(site, HomeOptions { ground: .LivingRooms, bedrooms }) else { continue }
+        return [Suggestion { compromise: if bedrooms == 1 { .OneBedroomHome } else { .Studio }, plan }]
+    }
+    found
+}

@@ -1,0 +1,294 @@
+namespace app
+
+const LEAST_WINDOW_WIDTH: f64 = 450.0 / 304.8
+const LEAST_WINDOW_HEIGHT: f64 = 300.0 / 304.8
+const LEAST_DOOR_WIDTH: f64 = 600.0 / 304.8
+const MOST_OPENING_WIDTH: f64 = 6000.0 / 304.8
+const HIGHEST_WINDOW_HEAD: f64 = 2700.0 / 304.8
+
+@derive(Copy, Eq)
+pub struct Opening {
+    pub room: i32
+    pub side: house.Side
+    pub entrance: bool = false
+}
+
+@derive(Copy, Eq)
+pub enum OpeningPart { Whole, Low, High }
+
+@derive(Copy, Eq)
+pub enum OpeningEdit {
+    Kind(house.WindowType)
+    Cover(house.WindowCover)
+    Style(house.EntranceStyle)
+    Position(i32)
+    Step { size: Field, more: bool }
+    UsualWidth
+    Remove
+    Automatic
+}
+
+@derive(Copy)
+pub struct OpeningPlace {
+    pub origin: f64
+    pub start: f64
+    pub travel: f64
+    pub width: f64
+}
+
+@derive(Copy)
+pub struct OpeningMove {
+    pub place: OpeningPlace
+    pub guide: Option<f64> = .None
+}
+
+@derive(Copy)
+struct SizeLimit {
+    now: f64
+    range: house.Span
+}
+
+@derive(Copy)
+struct LineSnap {
+    wanted: f64
+    reach: f64
+    line: Option<f64> = .None
+}
+
+fn LineSnap.offer(mut s: LineSnap, raw: f64, line: f64, offset: f64 = 0.0) {
+    let distance = (raw + offset - line).abs()
+    if distance >= s.reach { return }
+    s.reach = distance
+    s.wanted = line - offset
+    s.line = .Some(line)
+}
+
+pub fn OpeningPlace.span(p: OpeningPlace) -> house.Span { house.span(p.origin + p.start, p.origin + p.start + p.width) }
+
+fn low_start(room: house.Space, side: house.Side, window: house.Window) -> f64 {
+    if side is .Front | .Left { room.bounds.wall_length(side) - window.start - window.width } else { window.start }
+}
+
+pub fn window_of(plan: house.Plan, o: Opening) -> Option<house.Window> {
+    let room = plan.space(o.room)?
+    plan.windows(room)[o.side.index()].window
+}
+
+pub fn entrance_of(plan: house.Plan, o: Opening) -> Option<house.Door> {
+    let door = plan.entry_of(plan.space(o.room)?)?
+    if door.side == o.side { .Some(door) } else { .None }
+}
+
+pub fn opening_place(plan: house.Plan, o: Opening) -> Option<OpeningPlace> {
+    let room = plan.space(o.room)?
+    if o.entrance {
+        let door = entrance_of(plan, o)?
+        let range = plan.entrance_span(room, o.side)
+        let travel = (range.length() - door.width).max(0.0)
+        let center = if door.upright { door.center.y } else { door.center.x }
+        return .Some(OpeningPlace { origin: range.start, start: house.limit(center - range.start - door.width * 0.5, 0.0, travel), travel, width: door.width })
+    }
+    let window = window_of(plan, o)?
+    .Some(OpeningPlace {
+        origin: room.bounds.wall(o.side).start + window.origin
+        start: house.limit(low_start(room, o.side, window) - window.origin, 0.0, window.travel)
+        travel: window.travel
+        width: window.width
+    })
+}
+
+pub fn opening_lines(plan: house.Plan, o: Opening) -> Vec<house.Span> {
+    let lines: Vec<house.Span> = []
+    if !o.entrance && plan.front_entry() is .Some(entry) && entry.door.side == o.side {
+        let center = if entry.door.upright { entry.door.center.y } else { entry.door.center.x }
+        lines.push(house.span(center - entry.door.width * 0.5, center + entry.door.width * 0.5))
+    }
+    for room in plan.spaces {
+        if !room.is_enclosed() || (room.id == o.room && !o.entrance) { continue }
+        let window = plan.windows(room)[o.side.index()].window ?? continue
+        let start = room.bounds.wall(o.side).start + low_start(room, o.side, window)
+        lines.push(house.span(start, start + window.width))
+    }
+    lines
+}
+
+fn opening_step(metric: bool) -> f64 { if metric { house.mm(50.0) } else { 1.0 / 6.0 } }
+
+fn OpeningPlace.slid(p: OpeningPlace, distance: f64, inside: house.Span, lines: [house.Span], step: f64, reach: f64) -> OpeningMove {
+    let raw = p.origin + p.start + distance
+    let snap = LineSnap { wanted: inside.start + house.snapped(raw - inside.start, step), reach }
+    let half = p.width * 0.5
+    snap.offer(raw, inside.middle(), half)
+    for line in lines {
+        snap.offer(raw, line.middle(), half)
+        snap.offer(raw, line.start)
+        snap.offer(raw, line.end, p.width)
+    }
+    let start = house.limit(snap.wanted - p.origin, 0.0, p.travel)
+    let held = (p.origin + start - snap.wanted).abs() < house.mm(2.0)
+    OpeningMove { place: OpeningPlace { start, ..p }, guide: if held { snap.line } else { .None } }
+}
+
+fn OpeningPlace.stretched(p: OpeningPlace, o: Opening, low: bool, distance: f64, lines: [house.Span], step: f64, reach: f64) -> OpeningMove {
+    let end: f64 = if low { -1.0 } else { 1.0 }
+    let from = p.origin + p.start + (if low { 0.0 } else { p.width })
+    let raw = from + distance
+    let snap = LineSnap { wanted: from + end * (house.snapped(p.width + end * distance, step) - p.width), reach }
+    for line in lines {
+        snap.offer(raw, line.start)
+        snap.offer(raw, line.end)
+    }
+    let unit: f64 = if o.entrance { 3048.0 } else { 304.8 }
+    let most = (p.width + (if low { p.start } else { p.travel - p.start })).min(MOST_OPENING_WIDTH)
+    let least = if o.entrance { LEAST_DOOR_WIDTH } else { LEAST_WINDOW_WIDTH }
+    let width = house.limit(((p.width + end * (snap.wanted - from)) * unit).round(), least * unit, most * unit) / unit
+    let place = OpeningPlace { origin: p.origin, start: if low { p.start + p.width - width } else { p.start }, travel: p.travel + p.width - width, width }
+    let reached = p.origin + place.start + (if low { 0.0 } else { width })
+    OpeningMove { place, guide: if snap.line is .Some(line) && (reached - line).abs() < house.mm(2.0) { snap.line } else { .None } }
+}
+
+pub fn moved_opening(plan: house.Plan, o: Opening, part: OpeningPart, distance: f64, lines: [house.Span], scale: f64) -> OpeningMove fails { Refusal } {
+    let from = opening_place(plan, o) ?? fail nothing()
+    let room = plan.space(o.room) ?? fail nothing()
+    let step = opening_step(plan.metric)
+    let reach = (8.0 / scale).min(0.4)
+    if part != .Whole { return from.stretched(o, part == .Low, distance, lines, step, reach) }
+    if from.travel < house.EPSILON { fail refused("The ${if o.entrance { "door" } else { "window" }} fills this wall. Make it narrower to slide it.") }
+    from.slid(distance, plan.clear_inside(room).wall(o.side), lines, step, reach)
+}
+
+fn with_window(plan: house.Plan, o: Opening, choice: house.WindowChoice) -> house.Plan {
+    let next = plan.clone()
+    if next.position(o.room) is .Some(i) { next.spaces[i].decor.walls[o.side.index()].window = choice }
+    next
+}
+
+fn window_choice(plan: house.Plan, o: Opening) -> house.WindowChoice {
+    if plan.space(o.room) is .Some(room) { room.decor.walls[o.side.index()].window } else { house.WindowChoice {} }
+}
+
+fn with_entrance(plan: house.Plan, entrance: house.Entrance, blocked: str) -> house.Plan fails { Refusal } {
+    if entrance.door is .Placed { room, side, position } && plan.placed_entry(room, side, position, entrance.width) is .None { fail refused(blocked) }
+    let next = plan.clone()
+    next.entrance = entrance
+    next
+}
+
+pub fn with_opening_at(plan: house.Plan, o: Opening, place: OpeningPlace) -> house.Plan fails { Refusal } {
+    let from = opening_place(plan, o) ?? fail nothing()
+    let resized = (place.width - from.width).abs() > house.EPSILON
+    if !resized && (place.start - from.start).abs() <= house.EPSILON { return plan.clone() }
+    let share = if place.travel > house.EPSILON { house.limit(place.start / place.travel, 0.0, 1.0) } else { 0.5 }
+    if o.entrance {
+        let old = plan.entrance
+        let next = house.Entrance {
+            door: .Placed { room: o.room, side: o.side, position: (share * 1000.0).round().to_i32() }
+            width: if resized { (place.width * 3048.0).round().to_i32() } else { old.width }
+            style: old.style
+        }
+        return with_entrance(plan, next, "There is no clear path from the road to a door here.")?
+    }
+    let room = plan.space(o.room) ?? fail nothing()
+    let choice = house.WindowChoice {
+        width_mm: (place.width * 304.8).round().to_i32()
+        offset_microns: ((place.origin + place.start - room.bounds.wall(o.side).start) * 3048.0).round().to_i32()
+        position: (share * 100.0).round().to_i32()
+        ..window_choice(plan, o)
+    }
+    with_window(plan, o, choice)
+}
+
+fn opening_size(plan: house.Plan, o: Opening, size: Field) -> Option<SizeLimit> {
+    if o.entrance {
+        let door = entrance_of(plan, o)?
+        let range = plan.entrance_span(plan.space(o.room)?, o.side)
+        return .Some(SizeLimit { now: door.width, range: house.span(LEAST_DOOR_WIDTH, range.length().min(MOST_OPENING_WIDTH)) })
+    }
+    let window = window_of(plan, o)?
+    let height = window.head - window.sill
+    match size {
+        .OpeningWidth => .Some(SizeLimit { now: window.width, range: house.span(LEAST_WINDOW_WIDTH, window.available) })
+        .WindowHeight => .Some(SizeLimit { now: height, range: house.span(LEAST_WINDOW_HEIGHT, HIGHEST_WINDOW_HEAD - window.sill) })
+        .WindowSill => .Some(SizeLimit { now: window.sill, range: house.span(window.least_sill, HIGHEST_WINDOW_HEAD - height) })
+        _ => .None
+    }
+}
+
+pub fn opening_length(plan: house.Plan, o: Opening, size: Field) -> f64 { if opening_size(plan, o, size) is .Some(limit) { limit.now } else { 0.0 } }
+
+pub fn with_opening_size(plan: house.Plan, o: Opening, size: Field, feet: f64) -> house.Plan fails { Refusal } {
+    let limit = opening_size(plan, o, size) ?? fail nothing()
+    let range = limit.range
+    if feet < range.start - house.EPSILON || feet > range.end + house.EPSILON {
+        fail refused("Choose a size from ${house.short_length(range.start, plan.metric)} to ${house.short_length(range.end, plan.metric)}.")
+    }
+    if o.entrance {
+        let room = plan.space(o.room) ?? fail nothing()
+        let door = entrance_of(plan, o) ?? fail nothing()
+        let next = house.Entrance { door: .Placed { room: o.room, side: o.side, position: plan.entrance_position(room, door) }, width: (feet * 3048.0).round().to_i32(), style: plan.entrance.style }
+        return with_entrance(plan, next, "No clear path at this width. Try another position.")?
+    }
+    let choice = window_choice(plan, o)
+    let millimetres = (feet * 304.8).round().to_i32()
+    if size == .OpeningWidth { return with_window(plan, o, house.WindowChoice { width_mm: millimetres, ..choice }) }
+    let window = window_of(plan, o) ?? fail nothing()
+    let sill = if size == .WindowSill { millimetres } else { (window.sill * 304.8).round().to_i32() }
+    let height = if size == .WindowHeight { millimetres } else { ((window.head - window.sill) * 304.8).round().to_i32() }
+    with_window(plan, o, house.WindowChoice { sill_mm: sill, height_mm: height, ..choice })
+}
+
+fn size_step(o: Opening, size: Field, metric: bool) -> f64 {
+    if o.entrance { return if metric { house.mm(100.0) } else { 0.25 } }
+    if size == .OpeningWidth { if metric { house.mm(150.0) } else { 0.5 } } else if metric { house.mm(50.0) } else { 1.0 / 6.0 }
+}
+
+fn at_limit(plan: house.Plan, o: Opening, size: Field, more: bool) -> str {
+    if !o.entrance { return if size == .OpeningWidth { "The window is at its width limit." } else { "At the height limit. Adjust the other size." } }
+    if !more { return "At the minimum door width." }
+    if plan.space(o.room) is .Some(room) && room.kind == .Stairs { "This door fills the landing." } else { "No more wall space." }
+}
+
+fn with_opening_step(plan: house.Plan, o: Opening, size: Field, more: bool) -> house.Plan fails { Refusal } {
+    let limit = opening_size(plan, o, size) ?? fail nothing()
+    let step = size_step(o, size, plan.metric)
+    let value = house.limit(limit.now + (if more { step } else { -step }), limit.range.start, limit.range.end)
+    if (value - limit.now).abs() < house.mm(0.5) { fail refused(at_limit(plan, o, size, more)) }
+    with_opening_size(plan, o, size, value)?
+}
+
+fn with_window_edit(plan: house.Plan, o: Opening, edit: OpeningEdit) -> house.Plan fails { Refusal } {
+    let choice = window_choice(plan, o)
+    let next = match edit {
+        .Kind(.Automatic) | .Automatic => house.WindowChoice {}
+        .Kind(kind) => house.WindowChoice { kind, width_mm: 0, sill_mm: 0, height_mm: 0, ..choice }
+        .Remove => house.WindowChoice { kind: .SolidWall, width_mm: 0, sill_mm: 0, height_mm: 0, ..choice }
+        .Cover(cover) => house.WindowChoice { cover, ..choice }
+        .Position(position) => house.WindowChoice { position, offset_microns: 0, ..choice }
+        _ => fail nothing()
+    }
+    with_window(plan, o, next)
+}
+
+fn with_entrance_edit(plan: house.Plan, o: Opening, edit: OpeningEdit) -> house.Plan fails { Refusal } {
+    let room = plan.space(o.room) ?? fail nothing()
+    let door = entrance_of(plan, o)
+    let old = plan.entrance
+    let kept = door is .Some(_) && old.door is .Placed { .. }
+    let position = if door is .Some(open) { plan.entrance_position(room, open) } else { 500 }
+    let width = if kept { old.width } else { 0 }
+    let style = old.style
+    let next = match edit {
+        .Automatic => return with_entrance(plan, house.Entrance {}, "")?
+        .Remove => return with_entrance(plan, house.Entrance { door: .Removed, style }, "")?
+        .Style(chosen) => house.Entrance { door: .Placed { room: o.room, side: o.side, position }, width, style: chosen }
+        .Position(percent) => house.Entrance { door: .Placed { room: o.room, side: o.side, position: percent * 10 }, width, style }
+        .UsualWidth => house.Entrance { door: .Placed { room: o.room, side: o.side, position }, style }
+        _ => fail nothing()
+    }
+    with_entrance(plan, next, if room.kind == .Stairs { "Choose a wall beside the landing with a clear path outside." } else { "No clear path from this spot. Try another wall or position." })?
+}
+
+pub fn with_opening_edit(plan: house.Plan, o: Opening, edit: OpeningEdit) -> house.Plan fails { Refusal } {
+    if edit is .Step { size, more } { return with_opening_step(plan, o, size, more)? }
+    if o.entrance { with_entrance_edit(plan, o, edit)? } else { with_window_edit(plan, o, edit)? }
+}

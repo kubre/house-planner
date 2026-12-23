@@ -1,8 +1,21 @@
 namespace app
 
 @derive(Copy, Eq)
-pub enum HomesAction { Close }
+pub enum HomesAction {
+    Idea(IdeaAction)
+    Plans(PlansAction)
+    Floors(FloorsAction)
+}
 
-pub struct HomesView {}
+pub struct HomesView {
+    pub plans: PlansView = PlansView {}
+    pub picker: Option<FloorPicker> = .None
+}
 
-fn App.homes(mut app: App, action: HomesAction) { app.screen = .Plan }
+fn App.homes(mut app: App, action: HomesAction) needs { window.Storage, std.sys.Clock } {
+    match action {
+        .Idea(idea) => app.act_on_idea(idea)
+        .Plans(plans) => app.act_on_plans(plans)
+        .Floors(floors) => app.act_on_floors(floors)
+    }
+}

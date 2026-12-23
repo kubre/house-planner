@@ -6,6 +6,7 @@ pub struct Outcome {
     pub added: Option<i32> = .None
     pub note: Option<str> = .None
     pub preview: bool = false
+    pub floor: Option<i32> = .None
 }
 
 pub fn Outcome.moves_rooms(o: Outcome, before: house.Plan) -> bool { moved_rooms(before, o.plan).len() > 0 }

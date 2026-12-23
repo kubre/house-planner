@@ -64,11 +64,12 @@ fn App.floor_choices(app: App) -> Vec<FloorChoice> {
 }
 
 pub fn App.shows_floor_choices(app: App) -> bool {
-    if app.page != .Rooms || app.idea is .Some(_) || app.design.selected is .Some(_) || !(app.tool is .Select | .Pan) { return false }
-    app.design.plan.roof_floor() != .Some(app.design.floor) && (app.preferences.floor_actions || !app.design.has_rooms(app.design.floor))
+    if app.page != .Rooms || app.design.selected is .Some(_) || !(app.tool is .Select | .Pan | .AddRoom) || app.shows_home_layouts() { return false }
+    app.design.plan.roof_floor() != .Some(app.design.floor) && (app.edits_floors() || !app.design.has_rooms(app.design.floor))
 }
 
 pub fn App.prepare(mut app: App) {
+    app.prepare_sunlight()
     if app.drag is .Some(_) { return }
     if app.screen is .Places { app.search_places() }
     let current = if app.derived.plan is .Some(known) { known == app.design.plan } else { false }
@@ -79,9 +80,10 @@ pub fn App.prepare(mut app: App) {
         app.derived.review = review
         app.derived.breaks_rules = rules.breaks_rules(app.design.plan)
         let total = app.derived.goals.len()
-        if app.derived.plan is .Some(_) && done < total && app.derived.steps_done() == total { app.sound = .Some(.Done) }
+        if app.idea is .None && app.derived.plan is .Some(_) && done < total && app.derived.steps_done() == total { app.sound = .Some(.Done) }
         app.derived.plan = .Some(app.design.plan.clone())
     }
+    app.prepare_idea()
     if !app.shows_floor_choices() { return app.refresh_trial() }
     let known = if app.derived.choices_for is .Some(m) { m.floor == app.design.floor && m.plan == app.design.plan } else { false }
     if !known {

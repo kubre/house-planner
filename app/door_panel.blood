@@ -36,7 +36,7 @@ fn App.door_width_row(app: App, mut ui: Ui, r: house.Rect, door: house.Door) {
     ui.button(house.rect(r.right() - 42.0, r.y, 42.0, r.h), .Room(.StepDoorWidth { wider: true }), Button { icon: .Some(.Add), tip: "Widen the opening" })
     ui.button(house.rect(r.right() - 86.0, r.y, 40.0, r.h), .Room(.UsualDoorWidth), Button { icon: .Some(.Undo), tip: "Restore the suggested width" })
     let size = house.rect(r.x + 46.0, r.y, r.w - 136.0, r.h)
-    if app.is_typing(.DoorWidth) { return app.field(mut ui, size, .DoorWidth, "") }
+    if app.is_typing(.DoorWidth) { return app.field(mut ui, size, .DoorWidth, "", FieldLook { unit: app.field_unit(.DoorWidth) }) }
     ui.button(size, .Type(.DoorWidth), Button { tip: "Set the opening width" })
     ui.words("Width   ${house.short_length(door.width, metric)}", size.mid_x(), size.y + 11.0, Words { size: 13.0, bold: true, align: 0.5, fit: size.w - 6.0 })
     ui.words("Clear   ${house.short_length(door.clear_width(), metric)}", size.mid_x(), size.y + 30.0, Words { size: 12.0, color: MUTED, align: 0.5, fit: size.w - 6.0 })

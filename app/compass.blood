@@ -60,14 +60,19 @@ pub fn App.draw_compass(app: App, mut ui: Ui, area: house.Rect) {
     if app.question is .None && app.drag is .None { ui.target(house.Rect.around(center, reach, reach), .Site(.TurnNorth), "Drag north or click to set the angle") }
     if !study { return }
     let now = sun.sun()
-    if now.elevation > 0.0 {
+    let day = now.elevation > 0.0
+    if day {
         let mark = house.point(center.x + now.towards.x * (radius + 7.0), center.y + now.towards.y * (radius + 7.0))
         ui.dot(mark, 4.6, SUN_COLOR)
         ui.ring(mark, 4.6, canvas.rgb(0x9c5e0e))
-        return
     }
-    let note = house.rect(area.x + 9.0, area.y + 51.0, 140.0, 27.0)
-    ui.fill(note, PAPER.fade(0.96), 4.0)
-    ui.frame(note, EDGE, 1.0, 4.0)
-    ui.words("Sun below horizon", note.mid_x(), note.mid_y(), Words { size: 12.0, bold: true, align: 0.5 })
+    let key = house.rect(area.x + 9.0, area.y + 51.0, if day { 197.0 } else { 140.0 }, 27.0)
+    let words = Words { size: 12.0, bold: true }
+    ui.fill(key, PAPER.fade(0.96), 4.0)
+    ui.frame(key, EDGE, 1.0, 4.0)
+    if !day { return ui.words("Sun below horizon", key.mid_x(), key.mid_y(), Words { align: 0.5, ..words }) }
+    ui.dot(house.point(key.x + 12.0, key.mid_y()), 4.5, canvas.rgb(0xffb637))
+    ui.words("Sunlit floor area", key.x + 21.0, key.mid_y(), words)
+    ui.dot(house.point(key.right() - 56.0, key.mid_y()), 4.5, canvas.rgb(0x536c80))
+    ui.words("Shade", key.right() - 8.0, key.mid_y(), Words { align: 1.0, ..words })
 }

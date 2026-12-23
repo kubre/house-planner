@@ -29,9 +29,12 @@ enum Footer { Empty, Progress, Next { title: str, action: Action }, Ideas { titl
 
 fn App.footer(app: App) -> Footer {
     let choosing = app.tool is .AddAt(_) | .Replace | .Divide { .. }
+    if app.idea is .Some(_) && !choosing {
+        return if app.shows_home_layouts() || app.design.selected is .Some(_) { .Empty } else { .Next { title: "Back to house ideas", action: .Homes(.Idea(.ShowLayouts)) } }
+    }
     if app.page == .Rooms {
         if choosing { return .Next { title: "Cancel", action: .Dismiss } }
-        return if app.design.selected is .None && !app.preferences.floor_actions { .Progress } else { .Empty }
+        return if app.design.selected is .None && !app.edits_floors() { .Progress } else { .Empty }
     }
     let flat = app.design.plan.plot.is_flat()
     let title = if app.page == .Land { if flat { "Plan rooms" } else { "Set rules" } } else if app.design.plan.spaces.is_empty() { "Place rooms myself" } else { "Edit rooms" }
@@ -53,7 +56,7 @@ fn App.draw_next(app: App, mut ui: Ui, r: house.Rect, title: str, action: Action
     ui.target(r, action)
 }
 
-fn App.fits_itself(app: App) -> bool { app.page != .Rooms && app.design.plan.mode != .Manual && !app.design.plan.plot.is_flat() }
+fn App.fits_itself(app: App) -> bool { app.idea is .None && app.page != .Rooms && app.design.plan.mode != .Manual && !app.design.plan.plot.is_flat() }
 
 fn App.draw_footer(app: App, mut ui: Ui, r: house.Rect, footer: Footer) {
     if footer is .Empty { return }

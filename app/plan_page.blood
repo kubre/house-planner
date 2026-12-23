@@ -143,7 +143,7 @@ fn App.movable_rooms(app: App) -> Vec<house.Space> {
 }
 
 fn App.draw_kept_rooms(app: App, mut ui: Ui, view: View) {
-    if !app.preferences.floor_actions || !app.shows_floor_choices() || !app.is_idle() { return }
+    if !app.edits_floors() || !app.shows_floor_choices() || !app.is_idle() { return }
     let rooms = app.movable_rooms()
     if rooms.len() < 2 { return }
     let size: f64 = if app.touch { 9.0 } else { 12.0 }
@@ -191,7 +191,7 @@ fn App.draw_room_uses(app: App, mut ui: Ui, plan: house.Plan, view: View) {
 }
 
 fn App.draw_trial(app: App, mut ui: Ui, outcome: Outcome, view: View) {
-    let floor = app.design.floor
+    let floor = outcome.floor ?? app.design.floor
     ui.draw_floor(outcome.plan, floor, view, FloorStyle { furnished: app.preferences.furniture })
     for room in outcome.plan.spaces { if room.floor == floor { ui.room_label(room, view, app.room_note(outcome.plan, room, false), app.preferences.furniture) } }
     let added = outcome.plan.space(outcome.added ?? app.design.selected ?? 0) ?? return
@@ -220,7 +220,7 @@ pub fn App.draw_plan(app: App, mut ui: Ui) {
         return ui.canvas.restore()
     }
     if app.preferences.grid { app.draw_grid(mut ui, view) }
-    if app.page != .Rooms && app.idea is .None && !app.design.plan.plot.is_flat() { app.draw_land(mut ui, view) } else { app.draw_rooms(mut ui, view) }
+    if app.page != .Rooms && !app.design.plan.plot.is_flat() { app.draw_land(mut ui, view) } else { app.draw_rooms(mut ui, view) }
     app.draw_compass(mut ui, area)
     ui.canvas.restore()
 }
@@ -228,6 +228,10 @@ pub fn App.draw_plan(app: App, mut ui: Ui) {
 fn App.draw_rooms(app: App, mut ui: Ui, view: View) {
     let floor = app.design.floor
     let plan = if app.motion.moving is .Some(moving) { moving.clone() } else { app.design.plan.clone() }
+    if app.trial is .Some(trial) && trial.result is .Some(outcome) && outcome.floor is .Some(other) {
+        floor = other
+        plan = outcome.plan.clone()
+    }
     let furnished = app.preferences.furniture
     ui.draw_ground(plan, floor, view, furnished && floor == 0 && !plan.spaces.is_empty())
     ui.draw_plot_lines(plan.plot, view)
@@ -238,18 +242,21 @@ fn App.draw_rooms(app: App, mut ui: Ui, view: View) {
         app.draw_trial(mut ui, outcome, view)
         plan = outcome.plan
     } else {
-        ui.draw_floor(plan, floor, view, FloorStyle { furnished, selected: app.design.selected })
+        ui.draw_floor(plan, floor, view, FloorStyle { furnished, selected: app.design.selected, openings: app.edits_openings() })
         if floor > 0 && !app.preferences.floor_below { ui.label_open_floor(plan, floor, view) }
+        app.draw_sunlight(mut ui, view)
         app.draw_gap_check(mut ui, view)
         app.draw_roof_marks(mut ui, view)
         app.draw_room_labels(mut ui, plan, view)
         app.draw_drag(mut ui, plan, view)
+        app.draw_dropped_person(mut ui, view)
         if app.drag is .None { app.draw_problems(mut ui, plan, floor, view) }
         app.draw_room_uses(mut ui, plan, view)
     }
     app.draw_gap_labels(mut ui, plan, floor, view)
     app.draw_balcony_preview(mut ui, view)
     app.draw_door_handle(mut ui, view)
+    app.draw_opening_drag(mut ui, view)
     if plan.plot.is_flat() && app.page == .Land { app.draw_plot_handles(mut ui, view) }
     app.draw_kept_rooms(mut ui, view)
 }

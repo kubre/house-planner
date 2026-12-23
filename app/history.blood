@@ -44,15 +44,22 @@ pub fn App.reset_tools(mut app: App) {
     app.added = .None
     app.trial = .None
     app.roof_view.picked = .None
+    app.interior_view.release()
     app.scroll = 0.0
+}
+
+fn App.mark_edited(mut app: App) {
+    if app.idea is .Some(_) { return }
+    app.kept = false
+    app.draft = .Unsaved
 }
 
 pub fn App.recall(mut app: App, redo: bool) {
     let page = app.design.recall(app.page, redo) ?? return
     app.page = page
     app.reset_tools()
-    app.kept = false
-    app.draft = .Unsaved
+    app.mark_edited()
+    if app.screen is .Interior(id) && app.design.plan.space(id) is .None { app.show_plan() }
 }
 
 pub fn App.change(mut app: App, move next: house.Plan, opened: bool = false) -> bool {
@@ -61,14 +68,19 @@ pub fn App.change(mut app: App, move next: house.Plan, opened: bool = false) -> 
         app.warn(refusal.text)
         return false
     } }
-    let before = Moment { plan: std.mem.replace(mut app.design.plan, settled.plan), floor: app.design.floor, page: if opened { .Some(app.page) } else { .None } }
+    app.adopt(settled, opened)
+    true
+}
+
+fn App.adopt(mut app: App, move settled: Settled, opened: bool) {
+    let next = settled.plan
+    if app.idea is .Some(_) && next.mode == .Manual { next.requirements = next.described() }
+    let before = Moment { plan: std.mem.replace(mut app.design.plan, next), floor: app.design.floor, page: if opened { .Some(app.page) } else { .None } }
     app.design.remember(before)
     app.design.keep_in_range()
     app.sound = .Some(.Place)
-    app.kept = false
-    app.draft = .Unsaved
+    app.mark_edited()
     if settled.note is .Some(note) { app.tell(note) }
-    true
 }
 
 pub fn App.apply_rules(mut app: App, move next: house.Plan) {
@@ -79,6 +91,5 @@ pub fn App.apply_rules(mut app: App, move next: house.Plan) {
 
 fn App.record(mut app: App, move next: house.Plan) {
     app.design.replace(next)
-    app.kept = false
-    app.draft = .Unsaved
+    app.mark_edited()
 }

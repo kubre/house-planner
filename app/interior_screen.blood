@@ -1,0 +1,290 @@
+namespace app
+
+const DOORWAY_CLEARANCE: f64 = 2.0 * (house.PERSON_RADIUS + 0.012)
+
+pub fn App.open_pointed_room(mut app: App, at: house.Point) -> bool {
+    if app.page != .Rooms || app.tool != .Select || app.design.selected is .None || app.room_at(at) != app.design.selected { return false }
+    let id = app.design.selected ?? return false
+    app.open_room(id)
+    app.screen == .Interior(id)
+}
+
+fn App.blocked_doorway(app: App, room: house.Space) -> Option<house.Door> {
+    if app.drag is .Some(_) { return .None }
+    for concern in app.derived.review.concerns {
+        if concern is .BlockedDoor { room: id, door, clearance, .. } && id == room.id && clearance < DOORWAY_CLEARANCE { return .Some(door) }
+    }
+    .None
+}
+
+fn Ui.draw_clearances(mut ui: Ui, room: house.Space, set: house.Fittings, item: u64, view: View, metric: bool, color: canvas.Color) {
+    let gaps = room.clearances(set, item)
+    let piece = room.bounds.placed(set.pieces[item].bounds, room.facing())
+    for side in house.SIDES {
+        let gap = gaps[side.index()]
+        let length = gap.gap * view.scale
+        if length < 2.0 { continue }
+        let line = piece.line(side)
+        let outward: f64 = if side is .Back | .Left { -1.0 } else { 1.0 }
+        let middle = view.at(along_wall(side.next(), gap.axis, line + outward * gap.gap * 0.5))
+        ui.canvas.save()
+        ui.canvas.translate(middle.x, middle.y)
+        if !side.upright() { ui.canvas.rotate(-std.f64.PI * 0.5) }
+        ui.line(house.point(-length * 0.5, 0.0), house.point(length * 0.5, 0.0), color, 1.2)
+        for end in [-0.5f64, 0.5] { ui.line(house.point(end * length, -3.0), house.point(end * length, 3.0), color, 1.3) }
+        let text = house.short_length(gap.gap, metric)
+        let w = canvas.text_width(text, 12.2, true) + 9.0
+        if length >= w + 5.0 {
+            ui.fill(house.rect(-w * 0.5, -9.0, w, 18.0), PAPER.fade(0.94), 3.0)
+            ui.words(text, 0.0, 0.0, Words { size: 12.2, color, bold: true, align: 0.5 })
+        }
+        ui.canvas.restore()
+    }
+}
+
+fn Ui.draw_corners(mut ui: Ui, r: house.Rect, area: house.Rect, color: canvas.Color) {
+    for i in 0..4u64 {
+        if i != 3 && r.shorter() < 20.0 { continue }
+        let at = house.point(if i % 2 == 1 { r.right() } else { r.x }, if i / 2 == 1 { r.bottom() } else { r.y })
+        if !area.contains(at) { continue }
+        let knob = house.Rect.around(at, 10.0, 10.0)
+        ui.fill(knob, PAPER, 2.0)
+        ui.frame(knob, color, 2.2, 2.0)
+        ui.target(house.Rect.around(at, 18.0, 18.0), .Interior(.PullCorner(i)), "Drag to resize the item")
+    }
+}
+
+fn App.draw_room_doors(app: App, mut ui: Ui, room: house.Space, view: View) {
+    let plan = app.design.plan
+    let partition = house.mm(plan.appearance.partition_mm.to_f64()) * view.scale
+    let picked = if app.wall is .Some(wall) { wall.other } else { Option<i32>.None }
+    for link in plan.links {
+        if !link.joins(room.id) { continue }
+        let other = plan.space(link.other(room.id)) ?? continue
+        if other.floor != room.floor || (!room.is_enclosed() && !other.is_enclosed()) { continue }
+        let door = plan.door(room, other, link.door) ?? continue
+        if door.kind != .NoPartition { ui.draw_door(door, false, partition, view) }
+        let mark = door_mark(door, view).inset(-8.0)
+        if picked == .Some(other.id) { ui.target(mark, .Room(.DragDoor), "Drag along this wall") } else { ui.target(mark, .Interior(.PickDoorway(other.id)), "Edit doorway") }
+    }
+    app.draw_door_handle(mut ui, view)
+}
+
+fn App.draw_proposed_door(app: App, mut ui: Ui, room: house.Space, view: View) {
+    let plan = app.design.plan
+    let id = app.neighbour_shown(room) ?? return
+    if app.drag is .Some(_) || plan.link_position(room.id, id) is .Some(_) { return }
+    let door = plan.door(room, plan.space(id) ?? return) ?? return
+    let r = door_mark(door, view).inset(-5.0)
+    ui.fill(r, ACCENT.fade(0.15))
+    ui.frame(r, PAPER, 3.0)
+    ui.canvas.dash(6.0, 4.0)
+    ui.frame(r, ACCENT, 1.8)
+    ui.canvas.solid()
+    let at = r.center()
+    ui.dot(at, 14.0, ACCENT)
+    ui.ring(at, 14.0, PAPER, 1.6)
+    ui.icon(.Add, at, PAPER, 18.0)
+    ui.target(house.Rect.around(at, 28.0, 28.0), .Interior(.AddDoorway(id)), "Add this doorway")
+}
+
+fn App.draw_picked_opening(app: App, mut ui: Ui, room: house.Space, walls: [house.Wall; 4], view: View) {
+    let o = app.picked_opening() ?? return
+    let held: Option<OpeningPart> = if app.drag is .Some(drag) && drag.hold is .Interior(.MoveOpening { part, .. }) { .Some(part) } else { .None }
+    if !o.entrance {
+        if window_mark(room, o.side, walls[o.side.index()], view) is .Some(r) { ui.opening_handles(view, o, r, held) }
+        return
+    }
+    let door = entrance_of(app.design.plan, o) ?? return
+    let r = door_mark(door, view)
+    ui.line(house.point(r.x, r.y), house.point(r.right(), r.bottom()), GLOW, 5.0)
+    ui.opening_handles(view, o, r, held)
+}
+
+fn App.draw_room_plan(app: App, mut ui: Ui, room: house.Space, view: View) {
+    let plan = app.design.plan
+    let floor = view.rect(room.bounds)
+    let panel = app.interior_view.panel
+    ui.canvas.save()
+    ui.canvas.clip_rect(view.area.x, view.area.y, view.area.w, view.area.h)
+    ui.fill(floor, canvas.rgb(room.floor_color()))
+    drawings.symbols.draw_room(mut ui.canvas, plan, room, floor, view.scale)
+    let entry = plan.entry_of(room)
+    let walls = plan.walls(room, entry, true)
+    if room.is_enclosed() {
+        if room.kind == .Bath { ui.draw_shower(room, walls, view) }
+        let picked: Option<house.Side> = match panel { .Decor(side) | .Entrance(side) | .Window { side, beside: .None } => .Some(side), _ => .None }
+        ui.draw_walls(room.bounds, walls, view, WallMarks { picked, picks_window: panel is .Window { .. }, shared_edge: !plan.plot.is_flat() })
+        if panel is .Window { beside: .Some(other), .. } && app.wall is .None { app.draw_listed_wall(mut ui, other) }
+        ui.window_targets(room, walls, view)
+        if entry is .Some(door) {
+            ui.draw_entrance(plan, door, view)
+            ui.entrance_target(house.Entry { room: room.id, door }, view)
+        }
+    }
+    ui.draw_open_edges(room, view)
+    app.draw_room_doors(mut ui, room, view)
+    if app.interior_view.item is .Some(item) {
+        let set = plan.fittings(room)
+        if item < set.pieces.len() {
+            let color = if app.drag is .Some(drag) && drag.refusal is .Some(_) { WARNING } else { ACCENT }
+            let mark = view.rect(room.bounds.placed(set.pieces[item].bounds, room.facing())).inset(-2.0)
+            ui.frame(mark, color, 2.5, 2.0)
+            ui.draw_clearances(room, set, item, view, plan.metric, color)
+            if room.kind.takes_furniture() && set.pieces[item].article.size_range() is .Some(_) { ui.draw_corners(mark, view.area, color) }
+        }
+    }
+    app.draw_picked_opening(mut ui, room, walls, view)
+    app.draw_proposed_door(mut ui, room, view)
+    app.draw_opening_drag(mut ui, view)
+    if app.blocked_doorway(room) is .Some(door) { ui.warning_mark(view.at(door.center), 11.0, WARNING, PAPER) }
+    let size = measured_room(plan, room, app.preferences.inside_sizes)
+    ui.words(house.short_length(size.w, plan.metric), floor.mid_x(), floor.y - 19.0, Words { size: 13.5, bold: true, align: 0.5 })
+    ui.canvas.translate(floor.x - 20.0, floor.mid_y())
+    ui.canvas.rotate(-std.f64.PI * 0.5)
+    ui.words(house.short_length(size.h, plan.metric), 0.0, 0.0, Words { size: 13.5, bold: true, align: 0.5 })
+    ui.canvas.restore()
+}
+
+fn App.draw_room_model(app: App, mut ui: Ui, room: house.Space, frame: house.Rect) {
+    ui.words("The 3D picture of ${room.title()} is not in this version yet.", frame.mid_x(), frame.mid_y() - 24.0, Words { color: MUTED, bold: true, align: 0.5, fit: frame.w - 60.0 })
+    ui.button(house.Rect.around(house.point(frame.mid_x(), frame.mid_y() + 16.0), 130.0, 38.0), .Interior(.Look(.Plan)), Button { title: "Show plan", icon: .Some(.Plot) })
+}
+
+fn App.draw_design_bar(app: App, mut ui: Ui, room: house.Space) {
+    let w = ui.width
+    ui.command_bar()
+    ui.words("Interiors", 52.0, 23.0, Words { size: 15.0, color: PAPER, bold: true })
+    let title = room.title()
+    let r = house.rect(DESIGN_PANEL + 5.0, 5.0, (canvas.text_width(title, 15.0, true) + 55.0).min(w - DESIGN_PANEL - 200.0), 36.0)
+    ui.fill(r, canvas.rgb(if ui.hovers(r) { 0x425a69 } else { 0x344653 }), 3.0)
+    ui.words(title, r.x + 12.0, r.mid_y(), Words { size: 15.0, color: PAPER, bold: true, fit: r.w - 39.0 })
+    ui.icon(.Chevron, house.point(r.right() - 17.0, r.mid_y()), GLOW, 16.0)
+    ui.target(r, .Interior(if app.interior_view.panel == .Rooms { .Back } else { .Show(.Rooms) }), "Choose another room")
+    ui.command(house.rect(w - 177.0, 6.0, 40.0, 34.0), .Undo, Button { icon: .Some(.Undo), enabled: !app.design.past.is_empty(), tip: "Undo" })
+    ui.command(house.rect(w - 134.0, 6.0, 40.0, 34.0), .Redo, Button { icon: .Some(.Redo), enabled: !app.design.future.is_empty(), tip: "Redo" })
+    ui.command(house.rect(w - 86.0, 6.0, 78.0, 34.0), .Interior(.Done), Button { title: "Done", icon: .Some(.Check), look: .Solid })
+}
+
+fn App.draw_design_strip(app: App, mut ui: Ui, room: house.Space, r: house.Rect) {
+    let plan = app.design.plan
+    let measured = app.preferences.inside_sizes && (room.is_enclosed() || room.kind.is_deck())
+    let size = measured_room(plan, room, app.preferences.inside_sizes)
+    ui.strip(r)
+    let looks = house.rect(r.right() - 337.0, r.y + 4.0, 329.0, 37.0)
+    ui.words("${plan.level_name(room.floor)}    /    ${if measured { "Inside  " } else { "" }}${house.short_length(size.w, plan.metric)} × ${house.short_length(size.h, plan.metric)}    /    ${house.area_text(size.area(), plan.metric)}", r.x + 17.0, r.mid_y(), Words { size: 13.0, color: MUTED, bold: true, fit: looks.x - r.x - 28.0 })
+    let outside = app.picked_opening() is .Some(_) && !plan.plot.is_flat()
+    let look = app.interior_view.look
+    let views = [(RoomLook.Plan, "Plan", Icon.Plot), (.Model, "3D", .Cube), (.Inside, "Inside", .Eye)]
+    for i in 0..3u64 { ui.button(looks.cell(i, 4, 5.0), .Interior(.Look(views[i].0)), Button { title: views[i].1.clone(), icon: .Some(views[i].2), look: .Plain, active: look == views[i].0 }) }
+    if outside { ui.button(looks.cell(3, 4, 5.0), .Interior(.Look(.Outside)), Button { title: "Outside", look: .Plain, active: look == .Outside }) }
+    else { ui.button(looks.cell(3, 4, 5.0), .Open(.Walk), Button { title: "Walk", look: .Solid }) }
+}
+
+fn App.design_help(app: App, room: house.Space) -> str {
+    if app.wall is .Some(_) { return "Drag the doorway to move    /    Delete to remove" }
+    if app.picked_opening() is .Some(o) {
+        return if opening_place(app.design.plan, o) is .Some(_) { "Drag ends to resize    /    Centre to move    /    Delete to remove" } else { "Select a wall or an opening to edit" }
+    }
+    match room.kind {
+        .Bath => "Drag fittings to a wall    /    Click to change"
+        .Kitchen => "Drag the fridge or island    /    Click to change"
+        _ => if room.kind.takes_furniture() { "Click furniture to edit    /    Drag to move" } else { "Scroll to zoom" }
+    }
+}
+
+fn App.draw_design_footer(app: App, mut ui: Ui, room: house.Space, r: house.Rect) {
+    ui.strip(r)
+    let y = r.y + 11.0
+    ui.button(house.rect(r.x + 12.0, y, 118.0, 36.0), .Interior(.Turn), Button { title: if room.kind == .Stairs { "Turn 90°" } else { "Turn layout" }, icon: .Some(.Rotate) })
+    ui.button(house.rect(r.x + 136.0, y, 103.0, 36.0), .Open(.Measure), Button { title: "Measure", icon: .Some(.Ruler) })
+    ui.words(app.design_help(room), r.mid_x() + 50.0, r.mid_y(), Words { size: 12.0, color: MUTED, align: 0.5, fit: r.w - 400.0 })
+    ui.button(house.rect(r.right() - 133.0, y, 36.0, 36.0), .Interior(.Zoom { closer: false }), Button { icon: .Some(.Minus), tip: "Zoom out" })
+    ui.button(house.rect(r.right() - 93.0, y, 36.0, 36.0), .Interior(.Zoom { closer: true }), Button { icon: .Some(.Add), tip: "Zoom in" })
+    ui.button(house.rect(r.right() - 53.0, y, 40.0, 36.0), .Interior(.Fit), Button { icon: .Some(.Fit), tip: "Fit room" })
+}
+
+fn App.draw_room_arrows(app: App, mut ui: Ui, room: house.Space, frame: house.Rect) {
+    if !app.design.plan.spaces.any({ s => s.floor == room.floor && s.id != room.id && s.kind != .Cutout }) { return }
+    for forward in [false, true] {
+        let r = house.rect(if forward { frame.right() - 43.0 } else { frame.x + 8.0 }, frame.mid_y() - 17.5, 35.0, 35.0)
+        ui.button(r, .Interior(.Step { forward }), Button { tip: if forward { "Next room" } else { "Previous room" } })
+        ui.canvas.save()
+        ui.canvas.translate(r.mid_x(), r.mid_y())
+        ui.canvas.rotate(std.f64.PI * (if forward { -0.5 } else { 0.5 }))
+        ui.icon(.Chevron, house.point(0.0, 0.0), ACCENT, 17.0)
+        ui.canvas.restore()
+    }
+}
+
+fn App.draw_design_tabs(app: App, mut ui: Ui, room: house.Space, at: house.Point) {
+    let panel = app.interior_view.panel
+    let tabs: Vec<Choice> = []
+    if app.picked_opening() is .Some(o) {
+        tabs.push(Choice { title: "Room", action: .Interior(.Show(.Layout)) })
+        tabs.push(Choice { title: "Window", action: .Interior(.Show(.Window { side: o.side, beside: .None })), icon: .Some(.Grid), active: !o.entrance })
+        if room.floor == 0 { tabs.push(Choice { title: "Entry door", action: .Interior(.Show(.Entrance(o.side))), active: o.entrance }) }
+    } else {
+        tabs.push(Choice { title: "Windows", action: .Interior(.ShowWindows), icon: .Some(.Grid) })
+        if room.floor == 0 { tabs.push(Choice { title: "Entry door", action: .Interior(.ShowEntrance) }) }
+        tabs.push(if panel == .Styles { Choice { title: "Room", action: .Interior(.Show(.Layout)), active: true } } else { Choice { title: "Styles", action: .Interior(.ShowStyles), tip: "Try a complete room style" } })
+        tabs.push(if panel is .Decor(_) { Choice { title: "Room", action: .Interior(.Show(.Layout)), active: true } } else { Choice { title: "Decor", action: .Interior(.ShowDecor), tip: "Choose wall finishes, art and lighting" } })
+    }
+    let x = at.x
+    for tab in tabs {
+        let w = canvas.text_width(tab.title, 13.0, true) + (if tab.icon is .Some(_) { 46.0 } else { 26.0 })
+        ui.button(house.rect(x, at.y, w, 33.0), tab.action, Button { title: tab.title.clone(), icon: tab.icon, active: tab.active, tip: tab.tip.clone() })
+        x += w + 6.0
+    }
+}
+
+fn Ui.notice_bar(mut ui: Ui, frame: house.Rect, text: str, action: Action, title: str) {
+    let button = canvas.text_width(title, 13.0, true) + 34.0
+    let w = (canvas.text_width(text, 13.0, true) + button + 34.0).min(frame.w - 18.0)
+    let r = house.rect(frame.right() - w - 9.0, frame.y + (if frame.w < 860.0 { 46.0 } else { 8.0 }), w, 47.0)
+    ui.fill(r, DARK.fade(0.97), 4.0)
+    ui.words(text, r.x + 13.0, r.mid_y(), Words { size: 13.0, color: PAPER, bold: true, fit: w - button - 26.0 })
+    ui.button(house.rect(r.right() - button - 5.0, r.y + 5.0, button, 37.0), action, Button { title: title.clone(), look: .Solid })
+}
+
+fn App.draw_design_notice(app: App, mut ui: Ui, room: house.Space, frame: house.Rect) {
+    let plan = app.design.plan
+    let decor = room.decor
+    if app.interior_view.offer is .Some(offer) { return ui.notice_bar(frame, "Fit ${offer.setup.name()} at ${offer.bounds.size(0).text(plan.metric)}?", .Interior(.EnlargeRoom), "Make room") }
+    if app.drag is .Some(_) { return }
+    let moved = room.kind.has_fittings() && !decor.pieces.is_empty()
+    if (moved || decor.setup == .Individual) && !plan.furniture_fits(room) {
+        if moved { return ui.notice_bar(frame, "Positions no longer fit", .Interior(.ResetPositions), "Reset") }
+        return ui.message_box("Furniture overlaps. Move a piece or change layout.", house.point(frame.right() - 200.0, frame.y + 26.0), frame, 390.0, true)
+    }
+    if app.blocked_doorway(room) is .Some(_) { return ui.notice_bar(frame, "Doorway blocked", .Interior(.ClearDoorway), "Clear path") }
+    if decor.setup != .Automatic && !decor.setup.fits_either_way(room.bounds) { return ui.message_box("${decor.setup.name()} no longer fits. Showing Auto.", house.point(frame.right() - 200.0, frame.y + 26.0), frame, 390.0, true) }
+    if moved { ui.button(house.rect(frame.right() - 166.0, frame.y + 8.0, 157.0, 34.0), .Interior(.ResetPositions), Button { title: "Reset positions", icon: .Some(.Undo), tip: "Restore the original fixture positions" }) }
+}
+
+fn App.draw_fixture_size(app: App, mut ui: Ui, room: house.Space, frame: house.Rect) {
+    if !room.kind.has_fittings() { return }
+    let item = app.interior_view.item ?? return
+    let set = app.design.plan.fittings(room)
+    if item >= set.pieces.len() { return }
+    let piece = set.pieces[item]
+    let text = "${piece.article.name()}    ${item_size(piece.size(), app.design.plan.metric)}"
+    ui.tag(text, house.point(frame.mid_x(), frame.bottom() - 22.0), canvas.text_width(text, 13.0, true) + 27.0, 32.0, 13.0, DARK)
+}
+
+pub fn App.draw_design(mut app: App, mut ui: Ui) -> bool {
+    let room = app.designed_room() ?? return false
+    let view = app.view()
+    let frame = view.area
+    ui.fill(frame, BACKGROUND)
+    if app.interior_view.look == .Plan { app.draw_room_plan(mut ui, room, view) } else { app.draw_room_model(mut ui, room, frame) }
+    app.draw_room_arrows(mut ui, room, frame)
+    if room.is_enclosed() { app.draw_design_tabs(mut ui, room, house.point(frame.x + 9.0, frame.y + 8.0)) }
+    app.draw_design_notice(mut ui, room, frame)
+    app.draw_fixture_size(mut ui, room, frame)
+    app.draw_design_bar(mut ui, room)
+    app.draw_design_strip(mut ui, room, house.rect(frame.x, HEADER_HEIGHT, frame.w, DESIGN_STRIP))
+    app.draw_design_footer(mut ui, room, house.rect(frame.x, frame.bottom(), frame.w, DESIGN_FOOTER))
+    app.draw_design_panel(mut ui, room, house.rect(0.0, HEADER_HEIGHT, DESIGN_PANEL, ui.height - HEADER_HEIGHT))
+    true
+}

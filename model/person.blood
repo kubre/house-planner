@@ -1,6 +1,6 @@
 namespace model
 
-const PERSON_HEIGHT: f64 = 68.0 / 12.0
+pub const PERSON_HEIGHT: f64 = 68.0 / 12.0
 const EYE_HEIGHT: f64 = PERSON_HEIGHT - 4.5 / 12.0
 
 const COMPLEXION: Skin = Skin { colour: 0xb77d5a }

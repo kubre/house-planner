@@ -1,0 +1,26 @@
+namespace model
+
+@derive(Copy, Eq)
+pub struct Pose {
+    viewpoint: Viewpoint
+    position: house.Point
+    height: f64
+    bearing: f64
+    stride: f64
+    motion: f64
+    room: Option<i32>
+    goal: Option<house.Point>
+}
+
+pub fn Walk.pose(w: Walk) -> Pose {
+    Pose {
+        viewpoint: w.viewpoint
+        position: w.position
+        height: w.height
+        bearing: w.bearing
+        stride: w.stride
+        motion: w.motion
+        room: w.room
+        goal: if w.errand is .Approach { .. } { .Some(w.route[0]) } else { .None }
+    }
+}

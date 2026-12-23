@@ -24,6 +24,7 @@ fn App.press_target(mut app: App, target: Target, at: house.Point) needs { windo
     let hold = app.hold_for(target, at) ?? return app.act(target.action)
     app.begin(hold, at)
     if hold is .Proportions(_) { app.drag_to(at) }
+    if hold is .Walk(held) { app.prepare_walk_hold(held) }
 }
 
 fn App.press_workspace(mut app: App, at: house.Point, button: window.Button) {
@@ -39,7 +40,7 @@ fn App.press_workspace(mut app: App, at: house.Point, button: window.Button) {
 }
 
 fn App.press_plan(mut app: App, at: house.Point) {
-    let editing = app.idea is .Some(_) || app.page == .Rooms
+    let editing = app.page == .Rooms
     let linking = app.tool is .Link(_) | .Swap(_)
     if app.tool is .Balcony { .. } { app.tool = .Select }
     if app.press_roof(at) { return }
@@ -97,7 +98,7 @@ fn App.pull(mut app: App, mut drag: Drag, at: house.Point) {
         .DrawRoom(kind) => app.pull_drawn_room(mut drag, kind, at)
         .MoveRoom | .ResizeRoom(_) => app.pull_room(mut drag, at, across / drag.view.scale, down / drag.view.scale)
         .MoveDoor(link) => app.pull_door(drag, link, (if app.wall is .Some(wall) && wall.side.upright() { down } else { across }) / drag.view.scale)
-        .Gap(_) | .PlotWidth(_) | .PlotDepth(_) | .Notch | .Proportions(_) => app.pull_plot(mut drag, pulled_plot(drag, at, app.preferences.equal_gaps && app.idea is .None))
+        .Gap(_) | .PlotWidth(_) | .PlotDepth(_) | .Notch | .Proportions(_) => app.pull_plot(mut drag, pulled_plot(drag, at, app.preferences.equal_gaps))
         _ => app.pull_screen(mut drag, at)
     }
 }
@@ -222,7 +223,7 @@ fn App.pull_room(mut app: App, mut drag: Drag, at: house.Point, dx: f64, dy: f64
     drag.ghost = .Some(wanted)
     drag.refusal = .None
     let next = drag.before.clone()
-    let share = app.preferences.shared_walls || app.idea is .Some(_)
+    let share = app.preferences.shared_walls
     next.resize(index, wanted, share && !grip.is_whole()) catch { conflict => {
         let alone = drag.before.clone()
         let separate = share && !grip.is_whole() && app.wall is .None && (try alone.resize(index, wanted, false)).is_ok()
@@ -346,7 +347,7 @@ fn App.drop_room(mut app: App, drag: Drag, move shown: house.Plan) {
 
 fn App.click(mut app: App, drag: Drag, at: house.Point) needs { window.Storage, std.sys.Clock } {
     match drag.hold {
-        .NewRoom(kind) => app.room(.Add(kind))
+        .NewRoom(kind) => app.act(.Room(.Add(kind)))
         .DrawRoom(kind) => {
             let p = drag.view.to_plan(at)
             let .Some(spot) = app.design.plan.place_at(app.design.floor, kind, p) else {

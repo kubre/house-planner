@@ -1,0 +1,138 @@
+namespace app
+
+const BACKDROP_ROW: f64 = 6.0
+
+pub fn Ui.draw_backdrop(mut ui: Ui, r: house.Rect) {
+    let rows = (r.h / BACKDROP_ROW).ceil().to_u64()
+    for i in 0..rows {
+        let share = i.to_f64() / rows.to_f64()
+        let y = r.y + i.to_f64() * BACKDROP_ROW
+        let shade = canvas.rgb((((235.0 + 14.0 * share).to_u32() * 256 + (240.0 + 9.0 * share).to_u32()) * 256) + (236.0 + 9.0 * share).to_u32())
+        ui.fill(house.rect(r.x, y, r.w, (BACKDROP_ROW + 1.0).min(r.bottom() - y)), shade)
+    }
+}
+
+fn App.draw_model(app: App, mut ui: Ui) {
+    let view = app.model_picture_view()
+    ui.draw_backdrop(view.area)
+    ui.draw_light(app.light_picture, view)
+    if app.offers_appearance() { app.draw_appearance(mut ui, view.area) }
+    app.draw_model_controls(mut ui, view.area)
+}
+
+fn Ui.hour_button(mut ui: Ui, r: house.Rect, hour: light.Hour) {
+    ui.button(r, .Model(.NextHour), Button { title: match hour { .Day => "Day", .Sunset => "Sunset", .Night => "Night" }, icon: .Some(match hour { .Day => .Sun, .Sunset => .Dusk, .Night => .Moon }), active: hour != .Day, tip: "Change the light" })
+}
+
+fn App.draw_model_controls(app: App, mut ui: Ui, area: house.Rect) {
+    let scope = app.model_view.scope
+    let empty = app.design.plan.spaces.is_empty()
+    if scope.is_outdoor() {
+        let street = scope == .Street
+        ui.button(house.rect(area.x + 12.0, 54.0, 129.0, 30.0), .Model(.Show(if street { .House } else { .Street })), Button { title: if street { "Orbit view" } else { "Street view" }, icon: .Some(if street { .Cube } else { .Road }) })
+    }
+    if !empty { ui.button(house.rect(ui.width - 226.0, 54.0, 109.0, 30.0), .Open(.Floors), Button { title: "Interiors", icon: .Some(.Grid), tip: "Choose a room to furnish in 3D" }) }
+    ui.hour_button(house.rect(ui.width - 110.0, 54.0, 101.0, 30.0), app.model_view.hour)
+    let y = ui.height - 70.0
+    let turn = house.rect(area.x + 14.0, y, 142.0, 46.0)
+    ui.card(turn)
+    ui.button(house.rect(turn.x + 5.0, y + 5.0, 42.0, 36.0), .Model(.Turn { right: false }), Button { icon: .Some(.Undo), look: .Plain, tip: "Turn left" })
+    ui.words("Turn", turn.mid_x(), turn.mid_y(), Words { size: 13.0, color: MUTED, bold: true, align: 0.5 })
+    ui.button(house.rect(turn.x + 95.0, y + 5.0, 42.0, 36.0), .Model(.Turn { right: true }), Button { icon: .Some(.Redo), look: .Plain, tip: "Turn right" })
+    let zoom = house.rect(ui.width - 160.0, y, 138.0, 46.0)
+    ui.card(zoom)
+    ui.button(house.rect(zoom.x + 5.0, y + 5.0, 40.0, 36.0), .ZoomOut, Button { icon: .Some(.Minus), look: .Plain })
+    ui.button(house.rect(zoom.x + 47.0, y + 5.0, 40.0, 36.0), .ZoomIn, Button { icon: .Some(.Add), look: .Plain })
+    ui.button(house.rect(zoom.x + 91.0, y + 5.0, 40.0, 36.0), .Fit, Button { icon: .Some(.Fit), look: .Plain, tip: "Reset the view" })
+    if scope == .Street || app.message is .Some(_) { return }
+    let help = if empty { "Drag to turn. Click a setback to change it." } else { "Drag a wall, window or door. Drag anywhere else to turn." }
+    let w = (area.w - 290.0).min(canvas.text_width(help, 13.0, true) + 30.0)
+    let hint = house.Rect.around(house.point(area.mid_x() - 13.0, turn.mid_y()), w, 30.0)
+    ui.fill(hint, PAPER.fade(0.94), 4.0)
+    ui.words(help, hint.mid_x(), hint.mid_y(), Words { size: 13.0, color: MUTED, bold: true, align: 0.5, fit: w - 14.0 })
+}
+
+fn App.model_heading(app: App, mut ui: Ui, mut c: Column, title: str, summary: str) {
+    ui.title(c, title, 100.0)
+    if !app.design.plan.plot.is_flat() { ui.button(house.rect(c.right() - 87.0, c.y - 3.0, 87.0, 34.0), .Open(.Site), Button { title: "Roads", icon: .Some(.Road) }) }
+    c.skip(46.0)
+    if summary == "" { return }
+    ui.words(summary, c.x, c.y + 4.0, Words { color: MUTED, fit: c.w })
+    c.skip(36.0)
+}
+
+fn App.floor_buttons(app: App, mut ui: Ui, mut c: Column) {
+    let plan = app.design.plan
+    let scope = app.model_view.scope
+    let kinds: Vec<Choice> = [Choice { title: "Exterior", icon: .Some(.Home), action: .Model(.Show(if scope.is_outdoor() { .Floor } else { .House })), active: scope.is_outdoor() }]
+    if plan.floors > 1 { kinds.push(Choice { title: "All floors", icon: .Some(.Floor), action: .Model(.Show(if scope == .Floors { .Floor } else { .Floors })), active: scope == .Floors }) }
+    ui.choices(c.take(42.0, 11.0), kinds, 8.0)
+    let tall = plan.floors > 1 && plan.floors < 5 && !app.offers_styles()
+    for i in 0..plan.floors {
+        ui.floor_button(c.take(if tall { 66.0 } else { 44.0 }, 7.0), plan, i, tall, scope == .Floor && app.design.floor == i)
+    }
+    let roof = plan.roof_floor()
+    ui.button(c.take(39.0, 7.0), .Floor(.Add), Button { title: if roof is .None { "Add floor above" } else { "Add floor below the roof" }, icon: .Some(.Add) })
+    if roof is .None && !plan.spaces.is_empty() { ui.button(c.take(39.0, 7.0), .Floor(.Terrace), Button { title: "Add roof with stairs", icon: .Some(.Stair) }) }
+    if scope == .Floor && plan.spaces.find_index({ s => s.floor == app.design.floor && s.kind == .Stairs }) is .Some(k) {
+        ui.button(c.take(39.0, 7.0), .Model(.EditStairs(plan.spaces[k].id)), Button { title: "Edit stairs", icon: .Some(.Stair) })
+    }
+}
+
+fn Ui.floor_button(mut ui: Ui, r: house.Rect, plan: house.Plan, floor: i32, tall: bool, active: bool) {
+    let hover = ui.hovers(r)
+    ui.fill(r, if active { ACCENT_LIGHT } else if hover { HOVER } else { PAPER }, 5.0)
+    ui.frame(r, if active || hover { ACCENT } else { EDGE }, if active { 1.8 } else { 1.0 }, 5.0)
+    let x = r.x + 15.0
+    if tall {
+        ui.miniature(plan, house.rect(r.x + 7.0, r.y + 6.0, 82.0, r.h - 12.0), .Some(floor))
+        x = r.x + 101.0
+        let count = plan.spaces.count({ s => s.floor == floor })
+        ui.words("$count ${if count == 1 { "space" } else { "spaces" }}", x, r.mid_y() + 12.0, Words { size: 13.0, color: MUTED })
+    }
+    ui.words(plan.floor_title(floor), x, r.mid_y() - (if tall { 10.0 } else { 0.0 }), Words { color: if active { ACCENT } else { INK }, bold: true, fit: r.right() - x - 34.0 })
+    if active { ui.icon(.Check, house.point(r.right() - 19.0, r.mid_y()), ACCENT) }
+    ui.target(r, .Model(.ShowFloor(floor)))
+}
+
+fn App.model_page(app: App, mut ui: Ui, mut c: Column) {
+    let plan = app.design.plan
+    let land = "${house.number_text(app.value(.Area), 3)} ${area_unit(plan.metric)}"
+    if plan.plot.is_flat() {
+        app.model_heading(mut ui, mut c, "Flat in 3D", land)
+        ui.miniature_floor(plan, c.take(c.w * 0.8, 14.0), 0)
+    } else if plan.spaces.is_empty() && plan.floors == 1 {
+        app.model_heading(mut ui, mut c, "Plot in 3D", "$land of land")
+        ui.miniature(plan, c.take(c.w * 0.8, 14.0), .None)
+        return
+    } else {
+        app.model_heading(mut ui, mut c, "3D view", "$land of land    ·    ${plan.floors} ${if plan.floors > 1 { "floors" } else { "floor" }}")
+        app.floor_buttons(mut ui, mut c)
+    }
+    c.skip(6.0)
+    if app.offers_appearance() { app.exterior_styles(mut ui, mut c) }
+    else if app.model_view.scope == .Floor {
+        if has_interior(plan, app.design.floor) { app.interior_styles(mut ui, mut c) }
+        else if plan.roof_floor() == .Some(app.design.floor) { app.roof_tiles(mut ui, mut c) }
+        else { ui.button(c.take(39.0, 7.0), .Open(.Ideas), Button { title: "House ideas", icon: .Some(.Home) }) }
+    }
+}
+
+fn App.draw_model_panel(mut app: App, mut ui: Ui, r: house.Rect) {
+    let panel = house.rect(r.x, HEADER_HEIGHT, r.w, r.bottom() - HEADER_HEIGHT)
+    ui.side_panel(panel)
+    let empty = app.design.plan.spaces.is_empty()
+    let bottom = panel.bottom() - (if empty { 80.0 } else { 122.0 })
+    let page = app.begin_scroll(mut ui, house.rect(panel.x + 1.0, panel.y + 4.0, panel.w - 2.0, bottom - panel.y - 4.0))
+    app.model_page(mut ui, mut page.column)
+    app.end_scroll(mut ui, page)
+    let c = Column { x: panel.x + 15.0, y: bottom, w: panel.w - 30.0 }
+    ui.rule(panel.x, bottom, panel.w)
+    if !empty {
+        if app.offers_appearance() { ui.words("Exterior concept · Heights are estimates", c.x, c.y + 23.0, Words { size: 13.0, color: MUTED, bold: true, fit: c.w }) }
+        else { ui.check(c.x, c.y + 23.0, c.w, "Show furniture", app.preferences.furniture, .Toggle(.Furniture)) }
+        c.skip(42.0)
+    }
+    c.skip(16.0)
+    ui.button(c.take(48.0), if empty { .ShowPage(.Rooms) } else { .Open(.Plan) }, Button { title: if empty { "Plan rooms" } else { "Back to floor plan" }, icon: .Some(.Plot), look: .Solid })
+}

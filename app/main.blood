@@ -8,11 +8,11 @@ fn options() -> window.Options {
 
 pub fn main() needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock } {
     let folder = window.application_folder("House Planner")
-    provide { window.Host, window.Storage.Folder(folder) } {
+    provide { window.Host, window.Storage.Folder(folder), std.tasks.PoolTasks } {
         let planner = Planner.new()
         planner.app.open_draft()
         planner.app.open_session()
-        window.run(options(), mut planner, { mut p, event, mut w => p.receive(event, mut w) }, { mut p, mut pixels, frame, mut w => p.present(mut pixels, frame, mut w) }) catch {
+        window.run(options(), mut planner, { mut p, event, mut w => p.receive(event, mut w); p.develop(event, mut w) }, { mut p, mut pixels, frame, mut w => p.present(mut pixels, frame, mut w) }) catch {
             window.Unavailable { reason } => std.sys.Stdio.eprintln(reason)
         }
         planner.app.close()

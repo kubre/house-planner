@@ -1,6 +1,8 @@
 namespace drawings
 
 pub const VIEW_HEIGHT: f64 = 620.0
+pub const VIEW_TOP: f64 = 117.0
+pub const VIEW_BOTTOM: f64 = 963.0
 
 fn paint_footer(mut c: canvas.Canvas, text: str, number: Option<u64>) {
     rule(mut c, 46.0, 989.0, 1454.0, 989.0, EDGE, 1.5)
@@ -58,6 +60,12 @@ fn Survey.paint_plan_page(s: Survey, mut c: canvas.Canvas, level: i32, style: Pl
     paint_scale_bar(mut c, ratio, s.plan.metric, number is .Some(_))
     if number is .Some(_) && !s.plan.spaces.is_empty() { write(mut c, "Room numbers match the room dimensions table.", 1454.0, 958.0, 15.0, MUTED, false, 0.0, 1.0) }
     paint_footer(mut c, plan_notice(s.plan.plot), number)
+}
+
+fn paint_view_page(mut c: canvas.Canvas, plan: house.Plan, title: str, view: canvas.Image) {
+    paint_header(mut c, plan, title)
+    c.draw_image(view, 0.0, VIEW_TOP, PAGE_WIDTH, VIEW_BOTTOM - VIEW_TOP)
+    paint_footer(mut c, plan_notice(plan.plot), .None)
 }
 
 fn paint_fact(mut c: canvas.Canvas, x: f64, y: f64, name: str, value: str) {

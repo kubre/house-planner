@@ -7,6 +7,7 @@ pub fn App.hovered(app: App) -> Option<Target> {
 
 fn App.outcome_of(app: App, action: Action) -> Option<Outcome> {
     match action {
+        .Homes(.Idea(idea)) => app.idea_outcome(idea)
         .Room(room) => .Some(app.room_outcome(room) catch { _ => return .None })
         .Floor(.OtherLayout(index)) => .Some(Outcome { plan: app.layouts.choice(index)? })
         .Floor(floor) => {
@@ -19,6 +20,7 @@ fn App.outcome_of(app: App, action: Action) -> Option<Outcome> {
 
 fn App.previews(app: App, action: Action) -> bool {
     match action {
+        .Homes(.Idea(idea)) => app.changes_idea(idea)
         .Room(.Add(_)) => !(app.tool is .Draw)
         .Room(.Resize { .. }) | .Room(.StairSpot(_)) | .Floor(.OtherLayout(_)) | .Floor(.Layout(_)) | .Floor(.FlatLayout(_)) => true
         _ => false
@@ -63,6 +65,7 @@ fn App.resize_hint(app: App, outcome: Outcome) -> str {
 }
 
 fn App.trial_hint(app: App, trial: Trial) -> Hint {
+    if trial.action is .Homes(.Idea(idea)) { return Hint { text: app.idea_hint(idea, trial.result), color: if trial.result is .Some(_) { ACCENT } else { WARNING } } }
     let .Some(outcome) = trial.result else {
         return Hint { text: match trial.action {
             .Room(.Resize { .. }) => "No room for this change. Try another layout."

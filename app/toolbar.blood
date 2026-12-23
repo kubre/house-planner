@@ -36,7 +36,19 @@ fn Ui.strip(mut ui: Ui, r: house.Rect) {
     ui.rule(r.x, r.bottom() - 0.5, r.w)
 }
 
+fn App.draw_views(app: App, mut ui: Ui, left: f64, slot: f64) {
+    ui.command(house.rect(left, 0.0, slot, 46.0), .Open(.Plan), Button { title: "Plan", icon: .Some(.Plot), active: app.shows_plan() })
+    ui.command(house.rect(left + slot, 0.0, slot, 46.0), .Open(.Model), Button { title: "3D", icon: .Some(.Cube), active: app.screen is .Model })
+    ui.command(house.rect(left + 2.0 * slot, 0.0, slot, 46.0), .Open(.Walk), Button { title: "Walk", icon: .Some(.Eye) })
+}
+
+fn App.draw_history_commands(app: App, mut ui: Ui, x: f64) {
+    ui.command(house.rect(x, 6.0, 34.0, 34.0), .Undo, Button { icon: .Some(.Undo), enabled: !app.design.past.is_empty(), tip: "Undo" })
+    ui.command(house.rect(x + 36.0, 6.0, 34.0, 34.0), .Redo, Button { icon: .Some(.Redo), enabled: !app.design.future.is_empty(), tip: "Redo" })
+}
+
 fn App.draw_commands(app: App, mut ui: Ui) {
+    if app.idea is .Some(_) { return app.draw_idea_commands(mut ui) }
     let w = ui.width
     ui.command_bar()
     ui.command(house.rect(48.0, 6.0, 94.0, 34.0), .Open(.Plans), Button { title: "My plans", icon: .Some(.File) })
@@ -44,17 +56,14 @@ fn App.draw_commands(app: App, mut ui: Ui) {
     let left = (w * 0.5 - 141.0).max(282.0)
     app.draw_plan_name(mut ui, house.rect(160.0, 6.0, (left - 168.0).min(240.0), 34.0))
     let slot: f64 = if w >= 1060.0 { 94.0 } else { 76.0 }
-    ui.command(house.rect(left, 0.0, slot, 46.0), .Open(.Plan), Button { title: "Plan", icon: .Some(.Plot), active: app.screen is .Plan | .Site | .Places })
-    ui.command(house.rect(left + slot, 0.0, slot, 46.0), .Open(.Model), Button { title: "3D", icon: .Some(.Cube), active: app.screen is .Model })
-    ui.command(house.rect(left + 2.0 * slot, 0.0, slot, 46.0), .Open(.Walk), Button { title: "Walk", icon: .Some(.Eye) })
+    app.draw_views(mut ui, left, slot)
     let x = left + 3.0 * slot + 8.0
     if !app.design.plan.spaces.is_empty() {
         ui.command(house.rect(x, 6.0, 40.0, 34.0), .Review(.Open(.None)), Button { icon: .Some(.Check), active: app.screen is .Review, tip: "Check plan" })
         ui.badge(house.point(x + 31.0, 14.5), app.derived.review.concerns.len())
     }
     ui.command(house.rect(x + 40.0, 6.0, 40.0, 34.0), .Open(.Details), Button { icon: .Some(.File), tip: "Plan details, sizes and construction" })
-    ui.command(house.rect(w - 273.0, 6.0, 34.0, 34.0), .Undo, Button { icon: .Some(.Undo), enabled: !app.design.past.is_empty(), tip: "Undo" })
-    ui.command(house.rect(w - 237.0, 6.0, 34.0, 34.0), .Redo, Button { icon: .Some(.Redo), enabled: !app.design.future.is_empty(), tip: "Redo" })
+    app.draw_history_commands(mut ui, w - 273.0)
     ui.bar_line(w - 197.0)
     if app.draft == .Unavailable && w - 273.0 - x >= 178.0 { ui.words("Not saved", w - 283.0, 23.0, Words { size: 12.0, color: canvas.rgb(0xffb27b), bold: true, align: 1.0 }) }
     let kept = app.kept && app.draft != .Unavailable
@@ -117,10 +126,10 @@ fn App.draw_floor_tabs(app: App, mut ui: Ui) {
     if roof_width > 0.0 { ui.button(house.rect(x + tabs_width + add_width, 51.0, roof_width - 4.0, 32.0), .Floor(.Terrace), Button { title: "Roof", icon: .Some(.Stair), look: .Plain, tip: "Add the roof, with stairs up to it" }) }
 }
 
-pub fn Ui.floor_stepper(mut ui: Ui, r: house.Rect, plan: house.Plan, floor: i32) {
-    ui.button(house.rect(r.x, r.y, 34.0, r.h), .Floor(.Show(floor - 1)), Button { icon: .Some(.Minus), look: .Plain, enabled: floor > 0, tip: "Go down one floor" })
-    ui.button(house.rect(r.x + 38.0, r.y, r.w - 76.0, r.h), .Open(.Floors), Button { title: plan.floor_title(floor), look: .Plain, active: true, tip: "Choose a floor" })
-    ui.button(house.rect(r.right() - 34.0, r.y, 34.0, r.h), .Floor(.Show(floor + 1)), Button { icon: .Some(.Add), look: .Plain, enabled: floor < plan.floors - 1, tip: "Go up one floor" })
+pub fn Ui.floor_stepper(mut ui: Ui, r: house.Rect, plan: house.Plan, floor: i32, purpose: FloorPurpose = .Edit) {
+    ui.button(house.rect(r.x, r.y, 34.0, r.h), purpose.action(floor - 1), Button { icon: .Some(.Minus), look: .Plain, enabled: floor > 0, tip: "Go down one floor" })
+    ui.button(house.rect(r.x + 38.0, r.y, r.w - 76.0, r.h), .Homes(.Floors(.Choose(purpose))), Button { title: plan.floor_title(floor), look: .Plain, active: true, tip: "Choose a floor" })
+    ui.button(house.rect(r.right() - 34.0, r.y, 34.0, r.h), purpose.action(floor + 1), Button { icon: .Some(.Add), look: .Plain, enabled: floor < plan.floors - 1, tip: "Go up one floor" })
 }
 
 fn App.draw_plan_header(app: App, mut ui: Ui) {
@@ -130,19 +139,19 @@ fn App.draw_plan_header(app: App, mut ui: Ui) {
     let flat = plan.plot.is_flat()
     if app.page == .Rooms {
         if !flat { app.draw_floor_tabs(mut ui) }
-        let busy = app.design.selected is .Some(_) || app.tool is .Replace | .Divide { .. } || app.preferences.floor_actions || app.screen is .Site
+        let busy = app.design.selected is .Some(_) || app.tool is .Replace | .Divide { .. } || app.edits_floors() || app.screen is .Site
         if busy { ui.button(house.rect(ui.width - 118.0, 54.0, 106.0, 32.0), .ShowPage(.Rooms), Button { title: "Add room", icon: .Some(.Add), look: .Solid }) }
         return
     }
     ui.strip(house.rect(area.x, HEADER_HEIGHT, area.w, 42.0))
     let land = app.page == .Land
     let total = "${house.number_text(app.value(.Area), 3)} ${area_unit(plan.metric)}"
-    let hint = if flat { "Drag an edge or type the size. Click a side to share its wall." }
+    let hint = if plan.is_unfitted() { "These rooms do not fit this land yet" } else if flat { "Drag an edge or type the size. Click a side to share its wall." }
         else if plan.spaces.is_empty() && app.screen is .Site { if app.studies_sun() { "Set north, latitude, date and solar time to preview sunlight." } else { "Click a side to edit it. Drag a road to move it." } }
         else if plan.spaces.is_empty() { if land { "Click or drag an edge to reshape your land" } else { "$total of land  ·  Click or drag an edge to leave space outside" } }
         else if land { "$total  ·  Click or drag an edge" }
         else { "${if plan.plot.has_estimates() { "≈ " } else { "" }}${house.area_text(plan.plot.buildable_area(), plan.metric)} inside setbacks" }
-    let crowded = !flat && !plan.spaces.is_empty()
+    let crowded = !flat && !plan.spaces.is_empty() && app.idea is .None
     ui.words(hint, area.mid_x(), 67.0, Words { size: 13.0, color: if crowded { ACCENT } else { MUTED }, bold: true, align: 0.5, fit: area.w - (if crowded { 330.0 } else { 40.0 }) })
     if !crowded { return }
     let next = (app.design.floor + 1) % plan.floors
@@ -155,6 +164,7 @@ fn App.draw_view_tools(app: App, mut ui: Ui) {
     let area = app.plan_area()
     if app.page == .Rooms && (app.edge is .Some(_) || app.tool is .AddAt(_)) { return }
     let y = ui.height - 45.0
+    if app.offers_ground() { app.draw_ground_choices(mut ui) }
     let rooms = app.page == .Rooms && !(app.screen is .Site) && !plan.spaces.is_empty()
     ui.card(house.rect(area.x + 9.0, y - 4.0, if rooms { 286.0 } else { 190.0 }, 42.0))
     let x = area.x + 14.0
@@ -165,9 +175,11 @@ fn App.draw_view_tools(app: App, mut ui: Ui) {
     let options: f64 = if app.design.floor > 0 { 5.0 } else { 4.0 }
     let left = (ui.width - 193.0 - 39.0 * options).max(area.x + 302.0)
     let span = ((ui.width - 189.0 - left) / options).min(39.0)
-    ui.card(house.rect(left - 3.0, y - 4.0, options * span + 6.0, 42.0))
-    app.draw_switches(mut ui, house.rect(left, y, span, 34.0))
-    if rooms && app.screen is .Plan && app.is_idle() && app.message is .None && !app.site_view.dial {
+    if !app.offers_ground() {
+        ui.card(house.rect(left - 3.0, y - 4.0, options * span + 6.0, 42.0))
+        app.draw_switches(mut ui, house.rect(left, y, span, 34.0))
+    }
+    if rooms && app.screen is .Plan && !app.site_view.dial && app.is_idle() && app.message is .None && !(app.trial is .Some(_) && app.hint() is .Some(_)) {
         let gap = house.rect(area.x + 303.0, ui.height - 51.0, left - area.x - 314.0, 46.0)
         app.draw_concern_bar(mut ui, if gap.w < 330.0 { house.rect(area.x + 12.0, ui.height - 103.0, area.w - 24.0, 46.0) } else { gap })
     }
@@ -178,7 +190,7 @@ fn App.draw_person_tool(app: App, mut ui: Ui, r: house.Rect) {
     if ui.hovers(r) { ui.fill(r, ACCENT_LIGHT, 4.0) }
     ui.person(r.x + 15.0, r.bottom() - 4.0, 26.0, ACCENT)
     ui.words(if app.design.plan.metric { "1.73 m" } else { "5′ 8″" }, r.x + 34.0, r.mid_y(), Words { size: 13.0, color: ACCENT, bold: true })
-    ui.target(r, .Open(.Walk), "Drag onto the plan to walk from that spot")
+    ui.target(r, .Walk(.Person), "Drag onto the plan to walk from that spot")
 }
 
 fn App.draw_switches(app: App, mut ui: Ui, first: house.Rect) {
@@ -212,6 +224,7 @@ fn App.draw_gap_readout(app: App, mut ui: Ui, drag: Drag, side: house.Side) {
 
 pub fn App.draw_toolbar(app: App, mut ui: Ui) {
     app.draw_commands(mut ui)
+    if app.screen is .Model { return }
     app.draw_tabs(mut ui)
     if app.drag is .Some(drag) && drag.moved && drag.hold is .Gap(side) { return app.draw_gap_readout(mut ui, drag, side) }
     app.draw_plan_header(mut ui)

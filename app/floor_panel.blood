@@ -104,7 +104,7 @@ fn App.add_page(app: App, mut ui: Ui, mut c: Column) {
     ui.divide(mut c, 28.0)
     ui.check(c.x, c.y, c.w, "Draw to size", app.tool == .Draw, .UseTool(if app.tool == .Draw { .Select } else { .Draw }))
     c.skip(32.0)
-    if !flat { ui.button(c.take(36.0, 12.0), .Open(.Ideas), Button { title: "House ideas", icon: .Some(.Home) }) }
+    if !flat && app.idea is .None { ui.button(c.take(36.0, 12.0), .Open(.Ideas), Button { title: "House ideas", icon: .Some(.Home) }) }
 }
 
 fn App.floors_page(app: App, mut ui: Ui, mut c: Column) {
@@ -124,7 +124,7 @@ fn App.floors_page(app: App, mut ui: Ui, mut c: Column) {
         ui.divide(mut c, 15.0)
         ui.button(c.take(35.0, 8.0), .Floor(.Arrange), Button { title: "Fit rooms", icon: .Some(.Plot) })
     }
-    ui.pair(c.take(38.0, 7.0), .Floor(.Add), Button { title: "Add floor", icon: .Some(.Add), look: .Solid }, .Open(.Floors), Button { title: "All floors" })
+    ui.pair(c.take(38.0, 7.0), .Floor(.Add), Button { title: "Add floor", icon: .Some(.Add), look: .Solid }, .Homes(.Floors(.Choose(.Edit))), Button { title: "All floors" })
     if !plan.spaces.is_empty() { ui.pair(c.take(36.0, 9.0), .Floor(.Copy), Button { title: "Copy floor", icon: .Some(.Copy) }, .Floor(.Terrace), Button { title: if plan.roof_floor() is .None { "Add roof" } else { "Roof" }, icon: .Some(.Stair) }) }
     let occupied: f64 = 0.0
     for room in plan.spaces { if room.floor == floor { occupied += plan.plot.area_inside_setbacks(room) } }
@@ -146,7 +146,8 @@ pub fn App.rooms_page(app: App, mut ui: Ui, mut c: Column) {
         _ => {}
     }
     if room is .Some(picked) { return app.room_page(mut ui, mut c, picked) }
-    if app.preferences.floor_actions { return app.floors_page(mut ui, mut c) }
+    if app.shows_home_layouts() { return app.idea_page(mut ui, mut c) }
+    if app.edits_floors() { return app.floors_page(mut ui, mut c) }
     if app.design.plan.roof_floor() == .Some(app.design.floor) { return app.roof_page(mut ui, mut c) }
     app.add_page(mut ui, mut c)
 }

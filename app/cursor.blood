@@ -19,6 +19,7 @@ fn App.held_cursor(app: App, hold: Hold) -> window.Cursor {
         .MoveDoor(_) => if app.wall is .Some(wall) { along(wall.side) } else { window.Cursor.Move }
         .DrawRoom(_) | .Site(.North(_)) => .Crosshair
         .Site(.Bend) => along(app.site_view.side)
+        .Interior(held) => held.cursor()
         _ => .Move
     }
 }
@@ -30,6 +31,7 @@ fn App.target_cursor(app: App, action: Action, at: house.Point) -> window.Cursor
         .Land(.DragProportions) => .ResizeHorizontal
         .Land(.PickEdge(.Gap(side))) => across(side)
         .Room(.DragDoor) => if app.wall is .Some(wall) { along(wall.side) } else { window.Cursor.Link }
+        .Interior(action) => action.cursor()
         _ => .Link
     }
 }

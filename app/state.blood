@@ -124,6 +124,11 @@ pub enum Field {
     DoorWidth
     PlanName
     PlaceName
+    ItemWidth
+    ItemDepth
+    OpeningWidth
+    WindowHeight
+    WindowSill
     Site(SiteField)
 }
 
@@ -167,10 +172,6 @@ pub enum Sound { Step, Place, Done, Stop }
 @derive(Copy, Eq)
 pub enum Draft { Saved, Unsaved, Unavailable }
 
-pub struct Idea {
-    pub options: house.HomeOptions
-}
-
 pub struct App {
     pub design: Design
     pub aside: Design = Design { plan: house.Plan {} }
@@ -187,6 +188,7 @@ pub struct App {
     pub layouts: Layouts = Layouts {}
     pub derived: Derived = Derived {}
     pub site_view: SiteView = SiteView {}
+    pub sunlight: Sunlight = Sunlight {}
     pub places_view: PlacesView = PlacesView {}
     pub homes_view: HomesView = HomesView {}
     pub interior_view: InteriorView = InteriorView {}
@@ -197,6 +199,8 @@ pub struct App {
     pub sheets_view: SheetsView = SheetsView {}
     pub export_view: ExportView = ExportView {}
     pub model_view: ModelView = ModelView {}
+    pub light_picture: LightPicture
+    pub samples: SamplePictures
     pub walk_view: WalkView = WalkView {}
     pub motion: Motion = Motion {}
     pub drag: Option<Drag> = .None

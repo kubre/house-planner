@@ -109,6 +109,34 @@ fn strip_colors(plot: house.Plot, side: house.Side, lit: bool) -> (canvas.Color,
     (base, canvas.rgb(if main { 0x345865 } else { 0x586d78 }))
 }
 
+fn Ui.draw_side_strip(mut ui: Ui, plan: house.Plan, plot: house.Plot, side: house.Side, bar: house.Rect, lit: bool) {
+    let what = plot.edge(side).surrounding
+    let colors = strip_colors(plot, side, lit)
+    let w = bar.wall_length(side)
+    let h = bar.reach(side)
+    ui.enter_strip(bar.center(), side.upright())
+    ui.fill(house.rect(-w * 0.5, -h * 0.5, w, h), if what == .OpenLand && !lit { colors.0.fade(0.66) } else { colors.0 }, 2.0)
+    ui.draw_strip_pattern(what, w)
+    let caption = side_caption(plan, plot, side, w)
+    let title = w.min(canvas.text_width(caption, 12.0, true) + 24.0)
+    ui.fill(house.rect(-title * 0.5, -h * 0.5, title, h), colors.0, 2.0)
+    ui.words(caption, 0.0, 0.0, Words { size: 12.0, color: colors.1, bold: true, align: 0.5, fit: (title - 10.0).max(1.0) })
+    ui.canvas.restore()
+}
+
+pub fn Ui.draw_sides(mut ui: Ui, plan: house.Plan, view: View) {
+    let plot = plan.plot
+    for side in house.SIDES {
+        if plot.meets(side, .OpenLand) && !plot.is_marked(side) && !plot.is_short(side) { continue }
+        if plot.is_flat() {
+            ui.draw_flat_strip(plan, side, beside(view.rect(plot.land()), side, 22.0, 24.0), false)
+            continue
+        }
+        ui.draw_side_strip(plan, plot, side, beside(view.rect(plot.land()), side, if side.upright() { 32.0 } else { 28.0 }, 27.0), false)
+        if plot.is_layout_edge(side) && plot.shape == .Rectangle { ui.draw_layout_edge(plot.site_edge(side), view, 4.5, 2.0) }
+    }
+}
+
 pub fn App.draw_surroundings(app: App, mut ui: Ui, view: View) {
     let plan = app.design.plan
     let plot = plan.plot
@@ -126,17 +154,7 @@ pub fn App.draw_surroundings(app: App, mut ui: Ui, view: View) {
         let bar = beside(view.rect(plot.land()), side, offset, if land { 30.0 } else { 27.0 })
         if !view.shows(bar) { continue }
         let lit = (live && moving is .None && ui.hovers(bar)) || chosen == .Some(side) || (moving is .Some(road) && road.1 == side)
-        let colors = strip_colors(plot, side, lit)
-        let w = bar.wall_length(side)
-        let h = bar.reach(side)
-        ui.enter_strip(bar.center(), upright)
-        ui.fill(house.rect(-w * 0.5, -h * 0.5, w, h), if what == .OpenLand && !lit { colors.0.fade(0.66) } else { colors.0 }, 2.0)
-        ui.draw_strip_pattern(what, w)
-        let caption = side_caption(plan, plot, side, w)
-        let title = w.min(canvas.text_width(caption, 12.0, true) + 24.0)
-        ui.fill(house.rect(-title * 0.5, -h * 0.5, title, h), colors.0, 2.0)
-        ui.words(caption, 0.0, 0.0, Words { size: 12.0, color: colors.1, bold: true, align: 0.5, fit: (title - 10.0).max(1.0) })
-        ui.canvas.restore()
+        ui.draw_side_strip(plan, plot, side, bar, lit)
         if plot.is_layout_edge(side) && plot.shape == .Rectangle { ui.draw_layout_edge(plot.site_edge(side), view, if land { 1.3 } else { 4.5 }, if land { 2.6 } else { 2.0 }) }
         if live && moving is .None { ui.target(bar, .Site(.PickSide(side)), if plot.is_short(side) { "Check the setback on this side" } else if what == .Road { "Click to edit, or drag the road to a different side" } else { "Change what is beside the plot" }) }
     }
@@ -145,6 +163,23 @@ pub fn App.draw_surroundings(app: App, mut ui: Ui, view: View) {
 fn Ui.draw_layout_edge(mut ui: Ui, edge: house.SiteEdge, view: View, offset: f64, width: f64) {
     let out = offset / view.scale
     ui.line(view.at(edge.at(0.0, -out)), view.at(edge.at(edge.length, -out)), LAYOUT_LINE, width)
+}
+
+fn Ui.draw_flat_strip(mut ui: Ui, plan: house.Plan, side: house.Side, bar: house.Rect, lit: bool) {
+    let what = plan.plot.edge(side).surrounding
+    let w = bar.wall_length(side)
+    let r = house.rect(-w * 0.5, -12.0, w, 24.0)
+    ui.enter_strip(bar.center(), side.upright())
+    ui.fill(r, if lit { ACCENT } else { match what { .Road => ROAD, .Neighbour => canvas.rgb(0xdcd6cc), _ => PAPER } }, 3.0)
+    if what == .OpenLand {
+        ui.canvas.dash(5.0, 4.0)
+        ui.frame(r, if lit { ACCENT } else { canvas.rgb(0x9ab7a4) }, 1.2, 3.0)
+        ui.canvas.solid()
+    }
+    let name = match what { .Road => if w > 150.0 { "Main door side" } else { "Main door" }, .Neighbour => "Shared wall", _ => "Open side" }
+    let caption = if side is .Back | .Left && w > 170.0 { "$name  ·  ${house.site_length(plan.plot.site_edge(side).length, plan.metric)}" } else { name }
+    ui.words(caption, 0.0, 0.0, Words { size: 12.0, color: if lit { PAPER } else { canvas.rgb(if what == .OpenLand { 0x3f7a55 } else { 0x4d5a60 }) }, bold: true, align: 0.5, fit: w - 8.0 })
+    ui.canvas.restore()
 }
 
 pub fn App.draw_flat_sides(app: App, mut ui: Ui, view: View) {
@@ -158,19 +193,7 @@ pub fn App.draw_flat_sides(app: App, mut ui: Ui, view: View) {
         if !view.shows(bar) { continue }
         let live = shaping && what != .Road && app.edits_sides()
         let hover = live && app.drag is .None && ui.hovers(bar)
-        let w = bar.wall_length(side)
-        let r = house.rect(-w * 0.5, -12.0, w, 24.0)
-        ui.enter_strip(bar.center(), side.upright())
-        ui.fill(r, if hover { ACCENT } else { match what { .Road => ROAD, .Neighbour => canvas.rgb(0xdcd6cc), _ => PAPER } }, 3.0)
-        if what == .OpenLand {
-            ui.canvas.dash(5.0, 4.0)
-            ui.frame(r, if hover { ACCENT } else { canvas.rgb(0x9ab7a4) }, 1.2, 3.0)
-            ui.canvas.solid()
-        }
-        let name = match what { .Road => if w > 150.0 { "Main door side" } else { "Main door" }, .Neighbour => "Shared wall", _ => "Open side" }
-        let caption = if side is .Back | .Left && w > 170.0 { "$name  ·  ${house.site_length(plot.site_edge(side).length, plan.metric)}" } else { name }
-        ui.words(caption, 0.0, 0.0, Words { size: 12.0, color: if hover { PAPER } else { canvas.rgb(if what == .OpenLand { 0x3f7a55 } else { 0x4d5a60 }) }, bold: true, align: 0.5, fit: w - 8.0 })
-        ui.canvas.restore()
+        ui.draw_flat_strip(plan, side, bar, hover)
         if live { ui.target(bar, .Land(.FlatWall(side)), if what == .Neighbour { "Make this an open side with windows" } else { "Share this wall with the next flat" }) }
     }
 }
