@@ -35,16 +35,22 @@ fn Survey.levels(s: Survey, roof: Roof, ridge: f64) -> Vec<LevelMark> {
 fn Draft.add_levels(mut d: Draft, levels: [LevelMark], left: f64, right: f64, metric: bool) {
     let x = right + d.paper(7.0)
     let size = d.paper(1.6)
+    let bend = x + d.paper(2.0)
+    let shelves: Vec<f64> = []
     let above = d.paper(9.0)
     for m in levels {
+        above = (-m.height).min(above - d.paper(3.4))
+        shelves.push(above)
+    }
+    for i in 0..levels.len() {
+        let m = levels[i]
         let y = -m.height
-        let shelf = y.min(above - d.paper(3.4))
-        let bend = x + d.paper(2.0)
+        let shelf = shelves[i]
         let rise = y - shelf
-        above = shelf
+        let start = if i + 1 < levels.len() { rise.max(-levels[i + 1].height - shelves[i + 1]) } else { rise }
         d.path([house.point(right + d.paper(2.0), y), house.point(bend, y), house.point(bend + rise, shelf), house.point(x + d.paper(34.0), shelf)], .Dimension)
         d.polygon([house.point(x, y), house.point(x - size * 0.6, y - size), house.point(x + size * 0.6, y - size)], .Dimension)
-        d.notes.push(Note { at: house.point(bend + rise + d.paper(0.4), shelf - d.paper(1.6)), text: "${level_value(m.height - floor_height(0), metric)}  ${m.name}", size: 2.2, align: 0.0 })
+        d.notes.push(Note { at: house.point(bend + start + d.paper(0.4), shelf - d.paper(1.6)), text: "${level_value(m.height - floor_height(0), metric)}  ${m.name}", size: 2.2, align: 0.0 })
     }
     let from = left - d.paper(2.0)
     let highest = levels[levels.len() - 1].height

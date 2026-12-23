@@ -97,8 +97,9 @@ fn Survey.cut_end_wall(s: Survey, mut c: Section, i: u64, at_end: bool) {
     let guard = inner_strip(reach, house.RAIL_DEPTH, at_end)
     if !room.is_enclosed() {
         if !s.plan.is_guarded(room) || !is_within(wall.exposed, position) { return }
-        c.add_solid(guard, floor, floor + 0.58)
-        c.draft.rect(upright_rect(house.span(guard.start + 0.1, guard.start + 0.26), floor + 0.58, floor + RAIL_HEIGHT), .Detail)
+        let base = floor + s.plan.appearance.railing.solid_height() + 0.07
+        c.add_solid(guard, floor, base)
+        c.draft.rect(upright_rect(house.span(guard.start + 0.1, guard.start + 0.26), base, floor + RAIL_HEIGHT), .Detail)
         return
     }
     let pieces = wall.pieces(house.span(position - 0.001, position + 0.001))

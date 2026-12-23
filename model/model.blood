@@ -127,6 +127,7 @@ pub fn Picture.build(picture: Picture, p: house.Plan, camera: light.Camera) -> B
             if p.space(id) is .Some(s) {
                 b.cut = .Room { fittings: s.kind.has_fixtures() }
                 b.storey(p, frame, picture, Storey { level: s.floor, slab: slab_height(s.floor), only: .Some(id) })
+                if s.kind == .Garden { for run in p.garden_edging(s) { b.backdrop(run, p.appearance.backdrop, situation.facing[run.side.index()] == .Near) } }
                 canopy_level = .Some(s.floor)
             }
         }

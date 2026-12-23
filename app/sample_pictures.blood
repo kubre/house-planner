@@ -6,7 +6,7 @@ const SHELF_PICTURE: house.Size = house.Size { width: 125.0, depth: 98.0 }
 const ROOM_PICTURE: house.Size = house.Size { width: 126.0, depth: 126.0 }
 
 @derive(Copy, Eq)
-pub enum SampleUse { Exterior, Floor { level: i32 }, Room { id: i32 }, Shelf, Comparison, Example }
+pub enum SampleUse { Look { page: LookPage }, Floor { level: i32 }, Room { id: i32 }, Shelf, Comparison, Example }
 
 @derive(Copy, Eq)
 struct SampleFrame { purpose: SampleUse, size: house.Size, scale: f64 }
@@ -113,21 +113,22 @@ fn PlansView.sample_use(v: PlansView) -> Option<SampleUse> {
     if v.shelf == .History { .None } else { .Some(.Shelf) }
 }
 
-fn App.style_use(app: App) -> SampleUse { if app.offers_appearance() { .Exterior } else { .Floor { level: app.design.floor } } }
+fn App.style_use(app: App) -> SampleUse { if app.screen is .Model && !app.offers_appearance() { .Floor { level: app.design.floor } } else { .Look { page: app.look_page() ?? .House } } }
 
 fn App.sample_use(app: App) -> Option<SampleUse> {
     match app.screen {
         .Model => if app.offers_styles() && (if app.touch { app.phone.sheet == .Looks } else { !app.shows_home_layouts() }) { .Some(app.style_use()) } else { .None }
-        .Interior(id) => if app.interior_view.panel == .Styles { .Some(.Room { id }) } else { .None }
+        .Interior(id) => if app.interior_view.panel == .Styles { .Some(.Room { id }) } else if app.shows_room_looks() { .Some(app.style_use()) } else { .None }
         .Plans if !app.touch => app.homes_view.plans.sample_use()
         .Plan if app.offers_example() => .Some(.Example)
+        .Plan if app.shows_room_looks() => .Some(app.style_use())
         _ => .None
     }
 }
 
 fn App.sample_size(app: App, purpose: SampleUse) -> house.Size {
     match purpose {
-        .Exterior | .Floor { .. } => {
+        .Look { .. } | .Floor { .. } => {
             let size = app.style_size()
             house.Size { width: size.width - 8.0, depth: size.depth - 28.0 }
         }
@@ -173,7 +174,7 @@ fn App.has_samples(app: App, frame: SampleFrame) -> bool {
 fn App.samples_of(app: App, purpose: SampleUse) -> Vec<Option<Sample>> {
     let plan = app.design.plan
     match purpose {
-        .Exterior => [exterior_sample(plan, style) for style in EXTERIOR_STYLES]
+        .Look { page } => look_samples(plan, page)
         .Floor { level } => [floor_sample(plan, level, palette) for palette in house.Palette.values()]
         .Room { id } => [room_sample(plan, id, palette) for palette in house.Palette.values()]
         _ => [if app.sampled_plan(purpose, i) is .Some(home) { home_sample(home) } else { .None } for i in 0..app.sampled_plans(purpose)]

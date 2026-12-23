@@ -28,7 +28,7 @@ fn Builder.kerb(mut b: Builder, run: house.Span, height: f64, plaster: Skin) {
 
 fn Builder.bar_railing(mut b: Builder, run: house.Span, plaster: Skin) {
     let length = run.length()
-    b.kerb(run, 0.51, plaster)
+    b.kerb(run, house.Railing.Bars.solid_height(), plaster)
     b.posts(run, 0.42, 0.045, 0.58, 3.4, DARK_FRAME)
     b.posts(run, 3.4, 0.103, 0.58, 3.4, DARK_FRAME)
     b.block(run.start, 0.1, 0.69, length, 0.14, 0.07, DARK_FRAME)
@@ -37,7 +37,7 @@ fn Builder.bar_railing(mut b: Builder, run: house.Span, plaster: Skin) {
 }
 
 fn Builder.glass_railing(mut b: Builder, run: house.Span, plaster: Skin) {
-    b.kerb(run, 0.28, plaster)
+    b.kerb(run, house.Railing.Glass.solid_height(), plaster)
     let n = spacing(run.length(), 3.9)
     let width = run.length() / n.to_f64()
     for i in 0..n { b.block(run.start + width * i.to_f64() + 0.04, 0.15, 0.35, width - 0.08, 0.045, 3.04, PANE) }
@@ -58,7 +58,7 @@ fn Builder.slat_railing(mut b: Builder, run: house.Span) {
 }
 
 fn Builder.lattice_railing(mut b: Builder, run: house.Span, plaster: Skin, coping: Skin) {
-    b.kerb(run, 0.38, plaster)
+    b.kerb(run, house.Railing.Lattice.solid_height(), plaster)
     let brick = skin(0xc4714e, .Plaster)
     let n = spacing(run.length(), 0.72)
     let width = run.length() / n.to_f64()

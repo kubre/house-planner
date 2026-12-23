@@ -35,15 +35,6 @@ fn Facade.cover(mut f: Facade, across: house.Span, low: f64, high: f64, depth: f
     f.built = .Some(house.span(built.start.min(across.start), built.end.max(across.end)))
 }
 
-fn Facade.add_railing(mut f: Facade, across: house.Span, floor: f64, depth: f64) {
-    f.cover(across, floor - house.SLAB_DEPTH, floor + RAIL_HEIGHT, depth)
-    let front = depth - 0.02
-    f.frame(upright_rect(across, floor - house.SLAB_DEPTH, floor + RAIL_HEIGHT), front, f.outline)
-    for height in [0.0f64, 0.58, RAIL_HEIGHT - 0.24] { f.level(across, floor + height, front, .Detail) }
-    let bars = house.limit((across.length() / 0.42).ceil(), 1.0, 200.0)
-    for i in 1..bars.to_i32() { f.post(across.start + across.length() * i.to_f64() / bars, floor + 0.58, floor + RAIL_HEIGHT - 0.24, front, .Fixture) }
-}
-
 fn Facade.add_window(mut f: Facade, across: house.Span, floor: f64, w: house.Window, front: f64) {
     let r = upright_rect(across, floor + w.sill, floor + w.head)
     f.frame(r, front, .Window)
@@ -74,7 +65,7 @@ fn Survey.add_wall_face(s: Survey, mut f: Facade, i: u64, roof: Roof) {
         if part.length() < 0.05 { continue }
         let across = f.view.wall(room.bounds, side, part)
         if !room.is_enclosed() {
-            f.add_railing(across, floor, depth)
+            f.add_railing(across, floor, depth, s.plan.appearance.railing)
             continue
         }
         let front = depth - 0.01

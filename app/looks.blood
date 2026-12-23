@@ -1,0 +1,162 @@
+namespace app
+
+@derive(Copy, Eq, std.Enum)
+pub enum LookPage { House, Garden, Border, Railing }
+
+fn LookPage.title(page: LookPage) -> str { match page { .House => "House", .Garden => "Garden", .Border => "Border", .Railing => "Railing" } }
+
+fn sample_garden_plan(a: house.Appearance) -> house.Plan {
+    let size = house.Size { width: 11.0, depth: 8.0 }
+    house.Plan {
+        plot: house.Plot { area: size.width * size.depth, width: size.width, edges: [house.Edge {}; 4] }
+        spaces: [house.Space { id: 1, kind: .Garden, bounds: house.rect(0.0, 0.0, size.width, size.depth), decor: house.Decor { setup: .Unfurnished, ..house.Decor {} } }]
+        next_id: 2
+        appearance: a
+    }
+}
+
+fn sample_balcony_plan(a: house.Appearance) -> house.Plan {
+    house.Plan {
+        plot: house.Plot { area: 99.0, width: 9.0 }
+        spaces: [
+            house.Space { id: 1, kind: .Hall, bounds: house.rect(0.0, 0.0, 9.0, 7.0) }
+            house.Space { id: 2, floor: 1, kind: .Hall, bounds: house.rect(0.0, 0.0, 9.0, 7.0) }
+            house.Space { id: 3, floor: 1, kind: .Balcony, bounds: house.rect(0.0, 7.0, 9.0, 4.0) }
+        ]
+        floors: 2
+        next_id: 4
+        appearance: a
+    }
+}
+
+fn garden_sample(a: house.Appearance) -> Option<Sample> {
+    .Some(Sample { plan: sample_garden_plan(a), picture: model.Picture { scope: .Floor { level: 0 } }, orbit: model.Orbit { azimuth: 0.4, tilt: 0.66, zoom: 1.12 } })
+}
+
+fn border_sample(a: house.Appearance) -> Option<Sample> {
+    .Some(Sample { plan: sample_garden_plan(a), picture: model.Picture { scope: .House }, orbit: model.Orbit { azimuth: 0.36, tilt: 0.46, zoom: 1.22 } })
+}
+
+fn railing_sample(a: house.Appearance) -> Option<Sample> {
+    .Some(Sample { plan: sample_balcony_plan(a), picture: model.Picture { scope: .Room { id: 3 }, furniture: false }, orbit: model.Orbit { azimuth: 0.42, tilt: 0.36, zoom: 1.2 } })
+}
+
+fn look_samples(plan: house.Plan, page: LookPage) -> Vec<Option<Sample>> {
+    let a = plan.appearance
+    match page {
+        .House => [exterior_sample(plan, style) for style in EXTERIOR_STYLES]
+        .Garden => [garden_sample(house.Appearance { garden, backdrop: .Open, ..a }) for garden in house.GardenStyle.values()]
+        .Border => [border_sample(house.Appearance { backdrop, ..a }) for backdrop in house.Backdrop.values()]
+        .Railing => [railing_sample(house.Appearance { railing, ..a }) for railing in house.Railing.values()]
+    }
+}
+
+fn has_railing(plan: house.Plan) -> bool { plan.spaces.any { s => plan.is_guarded(s) } }
+
+fn App.look_pages(app: App) -> Vec<LookPage> {
+    let plan = app.design.plan
+    if app.screen is .Model { return if has_railing(plan) { [.House, .Garden, .Border, .Railing] } else { [.House, .Garden, .Border] } }
+    let .Some(room) = app.looked_room() else { return [] }
+    if room.kind != .Garden { return if plan.is_guarded(room) && room.kind.is_deck() { [.Railing] } else { [] } }
+    if room.floor == 0 && !plan.plot.is_flat() { [.Garden, .Border] } else { [.Garden] }
+}
+
+fn App.looked_room(app: App) -> Option<house.Space> { app.design.plan.space(if app.screen is .Interior(id) { id } else { app.design.selected? }) }
+
+fn App.look_page(app: App) -> Option<LookPage> {
+    let pages = app.look_pages()
+    if pages.contains(app.model_view.look) { .Some(app.model_view.look) } else if pages.is_empty() { .None } else { .Some(pages[0]) }
+}
+
+fn App.look_tabs(app: App, mut ui: Ui, mut c: Column, page: LookPage) {
+    let pages = app.look_pages()
+    if pages.len() == 1 {
+        ui.words(page.title(), c.x, c.y + 9.0, Words { bold: true })
+        return c.skip(26.0)
+    }
+    let choices = [Choice { title: p.title(), action: .Model(.Look(p)), active: p == page } for p in pages]
+    ui.choices(c.take(37.0, 9.0), choices, 4.0)
+}
+
+fn App.look_choices(app: App, mut ui: Ui, mut c: Column, page: LookPage) {
+    let plan = app.design.plan
+    let a = plan.appearance
+    match page {
+        .House => {
+            let titles: Vec<str> = [style.name.clone() for style in EXTERIOR_STYLES]
+            app.style_tiles(mut ui, mut c, titles, EXTERIOR_STYLES.find_index { style => style.on(a) == a }, { i => .Model(.Appearance(EXTERIOR_STYLES[i].on(a))) })
+        }
+        .Garden => {
+            let styles = house.GardenStyle.values()
+            let titles: Vec<str> = [style.name() for style in styles]
+            app.style_tiles(mut ui, mut c, titles, if plan.is_planted() { .Some(a.garden.index()) } else { .None }, { i => .Model(.Plant(styles[i])) })
+        }
+        .Border => {
+            let backdrops = house.Backdrop.values()
+            let titles: Vec<str> = [backdrop.name() for backdrop in backdrops]
+            app.style_tiles(mut ui, mut c, titles, .Some(a.backdrop.index()), { i => .Model(.Appearance(house.Appearance { backdrop: backdrops[i], ..a })) })
+        }
+        .Railing => {
+            let railings = house.Railing.values()
+            let titles: Vec<str> = [railing.name() for railing in railings]
+            app.style_tiles(mut ui, mut c, titles, .Some(a.railing.index()), { i => .Model(.Appearance(house.Appearance { railing: railings[i], ..a })) })
+        }
+    }
+}
+
+fn App.room_looks(app: App, mut ui: Ui, mut c: Column) {
+    let page = app.look_page() ?? return
+    app.look_tabs(mut ui, mut c, page)
+    app.look_choices(mut ui, mut c, page)
+    c.skip(6.0)
+}
+
+fn App.exterior_styles(app: App, mut ui: Ui, mut c: Column) {
+    let page = app.look_page() ?? return
+    app.look_tabs(mut ui, mut c, page)
+    if page == .Border {
+        let walled = app.design.plan.plot.is_walled()
+        ui.button(c.take(37.0, 9.0), .Model(.PlotWall), Button { title: "Plot wall and gate", icon: .Some(if walled { .Check } else { .Add }), active: walled })
+    }
+    app.look_choices(mut ui, mut c, page)
+}
+
+fn App.plant(mut app: App, style: house.GardenStyle) {
+    let next = app.design.plan.clone()
+    next.appearance.garden = style
+    if !next.is_planted() { next.plot.plant_yards() }
+    let _ = app.change(next)
+}
+
+fn App.show_look(mut app: App, page: LookPage) {
+    app.model_view.look = page
+    if app.screen is .Model && page != .House && app.model_view.scope == .House { app.model_view.orbit.azimuth = facing_side(side_of_look(app.design.plan, page), .House).azimuth }
+}
+
+fn mean_position(spaces: [house.Space], is_part: house.Space -> bool) -> Option<house.Point> {
+    let area: f64 = 0.0
+    let sum = house.point(0.0, 0.0)
+    for s in spaces {
+        if !is_part(s) { continue }
+        let share = s.bounds.area()
+        sum = house.point(sum.x + s.bounds.mid_x() * share, sum.y + s.bounds.mid_y() * share)
+        area += share
+    }
+    if area > 0.0 { .Some(house.point(sum.x / area, sum.y / area)) } else { .None }
+}
+
+fn side_of_look(plan: house.Plan, page: LookPage) -> house.Side {
+    let plot = plan.plot
+    let shown = mean_position(plan.spaces, { s => if page == .Railing { s.kind.is_deck() && plan.is_guarded(s) } else { s.kind == .Garden } }) ?? return plot.main_road
+    let building = mean_position(plan.spaces, { s => s.is_enclosed() }) ?? return plot.main_road
+    let lead = [plot.site_edge(side).local(building).y - plot.site_edge(side).local(shown).y for side in house.SIDES]
+    let best = plot.main_road
+    if lead[best.index()] > 2.0 { return best }
+    for side in house.SIDES { if lead[side.index()] > lead[best.index()] + house.EPSILON { best = side } }
+    best
+}
+
+fn App.shows_room_looks(app: App) -> bool {
+    if app.touch || app.look_page() is .None { return false }
+    if app.screen is .Interior(_) { app.interior_view.panel == .Layout } else { (app.design.selected is .Some(_) && app.page is .Rooms) }
+}

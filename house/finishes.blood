@@ -34,9 +34,9 @@ pub enum Setup {
     @std.Name(text: "Cardio") CardioRoom
     @std.Name(text: "Yoga") YogaRoom
     @std.Name(text: "Full gym") MixedGym
-    @std.Name(text: "Lawn") Lawn
+    @std.Name(text: "Open") Lawn
     @std.Name(text: "Orchard") Orchard
-    @std.Name(text: "Flowers") FlowerGarden
+    @std.Name(text: "Courtyard") FlowerGarden
     @std.Name(text: "Kitchen plot") VegetableGarden
     @std.Name(text: "Patio") GardenPatio
     @std.Name(text: "Planters") Planters

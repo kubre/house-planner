@@ -243,22 +243,20 @@ fn Builder.green_wall(mut b: Builder, r: house.Rect, z: f64) {
 
 fn Builder.backdrops(mut b: Builder, p: house.Plan, g: Ground) {
     b.mark(.Site)
-    for run in p.backdrops() {
-        b.at = Placement.on(run.edge)
-        let lowered = if g.surroundings { g.cutaway || g.neighbours[run.side.index()] != .Shown } else { false }
-        if lowered {
-            b.clipped(run.area, 0.0, BACKDROP_LOWERED, 0x7fa84c)
-            continue
-        }
-        match p.appearance.backdrop {
-            .Open => {}
-            .Hedge => b.clipped(run.area, 0.0, 5.3, 0x7fa84c)
-            .Bamboo => b.bamboo(run.area, 0.0)
-            .Trees => b.tall_trees(run.area, 0.0)
-            .GreenWall => b.green_wall(run.area, 0.0)
-        }
-    }
+    for run in p.backdrops() { b.backdrop(run, p.appearance.backdrop, g.surroundings && (g.cutaway || g.neighbours[run.side.index()] != .Shown)) }
     b.at = Placement {}
+}
+
+fn Builder.backdrop(mut b: Builder, run: house.BackdropRun, kind: house.Backdrop, lowered: bool) {
+    b.at = Placement.on(run.edge)
+    if lowered { return b.clipped(run.area, 0.0, BACKDROP_LOWERED, 0x7fa84c) }
+    match kind {
+        .Open => {}
+        .Hedge => b.clipped(run.area, 0.0, 5.3, 0x7fa84c)
+        .Bamboo => b.bamboo(run.area, 0.0)
+        .Trees => b.tall_trees(run.area, 0.0)
+        .GreenWall => b.green_wall(run.area, 0.0)
+    }
 }
 
 fn Builder.planted_bed(mut b: Builder, area: house.Rect, front: house.Rect, z: f64, style: house.GardenStyle) {

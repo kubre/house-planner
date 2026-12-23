@@ -16,6 +16,8 @@ pub enum ModelAction {
     Turn { right: bool }
     NextHour
     Appearance(house.Appearance)
+    Look(LookPage)
+    Plant(house.GardenStyle)
     PlotWall
     Style(house.Palette)
     EditStairs(i32)
@@ -41,13 +43,15 @@ pub struct ModelView {
     pub hour: light.Hour = .Day
     pub grip: Option<ModelGrip> = .None
     pub fitted: Option<house.Plan> = .None
+    pub look: LookPage = .House
 }
 
 pub fn ModelScope.is_outdoor(scope: ModelScope) -> bool { scope is .House | .Street }
 
-fn facing_road(plan: house.Plan, scope: ModelScope) -> model.Orbit {
-    if !scope.is_outdoor() { return model.Orbit { azimuth: 0.49, tilt: INDOOR_TILT } }
-    let quarters = house.Side.Front.index().to_f64() - plan.plot.main_road.index().to_f64()
+fn facing_road(plan: house.Plan, scope: ModelScope) -> model.Orbit { if scope.is_outdoor() { facing_side(plan.plot.main_road, scope) } else { model.Orbit { azimuth: 0.49, tilt: INDOOR_TILT } } }
+
+fn facing_side(side: house.Side, scope: ModelScope) -> model.Orbit {
+    let quarters = house.Side.Front.index().to_f64() - side.index().to_f64()
     model.Orbit { azimuth: (if scope == .Street { 0.37 } else { 0.49 }) + quarters * std.f64.PI * 0.5, tilt: OUTDOOR_TILT }
 }
 
@@ -93,6 +97,8 @@ fn App.model(mut app: App, action: ModelAction) needs { window.Storage, std.sys.
         .Turn { right } => { app.model_view.orbit.azimuth += std.f64.PI * (if right { 0.25 } else { -0.25 }) }
         .NextHour => { app.model_view.hour = next_hour(app.model_view.hour) }
         .Appearance(appearance) => app.build_with(appearance)
+        .Look(page) => app.show_look(page)
+        .Plant(style) => app.plant(style)
         .PlotWall => {
             let plot = app.design.plan.plot
             plot.set_walled(!plot.is_walled())

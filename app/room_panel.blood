@@ -209,6 +209,7 @@ pub fn App.room_page(app: App, mut ui: Ui, mut c: Column, room: house.Space) {
                 c.skip(-8.0)
                 ui.button(c.take(38.0, 15.0), .Room(.Balcony), Button { title: "Balcony", icon: .Some(.Add) })
             }
+            app.room_looks(mut ui, mut c)
             app.wall_rows(mut ui, mut c, room)
         }
     }

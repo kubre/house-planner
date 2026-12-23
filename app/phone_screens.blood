@@ -45,7 +45,7 @@ fn App.model_dock(app: App, mut ui: Ui, mut c: Column) {
 }
 
 fn App.looks_dock(mut app: App, mut ui: Ui, r: house.Rect) {
-    ui.phone_heading(house.rect(r.x, r.y, r.w, 38.0), if app.offers_appearance() { "Outside colours" } else { "Room colours" }, phone(.Close))
+    ui.phone_heading(house.rect(r.x, r.y, r.w, 38.0), if app.offers_appearance() { "Outside style" } else { "Room colours" }, phone(.Close))
     let body = house.rect(r.x, r.y + 38.0, r.w, r.h - 38.0)
     app.phone_page(mut ui, body, PHONE_PAGE, { a, mut u, mut c =>
         if a.offers_appearance() { return a.outside_page(mut u, mut c) }
@@ -57,6 +57,7 @@ fn App.looks_dock(mut app: App, mut ui: Ui, r: house.Rect) {
 fn App.outside_page(app: App, mut ui: Ui, mut c: Column) {
     let a = app.design.plan.appearance
     app.exterior_styles(mut ui, mut c)
+    if app.look_page() != .Some(.House) { return }
     ui.heading("WALL COLOUR", c.x, c.y + 8.0)
     c.skip(20.0)
     let plasters = [model.plaster_colour(finish) for finish in house.Finish.values()]

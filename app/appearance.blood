@@ -17,10 +17,11 @@ fn App.offers_appearance(app: App) -> bool { app.screen is .Model && !app.site_v
 
 fn App.offers_styles(app: App) -> bool { app.offers_appearance() || (app.screen is .Model && !app.site_view.beside_model && app.model_view.scope == .Floor && has_interior(app.design.plan, app.design.floor)) }
 
-fn App.style_columns(app: App) -> u64 { if app.height >= 900.0 || app.design.plan.floors == 1 && !app.offers_appearance() { 2 } else { 3 } }
+fn App.style_columns(app: App) -> u64 { if !(app.screen is .Model) { 3 } else if app.height >= 900.0 || app.design.plan.floors == 1 && !app.offers_appearance() { 2 } else { 3 } }
 
 fn App.style_size(app: App) -> house.Size {
     let columns = app.style_columns().to_f64()
+    if !(app.screen is .Model) && !app.touch { return house.Size { width: (app.panel_width() - 30.0 + 6.0) / columns - 6.0, depth: 98.0 } }
     house.Size { width: (app.panel_width() - 30.0 + 6.0) / columns - 6.0, depth: if columns == 2.0 { 96.0 } else { 108.0 } }
 }
 
@@ -28,7 +29,7 @@ fn App.style_tiles(app: App, mut ui: Ui, mut c: Column, titles: [str], picked: O
     let columns = app.style_columns()
     let size = app.style_size()
     let rows = ((titles.len() + columns - 1) / columns).to_f64()
-    let depth = house.limit((app.model_page_bottom() - c.y - app.scroll - 6.0) / rows - 6.0, 74.0, size.depth)
+    let depth = if app.screen is .Model { house.limit((app.model_page_bottom() - c.y - app.scroll - 6.0) / rows - 6.0, 74.0, size.depth) } else { size.depth }
     let row = house.Rect {}
     for i in 0..titles.len() {
         if i % columns == 0 { row = c.take(depth, 6.0) }
@@ -46,14 +47,6 @@ fn App.style_tiles(app: App, mut ui: Ui, mut c: Column, titles: [str], picked: O
         ui.frame(r, if active { ACCENT } else { EDGE }, if active { 1.8 } else { 1.0 }, 4.0)
         ui.target(r, choose(i))
     }
-}
-
-fn App.exterior_styles(app: App, mut ui: Ui, mut c: Column) {
-    let plan = app.design.plan
-    let walled = plan.plot.is_walled()
-    ui.button(c.take(39.0, 14.0), .Model(.PlotWall), Button { title: "Plot wall and gate", icon: .Some(if walled { .Check } else { .Add }), active: walled })
-    let titles: Vec<str> = [style.name.clone() for style in EXTERIOR_STYLES]
-    app.style_tiles(mut ui, mut c, titles, EXTERIOR_STYLES.find_index { style => style.on(plan.appearance) == plan.appearance }, { i => .Model(.Appearance(EXTERIOR_STYLES[i].on(plan.appearance))) })
 }
 
 fn shared_palette(plan: house.Plan) -> Option<house.Palette> {

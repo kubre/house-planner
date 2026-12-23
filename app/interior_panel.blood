@@ -76,11 +76,12 @@ fn App.layout_page(app: App, mut ui: Ui, mut c: Column, room: house.Space) {
             ui.button(house.rect(r.right() - 84.0, r.y, 84.0, r.h), .Interior(.Piece(.Empty)), Button { title: "Empty", tip: "Remove all furniture" })
         }
     }
+    app.room_looks(mut ui, mut c)
     app.setup_grid(mut ui, mut c, room)
     if room.kind == .Bath { ui.finish_row(mut c, room, "TOILET", TOILETS, SampleSize { height: 50.0, columns: 4 }) }
     let palettes: Vec<(Finish, str)> = [(.Palette(palette), palette.label()) for palette in house.Palette.values()]
     ui.finish_row(mut c, room, "COLOURS & MATERIALS", palettes, SampleSize { height: 50.0, columns: 3 })
-    ui.finish_row(mut c, room, "FLOORING", FLOORS, SampleSize { height: 37.0, named: false })
+    if room.kind != .Garden { ui.finish_row(mut c, room, "FLOORING", FLOORS, SampleSize { height: 37.0, named: false }) }
     if room.is_enclosed() { ui.finish_row(mut c, room, "WALL PAINT", PAINTS, SampleSize { height: 37.0, named: false }) }
 }
 

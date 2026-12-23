@@ -188,10 +188,10 @@ fn Plan.yard_backdrop(p: Plan, side: Side, reach: Span, wanted: Span, nearest: f
     for s in free { if s.length() >= LEAST_BED { runs.push(BackdropRun { side, edge: p.plot.site_edge(side), area: rect(s.start, reach.start, s.length(), reach.length()) }) } }
 }
 
-fn Plan.garden_backdrop(p: Plan, garden: Space, side: Side, gap: f64, mut runs: Vec<BackdropRun>) {
+fn Plan.garden_backdrop(p: Plan, garden: Space, side: Side, gap: f64, mut runs: Vec<BackdropRun>, outside: bool = false) {
     let r = garden.bounds
     let length = r.wall_length(side)
-    let start = if gap < EPSILON { p.fence_depth(side) } else { 0.05 }
+    let start = if outside { -p.appearance.backdrop.thickness() } else if gap < EPSILON { p.fence_depth(side) } else { 0.05 }
     let free: Vec<Span> = [span(0.0, length)]
     let blocks = [s.bounds for s in p.spaces if s.floor == 0 && s.id != garden.id && s.kind != .Cutout && p.gap_to_edge(s.bounds, side) < gap - EPSILON]
     if p.front_entry() is .Some(entry) && entry.door.side == side { blocks.push(p.plot.path_to_edge(entry.door).inset(-PATH_GAP)) }
@@ -222,6 +222,17 @@ pub fn Plan.backdrops(p: Plan) -> Vec<BackdropRun> {
     runs
 }
 
+pub fn Plan.garden_edging(p: Plan, garden: Space) -> Vec<BackdropRun> {
+    let runs: Vec<BackdropRun> = []
+    if garden.floor != 0 { return runs }
+    for side in SIDES {
+        if !p.has_backdrop(side) { continue }
+        let gap = p.gap_to_edge(garden.bounds, side)
+        p.garden_backdrop(garden, side, gap, mut runs, p.has_room_for_backdrop(side, gap))
+    }
+    runs
+}
+
 pub fn Plan.yard_planting(p: Plan, side: Side) -> Planting {
     let found = Planting {}
     let yard = p.yard(side)
@@ -243,6 +254,10 @@ pub fn Plan.yard_planting(p: Plan, side: Side) -> Planting {
     }
     found
 }
+
+pub fn Plan.is_planted(p: Plan) -> bool { p.spaces.any { s => s.kind == .Garden } || p.plot.edges.any { edge => edge.surface == .PlantedGarden } }
+
+pub fn Plot.plant_yards(mut p: Plot) { for side in SIDES { if p.edges[side.index()].surface == .ExistingGround || !p.on_road(side) { p.edges[side.index()].surface = .PlantedGarden } } }
 
 pub fn GardenStyle.sample_planting(style: GardenStyle, size: Size) -> Planting {
     let depth = style.bed_depth(size.width.min(size.depth))
