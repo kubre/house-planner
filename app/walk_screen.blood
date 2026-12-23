@@ -109,12 +109,22 @@ fn App.keep_walking(mut app: App) {
 }
 
 fn App.edit_walked_room(mut app: App) needs { window.Storage, std.sys.Clock } {
-    let walk = app.walk_view.walk ?? return
+    let walk = (app.walk_view.walk ?? return).clone()
     let room = walk.room ?? return
     if walk.is_climbing() { return }
+    let back = app.walk_view.came_from
     app.walk_view.walk = .None
     app.show_room(room)
     app.open(.Interior(room))
+    app.room_model.came_from = back
+    app.room_model.paused = .Some(walk)
+}
+
+fn App.resume_walk(mut app: App, move walk: model.Walk) -> bool {
+    walk.refresh(app.design.plan, app.preferences.furniture) catch { _ => return false }
+    if app.screen is .Interior(room) && walk.room != .Some(room) { walk.visit(app.design.plan, room) catch { _ => return false } }
+    app.begin_walk(walk, app.room_model.came_from)
+    true
 }
 
 fn App.walk(mut app: App, action: WalkAction) needs { window.Storage, std.sys.Clock } {
@@ -221,8 +231,10 @@ fn App.drop_person(mut app: App, at: house.Point) {
     app.begin_walk(walk, came_from)
 }
 
+fn App.drops_person(app: App) -> bool { app.drag is .Some(drag) && drag.hold == .Walk(.Person) }
+
 fn App.draw_dropped_person(app: App, mut ui: Ui, view: View) {
-    if !(app.drag is .Some(drag) && drag.hold == .Walk(.Person)) { return }
+    if !app.drops_person() { return }
     let at = app.pointer ?? return
     if !view.area.contains(at) { return }
     let color = if app.is_clear_floor(at) { ACCENT } else { WARNING }

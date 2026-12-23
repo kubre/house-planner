@@ -40,7 +40,7 @@ fn App.model_dock(app: App, mut ui: Ui, mut c: Column) {
     let tiles: Vec<PhoneTile> = [PhoneTile { title: "Colours", icon: .Pencil, action: phone(.Open(.Looks)), enabled: !empty }]
     if scope.is_outdoor() { tiles.push(PhoneTile { title: "Street", icon: .Road, action: .Model(.Show(if scope == .Street { .House } else { .Street })), active: scope == .Street }) }
     else { tiles.push(PhoneTile { title: "Furniture", icon: .Grid, action: .Toggle(.Furniture), active: app.preferences.furniture }) }
-    tiles.push(PhoneTile { title: "Open room", icon: .Plot, action: .Open(.Floors), enabled: !empty })
+    tiles.push(PhoneTile { title: "Open room", icon: .Plot, action: .Open(.Interiors), enabled: !empty })
     ui.phone_tiles(c.take(54.0), tiles)
 }
 

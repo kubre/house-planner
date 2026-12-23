@@ -102,7 +102,7 @@ fn App.rooms_dock(app: App, mut ui: Ui, mut c: Column) {
         PhoneTile { title: "Layouts", icon: .Plot, action: phone(.Open(.Layouts)) }
     ]
     if !flat { tiles.push(PhoneTile { title: "House ideas", icon: .Home, action: .Open(.Ideas) }) }
-    tiles.push(PhoneTile { title: "Furnish", icon: .Pencil, action: .Open(.Floors), enabled: !empty })
+    tiles.push(PhoneTile { title: "Furnish", icon: .Pencil, action: .Open(.Interiors), enabled: !empty })
     ui.phone_tiles(c.take(64.0), tiles)
 }
 

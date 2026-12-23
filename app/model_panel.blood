@@ -36,7 +36,7 @@ fn App.draw_model_controls(app: App, mut ui: Ui, area: house.Rect) {
         let street = scope == .Street
         ui.button(house.rect(area.x + 12.0, 54.0, 129.0, 30.0), .Model(.Show(if street { .House } else { .Street })), Button { title: if street { "Orbit view" } else { "Street view" }, icon: .Some(if street { .Cube } else { .Road }) })
     }
-    if !empty { ui.button(house.rect(ui.width - 226.0, 54.0, 109.0, 30.0), .Open(.Floors), Button { title: "Interiors", icon: .Some(.Grid), tip: "Choose a room to furnish in 3D" }) }
+    if !empty { ui.button(house.rect(ui.width - 226.0, 54.0, 109.0, 30.0), .Open(.Interiors), Button { title: "Interiors", icon: .Some(.Grid), tip: "Choose a room to furnish in 3D" }) }
     ui.hour_button(house.rect(ui.width - 110.0, 54.0, 101.0, 30.0), app.model_view.hour)
     let y = ui.height - 70.0
     let turn = house.rect(area.x + 14.0, y, 142.0, 46.0)

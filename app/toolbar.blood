@@ -127,9 +127,9 @@ fn App.draw_floor_tabs(app: App, mut ui: Ui) {
 }
 
 pub fn Ui.floor_stepper(mut ui: Ui, r: house.Rect, plan: house.Plan, floor: i32, purpose: FloorPurpose = .Edit) {
-    ui.button(house.rect(r.x, r.y, 34.0, r.h), purpose.action(floor - 1), Button { icon: .Some(.Minus), look: .Plain, enabled: floor > 0, tip: "Go down one floor" })
+    ui.button(house.rect(r.x, r.y, 34.0, r.h), purpose.action(floor - 1), Button { icon: .Some(.Chevron), look: .Plain, enabled: floor > 0, tip: "Go down one floor" })
     ui.button(house.rect(r.x + 38.0, r.y, r.w - 76.0, r.h), .Homes(.Floors(.Choose(purpose))), Button { title: plan.floor_title(floor), look: .Plain, active: true, tip: "Choose a floor" })
-    ui.button(house.rect(r.right() - 34.0, r.y, 34.0, r.h), purpose.action(floor + 1), Button { icon: .Some(.Add), look: .Plain, enabled: floor < plan.floors - 1, tip: "Go up one floor" })
+    ui.button(house.rect(r.right() - 34.0, r.y, 34.0, r.h), purpose.action(floor + 1), Button { icon: .Some(.Up), look: .Plain, enabled: floor < plan.floors - 1, tip: "Go up one floor" })
 }
 
 fn App.draw_plan_header(app: App, mut ui: Ui) {

@@ -275,7 +275,7 @@ fn App.model_key(mut app: App, key: window.Key) -> bool needs { window.Storage, 
         .Escape | .Character('m') => app.show_plan()
         .Left => app.act(.Model(.Turn { right: false }))
         .Right => app.act(.Model(.Turn { right: true }))
-        .Character('i') => app.act(.Open(.Floors))
+        .Character('i') => app.act(.Open(.Interiors))
         .Character('f') | .Character('0') | .Character('=') | .Character('+') | .Character('-') => return false
         _ => {}
     }

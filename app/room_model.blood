@@ -11,7 +11,8 @@ struct RoomAim {
 }
 
 pub struct RoomModel {
-    from_model: bool = false
+    came_from: Screen = .Plan
+    paused: Option<model.Walk> = .None
     aim: Option<RoomAim> = .None
     orbit: model.Orbit = model.Orbit { azimuth: 0.39, tilt: 0.82 }
     walk: Option<model.Walk> = .None
@@ -21,7 +22,8 @@ pub struct RoomModel {
 pub fn App.shows_model(app: App) -> bool { app.screen is .Model || (app.screen is .Interior(_) && app.interior_view.look != .Plan) }
 
 fn App.leave_room(mut app: App) {
-    if !app.room_model.from_model { return app.show_plan() }
+    if std.mem.take(mut app.room_model.paused) is .Some(walk) && app.resume_walk(walk) { return }
+    if app.room_model.came_from != .Model { return app.show_plan() }
     app.reset_tools()
     app.screen = .Model
 }

@@ -14,7 +14,7 @@ fn App.draw_tip(app: App, mut ui: Ui) {
 }
 
 fn App.draw_message(app: App, mut ui: Ui) {
-    let area = app.plan_area()
+    let area = if app.fills_window() { house.rect(0.0, 0.0, ui.width, ui.height) } else { app.plan_area() }
     if app.message is .Some(message) { return ui.message_box(message.text, house.point(area.mid_x(), ui.height - 105.0), area, area.w - 46.0, message.error) }
     let hint = app.hint() ?? return
     ui.tag(hint.text, house.point(area.mid_x(), ui.height - 105.0), (canvas.text_width(hint.text, 13.0, true) + 38.0).min(area.w - 46.0), 38.0, 13.0, hint.color)

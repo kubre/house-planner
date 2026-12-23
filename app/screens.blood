@@ -16,9 +16,9 @@ pub fn App.open(mut app: App, screen: Screen) needs { window.Storage, std.sys.Cl
         .Sheets => app.open_sheets()
         .Walk => app.open_walk()
         .Plans => app.open_plans(.Saved)
-        .Floors => app.choose_room(app.design.floor)
+        .Interiors => app.choose_room(app.design.floor)
         .Interior(id) => app.open_room(id)
-        _ => app.tell("${screen} is not in this version yet.")
+        .Review => app.review(.Open(.None))
     }
 }
 
@@ -28,7 +28,9 @@ pub fn App.show_plan(mut app: App) {
     app.reset_tools()
 }
 
-pub fn App.shows_plan(app: App) -> bool { app.screen is .Plan | .Site | .Ideas | .Review | .Plans | .Places | .Floors }
+pub fn App.shows_plan(app: App) -> bool { app.screen is .Plan | .Site | .Ideas | .Review | .Plans | .Places }
+
+fn App.fills_window(app: App) -> bool { app.screen is .Details | .Measure | .Sheets | .Walk }
 
 fn App.draw_alone(mut app: App, mut ui: Ui) -> bool {
     match app.screen {

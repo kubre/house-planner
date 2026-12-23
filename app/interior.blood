@@ -106,7 +106,8 @@ pub fn App.open_room(mut app: App, id: i32) {
     let floor = room.floor
     let look = app.interior_view.look
     if !(app.screen is .Interior(_)) {
-        app.room_model.from_model = app.screen is .Model
+        app.room_model.came_from = app.screen
+        app.room_model.paused = .None
         if look != .Plan { look = .Model }
     }
     let styles = app.screen is .Interior(_) && app.interior_view.panel == .Styles && room.is_enclosed()

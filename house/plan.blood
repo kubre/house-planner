@@ -316,6 +316,10 @@ pub fn Plan.remove_space(mut p: Plan, id: i32) {
     let .Some(i) = p.position(id) else { return }
     if p.entrance.door is .Placed { room, .. } && room == id { p.entrance = Entrance {} }
     p.spaces.remove(i) ?? return
+    p.disconnect(id)
+}
+
+pub fn Plan.disconnect(mut p: Plan, id: i32) {
     let k = p.links.len()
     while k > 0 {
         k -= 1

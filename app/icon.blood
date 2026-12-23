@@ -3,7 +3,7 @@ namespace app
 @derive(Copy, Eq, std.Enum)
 pub enum Icon {
     Add, Arrow, Camera, Check, Chevron, Close, Copy, Cube, Dusk, Export, Eye, File, Fit, Floor, Grid, Hand, Home, Land, Link, Lock
-    Margin, Minus, Moon, More, North, Pencil, Plot, Redo, Road, Rotate, Ruler, Save, Sound, Stair, Sun, Trash, Undo
+    Margin, Minus, Moon, More, North, Pencil, Plot, Redo, Road, Rotate, Ruler, Save, Sound, Stair, Sun, Trash, Undo, Up
 }
 
 fn Icon.shape(icon: Icon) -> view str {
@@ -13,6 +13,7 @@ fn Icon.shape(icon: Icon) -> view str {
         .Camera => "M2 7H7L9 4H15L17 7H22V20H2ZO12 13 4D19 10 .95"
         .Check => "M4 12L9 17L20 6"
         .Chevron => "M6 9L12 15L18 9"
+        .Up => "M6 15L12 9L18 15"
         .Close => "M6 6L18 18M18 6L6 18"
         .Copy => "R8 8 13 13M3 15V3H15"
         .Cube => "M12 2L21 7V17L12 22L3 17V7ZM3 7L12 12L21 7M12 12V22"

@@ -47,6 +47,7 @@ fn Design.with_kind(d: Design, tool: Tool, kind: house.Kind) -> Outcome fails { 
             let room = d.plan.spaces[i]
             if room.kind != kind && room.kind != .Stairs {
                 plan.spaces[i] = house.Space { id: room.id, floor: room.floor, kind, bounds: room.bounds, wall_free: plan.plot.starts_open(kind), turns: kind.facing(room.bounds, 0) }
+                if kind == .Cutout { plan.disconnect(room.id) }
                 plan.match_home_style(room.id)
             }
             return Outcome { plan, selected: d.selected }

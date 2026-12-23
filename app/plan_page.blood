@@ -245,7 +245,7 @@ fn App.draw_rooms(app: App, mut ui: Ui, view: View) {
         app.draw_sunlight(mut ui, view)
         app.draw_gap_check(mut ui, view)
         app.draw_roof_marks(mut ui, view)
-        app.draw_room_labels(mut ui, plan, view)
+        if !app.drops_person() { app.draw_room_labels(mut ui, plan, view) }
         app.draw_drag(mut ui, plan, view)
         app.draw_dropped_person(mut ui, view)
         if app.drag is .None { app.draw_problems(mut ui, plan, floor, view) }

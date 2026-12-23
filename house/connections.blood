@@ -110,6 +110,6 @@ pub fn Plan.divide_space(mut p: Plan, i: u64, across: bool, kind: Kind) -> Optio
         if p.links[k].a == first { p.links[k].a = id } else { p.links[k].b = id }
     }
     if halves.first.shared_length(halves.second) >= 2.0 { p.connect(first, id, true) }
-    p.connect_nearest(id)
+    if kind == .Cutout { p.disconnect(id) } else { p.connect_nearest(id) }
     .Some(id)
 }

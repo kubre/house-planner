@@ -124,12 +124,6 @@ fn surrounding_text(plan: house.Plan, side: house.Side) -> str {
     }
 }
 
-fn setback_text(plan: house.Plan, side: house.Side) -> str {
-    let edge = plan.plot.edge(side)
-    let estimated = edge.estimated_minimum && (edge.plot_minimum - edge.setback).abs() < house.EPSILON
-    "${about(estimated)}${house.site_length(edge.setback, plan.metric)}"
-}
-
 fn sun_text(study: house.SunStudy) -> str {
     if !study.north_set { return "Set north and latitude to study shade." }
     let height = study.sun().elevation * 180.0 / std.f64.PI
@@ -169,10 +163,10 @@ fn App.draw_site_details(app: App, mut ui: Ui, mut c: Column) {
         let row = ui.link_row(mut c, 56.0, .Land(.LeaveSpace(side)))
         ui.words(side.title(), row.x + 4.0, row.mid_y() - 10.0, Words { bold: true })
         ui.words(surrounding_text(plan, side), row.x + 4.0, row.mid_y() + 10.0, Words { size: 12.5, color: MUTED, fit: row.w - 134.0 })
-        ui.words(setback_text(plan, side), row.right() - 24.0, row.mid_y() - (if short { 10.0 } else { 0.0 }), Words { color: if short { WARNING } else { ACCENT }, bold: true, align: 1.0, fit: 104.0 })
+        ui.words(gap_caption(plan, side), row.right() - 24.0, row.mid_y() - (if short { 10.0 } else { 0.0 }), Words { color: if short { WARNING } else { ACCENT }, bold: true, align: 1.0, fit: 104.0 })
         if short { ui.words("Below limit", row.right() - 24.0, row.mid_y() + 10.0, Words { size: 12.0, color: WARNING, bold: true, align: 1.0 }) }
     }
-    let sun = ui.link_row(mut c, 56.0, .Open(.Site))
+    let sun = ui.link_row(mut c, 56.0, .Site(.Show(.Sun)))
     ui.icon(.Sun, house.point(sun.x + 14.0, sun.mid_y()), canvas.rgb(0x9f6725), 22.0)
     ui.words("Direct sunlight", sun.x + 35.0, sun.mid_y() - 10.0, Words { bold: true })
     ui.words(sun_text(plot.sun), sun.x + 35.0, sun.mid_y() + 10.0, Words { size: 12.5, color: MUTED, fit: sun.w - 59.0 })
@@ -263,7 +257,7 @@ fn App.topics(app: App) -> Vec<Topic> {
         topics.push(Topic { icon: .File, title: "Open a furnished example", detail: "Try the two-bedroom home or roof terrace.", action: .Homes(.Plans(.Show(.Examples))) })
         topics.push(Topic { icon: .Eye, title: "Walk the land", detail: "Pick a point on the ground to walk there.", action: .Open(.Walk) })
     } else {
-        topics.push(Topic { icon: .Pencil, title: "Furnish a room", detail: "Choose a room for finishes, fittings and windows.", action: .Open(.Floors) })
+        topics.push(Topic { icon: .Pencil, title: "Furnish a room", detail: "Choose a room for finishes, fittings and windows.", action: .Open(.Interiors) })
     }
     topics
 }
