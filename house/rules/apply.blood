@@ -1,0 +1,102 @@
+namespace rules
+
+pub fn shared_side(plot: house.Plot) -> Option<house.Side> {
+    let right = plot.main_road.next()
+    let left = plot.main_road.previous()
+    let difference = plot.edge(right).plot_minimum - plot.edge(left).plot_minimum
+    if plot.on_road(left) || plot.on_road(right) || difference.abs() < house.EPSILON || !has_rules(plot) { return .None }
+    .Some(if difference < 0.0 { right } else { left })
+}
+
+fn narrow_side(plot: house.Plot) -> house.Side {
+    if shared_side(plot) is .Some(side) { return side }
+    let right = plot.main_road.next()
+    let left = plot.main_road.previous()
+    if plot.on_road(left) || (!plot.on_road(right) && plot.setback(right) < plot.setback(left) - house.EPSILON) { right } else { left }
+}
+
+pub fn share_side(mut plot: house.Plot, side: house.Side) {
+    let other = side.across()
+    if shared_side(plot) != .Some(other) { return }
+    let a = plot.edge(side)
+    let b = plot.edge(other)
+    plot.edges[side.index()].setback = b.setback
+    plot.edges[side.index()].plot_minimum = b.plot_minimum
+    plot.edges[other.index()].setback = a.setback
+    plot.edges[other.index()].plot_minimum = a.plot_minimum
+}
+
+fn is_built_up(edge: house.Edge) -> bool { edge.surrounding == .Neighbour || (edge.surrounding == .OpenLand && edge.plot_number != 0) }
+
+pub fn share_with_neighbour(mut plan: house.Plan) {
+    let plot = plan.plot
+    let .Some(shared) = shared_side(plot) else { return }
+    let other = shared.across()
+    let built_up = is_built_up(plot.edge(other))
+    let moves = if built_up != is_built_up(plot.edge(shared)) {
+        built_up
+    } else {
+        let nearest: f64 = 1.0e9
+        let nearest_other: f64 = 1.0e9
+        for room in plan.spaces {
+            nearest = nearest.min(plot.gap_to(room.bounds, shared))
+            nearest_other = nearest_other.min(plot.gap_to(room.bounds, other))
+        }
+        nearest_other < nearest - house.EPSILON
+    }
+    if moves { share_side(mut plan.plot, other) }
+}
+
+pub fn follow_place(mut plan: house.Plan) -> bool {
+    let before = plan.plot
+    if !has_rules(before) { return false }
+    let rules = place_rules(plan)
+    for side in house.SIDES {
+        let i = side.index()
+        let setback = before.setback(side)
+        let follows = house.touches(setback, before.required_setback(side))
+        plan.plot.edges[i].plot_minimum = rules.gaps[i]
+        plan.plot.edges[i].estimated_minimum = false
+        if follows {
+            plan.plot.edges[i].setback = plan.plot.required_setback(side)
+        } else if before.setback_mode != .Ignore {
+            plan.plot.edges[i].setback = setback.max(rules.gaps[i])
+        }
+    }
+    plan.plot.limits = rules.limits
+    plan.plot != before
+}
+
+pub fn warn_when_broken(mut plan: house.Plan) -> bool {
+    if !plan.plot.enforces() || (plan.has_valid_projections() && exceeded_limit(plan) is .None) { return false }
+    plan.plot.setback_mode = .Warn
+    true
+}
+
+pub fn refresh_place(mut plan: house.Plan) -> bool { follow_place(mut plan) && warn_when_broken(mut plan) }
+
+pub fn choose_place(mut plan: house.Plan, place: Option<Place>) {
+    let had_rules = has_rules(plan.plot)
+    plan.plot.place = if place is .Some(chosen) { chosen.code() } else { 0 }
+    if place is .None { return }
+    if !house_forms(plan.plot).contains(plan.plot.form) { plan.plot.form = .Detached }
+    if has_rules(plan.plot) {
+        if plan.plot.setback_mode == .Ignore { plan.plot.setback_mode = .Warn }
+        follow_place(mut plan)
+        share_with_neighbour(mut plan)
+    } else if had_rules {
+        for side in house.SIDES {
+            let i = side.index()
+            let edge = plan.plot.edges[i]
+            plan.plot.edges[i].plot_minimum = 0.0
+            if house.touches(edge.setback, edge.plot_minimum) { plan.plot.edges[i].setback = plan.plot.required_setback(side) }
+        }
+        plan.plot.limits = house.Limits {}
+    }
+}
+
+pub fn choose_house_form(mut plan: house.Plan, form: house.HouseForm) {
+    plan.plot.form = form
+    follow_place(mut plan)
+    share_with_neighbour(mut plan)
+}

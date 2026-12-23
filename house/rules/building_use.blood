@@ -1,0 +1,139 @@
+namespace rules
+
+@derive(Copy)
+struct AreaCount {
+    balcony: f64 = 1.0
+    parking_area: bool = true
+    parking_height: bool = true
+    storey: f64 = house.STOREY_HEIGHT
+}
+
+@derive(Copy, Eq)
+pub struct BuildingUse {
+    pub cover: f64
+    pub ratio: f64
+    pub height: f64
+    pub above_parking: bool
+}
+
+@derive(Copy, Eq, std.Name, std.Variants, std.arena.Ordinal)
+pub enum Limit {
+    @std.Name(text: "Ground cover") GroundCover
+    @std.Name(text: "Floor area (FSI)") FloorArea
+    @std.Name(text: "Height") Height
+}
+
+fn area_count(plot: house.Plot) -> AreaCount {
+    if !has_rules(plot) { return AreaCount {} }
+    let storey = house.mm(3000.0)
+    let .Some(book) = rulebook(plot) else { return AreaCount { parking_area: false, parking_height: false, storey } }
+    AreaCount { balcony: book.balcony_share, parking_area: book.counts_parking_area, parking_height: book.counts_parking_height, storey }
+}
+
+fn is_counted(room: house.Space) -> bool {
+    room.kind.is_enclosed() && !(room.wall_free && (room.kind == .Custom || (room.kind == .Passage && room.floor == 0)))
+}
+
+fn covered_area(plan: house.Plan) -> f64 {
+    let rooms: Vec<house.Rect> = []
+    let edges: Vec<f64> = []
+    for room in plan.spaces {
+        if !is_counted(room) { continue }
+        rooms.push(room.bounds)
+        edges.push(room.bounds.x)
+        edges.push(room.bounds.right())
+    }
+    rooms.sort_by({ a, b => a.y.cmp(b.y) })
+    edges.sort()
+    let depth = plan.plot.depth()
+    let total: f64 = 0.0
+    for i in 1..edges.len() {
+        let start = edges[i - 1]
+        let width = edges[i] - start
+        if width < house.EPSILON { continue }
+        let reached: f64 = 0.0
+        let covered: f64 = 0.0
+        for r in rooms {
+            if r.x >= start + house.EPSILON || r.right() <= start + house.EPSILON { continue }
+            let open = house.span(r.y.max(reached), r.bottom().min(depth)).length()
+            if open <= 0.0 { continue }
+            covered += open
+            reached = r.bottom()
+        }
+        total += covered * width
+    }
+    total
+}
+
+fn has_parking_storey(plan: house.Plan) -> bool {
+    let parking = false
+    for room in plan.spaces {
+        if room.floor != 0 { continue }
+        match room.kind {
+            .Parking => parking = true
+            .Stairs | .Passage | .Garden => ()
+            .Custom => if !room.wall_free { return false }
+            _ => return false
+        }
+    }
+    parking
+}
+
+pub fn building_use(plan: house.Plan) -> BuildingUse {
+    let counted = area_count(plan.plot)
+    let roof = plan.roof_floor()
+    let parking = (!counted.parking_area || !counted.parking_height) && has_parking_storey(plan)
+    let floor_area: f64 = 0.0
+    let roof_stairs: f64 = 0.0
+    let storeys: i32 = 0
+    for room in plan.spaces {
+        if room.kind == .Balcony { floor_area += room.bounds.area() * counted.balcony }
+        if !is_counted(room) { continue }
+        if room.kind == .Stairs && roof == .Some(room.floor) {
+            roof_stairs += room.bounds.area()
+        } else if counted.parking_area || !parking || room.floor > 0 {
+            floor_area += room.bounds.area()
+        }
+        if room.kind != .Stairs && room.floor >= storeys { storeys = room.floor + 1 }
+    }
+    if roof is .Some(top) && top < storeys { floor_area += roof_stairs }
+    let above_parking = parking && !counted.parking_height
+    if above_parking && storeys > 0 { storeys -= 1 }
+    BuildingUse {
+        cover: covered_area(plan) * 100.0 / plan.plot.area
+        ratio: floor_area / plan.plot.area
+        height: storeys.to_f64() * counted.storey
+        above_parking
+    }
+}
+
+fn is_above(amount: f64, most: f64) -> bool { most > 0.0 && amount > most + 0.0001 }
+
+fn BuildingUse.exceeded(use: BuildingUse, limits: house.Limits) -> Option<Limit> {
+    if is_above(use.cover, limits.cover) {
+        .Some(.GroundCover)
+    } else if is_above(use.ratio, limits.ratio) {
+        .Some(.FloorArea)
+    } else if is_above(use.height, limits.height) {
+        .Some(.Height)
+    } else {
+        .None
+    }
+}
+
+pub fn exceeded_limit(plan: house.Plan) -> Option<Limit> {
+    if plan.plot.limits.any() { building_use(plan).exceeded(plan.plot.limits) } else { .None }
+}
+
+fn raised(limit: f64, used: f64) -> f64 { if limit > 0.0 { limit.max(used) } else { 0.0 } }
+
+pub fn broken_limit(plan: house.Plan, before: house.Plan) -> Option<Limit> {
+    let limits = plan.plot.limits
+    if !plan.plot.enforces() || !limits.any() { return .None }
+    let old = building_use(before)
+    building_use(plan).exceeded(house.Limits {
+        cover: raised(limits.cover, old.cover)
+        ratio: raised(limits.ratio, old.ratio)
+        height: raised(limits.height, old.height)
+    })
+}

@@ -1,0 +1,82 @@
+{
+ "id": "chhattisgarh-nava-raipur",
+ "covers": "Plotted homes in Nava Raipur Atal Nagar, the new capital area run by NRANVP; the state rules fill what the plan does not set",
+ "aliases": [
+  "Nava Raipur",
+  "Naya Raipur",
+  "Atal Nagar",
+  "NRANVP",
+  "NRDA",
+  "नवा रायपुर",
+  "अटल नगर"
+ ],
+ "title": "Nava Raipur Atal Nagar Development Plan 2031, clauses 18.5.3.1 and Table 18.6 as amended on 19 May 2022 (gazette of 3 June 2022)",
+ "date": "2022-06",
+ "short": "Nava Raipur Development Plan 2031",
+ "url": "https://tcp.cg.gov.in/Dhara_23_k/RAIPUR/Atal%20nagar/Nayaraipur.PDF",
+ "source_kind": "official",
+ "source_urls": {"ndp-2031-ch16-19.pdf": "https://navaraipuratalnagar.com/NRDARevampTheme/upload/Section%206%20(Chapter%2016-19).pdf"},
+ "amendments": "All gazettes in the directorate file were looked through: the revised code of 4 December 2015, the 2022 amendment used here, the code changes of 16 January 2023 (no change for plotted homes) and later land-use lists.",
+ "gaps": [
+  {"when": {"area": [40, 60.01]}, "front": 1.2, "rear": 0.9, "side1": 0, "side2": 0, "file": "sources/chhattisgarh-nava-raipur/nava-raipur-amendments.pdf", "page": 62, "quote": 0, "heading_quote": 1},
+  {"when": {"area": [60.01, 120.01]}, "front": 1.5, "rear": 1.2, "side1": 0, "side2": 0, "file": "sources/chhattisgarh-nava-raipur/nava-raipur-amendments.pdf", "page": 62, "quote": 2, "heading_quote": 1},
+  {"when": {"area": [120.01, 200.01]}, "front": 2.5, "rear": 1.5, "side1": 1.5, "side2": 0, "file": "sources/chhattisgarh-nava-raipur/nava-raipur-amendments.pdf", "page": 62, "quote": 3, "heading_quote": 1},
+  {"when": {"area": [200.01, 300.01]}, "front": 3, "rear": 1.5, "side1": 2.5, "side2": 0, "file": "sources/chhattisgarh-nava-raipur/nava-raipur-amendments.pdf", "page": 62, "quote": 4, "heading_quote": 1},
+  {"when": {"area": [300.01, 400.01]}, "front": 4.5, "rear": 1.5, "side1": 2.5, "side2": 0, "file": "sources/chhattisgarh-nava-raipur/nava-raipur-amendments.pdf", "page": 62, "quote": 5, "heading_quote": 1},
+  {"when": {"area": [400.01, 600.01]}, "front": 4.5, "rear": 2, "side1": 2.5, "side2": 1.5, "file": "sources/chhattisgarh-nava-raipur/nava-raipur-amendments.pdf", "page": 62, "quote": 6, "heading_quote": 1},
+  {"when": {"area": [600.01, 1000.01]}, "front": 6, "rear": 3, "side1": 3, "side2": 2, "file": "sources/chhattisgarh-nava-raipur/nava-raipur-amendments.pdf", "page": 62, "quote": 7, "heading_quote": 1},
+  {"when": {"area": [1000.01, null]}, "front": 9, "rear": 4.5, "side1": 3, "side2": 3, "file": "sources/chhattisgarh-nava-raipur/nava-raipur-amendments.pdf", "page": 62, "quote": 8, "heading_quote": 1}
+ ],
+ "limits": [
+  {"when": {"area": [40, 60.01]}, "far": 1.5, "height": 11, "file": "sources/chhattisgarh-nava-raipur/nava-raipur-amendments.pdf", "page": 71, "quote": 9, "heading_quote": 10},
+  {"when": {"area": [60.01, 120.01]}, "far": 1.5, "height": 11, "file": "sources/chhattisgarh-nava-raipur/nava-raipur-amendments.pdf", "page": 71, "quote": 11, "heading_quote": 10},
+  {"when": {"area": [120.01, 200.01]}, "far": 1.5, "height": 11, "file": "sources/chhattisgarh-nava-raipur/nava-raipur-amendments.pdf", "page": 71, "quote": 12, "heading_quote": 10},
+  {"when": {"area": [200.01, 300.01]}, "far": 1.5, "height": 11, "file": "sources/chhattisgarh-nava-raipur/nava-raipur-amendments.pdf", "page": 71, "quote": 13, "heading_quote": 10},
+  {"when": {"area": [300.01, 400.01]}, "far": 1.5, "height": 11, "file": "sources/chhattisgarh-nava-raipur/nava-raipur-amendments.pdf", "page": 72, "quote": 14, "heading_quote": 10},
+  {"when": {"area": [400.01, 600.01]}, "far": 1.5, "height": 11, "file": "sources/chhattisgarh-nava-raipur/nava-raipur-amendments.pdf", "page": 72, "quote": 15, "heading_quote": 10},
+  {"when": {"area": [600.01, 1000.01]}, "far": 1.5, "height": 11, "file": "sources/chhattisgarh-nava-raipur/nava-raipur-amendments.pdf", "page": 72, "quote": 16, "heading_quote": 10},
+  {"when": {"area": [1000.01, null]}, "far": 1.5, "height": 11, "file": "sources/chhattisgarh-nava-raipur/nava-raipur-amendments.pdf", "page": 72, "quote": 17, "heading_quote": 10}
+ ],
+ "parking": [
+  {"when": {}, "file": "sources/chhattisgarh-nava-raipur/nava-raipur-amendments.pdf", "page": 43, "quote": 18, "note": "1.67 car spaces for every 100 sq m of floor area; cars is only the floor of that rule", "cars_per_100_sqm": 1.67}
+ ],
+ "minimums": {"stair_width": 0.85, "tread": 0.25, "riser": 0.17, "bath_area": 1.5, "wc_area": 1.1, "wc_width": 0.9, "balcony_max": 1.2, "file": "sources/chhattisgarh/bvn-latest-hi.pdf", "pages": {"stair": 89, "bath": 82, "balcony": 75}, "quotes": {"stair_width": "(2) न्यूनतम चौड़ाई — सीढ़ियों की न्यूनतम चौड़ाई निम्नानुसार होगी— (एक) आवासिक भवन— 0.85 मीटर", "tread": "(4) न्यूनतम पट — (सीढ़ी) का ऊपरी धरातल आवासिक भवनों के लिए बिना गोलाई वाले पट की न्यूनतम चौड़ाई 25. से.मी. होगी।", "riser": "(5) अधिकतम खड़ा पट्टा (राइजर) — आवासिक भवनों के लिए खड़े पट्टे (राइजर) की अधिकतम ऊँचाई 17 से. मी. होगी", "bath_area": "एक स्नानगृह का आकार कम से कम 1.5 वर्ग मीटर होगा, फ्लश संडास के फर्श का क्षेत्रफल 1.1 वर्ग मीटर होगा जिसकी न्यूनतम चौड़ाई 0.9 मीटर होगी।", "wc_area": "फ्लश संडास के फर्श का क्षेत्रफल 1.1 वर्ग मीटर होगा जिसकी न्यूनतम चौड़ाई 0.9 मीटर होगी।", "balcony_max": "(घ) उच्चतर तलों पर बाहर निकली बालकनी, जिसकी चौड़ाई 1.20 मीटर से अधिक न हो;"}, "balcony_clear": 2.5, "balcony_source": {"file": "sources/chhattisgarh-nava-raipur/nava-raipur-amendments.pdf", "page": 69, "quote": 19}},
+ "counts": {"balcony_in_far": false, "stilt_parking_in_far": false, "file": "sources/chhattisgarh-nava-raipur/nava-raipur-amendments.pdf", "page": 69, "quote": 20},
+ "not_encoded": [
+  "The smallest plot in the table is 40 sq m; smaller plots have no row.",
+  "No limit on ground coverage (\"NR\", no restriction). A home must reach a FAR of at least 0.35, or 0.5 on plots of a private developer.",
+  "Height is 11 m, so at most 3 floors.",
+  "Parking is 1.67 car spaces per 100 sq m of floor area outside the transit (TOD) zones and 1.00 inside them (page 44). The spaces are counted at 25 sq m in the open and 30 sq m on a covered ground floor.",
+  "Homes per plot: 1 up to 60 sq m, 2 above that; in the transit zones 3 or 4 on larger plots.",
+  "Gaps in the old village (abadi) areas may be relaxed by the authority. The parking rule must still be met when the smallest gaps are used.",
+  "A balcony may take one third of the open strip or 1.2 m, whichever is less. Sunshades may be 0.75 m.",
+  "A basement is allowed only in group housing and large complexes, not on single plots.",
+  "Farm and village land outside the city layer has other limits.",
+  "Stair, bath and toilet figures come from the state rules. The page does not say whether a stilt floor counts in the 11 m."
+ ],
+ "confidence": "high",
+ "why": "Official gazette copy. The columns of the amended rule stand next to the old ones; the rows come from the amended side and were checked on enlarged page images.",
+ "quotes": [
+  "40- upto 60 — 1.2 — 0.9 — 0 — 0 — 11",
+  "Clause 18.5.3.1 Modified Setbacks for various plots sizes in all landuses; 1- MINIMUM SETBACKS FOR RESIDENTIAL PLOTTED; Plot Area Range in Sq.m, Front, Rear, Side-1, Side-2, Max. Height (M)",
+  "Above 60 - upto 120 — 1.5 — 1.2 — 0 — 0 — 11",
+  "Above 120 - upto 200 — 2.5 — 1.5 — 1.5 — 0 — 11",
+  "Above 200 - upto 300 — 3 — 1.5 — 2.5 — 0 — 11",
+  "Above 300 - upto 400 — 4.5 — 1.5 — 2.5 — 0 — 11",
+  "Above 400 - upto 600 — 4.5 — 2 — 2.5 — 1.5 — 11",
+  "Above 600 - upto 1000 — 6 — 3 — 3 — 2 — 11",
+  "Above 1000 — 9 — 4.5 — 3 — 3 — 11",
+  "40- upto 60 — NR — 0.35 — 1.50 — 11",
+  "Table 18.6: Ground Coverage, FAR, Height and Other Controls; 8. RESIDENTIAL; 1 Residential - Plotted Development; Plot Sizes, Max. G.C. (%), Proposed Min. FAR, Proposed Max. FAR, Proposed FAR with Premium, Max. Height (m)",
+  "Above 60-120 — NR — 0.35 — 1.50 — 11",
+  "Above 120-200 — NR — 0.35 — 1.50 — 11",
+  "Above 200-300 — NR — 0.35 — 1.50 — 11",
+  "Above 300-400 — NR — 0.35 — 1.50 — 11",
+  "Above 400-600 — NR — 0.35 — 1.50 — 11",
+  "Above 600-1000 — NR — 0.35 — 1.50 — 11",
+  "Above 1000 — NR — 0.35 — 1.50 — 11",
+  "Table 18.5a: Parking Standards for different uses Outside TOD zones; 2. Residential - Plotted Housing — Equivalent Car Space (ECS) per 100 sq.m. floor area — 1.67",
+  "Projected balcony up to an extent of one third of the marginal open space or of width not more than 1.2 m whichever is lower shall be permissible on the upper slab level with a clear height for vehicular/pedestrian movement. These projections cannot be made at height below 2.5 meter from the ground level.",
+  "This projection shall not construe to be covered area. [...] All area in the building shall be counted in covered areas except for Service ducts, garage on ground floor, lift well and podium."
+ ]
+}

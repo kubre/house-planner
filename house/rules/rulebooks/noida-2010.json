@@ -1,0 +1,68 @@
+{
+ "id": "noida-2010",
+ "covers": "Noida: plots in sectors allotted or developed before the October 2026 regulations.",
+ "aliases": [
+  "Noida old sectors",
+  "Noida 2010"
+ ],
+ "title": "The New Okhla Industrial Development Area Building Regulations, 2010",
+ "date": "2010-11",
+ "short": "Noida Building Regulations 2010",
+ "url": "https://noidaauthorityonline.in/site/writereaddata/siteContent/201902021236542020NOIDA_Building_Regulation_English_1.pdf",
+ "source_kind": "official",
+ "amendments": "Looked through the scanned gazettes on the Noida site: first amendment (2011), second amendment (gazette 20 October 2012), third amendment (27 March 2015) and the change to clauses 24.4 and 24.6. None changes Table 1 for house plots. The second amendment changes the balcony and parking rules; both are included. Amendments after 2015, if any, were not found.",
+ "gaps": [
+  {"when": {"area": [0, 50.01]}, "front": 1.5, "rear": 1.5, "side1": 0, "side2": 0, "file": "sources/noida/noida-2010-en.txt", "page": 63, "quote": 0, "heading": 1},
+  {"when": {"area": [50.01, 75.01]}, "front": 1.5, "rear": 2.0, "side1": 0, "side2": 0, "file": "sources/noida/noida-2010-en.txt", "page": 63, "quote": 2, "heading": 1},
+  {"when": {"area": [75.01, 120.01]}, "front": 2.0, "rear": 2.4, "side1": 0, "side2": 0, "file": "sources/noida/noida-2010-en.txt", "page": 63, "quote": 3, "heading": 1},
+  {"when": {"area": [120.01, 200.01]}, "front": 3.0, "rear": 2.4, "side1": 0, "side2": 0, "file": "sources/noida/noida-2010-en.txt", "page": 63, "quote": 4, "heading": 1},
+  {"when": {"area": [200.01, 300.01]}, "front": 3.5, "rear": 3.0, "side1": 0, "side2": 0, "file": "sources/noida/noida-2010-en.txt", "page": 63, "quote": 5, "heading": 1},
+  {"when": {"area": [300.01, 400.01]}, "front": 4.0, "rear": 3.0, "side1": 3.0, "side2": 0, "file": "sources/noida/noida-2010-en.txt", "page": 63, "quote": 6, "heading": 1},
+  {"when": {"area": [400.01, 500.01]}, "front": 4.5, "rear": 3.5, "side1": 3.0, "side2": 0, "file": "sources/noida/noida-2010-en.txt", "page": 63, "quote": 7, "heading": 1},
+  {"when": {"area": [500.01, null]}, "front": 5.0, "rear": 3.5, "side1": 3.0, "side2": 0, "file": "sources/noida/noida-2010-en.txt", "page": 63, "quote": 8, "heading": 1}
+ ],
+ "limits": [
+  {"when": {"area": [0, 50.01]}, "far": 1.8, "cover": 75, "height": 15, "file": "sources/noida/noida-2010-en.txt", "page": 63, "quote": 0, "heading": 1, "height_quote": 9},
+  {"when": {"area": [50.01, 75.01]}, "far": 1.8, "cover": 75, "height": 15, "file": "sources/noida/noida-2010-en.txt", "page": 63, "quote": 2, "heading": 1, "height_quote": 9},
+  {"when": {"area": [75.01, 120.01]}, "far": 1.8, "cover": 75, "height": 15, "file": "sources/noida/noida-2010-en.txt", "page": 63, "quote": 3, "heading": 1, "height_quote": 9},
+  {"when": {"area": [120.01, 200.01]}, "far": 1.8, "cover": 75, "height": 15, "file": "sources/noida/noida-2010-en.txt", "page": 63, "quote": 4, "heading": 1, "height_quote": 9},
+  {"when": {"area": [200.01, 300.01]}, "far": 1.8, "cover": 75, "height": 15, "file": "sources/noida/noida-2010-en.txt", "page": 63, "quote": 5, "heading": 1, "height_quote": 9},
+  {"when": {"area": [300.01, 400.01]}, "far": 1.8, "cover": 65, "height": 15, "file": "sources/noida/noida-2010-en.txt", "page": 63, "quote": 6, "heading": 1, "height_quote": 9},
+  {"when": {"area": [400.01, 500.01]}, "far": 1.8, "cover": 65, "height": 15, "file": "sources/noida/noida-2010-en.txt", "page": 63, "quote": 7, "heading": 1, "height_quote": 9},
+  {"when": {"area": [500.01, null]}, "far": 1.5, "cover": 60, "height": 15, "file": "sources/noida/noida-2010-en.txt", "page": 63, "quote": 8, "heading": 1, "height_quote": 9}
+ ],
+ "parking": [
+  {"when": {"area": [0, 112]}, "cars": 0, "file": "sources/noida/noida-2010-en.txt", "page": 67, "quote": 10},
+  {"when": {"area": [112, null]}, "cars_per_far_sqm": 150, "file": "sources/noida/noida-2010-en.txt", "page": 67, "quote": 10}
+ ],
+ "minimums": {"balcony_max": 1.5, "file": "sources/noida/noida-2010-en.txt", "quotes": {"balcony_max": "Balcony upto 1.5 m width (upto 1.0 m width where setback is less than 3.0 m)"}},
+ "counts": {"balcony_in_far": false, "stilt_parking_in_far": false, "stilt_in_height": true, "file": "sources/noida/noida-2010-en.txt", "quote": 11, "quotes": {"stilt_parking_in_far": "Stilt parking shall be allowed upto maximum height of 2.4 mtrs upto bottom of beam free from FAR for plot size of 112 sq mtrs and above", "stilt_in_height": "(ii) Total height shall be counted from top of drain to top of building without exeption."}},
+ "not_encoded": [
+  "Table 1 ends at 750 sq m; the last row is used for larger plots.",
+  "The table has one 'Side Setback' column from 301 sq m and does not say whether it means one side or both. One side is encoded; the sector setback plan shows which side.",
+  "If the allowed coverage does not fit inside the setbacks, the setbacks of the size class below may be used.",
+  "Up to 40 percent of the rear setback may be built on, at one or both sides, within the FAR and coverage.",
+  "Setbacks follow the regulations in force when the sector was first allotted.",
+  "A balcony is at most 1.0 m where the setback is under 3 m. Balcony width between 1.5 m and 3 m counts for a quarter of its area.",
+  "Stilt parking (2.4 m to the beam) is free of FAR on plots of 112 sq m and more. Staircase, lift and mumty do not count in the FAR.",
+  "Dwellings allowed: two up to 100 sq m, three up to 500 sq m, four above.",
+  "Purchasable FAR is not offered for plotted houses in the clauses read, so no paid maximum is given.",
+  "No room, bath or stair minimums were found; the National Building Code applies."
+ ],
+ "confidence": "high",
+ "why": "Official English text, table checked on the page image. Only the side-setback column is open to two readings.",
+ "quotes": [
+  "1 Upto 50.0 75 1.5 1.5 - 1.8",
+  "Size of Plot (Sqmtr.) | Ground Coverage (In %age) | Front Setback (Mtr.) | Rear Setback (Mtr.) | Side Setback (Mtr.) | Maximum FAR — TABLE No. 1 (See regulation 24.1)",
+  "2 51 to 75 75 1.5 2.0 - 1.8",
+  "3 76 to 120 75 2.0 2.4 - 1.8",
+  "4 121 to 200 75 3.0 2.4 - 1.8",
+  "5 201 to 300 75 3.5 3.0 - 1.8",
+  "6 301 to 400 65 4.0 3.0 3.0 1.8",
+  "7 401 to 500 65 4.5 3.5 3.0 1.8",
+  "8 501 to 750 60 5.0 3.5 3.0 1.5",
+  "(i) Maximum building height in all size of plots shall be 15 Metres.",
+  "e) Residential area One parking space per 150 sq mtrs. of permissible FAR area, in plot size of 112",
+  "Balconies (upto 1.50mtrs. width, If Balcony of more than 1.50mtrs. width is proposed, then 1/4th of its area shall be counted in FAR)"
+ ]
+}

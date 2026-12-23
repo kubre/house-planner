@@ -1,0 +1,58 @@
+{
+ "id": "haryana-old",
+ "covers": "Core areas of Haryana towns: the thickly built old town, lal dora / phirni of villages inside municipalities, and areas shown as existing land use in the development plan",
+ "aliases": [
+  "Haryana old town",
+  "Haryana core area",
+  "Lal Dora Haryana",
+  "Gurugram old city",
+  "Panipat old city",
+  "Rohtak old city",
+  "Hisar old city"
+ ],
+ "title": "The Haryana Building Code, 2017 (with amendments up to 13.08.2026)",
+ "date": "2026-08",
+ "short": "Haryana Code 2017, core area",
+ "url": "https://tcpharyana.gov.in/Haryana%20Building%20Code/hbc2017_upto_13082026.pdf",
+ "source_kind": "official",
+ "amendments": "The consolidated code of the Town and Country Planning Department with amendments up to 13.08.2026 (one dwelling unit per floor, at most four per plot) was used. The stilt + 4 floors memo of 02.07.2024 (hsvphry.org.in) was read. Press reports of 03.11.2026 describe a PROPOSAL to write a maximum FAR of 264% (up to 250 sq m) and 240% (250 to 1000 sq m) into the code; no notification was found, so it is not included.",
+ "gaps": [
+  {"when": {"area": [0, 60.01]}, "front": 0.5, "rear": 0.5, "side1": 0, "side2": 0, "file": "sources/haryana/hbc2026.txt", "page": 44, "quote": 0},
+  {"when": {"area": [60.01, 150.01]}, "front": 1.5, "rear": 1, "side1": 0, "side2": 0, "file": "sources/haryana/hbc2026.txt", "page": 44, "quote": 0},
+  {"when": {"area": [150.01, 225.01]}, "front": 2.5, "rear": 2, "side1": 0, "side2": 0, "file": "sources/haryana/hbc2026.txt", "page": 44, "quote": 0},
+  {"when": {"area": [225.01, 450.01]}, "front": 3, "rear": 3, "side1": 0, "side2": 0, "file": "sources/haryana/hbc2026.txt", "page": 44, "quote": 0},
+  {"when": {"area": [450.01, null]}, "front": 4.5, "rear": 4, "side1": 0, "side2": 0, "file": "sources/haryana/hbc2026.txt", "page": 44, "quote": 0}
+ ],
+ "limits": [
+  {"when": {"area": [0, 60.01]}, "far": 2.2, "cover": 85, "height": 16.5, "file": "sources/haryana/hbc2026.txt", "page": 42, "quote": 1},
+  {"when": {"area": [60.01, 150.01]}, "far": 2, "cover": 80, "height": 16.5, "file": "sources/haryana/hbc2026.txt", "page": 42, "quote": 1},
+  {"when": {"area": [150.01, 225.01]}, "far": 1.8, "cover": 70, "height": 16.5, "file": "sources/haryana/hbc2026.txt", "page": 42, "quote": 1},
+  {"when": {"area": [225.01, 450.01]}, "far": 1.6, "cover": 60, "height": 16.5, "file": "sources/haryana/hbc2026.txt", "page": 42, "quote": 1},
+  {"when": {"area": [450.01, null]}, "far": 1.4, "cover": 50, "height": 16.5, "file": "sources/haryana/hbc2026.txt", "page": 42, "quote": 1}
+ ],
+ "parking": [
+  {"when": {"area": [0, 100.01]}, "cars": 0.5, "per": "floor", "file": "sources/haryana/hbc2026.txt", "page": 58, "quote": 2},
+  {"when": {"area": [100.01, 250]}, "cars": 1, "per": "floor", "file": "sources/haryana/hbc2026.txt", "page": 58, "quote": 2},
+  {"when": {"area": [250, 500]}, "cars": 1.5, "per": "floor", "file": "sources/haryana/hbc2026.txt", "page": 58, "quote": 2},
+  {"when": {"area": [500, null]}, "cars": 2, "per": "floor", "file": "sources/haryana/hbc2026.txt", "page": 58, "quote": 2}
+ ],
+ "minimums": {"stair_width": 0.9, "tread": 0.25, "riser": 0.19, "bath_area": 1.8, "bath_width": 1.2, "wc_area": 1.1, "wc_width": 0.9, "balcony_max": 1.8, "file": "sources/haryana/hbc2026.txt", "quotes": {"stair_width": "1 66 Upto 16.5 0.9 0.25 (without 0.19] [Residential metres nosing) height (residential plotted)", "tread": "1 66 Upto 16.5 0.9 0.25 (without 0.19] [Residential metres nosing) height (residential plotted)", "riser": "1 66 Upto 16.5 0.9 0.25 (without 0.19] [Residential metres nosing) height (residential plotted)", "bath_area": "4 Bathroom 1.80 1.20 2.45 Not applicable 5 Water 1.1 0.90 2.45 Closet 6", "bath_width": "4 Bathroom 1.80 1.20 2.45 Not applicable 5 Water 1.1 0.90 2.45 Closet 6", "wc_area": "4 Bathroom 1.80 1.20 2.45 Not applicable 5 Water 1.1 0.90 2.45 Closet 6", "wc_width": "4 Bathroom 1.80 1.20 2.45 Not applicable 5 Water 1.1 0.90 2.45 Closet 6", "balcony_max": "(2) 74[Balcony of a width of maximum 1.80 metres in front and rear sides of a plot can be permitted within the plot. No Balcony beyond the rear zoning shall be permitted.]"}},
+ "counts": {"balcony_in_far": false, "stilt_parking_in_far": false, "stilt_in_height": true, "quote": 3},
+ "not_encoded": [
+  "The code prints coverage and FAR as slabs and its own worked example (page 42-43) adds them up slab by slab, as in income tax: the first part of the plot gets the first percentage, the next part the next one. A row here carries the rate of the slab the plot falls in, which is stricter than the true average for a larger plot (example in the code: a 354.1 sq m plot averages higher than its own slab rate).",
+  "The front gap may be reduced to reach the permitted coverage; the rear gap is fixed.",
+  "The code prints no side gap for core areas; 0 is used because the table has front and rear only.",
+  "Where a zoning plan or architectural control sheet exists (most HSVP sectors and licensed colonies) it decides the gaps; the tables are the fallback.",
+  "Height 16.5 m is printed as 'G+3 Floor (including stilt (S+4 Floor))'. Note V of the same clause still says 15 m where stilts are used; the table was amended later. Stilt parking is mandatory from the 3rd/4th floor in Gurugram-Manesar and from the 4th floor elsewhere.",
+  "The parking table is written for 'residential plotted colony' plots; the code has no separate table for core areas."
+ ],
+ "confidence": "high",
+ "why": "Read from the department's own consolidated code dated 13.08.2026.",
+ "slabs": true,
+ "quotes": [
+  "Sr. No. Area of plot (in square Minimum Front Minimum metres) Setback (in Rear Setback metres) (in metres) 1. Upto 60 square metres 0.5 0.5 2. Above 60 to 150 square 1.5 1.0 metres 3. Above 150 to 225 2.5 2.0 square metres 4. Above 225 to 450 3.0 3.0 square metres 5. Above 450 square 4.5 4.0 metres (a) The front setbacks can be adjusted to achieve permissible Ground Coverage subject to the condition that rear setbacks are fixed.",
+  "Sr. Plot area slabs Maximum Permissible Maximum Maximum no. permissible basement permissible permissible Ground Floor Area Height (G+3 Coverage Ratio Floor) (including (FAR) stilt (S+4 Floor)) (in metres) 1 Upto 60 square 85% Single level 220 % 16.5 metres 2 Above 60 to 150 80% Single level 200 % 16.5 square metres 3 Above 150 to 225 70% Single level 180% 16.5 square metres 4 Above 225 to 450 60% Single level 160 % 16.5 square metres 5 Above 450 square 50% Single level 140 % 16.5] metres",
+  "(1) 55[For plots situated in residential plotted colony, Sr. no. Size of plot No of ECS 1 500 Sq.mt. and 2 ECS per Floor in stilt/open above within the plot. 2 250 Sq.mt. and upto 1.5 ECS per Floor in stilt/open 500 Sq.mt within the plot. 3 100 Sq.mt. and upto 1 ECS per Floor in stilt/open 250 Sq.mt. within the plot. 4 Upto 100 Sq.mt. 0.5 ECS per Floor in stilt/open within the plot.",
+  "For the purpose of calculating FAR, cantilevered, permitted roof projections, lift room, mumty, balcony, basement or any floor if used for parking, services and storage, stilt area (unenclosed) proposed to be used for parking/ pedestrian plaza"
+ ]
+}

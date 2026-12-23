@@ -1,0 +1,65 @@
+{
+ "id": "sikkim",
+ "covers": "All notified areas of Sikkim, including Gangtok",
+ "aliases": [
+  "Sikkim",
+  "Gangtok",
+  "Namchi",
+  "Gyalshing",
+  "Geyzing",
+  "Mangan",
+  "Singtam",
+  "Rangpo",
+  "Jorethang",
+  "Ravangla",
+  "Pakyong",
+  "Soreng"
+ ],
+ "title": "The Sikkim Building Construction Regulations, 1991 (as amended in 2000 and 2001)",
+ "date": "1991-03",
+ "amended": "2023-04",
+ "short": "Sikkim Building Regulations 1991",
+ "url": "https://www.sikkim.gov.in/uploads/Notifications/building-construction-regulation_1991_48_20190712.pdf",
+ "url_2001_amendment": "https://smu.edu.in/img/content/dam/manipal/smu/IQAC/SDG/documents/BUILDING%20STANDARDS.pdf",
+ "source_kind": "official",
+ "amendments": "The state website holds the 1991 text with the 2000 changes; the copy quoted here is the same text on a university site, which also carries the 2001 amendment (storeys by stability zone). The 2022 amendment, printed in Sikkim Herald of April 2023, bars building in sinking and landslide areas and lets security authorities set heights; it does not change gaps. A National Green Tribunal order of February 2025 still quotes the 2001 storey table. No later change was found.",
+ "gaps": [
+  {"when": {"area": [0, 250.84]}, "front": {"centre": 8.23, "min": 0}, "rear": 0, "side1": 0, "side2": 0, "file": "sources/sikkim/1991.txt", "page": 7, "quote": 0},
+  {"when": {"area": [250.84, null], "form": ["semi"]}, "front": 3.05, "rear": 1.52, "side1": 1.83, "side2": 0, "file": "sources/sikkim/1991.txt", "page": 6, "quote": 1, "also": [{"file": "sources/sikkim/1991.txt", "page": 7, "quote": 2}]},
+  {"when": {"area": [250.84, null]}, "front": 3.05, "rear": 1.52, "side1": 1.52, "side2": 1.52, "file": "sources/sikkim/1991.txt", "page": 7, "quote": 2}
+ ],
+ "limits": [
+  {"when": {"area": [250.84, 501.69]}, "cover": 70, "file": "sources/sikkim/1991.txt", "page": 6, "quote": 3},
+  {"when": {"area": [501.68, 929.04]}, "cover": 50, "file": "sources/sikkim/1991.txt", "page": 6, "quote": 4},
+  {"when": {"area": [929.03, null]}, "cover": 40, "file": "sources/sikkim/1991.txt", "page": 6, "quote": 5}
+ ],
+ "parking": [
+  {"when": {}, "cars": 1, "file": "sources/sikkim/1991.txt", "page": 6, "quote": 6}
+ ],
+ "minimums": {},
+ "counts": {"balcony_in_far": null, "stilt_parking_in_far": null, "stilt_in_height": null},
+ "not_encoded": [
+  "Height is set in storeys by the land stability zone on the Mines and Geology map (2001 amendment): zone 1, 5 1/2 storeys; zone 2, 1 1/2; zone 3, 3 1/2; zone 4, 2 1/2; zone 5, 1 1/2; zone 6, no building. These are the printed figures; no height in metres is given.",
+  "On the valley side of a road: one storey only above road level, and at most 4 storeys or 40 ft (12.19 m) in total.",
+  "For plots below 2700 sq ft (250.8 sq m) only the 27 ft (8.23 m) distance from the road centre is stated. No rear or side gap and no coverage limit is given, so they are entered as 0 or left out.",
+  "Between detached plots the text also asks for 'a minimum gully of 6 feet each' between the plots, while the gap table says 5 ft at the side and rear. The 5 ft figure is used.",
+  "No FAR is given.",
+  "A wider road reserve or an approved Master Plan overrides the front gap.",
+  "The gap must stay clear at every level; no chajja may extend beyond the site over a road, drain or gap.",
+  "Attached houses may not share a common wall.",
+  "No building on slopes of about 70 degrees or more, or in sinking or landslide areas.",
+  "Room height at least 9 ft above 4500 ft altitude and 10 ft below it. A house with more than one storey needs a garbage chute.",
+  "No stair, bath or WC sizes are given."
+ ],
+ "confidence": "medium",
+ "why": "Official text, but it is short: it gives no FAR, no height in metres and almost nothing for plots below 2700 sq ft.",
+ "quotes": [
+  "(i) All sites/plot/areas below 2700 sqft shall maintain set back as given under: Minimum 27 feet away from the centre of the road to be measured vertically [feet and sq ft, converted]",
+  "In case of attached plots/sites where two plots/sites are joined on one side minimum gully of 6’ on the opposite free site of these plots/sites shall be provided. [feet and sq ft, converted]",
+  "All new buildings with plot areas exceeding 2700 sqft shall maintain set backs as follows: Minimum set back Minimum open area to be left from road’s outer edge. on the side and rear. 10 feet (or as indicated in approved Master Plan of the area) 5 feet. [feet and sq ft, converted]",
+  "Above 2700 sqft but not exceeding 5400 sqft. — 70% - of the area of the plot. [feet and sq ft, converted]",
+  "Above 5400 sqft. but not exceeding 10,000 sqft. — 50% - of the area of the plot. [feet and sq ft, converted]",
+  "Above 10,000 sqft — 40% - of the area of the plot. [feet and sq ft, converted]",
+  "All buildings constructed on the road side shall compulsorily have a garage for parking of vehicles at the road level or below."
+ ]
+}

@@ -1,0 +1,48 @@
+{
+ "id": "chandigarh",
+ "covers": "Chandigarh city: plotted houses in the sectors (Phase I sectors 1 to 30, and later phases) under the Capital of Punjab (Development and Regulation) Act 1952. Villages are not covered.",
+ "aliases": [
+  "Chandigarh",
+  "Chandigarh sectors",
+  "Manimajra"
+ ],
+ "title": "Chandigarh Building Rules (Urban), 2017 (notification 11/2/70-UTFI(4)-2017/6994 of 25.07.2017)",
+ "date": "2017-07",
+ "short": "Chandigarh Building Rules 2017",
+ "url": "https://web.archive.org/web/20170809031521id_/http://chandigarh.gov.in:80/pdf/fin2017-not6997.pdf",
+ "source_kind": "official",
+ "amendments": "The official file of 27.07.2017 was read (Web Archive copy of chandigarh.gov.in). Amendments read: 2018 (plot amalgamation), 12.07.2019 (basements, not for marla and kanal houses) and 20.07.2020 (replaces the 2018 one: joined plots keep the coverage, FAR and building lines of the original plots). None changes the house table. Draft Master Plan 2031 changes and penalty changes of 2026 are proposals in the press; no later notified change of the house table was found, but the department site could not be searched fully.",
+ "gaps": [],
+ "limits": [
+  {"when": {"area": [0, 418.06]}, "far": 2, "cover": 65, "height": 9.83, "file": "sources/chandigarh/rules2017.txt", "page": 12, "quote": 0},
+  {"when": {"area": [418.06, 836.13]}, "far": 1.5, "cover": 50, "height": 10.67, "file": "sources/chandigarh/rules2017.txt", "page": 12, "quote": 0},
+  {"when": {"area": [836.13, 836.14]}, "far": 1.25, "cover": 45, "height": 10.67, "file": "sources/chandigarh/rules2017.txt", "page": 12, "quote": 0},
+  {"when": {"area": [836.14, null]}, "far": 1, "cover": 35, "height": 10.67, "file": "sources/chandigarh/rules2017.txt", "page": 12, "quote": 0}
+ ],
+ "parking": [
+  {"when": {"area": [0, 209.03]}, "cars": 1, "file": "sources/chandigarh/rules2017.txt", "page": 13, "quote": 1},
+  {"when": {"area": [209.03, 418.06]}, "cars": 2, "file": "sources/chandigarh/rules2017.txt", "page": 13, "quote": 1},
+  {"when": {"area": [418.06, 836.13]}, "cars": 3, "file": "sources/chandigarh/rules2017.txt", "page": 13, "quote": 1},
+  {"when": {"area": [836.13, null]}, "cars": 6, "file": "sources/chandigarh/rules2017.txt", "page": 13, "quote": 1}
+ ],
+ "minimums": {"stair_width": 1.0, "tread": 0.25, "riser": 0.19, "bath_area": 1.85, "bath_width": 1.2, "wc_area": 1.39, "wc_width": 0.9, "balcony_max": 0.9, "file": "sources/chandigarh/rules2017.txt", "quotes": {"stair_width": "16 Staircase Minimum width 1.0 m (3'-3\"), Minimum Tread 0.25 m (10\"), Maximum Riser 0.19 m (7.5\").", "tread": "16 Staircase Minimum width 1.0 m (3'-3\"), Minimum Tread 0.25 m (10\"), Maximum Riser 0.19 m (7.5\").", "riser": "16 Staircase Minimum width 1.0 m (3'-3\"), Minimum Tread 0.25 m (10\"), Maximum Riser 0.19 m (7.5\").", "bath_area": "11 Bath Min. Area 1.85 Sq. m (20 Sq. Ft.) with Min. Width 1.20 m(4'-0\")", "bath_width": "11 Bath Min. Area 1.85 Sq. m (20 Sq. Ft.) with Min. Width 1.20 m(4'-0\")", "wc_area": "10 WC & Powder Min. Area 15 Sq. Ft. & 20 sq. ft. with Min. Width 0.90 m (3'-0\") & Min.Height 2.29m [converted]", "wc_width": "10 WC & Powder Min. Area 15 Sq. Ft. & 20 sq. ft. with Min. Width 0.90 m (3'-0\") & Min.Height 2.29m [converted]", "balcony_max": "Max. Width 3’-0” (0.9 m) Maximum 1.80 m (6'-0\") on front and rear& 0.46 m (1’- Balcon & 3’-0” away from the 6”) on the side setbacks."}},
+ "counts": {"balcony_in_far": false, "stilt_parking_in_far": true, "stilt_in_height": true, "quote": 2},
+ "not_encoded": [
+  "GAPS ARE MISSING: the rules print only 'Set Backs: As per Zoning/ Frame Control'. The building lines are on the zoning plan or frame control sheet of each sector and plot, from the Chief Architect or Estate Office. No gap may be assumed.",
+  "Classes are printed as marla, one kanal, two kanal and above two kanal. Converted with 1 kanal = 500 sq yd = 418.06 sq m and 1 marla = 25 sq yd = 20.90 sq m; the solar table of the same rules (page 111) uses 500 and 1000 sq yd for the same classes. Plots between one and two kanal are placed in the one-kanal class, as the parking row does.",
+  "Marla plots: coverage is '65% + Upto 5%'; only 65 is encoded. Height is 10.06 m in Phase I and 9.83 m in Phase II, from the plinth; the lower one is encoded.",
+  "At most 3 storeys. Kanal houses: height is measured from the 0.30 m plinth. Building in the back courtyard is limited to 3.35 m height and to one third (up to 8 marla) or one quarter (above 8 marla) of the plot width.",
+  "The FAR definition (page 8) leaves out open parking stilts, but note xiii for plotted houses says stilt parking stays within the coverage, FAR and height; the note is encoded.",
+  "Balcony over the zoning line: 0.9 m for marla houses (and 0.9 m away from the common wall); for kanal houses 1.8 m at front and rear and 0.46 m at the sides.",
+  "The rules give '15 Sq. Ft. & 20 sq. ft.' for WC and powder room; 15 sq ft = 1.39 sq m is used for the WC.",
+  "Supreme Court judgment of 10.01.2023 (Civil Appeal 5533 of 2022): FAR is frozen and may not be raised further; in Phase I at most three floors with a uniform height set with the Heritage Committee, and no agreement that divides a house into floor-wise apartments may be registered.",
+  "Marla houses follow frame control for the facade; no mumty is allowed on them. A servant quarter is mandatory in kanal houses. A basement for non-habitable use is free of FAR."
+ ],
+ "confidence": "medium",
+ "why": "Coverage, FAR, height and parking come from the official file, checked on the page image; the gaps are not printed in the rules and later changes could not be ruled out.",
+ "quotes": [
+  "4.1 Residential (PLOTTED) Sr. PARAMETERS MARLA ONE TWO ABOVE TWO No. KANAL KANAL KANAL 1 Set Backs As per Zoning/ Frame Control 2 Ground Coverage 65% + Upto 5% 50% 45% 35% (max.) 3 FAR (max.) 2.0 1.5 1.25 1.0 4 Plinth Minimum 0.3m (1'-0\") Minimum 0.3m (1'-0\") Maximum 1.2 (4'-0\") 5 Height Phase-I:10.06m(33'-0\") Main building 10.67m (35’-0”) & (maximum) Phase-II:9.83m(32'-3\"), Rear Court Yard 3.35 m (11'-0\") Rear Court Yard: 3.35m from 0.30m (1’-0”) plinth height. [converted]",
+  "25 Parking Below 10 marla = 1ECS From 10 marla to below 1 kanal =2ECS From 1 kanal to below 2 kanal = 3ECS 2 kanal and above = 6 ECS [converted]",
+  "xiii) Stilt parking at ground floor shall be allowed within the permissible ground coverage, FAR and height of the building."
+ ]
+}

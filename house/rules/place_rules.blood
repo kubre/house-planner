@@ -1,0 +1,287 @@
+namespace rules
+
+const MARGIN: f64 = 0.005
+
+@derive(Copy)
+struct Site {
+    area: f64
+    road: f64
+    width: f64
+    depth: f64
+    height: f64 = 0.0
+    form: house.HouseForm = .Detached
+}
+
+@derive(Copy)
+pub struct PlaceRules {
+    pub gaps: [f64; 4] = [0.0; 4]
+    pub limits: house.Limits = house.Limits {}
+    pub basic_ratio: f64 = 0.0
+    pub outside: bool = false
+}
+
+fn from_metres(value: f64) -> f64 { house.mm(1000.0 * value) }
+
+fn plot_source(plot: house.Plot) -> Source { if Place.with_code(plot.place) is .Some(place) { place.source() } else { .Unlisted } }
+
+fn plot_book(plot: house.Plot) -> Option<Book> {
+    let .Handbook { book, old_town } = plot_source(plot) else { return .None }
+    .Some(if plot.form == .OldTown { old_town ?? book } else { book })
+}
+
+fn rulebook(plot: house.Plot) -> Option<Rulebook> {
+    let book = plot_book(plot)?
+    .Some(RULEBOOKS[book.index()])
+}
+
+pub fn has_rules(plot: house.Plot) -> bool { !(plot_source(plot) is .Unlisted) }
+
+pub fn rulebook_title(plot: house.Plot) -> str {
+    if plot_book(plot) is .Some(book) { return book.name() }
+    if has_rules(plot) { "UDCPR, January 2025" } else { "" }
+}
+
+fn road_width(plot: house.Plot, side: house.Side) -> f64 { plot.edge(side).road_width * house.METRES_PER_FOOT }
+fn road_metres(plot: house.Plot, side: house.Side) -> f64 { if plot.on_road(side) { road_width(plot, side) + MARGIN } else { 0.0 } }
+
+fn site_of(plot: house.Plot) -> Site {
+    let upright = plot.main_road.upright()
+    let depth = plot.depth()
+    Site {
+        area: plot.area * house.METRES_PER_FOOT * house.METRES_PER_FOOT + MARGIN
+        road: road_metres(plot, plot.main_road)
+        width: (if upright { depth } else { plot.width }) * house.METRES_PER_FOOT + MARGIN
+        depth: (if upright { plot.width } else { depth }) * house.METRES_PER_FOOT + MARGIN
+        form: if plot.form == .OldTown { .Detached } else { plot.form }
+    }
+}
+
+fn Case.covers_plot(c: Case, site: Site) -> bool {
+    (if c.form is .Some(only) { site.form == only } else { site.form != .Flat }) && RANGES[c.area.to_u64()].holds(site.area) && RANGES[c.road.to_u64()].holds(site.road)
+        && RANGES[c.width.to_u64()].holds(site.width) && RANGES[c.depth.to_u64()].holds(site.depth)
+}
+
+fn Case.covers_height(c: Case, site: Site) -> bool { RANGES[c.height.to_u64()].holds(site.height) }
+
+fn Gap.metres(gap: Gap, site: Site) -> f64 {
+    match gap {
+        .Fixed(metres) => metres
+        .FromRoadCentre { distance, least } => least.max(distance - site.road * 0.5)
+        .Share { of, part, least } => {
+            let whole = match of { .Depth => site.depth, .Width => site.width, .Height => site.height, .Road => site.road }
+            least.max(whole * part)
+        }
+    }
+}
+
+fn gap_metres(index: u16, site: Site) -> f64 { GAPS[index.to_u64()].metres(site) }
+
+@derive(Copy)
+struct GapMatch { row: GapRow, outside: bool }
+
+fn Rulebook.gap_row(book: Rulebook, site: Site) -> Option<GapMatch> {
+    let nearest: Option<GapMatch> = .None
+    for i in book.gaps.first..book.gaps.first + book.gaps.count {
+        let row = GAP_ROWS[i]
+        if !row.case.covers_plot(site) { continue }
+        if row.case.covers_height(site) { return .Some(GapMatch { row, outside: false }) }
+        nearest = .Some(GapMatch { row, outside: true })
+    }
+    nearest
+}
+
+fn Rulebook.limit_row(book: Rulebook, site: Site) -> Option<u64> {
+    for i in book.limits.first..book.limits.first + book.limits.count {
+        let c = LIMIT_ROWS[i].case
+        if c.covers_plot(site) && c.covers_height(site) { return .Some(i) }
+    }
+    .None
+}
+
+fn rounded(value: f64, parts: f64) -> f64 { (value * parts).round() / parts }
+
+fn Cover.percent(cover: Cover, area: Range, land: f64) -> f64 {
+    match cover {
+        .Fixed(percent) => percent
+        .Sliding { from, to } => rounded(from + (to - from) * (land - area.from) / (area.to - area.from), 100.0)
+    }
+}
+
+fn Height.metres(height: Height, road: f64, front: f64) -> f64 {
+    match height {
+        .Fixed(metres) => metres
+        .ByRoad { times, front: share, least, most } => least.max(road * times + front * share).min(most)
+    }
+}
+
+@derive(Copy)
+struct Allowance { basic_ratio: f64, ratio: f64, cover: f64 }
+
+fn Rulebook.allowance(book: Rulebook, index: u64, land: f64) -> Allowance {
+    let row = LIMIT_ROWS[index]
+    if !book.adds_slabs {
+        return Allowance { basic_ratio: row.basic_ratio, ratio: row.ratio, cover: row.cover.percent(RANGES[row.case.area.to_u64()], land) }
+    }
+    let built: f64 = 0.0
+    let covered: f64 = 0.0
+    let from: f64 = 0.0
+    for i in book.limits.first..index + 1 {
+        let slab = LIMIT_ROWS[i]
+        let area = RANGES[slab.case.area.to_u64()]
+        let to = if i == index { land } else { area.to }
+        built += (to - from) * slab.basic_ratio
+        covered += (to - from) * slab.cover.percent(area, land)
+        from = to
+    }
+    let basic_ratio = rounded(built / land, 1000.0)
+    Allowance { basic_ratio, ratio: if row.ratio > row.basic_ratio { row.ratio.max(basic_ratio) } else { basic_ratio }, cover: rounded(covered / land, 100.0) }
+}
+
+fn handbook_rules(plan: house.Plan, book: Rulebook) -> PlaceRules {
+    let plot = plan.plot
+    let main = plot.main_road
+    let site = Site { height: building_use(plan).height * house.METRES_PER_FOOT, ..site_of(plot) }
+    let road = road_width(plot, main)
+    let rules = PlaceRules { outside: true }
+    if book.gap_row(site) is .Some(found) {
+        let row = found.row
+        let side = gap_metres(row.side, site)
+        let other = gap_metres(row.other_side, site)
+        let narrow = narrow_side(plot)
+        rules.outside = found.outside
+        rules.gaps[main.index()] = from_metres(gap_metres(row.front, Site { road, ..site }))
+        rules.gaps[main.across().index()] = from_metres(gap_metres(row.rear, site))
+        rules.gaps[narrow.index()] = from_metres(side.min(other))
+        rules.gaps[narrow.across().index()] = from_metres(side.max(other))
+    }
+    if book.limit_row(site) is .Some(i) {
+        let allowed = book.allowance(i, site.area)
+        let front = rules.gaps[main.index()] * house.METRES_PER_FOOT
+        rules.basic_ratio = allowed.basic_ratio
+        rules.limits = house.Limits { cover: allowed.cover, ratio: allowed.ratio, height: from_metres(LIMIT_ROWS[i].height.metres(road, front)) }
+    }
+    rules
+}
+
+pub fn house_form_allowed(plot: house.Plot, form: house.HouseForm) -> bool {
+    if plot_book(plot) is .Some(_) { return true }
+    let road = road_metres(plot, plot.main_road)
+    match form { .RowHouse => road < 12.01, .SemiDetached => road < 15.0, _ => true }
+}
+
+fn unified_road_gap(plot: house.Plot, side: house.Side, authority: Authority) -> f64 {
+    let road = road_metres(plot, side)
+    if plot.form == .OldTown {
+        return if road < 4.5 { (2.25 - road_width(plot, side) * 0.5).max(0.0) } else if road < 6.0 { 0.0 } else if road < 12.0 { 1.0 } else { 2.0 }
+    }
+    if plot.form == .RowHouse && house_form_allowed(plot, .RowHouse) { return if side == plot.main_road { 2.25 } else { 1.5 } }
+    if road >= 30.0 && authority == .LargeCorporation { 6.0 } else if road >= 18.0 { 4.5 } else { 3.0 }
+}
+
+fn unified_ratio(form: house.HouseForm, road: f64, corporation: bool) -> f64 {
+    let ratio = if form == .OldTown {
+        if road < 9.0 {
+            1.5
+        } else if corporation {
+            if road < 18.0 { 2.6 } else if road < 30.0 { 2.8 } else { 3.0 }
+        } else if road < 18.0 {
+            2.4
+        } else {
+            2.5
+        }
+    } else {
+        let band: u64 = if road < 9.0 { 0 } else if road < 12.0 { 1 } else if road < 15.0 { 2 } else if road < 24.0 { 3 } else if road < 30.0 { 4 } else { 5 }
+        let ratios: [f64; 6] = if corporation { [1.1, 2.0, 2.25, 2.5, 2.75, 3.0] } else { [1.1, 1.7, 2.0, 2.1, 2.3, 2.5] }
+        ratios[band]
+    }
+    (ratio * 160.0).round() / 100.0
+}
+
+fn unified_rules(plan: house.Plan, authority: Authority, height_cap: f64) -> PlaceRules {
+    let plot = plan.plot
+    let main = plot.main_road
+    let old_town = plot.form == .OldTown
+    let road = road_metres(plot, main)
+    let land = plot.area * house.METRES_PER_FOOT * house.METRES_PER_FOOT
+    let margin = if old_town && land <= 1000.0 {
+        0.0
+    } else if old_town && land <= 4000.0 {
+        1.0
+    } else if road >= 30.0 {
+        3.0
+    } else if road >= 18.0 {
+        2.0
+    } else {
+        1.5
+    }
+    let gaps: [f64; 4] = [margin; 4]
+    gaps[main.index()] = unified_road_gap(plot, main, authority)
+    let width = (if main.upright() { plot.depth() } else { plot.width }) * house.METRES_PER_FOOT
+    if (plot.form == .RowHouse && house_form_allowed(plot, .RowHouse)) || (old_town && width <= 7.0) {
+        gaps[main.next().index()] = 0.0
+        gaps[main.previous().index()] = 0.0
+    } else if plot.form == .SemiDetached && house_form_allowed(plot, .SemiDetached) {
+        gaps[narrow_side(plot).index()] = 0.0
+    }
+    let height = building_use(plan).height * house.METRES_PER_FOOT
+    let tall = height > (if road >= 30.0 { 15.0 } else if road >= 18.0 { 10.0 } else { 9.01 })
+    for side in house.SIDES {
+        if side == main { continue }
+        let i = side.index()
+        if tall { gaps[i] = gaps[i].max((height / 5.0).min(12.0)) }
+        if plot.on_road(side) { gaps[i] = gaps[i].max(unified_road_gap(plot, side, authority)) }
+    }
+    for gap in mut gaps { gap = house.mm(gap * 1000.0) }
+    PlaceRules {
+        gaps
+        limits: house.Limits {
+            ratio: unified_ratio(plot.form, road, authority != .Council)
+            height: from_metres(if road < 12.0 { 24.0 } else { height_cap })
+        }
+        basic_ratio: if !old_town { 1.1 } else if road < 9.0 { 1.5 } else { 2.0 }
+    }
+}
+
+pub fn place_rules(plan: house.Plan) -> PlaceRules {
+    if rulebook(plan.plot) is .Some(book) { return handbook_rules(plan, book) }
+    let .Unified { authority, height_cap, .. } = plot_source(plan.plot) else { return PlaceRules {} }
+    unified_rules(plan, authority, height_cap)
+}
+
+fn Rulebook.has_form(book: Rulebook, form: house.HouseForm) -> bool {
+    let gaps = GAP_ROWS[book.gaps.first..book.gaps.first + book.gaps.count]
+    let limits = LIMIT_ROWS[book.limits.first..book.limits.first + book.limits.count]
+    gaps.any({ row => row.case.form == .Some(form) }) || limits.any({ row => row.case.form == .Some(form) })
+}
+
+pub fn house_forms(plot: house.Plot) -> Vec<house.HouseForm> {
+    match plot_source(plot) {
+        .Unlisted => []
+        .Unified { .. } => [.Detached, .SemiDetached, .RowHouse, .OldTown]
+        .Handbook { book, old_town } => {
+            let rules = RULEBOOKS[book.index()]
+            let forms: Vec<house.HouseForm> = [.Detached]
+            for form in [house.HouseForm.SemiDetached, house.HouseForm.RowHouse] { if rules.has_form(form) { forms.push(form) } }
+            if old_town is .Some(_) { forms.push(.OldTown) }
+            if forms.len() == 1 && !rules.has_form(.Detached) { [] } else { forms }
+        }
+    }
+}
+
+pub fn balcony_edge(plot: house.Plot, side: house.Side, floor: i32) -> f64 {
+    let gap = plot.edge(side).plot_minimum
+    let .Some(book) = rulebook(plot) else { return house.mm(if plot.form == .OldTown { 1000.0 } else { 2000.0 }).min(gap) }
+    let metres = gap * house.METRES_PER_FOOT
+    let land = plot.area * house.METRES_PER_FOOT * house.METRES_PER_FOOT
+    let facing: Facing = match side.from(plot.main_road) { 0 => .Front, 2 => .Rear, _ => .Side }
+    let level: BalconyFloor = if floor > 1 { .Upper } else { .First }
+    for i in book.balconies.first..book.balconies.first + book.balconies.count {
+        let b = BALCONIES[i]
+        let applies = (b.side is .None || b.side == .Some(facing)) && (b.floor is .None || b.floor == .Some(level))
+        if !applies || !b.gap.holds(metres + house.EPSILON) || !b.land.holds(land) { continue }
+        return from_metres(metres.min(b.clear.max(metres - b.most.min(b.part * metres))))
+    }
+    gap
+}
+
+pub fn balcony_share(plot: house.Plot) -> f64 { if rulebook(plot) is .Some(book) { book.balcony_length } else { 1.0 } }

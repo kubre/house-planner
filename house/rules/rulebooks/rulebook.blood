@@ -1,0 +1,258 @@
+namespace rulebooks
+
+pub struct Invalid { pub what: str }
+
+@derive(std.Json)
+pub struct Rulebook {
+    pub id: str
+    pub short: str
+    pub title: str
+    pub date: Option<str> = .None
+    pub url: Option<str> = .None
+    pub confidence: str
+    pub gaps: Vec<GapRow>
+    pub limits: Vec<LimitRow>
+    pub parking: Vec<ParkingRow>
+    pub minimums: Minimums
+    pub counts: Counts
+    pub slabs: bool = false
+    pub not_encoded: Vec<str>
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields: true)
+pub struct Case {
+    pub area: Option<Vec<Option<f64>>> = .None
+    pub road: Option<Vec<Option<f64>>> = .None
+    pub height: Option<Vec<Option<f64>>> = .None
+    pub width: Option<Vec<Option<f64>>> = .None
+    pub depth: Option<Vec<Option<f64>>> = .None
+    pub built: Option<Vec<Option<f64>>> = .None
+    pub carpet: Option<Vec<Option<f64>>> = .None
+    pub form: Vec<str> = []
+}
+
+@derive(std.Json)
+pub struct GapRow {
+    @std.Json(rename: "when") pub case: Case
+    pub front: std.json.Value = .Null
+    pub rear: std.json.Value = .Null
+    pub side1: std.json.Value = .Null
+    pub side2: std.json.Value = .Null
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields: true)
+struct FromRoadCentre { centre: f64, min: f64 = 0.0 }
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields: true)
+struct Share { pct: f64, of: str, min: f64 = 0.0 }
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields: true)
+struct ByRoad { road_times: f64, plus_front: f64 = 0.0, min: f64 = 0.0, max: Option<f64> = .None }
+
+@derive(std.Json)
+pub struct LimitRow {
+    @std.Json(rename: "when") pub case: Case
+    pub far: Option<f64> = .None
+    pub far_max: Option<f64> = .None
+    pub cover: Option<f64> = .None
+    pub cover_to: Option<f64> = .None
+    pub height: std.json.Value = .Null
+}
+
+@derive(std.Json)
+pub struct ParkingRow {
+    @std.Json(rename: "when") pub case: Case
+    pub cars: Option<f64> = .None
+    pub per: str = ""
+    pub cars_per_100_sqm: Option<f64> = .None
+    pub cars_per_far_sqm: Option<f64> = .None
+}
+
+@derive(std.Json)
+pub struct Minimums {
+    pub stair_width: Option<f64> = .None
+    pub tread: Option<f64> = .None
+    pub riser: Option<f64> = .None
+    pub bath_area: Option<f64> = .None
+    pub bath_width: Option<f64> = .None
+    pub wc_area: Option<f64> = .None
+    pub wc_width: Option<f64> = .None
+    pub balcony_from: Option<f64> = .None
+    pub balcony_max: Option<f64> = .None
+    pub balcony_clear: Option<f64> = .None
+}
+
+@derive(std.Json)
+pub struct Counts {
+    pub balcony_in_far: std.json.Value = .Null
+    pub stilt_parking_in_far: Option<bool> = .None
+    pub stilt_in_height: Option<bool> = .None
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields: true)
+pub struct Balconies { pub rows: Vec<Balcony> = [], pub length: Option<f64> = .None }
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields: true)
+pub struct Balcony {
+    pub gap: Option<Vec<Option<f64>>> = .None
+    pub land: Option<Vec<Option<f64>>> = .None
+    pub side: Option<str> = .None
+    pub floor: Option<str> = .None
+    pub max: Option<f64> = .None
+    pub share: Option<f64> = .None
+    pub clear: Option<f64> = .None
+}
+
+@derive(std.Json)
+pub struct Place {
+    pub code: i32
+    pub name: str
+    pub state: str = ""
+    pub aliases: Vec<str> = []
+    pub note: str = ""
+    pub authority: Option<str> = .None
+    pub cap: f64 = 0.0
+    pub parking: f64 = 0.0
+    pub book: str = ""
+    pub old: str = ""
+}
+
+struct Fields { text: str = "" }
+
+fn Fields.add(mut f: Fields, name: str, value: str) {
+    if f.text.len() > 0 { f.text.push(", ") }
+    f.text.push("$name: $value")
+}
+
+fn Fields.add_number(mut f: Fields, name: str, value: Option<f64>) {
+    if (value ?? 0.0) != 0.0 { f.add(name, number(value ?? 0.0)) }
+}
+
+fn Fields.literal(f: Fields, name: str) -> str { if f.text.len() == 0 { "$name {}" } else { "$name { ${f.text} }" } }
+
+fn number(value: f64) -> str {
+    let text = std.text.fmt_f64_fixed_ties_even(value, 4)
+    let end = text.len()
+    while text.byte(end - 1) == '0' && text.byte(end - 2) != '.' { end -= 1 }
+    text[0..end].clone()
+}
+
+pub fn camel_case(text: str) -> str {
+    let name = ""
+    let starts = true
+    for c in std.bytes.of_str(text) {
+        let letter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+        if letter { name.push_byte(if starts && c >= 'a' { c - 32 } else { c }) }
+        starts = !letter
+    }
+    name
+}
+
+pub fn quoted(text: str) -> str { std.json.encode(text) }
+
+fn range(bounds: Option<Vec<Option<f64>>>) -> str {
+    let f = Fields {}
+    if bounds is .Some(list) {
+        f.add_number("from", list[0])
+        f.add_number("to", list[1])
+    }
+    f.literal("Range")
+}
+
+fn gap(value: std.json.Value) -> str fails { Invalid, std.json.Bad } {
+    if value.is_null() || value.is_number() { return ".Fixed(${number(value.as_f64() ?? 0.0)})" }
+    if value.get_view("centre") is .Some(_) {
+        let g = std.json.decode<FromRoadCentre>(value.encode())?
+        return ".FromRoadCentre { distance: ${number(g.centre)}, least: ${number(g.min)} }"
+    }
+    let g = std.json.decode<Share>(value.encode())?
+    match g.of {
+        "depth" | "width" | "height" | "road" => ".Share { of: .${camel_case(g.of)}, part: ${number(g.pct / 100.0)}, least: ${number(g.min)} }"
+        _ => fail Invalid { what: "a share of ${g.of}" }
+    }
+}
+
+fn height(value: std.json.Value) -> str fails { std.json.Bad } {
+    if value.is_null() || value.is_number() { return ".Fixed(${number(value.as_f64() ?? 0.0)})" }
+    let h = std.json.decode<ByRoad>(value.encode())?
+    let f = Fields {}
+    f.add_number("times", .Some(h.road_times))
+    f.add_number("front", .Some(h.plus_front))
+    f.add_number("least", .Some(h.min))
+    f.add_number("most", h.max)
+    ".ByRoad { ${f.text} }"
+}
+
+fn form(names: Vec<str>) -> str fails { Invalid } {
+    if names.len() != 1 { fail Invalid { what: "a rule for several house forms" } }
+    match names[0] {
+        "detached" => ".Some(.Detached)"
+        "semi" => ".Some(.SemiDetached)"
+        "row" => ".Some(.RowHouse)"
+        _ => fail Invalid { what: "the house form ${names[0]}" }
+    }
+}
+
+pub fn LimitRow.ceiling(row: LimitRow) -> str fails { std.json.Bad } {
+    let far = row.far ?? 0.0
+    let basic = if row.far == .Some(0.0) { 0.01 } else { far }
+    let most = basic.max(row.far_max ?? 0.0)
+    let f = Fields {}
+    f.add_number("basic_ratio", .Some(if basic == 0.0 { most } else { basic }))
+    f.add_number("ratio", .Some(most))
+    let cover = number(row.cover ?? 0.0)
+    if (row.cover_to ?? 0.0) != 0.0 {
+        f.add("cover", ".Sliding { from: $cover, to: ${number(row.cover_to ?? 0.0)} }")
+    } else if (row.cover ?? 0.0) != 0.0 {
+        f.add("cover", ".Fixed($cover)")
+    }
+    let most_height = height(row.height)?
+    if most_height != ".Fixed(0.0)" { f.add("height", most_height) }
+    f.text
+}
+
+pub fn ParkingRow.spaces(row: ParkingRow) -> str fails { Invalid } {
+    let cars = row.cars ?? 0.0
+    if row.cars_per_100_sqm is .Some(rate) { return ".PerHundred(${number(rate)})" }
+    if row.cars_per_far_sqm is .Some(area) { return ".PerHundred(${number(100.0 / area)})" }
+    if row.cars is .None { fail Invalid { what: "a parking rule with no amount" } }
+    if row.per == "" || row.per == "dwelling unit" { return ".Fixed(${number(cars)})" }
+    if row.per == "floor" { return ".PerFloor(${number(cars)})" }
+    let area = std.num.parse_f64(row.per[0..std.text.find(row.per, " sqm") ?? 0]) ?? fail Invalid { what: "parking per ${row.per}" }
+    ".PerHundred(${number(cars * 100.0 / area)})"
+}
+
+pub fn Balcony.literal(b: Balcony) -> str fails { Invalid } {
+    let f = Fields {}
+    if b.gap is .Some(_) { f.add("gap", range(b.gap)) }
+    if b.land is .Some(_) { f.add("land", range(b.land)) }
+    if b.side is .Some(side) { f.add("side", ".Some(.${camel_case(side)})") }
+    if b.floor is .Some(floor) { f.add("floor", ".Some(.${camel_case(floor)})") }
+    f.add_number("most", b.max)
+    f.add_number("part", b.share)
+    f.add_number("clear", b.clear)
+    f.literal("Balcony")
+}
+
+pub fn Minimums.literal(m: Minimums) -> str {
+    let f = Fields {}
+    f.add_number("stair", m.stair_width)
+    f.add_number("tread", m.tread)
+    f.add_number("riser", m.riser)
+    f.add_number("bath_area", m.bath_area)
+    f.add_number("bath_width", m.bath_width)
+    f.add_number("toilet_area", m.wc_area)
+    f.add_number("toilet_width", m.wc_width)
+    f.literal("Minimums")
+}
+
+pub fn Minimums.balconies(m: Minimums) -> Balconies {
+    if (m.balcony_max ?? 0.0) == 0.0 { return Balconies {} }
+    Balconies { rows: [Balcony { gap: .Some([m.balcony_from, .None]), max: m.balcony_max, clear: m.balcony_clear }] }
+}

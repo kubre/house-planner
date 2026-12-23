@@ -1,0 +1,212 @@
+namespace rulebooks
+
+struct Tables {
+    ranges: Vec<str> = ["Range {}"]
+    gaps: Vec<str> = [".Fixed(0.0)"]
+    gap_rows: Vec<str> = []
+    limit_rows: Vec<str> = []
+    parking_rows: Vec<str> = []
+    balcony_rows: Vec<str> = []
+    books: Vec<str> = []
+}
+
+pub fn main() needs { std.sys.Fs, std.sys.Stdio } {
+    try {
+        let books = read_books()?
+        let places = read_json<Vec<Place>>("places.json")?
+        let balconies = read_json<Map<str, Balconies>>("balconies.json")?
+        places.sort_by { a, b => std.text.ascii_lower_str(a.name).cmp(std.text.ascii_lower_str(b.name)) }
+        for warning in unmatched(books, places)? { std.sys.Stdio.eprintln(warning) }
+        let tables = Tables {}
+        for book in books { tables.add(book, balconies.get_cloned(book.id) ?? book.minimums.balconies())? }
+        let text = tables.text(books, places)
+        std.sys.Fs.write_atomic("../tables.blood", text)?
+        std.sys.Fs.write_atomic("SOURCES.md", sources_page(books, places))?
+        std.sys.Stdio.eprintln("${books.len()} rulebooks, ${tables.gap_rows.len()} gaps, ${tables.limit_rows.len()} limits, ${tables.parking_rows.len()} parking, ${tables.balcony_rows.len()} balconies, ${places.len()} places, ${text.len() / 1024} KB")
+    } catch {
+        Invalid { what } => std.sys.Stdio.eprintln("Invalid rulebook: $what")
+        std.json.Bad { field, expected, .. } => std.sys.Stdio.eprintln("Invalid rulebook: ${field ?? "value"} is not $expected")
+        std.sys.IoError { path, .. } => std.sys.Stdio.eprintln("Cannot read or write $path")
+        std.Malformed => std.sys.Stdio.eprintln("A rulebook is not UTF-8 text")
+    }
+}
+
+fn read_json<T: std.Json>(name: str) -> T needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, Invalid } {
+    let text = std.sys.Fs.read_text(name)?
+    try { std.json.decode<T>(text)? } catch { bad => fail Invalid { what: "$name, ${bad.format_in(text)}" } }
+}
+
+fn read_books() -> Vec<Rulebook> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, Invalid } {
+    let names = [entry.name.clone() for entry in std.sys.Fs.list(".")? if entry.name.ends_with(".json")]
+    names.sort()
+    let books: Vec<Rulebook> = []
+    for name in names {
+        if name == "places.json" || name == "balconies.json" { continue }
+        let book = read_json<Rulebook>(name)?
+        if book.confidence != "none" && book.gaps.len() + book.limits.len() > 0 { books.push(move book) }
+    }
+    books
+}
+
+fn has_book(books: Vec<Rulebook>, id: str) -> bool { books.any { b => b.id == id } }
+
+fn unmatched(books: Vec<Rulebook>, places: Vec<Place>) -> Vec<str> fails { Invalid } {
+    let found: Vec<str> = []
+    for i in 0..places.len() {
+        let place = places[i]
+        for k in 0..i { if places[k].code == place.code { fail Invalid { what: "two places use the code ${place.code}" } } }
+        if place.book != "" && !has_book(books, place.book) { found.push("missing book ${place.book}") }
+    }
+    for book in books {
+        if !places.any({ p => p.book == book.id || p.old == book.id }) { found.push("unused book ${book.id}") }
+    }
+    found
+}
+
+fn position(mut table: Vec<str>, move item: str) -> u64 {
+    if table.find_index({ known => known == item }) is .Some(i) { return i }
+    table.push(move item)
+    table.len() - 1
+}
+
+fn stored(mut table: Vec<str>, lines: Vec<str>) -> str {
+    if lines.len() == 0 { return "Rows {}" }
+    let first: u64 = 0
+    while first < table.len() && !matches(table, first, lines) { first += 1 }
+    if first == table.len() { for line in lines { table.push(line.clone()) } }
+    "Rows { first: $first, count: ${lines.len()} }"
+}
+
+fn matches(table: Vec<str>, first: u64, lines: Vec<str>) -> bool {
+    if first + lines.len() > table.len() { return false }
+    for i in 0..lines.len() { if table[first + i] != lines[i] { return false } }
+    true
+}
+
+fn Tables.add(mut t: Tables, book: Rulebook, balconies: Balconies) fails { Invalid, std.json.Bad } {
+    let gaps: Vec<str> = []
+    for row in book.gaps {
+        let front = position(mut t.gaps, gap(row.front)?)
+        let rear = position(mut t.gaps, gap(row.rear)?)
+        let side = position(mut t.gaps, gap(row.side1)?)
+        let other_side = position(mut t.gaps, gap(row.side2)?)
+        gaps.push("GapRow { case: ${t.case(row.case)?}, front: $front, rear: $rear, side: $side, other_side: $other_side }")
+    }
+    let limits: Vec<str> = []
+    for row in book.limits { limits.push("LimitRow { case: ${t.case(row.case)?}, ${row.ceiling()?} }") }
+    let parking: Vec<str> = []
+    for row in book.parking { parking.push("ParkingRow { case: ${t.case(row.case)?}, cars: ${row.spaces()?} }") }
+    gaps.dedup()
+    limits.dedup()
+    parking.dedup()
+    let projections: Vec<str> = []
+    for row in balconies.rows { projections.push(row.literal()?) }
+    let f = Fields {}
+    f.add("gaps", stored(mut t.gap_rows, gaps))
+    f.add("limits", stored(mut t.limit_rows, limits))
+    f.add("parking", stored(mut t.parking_rows, parking))
+    f.add("balconies", stored(mut t.balcony_rows, projections))
+    f.add("minimums", book.minimums.literal())
+    f.add_number("balcony_length", balconies.length)
+    let counted = book.counts.balcony_in_far
+    let share = if counted.as_bool() is .Some(false) { 0.0 } else { counted.as_f64() ?? 1.0 }
+    if share != 1.0 { f.add("balcony_share", number(share)) }
+    if book.counts.stilt_parking_in_far == .Some(false) { f.add("counts_parking_area", "false") }
+    if book.counts.stilt_in_height == .Some(false) { f.add("counts_parking_height", "false") }
+    if book.slabs { f.add("adds_slabs", "true") }
+    t.books.push(f.literal("Rulebook"))
+}
+
+fn Tables.case(mut t: Tables, case: Case) -> str fails { Invalid } {
+    let f = Fields {}
+    f.add_range("area", mut t.ranges, case.area)
+    f.add_range("road", mut t.ranges, case.road)
+    f.add_range("height", mut t.ranges, case.height)
+    f.add_range("width", mut t.ranges, case.width)
+    f.add_range("depth", mut t.ranges, case.depth)
+    f.add_range("built", mut t.ranges, case.built)
+    f.add_range("carpet", mut t.ranges, case.carpet)
+    if case.form.len() > 0 { f.add("form", form(case.form)?) }
+    f.literal("Case")
+}
+
+fn Fields.add_range(mut f: Fields, name: str, mut ranges: Vec<str>, bounds: Option<Vec<Option<f64>>>) {
+    let at = position(mut ranges, range(bounds))
+    if at > 0 { f.add(name, "$at") }
+}
+
+fn table(name: str, kind: str, lines: Vec<str>) -> str {
+    "const $name: [$kind; ${lines.len()}] = [\n    ${std.text.join(lines, "\n    ")}\n]\n\n"
+}
+
+fn named_enum(kind: str, names: Vec<(str, str)>) -> str {
+    let lines = ["    @std.Name(text: ${quoted(name.1)}) ${name.0}\n" for name in names]
+    "@derive(Copy, Eq, std.Name, std.Variants, std.arena.Ordinal)\npub enum $kind {\n${std.text.join(lines, "")}}\n\n"
+}
+
+fn Place.rules(place: Place, books: Vec<Rulebook>) -> str {
+    let f = Fields {}
+    if place.authority is .Some(authority) {
+        f.add("authority", ".$authority")
+        f.add_number("height_cap", .Some(place.cap))
+        f.add("parking", number(place.parking))
+        return ".Unified { ${f.text} }"
+    }
+    if !has_book(books, place.book) { return ".Unlisted" }
+    f.add("book", ".${camel_case(place.book)}")
+    if place.old != "" { f.add("old_town", ".Some(.${camel_case(place.old)})") }
+    ".Handbook { ${f.text} }"
+}
+
+fn text_method(name: str, places: Vec<Place>, texts: Vec<str>) -> str {
+    let arms = ""
+    for i in 0..places.len() {
+        if texts[i] == "" || texts.find_index({ t => t == texts[i] }) != .Some(i) { continue }
+        let same = [".${camel_case(places[k].name)}" for k in i..places.len() if texts[k] == texts[i]]
+        arms.push("        ${std.text.join(same, " | ")} => ${quoted(texts[i])}\n")
+    }
+    "pub fn Place.$name(place: Place) -> str {\n    match place {\n$arms        _ => \"\"\n    }\n}\n"
+}
+
+fn Tables.text(t: Tables, books: Vec<Rulebook>, places: Vec<Place>) -> str {
+    let out = "namespace rules\n\n"
+    out.push(named_enum("Book", [(camel_case(b.id), b.short.clone()) for b in books]))
+    out.push(named_enum("Place", [(camel_case(p.name), p.name.clone()) for p in places]))
+    out.push(table("RANGES", "Range", t.ranges))
+    out.push(table("GAPS", "Gap", t.gaps))
+    out.push(table("GAP_ROWS", "GapRow", t.gap_rows))
+    out.push(table("LIMIT_ROWS", "LimitRow", t.limit_rows))
+    out.push(table("PARKING_ROWS", "ParkingRow", t.parking_rows))
+    out.push(table("BALCONIES", "Balcony", t.balcony_rows))
+    out.push(table("RULEBOOKS", "Rulebook", t.books))
+    out.push(table("PLACES", "PlaceEntry", ["PlaceEntry { code: ${p.code}, rules: ${p.rules(books)} }" for p in places]))
+    out.push(text_method("state", places, [p.state.clone() for p in places]))
+    out.push("\n")
+    out.push(text_method("other_names", places, [std.text.join(p.aliases, ", ") for p in places]))
+    out.push("\n")
+    out.push(text_method("note", places, [p.note.clone() for p in places]))
+    out
+}
+
+fn cell(text: str) -> str { std.text.replace(std.text.join(std.text.split_whitespace(text), " "), "|", "/") }
+
+fn sources_page(books: Vec<Rulebook>, places: Vec<Place>) -> str {
+    let page = "# Rulebook sources\n\nEach number in `tables.blood` comes from the documents below. The JSON file for each rulebook keeps the quoted text and page for every row. Run `blood run rulebooks.main` in this folder after you change one.\n\n| Place | Rulebook | Date | Reading |\n| --- | --- | --- | --- |\n"
+    for place in places {
+        for old_town in [false, true] {
+            let id = if old_town { place.old.clone() } else { place.book.clone() }
+            let .Some(i) = books.find_index({ b => b.id == id }) else { continue }
+            let book = books[i].clone()
+            let old = if old_town { ", old town" } else { "" }
+            let link = std.text.split(cell(book.url ?? ""), " ")
+            page.push("| ${place.name}$old | [${cell(book.title)}](${link[0]}) | ${cell(book.date ?? "")} | ${book.confidence} |\n")
+        }
+    }
+    page.push("\n## What the app does not cover\n")
+    for book in books {
+        if book.not_encoded.len() == 0 { continue }
+        page.push("\n### ${cell(book.short)}\n\n")
+        for line in book.not_encoded { page.push("- ${cell(line)}\n") }
+    }
+    page
+}

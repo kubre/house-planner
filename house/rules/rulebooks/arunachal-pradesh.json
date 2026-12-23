@@ -1,0 +1,80 @@
+{
+ "id": "arunachal-pradesh",
+ "covers": "All of Arunachal Pradesh (urban local bodies and notified planning areas, including Itanagar and Naharlagun)",
+ "aliases": [
+  "Arunachal Pradesh",
+  "Itanagar",
+  "Naharlagun",
+  "Nirjuli",
+  "Pasighat",
+  "Tawang",
+  "Ziro",
+  "Bomdila",
+  "Tezu",
+  "Namsai",
+  "Aalo",
+  "Roing",
+  "Changlang",
+  "Khonsa"
+ ],
+ "title": "Arunachal Pradesh Building Bye-Laws 2019, as amended by the Arunachal Pradesh Building Bye-Laws (Amendment) 2026",
+ "date": "2019-09",
+ "amended": "2026-07",
+ "short": "Arunachal Bye-laws 2019 (2026)",
+ "url": "https://eodb.arunachal.gov.in/uploads/policyguideline_documents/2c60196ca5c752b33edc9b6fb8ecfe9c.pdf",
+ "amendment_url": "https://printing.arunachal.gov.in/uploads/pdf/6a968399b94f1_1788248985.pdf",
+ "source_kind": "official",
+ "amendments": "Included: Gazette Extraordinary No. 203 of 20 July 2026 (notification of 29 April 2026), which replaced the house setbacks in clause 3.4.3 Note 8 and the parking and commercial tables. It did not change Table 3.2 (house coverage, FAR, height). The 2026 text says 'as amended from time to time'; no other amendment between 2019 and 2026 was found by search, but one may exist.",
+ "gaps": [
+  {"when": {"area": [0, 100.01]}, "front": 2, "rear": 0, "side1": 0, "side2": 0, "file": "sources/arunachal-pradesh/2026.txt", "page": 2, "quote": 0},
+  {"when": {"area": [100.01, null]}, "front": 3, "rear": 1, "side1": 1, "side2": 1, "file": "sources/arunachal-pradesh/2026.txt", "page": 2, "quote": 1}
+ ],
+ "limits": [
+  {"when": {"area": [48, 48.01]}, "far": 1.5, "cover": 75, "height": 6, "file": "sources/arunachal-pradesh/2019.txt", "page": 42, "quote": 2},
+  {"when": {"area": [48.01, 60.01]}, "far": 1.5, "cover": 75, "height": 6, "file": "sources/arunachal-pradesh/2019.txt", "page": 42, "quote": 3},
+  {"when": {"area": [60.01, 100.01]}, "far": 1.8, "cover": 65, "height": 12, "file": "sources/arunachal-pradesh/2019.txt", "page": 42, "quote": 4},
+  {"when": {"area": [100.01, 250.01]}, "far": 1.8, "cover": 65, "height": 12, "file": "sources/arunachal-pradesh/2019.txt", "page": 42, "quote": 5},
+  {"when": {"area": [250.01, 500.01]}, "far": 2.0, "cover": 60, "height": 15, "file": "sources/arunachal-pradesh/2019.txt", "page": 42, "quote": 6},
+  {"when": {"area": [500.01, 1000.01]}, "far": 2.5, "cover": 50, "height": 15, "file": "sources/arunachal-pradesh/2019.txt", "page": 42, "quote": 7},
+  {"when": {"area": [1000.01, 1500.01]}, "far": 2.5, "cover": 50, "height": 15, "file": "sources/arunachal-pradesh/2019.txt", "page": 42, "quote": 8},
+  {"when": {"area": [1500.01, 3000.01]}, "far": 2.25, "cover": 45, "height": 15, "file": "sources/arunachal-pradesh/2019.txt", "page": 42, "quote": 9}
+ ],
+ "parking": [
+  {"when": {"area": [100, 300]}, "cars": 1.5, "file": "sources/arunachal-pradesh/2019.txt", "page": 39, "quote": 10},
+  {"when": {"area": [300, 500.01]}, "cars": 2.5, "file": "sources/arunachal-pradesh/2019.txt", "page": 39, "quote": 11}
+ ],
+ "minimums": {"stair_width": 1.2, "tread": 0.25, "riser": 0.19, "bath_area": 2.0, "bath_width": 1.2, "wc_area": 1.5, "wc_width": 0.9, "balcony_max": 1.2, "file": "sources/arunachal-pradesh/2019.txt", "quotes": {"stair_width": "Residential buildings (dwellings) 1.20", "tread": "The minimum width of tread without nosing shall be 250 mm for residential buildings.", "riser": "The maximum height of riser shall be 190 mm for residential buildings", "bath_area": "The area of a bathroom shall not be less than 2 m2with a minimum width of 1.2 m.", "bath_width": "The area of a bathroom shall not be less than 2 m2with a minimum width of 1.2 m.", "wc_area": "water-closet shall be 1.5 m2 with a minimum width of 0.9 m.", "wc_width": "water-closet shall be 1.5 m2 with a minimum width of 0.9 m.", "balcony_max": "In case of residential building only, a balcony or balconies at roof level of a width of 1.20 m. overhanging in set-backs within one’s own land."}},
+ "counts": {"balcony_in_far": null, "stilt_parking_in_far": false, "stilt_in_height": false, "quote": 12, "file": "sources/arunachal-pradesh/2019.txt"},
+ "not_encoded": [
+  "2026 setback table carries the note 'Depending on the site conditions' (the authority can vary it).",
+  "Height with a stilt parking floor is 2.4 m more than the listed height (Table 3.2 last column: 8.4, 14.4 or 17.4 m). Minimum stilt height 2.4 m.",
+  "Clause 4.30.2: height may also not exceed 1.5 x road width + front open space.",
+  "Table 3.2 starts at 48 sq m and stops at 3000 sq m; nothing is given for smaller or larger plots.",
+  "The number of homes per plot is capped: 1 (48 sq m), 2 (to 60), 3 (to 250), 6 (to 500), 8 (to 1500), 12 (to 3000).",
+  "Parking is stated in ECS: 1.5 for plots 100-300 sq m, 2.5 for 300-500, and 1 more for each extra 100 sq m above that. Nothing is stated below 100 sq m.",
+  "In already developed plots, development should conform to the existing regulations (Table 3.2 Note 1).",
+  "Plinth height is not counted in building height.",
+  "Combined bath and WC: 2.8 sq m, 1.2 m wide. Table in clause 4.3 prints other bath and WC areas (1.10 and 2.80), which look misaligned; clause 4.5.2 is used.",
+  "Low housing of 2 storeys may have a 0.90 m stair. Flights are limited to 12 risers.",
+  "A room that opens only on an interior court needs a court at least 3.0 m wide.",
+  "50% of the open area should be landscaped.",
+  "A Master Plan or zonal plan overrides these numbers where it has its own."
+ ],
+ "confidence": "high",
+ "why": "Both the 2019 bye-laws and the July 2026 gazette amendment are official text PDFs, and the setback and FAR tables read cleanly.",
+ "quotes": [
+  "sub-clause 3.4.3, Note No. 8, the following shall be substituted, namely: Plot size Front setback Rear setback Side setbacks (Sqm) (m) (m) (m) Upto 100 2 Nil Nil",
+  "Above 100 3 1 1",
+  "48.00 75 150 1 6 8.4",
+  "Above 48 upto 60 75 150 2 6 8.4",
+  "Above 60 upto 100 65 180 3 12 14.4",
+  "Above 100 upto 250 65 180 3 12 14.4",
+  "Above 250 upto 500 60 200 6 15 17.4",
+  "Above 500 upto 1000 50 250 8 15 17.4",
+  "Above 1000 upto 1500 50 250 8 15 17.4",
+  "Above 1500 upto 3000 45 225 12 15 17.4",
+  "1.5ECS in plot size 100‐300 sqm",
+  "2.5 ECS in plot size 300-500",
+  "FAR calculation is exempted where stilt floor is constructed. | For low rise development, the maximum height permitted is 15mts. However where the stilt floor is to be constructed for parking the height may be increased to 17.5 mtr."
+ ]
+}

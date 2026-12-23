@@ -1,0 +1,44 @@
+{
+ "id": "tamil-nadu-old",
+ "covers": "Continuous building areas (old town streets declared for wall-to-wall houses) anywhere in Tamil Nadu",
+ "aliases": [
+  "Chennai old town",
+  "George Town Chennai",
+  "continuous building area",
+  "CBA"
+ ],
+ "title": "Tamil Nadu Combined Development and Building Rules, 2019, continuous building areas",
+ "date": "2026-12",
+ "short": "TNCDBR 2019 continuous areas",
+ "url": "https://www.cmdachennai.gov.in/pdfs/TNCDBR-2019.pdf",
+ "source_kind": "official",
+ "amendments": "Included: G.O.Ms.16 (31.01.2020, whole table of rule 35(1)(a) replaced), G.O.Ms.51 (11.05.2020), G.O.Ms.69 (11.03.2024, 12 m became 14 m), G.O.Ms.133 (18.07.2024, self-certified houses, Annexure XXVI), G.O.Ms.156 (10.10.2025, parking), G.O.Ms.194 (26.10.2026, 18.30 m became 19.50 m), G.O.Ms.219 (03.12.2026, new Annexure XXVI table). Read and found without house changes: G.O.Ms.152/2022, 15, 58, 70, 123 and 225/2024 (225 has a broken text layer, its subject was industry), 107, 153, 154, 155, 161, 171 and 173/2025, 126 and 129/2026. No official consolidated copy exists; G.O.Ms.194 was read from a full copy on a private site because the gazette copy was not found.",
+ "gaps": [
+  {"when": {"area": [0, 232.27], "height": [0, 14.01]}, "front": 1.5, "rear": 0, "side1": 0, "side2": 0, "file": "sources/tamil-nadu/513_2026.txt", "page": 2, "quote": 0},
+  {"when": {"height": [0, 14.01]}, "front": 1.5, "rear": 0, "side1": 0, "side2": 0, "file": "sources/tamil-nadu/am_16_Dated_31_01_2020.txt", "page": 3, "quote": 1}
+ ],
+ "limits": [
+  {"when": {}, "far": 2.0, "height": 14.0, "file": "sources/tamil-nadu/am_69_Dated_11_03_2024.pdf", "page": 3, "quote": 2, "far_file": "sources/tamil-nadu/am_16_Dated_31_01_2020.txt", "far_page": 3, "far_quote": 3}
+ ],
+ "parking": [],
+ "minimums": {"stair_width": 0.75, "tread": 0.25, "riser": 0.19, "bath_area": 1.4, "bath_width": 1.0, "wc_area": 1.0, "wc_width": 0.9, "file": "sources/tamil-nadu/cmda-TNCDBR.txt", "page": 66, "quotes": {"stair_width": "(17) Stairways Requirements.— (a) Minimum width of staircase shall be: (i) (a) Ordinary Residential buildings…………. 0.75 m", "tread": "The minimum width of tread without nosing shall be 250mm for residential buildings.", "riser": "The maximum height of riser shall be 190 mm for residential buildings and", "bath_area": "The area of a bath room shall not be less than 1.4 sq.m. with a minimum width of 1.0m.", "bath_width": "The area of a bath room shall not be less than 1.4 sq.m. with a minimum width of 1.0m.", "wc_area": "The floor area of water closet shall be 1.0 sq.m. with a minimum width of 0.9m.", "wc_width": "The floor area of water closet shall be 1.0 sq.m. with a minimum width of 0.9m."}},
+ "counts": {"balcony_in_far": null, "stilt_parking_in_far": false, "stilt_in_height": true, "file": "sources/tamil-nadu/cmda-TNCDBR.txt", "page": 30, "quote": 4, "height_quote": 5},
+ "not_encoded": [
+  "Only plots inside an area declared as continuous building area by the plan or the local body.",
+  "A passage at least 1 m wide from front to rear is needed at ground level (rule 35, Explanation 2(v)).",
+  "If the plot touches more than one road, a gap of at least 1 m is needed on the other roads.",
+  "Above 14 m a road of 9 m or more is needed and the front gap becomes 3.0, 4.5 or 6.0 m by road width.",
+  "FSI can be bought on roads of 9 m or more: 30%, 40% or 50% extra (rule 49).",
+  "Parking: see tamil-nadu."
+ ],
+ "confidence": "high",
+ "why": "Same documents as tamil-nadu; column (3) of both tables.",
+ "quotes": [
+  "“IV. Planning Parameters and Building Rules for Self-certified Buildings (1) The minimum road width, Floor Space Index (FSI), set back etc. for self-certified buildings shall be regulated according to the table below:- Continuous Economically weaker S.No Description Other areas Building Areas section Areas (1) (2) (3) (4) (5) A. Minimum road width 1.5m 1.5m 3m B. Maximum Height Residential Ground plus two floors or stilt plus three floors upto a maximum of 14m. Commercial Ground floor or stilt plus one floor upto a maximum of 7m. C. Permissible FSI 2.0 (Subject to a maximum FSI area of 5,000 sq.ft for Residential and 1,500 sq.ft for Commercial) D. Minimum Setback Where street Alignment/new road is prescribed, it shall be from that street alignment/ new road line. In the case of others, it shall be from the property boundary. (i) Front Setback 1.5m 1.0m 1.5m (ii)A Side setback for Building Nil Nil Plot Side upto 7m height width setback 1.0m on Upto 9m one side 1.0m on both Above 9m sides or 2.0m on one side (ii) B Side setback for Building Nil Nil 1.0m on Upto 9m with height more than one side 7m upto 10m. 1.0m on Above 9m both sides (ii) C Side setback for Building Nil Nil 1.2m on Upto 9m with height more than one side 10m upto 14m 1.2m on Above 9m both sides (iii) A Rear Setback for Building Nil Nil Nil Upto 7m height (iii) B Rear Setback for Building Nil Nil 1m with height more than 7m upto 14m",
+  "Sl. Description Continuous Economically No. building weaker section Other areas areas areas (1) (2) (3) (4) (5) A Minimum road 1.5 m 1.5 m 3.0 m up to 6.0 m and above width 6.0m B Maximum Height Number of ﬂoors More than 7m up to 12m Upto GF + 2F or Stilt + 3F subject to a maximum of 12m More than 12m up to 16m Upto GF + 3F or Stilt + 4F subject to a maximum of 16m More than 16m up to 18.30m Upto GF + 4F or Stilt + 5F subject to a maximum of 18.30m C Maximum numbers up to 16 dwellings up to 16 up to 8 up to 16 dwellings or up of dwelling units/ or up to 300 dwellings dwellings to 300 square meters of commercial use square meters of commercial use commercial use D Normally Permissible Floor 2.0 Space Index E Minimum Set backs Where Street Alignment/new road is prescribed, it shall be from that street alignment/new road line. In the case of others, it shall be from the property boundary. (i) Front set back 1.5 m 1.0 m Abutting road From set back width upto 9 m 1.5 m More than 3m 9 m up to 18 m More than 4.5 m 18 m up to 30.5 m More than 6m 30.5 m (ii) Side Set back Nil Height of the Plot width Side Set Back building Up to 9 m 1 m on one side Upto 7 m Above 9 m 1 m on either side or 2m on one side More than 7m Up to 6 m 1 m on one side upto 12 m Above 6 m up 1.5 m on one side to 9 m Above 9 m 1.5 m on either side or 3 m on one side (iii) Rear Set back Nil Height of the building Rear Set Back",
+  "(4) in rule 35, in sub-rule (1), (a) in clause (a), in the tabular columns,- (i) in Sl.No.B, against the description \"Maximum Height\" in Column (2), for the expressions \"12m height\", \"9m height\" and \"12 m height\" in the corresponding entries in Columns (3), (4) and (5) thereof, the expressions \"14 m height\" \"10 m height\" and \"14 m height\" shall respectively be substituted",
+  "Sl. Description Continuous Economically No. building weaker section Other areas areas areas (1) (2) (3) (4) (5) A Minimum road 1.5 m 1.5 m 3.0 m up to 6.0 m and above width 6.0m B Maximum Height Number of ﬂoors More than 7m up to 12m Upto GF + 2F or Stilt + 3F subject to a maximum of 12m More than 12m up to 16m Upto GF + 3F or Stilt + 4F subject to a maximum of 16m More than 16m up to 18.30m Upto GF + 4F or Stilt + 5F subject to a maximum of 18.30m C Maximum numbers up to 16 dwellings up to 16 up to 8 up to 16 dwellings or up of dwelling units/ or up to 300 dwellings dwellings to 300 square meters of commercial use square meters of commercial use commercial use D Normally Permissible Floor 2.0 Space Index",
+  "(5) Area of the stilt parking floor provided it is open on sides, and used for parking. In cases where upper floor or floors over a stilt parking floor is proposed for parking.",
+  "(57) “Height of the Building” means the height measured generally from the formed ground level within the plot abutting the road or passage excluding ramp if any within the plot upto to the roof level of the topmost livable floor. In the case of pitched roof, height of the building means the height measured from the ground"
+ ]
+}

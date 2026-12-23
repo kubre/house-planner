@@ -1,0 +1,180 @@
+namespace rules
+
+pub const NO_GAPS: str = "This rulebook gives no gaps for this plot, road or height. Ask your local authority."
+pub const NO_RULES: str = "No rules here yet. Add your own below."
+pub const NOT_CHECKED: str = "Not checked: windows, ceiling height, flood lines, highways and heritage areas."
+pub const CORNER_PLOT: str = "Corner plot: the second road may need a wider gap."
+pub const ABOVE_PARKING: str = "Measured above the parking floor."
+
+fn significant_text(value: f64, digits: f64) -> str {
+    let power = if value == 0.0 { 0.0 } else { value.abs().log10().floor() }
+    house.number_text(value, house.limit(digits - 1.0 - power, 0.0, 18.0).to_u8())
+}
+
+fn metres_text(metres: f64, metric: bool) -> str { house.rule_length(from_metres(metres), metric) }
+
+@derive(Copy, Eq)
+pub struct Usage {
+    pub limit: Limit
+    pub used: f64
+    pub most: f64
+}
+
+pub fn BuildingUse.usage(use: BuildingUse, limit: Limit, limits: house.Limits) -> Usage {
+    match limit {
+        .GroundCover => Usage { limit, used: use.cover, most: limits.cover }
+        .FloorArea => Usage { limit, used: use.ratio, most: limits.ratio }
+        .Height => Usage { limit, used: use.height, most: limits.height }
+    }
+}
+
+pub fn Usage.is_over(u: Usage) -> bool { is_above(u.used, u.most) }
+pub fn Usage.share(u: Usage) -> f64 { if u.most > 0.0 { (u.used / u.most).min(1.0) } else { 0.0 } }
+
+pub fn Usage.used_text(u: Usage, metric: bool) -> str {
+    match u.limit {
+        .GroundCover => "${std.text.fmt_f64_fixed_ties_even(u.used, 0)}%"
+        .FloorArea => std.text.fmt_f64_fixed_ties_even(u.used, 2)
+        .Height => house.length_text(u.used, metric)
+    }
+}
+
+pub fn Usage.most_text(u: Usage, metric: bool) -> str {
+    if u.most <= 0.0 { return "No limit" }
+    match u.limit {
+        .GroundCover => "${significant_text(u.most, 6.0)}%"
+        .FloorArea => significant_text(u.most, 6.0)
+        .Height => house.length_text(u.most, metric)
+    }
+}
+
+pub fn Usage.text(u: Usage, metric: bool) -> str {
+    if u.most > 0.0 { "${u.used_text(metric)} of ${u.most_text(metric)}" } else { "${u.used_text(metric)}, no limit" }
+}
+
+pub fn limit_text(plan: house.Plan, limit: Limit, tense: house.Tense) -> str {
+    let use = building_use(plan)
+    let limits = plan.plot.limits
+    let is = if tense == .Now { "is" } else { "would be" }
+    match limit {
+        .GroundCover => {
+            let covers = if tense == .Now { "covers" } else { "would cover" }
+            let used = std.text.fmt_f64_fixed_ties_even((use.cover - 0.0001).ceil(), 0)
+            "The house $covers $used% of the land. The limit is ${significant_text(limits.cover, 6.0)}%."
+        }
+        .FloorArea => {
+            let used = std.text.fmt_f64_fixed_ties_even(use.ratio, 2)
+            "The floor area ratio $is $used. The limit is ${significant_text(limits.ratio, 6.0)}."
+        }
+        .Height => {
+            let used = house.short_length(use.height, plan.metric)
+            "The house $is $used high. The limit is ${house.short_length(limits.height, plan.metric)}."
+        }
+    }
+}
+
+fn PlaceRules.charges_for(rules: PlaceRules, use: BuildingUse) -> bool {
+    rules.limits.ratio > rules.basic_ratio + 0.0001 && use.ratio > rules.basic_ratio + 0.0001 && !is_above(use.ratio, rules.limits.ratio)
+}
+
+pub fn PlaceRules.charge_text(rules: PlaceRules, use: BuildingUse) -> Option<str> {
+    if !rules.charges_for(use) { return .None }
+    .Some("Above ${significant_text(rules.basic_ratio, 4.0)} you pay the city for extra area.")
+}
+
+pub fn gap_text(plan: house.Plan, side: house.Side, outside: bool) -> str {
+    let least = plan.plot.required_setback(side)
+    if least <= house.EPSILON { return if outside { "No rule found" } else { "No gap needed" } }
+    let length = house.length_text(least, plan.metric)
+    if plan.plot.setback_mode == .Ignore { "Rule: $length" } else { "At least $length" }
+}
+
+pub fn minimum_text(plan: house.Plan) -> Option<str> {
+    let plot = plan.plot
+    if plot.setback_mode == .Ignore || !has_rules(plot) { return .None }
+    for side in house.SIDES {
+        let least = plot.edge(side).plot_minimum
+        if plot.setback(side) + house.EPSILON >= least { continue }
+        let length = house.rule_length(least, plan.metric)
+        let other = side.across()
+        if shared_side(plot) != .Some(other) { return .Some("The rules need at least $length here.") }
+        let movable = if plot.edge(other).plot_minimum < house.EPSILON { "shared wall" } else { "smaller gap" }
+        return .Some("This side needs $length. Move the $movable here to go lower.")
+    }
+    .None
+}
+
+pub fn setback_mode_text(mode: house.SetbackMode) -> str {
+    match mode {
+        .Enforce => "The app stops anything outside your rules."
+        .Warn => "You can break a rule. The app marks it."
+        .Ignore => "Build anywhere on your land."
+    }
+}
+
+pub fn house_form_name(form: house.HouseForm) -> str {
+    match form { .Detached => "Detached", .SemiDetached => "Semi-detached", .RowHouse => "Row house", .OldTown => "Old town", .Flat => "Flat" }
+}
+
+pub fn house_form_text(form: house.HouseForm) -> str {
+    match form {
+        .Detached => "Open space on every side."
+        .SemiDetached => "Shares one side wall."
+        .RowHouse => "Shares both side walls."
+        .OldTown => "In the crowded old part of town."
+        .Flat => ""
+    }
+}
+
+pub fn road_warning(plot: house.Plot) -> Option<str> {
+    if !has_rules(plot) || house_form_allowed(plot, plot.form) { return .None }
+    .Some("Road over ${if plot.form == .RowHouse { "12" } else { "15" }} m, so detached gaps apply.")
+}
+
+pub fn shared_side_label(plot: house.Plot, side: house.Side) -> str {
+    if plot.edge(side).plot_minimum < house.EPSILON { "Shared wall" } else { "Smaller gap" }
+}
+
+pub fn place_notes(plot: house.Plot) -> Vec<str> {
+    let notes: Vec<str> = []
+    if Place.with_code(plot.place) is .Some(place) && !place.note().is_empty() { notes.push(place.note()) }
+    let roads: i32 = 0
+    for side in house.SIDES { if plot.on_road(side) { roads += 1 } }
+    if roads > 1 { notes.push(CORNER_PLOT.clone()) }
+    notes
+}
+
+pub fn source_text(plot: house.Plot) -> str { "Rules from ${rulebook_title(plot)}. Confirm with your architect." }
+
+pub fn Check.text(c: Check, metric: bool) -> str {
+    match c.finding {
+        .Met => match c.subject { .Balconies => "Clear of the plot edge", .Bathrooms => "Large enough", _ => "Wide and deep enough" }
+        .BalconyNearEdge(clear) => "Leave ${house.rule_length(clear, metric)} clear to the plot edge"
+        .BalconyLength(most) => "At most ${house.rule_length(most, metric)} long"
+        .BalconyDepth => "Must be ${metres_text(1.0, metric)} to ${metres_text(2.0, metric)} deep"
+        .BathSize { toilet, area, width } => {
+            let amount = if metric { "${significant_text(area, 3.0)} m²" } else { "${significant_text(area / (house.METRES_PER_FOOT * house.METRES_PER_FOOT), 3.0)} ft²" }
+            let across = "${metres_text(width, metric)} width"
+            "${if toilet { "A toilet" } else { "One" }} needs ${if width == 0.0 { amount } else if area == 0.0 { across } else { "$amount and $across" }}"
+        }
+        .StairWidth(least) => "Make them at least ${metres_text(least, metric)} wide"
+        .TreadDepth(least) => "Steps need ${step_text(least, metric)} depth"
+        .RiserHeight(most) => "Steps can be up to ${step_text(most, metric)} high"
+        .CarSpaces { needed, drawn } => if needed == 0 {
+            "Not required for this house"
+        } else {
+            "$needed car space${if needed == 1 { "" } else { "s" }} needed, $drawn drawn"
+        }
+    }
+}
+
+fn step_text(metres: f64, metric: bool) -> str {
+    if metric { "${significant_text(metres * 100.0, 3.0)} cm" } else { "${significant_text(metres / 0.0254, 3.0)} in" }
+}
+
+pub fn checks_text(checks: Vec<Check>, metric: bool) -> str {
+    let broken = checks.filter({ check => check.is_broken() })
+    if broken.is_empty() { return if checks.is_empty() { "" } else { "Bathrooms, stairs and parking fit" } }
+    let text = "${broken[0].subject.name()}: ${broken[0].text(metric)}"
+    if broken.len() == 1 { text } else { "$text  +${broken.len() - 1}" }
+}

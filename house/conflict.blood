@@ -41,7 +41,7 @@ pub fn Plan.building_length(p: Plan, floor: i32, side: Side) -> f64 {
     let whole: Option<Span> = .None
     for s in p.spaces {
         if s.floor != floor || s.kind is .Balcony | .Garden { continue }
-        let wall = s.bounds.wall(side.next())
+        let wall = s.bounds.wall(side)
         whole = .Some(if whole is .Some(w) { span(w.start.min(wall.start), w.end.max(wall.end)) } else { wall })
     }
     if whole is .Some(w) { w.length() } else { 0.0 }

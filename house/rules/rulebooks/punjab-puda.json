@@ -1,0 +1,53 @@
+{
+ "id": "punjab-puda",
+ "covers": "Planned areas outside municipal limits under PUDA, GMADA, GLADA, ADA, JDA, PDA and BDA: Mohali (SAS Nagar), New Chandigarh, Aerocity and licensed colonies",
+ "aliases": [
+  "Mohali",
+  "SAS Nagar",
+  "New Chandigarh",
+  "Mullanpur",
+  "Aerocity Mohali",
+  "GMADA",
+  "GLADA",
+  "PUDA"
+ ],
+ "title": "Punjab Urban Planning and Development Building Rules, 2021 (G.S.R. 144/P.A.11/1995/Ss.180 and 43/2021), rule 3(A)(1) Residential Plots or Villas",
+ "date": "2021-09",
+ "short": "Punjab PUDA Rules 2021",
+ "url": "https://web.archive.org/web/20220714071859/https://puda.punjab.gov.in/sites/default/files/Building%20Rules%202021.pdf",
+ "source_kind": "official",
+ "amendments": "The Punjab Unified Building Rules, 2025 (notified 15.12.2025) were stayed by the High Court on 24.12.2025 and withdrawn by notification of 27.04.2026, which revived the 2018 municipal bye-laws and the 2021 PUDA rules (press and legal-update reports; the withdrawal notification itself could not be opened). The gazette of 10.09.2021 was read from a Web Archive copy of PUDA's own file. The corrigendum of 16.03.2022 and the first amendment of 29.03.2022 were read and do not touch house plots; the third amendment of November 2024 is about industrial plots according to a legal-update summary. Other amendments were not found.",
+ "gaps": [],
+ "limits": [
+  {"when": {"area": [60, 150.01]}, "far": 2.1, "cover": 70, "height": 11, "file": "sources/punjab/rules2021.txt", "page": 31, "quote": 0},
+  {"when": {"area": [150.01, 250.01]}, "far": 2.1, "cover": 65, "height": 11, "file": "sources/punjab/rules2021.txt", "page": 31, "quote": 0},
+  {"when": {"area": [250.01, 350.01]}, "far": 2.1, "cover": 60, "height": 11, "file": "sources/punjab/rules2021.txt", "page": 31, "quote": 0},
+  {"when": {"area": [350.01, 450.01]}, "far": 2.1, "cover": 50, "height": 11, "file": "sources/punjab/rules2021.txt", "page": 31, "quote": 0},
+  {"when": {"area": [450.01, null]}, "far": 2.1, "cover": 40, "height": 11, "file": "sources/punjab/rules2021.txt", "page": 31, "quote": 0}
+ ],
+ "parking": [
+  {"when": {"area": [0, 100.01]}, "cars": 0, "file": "sources/punjab/rules2021.txt", "page": 34, "quote": 1},
+  {"when": {"area": [100.01, 250.01]}, "cars": 1, "file": "sources/punjab/rules2021.txt", "page": 34, "quote": 1},
+  {"when": {"area": [250.01, 500.01]}, "cars": 2, "file": "sources/punjab/rules2021.txt", "page": 34, "quote": 1},
+  {"when": {"area": [500.01, null]}, "cars": 3, "file": "sources/punjab/rules2021.txt", "page": 34, "quote": 1}
+ ],
+ "minimums": {"stair_width": 0.9, "tread": 0.25, "riser": 0.19, "bath_area": 1.8, "bath_width": 1.2, "wc_area": 1.2, "wc_width": 0.9, "balcony_max": 1.22, "file": "sources/punjab/rules2021.txt", "quotes": {"stair_width": "Minimum 900mm 1000mm Width Minimum 250mm 250mm Tread Maximum 190mm 190mm Riser", "tread": "Minimum 900mm 1000mm Width Minimum 250mm 250mm Tread Maximum 190mm 190mm Riser", "riser": "Minimum 900mm 1000mm Width Minimum 250mm 250mm Tread Maximum 190mm 190mm Riser", "bath_area": "Bathroom 1.8 1.2 2.1 Water Closet (W.C.) 1.2 0.9", "bath_width": "Bathroom 1.8 1.2 2.1 Water Closet (W.C.) 1.2 0.9", "wc_area": "Bathroom 1.8 1.2 2.1 Water Closet (W.C.) 1.2 0.9", "wc_width": "Bathroom 1.8 1.2 2.1 Water Closet (W.C.) 1.2 0.9", "balcony_max": "I. Upto 250 sq.mt. Shall not be more than one-third of the corresponding depth of front or rear setback or 1.22 meters (4'-0\"), whichever is less. II. Above 250 sq.mt. 1.83 meter"}},
+ "counts": {"balcony_in_far": false, "stilt_parking_in_far": false, "stilt_in_height": true, "quote": 2},
+ "not_encoded": [
+  "GAPS ARE MISSING: the rules print no figures and send the reader to a drawing that could not be found: 1. Minimum Set As per Uniform Zoning Plan Drawing no. 01/2020 CTP(Pb) back required:- Dated 28.07.2020 issued vide letter no. 2910-42 CTP (Pb)/ SP-28 Dated 17.08.2020",
+  "In plots up to 105 sq m (125 sq yd) the front gap may be relaxed to 1.5 m whatever the height (note e).",
+  "Coverage is added up part by part: 70% of the first 150 sq m, 65% of the next 100, 60% of the next 100, 50% of the next 100 and 40% of the rest. Each row carries the rate of the last part, which is stricter than the true average, for example 0.65 x (plot - 150) + 105 for 150 to 250 sq m.",
+  "Height is 11 m from the plinth level and Ground + 2 floors; the plinth is up to 0.9 m above the road. The minimum plot is 60 sq m.",
+  "The stair must be 0.9 m wide on plots up to 150 sq m and 1.0 m above 150 sq m; the value given is for the smaller plots.",
+  "Balcony: up to 250 sq m the smaller of 1.22 m and one third of the gap; above 250 sq m 1.83 m.",
+  "Plots marked for independent floors (stilt + 4, below 15 m, FAR 2.6 on small plots) have their own table, rule 3(A)(2)."
+ ],
+ "confidence": "medium",
+ "why": "Coverage, FAR, height, parking and minimums come from the gazette itself. No gap can be given because the rules refer to a separate zoning drawing that could not be found.",
+ "slabs": true,
+ "quotes": [
+  "2. Ground 0.70 x 0.70 x 0.65 x 0.60 x 0.50 x 0.40 x Coverage Plot Area Plot (Plot (Plot (Plot (Plot (Max. Area Area-150) Area- Area- Area- Permissible) + 105 250) + 350) + 450) + 170 230 280 3. Maximum 2.1 x 2.1 x 2.1 x 2.1 x 2.1 x 2.1 x Permissible Plot Area Plot Plot Plot Plot Plot Floor Area Ratio Area Area Area Area Area 4. Plinth Level 900mm (from the crown of adjoining road in front) 5. Height 11m from the plinth level of the building. (maximum Permissible) 6. Maximum Ground + 2 Floors (excluding basement)",
+  "21. Minimum 2 numbers 1 Car 1 Car 2 Car 2 Car upto Parking Two- and 2 and 2 and 2 and 2 plot Space wheeler numbers numbers numbers numbers size required Two- Two- Two- Two- 500 wheeler wheeler wheeler wheeler sq.m: 2 Car and 2 numbers Two- wheeler avove plot size 500 sq.m: 3 Car and 2 numbers Two- wheeler 22",
+  "Balcony Serial Size of Plot Maximum allowable projection Number (free from ground coverage and floor area ratio) | Parking provided under stilts shall not be counted towards (Non-habitable Floor Area Ratio but shall be counted toward height of building."
+ ]
+}
