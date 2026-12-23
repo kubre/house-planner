@@ -1,0 +1,181 @@
+namespace app
+
+const MODES: [house.SetbackMode; 3] = [.Enforce, .Warn, .Ignore]
+const EDGE_ORDER: [house.Side; 4] = [.Front, .Back, .Left, .Right]
+
+fn mode_name(mode: house.SetbackMode) -> str { match mode { .Enforce => "Enforce", .Warn => "Warn", .Ignore => "No rules" } }
+
+fn mode_tip(mode: house.SetbackMode) -> str {
+    match mode { .Enforce => "Stop anything outside the rules", .Warn => "Allow it and mark it", .Ignore => "Build anywhere on your land" }
+}
+
+pub fn Ui.rule_modes(mut ui: Ui, r: house.Rect, plot: house.Plot) {
+    ui.choices(r, [Choice { title: mode_name(mode), action: .Land(.Mode(mode)), solid: plot.setback_mode == mode, tip: mode_tip(mode) } for mode in MODES], 4.0)
+}
+
+pub fn Ui.house_forms(mut ui: Ui, mut c: Column, plot: house.Plot) -> bool {
+    let forms = rules.house_forms(plot)
+    if forms.is_empty() { return false }
+    let columns = if c.w < 330.0 { 2u64 } else { forms.len() }
+    let row = house.Rect {}
+    for i in 0..forms.len() {
+        if i % columns == 0 { row = c.take(35.0, 4.0) }
+        ui.button(row.cell(i % columns, columns, 4.0), .Land(.Form(forms[i])), Button { title: rules.house_form_name(forms[i]), active: plot.form == forms[i], tip: rules.house_form_text(forms[i]) })
+    }
+    true
+}
+
+pub fn Ui.shared_side_choice(mut ui: Ui, r: house.Rect, plot: house.Plot, shared: house.Side) {
+    let first: house.Side = if plot.main_road.upright() { .Back } else { .Left }
+    ui.words(rules.shared_side_label(plot, shared), r.x, r.mid_y(), Words { bold: true })
+    ui.choices(house.rect(r.x + 100.0, r.y, r.w - 100.0, r.h), [Choice { title: side.title(), action: .Land(.SharedSide(side)), active: side == shared, tip: "Choose the side that touches your neighbour" } for side in [first, first.across()]], 4.0)
+}
+
+fn Ui.place_button(mut ui: Ui, r: house.Rect, title: str) {
+    ui.fill(r, if ui.hovers(r) { BACKGROUND } else { PAPER }, 8.0)
+    ui.frame(r, if ui.hovers(r) { ACCENT } else { FIELD_EDGE }, 1.0, 8.0)
+    ui.icon(.Land, house.point(r.x + 20.0, r.mid_y()), ACCENT)
+    ui.words(title, r.x + 38.0, r.mid_y(), Words { size: 14.5, bold: true, fit: r.w - 70.0 })
+    ui.icon(.Pencil, house.point(r.right() - 17.0, r.mid_y()), ACCENT, 16.0)
+    ui.target(r, .Open(.Places), "Search your state or city")
+}
+
+fn App.house_form_rows(app: App, mut ui: Ui, mut c: Column) {
+    let plot = app.design.plan.plot
+    if ui.house_forms(mut c, plot) {
+        let warning = rules.road_warning(plot)
+        let open = !(plot.edges.any({ edge => edge.plot_minimum <= 0.0 }))
+        if plot.form != .Detached || open || warning is .Some(_) {
+            let color = if warning is .Some(_) { WARNING } else { MUTED }
+            ui.words(warning ?? rules.house_form_text(plot.form), c.x, c.y + 10.0, Words { size: 12.5, color, fit: c.w })
+            c.skip(28.0)
+        } else {
+            c.skip(7.0)
+        }
+    }
+    if rules.shared_side(plot) is .Some(shared) { ui.shared_side_choice(c.take(36.0, 8.0), plot, shared) }
+}
+
+fn App.gap_row(app: App, mut ui: Ui, mut c: Column, side: house.Side, ruled: bool, outside: bool) {
+    let plan = app.design.plan
+    let selected = app.edge == .Some(.Gap(side))
+    let r = c.take(36.0, 5.0)
+    if selected { ui.fill(house.rect(r.x - 5.0, r.y - 2.0, r.w + 10.0, 40.0), ACCENT_LIGHT, 9.0) }
+    ui.words(side.title(), r.x, r.y + (if ruled { 11.0 } else { 18.0 }), Words { size: 15.0, color: if selected { ACCENT } else { INK }, bold: selected })
+    if ruled { ui.words(rules.gap_text(plan, side, outside), r.x, r.y + 28.0, Words { size: 12.0, color: MUTED, fit: r.w - 170.0 }) }
+    ui.target(house.rect(r.x - 5.0, r.y, r.w - 165.0, 36.0), .Land(.PickEdge(.Gap(side))))
+    ui.stepper(house.rect(r.right() - 165.0, r.y, 165.0, 36.0), .Land(.StepGap { side, wider: false }), .Land(.StepGap { side, wider: true }))
+    app.amount(mut ui, house.rect(r.right() - 124.0, r.y, 83.0, 36.0), .Gap(side), house.length_text(plan.plot.setback(side), plan.metric), "Set exact distance")
+}
+
+pub fn Ui.stepper(mut ui: Ui, r: house.Rect, less: Action, more: Action) {
+    ui.button(house.rect(r.x, r.y, 36.0, r.h), less, Button { icon: .Some(.Minus) })
+    ui.button(house.rect(r.right() - 36.0, r.y, 36.0, r.h), more, Button { icon: .Some(.Add) })
+}
+
+fn limit_name(limit: rules.Limit) -> str { match limit { .GroundCover => "Cover", .FloorArea => "FSI (FAR)", .Height => "Height" } }
+
+pub fn App.limit_rows(app: App, mut ui: Ui, mut c: Column) {
+    let plan = app.design.plan
+    let use = rules.building_use(plan)
+    for limit in [rules.Limit.GroundCover, .FloorArea, .Height] {
+        let usage = use.usage(limit, plan.plot.limits)
+        let r = c.take(48.0, 10.0)
+        let over = usage.is_over()
+        ui.words(limit_name(limit), r.x, r.y + 10.0, Words { bold: true })
+        ui.words("Now ${usage.used_text(plan.metric)}", r.x, r.y + 29.0, Words { size: 12.0, color: if over { WARNING } else { MUTED }, bold: over, fit: r.w - 170.0 })
+        ui.stepper(house.rect(r.right() - 165.0, r.y + 1.0, 165.0, 36.0), .Land(.StepLimit { limit, up: false }), .Land(.StepLimit { limit, up: true }))
+        app.amount(mut ui, house.rect(r.right() - 126.0, r.y + 1.0, 85.0, 36.0), .Limit(limit), usage.most_text(plan.metric), "Set exact limit", if usage.most > 0.0 { ACCENT } else { MUTED })
+        if usage.most > 0.0 { ui.meter(r.x, r.y + 43.0, r.w, usage.share(), if over { WARNING } else { SUCCESS }) }
+    }
+}
+
+pub fn App.place_checks(app: App, mut ui: Ui, mut c: Column) {
+    let plan = app.design.plan
+    let plot = plan.plot
+    let place = rules.place_rules(plan)
+    let use = rules.building_use(plan)
+    if place.outside {
+        c.skip(6.0)
+        ui.note(mut c, rules.NO_GAPS.clone(), 12.5, WARNING)
+        c.skip(6.0)
+    }
+    let charge = place.charge_text(use)
+    for limit in [rules.Limit.GroundCover, .FloorArea, .Height] {
+        let usage = use.usage(limit, plot.limits)
+        if limit == .GroundCover && usage.most <= 0.0 { continue }
+        let over = usage.is_over()
+        ui.words(limit.name(), c.x, c.y + 9.0, Words { bold: true })
+        ui.words(usage.text(plan.metric), c.right(), c.y + 9.0, Words { color: if over { WARNING } else { ACCENT }, bold: true, align: 1.0 })
+        if usage.most > 0.0 {
+            let paid = limit == .FloorArea && charge is .Some(_)
+            ui.meter(c.x, c.y + 23.0, c.w, usage.share(), if over { WARNING } else if paid { CAUTION } else { SUCCESS })
+            c.skip(11.0)
+        }
+        c.skip(32.0)
+        let note: Option<str> = match limit { .FloorArea => charge.clone(), .Height => if use.above_parking { .Some(rules.ABOVE_PARKING.clone()) } else { .None }, .GroundCover => .None }
+        if note is .Some(text) {
+            ui.words(text, c.x, c.y, Words { size: 12.0, color: MUTED, fit: c.w })
+            c.skip(20.0)
+        }
+    }
+    c.skip(4.0)
+    for check in rules.rule_checks(plan) {
+        let broken = check.is_broken()
+        let r = c.take(34.0, 5.0)
+        ui.dot(house.point(r.x + 9.0, r.y + 13.0), 9.0, if broken { canvas.rgb(0xfbe9df) } else { canvas.rgb(0xdff3e7) })
+        ui.icon(if broken { .Close } else { .Check }, house.point(r.x + 9.0, r.y + 13.0), if broken { WARNING } else { SUCCESS }, 13.0)
+        ui.words(check.subject.name(), r.x + 27.0, r.y + 6.0, Words { size: 13.5, bold: true, fit: r.w - 90.0 })
+        ui.words(check.text(plan.metric), r.x + 27.0, r.y + 23.0, Words { size: 12.0, color: if broken { WARNING } else { MUTED }, fit: r.w - 27.0 })
+        ui.words(check.clause(), r.right(), r.y + 6.0, Words { size: 11.5, color: MUTED, align: 1.0 })
+    }
+    for note in rules.place_notes(plot) {
+        c.skip(8.0)
+        ui.note(mut c, note, 12.0, INK)
+        c.skip(-4.0)
+    }
+    c.skip(8.0)
+    ui.note(mut c, rules.NOT_CHECKED.clone(), 12.0, MUTED)
+    ui.note(mut c, rules.source_text(plot), 12.0, MUTED)
+}
+
+pub fn App.rules_page(app: App, mut ui: Ui, mut c: Column) {
+    let plot = app.design.plan.plot
+    let free = plot.setback_mode == .Ignore
+    let placed = rules.Place.with_code(plot.place) is .Some(_)
+    let ruled = rules.has_rules(plot)
+    let empty = !placed && plot.enforces() && !plot.has_setbacks() && !plot.limits.any()
+    ui.title(c, "Building rules")
+    app.unit_switch(mut ui, c)
+    c.skip(40.0)
+    ui.place_button(c.take(42.0, 10.0), rules.place_label(plot))
+    if ruled {
+        app.house_form_rows(mut ui, mut c)
+    } else if placed {
+        ui.words(rules.NO_RULES, c.x, c.y + 5.0, Words { size: 12.5, color: MUTED, fit: c.w })
+        c.skip(26.0)
+    }
+    if empty {
+        ui.words("Or set your own rules here.", c.x, c.y + 8.0, Words { size: 12.5, color: MUTED, fit: c.w })
+        c.skip(34.0)
+    } else {
+        ui.rule_modes(c.take(38.0, 18.0), plot)
+        ui.words(rules.setback_mode_text(plot.setback_mode), c.x, c.y, Words { size: 12.5, color: MUTED, fit: c.w })
+        c.skip(25.0)
+    }
+    ui.words(if free { "Guide lines" } else { "Space to leave" }, c.x, c.y + 8.0, Words { bold: true })
+    c.skip(25.0)
+    let outside = ruled && rules.place_rules(app.design.plan).outside
+    for side in EDGE_ORDER { app.gap_row(mut ui, mut c, side, ruled, outside) }
+    c.skip(13.0)
+    if !ruled {
+        ui.check(c.x, c.y, c.w, "Same on all sides", app.preferences.equal_gaps, .Toggle(.EqualGaps))
+        c.skip(30.0)
+    }
+    if free { return }
+    ui.divide(mut c, 14.0)
+    if ruled { return app.place_checks(mut ui, mut c) }
+    app.limit_rows(mut ui, mut c)
+    ui.words("Get these numbers from your local authority.", c.x, c.y + 5.0, Words { size: 12.0, color: MUTED, fit: c.w })
+    c.skip(22.0)
+}

@@ -1,0 +1,65 @@
+namespace app
+
+const MOVING_ROOM_LIMIT: u64 = 400
+
+@derive(Copy)
+priv struct Placed { id: i32, bounds: house.Rect }
+
+pub struct Motion {
+    placed: Vec<Placed> = []
+    floor: i32 = -1
+    plot: house.Plot = house.Plot {}
+    time: f64 = 0.0
+    pub moving: Option<house.Plan> = .None
+}
+
+fn approach(from: f64, to: f64, share: f64) -> f64 { if (to - from).abs() < 0.004 { to } else { from + (to - from) * share } }
+
+fn approached(from: house.Rect, to: house.Rect, share: f64) -> house.Rect {
+    house.rect(approach(from.x, to.x, share), approach(from.y, to.y, share), approach(from.w, to.w, share), approach(from.h, to.h, share))
+}
+
+fn Motion.follow(mut m: Motion, plan: house.Plan, floor: i32, time: f64, quick: bool) {
+    let elapsed = if m.moving is .Some(_) { house.limit(time - m.time, 0.0, 0.064) } else { 0.016 }
+    let known = m.floor == floor && m.plot.same_geometry(plan.plot)
+    let share = 1.0 - (-elapsed / (if quick { 0.028 } else { 0.06 })).exp()
+    let placed: Vec<Placed> = []
+    let active = false
+    for room in plan.spaces {
+        if room.floor != floor { continue }
+        let shown = room.bounds
+        if known {
+            let from = room.bounds.inset(room.bounds.shorter() * 0.09)
+            for old in m.placed { if old.id == room.id { from = old.bounds } }
+            shown = approached(from, room.bounds, share)
+            if shown != room.bounds { active = true }
+        }
+        placed.push(Placed { id: room.id, bounds: shown })
+    }
+    m.floor = floor
+    m.plot = plan.plot
+    m.time = time
+    m.moving = .None
+    if active {
+        let moving = plan.clone()
+        let next: u64 = 0
+        for room in mut moving.spaces {
+            if room.floor != floor { continue }
+            room.bounds = placed[next].bounds
+            next += 1
+        }
+        m.moving = .Some(moving)
+    }
+    m.placed = placed
+}
+
+pub fn App.animate(mut app: App) {
+    if app.design.plan.spaces.len() > MOVING_ROOM_LIMIT {
+        app.motion = Motion {}
+        return
+    }
+    let floor = app.design.floor
+    let time = app.time
+    let quick = app.drag is .Some(drag) && drag.hold is .ResizeRoom(_)
+    app.motion.follow(app.design.plan, floor, time, quick)
+}

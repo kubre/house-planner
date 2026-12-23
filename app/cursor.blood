@@ -1,0 +1,47 @@
+namespace app
+
+fn across(side: house.Side) -> window.Cursor { if side.upright() { .ResizeHorizontal } else { .ResizeVertical } }
+
+fn along(side: house.Side) -> window.Cursor { if side.upright() { .ResizeVertical } else { .ResizeHorizontal } }
+
+fn Grip.cursor(grip: Grip) -> window.Cursor {
+    if grip.down == 0 { return .ResizeHorizontal }
+    if grip.across == 0 { return .ResizeVertical }
+    if grip.across == grip.down { .ResizeFalling } else { .ResizeRising }
+}
+
+fn App.held_cursor(app: App, hold: Hold) -> window.Cursor {
+    match hold {
+        .PlotWidth(_) | .Proportions(_) => .ResizeHorizontal
+        .PlotDepth(_) => .ResizeVertical
+        .Gap(side) => across(side)
+        .ResizeRoom(grip) => grip.cursor()
+        .MoveDoor(_) => if app.wall is .Some(wall) { along(wall.side) } else { window.Cursor.Move }
+        .DrawRoom(_) => .Crosshair
+        _ => .Move
+    }
+}
+
+fn App.target_cursor(app: App, action: Action) -> window.Cursor {
+    match action {
+        .Type(_) => .Text
+        .Land(.DragProportions) => .ResizeHorizontal
+        .Land(.PickEdge(.Gap(side))) => across(side)
+        .Room(.DragDoor) => if app.wall is .Some(wall) { along(wall.side) } else { window.Cursor.Link }
+        _ => .Link
+    }
+}
+
+pub fn App.cursor(app: App) -> window.Cursor {
+    if app.drag is .Some(drag) { return app.held_cursor(drag.hold) }
+    let at = app.pointer ?? return .Arrow
+    if app.target_at(at) is .Some(target) { return app.target_cursor(target.action) }
+    if app.question is .Some(_) || !app.plan_area().contains(at) { return .Arrow }
+    if app.tool == .Pan { return .Move }
+    if app.tool is .Place(_) | .Link(_) | .Swap(_) { return .Crosshair }
+    if app.wall_at(at) is .Some(wall) { return if wall.other is .Some(_) && !app.preferences.shared_walls { .Link } else { across(wall.side) } }
+    if app.design.room() is .Some(i) && grip_at(app.view().rect(app.design.plan.spaces[i].bounds), at) is .Some(grip) { return grip.cursor() }
+    if app.page == .Rooms { return .Arrow }
+    if app.edge_at(at) is .Some(edge) { return match edge { .Cut => .Move, .Side(side) => across(side) } }
+    if app.design.plan.plot.contains(app.view().to_plan(at), .Land) { .Link } else { .Arrow }
+}

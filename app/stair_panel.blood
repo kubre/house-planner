@@ -1,0 +1,91 @@
+namespace app
+
+const PERSON_HEIGHT: f64 = 68.0 / 12.0
+const EASY_TREAD: f64 = 250.0 / 304.8
+
+pub fn Ui.person(mut ui: Ui, x: f64, base: f64, height: f64, color: canvas.Color) {
+    let u = height / 100.0
+    ui.dot(house.point(x, base - 93.0 * u), 7.0 * u, color)
+    ui.fill(house.rect(x - 10.0 * u, base - 85.0 * u, 20.0 * u, 39.0 * u), color, 5.0 * u)
+    for side in [-1.0f64, 1.0] {
+        ui.line(house.point(x + side * 9.0 * u, base - 80.0 * u), house.point(x + side * 14.0 * u, base - 49.0 * u), color, 5.0 * u)
+        ui.line(house.point(x + side * 5.0 * u, base - 48.0 * u), house.point(x + side * 7.0 * u, base - 4.0 * u), color, 8.0 * u)
+    }
+}
+
+fn Ui.stair_profile(mut ui: Ui, r: house.Rect, run: house.StairRun, color: canvas.Color) {
+    let steps = run.risers.to_f64()
+    let scale = ((r.w - 28.0) / ((steps - 1.0) * run.tread + 3.0)).min(82.0 / PERSON_HEIGHT.max(steps * run.rise))
+    let base = r.y + 90.0
+    ui.person(r.x + 14.0 + scale, base, scale * PERSON_HEIGHT, ACCENT)
+    ui.line(house.point(r.x, base), house.point(r.right(), base), MUTED, 1.0)
+    for i in 0..run.risers {
+        let a = r.x + 14.0 + scale * 2.3 + i.to_f64() * run.tread * scale
+        let b = base - (i + 1).to_f64() * run.rise * scale
+        let w = if i == run.risers - 1 { scale * 0.7 } else { run.tread * scale }
+        ui.fill(house.rect(a, b, w, base - b), canvas.rgb(0xe5edea))
+        ui.line(house.point(a, b + scale * run.rise), house.point(a, b), INK, 1.4)
+        ui.line(house.point(a, b), house.point(a + w, b), color, 1.4)
+    }
+}
+
+fn App.stair_scale(app: App, mut ui: Ui, mut c: Column, stairs: house.Space) {
+    let metric = app.design.plan.metric
+    let run = app.design.plan.stair_run(stairs)
+    let short = run.tread < EASY_TREAD - house.EPSILON
+    let r = c.take(108.0)
+    ui.stair_profile(r, run, if short { WARNING } else { INK })
+    ui.words("${house.short_length(run.flight, metric)} wide   ·   ${if run.folded { "Two flights" } else { "Straight" }}", c.x, c.y, Words { size: 13.0, bold: true, fit: c.w })
+    ui.words(run.text(metric), c.x, c.y + 20.0, Words { size: 12.5, color: if short { WARNING } else { MUTED }, bold: true, fit: c.w })
+    c.skip(40.0)
+    if !short { return }
+    let landing = if run.folded { house.limit(run.flight, house.mm(780.0), house.mm(860.0)) } else { house.mm(860.0) }
+    let needed = EASY_TREAD * (run.risers - 1).to_f64() + 2.0 * landing
+    ui.words("Aim for ${house.short_length(needed, metric)} clear length", c.x, c.y + 1.0, Words { size: 13.0, color: WARNING, bold: true, fit: c.w })
+    c.skip(21.0)
+}
+
+const SPOTS: [str; 9] = ["Back left", "Back", "Back right", "Left", "Centre", "Right", "Front left", "Front", "Front right"]
+
+fn Ui.stair_map(mut ui: Ui, frame: house.Rect, plan: house.Plan, stairs: house.Space) {
+    let view = ui.miniature(plan, frame, .Some(stairs.floor))
+    let marker = view.rect(stairs.bounds)
+    ui.fill(marker, ACCENT.fade(0.55), 1.0)
+    ui.frame(marker, ACCENT, 1.7)
+    let land = view.rect(plan.plot.land())
+    for i in 0..9u64 {
+        let cell = house.rect(land.x + (i % 3).to_f64() * land.w / 3.0, land.y + (i / 3).to_f64() * land.h / 3.0, land.w / 3.0, land.h / 3.0)
+        if ui.hovers(cell) {
+            ui.fill(cell, ACCENT.fade(0.16), 2.0)
+            ui.frame(cell, ACCENT, 1.4, 2.0)
+        }
+        ui.dot(cell.center(), 4.0, PAPER)
+        ui.dot(cell.center(), 2.5, ACCENT)
+        ui.target(cell, .Room(.StairSpot(i.to_i32())), SPOTS[i])
+    }
+}
+
+pub fn Ui.stair_controls(mut ui: Ui, r: house.Rect, run: house.StairRun, turn: u64) {
+    let form: house.StairForm = if !run.folded { .Straight } else if run.right_first { .RightFlight } else { .LeftFlight }
+    ui.choices(house.rect(r.x, r.y, r.w, 40.0), [
+        Choice { title: "Straight", action: .Room(.StairForm(.Straight)), active: form == .Straight }
+        Choice { title: "Left first", action: .Room(.StairForm(.LeftFlight)), active: form == .LeftFlight }
+        Choice { title: "Right first", action: .Room(.StairForm(.RightFlight)), active: form == .RightFlight }
+    ], 5.0)
+    ui.choices(house.rect(r.x, r.y + 46.0, r.w, 40.0), [Choice { title: house.Side.Front.turned(i).title(), action: .Room(.StairTurn(i)), active: turn == i, tip: "Walk in from the ${house.Side.Front.turned(i).label()}" } for i in 0..4u64], 5.0)
+}
+
+pub fn App.stair_section(app: App, mut ui: Ui, mut c: Column, stairs: house.Space) {
+    app.stair_scale(mut ui, mut c, stairs)
+    c.skip(4.0)
+    ui.stair_controls(c.take(86.0, 21.0), app.design.plan.stair_run(stairs), stairs.facing())
+    ui.words("Move stairs", c.x, c.y, Words { bold: true })
+    let moved = if app.trial is .Some(trial) && trial.action is .Room(.StairSpot(_)) && trial.result is .Some(outcome) { outcome.plan.space(stairs.id) } else { Option<house.Space>.None }
+    let bounds = if moved is .Some(room) { room.bounds } else { stairs.bounds }
+    let resized = bounds.w != stairs.bounds.w || bounds.h != stairs.bounds.h
+    ui.words(bounds.size(0).text(app.design.plan.metric), c.right(), c.y, Words { size: 13.0, color: if resized { WARNING } else { MUTED }, bold: true, align: 1.0, fit: c.w - 109.0 })
+    c.skip(17.0)
+    ui.stair_map(c.take(126.0, 15.0), app.design.plan, if moved is .Some(room) { room.clone() } else { stairs.clone() })
+    if resized { ui.words("Resize to fit", c.x, c.y, Words { size: 12.0, color: WARNING, bold: true }) }
+    c.skip(6.0)
+}

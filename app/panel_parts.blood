@@ -1,0 +1,102 @@
+namespace app
+
+pub struct Column {
+    pub x: f64
+    pub y: f64
+    pub w: f64
+}
+
+pub fn Column.take(mut c: Column, height: f64, gap: f64 = 0.0) -> house.Rect {
+    let r = house.rect(c.x, c.y, c.w, height)
+    c.y += height + gap
+    r
+}
+
+pub fn Column.skip(mut c: Column, height: f64) { c.y += height }
+pub fn Column.right(c: Column) -> f64 { c.x + c.w }
+
+pub struct Choice {
+    pub title: str
+    pub action: Action
+    pub icon: Option<Icon> = .None
+    pub active: bool = false
+    pub solid: bool = false
+    pub enabled: bool = true
+    pub tip: str = ""
+}
+
+pub fn Ui.choices(mut ui: Ui, r: house.Rect, options: Vec<Choice>, gap: f64 = 7.0) {
+    let count = options.len()
+    for i in 0..count {
+        let option = options[i]
+        ui.button(r.cell(i, count, gap), option.action, Button { title: option.title.clone(), icon: option.icon, look: if option.solid { .Solid } else { .Framed }, active: option.active, enabled: option.enabled, tip: option.tip.clone() })
+    }
+}
+
+pub fn Ui.divide(mut ui: Ui, mut c: Column, below: f64) {
+    ui.rule(c.x, c.y, c.w)
+    c.skip(below)
+}
+
+pub fn Ui.title(mut ui: Ui, c: Column, text: str, room: f64 = 0.0) { ui.words(text, c.x, c.y + 14.0, Words { size: 18.0, bold: true, fit: if room > 0.0 { c.w - room } else { 0.0 } }) }
+
+pub fn Ui.note(mut ui: Ui, mut c: Column, text: str, size: f64, color: canvas.Color) { c.y = ui.paragraph(text, c.x, c.y, c.w, size, color) }
+
+pub fn App.is_typing(app: App, field: Field) -> bool { app.entry is .Some(entry) && entry.field == field }
+
+fn length_unit(metric: bool) -> str { if metric { "m" } else { "ft" } }
+fn area_unit(metric: bool) -> str { if metric { "m²" } else { "ft²" } }
+
+pub struct FieldLook {
+    pub title: str = ""
+    pub unit: str = ""
+    pub size: f64 = 15.0
+    pub tip: str = ""
+}
+
+fn holds_unit(text: str) -> bool { std.bytes.of_str(text).any({ byte => !(byte >= '0' && byte <= '9') && byte != '.' && byte != ' ' }) }
+
+pub fn App.field(app: App, mut ui: Ui, r: house.Rect, field: Field, shown: str, look: FieldLook = FieldLook {}) {
+    let typing: Option<Entry> = if app.is_typing(field) { app.entry.clone() } else { .None }
+    if look.title != "" { ui.words(look.title, r.x, r.y - 15.0, Words { size: 12.5, color: MUTED, bold: true }) }
+    ui.fill(r, if typing is .Some(_) { PAPER } else { FIELD }, 8.0)
+    ui.frame(r, if typing is .Some(_) || ui.hovers(r) { ACCENT } else { FIELD_EDGE }, if typing is .Some(_) { 1.7 } else { 1.0 }, 8.0)
+    let text = if typing is .Some(entry) { entry.text.clone() } else { shown.clone() }
+    let unit = if typing is .Some(entry) && field.takes_length() && holds_unit(entry.text) { "" } else { look.unit.clone() }
+    let room = r.w - 23.0 - (if unit == "" { 0.0 } else { canvas.text_width(unit, 13.0) + 10.0 })
+    if typing is .Some(entry) {
+        let length = room.min(canvas.text_width(text, look.size, true))
+        let y = r.mid_y()
+        if entry.fresh { ui.fill(house.rect(r.x + 10.0, y - 11.0, length + 4.0, 22.0), canvas.rgb(0xc7e8db), 3.0) } else { ui.line(house.point(r.x + 13.0 + length, y - 10.0), house.point(r.x + 13.0 + length, y + 10.0), ACCENT, 1.4) }
+    }
+    ui.words(text, r.x + 12.0, r.mid_y(), Words { size: look.size, bold: true, fit: room })
+    if unit != "" { ui.words(unit, r.right() - 12.0, r.mid_y(), Words { size: 13.0, color: MUTED, align: 1.0 }) }
+    ui.target(r, .Type(field), look.tip)
+}
+
+pub fn App.length_field(app: App, mut ui: Ui, r: house.Rect, field: Field, title: str, feet: f64) {
+    let metric = app.design.plan.metric
+    app.field(mut ui, r, field, house.length_text(feet, metric), FieldLook { title: title.clone(), unit: if app.is_typing(field) { length_unit(metric) } else { "" } })
+}
+
+pub fn App.amount(app: App, mut ui: Ui, r: house.Rect, field: Field, shown: str, tip: str, color: canvas.Color = ACCENT) {
+    if app.is_typing(field) { return app.field(mut ui, r, field, shown) }
+    ui.words(shown, r.mid_x(), r.mid_y(), Words { color, bold: true, align: 0.5, fit: r.w - 4.0 })
+    ui.target(r, .Type(field), tip)
+}
+
+pub fn App.unit_switch(app: App, mut ui: Ui, c: Column) {
+    let metric = app.design.plan.metric
+    let r = house.rect(c.right() - 101.0, c.y - 2.0, 101.0, 32.0)
+    ui.fill(r, BACKGROUND, 3.0)
+    for i in 0..2u64 {
+        let tab = r.inset(3.0).cell(i, 2, 0.0)
+        let active = metric == (i == 1)
+        if active {
+            ui.fill(tab, PAPER, 3.0)
+            ui.frame(tab, EDGE, 1.0, 3.0)
+        }
+        ui.words(area_unit(i == 1), tab.mid_x(), tab.mid_y(), Words { color: if active { ACCENT } else { MUTED }, bold: true, align: 0.5 })
+        ui.target(tab, .UseMetres(i == 1))
+    }
+}

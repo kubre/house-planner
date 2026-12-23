@@ -1,0 +1,52 @@
+namespace app
+
+fn used_area(plan: house.Plan, floor: i32) -> Option<house.Rect> {
+    let used: Option<house.Rect> = .None
+    for room in plan.spaces { if room.floor == floor { used = .Some(if used is .Some(r) { r.join(room.bounds) } else { room.bounds }) } }
+    used
+}
+
+fn lowest_floor(plan: house.Plan) -> i32 {
+    let lowest = plan.floors
+    for room in plan.spaces { lowest = std.num.min(lowest, room.floor) }
+    lowest
+}
+
+fn miniature_view(plan: house.Plan, frame: house.Rect, shown: house.Rect, margin: house.Size) -> View {
+    let scale = ((frame.w - margin.width) / shown.w).min((frame.h - margin.depth) / shown.h)
+    View { area: frame, scale, origin: house.point(frame.mid_x() - shown.mid_x() * scale, frame.mid_y() - shown.mid_y() * scale) }
+}
+
+fn Ui.miniature_rooms(mut ui: Ui, plan: house.Plan, floor: i32, view: View) {
+    for room in plan.spaces {
+        if room.floor != floor { continue }
+        let r = view.rect(room.bounds)
+        ui.fill(r, canvas.rgb(room.kind.traits().fill))
+        drawings.symbols.draw_room(mut ui.canvas, plan, room, r, view.scale)
+        ui.frame(r, canvas.rgb(0x455c4e), 1.2)
+    }
+}
+
+pub fn Ui.miniature_floor(mut ui: Ui, plan: house.Plan, frame: house.Rect, floor: i32) {
+    ui.fill(frame, canvas.rgb(0xf2f5f6), 3.0)
+    let used = used_area(plan, floor) ?? return
+    ui.canvas.save()
+    ui.canvas.clip_rect(frame.x, frame.y, frame.w, frame.h)
+    ui.miniature_rooms(plan, floor, miniature_view(plan, frame, used.inset(-1.0), house.Size { width: 5.0, depth: 5.0 }))
+    ui.canvas.restore()
+}
+
+pub fn Ui.miniature(mut ui: Ui, plan: house.Plan, frame: house.Rect, floor: Option<i32>) -> View {
+    let view = miniature_view(plan, frame, plan.plot.land(), if frame.shorter() < 50.0 { house.Size { width: 5.0, depth: 5.0 } } else { house.Size { width: 20.0, depth: 17.0 } })
+    ui.fill(frame, canvas.rgb(0xf2f5f6), 3.0)
+    ui.canvas.save()
+    ui.canvas.clip_rect(frame.x, frame.y, frame.w, frame.h)
+    for zone in [house.Zone.Land, .Buildable] {
+        let points = view.points(plan.plot.outline(zone))
+        ui.polygon(points, if zone == .Land { canvas.rgb(0xd5e7c9) } else { canvas.rgb(0xfffcf6) })
+        ui.polygon_edge(points, canvas.rgb(0x789380), 1.0)
+    }
+    ui.miniature_rooms(plan, floor ?? lowest_floor(plan), view)
+    ui.canvas.restore()
+    view
+}

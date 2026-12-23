@@ -1,0 +1,64 @@
+namespace app
+
+const TIP_DELAY: f64 = 0.45
+
+fn App.draw_tip(app: App, mut ui: Ui) {
+    if app.time - app.hovering_since < TIP_DELAY || !app.is_idle() { return }
+    let target = ui.found(ui.pointer ?? return) ?? return
+    if target.tip == "" { return }
+    let w = canvas.text_width(target.tip, 12.0, true) + 18.0
+    let tip = house.rect(house.limit(target.area.mid_x() - w * 0.5, 7.0, ui.width - w - 7.0), target.area.bottom() + 8.0, w, 27.0)
+    if tip.bottom() > ui.height - 6.0 { tip.y = target.area.y - 36.0 }
+    ui.fill(tip, INK, 7.0)
+    ui.words(target.tip, tip.mid_x(), tip.mid_y(), Words { size: 12.0, color: PAPER, bold: true, align: 0.5 })
+}
+
+fn App.draw_message(app: App, mut ui: Ui) {
+    let area = app.plan_area()
+    if app.message is .Some(message) { return ui.message_box(message.text, house.point(area.mid_x(), ui.height - 105.0), area, area.w - 46.0, message.error) }
+    let hint = app.hint() ?? return
+    ui.tag(hint.text, house.point(area.mid_x(), ui.height - 105.0), (canvas.text_width(hint.text, 13.0, true) + 38.0).min(area.w - 46.0), 38.0, 13.0, hint.color)
+}
+
+struct Prompt { title: str, detail: str, confirm: str }
+
+fn Question.prompt(question: Question, flat: bool) -> Prompt {
+    let kept = "The shape and sides of your flat stay."
+    match question {
+        .ReplaceLayout(_) => Prompt { title: if flat { "Replace all rooms?" } else { "Replace this floor layout?" }, detail: if flat { kept } else { "Keep the stairs and other floors." }, confirm: "Replace" }
+        .StartOver => Prompt { title: "Start with an empty plot?", detail: if flat { kept } else { "Remove all floors and spaces. Keep the plot." }, confirm: "Clear" }
+        .DeleteFloor => Prompt { title: "Remove this floor?", detail: "The floors above it will move down one level.", confirm: "Remove" }
+        .ClearFloor => Prompt { title: if flat { "Clear all rooms?" } else { "Clear this floor?" }, detail: if flat { kept } else { "Remove the spaces on this floor and their links." }, confirm: "Clear" }
+    }
+}
+
+pub fn App.draw_question(app: App, mut ui: Ui, question: Question) {
+    ui.targets = []
+    let prompt = question.prompt(app.design.plan.plot.is_flat())
+    ui.fill(house.rect(0.0, 0.0, ui.width, ui.height), INK.fade(0.25))
+    let r = house.Rect.around(house.point(ui.width * 0.5, ui.height * 0.5), 398.0, 180.0)
+    ui.card(r)
+    ui.words(prompt.title, r.x + 23.0, r.y + 32.0, Words { size: 19.0, bold: true })
+    ui.words(prompt.detail, r.x + 23.0, r.y + 69.0, Words { fit: r.w - 46.0 })
+    ui.words("You can undo this.", r.x + 23.0, r.y + 92.0, Words { size: 13.0, color: MUTED })
+    ui.button(house.rect(r.right() - 220.0, r.y + 122.0, 92.0, 38.0), .Dismiss, Button { title: "Cancel" })
+    ui.button(house.rect(r.right() - 118.0, r.y + 122.0, 95.0, 38.0), .Confirm, Button { title: prompt.confirm, look: .Solid })
+}
+
+pub fn App.draw(mut app: App, mut ui: Ui) {
+    ui.fill(house.rect(0.0, 0.0, ui.width, ui.height), BACKGROUND)
+    app.draw_plan(mut ui)
+    let panel = house.rect(0.0, PANEL_TOP, app.panel_width(), ui.height - PANEL_TOP)
+    let limit = app.scroll_limit
+    if !app.draw_door_panel(mut ui, panel) {
+        limit = app.draw_panel(mut ui, panel)
+    }
+    app.draw_toolbar(mut ui)
+    app.draw_edit_marks(mut ui)
+    app.draw_message(mut ui)
+    app.draw_drag_problem(mut ui)
+    app.draw_entry_problem(mut ui)
+    app.draw_tip(mut ui)
+    if app.question is .Some(question) { app.draw_question(mut ui, question) }
+    app.scroll_limit = limit
+}

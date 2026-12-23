@@ -65,16 +65,20 @@ pub fn App.act(mut app: App, action: Action) needs { window.Storage, std.sys.Clo
     app.message = .None
     if !(action is .Type(_)) && !(action is .Dismiss) && !app.finish_entry() { return }
     match action {
+        .Open(screen) => app.open(screen)
+        .Review(review) => app.review(review)
         .Dismiss => app.cancel()
         .Confirm => {
             let question = std.mem.take(mut app.question) ?? return
             if app.protect() { app.answer(question) }
         }
+        .StartOver => { app.question = .Some(.StartOver) }
         .Undo => app.recall(false)
         .Redo => app.recall(true)
         .ShowPage(page) => app.show_page(page)
         .CloseSelection => app.close_selection()
         .SaveVersion => app.save_version()
+        .OpenFile => { app.opening = true }
         .UseTool(tool) => {
             app.reset_tools()
             app.tool = tool

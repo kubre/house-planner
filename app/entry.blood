@@ -7,7 +7,7 @@ const NUMBER_LIMIT: u64 = 14
 pub fn Field.takes_words(f: Field) -> bool { f is .RoomName | .PlanName | .PlaceName }
 
 pub fn Field.takes_length(f: Field) -> bool {
-    match f { .Width | .Depth | .Gap(_) | .Limit(.Height) | .RoomWidth | .RoomDepth => true, _ => false }
+    match f { .Width | .Depth | .Gap(_) | .Limit(.Height) | .RoomWidth | .RoomDepth | .DoorWidth => true, _ => false }
 }
 
 fn App.measured(app: App) -> house.Rect {
@@ -32,6 +32,7 @@ pub fn App.value(app: App, field: Field) -> f64 {
         .RoomWidth => app.measured().w * unit
         .RoomDepth => app.measured().h * unit
         .RoomArea => app.measured().area() * unit * unit
+        .DoorWidth => if app.picked_door() is .Some(door) { door.width * unit } else { 0.0 }
         .RoomName | .PlanName | .PlaceName => 0.0
     }
 }
@@ -90,7 +91,7 @@ pub fn App.erase(mut app: App) {
 
 fn entered_number(entry: Entry, metric: bool) -> f64 fails { Refusal } {
     if entry.field.takes_length() {
-        return house.parse_length(entry.text, metric) ?? fail refused("This is not a length yet. Try 5′ 8″ or 1727 mm.")
+        return house.parse_length(entry.text, metric) ?? fail refused("Use a length such as 5′ 8″ or 1727 mm.")
     }
     let value = std.num.parse_f64(entry.text) ?? fail refused("Enter a positive number.")
     if value.is_finite() && value >= 0.0 { value } else { fail refused("Enter a positive number.") }
@@ -116,6 +117,7 @@ fn App.entered(app: App, entry: Entry) -> Outcome fails { Refusal } {
     match entry.field {
         .RoomWidth => return app.design.with_room_size(house.Size { width: value, depth: size.h }, app.preferences)?
         .RoomDepth => return app.design.with_room_size(house.Size { width: size.w, depth: value }, app.preferences)?
+        .DoorWidth => return app.with_door_width(value)?
         .RoomArea => {
             let scale = (value / (plan.unit() * plan.unit() * size.area())).sqrt()
             return app.design.with_room_size(house.Size { width: size.w * scale, depth: size.h * scale }, app.preferences)?

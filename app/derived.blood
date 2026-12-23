@@ -1,0 +1,95 @@
+namespace app
+
+pub struct Goal {
+    pub done: bool
+    pub text: str
+    pub action: Action
+}
+
+pub struct FloorChoice {
+    pub action: FloorAction
+    pub title: str
+    pub plan: house.Plan
+}
+
+pub struct Derived {
+    pub plan: Option<house.Plan> = .None
+    pub review: house.Review = house.Review {}
+    pub goals: Vec<Goal> = []
+    pub breaks_rules: bool = false
+    pub choices: Vec<FloorChoice> = []
+    pub choices_for: Option<Moment> = .None
+}
+
+const FLOOR_ORDER: [house.FloorIdea; 9] = [.TwoBedrooms, .TwoBedsAndBalcony, .TwoBedHome, .OneBedHome, .ThreeBedrooms, .BedroomAndOffice, .HallAndKitchen, .HallAndBalcony, .GardenAndCar]
+const FLAT_ORDER: [house.FlatIdea; 6] = [.TwoBedrooms, .TwoBedroomsBalcony, .OneBedroom, .OneBedroomBalcony, .ThreeBedrooms, .OneRoomKitchen]
+
+fn goals(plan: house.Plan, review: house.Review) -> Vec<Goal> {
+    let flat = plan.plot.is_flat()
+    let started = plan.spaces.any({ s => s.kind != .Cutout })
+    let has = [plan.spaces.any({ s => s.kind == kind }) for kind in [house.Kind.Hall, .Kitchen, .Bath, .Bedroom]]
+    let blocked = review.concerns.any({ c => c is .NoEntrance { .. } | .NoStairs { .. } })
+    let closed = review.concerns.any({ c => c is .NoDoor { .. } })
+    let outside = review.concerns.any({ c => c is .ShortSetback { .. } | .OutsideSetback { .. } | .OverLimit }) || rules.breaks_rules(plan)
+    let tight = review.concerns.any({ c => c is .TooSmall { .. } | .NoDriveway { .. } | .MisplacedLanding { .. } | .ShortTread { .. } | .BlockedDoor { .. } })
+    let check: Action = .Review(.Open(.None))
+    let steps = [
+        Goal { done: has[0], text: "Add a living room", action: .Room(.Add(.Hall)) }
+        Goal { done: has[1], text: "Add a kitchen", action: .Room(.Add(.Kitchen)) }
+        Goal { done: has[2], text: "Add a bathroom", action: .Room(.Add(.Bath)) }
+        Goal { done: has[3], text: "Add a bedroom", action: .Room(.Add(.Bedroom)) }
+        Goal { done: started && !blocked, text: if flat { "Add the main door" } else { "Connect the road and floors" }, action: check }
+        Goal { done: started && !closed, text: "Give every room a door", action: check }
+        Goal { done: started && !tight, text: "Clear tight spots", action: check }
+    ]
+    if plan.plot.setback_mode != .Ignore { steps.push(Goal { done: started && !outside, text: "Meet the building rules", action: if rules.has_rules(plan.plot) { .ShowPage(.Rules) } else { check } }) }
+    steps
+}
+
+fn Derived.steps_done(d: Derived) -> u64 { d.goals.count { g => g.done } }
+
+fn App.floor_choices(app: App) -> Vec<FloorChoice> {
+    let plan = app.design.plan
+    let floor = app.design.floor
+    let choices: Vec<FloorChoice> = []
+    if plan.plot.is_flat() {
+        for idea in FLAT_ORDER { if plan.with_flat_replaced(idea) is .Some(next) { choices.push(FloorChoice { action: .FlatLayout(idea), title: idea.name(), plan: next }) } }
+        return choices
+    }
+    for idea in FLOOR_ORDER {
+        if floor > 0 && idea == .GardenAndCar { continue }
+        if plan.with_floor_replaced(floor, idea) is .Some(next) { choices.push(FloorChoice { action: .Layout(idea), title: idea.name(), plan: next }) }
+    }
+    choices
+}
+
+pub fn App.shows_floor_choices(app: App) -> bool {
+    if app.page != .Rooms || app.idea is .Some(_) || app.design.selected is .Some(_) || !(app.tool is .Select | .Pan) { return false }
+    app.design.plan.roof_floor() != .Some(app.design.floor) && (app.preferences.floor_actions || !app.design.has_rooms(app.design.floor))
+}
+
+pub fn App.prepare(mut app: App) {
+    if app.drag is .Some(_) { return }
+    let current = if app.derived.plan is .Some(known) { known == app.design.plan } else { false }
+    if !current {
+        let done = app.derived.steps_done()
+        let review = app.design.plan.full_review()
+        app.derived.goals = goals(app.design.plan, review)
+        app.derived.review = review
+        app.derived.breaks_rules = rules.breaks_rules(app.design.plan)
+        let total = app.derived.goals.len()
+        if app.derived.plan is .Some(_) && done < total && app.derived.steps_done() == total { app.sound = .Some(.Done) }
+        app.derived.plan = .Some(app.design.plan.clone())
+    }
+    if !app.shows_floor_choices() { return app.refresh_trial() }
+    let known = if app.derived.choices_for is .Some(m) { m.floor == app.design.floor && m.plan == app.design.plan } else { false }
+    if !known {
+        app.derived.choices = app.floor_choices()
+        app.derived.choices_for = .Some(Moment { plan: app.design.plan.clone(), floor: app.design.floor })
+    }
+    if app.design.has_rooms(app.design.floor) {
+        let floor = app.design.floor
+        app.layouts.refresh(app.design.plan, floor)
+    }
+    app.refresh_trial()
+}

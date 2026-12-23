@@ -1,0 +1,75 @@
+namespace app
+
+const SESSION: str = "Session"
+
+fn write_moments(mut out: str, moments: [Moment]) {
+    for moment in moments {
+        let text = moment.plan.to_text()
+        let page = if moment.page is .Some(page) { page.index().to_i64() } else { -1 }
+        out.push("${moment.floor} $page ${text.len()}\n")
+        out.push(text)
+    }
+}
+
+pub fn App.write_session(app: App) needs { window.Storage } {
+    let view = app.design.camera
+    let out = "${app.page.index()} ${app.design.floor} ${view.zoom} ${view.offset.x} ${view.offset.y} ${app.design.past.len()} ${app.design.future.len()}\n"
+    write_moments(mut out, app.design.past)
+    write_moments(mut out, app.design.future)
+    let _ = window.Storage.write(SESSION, std.bytes.of_str(out))
+}
+
+priv struct Reader { text: str, at: u64 = 0 }
+
+fn Reader.number(mut r: Reader) -> Option<f64> {
+    let start = r.at
+    let bytes = std.bytes.of_str(r.text)
+    while r.at < bytes.len() && bytes[r.at] > ' ' { r.at += 1 }
+    let value = (try std.num.parse_f64(r.text[start..r.at])).ok()
+    r.at += 1
+    value
+}
+
+fn Reader.page(mut r: Reader) -> Option<Page> {
+    let index = r.number()?
+    if index < 0.0 { .None } else { Page.at(index.to_u64()) }
+}
+
+fn Reader.moment(mut r: Reader) -> Option<Moment> {
+    let floor = r.number()?.to_i32()
+    let page = r.page()
+    let end = r.number()?.to_u64()
+    end += r.at
+    if end > r.text.len() { return .None }
+    let plan = house.Plan.opened(r.text[r.at..end].clone()) catch { _ => return .None }
+    r.at = end
+    if floor < 0 || floor >= plan.floors { return .None }
+    .Some(Moment { plan, floor, page })
+}
+
+fn Reader.moments(mut r: Reader, count: f64) -> Option<Vec<Moment>> {
+    let moments: Vec<Moment> = []
+    for _ in 0..count.to_u64() { moments.push(r.moment()?) }
+    .Some(moments)
+}
+
+fn read_session(text: str, plan: house.Plan) -> Option<(Page, Design)> {
+    let r = Reader { text: text.clone() }
+    let page = r.page()?
+    let floor = std.num.min(std.num.max(r.number()?.to_i32(), 0), plan.floors - 1)
+    let camera = Camera { zoom: r.number()?, offset: house.point(r.number()?, r.number()?) }
+    if !(camera.zoom >= 0.35 && camera.zoom <= 8.0) || !camera.offset.x.is_finite() || !camera.offset.y.is_finite() { return .None }
+    let before = r.number()?
+    let after = r.number()?
+    let past = r.moments(before)?
+    let future = r.moments(after)?
+    .Some((page, Design { plan: plan.clone(), floor, camera, past, future }))
+}
+
+pub fn App.open_session(mut app: App) needs { window.Storage } {
+    let bytes = window.Storage.read(SESSION) ?? return
+    let _ = window.Storage.remove(SESSION)
+    let .Some((page, design)) = read_session(std.text.from_utf8_lossy(bytes), app.design.plan) else { return }
+    app.page = page
+    app.design = design
+}

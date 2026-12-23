@@ -162,13 +162,6 @@ fn gap_strip_at(plot: house.Plot, p: house.Point, scale: f64) -> Option<house.Si
 @derive(Copy, Eq)
 pub enum LandEdge { Side(house.Side), Cut }
 
-pub fn LandEdge.pick(edge: LandEdge, page: Page) -> EdgePick {
-    match edge {
-        .Cut => .Notch
-        .Side(side) => if page == .Rules { .Gap(side) } else if side.upright() { .Width } else { .Depth }
-    }
-}
-
 pub fn LandEdge.hold(edge: LandEdge, page: Page) -> Hold {
     match edge {
         .Cut => .Notch

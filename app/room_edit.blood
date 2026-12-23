@@ -50,7 +50,7 @@ fn Design.with_kind(d: Design, tool: Tool, kind: house.Kind) -> Outcome fails { 
             return Outcome { plan, selected: d.selected }
         }
         .AddAt(at) => if plan.quick_add(d.floor, kind, .Some(at)) is .Some(id) { return added_room(d.plan, plan, id) }
-        _ => if plan.with_room(d.free_floor(), kind) is .Some(addition) { return added_room(d.plan, addition.plan, addition.room) }
+        _ => if plan.quick_add(d.free_floor(), kind) is .Some(id) { return added_room(d.plan, plan, id) }
     }
     fail refused("No room there. Try another spot or make a space smaller.")
 }
@@ -177,7 +177,7 @@ fn Design.with_door(d: Design, wall: WallPick, action: RoomAction) -> Outcome fa
     }
     let choice = plan.links[index].door
     match action {
-        .MoveDoor(position) => { choice.position = .Some(position) }
+        .MoveDoor(position) => { choice.position = position }
         .UsualDoorWidth => { choice.width = 0 }
         .DoorType(kind) => { choice.kind = kind }
         .StepDoorWidth { wider } => {
@@ -194,6 +194,23 @@ fn Design.with_door(d: Design, wall: WallPick, action: RoomAction) -> Outcome fa
     }
     plan.links[index].door = choice
     d.with_door_placed(plan, index)?
+}
+
+pub fn App.with_door_width(app: App, feet: f64) -> Outcome fails { Refusal } {
+    let metric = app.design.plan.metric
+    let .Some(wall) = app.wall else { fail nothing() }
+    let .Some(index) = app.picked_link() else { fail nothing() }
+    let least = house.mm(600.0)
+    let most = (wall.from.distance(wall.to) - 0.4).min(house.mm(4000.0))
+    if feet < least - house.EPSILON || feet > most + house.EPSILON { fail refused("Use a width from ${house.short_length(least, metric)} to ${house.short_length(most, metric)}.") }
+    let plan = app.design.plan.clone()
+    plan.links[index].door.width = (feet * 3048.0).round().to_i32()
+    let outcome = app.design.with_door_placed(plan, index)?
+    let link = outcome.plan.links[index]
+    if outcome.plan.space(link.a) is .Some(a) && outcome.plan.space(link.b) is .Some(b) && outcome.plan.door(a, b, link.door) is .Some(door) {
+        if (door.width - feet).abs() > house.mm(0.06) { fail refused("This width does not fit on the landing.") }
+    }
+    outcome
 }
 
 fn keeps_landing(plan: house.Plan, room: house.Space, door: Option<house.Door>) -> bool {
@@ -291,6 +308,7 @@ pub fn App.accept(mut app: App, outcome: Outcome) -> bool {
 pub fn App.refuse(mut app: App, refusal: Refusal) { if refusal.text != "" { app.warn(refusal.text) } }
 
 fn App.pick_room(mut app: App, id: i32) {
+    app.message = .None
     match app.tool {
         .Swap(from) if from != id => {
             let .Some(next) = app.design.plan.with_rooms_swapped(from, id) else { return app.warn("The stairs must align, and a parking bay must fit a car.") }

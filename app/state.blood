@@ -71,6 +71,7 @@ pub enum Hold {
     Pan(house.Point)
     PressLand(house.Point)
     MoveRoom
+    MoveDoor(u64)
     ResizeRoom(Grip)
     DrawRoom(house.Kind)
     NewRoom(house.Kind)
@@ -113,6 +114,7 @@ pub enum Field {
     RoomDepth
     RoomArea
     RoomName
+    DoorWidth
     PlanName
     PlaceName
 }
@@ -133,7 +135,6 @@ pub struct Message {
 
 pub struct Trial {
     pub action: Action
-    pub area: house.Rect
     pub result: Option<Outcome>
 }
 
@@ -166,6 +167,7 @@ pub struct App {
     pub design: Design
     pub aside: Design = Design { plan: house.Plan {} }
     pub idea: Option<Idea> = .None
+    pub screen: Screen = .Plan
     pub page: Page = .Land
     pub tool: Tool = .Select
     pub question: Option<Question> = .None
@@ -175,6 +177,8 @@ pub struct App {
     pub added: Option<i32> = .None
     pub alternative: i32 = 0
     pub layouts: Layouts = Layouts {}
+    pub derived: Derived = Derived {}
+    pub motion: Motion = Motion {}
     pub drag: Option<Drag> = .None
     pub trial: Option<Trial> = .None
     pub entry: Option<Entry> = .None
@@ -185,12 +189,15 @@ pub struct App {
     pub touch: bool = false
     pub time: f64 = 0.0
     pub pointer: Option<house.Point> = .None
+    pub hovering: Option<Action> = .None
+    pub hovering_since: f64 = 0.0
     pub targets: Vec<Target> = []
     pub scroll: f64 = 0.0
     pub scroll_limit: f64 = 0.0
     pub sound: Option<Sound> = .None
     pub draft: Draft = .Unsaved
     pub kept: bool = false
+    pub opening: bool = false
 }
 
 pub fn Design.room(d: Design) -> Option<u64> {

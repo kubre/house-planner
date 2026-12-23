@@ -29,6 +29,7 @@ fn App.press_target(mut app: App, target: Target, at: house.Point) needs { windo
             app.drag_to(at)
         }
         .Land(.PickEdge(.Gap(side))) if app.plan_area().contains(at) => app.begin(.Gap(side), at)
+        .Room(.DragDoor) => if app.picked_link() is .Some(link) { app.begin(.MoveDoor(link), at) }
         .Room(.Add(kind)) if app.tool is .Select | .Pan | .AddRoom => app.begin(.NewRoom(kind), at)
         action => app.act(action)
     }
@@ -38,13 +39,18 @@ fn App.press_plan(mut app: App, at: house.Point) {
     let editing = app.idea is .Some(_) || app.page == .Rooms
     let linking = app.tool is .Link(_) | .Swap(_)
     if app.tool is .Balcony { .. } { app.tool = .Select }
-    if app.wall_at(at) is .Some(wall) {
-        app.pick_room(wall.room)
-        app.wall = if wall.other is .Some(_) { .Some(wall) } else { .None }
-        return app.begin(.ResizeRoom(Grip.along(wall.side)), at)
+    let wall = app.wall_at(at)
+    if wall is .Some(shared) && shared.other is .Some(_) && app.preferences.shared_walls {
+        app.pick_room(shared.room)
+        app.wall = .Some(shared)
+        return app.begin(.ResizeRoom(Grip.along(shared.side)), at)
     }
     if editing && !linking && app.design.room() is .Some(i) {
         if grip_at(app.view().rect(app.design.plan.spaces[i].bounds), at) is .Some(grip) { return app.begin(.ResizeRoom(grip), at) }
+    }
+    if wall is .Some(free) && free.other is .None {
+        app.pick_room(free.room)
+        return app.begin(.ResizeRoom(Grip.along(free.side)), at)
     }
     if !editing {
         let hold: Hold = if app.edge_at(at) is .Some(edge) { edge.hold(app.page) } else { .PressLand(app.design.camera.offset) }
@@ -86,6 +92,7 @@ fn App.pull(mut app: App, mut drag: Drag, at: house.Point) {
         .NewRoom(kind) => app.pull_new_room(mut drag, kind, at)
         .DrawRoom(kind) => app.pull_drawn_room(mut drag, kind, at)
         .MoveRoom | .ResizeRoom(_) => app.pull_room(mut drag, at, across / drag.view.scale, down / drag.view.scale)
+        .MoveDoor(link) => app.pull_door(drag, link, (if app.wall is .Some(wall) && wall.side.upright() { down } else { across }) / drag.view.scale)
         .Gap(_) | .PlotWidth(_) | .PlotDepth(_) | .Notch | .Proportions(_) => app.pull_plot(mut drag, pulled_plot(drag, at))
     }
 }
@@ -169,6 +176,30 @@ fn App.pull_plot(mut app: App, mut drag: Drag, plot: house.Plot) {
     }
     app.design.plan = next
     app.design.floor = std.num.min(drag.floor, app.design.plan.floors - 1)
+}
+
+fn App.pull_door(mut app: App, drag: Drag, index: u64, distance: f64) {
+    let wall = app.wall ?? return
+    let before = drag.before
+    let link = before.links[index]
+    let a = before.space(link.a) ?? return
+    let b = before.space(link.b) ?? return
+    let door = before.door(a, b, link.door) ?? return
+    let length = wall.from.distance(wall.to)
+    let upright = door.side.upright()
+    let landing = (a.kind == .Stairs && upright != (a.facing() % 2 == 1)) || (b.kind == .Stairs && upright != (b.facing() % 2 == 1))
+    let margin = door.width * 0.5 + (if landing { 0.2f64 } else { 0.36 }).min((length - door.width) * 0.5)
+    if length <= 2.0 * margin + house.EPSILON { return }
+    let share = house.limit((wall.from.distance(door.center) + distance - margin) / (length - 2.0 * margin), 0.0, 1.0)
+    app.design.plan.links[index].door.position = .Some((share * 1000.0).round().to_i32())
+}
+
+fn App.drop_door(mut app: App, index: u64, move shown: house.Plan) {
+    if shown == app.design.plan { return }
+    let wall = app.wall
+    let outcome = app.design.with_door_placed(shown, index) catch { refusal => return app.refuse(refusal) }
+    let _ = app.accept(outcome)
+    app.wall = wall
 }
 
 fn App.pull_room(mut app: App, mut drag: Drag, at: house.Point, dx: f64, dy: f64) {
@@ -262,6 +293,7 @@ pub fn App.release(mut app: App, at: house.Point) needs { window.Storage, std.sy
         }
         .DrawRoom(kind) => if drag.ghost is .Some(bounds) { app.place_room(kind, bounds) }
         .MoveRoom | .ResizeRoom(_) => app.drop_room(drag, shown)
+        .MoveDoor(link) => app.drop_door(link, shown)
         .PressLand(_) | .Pan(_) => {}
         _ => {
             if app.change(shown) { app.design.floor = floor }
@@ -313,22 +345,12 @@ fn App.click(mut app: App, drag: Drag, at: house.Point) needs { window.Storage, 
             }
             app.place_room(kind, spot)
         }
-        .PlotWidth(_) => app.pick_edge(.Width, at)
-        .PlotDepth(_) => app.pick_edge(.Depth, at)
-        .Notch => app.pick_edge(.Notch, at)
-        .Gap(side) => app.pick_edge(.Gap(side), at)
+        .PlotWidth(side) | .PlotDepth(side) => app.pick_edge(.Edge(side))
+        .Notch => app.pick_edge(.Notch)
+        .Gap(side) => app.pick_edge(.Gap(side))
         .PressLand(_) => app.click_land(drag.view.to_plan(at), at)
         _ => {}
     }
-}
-
-fn App.pick_edge(mut app: App, edge: EdgePick, at: house.Point) {
-    if app.design.plan.plot.is_flat() && edge is .Width | .Depth {
-        app.type_into(if edge == .Width { .Width } else { .Depth })
-        return
-    }
-    app.edge = .Some(edge)
-    app.edge_anchor = at
 }
 
 fn App.click_land(mut app: App, p: house.Point, at: house.Point) {

@@ -4,7 +4,7 @@ namespace app
 pub enum Switch { Grid, Furniture, Sizes, InsideSizes, FloorBelow, SharedWalls, EqualGaps, Limits, Silent, RoomActions, FloorActions }
 
 @derive(Copy, Eq)
-pub enum EdgePick { Width, Depth, Notch, Gap(house.Side) }
+pub enum EdgePick { Width, Depth, Edge(house.Side), Notch, Gap(house.Side) }
 
 @derive(Copy, Eq)
 pub enum LandAction {
@@ -23,6 +23,7 @@ pub enum LandAction {
     Gap { side: house.Side, feet: f64 }
     StepGap { side: house.Side, wider: bool }
     PickEdge(EdgePick)
+    LeaveSpace(house.Side)
     Mode(house.SetbackMode)
     Form(house.HouseForm)
     SharedSide(house.Side)
@@ -50,7 +51,8 @@ pub enum RoomAction {
     Swap
     ShowWall(i32)
     ToggleDoor
-    MoveDoor(i32)
+    MoveDoor(Option<i32>)
+    DragDoor
     StepDoorWidth { wider: bool }
     UsualDoorWidth
     DoorType(house.DoorType)
@@ -85,14 +87,24 @@ pub enum FloorAction {
 }
 
 @derive(Copy, Eq)
+pub enum ReviewAction { Open(Option<u64>), Fix(u64), FixAll }
+
+@derive(Copy, Eq, std.Show)
+pub enum Screen { Plan, Model, Walk, Measure, Details, Sheets, Review, Plans, Places, Ideas, Export, Site, Exterior, Floors, Interior(i32) }
+
+@derive(Copy, Eq)
 pub enum Action {
+    Open(Screen)
+    Review(ReviewAction)
     Dismiss
     Confirm
+    StartOver
     Undo
     Redo
     ShowPage(Page)
     CloseSelection
     SaveVersion
+    OpenFile
     UseTool(Tool)
     Toggle(Switch)
     UseMetres(bool)

@@ -14,3 +14,6 @@ pub const HOVER: canvas.Color = canvas.Color { argb: 0xffeaf0f3 }
 pub const DISABLED: canvas.Color = canvas.Color { argb: 0xffbcc7c1 }
 pub const DARK: canvas.Color = canvas.Color { argb: 0xff202c37 }
 pub const GLOW: canvas.Color = canvas.Color { argb: 0xff69d8ce }
+pub const FIELD: canvas.Color = canvas.Color { argb: 0xfffafbf9 }
+pub const FIELD_EDGE: canvas.Color = canvas.Color { argb: 0xffd9e1dc }
+pub const CAUTION: canvas.Color = canvas.Color { argb: 0xffd88c3d }

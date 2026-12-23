@@ -1,22 +1,20 @@
 namespace app
 
-pub fn main() needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Clock } {
-    let args = std.os.args()
-    let text = std.sys.Fs.read_text(args[0]) catch { _ => return std.sys.Stdio.eprintln("cannot read") }
-    let plan = house.Plan.opened(text) catch { _ => return std.sys.Stdio.eprintln("cannot open") }
-    let floor = (std.text.parse_i64(args[2]) ?? 0).to_i32()
-    let ui = Ui { canvas: canvas.Canvas.new(1000, 900), width: 1000.0, height: 900.0 }
-    let area = house.rect(0.0, 0.0, 1000.0, 900.0)
-    let scale = (900.0 / plan.plot.width).min(800.0 / plan.plot.depth())
-    let view = View.fitted(area, plan.plot, scale, area.center())
-    let timer = std.time.Timer.start()
-    for _ in 0..20 {
-        ui.canvas.restart()
-        ui.fill(area, BACKGROUND)
-        ui.draw_ground(plan, floor, view, floor == 0)
-        ui.draw_plot_lines(plan.plot, view)
-        ui.draw_floor(plan, floor, view)
+fn options() -> window.Options {
+    let mark = canvas.Canvas.new(256, 256)
+    drawings.symbols.draw_mark(mut mark, 0.0, 0.0, 256.0)
+    window.Options { title: "House Planner", identifier: "in.kubre.houseplanner", width: 1280.0, height: 800.0, minimum_width: 900.0, minimum_height: 640.0, icon: mark.image.pixels }
+}
+
+pub fn main() needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock } {
+    let folder = window.application_folder("House Planner")
+    provide { window.Host, window.Storage.Folder(folder) } {
+        let planner = Planner.new()
+        planner.app.open_draft()
+        planner.app.open_session()
+        window.run(options(), mut planner, { mut p, event, mut w => p.receive(event, mut w) }, { mut p, mut pixels, frame, mut w => p.present(mut pixels, frame, mut w) }) catch {
+            window.Unavailable { reason } => std.sys.Stdio.eprintln(reason)
+        }
+        planner.app.close()
     }
-    std.sys.Stdio.eprintln("${timer.elapsed_ns().to_f64() / 20000000.0} ms")
-    std.sys.Fs.write_atomic(args[1], ui.canvas.image.png()) catch { _ => std.sys.Stdio.eprintln("cannot write") }
 }

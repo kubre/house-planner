@@ -1,0 +1,15 @@
+namespace app
+
+fn App.open(mut app: App, screen: Screen) {
+    if screen == .Plan {
+        app.screen = .Plan
+        return
+    }
+    app.tell("${screen} is not in this version yet.")
+}
+
+fn App.review(mut app: App, action: ReviewAction) { app.open(.Review) }
+
+fn App.draw_site(app: App, mut ui: Ui, view: View) {}
+
+fn App.roof_page(app: App, mut ui: Ui, mut c: Column) { app.floors_page(mut ui, mut c) }

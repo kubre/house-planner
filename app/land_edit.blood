@@ -151,7 +151,11 @@ pub fn App.change_plot(mut app: App, plot: house.Plot) -> bool {
 
 pub fn App.land(mut app: App, action: LandAction) {
     match action {
-        .PickEdge(edge) => { app.edge = if app.edge == .Some(edge) { .None } else { .Some(edge) } }
+        .PickEdge(edge) => app.pick_edge(edge)
+        .LeaveSpace(side) => {
+            app.show_page(.Rules)
+            app.edge = .Some(.Gap(side))
+        }
         .Mode(mode) => app.set_mode(mode)
         .StepLimit { limit, up } => if stepped_limit(app.design.plan, limit, up) is .Some(value) { app.set_limit(limit, value) }
         .Form(form) => {

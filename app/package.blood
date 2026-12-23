@@ -4,7 +4,7 @@ Package {
     deps: [
         Dep { name: "house", source: .Path { path: "../house" } }
         Dep { name: "canvas", source: .Path { path: "../canvas" } }
-        Dep { name: "window", source: .Path { path: "../window" } }
+        Dep { name: "window", source: .Path { path: "../window" }, allow_ffi: true }
         Dep { name: "drawings", source: .Path { path: "../drawings" } }
     ]
 }

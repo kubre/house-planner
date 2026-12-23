@@ -1,0 +1,39 @@
+namespace app
+
+const SOUND_RATE: u32 = 44100
+
+@derive(Copy)
+priv struct Note { start: f64, length: f64, pitch: f64, fall: f64 = 0.0, volume: f64 }
+
+fn Sound.notes(sound: Sound) -> Vec<Note> {
+    match sound {
+        .Step => [Note { start: 0.0, length: 0.03, pitch: 1500.0, volume: 0.045 }]
+        .Place => [Note { start: 0.0, length: 0.09, pitch: 250.0, fall: 95.0, volume: 0.16 }, Note { start: 0.0, length: 0.02, pitch: 1900.0, volume: 0.03 }]
+        .Done => [
+            Note { start: 0.0, length: 0.28, pitch: 523.25, volume: 0.07 }
+            Note { start: 0.09, length: 0.3, pitch: 659.25, volume: 0.07 }
+            Note { start: 0.18, length: 0.45, pitch: 783.99, volume: 0.07 }
+        ]
+        .Stop => [Note { start: 0.0, length: 0.13, pitch: 150.0, fall: 60.0, volume: 0.2 }, Note { start: 0.07, length: 0.16, pitch: 118.0, fall: 40.0, volume: 0.16 }]
+    }
+}
+
+fn Note.add_to(note: Note, mut samples: [f32]) {
+    let rate = SOUND_RATE.to_f64()
+    let first = (note.start * rate).ceil().to_u64()
+    for i in first..std.num.min(samples.len(), ((note.start + note.length) * rate).ceil().to_u64()) {
+        let t = i.to_f64() / rate - note.start
+        let share = t / note.length
+        let phase = 2.0 * std.f64.PI * (note.pitch * t - note.fall * t * share * 0.5)
+        samples[i] += (note.volume * phase.sin() * (t / 0.002).min(1.0) * (1.0 - share) * (-3.0 * share).exp()).to_f32()
+    }
+}
+
+pub fn Sound.samples(sound: Sound) -> Vec<f32> {
+    let notes = sound.notes()
+    let end = 0.0f64
+    for note in notes { end = end.max(note.start + note.length) }
+    let samples: Vec<f32> = Vec.filled((end * SOUND_RATE.to_f64()).to_u64(), 0.0)
+    for note in notes { note.add_to(mut samples) }
+    samples
+}

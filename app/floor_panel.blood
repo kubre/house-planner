@@ -1,0 +1,152 @@
+namespace app
+
+const HOUSE_KINDS: [house.Kind; 15] = [.Hall, .Kitchen, .Bedroom, .Dining, .Bath, .Stairs, .Parking, .Garden, .Balcony, .Office, .Gym, .Terrace, .Utility, .Passage, .Custom]
+const FLAT_KINDS: [house.Kind; 12] = [.Hall, .Kitchen, .Bedroom, .Dining, .Bath, .Balcony, .Office, .Gym, .Utility, .Passage, .Custom, .Cutout]
+
+fn Ui.picture_tile(mut ui: Ui, r: house.Rect, plan: house.Plan, floor: i32, title: str, active: bool, action: Action) {
+    let lit = active || ui.hovers(r)
+    ui.fill(r, if lit { ACCENT_LIGHT } else { PAPER }, 5.0)
+    ui.miniature_floor(plan, house.rect(r.x + 4.0, r.y + 4.0, r.w - 8.0, r.h - (if title == "" { 8.0 } else { 28.0 })), floor)
+    ui.frame(r, if lit { ACCENT } else { EDGE }, if active { 2.4 } else if lit { 1.8 } else { 1.2 }, 5.0)
+    if title != "" { ui.words(title, r.mid_x(), r.bottom() - 12.0, Words { size: 12.5, color: if lit { ACCENT } else { INK }, bold: true, align: 0.5, fit: r.w - 6.0 }) }
+    if active {
+        let mark = house.point(r.right() - 13.0, r.y + 13.0)
+        ui.dot(mark, 9.0, ACCENT)
+        ui.icon(.Check, mark, PAPER, 12.0)
+    }
+    ui.target(r, action)
+}
+
+fn App.floor_tiles(app: App, mut ui: Ui, mut c: Column) {
+    let choices = app.derived.choices
+    if choices.is_empty() {
+        ui.words(if app.design.plan.plot.is_flat() { "Too small for these. Add rooms yourself." } else { "Nothing fits around these stairs." }, c.x, c.y + 12.0, Words { size: 13.0, color: MUTED, fit: c.w })
+        return c.skip(34.0)
+    }
+    let row = house.Rect {}
+    for i in 0..choices.len() {
+        if i % 2 == 0 { row = c.take(98.0, 6.0) }
+        ui.picture_tile(row.cell(i % 2, 2, 8.0), choices[i].plan, app.design.floor, choices[i].title, false, .Floor(choices[i].action))
+    }
+    c.skip(6.0)
+}
+
+fn App.other_layouts(app: App, mut ui: Ui, mut c: Column) {
+    if app.movable_rooms().len() < 2 { return }
+    let layouts = app.layouts
+    ui.words("Other layouts", c.x, c.y + 13.0, Words { size: 15.0, bold: true })
+    if layouts.options.len() == LAYOUT_CHOICES || layouts.skipped > 0 { ui.button(house.rect(c.right() - 84.0, c.y - 4.0, 84.0, 34.0), .Floor(.MoreLayouts), Button { title: "More", icon: .Some(.Rotate) }) }
+    c.skip(36.0)
+    if layouts.options.is_empty() {
+        ui.words(if layouts.kept.is_empty() { "No other layout fits here." } else { "Nothing else fits. Unlock a room." }, c.x, c.y + 10.0, Words { size: 13.0, color: MUTED, fit: c.w })
+        return c.skip(46.0)
+    }
+    let row = house.Rect {}
+    for i in 0..layouts.options.len() {
+        if i % 2 == 0 { row = c.take(96.0, 8.0) }
+        ui.picture_tile(row.cell(i % 2, 2, 8.0), layouts.options[i], app.design.floor, "", layouts.chosen == .Some(i), .Floor(.OtherLayout(i)))
+    }
+    ui.words("Lock a room on the plan to keep it.", c.x, c.y + 8.0, Words { size: 13.0, color: MUTED, fit: c.w })
+    c.skip(44.0)
+}
+
+fn App.kind_tile(app: App, mut ui: Ui, r: house.Rect, kind: house.Kind) {
+    let traits = kind.traits()
+    let active = app.tool == .Place(kind)
+    let hover = ui.hovers(r)
+    if active || hover { ui.fill(r, if active { ACCENT_LIGHT } else { BACKGROUND }, 5.0) }
+    let scale = ((r.h - 27.0) / traits.depth).min((r.w - 22.0) / traits.width)
+    let picture = house.Rect.around(house.point(r.mid_x(), r.mid_y() - 10.0), scale * traits.width, scale * traits.depth)
+    ui.fill(picture, canvas.rgb(traits.fill), 2.0)
+    drawings.symbols.draw_sample(mut ui.canvas, kind, picture, scale, 0)
+    if kind == .Custom { ui.canvas.dash(3.0, 3.0) }
+    ui.frame(picture, if active || hover { ACCENT } else { canvas.rgb(0x8b999e) }, 1.0, 2.0)
+    ui.canvas.solid()
+    ui.words(kind.label(), r.mid_x(), r.bottom() - 11.0, Words { size: 12.5, color: if hover { ACCENT } else { INK }, bold: hover || active, align: 0.5, fit: r.w - 3.0 })
+    ui.target(r, .Room(.Add(kind)))
+}
+
+fn App.kind_tiles(app: App, mut ui: Ui, mut c: Column) {
+    let kinds: Vec<house.Kind> = if app.design.plan.plot.is_flat() { [kind for kind in FLAT_KINDS] } else { [kind for kind in HOUSE_KINDS] }
+    let stride = house.limit((app.height - HEADER_HEIGHT - 260.0) / 5.0, 66.0, 89.0)
+    let row = house.Rect {}
+    for i in 0..kinds.len() {
+        if i % 3 == 0 { row = c.take(stride - 3.0, 3.0) }
+        app.kind_tile(mut ui, row.cell(i % 3, 3, 0.0), kinds[i])
+    }
+    c.skip(12.0)
+}
+
+fn App.choose_kind_page(app: App, mut ui: Ui, mut c: Column, title: str) {
+    ui.title(c, title)
+    c.skip(45.0)
+    if app.tool is .Divide { .. } { ui.button(c.take(39.0, 8.0), .Room(.TurnDivision), Button { title: "Turn the dividing wall", icon: .Some(.Rotate) }) }
+    app.kind_tiles(mut ui, mut c)
+}
+
+fn App.add_page(app: App, mut ui: Ui, mut c: Column) {
+    let flat = app.design.plan.plot.is_flat()
+    let floor = app.design.floor
+    ui.title(c, "Add a space", 112.0)
+    if !flat { ui.button(house.rect(c.right() - 95.0, c.y - 3.0, 95.0, 34.0), .Toggle(.FloorActions), Button { title: "Floors", icon: .Some(.Floor) }) }
+    c.skip(45.0)
+    if floor > 0 && !app.design.plan.has_stairs_from(floor - 1) { ui.button(c.take(36.0, 7.0), .Floor(.AddStairs { lower: floor - 1 }), Button { title: "Connect floors", icon: .Some(.Stair), active: true }) }
+    if app.design.has_rooms(floor) {
+        ui.button(c.take(36.0, 10.0), .Toggle(.FloorActions), Button { title: "Other layouts", icon: .Some(.Plot) })
+    } else {
+        ui.words(if flat { "Ready-made flats" } else { "Ready-made floors" }, c.x, c.y + 7.0, Words { size: 13.0, color: MUTED, bold: true })
+        c.skip(22.0)
+        app.floor_tiles(mut ui, mut c)
+        ui.words("Or one space at a time", c.x, c.y + 7.0, Words { size: 13.0, color: MUTED, bold: true })
+        c.skip(22.0)
+    }
+    app.kind_tiles(mut ui, mut c)
+    ui.divide(mut c, 28.0)
+    ui.check(c.x, c.y, c.w, "Draw to size", app.tool == .Draw, .UseTool(if app.tool == .Draw { .Select } else { .Draw }))
+    c.skip(32.0)
+    if !flat { ui.button(c.take(36.0, 12.0), .Open(.Ideas), Button { title: "House ideas", icon: .Some(.Home) }) }
+}
+
+fn App.floors_page(app: App, mut ui: Ui, mut c: Column) {
+    let plan = app.design.plan
+    let floor = app.design.floor
+    let flat = plan.plot.is_flat()
+    let furnished = app.design.has_rooms(floor)
+    ui.title(c, if flat { "Ready-made flats" } else { "Floors" }, 112.0)
+    ui.button(house.rect(c.right() - 95.0, c.y - 3.0, 95.0, 34.0), .Toggle(.FloorActions), Button { title: "Spaces", icon: .Some(.Add), active: true })
+    c.skip(45.0)
+    if furnished { app.other_layouts(mut ui, mut c) }
+    ui.words(if flat { "Replace these rooms" } else if furnished { "Replace this floor" } else { "Ready-made floors" }, c.x, c.y + 7.0, Words { size: 13.0, color: MUTED, bold: true })
+    c.skip(22.0)
+    app.floor_tiles(mut ui, mut c)
+    if flat { return ui.button(c.take(36.0, 9.0), .Floor(.Clear), Button { title: "Clear all rooms", icon: .Some(.Trash) }) }
+    if furnished {
+        ui.divide(mut c, 15.0)
+        ui.button(c.take(35.0, 8.0), .Floor(.Arrange), Button { title: "Fit rooms", icon: .Some(.Plot) })
+    }
+    ui.pair(c.take(38.0, 7.0), .Floor(.Add), Button { title: "Add floor", icon: .Some(.Add), look: .Solid }, .Open(.Floors), Button { title: "All floors" })
+    if !plan.spaces.is_empty() { ui.pair(c.take(36.0, 9.0), .Floor(.Copy), Button { title: "Copy floor", icon: .Some(.Copy) }, .Floor(.Terrace), Button { title: if plan.roof_floor() is .None { "Add roof" } else { "Roof" }, icon: .Some(.Stair) }) }
+    let occupied: f64 = 0.0
+    for room in plan.spaces { if room.floor == floor { occupied += plan.plot.area_inside_setbacks(room) } }
+    ui.words("Free on this floor", c.x, c.y + 10.0, Words { size: 13.0, color: MUTED, bold: true })
+    ui.words(house.area_text((plan.plot.available_area() - occupied).max(0.0), plan.metric), c.right(), c.y + 10.0, Words { color: ACCENT, bold: true, align: 1.0 })
+    c.skip(38.0)
+    ui.button(c.take(36.0, 9.0), .Floor(.Clear), Button { title: "Clear floor", icon: .Some(.Trash) })
+    if plan.floors > 1 { ui.button(c.take(36.0, 9.0), .Floor(.Delete), Button { title: "Remove this floor", icon: .Some(.Minus) }) }
+    ui.button(c.take(36.0, 24.0), .StartOver, Button { title: "Start with an empty plot", icon: .Some(.File) })
+}
+
+pub fn App.rooms_page(app: App, mut ui: Ui, mut c: Column) {
+    let room: Option<house.Space> = if app.design.room() is .Some(i) { .Some(app.design.plan.spaces[i].clone()) } else { .None }
+    match app.tool {
+        .Replace => return app.choose_kind_page(mut ui, mut c, "Change type")
+        .Divide { .. } => return app.choose_kind_page(mut ui, mut c, "Split room")
+        .AddAt(_) => return app.choose_kind_page(mut ui, mut c, "Add here")
+        .Balcony { side, depth_mm } => if room is .Some(picked) { return app.balcony_page(mut ui, mut c, picked, side, depth_mm) }
+        _ => {}
+    }
+    if room is .Some(picked) { return app.room_page(mut ui, mut c, picked) }
+    if app.preferences.floor_actions { return app.floors_page(mut ui, mut c) }
+    if app.design.plan.roof_floor() == .Some(app.design.floor) { return app.roof_page(mut ui, mut c) }
+    app.add_page(mut ui, mut c)
+}

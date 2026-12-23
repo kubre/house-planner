@@ -1,0 +1,243 @@
+namespace app
+
+const GOOD: canvas.Color = canvas.Color { argb: 0xff217a4b }
+
+fn design_title(kind: house.Kind) -> str {
+    match kind {
+        .Kitchen => "Kitchen design"
+        .Bath => "Toilet & bath"
+        .Garden => "Garden design"
+        .Parking => "Parking layout"
+        .Gym => "Gym equipment"
+        .Balcony | .Terrace => "Outdoor furniture"
+        _ => "Furnish room"
+    }
+}
+
+fn Ui.size_basis(mut ui: Ui, r: house.Rect, inside: bool) {
+    ui.button(r, .Toggle(.InsideSizes), Button { active: inside, tip: if inside { "Measure to outer faces and partition centres" } else { "Measure inside the walls" } })
+    ui.words(if inside { "Inside" } else { "Plan size" }, r.mid_x() - 8.0, r.mid_y(), Words { size: 12.5, color: ACCENT, bold: true, align: 0.5, fit: r.w - 25.0 })
+    ui.icon(.Rotate, house.point(r.right() - 12.0, r.mid_y()), ACCENT, 14.0)
+}
+
+fn App.room_size(app: App, mut ui: Ui, r: house.Rect, field: Field, shown: str, tip: str) {
+    if app.is_typing(field) { return app.field(mut ui, r, field, shown) }
+    ui.fill(r, if ui.hovers(r) { ACCENT_LIGHT } else { BACKGROUND }, 3.0)
+    ui.frame(r.inset(0.5), if ui.hovers(r) { ACCENT } else { EDGE }, 1.0, 3.0)
+    ui.words(shown, r.mid_x(), r.mid_y(), Words { size: 12.5, color: ACCENT, bold: true, align: 0.5, fit: r.w - 5.0 })
+    ui.target(r, .Type(field), tip)
+}
+
+fn App.room_sizes(app: App, mut ui: Ui, r: house.Rect, room: house.Space) {
+    let metric = app.design.plan.metric
+    let size = measured_room(app.design.plan, room, app.preferences.inside_sizes)
+    let w = (r.w - 22.0) * 0.327
+    app.room_size(mut ui, house.rect(r.x, r.y, w, r.h), .RoomWidth, house.short_length(size.w, metric), "Set room width")
+    ui.words("×", r.x + w + 8.0, r.mid_y(), Words { size: 13.0, color: MUTED, bold: true, align: 0.5 })
+    app.room_size(mut ui, house.rect(r.x + w + 16.0, r.y, w, r.h), .RoomDepth, house.short_length(size.h, metric), "Set room depth")
+    let left = r.x + 2.0 * w + 22.0
+    app.room_size(mut ui, house.rect(left, r.y, r.right() - left, r.h), .RoomArea, house.area_text(size.area(), metric), "Set room area")
+}
+
+fn App.room_heading(app: App, mut ui: Ui, mut c: Column, room: house.Space) {
+    let plan = app.design.plan
+    let measured = room.is_enclosed() || room.kind.is_deck()
+    let title = c.take(35.0)
+    if app.is_typing(.RoomName) {
+        app.field(mut ui, house.rect(title.x, title.y - 6.0, title.w - 44.0, 40.0), .RoomName, room.title())
+    } else {
+        let w = title.w - (if measured { 136.0 } else { 60.0 })
+        ui.words(room.title(), title.x, title.y + 14.0, Words { size: 18.0, bold: true, fit: w })
+        ui.target(house.rect(title.x, title.y, w, 30.0), .Type(.RoomName))
+        if measured { ui.size_basis(house.rect(title.right() - 127.0, title.y - 3.0, 86.0, 34.0), app.preferences.inside_sizes) }
+    }
+    ui.button(house.rect(title.right() - 34.0, title.y - 3.0, 34.0, 34.0), .CloseSelection, Button { icon: .Some(.Close) })
+    let use = plan.room_use(room)
+    if room.kind == .Parking && !room.bounds.fits_car() {
+        ui.line_of(mut c, if plan.metric { "Car needs at least 2.44 × 4.58 m here." } else { "Car needs at least 8 × 15 ft here." }, WARNING, true)
+    } else if plan.misfit(room) is .Some(misfit) {
+        ui.line_of(mut c, misfit.name(), WARNING, true)
+        use = house.RoomUse {}
+    } else if app.preferences.room_actions {
+        let note = if !measured { plan.floor_title(room.floor) } else {
+            let other = if app.preferences.inside_sizes { room.bounds } else { plan.clear_inside(room) }
+            "${if app.preferences.inside_sizes { "Plan size" } else { "Clear inside" }}    ${house.short_length(other.w, plan.metric)} × ${house.short_length(other.h, plan.metric)}"
+        }
+        ui.line_of(mut c, note, MUTED, false)
+    }
+    c.skip(12.0)
+    if use.text == "" { return }
+    ui.use_mark(house.point(c.x + 7.0, c.y - 2.0), use.good)
+    ui.words(use.text, c.x + 22.0, c.y - 2.0, Words { color: if use.good { GOOD } else { WARNING }, bold: true, fit: c.w - 22.0 })
+    c.skip(23.0)
+}
+
+fn Ui.line_of(mut ui: Ui, mut c: Column, text: str, color: canvas.Color, bold: bool) {
+    ui.words(text, c.x, c.y + 14.0, Words { size: if bold { 14.0 } else { 13.0 }, color, bold, fit: c.w })
+    c.skip(24.0)
+}
+
+pub fn Ui.use_mark(mut ui: Ui, at: house.Point, good: bool) {
+    ui.dot(at, 7.0, if good { GOOD } else { WARNING })
+    if good { ui.icon(.Check, at, PAPER, 10.0) } else { ui.words("!", at.x, at.y, Words { size: 11.0, color: PAPER, bold: true, align: 0.5 }) }
+}
+
+fn App.stair_links(app: App, mut ui: Ui, mut c: Column, stairs: house.Space) {
+    let plan = app.design.plan
+    let next = c.take(36.0, 5.0)
+    if stairs.floor == plan.floors - 1 { ui.button(next, .Floor(.Add), Button { title: "Add floor above", icon: .Some(.Add) }) }
+    else if plan.flight(stairs, .Above) is .Some(_) { ui.button(next, .Floor(.Show(stairs.floor + 1)), Button { title: "Go to floor above", icon: .Some(.Floor) }) }
+    else { ui.button(next, .Floor(.AddStairs { lower: stairs.floor }), Button { title: "Connect floor above", icon: .Some(.Stair), look: .Solid }) }
+    if plan.flight(stairs, .Below) is .Some(_) { ui.button(c.take(36.0, 5.0), .Floor(.Show(stairs.floor - 1)), Button { title: "Go to floor below", icon: .Some(.Floor) }) }
+    let row = c.take(36.0, 8.0)
+    ui.button(row.cell(0, 2, 12.0), .Room(.OpenWalls), Button { title: if stairs.wall_free { "Add walls" } else { "Remove walls" }, active: stairs.wall_free })
+    ui.button(row.cell(1, 2, 12.0), .Open(.Interior(stairs.id)), Button { title: "Stairs in 3D", icon: .Some(.Cube) })
+}
+
+fn Ui.style_swatches(mut ui: Ui, mut c: Column, room: house.Space) {
+    ui.words("Style", c.x, c.y + 9.0, Words { bold: true })
+    ui.button(house.rect(c.right() - 117.0, c.y - 6.0, 117.0, 30.0), .Floor(.Style(room.decor.palette)), Button { title: "Whole home", icon: .Some(.Home), tip: "Use this style in every room" })
+    c.skip(32.0)
+    let row = c.take(34.0, 15.0)
+    let palettes = house.Palette.values()
+    for i in 0..palettes.len() {
+        let palette = palettes[i]
+        let r = row.cell(i, palettes.len(), 6.0)
+        let active = room.decor.palette == palette
+        let materials = palette.materials()
+        let bands = [palette.style_for(room.kind).floor.color(), materials.cabinet, materials.textile]
+        ui.canvas.save()
+        ui.canvas.rect(r.x, r.y, r.w, r.h, 6.0)
+        ui.canvas.clip()
+        for j in 0..3u64 { ui.fill(house.rect(r.x + j.to_f64() * r.w / 3.0, r.y, r.w / 3.0 + 0.5, r.h), canvas.rgb(bands[j])) }
+        ui.canvas.restore()
+        ui.frame(r, if active { ACCENT } else if ui.hovers(r) { INK } else { EDGE }, if active { 2.6 } else { 1.2 }, 6.0)
+        ui.target(r, .Room(.Style(palette)), palette.style_label())
+    }
+}
+
+fn shares_wall(room: house.Space, other: house.Space) -> bool {
+    room.floor == other.floor && room.id != other.id && (room.is_enclosed() || other.is_enclosed()) && room.bounds.shared_length(other.bounds) >= 2.0 - house.EPSILON
+}
+
+fn App.wall_rows(app: App, mut ui: Ui, mut c: Column, room: house.Space) {
+    let plan = app.design.plan
+    let first = true
+    for other in plan.spaces {
+        if !shares_wall(room, other) { continue }
+        let shared = room.bounds.shared_wall(other.bounds) ?? continue
+        if first {
+            ui.rule(c.x, c.y, c.w)
+            ui.words(if plan.plot.is_flat() { "Inside walls" } else { "Shared walls" }, c.x, c.y + 20.0, Words { bold: true })
+            c.skip(35.0)
+            first = false
+        }
+        let state = if plan.link_position(room.id, other.id) is .Some(i) { if plan.links[i].door.kind == .NoPartition { "No wall" } else { "Doorway" } } else { "Wall" }
+        let r = c.take(36.0)
+        if ui.hovers(r) { ui.fill(r, ACCENT_LIGHT, 3.0) }
+        ui.words(shared.side.title(), r.x + 4.0, r.y + 18.0, Words { size: 12.0, color: MUTED, fit: 44.0 })
+        ui.words(other.title(), r.x + 53.0, r.y + 18.0, Words { size: 13.0, bold: true, fit: r.w - 143.0 })
+        ui.words(state, r.right() - 23.0, r.y + 18.0, Words { size: 12.0, color: ACCENT, bold: true, align: 1.0, fit: 65.0 })
+        ui.line(house.point(r.right() - 13.0, r.y + 14.0), house.point(r.right() - 9.0, r.y + 18.0), ACCENT, 1.6)
+        ui.line(house.point(r.right() - 9.0, r.y + 18.0), house.point(r.right() - 13.0, r.y + 22.0), ACCENT, 1.6)
+        ui.target(r, .Room(.ShowWall(other.id)), "Edit this wall or doorway")
+    }
+    if !first { c.skip(10.0) }
+}
+
+fn App.link_rows(app: App, mut ui: Ui, mut c: Column, room: house.Space) {
+    let plan = app.design.plan
+    for link in plan.links {
+        if !link.joins(room.id) { continue }
+        let other = plan.space(link.other(room.id)) ?? continue
+        if room.kind != .Stairs && shares_wall(room, other) { continue }
+        let r = c.take(33.0)
+        let jump = house.rect(r.x, r.y, r.w - 34.0, 32.0)
+        if ui.hovers(jump) { ui.fill(jump, ACCENT_LIGHT, 7.0) }
+        ui.target(jump, .Room(.Follow(other.id)), "Go to this space")
+        ui.dot(house.point(r.x + 7.0, r.y + 16.0), 5.0, canvas.rgb(other.kind.traits().ink))
+        ui.words(other.title(), r.x + 21.0, r.y + 16.0, Words { size: 13.0, bold: true, fit: r.w - 111.0 })
+        ui.words(plan.level_name(other.floor), r.right() - 36.0, r.y + 16.0, Words { size: 12.0, color: MUTED, align: 1.0 })
+        ui.button(house.rect(r.right() - 28.0, r.y + 2.0, 28.0, 28.0), .Room(.Unlink(other.id)), Button { icon: .Some(.Close), look: .Plain, tip: "Remove connection" })
+    }
+}
+
+fn Ui.pair(mut ui: Ui, r: house.Rect, left: Action, a: Button, right: Action, b: Button) {
+    ui.button(r.cell(0, 2, 12.0), left, a)
+    ui.button(r.cell(1, 2, 12.0), right, b)
+}
+
+fn App.more_actions(app: App, mut ui: Ui, mut c: Column, room: house.Space) {
+    ui.pair(c.take(32.0, 17.0), .Room(.Resize { grow: false }), Button { title: "Smaller", icon: .Some(.Minus), look: .Plain }, .Room(.Resize { grow: true }), Button { title: "Bigger", icon: .Some(.Add), look: .Plain })
+    ui.check(c.x, c.y, c.w, "Resize adjacent rooms", app.preferences.shared_walls, .Toggle(.SharedWalls))
+    c.skip(26.0)
+    let linking = app.tool is .Link(_)
+    ui.button(c.take(35.0, 4.0), .Room(.Link), Button { title: if linking { "Cancel connection" } else { "Connect rooms" }, icon: .Some(.Link), active: linking })
+    app.link_rows(mut ui, mut c, room)
+    ui.pair(c.take(35.0, 3.0), .Room(.ShowKinds), Button { title: "Change type", icon: .Some(.Plot), look: .Plain }, .Type(.RoomName), Button { title: "Rename", icon: .Some(.Pencil), look: .Plain })
+    if room.kind != .Stairs {
+        let swapping = app.tool is .Swap(_)
+        ui.pair(c.take(35.0, 3.0), .Room(.Divide), Button { title: "Split room", icon: .Some(.Plot), look: .Plain }, .Room(.Swap), Button { title: if swapping { "Cancel swap" } else { "Swap" }, icon: .Some(.Rotate), look: .Plain, active: swapping })
+        if room.kind.is_enclosed() && !app.design.plan.plot.is_flat() {
+            ui.button(c.take(35.0, 3.0), .Room(.OpenWalls), Button { title: if room.wall_free { "Restore all walls" } else { "Remove all walls" }, look: .Plain, active: room.wall_free })
+        }
+    }
+    c.skip(8.0)
+    ui.divide(mut c, 10.0)
+    ui.button(c.take(36.0, 8.0), .Room(.Remove), Button { title: "Delete space", icon: .Some(.Trash), look: .Plain })
+}
+
+pub fn App.room_page(app: App, mut ui: Ui, mut c: Column, room: house.Space) {
+    let plan = app.design.plan
+    app.room_heading(mut ui, mut c, room)
+    if room.kind == .Stairs { app.stair_section(mut ui, mut c, room) }
+    app.room_sizes(mut ui, c.take(34.0, 13.0), room)
+    match room.kind {
+        .Stairs => if app.preferences.room_actions { app.stair_links(mut ui, mut c, room) }
+        .Cutout => {
+            c.skip(6.0)
+            ui.note(mut c, "Not part of your flat. Rooms cannot use this space.", 13.0, MUTED)
+            c.skip(6.0)
+        }
+        _ => {
+            ui.button(c.take(38.0, 15.0), .Open(.Interior(room.id)), Button { title: design_title(room.kind), icon: .Some(.Cube), look: .Solid, tip: "Or double-click the room" })
+            if room.kind.is_enclosed() {
+                c.skip(3.0)
+                ui.style_swatches(mut c, room)
+            }
+            if room.floor > 0 && room.is_enclosed() && plan.plot.shape == .Rectangle {
+                c.skip(-8.0)
+                ui.button(c.take(38.0, 15.0), .Room(.Balcony), Button { title: "Balcony", icon: .Some(.Add) })
+            }
+            app.wall_rows(mut ui, mut c, room)
+        }
+    }
+    c.skip(2.0)
+    ui.divide(mut c, 10.0)
+    ui.pair(c.take(35.0, 3.0), .Room(.Turn), Button { title: "Rotate", icon: .Some(.Rotate), look: .Plain }, .Toggle(.RoomActions), Button { title: "More", icon: .Some(.More), look: .Plain, active: app.preferences.room_actions })
+    if app.preferences.room_actions || app.tool is .Swap(_) | .Link(_) { app.more_actions(mut ui, mut c, room) }
+}
+
+const METRE_DEPTHS: [(i32, str); 5] = [(1000, "1 m"), (1250, "1.25 m"), (1500, "1.5 m"), (1750, "1.75 m"), (2000, "2 m")]
+const FOOT_DEPTHS: [(i32, str); 5] = [(1067, "3′ 6″"), (1219, "4′"), (1448, "4′ 9″"), (1676, "5′ 6″"), (1981, "6′ 6″")]
+
+pub fn App.balcony_page(app: App, mut ui: Ui, mut c: Column, room: house.Space, side: house.Side, depth_mm: i32) {
+    let plan = app.design.plan
+    let metric = plan.metric
+    ui.words("Balcony", c.x, c.y + 15.0, Words { size: 17.0, bold: true })
+    ui.button(house.rect(c.right() - 38.0, c.y - 4.0, 38.0, 37.0), .Room(.Balcony), Button { icon: .Some(.Close), look: .Plain })
+    ui.choices(house.rect(c.x, c.y + 59.0, c.w, 38.0), [Choice { title: s.title(), action: .Room(.BalconySide(s)), active: s == side } for s in [house.Side.Front, .Left, .Back, .Right]], 4.0)
+    ui.choices(house.rect(c.x, c.y + 102.0, c.w, 38.0), [Choice { title: depth.1.clone(), action: .Room(.BalconyDepth(depth.0)), active: depth.0 == depth_mm } for depth in if metric { METRE_DEPTHS } else { FOOT_DEPTHS }], 3.0)
+    let placement = plan.place_balcony(room, side, depth_mm) catch { fault => {
+        ui.words(fault.name(), c.x, c.y + 163.0, Words { size: 13.0, color: WARNING, bold: true, fit: c.w })
+        return
+    } }
+    if plan.plot.setback_mode == .Ignore { ui.words("No rules", c.x, c.y + 44.0, Words { size: 12.0, color: MUTED }) }
+    else if placement.warning { ui.words("Outside balcony limits", c.x, c.y + 44.0, Words { size: 13.0, color: WARNING, bold: true, fit: c.w }) }
+    else { ui.words("Keep ${house.length_text(placement.clearance, metric)} from the plot edge", c.x, c.y + 44.0, Words { size: 12.0, color: MUTED, fit: c.w }) }
+    let shortens = placement.recess > house.EPSILON
+    let note = if shortens { "Takes ${house.length_text(placement.recess, metric)} from the room" } else if placement.projection > house.EPSILON { "${house.length_text(placement.projection, metric)} past the building line" } else { "" }
+    ui.words(note, c.x, c.y + 162.0, Words { size: 13.0, bold: true, fit: c.w })
+    ui.button(house.rect(c.x, c.y + 182.0, c.w, 41.0), .Room(.AddBalcony), Button { title: if shortens { "Shorten room & add balcony" } else { "Add balcony" }, icon: .Some(.Add), look: .Solid })
+    c.skip(228.0)
+}

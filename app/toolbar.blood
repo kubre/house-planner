@@ -1,0 +1,218 @@
+namespace app
+
+const BAR_LINE: canvas.Color = canvas.Color { argb: 0xff495560 }
+
+fn Ui.command(mut ui: Ui, r: house.Rect, action: Action, b: Button) {
+    let hover = b.enabled && ui.hovers(r)
+    if b.look == .Solid { ui.fill(r, if hover { canvas.rgb(0x9aeae0) } else { GLOW }, 3.0) }
+    else if b.active || hover { ui.fill(r, if b.active { canvas.rgb(0x344653) } else { canvas.rgb(0x30404c) }, 2.0) }
+    if b.active { ui.fill(house.rect(r.x, r.bottom() - 2.0, r.w, 2.0), GLOW) }
+    let color = if !b.enabled { canvas.rgb(0x697784) } else if b.look == .Solid { canvas.rgb(0x132d34) } else if b.active || hover { PAPER } else { canvas.rgb(0xe1e8eb) }
+    let shift = if b.title != "" && b.icon is .Some(_) { (canvas.text_width(b.title, 13.0, true) + 6.0) * 0.5 } else { 0.0 }
+    if b.icon is .Some(icon) { ui.icon(icon, house.point(r.mid_x() - shift, r.mid_y()), if b.active { GLOW } else { color }, 17.0) }
+    if b.title != "" { ui.words(b.title, r.mid_x() + (if b.icon is .Some(_) { 11.0 } else { 0.0 }), r.mid_y(), Words { size: 13.0, color, bold: true, align: 0.5, fit: r.w - (if b.icon is .Some(_) { 29.0 } else { 8.0 }) }) }
+    if b.enabled { ui.target(r, action, b.tip) }
+}
+
+fn App.draw_plan_name(app: App, mut ui: Ui, r: house.Rect) {
+    if r.w < 90.0 { return }
+    let name = app.design.plan.name
+    if app.is_typing(.PlanName) { return app.field(mut ui, r, .PlanName, name) }
+    ui.words(name, r.x + 6.0, 23.0, Words { color: PAPER, bold: true, fit: r.w - 29.0 })
+    ui.icon(.Pencil, house.point(r.x + 18.0 + canvas.text_width(name, 14.0, true).min(r.w - 29.0), 23.0), EDGE, 15.0)
+    ui.target(r, .Type(.PlanName), "Rename plan")
+}
+
+fn Ui.command_bar(mut ui: Ui) {
+    ui.fill(house.rect(0.0, 0.0, ui.width, HEADER_HEIGHT), DARK)
+    drawings.symbols.draw_mark(mut ui.canvas, 8.0, 5.0, 36.0)
+}
+
+fn Ui.bar_line(mut ui: Ui, x: f64) { ui.line(house.point(x, 12.0), house.point(x, 34.0), BAR_LINE) }
+
+fn Ui.strip(mut ui: Ui, r: house.Rect) {
+    ui.fill(r, PAPER)
+    ui.rule(r.x, r.y + 0.5, r.w)
+    ui.rule(r.x, r.bottom() - 0.5, r.w)
+}
+
+fn App.draw_commands(app: App, mut ui: Ui) {
+    let w = ui.width
+    ui.command_bar()
+    ui.command(house.rect(48.0, 6.0, 94.0, 34.0), .Open(.Plans), Button { title: "My plans", icon: .Some(.File) })
+    ui.bar_line(149.0)
+    let left = (w * 0.5 - 141.0).max(282.0)
+    app.draw_plan_name(mut ui, house.rect(160.0, 6.0, (left - 168.0).min(240.0), 34.0))
+    let slot: f64 = if w >= 1060.0 { 94.0 } else { 76.0 }
+    ui.command(house.rect(left, 0.0, slot, 46.0), .Open(.Plan), Button { title: "Plan", icon: .Some(.Plot), active: app.screen is .Plan })
+    ui.command(house.rect(left + slot, 0.0, slot, 46.0), .Open(.Model), Button { title: "3D", icon: .Some(.Cube), active: app.screen is .Model })
+    ui.command(house.rect(left + 2.0 * slot, 0.0, slot, 46.0), .Open(.Walk), Button { title: "Walk", icon: .Some(.Eye) })
+    let x = left + 3.0 * slot + 8.0
+    if !app.design.plan.spaces.is_empty() {
+        ui.command(house.rect(x, 6.0, 40.0, 34.0), .Review(.Open(.None)), Button { icon: .Some(.Check), tip: "Check plan" })
+        ui.badge(house.point(x + 31.0, 14.5), app.derived.review.concerns.len())
+    }
+    ui.command(house.rect(x + 40.0, 6.0, 40.0, 34.0), .Open(.Details), Button { icon: .Some(.File), tip: "Plan details, sizes and construction" })
+    ui.command(house.rect(w - 273.0, 6.0, 34.0, 34.0), .Undo, Button { icon: .Some(.Undo), enabled: !app.design.past.is_empty(), tip: "Undo" })
+    ui.command(house.rect(w - 237.0, 6.0, 34.0, 34.0), .Redo, Button { icon: .Some(.Redo), enabled: !app.design.future.is_empty(), tip: "Redo" })
+    ui.bar_line(w - 197.0)
+    if app.draft == .Unavailable && w - 273.0 - x >= 178.0 { ui.words("Not saved", w - 283.0, 23.0, Words { size: 12.0, color: canvas.rgb(0xffb27b), bold: true, align: 1.0 }) }
+    let kept = app.kept && app.draft != .Unavailable
+    ui.command(house.rect(w - 188.0, 6.0, 86.0, 34.0), .SaveVersion, Button { title: if kept { "Saved" } else { "Save" }, icon: .Some(if kept { .Check } else { .Save }), look: if kept { .Plain } else { .Solid }, tip: "Save a version in My plans" })
+    ui.command(house.rect(w - 98.0, 6.0, 90.0, 34.0), .Open(.Export), Button { title: "Export", icon: .Some(.Export) })
+}
+
+fn Ui.badge(mut ui: Ui, at: house.Point, count: u64) {
+    if count == 0 { return }
+    let r = house.Rect.around(at, (canvas.text_width("$count", 11.0, true) + 9.0).max(17.0), 17.0)
+    ui.fill(r, canvas.rgb(0xe0703a), 8.5)
+    ui.words("$count", at.x, at.y, Words { size: 11.0, color: PAPER, bold: true, align: 0.5 })
+}
+
+fn Ui.tab(mut ui: Ui, r: house.Rect, title: str, action: Action, active: bool, tip: str = "") {
+    ui.button(r, action, Button { title: title.clone(), look: .Plain, active, tip: tip.clone() })
+    if active { ui.fill(house.rect(r.x, 85.0, r.w, 3.0), ACCENT) }
+}
+
+fn App.needs_rules_attention(app: App) -> bool {
+    let plot = app.design.plan.plot
+    plot.has_short_setback() || (plot.setback_mode == .Warn && rules.exceeded_limit(app.design.plan) is .Some(_)) || (plot.setback_mode != .Ignore && app.derived.breaks_rules)
+}
+
+fn App.draw_tabs(app: App, mut ui: Ui) {
+    let left = app.panel_width()
+    ui.strip(house.rect(0.0, HEADER_HEIGHT, left, 42.0))
+    let site = app.screen is .Site
+    if app.design.plan.plot.is_flat() {
+        ui.tab(house.rect(0.0, 47.0, left * 0.5, 39.0), "Flat", .ShowPage(.Land), app.page != .Rooms)
+        return ui.tab(house.rect(left * 0.5, 47.0, left * 0.5, 39.0), "Rooms", .ShowPage(.Rooms), app.page == .Rooms)
+    }
+    let slot = (left - 20.0) * 0.25
+    ui.tab(house.rect(0.0, 47.0, slot, 39.0), "Land", .ShowPage(.Land), !site && app.page == .Land)
+    ui.tab(house.rect(slot, 47.0, slot + 16.0, 39.0), "Rules", .ShowPage(.Rules), !site && app.page == .Rules)
+    if app.needs_rules_attention() { ui.dot(house.point(slot * 2.0 + 10.0, 54.0), 3.0, CAUTION) }
+    ui.tab(house.rect(slot * 2.0 + 16.0, 47.0, slot, 39.0), "Roads", .Open(.Site), site, "Roads, neighbours, yard and sun")
+    ui.tab(house.rect(slot * 3.0 + 16.0, 47.0, slot + 4.0, 39.0), "Rooms", .ShowPage(.Rooms), !site && app.page == .Rooms)
+}
+
+fn App.draw_floor_tabs(app: App, mut ui: Ui) {
+    let plan = app.design.plan
+    let area = app.plan_area()
+    let add_width: f64 = 36.0
+    let roof_width: f64 = if !plan.spaces.is_empty() && plan.roof_floor() is .None { 92.0 } else { 0.0 }
+    let floors = plan.floors.to_f64()
+    let slot = ((area.w - 214.0 - add_width - roof_width) / floors).min(96.0)
+    let many = slot < 50.0 || plan.floors > 7
+    let tabs_width = if many { 242.0 } else { floors * slot }
+    ui.card(house.rect(area.x + 5.0, 49.0, tabs_width + add_width + roof_width + 6.0, 38.0))
+    let x = area.x + 6.0
+    if many { ui.floor_stepper(house.rect(x, 51.0, 236.0, 32.0), plan, app.design.floor) } else {
+        for i in 0..plan.floors {
+            let name = plan.level_name(i)
+            let short = if i == 0 { "G" } else { "$i" }
+            ui.button(house.rect(x + i.to_f64() * slot, 51.0, slot - 3.0, 32.0), .Floor(.Show(i)), Button { title: if slot < 63.0 { short } else { name.clone() }, look: .Plain, active: app.design.floor == i, tip: name })
+        }
+    }
+    ui.button(house.rect(x + tabs_width, 51.0, add_width - 4.0, 32.0), .Floor(.Add), Button { icon: .Some(.Add), look: .Plain, tip: "Add a floor" })
+    if roof_width > 0.0 { ui.button(house.rect(x + tabs_width + add_width, 51.0, roof_width - 4.0, 32.0), .Floor(.Terrace), Button { title: "Roof", icon: .Some(.Stair), look: .Plain, tip: "Add the roof, with stairs up to it" }) }
+}
+
+pub fn Ui.floor_stepper(mut ui: Ui, r: house.Rect, plan: house.Plan, floor: i32) {
+    ui.button(house.rect(r.x, r.y, 34.0, r.h), .Floor(.Show(floor - 1)), Button { icon: .Some(.Minus), look: .Plain, enabled: floor > 0, tip: "Go down one floor" })
+    ui.button(house.rect(r.x + 38.0, r.y, r.w - 76.0, r.h), .Open(.Floors), Button { title: plan.floor_title(floor), look: .Plain, active: true, tip: "Choose a floor" })
+    ui.button(house.rect(r.right() - 34.0, r.y, 34.0, r.h), .Floor(.Show(floor + 1)), Button { icon: .Some(.Add), look: .Plain, enabled: floor < plan.floors - 1, tip: "Go up one floor" })
+}
+
+fn App.draw_plan_header(app: App, mut ui: Ui) {
+    let plan = app.design.plan
+    let area = app.plan_area()
+    if app.tool is .AddAt(_) && app.page != .Rooms { return }
+    let flat = plan.plot.is_flat()
+    if app.page == .Rooms {
+        if !flat { app.draw_floor_tabs(mut ui) }
+        let busy = app.design.selected is .Some(_) || app.tool is .Replace | .Divide { .. } || app.preferences.floor_actions
+        if busy { ui.button(house.rect(ui.width - 118.0, 54.0, 106.0, 32.0), .ShowPage(.Rooms), Button { title: "Add room", icon: .Some(.Add), look: .Solid }) }
+        return
+    }
+    ui.strip(house.rect(area.x, HEADER_HEIGHT, area.w, 42.0))
+    let land = app.page == .Land
+    let total = "${house.number_text(app.value(.Area), 3)} ${area_unit(plan.metric)}"
+    let hint = if flat { "Drag an edge or type the size. Click a side to share its wall." }
+        else if plan.spaces.is_empty() { if land { "Click or drag an edge to reshape your land" } else { "$total of land  ·  Click or drag an edge to leave space outside" } }
+        else if land { "$total  ·  Click or drag an edge" }
+        else { "${if plan.plot.has_estimates() { "≈ " } else { "" }}${house.area_text(plan.plot.buildable_area(), plan.metric)} inside setbacks" }
+    let crowded = !flat && !plan.spaces.is_empty()
+    ui.words(hint, area.mid_x(), 67.0, Words { size: 13.0, color: if crowded { ACCENT } else { MUTED }, bold: true, align: 0.5, fit: area.w - (if crowded { 330.0 } else { 40.0 }) })
+    if !crowded { return }
+    let next = (app.design.floor + 1) % plan.floors
+    ui.button(house.rect(area.x + 9.0, 51.0, 112.0, 32.0), if plan.floors > 1 { .Floor(.Show(next)) } else { .ShowPage(.Rooms) }, Button { title: plan.level_name(app.design.floor), icon: .Some(.Floor), look: .Plain, tip: if plan.floors > 1 { "View the next floor" } else { "Edit rooms" } })
+    ui.button(house.rect(ui.width - 139.0, 51.0, 130.0, 32.0), .Open(.Ideas), Button { title: "House ideas", icon: .Some(.Home), look: .Plain })
+}
+
+fn App.draw_view_tools(app: App, mut ui: Ui) {
+    let plan = app.design.plan
+    let area = app.plan_area()
+    if app.page == .Rooms && (app.edge is .Some(_) || app.tool is .AddAt(_)) { return }
+    let y = ui.height - 45.0
+    let rooms = app.page == .Rooms && !plan.spaces.is_empty()
+    ui.card(house.rect(area.x + 9.0, y - 4.0, if rooms { 286.0 } else { 190.0 }, 42.0))
+    let x = area.x + 14.0
+    ui.button(house.rect(x, y, 32.0, 34.0), .UseTool(.Select), Button { icon: .Some(.Arrow), look: .Plain, active: app.tool == .Select, tip: "Select" })
+    ui.button(house.rect(x + 36.0, y, 32.0, 34.0), .UseTool(.Pan), Button { icon: .Some(.Hand), look: .Plain, active: app.tool == .Pan, tip: "Pan" })
+    ui.button(house.rect(x + 80.0, y + 2.0, 99.0, 30.0), .Open(.Measure), Button { title: "Measure", icon: .Some(.Ruler), look: .Plain, tip: "Measure a size or distance" })
+    if rooms { app.draw_person_tool(mut ui, house.rect(area.x + 197.0, y, 93.0, 34.0)) }
+    let options: f64 = if app.design.floor > 0 { 5.0 } else { 4.0 }
+    let left = (ui.width - 193.0 - 39.0 * options).max(area.x + 302.0)
+    let span = ((ui.width - 189.0 - left) / options).min(39.0)
+    ui.card(house.rect(left - 3.0, y - 4.0, options * span + 6.0, 42.0))
+    app.draw_switches(mut ui, house.rect(left, y, span, 34.0))
+    if rooms && app.is_idle() && app.message is .None {
+        let gap = house.rect(area.x + 303.0, ui.height - 51.0, left - area.x - 314.0, 46.0)
+        app.draw_concern_bar(mut ui, if gap.w < 330.0 { house.rect(area.x + 12.0, ui.height - 103.0, area.w - 24.0, 46.0) } else { gap })
+    }
+    app.draw_zoom(mut ui, house.rect(ui.width - 176.0, y, 161.0, 34.0))
+}
+
+fn App.draw_person_tool(app: App, mut ui: Ui, r: house.Rect) {
+    if ui.hovers(r) { ui.fill(r, ACCENT_LIGHT, 4.0) }
+    ui.person(r.x + 15.0, r.bottom() - 4.0, 26.0, ACCENT)
+    ui.words(if app.design.plan.metric { "1.73 m" } else { "5′ 8″" }, r.x + 34.0, r.mid_y(), Words { size: 13.0, color: ACCENT, bold: true })
+    ui.target(r, .Open(.Walk), "Drag onto the plan to walk from that spot")
+}
+
+fn App.draw_switches(app: App, mut ui: Ui, first: house.Rect) {
+    let p = app.preferences
+    ui.button(first, .Toggle(.Grid), Button { icon: .Some(.Grid), look: .Plain, active: p.grid, tip: "Grid" })
+    ui.button(first.moved(first.w, 0.0), .Toggle(.Furniture), Button { icon: .Some(.Eye), look: .Plain, active: p.furniture, tip: "Furniture" })
+    ui.button(first.moved(first.w * 2.0, 0.0), .Toggle(.Sizes), Button { title: length_unit(app.design.plan.metric), look: .Plain, active: p.sizes, tip: "Show room sizes" })
+    let last: f64 = if app.design.floor > 0 { 4.0 } else { 3.0 }
+    if app.design.floor > 0 { ui.button(first.moved(first.w * 3.0, 0.0), .Toggle(.FloorBelow), Button { icon: .Some(.Floor), look: .Plain, active: p.floor_below, tip: "Floor below" }) }
+    ui.button(first.moved(first.w * last, 0.0), .Toggle(.Silent), Button { icon: .Some(.Sound), look: .Plain, active: !p.silent, tip: if p.silent { "Turn sound on" } else { "Turn sound off" } })
+}
+
+fn App.draw_zoom(app: App, mut ui: Ui, r: house.Rect) {
+    ui.card(house.rect(r.x - 5.0, r.y - 4.0, 171.0, 42.0))
+    ui.button(house.rect(r.x, r.y, 30.0, r.h), .ZoomOut, Button { icon: .Some(.Minus), look: .Plain })
+    ui.words("${house.number_text(app.design.camera.zoom * 100.0, 0)}%", r.x + 59.0, r.mid_y(), Words { size: 12.5, bold: true, align: 0.5 })
+    ui.button(house.rect(r.x + 86.0, r.y, 30.0, r.h), .ZoomIn, Button { icon: .Some(.Add), look: .Plain })
+    ui.line(house.point(r.x + 121.0, r.y + 5.0), house.point(r.x + 121.0, r.y + 29.0), EDGE)
+    ui.button(house.rect(r.x + 126.0, r.y, 33.0, r.h), .Fit, Button { icon: .Some(.Fit), look: .Plain, tip: "Fit plot" })
+}
+
+fn App.draw_gap_readout(app: App, mut ui: Ui, drag: Drag, side: house.Side) {
+    let plan = app.design.plan
+    let distance = house.length_text(plan.plot.setback(side), plan.metric)
+    let blocked = drag.refusal is .Some(_)
+    let name = if app.preferences.equal_gaps { "All sides" } else { side.title() }
+    let text = if blocked { "$distance is the last gap that fits" } else { "$name   ·   $distance      /      ${house.area_text(plan.plot.buildable_area(), plan.metric)} for your home" }
+    let area = app.plan_area()
+    ui.tag(text, house.point(area.mid_x(), area.bottom() - 46.0), (canvas.text_width(text, 15.0, true) + 42.0).min(area.w - 30.0), 45.0, 15.0, if blocked { WARNING } else { ACCENT })
+}
+
+pub fn App.draw_toolbar(app: App, mut ui: Ui) {
+    app.draw_commands(mut ui)
+    app.draw_tabs(mut ui)
+    if app.drag is .Some(drag) && drag.moved && drag.hold is .Gap(side) { return app.draw_gap_readout(mut ui, drag, side) }
+    app.draw_plan_header(mut ui)
+    app.draw_view_tools(mut ui)
+}

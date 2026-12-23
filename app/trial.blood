@@ -1,7 +1,101 @@
 namespace app
 
+pub fn App.hovered(app: App) -> Option<Target> {
+    if app.drag is .Some(_) { return .None }
+    app.target_at(app.pointer?)
+}
+
+fn App.outcome_of(app: App, action: Action) -> Option<Outcome> {
+    match action {
+        .Room(room) => .Some(app.room_outcome(room) catch { _ => return .None })
+        .Floor(.OtherLayout(index)) => .Some(Outcome { plan: app.layouts.choice(index)? })
+        .Floor(floor) => {
+            for choice in app.derived.choices { if choice.action == floor { return .Some(Outcome { plan: choice.plan.clone() }) } }
+            .None
+        }
+        _ => .None
+    }
+}
+
+fn App.previews(app: App, action: Action) -> bool {
+    match action {
+        .Room(.Add(_)) => !(app.tool is .Draw)
+        .Room(.Resize { .. }) | .Room(.StairSpot(_)) | .Floor(.OtherLayout(_)) | .Floor(.Layout(_)) | .Floor(.FlatLayout(_)) => true
+        _ => false
+    }
+}
+
+fn App.refresh_trial(mut app: App) {
+    let target = app.hovered()
+    let action: Option<Action> = if target is .Some(t) { .Some(t.action) } else { .None }
+    if app.hovering != action {
+        app.hovering = action
+        app.hovering_since = app.time
+    }
+    let wanted: Option<Action> = if app.is_idle() && target is .Some(t) && app.previews(t.action) { .Some(t.action) } else { .None }
+    let .Some(action) = wanted else {
+        app.trial = .None
+        return
+    }
+    if app.trial is .Some(trial) && trial.action == action { return }
+    let result = app.outcome_of(action)
+    app.trial = .Some(Trial { action, result })
+}
+
 pub fn App.sampled(mut app: App, action: Action) -> Option<Outcome> {
     let trial = std.mem.take(mut app.trial)?
     if trial.action != action { return .None }
     trial.result
+}
+
+pub struct Hint {
+    pub text: str
+    pub color: canvas.Color = INK
+}
+
+fn App.resize_hint(app: App, outcome: Outcome) -> str {
+    let plan = app.design.plan
+    let id = app.design.selected ?? 0
+    let .Some(before) = plan.space(id) else { return "" }
+    let .Some(after) = outcome.plan.space(id) else { return "" }
+    let inside = app.preferences.inside_sizes
+    "${before.title()}   ·   ${house.area_text(measured_room(plan, before, inside).area(), plan.metric)} → ${house.area_text(measured_room(outcome.plan, after, inside).area(), plan.metric)}   ·   Click to resize"
+}
+
+fn App.trial_hint(app: App, trial: Trial) -> Hint {
+    let .Some(outcome) = trial.result else {
+        return Hint { text: match trial.action {
+            .Room(.Resize { .. }) => "No room for this change. Try another layout."
+            .Room(.StairSpot(_)) => "No clear route here. Try another position."
+            .Room(.Add(_)) => "No room there. Try another spot or make a space smaller."
+            _ => "No space for this layout. Try another floor."
+        }, color: WARNING }
+    }
+    let plan = app.design.plan
+    let text = match trial.action {
+        .Room(.Resize { .. }) => app.resize_hint(outcome)
+        .Room(.StairSpot(_)) => "Click to move stairs on linked floors."
+        .Floor(.OtherLayout(_)) => "Click to use this layout. You can undo it."
+        .Floor(_) => "Click to use this floor. You can undo it."
+        _ => {
+            if outcome.moves_rooms(plan) { "Adding this will resize existing rooms." }
+            else if outcome.plan.spaces.len() > plan.spaces.len() + 1 { "Preview   ·   Stairs will connect to the floor below." }
+            else if outcome.plan.space(outcome.added ?? 0) is .Some(room) { "${room.title()}   ${house.short_length(room.bounds.w, plan.metric)} × ${house.short_length(room.bounds.h, plan.metric)}" }
+            else { "" }
+        }
+    }
+    Hint { text, color: ACCENT }
+}
+
+pub fn App.hint(app: App) -> Option<Hint> {
+    if app.trial is .Some(trial) {
+        let hint = app.trial_hint(trial)
+        if hint.text != "" { return .Some(hint) }
+    }
+    match app.tool {
+        .Link(_) => .Some(Hint { text: "Select another space on this floor or a different floor. Esc cancels." })
+        .Swap(_) => .Some(Hint { text: "Click the space to swap with. Esc cancels." })
+        .Place(kind) => .Some(Hint { text: "${kind.label()}  ·  Click to place or drag to set the size. Esc cancels." })
+        _ => .None
+    }
 }

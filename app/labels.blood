@@ -1,0 +1,211 @@
+namespace app
+
+const LINE: canvas.Color = canvas.Color { argb: 0xff697c74 }
+const LABEL_FIELD: canvas.Color = canvas.Color { argb: 0xebfffffc }
+
+fn Ui.dimension(mut ui: Ui, at: house.Point, length: f64, upright: bool, text: str) -> house.Rect {
+    ui.canvas.save()
+    ui.canvas.translate(at.x, at.y)
+    if upright {
+        ui.canvas.translate(0.0, length)
+        ui.canvas.rotate(-std.f64.PI * 0.5)
+    }
+    ui.canvas.draw_line(0.0, 0.0, length, 0.0, LINE, 1.0)
+    for x in [0.0f64, length] {
+        ui.canvas.draw_line(x, -6.0, x, 18.0, LINE, 1.0)
+        ui.canvas.draw_line(x - 3.0, 3.0, x + 3.0, -3.0, LINE, 1.4)
+    }
+    let w = canvas.text_width(text, 13.0, true) + 18.0
+    ui.fill(house.rect(length * 0.5 - w * 0.5, -12.0, w, 24.0), BACKGROUND, 6.0)
+    ui.words(text, length * 0.5, 0.0, Words { size: 13.0, bold: true, align: 0.5 })
+    ui.canvas.restore()
+    if upright { house.rect(at.x - 13.0, at.y + length * 0.5 - w * 0.5, 26.0, w) } else { house.rect(at.x + length * 0.5 - w * 0.5, at.y - 13.0, w, 26.0) }
+}
+
+pub fn App.draw_plot_sizes(app: App, mut ui: Ui, view: View) {
+    let plan = app.design.plan
+    let plot = plan.plot
+    let bounds = view.rect(plot.land())
+    let live = app.tool == .Select && app.question is .None
+    if plot.meets(.Back, .OpenLand) && !plot.is_marked(.Back) && !plot.is_short(.Back) {
+        let area = ui.dimension(house.point(bounds.x, bounds.y - 27.0), bounds.w, false, house.length_text(plot.width, plan.metric))
+        if live { ui.target(area, .Land(.PickEdge(.Width))) }
+    }
+    if plot.meets(.Left, .OpenLand) && !plot.is_marked(.Left) && !plot.is_short(.Left) {
+        let area = ui.dimension(house.point(bounds.x - 29.0, bounds.y), bounds.h, true, house.length_text(plot.depth(), plan.metric))
+        if live { ui.target(area, .Land(.PickEdge(.Depth))) }
+    }
+}
+
+fn tank_span(plan: house.Plan, floor: i32, side: house.Side) -> Option<house.Span> {
+    if floor > 0 { return .None }
+    let tank = plan.yard(side).tank?
+    let edge = plan.plot.site_edge(side)
+    let a = edge.at(tank.x, tank.y)
+    let b = edge.at(tank.right(), tank.y)
+    .Some(if side.upright() { house.span(a.y.min(b.y), a.y.max(b.y)) } else { house.span(a.x.min(b.x), a.x.max(b.x)) })
+}
+
+fn spans_in_gap(plan: house.Plan, floor: i32, side: house.Side, reach: f64) -> Vec<house.Span> {
+    let taken: Vec<house.Span> = []
+    if tank_span(plan, floor, side) is .Some(tank) { taken.push(tank) }
+    for room in plan.spaces { if room.floor == floor && plan.plot.gap_to(room.bounds, side) < reach { taken.push(room.bounds.wall(side)) } }
+    taken
+}
+
+fn blocking(taken: [house.Span], at: f64, half: f64) -> Option<house.Span> {
+    for span in taken { if span.end > span.start && at + half > span.start && at - half < span.end { return .Some(span) } }
+    .None
+}
+
+fn clear_place(taken: [house.Span], at: f64, half: f64, length: f64, scale: f64) -> Option<f64> {
+    if blocking(taken, at, half) is .None { return .Some(at) }
+    let best: Option<f64> = .None
+    let nearest = length
+    for forward in [false, true] {
+        let spot = at
+        for _ in 0..taken.len() + 1 {
+            let span = blocking(taken, spot, half) ?? break
+            spot = if forward { span.end + half + 6.0 / scale } else { span.start - half - 6.0 / scale }
+        }
+        if spot - half < -14.0 / scale || spot + half > length + 14.0 / scale || blocking(taken, spot, half) is .Some(_) || (spot - at).abs() >= nearest { continue }
+        nearest = (spot - at).abs()
+        best = .Some(spot)
+    }
+    best
+}
+
+pub fn App.draw_gap_labels(app: App, mut ui: Ui, plan: house.Plan, floor: i32, view: View) {
+    let plot = plan.plot
+    let scale = view.scale
+    for side in house.SIDES {
+        let gap = plot.setback(side)
+        if gap * scale < 16.0 { continue }
+        let length = if side.upright() { plot.depth() } else { plot.width }
+        let middle = length * 0.5
+        if plot.shape == .Corner && plot.cut.left == (side == .Left) && side.upright() { middle += plot.depth() * plot.cut.depth * (if plot.cut.front { -0.5 } else { 0.5 }) }
+        if plot.shape == .Corner && plot.cut.front == (side == .Front) && !side.upright() { middle += plot.width * plot.cut.width * (if plot.cut.left { 0.5 } else { -0.5 }) }
+        let place = clear_place(spans_in_gap(plan, floor, side, gap * 0.5 + 10.0 / scale), middle, 35.0 / scale, length, scale) ?? continue
+        let inward = gap * 0.5 + (if plot.shape == .Taper && side.upright() { plot.width * plot.cut.width * 0.25 } else { 0.0 })
+        let at = view.at(match side { .Back => house.point(place, inward), .Front => house.point(place, plot.depth() - inward), .Left => house.point(inward, place), .Right => house.point(plot.width - inward, place) })
+        app.draw_gap_label(mut ui, side, at, house.length_text(gap, plan.metric))
+    }
+}
+
+fn App.draw_gap_label(app: App, mut ui: Ui, side: house.Side, at: house.Point, text: str) {
+    let picked: Option<bool> = if app.tool is .Balcony { side: chosen, .. } { .Some(chosen == side) } else { .None }
+    let active = picked == .Some(true)
+    let w = canvas.text_width(text, 11.5, true) + 12.0
+    ui.canvas.save()
+    ui.canvas.translate(at.x, at.y)
+    if side.upright() { ui.canvas.rotate(-std.f64.PI * 0.5) }
+    ui.fill(house.rect(-w * 0.5, -9.0, w, 18.0), if active { ACCENT } else { canvas.rgb(0xf7f7ef).fade(0.9) }, 4.0)
+    ui.words(text, 0.0, 0.0, Words { size: 11.5, color: if active { PAPER } else if picked is .Some(_) { ACCENT } else { MUTED }, bold: true, align: 0.5 })
+    ui.canvas.restore()
+    if picked is .Some(_) {
+        ui.target(if side.upright() { house.rect(at.x - 17.0, at.y - w * 0.5, 34.0, w) } else { house.rect(at.x - w * 0.5, at.y - 17.0, w, 34.0) }, .Room(.BalconySide(side)))
+    }
+}
+
+fn label_share(room: house.Space) -> f64 {
+    let turns = room.facing()
+    if turns % 2 == 1 { return if room.kind == .Parking { 0.87 } else { 0.5 } }
+    let share: f64 = match room.kind {
+        .Hall => 0.79
+        .Parking => 0.87
+        .Bedroom | .Dining | .Office => 0.72
+        .Kitchen | .Bath | .Utility => 0.64
+        _ => 0.5
+    }
+    if turns == 2 { 1.0 - share } else { share }
+}
+
+pub struct RoomNote { pub text: str, pub color: canvas.Color = canvas.Color { argb: 0xff47535c }, pub lit: bool = false }
+
+pub fn App.room_note(app: App, plan: house.Plan, room: house.Space, selected: bool) -> Option<RoomNote> {
+    if plan.misfit(room) is .Some(misfit) { return .Some(RoomNote { text: misfit.name(), color: WARNING }) }
+    let measured = if selected { measured_room(plan, room, app.preferences.inside_sizes) } else { room.bounds }
+    if app.preferences.sizes { return .Some(RoomNote { text: measured.size(0).text(plan.metric) }) }
+    if selected { .Some(RoomNote { text: house.area_text(measured.area(), plan.metric) }) } else { .None }
+}
+
+pub fn Ui.room_label(mut ui: Ui, room: house.Space, view: View, note: Option<RoomNote>, furnished: bool) {
+    let r = view.rect(room.bounds)
+    if r.w < 28.0 || r.h < 20.0 { return }
+    let size = house.limit(view.scale * 1.05, 11.5, 14.0)
+    let name = room.title()
+    let name_width = canvas.text_width(name, size, true)
+    let y = r.y + r.h * (if furnished { label_share(room) } else { 0.5 })
+    let cramped = (r.w - 14.0) * size < 8.5 * name_width && (r.h - 14.0) * size >= 8.5 * name_width
+    if name_width + 10.0 > r.w && (name_width + 18.0 < r.h || cramped) {
+        let length = name_width.min(r.h - 14.0)
+        let margin = length * 0.5 + (if cramped { 7.0 } else { 9.0 })
+        ui.canvas.save()
+        ui.canvas.translate(r.mid_x(), house.limit(y, r.y + margin, r.bottom() - margin))
+        ui.canvas.rotate(-std.f64.PI * 0.5)
+        ui.fill(house.rect(-length * 0.5 - 7.0, -10.0, length + 14.0, 20.0), LABEL_FIELD, 1.0)
+        ui.words(name, 0.0, 0.0, Words { size, bold: true, align: 0.5, fit: length })
+        ui.canvas.restore()
+        return
+    }
+    let shown = if r.h > 51.0 && r.w > 58.0 { note } else { Option<RoomNote>.None }
+    let note_width = if shown is .Some(n) { canvas.text_width(n.text, 12.0) } else { 0.0 }
+    let width = (r.w - 6.0).min(name_width.max(note_width) + 18.0)
+    if (width - 8.0) * size < 8.5 * name_width { return }
+    let h = if shown is .Some(_) { 35.0 } else { 20.0 }
+    y = house.limit(y, r.y + h * 0.5 + 3.0, r.bottom() - h * 0.5 - 3.0)
+    let lit = if shown is .Some(n) { n.lit } else { false }
+    ui.fill(house.rect(r.mid_x() - width * 0.5, y - h * 0.5, width, h), if lit { canvas.rgb(0xfff2cf).fade(0.92) } else { LABEL_FIELD }, if lit { 4.0 } else { 1.0 })
+    ui.words(name, r.mid_x(), y - (if shown is .Some(_) { 7.5 } else { 0.0 }), Words { size, bold: true, align: 0.5, fit: width - 8.0 })
+    if shown is .Some(n) { ui.words(n.text, r.mid_x(), y + 8.0, Words { size: 12.0, color: n.color, bold: lit, align: 0.5, fit: width - 7.0 }) }
+}
+
+pub fn Ui.label_open_floor(mut ui: Ui, plan: house.Plan, floor: i32, view: View) {
+    let site = plan.plot.site()
+    let used: Option<house.Rect> = .None
+    for room in plan.spaces { if room.floor == floor { used = .Some(if used is .Some(r) { r.join(room.bounds) } else { room.bounds }) } }
+    let u = used ?? return
+    let around = [
+        house.rect(site.x, site.y, site.w, u.y - site.y)
+        house.rect(site.x, u.bottom(), site.w, site.bottom() - u.bottom())
+        house.rect(site.x, u.y, u.x - site.x, u.h)
+        house.rect(u.right(), u.y, site.right() - u.right(), u.h)
+    ]
+    for r in around {
+        let shown = view.rect(r)
+        if shown.w < 96.0 || shown.h < 26.0 { continue }
+        let roofed = plan.spaces.any({ below => below.floor == floor - 1 && below.is_enclosed() && below.bounds.contains(r.center()) })
+        ui.words(if roofed { "Roof below" } else { "Open below" }, shown.mid_x(), shown.mid_y(), Words { size: 12.5, color: MUTED, align: 0.5, fit: shown.w - 10.0 })
+    }
+}
+
+pub fn App.draw_grid(app: App, mut ui: Ui, view: View) {
+    let r = view.area
+    let metric = app.design.plan.metric
+    let interval = if metric { 1.0f64 } else { 5.0 }
+    let scale = view.scale / app.design.plan.unit()
+    while interval * scale < 44.0 { interval *= 2.0 }
+    while interval * scale > 132.0 { interval *= 0.5 }
+    let step = interval * scale
+    for part in [(step * 0.2, canvas.rgb(0xe9eef1)), (step, canvas.rgb(0xd9e1e6))] {
+        let x = r.x + (view.origin.x - r.x).rem_euclid(part.0)
+        while x < r.right() {
+            ui.fill(house.rect(x.floor(), r.y, 1.0, r.h), part.1)
+            x += part.0
+        }
+        let y = r.y + (view.origin.y - r.y).rem_euclid(part.0)
+        while y < r.bottom() {
+            ui.fill(house.rect(r.x, y.floor(), r.w, 1.0), part.1)
+            y += part.0
+        }
+    }
+    let x = r.x + 20.0
+    let y = r.bottom() - (if app.offers_ground() { 110.0 } else { 64.0 })
+    if r.w < 720.0 || view.origin.x < x + step + 47.0 { return }
+    ui.words("${house.number_text(interval, 3)} ${if metric { "m" } else { "ft" }}", x, y - 14.0, Words { size: 11.0, color: MUTED, bold: true })
+    for i in 0..5u64 {
+        let mark = house.rect(x + i.to_f64() * step * 0.2, y - 4.0, step * 0.2, 4.0)
+        ui.fill(mark, if i % 2 == 1 { PAPER } else { MUTED })
+        ui.frame(mark, MUTED, 0.8)
+    }
+}
