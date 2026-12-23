@@ -49,7 +49,7 @@ fn App.draw_commands(app: App, mut ui: Ui) {
     ui.command(house.rect(left + 2.0 * slot, 0.0, slot, 46.0), .Open(.Walk), Button { title: "Walk", icon: .Some(.Eye) })
     let x = left + 3.0 * slot + 8.0
     if !app.design.plan.spaces.is_empty() {
-        ui.command(house.rect(x, 6.0, 40.0, 34.0), .Review(.Open(.None)), Button { icon: .Some(.Check), tip: "Check plan" })
+        ui.command(house.rect(x, 6.0, 40.0, 34.0), .Review(.Open(.None)), Button { icon: .Some(.Check), active: app.screen is .Review, tip: "Check plan" })
         ui.badge(house.point(x + 31.0, 14.5), app.derived.review.concerns.len())
     }
     ui.command(house.rect(x + 40.0, 6.0, 40.0, 34.0), .Open(.Details), Button { icon: .Some(.File), tip: "Plan details, sizes and construction" })
@@ -166,7 +166,7 @@ fn App.draw_view_tools(app: App, mut ui: Ui) {
     let span = ((ui.width - 189.0 - left) / options).min(39.0)
     ui.card(house.rect(left - 3.0, y - 4.0, options * span + 6.0, 42.0))
     app.draw_switches(mut ui, house.rect(left, y, span, 34.0))
-    if rooms && app.is_idle() && app.message is .None {
+    if rooms && app.screen is .Plan && app.is_idle() && app.message is .None {
         let gap = house.rect(area.x + 303.0, ui.height - 51.0, left - area.x - 314.0, 46.0)
         app.draw_concern_bar(mut ui, if gap.w < 330.0 { house.rect(area.x + 12.0, ui.height - 103.0, area.w - 24.0, 46.0) } else { gap })
     }

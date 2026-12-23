@@ -93,7 +93,7 @@ fn wall_near(d: Design, at: house.Point, reach: f64) -> Option<WallPick> {
 
 pub fn App.wall_at(app: App, at: house.Point) -> Option<WallPick> {
     let editing = app.idea is .Some(_) || app.page == .Rooms
-    if !editing || app.tool != .Select || app.question is .Some(_) || app.drag is .Some(_) || !app.plan_area().contains(at) { return .None }
+    if !editing || !(app.tool is .Select | .AddAt(_)) || app.question is .Some(_) || app.drag is .Some(_) || !app.plan_area().contains(at) { return .None }
     let view = app.view()
     wall_near(app.design, view.to_plan(at), (if app.touch { 16.0 } else { 7.0 }) / view.scale)
 }

@@ -23,6 +23,7 @@ fn App.press_target(mut app: App, target: Target, at: house.Point) needs { windo
 
 fn App.press_workspace(mut app: App, at: house.Point, button: window.Button) {
     app.edge = .None
+    app.wall = .None
     if !app.plan_area().contains(at) { return }
     if app.tool == .Pan || button != .Left {
         let hold: Hold = .Pan(app.design.camera.offset)
@@ -36,6 +37,7 @@ fn App.press_plan(mut app: App, at: house.Point) {
     let editing = app.idea is .Some(_) || app.page == .Rooms
     let linking = app.tool is .Link(_) | .Swap(_)
     if app.tool is .Balcony { .. } { app.tool = .Select }
+    if app.press_roof(at) { return }
     let wall = app.wall_at(at)
     if wall is .Some(shared) && shared.other is .Some(_) && app.preferences.shared_walls {
         app.pick_room(shared.room)
@@ -293,7 +295,7 @@ pub fn App.release(mut app: App, at: house.Point) needs { window.Storage, std.sy
         .MoveRoom | .ResizeRoom(_) => app.drop_room(drag, shown)
         .MoveDoor(link) => app.drop_door(link, shown)
         .Gap(_) | .PlotWidth(_) | .PlotDepth(_) | .Notch | .Proportions(_) => {
-            if app.change(shown) { app.design.floor = floor }
+            if drag.before.on_plot(shown.plot) is .Some(next) && app.change(next) { app.design.floor = floor }
             if drag.refusal is .Some(refusal) { app.refuse(refusal) }
         }
         .PressLand(_) | .Pan(_) => {}

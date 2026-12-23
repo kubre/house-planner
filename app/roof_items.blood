@@ -1,13 +1,348 @@
 namespace app
 
-@derive(Copy, Eq)
-pub enum RoofAction { Close }
+const ROOF_ARTICLES: [(house.Article, str, str); 4] = [
+    (.WaterTank, "Water tank", "1,000 L")
+    (.TankTower, "Water tower", "1,000 L, raised")
+    (.SolarPanels, "Solar panels", "3 in a row")
+    (.SolarHeater, "Solar heater", "200 L hot water")
+]
+const SOLAR_PANEL_WIDTH: f64 = 1140.0 / 304.8
+const SOLAR_PANEL_KILOWATTS: f64 = 0.54
 
 @derive(Copy, Eq)
-pub enum RoofHold { Pan(house.Point) }
+pub enum RoofAction { Place(house.Article), Turn, Copy, Remove, Resize { more: bool }, CoverStairs }
 
-pub struct RoofView {}
+@derive(Copy, Eq)
+pub struct RoofPiece {
+    pub room: i32
+    pub index: u64
+}
 
-fn App.roof(mut app: App, action: RoofAction) { app.screen = .Plan }
+@derive(Copy, Eq)
+pub enum RoofHold { Piece(RoofPiece) }
 
-fn App.roof_page(app: App, mut ui: Ui, mut c: Column) { app.floors_page(mut ui, mut c) }
+pub struct RoofView { pub picked: Option<RoofPiece> = .None }
+
+pub struct RoofChange {
+    pub plan: house.Plan
+    pub picked: Option<RoofPiece> = .None
+}
+
+@derive(Copy)
+struct RoofItem {
+    piece: house.Fitting
+    bounds: house.Rect
+    facing: u64
+}
+
+pub fn App.shows_roof(app: App) -> bool { app.design.floor > 0 && app.design.plan.roof_floor() == .Some(app.design.floor) }
+
+fn roof_item(plan: house.Plan, at: RoofPiece) -> Option<RoofItem> {
+    let room = plan.space(at.room)?
+    let set = plan.fittings(room)
+    if room.kind != .Terrace || at.index >= set.pieces.len() { return .None }
+    let piece = set.pieces[at.index]
+    .Some(RoofItem { piece, bounds: room.bounds.placed(piece.bounds, room.facing()), facing: (room.facing() + piece.turn) % 4 })
+}
+
+fn App.picked_roof_item(app: App) -> Option<RoofItem> {
+    let at = app.roof_view.picked?
+    if app.shows_roof() { roof_item(app.design.plan, at) } else { .None }
+}
+
+pub fn App.roof_piece_at(app: App, at: house.Point) -> Option<RoofPiece> {
+    if app.page != .Rooms || !app.preferences.furniture || app.idea is .Some(_) || !app.shows_roof() { return .None }
+    let p = app.view().to_plan(at)
+    let plan = app.design.plan
+    for room in plan.spaces {
+        if room.floor != app.design.floor || room.kind != .Terrace || !room.bounds.contains(p) { continue }
+        let local = room.bounds.local(p, room.facing())
+        let set = plan.fittings(room)
+        let index = set.pieces.len()
+        while index > 0 {
+            index -= 1
+            if set.pieces[index].bounds.contains(local) { return .Some(RoofPiece { room: room.id, index }) }
+        }
+    }
+    .None
+}
+
+fn south_turn(plot: house.Plot) -> u64 {
+    let southern = plot.sun.latitude < 0.0 && plot.place == 0
+    let angle = (if southern { 0.0 } else { std.f64.PI }) + plot.sun.north * std.f64.PI / 180.0
+    let x = angle.sin()
+    let y = -angle.cos()
+    if x.abs() > y.abs() { if x < 0.0 { 1 } else { 3 } } else if y < 0.0 { 2 } else { 0 }
+}
+
+fn roof_corner(roof: house.Rect, stairs: house.Rect, toward: u64) -> house.Point {
+    let corner = house.point(if stairs.mid_x() < roof.mid_x() { roof.right() } else { roof.x }, if stairs.mid_y() < roof.mid_y() { roof.bottom() } else { roof.y })
+    match toward {
+        0 => corner.y = roof.bottom()
+        1 => corner.x = roof.x
+        2 => corner.y = roof.y
+        _ => corner.x = roof.right()
+    }
+    corner
+}
+
+@derive(Copy)
+struct RoofSpot { room: u64, bounds: house.Rect }
+
+fn free_roof_spot(plan: house.Plan, floor: i32, size: house.Size, margin: f64, landing: f64, toward: u64) -> Option<RoofSpot> {
+    let terraces = [i for i in 0..plan.spaces.len() if plan.spaces[i].floor == floor && plan.spaces[i].kind == .Terrace]
+    if terraces.is_empty() { return .None }
+    let roof = plan.spaces[terraces[0]].bounds
+    for i in terraces { roof = roof.join(plan.spaces[i].bounds) }
+    let stairs = house.Rect {}
+    for room in plan.spaces { if room.floor == floor && room.kind == .Stairs { stairs = room.bounds } }
+    let corner = roof_corner(roof, stairs, toward)
+    let taken = if stairs.w > 0.0 { stairs.inset(-landing) } else { stairs }
+    let best: Option<RoofSpot> = .None
+    let closest = 1e30
+    for i in terraces {
+        let room = plan.spaces[i]
+        let set = plan.fittings(room)
+        if set.pieces.len() >= house.PIECE_LIMIT { continue }
+        let pieces = [room.bounds.placed(piece.bounds, room.facing()).inset(-margin) for piece in set.pieces]
+        let clear = room.bounds.placed(set.clear, room.facing()).inset(margin * 0.5)
+        if clear.w < size.width - house.EPSILON || clear.h < size.depth - house.EPSILON { continue }
+        let columns = ((clear.w - size.width) / 0.5 + house.EPSILON).floor().to_u64()
+        let rows = ((clear.h - size.depth) / 0.5 + house.EPSILON).floor().to_u64()
+        for row in 0..rows + 1 {
+            for column in 0..columns + 1 {
+                let x = column.to_f64() * 0.5
+                let y = row.to_f64() * 0.5
+                let r = house.rect(
+                    if corner.x > roof.mid_x() { clear.right() - size.width - x } else { clear.x + x }
+                    if corner.y > roof.mid_y() { clear.bottom() - size.depth - y } else { clear.y + y }
+                    size.width
+                    size.depth
+                )
+                let distance = r.center().distance(corner)
+                if distance >= closest || r.overlaps(taken) || pieces.any({ piece => piece.overlaps(r) }) { continue }
+                closest = distance
+                best = .Some(RoofSpot { room: i, bounds: r })
+            }
+        }
+    }
+    best
+}
+
+fn is_solar(article: house.Article) -> bool { article is .SolarPanels | .SolarHeater }
+
+fn with_roof_item(plan: house.Plan, floor: i32, item: house.Fitting, facing: u64) -> Option<RoofChange> {
+    let size = item.size()
+    let toward = (south_turn(plan.plot) + (if is_solar(item.article) { 0 } else { 2 })) % 4
+    let footprint = size.turned(facing)
+    let spot = free_roof_spot(plan, floor, footprint, 1.5, 3.0, toward) ?? free_roof_spot(plan, floor, footprint, 0.1, 2.4, toward)?
+    let next = plan.clone()
+    let room = plan.spaces[spot.room]
+    let set = plan.fittings(room)
+    let index = set.pieces.len()
+    let turns = room.facing()
+    if !set.put(index, house.Wish { article: item.article, turn: (facing + 4 - turns) % 4, center: room.bounds.local(spot.bounds.center(), turns), size: .Some(size), anywhere: true }) { return .None }
+    set.pieces[index].colour = item.colour
+    next.spaces[spot.room].store_pieces(set)
+    .Some(RoofChange { plan: next, picked: .Some(RoofPiece { room: room.id, index }) })
+}
+
+fn no_roof_space(article: house.Article) -> Refusal {
+    let name = match article { .SolarPanels => "row of solar panels", .SolarHeater => "solar water heater", _ => "water tank" }
+    refused("No free space on the roof for a $name. Move or remove something first.")
+}
+
+fn sized_piece(article: house.Article, size: house.Size) -> house.Fitting { house.Fitting { article, bounds: house.rect(0.0, 0.0, size.width, size.depth) } }
+
+fn with_new_roof_item(plan: house.Plan, floor: i32, article: house.Article) -> RoofChange fails { Refusal } {
+    let size = article.size()
+    let facing: u64 = if is_solar(article) { south_turn(plan.plot) } else { 0 }
+    loop {
+        if with_roof_item(plan, floor, sized_piece(article, size), facing) is .Some(change) { return change }
+        if article != .SolarPanels || size.width < 1.5 * SOLAR_PANEL_WIDTH { fail no_roof_space(article) }
+        size.width -= SOLAR_PANEL_WIDTH
+    }
+}
+
+fn solar_size(size: house.Size, more: bool) -> Option<house.Size> {
+    let count = (size.width / SOLAR_PANEL_WIDTH).round() + (if more { 1.0 } else { -1.0 })
+    let next = house.Size { width: count * SOLAR_PANEL_WIDTH, depth: size.depth }
+    let range = house.Article.SolarPanels.size_range()?
+    if next.width < range.least.width - house.EPSILON || next.width > range.most.width + house.EPSILON { .None } else { .Some(next) }
+}
+
+fn with_covered_stairs(plan: house.Plan, floor: i32) -> Option<RoofChange> {
+    let next = plan.clone()
+    let stairs = next.spaces.find_index({ s => s.floor == floor && s.kind == .Stairs })?
+    next.spaces[stairs].wall_free = !next.spaces[stairs].wall_free
+    .Some(RoofChange { plan: next })
+}
+
+fn App.roof_change(app: App, action: RoofAction) -> RoofChange fails { Refusal } {
+    let plan = app.design.plan
+    let floor = app.design.floor
+    if action is .Place(article) { return with_new_roof_item(plan, floor, article)? }
+    if action == .CoverStairs { return with_covered_stairs(plan, floor) ?? fail nothing() }
+    let .Some(at) = app.roof_view.picked else { fail nothing() }
+    let .Some(item) = app.picked_roof_item() else { fail nothing() }
+    if action == .Copy { return with_roof_item(plan, floor, item.piece, item.facing) ?? fail no_roof_space(item.piece.article) }
+    let .Some(i) = plan.position(at.room) else { fail nothing() }
+    let next = plan.clone()
+    let set = plan.fittings(plan.spaces[i])
+    if action == .Remove {
+        let _ = set.pieces.remove(at.index) catch { _ => fail nothing() }
+        next.spaces[i].store_pieces(set)
+        return RoofChange { plan: next }
+    }
+    let piece = item.piece
+    let size = if action is .Resize { more } { solar_size(piece.size(), more) ?? fail nothing() } else { piece.size() }
+    let turn = if action == .Turn { (piece.turn + 1) % 4 } else { piece.turn }
+    if !set.put(at.index, house.Wish { article: piece.article, turn, center: piece.bounds.center(), size: .Some(size), anywhere: true }) { fail refused("No free space for that here. Move it first.") }
+    next.spaces[i].store_pieces(set)
+    RoofChange { plan: next, picked: .Some(at) }
+}
+
+fn App.roof(mut app: App, action: RoofAction) {
+    if !app.shows_roof() { return }
+    let change = app.roof_change(action) catch { refusal => return app.refuse(refusal) }
+    if !app.change(change.plan) { return }
+    if action is .Place(_) { app.design.selected = .None }
+    app.roof_view.picked = change.picked
+}
+
+pub fn App.press_roof(mut app: App, at: house.Point) -> bool {
+    let piece = app.roof_piece_at(at) ?? return false
+    app.close_selection()
+    app.roof_view.picked = .Some(piece)
+    app.begin(.Roof(.Piece(piece)), at)
+    true
+}
+
+fn with_roof_item_moved(plan: house.Plan, from: RoofPiece, center: house.Point) -> RoofChange fails { Refusal } {
+    let .Some(item) = roof_item(plan, from) else { fail nothing() }
+    let .Some(source) = plan.position(from.room) else { fail nothing() }
+    let floor = plan.spaces[source].floor
+    let target = plan.spaces.find_index({ s => s.floor == floor && s.kind == .Terrace && s.bounds.contains(center) }) ?? source
+    let room = plan.spaces[target]
+    let set = plan.fittings(room)
+    let index = if target == source { from.index } else { set.pieces.len() }
+    let turns = room.facing()
+    if !set.put(index, house.Wish { article: item.piece.article, turn: (item.facing + 4 - turns) % 4, center: room.bounds.local(center, turns), size: .Some(item.piece.size()), anywhere: true }) {
+        fail refused("${item.piece.article.name()} has no free space there.")
+    }
+    set.pieces[index].colour = item.piece.colour
+    let next = plan.clone()
+    if target != source {
+        let rest = plan.fittings(plan.spaces[source])
+        let _ = rest.pieces.remove(from.index) catch { _ => fail nothing() }
+        next.spaces[source].store_pieces(rest)
+    }
+    next.spaces[target].store_pieces(set)
+    RoofChange { plan: next, picked: .Some(RoofPiece { room: room.id, index }) }
+}
+
+pub fn App.pull_roof(mut app: App, mut drag: Drag, held: RoofPiece, at: house.Point) {
+    drag.refusal = .None
+    let item = roof_item(drag.before, held) ?? return
+    let start = item.bounds.center()
+    let center = house.point(start.x + (at.x - drag.start.x) / drag.view.scale, start.y + (at.y - drag.start.y) / drag.view.scale)
+    let change = with_roof_item_moved(drag.before, held, center) catch { refusal => {
+        drag.refusal = .Some(refusal)
+        RoofChange { plan: drag.before.clone(), picked: .Some(held) }
+    } }
+    app.design.plan = change.plan
+    app.roof_view.picked = change.picked
+}
+
+pub fn App.drop_roof(mut app: App, drag: Drag, move shown: house.Plan) {
+    let _ = app.change(shown)
+    if drag.refusal is .Some(refusal) { app.refuse(refusal) }
+}
+
+pub fn App.draw_roof_marks(app: App, mut ui: Ui, view: View) {
+    if app.drag is .None && ui.pointer is .Some(at) && view.area.contains(at) && ui.found(at) is .None && app.roof_piece_at(at) is .Some(under) && roof_item(app.design.plan, under) is .Some(item) {
+        ui.frame(view.rect(item.bounds), ACCENT, 2.0, 3.0)
+    }
+    if app.preferences.furniture && app.picked_roof_item() is .Some(item) { ui.frame(view.rect(item.bounds).inset(-2.0), ACCENT, 3.0, 4.0) }
+}
+
+fn App.roof_article_count(app: App, article: house.Article) -> u64 {
+    let count: u64 = 0
+    for room in app.design.plan.spaces {
+        if room.floor == app.design.floor && room.kind == .Terrace { count += app.design.plan.fittings(room).pieces.count({ piece => piece.article == article }) }
+    }
+    count
+}
+
+fn App.roof_tiles(app: App, mut ui: Ui, mut c: Column) {
+    let row = house.Rect {}
+    for i in 0..ROOF_ARTICLES.len() {
+        if i % 2 == 0 { row = c.take(127.0, 8.0) }
+        let tile = row.cell(i % 2, 2, 8.0)
+        let article = ROOF_ARTICLES[i].0
+        let over = ui.hovers(tile)
+        ui.fill(tile, if over { ACCENT_LIGHT } else { PAPER }, 5.0)
+        ui.frame(tile, if over { ACCENT } else { EDGE }, if over { 1.8 } else { 1.2 }, 5.0)
+        ui.draw_article(house.rect(tile.x + 6.0, tile.y + 7.0, tile.w - 12.0, tile.h - 49.0), article, article.size(), .Natural)
+        ui.words(ROOF_ARTICLES[i].1, tile.mid_x(), tile.bottom() - 29.0, Words { size: 13.0, color: if over { ACCENT } else { INK }, bold: true, align: 0.5, fit: tile.w - 4.0 })
+        ui.words(ROOF_ARTICLES[i].2, tile.mid_x(), tile.bottom() - 12.0, Words { size: 12.0, color: MUTED, align: 0.5, fit: tile.w - 6.0 })
+        let count = app.roof_article_count(article)
+        if count > 0 {
+            let mark = house.point(tile.right() - 13.0, tile.y + 13.0)
+            ui.dot(mark, 9.0, ACCENT)
+            ui.words("$count", mark.x, mark.y, Words { size: 12.0, color: PAPER, bold: true, align: 0.5 })
+        }
+        ui.target(tile, .Roof(.Place(article)), "Click to add it, then drag it into place")
+    }
+}
+
+fn solar_text(size: house.Size) -> str {
+    let count = (size.width / SOLAR_PANEL_WIDTH).round().max(1.0)
+    "${house.number_text(count, 0)} ${if count == 1.0 { "panel" } else { "panels" }} · about ${std.text.fmt_f64_fixed(count * SOLAR_PANEL_KILOWATTS, 1)} kW"
+}
+
+fn App.roof_item_controls(app: App, mut ui: Ui, mut c: Column, piece: house.Fitting) {
+    let solar = piece.article == .SolarPanels
+    let size = piece.size()
+    let head = c.take(43.0)
+    let room = head.w - (if solar { 82.0 } else { 0.0 })
+    ui.words(piece.article.name(), head.x, head.y + 9.0, Words { size: 15.0, bold: true, fit: room })
+    ui.words(if solar { solar_text(size) } else { size.text(app.design.plan.metric) }, head.x, head.y + 28.0, Words { size: 13.0, color: MUTED, fit: room })
+    if solar {
+        let steps = house.rect(head.right() - 78.0, head.y, 78.0, 36.0)
+        ui.button(steps.cell(0, 2, 4.0), .Roof(.Resize { more: false }), Button { icon: .Some(.Minus), enabled: solar_size(size, false) is .Some(_), tip: "One panel less" })
+        ui.button(steps.cell(1, 2, 4.0), .Roof(.Resize { more: true }), Button { icon: .Some(.Add), enabled: solar_size(size, true) is .Some(_), tip: "One panel more" })
+    }
+    ui.choices(c.take(36.0, 20.0), [Choice { title: "Turn", action: .Roof(.Turn) }, Choice { title: "Copy", action: .Roof(.Copy) }, Choice { title: "Remove", action: .Roof(.Remove) }], 6.0)
+}
+
+fn App.largest_terrace(app: App) -> Option<i32> {
+    let found: Option<i32> = .None
+    let largest = 0.0
+    for room in app.design.plan.spaces {
+        if room.floor != app.design.floor || room.kind != .Terrace || room.bounds.area() <= largest { continue }
+        largest = room.bounds.area()
+        found = .Some(room.id)
+    }
+    found
+}
+
+fn App.roof_page(app: App, mut ui: Ui, mut c: Column) {
+    ui.title(c, "Roof", 112.0)
+    ui.button(house.rect(c.right() - 95.0, c.y - 3.0, 95.0, 34.0), .Toggle(.FloorActions), Button { title: "Floors", icon: .Some(.Floor) })
+    c.skip(48.0)
+    if app.picked_roof_item() is .Some(item) {
+        ui.fill(house.rect(c.x - 8.0, c.y - 4.0, c.w + 16.0, 94.0), BACKGROUND, 6.0)
+        c.skip(6.0)
+        app.roof_item_controls(mut ui, mut c, item.piece)
+    }
+    app.roof_tiles(mut ui, mut c)
+    c.skip(14.0)
+    let plan = app.design.plan
+    let floor = app.design.floor
+    if plan.spaces.find_index({ s => s.floor == floor && s.kind == .Stairs }) is .Some(stairs) {
+        ui.check(c.x, c.y, c.w, "Room over the stairs", !plan.spaces[stairs].wall_free, .Roof(.CoverStairs))
+        c.skip(30.0)
+    }
+    if app.largest_terrace() is .Some(terrace) { ui.button(c.take(36.0, 10.0), .Open(.Interior(terrace)), Button { title: "Plants and seating" }) }
+}

@@ -1,0 +1,10 @@
+namespace app
+
+pub fn Ui.draw_article(mut ui: Ui, r: house.Rect, article: house.Article, size: house.Size, palette: house.Palette) {
+    let scale = (r.w / size.width).min(r.h / size.depth)
+    ui.canvas.save()
+    ui.canvas.translate(r.mid_x() - size.width * scale * 0.5, r.mid_y() - size.depth * scale * 0.5)
+    ui.canvas.scale(scale, scale)
+    drawings.symbols.draw_product(mut ui.canvas, article, palette.materials(), size)
+    ui.canvas.restore()
+}

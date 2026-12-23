@@ -42,6 +42,7 @@ pub fn App.reset_tools(mut app: App) {
     app.edge = .None
     app.added = .None
     app.trial = .None
+    app.roof_view.picked = .None
     app.scroll = 0.0
 }
 

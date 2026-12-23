@@ -1,8 +1,233 @@
 namespace app
 
 @derive(Copy, Eq)
-pub enum ReviewAction { Open(Option<u64>), Fix(u64), FixAll }
+pub enum ReviewAction { Open(Option<u64>), Fix(u64), FixAll, Edit(u64), Close }
 
-pub struct ReviewView {}
+pub struct ReviewView {
+    concern: Option<house.Concern> = .None
+}
 
-fn App.review(mut app: App, action: ReviewAction) { app.screen = .Plan }
+fn App.concern(app: App, index: u64) -> Option<house.Concern> {
+    let concerns = app.derived.review.concerns
+    if index < concerns.len() { .Some(concerns[index]) } else { .None }
+}
+
+fn App.open_concern(app: App) -> Option<u64> {
+    let concerns = app.derived.review.concerns
+    let plan = app.design.plan
+    let chosen: Option<u64> = if app.review_view.concern is .Some(concern) { concerns.find_index { c => c == concern } } else { .None }
+    let here = Option<i32>.Some(app.design.floor)
+    if chosen is .Some(i) && (concern_floor(plan, concerns[i]) == here || concern_floor(plan, concerns[i]) is .None) { return chosen }
+    for i in 0..concerns.len() { if concern_floor(plan, concerns[i]) == here { return .Some(i) } }
+    if chosen is .Some(_) || concerns.is_empty() { chosen } else { .Some(0) }
+}
+
+fn App.show_concern(mut app: App, concern: house.Concern) {
+    app.review_view.concern = .Some(concern)
+    app.design.floor = concern_floor(app.design.plan, concern) ?? app.design.floor
+    app.design.camera = Camera {}
+}
+
+fn App.open_review(mut app: App, index: Option<u64>) {
+    if app.screen != .Review {
+        app.reset_tools()
+        app.design.selected = .None
+        app.page = .Rooms
+        app.screen = .Review
+    }
+    if app.concern(index ?? return) is .Some(concern) { app.show_concern(concern) }
+}
+
+fn App.edit_concern(mut app: App, concern: house.Concern) {
+    app.show_plan()
+    app.page = .Rooms
+    app.design.floor = concern_floor(app.design.plan, concern) ?? app.design.floor
+    app.design.selected = concern.room()
+}
+
+fn better_plan(plan: house.Plan, concern: house.Concern, count: u64) -> Option<house.Plan> {
+    if plan.repaired(concern) is .Some(next) { return .Some(next) }
+    let refits = match concern {
+        .NoEntrance(_) | .NoDriveway(_) => true
+        .NoDoor { neighbour, .. } => neighbour == 0
+        .TooSmall { room, .. } => plan.space(room) is .Some(space) && space.decor.setup != .Individual
+        _ => false
+    }
+    if !refits { return .None }
+    let next = plan.arranged(concern_floor(plan, concern)?, 0)?
+    let left = next.full_review().concerns
+    if left.len() < count && !left.contains(concern) { .Some(next) } else { .None }
+}
+
+fn no_repair(plan: house.Plan, concern: house.Concern) -> str {
+    match concern {
+        .OutsideSetback(room) => "${plan.title_of(room)} cannot shrink enough to fit. Move it or remove it."
+        .BlockedDoor { .. } => "No clear spot. Edit the room to change its layout."
+        .NoStairs(_) => "Leave a matching space on both floors for the stairs."
+        .ShortTread(_) | .MisplacedLanding(_) => "No clear fit. Move the stairs or give them more space."
+        .TooSmall { room, .. } if plan.space(room) is .Some(space) && space.decor.setup == .Individual => "No clear fit. Move a wall or remove an item."
+        _ => "No better fit found. Move or resize the room yourself."
+    }
+}
+
+fn App.fix(mut app: App, concern: house.Concern) {
+    if concern is .OverLimit {
+        app.show_page(.Rules)
+        app.preferences.limits = true
+        return
+    }
+    if concern is .ShortSetback(side) { return app.land(.LeaveSpace(side)) }
+    let .Some(next) = better_plan(app.design.plan, concern, app.derived.review.concerns.len()) else {
+        if concern is .OutsideSetback(_) { app.edit_concern(concern) }
+        return app.warn(no_repair(app.design.plan, concern))
+    }
+    if concern is .ShortTread(_) | .MisplacedLanding(_) {
+        app.show_plan()
+        let _ = app.try_idea(Outcome { plan: next, selected: concern.room() })
+        return app.tell("Preview. Rooms and doors may move. Check each floor before you keep it.")
+    }
+    app.finish_fix(next, "Fixed. Undo goes back.")
+}
+
+fn App.finish_fix(mut app: App, move next: house.Plan, note: str) {
+    if !app.change(next) { return }
+    if app.message is .None { app.tell(note) }
+    if app.screen != .Review { return }
+    app.prepare()
+    if app.concern(0) is .Some(concern) { app.show_concern(concern) }
+}
+
+fn App.fix_all(mut app: App) {
+    let count = app.derived.review.concerns.len()
+    let next = app.design.plan.clone()
+    let fixed = next.repair()
+    if fixed == 0 { return app.warn("These need your choice. Open each one to see why.") }
+    app.finish_fix(next, if fixed == count { "All $count fixed. Undo goes back." } else { "Fixed $fixed of $count. The rest need your choice." })
+}
+
+fn App.review(mut app: App, action: ReviewAction) {
+    match action {
+        .Open(index) => app.open_review(index)
+        .Fix(i) => if app.concern(i) is .Some(concern) { app.fix(concern) }
+        .FixAll => app.fix_all()
+        .Edit(i) => if app.concern(i) is .Some(concern) { app.edit_concern(concern) }
+        .Close => app.show_plan()
+    }
+}
+
+fn App.press_review(mut app: App, at: house.Point, button: window.Button) {
+    if !app.plan_area().contains(at) { return }
+    if button == .Left && app.room_at(at) is .Some(_) {
+        app.show_plan()
+        return app.press_workspace(at, button)
+    }
+    let hold: Hold = .Pan(app.design.camera.offset)
+    app.begin(hold, at)
+}
+
+fn concern_place(plan: house.Plan, concern: house.Concern) -> str {
+    let .Some(floor) = concern_floor(plan, concern) else { return "Rules" }
+    let title = plan.floor_title(floor)
+    if concern.room() is .Some(room) { "$title  ·  ${plan.title_of(room)}" } else { title }
+}
+
+fn App.concern_row(app: App, mut ui: Ui, mut c: Column, index: u64, open: bool) {
+    let plan = app.design.plan
+    let concern = app.derived.review.concerns[index]
+    let size = if open { 13.0 } else { 11.5 }
+    let lines = wrapped(plan.explain_concern(concern), c.w - 47.0, size)
+    let words = 33.0 + (size + 5.0) * lines.len().to_f64()
+    let r = c.take(if open { words + 49.0 } else { words + 3.0 }, 6.0)
+    ui.fill(r, if open { canvas.rgb(0xfff6f0) } else if ui.hovers(r) { HOVER } else { FIELD }, 6.0)
+    ui.frame(r, if open { WARNING } else { EDGE }, if open { 1.6 } else { 1.0 }, 6.0)
+    ui.warning_mark(house.point(r.x + 18.0, r.y + 16.0), 8.0, WARNING, PAPER)
+    ui.words(concern_place(plan, concern), r.x + 34.0, r.y + 16.0, Words { size: 13.0, bold: true, fit: r.w - 44.0 })
+    for i in 0..lines.len() { ui.words(lines[i], r.x + 34.0, r.y + 36.0 + i.to_f64() * (size + 5.0), Words { size, color: if open { INK } else { MUTED } }) }
+    if !open { return ui.target(r, .Review(.Open(.Some(index)))) }
+    let row = house.rect(r.x + 11.0, r.bottom() - 45.0, r.w - 22.0, 34.0)
+    let fix = Button { title: plan.repair_label(concern), look: .Solid }
+    if concern_floor(plan, concern) is .None { return ui.button(row, .Review(.Fix(index)), fix) }
+    ui.button(row.cell(0, 2, 7.0), .Review(.Fix(index)), fix)
+    ui.button(row.cell(1, 2, 7.0), .Review(.Edit(index)), Button { title: if concern.room() is .Some(_) { "Edit" } else { "Edit floor" }, icon: .Some(.Pencil) })
+}
+
+fn App.draw_no_concerns(app: App, mut ui: Ui, mut c: Column) {
+    let r = c.take(92.0, 14.0)
+    ui.fill(r, ACCENT_LIGHT, 6.0)
+    ui.dot(house.point(r.x + 24.0, r.y + 24.0), 11.0, SUCCESS)
+    ui.icon(.Check, house.point(r.x + 24.0, r.y + 24.0), PAPER, 15.0)
+    ui.words("No problems found", r.x + 43.0, r.y + 24.0, Words { size: 15.0, bold: true, fit: r.w - 51.0 })
+    ui.words("The blue dots mark doorways.", r.x + 14.0, r.y + 53.0, Words { size: 13.0, fit: r.w - 25.0 })
+    ui.words("Click any room to edit it.", r.x + 14.0, r.y + 73.0, Words { size: 13.0, fit: r.w - 25.0 })
+}
+
+pub fn App.draw_review_panel(mut app: App, mut ui: Ui, r: house.Rect) {
+    ui.side_panel(r)
+    let count = app.derived.review.concerns.len()
+    let open = app.open_concern()
+    let scroll = app.begin_scroll(mut ui, house.rect(r.x + 1.0, r.y + 4.0, r.w - 2.0, r.h - 50.0))
+    let c = scroll.column
+    ui.title(c, "Plan check", 40.0)
+    ui.button(house.rect(c.right() - 30.0, c.y - 1.0, 30.0, 30.0), .Review(.Close), Button { icon: .Some(.Close), look: .Plain, tip: "Back to rooms" })
+    c.skip(44.0)
+    if count == 0 { app.draw_no_concerns(mut ui, mut c) } else {
+        let row = c.take(34.0, 12.0)
+        ui.words(if count == 1 { "1 problem" } else { "$count problems" }, row.x, row.mid_y(), Words { size: 15.0, color: WARNING, bold: true })
+        if count > 1 { ui.button(house.rect(row.right() - 84.0, row.y, 84.0, 34.0), .Review(.FixAll), Button { title: "Fix all", look: .Solid }) }
+        for i in 0..count { app.concern_row(mut ui, mut c, i, open == .Some(i)) }
+    }
+    scroll.column = c
+    app.end_scroll(mut ui, scroll)
+    let note = if app.design.plan.plot.is_flat() { "Measure your flat before work starts." } else { "Layout guide only. Check local rules." }
+    ui.rule(r.x + 15.0, r.bottom() - 45.0, r.w - 30.0)
+    ui.words(note, r.x + 15.0, r.bottom() - 23.0, Words { size: 12.0, color: MUTED, fit: r.w - 30.0 })
+}
+
+fn Ui.door_mark(mut ui: Ui, at: house.Point) {
+    ui.dot(at, 7.0, PAPER)
+    ui.dot(at, 5.0, ACCENT)
+}
+
+fn App.draw_open_concern(app: App, mut ui: Ui, index: u64, view: View) {
+    let plan = app.design.plan
+    let concern = app.derived.review.concerns[index]
+    if concern is .NoStairs(floor) {
+        if floor != app.design.floor { return }
+        ui.canvas.dash(6.0, 4.0)
+        for room in plan.spaces { if room.floor == floor - 1 && room.kind == .Stairs { ui.frame(view.rect(room.bounds), WARNING, 2.5) } }
+        return ui.canvas.solid()
+    }
+    let room = plan.space(concern.room() ?? return) ?? return
+    if room.floor != app.design.floor { return }
+    ui.frame(view.rect(room.bounds), WARNING, 3.5)
+    if concern is .BlockedDoor { door, .. } {
+        let at = view.at(door.center)
+        ui.dot(at, 15.0, PAPER)
+        ui.warning_mark(at, 12.0, WARNING, PAPER)
+        return ui.target(house.Rect.around(at, 40.0, 40.0), .Review(.Fix(index)), "Clear path")
+    }
+    let .NoDoor { neighbour, .. } = concern else { return }
+    let door = plan.door(room, plan.space(neighbour) ?? return) ?? return
+    let at = view.at(door.center)
+    ui.dot(at, 17.0, PAPER)
+    ui.dot(at, 15.0, WARNING)
+    ui.icon(.Add, at, PAPER, 21.0)
+    ui.target(house.Rect.around(at, 38.0, 38.0), .Review(.Fix(index)), "Add door")
+}
+
+pub fn App.draw_review_marks(app: App, mut ui: Ui) {
+    let plan = app.design.plan
+    let view = app.view()
+    let area = view.area
+    ui.canvas.save()
+    ui.canvas.clip_rect(area.x, area.y, area.w, area.h)
+    if app.design.floor == 0 && app.derived.review.entry is .Some(entry) { ui.door_mark(view.at(entry.door.center)) }
+    for link in plan.links {
+        let a = plan.space(link.a) ?? continue
+        let b = plan.space(link.b) ?? continue
+        if a.floor != app.design.floor || b.floor != a.floor { continue }
+        if plan.door(a, b, link.door) is .Some(door) { ui.door_mark(view.at(door.center)) }
+    }
+    if app.open_concern() is .Some(index) { app.draw_open_concern(mut ui, index, view) }
+    ui.canvas.restore()
+}

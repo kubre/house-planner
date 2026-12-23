@@ -18,6 +18,8 @@ fn App.entry_key(mut app: App, key: window.Key) {
 
 fn App.shortcut(app: App, key: window.Key) -> Option<Action> {
     match key {
+        .Backspace | .Delete if app.roof_view.picked is .Some(_) => .Some(.Roof(.Remove))
+        .Character('r') if app.roof_view.picked is .Some(_) => .Some(.Roof(.Turn))
         .Backspace | .Delete => if app.wall is .Some(_) { if app.picked_link() is .Some(_) { .Some(.Room(.ToggleDoor)) } else { Option<Action>.None } } else { .Some(.Room(.Remove)) }
         .Character('r') => .Some(.Room(.Turn))
         .Character('f') | .Character('0') => .Some(.Fit)

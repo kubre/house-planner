@@ -234,6 +234,7 @@ fn App.draw_rooms(app: App, mut ui: Ui, view: View) {
     } else {
         ui.draw_floor(plan, floor, view, FloorStyle { furnished, selected: app.design.selected })
         if floor > 0 && !app.preferences.floor_below { ui.label_open_floor(plan, floor, view) }
+        app.draw_roof_marks(mut ui, view)
         app.draw_room_labels(mut ui, plan, view)
         app.draw_drag(mut ui, plan, view)
         if app.drag is .None { app.draw_problems(mut ui, plan, floor, view) }

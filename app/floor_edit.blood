@@ -46,9 +46,10 @@ fn App.add_terrace(mut app: App) {
 
 pub fn App.show_floor(mut app: App, floor: i32) {
     if floor < 0 || floor >= app.design.plan.floors { return }
+    let tool: Tool = if app.tool == .Pan { .Pan } else { .Select }
     app.reset_tools()
+    app.tool = tool
     app.preferences.floor_actions = false
-    app.scroll = 0.0
     app.design.floor = floor
     app.design.selected = .None
 }

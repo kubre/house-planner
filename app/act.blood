@@ -40,6 +40,7 @@ pub fn App.cancel(mut app: App) {
 }
 
 fn App.show_page(mut app: App, page: Page) {
+    app.screen = .Plan
     if page == .Rooms && app.page == .Rooms { return app.close_selection() }
     app.page = page
     app.design.selected = .None

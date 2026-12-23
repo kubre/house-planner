@@ -7,7 +7,7 @@ fn Tense.pick(t: Tense, now: str, proposed: str) -> str { if t == .Now { now.clo
 
 fn part_length(feet: f64, metric: bool) -> str { if metric && feet < 2.0 { short_length(feet, true) } else { rule_length(feet, metric) } }
 
-fn Plan.title_of(p: Plan, id: i32) -> str { if p.position(id) is .Some(i) { p.spaces[i].title() } else { "This space" } }
+pub fn Plan.title_of(p: Plan, id: i32) -> str { if p.position(id) is .Some(i) { p.spaces[i].title() } else { "This space" } }
 
 pub fn Plan.explain(p: Plan, c: Conflict, tense: Tense) -> str {
     let name = if p.position(c.space) is .Some(i) { p.spaces[i].title() } else { c.kind.name().clone() }

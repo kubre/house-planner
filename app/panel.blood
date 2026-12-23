@@ -82,21 +82,38 @@ fn Footer.height(footer: Footer, fits_itself: bool) -> f64 {
     if fits_itself { rows + 41.0 } else { rows }
 }
 
-pub fn App.draw_panel(app: App, mut ui: Ui, r: house.Rect) -> f64 {
-    ui.fill(r, PAPER)
-    ui.line(house.point(r.right() - 0.5, r.y), house.point(r.right() - 0.5, r.bottom()), EDGE)
-    let footer = app.footer()
-    let bottom = r.bottom() - footer.height(app.fits_itself())
-    let body = house.rect(r.x + 1.0, r.y + 4.0, r.w - 2.0, bottom - r.y - 4.0)
-    let first = ui.targets.len()
-    let c = Column { x: r.x + 15.0, y: body.y + 10.0 - app.scroll, w: r.w - 30.0 }
+pub struct Scrolled {
+    pub body: house.Rect
+    pub column: Column
+    first: u64
+}
+
+pub fn App.begin_scroll(app: App, mut ui: Ui, body: house.Rect) -> Scrolled {
     ui.canvas.save()
     ui.canvas.clip_rect(body.x, body.y, body.w, body.h)
-    app.draw_page(mut ui, mut c)
+    Scrolled { body, column: Column { x: body.x + 14.0, y: body.y + 10.0 - app.scroll, w: body.w - 28.0 }, first: ui.targets.len() }
+}
+
+pub fn App.end_scroll(mut app: App, mut ui: Ui, s: Scrolled) {
+    let body = s.body
     ui.canvas.restore()
-    for i in first..ui.targets.len() { ui.targets[i].area = ui.targets[i].area.common(body) }
-    let length = c.y + app.scroll - body.y + 5.0
-    if length > body.h { ui.fill(house.rect(r.right() - 8.0, body.y + app.scroll * body.h / length, 3.5, body.h * body.h / length), canvas.rgb(0xb4c6ba), 2.0) }
+    for i in s.first..ui.targets.len() { ui.targets[i].area = ui.targets[i].area.common(body) }
+    let length = s.column.y + app.scroll - body.y + 5.0
+    if length > body.h { ui.fill(house.rect(body.right() - 7.0, body.y + app.scroll * body.h / length, 3.5, body.h * body.h / length), canvas.rgb(0xb4c6ba), 2.0) }
+    app.scroll_limit = (length - body.h).max(0.0)
+}
+
+pub fn Ui.side_panel(mut ui: Ui, r: house.Rect) {
+    ui.fill(r, PAPER)
+    ui.line(house.point(r.right() - 0.5, r.y), house.point(r.right() - 0.5, r.bottom()), EDGE)
+}
+
+pub fn App.draw_panel(mut app: App, mut ui: Ui, r: house.Rect) {
+    ui.side_panel(r)
+    let footer = app.footer()
+    let bottom = r.bottom() - footer.height(app.fits_itself())
+    let page = app.begin_scroll(mut ui, house.rect(r.x + 1.0, r.y + 4.0, r.w - 2.0, bottom - r.y - 4.0))
+    app.draw_page(mut ui, mut page.column)
+    app.end_scroll(mut ui, page)
     app.draw_footer(mut ui, house.rect(r.x, bottom, r.w, r.bottom() - bottom), footer)
-    (length - body.h).max(0.0)
 }
