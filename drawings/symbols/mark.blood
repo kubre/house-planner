@@ -1,11 +1,31 @@
 namespace drawings.symbols
 
-pub fn draw_mark(mut c: canvas.Canvas, x: f64, y: f64, size: f64) {
+@derive(Copy, Eq)
+pub enum MarkLayer { Whole, Foreground, Background, Monochrome }
+
+pub fn draw_mark(mut c: canvas.Canvas, x: f64, y: f64, size: f64, layer: MarkLayer = .Whole) {
     c.save()
     c.translate(x, y)
     c.scale(size / 1024.0, size / 1024.0)
+    if layer == .Whole {
+        draw_ground(mut c, size, true)
+        polygon(mut c, corners([202, 755, 441, 222, 613, 222, 1055, 589, 1055, 1050, 510, 1050]), 0x032e24, 0.26)
+        c.restore()
+        c.stroke_rect(101.0, 101.0, 822.0, 822.0, canvas.rgb(PAPER).fade(0.28), if size < 64.0 { 16.0 } else { 6.0 }, 184.0)
+    } else if layer == .Background {
+        draw_ground(mut c, size, false)
+        c.restore()
+    } else {
+        c.translate(128.0, 137.0)
+        c.scale(0.75, 0.75)
+    }
+    if layer != .Background { draw_house(mut c, layer == .Monochrome) }
+    c.restore()
+}
+
+fn draw_ground(mut c: canvas.Canvas, size: f64, rounded: bool) {
     c.save()
-    c.clip_rect(96.0, 96.0, 832.0, 832.0, 188.0)
+    if rounded { c.clip_rect(96.0, 96.0, 832.0, 832.0, 188.0) }
     c.paint_linear(155.0, 100.0, 844.0, 927.0, [canvas.stop(0.0, canvas.rgb(0x269174)), canvas.stop(1.0, canvas.rgb(0x054639))])
     if size >= 64.0 {
         for i in 0u64..9 {
@@ -14,13 +34,12 @@ pub fn draw_mark(mut c: canvas.Canvas, x: f64, y: f64, size: f64) {
             line(mut c, 0.0, at, 1024.0, at, PAPER, 2.0, 0.065)
         }
     }
-    polygon(mut c, corners([202, 755, 441, 222, 613, 222, 1055, 589, 1055, 1050, 510, 1050]), 0x032e24, 0.26)
-    c.restore()
-    c.stroke_rect(101.0, 101.0, 822.0, 822.0, canvas.rgb(PAPER).fade(0.28), if size < 64.0 { 16.0 } else { 6.0 }, 184.0)
-    polygon(mut c, corners([202, 404, 435, 222, 666, 404, 666, 756, 516, 756, 516, 476, 435, 415, 353, 476, 353, 756, 202, 756]), 0xfffef4)
-    polygon(mut c, corners([704, 446, 821, 446, 821, 683, 704, 756]), 0xace3be)
-    polygon(mut c, corners([493, 222, 613, 222, 835, 404, 714, 404]), 0xf6cd87)
-    c.restore()
+}
+
+fn draw_house(mut c: canvas.Canvas, plain: bool) {
+    polygon(mut c, corners([202, 404, 435, 222, 666, 404, 666, 756, 516, 756, 516, 476, 435, 415, 353, 476, 353, 756, 202, 756]), if plain { PAPER } else { 0xfffef4 })
+    polygon(mut c, corners([704, 446, 821, 446, 821, 683, 704, 756]), if plain { PAPER } else { 0xace3be })
+    polygon(mut c, corners([493, 222, 613, 222, 835, 404, 714, 404]), if plain { PAPER } else { 0xf6cd87 })
 }
 
 fn corners(values: [i32]) -> Vec<house.Point> {

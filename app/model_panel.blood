@@ -131,11 +131,13 @@ fn App.model_page(app: App, mut ui: Ui, mut c: Column) {
     }
 }
 
+fn App.model_page_bottom(app: App) -> f64 { app.height - (if app.design.plan.spaces.is_empty() { 80.0 } else { 122.0 }) }
+
 fn App.draw_model_panel(mut app: App, mut ui: Ui, r: house.Rect) {
     let panel = house.rect(r.x, HEADER_HEIGHT, r.w, r.bottom() - HEADER_HEIGHT)
     ui.side_panel(panel)
     let empty = app.design.plan.spaces.is_empty()
-    let bottom = panel.bottom() - (if empty { 80.0 } else { 122.0 })
+    let bottom = app.model_page_bottom()
     let page = app.begin_scroll(mut ui, house.rect(panel.x + 1.0, panel.y + 4.0, panel.w - 2.0, bottom - panel.y - 4.0))
     app.model_page(mut ui, mut page.column)
     app.end_scroll(mut ui, page)

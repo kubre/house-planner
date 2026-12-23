@@ -22,6 +22,7 @@ pub fn App.press(mut app: App, at: house.Point, button: window.Button, twice: bo
 
 fn App.press_target(mut app: App, target: Target, at: house.Point) needs { window.Storage, std.sys.Clock } {
     let hold = app.hold_for(target, at) ?? return app.act(target.action)
+    if hold is .Interior(_) | .MoveDoor(_) { app.message = .None }
     app.begin(hold, at)
     if hold is .Proportions(_) { app.drag_to(at) }
     if hold is .Walk(held) { app.prepare_walk_hold(held) }

@@ -82,6 +82,8 @@ pub fn LightPicture.show(mut p: LightPicture, plan: house.Plan, view: PictureVie
     p.part = 0.0
 }
 
+fn LightPicture.abandon(mut p: LightPicture) { p.drawn = true }
+
 pub fn LightPicture.follow(mut p: LightPicture, plan: house.Plan, walk: model.Walk) {
     let shown = p.modelled ?? return
     let pose = walk.pose()

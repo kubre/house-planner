@@ -116,8 +116,6 @@ pub fn Renderer.exchange_picture(mut r: Renderer, mut held: Picture) { std.mem.s
 
 pub fn Renderer.is_placed(r: Renderer) -> bool { r.scene is .None && r.coming is .None && r.world.fixed.nodes.len() > 0 }
 
-pub fn Renderer.starts_over(r: Renderer) -> bool { !r.kept }
-
 pub fn Renderer.pick(r: Renderer, x: f32, y: f32) -> Option<Pick> {
     if r.world.fixed.nodes.len() == 0 { return .None }
     let ray = r.view.camera.ray(x, y)
@@ -199,7 +197,7 @@ fn Renderer.advance_step(mut r: Renderer, now: u64, deadline: u64) -> bool needs
     }
 }
 
-fn Renderer.settle_in(mut r: Renderer, move coming: Coming, now: u64) {
+fn Renderer.settle_in(mut r: Renderer, move coming: Coming, now: u64) needs { std.tasks.Tasks } {
     let next = move coming
     next.world.fixed = std.mem.replace(mut next.growth.tree, Tree {})
     next.world.shapes.patterns = std.mem.take(mut r.world.shapes.patterns)
@@ -215,7 +213,7 @@ fn Renderer.settle_in(mut r: Renderer, move coming: Coming, now: u64) {
     r.stage = .Rest
 }
 
-fn Renderer.light(mut r: Renderer, sky: Sky, similar: bool) {
+fn Renderer.light(mut r: Renderer, sky: Sky, similar: bool) needs { std.tasks.Tasks } {
     let next = Field.over(r.world, sky)
     for i in 0..r.fields.len() {
         if r.fields[i].key == r.world.key && r.fields[i].sky.studio == sky.studio {
@@ -223,7 +221,7 @@ fn Renderer.light(mut r: Renderer, sky: Sky, similar: bool) {
             break
         }
     }
-    if next.level == 0 && similar && r.field.level > 0 && r.field.sky.studio == sky.studio { next.follow(r.field) }
+    if next.level == 0 && similar && r.field.level > 0 && r.field.sky.studio == sky.studio { next.follow(r.world, r.field) }
     let old = std.mem.replace(mut r.field, move next)
     if old.level > 0 && (old.key != r.world.key || old.sky.studio != sky.studio) { r.fields.push(move old) }
     if r.fields.len() > KEPT_FIELDS { let _ = try r.fields.remove(0) }

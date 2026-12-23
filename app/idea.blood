@@ -46,6 +46,7 @@ pub fn App.open_ideas(mut app: App) {
 }
 
 pub fn App.try_idea(mut app: App, move outcome: Outcome) -> bool {
+    app.show_plan()
     let plan = outcome.plan
     plan.mode = .Manual
     plan.requirements = plan.described()

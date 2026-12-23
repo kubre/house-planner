@@ -1,6 +1,8 @@
 namespace light
 
 const INVERSE_PI: f32 = 0.31830989
+const POOR: f32 = 0.004
+const PASSED_FACES: u32 = SHAFT_FACE | CANOPY_FACE | GLASS_FACE
 const LEVELS: [u64; 5] = [12, 48, 64, 128, 256]
 
 @derive(Copy)
@@ -79,24 +81,51 @@ fn Grid.misses(g: Grid, p: simd<f32, 4>) -> f32 {
     away.x() + away.y() + away.z()
 }
 
-fn Field.follow(mut f: Field, old: Field) {
-    f.probes = Vec.with_capacity(f.next.len())
-    for i in 0..f.grids.len() {
-        let g = f.grids[i]
-        for k in 0..g.count() {
-            let p = g.place(k)
-            let from: u64 = 0
-            let least: f32 = 2.0
-            for j in 1..if i == 0 { 1u64 } else { old.grids.len() } {
-                let away = old.grids[j].misses(p)
-                if away < least {
-                    least = away
-                    from = j
-                }
-            }
-            f.probes.push(old.probes[old.grids[from].first + old.grids[from].nearest(p)])
+fn Field.grid_near(f: Field, p: simd<f32, 4>) -> u64 {
+    let found: u64 = 0
+    let least: f32 = 2.0
+    for i in 1..f.grids.len() {
+        let away = f.grids[i].misses(p)
+        if away < least {
+            least = away
+            found = i
         }
     }
+    found
+}
+
+fn Field.nearest_open(f: Field, g: Grid, p: simd<f32, 4>) -> u64 {
+    let nearest = g.first + g.nearest(p)
+    if f.probes[nearest].weight == 1.0 { return nearest }
+    let found = nearest
+    let least: f32 = 1e9
+    for k in 0..g.count() {
+        let away = g.place(k) - p
+        let distance = away.dot(away)
+        if distance < least && f.probes[g.first + k].weight == 1.0 {
+            least = distance
+            found = g.first + k
+        }
+    }
+    found
+}
+
+fn Field.follow(mut f: Field, w: World, old: Field) needs { std.tasks.Tasks } {
+    let next = std.mem.take(mut f.next)
+    for i in 0..f.grids.len() {
+        let g = f.grids[i]
+        share(mut next[g.first..g.first + g.count()], 16) { part, mut probes =>
+            for k in 0..probes.len() {
+                let p = g.place(part * 16 + k)
+                let probe = w.unlit_probe(p, i == 0)
+                let from = old.grids[if i == 0 { 0 } else { old.grid_near(p) }]
+                let lit = old.probes[if probe.weight == 1.0 { old.nearest_open(from, p) } else { from.first + from.nearest(p) }]
+                probes[k] = Probe { light: lit.light, sky: lit.sky, ..probe }
+            }
+        }
+    }
+    f.probes = next.clone()
+    f.next = next
     f.level = FIRST_LEVELS
 }
 
@@ -227,14 +256,32 @@ fn World.direct(w: World, sky: Sky, p: simd<f32, 4>, n: simd<f32, 4>, room: u16,
     b.power.scaled(slope * c.share * INVERSE_PI)
 }
 
+@inline fn along_axes() -> [simd<f32, 4>; 6] {
+    [vec3(1.0, 0.0, 0.0), vec3(-1.0, 0.0, 0.0), vec3(0.0, 1.0, 0.0), vec3(0.0, -1.0, 0.0), vec3(0.0, 0.0, 1.0), vec3(0.0, 0.0, -1.0)]
+}
+
+fn World.unlit_probe(w: World, p: simd<f32, 4>, outside: bool) -> Probe {
+    let probe = Probe.dark()
+    let axes = along_axes()
+    let confined = true
+    for k in 0..6u64 {
+        let hit = w.nearest(Ray { origin: p, direction: axes[k], limit: 100.0, skip: PASSED_FACES })
+        probe.reach[k] = hit.distance
+        if hit.distance > 3.2 { confined = false }
+    }
+    for k in 0..3u64 { if probe.reach[k * 2] + probe.reach[k * 2 + 1] < 1.0 { confined = true } }
+    probe.weight = if confined || (outside && w.room_at(p, NOWHERE) != NOWHERE) { POOR } else { 1.0 }
+    probe
+}
+
 fn World.probe(w: World, f: Field, index: u64, samples: u64) -> Probe {
     let grid: u64 = 0
     while index >= f.grids[grid].first + f.grids[grid].count() { grid += 1 }
     let p = f.grids[grid].place(index - f.grids[grid].first)
     let room = if grid == 0 { NOWHERE } else { (grid - 1).to_u16() }
-    let axes = [vec3(1.0, 0.0, 0.0), vec3(-1.0, 0.0, 0.0), vec3(0.0, 1.0, 0.0), vec3(0.0, -1.0, 0.0), vec3(0.0, 0.0, 1.0), vec3(0.0, 0.0, -1.0)]
-    let probe = Probe.dark()
-    let skip = SHAFT_FACE | CANOPY_FACE | GLASS_FACE
+    let axes = along_axes()
+    let probe = w.unlit_probe(p, grid == 0)
+    let skip = PASSED_FACES
     let distances: f32 = 0.0
     let sky: f32 = 0.0
     let count = samples.to_f32()
@@ -274,15 +321,8 @@ fn World.probe(w: World, f: Field, index: u64, samples: u64) -> Probe {
             }
         }
     }
-    let confined = true
-    for k in 0..6u64 {
-        let hit = w.nearest(Ray { origin: p, direction: axes[k], limit: 100.0, skip })
-        probe.reach[k] = hit.distance
-        if hit.distance > 3.2 { confined = false }
-    }
-    for k in 0..3u64 { if probe.reach[k * 2] + probe.reach[k * 2 + 1] < 1.0 { confined = true } }
     probe.sky = sky / count
-    probe.weight = if confined || (grid == 0 && w.room_at(p, NOWHERE) != NOWHERE) || distances / count < 1.0 { 0.004 } else { 1.0 }
+    if distances / count < 1.0 { probe.weight = POOR }
     probe
 }
 

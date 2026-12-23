@@ -82,7 +82,6 @@ fn App.fix(mut app: App, concern: house.Concern) {
         return app.warn(no_repair(app.design.plan, concern))
     }
     if concern is .ShortTread(_) | .MisplacedLanding(_) {
-        app.show_plan()
         let _ = app.try_idea(Outcome { plan: next, selected: concern.room() })
         return app.tell("Preview. Rooms and doors may move. Check each floor before you keep it.")
     }

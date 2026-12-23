@@ -1,0 +1,37 @@
+namespace icons
+
+const MAC_SIZES: [(str, u64); 10] = [("icp4", 16), ("ic11", 32), ("icp5", 32), ("ic12", 64), ("ic07", 128), ("ic13", 256), ("ic08", 256), ("ic14", 512), ("ic09", 512), ("ic10", 1024)]
+
+fn picture(size: u64, layer: drawings.symbols.MarkLayer) -> Vec<u8> {
+    let c = canvas.Canvas.new(size, size)
+    drawings.symbols.draw_mark(mut c, 0.0, 0.0, size.to_f64(), layer)
+    c.image.png()
+}
+
+fn mac_icon() -> Vec<u8> {
+    let body: Vec<u8> = []
+    for (name, size) in MAC_SIZES {
+        let image = picture(size, .Whole)
+        body.push_bytes(std.bytes.of_str(name))
+        body.push_u32_be(image.len().to_u32() + 8)
+        body.push_bytes(image)
+    }
+    let out: Vec<u8> = []
+    out.push_bytes(b"icns")
+    out.push_u32_be(body.len().to_u32() + 8)
+    out.push_bytes(body)
+    out
+}
+
+pub fn main() needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } {
+    let words = std.os.args()
+    if words.len() < 2 { return std.sys.Stdio.eprintln("icons mac|whole|foreground|background|monochrome FILE") }
+    let image = match words[0] {
+        "mac" => mac_icon()
+        "foreground" => picture(432, .Foreground)
+        "background" => picture(432, .Background)
+        "monochrome" => picture(432, .Monochrome)
+        _ => picture(256, .Whole)
+    }
+    std.sys.Fs.write_atomic(words[1], image) catch { _ => std.sys.Stdio.eprintln("Cannot write ${words[1]}") }
+}

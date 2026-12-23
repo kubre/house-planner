@@ -27,8 +27,10 @@ pub fn SamplePictures.is_done(s: SamplePictures) -> bool { s.next >= s.waiting.l
 pub fn SamplePictures.image(s: SamplePictures, index: u64) -> Option<view canvas.Image> { s.images.get_view(index) }
 
 pub fn SamplePictures.begin(mut s: SamplePictures, move set: SampleSet, move samples: Vec<Sample>) {
+    if s.set is .Some(known) && known.picture != set.picture { s.images.clear() }
     s.set = .Some(move set)
     s.images.truncate(samples.len())
+    s.picture.abandon()
     s.waiting = move samples
     s.next = 0
     s.show_next()
