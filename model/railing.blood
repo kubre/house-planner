@@ -1,0 +1,111 @@
+namespace model
+
+const RAIL_HEIGHT: f64 = 3.51
+const PANE: Skin = Skin { colour: 0xb9dcdc, finish: .Glass }
+
+fn Builder.railing(mut b: Builder, run: house.Span, kind: house.Railing, plaster: Skin, coping: Skin) {
+    match kind {
+        .Bars => b.bar_railing(run, plaster)
+        .Glass => b.glass_railing(run, plaster)
+        .Parapet => b.parapet(run, plaster, coping)
+        .Slats => b.slat_railing(run)
+        .Lattice => b.lattice_railing(run, plaster, coping)
+        .Planters => b.planter_railing(run, plaster)
+    }
+}
+
+fn spacing(length: f64, most: f64) -> u64 { house.limit((length / most).ceil(), 1.0, 240.0).to_u64() }
+
+fn Builder.posts(mut b: Builder, run: house.Span, most: f64, size: f64, low: f64, high: f64, s: Skin) {
+    let n = spacing(run.length() - size, most)
+    for i in 0..n + 1 { b.block(run.start + (run.length() - size) * i.to_f64() / n.to_f64(), 0.17 - size * 0.5, low, size, size, high - low, s) }
+}
+
+fn Builder.kerb(mut b: Builder, run: house.Span, height: f64, plaster: Skin) {
+    b.block(run.start, 0.0, 0.0, run.length(), house.RAIL_DEPTH, height, plaster)
+    b.block(run.start, 0.0, height, run.length(), 0.38, 0.07, SLATE)
+}
+
+fn Builder.bar_railing(mut b: Builder, run: house.Span, plaster: Skin) {
+    let length = run.length()
+    b.kerb(run, 0.51, plaster)
+    b.posts(run, 0.42, 0.045, 0.58, 3.4, DARK_FRAME)
+    b.posts(run, 3.4, 0.103, 0.58, 3.4, DARK_FRAME)
+    b.block(run.start, 0.1, 0.69, length, 0.14, 0.07, DARK_FRAME)
+    b.block(run.start, 0.1, 3.27, length, 0.14, 0.12, DARK_FRAME)
+    b.block(run.start, 0.04, 3.39, length, 0.26, 0.12, CLADDING, 0.045)
+}
+
+fn Builder.glass_railing(mut b: Builder, run: house.Span, plaster: Skin) {
+    b.kerb(run, 0.28, plaster)
+    let n = spacing(run.length(), 3.9)
+    let width = run.length() / n.to_f64()
+    for i in 0..n { b.block(run.start + width * i.to_f64() + 0.04, 0.15, 0.35, width - 0.08, 0.045, 3.04, PANE) }
+    b.block(run.start, 0.11, 0.35, run.length(), 0.13, 0.16, skin(0xb9c0c0, .Steel))
+    b.block(run.start, 0.09, 3.39, run.length(), 0.17, 0.11, skin(0xb9c0c0, .Steel), 0.04)
+}
+
+fn Builder.parapet(mut b: Builder, run: house.Span, plaster: Skin, coping: Skin) {
+    b.block(run.start, 0.0, 0.0, run.length(), house.RAIL_DEPTH, 3.36, plaster)
+    b.block(run.start, -0.05, 3.36, run.length(), 0.46, 0.15, coping)
+}
+
+fn Builder.slat_railing(mut b: Builder, run: house.Span) {
+    let boards = skin(CLADDING.colour, .Timber)
+    b.posts(run, 4.2, 0.2, 0.0, 3.4, DARK_FRAME)
+    for i in 0..6u64 { b.block(run.start, 0.0, 0.24 + 0.53 * i.to_f64(), run.length(), 0.075, 0.42, boards) }
+    b.block(run.start, -0.02, 3.4, run.length(), 0.38, 0.11, boards)
+}
+
+fn Builder.lattice_railing(mut b: Builder, run: house.Span, plaster: Skin, coping: Skin) {
+    b.kerb(run, 0.38, plaster)
+    let brick = skin(0xc4714e, .Plaster)
+    let n = spacing(run.length(), 0.72)
+    let width = run.length() / n.to_f64()
+    let rows: u64 = 4
+    let height = 2.82 / rows.to_f64()
+    for j in 0..rows + 1 { b.block(run.start, 0.05, 0.45 + height * j.to_f64() - 0.05, run.length(), 0.24, 0.1, brick) }
+    for i in 0..n + 1 { b.block((run.start + width * i.to_f64() - 0.05).max(run.start).min(run.end - 0.1), 0.05, 0.45, 0.1, 0.24, 2.82, brick) }
+    let before = b.at
+    for i in 0..n { for j in 0..rows {
+        let x = run.start + width * (i.to_f64() + 0.5)
+        let z = 0.45 + height * (j.to_f64() + 0.5)
+        let u = width * 0.5
+        let v = height * 0.5
+        for sides in [house.point(-1.0, -1.0), house.point(1.0, -1.0)] {
+            let from = at(x + u * sides.x, 0.1, z)
+            let middle = at(x, 0.1, z + v * sides.y)
+            let to = at(x - u * sides.x, 0.1, z)
+            let top = at(x, 0.1, z - v * sides.y)
+            b.lattice_bar(from, middle, brick)
+            b.lattice_bar(to, top, brick)
+        }
+    } }
+    b.at = before
+    b.block(run.start, 0.0, 3.32, run.length(), house.RAIL_DEPTH, 0.15, coping)
+}
+
+fn Builder.lattice_bar(mut b: Builder, from: Spot, to: Spot, s: Skin) {
+    let half: f64 = 0.035
+    for y in [0.0f64, 0.14] { b.panel(at(from.x, from.y + y, from.z - half), at(to.x, to.y + y, to.z - half), at(to.x, to.y + y, to.z + half), at(from.x, from.y + y, from.z + half), s) }
+    for z in [-half, half] { b.panel(at(from.x, from.y, from.z + z), at(to.x, to.y, to.z + z), at(to.x, to.y + 0.14, to.z + z), at(from.x, from.y + 0.14, from.z + z), s) }
+}
+
+fn Builder.planter_railing(mut b: Builder, run: house.Span, plaster: Skin) {
+    let length = run.length()
+    b.block(run.start, -0.42, 0.0, length, 0.78, 1.72, plaster)
+    b.block(run.start, -0.46, 1.72, length, 0.86, 0.09, SLATE)
+    b.block(run.start + 0.08, -0.34, 1.81, length - 0.16, 0.62, 0.02, SOIL)
+    b.posts(run, 4.2, 0.08, 1.8, 3.4, DARK_FRAME)
+    for z in [2.5f64, 3.36] { b.block(run.start, 0.12, z, length, 0.1, 0.1, DARK_FRAME) }
+    let n = spacing(length, 0.66)
+    for i in 0..n {
+        let k = i.to_f64()
+        let x = run.start + (k + 0.5) * length / n.to_f64()
+        if i % 3 == 1 { b.shrub(x, -0.08, 1.8, 0.4, i) } else { b.blossom(x, -0.12, 1.8, 0.38, PETALS[(i / 4 * 2) % 5]) }
+        for j in 0..2u64 {
+            let radius = 0.36 + 0.1 * jitter(k + j.to_f64())
+            b.leaf(at(x + (jitter(k + 0.3) - 0.5) * 0.4, -0.5, 1.62 - 0.42 * j.to_f64()), at(radius, 0.0, 0.0), at(0.0, 0.12 * radius, radius), SHRUB_GREENS[(i + j) % 3], i + j)
+        }
+    }
+}

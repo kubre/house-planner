@@ -54,13 +54,13 @@ fn joints(mut c: canvas.Canvas, kind: house.Kind, tiled: bool, size: house.Size)
     }
 }
 
-fn floor(mut c: canvas.Canvas, kind: house.Kind, decor: house.Decor, size: house.Size) {
+fn floor(mut c: canvas.Canvas, kind: house.Kind, decor: house.Decor, size: house.Size, tiled: bool) {
     let standard = decor.floor == .Standard
     if !standard || (kind.has_fittings() && decor.palette != .Natural) {
         fill(mut c, house.rect(0.0, 0.0, size.width, size.depth), if standard { decor.palette.materials().tiles } else { decor.floor.color() })
     }
     if kind == .Stairs { return }
-    if kind == .Garden && standard { grass(mut c, size.width, size.depth) } else { joints(mut c, kind, kind.has_tiled_floor(decor.floor), size) }
+    if kind == .Garden && standard { sample_garden(mut c, size, .Lawn) } else { joints(mut c, kind, tiled, size) }
 }
 
 fn is_visible(frame: house.Rect, scale: f64) -> bool { frame.w >= 10.0 && frame.h >= 10.0 && scale >= 1.0 }
@@ -79,8 +79,10 @@ pub fn draw_room(mut c: canvas.Canvas, plan: house.Plan, room: house.Space, fram
     if !is_visible(frame, scale) { return }
     c.save()
     c.clip_rect(frame.x + 1.0, frame.y + 1.0, frame.w - 2.0, frame.h - 2.0)
+    let planted = room.kind == .Garden && room.decor.floor == .Standard
+    if planted { garden(mut c, plan, room, frame, scale) }
     let size = enter_room(mut c, frame, room.facing(), scale)
-    floor(mut c, room.kind, room.decor, size)
+    if !planted { floor(mut c, room.kind, room.decor, size, room.is_tiled()) }
     if room.kind == .Stairs { stair_steps(mut c, plan.stair_run(room)) } else {
         let set = plan.fittings(room)
         for item in set.pieces { draw_fitting(mut c, item, set.setup, room.decor) }
@@ -94,7 +96,7 @@ pub fn draw_sample(mut c: canvas.Canvas, kind: house.Kind, frame: house.Rect, sc
     c.clip_rect(frame.x + 1.0, frame.y + 1.0, frame.w - 2.0, frame.h - 2.0)
     let quarters = kind.facing(house.rect(0.0, 0.0, frame.w / scale, frame.h / scale), turns, decor.setup)
     let size = enter_room(mut c, frame, quarters, scale)
-    floor(mut c, kind, decor, size)
+    floor(mut c, kind, decor, size, kind.has_tiled_floor(decor.floor))
     if kind == .Stairs {
         let inside = house.rect(0.0, 0.0, size.width, size.depth).inset(house.INSIDE_WALL)
         stair_steps(mut c, house.StairForm.Automatic.run(size.width, size.depth, inside))

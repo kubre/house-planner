@@ -163,12 +163,44 @@ pub enum RoofForm { Flat, Gable, Hip, SingleSlope }
 @derive(Copy, Eq, std.Enum)
 pub enum RoofCover { Matching, Zinc, Tile, Copper }
 
+@derive(Copy, Eq, std.Name, std.Variants, std.arena.Ordinal)
+pub enum GardenStyle {
+    @std.Name(text: "Lawn") Lawn
+    @std.Name(text: "Flowers") Flowers
+    @std.Name(text: "Tropical") Tropical
+    @std.Name(text: "Gravel") Gravel
+    @std.Name(text: "Formal") Formal
+    @std.Name(text: "Meadow") Meadow
+}
+
+@derive(Copy, Eq, std.Name, std.Variants, std.arena.Ordinal)
+pub enum Backdrop {
+    @std.Name(text: "None") Open
+    @std.Name(text: "Hedge") Hedge
+    @std.Name(text: "Bamboo") Bamboo
+    @std.Name(text: "Tall trees") Trees
+    @std.Name(text: "Green wall") GreenWall
+}
+
+@derive(Copy, Eq, std.Name, std.Variants, std.arena.Ordinal)
+pub enum Railing {
+    @std.Name(text: "Metal bars") Bars
+    @std.Name(text: "Glass") Glass
+    @std.Name(text: "Solid wall") Parapet
+    @std.Name(text: "Timber") Slats
+    @std.Name(text: "Jali") Lattice
+    @std.Name(text: "Planters") Planters
+}
+
 @derive(Copy, Eq)
 pub struct Appearance {
     pub finish: Finish = .Ivory
     pub roof: RoofForm = .Flat
     pub cladding: Cladding = .Wood
     pub cover: RoofCover = .Matching
+    pub garden: GardenStyle = .Lawn
+    pub backdrop: Backdrop = .Hedge
+    pub railing: Railing = .Bars
     pub exterior_mm: i32 = 230
     pub partition_mm: i32 = 115
     pub column_mm: i32 = 300
@@ -245,7 +277,10 @@ pub fn Kind.has_fixtures(k: Kind) -> bool { k is .Kitchen | .Bath }
 pub fn Kind.takes_furniture(k: Kind) -> bool { !(k is .Stairs | .Kitchen | .Bath) }
 
 pub fn Space.is_enclosed(s: Space) -> bool { !s.wall_free && s.kind.is_enclosed() }
-pub fn Space.is_guarded(s: Space) -> bool { s.kind.is_deck() || (s.wall_free && s.floor > 0) }
+
+pub fn Plan.is_guarded(p: Plan, s: Space) -> bool {
+    if s.floor > 0 { s.kind.is_deck() || s.wall_free } else { p.plot.is_flat() && s.kind.is_deck() }
+}
 
 pub fn Link.joins(l: Link, id: i32) -> bool { l.a == id || l.b == id }
 pub fn Link.connects(l: Link, a: i32, b: i32) -> bool { (l.a == a && l.b == b) || (l.a == b && l.b == a) }

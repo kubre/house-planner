@@ -172,7 +172,7 @@ pub fn Space.floor_color(s: Space) -> u32 {
         .Garden => 0x9ec17f
         .Kitchen | .Bath => s.decor.palette.materials().tiles
         .Balcony | .Terrace | .Utility => 0xe1dfd3
-        _ => 0xedd5b0
+        _ => if s.is_enclosed() { 0xedd5b0 } else { 0xdcd5c4 }
     }
 }
 
@@ -180,6 +180,8 @@ pub fn Kind.has_tiled_floor(kind: Kind, floor: Flooring) -> bool {
     if floor != .Standard { return !(floor is .LightOak | .DarkOak) }
     kind is .Kitchen | .Bath | .Parking | .Utility | .Balcony | .Terrace
 }
+
+pub fn Space.is_tiled(s: Space) -> bool { s.kind.has_tiled_floor(s.decor.floor) || (s.decor.floor == .Standard && !s.is_enclosed()) }
 
 pub fn Space.ceiling_lamp(s: Space) -> CeilingLamp {
     if s.decor.lamp != .Automatic { s.decor.lamp } else if s.kind is .Dining | .Hall { .WovenShade } else { .Downlights }

@@ -121,7 +121,7 @@ pub fn Plan.quantities(p: Plan, level: i32) -> Quantities {
                 slab.push(s.bounds.placed(rect(0.0, run.near, run.width, run.depth - run.near), s.facing()))
             } else { slab.push(s.bounds) }
         }
-        if s.floor != level || (!s.is_enclosed() && !s.is_guarded()) { continue }
+        if s.floor != level || (!s.is_enclosed() && !p.is_guarded(s)) { continue }
         let sides = p.walls(s, p.entry_of(s), true)
         if !s.is_enclosed() {
             q.open_floor += s.bounds.area()

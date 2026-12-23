@@ -31,10 +31,10 @@ fn Builder.storey(mut b: Builder, p: house.Plan, frame: house.Frame, picture: Pi
         if s.floor != t.level || (t.only is .Some(id) && id != s.id) { continue }
         b.enter(s, floor)
         let is_stairs = s.kind == .Stairs
-        if !is_stairs || p.flight(s, .Below) is .None { b.floor_surface(s, t.slab) }
+        if !is_stairs || p.flight(s, .Below) is .None { b.floor_surface(p, s, t.slab) }
         let set = p.fittings(s)
         let mounts = Mounts {}
-        if s.is_guarded() { b.outer_walls(p, s, s.bounds, floor, s.floor, .None, false) }
+        if p.is_guarded(s) { b.outer_walls(p, s, s.bounds, floor, s.floor, .None, false) }
         else if s.is_enclosed() {
             let door: Option<house.Door> = if entry is .Some(e) && e.room == s.id { .Some(e.door) } else { .None }
             let walls = p.walls(s, door, true)
@@ -61,22 +61,22 @@ fn Builder.exterior(mut b: Builder, p: house.Plan, frame: house.Frame, roof: Top
         let slab = slab_height(s.floor)
         let floor = storey_floor(slab, s.floor)
         if s.kind != .Stairs {
-            b.floor_surface(s, slab)
+            b.floor_surface(p, s, slab)
             b.furnish(p, s, p.fittings(s), Mounts {}, floor)
             continue
         }
         let up = p.flight(s, .Above) is .Some(_)
         let down = p.flight(s, .Below) is .Some(_)
-        if !down { b.floor_surface(s, slab) }
+        if !down { b.floor_surface(p, s, slab) }
         b.at = Placement.of(s.bounds, s.facing(), floor)
         b.mark(.Stairs { room: s.id })
         if down { b.stair_landing(p.stair_run(s), !up) }
-        if up || !down { b.stair_flight(p.stair_run(s), 0.0) }
+        if up || !down { b.stair_flight(p.stair_run(s), 0.0, s.wall_free) }
     }
     let entry = p.front_entry()
     for s in p.spaces {
         let is_open = open.has(s.floor)
-        if !s.is_enclosed() && (!s.is_guarded() || is_open) { continue }
+        if !s.is_enclosed() && (!p.is_guarded(s) || is_open) { continue }
         let door: Option<house.Door> = if entry is .Some(e) && e.room == s.id { .Some(e.door) } else { .None }
         b.outer_room(p, s, roof.floor, door, is_open)
         if roof.height > 0.0 && s.floor == roof.floor && s.is_enclosed() { b.pitched_roof(p, roof, s) }

@@ -1,0 +1,317 @@
+namespace model
+
+const SOIL: Skin = Skin { colour: 0x6a4d38, finish: .Road }
+const EDGING: Skin = Skin { colour: 0xcfc6b4, finish: .Stone }
+const LAWN: Skin = Skin { colour: 0x8dbb58, finish: .Grass }
+const MOWN: Skin = Skin { colour: 0x96c260, finish: .Grass }
+const GRAVEL: Skin = Skin { colour: 0xfff4e0, finish: .Road }
+const RAKED: Skin = Skin { colour: 0xe3d6bf, finish: .Road }
+const CULM: Skin = Skin { colour: 0xa3a653 }
+const PALM_TRUNK: Skin = Skin { colour: 0x8c7560 }
+
+const SHRUB_GREENS: [u32; 3] = [0x6f9a45, 0x8fb04a, 0x527f4d]
+const PETALS: [u32; 5] = [0xf05a86, 0xfdf1ee, 0xffc13b, 0xb07be8, 0xf2553d]
+const BOULDERS: [u32; 3] = [0xaaa497, 0x8f8c86, 0xbdb29f]
+const LEAF_GREENS: [u32; 3] = [0x3f8a4c, 0x6fa63f, 0x2b6b48]
+
+const BACKDROP_LOWERED: f64 = 1.2
+const TUFT_LIMIT: f64 = 2600.0
+
+fn jitter(seed: f64) -> f64 {
+    let value = (seed * 78.233).sin() * 43758.5453
+    value - value.floor()
+}
+
+fn garden_skin(style: house.GardenStyle) -> Skin { if style == .Gravel { GRAVEL } else { LAWN } }
+
+fn Builder.card(mut b: Builder, center: Spot, across: Spot, up: Spot, colour: u32, picture: u32) {
+    let leaf = light.Leaf { center: b.at.put(center.x, center.y, center.z), across: b.at.along(across.x, across.y) + light.vec3(0.0, 0.0, across.z.to_f32()), up: b.at.along(up.x, up.y) + light.vec3(0.0, 0.0, up.z.to_f32()), pattern: picture }
+    b.mesh.leaf(leaf, b.paint(skin(colour)))
+}
+
+fn Builder.shrub(mut b: Builder, x: f64, y: f64, z: f64, size: f64, tone: u64) {
+    let colour = SHRUB_GREENS[tone % 3]
+    let turn = x * 1.7 + y * 2.3
+    b.ball(x, y, z + size * 0.5, size * 0.55, size * 0.55, size * 0.5, skin(0x33502f), 6)
+    for i in 0..13u64 {
+        let height = i.to_f64() / 12.0
+        let (v, u) = std.f64.sin_cos(turn + i.to_f64() * GOLDEN)
+        let out = (1.0 - height * height * 0.92).sqrt()
+        let radius = size * 0.62
+        let lean = 0.32 + 0.6 * height
+        b.leaf(at(x + u * out * size * 0.55, y + v * out * size * 0.55, z + size * (0.36 + 0.82 * height)), at(-v * radius, u * radius, 0.0), at(-u * lean * radius, -v * lean * radius, (1.0 - lean * lean).max(0.05).sqrt() * radius), skin(colour).toned(0.8 + 0.34 * height).colour, i)
+    }
+}
+
+fn Builder.blossom(mut b: Builder, x: f64, y: f64, z: f64, size: f64, petal: u32) {
+    let turn = x * 2.9 + y * 1.3
+    let green = SHRUB_GREENS[(turn.abs() * 7.0).to_u64() % 3]
+    for i in 0..5u64 {
+        let (v, u) = std.f64.sin_cos(turn + i.to_f64() * GOLDEN)
+        let flower = i >= 2
+        let radius = size * (if flower { 0.86 } else { 1.05 })
+        let tilt = if flower { 0.42 } else { 0.72 }
+        b.card(at(x + u * size * 0.3, y + v * size * 0.3, z + size * (if flower { 1.18 + 0.2 * i.to_f64() * 0.5 } else { 0.72 })), at(-v * radius, u * radius, 0.0), at(-u * radius * (1.0 - tilt), -v * radius * (1.0 - tilt), radius * tilt), if flower { petal } else { green }, if flower { light.BLOSSOM_PICTURE } else { i.to_u32() })
+    }
+}
+
+fn Builder.grass_clump(mut b: Builder, x: f64, y: f64, z: f64, size: f64, tone: u64) {
+    let turn = x * 3.1 + y * 1.9
+    let colour: u32 = if tone == 0 { 0xa9b95a } else { 0xc9b56f }
+    for i in 0..5u64 {
+        let (v, u) = std.f64.sin_cos(turn + i.to_f64() * 0.63)
+        let lean = (i.to_f64() - 2.0) * 0.12
+        b.card(at(x - v * lean * size, y + u * lean * size, z + size * 0.98), at(u * size * 0.72, v * size * 0.72, 0.0), at(-v * lean * size, u * lean * size, size), colour, light.GRASS_PICTURE)
+    }
+}
+
+fn Builder.frond(mut b: Builder, root: Spot, angle: f64, reach: f64, width: f64, rise: f64, drop: f64, colour: u32) {
+    let (v, u) = std.f64.sin_cos(angle)
+    let bend = at(root.x + u * reach * 0.52, root.y + v * reach * 0.52, root.z + rise)
+    let tip = at(root.x + u * reach, root.y + v * reach, root.z + rise - drop)
+    for part in 0..2u64 {
+        let from = if part == 0 { root } else { bend }
+        let to = if part == 0 { bend } else { tip }
+        let up = at((to.x - from.x) * 0.5, (to.y - from.y) * 0.5, (to.z - from.z) * 0.5)
+        let wide = if part == 0 { width } else { width * 0.92 }
+        b.card(at(from.x + up.x, from.y + up.y, from.z + up.z), at(-v * wide, u * wide, 0.0), up, colour, if part == 0 { light.FROND_PICTURE } else { light.FROND_TIP_PICTURE })
+    }
+}
+
+fn Builder.fern(mut b: Builder, x: f64, y: f64, z: f64, size: f64, tone: u64) {
+    for i in 0..9u64 { b.frond(at(x, y, z + 0.04), x * 2.1 + i.to_f64() * GOLDEN, size * (1.0 + 0.2 * (i % 3).to_f64()), size * 0.3, size * (0.55 + 0.12 * (i % 4).to_f64()), size * 0.3, LEAF_GREENS[(tone + i % 2) % 3]) }
+}
+
+fn Builder.big_leaf(mut b: Builder, x: f64, y: f64, z: f64, size: f64, tone: u64) {
+    for i in 0..9u64 {
+        let level = i.to_f64() / 8.0
+        let angle = x * 1.9 + i.to_f64() * GOLDEN
+        let root = at(x + angle.cos() * size * 0.1, y + angle.sin() * size * 0.1, z)
+        b.blade(root, Blade { size, angle, rise: 0.55 + 1.15 * level, reach: 0.95 - 0.5 * level, width: 0.2 + 0.05 * (i % 3).to_f64() }, skin(LEAF_GREENS[(tone + i % 2) % 3]))
+    }
+}
+
+fn Builder.palm(mut b: Builder, x: f64, y: f64, z: f64, size: f64) {
+    let height = size * 4.4
+    let bend = (x * 1.3 + y).sin() * size * 0.3
+    b.loft([ring(x, y, z, size * 0.15, size * 0.15), ring(x + bend * 0.2, y, z + height * 0.33, size * 0.095, size * 0.095), ring(x + bend * 0.6, y, z + height * 0.68, size * 0.08, size * 0.08), ring(x + bend, y, z + height, size * 0.09, size * 0.09)], PALM_TRUNK)
+    for i in 0..15u64 {
+        let high = i >= 8
+        let rise = size * (if high { 0.78 } else { 0.34 })
+        b.frond(at(x + bend, y, z + height), y + i.to_f64() * GOLDEN, size * (if high { 1.45 } else { 1.7 }), size * 0.34, rise, size * (if high { 0.55 } else { 0.98 }), LEAF_GREENS[i % 2])
+    }
+}
+
+fn Builder.topiary(mut b: Builder, x: f64, y: f64, z: f64, size: f64) {
+    b.cylinder(x, y, z, 0.07, size * 0.7, BARK)
+    let middle = z + size * 1.25
+    b.ball(x, y, middle, size * 0.84, size * 0.84, size * 0.84, skin(0x3f6a35), 12)
+    for i in 0..26u64 {
+        let high = 1.0 - (i.to_f64() + 0.5) / 13.0
+        let out = (1.0 - high * high).sqrt()
+        let (v, u) = std.f64.sin_cos(i.to_f64() * GOLDEN)
+        let radius = size * 0.4
+        b.leaf(at(x + u * out * size * 0.84, y + v * out * size * 0.84, middle + high * size * 0.84), at(-v * radius, u * radius, 0.0), at(-u * high * radius, -v * high * radius, out.max(0.05) * radius), 0x79a34a, i)
+    }
+}
+
+fn Builder.boulder(mut b: Builder, x: f64, y: f64, z: f64, size: f64, tone: u64) {
+    let stone = skin(BOULDERS[tone % 3], .Stone)
+    let at_angle = b.at
+    b.at = Placement { u: (x * 3.0).cos(), v: (x * 3.0).sin(), ..b.at.moved(x, y) }
+    b.ball(0.0, 0.0, z + size * 0.22, size, size * 0.72, size * 0.56, stone, 14)
+    b.ball(size * 0.36, size * 0.26, z + size * 0.12, size * 0.6, size * 0.56, size * 0.38, stone, 12)
+    b.at = at_angle
+}
+
+fn Builder.plant(mut b: Builder, spot: house.PlantSpot, z: f64, style: house.GardenStyle) {
+    let x = spot.at.x
+    let y = spot.at.y
+    match spot.plant {
+        .Shrub => b.shrub(x, y, z, spot.size, spot.tone)
+        .Blossom => b.blossom(x, y, z, spot.size, if style == .Formal { PETALS[1] } else { PETALS[spot.tone % 5] })
+        .Grass => b.grass_clump(x, y, z, spot.size, spot.tone)
+        .BigLeaf => b.big_leaf(x, y, z, spot.size, spot.tone)
+        .Fern => b.fern(x, y, z, spot.size, spot.tone)
+        .Palm => b.palm(x, y, z, spot.size)
+        .Topiary => b.topiary(x, y, z, spot.size)
+        .Boulder => b.boulder(x, y, z, spot.size, spot.tone)
+    }
+}
+
+fn Builder.clipped(mut b: Builder, r: house.Rect, z: f64, h: f64, colour: u32) {
+    let inset = (r.shorter() * 0.2).min(0.2)
+    b.box(r.inset(inset), z, h - inset, skin(0x35552f))
+    let step = house.limit(r.longer() / 90.0, 0.56, 1.1).min(h * 0.62)
+    let radius = step * 0.92
+    let rows = (h / step).ceil()
+    for side in house.SIDES {
+        let length = r.wall_length(side)
+        let before = b.at
+        let corner = r.placed(house.Rect {}, side.index())
+        let (sine, cosine) = std.f64.sin_cos(side.index().to_f64() * std.f64.PI * 0.5)
+        b.at = Placement { u: before.u * cosine - before.v * sine, v: before.v * cosine + before.u * sine, ..before.moved(corner.x, corner.y) }
+        let columns = (length / step).ceil()
+        for j in 0..rows.to_u64() {
+            for i in 0..columns.to_u64() {
+                let n = i.to_f64() * 3.7 + j.to_f64() * 11.3 + side.index().to_f64()
+                let x = (i.to_f64() + 0.5 + (jitter(n) - 0.5) * 0.5) * length / columns
+                let up = z + (j.to_f64() + 0.5) * h / rows
+                b.leaf(at(x, inset * 0.6, up), at(radius, (jitter(n + 0.3) - 0.5) * 0.7 * radius, 0.0), at(0.0, radius * 0.36, radius * 0.93), skin(colour).toned(0.82 + 0.3 * jitter(n + 0.6)).colour, i + j)
+            }
+        }
+        b.at = before
+    }
+    let columns = (r.w / step).ceil()
+    let deep = (r.h / step).ceil()
+    for i in 0..columns.to_u64() {
+        for j in 0..deep.to_u64() {
+            let n = i.to_f64() * 5.1 + j.to_f64() * 2.7
+            let x = r.x + (i.to_f64() + 0.5) * r.w / columns
+            let y = r.y + (j.to_f64() + 0.5) * r.h / deep
+            b.card(at(x, y, z + h - 0.05), at(radius, 0.0, (jitter(n) - 0.5) * 0.7 * radius), at(0.0, radius, (jitter(n + 0.5) - 0.5) * 0.7 * radius), skin(colour).toned(1.0 + 0.22 * jitter(n + 0.2)).colour, ((i + j) % 4).to_u32())
+        }
+    }
+}
+
+fn Builder.bamboo(mut b: Builder, r: house.Rect, z: f64) {
+    let along = r.w >= r.h
+    let length = r.longer()
+    let count = (length / house.limit(length / 160.0, 0.5, 0.9)).ceil()
+    for i in 0..count.to_u64() {
+        let n = i.to_f64()
+        let u = (n + 0.5 + (jitter(n) - 0.5) * 0.7) * length / count
+        let v = r.shorter() * (0.18 + 0.64 * jitter(n + 0.37))
+        let x = if along { r.x + u } else { r.x + v }
+        let y = if along { r.y + v } else { r.y + u }
+        let top = 10.5 + 3.4 * jitter(n + 0.71)
+        b.block(x - 0.055, y - 0.055, z, 0.11, 0.11, top, CULM.toned(0.82 + 0.3 * jitter(n + 0.13)))
+        for j in 0..4u64 {
+            let angle = n * GOLDEN + j.to_f64() * 1.9
+            let (s, c) = std.f64.sin_cos(angle)
+            let radius = 1.15 - 0.1 * j.to_f64()
+            b.card(at(x + c * 0.3, y + s * 0.3, z + top * (0.4 + 0.2 * j.to_f64())), at(-s * radius, c * radius, 0.0), at(c * 0.3 * radius, s * 0.3 * radius, radius * 0.95), if (i + j) % 3 == 0 { 0xa6c44f } else { 0x7da845 }, light.BAMBOO_PICTURE)
+        }
+    }
+}
+
+fn Builder.tall_trees(mut b: Builder, r: house.Rect, z: f64) {
+    let along = r.w >= r.h
+    let length = r.longer()
+    let count = (length / 3.3).round().max(1.0)
+    for i in 0..count.to_u64() {
+        let n = i.to_f64()
+        let u = (n + 0.5) * length / count
+        let x = if along { r.x + u } else { r.mid_x() }
+        let y = if along { r.mid_y() } else { r.y + u }
+        let top = 13.0 + 2.6 * jitter(n)
+        let wide = (r.shorter() * 0.62).min(1.35)
+        b.cylinder(x, y, z, 0.14, 1.4, BARK)
+        b.loft([ring(x, y, z + 0.8, wide * 0.5, wide * 0.5), ring(x, y, z + top * 0.4, wide * 0.55, wide * 0.55), ring(x, y, z + top * 0.92, 0.05, 0.05)], skin(0x2c4a2b))
+        for j in 0..40u64 {
+            let t = j.to_f64() / 39.0
+            let (s, c) = std.f64.sin_cos(n + j.to_f64() * GOLDEN)
+            let girth = wide * (1.0 - t * t * 0.94).sqrt()
+            let radius = 0.42 + 0.62 * girth
+            b.card(at(x + c * girth * 0.62, y + s * girth * 0.62, z + 1.0 + (top - 1.7) * t), at(-s * radius, c * radius, 0.0), at(-c * 0.34 * radius, -s * 0.34 * radius, radius * 1.1), skin(0x6b9a4c).toned(0.76 + 0.42 * jitter(n * 3.0 + j.to_f64())).colour, (j % 4).to_u32())
+        }
+    }
+}
+
+fn Builder.green_wall(mut b: Builder, r: house.Rect, z: f64) {
+    let along = r.w >= r.h
+    b.box(r.inset(r.shorter() * 0.36), z, 7.4, skin(0x3c4b3a))
+    let length = r.longer()
+    let step = house.limit(length / 110.0, 0.62, 1.05)
+    let columns = (length / step).ceil()
+    let rows = (7.5 / step).ceil()
+    for i in 0..columns.to_u64() {
+        for j in 0..rows.to_u64() {
+            let n = i.to_f64() * 4.3 + j.to_f64() * 9.1
+            let u = (i.to_f64() + 0.2 + 0.6 * jitter(n)) * length / columns
+            let height = z + (j.to_f64() + 0.5) * 7.5 / rows
+            let flower = jitter(i.to_f64() * 0.21 + (j / 2).to_f64() * 0.33) > 0.74
+            let radius = step * 0.98
+            for front in [false, true] {
+                let v = r.shorter() * (if front { 0.9 } else { 0.1 })
+                let lean = (jitter(n + 0.4) - 0.5) * 0.7 * radius
+                b.card(if along { at(r.x + u, r.y + v, height) } else { at(r.x + v, r.y + u, height) }, if along { at(radius, lean, 0.0) } else { at(lean, radius, 0.0) }, if along { at(0.0, lean, radius) } else { at(lean, 0.0, radius) }, if flower { 0xe5398d } else { skin(0x6d9c47).toned(0.76 + 0.42 * jitter(n + 0.8)).colour }, if flower { light.BLOSSOM_PICTURE } else { (i + j).to_u32() % 4 })
+            }
+        }
+    }
+}
+
+fn Builder.backdrops(mut b: Builder, p: house.Plan, g: Ground) {
+    b.mark(.Site)
+    for run in p.backdrops() {
+        b.at = Placement.on(run.edge)
+        let lowered = if g.surroundings { g.cutaway || g.neighbours[run.side.index()] != .Shown } else { false }
+        if lowered {
+            b.clipped(run.area, 0.0, BACKDROP_LOWERED, 0x7fa84c)
+            continue
+        }
+        match p.appearance.backdrop {
+            .Open => {}
+            .Hedge => b.clipped(run.area, 0.0, 5.3, 0x7fa84c)
+            .Bamboo => b.bamboo(run.area, 0.0)
+            .Trees => b.tall_trees(run.area, 0.0)
+            .GreenWall => b.green_wall(run.area, 0.0)
+        }
+    }
+    b.at = Placement {}
+}
+
+fn Builder.planted_bed(mut b: Builder, area: house.Rect, front: house.Rect, z: f64, style: house.GardenStyle) {
+    if style != .Gravel { b.box(area, z, 0.09, SOIL) }
+    if style == .Formal { return b.clipped(front.inset(-0.13), z, 0.72, 0x6f9a45) }
+    if style is .Lawn | .Flowers { b.box(front, z, 0.15, EDGING, 0.03) }
+}
+
+fn Builder.garden_ground(mut b: Builder, p: house.Plan, s: house.Space, z: f64) {
+    let r = s.bounds
+    let style = p.appearance.garden
+    b.at = Placement { z }
+    b.sheet(r.x, r.y, 0.0, r.w, r.h, garden_skin(style))
+    let banded = style is .Lawn | .Formal
+    if banded || style == .Gravel {
+        let step: f64 = if banded { 1.7 } else { 0.34 }
+        let along = r.w >= r.h
+        let y: f64 = 0.0
+        while y < r.shorter() {
+            let width = (if banded { step } else { 0.07 }).min(r.shorter() - y)
+            if along { b.sheet(r.x, r.y + y, 0.004, r.w, width, if banded { MOWN } else { RAKED }) } else { b.sheet(r.x + y, r.y, 0.004, width, r.h, if banded { MOWN } else { RAKED }) }
+            y += if banded { step * 2.0 } else { step }
+        }
+    }
+    let planting = p.garden_planting(s)
+    for bed in planting.beds {
+        let a = bed.area
+        let front = match bed.side { .Back => house.rect(a.x, a.bottom() - 0.16, a.w, 0.16), .Front => house.rect(a.x, a.y, a.w, 0.16), .Left => house.rect(a.right() - 0.16, a.y, 0.16, a.h), .Right => house.rect(a.x, a.y, 0.16, a.h) }
+        b.planted_bed(a, front, 0.0, style)
+    }
+    for spot in planting.plants { b.plant(spot, 0.08, style) }
+    if style != .Gravel && style != .Formal { b.tufts(r, planting.beds) }
+}
+
+fn Builder.tufts(mut b: Builder, r: house.Rect, beds: [house.GardenBed]) {
+    let count = (r.area() * 1.6).min(TUFT_LIMIT)
+    for i in 0..count.to_u64() {
+        let n = i.to_f64()
+        let place = house.point(r.x + r.w * jitter(n * 0.171), r.y + r.h * jitter(n * 0.137 + 0.5))
+        if beds.any({ bed => bed.area.contains(place) }) { continue }
+        let (v, u) = std.f64.sin_cos(n * GOLDEN)
+        let size = 0.13 + 0.09 * jitter(n + 0.9)
+        b.card(at(place.x, place.y, size * 0.95), at(u * size * 1.5, v * size * 1.5, 0.0), at(-v * size * 0.3, u * size * 0.3, size), if i % 3 == 0 { 0xb4cf6b } else { 0x93bd55 }, light.GRASS_PICTURE)
+    }
+}
+
+fn Builder.planted_yard(mut b: Builder, p: house.Plan, side: house.Side, strip: house.Rect) {
+    let style = p.appearance.garden
+    b.sheet(strip.x, 0.0, 0.008, strip.w, strip.h, garden_skin(style))
+    let planting = p.yard_planting(side)
+    for bed in planting.beds { b.planted_bed(bed.area, house.rect(bed.area.x, bed.area.bottom() - 0.16, bed.area.w, 0.16), 0.01, style) }
+    let before = b.at
+    b.at = Placement {}
+    for spot in planting.plants { b.plant(spot, 0.09, style) }
+    b.at = before
+}

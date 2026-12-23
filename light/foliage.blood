@@ -1,7 +1,14 @@
 namespace light
 
 const LEAF_PICTURE: u64 = 192
-const LEAF_PICTURES: u64 = 4
+const FOLIAGE_PICTURES: u64 = 4
+const LEAF_PICTURES: u64 = 9
+
+pub const GRASS_PICTURE: u32 = 4
+pub const BLOSSOM_PICTURE: u32 = 5
+pub const FROND_PICTURE: u32 = 6
+pub const FROND_TIP_PICTURE: u32 = 7
+pub const BAMBOO_PICTURE: u32 = 8
 
 struct Dice { state: u32 }
 
@@ -75,9 +82,69 @@ fn draw_foliage(mut picture: [u8], variant: u32) {
     }
 }
 
+fn draw_grass(mut picture: [u8]) {
+    let dice = Dice { state: 9176 }
+    for _ in 0..34u64 {
+        let angle = std.f64.PI * 0.5 + (dice.roll() - 0.5) * 1.15
+        let x = LEAF_PICTURE.to_f64() * (0.5 + (dice.roll() - 0.5) * 0.62)
+        let length = 96.0 + 98.0 * dice.roll()
+        Blade { x, y: -14.0, angle, length, radius: 1.7 + 1.5 * dice.roll(), tone: 104.0 + 76.0 * dice.roll() }.draw(mut picture)
+    }
+}
+
+fn draw_blossoms(mut picture: [u8]) {
+    let dice = Dice { state: 5527 }
+    let middle = LEAF_PICTURE.to_f64() * 0.5
+    for i in 0..17u64 {
+        let angle = i.to_f64() * 2.39996
+        let distance = 78.0 * ((i.to_f64() + 0.4) / 17.0).sqrt()
+        let x = middle + angle.cos() * distance
+        let y = middle + angle.sin() * distance
+        let size = 15.0 + 6.0 * dice.roll()
+        let tone = 196.0 + 34.0 * dice.roll()
+        for k in 0..5u64 { Blade { x, y, angle: angle + k.to_f64() * std.f64.TAU / 5.0, length: size, radius: size * 0.4, tone }.draw(mut picture) }
+        for k in 0..3u64 { Blade { x: x - 2.6, y, angle: k.to_f64() * std.f64.TAU / 3.0, length: 5.2, radius: 2.7, tone: 128.0 }.draw(mut picture) }
+    }
+}
+
+fn draw_frond(mut picture: [u8], start: f64, end: f64) {
+    let edge = LEAF_PICTURE.to_f64()
+    let count: u64 = 30
+    for i in 0..count {
+        let part = i.to_f64() / (count - 1).to_f64()
+        let along = start + (end - start) * part
+        let length = 98.0 * (along * (1.12 - along) * 3.2).max(0.04).min(1.0)
+        for side in [-1.0f64, 1.0] {
+            let angle = std.f64.PI * 0.5 + side * (1.18 - 0.55 * along)
+            Blade { x: edge * 0.5, y: part * edge - 5.0, angle, length, radius: 2.9, tone: if side > 0.0 { 140.0 } else { 112.0 } }.draw(mut picture)
+        }
+    }
+    Blade { x: edge * 0.5, y: -edge * 0.25, angle: std.f64.PI * 0.5, length: edge * 1.5, radius: 1.7, tone: 168.0 }.draw(mut picture)
+}
+
+fn draw_bamboo(mut picture: [u8]) {
+    let dice = Dice { state: 30211 }
+    let edge = LEAF_PICTURE.to_f64()
+    for i in 0..19u64 {
+        let x = edge * (0.14 + 0.72 * dice.roll())
+        let y = edge * (0.3 + 0.62 * dice.roll())
+        let twig = (dice.roll() - 0.5) * 1.6 + (if i % 2 == 0 { 0.2 } else { std.f64.PI - 0.2 })
+        Blade { x, y, angle: twig, length: 34.0, radius: 0.7, tone: 116.0 }.draw(mut picture)
+        for _ in 0..6u64 {
+            let step = 34.0 * dice.roll()
+            Blade { x: x + twig.cos() * step, y: y + twig.sin() * step, angle: -std.f64.PI * 0.5 + (dice.roll() - 0.5) * 1.9, length: 30.0 + 22.0 * dice.roll(), radius: 2.9, tone: 98.0 + 82.0 * dice.roll() }.draw(mut picture)
+        }
+    }
+}
+
 fn foliage() -> Vec<u8> {
     let size = LEAF_PICTURE * LEAF_PICTURE
     let pictures: Vec<u8> = Vec.filled(size * LEAF_PICTURES, 0)
-    for i in 0..LEAF_PICTURES { draw_foliage(mut pictures[i * size..(i + 1) * size], i.to_u32()) }
+    for i in 0..FOLIAGE_PICTURES { draw_foliage(mut pictures[i * size..(i + 1) * size], i.to_u32()) }
+    draw_grass(mut pictures[4 * size..5 * size])
+    draw_blossoms(mut pictures[5 * size..6 * size])
+    draw_frond(mut pictures[6 * size..7 * size], 0.0, 0.5)
+    draw_frond(mut pictures[7 * size..8 * size], 0.5, 1.0)
+    draw_bamboo(mut pictures[8 * size..9 * size])
     pictures
 }

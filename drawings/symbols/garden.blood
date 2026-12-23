@@ -1,0 +1,202 @@
+namespace drawings.symbols
+
+const PETALS: [u32; 5] = [0xee6f93, 0xfff4f0, 0xf9bd45, 0xa984d9, 0xec6a4f]
+const SHRUBS: [u32; 3] = [0x7fae5d, 0x9dbd5f, 0x5f9558]
+const HEDGE: u32 = 0x5f9150
+const HEDGE_LIGHT: u32 = 0x86b566
+
+@derive(Copy)
+struct GardenColours { ground: u32, band: u32, bed: u32 }
+
+fn colours_of(style: house.GardenStyle) -> GardenColours {
+    match style {
+        .Lawn => GardenColours { ground: 0xcfe4ae, band: 0xc5dda1, bed: 0xddd0b3 }
+        .Flowers => GardenColours { ground: 0xd3e7b5, band: 0xd3e7b5, bed: 0xddd0b3 }
+        .Tropical => GardenColours { ground: 0xc6dfa6, band: 0xc6dfa6, bed: 0xcfc6a2 }
+        .Gravel => GardenColours { ground: 0xeee7d8, band: 0xe0d7c4, bed: 0xe6ddca }
+        .Formal => GardenColours { ground: 0xcfe4ae, band: 0xbfd99a, bed: 0xe2d8c0 }
+        .Meadow => GardenColours { ground: 0xd9e4ad, band: 0xd9e4ad, bed: 0xcfd795 }
+    }
+}
+
+fn leafy(mut c: canvas.Canvas, x: f64, y: f64, radius: f64, color: u32) {
+    circle(mut c, x + radius * 0.1, y + radius * 0.14, radius, 0x2b5239, 0.18)
+    for i in 0..6u64 {
+        let (v, u) = std.f64.sin_cos(x + i.to_f64() * 1.047)
+        circle(mut c, x + u * radius * 0.48, y + v * radius * 0.48, radius * 0.52, color)
+    }
+    circle(mut c, x - radius * 0.14, y - radius * 0.18, radius * 0.44, 0xffffff, 0.2)
+}
+
+fn fronds(mut c: canvas.Canvas, x: f64, y: f64, radius: f64, count: u64, width: f64, colors: [u32; 2]) {
+    c.save()
+    c.translate(x, y)
+    c.scale(radius, radius)
+    c.rotate(x + y)
+    for i in 0..count {
+        c.rotate(std.f64.TAU / count.to_f64())
+        c.move_to(0.0, 0.0)
+        c.curve_to(-width, -0.3, -width * 0.8, -0.8, 0.0, -1.0 + 0.16 * (i % 3).to_f64())
+        c.curve_to(width * 0.8, -0.8, width, -0.3, 0.0, 0.0)
+        c.fill(canvas.rgb(colors[i % 2]))
+    }
+    c.restore()
+}
+
+fn flower_patch(mut c: canvas.Canvas, x: f64, y: f64, radius: f64, petal: u32) {
+    circle(mut c, x, y, radius, 0x86ad62)
+    for i in 0..5u64 {
+        let (v, u) = std.f64.sin_cos(x * 3.0 + i.to_f64() * 1.2566)
+        circle(mut c, x + u * radius * 0.56, y + v * radius * 0.56, radius * 0.36, petal)
+    }
+}
+
+fn plant_symbol(mut c: canvas.Canvas, spot: house.PlantSpot, style: house.GardenStyle) {
+    let x = spot.at.x
+    let y = spot.at.y
+    let size = spot.size
+    match spot.plant {
+        .Shrub => leafy(mut c, x, y, size, SHRUBS[spot.tone % 3])
+        .Blossom => flower_patch(mut c, x, y, size, if style == .Formal { PETALS[1] } else { PETALS[spot.tone % 5] })
+        .Grass => fronds(mut c, x, y, size, 9, 0.09, [0xa3ab58, 0xc0bb6c])
+        .BigLeaf => fronds(mut c, x, y, size * 0.92, 7, 0.34, [0x4d8d59, 0x79aa57])
+        .Fern => fronds(mut c, x, y, size, 8, 0.16, [0x5f9f58, 0x86b868])
+        .Palm => fronds(mut c, x, y, size * 1.15, 12, 0.15, [0x468a55, 0x6fa85c])
+        .Topiary => {
+            circle(mut c, x + size * 0.1, y + size * 0.14, size, 0x2b5239, 0.18)
+            circle(mut c, x, y, size, HEDGE)
+            circle(mut c, x - size * 0.12, y - size * 0.14, size * 0.62, HEDGE_LIGHT)
+        }
+        .Boulder => {
+            c.save()
+            c.translate(x, y)
+            c.rotate(x * 3.0)
+            c.scale(1.0, 0.72)
+            circle(mut c, size * 0.08, size * 0.14, size, INK, 0.12)
+            circle(mut c, 0.0, 0.0, size, 0xaaa79d)
+            circle(mut c, -size * 0.16, -size * 0.18, size * 0.62, 0xc4c1b7)
+            c.restore()
+        }
+    }
+}
+
+fn clipped_hedge(mut c: canvas.Canvas, r: house.Rect) {
+    fill(mut c, r.moved(0.06, 0.1), 0x2b5239, r.shorter() * 0.3, 0.18)
+    fill(mut c, r, HEDGE, r.shorter() * 0.3)
+    let along = r.w >= r.h
+    let radius = r.shorter() * 0.34
+    let count = house.limit((r.longer() / (radius * 1.7)).round(), 1.0, 160.0)
+    for i in 0..count.to_u64() {
+        let at = r.longer() * (i.to_f64() + 0.5) / count
+        let shift = r.shorter() * (if i % 2 == 0 { 0.4 } else { 0.6 })
+        circle(mut c, if along { r.x + at } else { r.x + shift }, if along { r.y + shift } else { r.y + at }, radius, if i % 3 == 0 { HEDGE_LIGHT } else { 0x73a35b })
+    }
+}
+
+fn front_of(bed: house.GardenBed, depth: f64) -> house.Rect {
+    let a = bed.area
+    match bed.side {
+        .Back => house.rect(a.x, a.bottom() - depth, a.w, depth)
+        .Front => house.rect(a.x, a.y, a.w, depth)
+        .Left => house.rect(a.right() - depth, a.y, depth, a.h)
+        .Right => house.rect(a.x, a.y, depth, a.h)
+    }
+}
+
+fn planted_ground(mut c: canvas.Canvas, r: house.Rect, style: house.GardenStyle) {
+    let colours = colours_of(style)
+    fill(mut c, r, colours.ground)
+    if colours.band == colours.ground { return }
+    let step: f64 = if style == .Gravel { 0.7 } else { 1.7 }
+    let y = step
+    while y < r.shorter() {
+        let width = (if style == .Gravel { 0.07 } else { step }).min(r.shorter() - y)
+        fill(mut c, if r.w >= r.h { house.rect(r.x, r.y + y, r.w, width) } else { house.rect(r.x + y, r.y, width, r.h) }, colours.band)
+        y += if style == .Gravel { step } else { step * 2.0 }
+    }
+}
+
+fn draw_beds(mut c: canvas.Canvas, beds: [house.GardenBed], style: house.GardenStyle) {
+    for bed in beds {
+        fill(mut c, bed.area, colours_of(style).bed, bed.area.shorter() * 0.22)
+        if style == .Formal { clipped_hedge(mut c, front_of(bed, 0.42)) }
+    }
+}
+
+fn draw_planting(mut c: canvas.Canvas, planting: house.Planting, style: house.GardenStyle) {
+    draw_beds(mut c, planting.beds, style)
+    for spot in planting.plants { plant_symbol(mut c, spot, style) }
+}
+
+fn draw_backdrop(mut c: canvas.Canvas, r: house.Rect, kind: house.Backdrop) {
+    match kind {
+        .Open => ()
+        .Hedge => clipped_hedge(mut c, r)
+        .GreenWall => {
+            clipped_hedge(mut c, r)
+            for i in 0..(r.w / 1.9).floor().to_u64() { circle(mut c, r.x + 0.9 + i.to_f64() * 1.9, r.mid_y(), r.h * 0.38, 0xd9558f) }
+        }
+        .Bamboo => {
+            fill(mut c, r, 0xb9cf86, r.h * 0.3)
+            let count = house.limit((r.w / 0.95).round(), 1.0, 160.0)
+            for i in 0..count.to_u64() { fronds(mut c, r.x + r.w * (i.to_f64() + 0.5) / count, r.y + r.h * (if i % 2 == 0 { 0.38 } else { 0.62 }), r.h * 0.52, 6, 0.13, [0x6c9c4b, 0x8fb857]) }
+        }
+        .Trees => {
+            let count = (r.w / 3.3).round().max(1.0)
+            for i in 0..count.to_u64() { leafy(mut c, r.x + r.w * (i.to_f64() + 0.5) / count, r.mid_y(), (r.h * 0.62).min(1.35), if i % 2 == 0 { 0x5d9455 } else { 0x6fa35c }) }
+        }
+    }
+}
+
+fn enter_plan(mut c: canvas.Canvas, origin: house.Point, scale: f64) {
+    c.save()
+    c.translate(origin.x, origin.y)
+    c.scale(scale, scale)
+}
+
+pub fn draw_outdoor_planting(mut c: canvas.Canvas, plan: house.Plan, origin: house.Point, scale: f64) {
+    if plan.plot.is_flat() { return }
+    let style = plan.appearance.garden
+    enter_plan(mut c, origin, scale)
+    for side in house.SIDES {
+        if plan.plot.edge(side).surface != .PlantedGarden { continue }
+        let .Some(strip) = plan.yard(side).strip else { continue }
+        let planting = plan.yard_planting(side)
+        enter_edge(mut c, plan.plot.site_edge(side))
+        planted_ground(mut c, strip, style)
+        let beds = [house.GardenBed { side: .Back, ..bed } for bed in planting.beds]
+        draw_beds(mut c, beds, style)
+        c.restore()
+        for spot in planting.plants { plant_symbol(mut c, spot, style) }
+    }
+    for run in plan.backdrops() {
+        enter_edge(mut c, run.edge)
+        draw_backdrop(mut c, run.area, plan.appearance.backdrop)
+        c.restore()
+    }
+    c.restore()
+}
+
+fn enter_edge(mut c: canvas.Canvas, edge: house.SiteEdge) {
+    c.save()
+    c.translate(edge.origin.x, edge.origin.y)
+    c.rotate(edge.along.y.atan2(edge.along.x))
+}
+
+fn garden(mut c: canvas.Canvas, plan: house.Plan, room: house.Space, frame: house.Rect, scale: f64) {
+    let style = plan.appearance.garden
+    enter_plan(mut c, house.point(frame.x - room.bounds.x * scale, frame.y - room.bounds.y * scale), scale)
+    planted_ground(mut c, room.bounds, style)
+    draw_planting(mut c, plan.garden_planting(room), style)
+    for run in plan.backdrops() {
+        enter_edge(mut c, run.edge)
+        draw_backdrop(mut c, run.area, plan.appearance.backdrop)
+        c.restore()
+    }
+    c.restore()
+}
+
+fn sample_garden(mut c: canvas.Canvas, size: house.Size, style: house.GardenStyle) {
+    planted_ground(mut c, house.rect(0.0, 0.0, size.width, size.depth), style)
+    draw_planting(mut c, style.sample_planting(size), style)
+}

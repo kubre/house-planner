@@ -84,7 +84,8 @@ pub fn LightPicture.show(mut p: LightPicture, plan: house.Plan, view: PictureVie
     if !p.is_ready(view) && p.before.is_ready(view) && (view.picture.scope is .Above { .. } || p.before.plan == plan) { std.mem.swap(mut p.shown, mut p.before) }
     let suits = if p.modelled is .Some(m) { m.plan == plan && m.model.suits(plan, view.picture, view.camera) } else { false }
     if suits && p.view == .Some(view) && p.scale == scale { return }
-    if !suits && p.drawn {
+    let unwanted = p.modelled is .Some(m) && !is_same_kind(m.model.picture.scope, view.picture.scope)
+    if !suits && (p.drawn || unwanted) {
         p.drawn = false
         let built = view.picture.build(plan, view.camera)
         p.renderer.place(move built.scene)
@@ -224,7 +225,10 @@ pub fn LightPicture.shown_opening(p: LightPicture, subject: model.Subject) -> Op
     p.opening(.Door { room: other, side: side.across(), other: .Some(room) })
 }
 
-pub fn LightPicture.wall_heights(p: LightPicture, room: house.Space, side: house.Side) -> Option<house.Span> { .Some(p.modelled?.model.wall_heights(room, side)) }
+pub fn LightPicture.wall_heights(p: LightPicture, room: house.Space, side: house.Side) -> Option<house.Span> {
+    let .Some(m) = p.modelled else { return .None }
+    .Some(m.model.wall_heights(m.plan, room, side))
+}
 
 pub fn LightPicture.walk_to(p: LightPicture, mut walk: model.Walk, plan: house.Plan, at: house.Point) -> Option<model.WalkRefusal> {
     let shown = p.modelled?

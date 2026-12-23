@@ -96,7 +96,7 @@ fn Survey.cut_end_wall(s: Survey, mut c: Section, i: u64, at_end: bool) {
     let top = floor + house.STOREY_HEIGHT
     let guard = inner_strip(reach, house.RAIL_DEPTH, at_end)
     if !room.is_enclosed() {
-        if !room.is_guarded() || !is_within(wall.exposed, position) { return }
+        if !s.plan.is_guarded(room) || !is_within(wall.exposed, position) { return }
         c.add_solid(guard, floor, floor + 0.58)
         c.draft.rect(upright_rect(house.span(guard.start + 0.1, guard.start + 0.26), floor + 0.58, floor + RAIL_HEIGHT), .Detail)
         return

@@ -23,7 +23,7 @@ fn Builder.enter(mut b: Builder, s: house.Space, base: f64) {
     b.room = .Some((b.rooms.len() - 1).to_u16())
 }
 
-fn Builder.floor_surface(mut b: Builder, s: house.Space, slab: f64) {
+fn Builder.floor_surface(mut b: Builder, p: house.Plan, s: house.Space, slab: f64) {
     if s.kind == .Cutout { return }
     let r = s.bounds
     let upper = s.floor > 0
@@ -33,14 +33,9 @@ fn Builder.floor_surface(mut b: Builder, s: house.Space, slab: f64) {
     b.mark(.Floor { room: s.id })
     if !b.cut.is_whole() || !s.is_enclosed() { if upper { b.block(0.0, 0.0, -0.55, r.w, r.h, 0.55, base) } else { b.block(0.0, 0.0, 0.025, r.w, r.h, 0.165, base) } }
     let top = if upper { 0.0 } else { 0.19 }
-    let tiled = s.kind.has_tiled_floor(s.decor.floor)
+    let tiled = s.is_tiled()
     if s.kind == .Garden && s.decor.floor == .Standard {
-        b.sheet(0.0, 0.0, top + 0.015, r.w, r.h, skin(floor, .Grass))
-        let y = 0.0
-        while y < r.h {
-            b.sheet(0.0, y, top + 0.018, r.w, (r.h - y).min(1.9), skin(0xa5c786, .Grass))
-            y += 3.8
-        }
+        b.garden_ground(p, s, slab + top + 0.015)
         return
     }
     let finish: light.Finish = match s.decor.floor { .Terrazzo => .Chip, .Marble => .Marble, _ => if tiled { .Stone } else { .Oak } }

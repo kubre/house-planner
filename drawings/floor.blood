@@ -59,7 +59,7 @@ fn Survey.draw_wall(s: Survey, mut f: FloorDraft, room: house.Space, side: house
         for exposed in wall.exposed { f.add_wall_stops(room, side, wall, exposed, own) }
         f.add_solid(room, side, wall)
         if wall.window is .Some(w) { s.draw_window(mut f.draft, r, side, wall.depth, w) }
-    } else if room.is_guarded() {
+    } else if s.plan.is_guarded(room) {
         for e in wall.exposed {
             f.draft.line(at(r, side.index(), e.start, 0.0), at(r, side.index(), e.end, 0.0), .Outline)
             f.draft.line(at(r, side.index(), e.start, house.RAIL_DEPTH), at(r, side.index(), e.end, house.RAIL_DEPTH), .Detail)
@@ -86,7 +86,7 @@ fn Survey.draw_room(s: Survey, mut f: FloorDraft, i: u64) {
         return
     }
     for side in house.SIDES { s.draw_wall(mut f, room, side, s.rooms[i].walls[side.index()]) }
-    if !room.is_enclosed() && !room.is_guarded() { f.draft.rect(r, .Detail) }
+    if !room.is_enclosed() && !s.plan.is_guarded(room) { f.draft.rect(r, .Detail) }
     if s.entry_of(room) is .Some(door) {
         if room.is_enclosed() { s.draw_hinged_door(mut f.draft, r, door, door.side, s.rooms[i].walls[door.side.index()].depth, door_form(.Entrance, door.width)) }
         else { f.draft.draw_entry_arrow(r, door) }

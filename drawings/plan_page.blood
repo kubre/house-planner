@@ -59,21 +59,14 @@ fn paint_tiles(mut c: canvas.Canvas, r: house.Rect, across: bool, step: f64, col
 fn Survey.paint_yard(s: Survey, mut c: canvas.Canvas, v: PlanView, side: house.Side) {
     let yard = s.plan.yard(side)
     let edge = s.plan.plot.site_edge(side)
-    if yard.strip is .Some(strip) {
-        let planted = s.plan.plot.edge(side).surface == .PlantedGarden
-        v.fill(mut c, edge_corners(edge, strip), if planted { 0xa8c58c } else { 0xd6d5cb })
+    if yard.strip is .Some(strip) && s.plan.plot.edge(side).surface == .ConcretePaving {
+        v.fill(mut c, edge_corners(edge, strip), 0xd6d5cb)
         let count = house.limit((strip.w / 2.5).floor(), 1.0, 30.0).to_u64()
-        for i in 0..count {
-            let x = strip.x + strip.w * (i.to_f64() + (if planted { 0.5 } else { 0.0 })) / count.to_f64()
-            if planted {
-                if yard.tank is .Some(t) && x >= t.x && x <= t.right() { continue }
-                let p = v.at(edge.at(x, strip.mid_y()))
-                symbols.draw_tree(mut c, p.x, p.y, (strip.h * 0.28).min(1.03) * v.scale, i % 3)
-            } else if i > 0 {
-                let a = v.at(edge.at(x, strip.y))
-                let b = v.at(edge.at(x, strip.bottom()))
-                rule(mut c, a.x, a.y, b.x, b.y, 0xbabcb8, 0.8)
-            }
+        for i in 1..count {
+            let x = strip.x + strip.w * i.to_f64() / count.to_f64()
+            let a = v.at(edge.at(x, strip.y))
+            let b = v.at(edge.at(x, strip.bottom()))
+            rule(mut c, a.x, a.y, b.x, b.y, 0xbabcb8, 0.8)
         }
     }
     for wall in yard.walls { v.fill(mut c, edge_corners(edge, wall), 0x374a4c) }
@@ -92,6 +85,7 @@ fn Survey.paint_ground(s: Survey, mut c: canvas.Canvas, v: PlanView, level: i32)
     if plot.is_flat() { return }
     v.fill(mut c, plot.outline(.Buildable), 0xfffdf7)
     if level != 0 { return }
+    symbols.draw_outdoor_planting(mut c, s.plan, v.at(house.Point {}), v.scale)
     for side in house.SIDES { s.paint_yard(mut c, v, side) }
     for room in s.plan.spaces { if s.plan.driveway(room) is .Some(way) { paint_tiles(mut c, v.rect(way.path), !way.side.upright(), 2.0 * v.scale, 0xdedfd7, 0xc5c9be) } }
     if s.entry is .Some(e) {

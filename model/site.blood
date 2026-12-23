@@ -28,7 +28,7 @@ fn Builder.plot_base(mut b: Builder, p: house.Plan) {
     if p.plot.is_flat() { return b.flat_slab(p) }
     let points = p.plot.outline(.Land)
     b.polygon(points, -0.94, 0.8, skin(0xb5bf9d), skin(0xc2b192))
-    b.polygon(points, -0.14, 0.14, skin(0xb2cb95, .Grass), skin(0x8fa77e, .Grass))
+    b.polygon(points, -0.14, 0.14, skin(0x9cc06a, .Grass), skin(0x84a05c, .Grass))
 }
 
 fn Builder.plot(mut b: Builder, p: house.Plan, g: Ground) {
@@ -36,6 +36,7 @@ fn Builder.plot(mut b: Builder, p: house.Plan, g: Ground) {
     let plot = p.plot
     if plot.is_flat() { return }
     for side in house.SIDES { b.yard(p, side, g.cutaway) }
+    b.backdrops(p, g)
     if p.spaces.is_empty() && g.markers {
         b.plot_markers(plot, .Land)
         if plot.has_setbacks() { b.plot_markers(plot, .Buildable) }
@@ -108,7 +109,7 @@ fn Builder.yard(mut b: Builder, p: house.Plan, side: house.Side, cutaway: bool) 
     b.at = Placement.on(plot.site_edge(side))
     if yard.strip is .Some(strip) {
         if e.surface == .ConcretePaving { b.sheet(strip.x, 0.0, 0.009, strip.w, strip.h, skin(0xd8d4c8, .Stone)) }
-        else { b.planted_yard(strip, yard, e.fence != .None, !plot.on_road(side)) }
+        else { b.planted_yard(p, side, strip) }
     }
     if yard.tank is .Some(t) { b.tank_cover(t) }
     if !cutaway {
@@ -121,22 +122,6 @@ fn Builder.yard(mut b: Builder, p: house.Plan, side: house.Side, cutaway: bool) 
     for r in yard.walls { b.plot_wall(r, height, e.fence == .EntryGate) }
     if cutaway || e.fence != .EntryGate { return }
     for r in yard.gates { b.gate(r, plot.setback(side)) }
-}
-
-fn Builder.planted_yard(mut b: Builder, strip: house.Rect, yard: house.Yard, fenced: bool, planted: bool) {
-    b.sheet(strip.x, 0.0, 0.008, strip.w, strip.h, skin(0x93b579, .Grass))
-    let margin = if fenced { house.mm(190.0) } else { 0.05 }
-    let depth = (strip.h - margin - 0.04).min(1.25)
-    let count = house.limit((strip.w / 2.5).floor(), 1.0, 30.0)
-    let width = strip.w / count
-    if !planted || depth <= 0.35 || width <= 0.7 { return }
-    for i in 0..count.to_u64() {
-        let x = strip.x + i.to_f64() * width
-        let bed = house.rect(x, margin, width, depth)
-        if yard.tank is .Some(t) && t.overlaps(bed) { continue }
-        if yard.gates.any({ g => x < g.right() && x + width > g.x }) { continue }
-        b.planting(house.rect(x + 0.04, margin, width - 0.08, depth), 0.018, i % 2 == 0)
-    }
 }
 
 fn Builder.tank_cover(mut b: Builder, t: house.Rect) {

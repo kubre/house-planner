@@ -82,11 +82,3 @@ fn planted_bed(mut c: canvas.Canvas, r: house.Rect, flowers: bool, m: house.Mate
         if flowers { circle(mut c, x, r.h * 0.5 + 0.14 * n.cos(), 0.17, if i % 2 == 1 { 0xfbf5cf } else { 0xf17f68 }) }
     }
 }
-
-fn grass(mut c: canvas.Canvas, w: f64, d: f64) {
-    let x = -d
-    while x < w {
-        line(mut c, x, 0.0, x + d, d, 0xf1f5d5, 1.38, 0.22)
-        x += 3.2
-    }
-}

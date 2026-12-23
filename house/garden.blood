@@ -1,0 +1,261 @@
+namespace house
+
+const BED_GAP: f64 = 0.55
+const PATH_GAP: f64 = 0.15
+const LEAST_BED: f64 = 1.5
+
+@derive(Copy)
+pub struct BedTraits { share: f64, most: f64 }
+
+@derive(Copy, Eq)
+pub enum Plant { Shrub, Blossom, Grass, BigLeaf, Fern, Palm, Topiary, Boulder }
+
+@derive(Copy)
+pub struct PlantSpot { pub plant: Plant, pub at: Point, pub size: f64, pub tone: u64 }
+
+@derive(Copy)
+pub struct GardenBed { pub area: Rect, pub side: Side }
+
+pub struct Planting {
+    pub beds: Vec<GardenBed> = []
+    pub plants: Vec<PlantSpot> = []
+}
+
+@derive(Copy)
+pub struct BackdropRun { pub side: Side, pub edge: SiteEdge, pub area: Rect, garden: i32 = 0 }
+
+fn GardenStyle.bed(style: GardenStyle) -> BedTraits {
+    match style {
+        .Lawn => BedTraits { share: 0.13, most: 1.7 }
+        .Flowers => BedTraits { share: 0.2, most: 2.8 }
+        .Tropical => BedTraits { share: 0.2, most: 3.0 }
+        .Gravel => BedTraits { share: 0.18, most: 2.6 }
+        .Formal => BedTraits { share: 0.13, most: 1.9 }
+        .Meadow => BedTraits { share: 0.24, most: 3.4 }
+    }
+}
+
+fn GardenStyle.bed_depth(style: GardenStyle, width: f64) -> f64 { limit(width * style.bed().share, 0.75, style.bed().most) }
+
+fn Backdrop.thickness(b: Backdrop) -> f64 { match b { .Open => 0.0, .Hedge => 1.2, .Bamboo => 1.4, .Trees => 2.4, .GreenWall => 0.42 } }
+
+fn chance(seed: f64) -> f64 {
+    let value = (seed * 12.9898).sin() * 43758.5453
+    value - value.floor()
+}
+
+@derive(Copy)
+struct PlantRow { plant: Plant, across: f64, step: f64, size: f64, tones: u64 = 1, group: u64 = 1 }
+
+fn GardenStyle.rows(style: GardenStyle) -> Vec<PlantRow> {
+    match style {
+        .Lawn => [PlantRow { plant: .Shrub, across: 0.36, step: 2.2, size: 0.78, tones: 3 }, PlantRow { plant: .Blossom, across: 0.8, step: 0.95, size: 0.33, tones: 2, group: 3 }]
+        .Flowers => [
+            PlantRow { plant: .Shrub, across: 0.22, step: 3.0, size: 0.82, tones: 3 }
+            PlantRow { plant: .Blossom, across: 0.5, step: 0.78, size: 0.46, tones: 5, group: 4 }
+            PlantRow { plant: .Blossom, across: 0.83, step: 0.62, size: 0.34, tones: 5, group: 5 }
+        ]
+        .Tropical => [
+            PlantRow { plant: .Palm, across: 0.3, step: 10.0, size: 2.3 }
+            PlantRow { plant: .BigLeaf, across: 0.36, step: 2.1, size: 1.25, tones: 3 }
+            PlantRow { plant: .Fern, across: 0.8, step: 1.15, size: 0.66, tones: 2 }
+        ]
+        .Gravel => [
+            PlantRow { plant: .Boulder, across: 0.42, step: 5.6, size: 0.82, tones: 3 }
+            PlantRow { plant: .Boulder, across: 0.72, step: 7.3, size: 0.44, tones: 3 }
+            PlantRow { plant: .Grass, across: 0.5, step: 2.5, size: 0.78, tones: 2 }
+        ]
+        .Formal => [PlantRow { plant: .Topiary, across: 0.34, step: 3.8, size: 0.74 }, PlantRow { plant: .Blossom, across: 0.42, step: 0.86, size: 0.3 }]
+        .Meadow => [
+            PlantRow { plant: .Grass, across: 0.24, step: 0.95, size: 0.92, tones: 2 }
+            PlantRow { plant: .Grass, across: 0.55, step: 1.1, size: 0.7, tones: 2 }
+            PlantRow { plant: .Blossom, across: 0.5, step: 1.35, size: 0.46, tones: 5, group: 2 }
+            PlantRow { plant: .Blossom, across: 0.84, step: 1.0, size: 0.34, tones: 5, group: 2 }
+        ]
+    }
+}
+
+fn GardenStyle.plants(style: GardenStyle, bed: Rect, seed: f64) -> Vec<PlantSpot> {
+    let spots: Vec<PlantSpot> = []
+    for row in style.rows() {
+        let count = (bed.w / row.step).round()
+        if count < 1.0 && row.plant is .Palm { continue }
+        let step = bed.w / count.max(1.0)
+        for i in 0..count.max(1.0).to_u64() {
+            let n = seed + row.across * 31.0 + i.to_f64() * 1.37
+            let size = (row.size * (0.82 + 0.36 * chance(n))).min(if row.plant is .Palm | .BigLeaf | .Fern { row.size } else { bed.h * 0.5 })
+            let x = bed.x + (i.to_f64() + 0.5 + (chance(n + 0.41) - 0.5) * (if style == .Formal { 0.0 } else { 0.42 })) * step
+            let y = bed.y + limit((row.across + (chance(n + 0.77) - 0.5) * (if style == .Formal { 0.0 } else { 0.2 })) * bed.h, size.min(bed.h * 0.5), bed.h - size.min(bed.h * 0.5))
+            spots.push(PlantSpot { plant: row.plant, at: point(x, y), size, tone: (i / row.group + seed.to_u64()) % row.tones })
+        }
+    }
+    spots
+}
+
+fn Rect.pieces_clear_of(strip: Rect, side: Side, blocks: [Rect]) -> Vec<Rect> {
+    let free: Vec<Span> = [strip.wall(side)]
+    for b in blocks { if b.overlaps(strip) { exclude_span(mut free, b.wall(side)) } }
+    [if side.upright() { rect(strip.x, s.start, strip.w, s.length()) } else { rect(s.start, strip.y, s.length(), strip.h) } for s in free if s.length() >= LEAST_BED]
+}
+
+fn Plan.garden_blocks(p: Plan, garden: Space, depth: f64) -> Vec<Rect> {
+    let r = garden.bounds
+    let blocks: Vec<Rect> = []
+    for other in p.spaces { if other.floor == garden.floor && other.id != garden.id && !other.is_enclosed() && r.shared_wall(other.bounds) is .Some(_) { blocks.push(other.bounds.inset(-PATH_GAP)) } }
+    for link in p.links {
+        if !link.joins(garden.id) { continue }
+        let .Some(other) = p.space(link.other(garden.id)) else { continue }
+        if other.floor != garden.floor { continue }
+        let .Some(door) = p.door(garden, other, link.door) else { continue }
+        let along = door.width + 2.0 * BED_GAP
+        let across = 2.0 * depth + 1.0
+        blocks.push(Rect.around(door.center, if door.upright { across } else { along }, if door.upright { along } else { across }))
+    }
+    if garden.floor != 0 { return blocks }
+    let .Some(entry) = p.front_entry() else { return blocks }
+    blocks.push(p.plot.path_to_edge(entry.door).inset(-PATH_GAP))
+    if entry.room == garden.id && p.garden_walk(garden, entry.door) is .Some(walk) { for part in walk { blocks.push(part.inset(-PATH_GAP)) } }
+    blocks
+}
+
+fn Plan.is_covered(p: Plan, at: Point) -> bool { p.spaces.any { s => s.floor > 0 && s.kind != .Cutout && s.bounds.inset(-1.6).contains(at) } }
+
+fn Plan.settled(p: Plan, spot: PlantSpot) -> PlantSpot { if spot.plant == .Palm && p.is_covered(spot.at) { PlantSpot { plant: .BigLeaf, size: 1.25, ..spot } } else { spot } }
+
+fn backdrop_inset(runs: [BackdropRun], garden: Space, side: Side) -> f64 {
+    let inset: f64 = 0.0
+    for run in runs { if run.garden == garden.id && run.side == side { inset = run.area.bottom() } }
+    inset
+}
+
+pub fn Plan.garden_planting(p: Plan, garden: Space) -> Planting {
+    let style = p.appearance.garden
+    let r = garden.bounds
+    let depth = style.bed_depth(r.shorter())
+    let blocks = p.garden_blocks(garden, depth + p.appearance.backdrop.thickness())
+    let quarters = garden.facing()
+    let pieces = [r.placed(item.bounds, quarters) for item in p.fittings(garden).pieces if item.article.is_solid()]
+    let runs: Vec<BackdropRun> = if garden.floor == 0 { p.backdrops() } else { [] }
+    let found = Planting {}
+    for side in [Side.Back, .Front, .Right, .Left] {
+        let strip = r.placed(rect(0.0, backdrop_inset(runs, garden, side), r.wall_length(side), depth), side.index())
+        if r.shorter() < 5.0 && side.upright() != (r.h > r.w) { continue }
+        for area in strip.pieces_clear_of(side, blocks) {
+            let start = r.local(point(area.x, area.y), side.index())
+            let end = r.local(point(area.right(), area.bottom()), side.index())
+            let bed = rect(start.x.min(end.x), start.y.min(end.y), (end.x - start.x).abs(), (end.y - start.y).abs())
+            found.beds.push(GardenBed { area, side })
+            for spot in style.plants(bed, garden.id.to_f64() * 7.0 + side.index().to_f64() * 3.0) {
+                let place = r.placed(rect(spot.at.x, spot.at.y, 0.0, 0.0), side.index())
+                let at = point(place.x, place.y)
+                if !pieces.any({ piece => piece.inset(-spot.size * 0.6).contains(at) }) { found.plants.push(p.settled(PlantSpot { at, ..spot })) }
+            }
+            blocks.push(area)
+        }
+    }
+    found
+}
+
+fn Plan.fence_depth(p: Plan, side: Side) -> f64 { if p.plot.edge(side).fence == .None { 0.06 } else { PLOT_WALL_THICKNESS + 0.04 } }
+
+fn Plan.has_room_for_backdrop(p: Plan, side: Side, gap: f64) -> bool { p.plot.edge(side).surface != .ConcretePaving && gap - p.fence_depth(side) >= 0.9 }
+
+fn Plan.backdrop_reach(p: Plan, side: Side, gap: f64) -> Span {
+    let start = p.fence_depth(side)
+    span(start, start + p.appearance.backdrop.thickness().min(((gap - start) * 0.5).max(0.7)))
+}
+
+fn Plan.has_backdrop(p: Plan, side: Side) -> bool { p.appearance.backdrop != .Open && !p.spaces.is_empty() && !p.plot.is_flat() && !p.plot.on_road(side) }
+
+fn Plan.gap_to_edge(p: Plan, r: Rect, side: Side) -> f64 { p.plot.site_edge(side).local(r.center()).y - r.reach(side) * 0.5 }
+
+fn Plan.projection(p: Plan, r: Rect, side: Side) -> Span {
+    let center = p.plot.site_edge(side).local(r.center()).x
+    let half = r.wall_length(side) * 0.5
+    span(center - half, center + half)
+}
+
+fn Plan.yard_backdrop(p: Plan, side: Side, reach: Span, wanted: Span, nearest: f64, mut runs: Vec<BackdropRun>) {
+    let free: Vec<Span> = [p.plot.yard_span(side, reach.end).meet(wanted)]
+    if p.yard(side).tank is .Some(t) && t.y < reach.end { exclude_span(mut free, t.across()) }
+    for gate in p.gates(side, p.plot.yard_span(side, PLOT_WALL_THICKNESS)) { exclude_span(mut free, gate.across()) }
+    for s in p.spaces {
+        if s.floor != 0 || s.kind == .Cutout { continue }
+        let gap = p.gap_to_edge(s.bounds, side)
+        if gap < nearest - EPSILON || (s.kind != .Garden && gap < reach.end - EPSILON) { exclude_span(mut free, p.projection(s.bounds, side)) }
+    }
+    for run in runs { if run.side == side && run.garden == 0 { exclude_span(mut free, run.area.across()) } }
+    for s in free { if s.length() >= LEAST_BED { runs.push(BackdropRun { side, edge: p.plot.site_edge(side), area: rect(s.start, reach.start, s.length(), reach.length()) }) } }
+}
+
+fn Plan.garden_backdrop(p: Plan, garden: Space, side: Side, gap: f64, mut runs: Vec<BackdropRun>) {
+    let r = garden.bounds
+    let length = r.wall_length(side)
+    let start = if gap < EPSILON { p.fence_depth(side) } else { 0.05 }
+    let free: Vec<Span> = [span(0.0, length)]
+    let blocks = [s.bounds for s in p.spaces if s.floor == 0 && s.id != garden.id && s.kind != .Cutout && p.gap_to_edge(s.bounds, side) < gap - EPSILON]
+    if p.front_entry() is .Some(entry) && entry.door.side == side { blocks.push(p.plot.path_to_edge(entry.door).inset(-PATH_GAP)) }
+    for b in blocks {
+        let a = r.local(point(b.x, b.y), side.index()).x
+        let c = r.local(point(b.right(), b.bottom()), side.index()).x
+        exclude_span(mut free, span(a.min(c), a.max(c)))
+    }
+    let corner = r.placed(Rect {}, side.index())
+    let along = match side { .Back => point(1.0, 0.0), .Right => point(0.0, 1.0), .Front => point(-1.0, 0.0), .Left => point(0.0, -1.0) }
+    let edge = SiteEdge { origin: point(corner.x, corner.y), along, length }
+    for s in free { if s.length() >= LEAST_BED { runs.push(BackdropRun { side, edge, garden: garden.id, area: rect(s.start, start, s.length(), p.appearance.backdrop.thickness()) }) } }
+}
+
+pub fn Plan.backdrops(p: Plan) -> Vec<BackdropRun> {
+    let runs: Vec<BackdropRun> = []
+    for side in SIDES {
+        if !p.has_backdrop(side) { continue }
+        let setback = p.plot.setback(side)
+        if p.has_room_for_backdrop(side, setback) { p.yard_backdrop(side, p.backdrop_reach(side, setback), span(-1e8, 1e8), 0.0, mut runs) }
+        for s in p.spaces {
+            if s.floor != 0 || s.kind != .Garden { continue }
+            let gap = p.gap_to_edge(s.bounds, side)
+            if p.has_room_for_backdrop(side, gap) { p.yard_backdrop(side, p.backdrop_reach(side, gap), p.projection(s.bounds, side), gap, mut runs) }
+            else { p.garden_backdrop(s, side, gap, mut runs) }
+        }
+    }
+    runs
+}
+
+pub fn Plan.yard_planting(p: Plan, side: Side) -> Planting {
+    let found = Planting {}
+    let yard = p.yard(side)
+    if p.plot.edge(side).surface != .PlantedGarden { return found }
+    let .Some(strip) = yard.strip else { return found }
+    let start = if p.has_backdrop(side) && p.has_room_for_backdrop(side, strip.h) { p.backdrop_reach(side, strip.h).end } else { p.fence_depth(side) }
+    let style = p.appearance.garden
+    let depth = style.bed_depth(strip.shorter() * 2.0).min(strip.h - start - 0.04)
+    if depth < 0.35 { return found }
+    let free: Vec<Span> = [strip.across()]
+    if yard.tank is .Some(t) { exclude_span(mut free, t.across()) }
+    for gate in p.gates(side, p.plot.yard_span(side, PLOT_WALL_THICKNESS)) { exclude_span(mut free, gate.across()) }
+    let edge = p.plot.site_edge(side)
+    for s in free {
+        if s.length() < LEAST_BED { continue }
+        let area = rect(s.start, start, s.length(), depth)
+        found.beds.push(GardenBed { area, side })
+        for spot in style.plants(area, side.index().to_f64() * 5.0 + 1.0) { found.plants.push(p.settled(PlantSpot { at: edge.at(spot.at.x, spot.at.y), ..spot })) }
+    }
+    found
+}
+
+pub fn GardenStyle.sample_planting(style: GardenStyle, size: Size) -> Planting {
+    let depth = style.bed_depth(size.width.min(size.depth))
+    let found = Planting {}
+    let r = rect(0.0, 0.0, size.width, size.depth)
+    for side in [Side.Back, .Right, .Left] {
+        let inset = if side.upright() { depth } else { 0.0 }
+        let bed = rect(if side == .Right { inset } else { 0.0 }, 0.0, r.wall_length(side) - inset, depth)
+        found.beds.push(GardenBed { area: r.placed(bed, side.index()), side })
+        for spot in style.plants(bed, side.index().to_f64() * 3.0) {
+            let place = r.placed(rect(spot.at.x, spot.at.y, 0.0, 0.0), side.index())
+            found.plants.push(PlantSpot { at: point(place.x, place.y), ..spot })
+        }
+    }
+    found
+}

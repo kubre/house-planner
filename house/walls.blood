@@ -141,7 +141,7 @@ pub fn Plan.wall_spans(p: Plan, room: Space, entry: Option<Door>, inside_doors: 
         let center = r.local(door.center, door.side.index()).x
         walls[door.side.index()].add_door(span(center - door.width * 0.5, center + door.width * 0.5), door.kind)
     }
-    let railing = room.is_guarded()
+    let railing = p.is_guarded(room)
     for j in 0..p.spaces.len() {
         if room.floor != p.spaces[j].floor || room.id == p.spaces[j].id { continue }
         let .Some(wall) = r.shared_wall(p.spaces[j].bounds) else { continue }
@@ -159,6 +159,7 @@ pub fn Plan.wall_spans(p: Plan, room: Space, entry: Option<Door>, inside_doors: 
         let open = span(center - door.width * 0.5, center + door.width * 0.5)
         walls[i].add_door(if door.kind == .NoPartition { p.removed_span(room, wall, open) } else { open }, door.kind, p.spaces[j].id)
     }
+    if railing && room.kind == .Stairs && p.flight(room, .Below) is .Some(_) { p.open_flight_sides(room, mut walls) }
     if !room.is_enclosed() { return walls }
     for wall in mut walls {
         if wall.adjoining || wall.neighbour is .None { continue }
@@ -168,12 +169,24 @@ pub fn Plan.wall_spans(p: Plan, room: Space, entry: Option<Door>, inside_doors: 
     walls
 }
 
+fn Plan.open_flight_sides(p: Plan, stairs: Space, mut walls: [Wall; 4]) {
+    let run = p.stair_run(stairs)
+    let r = stairs.bounds
+    let start = if run.folded { 0.0 } else { run.far }
+    let flights = r.placed(rect(0.0, start, run.width, run.near - start), stairs.facing())
+    for side in SIDES {
+        if !touches(flights.line(side), r.line(side)) { continue }
+        let from = match side { .Back => flights.x - r.x, .Right => flights.y - r.y, .Front => r.right() - flights.right(), .Left => r.bottom() - flights.bottom() }
+        exclude_span(mut walls[side.index()].exposed, span(from, from + flights.wall_length(side)))
+    }
+}
+
 fn Kind.usual_window(kind: Kind) -> WindowType {
     match kind { .Bath | .Utility => .High, .Hall | .Dining => .Wide, .Stairs | .Passage => .Tall, _ => .Casement }
 }
 
 @derive(Copy)
-priv struct Backdrop { counter: bool = false, headboard: bool = false, screen: bool = false }
+priv struct WindowObstacles { counter: bool = false, headboard: bool = false, screen: bool = false }
 
 fn Space.fit_window(room: Space, mut wall: Wall, side: Side, set: Fittings, above_furniture: bool) {
     if wall.exposed.is_empty() { return }
@@ -193,7 +206,7 @@ fn Space.fit_window(room: Space, mut wall: Wall, side: Side, set: Fittings, abov
     let half = inner.wall_length(side) * 0.5
     exclude_span(mut free, span(-1.0, middle - half - WINDOW_MARGIN))
     exclude_span(mut free, span(middle + half + WINDOW_MARGIN, 1e8))
-    let behind = Backdrop {}
+    let behind = WindowObstacles {}
     for f in set.pieces {
         if free.is_empty() { break }
         let bed = f.article is .SingleFrame | .DoubleFrame | .QueenFrame | .KingFrame && (quarters + f.turn) % 4 == side.index()

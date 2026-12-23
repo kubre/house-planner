@@ -63,7 +63,7 @@ fn Survey.add_wall_face(s: Survey, mut f: Facade, i: u64, roof: Roof) {
     let room = s.plan.spaces[i]
     let side = f.view.from
     let depth = f.view.away(at(room.bounds, side.index(), 0.0, 0.0))
-    if depth < f.view.cut || (!room.is_enclosed() && !room.is_guarded()) { return }
+    if depth < f.view.cut || (!room.is_enclosed() && !s.plan.is_guarded(room)) { return }
     let wall = s.rooms[i].walls[side.index()]
     let floor = floor_height(room.floor)
     let top = floor + house.STOREY_HEIGHT

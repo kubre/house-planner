@@ -85,30 +85,24 @@ pub fn Ui.draw_plot_lines(mut ui: Ui, plot: house.Plot, view: View) {
     ui.canvas.solid()
 }
 
-fn Ui.draw_strip(mut ui: Ui, strip: house.Rect, tank: Option<house.Rect>, surface: house.YardSurface, site: SiteStrip) {
-    let planted = surface == .PlantedGarden
-    ui.polygon(site.corners(strip), canvas.rgb(if planted { 0xa8c58c } else { 0xd6d5cb }))
+fn Ui.draw_paving(mut ui: Ui, strip: house.Rect, site: SiteStrip) {
+    ui.polygon(site.corners(strip), canvas.rgb(0xd6d5cb))
     let count = house.limit((strip.w / 2.5).floor(), 1.0, 30.0).to_u64()
-    for i in 0..count {
-        let x = strip.x + strip.w * (i.to_f64() + (if planted { 0.5 } else { 0.0 })) / count.to_f64()
-        if planted {
-            if tank is .Some(t) && x >= t.x && x <= t.right() { continue }
-            let at = site.at(x, strip.mid_y())
-            drawings.symbols.draw_tree(mut ui.canvas, at.x, at.y, (strip.h * 0.28).min(1.03) * site.view.scale, i % 3)
-        } else if i > 0 {
-            ui.line(site.at(x, 0.0), site.at(x, strip.h), canvas.rgb(0xbabcb8), 0.8)
-        }
+    for i in 1..count {
+        let x = strip.x + strip.w * i.to_f64() / count.to_f64()
+        ui.line(site.at(x, 0.0), site.at(x, strip.h), canvas.rgb(0xbabcb8), 0.8)
     }
 }
 
 pub fn Ui.draw_yards(mut ui: Ui, plan: house.Plan, floor: i32, view: View) {
+    if floor == 0 { drawings.symbols.draw_outdoor_planting(mut ui.canvas, plan, view.at(house.Point {}), view.scale) }
     for side in house.SIDES {
         let edge = plan.plot.edge(side)
         if edge.surface == .ExistingGround && edge.fence == .None && edge.tank_position == 0 && edge.overhang_mm == 0 { continue }
         let yard = plan.yard(side)
         let site = SiteStrip { edge: plan.plot.site_edge(side), view }
         if floor == 0 {
-            if yard.strip is .Some(strip) { ui.draw_strip(strip, yard.tank, edge.surface, site) }
+            if yard.strip is .Some(strip) && edge.surface == .ConcretePaving { ui.draw_paving(strip, site) }
             for wall in yard.walls { ui.polygon(site.corners(wall), canvas.rgb(0x374a4c)) }
             if edge.fence == .EntryGate {
                 ui.canvas.dash(4.0, 3.0)

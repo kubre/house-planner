@@ -100,6 +100,7 @@ fn Space.suggested_decor(room: Space, style: HomeStyle, second_garden: bool = fa
         .Hall | .Bedroom | .Office | .Dining => d.suggest_living(kind, r, style, compact)
         _ => ()
     }
+    if room.wall_free && room.floor == 0 { d.floor = .Limestone }
     d
 }
 
@@ -109,9 +110,9 @@ fn Plan.suggest_interiors(mut p: Plan, first: u64) {
     let has_garden = false
     for i in first..p.spaces.len() {
         let kind = p.spaces[i].kind
+        if p.spaces[i].floor == 0 && open_ground && (kind == .Passage || (kind == .Stairs && style == .Loft)) { p.spaces[i].wall_free = true }
         p.spaces[i].decor = p.spaces[i].suggested_decor(style, has_garden)
         if kind == .Garden { has_garden = true }
-        if p.spaces[i].floor == 0 && open_ground && (kind == .Passage || (kind == .Stairs && style == .Loft)) { p.spaces[i].wall_free = true }
     }
     for k in 0..p.links.len() {
         if !p.links[k].automatic { continue }

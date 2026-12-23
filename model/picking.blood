@@ -106,10 +106,10 @@ pub fn Opening.corners(o: Opening, c: light.Camera, inset: f64 = 0.0) -> Option<
     .Some([o.point(c, left, o.top - inset)?, o.point(c, right, o.top - inset)?, o.point(c, right, o.bottom + inset)?, o.point(c, left, o.bottom + inset)?])
 }
 
-pub fn Model.wall_heights(m: Model, room: house.Space, side: house.Side) -> house.Span {
+pub fn Model.wall_heights(m: Model, p: house.Plan, room: house.Space, side: house.Side) -> house.Span {
     for w in m.wall_tops { if w.room == room.id && w.side == side { return house.span(w.base, w.top) } }
     let base = storey_height(room.floor)
-    house.span(base, base + (if room.is_enclosed() { house.STOREY_HEIGHT - 0.2 } else if room.is_guarded() { 3.3 } else { 0.08 }))
+    house.span(base, base + (if room.is_enclosed() { house.STOREY_HEIGHT - 0.2 } else if p.is_guarded(room) { 3.3 } else { 0.08 }))
 }
 
 pub fn Model.selection(m: Model, p: house.Plan, room: i32, index: u64, refused: bool) -> light.Mesh {
