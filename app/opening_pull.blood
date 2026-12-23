@@ -116,7 +116,7 @@ fn App.pull_grip(mut app: App, mut drag: Drag, held: OpeningGrip, at: house.Poin
     if grip.subject is .Door { room, other: .Some(other), .. } {
         let link = drag.before.link_position(room, other) ?? return
         app.wall = wall_between(drag.before, room, other)
-        return app.pull_door(drag, link, feet_along(by, grip.along))
+        return app.pull_door(mut drag, link, feet_along(by, grip.along))
     }
     if grip.travel == .Undecided {
         grip.travel = OpeningTravel.decided(grip, by)
@@ -142,7 +142,7 @@ fn App.pull_grip(mut app: App, mut drag: Drag, held: OpeningGrip, at: house.Poin
 
 fn App.drop_grip(mut app: App, drag: Drag, grip: OpeningGrip, move shown: house.Plan) {
     if grip.subject is .Door { room, other: .Some(other), .. } {
-        if drag.before.link_position(room, other) is .Some(link) { app.drop_door(link, shown) }
+        if drag.before.link_position(room, other) is .Some(link) { app.drop_door(drag, link, shown) }
         app.wall = .None
         return
     }

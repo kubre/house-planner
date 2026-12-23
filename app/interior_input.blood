@@ -78,7 +78,7 @@ pub fn App.drop_interior(mut app: App, drag: Drag, held: InteriorHold, at: house
         .MoveOpening { .. } => app.drop_opening(drag, shown)
         .MovePiece { item, .. } => {
             if !drag.moved { return app.show_fixture(item) }
-            let _ = app.change(shown)
+            let _ = app.decorate(shown)
             if drag.refusal is .Some(refusal) { app.refuse(refusal) }
         }
     }

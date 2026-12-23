@@ -16,6 +16,7 @@ fn App.draw_model(app: App, mut ui: Ui) {
     let view = app.model_picture_view()
     ui.draw_backdrop(view.area)
     ui.draw_light(app.light_picture, view)
+    app.draw_plot_labels(mut ui, view)
     ui.canvas.save()
     ui.canvas.clip_rect(view.area.x, view.area.y, view.area.w, view.area.h)
     app.draw_model_grip(mut ui)
@@ -48,7 +49,16 @@ fn App.draw_model_controls(app: App, mut ui: Ui, area: house.Rect) {
     ui.button(house.rect(zoom.x + 5.0, y + 5.0, 40.0, 36.0), .ZoomOut, Button { icon: .Some(.Minus), look: .Plain })
     ui.button(house.rect(zoom.x + 47.0, y + 5.0, 40.0, 36.0), .ZoomIn, Button { icon: .Some(.Add), look: .Plain })
     ui.button(house.rect(zoom.x + 91.0, y + 5.0, 40.0, 36.0), .Fit, Button { icon: .Some(.Fit), look: .Plain, tip: "Reset the view" })
-    if scope == .Street || app.message is .Some(_) { return }
+    if app.message is .Some(_) { return }
+    if app.site_view.beside_model && !empty {
+        let all = app.design.plan.floors > 1
+        let slot = ((zoom.x - turn.right() - 16.0) / (if all { 2.0 } else { 1.0 })).min(118.0)
+        let middle = (turn.right() + zoom.x) * 0.5
+        ui.button(house.rect(middle - slot * (if all { 1.0 } else { 0.5 }) + 3.0, y + 1.0, slot - 6.0, 44.0), .Model(.Show(if scope.is_outdoor() { .Floor } else { .House })), Button { title: "Exterior", icon: .Some(.Home), active: scope.is_outdoor() })
+        if all { ui.button(house.rect(middle + 3.0, y + 1.0, slot - 6.0, 44.0), .Model(.Show(if scope == .Floors { .Floor } else { .Floors })), Button { title: "All floors", icon: .Some(.Floor), active: scope == .Floors }) }
+        return
+    }
+    if scope == .Street { return }
     let help = if empty { "Drag to turn. Click a setback to change it." } else { "Drag a wall, window or door. Drag anywhere else to turn." }
     let w = (area.w - 290.0).min(canvas.text_width(help, 13.0, true) + 30.0)
     let hint = house.Rect.around(house.point(area.mid_x() - 13.0, turn.mid_y()), w, 30.0)
@@ -106,9 +116,8 @@ fn App.model_page(app: App, mut ui: Ui, mut c: Column) {
         app.model_heading(mut ui, mut c, "Flat in 3D", land)
         ui.miniature_floor(plan, c.take(c.w * 0.8, 14.0), 0)
     } else if plan.spaces.is_empty() && plan.floors == 1 {
-        app.model_heading(mut ui, mut c, "Plot in 3D", "$land of land")
-        ui.miniature(plan, c.take(c.w * 0.8, 14.0), .None)
-        return
+        app.model_heading(mut ui, mut c, "Plot in 3D", "")
+        return app.draw_plot_summary(mut ui, mut c)
     } else {
         app.model_heading(mut ui, mut c, "3D view", "$land of land    ·    ${plan.floors} ${if plan.floors > 1 { "floors" } else { "floor" }}")
         app.floor_buttons(mut ui, mut c)

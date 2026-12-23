@@ -45,7 +45,7 @@ fn SamplePictures.show_next(mut s: SamplePictures) {
 
 pub fn SamplePictures.advance(mut s: SamplePictures, budget: f32) -> bool needs { std.tasks.Tasks, std.sys.Clock } {
     if s.is_done() { return false }
-    if !s.picture.advance(budget).done { return false }
+    if !s.picture.advance(budget, 0.0).done { return false }
     let image = s.picture.take_image()
     if s.next < s.images.len() { s.images[s.next] = image } else { s.images.push(image) }
     s.next += 1

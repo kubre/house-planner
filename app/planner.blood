@@ -144,7 +144,12 @@ pub fn Planner.develop(mut p: Planner, event: window.Event, mut w: window.Window
         return w.wake_after(0.0)
     }
     let view = p.app.picture_view() ?? return
-    p.app.light_picture.show(p.app.design.plan, view, w.scale)
+    if view.picture.scope is .Above { .. } {
+        let plan = p.app.shown_floor().plan
+        let rest = p.app.light_picture.rest_before(plan, view, w.time)
+        if rest > 0.0 { return w.wake_after(rest) }
+        p.app.light_picture.show(plan, view, w.scale)
+    } else { p.app.light_picture.show(p.app.design.plan, view, w.scale) }
     if p.app.walk_view.walk is .Some(walk) { p.app.light_picture.follow(p.app.design.plan, walk) }
     p.app.request_samples(w.scale)
     if p.app.light_picture.done && p.app.samples.is_done() { return }
@@ -153,7 +158,7 @@ pub fn Planner.develop(mut p: Planner, event: window.Event, mut w: window.Window
         if p.app.samples.advance(PICTURE_TURN) { w.redraw_area(0.0, 0.0, p.app.panel_width(), p.app.height) }
         return w.wake_after(0.0)
     }
-    let progress = p.app.light_picture.advance(PICTURE_TURN)
+    let progress = p.app.light_picture.advance(PICTURE_TURN, w.time)
     if progress.fresh { w.redraw_area(view.area.x, view.area.y, view.area.w, view.area.h) }
     if !progress.done || !p.app.samples.is_done() { w.wake_after(progress.pause.to_f64() / 1000.0) }
 }
@@ -183,7 +188,7 @@ pub fn Planner.present(mut p: Planner, mut pixels: [u32], frame: window.Frame, m
         std.slice.copy_from(mut pixels[to..to + count], p.ui.canvas.image.pixels[from..from + count])
     }
     w.set_cursor(p.app.cursor())
-    if p.app.motion.moving is .Some(_) || p.app.walk_view.moving { return w.redraw() }
+    if p.app.motion.moving is .Some(_) || p.app.walk_view.moving || p.app.is_picture_fading() { return w.redraw() }
     if p.pointed.target != p.app.hovering {
         p.app.prepare()
         w.redraw()

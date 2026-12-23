@@ -13,9 +13,9 @@ const EXTERIOR_STYLES: [ExteriorStyle; 6] = [
 
 fn ExteriorStyle.on(style: ExteriorStyle, a: house.Appearance) -> house.Appearance { house.Appearance { finish: style.finish, roof: style.roof, cladding: style.cladding, cover: style.cover, ..a } }
 
-fn App.offers_appearance(app: App) -> bool { app.screen is .Model && app.model_view.scope.is_outdoor() && !app.design.plan.spaces.is_empty() && !app.design.plan.plot.is_flat() }
+fn App.offers_appearance(app: App) -> bool { app.screen is .Model && !app.site_view.beside_model && app.model_view.scope.is_outdoor() && !app.design.plan.spaces.is_empty() && !app.design.plan.plot.is_flat() }
 
-fn App.offers_styles(app: App) -> bool { app.offers_appearance() || (app.screen is .Model && app.model_view.scope == .Floor && has_interior(app.design.plan, app.design.floor)) }
+fn App.offers_styles(app: App) -> bool { app.offers_appearance() || (app.screen is .Model && !app.site_view.beside_model && app.model_view.scope == .Floor && has_interior(app.design.plan, app.design.floor)) }
 
 fn App.style_columns(app: App) -> u64 { if app.height >= 900.0 || app.design.plan.floors == 1 && !app.offers_appearance() { 2 } else { 3 } }
 

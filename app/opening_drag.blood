@@ -34,7 +34,7 @@ pub fn App.pull_opening(mut app: App, mut drag: Drag, o: Opening, part: OpeningP
 
 pub fn App.drop_opening(mut app: App, drag: Drag, move shown: house.Plan) {
     app.interior_view.guide = .None
-    let _ = app.change(shown)
+    let _ = app.decorate(shown)
     if drag.refusal is .Some(refusal) { app.refuse(refusal) }
 }
 

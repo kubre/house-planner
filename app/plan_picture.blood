@@ -1,0 +1,122 @@
+namespace app
+
+const PICTURE_FADE: f64 = 0.18
+const PICTURE_DELAY: f64 = 0.1
+const WALL_REACH: f64 = 0.75
+const SUNLIT_LAWN: canvas.Color = canvas.Color { argb: 0xff70825a }
+
+struct ShownFloor { plan: house.Plan, floor: i32 }
+
+struct MovedRoom { from: house.Rect, to: house.Rect }
+
+fn App.shown_floor(app: App) -> ShownFloor {
+    let plan = if app.motion.moving is .Some(moving) { moving.clone() } else { app.design.plan.clone() }
+    let floor = app.design.floor
+    if app.trial is .Some(trial) && trial.result is .Some(outcome) && outcome.floor is .Some(other) {
+        floor = other
+        plan = outcome.plan.clone()
+    }
+    if app.shown_trial() is .Some(outcome) { plan = outcome.plan }
+    ShownFloor { plan, floor }
+}
+
+fn App.shows_rooms(app: App) -> bool { app.shows_plan() && app.diagram_view() is .None && (app.page == .Rooms || app.design.plan.plot.is_flat()) }
+
+pub fn App.plan_picture_view(app: App) -> Option<PictureView> {
+    let shown = app.shown_floor()
+    if !app.shows_rooms() || shown.plan.spaces.is_empty() { return .None }
+    let view = app.view()
+    let r = view.rect(shown.plan.plot.land()).common(view.area)
+    let x = r.x.floor()
+    let y = r.y.floor()
+    let area = house.rect(x, y, r.right().ceil() - x, r.bottom().ceil() - y)
+    if area.w < 4.0 || area.h < 4.0 { return .None }
+    .Some(PictureView {
+        picture: model.Picture { scope: .Above { level: shown.floor }, furniture: app.preferences.furniture }
+        camera: model.camera_above(shown.floor, house.point(view.origin.x - x, view.origin.y - y), view.scale)
+        area
+    })
+}
+
+pub fn App.is_picture_fading(app: App) -> bool {
+    app.plan_picture_view() is .Some(view) && app.light_picture.is_ready(view) && app.time < app.light_picture.ready_since + PICTURE_FADE
+}
+
+fn looks_alike(s: house.Space, other: house.Space) -> bool {
+    s.floor == other.floor && s.kind == other.kind && s.turns == other.turns && s.decor == other.decor && s.wall_free == other.wall_free && s.stair == other.stair
+}
+
+fn changed_areas(before: house.Plan, after: house.Plan, floor: i32) -> Vec<house.Rect> {
+    let areas: Vec<house.Rect> = []
+    for room in before.spaces {
+        if room.floor != floor { continue }
+        if after.space(room.id) is .Some(now) && looks_alike(now, room) && now.bounds.matches(room.bounds) { continue }
+        areas.push(room.bounds.inset(if room.is_enclosed() { -WALL_REACH } else { 0.0 }))
+    }
+    for room in after.spaces {
+        if room.floor != floor { continue }
+        if before.space(room.id) is .Some(old) && looks_alike(old, room) && old.bounds.matches(room.bounds) { continue }
+        areas.push(room.bounds.inset(if room.is_enclosed() { -WALL_REACH } else { 0.0 }))
+    }
+    let entry = before.front_entry()
+    let next = after.front_entry()
+    if floor == 0 && entry != next {
+        if entry is .Some(e) { areas.push(before.plot.path_to_edge(e.door)) }
+        if next is .Some(e) { areas.push(after.plot.path_to_edge(e.door)) }
+    }
+    areas
+}
+
+fn room_moves(before: house.Plan, after: house.Plan, floor: i32) -> Vec<MovedRoom> {
+    let moved: Vec<MovedRoom> = []
+    for room in after.spaces {
+        let old = before.space(room.id) ?? continue
+        if room.floor == floor && looks_alike(old, room) && !old.bounds.matches(room.bounds) && old.bounds.w == room.bounds.w && old.bounds.h == room.bounds.h { moved.push(MovedRoom { from: old.bounds, to: room.bounds }) }
+    }
+    moved
+}
+
+fn Ui.draw_unlit_floor(mut ui: Ui, shown: ShownFloor, view: View, furnished: bool) {
+    if shown.floor == 0 {
+        ui.polygon(view.points(shown.plan.plot.outline(.Land)), SUNLIT_LAWN)
+        ui.draw_yards(shown.plan, 0, view)
+    } else { ui.draw_ground(shown.plan, shown.floor, view, false) }
+    ui.draw_floor(shown.plan, shown.floor, view, FloorStyle { furnished })
+}
+
+fn Ui.draw_changed_floor(mut ui: Ui, p: ShownPicture, picture: PictureView, shown: ShownFloor, view: View, furnished: bool) {
+    if !p.covers(picture) { ui.draw_unlit_floor(shown, view, furnished) }
+    ui.draw_shown(p, picture)
+    let areas = changed_areas(p.plan, shown.plan, shown.floor)
+    if areas.is_empty() { return }
+    ui.canvas.save()
+    for area in areas {
+        let r = view.rect(area)
+        ui.canvas.rect(r.x, r.y, r.w, r.h)
+    }
+    ui.canvas.clip()
+    ui.draw_unlit_floor(shown, view, furnished)
+    ui.canvas.restore()
+    for room in room_moves(p.plan, shown.plan, shown.floor) {
+        let r = view.rect(room.to)
+        ui.canvas.save()
+        ui.canvas.clip_rect(r.x, r.y, r.w, r.h)
+        ui.canvas.translate((room.to.x - room.from.x) * view.scale, (room.to.y - room.from.y) * view.scale)
+        ui.draw_shown(p, picture)
+        ui.canvas.restore()
+    }
+}
+
+fn App.draw_plan_picture(app: App, mut ui: Ui, shown: ShownFloor, view: View) -> bool {
+    let picture = app.plan_picture_view() ?? return false
+    if !app.light_picture.is_ready(picture) || app.light_picture.shown.plan.plot != shown.plan.plot { return false }
+    let furnished = app.preferences.furniture
+    let opacity = (app.time - app.light_picture.ready_since) / PICTURE_FADE
+    if opacity >= 1.0 || app.light_picture.shown.plan != shown.plan {
+        ui.draw_changed_floor(app.light_picture.shown, picture, shown, view, furnished)
+        return true
+    }
+    if app.light_picture.before.is_ready(picture) && app.light_picture.before.plan.plot == shown.plan.plot { ui.draw_changed_floor(app.light_picture.before, picture, shown, view, furnished) } else { ui.draw_floor(shown.plan, shown.floor, view, FloorStyle { furnished }) }
+    ui.draw_shown(app.light_picture.shown, picture, opacity)
+    true
+}

@@ -3,10 +3,12 @@ namespace light
 const QUIET: u64 = 80_000_000
 const STEADY: f32 = 12.0
 const CHANGED: f32 = 4.0
-const FIRST_LEVELS: u64 = 2
+const FIRST_LEVELS: u64 = 3
 const LIVE_COARSE: u64 = 2
 const LIVE_PIXELS: f32 = 1_500_000.0
 const FULL_STEP: u64 = 16
+const SINGLE: f32 = 4.0
+const BAKED_RAYS: u64 = 2048
 const KEPT_FIELDS: u64 = 4
 
 @derive(Copy)
@@ -57,6 +59,7 @@ pub struct Renderer {
     edition: u64 = 0
     shown_edition: u64 = 0
     changed: u64 = 0
+    quick: bool = true
     stage: Stage = .Rest
     live: bool = false
     camera: Camera
@@ -100,9 +103,9 @@ pub fn Renderer.place(mut r: Renderer, move scene: Scene) {
 
 pub fn Renderer.move_parts(mut r: Renderer, move mesh: Mesh) { r.parts = .Some(move mesh) }
 
-pub fn Renderer.look(mut r: Renderer, view: View) {
-    if r.view == view { return }
+pub fn Renderer.look(mut r: Renderer, view: View, quick: bool = true) {
     r.view = view
+    r.quick = quick
 }
 
 pub fn Renderer.picture(r: Renderer) -> view Picture { r.front }
@@ -112,6 +115,8 @@ pub fn Renderer.picture_view(r: Renderer) -> View { r.front_view }
 pub fn Renderer.exchange_picture(mut r: Renderer, mut held: Picture) { std.mem.swap(mut r.front, mut held) }
 
 pub fn Renderer.is_placed(r: Renderer) -> bool { r.scene is .None && r.coming is .None && r.world.fixed.nodes.len() > 0 }
+
+pub fn Renderer.starts_over(r: Renderer) -> bool { !r.kept }
 
 pub fn Renderer.pick(r: Renderer, x: f32, y: f32) -> Option<Pick> {
     if r.world.fixed.nodes.len() == 0 { return .None }
@@ -226,15 +231,15 @@ fn Renderer.light(mut r: Renderer, sky: Sky, similar: bool) {
 
 fn Renderer.bake(mut r: Renderer) needs { std.tasks.Tasks } {
     let from = r.field.baked
-    r.field.bake(r.world, from, std.num.min(from + 8 * workers(), r.field.next.len()))
+    r.field.bake(r.world, from, std.num.min(from + BAKED_RAYS * workers() / LEVELS[r.field.level], r.field.next.len()))
 }
 
 fn Renderer.begin(mut r: Renderer, now: u64) -> bool needs { std.tasks.Tasks } {
-    let live = r.limits.live > 0.0
+    let live = r.quick && r.limits.live > 0.0
     if r.stale() {
         let sky = Sky.over(r.world, r.view.camera)
         if r.field.sky.studio != sky.studio { r.light(sky, false) }
-        if r.field.level < FIRST_LEVELS {
+        if r.field.level < (if workers() == 1 { 1 } else { FIRST_LEVELS }) {
             r.bake()
             return true
         }
@@ -277,7 +282,7 @@ fn Renderer.begin(mut r: Renderer, now: u64) -> bool needs { std.tasks.Tasks } {
 
 pub fn Camera.sized(c: Camera, by: f32) -> Camera { Camera { scale: c.scale * by, offset_x: c.offset_x * by, offset_y: c.offset_y * by, ..c } }
 
-fn Renderer.start(mut r: Renderer, live: bool) {
+fn Renderer.start(mut r: Renderer, live: bool) needs { std.tasks.Tasks } {
     r.past.most = if !r.kept { 0.0 } else if !live { PRIOR } else if r.edition == r.kept_edition { STEADY } else { CHANGED }
     let pixels = (r.view.width * r.view.height).to_f32()
     let still = (r.limits.pixels.to_f32() / pixels).sqrt().at_most(1.0)
@@ -288,7 +293,7 @@ fn Renderer.start(mut r: Renderer, live: bool) {
             let wanted = (r.limits.live * 1e6 / (r.pace * pixels)).sqrt() / most * FULL_STEP.to_f32()
             if (wanted - r.step.to_f32()).abs() > 1.0 { r.step = wanted.at_least(1.0).at_most(FULL_STEP.to_f32()).to_u64() }
         }
-        let least = (r.limits.least.to_f32() / pixels).sqrt() / most * FULL_STEP.to_f32()
+        let least = (r.limits.least.to_f32() / (if workers() == 1 { SINGLE } else { 1.0 }) / pixels).sqrt() / most * FULL_STEP.to_f32()
         r.step = std.num.clamp(r.step, std.num.min(least.ceil().to_u64(), FULL_STEP), FULL_STEP)
         by = most * r.step.to_f32() / FULL_STEP.to_f32()
     }

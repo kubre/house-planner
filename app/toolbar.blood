@@ -91,7 +91,7 @@ fn App.needs_rules_attention(app: App) -> bool {
 fn App.draw_tabs(app: App, mut ui: Ui) {
     let left = app.panel_width()
     ui.strip(house.rect(0.0, HEADER_HEIGHT, left, 42.0))
-    let site = app.screen is .Site
+    let site = app.edits_site()
     if app.design.plan.plot.is_flat() {
         ui.tab(house.rect(0.0, 47.0, left * 0.5, 39.0), "Flat", .ShowPage(.Land), app.page != .Rooms)
         return ui.tab(house.rect(left * 0.5, 47.0, left * 0.5, 39.0), "Rooms", .ShowPage(.Rooms), app.page == .Rooms)
@@ -224,7 +224,7 @@ fn App.draw_gap_readout(app: App, mut ui: Ui, drag: Drag, side: house.Side) {
 
 pub fn App.draw_toolbar(app: App, mut ui: Ui) {
     app.draw_commands(mut ui)
-    if app.screen is .Model { return }
+    if app.screen is .Model { return if app.site_view.beside_model { app.draw_tabs(mut ui) } }
     app.draw_tabs(mut ui)
     if app.drag is .Some(drag) && drag.moved && drag.hold is .Gap(side) { return app.draw_gap_readout(mut ui, drag, side) }
     app.draw_plan_header(mut ui)

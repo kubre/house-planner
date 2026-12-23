@@ -7,6 +7,7 @@ pub struct Outcome {
     pub note: Option<str> = .None
     pub preview: bool = false
     pub floor: Option<i32> = .None
+    pub decor: bool = false
 }
 
 pub fn Outcome.moves_rooms(o: Outcome, before: house.Plan) -> bool { moved_rooms(before, o.plan).len() > 0 }
@@ -298,7 +299,8 @@ pub fn App.room_outcome(app: App, action: RoomAction) -> Outcome fails { Refusal
 
 pub fn App.accept(mut app: App, outcome: Outcome) -> bool {
     if outcome.preview && app.idea is .None { return app.try_idea(outcome.clone()) }
-    if !app.change(outcome.plan.clone()) { return false }
+    let changed = if outcome.decor { app.decorate(outcome.plan.clone()) } else { app.change(outcome.plan.clone()) }
+    if !changed { return false }
     app.design.selected = outcome.selected
     app.added = outcome.added
     app.scroll = 0.0

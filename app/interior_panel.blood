@@ -33,8 +33,7 @@ fn setup_sample_size(kind: house.Kind, setup: house.Setup) -> house.Size {
     }
 }
 
-fn Ui.setup_tile(mut ui: Ui, r: house.Rect, room: house.Space, setup: house.Setup) {
-    let fits = setup.fits_either_way(room.bounds)
+fn Ui.setup_tile(mut ui: Ui, r: house.Rect, room: house.Space, setup: house.Setup, fits: bool) {
     let active = room.decor.setup == setup
     let color = ui.tile(r, .Setup(setup), active, if fits { "" } else { "Needs a larger room" })
     let h = r.h - 22.0
@@ -62,7 +61,8 @@ fn App.setup_grid(app: App, mut ui: Ui, mut c: Column, room: house.Space) {
     let title = match room.kind { .Bath => "BATHING", .Kitchen => "COUNTERS", _ => "LAYOUT" }
     let height: f64 = if room.kind == .Bath { 47.0 } else { 63.0 }
     ui.heading_row(mut c, title, app.design.plan.fittings(room).setup.name())
-    for i in 0..setups.len() { ui.setup_tile(grid_cell(c, i, 3, 3, height), room, setups[i]) }
+    let space = app.design.plan.furniture_space(room)
+    for i in 0..setups.len() { ui.setup_tile(grid_cell(c, i, 3, 3, height), room, setups[i], setups[i].fits_either_way(space)) }
     c.skip_grid(setups.len(), 3, height)
 }
 
@@ -262,7 +262,7 @@ fn App.draw_design_page(app: App, mut ui: Ui, mut c: Column, room: house.Space) 
     let panel = app.interior_view.panel
     let furnished = room.kind.takes_furniture()
     match panel {
-        .Window { side, beside } => app.window_page(mut ui, mut c, room, side)
+        .Window { side, .. } => app.window_page(mut ui, mut c, room, side)
         .Entrance(side) => app.entrance_page(mut ui, mut c, room, side)
         .Styles => app.styles_page(mut ui, mut c, room)
         .Decor(side) => app.decor_page(mut ui, mut c, room, side)

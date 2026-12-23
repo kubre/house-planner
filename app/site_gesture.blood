@@ -1,6 +1,7 @@
 namespace app
 
 pub fn App.site_hold(app: App, target: Target, at: house.Point) -> Option<Hold> {
+    if app.screen is .Model && !(target.action is .Site(.TurnNorth)) { return .None }
     match target.action {
         .Site(.TurnNorth) => .Some(.Site(.North(target.area.center())))
         .Site(.PickSide(side)) if app.plan_area().contains(at) && app.design.plan.plot.on_road(side) => .Some(.Site(.Road(side)))

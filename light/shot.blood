@@ -400,6 +400,7 @@ fn World.light_up(w: World, f: Field, past: Past, s: Shot, mut block: Block, mut
     let prior = if s.chances.len() < PIXELS { LIVE_PRIOR } else { PRIOR }
     let skip = CANOPY_FACE | GLASS_FACE | a.skip
     let mirrored = (all(0.0) - a.view).mirrored(n)
+    if m.body == .Window && !s.camera.perspective { mirrored = vec3(mirrored.x(), mirrored.y(), mirrored.z().abs()) }
     let above = mirrored.dot(a.geometric) > 0.0
     let outside = nudge(a.p, a.geometric)
     if crisp && above && reflect > 0.0 { extra += tint * w.image(f, outside, mirrored, skip).scaled(reflect) }

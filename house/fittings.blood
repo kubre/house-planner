@@ -496,6 +496,30 @@ pub fn Decor.fittings(decor: Decor, kind: Kind, w: f64, d: f64) -> Fittings {
     set
 }
 
+pub fn Plan.furniture_space(p: Plan, room: Space) -> Rect {
+    let inside = p.clear_inside(room)
+    if room.is_enclosed() || room.kind.is_deck() { inside.inset(-INSIDE_WALL) } else { inside }
+}
+
+pub fn Plan.takes_setup(p: Plan, room: Space, setup: Setup) -> bool { setup.fits_either_way(p.furniture_space(room)) }
+
+pub fn Plan.shows_setup(p: Plan, room: Space) -> bool {
+    let size = p.furniture_space(room).size(room.facing())
+    room.decor.setup.fits(size.width, size.depth)
+}
+
+pub fn Plan.choose_setup(mut p: Plan, index: u64, setup: Setup) {
+    p.spaces[index].decor.setup = setup
+    p.spaces[index].decor.pieces = []
+    p.turn_furniture(p.spaces[index].floor, p.spaces[index].id)
+    let first = p.spaces[index].turns
+    for quarters in 0u64..4 {
+        p.spaces[index].turns = (first + quarters) % 4
+        if p.shows_setup(p.spaces[index]) { return }
+    }
+    p.spaces[index].turns = first
+}
+
 pub fn Plan.fittings(p: Plan, room: Space) -> Fittings {
     let inside = p.interior(room)
     let clear = if room.is_enclosed() || room.kind.is_deck() { inside } else { inside.inset(INSIDE_WALL) }

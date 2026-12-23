@@ -62,9 +62,13 @@ pub fn App.recall(mut app: App, redo: bool) {
     if app.screen is .Interior(id) && app.design.plan.space(id) is .None { app.show_plan() }
 }
 
-pub fn App.change(mut app: App, move next: house.Plan, opened: bool = false) -> bool {
+pub fn App.change(mut app: App, move next: house.Plan, opened: bool = false) -> bool { app.apply(next, opened, opened) }
+
+pub fn App.decorate(mut app: App, move next: house.Plan) -> bool { app.apply(next, false, true) }
+
+fn App.apply(mut app: App, move next: house.Plan, opened: bool, keep_mode: bool) -> bool {
     if next == app.design.plan { return false }
-    let settled = settle(app.design.plan, next, opened) catch { refusal => {
+    let settled = settle(app.design.plan, next, keep_mode) catch { refusal => {
         app.warn(refusal.text)
         return false
     } }

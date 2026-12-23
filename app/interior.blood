@@ -179,7 +179,7 @@ fn App.change_room(mut app: App, id: i32, move decor: house.Decor) -> bool {
     let i = next.position(id) ?? return false
     if decor.setup == .Individual { next.spaces[i].turns = next.spaces[i].facing() }
     next.spaces[i].decor = decor
-    app.change(next)
+    app.decorate(next)
 }
 
 fn App.rearrange(mut app: App, room: house.Space, move decor: house.Decor) {
@@ -188,21 +188,23 @@ fn App.rearrange(mut app: App, room: house.Space, move decor: house.Decor) {
     if decor == room.decor { return }
     next.spaces[i].decor = decor
     next.turn_furniture(room.floor, room.id)
-    if app.change(next) { app.interior_view.item = .None }
+    let _ = app.decorate(next)
 }
 
 fn App.turn_layout(mut app: App, room: house.Space) {
-    if room.kind is .Stairs | .Parking { return app.room(.Turn) }
+    if app.wall is .Some(_) { app.show_room_panel(.Layout) }
+    let placed = room.decor.setup == .Individual || !room.decor.pieces.is_empty()
+    if room.kind == .Stairs || room.kind == .Parking && !placed { return app.room(.Turn) }
     let next = app.design.plan.clone()
     let i = next.position(room.id) ?? return
     next.spaces[i].turn_contents()
-    if room.decor.setup == .Individual || !room.decor.pieces.is_empty() {
+    if placed {
         if !next.furniture_fits(next.spaces[i]) {
             next.spaces[i].turns = (room.turns + 2) % 4
             if !next.furniture_fits(next.spaces[i]) { return app.warn("Move the pieces apart before turning the room.") }
         }
     }
-    let _ = app.change(next)
+    let _ = app.decorate(next)
 }
 
 fn rounded_up(size: house.Size, metric: bool) -> house.Size {
@@ -211,29 +213,30 @@ fn rounded_up(size: house.Size, metric: bool) -> house.Size {
 }
 
 fn App.choose_setup(mut app: App, room: house.Space, setup: house.Setup) {
-    if setup.fits_either_way(room.bounds) {
-        let decor = room.decor.clone()
-        decor.setup = setup
-        decor.pieces = []
-        return app.rearrange(room, decor)
-    }
     let index = app.design.plan.position(room.id) ?? return
+    if app.design.plan.takes_setup(room, setup) {
+        if room.decor.setup == setup && room.decor.pieces.is_empty() && app.design.plan.shows_setup(room) { return }
+        let next = app.design.plan.clone()
+        next.choose_setup(index, setup)
+        if app.decorate(next) { app.interior_view.item = .None }
+        return
+    }
     if app.design.plan.expansion_for(index, setup) is .Some(bounds) {
         app.interior_view.offer = .Some(RoomOffer { setup, bounds })
         return
     }
     let traits = setup.traits()
     let metric = app.design.plan.metric
-    app.warn("${setup.name()} needs ${rounded_up(house.Size { width: traits.width, depth: traits.depth }, metric).text(metric)}. There is no space to make this room larger.")
+    let walls = if room.is_enclosed() { 2.0 * house.INSIDE_WALL } else { 0.0 }
+    let least = rounded_up(house.Size { width: traits.width - walls, depth: traits.depth - walls }, metric).text(metric)
+    app.warn("${setup.name()} needs $least${if room.is_enclosed() { " inside the walls" } else { "" }}. There is no space to make this room larger.")
 }
 
 fn App.enlarge_room(mut app: App, room: house.Space, offer: RoomOffer) {
     let next = app.design.plan.clone()
     let index = next.position(room.id) ?? return
     next.resize(index, offer.bounds, true) catch { conflict => return app.refuse(refused_by(app.design.plan, conflict)) }
-    next.spaces[index].decor.setup = offer.setup
-    next.spaces[index].decor.pieces = []
-    next.turn_furniture(room.floor, room.id)
+    next.choose_setup(index, offer.setup)
     let _ = next.keep_doors_clear(app.design.plan)
     if app.accept(Outcome { plan: next, selected: .Some(room.id), note: .Some("Moved the walls to fit. Undo restores the previous size.") }) {
         app.interior_view.item = .None
@@ -272,7 +275,7 @@ fn App.match_rooms(mut app: App, room: house.Space) {
         changed += 1
     }
     if changed == 0 { return app.tell("The finishes already match.") }
-    if app.change(next) { app.tell("Updated $changed other ${if changed == 1 { "room" } else { "rooms" }}. Undo to restore.") }
+    if app.decorate(next) { app.tell("Updated $changed other ${if changed == 1 { "room" } else { "rooms" }}. Undo to restore.") }
 }
 
 fn App.restore_style(mut app: App, room: house.Space) {
@@ -287,13 +290,13 @@ fn App.clear_doorway(mut app: App, room: house.Space) {
     let next = app.design.plan.clone()
     let index = next.position(room.id) ?? return
     if !next.clear_doorway(index) { return app.warn("No clear spot. Try a different layout or more space.") }
-    if app.change(next) { app.tell("Doorway cleared. Undo restores the arrangement.") }
+    if app.decorate(next) { app.tell("Doorway cleared. Undo restores the arrangement.") }
 }
 
 fn App.edit_opening(mut app: App, edit: OpeningEdit) {
     let o = app.picked_opening() ?? return
     let next = with_opening_edit(app.design.plan, o, edit) catch { refusal => return app.refuse(refusal) }
-    if app.change(next) && o.entrance && edit == .Automatic && app.design.plan.front_entry() is .Some(entry) && entry.room == o.room { app.show_room_panel(.Entrance(entry.door.side)) }
+    if app.decorate(next) && o.entrance && edit == .Automatic && app.design.plan.front_entry() is .Some(entry) && entry.room == o.room { app.show_room_panel(.Entrance(entry.door.side)) }
 }
 
 fn App.pick_doorway(mut app: App, other: i32) {
@@ -306,7 +309,7 @@ fn App.pick_doorway(mut app: App, other: i32) {
 fn App.edit_piece(mut app: App, room: house.Space, edit: PieceEdit) {
     let sizing = app.interior_view.panel == .Item { sizing: true }
     let change = with_piece_edit(app.design.plan, room.id, app.interior_view.item, edit) catch { refusal => return app.refuse(refusal) }
-    if !app.change(change.plan) { return }
+    if !app.decorate(change.plan) { return }
     app.interior_view.item = change.item
     app.show_room_panel(if change.item is .Some(_) { .Item { sizing } } else { .Layout })
 }
@@ -359,6 +362,7 @@ pub fn App.interior(mut app: App, action: InteriorAction) {
             let decor = room.decor.clone()
             decor.pieces = []
             app.rearrange(room, decor)
+            app.interior_view.item = .None
         }
         .ClearDoorway => app.clear_doorway(room)
         .Edit(edit) => app.edit_opening(edit)
@@ -385,8 +389,8 @@ pub fn App.interior_length(app: App, field: Field) -> f64 {
 pub fn App.with_interior_length(app: App, field: Field, feet: f64) -> Outcome fails { Refusal } {
     let plan = app.design.plan
     let selected = app.design.selected
-    if app.picked_opening() is .Some(o) { return Outcome { plan: with_opening_size(plan, o, field, feet)?, selected } }
+    if app.picked_opening() is .Some(o) { return Outcome { plan: with_opening_size(plan, o, field, feet)?, selected, decor: true } }
     let .Interior(id) = app.screen else { fail nothing() }
     let item = app.interior_view.item ?? fail nothing()
-    Outcome { plan: with_piece_size(plan, id, item, field, feet)?, selected }
+    Outcome { plan: with_piece_size(plan, id, item, field, feet)?, selected, decor: true }
 }

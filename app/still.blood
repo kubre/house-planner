@@ -79,7 +79,7 @@ fn App.begin_still(mut app: App, kind: FileKind) {
 pub fn App.advance_still(mut app: App, budget: f32) -> bool needs { std.tasks.Tasks, std.sys.Clock } {
     let taken = std.mem.take(mut app.export_view.still)
     let .Some(still) = move taken else { return false }
-    if !still.light.advance(budget).done {
+    if !still.light.advance(budget, 0.0).done {
         let quiet = still.kind is .Some(_) && app.message is .None
         app.export_view.still = .Some(move still)
         if quiet { app.tell(STILL_NOTICE) }

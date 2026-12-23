@@ -1,0 +1,180 @@
+namespace app
+
+struct PlotTag {
+    at: house.Point
+    text: str
+    color: canvas.Color
+    action: Option<Action> = .None
+    solid: bool = false
+    framed: bool = false
+}
+
+struct PlotTags { view: PictureView, placed: Vec<house.Rect> }
+
+fn Ui.plot_tag(mut ui: Ui, mut tags: PlotTags, tag: PlotTag) {
+    let at = tags.view.at(tag.at, 0.0) ?? return
+    let r = house.Rect.around(at, (canvas.text_width(tag.text, 14.0, true) + 18.0).min(188.0), 25.0)
+    let clear = r.inset(-2.0)
+    if !tags.view.area.contains(house.point(r.x, r.y)) || !tags.view.area.contains(house.point(r.right(), r.bottom())) || tags.placed.any({ p => p.overlaps(clear) }) { return }
+    tags.placed.push(clear)
+    let hover = tag.action is .Some(_) && ui.hovers(r)
+    let solid = tag.solid || hover
+    ui.fill(r, (if solid { tag.color } else { PAPER }).fade(0.94), 4.0)
+    if tag.framed { ui.frame(r, tag.color, 1.0, 4.0) }
+    ui.words(tag.text, r.mid_x(), r.mid_y(), Words { color: if solid { PAPER } else { tag.color }, bold: true, align: 0.5, fit: r.w - 10.0 })
+    if tag.action is .Some(action) { ui.target(clear, action, if tag.framed { "Edit this setback" } else { "Edit this side" }) }
+}
+
+fn PictureView.points(v: PictureView, points: [house.Point]) -> Vec<house.Point> {
+    let seen: Vec<house.Point> = []
+    for p in points { if v.at(p, 0.0) is .Some(at) { seen.push(at) } }
+    seen
+}
+
+fn Ui.plot_line(mut ui: Ui, v: PictureView, a: house.Point, b: house.Point, color: canvas.Color, width: f64) {
+    let from = v.at(a, 0.0) ?? return
+    let to = v.at(b, 0.0) ?? return
+    ui.line(from, to, color, width)
+}
+
+fn boundary_reach(plot: house.Plot, side: house.Side) -> f64 { if plot.on_road(side) { plot.edge(side).road_width } else { plot.adjacent_depth(side) } }
+
+fn App.draw_plot_edges(app: App, mut ui: Ui, v: PictureView) {
+    let plot = app.design.plan.plot
+    for side in house.SIDES {
+        let edge = plot.site_edge(side)
+        let boundary = plot.is_layout_edge(side)
+        let before = if boundary { boundary_reach(plot, side.previous()) } else { 0.0 }
+        let after = if boundary { boundary_reach(plot, side.next()) } else { 0.0 }
+        ui.plot_line(v, edge.at(-before, 0.0), edge.at(edge.length + after, 0.0), if boundary { LAYOUT_EDGE } else { ACCENT }, 2.2)
+    }
+    for side in house.SIDES {
+        let corner = v.at(plot.site_edge(side).origin, 0.0) ?? continue
+        ui.dot(corner, 3.5, PAPER)
+        ui.ring(corner, 3.5, ACCENT, 1.5)
+    }
+}
+
+fn App.draw_gap_guide(app: App, mut ui: Ui, v: PictureView) {
+    let plot = app.design.plan.plot
+    let side = app.site_view.side
+    let edge = plot.site_edge(side)
+    let inner = plot.envelope()
+    let middle = edge.local(inner.center()).x
+    let half = inner.wall_length(side) * 0.5
+    let gap = plot.setback(side)
+    let guide = plot.required_setback(side).min(if side.upright() { plot.width } else { plot.depth() })
+    let a = edge.at(middle - half, gap)
+    let b = edge.at(middle + half, gap)
+    if (gap - guide).abs() > house.EPSILON && (gap < guide || plot.edge(side).estimated_minimum) {
+        let c = edge.at(middle + half, guide)
+        let d = edge.at(middle - half, guide)
+        let color = if gap < guide { WARNING } else { ACCENT }
+        let strip = v.points([a, b, c, d])
+        ui.polygon(strip, color.fade(0.3))
+        ui.plot_line(v, c, d, PAPER, 3.5)
+        ui.canvas.dash(6.0, 4.0)
+        ui.plot_line(v, c, d, color, 2.0)
+        ui.canvas.solid()
+    }
+    ui.plot_line(v, a, b, if gap < house.EPSILON { FLUSH } else { ACCENT }, 3.2)
+}
+
+fn App.draw_plot_labels(app: App, mut ui: Ui, v: PictureView) {
+    let plan = app.design.plan
+    let plot = plan.plot
+    let vacant = plan.spaces.is_empty()
+    if app.model_view.scope == .Street || plot.is_flat() || !(vacant || v.picture.adjacent_plots) { return }
+    let checks = app.site_view.beside_model && app.site_view.tab == .Spacing
+    let limited = plot.has_setbacks()
+    if vacant && limited {
+        let zone = v.points(plot.outline(.Buildable))
+        ui.polygon(zone, canvas.rgb(0xfff4db).fade(0.49))
+        ui.canvas.dash(8.0, 5.0)
+        ui.polygon_edge(zone, WARNING, 2.4)
+        ui.canvas.solid()
+    }
+    if plot.shape != .Rectangle { return }
+    let tags = PlotTags { view: v, placed: [] }
+    let inner = plot.envelope()
+    if vacant {
+        if checks { app.draw_gap_guide(mut ui, v) }
+        app.draw_plot_edges(mut ui, v)
+        ui.plot_tag(mut tags, PlotTag { at: inner.center(), text: plan.name.clone(), color: ACCENT, solid: true })
+    }
+    if checks || (vacant && limited && !app.site_view.beside_model) {
+        for side in house.SIDES {
+            let gap = plot.setback(side)
+            let flush = gap < house.EPSILON
+            if flush && !plot.is_closed(side) && !plot.edge(side).estimated_minimum && !plot.is_short(side) { continue }
+            let edge = plot.site_edge(side)
+            let active = checks && side == app.site_view.side
+            ui.plot_tag(mut tags, PlotTag { at: edge.at(edge.local(inner.center()).x, gap * 0.5), text: gap_caption(plan, side), color: if active { ACCENT } else if flush { FLUSH } else { WARNING }, action: .Some(.Site(.PickGap(side))), solid: active, framed: true })
+        }
+    }
+    for side in house.SIDES {
+        let edge = plot.site_edge(side)
+        let adjacent = plot.adjacent_depth(side)
+        let picked = app.site_view.beside_model && !checks && side == app.site_view.side
+        let (out, text, color) = if plot.on_road(side) { (plot.edge(side).road_width * 0.5, "${house.site_length(plot.edge(side).road_width, plan.metric)} road", INK) }
+            else if adjacent > 0.0 { (adjacent * 0.5, "Plot ${plot.edge(side).plot_number}", MUTED) }
+            else if plot.is_layout_edge(side) && vacant { (edge.length * 0.21, "Layout boundary", LAYOUT_EDGE) }
+            else { continue }
+        let at = edge.at(edge.length * 0.5, -out)
+        if !vacant && !app.shows_ground_at(v, at) { continue }
+        ui.plot_tag(mut tags, PlotTag { at, text, color: if picked { ACCENT } else { color }, action: .Some(.Site(.PickSide(side))), solid: picked })
+    }
+}
+
+fn App.shows_ground_at(app: App, v: PictureView, at: house.Point) -> bool {
+    let seen = app.light_picture.seen(v.at(at, 0.0) ?? return false) ?? return false
+    seen.place.distance(at) < 1.5
+}
+
+fn App.draw_plot_summary(app: App, mut ui: Ui, mut c: Column) {
+    let plan = app.design.plan
+    let plot = plan.plot
+    let head = c.take(23.0)
+    ui.words("Land area", head.x, head.y + 4.0, Words { color: MUTED })
+    ui.words(exact_area(plot.area, plan.metric, 3), head.right(), head.y + 4.0, Words { size: 16.0, bold: true, align: 1.0, fit: head.w - 89.0 })
+    let sizes = c.take(28.0)
+    if plot.shape == .Rectangle { ui.words("${house.site_length(plot.width, plan.metric)} × ${house.site_length(plot.depth(), plan.metric)}", sizes.right(), sizes.y + 6.0, Words { size: 13.0, color: MUTED, align: 1.0 }) }
+    ui.rule(c.x, c.y, c.w)
+    c.skip(25.0)
+    ui.heading("SETBACKS", c.x, c.y)
+    ui.words("Click a side to edit", c.right(), c.y, Words { size: 12.0, color: MUTED, align: 1.0 })
+    c.skip(17.0)
+    for side in EDGE_ORDER { ui.setback_row(plan, side, c.take(46.0, 5.0)) }
+    c.skip(17.0)
+    if !plot.has_setbacks() {
+        ui.words("No setbacks entered", c.x, c.y, Words { color: MUTED })
+        c.skip(29.0)
+    } else {
+        let guessed = plot.has_estimates()
+        ui.words("Inside setbacks", c.x, c.y, Words { color: MUTED })
+        ui.words("${about(guessed)}${house.area_text(plot.buildable_area(), plan.metric)}", c.right(), c.y, Words { size: 16.0, color: ACCENT, bold: true, align: 1.0, fit: c.w - 112.0 })
+        if plot.shape == .Rectangle {
+            let inside = plot.envelope()
+            ui.words("${house.site_length(inside.w, plan.metric)} × ${house.site_length(inside.h, plan.metric)}", c.right(), c.y + 24.0, Words { size: 13.0, color: MUTED, align: 1.0 })
+        }
+        if guessed {
+            ui.words("≈  Estimated from the layout.", c.x, c.y + 55.0, Words { size: 13.0, color: WARNING, bold: true, fit: c.w })
+            ui.words("Confirm with the planning authority.", c.x, c.y + 74.0, Words { size: 13.0, color: MUTED, fit: c.w })
+        }
+        c.skip(if guessed { 99.0 } else { 49.0 })
+    }
+    ui.button(c.take(42.0, 8.0), .Open(.Site), Button { title: "Roads & sun", icon: .Some(.Road) })
+}
+
+fn Ui.setback_row(mut ui: Ui, plan: house.Plan, side: house.Side, r: house.Rect) {
+    let plot = plan.plot
+    let flush = plot.is_closed(side) && plot.setback(side) < house.EPSILON
+    let hover = ui.hovers(r)
+    ui.fill(r, if hover { ACCENT_LIGHT } else { PAPER }, 4.0)
+    ui.frame(r, if hover { ACCENT } else { EDGE }, 1.0, 4.0)
+    ui.words(side.title(), r.x + 10.0, r.mid_y() - 8.0, Words { bold: true })
+    ui.words(surrounding_text(plan, side), r.x + 10.0, r.mid_y() + 8.0, Words { size: 12.0, color: MUTED, fit: r.w - 119.0 })
+    ui.words(gap_caption(plan, side), r.right() - 29.0, r.mid_y(), Words { color: if plot.is_short(side) { WARNING } else if flush { FLUSH } else { ACCENT }, bold: true, align: 1.0, fit: 92.0 })
+    ui.icon(.Chevron, house.point(r.right() - 14.0, r.mid_y()), MUTED, 12.0)
+    ui.target(r, .Site(.PickGap(side)), "Change this setback and check the spacing")
+}

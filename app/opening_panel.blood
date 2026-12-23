@@ -42,6 +42,7 @@ fn App.shared_wall_page(app: App, mut ui: Ui, mut c: Column, room: house.Space, 
     let entrance = if entry is .Some(e) { e.room == id && e.door.side == side } else { room.floor == 0 && plan.placed_entry(id, side) is .Some(_) }
     if there.window_space <= 0.0 && !entrance { return ui.button(c.take(40.0), .Interior(.Visit(id)), Button { title: "Go to ${next.title()}", look: .Solid }) }
     ui.line_of(mut c, "${next.title()}   ·   Outside wall", MUTED, true)
+    c.skip(6.0)
     let options: Vec<Choice> = []
     if there.window_space > 0.0 { options.push(Choice { title: if there.window is .Some(_) { "Window" } else { "Add window" }, action: .Interior(.PickOpening(Opening { room: id, side })), solid: true }) }
     if entrance { options.push(Choice { title: "Entry door", action: .Interior(.PickOpening(Opening { room: id, side, entrance: true })), solid: options.is_empty() }) }

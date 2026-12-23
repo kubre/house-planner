@@ -178,6 +178,14 @@ struct Basis { across: simd<f32, 4>, up: simd<f32, 4> }
     }
 }
 
+fn Finish.clarity(f: Finish, footprint: f32) -> f32 {
+    match f {
+        .Grass => (0.02 / footprint).at_most(1.0)
+        .Road => (0.004 / footprint).at_most(1.0)
+        _ => 1.0
+    }
+}
+
 fn Finish.bumped(f: Finish, p: simd<f32, 4>, n: simd<f32, 4>, footprint: f32) -> simd<f32, 4> {
     let step = footprint.at_least(0.008)
     if step > 0.3 || f.is_flat() { return n }
@@ -187,7 +195,7 @@ fn Finish.bumped(f: Finish, p: simd<f32, 4>, n: simd<f32, 4>, footprint: f32) ->
     let x = all(p.x()) + std.simd.f32x4.from_array([0.0, a.x(), c.x(), 0.0])
     let y = all(p.y()) + std.simd.f32x4.from_array([0.0, a.y(), c.y(), 0.0])
     let z = all(p.z()) + std.simd.f32x4.from_array([0.0, a.z(), c.z(), 0.0])
-    let height = f.relief(x, y, z)
+    let height = f.relief(x, y, z).scaled(f.clarity(footprint))
     let u = ((height.y() - height.x()) / step).at_least(-0.8).at_most(0.8)
     let v = ((height.z() - height.x()) / step).at_least(-0.8).at_most(0.8)
     (n - b.across.scaled(u) - b.up.scaled(v)).unit()

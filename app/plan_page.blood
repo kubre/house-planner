@@ -190,9 +190,9 @@ fn App.draw_room_uses(app: App, mut ui: Ui, plan: house.Plan, view: View) {
     if plan.space(app.room_at(at) ?? return) is .Some(room) { ui.draw_room_use(plan, room, view) }
 }
 
-fn App.draw_trial(app: App, mut ui: Ui, outcome: Outcome, view: View) {
+fn App.draw_trial(app: App, mut ui: Ui, outcome: Outcome, view: View, pictured: bool) {
     let floor = outcome.floor ?? app.design.floor
-    ui.draw_floor(outcome.plan, floor, view, FloorStyle { furnished: app.preferences.furniture })
+    ui.draw_floor(outcome.plan, floor, view, FloorStyle { furnished: app.preferences.furniture, pictured })
     for room in outcome.plan.spaces { if room.floor == floor { ui.room_label(room, view, app.room_note(outcome.plan, room, false), app.preferences.furniture) } }
     let added = outcome.plan.space(outcome.added ?? app.design.selected ?? 0) ?? return
     let r = view.rect(added.bounds)
@@ -226,23 +226,20 @@ pub fn App.draw_plan(app: App, mut ui: Ui) {
 }
 
 fn App.draw_rooms(app: App, mut ui: Ui, view: View) {
-    let floor = app.design.floor
-    let plan = if app.motion.moving is .Some(moving) { moving.clone() } else { app.design.plan.clone() }
-    if app.trial is .Some(trial) && trial.result is .Some(outcome) && outcome.floor is .Some(other) {
-        floor = other
-        plan = outcome.plan.clone()
-    }
+    let shown = app.shown_floor()
+    let floor = shown.floor
+    let plan = shown.plan
     let furnished = app.preferences.furniture
     ui.draw_ground(plan, floor, view, furnished && floor == 0 && !plan.spaces.is_empty())
+    let pictured = app.draw_plan_picture(mut ui, shown, view)
     ui.draw_plot_lines(plan.plot, view)
     app.draw_picked_gap(mut ui, view)
     if !(app.screen is .Site) && !(plan.plot.is_flat() && app.page == .Land) { app.draw_plot_sizes(mut ui, view) }
     app.draw_site(mut ui, view)
     if app.shown_trial() is .Some(outcome) {
-        app.draw_trial(mut ui, outcome, view)
-        plan = outcome.plan
+        app.draw_trial(mut ui, outcome, view, pictured)
     } else {
-        ui.draw_floor(plan, floor, view, FloorStyle { furnished, selected: app.design.selected, openings: app.edits_openings() })
+        ui.draw_floor(plan, floor, view, FloorStyle { furnished, selected: app.design.selected, openings: app.edits_openings(), pictured })
         if floor > 0 && !app.preferences.floor_below { ui.label_open_floor(plan, floor, view) }
         app.draw_sunlight(mut ui, view)
         app.draw_gap_check(mut ui, view)

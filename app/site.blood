@@ -40,16 +40,21 @@ pub struct SiteView {
     pub tab: SiteTab = .Sides
     pub side: house.Side = .Front
     pub dial: bool = false
+    pub beside_model: bool = false
 }
 
 pub fn Action.keeps_site(action: Action) -> bool {
-    match action { .Site(_) | .Type(.Site(_)) | .Open(.Site) | .Open(.Plan) | .Open(.Model) | .Open(.Walk) | .SaveVersion | .Undo | .Redo | .ZoomIn | .ZoomOut | .Fit | .Floor(.Show(_)) => true, _ => false }
+    match action { .Site(_) | .Type(.Site(_)) | .Open(.Site) | .Open(.Plan) | .Open(.Model) | .Open(.Walk) | .Model(.Show(_)) | .Model(.Turn { .. }) | .Model(.NextHour) | .SaveVersion | .Undo | .Redo | .ZoomIn | .ZoomOut | .Fit | .Floor(.Show(_)) => true, _ => false }
 }
 
 pub fn App.back_to_plan(mut app: App) { app.screen = .Plan }
 
+pub fn App.edits_site(app: App) -> bool { app.screen is .Site || (app.screen is .Model && app.site_view.beside_model) }
+
+pub fn App.close_site(mut app: App) { if app.screen is .Model { app.site_view.beside_model = false } else { app.back_to_plan() } }
+
 pub fn App.open_site(mut app: App) {
-    if app.screen is .Site { return app.back_to_plan() }
+    if app.edits_site() { return app.close_site() }
     let plot = app.design.plan.plot
     if plot.is_flat() { return }
     let short = house.SIDES.find_index({ side => plot.is_short(side) })
@@ -59,7 +64,7 @@ pub fn App.open_site(mut app: App) {
 }
 
 fn App.show_site(mut app: App) {
-    app.screen = .Site
+    if app.screen is .Model { app.site_view.beside_model = true } else { app.screen = .Site }
     app.tool = .Select
     app.wall = .None
     app.edge = .None
@@ -75,12 +80,12 @@ pub fn App.site(mut app: App, action: SiteAction) {
     let view = app.site_view
     let plot = app.design.plan.plot
     match action {
-        .Close => app.back_to_plan()
+        .Close => app.close_site()
         .CloseDial => {}
         .TurnNorth => { app.site_view.dial = true }
-        .Show(tab) => app.pick_side(if app.screen is .Site { view.side } else { plot.main_road }, tab)
+        .Show(tab) => app.pick_side(if app.edits_site() { view.side } else { plot.main_road }, tab)
         .PickSide(side) => {
-            let keeps = app.screen is .Site && view.tab != .Sun
+            let keeps = app.edits_site() && view.tab != .Sun
             app.pick_side(side, if keeps { view.tab } else if plot.is_short(side) { .Spacing } else { .Sides })
         }
         .PickGap(side) => app.pick_side(side, .Spacing)

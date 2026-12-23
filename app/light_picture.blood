@@ -20,16 +20,27 @@ pub fn PictureView.wall_corners(v: PictureView, side: house.Side, line: f64, wal
 
 struct Modelled { plan: house.Plan, model: model.Model }
 
+struct ShownPicture {
+    image: canvas.Image = canvas.Image {}
+    view: light.View
+    scope: model.Scope = .House
+    plan: house.Plan
+}
+
+struct Awaited { plan: house.Plan, view: PictureView, since: f64 }
+
 pub struct LightPicture {
     renderer: light.Renderer
     modelled: Option<Modelled> = .None
     pose: Option<model.Pose> = .None
     view: Option<PictureView> = .None
     scale: f64 = 1.0
-    image: canvas.Image = canvas.Image {}
-    image_scope: model.Scope = .House
-    image_view: light.View
+    shown: ShownPicture
+    before: ShownPicture
     drawn: bool = true
+    steady: bool = false
+    awaited: Option<Awaited> = .None
+    pub ready_since: f64 = 0.0
     pub count: u64 = 0
     pub done: bool = true
     pub part: f64 = 0.0
@@ -37,11 +48,23 @@ pub struct LightPicture {
 
 pub fn LightPicture.new(limits: light.Limits = light.Limits {}) -> LightPicture {
     let renderer = light.Renderer.new(limits)
-    let image_view = renderer.picture_view()
-    LightPicture { renderer: move renderer, image_view }
+    let view = renderer.picture_view()
+    LightPicture { renderer: move renderer, shown: ShownPicture { view, plan: house.Plan {} }, before: ShownPicture { view, plan: house.Plan {} } }
+}
+
+const FIRST_PLAN_PART: f64 = 0.03
+
+pub fn LightPicture.rest_before(mut p: LightPicture, plan: house.Plan, view: PictureView, time: f64) -> f64 {
+    if !(view.picture.scope is .Above { .. }) || !p.is_ready(view) { return 0.0 }
+    let placed = if p.modelled is .Some(m) { m.plan == plan && m.model.picture == view.picture } else { false }
+    if placed && p.view == .Some(view) { return 0.0 }
+    let since = if p.awaited is .Some(a) && a.view == view && a.plan == plan { a.since } else { time }
+    if since == time { p.awaited = .Some(Awaited { plan: plan.clone(), view, since }) }
+    (since + PICTURE_DELAY - time).max(0.0)
 }
 
 pub fn LightPicture.show(mut p: LightPicture, plan: house.Plan, view: PictureView, scale: f64) {
+    if !p.is_ready(view) && p.before.is_ready(view) && (view.picture.scope is .Above { .. } || p.before.plan == plan) { std.mem.swap(mut p.shown, mut p.before) }
     let suits = if p.modelled is .Some(m) { m.plan == plan && m.model.suits(plan, view.picture, view.camera) } else { false }
     if suits && p.view == .Some(view) && p.scale == scale { return }
     if !suits && p.drawn {
@@ -51,7 +74,8 @@ pub fn LightPicture.show(mut p: LightPicture, plan: house.Plan, view: PictureVie
         p.pose = .None
         p.modelled = .Some(Modelled { plan: plan.clone(), model: move built.model })
     }
-    p.renderer.look(light.View { camera: view.camera.sized(scale.to_f32()), width: (view.area.w * scale).round().to_u64(), height: (view.area.h * scale).round().to_u64() })
+    p.steady = view.picture.scope is .Above { .. }
+    p.renderer.look(light.View { camera: view.camera.sized(scale.to_f32()), width: (view.area.w * scale).round().to_u64(), height: (view.area.h * scale).round().to_u64() }, !p.steady)
     p.view = .Some(view)
     p.scale = scale
     p.done = false
@@ -67,18 +91,26 @@ pub fn LightPicture.follow(mut p: LightPicture, plan: house.Plan, walk: model.Wa
     p.done = false
 }
 
-pub fn LightPicture.advance(mut p: LightPicture, budget: f32) -> light.Progress needs { std.tasks.Tasks, std.sys.Clock } {
+pub fn LightPicture.advance(mut p: LightPicture, budget: f32, time: f64) -> light.Progress needs { std.tasks.Tasks, std.sys.Clock } {
     let progress = p.renderer.advance(budget)
     p.done = progress.done
     p.part = progress.part.to_f64()
-    if progress.fresh && p.view is .Some(view) {
+    let view = p.view ?? return progress
+    if progress.fresh && (!p.steady || p.part >= FIRST_PLAN_PART) {
         p.count += 1
-        p.drawn = p.drawn || p.renderer.is_placed()
-        let held = light.Picture { width: p.image.width, height: p.image.height, pixels: std.mem.take(mut p.image.pixels) }
+        let renewed = !p.drawn && p.renderer.is_placed()
+        let other = !p.is_ready(view)
+        if renewed || other {
+            if other || p.steady { std.mem.swap(mut p.shown, mut p.before) }
+            if p.modelled is .Some(m) { p.shown.plan = m.plan.clone() }
+            p.ready_since = time
+        }
+        p.drawn = p.drawn || renewed
+        let held = light.Picture { width: p.shown.image.width, height: p.shown.image.height, pixels: std.mem.take(mut p.shown.image.pixels) }
         p.renderer.exchange_picture(mut held)
-        p.image = canvas.Image { width: held.width, height: held.height, pixels: std.mem.take(mut held.pixels) }
-        p.image_view = p.renderer.picture_view()
-        p.image_scope = view.picture.scope
+        p.shown.image = canvas.Image { width: held.width, height: held.height, pixels: std.mem.take(mut held.pixels) }
+        p.shown.view = p.renderer.picture_view()
+        p.shown.scope = view.picture.scope
     }
     progress
 }
@@ -90,32 +122,40 @@ fn is_same_kind(before: model.Scope, after: model.Scope) -> bool {
     }
 }
 
-fn LightPicture.image_area(p: LightPicture, view: PictureView) -> house.Rect {
-    let from = p.image_view.camera
+fn ShownPicture.area(p: ShownPicture, view: PictureView) -> house.Rect {
+    let from = p.view.camera
     let to = view.camera
     let whole = view.area
     if from.perspective || to.perspective || from.sine != to.sine || from.cosine != to.cosine || from.rise != to.rise || from.run != to.run { return whole }
     if from.x != to.x || from.y != to.y || from.z != to.z { return whole }
     let by = to.scale.to_f64() / from.scale.to_f64()
-    house.rect(whole.x + to.offset_x.to_f64() - from.offset_x.to_f64() * by, whole.y + to.offset_y.to_f64() - from.offset_y.to_f64() * by, p.image_view.width.to_f64() * by, p.image_view.height.to_f64() * by)
+    house.rect(whole.x + to.offset_x.to_f64() - from.offset_x.to_f64() * by, whole.y + to.offset_y.to_f64() - from.offset_y.to_f64() * by, p.view.width.to_f64() * by, p.view.height.to_f64() * by)
 }
 
 pub fn LightPicture.is_placed(p: LightPicture) -> bool { p.renderer.is_placed() }
 
-pub fn LightPicture.is_fresh(p: LightPicture) -> bool { p.view is .Some(v) && p.image_view == light.View { camera: v.camera.sized(p.scale.to_f32()), width: (v.area.w * p.scale).round().to_u64(), height: (v.area.h * p.scale).round().to_u64() } }
+pub fn LightPicture.is_fresh(p: LightPicture) -> bool { p.view is .Some(v) && p.shown.view == light.View { camera: v.camera.sized(p.scale.to_f32()), width: (v.area.w * p.scale).round().to_u64(), height: (v.area.h * p.scale).round().to_u64() } }
 
-pub fn LightPicture.take_image(mut p: LightPicture) -> canvas.Image { std.mem.replace(mut p.image, canvas.Image {}) }
+pub fn LightPicture.take_image(mut p: LightPicture) -> canvas.Image { std.mem.replace(mut p.shown.image, canvas.Image {}) }
 
-pub fn LightPicture.is_ready(p: LightPicture, view: PictureView) -> bool { p.image.width > 0 && is_same_kind(p.image_scope, view.picture.scope) }
+fn ShownPicture.is_ready(p: ShownPicture, view: PictureView) -> bool { p.image.width > 0 && is_same_kind(p.scope, view.picture.scope) }
 
-pub fn Ui.draw_light(mut ui: Ui, p: LightPicture, view: PictureView, opacity: f64 = 1.0) {
-    if !p.is_ready(view) { return }
-    let r = p.image_area(view)
+pub fn LightPicture.is_ready(p: LightPicture, view: PictureView) -> bool { p.shown.is_ready(view) }
+
+fn ShownPicture.covers(p: ShownPicture, view: PictureView) -> bool {
+    let r = p.area(view)
+    r.x < view.area.x + 1.5 && r.y < view.area.y + 1.5 && r.right() > view.area.right() - 1.5 && r.bottom() > view.area.bottom() - 1.5
+}
+
+fn Ui.draw_shown(mut ui: Ui, p: ShownPicture, view: PictureView, opacity: f64 = 1.0) {
+    let r = p.area(view)
     ui.canvas.save()
     ui.canvas.clip_rect(view.area.x, view.area.y, view.area.w, view.area.h)
     ui.canvas.draw_image(p.image, r.x, r.y, r.w, r.h, opacity)
     ui.canvas.restore()
 }
+
+pub fn Ui.draw_light(mut ui: Ui, p: LightPicture, view: PictureView) { if p.is_ready(view) { ui.draw_shown(p.shown, view) } }
 
 pub fn LightPicture.pick(p: LightPicture, at: house.Point) -> Option<light.Pick> {
     let view = p.view?

@@ -63,14 +63,18 @@ fn App.show_scope(mut app: App, scope: ModelScope) {
     app.scroll = 0.0
 }
 
-fn is_interior(s: house.Space) -> bool { s.is_enclosed() && !(s.kind is .Stairs | .Passage) }
+fn is_interior(s: house.Space) -> bool { s.kind.is_enclosed() && !(s.kind is .Stairs | .Passage) }
 
 fn has_interior(plan: house.Plan, floor: i32) -> bool { plan.spaces.any { s => s.floor == floor && is_interior(s) } }
 
-fn is_open_floor(plan: house.Plan, floor: i32) -> bool { !has_interior(plan, floor) && plan.spaces.any({ s => is_interior(s) }) }
+fn is_open_floor(plan: house.Plan, floor: i32) -> bool {
+    let inside = [s.floor for s in plan.spaces if s.is_enclosed() && is_interior(s)]
+    !inside.is_empty() && !inside.contains(floor)
+}
 
 fn App.open_model(mut app: App) {
     let scope: ModelScope = if is_open_floor(app.design.plan, app.design.floor) { .House } else { .Floor }
+    app.site_view.beside_model = app.edits_site()
     app.reset_tools()
     app.screen = .Model
     app.show_scope(scope)
@@ -121,6 +125,7 @@ fn App.model_picture(app: App) -> model.Picture {
         scope: match app.model_view.scope { .House => .House, .Street => .Street, .Floors => .Floors, .Floor => .Floor { level: floor } }
         hour: app.model_view.hour
         furniture: app.preferences.furniture
+        adjacent_plots: app.site_view.beside_model
     }
 }
 
@@ -137,7 +142,7 @@ fn App.zoom_model(mut app: App, at: house.Point, factor: f64) {
 }
 
 fn App.model_grip(app: App, at: house.Point) -> Option<ModelGrip> {
-    if app.model_view.scope == .Floors || app.question is .Some(_) || !app.plan_area().contains(at) || app.target_at(at) is .Some(_) { return .None }
+    if app.model_view.scope == .Floors || app.site_view.beside_model || app.question is .Some(_) || !app.plan_area().contains(at) || app.target_at(at) is .Some(_) { return .None }
     if app.opening_grip(at) is .Some(grip) { return .Some(.Opening(grip)) }
     let reach: f64 = if app.touch { 13.0 } else { 4.0 }
     for (x, y) in [(0.0f64, 0.0f64), (0.0, -reach), (0.0, reach), (-reach, 0.0), (reach, 0.0)] {
@@ -196,6 +201,7 @@ fn App.drop_model(mut app: App, drag: Drag, hold: ModelHold, at: house.Point, mo
 }
 
 fn App.click_model(mut app: App, at: house.Point) {
+    if app.site_view.beside_model { return }
     let plan = app.design.plan
     if app.light_picture.opening_at(at) is .Some(found) {
         if found.subject is .Door { room, other: .Some(other), .. } {
@@ -236,7 +242,7 @@ fn App.model_cursor(app: App, at: house.Point) -> window.Cursor {
     match app.model_view.grip {
         .Some(.Opening(grip)) => grip.cursor()
         .Some(.Wall(grip)) => if app.wall_pull(grip) is .Some(pull) { slope_cursor(pull.axis) } else { window.Cursor.Move }
-        .None => if app.light_picture.seen(at) is .Some(seen) && seen.room is .Some(_) { .Link } else { .Move }
+        .None => if !app.site_view.beside_model && app.light_picture.seen(at) is .Some(seen) && seen.room is .Some(_) { .Link } else { .Move }
     }
 }
 
@@ -256,6 +262,7 @@ fn App.draw_model_grip(app: App, mut ui: Ui) {
 
 fn App.model_key(mut app: App, key: window.Key) -> bool needs { window.Storage, std.sys.Clock } {
     match key {
+        .Escape if app.site_view.beside_model => app.close_site()
         .Escape | .Character('m') => app.show_plan()
         .Left => app.act(.Model(.Turn { right: false }))
         .Right => app.act(.Model(.Turn { right: true }))

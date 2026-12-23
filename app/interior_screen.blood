@@ -117,10 +117,10 @@ fn App.draw_room_plan(app: App, mut ui: Ui, room: house.Space, view: View) {
         ui.draw_walls(room.bounds, walls, view, WallMarks { picked, picks_window: panel is .Window { .. }, shared_edge: !plan.plot.is_flat() })
         if panel is .Window { beside: .Some(other), .. } && app.wall is .None { app.draw_listed_wall(mut ui, other) }
         ui.window_targets(room, walls, view)
-        if entry is .Some(door) {
-            ui.draw_entrance(plan, door, view)
-            ui.entrance_target(house.Entry { room: room.id, door }, view)
-        }
+    }
+    if entry is .Some(door) {
+        ui.draw_entrance(plan, door, view)
+        ui.entrance_target(house.Entry { room: room.id, door }, view)
     }
     ui.draw_open_edges(room, view)
     app.draw_room_doors(mut ui, room, view)
@@ -258,7 +258,7 @@ fn App.draw_design_notice(app: App, mut ui: Ui, room: house.Space, frame: house.
         return ui.message_box("Furniture overlaps. Move a piece or change layout.", house.point(frame.right() - 200.0, frame.y + 26.0), frame, 390.0, true)
     }
     if app.blocked_doorway(room) is .Some(_) { return ui.notice_bar(frame, "Doorway blocked", .Interior(.ClearDoorway), "Clear path") }
-    if decor.setup != .Automatic && !decor.setup.fits_either_way(room.bounds) { return ui.message_box("${decor.setup.name()} no longer fits. Showing Auto.", house.point(frame.right() - 200.0, frame.y + 26.0), frame, 390.0, true) }
+    if decor.setup != .Automatic && !plan.takes_setup(room, decor.setup) { return ui.message_box("${decor.setup.name()} no longer fits. Showing Auto.", house.point(frame.right() - 200.0, frame.y + 26.0), frame, 390.0, true) }
     if moved { ui.button(house.rect(frame.right() - 166.0, frame.y + 8.0, 157.0, 34.0), .Interior(.ResetPositions), Button { title: "Reset positions", icon: .Some(.Undo), tip: "Restore the original fixture positions" }) }
 }
 

@@ -3,7 +3,7 @@ namespace app
 pub fn App.open(mut app: App, screen: Screen) needs { window.Storage, std.sys.Clock } {
     match screen {
         .Ideas => app.open_ideas()
-        .Plan => if !(app.screen is .Site) { app.show_plan() }
+        .Plan => if app.screen is .Model && app.site_view.beside_model { app.screen = .Site } else if !(app.screen is .Site) { app.show_plan() }
         .Site => app.open_site()
         .Places => app.open_places()
         .Details => app.open_details()
@@ -58,7 +58,7 @@ fn App.draw_side(mut app: App, mut ui: Ui, r: house.Rect) {
     match app.screen {
         .Site => app.draw_site_panel(mut ui, r)
         .Review => app.draw_review_panel(mut ui, r)
-        .Model => app.draw_model_panel(mut ui, r)
+        .Model => if app.site_view.beside_model { app.draw_site_panel(mut ui, r) } else { app.draw_model_panel(mut ui, r) }
         _ => if !app.draw_door_panel(mut ui, r) { app.draw_panel(mut ui, r) }
     }
 }
@@ -205,6 +205,6 @@ fn App.picture_view(app: App) -> Option<PictureView> {
     match app.screen {
         .Model => .Some(app.model_picture_view())
         .Walk => app.walk_picture_view()
-        _ => .None
+        _ => app.plan_picture_view()
     }
 }

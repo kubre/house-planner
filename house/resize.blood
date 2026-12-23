@@ -154,6 +154,7 @@ const ANCHORS: [f64; 3] = [0.0, 1.0, 0.5]
 
 pub fn Plan.expansion_for(p: Plan, index: u64, setup: Setup) -> Option<Rect> {
     let r = p.spaces[index].bounds
+    let space = p.furniture_space(p.spaces[index])
     let traits = setup.traits()
     let trial = p.clone()
     trial.spaces[index].decor.setup = setup
@@ -161,8 +162,8 @@ pub fn Plan.expansion_for(p: Plan, index: u64, setup: Setup) -> Option<Rect> {
     let best: Option<Rect> = .None
     let cost: f64 = 1e30
     for turned in [false, true] {
-        let dw = ((if turned { traits.depth } else { traits.width }) - r.w).max(0.0)
-        let dh = ((if turned { traits.width } else { traits.depth }) - r.h).max(0.0)
+        let dw = ((if turned { traits.depth } else { traits.width }) - space.w).max(0.0)
+        let dh = ((if turned { traits.width } else { traits.depth }) - space.h).max(0.0)
         if dw < EPSILON && dh < EPSILON { return .Some(r) }
         for x in ANCHORS {
             if x > 0.0 && dw < EPSILON { break }
@@ -171,7 +172,7 @@ pub fn Plan.expansion_for(p: Plan, index: u64, setup: Setup) -> Option<Rect> {
                 let target = rect(r.x - x * dw, r.y - y * dh, r.w + dw, r.h + dh)
                 let next = p.resized_bounds(index, target, true) ?? continue
                 trial.set_bounds(next)
-                if !trial.keeps_access(p, index) { continue }
+                if !trial.takes_setup(trial.spaces[index], setup) || !trial.keeps_access(p, index) { continue }
                 let change = target.area() - r.area()
                 for i in 0..p.spaces.len() {
                     if i == index || p.spaces[i].bounds.matches(next[i]) { continue }

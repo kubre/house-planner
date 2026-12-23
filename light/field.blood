@@ -1,7 +1,7 @@
 namespace light
 
 const INVERSE_PI: f32 = 0.31830989
-const LEVELS: [u64; 4] = [48, 64, 128, 256]
+const LEVELS: [u64; 5] = [12, 48, 64, 128, 256]
 
 @derive(Copy)
 struct Grid {
@@ -65,16 +65,36 @@ fn Field.over(w: World, sky: Sky) -> Field {
     f
 }
 
+fn Grid.nearest(g: Grid, p: simd<f32, 4>) -> u64 {
+    let at = (p - g.start) / (g.step + vec4_one())
+    let x = at.x().round().at_least(0.0).at_most((g.wide - 1).to_f32()).to_u64()
+    let y = at.y().round().at_least(0.0).at_most((g.deep - 1).to_f32()).to_u64()
+    let z = at.z().round().at_least(0.0).at_most((g.high - 1).to_f32()).to_u64()
+    (z * g.deep + y) * g.wide + x
+}
+
+fn Grid.misses(g: Grid, p: simd<f32, 4>) -> f32 {
+    let end = g.start + g.step * vec3((g.wide - 1).to_f32(), (g.deep - 1).to_f32(), (g.high - 1).to_f32())
+    let away = (g.start - p).max(p - end).max(all(0.0))
+    away.x() + away.y() + away.z()
+}
+
 fn Field.follow(mut f: Field, old: Field) {
     f.probes = Vec.with_capacity(f.next.len())
     for i in 0..f.grids.len() {
         let g = f.grids[i]
-        let from = old.grids[i]
         for k in 0..g.count() {
-            let x = (k % g.wide) * (from.wide - 1) / (g.wide - 1)
-            let y = (k / g.wide % g.deep) * (from.deep - 1) / (g.deep - 1)
-            let z = (k / (g.wide * g.deep)) * (from.high - 1) / (g.high - 1)
-            f.probes.push(old.probes[from.first + (z * from.deep + y) * from.wide + x])
+            let p = g.place(k)
+            let from: u64 = 0
+            let least: f32 = 2.0
+            for j in 1..if i == 0 { 1u64 } else { old.grids.len() } {
+                let away = old.grids[j].misses(p)
+                if away < least {
+                    least = away
+                    from = j
+                }
+            }
+            f.probes.push(old.probes[old.grids[from].first + old.grids[from].nearest(p)])
         }
     }
     f.level = FIRST_LEVELS
