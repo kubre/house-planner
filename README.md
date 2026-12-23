@@ -214,7 +214,7 @@ On a computer, choose **Export**, then **Drawing set**. On a phone, choose **Fil
 
 The set opens with a cover: the house from the street, every floor and the main numbers. To share only that page as a picture, choose **Export → Presentation** on a computer or **Files → Presentation picture** on a phone.
 
-The PDF starts with the coloured plans and adds black line sheets on A3: a site plan with the area statement, one plan per floor with dimension chains, a column layout, two sections that also cut the plot wall, four elevations at a readable scale, a door and window schedule and a table of quantities. Section A cuts the stairs. The marks D1 and W1 on the plans match the schedule. A flat has the plan, the schedule and the quantities.
+The PDF starts with the coloured plans and adds black line sheets on A3: a site plan with the area statement, one plan per floor with dimension chains, a column layout, two sections that also cut the plot wall, four elevations at a readable scale, a door and window schedule, a finishes schedule and a table of quantities. Section A cuts the stairs. The marks D1 and W1 on the plans match the schedule. A flat has the plan, the schedules and the quantities. The finishes schedule lists the floor, walls, feature wall, woodwork, worktop, tiles, metal and lights you chose for each room.
 
 The column layout numbers the grid lines across and letters them down, with the distance between them, the beams and the size of each column. The quantities give the walls, plaster faces, ceilings, floors, windows, railings, slabs and columns of each floor and the plot wall, with door and window openings taken out. Waste, foundations, steel and services are not included.
 

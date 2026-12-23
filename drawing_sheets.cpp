@@ -263,6 +263,74 @@ static void columnTable(const ColumnLayout &layout,double x,double y) {
     label("design the columns, beams, steel and foundations.",x,y+61,12,black,true,0,470);
 }
 
+static int finishSheets(int page) {
+    constexpr int capacity=26,columns=10;
+    const double widths[columns]={52,196,170,140,198,136,122,116,116,142};
+    const char *heading[]={"No.","Room","Floor","Walls","Feature wall","Woodwork","Worktop","Wall tiles","Metal","Ceiling light"};
+    const char *floors[]={"","Light oak planks","Dark oak planks","Limestone tiles","Marble tiles","Terrazzo"};
+    const char *paints[]={"Off-white","Chalk","Sand","Celadon","Mist","Rose"};
+    const char *features[]={"","Moss paint","Blue paint","Clay paint","Oak slats","Limestone"};
+    const char *tops[]={"To match","Quartz","Granite","Wood","Terrazzo"},*tiles[]={"To match","Jade","Marble","Clay","Navy"};
+    const char *metals[]={"To match","Chrome","Brass","Matt black"};
+    const char *lamps[]={"","Downlights","Woven shade","Globe cluster","Linear pendant"};
+    const Plan &plan=app.plan;
+    int row=0;
+    double y=0;
+    for (int f=0;f<plan.floors;++f) for (int i=0;i<plan.spaces.count;++i) {
+        const Space &s=plan.spaces[i];
+        if (s.floor!=f || !enclosed(s.kind) || s.kind==Stairs) continue;
+        const Decor &d=s.decor;
+        bool fitted=hasFittings(s.kind);
+        char reference[12],name[96],level[48];
+        snprintf(reference,sizeof(reference),"%02d",s.id);
+        floorTitle(level,sizeof(level),f);
+        if (plan.floors>1) snprintf(name,sizeof(name),"%s, %s",spaceName(s),level);
+        else snprintf(name,sizeof(name),"%s",spaceName(s));
+        const char *texts[]={reference,name,d.floor ? floors[d.floor] : tiledFloor(s.kind,d.floor) ? "Tiles to match" : "Oak planks",
+                             paints[d.paint],"",materials[d.palette].name,fitted ? tops[d.worktop] : "",fitted ? tiles[d.tile] : "",
+                             fitted ? metals[d.metal] : "",lamps[ceilingLamp(s)]};
+        Color colours[]={0,0,floorMaterial(s),wallPaint(s),0,materials[d.palette].cabinet,
+                         worktopColor(d.worktop,d.palette),tileColor(d.tile,d.palette),hardwareColor(d.metal,d.palette)};
+        int side=0;
+        while (side<4 && !d.finishes[side]) ++side;
+        do {
+            if (row%capacity==0) {
+                if (row) finishPage();
+                sheetFrame("Finishes schedule",++page,0);
+                label("FINISHES",56,72,16,black,true);
+                y=tableRow(56,88,widths,heading,columns,true);
+            }
+            ++row;
+            char feature[96];
+            if (side<4) {
+                snprintf(feature,sizeof(feature),"%s, %s",features[d.finishes[side]],sideNames[side]);
+                texts[4]=feature;
+                colours[4]=wallColor(s,d.finishes[side]);
+            }
+            const char *cells[columns];
+            double at=56;
+            for (int j=0;j<columns;++j) {
+                bool sample=j>1 && j<9 && texts[j][0];
+                cells[j]=sample ? "" : texts[j];
+                if (sample) {
+                    Rect swatch={at+9,y+8,14,14};
+                    fill(swatch,colours[j]);
+                    border(swatch,grey,.6);
+                    label(texts[j],at+30,y+15,13,black,false,0,widths[j]-36);
+                }
+                at+=widths[j];
+            }
+            y=tableRow(56,y,widths,cells,columns,false);
+            for (int j=1;j<columns;++j) texts[j]="";
+            while (++side<4 && !d.finishes[side]) {}
+        } while (side<4);
+    }
+    if (!row) return page;
+    label("Room numbers match the coloured plans. \"To match\" means the colour shown. Choose the exact product and shade from samples.",56,y+22,13,grey);
+    finishPage();
+    return page;
+}
+
 static int quantitySheet(int page) {
     struct Item {const char *name;double Quantities::*amount;int power;bool structure;};
     static constexpr Item items[]={
@@ -407,7 +475,7 @@ int drawingSheets(int page) {
             break;
         }
     }
-    return quantitySheet(openingSheets(page,types));
+    return quantitySheet(finishSheets(openingSheets(page,types)));
 }
 
 bool writeCad(FILE *file) {

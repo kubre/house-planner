@@ -172,6 +172,10 @@ struct RoomUse {
 
 RoomUse roomUse(const Plan &plan,const Space &room);
 inline bool hasFittings(Kind kind) { return kind==Kitchen || kind==Bath; }
+inline CeilingLamp ceilingLamp(const Space &space) {
+    if (space.decor.lamp!=AutoLamp) return space.decor.lamp;
+    return space.kind==Dining || space.kind==Hall ? WovenShade : Downlights;
+}
 inline bool movableRoom(Kind kind) { return kind!=Stairs && !hasFittings(kind); }
 inline bool solidArticle(Article article) {
     return article!=Drain && article!=ShowerBase && article!=WovenRug && article!=ExerciseMat;

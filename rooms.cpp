@@ -180,8 +180,7 @@ void roomDetails(const Space &room,bool upward,bool cutaway) {
         }
         return;
     }
-    CeilingLamp lamp=room.decor.lamp;
-    if (lamp==AutoLamp) lamp=room.kind==Dining || room.kind==Hall ? WovenShade : Downlights;
+    CeilingLamp lamp=ceilingLamp(room);
     double x=w*.5,y=d*.5;
     if (lamp==WovenShade) pointLight(x,y,7.17,1.42);
     if (lamp==GlobeCluster) pointLight(x,y,7.53,1.86);
