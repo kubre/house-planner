@@ -82,6 +82,14 @@ fn App.draw_phone_room(app: App, mut ui: Ui, layout: PhoneLayout) {
     if app.interior_view.look == .Plan { app.draw_room_plan(mut ui, room, view) } else { app.draw_room_model(mut ui, room) }
     if app.drag is .Some(_) { return app.draw_fixture_size(mut ui, room, frame) }
     app.draw_fixture_size(mut ui, room, frame)
+    let look = app.interior_view.look
+    let looks: Vec<Choice> = [
+        Choice { title: "Plan", action: .Interior(.Look(.Plan)), active: look == .Plan }
+        Choice { title: "3D", action: .Interior(.Look(.Model)), active: look == .Model }
+        Choice { title: "Inside", action: .Interior(.Look(.Inside)), active: look == .Inside }
+    ]
+    if app.picked_opening() is .Some(_) && !app.design.plan.plot.is_flat() { looks.push(Choice { title: "Outside", action: .Interior(.Look(.Outside)), active: look == .Outside }) }
+    ui.segments(house.rect(frame.x + 8.0, frame.y + 8.0, 66.0 * looks.len().to_f64(), TOUCH), looks)
     ui.round_button(house.point(frame.right() - 30.0, frame.y + 30.0), .Rotate, .Interior(.Turn))
     ui.round_button(house.point(frame.right() - 30.0, frame.y + 82.0), .Eye, .Open(.Walk))
     if app.interior_view.camera != (Camera {}) { ui.round_button(house.point(frame.right() - 30.0, frame.bottom() - 30.0), .Fit, .Interior(.Fit)) }
@@ -96,7 +104,7 @@ fn App.draw_phone_notice(app: App, mut ui: Ui, room: house.Space, frame: house.R
         else if app.blocked_doorway(room) is .Some(_) { .Some(("Doorway blocked", "Clear path", .ClearDoorway)) }
         else { .None }
     let .Some((text, title, action)) = notice else { return }
-    let r = house.rect(frame.x + 8.0, frame.y + 8.0, frame.w - 70.0, 48.0)
+    let r = house.rect(frame.x + 8.0, frame.bottom() - 56.0, frame.w - 70.0, 48.0)
     let button = canvas.text_width(title, 15.0, true) + 24.0
     ui.fill(r, DARK.fade(0.97), 8.0)
     ui.words(text, r.x + 13.0, r.mid_y(), Words { size: 14.0, color: PAPER, bold: true, fit: r.w - button - 28.0 })

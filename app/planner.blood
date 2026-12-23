@@ -86,6 +86,7 @@ fn App.receive(mut app: App, event: window.Event, mut w: window.Window) needs { 
         .Timer => app.hold_still()
         .CloseRequested => w.close()
         .Paused => app.close()
+        .Resumed => { let _ = window.Storage.remove(SESSION) }
         .FileOpened { bytes, .. } => app.open_file(bytes)
         .FileSaved { saved, .. } => app.file_saved(saved)
         .FileFailed => app.warn("The file dialog could not open.")
