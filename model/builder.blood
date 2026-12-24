@@ -67,7 +67,7 @@ struct Builder {
     openings: Vec<Opening> = []
     wall_tops: Vec<WallTop> = []
     soft: bool = false
-    fixtures: bool = true
+    fixture_wall_height: f64 = 0.0
     cut: Cut = .Whole
     facing: [Facing; 4] = [.Far; 4]
     squeeze: f64 = 1.0

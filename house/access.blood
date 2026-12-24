@@ -337,6 +337,10 @@ fn Plan.move_blocking_pieces(mut p: Plan, i: u64, first: Blockage, check_width: 
 
 pub fn Plan.clear_doorway(mut p: Plan, i: u64, check_width: bool = false) -> bool {
     let .Some(first) = p.blockage(p.spaces[i], check_width) else { return false }
+    p.clear_blockage(i, first, check_width)
+}
+
+fn Plan.clear_blockage(mut p: Plan, i: u64, first: Blockage, check_width: bool) -> bool {
     let original = p.spaces[i].clone()
     if original.kind.takes_furniture() {
         if p.move_blocking_pieces(i, first, check_width) { return true }

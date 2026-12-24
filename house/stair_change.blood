@@ -87,6 +87,17 @@ pub fn Plan.with_stair_form(p: Plan, index: u64, turn: u64, form: StairForm) -> 
     .Some(StairChange { plan: next, flights: stack.len() })
 }
 
+pub fn Plan.blocks_landing(p: Plan, before: Plan, index: u64) -> bool {
+    for i in before.flight_stack(index) {
+        let old = before.spaces[i]
+        let next = p.position(old.id) ?? return true
+        let stairs = p.spaces[next]
+        if p.has_misplaced_landing(stairs) && !before.has_misplaced_landing(old) { return true }
+        if p.has_closed_landing(stairs) && !before.has_closed_landing(old) { return true }
+    }
+    false
+}
+
 pub fn Plan.stair_advice(p: Plan, index: u64) -> Option<str> {
     let run = p.stair_run(p.spaces[index])
     if run.tread < p.plot.least_tread() - EPSILON { return .Some("Short treads. Lengthen the flight or use Check steps.") }

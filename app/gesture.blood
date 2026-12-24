@@ -46,6 +46,18 @@ fn App.press_plan(mut app: App, at: house.Point) {
     if app.tool is .Balcony { .. } { app.tool = .Select }
     if app.press_roof(at) { return }
     let wall = app.wall_at(at)
+    if wall is .Some(shared) && shared.other is .Some(other) {
+        let plan = app.design.plan
+        if plan.link_position(shared.room, other) is .Some(index) && app.door_for_link(index) is .Some(door) && door.kind != .NoPartition {
+            let p = app.view().to_plan(at)
+            let along = if door.upright { p.y - door.center.y } else { p.x - door.center.x }
+            if along.abs() <= door.width * 0.5 {
+                app.pick_room(shared.room)
+                app.wall = .Some(shared)
+                return app.begin(.MoveDoor(index), at)
+            }
+        }
+    }
     if wall is .Some(shared) && shared.other is .Some(_) && app.preferences.shared_walls {
         app.pick_room(shared.room)
         app.wall = .Some(shared)
@@ -190,20 +202,16 @@ fn App.pull_plot(mut app: App, mut drag: Drag, plot: house.Plot) {
 }
 
 fn App.pull_door(mut app: App, mut drag: Drag, index: u64, distance: f64) {
-    let wall = app.wall ?? return
     let before = drag.before
     let link = before.links[index]
-    let a = before.space(link.a) ?? return
-    let b = before.space(link.b) ?? return
-    let door = before.door(a, b, link.door) ?? return
-    let length = wall.from.distance(wall.to)
-    let upright = door.upright
-    let landing = (a.kind == .Stairs && upright != (a.facing() % 2 == 1)) || (b.kind == .Stairs && upright != (b.facing() % 2 == 1))
-    let margin = door.width * 0.5 + (if landing { 0.2f64 } else { 0.36 }).min((length - door.width) * 0.5)
-    if length <= 2.0 * margin + house.EPSILON { return }
-    let share = house.limit((wall.from.distance(door.center) + distance - margin) / (length - 2.0 * margin), 0.0, 1.0)
+    let first = before.position(link.a) ?? return
+    let second = before.position(link.b) ?? return
+    let a = before.spaces[first]
+    let b = before.spaces[second]
+    let position = before.door_position_after_drag(a, b, link.door, distance) ?? return
     let last = app.design.plan.links[index].door.position
-    app.design.plan.links[index].door.position = .Some((share * 1000.0).round().to_i32())
+    app.design.plan.links[index].door.position = .Some(position)
+    if a.kind != .Stairs && b.kind != .Stairs { return }
     let moved = app.design.plan.door(a, b, app.design.plan.links[index].door)
     drag.refusal = .None
     if keeps_landing(app.design.plan, a, moved) && keeps_landing(app.design.plan, b, moved) { return }

@@ -33,12 +33,26 @@ fn Plan.has_suggested_decor(p: Plan, i: u64) -> bool {
     s.decor == s.suggested_decor(style, locale) || (s.kind == .Garden && s.decor == s.suggested_decor(style, locale, true))
 }
 
+fn Plan.fit_retained_furniture(mut p: Plan, i: u64) {
+    let original = p.spaces[i].clone()
+    for turn in 0u64..4 {
+        p.spaces[i].turns = (original.turns + turn) % 4
+        if (turn != 0 && p.furniture_fits(p.spaces[i])) || p.refit_seating(i, original.bounds) {
+            let .Some(b) = p.blockage(p.spaces[i], true) else { return }
+            if p.clear_blockage(i, b, true) { return }
+        }
+        p.spaces[i].decor = original.decor.clone()
+    }
+    p.spaces[i].turns = original.turns
+}
+
 fn Plan.keep_room_details(mut p: Plan, source: Plan) {
     let entrance = source.entrance.room()
     if source.entrance.door == .Removed { p.entrance = source.entrance }
     let plain = Decor {}
     if source.spaces.all({ s => s.name.is_empty() && s.decor == plain && s.id != entrance }) { return }
     let matched = [false for _ in p.spaces]
+    let retained: Vec<u64> = []
     let suggested: Option<Plan> = .None
     for i in 0..source.spaces.len() {
         let old = source.spaces[i].clone()
@@ -56,7 +70,18 @@ fn Plan.keep_room_details(mut p: Plan, source: Plan) {
             if unchanged { continue }
         }
         if !old.decor.pieces.is_empty() || old.decor.setup == .Individual { p.spaces[next].turns = old.turns }
+        if old.decor.pieces.is_empty() && !old.decor.setup.fits_either_way(p.spaces[next].bounds) { old.decor.setup = .Automatic }
         p.spaces[next].decor = old.decor
+        if old.kind != .Stairs && old.kind != .Passage { retained.push(next) }
+    }
+    for i in retained {
+        if p.spaces[i].decor.setup == .Individual && !p.furniture_fits(p.spaces[i]) {
+            p.fit_retained_furniture(i)
+            continue
+        }
+        let .Some(b) = p.blockage(p.spaces[i], true) else { continue }
+        if p.spaces[i].kind == .Bath && p.spaces[i].decor.pieces.is_empty() && p.move_blocking_fixture(i, b) { continue }
+        let _ = p.clear_blockage(i, b, true)
     }
 }
 

@@ -42,7 +42,7 @@ fn Builder.storey(mut b: Builder, p: house.Plan, frame: house.Frame, picture: Pi
             let door: Option<house.Door> = if entry is .Some(e) && e.room == s.id { .Some(e.door) } else { .None }
             let walls = p.walls(s, door, true)
             mounts = mounts_of(s, walls, set)
-            b.inner_walls(p, picture, s, walls, mounts, floor)
+            b.inner_walls(p, picture, s, walls, mut mounts, floor)
         }
         let size = s.bounds.size(s.facing())
         let open_above = is_stairs && b.stairs(p, s, floor, t.lower_shown, picture.scope is .Above { .. })

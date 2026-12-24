@@ -103,7 +103,7 @@ fn Builder.plank_joints(mut b: Builder, look: house.Floor, r: house.Rect, top: f
 }
 
 @derive(Copy)
-struct Mounts { short_drapes: [bool; 4] = [false; 4], window: Option<house.Span> = .None, wet: Option<house.Side> = .None, shower: Option<f64> = .None }
+struct Mounts { heights: [f64; 4] = [0.0; 4], short_drapes: [bool; 4] = [false; 4], window: Option<house.Span> = .None, wet: Option<house.Side> = .None, shower: Option<f64> = .None }
 
 fn mounts_of(room: house.Space, walls: [house.Wall; 4], set: house.Fittings) -> Mounts {
     let found = Mounts {}
@@ -130,11 +130,11 @@ fn mounts_of(room: house.Space, walls: [house.Wall; 4], set: house.Fittings) -> 
     found
 }
 
-fn Builder.inner_walls(mut b: Builder, p: house.Plan, picture: Picture, s: house.Space, walls: [house.Wall; 4], mounts: Mounts, floor: f64) {
-    for side in house.SIDES { b.inner_wall(p, picture, s, side, walls[side.index()], mounts, floor) }
+fn Builder.inner_walls(mut b: Builder, p: house.Plan, picture: Picture, s: house.Space, walls: [house.Wall; 4], mut mounts: Mounts, floor: f64) {
+    for side in house.SIDES { b.inner_wall(p, picture, s, side, walls[side.index()], mut mounts, floor) }
 }
 
-fn Builder.inner_wall(mut b: Builder, p: house.Plan, picture: Picture, s: house.Space, side: house.Side, wall: house.Wall, mounts: Mounts, floor: f64) {
+fn Builder.inner_wall(mut b: Builder, p: house.Plan, picture: Picture, s: house.Space, side: house.Side, wall: house.Wall, mut mounts: Mounts, floor: f64) {
     let r = s.bounds
     let quarters = side.index()
     let base = Placement.of(r, quarters, floor)
@@ -147,6 +147,7 @@ fn Builder.inner_wall(mut b: Builder, p: house.Plan, picture: Picture, s: house.
         window_top = height.max(w.sill + 1.8)
         if b.cut is .Open { window_top = window_top.max(4.8) }
     }
+    mounts.heights[quarters] = height
     let decor = s.decor.walls[quarters]
     let tile_top: f64 = if mounts.wet == .Some(side) { 7.6 } else { 4.22 }
     let subject = Subject.Wall { room: s.id, side }

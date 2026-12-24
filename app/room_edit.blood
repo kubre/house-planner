@@ -145,6 +145,7 @@ fn Design.with_stair_form(d: Design, turn: u64, chosen: Option<house.StairForm>)
     let run = d.plan.stair_run(d.plan.spaces[i])
     let form: house.StairForm = chosen ?? (if !run.folded { .Straight } else if run.right_first { .RightFlight } else { .LeftFlight })
     let .Some(change) = d.plan.with_stair_form(i, turn, form) else { fail refused("This flight needs more space. Move the stairs or change the setbacks.") }
+    if change.plan.blocks_landing(d.plan, i) { fail refused("This would block a stair landing. Choose another entry side or move the doorway.") }
     let note = change.plan.stair_advice(i) ?? (if change.flights > 1 { "Changed the stairs on all connected floors." } else { "" })
     Outcome { plan: change.plan, selected: d.selected, note: if note == "" { .None } else { .Some(note) }, preview: change.rooms_moved }
 }

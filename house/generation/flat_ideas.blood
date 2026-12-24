@@ -67,23 +67,11 @@ fn Plot.daylight(p: Plot, r: Rect) -> f64 {
     length
 }
 
-fn FloorLayout.stretched(f: FloorLayout, site: Rect, quarters: u64, mirrored: bool) -> FloorLayout {
-    let x: f64 = 1e9
-    let y: f64 = 1e9
-    let right: f64 = 0.0
-    let base: f64 = 0.0
-    for room in f.rooms {
-        x = x.min(room.bounds.x)
-        y = y.min(room.bounds.y)
-        right = right.max(room.bounds.right())
-        base = base.max(room.bounds.bottom())
-    }
+fn FloorLayout.placed(f: FloorLayout, site: Rect, quarters: u64, mirrored: bool) -> FloorLayout {
     let size = site.size(quarters)
-    let sx = size.width / (right - x)
-    let sy = size.depth / (base - y)
     let next = FloorLayout { cost: f.cost }
     for room in f.rooms {
-        let r = rect((room.bounds.x - x) * sx, (room.bounds.y - y) * sy, room.bounds.w * sx, room.bounds.h * sy)
+        let r = room.bounds
         if mirrored { r.x = size.width - r.right() }
         next.rooms.push(PlannedRoom { kind: room.kind, bounds: site.placed(r, quarters) })
     }
@@ -186,11 +174,11 @@ fn FlatIdea.choices(idea: FlatIdea, p: Plan, site: Rect, wing: Rect) -> Vec<Flat
                     balcony: idea.has_balcony() && wing_use != .Balcony
                     variant
                 }
-                let .Some(found) = (FloorProgram { site: frame, options, bedrooms: options.bedrooms, allowance: p.wall_allowance() }).layout() else { continue }
+                let .Some(found) = (FloorProgram { site: frame, fill_site: true, options, bedrooms: options.bedrooms, allowance: p.wall_allowance() }).layout() else { continue }
                 found.round(frame, rect(frame.w, 0.0, 0.0, 0.0), p.rounding_step())
                 for half in 0u64..2 {
                     for mirrored in [false, true] {
-                        let rooms = found.stretched(site, half * 2 + (if turned { 1 } else { 0 }), mirrored)
+                        let rooms = found.placed(site, half * 2 + (if turned { 1 } else { 0 }), mirrored)
                         if wing_use != .Free { rooms.add(if wing_use == .Bedroom { .Bedroom } else { .Balcony }, wing) }
                         let score = p.plot.flat_score(rooms) + (if wing_use == .Free { wing.area() * 0.03 } else { 0.0 })
                         if score < 900.0 { choices.push(FlatChoice { rooms: rooms.rooms, score }) }

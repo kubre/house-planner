@@ -129,6 +129,7 @@ fn FloorLayout.lacks_bedroom_bath(f: FloorLayout) -> bool {
 }
 
 struct LayoutSearch {
+    fill_site: bool = false
     site: Rect
     stairs: Rect
     common: Kind
@@ -165,6 +166,7 @@ fn LayoutSearch.has_stairs(s: LayoutSearch) -> bool { s.stairs.w > 0.0 }
 fn LayoutSearch.stair_size(s: LayoutSearch, turned: bool) -> Size { s.stairs.size(if turned { 1 } else { 0 }) }
 
 fn LayoutSearch.sized_frame(s: LayoutSearch, turned: bool, width: f64, depth: f64) -> FloorFrame {
+    if s.fill_site { return s.site.frame(turned) }
     let site = s.site
     let w = site.w.min(if turned { depth } else { width })
     let h = site.h.min(if turned { width } else { depth })
@@ -416,6 +418,7 @@ fn LayoutSearch.plan_central_hall(mut s: LayoutSearch) {
 
 @derive(Copy)
 struct FloorProgram {
+    fill_site: bool = false
     site: Rect
     stairs: Rect = Rect {}
     options: HomeOptions
@@ -451,6 +454,7 @@ fn FloorProgram.layout(f: FloorProgram) -> Option<FloorLayout> {
     let weight = match style { .Grove => 1.0f64, .Hearth => 2.2, .Loft => 0.45 }
     let central = usual is .None && f.bedrooms == 2 && !f.sleeping && options.ground != .LivingRooms && !options.office && !options.balcony
     let s = LayoutSearch {
+        fill_site: f.fill_site
         site: f.site
         stairs: f.stairs
         common: if f.sleeping { .Passage } else { .Hall }

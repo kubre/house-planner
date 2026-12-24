@@ -36,7 +36,7 @@ fn Builder.furnish(mut b: Builder, p: house.Plan, room: house.Space, set: house.
         let size = item.size()
         let m = (item.colour ?? decor.palette).materials()
         b.at = Placement.of(r, quarters + item.turn, floor)
-        b.fixtures = !b.is_near(quarters + item.turn)
+        b.fixture_wall_height = mounts.heights[(quarters + item.turn) % 4]
         if needs_rug && item.article is .SingleFrame | .DoubleFrame | .QueenFrame | .KingFrame | .SmallSofa | .LargeSofa | .CornerSofa | .LargeCornerSofa {
             b.mark(.Floor { room: room.id })
             b.area_rug(item, set, m, room.kind == .Bedroom)
@@ -57,7 +57,6 @@ fn Builder.furnish(mut b: Builder, p: house.Plan, room: house.Space, set: house.
         }
         b.fitting(p, room, set.setup, item, size, mounts, floor, m)
     }
-    b.fixtures = true
     b.soft = false
 }
 
@@ -76,13 +75,13 @@ fn Builder.fitting(mut b: Builder, p: house.Plan, room: house.Space, setup: hous
         .Refrigerator => b.refrigerator(w, d, decor)
         .ToiletBowl => {
             b.toilet(w, d, decor.toilet, metal)
-            if decor.rinse_spray && b.fixtures { b.rinse_spray(w, metal) }
+            if decor.rinse_spray && b.fixture_wall_height >= 3.06 { b.rinse_spray(w, metal) }
         }
         .Basin => b.washbasin(w, d, decor)
         .BathBody => b.bath(w, d, decor)
         .ShowerBase | .Drain => {
             if item.article == .Drain { b.grate(w * 0.5, d * 0.5, 0.035) } else { b.shower_tray(w, d, metal) }
-            if mounts.wet is .Some(side) && mounts.shower is .Some(x) && !b.is_near(side.index()) {
+            if mounts.wet is .Some(side) && mounts.shower is .Some(x) && mounts.heights[side.index()] >= (if decor.shower is .Round | .Rain { 3.5 } else { 6.1 }) {
                 b.at = Placement.of(room.bounds, side.index(), floor)
                 b.shower_head(x, p.wall_depths(room)[side.index()], decor.shower, metal)
             }

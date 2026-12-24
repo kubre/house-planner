@@ -54,7 +54,17 @@ fn place_door(origin: Point, along: f64, width: f64, upright: bool, kind: DoorTy
     Door { center: if upright { point(origin.x, origin.y + along) } else { point(origin.x + along, origin.y) }, width, upright, kind }
 }
 
-pub fn Plan.door(p: Plan, a: Space, b: Space, choice: DoorChoice = DoorChoice {}) -> Option<Door> {
+@derive(Copy)
+struct DoorRange {
+    origin: Point
+    width: f64
+    upright: bool
+    kind: DoorType
+    low: f64
+    high: f64
+}
+
+fn Plan.door_range(p: Plan, a: Space, b: Space, choice: DoorChoice) -> Option<DoorRange> {
     let across = a.bounds.across().meet(b.bounds.across())
     let along = a.bounds.along().meet(b.bounds.along())
     let upright = across.length().abs() < EPSILON
@@ -71,7 +81,10 @@ pub fn Plan.door(p: Plan, a: Space, b: Space, choice: DoorChoice = DoorChoice {}
     if kind == .NoPartition {
         let door = place_door(origin, open.middle() - wall.start, open.length(), upright, .NoPartition)
         let clear = !climbing || (if a.kind == .Stairs { p.opens_on_landing(a, door) } else { p.opens_on_landing(b, door) })
-        if clear { return .Some(door) }
+        if clear {
+            let middle = open.middle() - wall.start
+            return .Some(DoorRange { origin, width: open.length(), upright, kind, low: middle, high: middle })
+        }
         kind = .OpenPassage
     }
     let width = if choice.width != 0 { (choice.width.to_f64() / 3048.0).min(length - 0.4) } else { (length * 0.72).min(3.0) }
@@ -90,8 +103,32 @@ pub fn Plan.door(p: Plan, a: Space, b: Space, choice: DoorChoice = DoorChoice {}
         low = open.start - wall.start + width * 0.5
         high = open.end - wall.start - width * 0.5
     }
+    .Some(DoorRange { origin, width, upright, kind, low, high })
+}
+
+pub fn Plan.door_position_after_drag(p: Plan, a: Space, b: Space, choice: DoorChoice, distance: f64) -> Option<i32> {
+    let range = p.door_range(a, b, choice)?
+    let door = p.door_in_range(a, b, choice, range)?
+    if choice.position is .None && (a.kind == .Stairs || b.kind == .Stairs) {
+        range = p.door_range(a, b, DoorChoice { position: .Some(0), ..choice })?
+    }
+    let travel = range.high - range.low
+    if travel <= EPSILON { return .None }
+    let center = if range.upright { door.center.y - range.origin.y } else { door.center.x - range.origin.x }
+    .Some((limit((center + distance - range.low) / travel, 0.0, 1.0) * 1000.0).round().to_i32())
+}
+
+pub fn Plan.door(p: Plan, a: Space, b: Space, choice: DoorChoice = DoorChoice {}) -> Option<Door> {
+    p.door_in_range(a, b, choice, p.door_range(a, b, choice)?)
+}
+
+fn Plan.door_in_range(p: Plan, a: Space, b: Space, choice: DoorChoice, range: DoorRange) -> Option<Door> {
+    let low = range.low
+    let high = range.high
+    let upright = range.upright
+    if range.kind == .NoPartition { return .Some(place_door(range.origin, low, range.width, upright, range.kind)) }
     if choice.position is .Some(position) {
-        let door = place_door(origin, low + (high - low) * position.to_f64() * 0.001, width, upright, kind)
+        let door = place_door(range.origin, low + (high - low) * position.to_f64() * 0.001, range.width, upright, range.kind)
         return if p.reaches_landing(a, b, door) { .Some(door) } else { .None }
     }
     let best: Option<Door> = .None
@@ -101,7 +138,7 @@ pub fn Plan.door(p: Plan, a: Space, b: Space, choice: DoorChoice = DoorChoice {}
     let in_a = p.door_obstacles(a)
     let in_b = p.door_obstacles(b)
     for t in [first, (high + low) * 0.5, last, low + 0.25 * (high - low), low + 0.75 * (high - low)] {
-        let trial = place_door(origin, t, width, upright, kind)
+        let trial = place_door(range.origin, t, range.width, upright, range.kind)
         let cost = p.obstruction_by(a, in_a, trial) + p.obstruction_by(b, in_b, trial)
         if cost < least {
             least = cost

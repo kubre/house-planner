@@ -7,7 +7,7 @@ fn Builder.squat_pan(mut b: Builder, w: f64, d: f64, metal: Skin) {
     b.block(x - 0.31, 0.2, 0.15, 0.62, d - 0.41, 0.011, skin(0xc0d6d8, .Polished), 0.29)
     b.cylinder(x, 0.49, 0.163, 0.184, 0.016, skin(0x506a70, .Steel))
     for left in [0.1f64, w - 0.42] { for j in 0..7u64 { b.block(left, 0.31 + j.to_f64() * 0.2, 0.137, 0.32, 0.057, 0.036, skin(0xdce4e1, .Polished), 0.02) } }
-    if !b.fixtures { return }
+    if b.fixture_wall_height < 3.05 { return }
     b.cylinder(x, 0.087, 0.15, 0.063, 2.31, PIPE)
     b.bevel(x - 0.42, 0.03, 2.4, 0.84, 0.094, 0.65, metal, 0.067)
     b.block(x - 0.18, 0.13, 2.61, 0.36, 0.034, 0.23, skin(0xdfedef, .Steel), 0.04)
@@ -22,7 +22,7 @@ fn Builder.toilet(mut b: Builder, w: f64, d: f64, toilet: house.Toilet, metal: S
     match toilet {
         .WallHung => {
             b.block(0.13, 0.0, 0.64, w - 0.26, 0.59, 0.65, white, 0.11)
-            if b.fixtures {
+            if b.fixture_wall_height >= 3.58 {
                 b.block(x - 0.42, 0.0, 3.08, 0.84, 0.055, 0.5, trim, 0.057)
                 b.bevel(x - 0.31, 0.056, 3.17, 0.36, 0.029, 0.31, white, 0.035)
                 b.bevel(x + 0.08, 0.056, 3.17, 0.23, 0.029, 0.31, white, 0.035)
@@ -112,8 +112,8 @@ fn Builder.washbasin(mut b: Builder, w: f64, d: f64, decor: house.Decor) {
     let width = w - 0.12
     let height = if decor.mirror == .Round { width } else { 2.93 }
     let base = 5.04 - height * 0.5
+    if b.fixture_wall_height < base + height + 0.139 { return }
     b.lamp(x, 0.41, base + height, 0.64)
-    if !b.fixtures { return }
     b.mirror(x, 0.095, base, width, height, decor.mirror, skin(metal.colour, .Steel))
     b.mirror(x, 0.108, base + 0.069, width - 0.134, height - 0.138, decor.mirror, skin(0x9ab2bb, .Mirror))
     b.block(0.11, 0.027, base + height + 0.061, w - 0.22, 0.218, 0.078, skin(0xffedc6, .Lamp))
@@ -188,7 +188,7 @@ fn Builder.oval_bath(mut b: Builder, w: f64, d: f64, metal: Skin) {
     b.rim(x, y, 1.857, x, y, 0.115, 0.092, PORCELAIN)
     b.rim(x, y, 1.823, x - 0.079, y - 0.079, x.min(y) - 0.079, 0.02, skin(0xb2d7dd, .Polished))
     b.rim(x, y, 1.847, x - 0.198, y - 0.198, 0.015, 0.007, skin(0xc3e2e5, .Polished))
-    if !b.fixtures { return }
+    if b.fixture_wall_height < 2.44 { return }
     b.bevel(x - 0.36, 0.011, 2.188, 0.72, 0.13, 0.251, metal, 0.062)
     b.bevel(x - 0.058, 0.126, 2.281, 0.116, 0.584, 0.082, metal, 0.025)
     b.cylinder(x, 0.644, 2.237, 0.057, 0.073, metal)
@@ -241,7 +241,7 @@ fn Builder.shower_tray(mut b: Builder, w: f64, d: f64, metal: Skin) {
     b.block(0.084, 0.082, 0.131, w - 0.168, d - 0.164, 0.012, skin(0xcfdeda, .Polished), 0.054)
     b.block(0.12, 0.17, 0.145, 0.046, d - 0.18, 0.084, metal)
     b.grate(w * 0.5, d * 0.5, 0.145)
-    if !b.fixtures { return }
+    if b.fixture_wall_height < 5.884 { return }
     let edge = skin(0x75989a, .Glazed)
     b.block(0.131, 0.042, 0.214, 0.028, d - 0.098, 6.446, PANE)
     b.block(0.13, 0.042, 6.66, 0.03, d - 0.098, 0.021, edge)

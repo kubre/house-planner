@@ -85,6 +85,8 @@ fn Builder.scooter(mut b: Builder, x: f64, d: f64, m: house.Materials) {
 }
 
 fn Builder.charger(mut b: Builder, x: f64, d: f64, m: house.Materials) {
+    b.bevel(x - 0.43, 0.035, 0.0, 0.86, d - 0.07, 0.088, TRIM, 0.028)
+    b.block(x - 0.157, 0.071, 0.088, 0.314, 0.19, 3.12, IRON)
     b.cushion(0.015, 0.0, 3.12, x * 2.0 - 0.03, d - 0.08, 1.623, at(0.211, 0.129, 0.31), 0.0, skin(m.surface, .Enamel))
     b.bevel(x - 0.427, d - 0.09, 3.72, 0.854, 0.068, 0.734, TRIM, 0.029)
     b.block(x - 0.231, d - 0.022, 3.981, 0.462, 0.018, 0.071, skin(0x60dcb4, .Enamel))

@@ -172,9 +172,13 @@ pub fn App.picked_link(app: App) -> Option<u64> {
 }
 
 pub fn App.picked_door(app: App) -> Option<house.Door> {
+    app.door_for_link(app.picked_link()?)
+}
+
+fn App.door_for_link(app: App, index: u64) -> Option<house.Door> {
     let plan = app.design.plan
-    let link = plan.links[app.picked_link()?]
-    plan.door(plan.space(link.a)?, plan.space(link.b)?, link.door)
+    let link = plan.links[index]
+    plan.door(plan.spaces[plan.position(link.a)?], plan.spaces[plan.position(link.b)?], link.door)
 }
 
 fn App.draw_door_handle(app: App, mut ui: Ui, view: View) {
