@@ -15,9 +15,9 @@ fn sample_garden_plan(a: house.Appearance) -> house.Plan {
     }
 }
 
-fn sample_balcony_plan(a: house.Appearance) -> house.Plan {
+fn sample_balcony_plan(a: house.Appearance, place: i32) -> house.Plan {
     house.Plan {
-        plot: house.Plot { area: 99.0, width: 9.0 }
+        plot: house.Plot { area: 99.0, width: 9.0, place }
         spaces: [
             house.Space { id: 1, kind: .Hall, bounds: house.rect(0.0, 0.0, 9.0, 7.0) }
             house.Space { id: 2, floor: 1, kind: .Hall, bounds: house.rect(0.0, 0.0, 9.0, 7.0) }
@@ -37,8 +37,8 @@ fn border_sample(a: house.Appearance) -> Option<Sample> {
     .Some(Sample { plan: sample_garden_plan(a), picture: model.Picture { scope: .House }, orbit: model.Orbit { azimuth: 0.36, tilt: 0.46, zoom: 1.22 } })
 }
 
-fn railing_sample(a: house.Appearance) -> Option<Sample> {
-    .Some(Sample { plan: sample_balcony_plan(a), picture: model.Picture { scope: .Room { id: 3 }, furniture: false }, orbit: model.Orbit { azimuth: 0.42, tilt: 0.36, zoom: 1.2 } })
+fn railing_sample(a: house.Appearance, place: i32) -> Option<Sample> {
+    .Some(Sample { plan: sample_balcony_plan(a, place), picture: model.Picture { scope: .Room { id: 3 }, furniture: false }, orbit: model.Orbit { azimuth: 0.42, tilt: 0.36, zoom: 1.2 } })
 }
 
 fn look_samples(plan: house.Plan, page: LookPage) -> Vec<Option<Sample>> {
@@ -50,7 +50,7 @@ fn look_samples(plan: house.Plan, page: LookPage) -> Vec<Option<Sample>> {
         }
         .Garden => [garden_sample(house.Appearance { garden, backdrop: .Open, ..a }) for garden in house.GardenStyle.values()]
         .Border => [border_sample(house.Appearance { backdrop, ..a }) for backdrop in house.Backdrop.values()]
-        .Railing => [railing_sample(house.Appearance { railing, ..a }) for railing in house.Railing.values()]
+        .Railing => [railing_sample(house.Appearance { railing, ..a }, plan.plot.place) for railing in house.Railing.values()]
     }
 }
 

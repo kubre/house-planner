@@ -73,6 +73,7 @@ struct Builder {
     facing: [Facing; 4] = [.Far; 4]
     squeeze: f64 = 1.0
     screens: Vec<Screen> = []
+    joinery: Joinery = Joinery {}
 }
 
 fn Builder.mark(mut b: Builder, subject: Subject) {

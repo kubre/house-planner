@@ -2,7 +2,7 @@ namespace model
 
 const TREAD: Skin = Skin { colour: 0xab6c3c, finish: .Timber }
 const NOSING: Skin = Skin { colour: 0xe7c393, finish: .Timber }
-const RAIL: Skin = Skin { colour: 0x3d3834, finish: .Brushed }
+const RAIL: Skin = Skin { colour: 0x3d3834, finish: .Satin }
 const SOFFIT: Skin = Skin { colour: 0xeee3ce, finish: .Plaster }
 
 const STAIR_CUT: f64 = 3.6
@@ -35,27 +35,27 @@ fn Builder.balustrade(mut b: Builder, f: Flight, run: house.StairRun) {
         let foot = f.at_step(run, i, 0.0)
         let end = i == 0 || i == last
         let r = if end { 0.048 } else { 0.023 }
-        b.cylinder(foot.x, foot.y, foot.z - 0.035, r, 3.035, RAIL)
-        if end { b.cylinder(foot.x, foot.y, foot.z, 0.091, 0.065, RAIL) }
+        b.cylinder(foot.x, foot.y, foot.z - 0.035, r, 3.035, b.joinery.baluster)
+        if end { b.cylinder(foot.x, foot.y, foot.z, 0.091, 0.065, b.joinery.baluster) }
     }
-    b.tube(f.at_step(run, 0, 2.92), f.at_step(run, last, 2.92), 0.069, RAIL)
+    b.tube(f.at_step(run, 0, 2.92), f.at_step(run, last, 2.92), 0.069, b.joinery.baluster)
     let start = f.at_step(run, 0, 3.0)
     let finish = f.at_step(run, last, 3.0)
     let overhang = 0.1 / run.rise.hypot(run.tread)
     let extension = (if f.to > f.from { run.tread } else { -run.tread }) * overhang
     let lift = run.rise * overhang
-    b.tube(at(f.x, start.y - extension, start.z - lift), at(f.x, finish.y + extension, finish.z + lift), 0.086, TREAD)
-    for rail in [0.93f64, 1.86] { b.tube(f.at_step(run, 0, rail), f.at_step(run, last, rail), 0.024, RAIL) }
+    b.tube(at(f.x, start.y - extension, start.z - lift), at(f.x, finish.y + extension, finish.z + lift), 0.086, b.joinery.handrail)
+    for rail in [0.93f64, 1.86] { b.tube(f.at_step(run, 0, rail), f.at_step(run, last, rail), 0.024, b.joinery.baluster) }
 }
 
 fn Builder.wall_handrail(mut b: Builder, f: Flight, run: house.StairRun, wall: f64) {
     let last = f.steps - 1
-    b.tube(f.at_step(run, 0, 2.95), f.at_step(run, last, 2.95), 0.07, TREAD)
+    b.tube(f.at_step(run, 0, 2.95), f.at_step(run, last, 2.95), 0.07, b.joinery.handrail)
     for i in [1i32, last / 2, last - 1] {
         let rail = f.at_step(run, i, 2.88)
         let mount = wall + (rail.x - wall) * 0.19
-        b.tube(at(wall, rail.y, rail.z - 0.12), at(mount, rail.y, rail.z - 0.12), 0.074, RAIL)
-        b.tube(at(mount, rail.y, rail.z - 0.12), rail, 0.029, RAIL)
+        b.tube(at(wall, rail.y, rail.z - 0.12), at(mount, rail.y, rail.z - 0.12), 0.074, b.joinery.baluster)
+        b.tube(at(mount, rail.y, rail.z - 0.12), rail, 0.029, b.joinery.baluster)
     }
 }
 
@@ -92,11 +92,11 @@ fn Builder.handrail(mut b: Builder, from: Spot, to: Spot) {
         let x = from.x + (to.x - from.x) * part
         let y = from.y + (to.y - from.y) * part
         let end = i == 0 || i == count
-        b.cylinder(x, y, from.z, if end { 0.048 } else { 0.023 }, 3.0, RAIL)
-        if end { b.cylinder(x, y, from.z, 0.085, 0.071, RAIL) }
+        b.cylinder(x, y, from.z, if end { 0.048 } else { 0.023 }, 3.0, b.joinery.baluster)
+        if end { b.cylinder(x, y, from.z, 0.085, 0.071, b.joinery.baluster) }
     }
-    b.tube(at(from.x, from.y, from.z + 3.0), at(to.x, to.y, to.z + 3.0), 0.086, TREAD)
-    for rail in [0.93f64, 1.86] { b.tube(at(from.x, from.y, from.z + rail), at(to.x, to.y, to.z + rail), 0.024, RAIL) }
+    b.tube(at(from.x, from.y, from.z + 3.0), at(to.x, to.y, to.z + 3.0), 0.086, b.joinery.handrail)
+    for rail in [0.93f64, 1.86] { b.tube(at(from.x, from.y, from.z + rail), at(to.x, to.y, to.z + rail), 0.024, b.joinery.baluster) }
 }
 
 fn Builder.landing(mut b: Builder, y: f64, w: f64, d: f64, surface: Skin) {
@@ -137,13 +137,13 @@ fn Builder.stair_landing(mut b: Builder, p: house.Plan, s: house.Space, run: hou
         let offset = FLIGHT_GAP + POST_INSET
         let joint = run.clear.mid_x() + (if run.right_first { -offset } else { offset })
         if run.right_first { left = joint } else { right = joint }
-        b.ball(joint, y, 3.0, 0.1, 0.1, 0.1, TREAD, 20)
+        b.ball(joint, y, 3.0, 0.1, 0.1, 0.1, b.joinery.handrail, 20)
     }
     let width = right - left
-    b.block(left, y - 0.045, 0.0, 0.075, 0.09, 3.0, RAIL)
-    b.tube(at(left, y, 3.0), at(right, y, 3.0), 0.086, TREAD)
+    b.block(left, y - 0.045, 0.0, 0.075, 0.09, 3.0, b.joinery.baluster)
+    b.tube(at(left, y, 3.0), at(right, y, 3.0), 0.086, b.joinery.handrail)
     let count = (width / 0.47).ceil()
-    for i in 1..count.to_u64() + 1 { b.block(left + (width - 0.05) * i.to_f64() / count, y - 0.025, 0.0, 0.04, 0.05, 3.0, RAIL) }
+    for i in 1..count.to_u64() + 1 { b.block(left + (width - 0.05) * i.to_f64() / count, y - 0.025, 0.0, 0.04, 0.05, 3.0, b.joinery.baluster) }
 }
 
 fn Builder.stair_flight(mut b: Builder, p: house.Plan, s: house.Space, run: house.StairRun, z: f64, limit: f64, open_top: bool) {

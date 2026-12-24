@@ -36,7 +36,7 @@ fn Builder.neighbour(mut b: Builder, plot: house.Plot, edge: house.SiteEdge, sid
     let r = plot.neighbour_house(side, edge.length)
     let road = if plot.on_road(side) { e.road_width } else { 0.0 }
     let lawn = r.h + e.house_gap + 1.0
-    b.block(0.0, -road - lawn, -0.93, edge.length, lawn, 0.875, skin(0xb6c7a2))
+    b.block(0.0, -road - lawn, -0.93, edge.length, lawn, 0.875, ADJACENT_LAND)
     b.block(r.x - 0.27, r.y - 0.31, -0.075, r.w + 0.54, r.h + 0.31, 0.18, skin(0x818886))
     if presence != .Shown { return }
     let tones: [u32; 4] = [0xddcfbc, 0xeae2d3, 0xd9d3c8, 0xddd5c6]

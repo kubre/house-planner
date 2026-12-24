@@ -1,8 +1,8 @@
 namespace model
 
-const RIM: Skin = Skin { colour: 0xafb4b8, finish: .Brushed }
+const RIM: Skin = Skin { colour: 0xafb4b8, finish: .Satin }
 const GRAPHITE: Skin = Skin { colour: 0x363d46, finish: .Steel }
-const DISC: Skin = Skin { colour: 0x707278, finish: .Brushed }
+const DISC: Skin = Skin { colour: 0x707278, finish: .Satin }
 
 fn Builder.wheel(mut b: Builder, x: f64, y: f64, side: f64, radius: f64) {
     let centre = b.at.put(x, y, radius)

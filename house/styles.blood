@@ -88,7 +88,7 @@ fn Palette.fitted_style(palette: Palette) -> InteriorStyle {
 
 pub fn Palette.style_for(palette: Palette, kind: Kind, locale: Locale) -> InteriorStyle {
     let style = palette.fitted_style()
-    InteriorStyle { floor: palette.floor(kind, locale), tile: if palette == .Indigo && kind.is_wet() { WallTile.Navy } else { style.tile }, ..style }
+    InteriorStyle { floor: palette.floor(kind, locale), tile: if palette == .Indigo && kind.is_wet() { WallTile.Navy } else { style.tile }, feature: style.feature.usual_in(locale), ..style }
 }
 
 pub fn Kind.has_fittings(k: Kind) -> bool { k is .Kitchen | .Bath }

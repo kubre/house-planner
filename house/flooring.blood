@@ -15,6 +15,10 @@ pub fn Locale.usual_latitude(locale: Locale) -> f64 { match locale { .India => 2
 
 pub fn Locale.usual_ground(locale: Locale) -> GroundUse { if locale == .India { .GardenAndParking } else { .LivingRooms } }
 
+pub fn Locale.usual_cladding(locale: Locale) -> Cladding { if locale == .India { .SmoothPlaster } else { .Wood } }
+
+fn WallFinish.usual_in(finish: WallFinish, locale: Locale) -> WallFinish { if locale == .India && finish == .OakSlats { .Limestone } else { finish } }
+
 pub fn Plan.grounds(p: Plan) -> Vec<GroundUse> {
     let usual = p.locale().usual_ground()
     let grounds = [usual]

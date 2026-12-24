@@ -152,7 +152,7 @@ fn Builder.glazing(mut b: Builder, w: house.Window, open: bool, clearance: f64, 
     let sill = w.sill
     let height = w.head - sill
     if !open {
-        b.trim(x - 0.142, -0.194, sill - 0.123, width + 0.284, 0.23, height + 0.25, skin(0x342f2b, .Brushed))
+        b.trim(x - 0.142, -0.194, sill - 0.123, width + 0.284, 0.23, height + 0.25, skin(0x342f2b, .Satin))
         b.trim(x - 0.084, -0.244, sill - 0.065, width + 0.168, 0.056, height + 0.135, DARK_FRAME)
         let pane = width / w.panes.to_f64()
         for i in 0..w.panes { b.pane(house.span(x + pane * i.to_f64() + 0.043, x + pane * (i + 1).to_f64() - 0.043), w, i == 0, i == w.panes - 1) }
@@ -164,7 +164,7 @@ fn Builder.glazing(mut b: Builder, w: house.Window, open: bool, clearance: f64, 
     let ledge = run.meet(house.span(x - 0.23, x + width + 0.23))
     b.trim(ledge.start, -0.425, sill - 0.17, ledge.length(), 0.455, 0.16, skin(0xc3bfae))
     if sill > 5.0 || clearance <= SILL_DEPTH { return }
-    b.hood(run.meet(house.span(x - 0.4, x + width + 0.4)), clearance.min(0.94), w.head + 0.16, CLADDING)
+    b.hood(run.meet(house.span(x - 0.4, x + width + 0.4)), clearance.min(0.94), w.head + 0.16, b.joinery.hood)
 }
 
 fn Builder.hood(mut b: Builder, run: house.Span, depth: f64, z: f64, soffit: Skin) {
@@ -182,7 +182,7 @@ fn Builder.pane(mut b: Builder, run: house.Span, w: house.Window, first: bool, l
     let covered = w.cover == .RollerShade || w.frosted
     b.trim(x, -0.251, sill, width, 0.035, height, if covered { skin(0xd0d8d4, .Frosted) } else { skin(0x4a5358, .Window) })
     b.trim(x - 0.043, -0.304, sill, 0.045, 0.067, height, skin(0x3e4041))
-    b.trim(run.end, -0.304, sill, 0.043, 0.067, height, skin(0x37322d, .Brushed))
+    b.trim(run.end, -0.304, sill, 0.043, 0.067, height, skin(0x37322d, .Satin))
     b.trim(x, -0.282, sill, width, 0.041, 0.033, skin(0x94a29c))
     if covered { return }
     if w.cover == .Drapes {

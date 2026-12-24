@@ -88,7 +88,10 @@ pub fn choose_place(mut plan: house.Plan, place: Option<Place>) {
     plan.plot.place = chosen.code()
     if plan.locale() != before {
         plan.metric = plan.locale().uses_metres()
-        if plan.spaces.is_empty() { plan.requirements.ground = plan.locale().usual_ground() }
+        if plan.spaces.is_empty() {
+            plan.requirements.ground = plan.locale().usual_ground()
+            if plan.appearance.cladding == before.usual_cladding() { plan.appearance.cladding = plan.locale().usual_cladding() }
+        }
     }
     plan.plot.sun.latitude = if chosen.latitude() == usual_latitude { plan.plot.sun.latitude.abs() } else { chosen.latitude() }
     if !house_forms(plan.plot).contains(plan.plot.form) { plan.plot.form = .Detached }

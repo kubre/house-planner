@@ -15,7 +15,6 @@ uint baseOf(uint f) {
     switch (f) {
         case Carpet: case Knit: case Linen: return Fabric;
         case Varnish: case Bark: case Wicker: return Timber;
-        case Brushed: return Steel;
         case Leather: return Plaster;
         case Soil: return Road;
         default: return f;
@@ -171,6 +170,8 @@ vec3 laid(vec3 p, vec3 n) {
     float lean = length(n.xy);
     return lean < 0.05 ? vec3(p.x, 0, p.y) : vec3((p.y * n.x - p.x * n.y) / lean, 0, p.z / lean);
 }
+
+vec3 folded(vec3 p, vec3 n) { return vec3(mix(p.xy, -p.xy, greaterThan(n.xy * n.z, vec2(0.01))), p.z); }
 
 vec3 grainCoordinates(vec3 p, uint direction) {
     uint axis = direction >= 128u ? direction & 63u : (direction & 31u) << 1;
@@ -411,7 +412,7 @@ Surface surfaceOf(Skin skin, vec3 p, vec3 n, float footprint) {
     uint f = finish;
     if (direction != 0u) f = (direction >= 128u ? direction >= 192u : direction >= 96u) ? Varnish : Timber;
     uint pattern = baseOf(f), room = skin.link & 0xfff;
-    vec3 point = direction != 0u ? grainCoordinates(p, direction) : f == Shingles ? laid(p, n) : p;
+    vec3 point = direction != 0u ? grainCoordinates(p, direction) : f == Shingles ? laid(p, n) : f == Granite ? folded(p, n) : p;
     if (f == Leaf) return leafSurface(skin, p, n);
     Surface s = Surface(n, n, skin.tone, vec3(0), 1, 0, 1, MatteBody, false);
     if (hasVariation(pattern) && (footprint < 0.6 || f == Oak)) {
@@ -450,7 +451,7 @@ Surface surfaceOf(Skin skin, vec3 p, vec3 n, float footprint) {
             break;
         }
         case Frosted: s.shine = 0.05; s.rough = 0.35; if (dark) s.glow = vec3(0.24, 0.168, 0.0912); break;
-        case Steel: case Brushed: s.body = MetalBody; s.rough = 0.27; break;
+        case Steel: case Satin: s.body = MetalBody; s.rough = 0.27; break;
         default: { vec2 g = glossOf(f); s.shine = g.x; s.rough = g.y; }
     }
     return s;

@@ -36,11 +36,12 @@ fn Builder.kerb(mut b: Builder, edge: WallEdge, height: f64, plaster: Skin) {
 fn Builder.bar_railing(mut b: Builder, edge: WallEdge, plaster: Skin) {
     let run = edge.along(0.17)
     b.kerb(edge, house.Railing.Bars.solid_height(), plaster)
-    b.posts(run, 0.42, 0.045, 0.58, 3.4, DARK_FRAME)
-    b.posts(run, 3.4, 0.103, 0.58, 3.4, DARK_FRAME)
-    b.course(edge, 0.1, 0.24, 0.69, 0.76, DARK_FRAME)
-    b.course(edge, 0.1, 0.24, 3.27, 3.39, DARK_FRAME)
-    b.course(edge, 0.04, 0.3, 3.39, RAIL_HEIGHT, CLADDING.oriented(b.at.u, b.at.v))
+    let metal = b.joinery.guard
+    b.posts(run, 0.42, 0.045, 0.58, 3.4, metal)
+    b.posts(run, 3.4, 0.103, 0.58, 3.4, metal)
+    b.course(edge, 0.1, 0.24, 0.69, 0.76, metal)
+    b.course(edge, 0.1, 0.24, 3.27, 3.39, metal)
+    b.course(edge, 0.04, 0.3, 3.39, RAIL_HEIGHT, b.joinery.guard_top.oriented(b.at.u, b.at.v))
 }
 
 fn Builder.glass_railing(mut b: Builder, edge: WallEdge, plaster: Skin) {

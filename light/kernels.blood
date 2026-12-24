@@ -18,7 +18,7 @@ enum Finish : uint {
     Plain, Oak, Stone, Chip, Fabric, Timber, Lamp, Glass, Grass, Marble, Brick, JadeTile, ClayTile, NavyTile, Mirror,
     Ashlar, TileRoofAlongX, TileRoofAlongY, ZincRoofAlongX, ZincRoofAlongY, Slat, Window, Frosted, Steel, Polished,
     Glazed, Enamel, Leaf, Plaster, Road, Porcelain, Granite, Kota, Terracotta, Cement, Concrete, Herringbone,
-    Leather, Carpet, Knit, Linen, CarPaint, Rubber, Plastic, Brushed, Varnish, Ceramic, Wicker, Soil, Bark, Paper, Siding, Shingles, TintedGlass
+    Leather, Carpet, Knit, Linen, CarPaint, Rubber, Plastic, Satin, Varnish, Ceramic, Wicker, Soil, Bark, Paper, Siding, Shingles, TintedGlass
 };
 enum Body : uint { MatteBody, MetalBody, MirrorBody, GlassBody, LeafBody, WindowBody };
 enum Plane : uint { Sharp, Cover, Soft, Gloss, Shine, Open };
@@ -267,7 +267,6 @@ inline uint baseOf(uint f) {
     switch (f) {
         case Carpet: case Knit: case Linen: return Fabric;
         case Varnish: case Bark: case Wicker: return Timber;
-        case Brushed: return Steel;
         case Leather: return Plaster;
         case Soil: return Road;
         default: return f;
@@ -428,6 +427,8 @@ inline float3 laid(float3 p, float3 n) {
     float lean = length(n.xy);
     return lean < 0.05 ? float3(p.x, 0, p.y) : float3((p.y * n.x - p.x * n.y) / lean, 0, p.z / lean);
 }
+
+inline float3 folded(float3 p, float3 n) { return float3(select(p.xy, -p.xy, n.xy * n.z > 0.01), p.z); }
 
 inline float3 grainCoordinates(float3 p, uint direction) {
     uint axis = direction >= 128u ? direction & 63u : (direction & 31u) << 1;
@@ -659,7 +660,7 @@ inline Surface surfaceOf(constant View &v, Skin skin, float3 p, float3 n, float 
     uint f = finish;
     if (direction != 0u) f = (direction >= 128u ? direction >= 192u : direction >= 96u) ? Varnish : Timber;
     uint pattern = baseOf(f), room = skin.link & 0xfff;
-    float3 point = direction != 0u ? grainCoordinates(p, direction) : f == Shingles ? laid(p, n) : p;
+    float3 point = direction != 0u ? grainCoordinates(p, direction) : f == Shingles ? laid(p, n) : f == Granite ? folded(p, n) : p;
     if (f == Leaf) return leafSurface(v, skin, p, n);
     Surface s = {n, n, float3(skin.flat), 0, 1, 0, 1, MatteBody, false};
     if (hasVariation(pattern) && (footprint < 0.6 || f == Oak)) {
@@ -698,7 +699,7 @@ inline Surface surfaceOf(constant View &v, Skin skin, float3 p, float3 n, float 
             break;
         }
         case Frosted: s.shine = 0.05; s.rough = 0.35; if (dark) s.glow = float3(0.24, 0.168, 0.0912); break;
-        case Steel: case Brushed: s.body = MetalBody; s.rough = 0.27; break;
+        case Steel: case Satin: s.body = MetalBody; s.rough = 0.27; break;
         default: { float2 g = glossOf(f); s.shine = g.x; s.rough = g.y; }
     }
     return s;

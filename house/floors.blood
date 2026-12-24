@@ -16,6 +16,7 @@ pub fn Plan.empty(place: i32 = AMERICAN_RULES) -> Plan {
     let p = Plan {}
     p.plot.place = place
     let locale = p.locale()
+    p.appearance.cladding = locale.usual_cladding()
     if locale == .India { return p }
     p.metric = locale.uses_metres()
     let lot = if p.metric { Size { width: 20.0 / METRES_PER_FOOT, depth: 30.0 / METRES_PER_FOOT } } else { Size { width: 60.0, depth: 125.0 } }
@@ -30,6 +31,7 @@ pub fn Plan.empty(place: i32 = AMERICAN_RULES) -> Plan {
 pub fn Plan.empty_flat(place: i32 = AMERICAN_RULES) -> Plan {
     let p = Plan { plot: Plot { area: 900.0, width: 30.0, form: .Flat, setback_mode: .Ignore, place }, name: "My apartment" }
     p.metric = p.locale().uses_metres()
+    p.appearance.cladding = p.locale().usual_cladding()
     p.plot.sun.latitude = p.locale().usual_latitude()
     p.requirements.ground = .LivingRooms
     p.plot.share_flat_wall(.Left, true)

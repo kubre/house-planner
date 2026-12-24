@@ -119,7 +119,6 @@ fn Finish.base(f: Finish) -> Finish {
     match f {
         .Carpet | .Knit | .Linen => .Fabric
         .Varnish | .Bark | .Wicker => .Timber
-        .Brushed => .Steel
         .Leather => .Plaster
         .Soil => .Road
         _ => f
@@ -333,6 +332,10 @@ struct Basis { across: simd<f32, 4>, up: simd<f32, 4> }
 fn std.simd.f32x4.laid(v: simd<f32, 4>, n: simd<f32, 4>) -> simd<f32, 4> {
     let lean = n.x().hypot(n.y())
     if lean < 0.05 { vec3(v.x(), 0.0, v.y()) } else { vec3((v.y() * n.x() - v.x() * n.y()) / lean, 0.0, v.z() / lean) }
+}
+
+fn std.simd.f32x4.folded(p: simd<f32, 4>, n: simd<f32, 4>) -> simd<f32, 4> {
+    vec3(if n.x() * n.z() > 0.01 { -p.x() } else { p.x() }, if n.y() * n.z() > 0.01 { -p.y() } else { p.y() }, p.z())
 }
 
 fn std.simd.f32x4.grain_coordinates(p: simd<f32, 4>, direction: u32) -> simd<f32, 4> {

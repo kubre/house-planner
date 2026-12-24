@@ -2,7 +2,7 @@ namespace model
 
 const TRIM: Skin = Skin { colour: 0x20252a, finish: .Plastic }
 const TYRE: Skin = Skin { colour: 0x17191b, finish: .Rubber }
-const ALLOY: Skin = Skin { colour: 0xcbd0d2, finish: .Brushed }
+const ALLOY: Skin = Skin { colour: 0xcbd0d2, finish: .Satin }
 
 const TRACK: [f64; 9] = [0.0, 0.302, 0.522, 0.666, 0.767, 0.852, 0.945, 0.989, 1.0]
 

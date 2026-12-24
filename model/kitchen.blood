@@ -12,7 +12,7 @@ fn metal_of(d: house.Decor, finish: light.Finish = .Steel) -> Skin { skin(d.meta
 fn front_of(d: house.Decor) -> Skin { skin(d.palette.materials().cabinet, if d.palette is .Natural | .Walnut { light.Finish.Varnish } else { light.Finish.Enamel }) }
 
 fn Builder.faucet(mut b: Builder, x: f64, y: f64, z: f64, height: f64, metal: Skin, turn: f64 = 0.0) {
-    let s = skin(metal.colour, .Brushed)
+    let s = skin(metal.colour, .Satin)
     b.cylinder(x, y, z, 0.114, 0.012, s.toned(0.71), 16)
     b.loft([ring(x, y, z + 0.012, 0.114, 0.114), ring(x, y, z + 0.028, 0.101, 0.101), ring(x, y, z + 0.036, 0.072, 0.072)], s, 16)
     b.cylinder(x, y, z + 0.028, 0.072, 0.319, s)
@@ -106,7 +106,7 @@ fn Builder.cabinet_front(mut b: Builder, x: f64, y: f64, z: f64, w: f64, h: f64,
             left += step
         }
     }
-    let metal = metal_of(d, .Brushed)
+    let metal = metal_of(d, .Satin)
     if h > 3.8 {
         b.pull(x + 0.154, y + (if d.front == .Fluted { 0.032 } else { 0.0 }), z + 0.346, 2.26, true, metal)
         return

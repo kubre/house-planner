@@ -1,6 +1,6 @@
 namespace model
 
-const BRASS: Skin = Skin { colour: 0xb99559, finish: .Brushed }
+const BRASS: Skin = Skin { colour: 0xb99559, finish: .Satin }
 const WALNUT: Skin = Skin { colour: 0x70472d, finish: .Varnish }
 const IRON: Skin = Skin { colour: 0x393736, finish: .Steel }
 const STEEL: Skin = Skin { colour: 0x9fb0b5, finish: .Steel }

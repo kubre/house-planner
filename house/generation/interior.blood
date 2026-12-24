@@ -13,15 +13,22 @@ fn Appearance.styled(a: Appearance, style: HomeStyle, locale: Locale) -> Appeara
             .Loft => Appearance { finish: .Slate, roof: .Gable, cladding: .Siding, cover: .Shingles, ..a }
         }
     }
+    if locale == .India {
+        return match style {
+            .Grove => Appearance { finish: .Ivory, roof: .Flat, cladding: .SmoothPlaster, cover: .Matching, ..a }
+            .Hearth => Appearance { finish: .Sandstone, roof: .Flat, cladding: .FiredBrick, cover: .Matching, ..a }
+            .Loft => Appearance { finish: .Slate, roof: .Flat, cladding: .Limestone, cover: .Matching, ..a }
+        }
+    }
     match style {
         .Grove => Appearance { finish: .Ivory, roof: .Hip, cladding: .Wood, cover: .Matching, ..a }
-        .Hearth => Appearance { finish: .Sandstone, roof: if locale == .India { .Flat } else { .Gable }, cladding: .FiredBrick, cover: .Matching, ..a }
+        .Hearth => Appearance { finish: .Sandstone, roof: .Gable, cladding: .FiredBrick, cover: .Matching, ..a }
         .Loft => Appearance { finish: .Slate, roof: .SingleSlope, cladding: .Limestone, cover: .Zinc, ..a }
     }
 }
 
 fn Plan.suggest_exterior(mut p: Plan, source: Plan) {
-    let plain = Appearance { finish: .Ivory, roof: .Flat, cladding: .Wood, cover: .Matching, ..p.appearance }
+    let plain = Appearance { finish: .Ivory, roof: .Flat, cladding: source.locale().usual_cladding(), cover: .Matching, ..p.appearance }
     let unchanged = (source.spaces.is_empty() && source.appearance == plain)
         || (source.mode == .FitToLand && source.appearance == plain.styled(source.requirements.style(), source.locale()))
     if unchanged { p.appearance = plain.styled(p.requirements.style(), p.locale()) }
@@ -75,9 +82,9 @@ fn Decor.suggest_bath(mut d: Decor, style: HomeStyle, locale: Locale) {
     d.lamp = .Downlights
 }
 
-fn Decor.suggest_living(mut d: Decor, kind: Kind, r: Rect, style: HomeStyle, compact: bool) {
+fn Decor.suggest_living(mut d: Decor, kind: Kind, r: Rect, style: HomeStyle, compact: bool, locale: Locale) {
     let feature: WallFinish = match style { .Grove => .Moss, .Hearth => .Clay, .Loft => .OakSlats }
-    if !compact { d.walls[Side.Back.index()].finish = if kind == .Bedroom { .OakSlats } else { feature } }
+    if !compact { d.walls[Side.Back.index()].finish = (if kind == .Bedroom { WallFinish.OakSlats } else { feature }).usual_in(locale) }
     d.walls[Side.Right.index()].art = match style { .Grove => .Leaf, .Hearth => .SunPrints, .Loft => .Landscape }
     d.lamp = if compact { .Downlights } else { match style { .Grove => .WovenShade, .Hearth => .GlobeCluster, .Loft => .LinearPendant } }
     if kind is .Bedroom | .Hall { for wall in mut d.walls { wall.window.cover = if style == .Loft { .SlattedBlind } else { .Drapes } } }
@@ -104,7 +111,7 @@ fn Space.suggested_decor(room: Space, style: HomeStyle, locale: Locale, second_g
     match kind {
         .Kitchen => d.suggest_kitchen(r, style, compact)
         .Bath => d.suggest_bath(style, locale)
-        .Hall | .Bedroom | .Office | .Dining => d.suggest_living(kind, r, style, compact)
+        .Hall | .Bedroom | .Office | .Dining => d.suggest_living(kind, r, style, compact, locale)
         _ => ()
     }
     if room.wall_free && room.floor == 0 { d.floor = if locale == .India { .Kota } else { .Limestone } }

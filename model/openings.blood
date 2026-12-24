@@ -1,6 +1,6 @@
 namespace model
 
-const WINDOW_FRAME: Skin = Skin { colour: 0x52483f, finish: .Brushed }
+const WINDOW_FRAME: Skin = Skin { colour: 0x52483f, finish: .Satin }
 const JOINERY: Skin = Skin { colour: 0xb78558, finish: .Varnish }
 const INTERIOR_TRIM: Skin = Skin { colour: JOINERY.colour, finish: .Timber }
 const PLINTH: Skin = Skin { colour: 0xe4d4bd }
@@ -74,10 +74,10 @@ fn Builder.wall_piece(mut b: Builder, run: house.Span, wall_length: f64, height:
         else { b.block(x, back, height, w.width, depth, 0.066, CUT_EDGE) }
     }
     if b.cut is .Open {
-        b.block(x - 0.12, back, low - 0.104, w.width + 0.24, depth + 0.157, 0.128, skin(0xe4c8ac, .Timber))
+        b.block(x - 0.12, back, low - 0.104, w.width + 0.24, depth + 0.157, 0.128, b.joinery.sill)
     } else {
-        b.front_panel(x - 0.12, back, low - 0.104, w.width + 0.24, depth + 0.157, 0.128, skin(0xe4c8ac, .Timber), 0.042)
-        b.block(x - 0.05, 0.144, low - 0.182, w.width + 0.1, 0.092, 0.082, INTERIOR_TRIM)
+        b.front_panel(x - 0.12, back, low - 0.104, w.width + 0.24, depth + 0.157, 0.128, b.joinery.sill, 0.042)
+        b.block(x - 0.05, 0.144, low - 0.182, w.width + 0.1, 0.092, 0.082, b.joinery.sill_trim)
     }
     let plane = 0.145 - depth * 0.5
     if !b.cut.is_whole() || w.frosted { b.block(x, plane - 0.042, low, w.width, 0.084, high - low, skin(if w.frosted { 0xc6d6d5 } else { 0xaed0d7 }, .Glass)) }

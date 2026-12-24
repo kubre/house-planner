@@ -1,0 +1,34 @@
+namespace model
+
+const STAINLESS: Skin = Skin { colour: 0xcbcdcd, finish: .Satin }
+const SILL_STONE: Skin = Skin { colour: 0xdcd6ca, finish: .Stone }
+
+@derive(Copy)
+struct Joinery {
+    handrail: Skin = TREAD
+    baluster: Skin = RAIL
+    guard: Skin = DARK_FRAME
+    guard_top: Skin = CLADDING
+    sill: Skin = Skin { colour: 0xe4c8ac, finish: .Timber }
+    sill_trim: Skin = INTERIOR_TRIM
+    hood: Skin = CLADDING
+    gate: Skin = Skin { colour: 0x97623e }
+    screen: Skin = INTERIOR_TRIM
+    screen_back: Skin = Skin { colour: 0x76533e, finish: .Timber }
+}
+
+fn Joinery.of(locale: house.Locale) -> Joinery {
+    if locale != .India { return Joinery {} }
+    Joinery {
+        handrail: STAINLESS
+        baluster: STAINLESS
+        guard: STAINLESS
+        guard_top: STAINLESS
+        sill: SILL_STONE
+        sill_trim: SILL_STONE
+        hood: Skin { colour: 0xe8ded2, finish: .Plaster }
+        gate: Skin { colour: 0x5a6063, finish: .Steel }
+        screen: SILL_STONE
+        screen_back: Skin { colour: 0xb9b2a4, finish: .Stone }
+    }
+}
