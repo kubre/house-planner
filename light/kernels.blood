@@ -625,9 +625,9 @@ inline Rounded bent(Rounding r, float3 p, float3 flat) {
     return {p + lift * side, unitOr(sum * side, flat)};
 }
 
-inline float3 lawn(float3 c, float3 p) {
+inline float3 lawn(float3 c, float3 p, float fine) {
     float3 n = noise(float3(p.x * 0.23, p.x * 0.9, p.x * 3.7 + p.y), float3(p.y * 0.23 + 7, p.y * 0.9 + 3, p.y * 3.7 - p.x));
-    return mix(mix(c, c * float3(1.32, 1.12, 0.78), n.x * 0.6 + n.y * 0.4), c * float3(0.7, 0.86, 0.72), n.z * 0.5);
+    return mix(mix(c, c * float3(1.32, 1.12, 0.78), n.x * 0.6 + n.y * 0.4), c * float3(0.7, 0.86, 0.72), mix(0.25, n.z * 0.5, fine));
 }
 
 inline Surface leafSurface(constant View &v, Skin skin, float3 p, float3 n) {
@@ -649,9 +649,9 @@ inline Surface surfaceOf(constant View &v, Skin skin, float3 p, float3 n, float 
     if (hasVariation(pattern) && (footprint < 0.6 || f == Oak)) {
         float2 corner = room == nowhere ? 0 : float2(v.roomRows[room].x, v.roomRows[room].y);
         int change = int(variation(pattern, f == Shingles ? laid(p, n) : p, room != nowhere, corner) * min(0.05 / footprint, 1.0));
-        if (change != 0) {
+        if (change != 0 || f == Grass) {
             s.colour = greyed(decoded(clamp(channels(skin.paint) + change, 0, 255)) * 0.86, 0.1);
-            if (f == Grass) s.colour = lawn(greyed(s.colour, 0.25) * 0.46, p);
+            if (f == Grass) s.colour = mix(float3(skin.flat), lawn(greyed(s.colour, 0.25) * 0.46, p, shown(3.7, footprint)), 1 - smooth(0.2, 0.6, footprint));
             if (pattern == Road) s.colour *= 0.62;
         }
     }
@@ -1130,7 +1130,7 @@ template<bool live> void store(constant View &v, uint i, Pixel x, bool first) {
         bool glossy = any(x.shine.xyz > 0), open = any(x.open.xyz > 0);
         liveRow(v, 0)[i] = joined(x.sharp.xyz);
         liveRow(v, 1)[i] = joined(x.cover.xyz);
-        liveRow(v, 2)[i] = uint(x.sharp.w) | uint(x.cover.w) << 2 | uint(glossy) << 4 | uint(open) << 5 | uint(min(x.open.w, 3.0) * 170 + 0.5) << 6 | (x.beyond > 0 && !glossy ? 0x8000 : 0) | uint(as_type<ushort>(half(x.place.w))) << 16;
+        liveRow(v, 2)[i] = uint(x.sharp.w + 0.5) | uint(x.cover.w + 0.5) << 2 | uint(glossy) << 4 | uint(open) << 5 | uint(min(x.open.w, 3.0) * 170 + 0.5) << 6 | (x.beyond > 0 && !glossy ? 0x8000 : 0) | uint(as_type<ushort>(half(x.place.w))) << 16;
         if (glossy) liveRow(v, 3)[i] = joined(x.shine.xyz);
         else if (x.beyond > 0) liveRow(v, 3)[i] = as_type<uint>(x.beyond);
         if (open) liveRow(v, 4)[i] = joined(x.open.xyz);
@@ -1255,7 +1255,7 @@ template<bool live> void backdrop(World w, Moment s, thread Pixel &x, float3 fro
         return;
     }
     float shade = 1;
-    if (bounce == 0 && skip != 0 && d.z < 0 && (s.picked || !s.first)) {
+    if (bounce == 0 && skip != 0 && d.z < 0) {
         float3 p = from + d * ((v.level - from.z) / d.z), above = p + float3(0, 0, 0.002), sun = v.sun;
         bool bright = (v.flags & sunny) && v.rooms == 0;
         uint ignored = shaftFace | canopyFace;
@@ -1724,7 +1724,7 @@ template<bool live> Tally tallyOf(constant View &v, device const Received *film,
     Pixel x = load<live>(v, at.y * v.eye.size.x + at.x);
     float count = max(x.sharp.w, 1e-3), part = x.cover.w;
     bool edge = every || (live && x.sharp.w > 1);
-    if (part == 0) return {0, 0, 0, 0, nearby(v, film, at, x.place, x.normal, edge).soft.x, false};
+    if (part == 0) return {0, 0, 0, 0, live ? x.open.w / count : nearby(v, film, at, x.place, x.normal, edge).soft.x, false};
     float3 albedo = x.cover.xyz / part, shine = x.shine.xyz / part;
     Light e = {0, 0};
     if (x.place.w > 0) e = x.lean == 0 ? nearby(v, film, at, x.place, x.normal, edge) : leaning<live>(v, film, at, x.lean, part, albedo, shine);
@@ -1734,7 +1734,7 @@ template<bool live> Tally tallyOf(constant View &v, device const Received *film,
             e.gloss = x.gloss.w > 0 ? averaged(x.gloss) : e.soft;
         } else e = leaning<live>(v, film, at, 0x01010101, 0, albedo, shine);
     }
-    float shade = part >= count ? 1 : x.place.w > 0 ? x.open.w / (count - part) : nearby(v, film, at, x.place, x.normal, edge).soft.x;
+    float shade = part >= count ? 1 : live || x.place.w > 0 ? x.open.w / (count - part) : nearby(v, film, at, x.place, x.normal, edge).soft.x;
     return {x.sharp.xyz * gain / part + albedo * greyed(e.soft * gain, calm) + shine * greyed(e.gloss * gain, calm), albedo, x.open.xyz / part, part / count, shade, x.open.x == 0};
 }
 
@@ -1934,6 +1934,15 @@ inline float farOf(uint state) { return as_type<half>(ushort(state >> 16)); }
             trust = max(trust, weight);
             mean += c;
             square += c * c;
+        }
+    }
+    for (int2 beyond : {int2(2, 0), int2(-2, 0), int2(0, 2), int2(0, -2), int2(2, 2), int2(-2, 2), int2(2, -2), int2(-2, -2)}) {
+        uint2 u = uint2(clamp(middle + beyond, int2(0), last));
+        float distant = farOf(states[u.y * v.eye.size.x + u.x]);
+        if (distant >= 0 && distant < closest) {
+            closest = distant;
+            far = distant;
+            leading = u;
         }
     }
     sum /= total;

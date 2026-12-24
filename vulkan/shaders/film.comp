@@ -198,7 +198,7 @@ Tally tallyOf(uvec2 at, bool every, vec3 gain, float calm) {
     Pixel x = load(at.y * v.eye.size.x + at.x);
     float count = max(x.sharp.w, 1e-3), part = x.cover.w;
     bool edge = every || (live && x.sharp.w > 1);
-    if (part == 0) return Tally(vec3(0), vec3(0), vec3(0), 0, nearby(at, x.place, x.normal, edge).soft.x, false);
+    if (part == 0) return Tally(vec3(0), vec3(0), vec3(0), 0, live ? x.open.w / count : nearby(at, x.place, x.normal, edge).soft.x, false);
     vec3 albedo = x.cover.xyz / part, shine = x.shine.xyz / part;
     Light e = Light(vec3(0), vec3(0));
     if (x.place.w > 0) e = x.lean == 0 ? nearby(at, x.place, x.normal, edge) : leaning(at, x.lean, part, albedo, shine);
@@ -208,7 +208,7 @@ Tally tallyOf(uvec2 at, bool every, vec3 gain, float calm) {
             e.gloss = x.gloss.w > 0 ? averaged(x.gloss) : e.soft;
         } else e = leaning(at, 0x01010101, 0, albedo, shine);
     }
-    float shade = part >= count ? 1 : x.place.w > 0 ? x.open.w / (count - part) : nearby(at, x.place, x.normal, edge).soft.x;
+    float shade = part >= count ? 1 : live || x.place.w > 0 ? x.open.w / (count - part) : nearby(at, x.place, x.normal, edge).soft.x;
     return Tally(x.sharp.xyz * gain / part + albedo * greyed(e.soft * gain, calm) + shine * greyed(e.gloss * gain, calm), albedo, x.open.xyz / part, part / count, shade, x.open.x == 0);
 }
 
@@ -408,6 +408,16 @@ void resolvePixel(uvec2 at) {
             trust = max(trust, weight);
             mean += c;
             square += c * c;
+        }
+    }
+    for (uint k = 0; k < 8; ++k) {
+        const ivec2 beyond[8] = ivec2[](ivec2(2, 0), ivec2(-2, 0), ivec2(0, 2), ivec2(0, -2), ivec2(2, 2), ivec2(-2, 2), ivec2(2, -2), ivec2(-2, -2));
+        uvec2 u = uvec2(clamp(middle + beyond[k], ivec2(0), last));
+        float distant = farOf(liveWord(2, u.y * v.eye.size.x + u.x));
+        if (distant >= 0 && distant < closest) {
+            closest = distant;
+            far = distant;
+            leading = u;
         }
     }
     sum /= total;

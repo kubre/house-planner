@@ -372,9 +372,9 @@ Rounded bent(Rounding r, vec3 p, vec3 straight) {
     return Rounded(p + lift * side, unitOr(sum * side, straight));
 }
 
-vec3 lawn(vec3 c, vec3 p) {
+vec3 lawn(vec3 c, vec3 p, float fine) {
     vec3 n = noise(vec3(p.x * 0.23, p.x * 0.9, p.x * 3.7 + p.y), vec3(p.y * 0.23 + 7, p.y * 0.9 + 3, p.y * 3.7 - p.x));
-    return mix(mix(c, c * vec3(1.32, 1.12, 0.78), n.x * 0.6 + n.y * 0.4), c * vec3(0.7, 0.86, 0.72), n.z * 0.5);
+    return mix(mix(c, c * vec3(1.32, 1.12, 0.78), n.x * 0.6 + n.y * 0.4), c * vec3(0.7, 0.86, 0.72), mix(0.25, n.z * 0.5, fine));
 }
 
 Surface leafSurface(Skin skin, vec3 p, vec3 n) {
@@ -400,9 +400,9 @@ Surface surfaceOf(Skin skin, vec3 p, vec3 n, float footprint) {
     if (hasVariation(pattern) && (footprint < 0.6 || f == Oak)) {
         vec2 corner = room == nowhere ? vec2(0) : vec2(v.roomRows.at[room].x, v.roomRows.at[room].y);
         int change = int(variation(pattern, f == Shingles ? laid(p, n) : p, room != nowhere, corner) * min(0.05 / footprint, 1.0));
-        if (change != 0) {
+        if (change != 0 || f == Grass) {
             s.colour = greyed(decoded(clamp(channels(skin.paint) + change, 0, 255)) * 0.86, 0.1);
-            if (f == Grass) s.colour = lawn(greyed(s.colour, 0.25) * 0.46, p);
+            if (f == Grass) s.colour = mix(skin.tone, lawn(greyed(s.colour, 0.25) * 0.46, p, shown(3.7, footprint)), 1 - eased(0.2, 0.6, footprint));
             if (pattern == Road) s.colour *= 0.62;
         }
     }

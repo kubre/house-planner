@@ -3,8 +3,9 @@ namespace light
 const CHIP_PIXELS: f32 = 6_000_000.0
 const FINE_PIXELS: u64 = 2_400_000
 const CHIP_SLICE: f32 = 0.008
-const FIRST_STEP: u64 = 11
+const FIRST_PIXELS: f32 = 1_800_000.0
 const BUSY: f32 = 0.0145
+const SPARE: f32 = 0.012
 const DRAIN: u64 = 6
 const TRIAL: u64 = 30
 const RETRY: u64 = 1200
@@ -578,7 +579,8 @@ fn Renderer.uses_chip(mut r: Renderer) -> bool needs { Graphics } {
     r.fit_limits()
     r.chip.metered = r.developed
     r.pace = 0.0
-    r.step = FIRST_STEP
+    r.step = std.num.clamp(((FIRST_PIXELS / (r.view.width * r.view.height).to_f32()).sqrt() * FULL_STEP.to_f32()).to_u64(), 1, FULL_STEP)
+    r.chip.took = 0.0
     r.kept = false
     true
 }
@@ -837,16 +839,20 @@ fn Renderer.develop_on_chip(mut r: Renderer, work: Work, now: u64) needs { Graph
     r.chip.resolved = .Some(r.shown)
 }
 
+fn Renderer.fitting_step(r: Renderer, seconds: f32) -> u64 { (r.step.to_f32() * (seconds / r.chip.took.at_least(1e-4)).sqrt()).to_u64() }
+
 fn Renderer.fit_step(mut r: Renderer, late: bool) {
     r.chip.steady += 1
-    if late && r.chip.took > BUSY && r.chip.steady > DRAIN {
-        r.step = std.num.max(r.step, 2) - 1
+    if late && r.step > 1 && r.chip.took > BUSY && r.chip.steady > DRAIN {
+        let smaller = std.num.max(std.num.min(r.fitting_step(BUSY), r.step - 1), 1)
+        r.chip.took *= (smaller * smaller).to_f32() / (r.step * r.step).to_f32()
+        r.step = smaller
         r.chip.ceiling = r.step
         r.chip.steady = 0
     } else if r.chip.steady == RETRY {
         r.chip.ceiling = FULL_STEP
         r.chip.steady = 0
-    } else if r.chip.steady % TRIAL == 0 && r.step < r.chip.ceiling && r.chip.took < BUSY { r.step += 1 }
+    } else if r.chip.steady % TRIAL == 0 && r.step < r.chip.ceiling && r.fitting_step(SPARE) > r.step { r.step += 1 }
 }
 
 fn Renderer.collect(mut r: Renderer, now: u64, deadline: u64) -> bool needs { std.sys.Clock, Graphics } {
@@ -862,7 +868,7 @@ fn Renderer.collect(mut r: Renderer, now: u64, deadline: u64) -> bool needs { st
     for old in r.chip.replaced { if old.order <= flight.work.order { Graphics.release(old.handle) } else { kept.push(old) } }
     r.chip.replaced = move kept
     let seconds = spent.to_f32()
-    if flight.paced { r.chip.took = seconds }
+    if flight.paced { r.chip.took = if r.chip.took == 0.0 { seconds } else { r.chip.took + (seconds.at_most(1.5 * r.chip.took) - r.chip.took) * 0.2 } }
     if flight.share > 0.0 { r.chip.cost += (seconds / flight.share - r.chip.cost) * 0.5 }
     if !flight.shows || (r.stale() && !r.live) { return true }
     r.pass = flight.passes
