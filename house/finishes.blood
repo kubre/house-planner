@@ -191,6 +191,7 @@ pub enum Article {
     @std.Name(text: "Gas grill") Grill
     @std.Name(text: "Hot tub") HotTub
     @std.Name(text: "Patio umbrella") PatioUmbrella
+    @std.Name(text: "Raised solar panels") RaisedSolarPanels
 }
 
 pub const PIECE_LIMIT: u64 = 20

@@ -43,10 +43,17 @@ fn Builder.wall_plate(mut b: Builder, x: f64, socket: bool) {
     }
 }
 
-fn Builder.wall_run(mut b: Builder, x: f64, length: f64, height: f64, s: Skin, depth: f64) {
+fn Builder.wall_run(mut b: Builder, x: f64, length: f64, height: f64, s: Skin, depth: f64, wall_length: f64 = 0.0) {
     if length < 0.001 { return }
     let back = 0.145 - depth
-    b.block(x, back, 0.0, length, depth, height, s)
+    if b.cut.is_whole() && wall_length > 0.0 {
+        b.wall_face(house.span(x, x + length), 0.145, 0.0, height, s)
+        for jamb in [x, x + length] {
+            if jamb > house.EPSILON && jamb < wall_length - house.EPSILON {
+                b.panel(at(jamb, back, 0.0), at(jamb, 0.145, 0.0), at(jamb, 0.145, height), at(jamb, back, height), s)
+            }
+        }
+    } else { b.block(x, back, 0.0, length, depth, height, s) }
     if b.cut.is_whole() {
         b.skirting(x, length)
         b.cornice(x, length, height)
@@ -56,23 +63,27 @@ fn Builder.wall_run(mut b: Builder, x: f64, length: f64, height: f64, s: Skin, d
     }
 }
 
-fn Builder.wall_piece(mut b: Builder, run: house.Span, height: f64, window: Option<house.Window>, s: Skin, depth: f64, palette: house.Palette, short: bool) {
+fn Builder.wall_piece(mut b: Builder, run: house.Span, wall_length: f64, height: f64, window: Option<house.Window>, s: Skin, depth: f64, palette: house.Palette, short: bool) {
     let length = run.length()
     if length < 0.001 { return }
-    let .Some(w) = window else { return b.wall_run(run.start, length, height, s, depth) }
-    if height <= w.sill + 0.32 { return b.wall_run(run.start, length, height, s, depth) }
+    let .Some(w) = window else { return b.wall_run(run.start, length, height, s, depth, wall_length) }
+    if height <= w.sill + 0.32 { return b.wall_run(run.start, length, height, s, depth, wall_length) }
     let x = w.start
     let end = x + w.width
-    b.wall_run(run.start, x - run.start, height, s, depth)
-    b.wall_run(end, run.end - end, height, s, depth)
+    b.wall_run(run.start, x - run.start, height, s, depth, wall_length)
+    b.wall_run(end, run.end - end, height, s, depth, wall_length)
     let low = w.sill
     let high = w.head.min(height)
     let back = 0.145 - depth
-    b.block(x, back, 0.0, w.width, depth, low, s)
-    if b.cut.is_whole() { b.skirting(x, w.width) }
-    else { b.block(x, back, 0.0, w.width, depth + 0.025, 0.34, PLINTH) }
+    if b.cut.is_whole() {
+        b.wall_face(house.span(x, end), 0.145, 0.0, low, s)
+        b.skirting(x, w.width)
+    } else {
+        b.block(x, back, 0.0, w.width, depth, low, s)
+        b.block(x, back, 0.0, w.width, depth + 0.025, 0.34, PLINTH)
+    }
     if height > high {
-        b.block(x, back, high, w.width, depth, height - high, s)
+        b.lintel(house.span(x, end), high, height, depth, s)
         if b.cut.is_whole() { b.cornice(x, w.width, height) }
         else { b.block(x, back, height, w.width, depth, 0.066, CUT_EDGE) }
     }
@@ -172,6 +183,12 @@ fn Builder.arch(mut b: Builder, start: f64, width: f64, height: f64, s: Skin) {
     }
 }
 
+fn Builder.lintel(mut b: Builder, gap: house.Span, low: f64, height: f64, depth: f64, s: Skin) {
+    if !b.cut.is_whole() { return b.block(gap.start, 0.145 - depth, low, gap.length(), depth, height - low, s) }
+    b.wall_face(gap, 0.145, low, height, s)
+    b.sheet(gap.start, 0.145 - depth, low, gap.length(), depth, s)
+}
+
 fn Builder.door_frame(mut b: Builder, gap: house.Span, s: Skin, kind: house.DoorType, height: f64, depth: f64) {
     if kind == .NoPartition { return }
     let lintel = house.DOOR_HEAD
@@ -179,7 +196,7 @@ fn Builder.door_frame(mut b: Builder, gap: house.Span, s: Skin, kind: house.Door
     let end = gap.end
     let width = gap.length()
     if height > lintel {
-        b.block(start, 0.145 - depth, lintel, width, depth, height - lintel, s)
+        b.lintel(gap, lintel, height, depth, s)
         b.cornice(start, width, height)
     }
     if kind is .OpenPassage | .Sectional { return }

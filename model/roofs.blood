@@ -48,22 +48,38 @@ fn Slope.outline(s: Slope, r: house.Rect) -> Vec<house.Point> {
     clipped(clipped(points, s.width, false), s.width, true)
 }
 
-fn Builder.roof_section(mut b: Builder, room: house.Rect, eaves: house.Rect, slope: Slope, style: house.Appearance, turned: bool) {
-    let roof = skin(roof_colour(style))
-    let wall = wall_skin_of(style)
-    for a in edges_of(slope.outline(room)) {
-        if a.is_inner(slope) { continue }
-        b.panel(at(a.from.x, a.from.y, 0.0), at(a.to.x, a.to.y, 0.0), at(a.to.x, a.to.y, slope.height(a.to.y)), at(a.from.x, a.from.y, slope.height(a.from.y)), wall)
+fn Builder.roof_rim(mut b: Builder, a: Rim, slope: Slope, areas: [house.Rect], skin: Skin, fascia: bool) {
+    let upright = house.touches(a.from.x, a.to.x)
+    let line = if upright { a.from.x } else { a.from.y }
+    let begin = if upright { a.from.y } else { a.from.x }
+    let end = if upright { a.to.y } else { a.to.x }
+    let spans: Vec<house.Span> = [house.span(begin.min(end), begin.max(end))]
+    for other in areas {
+        let opposite = if upright { if end > begin { other.x } else { other.right() } } else if end > begin { other.bottom() } else { other.y }
+        if house.touches(opposite, line) { house.exclude_span(mut spans, if upright { other.along() } else { other.across() }) }
     }
+    for span in spans {
+        let l = if upright { house.point(line, span.start) } else { house.point(span.start, line) }
+        let r = if upright { house.point(line, span.end) } else { house.point(span.end, line) }
+        let left = slope.height(l.y)
+        let right = slope.height(r.y)
+        let base = if fascia { left } else { 0.0 }
+        let far = if fascia { right } else { 0.0 }
+        let depth = if fascia { 0.2 } else { 0.0 }
+        b.panel(at(l.x, l.y, base), at(r.x, r.y, far), at(r.x, r.y, right + depth), at(l.x, l.y, left + depth), skin)
+    }
+}
+
+fn Builder.roof_section(mut b: Builder, eaves: house.Rect, areas: [house.Rect], slope: Slope, style: house.Appearance, turned: bool, ridge: bool) {
+    let roof = skin(roof_colour(style))
     let points = slope.outline(eaves)
     if points.len() < 3 { return }
     for a in edges_of(points) {
-        let low = slope.height(a.from.y)
-        let high = slope.height(a.to.y)
         if !a.is_inner(slope) {
-            b.panel(at(a.from.x, a.from.y, low), at(a.to.x, a.to.y, high), at(a.to.x, a.to.y, high + 0.2), at(a.from.x, a.from.y, low + 0.2), roof)
+            b.roof_rim(a, slope, areas, roof, true)
             continue
         }
+        if if a.is_hip() { a.from.x + a.to.x < slope.width } else { !ridge } { continue }
         let radius = 0.091
         let run = (a.to.x - a.from.x).abs()
         let inset = if a.is_hip() { radius / run } else { 0.0 }
@@ -75,11 +91,15 @@ fn Builder.roof_section(mut b: Builder, room: house.Rect, eaves: house.Rect, slo
     let tiles = style.cover == .Tile || (style.cover == .Matching && style.finish is .Clay | .Sandstone)
     let finish: light.Finish = if style.cover == .Shingles { .Shingles } else if tiles { if turned { .TileRoofAlongY } else { .TileRoofAlongX } } else if turned { .ZincRoofAlongY } else { .ZincRoofAlongX }
     let paint = b.paint(skin(roof.colour, finish))
+    let thickness = light.vec3(0.0, 0.0, 0.2)
     let first = b.at.put(points[0].x, points[0].y, slope.height(points[0].y) + 0.2)
     for i in 1..points.len() - 1 {
         let p = points[i]
         let q = points[i + 1]
-        b.mesh.triangle(first, b.at.put(p.x, p.y, slope.height(p.y) + 0.2), b.at.put(q.x, q.y, slope.height(q.y) + 0.2), paint)
+        let left = b.at.put(p.x, p.y, slope.height(p.y) + 0.2)
+        let right = b.at.put(q.x, q.y, slope.height(q.y) + 0.2)
+        b.mesh.triangle(first, left, right, paint)
+        b.mesh.triangle(first - thickness, right - thickness, left - thickness, b.paint(roof))
     }
 }
 
@@ -102,14 +122,41 @@ fn local_rect(frame: house.Rect, r: house.Rect, quarters: u64) -> house.Rect {
     house.Rect.around(frame.local(r.center(), quarters), size.width, size.depth)
 }
 
-fn Builder.top_roof_part(mut b: Builder, p: house.Plan, roof: TopRoof, s: house.Space) {
+fn exclude_area(mut pieces: Vec<house.Rect>, taken: house.Rect) {
+    let i = pieces.len()
+    while i > 0 {
+        i -= 1
+        if !pieces[i].overlaps(taken) { continue }
+        let rest = pieces.swap_remove(i) ?? continue
+        let overlap = rest.common(taken)
+        for side in house.SIDES {
+            let line = overlap.line(side)
+            let outside = rest.with_line(side.across(), line)
+            if outside.shorter() > house.EPSILON { pieces.push(outside) }
+            rest = rest.with_line(side, line)
+        }
+    }
+}
+
+fn Builder.top_slopes(mut b: Builder, p: house.Plan, roof: TopRoof) {
     let frame = roof.bounds
     let form = p.appearance.roof
     let low: house.Side = if form == .SingleSlope { p.plot.main_road.across() } else { house.first_slope(frame) }
-    b.pitched_roof(house.LowerRoof { room: s.id, floor: roof.floor, form, low, frame, cover: p.roof_cover(s), height: roof.height }, s.bounds, p.appearance)
+    let rooms: Vec<house.Rect> = []
+    let covers: Vec<house.Rect> = []
+    let ids: Vec<i32> = []
+    for s in p.spaces {
+        if s.floor != roof.floor || !s.is_enclosed() { continue }
+        rooms.push(s.bounds)
+        let parts: Vec<house.Rect> = [p.roof_cover(s)]
+        for cover in covers { exclude_area(mut parts, cover) }
+        for part in parts { covers.push(part); ids.push(s.id) }
+    }
+    let shape = house.LowerRoof { room: ids[0], floor: roof.floor, form, low, frame, cover: frame, height: roof.height }
+    b.pitched_roof(shape, rooms, covers, ids, p.appearance)
 }
 
-fn Builder.pitched_roof(mut b: Builder, roof: house.LowerRoof, walls: house.Rect, style: house.Appearance) {
+fn Builder.pitched_roof(mut b: Builder, roof: house.LowerRoof, walls: [house.Rect], covers: [house.Rect], ids: [i32], style: house.Appearance) {
     let frame = roof.frame
     let count: u64 = match roof.form { .SingleSlope => 1, .Gable => 2, _ => 4 }
     b.mark(.Roof { room: roof.room })
@@ -117,8 +164,18 @@ fn Builder.pitched_roof(mut b: Builder, roof: house.LowerRoof, walls: house.Rect
         let quarters = (roof.low.index() + i * (if count == 2 { 2 } else { 1 })) % 4
         let size = frame.size(quarters)
         let span = if roof.form == .SingleSlope { size.depth } else { size.width.min(size.depth) * 0.5 }
-        b.at = Placement.of(frame, quarters, house.STOREY_HEIGHT * (roof.floor + 1).to_f64() + 0.2)
+        b.at = Placement.of(frame, quarters, house.STOREY_HEIGHT * (roof.floor + 1).to_f64() + FLOOR_DATUM)
         let slope = Slope { width: size.width, depth: size.depth, rise: roof.height / span, form: roof.form }
-        b.roof_section(local_rect(frame, walls, quarters), local_rect(frame, roof.cover, quarters), slope, style, quarters % 2 == 1)
+        let rooms = [local_rect(frame, r, quarters) for r in walls]
+        let areas = [local_rect(frame, r, quarters) for r in covers]
+        for room in rooms {
+            for a in edges_of(slope.outline(room)) {
+                if !a.is_inner(slope) { b.roof_rim(a, slope, rooms, wall_skin_of(style), false) }
+            }
+        }
+        for j in 0..areas.len() {
+            b.mark(.Roof { room: ids[j] })
+            b.roof_section(areas[j], areas, slope, style, quarters % 2 == 1, i < count / 2)
+        }
     }
 }

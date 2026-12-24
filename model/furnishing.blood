@@ -43,6 +43,14 @@ fn Builder.furnish(mut b: Builder, p: house.Plan, room: house.Space, set: house.
             needs_rug = false
         }
         b.mark(.Fitting { room: room.id, index: i })
+        if item.article == .RaisedSolarPanels && b.hides_person(r, floor + item.article.panel_height(size.depth)) {
+            let frame = size.solar_frame()
+            for column in 0..frame.across + 1 { for row in 0..frame.along + 1 {
+                b.box(frame.footing(column, row), 0.0, 0.34, CONCRETE)
+                b.block(frame.x(column) - 0.145, frame.y(row) - 0.145, 0.34, 0.29, 0.29, 0.46, STEEL)
+            } }
+            continue
+        }
         if covering_height(item.article, size.width) is .Some(top) && b.hides_person(r, floor + top) {
             b.lowered(item.article, size, m)
             continue

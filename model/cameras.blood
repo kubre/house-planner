@@ -123,6 +123,16 @@ fn stack_spacing(p: house.Plan, slope: f64) -> f64 {
 pub fn Picture.camera(picture: Picture, p: house.Plan, orbit: Orbit, frame: Frame) -> light.Camera {
     let roof = top_roof(p)
     let roof_line = house.STOREY_HEIGHT * (roof.floor + 1).to_f64() + roof.height
+    if picture.scope is .House | .Street {
+        for s in p.spaces {
+            if s.floor != roof.floor || !s.kind.is_deck() { continue }
+            for item in s.decor.pieces {
+                if !item.article.is_solar_array() { continue }
+                let size = item.custom_size() ?? item.article.size()
+                roof_line = roof_line.max(house.STOREY_HEIGHT * s.floor.to_f64() + item.article.panel_height(size.depth) + 0.3)
+            }
+        }
+    }
     if picture.scope == .Street { return street_camera(p, roof_line, orbit, frame) }
     let (rise, run) = std.f64.sin_cos(orbit.tilt)
     let (sine, cosine) = std.f64.sin_cos(orbit.azimuth)

@@ -62,7 +62,15 @@ fn Walkway.block_room(mut w: Walkway, p: house.Plan, s: house.Space, furnished: 
         return w.obstacles.push(s.bounds.placed(house.rect(0.0, end, run.width, run.near - end), quarters))
     }
     if !furnished { return }
-    for item in p.fittings(s).pieces { if item.article.is_solid() { w.obstacles.push(item.article.footprint(s.bounds.placed(item.bounds, quarters))) } }
+    for item in p.fittings(s).pieces {
+        if item.article == .RaisedSolarPanels {
+            let frame = item.size().solar_frame()
+            let area = s.bounds.placed(item.bounds, quarters)
+            for i in 0..frame.across + 1 { for j in 0..frame.along + 1 {
+                w.obstacles.push(area.placed(frame.footing(i, j), quarters + item.turn))
+            } }
+        } else if item.article.is_solid() { w.obstacles.push(item.article.footprint(s.bounds.placed(item.bounds, quarters))) }
+    }
 }
 
 fn Walkway.block_wall(mut w: Walkway, s: house.Space, side: house.Side, run: house.Span, depth: f64) {

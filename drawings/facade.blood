@@ -62,6 +62,7 @@ fn Facade.add_door(mut f: Facade, across: house.Span, floor: f64, kind: house.Do
 
 fn Survey.add_wall_face(s: Survey, mut f: Facade, i: u64, roof: Roof) {
     let room = s.plan.spaces[i]
+    if room.kind == .Terrace { for item in s.rooms[i].fittings.pieces { if item.article.is_solar_array() { f.solar_profile(room, item) } } }
     let side = f.view.from
     let depth = f.view.away(at(room.bounds, side.index(), 0.0, 0.0))
     if depth < f.view.cut || (!room.is_enclosed() && !s.plan.is_guarded(room)) { return }

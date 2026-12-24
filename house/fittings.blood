@@ -61,10 +61,9 @@ pub fn Space.store_pieces(mut s: Space, set: Fittings) {
 pub fn Article.collides(a: Article, b: Article) -> bool { (a == .WovenRug) == (b == .WovenRug) }
 
 pub fn Fittings.overlapped(set: Fittings, index: u64, r: Rect) -> Option<u64> {
-    let article = set.pieces[index].article
+    let item = Fitting { bounds: r, ..set.pieces[index] }
     for i in 0..set.pieces.len() {
-        let other = set.pieces[i]
-        if i != index && article.collides(other.article) && r.overlaps(other.bounds) { return .Some(i) }
+        if i != index && item.interferes(set.pieces[i]) { return .Some(i) }
     }
     .None
 }

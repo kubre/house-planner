@@ -331,7 +331,7 @@ pub fn draw_product(mut c: canvas.Canvas, article: house.Article, m: house.Mater
         .Motorcycle => motorcycle(mut c, r, m)
         .WaterTank => water_tank(mut c, x, y, x - 0.05)
         .TankTower => tank_tower(mut c, r)
-        .SolarPanels => solar_panels(mut c, r)
+        .SolarPanels | .RaisedSolarPanels => solar_panels(mut c, r, article == .RaisedSolarPanels)
         .SolarHeater => solar_heater(mut c, r)
         _ => ()
     }

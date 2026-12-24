@@ -1,0 +1,94 @@
+namespace model
+
+@derive(Copy, Eq)
+enum Joint { Outside, Inside, Straight, End }
+
+@derive(Copy)
+struct WallEdge {
+    run: house.Span
+    start: Joint
+    end: Joint
+    clearance: f64
+    left: f64
+    right: f64
+}
+
+fn wall_joint(p: house.Plan, s: house.Space, walls: [house.Wall; 4], side: house.Side, x: f64, end: bool, lower: bool) -> Joint {
+    let next = if end { side.next() } else { side.previous() }
+    let corner = if end { x >= s.bounds.wall_length(side) - house.EPSILON } else { x <= house.EPSILON }
+    let guarded = p.is_guarded(s)
+    if corner {
+        let adjacent = walls[next.index()]
+        let last = s.bounds.wall_length(next)
+        if guarded && p.appearance.railing != .Parapet && adjacent.adjoining != walls[side.index()].adjoining { return .End }
+        if adjacent.adjoining || adjacent.exposed.any({ e => if end { e.start <= house.EPSILON } else { e.end >= last - house.EPSILON } }) { return .Outside }
+    }
+    let origin = Placement.of(s.bounds, side.index(), 0.0)
+    let beyond = x + (if end { 0.001 } else { -0.001 })
+    let inside = origin.plan(beyond, 0.001)
+    let outside = origin.plan(beyond, -0.001)
+    let joint: Joint = .End
+    for other in p.spaces {
+        if lower && other.floor == s.floor + 1 && other.bounds.contains(inside) { return .End }
+        if other.floor != s.floor || other.id == s.id { continue }
+        if guarded && other.is_enclosed() && (other.bounds.contains(inside) || other.bounds.contains(outside)) { return .End }
+        if if guarded { !p.is_guarded(other) } else { !other.is_enclosed() } { continue }
+        if other.bounds.contains(outside) { return .Inside }
+        if other.bounds.contains(inside) { joint = .Straight }
+    }
+    joint
+}
+
+fn wall_edge(p: house.Plan, s: house.Space, walls: [house.Wall; 4], side: house.Side, run: house.Span, limits: house.Rect, lower: bool = false) -> WallEdge {
+    WallEdge {
+        run
+        start: wall_joint(p, s, walls, side, run.start, false, lower)
+        end: wall_joint(p, s, walls, side, run.end, true, lower)
+        clearance: clearance_of(s.bounds, limits, side).max(0.0)
+        left: clearance_of(s.bounds, limits, side.previous()).max(0.0)
+        right: clearance_of(s.bounds, limits, side.next()).max(0.0)
+    }
+}
+
+fn Joint.inset(j: Joint, y: f64, available: f64) -> f64 {
+    match j { .Outside => y.max(-available), .Inside => -y, .Straight | .End => 0.0 }
+}
+
+fn WallEdge.along(e: WallEdge, y: f64) -> house.Span {
+    let a = e.run.start + e.start.inset(y, e.left)
+    let b = e.run.end - e.end.inset(y, e.right)
+    if a < b { house.span(a, b) } else { house.span(e.run.middle(), e.run.middle()) }
+}
+
+fn Builder.band_face(mut b: Builder, e: WallEdge, y: f64, z: f64, back: f64, top: f64, s: Skin) {
+    let front = y.max(-e.clearance)
+    let rear = back.max(-e.clearance)
+    if front == rear && z == top { return }
+    let a = e.along(y)
+    if y == back { return b.wall_face(a, front, z.min(top), z.max(top), s) }
+    let c = e.along(back)
+    if a.length() == 0.0 && c.length() == 0.0 { return }
+    b.panel(at(a.start, front, z), at(a.end, front, z), at(c.end, rear, top), at(c.start, rear, top), s)
+}
+
+fn Builder.course(mut b: Builder, e: WallEdge, y: f64, back: f64, z: f64, top: f64, s: Skin, bottom: bool = true, lid: bool = true) {
+    b.band_face(e, y, z, y, top, s)
+    b.band_face(e, back, top, back, z, s)
+    if bottom { b.band_face(e, back, z, y, z, s) }
+    if lid { b.band_face(e, y, top, back, top, s) }
+    for end in [false, true] {
+        if (if end { e.end } else { e.start }) != .End { continue }
+        let x = if end { e.run.end } else { e.run.start }
+        let front = y.max(-e.clearance)
+        let rear = back.max(-e.clearance)
+        if rear > front { b.panel(at(x, front, z), at(x, rear, z), at(x, rear, top), at(x, front, top), s) }
+    }
+}
+
+fn Builder.capped_wall(mut b: Builder, e: WallEdge, y: f64, back: f64, z: f64, top: f64, plaster: Skin, coping: Skin) {
+    let base = top - 0.15
+    b.course(e, y, back, z, base, plaster, false, false)
+    b.band_face(e, y, base, y - 0.075, base, coping)
+    b.band_face(e, back, base, back + 0.075, base, coping)
+    b.course(e, y - 0.075, back + 0.075, base, top, coping, false)
+}

@@ -143,10 +143,10 @@ fn Builder.entrance_trim(mut b: Builder, gap: house.Span, wall: house.Span, clea
     if clearance <= SILL_DEPTH { return }
     let hood = wall.meet(house.span(gap.start - 0.48, gap.end + 0.48))
     let depth = clearance.min(PROJECTION)
-    b.block(hood.start, -depth, house.mm(2400.0), hood.length(), depth + 0.04, 0.18, SLATE)
+    b.hood(hood, depth, house.mm(2400.0), SLATE)
 }
 
-fn Builder.glazing(mut b: Builder, w: house.Window, open: bool, clearance: f64) {
+fn Builder.glazing(mut b: Builder, w: house.Window, open: bool, clearance: f64, run: house.Span) {
     let x = w.start
     let width = w.width
     let sill = w.sill
@@ -161,11 +161,17 @@ fn Builder.glazing(mut b: Builder, w: house.Window, open: bool, clearance: f64) 
             b.trim(x, -0.318, w.head - 1.232, width, 0.023, 0.016, skin(0x879190))
         }
     }
-    b.trim(x - 0.23, -0.37, sill - 0.17, width + 0.46, 0.4, 0.15, skin(0xc3bfae))
+    let ledge = run.meet(house.span(x - 0.23, x + width + 0.23))
+    b.trim(ledge.start, -0.425, sill - 0.17, ledge.length(), 0.455, 0.16, skin(0xc3bfae))
     if sill > 5.0 || clearance <= SILL_DEPTH { return }
-    let shade = clearance.min(0.8)
-    b.block(x - 0.4, 0.01 - shade, w.head + 0.16, width + 0.8, shade + 0.03, 0.22, SLATE)
-    b.block(x - 0.36, -shade, w.head + 0.13, width + 0.72, shade, 0.066, CLADDING)
+    b.hood(run.meet(house.span(x - 0.4, x + width + 0.4)), clearance.min(0.94), w.head + 0.16, CLADDING)
+}
+
+fn Builder.hood(mut b: Builder, run: house.Span, depth: f64, z: f64, soffit: Skin) {
+    let width = run.length()
+    b.block(run.start, -depth, z, width, depth, 0.2, SLATE)
+    b.block(run.start + 0.055, 0.1 - depth, z - 0.04, width - 0.11, depth - 0.1, 0.045, soffit)
+    b.block(run.start + 0.015, 0.014 - depth, z - 0.055, width - 0.03, 0.045, 0.061, SLATE)
 }
 
 fn Builder.pane(mut b: Builder, run: house.Span, w: house.Window, first: bool, last: bool) {
@@ -204,6 +210,7 @@ struct Facade {
     style: house.Appearance
     entrance: house.EntranceStyle
     front: bool
+    face: Skin
     parapet: bool
     open: bool
     entry: Option<f64>
@@ -212,43 +219,65 @@ struct Facade {
 
 fn Facade.plaster(f: Facade) -> Skin { skin(plaster_colour(f.style.finish)) }
 
-fn Facade.cladding(f: Facade) -> Option<Skin> {
-    if f.front && f.style.cladding == .FiredBrick { return .Some(skin(0xbc7256, .Brick)) }
-    if f.front && f.style.cladding == .Limestone { return .Some(skin(0xc5b9a6, .Ashlar)) }
-    if f.open { .Some(if f.style.cladding == .Siding { wall_skin_of(f.style) } else { f.plaster() }) } else { .None }
+fn Facade.cladding(f: Facade) -> Skin {
+    if f.front && f.style.cladding == .FiredBrick { return skin(0xbc7256, .Brick) }
+    if f.front && f.style.cladding == .Limestone { return skin(0xc5b9a6, .Ashlar) }
+    f.face
 }
 
-fn Builder.cladding(mut b: Builder, f: Facade, run: house.Span, z: f64, h: f64) {
-    if f.cladding() is .Some(s) { b.trim(run.start, -0.069, z, run.length(), if f.open { 0.071 } else { 0.088 }, h, s) }
+const RENDER: f64 = -0.069
+const SKIRT: f64 = -0.115
+
+fn Builder.wall_face(mut b: Builder, run: house.Span, y: f64, low: f64, high: f64, s: Skin) {
+    if run.length() <= house.EPSILON || high <= low { return }
+    b.face(b.at.put(run.start, y, low), b.at.along(run.length(), 0.0), light.vec3(0.0, 0.0, (high - low).to_f32()), b.paint(s))
 }
 
-fn Builder.outer_wall(mut b: Builder, f: Facade, run: house.Span, wall: house.Wall, room: i32, side: house.Side) {
-    let subject = Subject.Wall { room, side }
-    let last = run.start
-    b.mark(subject)
-    for i in 0..wall.doors.len() + 1 {
-        let is_door = f.open && i < wall.doors.len()
-        if is_door && wall.doors[i].at.end <= run.start { continue }
-        let stop = if is_door { wall.doors[i].at.start.min(run.end) } else { run.end }
-        if !is_door && i < wall.doors.len() { continue }
-        b.trim(last, -0.075, 0.0, stop - last, 0.12, 0.36, SLATE)
-        if f.open && wall.window is .Some(w) && w.start >= last && w.start + w.width <= stop {
+fn Builder.outer_wall(mut b: Builder, f: Facade, edge: WallEdge, wall: house.Wall, room: i32, side: house.Side) {
+    let run = edge.run
+    let face = f.cladding()
+    let y = RENDER.max(-edge.clearance)
+    let surface = edge.along(RENDER)
+    let last = surface.start
+    b.mark(.Wall { room, side })
+    let recessed = f.open || f.clearance < SILL_DEPTH
+    let count = if recessed { wall.doors.len() } else { 0 }
+    for i in 0..count + 1 {
+        if i < count && wall.doors[i].at.end <= run.start { continue }
+        let stop = if i < count && wall.doors[i].at.start < run.end { wall.doors[i].at.start } else { surface.end }
+        let plinth = edge
+        if last != surface.start { plinth.start = .End; plinth.run.start = last }
+        if stop != surface.end { plinth.end = .End; plinth.run.end = stop }
+        if stop > last {
+            let bottom = if b.at.z < 1.0 { -b.at.z } else { 0.0 }
+            b.band_face(plinth, 0.0, bottom, SKIRT, bottom + 0.035, SLATE)
+            b.band_face(plinth, SKIRT, bottom + 0.035, SKIRT, 0.32, SLATE)
+            b.band_face(plinth, SKIRT, 0.32, RENDER, 0.36, SLATE)
+        }
+        if recessed && wall.window is .Some(w) && w.start >= last && w.start + w.width <= stop {
             let end = w.start + w.width
-            b.cladding(f, house.span(last, w.start), 0.36, 9.07)
-            b.cladding(f, house.span(w.start, end), 0.36, w.sill - 0.36)
-            b.cladding(f, house.span(w.start, end), w.head, 9.43 - w.head)
-            b.cladding(f, house.span(end, stop), 0.36, 9.07)
-        } else { b.cladding(f, house.span(last, stop), 0.36, 9.07) }
-        if stop >= run.end { break }
+            b.wall_face(house.span(last, w.start), y, 0.36, 9.43, face)
+            b.wall_face(house.span(w.start, end), y, 0.36, w.sill, face)
+            b.wall_face(house.span(w.start, end), y, w.head, 9.43, face)
+            b.wall_face(house.span(end, stop), y, 0.36, 9.43, face)
+            let back = if f.open { 0.0 } else { RECESS }
+            if y < back {
+                for x in [w.start, end] { b.panel(at(x, y, w.sill), at(x, back, w.sill), at(x, back, w.head), at(x, y, w.head), face) }
+                b.sheet(w.start, y, w.head, w.width, back - y, face)
+                b.sheet(w.start, y, w.sill, w.width, back - y, face)
+            }
+        } else { b.wall_face(house.span(last, stop), y, 0.36, 9.43, face) }
+        if stop >= surface.end { break }
         last = wall.doors[i].at.end
-        b.cladding(f, house.span(stop, last), 7.41, 2.02)
+        b.wall_face(house.span(stop, last), y, house.DOOR_HEAD, 9.43, face)
     }
-    b.trim(run.start, -0.21, 9.43, run.length(), 0.27, 0.15, skin(0x847665))
-    b.trim(run.start, -0.28, 9.58, run.length(), 0.36, 0.42, f.plaster())
-    if f.parapet {
-        b.trim(run.start, -0.15, 10.0, run.length(), 0.46, 0.79, f.plaster())
-        b.trim(run.start, -0.22, 10.78, run.length(), 0.59, 0.115, skin(roof_colour(f.style)))
-    }
+    let shadow = skin(0x847665)
+    b.band_face(edge, RENDER, 9.43, -0.21, 9.43, shadow)
+    b.band_face(edge, -0.21, 9.43, -0.21, 9.58, shadow)
+    b.band_face(edge, -0.21, 9.58, -0.28, 9.58, f.plaster())
+    b.band_face(edge, -0.28, 9.58, -0.28, 10.0, f.plaster())
+    b.band_face(edge, -0.28, 10.0, if f.parapet { -0.15 } else { 0.0 }, 10.0, f.plaster())
+    if f.parapet { b.capped_wall(edge, -0.15, 0.31, 10.0, 10.94, f.plaster(), skin(roof_colour(f.style))) }
     for door in wall.doors {
         if door.at.start < run.start - house.EPSILON || door.at.end > run.end + house.EPSILON { continue }
         let primary = f.entry is .Some(center) && (center - door.at.middle()).abs() < house.EPSILON
@@ -270,7 +299,7 @@ fn Builder.outer_wall(mut b: Builder, f: Facade, run: house.Span, wall: house.Wa
     if w.start < run.start || w.start + w.width > run.end { return }
     b.mark(.Window { room, side })
     if f.front && f.style.cladding == .Wood && w.width > 3.0 && w.sill <= 5.0 { b.timber_bay(w, f.open) }
-    b.glazing(w, f.open, f.clearance)
+    b.glazing(w, f.open, f.clearance, run)
     let over_deck = wall.decks.any { d => w.start + w.width > d.start && w.start < d.end }
     if !over_deck && f.front && w.sill >= 2.0 && w.sill <= 5.0 && w.width > 3.0 && f.clearance >= 1.2 { b.flower_box(w.start + 0.05, w.width - 0.1, w.sill - 1.12) }
 }
@@ -293,13 +322,32 @@ fn Builder.timber_bay(mut b: Builder, w: house.Window, open: bool) {
     }
 }
 
+fn exposed_slab(p: house.Plan, s: house.Space, above: bool) -> Vec<house.Rect> {
+    let level = if above { s.floor + 1 } else { s.floor - 1 }
+    let parts: Vec<house.Rect> = [s.bounds]
+    for other in p.spaces {
+        if other.floor != level || !(other.is_enclosed() || (above && other.kind.is_deck())) { continue }
+        exclude_area(mut parts, other.bounds)
+        if parts.is_empty() { break }
+    }
+    parts
+}
+
 fn Builder.outer_walls(mut b: Builder, p: house.Plan, s: house.Space, limits: house.Rect, z: f64, highest: i32, lower_roofs: [house.LowerRoof], entry: Option<house.Door>, open: bool) {
     let walls = p.walls(s, entry, false)
     let style = p.appearance
     let plaster = skin(plaster_colour(style.finish))
     let roof = skin(roof_colour(style))
     let guarded = p.is_guarded(s)
+    let face = if !open && s.kind is .Stairs | .Passage && p.locale() != .NorthAmerica { skin(SLATE.colour, .Plaster) } else { wall_skin_of(style) }
     let flat_top = s.floor == highest && style.roof == .Flat
+    let slab: Vec<house.Rect> = []
+    if s.floor > 0 && b.cut.is_whole() && (s.is_enclosed() || s.kind.is_deck()) {
+        slab = exposed_slab(p, s, false)
+        b.at = Placement {}
+        b.mark(.Floor { room: s.id })
+        for r in slab { b.sheet(r.x, r.y, z - SLAB_DEPTH, r.w, r.h, skin(0xe8e4d5)) }
+    }
     for side in house.SIDES {
         let wall = walls[side.index()]
         let clearance = clearance_of(s.bounds, limits, side)
@@ -308,45 +356,57 @@ fn Builder.outer_walls(mut b: Builder, p: house.Plan, s: house.Space, limits: ho
         b.squeeze = squeeze_of(clearance)
         b.mark(.Wall { room: s.id, side })
         if s.is_enclosed() && !open { b.outer_openings(s, side, wall) }
-        if wall.adjoining && (guarded || flat_top) {
-            let base = if guarded { 0.0 } else { 10.0 }
-            let height = if guarded { 3.4 } else { 0.79 }
-            b.block(0.0, 0.0, base, length, 0.31, height, plaster)
-            b.block(0.0, 0.0, base + height, length, 0.37, 0.115, roof)
+        if !wall.adjoining && wall.exposed.is_empty() { continue }
+        let whole = house.span(0.0, length)
+        for r in slab {
+            if !house.touches(r.line(side), s.bounds.line(side)) { continue }
+            let edge = local_rect(s.bounds, r, side.index()).across()
+            if wall.adjoining { b.wall_face(edge, 0.0, -SLAB_DEPTH, 0.0, plaster) }
+            else { for run in wall.exposed { b.wall_face(run.meet(edge), 0.0, -SLAB_DEPTH, 0.0, plaster) } }
         }
-        if s.floor < highest && !open {
-            for edge in p.lower_roof_edge(s, side, wall, lower_roofs) {
-                if edge.length() < 0.12 { continue }
-                b.block(edge.start, 0.0, 10.0, edge.length(), 0.36, ROOF_GUARD - 0.12, if style.cladding == .Siding { wall_skin_of(style) } else { plaster })
-                b.block(edge.start, 0.0, 10.0 + ROOF_GUARD - 0.12, edge.length(), 0.42, 0.12, roof)
+        if s.floor < highest && !guarded {
+            for run in p.lower_roof_edge(s, side, wall, lower_roofs) {
+                if run.length() <= house.EPSILON { continue }
+                let edge = wall_edge(p, s, walls, side, run, limits, true)
+                b.capped_wall(edge, 0.0, house.RAIL_DEPTH, 10.0, 10.0 + ROOF_GUARD, wall_skin_of(style), roof)
             }
         }
         let facade = Facade {
             style
             entrance: p.entrance.style
             front: side == p.plot.main_road || p.plot.on_road(side)
+            face
             parapet: flat_top
             open
             entry: if entry is .Some(door) && door.side == side { Option.Some(s.bounds.local(door.center, side.index()).x) } else { Option.None }
             clearance
         }
+        if wall.adjoining {
+            let edge = wall_edge(p, s, walls, side, whole, limits)
+            if guarded { b.capped_wall(edge, 0.0, house.RAIL_DEPTH, 0.0, RAIL_HEIGHT, plaster, roof) }
+            else { b.outer_wall(facade, edge, wall, s.id, side) }
+            continue
+        }
         for run in wall.exposed {
-            if run.length() < 0.12 { continue }
-            if guarded { b.railing(run, style.railing, plaster, roof) } else {
-                b.outer_wall(facade, run, wall, s.id, side)
-                if style.cladding == .Siding { b.corner_boards(p, s, run) }
+            if run.length() <= house.EPSILON { continue }
+            let edge = wall_edge(p, s, walls, side, run, limits)
+            if guarded { b.railing(edge, style.railing, plaster, roof) } else {
+                b.outer_wall(facade, edge, wall, s.id, side)
+                if style.cladding == .Siding && clearance > -RENDER { b.corner_boards(edge) }
             }
         }
     }
     b.squeeze = 1.0
 }
 
-fn Builder.corner_boards(mut b: Builder, p: house.Plan, s: house.Space, run: house.Span) {
+fn Builder.corner_boards(mut b: Builder, edge: WallEdge) {
     b.mark(.Nothing)
     for end in [false, true] {
-        let beyond = b.at.plan(if end { run.end + 0.2 } else { run.start - 0.2 }, 0.2)
-        if p.spaces.any({ o => o.floor == s.floor && o.is_enclosed() && o.bounds.contains(beyond) }) { continue }
-        b.trim(if end { run.end - 0.36 } else { run.start - 0.04 }, -0.1, 0.36, 0.4, 0.13, 9.07, CORNER_BOARD)
+        if (if end { edge.end } else { edge.start }) != .Outside { continue }
+        let board = edge
+        if end { board.run.start = edge.run.end - 0.36; board.start = .End }
+        else { board.run.end = edge.run.start + 0.36; board.end = .End }
+        b.course(board, -0.115, -0.065, 0.36, 9.43, CORNER_BOARD)
     }
 }
 
@@ -359,44 +419,22 @@ fn Builder.outer_openings(mut b: Builder, s: house.Space, side: house.Side, wall
     }
 }
 
-fn Builder.shell(mut b: Builder, r: house.Rect, low: f64, high: f64, s: Skin, room: i32) {
-    for side in house.SIDES {
-        let length = r.wall_length(side)
-        b.at = Placement.of(r, side.index(), 0.0)
-        b.mark(.Wall { room, side })
-        b.panel(at(0.0, 0.0, low), at(length, 0.0, low), at(length, 0.0, high), at(0.0, 0.0, high), s)
-    }
-    b.at = Placement.of(r, 0, 0.0)
-    b.mark(.Roof { room })
-    b.sheet(0.0, 0.0, high - 0.03, r.w, r.h, s)
-    b.mark(.Nothing)
-    b.sheet(0.0, 0.0, low, r.w, r.h, s)
-}
-
 fn Builder.outer_room(mut b: Builder, p: house.Plan, s: house.Space, highest: i32, lower_roofs: [house.LowerRoof], entry: Option<house.Door>, open: bool) {
     let r = s.bounds
-    let z = house.STOREY_HEIGHT * s.floor.to_f64() + 0.2
+    let z = house.STOREY_HEIGHT * s.floor.to_f64() + FLOOR_DATUM
     let limits = p.plot.around(r, PROJECTION)
     if s.is_enclosed() {
-        let face = wall_skin_of(p.appearance)
-        if s.kind is .Stairs | .Passage && p.locale() != .NorthAmerica { face.colour = SLATE.colour }
-        if open {
-            let base = if s.floor > 0 { z - 0.53 } else { 0.0 }
-            b.at = Placement {}
+        b.at = Placement {}
+        if s.floor == 0 {
             b.mark(.Nothing)
-            if s.kind != .Stairs || p.flight(s, .Below) is .None { b.box(r.inset(0.002), base, z - 0.01 - base, face) }
-        } else {
-            let core = r
-            for side in house.SIDES { if clearance_of(r, limits, side) < SILL_DEPTH && !p.plot.adjoins(s, side) { core = core.trimmed(side, RECESS) } }
-            b.shell(core, z - 0.2, z + 10.0, face, s.id)
+            b.sheet(r.x, r.y, 0.0, r.w, r.h, skin(0xe8e4d5))
         }
-        b.at = Placement.of(r, 0, z)
-        b.mark(.Nothing)
-        let slab = p.plot.around(r, 0.08)
-        if !open || s.kind != .Stairs || p.flight(s, .Above) is .None { b.box(slab.moved(-r.x, -r.y), 9.58, 0.42, skin(0xe7e3d6)) }
-        if p.appearance.roof == .Flat && s.floor == highest {
+        if !open || s.kind != .Stairs || p.flight(s, .Above) is .None {
             b.mark(.Roof { room: s.id })
-            if p.appearance.cover != .Matching { b.block(0.0, 0.0, 10.0, r.w, r.h, 0.022, skin(roof_colour(p.appearance), .Stone)) }
+            let covered = p.appearance.roof == .Flat && s.floor == highest && p.appearance.cover != .Matching
+            let finish = if covered { skin(roof_colour(p.appearance), .Stone) } else { skin(0xe7e3d6) }
+            if s.floor == highest { b.sheet(r.x, r.y, z + house.STOREY_HEIGHT, r.w, r.h, finish) }
+            else { for part in exposed_slab(p, s, true) { b.sheet(part.x, part.y, z + house.STOREY_HEIGHT, part.w, part.h, finish) } }
         }
     }
     b.outer_walls(p, s, limits, z, highest, lower_roofs, entry, open)

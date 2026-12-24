@@ -40,7 +40,7 @@ pub fn piece_at(plan: house.Plan, room: house.Space, p: house.Point) -> Option<u
         i -= 1
         if !set.pieces[i].bounds.contains(local) { continue }
         found = .Some(i)
-        if set.pieces[i].article != .WovenRug { break }
+        if !(set.pieces[i].article is .WovenRug | .RaisedSolarPanels) { break }
     }
     found
 }
@@ -56,6 +56,7 @@ fn piece_range(article: house.Article) -> house.SizeRange fails { Refusal } { ar
 fn stepped_size(piece: house.Fitting, size: Field, more: bool, metric: bool) -> house.Size fails { Refusal } {
     let range = piece_range(piece.article)?
     let now = piece.size()
+    if piece.article.is_solar_array() { return solar_size(now, size == .ItemDepth, more) ?? fail refused("Choose 1 to 4 rows and up to 18 panels in total.") }
     let step = (if metric { house.mm(50.0) } else { 1.0 / 6.0 }) * (if more { 1.0 } else { -1.0 })
     if size == .ItemWidth { house.Size { width: house.limit(now.width + step, range.least.width, range.most.width), depth: now.depth } } else { house.Size { width: now.width, depth: house.limit(now.depth + step, range.least.depth, range.most.depth) } }
 }
@@ -70,7 +71,13 @@ fn typed_size(piece: house.Fitting, size: Field, feet: f64, metric: bool) -> hou
     }
     let length = house.limit((feet * 304800.0).round() / 304800.0, least, most)
     let now = piece.size()
-    if across { house.Size { width: length, depth: now.depth } } else { house.Size { width: now.width, depth: length } }
+    let chosen = if across { house.Size { width: length, depth: now.depth } } else { house.Size { width: now.width, depth: length } }
+    if piece.article.is_solar_array() {
+        let array = chosen.solar_array()
+        if !array.valid() { fail refused("Choose 1 to 4 rows and up to 18 panels in total.") }
+        return array.size()
+    }
+    chosen
 }
 
 fn resize_piece(mut set: house.Fittings, index: u64, size: house.Size) fails { Refusal } {
@@ -189,6 +196,15 @@ fn pull_corner(mut set: house.Fittings, index: u64, corner: u64, quarters: u64, 
     let across = pull.pulled(piece.bounds.across(), set.clear.across(), house.span(least.width, most.width), by.x, end.x > 0.5)
     let along = pull.pulled(piece.bounds.along(), set.clear.along(), house.span(least.depth, most.depth), by.y, end.y > 0.5)
     let next = house.rect(across.start, along.start, across.length(), along.length())
+    if piece.article.is_solar_array() {
+        let array = next.size(piece.turn).solar_array()
+        if !array.valid() { fail refused("Choose 1 to 4 rows and up to 18 panels in total.") }
+        let size = array.size().turned(piece.turn)
+        if end.x < 0.5 { next.x = next.right() - size.width }
+        if end.y < 0.5 { next.y = next.bottom() - size.depth }
+        next.w = size.width
+        next.h = size.depth
+    }
     if !set.fits(index, next) { fail piece_refusal(set, index, next.center()) }
     set.pieces[index].bounds = next
 }

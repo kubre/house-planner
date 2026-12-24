@@ -541,7 +541,7 @@ fn Builder.furniture(mut b: Builder, item: house.Fitting, m: house.Materials, si
             b.water_tank(x, y, 0.33, x - 0.1)
         }
         .TankTower => b.tank_tower(w, d)
-        .SolarPanels => b.solar_panels(w, d)
+        .SolarPanels | .RaisedSolarPanels => b.solar_panels(article, size)
         .SolarHeater => b.solar_heater(w, d)
         _ => {}
     }

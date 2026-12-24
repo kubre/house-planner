@@ -17,6 +17,9 @@ fn open_levels(p: house.Plan, level: i32) -> Levels {
     l
 }
 
+const SLAB_DEPTH: f64 = 0.535
+const FLOOR_DATUM: f64 = 0.205
+
 fn slab_height(level: i32) -> f64 { house.STOREY_HEIGHT * level.to_f64() + (if level > 0 { 0.19 } else { 0.0 }) }
 
 @derive(Copy)
@@ -34,7 +37,7 @@ fn Builder.storey(mut b: Builder, p: house.Plan, frame: house.Frame, picture: Pi
         if !is_stairs || p.flight(s, .Below) is .None { b.floor_surface(p, s, t.slab) }
         let set = p.fittings(s)
         let mounts = Mounts {}
-        if p.is_guarded(s) { b.outer_walls(p, s, s.bounds, floor, s.floor, [], .None, false) }
+        if p.is_guarded(s) { b.outer_walls(p, s, p.plot.around(s.bounds, PROJECTION), floor, s.floor, [], .None, false) }
         else if s.is_enclosed() {
             let door: Option<house.Door> = if entry is .Some(e) && e.room == s.id { .Some(e.door) } else { .None }
             let walls = p.walls(s, door, true)
@@ -80,9 +83,9 @@ fn Builder.exterior(mut b: Builder, p: house.Plan, frame: house.Frame, roof: Top
         if !s.is_enclosed() && (!p.is_guarded(s) || is_open) { continue }
         let door: Option<house.Door> = if entry is .Some(e) && e.room == s.id { .Some(e.door) } else { .None }
         b.outer_room(p, s, roof.floor, lower_roofs, door, is_open)
-        if roof.height > 0.0 && s.floor == roof.floor && s.is_enclosed() { b.top_roof_part(p, roof, s) }
     }
-    for lower in lower_roofs { if !open.has(lower.floor) { b.pitched_roof(lower, lower.frame, p.appearance) } }
+    if roof.height > 0.0 { b.top_slopes(p, roof) }
+    for lower in lower_roofs { b.pitched_roof(lower, [lower.frame], [lower.cover], [lower.room], p.appearance) }
     b.outer_frame(p, frame, open)
 }
 

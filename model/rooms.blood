@@ -7,7 +7,7 @@ fn wall_skin(d: house.Decor, side: house.Side) -> Skin {
     skin(d.wall_color(finish), match finish { .OakSlats => .Slat, .Limestone => .Ashlar, _ => .Plaster })
 }
 
-fn storey_floor(slab: f64, level: i32) -> f64 { slab + (if level > 0 { 0.015 } else { 0.205 }) }
+fn storey_floor(slab: f64, level: i32) -> f64 { slab + (if level > 0 { 0.015 } else { FLOOR_DATUM }) }
 
 fn Builder.enter(mut b: Builder, s: house.Space, base: f64) {
     b.rooms.push(light.Room {
@@ -47,7 +47,10 @@ fn Builder.floor_surface(mut b: Builder, p: house.Plan, s: house.Space, slab: f6
     let base = skin(0xe8e4d5)
     b.at = Placement.of(r, 0, slab)
     b.mark(.Floor { room: s.id })
-    if !b.cut.is_whole() || !s.is_enclosed() { if upper { b.block(0.0, 0.0, -0.52, r.w, r.h, 0.52, base) } else { b.block(0.0, 0.0, 0.025, r.w, r.h, 0.165, base) } }
+    if !b.cut.is_whole() || (!s.is_enclosed() && !(upper && s.kind.is_deck())) {
+        if upper { b.block(0.0, 0.0, -0.52, r.w, r.h, 0.52, base) }
+        else { b.block(0.0, 0.0, 0.025, r.w, r.h, 0.165, base) }
+    }
     let top = if upper { 0.0 } else { 0.19 }
     if s.kind == .Garden && s.decor.floor == .Standard {
         b.garden_ground(p, s, slab + top + 0.015)
@@ -164,7 +167,7 @@ fn Builder.inner_wall(mut b: Builder, p: house.Plan, picture: Picture, s: house.
         for piece in wall.pieces(house.span(x, stop)) {
             b.at = base.moved(0.0, piece.depth - 0.145)
             let window: Option<house.Window> = if wall.window is .Some(w) && w.start >= piece.at.start && w.start + w.width <= piece.at.end { .Some(w) } else { .None }
-            b.wall_piece(piece.at, height, window, wall_skin(s.decor, side), piece.depth, s.decor.palette, mounts.short_drapes[quarters])
+            b.wall_piece(piece.at, length, height, window, wall_skin(s.decor, side), piece.depth, s.decor.palette, mounts.short_drapes[quarters])
             if whole {
                 let left = piece.at.start
                 let right = piece.at.end
@@ -257,9 +260,10 @@ fn Builder.stairwell_trim(mut b: Builder, s: house.Space, w: f64, d: f64, folded
             b.block(w * 0.5 + side - 0.03, 0.413, 9.2, 0.06, 0.074, 2.39, glow)
         }
     }
-    let rise = house.STOREY_HEIGHT - CEILING
-    for x in [0.0f64, w - 0.146] { b.block(x, 0.0, CEILING, 0.146, d, rise, paint) }
-    for y in [0.0f64, d - 0.146] { b.block(0.0, y, CEILING, w, 0.146, rise, paint) }
+    for x in [0.146f64, w - 0.146] {
+        b.panel(at(x, 0.0, CEILING), at(x, d, CEILING), at(x, d, house.STOREY_HEIGHT), at(x, 0.0, house.STOREY_HEIGHT), paint)
+    }
+    for y in [0.146f64, d - 0.146] { b.wall_face(house.span(0.0, w), y, CEILING, house.STOREY_HEIGHT, paint) }
 }
 
 fn Builder.ceiling(mut b: Builder, s: house.Space, w: f64, d: f64) {
@@ -273,7 +277,7 @@ fn Builder.ceiling(mut b: Builder, s: house.Space, w: f64, d: f64) {
         _ => {}
     }
     if !b.cut.is_whole() { return }
-    b.block(0.0, 0.0, CEILING, w, d, 0.17, skin(0xffffff, .Plaster))
+    b.sheet(0.0, 0.0, CEILING, w, d, skin(0xffffff, .Plaster))
     let columns: u64 = if w > 16.0 { 3 } else if w > 9.0 { 2 } else { 1 }
     let rows: u64 = if d > 16.0 { 3 } else if d > 9.0 { 2 } else { 1 }
     for i in 0..columns {

@@ -23,7 +23,7 @@ pub struct Product {
     pub group: Collection = .Fixtures
 }
 
-const PRODUCTS: [Product; 84] = [
+const PRODUCTS: [Product; 85] = [
     Product {}
     Product {}
     Product {}
@@ -108,11 +108,12 @@ const PRODUCTS: [Product; 84] = [
     Product { width_mm: 1420.0, depth_mm: 650.0, group: .Patio }
     Product { width_mm: 2130.0, depth_mm: 2130.0, group: .Patio }
     Product { width_mm: 2700.0, depth_mm: 2700.0, group: .Patio }
+    Product { width_mm: 3420.0, depth_mm: 4280.0, group: .Rooftop }
 ]
 
 pub fn Article.product(a: Article) -> Product { PRODUCTS[a.index()] }
 pub fn Article.is_furniture(a: Article) -> bool { a.index() >= Article.SingleFrame.index() }
-pub fn Article.is_solid(a: Article) -> bool { !(a is .Drain | .ShowerBase | .WovenRug | .ExerciseMat) }
+pub fn Article.is_solid(a: Article) -> bool { !(a is .Drain | .ShowerBase | .WovenRug | .ExerciseMat | .RaisedSolarPanels) }
 pub fn Article.is_movable_fixture(a: Article) -> bool { a is .IslandUnit | .Refrigerator | .ToiletBowl | .Basin | .ShowerBase | .BathBody }
 pub fn Article.is_car(a: Article) -> bool { a is .Car | .Sedan | .Suv | .Pickup | .Minivan | .CityCar | .Coupe | .CargoVan }
 pub fn Article.is_tree(a: Article) -> bool { a is .ShadeTree | .FruitTree }
@@ -145,7 +146,7 @@ pub fn Article.size_range(a: Article) -> Option<SizeRange> {
         .Desk | .WritingTable => range_mm(860.0, 1200.0, 2800.0, 2200.0)
         .DiningPair => range_mm(680.0, 1450.0, 1300.0, 2100.0)
         .DiningFour | .OutdoorTable => range_mm(1100.0, 1450.0, 2200.0, 2400.0)
-        .SolarPanels => range_mm(1140.0, 1700.0, 6840.0, 2400.0)
+        .SolarPanels | .RaisedSolarPanels => range_mm(1140.0, 1700.0, 10260.0, 8560.0)
         .DiningEight => range_mm(2200.0, 1550.0, 3600.0, 2400.0)
         .DiningTen => range_mm(2700.0, 1550.0, 4200.0, 2400.0)
         .GarageShelves | .Workbench => range_mm(1000.0, 460.0, 2700.0, 920.0)
@@ -157,6 +158,62 @@ pub fn Article.size_range(a: Article) -> Option<SizeRange> {
 pub fn SizeRange.accepts(r: SizeRange, s: Size) -> bool {
     s.width >= r.least.width - EPSILON && s.width <= r.most.width + EPSILON
         && s.depth >= r.least.depth - EPSILON && s.depth <= r.most.depth + EPSILON
+}
+
+pub fn Article.is_solar_array(a: Article) -> bool { a is .SolarPanels | .RaisedSolarPanels }
+
+const PANEL_WIDTH: f64 = 1140.0 / 304.8
+const PANEL_DEPTH: f64 = 2140.0 / 304.8
+pub const PANEL_PITCH: f64 = 0.364
+const FOOTING_WIDTH: f64 = 1.0
+
+@derive(Copy)
+pub struct SolarArray { pub columns: u64, pub rows: u64 }
+
+pub fn Size.solar_array(s: Size) -> SolarArray {
+    SolarArray { columns: (s.width / PANEL_WIDTH).round().max(1.0).to_u64(), rows: (s.depth / PANEL_DEPTH).round().max(1.0).to_u64() }
+}
+
+pub fn SolarArray.size(a: SolarArray) -> Size {
+    Size { width: a.columns.to_f64() * PANEL_WIDTH, depth: a.rows.to_f64() * PANEL_DEPTH }
+}
+
+pub fn SolarArray.valid(a: SolarArray) -> bool { a.columns >= 1 && a.columns <= 9 && a.rows >= 1 && a.rows <= 4 && a.columns * a.rows <= 18 }
+
+pub fn Article.panel_height(a: Article, depth: f64) -> f64 {
+    (if a == .RaisedSolarPanels { 8.2 } else { 1.0 }) + depth * PANEL_PITCH
+}
+
+@derive(Copy)
+pub struct SolarFrame { pub across: u64, pub along: u64, width: f64, depth: f64 }
+
+pub fn Size.solar_frame(s: Size) -> SolarFrame {
+    let a = s.solar_array()
+    SolarFrame { across: (a.columns + 2) / 3, along: (a.rows + 1) / 2, width: s.width - 1.4, depth: s.depth - 1.4 }
+}
+
+pub fn SolarFrame.x(f: SolarFrame, i: u64) -> f64 { 0.7 + f.width * i.to_f64() / f.across.to_f64() }
+pub fn SolarFrame.y(f: SolarFrame, j: u64) -> f64 { 0.7 + f.depth * j.to_f64() / f.along.to_f64() }
+
+pub fn SolarFrame.footing(f: SolarFrame, i: u64, j: u64) -> Rect {
+    Rect.around(point(f.x(i), f.y(j)), FOOTING_WIDTH, FOOTING_WIDTH)
+}
+
+fn Fitting.footings_obstruct(f: Fitting, other: Fitting, margin: f64) -> bool {
+    if !(other.article is .WaterTank | .GardenBench | .GardenChair | .SunLounger | .OutdoorTable | .PedestalTable | .CoffeeTable | .EndTable) { return true }
+    let grid = f.size().solar_frame()
+    let area = other.bounds.inset(-margin)
+    for i in 0..grid.across + 1 { for j in 0..grid.along + 1 {
+        if f.bounds.placed(grid.footing(i, j), f.turn).overlaps(area) { return true }
+    } }
+    false
+}
+
+pub fn Fitting.interferes(f: Fitting, other: Fitting, margin: f64 = 0.0) -> bool {
+    if !f.bounds.inset(-margin).overlaps(other.bounds) || !f.article.collides(other.article) { return false }
+    if f.article == .RaisedSolarPanels { return f.footings_obstruct(other, margin) }
+    if other.article == .RaisedSolarPanels { return other.footings_obstruct(f, margin) }
+    true
 }
 
 @derive(Copy)
@@ -269,6 +326,7 @@ pub fn Space.accepts(s: Space, p: Placement) -> bool {
     }
     if p.width_microns == 0 && p.depth_microns == 0 { return true }
     let size = Size { width: p.width_microns.to_f64() / 304800.0, depth: p.depth_microns.to_f64() / 304800.0 }
+    if p.article.is_solar_array() && !size.solar_array().valid() { return false }
     if p.article.size_range() is .Some(r) { r.accepts(size) } else { false }
 }
 

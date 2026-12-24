@@ -3,14 +3,14 @@ namespace model
 const RAIL_HEIGHT: f64 = 3.51
 const PANE: Skin = Skin { colour: 0xb9dcdc, finish: .Glass }
 
-fn Builder.railing(mut b: Builder, run: house.Span, kind: house.Railing, plaster: Skin, coping: Skin) {
+fn Builder.railing(mut b: Builder, edge: WallEdge, kind: house.Railing, plaster: Skin, coping: Skin) {
     match kind {
-        .Bars => b.bar_railing(run, plaster)
-        .Glass => b.glass_railing(run, plaster)
-        .Parapet => b.parapet(run, plaster, coping)
-        .Slats => b.slat_railing(run)
-        .Lattice => b.lattice_railing(run, plaster, coping)
-        .Planters => b.planter_railing(run, plaster)
+        .Bars => b.bar_railing(edge, plaster)
+        .Glass => b.glass_railing(edge, plaster)
+        .Parapet => b.parapet(edge, plaster, coping)
+        .Slats => b.slat_railing(edge)
+        .Lattice => b.lattice_railing(edge, plaster, coping)
+        .Planters => b.planter_railing(edge, plaster)
     }
 }
 
@@ -28,45 +28,46 @@ fn Builder.posts(mut b: Builder, run: house.Span, most: f64, size: f64, low: f64
     }
 }
 
-fn Builder.kerb(mut b: Builder, run: house.Span, height: f64, plaster: Skin) {
-    b.block(run.start, 0.0, 0.0, run.length(), house.RAIL_DEPTH, height, plaster)
-    b.block(run.start, 0.0, height, run.length(), 0.38, 0.07, SLATE)
+fn Builder.kerb(mut b: Builder, edge: WallEdge, height: f64, plaster: Skin) {
+    b.course(edge, 0.0, house.RAIL_DEPTH, 0.0, height, plaster, false, false)
+    b.course(edge, -0.02, 0.38, height, height + 0.07, SLATE)
 }
 
-fn Builder.bar_railing(mut b: Builder, run: house.Span, plaster: Skin) {
-    let length = run.length()
-    b.kerb(run, house.Railing.Bars.solid_height(), plaster)
+fn Builder.bar_railing(mut b: Builder, edge: WallEdge, plaster: Skin) {
+    let run = edge.along(0.17)
+    b.kerb(edge, house.Railing.Bars.solid_height(), plaster)
     b.posts(run, 0.42, 0.045, 0.58, 3.4, DARK_FRAME)
     b.posts(run, 3.4, 0.103, 0.58, 3.4, DARK_FRAME)
-    b.block(run.start, 0.1, 0.69, length, 0.14, 0.07, DARK_FRAME)
-    b.block(run.start, 0.1, 3.27, length, 0.14, 0.12, DARK_FRAME)
-    b.bevel(run.start, 0.04, 3.39, length, 0.26, 0.12, CLADDING, 0.045)
+    b.course(edge, 0.1, 0.24, 0.69, 0.76, DARK_FRAME)
+    b.course(edge, 0.1, 0.24, 3.27, 3.39, DARK_FRAME)
+    b.course(edge, 0.04, 0.3, 3.39, RAIL_HEIGHT, CLADDING)
 }
 
-fn Builder.glass_railing(mut b: Builder, run: house.Span, plaster: Skin) {
-    b.kerb(run, house.Railing.Glass.solid_height(), plaster)
+fn Builder.glass_railing(mut b: Builder, edge: WallEdge, plaster: Skin) {
+    let run = edge.along(0.17)
+    b.kerb(edge, house.Railing.Glass.solid_height(), plaster)
     let n = spacing(run.length(), 3.9)
     let width = run.length() / n.to_f64()
     for i in 0..n { b.block(run.start + width * i.to_f64() + 0.04, 0.15, 0.35, width - 0.08, 0.045, 3.04, PANE) }
-    b.block(run.start, 0.11, 0.35, run.length(), 0.13, 0.16, skin(0xb9c0c0, .Steel))
-    b.bevel(run.start, 0.09, 3.39, run.length(), 0.17, 0.11, skin(0xb9c0c0, .Steel), 0.04)
+    b.course(edge, 0.11, 0.24, 0.35, 0.51, skin(0xb9c0c0, .Steel))
+    b.course(edge, 0.09, 0.26, 3.39, 3.5, skin(0xb9c0c0, .Steel))
 }
 
-fn Builder.parapet(mut b: Builder, run: house.Span, plaster: Skin, coping: Skin) {
-    b.block(run.start, 0.0, 0.0, run.length(), house.RAIL_DEPTH, 3.36, plaster)
-    b.block(run.start, -0.018, 3.304, run.length(), 0.39, 0.056, SLATE)
-    b.bevel(run.start, -0.05, 3.36, run.length(), 0.46, 0.15, coping)
+fn Builder.parapet(mut b: Builder, edge: WallEdge, plaster: Skin, coping: Skin) {
+    b.capped_wall(edge, 0.0, house.RAIL_DEPTH, 0.0, RAIL_HEIGHT, plaster, coping)
 }
 
-fn Builder.slat_railing(mut b: Builder, run: house.Span) {
+fn Builder.slat_railing(mut b: Builder, edge: WallEdge) {
+    let run = edge.along(0.17)
     let boards = skin(CLADDING.colour, .Timber)
     b.posts(run, 4.2, 0.2, 0.0, 3.4, DARK_FRAME)
-    for i in 0..6u64 { b.block(run.start, 0.0, 0.24 + 0.53 * i.to_f64(), run.length(), 0.075, 0.42, boards) }
-    b.bevel(run.start, -0.02, 3.4, run.length(), 0.38, 0.11, boards)
+    for i in 0..6u64 { b.course(edge, 0.0, 0.075, 0.24 + 0.53 * i.to_f64(), 0.66 + 0.53 * i.to_f64(), boards) }
+    b.course(edge, -0.02, 0.36, 3.4, RAIL_HEIGHT, boards)
 }
 
-fn Builder.lattice_railing(mut b: Builder, run: house.Span, plaster: Skin, coping: Skin) {
-    b.kerb(run, house.Railing.Lattice.solid_height(), plaster)
+fn Builder.lattice_railing(mut b: Builder, edge: WallEdge, plaster: Skin, coping: Skin) {
+    let run = edge.along(0.17)
+    b.kerb(edge, house.Railing.Lattice.solid_height(), plaster)
     let brick = skin(0xc4714e, .Terracotta)
     let n = spacing(run.length(), 0.72)
     let width = run.length() / n.to_f64()
@@ -90,7 +91,7 @@ fn Builder.lattice_railing(mut b: Builder, run: house.Span, plaster: Skin, copin
         }
     } }
     b.at = before
-    b.bevel(run.start, 0.0, 3.32, run.length(), house.RAIL_DEPTH, 0.15, coping)
+    b.course(edge, -0.04, 0.4, 3.32, 3.47, coping)
 }
 
 fn Builder.lattice_bar(mut b: Builder, from: Spot, to: Spot, s: Skin) {
@@ -99,13 +100,14 @@ fn Builder.lattice_bar(mut b: Builder, from: Spot, to: Spot, s: Skin) {
     for z in [-half, half] { b.panel(at(from.x, from.y, from.z + z), at(to.x, to.y, to.z + z), at(to.x, to.y + 0.14, to.z + z), at(from.x, from.y + 0.14, from.z + z), s) }
 }
 
-fn Builder.planter_railing(mut b: Builder, run: house.Span, plaster: Skin) {
+fn Builder.planter_railing(mut b: Builder, edge: WallEdge, plaster: Skin) {
+    let run = edge.along(0.17)
     let length = run.length()
-    b.block(run.start, -0.42, 0.0, length, 0.78, 1.72, plaster)
-    b.bevel(run.start, -0.46, 1.72, length, 0.86, 0.09, SLATE)
+    b.course(edge, -0.42, 0.36, 0.0, 1.72, plaster, false, false)
+    b.course(edge, -0.46, 0.4, 1.72, 1.81, SLATE)
     b.block(run.start + 0.08, -0.34, 1.81, length - 0.16, 0.62, 0.02, SOIL)
     b.posts(run, 4.2, 0.08, 1.8, 3.4, DARK_FRAME)
-    for z in [2.5f64, 3.36] { b.block(run.start, 0.12, z, length, 0.1, 0.1, DARK_FRAME) }
+    for z in [2.5f64, 3.36] { b.course(edge, 0.12, 0.22, z, z + 0.1, DARK_FRAME) }
     let n = spacing(length, 0.66)
     for i in 0..n {
         let k = i.to_f64()

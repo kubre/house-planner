@@ -263,37 +263,85 @@ fn Builder.panel_strip(mut b: Builder, slope: PanelSlope, r: house.Rect, lift: f
     b.panel(at(r.x, r.y, near), at(r.right(), r.y, near), at(r.right(), r.bottom(), far), at(r.x, r.bottom(), far), s)
 }
 
-fn Builder.solar_panels(mut b: Builder, w: f64, d: f64) {
-    let count = (w / house.mm(1140.0)).round().max(1.0)
-    let step = w / count
-    let slope = PanelSlope { back: 1.0 + d * 0.36, front: 1.0, depth: d }
-    let frame = skin(0xdfe5e8, .Steel)
-    let edge = skin(0xb9c3c8, .Steel)
-    let line = skin(0x7f9dbd, .Steel)
-    for i in 0..count.to_u64() + 1 {
-        let x = house.limit(i.to_f64() * step, 0.2, w - 0.2)
-        for y in [d * 0.88, d * 0.12] {
-            b.tube(at(x, y, 0.02), at(x, y, slope.height(y) - 0.08), 0.055, STEEL)
-            b.block(x - 0.25, y - 0.25, 0.005, 0.5, 0.5, 0.16, CONCRETE)
-        }
-        b.tube(at(x, d * 0.12, 0.3), at(x, d * 0.88, 0.3), 0.035, STEEL)
+fn Builder.sloped_member(mut b: Builder, slope: PanelSlope, r: house.Rect, low: f64, high: f64, s: Skin) {
+    b.panel_strip(slope, r, low, s)
+    b.panel_strip(slope, r, high, s)
+    for x in [r.x, r.right()] {
+        let z = slope.height(r.y)
+        let far = slope.height(r.bottom())
+        b.panel(at(x, r.y, z + low), at(x, r.y, z + high), at(x, r.bottom(), far + high), at(x, r.bottom(), far + low), s)
     }
-    for y in [d * 0.12, d * 0.88] { b.tube(at(0.05, y, slope.height(y) - 0.08), at(w - 0.05, y, slope.height(y) - 0.08), 0.055, STEEL) }
-    for i in 0..count.to_u64() {
-        let x = i.to_f64() * step + 0.035
-        let width = step - 0.07
-        b.panel_strip(slope, house.rect(x, 0.0, width, d), -0.05, skin(0xd8dddf, .Steel))
-        b.panel_strip(slope, house.rect(x, 0.0, width, d), 0.05, skin(0x1b3a61, .Polished))
-        for j in 1..6u64 { b.panel_strip(slope, house.rect(x + width * j.to_f64() / 6.0 - 0.012, 0.0, 0.024, d), 0.058, line) }
-        for j in 1..12u64 { b.panel_strip(slope, house.rect(x, d * j.to_f64() / 12.0 - 0.012, width, 0.024), 0.058, line) }
-        for left in [x, x + width - 0.09] { b.panel_strip(slope, house.rect(left, 0.0, 0.09, d), 0.07, frame) }
-        for y in [0.0f64, d - 0.09] { b.panel_strip(slope, house.rect(x, y, width, 0.09), 0.07, frame) }
-        for side in [x, x + width] {
-            b.panel(at(side, 0.0, slope.back - 0.05), at(side, 0.0, slope.back + 0.07), at(side, d, slope.front + 0.07), at(side, d, slope.front - 0.05), edge)
+    for y in [r.y, r.bottom()] {
+        let z = slope.height(y)
+        b.panel(at(r.x, y, z + low), at(r.x, y, z + high), at(r.right(), y, z + high), at(r.right(), y, z + low), s)
+    }
+}
+
+fn Builder.solar_supports(mut b: Builder, slope: PanelSlope, size: house.Size, raised: bool) {
+    let steel = skin(0x768690, .Steel)
+    let plate = skin(0x45535e, .Steel)
+    let frame = size.solar_frame()
+    let post = if raised { 0.29 } else { 0.16 }
+    let footing = if raised { 0.34 } else { 0.14 }
+    for j in 0..frame.along + 1 {
+        let y = frame.y(j)
+        let z = slope.height(y) - 0.95
+        b.block(0.36, y - 0.13, z, size.width - 0.72, 0.26, 0.35, steel)
+        for i in 0..frame.across + 1 {
+            let x = frame.x(i)
+            let base = frame.footing(i, j)
+            b.box(if raised { base } else { base.inset(0.16) }, 0.0, footing, CONCRETE)
+            b.block(x - 0.285, y - 0.285, footing, 0.57, 0.57, 0.055, plate)
+            b.block(x - post * 0.5, y - post * 0.5, footing + 0.055, post, post, z - footing - 0.055, steel)
+            if raised {
+                if j == 0 && (i == 0 || i == frame.across) {
+                    let reach = (size.width * 0.22).min(1.85)
+                    let knee = at(x, y, (z - 2.2).max(7.3))
+                    b.tube(knee, at(x + (if i == 0 { reach } else { -reach }), y, z + 0.1), 0.067, steel)
+                    b.tube(knee, at(x, y + 1.7, slope.height(y + 1.7) - 0.48), 0.067, steel)
+                }
+                for u in [-0.21f64, 0.21] { for v in [-0.21f64, 0.21] {
+                    b.block(x + u - 0.032, y + v - 0.032, footing + 0.055, 0.064, 0.064, 0.058, steel)
+                } }
+            }
+            if j == 0 { b.sloped_member(slope, house.rect(x - 0.1, 0.23, 0.2, size.depth - 0.46), -0.6, -0.25, steel) }
+            if !raised || i == 0 || j == 0 { continue }
+            let left = frame.x(i - 1)
+            let back = frame.y(j - 1)
+            let high = slope.height(back)
+            b.tube(at(left, back, high - 0.66), at(x, y, z + 0.29), 0.033, plate)
+            b.tube(at(x, back, high - 0.74), at(left, y, z + 0.21), 0.033, plate)
         }
-        for y in [0.0f64, d] {
-            let z = slope.height(y)
-            b.panel(at(x, y, z - 0.05), at(x, y, z + 0.07), at(x + width, y, z + 0.07), at(x + width, y, z - 0.05), edge)
+    }
+}
+
+fn Builder.solar_panels(mut b: Builder, article: house.Article, size: house.Size) {
+    let array = size.solar_array()
+    let width = size.width / array.columns.to_f64()
+    let depth = size.depth / array.rows.to_f64()
+    let slope = PanelSlope { back: article.panel_height(size.depth), front: article.panel_height(0.0), depth: size.depth }
+    let frame = skin(0xd4dce1, .Steel)
+    let line = skin(0x7997b6, .Steel)
+    b.solar_supports(slope, size, article == .RaisedSolarPanels)
+    for row in 0..array.rows {
+        let y = row.to_f64() * depth
+        for part in [0.22f64, 0.78] {
+            b.sloped_member(slope, house.rect(0.11, y + part * depth - 0.065, size.width - 0.22, 0.13), -0.25, -0.05, skin(0x9eacb5, .Steel))
+        }
+        for i in 0..array.columns {
+            let r = house.rect(i.to_f64() * width, y, width, depth).inset(0.025)
+            b.sloped_member(slope, r, -0.05, 0.065, frame)
+            let cells = r.inset(0.064)
+            b.panel_strip(slope, cells, 0.069, skin(0x193451, .Polished))
+            for j in 1..6u64 {
+                let x = cells.x + cells.w * j.to_f64() / 6.0
+                b.panel_strip(slope, house.rect(x - 0.009, cells.y, 0.018, cells.h), 0.072, line)
+            }
+            for j in 1..12u64 {
+                let at_y = cells.y + cells.h * j.to_f64() / 12.0
+                let gap = if j == 6 { 0.044 } else { 0.016 }
+                b.panel_strip(slope, house.rect(cells.x, at_y - gap * 0.5, cells.w, gap), 0.074, line)
+            }
         }
     }
 }

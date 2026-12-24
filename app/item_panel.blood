@@ -41,7 +41,7 @@ fn App.catalogue_page(app: App, mut ui: Ui, mut c: Column, room: house.Space, gr
 }
 
 fn App.item_sizes(app: App, mut ui: Ui, mut c: Column, piece: house.Fitting) {
-    ui.heading_row(mut c, "Furniture size", if app.design.plan.metric { "50 mm step" } else { "2 in step" })
+    ui.heading_row(mut c, "Furniture size", if piece.article.is_solar_array() { "Whole panels" } else if app.design.plan.metric { "50 mm step" } else { "2 in step" })
     c.skip(6.0)
     for row in [(Field.ItemWidth, "Width"), (.ItemDepth, "Depth")] { app.size_row(mut ui, c.take(42.0, 7.0), row.1, row.0, .Piece(.Step { size: row.0, more: false }), .Piece(.Step { size: row.0, more: true })) }
     ui.button(c.take(41.0, 6.0), .Interior(.Piece(.UsualSize)), Button { title: "Restore catalogue size", icon: .Some(.Undo) })

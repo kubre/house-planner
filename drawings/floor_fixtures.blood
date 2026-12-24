@@ -67,11 +67,61 @@ fn Draft.draw_fitting(mut d: Draft, room: house.Space, item: house.Fitting, setu
         }
         .Wardrobe => d.edge(p, 0.0, h * 0.5, w, h * 0.5)
         .Refrigerator | .Washer | .Dryer => d.edge(p, 0.0, h * 0.85, w, h * 0.85)
-        .SolarPanels | .SolarHeater => d.edge(p, 0.0, 0.0, w, h)
+        .SolarPanels | .RaisedSolarPanels => {
+            let array = p.size.solar_array()
+            for i in 1..array.columns {
+                let x = w * i.to_f64() / array.columns.to_f64()
+                d.edge(p, x, 0.0, x, h)
+            }
+            for j in 1..array.rows {
+                let y = h * j.to_f64() / array.rows.to_f64()
+                d.edge(p, 0.0, y, w, y)
+            }
+            if item.article == .RaisedSolarPanels {
+                let frame = p.size.solar_frame()
+                for i in 0..frame.across + 1 { for j in 0..frame.along + 1 {
+                    d.rect(bounds.placed(frame.footing(i, j), turned), .Fixture)
+                } }
+            }
+        }
+        .SolarHeater => d.edge(p, 0.0, 0.0, w, h)
         _ if item.article.is_car() => {
             d.part(p, w * 0.12, h * 0.24, w * 0.76, h * 0.14)
             d.part(p, w * 0.12, h * 0.72, w * 0.76, h * 0.1)
         }
         _ => ()
+    }
+}
+
+fn Facade.solar_profile(mut f: Facade, room: house.Space, item: house.Fitting) {
+    let bounds = room.bounds.placed(item.bounds, room.facing())
+    let turn = (room.facing() + item.turn) % 4
+    let depth = f.view.depth(bounds)
+    if depth.end < f.view.cut { return }
+    let front = depth.start.max(f.view.cut)
+    let size = item.size()
+    let floor = floor_height(room.floor)
+    let high = floor + item.article.panel_height(size.depth)
+    let low = floor + item.article.panel_height(0.0)
+    let back = f.view.across(at(bounds, turn, 0.0, 0.0))
+    let toe = f.view.across(at(bounds, turn, 0.0, size.depth))
+    let frame = size.solar_frame()
+    if house.touches(back, toe) {
+        let span = f.view.reach(bounds)
+        f.frame(upright_rect(span, low, high), front, .Detail)
+        let array = size.solar_array()
+        for i in 1..array.columns { f.post(span.start + size.width * i.to_f64() / array.columns.to_f64(), low, high, front, .Detail) }
+        for j in 1..array.rows { f.level(span, low + (high - low) * j.to_f64() / array.rows.to_f64(), front, .Detail) }
+        for i in 0..frame.across + 1 { f.post(span.start + frame.x(i), floor, low, front, .Detail) }
+    } else {
+        for h in [0.0f64, 0.32] {
+            f.lines.push(FaceLine { a: house.point(back, h - high), b: house.point(toe, h - low), depth: front, layer: .Detail })
+        }
+        f.post(back, high - 0.32, high, front, .Detail)
+        f.post(toe, low - 0.32, low, front, .Detail)
+        for j in 0..frame.along + 1 {
+            let y = frame.y(j)
+            f.post(f.view.across(at(bounds, turn, 0.0, y)), floor, high - y * house.PANEL_PITCH - 0.32, front, .Detail)
+        }
     }
 }
