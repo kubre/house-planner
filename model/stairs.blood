@@ -131,13 +131,14 @@ fn Builder.stair_flight(mut b: Builder, p: house.Plan, s: house.Space, run: hous
         for i in 0..steps {
             let height = base + (i + 1).to_f64() * run.rise
             let y = if back { run.far + i.to_f64() * run.tread } else { run.near - i.to_f64() * run.tread }
-            b.block(x, y - 0.042, height - run.rise - 0.03, width, 0.084, run.rise, skins.riser)
+            let first = back && i == 0
+            b.block(x, y - 0.042, height - run.rise - (if first { 0.06 } else { 0.03 }), width, if first { 0.1 } else { 0.084 }, run.rise + (if first { 0.03 } else { 0.0 }), skins.riser)
             if i == run.risers - 1 { continue }
             let start = if back { y } else { y - run.tread }
-            b.block(x, start, height - 0.34, width, run.tread + 0.02, 0.3, SOFFIT)
-            let nose = if back { start - 0.037 } else { start + run.tread + 0.045 }
+            b.block(x, if back { start } else { start - 0.042 }, height - 0.34, width, run.tread + 0.042, 0.31, SOFFIT)
+            let nose = if back { start - 0.045 } else { start + run.tread + 0.045 }
             let sign = if back { 1.0 } else { -1.0 }
-            b.block(x, start - 0.037, height - 0.06, width, run.tread + 0.082, 0.082, skins.tread)
+            b.block(x, if back { nose } else { start - 0.037 }, height - 0.06, width, run.tread + 0.082, 0.082, skins.tread)
             b.tube(at(x, nose, height - 0.019), at(x + width, nose, height - 0.019), 0.041, skins.tread)
             b.sheet(x + 0.03, nose + sign * 0.106, height + 0.023, width - 0.06, 0.032, skins.edge)
         }

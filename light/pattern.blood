@@ -493,14 +493,14 @@ fn Finish.variation(f: Finish, p: simd<f32, 4>, corner: Option<simd<f32, 4>>) ->
         .Kota => tile_tone(x, y, corner, 1.8372703, 8) + cloud(x, y, [0.8, 3.1, 11.0, 0.0], [18.0, 11.0, 5.0, 0.0])
         .Terracotta => tile_tone(x, y, corner, 0.98425197, 16) + cloud(x, y, [4.6, 17.0, 0.0, 0.0], [18.0, 9.0, 0.0, 0.0])
         .Granite => {
-            let v = hash(whole(x * 110.0), whole(y * 110.0))
+            let v = hash(whole((x + z) * 110.0), whole((y + z) * 110.0))
             let fleck: f32 = match v & 7 { 0 => 44.0, 1 | 2 => -24.0, 3 => 18.0, _ => 0.0 }
-            fleck + cloud(x, y, [2.4, 15.0, 0.0, 0.0], [10.0, 26.0, 0.0, 0.0])
+            fleck + cloud(x + z, y + z, [2.4, 15.0, 0.0, 0.0], [10.0, 26.0, 0.0, 0.0])
         }
         .Herringbone => herringbone_tone(x, y)
         .Stone | .Chip => {
-            let a = (x * 71.0).to_i32()
-            let b = (y * 71.0).to_i32()
+            let a = ((x + z) * 71.0).to_i32()
+            let b = ((y + z) * 71.0).to_i32()
             let v = hash(a / 4, b / 4)
             if f == .Chip && (v & 15) < 2 && (a & 3) != 0 && (b & 3) != 0 { return if (v & 16) != 0 { -66.0 } else { 33.0 } }
             ((hash(a, b) & 7) - 4).to_f32()

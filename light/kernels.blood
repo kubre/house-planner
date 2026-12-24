@@ -552,12 +552,12 @@ inline float variation(uint f, float3 p, bool roomed, float2 corner) {
         case Kota: return tileTone(p.xy, corner, 1.8372703, 8) + cloud(p.xy, float4(0.8, 3.1, 11, 0), float4(18, 11, 5, 0));
         case Terracotta: return tileTone(p.xy, corner, 0.98425197, 16) + cloud(p.xy, float4(4.6, 17, 0, 0), float4(18, 9, 0, 0));
         case Granite: {
-            uint v = hash(whole(x * 110), whole(y * 110)) & 7;
-            return (v == 0 ? 44 : v < 3 ? -24 : v == 3 ? 18 : 0) + cloud(p.xy, float4(2.4, 15, 0, 0), float4(10, 26, 0, 0));
+            uint v = hash(whole((x + z) * 110), whole((y + z) * 110)) & 7;
+            return (v == 0 ? 44 : v < 3 ? -24 : v == 3 ? 18 : 0) + cloud(p.xy + z, float4(2.4, 15, 0, 0), float4(10, 26, 0, 0));
         }
         case Herringbone: return herringboneTone(x, y);
         case Stone: case Chip: {
-            int a = int(x * 71), b = int(y * 71);
+            int a = int((x + z) * 71), b = int((y + z) * 71);
             uint v = hash(a / 4, b / 4);
             if (f == Chip && (v & 15) < 2 && (a & 3) && (b & 3)) return v & 16 ? -66 : 33;
             return int(hash(a, b) & 7) - 4;

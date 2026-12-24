@@ -299,12 +299,12 @@ float variation(uint f, vec3 p, bool roomed, vec2 corner) {
         case Kota: return tileTone(p.xy, corner, 1.8372703, 8) + cloud(p.xy, vec4(0.8, 3.1, 11, 0), vec4(18, 11, 5, 0));
         case Terracotta: return tileTone(p.xy, corner, 0.98425197, 16) + cloud(p.xy, vec4(4.6, 17, 0, 0), vec4(18, 9, 0, 0));
         case Granite: {
-            uint speck = hash(whole(x * 110), whole(y * 110)) & 7;
-            return (speck == 0 ? 44 : speck < 3 ? -24 : speck == 3 ? 18 : 0) + cloud(p.xy, vec4(2.4, 15, 0, 0), vec4(10, 26, 0, 0));
+            uint speck = hash(whole((x + z) * 110), whole((y + z) * 110)) & 7;
+            return (speck == 0 ? 44 : speck < 3 ? -24 : speck == 3 ? 18 : 0) + cloud(p.xy + z, vec4(2.4, 15, 0, 0), vec4(10, 26, 0, 0));
         }
         case Herringbone: return herringboneTone(x, y);
         case Stone: case Chip: {
-            int a = int(x * 71), b = int(y * 71);
+            int a = int((x + z) * 71), b = int((y + z) * 71);
             uint speck = hash(a / 4, b / 4);
             if (f == Chip && (speck & 15) < 2 && (a & 3) != 0 && (b & 3) != 0) return (speck & 16) != 0 ? -66 : 33;
             return int(hash(a, b) & 7) - 4;

@@ -220,11 +220,13 @@ fn Plan.add_beams(p: Plan, mut frame: Frame, upright: bool, axis: f64) {
         for below in p.spaces {
             if below.floor != 0 || (!below.is_enclosed() && below.kind != .Stairs) { continue }
             let r = below.bounds
+            let core = r
             if below.kind == .Stairs {
                 let run = p.stair_run(below)
-                r = r.placed(rect(run.clear.x, run.clear.y, run.clear.w, run.near - run.clear.y).inset(mm(230.0)), below.facing())
+                core = r.placed(rect(run.clear.x, run.clear.y, run.clear.w, run.near - run.clear.y).inset(mm(230.0)), below.facing())
+                r = r.placed(rect(0.0, 0.0, run.width, run.near), below.facing())
             }
-            let across = if upright { r.across() } else { r.along() }
+            let across = if upright { core.across() } else { core.along() }
             if at + width <= across.start + EPSILON || at >= across.end - EPSILON { continue }
             exclude_span(mut open, if upright { r.along() } else { r.across() })
         }
