@@ -35,6 +35,7 @@ fn Builder.storey(mut b: Builder, p: house.Plan, frame: house.Frame, picture: Pi
         if s.floor != t.level || (t.only is .Some(id) && id != s.id) { continue }
         b.enter(p, s, floor)
         let is_stairs = s.kind == .Stairs
+        let above: Option<u64> = if is_stairs { p.flight(s, .Above) } else { .None }
         if !is_stairs || p.flight(s, .Below) is .None { b.floor_surface(p, s, t.slab) }
         let set = p.fittings(s)
         let mounts = Mounts {}
@@ -48,13 +49,14 @@ fn Builder.storey(mut b: Builder, p: house.Plan, frame: house.Frame, picture: Pi
             mounts = mounts_of(s, walls, set)
             b.inner_walls(p, picture, s, walls, mut mounts, floor)
             b.wall_devices(s, points, walls, mounts, floor)
+            if above is .Some(i) && whole { b.stairwell_trim(p, frame, s, p.spaces[i], walls, floor) }
         }
         let size = s.bounds.size(s.facing())
-        let open_above = is_stairs && b.stairs(p, s, floor, t.lower_shown, picture.scope is .Above { .. })
-        if s.is_enclosed() && (whole || !is_stairs) {
+        if is_stairs { b.stairs(p, s, floor, t.lower_shown, picture.scope is .Above { .. }, above) }
+        if s.is_enclosed() && (whole || !is_stairs) && above is .None {
             b.at = Placement.of(s.bounds, s.facing(), floor)
             b.mark(.Ceiling { room: s.id })
-            if open_above { b.stairwell_trim(s, size.width, size.depth, p.stair_run(s).folded) } else { b.ceiling(s, size.width, size.depth, points) }
+            b.ceiling(s, size.width, size.depth, points)
         }
         if !is_stairs && (picture.furniture || t.only is .Some(_)) { b.furnish(p, s, set, mounts, floor) }
     }
@@ -74,13 +76,15 @@ fn Builder.exterior(mut b: Builder, p: house.Plan, frame: house.Frame, roof: Top
             b.furnish(p, s, p.fittings(s), Mounts {}, floor)
             continue
         }
-        let up = p.flight(s, .Above) is .Some(_)
+        let above = p.flight(s, .Above)
+        let up = above is .Some(_)
         let down = p.flight(s, .Below) is .Some(_)
         if !down { b.floor_surface(p, s, slab) }
         b.at = Placement.of(s.bounds, s.facing(), floor)
         b.mark(.Stairs { room: s.id })
-        if down { b.stair_landing(p.stair_run(s), !up && s.railing != .Omitted, stair_skins(p.floor_of(s)).landing) }
-        if up || !down { b.stair_flight(p, s, p.stair_run(s), 0.0, b.storey_height) }
+        let run = p.stair_run(s)
+        if down { b.stair_landing(p, s, run, up) }
+        if up || !down { b.stair_flight(p, s, run, 0.0, b.storey_height, above is .Some(i) && p.spaces[i].wall_free) }
     }
     let entry = p.front_entry()
     let lower_roofs = p.lower_roofs()

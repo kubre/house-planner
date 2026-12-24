@@ -2,7 +2,8 @@ namespace model
 
 const WINDOW_FRAME: Skin = Skin { colour: 0x52483f, finish: .Brushed }
 const JOINERY: Skin = Skin { colour: 0xb78558, finish: .Varnish }
-const PLINTH: Skin = Skin { colour: 0xe4d4bd, finish: .Enamel }
+const INTERIOR_TRIM: Skin = Skin { colour: JOINERY.colour, finish: .Timber }
+const PLINTH: Skin = Skin { colour: 0xe4d4bd }
 const CORNICE: Skin = Skin { colour: 0xe6dece, finish: .Plaster }
 const CUT_EDGE: Skin = Skin { colour: 0xd3c0a7 }
 
@@ -73,10 +74,10 @@ fn Builder.wall_piece(mut b: Builder, run: house.Span, wall_length: f64, height:
         else { b.block(x, back, height, w.width, depth, 0.066, CUT_EDGE) }
     }
     if b.cut is .Open {
-        b.block(x - 0.12, back, low - 0.104, w.width + 0.24, depth + 0.157, 0.128, skin(0xe4c8ac, .Varnish))
+        b.block(x - 0.12, back, low - 0.104, w.width + 0.24, depth + 0.157, 0.128, skin(0xe4c8ac, .Timber))
     } else {
-        b.front_panel(x - 0.12, back, low - 0.104, w.width + 0.24, depth + 0.157, 0.128, skin(0xe4c8ac, .Varnish), 0.042)
-        b.block(x - 0.05, 0.144, low - 0.182, w.width + 0.1, 0.092, 0.082, JOINERY)
+        b.front_panel(x - 0.12, back, low - 0.104, w.width + 0.24, depth + 0.157, 0.128, skin(0xe4c8ac, .Timber), 0.042)
+        b.block(x - 0.05, 0.144, low - 0.182, w.width + 0.1, 0.092, 0.082, INTERIOR_TRIM)
     }
     let plane = 0.145 - depth * 0.5
     if !b.cut.is_whole() || w.frosted { b.block(x, plane - 0.042, low, w.width, 0.084, high - low, skin(if w.frosted { 0xc6d6d5 } else { 0xaed0d7 }, .Glass)) }
@@ -145,7 +146,7 @@ fn Builder.window_cover(mut b: Builder, window: house.Window, top: f64, palette:
             for i in 0..count.to_u64() {
                 let z = sill + step * i.to_f64() + 0.043
                 if z > top { break }
-                b.block(x, 0.142, z, w, 0.12, 0.061, skin(JOINERY.colour, .Timber))
+                b.block(x, 0.142, z, w, 0.12, 0.061, INTERIOR_TRIM)
             }
             for part in [0.15f64, 0.85] { b.block(x + part * w, 0.243, sill, 0.024, 0.028, top - sill, WINDOW_FRAME) }
         }
@@ -197,8 +198,8 @@ fn Builder.door_frame(mut b: Builder, gap: house.Span, s: Skin, kind: house.Door
     if kind is .OpenPassage | .Sectional { return }
     if kind == .Archway { return b.arch(start, width, height, s) }
     if depth > 0.145 {
-        for x in [start - 0.05, end - 0.05] { b.block(x, 0.145 - depth, 0.0, 0.1, depth - 0.145, height.min(lintel), JOINERY) }
-        if height > lintel { b.block(start, 0.145 - depth, lintel - 0.03, width, depth - 0.145, 0.03, JOINERY) }
+        for x in [start - 0.05, end - 0.05] { b.block(x, 0.145 - depth, 0.0, 0.1, depth - 0.145, height.min(lintel), INTERIOR_TRIM) }
+        if height > lintel { b.block(start, 0.145 - depth, lintel - 0.03, width, depth - 0.145, 0.03, INTERIOR_TRIM) }
     }
     if kind == .PocketDoor {
         for x in [start - 0.185, end - 0.055] {
@@ -214,14 +215,14 @@ fn Builder.door_frame(mut b: Builder, gap: house.Span, s: Skin, kind: house.Door
     }
     for right in [false, true] {
         let x = if right { end - 0.05 } else { start - 0.19 }
-        b.front_panel(x, 0.0, 0.0, 0.24, 0.186, height.min(lintel + 0.17), JOINERY)
+        b.front_panel(x, 0.0, 0.0, 0.24, 0.186, height.min(lintel + 0.17), INTERIOR_TRIM)
         b.front_panel(x + 0.032, 0.0, 0.03, 0.176, 0.231, (height - 0.03).min(lintel + 0.027), skin(0xd5aa7e, .Timber))
     }
     if height > lintel + 0.22 {
-        b.front_panel(start - 0.19, 0.0, lintel - 0.03, width + 0.38, 0.19, 0.25, JOINERY)
+        b.front_panel(start - 0.19, 0.0, lintel - 0.03, width + 0.38, 0.19, 0.25, INTERIOR_TRIM)
         b.front_panel(start - 0.16, 0.0, lintel + 0.027, width + 0.32, 0.231, 0.166, skin(0xd7ad85, .Timber))
     }
-    b.block(start, 0.0, 0.015, width, 0.17, 0.03, skin(0xc59d72, .Varnish))
+    b.block(start, 0.0, 0.015, width, 0.17, 0.03, skin(0xc59d72, .Timber))
 }
 
 fn Builder.picture_oval(mut b: Builder, x: f64, y: f64, z: f64, across: f64, up: f64, lean: f64, colour: u32) { b.disc(x, y, z, across, up, lean, skin(colour, .Paper)) }

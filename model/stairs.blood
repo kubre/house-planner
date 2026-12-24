@@ -1,11 +1,13 @@
 namespace model
 
-const TREAD: Skin = Skin { colour: 0xab6c3c, finish: .Varnish }
+const TREAD: Skin = Skin { colour: 0xab6c3c, finish: .Timber }
 const NOSING: Skin = Skin { colour: 0xe7c393, finish: .Timber }
 const RAIL: Skin = Skin { colour: 0x3d3834, finish: .Brushed }
 const SOFFIT: Skin = Skin { colour: 0xeee3ce, finish: .Plaster }
 
 const STAIR_CUT: f64 = 3.6
+const FLIGHT_GAP: f64 = 0.055
+const POST_INSET: f64 = 0.092
 
 @derive(Copy)
 struct StairSkins { tread: Skin, riser: Skin, edge: Skin, landing: Skin }
@@ -29,11 +31,16 @@ fn Builder.balustrade(mut b: Builder, f: Flight, run: house.StairRun) {
         let foot = f.at_step(run, i, 0.0)
         let end = i == 0 || i == last
         let r = if end { 0.048 } else { 0.023 }
-        b.loft([ring(foot.x, foot.y, foot.z - 0.035, r, r), ring(foot.x, foot.y, foot.z + 3.0, r, r)], RAIL, 8)
+        b.cylinder(foot.x, foot.y, foot.z - 0.035, r, 3.035, RAIL)
         if end { b.cylinder(foot.x, foot.y, foot.z, 0.091, 0.065, RAIL) }
     }
     b.tube(f.at_step(run, 0, 2.92), f.at_step(run, last, 2.92), 0.069, RAIL)
-    b.tube(f.at_step(run, 0, 3.0), f.at_step(run, last, 3.0), 0.086, TREAD)
+    let start = f.at_step(run, 0, 3.0)
+    let finish = f.at_step(run, last, 3.0)
+    let overhang = 0.1 / run.rise.hypot(run.tread)
+    let extension = (if f.to > f.from { run.tread } else { -run.tread }) * overhang
+    let lift = run.rise * overhang
+    b.tube(at(f.x, start.y - extension, start.z - lift), at(f.x, finish.y + extension, finish.z + lift), 0.086, TREAD)
     for rail in [0.93f64, 1.86] { b.tube(f.at_step(run, 0, rail), f.at_step(run, last, rail), 0.024, RAIL) }
 }
 
@@ -82,7 +89,7 @@ fn Builder.handrail(mut b: Builder, from: Spot, to: Spot) {
         let y = from.y + (to.y - from.y) * part
         let end = i == 0 || i == count
         b.cylinder(x, y, from.z, if end { 0.048 } else { 0.023 }, 3.0, RAIL)
-        if end { b.cylinder(x, y, from.z, 0.105, 0.071, RAIL) }
+        if end { b.cylinder(x, y, from.z, 0.085, 0.071, RAIL) }
     }
     b.tube(at(from.x, from.y, from.z + 3.0), at(to.x, to.y, to.z + 3.0), 0.086, TREAD)
     for rail in [0.93f64, 1.86] { b.tube(at(from.x, from.y, from.z + rail), at(to.x, to.y, to.z + rail), 0.024, RAIL) }
@@ -93,18 +100,49 @@ fn Builder.landing(mut b: Builder, y: f64, w: f64, d: f64, surface: Skin) {
     b.block(0.01, y, 0.0, w - 0.02, d, 0.026, surface)
 }
 
-fn Builder.stair_landing(mut b: Builder, run: house.StairRun, guard: bool, surface: Skin) {
+fn Builder.stair_landing(mut b: Builder, p: house.Plan, s: house.Space, run: house.StairRun, up: bool) {
+    let surface = stair_skins(p.floor_of(s)).landing
     b.landing(run.near, run.width, run.depth - run.near, surface)
     if !run.folded { b.landing(0.0, run.width, run.far, surface) }
-    if !guard { return }
-    let left = run.clear.x + (if run.right_first { run.flight } else { 0.0 })
-    b.block(left, run.near - 0.04, 0.0, 0.075, 0.09, 3.0, RAIL)
-    b.block(left, run.near - 0.11, 2.97, run.flight, 0.15, 0.12, TREAD)
-    let count = (run.flight / 0.47).ceil()
-    for i in 1..count.to_u64() + 1 { b.block(left + (run.flight - 0.05) * i.to_f64() / count, run.near - 0.067, 0.0, 0.04, 0.05, 3.0, RAIL) }
+    if s.railing == .Omitted { return }
+    let y = run.near + 0.09
+    let left = run.clear.x
+    let right = run.clear.right()
+    if s.wall_free {
+        let start = if run.folded { 0.0 } else { run.far }
+        let opening = house.rect(0.0, start, run.width, y - start)
+        for deck in p.spaces {
+            if deck.floor != s.floor || !deck.kind.is_deck() { continue }
+            let r = local_rect(s.bounds, deck.bounds, s.facing())
+            let .Some(edge) = opening.shared_wall(r) else { continue }
+            if edge.side.upright() {
+                let span = opening.along().meet(r.along())
+                let x = if edge.side == .Left { -0.09 } else { run.width + 0.09 }
+                b.handrail(at(x, span.start, 0.0), at(x, span.end, 0.0))
+                if house.touches(span.end, y) {
+                    if edge.side == .Left { left = x } else { right = x }
+                }
+            } else if edge.side == .Back && run.folded {
+                let span = opening.across().meet(r.across())
+                b.handrail(at(span.start, -0.09, 0.0), at(span.end, -0.09, 0.0))
+            }
+        }
+    }
+    if up { return }
+    if run.folded {
+        let offset = FLIGHT_GAP + POST_INSET
+        let joint = run.clear.mid_x() + (if run.right_first { -offset } else { offset })
+        if run.right_first { left = joint } else { right = joint }
+        b.ball(joint, y, 3.0, 0.1, 0.1, 0.1, TREAD, 20)
+    }
+    let width = right - left
+    b.block(left, y - 0.045, 0.0, 0.075, 0.09, 3.0, RAIL)
+    b.tube(at(left, y, 3.0), at(right, y, 3.0), 0.086, TREAD)
+    let count = (width / 0.47).ceil()
+    for i in 1..count.to_u64() + 1 { b.block(left + (width - 0.05) * i.to_f64() / count, y - 0.025, 0.0, 0.04, 0.05, 3.0, RAIL) }
 }
 
-fn Builder.stair_flight(mut b: Builder, p: house.Plan, s: house.Space, run: house.StairRun, z: f64, limit: f64) {
+fn Builder.stair_flight(mut b: Builder, p: house.Plan, s: house.Space, run: house.StairRun, z: f64, limit: f64, open_top: bool) {
     let rails = flight_rails(p, s, run)
     let skins = stair_skins(p.floor_of(s))
     let clear = run.clear
@@ -115,17 +153,18 @@ fn Builder.stair_flight(mut b: Builder, p: house.Plan, s: house.Space, run: hous
         b.block(clear.x, run.far - 0.085, z + half + 0.022, clear.w, 0.042, 0.008, skins.edge)
         if s.wall_free && s.railing != .Omitted {
             let back = clear.y + 0.09
-            b.handrail(at(clear.x + 0.09, run.far, z + half), at(clear.x + 0.09, back, z + half))
+            let front = run.far - 0.14
+            b.handrail(at(clear.x + 0.09, front, z + half), at(clear.x + 0.09, back, z + half))
             b.handrail(at(clear.x + 0.09, back, z + half), at(clear.right() - 0.09, back, z + half))
-            b.handrail(at(clear.right() - 0.09, back, z + half), at(clear.right() - 0.09, run.far, z + half))
+            b.handrail(at(clear.right() - 0.09, back, z + half), at(clear.right() - 0.09, front, z + half))
         }
     }
     let flights: u64 = if run.folded { 2 } else { 1 }
     for k in 0..flights {
         let back = k == 1
         let right = run.folded && back != run.right_first
-        let x = clear.x + (if right { run.flight + 0.055 } else { 0.0 })
-        let width = run.flight - (if run.folded { 0.055 } else { 0.0 })
+        let x = clear.x + (if right { run.flight + FLIGHT_GAP } else { 0.0 })
+        let width = run.flight - (if run.folded { FLIGHT_GAP } else { 0.0 })
         let base = z + (if back { half } else { 0.0 })
         let steps = std.num.min(((limit - base) / run.rise + house.EPSILON).floor().max(0.0).to_i32(), run.risers)
         for i in 0..steps {
@@ -146,16 +185,16 @@ fn Builder.stair_flight(mut b: Builder, p: house.Plan, s: house.Space, run: hous
         for k in 0..2u64 {
             let inner = run.folded && (k == 1) != right
             let wall = if k == 0 { x } else { x + width }
-            let railing = if inner { rails.inner } else { rails.outer[k] }
-            let inset = if railing { 0.092 } else { 0.2 }
+            let railing = if inner { rails.inner } else { rails.outer[k] || (open_top && rails.on_walls && (back || !run.folded)) }
+            let inset = if railing { POST_INSET } else { 0.2 }
             let f = Flight { x: if k == 0 { wall + inset } else { wall - inset }, from: if back { run.far } else { run.near }, to: if back { run.near } else { run.far }, z: base + run.rise, steps }
             if railing { b.balustrade(f, run) } else if rails.on_walls && b.cut.is_whole() { b.wall_handrail(f, run, wall) }
         }
     }
 }
 
-fn Builder.stairs(mut b: Builder, p: house.Plan, s: house.Space, floor: f64, lower_shown: bool, overhead: bool) -> bool {
-    let up = p.flight(s, .Above) is .Some(_)
+fn Builder.stairs(mut b: Builder, p: house.Plan, s: house.Space, floor: f64, lower_shown: bool, overhead: bool, above: Option<u64>) {
+    let up = above is .Some(_)
     let below = p.flight(s, .Below)
     let down = below is .Some(_)
     let run = p.stair_run(s)
@@ -174,7 +213,7 @@ fn Builder.stairs(mut b: Builder, p: house.Plan, s: house.Space, floor: f64, low
             for x in [0.0f64, w - 0.08] { b.block(x, 0.0, -deep, 0.08, d, deep, skin(0xbdb3a8)) }
             for y in [0.0f64, d - 0.08] { b.block(0.0, y, -deep, w, 0.08, deep, skin(0xc7bcac)) }
         }
-        if !lower_shown && below is .Some(k) { b.stair_flight(p, p.spaces[k], p.stair_run(p.spaces[k]), -p.storey_height(s.floor - 1), 0.0) }
+        if !lower_shown && below is .Some(k) { b.stair_flight(p, p.spaces[k], p.stair_run(p.spaces[k]), -p.storey_height(s.floor - 1), 0.0, s.wall_free) }
         b.layer = .Visible
         if overhead {
             let c = run.clear
@@ -184,8 +223,11 @@ fn Builder.stairs(mut b: Builder, p: house.Plan, s: house.Space, floor: f64, low
             b.sheet(c.x, 0.0, 0.0, c.w, c.y, s)
             b.sheet(c.x, c.bottom(), 0.0, c.w, d - c.bottom(), s)
         }
-        b.stair_landing(run, !up && s.railing != .Omitted, stair_skins(p.floor_of(s)).landing)
+        b.stair_landing(p, s, run, up)
     }
-    if up || !down { b.stair_flight(p, s, run, 0.0, if b.cut is .Open && !overhead { if run.folded { 0.5 * b.storey_height } else { STAIR_CUT } } else { b.storey_height }) }
-    up
+    if up || !down {
+        let cut = if run.folded { 0.5 * b.storey_height } else { STAIR_CUT }
+        let limit = if b.cut is .Open && !overhead { cut } else { b.storey_height }
+        b.stair_flight(p, s, run, 0.0, limit, above is .Some(i) && p.spaces[i].wall_free)
+    }
 }

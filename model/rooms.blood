@@ -240,27 +240,49 @@ fn Builder.wall_tiles(mut b: Builder, run: house.Span, window: Option<house.Wind
     } else { b.tiles(run.start, 0.147, 0.39, run.length(), top - 0.39, d) }
 }
 
-fn Builder.stairwell_trim(mut b: Builder, s: house.Space, w: f64, d: f64, folded: bool) {
-    let paint = skin(s.decor.paint_color(), .Plaster)
-    if folded {
-        let glow = skin(0xffedc2, .Lamp)
-        let width = (w - 0.94).min(4.4)
-        let left = (w - width) * 0.5
-        let lift = (b.storey_height - house.STOREY_HEIGHT).max(-0.2)
-        b.block(left, 0.162, 7.8 + lift, width, 0.082, 5.62, skin(0x76533e, .Varnish))
-        let count = (width / 0.168).ceil()
-        for i in 0..count.to_u64() { b.block(left + i.to_f64() * width / count, 0.217, 7.8 + lift, width / count - 0.039, 0.096, 5.62, JOINERY) }
-        b.block(w * 0.5 - 0.055, 0.308, 8.46 + lift, 0.11, 0.11, 3.87, WINDOW_FRAME)
-        b.block(w * 0.5 - 0.03, 0.413, 8.56 + lift, 0.06, 0.074, 3.66, glow)
-        for side in [-0.52f64, 0.52] {
-            b.block(w * 0.5 + side - 0.055, 0.308, 9.12 + lift, 0.11, 0.11, 2.55, WINDOW_FRAME)
-            b.block(w * 0.5 + side - 0.03, 0.413, 9.2 + lift, 0.06, 0.074, 2.39, glow)
+fn Builder.stairwell_trim(mut b: Builder, p: house.Plan, frame: house.Frame, s: house.Space, above: house.Space, walls: [house.Wall; 4], floor: f64) {
+    for side in house.SIDES {
+        let wall = walls[side.index()]
+        b.at = Placement.of(s.bounds, side.index(), floor)
+        b.mark(.Wall { room: s.id, side })
+        let length = s.bounds.wall_length(side)
+        let paint = wall_skin(s.decor, side)
+        for piece in wall.pieces(house.span(0.0, length)) {
+            b.wall_face(piece.at, piece.depth, b.ceiling_height(), b.storey_height, paint)
+            b.sheet(piece.at.start, 0.0, b.storey_height, piece.at.length(), piece.depth, paint)
         }
     }
-    for x in [0.146f64, w - 0.146] {
-        b.panel(at(x, 0.0, b.ceiling_height()), at(x, d, b.ceiling_height()), at(x, d, b.storey_height), at(x, 0.0, b.storey_height), paint)
+    let facing = s.facing()
+    let size = s.bounds.size(facing)
+    if !s.stair.is_folded(size.width, size.depth) || !above.is_enclosed() { return }
+    let back = walls[facing]
+    if back.window is .Some(_) || !back.doors.is_empty() { return }
+    let upper = p.walls(above, .None, true)
+    let support = upper[facing]
+    if support.window is .Some(_) || !support.doors.is_empty() || support.depth != back.depth { return }
+    let w = size.width
+    let width = (w - 0.94).min(4.4)
+    for column in frame.columns {
+        if column.storeys <= s.floor { continue }
+        let r = local_rect(s.bounds, column.bounds, facing)
+        if r.y > back.depth + 0.4 || r.bottom() <= back.depth { continue }
+        width = width.min(2.0 * (r.mid_x() - w * 0.5).abs() - r.w - 0.1)
     }
-    for y in [0.146f64, d - 0.146] { b.wall_face(house.span(0.0, w), y, b.ceiling_height(), b.storey_height, paint) }
+    if width < 1.4 { return }
+    b.at = Placement.of(s.bounds, facing, floor).moved(0.0, back.depth - 0.085)
+    b.mark(.Ceiling { room: s.id })
+    let glow = skin(0xffedc2, .Lamp)
+    let left = (w - width) * 0.5
+    let lift = (b.storey_height - house.STOREY_HEIGHT).max(-0.2)
+    b.block(left, 0.085, 7.8 + lift, width, 0.159, 5.62, skin(0x76533e, .Timber))
+    let count = (width / 0.168).ceil()
+    for i in 0..count.to_u64() { b.block(left + i.to_f64() * width / count, 0.217, 7.8 + lift, width / count - 0.039, 0.096, 5.62, INTERIOR_TRIM) }
+    b.block(w * 0.5 - 0.055, 0.308, 8.46 + lift, 0.11, 0.11, 3.87, WINDOW_FRAME)
+    b.block(w * 0.5 - 0.03, 0.413, 8.56 + lift, 0.06, 0.074, 3.66, glow)
+    for side in [-0.52f64, 0.52] {
+        b.block(w * 0.5 + side - 0.055, 0.308, 9.12 + lift, 0.11, 0.11, 2.55, WINDOW_FRAME)
+        b.block(w * 0.5 + side - 0.03, 0.413, 9.2 + lift, 0.06, 0.074, 2.39, glow)
+    }
 }
 
 fn Builder.ceiling(mut b: Builder, s: house.Space, w: f64, d: f64, points: [house.ElectricalPoint]) {
