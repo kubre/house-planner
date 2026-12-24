@@ -112,6 +112,7 @@ pub fn Locale.floors(locale: Locale) -> [Flooring; 13] {
 fn Kind.is_wet(kind: Kind) -> bool { kind is .Bath | .Utility }
 
 pub fn Palette.floor(palette: Palette, kind: Kind, locale: Locale) -> Flooring {
+    if kind == .Garage { return .Standard }
     if kind.is_wet() { return match palette { .Natural | .Terracotta => .Limestone, .Sage | .Walnut => .Marble, .Indigo | .Graphite => .Terrazzo } }
     match locale {
         .India => match palette { .Natural | .Sage | .Walnut => .Vitrified, .Indigo => .Marble, .Terracotta => .Terracotta, .Graphite => .Kota }
