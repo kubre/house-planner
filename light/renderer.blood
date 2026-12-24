@@ -209,7 +209,8 @@ pub fn Renderer.advance(mut r: Renderer, budget: f32) -> Progress needs { std.ta
     }
     if r.crew.helpers > 0 { return r.advance_shared(now) }
     let done = !busy && r.stage == .Rest && !r.stale() && !r.renewed && r.pass >= r.limits.passes
-    let pause = if busy || done || now >= r.changed + QUIET { 0.0 } else { (r.changed + QUIET - now).to_f32() * 1e-6 }
+    let waits = r.chip.event != 0 && !busy && !done && !Graphics.is_complete()
+    let pause = if waits { 50.0 } else if busy || done || now >= r.changed + QUIET { 0.0 } else { (r.changed + QUIET - now).to_f32() * 1e-6 }
     Progress { fresh, done, part: if r.live { 0.0 } else { (r.pass.to_f32() / r.limits.passes.to_f32()).at_most(1.0) }, pause }
 }
 

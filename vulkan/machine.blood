@@ -57,6 +57,7 @@ enum Item { Vacant, Store(Buffer), Structure(Solid), Commands(Recorder) }
 struct Retired { item: Item, order: u64 }
 
 struct Machine {
+    owner: Device = Device {}
     instance: u64 = 0
     device: u64 = 0
     queue: u64 = 0
@@ -72,7 +73,9 @@ struct Machine {
     layout: u64 = 0
     clock: u64 = 0
     cache: PipelineCache = PipelineCache {}
-    pipelines: [u64; 22] = [0; 22]
+    rays: u64 = 0
+    film: u64 = 0
+    programs: u64 = 0
     order: u64 = 0
     items: Vec<Item> = []
     spare: Vec<Recorder> = []
@@ -88,7 +91,7 @@ fn Machine.close(mut m: Machine) needs { Host, std.Unsafe } {
         for item in std.mem.take(mut m.items) { m.destroy(item) }
         for old in std.mem.take(mut m.retired) { m.destroy(old.item) }
         for r in std.mem.take(mut m.spare) { m.destroy(.Commands(r)) }
-        for pipeline in m.pipelines { Calls.tell_three(m.calls.destroy_pipeline, m.device, pipeline, 0) }
+        for kernel in 0..KERNELS { Calls.tell_three(m.calls.destroy_pipeline, m.device, read<u64>(m.programs + 8 * kernel), 0) }
         Calls.tell_three(m.calls.destroy_cache, m.device, m.cache.handle, 0)
         Calls.tell_three(m.calls.destroy_layout, m.device, m.layout, 0)
         Calls.tell_three(m.calls.destroy_set_layout, m.device, m.set_layout, 0)
@@ -96,6 +99,7 @@ fn Machine.close(mut m: Machine) needs { Host, std.Unsafe } {
         Calls.tell_two(m.calls.destroy, m.device, 0)
     }
     if m.instance != 0 { Calls.tell_two(m.asks.destroy, m.instance, 0) }
+    System.free(m.programs)
     System.free(m.paper.base)
     m = Machine {}
 }
@@ -248,6 +252,7 @@ fn Machine.fence(mut m: Machine, r: Recorder, from: u64, to: u64, before: u32, a
 }
 
 fn Machine.begin(mut m: Machine) -> u64 needs { Host, std.Unsafe } {
+    m.owner.set_word(DRAWN, 1)
     m.trial.resume()
     if m.lost { return 0 }
     m.sweep()
@@ -374,7 +379,7 @@ fn Machine.give(mut m: Machine, work: u64, index: u64, words: [u32]) needs { Hos
 
 fn Machine.choose_kernel(mut m: Machine, r: Recorder, kernel: u64, width: u64, height: u64) needs { Host, std.Unsafe } {
     m.paper.used = 0
-    Calls.tell_three(m.calls.choose, r.commands, 1, m.pipelines[kernel])
+    Calls.tell_three(m.calls.choose, r.commands, 1, read<u64>(m.programs + 8 * kernel))
     let sets = m.paper.put<u64>(r.set)
     Calls.tell_eight(m.calls.give, r.commands, 1, m.layout, 0, 1, sets, 3, m.paper.put<[u32; 3]>(r.offsets))
     Calls.tell_six(m.calls.push, r.commands, m.layout, COMPUTE_STAGE.to_u64(), 0, 8, m.paper.put<[u32; 2]>([width.to_u32(), height.to_u32()]))
@@ -437,7 +442,7 @@ fn Machine.outcome(mut m: Machine, work: u64, milliseconds: u64) -> light.Outcom
     }
     m.items[work - FIRST_HANDLE] = .Vacant
     m.spare.push(r)
-    m.trial.finish_one()
+    if m.owner.has(COMPLETE) { m.trial.finish_one() }
     for item in m.items {
         if item is .Store(b) {
             if b.cached && b.contents != 0 { let _ = Calls.ask_three(m.calls.invalidate, m.device, 1, m.paper.put<MappedRange>(MappedRange { memory: b.memory })) }

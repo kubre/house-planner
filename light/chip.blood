@@ -17,6 +17,7 @@ const METERED: u64 = 16_000
 const HELD_PICTURES: f32 = 9.0
 const FIRST_STILL: f32 = 0.18
 const PAUSE: u64 = 50_000_000
+const LIVE_SPAN: u64 = 1_000_000_000
 const DESK_SIZE: u64 = 560
 const PLANE_LISTS: u64 = 65_536
 const PLANES_PER_FOOT: f32 = 487.3
@@ -566,7 +567,7 @@ fn Renderer.uses_chip(mut r: Renderer) -> bool needs { Graphics } {
     for handle in std.mem.take(mut r.chip.retired) { Graphics.release(handle) }
     if r.chip.lost || r.duty.helps { return false }
     if r.chip.event != 0 { return true }
-    if r.stage != .Rest || (r.chip.faces is .None && r.chip.still.structure == 0) || (r.limits.live == 0.0 && !Graphics.is_begun()) || !Graphics.is_ready() { return false }
+    if r.stage != .Rest || (r.chip.faces is .None && r.chip.still.structure == 0) || (r.limits.live == 0.0 && !(Graphics.is_begun() && Graphics.is_complete())) || !Graphics.is_ready() { return false }
     r.chip.event = Graphics.event()
     r.chip.fit(.Desk, DESK_SIZE)
     if r.chip.event == 0 || r.chip.lost {
@@ -613,7 +614,12 @@ fn Renderer.advance_chip(mut r: Renderer, now: u64, deadline: u64) -> bool needs
         r.changed = now
         r.renewed = false
         r.held = 0
-        r.start_on_chip(live, now)
+        r.start_on_chip(live || !Graphics.is_complete(), now)
+        return true
+    }
+    if !Graphics.is_complete() {
+        if r.live && r.chip.begun && now - r.changed > LIVE_SPAN { return false }
+        r.start_on_chip(true, now)
         return true
     }
     if r.takes_quality(r.pass, r.live) {

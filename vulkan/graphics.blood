@@ -10,6 +10,8 @@ pub layer light.Graphics.Vulkan(move d: Device): light.Graphics needs { Host, st
         d.is_opened() && d.word(MACHINE) != 0 && !std.hot.with_box<Machine, bool>(d.word(MACHINE), { m => m.lost })
     }
 
+    fn is_complete() -> bool { d.has(COMPLETE) }
+
     fn event() -> u64 { EVENT }
 
     fn reserve(size: u64, storage: light.Storage) -> light.Store { std.hot.with_box_mut<Machine, light.Store>(d.word(MACHINE), { mut m => m.reserve(size, storage) }) }

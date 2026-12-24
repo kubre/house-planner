@@ -1,18 +1,20 @@
 namespace vulkan
 
-const BLOCK: u64 = 256
+const BLOCK: u64 = 384
 const HELD: u64 = 32
 const READY: u64 = 64
 const STOP: u64 = 128
 const ATTRIBUTES: u64 = 192
+const MOVING: u64 = 256
+const COMPLETE: u64 = 320
 const STACK: u64 = 8_388_608
 const PAPER: u64 = 65_536
 const KERNELS: u64 = 22
-const WORKERS: u64 = 4
+const WORKERS: u64 = 5
 const TRIAL_STARTS: u64 = 2
 const TRIAL_PAUSE: u64 = 16
 const TRIAL_PICTURES: u64 = 60
-const ORDER: [u64; 22] = [1, 2, 5, 6, 0, 21, 8, 3, 7, 10, 11, 15, 16, 19, 17, 18, 20, 9, 4, 12, 13, 14]
+const STILL: [u64; 4] = [1, 7, 10, 15]
 const TRACING: [u64; 5] = [0, 1, 2, 5, 6]
 const LINEAR: [u64; 8] = [0, 4, 5, 10, 11, 12, 13, 14]
 const GROUP: u32 = 8
@@ -38,17 +40,19 @@ const MACHINE: u64 = 1
 const OPENED: u64 = 2
 const CACHE: u64 = 3
 const BEGUN: u64 = 12
+const DRAWN: u64 = 13
 
-pub fn Device.open(cache: str = "") -> Device needs { Host, std.Unsafe } {
+pub fn Device.open(cache: str = "") -> Device needs { Host, std.Unsafe, std.sys.Fs } {
     let block = System.zeroed(1, BLOCK)
     if block == 0 { return Device {} }
     let d = Device { block }
     d.set_word(CACHE, std.hot.box_new_shared<str>(cache.clone()))
     let _ = System.prepare_signal(block + HELD, 0, 1)
     let _ = System.prepare_signal(block + READY, 0, 0)
-    let _ = System.prepare_signal(block + STOP, 0, 0)
+    for signal in [STOP, MOVING, COMPLETE] { let _ = System.prepare_signal(block + signal, 0, 0) }
     let _ = System.prepare_thread(block + ATTRIBUTES)
     let _ = System.give_stack(block + ATTRIBUTES, STACK)
+    if !has_programs(std.sys.Fs.read(cache) ?? []) { d.begin() }
     d
 }
 
@@ -85,11 +89,13 @@ fn Device.discard(d: Device) needs { Host, std.Unsafe } {
     System.free(d.block)
 }
 
-fn Device.stops(d: Device) -> bool needs { System } {
-    if System.try_signal(d.block + STOP) != 0 { return false }
-    let _ = System.raise_signal(d.block + STOP)
+fn Device.has(d: Device, signal: u64) -> bool needs { System } {
+    if System.try_signal(d.block + signal) != 0 { return false }
+    let _ = System.raise_signal(d.block + signal)
     true
 }
+
+fn Device.stops(d: Device) -> bool needs { System } { d.has(STOP) }
 
 fn Device.is_opened(d: Device) -> bool needs { System, std.Unsafe } {
     if d.block == 0 { return false }
@@ -106,17 +112,30 @@ fn open_machine(block: u64) -> u64 {
             let d = Device { block }
             let path = std.hot.with_box<str, str>(d.word(CACHE), { text => text.clone() })
             let trial = Trial.begin(path)
-            let m = Machine { paper: Paper { base: System.zeroed(1, PAPER) }, trial }
-            let whole = m.paper.base != 0 && m.trial.is_allowed() && m.prepare(d, path)
-            let cache = m.cache
-            if whole { m.trial.pause() }
-            if whole { d.set_word(MACHINE, std.hot.box_new_shared<Machine>(move m)) } else {
-                cache.write(path)
+            let m = Machine { owner: d, paper: Paper { base: System.zeroed(1, PAPER) }, programs: System.zeroed(KERNELS, 8), trial }
+            let paper = Paper { base: System.zeroed(1, 1024) }
+            let able = paper.base != 0 && m.paper.base != 0 && m.programs != 0 && m.trial.is_allowed() && m.prepare(d, path)
+            let workshop = Workshop { block, device: m.device, calls: m.calls, layout: m.layout, cache: m.cache, programs: m.programs, rays: m.rays, film: m.film, paper }
+            if able { workshop.begin() }
+            let whole = able && workshop.finish_moving()
+            let machine = std.hot.box_new_shared<Machine>(move m)
+            if whole {
+                d.set_word(MACHINE, machine)
+                let _ = System.raise_signal(block + READY)
+                workshop.cache.write(path)
+            }
+            if able { workshop.finish() }
+            System.free(workshop.paper.base)
+            workshop.cache.write(path)
+            if whole {
+                if d.word(DRAWN) == 0 { pause_trial(path) }
+                if workshop.has_all(true) { let _ = System.raise_signal(block + COMPLETE) }
+            } else {
+                let m = std.hot.box_into_inner<Machine>(machine)
                 if m.trial.is_allowed() { m.trial.end() }
                 m.close()
+                let _ = System.raise_signal(block + READY)
             }
-            let _ = System.raise_signal(block + READY)
-            if whole { cache.write(path) }
             if d.is_last() { d.discard() }
         }
     }
@@ -128,7 +147,7 @@ struct Trial { path: str = "", starts: u64 = 0, begun: bool = false, finished: u
 fn Trial.begin(cache: str) -> Trial needs { std.sys.Fs } {
     if cache == "" { return Trial {} }
     let path = "$cache.trial"
-    let mark = mark_of([])
+    let mark = shader_mark()
     let kept = std.sys.Fs.read(path) ?? []
     let starts = if kept.len() == 16 && std.bytes.load_u64_le(kept, 0) == mark { std.bytes.load_u64_le(kept, 8) } else { 0 }
     let file = Vec.filled<u8>(16, 0)
@@ -142,7 +161,7 @@ fn Trial.is_allowed(t: Trial) -> bool { t.starts < TRIAL_STARTS || t.starts % TR
 
 fn Trial.end(t: Trial) needs { System } { if t.path != "" { let _ = System.remove_file(std.bytes.of_str("${t.path}\0")) } }
 
-fn Trial.pause(t: Trial) needs { System } { if t.path != "" { let _ = System.rename_file(std.bytes.of_str("${t.path}\0"), std.bytes.of_str("${t.path}.paused\0")) } }
+fn pause_trial(cache: str) needs { System } { if cache != "" { let _ = System.rename_file(std.bytes.of_str("$cache.trial\0"), std.bytes.of_str("$cache.trial.paused\0")) } }
 
 fn Trial.resume(mut t: Trial) needs { System } {
     if t.begun { return }
@@ -159,7 +178,19 @@ fn is_linear(kernel: u64) -> bool { LINEAR.any { k => k == kernel } }
 
 @derive(Copy)
 @repr(C)
-struct Compilation { block: u64, device: u64, create: u64, layout: u64, cache: u64, rays: u64, film: u64, pipelines: u64, turn: u64 }
+struct Compilation { block: u64, device: u64, create: u64, layout: u64, cache: u64, rays: u64, film: u64, programs: u64, turn: u64 }
+
+fn is_still(kernel: u64) -> bool { STILL.any { k => k == kernel } }
+
+fn share_of(turn: u64) -> Vec<u64> {
+    match turn {
+        0 => [5, 7]
+        1 => [2, 10]
+        2 => [0, 6, 15]
+        3 => [21, 8, 3, 11, 16, 19, 17, 18, 20, 9, 4, 12, 13, 14]
+        _ => [1]
+    }
+}
 
 @c_fn("vulkan_compile")
 fn compile_share(job: u64) -> u64 {
@@ -170,22 +201,23 @@ fn compile_share(job: u64) -> u64 {
 fn Compilation.run(c: Compilation) needs { Host, std.Unsafe } {
     let d = Device { block: c.block }
     let paper = Paper { base: System.zeroed(1, 1024) }
-    if paper.base == 0 { return }
-    for i in 0..KERNELS {
-        if i % WORKERS != c.turn { continue }
-        if d.stops() { break }
-        let kernel = ORDER[i]
-        let linear = is_linear(kernel)
-        paper.used = 0
-        let words = paper.put<[u32; 3]>([kernel.to_u32(), if linear { GROUP * GROUP } else { GROUP }, if linear { 1 } else { GROUP }])
-        let entries = paper.put<[ConstantEntry; 3]>([ConstantEntry { id: 0, offset: 0 }, ConstantEntry { id: 1, offset: 4 }, ConstantEntry { id: 2, offset: 8 }])
-        let constants = paper.put<Constants>(Constants { count: 3, entries, size: 12, words })
-        let name = paper.text(b"main\0")
-        let module = if TRACING.any({ k => k == kernel }) { c.rays } else { c.film }
-        let info = paper.put<PipelineInfo>(PipelineInfo { module, name, constants, layout: c.layout })
-        let _ = Calls.ask_six(c.create, c.device, c.cache, 1, info, 0, c.pipelines + 8 * kernel)
+    for kernel in share_of(c.turn) {
+        if paper.base != 0 && !d.stops() { c.compile(kernel, mut paper) }
+        if !is_still(kernel) { let _ = System.raise_signal(c.block + MOVING) }
     }
     System.free(paper.base)
+}
+
+fn Compilation.compile(c: Compilation, kernel: u64, mut paper: Paper) needs { Host, std.Unsafe } {
+    let linear = is_linear(kernel)
+    paper.used = 0
+    let words = paper.put<[u32; 3]>([kernel.to_u32(), if linear { GROUP * GROUP } else { GROUP }, if linear { 1 } else { GROUP }])
+    let entries = paper.put<[ConstantEntry; 3]>([ConstantEntry { id: 0, offset: 0 }, ConstantEntry { id: 1, offset: 4 }, ConstantEntry { id: 2, offset: 8 }])
+    let constants = paper.put<Constants>(Constants { count: 3, entries, size: 12, words })
+    let name = paper.text(b"main\0")
+    let module = if TRACING.any({ k => k == kernel }) { c.rays } else { c.film }
+    let info = paper.put<PipelineInfo>(PipelineInfo { module, name, constants, layout: c.layout })
+    let _ = Calls.ask_six(c.create, c.device, c.cache, 1, info, 0, c.programs + 8 * kernel)
 }
 
 @derive(Copy)
@@ -206,7 +238,9 @@ fn Machine.prepare(mut m: Machine, d: Device, cache: str) -> bool needs { Host, 
     let chosen = m.choose()
     if chosen.rank == 0 || d.stops() || !m.create_device(chosen) || !m.lay_out() { return false }
     if cache != "" { m.read_cache(cache) }
-    m.compile(d)
+    m.rays = m.create_module(RAYS, RAYS_SIZE)
+    m.film = m.create_module(FILM, FILM_SIZE)
+    m.rays != 0 && m.film != 0
 }
 
 fn Machine.choose(mut m: Machine) -> Chip needs { Host, std.Unsafe } {
@@ -335,43 +369,49 @@ fn Machine.lay_out(mut m: Machine) -> bool needs { Host, std.Unsafe } {
     m.set_layout != 0 && m.layout != 0 && m.clock != 0
 }
 
-fn Machine.compile(mut m: Machine, d: Device) -> bool needs { Host, std.Unsafe } {
-    let rays = m.create_module(RAYS, RAYS_SIZE)
-    let film = m.create_module(FILM, FILM_SIZE)
-    m.paper.used = 0
-    let pipelines = m.paper.room(8 * KERNELS)
-    if rays != 0 && film != 0 {
-        let helpers: Vec<u64> = []
-        for turn in 0..WORKERS {
-            let share = Compilation { block: d.block, device: m.device, create: m.calls.create_pipelines, layout: m.layout, cache: m.cache.handle, rays, film, pipelines, turn }
-            let thread = m.paper.put<u64>(0)
-            if turn + 1 < WORKERS && System.start_thread(thread, d.block + ATTRIBUTES, Entries.compiling().raw(), m.paper.put<Compilation>(share)) == 0 { helpers.push(read<u64>(thread)) } else { share.run() }
-        }
-        for thread in helpers { let _ = System.join_thread(thread, 0) }
+struct Workshop { block: u64, device: u64, calls: DeviceCalls, layout: u64, cache: PipelineCache, programs: u64, rays: u64, film: u64, paper: Paper, helpers: Vec<u64> = [] }
+
+fn Workshop.begin(mut s: Workshop) needs { Host, std.Unsafe } {
+    for turn in 0..WORKERS {
+        let share = Compilation { block: s.block, device: s.device, create: s.calls.create_pipelines, layout: s.layout, cache: s.cache.handle, rays: s.rays, film: s.film, programs: s.programs, turn }
+        let thread = s.paper.put<u64>(0)
+        if System.start_thread(thread, s.block + ATTRIBUTES, Entries.compiling().raw(), s.paper.put<Compilation>(share)) == 0 { s.helpers.push(read<u64>(thread)) } else { share.run() }
     }
-    Calls.tell_three(m.calls.destroy_module, m.device, rays, 0)
-    Calls.tell_three(m.calls.destroy_module, m.device, film, 0)
-    let whole = true
-    for i in 0..KERNELS {
-        m.pipelines[i] = read<u64>(pipelines + 8 * i)
-        if m.pipelines[i] == 0 { whole = false }
-    }
-    whole
+}
+
+fn Workshop.has_all(s: Workshop, still: bool) -> bool needs { std.Unsafe } {
+    for kernel in 0..KERNELS { if (still || !is_still(kernel)) && read<u64>(s.programs + 8 * kernel) == 0 { return false } }
+    true
+}
+
+fn Workshop.finish_moving(s: Workshop) -> bool needs { Host, std.Unsafe } {
+    for _ in STILL.len()..KERNELS { while System.await_signal(s.block + MOVING) != 0 {} }
+    s.has_all(false)
+}
+
+fn Workshop.finish(s: Workshop) needs { Host, std.Unsafe } {
+    for thread in s.helpers { let _ = System.join_thread(thread, 0) }
+    Calls.tell_three(s.calls.destroy_module, s.device, s.rays, 0)
+    Calls.tell_three(s.calls.destroy_module, s.device, s.film, 0)
 }
 
 @derive(Copy)
 struct PipelineCache { device: u64 = 0, handle: u64 = 0, read: u64 = 0, size: u64 = 0 }
 
-fn mark_of(data: [u8]) -> u64 { std.hash.fnv1a_from(std.hash.fnv1a_from(std.hash.fnv1a(RAYS), FILM), data) }
+const MARKS: u64 = 16
+
+fn shader_mark() -> u64 { std.hash.fnv1a_from(std.hash.fnv1a(RAYS), FILM) }
+
+fn has_programs(kept: [u8]) -> bool { kept.len() > MARKS && std.bytes.load_u64_le(kept, 0) == shader_mark() }
 
 fn Machine.read_cache(mut m: Machine, path: str) needs { Host, std.sys.Fs, std.Unsafe } {
     let kept = std.sys.Fs.read(path) ?? []
     let size: u64 = 0
-    if kept.len() > 8 && std.bytes.load_u64_le(kept, 0) == mark_of(kept[8..]) { size = kept.len() - 8 }
+    if has_programs(kept) && std.bytes.load_u64_le(kept, 8) == std.hash.fnv1a(kept[MARKS..]) { size = kept.len() - MARKS }
     let data = System.zeroed(size + 1, 1)
     if data == 0 { return }
     defer System.free(data)
-    if size > 0 { let _ = System.copy_bytes(data, kept[8..], size) }
+    if size > 0 { let _ = System.copy_bytes(data, kept[MARKS..], size) }
     m.paper.used = 0
     let handle = m.create(m.calls.create_cache, m.paper.put<CacheInfo>(CacheInfo { size, data }))
     m.cache = PipelineCache { device: m.device, handle, read: m.calls.read_cache, size }
@@ -389,9 +429,10 @@ fn PipelineCache.write(c: PipelineCache, path: str) needs { Host, std.sys.Fs, st
     if data == 0 { return }
     defer System.free(data)
     if Calls.ask_four(c.read, c.device, c.handle, count, data) != 0 { return }
-    let file = Vec.filled<u8>(read<u64>(count) + 8, 0)
-    let _ = System.copy_out_bytes(mut file[8..], data, read<u64>(count))
-    let mark = mark_of(file[8..])
-    std.bytes.store_u64_le_slice(mut file, 0, mark)
+    let file = Vec.filled<u8>(read<u64>(count) + MARKS, 0)
+    let _ = System.copy_out_bytes(mut file[MARKS..], data, read<u64>(count))
+    let mark = std.hash.fnv1a(file[MARKS..])
+    std.bytes.store_u64_le_slice(mut file, 0, shader_mark())
+    std.bytes.store_u64_le_slice(mut file, 8, mark)
     std.sys.Fs.write_atomic(path, file) catch { _ => {} }
 }

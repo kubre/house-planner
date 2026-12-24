@@ -57,6 +57,8 @@ fn compile_library(job: u64) needs { Host } {
     Objects.close_pool(pool)
 }
 
+fn Device.is_compiled(d: Device) -> bool needs { Objects } { d.compiled != 0 && Objects.ask(d.compiled, c"signaledValue") == 1 }
+
 fn Device.pipeline(d: Device, kernel: u64) -> u64 { d.programs + 8 * (HEADER + kernel) }
 
 fn Device.holds(d: Device, count: u64) -> bool needs { Objects } {
@@ -113,7 +115,9 @@ pub layer light.Graphics.Metal(move d: Device): light.Graphics needs { Objects }
 
     fn is_begun() -> bool { d.compiled != 0 }
 
-    fn is_ready() -> bool { d.compiled != 0 && Objects.ask(d.compiled, c"signaledValue") == 1 }
+    fn is_ready() -> bool { d.is_compiled() }
+
+    fn is_complete() -> bool { d.is_compiled() }
 
     fn event() -> u64 { Objects.ask(d.device, c"newSharedEvent") }
 

@@ -35,6 +35,7 @@ pub service Graphics {
     fn is_possible() -> bool
     fn is_begun() -> bool
     fn is_ready() -> bool
+    fn is_complete() -> bool
     fn event() -> u64
     fn reserve(size: u64, storage: Storage) -> Store
     fn release(handle: u64)
@@ -57,6 +58,7 @@ pub layer Graphics.Absent: Graphics {
     fn is_possible() -> bool { false }
     fn is_begun() -> bool { false }
     fn is_ready() -> bool { false }
+    fn is_complete() -> bool { false }
     fn event() -> u64 { 0 }
     fn reserve(_size: u64, _storage: Storage) -> Store { Store {} }
     fn release(_handle: u64) {}

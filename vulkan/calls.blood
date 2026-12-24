@@ -24,6 +24,7 @@ pub shareable extern service System {
     fn prepare_signal(signal: u64, shared: i32, count: u32) -> i32 = "sem_init"
     fn raise_signal(signal: u64) -> i32 = "sem_post"
     fn try_signal(signal: u64) -> i32 = "sem_trywait"
+    fn await_signal(signal: u64) -> i32 = "sem_wait"
 }
 
 pub shareable extern service Entries {
