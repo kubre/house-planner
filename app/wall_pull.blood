@@ -129,10 +129,17 @@ fn Ui.limit_caption(mut ui: Ui, text: str, at: house.Point, limited: bool) {
 fn Ui.pulled_size(mut ui: Ui, view: PictureView, room: house.Space, side: house.Side, wall: house.Point, height: f64, reason: Option<str>, metric: bool, limited: bool) {
     let size = room.bounds.reach(side)
     let inward = (size * 0.5).min(3.4) * (if side is .Back | .Left { 1.0 } else { -1.0 })
+    let from = view.at(wall, height) ?? return
     let at = view.at(if side.upright() { house.point(wall.x + inward, wall.y) } else { house.point(wall.x, wall.y + inward) }, height) ?? return
-    if ui.touch { at.y -= 52.0 }
     let length = house.short_length(size, metric)
-    ui.limit_caption(if reason is .Some(text) { "$length  ·  $text" } else { length }, at, limited)
+    let text = if reason is .Some(why) { "$length  ·  $why" } else { length }
+    let gap: f64 = if ui.touch { 5.0 } else { 26.0 }
+    let way = house.point(at.x - from.x, at.y - from.y)
+    let beside = (canvas.text_width(text, 13.0, true) * 0.5 + 10.0 + gap) / way.x.abs().max(0.001)
+    let above = (12.5 + gap) / way.y.abs().max(0.001)
+    let reach = beside.min(above).max(1.0)
+    if ui.touch { from.y -= 60.0 }
+    ui.limit_caption(text, house.point(from.x + way.x * reach, from.y + way.y * reach), limited)
 }
 
 fn App.draw_wall_grip(app: App, mut ui: Ui, grip: WallGrip, pull: Option<WallPull>) {

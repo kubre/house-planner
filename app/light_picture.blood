@@ -83,16 +83,16 @@ const FIRST_PLAN_PART: f64 = 0.03
 
 pub fn LightPicture.rest_before(mut p: LightPicture, plan: house.Plan, view: PictureView, time: f64) -> f64 {
     if !(view.picture.scope is .Above { .. }) || !p.is_ready(view) { return 0.0 }
-    let placed = if p.modelled is .Some(m) { m.plan == plan && m.model.picture == view.picture } else { false }
+    let placed = if p.modelled is .Some(m) { same_house(m.plan, plan) && m.model.picture == view.picture } else { false }
     if placed && p.view == .Some(view) { return 0.0 }
-    let since = if p.awaited is .Some(a) && a.view == view && a.plan == plan { a.since } else { time }
+    let since = if p.awaited is .Some(a) && a.view == view && same_house(a.plan, plan) { a.since } else { time }
     if since == time { p.awaited = .Some(Awaited { plan: plan.clone(), view, since }) }
     (since + PICTURE_DELAY - time).max(0.0)
 }
 
 pub fn LightPicture.show(mut p: LightPicture, plan: house.Plan, view: PictureView, scale: f64) {
-    if !p.is_ready(view) && p.before.is_ready(view) && (view.picture.scope is .Above { .. } || p.before.plan == plan) { std.mem.swap(mut p.shown, mut p.before) }
-    let suits = if p.modelled is .Some(m) { m.plan == plan && m.model.suits(plan, view.picture, view.camera) } else { false }
+    if !p.is_ready(view) && p.before.is_ready(view) && (view.picture.scope is .Above { .. } || same_house(p.before.plan, plan)) { std.mem.swap(mut p.shown, mut p.before) }
+    let suits = if p.modelled is .Some(m) { same_house(m.plan, plan) && m.model.suits(plan, view.picture, view.camera) } else { false }
     if suits && p.view == .Some(view) && p.scale == scale { return }
     let unwanted = p.modelled is .Some(m) && !is_same_kind(m.model.picture.scope, view.picture.scope)
     if !suits && (p.drawn || unwanted) {
@@ -167,6 +167,8 @@ pub struct PieceMark {
     pub item: u64
     pub refused: bool = false
 }
+
+fn same_house(a: house.Plan, b: house.Plan) -> bool { a.plot == b.plot && a.floors == b.floors && a.spaces == b.spaces && a.links == b.links && a.appearance == b.appearance && a.entrance == b.entrance }
 
 fn is_same_kind(before: model.Scope, after: model.Scope) -> bool {
     match before {

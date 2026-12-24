@@ -6,6 +6,7 @@ const SHARPENING: f32 = 0.6
 const SPREAD_KEPT: f32 = 0.85
 const CRISP_WORTH: f32 = 4.0
 const YOUNG_WEIGHT: f32 = 3.0
+const SAME_COLOUR: f32 = 0.35
 
 @derive(Copy)
 struct Cell {
@@ -16,6 +17,7 @@ struct Cell {
     mirrored: Pair
     mirrors: bool
     far: f32
+    kept: f32
 }
 
 @derive(Copy)
@@ -39,6 +41,7 @@ struct Steady {
     height: u64 = 0
     camera: Option<Camera> = .None
     pictures: u64 = 0
+    changed: bool = false
     row: u64 = 0
     phase: u64 = 0
 }
@@ -248,15 +251,17 @@ fn Steady.cell(s: Steady, earlier: [Cell], w: World, shot: Shot, blocks: [Block]
     let mirrors = beyond > 0.0 && (s.distances[y * width + x] - closest).abs() < 0.02 * closest
     let moved = s.motion(w, shot, blocks, across, leading % width, leading / width, 0.0, by)
     let motion = moved.motion
+    let kept: f32 = 1.0
     let held_x = (x.to_f32() + 0.5 + motion.a * by) * ratio
     let held_y = (y.to_f32() + 0.5 + motion.b * by) * ratio
     if held_x >= 0.0 && held_y >= 0.0 && held_x < s.cells_across.to_f32() && held_y < s.cells_down.to_f32() {
         let held = earlier[held_y.to_u64() * s.cells_across + held_x.to_u64()]
-        if (held.far - moved.before).abs() < 0.03 * moved.before.abs() + 0.2 { spread = spread.max(held.spread.scaled(SPREAD_KEPT)) }
+        if s.changed { kept = (2.0 - ((held.mean - mean).abs() / spread).reduce_max() / SAME_COLOUR).at_least(0.0).at_most(1.0) }
+        else if (held.far - moved.before).abs() < 0.03 * moved.before.abs() + 0.2 { spread = spread.max(held.spread.scaled(SPREAD_KEPT)) }
     }
     Cell {
         mean, spread, tightness: all(1.0) / spread, motion
-        mirrored: if mirrors { s.motion(w, shot, blocks, across, x, y, beyond, by).motion } else { Pair { a: 0.0, b: 0.0 } }, mirrors, far: moved.now
+        mirrored: if mirrors { s.motion(w, shot, blocks, across, x, y, beyond, by).motion } else { Pair { a: 0.0, b: 0.0 } }, mirrors, far: moved.now, kept
     }
 }
 
@@ -264,7 +269,7 @@ fn Steady.find_cells(mut s: Steady, w: World, shot: Shot, blocks: [Block], width
     std.mem.swap(mut s.cells, mut s.cells_before)
     let cells = std.mem.take(mut s.cells)
     let none = Pair { a: 0.0, b: 0.0 }
-    if cells.len() < width * height { cells = Vec.filled(width * height, Cell { mean: all(0.0), spread: all(0.0), tightness: all(0.0), motion: none, mirrored: none, mirrors: false, far: 0.0 }) }
+    if cells.len() < width * height { cells = Vec.filled(width * height, Cell { mean: all(0.0), spread: all(0.0), tightness: all(0.0), motion: none, mirrored: none, mirrors: false, far: 0.0, kept: 1.0 }) }
     share(mut cells[0..width * height], width * 4) { part, mut found =>
         for k in 0..found.len() { found[k] = s.cell(s.cells_before, w, shot, blocks, width, height, by, k % width, part * 4 + k / width) }
     }
@@ -367,6 +372,7 @@ fn Steady.join(mut s: Steady, w: World, shot: Shot, blocks: [Block], width: u64,
                         if other.weight > 0.0 && other.over < held.over { held = other }
                     }
                     if held.over > 1.0 { held.colour = cell.mean.mix(held.colour, 1.0 / held.over) }
+                    held.weight *= cell.kept
                     if held.weight < young {
                         let a = spline(c.away)
                         let soft = (above[left].scaled(a[0]) + above[column].scaled(a[1]) + above[right].scaled(a[2])).scaled(rounded[0]) + (along[left].scaled(a[0]) + along[column].scaled(a[1]) + along[right].scaled(a[2])).scaled(rounded[1]) + (below[left].scaled(a[0]) + below[column].scaled(a[1]) + below[right].scaled(a[2])).scaled(rounded[2])
