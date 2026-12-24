@@ -1,0 +1,104 @@
+namespace window
+
+fn terminated(units: [u16]) -> str {
+    let end = units.find_index { unit => unit == 0 } ?? units.len()
+    std.utf16.utf16_to_utf8_lossy(units[..end])
+}
+
+fn copy_windows(handle: u64, text: str) needs { Win32 } {
+    let units = wide(text)
+    let memory = Win32.allocate(GMEM_MOVEABLE, units.len() * 2)
+    if memory == 0 { return }
+    let address = Win32.lock(memory)
+    if address != 0 {
+        Win32.copy_text(address, units, units.len() * 2)
+        Win32.unlock(memory)
+        if Win32.open_clipboard(handle) != 0 {
+            let copied = Win32.empty_clipboard() != 0 && Win32.set_clipboard(CF_UNICODETEXT, memory) != 0
+            Win32.close_clipboard()
+            if copied { return }
+        }
+    }
+    Win32.free(memory)
+}
+
+fn paste_windows(handle: u64) -> str needs { Win32 } {
+    if Win32.open_clipboard(handle) == 0 { return "" }
+    defer Win32.close_clipboard()
+    let memory = Win32.get_clipboard(CF_UNICODETEXT)
+    if memory == 0 { return "" }
+    let count = Win32.size(memory) / 2
+    if count == 0 || count > 12582912 { return "" }
+    let address = Win32.lock(memory)
+    if address == 0 { return "" }
+    let units = Vec.filled<u16>(count, 0)
+    Win32.read_text(mut units, address, count * 2)
+    Win32.unlock(memory)
+    terminated(units)
+}
+
+fn windows_file(handle: u64, description: str, extension: str, name: str) -> Option<str> needs { Win32 } {
+    let apartment = Win32.initialize(0, COINIT_APARTMENTTHREADED_NO_OLE1DDE)
+    defer { if apartment >= 0 { Win32.uninitialize() } }
+    let pattern = extension.replace(",.", ";*.")
+    let filter = wide("$description\0*.$pattern\0All files\0*.*\0")
+    let suffix = wide(extension.split(",")[0])
+    let folder: [u64; 1] = [0]
+    let downloads: [u32; 4] = [0x374de290, 0x4565123f, 0xc4396491, 0x7b465e92]
+    Win32.folder(downloads, KF_FLAG_CREATE, 0, mut folder)
+    defer Win32.release_path(folder[0])
+    let path = Vec.filled<u16>(32768, 0)
+    let initial = wide(name)
+    if initial.len() > path.len() { return .None }
+    for i in 0..initial.len() { path[i] = initial[i] }
+    path.append_move(move filter)
+    let suffix_offset = path.len()
+    path.append_move(move suffix)
+    let address = Win32.address(path, 0)
+    let options: [u64; 19] = [0; 19]
+    options[0] = 152
+    options[1] = handle
+    options[3] = address + 65536
+    options[5] = 1 << 32
+    options[6] = address
+    options[7] = 32768
+    options[10] = folder[0]
+    options[12] = if name == "" { OFN_OPEN } else { OFN_SAVE }
+    options[13] = address + 2 * suffix_offset
+    let accepted = if name == "" { Win32.open_file(mut options) } else { Win32.save_file(mut options) }
+    if accepted == 0 { return .None }
+    .Some(terminated(path).replace("\\", "/"))
+}
+
+fn windows_sound(rate: u32, samples: [f32]) -> Vec<u8> {
+    let size = samples.len().to_u32() * 4
+    let bytes: Vec<u8> = []
+    bytes.push_bytes(b"RIFF")
+    bytes.push_u32_le(36 + size)
+    bytes.push_bytes(b"WAVEfmt ")
+    bytes.push_u32_le(16)
+    bytes.push_u16_le(3)
+    bytes.push_u16_le(1)
+    bytes.push_u32_le(rate)
+    bytes.push_u32_le(4 * rate)
+    bytes.push_u16_le(4)
+    bytes.push_u16_le(32)
+    bytes.push_bytes(b"data")
+    bytes.push_u32_le(size)
+    for sample in samples { bytes.push_u32_le(sample.to_bits()) }
+    bytes
+}
+
+fn windows_event(inbox: u64, move event: Event) {
+    let item: Option<Event> = .Some(move event)
+    std.hot.with_box_mut<WindowsInbox, ()>(inbox) { mut state =>
+        if std.mem.take(mut item) is .Some(value) { state.events.push(value) }
+    }
+}
+
+fn windows_dark() -> bool needs { Win32 } {
+    let value: [u32; 1] = [1]
+    let size: [u32; 1] = [4]
+    let key = wide("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize")
+    Win32.registry(HKEY_CURRENT_USER, key, wide("AppsUseLightTheme"), RRF_RT_REG_DWORD, 0, mut value, mut size) == 0 && value[0] == 0
+}

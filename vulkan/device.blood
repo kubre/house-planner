@@ -47,25 +47,24 @@ pub fn Device.open(cache: str = "") -> Device needs { Host, std.Unsafe, std.sys.
     if block == 0 { return Device {} }
     let d = Device { block }
     d.set_word(CACHE, std.hot.box_new_shared<str>(cache.clone()))
-    let _ = System.prepare_signal(block + HELD, 0, 1)
-    let _ = System.prepare_signal(block + READY, 0, 0)
-    for signal in [STOP, MOVING, COMPLETE] { let _ = System.prepare_signal(block + signal, 0, 0) }
-    let _ = System.prepare_thread(block + ATTRIBUTES)
-    let _ = System.give_stack(block + ATTRIBUTES, STACK)
+    if !d.prepare_signals() {
+        d.discard()
+        return Device {}
+    }
     if !has_programs(std.sys.Fs.read(cache) ?? []) { d.begin() }
     d
 }
 
 pub fn Device.begin(d: Device) needs { Host, std.Unsafe } {
     if d.block == 0 || d.word(BEGUN) != 0 || d.word(OPENED) != 0 { return }
-    if System.start_thread(d.block + 8 * THREAD, d.block + ATTRIBUTES, Entries.opening().raw(), d.block) == 0 { d.set_word(BEGUN, 1) } else { d.set_word(OPENED, 1) }
+    if d.launch(d.block + 8 * THREAD, Entries.opening().raw(), d.block) { d.set_word(BEGUN, 1) } else { d.set_word(OPENED, 1) }
 }
 
 pub fn Device.close(d: Device) needs { Host, std.Unsafe } {
     if d.block == 0 { return }
     if d.word(BEGUN) != 0 {
-        let _ = System.raise_signal(d.block + STOP)
-        let _ = System.join_thread(d.word(THREAD), 0)
+        d.signal(STOP)
+        join_worker(d.word(THREAD))
     }
     d.discard()
 }
@@ -73,12 +72,12 @@ pub fn Device.close(d: Device) needs { Host, std.Unsafe } {
 pub fn Device.leave(d: Device) needs { Host, std.Unsafe } {
     if d.block == 0 { return }
     if d.word(BEGUN) == 0 { return d.discard() }
-    let _ = System.raise_signal(d.block + STOP)
-    let _ = System.release_thread(d.word(THREAD))
+    d.signal(STOP)
+    release_worker(d.word(THREAD))
     if d.is_last() { d.discard() }
 }
 
-fn Device.is_last(d: Device) -> bool needs { System } { System.try_signal(d.block + HELD) != 0 }
+fn Device.is_last(d: Device) -> bool needs { System, std.Unsafe } { !d.take_signal(HELD) }
 
 fn Device.discard(d: Device) needs { Host, std.Unsafe } {
     if d.word(MACHINE) != 0 {
@@ -86,21 +85,22 @@ fn Device.discard(d: Device) needs { Host, std.Unsafe } {
         machine.close()
     }
     let _ = std.hot.box_into_inner<str>(d.word(CACHE))
+    d.close_signals()
     System.free(d.block)
 }
 
-fn Device.has(d: Device, signal: u64) -> bool needs { System } {
-    if System.try_signal(d.block + signal) != 0 { return false }
-    let _ = System.raise_signal(d.block + signal)
+fn Device.has(d: Device, signal: u64) -> bool needs { System, std.Unsafe } {
+    if !d.take_signal(signal) { return false }
+    d.signal(signal)
     true
 }
 
-fn Device.stops(d: Device) -> bool needs { System } { d.has(STOP) }
+fn Device.stops(d: Device) -> bool needs { System, std.Unsafe } { d.has(STOP) }
 
 fn Device.is_opened(d: Device) -> bool needs { System, std.Unsafe } {
     if d.block == 0 { return false }
     if d.word(OPENED) != 0 { return true }
-    if System.try_signal(d.block + READY) != 0 { return false }
+    if !d.take_signal(READY) { return false }
     d.set_word(OPENED, 1)
     true
 }
@@ -115,13 +115,13 @@ fn open_machine(block: u64) -> u64 {
             let m = Machine { owner: d, paper: Paper { base: System.zeroed(1, PAPER) }, programs: System.zeroed(KERNELS, 8), trial }
             let paper = Paper { base: System.zeroed(1, 1024) }
             let able = paper.base != 0 && m.paper.base != 0 && m.programs != 0 && m.trial.is_allowed() && m.prepare(d, path)
-            let workshop = Workshop { block, device: m.device, calls: m.calls, layout: m.layout, cache: m.cache, programs: m.programs, rays: m.rays, film: m.film, paper }
+            let workshop = Workshop { owner: d, device: m.device, calls: m.calls, layout: m.layout, cache: m.cache, programs: m.programs, rays: m.rays, film: m.film, paper }
             if able { workshop.begin() }
             let whole = able && workshop.finish_moving()
             let machine = std.hot.box_new_shared<Machine>(move m)
             if whole {
                 d.set_word(MACHINE, machine)
-                let _ = System.raise_signal(block + READY)
+                d.signal(READY)
                 workshop.cache.write(path)
             }
             if able { workshop.finish() }
@@ -129,12 +129,12 @@ fn open_machine(block: u64) -> u64 {
             workshop.cache.write(path)
             if whole {
                 if d.word(DRAWN) == 0 { pause_trial(path) }
-                if workshop.has_all(true) { let _ = System.raise_signal(block + COMPLETE) }
+                if workshop.has_all(true) { d.signal(COMPLETE) }
             } else {
                 let m = std.hot.box_into_inner<Machine>(machine)
                 if m.trial.is_allowed() { m.trial.end() }
                 m.close()
-                let _ = System.raise_signal(block + READY)
+                d.signal(READY)
             }
             if d.is_last() { d.discard() }
         }
@@ -159,14 +159,14 @@ fn Trial.begin(cache: str) -> Trial needs { std.sys.Fs } {
 
 fn Trial.is_allowed(t: Trial) -> bool { t.starts < TRIAL_STARTS || t.starts % TRIAL_PAUSE == 0 }
 
-fn Trial.end(t: Trial) needs { System } { if t.path != "" { let _ = System.remove_file(std.bytes.of_str("${t.path}\0")) } }
+fn Trial.end(t: Trial) needs { System } { if t.path != "" { remove_file(t.path) } }
 
-fn pause_trial(cache: str) needs { System } { if cache != "" { let _ = System.rename_file(std.bytes.of_str("$cache.trial\0"), std.bytes.of_str("$cache.trial.paused\0")) } }
+fn pause_trial(cache: str) needs { System } { if cache != "" { rename_file("$cache.trial", "$cache.trial.paused") } }
 
 fn Trial.resume(mut t: Trial) needs { System } {
     if t.begun { return }
     t.begun = true
-    if t.path != "" { let _ = System.rename_file(std.bytes.of_str("${t.path}.paused\0"), std.bytes.of_str("${t.path}\0")) }
+    if t.path != "" { rename_file("${t.path}.paused", t.path) }
 }
 
 fn Trial.finish_one(mut t: Trial) needs { System } {
@@ -203,7 +203,7 @@ fn Compilation.run(c: Compilation) needs { Host, std.Unsafe } {
     let paper = Paper { base: System.zeroed(1, 1024) }
     for kernel in share_of(c.turn) {
         if paper.base != 0 && !d.stops() { c.compile(kernel, mut paper) }
-        if !is_still(kernel) { let _ = System.raise_signal(c.block + MOVING) }
+        if !is_still(kernel) { d.signal(MOVING) }
     }
     System.free(paper.base)
 }
@@ -224,10 +224,7 @@ fn Compilation.compile(c: Compilation, kernel: u64, mut paper: Paper) needs { Ho
 struct Chip { device: u64 = 0, family: u32 = 0, stamp_bits: u32 = 0, rank: u64 = 0 }
 
 fn Machine.prepare(mut m: Machine, d: Device, cache: str) -> bool needs { Host, std.sys.Fs, std.Unsafe } {
-    let library = System.open_library(c"libvulkan.so.1", 2)
-    if library == 0 { library = System.open_library(c"libvulkan.so", 2) }
-    if library == 0 { return false }
-    let find = System.symbol(library, c"vkGetInstanceProcAddr")
+    let find = find_entry()
     if find == 0 { return false }
     let create = Calls.find(find, 0, c"vkCreateInstance")
     let info = m.paper.put<InstanceInfo>(InstanceInfo { application: m.paper.put<ApplicationInfo>(ApplicationInfo {}) })
@@ -369,13 +366,13 @@ fn Machine.lay_out(mut m: Machine) -> bool needs { Host, std.Unsafe } {
     m.set_layout != 0 && m.layout != 0 && m.clock != 0
 }
 
-struct Workshop { block: u64, device: u64, calls: DeviceCalls, layout: u64, cache: PipelineCache, programs: u64, rays: u64, film: u64, paper: Paper, helpers: Vec<u64> = [] }
+struct Workshop { owner: Device, device: u64, calls: DeviceCalls, layout: u64, cache: PipelineCache, programs: u64, rays: u64, film: u64, paper: Paper, helpers: Vec<u64> = [] }
 
 fn Workshop.begin(mut s: Workshop) needs { Host, std.Unsafe } {
     for turn in 0..WORKERS {
-        let share = Compilation { block: s.block, device: s.device, create: s.calls.create_pipelines, layout: s.layout, cache: s.cache.handle, rays: s.rays, film: s.film, programs: s.programs, turn }
+        let share = Compilation { block: s.owner.block, device: s.device, create: s.calls.create_pipelines, layout: s.layout, cache: s.cache.handle, rays: s.rays, film: s.film, programs: s.programs, turn }
         let thread = s.paper.put<u64>(0)
-        if System.start_thread(thread, s.block + ATTRIBUTES, Entries.compiling().raw(), s.paper.put<Compilation>(share)) == 0 { s.helpers.push(read<u64>(thread)) } else { share.run() }
+        if s.owner.launch(thread, Entries.compiling().raw(), s.paper.put<Compilation>(share)) { s.helpers.push(read<u64>(thread)) } else { share.run() }
     }
 }
 
@@ -385,12 +382,12 @@ fn Workshop.has_all(s: Workshop, still: bool) -> bool needs { std.Unsafe } {
 }
 
 fn Workshop.finish_moving(s: Workshop) -> bool needs { Host, std.Unsafe } {
-    for _ in STILL.len()..KERNELS { while System.await_signal(s.block + MOVING) != 0 {} }
+    for _ in STILL.len()..KERNELS { s.owner.await_signal(MOVING) }
     s.has_all(false)
 }
 
 fn Workshop.finish(s: Workshop) needs { Host, std.Unsafe } {
-    for thread in s.helpers { let _ = System.join_thread(thread, 0) }
+    for thread in s.helpers { join_worker(thread) }
     Calls.tell_three(s.calls.destroy_module, s.device, s.rays, 0)
     Calls.tell_three(s.calls.destroy_module, s.device, s.film, 0)
 }

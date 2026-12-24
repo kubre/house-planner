@@ -6,7 +6,7 @@ It has building rules for India, 28 US cities and 20 European countries. It warn
 
 ![A two-story house with blue siding and a garage in the 3D view](docs/screenshots/exterior.jpg)
 
-It runs on Linux, macOS, Android and in a browser. The browser version is one file of about 2.4 MB that works offline, and the Android package is about 3 MB. It is written in [Blood](https://blood-lang.org) with no libraries. The 2D drawing, the ray tracer, the PDF writer and the window code are all in this repository. The only other code is the shaders for graphics chips, a little JavaScript for the browser and one Java class for Android.
+It runs on Windows, Linux, macOS, Android and in a browser. The browser version is one file of about 2.4 MB that works offline, and the Android package is about 3 MB. It is written in [Blood](https://blood-lang.org) with no libraries. The 2D drawing, the ray tracer, the PDF writer and the window code are all in this repository. The only other code is the shaders for graphics chips, a little JavaScript for the browser and one Java class for Android.
 
 ## Draw the plan
 
@@ -36,7 +36,7 @@ The drawing set has coloured plans, dimensioned plans, electrical plans, a colum
 
 ## From the command line
 
-Start the Linux or Mac program with a command and it works without a window, on the same `.house` files as the app. A script can design a house this way, and so can an AI agent such as Claude Code or Codex.
+Start the Windows, Linux or Mac program with a command and it works without a window, on the same `.house` files as the app. A script can design a house this way, and so can an AI agent such as Claude Code or Codex.
 
 ```sh
 house-planner new home.house --lot 60x110 --place Austin --bedrooms 3 --floors 2
@@ -80,11 +80,12 @@ You need Blood 0.0.19 in `~/.blood/bin` and Android NDK 29.0.14206865, which sup
 | --- | --- | --- |
 | `make` | `build/house-planner` for Linux on Wayland | |
 | `make linux` | `build/linux` with a `.deb` for Ubuntu 22.04, Debian 12 or later, and an `.rpm` for Fedora | `rpmbuild` |
+| `make windows` | `build/windows/HousePlanner.exe` for 64-bit Windows 10 and 11, one file that needs no installer | Zig 0.16.0 |
 | `make web` | `build/web/index.html` | |
 | `make mac` | `build/House Planner.app` for Apple silicon | Zig 0.16.0 |
 | `make android` | `build/android/HousePlanner.apk` for ARM64, Android 9 or later | JDK 21, SDK platform 35, build tools 35.0.0 |
 
-`sh release.sh` puts the Linux, Mac and Android versions into `build/release`, with checksums and a signature. It seals the Mac app over `ssh mac`.
+`sh release.sh` puts the Linux, Windows, Mac and Android versions into `build/release`, with checksums and a signature. It seals the Mac app over `ssh mac`. The Windows program carries no publisher signature, so Windows warns about it on the first start.
 
 The signing keys are in `signing`, which is not in this repository. Back that folder up. Android refuses an update signed with a different key. Without the folder, `make android` signs with a key of its own that is good for testing only.
 
@@ -112,6 +113,7 @@ The current plan saves itself after every edit. Undo steps follow a second later
 
 | Version | Where plans live |
 | --- | --- |
+| Windows | `%APPDATA%\House Planner` |
 | Linux | `~/.local/share/House Planner` |
 | macOS | `~/Library/Application Support/House Planner` |
 | Browser | Local storage. Clearing browser data deletes them. |
@@ -131,7 +133,7 @@ Export an editable `.house` file to back a plan up or move it to another device.
 | `model` | The house as a 3D mesh, cameras, walking |
 | `drawings` | Drawing set and DXF |
 | `app` | Screens and panels |
-| `vulkan` | The ray tracer on Android and Linux graphics chips |
+| `vulkan` | The ray tracer on Android, Linux and Windows graphics chips |
 | `web`, `phone`, `icons` | Browser page, Android package, app icons |
 | `webpage` | Packs the browser version into one file |
 

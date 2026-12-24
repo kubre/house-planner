@@ -293,7 +293,7 @@ const UPPER_ROW: [u8; 12] = b"qwertyuiop[]"
 const MIDDLE_ROW: [u8; 12] = b"asdfghjkl;'`"
 const LOWER_ROW: [u8; 11] = b"\\zxcvbnm,./"
 
-priv fn key_position(code: u32) -> Key {
+fn key_position(code: u32) -> Key {
     let i = code.to_u64()
     match code {
         1 => .Escape

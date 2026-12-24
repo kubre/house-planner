@@ -1,0 +1,32 @@
+namespace window
+
+struct WindowsBitmap {
+    context: u64 = 0
+    bitmap: u64 = 0
+    pixels: u64 = 0
+}
+
+fn WindowsBitmap.close(mut surface: WindowsBitmap) needs { Win32 } {
+    if surface.context != 0 { Win32.delete_context(surface.context) }
+    if surface.bitmap != 0 { Win32.delete_object(surface.bitmap) }
+    surface = WindowsBitmap {}
+}
+
+fn WindowsBitmap.resize(mut surface: WindowsBitmap, size: Area) -> bool needs { Win32 } {
+    surface.close()
+    surface.context = Win32.create_context(0)
+    if surface.context == 0 { return false }
+    let info: [i32; 10] = [40, size.width, -size.height, 0x200001, 0, 0, 0, 0, 0, 0]
+    let pixels: [u64; 1] = [0]
+    surface.bitmap = Win32.bitmap(surface.context, info, 0, mut pixels, 0, 0)
+    surface.pixels = pixels[0]
+    surface.bitmap != 0 && surface.pixels != 0 && Win32.select(surface.context, surface.bitmap) != 0
+}
+
+fn WindowsBitmap.show(surface: WindowsBitmap, handle: u64, area: Area) needs { Win32 } {
+    if area.is_empty() { return }
+    let context = Win32.context(handle)
+    Win32.blit(context, area.x, area.y, area.width, area.height, surface.context, area.x, area.y, SRCCOPY)
+    Win32.release(handle, context)
+    Win32.finish()
+}

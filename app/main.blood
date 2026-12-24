@@ -9,6 +9,7 @@ pub fn options() -> window.Options {
 pub fn main() needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock, std.sys.Process } {
     let arguments = std.os.args()
     if !arguments.is_empty() && !arguments[0].starts_with("-") {
+        if std.os.target() is .Windows { provide { window.Win32 } { window.attach_console() } }
         let answered = provide { std.tasks.PoolTasks, light.Graphics.Absent } { answer_command(arguments) }
         if !answered { std.sys.Process.exit(1) }
         return

@@ -73,3 +73,13 @@ android: build/android/HousePlanner.apk
 
 build/android/HousePlanner.apk: $(SOURCES)
 	PATH="$(dir $(BLOOD)):$$PATH" ANDROID_NDK_HOME="$(NDK)" sh phone/package.sh build/android
+
+.PHONY: windows
+windows: build/windows/HousePlanner.exe
+
+build/windows/HousePlanner.exe: $(SOURCES) build/icons
+	mkdir -p build/windows build/windows-link
+	build/icons windows build/windows-link/HousePlanner.ico
+	install -m 755 window/windows/link.sh build/windows-link/link.sh
+	CLANG="$(BLOOD_CC)" BLOOD_CC="$(CURDIR)/build/windows-link/link.sh" \
+		$(BLOOD) build app.main --target windows-x64 -o "$@"

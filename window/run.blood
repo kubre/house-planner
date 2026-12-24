@@ -1,8 +1,9 @@
 namespace window
 
-pub bundle Host = { Kernel, Cocoa, ViewCallbacks }
+pub bundle Host = { Kernel, Cocoa, ViewCallbacks, Win32 }
 
 pub fn run<A: std.Storable>(options: Options, mut app: A, on: (mut A, Event, mut Window) -> (), draw: (mut A, mut [u32], Frame, mut Window) -> Area) needs { Host, std.sys.Env, std.sys.Fs } fails { Unavailable } {
+    if std.os.target() is .Windows { return run_windows(options, mut app, on, draw)? }
     match std.os.target() {
         .MacOs => run_cocoa(options, mut app, on, draw)
         _ => run_wayland(options, mut app, on, draw)?
@@ -10,6 +11,7 @@ pub fn run<A: std.Storable>(options: Options, mut app: A, on: (mut A, Event, mut
 }
 
 pub fn Waker.wake(waker: Waker) needs { Host } {
+    if std.os.target() is .Windows { return Win32.post(waker.handle, WM_APP_WOKEN, 0, 0) }
     match std.os.target() {
         .MacOs => {
             let _ = Cocoa.send_three(waker.handle, Cocoa.selector(c"performSelectorOnMainThread:withObject:waitUntilDone:"), Cocoa.selector(c"wake:"), 0, 0)

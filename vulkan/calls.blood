@@ -1,6 +1,15 @@
 namespace vulkan
 
 pub shareable extern service System {
+    fn library(name: std.ffi.CStr, file: u64, flags: u32) -> u64 = "LoadLibraryExA"
+    fn procedure(library: u64, name: std.ffi.CStr) -> u64 = "GetProcAddress"
+    fn create_thread(security: u64, stack: u64, work: u64, argument: u64, flags: u32, id: u64) -> u64 = "CreateThread"
+    fn semaphore(security: u64, count: i32, maximum: i32, name: u64) -> u64 = "CreateSemaphoreW"
+    fn release(handle: u64, count: i32, previous: u64) -> i32 = "ReleaseSemaphore"
+    fn wait(handle: u64, timeout: u32) -> u32 = "WaitForSingleObject"
+    fn close_handle(handle: u64) -> i32 = "CloseHandle"
+    fn delete_path(@ptr path: [u16]) -> i32 = "DeleteFileW"
+    fn move_path(@ptr path: [u16], @ptr target: [u16], flags: u32) -> i32 = "MoveFileExW"
     fn open_library(name: std.ffi.CStr, flags: i32) -> u64 = "dlopen"
     fn symbol(library: u64, name: std.ffi.CStr) -> u64 = "dlsym"
     fn zeroed(count: u64, size: u64) -> u64 = "calloc"

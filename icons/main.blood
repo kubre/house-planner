@@ -23,10 +23,27 @@ fn mac_icon() -> Vec<u8> {
     out
 }
 
+fn windows_icon() -> Vec<u8> {
+    let sizes: [u64; 6] = [16, 24, 32, 48, 64, 256]
+    let out: Vec<u8> = [0, 0, 1, 0, 6, 0]
+    let body: Vec<u8> = []
+    for size in sizes {
+        let image = picture(size, .Whole)
+        let side = (size % 256).to_u8()
+        out.push_bytes([side, side, 0, 0, 1, 0, 32, 0])
+        out.push_u32_le(image.len().to_u32())
+        out.push_u32_le((6 + 16 * sizes.len() + body.len()).to_u32())
+        body.push_bytes(image)
+    }
+    out.push_bytes(body)
+    out
+}
+
 pub fn main() needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } {
     let words = std.os.args()
-    if words.len() < 2 { return std.sys.Stdio.eprintln("icons mac|whole|foreground|background|monochrome FILE") }
+    if words.len() < 2 { return std.sys.Stdio.eprintln("icons windows|mac|whole|foreground|background|monochrome FILE") }
     let image = match words[0] {
+        "windows" => windows_icon()
         "mac" => mac_icon()
         "foreground" => picture(432, .Foreground)
         "background" => picture(432, .Background)

@@ -1,0 +1,284 @@
+namespace window
+
+struct WindowsInbox {
+    events: Vec<Event> = []
+    cursor: u64 = 0
+    drops: Vec<str> = []
+    minimum: [i32; 2] = [0, 0]
+    repaint: bool = true
+    distance: f64 = 0.0
+    tracking: bool = false
+    surrogate: u16 = 0
+}
+
+fn WindowsInbox.input(mut state: WindowsInbox, handle: u64, message: u32, first: u64, second: u64) -> bool needs { Win32 } {
+    match message {
+        WM_SETFOCUS | WM_KILLFOCUS => state.events.push(.FocusChanged(message == WM_SETFOCUS))
+        WM_PAINT => { state.repaint = true; Win32.validate(handle, 0) }
+        WM_CLOSE => state.events.push(.CloseRequested)
+        WM_SETCURSOR => {
+            if second & 65535 != HTCLIENT { return false }
+            Win32.set_cursor(state.cursor)
+        }
+        WM_GETMINMAXINFO => Win32.write(second + 24, state.minimum, 8)
+        WM_SETTINGCHANGE => { state.events.push(.DarkChanged(windows_dark())); return false }
+        WM_POINTERUPDATE | WM_POINTERDOWN | WM_POINTERUP => {
+            let id = (first & 65535).to_u32()
+            let kind: [u32; 1] = [0]
+            if Win32.pointer_kind(id, mut kind) == 0 || kind[0] != PT_TOUCH { return false }
+            let point: [i32; 2] = [signed_word(second), signed_word(second >> 16)]
+            Win32.client(handle, mut point)
+            let scale = 96.0 / Win32.dpi(handle).to_f64()
+            let phase: TouchPhase = if first & POINTER_FLAG_CANCELED != 0 { .Cancel } else if message == WM_POINTERDOWN { .Down } else if message == WM_POINTERUP { .Up } else { .Move }
+            state.events.push(.Touched { finger: id, phase, x: point[0].to_f64() * scale, y: point[1].to_f64() * scale })
+        }
+        WM_GESTURE => {
+            let info: [u64; 7] = [0; 7]
+            info[0] = 56
+            if Win32.gesture(second, mut info) == 0 || info[1] & 0xffffffff != GID_ZOOM { return false }
+            let distance = (info[5] & 0xffffffff).to_f64()
+            if info[0] & (GF_BEGIN << 32) == 0 && state.distance > 0.0 && distance > 0.0 {
+                let point: [i32; 2] = [signed_word(info[3]), signed_word(info[3] >> 16)]
+                Win32.client(handle, mut point)
+                let scale = 96.0 / Win32.dpi(handle).to_f64()
+                state.events.push(.Pinched { x: point[0].to_f64() * scale, y: point[1].to_f64() * scale, factor: distance / state.distance })
+            }
+            state.distance = distance
+            Win32.finish_gesture(second)
+        }
+        WM_KEYDOWN | WM_KEYUP => {
+            let code = first.to_u32()
+            let scan = ((second >> 16) & 255).to_u32()
+            let key: Key = match code {
+                8 => .Backspace
+                9 => .Tab
+                13 => .Enter
+                16 => .Shift
+                17 => .Command
+                27 => .Escape
+                33 => .PageUp
+                34 => .PageDown
+                37 => .Left
+                38 => .Up
+                39 => .Right
+                40 => .Down
+                46 => .Delete
+                _ => {
+                    let scalar = Win32.map_key(code, MAPVK_VK_TO_CHAR) & 0xffff
+                    if scalar == 0 || scalar >= 128 { key_position(scan) }
+                    else { .Character(if scalar >= 65 && scalar <= 90 { scalar + 32 } else { scalar }) }
+                }
+            }
+            let position = if key is .Character(_) && key_position(scan) is .Character(c) { Key.Character(c) } else { key }
+            if message == WM_KEYDOWN {
+                state.events.push(.KeyPressed { key, position, command: Win32.key(VK_CONTROL) < 0 && Win32.key(VK_RMENU) >= 0, shift: Win32.key(VK_SHIFT) < 0, repeat: second & 0x40000000 != 0 })
+            } else { state.events.push(.KeyReleased { position }) }
+        }
+        WM_CHAR => {
+            let unit = (first & 65535).to_u16()
+            if std.utf16.is_high_surrogate(unit) { state.surrogate = unit }
+            else if unit >= 32 {
+                let text = if state.surrogate != 0 { std.utf16.utf16_to_utf8_lossy([state.surrogate, unit]) } else { std.utf16.utf16_to_utf8_lossy([unit]) }
+                state.surrogate = 0
+                state.events.push(.TextEntered(text))
+            }
+        }
+        WM_DROPFILES => {
+            let path = Vec.filled<u16>(32768, 0)
+            if Win32.dropped(first, 0, mut path, 32768) != 0 { state.drops.push(terminated(path).replace("\\", "/")) }
+            Win32.finish_drop(first)
+        }
+        WM_MOUSELEAVE => { state.tracking = false; state.events.push(.PointerLeft) }
+        WM_APP_WOKEN => state.events.push(.Woken)
+        _ => {
+            if message < WM_MOUSEMOVE || message > WM_MOUSEHWHEEL || message > WM_MOUSEWHEEL && message != WM_MOUSEHWHEEL { return false }
+            let point: [i32; 2] = [signed_word(second), signed_word(second >> 16)]
+            let wheel = message == WM_MOUSEWHEEL || message == WM_MOUSEHWHEEL
+            if wheel { Win32.client(handle, mut point) }
+            let scale = 96.0 / Win32.dpi(handle).to_f64()
+            let x = point[0].to_f64() * scale
+            let y = point[1].to_f64() * scale
+            if wheel {
+                let steps = signed_word(first >> 16).to_f64() / 120.0
+                state.events.push(.Wheel { x, y, up: if message == WM_MOUSEWHEEL { steps } else { 0.0 }, right: if message == WM_MOUSEHWHEEL { steps } else { 0.0 } })
+            } else if message == WM_MOUSEMOVE {
+                if !state.tracking {
+                    let settings: [u64; 3] = [24 | TME_LEAVE << 32, handle, 0]
+                    Win32.track(mut settings)
+                    state.tracking = true
+                }
+                let count = state.events.len()
+                if count > 0 && state.events[count - 1] is .PointerMoved { .. } { state.events.truncate(count - 1) }
+                state.events.push(.PointerMoved { x, y })
+            } else {
+                let button: Button = if message <= WM_LBUTTONDBLCLK { .Left } else if message <= WM_RBUTTONDBLCLK { .Right } else { .Middle }
+                if message % 3 == 1 {
+                    state.events.push(.PointerReleased { x, y, button })
+                } else {
+                    state.events.push(.PointerPressed { x, y, button, clicks: if message % 3 == 2 { 2 } else { 1 } })
+                }
+            }
+        }
+    }
+    true
+}
+
+fn signed_word(value: u64) -> i32 { ((value & 65535) ^ 32768).to_i32() - 32768 }
+
+@target(os: "windows") @c_fn("planner_window")
+fn planner_window(handle: u64, message: u32, first: u64, second: u64) -> u64 needs { Win32 } {
+    if message == WM_ERASEBKGND { return 1 }
+    if message == WM_DPICHANGED {
+        let rect: [i32; 4] = [0; 4]
+        Win32.read(mut rect, second, 16)
+        Win32.position(handle, 0, rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1], SWP_NOZORDER_NOACTIVATE)
+        return 0
+    }
+    let inbox = Win32.data(handle, GWLP_USERDATA)
+    if inbox != 0 {
+        if message >= WM_LBUTTONDOWN && message <= WM_MBUTTONDBLCLK {
+            if message % 3 != 1 { Win32.capture(handle) } else if first & MK_BUTTONS == 0 { Win32.release_capture() }
+        }
+        let handled = std.hot.with_box_mut<WindowsInbox, bool>(inbox) { mut state => state.input(handle, message, first, second) }
+        if handled { return if message == WM_SETCURSOR { 1 } else { 0 } }
+    }
+    Win32.default_message(handle, message, first, second)
+}
+
+fn windows_cursor(cursor: Cursor) -> u64 needs { Win32 } {
+    Win32.cursor(0, match cursor {
+        .Arrow => 32512
+        .Link => 32649
+        .Text => 32513
+        .Move => 32646
+        .Crosshair => 32515
+        .ResizeHorizontal => 32644
+        .ResizeVertical => 32645
+        .ResizeRising => 32643
+        .ResizeFalling => 32642
+    })
+}
+
+fn windows_time() -> f64 { std.perf.now_ns().to_f64() / 1e9 }
+
+fn run_windows<A: std.Storable>(options: Options, mut app: A, on: (mut A, Event, mut Window) -> (), draw: (mut A, mut [u32], Frame, mut Window) -> Area) needs { Win32, Kernel, std.sys.Env, std.sys.Fs } fails { Unavailable } {
+    Win32.awareness(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)
+    let instance = Win32.instance(0)
+    let name = wide(options.identifier)
+    let icon = Win32.icon(instance, 1)
+    let class: [u64; 10] = [80 | CS_DBLCLKS << 32, Win32.procedure().raw(), 0, instance, icon, 0, 0, 0, Win32.address(name, 0), icon]
+    if Win32.register(class) == 0 { fail Unavailable { reason: "Cannot register the Windows application window." } }
+    let density = Win32.system_dpi().to_f64() / 96.0
+    let width = std.num.min((options.width * density).to_i32(), Win32.metric(0))
+    let height = std.num.min((options.height * density).to_i32(), Win32.metric(1) - 48)
+    let handle = Win32.create(0, name, wide(options.title), WS_OVERLAPPEDWINDOW, (Win32.metric(0) - width) / 2, (Win32.metric(1) - height) / 2, width, height, 0, 0, instance, 0)
+    if handle == 0 { fail Unavailable { reason: "Cannot create the Windows application window." } }
+    let inbox = std.hot.box_new<WindowsInbox>(WindowsInbox { events: [.DarkChanged(windows_dark())], cursor: windows_cursor(.Arrow), minimum: [(options.minimum_width * density).to_i32(), (options.minimum_height * density).to_i32()] })
+    Win32.set_data(handle, GWLP_USERDATA, inbox)
+    Win32.accept_files(handle, 1)
+    Win32.show(handle, SW_SHOWNORMAL)
+    let sound: Vec<u8> = []
+    let window = Window { waker: Waker { handle } }
+    let surface = WindowsBitmap {}
+    let message: [u64; 6] = [0; 6]
+    let closed = false
+    while !closed {
+        while Win32.peek(mut message, 0, 0, 0, PM_REMOVE) != 0 {
+            Win32.translate(message)
+            Win32.dispatch(message)
+        }
+        closed = windows_step(handle, inbox, mut sound, mut window, mut surface, mut app, on, draw)
+    }
+    if !sound.is_empty() { Win32.stop_sound(0, 0, 0) }
+    surface.close()
+    Win32.destroy(handle)
+    let _ = std.hot.box_into_inner<WindowsInbox>(inbox)
+}
+
+fn windows_step<A: std.Storable>(handle: u64, inbox: u64, mut sound: Vec<u8>, mut window: Window, mut surface: WindowsBitmap, mut app: A, on: (mut A, Event, mut Window) -> (), draw: (mut A, mut [u32], Frame, mut Window) -> Area) -> bool needs { Win32, Kernel, std.sys.Env, std.sys.Fs } {
+    window.time = windows_time()
+    let bounds: [i32; 4] = [0; 4]
+    Win32.bounds(handle, mut bounds)
+    let scale = Win32.dpi(handle).to_f64() / 96.0
+    let whole = Area { width: bounds[2], height: bounds[3] }
+    let resized = !whole.is_empty() && (whole != window.whole() || scale != window.scale)
+    if resized {
+        window.scale = scale
+        window.width = whole.width.to_f64() / scale
+        window.height = whole.height.to_f64() / scale
+        if !surface.resize(whole) { return true }
+        window.redraw()
+        on(mut app, .Resized, mut window)
+    }
+    let (events, repaint) = std.hot.with_box_mut<WindowsInbox, (Vec<Event>, bool)>(inbox) { mut state =>
+        let paint = state.repaint
+        state.repaint = false
+        (std.mem.take(mut state.events), paint)
+    }
+    let drops = std.hot.with_box_mut<WindowsInbox, Vec<str>>(inbox) { mut state => std.mem.take(mut state.drops) }
+    for path in drops { events.push(read_file(path, .Drop) ?? .FileFailed) }
+    for event in events { on(mut app, event, mut window) }
+    if window.alarm is .Some(at) && at <= window.time {
+        window.alarm = .None
+        on(mut app, .Timer, mut window)
+    }
+    if answer_windows(handle, inbox, mut sound, mut window) { return true }
+    let changed = Area {}
+    if window.drawing && !whole.is_empty() {
+        window.drawing = false
+        let frame = Frame { width: whole.width.to_u64(), height: whole.height.to_u64(), stride: whole.width.to_u64(), scale, time: window.time, stale: if resized { whole } else { Area {} } }
+        Kernel.lend(surface.pixels, frame.width * frame.height, 1, 1, { mut pixels => { changed = draw(mut app, mut pixels, frame, mut window); 0 } })
+    }
+    if (repaint || resized || !changed.is_empty()) && !whole.is_empty() {
+        surface.show(handle, if repaint || resized { whole } else { changed.intersection(whole) })
+        if window.drawing { Win32.flush() }
+    }
+    let pending = std.hot.with_box_mut<WindowsInbox, bool>(inbox) { mut state => !state.events.is_empty() || state.repaint }
+    if !pending && (!window.drawing || whole.is_empty()) && window.requests.is_empty() {
+        let timeout: u32 = if window.alarm is .Some(at) { ((at - windows_time()) * 1000.0).max(0.0).min(4294967294.0).ceil().to_u32() } else { 0xffffffff }
+        Win32.wait(0, 0, timeout, QS_ALLINPUT, MWMO_INPUTAVAILABLE)
+    }
+    false
+}
+
+fn answer_windows(handle: u64, inbox: u64, mut sound: Vec<u8>, mut window: Window) -> bool needs { Win32, std.sys.Fs } {
+    let closed = false
+    let dialog_shown = false
+    for request in std.mem.take(mut window.requests) {
+        match request {
+            .Close => closed = true
+            .Copy(text) => copy_windows(handle, text)
+            .Paste => windows_event(inbox, .Pasted(paste_windows(handle)))
+            .Play { rate, samples } => {
+                if !sound.is_empty() { Win32.stop_sound(0, 0, 0) }
+                sound = windows_sound(rate, samples)
+                let _ = Win32.sound(sound, 0, SND_ASYNC_NODEFAULT_MEMORY)
+            }
+            .OpenFile { description, extension } => {
+                if dialog_shown { continue }
+                dialog_shown = true
+                if windows_file(handle, description, extension, "") is .Some(path) {
+                    windows_event(inbox, read_file(path, .Dialog) ?? .FileFailed)
+                }
+            }
+            .Download { name, bytes } => {
+                if dialog_shown { continue }
+                dialog_shown = true
+                let suffix = if (try name.rfind(".")).ok() is .Some(dot) { name[dot + 1..].clone() } else { "" }
+                if windows_file(handle, name, suffix, name) is .Some(path) {
+                    let saved = (try std.sys.Fs.write_atomic(path, bytes)).is_ok()
+                    windows_event(inbox, .FileSaved { name: file_name(path), saved })
+                }
+            }
+            .SetTitle(title) => Win32.set_title(handle, wide(title))
+            .SetCursor(cursor) => {
+                let shape = windows_cursor(cursor)
+                std.hot.with_box_mut<WindowsInbox, ()>(inbox) { mut state => state.cursor = shape }
+                let _ = Win32.set_cursor(shape)
+            }
+            .SetBar(bar) => { let _ = Win32.attribute(handle, DWMWA_USE_IMMERSIVE_DARK_MODE, [if bar.dark { 1 } else { 0 }], 4) }
+            _ => ()
+        }
+    }
+    closed
+}

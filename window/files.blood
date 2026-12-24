@@ -23,6 +23,12 @@ pub layer Storage.Folder(move folder: str): Storage needs { std.sys.Fs } {
 }
 
 pub fn application_folder(name: str) -> str needs { std.sys.Env, std.sys.Fs } {
+    if std.os.target() is .Windows {
+        let base = std.sys.Env.var_non_empty("APPDATA") ?? "."
+        let folder = "$base/$name"
+        if !(std.sys.Fs.exists(folder) ?? true) { std.sys.Fs.create_dir_mode(folder, 0o700) catch { _ => {} } }
+        return folder
+    }
     let home = std.sys.Env.var_non_empty("HOME") ?? "."
     let base = match std.os.target() {
         .MacOs => "$home/Library/Application Support"

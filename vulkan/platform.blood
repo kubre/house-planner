@@ -1,0 +1,71 @@
+namespace vulkan
+
+const STACK_IS_RESERVED: u32 = 0x10000
+const REPLACES: u32 = 1
+const FROM_SYSTEM_FOLDER: u32 = 0x800
+const SIGNALS: [u64; 5] = [HELD, READY, STOP, MOVING, COMPLETE]
+
+fn Device.prepare_signals(d: Device) -> bool needs { System, std.Unsafe } {
+    for offset in SIGNALS {
+        let count: u32 = if offset == HELD { 1 } else { 0 }
+        if std.os.target() is .Windows {
+            let handle = System.semaphore(0, count.to_i32(), std.i32.MAX, 0)
+            if handle == 0 { return false }
+            d.set_word(offset / 8, handle)
+        } else { let _ = System.prepare_signal(d.block + offset, 0, count) }
+    }
+    if std.os.target() is .Windows { return true }
+    let _ = System.prepare_thread(d.block + ATTRIBUTES)
+    let _ = System.give_stack(d.block + ATTRIBUTES, STACK)
+    true
+}
+
+fn Device.close_signals(d: Device) needs { System, std.Unsafe } {
+    if std.os.target() is .Windows { for offset in SIGNALS { if d.word(offset / 8) != 0 { let _ = System.close_handle(d.word(offset / 8)) } } }
+}
+
+fn Device.signal(d: Device, offset: u64) needs { System, std.Unsafe } {
+    let _ = if std.os.target() is .Windows { System.release(d.word(offset / 8), 1, 0) } else { System.raise_signal(d.block + offset) }
+}
+
+fn Device.take_signal(d: Device, offset: u64) -> bool needs { System, std.Unsafe } {
+    if std.os.target() is .Windows { System.wait(d.word(offset / 8), 0) == 0 } else { System.try_signal(d.block + offset) == 0 }
+}
+
+fn Device.await_signal(d: Device, offset: u64) needs { System, std.Unsafe } {
+    if std.os.target() is .Windows { let _ = System.wait(d.word(offset / 8), std.u32.MAX) } else { while System.await_signal(d.block + offset) != 0 {} }
+}
+
+fn Device.launch(d: Device, thread: u64, work: u64, argument: u64) -> bool needs { System, std.Unsafe } {
+    if std.os.target() is .Windows {
+        let handle = System.create_thread(0, STACK, work, argument, STACK_IS_RESERVED, 0)
+        std.ffi.MutPtr.from_raw<u64>(thread).write(handle)
+        return handle != 0
+    }
+    System.start_thread(thread, d.block + ATTRIBUTES, work, argument) == 0
+}
+
+fn join_worker(thread: u64) needs { System } {
+    if std.os.target() is .Windows { let _ = System.wait(thread, std.u32.MAX) }
+    let _ = if std.os.target() is .Windows { System.close_handle(thread) } else { System.join_thread(thread, 0) }
+}
+
+fn release_worker(thread: u64) needs { System } { let _ = if std.os.target() is .Windows { System.close_handle(thread) } else { System.release_thread(thread) } }
+
+fn remove_file(path: str) needs { System } {
+    let _ = if std.os.target() is .Windows { System.delete_path(std.utf16.utf8_to_utf16("$path\0")) } else { System.remove_file(std.bytes.of_str("$path\0")) }
+}
+
+fn rename_file(path: str, to: str) needs { System } {
+    let _ = if std.os.target() is .Windows { System.move_path(std.utf16.utf8_to_utf16("$path\0"), std.utf16.utf8_to_utf16("$to\0"), REPLACES) } else { System.rename_file(std.bytes.of_str("$path\0"), std.bytes.of_str("$to\0")) }
+}
+
+fn find_entry() -> u64 needs { System } {
+    if std.os.target() is .Windows {
+        let library = System.library(c"vulkan-1.dll", 0, FROM_SYSTEM_FOLDER)
+        return if library == 0 { 0 } else { System.procedure(library, c"vkGetInstanceProcAddr") }
+    }
+    let library = System.open_library(c"libvulkan.so.1", 2)
+    if library == 0 { library = System.open_library(c"libvulkan.so", 2) }
+    if library == 0 { 0 } else { System.symbol(library, c"vkGetInstanceProcAddr") }
+}
