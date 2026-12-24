@@ -13,6 +13,8 @@ pub shareable extern service System {
     fn copy_out_bytes(@ptr mut to: [u8], from: u64, size: u64) -> u64 = "memcpy"
     fn fill(address: u64, value: i32, size: u64) -> u64 = "memset"
     fn compare(text: u64, @ptr with: [u8]) -> i32 = "strcmp"
+    fn remove_file(@ptr path: [u8]) -> i32 = "unlink"
+    fn rename_file(@ptr path: [u8], @ptr to: [u8]) -> i32 = "rename"
 
     fn prepare_thread(attributes: u64) -> i32 = "pthread_attr_init"
     fn give_stack(attributes: u64, size: u64) -> i32 = "pthread_attr_setstacksize"

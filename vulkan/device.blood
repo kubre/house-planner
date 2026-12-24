@@ -9,6 +9,9 @@ const STACK: u64 = 8_388_608
 const PAPER: u64 = 65_536
 const KERNELS: u64 = 22
 const WORKERS: u64 = 4
+const TRIAL_STARTS: u64 = 2
+const TRIAL_PAUSE: u64 = 16
+const TRIAL_PICTURES: u64 = 60
 const ORDER: [u64; 22] = [1, 2, 5, 6, 0, 21, 8, 3, 7, 10, 11, 15, 16, 19, 17, 18, 20, 9, 4, 12, 13, 14]
 const TRACING: [u64; 5] = [0, 1, 2, 5, 6]
 const LINEAR: [u64; 8] = [0, 4, 5, 10, 11, 12, 13, 14]
@@ -102,11 +105,14 @@ fn open_machine(block: u64) -> u64 {
         provide { Host, std.sys.SystemFs } {
             let d = Device { block }
             let path = std.hot.with_box<str, str>(d.word(CACHE), { text => text.clone() })
-            let m = Machine { paper: Paper { base: System.zeroed(1, PAPER) } }
-            let whole = m.paper.base != 0 && m.prepare(d, path)
+            let trial = Trial.begin(path)
+            let m = Machine { paper: Paper { base: System.zeroed(1, PAPER) }, trial }
+            let whole = m.paper.base != 0 && m.trial.is_allowed() && m.prepare(d, path)
             let cache = m.cache
+            if whole { m.trial.pause() }
             if whole { d.set_word(MACHINE, std.hot.box_new_shared<Machine>(move m)) } else {
                 cache.write(path)
+                if m.trial.is_allowed() { m.trial.end() }
                 m.close()
             }
             let _ = System.raise_signal(block + READY)
@@ -115,6 +121,38 @@ fn open_machine(block: u64) -> u64 {
         }
     }
     0
+}
+
+struct Trial { path: str = "", starts: u64 = 0, begun: bool = false, finished: u64 = 0 }
+
+fn Trial.begin(cache: str) -> Trial needs { std.sys.Fs } {
+    if cache == "" { return Trial {} }
+    let path = "$cache.trial"
+    let mark = mark_of([])
+    let kept = std.sys.Fs.read(path) ?? []
+    let starts = if kept.len() == 16 && std.bytes.load_u64_le(kept, 0) == mark { std.bytes.load_u64_le(kept, 8) } else { 0 }
+    let file = Vec.filled<u8>(16, 0)
+    std.bytes.store_u64_le_slice(mut file, 0, mark)
+    std.bytes.store_u64_le_slice(mut file, 8, starts + 1)
+    std.sys.Fs.write_atomic(path, file) catch { _ => {} }
+    Trial { path, starts }
+}
+
+fn Trial.is_allowed(t: Trial) -> bool { t.starts < TRIAL_STARTS || t.starts % TRIAL_PAUSE == 0 }
+
+fn Trial.end(t: Trial) needs { System } { if t.path != "" { let _ = System.remove_file(std.bytes.of_str("${t.path}\0")) } }
+
+fn Trial.pause(t: Trial) needs { System } { if t.path != "" { let _ = System.rename_file(std.bytes.of_str("${t.path}\0"), std.bytes.of_str("${t.path}.paused\0")) } }
+
+fn Trial.resume(mut t: Trial) needs { System } {
+    if t.begun { return }
+    t.begun = true
+    if t.path != "" { let _ = System.rename_file(std.bytes.of_str("${t.path}.paused\0"), std.bytes.of_str("${t.path}\0")) }
+}
+
+fn Trial.finish_one(mut t: Trial) needs { System } {
+    t.finished += 1
+    if t.finished == TRIAL_PICTURES { t.end() }
 }
 
 fn is_linear(kernel: u64) -> bool { LINEAR.any { k => k == kernel } }

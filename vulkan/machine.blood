@@ -78,11 +78,13 @@ struct Machine {
     spare: Vec<Recorder> = []
     retired: Vec<Retired> = []
     lost: bool = false
+    trial: Trial = Trial {}
 }
 
 fn Machine.close(mut m: Machine) needs { Host, std.Unsafe } {
     if m.device != 0 {
         let _ = Calls.ask_one(m.calls.wait_idle, m.device)
+        if !m.lost { m.trial.end() }
         for item in std.mem.take(mut m.items) { m.destroy(item) }
         for old in std.mem.take(mut m.retired) { m.destroy(old.item) }
         for r in std.mem.take(mut m.spare) { m.destroy(.Commands(r)) }
@@ -246,6 +248,7 @@ fn Machine.fence(mut m: Machine, r: Recorder, from: u64, to: u64, before: u32, a
 }
 
 fn Machine.begin(mut m: Machine) -> u64 needs { Host, std.Unsafe } {
+    m.trial.resume()
     if m.lost { return 0 }
     m.sweep()
     let next = (try m.spare.pop()).ok()
@@ -434,6 +437,7 @@ fn Machine.outcome(mut m: Machine, work: u64, milliseconds: u64) -> light.Outcom
     }
     m.items[work - FIRST_HANDLE] = .Vacant
     m.spare.push(r)
+    m.trial.finish_one()
     for item in m.items {
         if item is .Store(b) {
             if b.cached && b.contents != 0 { let _ = Calls.ask_three(m.calls.invalidate, m.device, 1, m.paper.put<MappedRange>(MappedRange { memory: b.memory })) }
