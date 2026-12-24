@@ -59,7 +59,7 @@ No problems.
 
 When a change is not possible, the answer says why, the exit code is 1 and the file stays as it was. `show` lists the rooms, `check` the problems and `fix` repairs them. `picture` draws a floor, `view` makes a 3D picture and `sheets` writes the PDF or DXF. `house-planner help` lists all 27 commands.
 
-On a Mac the program is `House Planner.app/Contents/MacOS/HousePlanner`. To open the plan in the app, import the file under My plans.
+On a Mac the program is `House Planner.app/Contents/MacOS/HousePlanner`. To see the plan in the app, use "Open a plan file" under My plans.
 
 ## On a phone
 

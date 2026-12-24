@@ -205,7 +205,7 @@ fn App.layouts_dock(mut app: App, mut ui: Ui, r: house.Rect) {
         u.words(if furnished { "Replace this floor" } else { "Ready-made" }, c.x, c.y + 8.0, Words { size: 15.0, bold: true })
         c.skip(28.0)
         a.floor_tiles(mut u, mut c)
-        if furnished && !a.design.plan.plot.is_flat() { u.button(c.take(38.0, 8.0), .Floor(.Arrange), Button { title: "Fit rooms to the land", icon: .Some(.Fit) }) }
+        if furnished && !a.design.plan.plot.is_flat() { u.button(c.take(38.0, 8.0), .Floor(.Arrange), Button { title: "Fit rooms together", icon: .Some(.Fit) }) }
     })
 }
 
