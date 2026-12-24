@@ -33,6 +33,7 @@ pub fn Plot.area_inside_setbacks(p: Plot, s: Space) -> f64 {
 
 pub fn Plan.balcony_clearance(p: Plan, floor: i32, side: Side) -> f64 {
     if p.plot.follows_rules() { return p.plot.balcony_edge(side, floor).min(p.plot.setback(side)) }
+    if p.plot.own_rule(.BalconyGap) > 0.0 { return p.plot.own_rule(.BalconyGap) }
     let clearance = mm(if p.floors.to_f64() * STOREY_HEIGHT < mm(24_000.0) { 2000.0 } else if floor == 1 { 6000.0 } else { 4500.0 })
     clearance.max(p.plot.required_setback(side, false))
 }

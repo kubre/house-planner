@@ -1,9 +1,10 @@
 namespace window
 
-pub fn run_wayland<A: std.Storable>(options: Options, mut app: A, on: (mut A, Event, mut Window) -> (), draw: (mut A, mut [u32], Frame, mut Window) -> ()) needs { Kernel, std.sys.Env, std.sys.Fs } fails { Unavailable } {
+pub fn run_wayland<A: std.Storable>(options: Options, mut app: A, on: (mut A, Event, mut Window) -> (), draw: (mut A, mut [u32], Frame, mut Window) -> Area) needs { Kernel, std.sys.Env, std.sys.Fs } fails { Unavailable } {
     let w = Wayland.connect(options) catch { std.os.Errno { code } => fail Unavailable { reason: "No connection to the Wayland display (error $code)." } }
     if w.globals.compositor == 0 || w.globals.memory == 0 || w.globals.shell == 0 { fail Unavailable { reason: "The display does not offer application windows." } }
     let dialog = Dialog {}
+    dialog.follow_dark()
     let speaker = Speaker {}
     let wake = Kernel.eventfd(0, 0x80800)
     let window = Window { waker: Waker { handle: wake.to_u64() }, time: Kernel.now() }
@@ -45,6 +46,7 @@ pub fn run_wayland<A: std.Storable>(options: Options, mut app: A, on: (mut A, Ev
             match request {
                 .SetTitle(title) => w.send_text(w.toplevel, TOPLEVEL_SET_TITLE, [], title, [])
                 .SetCursor(cursor) => { w.cursor = cursor; w.show_cursor() }
+                .SetBar(bar) => w.frame.look = bar
                 .Copy(text) => w.copy_text(text.clone())
                 .Paste => w.paste()
                 .OpenFile { description, extension } => dialog.ask(description, extension, w.exported, downloads_folder(), mut w.events)
@@ -55,14 +57,14 @@ pub fn run_wayland<A: std.Storable>(options: Options, mut app: A, on: (mut A, Ev
                 .Close => w.closed = true
             }
         }
-        if w.configured && !w.frame_due && !window.damage.is_empty() {
+        if w.configured && !w.frame_due && window.drawing {
             let whole = window.whole()
             if w.free_sheet(whole.width, whole.height) is .Some(slot) {
-                let area = w.refresh_sheet(slot, window.damage.intersection(whole))
-                window.damage = Area {}
-                let frame = Frame { width: whole.width.to_u64(), height: whole.height.to_u64(), stride: whole.width.to_u64(), scale: window.scale, time: window.time, area }
-                Kernel.lend(w.sheets[slot].address, frame.width * frame.height, 1, 1, { mut pixels => { draw(mut app, mut pixels, frame, mut window); 0 } })
-                w.show_sheet(slot, area)
+                window.drawing = false
+                let frame = Frame { width: whole.width.to_u64(), height: whole.height.to_u64(), stride: whole.width.to_u64(), scale: window.scale, time: window.time, stale: w.sheets[slot].stale }
+                let changed = Area {}
+                Kernel.lend(w.sheets[slot].address, frame.width * frame.height, 1, 1, { mut pixels => { changed = draw(mut app, mut pixels, frame, mut window); 0 } })
+                w.show_sheet(slot, changed)
             }
         }
         if w.commit_due && w.front is .Some(_) {

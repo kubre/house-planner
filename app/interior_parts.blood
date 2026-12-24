@@ -2,29 +2,35 @@ namespace app
 
 fn Ui.heading_row(mut ui: Ui, mut c: Column, name: str, value: str = "") {
     let r = c.take(24.0, 4.0)
-    ui.words(name, r.x, r.mid_y(), Words { size: 12.5, color: MUTED, bold: true })
-    ui.words(value, r.right(), r.mid_y(), Words { size: 12.5, color: ACCENT, bold: true, align: 1.0, fit: r.w * 0.6 })
+    ui.words(name, r.x, r.mid_y(), Words { size: 13.0, bold: true })
+    ui.words(value, r.right(), r.mid_y(), Words { size: 12.5, color: MUTED, align: 1.0, fit: r.w * 0.6 })
 }
 
-fn Ui.tile(mut ui: Ui, r: house.Rect, action: InteriorAction, active: bool, tip: str = "") -> canvas.Color { ui.option_tile(r, .Interior(action), active, tip) }
+fn Ui.tile(mut ui: Ui, r: house.Rect, action: InteriorAction, active: bool, tip: str = "") -> Tint { ui.option_tile(r, .Interior(action), active, tip) }
 
-fn Ui.option_tile(mut ui: Ui, r: house.Rect, action: Action, active: bool, tip: str = "") -> canvas.Color {
+fn Ui.option_tile(mut ui: Ui, r: house.Rect, action: Action, active: bool, tip: str = "") -> Tint {
     let lit = active || ui.hovers(r)
-    ui.fill(r, if active { ACCENT_LIGHT } else if lit { HOVER } else { PAPER }, 4.0)
-    ui.frame(r.inset(0.5), if lit { ACCENT } else { EDGE }, if active { 1.65 } else { 1.0 }, 4.0)
+    ui.plate(r, active)
     ui.target(r, action, tip)
     if lit { ACCENT } else { INK }
 }
 
-fn Ui.tile_name(mut ui: Ui, r: house.Rect, name: str, color: canvas.Color) { ui.words(name, r.mid_x(), r.bottom() - 12.0, Words { size: 12.0, color, bold: true, align: 0.5, fit: r.w - 5.0 }) }
+fn Ui.tile_name(mut ui: Ui, r: house.Rect, name: str, color: Tint) { ui.words(name, r.mid_x(), r.bottom() - 12.0, Words { size: 12.0, color, bold: true, align: 0.5, fit: r.w - 12.0 }) }
 
 fn Ui.selected_mark(mut ui: Ui, at: house.Point) {
-    ui.dot(at, 8.0, ACCENT)
-    ui.icon(.Check, at, PAPER, 12.0)
+    ui.dot(at, 8.0, ACCENT_FILL)
+    ui.icon(.Check, at, ON_ACCENT, 12.0)
 }
 
 fn grid_cell(c: Column, index: u64, count: u64, columns: u64, height: f64) -> house.Rect {
     house.rect(c.x, c.y + (index / columns).to_f64() * (height + 5.0), c.w, height).cell(index % columns, std.num.min(count, columns), 4.0)
+}
+
+fn columns_with_room(widest: f64, count: u64, width: f64, most: u64) -> u64 {
+    let columns = std.num.min(most, count)
+    while columns > 1 && (width + 4.0) / columns.to_f64() - 4.0 < widest + 12.0 { columns -= 1 }
+    let rows = (count + columns - 1) / columns
+    (count + rows - 1) / rows
 }
 
 fn Column.skip_grid(mut c: Column, count: u64, columns: u64, height: f64) { c.skip(((count + columns - 1) / columns).to_f64() * (height + 5.0) + 7.0) }
@@ -39,18 +45,21 @@ struct SampleSize {
 fn Ui.finish_row(mut ui: Ui, mut c: Column, room: house.Space, title: str, options: [(Finish, str)], size: SampleSize, side: house.Side = .Back) {
     let chosen = options.find_index({ option => with_finish(room.decor, option.0, side) == room.decor })
     ui.heading_row(mut c, title, if chosen is .Some(i) { options[i].1 } else { "" })
+    let widest: f64 = 0.0
+    if size.named { for option in options { widest = widest.max(ui.words_width(option.1, 12.0, true)) } }
+    let columns = columns_with_room(widest, options.len(), c.w, size.columns)
     for i in 0..options.len() {
-        let r = grid_cell(c, i, options.len(), size.columns, size.height)
+        let r = grid_cell(c, i, columns, columns, size.height)
         let color = ui.tile(r, .Finish(options[i].0), chosen == .Some(i), if size.named { "" } else { options[i].1 })
         let picture = house.rect(r.x + 4.0, r.y + 4.0, r.w - 8.0, r.h - (if size.named { 27.0 } else { 8.0 }))
         ui.draw_finish(picture, options[i].0, room)
         if size.named { ui.tile_name(r, options[i].1, color) } else if chosen == .Some(i) { ui.selected_mark(picture.center()) }
     }
-    c.skip_grid(options.len(), size.columns, size.height)
+    c.skip_grid(options.len(), columns, size.height)
 }
 
 fn Ui.finish_choices(mut ui: Ui, r: house.Rect, room: house.Space, options: [(Finish, str)]) {
-    ui.choices(r, [Choice { title: option.1.clone(), action: .Interior(.Finish(option.0)), active: with_finish(room.decor, option.0, .Back) == room.decor } for option in options], 5.0)
+    ui.choices(r, [Choice { title: option.1.clone(), action: .Interior(.Finish(option.0)), active: with_finish(room.decor, option.0, .Back) == room.decor } for option in options])
 }
 
 fn App.size_row(app: App, mut ui: Ui, r: house.Rect, title: str, field: Field, less: InteriorAction, more: InteriorAction) {

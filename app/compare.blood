@@ -14,7 +14,7 @@ fn Ui.compared_floor(mut ui: Ui, plan: house.Plan, floor: i32, frame: house.Rect
     ui.draw_plot_lines(plan.plot, view)
     ui.draw_sides(plan, view)
     ui.draw_floor(plan, floor, view)
-    for room in plan.spaces { if room.floor == floor { ui.room_label(room, plan.locale(), view, .Some(RoomNote { text: room.bounds.size(0).text(plan.metric) }), true) } }
+    for room in plan.spaces { if room.floor == floor { ui.room_label(plan, room, view, .Some(RoomNote { text: room.bounds.size(0).text(plan.metric) }), true) } }
     ui.canvas.restore()
 }
 
@@ -25,7 +25,7 @@ fn compared_frame(panel: house.Rect) -> house.Rect { house.rect(panel.x + 10.0, 
 fn App.draw_compared(app: App, mut ui: Ui, plan: house.Plan, index: u64, scale: f64) {
     let panel = app.compared_panel(index)
     let floor = app.homes_view.plans.floor
-    ui.words(plan.name, panel.x + 22.0, panel.y + 52.0, Words { size: 21.0, bold: true, fit: panel.w - 44.0 })
+    ui.words(plan.name, panel.x + 22.0, panel.y + 52.0, Words { exact: true, size: 21.0, bold: true, fit: panel.w - 44.0 })
     ui.words(plan_summary(plan), panel.x + 22.0, panel.y + 82.0, Words { color: MUTED, fit: panel.w - 44.0 })
     let frame = compared_frame(panel)
     ui.fill(frame, BACKGROUND, 3.0)
@@ -57,7 +57,7 @@ pub fn App.draw_comparison(app: App, mut ui: Ui) -> bool {
     let .Some(shelved) = app.shelved(slot) else { return false }
     let other = house.Plan { metric: current.metric, ..shelved.to_owned() }
     let shelf = app.homes_view.plans.shelf
-    ui.fill(house.rect(0.0, 0.0, ui.width, 72.0), PAPER)
+    ui.fill(house.rect(0.0, 0.0, ui.width, 72.0), BACKGROUND)
     ui.rule(0.0, 71.5, ui.width)
     drawings.symbols.draw_mark(mut ui.canvas, 24.0, 18.0, 36.0)
     ui.words("Compare plans", 72.0, 36.0, Words { size: 21.0, bold: true })
@@ -69,8 +69,8 @@ pub fn App.draw_comparison(app: App, mut ui: Ui) -> bool {
     let beside = app.compared_panel(1)
     let scale = ((panel.w - 104.0) / current.plot.width.max(other.plot.width)).min((panel.h - 212.0) / current.plot.depth().max(other.plot.depth()))
     for r in [panel, beside] { ui.card(r) }
-    ui.words("Current plan", panel.x + 22.0, panel.y + 25.0, Words { size: 13.0, color: ACCENT, bold: true })
-    ui.words(match shelf { .Saved => "Saved copy", .Examples => "Example", .History => "History" }, beside.x + 22.0, beside.y + 25.0, Words { size: 13.0, color: ACCENT, bold: true })
+    ui.words("Current plan", panel.x + 22.0, panel.y + 25.0, Words { size: 13.0, color: MUTED, bold: true })
+    ui.words(match shelf { .Saved => "Saved copy", .Examples => "Example", .History => "History" }, beside.x + 22.0, beside.y + 25.0, Words { size: 13.0, color: MUTED, bold: true })
     ui.words(app.shelf_caption(slot), beside.right() - 22.0, beside.y + 25.0, Words { size: 13.0, color: MUTED, align: 1.0 })
     app.draw_compared(mut ui, current, 0, scale)
     app.draw_compared(mut ui, other, 1, scale)

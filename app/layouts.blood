@@ -1,6 +1,6 @@
 namespace app
 
-const LAYOUT_CHOICES: u64 = 4
+const LAYOUT_CHOICES: u64 = 6
 
 pub struct Layouts {
     pub base: house.Plan = house.Plan {}

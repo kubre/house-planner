@@ -19,6 +19,10 @@ pub fn App.open(mut app: App, screen: Screen) needs { window.Storage, std.sys.Cl
         .Interiors => app.choose_room(app.design.floor)
         .Interior(id) => app.open_room(id)
         .Review => app.review(.Open(.None))
+        .Settings => {
+            app.show_plan()
+            app.screen = .Settings
+        }
     }
 }
 
@@ -28,7 +32,7 @@ pub fn App.show_plan(mut app: App) {
     app.reset_tools()
 }
 
-pub fn App.shows_plan(app: App) -> bool { app.screen is .Plan | .Site | .Ideas | .Review | .Plans | .Places }
+pub fn App.shows_plan(app: App) -> bool { app.screen is .Plan | .Site | .Ideas | .Review | .Plans | .Places | .Settings }
 
 fn App.fills_window(app: App) -> bool { app.screen is .Details | .Measure | .Sheets | .Walk }
 
@@ -69,6 +73,7 @@ fn App.draw_dialog(mut app: App, mut ui: Ui) {
     match app.screen {
         .Places => app.draw_places(mut ui)
         .Plans => app.draw_plans(mut ui)
+        .Settings => app.draw_settings(mut ui)
         _ => {}
     }
 }
@@ -80,7 +85,6 @@ fn App.hold_for(app: App, target: Target, at: house.Point) -> Option<Hold> {
         .Room(.DragDoor) => .Some(.MoveDoor(app.picked_link()?))
         .Site(_) | .Type(.Site(_)) => app.site_hold(target, at)
         .Room(.Add(kind)) if app.tool is .Select | .Pan | .AddRoom => .Some(.NewRoom(kind))
-        .Walk(.Step(step)) => .Some(.Walk(.Step(step)))
         .Walk(.Person) => .Some(.Walk(.Person))
         .Interior(action) => app.interior_hold(action)
         _ => .None
@@ -93,6 +97,7 @@ fn App.press_screen(mut app: App, at: house.Point, button: window.Button, twice:
         .Interior(_) => app.press_design(at, button)
         .Site => app.press_site(at, button)
         .Places => if !app.places_area().contains(at) { app.back_to_plan() }
+        .Settings => if !app.settings_area().contains(at) { app.back_to_plan() }
         .Review => app.press_review(at, button)
         .Measure => app.press_measure(at, button)
         .Model => app.press_model(at, button)
@@ -188,7 +193,7 @@ fn App.wheel_screen(mut app: App, at: house.Point, up: f64) -> bool {
             if app.sheet_area().contains(at) { app.zoom_sheet(at, (up * 0.09).exp()) } else { app.scroll_by(up) }
             true
         }
-        .Plans => true
+        .Plans | .Settings => true
         _ => !app.shows_plan()
     }
 }
@@ -196,7 +201,7 @@ fn App.wheel_screen(mut app: App, at: house.Point, up: f64) -> bool {
 fn App.screen_cursor(app: App, at: house.Point) -> Option<window.Cursor> {
     match app.screen {
         .Walk => .Some(if app.map_view() is .Some(map) && map.area.contains(at) { .Link } else { .Crosshair })
-        .Places | .Plans => .Some(.Arrow)
+        .Places | .Plans | .Settings => .Some(.Arrow)
         .Measure => .Some(if app.measure_view.pan { .Move } else { .Crosshair })
         .Model => .Some(app.model_cursor(at))
         .Interior(_) if app.shows_model() => .Some(app.room_model_cursor(at))

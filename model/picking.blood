@@ -119,7 +119,7 @@ pub fn Model.selection(m: Model, p: house.Plan, room: i32, index: u64, refused: 
     if index >= set.pieces.len() { return move b.mesh }
     let item = set.pieces[index]
     let size = item.size()
-    let mark = skin(if refused { 0xeb6334 } else { 0x008e97 })
+    let mark = skin(if refused { 0xeb6334 } else { 0x2f62ff })
     b.at = Placement.of(s.bounds.placed(item.bounds, s.facing()), s.facing() + item.turn, storey_height(s.floor))
     for end in [false, true] {
         let x = if end { size.width + 0.045 } else { -0.128 }

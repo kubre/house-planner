@@ -23,6 +23,7 @@ pub enum Kind {
     @std.Name(text: "Terrace") Terrace
     @std.Name(text: "Home gym") Gym
     @std.Name(text: "Cut-out") Cutout
+    @std.Name(text: "Garage") Garage
 }
 
 @derive(Copy)
@@ -101,6 +102,19 @@ pub struct Cut {
     pub front: bool = false
 }
 
+@derive(Copy, Eq, std.Name, std.Variants, std.arena.Ordinal)
+pub enum OwnRule {
+    @std.Name(text: "Room size") RoomArea
+    @std.Name(text: "Room width") RoomWidth
+    @std.Name(text: "Bathroom size") BathArea
+    @std.Name(text: "Bathroom width") BathWidth
+    @std.Name(text: "Stair width") StairWidth
+    @std.Name(text: "Step depth") Tread
+    @std.Name(text: "Step height") Riser
+    @std.Name(text: "Balcony to lot edge") BalconyGap
+    @std.Name(text: "Car spaces") Cars
+}
+
 @derive(Copy, Eq)
 pub struct Plot {
     pub area: f64 = 2400.0
@@ -112,6 +126,7 @@ pub struct Plot {
     pub sun: SunStudy = SunStudy {}
     pub setback_mode: SetbackMode = .Enforce
     pub limits: Limits = Limits {}
+    pub own: [f64; 9] = [0.0; 9]
     pub place: i32 = 0
     pub form: HouseForm = .Detached
 }
@@ -137,7 +152,7 @@ pub struct Space {
 }
 
 @derive(Copy, Eq, std.Enum)
-pub enum DoorType { WoodFrame, OpenPassage, Archway, PocketDoor, NoPartition }
+pub enum DoorType { WoodFrame, OpenPassage, Archway, PocketDoor, NoPartition, Sectional }
 
 @derive(Copy, Eq)
 pub struct DoorChoice {
@@ -161,11 +176,11 @@ pub enum ArrangementMode { Manual, FitToLand, KeepPositions }
 @derive(Copy, Eq, std.Enum)
 pub enum Finish { Ivory, Clay, Slate, Sandstone, Laurel, Charcoal }
 @derive(Copy, Eq, std.Enum)
-pub enum Cladding { Wood, SmoothPlaster, FiredBrick, Limestone }
+pub enum Cladding { Wood, SmoothPlaster, FiredBrick, Limestone, Siding }
 @derive(Copy, Eq, std.Enum)
 pub enum RoofForm { Flat, Gable, Hip, SingleSlope }
 @derive(Copy, Eq, std.Enum)
-pub enum RoofCover { Matching, Zinc, Tile, Copper }
+pub enum RoofCover { Matching, Zinc, Tile, Copper, Shingles }
 
 @derive(Copy, Eq, std.Name, std.Variants, std.arena.Ordinal)
 pub enum GardenStyle {
@@ -221,6 +236,7 @@ pub struct HomeOptions {
     pub mirrored: bool = false
     pub variant: u32 = 0
     pub floor_count: i32 = 0
+    pub garage: bool = false
 }
 
 @derive(Copy, Eq, std.Enum)
@@ -253,9 +269,10 @@ pub struct Plan {
     pub appearance: Appearance = Appearance {}
     pub requirements: HomeOptions = HomeOptions {}
     pub entrance: Entrance = Entrance {}
+    pub words: Option<Wording> = .None
 }
 
-const KINDS: [KindTraits; 16] = [
+const KINDS: [KindTraits; 17] = [
     KindTraits { width: 14.0, depth: 15.0, fill: 0xd8e8c4, ink: 0x3b643f }
     KindTraits { width: 10.0, depth: 18.0, fill: 0xe2e6e8, ink: 0x455666 }
     KindTraits { width: 16.0, depth: 14.0, fill: 0xf6e5c9, ink: 0x80572e }
@@ -272,9 +289,11 @@ const KINDS: [KindTraits; 16] = [
     KindTraits { width: 14.0, depth: 12.0, fill: 0xe4e5d8, ink: 0x576848 }
     KindTraits { width: 12.0, depth: 12.0, fill: 0xd6e6e5, ink: 0x26575d }
     KindTraits { width: 6.0, depth: 6.0, fill: 0xdde1e3, ink: 0x5c6870 }
+    KindTraits { width: 21.0, depth: 22.0, fill: 0xe0e3e6, ink: 0x455666 }
 ]
 
 pub fn Kind.traits(k: Kind) -> KindTraits { KINDS[k.index()] }
+pub fn Kind.holds_cars(k: Kind) -> bool { k is .Parking | .Garage }
 pub fn Kind.is_deck(k: Kind) -> bool { k is .Balcony | .Terrace }
 pub fn Kind.is_enclosed(k: Kind) -> bool { !(k is .Garden | .Parking | .Cutout | .Balcony | .Terrace) }
 pub fn Kind.has_fixtures(k: Kind) -> bool { k is .Kitchen | .Bath }

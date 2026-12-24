@@ -1,6 +1,6 @@
 namespace model
 
-const OVERHANG: f64 = 0.62
+const OVERHANG: f64 = house.ROOF_OVERHANG
 
 @derive(Copy)
 struct TopRoof { floor: i32, bounds: house.Rect = house.Rect {}, height: f64 = 0.0 }
@@ -12,7 +12,7 @@ fn top_roof(p: house.Plan) -> TopRoof {
     if p.appearance.roof != .Flat {
         for s in p.spaces { if s.floor == top && s.is_enclosed() { bounds = .Some(if bounds is .Some(b) { b.join(s.bounds) } else { s.bounds }) } }
     }
-    if bounds is .Some(b) { TopRoof { floor: top, bounds: b, height: (b.shorter() * 0.19).min(6.2) } } else { TopRoof { floor: top } }
+    if bounds is .Some(b) { TopRoof { floor: top, bounds: b, height: house.roof_height(b) } } else { TopRoof { floor: top } }
 }
 
 fn clipped(points: [house.Point], width: f64, right: bool) -> Vec<house.Point> {
@@ -50,7 +50,7 @@ fn Slope.outline(s: Slope, r: house.Rect) -> Vec<house.Point> {
 
 fn Builder.roof_section(mut b: Builder, room: house.Rect, eaves: house.Rect, slope: Slope, style: house.Appearance, turned: bool) {
     let roof = skin(roof_colour(style))
-    let wall = skin(plaster_colour(style.finish))
+    let wall = wall_skin_of(style)
     for a in edges_of(slope.outline(room)) {
         if a.is_inner(slope) { continue }
         b.panel(at(a.from.x, a.from.y, 0.0), at(a.to.x, a.to.y, 0.0), at(a.to.x, a.to.y, slope.height(a.to.y)), at(a.from.x, a.from.y, slope.height(a.from.y)), wall)
@@ -73,7 +73,7 @@ fn Builder.roof_section(mut b: Builder, room: house.Rect, eaves: house.Rect, slo
         b.tube(at(from.x, from.y, slope.height(from.y) + 0.225), at(to.x, to.y, slope.height(to.y) + 0.225), radius, roof.toned(1.08))
     }
     let tiles = style.cover == .Tile || (style.cover == .Matching && style.finish is .Clay | .Sandstone)
-    let finish: light.Finish = if tiles { if turned { .TileRoofAlongY } else { .TileRoofAlongX } } else if turned { .ZincRoofAlongY } else { .ZincRoofAlongX }
+    let finish: light.Finish = if style.cover == .Shingles { .Shingles } else if tiles { if turned { .TileRoofAlongY } else { .TileRoofAlongX } } else if turned { .ZincRoofAlongY } else { .ZincRoofAlongX }
     let paint = b.paint(skin(roof.colour, finish))
     let first = b.at.put(points[0].x, points[0].y, slope.height(points[0].y) + 0.2)
     for i in 1..points.len() - 1 {
@@ -102,20 +102,23 @@ fn local_rect(frame: house.Rect, r: house.Rect, quarters: u64) -> house.Rect {
     house.Rect.around(frame.local(r.center(), quarters), size.width, size.depth)
 }
 
-fn Builder.pitched_roof(mut b: Builder, p: house.Plan, roof: TopRoof, s: house.Space) {
-    let style = p.appearance
+fn Builder.top_roof_part(mut b: Builder, p: house.Plan, roof: TopRoof, s: house.Space) {
     let frame = roof.bounds
-    let eaves = p.plot.around(s.bounds, OVERHANG)
-    let single = style.roof == .SingleSlope
-    let start: u64 = if single { p.plot.main_road.index() + 2 } else if frame.w < frame.h { 1 } else { 0 }
-    let count: u64 = match style.roof { .SingleSlope => 1, .Gable => 2, _ => 4 }
-    b.mark(.Roof { room: s.id })
+    let form = p.appearance.roof
+    let low: house.Side = if form == .SingleSlope { p.plot.main_road.across() } else { house.first_slope(frame) }
+    b.pitched_roof(house.LowerRoof { room: s.id, floor: roof.floor, form, low, frame, cover: p.roof_cover(s), height: roof.height }, s.bounds, p.appearance)
+}
+
+fn Builder.pitched_roof(mut b: Builder, roof: house.LowerRoof, walls: house.Rect, style: house.Appearance) {
+    let frame = roof.frame
+    let count: u64 = match roof.form { .SingleSlope => 1, .Gable => 2, _ => 4 }
+    b.mark(.Roof { room: roof.room })
     for i in 0..count {
-        let quarters = (start + i * (if count == 2 { 2 } else { 1 })) % 4
+        let quarters = (roof.low.index() + i * (if count == 2 { 2 } else { 1 })) % 4
         let size = frame.size(quarters)
-        let span = if single { size.depth } else { size.width.min(size.depth) * 0.5 }
+        let span = if roof.form == .SingleSlope { size.depth } else { size.width.min(size.depth) * 0.5 }
         b.at = Placement.of(frame, quarters, house.STOREY_HEIGHT * (roof.floor + 1).to_f64() + 0.2)
-        let slope = Slope { width: size.width, depth: size.depth, rise: roof.height / span, form: style.roof }
-        b.roof_section(local_rect(frame, s.bounds, quarters), local_rect(frame, eaves, quarters), slope, style, quarters % 2 == 1)
+        let slope = Slope { width: size.width, depth: size.depth, rise: roof.height / span, form: roof.form }
+        b.roof_section(local_rect(frame, walls, quarters), local_rect(frame, roof.cover, quarters), slope, style, quarters % 2 == 1)
     }
 }

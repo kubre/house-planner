@@ -62,11 +62,19 @@ fn rotation(angle: f64) -> Matrix {
 }
 
 @derive(Copy, Eq)
-struct Box {
-    left: i32 = 0
-    top: i32 = 0
-    right: i32 = 0
-    bottom: i32 = 0
+pub struct Box {
+    pub left: i32 = 0
+    pub top: i32 = 0
+    pub right: i32 = 0
+    pub bottom: i32 = 0
+}
+
+fn rounded(a: Point, b: Point) -> Box {
+    Box { left: a.x.min(b.x).round().to_i32(), top: a.y.min(b.y).round().to_i32(), right: a.x.max(b.x).round().to_i32(), bottom: a.y.max(b.y).round().to_i32() }
+}
+
+fn spanned(a: Point, b: Point) -> Box {
+    Box { left: limited(a.x.min(b.x)).floor().to_i32(), top: limited(a.y.min(b.y)).floor().to_i32(), right: limited(a.x.max(b.x)).ceil().to_i32(), bottom: limited(a.y.max(b.y)).ceil().to_i32() }
 }
 
 fn Box.meet(a: Box, b: Box) -> Box {
@@ -75,6 +83,6 @@ fn Box.meet(a: Box, b: Box) -> Box {
     Box { left, top, right: std.num.max(std.num.min(a.right, b.right), left), bottom: std.num.max(std.num.min(a.bottom, b.bottom), top) }
 }
 
-fn Box.empty(b: Box) -> bool { b.right <= b.left || b.bottom <= b.top }
-fn Box.width(b: Box) -> i32 { b.right - b.left }
-fn Box.height(b: Box) -> i32 { b.bottom - b.top }
+pub fn Box.empty(b: Box) -> bool { b.right <= b.left || b.bottom <= b.top }
+pub fn Box.width(b: Box) -> i32 { b.right - b.left }
+pub fn Box.height(b: Box) -> i32 { b.bottom - b.top }

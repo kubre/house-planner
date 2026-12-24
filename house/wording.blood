@@ -1,0 +1,52 @@
+namespace house
+
+@derive(Copy, Eq, std.Enum)
+pub enum Wording { American, British, Indian }
+
+const REGIONAL_WORDS: [(str, str); 17] = [
+    ("lot", "plot")
+    ("lots", "plots")
+    ("apartment", "flat")
+    ("apartments", "flats")
+    ("color", "colour")
+    ("colors", "colours")
+    ("neighbor", "neighbour")
+    ("neighbors", "neighbours")
+    ("neighboring", "neighbouring")
+    ("center", "centre")
+    ("centered", "centred")
+    ("yard", "garden")
+    ("yards", "gardens")
+    ("meter", "metre")
+    ("meters", "metres")
+    ("faucet", "tap")
+    ("gray", "grey")
+]
+
+pub fn Locale.usual_wording(locale: Locale) -> Wording {
+    match locale { .India => .Indian, .NorthAmerica => .American, .NorthEurope | .SouthEurope => .British }
+}
+
+pub fn Plan.wording(p: Plan) -> Wording { p.words ?? p.locale().usual_wording() }
+
+fn is_letter(byte: u8) -> bool { (byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z') }
+
+pub fn Wording.text(wording: Wording, text: str) -> str {
+    if wording == .American { return text.clone() }
+    let shown = ""
+    let kept: u64 = 0
+    let from: u64 = 0
+    while from < text.len() {
+        let to = from
+        while to < text.len() && is_letter(text.byte(to)) { to += 1 }
+        for (american, other) in REGIONAL_WORDS {
+            if to - from != american.len() || !std.text.eq_ignore_ascii_case(text[from..to], american) { continue }
+            shown.push(text[kept..from])
+            if text.byte(from) <= 'Z' { shown.push(std.text.upper(other[..1])); shown.push(other[1..]) } else { shown.push(other) }
+            kept = to
+            break
+        }
+        from = to + 1
+    }
+    if kept == 0 { text.clone() } else { "$shown${text[kept..]}" }
+}

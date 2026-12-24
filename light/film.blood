@@ -39,6 +39,14 @@ struct Film {
     guides: Vec<Guide> = []
     lines: Vec<Vec<simd<f32, 4>>> = []
     glow: Vec<Vec<simd<f32, 4>>> = []
+    openings: Vec<Vec<f32>> = []
+    contacts: Vec<Vec<f32>> = []
+    places: Vec<simd<f32, 4>> = []
+    planes: Vec<simd<f32, 4>> = []
+    grounded: bool = false
+    alone: bool = true
+    enlarged: f32 = 1.0
+    start: Pair = Pair { a: 0.5, b: 0.5 }
     balance: simd<f32, 4>
     exposure: f32 = 0.0
 }
@@ -67,6 +75,7 @@ fn Film.resize(mut f: Film, width: u64, height: u64, most: u64, coarse: u64, tur
     f.high = (height + coarse - 1) / coarse
     f.phase = 0
     f.row = 0
+    f.grounded = false
     if f.span < f.width {
         f.span = most
         f.rows = []
@@ -74,6 +83,8 @@ fn Film.resize(mut f: Film, width: u64, height: u64, most: u64, coarse: u64, tur
         f.guides = []
         f.lines = []
         f.glow = []
+        f.openings = []
+        f.contacts = []
     }
     for k in MARGIN + f.high..std.num.min(2 * MARGIN + f.high, f.guides.len()) {
         for at in 0..f.span + 2 * MARGIN + 8 {
@@ -95,6 +106,8 @@ fn Film.grow(mut f: Film) -> bool {
     if f.lines.len() < f.height {
         if f.lines.len() % 4 == 0 { f.glow.push(Vec.filled((f.span + 3) / 4, all(0.0))) }
         f.lines.push(Vec.filled(f.span, all(0.0)))
+        f.openings.push(Vec.filled(f.span, 1.0))
+        f.contacts.push(Vec.filled(f.span, 1.0))
         return true
     }
     false
@@ -116,6 +129,162 @@ fn blocks_across(width: u64) -> u64 { (width + TILE - 1) / TILE }
 
 @inline fn Film.pixel_x(f: Film, x: u64) -> u64 { std.num.min(x * f.coarse + f.shift_x, f.width - 1) }
 @inline fn Film.pixel_y(f: Film, y: u64) -> u64 { std.num.min(y * f.coarse + f.shift_y, f.height - 1) }
+
+const CONTACT_REACH: f32 = 1.5
+const LEAST_CONTACT: f32 = 0.2
+const CONTACT_STEPS: u64 = 4
+
+@inline fn near_acos(value: f32) -> f32 {
+    let part = (1.570_796_3 - 0.156_583 * value.abs()) * (1.0 - value.abs()).sqrt()
+    if value < 0.0 { 3.141_592_7 - part } else { part }
+}
+
+@inline
+fn opening(rise: f32, side: f32, lean_cosine: f32, lean_sine: f32) -> f32 {
+    let across = 2.0 * rise * (1.0 - rise * rise).sqrt() * side
+    (lean_cosine * (2.0 - 2.0 * rise * rise) + lean_sine * (2.0 * side * near_acos(rise) - across)) * 0.25
+}
+
+fn Film.find_places(mut f: Film, blocks: [Block]) needs { std.tasks.Tasks } {
+    let wide = f.wide
+    let across = blocks_across(f.width)
+    let places = std.mem.take(mut f.places)
+    let planes = std.mem.take(mut f.planes)
+    if places.len() != wide * f.high {
+        places = Vec.filled(wide * f.high, all(0.0))
+        planes = Vec.filled(wide * f.high, all(0.0))
+    }
+    share(mut places, wide * 8) { part, mut cells =>
+        for k in 0..cells.len() {
+            let u = f.pixel_x(k % wide)
+            let v = f.pixel_y(part * 8 + k / wide)
+            cells[k] = blocks[pixel_block(u, v, across)].place[lane_of(u & 7, v & 7)]
+        }
+    }
+    share(mut planes, wide * 8) { part, mut cells =>
+        for k in 0..cells.len() {
+            let u = f.pixel_x(k % wide)
+            let v = f.pixel_y(part * 8 + k / wide)
+            cells[k] = blocks[pixel_block(u, v, across)].guide[lane_of(u & 7, v & 7)]
+        }
+    }
+    f.places = move places
+    f.planes = move planes
+}
+
+fn Film.contact_at(f: Film, c: Camera, column: u64, row: u64, slices: u64, turn: u64) -> f32 {
+    let place = f.places[row * f.wide + column]
+    if place.w() <= 0.0 { return 1.0 }
+    let most = if f.alone { 0.2 * f.height.to_f32() } else { TILE_MARGIN.to_f32() - 1.0 }
+    let radius = (CONTACT_REACH * c.scale / if c.perspective { place.w() } else { 1.0 }).at_most(most) / f.coarse.to_f32()
+    let fade = smooth(1.5, 5.0, radius)
+    if fade == 0.0 { return 1.0 }
+    let p = opaque(place)
+    let n = opaque(f.planes[row * f.wide + column])
+    let view = if c.perspective { (c.place() - p).unit() } else { vec3(c.run * c.sine, c.run * c.cosine, c.rise) }
+    let right = vec3(c.cosine, if c.perspective { c.sine } else { -c.sine }, 0.0)
+    let down = vec3(c.rise * c.sine, if c.perspective { -c.rise * c.cosine } else { c.rise * c.cosine }, -c.run)
+    let order = (column & 3) * 4 + (row & 3)
+    let spin = ((order * 7 + 3) & 15).to_f32() / 16.0 + turn.to_f32() * 0.618034
+    let start = ((order * 11 + 5) & 15).to_f32() / 16.0 + turn.to_f32() * 0.754878
+    spin -= spin.floor()
+    start += 0.03 - start.floor()
+    let sum: f32 = 0.0
+    for slice in 0..slices {
+        let (sine, cosine) = std.f32.sin_cos((slice.to_f32() + spin) * 3.141_592_7 / slices.to_f32())
+        let along = right.scaled(cosine) + down.scaled(sine)
+        along -= view.scaled(along.dot(view))
+        let axis = along.cross(view).unit()
+        let flattened = n - axis.scaled(n.dot(axis))
+        let size = flattened.length()
+        if size < 1e-4 { continue }
+        let lean = (flattened.dot(view) / size).at_least(-1.0).at_most(1.0)
+        let aside = (1.0 - lean * lean).sqrt() * if flattened.dot(along) < 0.0 { -1.0 } else { 1.0 }
+        for turned in 0..2u64 {
+            let side: f32 = if turned == 0 { -1.0 } else { 1.0 }
+            let lowest = -side * aside
+            let highest = lowest
+            for k in 0..CONTACT_STEPS {
+                let part = (k.to_f32() + start) / CONTACT_STEPS.to_f32()
+                let away = side * (part * part * radius).at_least(k.to_f32() + 1.0)
+                let x = column.to_f32() + 0.5 + cosine * away
+                let y = row.to_f32() + 0.5 + sine * away
+                if x < 0.0 || y < 0.0 || x >= f.wide.to_f32() || y >= f.high.to_f32() { break }
+                let other = f.places[y.to_u64() * f.wide + x.to_u64()]
+                if other.w() <= 0.0 { continue }
+                let d = opaque(other) - p
+                let far = d.length()
+                let rise = d.dot(view) / far.at_least(1e-4)
+                highest = highest.at_least(lowest + (rise - lowest) * unit_clamp((CONTACT_REACH - far) / (0.7 * CONTACT_REACH)))
+            }
+            sum += size * opening(highest.at_least(-1.0).at_most(1.0), side, lean, aside)
+        }
+    }
+    1.0 + (unit_clamp(sum / slices.to_f32()) - 1.0) * fade
+}
+
+fn Film.find_contacts(mut f: Film, camera: Camera, slices: u64, turn: u64, from: u64, to: u64) needs { std.tasks.Tasks } {
+    let wide = f.wide
+    let openings = std.mem.take(mut f.openings)
+    share(mut openings[from..to], 4) { part, mut rows =>
+        for k in 0..rows.len() { for column in 0..wide { rows[k][column] = f.contact_at(camera, column, from + part * 4 + k, slices, turn) } }
+    }
+    f.openings = move openings
+}
+
+fn Film.contact_near(f: Film, camera: Camera, column: u64, row: u64) -> f32 {
+    let place = f.places[row * f.wide + column]
+    if place.w() <= 0.0 { return 1.0 }
+    let guide = f.planes[row * f.wide + column]
+    let reach = 1.0 / (3.0 * f.coarse.to_f32() / camera.scale * (if camera.perspective { place.w() } else { 1.0 }) + 0.004)
+    let sum: f32 = 0.0
+    let total: f32 = 0.0
+    for y in row.saturating_sub(1)..std.num.min(row + 3, f.high) {
+        for x in column.saturating_sub(1)..std.num.min(column + 3, f.wide) {
+            let other = f.places[y * f.wide + x]
+            if other.w() <= 0.0 { continue }
+            let away = (guide.dot(other) - guide.w()).abs()
+            let weight = (1.0 - away * reach).at_least(0.0) * (guide.dot(f.planes[y * f.wide + x]) - 0.5).at_least(0.0) + if x == column && y == row { 0.01 } else { 0.0 }
+            sum += f.openings[y][x] * weight
+            total += weight
+        }
+    }
+    (sum / total).at_least(LEAST_CONTACT)
+}
+
+fn Film.join_contacts(mut f: Film, blocks: [Block], camera: Camera, from: u64, to: u64) needs { std.tasks.Tasks } {
+    let wide = f.wide
+    let contacts = std.mem.take(mut f.contacts)
+    share(mut contacts[from..to], 4) { part, mut rows =>
+        for k in 0..rows.len() {
+            let row = from + part * 4 + k
+            let v = f.pixel_y(row)
+            for column in 0..wide {
+                let u = f.pixel_x(column)
+                let before = blocks[pixel_block(u, v, blocks_across(f.width))].contact[lane_of(u & 7, v & 7)]
+                let now = f.contact_near(camera, column, row)
+                rows[k][column] = if f.coarse > 1 && before > 0.0 { before + (now - before) * 0.2 } else { now }
+            }
+        }
+    }
+    f.contacts = move contacts
+}
+
+fn Film.press_contacts(mut f: Film) needs { std.tasks.Tasks } {
+    let wide = f.wide
+    let rows = std.mem.take(mut f.rows)
+    share(mut rows[MARGIN..MARGIN + f.high], 8) { part, mut rows =>
+        for k in 0..rows.len() {
+            for column in 0..wide {
+                let contact = f.contacts[part * 8 + k][column]
+                rows[k].soft.r[MARGIN + column] *= contact
+                rows[k].soft.g[MARGIN + column] *= contact
+                rows[k].soft.b[MARGIN + column] *= contact
+            }
+        }
+    }
+    f.rows = move rows
+}
 
 fn Film.settle(mut f: Film, blocks: [Block], camera: Camera, from: u64, to: u64) needs { std.tasks.Tasks } {
     let across = blocks_across(f.width)
@@ -139,7 +308,7 @@ fn Film.settle(mut f: Film, blocks: [Block], camera: Camera, from: u64, to: u64)
                     continue
                 }
                 let soft = averaged(blocks[block].soft[i])
-                rows[k].soft.put(MARGIN + column, soft)
+                rows[k].soft.put(MARGIN + column, soft.scaled(1.0 / f.contacts[from + part * 8 + k][column]))
                 rows[k].gloss.put(MARGIN + column, if blocks[block].gloss[i].w() > 0.0 { averaged(blocks[block].gloss[i]) } else { soft })
             }
         }
@@ -257,6 +426,7 @@ fn smooth_row(rows: [Row], guides: [Guide], y: u64, width: u64, step: u64, mut o
         let glossy = rows[y].glossy[(x - MARGIN) / 8]
         out.glossy[(x - MARGIN) / 8] = glossy
         let gloss = if glossy { rows[y].gloss.start(x, first, doubt) } else { soft }
+        if first { gloss.tolerance = wide(0.0) }
         for tap in 0..9u64 {
             if tap == 4 { continue }
             let j = tap / 3
@@ -314,6 +484,7 @@ fn Film.keep(f: Film, blocks: [Block], mut trails: [Trail], from: u64, to: u64) 
                     tiles[k].normal[i] = blocks[block].guide[lane]
                     tiles[k].place[i] = blocks[block].place[lane]
                     tiles[k].light[i] = f.rows[MARGIN + y].soft.at(MARGIN + x) + vec4_one().scaled(blocks[block].soft[lane].w())
+                    tiles[k].gloss[i] = f.rows[MARGIN + y].gloss.at(MARGIN + x) + vec4_one().scaled(f.contacts[y][x] * if f.rows[MARGIN + y].glossy[x / 8] { 1.0 } else { -1.0 })
                 }
             }
         }
@@ -322,7 +493,7 @@ fn Film.keep(f: Film, blocks: [Block], mut trails: [Trail], from: u64, to: u64) 
 
 fn Film.trail_camera(f: Film, c: Camera) -> Camera {
     let by = 1.0 / (f.stride() * f.coarse).to_f32()
-    Camera { scale: c.scale * by, offset_x: (c.offset_x - f.shift_x.to_f32() - 0.5) * by + 0.5, offset_y: (c.offset_y - f.shift_y.to_f32() - 0.5) * by + 0.5, ..c }
+    Camera { scale: c.scale * by, offset_x: (c.offset_x - f.shift_x.to_f32() - f.start.a) * by + 0.5, offset_y: (c.offset_y - f.shift_y.to_f32() - f.start.b) * by + 0.5, ..c }
 }
 
 @derive(Copy)
@@ -378,11 +549,12 @@ fn Film.nearby(f: Film, w: World, field: Field, block: Block, i: u64, x: u64, y:
     Received { soft: light, gloss: light }
 }
 
-fn Film.leaning(f: Film, w: World, field: Field, blocks: [Block], x: u64, y: u64, lean: u32, solid: f32) -> Received {
+fn Film.leaning(f: Film, w: World, field: Field, blocks: [Block], x: u64, y: u64, lean: u32, solid: f32, albedo: simd<f32, 4>, shine: simd<f32, 4>) -> Received {
     let across = blocks_across(f.width)
     let soft = all(0.0)
     let gloss = all(0.0)
     let total: f32 = 0.0
+    let weighted: f32 = 0.0
     let other: f32 = 0.0
     for k in 0..5u64 {
         let share = if k == 4 { (solid - other).at_least(if total == 0.0 { 1.0 } else { 0.0 }) } else { ((lean >> (8 * k.to_u32())) & 255).to_f32() }
@@ -394,16 +566,21 @@ fn Film.leaning(f: Film, w: World, field: Field, blocks: [Block], x: u64, y: u64
         let i = lane_of(u & 7, v & 7)
         if blocks[block].place[i].w() <= 0.0 { continue }
         let light = f.nearby(w, field, blocks[block], i, u, v, true)
-        soft += light.soft.scaled(share)
-        gloss += light.gloss.scaled(share)
+        let weight = share * range_weight(f.exposure * (albedo * light.soft + shine * light.gloss).luminance())
+        soft += light.soft.scaled(weight)
+        gloss += light.gloss.scaled(weight)
         total += share
+        weighted += weight
     }
-    let scale = 1.0 / total.at_least(1.0)
+    if weighted == 0.0 { return Received { soft, gloss } }
+    let scale = total.at_most(1.0) / weighted
     Received { soft: soft.scaled(scale), gloss: gloss.scaled(scale) }
 }
 
-fn Film.tally(f: Film, w: World, field: Field, blocks: [Block], block: u64, i: u64, x: u64, y: u64, edge: bool) -> Tally {
-    let count = blocks[block].sharp[i].w().at_least(1.0)
+const NEUTRALITY: f32 = 0.5
+
+fn Film.tally(f: Film, w: World, field: Field, blocks: [Block], block: u64, i: u64, x: u64, y: u64, edge: bool, gain: simd<f32, 4>, calm: f32) -> Tally {
+    let count = blocks[block].sharp[i].w().at_least(1e-3)
     let cover = blocks[block].cover[i]
     let solid = cover.w()
     if solid == 0.0 { return Tally { light: all(0.0), albedo: all(0.0), sky: all(0.0), cover: 0.0, shade: f.nearby(w, field, blocks[block], i, x, y, edge).soft.x(), solid: false } }
@@ -412,20 +589,18 @@ fn Film.tally(f: Film, w: World, field: Field, blocks: [Block], block: u64, i: u
     let shine = blocks[block].shine[i].scaled(scale)
     let e = if blocks[block].place[i].w() > 0.0 {
         let lean = blocks[block].lean[i]
-        if lean == 0 { f.nearby(w, field, blocks[block], i, x, y, edge) } else { f.leaning(w, field, blocks, x, y, lean, solid) }
+        if lean == 0 { f.nearby(w, field, blocks[block], i, x, y, edge) } else { f.leaning(w, field, blocks, x, y, lean, solid, albedo, shine) }
     } else if (albedo + shine).luminance() == 0.0 { Received { soft: all(0.0), gloss: all(0.0) } } else if blocks[block].soft[i].w() > 0.0 {
         let soft = averaged(blocks[block].soft[i])
         Received { soft, gloss: if blocks[block].gloss[i].w() > 0.0 { averaged(blocks[block].gloss[i]) } else { soft } }
-    } else { f.leaning(w, field, blocks, x, y, 0x01010101, 0.0) }
+    } else { f.leaning(w, field, blocks, x, y, 0x01010101, 0.0, albedo, shine) }
     let sky = blocks[block].sky[i]
-    let light = opaque(blocks[block].sharp[i]).scaled(scale) + albedo * e.soft + shine * e.gloss
+    let light = (opaque(blocks[block].sharp[i]) * gain).scaled(scale) + albedo * greyed(e.soft * gain, calm) + shine * greyed(e.gloss * gain, calm)
     let shade = if solid >= count { 1.0 } else if blocks[block].place[i].w() > 0.0 { sky.w() / (count - solid) } else { f.nearby(w, field, blocks[block], i, x, y, edge).soft.x() }
     Tally { light, albedo, sky: opaque(sky).scaled(scale), cover: solid / count, shade, solid: sky.x() == 0.0 }
 }
 
-fn powered(ratio: f32, strength: f32) -> f32 { ratio.pow(strength) }
-
-fn Film.busy_keeping(f: Film, levels: u64) -> bool { f.phase == levels + 1 && f.row > 0 }
+fn Film.busy_keeping(f: Film, levels: u64) -> bool { f.phase == levels + 3 && f.row > 0 }
 
 struct Reading {
     sum: simd<f32, 4>
@@ -446,7 +621,7 @@ fn Film.samples(f: Film, blocks: [Block], w: World, field: Field) -> Vec<(simd<f
             let at = (part * 256 + k) * step
             let x = at % f.width
             let y = at / f.width
-            let t = f.tally(w, field, blocks, pixel_block(x, y, blocks_across(f.width)), lane_of(x & 7, y & 7), x, y, true)
+            let t = f.tally(w, field, blocks, pixel_block(x, y, blocks_across(f.width)), lane_of(x & 7, y & 7), x, y, true, all(1.0), 0.0)
             if !t.solid { continue }
             let bare = if t.albedo.luminance() > 0.0 { t.light / t.albedo.max(vec3(0.03, 0.03, 0.03) + vec4_one()) } else { t.light }
             rows[k] = (t.light, opaque(bare) + vec4_one())
@@ -455,9 +630,11 @@ fn Film.samples(f: Film, blocks: [Block], w: World, field: Field) -> Vec<(simd<f
     samples
 }
 
+fn day_strength(hour: Hour) -> f32 { if hour == .Day { 0.75 } else { 0.5 } }
+
 fn Reading.of(samples: [(simd<f32, 4>, simd<f32, 4>)], w: World, indoors: bool, perspective: bool) -> Reading {
     let r = Reading {
-        sum: all(0.0), count: 0.0, strength: if w.hour == .Day { 0.65 } else { 0.5 }, target: exposure_target(w.hour, indoors, perspective)
+        sum: all(0.0), count: 0.0, strength: day_strength(w.hour), target: exposure_target(w.hour, indoors, perspective)
         unlit: if w.hour == .Night { 4.0 } else { 1.0 }, even: w.overhead, levels: [0.0; 128]
     }
     for s in samples {
@@ -479,7 +656,11 @@ fn Reading.sort(mut r: Reading, samples: [(simd<f32, 4>, simd<f32, 4>)], balance
 fn Reading.balance(r: Reading, before: simd<f32, 4>, change: f32) -> simd<f32, 4> {
     let size = r.sum.luminance()
     if size <= 0.0 { return before }
-    let gain = vec3(powered(size / r.sum.x().max(1e-9), r.strength), powered(size / r.sum.y().max(1e-9), r.strength), powered(size / r.sum.z().max(1e-9), r.strength))
+    let red = (size / r.sum.x().max(1e-9)).log2() * r.strength
+    let green = (size / r.sum.y().max(1e-9)).log2() * r.strength
+    let blue = (size / r.sum.z().max(1e-9)).log2() * r.strength
+    let tint = 0.17 * (green - 0.5 * (red + blue))
+    let gain = vec3((red + tint).exp2(), (green - 2.0 * tint).exp2(), (blue + tint).exp2())
     before.mix(gain.scaled(1.0 / gain.luminance()), change)
 }
 
@@ -525,8 +706,8 @@ fn Film.compose(mut f: Film, w: World, field: Field, blocks: [Block], edges: [[u
             for x in 0..f.width {
                 let block = y / TILE * across + x / TILE
                 let i = lane_of(x & 7, y & 7)
-                let t = f.tally(w, field, blocks, block, i, x, y, f.coarse > 1 && (edges[block][i >> 3] & LANES[i & 7]) != 0)
-                rows[k][x] = (t.sky + t.light * f.balance).scaled(f.exposure) + vec4_one().scaled(if t.cover == 1.0 { 1.0 } else { t.cover + 2.0 * (t.shade.at_most(1.0) * 1000.0).floor() })
+                let t = f.tally(w, field, blocks, block, i, x, y, f.coarse > 1 && (edges[block][i >> 3] & LANES[i & 7]) != 0, f.balance, NEUTRALITY)
+                rows[k][x] = (t.sky + t.light).scaled(f.exposure) + vec4_one().scaled(if t.cover == 1.0 { 1.0 } else { t.cover + 2.0 * (t.shade.at_most(1.0) * 1000.0).floor() })
             }
         }
     }
@@ -542,21 +723,25 @@ fn Film.shine(mut f: Film) needs { std.tasks.Tasks } {
             let y = (part * 4 + k) * 4
             for x in 0..across {
                 let sum = all(0.0)
+                let level: f32 = 0.0
+                let count: f32 = 0.0
                 for v in y..std.num.min(y + 4, f.height) {
                     for u in x * 4..std.num.min(x * 4 + 4, f.width) {
                         let c = opaque(f.lines[v][u])
                         let value = c.luminance()
                         if value > 1.0 { sum += c.scaled((value - 1.0).at_most(7.0) / value) }
+                        level += value.at_least(0.01).at_most(2.0).near_log2()
+                        count += 1.0
                     }
                 }
-                rows[k][x] = sum.scaled(1.0 / 16.0)
+                rows[k][x] = sum.scaled(1.0 / 16.0) + vec4_one().scaled(level / count)
             }
         }
     }
     let weights: [f32; 19] = [0.0; 19]
     for i in 0..19u64 {
         let d = i.to_f32() - 9.0
-        weights[i] = (d * d * -0.035).exp()
+        weights[i] = (d * d * f.enlarged * f.enlarged * -0.035).exp()
     }
     for turn in 0..4u64 {
         let from = glow.clone()
@@ -582,6 +767,20 @@ fn Film.shine(mut f: Film) needs { std.tasks.Tasks } {
 }
 
 const CODES: u64 = 4096
+const LOCAL_CONTRAST: f32 = 0.16
+const BRIGHTEST: f32 = 0.6
+const SHOULDER: f32 = 0.35
+
+@inline @overflow(wrap)
+fn std.f32.near_log2(value: f32) -> f32 {
+    let bits = value.to_bits()
+    let part = std.f32.from_bits((bits & 0x007f_ffff) | 0x3f80_0000)
+    (bits >> 23).to_f32() - 128.0 + (2.0 - part * 0.333_333_34) * part - 0.666_666_7
+}
+
+@inline fn std.f32.near_exp2(value: f32) -> f32 { 1.0 + value * (0.693_147_2 + value * (0.240_226_5 + value * 0.055_504_1)) }
+
+@inline fn rolled_off(value: f32) -> f32 { if value < BRIGHTEST { 1.0 } else { (BRIGHTEST + SHOULDER * (1.0 + (value - BRIGHTEST) / SHOULDER).ln()) / value } }
 
 fn encoding_table() -> Vec<f32> {
     let table: Vec<f32> = Vec.with_capacity(CODES + 1)
@@ -614,11 +813,13 @@ fn dither(x: u64, y: u64) -> f32 {
     ((grain & 1023).to_f32() - 511.5) / 1023.0
 }
 
-fn Film.develop(f: Film, table: [f32], overhead: bool, mut image: [u32], from: u64, to: u64) needs { std.tasks.Tasks } {
+fn Film.develop(f: Film, table: [f32], overhead: bool, perspective: bool, mut image: [u32], from: u64, to: u64) needs { std.tasks.Tasks } {
     let width = f.width
     let across = (width + 3) / 4
     let high = (f.height + 3) / 4
     let depth: f32 = if overhead { 0.4 } else { 0.62 }
+    let local = if f.alone { LOCAL_CONTRAST } else { 0.0 }
+    let share_of_glow = vec3(0.14, 0.14, 0.14) + vec4_one()
     share(mut image[from * width..to * width], width * 4) { part, mut pixels =>
         let glow: Vec<simd<f32, 4>> = Vec.filled(across + 1, all(0.0))
         for k in 0..pixels.len() / width {
@@ -626,13 +827,20 @@ fn Film.develop(f: Film, table: [f32], overhead: bool, mut image: [u32], from: u
             let v = (y.to_f32() * 0.25 - 0.375).at_least(0.0)
             let b = v.to_u64()
             let below = std.num.min(b + 1, high - 1)
-            for x in 0..across { glow[x] = f.glow[b][x].mix(f.glow[below][x], v - b.to_f32()).scaled(0.14) }
+            for x in 0..across { glow[x] = f.glow[b][x].mix(f.glow[below][x], v - b.to_f32()) * share_of_glow }
             glow[across] = glow[across - 1]
             for x in 0..width {
                 let line = f.lines[y][x]
                 let u = (x.to_f32() * 0.25 - 0.375).at_least(0.0)
                 let a = u.to_u64()
-                let c = tone_mapped(opaque(line) + glow[a].mix(glow[a + 1], u - a.to_f32()))
+                let bright = glow[a].mix(glow[a + 1], u - a.to_f32())
+                let seen = opaque(line)
+                if perspective {
+                    let value = seen.luminance()
+                    let contrast = ((value.at_least(0.01).near_log2() - bright.w()).at_least(-3.0).at_most(1.0) * local).near_exp2()
+                    seen = seen.scaled(contrast * rolled_off(value * contrast))
+                }
+                let c = tone_mapped(seen + opaque(bright))
                 let place = (c.max(all(0.0)).min(all(1.0)).sqrt() * all(CODES.to_f32()) + all(0.5)).to_i32()
                 let grain = dither(x, y)
                 let red = table[place.lane(0).to_u64()] + grain
@@ -653,41 +861,50 @@ fn Film.develop(f: Film, table: [f32], overhead: bool, mut image: [u32], from: u
     }
 }
 
-fn Film.advance(mut f: Film, blocks: [Block], edges: [[u32; 8]], w: World, field: Field, camera: Camera, indoors: bool, levels: u64, change: Option<f32>, table: [f32], mut past: Past, mut image: [u32]) -> bool needs { std.tasks.Tasks } {
-    let end = if f.phase <= levels + 1 { f.high } else { f.height }
+fn Film.advance(mut f: Film, blocks: [Block], edges: [[u32; 8]], w: World, field: Field, camera: Camera, indoors: bool, levels: u64, turn: u64, change: Option<f32>, table: [f32], mut past: Past, mut image: [u32]) -> bool needs { std.tasks.Tasks } {
+    let end = if f.phase <= levels + 3 { f.high } else { f.height }
     let from = f.row
     let threads = workers()
     let to = std.num.min(from + if threads == 1 { 2 * TILE } else { 8 * TILE * threads }, end)
     f.row = to
     if f.phase == 0 {
+        if f.grounded { f.row = end } else {
+            if from == 0 { f.find_places(blocks) }
+            f.find_contacts(camera, if f.coarse > 1 { 1 } else { 6 }, turn, from, to)
+        }
+    } else if f.phase == 1 {
+        if f.grounded { f.row = end } else { f.join_contacts(blocks, camera, from, to) }
+    } else if f.phase == 2 {
+        f.grounded = true
         f.settle(blocks, camera, from, to)
-    } else if f.phase <= levels {
-        f.smooth(1u64 << (f.phase - 1).to_u32(), from, to)
+    } else if f.phase <= levels + 2 {
+        f.smooth(1u64 << (f.phase - 3).to_u32(), from, to)
         if to == end { std.mem.swap(mut f.rows, mut f.spare) }
-    } else if f.phase == levels + 1 {
+    } else if f.phase == levels + 3 {
         if from == 0 {
             let wide = f.wide / f.stride()
             let high = f.high / f.stride()
             let count = blocks_across(wide) * blocks_across(high)
-            if past.trails.len() < count { past.trails = Vec.filled(count, Trail { normal: [all(0.0); 64], place: [all(0.0); 64], light: [all(0.0); 64] }) }
+            if past.trails.len() < count { past.trails = Vec.filled(count, Trail { normal: [all(0.0); 64], place: [all(0.0); 64], light: [all(0.0); 64], gloss: [all(0.0); 64] }) }
             past.camera = f.trail_camera(camera)
             past.width = wide
             past.height = high
         }
         f.keep(blocks, mut past.trails, from, to)
-    } else if f.phase == levels + 2 {
+        if to == end { f.press_contacts() }
+    } else if f.phase == levels + 4 {
         if change is .Some(change) { f.meter(blocks, w, field, indoors, camera.perspective, change) }
         f.row = end
-    } else if f.phase == levels + 3 {
+    } else if f.phase == levels + 5 {
         f.compose(w, field, blocks, edges, from, to)
-    } else if f.phase == levels + 4 {
+    } else if f.phase == levels + 6 {
         f.shine()
         f.row = end
     } else {
-        f.develop(table, w.overhead, mut image, from, to)
+        f.develop(table, w.overhead, camera.perspective, mut image, from, to)
     }
     if f.row < end { return false }
     f.row = 0
-    f.phase = if f.phase == levels + 5 { 0 } else { f.phase + 1 }
+    f.phase = if f.phase == levels + 7 { 0 } else { f.phase + 1 }
     f.phase == 0
 }

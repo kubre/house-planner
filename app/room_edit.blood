@@ -18,13 +18,14 @@ fn moved_rooms(before: house.Plan, after: house.Plan) -> Vec<i32> {
 
 fn nothing() -> Refusal { Refusal { text: "" } }
 
-fn added_room(before: house.Plan, move plan: house.Plan, id: i32) -> Outcome {
+fn added_room(before: house.Plan, move plan: house.Plan, id: i32, template: house.RoomTemplate) -> Outcome {
     plan.match_home_style(id)
-    let kind = if plan.space(id) is .Some(room) { room.kind.label(plan.locale()) } else { "" }
+    plan.follow_template(id, template)
+    let kind = template.label(plan.wording())
     let moved = moved_rooms(before, plan)
     let note: Option<str> = .None
     if moved.len() == 1 && plan.spaces.len() == before.spaces.len() + 1 && before.space(moved[0]) is .Some(room) {
-        note = .Some("Split ${room.title(plan.locale())} to make room for $kind. Undo to restore it.")
+        note = .Some("Split ${room.title(plan.wording())} to make room for $kind. Undo to restore it.")
     } else if moved.len() > 0 {
         note = .Some("Fitted the rooms together to add $kind. Undo to go back.")
     }
@@ -33,13 +34,15 @@ fn added_room(before: house.Plan, move plan: house.Plan, id: i32) -> Outcome {
 
 fn Design.free_floor(d: Design) -> i32 { if d.plan.roof_floor() == .Some(d.floor) { d.floor - 1 } else { d.floor } }
 
-fn Design.with_kind(d: Design, tool: Tool, kind: house.Kind) -> Outcome fails { Refusal } {
+fn Design.with_kind(d: Design, tool: Tool, template: house.RoomTemplate) -> Outcome fails { Refusal } {
     let plan = d.plan.clone()
+    let kind = template.kind()
     match tool {
         .Divide { across } => {
             let .Some(i) = d.room() else { fail nothing() }
             let .Some(id) = plan.divide_space(i, across, kind) else { fail refused("Too little space to split that way. Try the other direction.") }
             plan.match_home_style(id)
+            plan.follow_template(id, template)
             return Outcome { plan, selected: .Some(id) }
         }
         .Replace => {
@@ -50,10 +53,11 @@ fn Design.with_kind(d: Design, tool: Tool, kind: house.Kind) -> Outcome fails { 
                 if kind == .Cutout { plan.disconnect(room.id) }
                 plan.match_home_style(room.id)
             }
+            if room.kind != .Stairs { plan.follow_template(room.id, template) }
             return Outcome { plan, selected: d.selected }
         }
-        .AddAt(at) => if plan.quick_add(d.floor, kind, .Some(at)) is .Some(id) { return added_room(d.plan, plan, id) }
-        _ => if plan.quick_add(d.free_floor(), kind) is .Some(id) { return added_room(d.plan, plan, id) }
+        .AddAt(at) => if plan.quick_add(d.floor, template, .Some(at)) is .Some(id) { return added_room(d.plan, plan, id, template) }
+        _ => if plan.quick_add(d.free_floor(), template) is .Some(id) { return added_room(d.plan, plan, id, template) }
     }
     fail refused("No room there. Try another spot or make a space smaller.")
 }
@@ -70,6 +74,20 @@ fn door_note(before: house.Plan, after: house.Plan) -> Option<str> {
 fn with_clear_doors(before: house.Plan, move plan: house.Plan, selected: Option<i32>) -> Outcome {
     let note: Option<str> = if plan.keep_doors_clear(before) is .Some(_) { door_note(before, plan) } else { .None }
     Outcome { plan, selected, note }
+}
+
+fn Design.with_setup(d: Design, setup: house.Setup) -> Outcome fails { Refusal } {
+    let .Some(i) = d.room() else { fail nothing() }
+    let next = d.plan.clone()
+    let note: Option<str> = .None
+    if !next.takes_setup(next.spaces[i], setup) {
+        let .Some(bounds) = next.expansion_for(i, setup) else { fail refused("${setup.name()} does not fit, and the walls cannot move that far.") }
+        next.resize(i, bounds, true) catch { conflict => fail refused_by(d.plan, conflict) }
+        note = .Some("Moved the walls to fit. Undo to go back.")
+    }
+    next.choose_setup(i, setup)
+    if note is .Some(_) { let _ = next.keep_doors_clear(d.plan) }
+    Outcome { plan: next, selected: d.selected, note }
 }
 
 pub fn measured_room(plan: house.Plan, room: house.Space, inside: bool) -> house.Rect { if inside { plan.clear_inside(room) } else { room.bounds } }
@@ -116,7 +134,7 @@ fn Design.with_room_turned(d: Design) -> Outcome fails { Refusal } {
     } }
     let note: Option<str> = match turned.changed.len() {
         0 => .None
-        1 => if d.plan.space(turned.changed[0]) is .Some(room) { .Some("Turned. ${room.title(d.plan.locale())} changed size to make room.") } else { .None }
+        1 => if d.plan.space(turned.changed[0]) is .Some(room) { .Some("Turned. ${room.title(d.plan.wording())} changed size to make room.") } else { .None }
         n => .Some("Turned. $n other spaces changed size to make room.")
     }
     Outcome { plan: turned.plan, selected: d.selected, note }
@@ -256,7 +274,7 @@ pub fn App.room_outcome(app: App, action: RoomAction) -> Outcome fails { Refusal
     let selected = d.selected ?? 0
     let plan = d.plan.clone()
     match action {
-        .Add(kind) => d.with_kind(app.tool, kind)?
+        .Add(template) => d.with_kind(app.tool, template)?
         .Turn => d.with_room_turned()?
         .Resize { grow } => {
             let .Some(i) = d.room() else { fail nothing() }
@@ -282,6 +300,19 @@ pub fn App.room_outcome(app: App, action: RoomAction) -> Outcome fails { Refusal
             Outcome { plan, selected: .Some(wall.room) }
         }
         .OpenWalls => d.with_walls_toggled()?
+        .AttachBath => {
+            let .Some(added) = plan.with_attached_bath(selected) else { fail refused("No space for a bathroom here. Make the room larger or move a wall.") }
+            Outcome { plan: added.plan, selected: .Some(added.room) }
+        }
+        .FillSpace => {
+            let .Some(next) = plan.with_filled_space(selected) else { fail refused("This room already touches its neighbors on every side.") }
+            with_clear_doors(d.plan, next, d.selected)
+        }
+        .CopyRoom => {
+            let .Some(added) = plan.with_room_copy(selected) else { fail refused("No free place for a second one of this size. Make it smaller first.") }
+            Outcome { plan: added.plan, selected: .Some(added.room) }
+        }
+        .Setup(setup) => d.with_setup(setup)?
         .StairSpot(spot) => d.with_stairs_in_spot(spot)?
         .StairForm(form) => {
             let .Some(i) = d.room() else { fail nothing() }
@@ -329,7 +360,6 @@ fn App.pick_room(mut app: App, id: i32) {
         }
         _ => {}
     }
-    if app.design.selected != .Some(id) { app.preferences.room_actions = false }
     if !(app.tool is .Swap(_)) { app.design.selected = .Some(id) }
     app.reset_tools()
     app.page = .Rooms
@@ -354,8 +384,8 @@ fn App.show_wall(mut app: App, other: i32) {
 pub fn App.room(mut app: App, action: RoomAction) {
     match action {
         .Pick(id) => return app.pick_room(id)
-        .Add(kind) if app.tool == .Draw => {
-            app.tool = .Place(kind)
+        .Add(template) if app.tool == .Draw => {
+            app.tool = .Place(template)
             return
         }
         .ShowKinds => {
@@ -388,7 +418,7 @@ pub fn App.room(mut app: App, action: RoomAction) {
             app.reset_tools()
             app.design.floor = room.floor
             app.design.selected = .Some(id)
-            app.design.camera = Camera {}
+            app.design.fit()
             return
         }
         .ShowWall(id) => return app.show_wall(id)

@@ -49,8 +49,9 @@ fn World.flat_colour(w: World, p: Paint) -> simd<f32, 4> {
         .Mirror => vec3(0.86, 0.88, 0.88)
         .Window => if w.hour == .Night { greyed(c.scaled(0.86), 0.1) } else { vec3(0.215, 0.22, 0.2175) }
         .Steel => c.scaled(0.92) + vec3(0.04, 0.04, 0.04)
-        .Grass => greyed(c.scaled(0.86), 0.1).scaled(0.62)
+        .Grass => greyed(greyed(c.scaled(0.86), 0.1), 0.25).scaled(0.46)
         .Road => greyed(c.scaled(0.86), 0.1).scaled(0.62)
+        .TintedGlass => c
         _ => greyed(c.scaled(0.86), 0.1)
     }
 }
@@ -61,7 +62,7 @@ fn World.of(scene: Scene) -> World {
         extent: scene.extent, key: scene.light_key, ground: scene.ground, floor: scene.floor, ceilings: scene.ceilings, overhead: scene.overhead
     }
     w.dress(scene.mesh)
-    w.still = Extent { faces: scene.mesh.faces.len(), curves: scene.mesh.curves.len(), leaves: scene.mesh.leaves.len() }
+    w.still = Extent { faces: scene.mesh.faces.len(), curves: w.shapes.curves.len(), leaves: scene.mesh.leaves.len() }
     w
 }
 
@@ -71,15 +72,19 @@ fn World.dress(mut w: World, mesh: Mesh) {
     w.shapes.skins.truncate(w.still.faces)
     w.shapes.curves.truncate(w.still.curves)
     w.shapes.leaves.truncate(w.still.leaves)
+    for c in mesh.curves { w.shapes.curves.push(c.rounding()) }
     for f in mesh.faces {
         let shape = f.paint.shape ?? NOTHING
         if shape != NOTHING { shape += if f.paint.finish == .Leaf { leaf } else { curve } }
+        if f.paint.bend is .Some(bend) && w.shapes.curves.len().to_u32() < BENT - 1 {
+            shape = w.shapes.curves.len().to_u32() | BENT
+            w.shapes.curves.push(f.rounding(mesh.bends[bend.to_u64()]))
+        }
         w.shapes.skins.push(Skin {
             normal: f.across.cross(f.up).unit_or(vec3(0.0, 0.0, 1.0)), flat: w.flat_colour(f.paint)
             colour: f.paint.colour, shape, room: f.paint.room ?? NOWHERE, finish: f.paint.finish
         })
     }
-    w.shapes.curves.append_copy(mesh.curves)
     w.shapes.leaves.append_copy(mesh.leaves)
 }
 
@@ -140,18 +145,6 @@ fn World.through_shaft(w: World, origin: simd<f32, 4>, direction: simd<f32, 4>) 
     false
 }
 
-fn Curve.normal(c: Curve, p: simd<f32, 4>, flat: simd<f32, 4>) -> simd<f32, 4> {
-    if c.curvature.z() == 0.0 && flat.z().abs() > 0.99 { return flat }
-    let z = p.z() - c.center.z()
-    let away = p - c.center - vec3(c.lean_x * z, c.lean_y * z, 0.0)
-    let past = (away.min(c.core) .max(all(0.0) - c.core))
-    let n = (away - past) * c.curvature
-    let turned = n - vec3(0.0, 0.0, c.lean_x * n.x() + c.lean_y * n.y())
-    let size = turned.dot(turned)
-    if size < 1e-9 { return flat }
-    turned.scaled((if turned.dot(flat) < 0.0 { -1.0 } else { 1.0 }) / size.sqrt())
-}
-
 @inline fn nudge(p: simd<f32, 4>, n: simd<f32, 4>) -> simd<f32, 4> {
     p + n.scaled(0.0009 + p.x().abs().at_least(p.y().abs()).at_least(p.z().abs()) * 4e-6)
 }
@@ -162,10 +155,13 @@ enum Body { Matte, Metal, Mirror, Glass, Leaf, Window }
 @derive(Copy)
 struct Surface {
     normal: simd<f32, 4>
+    plain: simd<f32, 4>
     colour: simd<f32, 4>
     glow: simd<f32, 4>
     rough: f32
     shine: f32
+    hollow: f32
+    raised: bool
     body: Body
 }
 
@@ -179,9 +175,10 @@ fn World.leaf_surface(w: World, skin: Skin, p: simd<f32, 4>, n: simd<f32, 4>) ->
     let rise = leaf.up.unit_or(vec3(0.0, 0.0, 1.0))
     let lean = n.scaled(0.55) + side.scaled(x * 0.75 + (tone - 0.6) * 0.7) + rise.scaled(y * 0.65) + vec3(0.0, 0.0, 0.4)
     let shade = w.linear(skin.colour).scaled(0.34 + 0.66 * tone * tone)
+    let normal = lean.unit_or(n)
     Surface {
-        normal: lean.unit_or(n), colour: if leaf.pattern == BLOSSOM_PICTURE { shade.scaled(0.8) } else { greyed(shade, 0.16) * vec3(0.68, 0.82, 0.52) }
-        glow: all(0.0), rough: 1.0, shine: 0.0, body: .Leaf
+        normal, plain: normal, colour: if leaf.pattern == BLOSSOM_PICTURE { shade.scaled(0.8) } else { greyed(shade, 0.16) * vec3(0.68, 0.82, 0.52) }
+        glow: all(0.0), rough: 1.0, shine: 0.0, hollow: 1.0, raised: false, body: .Leaf
     }
 }
 
@@ -198,15 +195,16 @@ fn lawn_colour(c: simd<f32, 4>, p: simd<f32, 4>) -> simd<f32, 4> {
 fn World.surface(w: World, skin: Skin, p: simd<f32, 4>, n: simd<f32, 4>, footprint: f32) -> Surface {
     let f = skin.finish
     if f == .Leaf { return w.leaf_surface(skin, p, n) }
-    let s = Surface { normal: n, colour: skin.flat, glow: all(0.0), rough: 1.0, shine: 0.0, body: .Matte }
-    if f.has_variation() && (footprint < 0.6 || f == .Oak) {
+    let s = Surface { normal: n, plain: n, colour: skin.flat, glow: all(0.0), rough: 1.0, shine: 0.0, hollow: 1.0, raised: false, body: .Matte }
+    let pattern = f.base()
+    if pattern.has_variation() && (footprint < 0.6 || f == .Oak) {
         let corner: Option<simd<f32, 4>> = if skin.room == NOWHERE { .None } else { .Some(vec3(w.rooms[skin.room.to_u64()].x, w.rooms[skin.room.to_u64()].y, 0.0)) }
-        let change = (f.variation(p, corner) * (0.05 / footprint).at_most(1.0)).to_i32()
+        let change = (pattern.variation(if f == .Shingles { p.laid(n) } else { p }, corner) * (0.05 / footprint).at_most(1.0)).to_i32()
         if change != 0 {
             let c = vec3(w.tones[shifted((skin.colour >> 16) & 255, change)], w.tones[shifted((skin.colour >> 8) & 255, change)], w.tones[shifted(skin.colour & 255, change)])
             s.colour = greyed(c.scaled(0.86), 0.1)
-            if f == .Grass { s.colour = lawn_colour(s.colour.scaled(0.62), p) }
-            if f == .Road { s.colour = s.colour.scaled(0.62) }
+            if f == .Grass { s.colour = lawn_colour(greyed(s.colour, 0.25).scaled(0.46), p) }
+            if pattern == .Road { s.colour = s.colour.scaled(0.62) }
         }
     }
     if f == .Cement { s.colour = s.colour.mix(cement_colour(p.x(), p.y(), footprint), (0.12 / footprint).at_most(1.0)) }
@@ -217,13 +215,15 @@ fn World.surface(w: World, skin: Skin, p: simd<f32, 4>, n: simd<f32, 4>, footpri
         let joint = groove(u, 0.01, 0.01 + blur * 0.4).at_least(groove(row, 0.026, 0.01 + blur))
         s.colour = s.colour.mix(vec3(0.5, 0.46, 0.4), joint * 0.55 * (1.0 - footprint * 5.0))
     }
-    s.normal = f.bumped(p, n, footprint)
+    let floor: Option<simd<f32, 4>> = if skin.room == NOWHERE || n.z() <= 0.9 || p.z() >= w.rooms[skin.room.to_u64()].base + 0.1 { .None } else { .Some(vec3(w.rooms[skin.room.to_u64()].x, w.rooms[skin.room.to_u64()].y, 0.0)) }
+    s.raise(pattern, p, floor, footprint)
     match f {
         .Lamp => s.glow = w.lamp_glow(skin)
-        .Glass => {
+        .Glass | .TintedGlass => {
             s.body = .Glass
             s.shine = 0.04
             s.rough = 0.0
+            if f == .Glass { s.colour = vec3(0.93, 0.96, 0.955) }
         }
         .Mirror => s.body = .Mirror
         .Window => {
@@ -241,7 +241,7 @@ fn World.surface(w: World, skin: Skin, p: simd<f32, 4>, n: simd<f32, 4>, footpri
             s.rough = 0.35
             if w.hour == .Night { s.glow = vec3(0.24, 0.168, 0.0912) }
         }
-        .Steel => {
+        .Steel | .Brushed => {
             s.body = .Metal
             s.rough = 0.27
         }
@@ -260,23 +260,29 @@ struct Gloss { shine: f32, rough: f32 }
 fn Finish.gloss(f: Finish) -> Gloss {
     match f {
         .Enamel => Gloss { shine: 0.055, rough: 0.04 }
-        .Polished => Gloss { shine: 0.05, rough: 0.1 }
+        .Polished => Gloss { shine: 0.05, rough: 0.07 }
         .Glazed => Gloss { shine: 0.055, rough: 0.05 }
         .Oak => Gloss { shine: 0.04, rough: 0.36 }
         .Timber | .Slat => Gloss { shine: 0.04, rough: 0.42 }
-        .Marble => Gloss { shine: 0.05, rough: 0.13 }
+        .Marble => Gloss { shine: 0.05, rough: 0.08 }
         .Chip => Gloss { shine: 0.045, rough: 0.24 }
         .Stone => Gloss { shine: 0.04, rough: 0.34 }
-        .Porcelain => Gloss { shine: 0.05, rough: 0.09 }
-        .Granite => Gloss { shine: 0.05, rough: 0.08 }
+        .Porcelain => Gloss { shine: 0.05, rough: 0.07 }
+        .Granite => Gloss { shine: 0.05, rough: 0.07 }
         .Kota => Gloss { shine: 0.045, rough: 0.2 }
         .Terracotta => Gloss { shine: 0.04, rough: 0.4 }
         .Cement => Gloss { shine: 0.042, rough: 0.3 }
         .Concrete => Gloss { shine: 0.04, rough: 0.28 }
         .Herringbone => Gloss { shine: 0.04, rough: 0.33 }
-        .JadeTile | .ClayTile | .NavyTile => Gloss { shine: 0.055, rough: 0.12 }
+        .JadeTile | .ClayTile | .NavyTile => Gloss { shine: 0.055, rough: 0.09 }
         .ZincRoofAlongX | .ZincRoofAlongY => Gloss { shine: 0.16, rough: 0.42 }
-        .Plain => Gloss { shine: 0.035, rough: 0.46 }
+        .Plain | .Siding => Gloss { shine: 0.035, rough: 0.46 }
+        .Leather => Gloss { shine: 0.042, rough: 0.42 }
+        .CarPaint | .Ceramic => Gloss { shine: 0.055, rough: 0.05 }
+        .Rubber | .Paper => Gloss { shine: 0.035, rough: 0.6 }
+        .Plastic => Gloss { shine: 0.045, rough: 0.25 }
+        .Varnish => Gloss { shine: 0.05, rough: 0.1 }
+        .Wicker => Gloss { shine: 0.035, rough: 0.5 }
         _ => Gloss { shine: 0.0, rough: 1.0 }
     }
 }
@@ -288,9 +294,9 @@ fn World.lamp_glow(w: World, skin: Skin) -> simd<f32, 4> {
     skin.flat * vec3(1.0, 0.82, 0.6).scaled(gain * if w.hour == .Night { 2.6 } else { 4.2 })
 }
 
-@inline fn fresnel(base: f32, cosine: f32) -> f32 {
+@inline fn fresnel(base: f32, most: f32, cosine: f32) -> f32 {
     let f = 1.0 - unit_clamp(cosine)
-    base + (1.0 - base) * f * f * f * f * f
+    base + (most - base) * f * f * f * f * f
 }
 
 fn specular(view: simd<f32, 4>, light: simd<f32, 4>, n: simd<f32, 4>, rough: f32, base: f32) -> f32 {
@@ -301,7 +307,7 @@ fn specular(view: simd<f32, 4>, light: simd<f32, 4>, n: simd<f32, 4>, rough: f32
     let nv = unit_clamp(n.dot(view))
     let d = nh * nh * (a - 1.0) + 1.0
     let visible = 0.5 / (nl * (nv * nv * (1.0 - a) + a).sqrt() + nv * (nl * nl * (1.0 - a) + a).sqrt() + 1e-6)
-    a / (3.1415927 * d * d + 1e-9) * visible * fresnel(base, view.dot(h))
+    a / (3.1415927 * d * d + 1e-9) * visible * fresnel(base, 1.0, view.dot(h))
 }
 
 fn glossy_direction(view: simd<f32, 4>, n: simd<f32, 4>, rough: f32, u: f32, v: f32) -> simd<f32, 4> {

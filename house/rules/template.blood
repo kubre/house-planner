@@ -1,0 +1,88 @@
+namespace rules
+
+const TEMPLATE_HEADING: str = "House Planner rules"
+const SAME_LENGTH: f64 = 0.004
+
+const NAMES: [str; 7] = ["front gap", "right gap", "back gap", "left gap", "ground cover", "floor area ratio", "height"]
+const FIRST_LIMIT: u64 = 4
+const FIRST_OWN: u64 = 7
+
+pub struct Template {
+    pub name: str
+    values: [f64; 16]
+}
+
+pub fn template_of(plot: house.Plot, name: str) -> Template {
+    let values: [f64; 16] = [0.0; 16]
+    for side in house.SIDES { values[side.from(plot.main_road)] = plot.setback(side) }
+    values[FIRST_LIMIT] = plot.limits.cover
+    values[FIRST_LIMIT + 1] = plot.limits.ratio
+    values[FIRST_LIMIT + 2] = plot.limits.height
+    for i in 0..plot.own.len() { values[FIRST_OWN + i] = plot.own[i] }
+    Template { name: name.clone(), values }
+}
+
+pub fn Template.fits(t: Template, plot: house.Plot) -> bool {
+    if has_rules(plot) { return false }
+    let own = template_of(plot, "")
+    for i in 0..own.values.len() { if (own.values[i] - t.values[i]).abs() > SAME_LENGTH { return false } }
+    true
+}
+
+pub fn Template.use_on(t: Template, mut plot: house.Plot) {
+    if has_rules(plot) { for edge in mut plot.edges { edge.plot_minimum = 0.0 } }
+    if Place.with_code(plot.place) is .Some(_) { plot.place = plot.own_rules_place() }
+    for side in house.SIDES { plot.edges[side.index()].setback = t.values[side.from(plot.main_road)] }
+    plot.limits = house.Limits { cover: t.values[FIRST_LIMIT], ratio: t.values[FIRST_LIMIT + 1], height: t.values[FIRST_LIMIT + 2] }
+    for i in 0..plot.own.len() { plot.own[i] = t.values[FIRST_OWN + i] }
+}
+
+struct Entry { name: str, unit: str, scale: f64 }
+
+fn entry(i: u64) -> Entry {
+    let own: Option<house.OwnRule> = if i < FIRST_OWN { .None } else { std.Variants.at(i - FIRST_OWN) }
+    let name = if own is .Some(rule) { std.text.lower(rule.name()) } else { NAMES[i].clone() }
+    if i == FIRST_LIMIT { return Entry { name, unit: "%", scale: 1.0 } }
+    if i == FIRST_LIMIT + 1 || own == .Some(.Cars) { return Entry { name, unit: "", scale: 1.0 } }
+    if own is .Some(rule) && rule.is_area() { return Entry { name, unit: " m²", scale: house.METRES_PER_FOOT * house.METRES_PER_FOOT } }
+    Entry { name, unit: " m", scale: house.METRES_PER_FOOT }
+}
+
+pub fn Template.to_text(t: Template) -> str {
+    let out = "$TEMPLATE_HEADING\nname: ${t.name}\n"
+    for i in 0..t.values.len() {
+        if t.values[i] <= 0.0 && i >= FIRST_LIMIT { continue }
+        let e = entry(i)
+        out.push("${e.name}: ${house.number_text(t.values[i] * e.scale, 4)}${e.unit}\n")
+    }
+    out
+}
+
+pub fn is_template_file(text: view str) -> bool { text.trim_start().starts_with(TEMPLATE_HEADING) }
+
+fn leading_number(text: str) -> Option<f64> {
+    let bytes = std.bytes.of_str(text)
+    let end: u64 = 0
+    while end < bytes.len() && (bytes[end] >= '0' && bytes[end] <= '9' || bytes[end] == '.') { end += 1 }
+    let value = (try std.num.parse_f64(text[0..end])).ok()?
+    if value.is_finite() && value <= 10_000.0 { .Some(value) } else { .None }
+}
+
+pub fn templates_in(text: str) -> Vec<Template> {
+    let found: Vec<Template> = []
+    let entries = [entry(i) for i in 0..FIRST_OWN + 9]
+    for line in text.lines() {
+        if line.trim() == TEMPLATE_HEADING {
+            found.push(Template { name: "My rules", values: [0.0; 16] })
+            continue
+        }
+        if found.is_empty() { continue }
+        let at = line.find(":") ?? continue
+        let key = std.text.lower(line[0..at].trim())
+        let value = line[at + 1..].trim()
+        let last = found.len() - 1
+        if key == "name" && value != "" { found[last].name = value.clone() }
+        for i in 0..entries.len() { if entries[i].name == key && leading_number(value) is .Some(number) { found[last].values[i] = number / entries[i].scale } }
+    }
+    found
+}

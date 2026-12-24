@@ -1,9 +1,9 @@
 namespace app
 
 const NEAR_ROAD: f64 = 6.5
-const MAP_ROAD: canvas.Color = canvas.Color { argb: 0xff63727a }
-const MAP_LAND: canvas.Color = canvas.Color { argb: 0xff475d57 }
-const MAP_ROUTE: canvas.Color = canvas.Color { argb: 0xff69d8ce }
+const MAP_ROAD: Tint = same(0x63727a)
+const MAP_LAND: Tint = same(0x2c2e33)
+const MAP_ROUTE: Tint = same(0x7fa2ff)
 
 fn shows_whole_road(plan: house.Plan, side: house.Side, walk: model.Walk) -> bool {
     if plan.spaces.is_empty() { return true }
@@ -77,41 +77,43 @@ fn Ui.draw_map_roads(mut ui: Ui, plan: house.Plan, map: View, walk: model.Walk) 
 fn App.draw_walk_map(app: App, mut ui: Ui, map: View, walk: model.Walk) {
     let plan = app.design.plan
     let r = map.area
-    ui.fill(r, DARK.fade(0.94), 4.0)
-    ui.frame(r, canvas.rgb(0xb6c9d0).fade(0.66), 1.0, 4.0)
+    ui.fill(r, OVERLAY.fade(0.86), 14.0)
     ui.canvas.save()
     ui.canvas.clip_rect(r.x, r.y, r.w, r.h)
     ui.draw_map_roads(plan, map, walk)
     let land = map.points(plan.plot.outline(.Land))
     ui.polygon(land, MAP_LAND)
-    ui.polygon_edge(land, canvas.rgb(0x9eafa7), 1.0)
+    ui.polygon_edge(land, same(0xa3a5aa), 1.0)
     if plan.spaces.is_empty() && land.len() == house.SIDES.len() {
-        for i in 0..land.len() { if plan.plot.is_layout_edge(house.SIDES[i]) { ui.line(land[i], land[(i + 1) % land.len()], canvas.rgb(0xff8875), 2.0) } }
+        for i in 0..land.len() { if plan.plot.is_layout_edge(house.SIDES[i]) { ui.line(land[i], land[(i + 1) % land.len()], same(0xff8875), 2.0) } }
     }
     if plan.spaces.is_empty() && plan.plot.has_setbacks() {
         ui.canvas.dash(3.0, 2.0)
-        ui.polygon_edge(map.points(plan.plot.outline(.Buildable)), canvas.rgb(0xffbf45), 1.0)
+        ui.polygon_edge(map.points(plan.plot.outline(.Buildable)), same(0xffbf45), 1.0)
         ui.canvas.solid()
     }
     for room in plan.spaces {
         if room.floor != walk.level || room.kind == .Cutout { continue }
         let place = map.rect(room.bounds)
         let here = walk.room == .Some(room.id)
-        ui.fill(place, canvas.rgb(if here { 0x56aaa9 } else { room.kind.traits().fill }))
-        ui.frame(place, DARK, 1.5)
-        if place.w > 30.0 && place.h > 15.0 && !here { ui.words(room.title(plan.locale()), place.mid_x(), place.mid_y(), Words { size: 10.0, color: DARK, bold: true, align: 0.5, fit: place.w - 5.0 }) }
+        ui.fill(place, same(if here { 0x5d86ff } else { room.kind.traits().fill }))
+        ui.frame(place, OVERLAY, 1.5)
+        if here || place.h < 18.0 { continue }
+        let name = room.title(plan.wording())
+        if canvas.text_width(name, 10.0, true) > place.w - 8.0 { name = room.short_title(plan.wording()) }
+        if canvas.text_width(name, 10.0, true) <= place.w - 8.0 { ui.words(name, place.mid_x(), place.mid_y(), Words { exact: true, size: 10.0, color: OVERLAY, bold: true, align: 0.5 }) }
     }
     for passage in walk.way.passages {
         let door = passage.door
         let half = door.width * 0.42
         let step = if door.upright { house.point(0.0, half) } else { house.point(half, 0.0) }
-        ui.line(map.at(house.point(door.center.x - step.x, door.center.y - step.y)), map.at(house.point(door.center.x + step.x, door.center.y + step.y)), if passage.other is .Some(_) { PAPER } else { MAP_ROUTE }, 2.5)
+        ui.line(map.at(house.point(door.center.x - step.x, door.center.y - step.y)), map.at(house.point(door.center.x + step.x, door.center.y + step.y)), if passage.other is .Some(_) { WHITE } else { MAP_ROUTE }, 2.5)
     }
     ui.draw_map_route(map, walk)
     ui.draw_map_person(map.at(walk.position), walk.yaw)
     ui.canvas.restore()
     let verb = if app.touch { "Tap" } else { "Click" }
-    ui.words(if plan.spaces.is_empty() { "$verb the map to walk" } else { "$verb a room to visit it" }, r.mid_x(), r.bottom() - 16.0, Words { size: 12.0, color: PAPER, bold: true, align: 0.5, fit: r.w - 15.0 })
+    ui.words(if plan.spaces.is_empty() { "$verb the map to walk" } else { "$verb a room to visit" }, r.mid_x(), r.bottom() - 16.0, Words { size: 12.0, color: WHITE, bold: true, align: 0.5, fit: r.w - 15.0 })
 }
 
 fn Ui.draw_map_route(mut ui: Ui, map: View, walk: model.Walk) {
@@ -121,22 +123,22 @@ fn Ui.draw_map_route(mut ui: Ui, map: View, walk: model.Walk) {
     while i > 0 {
         i -= 1
         let to = map.at(walk.route[i])
-        ui.line(from, to, DARK, 3.5)
+        ui.line(from, to, OVERLAY, 3.5)
         ui.line(from, to, MAP_ROUTE, 2.0)
         from = to
     }
-    ui.dot(from, 4.6, DARK)
+    ui.dot(from, 4.6, OVERLAY)
     ui.dot(from, 3.0, MAP_ROUTE)
 }
 
 fn Ui.draw_map_person(mut ui: Ui, at: house.Point, yaw: f64) {
-    let color = canvas.rgb(0x007395)
+    let color = same(0x007395)
     ui.canvas.save()
     ui.canvas.translate(at.x, at.y)
     ui.canvas.rotate(yaw)
     ui.polygon([house.point(0.0, 0.0), house.point(-13.0, -20.0), house.point(13.0, -20.0)], color.fade(0.4))
-    ui.dot(house.Point {}, 6.0, PAPER)
+    ui.dot(house.Point {}, 6.0, WHITE)
     ui.dot(house.Point {}, 4.5, color)
-    ui.line(house.point(0.0, -2.0), house.point(0.0, -9.0), PAPER, 2.2)
+    ui.line(house.point(0.0, -2.0), house.point(0.0, -9.0), WHITE, 2.2)
     ui.canvas.restore()
 }

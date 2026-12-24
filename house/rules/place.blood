@@ -1,6 +1,6 @@
 namespace rules
 
-pub const NOT_LISTED: str = "Not listed. Search your state or country, or choose Custom."
+pub const NOT_LISTED: str = "Not listed. Try your state or country, or put in your own rules."
 
 pub fn Place.with_code(code: i32) -> Option<Place> {
     let i = PLACES.find_index({ entry => entry.code == code })?

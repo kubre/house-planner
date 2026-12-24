@@ -7,6 +7,24 @@ pub struct View {
     pub origin: house.Point = house.Point {}
 }
 
+const LEAST_FOCUS_GAIN: f64 = 1.15
+
+fn Design.fit(mut d: Design) {
+    d.camera = Camera {}
+    d.focus = .None
+}
+
+fn App.keep_focus(mut app: App) {
+    if app.page != .Rooms || app.screen is .Site {
+        app.design.focus = .None
+        return
+    }
+    let room = if app.touch { app.design.selected } else { Option<i32>.None }
+    if app.design.focus is .Some(_) && (app.design.focus_room == room || app.design.camera != (Camera {})) { return }
+    app.design.focus_room = room
+    app.design.focus = .Some(app.design.plan.edit_area(room))
+}
+
 pub fn View.fitted(area: house.Rect, plot: house.Plot, scale: f64, center: house.Point) -> View {
     View { area, scale, origin: house.point(center.x - plot.width * scale * 0.5, center.y - plot.depth() * scale * 0.5) }
 }

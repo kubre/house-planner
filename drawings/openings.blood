@@ -4,6 +4,7 @@ namespace drawings
 enum OpeningKind {
     @std.Name(text: "Main door") Entrance
     @std.Name(text: "Outside door") Outside
+    @std.Name(text: "Garage door") Sectional
     @std.Name(text: "Sliding door") Sliding
     @std.Name(text: "Framed opening") Framed
     @std.Name(text: "Pocket door") Pocket
@@ -49,6 +50,7 @@ fn inner_form(a: house.Space, b: house.Space, door: house.Door) -> OpeningType {
         .PocketDoor => .Pocket
         .Archway => .Archway
         .OpenPassage | .NoPartition => .Passage
+        .Sectional => .Sectional
         .WoodFrame => if !a.is_enclosed() || !b.is_enclosed() { .Outside } else if is_private(a.kind) || is_private(b.kind) { .Sliding } else { .Framed }
     }
     door_form(kind, door.width)

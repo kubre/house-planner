@@ -127,7 +127,9 @@ fn Outline.flatten(mut o: Outline, steps: [Step], m: Matrix, tolerance: f64) {
 }
 
 fn Outline.curve(mut o: Outline, a: Point, b: Point, c: Point, d: Point, tolerance: f64) -> Point {
-    let bend = (a.x - 2.0 * b.x + c.x).hypot(a.y - 2.0 * b.y + c.y).max((b.x - 2.0 * c.x + d.x).hypot(b.y - 2.0 * c.y + d.y))
+    let first = at(a.x - 2.0 * b.x + c.x, a.y - 2.0 * b.y + c.y)
+    let second = at(b.x - 2.0 * c.x + d.x, b.y - 2.0 * c.y + d.y)
+    let bend = first.dot(first).max(second.dot(second)).sqrt()
     let parts = (0.75 * bend / tolerance).sqrt().ceil().max(1.0).min(500.0)
     let c1 = b.minus(a).times(3.0)
     let c3 = at(d.x - a.x + 3.0 * (b.x - c.x), d.y - a.y + 3.0 * (b.y - c.y))

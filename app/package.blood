@@ -1,6 +1,7 @@
 Package {
     name: "app"
     entry: "app.main"
+    ffi: Ffi {}
     deps: [
         Dep { name: "house", source: .Path { path: "../house" } }
         Dep { name: "canvas", source: .Path { path: "../canvas" } }
@@ -8,6 +9,7 @@ Package {
         Dep { name: "drawings", source: .Path { path: "../drawings" } }
         Dep { name: "light", source: .Path { path: "../light" } }
         Dep { name: "metal", source: .Path { path: "../metal" }, allow_ffi: true }
+        Dep { name: "vulkan", source: .Path { path: "../vulkan" }, allow_ffi: true }
         Dep { name: "model", source: .Path { path: "../model" } }
     ]
 }

@@ -11,8 +11,12 @@ fn Preferences.flip(mut p: Preferences, option: Switch) {
         .EqualGaps => { p.equal_gaps = !p.equal_gaps }
         .Limits => { p.limits = !p.limits }
         .Silent => { p.silent = !p.silent }
-        .RoomActions => { p.room_actions = !p.room_actions }
         .FloorActions => { p.floor_actions = !p.floor_actions }
+        .Rendered => { p.rendered = !p.rendered }
+        .FixMarks => { p.fix_marks = !p.fix_marks }
+        .WallSnap => { p.wall_snap = !p.wall_snap }
+        .CornerSnap => { p.corner_snap = !p.corner_snap }
+        .InvertedLook => { p.inverted_look = !p.inverted_look }
     }
 }
 
@@ -44,7 +48,7 @@ fn App.show_page(mut app: App, page: Page) {
     if page == .Rooms && app.page == .Rooms { return app.close_selection() }
     app.page = page
     app.design.selected = .None
-    app.design.camera = Camera {}
+    app.design.fit()
     app.reset_tools()
 }
 
@@ -83,6 +87,8 @@ pub fn App.act(mut app: App, action: Action) needs { window.Storage, std.sys.Clo
         .Model(action) => app.model(action)
         .Walk(action) => app.walk(action)
         .Flooring(action) => app.flooring(action)
+        .OwnRules(action) => app.act_on_rules(action)
+        .Settings(action) => app.settings(action)
         .Dismiss => app.cancel()
         .Confirm => {
             let question = std.mem.take(mut app.question) ?? return
@@ -94,7 +100,7 @@ pub fn App.act(mut app: App, action: Action) needs { window.Storage, std.sys.Clo
         .ShowPage(page) => app.show_page(page)
         .CloseSelection => app.close_selection()
         .SaveVersion => app.save_version()
-        .OpenFile => { app.opening = true }
+        .OpenFile => { app.opening = .Some(.Plan) }
         .UseTool(tool) => {
             if tool == .AddRoom && app.screen is .Model { app.screen = .Plan }
             app.reset_tools()

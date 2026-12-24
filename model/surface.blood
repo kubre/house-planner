@@ -1,0 +1,41 @@
+namespace model
+
+@derive(Copy)
+struct Vertex {
+    point: simd<f32, 4>
+    normal: simd<f32, 4>
+    material: Skin
+}
+
+fn vertex(point: simd<f32, 4>, material: Skin) -> Vertex {
+    Vertex { point, material, normal: light.vec3(0.0, 0.0, 0.0) }
+}
+
+fn tangent(previous: simd<f32, 4>, point: simd<f32, 4>, next: simd<f32, 4>) -> simd<f32, 4> {
+    let zero = light.vec3(0.0, 0.0, 0.0)
+    (point - previous).unit_or(zero) + (next - point).unit_or(zero)
+}
+
+fn Builder.surface(mut b: Builder, mut grid: [Vertex], width: u64, closed: bool = false) {
+    for i in 0..grid.len() {
+        let left = if i % width > 0 { i - 1 } else if closed { i + width - 2 } else { i }
+        let right = if (i + 1) % width > 0 { i + 1 } else if closed { i + 2 - width } else { i }
+        let low = if i < width { i } else { i - width }
+        let high = if i + width >= grid.len() { i } else { i + width }
+        let p = grid[i].point
+        let u = tangent(grid[left].point, p, grid[right].point)
+        let v = tangent(grid[low].point, p, grid[high].point)
+        grid[i].normal = u.cross(v).unit_or(light.vec3(0.0, 0.0, 1.0))
+        if i < width || i % width == 0 { continue }
+        let a = grid[i - width - 1]
+        let c = grid[i - width]
+        let e = grid[i]
+        let f = grid[i - 1]
+        if e.material.finish == .TintedGlass {
+            b.mesh.quad(a.point, c.point, e.point, f.point, b.paint(e.material))
+            continue
+        }
+        let normals = light.Bend { a: a.normal, b: c.normal, c: e.normal, d: f.normal }
+        b.mesh.smooth_quad(a.point, c.point, e.point, f.point, normals, b.paint(e.material))
+    }
+}

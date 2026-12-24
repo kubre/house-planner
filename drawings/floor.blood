@@ -91,6 +91,7 @@ fn Survey.draw_room(s: Survey, mut f: FloorDraft, i: u64) {
         if room.is_enclosed() { s.draw_hinged_door(mut f.draft, r, door, door.side, s.rooms[i].walls[door.side.index()].depth, door_form(.Entrance, door.width)) }
         else { f.draft.draw_entry_arrow(r, door) }
     }
+    if s.plan.garage_door(room) is .Some(door) { s.draw_garage_door(mut f.draft, r, door, s.rooms[i].walls[door.side.index()].depth) }
     if room.kind == .Stairs {
         s.draw_stairs(mut f.draft, room)
         return
@@ -151,7 +152,7 @@ fn Draft.mark_cut(mut d: Draft, cut: Cut, letter: str, outer: house.Rect) {
 fn cut_letter(i: u64) -> str { if i == 0 { "A" } else { "B" } }
 
 fn Survey.floor_walls(s: Survey, level: i32, ratio: f64) -> FloorDraft {
-    let f = FloorDraft { draft: Draft { ratio }, level, bounds: s.floor_bounds(level) }
+    let f = FloorDraft { draft: Draft { ratio, paper: s.paper }, level, bounds: s.floor_bounds(level) }
     for i in 0..s.plan.spaces.len() { if s.plan.spaces[i].floor == level { s.draw_room(mut f, i) } }
     for inner in s.doors { if s.floor_of(inner) == level { s.draw_inner_door(mut f.draft, inner) } }
     for c in s.frame.columns { if c.storeys > level { f.solid.push(c.bounds) } }

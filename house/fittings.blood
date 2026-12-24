@@ -205,7 +205,7 @@ fn Kind.usual_setup(kind: Kind, w: f64, d: f64) -> Setup {
         .Gym => if w >= 12.0 && d >= 13.0 { .MixedGym } else if w >= 8.0 && d >= 11.0 { .CardioRoom } else { .YogaRoom }
         .Balcony | .Terrace => .Planters
         .Garden => .Orchard
-        .Parking => if w >= 18.0 { .TwoCars } else { .OneCar }
+        .Parking | .Garage => if w >= 18.0 { .TwoCars } else { .OneCar }
         .Utility => if w >= 5.0 { .WashAndDry } else { .Laundry }
         _ => .Unfurnished
     }
@@ -218,6 +218,20 @@ priv fn Arrangement.bedroom(mut a: Arrangement, setup: Setup) {
     let size = bed.size()
     let half = size.width * 0.5
     let y = INSIDE_WALL + size.depth * 0.5
+    if setup == .BunkBeds {
+        a.try_place(.BunkBed, INSIDE_WALL + 1.74, INSIDE_WALL + 3.37)
+        if w >= 13.5 { a.try_place(.BunkBed, w - INSIDE_WALL - 1.74, INSIDE_WALL + 3.37) }
+        if w >= 9.4 { a.try_place(.Desk, if w >= 13.5 { w * 0.5 } else { w - INSIDE_WALL - 2.4 }, INSIDE_WALL + 2.4) } else { a.try_place(.Bookcase, w - 2.0, 0.77) }
+        if d >= 11.5 && w >= 9.0 { a.try_place(.Wardrobe, w * 0.5, d - 1.16, 2) }
+        return
+    }
+    if setup == .Nursery {
+        a.try_place(.Crib, INSIDE_WALL + 1.27, INSIDE_WALL + 2.34)
+        a.try_place(.Armchair, w - 1.7, 1.75)
+        a.try_place(.WovenRug, w * 0.5, d * 0.62)
+        if d >= 9.5 { a.try_place(.Wardrobe, w * 0.5, d - 1.16, 2) } else { a.try_place(.Bookcase, w * 0.5, d - 0.77, 2) }
+        return
+    }
     if setup == .TwinBeds {
         a.try_place(bed, 0.52 + half, y)
         a.try_place(bed, w - 0.52 - half, y)
@@ -242,6 +256,16 @@ priv fn Arrangement.lounge(mut a: Arrangement, setup: Setup) {
     let sofa: Article = if setup == .Loveseat { .SmallSofa } else { .LargeSofa }
     let half = sofa.size().width * 0.5
     let x = w * 0.5
+    if setup == .CornerLounge {
+        let corner: Article = if w >= 13.5 && d >= 13.5 { .LargeCornerSofa } else { .CornerSofa }
+        let reach = corner.size().depth
+        a.try_place(.WovenRug, x, INSIDE_WALL + reach + 0.6)
+        a.try_place(corner, x, INSIDE_WALL + 0.2 + reach * 0.5)
+        a.try_place(.CoffeeTable, x, INSIDE_WALL + reach + 1.75)
+        a.try_place(if w >= 12.0 { .WideMediaUnit } else { .MediaUnit }, x, d - 0.95, 2)
+        if w >= 13.0 { a.try_place(.LargePlant, w - 1.52, d - 1.52) }
+        return
+    }
     if setup == .Sectional { x += 1.15 }
     if setup == .Loveseat && w < 9.25 { x = w - 2.03 - half }
     if setup == .Cinema {
@@ -382,6 +406,14 @@ priv fn Arrangement.terrace(mut a: Arrangement, setup: Setup) {
             a.try_place(.EndTable, w * 0.5, d * 0.34)
         }
         .OutdoorDining => a.try_place(.OutdoorTable, w * 0.5, d * 0.5)
+        .HotTubDeck => {
+            a.try_place(.HotTub, INSIDE_WALL + 3.8, d * 0.5)
+            a.try_place(.SunLounger, w - INSIDE_WALL - 1.5, d * 0.5)
+        }
+        .GrillPatio => {
+            a.try_place(.Grill, w * 0.5, INSIDE_WALL + 1.3)
+            a.try_place(.OutdoorTable, w * 0.5, d - INSIDE_WALL - 3.2)
+        }
         .RoofGarden => {
             a.try_place(.GardenBench, w * 0.5, d - 1.22, 2)
             a.try_place(.Flowers, w * 0.5, 1.07)
@@ -396,14 +428,42 @@ priv fn Arrangement.terrace(mut a: Arrangement, setup: Setup) {
 }
 
 priv fn Arrangement.dining(mut a: Arrangement, setup: Setup) {
-    let table: Article = match setup { .RoundTable => .PedestalTable, .LargeTable => .DiningSix, .FamilyTable => .DiningFour, _ => .DiningPair }
+    let table: Article = match setup { .RoundTable => .PedestalTable, .TenSeats => .DiningTen, .EightSeats => .DiningEight, .LargeTable => .DiningSix, .FamilyTable => .DiningFour, _ => .DiningPair }
     let half = table.size().width * 0.5
     a.try_place(table, limit(a.w * 0.5, INSIDE_WALL + half, a.w - half - 1.91), a.d * 0.5)
 }
 
-priv fn Arrangement.parking(mut a: Arrangement, setup: Setup) {
+priv fn Arrangement.park_car(mut a: Arrangement, left: f64, width: f64, other: Option<Article> = .None) -> Option<Article> {
+    let room = width - 2.0 * INSIDE_WALL
+    for car in [Article.Suv, .Sedan, .Car, .CityCar] {
+        if other == .Some(car) { continue }
+        let size = car.size()
+        let spare = room - size.width
+        if size.depth + 1.0 > a.d || (spare < 2.5 && car is .Suv | .Sedan) { continue }
+        let driver = (spare * 0.5).max(2.0).min(spare - 0.15)
+        let center = left + INSIDE_WALL + driver + size.width * 0.5
+        if a.place(car, center, a.d * 0.5) { return .Some(car) }
+    }
+    .None
+}
+
+priv fn Arrangement.parking(mut a: Arrangement, setup: Setup, locale: Locale) {
     let w = a.w
     if w < 8.0 - EPSILON || a.d < 15.0 - EPSILON { return }
+    if locale == .NorthAmerica {
+        match setup {
+            .TwoCars => {
+                let first = a.park_car(0.0, w * 0.5)
+                let _ = a.park_car(w * 0.5, w * 0.5, first)
+            }
+            .CarAndBike => {
+                let _ = a.park_car(0.0, w - 3.8)
+                a.try_place(.Motorcycle, w - 2.03, a.d * 0.5 - 2.4)
+            }
+            _ => { let _ = a.park_car(0.0, w) }
+        }
+        return
+    }
     let y = limit(a.d * 0.46, 7.2, a.d - 7.2)
     match setup {
         .TwoCars => {
@@ -420,6 +480,11 @@ priv fn Arrangement.parking(mut a: Arrangement, setup: Setup) {
 
 priv fn Arrangement.utility(mut a: Arrangement, setup: Setup) {
     let w = a.w
+    if setup == .Workshop {
+        a.try_place(.Workbench, w * 0.5, INSIDE_WALL + 1.3)
+        a.try_place(.GarageShelves, w - INSIDE_WALL - 1.05, (a.d * 0.65).min(a.d - 3.0), 1)
+        return
+    }
     if setup == .Storage {
         if !a.place(.Wardrobe, w * 0.5, 1.2) { a.try_place(.Bookcase, w * 0.5, 0.77) }
         a.try_place(.Bookcase, w - 0.75, a.d * 0.5, 1)
@@ -430,7 +495,7 @@ priv fn Arrangement.utility(mut a: Arrangement, setup: Setup) {
     if w > 9.0 { a.try_place(.Bookcase, w - 1.92, 0.78) }
 }
 
-fn Decor.pieces_for(d: Decor, kind: Kind, setup: Setup, w: f64, depth: f64) -> Vec<Fitting> {
+fn Decor.pieces_for(d: Decor, kind: Kind, setup: Setup, w: f64, depth: f64, locale: Locale) -> Vec<Fitting> {
     let a = Arrangement { w, d: depth }
     match kind {
         .Kitchen => a.kitchen(setup)
@@ -442,7 +507,7 @@ fn Decor.pieces_for(d: Decor, kind: Kind, setup: Setup, w: f64, depth: f64) -> V
         .Gym => a.gym(setup)
         .Garden => a.garden(setup)
         .Terrace | .Balcony => a.terrace(setup)
-        .Parking => a.parking(setup)
+        .Parking | .Garage => a.parking(setup, locale)
         .Utility => a.utility(setup)
         _ => ()
     }
@@ -470,7 +535,7 @@ fn Fittings.apply_positions(mut set: Fittings, placements: Vec<Placement>, w: f6
     true
 }
 
-pub fn Decor.fittings(decor: Decor, kind: Kind, w: f64, d: f64) -> Fittings {
+pub fn Decor.fittings(decor: Decor, kind: Kind, w: f64, d: f64, locale: Locale = .India) -> Fittings {
     let clear = rect(0.0, 0.0, w, d).inset(INSIDE_WALL)
     let chosen: Setup = if decor.setup.fits(w, d) { decor.setup } else { .Automatic }
     if chosen == .Individual {
@@ -489,9 +554,9 @@ pub fn Decor.fittings(decor: Decor, kind: Kind, w: f64, d: f64) -> Fittings {
         _ => if chosen == .Automatic { kind.usual_setup(w, d) } else { chosen }
     }
     if setup == .Unfurnished { return Fittings { setup, clear } }
-    let set = Fittings { pieces: decor.pieces_for(kind, setup, w, d), setup, clear }
+    let set = Fittings { pieces: decor.pieces_for(kind, setup, w, d, locale), setup, clear }
     if kind.has_fixtures() && !decor.pieces.is_empty() && !set.apply_positions(decor.pieces, w, d) {
-        return Fittings { pieces: decor.pieces_for(kind, setup, w, d), setup, restored: true, clear }
+        return Fittings { pieces: decor.pieces_for(kind, setup, w, d, locale), setup, restored: true, clear }
     }
     set
 }
@@ -524,7 +589,7 @@ pub fn Plan.fittings(p: Plan, room: Space) -> Fittings {
     let inside = p.interior(room)
     let clear = if room.is_enclosed() || room.kind.is_deck() { inside } else { inside.inset(INSIDE_WALL) }
     let frame = clear.inset(-INSIDE_WALL)
-    let set = room.decor.fittings(room.kind, frame.w, frame.h)
+    let set = room.decor.fittings(room.kind, frame.w, frame.h, if room.kind.holds_cars() { p.locale() } else { .India })
     set.clear = clear
     for f in mut set.pieces { f.bounds = f.bounds.moved(frame.x, frame.y) }
     set

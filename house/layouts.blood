@@ -127,7 +127,7 @@ fn FallbackLayout.rooms(idea: FallbackLayout) -> Vec<Kind> {
 
 fn Plan.with_quick_rooms(p: Plan, floor: i32, kinds: [Kind]) -> Option<Plan> {
     let next = p.clone()
-    for kind in kinds { next.quick_add(floor, kind)? }
+    for kind in kinds { next.quick_add(floor, kind.template())? }
     .Some(next)
 }
 

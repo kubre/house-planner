@@ -2,7 +2,7 @@ namespace app
 
 const PERSON_HEIGHT: f64 = 68.0 / 12.0
 
-pub fn Ui.person(mut ui: Ui, x: f64, base: f64, height: f64, color: canvas.Color) {
+pub fn Ui.person(mut ui: Ui, x: f64, base: f64, height: f64, color: Tint) {
     let u = height / 100.0
     ui.dot(house.point(x, base - 93.0 * u), 7.0 * u, color)
     ui.fill(house.rect(x - 10.0 * u, base - 85.0 * u, 20.0 * u, 39.0 * u), color, 5.0 * u)
@@ -12,7 +12,7 @@ pub fn Ui.person(mut ui: Ui, x: f64, base: f64, height: f64, color: canvas.Color
     }
 }
 
-fn Ui.stair_profile(mut ui: Ui, r: house.Rect, run: house.StairRun, color: canvas.Color) {
+fn Ui.stair_profile(mut ui: Ui, r: house.Rect, run: house.StairRun, color: Tint) {
     let steps = run.risers.to_f64()
     let scale = ((r.w - 28.0) / ((steps - 1.0) * run.tread + 3.0)).min(82.0 / PERSON_HEIGHT.max(steps * run.rise))
     let base = r.y + 90.0
@@ -22,7 +22,7 @@ fn Ui.stair_profile(mut ui: Ui, r: house.Rect, run: house.StairRun, color: canva
         let a = r.x + 14.0 + scale * 2.3 + i.to_f64() * run.tread * scale
         let b = base - (i + 1).to_f64() * run.rise * scale
         let w = if i == run.risers - 1 { scale * 0.7 } else { run.tread * scale }
-        ui.fill(house.rect(a, b, w, base - b), canvas.rgb(0xe5edea))
+        ui.fill(house.rect(a, b, w, base - b), pair(0xe7eaec, 0x39393c))
         ui.line(house.point(a, b + scale * run.rise), house.point(a, b), INK, 1.4)
         ui.line(house.point(a, b), house.point(a + w, b), color, 1.4)
     }
@@ -45,7 +45,7 @@ fn App.stair_scale(app: App, mut ui: Ui, mut c: Column, stairs: house.Space) {
     c.skip(21.0)
 }
 
-const SPOTS: [str; 9] = ["Back left", "Back", "Back right", "Left", "Centre", "Right", "Front left", "Front", "Front right"]
+const SPOTS: [str; 9] = ["Back left", "Back", "Back right", "Left", "Center", "Right", "Front left", "Front", "Front right"]
 
 fn Ui.stair_map(mut ui: Ui, frame: house.Rect, plan: house.Plan, stairs: house.Space) {
     let view = ui.miniature(plan, frame, .Some(stairs.floor))
@@ -59,7 +59,7 @@ fn Ui.stair_map(mut ui: Ui, frame: house.Rect, plan: house.Plan, stairs: house.S
             ui.fill(cell, ACCENT.fade(0.16), 2.0)
             ui.frame(cell, ACCENT, 1.4, 2.0)
         }
-        ui.dot(cell.center(), 4.0, PAPER)
+        ui.dot(cell.center(), 4.0, WHITE)
         ui.dot(cell.center(), 2.5, ACCENT)
         ui.target(cell, .Room(.StairSpot(i.to_i32())), SPOTS[i])
     }
@@ -72,8 +72,8 @@ pub fn Ui.stair_controls(mut ui: Ui, r: house.Rect, run: house.StairRun, stairs:
         Choice { title: "Straight", action: .Room(.StairForm(.Straight)), active: form == .Straight }
         Choice { title: "Left first", action: .Room(.StairForm(.LeftFlight)), active: form == .LeftFlight }
         Choice { title: "Right first", action: .Room(.StairForm(.RightFlight)), active: form == .RightFlight }
-    ], 5.0)
-    ui.choices(house.rect(r.x, r.y + 46.0, r.w, 40.0), [Choice { title: house.Side.Front.turned(i).title(), action: .Room(.StairTurn(i)), active: turn == i, tip: "Walk in from the ${house.Side.Front.turned(i).label()}" } for i in 0..4u64], 5.0)
+    ])
+    ui.choices(house.rect(r.x, r.y + 46.0, r.w, 40.0), [Choice { title: house.Side.Front.turned(i).title(), action: .Room(.StairTurn(i)), active: turn == i, tip: "Walk in from the ${house.Side.Front.turned(i).label()}" } for i in 0..4u64])
     ui.words("Railing on this floor", r.x, r.y + 104.0, Words { size: 12.5, bold: true, fit: r.w })
     ui.choices(house.rect(r.x, r.y + 121.0, r.w, 38.0), [
         Choice { title: "Auto", action: .Room(.StairRailing(.Automatic)), active: stairs.railing == .Automatic, tip: "Only where there is no wall" }
@@ -81,7 +81,7 @@ pub fn Ui.stair_controls(mut ui: Ui, r: house.Rect, run: house.StairRun, stairs:
         Choice { title: "Left", action: .Room(.StairRailing(.Left)), active: stairs.railing == .Left }
         Choice { title: "Right", action: .Room(.StairRailing(.Right)), active: stairs.railing == .Right }
         Choice { title: "Both", action: .Room(.StairRailing(.Both)), active: stairs.railing == .Both }
-    ], 5.0)
+    ])
 }
 
 pub fn App.stair_section(app: App, mut ui: Ui, mut c: Column, stairs: house.Space) {

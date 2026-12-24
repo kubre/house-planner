@@ -1,45 +1,112 @@
 namespace canvas
 
-enum Command {
+@derive(Copy)
+enum Source { Kept(u64), Lent(u64) }
+
+@derive(Copy)
+enum Shape {
     Save
     Restore
     Transform(Matrix)
-    Clip(Vec<Step>)
+    Clip(Run)
     Paint(Color)
-    Linear { from: Point, to: Point, stops: Vec<Stop> }
-    Radial { center: Point, radius: f64, stops: Vec<Stop> }
-    Fill { steps: Vec<Step>, color: Color }
-    Stroke { steps: Vec<Step>, color: Color, line: Line }
-    Letters { value: str, x: f64, y: f64, size: f64, color: Color, bold: bool }
-    Picture { image: Image, x: f64, y: f64, w: f64, h: f64, opacity: f64 }
+    Linear { from: Point, to: Point, stops: Run }
+    Radial { center: Point, radius: f64, stops: Run }
+    Fill { steps: Run, color: Color }
+    Stroke { steps: Run, color: Color, line: Line }
+    Rectangle { from: Point, to: Point, color: Color }
+    Shadow { from: Point, to: Point, radius: f64, reach: f64, color: Color }
+    Letters { text: Run, x: f64, y: f64, size: f64, color: Color, bold: bool }
+    Picture { image: Source, x: f64, y: f64, w: f64, h: f64, opacity: f64 }
+}
+
+@derive(Copy)
+struct Command {
+    shape: Shape
+    matrix: Matrix = Matrix {}
+    clip: Clip = Clip {}
+    bounds: Box = Box {}
+    hash: u64 = 0
+}
+
+@derive(Copy)
+struct Cutout {
+    steps: Run
+    matrix: Matrix
+    area: Box
+    outer: u64
+    hash: u64
 }
 
 pub struct Page {
-    pub width: f64
-    pub height: f64
+    pub width: f64 = 0.0
+    pub height: f64 = 0.0
     commands: Vec<Command> = []
+    steps: Vec<Step> = []
+    stops: Vec<Stop> = []
+    text: str = ""
+    images: Vec<Image> = []
+    cutouts: Vec<Cutout> = []
+}
+
+fn Page.image(page: Page, source: Source, lent: [view Image]) -> Option<view Image> from { page, lent } {
+    match source {
+        .Kept(i) => .Some(page.images[i])
+        .Lent(key) => {
+            for image in lent { if image.key == key { return .Some(image) } }
+            .None
+        }
+    }
+}
+
+@derive(Copy)
+struct Digest { value: u64 }
+
+@inline(always)
+fn Digest.word(mut d: Digest, value: u64) { d.value = std.hash.wymix(d.value ^ value, 0x9e3779b97f4a7c15) }
+
+@inline(always)
+fn Digest.number(mut d: Digest, value: f64) { d.word(value.to_bits()) }
+
+@inline(always)
+fn Digest.point(mut d: Digest, p: Point) { d.value = std.hash.wymix(d.value ^ p.x.to_bits() ^ 0x2d358dccaa6c78a5, p.y.to_bits() ^ 0x8bb84b93962eacc9) }
+
+fn Digest.box(mut d: Digest, b: Box) {
+    d.word(b.left.to_u64() << 32 ^ b.top.to_u64())
+    d.word(b.right.to_u64() << 32 ^ b.bottom.to_u64())
 }
 
 pub fn Canvas.draw_page(mut c: Canvas, page: Page) {
     c.save()
     c.clip_rect(0.0, 0.0, page.width, page.height)
     for command in page.commands {
-        match command {
+        match command.shape {
             .Save => c.save()
             .Restore => c.restore()
             .Transform(m) => c.transform(m)
             .Clip(steps) => {
-                c.path = steps.clone()
+                c.copy_path(page, steps)
                 c.clip()
             }
             .Paint(color) => c.paint(color)
-            .Linear { from, to, stops } => c.paint_linear(from.x, from.y, to.x, to.y, stops)
-            .Radial { center, radius, stops } => c.paint_radial(center.x, center.y, radius, stops)
-            .Fill { steps, color } => c.fill_steps(steps, color)
-            .Stroke { steps, color, line } => c.stroke_steps(steps, color, line)
-            .Letters { value, x, y, size, color, bold } => c.draw_text(value, x, y, size, color, bold)
-            .Picture { image, x, y, w, h, opacity } => c.draw_image(image, x, y, w, h, opacity)
+            .Linear { from, to, stops } => c.paint_linear(from.x, from.y, to.x, to.y, page.stops[stops.from..stops.to])
+            .Radial { center, radius, stops } => c.paint_radial(center.x, center.y, radius, page.stops[stops.from..stops.to])
+            .Fill { steps, color } => {
+                c.copy_path(page, steps)
+                c.fill(color)
+            }
+            .Stroke { steps, color, line } => {
+                c.copy_path(page, steps)
+                c.finish(c.stroke_path(c.path(), color, line))
+            }
+            .Letters { text, x, y, size, color, bold } => c.draw_text(page.text[text.from..text.to], x, y, size, color, bold)
+            .Picture { image, x, y, w, h, opacity } => if image is .Kept(i) { c.draw_image(page.images[i], x, y, w, h, opacity) }
+            .Rectangle { .. } | .Shadow { .. } => ()
         }
     }
     c.restore()
+}
+
+fn Canvas.copy_path(mut c: Canvas, page: Page, steps: Run) {
+    for i in steps.from..steps.to { c.page.steps.push(page.steps[i]) }
 }

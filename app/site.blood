@@ -139,12 +139,14 @@ fn revised_site(plan: house.Plan, side: house.Side, action: SiteAction) -> house
         .Fence(fence) => { edge.fence = fence }
         .Tank(spot) => {
             let site = plot.site()
-            if spot > 0 && (edge.setback < house.mm(1500.0) || site.wall_length(side) < house.mm(2100.0)) { fail refused("A tank needs a 2.1 × 1.5 m clear strip.") }
+            if spot > 0 && (edge.setback < house.mm(1500.0) || site.wall_length(side) < house.mm(2100.0)) { fail refused("A tank needs a ${if plan.metric { "2.1 × 1.5 m" } else { "7 × 5 ft" }} clear strip.") }
             edge.tank_position = spot
         }
         .Overhang { deeper } => {
             let most = (edge.setback * 304.8 + house.EPSILON).floor().min(1500.0)
-            edge.overhang_mm = house.limit(edge.overhang_mm.to_f64() + (if deeper { 150.0 } else { -150.0 }), 0.0, most).to_i32()
+            let step = if plan.metric { 150.0 } else { 152.4 }
+            let steps = (edge.overhang_mm.to_f64() / step).round() + (if deeper { 1.0 } else { -1.0 })
+            edge.overhang_mm = house.limit((steps * step).round(), 0.0, most).to_i32()
         }
         .Time(minutes) => { plot.sun.minutes = minutes }
         .Day(day) => { plot.sun.day = day }

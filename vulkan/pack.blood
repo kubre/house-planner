@@ -1,0 +1,23 @@
+namespace vulkan.pack
+
+fn push_module(mut text: str, name: str, path: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let words = std.sys.Fs.read(path)?
+    let packed = std.compress.deflate.deflate_level(words, 9)
+    text.push("\nconst ${name}_SIZE: u64 = ${words.len()}\nconst $name: [u8; ${packed.len()}] = b\"")
+    for byte in packed {
+        if byte >= 32 && byte < 127 && byte != 34 && byte != 36 && byte != 92 { text.push_byte(byte) } else {
+            text.push("\\x")
+            text.push_byte(b"0123456789abcdef"[(byte >> 4).to_u64()])
+            text.push_byte(b"0123456789abcdef"[(byte & 15).to_u64()])
+        }
+    }
+    text.push("\"\n")
+}
+
+pub fn main() needs { std.sys.Fs, std.sys.Env } fails { std.sys.IoError } {
+    let paths = std.os.args()
+    let text = "namespace vulkan\n"
+    push_module(mut text, "RAYS", paths[0])?
+    push_module(mut text, "FILM", paths[1])?
+    std.sys.Fs.write_atomic(paths[2], std.bytes.of_str(text))?
+}

@@ -23,7 +23,7 @@ pub struct Product {
     pub group: Collection = .Fixtures
 }
 
-const PRODUCTS: [Product; 58] = [
+const PRODUCTS: [Product; 84] = [
     Product {}
     Product {}
     Product {}
@@ -82,12 +82,39 @@ const PRODUCTS: [Product; 58] = [
     Product { width_mm: 1500.0, depth_mm: 1500.0, group: .Rooftop }
     Product { width_mm: 3420.0, depth_mm: 2140.0, group: .Rooftop }
     Product { width_mm: 1900.0, depth_mm: 1750.0, group: .Rooftop }
+    Product { width_mm: 1860.0, depth_mm: 4780.0, group: .Vehicles }
+    Product { width_mm: 1990.0, depth_mm: 5010.0, group: .Vehicles }
+    Product { width_mm: 2080.0, depth_mm: 5890.0, group: .Vehicles }
+    Product { width_mm: 2010.0, depth_mm: 5160.0, group: .Vehicles }
+    Product { width_mm: 1680.0, depth_mm: 3600.0, group: .Vehicles }
+    Product { width_mm: 1880.0, depth_mm: 4420.0, group: .Vehicles }
+    Product { width_mm: 2070.0, depth_mm: 5550.0, group: .Vehicles }
+    Product { width_mm: 710.0, depth_mm: 1850.0, group: .Vehicles }
+    Product { width_mm: 650.0, depth_mm: 1800.0, group: .Vehicles }
+    Product { width_mm: 540.0, depth_mm: 1350.0, group: .Vehicles }
+    Product { width_mm: 380.0, depth_mm: 190.0, group: .Vehicles }
+    Product { width_mm: 2460.0, depth_mm: 1620.0, group: .Seating }
+    Product { width_mm: 3200.0, depth_mm: 2120.0, group: .Seating }
+    Product { width_mm: 1060.0, depth_mm: 2050.0, group: .Sleeping }
+    Product { width_mm: 770.0, depth_mm: 1420.0, group: .Sleeping }
+    Product { width_mm: 850.0, depth_mm: 1660.0, group: .Sleeping }
+    Product { width_mm: 2540.0, depth_mm: 1880.0, group: .Dining }
+    Product { width_mm: 3160.0, depth_mm: 1900.0, group: .Dining }
+    Product { width_mm: 430.0, depth_mm: 430.0, group: .Dining }
+    Product { width_mm: 610.0, depth_mm: 610.0, group: .Work }
+    Product { width_mm: 2220.0, depth_mm: 460.0, group: .Accents }
+    Product { width_mm: 1520.0, depth_mm: 610.0, group: .Work }
+    Product { width_mm: 1800.0, depth_mm: 760.0, group: .Work }
+    Product { width_mm: 1420.0, depth_mm: 650.0, group: .Patio }
+    Product { width_mm: 2130.0, depth_mm: 2130.0, group: .Patio }
+    Product { width_mm: 2700.0, depth_mm: 2700.0, group: .Patio }
 ]
 
 pub fn Article.product(a: Article) -> Product { PRODUCTS[a.index()] }
 pub fn Article.is_furniture(a: Article) -> bool { a.index() >= Article.SingleFrame.index() }
 pub fn Article.is_solid(a: Article) -> bool { !(a is .Drain | .ShowerBase | .WovenRug | .ExerciseMat) }
 pub fn Article.is_movable_fixture(a: Article) -> bool { a is .IslandUnit | .Refrigerator | .ToiletBowl | .Basin | .ShowerBase | .BathBody }
+pub fn Article.is_car(a: Article) -> bool { a is .Car | .Sedan | .Suv | .Pickup | .Minivan | .CityCar | .Coupe | .CargoVan }
 pub fn Article.is_tree(a: Article) -> bool { a is .ShadeTree | .FruitTree }
 
 pub fn Article.size(a: Article) -> Size {
@@ -119,6 +146,9 @@ pub fn Article.size_range(a: Article) -> Option<SizeRange> {
         .DiningPair => range_mm(680.0, 1450.0, 1300.0, 2100.0)
         .DiningFour | .OutdoorTable => range_mm(1100.0, 1450.0, 2200.0, 2400.0)
         .SolarPanels => range_mm(1140.0, 1700.0, 6840.0, 2400.0)
+        .DiningEight => range_mm(2200.0, 1550.0, 3600.0, 2400.0)
+        .DiningTen => range_mm(2700.0, 1550.0, 4200.0, 2400.0)
+        .GarageShelves | .Workbench => range_mm(1000.0, 460.0, 2700.0, 920.0)
         .DiningSix => range_mm(1620.0, 1450.0, 3000.0, 2400.0)
         _ => .None
     }
@@ -136,7 +166,7 @@ pub struct SetupTraits {
     pub depth: f64 = 0.0
 }
 
-const SETUPS: [SetupTraits; 50] = [
+const SETUPS: [SetupTraits; 58] = [
     SetupTraits {}
     SetupTraits { kind: .Kitchen, width: 6.0, depth: 5.0 }
     SetupTraits { kind: .Kitchen, width: 8.5, depth: 7.5 }
@@ -187,6 +217,14 @@ const SETUPS: [SetupTraits; 50] = [
     SetupTraits { kind: .Utility, width: 5.0, depth: 4.0 }
     SetupTraits {}
     SetupTraits {}
+    SetupTraits { kind: .Bedroom, width: 7.5, depth: 8.0 }
+    SetupTraits { kind: .Bedroom, width: 8.0, depth: 8.5 }
+    SetupTraits { kind: .Hall, width: 10.5, depth: 11.0 }
+    SetupTraits { kind: .Dining, width: 11.0, depth: 8.5 }
+    SetupTraits { kind: .Dining, width: 13.0, depth: 8.5 }
+    SetupTraits { kind: .Terrace, width: 10.0, depth: 9.0 }
+    SetupTraits { kind: .Terrace, width: 9.0, depth: 10.0 }
+    SetupTraits { kind: .Utility, width: 7.0, depth: 6.5 }
 ]
 
 pub fn Setup.traits(s: Setup) -> SetupTraits { SETUPS[s.index()] }
@@ -195,7 +233,7 @@ pub fn Setup.suits(setup: Setup, kind: Kind) -> bool {
     match setup {
         .Automatic => true
         .Unfurnished | .Individual => kind.takes_furniture()
-        _ => setup.traits().kind == (if kind == .Balcony { .Terrace } else { kind })
+        _ => setup.traits().kind == (match kind { .Balcony => .Terrace, .Garage => .Parking, _ => kind })
     }
 }
 
@@ -203,7 +241,7 @@ pub fn Kind.setups(kind: Kind) -> Vec<Setup> {
     if kind == .Kitchen { return [.Automatic, .OneWall, .CornerKitchen, .Parallel, .ThreeWalls, .Island] }
     let found: Vec<Setup> = []
     for setup in Setup.values() { if setup.suits(kind) && !(setup is .Unfurnished | .Individual) { found.push(setup) } }
-    if kind is .Parking | .Utility { found.push(.Unfurnished) }
+    if kind is .Parking | .Garage | .Utility { found.push(.Unfurnished) }
     if found.len() == 1 { found.clear() }
     found
 }
@@ -232,4 +270,33 @@ pub fn Space.accepts(s: Space, p: Placement) -> bool {
     if p.width_microns == 0 && p.depth_microns == 0 { return true }
     let size = Size { width: p.width_microns.to_f64() / 304800.0, depth: p.depth_microns.to_f64() / 304800.0 }
     if p.article.size_range() is .Some(r) { r.accepts(size) } else { false }
+}
+
+@derive(Copy)
+pub struct CarBody {
+    pub paint: u32
+    pub height: f64
+    pub shoulder: f64
+    pub wheel: f64
+    pub windshield: f64
+    pub roof_start: f64
+    pub roof_end: f64
+    pub rear_window: f64
+}
+
+pub fn Article.car_body(a: Article) -> CarBody {
+    match a {
+        .CityCar => CarBody { paint: 0x88b6ae, height: 5.02, shoulder: 2.96, wheel: 0.96, windshield: 0.17, roof_start: 0.36, roof_end: 0.81, rear_window: 0.95 }
+        .Sedan => CarBody { paint: 0x506d8a, height: 4.77, shoulder: 3.06, wheel: 1.08, windshield: 0.27, roof_start: 0.45, roof_end: 0.65, rear_window: 0.85 }
+        .Suv => CarBody { paint: 0x789085, height: 5.78, shoulder: 3.48, wheel: 1.29, windshield: 0.24, roof_start: 0.39, roof_end: 0.86, rear_window: 0.96 }
+        .Pickup => CarBody { paint: 0x8e5948, height: 6.25, shoulder: 3.95, wheel: 1.35, windshield: 0.26, roof_start: 0.38, roof_end: 0.62, rear_window: 0.65 }
+        .Minivan => CarBody { paint: 0xaab5c3, height: 5.87, shoulder: 3.19, wheel: 1.16, windshield: 0.15, roof_start: 0.33, roof_end: 0.89, rear_window: 0.966 }
+        .Coupe => CarBody { paint: 0xb63d34, height: 4.19, shoulder: 2.69, wheel: 1.08, windshield: 0.313, roof_start: 0.518, roof_end: 0.64, rear_window: 0.89 }
+        .CargoVan => CarBody { paint: 0xe0dfd8, height: 8.15, shoulder: 3.57, wheel: 1.17, windshield: 0.126, roof_start: 0.26, roof_end: 0.95, rear_window: 0.979 }
+        _ => CarBody { paint: 0xd9e0df, height: 4.76, shoulder: 2.94, wheel: 1.03, windshield: 0.216, roof_start: 0.40, roof_end: 0.87, rear_window: 0.956 }
+    }
+}
+
+pub fn CarBody.colour(body: CarBody, palette: Option<Palette>) -> u32 {
+    if palette is .Some(p) { p.materials().cabinet } else { body.paint }
 }

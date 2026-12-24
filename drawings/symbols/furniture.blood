@@ -3,15 +3,15 @@ namespace drawings.symbols
 const ENDS: [f64; 2] = [-1.0, 1.0]
 const PAIR: [f64; 2] = [0.0, 1.0]
 
-fn sofa(mut c: canvas.Canvas, r: house.Rect, m: house.Materials) {
+fn sofa(mut c: canvas.Canvas, r: house.Rect, m: house.Materials, corner: bool = false) {
     let w = r.w
-    let d = r.h
-    let seats: f64 = if w > 6.0 { 3.0 } else if w > 4.0 { 2.0 } else { 1.0 }
+    let d = if corner { 3.0 } else { r.h }
+    let seats: f64 = if corner && w > 9.0 { 4.0 } else if w > 6.0 { 3.0 } else if w > 4.0 { 2.0 } else { 1.0 }
     let part = (w - 0.88) / seats
-    slab(mut c, r, m.textile, SLATE, 0.34)
+    slab(mut c, house.rect(0.0, 0.0, w, d), m.textile, SLATE, 0.34)
     for i in 0..seats.to_u64() {
         let x = 0.44 + i.to_f64() * part
-        slab(mut c, house.rect(x, 0.49, part, d - 0.67), m.textile, SLATE, 0.23, 0.04)
+        slab(mut c, house.rect(x, 0.49, part, (if corner && i == 0 { r.h } else { d }) - 0.67), m.textile, SLATE, 0.23, 0.04)
         fill(mut c, house.rect(x, 0.4, part - 0.02, 0.52), LINEN, 0.19, 0.56)
     }
     for i in PAIR {
@@ -220,21 +220,80 @@ fn laundry_machine(mut c: canvas.Canvas, r: house.Rect, m: house.Materials) {
     circle(mut c, r.w - 0.38, r.h - 0.4, 0.12, m.accent)
 }
 
-pub fn draw_product(mut c: canvas.Canvas, article: house.Article, m: house.Materials, size: house.Size) {
+pub fn draw_product(mut c: canvas.Canvas, article: house.Article, m: house.Materials, size: house.Size, palette: Option<house.Palette> = .None) {
     let x = size.width * 0.5
     let y = size.depth * 0.5
     let r = house.rect(0.0, 0.0, size.width, size.depth)
     match article {
-        .SingleFrame | .DoubleFrame | .QueenFrame | .KingFrame => bed(mut c, r, m)
+        .Crib => {
+            slab(mut c, r, m.cabinet, WALNUT, 0.109)
+            slab(mut c, r.inset(0.154), LINEN, WALNUT, 0.151)
+            border(mut c, r.inset(0.257), m.textile, 0.094, 0.118)
+            for i in 1..12u64 {
+                let v = r.h * i.to_f64() / 12.0
+                for u in [0.103f64, r.w - 0.103] { line(mut c, u - 0.104, v, u + 0.104, v, WALNUT, 0.09) }
+            }
+        }
+        .BunkBed => {
+            bed(mut c, r, m)
+            for u in [0.098f64, r.w - 0.098] { line(mut c, u, 0.079, u, r.h - 0.105, WALNUT, 0.114) }
+            for i in 0..5u64 {
+                let v = r.h - 0.201 - i.to_f64() * 0.359
+                line(mut c, r.w - 0.456, v, r.w - 0.036, v, WALNUT, 0.097)
+            }
+        }
+        .CornerSofa | .LargeCornerSofa => sofa(mut c, r, m, true)
+        .ChildBed | .SingleFrame | .DoubleFrame | .QueenFrame | .KingFrame => bed(mut c, r, m)
         .SmallSofa | .LargeSofa | .Armchair | .Chaise | .GardenChair => sofa(mut c, r, m)
         .Nightstand | .EndTable | .CoffeeTable => small_table(mut c, r, article, m)
         .Wardrobe | .Chest | .Bookcase => cupboard(mut c, r, false, m)
-        .MediaUnit => cupboard(mut c, r, true, m)
+        .WideMediaUnit | .MediaUnit => cupboard(mut c, r, true, m)
         .WovenRug => rug(mut c, r, m)
         .PedestalTable => round_table(mut c, x, y, m)
         .DiningPair => long_table(mut c, r, 1, m)
         .DiningFour | .OutdoorTable => long_table(mut c, r, 2, m)
         .DiningSix => long_table(mut c, r, 3, m)
+        .DiningEight => long_table(mut c, r, 4, m)
+        .DiningTen => long_table(mut c, r, 5, m)
+        .BarStool => {
+            circle(mut c, x, y, x, m.cabinet)
+            circle(mut c, x, y, x - 0.088, m.accent)
+            ring(mut c, x, y, x - 0.043, WALNUT, 0.066)
+        }
+        .OfficeChair => {
+            slab(mut c, r.inset(0.094), m.accent, INK, 0.301)
+            for u in [0.114f64, r.w - 0.114] { line(mut c, u, y - 0.372, u, y + 0.367, INK, 0.145) }
+            slab(mut c, house.rect(0.177, r.h - 0.472, r.w - 0.354, 0.42), SLATE, INK)
+        }
+        .GarageShelves => {
+            slab(mut c, r, m.cabinet, INK, 0.055)
+            for u in [0.074f64, r.w - 0.074] { line(mut c, u, 0.088, r.w - u, r.h - 0.088, INK, 0.078) }
+        }
+        .Workbench => {
+            slab(mut c, r, m.cabinet, WALNUT, 0.054)
+            slab(mut c, house.rect(r.w - 1.09, r.h - 0.731, 0.842, 0.654), SLATE, INK, 0.057)
+            line(mut c, r.w - 1.037, r.h - 0.423, r.w - 0.301, r.h - 0.423, PAPER, 0.098)
+        }
+        .Grill => {
+            slab(mut c, r.inset(0.115), 0xb1bcc0, SLATE, 0.081)
+            slab(mut c, house.rect(0.938, 0.025, r.w - 1.876, r.h - 0.232), m.hardware, INK, 0.29)
+            line(mut c, x - 0.922, r.h - 0.14, x + 0.922, r.h - 0.14, INK, 0.127)
+            circle(mut c, x, y, 0.157, LINEN)
+        }
+        .HotTub => {
+            slab(mut c, r, LINEN, m.cabinet, 0.604, 0.105)
+            slab(mut c, r.inset(0.407), 0x72bec6, SLATE, 1.113)
+            for u in [0.732f64, r.w - 1.974] { for v in [0.208f64, r.h - 0.785] { fill(mut c, house.rect(u, v, 1.242, 0.577), INK, 0.241) } }
+        }
+        .PatioUmbrella => {
+            for i in 0..8u64 {
+                let (s, a) = std.f64.sin_cos(i.to_f64() * std.f64.PI * 0.25)
+                let (v, u) = std.f64.sin_cos((i + 1).to_f64() * std.f64.PI * 0.25)
+                polygon(mut c, [r.center(), house.point(x + x * a, y + y * s), house.point(x + x * u, y + y * v)], if i % 2 == 0 { m.textile } else { m.accent })
+                line(mut c, x + x * a, y + y * s, x + x * u, y + y * v, WALNUT, 0.059)
+            }
+            circle(mut c, x, y, 0.168, WALNUT)
+        }
         .Desk | .WritingTable => desk(mut c, r, m)
         .Piano => piano(mut c, r)
         .FloorLamp => {
@@ -257,12 +316,23 @@ pub fn draw_product(mut c: canvas.Canvas, article: house.Article, m: house.Mater
         .Brazier => bowl(mut c, x, y, 0x6e4c40, 0xef964f, m)
         .WaterBowl => bowl(mut c, x, y, 0x79bcc4, 0xeef7fa, m)
         .Washer | .Dryer => laundry_machine(mut c, r, m)
-        .Car => car(mut c, x, y)
+        _ if article.is_car() => car(mut c, article, r, palette)
+        .Charger => {
+            slab(mut c, r, LINEN, SLATE, 0.126)
+            fill(mut c, house.rect(0.198, 0.204, r.w - 0.396, 0.347), INK, 0.083)
+            line(mut c, x - 0.186, 0.368, x + 0.186, 0.368, 0x63dfbc, 0.079)
+        }
+        .Bicycle | .ChildBicycle => bicycle(mut c, r, m)
+        .Scooter => {
+            motorcycle(mut c, r, m)
+            slab(mut c, house.rect(x - 0.698, 0.927, 1.396, 0.792), m.cabinet, SLATE, 0.368)
+            circle(mut c, x, 1.116, 0.182, PAPER)
+        }
         .Motorcycle => motorcycle(mut c, r, m)
         .WaterTank => water_tank(mut c, x, y, x - 0.05)
         .TankTower => tank_tower(mut c, r)
         .SolarPanels => solar_panels(mut c, r)
         .SolarHeater => solar_heater(mut c, r)
-        .KitchenUnit | .SideUnit | .IslandUnit | .Refrigerator | .ToiletBowl | .Basin | .ShowerBase | .BathBody | .Drain => ()
+        _ => ()
     }
 }

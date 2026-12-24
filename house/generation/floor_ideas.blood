@@ -11,20 +11,39 @@ pub enum FloorIdea {
     @std.Name(text: "Bedroom + office") BedroomAndOffice
     @std.Name(text: "2 beds + balcony") TwoBedsAndBalcony
     @std.Name(text: "Hall + balcony") HallAndBalcony
+    @std.Name(text: "4 bedrooms") FourBedrooms
+    @std.Name(text: "3-bed home") ThreeBedHome
+    @std.Name(text: "2 beds + office") TwoBedsAndOffice
+    @std.Name(text: "3 beds + balcony") ThreeBedsAndBalcony
+    @std.Name(text: "1 bed + balcony") OneBedAndBalcony
+    @std.Name(text: "Hall + dining") HallAndDining
+    @std.Name(text: "Hall + office") HallAndOffice
+}
+
+pub fn FloorIdea.label(idea: FloorIdea, wording: Wording) -> str {
+    match idea {
+        .GardenAndCar if wording == .American => "Yard + car"
+        .HallAndKitchen if wording != .Indian => "Living + kitchen"
+        .HallAndBalcony if wording != .Indian => "Living + balcony"
+        .HallAndDining if wording != .Indian => "Living + dining"
+        .HallAndOffice if wording != .Indian => "Living + office"
+        _ => idea.name().clone()
+    }
 }
 
 fn FloorIdea.bedrooms(idea: FloorIdea) -> i32 {
     match idea {
-        .GardenAndCar | .HallAndKitchen | .HallAndBalcony => 0
-        .OneBedHome | .BedroomAndOffice => 1
-        .TwoBedrooms | .TwoBedHome | .TwoBedsAndBalcony => 2
-        .ThreeBedrooms => 3
+        .GardenAndCar | .HallAndKitchen | .HallAndBalcony | .HallAndDining | .HallAndOffice => 0
+        .OneBedHome | .BedroomAndOffice | .OneBedAndBalcony => 1
+        .TwoBedrooms | .TwoBedHome | .TwoBedsAndBalcony | .TwoBedsAndOffice => 2
+        .ThreeBedrooms | .ThreeBedHome | .ThreeBedsAndBalcony => 3
+        .FourBedrooms => 4
     }
 }
 
-fn FloorIdea.has_living(idea: FloorIdea) -> bool { idea is .HallAndKitchen | .OneBedHome | .TwoBedHome | .HallAndBalcony }
+fn FloorIdea.has_living(idea: FloorIdea) -> bool { idea is .HallAndKitchen | .OneBedHome | .TwoBedHome | .HallAndBalcony | .ThreeBedHome | .OneBedAndBalcony | .HallAndDining | .HallAndOffice }
 
-fn FloorIdea.has_balcony(idea: FloorIdea) -> bool { idea is .TwoBedsAndBalcony | .HallAndBalcony }
+fn FloorIdea.has_balcony(idea: FloorIdea) -> bool { idea is .TwoBedsAndBalcony | .HallAndBalcony | .ThreeBedsAndBalcony | .OneBedAndBalcony }
 
 fn FloorIdea.fallback(idea: FloorIdea) -> Option<FallbackLayout> {
     match idea {
@@ -68,7 +87,8 @@ fn Plan.with_idea_around(p: Plan, floor: i32, stairs: u64, idea: FloorIdea, balc
     let options = HomeOptions {
         ground: if floor > 0 { .ParkingOnly } else { .LivingRooms }
         bedrooms: idea.bedrooms()
-        office: idea == .BedroomAndOffice
+        dining: idea == .HallAndDining
+        office: idea is .BedroomAndOffice | .TwoBedsAndOffice | .HallAndOffice
         balcony
         variant: p.requirements.variant
     }

@@ -78,14 +78,35 @@ pub fn Article.footprint(a: Article, r: Rect) -> Rect { if a.is_tree() { r.inset
 @derive(Copy, Eq)
 pub struct Driveway { pub path: Rect, pub side: Side }
 
-pub fn Plan.driveway(p: Plan, parking: Space) -> Option<Driveway> {
-    if parking.floor != 0 || parking.kind != .Parking || !parking.bounds.fits_car() { return .None }
-    for side in p.street_sides() {
-        let wall = parking.bounds.wall(side)
-        let path = p.plot.path_to_edge(parking.bounds.exit(side, wall.middle(), wall.length()))
-        if p.is_clear_to_road(path, side) { return .Some(Driveway { path, side }) }
+const DOUBLE_DOOR: f64 = 16.0
+const SINGLE_DOOR: f64 = 9.0
+const DOOR_JAMB: f64 = 0.8
+
+fn Space.car_exit(s: Space, side: Side) -> Door {
+    let wall = s.bounds.wall(side)
+    if s.kind != .Garage { return s.bounds.exit(side, wall.middle(), wall.length()) }
+    let most = wall.length() - 2.0 * DOOR_JAMB
+    Door { kind: .Sectional, ..s.bounds.exit(side, wall.middle(), if most >= DOUBLE_DOOR { DOUBLE_DOOR } else { SINGLE_DOOR.min(most) }) }
+}
+
+fn Plan.street_exit(p: Plan, s: Space) -> Option<Door> {
+    if s.floor != 0 || !s.kind.holds_cars() || !s.bounds.fits_car() { return .None }
+    let sides = p.street_sides()
+    for lengthwise in [true, false] {
+        for side in sides {
+            if s.kind == .Garage && (side.upright() == (s.facing() % 2 == 1)) != lengthwise { continue }
+            let door = s.car_exit(side)
+            if p.is_clear_to_road(p.plot.path_to_edge(door), side) { return .Some(door) }
+        }
     }
     .None
+}
+
+pub fn Plan.garage_door(p: Plan, room: Space) -> Option<Door> { if room.kind == .Garage { p.street_exit(room) } else { .None } }
+
+pub fn Plan.driveway(p: Plan, parking: Space) -> Option<Driveway> {
+    let door = p.street_exit(parking)?
+    .Some(Driveway { path: p.plot.path_to_edge(door), side: door.side })
 }
 
 pub fn Plan.entrance_span(p: Plan, room: Space, side: Side) -> Span {
@@ -187,7 +208,7 @@ fn Plan.landing_entry(p: Plan, side: Side) -> Option<Entry> {
     .None
 }
 
-pub fn Plan.has_driveways(p: Plan) -> bool { p.spaces.all { s => s.floor != 0 || s.kind != .Parking || p.driveway(s) is .Some(_) } }
+pub fn Plan.has_driveways(p: Plan) -> bool { p.spaces.all { s => s.floor != 0 || !s.kind.holds_cars() || p.driveway(s) is .Some(_) } }
 
 pub fn Plan.reaches_street(p: Plan) -> bool { p.front_entry() is .Some(e) && p.plot.on_road(e.door.side) && p.has_driveways() }
 

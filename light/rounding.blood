@@ -1,0 +1,92 @@
+namespace light
+
+const BENT: u32 = 0x8_0000
+const NO_NORMAL: u32 = 0x8000_8000
+
+@derive(Copy)
+struct Rounding {
+    first: simd<f32, 4>
+    second: simd<f32, 4>
+    third: simd<f32, 4>
+}
+
+@derive(Copy)
+struct Rounded { place: simd<f32, 4>, normal: simd<f32, 4> }
+
+@inline fn signed(value: f32, like: f32) -> f32 { if like < 0.0 { -value } else { value } }
+
+@inline fn half_word(value: f32) -> u32 { ((value * 32767.0).round().to_i32() + 65536).to_u32() & 0xffff }
+
+@inline fn half_number(word: u32) -> f32 {
+    let value = word.to_i32()
+    (if value > 32767 { value - 65536 } else { value }).to_f32() / 32767.0
+}
+
+fn std.simd.f32x4.packed(v: simd<f32, 4>) -> u32 {
+    let size = v.x().abs() + v.y().abs() + v.z().abs()
+    if !(size > 1e-12) { return NO_NORMAL }
+    let x = v.x() / size
+    let y = v.y() / size
+    if v.z() >= 0.0 { return half_word(x) | (half_word(y) << 16) }
+    half_word(signed(1.0 - y.abs(), x)) | (half_word(signed(1.0 - x.abs(), y)) << 16)
+}
+
+fn unpacked(from: u32) -> simd<f32, 4> {
+    if from == NO_NORMAL { return all(0.0) }
+    let x = half_number(from & 0xffff)
+    let y = half_number(from >> 16)
+    let z = 1.0 - x.abs() - y.abs()
+    if z >= 0.0 { return vec3(x, y, z).unit() }
+    vec3(signed(1.0 - y.abs(), x), signed(1.0 - x.abs(), y), z).unit()
+}
+
+fn Curve.rounding(c: Curve) -> Rounding {
+    Rounding { first: row(c.center, c.lean_x.to_bits()), second: row(c.core, c.lean_y.to_bits()), third: c.curvature }
+}
+
+fn Face.rounding(f: Face, bend: Bend) -> Rounding {
+    let normal = f.across.cross(f.up)
+    let size = 1.0 / normal.dot(normal).at_least(1e-24)
+    let along = f.up.cross(normal).scaled(size)
+    let rise = normal.cross(f.across).scaled(size)
+    let (middle, last) = if f.quad { (bend.c.packed(), bend.d.packed()) } else { (NO_NORMAL, bend.c.packed()) }
+    Rounding {
+        first: row(along, bend.a.packed()), second: row(rise, bend.b.packed())
+        third: std.simd.f32x4.from_array([-f.corner.dot(along), -f.corner.dot(rise), std.f32.from_bits(middle), std.f32.from_bits(last)])
+    }
+}
+
+fn Rounding.curved(r: Rounding, p: simd<f32, 4>, flat: simd<f32, 4>) -> simd<f32, 4> {
+    if r.third.z() == 0.0 && flat.z().abs() > 0.99 { return flat }
+    let lean_x = r.first.w()
+    let lean_y = r.second.w()
+    let away = p - r.first - vec3(lean_x, lean_y, 0.0).scaled(p.z() - r.first.z())
+    let past = away.min(r.second).max(all(0.0) - r.second)
+    let n = (away - past) * r.third
+    let turned = n - vec3(0.0, 0.0, lean_x * n.x() + lean_y * n.y())
+    let size = turned.dot(turned)
+    if size < 1e-9 { return flat }
+    turned.scaled((if turned.dot(flat) < 0.0 { -1.0 } else { 1.0 }) / size.sqrt())
+}
+
+fn Rounding.bent(r: Rounding, p: simd<f32, 4>, flat: simd<f32, 4>) -> Rounded {
+    let s = unit_clamp(p.dot(r.first) + r.third.x())
+    let t = unit_clamp(p.dot(r.second) + r.third.y())
+    let normal = r.first.cross(r.second)
+    let size = 1.0 / normal.dot(normal).at_least(1e-24)
+    let across = r.second.cross(normal).scaled(size)
+    let up = normal.cross(r.first).scaled(size)
+    let middle = r.third.z().to_bits()
+    let both = if middle == NO_NORMAL { 0.0 } else { s * t }
+    let shares = [1.0 - s - t + both, s - both, both, t - both]
+    let ways = [unpacked(r.first.w().to_bits()), unpacked(r.second.w().to_bits()), unpacked(middle), unpacked(r.third.w().to_bits())]
+    let sum = all(0.0)
+    let lift = all(0.0)
+    for i in 0..4u64 {
+        let from = across.scaled(if i == 1 || i == 2 { s - 1.0 } else { s }) + up.scaled(if i > 1 { t - 1.0 } else { t })
+        sum += ways[i].scaled(shares[i])
+        lift += ways[i].scaled(shares[i] * from.dot(ways[i]).abs())
+    }
+    let side: f32 = if sum.dot(flat) < 0.0 { -1.0 } else { 1.0 }
+    Rounded { place: p + lift.scaled(side), normal: sum.scaled(side).unit_or(flat) }
+}

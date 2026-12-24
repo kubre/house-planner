@@ -38,6 +38,12 @@ fn Activity.insets(a: Activity, scale: f64) -> Insets needs { Kernel, JavaCall, 
     Insets { left: sides[0], top: sides[1], right: sides[2], bottom: sides[3] }
 }
 
+const DARK_BAR_ICONS: u64 = 0x2010
+
+fn Activity.set_bar(a: Activity, bar: Bar) needs { Kernel, JavaCall, std.Unsafe } {
+    let _ = a.java().number(a.decor(), "setSystemUiVisibility", "(I)V", [if bar.dark { 0 } else { DARK_BAR_ICONS }])
+}
+
 fn Activity.vibrate(a: Activity, pulse: Pulse) needs { Kernel, JavaCall, std.Unsafe } {
     let effect: u64 = match pulse { .Light => 4, .Press => 0, .Confirm => 6 }
     let _ = a.java().number(a.decor(), "performHapticFeedback", "(I)Z", [effect])

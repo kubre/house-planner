@@ -2,13 +2,12 @@ namespace app
 
 const NUMBER_KEYS: [str; 12] = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", ""]
 const LETTER_ROWS: [str; 4] = ["1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm"]
-const KEY_FACE: canvas.Color = canvas.Color { argb: 0xfff7f9fa }
-const KEY_BED: canvas.Color = canvas.Color { argb: 0xffdfe6ea }
+const KEY_FACE: Tint = pair(0xffffff, 0x5c5c60)
+const KEY_BED: Tint = pair(0xd5d7dd, 0x28282b)
 
 fn Ui.key(mut ui: Ui, r: house.Rect, action: PhoneAction, title: str, active: bool = false) {
     let held = ui.hovers(r)
-    ui.fill(r, if held { ACCENT_LIGHT } else if active { canvas.rgb(0xcfe6e9) } else { KEY_FACE }, 7.0)
-    ui.line(house.point(r.x + 6.0, r.bottom() - 0.5), house.point(r.right() - 6.0, r.bottom() - 0.5), canvas.rgb(0xb7c3ca), 1.2)
+    ui.fill(r, if held { ACCENT_LIGHT } else if active { ACCENT_LIGHT } else { KEY_FACE }, 7.0)
     ui.words(title, r.mid_x(), r.mid_y(), Words { size: if title.len() > 3 { 14.0 } else { 20.0 }, color: if active || title.len() > 3 { ACCENT } else { INK }, bold: true, align: 0.5, fit: r.w - 6.0 })
     ui.target(r, phone(action))
 }
@@ -29,7 +28,8 @@ fn App.entry_title(app: App, field: Field) -> str {
         .PlanName => "Plan name"
         .RoomName => "Room name"
         .PlaceName => "Your city, state or country"
-        .Area => if app.design.plan.plot.is_flat() { "Flat area" } else { "Land area" }
+        .RulesName => "Name for your rules"
+        .Area => if app.design.plan.plot.is_flat() { "Apartment area" } else { "Land area" }
         .RoomArea => "Room area"
         .NotchWidth => "Cut width"
         .NotchDepth => "Cut depth"
@@ -43,20 +43,21 @@ fn App.entry_unit(app: App, field: Field) -> str {
     let metric = app.design.plan.metric
     match field {
         .Area | .RoomArea => area_unit(metric)
+        .Own(rule) if rule.is_area() => area_unit(metric)
         .NotchWidth | .NotchDepth | .Limit(.GroundCover) => "%"
         .Site(.North) | .Site(.Latitude) => "°"
         _ => if field.takes_length() { app.field_unit(field) } else { "" }
     }
 }
 
-fn App.draw_entry_text(app: App, mut ui: Ui, r: house.Rect, entry: Entry, color: canvas.Color) {
-    ui.fill(r, PAPER, 8.0)
-    ui.frame(r, color, 2.0, 8.0)
+fn App.draw_entry_text(app: App, mut ui: Ui, r: house.Rect, entry: Entry, color: Tint) {
+    ui.fill(r, SURFACE, 8.0)
+    ui.frame(r.inset(1.0), color, 2.0, 7.0)
     let unit = if entry.field.takes_length() && holds_unit(entry.text) { "" } else { app.entry_unit(entry.field) }
     let room = r.w - 28.0 - (if unit == "" { 0.0 } else { canvas.text_width(unit, 15.0) + 10.0 })
     let length = room.min(canvas.text_width(entry.text, 22.0, true))
     let y = r.mid_y()
-    if entry.fresh && entry.text != "" { ui.fill(house.rect(r.x + 11.0, y - 14.0, length + 6.0, 28.0), canvas.rgb(0xc7e8db), 3.0) }
+    if entry.fresh && entry.text != "" { ui.fill(house.rect(r.x + 11.0, y - 14.0, length + 6.0, 28.0), ACCENT.fade(0.24), 4.0) }
     else { ui.line(house.point(r.x + 16.0 + length, y - 13.0), house.point(r.x + 16.0 + length, y + 13.0), ACCENT, 2.0) }
     ui.words(entry.text, r.x + 14.0, y, Words { size: 22.0, bold: true, fit: room })
     ui.words(unit, r.right() - 12.0, y, Words { size: 15.0, color: MUTED, align: 1.0 })

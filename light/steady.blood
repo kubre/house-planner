@@ -1,0 +1,458 @@
+namespace light
+
+const STEADY_PIXELS: f32 = 1_100_000.0
+const STEADY_PIXELS_ALONE: f32 = 240_000.0
+const SHARPENING: f32 = 0.6
+const SPREAD_KEPT: f32 = 0.85
+const CRISP_WORTH: f32 = 4.0
+const YOUNG_WEIGHT: f32 = 3.0
+
+@derive(Copy)
+struct Cell {
+    mean: simd<f32, 4>
+    spread: simd<f32, 4>
+    tightness: simd<f32, 4>
+    motion: Pair
+    mirrored: Pair
+    mirrors: bool
+    far: f32
+}
+
+@derive(Copy)
+struct Column { middle: u64, away: f32, before: f32, here: f32, after: f32, trust: f32 }
+
+struct HeldRow { colour: Vec<simd<f32, 4>> = [], weight: Vec<f32> = [] }
+
+struct Steady {
+    drawn: Vec<u32> = []
+    plain: Vec<simd<f32, 4>> = []
+    colours: Vec<simd<f32, 4>> = []
+    distances: Vec<f32> = []
+    columns: Vec<Column> = []
+    cells: Vec<Cell> = []
+    cells_before: Vec<Cell> = []
+    cells_across: u64 = 0
+    cells_down: u64 = 0
+    rows: Vec<HeldRow> = []
+    before: Vec<HeldRow> = []
+    width: u64 = 0
+    height: u64 = 0
+    camera: Option<Camera> = .None
+    pictures: u64 = 0
+    row: u64 = 0
+    phase: u64 = 0
+}
+
+@derive(Copy)
+struct Seen { a: f32, b: f32, far: f32 }
+
+fn Camera.seen(c: Camera, place: simd<f32, 4>) -> Option<Seen> {
+    let q = place - c.place()
+    let side = if c.perspective { c.sine } else { -c.sine }
+    let along = if c.perspective { q.x() * c.sine - q.y() * c.cosine } else { q.x() * c.sine + q.y() * c.cosine }
+    let far = along * c.run + q.z() * c.rise
+    if c.perspective && far < 0.01 { return .None }
+    let scale = if c.perspective { c.scale / far } else { c.scale }
+    .Some(Seen { a: (q.x() * c.cosine + q.y() * side) * scale + c.offset_x, b: (along * c.rise - q.z() * c.run) * scale + c.offset_y, far: if c.perspective { far } else { -far } })
+}
+
+@inline fn divided(pixel: u32) -> simd<f32, 4> {
+    let red = ((pixel >> 16) & 255).to_f32() * (1.0 / 255.0)
+    let green = ((pixel >> 8) & 255).to_f32() * (1.0 / 255.0)
+    let blue = (pixel & 255).to_f32() * (1.0 / 255.0)
+    std.simd.f32x4.from_array([0.25 * (red + blue) + 0.5 * green, 0.5 * (red - blue), 0.5 * green - 0.25 * (red + blue), (pixel >> 24).to_f32() * (1.0 / 255.0)])
+}
+
+@inline fn std.simd.f32x4.pixel(c: simd<f32, 4>, grain: f32) -> u32 {
+    let cover = c.w().at_least(0.0).at_most(1.0) * 255.0
+    let warm = c.x() - c.z()
+    let ink = (vec3((warm + c.y()) * 255.0 + grain, (c.x() + c.z()) * 255.0 + grain, (warm - c.y()) * 255.0 + grain).max(all(0.0)).min(all(cover)) + all(0.5)).to_i32()
+    ((cover + 0.5).to_u32() << 24) | (ink.lane(0).to_u32() << 16) | (ink.lane(1).to_u32() << 8) | ink.lane(2).to_u32()
+}
+
+fn Steady.fit(mut s: Steady, view: View, by: f32) needs { std.tasks.Tasks } {
+    let width = std.num.max((view.width.to_f32() * by).round().to_u64(), 1)
+    let height = std.num.max((view.height.to_f32() * by).round().to_u64(), 1)
+    if s.camera is .Some(held) && held.perspective != view.camera.perspective { s.forget() }
+    if s.width == width && s.height == height { return }
+    let rows: Vec<HeldRow> = []
+    if s.camera is .Some(held) {
+        let larger = view.camera.scale * by / held.scale
+        rows = [HeldRow {} for _ in 0..height]
+        share(mut rows, 8) { part, mut lines =>
+            for k in 0..lines.len() { lines[k].stretch(s.before, s.width, s.height, part * 8 + k, width, larger) }
+        }
+        s.camera = .Some(held.sized(larger))
+    }
+    s.before = move rows
+    s.rows = []
+    s.width = width
+    s.height = height
+}
+
+fn HeldRow.fit(mut r: HeldRow, width: u64) {
+    if r.weight.len() == width { return }
+    r.colour = Vec.filled(width, all(0.0))
+    r.weight = Vec.filled(width, 0.0)
+}
+
+fn HeldRow.stretch(mut r: HeldRow, from: [HeldRow], across: u64, down: u64, y: u64, width: u64, larger: f32) {
+    r.fit(width)
+    let v = ((y.to_f32() + 0.5) / larger - 0.5).at_least(0.0)
+    let above = std.num.min(v.to_u64(), down - 1)
+    let below = std.num.min(above + 1, down - 1)
+    for x in 0..width {
+        let u = ((x.to_f32() + 0.5) / larger - 0.5).at_least(0.0)
+        let left = std.num.min(u.to_u64(), across - 1)
+        let right = std.num.min(left + 1, across - 1)
+        let upper = from[above].colour[left].mix(from[above].colour[right], u - left.to_f32())
+        r.colour[x] = upper.mix(from[below].colour[left].mix(from[below].colour[right], u - left.to_f32()), v - above.to_f32())
+        r.weight[x] = if u < across.to_f32() && v < down.to_f32() { from[above].weight[left] } else { 0.0 }
+    }
+}
+
+fn Steady.forget(mut s: Steady) {
+    s.camera = .None
+    s.pictures = 0
+    s.cells_across = 0
+    s.cells_down = 0
+}
+
+fn Steady.find_colours(mut s: Steady, drawn: [u32], width: u64) needs { std.tasks.Tasks } {
+    let count = drawn.len()
+    let plain = std.mem.take(mut s.plain)
+    if plain.len() < count { plain = Vec.filled(count, all(0.0)) }
+    share(mut plain[0..count], width * 8) { part, mut cells =>
+        let drawn = drawn[part * width * 8..part * width * 8 + cells.len()]
+        for k in 0..cells.len() { cells[k] = divided(drawn[k]) }
+    }
+    let colours = std.mem.take(mut s.colours)
+    if colours.len() < count { colours = Vec.filled(count, all(0.0)) }
+    let last = count / width - 1
+    share(mut colours[0..count], width * 8) { part, mut cells =>
+        for k in 0..cells.len() / width {
+            let y = part * 8 + k
+            let line = plain[y * width..y * width + width]
+            let out = k * width
+            if y == 0 || y == last || width < 3 {
+                for x in 0..width { cells[out + x] = line[x] }
+                continue
+            }
+            let above = plain[(y - 1) * width..y * width]
+            let below = plain[(y + 1) * width..(y + 2) * width]
+            cells[out] = line[0]
+            cells[out + width - 1] = line[width - 1]
+            for x in 1..width - 1 { cells[out + x] = line[x].without_dots([above[x - 1], above[x], above[x + 1], line[x - 1], line[x + 1], below[x - 1], below[x], below[x + 1]]) }
+        }
+    }
+    s.plain = move plain
+    s.colours = move colours
+}
+
+@inline fn std.simd.f32x4.without_dots(c: simd<f32, 4>, near: [simd<f32, 4>; 8]) -> simd<f32, 4> {
+    let least = near[0].min(near[1])
+    let most = near[0].max(near[1])
+    let second_least = most
+    let second_most = least
+    for i in 2..8u64 {
+        second_least = second_least.min(near[i].max(least))
+        second_most = second_most.max(near[i].min(most))
+        least = least.min(near[i])
+        most = most.max(near[i])
+    }
+    c.max(second_least).min(second_most)
+}
+
+fn Steady.find_distances(mut s: Steady, blocks: [Block], width: u64, height: u64) needs { std.tasks.Tasks } {
+    let distances = std.mem.take(mut s.distances)
+    if distances.len() < width * height { distances = Vec.filled(width * height, 0.0) }
+    let across = blocks_across(width)
+    share(mut distances[0..width * height], width * TILE) { part, mut cells =>
+        for tile in 0..across {
+            for i in 0..PIXELS {
+                let x = tile * TILE + lane_x(i)
+                let at = lane_y(i) * width + x
+                if x >= width || at >= cells.len() { continue }
+                let far = blocks[part * across + tile].place[i].w()
+                cells[at] = if far > 0.0 { far } else { 1e30 }
+            }
+        }
+    }
+    s.distances = move distances
+}
+
+fn Steady.find_columns(mut s: Steady, shift: f32, width: u64, by: f32) {
+    let narrow = -2.3 / by.at_least(0.5)
+    s.columns = Vec.with_capacity(s.width)
+    for x in 0..s.width {
+        let center = (x.to_f32() + 0.5) * by
+        let middle = std.num.min(center.to_u64(), width - 1)
+        let away = middle.to_f32() + shift - center
+        let before = ((away - 1.0) * (away - 1.0) * narrow).exp()
+        let here = (away * away * narrow).exp()
+        let after = ((away + 1.0) * (away + 1.0) * narrow).exp()
+        let scale = 1.0 / (before + here + after)
+        s.columns.push(Column { middle, away, before: before * scale, here: here * scale, after: after * scale, trust: before.at_least(here).at_least(after) })
+    }
+}
+
+@derive(Copy)
+struct Moved { motion: Pair, before: f32, now: f32 }
+
+fn Steady.motion(s: Steady, w: World, shot: Shot, blocks: [Block], across: u64, x: u64, y: u64, further: f32, by: f32) -> Moved {
+    let c = shot.camera
+    let block = pixel_block(x, y, across)
+    let lane = lane_of(x & 7, y & 7)
+    let place = blocks[block].place[lane]
+    let far = place.w()
+    if far <= 0.0 || further > 0.0 {
+        let ray = c.ray(x.to_f32() + shot.shift.a, y.to_f32() + shot.shift.b)
+        place = if c.perspective { ray.origin + ray.direction.scaled(if far <= 0.0 { 5000.0 } else { far + further }) } else { ray.origin + ray.direction.scaled((w.ground - ray.origin.z()) / ray.direction.z()) }
+    }
+    let nowhere = Moved { motion: Pair { a: -1e6, b: -1e6 }, before: 0.0, now: 0.0 }
+    let held = s.camera ?? return nowhere
+    let before = held.seen(place) ?? return nowhere
+    let now = c.seen(place) ?? return nowhere
+    Moved { motion: Pair { a: before.a - now.a / by, b: before.b - now.b / by }, before: before.far, now: now.far }
+}
+
+fn Steady.cell(s: Steady, earlier: [Cell], w: World, shot: Shot, blocks: [Block], width: u64, height: u64, by: f32, x: u64, y: u64) -> Cell {
+    let across = blocks_across(width)
+    let ratio = s.cells_across.to_f32() / width.to_f32()
+    let from_x = x.saturating_sub(1)
+    let to_x = std.num.min(x + 2, width)
+    let from_y = y.saturating_sub(1)
+    let to_y = std.num.min(y + 2, height)
+    let mean = all(0.0)
+    let least = all(4.0)
+    let most = all(-4.0)
+    let closest: f32 = 1e30
+    let leading = y * width + x
+    for v in from_y..to_y {
+        let colours = s.colours[v * width + from_x..v * width + to_x]
+        let distances = s.distances[v * width + from_x..v * width + to_x]
+        for u in 0..to_x - from_x {
+            let c = colours[u]
+            mean += c
+            least = least.min(c)
+            most = most.max(c)
+            if distances[u] < closest {
+                closest = distances[u]
+                leading = v * width + from_x + u
+            }
+        }
+    }
+    mean = mean.scaled(1.0 / ((to_y - from_y) * (to_x - from_x)).to_f32())
+    let spread = (most - mean).max(mean - least) + all(0.002)
+    let beyond = blocks[pixel_block(x, y, across)].beyond[lane_of(x & 7, y & 7)]
+    let mirrors = beyond > 0.0 && (s.distances[y * width + x] - closest).abs() < 0.02 * closest
+    let moved = s.motion(w, shot, blocks, across, leading % width, leading / width, 0.0, by)
+    let motion = moved.motion
+    let held_x = (x.to_f32() + 0.5 + motion.a * by) * ratio
+    let held_y = (y.to_f32() + 0.5 + motion.b * by) * ratio
+    if held_x >= 0.0 && held_y >= 0.0 && held_x < s.cells_across.to_f32() && held_y < s.cells_down.to_f32() {
+        let held = earlier[held_y.to_u64() * s.cells_across + held_x.to_u64()]
+        if (held.far - moved.before).abs() < 0.03 * moved.before.abs() + 0.2 { spread = spread.max(held.spread.scaled(SPREAD_KEPT)) }
+    }
+    Cell {
+        mean, spread, tightness: all(1.0) / spread, motion
+        mirrored: if mirrors { s.motion(w, shot, blocks, across, x, y, beyond, by).motion } else { Pair { a: 0.0, b: 0.0 } }, mirrors, far: moved.now
+    }
+}
+
+fn Steady.find_cells(mut s: Steady, w: World, shot: Shot, blocks: [Block], width: u64, height: u64, by: f32) needs { std.tasks.Tasks } {
+    std.mem.swap(mut s.cells, mut s.cells_before)
+    let cells = std.mem.take(mut s.cells)
+    let none = Pair { a: 0.0, b: 0.0 }
+    if cells.len() < width * height { cells = Vec.filled(width * height, Cell { mean: all(0.0), spread: all(0.0), tightness: all(0.0), motion: none, mirrored: none, mirrors: false, far: 0.0 }) }
+    share(mut cells[0..width * height], width * 4) { part, mut found =>
+        for k in 0..found.len() { found[k] = s.cell(s.cells_before, w, shot, blocks, width, height, by, k % width, part * 4 + k / width) }
+    }
+    s.cells = move cells
+    s.cells_across = width
+    s.cells_down = height
+}
+
+@derive(Copy)
+struct Held { colour: simd<f32, 4>, weight: f32, over: f32 }
+
+@derive(Copy)
+struct Track { column: i64, row: i64, across: [f32; 4], down: [f32; 4], scale: f32 }
+
+@inline fn cubic(f: f32) -> [f32; 4] { [f * (-0.5 + f * (1.0 - 0.5 * f)), 1.0 + f * f * (1.5 * f - 2.5), f * (0.5 + f * (2.0 - 1.5 * f)), f * f * (0.5 * f - 0.5)] }
+
+fn Pair.track(motion: Pair) -> Track {
+    let left = motion.a.floor()
+    let top = motion.b.floor()
+    let across = cubic(motion.a - left)
+    let down = cubic(motion.b - top)
+    Track { column: left.to_i64(), row: top.to_i64(), across, down, scale: 1.0 / (1.0 - (across[0] + across[3]) * (down[0] + down[3])) }
+}
+
+@inline
+fn spline(away: f32) -> [f32; 3] {
+    let near = away.at_least(-0.5).at_most(0.5)
+    [0.5 * (0.5 + near) * (0.5 + near), 0.75 - near * near, 0.5 * (0.5 - near) * (0.5 - near)]
+}
+
+@inline
+fn Steady.recall(s: Steady, x: u64, y: u64, t: Track, cell: Cell) -> Held {
+    let column = x.to_i64() + t.column
+    let row = y.to_i64() + t.row
+    if column < 1 || row < 1 || column + 2 >= s.width.to_i64() || row + 2 >= s.height.to_i64() {
+        if column < 0 || row < 0 || column >= s.width.to_i64() || row >= s.height.to_i64() { return Held { colour: cell.mean, weight: 0.0, over: 0.0 } }
+        let near = s.before[row.to_u64()].colour[column.to_u64()]
+        return Held { colour: near, weight: s.before[row.to_u64()].weight[column.to_u64()], over: ((near - cell.mean).abs() * cell.tightness).reduce_max() }
+    }
+    let at = column.to_u64()
+    let v = row.to_u64()
+    let above = s.before[v - 1].colour[at..at + 2]
+    let upper = s.before[v].colour[at - 1..at + 3]
+    let lower = s.before[v + 1].colour[at - 1..at + 3]
+    let below = s.before[v + 2].colour[at..at + 2]
+    let a = t.across
+    let first = (above[0].scaled(a[1]) + above[1].scaled(a[2])).scaled(t.down[0])
+    let second = (upper[0].scaled(a[0]) + upper[1].scaled(a[1]) + upper[2].scaled(a[2]) + upper[3].scaled(a[3])).scaled(t.down[1])
+    let third = (lower[0].scaled(a[0]) + lower[1].scaled(a[1]) + lower[2].scaled(a[2]) + lower[3].scaled(a[3])).scaled(t.down[2])
+    let fourth = (below[0].scaled(a[1]) + below[1].scaled(a[2])).scaled(t.down[3])
+    let colour = (first + second + third + fourth).scaled(t.scale)
+    let nearest = if t.across[1] >= t.across[2] { at } else { at + 1 }
+    Held { colour, weight: s.before[if t.down[1] >= t.down[2] { v } else { v + 1 }].weight[nearest], over: ((colour - cell.mean).abs() * cell.tightness).reduce_max() }
+}
+
+fn Steady.join(mut s: Steady, w: World, shot: Shot, blocks: [Block], width: u64, height: u64, by: f32, crisp: bool, from: u64, to: u64) needs { std.tasks.Tasks } {
+    let shift = shot.shift.b
+    let narrow = -2.3 / by.at_least(0.5)
+    let known = s.camera is .Some(_)
+    let worth: f32 = if crisp { CRISP_WORTH } else { 1.0 }
+    let most = if crisp { CRISP_WORTH } else { HELD_PICTURES }
+    let young: f32 = if by < 0.9 { YOUNG_WEIGHT } else { 0.0 }
+    let rows = std.mem.take(mut s.rows)
+    share(mut rows[from..to], 8) { part, mut lines =>
+        for k in 0..lines.len() {
+            let y = from + part * 8 + k
+            lines[k].fit(s.width)
+            let center = (y.to_f32() + 0.5) * by
+            let middle = std.num.min(center.to_u64(), height - 1)
+            let down: [f32; 3] = [0.0; 3]
+            for j in 0..3u64 {
+                let away = middle.to_f32() + j.to_f32() - 1.0 + shift - center
+                down[j] = (away * away * narrow).exp()
+            }
+            let scale = 1.0 / (down[0] + down[1] + down[2])
+            let trust = down[0].at_least(down[1]).at_least(down[2])
+            let rounded = spline(middle.to_f32() + shift - center)
+            let above = s.colours[middle.saturating_sub(1) * width..middle.saturating_sub(1) * width + width]
+            let along = s.colours[middle * width..middle * width + width]
+            let below = s.colours[std.num.min(middle + 1, height - 1) * width..std.num.min(middle + 1, height - 1) * width + width]
+            let cells = if crisp { s.cells[0..0] } else { s.cells[middle * width..middle * width + width] }
+            let x: u64 = 0
+            while x < s.width {
+                let column = s.columns[x].middle
+                let left = column.saturating_sub(1)
+                let right = std.num.min(column + 1, width - 1)
+                let before = (above[left].scaled(down[0]) + along[left].scaled(down[1]) + below[left].scaled(down[2])).scaled(scale)
+                let here = (above[column].scaled(down[0]) + along[column].scaled(down[1]) + below[column].scaled(down[2])).scaled(scale)
+                let after = (above[right].scaled(down[0]) + along[right].scaled(down[1]) + below[right].scaled(down[2])).scaled(scale)
+                let cell = if crisp { s.cell(s.cells, w, shot, blocks, width, height, by, column, middle) } else { cells[column] }
+                let track = cell.motion.track()
+                let mirrored = if cell.mirrors { cell.mirrored.track() } else { track }
+                while x < s.width {
+                    let c = s.columns[x]
+                    if c.middle != column { break }
+                    let now = before.scaled(c.before) + here.scaled(c.here) + after.scaled(c.after)
+                    let held = if known { s.recall(x, y, track, cell) } else { Held { colour: cell.mean, weight: 0.0, over: 0.0 } }
+                    if known && cell.mirrors {
+                        let other = s.recall(x, y, mirrored, cell)
+                        if other.weight > 0.0 && other.over < held.over { held = other }
+                    }
+                    if held.over > 1.0 { held.colour = cell.mean.mix(held.colour, 1.0 / held.over) }
+                    if held.weight < young {
+                        let a = spline(c.away)
+                        let soft = (above[left].scaled(a[0]) + above[column].scaled(a[1]) + above[right].scaled(a[2])).scaled(rounded[0]) + (along[left].scaled(a[0]) + along[column].scaled(a[1]) + along[right].scaled(a[2])).scaled(rounded[1]) + (below[left].scaled(a[0]) + below[column].scaled(a[1]) + below[right].scaled(a[2])).scaled(rounded[2])
+                        now = soft.mix(now, held.weight / young)
+                    }
+                    let share = c.trust * trust * worth
+                    let weight = held.weight.at_most(most)
+                    let total = weight + share
+                    lines[k].colour[x] = (held.colour.scaled(weight) + now.scaled(share)).scaled(1.0 / total)
+                    lines[k].weight[x] = total
+                    x += 1
+                }
+            }
+        }
+    }
+    s.rows = move rows
+}
+
+fn Steady.show(s: Steady, mut image: [u32], from: u64, to: u64) needs { std.tasks.Tasks } {
+    let width = s.width
+    share(mut image[from * width..to * width], width * 8) { part, mut pixels =>
+        for k in 0..pixels.len() / width {
+            let y = from + part * 8 + k
+            let above = y.saturating_sub(1)
+            let below = std.num.min(y + 1, s.height - 1)
+            let line = s.rows[y].colour[0..width]
+            let over = s.rows[above].colour[0..width]
+            let under = s.rows[below].colour[0..width]
+            for x in 0..width {
+                let c = line[x]
+                let up = over[x]
+                let down = under[x]
+                let left = line[x.saturating_sub(1)]
+                let right = line[std.num.min(x + 1, width - 1)]
+                let least = c.min(up.min(down)).min(left.min(right))
+                let most = c.max(up.max(down)).max(left.max(right))
+                let crisp = (c + (c - (up + down + left + right).scaled(0.25)).scaled(SHARPENING)).max(least).min(most)
+                pixels[k * width + x] = crisp.pixel(dither(x, y))
+            }
+        }
+    }
+}
+
+fn Steady.blend(mut s: Steady, mut image: [u32], passes: f32, edges: [[u32; 8]]) needs { std.tasks.Tasks } {
+    let width = s.width
+    let across = blocks_across(width)
+    let part = passes / (passes + 2.0)
+    let edge_part = passes / (passes + 0.5)
+    s.find_colours(image, width)
+    share(mut image, width * 8) { chunk, mut pixels =>
+        for k in 0..pixels.len() / width {
+            let line = s.before[chunk * 8 + k].colour[0..width]
+            let now = s.colours[(chunk * 8 + k) * width..(chunk * 8 + k) * width + width]
+            let y = chunk * 8 + k
+            for x in 0..width {
+                let i = lane_of(x & 7, y & 7)
+                let share = if (edges[pixel_block(x, y, across)][i >> 3] & LANES[i & 7]) == 0 { part } else { edge_part }
+                pixels[k * width + x] = line[x].mix(now[x], share).pixel(0.0)
+            }
+        }
+    }
+}
+
+fn Steady.advance(mut s: Steady, w: World, shot: Shot, blocks: [Block], width: u64, height: u64, camera: Camera, crisp: bool, mut image: [u32]) -> bool needs { std.tasks.Tasks } {
+    let by = shot.camera.scale / camera.scale
+    if s.phase == 0 {
+        if s.rows.len() != s.height { s.rows = [HeldRow {} for _ in 0..s.height] }
+        let drawn = std.mem.take(mut s.drawn)
+        s.find_colours(drawn, width)
+        s.drawn = move drawn
+        s.find_distances(blocks, width, height)
+        s.find_columns(shot.shift.a, width, by)
+        if !crisp { s.find_cells(w, shot, blocks, width, height, by) }
+        s.phase = 1
+        return false
+    }
+    let from = s.row
+    let to = std.num.min(from + if workers() == 1 { 32 } else { 32 * workers() }, s.height)
+    if s.phase == 1 { s.join(w, shot, blocks, width, height, by, crisp, from, to) } else { s.show(mut image, from, to) }
+    s.row = to
+    if to < s.height { return false }
+    s.row = 0
+    s.phase = (s.phase + 1) % 3
+    if s.phase != 0 { return false }
+    std.mem.swap(mut s.rows, mut s.before)
+    s.camera = .Some(camera)
+    s.pictures += 1
+    true
+}

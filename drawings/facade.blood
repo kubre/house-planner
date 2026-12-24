@@ -46,6 +46,16 @@ fn Facade.add_window(mut f: Facade, across: house.Span, floor: f64, w: house.Win
 fn Facade.add_door(mut f: Facade, across: house.Span, floor: f64, kind: house.DoorType, front: f64) {
     let r = upright_rect(across, floor, floor + house.DOOR_HEAD)
     f.frame(r, front, .Door)
+    if kind == .Sectional {
+        let panel = r.h / 4.0
+        let across_count = (r.w / 4.0).round().max(1.0)
+        for i in 0..4u64 {
+            let y = r.y + i.to_f64() * panel
+            if i > 0 { f.level(across, -y, front, .Door) }
+            for j in 0..across_count.to_u64() { f.frame(house.rect(r.x + j.to_f64() * r.w / across_count, y, r.w / across_count, panel).inset(0.3), front, .Detail) }
+        }
+        return
+    }
     f.frame(r.inset(0.18), front, .Detail)
     if kind == .WoodFrame { f.post(r.mid_x(), floor + 0.18, floor + house.DOOR_HEAD - 0.18, front, .Detail) }
 }
@@ -58,7 +68,7 @@ fn Survey.add_wall_face(s: Survey, mut f: Facade, i: u64, roof: Roof) {
     let wall = s.rooms[i].walls[side.index()]
     let floor = floor_height(room.floor)
     let top = floor + house.STOREY_HEIGHT
-    if room.floor < roof.top { for e in s.plan.lower_roof_edge(room, side, wall) { f.cover(f.view.wall(room.bounds, side, e), top, top + ROOF_GUARD, depth) } }
+    if room.floor < roof.top { for e in s.plan.lower_roof_edge(room, side, wall, s.lower_roofs) { f.cover(f.view.wall(room.bounds, side, e), top, top + ROOF_GUARD, depth) } }
     let parts = wall.exposed.clone()
     if wall.adjoining { parts.push(house.span(0.0, room.bounds.wall_length(side))) }
     for part in parts {
@@ -130,6 +140,11 @@ fn Facade.shown(f: Facade, line: FaceLine, level: bool, offset: f64) -> Vec<hous
 fn Facade.draw(f: Facade, mut d: Draft) {
     for line in f.lines {
         let level = house.touches(line.a.y, line.b.y)
+        if !level && !house.touches(line.a.x, line.b.x) {
+            let nearer = [face.area for face in f.faces if face.depth <= line.depth - 0.025]
+            d.line_past(line.a, line.b, nearer, line.layer)
+            continue
+        }
         let before = f.shown(line, level, -0.001)
         let after = f.shown(line, level, 0.001)
         for part in before { house.exclude_span(mut after, part) }
@@ -137,6 +152,18 @@ fn Facade.draw(f: Facade, mut d: Draft) {
             for part in parts { d.line(along(!level, part.start, if level { line.a.y } else { line.a.x }), along(!level, part.end, if level { line.a.y } else { line.a.x }), line.layer) }
         }
     }
+}
+
+fn Facade.add_lower_roof(mut f: Facade, roof: Roof) {
+    let depth = f.view.depth(enclosing(roof.covers))
+    if depth.start < f.view.cut { return }
+    let profile = roof.profile(f.view, depth)
+    for i in 1..profile.len() {
+        let a = profile[i - 1]
+        let b = profile[i]
+        f.lines.push(FaceLine { a: house.point(a.x, -(roof.base() + a.y)), b: house.point(b.x, -(roof.base() + b.y)), depth: depth.start, layer: f.outline })
+    }
+    for mask in roof.masks(profile, depth.start) { f.faces.push(mask) }
 }
 
 struct Seen { built: Option<house.Span>, ridge: f64 }
@@ -147,6 +174,7 @@ fn Survey.draw_facade(s: Survey, mut d: Draft, view: View, roof: Roof, move face
     s.add_columns(mut f)
     s.add_overhangs(mut f)
     f.add_outlines()
+    for lower in s.pitched_below() { f.add_lower_roof(lower) }
     f.draw(mut d)
     if !roof.is_pitched() { return Seen { built: f.built, ridge: 0.0 } }
     let profile = roof.profile(view, house.span(view.cut, view.plot.reach(view.from)))

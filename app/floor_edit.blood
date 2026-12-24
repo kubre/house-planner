@@ -30,7 +30,7 @@ fn App.open_floor(mut app: App, move next: house.Plan, floor: i32) -> bool {
     app.page = .Rooms
     app.design.floor = floor
     app.design.selected = .None
-    app.design.camera = Camera {}
+    app.design.fit()
     true
 }
 
@@ -76,7 +76,7 @@ fn App.furnish_floor(mut app: App, action: FloorAction) {
 }
 
 fn App.arrange_floor(mut app: App) {
-    let .Some(next) = app.design.plan.arranged(app.design.floor, app.alternative) else { return app.warn("No other arrangement fits. Try moving a wall or changing the plot shape.") }
+    let .Some(next) = app.design.plan.arranged(app.design.floor, app.alternative) else { return app.warn("No other arrangement fits. Try moving a wall or changing the lot shape.") }
     let added = next.spaces.len() > app.design.plan.spaces.len()
     app.alternative = (app.alternative + 1) % 96
     if !app.change(next) { return }

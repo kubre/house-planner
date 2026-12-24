@@ -1,0 +1,73 @@
+namespace house
+
+const BATH_SIZES: [Size; 5] = [
+    Size { width: 8.0, depth: 6.0 }
+    Size { width: 6.0, depth: 8.0 }
+    Size { width: 7.0, depth: 5.5 }
+    Size { width: 5.5, depth: 7.0 }
+    Size { width: 5.0, depth: 6.0 }
+]
+const BATH_STRIPS: [f64; 3] = [6.5, 5.5, 5.0]
+
+fn Rect.neighbour(r: Rect, side: Side, size: Size, at_end: bool) -> Rect {
+    let x = if at_end { r.right() - size.width } else { r.x }
+    let y = if at_end { r.bottom() - size.depth } else { r.y }
+    match side {
+        .Back => rect(x, r.y - size.depth, size.width, size.depth)
+        .Front => rect(x, r.bottom(), size.width, size.depth)
+        .Left => rect(r.x - size.width, y, size.width, size.depth)
+        .Right => rect(r.right(), y, size.width, size.depth)
+    }
+}
+
+fn Plan.with_bath_in(p: Plan, id: i32, bounds: Rect, problems: u64) -> Option<RoomAddition> {
+    let next = p.clone()
+    let floor = p.space(id)?.floor
+    let room = next.add_space(floor, .Bath, bounds)?
+    next.connect(id, room)
+    next.match_home_style(room)
+    next.turn_furniture(floor, room)
+    if next.review().concerns.len() > problems { return .None }
+    .Some(RoomAddition { plan: next, room })
+}
+
+pub fn Plan.with_attached_bath(p: Plan, id: i32) -> Option<RoomAddition> {
+    if p.plot.setback_mode == .Warn {
+        let strict = p.clone()
+        strict.plot.setback_mode = .Enforce
+        let added = strict.with_attached_bath(id)?
+        added.plan.plot.setback_mode = .Warn
+        return .Some(added)
+    }
+    let index = p.position(id)?
+    let room = p.spaces[index]
+    let problems = p.review().concerns.len()
+    for size in BATH_SIZES {
+        for side in SIDES {
+            for at_end in [false, true] {
+                let place = room.bounds.neighbour(side, size, at_end)
+                if !p.fits(room.floor, place, 0, .Bath) { continue }
+                if p.with_bath_in(id, place, problems) is .Some(found) { return .Some(found) }
+            }
+        }
+    }
+    let r = room.bounds
+    for strip in BATH_STRIPS {
+        for side in SIDES {
+            let upright = side.upright()
+            if (if upright { r.h } else { r.w }) > 11.0 { continue }
+            let size = if upright { Size { width: strip, depth: r.h } } else { Size { width: r.w, depth: strip } }
+            let rest = match side {
+                .Back => rect(r.x, r.y + strip, r.w, r.h - strip)
+                .Front => rect(r.x, r.y, r.w, r.h - strip)
+                .Left => rect(r.x + strip, r.y, r.w - strip, r.h)
+                .Right => rect(r.x, r.y, r.w - strip, r.h)
+            }
+            if rest.shorter() < 7.0 || room.kind.misfit(rest) is .Some(_) { continue }
+            let smaller = p.clone()
+            smaller.spaces[index].bounds = rest
+            if smaller.with_bath_in(id, rest.neighbour(side, size, false), problems) is .Some(found) { return .Some(found) }
+        }
+    }
+    .None
+}

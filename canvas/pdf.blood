@@ -176,7 +176,7 @@ fn Writer.content(mut w: Writer, page: Page, scale: f64, height: f64) -> str {
     let ink = Ink {}
     put_matrix(mut out, Matrix { xx: scale, yy: -scale, x: 0.0, y: height })
     for command in page.commands {
-        match command {
+        match command.shape {
             .Save => out.push("q\n")
             .Restore => {
                 out.push("Q\n")
@@ -184,37 +184,39 @@ fn Writer.content(mut w: Writer, page: Page, scale: f64, height: f64) -> str {
             }
             .Transform(m) => put_matrix(mut out, m)
             .Clip(steps) => {
-                if steps.len() == 0 { out.push("0 0 0 0 re\n") }
-                put_path(mut out, steps)
+                if steps.from == steps.to { out.push("0 0 0 0 re\n") }
+                put_path(mut out, page.steps[steps.from..steps.to])
                 out.push("W n\n")
             }
             .Paint(color) => w.shading(mut out, mut ink, 2, [0.0, 0.0, 1.0, 0.0], [stop(0.0, color), stop(1.0, color)])
-            .Linear { from, to, stops } => w.shading(mut out, mut ink, 2, [from.x, from.y, to.x, to.y], stops)
-            .Radial { center, radius, stops } => w.shading(mut out, mut ink, 3, [center.x, center.y, 0.0, center.x, center.y, radius], stops)
+            .Linear { from, to, stops } => w.shading(mut out, mut ink, 2, [from.x, from.y, to.x, to.y], page.stops[stops.from..stops.to])
+            .Radial { center, radius, stops } => w.shading(mut out, mut ink, 3, [center.x, center.y, 0.0, center.x, center.y, radius], page.stops[stops.from..stops.to])
             .Fill { steps, color } => {
                 w.fill_ink(mut out, mut ink, color)
-                put_path(mut out, steps)
+                put_path(mut out, page.steps[steps.from..steps.to])
                 out.push("f\n")
             }
             .Stroke { steps, color, line } => {
                 w.stroke_ink(mut out, mut ink, color, line)
-                put_path(mut out, steps)
+                put_path(mut out, page.steps[steps.from..steps.to])
                 out.push("S\n")
             }
-            .Letters { value, x, y, size, color, bold } => {
+            .Letters { text, x, y, size, color, bold } => {
                 w.fill_ink(mut out, mut ink, color)
                 out.push(if bold { "BT /F1 " } else { "BT /F0 " })
                 put(mut out, [size], "Tf")
                 put(mut out, [1.0, 0.0, 0.0, -1.0, x, y], "Tm")
-                w.letters(mut out, value, bold)
+                w.letters(mut out, page.text[text.from..text.to], bold)
             }
             .Picture { image, x, y, w: width, h, opacity } => {
-                let id = w.picture(image)
+                let .Kept(kept) = image else { continue }
+                let id = w.picture(page.images[kept])
                 w.opacity(mut out, mut ink, part_of_255(opacity))
                 out.push("q\n")
                 put_matrix(mut out, Matrix { xx: width, yy: -h, x, y: y + h })
                 out.push("/I${id} Do Q\n")
             }
+            .Rectangle { .. } | .Shadow { .. } => ()
         }
     }
     out
@@ -280,7 +282,7 @@ fn Writer.font(mut w: Writer, name: str, data: [u8], face: Face, codes: [u32], s
     let subset = font_subset(data, face, codes)
     w.stream(file, "/Length1 ${subset.len()}", subset)
     let descriptor = w.object()
-    w.put(descriptor, "<< /Type /FontDescriptor /FontName /${name} /Flags 4 /FontBBox [${bounds}] /ItalicAngle 0 ${heights}/CapHeight 688 /StemV ${stem} /FontFile2 ${file} 0 R >>")
+    w.put(descriptor, "<< /Type /FontDescriptor /FontName /${name} /Flags 4 /FontBBox [${bounds}] /ItalicAngle 0 ${heights}/CapHeight 695 /StemV ${stem} /FontFile2 ${file} 0 R >>")
     let glyphs = w.object()
     w.put(glyphs, "<< /Type /Font /Subtype /CIDFontType2 /BaseFont /${name} /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor ${descriptor} 0 R /CIDToGIDMap /Identity /DW 0 /W [${widths}] >>")
     let map = w.object()

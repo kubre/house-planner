@@ -2,7 +2,7 @@ namespace light
 
 const INVERSE_PI: f32 = 0.31830989
 const POOR: f32 = 0.004
-const PASSED_FACES: u32 = SHAFT_FACE | CANOPY_FACE | GLASS_FACE
+const PASSED_FACES: u32 = SHAFT_FACE | CANOPY_FACE | CLEAR_FACES
 const LEVELS: [u64; 5] = [12, 48, 64, 128, 256]
 
 @derive(Copy)
@@ -24,12 +24,19 @@ fn Grid.place(g: Grid, i: u64) -> simd<f32, 4> {
 @derive(Copy)
 struct Probe {
     light: [simd<f32, 4>; 6]
+    lean: simd<f32, 4>
     reach: [f32; 6]
     sky: f32
     weight: f32
 }
 
-fn Probe.dark() -> Probe { Probe { light: [all(0.0); 6], reach: [0.0; 6], sky: 0.0, weight: 0.0 } }
+fn Probe.dark() -> Probe { Probe { light: [all(0.0); 6], lean: all(0.0), reach: [0.0; 6], sky: 0.0, weight: 0.0 } }
+
+fn Probe.settle_lean(mut p: Probe) {
+    let high = vec3(p.light[0].luminance(), p.light[2].luminance(), p.light[4].luminance())
+    let low = vec3(p.light[1].luminance(), p.light[3].luminance(), p.light[5].luminance())
+    p.lean = (high - low).scaled(0.5) + vec4_one().scaled((high + low).reduce_add() / 6.0)
+}
 
 struct Field {
     key: u64
@@ -122,7 +129,7 @@ fn Field.follow(mut f: Field, w: World, old: Field) needs { std.tasks.Tasks } {
                 let probe = w.unlit_probe(p, i == 0)
                 let from = old.grids[if i == 0 { 0 } else { old.grid_near(p) }]
                 let lit = old.probes[if probe.weight == 1.0 { old.nearest_open(from, p) } else { from.first + from.nearest(p) }]
-                probes[k] = Probe { light: lit.light, sky: lit.sky, ..probe }
+                probes[k] = Probe { light: lit.light, lean: lit.lean, sky: lit.sky, ..probe }
             }
         }
     }
@@ -195,6 +202,26 @@ fn Field.stored(f: Field, w: World, surface: simd<f32, 4>, n: simd<f32, 4>, room
         sum += (f.probes[k].light[x] * a + f.probes[k].light[y] * b + f.probes[k].light[z] * c) * all(shares[i])
     }
     sum.scaled(1.0 / total)
+}
+
+fn Field.leaning(f: Field, w: World, p: simd<f32, 4>, room: u16) -> simd<f32, 4> {
+    if f.probes.len() == 0 { return all(0.0) }
+    let r = w.room_at(p, room)
+    let g = f.grids[if r == NOWHERE { 0 } else { r.to_u64() + 1 }]
+    let last = vec3((g.wide - 1).to_f32(), (g.deep - 1).to_f32(), (g.high - 1).to_f32())
+    let at = ((p - g.start) / (g.step + vec4_one())).max(all(0.0)).min(last)
+    let cell = at.to_i32().to_f32().min(last - all(1.0)).max(all(0.0))
+    let part = at - cell
+    let base = g.first + (cell.z().to_u64() * g.deep + cell.y().to_u64()) * g.wide + cell.x().to_u64()
+    let sum = all(0.0)
+    for i in 0..8u64 {
+        let k = base + ((i >> 2) * g.deep + ((i >> 1) & 1)) * g.wide + (i & 1)
+        let x = if (i & 1) == 1 { part.x() } else { 1.0 - part.x() }
+        let y = if (i & 2) == 2 { part.y() } else { 1.0 - part.y() }
+        let z = if (i & 4) == 4 { part.z() } else { 1.0 - part.z() }
+        sum += f.probes[k].lean.scaled(x * y * z * f.probes[k].weight)
+    }
+    sum
 }
 
 @inline fn vec4_one() -> simd<f32, 4> { std.simd.f32x4.from_array([0.0, 0.0, 0.0, 1.0]) }
@@ -323,6 +350,7 @@ fn World.probe(w: World, f: Field, index: u64, samples: u64) -> Probe {
             }
         }
     }
+    probe.settle_lean()
     probe.sky = sky / count
     if distances / count < 1.0 { probe.weight = POOR }
     probe

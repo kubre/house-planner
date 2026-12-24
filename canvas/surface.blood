@@ -1,0 +1,201 @@
+namespace canvas
+
+const STRIP: i32 = 64
+const STRIP_ROWS: u64 = 64
+const COLUMNS: u64 = 64
+
+struct Strip {
+    top: i32
+    pixels: Vec<u32>
+    dirty: u64 = 0
+}
+
+@derive(Copy)
+struct Seen {
+    bounds: Box
+    hash: u64
+}
+
+@derive(Copy)
+struct Placed {
+    letter: Letter
+    x: i32
+    y: i32
+}
+
+struct Lettering {
+    glyphs: Glyphs = Glyphs {}
+    placed: Vec<Placed> = []
+    lines: Vec<Run> = []
+}
+
+pub struct Surface {
+    width: u64 = 0
+    height: u64 = 0
+    column: u64 = 1
+    strips: Vec<Strip> = []
+    seen: Vec<Seen> = []
+    places: Vec<u64> = []
+    lettering: Lettering = Lettering {}
+    brushes: Vec<Brush> = []
+}
+
+pub fn Surface.new() -> Surface { Surface {} }
+
+fn Surface.whole(s: Surface) -> Box { Box { right: s.width.to_i32(), bottom: s.height.to_i32() } }
+
+fn Surface.resize(mut s: Surface, width: u64, height: u64) {
+    if s.width == width && s.height == height { return }
+    s.width = width
+    s.height = height
+    s.column = std.num.max((width + COLUMNS - 1) / COLUMNS, STRIP_ROWS)
+    s.strips.clear()
+    s.seen.clear()
+    let top: u64 = 0
+    while top < height {
+        s.strips.push(Strip { top: top.to_i32(), pixels: Vec.filled(width * std.num.min(STRIP_ROWS, height - top), 0u32) })
+        top += STRIP_ROWS
+    }
+    s.touch(s.whole())
+}
+
+fn Surface.columns(s: Surface, area: Box) -> u64 {
+    let first = area.left.to_u64() / s.column
+    let last = (area.right.to_u64() - 1) / s.column
+    (0xffffffffffffffffu64 >> (63 - (last - first))) << first
+}
+
+fn Surface.touch(mut s: Surface, area: Box) {
+    if area.empty() { return }
+    let columns = s.columns(area)
+    for i in (area.top / STRIP).to_u64()..((area.bottom + STRIP - 1) / STRIP).to_u64() { s.strips[i].dirty |= columns }
+}
+
+fn Surface.is_touched(s: Surface, area: Box) -> bool {
+    if area.empty() { return false }
+    let columns = s.columns(area)
+    for i in (area.top / STRIP).to_u64()..((area.bottom + STRIP - 1) / STRIP).to_u64() { if s.strips[i].dirty & columns != 0 { return true } }
+    false
+}
+
+@overflow(wrap)
+fn Surface.compare(mut s: Surface, page: Page) {
+    let before = std.mem.take(mut s.seen)
+    let after = page.commands
+    let shorter = std.num.min(before.len(), after.len())
+    let start: u64 = 0
+    while start < shorter && before[start].hash == after[start].hash { start += 1 }
+    let old_end = before.len()
+    let end = after.len()
+    while old_end > start && end > start && before[old_end - 1].hash == after[end - 1].hash {
+        old_end -= 1
+        end -= 1
+    }
+    let next = start
+    if old_end > start && end > start {
+        let size: u64 = 64
+        while size < (old_end - start) * 2 { size *= 2 }
+        if s.places.len() != size { s.places = Vec.filled(size, 0u64) } else { for place in mut s.places { place = 0 } }
+        for i in start..old_end {
+            let slot = before[i].hash & (size - 1)
+            while s.places[slot] != 0 { slot = (slot + 1) & (size - 1) }
+            s.places[slot] = i + 1
+        }
+    }
+    for i in start..end {
+        let hash = after[i].hash
+        let found = old_end
+        if next < old_end {
+            let slot = hash & (s.places.len() - 1)
+            while s.places[slot] != 0 {
+                let place = s.places[slot] - 1
+                if place >= next && place < found && before[place].hash == hash { found = place }
+                slot = (slot + 1) & (s.places.len() - 1)
+            }
+        }
+        if found == old_end {
+            s.touch(after[i].bounds)
+            continue
+        }
+        for j in next..found { s.touch(before[j].bounds) }
+        next = found + 1
+    }
+    for j in next..old_end { s.touch(before[j].bounds) }
+    before.clear()
+    for command in after { before.push(Seen { bounds: command.bounds, hash: command.hash }) }
+    s.seen = before
+}
+
+fn Surface.changed(s: Surface) -> Box {
+    let columns: u64 = 0
+    let top = s.strips.len()
+    let bottom: u64 = 0
+    for i in 0..s.strips.len() {
+        if s.strips[i].dirty == 0 { continue }
+        columns |= s.strips[i].dirty
+        top = std.num.min(top, i)
+        bottom = i + 1
+    }
+    if columns == 0 { return Box {} }
+    Box {
+        left: (columns.trailing_zeros() * s.column).to_i32()
+        top: top.to_i32() * STRIP
+        right: std.num.min((64 - columns.leading_zeros()) * s.column, s.width).to_i32()
+        bottom: std.num.min(bottom * STRIP_ROWS, s.height).to_i32()
+    }
+}
+
+fn Surface.place_letters(mut s: Surface, page: Page) {
+    s.lettering.glyphs.begin()
+    s.lettering.placed.clear()
+    s.lettering.lines.clear()
+    for command in page.commands {
+        let from = s.lettering.placed.len()
+        if command.shape is .Letters { text, x, y, size, bold, .. } && !command.is_outlined() && s.is_touched(command.bounds) {
+            s.lettering.place(page.text[text.from..text.to], command.matrix, x, y, size, bold)
+        }
+        s.lettering.lines.push(Run { from, to: s.lettering.placed.len() })
+    }
+}
+
+fn Surface.prepare(mut s: Surface, page: Page) -> Box {
+    s.resize(page.width.ceil().to_u64(), page.height.ceil().to_u64())
+    s.compare(page)
+    let changed = s.changed()
+    if !changed.empty() { s.place_letters(page) }
+    changed
+}
+
+pub fn Surface.paint(mut s: Surface, page: Page, lent: [view Image]) -> Box needs { std.tasks.Tasks } {
+    let changed = s.prepare(page)
+    if !changed.empty() { s.paint_strips(page, lent) }
+    changed
+}
+
+fn Surface.paint_alone(mut s: Surface, page: Page, lent: [view Image]) {
+    let _ = s.prepare(page)
+    let brush = Brush {}
+    for strip in mut s.strips { brush.paint_strip(mut strip, page, lent, s.lettering, s.width, s.column) }
+}
+
+pub fn Surface.image(s: Surface) -> Image {
+    let pixels: Vec<u32> = Vec.with_capacity(s.width * s.height)
+    for strip in s.strips { for pixel in strip.pixels { pixels.push(pixel) } }
+    Image { width: s.width, height: s.height, pixels }
+}
+
+pub fn Surface.copy_to(s: Surface, mut pixels: [u32], stride: u64, area: Box) needs { std.tasks.Tasks } {
+    let seen = area.meet(s.whole())
+    if seen.empty() { return }
+    let left = seen.left.to_u64()
+    let count = seen.width().to_u64()
+    share_out(mut pixels[..], stride * STRIP_ROWS) { i, mut rows =>
+        if i < s.strips.len() {
+            let strip = s.strips[i]
+            for y in std.num.max(seen.top, strip.top)..std.num.min(seen.bottom, strip.top + STRIP) {
+                let row = (y - strip.top).to_u64()
+                std.slice.copy_from(mut rows[row * stride + left..row * stride + left + count], strip.pixels[row * s.width + left..row * s.width + left + count])
+            }
+        }
+    }
+}

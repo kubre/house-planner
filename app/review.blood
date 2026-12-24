@@ -25,7 +25,7 @@ fn App.open_concern(app: App) -> Option<u64> {
 fn App.show_concern(mut app: App, concern: house.Concern) {
     app.review_view.concern = .Some(concern)
     app.design.floor = concern_floor(app.design.plan, concern) ?? app.design.floor
-    app.design.camera = Camera {}
+    app.design.fit()
 }
 
 fn App.open_review(mut app: App, index: Option<u64>) {
@@ -144,9 +144,8 @@ fn App.concern_row(app: App, mut ui: Ui, mut c: Column, index: u64, open: bool) 
     let lines = wrapped(plan.explain_concern(concern), c.w - 47.0, size)
     let words = 33.0 + (size + 5.0) * lines.len().to_f64()
     let r = c.take(if open { words + 49.0 } else { words + 3.0 }, 6.0)
-    ui.fill(r, if open { canvas.rgb(0xfff6f0) } else if ui.hovers(r) { HOVER } else { FIELD }, 6.0)
-    ui.frame(r, if open { WARNING } else { EDGE }, if open { 1.6 } else { 1.0 }, 6.0)
-    ui.warning_mark(house.point(r.x + 18.0, r.y + 16.0), 8.0, WARNING, PAPER)
+    ui.fill(r, if open { WARNING_LIGHT } else if ui.hovers(r) { HOVER } else { CONTROL }, 10.0)
+    ui.warning_mark(house.point(r.x + 18.0, r.y + 16.0), 8.0, WARNING, WHITE)
     ui.words(concern_place(plan, concern), r.x + 34.0, r.y + 16.0, Words { size: 13.0, bold: true, fit: r.w - 44.0 })
     for i in 0..lines.len() { ui.words(lines[i], r.x + 34.0, r.y + 36.0 + i.to_f64() * (size + 5.0), Words { size, color: if open { INK } else { MUTED } }) }
     if !open { return ui.target(r, .Review(.Open(.Some(index)))) }
@@ -159,16 +158,15 @@ fn App.concern_row(app: App, mut ui: Ui, mut c: Column, index: u64, open: bool) 
 
 fn App.draw_no_concerns(app: App, mut ui: Ui, mut c: Column) {
     let r = c.take(92.0, 14.0)
-    ui.fill(r, ACCENT_LIGHT, 6.0)
+    ui.fill(r, SUCCESS_LIGHT, 10.0)
     ui.dot(house.point(r.x + 24.0, r.y + 24.0), 11.0, SUCCESS)
-    ui.icon(.Check, house.point(r.x + 24.0, r.y + 24.0), PAPER, 15.0)
+    ui.icon(.Check, house.point(r.x + 24.0, r.y + 24.0), WHITE, 15.0)
     ui.words("No problems found", r.x + 43.0, r.y + 24.0, Words { size: 15.0, bold: true, fit: r.w - 51.0 })
-    ui.words("The blue dots mark doorways.", r.x + 14.0, r.y + 53.0, Words { size: 13.0, fit: r.w - 25.0 })
+    ui.words("The dots mark doorways.", r.x + 14.0, r.y + 53.0, Words { size: 13.0, fit: r.w - 25.0 })
     ui.words(if ui.touch { "Tap any room to edit it." } else { "Click any room to edit it." }, r.x + 14.0, r.y + 73.0, Words { size: 13.0, fit: r.w - 25.0 })
 }
 
 pub fn App.draw_review_panel(mut app: App, mut ui: Ui, r: house.Rect) {
-    ui.side_panel(r)
     let count = app.derived.review.concerns.len()
     let open = app.open_concern()
     let scroll = app.begin_scroll(mut ui, house.rect(r.x + 1.0, r.y + 4.0, r.w - 2.0, r.h - 50.0))
@@ -184,13 +182,13 @@ pub fn App.draw_review_panel(mut app: App, mut ui: Ui, r: house.Rect) {
     }
     scroll.column = c
     app.end_scroll(mut ui, scroll)
-    let note = if app.design.plan.plot.is_flat() { "Measure your flat before work starts." } else { "Layout guide only. Check local rules." }
+    let note = if app.design.plan.plot.is_flat() { "Measure your apartment before work starts." } else { "Layout guide only. Check local rules." }
     ui.rule(r.x + 15.0, r.bottom() - 45.0, r.w - 30.0)
     ui.words(note, r.x + 15.0, r.bottom() - 23.0, Words { size: 12.0, color: MUTED, fit: r.w - 30.0 })
 }
 
 fn Ui.door_mark(mut ui: Ui, at: house.Point) {
-    ui.dot(at, 7.0, PAPER)
+    ui.dot(at, 7.0, WHITE)
     ui.dot(at, 5.0, ACCENT)
 }
 
@@ -208,16 +206,16 @@ fn App.draw_open_concern(app: App, mut ui: Ui, index: u64, view: View) {
     ui.frame(view.rect(room.bounds), WARNING, 3.5)
     if concern is .BlockedDoor { door, .. } {
         let at = view.at(door.center)
-        ui.dot(at, 15.0, PAPER)
-        ui.warning_mark(at, 12.0, WARNING, PAPER)
+        ui.dot(at, 15.0, WHITE)
+        ui.warning_mark(at, 12.0, WARNING, WHITE)
         return ui.target(house.Rect.around(at, 40.0, 40.0), .Review(.Fix(index)), "Clear path")
     }
     let .NoDoor { neighbour, .. } = concern else { return }
     let door = plan.door(room, plan.space(neighbour) ?? return) ?? return
     let at = view.at(door.center)
-    ui.dot(at, 17.0, PAPER)
+    ui.dot(at, 17.0, WHITE)
     ui.dot(at, 15.0, WARNING)
-    ui.icon(.Add, at, PAPER, 21.0)
+    ui.icon(.Add, at, WHITE, 21.0)
     ui.target(house.Rect.around(at, 38.0, 38.0), .Review(.Fix(index)), "Add door")
 }
 

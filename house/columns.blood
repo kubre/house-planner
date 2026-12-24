@@ -92,7 +92,7 @@ fn Plan.keep_rooms_open(p: Plan, mut b: Storeys, top: i32) {
         for f in set.pieces {
             if !f.article.is_solid() { continue }
             let piece = s.bounds.placed(f.bounds, quarters)
-            if f.article != .Car {
+            if !f.article.is_car() {
                 b.keep_open(s.floor, piece.inset(-mm(30.0)), !s.is_enclosed())
                 continue
             }

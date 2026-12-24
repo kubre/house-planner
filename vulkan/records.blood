@@ -1,0 +1,143 @@
+namespace vulkan
+
+const VERSION: u32 = 4_202_496
+const WHOLE: u64 = 0xffff_ffff_ffff_ffff
+const COMPUTE_STAGE: u32 = 32
+
+@derive(Copy) @repr(C)
+struct ApplicationInfo { kind: u32 = 0, next: u64 = 0, name: u64 = 0, version: u32 = 0, engine: u64 = 0, engine_version: u32 = 0, interface: u32 = VERSION }
+
+@derive(Copy) @repr(C)
+struct InstanceInfo { kind: u32 = 1, next: u64 = 0, flags: u32 = 0, application: u64, layers: u32 = 0, layer_names: u64 = 0, extensions: u32 = 0, extension_names: u64 = 0 }
+
+@derive(Copy) @repr(C)
+struct QueueInfo { kind: u32 = 2, next: u64 = 0, flags: u32 = 0, family: u32, count: u32 = 1, priorities: u64 }
+
+@derive(Copy) @repr(C)
+struct DeviceInfo { kind: u32 = 3, next: u64, flags: u32 = 0, queues: u32 = 1, queue_infos: u64, layers: u32 = 0, layer_names: u64 = 0, extensions: u32, extension_names: u64, features: u64 = 0 }
+
+@derive(Copy) @repr(C)
+struct FeatureHeader { kind: u32, next: u64 = 0 }
+
+@derive(Copy) @repr(C)
+struct BufferInfo { kind: u32 = 12, next: u64 = 0, flags: u32 = 0, size: u64, usage: u32, sharing: u32 = 0, families: u32 = 0, family_indices: u64 = 0 }
+
+@derive(Copy) @repr(C)
+struct Requirements { size: u64 = 0, alignment: u64 = 0, kinds: u32 = 0 }
+
+@derive(Copy) @repr(C)
+struct AllocationFlags { kind: u32 = 1000060000, next: u64 = 0, flags: u32 = 2, devices: u32 = 0 }
+
+@derive(Copy) @repr(C)
+struct AllocationInfo { kind: u32 = 5, next: u64, size: u64, memory_kind: u32 }
+
+@derive(Copy) @repr(C)
+struct AddressInfo { kind: u32 = 1000244001, next: u64 = 0, object: u64 }
+
+@derive(Copy) @repr(C)
+struct MappedRange { kind: u32 = 6, next: u64 = 0, memory: u64, offset: u64 = 0, size: u64 = WHOLE }
+
+@derive(Copy) @repr(C)
+struct Binding { index: u32, descriptor: u32, count: u32 = 1, stages: u32 = COMPUTE_STAGE, samplers: u64 = 0 }
+
+@derive(Copy) @repr(C)
+struct SetLayoutInfo { kind: u32 = 32, next: u64 = 0, flags: u32 = 0, count: u32, bindings: u64 }
+
+@derive(Copy) @repr(C)
+struct ConstantRange { stages: u32 = COMPUTE_STAGE, offset: u32 = 0, size: u32 }
+
+@derive(Copy) @repr(C)
+struct LayoutInfo { kind: u32 = 30, next: u64 = 0, flags: u32 = 0, sets: u32 = 1, set_layouts: u64, ranges: u32 = 1, constant_ranges: u64 }
+
+@derive(Copy) @repr(C)
+struct CacheInfo { kind: u32 = 17, next: u64 = 0, flags: u32 = 0, size: u64 = 0, data: u64 = 0 }
+
+@derive(Copy) @repr(C)
+struct PoolSize { descriptor: u32, count: u32 }
+
+@derive(Copy) @repr(C)
+struct SetPoolInfo { kind: u32 = 33, next: u64 = 0, flags: u32 = 0, sets: u32 = 1, sizes: u32, pool_sizes: u64 }
+
+@derive(Copy) @repr(C)
+struct SetInfo { kind: u32 = 34, next: u64 = 0, pool: u64, count: u32 = 1, layouts: u64 }
+
+@derive(Copy) @repr(C)
+struct BufferRange { buffer: u64, offset: u64 = 0, size: u64 }
+
+@derive(Copy) @repr(C)
+struct StructureList { kind: u32 = 1000150007, next: u64 = 0, count: u32 = 1, structures: u64 }
+
+@derive(Copy) @repr(C)
+struct SetWrite { kind: u32 = 35, next: u64 = 0, set: u64, binding: u32, element: u32 = 0, count: u32 = 1, descriptor: u32, images: u64 = 0, buffers: u64 = 0, views: u64 = 0 }
+
+@derive(Copy) @repr(C)
+struct ModuleInfo { kind: u32 = 16, next: u64 = 0, flags: u32 = 0, size: u64, words: u64 }
+
+@derive(Copy) @repr(C)
+struct ConstantEntry { id: u32, offset: u32, size: u64 = 4 }
+
+@derive(Copy) @repr(C)
+struct Constants { count: u32, entries: u64, size: u64, words: u64 }
+
+@derive(Copy) @repr(C)
+struct PipelineInfo {
+    kind: u32 = 29, next: u64 = 0, flags: u32 = 0, gap: u32 = 0
+    stage_kind: u32 = 18, stage_next: u64 = 0, stage_flags: u32 = 0, stage: u32 = COMPUTE_STAGE, module: u64, name: u64, constants: u64
+    layout: u64, base: u64 = 0, base_index: i32 = -1
+}
+
+@derive(Copy) @repr(C)
+struct CommandPoolInfo { kind: u32 = 39, next: u64 = 0, flags: u32 = 1, family: u32 }
+
+@derive(Copy) @repr(C)
+struct CommandInfo { kind: u32 = 40, next: u64 = 0, pool: u64, level: u32 = 0, count: u32 = 1 }
+
+@derive(Copy) @repr(C)
+struct BeginInfo { kind: u32 = 42, next: u64 = 0, flags: u32 = 1, inheritance: u64 = 0 }
+
+@derive(Copy) @repr(C)
+struct QueryPoolInfo { kind: u32 = 11, next: u64 = 0, flags: u32 = 0, query: u32 = 2, count: u32 = 2, statistics: u32 = 0 }
+
+@derive(Copy) @repr(C)
+struct Barrier { kind: u32 = 46, next: u64 = 0, before: u32, after: u32 }
+
+@derive(Copy) @repr(C)
+struct TimelineInfo { kind: u32 = 1000207002, next: u64 = 0, semaphore: u32 = 1, value: u64 = 0 }
+
+@derive(Copy) @repr(C)
+struct SemaphoreInfo { kind: u32 = 9, next: u64, flags: u32 = 0 }
+
+@derive(Copy) @repr(C)
+struct TimelineSubmission { kind: u32 = 1000207003, next: u64 = 0, waits: u32 = 0, wait_values: u64 = 0, signals: u32 = 1, signal_values: u64 }
+
+@derive(Copy) @repr(C)
+struct Submission { kind: u32 = 4, next: u64, waits: u32 = 0, wait_semaphores: u64 = 0, wait_stages: u64 = 0, count: u32 = 1, commands: u64, signals: u32 = 1, signal_semaphores: u64 }
+
+@derive(Copy) @repr(C)
+struct WaitInfo { kind: u32 = 1000207004, next: u64 = 0, flags: u32 = 0, count: u32 = 1, semaphores: u64, values: u64 }
+
+@derive(Copy) @repr(C)
+struct StructureInfo { kind: u32 = 1000150017, next: u64 = 0, flags: u32 = 0, buffer: u64, offset: u64 = 0, size: u64, level: u32, address: u64 = 0 }
+
+@derive(Copy) @repr(C)
+struct Triangles {
+    kind: u32 = 1000150006, next: u64 = 0, shape: u32 = 0, gap: u32 = 0
+    data_kind: u32 = 1000150005, data_next: u64 = 0, format: u32 = 106, corners: u64, stride: u64 = 16, last: u32, index_kind: u32 = 1000165000, indices: u64 = 0, transform: u64 = 0
+    flags: u32
+}
+
+@derive(Copy) @repr(C)
+struct Instances {
+    kind: u32 = 1000150006, next: u64 = 0, shape: u32 = 2, gap: u32 = 0
+    data_kind: u32 = 1000150004, data_next: u64 = 0, pointers: u32 = 0, instances: u64, rest: [u64; 4] = [0; 4]
+    flags: u32 = 0
+}
+
+@derive(Copy) @repr(C)
+struct BuildInfo { kind: u32 = 1000150000, next: u64 = 0, level: u32, flags: u32, mode: u32 = 0, source: u64 = 0, target: u64 = 0, count: u32, shapes: u64, shape_pointers: u64 = 0, scratch: u64 = 0 }
+
+@derive(Copy) @repr(C)
+struct BuildSizes { kind: u32 = 1000150020, next: u64 = 0, structure: u64 = 0, refit: u64 = 0, build: u64 = 0 }
+
+@derive(Copy) @repr(C)
+struct BuildRange { count: u32, offset: u32 = 0, first: u32 = 0, transform: u32 = 0 }

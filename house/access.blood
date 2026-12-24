@@ -45,7 +45,7 @@ pub fn Concern.matches(a: Concern, b: Concern) -> bool {
 }
 
 fn Plan.is_outdoor(p: Plan, s: Space) -> bool {
-    s.kind is .Parking | .Garden | .Cutout || (s.wall_free && !p.plot.is_flat() && s.floor == 0 && s.kind != .Stairs)
+    s.kind is .Parking | .Garden | .Cutout || (s.kind == .Garage && s.floor == 0) || (s.wall_free && !p.plot.is_flat() && s.floor == 0 && s.kind != .Stairs)
 }
 
 fn Kind.door_priority(kind: Kind) -> i32 {
@@ -118,7 +118,7 @@ pub fn Plan.review(p: Plan, open_ground: bool = false) -> Review {
     if start is .Some(id) && p.position(id) is .Some(at) { p.find_closed_rooms(mut r, groups, group_of(groups, at), climbed) }
     for s in p.spaces {
         if p.misfit(s) is .Some(reason) { r.concerns.push(.TooSmall { room: s.id, reason }) }
-        else if s.kind == .Parking && s.floor == 0 && p.driveway(s) is .None { r.concerns.push(.NoDriveway(s.id)) }
+        else if s.kind.holds_cars() && s.floor == 0 && p.driveway(s) is .None { r.concerns.push(.NoDriveway(s.id)) }
     }
     r
 }
@@ -263,7 +263,7 @@ pub fn Plan.turn_furniture(mut p: Plan, floor: i32, only: i32 = 0) {
     let entry: Option<Entry> = if floor == 0 { p.front_entry() } else { .None }
     for i in 0..p.spaces.len() {
         if p.spaces[i].floor != floor || (only != 0 && p.spaces[i].id != only) || !p.spaces[i].decor.pieces.is_empty() || p.spaces[i].decor.setup == .Individual { continue }
-        if p.spaces[i].kind is .Stairs | .Passage | .Custom | .Parking | .Garden | .Terrace | .Cutout { continue }
+        if p.spaces[i].kind is .Stairs | .Passage | .Custom | .Parking | .Garage | .Garden | .Terrace | .Cutout { continue }
         let door: Option<Door> = if entry is .Some(e) && e.room == p.spaces[i].id { .Some(e.door) } else { .None }
         let first = p.spaces[i].turns
         let choice = first
@@ -346,8 +346,9 @@ pub fn Plan.clear_doorway(mut p: Plan, i: u64, check_width: bool = false) -> boo
         p.spaces[i].turns = (original.turns + t) % 4
         if p.furniture_fits(p.spaces[i]) && p.blockage(p.spaces[i], check_width) is .None { return true }
     }
-    if original.kind == .Kitchen && original.decor.setup == .Automatic && original.decor.pieces.is_empty() {
-        for setup in [Setup.CornerKitchen, Setup.OneWall] {
+    if original.kind is .Kitchen | .Utility && original.decor.setup == .Automatic && original.decor.pieces.is_empty() {
+        let smaller: Vec<Setup> = if original.kind == .Kitchen { [.CornerKitchen, .OneWall] } else { [.Laundry] }
+        for setup in smaller {
             if !setup.fits_either_way(original.bounds) { continue }
             p.spaces[i].decor.setup = setup
             for t in 0u64..4 {

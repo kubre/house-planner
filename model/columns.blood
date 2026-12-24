@@ -1,12 +1,17 @@
 namespace model
 
-fn Builder.wall_column(mut b: Builder, p: house.Plan, post: house.Rect, level: i32, first_room: u64, floor: f64) -> bool {
+const COLUMN_HEIGHT: f64 = house.STOREY_HEIGHT - 0.03
+
+fn Builder.storey_column(mut b: Builder, p: house.Plan, post: house.Rect, level: i32, first_room: u64, floor: f64, plaster: Skin) {
+    let parking = false
     let index = first_room
     for room in p.spaces {
         if room.floor != level { continue }
         let zone = index
         index += 1
-        if !room.is_enclosed() || !room.bounds.overlaps(post) { continue }
+        if !room.bounds.overlaps(post) { continue }
+        if room.kind == .Parking { parking = true }
+        if !room.is_enclosed() { continue }
         let best: Option<house.Side> = .None
         let height = house.STOREY_HEIGHT
         for side in house.SIDES {
@@ -27,29 +32,41 @@ fn Builder.wall_column(mut b: Builder, p: house.Plan, post: house.Rect, level: i
         b.mark(.Wall { room: room.id, side })
         b.wall_run(0.0, r.wall_length(side), height, wall_skin(room.decor, side), depth)
         b.room = .None
-        return true
+        return
     }
-    false
+    let whole = b.cut.is_whole()
+    let h = if whole { COLUMN_HEIGHT } else if b.hides_person(post, floor + 3.4) { 0.62 } else { 3.4 }
+    b.column(post, floor, h, plaster, parking && h > 1.72)
+    if !whole { b.block(0.0, 0.0, h, post.w, post.h, 0.02, SLATE) }
 }
 
 fn Builder.storey_columns(mut b: Builder, p: house.Plan, frame: house.Frame, level: i32, first_room: u64, floor: f64) {
     if level + 1 >= p.floors { return }
     let plaster = skin(plaster_colour(p.appearance.finish), .Plaster)
     for c in frame.columns {
-        if level >= c.storeys || b.wall_column(p, c.bounds, level, first_room, floor) { continue }
-        let r = c.bounds
-        let whole = b.cut.is_whole()
-        let h = if whole { house.STOREY_HEIGHT } else if b.hides_person(r, floor + 3.4) { 0.62 } else { 3.4 }
-        b.column(r, floor, h, plaster)
-        if !whole { b.block(0.0, 0.0, h, r.w, r.h, 0.02, SLATE) }
+        if level < c.storeys { b.storey_column(p, c.bounds, level, first_room, floor, plaster) }
     }
 }
 
-fn Builder.column(mut b: Builder, r: house.Rect, z: f64, h: f64, s: Skin) {
+fn Builder.column(mut b: Builder, r: house.Rect, z: f64, h: f64, s: Skin, parking: bool = false) {
     b.at = Placement.of(r, 0, z)
     b.mark(.Column)
-    b.block(0.0, 0.0, 0.0, r.w, r.h, h, s)
-    b.block(-0.002, -0.002, 0.0, r.w + 0.004, r.h + 0.004, h.min(0.54), SLATE)
+    let plinth = if parking { 1.7 } else { h.min(0.54) }
+    b.sheet(0.0, 0.0, 0.0, r.w, r.h, SLATE)
+    b.sheet(0.0, 0.0, h, r.w, r.h, s)
+    let edges = [b.at.put(0.0, 0.0, 0.0), b.at.put(r.w, 0.0, 0.0), b.at.put(r.w, r.h, 0.0), b.at.put(0.0, r.h, 0.0)]
+    for i in 0..4u64 {
+        let start = edges[i]
+        let across = edges[(i + 1) % 4] - start
+        if parking {
+            b.face(start, across, light.vec3(0.0, 0.0, 1.28), b.paint(SLATE))
+            b.face(start + light.vec3(0.0, 0.0, 1.28), across, light.vec3(0.0, 0.0, 0.217), b.paint(skin(0xe4b562, .Enamel)))
+            b.face(start + light.vec3(0.0, 0.0, 1.497), across, light.vec3(0.0, 0.0, 0.203), b.paint(SLATE))
+        } else { b.face(start, across, light.vec3(0.0, 0.0, plinth.to_f32()), b.paint(SLATE)) }
+        if h > plinth {
+            b.face(start + light.vec3(0.0, 0.0, plinth.to_f32()), across, light.vec3(0.0, 0.0, (h - plinth).to_f32()), b.paint(s))
+        }
+    }
 }
 
 fn Builder.outer_frame(mut b: Builder, p: house.Plan, frame: house.Frame, open: Levels) {
@@ -58,14 +75,15 @@ fn Builder.outer_frame(mut b: Builder, p: house.Plan, frame: house.Frame, open: 
         let run: i32 = 0
         for level in 0i32..c.storeys + 1 {
             if level < c.storeys && !open.has(level) { continue }
-            if level > run { b.column(c.bounds.inset(0.001), 0.205 + run.to_f64() * house.STOREY_HEIGHT, (level - run).to_f64() * house.STOREY_HEIGHT, plaster) }
+            if level > run { b.column(c.bounds.inset(0.001), 0.205 + run.to_f64() * house.STOREY_HEIGHT, (level - run - 1).to_f64() * house.STOREY_HEIGHT + COLUMN_HEIGHT, plaster) }
             run = level + 1
         }
     }
     let depth = house.mm(400.0)
     b.mark(.Nothing)
     for r in frame.beams {
+        let inside = open.has(0) && p.spaces.any({ s => s.floor == 0 && s.is_enclosed() && s.bounds.overlaps(r) })
         b.at = Placement {}
-        b.box(r, house.STOREY_HEIGHT - depth, depth, plaster)
+        b.box(r.inset(0.004), house.STOREY_HEIGHT - depth, depth, if inside { skin(0xffffff, .Plaster) } else { plaster })
     }
 }

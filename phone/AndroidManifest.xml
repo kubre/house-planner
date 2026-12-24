@@ -5,7 +5,7 @@
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <application android:label="House Planner" android:icon="@mipmap/house_planner" android:roundIcon="@mipmap/house_planner"
         android:allowBackup="false" android:extractNativeLibs="true"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar.Fullscreen">
+        android:theme="@style/Window">
         <activity android:name="window.WindowActivity" android:exported="true" android:launchMode="singleTask"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|density|uiMode|smallestScreenSize">
             <meta-data android:name="android.app.lib_name" android:value="house_planner" />

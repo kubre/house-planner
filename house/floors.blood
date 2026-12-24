@@ -12,13 +12,52 @@ const STAIR_SIZES: [Size; 9] = [
     Size { width: 3.5, depth: 12.0 }
 ]
 
-pub fn Plan.empty() -> Plan { Plan {} }
+pub fn Plan.empty(place: i32 = AMERICAN_RULES) -> Plan {
+    let p = Plan {}
+    p.plot.place = place
+    let locale = p.locale()
+    if locale == .India { return p }
+    p.metric = locale.uses_metres()
+    let lot = if p.metric { Size { width: 20.0 / METRES_PER_FOOT, depth: 30.0 / METRES_PER_FOOT } } else { Size { width: 60.0, depth: 125.0 } }
+    p.plot.width = lot.width
+    p.plot.area = lot.width * lot.depth
+    p.plot.sun.latitude = locale.usual_latitude()
+    p.requirements.ground = locale.usual_ground()
+    if locale == .NorthAmerica { p.plot.use_usual_setbacks() }
+    p
+}
 
-pub fn Plan.empty_flat() -> Plan {
-    let p = Plan { plot: Plot { area: 900.0, width: 30.0, form: .Flat, setback_mode: .Ignore }, name: "My flat" }
+pub fn Plan.empty_flat(place: i32 = AMERICAN_RULES) -> Plan {
+    let p = Plan { plot: Plot { area: 900.0, width: 30.0, form: .Flat, setback_mode: .Ignore, place }, name: "My apartment" }
+    p.metric = p.locale().uses_metres()
+    p.plot.sun.latitude = p.locale().usual_latitude()
     p.requirements.ground = .LivingRooms
     p.plot.share_flat_wall(.Left, true)
     p
+}
+
+const FOCUS_MARGIN: f64 = 6.0
+const EDIT_MARGIN: f64 = 3.0
+const ROOM_MARGIN: f64 = 8.0
+
+fn Plan.built_area(p: Plan) -> Rect {
+    let r = p.spaces[0].bounds
+    for s in p.spaces { r = r.join(s.bounds) }
+    r
+}
+
+pub fn Plan.focus_area(p: Plan) -> Rect {
+    let land = p.plot.land()
+    if p.spaces.is_empty() || p.plot.is_flat() { return land }
+    p.built_area().inset(-FOCUS_MARGIN).with_line(p.plot.main_road, land.line(p.plot.main_road)).common(land)
+}
+
+pub fn Plan.edit_area(p: Plan, room: Option<i32>) -> Rect {
+    let land = p.plot.land()
+    if p.spaces.is_empty() || p.plot.is_flat() { return land }
+    let built = p.built_area().inset(-EDIT_MARGIN)
+    if room is .Some(id) && p.space(id) is .Some(s) { built = s.bounds.inset(-(s.bounds.longer() * 0.6).max(ROOM_MARGIN)).common(built) }
+    built.common(land)
 }
 
 pub fn Plan.roof_floor(p: Plan) -> Option<i32> {

@@ -1,7 +1,7 @@
 namespace app
 
 @derive(Copy, Eq)
-pub enum Switch { Grid, Furniture, Sizes, InsideSizes, FloorBelow, SharedWalls, EqualGaps, Limits, Silent, RoomActions, FloorActions }
+pub enum Switch { Grid, Furniture, Sizes, InsideSizes, FloorBelow, SharedWalls, EqualGaps, Limits, Silent, FloorActions, Rendered, FixMarks, WallSnap, CornerSnap, InvertedLook }
 
 @derive(Copy, Eq)
 pub enum EdgePick { Width, Depth, Edge(house.Side), Notch, Gap(house.Side) }
@@ -38,7 +38,7 @@ pub enum LandAction {
 @derive(Copy, Eq)
 pub enum RoomAction {
     Pick(i32)
-    Add(house.Kind)
+    Add(house.RoomTemplate)
     Remove
     Turn
     Resize { grow: bool }
@@ -60,6 +60,10 @@ pub enum RoomAction {
     DoorType(house.DoorType)
     Join
     OpenWalls
+    AttachBath
+    FillSpace
+    CopyRoom
+    Setup(house.Setup)
     StairSpot(i32)
     StairForm(house.StairForm)
     StairTurn(u64)
@@ -90,7 +94,7 @@ pub enum FloorAction {
 }
 
 @derive(Copy, Eq, std.Show)
-pub enum Screen { Plan, Model, Walk, Measure, Details, Sheets, Review, Plans, Places, Ideas, Site, Exterior, Interiors, Interior(i32) }
+pub enum Screen { Plan, Model, Walk, Measure, Details, Sheets, Review, Plans, Places, Ideas, Site, Exterior, Interiors, Interior(i32), Settings }
 
 @derive(Copy, Eq)
 pub enum Action {
@@ -128,4 +132,6 @@ pub enum Action {
     Room(RoomAction)
     Floor(FloorAction)
     Flooring(FlooringAction)
+    OwnRules(OwnRulesAction)
+    Settings(SettingsAction)
 }

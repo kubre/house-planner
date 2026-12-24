@@ -25,22 +25,24 @@ fn Page.answer<A>(mut p: Page<A>, request: Request) needs { Browser } {
         .Download { name, bytes } => p.saved.push(.FileSaved { name: name.clone(), saved: Browser.download(std.bytes.of_str(name), bytes) })
         .Play { rate, samples } => Browser.play(rate, samples)
         .TakeText(place) => p.typing = place is .Some(_)
+        .SetBar(bar) => Browser.set_bar(bar.color)
         .Paste | .Vibrate(_) | .Close => ()
     }
 }
 
-fn Page.show<A: std.Storable>(mut p: Page<A>, draw: (mut A, mut [u32], Frame, mut Window) -> ()) needs { Browser } {
+fn Page.show<A: std.Storable>(mut p: Page<A>, draw: (mut A, mut [u32], Frame, mut Window) -> Area) needs { Browser } {
     let whole = p.window.whole()
     let count = whole.width.to_u64() * whole.height.to_u64()
-    let area = p.window.damage.intersection(whole)
+    let stale = Area {}
     if p.picture.len() != count {
         p.picture = Vec.filled<u32>(count, 0)
         p.shown = Vec.filled<u32>(count, 0)
-        area = whole
+        stale = whole
     }
-    p.window.damage = Area {}
-    let frame = Frame { width: whole.width.to_u64(), height: whole.height.to_u64(), stride: whole.width.to_u64(), scale: p.window.scale, time: p.window.time, area }
-    draw(mut p.app, mut p.picture, frame, mut p.window)
+    p.window.drawing = false
+    let frame = Frame { width: whole.width.to_u64(), height: whole.height.to_u64(), stride: whole.width.to_u64(), scale: p.window.scale, time: p.window.time, stale }
+    let area = draw(mut p.app, mut p.picture, frame, mut p.window)
+    if area.is_empty() { return }
     let row = area.width.to_u64()
     for y in 0..area.height.to_u64() {
         let from = (y + area.y.to_u64()) * frame.stride + area.x.to_u64()
@@ -49,7 +51,7 @@ fn Page.show<A: std.Storable>(mut p: Page<A>, draw: (mut A, mut [u32], Frame, mu
     Browser.show(p.shown[..row * area.height.to_u64()], area.x, area.y, area.width, area.height)
 }
 
-fn Page.turn<A: std.Storable>(mut p: Page<A>, drawing: bool, on: (mut A, Event, mut Window) -> (), draw: (mut A, mut [u32], Frame, mut Window) -> ()) needs { Browser } {
+fn Page.turn<A: std.Storable>(mut p: Page<A>, drawing: bool, on: (mut A, Event, mut Window) -> (), draw: (mut A, mut [u32], Frame, mut Window) -> Area) needs { Browser } {
     p.window.time = Browser.now()
     if p.window.alarm is .Some(at) && at <= p.window.time {
         p.window.alarm = .None
@@ -63,12 +65,12 @@ fn Page.turn<A: std.Storable>(mut p: Page<A>, drawing: bool, on: (mut A, Event, 
         for saved in std.mem.take(mut p.saved) { on(mut p.app, saved, mut p.window) }
     }
     for request in std.mem.take(mut p.window.requests) { p.answer(request) }
-    if drawing && !p.window.damage.is_empty() { p.show(draw) }
-    if !p.window.damage.is_empty() { Browser.request_frame() }
+    if drawing && p.window.drawing { p.show(draw) }
+    if p.window.drawing { Browser.request_frame() }
     if p.window.alarm is .Some(at) { Browser.wake_at(at) }
 }
 
-pub fn turn_page<A: std.Storable>(page: u64, drawing: bool, on: (mut A, Event, mut Window) -> (), draw: (mut A, mut [u32], Frame, mut Window) -> ()) needs { Browser } {
+pub fn turn_page<A: std.Storable>(page: u64, drawing: bool, on: (mut A, Event, mut Window) -> (), draw: (mut A, mut [u32], Frame, mut Window) -> Area) needs { Browser } {
     let p = std.hot.box_take<Page<A>>(page)
     p.turn(drawing, on, draw)
     std.hot.box_put(page, move p)

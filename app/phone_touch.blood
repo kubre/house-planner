@@ -165,7 +165,7 @@ pub fn touch_grip(r: house.Rect, at: house.Point) -> Option<Grip> {
 }
 
 fn App.begin_room_slide(mut app: App, at: house.Point) {
-    if app.tool is .Place(kind) { return app.begin(.DrawRoom(kind), at) }
+    if app.tool is .Place(template) { return app.begin(.DrawRoom(template), at) }
     if app.page != .Rooms {
         let edge = app.edge_at(at) ?? return app.begin_pan(at)
         return app.begin(edge.hold(app.page), at)
@@ -293,7 +293,7 @@ pub fn App.hold_still(mut app: App) {
     app.sound = .Some(.Place)
 }
 
-fn App.look_around(mut app: App, x: f64, y: f64) { app.change_walk({ mut w, _ => w.look(x * 1.5, y * 1.5); .None }) }
+fn App.look_around(mut app: App, x: f64, y: f64) { app.look_by(x * 1.5, y * 1.5) }
 
 pub fn App.stick_place(app: App) -> house.Point {
     let safe = app.phone_layout().safe
@@ -310,5 +310,5 @@ fn App.stick_push(app: App, at: house.Point) -> house.Point {
 
 pub fn App.phone_steer(app: App) -> model.Steer {
     let push = app.phone.stick
-    model.Steer { forward: -push.y, across: push.x, looking: app.phone.grasp == .Looking }
+    model.Steer { forward: -push.y, across: push.x, pace: app.walk_pace(), looking: app.phone.grasp == .Looking }
 }

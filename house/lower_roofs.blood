@@ -1,0 +1,132 @@
+namespace house
+
+pub const ROOF_OVERHANG: f64 = 0.62
+const USUAL_PITCH: f64 = 0.32
+const LEAST_PITCH: f64 = 0.15
+const SILL_CLEARANCE: f64 = 0.54
+const SMALL_AREA: f64 = 1.0
+
+@derive(Copy)
+pub struct LowerRoof {
+    pub room: i32
+    pub floor: i32
+    pub form: RoofForm
+    pub low: Side
+    pub frame: Rect
+    pub cover: Rect
+    pub height: f64
+}
+
+pub fn roof_height(frame: Rect) -> f64 { (frame.shorter() * 0.19).min(6.2) }
+
+pub fn first_slope(frame: Rect) -> Side { if frame.w < frame.h { .Right } else { .Back } }
+
+pub fn Plan.roof_cover(p: Plan, room: Space) -> Rect {
+    let r = p.plot.around(room.bounds, ROOF_OVERHANG)
+    for s in p.spaces {
+        if s.floor <= room.floor { continue }
+        if room.bounds.shared_wall(s.bounds) is .Some(wall) { r = r.trimmed(wall.side, (r.line(wall.side) - room.bounds.line(wall.side)).abs()) }
+    }
+    r
+}
+
+fn Plan.has_garage_roof(p: Plan, room: Space) -> bool {
+    room.kind == .Garage && p.spaces.any({ s => s.floor > room.floor && s.is_enclosed() })
+        && !p.spaces.any({ s => s.floor > room.floor && s.bounds.overlaps(room.bounds) })
+}
+
+pub fn Plan.lower_roofs(p: Plan) -> Vec<LowerRoof> {
+    let found: Vec<LowerRoof> = []
+    if !(p.appearance.roof is .Gable | .Hip) { return found }
+    for s in p.spaces {
+        if !p.has_garage_roof(s) { continue }
+        let frame = s.bounds
+        found.push(LowerRoof { room: s.id, floor: s.floor, form: p.appearance.roof, low: first_slope(frame), frame, cover: p.roof_cover(s), height: roof_height(frame) })
+    }
+    for floor in 0..p.floors - 1 { for roof in p.sloped_steps(floor, found) { found.push(roof) } }
+    found
+}
+
+fn Plan.sloped_steps(p: Plan, floor: i32, beside: [LowerRoof]) -> Vec<LowerRoof> {
+    let upper: Vec<Rect> = [s.bounds for s in p.spaces if s.floor == floor + 1 && s.is_enclosed()]
+    let lower: Vec<Space> = [s.clone() for s in p.spaces if s.floor == floor && s.is_enclosed() && !beside.any({ r => r.room == s.id })]
+    if upper.is_empty() || lower.is_empty() { return [] }
+    let top = joined(upper)
+    if top.area() - total_area(upper) > SMALL_AREA { return [] }
+    let rooms: Vec<Rect> = [s.bounds for s in lower]
+    let base = joined(rooms).join(top)
+    let rest = total_area(rooms) - covered_area(rooms, top)
+    let steps: Vec<LowerRoof> = []
+    for side in SIDES {
+        let depth = (base.line(side) - top.line(side)).abs()
+        if depth < EPSILON { continue }
+        let frame = top.with_line(side, base.line(side)).trimmed(side.across(), top.reach(side))
+        if frame.area() - covered_area(rooms, frame) > SMALL_AREA || p.spaces.any({ s => s.floor > floor && s.bounds.overlaps(frame) }) { return [] }
+        let height = depth * USUAL_PITCH
+        for s in p.spaces {
+            if s.floor != floor + 1 || !s.is_enclosed() || (s.bounds.line(side) - top.line(side)).abs() > EPSILON { continue }
+            if p.windows(s)[side.index()].window is .Some(w) { height = height.min((w.sill - SILL_CLEARANCE) * depth / (depth + ROOF_OVERHANG)) }
+        }
+        let sloped = height >= depth * LEAST_PITCH
+        let cover = p.plot.around(frame, ROOF_OVERHANG)
+        cover = cover.with_line(side.across(), frame.line(side.across()))
+        for end in [side.next(), side.previous()] {
+            let edge = frame.line(end)
+            if beside.any({ r => r.floor == floor && r.frame.shared_wall(frame) is .Some(wall) && wall.side == end.across() }) { cover = cover.with_line(end, edge) }
+        }
+        let under = lower.find_index({ s => s.bounds.overlaps(frame) }) ?? return []
+        steps.push(LowerRoof {
+            room: lower[under].id
+            floor
+            form: if sloped { .SingleSlope } else { .Hip }
+            low: if sloped { side } else { first_slope(frame) }
+            frame
+            cover
+            height: if sloped { height } else { roof_height(frame) }
+        })
+        rest -= frame.area()
+    }
+    if rest > SMALL_AREA { return [] }
+    steps
+}
+
+fn joined(rects: [Rect]) -> Rect {
+    let all = rects[0]
+    for r in rects { all = all.join(r) }
+    all
+}
+
+fn total_area(rects: [Rect]) -> f64 {
+    let sum: f64 = 0.0
+    for r in rects { sum += r.area() }
+    sum
+}
+
+fn covered_area(rects: [Rect], by: Rect) -> f64 {
+    let sum: f64 = 0.0
+    for r in rects { if r.overlaps(by) { sum += r.common(by).area() } }
+    sum
+}
+
+pub fn Plan.lower_roof_edge(p: Plan, room: Space, side: Side, wall: Wall, roofs: [LowerRoof]) -> Vec<Span> {
+    if !room.is_enclosed() { return [] }
+    let r = room.bounds
+    let length = r.wall_length(side)
+    let strip = r.placed(rect(0.0, 0.02, length, 0.02), side.index())
+    let edge: Vec<Span> = if wall.adjoining { [span(0.0, length)] } else { wall.exposed.clone() }
+    let below = false
+    for other in p.spaces {
+        if other.floor != room.floor + 1 { continue }
+        below = true
+        exclude_cover(mut edge, r, side, strip, other.bounds)
+    }
+    if !below { return [] }
+    for roof in roofs { if roof.floor == room.floor { exclude_cover(mut edge, r, side, strip, roof.frame) } }
+    edge
+}
+
+fn exclude_cover(mut edge: Vec<Span>, r: Rect, side: Side, strip: Rect, over: Rect) {
+    if !over.overlaps(strip) { return }
+    let start = match side { .Back => over.x - r.x, .Right => over.y - r.y, .Front => r.right() - over.right(), .Left => r.bottom() - over.bottom() }
+    exclude_span(mut edge, span(start, start + over.wall_length(side)))
+}

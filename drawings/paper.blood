@@ -1,0 +1,31 @@
+namespace drawings
+
+@derive(Copy, Eq)
+pub enum Paper { A3, Tabloid }
+
+const TABLOID_WIDTH: f64 = 431.8
+const TABLOID_HEIGHT: f64 = 279.4
+const TABLOID_SHARE: f64 = 279.4 / (1060.0 * 0.28)
+const METRIC_SCALES: [f64; 7] = [50.0, 100.0, 200.0, 250.0, 500.0, 1000.0, 2000.0]
+const FOOT_SCALES: [f64; 12] = [48.0, 64.0, 96.0, 120.0, 192.0, 240.0, 360.0, 480.0, 600.0, 1200.0, 2400.0, 4800.0]
+
+pub fn paper_of(plan: house.Plan) -> Paper { if plan.locale() == .NorthAmerica && !plan.metric { .Tabloid } else { .A3 } }
+
+pub fn Paper.page_width(p: Paper) -> f64 { if p == .Tabloid { PAGE_HEIGHT * TABLOID_WIDTH / TABLOID_HEIGHT } else { PAGE_WIDTH } }
+
+fn Paper.size(p: Paper) -> house.Size { if p == .Tabloid { house.Size { width: TABLOID_WIDTH, depth: TABLOID_HEIGHT } } else { house.Size { width: PAPER_WIDTH_MM, depth: PAPER_HEIGHT_MM } } }
+
+fn Paper.name(p: Paper) -> str { if p == .Tabloid { "11×17" } else { "A3" } }
+
+fn Paper.ratios(p: Paper) -> Vec<f64> { if p == .Tabloid { [scale * TABLOID_SHARE for scale in FOOT_SCALES] } else { [scale for scale in METRIC_SCALES] } }
+
+fn Paper.scale_text(p: Paper, ratio: f64) -> str {
+    if p == .A3 { return "1:${std.text.fmt_f64_fixed(ratio, 0)}" }
+    match (ratio / TABLOID_SHARE).round().to_u64() {
+        48 => "1/4\" = 1'-0\""
+        64 => "3/16\" = 1'-0\""
+        96 => "1/8\" = 1'-0\""
+        192 => "1/16\" = 1'-0\""
+        inches => "1\" = ${inches / 12}'"
+    }
+}

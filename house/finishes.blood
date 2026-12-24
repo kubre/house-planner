@@ -37,7 +37,7 @@ pub enum Setup {
     @std.Name(text: "Open") Lawn
     @std.Name(text: "Orchard") Orchard
     @std.Name(text: "Courtyard") FlowerGarden
-    @std.Name(text: "Kitchen plot") VegetableGarden
+    @std.Name(text: "Kitchen garden") VegetableGarden
     @std.Name(text: "Patio") GardenPatio
     @std.Name(text: "Planters") Planters
     @std.Name(text: "Bistro") Bistro
@@ -52,6 +52,14 @@ pub enum Setup {
     @std.Name(text: "Storage") Storage
     @std.Name(text: "Empty") Unfurnished
     @std.Name(text: "Custom") Individual
+    @std.Name(text: "Bunk beds") BunkBeds
+    @std.Name(text: "Nursery") Nursery
+    @std.Name(text: "Corner sofa") CornerLounge
+    @std.Name(text: "Eight seats") EightSeats
+    @std.Name(text: "Ten seats") TenSeats
+    @std.Name(text: "Hot tub") HotTubDeck
+    @std.Name(text: "Grill") GrillPatio
+    @std.Name(text: "Workshop") Workshop
 }
 
 @derive(Copy, Eq, std.Enum)
@@ -157,6 +165,32 @@ pub enum Article {
     @std.Name(text: "Water tower") TankTower
     @std.Name(text: "Solar panels") SolarPanels
     @std.Name(text: "Solar water heater") SolarHeater
+    @std.Name(text: "Sedan") Sedan
+    @std.Name(text: "SUV") Suv
+    @std.Name(text: "Pickup truck") Pickup
+    @std.Name(text: "Minivan") Minivan
+    @std.Name(text: "City car") CityCar
+    @std.Name(text: "Sports coupe") Coupe
+    @std.Name(text: "Cargo van") CargoVan
+    @std.Name(text: "Scooter") Scooter
+    @std.Name(text: "Bicycle") Bicycle
+    @std.Name(text: "Kids' bicycle") ChildBicycle
+    @std.Name(text: "EV charger") Charger
+    @std.Name(text: "Corner sofa") CornerSofa
+    @std.Name(text: "Large corner sofa") LargeCornerSofa
+    @std.Name(text: "Bunk bed") BunkBed
+    @std.Name(text: "Crib") Crib
+    @std.Name(text: "Kids' bed") ChildBed
+    @std.Name(text: "Table for eight") DiningEight
+    @std.Name(text: "Table for ten") DiningTen
+    @std.Name(text: "Bar stool") BarStool
+    @std.Name(text: "Office chair") OfficeChair
+    @std.Name(text: "Wide TV cabinet") WideMediaUnit
+    @std.Name(text: "Garage shelves") GarageShelves
+    @std.Name(text: "Workbench") Workbench
+    @std.Name(text: "Gas grill") Grill
+    @std.Name(text: "Hot tub") HotTub
+    @std.Name(text: "Patio umbrella") PatioUmbrella
 }
 
 pub const PIECE_LIMIT: u64 = 20

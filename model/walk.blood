@@ -13,6 +13,8 @@ pub enum WalkRefusal {
 pub enum Viewpoint { Eyes, Person }
 
 const EASE: f64 = 0.07
+const WALK_PACE: f64 = 4.7
+const STEP_TIME: f64 = 0.31
 const LEVEL_EASE: f64 = 0.09
 const TURN_EASE: f64 = 0.12
 
@@ -22,13 +24,11 @@ pub struct Steer {
     pub across: f64 = 0.0
     pub turn: f64 = 0.0
     pub looking: bool = false
+    pub pace: f64 = 1.0
 }
 
 @derive(Copy)
 struct Glance { yaw: f64, pitch: f64 }
-
-@derive(Copy)
-pub struct DoorAhead { pub room: Option<i32>, pub place: house.Point }
 
 @derive(Copy)
 struct Climb { lower: i32, upper: i32, going: house.Storey }
@@ -38,6 +38,7 @@ enum Errand {
     None
     Approach { climb: Option<Climb> }
     Climbing { climb: Climb, elapsed: f64 }
+    Stepping { climb: Climb, elapsed: f64, ahead: f64 }
 }
 
 pub struct Walk {
@@ -61,6 +62,7 @@ pub struct Walk {
     errand: Errand = .None
     drive: Steer = Steer {}
     lag: f64 = 0.0
+    drift: house.Point = house.Point {}
     facing: Option<Glance> = .None
 }
 
@@ -207,7 +209,7 @@ fn Walk.stand_in(mut w: Walk, p: house.Plan, s: house.Space) -> bool {
     true
 }
 
-pub fn Walk.is_climbing(w: Walk) -> bool { w.errand is .Climbing { .. } }
+pub fn Walk.is_climbing(w: Walk) -> bool { w.errand is .Climbing { .. } | .Stepping { .. } }
 
 fn Walk.stop(mut w: Walk) {
     w.errand = .None
@@ -216,6 +218,7 @@ fn Walk.stop(mut w: Walk) {
     w.stride = 0.0
     w.drive = Steer {}
     w.lag = 0.0
+    w.drift = house.Point {}
     w.facing = .None
 }
 

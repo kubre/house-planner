@@ -181,7 +181,13 @@ fn Plan.with_divided_bath(p: Plan, first: u64, i: u64, bath_last: bool) -> Optio
     let next = p.clone()
     let floor = p.spaces[i].floor
     next.spaces[i].bounds = bath
+    let has_laundry = p.spaces.any({ s => s.kind == .Utility && s.decor.setup != .Storage })
     let id = next.add_space(floor, .Utility, wash)?
+    if has_laundry {
+        let at = next.spaces.len() - 1
+        next.spaces[at].name = "Storage"
+        next.spaces[at].decor.setup = .Storage
+    }
     next.update_connections()
     next.keep_connected(i)
     next.connect_nearest(id)

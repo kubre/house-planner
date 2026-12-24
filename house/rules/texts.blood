@@ -1,6 +1,6 @@
 namespace rules
 
-pub const NO_GAPS: str = "This rulebook gives no gaps for this plot, road or height. Ask your local authority."
+pub const NO_GAPS: str = "This rulebook gives no gaps for this lot, road or height. Ask your local authority."
 pub const NO_RULES: str = "No rules here yet. Add your own below."
 pub const NOT_CHECKED: str = "Not checked: windows, ceiling height, flood lines, highways and heritage areas."
 pub const CORNER_PLOT: str = "Corner plot: the second road may need a wider gap."
@@ -86,7 +86,7 @@ pub fn PlaceRules.charge_text(rules: PlaceRules, use: BuildingUse) -> Option<str
 
 pub fn gap_text(plan: house.Plan, side: house.Side, outside: bool) -> str {
     let least = plan.plot.required_setback(side)
-    if least <= house.EPSILON { return if outside { "No rule found" } else { "No gap in these rules" } }
+    if least <= house.EPSILON { return if outside { "No rule found" } else { "No minimum" } }
     let length = house.length_text(least, plan.metric)
     if plan.plot.setback_mode == .Ignore { "Rule: $length" } else { "At least $length" }
 }
@@ -100,7 +100,7 @@ pub fn setback_mode_text(mode: house.SetbackMode) -> str {
 }
 
 pub fn house_form_name(form: house.HouseForm) -> str {
-    match form { .Detached => "Detached", .SemiDetached => "Semi-detached", .RowHouse => "Row house", .OldTown => "Old town", .Flat => "Flat" }
+    match form { .Detached => "Detached", .SemiDetached => "Semi-detached", .RowHouse => "Row house", .OldTown => "Old town", .Flat => "Apartment" }
 }
 
 pub fn house_form_text(form: house.HouseForm) -> str {
@@ -135,17 +135,16 @@ pub fn source_text(plot: house.Plot) -> str { "Rules from ${rulebook_title(plot)
 
 pub fn Check.text(c: Check, metric: bool) -> str {
     match c.finding {
-        .Met => match c.subject { .Balconies => "Clear of the plot edge", .Bathrooms => "Large enough", _ => "Wide and deep enough" }
-        .BalconyNearEdge(clear) => "Too near the plot edge. Leave ${house.rule_length(clear, metric)}."
+        .Met => match c.subject { .Balconies => "Clear of the lot edge", .Bathrooms | .Rooms => "Large enough", _ => "Wide and deep enough" }
+        .BalconyNearEdge(clear) => "Too near the lot edge. Leave ${house.rule_length(clear, metric)}."
         .BalconyLength(most) => "Too long. Make it at most ${house.rule_length(most, metric)}."
         .BalconyDepth(depth) => "${house.rule_length(depth, metric)} wide. Make it ${metres_text(1.0, metric)} to ${metres_text(2.0, metric)}."
         .BathSize { toilet, area, width } => {
-            let amount = if metric { "${significant_text(area, 3.0)} m²" } else { "${significant_text(area / (house.METRES_PER_FOOT * house.METRES_PER_FOOT), 3.0)} ft²" }
-            let across = "${metres_text(width, metric)} width"
-            "Too small. ${if toilet { "A toilet" } else { "It" }} needs ${if width == 0.0 { amount } else if area == 0.0 { across } else { "$amount and $across" }}."
+            "Too small. ${if toilet { "A toilet" } else { "It" }} needs ${size_text(area, width, metric)}."
         }
+        .RoomSize { area, width } => "Too small. It needs ${size_text(area, width, metric)}."
         .StairWidth(least) => "Too narrow. Make them at least ${metres_text(least, metric)} wide."
-        .TreadDepth(least) => "Steps are too short. They need ${step_text(least, metric)} of depth."
+        .TreadDepth(least) => "Steps need ${step_text(least, metric)} of depth."
         .RiserHeight(most) => "Steps are too high. Make them at most ${step_text(most, metric)}."
         .CarSpaces { needed, drawn } => if needed == 0 {
             "Not required for this house"
@@ -153,6 +152,12 @@ pub fn Check.text(c: Check, metric: bool) -> str {
             "$needed car space${if needed == 1 { "" } else { "s" }} needed, $drawn drawn"
         }
     }
+}
+
+fn size_text(area: f64, width: f64, metric: bool) -> str {
+    let amount = if metric { "${significant_text(area, 3.0)} m²" } else { "${significant_text(area / (house.METRES_PER_FOOT * house.METRES_PER_FOOT), 3.0)} ft²" }
+    let across = "${metres_text(width, metric)} width"
+    if width == 0.0 { amount } else if area == 0.0 { across } else { "$amount and $across" }
 }
 
 fn step_text(metres: f64, metric: bool) -> str {

@@ -4,12 +4,12 @@ namespace light
 struct Tile { x: u64, y: u64, width: u64, height: u64 }
 
 @derive(Copy, Eq, std.Json)
-struct Look { frame: u64, view: View, inner: Tile, live: bool }
+struct Look { frame: u64, view: View, inner: Tile, live: bool, passes: u64, larger: u64, first_block: u64, exposure: Option<Exposure> }
 
 @derive(Copy, Eq, std.Json)
 struct Round { frame: u64, pass: u64 }
 
-@derive(Copy, std.Json)
+@derive(Copy, Eq, std.Json)
 struct Exposure { gain: f32, red: f32, green: f32, blue: f32 }
 
 @derive(Copy, Eq, std.Json)
@@ -29,6 +29,8 @@ struct Duty {
     helps: bool = false
     look: Option<Look> = .None
     frame: u64 = 0
+    larger: u64 = 1
+    first_block: u64 = 0
     exposure: Option<Exposure> = .None
     exposed: Option<Round> = .None
     asked: Option<Round> = .None
@@ -71,6 +73,7 @@ pub fn Helper.receive(mut h: Helper, message: Message) {
         }
         .Look(look) => {
             h.renderer.view = look.view
+            h.renderer.limits.passes = look.passes
             h.renderer.duty.look = .Some(look)
         }
         .Expose { round, exposure } => {
@@ -97,6 +100,9 @@ fn Renderer.begin_look(mut r: Renderer, now: u64) -> bool needs { std.tasks.Task
         if r.field.sky.studio != sky.studio { r.light(sky, false) } else if !look.live { r.renew_field(sky) }
         if r.field.level < FIRST_LEVELS { return r.bake() }
         r.duty.frame = look.frame
+        r.duty.larger = look.larger
+        r.duty.first_block = look.first_block
+        r.tick = look.frame
         r.changed = now
         r.start(look.live)
         return true
@@ -115,7 +121,8 @@ fn Renderer.has_exposure(mut r: Renderer) -> bool needs { std.tasks.Tasks } {
         r.duty.asked = .Some(round)
         r.duty.reply(.Reading(round), reading.packed())
     }
-    let e = r.duty.exposure ?? return false
+    let sent: Option<Exposure> = if r.live && r.duty.look is .Some(look) { look.exposure } else { .None }
+    let e = sent ?? r.duty.exposure ?? return false
     if !r.live && r.duty.exposed != .Some(round) { return false }
     r.film.exposure = e.gain
     r.film.balance = vec3(e.red, e.green, e.blue)
@@ -124,6 +131,7 @@ fn Renderer.has_exposure(mut r: Renderer) -> bool needs { std.tasks.Tasks } {
 
 fn Renderer.deliver(mut r: Renderer) {
     let look = r.duty.look ?? return
+    if look.frame != r.duty.frame { return }
     let width = r.front.width
     let data: Vec<u32> = Vec.with_capacity(look.inner.width * look.inner.height)
     for y in look.inner.y..look.inner.y + look.inner.height {

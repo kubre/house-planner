@@ -186,14 +186,14 @@ fn App.draw_chosen_opening(app: App, mut ui: Ui, view: PictureView, subject: mod
             let from = corners[i]
             let share = (13.0 / from.distance(next).max(1.0)).min(0.27)
             let to = house.point(from.x + (next.x - from.x) * share, from.y + (next.y - from.y) * share)
-            ui.line(from, to, DARK.fade(0.79), 4.5)
+            ui.line(from, to, OVERLAY.fade(0.79), 4.5)
             ui.line(from, to, GLOW, 2.6)
         }
     }
     if is_between_rooms(shown.subject) { return }
     for end in [middle_of(corners[0], corners[3]), middle_of(corners[1], corners[2])] {
         ui.dot(end, 5.5, ACCENT)
-        ui.dot(end, 3.0, PAPER)
+        ui.dot(end, 3.0, WHITE)
     }
 }
 
@@ -215,13 +215,13 @@ fn App.draw_proposed_doorway(app: App, mut ui: Ui, room: house.Space, view: Pict
     let seen = app.light_picture.seen(at) ?? return
     if seen.room != .Some(room.id) || !view.area.inset(20.0).contains(at) { return }
     ui.polygon(corners, ACCENT.fade(0.15))
-    ui.polygon_edge(corners, PAPER.fade(0.8), 3.0)
+    ui.polygon_edge(corners, WHITE.fade(0.8), 3.0)
     ui.canvas.dash(6.0, 4.0)
     ui.polygon_edge(corners, ACCENT, 1.8)
     ui.canvas.solid()
     ui.dot(at, 14.0, ACCENT)
-    ui.ring(at, 14.0, PAPER, 1.6)
-    ui.icon(.Add, at, PAPER, 18.0)
+    ui.ring(at, 14.0, WHITE, 1.6)
+    ui.icon(.Add, at, WHITE, 18.0)
     ui.target(house.Rect.around(at, 28.0, 28.0), .Interior(.AddDoorway(id)), "Add this doorway")
 }
 

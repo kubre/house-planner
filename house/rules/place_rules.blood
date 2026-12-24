@@ -269,6 +269,7 @@ pub fn house_forms(plot: house.Plot) -> Vec<house.HouseForm> {
 }
 
 pub fn balcony_edge(plot: house.Plot, side: house.Side, floor: i32) -> f64 {
+    if plot_source(plot) is .Unlisted { return plot.own_rule(.BalconyGap) }
     let gap = plot.edge(side).plot_minimum
     let .Some(book) = rulebook(plot) else { return house.mm(if plot.form == .OldTown { 1000.0 } else { 2000.0 }).min(gap) }
     let metres = gap * house.METRES_PER_FOOT

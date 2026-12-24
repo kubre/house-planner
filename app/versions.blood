@@ -53,7 +53,7 @@ pub fn App.open_draft(mut app: App) needs { window.Storage, std.sys.Clock } {
 }
 
 pub fn App.protect(mut app: App) -> bool needs { window.Storage, std.sys.Clock } {
-    if app.kept || app.home() == (house.Plan { metric: app.home().metric, ..house.Plan.empty() }) { return true }
+    if app.kept || app.home() == (house.Plan { metric: app.home().metric, ..house.Plan.empty(app.home().plot.own_rules_place()) }) { return true }
     if !keep_plan(app.home()) {
         app.warn("Cannot save the current plan. Nothing was replaced.")
         return false

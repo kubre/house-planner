@@ -42,6 +42,7 @@ pub struct Note {
 
 pub struct Draft {
     pub ratio: f64
+    pub paper: Paper = .A3
     pub lines: Vec<Line> = []
     pub arcs: Vec<Arc> = []
     pub areas: Vec<Area> = []

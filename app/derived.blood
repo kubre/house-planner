@@ -22,7 +22,10 @@ pub struct Derived {
     pub example: HomeExample = HomeExample {}
 }
 
-const FLOOR_ORDER: [house.FloorIdea; 9] = [.TwoBedrooms, .TwoBedsAndBalcony, .TwoBedHome, .OneBedHome, .ThreeBedrooms, .BedroomAndOffice, .HallAndKitchen, .HallAndBalcony, .GardenAndCar]
+const FLOOR_ORDER: [house.FloorIdea; 16] = [
+    .TwoBedrooms, .TwoBedsAndBalcony, .TwoBedHome, .OneBedHome, .ThreeBedrooms, .ThreeBedsAndBalcony, .ThreeBedHome, .OneBedAndBalcony
+    .FourBedrooms, .TwoBedsAndOffice, .BedroomAndOffice, .HallAndKitchen, .HallAndDining, .HallAndOffice, .HallAndBalcony, .GardenAndCar
+]
 const FLAT_ORDER: [house.FlatIdea; 6] = [.TwoBedrooms, .TwoBedroomsBalcony, .OneBedroom, .OneBedroomBalcony, .ThreeBedrooms, .OneRoomKitchen]
 
 fn goals(plan: house.Plan, review: house.Review, checks: [rules.Check]) -> Vec<Goal> {
@@ -59,7 +62,7 @@ fn App.floor_choices(app: App) -> Vec<FloorChoice> {
     }
     for idea in FLOOR_ORDER {
         if floor > 0 && idea == .GardenAndCar { continue }
-        if plan.with_floor_replaced(floor, idea) is .Some(next) { choices.push(FloorChoice { action: .Layout(idea), title: idea.name(), plan: next }) }
+        if plan.with_floor_replaced(floor, idea) is .Some(next) { choices.push(FloorChoice { action: .Layout(idea), title: idea.label(plan.wording()), plan: next }) }
     }
     choices
 }
@@ -70,8 +73,10 @@ pub fn App.shows_floor_choices(app: App) -> bool {
 }
 
 pub fn App.prepare(mut app: App) {
+    app.design.plan.words = app.preferences.wording
     app.prepare_sunlight()
     if app.drag is .Some(_) { return }
+    app.keep_focus()
     if app.screen is .Places { app.search_places() }
     app.prepare_room_model()
     app.prepare_example()

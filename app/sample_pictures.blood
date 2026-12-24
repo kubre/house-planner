@@ -12,7 +12,7 @@ pub enum SampleUse { Look { page: LookPage }, Floor { level: i32 }, Room { id: i
 struct SampleFrame { purpose: SampleUse, size: house.Size, scale: f64 }
 
 @derive(Eq)
-struct Sample { plan: house.Plan, picture: model.Picture, orbit: model.Orbit, around: bool = false }
+struct Sample { plan: house.Plan, picture: model.Picture, orbit: model.Orbit, around: bool = false, close: bool = false }
 
 struct SampleTile {
     sample: Option<Sample>
@@ -61,7 +61,7 @@ fn SamplePictures.show_next(mut s: SamplePictures) {
     let .Some(sample) = s.tiles[next].sample else { return }
     let width = frame.size.width
     let height = frame.size.depth
-    let camera = sample.picture.camera(sample.plan, sample.orbit, model.Frame { width, height, clear: house.rect(3.0, 3.0, width - 6.0, height - 6.0), around: sample.around })
+    let camera = sample.picture.camera(sample.plan, sample.orbit, model.Frame { width, height, clear: house.rect(3.0, 3.0, width - 6.0, height - 6.0), around: sample.around, close: sample.close })
     s.picture.show(sample.plan, PictureView { picture: sample.picture, camera, area: house.rect(0.0, 0.0, width, height) }, frame.scale)
 }
 
@@ -76,12 +76,13 @@ pub fn SamplePictures.advance(mut s: SamplePictures, budget: f32) -> bool needs 
 
 fn home_sample(plan: house.Plan) -> Option<Sample> {
     if plan.spaces.is_empty() { return .None }
-    let single = plan.floors == 1
+    let single = plan.floors == 1 && plan.appearance.roof == .Flat
     .Some(Sample {
         plan: plan.clone()
         picture: model.Picture { scope: if single { .Floor { level: 0 } } else { .House } }
         orbit: facing_road(plan, if single { .Floor } else { .House })
         around: single
+        close: true
     })
 }
 
@@ -105,7 +106,7 @@ fn floor_sample(plan: house.Plan, level: i32, palette: house.Palette) -> Option<
 }
 
 fn exterior_sample(plan: house.Plan, style: ExteriorStyle) -> Option<Sample> {
-    .Some(Sample { plan: house.Plan { appearance: style.on(plan.appearance), ..plan.clone() }, picture: model.Picture { scope: .House }, orbit: model.Orbit { zoom: 1.1, ..facing_road(plan, .House) } })
+    .Some(Sample { plan: house.Plan { appearance: style.on(plan.appearance), ..plan.clone() }, picture: model.Picture { scope: .House }, orbit: model.Orbit { zoom: 1.1, ..facing_road(plan, .House) }, close: true })
 }
 
 fn PlansView.sample_use(v: PlansView) -> Option<SampleUse> {

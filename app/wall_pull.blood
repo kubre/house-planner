@@ -1,6 +1,6 @@
 namespace app
 
-const PULL_LIMIT: canvas.Color = canvas.Color { argb: 0xffff9954 }
+const PULL_LIMIT: Tint = same(0xff9954)
 
 @derive(Copy, Eq)
 pub struct WallGrip {
@@ -59,8 +59,9 @@ fn WallPull.is_past_limit(pull: WallPull, line: f64) -> bool {
     pull.limit is .Some(_) && (line - pull.refused) * ahead >= 0.0 && (pull.refused - pull.from) * ahead > 0.0
 }
 
-fn WallPull.snapped(pull: WallPull, before: house.Plan, line: f64) -> LineSnap {
-    let snap = LineSnap { wanted: house.snapped(line, length_step(before.metric)), reach: (9.0 / length_of(pull.axis)).min(0.45) }
+fn WallPull.snapped(pull: WallPull, before: house.Plan, line: f64, step: f64, snaps: bool) -> LineSnap {
+    let snap = LineSnap { wanted: house.snapped(line, step), reach: (9.0 / length_of(pull.axis)).min(0.45) }
+    if !snaps { return snap }
     let site = before.plot.placement_bounds()
     let across = pull.grip.side.across()
     for edge in [site.line(pull.grip.side), site.line(across)] { snap.offer(line, edge) }
@@ -71,13 +72,14 @@ fn WallPull.snapped(pull: WallPull, before: house.Plan, line: f64) -> LineSnap {
 fn App.pull_wall(mut app: App, mut drag: Drag, pull: WallPull, at: house.Point) {
     let next = pull
     let before = drag.before
-    let snap = pull.snapped(before, pull.from + feet_along(house.point(at.x - drag.start.x, at.y - drag.start.y), pull.axis))
+    let step = app.preferences.step(before.metric)
+    let snap = pull.snapped(before, pull.from + feet_along(house.point(at.x - drag.start.x, at.y - drag.start.y), pull.axis), step, app.preferences.wall_snap)
     if house.touches(snap.wanted, pull.wanted) { return }
     next.wanted = snap.wanted
     if !pull.is_past_limit(snap.wanted) {
         let index = before.position(pull.grip.room) ?? return
         let side = pull.grip.side
-        let found = before.wall_pulled_towards(before.wall_rooms(index, side, app.model_view.scope.is_outdoor()), side, snap.wanted, length_step(before.metric))
+        let found = before.wall_pulled_towards(before.wall_rooms(index, side, app.model_view.scope.is_outdoor()), side, snap.wanted, step)
         next.refused = found.refused
         next.limit = found.limit
         next.aligned = snap.line is .Some(_)
@@ -103,7 +105,7 @@ fn limit_reason(plan: house.Plan, limit: house.PullLimit) -> str {
     }
 }
 
-fn Ui.pull_arrows(mut ui: Ui, middle: house.Point, axis: house.Point, tint: canvas.Color) {
+fn Ui.pull_arrows(mut ui: Ui, middle: house.Point, axis: house.Point, tint: Tint) {
     let length = length_of(axis)
     let way = if length < 1.0 { house.point(0.0, 1.0) } else { house.point(axis.x / length, axis.y / length) }
     let reach: f64 = if ui.touch { 25.0 } else { 19.0 }
@@ -111,12 +113,12 @@ fn Ui.pull_arrows(mut ui: Ui, middle: house.Point, axis: house.Point, tint: canv
         let tip = house.point(middle.x + way.x * reach * end, middle.y + way.y * reach * end)
         let wing = house.point(tip.x - way.x * 8.0 * end, tip.y - way.y * 8.0 * end)
         let arrow = [tip, house.point(wing.x - way.y * 6.0, wing.y + way.x * 6.0), house.point(wing.x + way.y * 6.0, wing.y - way.x * 6.0)]
-        ui.line(middle, wing, DARK.fade(0.8), 5.0)
-        ui.polygon_edge(arrow, DARK.fade(0.8), 3.4)
-        ui.line(middle, wing, PAPER, 2.6)
-        ui.polygon(arrow, PAPER)
+        ui.line(middle, wing, OVERLAY.fade(0.8), 5.0)
+        ui.polygon_edge(arrow, OVERLAY.fade(0.8), 3.4)
+        ui.line(middle, wing, WHITE, 2.6)
+        ui.polygon(arrow, WHITE)
     }
-    ui.dot(middle, 5.0, DARK.fade(0.8))
+    ui.dot(middle, 5.0, OVERLAY.fade(0.8))
     ui.dot(middle, 3.6, tint)
 }
 

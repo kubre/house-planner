@@ -4,15 +4,15 @@ Type the area of your land and House Planner puts a house on it. You move the wa
 
 It has building rules for India, 28 US cities and 20 European countries. It warns you when a wall is too close to the plot edge or the house is too tall.
 
-![A two-storey house with a tropical garden in the 3D view](docs/screenshots/exterior.jpg)
+![A two-story house with blue siding and a garage in the 3D view](docs/screenshots/exterior.jpg)
 
-It runs on Linux, macOS, Android and in a browser. The browser version is one 2.5 MB file that works offline. It is written in [Blood](https://blood-lang.org) with no libraries. The 2D drawing, the ray tracer, the PDF writer and the window code are all in this repository. The only other code is a little JavaScript for the browser and one Java class for Android.
+It runs on Linux, macOS, Android and in a browser. The browser version is one file of about 2 MB that works offline, and the Android package is under 3 MB. It is written in [Blood](https://blood-lang.org) with no libraries. The 2D drawing, the ray tracer, the PDF writer and the window code are all in this repository. The only other code is the shaders for graphics chips, a little JavaScript for the browser and one Java class for Android.
 
 ## Draw the plan
 
-Pick a ready-made floor or place rooms one at a time. Drag a wall and the rooms on both sides follow. When something is wrong, a red mark appears on the room and the bar at the bottom says what it is and offers a fix.
+Pick one of 16 ready-made floors, or add rooms from 52 templates such as a primary bedroom, a two-car garage or a laundry room. Drag a wall and the rooms on both sides follow. When something is wrong, a red mark appears on the room and the bar at the bottom says what it is and offers a fix.
 
-![Floor plan of a single-storey house around a courtyard](docs/screenshots/plan.jpg)
+![Floor plan of a ranch house with three bedrooms and a two-car garage](docs/screenshots/plan.jpg)
 
 ## See it in 3D
 
@@ -22,13 +22,13 @@ You can drag walls, windows and doors here too. Six garden styles, four kinds of
 
 ## Walk through it
 
-Use W A S D or the arrow keys, or click where you want to go. "Edit room" opens the room you are standing in and "Done" puts you back.
+Use W A S D or the arrow keys, a joystick on the phone, or click where you want to go. Doors open and stairs climb by walking into them. "Edit room" opens the room you are standing in and "Done" puts you back.
 
-![Standing in the living room, looking into the courtyard](docs/screenshots/walk.jpg)
+![Standing in the living room, looking at the windows](docs/screenshots/walk.jpg)
 
 ## Export the drawings
 
-The drawing set has coloured plans, dimensioned plans, a column layout, sections, elevations, and schedules of doors, windows, finishes and quantities. Save it as an A3 PDF or a DXF file for CAD.
+The drawing set has coloured plans, dimensioned plans, a column layout, sections, elevations, and schedules of doors, windows, finishes and quantities. Save it as a PDF or a DXF file for CAD. American plans print on 11×17 sheets at architect scales such as 1/4" = 1'-0". Other plans print on A3.
 
 ![Drawing set with the cover sheet open](docs/screenshots/drawings.jpg)
 
@@ -38,7 +38,7 @@ The drawing set has coloured plans, dimensioned plans, a column layout, sections
 
 ## Try it
 
-Build the browser version and open it. The examples under My plans are the quickest way in.
+Build the browser version and open it. The examples under My plans are the quickest way in. Six of them are American homes, from a two-bedroom cottage to a two-story house with a garage.
 
 ```sh
 make web
@@ -60,9 +60,15 @@ The APK is signed with `build/android/development.keystore`, which is not in thi
 
 The app has 161 rulebooks: Indian states, cities, hill areas and old towns, 28 large US cities, and 20 European countries. Search for your place under Rules, or type your own limits. A rulebook covers gaps to the plot edge, ground cover, floor area and height. Some also cover balconies, stairs and parking.
 
-Picking a place also sets feet or metres, room and floor names, and the floors a new house gets: tiles in India and southern Europe, wood and carpet in the US, wood in northern Europe.
+If your place is missing, put in your own limits, name them and use them for any plan. You can export them as a file and import one from someone else.
+
+A new installation starts in the US. Picking a place sets feet or metres, the wording, and the floors a new house gets: tiles in India and southern Europe, wood and carpet in the US, wood in northern Europe.
 
 [How the rules work and what they leave out](docs/building-rules.md) is worth reading before you rely on them. Every number has its source in [SOURCES.md](house/rules/rulebooks/SOURCES.md).
+
+## Settings
+
+Units, wording (American, British or Indian), light or dark, five colours, text size from 90% to 130%, snapping to walls and corners, picture quality in 3D, and the walk speed. The app follows the light or dark setting of your system unless you choose one.
 
 ## What it is not
 
@@ -93,6 +99,8 @@ Export an editable `.house` file to back a plan up or move it to another device.
 | `model` | The house as a 3D mesh, cameras, walking |
 | `drawings` | Drawing set and DXF |
 | `app` | Screens and panels |
+| `vulkan` | The ray tracer on Android and Linux graphics chips |
 | `web`, `phone`, `icons` | Browser page, Android package, app icons |
+| `webpage` | Packs the browser version into one file |
 
 To change a rulebook, edit its JSON file in `house/rules/rulebooks` and run `blood run rulebooks.main` there.

@@ -86,8 +86,8 @@ fn App.export_rows(app: App) -> [ExportRow; 5] {
         ExportRow { format: "PDF", title: "Drawing set", detail: "Every sheet, as PDF or CAD", action: .Some(.Open(.Sheets)) }
         ExportRow { format: "PNG", title: "Presentation", detail: if has_rooms { "The whole house in one picture" } else { "Add rooms first" }, action: if has_rooms { Option<Action>.Some(.Export(.Save(.Presentation))) } else { .None } }
         ExportRow { format: "PNG", title: if has_rooms { "Floor plan" } else { "Site plan" }, detail: if has_rooms { "Current floor in PNG format" } else { "Land and surroundings" }, action: .Some(.Export(.Save(.FloorPicture))) }
-        ExportRow { format: "PNG", title: "3D image", detail: "Current floor, centred to fit", action: .Some(.Export(.Save(.HousePicture))) }
-        ExportRow { format: "HOUSE", title: "Editable plan", detail: "Reopen from My plans", action: .Some(.Export(.Save(.Plan))) }
+        ExportRow { format: "PNG", title: "3D image", detail: "Current floor, centered to fit", action: .Some(.Export(.Save(.HousePicture))) }
+        ExportRow { format: "PLAN", title: "Editable plan", detail: "Reopen from My plans", action: .Some(.Export(.Save(.Plan))) }
     ]
 }
 

@@ -52,26 +52,17 @@ fn Wayland.free_sheet(mut w: Wayland, width: i32, height: i32) -> Option<u64> ne
     .Some(slot)
 }
 
-fn Wayland.refresh_sheet(mut w: Wayland, slot: u64, area: Area) -> Area needs { Kernel } {
-    let sheet = w.sheets[slot]
-    if area.contains(sheet.stale) { return area }
-    let whole = Area { width: sheet.width, height: sheet.height }
-    let .Some(front) = w.front else { return whole }
-    let source = w.sheets[front]
-    if front == slot || source.width != sheet.width || source.height != sheet.height { return whole }
-    copy_area(sheet.address, source.address, 4 * sheet.width.to_u64(), sheet.stale)
-    area
-}
-
 fn Wayland.show_sheet(mut w: Wayland, slot: u64, area: Area) needs { Kernel } {
     for sheet in mut w.sheets { sheet.stale = sheet.stale.union(area) }
     w.sheets[slot].stale = Area {}
-    w.sheets[slot].busy = true
-    w.front = .Some(slot)
     let clock = w.create(.FrameClock)
-    w.send(w.surface, SURFACE_ATTACH, [w.sheets[slot].buffer, 0, 0])
-    w.send(w.surface, SURFACE_DAMAGE, [area.x.to_u32(), area.y.to_u32(), area.width.to_u32(), area.height.to_u32()])
     w.send(w.surface, SURFACE_FRAME, [clock])
+    if !area.is_empty() {
+        w.sheets[slot].busy = true
+        w.front = .Some(slot)
+        w.send(w.surface, SURFACE_ATTACH, [w.sheets[slot].buffer, 0, 0])
+        w.send(w.surface, SURFACE_DAMAGE, [area.x.to_u32(), area.y.to_u32(), area.width.to_u32(), area.height.to_u32()])
+    }
     if w.viewport != 0 { w.send(w.viewport, VIEWPORT_SET_SIZE, [w.width.to_u32(), w.height.to_u32()]) } else {
         w.send(w.surface, SURFACE_SET_SCALE, [w.fraction / 120])
     }

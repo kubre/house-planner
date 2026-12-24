@@ -5,6 +5,23 @@ pub enum Zone { Land, Buildable }
 
 pub fn Plot.edge(p: Plot, side: Side) -> Edge { p.edges[side.index()] }
 pub fn Plot.setback(p: Plot, side: Side) -> f64 { p.edges[side.index()].setback }
+fn Plot.usual_setback(p: Plot, side: Side) -> f64 {
+    let depth = p.depth()
+    let feet = if side == p.main_road { (depth * 0.25).min(25.0) } else if side == p.main_road.across() { (depth * 0.2).min(20.0) } else { (p.width * 0.1).min(5.0) }
+    (feet * 2.0).floor() * 0.5
+}
+
+fn Plot.use_usual_setbacks(mut p: Plot) {
+    for side in SIDES { p.edges[side.index()].setback = p.usual_setback(side) }
+}
+
+fn Plot.has_usual_setbacks(p: Plot) -> bool { p.place == AMERICAN_RULES && SIDES.all({ side => touches(p.setback(side), p.usual_setback(side)) }) }
+
+pub fn Plot.clear_usual_setbacks(mut p: Plot) {
+    if !p.has_usual_setbacks() { return }
+    for e in mut p.edges { e.setback = 0.0 }
+}
+
 pub fn Plot.meets(p: Plot, side: Side, what: Surrounding) -> bool { p.edges[side.index()].surrounding == what }
 pub fn Plot.on_road(p: Plot, side: Side) -> bool { p.meets(side, .Road) }
 pub fn Plot.is_flat(p: Plot) -> bool { p.form == .Flat }
@@ -12,6 +29,9 @@ pub fn Plot.enforces(p: Plot) -> bool { p.setback_mode == .Enforce }
 pub fn Plot.starts_open(p: Plot, kind: Kind) -> bool { kind == .Custom && !p.is_flat() }
 pub fn Plot.has_setbacks(p: Plot) -> bool { p.edges.any { e => e.setback != 0.0 } }
 pub fn Plot.has_estimates(p: Plot) -> bool { p.edges.any { e => e.estimated_minimum } }
+pub fn OwnRule.is_area(rule: OwnRule) -> bool { rule is .RoomArea | .BathArea }
+pub fn Plot.own_rule(p: Plot, rule: OwnRule) -> f64 { p.own[rule.index()] }
+pub fn Plot.has_own_rules(p: Plot) -> bool { p.own.any { value => value > 0.0 } }
 pub fn Limits.any(l: Limits) -> bool { l.cover > 0.0 || l.ratio > 0.0 || l.height > 0.0 }
 
 pub fn Plot.same_outline(a: Plot, b: Plot) -> bool {

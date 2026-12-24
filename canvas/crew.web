@@ -1,0 +1,17 @@
+namespace canvas
+
+fn share_out<T: std.Portable>(mut items: [T], size: u64, work: |u64, mut [T]| -> () from {}) needs { std.tasks.Tasks } {
+    let count = items.len()
+    for part in 0..(count + size - 1) / size {
+        let from = part * size
+        work(part, mut items[from..std.num.min(from + size, count)])
+    }
+}
+
+fn Surface.paint_strips(mut s: Surface, page: Page, lent: [view Image]) needs { std.tasks.Tasks } {
+    let brush = (try s.brushes.pop()).ok() ?? Brush {}
+    for strip in mut s.strips {
+        if strip.dirty != 0 { brush.paint_strip(mut strip, page, lent, s.lettering, s.width, s.column) }
+    }
+    s.brushes.push(move brush)
+}

@@ -48,6 +48,7 @@ pub extern service Android {
     fn create_settings() -> u64 = "AConfiguration_new"
     fn read_settings(settings: u64, assets: u64) = "AConfiguration_fromAssetManager"
     fn density(settings: u64) -> i32 = "AConfiguration_getDensity"
+    fn night_mode(settings: u64) -> i32 = "AConfiguration_getUiModeNight"
     fn delete_settings(settings: u64) = "AConfiguration_delete"
     fn allocate(count: u64, size: u64) -> u64 = "calloc"
     fn invoke(key: u64, base: u64, count: u64, size: u64, turn: u64) -> u64 = "bsearch"
@@ -70,6 +71,10 @@ pub extern service ActivityCallbacks {
     @c_symbol("window_activity_input") fn input() -> std.ffi.CFn<fn(i32, i32, u64) -> i32>
     @c_symbol("window_activity_wake") fn wake() -> std.ffi.CFn<fn(i32, i32, u64) -> i32>
 }
+
+const NIGHT_MODE_ON: i32 = 2
+
+fn is_night(settings: u64) -> bool needs { Android } { Android.night_mode(settings) == NIGHT_MODE_ON }
 
 fn activity_turn(activity: u64, change: (mut ActivityInbox) -> ()) needs { Android, Kernel } {
     let inbox = Activity { handle: activity }.inbox()
@@ -110,7 +115,11 @@ fn clock_turn(inbox: u64, change: (mut ActivityInbox) -> ()) needs { Android, Ke
     activity_turn(activity) { mut state => { state.events.push(.Resized); state.drawing = true } }
 }
 @target(os: "linux") @c_fn("window_activity_changed") fn activity_changed(activity: u64) needs { Android, Kernel } {
-    activity_turn(activity) { mut state => state.events.push(.Resized) }
+    let settings = Android.create_settings()
+    Android.read_settings(settings, Kernel.word(activity + 64))
+    let night = is_night(settings)
+    Android.delete_settings(settings)
+    activity_turn(activity) { mut state => { state.events.push(.DarkChanged(night)); state.events.push(.Resized) } }
 }
 @target(os: "linux") @c_fn("window_activity_queue") fn activity_queue(activity: u64, queue: u64) needs { Android, Kernel, ActivityCallbacks } {
     let looper = std.hot.with_box_mut<ActivityInbox, u64>(Activity { handle: activity }.inbox()) { mut state => { state.queue = queue; state.looper } }

@@ -1,14 +1,17 @@
 namespace app
 
 const HEADER_HEIGHT: f64 = 46.0
-const PANEL_TOP: f64 = 88.0
+const PANEL_TOP: f64 = 90.0
 
-pub fn App.panel_width(app: App) -> f64 { if app.width >= 1230.0 { 294.0 } else { 278.0 } }
+pub fn App.panel_width(app: App) -> f64 { if app.width >= 1230.0 { 328.0 } else { 300.0 } }
+
+pub fn App.side_pane(app: App) -> house.Rect { house.rect(PANE_GAP, HEADER_HEIGHT, app.panel_width() - PANE_GAP, app.height - HEADER_HEIGHT - PANE_GAP) }
 
 pub fn App.plan_area(app: App) -> house.Rect {
     if app.touch { return app.phone_layout().plan }
     if app.screen is .Interior(_) { return app.design_frame() }
     let left = app.panel_width()
+    if app.screen is .Model { return house.rect(left + PANE_GAP, HEADER_HEIGHT, app.width - left - PANE_GAP * 2.0, app.height - HEADER_HEIGHT - PANE_GAP) }
     house.rect(left, HEADER_HEIGHT, app.width - left, app.height - HEADER_HEIGHT)
 }
 
@@ -36,16 +39,33 @@ fn App.margins(app: App, area: house.Rect) -> house.Size {
     }
 }
 
+fn App.edit_space(app: App, area: house.Rect) -> house.Size {
+    let inset = app.plan_inset()
+    if app.touch { house.Size { width: area.w - 32.0 - inset.width, depth: area.h - 36.0 - inset.depth } } else { house.Size { width: area.w - 60.0, depth: area.h - 124.0 } }
+}
+
+fn scale_to_fit(r: house.Rect, space: house.Size) -> f64 { (space.width / r.w).min(space.depth / r.h) }
+
 pub fn App.view(app: App) -> View {
     if app.screen is .Interior(id) && app.design.plan.space(id) is .Some(room) { return app.design_view(room) }
     if app.diagram_view() is .Some(view) { return view }
     let area = app.plan_area()
-    let plot = app.design.plan.plot
+    let land = app.design.plan.plot.land()
     let margins = app.margins(area)
-    let fitted = ((area.w - margins.width).max(30.0) / plot.width).min((area.h - margins.depth).max(30.0) / plot.depth())
+    let space = house.Size { width: (area.w - margins.width).max(30.0), depth: (area.h - margins.depth).max(30.0) }
+    let fitted = scale_to_fit(land, space)
+    let middle = land.center()
+    if app.design.focus is .Some(focus) {
+        let close = scale_to_fit(focus, app.edit_space(area))
+        if close >= fitted * LEAST_FOCUS_GAIN {
+            fitted = close
+            middle = focus.center()
+        }
+    }
     let scale = if app.drag is .Some(drag) && drag.hold is .PlotWidth(_) | .PlotDepth(_) | .Notch { drag.view.scale } else { fitted * app.design.camera.zoom }
-    let middle = app.view_center()
-    View.fitted(area, plot, scale, house.point(middle.x + app.design.camera.offset.x, middle.y + app.design.camera.offset.y))
+    let center = app.view_center()
+    let offset = app.design.camera.offset
+    View { area, scale, origin: house.point(center.x + offset.x - middle.x * scale, center.y + offset.y - middle.y * scale) }
 }
 
 pub fn App.room_at(app: App, at: house.Point) -> Option<i32> {

@@ -22,6 +22,7 @@ fn Rect.scaled(r: Rect, from: Rect, to: Rect) -> Rect {
 pub fn Plan.on_plot(p: Plan, desired: Plot) -> Option<Plan> {
     if !desired.is_usable() { return .None }
     let plot = desired.with_least_setbacks()
+    if p.spaces.is_empty() && p.plot.has_usual_setbacks() && SIDES.all({ side => desired.setback(side) == p.plot.setback(side) }) { plot.use_usual_setbacks() }
     let next = p.clone()
     next.plot = plot
     if !p.spaces.is_empty() && p.plot.same_geometry(plot) { return if next.has_valid_projections() { .Some(next) } else { .None } }

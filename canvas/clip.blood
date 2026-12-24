@@ -10,6 +10,7 @@ struct Mask {
     area: Box
     covers: Vec<u8>
     full: Vec<Run> = []
+    whole: bool = true
 }
 
 @derive(Copy)
@@ -38,7 +39,9 @@ fn Raster.mask(mut r: Raster, old: Option<view Mask>) -> Mask {
             let limits = outer.line(y)
             for i in 0..width { mask.covers[start + i] = share(mask.covers[start + i], limits[offset + i]) }
         }
-        mask.full.push(full_run(mask.covers[start..start + width]))
+        let run = full_run(mask.covers[start..start + width])
+        mask.whole = mask.whole && run.to - run.from == width
+        mask.full.push(run)
     }
     mask
 }

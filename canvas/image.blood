@@ -4,10 +4,41 @@ pub struct Image {
     pub width: u64 = 0
     pub height: u64 = 0
     pub pixels: Vec<u32> = []
+    key: u64 = 0
+    solid: bool = false
 }
 
 pub fn Image.new(width: u64, height: u64) -> Image {
     Image { width, height, pixels: Vec.filled(width * height, 0u32) }
+}
+
+@overflow(wrap)
+pub fn Image.sealed(move image: Image) -> Image {
+    let sums: [u32; 8] = [1, 2, 3, 4, 5, 6, 7, 8]
+    let common: u32 = 0xffffffff
+    let groups = image.pixels.len() / 8
+    for g in 0..groups {
+        let group = image.pixels[g * 8..g * 8 + 8]
+        for i in 0..8u64 {
+            sums[i] = (sums[i] ^ group[i]) * 0x9e3779b1
+            common &= group[i]
+        }
+    }
+    let key = image.width << 32 ^ image.height
+    for sum in sums { key = std.hash.wymix(key ^ sum.to_u64(), 0x9e3779b97f4a7c15) }
+    for pixel in image.pixels[groups * 8..] {
+        key = std.hash.wymix(key ^ pixel.to_u64(), 0x9e3779b97f4a7c15)
+        common &= pixel
+    }
+    image.key = std.num.max(key, 1)
+    image.solid = common >> 24 == 255
+    image
+}
+
+pub fn Image.numbered(move image: Image, key: u64, solid: bool) -> Image {
+    image.key = key
+    image.solid = solid || image.opaque()
+    image
 }
 
 struct Taps {

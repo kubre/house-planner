@@ -42,6 +42,8 @@ pub fn area_text(square_feet: f64, metric: bool) -> str {
     else { "${number_text(square_feet, if square_feet < 9.95 { 1 } else { 0 })} ft²" }
 }
 
+pub fn Size.to_whole_inches(s: Size) -> Size { Size { width: (s.width * 12.0).round() / 12.0, depth: (s.depth * 12.0).round() / 12.0 } }
+
 pub fn Size.text(s: Size, metric: bool) -> str {
     if metric { "${std.text.fmt_f64_fixed(s.width * METRES_PER_FOOT, 2)} × ${std.text.fmt_f64_fixed(s.depth * METRES_PER_FOOT, 2)} m" }
     else { "${length_text(s.width, false)} × ${length_text(s.depth, false)}" }

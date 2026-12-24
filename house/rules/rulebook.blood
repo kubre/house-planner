@@ -99,6 +99,8 @@ struct Minimums {
     bath_width: f64 = 0.0
     toilet_area: f64 = 0.0
     toilet_width: f64 = 0.0
+    room_area: f64 = 0.0
+    room_width: f64 = 0.0
 }
 
 @derive(Copy)

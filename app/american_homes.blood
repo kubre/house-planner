@@ -1,0 +1,50 @@
+namespace app
+
+struct AmericanHome {
+    name: str
+    lot: house.Size
+    options: house.HomeOptions
+    finish: house.Finish
+    roof: house.RoofForm
+    cladding: house.Cladding
+    cover: house.RoofCover
+}
+
+const FAMILY: house.HomeOptions = house.HomeOptions { ground: .LivingRooms, bedrooms: 3, dining: true, garage: true, floor_count: 1 }
+const AMERICAN_HOMES: [AmericanHome; 6] = [
+    AmericanHome {
+        name: "Ranch", lot: house.Size { width: 80.0, depth: 110.0 }, options: FAMILY
+        finish: .Ivory, roof: .Hip, cladding: .Siding, cover: .Shingles
+    }
+    AmericanHome {
+        name: "Large ranch", lot: house.Size { width: 90.0, depth: 120.0 }, options: house.HomeOptions { bedrooms: 4, office: true, ..FAMILY }
+        finish: .Sandstone, roof: .Gable, cladding: .FiredBrick, cover: .Shingles
+    }
+    AmericanHome {
+        name: "Two-story", lot: house.Size { width: 50.0, depth: 110.0 }, options: house.HomeOptions { floor_count: 2, variant: 4, ..FAMILY }
+        finish: .Laurel, roof: .Gable, cladding: .Siding, cover: .Shingles
+    }
+    AmericanHome {
+        name: "Large two-story", lot: house.Size { width: 60.0, depth: 110.0 }, options: house.HomeOptions { bedrooms: 4, floor_count: 2, variant: 3, ..FAMILY }
+        finish: .Slate, roof: .Hip, cladding: .Siding, cover: .Shingles
+    }
+    AmericanHome {
+        name: "Narrow lot", lot: house.Size { width: 40.0, depth: 110.0 }, options: house.HomeOptions { floor_count: 2, ..FAMILY }
+        finish: .Charcoal, roof: .SingleSlope, cladding: .Wood, cover: .Zinc
+    }
+    AmericanHome {
+        name: "Cottage", lot: house.Size { width: 50.0, depth: 90.0 }, options: house.HomeOptions { ground: .LivingRooms, bedrooms: 2, floor_count: 1 }
+        finish: .Ivory, roof: .Gable, cladding: .Siding, cover: .Shingles
+    }
+]
+
+fn AmericanHome.plan(h: AmericanHome) -> Option<house.Plan> {
+    let site = house.Plan.empty()
+    site.name = h.name.clone()
+    site.plot.width = h.lot.width
+    site.plot.area = h.lot.width * h.lot.depth
+    for side in house.SIDES { site.plot.edges[side.index()].setback = if side == site.plot.main_road { 25.0 } else if side == site.plot.main_road.across() { 20.0 } else { 7.0 } }
+    let home = site.designed(h.options)?
+    home.appearance = house.Appearance { finish: h.finish, roof: h.roof, cladding: h.cladding, cover: h.cover, ..home.appearance }
+    .Some(home)
+}

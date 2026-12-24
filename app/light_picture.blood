@@ -45,6 +45,7 @@ pub struct LightPicture {
     pub ready_since: f64 = 0.0
     pub count: u64 = 0
     pub done: bool = true
+    quality: Level = .Medium
     pub part: f64 = 0.0
 }
 
@@ -52,6 +53,13 @@ pub fn LightPicture.new(limits: light.Limits = light.Limits {}) -> LightPicture 
     let renderer = light.Renderer.new(limits)
     let view = renderer.picture_view()
     LightPicture { renderer: move renderer, shown: ShownPicture { view, plan: house.Plan {} }, before: ShownPicture { view, plan: house.Plan {} } }
+}
+
+pub fn LightPicture.set_quality(mut p: LightPicture, level: Level) {
+    if p.quality == level { return }
+    p.quality = level
+    p.renderer.set_quality(match level { .Low => .Fast, .Medium => .Balanced, .High => .Best })
+    p.done = false
 }
 
 pub fn LightPicture.share_with(mut p: LightPicture, helpers: u64) { p.renderer.share_with(helpers) }
@@ -146,7 +154,7 @@ pub fn LightPicture.advance(mut p: LightPicture, budget: f32, time: f64) -> ligh
         p.drawn = p.drawn || renewed
         let held = light.Picture { width: p.shown.image.width, height: p.shown.image.height, pixels: std.mem.take(mut p.shown.image.pixels) }
         p.renderer.exchange_picture(mut held)
-        p.shown.image = canvas.Image { width: held.width, height: held.height, pixels: std.mem.take(mut held.pixels) }
+        p.shown.image = canvas.Image { width: held.width, height: held.height, pixels: std.mem.take(mut held.pixels) }.numbered(p.count, view.picture.scope is .Inside { .. } | .Following { .. })
         p.shown.view = p.renderer.picture_view()
         p.shown.scope = view.picture.scope
     }
@@ -179,7 +187,7 @@ fn ShownPicture.area(p: ShownPicture, view: PictureView) -> house.Rect {
 
 pub fn LightPicture.is_placed(p: LightPicture) -> bool { p.renderer.is_placed() }
 
-pub fn LightPicture.take_image(mut p: LightPicture) -> canvas.Image { std.mem.replace(mut p.shown.image, canvas.Image {}) }
+pub fn LightPicture.take_image(mut p: LightPicture) -> canvas.Image { std.mem.replace(mut p.shown.image, canvas.Image {}).sealed() }
 
 fn ShownPicture.is_ready(p: ShownPicture, view: PictureView) -> bool { p.image.width > 0 && is_same_kind(p.scope, view.picture.scope) }
 
@@ -194,7 +202,7 @@ fn Ui.draw_shown(mut ui: Ui, p: ShownPicture, view: PictureView, opacity: f64 = 
     let r = p.area(view)
     ui.canvas.save()
     ui.canvas.clip_rect(view.area.x, view.area.y, view.area.w, view.area.h)
-    ui.canvas.draw_image(p.image, r.x, r.y, r.w, r.h, opacity)
+    ui.canvas.draw_lent(p.image, r.x, r.y, r.w, r.h, opacity)
     ui.canvas.restore()
 }
 

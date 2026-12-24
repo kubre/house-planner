@@ -82,8 +82,8 @@ fn crossing(packs: [Pack], at: u64, r: Ray, reach: f32) -> Crossing {
     let qz = tx * packs[at].across[1] - ty * packs[at].across[0]
     let v = (dx * qx + dy * qy + dz * qz) * scale
     let distance = (packs[at].up[0] * qx + packs[at].up[1] * qy + packs[at].up[2] * qz) * scale
-    let low = all(-1e-6)
-    let one = all(1.000001)
+    let low = all(-SEAM)
+    let one = all(1.0 + SEAM)
     let inside = (u >= low) & (v >= low) & (u <= one) & (v <= one) & (u + v <= packs[at].limit)
     Crossing { distance, found: (inside & (distance > all(0.0)) & (distance < all(reach))).bitmask() }
 }
@@ -192,13 +192,14 @@ fn Tree.blocks(tree: Tree, shapes: Shapes, r: Ray) -> bool {
 
 struct Shapes {
     skins: Vec<Skin> = []
-    curves: Vec<Curve> = []
+    curves: Vec<Rounding> = []
     leaves: Vec<Leaf> = []
     patterns: Vec<u8> = []
 }
 
 fn Shapes.solid_at(s: Shapes, r: Ray, tag: u32, distance: f32) -> bool {
     if (tag & r.skip) != 0 { return false }
+    if (tag & TINTED_FACE) != 0 { return (r.skip & GLASS_FACE) == 0 || s.is_tint_dark(tag, r.origin.x() + r.direction.x() * distance, r.origin.y() + r.direction.y() * distance) }
     if (tag & LEAF_FACE) == 0 { return true }
     let leaf = s.leaves[s.skins[(tag & FACE_MASK).to_u64()].shape.to_u64()]
     let away = r.origin + r.direction.scaled(distance) - leaf.center
@@ -206,6 +207,11 @@ fn Shapes.solid_at(s: Shapes, r: Ray, tag: u32, distance: f32) -> bool {
     let slope = facing.dot(r.direction)
     if slope * slope < 0.07 * facing.dot(facing) { return false }
     s.leaf_tone(leaf, away) != 0
+}
+
+fn Shapes.is_tint_dark(s: Shapes, tag: u32, a: f32, b: f32) -> bool {
+    let chance = (hash((a.to_bits() >> 1).to_i32(), (b.to_bits() >> 1).to_i32()) & 0xffff).to_f32() / 65536.0
+    chance >= s.skins[(tag & FACE_MASK).to_u64()].flat.luminance()
 }
 
 @overflow(wrap)

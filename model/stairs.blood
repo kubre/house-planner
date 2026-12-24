@@ -1,9 +1,9 @@
 namespace model
 
-const TREAD: Skin = Skin { colour: 0xc08856 }
-const NOSING: Skin = Skin { colour: 0xe7c393 }
-const RAIL: Skin = Skin { colour: 0x38464a }
-const SOFFIT: Skin = Skin { colour: 0xeee3ce }
+const TREAD: Skin = Skin { colour: 0xab6c3c, finish: .Varnish }
+const NOSING: Skin = Skin { colour: 0xe7c393, finish: .Timber }
+const RAIL: Skin = Skin { colour: 0x3d3834, finish: .Brushed }
+const SOFFIT: Skin = Skin { colour: 0xeee3ce, finish: .Plaster }
 
 const STAIR_CUT: f64 = 3.6
 
@@ -11,9 +11,9 @@ const STAIR_CUT: f64 = 3.6
 struct StairSkins { tread: Skin, riser: Skin, edge: Skin, landing: Skin }
 
 fn stair_skins(look: house.Floor) -> StairSkins {
-    if look.flooring == .LightOak { return StairSkins { tread: NOSING, riser: TREAD, edge: TREAD, landing: skin(0xead7bc) } }
+    if look.flooring == .LightOak { return StairSkins { tread: NOSING, riser: TREAD, edge: TREAD, landing: skin(0xead7bc, .Oak) } }
     let tread = floor_skin(look)
-    StairSkins { tread, riser: if look.flooring == .Granite { skin(0xeee8da, .Porcelain) } else { tread.toned(0.88) }, edge: skin(look.colour).toned(0.7), landing: tread }
+    StairSkins { tread, riser: if look.flooring == .Granite { skin(0xeee8da, .Porcelain) } else { tread.toned(0.88) }, edge: tread.toned(0.7), landing: tread }
 }
 
 @derive(Copy)
@@ -28,7 +28,8 @@ fn Builder.balustrade(mut b: Builder, f: Flight, run: house.StairRun) {
     for i in 0..f.steps {
         let foot = f.at_step(run, i, 0.0)
         let end = i == 0 || i == last
-        b.cylinder(foot.x, foot.y, foot.z - 0.11, if end { 0.048 } else { 0.023 }, 3.09, RAIL)
+        let r = if end { 0.048 } else { 0.023 }
+        b.loft([ring(foot.x, foot.y, foot.z - 0.035, r, r), ring(foot.x, foot.y, foot.z + 3.0, r, r)], RAIL, 8)
         if end { b.cylinder(foot.x, foot.y, foot.z, 0.091, 0.065, RAIL) }
     }
     b.tube(f.at_step(run, 0, 2.92), f.at_step(run, last, 2.92), 0.069, RAIL)
@@ -41,7 +42,9 @@ fn Builder.wall_handrail(mut b: Builder, f: Flight, run: house.StairRun, wall: f
     b.tube(f.at_step(run, 0, 2.95), f.at_step(run, last, 2.95), 0.07, TREAD)
     for i in [1i32, last / 2, last - 1] {
         let rail = f.at_step(run, i, 2.88)
-        b.tube(at(wall, rail.y, rail.z - 0.12), rail, 0.024, RAIL)
+        let mount = wall + (rail.x - wall) * 0.19
+        b.tube(at(wall, rail.y, rail.z - 0.12), at(mount, rail.y, rail.z - 0.12), 0.074, RAIL)
+        b.tube(at(mount, rail.y, rail.z - 0.12), rail, 0.029, RAIL)
     }
 }
 
@@ -75,7 +78,11 @@ fn Builder.handrail(mut b: Builder, from: Spot, to: Spot) {
     let count = spacing(length, 0.47)
     for i in 0..count + 1 {
         let part = i.to_f64() / count.to_f64()
-        b.cylinder(from.x + (to.x - from.x) * part, from.y + (to.y - from.y) * part, from.z, if i == 0 || i == count { 0.048 } else { 0.023 }, 3.0, RAIL)
+        let x = from.x + (to.x - from.x) * part
+        let y = from.y + (to.y - from.y) * part
+        let end = i == 0 || i == count
+        b.cylinder(x, y, from.z, if end { 0.048 } else { 0.023 }, 3.0, RAIL)
+        if end { b.cylinder(x, y, from.z, 0.105, 0.071, RAIL) }
     }
     b.tube(at(from.x, from.y, from.z + 3.0), at(to.x, to.y, to.z + 3.0), 0.086, TREAD)
     for rail in [0.93f64, 1.86] { b.tube(at(from.x, from.y, from.z + rail), at(to.x, to.y, to.z + rail), 0.024, RAIL) }
@@ -128,8 +135,11 @@ fn Builder.stair_flight(mut b: Builder, p: house.Plan, s: house.Space, run: hous
             if i == run.risers - 1 { continue }
             let start = if back { y } else { y - run.tread }
             b.block(x, start, height - 0.34, width, run.tread + 0.02, 0.3, SOFFIT)
-            b.block(x, start - 0.037, height - 0.06, width, run.tread + 0.082, 0.082, skins.tread, 0.013)
-            b.block(x + 0.03, if back { start + 0.05 } else { start + run.tread - 0.068 }, height + 0.022, width - 0.06, 0.027, 0.008, skins.edge)
+            let nose = if back { start - 0.037 } else { start + run.tread + 0.045 }
+            let sign = if back { 1.0 } else { -1.0 }
+            b.block(x, start - 0.037, height - 0.06, width, run.tread + 0.082, 0.082, skins.tread)
+            b.tube(at(x, nose, height - 0.019), at(x + width, nose, height - 0.019), 0.041, skins.tread)
+            b.sheet(x + 0.03, nose + sign * 0.106, height + 0.023, width - 0.06, 0.032, skins.edge)
         }
         if steps < 2 { continue }
         for k in 0..2u64 {

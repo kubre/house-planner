@@ -37,7 +37,7 @@ struct Drawing {
 
 pub struct Sheet {
     pub title: str
-    pub ratio: Option<f64> = .None
+    pub scale: Option<str> = .None
     drawings: Vec<Drawing> = []
     tables: Vec<Table> = []
     remarks: Vec<Remark> = []
@@ -49,10 +49,11 @@ pub struct TitleBlock {
     pub date: str
     pub metric: bool
     pub north: Option<f64> = .None
+    paper: Paper = .A3
 }
 
 pub fn title_block(plan: house.Plan, date: str) -> TitleBlock {
-    TitleBlock { project: plan.name.clone(), date: date.clone(), metric: plan.metric, north: if plan.plot.sun.north_set { .Some(plan.plot.sun.north) } else { .None } }
+    TitleBlock { project: plan.name.clone(), date: date.clone(), metric: plan.metric, paper: paper_of(plan), north: if plan.plot.sun.north_set { .Some(plan.plot.sun.north) } else { .None } }
 }
 
 pub fn issue_date() -> str needs { std.sys.Clock } {
@@ -60,9 +61,9 @@ pub fn issue_date() -> str needs { std.sys.Clock } {
     std.time.format_civil(std.time.local(now) ?? std.time.utc(now), "%d %b %Y")
 }
 
-fn scale_text(ratio: f64) -> str { "1:${std.text.fmt_f64_fixed(ratio, 0)}" }
+fn Draft.sheet_scale(d: Draft) -> str { d.paper.scale_text(d.ratio) }
 
-pub fn Sheet.detail(s: Sheet) -> str { if s.ratio is .Some(ratio) { scale_text(ratio) } else { "Table" } }
+pub fn Sheet.detail(s: Sheet) -> str { if s.scale is .Some(scale) { scale.clone() } else { "Table" } }
 
 fn cell(text: str) -> Cell { Cell { text: text.clone() } }
 fn cells(texts: [str]) -> Vec<Cell> { [cell(text) for text in texts] }
@@ -106,7 +107,7 @@ fn Sheet.paint_frame(s: Sheet, mut c: canvas.Canvas, block: TitleBlock, number: 
     for x in [620.0f64, 980.0, 1130.0, 1290.0] { rule(mut c, x, top, x, BORDER.bottom(), BLACK, 0.7) }
     title_cell(mut c, BORDER.x, 584.0, "PROJECT", block.project)
     title_cell(mut c, 620.0, 360.0, "DRAWING", s.title)
-    title_cell(mut c, 980.0, 150.0, "SCALE", if s.ratio is .Some(ratio) { "${scale_text(ratio)} at A3" } else { "Not to scale" })
+    title_cell(mut c, 980.0, 150.0, "SCALE", if s.scale is .Some(scale) { "$scale at ${block.paper.name()}" } else { "Not to scale" })
     title_cell(mut c, 1130.0, 160.0, "DATE", block.date)
     title_cell(mut c, 1290.0, BORDER.right() - 1290.0, "SHEET", if number < 10 { "0$number" } else { "$number" })
     write(mut c, "Concept drawing. An architect and an engineer must check it before you build.", BORDER.x + 10.0, top + 65.0, 10.0, GREY)

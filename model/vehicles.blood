@@ -1,112 +1,375 @@
 namespace model
 
-const BODY: Skin = Skin { colour: 0xf4f1e8, finish: .Enamel }
-const TRIM: Skin = Skin { colour: 0x253037 }
-const TYRE: Skin = Skin { colour: 0x191f22 }
-const ALLOY: Skin = Skin { colour: 0xbbc4c6, finish: .Steel }
+const TRIM: Skin = Skin { colour: 0x20252a, finish: .Plastic }
+const TYRE: Skin = Skin { colour: 0x17191b, finish: .Rubber }
+const ALLOY: Skin = Skin { colour: 0xcbd0d2, finish: .Brushed }
+
+const TRACK: [f64; 9] = [0.0, 0.302, 0.522, 0.666, 0.767, 0.852, 0.945, 0.989, 1.0]
 
 @derive(Copy)
-struct Section { z: f64, radius: f64, front: f64, back: f64, corner: f64 }
-
-const BODY_SECTIONS: [Section; 15] = [
-    Section { z: 0.57, radius: 2.46, front: 6.17, back: 6.28, corner: 0.74 }
-    Section { z: 0.79, radius: 2.64, front: 6.41, back: 6.43, corner: 0.85 }
-    Section { z: 1.07, radius: 2.68, front: 6.49, back: 6.52, corner: 0.78 }
-    Section { z: 1.17, radius: 2.67, front: 6.52, back: 6.53, corner: 0.77 }
-    Section { z: 1.71, radius: 2.73, front: 6.48, back: 6.47, corner: 0.73 }
-    Section { z: 2.04, radius: 2.75, front: 6.34, back: 6.37, corner: 0.69 }
-    Section { z: 2.48, radius: 2.71, front: 6.13, back: 6.28, corner: 0.68 }
-    Section { z: 2.64, radius: 2.65, front: 5.88, back: 6.21, corner: 0.72 }
-    Section { z: 2.79, radius: 2.58, front: 3.94, back: 6.14, corner: 0.61 }
-    Section { z: 2.86, radius: 2.55, front: 3.73, back: 6.12, corner: 0.55 }
-    Section { z: 3.02, radius: 2.49, front: 3.48, back: 6.02, corner: 0.53 }
-    Section { z: 4.38, radius: 2.15, front: 1.64, back: 5.16, corner: 0.51 }
-    Section { z: 4.53, radius: 2.09, front: 1.37, back: 4.95, corner: 0.51 }
-    Section { z: 4.67, radius: 1.99, front: 1.13, back: 4.62, corner: 0.55 }
-    Section { z: 4.76, radius: 1.67, front: 0.69, back: 4.08, corner: 0.44 }
-]
-
-fn Section.outline(s: Section, x: f64, y: f64) -> [Spot; 28] {
-    let points: [Spot; 28] = [at(x, y, s.z); 28]
-    for i in 0..28u64 {
-        let corner = i / 7
-        let step = (if corner % 2 == 0 { i % 7 } else { 6 - i % 7 }).to_f64()
-        let (sine, cosine) = std.f64.sin_cos(step * std.f64.PI / 12.0)
-        let right = corner is 0 | 3
-        let back = corner < 2
-        let across = s.radius - s.corner * (1.0 - cosine)
-        let along = (if back { s.back } else { s.front }) - s.corner * (1.0 - sine)
-        points[i] = at(if right { x + across } else { x - across }, if back { y + along } else { y - along }, s.z)
-    }
-    points
+struct Coachwork {
+    article: house.Article
+    profile: house.CarBody
+    body: Skin
+    x: f64
+    length: f64
+    front: f64
+    rear: f64
+    wheel: f64
+    sill: f64
+    shoulder: f64
+    drop: f64
+    pillar: f64
 }
 
-fn Builder.wheel(mut b: Builder, x: f64, y: f64, side: f64) {
-    let z = 1.017
-    let hub = [
-        Hub { from: -0.62, to: 0.013, radius: 1.03, skin: TYRE }
-        Hub { from: 0.011, to: 0.052, radius: 0.958, skin: skin(0x21272b) }
-        Hub { from: 0.051, to: 0.068, radius: 0.707, skin: ALLOY }
-        Hub { from: 0.067, to: 0.08, radius: 0.609, skin: TRIM }
-        Hub { from: 0.085, to: 0.123, radius: 0.188, skin: ALLOY }
-        Hub { from: 0.122, to: 0.14, radius: 0.098, skin: TRIM }
-    ]
-    for h in hub { b.tube(at(x + side * h.from, y, z), at(x + side * h.to, y, z), h.radius, h.skin) }
-    for i in 0..7u64 {
-        let (s, c) = std.f64.sin_cos(i.to_f64() * 2.0 * std.f64.PI / 7.0)
-        let (q, p) = std.f64.sin_cos(i.to_f64() * 2.0 * std.f64.PI / 7.0 + 0.26)
-        b.tube(at(x + side * 0.097, y + c * 0.16, z + s * 0.16), at(x + side * 0.091, y + p * 0.65, z + q * 0.65), 0.064, ALLOY)
-    }
-    for i in 0..12u64 {
-        let (s, c) = std.f64.sin_cos(i.to_f64() * std.f64.PI / 12.0)
-        let (q, p) = std.f64.sin_cos((i + 1).to_f64() * std.f64.PI / 12.0)
-        b.tube(at(x + side * 0.071, y + 1.094 * c, z + 1.094 * s), at(x + side * 0.071, y + 1.094 * p, z + 1.094 * q), 0.078, TRIM)
-    }
+fn Coachwork.belt(c: Coachwork, y: f64) -> f64 {
+    let nose = (1.0 - y / (c.front + 2.04)).max(0.0)
+    let tail = (1.0 - (c.length - y) / 2.6).max(0.0)
+    c.shoulder - 0.218 + 0.512 * y / c.length - c.drop * nose * nose - 0.226 * tail * tail
 }
 
-@derive(Copy)
-struct Hub { from: f64, to: f64, radius: f64, skin: Skin }
+priv fn Coachwork.width(c: Coachwork, y: f64) -> f64 {
+    let distance = (y - c.front).abs().min((y - c.rear).abs())
+    let flare = (1.0 - distance * distance / 7.56).max(0.0)
+    let taper = (1.0 - y.min(c.length - y) / 2.35).max(0.0)
+    c.x - 0.227 + 0.148 * flare * flare - 0.278 * taper * taper
+}
 
-fn Builder.car(mut b: Builder, x: f64, y: f64) {
-    b.block(x - 2.41, y - 5.84, 0.43, 4.82, 11.68, 0.83, TRIM, 0.71)
-    let below = BODY_SECTIONS[0].outline(x, y)
-    for i in 1..BODY_SECTIONS.len() {
-        let above = BODY_SECTIONS[i].outline(x, y)
-        let s = match i { 11 => skin(0x2d404a, .Glazed), 1 | 3 | 10 | 12 => TRIM, _ => BODY }
-        for k in 0..28u64 { b.panel(below[k], below[(k + 1) % 28], above[(k + 1) % 28], above[k], s) }
-        below = above
-    }
-    b.block(x - 1.67, y - 0.69, 4.73, 3.34, 4.77, 0.031, BODY, 0.44)
-    b.block(x - 2.08, y + 4.64, 4.465, 4.16, 0.86, 0.119, BODY, 0.22)
-    b.block(x - 1.12, y + 5.452, 4.41, 2.24, 0.022, 0.075, skin(0x993629), 0.011)
-    b.block(x - 1.73, y - 6.51, 1.41, 3.46, 0.18, 0.66, TRIM, 0.07)
-    for i in 0..4u64 { b.block(x - 1.68, y - 6.54, 1.45 + i.to_f64() * 0.15, 3.36, 0.07, 0.034, skin(0x495559)) }
-    b.block(x - 0.87, y - 6.57, 1.2, 1.74, 0.083, 0.4, skin(0xf3efe0), 0.031)
-    b.block(x - 1.94, y + 6.353, 2.25, 3.88, 0.059, 0.256, TRIM, 0.024)
-    b.block(x - 0.911, y + 6.46, 1.36, 1.822, 0.077, 0.535, skin(0x57616a), 0.03)
-    b.block(x - 0.82, y + 6.534, 1.43, 1.64, 0.043, 0.392, skin(0xece8d7), 0.021)
-    for i in [-1.0f64, 1.0] {
-        let side = x + i * 2.75
-        b.wheel(side, y - 4.05, i)
-        b.wheel(side, y + 4.2, i)
-        for k in 0..2u64 {
-            let door = y - 0.105 + 3.45 * k.to_f64()
-            b.tube(at(side, door, 2.56), at(side, door + 0.52, 2.56), 0.042, skin(0xa5aaa8))
-            let post = y + 0.61 + k.to_f64() * 4.0
-            b.panel(at(x + i * 2.505, post, 3.0), at(x + i * 2.505, post + i * 0.227, 3.0), at(x + i * 2.16, post + i * 0.227 - 0.18, 4.39), at(x + i * 2.16, post - 0.18, 4.39), TRIM)
+const BAND: [f64; 11] = [0.0, 0.084, 0.145, 0.231, 0.405, 0.528, 0.663, 0.758, 0.806, 0.918, 1.0]
+const INSET: [f64; 11] = [0.174, 0.082, 0.064, 0.136, 0.103, 0.069, 0.048, 0.032, 0.0, 0.036, 0.181]
+const BLACK_GLASS: Skin = Skin { colour: 0x12191f, finish: .Glazed }
+const RUNNING_LIGHT: Skin = Skin { colour: 0xdff6ff, finish: .Lamp }
+const BRAKE_LIGHT: Skin = Skin { colour: 0xf32320, finish: .Glazed }
+
+priv fn Coachwork.trim(c: Coachwork, rear: bool, col: u64, row: u64) -> Skin {
+    let a = c.article
+    if row == 1 { return TRIM }
+    if rear {
+        let upright = a is .Pickup | .CargoVan | .Minivan
+        let continuous = a is .Sedan | .Suv | .Coupe
+        if upright {
+            if col == 7 && row >= 5 && row <= 9 { return BRAKE_LIGHT }
+            if col == 6 && row >= 5 && row <= 9 { return skin(0x6b1723, .Glazed) }
+        } else {
+            if row == 8 && (col >= 4 || continuous) { return BRAKE_LIGHT }
+            if row == 7 && (col >= 4 || continuous) { return skin(0x551826, .Glazed) }
         }
-        b.tube(at(side, y - 2.95, 0.83), at(side, y + 3.1, 0.83), 0.066, TRIM)
-        b.tube(at(x + i * 2.45, y - 2.54, 2.98), at(x + i * 2.74, y - 2.52, 3.22), 0.081, TRIM)
-        b.ball(x + i * 2.71, y - 2.55, 3.278, 0.29, 0.19, 0.122, TRIM, 12)
-        b.ball(x + i * 2.71, y - 2.57, 3.341, 0.29, 0.19, 0.099, skin(BODY.colour), 12)
-        let lamp = x + (if i < 0.0 { -2.485 } else { 1.11 })
-        b.block(lamp, y - 6.426, 2.06, 1.375, 0.55, 0.337, TRIM, 0.16)
-        b.block(lamp + 0.093, y - 6.445, 2.18, 1.18, 0.209, 0.13, skin(0xebf5f5), 0.083)
-        b.block(lamp, y + 5.88, 2.169, 1.375, 0.548, 0.465, skin(0x6e2121), 0.154)
-        b.block(lamp + 0.052, y + 6.178, 2.38, 1.271, 0.263, 0.151, skin(0xdc3e31), 0.101)
-        b.block(lamp + 0.078, y + 6.29, 2.236, 1.203, 0.152, 0.072, skin(0xe8946c), 0.046)
-        b.block(x + i * 1.91 - 0.246, y + 6.517, 1.03, 0.492, 0.039, 0.091, skin(0xba4632))
+        if row == 3 && col is 5 | 6 { return skin(0xb12127, .Glazed) }
+        if row == 2 || row == 3 && col <= 3 { return TRIM }
+    } else {
+        let pickup = a is .Pickup | .CargoVan
+        let suv = a == .Suv
+        if row == 8 && col >= 3 || col == 8 && (pickup && row >= 6 && row <= 7 || suv && row == 7) { return RUNNING_LIGHT }
+        if row == 7 && col >= 3 || pickup && row == 6 && col == 7 { return BLACK_GLASS }
+        if col <= 2 && row >= 3 && row <= 5 { return TYRE }
+        if col == 6 && row >= 3 && row <= 4 { return TRIM }
+        if pickup && col <= 2 && row >= 6 && row <= 8 { return if row == 8 { GRAPHITE } else { BLACK_GLASS } }
+        if row == 7 && (suv || a == .Minivan) { return BLACK_GLASS }
+        if row == 8 && a is .CityCar | .Minivan { return RIM }
     }
-    b.block(x - 0.18, y + 6.4, 2.23, 0.36, 0.066, 0.216, ALLOY, 0.025)
-    b.tube(at(x - 0.68, y + 6.058, 3.091), at(x + 0.64, y + 5.95, 3.209), 0.026, TRIM)
+    c.body
+}
+
+priv fn Coachwork.end_point(c: Coachwork, rear: bool, col: u64, row: u64) -> Spot {
+    let t = TRACK[col]
+    let y = if rear { c.length - 0.82 } else { 0.82 }
+    let h = BAND[row]
+    if row == 7 || row == 8 {
+        let bow = [0.0f64, 0.0, -0.019, -0.011, -0.009, -0.004, 0.018, 0.029, 0.0][col]
+        h += if rear { bow * 0.727 } else if c.article is .Pickup | .Minivan { bow * 0.424 } else { bow }
+        if row == 7 && col >= 3 && col < 8 { h += 0.014 }
+    }
+    let offset = [0.211f64, 0.052, 0.099, 0.131, 0.174, 0.103, 0.054, 0.116, 0.109, 0.159, 0.325][row]
+    let round = [0.0f64, 0.026, 0.084, 0.176, 0.274, 0.448, 0.613, 0.793, 1.0][col]
+    let recess = if col <= 1 && (if rear { row is 3 | 4 | 5 } else { row is 2 | 3 | 4 }) { 0.134 } else { 0.0 }
+    let inset = recess + (if rear { offset * 0.84 } else { offset + c.drop * h * h * 0.46 })
+    let distance = inset + (0.82 - inset) * round
+    let sweep = if rear { 0.119 } else if c.article == .Pickup { 0.158 } else { 0.286 }
+    let centre = if rear { 0.096 } else { 0.037 - c.drop * 0.31 }
+    let rise = centre * (1.0 - t * t) * h * h + sweep * (t * t - 1.0) * h * (1.0 - h) * 3.15
+    let corner = if col == 2 && row <= 5 { (0.524 - h) * 0.739 } else if col == 5 && row <= 5 { (h - 0.16) * 0.321 } else { 0.0 }
+    at(t * (c.width(y) - INSET[row]) + corner, if rear { c.length - distance } else { distance },
+        c.sill + (c.belt(y) - c.sill) * h + rise)
+}
+
+priv fn Builder.bumper(mut b: Builder, c: Coachwork, side: f64, rear: bool) {
+    let sign = if rear { -1.0 } else { 1.0 }
+    let grid: Vec<Vertex> = Vec.with_capacity(99)
+    for i in 0..9u64 {
+        for j in 0..11u64 {
+            let p = c.end_point(rear, i, j)
+            grid.push(vertex(b.at.put(c.x + side * p.x, p.y, p.z), c.trim(rear, i, j)))
+        }
+    }
+    b.surface(mut grid, 11)
+    let start = if rear { c.length - 0.82 } else { 0.82 }
+    let z = c.belt(start)
+    let width = c.width(start) - INSET[10]
+    let last = b.at.put(c.x, start, z + 0.079)
+    for i in 1..9u64 {
+        let t = TRACK[i]
+        let to = b.at.put(c.x + side * width * t, start, z + 0.079 * (1.0 - t))
+        let a = grid[i * 11 - 1].point
+        let d = grid[i * 11 + 10].point
+        if i == 8 { b.mesh.triangle(a, d, last, b.paint(c.body)) }
+        else { b.mesh.quad(a, d, to, last, b.paint(c.body)) }
+        let line = b.at.along(0.0, 0.024 * sign)
+        let up = light.vec3(0.0, 0.0, 0.012)
+        b.mesh.quad(a + up, d + up, d + up + line, a + up + line, b.paint(TRIM))
+        last = to
+    }
+    if !rear {
+        let forward = b.at.along(0.025 * side, -0.024)
+        for col in 3..7u64 {
+            let a = grid[col * 11 - 5].point
+            let d = grid[col * 11 + 6].point
+            let low = a.mix(d, 0.15) + forward
+            let high = a.mix(d, 0.837) + forward
+            let lift = (grid[col * 11 + 7].point - d).scaled(0.419)
+            b.mesh.quad(low + lift.scaled(0.45), high + lift.scaled(0.45), high + lift, low + lift, b.paint(RIM))
+        }
+    } else {
+        let width = b.at.along(0.037 * side, 0.0)
+        let shift = b.at.along(0.0, 0.017)
+        for i in 3..10u64 {
+            let a = grid[33 + i].point + shift
+            let d = grid[34 + i].point + shift
+            b.mesh.quad(a, a + width, d + width, d, b.paint(TRIM))
+        }
+        for i in 0..3u64 {
+            let a = grid[i * 11 + 3].point + shift
+            let d = grid[i * 11 + 14].point + shift
+            b.face(a, d - a, light.vec3(0.0, 0.0, 0.028), b.paint(TRIM))
+        }
+    }
+}
+
+priv fn Builder.plate(mut b: Builder, c: Coachwork, rear: bool) {
+    let z = c.end_point(rear, 0, if rear { 4 } else { 3 }).z + (if rear { 0.0 } else { 0.095 })
+    let y = if rear { c.length - 0.304 } else { 0.127 }
+    b.block(c.x - 0.771, y, z - 0.196, 1.542, 0.177, 0.392, TRIM)
+    b.block(c.x - 0.687, if rear { c.length - 0.132 } else { 0.099 }, z - 0.162, 1.374, 0.033, 0.324, WHITE)
+    if rear { return }
+    let tall = c.article is .Pickup | .CargoVan
+    for j in 0..(if tall { 4u64 } else { 1u64 }) {
+        let p = c.end_point(false, 0, 4 + j)
+        let q = c.end_point(false, 2, 4 + j)
+        for side in [-1.0f64, 1.0] {
+            let edge = c.x + side * q.x
+            b.panel(at(c.x, p.y - 0.035, p.z), at(edge, q.y - 0.035, q.z), at(edge, q.y - 0.035, q.z + 0.033), at(c.x, p.y - 0.035, p.z + 0.033), if tall { RIM } else { GRAPHITE })
+        }
+    }
+}
+
+priv fn Builder.bodywork(mut b: Builder, c: Coachwork, side: f64) {
+    let grid: Vec<Vertex> = Vec.with_capacity(418)
+    let deck: Vec<Vertex> = Vec.with_capacity(190)
+    let stations: Vec<house.Point> = Vec.with_capacity(38)
+    stations.push(house.point(0.82, c.sill))
+    let first = c.front + c.wheel + 0.251
+    let last = if c.article == .Pickup { c.length * 0.642 } else { c.rear - c.wheel - 0.242 }
+    let single = c.article == .Coupe
+    let cladding = c.article is .Pickup | .Suv
+    let gap = c.wheel + (if cladding { 0.151 } else { 0.104 })
+    for axle in [c.front, c.rear] {
+        stations.push(house.point(axle - gap - 0.04, c.sill))
+        for i in 0..13u64 {
+            let (s, t) = std.f64.sin_cos(std.f64.PI * i.to_f64() / 12.0)
+            stations.push(house.point(axle - gap * t, c.wheel + gap * s))
+        }
+        stations.push(house.point(axle + gap + 0.04, c.sill))
+        if axle == c.front {
+            for y in [first, c.pillar, last] {
+                if single && y == last { continue }
+                stations.push(house.point(y, c.sill))
+                stations.push(house.point(y + 0.027, c.sill))
+            }
+        }
+    }
+    stations.push(house.point(c.length - 0.82, c.sill))
+    let front = c.length * c.profile.windshield
+    let back = c.length * c.profile.rear_window
+    for i in 0..stations.len() {
+        let s = stations[i]
+        let y = s.x
+        let bottom = s.y
+        let seam = y == first + 0.027 || y == c.pillar + 0.027 || (!single && y == last + 0.027)
+        let arch = ((bottom - c.sill) / (c.wheel * 2.0 - c.sill)).min(1.0)
+        let belt = c.belt(y)
+        let width = c.width(y)
+        let end = i == 0 || i + 1 == stations.len()
+        let rear_door = if !single && y >= last { ((c.rear - y) / (c.rear - last)).max(0.0) } else { 0.0 }
+        let sweep = if c.article is .Pickup | .CargoVan { 0.0 } else { 0.673 * rear_door }
+        let scallop = (1.0 - ((y - c.length * 0.497) / (c.length * 0.211)).abs()).max(0.0)
+        for j in 0..11u64 {
+            let h = BAND[j]
+            let inset = INSET[j] * (1.0 - arch * (1.0 - h))
+            let recess = if j is 3 | 4 | 5 { scallop * (0.141 - h * 0.129) } else { 0.0 }
+            let arch_lip = (1.0 - h * 2.64).max(0.0)
+            let x = if j == 0 && bottom > c.sill { c.x - 0.051 } else { width - inset - recess + arch_lip * arch * 0.048 }
+            let z = bottom + (belt - bottom) * h + scallop * (if j is 2 | 3 { 0.046 } else { 0.0 })
+            let material = if j == 1 || seam && j >= 2 || cladding && j == 2 && arch < 0.08 { TRIM } else { c.body }
+            grid.push(vertex(b.at.put(c.x + side * x, y + sweep * h * h, z), material))
+        }
+        let edge = grid[i * 11 + 10].point
+        let cabin = y > front + 0.35 && y < back - 0.29
+        let bonnet = y <= front + 0.45
+        let height = if end { 0.079 } else if cabin { -0.091 } else { 0.132 }
+        let centre = b.at.put(c.x, y, belt + height)
+        for j in 0..5u64 {
+            let t = [0.0f32, 0.54, 0.781, 0.792, 1.0][j]
+            let rib = if end || cabin { 0.0 } else { [0.0f32, -0.041, 0.079, 0.079, 0.0][j] }
+            let point = centre.mix(edge, t) + light.vec3(0.0, 0.0, rib)
+            let colour = if j == 3 && bonnet { TRIM } else if cabin && j < 4 { TYRE } else { c.body }
+            deck.push(vertex(point, colour))
+        }
+    }
+    b.surface(mut grid, 11)
+    b.surface(mut deck, 5)
+    let inward = b.at.along(-side * 0.896, 0.0)
+    for i in 1..stations.len() {
+        let p = grid[(i - 1) * 11].point
+        let q = grid[i * 11].point
+        b.mesh.quad(p, q, q + inward, p + inward, b.paint(TYRE))
+        if stations[i].y == c.sill && stations[i - 1].y == c.sill { continue }
+        let axle = if stations[i].x < c.length * 0.5 { c.front } else { c.rear }
+        let hub = b.at.put(c.x + side * (c.x - 0.051), axle, c.wheel)
+        let scale = ((if cladding { 0.146 } else { 0.094 }) / gap).to_f32()
+        let a = if stations[i - 1].y == c.sill { p } else { p + (p - hub).scaled(scale) }
+        let t = if stations[i].y == c.sill { q } else { q + (q - hub).scaled(scale) }
+        let paint = b.paint(if cladding { TRIM } else { c.body })
+        if stations[i].y == c.sill { b.mesh.triangle(p, q, a, paint) }
+        else if stations[i - 1].y == c.sill { b.mesh.triangle(p, q, t, paint) }
+        else { b.mesh.quad(p, q, t, a, paint) }
+        let depth = b.at.along(-side * 0.141, 0.0)
+        b.mesh.quad(a, t, t + depth, a + depth, paint)
+    }
+    if c.article == .CargoVan {
+        let start = c.front + gap + 0.082
+        let end = c.rear - gap - 0.082
+        let x = c.x + side * (c.x - 0.312)
+        b.block(x - 0.088, start, c.sill + 0.514, 0.176, end - start, 0.234, TRIM)
+        b.block(x - 0.231, c.pillar, c.sill - 0.092, 0.462, last - c.pillar, 0.157, TRIM)
+        b.block(x - 0.173, c.pillar + 0.043, c.sill + 0.062, 0.349, last - c.pillar - 0.086, 0.037, GRAPHITE)
+    }
+    if c.article == .Minivan {
+        let rail = b.at.put(c.x + side * c.width(last), last, c.belt(last) - 0.36)
+        for k in 0..10u64 {
+            let y = last + (c.length - 1.22 - last) * (k + 1).to_f64() * 0.1
+            let next = b.at.put(c.x + side * (c.width(y) + 0.012), y, c.belt(y) - 0.36)
+            b.face(rail, next - rail, light.vec3(0.0, 0.0, 0.054), b.paint(TRIM))
+            rail = next
+        }
+    }
+    let handle = if c.article is .Minivan | .CargoVan { c.pillar + 0.442 } else { last - 0.377 }
+    for y in [c.pillar - 0.544, handle] {
+        if single && y == handle { continue }
+        let x = c.x + side * (c.width(y) - 0.016)
+        let z = c.belt(y) - 0.414
+        b.block(x - 0.033, y - 0.258, z, 0.066, 0.516, 0.086, TRIM)
+        b.block(x - 0.038, y - 0.207, z + 0.023, 0.076, 0.414, 0.055, RIM)
+    }
+}
+
+fn Builder.parking_lines(mut b: Builder, set: house.Fittings) {
+    let r = set.clear.inset(0.11)
+    let stripe = skin(0xeae6d8, .Concrete)
+    let split = if set.setup == .TwoCars { r.mid_x() } else if set.setup == .CarAndBike { r.right() - 3.56 } else { r.right() }
+    b.sheet(r.x, r.y, 0.014, r.w, 0.113, stripe)
+    for x in [r.x, r.right() - 0.113] { b.sheet(x, r.y + 0.113, 0.014, 0.113, r.h - 0.113, stripe) }
+    if split < r.right() { b.sheet(split - 0.056, r.y + 0.113, 0.014, 0.113, r.h - 0.113, stripe) }
+}
+
+fn Builder.wheel_stop(mut b: Builder, c: Coachwork) {
+    let height = 0.321
+    let y = c.front - (height * (2.0 * c.wheel - height)).sqrt() - 0.48
+    let half = c.x - 0.143
+    let marker = skin(0xe9ba60, .Rubber)
+    let length = b.at.along(2.0 * half, 0.0)
+    let ends = [b.at.put(c.x - half, y, 0.012), b.at.put(c.x - half, y + 0.078, height),
+        b.at.put(c.x - half, y + 0.386, height), b.at.put(c.x - half, y + 0.464, 0.012)]
+    let rubber = b.paint(RUBBER)
+    for i in 0..3u64 { b.face(ends[i], length, ends[i + 1] - ends[i], rubber) }
+    for offset in [light.vec3(0.0, 0.0, 0.0), length] {
+        b.mesh.quad(ends[0] + offset, ends[1] + offset, ends[2] + offset, ends[3] + offset, rubber)
+    }
+    for outer in [c.x - half + 0.214, c.x + half - 0.635] {
+        b.face(b.at.put(outer, y + 0.006, 0.052), b.at.along(0.421, 0.0), b.at.along(0.0, 0.069) + light.vec3(0.0, 0.0, 0.272), b.paint(marker))
+        b.sheet(outer, y + 0.081, 0.324, 0.421, 0.298, marker)
+    }
+}
+
+fn Builder.car(mut b: Builder, article: house.Article, x: f64, d: f64, palette: Option<house.Palette>, parking: bool) {
+    let standard = article.car_body()
+    let p = match article {
+        .Suv => house.CarBody { height: house.mm(1680.0), shoulder: 3.583, wheel: house.mm(409.0), roof_start: 0.41, roof_end: 0.866, rear_window: 0.948, ..standard }
+        .Pickup => house.CarBody { wheel: house.mm(446.0), shoulder: 3.932, windshield: 0.238, roof_start: 0.385, ..standard }
+        .Minivan => house.CarBody { height: 5.96, shoulder: 3.386, wheel: 1.274, windshield: 0.146, roof_start: 0.341, roof_end: 0.891, rear_window: 0.951, ..standard }
+        .Sedan => house.CarBody { wheel: 1.175, shoulder: 3.147, windshield: 0.245, roof_start: 0.438, roof_end: 0.651, rear_window: 0.894, ..standard }
+        .Coupe => house.CarBody { shoulder: 2.874, roof_start: 0.471, roof_end: 0.692, ..standard }
+        _ => standard
+    }
+    let wheel = p.wheel.max(1.066)
+    let truck = article == .Pickup
+    let tall = article is .Pickup | .Suv | .CargoVan
+    let body = skin(p.colour(palette), .CarPaint).toned(if palette is .Some(_) { 1.0 } else if article is .Pickup | .CityCar | .Suv { 0.823 } else { 0.923 })
+    let c = Coachwork {
+        article, profile: p, body, x, length: d, wheel, shoulder: p.shoulder
+        front: (d * (if article is .CargoVan | .Suv | .Minivan { 0.16 } else if truck { 0.151 } else { 0.166 })).max(wheel + 1.07)
+        rear: d - (d * (if truck { 0.213 } else if article == .Suv { 0.151 } else if article == .Sedan { 0.211 } else { 0.172 })).max(wheel + 1.07)
+        sill: if truck { 0.924 } else if article == .Suv { 0.794 } else if tall { 0.809 } else if article == .Coupe { 0.435 } else { 0.552 }
+        drop: if truck { 0.414 } else if article == .Minivan { 0.768 } else if tall { 0.572 } else if article == .Coupe { 0.674 } else { 0.596 }
+        pillar: d * (match article { .CargoVan => 0.366, .Pickup => 0.452, .Coupe => 0.634, _ => 0.537 })
+    }
+    if parking { b.wheel_stop(c) }
+    let clearance = if article == .Suv { house.mm(220.0) } else { c.sill - 0.086 }
+    b.block(1.042, 0.45, clearance, 2.0 * (x - 1.042), d - 0.9, 1.22, TYRE)
+    for y in [c.front, c.rear] {
+        b.block(0.937, y - wheel, wheel, 2.0 * (x - 0.937), 2.0 * wheel, wheel + 0.131, TYRE)
+    }
+    for side in [-1.0f64, 1.0] {
+        b.bumper(c, side, false)
+        b.bumper(c, side, true)
+        b.bodywork(c, side)
+        b.cabin(c, side)
+        for y in [c.front, c.rear] { b.wheel(x + side * (x - 0.062), y, side, wheel) }
+        if article is .Suv | .Minivan {
+            let grid: Vec<Vertex> = Vec.with_capacity(32)
+            for i in 1..9u64 {
+                let a = c.roof(i, 3)
+                let rail = x + side * a.x
+                let h = if i is 1 | 8 { 0.013 } else { 0.105 }
+                grid.push(vertex(b.at.put(rail - 0.063, a.y, a.z - 0.045), TRIM))
+                grid.push(vertex(b.at.put(rail - 0.041, a.y, a.z + h), ALLOY))
+                grid.push(vertex(b.at.put(rail + 0.041, a.y, a.z + h), ALLOY))
+                grid.push(vertex(b.at.put(rail + 0.063, a.y, a.z - 0.063), TRIM))
+            }
+            b.surface(mut grid, 4)
+        }
+    }
+    if article == .CargoVan {
+        let previous = c.end_point(true, 0, 0)
+        for i in 1..18u64 {
+            let q = if i <= 10 { c.end_point(true, 0, i) } else { c.canopy(true, i - 10, 0.0) }
+            b.panel(at(x - 0.018, previous.y + 0.013, previous.z), at(x + 0.018, previous.y + 0.013, previous.z),
+                at(x + 0.018, q.y + 0.013, q.z), at(x - 0.018, q.y + 0.013, q.z), TRIM)
+            previous = q
+        }
+        b.front_panel(x + 0.137, d - 0.432, p.shoulder + 0.242, 0.146, 0.131, 0.624, TRIM)
+    }
+    if truck {
+        let start = d * p.rear_window
+        let bed = d - start - 0.742
+        let top = c.belt(d - 1.4) + 0.084
+        b.block(0.577, start, top - 0.088, 2.0 * x - 1.154, bed, 0.104, TYRE)
+        for edge in [0.394f64, 2.0 * x - 0.637] {
+            b.block(edge, start, top - 0.268, 0.243, bed, 0.321, body, 0.061)
+        }
+        b.block(0.435, d - 0.934, top - 0.252, 2.0 * x - 0.87, 0.262, 0.304, body, 0.071)
+        b.block(x - 0.364, d - 0.145, top - 0.914, 0.728, 0.084, 0.147, TRIM)
+        for j in 1..9u64 { b.block(0.64 + j.to_f64() * (x - 0.64) * 0.222, start, top + 0.015, 0.047, bed - 0.178, 0.028, TRIM) }
+    }
+    b.plate(c, false)
+    b.plate(c, true)
+    b.interior(c)
 }

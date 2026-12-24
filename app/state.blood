@@ -20,6 +20,8 @@ pub struct Design {
     pub floor: i32 = 0
     pub selected: Option<i32> = .None
     pub camera: Camera = Camera {}
+    pub focus: Option<house.Rect> = .None
+    pub focus_room: Option<i32> = .None
     pub past: Vec<Moment> = []
     pub future: Vec<Moment> = []
 }
@@ -28,7 +30,7 @@ pub struct Design {
 pub enum Tool {
     Select
     Pan
-    Place(house.Kind)
+    Place(house.RoomTemplate)
     Draw
     Link(i32)
     Swap(i32)
@@ -73,8 +75,8 @@ pub enum Hold {
     MoveRoom
     MoveDoor(u64)
     ResizeRoom(Grip)
-    DrawRoom(house.Kind)
-    NewRoom(house.Kind)
+    DrawRoom(house.RoomTemplate)
+    NewRoom(house.RoomTemplate)
     PlotWidth(house.Side)
     PlotDepth(house.Side)
     Notch
@@ -106,6 +108,7 @@ pub struct Drag {
     pub ghost: Option<house.Rect> = .None
     pub onto: Option<i32> = .None
     pub refusal: Option<Refusal> = .None
+    pub corner: Option<house.Point> = .None
 }
 
 @derive(Copy, Eq)
@@ -117,6 +120,8 @@ pub enum Field {
     NotchWidth
     NotchDepth
     Limit(rules.Limit)
+    Own(house.OwnRule)
+    RulesName
     RoomWidth
     RoomDepth
     RoomArea
@@ -162,12 +167,29 @@ pub struct Preferences {
     pub equal_gaps: bool = false
     pub limits: bool = false
     pub silent: bool = false
-    pub room_actions: bool = false
     pub floor_actions: bool = false
+    pub appearance: Appearance = .Automatic
+    pub scheme: Scheme = .Ink
+    pub wording: Option<house.Wording> = .None
+    pub size: i32 = 100
+    pub rendered: bool = true
+    pub fix_marks: bool = true
+    pub wall_snap: bool = true
+    pub corner_snap: bool = true
+    pub snap_reach: Level = .Medium
+    pub drag_step: Level = .High
+    pub quality: Level = .Medium
+    pub walk_pace: Level = .Medium
+    pub look_pace: Level = .Medium
+    pub view: Level = .Medium
+    pub inverted_look: bool = false
 }
 
 @derive(Copy, Eq, std.Enum)
 pub enum Sound { Step, Place, Done, Stop }
+
+@derive(Copy, Eq)
+pub enum OpenedFile { Plan, Rules }
 
 @derive(Copy, Eq)
 pub enum Draft { Saved, Unsaved, Unavailable }
@@ -184,7 +206,6 @@ pub struct App {
     pub edge: Option<EdgePick> = .None
     pub edge_anchor: house.Point = house.Point {}
     pub added: Option<i32> = .None
-    pub all_floors: bool = false
     pub alternative: i32 = 0
     pub layouts: Layouts = Layouts {}
     pub derived: Derived = Derived {}
@@ -210,6 +231,7 @@ pub struct App {
     pub entry: Option<Entry> = .None
     pub message: Option<Message> = .None
     pub preferences: Preferences = Preferences {}
+    pub night: bool = false
     pub width: f64 = 1280.0
     pub height: f64 = 800.0
     pub touch: bool = false
@@ -225,7 +247,10 @@ pub struct App {
     pub draft: Draft = .Unsaved
     pub session_due: Option<f64> = .None
     pub kept: bool = false
-    pub opening: bool = false
+    pub opening: Option<OpenedFile> = .None
+    pub own_rules: OwnRules = OwnRules {}
+    pub settings_view: SettingsView = SettingsView {}
+    pub size: f64 = 1.0
 }
 
 pub fn Design.room(d: Design) -> Option<u64> {

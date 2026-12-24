@@ -5,10 +5,17 @@ enum HomeStyle { Grove, Hearth, Loft }
 
 fn HomeOptions.style(o: HomeOptions) -> HomeStyle { match o.variant % 3 { 0 => .Grove, 1 => .Hearth, _ => .Loft } }
 
-fn Appearance.styled(a: Appearance, style: HomeStyle) -> Appearance {
+fn Appearance.styled(a: Appearance, style: HomeStyle, locale: Locale) -> Appearance {
+    if locale == .NorthAmerica {
+        return match style {
+            .Grove => Appearance { finish: .Ivory, roof: .Gable, cladding: .Siding, cover: .Shingles, ..a }
+            .Hearth => Appearance { finish: .Sandstone, roof: .Hip, cladding: .FiredBrick, cover: .Shingles, ..a }
+            .Loft => Appearance { finish: .Slate, roof: .Gable, cladding: .Siding, cover: .Shingles, ..a }
+        }
+    }
     match style {
-        .Grove => Appearance { finish: .Ivory, roof: .Hip, cladding: .Wood, cover: .Copper, ..a }
-        .Hearth => Appearance { finish: .Sandstone, roof: .Flat, cladding: .FiredBrick, cover: .Matching, ..a }
+        .Grove => Appearance { finish: .Ivory, roof: .Hip, cladding: .Wood, cover: .Matching, ..a }
+        .Hearth => Appearance { finish: .Sandstone, roof: if locale == .India { .Flat } else { .Gable }, cladding: .FiredBrick, cover: .Matching, ..a }
         .Loft => Appearance { finish: .Slate, roof: .SingleSlope, cladding: .Limestone, cover: .Zinc, ..a }
     }
 }
@@ -16,8 +23,8 @@ fn Appearance.styled(a: Appearance, style: HomeStyle) -> Appearance {
 fn Plan.suggest_exterior(mut p: Plan, source: Plan) {
     let plain = Appearance { finish: .Ivory, roof: .Flat, cladding: .Wood, cover: .Matching, ..p.appearance }
     let unchanged = (source.spaces.is_empty() && source.appearance == plain)
-        || (source.mode == .FitToLand && source.appearance == plain.styled(source.requirements.style()))
-    if unchanged { p.appearance = plain.styled(p.requirements.style()) }
+        || (source.mode == .FitToLand && source.appearance == plain.styled(source.requirements.style(), source.locale()))
+    if unchanged { p.appearance = plain.styled(p.requirements.style(), p.locale()) }
 }
 
 fn Rect.garden_setup(r: Rect, style: HomeStyle, second: bool) -> Setup {
@@ -85,10 +92,10 @@ fn Space.suggested_decor(room: Space, style: HomeStyle, locale: Locale, second_g
     if kind == .Garden { d.setup = r.garden_setup(style, second_garden) }
     if kind == .Parking && style == .Loft && Setup.CarAndBike.fits_either_way(r) { d.setup = .CarAndBike }
     if kind.is_deck() { d.setup = r.deck_setup(style) }
-    if kind is .Garden | .Parking | .Balcony | .Terrace { return d }
+    if kind is .Garden | .Parking | .Garage | .Balcony | .Terrace { return d }
     let shared = kind is .Hall | .Kitchen | .Office
     let palette: Palette = match style {
-        .Grove => if shared { .Sage } else { .Natural }
+        .Grove => if kind == .Office { .Walnut } else { .Natural }
         .Hearth => if shared { .Terracotta } else { .Walnut }
         .Loft => if shared { .Indigo } else { .Graphite }
     }

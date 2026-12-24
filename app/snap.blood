@@ -29,10 +29,44 @@ pub fn Grip.pulled(g: Grip, r: house.Rect, dx: f64, dy: f64) -> house.Rect {
 
 fn Grip.is_whole(g: Grip) -> bool { g.across == 0 && g.down == 0 }
 
-pub fn snapped_to_walls(r: house.Rect, plan: house.Plan, floor: i32, except: i32, grip: Grip, scale: f64) -> house.Rect {
-    let reach = (7.0 / scale).min(1.25)
-    let held = grip.held(r)
+struct Snapped { bounds: house.Rect, corner: Option<house.Point> = .None }
+
+fn Grip.corners(g: Grip, r: house.Rect) -> Vec<house.Point> {
+    let corners: Vec<house.Point> = []
+    if (g.across == 0) != (g.down == 0) { return corners }
+    for down in [-1i32, 1] { for across in [-1i32, 1] {
+        if !g.is_whole() && (across != g.across || down != g.down) { continue }
+        corners.push(house.point(if across > 0 { r.right() } else { r.x }, if down > 0 { r.bottom() } else { r.y }))
+    } }
+    corners
+}
+
+fn corner_shift(held: [house.Point], r: house.Rect, reach: f64, mut best: Option<house.Point>, mut met: Option<house.Point>) {
+    for corner in held { for y in [r.y, r.bottom()] { for x in [r.x, r.right()] {
+        let shift = house.point(x - corner.x, y - corner.y)
+        let size = shift.x.hypot(shift.y)
+        if size > reach || best is .Some(nearer) && nearer.x.hypot(nearer.y) <= size { continue }
+        best = .Some(shift)
+        met = .Some(house.point(x, y))
+    } } }
+}
+
+fn App.snapped_to_rooms(app: App, r: house.Rect, plan: house.Plan, except: i32, grip: Grip, scale: f64) -> Snapped {
+    let p = app.preferences
+    let pull = match p.snap_reach { .Low => 4.0, .Medium => 7.0, .High => 12.0 }
+    let reach = (pull / scale).min(1.25)
+    let floor = app.design.floor
     let bounds = plan.plot.placement_bounds()
+    if p.corner_snap {
+        let held = grip.corners(r)
+        let shift: Option<house.Point> = .None
+        let met: Option<house.Point> = .None
+        corner_shift(held, bounds, reach * 1.5, mut shift, mut met)
+        for room in plan.spaces { if room.id != except && room.floor == floor { corner_shift(held, room.bounds, reach * 1.5, mut shift, mut met) } }
+        if shift is .Some(by) { return Snapped { bounds: grip.pulled(r, by.x, by.y), corner: met } }
+    }
+    if !p.wall_snap { return Snapped { bounds: r } }
+    let held = grip.held(r)
     let dx = nearest_shift(reach, held.across(), bounds.across())
     let dy = nearest_shift(reach, held.along(), bounds.along())
     for room in plan.spaces {
@@ -41,6 +75,5 @@ pub fn snapped_to_walls(r: house.Rect, plan: house.Plan, floor: i32, except: i32
         dy = nearest_shift(dy, held.along(), room.bounds.along())
     }
     let whole = grip.is_whole()
-    grip.pulled(r, if dx.abs() < reach && (whole || grip.across != 0) { dx } else { 0.0 }, if dy.abs() < reach && (whole || grip.down != 0) { dy } else { 0.0 })
+    Snapped { bounds: grip.pulled(r, if dx.abs() < reach && (whole || grip.across != 0) { dx } else { 0.0 }, if dy.abs() < reach && (whole || grip.down != 0) { dy } else { 0.0 }) }
 }
-

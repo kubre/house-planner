@@ -1,18 +1,18 @@
 namespace model
 
-const SOIL: Skin = Skin { colour: 0x6a4d38, finish: .Road }
+const SOIL: Skin = Skin { colour: 0x6a4d38, finish: .Soil }
 const EDGING: Skin = Skin { colour: 0xcfc6b4, finish: .Stone }
-const LAWN: Skin = Skin { colour: 0x8dbb58, finish: .Grass }
-const MOWN: Skin = Skin { colour: 0x96c260, finish: .Grass }
+const LAWN: Skin = Skin { colour: 0xbdd69c, finish: .Grass }
+const MOWN: Skin = Skin { colour: 0xc5dca6, finish: .Grass }
 const GRAVEL: Skin = Skin { colour: 0xfff4e0, finish: .Road }
 const RAKED: Skin = Skin { colour: 0xe3d6bf, finish: .Road }
-const CULM: Skin = Skin { colour: 0xa3a653 }
-const PALM_TRUNK: Skin = Skin { colour: 0x8c7560 }
+const CULM: Skin = Skin { colour: 0xa3a653, finish: .Timber }
+const PALM_TRUNK: Skin = Skin { colour: 0x8c7560, finish: .Bark }
 
-const SHRUB_GREENS: [u32; 3] = [0x6f9a45, 0x8fb04a, 0x527f4d]
+const SHRUB_GREENS: [u32; 3] = [0x6c884b, 0x8a9f58, 0x56754e]
 const PETALS: [u32; 5] = [0xf05a86, 0xfdf1ee, 0xffc13b, 0xb07be8, 0xf2553d]
 const BOULDERS: [u32; 3] = [0xaaa497, 0x8f8c86, 0xbdb29f]
-const LEAF_GREENS: [u32; 3] = [0x3f8a4c, 0x6fa63f, 0x2b6b48]
+const LEAF_GREENS: [u32; 3] = [0x4f7a48, 0x7c9650, 0x3e6247]
 
 const BACKDROP_LOWERED: f64 = 1.2
 const TUFT_LIMIT: f64 = 2600.0
@@ -139,11 +139,11 @@ fn Builder.plant(mut b: Builder, spot: house.PlantSpot, z: f64, style: house.Gar
     }
 }
 
-fn Builder.clipped(mut b: Builder, r: house.Rect, z: f64, h: f64, colour: u32) {
-    let inset = (r.shorter() * 0.2).min(0.2)
-    b.box(r.inset(inset), z, h - inset, skin(0x35552f))
-    let step = house.limit(r.longer() / 90.0, 0.56, 1.1).min(h * 0.62)
-    let radius = step * 0.92
+fn Builder.clipped(mut b: Builder, r: house.Rect, z: f64, h: f64, colour: u32, spacing: f64 = 0.0) {
+    let inset = (r.shorter() * 0.21).min(0.31)
+    let foliage = skin(colour)
+    let step = if spacing > 0.0 { spacing } else { house.limit(r.longer() / 73.0, 0.773, 1.24).min(h * 0.72) }
+    b.box(r.inset(inset), z, h - (step * 1.04).min(h * 0.34), foliage.toned(0.483))
     let rows = (h / step).ceil()
     for side in house.SIDES {
         let length = r.wall_length(side)
@@ -152,12 +152,30 @@ fn Builder.clipped(mut b: Builder, r: house.Rect, z: f64, h: f64, colour: u32) {
         let (sine, cosine) = std.f64.sin_cos(side.index().to_f64() * std.f64.PI * 0.5)
         b.at = Placement { u: before.u * cosine - before.v * sine, v: before.v * cosine + before.u * sine, ..before.moved(corner.x, corner.y) }
         let columns = (length / step).ceil()
-        for j in 0..rows.to_u64() {
-            for i in 0..columns.to_u64() {
-                let n = i.to_f64() * 3.7 + j.to_f64() * 11.3 + side.index().to_f64()
-                let x = (i.to_f64() + 0.5 + (jitter(n) - 0.5) * 0.5) * length / columns
-                let up = z + (j.to_f64() + 0.5) * h / rows
-                b.leaf(at(x, inset * 0.6, up), at(radius, (jitter(n + 0.3) - 0.5) * 0.7 * radius, 0.0), at(0.0, radius * 0.36, radius * 0.93), skin(colour).toned(0.82 + 0.3 * jitter(n + 0.6)).colour, i + j)
+        let phase = b.at.x * 0.73 + b.at.y * 1.38
+        for i in 0..columns.to_u64() {
+            let n = phase + i.to_f64()
+            let crest = 0.168 * (n * 1.573).sin() + 0.192 * jitter(n)
+            let tint = 0.858 + 0.118 * jitter(n + 0.22)
+            if h > 2.0 {
+                let x = (i.to_f64() + 0.75) * length / columns
+                let tilt = step * (0.51 - jitter(n + 0.16))
+                b.card(at(x, inset * 0.76, z + h - step * (0.68 - crest)), at(step, tilt, 0.0),
+                    at(-0.22 * tilt, 0.22 * step, step * 0.808), foliage.toned(tint * 0.816).colour, (i % 4).to_u32())
+            }
+            for j in 0..rows.to_u64() {
+                let seed = n + j.to_f64() * 7.777
+                let x = (i.to_f64() + 0.16 + 0.68 * jitter(seed + 2.51)) * length / columns
+                let level = (j.to_f64() + 0.23 + jitter(seed + 0.52) * 0.54) / rows
+                let up = z + level * (h + step * crest)
+                let radius = step * (0.794 + 0.257 * jitter(seed + 2.92))
+                let depth = jitter(seed + 0.71)
+                let tilt = 0.68 * (depth - 0.37)
+                let (v, u) = std.f64.sin_cos((jitter(seed + 0.49) - 0.5) * 1.62)
+                let shade = tint * (0.65 + 0.29 * level + 0.159 * depth)
+                b.card(at(x, inset * (0.75 - depth), up), at(u * radius, v * radius, 0.0),
+                    at(-v * tilt * radius, u * tilt * radius, (1.0 - tilt * tilt).sqrt() * radius),
+                    foliage.toned(shade).colour, (jitter(seed + 1.44) * 4.0).to_u32())
             }
         }
         b.at = before
@@ -166,10 +184,14 @@ fn Builder.clipped(mut b: Builder, r: house.Rect, z: f64, h: f64, colour: u32) {
     let deep = (r.h / step).ceil()
     for i in 0..columns.to_u64() {
         for j in 0..deep.to_u64() {
-            let n = i.to_f64() * 5.1 + j.to_f64() * 2.7
-            let x = r.x + (i.to_f64() + 0.5) * r.w / columns
-            let y = r.y + (j.to_f64() + 0.5) * r.h / deep
-            b.card(at(x, y, z + h - 0.05), at(radius, 0.0, (jitter(n) - 0.5) * 0.7 * radius), at(0.0, radius, (jitter(n + 0.5) - 0.5) * 0.7 * radius), skin(colour).toned(1.0 + 0.22 * jitter(n + 0.2)).colour, ((i + j) % 4).to_u32())
+            let n = i.to_f64() + j.to_f64() * 3.74
+            let x = r.x + (i.to_f64() + 0.25 + 0.52 * jitter(n)) * r.w / columns
+            let y = r.y + (j.to_f64() + 0.21 + 0.58 * jitter(n + 0.23)) * r.h / deep
+            let radius = step * 0.842
+            let (v, u) = std.f64.sin_cos(n * GOLDEN)
+            let tilt = (jitter(n + 0.48) - 0.5) * 1.16
+            b.card(at(x, y, z + h + step * (0.28 * jitter(n + 0.1) - 0.157)), at(u * radius, v * radius, 0.0),
+                at(-v * radius, u * radius, tilt * radius), foliage.toned(0.877 + 0.165 * jitter(n + 1.3)).colour, (i % 4).to_u32())
         }
     }
 }
@@ -208,12 +230,12 @@ fn Builder.tall_trees(mut b: Builder, r: house.Rect, z: f64) {
         let wide = (r.shorter() * 0.62).min(1.35)
         b.cylinder(x, y, z, 0.14, 1.4, BARK)
         b.loft([ring(x, y, z + 0.8, wide * 0.5, wide * 0.5), ring(x, y, z + top * 0.4, wide * 0.55, wide * 0.55), ring(x, y, z + top * 0.92, 0.05, 0.05)], skin(0x2c4a2b))
-        for j in 0..40u64 {
-            let t = j.to_f64() / 39.0
+        for j in 0..29u64 {
+            let t = j.to_f64() / 28.0
             let (s, c) = std.f64.sin_cos(n + j.to_f64() * GOLDEN)
             let girth = wide * (1.0 - t * t * 0.94).sqrt()
             let radius = 0.42 + 0.62 * girth
-            b.card(at(x + c * girth * 0.62, y + s * girth * 0.62, z + 1.0 + (top - 1.7) * t), at(-s * radius, c * radius, 0.0), at(-c * 0.34 * radius, -s * 0.34 * radius, radius * 1.1), skin(0x6b9a4c).toned(0.76 + 0.42 * jitter(n * 3.0 + j.to_f64())).colour, (j % 4).to_u32())
+            b.card(at(x + c * girth * 0.62, y + s * girth * 0.62, z + 1.0 + (top - 1.7) * t), at(-s * radius, c * radius, 0.0), at(-c * 0.34 * radius, -s * 0.34 * radius, radius * 1.1), skin(SHRUB_GREENS[i % 3]).toned(0.73 + 0.19 * t + 0.155 * jitter(n * 3.0 + j.to_f64())).colour, (j % 4).to_u32())
         }
     }
 }
@@ -243,16 +265,24 @@ fn Builder.green_wall(mut b: Builder, r: house.Rect, z: f64) {
 
 fn Builder.backdrops(mut b: Builder, p: house.Plan, g: Ground) {
     b.mark(.Site)
-    for run in p.backdrops() { b.backdrop(run, p.appearance.backdrop, g.surroundings && (g.cutaway || g.neighbours[run.side.index()] != .Shown)) }
+    let low_hedge = p.appearance.backdrop == .Hedge && front_lawn(p)
+    for run in p.backdrops() {
+        let lowered = g.surroundings && (g.cutaway || g.neighbours[run.side.index()] != .Shown)
+        if low_hedge && !lowered {
+            b.at = Placement.on(run.edge)
+            let beside = run.side.upright() != p.plot.main_road.upright()
+            b.clipped(run.area, 0.0, if beside { 2.91 } else { 5.3 }, 0x678250, 1.486)
+        } else { b.backdrop(run, p.appearance.backdrop, lowered) }
+    }
     b.at = Placement {}
 }
 
 fn Builder.backdrop(mut b: Builder, run: house.BackdropRun, kind: house.Backdrop, lowered: bool) {
     b.at = Placement.on(run.edge)
-    if lowered { return b.clipped(run.area, 0.0, BACKDROP_LOWERED, 0x7fa84c) }
+    if lowered { return b.clipped(run.area, 0.0, BACKDROP_LOWERED, 0x768f50) }
     match kind {
         .Open => {}
-        .Hedge => b.clipped(run.area, 0.0, 5.3, 0x7fa84c)
+        .Hedge => b.clipped(run.area, 0.0, 5.3, 0x768f50)
         .Bamboo => b.bamboo(run.area, 0.0)
         .Trees => b.tall_trees(run.area, 0.0)
         .GreenWall => b.green_wall(run.area, 0.0)
@@ -261,7 +291,7 @@ fn Builder.backdrop(mut b: Builder, run: house.BackdropRun, kind: house.Backdrop
 
 fn Builder.planted_bed(mut b: Builder, area: house.Rect, front: house.Rect, z: f64, style: house.GardenStyle) {
     if style != .Gravel { b.box(area, z, 0.09, SOIL) }
-    if style == .Formal { return b.clipped(front.inset(-0.13), z, 0.72, 0x6f9a45) }
+    if style == .Formal { return b.clipped(front.inset(-0.13), z, 0.72, 0x6c884b) }
     if style is .Lawn | .Flowers { b.box(front, z, 0.15, EDGING, 0.03) }
 }
 
@@ -312,4 +342,126 @@ fn Builder.planted_yard(mut b: Builder, p: house.Plan, side: house.Side, strip: 
     b.at = Placement {}
     for spot in planting.plants { b.plant(spot, 0.09, style) }
     b.at = before
+}
+
+fn front_lawn(p: house.Plan) -> bool {
+    let plot = p.plot
+    let front = plot.edge(plot.main_road)
+    plot.shape == .Rectangle && p.locale() == .NorthAmerica && plot.on_road(plot.main_road)
+        && front.surface == .ExistingGround && front.tank_position == 0 && front.fence == .None && front.setback >= 12.0
+}
+
+fn Builder.front_garden(mut b: Builder, p: house.Plan, routes: [house.Rect]) {
+    let road = p.plot.main_road
+    let edge = p.plot.site_edge(road)
+    let left = edge.length
+    let right: f64 = 0.0
+    let wall = p.plot.depth().max(p.plot.width)
+    for s in p.spaces {
+        if s.floor != 0 { continue }
+        let r = s.bounds
+        let centre = edge.local(r.center())
+        let half = r.wall_length(road) * 0.5
+        wall = wall.min(centre.y - r.reach(road) * 0.5)
+        left = left.min(centre.x - half)
+        right = right.max(centre.x + half)
+    }
+    if wall < 12.0 || left >= right { return }
+    let available: Vec<house.Span> = [house.span(left - 0.39, right + 0.39)]
+    let clearance = [edge.length, edge.length]
+    for path in routes {
+        let centre = edge.local(path.center()).x
+        let half = path.wall_length(road) * 0.5 + 0.875
+        let start = centre - half
+        let end = centre + half
+        clearance[0] = clearance[0].min(start)
+        clearance[1] = clearance[1].min(edge.length - end)
+        for i in 0..available.len() {
+            let run = available[i]
+            if start >= run.end || end <= run.start { continue }
+            available[i].end = start
+            if end < run.end { available.push(house.span(end, run.end)) }
+        }
+    }
+    b.at = Placement.on(edge)
+    let planted = false
+    for run in available {
+        let start = run.start.max(2.4)
+        let end = run.end.min(edge.length - 2.4)
+        if end - start >= 3.6 { b.foundation_bed(start, end, wall - 0.74) }
+        if end - start < 14.0 || planted || wall < 21.0 { continue }
+        for s in p.spaces {
+            if s.floor != 0 || !s.is_enclosed() || s.bounds.wall_length(road) < 14.0 { continue }
+            let centre = edge.local(s.bounds.center())
+            if (centre.y - s.bounds.reach(road) * 0.5 - wall).abs() > 0.1 { continue }
+            let origin = centre.x - s.bounds.wall_length(road) * 0.5
+            let a = start.max(origin)
+            let d = end.min(origin + s.bounds.wall_length(road))
+            if d - a < 14.0 { continue }
+            if p.windows(s)[road.index()].window is .Some(w) {
+                let near = origin + w.start
+                let far = near + w.width
+                if near - a > d - far { d = near.min(d) } else { a = far.max(a) }
+            }
+            if d - a < 13.2 { continue }
+            b.lawn_tree((a + d) * 0.5, wall - 8.6, ((d - a) * 0.267).min(4.24), 0)
+            planted = true
+            break
+        }
+    }
+    for j in 0..2u64 {
+        if planted { break }
+        let margin = if j == 0 { left } else { edge.length - right }
+        let inset = (margin - 1.21).min((clearance[j] + 1.42) * 0.5)
+        let radius = (inset - 1.42).min(clearance[j] - inset).min((wall - 5.0) * 0.394) * 0.546
+        if radius < 1.72 { continue }
+        let x = if j == 0 { inset } else { edge.length - inset }
+        b.lawn_tree(x, wall * (if j == 0 { 0.527 } else { 0.438 }), radius.min(4.18), j + 2)
+        planted = true
+    }
+    b.at = Placement {}
+}
+
+priv fn Builder.lawn_tree(mut b: Builder, x: f64, y: f64, radius: f64, tone: u64) {
+    let spread = radius * 0.727
+    b.cylinder(x, y, 0.012, spread, 0.0, SOIL, 18)
+    b.tree(x, y, radius, tone, false, false, (4.38 - radius).max(0.0))
+    for i in 0..8u64 {
+        let (v, u) = std.f64.sin_cos(i.to_f64() * GOLDEN)
+        b.grass_clump(x + spread * u * 0.695, y + spread * v * 0.695, 0.021, 0.426 + 0.22 * jitter(x + u), i % 2)
+    }
+}
+
+priv fn Builder.foundation_bed(mut b: Builder, start: f64, end: f64, y: f64) {
+    let length = end - start
+    let count = (length / 2.41).floor().min(32.0).max(1.0)
+    let step = length / count
+    let previous = y - 2.18
+    for i in 0..count.to_u64() {
+        let a = start + step * i.to_f64()
+        let d = a + step
+        let x = a + step * 0.5
+        let next = if i + 1 == count.to_u64() { y - 2.18 } else { y - 4.12 - 0.54 * (d * 0.529).sin() }
+        b.panel(at(a, y, 0.031), at(d, y, 0.031), at(d, next, 0.031), at(a, previous, 0.031), SOIL)
+        b.panel(at(a, previous, 0.042), at(d, next, 0.042), at(d, next - 0.12, 0.042), at(a, previous - 0.12, 0.042), EDGING)
+        let row = (next + previous) * 0.5 + 0.528
+        let size = if i % 5 == 3 { 0.962 } else { 1.287 + 0.409 * jitter(x) }
+        if i % 5 == 1 {
+            for j in 0..3u64 {
+                b.grass_clump(x - 0.61 + 0.61 * j.to_f64(), y - 1.31 - jitter(a + j.to_f64()), 0.04, 0.95 + 0.39 * jitter(x + j.to_f64()), 0)
+            }
+        } else {
+            b.shrub(x, y - 1.56 - 0.363 * jitter(a), 0.036, size.min(step * 0.548), (i / 2 + 2) % 3)
+        }
+        if i % 4 == 0 || i % 4 == 3 {
+            b.grass_clump(x - 0.435, row, 0.04, 0.609 + 0.263 * jitter(a), 1)
+            b.grass_clump(x + 0.397, row, 0.04, 0.521 + 0.319 * jitter(d), 1)
+        } else {
+            for j in 0..4u64 {
+                let u = j.to_f64()
+                b.blossom(x - 0.842 + u * 0.563, row + 0.524 * jitter(x + u), 0.04, 0.381 + 0.214 * jitter(a + u), if i % 4 == 1 { 0xeae1ca } else { 0xb88ad8 })
+            }
+        }
+        previous = next
+    }
 }

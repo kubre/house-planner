@@ -120,15 +120,14 @@ fn Ui.floor_choices(mut ui: Ui, plan: house.Plan, purpose: FloorPurpose, active:
 fn Ui.room_location(mut ui: Ui, plot: house.Plot, room: house.Rect, frame: house.Rect) {
     let view = View.fitted(frame, plot, (frame.w / plot.width).min(frame.h / plot.depth()), frame.center())
     let points = view.points(plot.outline(.Land))
-    ui.polygon(points, canvas.rgb(0xe9eff1))
-    ui.polygon_edge(points, canvas.rgb(0x92a7b0), 1.0)
+    ui.polygon(points, pair(0xe9ecef, 0x3a3a3d))
+    ui.polygon_edge(points, pair(0x9aa3ab, 0x6d6d72), 1.0)
     ui.fill(view.rect(room), ACCENT)
 }
 
 fn Ui.room_choice(mut ui: Ui, r: house.Rect, plan: house.Plan, room: house.Space, active: bool) {
     let hover = ui.hovers(r)
-    ui.fill(r, if active { ACCENT_LIGHT } else if hover { HOVER } else { PAPER }, 4.0)
-    ui.frame(r, if active || hover { ACCENT } else { EDGE }, if active { 1.75 } else { 1.0 }, 4.0)
+    ui.plate(r, active)
     let base = r.bottom() - 36.0
     let picture = house.rect(r.x + 12.0, r.y + 8.0, r.w - 24.0, base - r.y - 24.0)
     let map = picture.h.min(house.limit(r.w * 0.17, 22.0, 36.0))
@@ -136,15 +135,15 @@ fn Ui.room_choice(mut ui: Ui, r: house.Rect, plan: house.Plan, room: house.Space
     let scale = ((r.w - 2.0 * map - 23.0) / room.bounds.w).min(picture.h / room.bounds.h)
     let shape = house.Rect.around(picture.center(), room.bounds.w * scale, room.bounds.h * scale)
     let looks = room.kind.traits()
-    ui.fill(shape, canvas.rgb(looks.fill))
+    ui.fill(shape, same(looks.fill))
     drawings.symbols.draw_room(mut ui.canvas, plan, room, shape, scale)
-    ui.frame(shape, canvas.rgb(looks.ink), 1.1)
+    ui.frame(shape, same(looks.ink), 1.1)
     if active {
         let mark = house.point(r.right() - 15.0, r.y + 15.0)
-        ui.dot(mark, 9.0, ACCENT)
-        ui.icon(.Check, mark, PAPER, 13.0)
+        ui.dot(mark, 9.0, ACCENT_FILL)
+        ui.icon(.Check, mark, ON_ACCENT, 13.0)
     }
-    ui.words(room.title(plan.locale()), r.mid_x(), base, Words { color: if active || hover { ACCENT } else { INK }, bold: true, align: 0.5, fit: r.w - 12.0 })
+    ui.words(room.title(plan.wording()), r.mid_x(), base, Words { exact: true, color: if active || hover { ACCENT } else { INK }, bold: true, align: 0.5, fit: r.w - 12.0 })
     ui.words(room.bounds.size(0).text(plan.metric), r.mid_x(), base + 20.0, Words { size: 12.6, color: MUTED, align: 0.5, fit: r.w - 12.0 })
     ui.target(r, .Open(.Interior(room.id)))
 }

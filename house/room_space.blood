@@ -1,0 +1,99 @@
+namespace house
+
+fn Rect.extended(r: Rect, side: Side, by: f64) -> Rect {
+    match side {
+        .Back => rect(r.x, r.y - by, r.w, r.h + by)
+        .Front => rect(r.x, r.y, r.w, r.h + by)
+        .Left => rect(r.x - by, r.y, r.w + by, r.h)
+        .Right => rect(r.x, r.y, r.w + by, r.h)
+    }
+}
+
+fn Plan.free_reach(p: Plan, room: Space, r: Rect, side: Side) -> f64 {
+    let frame = p.plot.placement_bounds()
+    let reach = match side {
+        .Back => r.y - frame.y
+        .Front => frame.bottom() - r.bottom()
+        .Left => r.x - frame.x
+        .Right => frame.right() - r.right()
+    }
+    let path = r.extended(side, reach.max(0.0))
+    for other in p.spaces {
+        if other.id == room.id || other.floor != room.floor || !path.overlaps(other.bounds) { continue }
+        let b = other.bounds
+        reach = reach.min(match side {
+            .Back => r.y - b.bottom()
+            .Front => b.y - r.bottom()
+            .Left => r.x - b.right()
+            .Right => b.x - r.right()
+        })
+    }
+    while reach > EPSILON && !p.fits(room.floor, r.extended(side, reach), room.id, room.kind) { reach -= 0.5 }
+    reach
+}
+
+pub fn Plan.with_filled_space(p: Plan, id: i32) -> Option<Plan> {
+    if p.plot.setback_mode == .Warn {
+        let strict = p.clone()
+        strict.plot.setback_mode = .Enforce
+        let filled = strict.with_filled_space(id)?
+        filled.plot.setback_mode = .Warn
+        return .Some(filled)
+    }
+    let index = p.position(id)?
+    let room = p.spaces[index]
+    let r = room.bounds
+    for _ in 0..4u64 {
+        let best: Option<Rect> = .None
+        for side in SIDES {
+            let reach = p.free_reach(room, r, side)
+            if reach < 0.1 { continue }
+            let next = r.extended(side, reach)
+            if best is .Some(found) && found.area() >= next.area() { continue }
+            best = .Some(next)
+        }
+        r = best ?? break
+    }
+    if r == room.bounds { return .None }
+    let next = p.clone()
+    next.spaces[index].bounds = r
+    .Some(next)
+}
+
+pub fn Plan.with_room_copy(p: Plan, id: i32) -> Option<RoomAddition> {
+    if p.plot.setback_mode == .Warn {
+        let strict = p.clone()
+        strict.plot.setback_mode = .Enforce
+        let added = strict.with_room_copy(id)?
+        added.plan.plot.setback_mode = .Warn
+        return .Some(added)
+    }
+    let index = p.position(id)?
+    let room = p.spaces[index]
+    let size = Size { width: room.bounds.w, depth: room.bounds.h }
+    let place: Option<Rect> = .None
+    let least: f64 = 1e9
+    for beside in p.spaces {
+        if beside.floor != room.floor { continue }
+        for side in [Side.Right, .Left, .Back, .Front] { for at_end in [false, true] {
+            let r = beside.bounds.neighbour(side, size, at_end)
+            let distance = r.center().distance(room.bounds.center())
+            if distance >= least || !p.fits(room.floor, r, 0, room.kind) { continue }
+            least = distance
+            place = .Some(r)
+        } }
+    }
+    if place is .None {
+        let added = p.with_room(room.floor, room.kind)?
+        let at = added.plan.position(added.room)?
+        added.plan.spaces[at].decor = room.decor.clone()
+        added.plan.spaces[at].name = room.name.clone()
+        return .Some(added)
+    }
+    let next = p.clone()
+    let copy = next.add_space(room.floor, room.kind, place?)?
+    let last = next.spaces.len() - 1
+    next.spaces[last] = Space { id: copy, bounds: next.spaces[last].bounds, ..room.clone() }
+    next.connect_nearest(copy)
+    .Some(RoomAddition { plan: next, room: copy })
+}

@@ -85,8 +85,10 @@ fn App.show_shelf(mut app: App, shelf: Shelf, page: u64) needs { window.Storage,
     match shelf {
         .History => {}
         .Examples => {
-            app.homes_view.plans.stored = EXAMPLES.len()
-            app.homes_view.plans.cards = [ShelfCard.of(example.caption.clone(), (try house.Plan.opened(example.text)).ok()) for example in EXAMPLES]
+            app.homes_view.plans.stored = AMERICAN_HOMES.len() + EXAMPLES.len()
+            let american = app.design.plan.locale() == .NorthAmerica
+            app.homes_view.plans.cards = if american == (app.shelf_page() == 0) { [ShelfCard.of(bedrooms_text(home.options.bedrooms), home.plan()) for home in AMERICAN_HOMES] }
+            else { [ShelfCard.of(example.caption.clone(), (try house.Plan.opened(example.text)).ok()) for example in EXAMPLES] }
         }
         .Saved => {
             let names = [name.clone() for name in window.Storage.list() if is_version(name)]
@@ -134,7 +136,7 @@ pub fn App.replace_design(mut app: App, move plan: house.Plan) -> bool needs { w
     app.page = page
     app.design.floor = 0
     app.design.selected = .None
-    app.design.camera = Camera {}
+    app.design.fit()
     app.show_plan()
     true
 }
@@ -160,11 +162,11 @@ fn App.restore_version(mut app: App, index: u64) needs { window.Storage, std.sys
 
 fn App.start_plan(mut app: App) needs { window.Storage, std.sys.Clock } {
     let same_plot = !app.design.plan.plot.is_flat()
-    let blank = house.Plan { metric: app.design.plan.metric, ..house.Plan.empty() }
+    let blank = house.Plan { metric: app.design.plan.metric, ..house.Plan.empty(app.design.plan.plot.own_rules_place()) }
     if same_plot { blank.plot = app.design.plan.plot.clone() }
-    if app.replace_design(blank) { app.tell(if same_plot { "New draft on the same plot. Undo goes back." } else { "New plan. Undo goes back." }) }
+    if app.replace_design(blank) { app.tell(if same_plot { "New draft on the same lot. Undo goes back." } else { "New plan. Undo goes back." }) }
 }
 
 fn App.start_flat(mut app: App) needs { window.Storage, std.sys.Clock } {
-    if app.replace_design(house.Plan { metric: app.design.plan.metric, ..house.Plan.empty_flat() }) { app.tell("New flat. Undo goes back.") }
+    if app.replace_design(house.Plan { metric: app.design.plan.metric, ..house.Plan.empty_flat(app.design.plan.plot.own_rules_place()) }) { app.tell("New apartment. Undo goes back.") }
 }

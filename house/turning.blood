@@ -29,7 +29,7 @@ pub fn Space.turn_contents(mut s: Space) { s.turns = s.kind.facing(s.bounds, (s.
 pub fn Plan.with_room_turned(p: Plan, index: u64) -> RoomTurn fails { NoTurn } {
     let room = p.spaces[index]
     let r = room.bounds
-    let in_place = if room.kind == .Parking { room.kind.facing(r, (room.facing() + 1) % 4, room.decor.setup) % 2 != room.facing() % 2 } else { (r.w - r.h).abs() < 0.5 }
+    let in_place = if room.kind.holds_cars() { room.kind.facing(r, (room.facing() + 1) % 4, room.decor.setup) % 2 != room.facing() % 2 } else { (r.w - r.h).abs() < 0.5 }
     if in_place {
         let next = p.clone()
         next.spaces[index].turn_contents()

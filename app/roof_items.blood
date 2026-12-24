@@ -281,8 +281,8 @@ fn App.roof_tiles(app: App, mut ui: Ui, mut c: Column) {
         let tile = row.cell(i % 2, 2, 8.0)
         let article = ROOF_ARTICLES[i].0
         let over = ui.hovers(tile)
-        ui.fill(tile, if over { ACCENT_LIGHT } else { PAPER }, 5.0)
-        ui.frame(tile, if over { ACCENT } else { EDGE }, if over { 1.8 } else { 1.2 }, 5.0)
+        ui.card(tile)
+        if over { ui.fill(tile, ACCENT_LIGHT, 11.0) }
         ui.draw_article(house.rect(tile.x + 6.0, tile.y + 7.0, tile.w - 12.0, tile.h - 49.0), article, article.size(), .Natural)
         ui.words(ROOF_ARTICLES[i].1, tile.mid_x(), tile.bottom() - 29.0, Words { size: 13.0, color: if over { ACCENT } else { INK }, bold: true, align: 0.5, fit: tile.w - 4.0 })
         ui.words(ROOF_ARTICLES[i].2, tile.mid_x(), tile.bottom() - 12.0, Words { size: 12.0, color: MUTED, align: 0.5, fit: tile.w - 6.0 })
@@ -290,7 +290,7 @@ fn App.roof_tiles(app: App, mut ui: Ui, mut c: Column) {
         if count > 0 {
             let mark = house.point(tile.right() - 13.0, tile.y + 13.0)
             ui.dot(mark, 9.0, ACCENT)
-            ui.words("$count", mark.x, mark.y, Words { size: 12.0, color: PAPER, bold: true, align: 0.5 })
+            ui.words("$count", mark.x, mark.y, Words { size: 12.0, color: WHITE, bold: true, align: 0.5 })
         }
         ui.target(tile, .Roof(.Place(article)), "Click to add it, then drag it into place")
     }
@@ -313,7 +313,7 @@ fn App.roof_item_controls(app: App, mut ui: Ui, mut c: Column, piece: house.Fitt
         ui.button(steps.cell(0, 2, 4.0), .Roof(.Resize { more: false }), Button { icon: .Some(.Minus), enabled: solar_size(size, false) is .Some(_), tip: "One panel less" })
         ui.button(steps.cell(1, 2, 4.0), .Roof(.Resize { more: true }), Button { icon: .Some(.Add), enabled: solar_size(size, true) is .Some(_), tip: "One panel more" })
     }
-    ui.choices(c.take(36.0, 20.0), [Choice { title: "Turn", action: .Roof(.Turn) }, Choice { title: "Copy", action: .Roof(.Copy) }, Choice { title: "Remove", action: .Roof(.Remove) }], 6.0)
+    ui.buttons(c.take(36.0, 20.0), [Choice { title: "Turn", action: .Roof(.Turn) }, Choice { title: "Copy", action: .Roof(.Copy) }, Choice { title: "Remove", action: .Roof(.Remove) }], 6.0)
 }
 
 fn App.largest_terrace(app: App) -> Option<i32> {

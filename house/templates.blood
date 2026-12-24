@@ -1,0 +1,197 @@
+namespace house
+
+@derive(Copy, Eq, std.Enum, std.Name)
+pub enum RoomTemplate {
+    @std.Name(text: "") Garden
+    @std.Name(text: "") Parking
+    @std.Name(text: "") Hall
+    @std.Name(text: "") Stairs
+    @std.Name(text: "") Bedroom
+    @std.Name(text: "") Kitchen
+    @std.Name(text: "") Bath
+    @std.Name(text: "") Dining
+    @std.Name(text: "") Office
+    @std.Name(text: "") Balcony
+    @std.Name(text: "") Utility
+    @std.Name(text: "") Passage
+    @std.Name(text: "") Custom
+    @std.Name(text: "") Terrace
+    @std.Name(text: "") Gym
+    @std.Name(text: "") Cutout
+    @std.Name(text: "") Garage
+    @std.Name(text: "Primary bedroom") PrimaryBedroom
+    @std.Name(text: "Guest room") GuestRoom
+    @std.Name(text: "Single bedroom") SmallBedroom
+    @std.Name(text: "Kids’ room") KidsRoom
+    @std.Name(text: "Bunk room") BunkRoom
+    @std.Name(text: "Nursery") BabyRoom
+    @std.Name(text: "Family room") FamilyRoom
+    @std.Name(text: "Lounge") CornerSofaRoom
+    @std.Name(text: "Sitting room") SittingRoom
+    @std.Name(text: "Formal living") FormalLiving
+    @std.Name(text: "Home theater") HomeTheater
+    @std.Name(text: "Great room") GreatRoom
+    @std.Name(text: "Island kitchen") IslandKitchen
+    @std.Name(text: "Corner kitchen") CornerKitchen
+    @std.Name(text: "Galley kitchen") GalleyKitchen
+    @std.Name(text: "U-shaped") LargeKitchen
+    @std.Name(text: "One-wall") SmallKitchen
+    @std.Name(text: "Breakfast nook") BreakfastNook
+    @std.Name(text: "Round dining") RoundDining
+    @std.Name(text: "Dining for six") LargeDining
+    @std.Name(text: "Dining for ten") BanquetDining
+    @std.Name(text: "Primary bath") PrimaryBath
+    @std.Name(text: "Family bath") FamilyBath
+    @std.Name(text: "Shower bath") ShowerBath
+    @std.Name(text: "Large shower") LargeShowerBath
+    @std.Name(text: "Compact bath") CompactBath
+    @std.Name(text: "Half bath") HalfBath
+    @std.Name(text: "Study nook") StudyNook
+    @std.Name(text: "Shared office") SharedOffice
+    @std.Name(text: "Library") Library
+    @std.Name(text: "Music room") MusicRoom
+    @std.Name(text: "Weight room") WeightRoom
+    @std.Name(text: "Cardio room") CardioRoom
+    @std.Name(text: "Yoga room") YogaRoom
+    @std.Name(text: "Full gym") FullGym
+    @std.Name(text: "Prayer room") PrayerRoom
+    @std.Name(text: "Laundry room") WashRoom
+    @std.Name(text: "Pantry") Pantry
+    @std.Name(text: "Walk-in closet") WalkInCloset
+    @std.Name(text: "Storage room") StorageRoom
+    @std.Name(text: "Workshop") Workshop
+    @std.Name(text: "Mudroom") Mudroom
+    @std.Name(text: "Two cars") TwoCarGarage
+    @std.Name(text: "Car and bike") CarAndBikeSpace
+    @std.Name(text: "One-car garage") OneCarGarage
+    @std.Name(text: "Dining terrace") DiningPatio
+    @std.Name(text: "Grill terrace") GrillTerrace
+    @std.Name(text: "Hot tub") HotTubTerrace
+    @std.Name(text: "Sun terrace") SunTerrace
+    @std.Name(text: "Garden terrace") GardenTerrace
+    @std.Name(text: "Courtyard") Courtyard
+    @std.Name(text: "Kitchen garden") KitchenGarden
+}
+
+@derive(Copy)
+pub struct TemplateTraits {
+    pub kind: Kind
+    pub width: f64
+    pub depth: f64
+    pub setup: Setup
+}
+
+@derive(Copy, Eq, std.Enum, std.Name)
+pub enum TemplateGroup {
+    @std.Name(text: "Bedrooms") Bedrooms
+    @std.Name(text: "Living rooms") LivingRooms
+    @std.Name(text: "Kitchen and dining") KitchenAndDining
+    @std.Name(text: "Bathrooms") Bathrooms
+    @std.Name(text: "Work and hobbies") WorkAndHobbies
+    @std.Name(text: "Storage and laundry") StorageAndLaundry
+    @std.Name(text: "Outdoors") Outdoors
+}
+
+const TEMPLATES: [TemplateTraits; 52] = [
+    TemplateTraits { kind: .Bedroom, width: 14.0, depth: 14.0, setup: .KingBed }
+    TemplateTraits { kind: .Bedroom, width: 11.0, depth: 11.0, setup: .QueenBed }
+    TemplateTraits { kind: .Bedroom, width: 8.0, depth: 10.0, setup: .SingleBed }
+    TemplateTraits { kind: .Bedroom, width: 11.0, depth: 11.0, setup: .TwinBeds }
+    TemplateTraits { kind: .Bedroom, width: 10.0, depth: 11.0, setup: .BunkBeds }
+    TemplateTraits { kind: .Bedroom, width: 10.0, depth: 11.0, setup: .Nursery }
+    TemplateTraits { kind: .Hall, width: 16.0, depth: 15.0, setup: .Sectional }
+    TemplateTraits { kind: .Hall, width: 13.0, depth: 13.0, setup: .CornerLounge }
+    TemplateTraits { kind: .Hall, width: 10.0, depth: 11.5, setup: .Loveseat }
+    TemplateTraits { kind: .Hall, width: 14.0, depth: 15.5, setup: .Conversation }
+    TemplateTraits { kind: .Hall, width: 14.5, depth: 16.5, setup: .Cinema }
+    TemplateTraits { kind: .Hall, width: 20.0, depth: 18.0, setup: .Sectional }
+    TemplateTraits { kind: .Kitchen, width: 13.0, depth: 13.0, setup: .Island }
+    TemplateTraits { kind: .Kitchen, width: 10.0, depth: 9.0, setup: .CornerKitchen }
+    TemplateTraits { kind: .Kitchen, width: 8.5, depth: 11.0, setup: .Parallel }
+    TemplateTraits { kind: .Kitchen, width: 11.0, depth: 10.0, setup: .ThreeWalls }
+    TemplateTraits { kind: .Kitchen, width: 9.0, depth: 7.0, setup: .OneWall }
+    TemplateTraits { kind: .Dining, width: 6.5, depth: 7.5, setup: .Breakfast }
+    TemplateTraits { kind: .Dining, width: 10.0, depth: 10.0, setup: .RoundTable }
+    TemplateTraits { kind: .Dining, width: 12.0, depth: 10.0, setup: .LargeTable }
+    TemplateTraits { kind: .Dining, width: 15.0, depth: 11.0, setup: .TenSeats }
+    TemplateTraits { kind: .Bath, width: 8.0, depth: 10.0, setup: .BathTub }
+    TemplateTraits { kind: .Bath, width: 7.5, depth: 9.0, setup: .BathTub }
+    TemplateTraits { kind: .Bath, width: 6.0, depth: 8.5, setup: .Shower }
+    TemplateTraits { kind: .Bath, width: 8.0, depth: 9.0, setup: .Shower }
+    TemplateTraits { kind: .Bath, width: 5.0, depth: 6.5, setup: .WetRoom }
+    TemplateTraits { kind: .Bath, width: 4.75, depth: 6.5, setup: .ToiletOnly }
+    TemplateTraits { kind: .Office, width: 6.5, depth: 7.5, setup: .StudyDesk }
+    TemplateTraits { kind: .Office, width: 11.5, depth: 9.0, setup: .DoubleDesk }
+    TemplateTraits { kind: .Office, width: 10.0, depth: 10.0, setup: .ReadingRoom }
+    TemplateTraits { kind: .Office, width: 9.0, depth: 9.0, setup: .MusicStudio }
+    TemplateTraits { kind: .Gym, width: 10.0, depth: 11.0, setup: .WeightRoom }
+    TemplateTraits { kind: .Gym, width: 10.0, depth: 12.5, setup: .CardioRoom }
+    TemplateTraits { kind: .Gym, width: 9.0, depth: 10.0, setup: .YogaRoom }
+    TemplateTraits { kind: .Gym, width: 14.0, depth: 15.0, setup: .MixedGym }
+    TemplateTraits { kind: .Custom, width: 5.0, depth: 5.0, setup: .Automatic }
+    TemplateTraits { kind: .Utility, width: 6.5, depth: 6.5, setup: .WashAndDry }
+    TemplateTraits { kind: .Utility, width: 6.5, depth: 5.5, setup: .Storage }
+    TemplateTraits { kind: .Utility, width: 6.5, depth: 8.0, setup: .Storage }
+    TemplateTraits { kind: .Utility, width: 9.0, depth: 9.0, setup: .Storage }
+    TemplateTraits { kind: .Utility, width: 10.0, depth: 9.0, setup: .Workshop }
+    TemplateTraits { kind: .Passage, width: 6.0, depth: 7.0, setup: .Automatic }
+    TemplateTraits { kind: .Parking, width: 20.0, depth: 20.0, setup: .TwoCars }
+    TemplateTraits { kind: .Parking, width: 13.0, depth: 18.0, setup: .CarAndBike }
+    TemplateTraits { kind: .Garage, width: 13.0, depth: 22.0, setup: .OneCar }
+    TemplateTraits { kind: .Terrace, width: 12.0, depth: 11.0, setup: .OutdoorDining }
+    TemplateTraits { kind: .Terrace, width: 12.0, depth: 12.0, setup: .GrillPatio }
+    TemplateTraits { kind: .Terrace, width: 12.0, depth: 11.0, setup: .HotTubDeck }
+    TemplateTraits { kind: .Terrace, width: 12.0, depth: 10.0, setup: .SunDeck }
+    TemplateTraits { kind: .Terrace, width: 12.0, depth: 11.0, setup: .RoofGarden }
+    TemplateTraits { kind: .Garden, width: 12.0, depth: 12.0, setup: .FlowerGarden }
+    TemplateTraits { kind: .Garden, width: 10.0, depth: 10.0, setup: .VegetableGarden }
+]
+
+pub fn Kind.template(kind: Kind) -> RoomTemplate { RoomTemplate.values()[kind.index()] }
+
+pub fn RoomTemplate.is_basic(t: RoomTemplate) -> bool { t.index() < KINDS.len() }
+
+pub fn RoomTemplate.traits(t: RoomTemplate) -> TemplateTraits {
+    if !t.is_basic() { return TEMPLATES[t.index() - KINDS.len()] }
+    let kind = Kind.values()[t.index()]
+    TemplateTraits { kind, width: kind.traits().width, depth: kind.traits().depth, setup: .Automatic }
+}
+
+pub fn RoomTemplate.kind(t: RoomTemplate) -> Kind { t.traits().kind }
+
+fn RoomTemplate.size(t: RoomTemplate) -> Size { Size { width: t.traits().width, depth: t.traits().depth } }
+
+pub fn RoomTemplate.label(t: RoomTemplate, wording: Wording) -> str {
+    if t.is_basic() { return t.kind().label(wording) }
+    match t {
+        .PrimaryBedroom if wording != .American => "Master bedroom"
+        .PrimaryBath if wording != .American => "Master bathroom"
+        .HalfBath if wording != .American => if wording == .Indian { "Toilet" } else { "Cloakroom" }
+        .WalkInCloset if wording != .American => "Dressing room"
+        .HomeTheater if wording != .American => "Home cinema"
+        .Pantry if wording == .Indian => "Store room"
+        .Mudroom if wording != .American => "Boot room"
+        .PrayerRoom if wording == .Indian => "Pooja room"
+        _ => t.name().clone()
+    }
+}
+
+pub fn RoomTemplate.group(t: RoomTemplate) -> TemplateGroup {
+    match t.kind() {
+        .Bedroom => .Bedrooms
+        .Hall => .LivingRooms
+        .Kitchen | .Dining => .KitchenAndDining
+        .Bath => .Bathrooms
+        .Office | .Gym | .Custom => .WorkAndHobbies
+        .Utility | .Passage | .Stairs | .Cutout => .StorageAndLaundry
+        .Garden | .Parking | .Garage | .Balcony | .Terrace => .Outdoors
+    }
+}
+
+pub fn Plan.follow_template(mut p: Plan, id: i32, template: RoomTemplate) {
+    if template.is_basic() { return }
+    let .Some(i) = p.position(id) else { return }
+    p.spaces[i].name = template.label(p.wording())
+    let setup = template.traits().setup
+    if setup != .Automatic && p.takes_setup(p.spaces[i], setup) { p.choose_setup(i, setup) }
+}

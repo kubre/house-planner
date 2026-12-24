@@ -14,7 +14,10 @@ fn App.draw_phone_model(app: App, mut ui: Ui, layout: PhoneLayout) {
     ui.round_button(house.point(area.right() - 30.0, area.y + 82.0), .Camera, .Export(.Save(.HousePicture)))
     ui.round_button(house.point(area.right() - 30.0, area.y + 134.0), .Fit, .Fit)
     let help = if app.design.plan.spaces.is_empty() { "Drag to turn" } else { "Drag to turn. Hold a wall to pull it." }
-    if app.message is .None && area.h > 220.0 { ui.words(help, area.mid_x(), area.bottom() - 16.0, Words { size: 13.0, color: MUTED, bold: true, align: 0.5, fit: area.w - 20.0 }) }
+    if app.message is .Some(_) || app.phone.sheet != .Closed { return }
+    let width = (canvas.text_width(help, 13.0, true) + 24.0).min(area.w - 20.0)
+    ui.fill(house.Rect.around(house.point(area.mid_x(), area.bottom() - 22.0), width, 28.0), LABEL_FIELD, 14.0)
+    ui.words(help, area.mid_x(), area.bottom() - 22.0, Words { size: 13.0, color: MUTED, bold: true, align: 0.5, fit: width - 16.0 })
 }
 
 fn hour_icon(hour: light.Hour) -> Icon { match hour { .Day => .Sun, .Sunset => .Dusk, .Night => .Moon } }
@@ -24,7 +27,7 @@ fn App.model_dock(app: App, mut ui: Ui, mut c: Column) {
     let scope = app.model_view.scope
     let flat = plan.plot.is_flat()
     let row = c.take(TOUCH, 8.0)
-    if flat { ui.words("Your flat in 3D", row.x + 4.0, row.mid_y(), Words { size: 16.0, bold: true }) } else {
+    if flat { ui.words("Your apartment in 3D", row.x + 4.0, row.mid_y(), Words { size: 16.0, bold: true }) } else {
         let options: Vec<Choice> = [Choice { title: "Outside", action: .Model(.Show(.House)), active: scope.is_outdoor() }]
         if plan.floors > 1 { options.push(Choice { title: "All", action: .Model(.Show(.Floors)), active: scope == .Floors }) }
         if plan.floors < 4 { for i in 0..plan.floors { options.push(Choice { title: plan.level_name(i), action: .Model(.ShowFloor(i)), active: scope == .Floor && app.design.floor == i }) } }
@@ -37,7 +40,7 @@ fn App.model_dock(app: App, mut ui: Ui, mut c: Column) {
         ui.segments(row, options)
     }
     let empty = plan.spaces.is_empty()
-    let tiles: Vec<PhoneTile> = [PhoneTile { title: "Colours", icon: .Pencil, action: phone(.Open(.Looks)), enabled: !empty }]
+    let tiles: Vec<PhoneTile> = [PhoneTile { title: "Colors", icon: .Pencil, action: phone(.Open(.Looks)), enabled: !empty }]
     if scope.is_outdoor() { tiles.push(PhoneTile { title: "Street", icon: .Road, action: .Model(.Show(if scope == .Street { .House } else { .Street })), active: scope == .Street }) }
     else { tiles.push(PhoneTile { title: "Furniture", icon: .Grid, action: .Toggle(.Furniture), active: app.preferences.furniture }) }
     tiles.push(PhoneTile { title: "Open room", icon: .Plot, action: .Open(.Interiors), enabled: !empty })
@@ -45,7 +48,7 @@ fn App.model_dock(app: App, mut ui: Ui, mut c: Column) {
 }
 
 fn App.looks_dock(mut app: App, mut ui: Ui, r: house.Rect) {
-    ui.phone_heading(house.rect(r.x, r.y, r.w, 38.0), if app.offers_appearance() { "Outside style" } else { "Room colours" }, phone(.Close))
+    ui.phone_heading(house.rect(r.x, r.y, r.w, 38.0), if app.offers_appearance() { "Outside style" } else { "Room colors" }, phone(.Close))
     let body = house.rect(r.x, r.y + 38.0, r.w, r.h - 38.0)
     app.phone_page(mut ui, body, PHONE_PAGE, { a, mut u, mut c =>
         if a.offers_appearance() { return a.outside_page(mut u, mut c) }
@@ -58,18 +61,18 @@ fn App.outside_page(app: App, mut ui: Ui, mut c: Column) {
     let a = app.design.plan.appearance
     app.exterior_styles(mut ui, mut c)
     if app.look_page() != .Some(.House) { return }
-    ui.heading("WALL COLOUR", c.x, c.y + 8.0)
+    ui.heading("Wall color", c.x, c.y + 8.0)
     c.skip(20.0)
     let plasters = [model.plaster_colour(finish) for finish in house.Finish.values()]
     ui.colour_choices(c.take(40.0, 8.0), plasters, ["Ivory", "Clay", "Slate", "Sand", "Laurel", "Charcoal"], a.finish.index(), { i => .Model(.Appearance(house.Appearance { finish: house.Finish.values()[i], ..a })) })
     let claddings = house.Cladding.values()
     let covering = c.take(38.0, 8.0)
-    for i in 0..claddings.len() { ui.button(covering.cell(i, claddings.len(), 5.0), .Model(.Appearance(house.Appearance { cladding: claddings[i], ..a })), Button { title: match claddings[i] { .Wood => "Timber", .SmoothPlaster => "Plain", .FiredBrick => "Brick", .Limestone => "Stone" }, active: a.cladding == claddings[i] }) }
-    ui.heading("ROOF", c.x, c.y + 8.0)
+    for i in 0..claddings.len() { ui.button(covering.cell(i, claddings.len(), 5.0), .Model(.Appearance(house.Appearance { cladding: claddings[i], ..a })), Button { title: cladding_title(claddings[i]), active: a.cladding == claddings[i] }) }
+    ui.heading("Roof", c.x, c.y + 8.0)
     c.skip(20.0)
     let covers = house.RoofCover.values()
     let coverings = [model.roof_colour(house.Appearance { cover, ..a }) for cover in covers]
-    ui.colour_choices(c.take(40.0, 8.0), coverings, ["Match walls", "Zinc", "Clay tiles", "Copper"], a.cover.index(), { i => .Model(.Appearance(house.Appearance { cover: house.RoofCover.values()[i], ..a })) })
+    ui.colour_choices(c.take(40.0, 8.0), coverings, ROOF_COVERS, a.cover.index(), { i => .Model(.Appearance(house.Appearance { cover: house.RoofCover.values()[i], ..a })) })
     let roofs = house.RoofForm.values()
     let forms = c.take(38.0, 8.0)
     for i in 0..roofs.len() { ui.button(forms.cell(i, roofs.len(), 5.0), .Model(.Appearance(house.Appearance { roof: roofs[i], ..a })), Button { title: match roofs[i] { .Flat => "Flat", .Gable => "Gable", .Hip => "Hip", .SingleSlope => "Shed" }, active: a.roof == roofs[i] }) }
@@ -107,8 +110,8 @@ fn App.draw_phone_notice(app: App, mut ui: Ui, room: house.Space, frame: house.R
     let .Some((text, title, action)) = notice else { return }
     let r = house.rect(frame.x + 8.0, frame.bottom() - 56.0, frame.w - 70.0, 48.0)
     let button = canvas.text_width(title, 15.0, true) + 24.0
-    ui.fill(r, DARK.fade(0.97), 8.0)
-    ui.words(text, r.x + 13.0, r.mid_y(), Words { size: 14.0, color: PAPER, bold: true, fit: r.w - button - 28.0 })
+    ui.fill(r, OVERLAY.fade(0.97), 8.0)
+    ui.words(text, r.x + 13.0, r.mid_y(), Words { size: 14.0, color: WHITE, bold: true, fit: r.w - button - 28.0 })
     ui.phone_button(house.rect(r.right() - button - 4.0, r.y + 4.0, button, 40.0), .Interior(action), Button { title, look: .Solid })
 }
 
@@ -119,10 +122,9 @@ fn App.design_dock(mut app: App, mut ui: Ui, r: house.Rect) {
     if room.is_enclosed() {
         tabs.push(Choice { title: "Windows", action: .Interior(.ShowWindows), active: panel is .Window { .. } })
         if room.floor == 0 { tabs.push(Choice { title: "Entry", action: .Interior(.ShowEntrance), active: panel is .Entrance(_) }) }
-        tabs.push(Choice { title: "Colours", action: .Interior(.ShowStyles), active: panel == .Styles })
+        tabs.push(Choice { title: "Colors", action: .Interior(.ShowStyles), active: panel == .Styles })
         tabs.push(Choice { title: "Walls", action: .Interior(.ShowDecor), active: panel is .Decor(_) })
     }
-    tabs.push(Choice { title: "Rooms", action: .Interior(.Show(.Rooms)), active: panel == .Rooms })
     ui.segments(house.rect(r.x + 8.0, r.y, r.w - 16.0, TOUCH), tabs)
     let body = house.rect(r.x, r.y + 48.0, r.w, r.h - 48.0)
     app.phone_page(mut ui, body, 304.0, { a, mut u, mut c => if a.designed_room() is .Some(shown) { a.draw_design_page(mut u, mut c, shown) } })
@@ -164,10 +166,10 @@ fn App.draw_phone_sheet(app: App, mut ui: Ui, layout: PhoneLayout) {
     let r = app.placed_sheet()
     ui.canvas.save()
     ui.canvas.clip_rect(area.x, area.y, area.w, area.h)
-    ui.fill(r, PAPER)
+    ui.fill(r, WHITE)
     ui.canvas.save()
     ui.canvas.translate(r.x, r.y)
-    ui.canvas.scale(r.w / drawings.PAGE_WIDTH, r.h / drawings.PAGE_HEIGHT)
+    ui.canvas.scale(r.h / drawings.PAGE_HEIGHT, r.h / drawings.PAGE_HEIGHT)
     ui.canvas.draw_page(document.pages[app.sheets_view.page])
     ui.canvas.restore()
     ui.frame(r, EDGE)
@@ -189,7 +191,7 @@ fn App.sheets_dock(app: App, mut ui: Ui, mut c: Column) {
         ui.turned_icon(.Chevron, next.center(), ACCENT, 20.0, -0.5)
     }
     ui.words(document.names[page].title, row.mid_x(), row.mid_y() - 8.0, Words { size: 15.5, bold: true, align: 0.5, fit: row.w - 116.0 })
-    ui.words("${page + 1} of ${document.names.len()}  ·  tap the sheet to zoom", row.mid_x(), row.mid_y() + 12.0, Words { size: 12.5, color: MUTED, align: 0.5, fit: row.w - 116.0 })
+    ui.words("${page + 1} of ${document.names.len()}  ·  tap to zoom", row.mid_x(), row.mid_y() + 12.0, Words { size: 12.5, color: MUTED, align: 0.5, fit: row.w - 116.0 })
     let files = c.take(50.0)
     ui.phone_button(files.cell(0, 2, 8.0), .Export(.Save(.Document)), Button { title: "Save PDF", icon: .Some(.Save), look: .Solid })
     ui.phone_button(files.cell(1, 2, 8.0), .Export(.Save(.Cad)), Button { title: "Save CAD", icon: .Some(.Export) })
@@ -204,9 +206,9 @@ fn App.draw_phone_walk(app: App, mut ui: Ui, layout: PhoneLayout) {
     let place = walked_place(plan, walk)
     let title = if plan.floors > 1 { "$place  ·  ${plan.level_name(walk.level)}" } else { place }
     let head = house.rect(r.x + 8.0, r.y + 8.0, (canvas.text_width(title, 15.0, true) + 70.0).min(r.w - 16.0), 46.0)
-    ui.fill(head, DARK.fade(0.9), 23.0)
-    ui.icon(.Close, house.point(head.x + 25.0, head.mid_y()), PAPER, 21.0)
-    ui.words(title, head.x + 48.0, head.mid_y(), Words { size: 15.0, color: PAPER, bold: true, fit: head.w - 62.0 })
+    ui.fill(head, OVERLAY.fade(0.9), 23.0)
+    ui.icon(.Close, house.point(head.x + 25.0, head.mid_y()), WHITE, 21.0)
+    ui.words(title, head.x + 48.0, head.mid_y(), Words { size: 15.0, color: WHITE, bold: true, fit: head.w - 62.0 })
     ui.target(head, .Walk(.Exit))
     let person = walk.viewpoint == .Person
     let x = r.x + 31.0
@@ -218,37 +220,24 @@ fn App.draw_phone_walk(app: App, mut ui: Ui, layout: PhoneLayout) {
         (if person { Icon.Eye } else { .Cube }, .Walk(.Viewpoint), person)
         (.Plot, .Walk(.Map), !app.walk_view.hides_map)
         (.Camera, .Export(.Save(.Photo)), false)
+        (.Pencil, .Walk(.EditRoom), false)
     ]
-    for i in 0..4u64 { ui.round_button(house.point(if sideways { x + i.to_f64() * gap } else { x }, if sideways { y - 4.0 } else { y + i.to_f64() * gap }), tools[i].0, tools[i].1, tools[i].2) }
+    let count: u64 = if walk.room is .Some(_) && !walk.is_climbing() { 5 } else { 4 }
+    for i in 0..count { ui.round_button(house.point(if sideways { x + i.to_f64() * gap } else { x }, if sideways { y - 4.0 } else { y + i.to_f64() * gap }), tools[i].0, tools[i].1, tools[i].2) }
     if app.map_view() is .Some(map) { app.draw_walk_map(mut ui, map, walk) }
     app.draw_stick(mut ui)
-    let end = r.right() - 10.0
-    let base = r.bottom() - 62.0
-    let first = r.x + 172.0
-    if walk.door_ahead(plan) is .Some(door) {
-        let label = if door.room is .Some(id) && plan.space(id) is .Some(room) { "Enter ${room.title(plan.locale())}" } else { "Go outside" }
-        ui.phone_button(house.rect(end - (end - first).min(190.0), base, (end - first).min(190.0), 50.0), .Walk(.Door), Button { title: label, look: .Solid })
-        base -= 58.0
-    }
-    if walk.is_climbing() { return }
-    for going in [house.Storey.Below, .Above] {
-        if walk.stairs_near(plan, going) is .None { continue }
-        ui.phone_button(house.rect(end - 130.0, base, 130.0, 50.0), .Walk(.Stairs(going)), Button { title: if going == .Above { "Go up" } else { "Go down" }, icon: .Some(.Stair), look: .Solid })
-        base -= 58.0
-    }
-    if walk.room is .Some(_) { ui.phone_button(house.rect(end - 130.0, base, 130.0, 50.0), .Walk(.EditRoom), Button { title: "Furnish", icon: .Some(.Pencil) }) }
 }
 
 fn App.draw_stick(app: App, mut ui: Ui) {
     let center = app.stick_place()
     let push = app.phone.stick
-    ui.dot(center, STICK_TRAVEL + 14.0, DARK.fade(0.34))
-    ui.ring(center, STICK_TRAVEL + 14.0, PAPER.fade(0.8), 1.8)
+    ui.dot(center, STICK_TRAVEL + 14.0, OVERLAY.fade(0.34))
+    ui.ring(center, STICK_TRAVEL + 14.0, WHITE.fade(0.8), 1.8)
     for i in 0..4u64 {
         let turn = i.to_f64() * std.f64.PI * 0.5
-        ui.turned_icon(.Chevron, house.point(center.x - turn.sin() * 41.0, center.y + turn.cos() * 41.0), PAPER.fade(0.85), 14.0, i.to_f64() * 0.5)
+        ui.turned_icon(.Chevron, house.point(center.x - turn.sin() * 41.0, center.y + turn.cos() * 41.0), WHITE.fade(0.85), 14.0, i.to_f64() * 0.5)
     }
     let knob = house.point(center.x + push.x * STICK_TRAVEL, center.y + push.y * STICK_TRAVEL)
-    ui.dot(knob, 24.0, PAPER.fade(0.95))
+    ui.dot(knob, 24.0, WHITE.fade(0.95))
     ui.ring(knob, 24.0, ACCENT, 2.0)
 }

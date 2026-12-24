@@ -13,7 +13,7 @@ fn App.draw_progress(app: App, mut ui: Ui, r: house.Rect) {
     let done = app.derived.steps_done()
     let next = goals.find_index({ goal => !goal.done })
     ui.words(if next is .None { "Every step done" } else { "Next" }, r.x, r.y + 9.0, Words { size: 13.0, color: MUTED, bold: true })
-    ui.words("$done of ${goals.len()}", r.right(), r.y + 9.0, Words { size: 13.0, color: ACCENT, bold: true, align: 1.0 })
+    ui.words("$done of ${goals.len()}", r.right(), r.y + 9.0, Words { size: 13.0, color: MUTED, align: 1.0 })
     let row = house.rect(r.x, r.y + 22.0, r.w, 5.0)
     for i in 0..goals.len() { ui.fill(row.cell(i, goals.len(), 4.0), if i < done { SUCCESS } else { EDGE }, 2.5) }
     let button = house.rect(r.x, r.y + 36.0, r.w, 40.0)
@@ -21,7 +21,7 @@ fn App.draw_progress(app: App, mut ui: Ui, r: house.Rect) {
         let adding = goals[i].action is .Room(.Add(_))
         ui.button(button, goals[i].action, Button { title: goals[i].text.clone(), icon: .Some(if adding { .Add } else { .Check }), look: .Solid })
     } else {
-        ui.button(button, .Open(.Walk), Button { title: if app.design.plan.plot.is_flat() { "Walk through your flat" } else { "Walk through your home" }, icon: .Some(.Eye), look: .Solid })
+        ui.button(button, .Open(.Walk), Button { title: if app.design.plan.plot.is_flat() { "Walk through your apartment" } else { "Walk through your home" }, icon: .Some(.Eye), look: .Solid })
     }
 }
 
@@ -44,15 +44,15 @@ fn App.footer(app: App) -> Footer {
 }
 
 fn App.draw_next(app: App, mut ui: Ui, r: house.Rect, title: str, action: Action) {
-    ui.fill(r, if ui.hovers(r) { ACCENT_DARK } else { ACCENT }, 3.0)
+    ui.solid(r)
     let arrow = app.page != .Rooms
-    ui.words(title, r.mid_x() - (if arrow { 11.0 } else { 0.0 }), r.mid_y(), Words { size: 15.0, color: PAPER, bold: true, align: 0.5 })
+    ui.words(title, r.mid_x() - (if arrow { 11.0 } else { 0.0 }), r.mid_y(), Words { size: 15.0, color: ON_ACCENT, bold: true, align: 0.5 })
     if arrow {
         let x = r.mid_x() + canvas.text_width(title, 15.0, true) * 0.5 + 9.0
         let y = r.mid_y()
-        ui.line(house.point(x - 6.0, y), house.point(x + 7.0, y), PAPER, 1.9)
-        ui.line(house.point(x + 2.0, y - 5.0), house.point(x + 7.0, y), PAPER, 1.9)
-        ui.line(house.point(x + 2.0, y + 5.0), house.point(x + 7.0, y), PAPER, 1.9)
+        ui.line(house.point(x - 6.0, y), house.point(x + 7.0, y), ON_ACCENT, 1.9)
+        ui.line(house.point(x + 2.0, y - 5.0), house.point(x + 7.0, y), ON_ACCENT, 1.9)
+        ui.line(house.point(x + 2.0, y + 5.0), house.point(x + 7.0, y), ON_ACCENT, 1.9)
     }
     ui.target(r, action)
 }
@@ -61,12 +61,12 @@ fn App.fits_itself(app: App) -> bool { app.idea is .None && app.page != .Rooms &
 
 fn App.draw_footer(app: App, mut ui: Ui, r: house.Rect, footer: Footer) {
     if footer is .Empty { return }
-    let inside = house.rect(r.x + 21.0, r.y + 17.0, r.w - 42.0, 48.0)
+    let inside = house.rect(r.x + 15.0, r.y + 19.0, r.w - 30.0, 46.0)
     if footer is .Progress {
-        ui.rule(r.x, r.y, r.w)
+        ui.rule(r.x + 15.0, r.y, r.w - 30.0)
         return app.draw_progress(mut ui, house.rect(r.x + 15.0, r.y + 13.0, r.w - 30.0, 76.0))
     }
-    ui.rule(r.x + 22.0, r.y, r.w - 44.0)
+    ui.rule(r.x + 15.0, r.y, r.w - 30.0)
     if footer is .Example { .. } { return app.draw_example(mut ui) }
     if app.fits_itself() {
         ui.check(inside.x + 3.0, r.y + 28.0, inside.w - 6.0, "Fit rooms automatically", app.design.plan.mode == .FitToLand, .Land(.FollowPlot))
@@ -104,20 +104,14 @@ pub fn App.end_scroll(mut app: App, mut ui: Ui, s: Scrolled) {
     ui.canvas.restore()
     for i in s.first..ui.targets.len() { ui.targets[i].area = ui.targets[i].area.common(body) }
     let length = s.column.y + app.scroll - body.y + 5.0
-    if length > body.h { ui.fill(house.rect(body.right() - 7.0, body.y + app.scroll * body.h / length, 3.5, body.h * body.h / length), canvas.rgb(0xb4c6ba), 2.0) }
+    if length > body.h { ui.fill(house.rect(body.right() - 6.0, body.y + app.scroll * body.h / length, 3.5, body.h * body.h / length), MUTED.fade(0.45), 2.0) }
     app.scroll_limit = (length - body.h).max(0.0)
 }
 
-pub fn Ui.side_panel(mut ui: Ui, r: house.Rect) {
-    ui.fill(r, PAPER)
-    ui.line(house.point(r.right() - 0.5, r.y), house.point(r.right() - 0.5, r.bottom()), EDGE)
-}
-
 pub fn App.draw_panel(mut app: App, mut ui: Ui, r: house.Rect) {
-    ui.side_panel(r)
     let footer = app.footer()
     let bottom = r.bottom() - footer.height(app.fits_itself())
-    let page = app.begin_scroll(mut ui, house.rect(r.x + 1.0, r.y + 4.0, r.w - 2.0, bottom - r.y - 4.0))
+    let page = app.begin_scroll(mut ui, house.rect(r.x + 1.0, r.y + 2.0, r.w - 2.0, bottom - r.y - 2.0))
     app.draw_page(mut ui, mut page.column)
     app.end_scroll(mut ui, page)
     app.draw_footer(mut ui, house.rect(r.x, bottom, r.w, r.bottom() - bottom), footer)

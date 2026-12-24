@@ -104,70 +104,218 @@ fn Finish.tiling(f: Finish) -> Tiling {
     }
 }
 
-fn Finish.relief(f: Finish, x: simd<f32, 4>, y: simd<f32, 4>, z: simd<f32, 4>) -> simd<f32, 4> {
-    let along = x + y
+fn Finish.tile_side(f: Finish) -> f32 {
     match f {
+        .Stone | .Chip => 1.9685039
+        .Marble | .Porcelain | .Granite => 2.6246719
+        .Kota => 1.8372703
+        .Terracotta => 0.98425197
+        .Cement => 0.656168
+        _ => 0.0
+    }
+}
+
+fn Finish.base(f: Finish) -> Finish {
+    match f {
+        .Carpet | .Knit | .Linen => .Fabric
+        .Varnish | .Bark | .Wicker => .Timber
+        .Brushed => .Steel
+        .Leather => .Plaster
+        .Soil => .Road
+        _ => f
+    }
+}
+
+fn Finish.is_raised(f: Finish, floored: bool) -> bool {
+    match f {
+        .Brick | .JadeTile | .ClayTile | .NavyTile | .Ashlar | .Oak | .Timber | .Slat | .TileRoofAlongX | .TileRoofAlongY => true
+        .ZincRoofAlongX | .ZincRoofAlongY | .Fabric | .Plaster | .Grass | .Road | .Stone | .Granite | .Steel => true
+        .Kota | .Terracotta | .Cement | .Concrete | .Herringbone | .Siding | .Shingles => true
+        .Chip | .Marble | .Porcelain => floored
+        _ => false
+    }
+}
+
+@derive(Copy)
+struct Relief { height: simd<f32, 4>, shade: f32 }
+
+@inline fn shown(cells: f32, footprint: f32) -> f32 { 1.0 - smooth(0.25, 0.8, cells * footprint) }
+
+@inline fn seam4(t: simd<f32, 4>, size: f32, width: f32, soft: f32, footprint: f32) -> simd<f32, 4> {
+    let blur = soft + footprint
+    groove4(t.scaled(1.0 / size), width / size, blur / size).scaled(((width + soft) / (width + blur) * 1.2).at_most(1.0))
+}
+
+@inline fn grit4(x: simd<f32, 4>, y: simd<f32, 4>, share: f32) -> simd<f32, 4> {
+    if share <= 0.0 { return all(0.0) }
+    (noise4(x, y) - all(0.5)).scaled(share)
+}
+
+@inline fn rubble4(x: simd<f32, 4>, y: simd<f32, 4>, octaves: u64, share: f32) -> simd<f32, 4> {
+    if share <= 0.0 { return all(0.0) }
+    (layered4(x, y, octaves) - all(if octaves == 2 { 0.375 } else { 0.44 })).scaled(share)
+}
+
+fn beads4(u: simd<f32, 4>, v: simd<f32, 4>) -> simd<f32, 4> {
+    let row = floor4(v)
+    let turned = u + odd4(row).scaled(0.5)
+    let a = turned - floor4(turned)
+    let b = v - row
+    (a * (all(1.0) - a) * b * (all(1.0) - b)).scaled(16.0)
+}
+
+fn herringbone_edge(x: f32, y: f32) -> f32 {
+    let u = (x + y) * 1.8130943
+    let v = (y - x) * 1.8130943
+    let i = whole(u)
+    let j = whole(v)
+    let k = ((i - j) % 10 + 10) % 10
+    let lies = k < 5
+    let across = if lies { v - j.to_f32() } else { u - i.to_f32() }
+    let along = if lies { u - (i - k).to_f32() } else { v - (j + k - 9).to_f32() }
+    across.at_most(1.0 - across).at_most(along.at_most(5.0 - along)) * 0.5515433
+}
+
+fn grain_relief(across: simd<f32, 4>, along: simd<f32, 4>, footprint: f32) -> Relief {
+    let fine = shown(118.0, footprint)
+    let pore = if fine > 0.0 { smooth4(0.62, 0.92, noise4(across.scaled(118.0), along.scaled(2.6))).scaled(fine) } else { all(0.0) }
+    let ridge = grit4(across.scaled(44.0), along.scaled(0.9), shown(44.0, footprint))
+    let broad = grit4(across.scaled(9.0), along.scaled(0.35), 0.003)
+    Relief { height: ridge.scaled(0.0022) + broad - pore.scaled(0.002), shade: ridge.x() * 0.16 - pore.x() * 0.22 }
+}
+
+fn Finish.relief(f: Finish, x: simd<f32, 4>, y: simd<f32, 4>, z: simd<f32, 4>, floor: Option<simd<f32, 4>>, footprint: f32) -> Relief {
+    let along = x + y
+    let r = match f {
         .Brick => {
-            let row = z * all(1.0 / 0.36)
-            let u = along * all(1.0 / 0.94) + odd4(floor4(row)) * all(0.5)
-            let joint = groove4(u, 0.008, 0.02).max(groove4(row, 0.02, 0.05))
-            noise4(along * all(22.0), z * all(22.0)) * all(0.004) - joint * all(0.022)
+            let u = along + odd4(floor4(z.scaled(1.0 / 0.36))).scaled(0.47)
+            let joint = seam4(u, 0.94, 0.008, 0.019, footprint).max(seam4(z, 0.36, 0.008, 0.018, footprint))
+            let rough = rubble4(along.scaled(20.0), z.scaled(20.0), 2, shown(40.0, footprint))
+            return Relief { height: rough.scaled(0.009) - joint.scaled(0.022), shade: rough.x() * 0.3 - joint.x() * 0.25 }
         }
         .JadeTile | .ClayTile | .NavyTile => {
             let t = f.tiling()
-            let u = along * all(1.0 / t.across)
-            let v = z * all(1.0 / t.height)
-            let joint = groove4(u, 0.004 / t.across, 0.022 / t.across).max(groove4(v, 0.004 / t.height, 0.022 / t.height))
-            let wave = noise4(along * all(3.4) + floor4(u) * all(5.0), z * all(3.4) + floor4(v) * all(7.0))
-            wave * all(0.0007) - joint * all(0.012)
+            let joint = seam4(along, t.across, 0.004, 0.022, footprint).max(seam4(z, t.height, 0.004, 0.022, footprint))
+            let wave = grit4(along.scaled(3.4) + floor4(along.scaled(1.0 / t.across)).scaled(5.0), z.scaled(3.4) + floor4(z.scaled(1.0 / t.height)).scaled(7.0), 0.0014)
+            return Relief { height: wave - joint.scaled(0.012), shade: joint.x() * -0.3 }
         }
         .Ashlar => {
-            let row = z * all(0.91)
-            let u = along * all(0.39) + floor4(row) * all(0.43)
-            let joint = groove4(u, 0.004, 0.012).max(groove4(row, 0.008, 0.022))
-            layered4(along * all(9.0), z * all(9.0), 3) * all(0.006) - joint * all(0.02)
+            let u = along + floor4(z.scaled(0.91)).scaled(1.1025641)
+            let joint = seam4(u, 2.5641026, 0.01, 0.031, footprint).max(seam4(z, 1.0989011, 0.009, 0.024, footprint))
+            let rough = rubble4(along.scaled(9.0), z.scaled(9.0), 3, shown(27.0, footprint))
+            return Relief { height: rough.scaled(0.014) - joint.scaled(0.02), shade: rough.x() * 0.3 - joint.x() * 0.35 }
         }
-        .Oak => (noise4(x * all(46.0), y * all(0.9)) * all(0.6) + noise4(x * all(118.0), y * all(2.1)) * all(0.4)) * all(0.0016)
-        .Timber => (noise4(along * all(46.0), z * all(0.9)) * all(0.6) + noise4(along * all(118.0), z * all(2.1)) * all(0.4)) * all(0.0016)
+        .Oak => {
+            let grain = grain_relief(x, y, footprint)
+            let .Some(corner) = floor else { return grain }
+            let across = x - all(corner.x())
+            let board = floor4(across.scaled(1.0 / 0.75))
+            let turn = board - floor4(board.scaled(1.0 / 3.0)).scaled(3.0)
+            let joint = seam4(across - all(0.014), 0.75, 0.014, 0.012, footprint).max(seam4(y - all(corner.y() + 1.012) - turn.scaled(2.6), 8.3, 0.012, 0.012, footprint))
+            return Relief { height: grain.height - joint.scaled(0.005), shade: grain.shade - joint.x() * 0.25 }
+        }
+        .Timber => return grain_relief(along, z, footprint)
         .Slat => {
-            let strip = along * all(6.35)
+            let strip = along.scaled(6.35)
             strip = strip - floor4(strip)
-            (smooth4(0.2, 0.3, strip) * (all(1.0) - smooth4(0.95, 1.0, strip)) - all(1.0)) * all(0.03)
+            let top = (smooth4(0.2, 0.3, strip) * (all(1.0) - smooth4(0.95, 1.0, strip)) - all(1.0)).scaled(shown(18.0, footprint))
+            let grain = grain_relief(along, z, footprint)
+            return Relief { height: top.scaled(0.03) + grain.height.scaled(0.6), shade: top.x() * 0.3 + grain.shade * 0.6 }
         }
         .TileRoofAlongX | .TileRoofAlongY => {
-            let row = z * all(3.12)
-            let u = (if f == .TileRoofAlongX { x } else { y }) * all(1.65)
+            let row = z.scaled(3.12)
+            let u = (if f == .TileRoofAlongX { x } else { y }).scaled(1.65)
             u = u - floor4(u) - all(0.5)
-            (all(0.26) - u * u).max(all(0.0)).sqrt() * all(0.12) + (all(1.0) - row + floor4(row)) * all(0.05)
+            let dome = (all(0.26) - u * u).max(all(0.0)).sqrt()
+            let rough = grit4(along.scaled(16.0), z.scaled(16.0), shown(16.0, footprint))
+            return Relief { height: dome.scaled(0.12) + (all(1.0) - row + floor4(row)).scaled(0.05) + rough.scaled(0.008), shade: dome.x() * 0.5 - 0.22 + rough.x() * 0.2 }
         }
         .ZincRoofAlongX | .ZincRoofAlongY => {
-            let u = (if f == .ZincRoofAlongX { x } else { y }) * all(0.735)
-            (all(1.0) - smooth4(0.02, 0.06, (u - floor4(u + all(0.5))).abs())) * all(0.09)
+            let u = (if f == .ZincRoofAlongX { x } else { y }).scaled(0.735)
+            return Relief { height: (all(1.0) - smooth4(0.02, 0.06, (u - floor4(u + all(0.5))).abs())).scaled(0.09), shade: 0.0 }
         }
         .Fabric => {
-            let u = (x + z) * all(46.0)
-            let v = (y - z) * all(46.0)
-            (noise4(u, v * all(0.35)) + noise4(u * all(0.35), v)) * all(0.0022) + noise4(u * all(0.09), v * all(0.09)) * all(0.004)
+            let u = x + z
+            let v = y - z
+            let slub = grit4(u.scaled(23.0), v.scaled(37.0), shown(37.0, footprint))
+            let height = grit4(u.scaled(4.0), v.scaled(4.0), 0.004) + grit4(u.scaled(11.0), v.scaled(11.0), 0.002) + slub.scaled(0.0022)
+            let near = shown(100.0, footprint)
+            if near <= 0.0 { return Relief { height, shade: slub.x() * 0.14 } }
+            let yarn = (beads4(u.scaled(32.0), v.scaled(64.0)) - all(0.44)).scaled(near)
+            return Relief { height: height + yarn.scaled(0.0042), shade: slub.x() * 0.14 + yarn.x() * 0.28 }
         }
-        .Plaster => layered4(along * all(13.0), (z + x * all(0.2)) * all(13.0), 3) * all(0.0012)
-        .Grass => layered4(x * all(9.0), y * all(9.0), 3) * all(0.06)
-        .Road => layered4(x * all(24.0), y * all(24.0), 2) * all(0.012)
-        .Stone => noise4(x * all(7.0), (y + z) * all(7.0)) * all(0.0012)
-        _ => all(0.0)
+        .Plaster => {
+            let v = z + (x - y).scaled(0.45)
+            let fine = rubble4(along.scaled(21.0), v.scaled(21.0), 2, shown(42.0, footprint))
+            return Relief { height: rubble4(along.scaled(3.6), v.scaled(3.6), 2, 0.007) + fine.scaled(0.0024), shade: fine.x() * 0.08 }
+        }
+        .Grass => {
+            let tuft = rubble4(x.scaled(9.0), y.scaled(9.0), 3, shown(9.0, footprint))
+            let blade = grit4(x.scaled(46.0), y.scaled(46.0), shown(46.0, footprint))
+            return Relief { height: tuft.scaled(0.06) + blade.scaled(0.018), shade: tuft.x() * 0.7 + blade.x() * 0.4 }
+        }
+        .Road => {
+            let rough = rubble4(x.scaled(24.0), y.scaled(24.0), 2, shown(48.0, footprint))
+            return Relief { height: rough.scaled(0.014), shade: rough.x() * 0.3 }
+        }
+        .Siding => {
+            let row = z.scaled(2.0)
+            let board = floor4(row)
+            let lap = seam4(z + all(0.024), 0.5, 0.012, 0.02, footprint)
+            let joint = seam4(along + board.scaled(4.7), 12.0, 0.004, 0.006, footprint)
+            let grain = grit4(along.scaled(2.2), z.scaled(64.0), shown(64.0, footprint))
+            return Relief { height: (board - row).scaled(0.045 * shown(4.0, footprint)) - lap.scaled(0.016) - joint.scaled(0.006) + grain.scaled(0.0014), shade: grain.x() * 0.06 - lap.x() * 0.45 - joint.x() * 0.25 }
+        }
+        .Shingles => {
+            let row = z.scaled(2.4)
+            let course = floor4(row)
+            let across = x + odd4(course).scaled(0.5) + noise4(course, all(3.0)).scaled(0.16)
+            let lap = seam4(z + all(0.022), 0.41666667, 0.012, 0.02, footprint)
+            let slot = seam4(across, 1.0, 0.01, 0.012, footprint)
+            let grit = rubble4(x.scaled(60.0), z.scaled(60.0), 2, shown(120.0, footprint))
+            return Relief { height: (course - row).scaled(0.02 * shown(4.8, footprint)) - lap.scaled(0.01) - slot.scaled(0.014) + grit.scaled(0.004), shade: grit.x() * 0.3 - lap.x() * 0.45 - slot.x() * 0.4 }
+        }
+        .Steel => return Relief { height: grit4(along.scaled(1.4), z.scaled(150.0), 0.0011 * shown(150.0, footprint)), shade: 0.0 }
+        .Concrete => {
+            let near = shown(40.0, footprint)
+            let pit = if near > 0.0 { smooth4(0.86, 0.96, noise4((x + z).scaled(31.0), y.scaled(31.0) + all(5.0))).scaled(near) } else { all(0.0) }
+            let fine = grit4(along.scaled(40.0), (y + z).scaled(40.0), near)
+            return Relief { height: rubble4(along.scaled(3.0), (y + z).scaled(3.0), 3, 0.007) + fine.scaled(0.0016) - pit.scaled(0.004), shade: fine.x() * 0.06 - pit.x() * 0.16 }
+        }
+        .Herringbone => {
+            let soft = 0.02 + footprint
+            let edge = std.simd.f32x4.from_array([herringbone_edge(x.x(), y.x()), herringbone_edge(x.y(), y.y()), herringbone_edge(x.z(), y.z()), 1.0])
+            let joint = (all(1.0) - smooth4(0.008, soft, edge)).scaled(shown(24.0, footprint))
+            return Relief { height: joint.scaled(-0.005), shade: joint.x() * -0.2 }
+        }
+        .Stone => {
+            let fine = grit4(along.scaled(38.0), (y + z).scaled(38.0), shown(38.0, footprint))
+            Relief { height: rubble4(along.scaled(4.0), (y + z).scaled(4.0), 2, 0.004) + fine.scaled(0.0022), shade: fine.x() * 0.08 }
+        }
+        .Granite => Relief { height: grit4(along.scaled(70.0), (y + z).scaled(70.0), 0.0009 * shown(70.0, footprint)), shade: 0.0 }
+        .Kota => {
+            let cleft = rubble4(x.scaled(5.0), (y + z).scaled(5.0), 3, shown(20.0, footprint))
+            Relief { height: cleft.scaled(0.008), shade: cleft.x() * 0.2 }
+        }
+        .Terracotta => {
+            let fine = rubble4(along.scaled(34.0), (y + z).scaled(34.0), 2, shown(68.0, footprint))
+            Relief { height: grit4(along.scaled(6.0), (y + z).scaled(6.0), 0.007) + fine.scaled(0.0034), shade: fine.x() * 0.16 }
+        }
+        .Cement => Relief { height: grit4(x.scaled(34.0), y.scaled(34.0), 0.0016 * shown(34.0, footprint)), shade: 0.0 }
+        _ => Relief { height: all(0.0), shade: 0.0 }
     }
+    let side = f.tile_side()
+    let .Some(corner) = floor else { return r }
+    if side == 0.0 { return r }
+    let fired = f == .Terracotta
+    let strip: f32 = if f == .Cement { 0.002 } else if side > 2.6 { 0.0065 } else { 0.014 }
+    let soft: f32 = if fired { 0.035 } else { 0.012 }
+    let from = if f == .Cement { all(0.0) } else { corner + all(strip) }
+    let joint = seam4(x - all(from.x()), side, strip, soft, footprint).max(seam4(y - all(from.y()), side, strip, soft, footprint))
+    Relief { height: r.height - joint.scaled(if fired { 0.012 } else { 0.005 }), shade: r.shade - joint.x() * if fired { 0.3 } else { 0.16 } }
 }
 
-fn Finish.has_variation(f: Finish) -> bool {
-    !f.is_flat() || f is .Marble | .Chip | .Porcelain | .Granite | .Kota | .Terracotta | .Concrete | .Herringbone
-}
-
-fn Finish.is_flat(f: Finish) -> bool {
-    match f {
-        .Brick | .JadeTile | .ClayTile | .NavyTile | .Ashlar | .Oak | .Timber | .Slat | .TileRoofAlongX | .TileRoofAlongY => false
-        .ZincRoofAlongX | .ZincRoofAlongY | .Fabric | .Plaster | .Grass | .Road | .Stone => false
-        _ => true
-    }
-}
+fn Finish.has_variation(f: Finish) -> bool { f != .Steel && f != .Cement && f.is_raised(true) }
 
 @derive(Copy)
 struct Basis { across: simd<f32, 4>, up: simd<f32, 4> }
@@ -182,30 +330,27 @@ struct Basis { across: simd<f32, 4>, up: simd<f32, 4> }
     }
 }
 
-fn Finish.clarity(f: Finish, footprint: f32) -> f32 {
-    match f {
-        .Grass => {
-            let share = (0.02 / footprint).at_most(1.0)
-            share * share
-        }
-        .Road => (0.004 / footprint).at_most(1.0)
-        _ => 1.0
-    }
+fn std.simd.f32x4.laid(v: simd<f32, 4>, n: simd<f32, 4>) -> simd<f32, 4> {
+    let lean = n.x().hypot(n.y())
+    if lean < 0.05 { vec3(v.x(), 0.0, v.y()) } else { vec3((v.y() * n.x() - v.x() * n.y()) / lean, 0.0, v.z() / lean) }
 }
 
-fn Finish.bumped(f: Finish, p: simd<f32, 4>, n: simd<f32, 4>, footprint: f32) -> simd<f32, 4> {
-    let step = footprint.at_least(0.008)
-    if step > 0.3 || f.is_flat() { return n }
-    let b = basis(n)
+fn Surface.raise(mut s: Surface, f: Finish, p: simd<f32, 4>, floor: Option<simd<f32, 4>>, footprint: f32) {
+    if footprint > 0.25 || !f.is_raised(floor is .Some(_)) { return }
+    let step = footprint.at_least(0.0025)
+    let b = basis(s.plain)
     let a = b.across.scaled(step)
     let c = b.up.scaled(step)
-    let x = all(p.x()) + std.simd.f32x4.from_array([0.0, a.x(), c.x(), 0.0])
-    let y = all(p.y()) + std.simd.f32x4.from_array([0.0, a.y(), c.y(), 0.0])
-    let z = all(p.z()) + std.simd.f32x4.from_array([0.0, a.z(), c.z(), 0.0])
-    let height = f.relief(x, y, z).scaled(f.clarity(footprint))
-    let u = ((height.y() - height.x()) / step).at_least(-0.8).at_most(0.8)
-    let v = ((height.z() - height.x()) / step).at_least(-0.8).at_most(0.8)
-    (n - b.across.scaled(u) - b.up.scaled(v)).unit()
+    let (q, d, e) = if f == .Shingles { (p.laid(s.plain), a.laid(s.plain), c.laid(s.plain)) } else { (p, a, c) }
+    let x = all(q.x()) + std.simd.f32x4.from_array([0.0, d.x(), e.x(), 0.0])
+    let y = all(q.y()) + std.simd.f32x4.from_array([0.0, d.y(), e.y(), 0.0])
+    let z = all(q.z()) + std.simd.f32x4.from_array([0.0, d.z(), e.z(), 0.0])
+    let r = f.relief(x, y, z, floor, footprint)
+    let u = ((r.height.y() - r.height.x()) / step).at_least(-0.8).at_most(0.8)
+    let v = ((r.height.z() - r.height.x()) / step).at_least(-0.8).at_most(0.8)
+    s.normal = (s.plain - b.across.scaled(u) - b.up.scaled(v)).unit()
+    s.hollow = (1.0 + r.shade).at_least(0.45).at_most(1.2)
+    s.raised = true
 }
 
 @inline fn whole(v: f32) -> i32 { v.floor().to_i32() }
@@ -260,7 +405,7 @@ fn Finish.variation(f: Finish, p: simd<f32, 4>, corner: Option<simd<f32, 4>>) ->
     let y = p.y()
     let z = p.z()
     match f {
-        .Plaster => ((hash(((x + y) * 71.0).to_i32(), (z * 74.0).to_i32()) & 7) - 4).to_f32()
+        .Plaster => ((hash(whole((x + y) * 71.0), whole((z + (x - y) * 0.45) * 74.0)) & 7) - 4).to_f32()
         .Grass | .Road => {
             let lawn = f == .Grass
             let n = noise4(std.simd.f32x4.from_array([x * 0.19, x * 1.28, 0.0, 0.0]), std.simd.f32x4.from_array([y * 0.19, y * 1.28, 0.0, 0.0]))
@@ -332,6 +477,16 @@ fn Finish.variation(f: Finish, p: simd<f32, 4>, corner: Option<simd<f32, 4>>) ->
             let u = (if f == .ZincRoofAlongX { x } else { y }) * 0.735
             let seam = u - u.floor()
             if seam < 0.035 { 36.0 } else if seam < 0.085 { -21.0 } else { ((hash(whole(u), 0) & 7) - 3).to_f32() }
+        }
+        .Siding => {
+            let board = whole(z * 2.0)
+            ((hash(board, whole((x + y + board.to_f32() * 4.7) / 12.0)) & 7) - 4).to_f32() + cloud(x + y, z, [0.31, 1.7, 0.0, 0.0], [6.0, 3.0, 0.0, 0.0])
+        }
+        .Shingles => {
+            let course = whole(z * 2.4)
+            let across = x + (course & 1).to_f32() * 0.5 + noise(course.to_f32(), 3.0) * 0.16
+            let tone = ((hash(whole(across), course) & 31) - 16).to_f32() * 0.8
+            tone + ((hash(whole(x * 90.0), whole(z * 90.0)) & 15) - 8).to_f32() + cloud(x, z, [0.17, 0.83, 0.0, 0.0], [8.0, 5.0, 0.0, 0.0])
         }
         .Porcelain => cloud(x, y, [0.7, 2.6, 0.0, 0.0], [9.0, 5.0, 0.0, 0.0])
         .Concrete => cloud(x, y, [0.45, 1.9, 8.0, 0.0], [17.0, 13.0, 6.0, 0.0])

@@ -7,21 +7,24 @@ struct RoomSurvey {
 
 struct Survey {
     plan: house.Plan
+    paper: Paper
     entry: Option<house.Entry>
     rooms: Vec<RoomSurvey> = []
     doors: Vec<InnerDoor> = []
     openings: Vec<Opening> = []
     frame: house.Frame = house.Frame {}
     cuts: Vec<Cut> = []
+    lower_roofs: Vec<house.LowerRoof> = []
 }
 
 fn survey(plan: house.Plan) -> Survey {
-    let s = Survey { plan: plan.clone(), entry: plan.front_entry() }
+    let s = Survey { plan: plan.clone(), paper: paper_of(plan), entry: plan.front_entry(), lower_roofs: plan.lower_roofs() }
     if s.entry is .Some(e) && plan.space(e.room) is .Some(room) && room.is_enclosed() { s.count_opening(door_form(.Entrance, e.door.width)) }
     for link in plan.links { s.add_door(link) }
     for room in plan.spaces {
         s.rooms.push(RoomSurvey { walls: plan.walls(room, s.entry_of(room), true), fittings: plan.fittings(room) })
         if !room.is_enclosed() { continue }
+        if plan.garage_door(room) is .Some(door) { s.count_opening(door_form(.Sectional, door.width)) }
         for side in house.SIDES { if s.rooms[s.rooms.len() - 1].walls[side.index()].window is .Some(w) { s.count_opening(window_form(w)) } }
     }
     if plan.floors > 1 { s.frame = plan.frame() }

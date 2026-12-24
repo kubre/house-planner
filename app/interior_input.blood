@@ -1,13 +1,13 @@
 namespace app
 
-const DESIGN_PANEL: f64 = 306.0
+const DESIGN_PANEL: f64 = 314.0
 const DESIGN_STRIP: f64 = 45.0
 const DESIGN_FOOTER: f64 = 59.0
 
 pub fn App.design_frame(app: App) -> house.Rect {
     if app.touch { return app.phone_layout().plan }
     let top = HEADER_HEIGHT + DESIGN_STRIP
-    house.rect(DESIGN_PANEL, top, app.width - DESIGN_PANEL, app.height - top - DESIGN_FOOTER)
+    house.rect(DESIGN_PANEL + PANE_GAP, top, app.width - DESIGN_PANEL - PANE_GAP * 2.0, app.height - top - DESIGN_FOOTER)
 }
 
 pub fn App.design_view(app: App, room: house.Space) -> View {

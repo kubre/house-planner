@@ -46,6 +46,11 @@ const openWindow = async (module, storagePrefix, additions = () => ({})) => {
         window_request_frame: () => { frame ||= requestAnimationFrame(() => { frame = 0; turn(true) }) },
         window_wake_at: time => { clearTimeout(timer); timer = setTimeout(turn, 1000 * time - performance.now(), false) },
         window_set_title: (at, length) => { document.title = text(at, length) },
+        window_set_bar: color => {
+            const shade = '#' + color.toString(16).padStart(6, '0')
+            document.body.style.background = shade
+            document.querySelectorAll('meta[name=theme-color]').forEach(meta => { meta.content = shade })
+        },
         window_set_cursor: shape => { canvas.style.cursor = cursors[shape] },
         window_copy: (at, length) => { navigator.clipboard?.writeText(text(at, length)).catch(() => {}) },
         window_open_file: (at, length) => { chooser.accept = '.' + text(at, length); chooser.value = ''; chooser.click() },
@@ -156,6 +161,8 @@ const openWindow = async (module, storagePrefix, additions = () => ({})) => {
     document.onvisibilitychange = () => send(document.hidden ? 14 : 15)
     window.onpagehide = () => send(14)
     window.onresize = resize
+    const night = matchMedia('(prefers-color-scheme: dark)')
+    night.onchange = () => send(19, night.matches)
 
     const receive = async (file, dropped) => {
         if (!file) return
@@ -174,6 +181,7 @@ const openWindow = async (module, storagePrefix, additions = () => ({})) => {
     blood = (await WebAssembly.instantiate(await module, {env})).exports
     blood.__wasm_call_ctors?.()
     page = blood.start()
+    send(19, night.matches)
     resize()
     canvas.focus()
 }

@@ -1,6 +1,10 @@
 namespace house
 
-pub fn Plot.starting_options(p: Plot, ground: GroundUse) -> HomeOptions { HomeOptions { ground, bedrooms: if p.site().area() >= 700.0 { 2 } else { 1 } } }
+pub fn Plot.starting_options(p: Plot, ground: GroundUse) -> HomeOptions {
+    let area = p.site().area()
+    let family = p.locale() == .NorthAmerica && ground == .LivingRooms && area >= 1500.0
+    HomeOptions { ground, bedrooms: if family { 3 } else if area >= 700.0 { 2 } else { 1 }, dining: family, garage: family && p.site().w >= GARAGE_SITE }
+}
 
 fn Plan.facing_road(p: Plan, options: HomeOptions, site: Rect, side: Side) -> Option<Plan> {
     let quarters = side.across().index()
@@ -94,9 +98,11 @@ fn HomeOptions.compact(o: HomeOptions) -> Option<HomeOptions> {
 const HEIGHT_ATTEMPTS: u64 = 4
 
 pub fn Plan.designed(p: Plan, options: HomeOptions) -> Option<Plan> {
+    if options.garage && options.ground == .LivingRooms { return p.designed_with_garage(options) }
     let site = p.clone()
     for _ in 0..HEIGHT_ATTEMPTS {
         let home = rules.with_room_rules_met(site.first_design(options)?)
+        home.move_to_road()
         let ruled = home.clone()
         if !rules.follow_place(mut ruled) || !p.plot.enforces() || ruled.has_valid_projections() { return .Some(home) }
         site.plot = ruled.plot

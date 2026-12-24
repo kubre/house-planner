@@ -1,6 +1,6 @@
 namespace app
 
-const SUN_COLOR: canvas.Color = canvas.Color { argb: 0xfffdb537 }
+const SUN_COLOR: Tint = same(0xfdb537)
 
 pub fn App.edits_plan(app: App) -> bool { app.screen is .Plan | .Site | .Ideas }
 
@@ -44,8 +44,8 @@ pub fn App.draw_compass(app: App, mut ui: Ui, area: house.Rect) {
         center = house.point(r.mid_x(), r.y + 91.0)
         app.draw_dial(mut ui, r)
     } else {
-        ui.dot(center, radius + 7.0, PAPER.fade(0.96))
-        ui.ring(center, radius + 7.0, EDGE)
+        ui.lift(house.Rect.around(center, radius * 2.0 + 14.0, radius * 2.0 + 14.0), radius + 7.0, 8.0)
+        ui.dot(center, radius + 7.0, SURFACE)
         if turning { ui.words("${house.number_text(sun.north, 0)}°", center.x, center.y + radius + 17.0, Words { size: 13.0, color: ACCENT, bold: true, align: 0.5 }) }
     }
     let angle = sun.north * std.f64.PI / 180.0
@@ -64,15 +64,14 @@ pub fn App.draw_compass(app: App, mut ui: Ui, area: house.Rect) {
     if day {
         let mark = house.point(center.x + now.towards.x * (radius + 7.0), center.y + now.towards.y * (radius + 7.0))
         ui.dot(mark, 4.6, SUN_COLOR)
-        ui.ring(mark, 4.6, canvas.rgb(0x9c5e0e))
+        ui.ring(mark, 4.6, same(0x9c5e0e))
     }
     let key = house.rect(area.x + 9.0, area.y + 51.0, if day { 197.0 } else { 140.0 }, 27.0)
     let words = Words { size: 12.0, bold: true }
-    ui.fill(key, PAPER.fade(0.96), 4.0)
-    ui.frame(key, EDGE, 1.0, 4.0)
+    ui.card(key)
     if !day { return ui.words("Sun below horizon", key.mid_x(), key.mid_y(), Words { align: 0.5, ..words }) }
-    ui.dot(house.point(key.x + 12.0, key.mid_y()), 4.5, canvas.rgb(0xffb637))
+    ui.dot(house.point(key.x + 12.0, key.mid_y()), 4.5, same(0xffb637))
     ui.words("Sunlit floor area", key.x + 21.0, key.mid_y(), words)
-    ui.dot(house.point(key.right() - 56.0, key.mid_y()), 4.5, canvas.rgb(0x536c80))
+    ui.dot(house.point(key.right() - 56.0, key.mid_y()), 4.5, same(0x536c80))
     ui.words("Shade", key.right() - 8.0, key.mid_y(), Words { align: 1.0, ..words })
 }

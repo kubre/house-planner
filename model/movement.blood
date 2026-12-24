@@ -138,6 +138,7 @@ pub fn Walk.advance(mut w: Walk, p: house.Plan, seconds: f64, steer: Steer = Ste
         w.climb(p, climb, elapsed, seconds, steer.looking)
         return true
     }
+    if w.errand is .Stepping { climb, elapsed, ahead } { return w.climb_by_steps(p, climb, elapsed, ahead, seconds, steer) || changed }
     let stride = w.stride
     let steered = steer.forward != 0.0 || steer.across != 0.0 || steer.turn != 0.0
     if steered { w.halt() }
@@ -167,7 +168,8 @@ pub fn Walk.advance(mut w: Walk, p: house.Plan, seconds: f64, steer: Steer = Ste
         w.drive = Steer { forward, across, turn }
         w.yaw += around * 1.85
         let (sine, cosine) = std.f64.sin_cos(w.yaw)
-        let _ = w.travel(p, (sine * ahead + cosine * aside) * 4.7, (sine * aside - cosine * ahead) * 4.7, true)
+        let _ = w.travel(p, (sine * ahead + cosine * aside) * WALK_PACE * steer.pace, (sine * aside - cosine * ahead) * WALK_PACE * steer.pace, true)
+        if steer.forward != 0.0 || steer.across != 0.0 { w.step_onto_stairs(p, steer) }
     }
     if w.viewpoint == .Person {
         let motion = house.limit(w.motion + (if w.stride != stride { 8.0 } else { -7.0 }) * seconds, 0.0, 1.0)
@@ -197,18 +199,87 @@ fn Walk.approach(mut w: Walk, p: house.Plan, place: house.Point, climb: Option<C
     w.errand = .Approach { climb }
 }
 
-pub fn Walk.stairs_near(w: Walk, p: house.Plan, going: house.Storey) -> Option<i32> {
-    if w.is_climbing() { return .None }
+fn Walk.steered_way(w: Walk, steer: Steer) -> f64 { w.yaw + steer.across.atan2(steer.forward) }
+
+fn Walk.step_onto_stairs(mut w: Walk, p: house.Plan, steer: Steer) {
+    let way = w.steered_way(steer)
     let nearest: f64 = 1e30
-    let found: Option<i32> = .None
+    let found: Option<Climb> = .None
+    let passed: f64 = 0.0
     for s in p.spaces {
-        if s.kind != .Stairs || s.floor != w.level || p.flight(s, going) is .None { continue }
-        let gap = gap_to(s.bounds, w.position)
-        if gap >= nearest { continue }
-        nearest = gap
-        found = .Some(s.id)
+        if s.kind != .Stairs || s.floor != w.level { continue }
+        for going in [house.Storey.Above, .Below] {
+            let other = p.flight(s, going) ?? continue
+            let up = going == .Above
+            let lower = if up { s } else { p.spaces[other] }
+            let run = p.stair_run(lower)
+            let turn = lower.facing()
+            let at = lower.bounds.local(w.position, turn)
+            let from_near = up || run.folded
+            let lane = run.clear.x + run.flight * (if run.folded && up == run.right_first { 1.5 } else { 0.5 })
+            let ahead = if from_near { at.y - run.near } else { run.far - at.y }
+            let first = turn.to_f64() * std.f64.PI * 0.5 + (if from_near { 0.0 } else { std.f64.PI })
+            if ahead < -0.3 || ahead > 1.3 || ahead >= nearest || (at.x - lane).abs() > run.flight * 0.5 + 0.2 || (way - first).cos() < 0.55 { continue }
+            nearest = ahead
+            found = .Some(Climb { lower: lower.id, upper: if up { p.spaces[other].id } else { s.id }, going })
+            let outer = if from_near { (run.near + run.clear.bottom()) * 0.5 } else { (run.far + run.clear.y) * 0.5 }
+            let inner = if from_near { run.near - run.tread * 0.5 } else { run.far + run.tread * 0.5 }
+            passed = STEP_TIME * house.limit((at.y - outer) / (inner - outer), 0.0, 1.0)
+        }
     }
-    found
+    let climb = found ?? return
+    let from = w.position
+    let height = w.height
+    w.halt()
+    let (_top, whole) = w.place_on_stairs(p, climb, 1e9)
+    let (elapsed, _whole) = w.place_on_stairs(p, climb, if climb.going == .Above { passed } else { whole - passed })
+    w.errand = .Stepping { climb, elapsed, ahead: if steer.forward < 0.0 { -1.0 } else { 1.0 } }
+    w.drift = house.point(from.x - w.position.x, from.y - w.position.y)
+    w.lag += height - w.height
+    w.position = from
+}
+
+fn Walk.climb_by_steps(mut w: Walk, p: house.Plan, climb: Climb, elapsed: f64, before: f64, seconds: f64, steer: Steer) -> bool {
+    let steering = steer.forward != 0.0 || steer.across != 0.0
+    let ahead: f64 = if !steering { 0.0 } else if steer.forward < 0.0 { -1.0 } else { 1.0 }
+    let next = climb
+    if steering && ahead != before && (w.steered_way(steer) - w.bearing).cos() < 0.0 { next.going = if climb.going == .Above { .Below } else { .Above } }
+    let (pace, time) = eased(w.drive.forward, steer.forward.hypot(steer.across).min(1.0), seconds)
+    w.drive = Steer { forward: pace }
+    w.yaw += steer.turn * seconds * 1.85
+    let held = if steering { ahead } else { before }
+    if pace == 0.0 && time.abs() < 0.0001 {
+        w.errand = .Stepping { climb: next, elapsed, ahead: 0.0 }
+        w.motion = house.limit(w.motion - 7.0 * seconds, 0.0, 1.0)
+        return steer.turn != 0.0 || w.motion > 0.0
+    }
+    let up = next.going == .Above
+    let before_step = house.point(w.position.x - w.drift.x, w.position.y - w.drift.y)
+    let step = (if up { time } else { -time }) * steer.pace
+    let placed = w.place_on_stairs(p, next, elapsed + step)
+    let gone = before_step.distance(w.position)
+    if gone > time * WALK_PACE * steer.pace { placed = w.place_on_stairs(p, next, elapsed + step * time * WALK_PACE * steer.pace / gone) }
+    let (t, whole) = placed
+    let off = w.drift.x.hypot(w.drift.y)
+    let kept = if off > 0.001 { (1.0 - 2.4 * seconds / off).max(0.0) } else { 0.0 }
+    w.drift = house.point(w.drift.x * kept, w.drift.y * kept)
+    w.position = house.point(w.position.x + w.drift.x, w.position.y + w.drift.y)
+    if w.viewpoint == .Eyes && held > 0.0 && !steer.looking && steer.turn == 0.0 {
+        w.yaw = turned_towards(w.yaw, w.bearing, seconds * 3.6)
+        w.pitch = turned_towards(w.pitch, if up { -0.12 } else { -0.55 }, seconds * 1.6)
+    }
+    w.motion = 1.0
+    w.stride = (w.stride + time * std.f64.PI / STEP_TIME) % (2.0 * std.f64.PI)
+    w.errand = .Stepping { climb: next, elapsed: t, ahead: held }
+    if if up { t < whole } else { t > 0.0 } { return true }
+    let yaw = w.yaw
+    let drive = w.drive
+    w.arrive(p, if up { next.upper } else { next.lower })
+    w.yaw = yaw
+    w.bearing = yaw
+    w.facing = .None
+    w.drive = drive
+    true
 }
 
 pub fn Walk.take_stairs(mut w: Walk, p: house.Plan, stairs: i32, going: house.Storey) fails { WalkRefusal } {
@@ -221,14 +292,31 @@ pub fn Walk.take_stairs(mut w: Walk, p: house.Plan, stairs: i32, going: house.St
 }
 
 fn Walk.climb(mut w: Walk, p: house.Plan, climb: Climb, elapsed: f64, seconds: f64, looking: bool) {
-    let .Some(s) = p.space(climb.lower) else { return w.stop() }
+    let up = climb.going == .Above
+    let (t, whole) = w.place_on_stairs(p, climb, elapsed + (if up { seconds } else { -seconds }))
+    if w.viewpoint == .Eyes && !looking {
+        w.yaw = turned_towards(w.yaw, w.bearing, seconds * 4.8)
+        w.pitch = turned_towards(w.pitch, if up { -0.21 } else { -0.83 }, seconds * 2.7)
+    }
+    w.motion = 1.0
+    w.stride = (w.stride + seconds * std.f64.PI / STEP_TIME) % (2.0 * std.f64.PI)
+    w.errand = .Climbing { climb, elapsed: t }
+    if if up { t < whole } else { t > 0.0 } { return }
+    w.arrive(p, if up { climb.upper } else { climb.lower })
+}
+
+fn Walk.place_on_stairs(mut w: Walk, p: house.Plan, climb: Climb, wanted: f64) -> (f64, f64) {
+    let .Some(s) = p.space(climb.lower) else {
+        w.stop()
+        return (0.0, 0.0)
+    }
     let up = climb.going == .Above
     let run = p.stair_run(s)
     let risers = run.risers.to_f64()
-    let flight = risers * 0.31
+    let flight = risers * STEP_TIME
     let turning: f64 = if run.folded { (run.flight * 0.32).max(0.86) } else { 0.0 }
     let whole = if run.folded { 2.0 * flight + turning } else { flight }
-    let t = house.limit(elapsed.min(whole) + (if up { seconds } else { -seconds }), 0.0, whole)
+    let t = house.limit(wanted, 0.0, whole)
     let start = (run.near + run.clear.bottom()) * 0.5
     let end = if run.folded { run.far - 0.16 } else { (run.far + run.clear.y) * 0.5 }
     let rise = risers * run.rise
@@ -263,15 +351,7 @@ fn Walk.climb(mut w: Walk, p: house.Plan, climb: Climb, elapsed: f64, seconds: f
     w.position = on_plan(s, run.clear.x + x, y)
     w.height = storey_height(s.floor) + z
     w.bearing = angle + s.facing().to_f64() * std.f64.PI * 0.5 + (if up { 0.0 } else { std.f64.PI })
-    if w.viewpoint == .Eyes && !looking {
-        w.yaw = turned_towards(w.yaw, w.bearing, seconds * 4.8)
-        w.pitch = turned_towards(w.pitch, if up { -0.21 } else { -0.83 }, seconds * 2.7)
-    }
-    w.motion = 1.0
-    w.stride = (w.stride + seconds * std.f64.PI / 0.31) % (2.0 * std.f64.PI)
-    w.errand = .Climbing { climb, elapsed: t }
-    if if up { t < whole } else { t > 0.0 } { return }
-    w.arrive(p, if up { climb.upper } else { climb.lower })
+    (t, whole)
 }
 
 fn Walk.arrive(mut w: Walk, p: house.Plan, room: i32) {
@@ -294,47 +374,6 @@ fn Walk.arrive(mut w: Walk, p: house.Plan, room: i32) {
     let yaw = if aim is .Some(a) { heading(w.position, a) } else { w.yaw }
     w.facing = .Some(Glance { yaw, pitch: -0.16 })
     w.bearing = yaw
-}
-
-pub fn Walk.door_ahead(w: Walk, p: house.Plan) -> Option<DoorAhead> {
-    if !(w.errand is .None) { return .None }
-    let (sine, cosine) = std.f64.sin_cos(w.yaw)
-    let best: f64 = 1e20
-    let found: Option<DoorAhead> = .None
-    for passage in w.way.passages {
-        let .Some(lane) = passage.lane else { continue }
-        if !passage.leads_from(w.room) { continue }
-        let door = passage.door
-        let forward = if door.upright { sine } else { -cosine }
-        if forward.abs() < 0.38 { continue }
-        let sign: f64 = if forward > 0.0 { 1.0 } else { -1.0 }
-        let x = door.center.x - w.position.x
-        let y = door.center.y - w.position.y
-        let distance = (if door.upright { x } else { y }) * sign
-        if distance < 0.0 || distance > 7.2 { continue }
-        let lateral = (x * cosine + y * sine).abs()
-        let along = x * sine - y * cosine
-        if along < -0.03 || lateral > 0.61 * along + 0.84 { continue }
-        let score = along + lateral * 1.65
-        if score >= best { continue }
-        let center = house.limit(0.0, lane.start, lane.end)
-        let start = beyond(door, -distance.min(1.05) * sign, center)
-        if !w.way.is_clear(p, w.position, start) { continue }
-        let room = passage.far_side(w.room)
-        for step in [2.4f64, 1.44, 0.94] {
-            let place = beyond(door, step * sign, center)
-            if room is .Some(id) && p.space(id) is .Some(s) && !s.bounds.contains(place) { continue }
-            if !is_walkable(p.plot, place, w.level) || !w.way.is_clear(p, start, place) { continue }
-            best = score
-            found = .Some(DoorAhead { room, place })
-            break
-        }
-    }
-    found
-}
-
-fn beyond(door: house.Door, step: f64, across: f64) -> house.Point {
-    if door.upright { house.point(door.center.x + step, door.center.y + across) } else { house.point(door.center.x + across, door.center.y + step) }
 }
 
 pub fn Walk.refresh(mut w: Walk, p: house.Plan, furnished: bool) fails { WalkRefusal } {

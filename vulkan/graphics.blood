@@ -1,0 +1,44 @@
+namespace vulkan
+
+pub layer light.Graphics.Vulkan(move d: Device): light.Graphics needs { Host, std.Unsafe } {
+    fn is_possible() -> bool { d.block != 0 && !(d.is_opened() && d.word(MACHINE) == 0) }
+
+    fn is_begun() -> bool { d.word(BEGUN) != 0 }
+
+    fn is_ready() -> bool {
+        d.begin()
+        d.is_opened() && d.word(MACHINE) != 0 && !std.hot.with_box<Machine, bool>(d.word(MACHINE), { m => m.lost })
+    }
+
+    fn event() -> u64 { EVENT }
+
+    fn reserve(size: u64, storage: light.Storage) -> light.Store { std.hot.with_box_mut<Machine, light.Store>(d.word(MACHINE), { mut m => m.reserve(size, storage) }) }
+
+    fn release(handle: u64) { if handle >= FIRST_HANDLE { std.hot.with_box_mut<Machine, ()>(d.word(MACHINE), { mut m => m.release(handle) }) } }
+
+    fn write_rows(contents: u64, rows: [simd<f32, 4>]) { let _ = System.copy_rows(contents, rows, 16 * rows.len()) }
+
+    fn write_words(contents: u64, words: [u32]) { let _ = System.copy_words(contents, words, 4 * words.len()) }
+
+    fn write_bytes(contents: u64, bytes: [u8]) { let _ = System.copy_bytes(contents, bytes, bytes.len()) }
+
+    fn read_words(contents: u64, mut words: [u32]) { let _ = System.copy_out(mut words, contents, 4 * words.len()) }
+
+    fn begin(event: u64, order: u64) -> light.Work { light.Work { commands: std.hot.with_box_mut<Machine, u64>(d.word(MACHINE), { mut m => m.begin() }), event, order } }
+
+    fn build(work: light.Work, shape: light.Shape) -> u64 { std.hot.with_box_mut<Machine, u64>(d.word(MACHINE), { mut m => m.build(work.commands, shape) }) }
+
+    fn open(mut _work: light.Work, _used: [u64]) {}
+
+    fn bind(work: light.Work, index: u64, structure: u64) { std.hot.with_box_mut<Machine, ()>(d.word(MACHINE), { mut m => m.bind(work.commands, index, structure) }) }
+
+    fn give(work: light.Work, index: u64, words: [u32]) { std.hot.with_box_mut<Machine, ()>(d.word(MACHINE), { mut m => m.give(work.commands, index, words) }) }
+
+    fn run(work: light.Work, kernel: u64, width: u64, height: u64) { std.hot.with_box_mut<Machine, ()>(d.word(MACHINE), { mut m => m.run(work.commands, kernel, width, height) }) }
+
+    fn run_counted(work: light.Work, kernel: u64, counts: u64, offset: u64) { std.hot.with_box_mut<Machine, ()>(d.word(MACHINE), { mut m => m.run_counted(work.commands, kernel, counts, offset) }) }
+
+    fn submit(work: light.Work) { std.hot.with_box_mut<Machine, ()>(d.word(MACHINE), { mut m => m.submit(work.commands) }) }
+
+    fn outcome(work: light.Work, milliseconds: u64) -> light.Outcome { std.hot.with_box_mut<Machine, light.Outcome>(d.word(MACHINE), { mut m => m.outcome(work.commands, milliseconds) }) }
+}

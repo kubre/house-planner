@@ -18,7 +18,7 @@ fn Builder.surrounding(mut b: Builder, plot: house.Plot, side: house.Side, g: Gr
             let depth = plot.adjacent_depth(side)
             if !g.adjacent_plots || depth <= 0.0 { return }
             b.block(0.0, -depth, -0.94, length, depth, 0.83, ADJACENT_LAND)
-            b.sheet(0.0, -0.1, -0.097, length, 0.1, skin(0x69877c))
+            b.sheet(0.0, -0.1, -0.097, length, 0.1, skin(0x7a8078))
         }
         .Neighbour => {}
     }
@@ -212,7 +212,7 @@ fn Builder.landscape(mut b: Builder, plot: house.Plot, beyond: [bool; 4]) {
     let level = if plot.is_flat() { -32.0 } else { 0.0 }
     b.at = Placement {}
     b.mark(.Nothing)
-    b.sheet(-640.0, -640.0, level - 0.24, w + 1280.0, h + 1280.0, skin(0x8da268, .Grass))
+    b.sheet(-640.0, -640.0, level - 0.24, w + 1280.0, h + 1280.0, skin(0xb3c993, .Grass))
     for side in house.SIDES {
         if beyond[side.index()] { continue }
         b.at = Placement.of(plot.land(), side.index(), level)

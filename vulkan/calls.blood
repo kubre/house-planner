@@ -1,0 +1,217 @@
+namespace vulkan
+
+pub shareable extern service System {
+    fn open_library(name: std.ffi.CStr, flags: i32) -> u64 = "dlopen"
+    fn symbol(library: u64, name: std.ffi.CStr) -> u64 = "dlsym"
+    fn zeroed(count: u64, size: u64) -> u64 = "calloc"
+    fn free(address: u64) = "free"
+
+    fn copy_rows(to: u64, @ptr from: [simd<f32, 4>], size: u64) -> u64 = "memcpy"
+    fn copy_words(to: u64, @ptr from: [u32], size: u64) -> u64 = "memcpy"
+    fn copy_bytes(to: u64, @ptr from: [u8], size: u64) -> u64 = "memcpy"
+    fn copy_out(@ptr mut to: [u32], from: u64, size: u64) -> u64 = "memcpy"
+    fn copy_out_bytes(@ptr mut to: [u8], from: u64, size: u64) -> u64 = "memcpy"
+    fn fill(address: u64, value: i32, size: u64) -> u64 = "memset"
+    fn compare(text: u64, @ptr with: [u8]) -> i32 = "strcmp"
+
+    fn prepare_thread(attributes: u64) -> i32 = "pthread_attr_init"
+    fn give_stack(attributes: u64, size: u64) -> i32 = "pthread_attr_setstacksize"
+    fn start_thread(thread: u64, attributes: u64, work: u64, argument: u64) -> i32 = "pthread_create"
+    fn join_thread(thread: u64, result: u64) -> i32 = "pthread_join"
+    fn release_thread(thread: u64) -> i32 = "pthread_detach"
+    fn prepare_signal(signal: u64, shared: i32, count: u32) -> i32 = "sem_init"
+    fn raise_signal(signal: u64) -> i32 = "sem_post"
+    fn try_signal(signal: u64) -> i32 = "sem_trywait"
+}
+
+pub shareable extern service Entries {
+    @c_symbol("vulkan_open") fn opening() -> std.ffi.CFn<fn(u64) -> u64>
+    @c_symbol("vulkan_compile") fn compiling() -> std.ffi.CFn<fn(u64) -> u64>
+}
+
+pub shareable extern service Calls {
+    @indirect fn find(function: u64, owner: u64, name: std.ffi.CStr) -> u64
+    @indirect fn ask_one(function: u64, a: u64) -> i32
+    @indirect fn ask_two(function: u64, a: u64, b: u64) -> i32
+    @indirect fn ask_three(function: u64, a: u64, b: u64, c: u64) -> i32
+    @indirect fn ask_four(function: u64, a: u64, b: u64, c: u64, d: u64) -> i32
+    @indirect fn ask_six(function: u64, a: u64, b: u64, c: u64, d: u64, e: u64, f: u64) -> i32
+    @indirect fn ask_eight(function: u64, a: u64, b: u64, c: u64, d: u64, e: u64, f: u64, g: u64, h: u64) -> i32
+    @indirect fn place(function: u64, a: u64, b: u64) -> u64
+    @indirect fn tell_two(function: u64, a: u64, b: u64)
+    @indirect fn tell_three(function: u64, a: u64, b: u64, c: u64)
+    @indirect fn tell_four(function: u64, a: u64, b: u64, c: u64, d: u64)
+    @indirect fn tell_five(function: u64, a: u64, b: u64, c: u64, d: u64, e: u64)
+    @indirect fn tell_six(function: u64, a: u64, b: u64, c: u64, d: u64, e: u64, f: u64)
+    @indirect fn tell_eight(function: u64, a: u64, b: u64, c: u64, d: u64, e: u64, f: u64, g: u64, h: u64)
+    @indirect fn tell_ten(function: u64, a: u64, b: u64, c: u64, d: u64, e: u64, f: u64, g: u64, h: u64, i: u64, j: u64)
+}
+
+pub bundle Host = { System, Entries, Calls }
+
+@derive(Copy)
+struct InstanceCalls {
+    destroy: u64 = 0
+    list_chips: u64 = 0
+    properties: u64 = 0
+    features: u64 = 0
+    memory: u64 = 0
+    queues: u64 = 0
+    extensions: u64 = 0
+    create_device: u64 = 0
+    find: u64 = 0
+}
+
+fn InstanceCalls.load(find: u64, instance: u64) -> InstanceCalls needs { Host, std.Unsafe } {
+    InstanceCalls {
+        destroy: Calls.find(find, instance, c"vkDestroyInstance")
+        list_chips: Calls.find(find, instance, c"vkEnumeratePhysicalDevices")
+        properties: Calls.find(find, instance, c"vkGetPhysicalDeviceProperties2")
+        features: Calls.find(find, instance, c"vkGetPhysicalDeviceFeatures2")
+        memory: Calls.find(find, instance, c"vkGetPhysicalDeviceMemoryProperties")
+        queues: Calls.find(find, instance, c"vkGetPhysicalDeviceQueueFamilyProperties")
+        extensions: Calls.find(find, instance, c"vkEnumerateDeviceExtensionProperties")
+        create_device: Calls.find(find, instance, c"vkCreateDevice")
+        find: Calls.find(find, instance, c"vkGetDeviceProcAddr")
+    }
+}
+
+@derive(Copy)
+struct DeviceCalls {
+    destroy: u64 = 0
+    wait_idle: u64 = 0
+    get_queue: u64 = 0
+    submit: u64 = 0
+    create_buffer: u64 = 0
+    destroy_buffer: u64 = 0
+    requirements: u64 = 0
+    allocate: u64 = 0
+    free: u64 = 0
+    bind: u64 = 0
+    map: u64 = 0
+    invalidate: u64 = 0
+    address: u64 = 0
+    create_set_layout: u64 = 0
+    destroy_set_layout: u64 = 0
+    create_layout: u64 = 0
+    destroy_layout: u64 = 0
+    create_set_pool: u64 = 0
+    destroy_set_pool: u64 = 0
+    create_sets: u64 = 0
+    write_sets: u64 = 0
+    create_module: u64 = 0
+    destroy_module: u64 = 0
+    create_cache: u64 = 0
+    destroy_cache: u64 = 0
+    read_cache: u64 = 0
+    create_pipelines: u64 = 0
+    destroy_pipeline: u64 = 0
+    create_pool: u64 = 0
+    destroy_pool: u64 = 0
+    reset_pool: u64 = 0
+    create_commands: u64 = 0
+    begin: u64 = 0
+    end: u64 = 0
+    create_queries: u64 = 0
+    destroy_queries: u64 = 0
+    reset_queries: u64 = 0
+    stamp: u64 = 0
+    read_queries: u64 = 0
+    create_semaphore: u64 = 0
+    destroy_semaphore: u64 = 0
+    reached: u64 = 0
+    wait: u64 = 0
+    barrier: u64 = 0
+    choose: u64 = 0
+    give: u64 = 0
+    push: u64 = 0
+    dispatch: u64 = 0
+    dispatch_counted: u64 = 0
+    structure_sizes: u64 = 0
+    create_structure: u64 = 0
+    destroy_structure: u64 = 0
+    structure_address: u64 = 0
+    build_structures: u64 = 0
+}
+
+fn DeviceCalls.load(find: u64, device: u64) -> DeviceCalls needs { Host, std.Unsafe } {
+    DeviceCalls {
+        destroy: Calls.find(find, device, c"vkDestroyDevice")
+        wait_idle: Calls.find(find, device, c"vkDeviceWaitIdle")
+        get_queue: Calls.find(find, device, c"vkGetDeviceQueue")
+        submit: Calls.find(find, device, c"vkQueueSubmit")
+        create_buffer: Calls.find(find, device, c"vkCreateBuffer")
+        destroy_buffer: Calls.find(find, device, c"vkDestroyBuffer")
+        requirements: Calls.find(find, device, c"vkGetBufferMemoryRequirements")
+        allocate: Calls.find(find, device, c"vkAllocateMemory")
+        free: Calls.find(find, device, c"vkFreeMemory")
+        bind: Calls.find(find, device, c"vkBindBufferMemory")
+        map: Calls.find(find, device, c"vkMapMemory")
+        invalidate: Calls.find(find, device, c"vkInvalidateMappedMemoryRanges")
+        address: Calls.find(find, device, c"vkGetBufferDeviceAddress")
+        create_set_layout: Calls.find(find, device, c"vkCreateDescriptorSetLayout")
+        destroy_set_layout: Calls.find(find, device, c"vkDestroyDescriptorSetLayout")
+        create_layout: Calls.find(find, device, c"vkCreatePipelineLayout")
+        destroy_layout: Calls.find(find, device, c"vkDestroyPipelineLayout")
+        create_set_pool: Calls.find(find, device, c"vkCreateDescriptorPool")
+        destroy_set_pool: Calls.find(find, device, c"vkDestroyDescriptorPool")
+        create_sets: Calls.find(find, device, c"vkAllocateDescriptorSets")
+        write_sets: Calls.find(find, device, c"vkUpdateDescriptorSets")
+        create_module: Calls.find(find, device, c"vkCreateShaderModule")
+        destroy_module: Calls.find(find, device, c"vkDestroyShaderModule")
+        create_cache: Calls.find(find, device, c"vkCreatePipelineCache")
+        destroy_cache: Calls.find(find, device, c"vkDestroyPipelineCache")
+        read_cache: Calls.find(find, device, c"vkGetPipelineCacheData")
+        create_pipelines: Calls.find(find, device, c"vkCreateComputePipelines")
+        destroy_pipeline: Calls.find(find, device, c"vkDestroyPipeline")
+        create_pool: Calls.find(find, device, c"vkCreateCommandPool")
+        destroy_pool: Calls.find(find, device, c"vkDestroyCommandPool")
+        reset_pool: Calls.find(find, device, c"vkResetCommandPool")
+        create_commands: Calls.find(find, device, c"vkAllocateCommandBuffers")
+        begin: Calls.find(find, device, c"vkBeginCommandBuffer")
+        end: Calls.find(find, device, c"vkEndCommandBuffer")
+        create_queries: Calls.find(find, device, c"vkCreateQueryPool")
+        destroy_queries: Calls.find(find, device, c"vkDestroyQueryPool")
+        reset_queries: Calls.find(find, device, c"vkCmdResetQueryPool")
+        stamp: Calls.find(find, device, c"vkCmdWriteTimestamp")
+        read_queries: Calls.find(find, device, c"vkGetQueryPoolResults")
+        create_semaphore: Calls.find(find, device, c"vkCreateSemaphore")
+        destroy_semaphore: Calls.find(find, device, c"vkDestroySemaphore")
+        reached: Calls.find(find, device, c"vkGetSemaphoreCounterValue")
+        wait: Calls.find(find, device, c"vkWaitSemaphores")
+        barrier: Calls.find(find, device, c"vkCmdPipelineBarrier")
+        choose: Calls.find(find, device, c"vkCmdBindPipeline")
+        give: Calls.find(find, device, c"vkCmdBindDescriptorSets")
+        push: Calls.find(find, device, c"vkCmdPushConstants")
+        dispatch: Calls.find(find, device, c"vkCmdDispatch")
+        dispatch_counted: Calls.find(find, device, c"vkCmdDispatchIndirect")
+        structure_sizes: Calls.find(find, device, c"vkGetAccelerationStructureBuildSizesKHR")
+        create_structure: Calls.find(find, device, c"vkCreateAccelerationStructureKHR")
+        destroy_structure: Calls.find(find, device, c"vkDestroyAccelerationStructureKHR")
+        structure_address: Calls.find(find, device, c"vkGetAccelerationStructureDeviceAddressKHR")
+        build_structures: Calls.find(find, device, c"vkCmdBuildAccelerationStructuresKHR")
+    }
+}
+
+struct Paper { base: u64 = 0, used: u64 = 0 }
+
+fn Paper.put<T: std.Copy>(mut p: Paper, move value: T) -> u64 needs { std.Unsafe } {
+    let at = p.base + p.used
+    std.ffi.MutPtr.from_raw<T>(at).write(move value)
+    p.used += (std.mem.size_of<T>() + 15) & 0xffff_ffff_ffff_fff0
+    at
+}
+
+fn Paper.room(mut p: Paper, size: u64) -> u64 needs { System } {
+    let at = p.base + p.used
+    let _ = System.fill(at, 0, size)
+    p.used += (size + 15) & 0xffff_ffff_ffff_fff0
+    at
+}
+
+fn Paper.text(mut p: Paper, text: [u8]) -> u64 needs { System } {
+    let at = p.room(text.len())
+    System.copy_bytes(at, text, text.len())
+}
+
+fn read<T: std.Copy>(address: u64) -> T needs { std.Unsafe } { std.ffi.Ptr.from_raw<T>(address).read() }

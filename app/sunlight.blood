@@ -54,7 +54,7 @@ fn falls_on(points: [house.Point], land: house.Rect) -> bool {
 
 fn shade(plan: house.Plan, floor: i32, furnished: bool, scale: f64) -> canvas.Image {
     let land = plan.plot.land()
-    let c = canvas.Canvas.new((land.w * scale).ceil().to_u64(), (land.h * scale).ceil().to_u64())
+    let c = canvas.Canvas.new((land.w * scale).ceil(), (land.h * scale).ceil())
     let above = light.Camera { x: land.mid_x().to_f32(), y: land.mid_y().to_f32(), z: 0.0, sine: 0.0, cosine: 1.0, rise: 1.0, run: 0.0, scale: 1.0, offset_x: 0.0, offset_y: 0.0, perspective: true }
     let built = (model.Picture { scope: .Inside { level: floor }, furniture: furnished }).build(plan, above)
     let base = (house.STOREY_HEIGHT * floor.to_f64() + FLOOR_LIFT).to_f32()
@@ -76,7 +76,7 @@ fn shade(plan: house.Plan, floor: i32, furnished: bool, scale: f64) -> canvas.Im
         c.close()
     }
     c.fill(canvas.rgb(0))
-    move c.image
+    c.painted()
 }
 
 fn sunlit(shade: u32) -> f64 { 1.0 - (shade >> 24).to_f64() / 255.0 }
@@ -112,7 +112,7 @@ fn sunlight_on(plan: house.Plan, floor: i32, furnished: bool) -> Sunlight {
         if sunlit_area(image, plan.clear_inside(room), scale) is .Some(area) { known.rooms.push((id, area)) }
     }
     for i in 0..image.pixels.len() { image.pixels[i] = sunlight_color(sunlit(image.pixels[i])) }
-    known.image = image
+    known.image = image.sealed()
     known
 }
 
@@ -138,7 +138,7 @@ pub fn App.draw_sunlight(app: App, mut ui: Ui, view: View) {
         }
     }
     ui.canvas.clip()
-    if app.sunlight.night { ui.fill(land, canvas.rgb(0x203757).fade(0.34)) } else { ui.canvas.draw_image(app.sunlight.image, land.x, land.y, land.w, land.h) }
+    if app.sunlight.night { ui.fill(land, same(0x203757).fade(0.34)) } else { ui.canvas.draw_image(app.sunlight.image, land.x, land.y, land.w, land.h) }
     ui.canvas.restore()
 }
 
@@ -149,5 +149,5 @@ pub fn App.sun_note(app: App, room: house.Space) -> Option<RoomNote> {
     let plan = app.design.plan
     let amount = found.1 * plan.unit() * plan.unit()
     let text = if amount < 0.05 { "<0.1" } else { house.number_text(amount, 1) }
-    .Some(RoomNote { text: "$text ${if plan.metric { "m²" } else { "ft²" }} sun", color: canvas.rgb(0x83490c), lit: true })
+    .Some(RoomNote { text: "$text ${if plan.metric { "m²" } else { "ft²" }} sun", color: same(0x83490c), lit: true })
 }

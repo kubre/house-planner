@@ -9,6 +9,18 @@ const UNITED_STATES: i32 = 840
 const SOUTH_EUROPE: [i32; 6] = [196, 300, 380, 470, 620, 724]
 
 const FIRST_ABROAD: i32 = 100_000
+const AMERICAN_RULES: i32 = FIRST_ABROAD + UNITED_STATES * 100
+
+pub fn Locale.usual_latitude(locale: Locale) -> f64 { match locale { .India => 20.0, .NorthAmerica => 38.0, .NorthEurope => 51.0, .SouthEurope => 41.0 } }
+
+pub fn Locale.usual_ground(locale: Locale) -> GroundUse { if locale == .India { .GardenAndParking } else { .LivingRooms } }
+
+pub fn Plan.grounds(p: Plan) -> Vec<GroundUse> {
+    let usual = p.locale().usual_ground()
+    let grounds = [usual]
+    for ground in GroundUse.values() { if ground != usual { grounds.push(ground) } }
+    grounds
+}
 
 pub fn country_of(place: i32) -> i32 { if place < FIRST_ABROAD { 0 } else { (place - FIRST_ABROAD) / 100 } }
 pub fn Plot.own_rules_place(p: Plot) -> i32 { if p.place < FIRST_ABROAD { 0 } else { p.place - p.place % 100 } }
@@ -117,13 +129,13 @@ fn Locale.usual_floor(locale: Locale, kind: Kind) -> Flooring {
 pub fn Space.floor_in(s: Space, locale: Locale) -> Floor {
     if s.decor.floor != .Standard { return Floor { flooring: s.decor.floor, colour: s.decor.floor.color(), laying: s.decor.floor.laying() } }
     let plain: Option<u32> = match s.kind {
-        .Parking => .Some(0xc9cfce)
+        .Parking | .Garage => .Some(0xc9cfce)
         .Garden => .Some(0x9ec17f)
         .Kitchen | .Bath => .Some(s.decor.palette.materials().tiles)
         .Balcony | .Terrace | .Utility => .Some(0xe1dfd3)
         _ => if s.is_enclosed() { .None } else { .Some(0xdcd5c4) }
     }
-    if plain is .Some(colour) { return Floor { flooring: .Standard, colour, laying: .Tiles(if s.kind == .Parking { 3.25 } else { mm(600.0) }) } }
+    if plain is .Some(colour) { return Floor { flooring: .Standard, colour, laying: .Tiles(if s.kind == .Garage { 8.0 } else if s.kind == .Parking { 3.25 } else { mm(600.0) }) } }
     let flooring = locale.usual_floor(s.kind)
     Floor { flooring, colour: flooring.color(), laying: flooring.laying() }
 }
@@ -133,7 +145,7 @@ pub fn Plan.floor_of(p: Plan, s: Space) -> Floor { s.floor_in(p.locale()) }
 
 pub fn Plan.lay_floors(mut p: Plan, floor: Flooring) {
     for room in mut p.spaces {
-        if !room.kind.is_enclosed() || room.kind.is_wet() || (room.kind == .Kitchen && floor == .Carpet) { continue }
+        if !room.kind.is_enclosed() || room.kind == .Garage || room.kind.is_wet() || (room.kind == .Kitchen && floor == .Carpet) { continue }
         room.decor.floor = floor
     }
 }

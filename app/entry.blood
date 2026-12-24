@@ -6,10 +6,10 @@ const NUMBER_LIMIT: u64 = 14
 const LEAST_MILLIMETRES: f64 = 20.0
 const MOST_MILLIMETRES: f64 = 1_000_000.0
 
-pub fn Field.takes_words(f: Field) -> bool { f is .RoomName | .PlanName | .PlaceName }
+pub fn Field.takes_words(f: Field) -> bool { f is .RoomName | .PlanName | .PlaceName | .RulesName }
 
 pub fn Field.takes_length(f: Field) -> bool {
-    match f { .Width | .Depth | .Gap(_) | .Limit(.Height) | .RoomWidth | .RoomDepth | .DoorWidth => true, .Site(field) => field.is_length(), _ => f.is_interior() }
+    match f { .Width | .Depth | .Gap(_) | .Limit(.Height) | .RoomWidth | .RoomDepth | .DoorWidth => true, .Site(field) => field.is_length(), .Own(rule) => rule != .Cars && !rule.is_area(), _ => f.is_interior() }
 }
 
 pub fn Field.is_interior(f: Field) -> bool { f is .ItemWidth | .ItemDepth | .OpeningWidth | .WindowHeight | .WindowSill }
@@ -51,7 +51,8 @@ pub fn App.value(app: App, field: Field) -> f64 {
         .DoorWidth => if app.picked_door() is .Some(door) { door.width * unit } else { 0.0 }
         .ItemWidth | .ItemDepth | .OpeningWidth | .WindowHeight | .WindowSill => app.interior_length(field) * unit
         .Site(field) => site_value(plan, app.site_view.side, field) * (if field.is_length() { unit } else { 1.0 })
-        .RoomName | .PlanName | .PlaceName => 0.0
+        .Own(rule) => plot.own_rule(rule) * (if rule == .Cars { 1.0 } else if rule.is_area() { unit * unit } else { unit })
+        .RoomName | .PlanName | .PlaceName | .RulesName => 0.0
     }
 }
 
@@ -60,6 +61,7 @@ pub fn App.type_into(mut app: App, field: Field) {
         .PlanName => app.design.plan.name.clone()
         .RoomName => if app.design.room() is .Some(i) { app.design.plan.title_at(i) } else { "" }
         .PlaceName => app.places_view.query.clone()
+        .RulesName => "My rules"
         .Site(.Time) => clock_text(app.design.plan.plot.sun.minutes)
         _ => house.number_text(app.value(field), 4)
     }
@@ -161,7 +163,7 @@ fn App.entered(app: App, entry: Entry) -> Outcome fails { Refusal } {
 pub fn App.entry_problem(app: App) -> Option<str> {
     let .Some(entry) = app.entry else { return .None }
     if entry.fresh || entry.field.takes_words() || entry.field == .Site(.Time) { return .None }
-    if entry.field is .Limit(_) | .Site(_) {
+    if entry.field is .Limit(_) | .Site(_) | .Own(_) {
         let _ = entered_number(entry, app.design.plan.metric) catch { refusal => return .Some(refusal.text) }
         return .None
     }
@@ -173,6 +175,10 @@ pub fn App.entry_problem(app: App) -> Option<str> {
 
 pub fn App.finish_entry(mut app: App) -> bool {
     let .Some(entry) = std.mem.take(mut app.entry) else { return true }
+    if entry.field == .RulesName {
+        app.save_own_rules(entry.text.trim())
+        return true
+    }
     if entry.fresh || entry.field == .PlaceName { return true }
     if entry.field is .Limit(limit) {
         let value = entered_number(entry, app.design.plan.metric) catch { refusal => {
@@ -180,6 +186,15 @@ pub fn App.finish_entry(mut app: App) -> bool {
             return false
         } }
         app.set_limit(limit, value)
+        return true
+    }
+    if entry.field is .Own(rule) {
+        let value = entered_number(entry, app.design.plan.metric) catch { refusal => {
+            app.refuse(refusal)
+            return false
+        } }
+        let unit = app.design.plan.unit()
+        app.set_own_rule(rule, if rule.is_area() { value / (unit * unit) } else { value })
         return true
     }
     if entry.field is .Site(field) {

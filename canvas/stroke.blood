@@ -51,7 +51,7 @@ fn Pen.contour(mut pen: Pen, points: [Point], closed: bool, mut r: Raster) {
     pen.lengths.clear()
     for i in 0..edges {
         let d = points[(i + 1) % count].minus(points[i])
-        let length = d.x.hypot(d.y)
+        let length = d.dot(d).sqrt()
         pen.lengths.push(length)
         pen.directions.push(d.times(1.0 / length))
     }
@@ -161,7 +161,7 @@ fn Outline.dashed(o: Outline, dash: f64, gap: f64) -> Outline {
             let a = o.points[c.start + i]
             let b = o.points[c.start + (i + 1) % count]
             let step = b.minus(a)
-            let whole = step.x.hypot(step.y)
+            let whole = step.dot(step).sqrt()
             let along: f64 = 0.0
             while whole - along > left {
                 along += left

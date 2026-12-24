@@ -217,7 +217,7 @@ fn Plan.settle_moved_rooms(mut p: Plan, before: Plan, floor: i32, fixed: [bool],
 
 pub fn Plan.other_layouts(p: Plan, floor: i32, kept: [i32], most: u64, skip: u64 = 0) -> Vec<Plan> {
     let plans: Vec<Plan> = []
-    let fixed = [s.kind is .Stairs | .Balcony | .Parking | .Garden | .Cutout || kept.any({ id => id == s.id }) for s in p.spaces]
+    let fixed = [s.kind is .Stairs | .Balcony | .Parking | .Garage | .Garden | .Cutout || kept.any({ id => id == s.id }) for s in p.spaces]
     let .Some(search) = p.alternative_search(floor, fixed) else { return plans }
     search.try_exchanges(p)
     search.try_reflections(p)

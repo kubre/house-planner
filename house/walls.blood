@@ -141,6 +141,10 @@ pub fn Plan.wall_spans(p: Plan, room: Space, entry: Option<Door>, inside_doors: 
         let center = r.local(door.center, door.side.index()).x
         walls[door.side.index()].add_door(span(center - door.width * 0.5, center + door.width * 0.5), door.kind)
     }
+    if p.garage_door(room) is .Some(door) {
+        let center = r.local(door.center, door.side.index()).x
+        walls[door.side.index()].add_door(span(center - door.width * 0.5, center + door.width * 0.5), door.kind)
+    }
     let railing = p.is_guarded(room)
     for j in 0..p.spaces.len() {
         if room.floor != p.spaces[j].floor || room.id == p.spaces[j].id { continue }
@@ -182,7 +186,7 @@ fn Plan.open_flight_sides(p: Plan, stairs: Space, mut walls: [Wall; 4]) {
 }
 
 fn Kind.usual_window(kind: Kind) -> WindowType {
-    match kind { .Bath | .Utility => .High, .Hall | .Dining => .Wide, .Stairs | .Passage => .Tall, _ => .Casement }
+    match kind { .Bath | .Utility | .Garage => .High, .Hall | .Dining => .Wide, .Stairs | .Passage => .Tall, _ => .Casement }
 }
 
 @derive(Copy)
@@ -366,24 +370,6 @@ pub fn Plan.entry_of(p: Plan, room: Space) -> Option<Door> {
 }
 
 pub fn Plan.windows(p: Plan, room: Space) -> [Wall; 4] { p.walls(room, p.entry_of(room), false) }
-
-pub fn Plan.lower_roof_edge(p: Plan, room: Space, side: Side, wall: Wall) -> Vec<Span> {
-    if !room.is_enclosed() { return [] }
-    let r = room.bounds
-    let length = r.wall_length(side)
-    let strip = r.placed(rect(0.0, 0.02, length, 0.02), side.index())
-    let edge: Vec<Span> = if wall.adjoining { [span(0.0, length)] } else { wall.exposed.clone() }
-    let below = false
-    for other in p.spaces {
-        if other.floor != room.floor + 1 { continue }
-        below = true
-        let b = other.bounds
-        if !b.overlaps(strip) { continue }
-        let start = match side { .Back => b.x - r.x, .Right => b.y - r.y, .Front => r.right() - b.right(), .Left => r.bottom() - b.bottom() }
-        exclude_span(mut edge, span(start, start + b.wall_length(side)))
-    }
-    if below { edge } else { [] }
-}
 
 pub fn Plan.art_space(p: Plan, room: Space, side: Side, wall: Wall) -> Option<Span> {
     let r = room.bounds

@@ -11,15 +11,15 @@ pub fn SiteField.is_length(field: SiteField) -> bool { !(field is .PlotNumber | 
 pub fn SiteField.title(field: SiteField) -> str {
     match field {
         .Setback => "My setback"
-        .PlotNumber => "Plot number"
+        .PlotNumber => "Lot number"
         .PlotDepth => "Depth beyond"
         .RoadWidth => "Road width"
         .ApproachWidth => "Approach width"
         .BendOffset => "Bend from corner"
         .HouseHeight => "House height"
         .HouseGap => "Their setback"
-        .PlotMinimum => "From plot line"
-        .RoadMinimum => "From road centre"
+        .PlotMinimum => "From lot line"
+        .RoadMinimum => "From road center"
         .HouseMinimum => "Wall to wall"
         .North => "North on plan"
         .Latitude => "Latitude"
@@ -101,7 +101,7 @@ fn with_site_value(plan: house.Plan, side: house.Side, field: SiteField, value: 
             return plot
         }
         .PlotNumber => {
-            if !whole || value > LARGEST_PLOT_NUMBER { fail refused("Use a whole plot number up to 999999. Zero clears it.") }
+            if !whole || value > LARGEST_PLOT_NUMBER { fail refused("Use a whole lot number up to 999999. Zero clears it.") }
             edge.plot_number = value.to_i32()
             if value > 0.0 { edge.layout_edge = false }
         }

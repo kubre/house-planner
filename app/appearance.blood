@@ -11,6 +11,23 @@ const EXTERIOR_STYLES: [ExteriorStyle; 6] = [
     ExteriorStyle { name: "Charcoal", finish: .Charcoal, roof: .SingleSlope, cladding: .Wood, cover: .Zinc }
 ]
 
+const AMERICAN_STYLES: [ExteriorStyle; 6] = [
+    ExteriorStyle { name: "Farmhouse", finish: .Ivory, roof: .Gable, cladding: .Siding, cover: .Shingles }
+    ExteriorStyle { name: "Craftsman", finish: .Laurel, roof: .Gable, cladding: .Siding, cover: .Shingles }
+    ExteriorStyle { name: "Brick", finish: .Sandstone, roof: .Hip, cladding: .FiredBrick, cover: .Shingles }
+    ExteriorStyle { name: "Stucco", finish: .Ivory, roof: .Hip, cladding: .SmoothPlaster, cover: .Tile }
+    ExteriorStyle { name: "Stone", finish: .Slate, roof: .Hip, cladding: .Limestone, cover: .Shingles }
+    ExteriorStyle { name: "Modern", finish: .Charcoal, roof: .SingleSlope, cladding: .Wood, cover: .Zinc }
+]
+
+const ROOF_COVERS: [str; 5] = ["Match walls", "Zinc", "Clay tiles", "Copper", "Shingles"]
+
+fn styles_for(locale: house.Locale) -> [ExteriorStyle; 6] { if locale == .NorthAmerica { AMERICAN_STYLES } else { EXTERIOR_STYLES } }
+
+fn cladding_title(cladding: house.Cladding) -> str {
+    match cladding { .Wood => "Wood", .SmoothPlaster => "Plain", .FiredBrick => "Brick", .Limestone => "Stone", .Siding => "Siding" }
+}
+
 fn ExteriorStyle.on(style: ExteriorStyle, a: house.Appearance) -> house.Appearance { house.Appearance { finish: style.finish, roof: style.roof, cladding: style.cladding, cover: style.cover, ..a } }
 
 fn App.offers_appearance(app: App) -> bool { app.screen is .Model && !app.site_view.beside_model && app.model_view.scope.is_outdoor() && !app.design.plan.spaces.is_empty() && !app.design.plan.plot.is_flat() }
@@ -21,8 +38,8 @@ fn App.style_columns(app: App) -> u64 { if !(app.screen is .Model) { 3 } else if
 
 fn App.style_size(app: App) -> house.Size {
     let columns = app.style_columns().to_f64()
-    if !(app.screen is .Model) && !app.touch { return house.Size { width: (app.panel_width() - 30.0 + 6.0) / columns - 6.0, depth: 98.0 } }
-    house.Size { width: (app.panel_width() - 30.0 + 6.0) / columns - 6.0, depth: if columns == 2.0 { 96.0 } else { 108.0 } }
+    if !(app.screen is .Model) && !app.touch { return house.Size { width: (app.side_pane().w - 30.0 + 6.0) / columns - 6.0, depth: 98.0 } }
+    house.Size { width: (app.side_pane().w - 30.0 + 6.0) / columns - 6.0, depth: if columns == 2.0 { 96.0 } else { 108.0 } }
 }
 
 fn App.style_tiles(app: App, mut ui: Ui, mut c: Column, titles: [str], picked: Option<u64>, choose: u64 -> Action) {
@@ -36,9 +53,9 @@ fn App.style_tiles(app: App, mut ui: Ui, mut c: Column, titles: [str], picked: O
         let r = row.cell(i % columns, columns, 6.0)
         let active = picked == .Some(i)
         let hover = ui.hovers(r)
-        ui.fill(r, if active { ACCENT_LIGHT } else if hover { HOVER } else { PAPER }, 4.0)
+        ui.fill(r, if active { ACCENT_LIGHT } else if hover { HOVER } else { SURFACE }, 4.0)
         let frame = house.rect(r.x + 4.0, r.y + 4.0, r.w - 8.0, r.h - 28.0)
-        ui.fill(frame, canvas.rgb(0xeff2ef))
+        ui.fill(frame, CONTROL)
         if app.samples.image(app.style_use(), i) is .Some(image) {
             let shown = frame.w * frame.h / (size.depth - 28.0)
             ui.canvas.draw_image(image, frame.mid_x() - shown * 0.5, frame.y, shown, frame.h)
@@ -72,14 +89,14 @@ fn Ui.colour_choices(mut ui: Ui, r: house.Rect, colors: [u32], names: [str], pic
         let radius = (cell.w * 0.31).min(11.0)
         let active = i == picked
         if active || ui.hovers(cell) { ui.fill(cell.inset(1.0), if active { ACCENT_LIGHT } else { BACKGROUND }, 4.0) }
-        ui.dot(cell.center(), radius, canvas.rgb(colors[i]))
-        ui.ring(cell.center(), radius, canvas.rgb(0x98a4a0), 0.8)
+        ui.dot(cell.center(), radius, same(colors[i]))
+        ui.ring(cell.center(), radius, same(0x98a4a0), 0.8)
         if active { ui.ring(cell.center(), radius + 2.4, ACCENT, 1.6) }
         ui.target(cell, choose(i), names[i])
     }
 }
 
-fn Ui.roof_mark(mut ui: Ui, at: house.Point, roof: house.RoofForm, color: canvas.Color) {
+fn Ui.roof_mark(mut ui: Ui, at: house.Point, roof: house.RoofForm, color: Tint) {
     let rise = if roof == .SingleSlope { 5.0 } else { 0.0 }
     ui.line(house.point(at.x - 8.0, at.y + 6.0), house.point(at.x - 8.0, at.y), color, 1.4)
     ui.line(house.point(at.x + 8.0, at.y + 6.0), house.point(at.x + 8.0, at.y - rise), color, 1.4)
@@ -95,24 +112,25 @@ fn Ui.roof_mark(mut ui: Ui, at: house.Point, roof: house.RoofForm, color: canvas
 
 fn Ui.cladding_mark(mut ui: Ui, at: house.Point, cladding: house.Cladding, color: u32) {
     let r = house.Rect.around(at, 18.0, 12.0)
-    ui.fill(r, canvas.rgb(color), 1.0)
-    if cladding == .Wood { for i in 0..5u64 { ui.line(house.point(at.x - 6.0 + i.to_f64() * 3.0, r.y), house.point(at.x - 6.0 + i.to_f64() * 3.0, r.bottom()), canvas.rgb(0x764629), 0.8) } }
+    ui.fill(r, same(color), 1.0)
+    if cladding == .Wood { for i in 0..5u64 { ui.line(house.point(at.x - 6.0 + i.to_f64() * 3.0, r.y), house.point(at.x - 6.0 + i.to_f64() * 3.0, r.bottom()), same(0x764629), 0.8) } }
+    if cladding == .Siding { for y in [-3.0f64, 0.0, 3.0] { ui.line(house.point(r.x, at.y + y), house.point(r.right(), at.y + y), MUTED, 0.8) } }
     if cladding is .FiredBrick | .Limestone {
-        for y in [-2.0f64, 2.0] { ui.line(house.point(r.x, at.y + y), house.point(r.right(), at.y + y), PAPER, 0.8) }
-        for x in [-6.0f64, 0.0, 6.0] { ui.line(house.point(at.x + x, at.y - 2.0), house.point(at.x + x, at.y + 2.0), PAPER, 0.7) }
-        for x in [-3.0f64, 3.0] { ui.line(house.point(at.x + x, at.y + 2.0), house.point(at.x + x, at.y + 6.0), PAPER, 0.7) }
+        for y in [-2.0f64, 2.0] { ui.line(house.point(r.x, at.y + y), house.point(r.right(), at.y + y), WHITE, 0.8) }
+        for x in [-6.0f64, 0.0, 6.0] { ui.line(house.point(at.x + x, at.y - 2.0), house.point(at.x + x, at.y + 2.0), WHITE, 0.7) }
+        for x in [-3.0f64, 3.0] { ui.line(house.point(at.x + x, at.y + 2.0), house.point(at.x + x, at.y + 6.0), WHITE, 0.7) }
     }
     ui.frame(r, MUTED, 0.7, 1.0)
 }
 
 fn App.draw_appearance(app: App, mut ui: Ui, area: house.Rect) {
     let a = app.design.plan.appearance
-    let w = (area.w - 20.0).min(648.0)
-    let bar = house.rect(area.mid_x() - w * 0.5, 89.0, w, 87.0)
+    let w = (area.w - 20.0).min(700.0)
+    let bar = house.rect(area.mid_x() - w * 0.5, 100.0, w, 87.0)
     ui.card(bar)
     let x = bar.x + 14.0
     let y = bar.y + 6.0
-    let span = (w - 340.0) * 0.75
+    let span = (w - 340.0) * 0.52
     ui.words("Walls", x, y + 17.0, Words { size: 13.0, color: MUTED, bold: true })
     ui.words("Roof", x, y + 57.0, Words { size: 13.0, color: MUTED, bold: true })
     let finishes = house.Finish.values()
@@ -120,25 +138,25 @@ fn App.draw_appearance(app: App, mut ui: Ui, area: house.Rect) {
     let walls: Vec<u32> = [model.plaster_colour(finish) for finish in finishes]
     let roofing: Vec<u32> = [model.roof_colour(house.Appearance { cover, ..a }) for cover in covers]
     ui.colour_choices(house.rect(x + 43.0, y, span, 35.0), walls, ["Ivory", "Clay", "Slate", "Sand", "Laurel", "Charcoal"], a.finish.index(), { i => .Model(.Appearance(house.Appearance { finish: finishes[i], ..a })) })
-    ui.colour_choices(house.rect(x + 43.0, y + 40.0, span, 35.0), roofing, ["Match walls", "Zinc", "Clay tiles", "Copper"], a.cover.index(), { i => .Model(.Appearance(house.Appearance { cover: covers[i], ..a })) })
+    ui.colour_choices(house.rect(x + 43.0, y + 40.0, span * covers.len().to_f64() / finishes.len().to_f64(), 35.0), roofing, ROOF_COVERS, a.cover.index(), { i => .Model(.Appearance(house.Appearance { cover: covers[i], ..a })) })
     let left = x + span + 68.0
     ui.line(house.point(left - 12.0, y), house.point(left - 12.0, y + 75.0), EDGE)
     let forms = house.rect(left, y + 40.0, bar.right() - left - 10.0, 35.0)
     let claddings = house.Cladding.values()
-    let cladding_colours = [0xb17d53u32, model.plaster_colour(a.finish), 0xb9664b, 0xc6b9a6]
+    let cladding_colours = [0xb17d53u32, model.plaster_colour(a.finish), 0xb9664b, 0xc6b9a6, model.plaster_colour(a.finish)]
     for i in 0..claddings.len() {
         let r = house.rect(left, y, forms.w, 35.0).cell(i, claddings.len(), 4.0)
         let active = a.cladding == claddings[i]
         ui.button(r, .Model(.Appearance(house.Appearance { cladding: claddings[i], ..a })), Button { active })
-        ui.cladding_mark(house.point(r.x + 14.0, r.mid_y()), claddings[i], cladding_colours[i])
-        ui.words(match claddings[i] { .Wood => "Timber", .SmoothPlaster => "Plain", .FiredBrick => "Brick", .Limestone => "Stone" }, r.x + 27.0, r.mid_y(), Words { size: 12.0, color: if active { ACCENT } else { INK }, bold: true, fit: r.w - 28.0 })
+        ui.cladding_mark(house.point(r.x + 18.0, r.mid_y()), claddings[i], cladding_colours[i])
+        ui.words(cladding_title(claddings[i]), r.x + 33.0, r.mid_y(), Words { size: 12.0, color: if active { ACCENT } else { INK }, bold: true, fit: r.w - 39.0 })
     }
     let roofs = house.RoofForm.values()
     for i in 0..roofs.len() {
         let r = forms.cell(i, roofs.len(), 4.0)
         let active = a.roof == roofs[i]
         ui.button(r, .Model(.Appearance(house.Appearance { roof: roofs[i], ..a })), Button { active })
-        ui.roof_mark(house.point(r.x + 14.0, r.mid_y()), roofs[i], if active { ACCENT } else { MUTED })
-        ui.words(match roofs[i] { .Flat => "Flat", .Gable => "Gable", .Hip => "Hip", .SingleSlope => "Shed" }, r.x + 27.0, r.mid_y(), Words { size: 12.0, color: if active { ACCENT } else { INK }, bold: true, fit: r.w - 28.0 })
+        ui.roof_mark(house.point(r.x + 18.0, r.mid_y()), roofs[i], if active { ACCENT } else { MUTED })
+        ui.words(match roofs[i] { .Flat => "Flat", .Gable => "Gable", .Hip => "Hip", .SingleSlope => "Shed" }, r.x + 33.0, r.mid_y(), Words { size: 12.0, color: if active { ACCENT } else { INK }, bold: true, fit: r.w - 39.0 })
     }
 }

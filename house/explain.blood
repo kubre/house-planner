@@ -10,14 +10,14 @@ fn part_length(feet: f64, metric: bool) -> str { if metric && feet < 2.0 { short
 pub fn Plan.title_of(p: Plan, id: i32) -> str { if p.position(id) is .Some(i) { p.title_at(i) } else { "This space" } }
 
 pub fn Plan.explain(p: Plan, c: Conflict, tense: Tense) -> str {
-    let name = if p.position(c.space) is .Some(i) { p.title_at(i) } else { c.kind.label(p.locale()) }
+    let name = if p.position(c.space) is .Some(i) { p.title_at(i) } else { c.kind.label(p.wording()) }
     let is = tense.pick("is", "would be")
     match c.reason {
         .TooNarrow => "That leaves no space for $name."
         .OffPlot { side, by } => {
             let goes = tense.pick("goes", "would go")
             let past = if by > 0.0 { "${part_length(by, p.metric)} past the ${side.label()}" } else { "past the" }
-            if !p.plot.is_flat() { "$name $goes $past edge of the plot." } else { "$name $goes $past wall of the flat." }
+            if !p.plot.is_flat() { "$name $goes $past edge of the lot." } else { "$name $goes $past wall of the apartment." }
         }
         .ShortGap { side, gap, needed } => {
             if gap < 0.05 { "$name ${tense.pick("touches", "would touch")} the ${side.label()} edge. It needs a gap of ${rule_length(needed, p.metric)}." }

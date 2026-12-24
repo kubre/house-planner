@@ -1,7 +1,7 @@
 namespace model
 
 const CHEST: f64 = PERSON_HEIGHT * 0.51
-const MARK: Skin = Skin { colour: 0x007e83 }
+const MARK: Skin = Skin { colour: 0x2f62ff }
 
 fn eye_lens(w: f64, h: f64) -> f64 { (w * 0.53).max((h * 0.785).min((w * 0.82).max(h * 0.44))) }
 
@@ -22,11 +22,11 @@ pub fn Walk.picture(w: Walk, p: house.Plan, hour: light.Hour) -> Picture {
     }
 }
 
-pub fn Walk.camera(w: Walk, p: house.Plan, frame: Frame) -> light.Camera {
+pub fn Walk.camera(w: Walk, p: house.Plan, frame: Frame, closeness: f64 = 1.0) -> light.Camera {
     let (sine, cosine) = std.f64.sin_cos(w.yaw)
     if w.viewpoint == .Eyes {
         let (rise, run) = std.f64.sin_cos(w.pitch)
-        let lens = eye_lens(frame.width, frame.height)
+        let lens = eye_lens(frame.width, frame.height) * closeness
         if p.spaces.is_empty() { lens = lens.min(frame.width * 0.7) }
         return light.Camera {
             x: w.position.x.to_f32()

@@ -1,10 +1,10 @@
 namespace app
 
-const ROAD: canvas.Color = canvas.Color { argb: 0xffd3e0e4 }
-const SIDE_ROAD: canvas.Color = canvas.Color { argb: 0xffdfe5e9 }
-const LAYOUT_LINE: canvas.Color = canvas.Color { argb: 0xffc5453a }
-const FLUSH: canvas.Color = canvas.Color { argb: 0xff276294 }
-const SHORT: canvas.Color = canvas.Color { argb: 0xffffe2cd }
+const ROAD: Tint = pair(0xd9dee3, 0x2f3236)
+const SIDE_ROAD: Tint = pair(0xe3e6ea, 0x27292c)
+const LAYOUT_LINE: Tint = same(0xc5453a)
+const FLUSH: Tint = pair(0x276294, 0x7db8ea)
+const SHORT: Tint = pair(0xffe2cd, 0x4a2c18)
 
 fn beside(r: house.Rect, side: house.Side, offset: f64, size: f64) -> house.Rect {
     let near = offset - size * 0.5
@@ -26,7 +26,7 @@ fn surrounding_name(what: house.Surrounding) -> str { match what { .OpenLand => 
 
 fn parcel_name(plot: house.Plot, side: house.Side) -> str {
     let edge = plot.edge(side)
-    "Plot ${edge.plot_number}${match edge.surrounding { .Neighbour => " · House", .Trees => " · Trees", _ => "" }}"
+    "Lot ${edge.plot_number}${match edge.surrounding { .Neighbour => " · House", .Trees => " · Trees", _ => "" }}"
 }
 
 fn side_name(plot: house.Plot, side: house.Side) -> str {
@@ -34,7 +34,7 @@ fn side_name(plot: house.Plot, side: house.Side) -> str {
     if plot.is_marked(side) { return parcel_name(plot, side) }
     match plot.edge(side).surrounding {
         .Road if side == plot.main_road => "Main road"
-        .Neighbour if plot.neighbour_distance(side) < house.EPSILON => "At plot line"
+        .Neighbour if plot.neighbour_distance(side) < house.EPSILON => "At lot line"
         what => surrounding_name(what)
     }
 }
@@ -75,38 +75,33 @@ fn App.road_target(app: App, view: View) -> Option<(house.Side, house.Side)> {
     .Some((from, nearest_side(app.design.plan.plot, view.to_plan(app.pointer?))))
 }
 
-fn Ui.draw_strip_pattern(mut ui: Ui, what: house.Surrounding, w: f64) {
-    match what {
-        .Road => {
-            ui.canvas.dash(12.0, 9.0)
-            ui.line(house.point(6.0 - w * 0.5, 0.0), house.point(w * 0.5 - 6.0, 0.0), PAPER.fade(0.88), 1.7)
-            ui.canvas.solid()
-        }
-        .Trees => {
-            let x = 14.0 - w * 0.5
-            while x < w * 0.5 - 6.0 {
-                ui.dot(house.point(x, 1.0), 8.0, canvas.rgb(0x8aaa77))
-                ui.dot(house.point(x - 1.0, -1.0), 6.0, canvas.rgb(0xa4c190))
-                x += 22.0
+fn Ui.draw_strip_pattern(mut ui: Ui, what: house.Surrounding, length: f64, title: f64) {
+    let edge = length * 0.5
+    let room = edge - title * 0.5
+    if what == .Road && room > 22.0 {
+        ui.canvas.dash(12.0, 9.0)
+        for toward in [-1.0f64, 1.0] { ui.line(house.point(toward * (edge - 6.0), 0.0), house.point(toward * (edge - room), 0.0), WHITE.fade(0.88), 1.7) }
+        ui.canvas.solid()
+    }
+    let step: f64 = if what == .Trees { 22.0 } else { 35.0 }
+    let from_end: f64 = 15.0
+    while (what is .Trees | .Neighbour) && from_end + 9.0 < room {
+        for x in [from_end - edge, edge - from_end] {
+            if what == .Neighbour { ui.icon(.Home, house.point(x, 0.0), pair(0xbdb8b1, 0x5c5852), 16.0) } else {
+                ui.dot(house.point(x, 1.0), 8.0, pair(0x9dbb8c, 0x4c6540))
+                ui.dot(house.point(x - 1.0, -1.0), 6.0, pair(0xb0cc9f, 0x5d7a4f))
             }
         }
-        .Neighbour => {
-            let x = 15.0 - w * 0.5
-            while x < w * 0.5 - 10.0 {
-                ui.icon(.Home, house.point(x, 0.0), canvas.rgb(0xb8afa4), 16.0)
-                x += 35.0
-            }
-        }
-        .OpenLand => {}
+        from_end += step
     }
 }
 
-fn strip_colors(plot: house.Plot, side: house.Side, lit: bool) -> (canvas.Color, canvas.Color) {
-    if plot.is_short(side) { return if lit { (WARNING, PAPER) } else { (SHORT, canvas.rgb(0x913711)) } }
-    if lit { return (ACCENT, PAPER) }
+fn strip_colors(plot: house.Plot, side: house.Side, lit: bool) -> (Tint, Tint) {
+    if plot.is_short(side) { return if lit { (WARNING_FILL, WHITE) } else { (SHORT, pair(0x913711, 0xffb185)) } }
+    if lit { return (ACCENT_FILL, ON_ACCENT) }
     let main = plot.on_road(side) && side == plot.main_road
-    let base = match plot.edge(side).surrounding { .Trees => canvas.rgb(0xd6e6d1), .Neighbour => canvas.rgb(0xe7e1d9), _ => if main { ROAD } else { SIDE_ROAD } }
-    (base, canvas.rgb(if main { 0x345865 } else { 0x586d78 }))
+    let base = match plot.edge(side).surrounding { .Trees => pair(0xdeead9, 0x232d21), .Neighbour => pair(0xe9e7e3, 0x2a2826), _ => if main { ROAD } else { SIDE_ROAD } }
+    (base, if main { pair(0x43525c, 0xc3cad0) } else { pair(0x63707a, 0xa2a9b0) })
 }
 
 fn Ui.draw_side_strip(mut ui: Ui, plan: house.Plan, plot: house.Plot, side: house.Side, bar: house.Rect, lit: bool) {
@@ -115,11 +110,10 @@ fn Ui.draw_side_strip(mut ui: Ui, plan: house.Plan, plot: house.Plot, side: hous
     let w = bar.wall_length(side)
     let h = bar.reach(side)
     ui.enter_strip(bar.center(), side.upright())
-    ui.fill(house.rect(-w * 0.5, -h * 0.5, w, h), if what == .OpenLand && !lit { colors.0.fade(0.66) } else { colors.0 }, 2.0)
-    ui.draw_strip_pattern(what, w)
+    ui.fill(house.rect(-w * 0.5, -h * 0.5, w, h), if what == .OpenLand && !lit { colors.0.fade(0.66) } else { colors.0 }, 7.0)
     let caption = side_caption(plan, plot, side, w)
     let title = w.min(canvas.text_width(caption, 12.0, true) + 24.0)
-    ui.fill(house.rect(-title * 0.5, -h * 0.5, title, h), colors.0, 2.0)
+    ui.draw_strip_pattern(what, w, title)
     ui.words(caption, 0.0, 0.0, Words { size: 12.0, color: colors.1, bold: true, align: 0.5, fit: (title - 10.0).max(1.0) })
     ui.canvas.restore()
 }
@@ -156,7 +150,7 @@ pub fn App.draw_surroundings(app: App, mut ui: Ui, view: View) {
         let lit = (live && moving is .None && ui.hovers(bar)) || chosen == .Some(side) || (moving is .Some(road) && road.1 == side)
         ui.draw_side_strip(plan, plot, side, bar, lit)
         if plot.is_layout_edge(side) && plot.shape == .Rectangle { ui.draw_layout_edge(plot.site_edge(side), view, if land { 1.3 } else { 4.5 }, if land { 2.6 } else { 2.0 }) }
-        if live && moving is .None { ui.target(bar, .Site(.PickSide(side)), if plot.is_short(side) { "Check the setback on this side" } else if what == .Road { "Click to edit, or drag the road to a different side" } else { "Change what is beside the plot" }) }
+        if live && moving is .None { ui.target(bar, .Site(.PickSide(side)), if plot.is_short(side) { "Check the setback on this side" } else if what == .Road { "Click to edit, or drag the road to a different side" } else { "Change what is beside the lot" }) }
     }
 }
 
@@ -170,15 +164,15 @@ fn Ui.draw_flat_strip(mut ui: Ui, plan: house.Plan, side: house.Side, bar: house
     let w = bar.wall_length(side)
     let r = house.rect(-w * 0.5, -12.0, w, 24.0)
     ui.enter_strip(bar.center(), side.upright())
-    ui.fill(r, if lit { ACCENT } else { match what { .Road => ROAD, .Neighbour => canvas.rgb(0xdcd6cc), _ => PAPER } }, 3.0)
+    ui.fill(r, if lit { ACCENT_FILL } else { match what { .Road => ROAD, .Neighbour => pair(0xe0dcd5, 0x35322e), _ => SURFACE } }, 7.0)
     if what == .OpenLand {
         ui.canvas.dash(5.0, 4.0)
-        ui.frame(r, if lit { ACCENT } else { canvas.rgb(0x9ab7a4) }, 1.2, 3.0)
+        ui.frame(r, if lit { ACCENT } else { pair(0xa9abaf, 0x5e6066) }, 1.2, 7.0)
         ui.canvas.solid()
     }
     let name = match what { .Road => if w > 150.0 { "Main door side" } else { "Main door" }, .Neighbour => "Shared wall", _ => "Open side" }
     let caption = if side is .Back | .Left && w > 170.0 { "$name  ·  ${house.site_length(plan.plot.site_edge(side).length, plan.metric)}" } else { name }
-    ui.words(caption, 0.0, 0.0, Words { size: 12.0, color: if lit { PAPER } else { canvas.rgb(if what == .OpenLand { 0x3f7a55 } else { 0x4d5a60 }) }, bold: true, align: 0.5, fit: w - 8.0 })
+    ui.words(caption, 0.0, 0.0, Words { size: 12.0, color: if lit { ON_ACCENT } else { if what == .OpenLand { pair(0x55585d, 0xb5b7bc) } else { pair(0x4d5a60, 0xb9c1c6) } }, bold: true, align: 0.5, fit: w - 8.0 })
     ui.canvas.restore()
 }
 
@@ -237,9 +231,9 @@ pub fn App.draw_gap_distances(app: App, mut ui: Ui, view: View, land: bool) {
         let color = if plot.is_short(side) { WARNING } else if flush { FLUSH } else { ACCENT }
         let tag = house.rect(-w * 0.5, -h * 0.5, w, h)
         ui.enter_strip(at, upright)
-        ui.fill(tag, (if hover { color } else { PAPER }).fade(0.97), 3.0)
-        if live { ui.frame(tag, color, 1.0, 3.0) }
-        ui.words(text, 0.0, 0.0, Words { size: 13.0, color: if hover { PAPER } else { color }, bold: true, align: 0.5 })
+        ui.fill(tag, (if hover { color } else { SURFACE }).fade(0.97), 7.0)
+        if live { ui.frame(tag, color, 1.0, 7.0) }
+        ui.words(text, 0.0, 0.0, Words { size: 13.0, color: if hover { SURFACE } else { color }, bold: true, align: 0.5 })
         ui.canvas.restore()
         if live { ui.target(box, .Site(.PickGap(side)), "Check or change this setback") }
     }
@@ -263,8 +257,8 @@ pub fn Ui.draw_gap_limit(mut ui: Ui, plot: house.Plot, side: house.Side, view: V
         let to = reach.max(0.0) + spread
         let a = view.at(part.at(from, end))
         let b = view.at(part.at(to, end))
-        ui.polygon([view.at(part.at(from, start)), view.at(part.at(to, start)), b, a], canvas.rgb(0xef6b28).fade(0.19))
-        ui.line(a, b, PAPER, 3.5)
+        ui.polygon([view.at(part.at(from, start)), view.at(part.at(to, start)), b, a], same(0xef6b28).fade(0.19))
+        ui.line(a, b, WHITE, 3.5)
         ui.canvas.dash(7.0, 4.0)
         ui.line(a, b, WARNING, 2.1)
         ui.canvas.solid()

@@ -12,12 +12,12 @@ pub struct Materials {
 }
 
 const MATERIALS: [Materials; 6] = [
-    Materials { cabinet: 0xc69260, surface: 0xfff9ec, textile: 0xece1cd, accent: 0x9c593d, hardware: 0x574c42, wall: 0xfff9eb, tiles: 0xe6e4d9 }
-    Materials { cabinet: 0x799987, surface: 0xfffaf3, textile: 0xcdd6ba, accent: 0x29594a, hardware: 0xbf9661, wall: 0xf4f6e8, tiles: 0xc1d6c7 }
-    Materials { cabinet: 0x34486b, surface: 0xe4eaec, textile: 0xb2c8d8, accent: 0x2a4066, hardware: 0xe2b16c, wall: 0xf1f4f5, tiles: 0xc8d7e6 }
-    Materials { cabinet: 0xba7057, surface: 0xf6e7d3, textile: 0xe0ad8f, accent: 0x944432, hardware: 0x614840, wall: 0xfff0e4, tiles: 0xe6c5af }
-    Materials { cabinet: 0x835437, surface: 0xe5d4bb, textile: 0xbe9c78, accent: 0x69503f, hardware: 0xd7b06c, wall: 0xfff5e5, tiles: 0xd8c3ab }
-    Materials { cabinet: 0x414b50, surface: 0xbbc6c6, textile: 0x889799, accent: 0x39464b, hardware: 0xd4d6d1, wall: 0xe8eeec, tiles: 0xbfcaca }
+    Materials { cabinet: 0xc9a67a, surface: 0xf8f5ee, textile: 0xe4ddd0, accent: 0x86654e, hardware: 0x4a4641, wall: 0xf7f4ed, tiles: 0xe5e2da }
+    Materials { cabinet: 0x939c88, surface: 0xf8f5ee, textile: 0xdad7c9, accent: 0x6a735f, hardware: 0xb39a6e, wall: 0xf4f2ea, tiles: 0xd5d8cc }
+    Materials { cabinet: 0x3e4b61, surface: 0xebecec, textile: 0xc8cfd6, accent: 0x35455e, hardware: 0xc9a670, wall: 0xf3f3f2, tiles: 0xd0d8df }
+    Materials { cabinet: 0xb57c63, surface: 0xf4eadd, textile: 0xdcc2ac, accent: 0x90503c, hardware: 0x57483f, wall: 0xf9f1e8, tiles: 0xe0cab8 }
+    Materials { cabinet: 0x76513a, surface: 0xe8ddcc, textile: 0xc6af94, accent: 0x5c493d, hardware: 0xc4a36c, wall: 0xf8f2e7, tiles: 0xd8cab7 }
+    Materials { cabinet: 0x46494b, surface: 0xc6c7c5, textile: 0x9d9e9d, accent: 0x3b3e40, hardware: 0xd2d2ce, wall: 0xeeedea, tiles: 0xc7c8c6 }
 ]
 
 pub fn Palette.materials(p: Palette) -> Materials { MATERIALS[p.index()] }
@@ -135,25 +135,25 @@ pub fn Plan.match_home_style(mut p: Plan, id: i32) {
 }
 
 pub fn Paint.color(paint: Paint) -> u32 {
-    match paint { .Standard => 0, .Chalk => 0xfdfdf8, .Sand => 0xefe2cb, .Celadon => 0xc3d6c7, .Mist => 0xc3d6e3, .Rose => 0xe8c5bb }
+    match paint { .Standard => 0, .Chalk => 0xfbfaf6, .Sand => 0xeee5d6, .Celadon => 0xd3dacd, .Mist => 0xd2dde4, .Rose => 0xe9d6cb }
 }
 
 pub fn Worktop.color(top: Worktop, palette: Palette) -> u32 {
-    match top { .Matching => palette.materials().surface, .Quartz => 0xfffdf6, .Granite => 0x364146, .Wood => 0xc68c55, .Terrazzo => 0xe1d4c3 }
+    match top { .Matching => palette.materials().surface, .Quartz => 0xfffdf6, .Granite => 0x3b3c3d, .Wood => 0xc68c55, .Terrazzo => 0xe1d4c3 }
 }
 
 pub fn WallTile.color(tile: WallTile, palette: Palette) -> u32 {
-    match tile { .Matching => palette.materials().tiles, .Jade => 0x387b6e, .Marble => 0xe9e8e3, .Clay => 0xbc674b, .Navy => 0x294a65 }
+    match tile { .Matching => palette.materials().tiles, .Jade => 0x64877a, .Marble => 0xe9e8e3, .Clay => 0xb8715a, .Navy => 0x34506a }
 }
 
 pub fn Metal.color(metal: Metal, palette: Palette) -> u32 {
-    match metal { .Matching => palette.materials().hardware, .Chrome => 0xc7d3d3, .Brass => 0xd9a354, .MattBlack => 0x273033 }
+    match metal { .Matching => palette.materials().hardware, .Chrome => 0xcfd1d1, .Brass => 0xc9a35f, .MattBlack => 0x2a2a2b }
 }
 
 pub fn Decor.paint_color(d: Decor) -> u32 { if d.paint == .Standard { d.palette.materials().wall } else { d.paint.color() } }
 
 pub fn Decor.wall_color(d: Decor, finish: WallFinish) -> u32 {
-    match finish { .RoomPaint => d.paint_color(), .Moss => 0x597565, .Ocean => 0x365972, .Clay => 0xc37558, .OakSlats => 0xbf895c, .Limestone => 0xe3d4bd }
+    match finish { .RoomPaint => d.paint_color(), .Moss => 0x7d8670, .Ocean => 0x4a6478, .Clay => 0xbf7e64, .OakSlats => 0xbd926a, .Limestone => 0xddd2c1 }
 }
 
 pub fn Space.ceiling_lamp(s: Space) -> CeilingLamp {

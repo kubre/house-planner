@@ -3,8 +3,6 @@ namespace window
 const BAR_HEIGHT: i32 = 32
 const BAR_BUTTON: i32 = 40
 const BORDER: i32 = 8
-const BAR_COLOR: u32 = 0xffe9e7e3
-const BAR_INK: u32 = 0xff3a3936
 
 struct TitleBar {
     own: bool = false
@@ -16,6 +14,8 @@ struct TitleBar {
     width: i32 = 0
     height: i32 = 0
     fraction: u32 = 0
+    look: Bar = Bar {}
+    shown: Bar = Bar {}
 }
 
 fn TitleBar.height(t: TitleBar) -> i32 { if t.own { BAR_HEIGHT } else { 0 } }
@@ -48,7 +48,7 @@ fn Wayland.solid_buffer(mut w: Wayland, width: i32, height: i32, paint: (mut [u3
 
 fn Wayland.show_title_bar(mut w: Wayland) needs { Kernel } {
     if !w.frame.own || w.globals.subcompositor == 0 || w.viewport == 0 { return }
-    if w.frame.width == w.width && w.frame.height == w.height && w.frame.fraction == w.fraction { return }
+    if w.frame.width == w.width && w.frame.height == w.height && w.frame.fraction == w.fraction && w.frame.look == w.frame.shown { return }
     if w.frame.bar == 0 {
         let (border, border_view) = w.add_part(-BORDER, -BAR_HEIGHT - BORDER)
         let (bar, bar_view) = w.add_part(0, -BAR_HEIGHT)
@@ -62,7 +62,8 @@ fn Wayland.show_title_bar(mut w: Wayland) needs { Kernel } {
     let width = (w.width.to_f64() * scale).round().to_i32()
     let height = (BAR_HEIGHT.to_f64() * scale).round().to_i32()
     if w.frame.bar_buffer != 0 { w.send(w.frame.bar_buffer, BUFFER_DESTROY, []) }
-    w.frame.bar_buffer = w.solid_buffer(width, height, { mut pixels => paint_bar(mut pixels, width, scale) })
+    let look = w.frame.look
+    w.frame.bar_buffer = w.solid_buffer(width, height, { mut pixels => paint_bar(mut pixels, width, scale, look) })
     w.send(w.frame.bar, SURFACE_ATTACH, [w.frame.bar_buffer, 0, 0])
     w.send(w.frame.bar, SURFACE_DAMAGE, [0, 0, width.to_u32(), height.to_u32()])
     w.send(w.frame.bar_view, VIEWPORT_SET_SIZE, [w.width.to_u32(), BAR_HEIGHT.to_u32()])
@@ -73,10 +74,12 @@ fn Wayland.show_title_bar(mut w: Wayland) needs { Kernel } {
     w.frame.width = w.width
     w.frame.height = w.height
     w.frame.fraction = w.fraction
+    w.frame.shown = w.frame.look
 }
 
-priv fn paint_bar(mut pixels: [u32], width: i32, scale: f64) {
-    pixels.fill(BAR_COLOR)
+priv fn paint_bar(mut pixels: [u32], width: i32, scale: f64, look: Bar) {
+    let ink: u32 = if look.dark { 0xffe6e6e3 } else { 0xff2b2c2f }
+    pixels.fill(0xff000000 | look.color)
     let button = (BAR_BUTTON.to_f64() * scale).to_i32()
     let middle = (BAR_HEIGHT.to_f64() * scale / 2.0).to_i32()
     let reach = (5.0 * scale).round().to_i32()
@@ -86,13 +89,13 @@ priv fn paint_bar(mut pixels: [u32], width: i32, scale: f64) {
             let close = width - button / 2
             let maximize = close - button
             let minimize = maximize - button
-            pixels[at(close + i + j, middle + i, width)] = BAR_INK
-            pixels[at(close - i + j, middle + i, width)] = BAR_INK
-            pixels[at(minimize + i, middle + reach - j, width)] = BAR_INK
-            pixels[at(maximize + i, middle - reach + j, width)] = BAR_INK
-            pixels[at(maximize + i, middle + reach - j, width)] = BAR_INK
-            pixels[at(maximize - reach + j, middle + i, width)] = BAR_INK
-            pixels[at(maximize + reach - j, middle + i, width)] = BAR_INK
+            pixels[at(close + i + j, middle + i, width)] = ink
+            pixels[at(close - i + j, middle + i, width)] = ink
+            pixels[at(minimize + i, middle + reach - j, width)] = ink
+            pixels[at(maximize + i, middle - reach + j, width)] = ink
+            pixels[at(maximize + i, middle + reach - j, width)] = ink
+            pixels[at(maximize - reach + j, middle + i, width)] = ink
+            pixels[at(maximize + reach - j, middle + i, width)] = ink
         }
     }
 }

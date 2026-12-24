@@ -1,54 +1,56 @@
 namespace model
 
-const PORCELAIN: Skin = Skin { colour: 0xfdfefa }
-const PIPE: Skin = Skin { colour: 0x566b6b }
-const BOARD: Skin = Skin { colour: 0xd29f6b }
-const SHELF: Skin = Skin { colour: 0x905f42 }
+const PORCELAIN: Skin = Skin { colour: 0xfdfefa, finish: .Ceramic }
+const PIPE: Skin = Skin { colour: 0x726b62, finish: .Steel }
+const BOARD: Skin = Skin { colour: 0xd29f6b, finish: .Oak }
+const SHELF: Skin = Skin { colour: 0x905f42, finish: .Timber }
 
 const COUNTER_HEIGHT: f64 = 900.0 / 304.8
 
-fn metal_of(d: house.Decor, finish: light.Finish = .Plain) -> Skin { skin(d.metal.color(d.palette), finish) }
+fn metal_of(d: house.Decor, finish: light.Finish = .Steel) -> Skin { skin(d.metal.color(d.palette), finish) }
 
-fn front_of(d: house.Decor) -> Skin { skin(d.palette.materials().cabinet, if d.palette is .Natural | .Walnut { light.Finish.Timber } else { light.Finish.Plain }) }
+fn front_of(d: house.Decor) -> Skin { skin(d.palette.materials().cabinet, if d.palette is .Natural | .Walnut { light.Finish.Varnish } else { light.Finish.Enamel }) }
 
 fn Builder.faucet(mut b: Builder, x: f64, y: f64, z: f64, height: f64, metal: Skin, turn: f64 = 0.0) {
-    let s = skin(metal.colour, .Steel)
-    b.cylinder(x, y, z, 0.092, 0.028, s)
+    let s = skin(metal.colour, .Brushed)
+    b.cylinder(x, y, z, 0.114, 0.012, s.toned(0.71), 16)
+    b.loft([ring(x, y, z + 0.012, 0.114, 0.114), ring(x, y, z + 0.028, 0.101, 0.101), ring(x, y, z + 0.036, 0.072, 0.072)], s, 16)
     b.cylinder(x, y, z + 0.028, 0.072, 0.319, s)
+    b.cylinder(x, y, z + 0.341, 0.076, 0.019, s.toned(0.67))
+    b.cylinder(x, y, z + 0.36, 0.059, 0.052, s)
     let radius = if height > 0.95 { 0.303 } else { 0.229 }
     let base = z + height - radius
     let (dx, dy) = std.f64.sin_cos(turn)
     b.cylinder(x, y, z + 0.347, 0.044, base - z - 0.347, s)
-    let last: [Spot; 16] = [at(x, y, base); 16]
-    for i in 0..21u64 {
-        let (sine, cosine) = std.f64.sin_cos(i.to_f64() * std.f64.PI / 20.0)
-        let next = last
-        for j in 0..16u64 {
-            let (v, u) = std.f64.sin_cos(j.to_f64() * std.f64.PI / 8.0)
+    let bend: Vec<Vertex> = Vec.with_capacity(17 * 11)
+    for i in 0..17u64 {
+        let (sine, cosine) = std.f64.sin_cos(i.to_f64() * std.f64.PI / 16.0)
+        for j in 0..11u64 {
+            let (v, u) = std.f64.sin_cos(j.to_f64() * std.f64.PI / 5.0)
             let r = radius + 0.044 * v
             let out = radius - r * cosine
-            next[j] = at(x + 0.044 * u * dy + out * dx, y + out * dy - 0.044 * u * dx, base + r * sine)
+            bend.push(vertex(b.at.put(x + 0.044 * u * dy + out * dx, y + out * dy - 0.044 * u * dx, base + r * sine), s))
         }
-        if i > 0 { for j in 0..16u64 { b.panel(last[j], last[(j + 1) % 16], next[(j + 1) % 16], next[j], s) } }
-        last = next
     }
+    b.surface(mut bend, 11, true)
     let spout = at(x + radius * 2.0 * dx, y + radius * 2.0 * dy, base)
     b.cylinder(spout.x, spout.y, base - 0.112, 0.052, 0.131, s)
     b.cylinder(spout.x, spout.y, base - 0.124, 0.046, 0.012, skin(0xbec5ca, .Steel))
     b.tube(at(x, y, z + 0.223), at(x + 0.132, y, z + 0.223), 0.066, s)
-    b.tube(at(x + 0.126, y, z + 0.223), at(x + 0.12, y - 0.045, z + 0.524), 0.019, s)
-    b.cylinder(spout.x, spout.y, base - 0.133, 0.034, 0.01, skin(0x303c3c))
+    b.tube(at(x + 0.126, y, z + 0.223), at(x + 0.12, y - 0.045, z + 0.524), 0.023, s)
+    b.tube(at(x + 0.132, y, z + 0.223), at(x + 0.155, y, z + 0.223), 0.057, s.toned(0.72))
+    b.cylinder(spout.x, spout.y, base - 0.133, 0.034, 0.01, skin(0x3e3934, .Steel))
 }
 
 fn Builder.drain(mut b: Builder, x: f64, y: f64, z: f64, basket: bool) {
     let r = house.mm(if basket { 45.0 } else { 31.0 })
     b.cylinder(x, y, z, r, 0.008, skin(0xbfc9ca, .Steel))
-    b.cylinder(x, y, z + 0.008, r * 0.8, 0.005, skin(0x364246, .Steel))
+    b.cylinder(x, y, z + 0.008, r * 0.8, 0.005, skin(0x3c3e40, .Steel))
     b.cylinder(x, y, z + 0.013, r * 0.68, 0.007, skin(0xb5c0c3, .Steel))
     if !basket { return }
     for i in 0..10u64 {
         let (s, c) = std.f64.sin_cos(i.to_f64() * std.f64.PI * 0.2)
-        b.cylinder(x + r * 0.49 * c, y + r * 0.49 * s, z + 0.02, 0.012, 0.002, skin(0x445357))
+        b.cylinder(x + r * 0.49 * c, y + r * 0.49 * s, z + 0.02, 0.012, 0.002, skin(0x4a4c4e, .Steel))
     }
     b.cylinder(x, y, z + 0.02, 0.024, 0.018, PIPE)
 }
@@ -70,59 +72,76 @@ fn Builder.slab(mut b: Builder, r: house.Rect, z: f64, h: f64, s: Skin, openings
 
 fn Builder.tiles(mut b: Builder, x: f64, y: f64, z: f64, w: f64, h: f64, d: house.Decor) {
     let finish: light.Finish = match d.tile { .Matching => .Brick, .Jade => .JadeTile, .Marble => .Marble, .Clay => .ClayTile, .Navy => .NavyTile }
-    b.block(x, y, z, w, 0.016, h, skin(d.tile.color(d.palette), finish))
+    b.block(x, y, z, w, 0.016, h - 0.002, skin(d.tile.color(d.palette), finish))
+    if h > 0.06 { b.block(x, y, z + h - 0.018, w, 0.024, 0.018, metal_of(d)) }
 }
 
 fn Builder.cabinet_front(mut b: Builder, x: f64, y: f64, z: f64, w: f64, h: f64, d: house.Decor, upper: bool = false) {
     let wood = front_of(d)
     if d.front == .Handleless {
-        b.block(x, y - 0.08, z, w, 0.043, h, skin(0x514f47))
-        b.block(x, y - 0.036, z + (if upper { 0.078 } else { 0.0 }), w, 0.061, h - 0.078, wood)
+        b.block(x, y - 0.08, z, w, 0.043, h, skin(0x514f47, .Timber))
+        b.front_panel(x, y - 0.036, z + (if upper { 0.078 } else { 0.0 }), w, 0.061, h - 0.078, wood)
         return
     }
     let framed = d.front == .Shaker
-    b.block(x, y - 0.073, z, w, if framed { 0.035 } else { 0.071 }, h, wood)
+    b.front_panel(x, y - 0.073, z, w, if framed { 0.035 } else { 0.071 }, h, wood)
     if framed {
         let edge = (h * 0.17).min(0.183)
-        for left in [x, x + w - edge] { b.block(left, y - 0.038, z, edge, 0.042, h, wood) }
-        for low in [z, z + h - edge] { b.block(x + edge, y - 0.038, low, w - 2.0 * edge, 0.042, edge, wood) }
+        for left in [x, x + w - edge] { b.front_panel(left, y - 0.038, z, edge, 0.042, h, wood) }
+        for low in [z, z + h - edge] { b.front_panel(x + edge, y - 0.038, low, w - 2.0 * edge, 0.042, edge, wood) }
     } else if d.front == .Fluted {
         let step = w / (w / house.mm(42.0)).round().max(4.0)
         let left = x
         while left < x + w - step * 0.5 {
-            b.block(left, y - 0.002, z, step * 0.76, 0.031, h, wood)
+            let width = step * 0.44
+            let base = b.at.put(left, y - 0.002, z)
+            let front = base + b.at.along(width, 0.036)
+            let end = base + b.at.along(2.0 * width, 0.0)
+            let up = light.vec3(0.0, 0.0, h.to_f32())
+            let middle = b.at.along(0.0, 1.0)
+            let a = b.at.along(-0.916, 0.4)
+            let c = b.at.along(0.916, 0.4)
+            b.mesh.smooth_quad(base, front, front + up, base + up, light.Bend { a, b: middle, c: middle, d: a }, b.paint(wood))
+            b.mesh.smooth_quad(front, end, end + up, front + up, light.Bend { a: middle, b: c, c, d: middle }, b.paint(wood))
             left += step
         }
     }
-    let metal = metal_of(d, .Steel)
+    let metal = metal_of(d, .Brushed)
+    if h > 3.8 {
+        b.pull(x + 0.154, y + (if d.front == .Fluted { 0.032 } else { 0.0 }), z + 0.346, 2.26, true, metal)
+        return
+    }
     let rail = (w * 0.54).min(0.77)
     let center = if upper { z + 0.215 } else { z + h - 0.204 }
     if framed && h > 0.98 {
-        b.cylinder(x + w * 0.5, y + 0.081, center - 0.047, 0.065, 0.093, metal)
+        b.tube(at(x + w * 0.5, y + 0.074, center), at(x + w * 0.5, y + 0.117, center), 0.066, metal)
         b.block(x + w * 0.5 - 0.026, y, center - 0.028, 0.052, 0.093, 0.056, metal)
         return
     }
-    for left in [x + (w - rail) * 0.5, x + (w + rail) * 0.5 - 0.046] { b.block(left, y, center - 0.019, 0.046, 0.062, 0.038, metal) }
-    b.block(x + (w - rail) * 0.5 - 0.025, y + 0.054, center - 0.025, rail + 0.05, 0.051, 0.05, metal, 0.024)
+    b.pull(x + (w - rail) * 0.5, y + (if d.front == .Fluted { 0.026 } else { 0.0 }), center, rail, false, metal)
 }
 
 fn Builder.counter(mut b: Builder, w: f64, d: f64, top: f64, thickness: f64, decor: house.Decor, openings: [house.Rect]) {
     let finish: light.Finish = match decor.worktop { .Wood => .Oak, .Terrazzo => .Chip, .Quartz => .Marble, _ => .Stone }
-    b.slab(house.rect(0.0, 0.0, w, d), top - thickness, thickness, skin(decor.worktop.color(decor.palette), finish), openings)
+    let stone = skin(decor.worktop.color(decor.palette), finish)
+    let edge = 0.082
+    if openings.len() == 0 { return b.bevel(0.0, 0.0, top - thickness, w, d, thickness, stone, 0.018) }
+    b.slab(house.rect(0.0, 0.0, w, d - edge), top - thickness, thickness, stone, openings)
+    b.bevel(0.0, d - edge - 0.002, top - thickness, w, edge + 0.002, thickness, stone, 0.024)
 }
 
 fn Builder.cabinet_run(mut b: Builder, run: house.Span, depth: f64, d: house.Decor, drawers: bool = false) {
     let length = run.length()
     if length < house.mm(18.0) { return }
     if length < house.mm(180.0) {
-        return b.block(run.start + 0.012, depth - 0.14, house.mm(108.0), length - 0.024, 0.07, house.mm(733.0), skin(d.palette.materials().cabinet))
+        return b.block(run.start + 0.012, depth - 0.14, house.mm(108.0), length - 0.024, 0.07, house.mm(733.0), front_of(d))
     }
     let n = (length / house.mm(550.0)).round().max(1.0)
     let width = length / n
     for i in 0..n.to_u64() {
         let count: u64 = if drawers || i % 3 == 1 { 3 } else { 1 }
         let h = house.mm(737.0) / count.to_f64()
-        for j in 0..count { b.cabinet_front(run.start + i.to_f64() * width + 0.014, depth - 0.07, house.mm(108.0) + j.to_f64() * h, width - 0.028, h - 0.016, d) }
+        for j in 0..count { b.cabinet_front(run.start + i.to_f64() * width + 0.014, depth - 0.07, house.mm(108.0) + j.to_f64() * h, width - 0.028, h - 0.024, d) }
     }
 }
 
@@ -131,26 +150,27 @@ fn Builder.oven(mut b: Builder, x: f64, y: f64, d: house.Decor) {
     let base = house.mm(234.0)
     let trim = metal_of(d)
     b.cabinet_front(x + 0.014, y - 0.07, house.mm(108.0), w - 0.028, house.mm(120.0), d)
-    b.block(x + 0.01, y - 0.143, base, w - 0.02, 0.124, house.mm(600.0), skin(0x262f33), 0.03)
-    b.block(x + 0.073, y - 0.019, base + 0.09, w - 0.146, 0.015, 1.37, skin(0x414846), 0.03)
-    b.block(x + 0.15, y - 0.004, base + 0.21, w - 0.3, 0.01, 0.98, skin(0x1b2226), 0.027)
-    for i in 0..3u64 { b.block(x + 0.185, y + 0.006, base + 0.36 + i.to_f64() * 0.28, w - 0.37, 0.009, 0.013, skin(0x5b6665)) }
-    b.block(x + 0.02, y - 0.017, base + 1.54, w - 0.04, 0.03, 0.385, skin(0x3b4549))
-    b.block(x + w * 0.5 - 0.21, y + 0.015, base + 1.635, 0.42, 0.012, 0.18, skin(0x15222b))
+    b.block(x + 0.01, y - 0.143, base, w - 0.02, 0.124, house.mm(600.0), skin(0x2a2b2d, .Enamel), 0.03)
+    b.block(x + 0.073, y - 0.019, base + 0.09, w - 0.146, 0.015, 1.37, skin(0x414846, .Steel), 0.03)
+    b.block(x + 0.15, y - 0.004, base + 0.21, w - 0.3, 0.01, 0.98, skin(0x1b2226, .Glazed), 0.027)
+    for i in 0..3u64 { b.block(x + 0.185, y + 0.006, base + 0.36 + i.to_f64() * 0.28, w - 0.37, 0.009, 0.013, skin(0x5b6665, .Steel)) }
+    b.block(x + 0.02, y - 0.017, base + 1.54, w - 0.04, 0.03, 0.385, skin(0x3b4549, .Steel))
+    b.block(x + w * 0.5 - 0.21, y + 0.015, base + 1.635, 0.42, 0.012, 0.18, skin(0x15222b, .Glazed))
     for end in [x + 0.226, x + w - 0.226] {
         b.tube(at(end, y, base + 1.733), at(end, y + 0.105, base + 1.733), 0.092, trim)
-        b.block(end - 0.011, y + 0.104, base + 1.76, 0.022, 0.008, 0.042, skin(0x243335))
+        b.block(end - 0.011, y + 0.104, base + 1.76, 0.022, 0.008, 0.042, skin(0x2f2c28, .Glazed))
         b.block(end - 0.034, y, base + 1.37, 0.068, 0.14, 0.064, trim)
     }
-    b.block(x + 0.15, y + 0.12, base + 1.335, w - 0.3, 0.071, 0.089, trim, 0.032)
+    b.bevel(x + 0.15, y + 0.12, base + 1.335, w - 0.3, 0.071, 0.089, trim, 0.032)
     for i in 0..4u64 { b.block(x + w * 0.5 - 0.16 + i.to_f64() * 0.089, y + 0.027, base + 1.681, 0.044, 0.008, 0.087, skin(0xf2c08e, .Lamp)) }
 }
 
-fn Builder.base_units(mut b: Builder, w: f64, d: f64, decor: house.Decor, drawers: bool, oven: Option<f64>, sinks: [house.Rect]) {
+fn Builder.base_units(mut b: Builder, w: f64, depth: f64, decor: house.Decor, drawers: bool, oven: Option<f64>, sinks: [house.Rect]) {
+    let d = depth - 0.046
     let half = house.mm(300.0)
-    b.block(0.074, 0.04, 0.01, w - 0.148, d - 0.26, house.mm(110.0), skin(0x574e45))
-    b.slab(house.rect(0.02, 0.015, w - 0.04, d - 0.158), house.mm(105.0), house.mm(740.0), skin(decor.palette.materials().cabinet), sinks)
-    b.block(0.029, d - 0.146, house.mm(107.0), w - 0.058, 0.013, house.mm(737.0), skin(0x594335))
+    b.block(0.074, 0.04, 0.01, w - 0.148, d - 0.26, house.mm(110.0), skin(0x574e45, .Timber))
+    b.slab(house.rect(0.02, 0.015, w - 0.04, d - 0.158), house.mm(105.0), house.mm(740.0), front_of(decor), sinks)
+    b.block(0.029, d - 0.146, house.mm(107.0), w - 0.058, 0.013, house.mm(737.0), skin(0x392d24, .Varnish))
     if oven is .Some(center) {
         b.cabinet_run(house.span(0.0, center - half), d, decor)
         b.oven(center - half, d, decor)
@@ -158,7 +178,7 @@ fn Builder.base_units(mut b: Builder, w: f64, d: f64, decor: house.Decor, drawer
     } else {
         b.cabinet_run(house.span(0.0, w), d, decor, drawers)
     }
-    b.counter(w, d, COUNTER_HEIGHT, house.mm(55.0), decor, sinks)
+    b.counter(w, depth, COUNTER_HEIGHT, house.mm(55.0), decor, sinks)
 }
 
 fn Builder.side_counter(mut b: Builder, w: f64, d: f64, decor: house.Decor) {
@@ -170,14 +190,14 @@ fn Builder.kitchen_island(mut b: Builder, w: f64, d: f64, decor: house.Decor) {
     let top = COUNTER_HEIGHT
     b.base_units(w, d, decor, true, .None, [])
     if w <= 3.6 { return }
-    b.ball(w * 0.66, d * 0.5, top + 0.12, 0.62, 0.53, 0.18, skin(decor.palette.materials().accent))
+    b.ball(w * 0.66, d * 0.5, top + 0.12, 0.62, 0.53, 0.18, skin(decor.palette.materials().accent, .Glazed))
     for i in 0..6u64 {
         let (s, c) = std.f64.sin_cos(i.to_f64() * 2.4)
         b.ball(w * 0.66 + 0.29 * c, d * 0.5 + 0.24 * s, top + 0.29 + i.to_f64() * 0.023, 0.16, 0.17, 0.16, skin(if i % 2 == 1 { 0xf4ac47 } else { 0x94aa55 }))
     }
     for x in [w * 0.27, w * 0.27 + 0.6] {
-        b.cylinder(x, d * 0.6, top, 0.22, 0.44, skin(0xd5e2e4))
-        b.cylinder(x, d * 0.6, top + 0.441, 0.163, 0.014, skin(0x674132))
+        b.cylinder(x, d * 0.6, top, 0.22, 0.44, skin(0xd5e2e4, .Glazed))
+        b.cylinder(x, d * 0.6, top + 0.441, 0.163, 0.014, skin(0x674132, .Polished))
     }
 }
 
@@ -193,7 +213,7 @@ fn Builder.sink(mut b: Builder, sink: house.Rect, d: house.Decor) {
     }
     if d.sink == .Drainboard {
         let x = if d.sink_right { sink.x + 0.09 } else { bowls[0].right() + 0.053 }
-        for i in 0..6u64 { b.block(x, sink.y + 0.139 + i.to_f64() * 0.213, rim, sink.w - bowls[0].w - 0.218, 0.042, 0.021, skin(0xb5c4c3), 0.019) }
+        for i in 0..6u64 { b.block(x, sink.y + 0.139 + i.to_f64() * 0.213, rim, sink.w - bowls[0].w - 0.218, 0.042, 0.021, skin(0xb5c4c3, .Steel), 0.019) }
     }
     let twin = d.sink == .Twin
     b.faucet(if twin { sink.mid_x() } else { bowls[0].mid_x() }, 0.18, top, house.mm(360.0), metal_of(d), if twin { -0.62 } else { 0.0 })
@@ -201,7 +221,8 @@ fn Builder.sink(mut b: Builder, sink: house.Rect, d: house.Decor) {
 
 fn Builder.cooktop(mut b: Builder, hob: house.Rect, d: house.Decor) {
     let top = COUNTER_HEIGHT
-    b.box(hob, top, 0.075, skin(0x162026, .Glazed), 0.073)
+    b.bevel(hob.x, hob.y, top, hob.w, hob.h, 0.043, skin(0x5b676c, .Polished), 0.013)
+    b.bevel(hob.x + 0.014, hob.y + 0.014, top + 0.042, hob.w - 0.028, hob.h - 0.028, 0.033, skin(0x16191e, .Glazed), 0.014)
     let columns: u64 = if hob.w < 1.72 { 1 } else { 2 }
     for i in 0..columns {
         for j in 0..2u64 {
@@ -213,23 +234,23 @@ fn Builder.cooktop(mut b: Builder, hob: house.Rect, d: house.Decor) {
     for i in 0..2 * columns {
         let x = hob.mid_x() + 0.226 * (i.to_f64() - columns.to_f64() + 0.5)
         if d.cooktop == .Gas { b.cylinder(x, hob.bottom() - 0.042, top + 0.078, 0.075, 0.097, metal_of(d)) }
-        else { b.cylinder(x, hob.bottom() - 0.072, top + 0.077, 0.032, 0.023, skin(0xe9eee6)) }
+        else { b.cylinder(x, hob.bottom() - 0.072, top + 0.077, 0.032, 0.023, skin(0xe9eee6, .Glazed)) }
     }
 }
 
 fn Builder.hob_ring(mut b: Builder, x: f64, y: f64, top: f64, radius: f64, gas: bool) {
     if !gas {
-        b.cylinder(x, y, top + 0.076, radius, 0.013, skin(0xa7b5af))
-        b.cylinder(x, y, top + 0.09, radius - 0.029, 0.005, skin(0x273538))
-        b.cylinder(x, y, top + 0.096, 0.13, 0.025, skin(0x455257))
+        b.cylinder(x, y, top + 0.076, radius, 0.0, skin(0xb1b9bf, .Glazed))
+        b.cylinder(x, y, top + 0.08, radius - 0.018, 0.0, skin(0x24262b, .Glazed))
+        for across in [true, false] { b.block(x - (if across { 0.063 } else { 0.005 }), y - (if across { 0.005 } else { 0.063 }), top + 0.083, if across { 0.126 } else { 0.01 }, if across { 0.01 } else { 0.126 }, 0.002, STEEL) }
         return
     }
-    b.cylinder(x, y, top + 0.079, radius * 0.87, 0.056, skin(0xb1a998))
-    b.cylinder(x, y, top + 0.134, radius * 0.71, 0.067, skin(0x393f41))
+    b.cylinder(x, y, top + 0.079, radius * 0.87, 0.056, skin(0xb1a998, .Steel))
+    b.cylinder(x, y, top + 0.134, radius * 0.71, 0.067, skin(0x393f41, .Steel))
     for out in [at(1.0, 0.0, 0.0), at(0.0, 1.0, 0.0), at(-1.0, 0.0, 0.0), at(0.0, -1.0, 0.0)] {
         let shoulder = at(x + out.x * 0.308, y + out.y * 0.308, top + 0.232)
-        b.tube(at(x + out.x * 0.35, y + out.y * 0.35, top + 0.082), shoulder, 0.036, skin(0x677274))
-        b.tube(shoulder, at(x + out.x * 0.15, y + out.y * 0.15, top + 0.232), 0.036, skin(0x5b676b))
+        b.tube(at(x + out.x * 0.35, y + out.y * 0.35, top + 0.082), shoulder, 0.036, skin(0x677274, .Steel))
+        b.tube(shoulder, at(x + out.x * 0.15, y + out.y * 0.15, top + 0.232), 0.036, skin(0x5b676b, .Steel))
     }
 }
 
@@ -245,12 +266,12 @@ fn Builder.open_shelves(mut b: Builder, x: f64, width: f64, column: u64, accent:
                 let cup = if second { accent } else { PORCELAIN }
                 b.cylinder(center, 0.45, z + 0.08, 0.164, 0.315, cup)
                 b.cylinder(center + 0.188, 0.46, z + 0.201, 0.073, 0.092, cup)
-                b.cylinder(center, 0.45, z + 0.396, 0.123, 0.007, skin(0x71452a))
+                b.cylinder(center, 0.45, z + 0.396, 0.123, 0.007, skin(0x71452a, .Timber))
             }
             shown => for j in 0..3u64 {
                 let center = x + width * (0.2 + 0.3 * j.to_f64())
                 let h = 0.39 + ((column + k + j) % 3).to_f64() * 0.137
-                b.cylinder(center, 0.51, z + 0.08, 0.16, h, if j == 1 { skin(0xb69c7b) } else if shown == 3 { PORCELAIN } else { accent })
+                b.cylinder(center, 0.51, z + 0.08, 0.16, h, if j == 1 { skin(0xb69c7b, .Timber) } else if shown == 3 { PORCELAIN } else { accent })
                 b.cylinder(center, 0.51, z + 0.08 + h, 0.165, 0.044, BOARD)
             }
         }
@@ -261,7 +282,7 @@ fn Builder.wall_units(mut b: Builder, along: house.Span, hob: house.Rect, window
     if d.storage == .None { return }
     let n = (along.length() / 2.0).ceil().max(0.0).to_u64()
     let width = along.length() / n.to_f64()
-    let accent = skin(d.palette.materials().accent)
+    let accent = skin(d.palette.materials().accent, .Glazed)
     for i in 0..n {
         let x = along.start + i.to_f64() * width
         if x < hob.right() && x + width > hob.x { continue }
@@ -270,20 +291,23 @@ fn Builder.wall_units(mut b: Builder, along: house.Span, hob: house.Rect, window
             b.open_shelves(x, width, i, accent)
             continue
         }
-        b.block(x + 0.014, 0.024, 4.82, width - 0.028, 1.0, 3.02, skin(d.palette.materials().cabinet))
+        b.block(x + 0.014, 0.024, 4.82, width - 0.028, 1.0, 3.02, front_of(d))
         b.cabinet_front(x + 0.014, 1.09, 4.82, width - 0.028, 3.02, d, true)
-        b.block(x + 0.054, 0.81, 4.79, width - 0.108, 0.16, 0.03, skin(0xffefc1, .Lamp))
+        b.block(x + 0.023, 0.817, 4.793, width - 0.046, 0.117, 0.027, PIPE)
+        b.sheet(x + 0.043, 0.839, 4.791, width - 0.086, 0.073, skin(0xffefc1, .Lamp))
     }
 }
 
 fn Builder.cooker_hood(mut b: Builder, hob: house.Rect) {
     let x = hob.mid_x()
-    b.block(x - 0.58, 0.0, 5.45, 1.16, 0.88, 2.39, skin(PIPE.colour, .Steel), 0.076)
-    b.block(hob.x - 0.06, 0.02, 5.36, hob.w + 0.12, 1.57, 0.21, skin(0x414c4d, .Steel), 0.063)
-    b.block(hob.x + 0.04, 1.56, 5.405, hob.w - 0.08, 0.045, 0.11, skin(0x293234, .Steel))
+    for i in 0..7u64 { b.block(hob.x + 0.134, 0.28 + i.to_f64() * 0.131, 5.346, hob.w - 0.268, 0.056, 0.023, IRON) }
+    b.block(hob.x + 0.11, 1.265, 5.341, hob.w - 0.22, 0.072, 0.026, skin(0xffebce, .Lamp))
+    b.bevel(x - 0.58, 0.0, 5.45, 1.16, 0.88, 2.39, skin(PIPE.colour, .Steel), 0.076)
+    b.bevel(hob.x - 0.06, 0.02, 5.36, hob.w + 0.12, 1.57, 0.21, skin(0x414c4d, .Steel), 0.063)
+    b.block(hob.x + 0.04, 1.56, 5.405, hob.w - 0.08, 0.045, 0.11, skin(0x2d2e30, .Steel))
     for i in [-1.0f64, 0.0, 1.0] {
         b.cylinder(x + i * 0.1, 1.606, 5.432, 0.021, 0.043, skin(if i == 0.0 { 0xffda9b } else { 0x8ea2a8 }))
-        b.block(x + i * 0.1 - 0.019, 1.625, 5.449, 0.038, 0.007, 0.006, skin(0x405056))
+        b.block(x + i * 0.1 - 0.019, 1.625, 5.449, 0.038, 0.007, 0.006, skin(0x4a4c4e, .Steel))
     }
 }
 
@@ -317,16 +341,19 @@ fn Builder.kitchen_counter(mut b: Builder, w: f64, d: f64, setup: house.Setup, d
 fn Builder.refrigerator(mut b: Builder, w: f64, d: f64, decor: house.Decor) {
     let black = decor.fridge == .BlackSteel
     if decor.fridge == .CabinetPanel {
-        b.block(0.02, 0.01, 0.052, w - 0.04, d - 0.15, 5.97, skin(decor.palette.materials().cabinet, .Timber), 0.083)
+        b.bevel(0.02, 0.01, 0.052, w - 0.04, d - 0.15, 5.97, skin(decor.palette.materials().cabinet, .Timber), 0.083)
+        b.block(0.049, d - 0.149, 1.815, w - 0.098, 0.046, 0.12, IRON)
         b.cabinet_front(0.033, d - 0.061, 0.16, w - 0.066, 1.69, decor)
         b.cabinet_front(0.033, d - 0.061, 1.9, w - 0.066, 4.02, decor, true)
         return
     }
-    b.block(0.02, 0.01, 0.052, w - 0.04, d - 0.15, 5.97, skin(if black { 0x323b3e } else { 0xb6c1c1 }, .Steel), 0.083)
-    b.block(0.033, d - 0.143, 0.16, w - 0.066, 0.099, 1.69, skin(if black { 0x313c41 } else { 0xc9d2d2 }, .Steel), 0.046)
-    b.block(0.033, d - 0.143, 1.9, w - 0.066, 0.099, 4.02, skin(if black { 0x414c51 } else { 0xdbe2df }, .Steel), 0.046)
-    let pull = skin(if black { 0x1d272b } else { PIPE.colour }, .Steel)
-    b.block(0.15, d - 0.058, 2.34, 0.084, 0.097, 2.54, pull, 0.042)
-    b.block(0.15, d - 0.058, 1.54, w - 0.3, 0.096, 0.071, pull, 0.033)
+    b.bevel(0.02, 0.01, 0.052, w - 0.04, d - 0.15, 5.97, skin(if black { 0x373839 } else { 0xb6c1c1 }, .Steel), 0.083)
+    b.bevel(0.033, d - 0.143, 0.16, w - 0.066, 0.099, 1.69, skin(if black { 0x363839 } else { 0xc9d2d2 }, .Steel), 0.046)
+    b.bevel(0.033, d - 0.143, 1.9, w - 0.066, 0.099, 4.02, skin(if black { 0x414c51 } else { 0xdbe2df }, .Steel), 0.046)
+    let pull = skin(if black { 0x222324 } else { PIPE.colour }, .Steel)
+    b.block(0.062, d - 0.147, 0.122, w - 0.124, 0.019, 5.82, IRON)
+    b.pull(0.19, d - 0.044, 2.34, 2.54, true, pull)
+    b.pull(0.19, d - 0.044, 1.54, w - 0.38, false, pull)
+    for i in 0..3u64 { b.block(0.15, d - 0.152, 0.06 + i.to_f64() * 0.031, w - 0.3, 0.082, 0.015, pull) }
     b.block(w - 0.61, d - 0.039, 4.59, 0.32, 0.027, 0.07, pull, 0.012)
 }

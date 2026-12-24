@@ -5,6 +5,7 @@ pub enum Finish {
     Plain, Oak, Stone, Chip, Fabric, Timber, Lamp, Glass, Grass, Marble, Brick, JadeTile, ClayTile, NavyTile, Mirror
     Ashlar, TileRoofAlongX, TileRoofAlongY, ZincRoofAlongX, ZincRoofAlongY, Slat, Window, Frosted, Steel, Polished
     Glazed, Enamel, Leaf, Plaster, Road, Porcelain, Granite, Kota, Terracotta, Cement, Concrete, Herringbone
+    Leather, Carpet, Knit, Linen, CarPaint, Rubber, Plastic, Brushed, Varnish, Ceramic, Wicker, Soil, Bark, Paper, Siding, Shingles, TintedGlass
 }
 
 @derive(Copy, Eq, std.Enum)
@@ -23,6 +24,7 @@ pub struct Paint {
     pub layer: Layer = .Visible
     pub room: Option<u16> = .None
     pub shape: Option<u32> = .None
+    pub bend: Option<u32> = .None
 }
 
 @derive(Copy)
@@ -44,6 +46,14 @@ pub struct Curve {
 }
 
 @derive(Copy)
+pub struct Bend {
+    pub a: simd<f32, 4>
+    pub b: simd<f32, 4>
+    pub c: simd<f32, 4>
+    pub d: simd<f32, 4>
+}
+
+@derive(Copy)
 pub struct Leaf {
     pub center: simd<f32, 4>
     pub across: simd<f32, 4>
@@ -54,6 +64,7 @@ pub struct Leaf {
 pub struct Mesh {
     pub faces: Vec<Face> = []
     pub curves: Vec<Curve> = []
+    pub bends: Vec<Bend> = []
     pub leaves: Vec<Leaf> = []
 }
 
@@ -68,6 +79,27 @@ pub fn Mesh.quad(mut m: Mesh, a: simd<f32, 4>, b: simd<f32, 4>, c: simd<f32, 4>,
     } else {
         m.triangle(a, b, c, paint)
         m.triangle(a, c, d, paint)
+    }
+}
+
+fn Mesh.bent(mut m: Mesh, normals: Bend, paint: Paint) -> Paint {
+    m.bends.push(normals)
+    Paint { bend: .Some((m.bends.len() - 1).to_u32()), ..paint }
+}
+
+pub fn Mesh.smooth_triangle(mut m: Mesh, a: simd<f32, 4>, b: simd<f32, 4>, c: simd<f32, 4>, normals: Bend, paint: Paint) {
+    let bent = m.bent(normals, paint)
+    m.triangle(a, b, c, bent)
+}
+
+pub fn Mesh.smooth_quad(mut m: Mesh, a: simd<f32, 4>, b: simd<f32, 4>, c: simd<f32, 4>, d: simd<f32, 4>, normals: Bend, paint: Paint) {
+    let gap = (b - a) - (c - d)
+    if gap.dot(gap) < 1e-8 {
+        let bent = m.bent(normals, paint)
+        m.faces.push(Face { corner: a, across: b - a, up: d - a, paint: bent, quad: true })
+    } else {
+        m.smooth_triangle(a, b, c, normals, paint)
+        m.smooth_triangle(a, c, d, Bend { b: normals.c, c: normals.d, ..normals }, paint)
     }
 }
 

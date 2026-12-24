@@ -56,7 +56,7 @@ fn Survey.area_statement(s: Survey) -> Table {
     let p = s.plan
     let use = rules.building_use(p)
     let limits = p.plot.limits
-    let rows: Vec<Vec<Cell>> = [cells(["Item", "Design", "Allowed"]), cells(["Plot area", area_value(p.plot.area, p.metric), ""])]
+    let rows: Vec<Vec<Cell>> = [cells(["Item", "Design", "Allowed"]), cells(["Lot area", area_value(p.plot.area, p.metric), ""])]
     for level in 0..p.floors {
         let built: f64 = 0.0
         for room in p.spaces { if room.floor == level && room.is_enclosed() { built += room.bounds.area() } }
@@ -85,7 +85,7 @@ fn Survey.site_remarks(s: Survey, x: f64, y: f64) -> Vec<Remark> {
     }
     let count = s.windows_on_boundary()
     if count == 0 { return remarks }
-    remarks.push(Remark { text: if count == 1 { "1 window stands on a plot line." } else { "$count windows stand on a plot line." }, at: house.point(x, at.y + 2.0), bold: true, color: BLACK, fit: 470.0 })
+    remarks.push(Remark { text: if count == 1 { "1 window stands on a lot line." } else { "$count windows stand on a lot line." }, at: house.point(x, at.y + 2.0), bold: true, color: BLACK, fit: 470.0 })
     remarks.push(Remark { text: "Most local rules ask for an open gap there. Check before you build.", at: house.point(x, at.y + 20.0), size: 12.0, fit: 470.0 })
     remarks
 }
@@ -130,7 +130,7 @@ fn Survey.column_table(s: Survey) -> Table {
 
 fn column_remarks(x: f64, y: f64) -> Vec<Remark> {
     [
-        Remark { text: "Dashed boxes are beams. Grey is the floor above.", at: house.point(x, y + 20.0), size: 12.0, fit: 470.0 }
+        Remark { text: "Dashed boxes are beams. Gray is the floor above.", at: house.point(x, y + 20.0), size: 12.0, fit: 470.0 }
         Remark { text: "These are concept positions. A structural engineer must", at: house.point(x, y + 44.0), size: 12.0, bold: true, color: BLACK, fit: 470.0 }
         Remark { text: "design the columns, beams, steel and foundations.", at: house.point(x, y + 61.0), size: 12.0, bold: true, color: BLACK, fit: 470.0 }
         Remark { text: "Above the floor named in the table, walls carry the load.", at: house.point(x, y + 88.0), size: 12.0, bold: true, color: BLACK, fit: 470.0 }
@@ -156,7 +156,7 @@ fn Survey.room_sheets(s: Survey) -> Vec<Sheet> {
     for level in 0..s.plan.floors {
         for room in s.plan.spaces {
             if room.floor != level || room.kind == .Cutout { continue }
-            let row = cells([room_number(room), room.title(s.plan.locale()), s.plan.floor_title(level)])
+            let row = cells([room_number(room), room.title(s.plan.wording()), s.plan.floor_title(level)])
             for metric in units {
                 row.push(cell(size_value(room.bounds, metric)))
                 row.push(cell(area_number(room.bounds, metric)))
@@ -205,7 +205,7 @@ fn sample(text: str, color: u32) -> Cell { Cell { text: text.clone(), swatch: .S
 
 fn Survey.finish_rows(s: Survey, room: house.Space) -> Vec<Vec<Cell>> {
     let d = room.decor
-    let name = if s.plan.floors > 1 { "${room.title(s.plan.locale())}, ${s.plan.floor_title(room.floor)}" } else { room.title(s.plan.locale()) }
+    let name = if s.plan.floors > 1 { "${room.title(s.plan.wording())}, ${s.plan.floor_title(room.floor)}" } else { room.title(s.plan.wording()) }
     let features: Vec<Cell> = []
     for side in house.SIDES {
         let finish = d.walls[side.index()].finish
@@ -235,7 +235,7 @@ fn Survey.finish_sheets(s: Survey) -> Vec<Sheet> {
         }
     }
     let table = Table { title: "FINISHES", at: TABLE_START, widths: [52.0, 196.0, 170.0, 140.0, 198.0, 136.0, 122.0, 116.0, 116.0, 142.0], rows }
-    let remark = Remark { text: "Room numbers match the coloured plans. \"To match\" means the colour shown. Choose the exact product and shade from samples." }
+    let remark = Remark { text: "Room numbers match the colored plans. \"To match\" means the color shown. Choose the exact product and shade from samples." }
     paged("Finishes schedule", [table], [remark])
 }
 
@@ -257,8 +257,8 @@ fn quantity_items(q: house.Quantities, structure: bool) -> Vec<Quantity> {
     if structure {
         items.push(Quantity { name: "Slab above", power: 2, amounts: [q.slab] })
         items.push(Quantity { name: "Columns", power: 3, amounts: [q.column_volume] })
-        items.push(Quantity { name: "Plot wall, length", power: 1, amounts: [q.plot_wall_length] })
-        items.push(Quantity { name: "Plot wall", power: 3, amounts: [q.plot_wall_volume] })
+        items.push(Quantity { name: "Lot wall, length", power: 1, amounts: [q.plot_wall_length] })
+        items.push(Quantity { name: "Lot wall", power: 3, amounts: [q.plot_wall_volume] })
     }
     items
 }

@@ -38,8 +38,11 @@ fn Glyphs.clear(mut g: Glyphs) {
     g.places = Vec.filled(TABLE, 0u32)
 }
 
-fn Glyphs.cut(mut g: Glyphs, cut: Cut) -> u64 {
+fn Glyphs.begin(mut g: Glyphs) {
     if g.keys.len() == 0 || g.letters.len() > GLYPH_LIMIT || g.covers.len() > COVER_LIMIT || g.cuts.len() > 200 { g.clear() }
+}
+
+fn Glyphs.cut(mut g: Glyphs, cut: Cut) -> u64 {
     let i = g.cuts.len()
     while i > 0 {
         i -= 1

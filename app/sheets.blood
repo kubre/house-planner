@@ -1,6 +1,6 @@
 namespace app
 
-const SHEET_LIST: f64 = 282.0
+const SHEET_LIST: f64 = 308.0
 const SHEET_ROW: f64 = 68.0
 const SHEET_THUMB: f64 = 0.16
 
@@ -18,11 +18,11 @@ pub struct SheetsView {
 }
 
 fn small_picture(page: canvas.Page) -> canvas.Image {
-    let c = canvas.Canvas.new((page.width * SHEET_THUMB).to_u64(), (page.height * SHEET_THUMB).to_u64())
-    c.paint(PAPER)
+    let c = canvas.Canvas.new((page.width * SHEET_THUMB).floor(), (page.height * SHEET_THUMB).floor())
+    c.paint(canvas.rgb(0xffffff))
     c.scale(SHEET_THUMB, SHEET_THUMB)
     c.draw_page(page)
-    std.mem.replace(mut c.image, canvas.Image {})
+    c.painted().sealed()
 }
 
 fn App.open_sheets(mut app: App) needs { std.sys.Clock } {
@@ -50,8 +50,9 @@ fn App.sheet_area(app: App) -> house.Rect { if app.touch { app.phone_layout().pl
 fn App.placed_sheet(app: App) -> house.Rect {
     let area = app.sheet_area()
     let camera = app.sheets_view.camera
-    let scale = ((area.w - 36.0) / drawings.PAGE_WIDTH).min((area.h - 36.0) / drawings.PAGE_HEIGHT) * camera.zoom
-    house.Rect.around(area.center(), drawings.PAGE_WIDTH * scale, drawings.PAGE_HEIGHT * scale).moved(camera.offset.x, camera.offset.y)
+    let width = drawings.paper_of(app.design.plan).page_width()
+    let scale = ((area.w - 36.0) / width).min((area.h - 36.0) / drawings.PAGE_HEIGHT) * camera.zoom
+    house.Rect.around(area.center(), width * scale, drawings.PAGE_HEIGHT * scale).moved(camera.offset.x, camera.offset.y)
 }
 
 fn App.move_sheet(mut app: App, camera: Camera) {
@@ -123,19 +124,20 @@ fn App.drop_sheet(mut app: App, drag: Drag, at: house.Point) {
 }
 
 fn App.draw_sheet_list(mut app: App, mut ui: Ui, document: drawings.Document) {
-    let r = house.rect(0.0, HEADER_HEIGHT, SHEET_LIST, ui.height - HEADER_HEIGHT)
-    ui.side_panel(r)
-    let list = app.begin_scroll(mut ui, r.trimmed(.Right, 1.0))
+    let r = house.rect(PANE_GAP, HEADER_HEIGHT, SHEET_LIST - PANE_GAP, ui.height - HEADER_HEIGHT - PANE_GAP)
+    ui.card(r)
+    let list = app.begin_scroll(mut ui, house.rect(r.x, r.y + 2.0, r.w - 1.0, r.h - 4.0))
     for i in 0..document.names.len() {
-        let row = house.rect(6.0, list.column.take(SHEET_ROW).y - 6.0, r.w - 12.0, SHEET_ROW - 6.0)
+        let row = house.rect(r.x + 6.0, list.column.take(SHEET_ROW).y - 6.0, r.w - 12.0, SHEET_ROW - 6.0)
         if row.overlaps(r) {
             let active = i == app.sheets_view.page
-            let picture = house.rect(row.x + 6.0, row.y + 5.0, 75.0, 53.0)
+            let image = app.sheets_view.pictures[i]
+            let picture = house.Rect.around(house.point(row.x + 43.5, row.y + 31.5), 75.0, 75.0 * image.height.to_f64() / image.width.to_f64())
             let left = picture.right() + 12.0
             let width = row.right() - left - 6.0
-            if active || ui.hovers(row) { ui.fill(row, ACCENT_LIGHT, 6.0) }
-            ui.canvas.draw_image(app.sheets_view.pictures[i], picture.x, picture.y, picture.w, picture.h)
-            ui.frame(picture, if active { ACCENT } else { EDGE }, if active { 2.0 } else { 1.0 })
+            if active || ui.hovers(row) { ui.fill(row, if active { ACCENT_LIGHT } else { CONTROL }, 12.0) }
+            ui.canvas.draw_image(image, picture.x, picture.y, picture.w, picture.h)
+            ui.frame(picture, if active { ACCENT } else { EDGE }, if active { 2.0 } else { 1.0 }, 2.0)
             ui.words(document.names[i].title, left, row.y + 23.0, Words { size: 13.5, color: if active { ACCENT } else { INK }, bold: true, fit: width })
             ui.words(document.names[i].detail, left, row.y + 41.0, Words { size: 12.5, color: MUTED, fit: width })
             ui.target(row, .Sheets(.Show(i)))
@@ -150,21 +152,22 @@ fn App.draw_sheets(mut app: App, mut ui: Ui) {
     let r = app.placed_sheet()
     ui.canvas.save()
     ui.canvas.clip_rect(area.x, area.y, area.w, area.h)
-    ui.fill(r.moved(3.0, 4.0), INK.fade(0.12), 2.0)
-    ui.fill(r, PAPER)
+    ui.lift(r, 2.0, 16.0)
+    ui.fill(r, WHITE)
     ui.canvas.save()
     ui.canvas.translate(r.x, r.y)
-    ui.canvas.scale(r.w / drawings.PAGE_WIDTH, r.h / drawings.PAGE_HEIGHT)
+    ui.canvas.scale(r.h / drawings.PAGE_HEIGHT, r.h / drawings.PAGE_HEIGHT)
     ui.canvas.draw_page(document.pages[app.sheets_view.page])
     ui.canvas.restore()
     ui.frame(r, EDGE)
     ui.canvas.restore()
     app.draw_sheet_list(mut ui, document)
-    ui.fill(house.rect(0.0, 0.0, ui.width, HEADER_HEIGHT), DARK)
-    ui.command(house.rect(4.0, 4.0, 44.0, HEADER_HEIGHT - 8.0), .Sheets(.Close), Button { icon: .Some(.Close), tip: "Close the drawings" })
-    ui.words("Drawing set", 56.0, HEADER_HEIGHT * 0.5, Words { size: 16.0, color: PAPER, bold: true })
-    ui.command(house.rect(ui.width - 114.0, 4.0, 108.0, HEADER_HEIGHT - 8.0), .Export(.Save(.Document)), Button { title: "Save PDF", icon: .Some(.Save), look: .Solid, tip: "Every sheet in one PDF" })
-    ui.command(house.rect(ui.width - 222.0, 4.0, 104.0, HEADER_HEIGHT - 8.0), .Export(.Save(.Cad)), Button { title: "Save CAD", icon: .Some(.Export), tip: "DXF file for AutoCAD" })
+    ui.command_bar { mut bar =>
+        bar.words("Drawing set", 54.0, HEADER_HEIGHT * 0.5, Words { size: 16.0, bold: true })
+        bar.command(house.rect(bar.width - 299.0, 6.0, 102.0, 34.0), .Export(.Save(.Cad)), Button { title: "Save CAD", icon: .Some(.Export), tip: "DXF file for AutoCAD" })
+        bar.command(house.rect(bar.width - 193.0, 6.0, 106.0, 34.0), .Export(.Save(.Document)), Button { title: "Save PDF", icon: .Some(.Save), tip: "Every sheet in one PDF" })
+        bar.command(house.rect(bar.width - 83.0, 6.0, 75.0, 34.0), .Sheets(.Close), Button { title: "Done", icon: .Some(.Check), look: .Solid })
+    }
     let tools = house.rect(ui.width - 146.0, ui.height - 52.0, 128.0, 38.0)
     ui.card(tools)
     ui.button(house.rect(tools.x + 3.0, tools.y + 3.0, 40.0, 32.0), .Sheets(.ZoomOut), Button { icon: .Some(.Minus), look: .Plain, tip: "Zoom out" })

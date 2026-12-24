@@ -3,9 +3,9 @@ namespace icons
 const MAC_SIZES: [(str, u64); 10] = [("icp4", 16), ("ic11", 32), ("icp5", 32), ("ic12", 64), ("ic07", 128), ("ic13", 256), ("ic08", 256), ("ic14", 512), ("ic09", 512), ("ic10", 1024)]
 
 fn picture(size: u64, layer: drawings.symbols.MarkLayer) -> Vec<u8> {
-    let c = canvas.Canvas.new(size, size)
+    let c = canvas.Canvas.new(size.to_f64(), size.to_f64())
     drawings.symbols.draw_mark(mut c, 0.0, 0.0, size.to_f64(), layer)
-    c.image.png()
+    c.painted().png()
 }
 
 fn mac_icon() -> Vec<u8> {

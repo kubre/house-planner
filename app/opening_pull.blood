@@ -150,7 +150,7 @@ fn App.drop_grip(mut app: App, drag: Drag, grip: OpeningGrip, move shown: house.
 }
 
 fn Ui.guide_line(mut ui: Ui, a: house.Point, b: house.Point) {
-    ui.line(a, b, DARK.fade(0.6), 3.6)
+    ui.line(a, b, OVERLAY.fade(0.6), 3.6)
     ui.canvas.dash(7.0, 5.0)
     ui.line(a, b, GLOW, 2.0)
     ui.canvas.solid()
@@ -211,7 +211,7 @@ fn App.draw_opening_grip(app: App, mut ui: Ui, grip: OpeningGrip) {
     let refusal: Option<Refusal> = if app.drag is .Some(drag) { drag.refusal.clone() } else { .None }
     let tint = if refusal is .Some(_) { PULL_LIMIT } else { GLOW }
     ui.polygon(corners, tint.fade(if pulling { 0.2 } else { 0.26 }))
-    ui.polygon_edge(corners, DARK.fade(0.7), 4.4)
+    ui.polygon_edge(corners, OVERLAY.fade(0.7), 4.4)
     ui.polygon_edge(corners, tint, 2.4)
     let (first, second) = match grip.travel {
         .Along(.Low) => (0u64, 3u64)
@@ -223,7 +223,7 @@ fn App.draw_opening_grip(app: App, mut ui: Ui, grip: OpeningGrip) {
     let a = corners[first]
     let b = corners[second]
     let middle = house.point((a.x + b.x) * 0.5, (a.y + b.y) * 0.5)
-    if first + second != 2 { ui.line(a, b, PAPER, 4.0) }
+    if first + second != 2 { ui.line(a, b, WHITE, 4.0) }
     if !(grip.travel is .Up(_)) { ui.pull_arrows(middle, grip.along, tint) }
     if !(grip.travel is .Along(_)) { ui.pull_arrows(middle, grip.up, tint) }
     let .Some(drag) = app.drag else { return }

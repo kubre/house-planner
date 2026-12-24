@@ -1,80 +1,144 @@
 namespace model
 
-const BRASS: Skin = Skin { colour: 0xb99559 }
-const WALNUT: Skin = Skin { colour: 0x70472d }
-const IRON: Skin = Skin { colour: 0x34424a }
-const STEEL: Skin = Skin { colour: 0x9fb0b5 }
-const WHITE: Skin = Skin { colour: 0xfffcf2 }
-const CLOTH: Skin = Skin { colour: 0xeae0ce }
-const RUBBER: Skin = Skin { colour: 0x273239 }
-const CONCRETE: Skin = Skin { colour: 0xc9ccc6 }
+const BRASS: Skin = Skin { colour: 0xb99559, finish: .Brushed }
+const WALNUT: Skin = Skin { colour: 0x70472d, finish: .Varnish }
+const IRON: Skin = Skin { colour: 0x393736, finish: .Steel }
+const STEEL: Skin = Skin { colour: 0x9fb0b5, finish: .Steel }
+const WHITE: Skin = Skin { colour: 0xfffcf2, finish: .Enamel }
+const CLOTH: Skin = Skin { colour: 0xeae0ce, finish: .Linen }
+const RUBBER: Skin = Skin { colour: 0x2e2c2a, finish: .Rubber }
+const CONCRETE: Skin = Skin { colour: 0xc9ccc6, finish: .Concrete }
 const LAMPSHADE: Skin = Skin { colour: 0xffedc4, finish: .Lamp }
 const BOOKS: [u32; 7] = [0xaf7259, 0x688b86, 0xd5b583, 0x496376, 0xefe8cd, 0x995e57, 0x4b6165]
 
 fn Builder.standing_lamp(mut b: Builder, x: f64, y: f64, z: f64, height: f64, radius: f64, metal: Skin) {
     b.cylinder(x, y, z, radius * 0.62, 0.081, metal)
-    b.cylinder(x, y, z + 0.07, 0.047, height - 0.07, metal)
+    b.cylinder(x, y, z + 0.07, 0.032, height - 0.07, metal)
     b.cylinder(x, y, z + height, 0.12, 0.19, metal)
     b.lamp(x, y, z + height + 0.5, 1.0)
-    b.cylinder(x, y, z + height + 0.07, radius, 0.83, LAMPSHADE)
-    b.cylinder(x, y, z + height + 0.081, radius + 0.008, 0.032, BRASS)
-    b.cylinder(x, y, z + height + 0.876, radius + 0.008, 0.032, BRASS)
-    b.cylinder(x, y, z + height + 0.912, radius * 0.89, 0.014, skin(0xfff8df))
+    let bottom = z + height + 0.07
+    let top = bottom + 0.838
+    let rim = radius * 0.751
+    b.loft([ring(x, y, bottom, radius, radius), ring(x, y, top, rim, rim)], skin(0xffe7bc, .Linen), 32)
+    b.loft([ring(x, y, bottom - 0.005, radius + 0.004, radius + 0.004), ring(x, y, bottom + 0.023, radius, radius)], BRASS, 32)
+    b.loft([ring(x, y, top - 0.021, rim + 0.01, rim + 0.01), ring(x, y, top + 0.005, rim + 0.006, rim + 0.006)], BRASS, 32)
+    b.cylinder(x, y, top - 0.043, rim + 0.003, 0.0, LAMPSHADE, 32)
+    b.cylinder(x, y, bottom + 0.006, radius, 0.0, LAMPSHADE, 32)
+    b.cylinder(x, y, z + 0.074, 0.085, 0.115, BRASS)
+}
+
+fn Builder.pillow(mut b: Builder, x: f64, y: f64, z: f64, w: f64, h: f64, depth: f64, tilt: f64, s: Skin) {
+    let lean = -0.31
+    let half = at(w * 0.5, depth * 0.5, h * 0.5)
+    let panels = [vertex(b.at.put(x, y, z), s); 198]
+    let seam = b.paint(s.toned(0.78))
+    let previous = [b.at.put(x, y, z); 11]
+    let back = previous
+    for j in 0..9u64 {
+        let (v, rise) = std.f64.sin_cos(std.f64.PI * (j.to_f64() * 0.125 - 0.5))
+        let front = previous
+        let rear = back
+        for i in 0..11u64 {
+            let (u, spread) = std.f64.sin_cos(std.f64.PI * (i.to_f64() / 10.0 - 0.5))
+            let corner = (u * v).abs().pow(6.0) * 0.084
+            let across = u * half.x * (0.985 + 0.015 * v * v - corner)
+            let up = v * half.z * (0.974 + 0.026 * u * u - corner) + tilt * u
+            let fullness = 0.017 + half.y * (rise * spread).max(0.0).pow(0.578) * (1.0 + 0.12 * (9.0 * u + v).sin() * v * v)
+            let center = y + lean * up + 0.053 * u * v - 0.58 * corner
+            front[i] = b.at.put(x + across, center + fullness, z + up)
+            rear[i] = b.at.put(x + across, center - fullness, z + up)
+            panels[j * 11 + i] = vertex(front[i], s)
+            panels[99 + j * 11 + i] = vertex(rear[i], s)
+            if i > 0 && j is 0 | 8 { b.mesh.quad(front[i - 1], front[i], rear[i], rear[i - 1], seam) }
+            if j > 0 && i is 0 | 10 { b.mesh.quad(previous[i], back[i], rear[i], front[i], seam) }
+        }
+        previous = front
+        back = rear
+    }
+    b.surface(mut panels[0..99], 11)
+    b.surface(mut panels[99..198], 11)
+}
+
+fn Builder.bedding(mut b: Builder, width: f64, end: f64, cover: Skin, turn: Skin, throw: Skin) {
+    let start = end - 1.91
+    let rows = [2.0f64, 2.03, 2.14, 2.31, 2.56, 2.72, 2.79, 2.81, 3.16, start - 0.24, start, start + 0.05, start + 0.124, start + 0.156, start + 0.22, start + 0.48, start + 0.81, start + 1.13, start + 1.17, start + 1.24, start + 1.32, start + 1.36, end - 0.38, end - 0.22, end - 0.13, end - 0.072, end - 0.04, end - 0.03]
+    let levels = [1.766f64, 1.98, 2.112, 2.146, 2.134, 2.095, 2.052, 1.976, 1.987, 1.97, 1.97, 2.045, 2.061, 2.065, 2.06, 2.036, 2.065, 2.038, 2.041, 2.061, 2.04, 1.982, 1.971, 1.943, 1.88, 1.766, 1.55, 1.22]
+    let panels: Vec<Vertex> = Vec.with_capacity(33 * rows.len())
+    for j in 0..rows.len() {
+        let stripe = j is 13 | 18
+        let folded = j >= 11 && j <= 21
+        let fabric = if j < 8 || stripe { turn } else if folded { throw } else { cover }
+        let y = rows[j]
+        for i in 0..33u64 {
+            let side = if i <= 16 { i } else { 32 - i }
+            let offset = if side < 6 { [0.044f64, 0.052, 0.073, 0.111, 0.172, 0.264][side] } else { 0.4 + (width - 0.8) * (side - 6).to_f64() / 20.0 }
+            let drop = if side < 6 { [0.786f64, 0.47, 0.264, 0.142, 0.064, 0.019][side] } else { 0.0 }
+            let x = if i <= 16 { offset } else { width - offset }
+            let wave = (x * 2.64 + y * 0.74).sin() * 0.021 + (x * 4.76 - y).sin() * 0.008
+            let edge = if folded { 0.048 } else { 0.0 }
+            let fall = (drop + (1.95 - levels[j]).max(0.0)).min(0.84)
+            let across = x + (if i < 16 { -1.0 } else { 1.0 }) * drop * (edge + 0.037 * (4.1 * y + x).sin())
+            let roll = if j >= 9 && j <= 22 { 0.043 * (x * 1.58 + 0.63 * y).cos() + 0.022 * (x - width * 0.5) } else { 0.0 }
+            let along = y + wave * (if folded { 1.2 } else { 0.52 }) + fall * 0.036 * (6.2 * x).cos() + roll
+            let tuck = if j >= 11 && j <= 18 { 0.076 + (0.037 * x + 0.043) * (0.53 + 0.47 * (3.4 * x - y).cos()) * (1.0 - (y - start - 0.5).abs()).max(0.0) } else { 0.0 }
+            let high = levels[j] + wave + tuck * (1.0 - drop) - drop * (if folded { 1.14 } else if j >= 23 { 1.0 - (1.971 - levels[j]) * 1.17 } else { 1.0 }) + 0.08 * fall * (x + y * 2.6).cos()
+            let bunch = (1.0 - (y - start).abs() * 1.91).max(0.0) * 0.032 * (x * 3.12 + y * 2.34).cos()
+            panels.push(vertex(b.at.put(across, along, high.max(1.06) + bunch), fabric))
+        }
+    }
+    b.surface(mut panels, 33)
 }
 
 fn Builder.bed(mut b: Builder, w: f64, d: f64, m: house.Materials) {
     let end = d - 0.06
-    let linen = skin(m.textile, .Fabric)
-    let accent = skin(m.accent, .Fabric)
-    let white = skin(WHITE.colour, .Fabric)
-    let throw = skin(CLOTH.colour, .Fabric)
-    b.block(0.17, 0.35, 0.05, w - 0.34, d - 0.5, 0.74, skin(WALNUT.colour, .Timber), 0.13)
-    b.block(0.036, 0.18, 0.74, w - 0.072, d - 0.25, 0.31, skin(m.cabinet, .Timber), 0.11)
-    b.block(0.02, 0.015, 0.12, w - 0.04, 0.305, 3.58, skin(m.cabinet, .Timber), 0.12)
+    let linen = skin(m.textile, .Linen)
+    let accent = skin(m.accent, .Knit)
+    let white = skin(WHITE.colour, .Linen)
+    let throw = CLOTH
+    b.legs(house.rect(0.07, 0.04, w - 0.14, d - 0.08), 0.56, WALNUT, 0.31)
+    b.bevel(0.17, 0.35, 0.48, w - 0.34, d - 0.5, 0.27, WALNUT, 0.035)
+    b.bevel(0.036, 0.18, 0.74, w - 0.072, d - 0.25, 0.31, skin(m.cabinet, .Timber), 0.046)
+    b.bevel(0.02, 0.015, 0.12, w - 0.04, 0.305, 3.58, skin(m.cabinet, .Timber), 0.12)
     let pillows: u64 = if w < 4.0 { 1 } else { 2 }
     let panel = (w - 0.29) / (pillows * 2).to_f64()
     for i in 0..pillows * 2 {
         let left = 0.145 + i.to_f64() * panel
         b.cushion(left, 0.258, 1.14, panel - 0.026, 0.273, 2.41, at(0.13, 0.12, 0.19), -0.028, linen)
-        b.ball(left + 0.5 * panel, 0.532, 2.96, 0.037, 0.016, 0.037, skin(m.hardware, .Fabric))
     }
-    b.cushion(0.096, 0.48, 1.02, w - 0.192, d - 0.596, 0.735, at(0.28, 0.27, 0.123), 0.0, white)
+    b.cushion(0.124, 0.48, 1.02, w - 0.248, d - 0.72, 0.735, at(0.28, 0.27, 0.123), 0.0, white)
     for i in 0..pillows {
         let width = (w - 0.26) / pillows.to_f64()
         let x = 0.13 + (i.to_f64() + 0.5) * width
-        b.cushion(x - width * 0.48, 0.54, 1.74, width * 0.96, 1.235, 1.14, at(width * 0.193, 0.435, 0.448), -0.36, white)
-        let front = (width * 0.75).min(1.78)
-        b.cushion(x - front * 0.5, 1.366, 1.738, front, 0.806, 0.864, at(front * 0.202, 0.264, 0.258), -0.21, accent)
+        b.pillow(x, 1.035, 2.363, width * 0.96, 1.29, 0.802, 0.042, white)
+        b.pillow(x, 1.694, 2.19, (width * 0.76).min(1.78), 0.912, 0.57, -0.045, accent)
     }
-    b.cushion(0.043, 2.04, 1.49, w - 0.086, end - 2.04, 0.564, at(0.222, 0.236, 0.246), 0.0, linen)
-    b.cushion(0.054, 1.993, 1.911, w - 0.108, 0.768, 0.297, at(0.23, 0.191, 0.144), 0.0, throw)
-    let stripe = end - 1.77
-    b.cushion(0.013, stripe, 1.37, w - 0.026, 1.362, 0.74, at(0.217, 0.044, 0.261), 0.0, accent)
-    for y in [stripe + 0.147, stripe + 1.183] {
-        b.block(0.222, y, 2.111, w - 0.444, 0.032, 0.004, throw)
-        b.block(0.222, y + 0.052, 2.111, w - 0.444, 0.012, 0.004, throw)
-    }
+    b.bedding(w, end, linen, throw, accent)
 }
 
-fn Builder.sofa(mut b: Builder, w: f64, d: f64, m: house.Materials) {
-    let cover = skin(m.textile, .Fabric)
+fn Builder.sofa(mut b: Builder, w: f64, d: f64, m: house.Materials, extension: f64 = 0.0) {
+    let cover = skin(m.textile, .Linen)
     b.legs(house.rect(0.0, 0.0, w, d), 0.47, WALNUT)
-    b.block(0.088, 0.104, 0.314, w - 0.176, d - 0.212, 0.16, skin(m.cabinet, .Timber), 0.117)
+    b.block(0.088, 0.104, 0.314, w - 0.176, d - 0.212, 0.16, WALNUT, 0.117)
     b.cushion(0.047, 0.043, 0.432, w - 0.094, d - 0.101, 0.541, at(0.209, 0.17, 0.106), 0.0, cover)
     b.cushion(0.043, 0.018, 0.613, w - 0.086, 0.474, 1.95, at(0.167, 0.133, 0.174), -0.077, cover)
-    let count: u64 = if w > 6.0 { 3 } else if w > 4.0 { 2 } else { 1 }
+    let count: u64 = if extension > 0.0 && w > 9.0 { 4 } else if w > 6.0 { 3 } else if w > 4.0 { 2 } else { 1 }
     let arm = (w * 0.151).min(0.451)
     let width = (w - 2.0 * arm) / count.to_f64()
     for i in 0..count {
         let x = arm + i.to_f64() * width
-        b.cushion(x + 0.012, 0.598, 0.94, width - 0.024, d - 0.623, 0.54, at(0.193, 0.22, 0.182), 0.0, cover)
-        b.cushion(x + 0.009, 0.251, 1.354, width - 0.018, 0.853, 1.543, at(0.229, 0.237, 0.338), -0.251, cover)
+        let extra = if i == 0 { extension } else { 0.0 }
+        if extra > 0.0 {
+            b.legs(house.rect(x, d, width, extra), 0.47, WALNUT)
+            b.cushion(x, d - 0.077, 0.432, width, extra + 0.021, 0.541, at(0.18, 0.17, 0.106), 0.0, cover)
+        }
+        b.cushion(x + 0.012, 0.598, 0.94, width - 0.024, d + extra - 0.623, 0.54, at(0.244, 0.267, 0.196), 0.0, cover, true)
+        b.cushion(x + 0.009, 0.251, 1.354, width - 0.018, 0.853, 1.543, at(0.315, 0.293, 0.438), -0.251, cover, true)
     }
     let reach = if d > 4.0 { 1.46 } else { d - 0.22 }
-    for x in [0.0f64, w - arm] { b.cushion(x + 0.009, 0.139, 0.683, arm - 0.018, reach, 1.418, at(arm * 0.46, 0.238, 0.264), -0.05, cover) }
+    for x in [0.0f64, w - arm] { b.cushion(x + 0.009, 0.139, 0.683, arm - 0.018, reach, 1.418, at(arm * 0.46, 0.238, 0.264), -0.05, cover, true) }
     let span = (width * (if count == 1 { 0.79 } else { 0.62 })).min(1.28)
-    b.cushion(arm + 0.061, 0.839, 1.458, span, 0.826, 1.197, at(span * 0.22, 0.279, 0.309), -0.243, skin(m.accent, .Fabric))
-    if count > 1 { b.cushion(w - arm - span - 0.069, 0.839, 1.458, span, 0.826, 0.946, at(span * 0.22, 0.279, 0.244), -0.243, skin(m.cabinet, .Fabric)) }
+    b.pillow(arm + span * 0.53, 1.149, 2.034, span, 1.177, 0.629, -0.119, skin(m.accent, .Knit))
+    if count > 1 { b.pillow(w - arm - span * 0.53, 1.14, 1.947, span, 0.942, 0.581, 0.087, skin(m.cabinet, .Knit)) }
 }
 
 @derive(Copy)
@@ -84,6 +148,7 @@ fn storage_of(article: house.Article) -> Storage {
     match article {
         .Nightstand => Storage { height: 1.84, bays: 1, rows: 2 }
         .Chest => Storage { height: 2.71, bays: 3, rows: 4 }
+        .WideMediaUnit => Storage { height: 1.68, bays: 4, rows: 1 }
         .MediaUnit => Storage { height: 1.68, bays: 3, rows: 1 }
         .Bookcase => Storage { height: 6.93, bays: 2, rows: 5 }
         _ => Storage { height: 6.93, bays: 3, rows: 1 }
@@ -91,25 +156,41 @@ fn storage_of(article: house.Article) -> Storage {
 }
 
 fn Builder.bookshelf(mut b: Builder, x: f64, z: f64, width: f64, d: f64, step: f64, bay: u64, row: u64, front: Skin) {
-    b.block(x, 0.104, z, width - 0.025, d - 0.191, step - 0.057, WALNUT)
-    b.block(x, d - 0.238, z, width - 0.019, 0.202, 0.093, front)
+    b.block(x, 0.064, z, width, 0.056, step, WALNUT)
+    b.block(x, 0.104, z, 0.058, d - 0.14, step, front)
+    b.block(x, 0.104, z, width, d - 0.14, 0.088, front)
     let books = ((width - 0.112) / 0.18).floor().min((3 + (row + bay) % 4).to_f64()).max(0.0).to_u64()
     for k in 0..books {
         let left = x + 0.09 + k.to_f64() * 0.18
-        let length = 0.64 + 0.13 * ((bay + 2 * row + 3 * k) % 4).to_f64()
-        b.block(left, d - 0.16, z + 0.088, 0.163, 0.14, length, skin(BOOKS[(bay + row + k) % 7]), 0.012)
+        let length = 0.64 + 0.124 * ((bay + 2 * row + 3 * k) % 4).to_f64()
+        let binding = skin(BOOKS[(bay + row + k) % 7], .Paper)
+        b.block(left, d - 0.726, z + 0.088, 0.163, 0.706, length, binding)
+        b.block(left + 0.012, d - 0.707, z + 0.089 + length, 0.139, 0.646, 0.008, CLOTH)
+        b.block(left, d - 0.055, z + 0.088, 0.163, 0.042, length, binding, 0.021)
         b.block(left + 0.018, d - 0.018, z + 0.23, 0.127, 0.011, 0.033, BRASS)
     }
+}
+
+fn Builder.pull(mut b: Builder, x: f64, y: f64, z: f64, length: f64, upright: bool, metal: Skin) {
+    let dx = if upright { 0.0 } else { length }
+    let dz = if upright { length } else { 0.0 }
+    for t in [0.076f64, 0.924] { b.block(x + t * dx - 0.016, y - 0.009, z + t * dz - 0.016, 0.032, 0.083, 0.032, metal) }
+    b.tube(at(x, y + 0.074, z), at(x + dx, y + 0.074, z + dz), 0.022, metal)
 }
 
 fn Builder.storage(mut b: Builder, w: f64, d: f64, article: house.Article, m: house.Materials) {
     let s = storage_of(article)
     let h = s.height
-    let front = skin(m.cabinet)
-    let metal = skin(m.hardware)
+    let front = skin(m.cabinet, .Varnish)
+    let metal = skin(m.hardware, .Steel)
     b.block(0.07, 0.064, 0.01, w - 0.14, d - 0.16, 0.29, WALNUT, 0.041)
-    b.block(0.016, 0.015, 0.26, w - 0.032, d - 0.156, h - 0.32, skin(m.cabinet, .Timber), 0.038)
-    b.block(0.004, 0.01, h - 0.082, w - 0.008, d - 0.032, 0.09, front, 0.021)
+    if article == .Bookcase {
+        for x in [0.0f64, w - 0.053] { b.block(x, 0.036, 0.26, 0.053, d - 0.068, h - 0.32, front) }
+    } else {
+        b.block(0.016, 0.015, 0.26, w - 0.032, d - 0.156, h - 0.32, front, 0.038)
+        b.block(0.035, d - 0.144, 0.3, w - 0.07, 0.009, h - 0.4, WALNUT.toned(0.56))
+    }
+    b.bevel(0.004, 0.01, h - 0.082, w - 0.008, d - 0.032, 0.09, front, 0.021)
     let step = (h - 0.44) / s.rows.to_f64()
     let width = (w - 0.105) / s.bays.to_f64()
     for i in 0..s.bays {
@@ -117,44 +198,61 @@ fn Builder.storage(mut b: Builder, w: f64, d: f64, article: house.Article, m: ho
         for j in 0..s.rows {
             let z = 0.328 + j.to_f64() * step
             if article == .Bookcase { b.bookshelf(x, z, width, d, step, i, j, front) } else {
-                b.block(x + 0.015, d - 0.176, z, width - 0.029, 0.123, step - 0.034, front, 0.021)
-                if step > 3.0 { b.block(x + width - 0.16, d - 0.057, z + 2.36, 0.053, 0.055, 1.47, metal, 0.017) }
-                else { b.block(x + 0.31 * width, d - 0.057, z + step - 0.19, 0.38 * width, 0.057, 0.047, metal, 0.019) }
+                b.front_panel(x + 0.01, d - 0.136, z, width - 0.02, 0.056, step - 0.023, front, 0.01)
+                if step > 3.0 {
+                    let left = if i == 1 { x + 0.163 } else { x + width - 0.163 }
+                    b.pull(left, d - 0.08, z + 2.36, 1.47, true, metal)
+                } else { b.pull(x + 0.31 * width, d - 0.08, z + step - 0.194, 0.38 * width, false, metal) }
             }
         }
     }
     match article {
         .Nightstand => b.standing_lamp(w * 0.5, d * 0.5, h + 0.01, 0.56, 0.455, metal)
         .Chest => b.potted_plant(w * 0.74, d * 0.5, h + 0.012, 0.54)
-        .MediaUnit => b.television(w, d, h)
+        .MediaUnit | .WideMediaUnit => b.television(w, d, h, if article == .WideMediaUnit { 3.78 } else { 2.78 })
         _ => {}
     }
 }
 
-fn Builder.television(mut b: Builder, w: f64, d: f64, h: f64) {
+fn Builder.television(mut b: Builder, w: f64, d: f64, h: f64, height: f64) {
     b.block(w * 0.5 - 0.74, d * 0.5 - 0.37, h + 0.013, 1.48, 0.74, 0.066, IRON, 0.055)
     b.block(w * 0.5 - 0.13, d * 0.5 - 0.11, h + 0.06, 0.26, 0.21, 0.28, RUBBER)
-    b.block(0.28, d * 0.5 - 0.085, h + 0.261, w - 0.56, 0.17, 2.78, RUBBER, 0.059)
-    b.block(0.34, d * 0.5 + 0.086, h + 0.34, w - 0.68, 0.012, 2.625, skin(0x142432, .Glazed))
+    b.bevel(0.28, d * 0.5 - 0.012, h + 0.261, w - 0.56, 0.097, height, IRON, 0.027)
+    b.bevel(0.6, d * 0.5 - 0.183, h + 0.36, w - 1.2, 0.19, 1.36, RUBBER, 0.071)
+    b.block(0.307, d * 0.5 + 0.086, h + 0.321, w - 0.614, 0.012, height - 0.088, skin(0x142432, .Glazed))
     b.block(w * 0.5 - 0.068, d * 0.5 + 0.1, h + 0.29, 0.136, 0.015, 0.012, skin(0xb5e6f2))
 }
 
 fn Builder.table(mut b: Builder, w: f64, d: f64, article: house.Article, m: house.Materials) {
-    let top = skin(m.cabinet)
+    let top = skin(m.cabinet, .Timber)
     let x = w * 0.5
     let y = d * 0.5
     let round = article == .PedestalTable
     if round {
         b.cylinder(x, y, 0.01, 0.83, 0.077, WALNUT)
-        b.cylinder(x, y, 0.08, 0.175, 2.33, skin(m.hardware))
+        b.cylinder(x, y, 0.08, 0.175, 2.33, skin(m.hardware, .Steel))
         b.cylinder(x, y, 2.39, 1.87, 0.14, top)
         for turn in [at(0.0, -1.0, 0.0), at(1.0, 0.0, 0.0), at(0.0, 1.0, 0.0), at(-1.0, 0.0, 0.0)] {
             b.table_place(x + (x - 0.72) * turn.x, y + (y - 0.72) * turn.y, x + 1.21 * turn.x, y + 1.21 * turn.y, turn, m)
         }
     } else {
         b.legs(house.rect(0.08, 1.27, w - 0.16, d - 2.54), 2.45, WALNUT)
-        b.block(0.075, 1.26, 2.38, w - 0.15, d - 2.52, 0.15, top, 0.24)
-        let count: u64 = match article { .DiningPair => 1, .DiningSix => 3, _ => 2 }
+        b.cushion(0.075, 1.26, 2.38, w - 0.15, d - 2.52, 0.15, at(0.28, 0.28, 0.039), 0.0, top)
+        if article != .OutdoorTable {
+            let runner = skin(m.textile, .Linen)
+            let half = (y - 2.35).min(0.544).max(0.17)
+            b.sheet(0.087, y - half, 2.535, w - 0.174, half * 2.0, runner)
+            for edge in [0.085f64, w - 0.085] {
+                let dir = if edge < x { -1.0 } else { 1.0 }
+                let previous = b.at.put(edge, y - half, 2.535)
+                for step in [house.point(0.05, 2.512), house.point(0.065, 2.46), house.point(0.064, 2.087), house.point(0.066, 2.02), house.point(0.061, 1.955)] {
+                    let next = b.at.put(edge + dir * step.x, y - half, step.y)
+                    b.face(previous, b.at.along(0.0, half * 2.0), next - previous, b.paint(if step.y == 2.02 { skin(m.accent, .Knit) } else { runner }))
+                    previous = next
+                }
+            }
+        }
+        let count: u64 = match article { .DiningPair => 1, .DiningSix => 3, .DiningEight => 4, .DiningTen => 5, _ => 2 }
         for i in 0..count {
             let u = w * (i.to_f64() + 0.5) / count.to_f64()
             for side in [-1.0f64, 1.0] { b.table_place(u, y + (y - 0.72) * side, u, y + (y - 1.88) * side, at(0.0, side, 0.0), m) }
@@ -165,12 +263,32 @@ fn Builder.table(mut b: Builder, w: f64, d: f64, article: house.Article, m: hous
 
 fn Builder.table_place(mut b: Builder, u: f64, v: f64, plate_x: f64, plate_y: f64, out: Spot, m: house.Materials) {
     b.legs(house.rect(u - 0.71, v - 0.71, 1.42, 1.42), 1.43, WALNUT, 0.16)
-    b.block(u - 0.71, v - 0.71, 1.34, 1.42, 1.42, 0.22, skin(m.textile), 0.17)
-    let half = if out.x != 0.0 { house.point(0.081, 0.68) } else { house.point(0.68, 0.081) }
-    b.block(u + out.x * 0.63 - half.x, v + out.y * 0.63 - half.y, 1.52, 2.0 * half.x, 2.0 * half.y, 1.46, skin(m.cabinet), 0.075)
-    b.cylinder(plate_x, plate_y, 2.542, 0.397, 0.041, WHITE)
-    b.cylinder(plate_x, plate_y, 2.584, 0.296, 0.007, CLOTH)
-    b.cylinder(plate_x - 0.49 * out.y, plate_y + 0.49 * out.x, 2.551, 0.123, 0.33, skin(m.accent))
+    b.cushion(u - 0.71, v - 0.71, 1.34, 1.42, 1.42, 0.22, at(0.162, 0.162, 0.092), 0.0, skin(m.textile, .Fabric))
+    let frame = b.at
+    b.at = Placement { u: frame.u * out.y + frame.v * out.x, v: frame.v * out.y - frame.u * out.x, ..frame.moved(u, v) }
+    for x in [-0.528f64, 0.528] { b.tube(at(x, 0.479, 1.38), at(x, 0.458, 2.52), 0.041, WALNUT) }
+    let wood = skin(m.cabinet, .Varnish)
+    let back = [vertex(b.at.put(0.0, 0.0, 0.0), wood); 85]
+    for i in 0..17u64 {
+        let t = i.to_f64() * 0.125 - 1.0
+        let x = t * 0.694
+        let y = 0.623 - 0.239 * t * t
+        let end = (t.abs() - 0.84).max(0.0)
+        let low = 2.34 + end * 0.56 - 0.06 * t * t
+        let high = 2.985 - end * 0.66 - 0.083 * t * t
+        let row = [at(x, y - 0.087, low), at(x, y, low), at(x, y + 0.072, high), at(x, y - 0.015, high)]
+        if i is 0 | 16 { b.panel(row[0], row[1], row[2], row[3], wood) }
+        for j in 0..5u64 {
+            let p = row[j % 4]
+            back[i * 5 + j] = vertex(b.at.put(p.x, p.y, p.z), wood)
+        }
+    }
+    b.surface(mut back, 5, true)
+    b.at = frame
+    b.cylinder(plate_x, plate_y, 2.542, 0.397, 0.034, PORCELAIN)
+    b.cylinder(plate_x, plate_y, 2.578, 0.314, 0.0, skin(0xeae0ce, .Ceramic))
+    b.cylinder(plate_x - 0.49 * out.y, plate_y + 0.49 * out.x, 2.551, 0.123, 0.33, skin(m.accent, .Glazed))
+    b.cylinder(plate_x - 0.49 * out.y, plate_y + 0.49 * out.x, 2.882, 0.107, 0.0, skin(0x432d23, .Glazed))
 }
 
 fn Builder.piano(mut b: Builder, w: f64, d: f64) {
@@ -186,100 +304,219 @@ fn Builder.piano(mut b: Builder, w: f64, d: f64) {
     }
     for i in 0..3u64 { b.block(x - 0.31 + i.to_f64() * 0.24, 1.17, 0.092, 0.149, 0.34, 0.105, BRASS) }
     b.legs(house.rect(x - 0.89, y - 0.54, 1.78, 1.08), 1.45, IRON)
-    b.block(x - 0.9, y - 0.55, 1.44, 1.8, 1.1, 0.28, WALNUT, 0.134)
+    b.cushion(x - 0.9, y - 0.55, 1.44, 1.8, 1.1, 0.28, at(0.14, 0.14, 0.116), 0.0, skin(0x42322c, .Fabric), true)
+    b.bevel(0.004, 0.0, 3.904, w - 0.008, 1.273, 0.072, IRON)
+    b.bevel(x - 1.29, 1.18, 2.88, 2.58, 0.138, 0.062, WALNUT)
+    b.block(x - 0.235, 1.192, 2.736, 0.47, 0.012, 0.042, BRASS)
 }
 
 fn Builder.desk(mut b: Builder, w: f64, d: f64, m: house.Materials) {
     let x = w * 0.5
     let y = d - 0.91
     b.legs(house.rect(0.01, 0.018, w - 0.02, 1.94), 2.4, IRON, 0.13)
-    b.block(0.01, 0.0, 2.385, w - 0.02, 1.95, 0.143, skin(m.cabinet), 0.064)
+    b.bevel(0.01, 0.0, 2.385, w - 0.02, 1.95, 0.143, skin(m.cabinet, .Timber), 0.031)
     b.block(x - 0.45, 0.29, 2.533, 0.9, 0.55, 0.052, IRON, 0.02)
     b.block(x - 0.065, 0.51, 2.57, 0.13, 0.1, 0.47, STEEL)
-    b.block(x - 1.18, 0.54, 2.96, 2.36, 0.119, 1.36, RUBBER, 0.045)
-    b.block(x - 1.129, 0.659, 3.022, 2.258, 0.012, 1.238, skin(0x468992))
+    b.bevel(x - 1.18, 0.54, 2.96, 2.36, 0.119, 1.36, RUBBER, 0.045)
+    b.block(x - 1.129, 0.659, 3.022, 2.258, 0.012, 1.238, skin(0x2c3a44, .Glazed))
     b.block(x - 0.83, 1.06, 2.534, 1.66, 0.574, 0.055, IRON, 0.041)
     for j in 0..4u64 { b.block(x - 0.773, 1.113 + j.to_f64() * 0.117, 2.591, 1.546, 0.078, 0.011, STEEL) }
-    b.ball(x + 1.17, 1.34, 2.592, 0.135, 0.219, 0.069, skin(m.textile))
+    b.ball(x + 1.17, 1.34, 2.592, 0.135, 0.219, 0.069, skin(m.textile, .Fabric))
+    b.office_chair(x, y, m)
+}
+
+fn Builder.office_chair(mut b: Builder, x: f64, y: f64, m: house.Materials) {
     for i in 0..5u64 {
-        let (s, c) = std.f64.sin_cos(i.to_f64() * 2.4)
-        b.tube(at(x, y, 0.36), at(x + 0.8 * c, y + 0.8 * s, 0.118), 0.063, IRON)
+        let (s, c) = std.f64.sin_cos(i.to_f64() * std.f64.PI * 0.4)
+        let u = x + 0.77 * c
+        let v = y + 0.77 * s
+        b.tube(at(x, y, 0.36), at(u, v, 0.219), 0.063, IRON)
+        b.tube(at(u - 0.066 * s, v + 0.066 * c, 0.113), at(u + 0.066 * s, v - 0.066 * c, 0.113), 0.113, RUBBER)
     }
     b.cylinder(x, y, 0.18, 0.129, 1.29, STEEL)
-    b.block(x - 0.89, y - 0.86, 1.42, 1.78, 1.72, 0.26, IRON, 0.22)
-    b.block(x - 0.86, y + 0.673, 1.573, 1.72, 0.199, 1.95, skin(m.accent), 0.088)
+    let fabric = skin(m.accent, .Leather)
+    b.cushion(x - 0.89, y - 0.86, 1.42, 1.78, 1.72, 0.26, at(0.23, 0.241, 0.12), 0.0, fabric, true)
+    b.cushion(x - 0.817, y + 0.423, 1.812, 1.634, 0.449, 1.71, at(0.34, 0.124, 0.346), 0.194, fabric)
+    b.bevel(x - 0.103, y + 0.69, 1.38, 0.206, 0.116, 1.2, IRON, 0.054)
+    for u in [x - 0.815, x + 0.815] {
+        b.tube(at(u, y, 1.53), at(u, y + 0.154, 2.207), 0.044, IRON)
+        b.bevel(u - 0.074, y - 0.343, 2.165, 0.148, 0.831, 0.094, RUBBER, 0.041)
+    }
 }
 
 fn Builder.rug(mut b: Builder, w: f64, d: f64, m: house.Materials) {
-    let white = skin(WHITE.colour, .Fabric)
-    b.block(0.0, 0.0, 0.023, w, d, 0.024, skin(m.accent, .Fabric), 0.104)
-    b.block(0.086, 0.086, 0.048, w - 0.172, d - 0.172, 0.008, white, 0.072)
-    b.block(0.17, 0.17, 0.057, w - 0.34, d - 0.34, 0.007, skin(m.textile, .Fabric), 0.051)
-    let line = 0.58
-    while line < d - 0.35 {
-        b.block(0.27, line, 0.065, w - 0.54, 0.019, 0.005, white)
-        line += 0.72
+    let field = skin(m.textile, .Carpet)
+    let binding = skin(m.accent, .Knit)
+    let stripe = field.toned(0.76)
+    b.cushion(0.0, 0.092, 0.014, w, d - 0.184, 0.044, at(0.063, 0.063, 0.021), 0.0, field)
+    let count = (w / 0.112).round()
+    let pitch = (w - 0.14) / count
+    for side in [-1.0f64, 1.0] {
+        let edge = if side < 0.0 { 0.092 } else { d - 0.092 }
+        for i in 0..count.to_u64() {
+            let x = 0.07 + i.to_f64() * pitch
+            let y = edge + side * (0.073 + 0.015 * (i.to_f64() * 1.3).sin())
+            b.panel(at(x, edge, 0.042), at(x + pitch * 0.81, edge, 0.042), at(x + pitch * 0.736, y, 0.023), at(x + pitch * 0.092, y, 0.023), field)
+        }
+        for j in 0..3u64 {
+            let width = if j == 1 { 0.062 } else { 0.019 }
+            b.sheet(0.023, edge - side * (0.09 + j.to_f64() * 0.097) - width * 0.5, 0.06, w - 0.046, width, if j == 1 { binding } else { stripe })
+        }
+    }
+    let columns = (w / 1.75).round().max(1.0)
+    let rows = ((d - 0.8) / 1.6).round().max(1.0)
+    let width = (w - 0.24) / (2.0 * columns)
+    let height = (d - 0.92) / (2.0 * rows)
+    for i in 0..(columns * 2.0).to_u64() {
+        let x = 0.12 + i.to_f64() * width
+        for j in 0..rows.to_u64() {
+            let y = 0.46 + (2.0 * j.to_f64() + 1.0) * height
+            for side in [-1.0f64, 1.0] {
+                let a = if i % 2 == 0 { y } else { y + height * side }
+                let c = if i % 2 == 0 { y + height * side } else { y }
+                b.panel(at(x, a, 0.06), at(x + width, c, 0.06), at(x + width, c - 0.036 * side, 0.06), at(x, a - 0.036 * side, 0.06), stripe)
+            }
+        }
     }
 }
 
 fn Builder.small_table(mut b: Builder, w: f64, d: f64, coffee: bool, m: house.Materials) {
     let height = if coffee { 1.28 } else { 1.75 }
     b.legs(house.rect(0.0, 0.0, w, d), height, WALNUT, 0.334)
-    b.block(0.019, 0.013, height, w - 0.038, d - 0.026, 0.144, skin(m.cabinet, .Oak), if coffee { 0.54 } else { 0.245 })
-    if coffee {
-        b.block(0.46, 0.45, height + 0.145, 0.96, 1.17, 0.094, WHITE)
-        b.block(0.51, 0.49, height + 0.24, 0.84, 1.025, 0.061, skin(m.accent))
-        b.block(0.62, 0.65, height + 0.303, 0.51, 0.068, 0.012, WHITE)
+    let corner = if coffee { 0.54 } else { 0.245 }
+    b.cushion(0.019, 0.013, height, w - 0.038, d - 0.026, 0.144, at(corner, corner, 0.045), 0.0, skin(m.cabinet, .Oak))
+    if !coffee { return b.potted_plant(w * 0.5, d * 0.5, height + 0.146, 0.445) }
+    let top = height + 0.145
+    for i in 0..2u64 {
+        let x = w * 0.284 - 0.429 + 0.048 * i.to_f64()
+        let y = d * 0.5 - 0.533 + 0.029 * i.to_f64()
+        let z = top + 0.113 * i.to_f64()
+        let cover = if i == 0 { skin(m.accent, .Linen) } else { skin(0xb67550, .Paper) }
+        b.block(x + 0.012, y + 0.009, z + 0.01, 0.82, 1.042, 0.093, skin(0xf5edd8, .Paper))
+        for h in [z, z + 0.103] { b.block(x, y, h, 0.85, 1.062, 0.01, cover) }
+        b.block(x, y, z, 0.021, 1.062, 0.113, cover)
     }
-    b.potted_plant(w * (if coffee { 0.713 } else { 0.5 }), d * 0.5, height + 0.146, 0.445)
+    b.sheet(w * 0.284 - 0.269, d * 0.5 + 0.221, top + 0.228, 0.629, 0.066, CLOTH)
+    let x = w * 0.724
+    let y = d * 0.5
+    b.cylinder(x, y, top, 0.531, 0.037, WALNUT, 20)
+    b.loft([ring(x, y, top + 0.036, 0.482, 0.482), ring(x, y, top + 0.099, 0.532, 0.532)], skin(m.cabinet, .Varnish), 20)
+    b.loft([ring(x, y, top + 0.037, 0.149, 0.149), ring(x, y, top + 0.121, 0.237, 0.237), ring(x, y, top + 0.316, 0.244, 0.244),
+        ring(x, y, top + 0.499, 0.113, 0.113), ring(x, y, top + 0.653, 0.096, 0.096), ring(x, y, top + 0.659, 0.067, 0.067)], skin(0xe6d5be, .Ceramic), 16)
+    for i in 0..3u64 {
+        let (v, u) = std.f64.sin_cos(i.to_f64() * GOLDEN)
+        let tip = at(x + 0.24 * u, y + 0.24 * v, top + 1.076 + 0.14 * i.to_f64())
+        b.tube(at(x, y, top + 0.59), tip, 0.011, BRANCH)
+        b.leaf(tip, at(-v * 0.168, u * 0.168, 0.0), at(u * 0.13, v * 0.13, 0.229), GREENS[i].middle, i)
+    }
 }
 
 fn Builder.laundry_machine(mut b: Builder, w: f64, d: f64, glass: u32, m: house.Materials) {
     let x = w * 0.5
-    b.block(0.01, 0.016, 0.039, w - 0.02, d - 0.116, 2.82, WHITE, 0.073)
-    b.block(0.041, d - 0.126, 2.31, w - 0.082, 0.063, 0.47, skin(m.tiles), 0.028)
-    b.block(w - 1.15, d - 0.055, 2.381, 0.73, 0.02, 0.24, IRON)
-    b.tube(at(0.371, d - 0.091, 2.56), at(0.371, d - 0.032, 2.56), 0.159, STEEL)
+    b.bevel(0.01, 0.016, 0.039, w - 0.02, d - 0.116, 2.82, WHITE, 0.056)
+    b.block(0.052, d - 0.108, 0.113, w - 0.104, 0.016, 0.019, STEEL)
+    b.bevel(0.063, d - 0.115, 2.35, 0.56, 0.068, 0.381, WHITE)
+    b.block(0.096, d - 0.052, 2.39, 0.494, 0.017, 0.052, IRON)
+    b.block(0.041, d - 0.126, 2.31, w - 0.082, 0.063, 0.47, skin(m.tiles, .Enamel), 0.028)
+    b.block(w - 0.916, d - 0.065, 2.381, 0.73, 0.02, 0.24, IRON)
+    b.tube(at(0.811, d - 0.091, 2.56), at(0.811, d - 0.021, 2.56), 0.159, STEEL)
+    b.block(0.801, d - 0.022, 2.624, 0.021, 0.01, 0.078, RUBBER)
+    for i in 0..4u64 { b.block(w - 0.781 + i.to_f64() * 0.132, d - 0.045, 2.443, 0.066, 0.006, 0.117, skin(0xaeebec, .Lamp)) }
+    b.tube(at(x, d - 0.113, 1.31), at(x, d - 0.064, 1.31), 0.801, STEEL)
     b.tube(at(x, d - 0.175, 1.31), at(x, d - 0.023, 1.31), 0.769, IRON)
-    b.tube(at(x, d - 0.04, 1.31), at(x, d - 0.008, 1.31), 0.593, skin(glass))
+    b.tube(at(x, d - 0.029, 1.31), at(x, d - 0.017, 1.31), 0.633, STEEL)
+    b.tube(at(x, d - 0.021, 1.31), at(x, d - 0.008, 1.31), 0.593, skin(glass, .Glazed))
 }
 
 fn Builder.motorcycle(mut b: Builder, w: f64, d: f64, m: house.Materials) {
     let x = w * 0.5
-    let accent = skin(m.accent)
+    let accent = skin(m.accent, .Enamel)
     for front in [true, false] {
         let y = if front { 0.96 } else { d - 0.96 }
-        b.tube(at(x - 0.18, y, 0.94), at(x + 0.18, y, 0.94), 0.93, RUBBER)
-        b.tube(at(x - 0.19, y, 0.94), at(x + 0.19, y, 0.94), 0.648, STEEL)
-        b.tube(at(x - 0.204, y, 0.94), at(x + 0.204, y, 0.94), 0.43, IRON)
+        b.motor_wheel(x, y, 0.936, if front { 0.164 } else { 0.207 })
         let top = if front { at(0.0, 1.71, 3.47) } else { at(0.0, d * 0.59, 1.46) }
         for u in [x - 0.25, x + 0.25] { b.tube(at(u, y, 0.95), at(u, top.y, top.z), 0.062, STEEL) }
     }
-    b.tube(at(x - 1.17, 1.58, 3.51), at(x + 1.17, 1.58, 3.51), 0.064, RUBBER)
-    b.block(x - 0.63, 2.0, 0.86, 1.26, d - 4.0, 1.05, IRON, 0.31)
-    b.block(x - 0.47, 2.46, 1.799, 0.94, d - 3.14, 0.57, accent, 0.31)
-    b.ball(x, 2.41, 2.376, 0.683, 0.87, 0.619, accent, 12)
-    b.block(x - 0.56, 3.31, 2.32, 1.12, d - 4.29, 0.23, RUBBER, 0.37)
-    b.ball(x, 1.31, 2.939, 0.47, 0.234, 0.452, WHITE)
+    b.tube(at(x - 1.17, 1.705, 3.51), at(x + 1.17, 1.705, 3.51), 0.064, GRAPHITE)
+    for side in [-1.0f64, 1.0] {
+        let fork = x + side * 0.25
+        let edge = x + side * 0.318
+        b.tube(at(fork, 0.96, 0.943), at(fork, 1.361, 2.294), 0.089, GRAPHITE)
+        b.tube(at(edge, d - 0.977, 0.986), at(edge, d - 1.875, 2.172), 0.065, STEEL)
+        b.tube(at(edge, d - 1.42, 1.571), at(edge, d - 1.817, 2.103), 0.083, GRAPHITE)
+        b.tube(at(x + side * 0.794, 1.705, 3.51), at(x + side * 1.218, 1.705, 3.51), 0.087, RUBBER)
+        b.ball(edge, d - 0.757, 2.049, 0.112, 0.107, 0.094, skin(0xe29136, .Glazed), 8)
+    }
+    b.block(x - 0.287, d - 0.811, 1.942, 0.574, 0.214, 0.221, BRAKE_LIGHT)
+    b.block(x - 0.093, d - 0.734, 1.762, 0.186, 0.241, 0.261, TRIM)
+    b.block(x - 0.229, d - 0.517, 1.651, 0.458, 0.058, 0.271, TRIM)
+    for i in 0..20u64 {
+        let a = i.to_f64() * 0.089 - 0.781
+        let c = a + 0.089
+        let y = 0.96 + a.sin()
+        let z = 0.94 + a.cos()
+        let next = 0.96 + c.sin()
+        let high = 0.94 + c.cos()
+        b.panel(at(x - 0.217, y, z), at(x + 0.217, y, z), at(x + 0.217, next, high), at(x - 0.217, next, high), accent)
+        for u in [x - 0.217, x + 0.217] {
+            b.panel(at(u, y, z), at(u, next, high), at(u, next - 0.079 * c.sin(), high - 0.079 * c.cos()), at(u, y - 0.079 * a.sin(), z - 0.079 * a.cos()), accent)
+        }
+    }
+    b.tube(at(x - 0.493, 3.444, 1.301), at(x + 0.493, 3.444, 1.301), 0.517, IRON)
+    b.tube(at(x - 0.517, 3.444, 1.301), at(x + 0.517, 3.444, 1.301), 0.317, GRAPHITE)
+    b.tube(at(x - 0.548, 3.444, 1.301), at(x + 0.548, 3.444, 1.301), 0.18, DISC)
+    b.block(x - 0.416, 2.349, 1.029, 0.832, 0.828, 0.876, GRAPHITE)
+    for j in 0..6u64 { b.bevel(x - 0.459, 2.282, 1.083 + j.to_f64() * 0.14, 0.918, 0.937, 0.063, STEEL, 0.029) }
+    for u in [x - 0.341, x + 0.341] {
+        b.tube(at(u, 1.757, 2.942), at(u, 3.124, 0.912), 0.091, IRON)
+        b.tube(at(u, 3.124, 0.912), at(u, d - 1.342, 2.171), 0.084, IRON)
+        b.tube(at(u, 1.712, 3.45), at(u, 1.019, 3.948), 0.031, STEEL)
+        b.ball(u, 1.003, 3.962, 0.162, 0.068, 0.112, TRIM)
+    }
+    b.cushion(x - 0.47, 2.46, 1.799, 0.94, d - 3.14, 0.57, at(0.31, 0.31, 0.237), 0.0, accent)
+    b.ball(x, 2.41, 2.376, 0.683, 0.87, 0.579, accent, 22)
+    b.cushion(x - 0.56, 3.31, 2.32, 1.12, d - 4.29, 0.23, at(0.37, 0.37, 0.101), 0.0, RUBBER, true)
+    b.tube(at(x, 1.677, 2.824), at(x, 1.414, 2.927), 0.126, IRON)
+    b.tube(at(x, 1.486, 2.939), at(x, 1.101, 2.939), 0.427, STEEL)
+    b.tube(at(x, 1.113, 2.939), at(x, 1.088, 2.939), 0.357, skin(0xfff2d6, .Lamp))
+    b.tube(at(x + 0.379, 2.679, 1.193), at(x + 0.607, d * 0.585, 0.924), 0.081, STEEL)
     b.tube(at(x + 0.611, d * 0.58, 0.93), at(x + 0.69, d - 0.67, 1.542), 0.153, STEEL)
+    b.tube(at(x + 0.651, d - 1.724, 1.247), at(x + 0.691, d - 0.659, 1.546), 0.167, GRAPHITE)
+    b.tube(at(x - 0.362, 3.931, 0.884), at(x - 0.817, 4.273, 0.029), 0.037, TRIM)
+    b.block(x - 0.903, 4.177, 0.0, 0.183, 0.176, 0.039, TRIM)
 }
 
-fn Builder.furniture(mut b: Builder, article: house.Article, m: house.Materials, size: house.Size) {
+fn Builder.furniture(mut b: Builder, item: house.Fitting, m: house.Materials, size: house.Size) {
+    let article = item.article
     let w = size.width
     let d = size.depth
     let x = w * 0.5
     let y = d * 0.5
     match article {
-        .SingleFrame | .DoubleFrame | .QueenFrame | .KingFrame => b.bed(w, d, m)
-        .SmallSofa | .LargeSofa | .Armchair | .Chaise | .GardenChair => b.sofa(w, d, m)
-        .Nightstand | .Wardrobe | .Chest | .Bookcase | .MediaUnit => b.storage(w, d, article, m)
+        .CornerSofa | .LargeCornerSofa => b.sofa(w, 3.0, m, d - 3.0)
+        .Crib | .BunkBed => b.rail_bed(w, d, m, article == .Crib)
+        .OfficeChair => b.office_chair(x, y, m)
+        .BarStool => {
+            b.legs(house.rect(0.0, 0.0, w, d), 2.32, WALNUT, 0.273)
+            b.rim(x, y, 0.84, 0.543, 0.543, 0.053, 0.072, STEEL)
+            b.cylinder(x, y, 2.271, x, 0.111, skin(m.cabinet, .Timber))
+            b.cushion(0.023, 0.023, 2.362, w - 0.046, d - 0.046, 0.242, at(0.68, 0.68, 0.115), 0.0, skin(m.accent, .Knit))
+        }
+        .GarageShelves | .Workbench => b.utility_rack(w, d, m, article == .Workbench)
+        .Grill => b.grill(w, d, m)
+        .HotTub => b.hot_tub(w, m)
+        .PatioUmbrella => b.umbrella(x, m)
+        .ChildBed | .SingleFrame | .DoubleFrame | .QueenFrame | .KingFrame => b.bed(w, d, m)
+        .SmallSofa | .LargeSofa | .Armchair | .Chaise => b.sofa(w, d, m)
+        .GardenChair => b.deck_chair(w, d, m)
+        .Nightstand | .Wardrobe | .Chest | .Bookcase | .MediaUnit | .WideMediaUnit => b.storage(w, d, article, m)
         .WovenRug => b.rug(w, d, m)
         .EndTable => b.small_table(w, d, false, m)
         .CoffeeTable => b.small_table(w, d, true, m)
-        .DiningPair | .DiningFour | .DiningSix | .PedestalTable | .OutdoorTable => b.table(w, d, article, m)
+        .DiningPair | .DiningFour | .DiningSix | .DiningEight | .DiningTen | .PedestalTable | .OutdoorTable => b.table(w, d, article, m)
         .Desk | .WritingTable => b.desk(w, d, m)
         .Piano => b.piano(w, d)
-        .FloorLamp => b.standing_lamp(x, y, 0.02, 4.44, 0.681, skin(m.hardware))
+        .FloorLamp => b.standing_lamp(x, y, 0.02, 4.44, 0.681, skin(m.hardware, .Steel))
         .WeightBench => b.weight_bench(w, d, m)
         .DumbbellRack => b.dumbbell_rack(w, d)
         .Treadmill => b.treadmill(w, d, m)
@@ -293,10 +530,12 @@ fn Builder.furniture(mut b: Builder, article: house.Article, m: house.Materials,
         .SunLounger => b.sun_lounger(w, d, m)
         .Brazier => b.fire_bowl(w, d, m)
         .WaterBowl => b.fountain(w, d, m)
-        .Washer => b.laundry_machine(w, d, 0x536c75, m)
+        .Washer => b.laundry_machine(w, d, 0x4d565c, m)
         .Dryer => b.laundry_machine(w, d, 0x9da8a8, m)
-        .Car => b.car(x, y)
         .Motorcycle => b.motorcycle(w, d, m)
+        .Scooter => b.scooter(x, d, m)
+        .Bicycle | .ChildBicycle => b.bicycle(x, d, m)
+        .Charger => b.charger(x, d, m)
         .WaterTank => {
             b.cylinder(x, y, 0.01, x, 0.32, CONCRETE)
             b.water_tank(x, y, 0.33, x - 0.1)

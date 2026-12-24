@@ -1,10 +1,10 @@
 namespace house
 
-const LAYOUT_NAMES: [str; 6] = ["Grove", "Hearth", "Loft", "Harbour", "Meadow", "Ridge"]
+const LAYOUT_NAMES: [str; 6] = ["Grove", "Hearth", "Loft", "Harbor", "Meadow", "Ridge"]
 
 pub fn HomeOptions.layout_name(o: HomeOptions) -> str { LAYOUT_NAMES[o.variant.to_u64() % LAYOUT_NAMES.len()].clone() }
 
-pub fn HomeOptions.has(o: HomeOptions, extra: Kind) -> bool { match extra { .Dining => o.dining, .Office => o.office, .Balcony => o.balcony, _ => false } }
+pub fn HomeOptions.has(o: HomeOptions, extra: Kind) -> bool { match extra { .Dining => o.dining, .Office => o.office, .Balcony => o.balcony, .Garage => o.garage, _ => false } }
 
 pub fn HomeOptions.toggled(o: HomeOptions, extra: Kind) -> HomeOptions {
     let next = o
@@ -12,10 +12,13 @@ pub fn HomeOptions.toggled(o: HomeOptions, extra: Kind) -> HomeOptions {
         .Dining => { next.dining = !o.dining }
         .Office => { next.office = !o.office }
         .Balcony => { next.balcony = !o.balcony }
+        .Garage => { next.garage = !o.garage }
         _ => {}
     }
     next
 }
+
+pub fn HomeOptions.extras(o: HomeOptions) -> Vec<Kind> { if o.ground == .LivingRooms { [.Garage, .Dining, .Office, .Balcony] } else { [.Dining, .Office, .Balcony] } }
 
 pub fn HomeOptions.least_floors(o: HomeOptions) -> i32 { if o.ground == .LivingRooms { 1 } else { 2 } }
 
@@ -39,6 +42,7 @@ pub fn Plan.described(p: Plan) -> HomeOptions {
         dining: p.spaces.any { s => s.kind == .Dining }
         office: p.spaces.any { s => s.kind == .Office }
         balcony: p.spaces.any { s => s.kind == .Balcony }
+        garage: p.spaces.any { s => s.kind == .Garage }
         mirrored: has.mirrored
         variant: has.variant
         floor_count: if has.floor_count == p.floors { p.floors } else { 0 }
@@ -47,15 +51,26 @@ pub fn Plan.described(p: Plan) -> HomeOptions {
 
 pub fn Plan.started(p: Plan, ground: GroundUse) -> Option<Plan> {
     let options = p.plot.starting_options(ground)
-    if p.designed(options) is .Some(home) { return .Some(home) }
-    if options.bedrooms > 1 { p.designed(HomeOptions { bedrooms: 1, ..options }) } else { .None }
+    let home = p.designed(options)
+    if home is .None && options.garage {
+        options.garage = false
+        home = p.designed(options)
+    }
+    while home is .None && options.bedrooms > 1 {
+        options = HomeOptions { ground, bedrooms: options.bedrooms - 1 }
+        home = p.designed(options)
+    }
+    home
 }
 
 pub fn Plan.first_idea(p: Plan) -> Plan {
-    if p.spaces.is_empty() { return p.started(.GardenAndParking) ?? p.unfitted(p.plot.starting_options(.GardenAndParking)) }
+    if p.spaces.is_empty() {
+        let ground = p.locale().usual_ground()
+        return p.started(ground) ?? p.unfitted(p.plot.starting_options(ground))
+    }
     if p.mode != .Manual { return p.designed(p.requirements) ?? p.unfitted(p.requirements) }
     let options = p.described()
-    let rooms = p.spaces.count { s => !(s.kind is .Parking | .Garden | .Passage | .Stairs) }
+    let rooms = p.spaces.count { s => !(s.kind is .Parking | .Garage | .Garden | .Passage | .Stairs) }
     if rooms >= 2 || p.needs_floor_controls() { return Plan { requirements: options, ..p.clone() } }
     if options.bedrooms == 0 { options.bedrooms = p.plot.starting_options(options.ground).bedrooms }
     p.redesigned(p, options) ?? p.unfitted(options)
@@ -157,13 +172,14 @@ pub struct Suggestion {
 pub fn Suggestion.title(s: Suggestion) -> str {
     match s.compromise {
         .AnyFloors => if s.plan.floors == 1 { "Try 1 floor" } else { "Try ${s.plan.floors} floors" }
-        .Wider => "Make the plot wider"
-        .Deeper => "Make the plot deeper"
+        .Wider => "Make the lot wider"
+        .Deeper => "Make the lot deeper"
         .Ground(.ParkingOnly) => "Keep parking, no garden"
         .Ground(.GardenOnly) => "Keep the garden, no parking"
         .Ground(_) => "Living rooms downstairs"
         .Without(.Office) => "Leave out the office"
         .Without(.Balcony) => "Leave out the balcony"
+        .Without(.Garage) => "Leave out the garage"
         .Without(_) => "Leave out the dining room"
         .Bedrooms(0) => "Leave out the bedroom"
         .Bedrooms(1) => "Try 1 bedroom"
@@ -195,7 +211,7 @@ pub fn Plan.suggestions(site: Plan, source: Plan) -> Vec<Suggestion> {
     let tries: Vec<(Compromise, HomeOptions)> = []
     if wanted.ground == .GardenAndParking { for ground in [GroundUse.ParkingOnly, .GardenOnly] { tries.push((.Ground(ground), HomeOptions { ground, ..wanted })) } }
     if wanted.ground != .LivingRooms { tries.push((.Ground(.LivingRooms), HomeOptions { ground: .LivingRooms, ..wanted })) }
-    for extra in [Kind.Office, .Balcony, .Dining] { if wanted.has(extra) { tries.push((.Without(extra), wanted.toggled(extra))) } }
+    for extra in [Kind.Garage, .Office, .Balcony, .Dining] { if wanted.has(extra) { tries.push((.Without(extra), wanted.toggled(extra))) } }
     for attempt in tries {
         if found.len() == SUGGESTION_LIMIT { break }
         if source.redesigned(site, attempt.1) is .Some(plan) { found.push(Suggestion { compromise: attempt.0, plan }) }

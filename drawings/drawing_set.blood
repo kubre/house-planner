@@ -1,9 +1,7 @@
 namespace drawings
 
-const SCALES: [f64; 7] = [50.0, 100.0, 200.0, 250.0, 500.0, 1000.0, 2000.0]
-
-fn fitted(frame: house.Rect, bare: house.Rect, build: |f64| -> Draft) -> Option<Draft> {
-    for ratio in SCALES {
+fn Paper.fitted(p: Paper, frame: house.Rect, bare: house.Rect, build: |f64| -> Draft) -> Option<Draft> {
+    for ratio in p.ratios() {
         if bare.w * UNITS_PER_FOOT / ratio > frame.w || bare.h * UNITS_PER_FOOT / ratio > frame.h { continue }
         let draft = build(ratio)
         let r = page_extent(draft)
@@ -13,12 +11,12 @@ fn fitted(frame: house.Rect, bare: house.Rect, build: |f64| -> Draft) -> Option<
 }
 
 fn drawing_sheet(title: str, move draft: Draft, frame: house.Rect, titled: bool = false) -> Sheet {
-    let ratio = draft.ratio
-    Sheet { title: title.clone(), ratio: .Some(ratio), drawings: [placed_in(draft, frame, titled)] }
+    let scale = draft.sheet_scale()
+    Sheet { title: title.clone(), scale: .Some(scale), drawings: [placed_in(draft, frame, titled)] }
 }
 
 fn Survey.site_sheet(s: Survey) -> Option<Sheet> {
-    let draft = fitted(house.rect(BODY.x, BODY.y, BODY.w - 520.0, BODY.h), s.plan.plot.land(), { ratio => s.site_draft(ratio) })?
+    let draft = s.paper.fitted(house.rect(BODY.x, BODY.y, BODY.w - 520.0, BODY.h), s.plan.plot.land(), { ratio => s.site_draft(ratio) })?
     let sheet = drawing_sheet("Site plan and area statement", draft, DRAWING_AREA, true)
     let table = s.area_statement()
     sheet.remarks = s.site_remarks(table.at.x, table.bottom())
@@ -28,7 +26,7 @@ fn Survey.site_sheet(s: Survey) -> Option<Sheet> {
 }
 
 fn Survey.plan_sheet(s: Survey, title: str, bare: house.Rect, build: |f64| -> Draft) -> Option<Sheet> {
-    let draft = fitted(BODY, bare, build)?
+    let draft = s.paper.fitted(BODY, bare, build)?
     if draft.lines.is_empty() { return .None }
     let sheet = drawing_sheet(title, draft, BODY)
     sheet.north = .Some(house.point(BODY.right() - 34.0, BODY.y + 48.0))
@@ -37,7 +35,7 @@ fn Survey.plan_sheet(s: Survey, title: str, bare: house.Rect, build: |f64| -> Dr
 
 fn Survey.column_sheet(s: Survey) -> Option<Sheet> {
     if s.frame.columns.is_empty() || s.plan.plot.is_flat() { return .None }
-    let draft = fitted(house.rect(BODY.x, BODY.y, BODY.w - 520.0, BODY.h), s.floor_bounds(1), { ratio => s.column_draft(ratio) })?
+    let draft = s.paper.fitted(house.rect(BODY.x, BODY.y, BODY.w - 520.0, BODY.h), s.floor_bounds(1), { ratio => s.column_draft(ratio) })?
     let sheet = drawing_sheet("Column layout", draft, DRAWING_AREA)
     let table = s.column_table()
     sheet.remarks = column_remarks(table.at.x, table.bottom())
@@ -46,19 +44,26 @@ fn Survey.column_sheet(s: Survey) -> Option<Sheet> {
     .Some(sheet)
 }
 
+const SMALLEST_READABLE: f64 = 100.0
+
 fn Survey.section_sheet(s: Survey, index: u64) -> Option<Sheet> {
     let cut = s.cuts[index]
     let land = s.plan.plot.land()
-    let draft = fitted(BODY, house.rect(0.0, 0.0, land.wall_length(cut.from), 0.0), { ratio => s.section_draft(index, ratio) })?
+    let draft = s.paper.fitted(BODY, house.rect(0.0, 0.0, land.wall_length(cut.from), 0.0), { ratio => s.section_draft(index, ratio, true) })?
+    if draft.ratio > SMALLEST_READABLE {
+        if s.paper.fitted(BODY, house.rect(0.0, 0.0, 0.0, 0.0), { ratio => s.section_draft(index, ratio, false) }) is .Some(near) && near.ratio < draft.ratio { draft = near }
+    }
     if draft.lines.is_empty() { .None } else { .Some(drawing_sheet("Section ${cut_letter(index)}-${cut_letter(index)}", draft, BODY, true)) }
 }
 
 const VIEWS: [house.Side; 4] = [.Front, .Right, .Back, .Left]
 
 fn Survey.elevation_sheets(s: Survey) -> Vec<Sheet> {
-    let land = s.plan.plot.land()
-    for ratio in SCALES {
-        if ratio > 50.0 && land.longer() * UNITS_PER_FOOT / ratio > BODY.w { continue }
+    let ratios = s.paper.ratios()
+    let widest = s.built_bounds().longer() * UNITS_PER_FOOT
+    let single: Vec<Sheet> = []
+    for ratio in ratios {
+        if ratio > ratios[0] && widest / ratio > BODY.w { continue }
         let drafts = [s.elevation_draft(side, ratio) for side in VIEWS]
         if drafts.all({ d => d.lines.is_empty() }) { return [] }
         let sizes = [page_extent(d) for d in drafts]
@@ -70,10 +75,12 @@ fn Survey.elevation_sheets(s: Survey) -> Vec<Sheet> {
             let together = heights[0] + heights[1] <= BODY.h - 24.0
             return elevation_pairs(drafts, sizes, widths, heights, together)
         }
-        if ratio < 100.0 || tallest > BODY.h || sizes.any({ r => r.w > BODY.w }) { continue }
-        return [drawing_sheet("${VIEWS[i].title()} elevation", drafts[i].clone(), BODY, true) for i in 0u64..4]
+        if single.is_empty() && tallest <= BODY.h && sizes.all({ r => r.w <= BODY.w }) {
+            single = [drawing_sheet("${VIEWS[i].title()} elevation", drafts[i].clone(), BODY, true) for i in 0u64..4]
+        }
+        if ratio > 90.0 && !single.is_empty() { return single }
     }
-    []
+    single
 }
 
 fn elevation_pairs(drafts: [Draft], sizes: [house.Rect], widths: [f64], heights: [f64], together: bool) -> Vec<Sheet> {
@@ -92,7 +99,7 @@ fn elevation_pairs(drafts: [Draft], sizes: [house.Rect], widths: [f64], heights:
             continue
         }
         let title = if together { "Elevations" } else { "${VIEWS[first].title()} and ${VIEWS[first + 1].label()} elevations" }
-        sheets.push(Sheet { title, ratio: .Some(drafts[first].ratio), drawings: [left, right] })
+        sheets.push(Sheet { title, scale: .Some(drafts[first].sheet_scale()), drawings: [left, right] })
     }
     sheets
 }
@@ -119,7 +126,24 @@ fn Survey.sheets(s: Survey) -> Vec<Sheet> {
     sheets
 }
 
-pub fn drawing_sheets(plan: house.Plan) -> Vec<Sheet> { survey(plan).sheets() }
+fn Sheet.reword(mut s: Sheet, wording: house.Wording) {
+    s.title = wording.text(s.title)
+    for i in 0..s.drawings.len() { for j in 0..s.drawings[i].draft.notes.len() { s.drawings[i].draft.notes[j].text = wording.text(s.drawings[i].draft.notes[j].text) } }
+    for i in 0..s.tables.len() {
+        s.tables[i].title = wording.text(s.tables[i].title)
+        for j in 0..s.tables[i].rows.len() { for k in 0..s.tables[i].rows[j].len() { s.tables[i].rows[j][k].text = wording.text(s.tables[i].rows[j][k].text) } }
+    }
+    for i in 0..s.remarks.len() { s.remarks[i].text = wording.text(s.remarks[i].text) }
+}
+
+fn Survey.worded_sheets(s: Survey) -> Vec<Sheet> {
+    let sheets = s.sheets()
+    let wording = s.plan.wording()
+    if wording != .American { for i in 0..sheets.len() { sheets[i].reword(wording) } }
+    sheets
+}
+
+pub fn drawing_sheets(plan: house.Plan) -> Vec<Sheet> { survey(plan).worded_sheets() }
 
 pub fn cad_text(sheets: [Sheet]) -> str {
     let f = CadFile {}

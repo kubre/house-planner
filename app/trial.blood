@@ -53,7 +53,7 @@ pub fn App.sampled(mut app: App, action: Action) -> Option<Outcome> {
 
 pub struct Hint {
     pub text: str
-    pub color: canvas.Color = INK
+    pub color: Tint = INK
 }
 
 fn App.resize_hint(app: App, outcome: Outcome) -> str {
@@ -62,7 +62,7 @@ fn App.resize_hint(app: App, outcome: Outcome) -> str {
     let .Some(before) = plan.space(id) else { return "" }
     let .Some(after) = outcome.plan.space(id) else { return "" }
     let inside = app.preferences.inside_sizes
-    "${before.title(plan.locale())}   ·   ${house.area_text(measured_room(plan, before, inside).area(), plan.metric)} → ${house.area_text(measured_room(outcome.plan, after, inside).area(), plan.metric)}   ·   Click to resize"
+    "${before.title(plan.wording())}   ·   ${house.area_text(measured_room(plan, before, inside).area(), plan.metric)} → ${house.area_text(measured_room(outcome.plan, after, inside).area(), plan.metric)}   ·   Click to resize"
 }
 
 fn App.trial_hint(app: App, trial: Trial) -> Hint {
@@ -84,7 +84,7 @@ fn App.trial_hint(app: App, trial: Trial) -> Hint {
         _ => {
             if outcome.moves_rooms(plan) { "Adding this will resize existing rooms." }
             else if outcome.plan.spaces.len() > plan.spaces.len() + 1 { "Preview   ·   Stairs will connect to the floor below." }
-            else if outcome.plan.space(outcome.added ?? 0) is .Some(room) { "${room.title(outcome.plan.locale())}   ${house.short_length(room.bounds.w, plan.metric)} × ${house.short_length(room.bounds.h, plan.metric)}" }
+            else if outcome.plan.space(outcome.added ?? 0) is .Some(room) { "${room.title(outcome.plan.wording())}   ${house.short_length(room.bounds.w, plan.metric)} × ${house.short_length(room.bounds.h, plan.metric)}" }
             else { "" }
         }
     }
@@ -99,7 +99,7 @@ pub fn App.hint(app: App) -> Option<Hint> {
     match app.tool {
         .Link(_) => .Some(Hint { text: "Select another space on this floor or a different floor. Esc cancels." })
         .Swap(_) => .Some(Hint { text: "Click the space to swap with. Esc cancels." })
-        .Place(kind) => .Some(Hint { text: "${kind.label(app.design.plan.locale())}  ·  Click to place or drag to set the size. Esc cancels." })
+        .Place(template) => .Some(Hint { text: "${template.label(app.design.plan.wording())}  ·  Click to place or drag to set the size. Esc cancels." })
         _ => .None
     }
 }

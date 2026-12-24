@@ -1,14 +1,28 @@
 namespace house
 
-pub fn Kind.label(kind: Kind, locale: Locale) -> str {
-    if kind == .Custom { "Open area" } else if kind == .Hall && locale != .India { "Living room" } else { kind.name().clone() }
+pub fn Kind.label(kind: Kind, wording: Wording) -> str {
+    match kind {
+        .Custom => "Open area"
+        .Hall if wording != .Indian => "Living room"
+        .Passage if wording != .Indian => "Hallway"
+        .Utility if wording == .American => "Laundry"
+        .Garden if wording == .American => "Yard"
+        _ => kind.name().clone()
+    }
 }
 
-pub fn Space.title(s: Space, locale: Locale) -> str {
-    if !s.name.is_empty() { s.name.clone() } else if s.kind == .Custom && !s.wall_free { s.kind.name().clone() } else { s.kind.label(locale) }
+pub fn Space.title(s: Space, wording: Wording) -> str {
+    if !s.name.is_empty() { s.name.clone() } else if s.kind == .Custom && !s.wall_free { s.kind.name().clone() } else { s.kind.label(wording) }
 }
 
-pub fn Plan.title_at(p: Plan, i: u64) -> str { p.spaces[i].title(p.locale()) }
+pub fn Space.short_title(s: Space, wording: Wording) -> str {
+    let name = s.title(wording)
+    if s.name.is_empty() && s.kind is .Bedroom | .Gym { return if s.kind == .Gym { "Gym" } else { "Bed" } }
+    let end = name.find(" ") ?? name.len()
+    name[..end].clone()
+}
+
+pub fn Plan.title_at(p: Plan, i: u64) -> str { p.spaces[i].title(p.wording()) }
 
 fn ordinal(n: i32) -> str {
     let ending = if n % 100 >= 11 && n % 100 <= 13 { "th" } else { match n % 10 { 1 => "st", 2 => "nd", 3 => "rd", _ => "th" } }
@@ -16,9 +30,9 @@ fn ordinal(n: i32) -> str {
 }
 
 pub fn Plan.level_name(p: Plan, level: i32) -> str {
-    if p.plot.is_flat() { return "Flat" }
+    if p.plot.is_flat() { return "Apartment" }
     if level > 0 && p.roof_floor() == .Some(level) { return "Roof" }
-    let number = if p.locale() == .NorthAmerica && level >= 0 { level + 1 } else { level }
+    let number = if p.wording() == .American && level >= 0 { level + 1 } else { level }
     match number {
         0 => "Ground"
         1 => "First"
@@ -34,7 +48,7 @@ pub fn Plan.level_name(p: Plan, level: i32) -> str {
 
 pub fn Plan.floor_title(p: Plan, level: i32) -> str {
     let name = p.level_name(level)
-    if name == "Flat" || name == "Roof" { name } else { "$name floor" }
+    if name == "Apartment" || name == "Roof" { name } else { "$name floor" }
 }
 
 pub fn Side.label(s: Side) -> str { match s { .Back => "back", .Right => "right", .Front => "front", .Left => "left" } }

@@ -28,7 +28,7 @@ fn Builder.plot_base(mut b: Builder, p: house.Plan) {
     if p.plot.is_flat() { return b.flat_slab(p) }
     let points = p.plot.outline(.Land)
     b.polygon(points, -0.94, 0.8, skin(0xb5bf9d), skin(0xc2b192))
-    b.polygon(points, -0.14, 0.14, skin(0x9cc06a, .Grass), skin(0x84a05c, .Grass))
+    b.polygon(points, -0.14, 0.14, skin(0xc5dca6, .Grass), skin(0xb9d199, .Grass))
 }
 
 fn Builder.plot(mut b: Builder, p: house.Plan, g: Ground) {
@@ -42,8 +42,20 @@ fn Builder.plot(mut b: Builder, p: house.Plan, g: Ground) {
         if plot.has_setbacks() { b.plot_markers(plot, .Buildable) }
     }
     b.at = Placement {}
-    b.entrance_path(p)
-    for s in p.spaces { if p.driveway(s) is .Some(way) { b.driveway(way) } }
+    let plant = !g.cutaway && front_lawn(p)
+    let routes: Vec<house.Rect> = []
+    if p.front_entry() is .Some(entry) {
+        let path = plot.path_to_edge(entry.door)
+        b.entrance_path(p, entry, path)
+        if plant { routes.push(path) }
+    }
+    for s in p.spaces {
+        if p.driveway(s) is .Some(way) {
+            b.driveway(way)
+            if plant { routes.push(way.path) }
+        }
+    }
+    if plant && !routes.is_empty() { b.front_garden(p, routes) }
     b.yard_trees(p)
     if g.surroundings { for side in house.SIDES { b.surrounding(plot, side, g) } }
     b.at = Placement {}
@@ -59,9 +71,7 @@ fn Builder.yard_trees(mut b: Builder, p: house.Plan) {
     if plot.width >= 15.0 { b.tree(plot.width - radius - 0.8, radius + 0.43, radius * 0.82, 0) }
 }
 
-fn Builder.entrance_path(mut b: Builder, p: house.Plan) {
-    let .Some(entry) = p.front_entry() else { return }
-    let path = p.plot.path_to_edge(entry.door)
+fn Builder.entrance_path(mut b: Builder, p: house.Plan, entry: house.Entry, path: house.Rect) {
     let upright = entry.door.upright
     let slab = skin(0xf1eddf)
     let length = if upright { path.w } else { path.h }
@@ -128,9 +138,9 @@ fn Builder.tank_cover(mut b: Builder, t: house.Rect) {
     let x = t.mid_x()
     let y = t.mid_y()
     b.box(t, 0.009, 0.018, skin(0xb7bdb7))
-    b.cylinder(x, y, 0.027, 0.91, 0.028, skin(0x506266))
+    b.cylinder(x, y, 0.027, 0.91, 0.028, skin(0x5c6063))
     b.cylinder(x, y, 0.055, 0.8, 0.008, skin(0x839493))
-    for j in -2i32..3 { b.block(x - 0.41, y + j.to_f64() * 0.21, 0.063, 0.82, 0.042, 0.01, skin(0x475b60)) }
+    for j in -2i32..3 { b.block(x - 0.41, y + j.to_f64() * 0.21, 0.063, 0.82, 0.042, 0.01, skin(0x53575a)) }
 }
 
 fn Builder.plot_wall(mut b: Builder, r: house.Rect, h: f64, gated: bool) {
@@ -139,7 +149,7 @@ fn Builder.plot_wall(mut b: Builder, r: house.Rect, h: f64, gated: bool) {
     if !gated { return }
     let post = (r.w * 0.5).min(0.72)
     for x in [r.x, r.right() - post] {
-        b.block(x, 0.0, 0.0, post, r.h + 0.075, h + 0.55, skin(0x374347))
+        b.block(x, 0.0, 0.0, post, r.h + 0.075, h + 0.55, skin(0x3c3e40))
         b.block(x + 0.05, 0.005, h + 0.55, post - 0.1, r.h, 0.12, skin(0xd2a278))
     }
 }
@@ -152,7 +162,7 @@ fn Builder.gate(mut b: Builder, r: house.Rect, setback: f64) {
     for right in [false, true] {
         let x = if right { r.right() } else { r.x }
         for j in 0..bars.to_u64() { b.block(x + (if right { -0.12 } else { 0.02 }), 0.06 + j.to_f64() * step, 0.13, 0.1, step * 0.78, 4.52, skin(0x97623e)) }
-        for z in [0.13f64, 4.6] { b.block(x + (if right { -0.155 } else { 0.0 }), 0.06, z, 0.155, width, 0.12, skin(0x344146)) }
+        for z in [0.13f64, 4.6] { b.block(x + (if right { -0.155 } else { 0.0 }), 0.06, z, 0.155, width, 0.12, skin(0x393b3d)) }
     }
 }
 
@@ -217,7 +227,7 @@ fn Builder.plot_markers(mut b: Builder, plot: house.Plot, zone: house.Zone) {
             b.block(-0.09, -0.09, 0.526, 0.18, 0.18, 0.16, skin(0xfff9eb))
             continue
         }
-        let line = skin(if plot.shape != .Corner && plot.is_layout_edge(house.SIDES[i]) { 0xc4402d } else { 0x00636a })
+        let line = skin(if plot.shape != .Corner && plot.is_layout_edge(house.SIDES[i]) { 0xc4402d } else { 0x2b2c2f })
         b.sheet(0.0, -0.13, 0.015, length, 0.26, line)
         b.sheet(0.0, -0.044, 0.023, length, 0.088, skin(0xfff7df))
         b.block(-0.087, -0.087, 0.01, 0.174, 0.174, 1.57, line)

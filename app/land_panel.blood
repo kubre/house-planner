@@ -25,11 +25,10 @@ fn shape_outline(index: u64, middle: house.Point, low: bool) -> Vec<house.Point>
 fn Ui.shape_tile(mut ui: Ui, r: house.Rect, index: u64, active: bool) {
     let hover = ui.hovers(r)
     let low = r.h < 65.0
-    ui.fill(r, if active { ACCENT_LIGHT } else if hover { BACKGROUND } else { PAPER }, 3.0)
-    ui.frame(r, if active || hover { ACCENT } else { EDGE }, if active { 1.5 } else { 1.0 }, 3.0)
+    ui.plate(r, active)
     let points = shape_outline(index, house.point(r.mid_x(), r.y + (r.h - 20.0) * 0.5), low)
-    ui.polygon(points, if active { canvas.rgb(0x9accd1) } else { canvas.rgb(0xd4e1e6) })
-    ui.polygon_edge(points, if active { ACCENT } else { canvas.rgb(0x5c7681) }, 1.65)
+    ui.polygon(points, if active { ACCENT.fade(0.35) } else { MUTED.fade(0.22) })
+    ui.polygon_edge(points, if active { ACCENT } else { MUTED }, 1.65)
     ui.words(LAND_SHAPES[index], r.mid_x(), r.bottom() - (if low { 12.0 } else { 16.0 }), Words { size: 13.0, color: if active { ACCENT } else { INK }, bold: true, align: 0.5 })
     ui.target(r, .Land(shape_action(index)))
 }
@@ -64,7 +63,7 @@ fn App.area_choices(app: App, mut ui: Ui, r: house.Rect, amounts: [f64]) {
 pub fn App.flat_page(app: App, mut ui: Ui, mut c: Column) {
     let plan = app.design.plan
     let plot = plan.plot
-    ui.title(c, "Flat size")
+    ui.title(c, "Apartment size")
     app.unit_switch(mut ui, c)
     c.skip(68.0)
     let sizes = c.take(42.0, 8.0)
@@ -73,7 +72,7 @@ pub fn App.flat_page(app: App, mut ui: Ui, mut c: Column) {
     app.field(mut ui, sizes.cell(2, 3, 8.0), .Area, house.number_text(app.value(.Area), 2), FieldLook { title: "Area", unit: area_unit(plan.metric), size: 18.0 })
     app.area_choices(mut ui, c.take(30.0, 16.0), if plan.metric { [40.0, 60.0, 85.0, 110.0] } else { [450.0, 650.0, 900.0, 1200.0] })
     ui.divide(mut c, 21.0)
-    ui.heading("SHAPE", c.x, c.y)
+    ui.heading("Shape", c.x, c.y)
     if plot.shape == .Corner { ui.button(house.rect(c.right() - 143.0, c.y - 15.0, 143.0, 30.0), .Land(next_corner(plot)), Button { title: "Move corner", icon: .Some(.Rotate), look: .Plain, active: true }) }
     c.skip(21.0)
     ui.shape_tiles(mut c, plot, 54.0)
@@ -84,10 +83,10 @@ pub fn App.flat_page(app: App, mut ui: Ui, mut c: Column) {
     }
     ui.divide(mut c, 21.0)
     let order = [house.Side.Back, .Left, .Right, .Front]
-    ui.heading("MAIN DOOR SIDE", c.x, c.y)
+    ui.heading("Main door side", c.x, c.y)
     c.skip(17.0)
     ui.choices(c.take(34.0, 26.0), [Choice { title: side.title(), action: .Land(.FlatEntrance(side)), active: plot.on_road(side) } for side in order])
-    ui.heading("SHARED WALLS", c.x, c.y)
+    ui.heading("Shared walls", c.x, c.y)
     ui.words("No windows here", c.right(), c.y, Words { size: 12.5, color: MUTED, align: 1.0 })
     c.skip(17.0)
     ui.choices(c.take(34.0, 15.0), [Choice { title: side.title(), action: .Land(.FlatWall(side)), active: plot.meets(side, .Neighbour), enabled: !plot.on_road(side) } for side in order])
@@ -109,7 +108,7 @@ fn Ui.proportion_slider(mut ui: Ui, r: house.Rect, plot: house.Plot) {
     let at = r.x + r.w * proportion_share(plot)
     ui.fill(house.rect(r.x, y - 3.0, r.w, 6.0), EDGE, 3.0)
     ui.fill(house.rect(r.x, y - 3.0, at - r.x, 6.0), ACCENT, 3.0)
-    ui.dot(house.point(at, y), 8.0, PAPER)
+    ui.dot(house.point(at, y), 8.0, SURFACE)
     ui.ring(house.point(at, y), 7.5, ACCENT, 2.5)
     ui.target(r, .Land(.DragProportions))
 }
@@ -133,12 +132,11 @@ pub fn App.land_page(app: App, mut ui: Ui, mut c: Column) {
     app.area_field(mut ui, c.take(42.0, 7.0))
     app.area_choices(mut ui, c.take(30.0, 16.0), plot_areas(plan))
     ui.divide(mut c, 21.0)
-    ui.heading("LAND SHAPE", c.x, c.y)
+    ui.heading("Land shape", c.x, c.y)
     if plot.shape == .Corner {
         ui.button(house.rect(c.right() - 143.0, c.y - 15.0, 143.0, 30.0), .Land(next_corner(plot)), Button { title: "Move corner", icon: .Some(.Rotate), look: .Plain, active: true })
     } else {
-        ui.icon(.Lock, house.point(c.right() - 86.0, c.y), ACCENT, 15.0)
-        ui.words("Area fixed", c.right(), c.y, Words { size: 13.0, color: ACCENT, bold: true, align: 1.0 })
+        ui.words("Same area", c.right(), c.y, Words { size: 13.0, color: MUTED, align: 1.0 })
     }
     c.skip(22.0)
     ui.shape_tiles(mut c, plot, if height < 748.0 { 54.0 } else { 60.0 })

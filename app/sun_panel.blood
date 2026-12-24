@@ -1,6 +1,6 @@
 namespace app
 
-const SUN_PATH: canvas.Color = canvas.Color { argb: 0xffd09235 }
+const SUN_PATH: Tint = pair(0xd09235, 0xe8ab4f)
 const DAY_TIMES: [(str, i32); 4] = [("8 am", 480), ("Noon", 720), ("3 pm", 900), ("5 pm", 1020)]
 const SEASONS: [(str, i32); 4] = [("Mar", 80), ("Jun", 172), ("Sep", 266), ("Dec", 355)]
 
@@ -12,14 +12,14 @@ fn sun_mark(center: house.Point, radius: f64, sun: house.Sun) -> house.Point {
 fn Ui.draw_sun_path(mut ui: Ui, r: house.Rect, study: house.SunStudy) {
     let radius = ((r.h - 32.0) * 0.5).min(60.0)
     let center = house.point(r.x + radius + 17.0, r.mid_y())
-    ui.fill(r, canvas.rgb(0xf4f7f7), 4.0)
-    for i in 1..4u64 { ui.ring(center, radius * i.to_f64() / 3.0, canvas.rgb(0xbdccce)) }
+    ui.fill(r, CONTROL, 12.0)
+    for i in 1..4u64 { ui.ring(center, radius * i.to_f64() / 3.0, pair(0xc6c9cd, 0x4a4b4f)) }
     let names: [str; 4] = ["N", "E", "S", "W"]
     for i in 0..4u64 {
         let way = (study.north / 180.0 + i.to_f64() * 0.5) * std.f64.PI
-        ui.line(center, around(center, way, radius), canvas.rgb(0xb9cacb))
+        ui.line(center, around(center, way, radius), pair(0xc6c9cd, 0x4a4b4f))
         let letter = around(center, way, radius + 9.0)
-        ui.words(names[i], letter.x, letter.y, Words { size: 11.5, color: if i == 0 { ACCENT } else { MUTED }, bold: true, align: 0.5 })
+        ui.words(names[i], letter.x, letter.y, Words { exact: true, size: 11.5, color: if i == 0 { ACCENT } else { MUTED }, bold: true, align: 0.5 })
     }
     let last: Option<house.Point> = .None
     for i in 0..97i32 {
@@ -31,7 +31,7 @@ fn Ui.draw_sun_path(mut ui: Ui, r: house.Rect, study: house.SunStudy) {
         let here = sun_mark(center, radius, sun)
         if last is .Some(before) { ui.line(before, here, SUN_PATH, 1.8) }
         if i % 12 == 0 {
-            ui.dot(here, 2.65, canvas.rgb(0xa16d1e))
+            ui.dot(here, 2.65, pair(0xa16d1e, 0xe8ab4f))
             ui.target(house.Rect.around(here, 14.0, 14.0), .Site(.Time(i * 15 % DAY_MINUTES)), "Choose this solar time")
         }
         last = .Some(here)
@@ -42,10 +42,10 @@ fn Ui.draw_sun_path(mut ui: Ui, r: house.Rect, study: house.SunStudy) {
     ui.words(clock_text(study.minutes), x, center.y - 25.0, Words { size: 21.0, bold: true, fit })
     if sun.elevation <= 0.0 { return ui.words("Below horizon", x, center.y + 6.0, Words { size: 12.5, color: MUTED, bold: true, fit }) }
     let now = sun_mark(center, radius, sun)
-    ui.line(center, now, canvas.rgb(0xab7921), 1.5)
-    ui.dot(now, 6.8, PAPER)
-    ui.dot(now, 5.2, canvas.rgb(0xf1b234))
-    ui.ring(now, 5.2, canvas.rgb(0xb07024), 1.2)
+    ui.line(center, now, pair(0xab7921, 0xe8ab4f), 1.5)
+    ui.dot(now, 6.8, SURFACE)
+    ui.dot(now, 5.2, same(0xf1b234))
+    ui.ring(now, 5.2, same(0xb07024), 1.2)
     ui.words("Bearing  ${std.text.fmt_f64_fixed(sun.azimuth * 180.0 / std.f64.PI, 0)}°", x, center.y + 2.0, Words { size: 12.5, fit })
     ui.words("Altitude  ${std.text.fmt_f64_fixed(sun.elevation * 180.0 / std.f64.PI, 1)}°", x, center.y + 23.0, Words { size: 12.5, color: MUTED, fit })
 }
@@ -53,19 +53,19 @@ fn Ui.draw_sun_path(mut ui: Ui, r: house.Rect, study: house.SunStudy) {
 fn App.sun_rows(app: App, mut ui: Ui, mut c: Column, height: f64, last: f64) {
     let sun = app.design.plan.plot.sun
     app.site_row(mut ui, c.take(height, 5.0), .Time)
-    ui.choices(c.take(height, 5.0), [Choice { title: time.0.clone(), action: .Site(.Time(time.1)), active: sun.minutes == time.1 } for time in DAY_TIMES], 5.0)
+    ui.choices(c.take(height, 5.0), [Choice { title: time.0.clone(), action: .Site(.Time(time.1)), active: sun.minutes == time.1 } for time in DAY_TIMES])
     app.site_row(mut ui, c.take(height, 5.0), .Day, "Date")
-    ui.choices(c.take(height, 5.0), [Choice { title: season.0.clone(), action: .Site(.Day(season.1)), active: sun.day == season.1 } for season in SEASONS], 5.0)
+    ui.choices(c.take(height, 5.0), [Choice { title: season.0.clone(), action: .Site(.Day(season.1)), active: sun.day == season.1 } for season in SEASONS])
     c.skip(7.0)
     ui.divide(mut c, 9.0)
     app.site_row(mut ui, c.take(height, 5.0), .North, if sun.north_set { "" } else { "Set north" })
-    ui.choices(c.take(height, 5.0), [Choice { title: side.title(), action: .Site(.North(side.index().to_i32() * 90)), active: sun.north_set && sun.north == side.index().to_f64() * 90.0, tip: "Point north towards this side" } for side in house.SIDES], 5.0)
+    ui.choices(c.take(height, 5.0), [Choice { title: side.title(), action: .Site(.North(side.index().to_i32() * 90)), active: sun.north_set && sun.north == side.index().to_f64() * 90.0, tip: "Point north towards this side" } for side in house.SIDES])
     app.site_row(mut ui, c.take(height, 5.0), .Latitude)
     let south = is_south(sun)
     ui.choices(c.take(height, 5.0), [
         Choice { title: "North latitude", action: .Site(.Latitude { south: false }), active: !south }
         Choice { title: "South latitude", action: .Site(.Latitude { south: true }), active: south }
-    ], 5.0)
+    ])
     if c.y + 30.0 >= last { return }
     ui.words(if sun.north_set { "North turns clockwise from the top." } else { "Preview assumes north is at the top." }, c.x, c.y + 8.0, Words { size: 12.3, color: MUTED, fit: c.w })
     ui.words("12:00 is solar noon. Clock time can differ.", c.x, c.y + 27.0, Words { size: 12.3, color: MUTED, fit: c.w })

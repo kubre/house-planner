@@ -1,6 +1,6 @@
 namespace drawings
 
-const OVERHANG: f64 = 0.62
+const OVERHANG: f64 = house.ROOF_OVERHANG
 
 struct Roof {
     form: house.RoofForm
@@ -11,17 +11,25 @@ struct Roof {
     covers: Vec<house.Rect> = []
 }
 
-fn Survey.roof(s: Survey) -> Roof {
+fn Survey.roof_over(s: Survey, level: i32, rooms: [house.Space]) -> Roof {
     let p = s.plan
-    let r = Roof { form: p.appearance.roof }
-    for room in p.spaces { if room.floor > r.top { r.top = room.floor } }
-    let rooms = [room.bounds for room in p.spaces if room.floor == r.top && room.is_enclosed()]
-    r.covers = [p.plot.around(b, OVERHANG) for b in rooms]
-    r.frame = enclosing(rooms)
-    r.height = (r.frame.shorter() * 0.19).min(6.2)
-    r.first = if r.form == .SingleSlope { p.plot.main_road.across() } else if r.frame.w < r.frame.h { .Right } else { .Back }
+    let r = Roof { form: p.appearance.roof, top: level }
+    r.covers = [p.roof_cover(room) for room in rooms]
+    let walls = [room.bounds for room in rooms]
+    r.frame = enclosing(walls)
+    r.height = house.roof_height(r.frame)
+    r.first = if r.form == .SingleSlope { p.plot.main_road.across() } else { house.first_slope(r.frame) }
     r
 }
+
+fn Survey.roof(s: Survey) -> Roof {
+    let top: i32 = 0
+    for room in s.plan.spaces { if room.floor > top { top = room.floor } }
+    let rooms = [room.clone() for room in s.plan.spaces if room.floor == top && room.is_enclosed()]
+    s.roof_over(top, rooms)
+}
+
+fn Survey.pitched_below(s: Survey) -> Vec<Roof> { [Roof { form: r.form, top: r.floor, frame: r.frame, height: r.height, first: r.low, covers: [r.cover] } for r in s.lower_roofs] }
 
 fn Roof.is_pitched(r: Roof) -> bool { r.form != .Flat && !r.covers.is_empty() }
 fn Roof.base(r: Roof) -> f64 { floor_height(r.top + 1) }
@@ -144,4 +152,22 @@ fn top_of(profile: [house.Point]) -> f64 {
     let highest: f64 = 0.0
     for p in profile { highest = highest.max(p.y) }
     highest
+}
+
+const MASK_STRIPS: u64 = 48
+
+fn Roof.masks(r: Roof, profile: [house.Point], depth: f64) -> Vec<Face> {
+    let masks: Vec<Face> = []
+    for i in 1..profile.len() {
+        let a = profile[i - 1]
+        let b = profile[i]
+        for k in 0..MASK_STRIPS {
+            let middle = (k.to_f64() + 0.5) / MASK_STRIPS.to_f64()
+            let step = (b.x - a.x) / MASK_STRIPS.to_f64()
+            let height = a.y + (b.y - a.y) * middle
+            if step <= 0.0 || height <= 0.0 { continue }
+            masks.push(Face { area: upright_rect(house.span(a.x + step * k.to_f64(), a.x + step * (k + 1).to_f64()), r.base(), r.base() + height), depth })
+        }
+    }
+    masks
 }

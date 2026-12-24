@@ -2,6 +2,8 @@ namespace light
 
 const TILE_MARGIN: u64 = 16
 const HELPED_FIRST_STEP: u64 = 8
+const HELPED_PIXELS: f32 = 64_000.0
+const HELPED_SIZE: f32 = 0.75
 
 struct Coordinator {
     helpers: u64 = 0
@@ -61,21 +63,26 @@ fn tiles_of(width: u64, height: u64, count: u64) -> Vec<Tile> {
     tiles
 }
 
+fn Tile.enlarged(t: Tile, by: u64) -> Tile { Tile { x: t.x * by, y: t.y * by, width: t.width * by, height: t.height * by } }
+
 fn Tile.with_margin(t: Tile, whole: Tile) -> Tile {
     let x = t.x.saturating_sub(TILE_MARGIN)
     let y = t.y.saturating_sub(TILE_MARGIN)
     Tile { x, y, width: std.num.min(t.x + t.width + TILE_MARGIN, whole.width) - x, height: std.num.min(t.y + t.height + TILE_MARGIN, whole.height) - y }
 }
 
-fn Coordinator.send_look(mut c: Coordinator, view: View, limits: Limits, live: bool, now: u64) {
+fn Coordinator.send_look(mut c: Coordinator, view: View, limits: Limits, live: bool, moving_size: f32, now: u64) {
     let pixels = (view.width * view.height).to_f32()
     let by = (limits.pixels.to_f32() / pixels).sqrt().at_most(1.0)
     if live {
         by = by.at_most((LIVE_PIXELS / pixels).sqrt())
-        if c.took > 0.0 { c.step = std.num.clamp((c.step.to_f32() * (limits.live / c.took).sqrt().at_most(1.5)).round().to_u64(), 1, FULL_STEP) }
-        let least = ((limits.least / 2).to_f32() / pixels).sqrt() / by * FULL_STEP.to_f32()
+        if c.took > 0.0 {
+            let wanted = c.step.to_f32() * (limits.live / c.took).sqrt().at_most(1.5)
+            if (wanted - c.step.to_f32()).abs() > 1.0 { c.step = std.num.clamp(wanted.round().to_u64(), 1, FULL_STEP) }
+        }
+        let least = (HELPED_PIXELS / pixels).sqrt() / by * FULL_STEP.to_f32()
         c.step = std.num.max(c.step, std.num.min(least.ceil().to_u64(), FULL_STEP))
-        by *= c.step.to_f32() / FULL_STEP.to_f32()
+        by *= c.step.to_f32() / FULL_STEP.to_f32() * moving_size
     }
     let coarse = if live { LIVE_COARSE } else { 1 }
     let whole = Tile {
@@ -84,6 +91,7 @@ fn Coordinator.send_look(mut c: Coordinator, view: View, limits: Limits, live: b
         height: std.num.max((view.height.to_f32() * by / coarse.to_f32()).round().to_u64(), 1) * coarse
     }
     let camera = view.camera.sized(by)
+    let larger = if live { std.num.clamp((HELPED_SIZE / by).to_u64(), 1, 3) } else { 1 }
     c.frame += 1
     c.live = live
     c.sent = .Some(view)
@@ -94,14 +102,15 @@ fn Coordinator.send_look(mut c: Coordinator, view: View, limits: Limits, live: b
     c.passed = 0
     c.sent_at = now
     c.tiles = tiles_of(whole.width, whole.height, c.helpers)
-    c.next = Picture { width: whole.width, height: whole.height, pixels: Vec.filled(whole.width * whole.height, 0) }
+    c.next = Picture { width: whole.width * larger, height: whole.height * larger, pixels: Vec.filled(whole.width * whole.height * larger * larger, 0) }
     for i in 0..c.tiles.len() {
         let tile = c.tiles[i]
         let wide = tile.with_margin(whole)
         let look = Look {
-            frame: c.frame, live, inner: Tile { x: tile.x - wide.x, y: tile.y - wide.y, width: tile.width, height: tile.height }
+            frame: c.frame, live, passes: limits.passes, larger, exposure: c.exposure, first_block: wide.x / TILE + wide.y / TILE * BLOCKS_ACROSS, inner: Tile { x: tile.x - wide.x, y: tile.y - wide.y, width: tile.width, height: tile.height }.enlarged(larger)
             view: View { width: wide.width, height: wide.height, camera: Camera { offset_x: camera.offset_x - wide.x.to_f32(), offset_y: camera.offset_y - wide.y.to_f32(), ..camera } }
         }
+        c.tiles[i] = tile.enlarged(larger)
         c.order(.Look(look), [], .Some(i))
     }
 }
@@ -111,8 +120,10 @@ fn Renderer.direct(mut r: Renderer, now: u64) {
     if r.crew.sent != .Some(r.view) || r.crew.moved {
         if r.crew.live && r.crew.passed == 0 { return }
         r.changed = now
-        r.crew.send_look(r.view, r.limits, quick, now)
-    } else if r.crew.live && r.crew.passed > 0 && now >= r.changed + QUIET { r.crew.send_look(r.view, r.limits, false, now) }
+        r.renewed = false
+        r.held = 0
+        r.crew.send_look(r.view, r.limits, quick, r.moving_size(), now)
+    } else if r.crew.live && r.crew.passed > 0 && now >= r.changed + QUIET || r.takes_quality(r.crew.passed, r.crew.live) { r.crew.send_look(r.view, r.limits, false, 1.0, now) }
 }
 
 fn Renderer.advance_shared(mut r: Renderer, now: u64) -> Progress {
@@ -122,7 +133,7 @@ fn Renderer.advance_shared(mut r: Renderer, now: u64) -> Progress {
         r.front_view = r.crew.sent ?? r.view
     }
     r.direct(now)
-    let done = !r.crew.live && r.crew.passed >= r.limits.passes && r.crew.sent == .Some(r.view) && !r.crew.moved
+    let done = !r.crew.live && r.crew.passed >= r.limits.passes && !r.renewed && r.crew.sent == .Some(r.view) && !r.crew.moved
     let part = if r.crew.live { 0.0 } else { r.crew.passed.to_f32() / r.limits.passes.to_f32() }
     let settles = r.crew.live && r.crew.passed > 0
     let pause = if !settles { 1000.0 } else if now >= r.changed + QUIET { 0.0 } else { (r.changed + QUIET - now).to_f32() * 1e-6 }
@@ -140,7 +151,7 @@ fn Coordinator.put(mut c: Coordinator, tile: Tile, data: [u32]) {
 fn Coordinator.expose(mut c: Coordinator, round: Round, now: u64) {
     let reading = c.reading ?? return
     let before = c.exposure ?? Exposure { gain: 0.0, red: 1.0, green: 1.0, blue: 1.0 }
-    let change = if c.exposure is .None { 1.0 } else { 1.0 - ((now - c.exposed_at).to_f32() * -4e-9).exp() }
+    let change = if c.exposure is .None { 1.0 } else { exposure_change(now - c.exposed_at) }
     let balance = reading.balance(vec3(before.red, before.green, before.blue), change)
     let exposure = Exposure { gain: reading.exposure(before.gain, change), red: balance.x(), green: balance.y(), blue: balance.z() }
     c.exposure = .Some(exposure)
@@ -170,7 +181,7 @@ pub fn Renderer.receive(mut r: Renderer, helper: u64, message: Message) needs { 
             if r.crew.arrived < r.crew.helpers { return }
             r.crew.arrived = 0
             r.crew.passed = round.pass
-            r.crew.fresh = true
+            if round.pass >= r.held { r.crew.fresh = true }
             if r.crew.live { r.crew.took = (now - r.crew.sent_at).to_f32() * 1e-6 }
         }
     }

@@ -50,7 +50,7 @@ fn App.request_cover(mut app: App, kind: Option<FileKind>) {
     }
     let scope: ModelScope = if plan.plot.is_flat() { .Floor } else { .Street }
     let picture = model.Picture { scope: if plan.plot.is_flat() { .Floor { level: 0 } } else { .Street } }
-    let whole = house.rect(0.0, 0.0, drawings.PAGE_WIDTH, drawings.VIEW_HEIGHT)
+    let whole = house.rect(0.0, 0.0, drawings.paper_of(plan).page_width(), drawings.VIEW_HEIGHT)
     let camera = picture.camera(plan, facing_road(plan, scope), page_frame(whole, 65.0, 55.0, 76.0))
     app.export_view.still = .Some(app.still_of(PictureView { picture, camera, area: whole }, PAGE_DETAIL, kind, true))
 }

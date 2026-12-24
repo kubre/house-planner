@@ -14,7 +14,10 @@ pub struct Frame {
     pub height: f64
     pub clear: house.Rect
     pub around: bool = true
+    pub close: bool = false
 }
+
+const LEAST_FOCUS: f64 = 0.8
 
 pub fn Orbit.zoomed(o: Orbit, factor: f64, place: house.Point, frame: Frame) -> Orbit {
     let zoom = house.limit(o.zoom * factor, 0.45, 4.0)
@@ -151,7 +154,12 @@ pub fn Picture.camera(picture: Picture, p: house.Plan, orbit: Orbit, frame: Fram
     let high = if boxes.is_empty() { 0.0 } else { boxes[boxes.len() - 1].high }
     let o = Outline { center: area.center(), middle: (low + high) * 0.5, sine, cosine, rise, run }
     for b in boxes { o.include_box(b.bounds, b.low, b.high) }
-    if has_site {
+    let near = p.focus_area()
+    if has_site && frame.close && !picture.adjacent_plots && near.area() < land.area() * LEAST_FOCUS {
+        let road = if picture.scope is .Floor { .. } { 0.0 } else { p.plot.edge(p.plot.main_road).road_width }
+        let edge = near.line(p.plot.main_road)
+        o.include_box(near.with_line(p.plot.main_road, if p.plot.main_road is .Front | .Right { edge + road } else { edge - road }), 0.0, 0.0)
+    } else if has_site {
         for corner in p.plot.outline(.Land) { o.include(corner, 0.0) }
         let around = boxes.is_empty() || picture.adjacent_plots || (frame.around && !(picture.scope is .Floor { .. }))
         if around && !p.plot.is_flat() { o.include_surroundings(p.plot) }

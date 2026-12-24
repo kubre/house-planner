@@ -117,7 +117,7 @@ fn Plan.keeps_access(p: Plan, before: Plan, index: u64) -> bool {
     if !ground { return true }
     if p.front_entry() is .None && before.front_entry() is .Some(_) { return false }
     for i in 0..p.spaces.len() {
-        if p.spaces[i].kind != .Parking || p.spaces[i].floor != 0 { continue }
+        if !p.spaces[i].kind.holds_cars() || p.spaces[i].floor != 0 { continue }
         if p.driveway(p.spaces[i]) is .None && before.driveway(before.spaces[i]) is .Some(_) { return false }
     }
     true
@@ -380,7 +380,7 @@ pub fn Plan.turned_space(before: Plan, index: u64) -> Option<Plan> {
     let setup = before.spaces[index].decor.setup
     let r = before.spaces[index].bounds
     let turned = (before.spaces[index].facing() + 1) % 4
-    let car = kind == .Parking
+    let car = kind.holds_cars()
     let cars = (if setup == .Automatic { Setup.OneCar } else { setup }).traits()
     let narrow = cars.width.max(r.shorter().min(10.0))
     let deep = limit(r.longer(), cars.depth, 18.0)

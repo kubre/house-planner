@@ -23,6 +23,7 @@ fn Packer.mesh(mut p: Packer, mesh: Mesh) {
         p.count(f.paint.finish.index() | (f.paint.layer.index() << 8) | (if f.quad { 1u64 << 16 } else { 0 }))
         p.count(if f.paint.room is .Some(room) { room.to_u64() + 1 } else { 0 })
         p.count(if f.paint.shape is .Some(shape) { shape.to_u64() + 1 } else { 0 })
+        p.count(if f.paint.bend is .Some(bend) { bend.to_u64() + 1 } else { 0 })
     }
     p.count(mesh.curves.len())
     for c in mesh.curves {
@@ -32,6 +33,8 @@ fn Packer.mesh(mut p: Packer, mesh: Mesh) {
         p.number(c.lean_x)
         p.number(c.lean_y)
     }
+    p.count(mesh.bends.len())
+    for b in mesh.bends { for n in [b.a, b.b, b.c, b.d] { p.data.push(n.packed()) } }
     p.count(mesh.leaves.len())
     for l in mesh.leaves {
         p.place(l.center)
@@ -107,12 +110,14 @@ fn Unpacker.mesh(mut p: Unpacker) -> Mesh {
         let kind = p.count()
         let room = p.count()
         let shape = p.count()
+        let bend = p.count()
         mesh.faces.push(Face {
             corner, across, up, quad: kind >> 16 == 1
             paint: Paint {
                 colour, finish: Finish.of(kind & 255), layer: Layer.of((kind >> 8) & 255)
                 room: if room == 0 { .None } else { .Some((room - 1).to_u16()) }
                 shape: if shape == 0 { .None } else { .Some((shape - 1).to_u32()) }
+                bend: if bend == 0 { .None } else { .Some((bend - 1).to_u32()) }
             }
         })
     }
@@ -122,6 +127,12 @@ fn Unpacker.mesh(mut p: Unpacker) -> Mesh {
         let curvature = p.place()
         let lean_x = p.number()
         mesh.curves.push(Curve { center, core, curvature, lean_x, lean_y: p.number() })
+    }
+    for _ in 0..p.count() {
+        let a = unpacked(p.word())
+        let b = unpacked(p.word())
+        let c = unpacked(p.word())
+        mesh.bends.push(Bend { a, b, c, d: unpacked(p.word()) })
     }
     for _ in 0..p.count() {
         let center = p.place()
@@ -177,5 +188,6 @@ fn Unpacker.probe(mut p: Unpacker) -> Probe {
     for i in 0..6u64 { probe.reach[i] = p.number() }
     probe.sky = p.number()
     probe.weight = p.number()
+    probe.settle_lean()
     probe
 }

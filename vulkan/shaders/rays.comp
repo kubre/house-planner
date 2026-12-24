@@ -1,0 +1,671 @@
+#version 460
+#extension GL_EXT_ray_query : require
+#include "types.glsl"
+#include "math.glsl"
+#include "trace.glsl"
+#include "surface.glsl"
+#include "light.glsl"
+#include "picture.glsl"
+#include "contact.glsl"
+
+layout(set = 0, binding = 4, scalar) uniform Passes { Pass passes[16]; };
+
+bool withinHome(vec3 p, float margin) {
+    for (uint i = 0; i < v.rooms; ++i) {
+        Room r = v.roomRows.at[i];
+        if (r.enclosed != 0 && p.x > r.x - margin && p.y > r.y - margin && p.x < r.x + r.width + margin && p.y < r.y + r.depth + margin && p.z > r.base - margin && p.z < r.base + 10) return true;
+    }
+    return false;
+}
+
+bool throughShaft(vec3 from, vec3 along) {
+    if (v.shafts == 0 || along.z >= 0) return false;
+    vec3 p = from + along * ((v.floor - from.z) / along.z);
+    for (uint i = 0; i < v.shafts; ++i) {
+        vec4 s = v.shaftRows.at[i];
+        if (p.x > s.x && p.y > s.y && p.x < s.x + s.z && p.y < s.y + s.w) return true;
+    }
+    return false;
+}
+
+const float hazeStart = 80, hazeRate = 0.0009, outdoors = 0.17;
+
+vec3 skyColour(vec3 d) {
+    if (d.z < 0) return v.ground;
+    vec3 c = mix(v.horizon, v.zenith, sqrt(d.z));
+    if (has(night)) return c;
+    float g = max(dot(d, v.sun), 0.0);
+    return c + v.sunlight * (0.045 * g * g * g * g);
+}
+vec3 skyLight(vec3 d) {
+    vec3 c = skyColour(d);
+    return has(night) ? c : mix(c, vec3(1.04, 1, 0.95) * luminance(c), 0.6);
+}
+float studioShade(vec3 key, vec3 d) { float g = max(dot(d, key), 0.0); return 0.36 + 0.38 * d.z + 2.35 * g * g * g * g; }
+vec3 studioLight(vec3 key, vec3 d) { return v.tint * (d.z < 0 ? 0.38 : studioShade(key, d)); }
+vec3 around(vec3 key, vec3 d) { return has(studio) ? studioLight(key, d) : skyLight(d); }
+
+float star(vec3 d) {
+    float u = bearing(d.y, d.x) * 260, s = d.z * 330;
+    uint h = hash(whole(u), whole(s));
+    vec2 a = fract(vec2(u, s)) - 0.5;
+    return (h & 511) < 3 && dot(a, a) < 0.1 ? ((h >> 9) & 7) * 0.09 : 0;
+}
+
+vec3 hazeColour() { return v.horizon * (has(night) || has(sunset) ? vec3(0.62) : vec3(0.67, 0.64, 0.6)); }
+
+vec3 ridges(vec3 c, float angle, float slope) {
+    float glow = luminance(v.horizon);
+    const float tall[3] = float[](1, 0.62, 0.34), part[3] = float[](0.52, 0.34, 0.17);
+    const vec3 tones[3] = vec3[](vec3(0.42, 0.52, 0.62), vec3(0.29, 0.38, 0.38), vec3(0.19, 0.26, 0.19));
+    for (uint i = 0; i < 3; ++i) {
+        float a = angle + i * 1.34;
+        float ridge = (0.05 + 0.02 * cos(7 * a) + 0.012 * sin(21 * a) + 0.004 * sin(53 * a) + 0.002 * cos(137 * a)) * tall[i];
+        float cover = eased(-0.0009, 0.0009, ridge - slope);
+        if (cover == 0) continue;
+        vec3 haze = mix(tones[i] * glow, v.horizon, part[i]);
+        if (i == 2) haze *= 0.86 + 0.3 * layered(a * 160, slope * 420, 3);
+        c = mix(c, haze * 0.8, cover);
+    }
+    return mix(c, hazeColour(), exp(-90 * slope));
+}
+
+vec3 skyPicture(vec3 d, bool direct) {
+    if (d.z < 0) return mix(hazeColour(), v.ground * vec3(0.5, 0.62, 0.42), exp(min(hazeRate * (hazeStart + (v.eye.place.z - v.level) / d.z), 0.0)));
+    vec3 c = skyColour(d);
+    bool dark = has(night);
+    if (!dark && !has(sunset)) c *= mix(vec3(0.76, 0.88, 1), vec3(1), sqrt(d.z));
+    if (d.z > 0) {
+        float reach = 1.1 / (d.z + 0.11), x = d.x * reach + 7.3, y = d.y * reach + 2.1;
+        float density = layered(x, y, direct ? 6 : 3), cover = eased(0.5, 0.74, density) * eased(0.01, 0.2, d.z);
+        if (cover > 0) {
+            float toward = layered(x + v.sun.x * 0.22, y + v.sun.y * 0.22, direct ? 5 : 2), bright = unit(0.62 + 2.4 * (density - toward));
+            c = mix(c, v.sunlight * (0.2 * bright) + v.horizon * 0.62, cover * (dark ? 0.5 : 0.86));
+        }
+        float g = dot(d, v.sun);
+        if (dark) {
+            if (direct) c += vec3(0.5, 0.55, 0.7) * star(d);
+        } else if (g > 0.93) {
+            c += v.sunlight * (0.34 * exp(220 * log(g)));
+            if (direct && g > 0.99985) c += v.sunlight * 6;
+        }
+    }
+    float slope = d.z / sqrt(d.x * d.x + d.y * d.y + 1e-9);
+    return slope < 0.09 ? ridges(c, bearing(d.x, -d.y), slope) : c;
+}
+
+vec3 reflectedSky(vec3 d) { return has(studio) ? studioLight(v.key, d) : skyPicture(d, false); }
+
+uvec2 sourcesOf(uint room) { return room == nowhere ? uvec2(0, v.porch) : uvec2(v.roomRows.at[room].first, v.roomRows.at[room].count); }
+
+float weightOf(uint k, vec3 p, vec3 n) {
+    Source s = v.sources.at[k];
+    vec3 to = s.place - p;
+    float square = dot(to, to);
+    if (s.kind <= roomLamp) return max(dot(to, n) / sqrt(max(square, 1e-12)) + 0.12, 0.0) * s.power / (square + 0.6) * 0.8;
+    if (s.kind == openWindow) {
+        float size = 1 / sqrt(max(square, 1e-12)), facing = dot(to, s.outward) * size;
+        return (max(facing, 0.0) + 0.05) * max(dot(to, n) * size + min(s.span * size, 0.6), 0.0) * s.power / (square + 1) * v.horizon.y;
+    }
+    return square < 3000 && dot(to, n) > 0 ? s.power * 6 / (square + 0.4) : 0;
+}
+
+struct Choice { uint source; float share; };
+
+Choice choose(uvec2 list, vec3 p, vec3 n, float pick) {
+    uint count = min(list.y, 32u);
+    float total = 0;
+    for (uint i = 0; i < count; ++i) total += weightOf(list.x + i, p, n);
+    if (!(total > 0)) return Choice(0, 0);
+    float left = pick * total;
+    for (uint i = 0; i < count; ++i) {
+        float weight = weightOf(list.x + i, p, n);
+        if (i + 1 == count || left < weight) return Choice(list.x + i, weight > 0 ? total / weight : 0);
+        left -= weight;
+    }
+    return Choice(0, 0);
+}
+
+struct Beacon { vec3 along, power; float reach; uint skip; bool glossy; };
+
+Beacon beaconOf(uint k, vec3 p, vec2 u, float lift) {
+    Source s = v.sources.at[k];
+    Beacon dark = Beacon(vec3(0, 0, 1), vec3(0), 0, 0, true);
+    if (s.kind <= roomLamp) {
+        float radius = s.span * sqrt(u.x);
+        vec3 to = s.place + vec3(radius * cos(circle * u.y), radius * sin(circle * u.y), s.kind == ceilingLamp ? 0 : 0.3 * (lift - 0.5)) - p;
+        float square = max(dot(to, to), 1e-12), far = sqrt(square);
+        vec3 along = to / far;
+        float power = s.power / (square + 0.05) * (s.kind == ceilingLamp ? unit(along.z * 1.1) : 1);
+        return Beacon(along, s.outward * power, far - s.cut, canopyFace | glassFace | lampFace, true);
+    }
+    if (s.kind == openWindow) {
+        vec3 to = s.place + s.along * (2 * u.x - 1) + vec3(0, 0, s.rise * (2 * u.y - 1)) - p;
+        float square = max(dot(to, to), 1e-12);
+        vec3 along = to / sqrt(square);
+        float facing = dot(along, s.outward);
+        if (facing <= 0 || along.z <= -0.01) return dark;
+        return Beacon(along, skyLight(along) * (s.power * facing / (square + 0.25) * 0.88), 2000, canopyFace | glassFace | leafFace, false);
+    }
+    vec3 to = s.place - p;
+    float square = max(dot(to, to), 1e-12), far = sqrt(square);
+    if (square >= 3000) return dark;
+    return Beacon(to / far, s.outward * (s.power * 9 / (square + 0.4)), max(far - 0.5, 0.0), lampFace | glassFace, true);
+}
+
+bool reaches(Beacon b, vec3 p, vec3 n, uint skip) { return b.reach <= 0 || !blocked(nudge(p, n), b.along, b.reach, b.skip | skip); }
+
+float openness(vec3 p) {
+    Grid g = v.gridRows.at[0];
+    vec2 last = vec2(g.wide - 1, g.deep - 1), at = clamp((p.xy - g.start.xy) / g.step.xy, vec2(0), last), cell = max(min(floor(at), last - 1), 0), part = at - cell;
+    float sum = 0, total = 0;
+    for (uint k = 0; k < 4; ++k) {
+        uint i = g.first + (uint(cell.y) + (k >> 1)) * g.wide + uint(cell.x) + (k & 1);
+        float weight = ((k & 1) != 0 ? part.x : 1 - part.x) * ((k >> 1) != 0 ? part.y : 1 - part.y) * float(v.probes.at[i].weight);
+        sum += weight * float(v.probes.at[i].sky);
+        total += weight;
+    }
+    return total > 0 ? sum / total : 0;
+}
+
+vec3 nightGlow(uint finish) {
+    if (!has(night)) return vec3(0);
+    return finish == Window ? vec3(0.294, 0.1793, 0.0794) : finish == Frosted ? vec3(0.24, 0.168, 0.0912) : vec3(0);
+}
+
+vec3 bounced(vec3 from, vec3 along, Hit hit, uint skip) {
+    Skin skin = v.skins.at[hit.face];
+    uint finish = skin.paint >> 24;
+    if (finish == Lamp) return vec3(0);
+    vec3 p = from + along * hit.distance, n = skin.normal;
+    if (dot(n, along) > 0) n = -n;
+    vec3 arriving = has(lit) ? stored(p, n, skin.link & 0xfff) : vec3(0);
+    float slope = dot(n, v.sun);
+    if (has(sunny) && slope > 0 && !blocked(nudge(p, n), v.sun, 2000, (skip & shaftFace) | glassFace)) arriving += v.sunlight * (slope * inversePi);
+    vec3 light = nightGlow(finish) + skin.tone * arriving;
+    float value = luminance(light), most = has(night) ? 3 : has(ceilings) ? 4 : 9;
+    return value > most ? light * (most / value) : light;
+}
+
+vec3 openSky(vec3 d, uint room) {
+    if (room == nowhere || v.roomRows.at[room].portal == 0) return around(v.key, d);
+    return d.z > 0 ? vec3(0) : v.ground;
+}
+
+vec3 axis(uint k) { vec3 a = vec3(0); a[k >> 1] = (k & 1) != 0 ? -1 : 1; return a; }
+
+vec3 directLight(vec3 p, vec3 n, uint room, float pick, vec2 u) {
+    Choice c = choose(sourcesOf(room), p, n, pick);
+    if (c.share <= 0) return vec3(0);
+    Beacon b = beaconOf(c.source, p, u, pick);
+    float slope = dot(b.along, n);
+    if (slope <= 0 || luminance(b.power) <= 0 || !reaches(b, p, n, shaftFace)) return vec3(0);
+    return b.power * (slope * c.share * inversePi);
+}
+
+void bakeProbe(uint index) {
+    uint grid = 0;
+    while (grid + 1 < v.grids && index >= v.gridRows.at[grid].first + v.gridRows.at[grid].wide * v.gridRows.at[grid].deep * v.gridRows.at[grid].high) ++grid;
+    Grid g = v.gridRows.at[grid];
+    uint i = index - g.first, room = grid == 0 ? nowhere : grid - 1, skip = shaftFace | canopyFace | clearFaces;
+    vec3 p = g.start + g.step * vec3(i % g.wide, i / g.wide % g.deep, i / (g.wide * g.deep)), light[6];
+    float reach[6];
+    bool confined = grid == 0 && roomAt(p, nowhere) != nowhere, tight = true;
+    for (uint k = 0; k < 6; ++k) {
+        light[k] = vec3(0);
+        reach[k] = nearest(p, axis(k), 100, skip).distance;
+        if (reach[k] > 3.2) tight = false;
+    }
+    for (uint k = 0; k < 6; k += 2) if (reach[k] + reach[k + 1] < 1) confined = true;
+    float distances = 0, sky = 0, count = t.count;
+    for (uint j = 0; j < t.count; ++j) {
+        float rise = 1 - (2 * j + 1) / count, level = sqrt(1 - rise * rise), turn = j * 2.3999632 + t.step;
+        vec3 d = vec3(level * cos(turn), level * sin(turn), rise), arriving;
+        Hit hit = nearest(p, d, 2000, skip);
+        if (hit.face == nothing) {
+            arriving = openSky(d, room);
+            if (rise > 0) sky += 4 * rise * (v.rooms > 0 ? studioShade(v.key, d) / 1.245 : 1);
+        } else {
+            arriving = bounced(p, d, hit, skip);
+            if (!has(lit)) {
+                Skin skin = v.skins.at[hit.face];
+                vec3 n = dot(skin.normal, d) > 0 ? -skin.normal : skin.normal;
+                vec2 s = chance(j, 5);
+                arriving += skin.tone * directLight(p + d * hit.distance, n, skin.link & 0xfff, s.x, vec2(s.y, chance(j, 6).x));
+            }
+        }
+        distances += min(hit.distance, 4.0);
+        for (uint k = 0; k < 3; ++k) light[k * 2 + (d[k] > 0 ? 0 : 1)] += arriving * (abs(d[k]) * 4 / count);
+    }
+    uvec2 list = sourcesOf(room);
+    uint tries = t.count / 12;
+    for (uint s = 0; s < min(list.y, 32u); ++s) {
+        for (uint j = 0; j < tries; ++j) {
+            Beacon b = beaconOf(list.x + s, p, chance(j, 7 + s), (j + 0.5) / tries);
+            if (luminance(b.power) <= 0 || !reaches(b, p, b.along, shaftFace)) continue;
+            for (uint k = 0; k < 3; ++k) light[k * 2 + (b.along[k] > 0 ? 0 : 1)] += b.power * (abs(b.along[k]) * inversePi / tries);
+        }
+    }
+    Probes to = Probes(t.to);
+    for (uint k = 0; k < 6; ++k) {
+        to.at[index].light[k] = f16vec3(light[k]);
+        to.at[index].reach[k] = float16_t(reach[k]);
+    }
+    vec3 high = vec3(luminance(light[0]), luminance(light[2]), luminance(light[4])), low = vec3(luminance(light[1]), luminance(light[3]), luminance(light[5]));
+    to.at[index].lean = f16vec4(vec4((high - low) * 0.5, dot(high + low, vec3(1.0 / 6))));
+    to.at[index].sky = float16_t(sky / count);
+    to.at[index].weight = float16_t(confined || tight || distances / count < 1 ? 0.004 : 1.0);
+}
+
+void store(uint i, Pixel x, bool first) {
+    if (live) {
+        bool glossy = most3(x.shine.xyz) > 0, open = most3(x.open.xyz) > 0;
+        setLiveWord(0, i, joined(x.sharp.xyz));
+        setLiveWord(1, i, joined(x.cover.xyz));
+        setLiveWord(2, i, uint(x.sharp.w) | uint(x.cover.w) << 2 | uint(glossy) << 4 | uint(open) << 5 | uint(min(x.open.w, 3.0) * 170 + 0.5) << 6 | (x.beyond > 0 && !glossy ? 0x8000 : 0) | (packHalf2x16(vec2(x.place.w)) & 0xffff) << 16);
+        if (glossy) setLiveWord(3, i, joined(x.shine.xyz));
+        else if (x.beyond > 0) setLiveWord(3, i, floatBitsToUint(x.beyond));
+        if (open) setLiveWord(4, i, joined(x.open.xyz));
+        if (!first) v.leans.at[i] = x.lean;
+        else {
+            v.normals.at[i] = packedNormal(x.normal);
+            if (x.place.w > 0) Places(v.places).at[i] = x.place.xyz;
+        }
+        return;
+    }
+    uint n = pixelCount();
+    v.planes.at[i] = x.sharp;
+    v.planes.at[n + i] = x.cover;
+    v.planes.at[2 * n + i] = x.soft;
+    v.planes.at[3 * n + i] = x.gloss;
+    v.planes.at[4 * n + i] = x.shine;
+    v.planes.at[5 * n + i] = x.open;
+    v.leans.at[i] = x.lean;
+    if (!first) return;
+    v.places.at[i] = x.place;
+    v.normals.at[i] = packedNormal(x.normal);
+}
+
+struct Moment { bool first, picked; uint cell; vec2 gather, light, pick, sun; };
+
+vec3 sunAt(vec2 u, float spread) { return normalize(v.sun + disc(basis(v.sun), spread * sqrt(u.x), u.y)); }
+
+struct Memory { vec4 soft, gloss; float contact; };
+
+Memory remembered(vec3 place, vec3 n) {
+    Memory none = Memory(vec4(0), vec4(0), 0);
+    if (v.most == 0) return none;
+    vec3 q = place - v.past.place;
+    bool wide = has(pastFan);
+    float sine = v.past.sine, cosine = v.past.cosine, rise = v.past.rise, run = v.past.run;
+    float side = wide ? sine : -sine, along = wide ? q.x * sine - q.y * cosine : q.x * sine + q.y * cosine, far = along * run + q.z * rise;
+    if (wide && far < 0.01) return none;
+    float scale = wide ? v.past.scale / far : v.past.scale;
+    vec2 p = vec2(q.x * cosine + q.y * side, along * rise - q.z * run) * scale + v.past.offset + 0.5;
+    if (!(all(greaterThanEqual(p, vec2(0))) && all(lessThan(p, vec2(v.past.size) + 1)))) return none;
+    uvec2 at = uvec2(p);
+    vec2 part = p - vec2(at);
+    float cell = (wide ? length(q) : 1) / v.past.scale + 0.01, total = 0, contact = 0;
+    vec4 sum = vec4(0), gloss = vec4(0);
+    for (uint k = 0; k < 4; ++k) {
+        uvec2 u = at + uvec2(k & 1, k >> 1);
+        if (any(equal(u, uvec2(0))) || any(greaterThan(u, v.past.size))) continue;
+        uint i = (u.y - 1) * v.past.size.x + u.x - 1;
+        vec4 light = vec4(v.trails.at[i].light);
+        if (light.w < 0 || dot(unpackedNormal(v.trails.at[i].normal), n) < 0.9 || abs(dot(v.trails.at[i].place - place, n)) > cell) continue;
+        float share = ((k & 1) != 0 ? part.x : 1 - part.x) * ((k >> 1) != 0 ? part.y : 1 - part.y);
+        sum += light * share;
+        vec4 mirrored = vec4(v.trails.at[i].gloss);
+        if (mirrored.w > 0) gloss += vec4(mirrored.xyz, 1) * share;
+        contact += abs(mirrored.w) * share;
+        total += share;
+    }
+    if (total < 0.05 || sum.w <= 0) return none;
+    vec4 light = sum / total;
+    float weight = min(light.w, v.most);
+    return Memory(vec4(light.xyz * (live ? weight : weight * contact / total), weight), gloss.w > 0 ? vec4(gloss.xyz * (weight / gloss.w), weight) : vec4(0), contact / total);
+}
+
+struct Spot { vec3 p, geometric, view; float facing; Surface m; uint room; bool lamp; uint skip; vec3 through, light; float travelled; };
+
+const float relievedShare = 1.6, clearRough = 0.105;
+
+float leafSlope(float slope) { return slope > 0 ? 0.25 + 0.75 * slope : 0.25 - 0.3 * slope; }
+
+vec4 lampLight(Spot a, Moment c) {
+    Choice choice = choose(sourcesOf(a.room), a.p, a.m.plain, c.pick.x);
+    if (choice.share <= 0) return vec4(0);
+    Beacon b = beaconOf(choice.source, a.p, c.light, c.gather.x);
+    float slope = dot(b.along, a.m.plain);
+    if (a.m.body == LeafBody) slope = leafSlope(slope);
+    if (slope <= 0 || luminance(b.power) <= 0 || dot(b.along, a.geometric) <= 0 || !reaches(b, a.p, a.geometric, a.skip)) return vec4(0);
+    bool metal = a.m.body == MetalBody;
+    float gloss = b.glossy && a.m.rough > 0.09 && (a.m.shine > 0 || metal) ? 3.1415927 * specular(a.view, b.along, a.m.plain, a.m.rough, metal ? 0.9 : a.m.shine) : 0;
+    return vec4(b.power * (slope * inversePi * choice.share), gloss);
+}
+
+vec3 arrivingAt(vec3 from, vec3 d, uint room, uint skip, bool mirrored) {
+    Hit hit = nearest(from, d, 2000, skip);
+    return hit.face == nothing ? mirrored ? reflectedSky(d) : openSky(d, room) : bounced(from, d, hit, skip);
+}
+
+vec3 mirrorImage(vec3 from, vec3 d, uint skip, out float far) {
+    Hit hit = nearest(from, d, 400, skip);
+    far = hit.face == nothing ? 4000 : hit.distance;
+    if (hit.face == nothing) return reflectedSky(d);
+    uint paint = v.skins.at[hit.face].paint;
+    return paint >> 24 == Lamp ? linear(paint) * vec3(2.6, 2.1, 1.5) : bounced(from, d, hit, skip);
+}
+
+vec3 glance(vec3 from, vec3 d, uint skip) {
+    Hit hit = nearest(from, d, 300, skip | canopyFace | clearFaces);
+    if (hit.face != nothing) return linear(v.skins.at[hit.face].paint) * (has(ceilings) ? 0.3 : 0.8);
+    return has(ceilings) || v.rooms > 0 ? around(v.ownKey, d) : skyPicture(d, false);
+}
+
+void backdrop(Moment s, inout Pixel x, vec3 from, vec3 d, uint bounce, vec3 through, vec3 light, uint skip) {
+    bool wide = has(fan);
+    if (s.first) {
+        x.normal = wide ? vec3(0) : vec3(0, 0, -1);
+        x.place = vec4(0, 0, 0, -1);
+    }
+    x.sharp.w += 1;
+    if (wide) {
+        vec3 c = skyPicture(d, bounce == 0);
+        if (bounce == 0) c *= has(night) ? 0.3 : has(sunset) ? 0.72 : 1;
+        if (has(indoors)) c *= outdoors;
+        x.open.xyz += light + through * c;
+        x.cover.w += 1;
+        return;
+    }
+    float shade = 1;
+    if (bounce == 0 && skip != 0 && d.z < 0 && (s.picked || !s.first)) {
+        vec3 p = from + d * ((v.level - from.z) / d.z), above = p + vec3(0, 0, 0.002), sun = v.sun;
+        bool bright = has(sunny) && v.rooms == 0;
+        uint ignored = shaftFace | canopyFace;
+        if (!live && !s.first) {
+            if (bright) sun = sunAt(s.sun, 0.02);
+            vec3 up = hemisphere(vec3(0, 0, 1), s.gather);
+            shade = blocked(above, up, 400, ignored) ? 0.12 : v.rooms > 0 ? studioShade(v.ownKey, up) / 1.245 : 1;
+        } else {
+            Grid g = v.gridRows.at[0];
+            vec2 low = g.start.xy, high = low + g.step.xy * vec2(g.wide - 1, g.deep - 1), away = max(low - p.xy, p.xy - high);
+            float fade = 1 - unit(max(away.x, away.y) / 24);
+            shade = 1 - (1 - unit(openness(p))) * fade * fade * 0.88;
+        }
+        if (bright) shade = 0.5 * shade + (blocked(above, sun, 2000, ignored) ? 0 : 0.5);
+    }
+    x.open.w += shade;
+}
+
+float expect(Spot a, bool glossy, bool first, vec2 u, inout vec4 soft, inout vec4 gloss) {
+    vec3 n = a.m.plain, mirrored = glossyDirection(a.view, n, a.m.rough, u);
+    Memory kept = Memory(vec4(0), vec4(0), 0);
+    if (soft.w == 0) {
+        if (first) kept = remembered(a.p, n);
+        soft = kept.soft.w > 0 ? kept.soft : vec4(stored(a.p, n, a.room) * v.prior, v.prior);
+    }
+    if (glossy && gloss.w == 0) {
+        bool above = dot(mirrored, a.geometric) > 0;
+        float far;
+        vec3 seen = above ? mirrorImage(nudge(a.p, a.geometric), mirrored, canopyFace | clearFaces | a.skip, far) : stored(a.p, above ? mirrored : n, a.room);
+        gloss = kept.gloss.w > 0 ? kept.gloss + vec4(seen, 1) : vec4(seen * v.prior, v.prior);
+    }
+    return kept.contact;
+}
+
+void gather(Moment s, Spot a, bool glossy, float reflected, inout vec4 soft, inout vec4 gloss) {
+    vec3 n = a.m.plain, outside = nudge(a.p, a.geometric);
+    uint skip = canopyFace | clearFaces | a.skip;
+    float odds = a.m.body == MetalBody ? 1 : glossy ? clamp(reflected, 0.12, 0.85) : 0;
+    vec4 lamp = lampLight(a, s);
+    bool diffuse = s.pick.y >= odds;
+    if (!diffuse && !glossy) return;
+    vec3 d = diffuse ? hemisphere(n, s.gather) : glossyDirection(a.view, n, a.m.rough, s.gather), light = diffuse ? lamp.xyz : lamp.xyz * (lamp.w / max(reflected, 0.02));
+    bool up = dot(d, a.geometric) > 0;
+    if (up || (diffuse && a.m.body == LeafBody)) light += arrivingAt(up ? outside : nudge(a.p, -a.geometric), d, a.room, skip, !diffuse);
+    if (diffuse) soft += vec4(light, 1);
+    else gloss += vec4(light, 1);
+}
+
+void lightUp(Moment s, inout Pixel x, Spot a, vec2 lean) {
+    Surface m = a.m;
+    vec3 n = m.normal, through = a.through;
+    bool metal = m.body == MetalBody;
+    float dim = has(indoors) && (a.room == nowhere || v.roomRows.at[a.room].enclosed == 0) && !withinHome(a.p, 0.9) ? outdoors : 1;
+    float reflected = metal ? 1 : m.shine > 0 ? fresnel(m.shine, max(1 - m.rough, m.shine), a.facing) : 0;
+    vec3 tint = metal ? through * m.colour : through, extra = a.light + through * m.glow;
+    vec3 matte = metal || a.lamp ? vec3(0) : through * m.colour * ((1 - reflected) * dim);
+    bool crisp = m.rough < clearRough, plain = m.rough > 0.4 && !metal, glossy = !crisp && !plain && reflected > 0;
+    if (plain) matte += tint * (reflected * dim);
+    vec3 softened = matte;
+    float sheen = 1;
+    if (m.raised) {
+        vec4 way = leaning(a.p + m.plain * 0.3, a.room);
+        float level = 0.3 * way.w + 1e-6;
+        vec3 before = reflect(-a.view, m.plain);
+        matte *= m.hollow;
+        softened = matte * clamp(1 + relievedShare * dot(way.xyz, n - m.plain) / max(way.w + dot(way.xyz, m.plain), level), 0.5, 1.6);
+        sheen = clamp(1 + relievedShare * 1.5 * dot(way.xyz, reflect(-a.view, n) - before) / max(way.w + 1.5 * dot(way.xyz, before), level), 0.4, 1.8);
+    }
+    x.cover += vec4(softened, 1);
+    if (glossy && !a.lamp) x.shine.xyz += tint * (reflected * dim * sheen);
+    bool agrees = true;
+    if (s.first) {
+        x.normal = m.plain;
+        x.place = vec4(a.p, a.travelled);
+        if (live && s.picked) {
+            uint material = a.room | uint(m.rough * 255 + 0.5) << 12 | m.body << 20 | uint(glossy) << 24 | uint(a.lamp) << 25 | uint(a.skip != 0) << 26, at = pixelCount() * 8 + s.cell * 4;
+            Words records = Words(v.planes);
+            records.at[at] = packedNormal(a.geometric);
+            records.at[at + 1] = packedNormal(a.view);
+            records.at[at + 2] = material;
+            records.at[at + 3] = packUnorm2x16(vec2(reflected, m.shine));
+        }
+    } else if (x.place.w > 0) {
+        float cell = (has(fan) ? a.travelled : 1) / v.eye.scale;
+        agrees = abs(dot(a.p - x.place.xyz, x.normal)) < cell + 0.01 && dot(a.geometric, x.normal) > 0.5;
+        if (!agrees) x.lean += 1u << (abs(lean.x) > abs(lean.y) ? (lean.x < 0 ? 0 : 8) : lean.y < 0 ? 16 : 24);
+    }
+    x.sharp.w += 1;
+    if (a.lamp) {
+        x.sharp.xyz += extra * dim;
+        return;
+    }
+    vec3 outside = nudge(a.p, a.geometric);
+    if (crisp && reflected > 0) {
+        vec3 mirrored = !live && m.rough > 0.05 ? glossyDirection(a.view, n, m.rough, s.gather * vec2(0.2, 1)) : reflect(-a.view, n);
+        if (m.body == WindowBody && !has(fan)) mirrored.z = abs(mirrored.z);
+        float far = 0;
+        if (dot(mirrored, a.geometric) > 0) extra += tint * mirrorImage(outside, mirrored, canopyFace | clearFaces | a.skip, far) * (reflected * sheen);
+        if (s.first) x.beyond = far;
+    }
+    if (!live && agrees) expect(a, glossy, s.first, s.gather, x.soft, x.gloss);
+    if (has(sunny)) {
+        vec3 sun = !live && !s.first ? sunAt(s.sun, 0.011) : v.sun;
+        float slope = dot(n, sun), side = dot(a.geometric, sun);
+        bool leafy = m.body == LeafBody;
+        if (leafy) slope = leafSlope(slope);
+        if (slope > 0 && (side > 0 || leafy) && !blocked(side < 0 ? nudge(a.p, -a.geometric) : outside, sun, 2000, shaftFace | glassFace)) {
+            vec3 beam = v.sunlight * slope, seen = matte * beam * inversePi;
+            if (m.rough > 0.09 && reflected > 0) seen += tint * beam * (specular(a.view, sun, n, m.rough, metal ? 0.9 : m.shine) * dim);
+            extra += seen / dim;
+        }
+    }
+    x.sharp.xyz += extra * dim;
+    if (!live && agrees) gather(s, a, glossy, reflected, x.soft, x.gloss);
+}
+
+vec3 turnedTo(vec3 view, vec3 n, vec3 other) {
+    float facing = dot(n, view);
+    return facing < 0.02 ? unitOr(n + view * (0.03 - facing), other) : n;
+}
+
+void look(Moment s, inout Pixel x, uvec2 pixel, vec2 shift) {
+    Ray r = sight(vec2(pixel) + shift);
+    uint skip = throughShaft(r.from, r.along) ? 0 : shaftFace;
+    vec3 through = vec3(1), light = vec3(0);
+    float travelled = 0;
+    bool paned = false;
+    for (uint bounce = 0; bounce < 6; ++bounce) {
+        Hit hit = nearest(r.from, r.along, 5000, skip | canopyFace);
+        if (hit.face == nothing) {
+            backdrop(s, x, r.from, r.along, bounce, through, light, skip);
+            return;
+        }
+        travelled += hit.distance;
+        Skin skin = v.skins.at[hit.face];
+        vec3 p = r.from + r.along * hit.distance, view = -r.along, geometric = dot(skin.normal, r.along) > 0 ? -skin.normal : skin.normal;
+        uint finish = skin.paint >> 24, shape = skin.link >> 12;
+        vec3 round = geometric;
+        if (shape != 0xfffff && finish != Leaf) {
+            Rounding r = v.curves.at[shape & ~bentBit];
+            if ((shape & bentBit) == 0) round = curved(r, p, geometric);
+            else {
+                Rounded found = bent(r, p, geometric);
+                p = found.place;
+                round = found.normal;
+                geometric = turnedTo(view, round, geometric);
+            }
+        }
+        Surface m = surfaceOf(skin, p, round, (has(fan) ? travelled : 1) / v.eye.scale);
+        if (m.body != LeafBody) {
+            m.normal = turnedTo(view, m.normal, geometric);
+            m.plain = turnedTo(view, m.plain, geometric);
+        }
+        if (has(fan) && travelled > hazeStart) {
+            float clear = exp(hazeRate * (hazeStart - travelled));
+            x.open.xyz += through * hazeColour() * ((1 - clear) * (has(indoors) ? outdoors : 1));
+            through *= clear;
+        }
+        float facing = unit(dot(m.normal, view));
+        if (m.body == GlassBody) {
+            float reflected = fresnel(0.05, 1, facing);
+            if (!paned) light += through * glance(nudge(p, geometric), reflect(r.along, m.normal), skip) * reflected;
+            paned = true;
+            through *= m.colour * (1 - reflected);
+            r.from = nudge(p, -geometric);
+        } else if (m.body == MirrorBody) {
+            through *= vec3(0.86, 0.88, 0.88);
+            r = Ray(nudge(p, geometric), reflect(r.along, m.normal));
+        } else {
+            lightUp(s, x, Spot(p, geometric, view, facing, m, skin.link & 0xfff, finish == Lamp, skip, through, light, travelled), shift - 0.5);
+            return;
+        }
+    }
+}
+
+uint rank(uvec2 at) {
+    uint a = at.x ^ at.y, y = at.y;
+    return ((a & 1) << 5) | ((y & 1) << 4) | ((a & 2) << 2) | ((y & 2) << 1) | ((a & 4) >> 1) | ((y & 4) >> 2);
+}
+
+Moment momentOf(uint k, uvec2 at, bool first) {
+    uint slot = rank(at & 7u) * 4, turn = mixed(at.x / 8 + at.y / 8 * 4096);
+    vec2 light = fract(unitPair(passes[k].points[1] ^ v.slots.at[slot + 1]) + vec2((turn >> 6) & 1023, (turn >> 16) & 1023) / 1024);
+    return Moment(first, true, 0, unitPair(passes[k].points[0] ^ v.slots.at[slot]), light,
+        unitPair(passes[k].points[2] ^ v.slots.at[slot + 2]), unitPair(passes[k].points[3] ^ v.slots.at[slot + 3]));
+}
+
+Pixel blank() { return Pixel(vec4(0), vec4(0), vec4(0), vec4(0), vec4(0), vec4(0), vec4(0), vec3(0), 0, 0); }
+
+void exposePixel(uvec2 at) {
+    at.y += t.step;
+    uint i = at.y * v.eye.size.x + at.x;
+    bool fresh = t.first == 0;
+    Pixel x = blank();
+    if (!fresh) x = load(i);
+    for (uint k = 0; k < min(t.count, 16u); ++k) {
+        vec4 sharp = x.sharp, cover = x.cover, shine = x.shine, open = x.open;
+        uint lean = x.lean;
+        x.sharp = x.cover = x.shine = x.open = vec4(0);
+        x.lean = 0;
+        Moment s = momentOf(k, at, fresh && k == 0);
+        look(s, x, at, passes[k].shift);
+        float weight = rangeWeight(v.desk.exposure * luminance(x.sharp.xyz + x.open.xyz));
+        x.sharp = sharp + x.sharp * weight;
+        x.cover = cover + x.cover * weight;
+        x.shine = shine + x.shine * weight;
+        x.open = open + x.open * weight;
+        x.lean = lean + (s.light.y < weight ? x.lean : 0);
+    }
+    store(i, x, fresh);
+}
+
+void exposeLivePixel(uvec2 at) {
+    uvec2 cell = at / v.coarse;
+    Pixel x = blank();
+    look(Moment(true, at == cell * v.coarse + v.shift, cell.y * v.film.x + cell.x, vec2(0), vec2(0), vec2(0), vec2(0)), x, at, v.jitter);
+    store(at.y * v.eye.size.x + at.x, x, true);
+}
+
+void refineEdge(uint k) {
+    if (k >= v.desk.edges) return;
+    uint i = v.edges.at[k];
+    uvec2 at = uvec2(i % v.eye.size.x, i / v.eye.size.x);
+    Pixel x = load(i);
+    Moment s = Moment(false, false, 0, vec2(0), vec2(0), vec2(0), vec2(0));
+    vec4 sharp = vec4(0), cover = vec4(0), shine = vec4(0), open = vec4(0);
+    float total = 0;
+    for (uint turn = 0; turn < 3; ++turn) {
+        if (turn > 0) {
+            x.sharp = x.cover = x.shine = x.open = vec4(0);
+            look(s, x, at, fract(v.jitter + vec2(0.33, 0.66) * turn));
+        }
+        float weight = rangeWeight(v.desk.exposure * luminance(x.sharp.xyz + x.open.xyz));
+        sharp += x.sharp * weight;
+        cover += x.cover * weight;
+        shine += x.shine * weight;
+        open += x.open * weight;
+        total += weight;
+    }
+    total = 3 / total;
+    x.sharp = sharp * total;
+    x.cover = cover * total;
+    x.shine = shine * total;
+    x.open = open * total;
+    store(i, x, false);
+}
+
+void gatherCell(uvec2 at) {
+    uvec2 u = at * v.coarse + v.shift;
+    uint i = u.y * v.eye.size.x + u.x, cell = at.y * v.film.x + at.x, record = pixelCount() * 8 + cell * 4;
+    Pixel x = load(i);
+    Words records = Words(v.planes);
+    uint material = records.at[record + 2];
+    vec4 soft = vec4(0), gloss = vec4(0);
+    float contact = 1;
+    bool seen = x.place.w > 0, glossy = seen && (material & 1u << 24) != 0;
+    if (!seen) soft = vec4(vec3(x.open.w / max(x.sharp.w - x.cover.w, 1.0)), 1);
+    else if ((material & 1u << 25) == 0) {
+        vec2 mirror = unpackUnorm2x16(records.at[record + 3]);
+        Surface m = Surface(x.normal, x.normal, vec3(0), vec3(0), ((material >> 12) & 255) / 255.0, mirror.y, 1, (material >> 20) & 15, false);
+        Spot a = Spot(x.place.xyz, unpackedNormal(records.at[record]), unpackedNormal(records.at[record + 1]), 0, m, material & 0xfff, false, (material & 1u << 26) != 0 ? shaftFace : 0, vec3(0), vec3(0), 0);
+        Moment s = momentOf(0, at, true);
+        contact = contactNear(at, t.from, true);
+        vec4 fresh = vec4(0);
+        float before = expect(a, glossy, true, s.gather, soft, gloss);
+        if (before > 0) contact = mix(before, contact, 0.2);
+        if (before == 0 || (at.x + at.y + passes[0].tick) % 2 == 0) gather(s, a, glossy, mirror.x, fresh, gloss);
+        soft += vec4(fresh.xyz / contact, fresh.w);
+    }
+    float size = 1.6 * v.coarse / v.eye.scale * (seen && has(fan) ? x.place.w : 1);
+    vec4 light = vec4(averaged(soft), 0);
+    v.contacts.at[cell] = float16_t(contact);
+    v.guides.at[cell] = Guide(x.place.xyz, v.normals.at[i], inversesqrt(max(seen ? soft.w : x.sharp.w, 1.0)) * (seen ? 1 : -1), glossy ? size : -size);
+    Film(t.to).at[cell].soft = f16vec4(light);
+    Film(t.to).at[cell].gloss = f16vec4(gloss.w > 0 ? vec4(averaged(gloss), 0) : seen ? light : vec4(0));
+}
+
+void main() {
+    uvec2 at = gl_GlobalInvocationID.xy;
+    if (kernel == refineEdges) {
+        refineEdge(at.x);
+        return;
+    }
+    if (any(greaterThanEqual(at, threads))) return;
+    if (kernel == bake) bakeProbe(at.x);
+    if (kernel == expose) exposePixel(at);
+    if (kernel == exposeLive) exposeLivePixel(at);
+    if (kernel == gatherLight) gatherCell(at);
+}

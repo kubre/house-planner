@@ -1,0 +1,5 @@
+<resources>
+    <style name="Window" parent="@android:style/Theme.Material.Light.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">#f3f3f1</item>
+    </style>
+</resources>

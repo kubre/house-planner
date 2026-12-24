@@ -1,0 +1,467 @@
+#version 460
+#include "types.glsl"
+#include "math.glsl"
+#include "light.glsl"
+#include "picture.glsl"
+#include "contact.glsl"
+
+shared uint found, first;
+
+bool differs(vec3 n, float near, float before, vec3 m, float far, float after) {
+    if (near < 0 || far < 0) return (near < 0) != (far < 0);
+    return abs(near - far) > 0.02 * near + 0.02 || abs(before - after) > 0.3 * (before + after) + 0.02 || dot(n, m) < 0.86;
+}
+
+float brightness(uint i) { return luminance(parted(liveWord(0, i)) + parted(liveWord(1, i))); }
+
+bool isEdge(uvec2 at) {
+    const ivec2 beside[4] = ivec2[](ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1));
+    if (any(greaterThanEqual(at, threads))) return false;
+    ivec2 size = ivec2(v.eye.size);
+    uint i = at.y * v.eye.size.x + at.x;
+    vec3 normal = unpackedNormal(v.normals.at[i]);
+    float near = farOf(liveWord(2, i)), before = brightness(i);
+    for (uint k = 0; k < 4; ++k) {
+        ivec2 u = ivec2(at) + beside[k];
+        if (any(lessThan(u, ivec2(0))) || any(greaterThanEqual(u, size))) continue;
+        uint j = uint(u.y) * v.eye.size.x + uint(u.x);
+        if (differs(normal, near, before, unpackedNormal(v.normals.at[j]), farOf(liveWord(2, j)), brightness(j))) return true;
+    }
+    return false;
+}
+
+void findEdge(uvec2 at) {
+    if (gl_LocalInvocationIndex == 0) found = 0;
+    barrier();
+    bool edge = isEdge(at);
+    uint place = edge ? atomicAdd(found, 1u) : 0;
+    barrier();
+    if (gl_LocalInvocationIndex == 0) first = found == 0 ? 0 : atomicAdd(v.desk.edges, found);
+    barrier();
+    if (edge) v.edges.at[first + place] = at.y * v.eye.size.x + at.x;
+}
+
+void settlePixel(uvec2 at) {
+    uint n = pixelCount(), y = at.y * v.film.x, i = y + at.x;
+    vec4 place = v.places.at[i], soft = v.planes.at[2 * n + i], gloss = v.planes.at[3 * n + i];
+    bool seen = place.w > 0, glossy = false;
+    float size = 1.6 / v.eye.scale * (seen && has(fan) ? place.w : 1);
+    vec3 matte = seen ? averaged(soft) : vec3(v.planes.at[5 * n + i].w / max(v.planes.at[i].w - v.planes.at[n + i].w, 1.0));
+    for (uint k = 0; k < 8; ++k) {
+        uint column = (at.x & ~7u) + k;
+        if (column < v.film.x && v.planes.at[3 * n + y + column].w > 0) glossy = true;
+    }
+    float contact = contactNear(at, t.from, false);
+    v.contacts.at[i] = float16_t(contact);
+    Film(t.to).at[i].soft = f16vec4(vec4(matte / contact, 0));
+    Film(t.to).at[i].gloss = f16vec4(vec4(!seen ? vec3(0) : gloss.w > 0 ? averaged(gloss) : matte, 0));
+    v.guides.at[i] = Guide(place.xyz, v.normals.at[i], inversesqrt(max(seen ? soft.w : v.planes.at[i].w, 1.0)) * (seen ? 1 : -1), glossy ? size : -size);
+}
+
+struct Taps { vec4 sum; float square, total, mean, tolerance; };
+
+Taps started(vec4 c, bool first, float doubt) {
+    float mean = luminance(c.xyz), spread = first ? mean * doubt * 12 : c.w * (2 + doubt * 12);
+    return Taps(c * 4, mean * mean * 4, 4, mean, 1 / (spread + mean * 0.006 + 1e-5));
+}
+
+void add(inout Taps taps, vec4 c, float away, float share) {
+    float other = luminance(c.xyz), apart = (other - taps.mean) * taps.tolerance, fade = 1 + (away + apart * apart) * 0.25;
+    fade *= fade;
+    float weight = share / (fade * fade);
+    taps.sum += c * weight;
+    taps.square += other * other * weight;
+    taps.total += weight;
+}
+
+vec4 finished(Taps taps, bool first, float doubt) {
+    vec4 c = taps.sum / taps.total;
+    float middle = luminance(c.xyz);
+    c.w = first ? min(sqrt(max(taps.square / taps.total - middle * middle, 0.0)), middle * doubt * 2.5) : c.w * 0.55;
+    return c;
+}
+
+float spreadNear(uvec2 at, Film from) {
+    uvec2 low = max(at, uvec2(t.step)) - t.step, high = min(at + t.step, uvec2(v.film) - 1);
+    uint row = at.y * v.film.x;
+    return (float(from.at[row + low.x].gloss.w) + float(from.at[row + high.x].gloss.w) + float(from.at[low.y * v.film.x + at.x].gloss.w) + float(from.at[high.y * v.film.x + at.x].gloss.w)) * 0.25;
+}
+
+void smoothPixel(uvec2 at) {
+    Film from = Film(t.from), to = Film(t.to);
+    uint o = at.y * v.film.x + at.x;
+    Guide g = v.guides.at[o];
+    vec3 n = unpackedNormal(g.normal), p = g.place;
+    bool first = t.step == 1, glossy = g.reach > 0;
+    float reach = 1 / (abs(g.reach) * t.step + 0.004), doubt = abs(g.doubt);
+    Taps soft = started(vec4(from.at[o].soft), first, doubt), gloss = soft;
+    if (glossy) {
+        vec4 c = vec4(from.at[o].gloss);
+        if (!first) c.w = max(c.w, spreadNear(at, from));
+        gloss = started(c, first, doubt);
+    }
+    if (first) gloss.tolerance = 0;
+    for (int y = -1; y <= 1; ++y) {
+        for (int x = -1; x <= 1; ++x) {
+            ivec2 u = ivec2(at) + ivec2(x, y) * int(t.step);
+            if ((x == 0 && y == 0) || any(lessThan(u, ivec2(0))) || any(greaterThanEqual(u, ivec2(v.film)))) continue;
+            uint k = uint(u.y) * v.film.x + uint(u.x);
+            float turn = dot(n, unpackedNormal(v.guides.at[k].normal));
+            if (turn <= 0) continue;
+            float away = abs(dot(n, v.guides.at[k].place - p)) * reach;
+            turn *= turn;
+            turn *= turn;
+            turn *= turn;
+            float share = turn * turn * (x == 0 || y == 0 ? 2 : 1);
+            add(soft, vec4(from.at[k].soft), away, share);
+            if (glossy) add(gloss, vec4(from.at[k].gloss), away, share);
+        }
+    }
+    vec4 matte = finished(soft, first, doubt);
+    to.at[o].soft = f16vec4(matte);
+    to.at[o].gloss = f16vec4(glossy ? finished(gloss, first, doubt) : matte);
+}
+
+void keepPixel(uvec2 at) {
+    uint i = at.y * t.step * v.film.x + at.x * t.step, o = at.y * (v.film.x / t.step) + at.x;
+    Guide g = v.guides.at[i];
+    v.trails.at[o].place = g.place;
+    v.trails.at[o].normal = g.normal;
+    v.trails.at[o].gloss = f16vec4(vec4(vec4(Film(t.from).at[i].gloss).xyz, float(v.contacts.at[i]) * (g.reach > 0 ? 1 : -1)));
+    v.trails.at[o].light = f16vec4(vec4(vec4(Film(t.from).at[i].soft).xyz, g.doubt > 0 ? 1 / (g.doubt * g.doubt) : -1));
+}
+
+struct Light { vec3 soft, gloss; };
+
+Light nearby(uvec2 at, vec4 place, vec3 n, bool edge) {
+    Film film = Film(t.from);
+    if (v.coarse == 1) {
+        uint c = at.y * v.film.x + at.x;
+        return Light(vec4(film.at[c].soft).xyz * float(v.contacts.at[c]), vec4(film.at[c].gloss).xyz);
+    }
+    vec2 q = (vec2(at) - vec2(v.shift)) / v.coarse, low = floor(q), part = q - low;
+    vec3 soft = vec3(0), gloss = vec3(0);
+    float total = 0, contact = 0;
+    bool open = v.coarse == 2 && !edge && all(greaterThan(at, uvec2(0))) && all(lessThan(at + 1, v.eye.size));
+    for (uint k = 0; k < 4; ++k) {
+        ivec2 u = ivec2(low) + ivec2(k & 1, k >> 1);
+        float weight = ((k & 1) != 0 ? part.x : 1 - part.x) * ((k >> 1) != 0 ? part.y : 1 - part.y);
+        if (weight == 0 || any(lessThan(u, ivec2(0))) || any(greaterThanEqual(u, ivec2(v.film)))) continue;
+        uint c = uint(u.y) * v.film.x + uint(u.x);
+        if (!open) {
+            Guide g = v.guides.at[c];
+            float turn = dot(unpackedNormal(g.normal), n), rest = 2.01 - abs(dot(g.place - place.xyz, n)) / (abs(g.reach) + 0.004);
+            if (turn < 0.5 || rest <= 0) continue;
+            weight *= turn * turn * turn * turn * rest;
+        }
+        soft += vec4(film.at[c].soft).xyz * weight;
+        gloss += vec4(film.at[c].gloss).xyz * weight;
+        contact += float(v.contacts.at[c]) * weight;
+        total += weight;
+    }
+    if (total > 0) return Light(soft * (contact / (total * total)), gloss / total);
+    if (place.w < 0) return Light(vec3(1), vec3(0));
+    vec3 light = stored(place.xyz, n, nowhere);
+    return Light(light, light);
+}
+
+Light leaning(uvec2 at, uint lean, float solid, vec3 albedo, vec3 shine) {
+    Light sum = Light(vec3(0), vec3(0));
+    float total = 0, weighted = 0, other = 0;
+    for (uint k = 0; k < 5; ++k) {
+        float share = k == 4 ? max(solid - other, total == 0 ? 1.0 : 0.0) : float((lean >> (8 * k)) & 255);
+        if (share <= 0) continue;
+        other += share;
+        uvec2 u = at;
+        if (k == 0) u.x -= min(at.x, 1u);
+        if (k == 1) u.x = min(at.x + 1, v.eye.size.x - 1);
+        if (k == 2) u.y -= min(at.y, 1u);
+        if (k == 3) u.y = min(at.y + 1, v.eye.size.y - 1);
+        uint i = u.y * v.eye.size.x + u.x;
+        vec4 place = placeOf(i);
+        if (place.w <= 0) continue;
+        Light light = nearby(u, place, unpackedNormal(v.normals.at[i]), true);
+        float weight = share * rangeWeight(v.desk.exposure * luminance(albedo * light.soft + shine * light.gloss));
+        sum.soft += light.soft * weight;
+        sum.gloss += light.gloss * weight;
+        total += share;
+        weighted += weight;
+    }
+    if (weighted == 0) return sum;
+    total = min(total, 1.0) / weighted;
+    return Light(sum.soft * total, sum.gloss * total);
+}
+
+struct Tally { vec3 light, albedo, sky; float cover, shade; bool solid; };
+
+Tally tallyOf(uvec2 at, bool every, vec3 gain, float calm) {
+    Pixel x = load(at.y * v.eye.size.x + at.x);
+    float count = max(x.sharp.w, 1e-3), part = x.cover.w;
+    bool edge = every || (live && x.sharp.w > 1);
+    if (part == 0) return Tally(vec3(0), vec3(0), vec3(0), 0, nearby(at, x.place, x.normal, edge).soft.x, false);
+    vec3 albedo = x.cover.xyz / part, shine = x.shine.xyz / part;
+    Light e = Light(vec3(0), vec3(0));
+    if (x.place.w > 0) e = x.lean == 0 ? nearby(at, x.place, x.normal, edge) : leaning(at, x.lean, part, albedo, shine);
+    else if (luminance(albedo + shine) != 0) {
+        if (x.soft.w > 0) {
+            e.soft = averaged(x.soft);
+            e.gloss = x.gloss.w > 0 ? averaged(x.gloss) : e.soft;
+        } else e = leaning(at, 0x01010101, 0, albedo, shine);
+    }
+    float shade = part >= count ? 1 : x.place.w > 0 ? x.open.w / (count - part) : nearby(at, x.place, x.normal, edge).soft.x;
+    return Tally(x.sharp.xyz * gain / part + albedo * greyed(e.soft * gain, calm) + shine * greyed(e.gloss * gain, calm), albedo, x.open.xyz / part, part / count, shade, x.open.x == 0);
+}
+
+const float fixedPoint = 1024, neutrality = 0.5;
+
+void samplePixel(uint k) {
+    uint at = k * t.step;
+    Tally y = tallyOf(uvec2(at % v.eye.size.x, at / v.eye.size.x), true, vec3(1), 0);
+    vec3 bare = luminance(y.albedo) > 0 ? y.light / max(y.albedo, vec3(0.03)) : y.light;
+    v.readings.at[k].light = f16vec4(vec4(y.light, 0));
+    v.readings.at[k].bare = f16vec4(vec4(bare, y.solid ? 1 : 0));
+    if (!y.solid) return;
+    vec3 c = max(bare, 0) / (luminance(bare) + 0.02);
+    for (uint i = 0; i < 3; ++i) atomicAdd(v.desk.sum[i], uint(c[i] * fixedPoint + 0.5));
+    atomicAdd(v.desk.count, 1u);
+}
+
+void balance() {
+    vec3 sum;
+    for (uint i = 0; i < 3; ++i) sum[i] = atomicExchange(v.desk.sum[i], 0u) / fixedPoint;
+    float size = luminance(sum);
+    if (size <= 0) return;
+    vec3 gain = log2(size / max(sum, vec3(1e-9))) * t.strength;
+    gain = exp2(gain + vec3(1, -2, 1) * (0.17 * (gain.y - 0.5 * (gain.x + gain.z))));
+    v.desk.balance = mix(v.desk.balance, gain / luminance(gain), t.change);
+}
+
+void sortReading(uint k) {
+    vec4 light = vec4(v.readings.at[k].light), bare = vec4(v.readings.at[k].bare);
+    if (bare.w == 0) return;
+    float value = sqrt(max(luminance(light.xyz * v.desk.balance) * luminance(bare.xyz) * 0.34, 0.0));
+    atomicAdd(v.desk.levels[uint(clamp((log2(value + 1e-5) + 14) * 6, 0.0, 127.0))], 1u);
+}
+
+void exposeReadings() {
+    float count = atomicExchange(v.desk.count, 0u), low = count * 0.12, high = count * 0.9, seen = 0, part = 0, level = 0;
+    for (uint i = 0; i < 128; ++i) {
+        float held = atomicExchange(v.desk.levels[i], 0u), taken = min(seen + held, high) - max(seen, low);
+        seen += held;
+        if (taken <= 0) continue;
+        level += taken * (i + 0.5);
+        part += taken;
+    }
+    float chosen = has(overhead) ? 1 : part <= 0 ? t.unlit : t.target / (exp2(level / part / 6 - 14) + 1e-4);
+    v.desk.exposure += (chosen - v.desk.exposure) * t.change;
+    v.desk.edges = 0;
+}
+
+void composePixel(uvec2 at) {
+    Tally y = tallyOf(at, false, v.desk.balance, neutrality);
+    uint i = at.y * v.eye.size.x + at.x;
+    v.lines.at[i] = f16vec4(vec4((y.sky + y.light) * v.desk.exposure, y.cover));
+    v.veils.at[i] = float16_t(min(y.shade, 1.0));
+}
+
+void findGlowAt(uvec2 at) {
+    vec3 sum = vec3(0);
+    float level = 0, count = 0;
+    for (uint y = at.y * 4; y < min(at.y * 4 + 4, v.eye.size.y); ++y) {
+        for (uint x = at.x * 4; x < min(at.x * 4 + 4, v.eye.size.x); ++x) {
+            vec3 c = vec4(v.lines.at[y * v.eye.size.x + x]).xyz;
+            float value = luminance(c);
+            if (value > 1) sum += c * (min(value - 1, 7.0) / value);
+            level += log2(clamp(value, 0.01, 2.0));
+            ++count;
+        }
+    }
+    Lights(t.to).at[at.y * threads.x + at.x] = f16vec4(vec4(sum / 16, level / count));
+}
+
+void blurGlowAt(uvec2 at) {
+    vec4 sum = vec4(0);
+    float total = 0;
+    ivec2 along = t.step != 0 ? ivec2(0, 1) : ivec2(1, 0);
+    for (int i = -9; i <= 9; ++i) {
+        ivec2 u = ivec2(at) + along * i;
+        if (any(lessThan(u, ivec2(0))) || any(greaterThanEqual(u, ivec2(threads)))) continue;
+        float weight = exp(i * i * -0.035);
+        sum += vec4(Lights(t.from).at[uint(u.y) * threads.x + uint(u.x)]) * weight;
+        total += weight;
+    }
+    Lights(t.to).at[at.y * threads.x + at.x] = f16vec4(sum / total);
+}
+
+vec3 toned(vec3 from) {
+    float least = min(from.x, min(from.y, from.z));
+    vec3 c = from - (least < 0.08 ? least - 6.25 * least * least : 0.04);
+    float peak = most3(c);
+    if (peak < 0.76) return c;
+    float next = 1 - 0.24 * 0.24 / (peak + 0.24 - 0.76), part = 1 - 1 / (0.9 * (peak - next) + 1);
+    return mix(c * (next / peak), vec3(next), part);
+}
+
+float dither(uvec2 at) {
+    uint grain = at.x * 0x6c8e9cf5u + at.y * 0xba369649u;
+    grain = (grain ^ (grain >> 15)) * 0x85ebca6bu;
+    grain ^= grain >> 13;
+    return (float(grain & 1023) - 511.5) / 1023;
+}
+
+const float localContrast = 0.16, brightest = 0.6, shoulder = 0.35;
+
+float rolledOff(float value) { return value < brightest ? 1 : (brightest + shoulder * log(1 + (value - brightest) / shoulder)) / value; }
+
+vec4 glowAt(uint x, uint y, uint wide) { return vec4(Lights(t.from).at[y * wide + x]); }
+
+void developPixel(uvec2 at) {
+    uvec2 size = (v.eye.size + 3) / 4;
+    uint i = at.y * v.eye.size.x + at.x;
+    vec4 line = vec4(v.lines.at[i]);
+    vec2 u = max(vec2(at) * 0.25 - 0.375, 0.0);
+    uvec2 low = min(uvec2(u), size - 1), high = min(low + 1, size - 1);
+    vec2 part = u - vec2(low);
+    vec4 above = mix(glowAt(low.x, low.y, size.x), glowAt(high.x, low.y, size.x), part.x);
+    vec4 below = mix(glowAt(low.x, high.y, size.x), glowAt(high.x, high.y, size.x), part.x);
+    vec4 glow = mix(above, below, part.y);
+    if (has(fan)) {
+        float value = luminance(line.xyz), contrast = exp2(clamp(log2(max(value, 0.01)) - glow.w, -3.0, 1.0) * localContrast);
+        line.xyz *= contrast * rolledOff(value * contrast);
+    }
+    vec3 c = clamp(toned(line.xyz + glow.xyz * 0.14), 0.0, 1.0);
+    vec3 ink = 255 * mix(1.055 * pow(c, vec3(1 / 2.4)) - 0.055, 12.92 * c, lessThanEqual(c, vec3(0.0031308))) + dither(at);
+    float cover = line.w, most = cover == 1 ? 255 : (cover + (1 - cover) * (has(overhead) ? 0.4 : 0.62) * (1 - float(v.veils.at[i]))) * 255 + 0.5;
+    uvec3 seen = uvec3(clamp(ink * cover + 0.5, 0, most));
+    t.to.at[i] = uint(most) << 24 | seen.x << 16 | seen.y << 8 | seen.z;
+}
+
+vec4 split(vec4 c) { return vec4(dot(c.xyz, vec3(0.25, 0.5, 0.25)), 0.5 * (c.x - c.z), dot(c.xyz, vec3(-0.25, 0.5, -0.25)), c.w); }
+vec4 joinedAgain(vec4 c) { return vec4(c.x - c.z + c.y, c.x + c.z, c.x - c.z - c.y, c.w); }
+
+vec4 heldAt(ivec2 u) {
+    uvec2 at = uvec2(clamp(u, ivec2(0), ivec2(threads) - 1));
+    uint i = 2 * (at.y * threads.x + at.x);
+    uint last = v.history.at[i + 1];
+    return vec4(unpackUnorm2x16(v.history.at[i]), (last & 0xffff) / 65535.0, ((last >> 16) & 255) / 255.0);
+}
+
+vec4 heldNear(vec2 p) {
+    vec2 q = p - 0.5, low = floor(q), f = q - low;
+    vec2 a = f * (-0.5 + f * (1 - 0.5 * f)), b = 1 + f * f * (1.5 * f - 2.5), c = f * (0.5 + f * (2 - 1.5 * f)), d = f * f * (0.5 * f - 0.5);
+    ivec2 u = ivec2(low);
+    vec4 middle = (heldAt(u) * b.x + heldAt(u + ivec2(1, 0)) * c.x) * b.y + (heldAt(u + ivec2(0, 1)) * b.x + heldAt(u + 1) * c.x) * c.y;
+    vec4 sides = (heldAt(u + ivec2(-1, 0)) * a.x + heldAt(u + ivec2(2, 0)) * d.x) * b.y + (heldAt(u + ivec2(-1, 1)) * a.x + heldAt(u + ivec2(2, 1)) * d.x) * c.y;
+    vec4 ends = (heldAt(u + ivec2(0, -1)) * b.x + heldAt(u + ivec2(1, -1)) * c.x) * a.y + (heldAt(u + ivec2(0, 2)) * b.x + heldAt(u + ivec2(1, 2)) * c.x) * d.y;
+    return clamp((middle + sides + ends) / (1 - (a.x + d.x) * (a.y + d.y)), 0, 1);
+}
+
+vec2 movedFrom(uvec2 u, uint i, float far) {
+    vec2 at = vec2(u) + v.jitter;
+    Ray r = sight(at);
+    vec3 p = has(fan) ? r.from + r.along * (far < 0 ? 5000 : far) : far < 0 ? r.from + r.along * ((v.level - r.from.z) / r.along.z) : Places(v.places).at[i];
+    vec3 q = p - v.before.place;
+    float sine = v.before.sine, cosine = v.before.cosine, rise = v.before.rise, run = v.before.run;
+    bool wide = has(fan);
+    float side = wide ? sine : -sine, along = wide ? q.x * sine - q.y * cosine : q.x * sine + q.y * cosine, deep = along * run + q.z * rise;
+    if (wide && deep < 0.01) return vec2(-1e6);
+    return vec2(q.x * cosine + q.y * side, along * rise - q.z * run) * (wide ? v.before.scale / deep : v.before.scale) + v.before.offset - at / v.by;
+}
+
+const float sharpening = 0.4;
+
+float recall(vec2 from, vec4 mean, vec4 spread, inout vec4 held, inout float weight) {
+    if (any(lessThan(from, vec2(0))) || any(greaterThanEqual(from, vec2(threads)))) return 0;
+    uvec2 u = uvec2(from);
+    weight = min((v.history.at[2 * (u.y * threads.x + u.x) + 1] >> 24) / 16.0, v.held);
+    held = split(heldNear(from));
+    vec4 apart = abs(held - mean) / spread;
+    return max(max(apart.x, apart.y), max(apart.z, apart.w));
+}
+
+void resolvePixel(uvec2 at) {
+    vec2 center = (vec2(at) + 0.5) * v.by;
+    ivec2 middle = ivec2(center), last = ivec2(v.eye.size) - 1;
+    vec4 sum = vec4(0), mean = vec4(0), square = vec4(0), around = vec4(0), low = vec4(1), high = vec4(-1);
+    float total = 0, wide = 0, trust = 0, closest = 1e30, far = -1;
+    uvec2 leading = uvec2(0);
+    for (int y = -1; y <= 1; ++y) {
+        for (int x = -1; x <= 1; ++x) {
+            uvec2 u = uvec2(clamp(middle + ivec2(x, y), ivec2(0), last));
+            uint i = u.y * v.eye.size.x + u.x, state = liveWord(2, i);
+            vec4 c = split(unpackUnorm4x8(t.from.at[i]));
+            float distant = farOf(state), order = distant < 0 ? 1e20 : distant;
+            if (order < closest) {
+                closest = order;
+                far = distant;
+                leading = u;
+            }
+            vec2 away = vec2(middle + ivec2(x, y)) + ((state & 3) > 1 ? vec2(0.5) : v.jitter) - center;
+            float weight = exp(-2.3 * dot(away, away));
+            float broad = exp(-0.7 * dot(away, away));
+            around += c * broad;
+            wide += broad;
+            low = min(low, c);
+            high = max(high, c);
+            sum += c * weight;
+            total += weight;
+            trust = max(trust, weight);
+            mean += c;
+            square += c * c;
+        }
+    }
+    sum /= total;
+    mean /= 9;
+    vec4 held = mean, spread = sqrt(max(square / 9 - mean * mean, 0)) * 1.25 + 0.002;
+    float weight = 0;
+    if (v.held > 0) {
+        float over = recall(vec2(at) + 0.5 + movedFrom(leading, leading.y * v.eye.size.x + leading.x, far), mean, spread, held, weight);
+        uvec2 near = uvec2(min(middle, last));
+        uint own = near.y * v.eye.size.x + near.x, state = liveWord(2, own);
+        if ((state & 0x8000) != 0 && abs(farOf(state) - far) < 0.02 * far) {
+            vec4 other = mean;
+            float share = 0, beyond = recall(vec2(at) + 0.5 + movedFrom(near, own, farOf(state) + uintBitsToFloat(liveWord(3, own))), mean, spread, other, share);
+            if (share > 0 && beyond < over) {
+                over = beyond;
+                held = other;
+                weight = share;
+            }
+        }
+        if (over > 1) held = mean + (held - mean) / over;
+    }
+    vec4 whole = (held * weight + sum * trust) / (weight + trust), c = clamp(joinedAgain(whole), 0, 1), crisp = clamp(whole + (whole - around / wide) * sharpening, min(low, whole), max(high, whole));
+    uint o = at.y * threads.x + at.x;
+    v.fresh.at[2 * o] = packUnorm2x16(c.xy);
+    v.fresh.at[2 * o + 1] = uint(c.z * 65535 + 0.5) | uint(c.w * 255 + 0.5) << 16 | uint(min((weight + trust) * 16 + 0.5, 255.0)) << 24;
+    c = clamp(joinedAgain(crisp), 0, 1);
+    t.to.at[o] = packUnorm4x8(vec4(min(c.xyz + dither(at) / 255, c.w), c.w));
+}
+
+void main() {
+    uvec2 at = gl_GlobalInvocationID.xy;
+    if (kernel == findEdges) {
+        findEdge(at);
+        return;
+    }
+    if (any(greaterThanEqual(at, threads))) return;
+    switch (kernel) {
+        case countEdges:
+            v.desk.groups[0] = min((v.desk.edges + 63) / 64, 65535u);
+            v.desk.groups[1] = 1;
+            v.desk.groups[2] = 1;
+            break;
+        case settle: settlePixel(at); break;
+        case smoothLight: smoothPixel(at); break;
+        case keep: keepPixel(at); break;
+        case sampleLight: case sampleLightLive: samplePixel(at.x); break;
+        case balanceLight: balance(); break;
+        case sortLight: sortReading(at.x); break;
+        case exposeLight: exposeReadings(); break;
+        case compose: case composeLive: composePixel(at); break;
+        case findGlow: findGlowAt(at); break;
+        case blurGlow: blurGlowAt(at); break;
+        case develop: developPixel(at); break;
+        case resolve: resolvePixel(at); break;
+        case findContact: Veils(t.to).at[at.y * v.film.x + at.x] = float16_t(contactAt(at, t.first != 0)); break;
+    }
+}

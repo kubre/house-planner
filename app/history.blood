@@ -31,7 +31,7 @@ pub fn Design.recall(mut d: Design, page: Page, redo: bool) -> Option<Page> {
     if redo { d.past.push(shown) } else { d.future.push(shown) }
     if turned {
         d.floor = moment.floor
-        d.camera = Camera {}
+        d.fit()
     }
     d.keep_in_range()
     .Some(moment.page ?? page)

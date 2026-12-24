@@ -39,10 +39,13 @@ fn Fittings.contents(set: Fittings) -> Contents {
     for f in set.pieces {
         match f.article {
             .SmallSofa | .DiningPair => { c.seats += 2 }
-            .LargeSofa => { c.seats += 3 }
-            .Armchair | .Chaise => { c.seats += 1 }
-            .DiningFour | .PedestalTable => { c.seats += 4 }
+            .LargeSofa | .CornerSofa => { c.seats += 3 }
+            .Armchair | .Chaise | .BarStool | .OfficeChair => { c.seats += 1 }
+            .DiningFour | .PedestalTable | .LargeCornerSofa => { c.seats += 4 }
             .DiningSix => { c.seats += 6 }
+            .DiningEight => { c.seats += 8 }
+            .DiningTen => { c.seats += 10 }
+            .ChildBed | .Crib | .BunkBed => { c.bed = .Some(f.article.name().clone()) }
             .SingleFrame => { c.bed = .Some(if c.bed is .Some(_) { "Two single beds" } else { "Single bed" }) }
             .DoubleFrame => { c.bed = .Some("Double bed") }
             .QueenFrame => { c.bed = .Some("Queen bed") }
@@ -51,8 +54,8 @@ fn Fittings.contents(set: Fittings) -> Contents {
             .Desk | .WritingTable => { c.desks += 1 }
             .ShowerBase => { c.shower = true }
             .BathBody => { c.bath = true }
-            .Car => { c.cars += 1 }
-            .Motorcycle => { c.bike = true }
+            _ if f.article.is_car() => { c.cars += 1 }
+            .Motorcycle | .Scooter | .Bicycle | .ChildBicycle => { c.bike = true }
             _ => {}
         }
     }
@@ -75,7 +78,7 @@ pub fn Plan.room_use(p: Plan, room: Space) -> RoomUse {
     if set.pieces.is_empty() { return RoomUse {} }
     let c = set.contents()
     match room.kind {
-        .Parking if c.cars > 0 => RoomUse { text: "${c.cars} ${if c.cars == 1 { "car" } else { "cars" }}${if c.bike { " and a bike" } else { "" }}" }
+        .Parking | .Garage if c.cars > 0 => RoomUse { text: "${c.cars} ${if c.cars == 1 { "car" } else { "cars" }}${if c.bike { " and a bike" } else { "" }}" }
         .Bath => RoomUse { text: if c.bath { "Tub, basin and toilet" } else if c.shower { "Shower, basin and toilet" } else { "Basin and toilet" } }
         .Office if c.desks > 0 => RoomUse { text: if c.desks == 1 { "Desk for one" } else { "Desks for two" } }
         .Hall | .Dining if c.seats > 0 => RoomUse { text: "Seats ${c.seats}" }

@@ -1,8 +1,8 @@
 namespace app
 
-const SOIL: canvas.Color = canvas.Color { argb: 0xffe8edde }
-const LAWN: canvas.Color = canvas.Color { argb: 0xffd5e6c6 }
-const FLOOR: canvas.Color = canvas.Color { argb: 0xfffffdf7 }
+const SOIL: Tint = pair(0xeeede8, 0x2a2c30)
+const LAWN: Tint = pair(0xd8e7ca, 0x37432f)
+const FLOOR: Tint = pair(0xfffefa, 0x33363b)
 
 pub fn Ui.enter_side(mut ui: Ui, bounds: house.Rect, view: View, side: house.Side) {
     let start = bounds.placed(house.Rect {}, side.index())
@@ -26,14 +26,14 @@ fn SiteStrip.corners(s: SiteStrip, r: house.Rect) -> [house.Point; 4] {
     ]
 }
 
-fn Ui.hatch(mut ui: Ui, area: house.Rect, spacing: f64, color: canvas.Color, width: f64) {
+fn Ui.hatch(mut ui: Ui, area: house.Rect, spacing: f64, color: Tint, width: f64) {
     let x = area.x - area.h
     while x < area.right() {
         ui.canvas.move_to(x, area.bottom())
         ui.canvas.line_to(x + area.h, area.y)
         x += spacing
     }
-    ui.canvas.stroke(color, width)
+    ui.canvas.stroke(ui.theme.color(color), width)
 }
 
 fn Ui.draw_plot_shadow(mut ui: Ui, plot: house.Plot, view: View) {
@@ -66,34 +66,35 @@ pub fn Ui.draw_ground(mut ui: Ui, plan: house.Plan, floor: i32, view: View, plan
     ui.canvas.clip()
     if planted {
         let spacing = house.limit(view.scale * 1.9, 16.0, 45.0)
-        ui.hatch(bounds, spacing, canvas.rgb(0xf1f5d5).fade(0.24), spacing * 0.35)
+        ui.hatch(bounds, spacing, pair(0xf1f5d5, 0x67795a).fade(0.24), spacing * 0.35)
         ui.draw_back_trees(plot, bounds, view.scale)
     } else {
-        ui.hatch(bounds, 8.0, canvas.rgb(0x94ac8e).fade(0.34), 0.73)
+        ui.hatch(bounds, 8.0, pair(0xa9a89f, 0x74777d).fade(0.34), 0.73)
     }
     ui.canvas.restore()
-    ui.polygon(view.points(plot.outline(.Buildable)), FLOOR)
+    if !planted { ui.polygon(view.points(plot.outline(.Buildable)), FLOOR) }
+    if floor > 0 { for room in plan.spaces { if room.floor == floor - 1 && room.is_enclosed() { ui.fill(view.rect(room.bounds), pair(0xe4e6ea, 0x37393e)) } } }
     ui.draw_yards(plan, floor, view)
 }
 
 pub fn Ui.draw_plot_lines(mut ui: Ui, plot: house.Plot, view: View) {
     let outer = view.points(plot.outline(.Land))
-    ui.polygon_edge(outer, canvas.rgb(0x476656), 1.6)
+    ui.polygon_edge(outer, pair(0x3a3c40, 0xa3a5aa), 1.6)
     if plot.is_flat() {
-        ui.polygon_edge(outer, DARK, 3.0)
+        ui.polygon_edge(outer, OVERLAY, 3.0)
         return
     }
     ui.canvas.dash(6.0, 5.0)
-    ui.polygon_edge(view.points(plot.outline(.Buildable)), canvas.rgb(0x52926f), 1.6)
+    ui.polygon_edge(view.points(plot.outline(.Buildable)), pair(0x6b6e74, 0xb5b7bc), 1.6)
     ui.canvas.solid()
 }
 
 fn Ui.draw_paving(mut ui: Ui, strip: house.Rect, site: SiteStrip) {
-    ui.polygon(site.corners(strip), canvas.rgb(0xd6d5cb))
+    ui.polygon(site.corners(strip), pair(0xd6d5cb, 0x8d8c84))
     let count = house.limit((strip.w / 2.5).floor(), 1.0, 30.0).to_u64()
     for i in 1..count {
         let x = strip.x + strip.w * i.to_f64() / count.to_f64()
-        ui.line(site.at(x, 0.0), site.at(x, strip.h), canvas.rgb(0xbabcb8), 0.8)
+        ui.line(site.at(x, 0.0), site.at(x, strip.h), pair(0xbabcb8, 0x74736c), 0.8)
     }
 }
 
@@ -110,24 +111,24 @@ pub fn Ui.draw_yards(mut ui: Ui, plan: house.Plan, floor: i32, view: View) {
         let yard = plan.yard(side)
         let site = SiteStrip { edge: plan.plot.site_edge(side), view }
         if floor == 0 {
-            for wall in yard.walls { ui.polygon(site.corners(wall), canvas.rgb(0x374a4c)) }
+            for wall in yard.walls { ui.polygon(site.corners(wall), pair(0x34363a, 0x8d9095)) }
             if edge.fence == .EntryGate {
                 ui.canvas.dash(4.0, 3.0)
-                for gate in yard.gates { ui.line(site.at(gate.x, gate.mid_y()), site.at(gate.right(), gate.mid_y()), canvas.rgb(0x965f32), 2.0) }
+                for gate in yard.gates { ui.line(site.at(gate.x, gate.mid_y()), site.at(gate.right(), gate.mid_y()), same(0x965f32), 2.0) }
                 ui.canvas.solid()
             }
         }
         if floor <= 1 {
             for shade in yard.shades {
-                ui.polygon(site.corners(shade), canvas.rgb(0xad8050).fade(0.24))
+                ui.polygon(site.corners(shade), same(0xad8050).fade(0.24))
                 ui.canvas.dash(5.0, 2.0)
-                ui.polygon_edge(site.corners(shade), canvas.rgb(0x946237), 1.0)
+                ui.polygon_edge(site.corners(shade), same(0x946237), 1.0)
                 ui.canvas.solid()
                 let along = (if side.upright() { shade.h } else { shade.w }) * view.scale
                 let tall = (if side.upright() { shade.w } else { shade.h }) * view.scale
                 if along > 60.0 && tall > 16.0 {
                     let center = site.at(shade.mid_x(), shade.mid_y())
-                    ui.words("Overhang", center.x, center.y, Words { size: 11.0, color: canvas.rgb(0x6f4722), bold: true, align: 0.5, fit: along - 6.0 })
+                    ui.words("Overhang", center.x, center.y, Words { size: 11.0, color: pair(0x6f4722, 0xe2b98a), bold: true, align: 0.5, fit: along - 6.0 })
                 }
             }
         }
@@ -140,11 +141,11 @@ pub fn Ui.draw_tanks(mut ui: Ui, plan: house.Plan, view: View) {
         let .Some(tank) = plan.yard(side).tank else { continue }
         let site = SiteStrip { edge: plan.plot.site_edge(side), view }
         let corners = site.corners(tank)
-        ui.polygon(corners, canvas.rgb(0xd6edf1))
+        ui.polygon(corners, same(0xd6edf1))
         ui.canvas.dash(4.0, 3.0)
-        ui.polygon_edge(corners, canvas.rgb(0x35718a), 1.4)
+        ui.polygon_edge(corners, same(0x35718a), 1.4)
         ui.canvas.solid()
         let center = site.at(tank.mid_x(), tank.mid_y())
-        ui.words("TANK", center.x, center.y, Words { size: 11.0, color: canvas.rgb(0x22596c), bold: true, align: 0.5, fit: view.scale * tank.h - 2.0 })
+        if view.scale * tank.h.min(tank.w) >= 24.0 && view.scale * tank.h >= 46.0 { ui.words("Tank", center.x, center.y, Words { size: 11.5, color: same(0x22596c), bold: true, align: 0.5 }) }
     }
 }

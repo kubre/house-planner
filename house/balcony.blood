@@ -4,7 +4,7 @@ namespace house
 pub enum BalconyFault {
     @std.Name(text: "Needs a room on a rectangular upper floor") NoUpperRoom
     @std.Name(text: "Closed boundary") ClosedBoundary
-    @std.Name(text: "Check the plot setbacks first") ShortSetbacks
+    @std.Name(text: "Check the lot setbacks first") ShortSetbacks
     @std.Name(text: "Room is too close to this boundary") RoomTooClose
     @std.Name(text: "Too close to the side boundaries") SidesTooClose
     @std.Name(text: "Too little room left inside") NoRoomInside

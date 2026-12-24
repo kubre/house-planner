@@ -189,7 +189,7 @@ pub fn App.land(mut app: App, action: LandAction) {
         }
         _ => {
             let changed = app.change_plot(revised_plot(app.design.plan, action, app.preferences.equal_gaps))
-            if changed && action is .Shape(_) | .Proportions(_) { app.design.camera = Camera {} }
+            if changed && action is .Shape(_) | .Proportions(_) { app.design.fit() }
         }
     }
 }

@@ -2,8 +2,6 @@ namespace house
 
 fn Plan.snap_step(p: Plan) -> f64 { if p.metric { 0.1 / METRES_PER_FOOT } else { 0.5 } }
 
-fn Kind.usual_size(kind: Kind) -> Size { Size { width: kind.traits().width, depth: kind.traits().depth } }
-
 fn Plan.footprint_at(p: Plan, floor: i32, at: Point, size: Size, width_first: bool) -> Option<Rect> {
     let plot = p.plot
     let zone = plot.placement_zone()
@@ -57,9 +55,9 @@ fn Plan.footprint_at(p: Plan, floor: i32, at: Point, size: Size, width_first: bo
     if r.inset(-EPSILON).contains(at) && p.fits(floor, r) { .Some(r) } else { .None }
 }
 
-fn Plan.footprint(p: Plan, floor: i32, kind: Kind, at: Point) -> Option<Rect> {
-    let size = kind.usual_size()
-    let car = kind == .Parking
+fn Plan.footprint(p: Plan, floor: i32, template: RoomTemplate, at: Point) -> Option<Rect> {
+    let size = template.size()
+    let car = template.kind().holds_cars()
     let best: Option<Rect> = .None
     for turned in [false, true] {
         if turned && !car { break }
@@ -78,8 +76,9 @@ fn Plan.footprint(p: Plan, floor: i32, kind: Kind, at: Point) -> Option<Rect> {
     best
 }
 
-pub fn Plan.place_at(p: Plan, floor: i32, kind: Kind, cursor: Point) -> Option<Rect> {
-    let r = p.footprint(floor, kind, cursor)?
+pub fn Plan.place_at(p: Plan, floor: i32, template: RoomTemplate, cursor: Point) -> Option<Rect> {
+    let r = p.footprint(floor, template, cursor)?
+    let kind = template.kind()
     if floor != 0 || !(kind is .Parking | .Garden) || p.spaces.len() > 1 { return .Some(r) }
     let site = p.plot.site()
     if site.h < 8.0 || !site.contains(cursor) { return .Some(r) }
@@ -160,7 +159,7 @@ fn Plan.leave_stair_space(p: Plan, kind: Kind, candidate: Rect) -> Rect {
 fn Kind.usual_spot(kind: Kind, floor: i32) -> Point {
     match kind {
         .Garden | .Bedroom | .Office => point(0.0, 0.0)
-        .Parking => point(1.0, 1.0)
+        .Parking | .Garage => point(1.0, 1.0)
         .Stairs => point(0.64, 1.0)
         .Hall => point(0.5, if floor == 0 { 1.0 } else { 0.5 })
         .Kitchen => point(1.0, 0.0)
@@ -173,6 +172,7 @@ fn Kind.usual_spot(kind: Kind, floor: i32) -> Point {
 
 priv struct RoomSearch {
     floor: i32
+    template: RoomTemplate
     kind: Kind
     indoor: bool
     site: Rect
@@ -182,9 +182,9 @@ priv struct RoomSearch {
 }
 
 fn Plan.consider(p: Plan, mut search: RoomSearch, at: Point) {
-    let .Some(r) = p.footprint(search.floor, search.kind, at) else { return }
+    let .Some(r) = p.footprint(search.floor, search.template, at) else { return }
     if r.w < 2.5 || r.h < 2.5 { return }
-    let size = search.kind.usual_size()
+    let size = search.template.size()
     let site = search.site
     let spot = search.kind.usual_spot(search.floor)
     let distance = ((r.mid_x() - site.x) / site.w - spot.x).hypot((r.mid_y() - site.y) / site.h - spot.y)
@@ -192,7 +192,8 @@ fn Plan.consider(p: Plan, mut search: RoomSearch, at: Point) {
     if search.indoor { score += p.doorway_preference(search.floor, search.kind, r) }
     if search.kind.misfit(r) is .Some(_) { score -= 5.0 }
     if search.path is .Some(path) && r.overlaps(path) { score -= 6.0 }
-    if search.floor == 0 && search.kind is .Hall | .Parking && touches(r.bottom(), site.bottom()) { score += 1.0 }
+    if search.kind == .Garage && p.driveway(Space { kind: .Garage, floor: search.floor, bounds: r }) is .None { score -= 6.0 }
+    if search.floor == 0 && search.kind is .Hall | .Parking | .Garage && touches(r.bottom(), site.bottom()) { score += 1.0 }
     if score > search.best {
         search.best = score
         search.chosen = .Some(r)
@@ -205,12 +206,13 @@ fn Plan.entry_path(p: Plan) -> Option<Rect> {
     if path.w > 0.0 { .Some(path) } else { .None }
 }
 
-fn Plan.room_position(p: Plan, floor: i32, kind: Kind) -> Option<Rect> {
+fn Plan.room_position(p: Plan, floor: i32, template: RoomTemplate) -> Option<Rect> {
+    let kind = template.kind()
     let site = p.plot.site()
     let spot = kind.usual_spot(floor)
-    let size = kind.usual_size()
+    let size = template.size()
     let indoor = !(kind is .Garden | .Parking | .Cutout)
-    let search = RoomSearch { floor, kind, indoor, site, path: if floor == 0 { p.entry_path() } else { .None } }
+    let search = RoomSearch { floor, template, kind, indoor, site, path: if floor == 0 { p.entry_path() } else { .None } }
     p.consider(mut search, point(site.x + site.w * spot.x, site.y + site.h * spot.y))
     if indoor {
         for s in p.spaces {
@@ -245,7 +247,7 @@ fn Plan.best_split(p: Plan, floor: i32, kind: Kind) -> Option<Split> {
     let found: Option<Split> = .None
     let best: f64 = 0.0
     for i in 0..p.spaces.len() {
-        if p.spaces[i].floor != floor || p.spaces[i].kind is .Stairs | .Parking | .Passage | .Cutout { continue }
+        if p.spaces[i].floor != floor || p.spaces[i].kind is .Stairs | .Parking | .Garage | .Passage | .Cutout { continue }
         for across in [false, true] {
             let halves = p.spaces[i].bounds.divided(across)
             let r = halves.first
@@ -260,18 +262,19 @@ fn Plan.best_split(p: Plan, floor: i32, kind: Kind) -> Option<Split> {
     found
 }
 
-fn Plan.place_room(mut p: Plan, floor: i32, kind: Kind, at: Option<Point>) -> Option<i32> {
+fn Plan.place_room(mut p: Plan, floor: i32, template: RoomTemplate, at: Option<Point>) -> Option<i32> {
+    let kind = template.kind()
     if p.spaces.len() >= SPACE_LIMIT || floor < 0 || floor >= p.floors { return .None }
     if at is .Some(cursor) {
-        let r = p.place_at(floor, kind, cursor)?
+        let r = p.place_at(floor, template, cursor)?
         let id = p.add_space(floor, kind, r)?
         p.connect_nearest(id)
         return .Some(id)
     }
-    let size = kind.usual_size()
-    let chosen = p.room_position(floor, kind)
+    let size = template.size()
+    let chosen = p.room_position(floor, template)
     let cramped = if chosen is .Some(r) { r.area() < size.width * size.depth * 0.24 || kind.misfit(r) is .Some(_) } else { true }
-    if !p.spaces.is_empty() && !(kind is .Garden | .Parking | .Stairs | .Cutout) {
+    if !p.spaces.is_empty() && !(kind is .Garden | .Parking | .Garage | .Stairs | .Cutout) {
         let settled = !cramped && chosen is .Some(r) && p.doorway_preference(floor, kind, r) != 0.0
             && !(floor == 0 && p.entry_path() is .Some(path) && r.overlaps(path))
         let id = p.next_id
@@ -280,22 +283,23 @@ fn Plan.place_room(mut p: Plan, floor: i32, kind: Kind, at: Option<Point>) -> Op
             return .Some(id)
         }
     }
-    if cramped && p.best_split(floor, kind) is .Some(split) { return p.divide_space(split.index, split.across, kind) }
+    if cramped && kind != .Garage && p.best_split(floor, kind) is .Some(split) { return p.divide_space(split.index, split.across, kind) }
     let id = p.add_space(floor, kind, chosen?)?
     p.connect_nearest(id)
     .Some(id)
 }
 
-pub fn Plan.quick_add(mut p: Plan, floor: i32, kind: Kind, at: Option<Point> = .None) -> Option<i32> {
+pub fn Plan.quick_add(mut p: Plan, floor: i32, template: RoomTemplate, at: Option<Point> = .None) -> Option<i32> {
+    let kind = template.kind()
     if at is .None {
         if p.plot.setback_mode == .Warn {
             p.plot.setback_mode = .Enforce
-            let added = p.quick_add(floor, kind)
+            let added = p.quick_add(floor, template)
             p.plot.setback_mode = .Warn
             if added is .Some(_) { return added }
         }
         if kind == .Cutout {
-            let size = kind.usual_size()
+            let size = template.size()
             for y in [0.0f64, p.plot.depth() - size.depth] { for x in [p.plot.width - size.width, 0.0] {
                 let corner = rect(x, y, size.width, size.depth)
                 if p.fits(floor, corner, 0, kind) { return p.add_space(floor, kind, corner) }
@@ -306,15 +310,15 @@ pub fn Plan.quick_add(mut p: Plan, floor: i32, kind: Kind, at: Option<Point> = .
             return .Some(p.spaces[p.spaces.len() - 1].id)
         }
     }
-    if floor <= 0 || kind == .Stairs || !p.is_first_room_above(floor) { return p.place_room(floor, kind, at) }
+    if floor <= 0 || kind == .Stairs || !p.is_first_room_above(floor) { return p.place_room(floor, template, at) }
     if at is .None {
         let next = p.clone()
-        if next.align_stairs(floor - 1) && next.place_room(floor, kind, .None) is .Some(id) {
+        if next.align_stairs(floor - 1) && next.place_room(floor, template, .None) is .Some(id) {
             p = next
             return .Some(id)
         }
     }
-    let id = p.place_room(floor, kind, at)?
+    let id = p.place_room(floor, template, at)?
     let _ = p.align_stairs(floor - 1)
     .Some(id)
 }

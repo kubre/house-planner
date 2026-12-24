@@ -204,7 +204,7 @@ fn App.rearrange(mut app: App, room: house.Space, move decor: house.Decor) {
 fn App.turn_layout(mut app: App, room: house.Space) {
     if app.wall is .Some(_) { app.show_room_panel(.Layout) }
     let placed = room.decor.setup == .Individual || !room.decor.pieces.is_empty()
-    if room.kind == .Stairs || room.kind == .Parking && !placed { return app.room(.Turn) }
+    if room.kind == .Stairs || room.kind.holds_cars() && !placed { return app.room(.Turn) }
     let next = app.design.plan.clone()
     let i = next.position(room.id) ?? return
     next.spaces[i].turn_contents()
@@ -222,6 +222,12 @@ fn rounded_up(size: house.Size, metric: bool) -> house.Size {
     house.Size { width: (size.width / step - house.EPSILON).ceil() * step, depth: (size.depth / step - house.EPSILON).ceil() * step }
 }
 
+fn needed_size(room: house.Space, setup: house.Setup, metric: bool) -> house.Size {
+    let traits = setup.traits()
+    let walls = if room.is_enclosed() { 2.0 * house.INSIDE_WALL } else { 0.0 }
+    rounded_up(house.Size { width: traits.width - walls, depth: traits.depth - walls }, metric)
+}
+
 fn App.choose_setup(mut app: App, room: house.Space, setup: house.Setup) {
     let index = app.design.plan.position(room.id) ?? return
     if app.design.plan.takes_setup(room, setup) {
@@ -235,10 +241,8 @@ fn App.choose_setup(mut app: App, room: house.Space, setup: house.Setup) {
         app.interior_view.offer = .Some(RoomOffer { setup, bounds })
         return
     }
-    let traits = setup.traits()
     let metric = app.design.plan.metric
-    let walls = if room.is_enclosed() { 2.0 * house.INSIDE_WALL } else { 0.0 }
-    let least = rounded_up(house.Size { width: traits.width - walls, depth: traits.depth - walls }, metric).text(metric)
+    let least = needed_size(room, setup, metric).text(metric)
     app.warn("${setup.name()} needs $least${if room.is_enclosed() { " inside the walls" } else { "" }}. There is no space to make this room larger.")
 }
 

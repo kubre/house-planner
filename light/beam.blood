@@ -126,7 +126,7 @@ fn Beam.offer(mut b: Beam, shapes: Shapes, g: u64, inside: simd<bool, 8>, distan
     if found == 0 { return false }
     let nearer = (distance <= edge) | (index > b.face[g]) | (b.face[g] == std.simd.u32x8.splat(NOTHING))
     found &= nearer.bitmask()
-    if (tag & LEAF_FACE) != 0 { found = shapes.leaf_lanes(tag, found, u, v) }
+    if (tag & LEAF_FACE) != 0 { found = shapes.leaf_lanes(tag, found, u, v) } else if (tag & TINTED_FACE) != 0 && b.shadow { found = shapes.dark_lanes(tag, found, u, v) }
     if found == 0 { return false }
     if b.shadow {
         b.live[g] ^= found
@@ -136,6 +136,19 @@ fn Beam.offer(mut b: Beam, shapes: Shapes, g: u64, inside: simd<bool, 8>, distan
     b.reach[g] = std.simd.f32x8.select(taken, distance + wide(SHARED_PLANE), b.reach[g])
     b.face[g] = std.simd.u32x8.select(taken, index, b.face[g])
     true
+}
+
+@overflow(wrap)
+fn Shapes.dark_lanes(s: Shapes, tag: u32, found: u32, u: simd<f32, 8>, v: simd<f32, 8>) -> u32 {
+    let kept: u32 = 0
+    let rest = found
+    while rest != 0 {
+        let bit = rest & (0 - rest)
+        let i = rest.trailing_zeros().to_u64()
+        rest ^= bit
+        if s.is_tint_dark(tag, u.lane(i), v.lane(i)) { kept |= bit }
+    }
+    kept
 }
 
 @overflow(wrap)
@@ -175,8 +188,8 @@ fn Tree.meet(tree: Tree, shapes: Shapes, at: u64, mut b: Beam) -> bool {
         let nx = uy * az - uz * ay
         let ny = uz * ax - ux * az
         let nz = ux * ay - uy * ax
-        let low = wide(-1e-6)
-        let one = wide(1.000001)
+        let low = wide(-SEAM)
+        let one = wide(1.0 + SEAM)
         let slope = if (tag & LEAF_FACE) != 0 { wide(0.07) * (nx * nx + ny * ny + nz * nz) } else { wide(-1.0) }
         if b.spread == .Fan {
             let tx = b.origin.x[0] - cx

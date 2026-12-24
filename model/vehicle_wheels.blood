@@ -1,0 +1,123 @@
+namespace model
+
+const RIM: Skin = Skin { colour: 0xafb4b8, finish: .Brushed }
+const GRAPHITE: Skin = Skin { colour: 0x363d46, finish: .Steel }
+const DISC: Skin = Skin { colour: 0x707278, finish: .Brushed }
+
+fn Builder.wheel(mut b: Builder, x: f64, y: f64, side: f64, radius: f64) {
+    let centre = b.at.put(x, y, radius)
+    let axis = b.at.along(side, 0.0)
+    let inner = centre - axis.scaled(0.676)
+    let disc = centre - axis.scaled(0.183)
+    let previous = [centre; 9]
+    let normal = [axis; 5]
+    for i in 0..29u64 {
+        let (s, c) = std.f64.sin_cos(i.to_f64() * std.f64.PI / 14.0)
+        let ray = b.at.along(0.0, c) + light.vec3(0.0, 0.0, s.to_f32())
+        let r = ray.scaled(radius.to_f32())
+        let row = [
+            inner + r.scaled(0.94), inner + axis.scaled(0.084) + r,
+            centre - axis.scaled(0.126) + r, centre - axis.scaled(0.046) + r.scaled(0.975),
+            centre + r.scaled(0.914), centre - axis.scaled(0.007) + r.scaled(0.741),
+            centre - axis.scaled(0.017) + r.scaled(0.696), disc + r.scaled(0.665), disc + r.scaled(0.55)
+        ]
+        let directions = [ray - axis, ray, ray, ray + axis, axis]
+        if i > 0 {
+            b.mesh.triangle(inner, previous[0], row[0], b.paint(TYRE))
+            for j in 0..4u64 {
+                let bend = light.Bend { a: normal[j], b: normal[j + 1], c: directions[j + 1], d: directions[j] }
+                b.mesh.smooth_quad(previous[j], previous[j + 1], row[j + 1], row[j], bend, b.paint(TYRE))
+            }
+            for j in 4..8u64 {
+                let skin = if j == 4 { TYRE } else if j == 5 { RIM } else if j == 6 { GRAPHITE } else { TRIM }
+                b.mesh.quad(previous[j], previous[j + 1], row[j + 1], row[j], b.paint(skin))
+            }
+            b.mesh.triangle(disc, previous[8], row[8], b.paint(DISC))
+        }
+        normal = directions
+        previous = row
+    }
+    let caliper = centre - axis.scaled(0.135) + b.at.along(0.0, radius * 0.394)
+    let width = b.at.along(0.0, radius * 0.145)
+    let rise = light.vec3(0.0, 0.0, (radius * 0.212).to_f32())
+    b.face(caliper - rise, width, rise + rise, b.paint(skin(0x923825, .Enamel)))
+    let hub = centre - axis.scaled(0.079)
+    let inset = axis.scaled(0.121)
+    for i in 0..5u64 {
+        let (s, c) = std.f64.sin_cos((i.to_f64() * 0.4 + 0.1) * std.f64.PI)
+        let radial = b.at.along(0.0, c * radius) + light.vec3(0.0, 0.0, (s * radius).to_f32())
+        let tangent = b.at.along(0.0, -s * radius) + light.vec3(0.0, 0.0, (c * radius).to_f32())
+        let start = hub + radial.scaled(0.127)
+        let end = centre + radial.scaled(0.674) - axis.scaled(0.014)
+        for split in [-1.0f32, 1.0] {
+            let u = tangent.scaled(split)
+            let a = start + u.scaled(0.018)
+            let t = start + u.scaled(0.107)
+            let e = end + u.scaled(0.189)
+            let f = end + u.scaled(0.080)
+            b.mesh.quad(a, t, e, f, b.paint(if split > 0.0 { RIM } else { DISC }))
+            b.mesh.quad(t, t - inset, e - inset, e, b.paint(GRAPHITE))
+            b.mesh.quad(a, a - inset, f - inset, f, b.paint(GRAPHITE))
+        }
+        let a = hub + radial.scaled(0.152) + tangent.scaled(0.111)
+        let t = hub + radial.scaled(0.152) - tangent.scaled(0.111)
+        b.mesh.triangle(hub, a, t, b.paint(GRAPHITE))
+        b.mesh.quad(a, t, t - inset, a - inset, b.paint(GRAPHITE))
+    }
+    b.tube(at(x - side * 0.087, y, radius), at(x - side * 0.049, y, radius), radius * 0.108, RIM)
+}
+
+fn Builder.motor_wheel(mut b: Builder, x: f64, y: f64, radius: f64, half_width: f64) {
+    let centre = b.at.put(x, y, radius)
+    let inner = radius - half_width * 1.52
+    let disc = inner * 0.649
+    for side in [-1.0f64, 1.0] {
+        let axis = b.at.along(side * half_width, 0.0)
+        let normal = b.at.along(side, 0.0)
+        let last = [centre; 6]
+        let directions = [normal; 4]
+        let hub = centre + axis.scaled(0.927)
+        let previous = hub
+        for i in 0..25u64 {
+            let (s, t) = std.f64.sin_cos(std.f64.PI * i.to_f64() / 12.0)
+            let ray = b.at.along(0.0, t) + light.vec3(0.0, 0.0, s.to_f32())
+            let row = [centre + ray.scaled(radius.to_f32()),
+                centre + axis.scaled(0.829) + ray.scaled((radius - half_width * 0.276).to_f32()),
+                centre + axis + ray.scaled((radius - half_width * 0.78).to_f32()),
+                centre + axis.scaled(0.732) + ray.scaled(inner.to_f32()),
+                centre + axis.scaled(0.758) + ray.scaled((inner - 0.067).to_f32()),
+                centre + ray.scaled((inner - 0.067).to_f32())]
+            let turn = [ray, ray + normal, normal, normal - ray]
+            let edge = hub + ray.scaled(disc.to_f32())
+            if i > 0 {
+                for j in 0..3u64 {
+                    let bend = light.Bend { a: directions[j], b: directions[j + 1], c: turn[j + 1], d: turn[j] }
+                    b.mesh.smooth_quad(last[j], last[j + 1], row[j + 1], row[j], bend, b.paint(TYRE))
+                }
+                b.mesh.quad(last[3], last[4], row[4], row[3], b.paint(RIM))
+                b.mesh.quad(last[4], last[5], row[5], row[4], b.paint(GRAPHITE))
+                b.mesh.triangle(hub, previous, edge, b.paint(DISC))
+            }
+            previous = edge
+            directions = turn
+            last = row
+        }
+        let fork = x + side * half_width
+        b.block(fork - 0.037, y + disc * 0.63, radius - 0.126, 0.074, 0.143, 0.261, skin(0x9e432c, .Enamel))
+    }
+    for i in 0..6u64 {
+        let (s, t) = std.f64.sin_cos(std.f64.PI * i.to_f64() / 3.0)
+        let u = b.at.along(0.0, t) + light.vec3(0.0, 0.0, s.to_f32())
+        let v = b.at.along(0.0, -s) + light.vec3(0.0, 0.0, t.to_f32())
+        let start = centre + u.scaled(0.062) - v.scaled(0.057)
+        let end = centre + u.scaled((inner - 0.045).to_f32()) + v.scaled(0.069)
+        let width = v.scaled(0.083)
+        let depth = b.at.along(half_width * 0.526, 0.0)
+        for sign in [-1.0f32, 1.0] {
+            b.face(start + depth.scaled(sign), end - start, width, b.paint(GRAPHITE))
+        }
+        b.face(start - depth, end - start, depth + depth, b.paint(RIM))
+        b.face(start + width - depth, end - start, depth + depth, b.paint(RIM))
+    }
+    b.tube(at(x - half_width - 0.074, y, radius), at(x + half_width + 0.074, y, radius), 0.109, GRAPHITE)
+}

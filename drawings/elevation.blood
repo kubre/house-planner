@@ -6,8 +6,6 @@ fn level_value(height: f64, metric: bool) -> str {
     "$sign${if metric { std.text.fmt_f64_fixed(size * house.METRES_PER_FOOT, 3) } else { house.short_length(size, false) }}"
 }
 
-fn title_scale(ratio: f64) -> str { "SCALE 1:${std.text.fmt_f64_fixed(ratio, 0)}" }
-
 fn Draft.add_title(mut d: Draft, name: str) {
     let extent = d.extent()
     let text = std.text.upper(name)
@@ -16,7 +14,7 @@ fn Draft.add_title(mut d: Draft, name: str) {
     let half = d.width_of(text, 3.2, true) * 0.5 + d.paper(2.0)
     d.note(house.point(x, y), text, 3.2, true)
     d.line(house.point(x - half, y + d.paper(2.6)), house.point(x + half, y + d.paper(2.6)), .Outline)
-    d.note(house.point(x, y + d.paper(5.0)), title_scale(d.ratio), 2.4)
+    d.note(house.point(x, y + d.paper(5.0)), "SCALE ${d.sheet_scale()}", 2.4)
 }
 
 struct LevelMark { height: f64, name: str }
@@ -60,6 +58,12 @@ fn Draft.add_levels(mut d: Draft, levels: [LevelMark], left: f64, right: f64, me
     if several { d.chain([-highest, 0.0], true, left - d.paper(14.5), from, metric) }
 }
 
+const GROUND_BESIDE: f64 = 8.0
+
+fn near_ground(built: house.Span, length: f64) -> house.Span {
+    house.span(built.start.min((built.start - GROUND_BESIDE).max(0.0)), built.end.max((built.end + GROUND_BESIDE).min(length)))
+}
+
 fn Draft.add_ground(mut d: Draft, start: f64, end: f64) {
     d.line(house.point(start, 0.0), house.point(end, 0.0), .Ground)
     let length = d.paper(1.8)
@@ -71,13 +75,13 @@ fn Draft.add_ground(mut d: Draft, start: f64, end: f64) {
 }
 
 fn Survey.elevation_draft(s: Survey, side: house.Side, ratio: f64) -> Draft {
-    let d = Draft { ratio }
+    let d = Draft { ratio, paper: s.paper }
     let roof = s.roof()
     let view = View { plot: s.plan.plot.land(), from: side }
     let seen = s.draw_facade(mut d, view, roof, [])
     let .Some(built) = seen.built else { return d }
-    let left = built.start.min(0.0)
-    let right = built.end.max(view.length())
+    let left = near_ground(built, view.length()).start
+    let right = near_ground(built, view.length()).end
     d.add_ground(left - d.paper(2.0), right + d.paper(2.0))
     d.add_levels(s.levels(roof, seen.ridge), left - d.paper(3.0), right + d.paper(2.0), s.plan.metric)
     d.add_title("${side.title()} elevation")

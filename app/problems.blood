@@ -29,12 +29,13 @@ pub fn Ui.message_box(mut ui: Ui, text: str, center: house.Point, area: house.Re
         width
         height
     )
-    ui.fill(r, (if error { WARNING } else { DARK }).fade(0.97), 9.0)
-    if error { ui.warning_mark(house.point(r.x + 17.0, r.mid_y()), 8.0, PAPER, WARNING) }
-    for i in 0..lines.len() { ui.words(lines[i], r.x + lead, r.y + 18.0 + 18.0 * i.to_f64(), Words { size: 13.0, color: PAPER, bold: true, fit: room }) }
+    ui.lift(r, PANE_CORNER, 12.0)
+    ui.fill(r, if error { WARNING_FILL } else { OVERLAY.fade(0.96) }, PANE_CORNER)
+    if error { ui.warning_mark(house.point(r.x + 17.0, r.mid_y()), 8.0, WHITE, WARNING_FILL) }
+    for i in 0..lines.len() { ui.words(lines[i], r.x + lead, r.y + 18.0 + 18.0 * i.to_f64(), Words { size: 13.0, color: WHITE, bold: true, fit: room }) }
 }
 
-fn Ui.warning_mark(mut ui: Ui, at: house.Point, radius: f64, color: canvas.Color, sign: canvas.Color) {
+fn Ui.warning_mark(mut ui: Ui, at: house.Point, radius: f64, color: Tint, sign: Tint) {
     ui.dot(at, radius, color)
     ui.words("!", at.x, at.y, Words { size: radius * 1.5, color: sign, bold: true, align: 0.5 })
 }
@@ -65,7 +66,7 @@ fn Ui.draw_shortfall(mut ui: Ui, plan: house.Plan, conflict: house.Conflict, vie
     let text = house.rule_length(actual, plan.metric)
     let tag = house.Rect.around(house.point((a.x + b.x) * 0.5, (a.y + b.y) * 0.5), canvas.text_width(text, 12.5, true) + 12.0, 20.0)
     ui.fill(tag, WARNING, 4.0)
-    ui.words(text, tag.mid_x(), tag.mid_y(), Words { size: 12.5, color: PAPER, bold: true, align: 0.5 })
+    ui.words(text, tag.mid_x(), tag.mid_y(), Words { size: 12.5, color: WHITE, bold: true, align: 0.5 })
 }
 
 pub fn Ui.draw_conflict(mut ui: Ui, plan: house.Plan, conflict: house.Conflict, view: View) {
@@ -84,7 +85,7 @@ pub fn Ui.draw_conflict(mut ui: Ui, plan: house.Plan, conflict: house.Conflict, 
 }
 
 pub fn App.draw_problems(app: App, mut ui: Ui, plan: house.Plan, floor: i32, view: View) {
-    if app.screen is .Site | .Places { return }
+    if !app.preferences.fix_marks || app.screen is .Site | .Places { return }
     let marked: Vec<i32> = []
     let concerns = app.derived.review.concerns
     for i in 0..concerns.len() {
@@ -95,14 +96,17 @@ pub fn App.draw_problems(app: App, mut ui: Ui, plan: house.Plan, floor: i32, vie
         if marked.contains(room.id) || r.shorter() < 16.0 { continue }
         marked.push(room.id)
         ui.frame(r.inset(2.0), WARNING, 2.5)
-        let w: f64 = if app.touch { 62.0 } else { 52.0 }
+        if app.screen is .Review { continue }
         let h: f64 = if app.touch { 32.0 } else { 23.0 }
-        let fix = if r.w < 118.0 { house.rect(r.x - 9.0, r.y - 11.0, w, h) } else { house.rect(r.x + 5.0, r.y + 5.0, w, h) }
-        ui.fill(fix.inset(-1.5), PAPER, h * 0.5 + 1.5)
-        ui.fill(fix, if ui.hovers(fix) { DARK } else { WARNING }, h * 0.5)
-        ui.words("!", fix.x + 11.0, fix.mid_y(), Words { size: 13.0, color: PAPER, bold: true, align: 0.5 })
-        ui.words("Fix", fix.x + 20.0, fix.mid_y(), Words { size: 12.5, color: PAPER, bold: true })
-        if app.tool == .Select && app.is_idle() { ui.target(fix, .Review(.Fix(i)), plan.explain_concern(concerns[i])) }
+        let narrow = r.w < 72.0
+        let w: f64 = if narrow { h } else if app.touch { 62.0 } else { 52.0 }
+        let fix = if r.w < 118.0 || r.h < 84.0 { house.rect((r.x - 9.0).max(view.area.x + 4.0), (r.y - 11.0).max(view.area.y + 4.0), w, h) } else { house.rect(r.x + 5.0, r.y + 5.0, w, h) }
+        ui.lift(fix, h * 0.5, 4.0)
+        ui.fill(fix.inset(-1.5), WHITE, h * 0.5 + 1.5)
+        ui.fill(fix, if ui.hovers(fix) { OVERLAY } else { WARNING_FILL }, h * 0.5)
+        ui.words("!", if narrow { fix.mid_x() } else { fix.x + 11.0 }, fix.mid_y(), Words { size: 13.0, color: WHITE, bold: true, align: 0.5 })
+        if !narrow { ui.words("Fix", fix.x + 20.0, fix.mid_y(), Words { size: 12.5, color: WHITE, bold: true }) }
+        if app.tool == .Select && app.is_idle() { ui.target(if app.touch { fix.inset(-6.0) } else { fix }, .Review(.Fix(i)), plan.explain_concern(concerns[i])) }
     }
 }
 
@@ -145,10 +149,10 @@ pub fn App.draw_concern_bar(app: App, mut ui: Ui, area: house.Rect) {
     let longest = widest_line(lines, room, 12.5)
     let w = longest + action + 45.0
     let r = house.rect(area.mid_x() - w * 0.5, area.y, w, area.h)
-    ui.fill(r, PAPER, 8.0)
-    ui.frame(r, WARNING, 1.6, 8.0)
+    ui.card(r)
+    ui.frame(r.inset(0.5), WARNING.fade(0.55), 1.0, PANE_CORNER - 0.5)
     ui.target(house.rect(r.x, r.y, w - action - 6.0, r.h), .Review(.Open(.Some(shown))), "See every problem")
-    ui.warning_mark(house.point(r.x + 17.0, r.mid_y()), 8.5, WARNING, PAPER)
+    ui.warning_mark(house.point(r.x + 17.0, r.mid_y()), 8.5, WARNING, WHITE)
     for i in 0..lines.len() { ui.words(lines[i], r.x + 32.0, r.mid_y() + (i.to_f64() - (lines.len() - 1).to_f64() * 0.5) * 16.0, Words { size: 12.5, bold: true, fit: room }) }
     ui.button(house.rect(r.right() - action - 5.0, r.y + 5.0, action, r.h - 10.0), if many { .Review(.FixAll) } else { .Review(.Fix(shown)) }, Button { title: repair, look: .Solid })
 }
@@ -187,9 +191,9 @@ pub fn App.draw_entry_problem(app: App, mut ui: Ui) {
     }
     let area = app.plan_area()
     let box = house.rect(area.mid_x() - 144.0, if r.mid_y() < app.height * 0.5 { app.height - 139.0 } else { 101.0 }, 288.0, 61.0)
-    ui.fill(box, DARK.fade(0.97), 4.0)
+    ui.fill(box, OVERLAY.fade(0.97), 4.0)
     let sizes = if typed_length(entry, app.design.plan.metric) is .Some(feet) { "${app.field_title(entry.field)}    ${house.short_length(feet, false)}    /    ${house.short_length(feet, true)}" } else { "Enter a length" }
-    ui.words(sizes, box.x + 12.0, box.y + 18.0, Words { color: PAPER, bold: true, fit: box.w - 24.0 })
+    ui.words(sizes, box.x + 12.0, box.y + 18.0, Words { color: WHITE, bold: true, fit: box.w - 24.0 })
     ui.words("Try 5′ 8″, 68 in, 1.727 m or 1727 mm", box.x + 12.0, box.y + 42.0, Words { size: 12.5, color: GLOW, fit: box.w - 24.0 })
 }
 
@@ -197,8 +201,8 @@ fn App.field_title(app: App, field: Field) -> str {
     let flat = app.design.plan.plot.is_flat()
     let inside = app.preferences.inside_sizes
     match field {
-        .Width => if flat { "Flat width" } else { "Land width" }
-        .Depth => if flat { "Flat depth" } else { "Land depth" }
+        .Width => if flat { "Apartment width" } else { "Land width" }
+        .Depth => if flat { "Apartment depth" } else { "Land depth" }
         .RoomWidth => if inside { "Inside width" } else { "Width" }
         .RoomDepth => if inside { "Inside depth" } else { "Depth" }
         .Limit(_) | .WindowHeight => "Height"
@@ -206,6 +210,7 @@ fn App.field_title(app: App, field: Field) -> str {
         .ItemDepth => "Depth"
         .WindowSill => "Sill height"
         .Site(field) => field.title()
+        .Own(rule) => rule.name().clone()
         _ => "Setback"
     }
 }

@@ -85,8 +85,8 @@ pub fn Ui.opening_handles(mut ui: Ui, view: View, o: Opening, r: house.Rect, hel
         if !view.area.contains(at) { continue }
         if extra > 0.0 { ui.line(edge, at, ACCENT, 2.0) }
         let area = house.Rect.around(at, reach * 2.0, reach * 2.0)
-        ui.dot(at, size + 1.0, DARK.fade(0.59))
-        ui.dot(at, size, if held == .Some(part) || ui.hovers(area) { GLOW } else { PAPER })
+        ui.dot(at, size + 1.0, OVERLAY.fade(0.59))
+        ui.dot(at, size, if held == .Some(part) || ui.hovers(area) { GLOW } else { WHITE })
         ui.ring(at, size - 0.6, ACCENT, 1.9)
         ui.target(area, .Interior(.PullOpening { opening: o, part }), "Drag this end to change the width")
     }
@@ -94,13 +94,13 @@ pub fn Ui.opening_handles(mut ui: Ui, view: View, o: Opening, r: house.Rect, hel
 
 fn Ui.measured_gap(mut ui: Ui, a: house.Point, b: house.Point, feet: f64, metric: bool) {
     if feet < 0.25 { return }
-    ui.line(a, b, DARK.fade(0.75), 4.0)
-    ui.line(a, b, PAPER, 2.0)
+    ui.line(a, b, OVERLAY.fade(0.75), 4.0)
+    ui.line(a, b, WHITE, 2.0)
     if a.distance(b) < (if ui.touch { 84.0 } else { 62.0 }) { return }
     ui.caption(house.short_length(feet, metric), house.point((a.x + b.x) * 0.5, (a.y + b.y) * 0.5))
 }
 
-fn Ui.caption(mut ui: Ui, text: str, at: house.Point) { ui.tag(text, at, canvas.text_width(text, 13.0, true) + 20.0, 25.0, 13.0, DARK) }
+fn Ui.caption(mut ui: Ui, text: str, at: house.Point) { ui.tag(text, at, canvas.text_width(text, 13.0, true) + 20.0, 25.0, 13.0, OVERLAY) }
 
 pub fn App.draw_opening_drag(app: App, mut ui: Ui, view: View) {
     let .Some(drag) = app.drag else { return }
@@ -115,7 +115,7 @@ pub fn App.draw_opening_drag(app: App, mut ui: Ui, view: View) {
         let far = if o.side.upright() { plan.plot.width } else { plan.plot.depth() }
         let a = view.at(along_wall(o.side, 0.0, guide))
         let b = view.at(along_wall(o.side, far, guide))
-        ui.line(a, b, DARK.fade(0.6), 3.6)
+        ui.line(a, b, OVERLAY.fade(0.6), 3.6)
         ui.canvas.dash(7.0, 5.0)
         ui.line(a, b, GLOW, 2.0)
         ui.canvas.solid()

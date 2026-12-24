@@ -1,0 +1,282 @@
+namespace app
+
+const SETTINGS_FILE: str = "Settings"
+const SIZES: [i32; 5] = [90, 100, 110, 120, 130]
+const LEAST_WIDTH: f64 = 900.0
+const LEAST_HEIGHT: f64 = 560.0
+const LEAST_PHONE: f64 = 330.0
+
+@derive(Copy, Eq, std.Enum)
+pub enum Level { Low, Medium, High }
+
+@derive(Copy, Eq, std.Enum)
+pub enum SettingsTab { General, Plan, Snapping, Walk }
+
+@derive(Copy, Eq)
+pub enum SettingsAction {
+    Show(SettingsTab)
+    Appearance(Appearance)
+    Scheme(Scheme)
+    Wording(Option<house.Wording>)
+    Size(i32)
+    SnapReach(Level)
+    DragStep(Level)
+    WalkPace(Level)
+    LookPace(Level)
+    View(Level)
+    Quality(Level)
+    Reset
+    Close
+}
+
+pub struct SettingsView {
+    tab: SettingsTab = .General
+    written: Preferences = Preferences {}
+}
+
+const WORDINGS: [(str, Option<house.Wording>); 4] = [("Automatic", .None), ("American", .Some(.American)), ("British", .Some(.British)), ("Indian", .Some(.Indian))]
+const WORDING_SAMPLES: [str; 4] = ["Follows the country of the plan", "Lot, yard, first floor", "Plot, garden, ground floor", "Plot, hall, ground floor"]
+
+enum SettingControl { Switch { on: bool, action: Action }, Choices(Vec<Choice>), Schemes }
+
+struct SettingRow { title: str, note: str = "", control: SettingControl }
+
+fn flag(on: bool) -> i32 { if on { 1 } else { 0 } }
+
+fn Preferences.values(p: Preferences) -> Vec<(str, i32)> {
+    [
+        ("appearance", p.appearance.index().to_i32())
+        ("scheme", p.scheme.index().to_i32())
+        ("wording", if p.wording is .Some(wording) { wording.index().to_i32() + 1 } else { 0 })
+        ("size", p.size)
+        ("silent", flag(p.silent))
+        ("furniture", flag(p.furniture))
+        ("sizes", flag(p.sizes))
+        ("inside sizes", flag(p.inside_sizes))
+        ("grid", flag(p.grid))
+        ("floor below", flag(p.floor_below))
+        ("rendered", flag(p.rendered))
+        ("fix marks", flag(p.fix_marks))
+        ("snap to walls", flag(p.wall_snap))
+        ("snap to corners", flag(p.corner_snap))
+        ("snap reach", p.snap_reach.index().to_i32())
+        ("drag step", p.drag_step.index().to_i32())
+        ("shared walls", flag(p.shared_walls))
+        ("quality", p.quality.index().to_i32())
+        ("walk pace", p.walk_pace.index().to_i32())
+        ("look pace", p.look_pace.index().to_i32())
+        ("view", p.view.index().to_i32())
+        ("inverted look", flag(p.inverted_look))
+    ]
+}
+
+fn Preferences.read(mut p: Preferences, name: str, value: i32) {
+    let on = value == 1
+    let at = std.num.max(value, 0).to_u64()
+    match name {
+        "appearance" => { p.appearance = Appearance.at(at) ?? .Automatic }
+        "scheme" => { p.scheme = Scheme.at(at) ?? .Ink }
+        "wording" => { p.wording = if at == 0 { .None } else { house.Wording.at(at - 1) } }
+        "size" => if SIZES.any({ size => size == value }) { p.size = value }
+        "silent" => { p.silent = on }
+        "furniture" => { p.furniture = on }
+        "sizes" => { p.sizes = on }
+        "inside sizes" => { p.inside_sizes = on }
+        "grid" => { p.grid = on }
+        "floor below" => { p.floor_below = on }
+        "rendered" => { p.rendered = on }
+        "fix marks" => { p.fix_marks = on }
+        "snap to walls" => { p.wall_snap = on }
+        "snap to corners" => { p.corner_snap = on }
+        "snap reach" => { p.snap_reach = Level.at(at) ?? .Medium }
+        "drag step" => { p.drag_step = Level.at(at) ?? .High }
+        "shared walls" => { p.shared_walls = on }
+        "quality" => { p.quality = Level.at(at) ?? .Medium }
+        "walk pace" => { p.walk_pace = Level.at(at) ?? .Medium }
+        "look pace" => { p.look_pace = Level.at(at) ?? .Medium }
+        "view" => { p.view = Level.at(at) ?? .Medium }
+        "inverted look" => { p.inverted_look = on }
+        _ => {}
+    }
+}
+
+fn Preferences.lasting(p: Preferences) -> Preferences { Preferences { equal_gaps: false, limits: false, floor_actions: false, ..p } }
+
+pub fn App.open_settings(mut app: App) needs { window.Storage } {
+    let bytes = window.Storage.read(SETTINGS_FILE) ?? return
+    for line in std.text.from_utf8_lossy(bytes).lines() {
+        let at = line.find(": ") ?? continue
+        if (try std.num.parse_i32(line[at + 2..].trim())).ok() is .Some(value) { app.preferences.read(line[0..at].clone(), value) }
+    }
+    app.settings_view.written = app.preferences.lasting()
+}
+
+pub fn App.write_settings(mut app: App) needs { window.Storage } {
+    let lasting = app.preferences.lasting()
+    if lasting == app.settings_view.written { return }
+    let text = ""
+    for (name, value) in lasting.values() { text.push("$name: $value\n") }
+    if window.Storage.write(SETTINGS_FILE, std.bytes.of_str(text)) { app.settings_view.written = lasting }
+}
+
+pub fn App.interface_scale(app: App, width: f64, height: f64) -> f64 {
+    let wanted = app.preferences.size.to_f64() / 100.0
+    if app.touch { return wanted.min((width.min(height) / LEAST_PHONE).max(1.0)) }
+    wanted.min((width / LEAST_WIDTH).min(height / LEAST_HEIGHT).max(1.0))
+}
+
+pub fn Preferences.step(p: Preferences, metric: bool) -> f64 {
+    match p.drag_step { .Low => if metric { house.mm(10.0) } else { 1.0 / 12.0 }, .Medium => if metric { house.mm(50.0) } else { 0.25 }, .High => length_step(metric) }
+}
+
+pub fn App.settings(mut app: App, action: SettingsAction) {
+    let p = app.preferences
+    match action {
+        .Show(tab) => {
+            app.settings_view.tab = tab
+            app.scroll = 0.0
+        }
+        .Appearance(appearance) => { p.appearance = appearance }
+        .Scheme(scheme) => { p.scheme = scheme }
+        .Wording(wording) => { p.wording = wording }
+        .Size(size) => { p.size = size }
+        .SnapReach(level) => { p.snap_reach = level }
+        .DragStep(level) => { p.drag_step = level }
+        .WalkPace(level) => { p.walk_pace = level }
+        .LookPace(level) => { p.look_pace = level }
+        .View(level) => { p.view = level }
+        .Quality(level) => { p.quality = level }
+        .Reset => { p = Preferences {} }
+        .Close => app.show_plan()
+    }
+    app.preferences = p
+}
+
+fn level_choices(names: [str; 3], shown: Level, action: Level -> SettingsAction) -> SettingControl {
+    .Choices([Choice { title: names[level.index()].clone(), action: .Settings(action(level)), active: level == shown } for level in Level.values()])
+}
+
+fn switch(title: str, on: bool, option: Switch, note: str = "") -> SettingRow { SettingRow { title: title.clone(), note: note.clone(), control: .Switch { on, action: .Toggle(option) } } }
+
+fn App.setting_rows(app: App, tab: SettingsTab) -> Vec<SettingRow> {
+    let p = app.preferences
+    let metric = app.design.plan.metric
+    match tab {
+        .General => [
+            SettingRow { title: "Units", control: .Choices([Choice { title: "Feet", action: .UseMetres(false), active: !metric }, Choice { title: "Meters", action: .UseMetres(true), active: metric }]) }
+            SettingRow { title: "Wording", note: WORDING_SAMPLES[if p.wording is .Some(wording) { wording.index() + 1 } else { 0 }], control: .Choices([Choice { title: name.clone(), action: .Settings(.Wording(wording)), active: p.wording == wording } for (name, wording) in WORDINGS]) }
+            SettingRow { title: "Appearance", control: .Choices([Choice { title: match look { .Automatic => "Automatic", .Light => "Light", .Dark => "Dark" }, action: .Settings(.Appearance(look)), active: p.appearance == look } for look in Appearance.values()]) }
+            SettingRow { title: "Color", control: .Schemes }
+            SettingRow { title: "Text and button size", control: .Choices([Choice { title: "$size%", action: .Settings(.Size(size)), active: p.size == size } for size in SIZES]) }
+            switch(if app.touch { "Vibrate on touch" } else { "Sounds" }, !p.silent, .Silent)
+        ]
+        .Plan => [
+            switch("Furniture", p.furniture, .Furniture)
+            switch("Room sizes", p.sizes, .Sizes)
+            switch("Sizes inside the walls", p.inside_sizes, .InsideSizes, "Leave out the wall thickness")
+            switch("Real floors and light", p.rendered, .Rendered, "Turn off for a plain drawing")
+            switch("Fix marks", p.fix_marks, .FixMarks, "Mark rooms that need a change")
+            switch("Grid", p.grid, .Grid)
+            switch("Floor below", p.floor_below, .FloorBelow, "See it through the floor you edit")
+        ]
+        .Snapping => [
+            switch("Snap to walls", p.wall_snap, .WallSnap)
+            switch("Snap to corners", p.corner_snap, .CornerSnap, "A light pull when two corners meet")
+            SettingRow { title: "Snap strength", control: level_choices(["Light", "Medium", "Strong"], p.snap_reach, { level => .SnapReach(level) }) }
+            SettingRow { title: "Drag in steps of", control: level_choices(if metric { ["1 cm", "5 cm", "10 cm"] } else { ["1 in", "3 in", "6 in"] }, p.drag_step, { level => .DragStep(level) }) }
+            switch("Resize the next room too", p.shared_walls, .SharedWalls, "Rooms stay joined")
+        ]
+        .Walk => [
+            SettingRow { title: "Picture quality", control: level_choices(["Fast", "Balanced", "Best"], p.quality, { level => .Quality(level) }) }
+            SettingRow { title: "Walking speed", control: level_choices(["Slow", "Normal", "Fast"], p.walk_pace, { level => .WalkPace(level) }) }
+            SettingRow { title: "Turning speed", control: level_choices(["Slow", "Normal", "Fast"], p.look_pace, { level => .LookPace(level) }) }
+            SettingRow { title: "Field of view", control: level_choices(["Narrow", "Normal", "Wide"], p.view, { level => .View(level) }) }
+            switch("Reverse up and down", p.inverted_look, .InvertedLook)
+        ]
+    }
+}
+
+fn SettingsTab.title(tab: SettingsTab) -> str { match tab { .General => "General", .Plan => "On the plan", .Snapping => "Snapping", .Walk => "3D and walk" } }
+
+pub fn Ui.switch_mark(mut ui: Ui, track: house.Rect, on: bool) {
+    let radius = track.h * 0.5
+    ui.fill(track, if on { ACCENT_FILL } else { DISABLED }, radius)
+    ui.dot(house.point(if on { track.right() - radius } else { track.x + radius }, track.mid_y()), radius - 3.0, if on { ON_ACCENT } else { SURFACE })
+}
+
+fn Ui.scheme_choices(mut ui: Ui, r: house.Rect, shown: Scheme) {
+    let schemes = Scheme.values()
+    for i in 0..schemes.len() {
+        let cell = r.cell(i, schemes.len(), 8.0)
+        let shades = schemes[i].shades()
+        ui.fill(cell, same(shades.bar), CORNER)
+        ui.frame(cell, EDGE, 1.0, CORNER)
+        let sample = house.rect(cell.x + 7.0, cell.y + 7.0, cell.w - 14.0, cell.h - 14.0)
+        ui.fill(sample, same(if shades.bright_bar { shades.fill } else { shades.glow }), CORNER - 4.0)
+        if schemes[i] == shown { ui.frame(cell.inset(-3.0), ACCENT, 2.0, CORNER + 3.0) }
+        ui.target(cell, .Settings(.Scheme(schemes[i])), schemes[i].name())
+    }
+}
+
+fn Scheme.name(scheme: Scheme) -> str { match scheme { .Ink => "Ink", .Graphite => "Graphite", .Cobalt => "Cobalt", .Clay => "Clay", .Forest => "Forest" } }
+
+fn Ui.setting_names(mut ui: Ui, r: house.Rect, row: SettingRow, size: f64) {
+    if row.note == "" { return ui.words(row.title, r.x, r.mid_y(), Words { size, fit: r.w }) }
+    ui.words(row.title, r.x, r.mid_y() - 9.0, Words { size, fit: r.w })
+    ui.words(row.note, r.x, r.mid_y() + 10.0, Words { size: size - 2.0, color: MUTED, fit: r.w })
+}
+
+fn App.settings_area(app: App) -> house.Rect { house.Rect.around(house.point(app.width * 0.5, app.height * 0.5), 600.0, 548.0) }
+
+pub fn App.draw_settings(app: App, mut ui: Ui) {
+    ui.targets = []
+    let r = app.settings_area()
+    let shown = app.settings_view.tab
+    ui.dialog(r)
+    let c = Column { x: r.x + 26.0, y: r.y + 20.0, w: r.w - 52.0 }
+    ui.words("Settings", c.x, c.y + 20.0, Words { size: 20.0, bold: true })
+    ui.button(house.rect(c.right() - 38.0, c.y, 38.0, 40.0), .Settings(.Close), Button { icon: .Some(.Close), look: .Plain })
+    c.skip(50.0)
+    ui.choices(c.take(34.0, 12.0), [Choice { title: tab.title(), action: .Settings(.Show(tab)), active: tab == shown } for tab in SettingsTab.values()])
+    for row in app.setting_rows(shown) {
+        let line = c.take(50.0)
+        let control = house.rect(line.right() - 312.0, line.mid_y() - 16.0, 312.0, 32.0)
+        ui.setting_names(house.rect(line.x, line.y, line.w - 322.0, line.h), row, 14.0)
+        match row.control {
+            .Switch { on, action } => {
+                ui.switch_mark(house.rect(line.right() - 42.0, line.mid_y() - 12.0, 42.0, 24.0), on)
+                ui.target(line, action)
+            }
+            .Choices(options) => ui.choices(control, options)
+            .Schemes => ui.scheme_choices(control, app.preferences.scheme)
+        }
+        ui.rule(line.x, line.bottom() - 0.5, line.w)
+    }
+    ui.button(house.rect(c.x - 12.0, r.bottom() - 54.0, 128.0, 34.0), .Settings(.Reset), Button { title: "Reset settings", look: .Plain })
+}
+
+pub fn App.settings_cover(app: App, mut ui: Ui, mut c: Column) {
+    for tab in SettingsTab.values() {
+        ui.words(tab.title(), c.x, c.y + 14.0, Words { size: 13.0, color: MUTED, bold: true })
+        c.skip(30.0)
+        for row in app.setting_rows(tab) {
+            let tall = row.control is .Choices(_) | .Schemes
+            let above = if row.note == "" { 40.0 } else { 54.0 }
+            let line = c.take(if tall { above + TOUCH + 12.0 } else { 58.0 })
+            let names = house.rect(line.x, line.y, line.w - (if tall { 0.0 } else { 64.0 }), if tall { above } else { line.h })
+            let control = house.rect(line.x, line.y + above, line.w, TOUCH)
+            ui.setting_names(names, row, 15.5)
+            match row.control {
+                .Switch { on, action } => {
+                    ui.switch_mark(house.rect(line.right() - 46.0, line.mid_y() - 13.0, 46.0, 26.0), on)
+                    ui.target(line, action)
+                }
+                .Choices(options) => ui.segments(control, options)
+                .Schemes => ui.scheme_choices(control, app.preferences.scheme)
+            }
+            ui.rule(line.x, line.bottom() - 0.5, line.w)
+        }
+        c.skip(16.0)
+    }
+    ui.phone_button(c.take(48.0, 8.0), .Settings(.Reset), Button { title: "Reset settings" })
+}

@@ -176,7 +176,7 @@ pub fn draw_fitting(mut c: canvas.Canvas, item: house.Fitting, setup: house.Setu
         .ShowerBase => shower_base(mut c, r)
         .BathBody => bath(mut c, r, decor)
         .Drain => drain(mut c, r)
-        _ => draw_product(mut c, item.article, (item.colour ?? decor.palette).materials(), size)
+        _ => draw_product(mut c, item.article, (item.colour ?? decor.palette).materials(), size, item.colour)
     }
     c.restore()
 }

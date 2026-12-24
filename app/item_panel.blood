@@ -41,7 +41,7 @@ fn App.catalogue_page(app: App, mut ui: Ui, mut c: Column, room: house.Space, gr
 }
 
 fn App.item_sizes(app: App, mut ui: Ui, mut c: Column, piece: house.Fitting) {
-    ui.heading_row(mut c, "FURNITURE SIZE", if app.design.plan.metric { "50 mm step" } else { "2 in step" })
+    ui.heading_row(mut c, "Furniture size", if app.design.plan.metric { "50 mm step" } else { "2 in step" })
     c.skip(6.0)
     for row in [(Field.ItemWidth, "Width"), (.ItemDepth, "Depth")] { app.size_row(mut ui, c.take(42.0, 7.0), row.1, row.0, .Piece(.Step { size: row.0, more: false }), .Piece(.Step { size: row.0, more: true })) }
     ui.button(c.take(41.0, 6.0), .Interior(.Piece(.UsualSize)), Button { title: "Restore catalogue size", icon: .Some(.Undo) })
@@ -49,7 +49,7 @@ fn App.item_sizes(app: App, mut ui: Ui, mut c: Column, piece: house.Fitting) {
 }
 
 fn Ui.item_colours(mut ui: Ui, mut c: Column, piece: house.Fitting, palette: house.Palette) {
-    ui.heading_row(mut c, "ITEM COLOUR", palette.label())
+    ui.heading_row(mut c, "Item color", palette.label())
     let row = c.take(54.0, 8.0)
     let palettes = house.Palette.values()
     for i in 0..palettes.len() {
@@ -57,8 +57,8 @@ fn Ui.item_colours(mut ui: Ui, mut c: Column, piece: house.Fitting, palette: hou
         let materials = palettes[i].materials()
         let active = piece.colour == .Some(palettes[i])
         let _ = ui.tile(r, .Piece(.Colour(.Some(palettes[i]))), active, palettes[i].label())
-        ui.fill(r.inset(4.0), canvas.rgb(materials.cabinet), 2.0)
-        ui.fill(house.rect(r.x + 4.0, r.mid_y(), r.w - 8.0, r.h * 0.5 - 4.0), canvas.rgb(materials.textile), 2.0)
+        ui.fill(r.inset(4.0), same(materials.cabinet), 2.0)
+        ui.fill(house.rect(r.x + 4.0, r.mid_y(), r.w - 8.0, r.h * 0.5 - 4.0), same(materials.textile), 2.0)
         if active { ui.selected_mark(r.center()) }
     }
 }
@@ -80,7 +80,7 @@ fn App.item_page(app: App, mut ui: Ui, mut c: Column, room: house.Space, sizing:
     ui.button(house.rect(head.right() - 62.0, head.y, 62.0, head.h), .Interior(.Show(.Layout)), Button { title: "Done", look: .Solid })
     let picture = c.take(136.0, 13.0)
     ui.fill(picture, BACKGROUND, 3.0)
-    ui.draw_article(house.rect(picture.x + 13.0, picture.y + 9.0, picture.w - 26.0, 118.0), article, piece.size(), palette)
+    ui.draw_article(house.rect(picture.x + 13.0, picture.y + 9.0, picture.w - 26.0, 118.0), article, piece.size(), room.decor.palette, piece.colour)
     if sizing && adjustable { app.item_sizes(mut ui, mut c, piece) } else {
         ui.pair(c.take(42.0, 6.0), .Interior(.Piece(.Turn)), Button { title: "Turn", icon: .Some(.Rotate) }, .Interior(.Furnish { swap: true }), Button { title: "Swap", icon: .Some(.Rotate) })
         ui.pair(c.take(42.0, 12.0), .Interior(.Piece(.Copy)), Button { title: "Copy", icon: .Some(.Copy) }, .Interior(.Piece(.Remove)), Button { title: "Remove", icon: .Some(.Trash) })
@@ -89,7 +89,7 @@ fn App.item_page(app: App, mut ui: Ui, mut c: Column, room: house.Space, sizing:
         ui.line_of(mut c, if app.interior_view.look != .Plan { "Drag a piece to move it. Drag the floor to turn." } else if adjustable { "Drag a corner to resize the item." } else { "Gaps stop at the nearest object or wall." }, MUTED, false)
     }
     c.skip(12.0)
-    ui.heading_row(mut c, "CLEAR SPACE")
+    ui.heading_row(mut c, "Clear space")
     let gaps = room.clearances(set, item)
     for side in house.SIDES {
         let r = house.rect(c.x, c.y + (side.index() / 2).to_f64() * 29.0, c.w, 27.0).cell(side.index() % 2, 2, 18.0)

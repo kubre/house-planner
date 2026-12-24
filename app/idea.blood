@@ -140,7 +140,7 @@ fn App.show_idea(mut app: App, move plan: house.Plan, action: IdeaAction) {
     let floor = action.floor(plan, app.design.floor)
     if app.idea is .None { return app.begin_idea(plan, floor) }
     app.design.replace(plan)
-    app.design.camera = Camera {}
+    app.design.fit()
     app.show_floor(floor)
 }
 
@@ -236,7 +236,7 @@ fn App.use_idea(mut app: App) needs { window.Storage, std.sys.Clock } {
     app.page = .Rooms
     app.design.floor = tried.floor
     app.design.selected = tried.selected
-    app.design.camera = Camera {}
+    app.design.fit()
 }
 
 fn App.act_on_idea(mut app: App, action: IdeaAction) needs { window.Storage, std.sys.Clock } {

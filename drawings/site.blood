@@ -76,13 +76,32 @@ fn Survey.add_yard(s: Survey, mut d: Draft, side: house.Side) {
     }
 }
 
+fn Survey.add_garage_drives(s: Survey, mut d: Draft) {
+    for room in s.plan.spaces {
+        if room.kind != .Garage { continue }
+        let .Some(way) = s.plan.driveway(room) else { continue }
+        if way.path.is_empty() { continue }
+        d.rect(way.path, .Detail)
+        d.notes.push(Note { at: way.path.center(), text: "DRIVEWAY", size: 1.9, upright: way.side.upright(), masked: true })
+    }
+}
+
 fn Survey.storeys_text(s: Survey) -> str {
     let above = (s.plan.roof_floor() ?? s.plan.floors) - 1
+    if s.plan.wording() == .American { return if above > 0 { "${above + 1} FLOORS" } else { "1 FLOOR" } }
     if above > 0 { "GROUND + $above" } else { "GROUND FLOOR ONLY" }
 }
 
 fn building_center(building: [house.Rect]) -> house.Point {
-    let center = enclosing(building).center()
+    let area: f64 = 0.0
+    let x: f64 = 0.0
+    let y: f64 = 0.0
+    for b in building {
+        area += b.area()
+        x += b.area() * b.mid_x()
+        y += b.area() * b.mid_y()
+    }
+    let center = house.point(x / area, y / area)
     if building.any({ b => b.contains(center) }) { return center }
     let largest = building[0]
     for b in building { if b.area() > largest.area() { largest = b } }
@@ -116,7 +135,7 @@ fn Survey.add_building(s: Survey, mut d: Draft, building: [house.Rect]) {
 }
 
 fn Survey.site_draft(s: Survey, ratio: f64) -> Draft {
-    let d = Draft { ratio }
+    let d = Draft { ratio, paper: s.paper }
     let plot = s.plan.plot
     d.polygon(plot.outline(.Land), .Land)
     if plot.has_setbacks() { d.polygon(plot.outline(.Buildable), .Setback) }
@@ -127,6 +146,7 @@ fn Survey.site_draft(s: Survey, ratio: f64) -> Draft {
     }
     let building = [room.bounds for room in s.plan.spaces if is_on_site(room)]
     s.add_building(mut d, building)
+    s.add_garage_drives(mut d)
     d.add_plot_sides(plot, s.plan.metric)
     for side in house.SIDES { s.add_yard(mut d, side) }
     d.add_title("Site plan")

@@ -15,6 +15,7 @@ priv struct Pointed {
 pub struct Planner {
     pub app: App
     pub ui: Ui
+    pub surface: canvas.Surface = canvas.Surface.new()
     pointed: Pointed = Pointed {}
     typing: bool = false
     due: Option<f64> = .None
@@ -23,11 +24,13 @@ pub struct Planner {
 const PICTURE_TURN: f32 = 6.0
 
 pub fn Planner.new() -> Planner {
-    Planner { app: App { design: Design { plan: house.Plan.empty() }, light_picture: LightPicture.new(), samples: SamplePictures.new() }, ui: Ui { canvas: canvas.Canvas.new(1, 1), width: 1.0, height: 1.0 } }
+    Planner { app: App { design: Design { plan: house.Plan.empty() }, light_picture: LightPicture.new(), samples: SamplePictures.new() }, ui: Ui { canvas: canvas.Canvas.new(1.0, 1.0), width: 1.0, height: 1.0 } }
 }
 
 pub fn Planner.opened() -> Planner needs { window.Storage, std.sys.Clock } {
     let planner = Planner.new()
+    planner.app.open_settings()
+    planner.app.open_rules()
     planner.app.open_draft()
     planner.app.open_session()
     planner
@@ -42,8 +45,11 @@ fn App.pointed(app: App) -> Pointed {
 }
 
 fn App.open_file(mut app: App, bytes: [u8]) needs { window.Storage, std.sys.Clock } {
-    if app.idea is .Some(_) || !app.is_idle() || !(app.screen is .Plan | .Site | .Plans) { return app.warn("Finish this edit before opening a plan.") }
-    let plan = house.Plan.opened(std.text.from_utf8_lossy(bytes)) catch { _ => return app.warn("Cannot open this plan. Your design has not changed.") }
+    let text = std.text.from_utf8_lossy(bytes)
+    if app.screen is .Places { app.entry = .None }
+    if app.idea is .Some(_) || !app.is_idle() || !(app.screen is .Plan | .Site | .Plans | .Places) { return app.warn("Finish this edit before opening a file.") }
+    if rules.is_template_file(text) { return app.import_rules(text) }
+    let plan = house.Plan.opened(text) catch { _ => return app.warn("Cannot open this plan. Your design has not changed.") }
     if app.replace_design(plan) { app.tell("Plan opened. Undo goes back.") }
 }
 
@@ -52,6 +58,28 @@ fn App.close(mut app: App) needs { window.Storage } {
     let _ = app.finish_entry()
     app.write_draft()
     app.write_session()
+}
+
+fn App.fit_window(mut app: App, w: window.Window) {
+    app.size = app.interface_scale(w.width, w.height)
+    app.width = w.width / app.size
+    app.height = w.height / app.size
+    app.phone.insets = window.Insets { left: w.insets.left / app.size, top: w.insets.top / app.size, right: w.insets.right / app.size, bottom: w.insets.bottom / app.size }
+    app.trial = .None
+}
+
+fn App.scaled(app: App, event: window.Event) -> Option<window.Event> {
+    let size = app.size
+    if size == 1.0 { return .None }
+    .Some(match event {
+        .PointerMoved { x, y } => .PointerMoved { x: x / size, y: y / size }
+        .PointerPressed { x, y, button, clicks } => .PointerPressed { x: x / size, y: y / size, button, clicks }
+        .PointerReleased { x, y, button } => .PointerReleased { x: x / size, y: y / size, button }
+        .Wheel { x, y, right, up } => .Wheel { x: x / size, y: y / size, right, up }
+        .Pinched { x, y, factor } => .Pinched { x: x / size, y: y / size, factor }
+        .Touched { finger, phase, x, y } => .Touched { finger, phase, x: x / size, y: y / size }
+        _ => return .None
+    })
 }
 
 fn App.receive(mut app: App, event: window.Event, mut w: window.Window) needs { window.Storage, std.sys.Clock } {
@@ -73,13 +101,11 @@ fn App.receive(mut app: App, event: window.Event, mut w: window.Window) needs { 
             app.walk_view.keys.clear()
             if app.touch { app.cancel_touch() }
         }
+        .DarkChanged(dark) => app.night = dark
         .TextEntered(text) | .Pasted(text) => app.type_text(text)
         .Resized => {
-            app.width = w.width
-            app.height = w.height
             app.touch = w.compact
-            app.phone.insets = w.insets
-            app.trial = .None
+            app.fit_window(w)
         }
         .Touched { finger, phase, x, y } => app.touched(finger, phase, house.point(x, y))
         .BackRequested => if !app.phone_back() { w.close() }
@@ -100,7 +126,7 @@ fn Planner.follow_entry(mut p: Planner, mut w: window.Window) {
     let place: Option<window.Area> = .None
     if p.app.entry is .Some(entry) {
         place = .Some(window.Area {})
-        for t in p.app.targets { if t.action == .Type(entry.field) { place = .Some(window.Area { x: t.area.x.to_i32(), y: t.area.y.to_i32(), width: t.area.w.to_i32(), height: t.area.h.to_i32() }) } }
+        for t in p.app.targets { if t.action == .Type(entry.field) { place = .Some(window.Area { x: (t.area.x * p.app.size).to_i32(), y: (t.area.y * p.app.size).to_i32(), width: (t.area.w * p.app.size).to_i32(), height: (t.area.h * p.app.size).to_i32() }) } }
     }
     w.take_text(place)
 }
@@ -122,6 +148,10 @@ fn App.is_looking_around(app: App) -> bool {
 }
 
 pub fn Planner.receive(mut p: Planner, event: window.Event, mut w: window.Window) needs { window.Storage, std.sys.Clock } {
+    if p.app.scaled(event) is .Some(scaled) { p.take_event(scaled, mut w) } else { p.take_event(event, mut w) }
+}
+
+fn Planner.take_event(mut p: Planner, event: window.Event, mut w: window.Window) needs { window.Storage, std.sys.Clock } {
     p.app.time = w.time
     if event is .Timer && !(p.due is .Some(at) && at <= w.time) {
         p.app.keep_session()
@@ -135,17 +165,24 @@ pub fn Planner.receive(mut p: Planner, event: window.Event, mut w: window.Window
     p.app.receive(event, mut w)
     if p.app.message is .Some(message) && message.until <= p.app.time { p.app.message = .None }
     p.app.prepare()
-    if p.app.drag is .None { p.app.write_draft() }
+    if p.app.drag is .None {
+        p.app.write_draft()
+        p.app.write_rules()
+        p.app.write_settings()
+        if p.app.size != p.app.interface_scale(w.width, w.height) { p.app.fit_window(w) }
+    }
     if p.app.sound is .Some(sound) {
         if !p.app.preferences.silent { if p.app.touch { w.vibrate(sound.pulse()) } else { w.play(SOUND_RATE, sound.samples()) } }
         p.app.sound = .None
     }
-    if p.app.opening {
-        w.open_file("House Planner", "house")
-        p.app.opening = false
+    match std.mem.take(mut p.app.opening) {
+        .Some(.Plan) => w.open_file("House Planner", "house")
+        .Some(.Rules) => w.open_file("House Planner rules", "rules")
+        .None => {}
     }
     p.send_file(mut w)
     p.follow_entry(mut w)
+    w.set_bar(p.app.theme().window_bar())
     p.due = p.app.next_change()
     p.wake(mut w)
     if !(event is .PointerMoved { .. } && p.app.is_looking_around()) { w.redraw() }
@@ -168,7 +205,7 @@ pub fn Planner.develop(mut p: Planner, event: window.Event, mut w: window.Window
         }
         return w.wake_after(if p.app.export_view.still is .Some(_) && p.app.light_picture.is_shared() { 1.0 } else { 0.0 })
     }
-    p.app.request_samples(w.scale)
+    p.app.request_samples(w.scale * p.app.size)
     let view = p.app.picture_view()
     if view is .Some(shown) && !p.place_picture(shown, mut w) { return }
     let finished = view is .None || p.app.light_picture.done
@@ -178,17 +215,18 @@ pub fn Planner.develop(mut p: Planner, event: window.Event, mut w: window.Window
     }
     if !(event is .Timer) { return w.wake_after(0.0) }
     if !p.app.samples.is_done() && (finished || p.app.screen is .Plans || p.app.light_picture.part >= FIRST_SAMPLE_PART) {
-        if p.app.samples.advance(PICTURE_TURN) { if p.app.screen is .Plans { w.redraw() } else { w.redraw_area(0.0, 0.0, DESIGN_PANEL, p.app.height) } }
+        if p.app.samples.advance(PICTURE_TURN) { w.redraw() }
         return w.wake_after(0.0)
     }
     if p.app.walk_view.moving && p.app.light_picture.waits { return }
-    let area = (view ?? return).area
+    if view is .None { return }
     let progress = p.app.light_picture.advance(PICTURE_TURN, w.time)
-    if progress.fresh { if p.app.walk_view.moving { w.redraw() } else { w.redraw_area(area.x, area.y, area.w, area.h) } }
+    if progress.fresh { w.redraw() }
     if !progress.done || !p.app.samples.is_done() { w.wake_after(progress.pause.to_f64() / 1000.0) }
 }
 
 fn Planner.place_picture(mut p: Planner, view: PictureView, mut w: window.Window) -> bool {
+    p.app.light_picture.set_quality(p.app.preferences.quality)
     if view.picture.scope is .Above { .. } {
         let plan = p.app.shown_floor().plan
         let rest = p.app.light_picture.rest_before(plan, view, w.time)
@@ -196,8 +234,8 @@ fn Planner.place_picture(mut p: Planner, view: PictureView, mut w: window.Window
             w.wake_after(rest)
             return false
         }
-        p.app.light_picture.show(plan, view, w.scale)
-    } else { p.app.light_picture.show(p.app.design.plan, view, w.scale) }
+        p.app.light_picture.show(plan, view, w.scale * p.app.size)
+    } else { p.app.light_picture.show(p.app.design.plan, view, w.scale * p.app.size) }
     if p.app.walk_view.walk is .Some(walk) { p.app.light_picture.follow(p.app.design.plan, walk) }
     if p.app.screen is .Interior(room) { p.app.light_picture.mark_piece(p.app.marked_piece(room)) }
     true
@@ -208,40 +246,46 @@ pub fn Planner.animate(mut p: Planner) {
     if p.app.screen is .Walk { p.app.keep_walking() } else { p.app.walk_view.moving = false }
 }
 
-pub fn Planner.draw(mut p: Planner, width: u64, height: u64, scale: f64, damage: Option<window.Area> = .None) {
-    p.ui.canvas.resize(width, height)
-    if damage is .Some(area) { p.ui.canvas.clip_rect(area.x.to_f64(), area.y.to_f64(), area.width.to_f64(), area.height.to_f64()) }
+pub fn Planner.draw(mut p: Planner, width: u64, height: u64, scale: f64) {
+    p.ui.canvas.restart(width.to_f64(), height.to_f64())
     p.ui.canvas.scale(scale, scale)
     p.ui.width = p.app.width
     p.ui.height = p.app.height
     p.ui.pointer = p.app.pointer
     p.ui.touch = p.app.touch
+    p.ui.theme = p.app.theme()
+    p.ui.wording = p.app.design.plan.wording()
     p.ui.targets.clear()
     p.app.draw(mut p.ui)
     p.app.targets = std.mem.take(mut p.ui.targets)
     p.pointed = p.app.pointed()
 }
 
-pub fn Planner.present(mut p: Planner, mut pixels: [u32], frame: window.Frame, mut w: window.Window) needs { std.tasks.Tasks, std.sys.Clock, light.Graphics } {
+pub fn Planner.paint(mut p: Planner) -> canvas.Box needs { std.tasks.Tasks } { p.surface.paint(p.ui.canvas.shown(), [p.app.light_picture.shown.image, p.app.light_picture.before.image]) }
+
+pub fn Planner.picture(mut p: Planner) -> canvas.Image { p.ui.canvas.painted_with([p.app.light_picture.shown.image, p.app.light_picture.before.image]) }
+
+pub fn Planner.present(mut p: Planner, mut pixels: [u32], frame: window.Frame, mut w: window.Window) -> window.Area needs { std.tasks.Tasks, std.sys.Clock, light.Graphics } {
     p.app.time = frame.time
     p.animate()
     if p.app.walk_view.moving && p.app.export_view.still is .None && p.app.picture_view() is .Some(view) && p.place_picture(view, mut w) { p.app.light_picture.begin() }
-    p.draw(frame.width, frame.height, frame.scale, .Some(frame.area))
-    let left = frame.area.x.to_u64()
-    let count = frame.area.width.to_u64()
-    for row in frame.area.y.to_u64()..(frame.area.y + frame.area.height).to_u64() {
-        let from = row * frame.width + left
-        let to = row * frame.stride + left
-        std.slice.copy_from(mut pixels[to..to + count], p.ui.canvas.image.pixels[from..from + count])
-    }
+    p.draw(frame.width, frame.height, frame.scale * p.app.size)
+    let painted = p.paint()
+    let changed = window.Area { x: painted.left, y: painted.top, width: painted.width(), height: painted.height() }
+    let due = changed.union(frame.stale)
+    p.surface.copy_to(mut pixels, frame.stride, canvas.Box { left: due.x, top: due.y, right: due.x + due.width, bottom: due.y + due.height })
     w.set_cursor(p.app.cursor())
     if p.app.walk_view.moving {
         w.wake_after(0.0)
         w.redraw()
     }
-    if p.app.motion.moving is .Some(_) || p.app.is_picture_fading() { return w.redraw() }
+    if p.app.motion.moving is .Some(_) || p.app.is_picture_fading() {
+        w.redraw()
+        return changed
+    }
     if p.pointed.target != p.app.hovering {
         p.app.prepare()
         w.redraw()
     }
+    changed
 }

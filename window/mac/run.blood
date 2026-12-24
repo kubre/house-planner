@@ -2,6 +2,8 @@ namespace window
 
 const BEFORE_WAITING: u64 = 32
 const NEVER: f64 = 1e10
+const LIGHT_APPEARANCE: str = "NSAppearanceNameAqua"
+const DARK_APPEARANCE: str = "NSAppearanceNameDarkAqua"
 
 fn Cocoa.application() -> u64 needs { Cocoa } { Cocoa.ask(Cocoa.class(c"NSApplication"), c"sharedApplication") }
 
@@ -109,6 +111,7 @@ struct Session {
     speaker: u64
     window: Window
     ticking: bool = false
+    appearance: u64 = 0
     closed: bool = false
 }
 
@@ -122,6 +125,15 @@ fn Session.measure(mut s: Session) -> bool needs { Cocoa } {
     s.window.redraw()
     std.hot.with_box_mut<Inbox, ()>(s.inbox) { mut inbox => inbox.frame_due = false }
     true
+}
+
+fn Session.dark_change(mut s: Session) -> Option<bool> needs { Cocoa } {
+    let shown = Cocoa.ask(Cocoa.application(), c"effectiveAppearance")
+    if shown == s.appearance { return .None }
+    s.appearance = shown
+    let dark = Cocoa.text(DARK_APPEARANCE)
+    let best = Cocoa.ask_for(shown, c"bestMatchFromAppearancesWithNames:", Cocoa.list([Cocoa.text(LIGHT_APPEARANCE), dark]))
+    .Some(Cocoa.ask_for(best, c"isEqualToString:", dark) & 1 == 1)
 }
 
 fn Session.take_events(mut s: Session) -> Vec<Event> {
@@ -141,6 +153,10 @@ fn Session.answer(mut s: Session, request: Request) needs { Cocoa, ViewCallbacks
             std.hot.with_box_mut<Inbox, ()>(s.inbox) { mut inbox => inbox.cursor = shape }
             Cocoa.tell(s.screen.window, c"invalidateCursorRectsForView:", s.view)
         }
+        .SetBar(bar) => {
+            let look = Cocoa.ask_for(Cocoa.class(c"NSAppearance"), c"appearanceNamed:", Cocoa.text(if bar.dark { DARK_APPEARANCE } else { LIGHT_APPEARANCE }))
+            Cocoa.tell(s.screen.window, c"setAppearance:", look)
+        }
         .Copy(text) => copy_mac_text(text)
         .Paste => push_event(s.view, .Pasted(mac_clipboard()))
         .OpenFile { extension, .. } => if choose_file(extension) is .Some(event) { push_event(s.view, event) }
@@ -155,34 +171,35 @@ fn Session.answer(mut s: Session, request: Request) needs { Cocoa, ViewCallbacks
     }
 }
 
-fn Session.show<A: std.Storable>(mut s: Session, mut app: A, draw: (mut A, mut [u32], Frame, mut Window) -> ()) needs { Cocoa, Kernel } {
+fn Session.show<A: std.Storable>(mut s: Session, mut app: A, draw: (mut A, mut [u32], Frame, mut Window) -> Area) needs { Cocoa, Kernel } {
     let frame_due = std.hot.with_box_mut<Inbox, bool>(s.inbox) { mut inbox => inbox.frame_due }
     let whole = s.window.whole()
-    if !frame_due && !s.window.damage.is_empty() && s.screen.free_surface(whole.width, whole.height) is .Some(slot) {
-        let area = s.screen.refresh_surface(slot, s.window.damage.intersection(whole))
-        s.window.damage = Area {}
+    if !frame_due && s.window.drawing && s.screen.free_surface(whole.width, whole.height) is .Some(slot) {
+        s.window.drawing = false
         let surface = s.screen.surfaces[slot]
         let time = s.window.time.max(Cocoa.number(s.screen.clock, Cocoa.selector(c"targetTimestamp")))
-        let frame = Frame { width: whole.width.to_u64(), height: whole.height.to_u64(), stride: surface.stride / 4, scale: s.window.scale, time, area }
+        let frame = Frame { width: whole.width.to_u64(), height: whole.height.to_u64(), stride: surface.stride / 4, scale: s.window.scale, time, stale: surface.stale }
+        let changed = Area {}
         Cocoa.lock_surface(surface.handle, 0, 0)
-        Kernel.lend(surface.address, frame.stride * frame.height, 1, 1, { mut pixels => { draw(mut app, mut pixels, frame, mut s.window); 0 } })
+        Kernel.lend(surface.address, frame.stride * frame.height, 1, 1, { mut pixels => { changed = draw(mut app, mut pixels, frame, mut s.window); 0 } })
         Cocoa.unlock_surface(surface.handle, 0, 0)
-        s.screen.show_surface(slot, area, frame.scale)
+        s.screen.show_surface(slot, changed, frame.scale)
         std.hot.with_box_mut<Inbox, ()>(s.inbox) { mut inbox => inbox.frame_due = true }
         frame_due = true
     }
-    let needed = frame_due || !s.window.damage.is_empty()
+    let needed = frame_due || s.window.drawing
     if needed != s.ticking {
         s.ticking = needed
         Cocoa.tell(s.screen.clock, c"setPaused:", if needed { 0 } else { 1 })
     }
 }
 
-fn Session.step<A: std.Storable>(mut s: Session, mut app: A, on: (mut A, Event, mut Window) -> (), draw: (mut A, mut [u32], Frame, mut Window) -> ()) needs { Cocoa, ViewCallbacks, Kernel, std.sys.Env, std.sys.Fs } {
+fn Session.step<A: std.Storable>(mut s: Session, mut app: A, on: (mut A, Event, mut Window) -> (), draw: (mut A, mut [u32], Frame, mut Window) -> Area) needs { Cocoa, ViewCallbacks, Kernel, std.sys.Env, std.sys.Fs } {
     let pool = Cocoa.open_pool()
     while !s.closed {
         s.window.time = Kernel.now()
         if s.measure() { on(mut app, .Resized, mut s.window) }
+        if s.dark_change() is .Some(dark) { on(mut app, .DarkChanged(dark), mut s.window) }
         for event in s.take_events() { on(mut app, event, mut s.window) }
         let requests = std.mem.take(mut s.window.requests)
         for request in requests { s.answer(request) }
@@ -195,7 +212,7 @@ fn Session.step<A: std.Storable>(mut s: Session, mut app: A, on: (mut A, Event, 
     Cocoa.close_pool(pool)
 }
 
-pub fn run_cocoa<A: std.Storable>(options: Options, mut app: A, on: (mut A, Event, mut Window) -> (), draw: (mut A, mut [u32], Frame, mut Window) -> ()) needs { Cocoa, ViewCallbacks, Kernel, std.sys.Env, std.sys.Fs } {
+pub fn run_cocoa<A: std.Storable>(options: Options, mut app: A, on: (mut A, Event, mut Window) -> (), draw: (mut A, mut [u32], Frame, mut Window) -> Area) needs { Cocoa, ViewCallbacks, Kernel, std.sys.Env, std.sys.Fs } {
     let pool = Cocoa.open_pool()
     let inbox = std.hot.box_new<Inbox>(Inbox {})
     let view = Cocoa.ask(Cocoa.ask(create_view_class(), c"alloc"), c"init")

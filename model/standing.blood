@@ -1,5 +1,7 @@
 namespace model
 
+const LARGE_PIECE: f64 = 36.0
+
 @derive(Copy)
 struct Stance { place: house.Point, aim: house.Point }
 
@@ -23,8 +25,9 @@ fn stair_stance(p: house.Plan, s: house.Space, descending: bool) -> Stance {
 fn preferred_stance(s: house.Space, set: house.Fittings, w: f64, d: f64) -> Stance {
     let usual = Stance { place: house.point((w * 0.22).min(2.63), d - 1.34), aim: house.point(w * 0.53, d * 0.34) }
     match s.kind {
+        .Passage if w > d => Stance { place: house.point(1.24, d * 0.5), aim: house.point(w * 0.7, d * 0.5) }
         .Stairs | .Passage => Stance { place: house.point(w * 0.5, d - 1.24), ..usual }
-        .Parking => Stance { place: house.point(w * 0.1, d - 1.03), ..usual }
+        .Parking | .Garage => Stance { place: house.point(w * 0.1, d - 1.03), ..usual }
         .Garden => Stance { place: house.point(w * 0.49, d - 1.03), ..usual }
         .Bedroom => Stance { place: house.point(w - 1.83, d - 1.43), ..usual }
         .Office | .Gym => Stance { aim: house.point(w * 0.5, (d * 0.31).min(3.9)), ..usual }
@@ -81,6 +84,42 @@ fn Search.consider(mut q: Search, p: house.Plan, w: Walkway, s: house.Space, at:
     q.best = .Some(at)
 }
 
+fn Search.widest_view(q: Search, p: house.Plan, w: Walkway, s: house.Space) -> Option<Stance> {
+    let middle = house.point(q.size.width * 0.5, q.size.depth * 0.5)
+    let aim = middle
+    let total: f64 = 0.0
+    for item in q.set.pieces {
+        if !item.article.is_solid() { continue }
+        let share = item.bounds.area().min(LARGE_PIECE)
+        total += share
+        aim.x += (item.bounds.center().x - middle.x) * share
+        aim.y += (item.bounds.center().y - middle.y) * share
+    }
+    if total == 0.0 { return .None }
+    aim = house.point(middle.x + (aim.x - middle.x) * 0.7 / total, middle.y + (aim.y - middle.y) * 0.7 / total)
+    let best: Option<Stance> = .None
+    let most = -1e30
+    for i in 0..11u64 { for j in 0..11u64 {
+        let at = house.point(q.clear.x + q.clear.w * i.to_f64() / 10.0, q.clear.y + q.clear.h * j.to_f64() / 10.0)
+        let score = at.distance(aim).min(14.0)
+        let ahead = (aim.y - at.y).atan2(aim.x - at.x)
+        for item in q.set.pieces {
+            if !item.article.is_solid() { continue }
+            let c = item.bounds.center()
+            let turn = ((c.y - at.y).atan2(c.x - at.x) - ahead).cos()
+            if turn < 0.78 { continue }
+            let hidden = item.article == .MediaUnit && item.bounds.local(at, item.turn).y < item.size().depth
+            score += if hidden { -30.0 } else if gap_to(item.bounds, at) < 2.4 { -5.0 } else { item.bounds.area().min(LARGE_PIECE).sqrt() * turn }
+        }
+        if score <= most || !is_clear_of(q.set, at, true) { continue }
+        let here = on_plan(s, at.x, at.y)
+        if !w.is_clear(p, here, here) { continue }
+        most = score
+        best = .Some(Stance { place: at, aim })
+    } }
+    best
+}
+
 fn room_stance(p: house.Plan, w: Walkway, s: house.Space, furnished: bool) -> Option<Stance> {
     let size = s.bounds.size(s.facing())
     let clear = p.interior(s).inset(house.PERSON_RADIUS + 0.035)
@@ -89,6 +128,9 @@ fn room_stance(p: house.Plan, w: Walkway, s: house.Space, furnished: bool) -> Op
     let wanted = preferred_stance(s, set, size.width, size.depth)
     let place = house.point(house.limit(wanted.place.x, clear.x, clear.right()), house.limit(wanted.place.y, clear.y, clear.bottom()))
     let q = Search { size, clear, set: move set, wanted: Stance { place, ..wanted } }
+    if s.kind is .Hall | .Bedroom | .Dining | .Office | .Gym | .Utility && q.widest_view(p, w, s) is .Some(view) {
+        return .Some(Stance { place: on_plan(s, view.place.x, view.place.y), aim: on_plan(s, view.aim.x, view.aim.y) })
+    }
     q.consider(p, w, s, place, true)
     if q.best is .None { for wide in [true, false] {
         for i in 0..13u64 { for j in 0..13u64 { q.consider(p, w, s, house.point(clear.x + clear.w * i.to_f64() / 12.0, clear.y + clear.h * j.to_f64() / 12.0), wide) } }

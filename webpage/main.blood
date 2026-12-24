@@ -1,0 +1,56 @@
+namespace webpage
+
+const RESERVED: [u8; 3] = [0, 13, 60]
+
+struct Letters { text: Vec<u8> = [], held: u32 = 0, bits: u32 = 0, reserved: Option<u32> = .None }
+
+fn Letters.push(mut l: Letters, group: u32) {
+    if l.reserved is .Some(which) {
+        l.text.push((0xc0 | (which + 1) << 1 | group >> 6).to_u8())
+        l.text.push((0x80 | group & 63).to_u8())
+        l.reserved = .None
+    } else if RESERVED.find_index({ byte => byte.to_u32() == group }) is .Some(which) {
+        l.reserved = .Some(which.to_u32())
+    } else {
+        l.text.push(group.to_u8())
+    }
+}
+
+fn letters_of(bytes: [u8]) -> Vec<u8> {
+    let l = Letters { text: Vec.with_capacity(bytes.len() * 8 / 7 + 8) }
+    for byte in bytes {
+        l.held = l.held << 8 | byte.to_u32()
+        l.bits += 8
+        while l.bits >= 7 {
+            l.bits -= 7
+            l.push(l.held >> l.bits)
+            l.held &= (1u32 << l.bits) - 1
+        }
+    }
+    if l.bits > 0 { l.push(l.held << (7 - l.bits)) }
+    if l.reserved is .Some(_) { l.push(0) }
+    l.text
+}
+
+fn assembled(folder: str, program: str, icon: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let packed = std.compress.gzip.compress_level(std.sys.Fs.read(program)?, 9)
+    let page = ""
+    for piece in std.sys.Fs.read_text("$folder/index.html")?.split("~") {
+        match piece {
+            "window" => page.push(std.sys.Fs.read_text("$folder/../window/web/window.js")?)
+            "helpers" => page.push(std.sys.Fs.read_text("$folder/helpers.js")?)
+            "icon" => page.push(std.enc.base64_str(std.sys.Fs.read(icon)?, .Standard))
+            "size" => page.push("${packed.len()}")
+            "program" => page.push(std.text.from_utf8(letters_of(packed))?)
+            _ => page.push(piece)
+        }
+    }
+    page
+}
+
+pub fn main() needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } {
+    let words = std.os.args()
+    if words.len() < 4 { return std.sys.Stdio.eprintln("webpage WEB_FOLDER PROGRAM ICON FILE") }
+    let page = assembled(words[0], words[1], words[2]) catch { _ => return std.sys.Stdio.eprintln("Cannot read the parts of the page") }
+    std.sys.Fs.write_atomic(words[3], std.bytes.of_str(page)) catch { _ => std.sys.Stdio.eprintln("Cannot write ${words[3]}") }
+}

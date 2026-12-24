@@ -1,37 +1,20 @@
 namespace app
 
-const WALK_FOOTER: f64 = 48.0
-const STEPS: [WalkStep; 4] = [WalkStep.TurnLeft, .Forward, .Back, .TurnRight]
+@derive(Copy, Eq)
+pub enum WalkAction { Person, Viewpoint, Map, Restart, Floor(i32), EditRoom, Exit }
 
 @derive(Copy, Eq)
-pub enum WalkStep { TurnLeft, Forward, Back, TurnRight }
-
-@derive(Copy, Eq)
-pub enum WalkAction { Step(WalkStep), Person, Viewpoint, Map, Restart, Door, Stairs(house.Storey), Floor(i32), EditRoom, Exit }
-
-@derive(Copy, Eq)
-pub enum WalkHold { Look(house.Point), Step(WalkStep), Person }
+pub enum WalkHold { Look(house.Point), Person }
 
 pub struct WalkView {
     walk: Option<model.Walk> = .None
     came_from: Screen = .Plan
     hides_map: bool = false
     keys: Vec<window.Key> = []
-    since: f64 = 0.0
     time: f64 = 0.0
     moving: bool = false
+    walked: bool = false
     way: Option<model.Walkway> = .None
-}
-
-fn WalkStep.title(step: WalkStep) -> str { match step { .TurnLeft => "Turn left", .Forward => "Forward", .Back => "Back", .TurnRight => "Turn right" } }
-
-fn WalkStep.steer(step: WalkStep) -> model.Steer {
-    match step {
-        .TurnLeft => model.Steer { turn: -1.0 }
-        .TurnRight => model.Steer { turn: 1.0 }
-        .Forward => model.Steer { forward: 1.0 }
-        .Back => model.Steer { forward: -1.0 }
-    }
 }
 
 fn WalkView.pressed(v: WalkView, a: window.Key, b: window.Key) -> f64 { if v.keys.contains(a) || v.keys.contains(b) { 1.0 } else { 0.0 } }
@@ -39,17 +22,21 @@ fn WalkView.pressed(v: WalkView, a: window.Key, b: window.Key) -> f64 { if v.key
 fn App.steer(app: App) -> model.Steer {
     if app.touch { return app.phone_steer() }
     let v = app.walk_view
-    let looking = false
-    if app.drag is .Some(drag) {
-        if drag.hold is .Walk(.Step(step)) { return step.steer() }
-        looking = drag.moved
-    }
     model.Steer {
+        pace: app.walk_pace()
         forward: v.pressed(.Character('w'), .Up) - v.pressed(.Character('s'), .Down)
         across: v.pressed(.Character('d'), .Character('d')) - v.pressed(.Character('a'), .Character('a'))
         turn: v.pressed(.Right, .Right) - v.pressed(.Left, .Left)
-        looking
+        looking: app.drag is .Some(drag) && drag.moved
     }
+}
+
+fn App.walk_pace(app: App) -> f64 { match app.preferences.walk_pace { .Low => 0.6, .Medium => 1.0, .High => 1.6 } }
+
+fn App.look_by(mut app: App, x: f64, y: f64) {
+    let pace: f64 = match app.preferences.look_pace { .Low => 0.6, .Medium => 1.0, .High => 1.6 }
+    let up = if app.preferences.inverted_look { -pace } else { pace }
+    app.change_walk({ mut w, _ => w.look(x * pace, y * up); .None })
 }
 
 fn App.is_on_street(app: App) -> bool { app.screen is .Model && app.model_view.scope == .Street }
@@ -75,6 +62,7 @@ fn App.begin_walk(mut app: App, move walk: model.Walk, came_from: Screen) {
     app.walk_view.walk = .Some(move walk)
     app.walk_view.came_from = came_from
     app.walk_view.keys = []
+    app.walk_view.walked = false
     app.drag = .None
     app.screen = .Walk
 }
@@ -102,12 +90,12 @@ fn App.walk_for(mut app: App, seconds: f64, steer: model.Steer) -> bool {
     moving
 }
 
-fn App.take_step(mut app: App, step: WalkStep) { app.change_walk({ mut w, _ => w.push(step.steer(), 0.135); .None }) }
-
 fn App.keep_walking(mut app: App) {
     let elapsed = if app.walk_view.moving { house.limit(app.time - app.walk_view.time, 0.001, 0.25) } else { 0.016 }
     app.walk_view.time = app.time
-    app.walk_view.moving = app.walk_for(elapsed, app.steer())
+    let steer = app.steer()
+    app.walk_view.moving = app.walk_for(elapsed, steer)
+    if steer.forward != 0.0 || steer.across != 0.0 { app.walk_view.walked = true }
 }
 
 fn App.edit_walked_room(mut app: App) needs { window.Storage, std.sys.Clock } {
@@ -131,14 +119,11 @@ fn App.resume_walk(mut app: App, move walk: model.Walk) -> bool {
 
 fn App.walk(mut app: App, action: WalkAction) needs { window.Storage, std.sys.Clock } {
     match action {
-        .Step(step) => app.take_step(step)
         .Person => app.tell("Drag the person onto clear floor to walk from there.")
         .Viewpoint => app.change_walk({ mut w, _ => w.change_viewpoint(); .None })
         .Map => { app.walk_view.hides_map = !app.walk_view.hides_map }
         .Restart => app.change_walk({ mut w, plan => (try w.visit_floor(plan, w.level)).err() })
         .Floor(level) => app.change_walk({ mut w, plan => (try w.visit_floor(plan, level)).err() })
-        .Door => app.change_walk({ mut w, plan => if w.door_ahead(plan) is .Some(door) { (try w.go_to(plan, door.place)).err() } else { .None } })
-        .Stairs(going) => app.change_walk({ mut w, plan => if w.stairs_near(plan, going) is .Some(stairs) { (try w.take_stairs(plan, stairs, going)).err() } else { .None } })
         .EditRoom => app.edit_walked_room()
         .Exit => app.leave_walk()
     }
@@ -152,9 +137,6 @@ fn App.walk_key(mut app: App, key: window.Key) needs { window.Storage, std.sys.C
         .Character('m') => .Map
         .Character('v') => .Viewpoint
         .Character('r') => .Restart
-        .Enter => .Door
-        .PageUp | .Character('e') => .Stairs(.Above)
-        .PageDown | .Character('q') => .Stairs(.Below)
         _ => return
     }))
 }
@@ -164,13 +146,13 @@ fn App.hold_key(mut app: App, position: window.Key, down: bool) {
     if app.screen is .Walk && !app.walk_view.keys.contains(position) { app.walk_view.keys.push(position) }
 }
 
-fn App.walk_area(app: App) -> house.Rect { if app.touch { app.phone_layout().safe } else { house.rect(0.0, HEADER_HEIGHT, app.width, app.height - HEADER_HEIGHT - WALK_FOOTER) } }
+fn App.walk_area(app: App) -> house.Rect { if app.touch { app.phone_layout().safe } else { house.rect(PANE_GAP, HEADER_HEIGHT, app.width - PANE_GAP * 2.0, app.height - HEADER_HEIGHT - PANE_GAP) } }
 
 fn App.walk_picture_view(app: App) -> Option<PictureView> {
     let walk = app.walk_view.walk?
     let area = app.walk_area()
     let frame = model.Frame { width: area.w, height: area.h, clear: house.rect(0.0, 0.0, area.w, area.h) }
-    .Some(PictureView { picture: walk.picture(app.design.plan, app.model_view.hour), camera: walk.camera(app.design.plan, frame), area })
+    .Some(PictureView { picture: walk.picture(app.design.plan, app.model_view.hour), camera: walk.camera(app.design.plan, frame, match app.preferences.view { .Low => 1.25, .Medium => 1.0, .High => 0.8 }), area })
 }
 
 fn App.walk_to(mut app: App, at: house.Point) {
@@ -194,14 +176,13 @@ fn App.visit_on_map(mut app: App, place: house.Point) {
 
 fn App.pull_walk(mut app: App, mut drag: Drag, hold: WalkHold, at: house.Point) {
     let .Look(before) = hold else { return }
-    app.change_walk({ mut w, _ => w.look(at.x - before.x, at.y - before.y); .None })
+    app.look_by(at.x - before.x, at.y - before.y)
     drag.hold = .Walk(.Look(at))
 }
 
 fn App.drop_walk(mut app: App, drag: Drag, hold: WalkHold, at: house.Point) {
     match hold {
         .Look(_) => if !drag.moved { app.walk_to(at) }
-        .Step(step) => if app.time - app.walk_view.since < 0.13 { app.take_step(step) }
         .Person => app.drop_person(at)
     }
 }
@@ -213,7 +194,6 @@ fn App.zoom_walk(mut app: App, up: f64) {
 }
 
 fn App.prepare_walk_hold(mut app: App, hold: WalkHold) {
-    app.walk_view.since = app.time
     if hold == .Person { app.walk_view.way = .Some(model.walkway_on(app.design.plan, app.design.floor, app.preferences.furniture)) }
 }
 
@@ -241,19 +221,19 @@ fn App.draw_dropped_person(app: App, mut ui: Ui, view: View) {
     if !view.area.contains(at) { return }
     let color = if app.is_clear_floor(at) { ACCENT } else { WARNING }
     let radius = house.PERSON_RADIUS * view.scale
-    ui.dot(at, radius, PAPER.fade(0.85))
+    ui.dot(at, radius, WHITE.fade(0.85))
     ui.ring(at, radius, color, 1.5)
     ui.fill(house.rect(at.x - radius, at.y - radius * 0.47, 2.0 * radius, radius * 0.94), color, radius * 0.45)
-    ui.dot(house.point(at.x, at.y - radius * 0.16), radius * 0.52, PAPER)
+    ui.dot(house.point(at.x, at.y - radius * 0.16), radius * 0.52, WHITE)
     ui.dot(house.point(at.x, at.y - radius * 0.16), radius * 0.42, color)
 }
 
 fn position_on_land(plot: house.Plot, at: house.Point) -> str {
-    if !plot.contains(at, .Land) { "Road" } else if !plot.has_setbacks() { "On plot" } else if plot.contains(at, .Buildable) { "Inside outline" } else { "Setback" }
+    if !plot.contains(at, .Land) { "Road" } else if !plot.has_setbacks() { "On lot" } else if plot.contains(at, .Buildable) { "Inside outline" } else { "Setback" }
 }
 
 fn walked_place(plan: house.Plan, walk: model.Walk) -> str {
-    if walk.room is .Some(id) && plan.space(id) is .Some(room) { return room.title(plan.locale()) }
+    if walk.room is .Some(id) && plan.space(id) is .Some(room) { return room.title(plan.wording()) }
     if plan.spaces.is_empty() { return position_on_land(plan.plot, walk.position) }
     if plan.plot.contains(walk.position, .Land) { "Outside" } else { "Road" }
 }
@@ -266,18 +246,17 @@ fn App.draw_walk_floors(app: App, mut ui: Ui, r: house.Rect, level: i32) {
         return
     }
     ui.command(house.rect(r.x, r.y, 34.0, r.h), .Walk(.Floor(level - 1)), Button { icon: .Some(.Minus), enabled: level > 0, tip: "Go down one floor" })
-    ui.words(plan.floor_title(level), r.x + 118.0, r.mid_y(), Words { size: 13.0, color: GLOW, bold: true, align: 0.5, fit: 156.0 })
+    ui.words(plan.floor_title(level), r.x + 118.0, r.mid_y(), Words { size: 13.0, color: ACCENT, bold: true, align: 0.5, fit: 156.0 })
     ui.command(house.rect(r.x + 200.0, r.y, 34.0, r.h), .Walk(.Floor(level + 1)), Button { icon: .Some(.Add), enabled: level < plan.floors - 1, tip: "Go up one floor" })
 }
 
 fn App.draw_walk_header(app: App, mut ui: Ui, walk: model.Walk) {
     let plan = app.design.plan
     let w = ui.width
-    ui.command_bar()
-    ui.words("Walk", 54.0, HEADER_HEIGHT * 0.5, Words { size: 16.0, color: PAPER, bold: true })
+    ui.words("Walk", 54.0, HEADER_HEIGHT * 0.5, Words { size: 16.0, bold: true })
     if plan.spaces.is_empty() {
         let inside = if plan.plot.has_setbacks() { "   /   ${about(plan.plot.has_estimates())}${house.area_text(plan.plot.buildable_area(), plan.metric)} inside" } else { "" }
-        ui.words("${plan.name}   ·   ${exact_area(plan.plot.area, plan.metric, 3)}$inside", 130.0, HEADER_HEIGHT * 0.5, Words { size: 13.0, color: PAPER, bold: true, fit: w - 520.0 })
+        ui.words("${plan.name}   ·   ${exact_area(plan.plot.area, plan.metric, 3)}$inside", 130.0, HEADER_HEIGHT * 0.5, Words { size: 13.0, bold: true, fit: w - 520.0 })
     } else { app.draw_walk_floors(mut ui, house.rect(130.0, 7.0, w - 526.0, 32.0), walk.level) }
     let person = walk.viewpoint == .Person
     ui.command(house.rect(w - 375.0, 7.0, 88.0, 32.0), .Walk(.Viewpoint), Button { title: if person { "Eyes" } else { "Person" }, icon: .Some(if person { .Eye } else { .Cube }), active: person, tip: if person { "See through the eyes of the person (V)" } else { "See the person from behind (V)" } })
@@ -286,42 +265,28 @@ fn App.draw_walk_header(app: App, mut ui: Ui, walk: model.Walk) {
     ui.command(house.rect(w - 117.0, 6.0, 109.0, 34.0), .Walk(.Exit), Button { title: "Exit walk", icon: .Some(.Close), look: .Solid })
 }
 
-fn App.draw_walk_footer(app: App, mut ui: Ui, r: house.Rect, walk: model.Walk) {
-    let plan = app.design.plan
-    ui.fill(r, DARK)
-    ui.words(walked_place(plan, walk), 15.0, r.y + 16.0, Words { color: PAPER, bold: true, fit: 144.0 })
-    ui.words(if plan.metric { "1.73 m person" } else { "5′8″ person" }, 15.0, r.y + 34.0, Words { size: 12.0, color: canvas.rgb(0xc1ced7) })
-    for i in 0..STEPS.len() {
-        let step = STEPS[i]
-        let held = app.drag is .Some(drag) && drag.hold == .Walk(.Step(step))
-        let key = house.rect(162.0 + i.to_f64() * 83.0, r.y + 8.0, 79.0, 32.0)
-        ui.fill(key, if held { ACCENT } else if ui.hovers(key) { canvas.rgb(0x455e70) } else { canvas.rgb(0x344652) }, 3.0)
-        ui.words(step.title(), key.mid_x(), key.mid_y(), Words { size: 12.5, color: PAPER, bold: true, align: 0.5, fit: key.w - 6.0 })
-        ui.target(key, .Walk(.Step(step)))
-    }
-    let end = r.right() - 12.0
-    for going in [house.Storey.Below, .Above] {
-        if walk.stairs_near(plan, going) is .None { continue }
-        end -= 110.0
-        ui.button(house.rect(end, r.y + 8.0, 104.0, 32.0), .Walk(.Stairs(going)), Button { title: if going == .Above { "Go up" } else { "Go down" }, icon: .Some(.Stair), look: .Solid })
-    }
-    ui.words("Drag to look   /   Click to walk   /   WASD or arrows", (end + 495.0) * 0.5, r.y + 24.0, Words { size: 12.5, color: EDGE, align: 0.5, fit: end - 519.0 })
+fn App.draw_walked_place(app: App, mut ui: Ui, r: house.Rect, walk: model.Walk) {
+    let place = walked_place(app.design.plan, walk)
+    let hint = if app.walk_view.walked { "" } else { "WASD or arrows to walk, drag to look" }
+    let name = canvas.text_width(place, 13.0, true)
+    let gap: f64 = if hint.is_empty() { 0.0 } else { 12.0 }
+    let width = name + gap + canvas.text_width(hint, 12.5, false) + 32.0
+    let pill = house.rect(r.mid_x() - width * 0.5, r.bottom() - 48.0, width, 34.0)
+    ui.fill(pill, OVERLAY.fade(0.72), CORNER)
+    ui.words(place, pill.x + 16.0, pill.mid_y(), Words { size: 13.0, color: WHITE, bold: true })
+    ui.words(hint, pill.x + 16.0 + name + gap, pill.mid_y(), Words { size: 12.5, color: WHITE.fade(0.8) })
 }
 
 fn App.draw_walk(mut app: App, mut ui: Ui) {
     let r = app.walk_area()
-    let plan = app.design.plan
     if app.walk_picture_view() is .Some(view) { ui.draw_light(app.light_picture, view) }
+    ui.round_pane(r)
     let walk = app.walk_view.walk ?? return
-    app.draw_walk_header(mut ui, walk)
-    app.draw_walk_footer(mut ui, house.rect(0.0, r.bottom(), ui.width, WALK_FOOTER), walk)
-    ui.hour_button(house.rect(14.0, r.y + 14.0, 92.0, 34.0), app.model_view.hour)
-    ui.button(house.rect(112.0, r.y + 14.0, 89.0, 34.0), .Export(.Save(.Photo)), Button { title: "Photo", icon: .Some(.Camera), tip: "Save this view without the buttons (P)" })
-    if walk.room is .Some(_) && !walk.is_climbing() { ui.button(house.rect(14.0, r.y + 55.0, 111.0, 36.0), .Walk(.EditRoom), Button { title: "Edit room", icon: .Some(.Pencil) }) }
-    if walk.door_ahead(plan) is .Some(door) {
-        let title = if door.room is .Some(id) && plan.space(id) is .Some(room) { "Enter ${room.title(plan.locale())}" } else { "Go outside" }
-        ui.button(house.rect(ui.width * 0.5 - 89.0, r.bottom() - 53.0, 178.0, 39.0), .Walk(.Door), Button { title, icon: .Some(.Arrow), look: .Solid, tip: "Walk through this door (Enter)" })
-    }
-    if plan.spaces.is_empty() && app.walk_picture_view() is .Some(view) && app.light_picture.is_ready(view) { app.draw_edge_labels(mut ui, view, walk) }
+    ui.command_bar { mut bar => app.draw_walk_header(mut bar, walk) }
+    app.draw_walked_place(mut ui, r, walk)
+    ui.hour_button(house.rect(r.x + 12.0, r.y + 12.0, 92.0, 34.0), app.model_view.hour)
+    ui.button(house.rect(r.x + 112.0, r.y + 12.0, 89.0, 34.0), .Export(.Save(.Photo)), Button { title: "Photo", icon: .Some(.Camera), look: .Floating, tip: "Save this view without the buttons (P)" })
+    if walk.room is .Some(_) && !walk.is_climbing() { ui.button(house.rect(r.x + 12.0, r.y + 54.0, 111.0, 34.0), .Walk(.EditRoom), Button { title: "Edit room", icon: .Some(.Pencil), look: .Floating }) }
+    if app.design.plan.spaces.is_empty() && app.walk_picture_view() is .Some(view) && app.light_picture.is_ready(view) { app.draw_edge_labels(mut ui, view, walk) }
     if app.map_view() is .Some(map) { app.draw_walk_map(mut ui, map, walk) }
 }

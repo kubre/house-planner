@@ -2,14 +2,15 @@ namespace app
 
 @derive(Copy, Eq, std.Enum)
 pub enum Icon {
-    Add, Arrow, Camera, Check, Chevron, Close, Copy, Cube, Dusk, Export, Eye, File, Fit, Floor, Grid, Hand, Home, Land, Link, Lock
-    Margin, Minus, Moon, More, North, Pencil, Plot, Redo, Road, Rotate, Ruler, Save, Sound, Stair, Sun, Trash, Undo, Up
+    Add, Arrow, Bath, Camera, Check, Chevron, Close, Copy, Cube, Dusk, Expand, Export, Eye, File, Fit, Floor, Grid, Hand, Home, Land, Link, Lock
+    Margin, Minus, Moon, More, North, Pencil, Plot, Redo, Road, Rotate, Ruler, Railing, Save, Settings, Sound, Split, Stair, Sun, Swap, Trash, Undo, Up
 }
 
 fn Icon.shape(icon: Icon) -> view str {
     match icon {
         .Add => "M12 5V19M5 12H19"
         .Arrow => "M5 3L20 13L13 14L10 21Z"
+        .Bath => "M3 12H21V15C21 18 19 19 17 19H7C5 19 3 18 3 15ZM6 12V6C6 3 11 3 11 6M7 19V21M17 19V21"
         .Camera => "M2 7H7L9 4H15L17 7H22V20H2ZO12 13 4D19 10 .95"
         .Check => "M4 12L9 17L20 6"
         .Chevron => "M6 9L12 15L18 9"
@@ -18,6 +19,7 @@ fn Icon.shape(icon: Icon) -> view str {
         .Copy => "R8 8 13 13M3 15V3H15"
         .Cube => "M12 2L21 7V17L12 22L3 17V7ZM3 7L12 12L21 7M12 12V22"
         .Dusk => "A12 15 6 .5 1M2 15H22M5 19H19M12 3V6M3 6L5 8M19 8L21 6"
+        .Expand => "M3 5V19M21 5V19M7 12H17M10 9L7 12L10 15M14 9L17 12L14 15"
         .Export => "M12 3V15M7 8L12 3L17 8M4 14V20H20V14"
         .Eye => "M2 12C7 3 17 3 22 12C17 21 7 21 2 12O12 12 3"
         .File => "R5 3 14 18M9 9H15M9 13H15"
@@ -40,10 +42,14 @@ fn Icon.shape(icon: Icon) -> view str {
         .Road => "M3 20L8 4M21 20L16 4M12 18V21M12 11V14M12 4V7"
         .Rotate => "A12 12 8 -.385 .485M5 3V8H10"
         .Ruler => "M1 16.6L16.6 1L23 7.4L7.4 23ZM3.9 13.8L7.1 17M6.3 11.3L8.1 13.1M8.8 8.8L12.1 12.1M11.3 6.3L13.1 8.1M13.8 3.9L17 7.1"
+        .Railing => "M3 9H21M3 20H21M5 9V20M9.7 9V20M14.3 9V20M19 9V20"
         .Save => "R4 4 16 16R8 4 8 6R8 14 8 6"
+        .Settings => "M10.1 5.1L10.1 2.4L13.9 2.4L13.9 5.1L15.5 5.7L17.5 3.9L20.1 6.5L18.3 8.5L18.9 10.1L21.6 10.1L21.6 13.9L18.9 13.9L18.3 15.5L20.1 17.5L17.5 20.1L15.5 18.3L13.9 18.9L13.9 21.6L10.1 21.6L10.1 18.9L8.5 18.3L6.5 20.1L3.9 17.5L5.7 15.5L5.1 13.9L2.4 13.9L2.4 10.1L5.1 10.1L5.7 8.5L3.9 6.5L6.5 3.9L8.5 5.7ZO12 12 3.1"
         .Sound => "M3 9H7L12 4V20L7 15H3ZA12 12 5 -.127 .127A12 12 9 -.127 .127"
+        .Split => "R3 5 18 14M12 5V9M12 11V13M12 15V19"
         .Stair => "M2 20H7V15H12V10H17V5H22"
         .Sun => "O12 12 5M12 1V4M12 20V23M1 12H4M20 12H23M19.8 4.2L17.7 6.3M19.8 19.8L17.7 17.7M4.2 19.8L6.3 17.7M4.2 4.2L6.3 6.3"
+        .Swap => "M4 8H20M16 4L20 8L16 12M20 16H4M8 12L4 16L8 20"
         .Trash => "M4 6H20M9 3H15M6 7L7 20H17L18 7M10 10V16M14 10V16"
         .Undo => "M9 4L4 9L9 14M4 9H14C19 9 21 12 20 18"
     }
@@ -78,7 +84,8 @@ fn IconReader.number(mut r: IconReader) -> f64 {
     sign * (if place > 0.0 { value / place } else { value })
 }
 
-pub fn Ui.icon(mut ui: Ui, icon: Icon, center: house.Point, color: canvas.Color, size: f64 = 18.0) {
+pub fn Ui.icon(mut ui: Ui, icon: Icon, center: house.Point, tint: Tint, size: f64 = 18.0) {
+    let color = ui.theme.color(tint)
     ui.canvas.save()
     ui.canvas.translate(center.x - size * 0.5, center.y - size * 0.5)
     ui.canvas.scale(size / 24.0, size / 24.0)

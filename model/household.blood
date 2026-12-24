@@ -1,0 +1,118 @@
+namespace model
+
+fn Builder.rail_bed(mut b: Builder, w: f64, d: f64, m: house.Materials, crib: bool) {
+    let wood = skin(m.cabinet, .Timber)
+    let rail = if crib { WHITE } else { wood }
+    let h = if crib { 3.05 } else { 5.89 }
+    for x in [0.0f64, w - 0.162] {
+        for y in [0.0f64, d - 0.162] { b.block(x, y, 0.0, 0.162, 0.162, h, wood, 0.028) }
+        if crib {
+            for i in 1..17u64 { b.block(x + 0.045, d * i.to_f64() / 17.0, 0.96, 0.07, 0.072, h - 1.07, rail) }
+        }
+        for z in [h - 0.193, h - 0.572] {
+            if crib && z < h - 0.3 { continue }
+            b.block(x, 0.067, z, 0.162, if !crib && x > 0.0 { d - 1.598 } else { d - 0.134 }, 0.149, wood, 0.031)
+        }
+    }
+    for y in [0.0f64, d - 0.144] {
+        b.block(0.094, y, 0.296, w - 0.188, 0.144, if crib { h - 0.359 } else { 1.69 }, rail)
+        if !crib { b.block(0.094, y, 4.104, w - 0.188, 0.144, h - 4.149, wood) }
+    }
+    for z in [0.776f64, 4.109] {
+        b.block(0.017, 0.14, z, w - 0.034, d - 0.28, 0.285, wood)
+        b.cushion(0.168, 0.154, z + 0.281, w - 0.336, d - 0.308, 0.441, at(0.13, 0.13, 0.096), 0.0, CLOTH)
+        if crib { break }
+        b.pillow(w * 0.5, 1.021, z + 0.954, w - 0.536, 1.412, 0.52, 0.0, CLOTH)
+        b.cushion(0.138, 1.849, z + 0.623, w - 0.276, d - 2.024, 0.23, at(0.14, 0.14, 0.109), 0.0, skin(m.textile, .Fabric))
+        b.block(0.135, d - 1.686, z + 0.853, w - 0.27, 1.038, 0.053, skin(m.accent, .Fabric), 0.066)
+    }
+    if crib { return }
+    for y in [d - 1.644, d - 0.217] { b.block(w - 0.14, y, 0.0, 0.136, 0.129, h - 0.041, wood) }
+    for j in 1..6u64 { b.block(w - 0.146, d - 1.564, 0.873 * j.to_f64(), 0.142, 1.422, 0.096, wood) }
+}
+
+fn Builder.utility_rack(mut b: Builder, w: f64, d: f64, m: house.Materials, bench: bool) {
+    let wood = skin(m.cabinet, .Timber)
+    let height = if bench { 2.89 } else { 5.97 }
+    for x in [0.019f64, w - 0.159] {
+        for y in [0.019f64, d - 0.159] { b.block(x, y, 0.0, 0.14, 0.14, height, IRON) }
+    }
+    let shelves: u64 = if bench { 2 } else { 5 }
+    for i in 0..shelves {
+        let z = 0.373 + (height - 0.373) * i.to_f64() / (shelves - 1).to_f64()
+        b.block(0.0, 0.0, z - 0.159, w, d, 0.159, IRON)
+        b.block(0.004, 0.004, z, w - 0.008, d - 0.008, if bench { 0.132 } else { 0.071 }, wood, 0.02)
+    }
+    if bench {
+        for i in 0..2u64 {
+            let x = 0.18 + (w - 0.36) * i.to_f64() * 0.5
+            let span = (w - 0.392) * 0.5
+            b.block(x, 0.18, 2.148, span, d - 0.27, 0.561, skin(m.accent, .Enamel))
+            b.block(x + span * 0.263, d - 0.09, 2.497, span * 0.474, 0.081, 0.062, ALLOY)
+        }
+        b.block(w - 1.09, d - 0.731, 3.02, 0.842, 0.654, 0.19, IRON)
+        for y in [d - 0.693, d - 0.242] { b.block(w - 1.032, y, 3.164, 0.725, 0.187, 0.396, STEEL) }
+    } else {
+        for x in [0.124f64, w - 0.124] { b.tube(at(x, 0.078, 0.397), at(w - x, 0.078, 5.85), 0.043, IRON) }
+    }
+}
+
+fn Builder.grill(mut b: Builder, w: f64, d: f64, m: house.Materials) {
+    let enamel = skin(m.hardware, .Enamel)
+    for x in [1.19f64, w - 1.19] {
+        for y in [0.248f64, d - 0.248] { b.tube(at(x - 0.079, y, 0.186), at(x + 0.079, y, 0.186), 0.186, TYRE) }
+    }
+    b.block(1.024, 0.119, 0.231, w - 2.048, d - 0.239, 2.211, TRIM, 0.069)
+    for i in [0.0f64, 1.0] {
+        b.block(1.077 + i * (w * 0.5 - 1.066), d - 0.133, 0.38, w * 0.5 - 1.088, 0.121, 1.953, enamel)
+        b.block(i * (w - 1.07), 0.083, 2.823, 1.07, d - 0.334, 0.124, ALLOY, 0.056)
+    }
+    b.block(0.927, 0.039, 2.377, w - 1.854, d - 0.185, 0.643, STEEL, 0.067)
+    for i in 0..4u64 {
+        let x = 1.361 + i.to_f64() * (w - 2.722) / 3.0
+        b.tube(at(x, d - 0.157, 2.724), at(x, d - 0.02, 2.724), 0.129, TRIM)
+    }
+    b.cushion(1.011, 0.054, 3.026, w - 2.022, d - 0.32, 1.079, at(0.14, 0.718, 0.533), 0.0, enamel)
+    for x in [1.55f64, w - 1.55] { b.tube(at(x, d - 0.442, 3.442), at(x, d - 0.078, 3.442), 0.047, IRON) }
+    b.tube(at(1.409, d - 0.077, 3.442), at(w - 1.409, d - 0.077, 3.442), 0.071, ALLOY)
+}
+
+fn Builder.hot_tub(mut b: Builder, w: f64, m: house.Materials) {
+    b.block(0.191, 0.191, 0.0, w - 0.382, w - 0.382, 0.239, TRIM, 0.49)
+    b.block(0.089, 0.089, 0.191, w - 0.178, w - 0.178, 2.272, skin(m.cabinet, .Timber), 0.528)
+    b.block(0.0, 0.0, 2.396, w, w, 0.309, WHITE, 0.579)
+    b.block(0.376, 0.376, 2.701, w - 0.752, w - 0.752, 0.016, skin(0x66b6be, .Glazed), 1.043)
+    let initial = b.at
+    for j in 0..4u64 {
+        let frame = b.at
+        b.at = Placement { u: -frame.v, v: frame.u, ..frame.moved(w, 0.0) }
+        b.block(0.57, 0.021, 2.697, w - 1.14, 0.439, 0.136, WHITE, 0.166)
+        for k in 1..13u64 { b.block(0.578 + (w - 1.156) * k.to_f64() / 13.0, 0.084, 0.249, 0.022, 0.019, 2.149, WALNUT) }
+    }
+    b.at = initial
+    for y in [0.286f64, w - 0.871] {
+        for x in [0.751f64, w - 1.996] { b.cushion(x, y, 2.732, 1.245, 0.585, 0.257, at(0.24, 0.192, 0.114), 0.0, TRIM) }
+    }
+    b.block(w * 0.5 - 0.45, w - 0.344, 2.833, 0.9, 0.264, 0.057, STEEL, 0.059)
+}
+
+fn Builder.umbrella(mut b: Builder, x: f64, m: house.Materials) {
+    b.cylinder(x, x, 0.0, 0.947, 0.184, IRON)
+    b.cylinder(x, x, 0.155, 0.167, 0.971, STEEL)
+    b.cylinder(x, x, 0.769, 0.073, 7.692, WALNUT)
+    for i in 0..8u64 {
+        let (s, c) = std.f64.sin_cos(i.to_f64() * std.f64.PI * 0.25)
+        let (v, u) = std.f64.sin_cos((i + 1).to_f64() * std.f64.PI * 0.25)
+        let a = at(x + x * c, x + x * s, 6.687)
+        let d = at(x + x * u, x + x * v, 6.687)
+        let mid = at(x + x * (c + u) * 0.486, x + x * (s + v) * 0.486, 6.591)
+        let peak = at(x, x, 8.394)
+        let fabric = skin(if i % 2 == 0 { m.accent } else { m.textile }, .Fabric)
+        b.panel(peak, a, mid, d, fabric)
+        b.panel(a, mid, at(mid.x, mid.y, 6.292), at(a.x, a.y, 6.41), fabric)
+        b.panel(mid, d, at(d.x, d.y, 6.41), at(mid.x, mid.y, 6.292), fabric)
+        let joint = at(x + x * c * 0.51, x + x * s * 0.51, 7.499)
+        b.tube(at(x, x, 6.772), joint, 0.043, WALNUT)
+        b.tube(at(x, x, 8.343), a, 0.032, WALNUT)
+    }
+}

@@ -9,6 +9,7 @@ pub fn Rect.fits_car(r: Rect) -> bool { r.shorter() >= 8.0 - EPSILON && r.longer
 pub fn Kind.least_size(kind: Kind) -> Size {
     match kind {
         .Parking => Size { width: 8.0, depth: 15.0 }
+        .Garage => Size { width: 10.0, depth: 18.0 }
         .Bedroom => Size { width: 7.0, depth: 8.0 }
         .Kitchen => Size { width: 5.0, depth: 6.0 }
         .Bath => Size { width: 3.5, depth: 5.0 }
@@ -42,7 +43,7 @@ pub fn Kind.misfit(kind: Kind, r: Rect) -> Option<Misfit> {
     let least = kind.least_size()
     if r.shorter() >= least.width - EPSILON && r.longer() >= least.depth - EPSILON { return .None }
     match kind {
-        .Parking => .Some(.Car)
+        .Parking | .Garage => .Some(.Car)
         .Bedroom => .Some(.Bed)
         .Kitchen => .Some(.Counters)
         .Bath => .Some(.Fixtures)
@@ -77,7 +78,7 @@ fn Kind.lies_across(kind: Kind, s: Size) -> bool {
     let d = s.depth
     match kind {
         .Stairs | .Bedroom => d < 8.0 && w >= 8.0
-        .Parking => w.min(d) >= 8.0 - EPSILON && w >= 15.0 - EPSILON && d < 15.0 - EPSILON
+        .Parking | .Garage => w.min(d) >= 8.0 - EPSILON && w >= 15.0 - EPSILON && d < 15.0 - EPSILON
         .Gym => d < 7.0 && w >= 7.0
         .Office => d < 6.0 && w >= 6.0
         .Kitchen => (w < 9.5 && d >= 9.5) || (w < 6.0 - EPSILON && d >= 6.0 - EPSILON)

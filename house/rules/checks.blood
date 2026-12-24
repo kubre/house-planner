@@ -11,6 +11,7 @@ pub enum Subject {
     @std.Name(text: "Bathrooms") Bathrooms
     @std.Name(text: "Stairs") Stairs
     @std.Name(text: "Parking") Parking
+    @std.Name(text: "Rooms") Rooms
 }
 
 @derive(Copy, Eq)
@@ -24,6 +25,7 @@ pub enum Finding {
     TreadDepth { least: f64 }
     RiserHeight { most: f64 }
     CarSpaces { needed: i32, drawn: i32 }
+    RoomSize { area: f64, width: f64 }
 }
 
 @derive(Copy, Eq)
@@ -40,7 +42,7 @@ pub fn Check.is_broken(c: Check) -> bool {
 
 pub fn Check.clause(c: Check) -> str {
     if !c.unified { return "" }
-    match c.subject { .Balconies => "9.14", .Bathrooms => "9.4", .Stairs => "9.28, 9.29", .Parking => "8.2" }
+    match c.subject { .Balconies => "9.14", .Bathrooms => "9.4", .Stairs => "9.28, 9.29", .Parking => "8.2", .Rooms => "" }
 }
 
 fn balcony_finding(plan: house.Plan, room: house.Space, unified: bool) -> Finding {
@@ -71,9 +73,16 @@ fn Minimums.bath_finding(least: Minimums, inside: house.Rect, toilet: bool) -> O
     let area = if toilet { least.toilet_area } else { least.bath_area }
     let width = if toilet { least.toilet_width } else { least.bath_width }
     if area == 0.0 && width == 0.0 { return .None }
-    let fits = inside.shorter() * house.METRES_PER_FOOT + 0.001 >= width
-        && inside.area() * house.METRES_PER_FOOT * house.METRES_PER_FOOT + 0.001 >= area
-    .Some(if fits { .Met } else { .BathSize { toilet, area, width } })
+    .Some(if has_size(inside, area, width) { .Met } else { .BathSize { toilet, area, width } })
+}
+
+fn has_size(inside: house.Rect, area: f64, width: f64) -> bool {
+    inside.shorter() * house.METRES_PER_FOOT + 0.001 >= width && inside.area() * house.METRES_PER_FOOT * house.METRES_PER_FOOT + 0.001 >= area
+}
+
+fn Minimums.room_finding(least: Minimums, inside: house.Rect) -> Option<Finding> {
+    if least.room_area == 0.0 && least.room_width == 0.0 { return .None }
+    .Some(if has_size(inside, least.room_area, least.room_width) { .Met } else { .RoomSize { area: least.room_area, width: least.room_width } })
 }
 
 fn Minimums.stair_finding(least: Minimums, run: house.StairRun) -> Finding {
@@ -91,7 +100,7 @@ fn Minimums.stair_finding(least: Minimums, run: house.StairRun) -> Finding {
 fn car_spaces(plan: house.Plan) -> i32 {
     let count: f64 = 0.0
     for room in plan.spaces {
-        if room.kind != .Parking { continue }
+        if !room.kind.holds_cars() { continue }
         let w = room.bounds.w + house.EPSILON
         let d = room.bounds.h + house.EPSILON
         count += ((w / CAR_WIDTH).floor() * (d / CAR_LENGTH).floor()).max((w / CAR_LENGTH).floor() * (d / CAR_WIDTH).floor())
@@ -136,8 +145,36 @@ struct RoomRules {
     least: Minimums
 }
 
+fn own_metres(plot: house.Plot, rule: house.OwnRule) -> f64 { plot.own_rule(rule) * house.METRES_PER_FOOT }
+
+fn own_minimums(plot: house.Plot) -> Minimums {
+    let riser = own_metres(plot, .Riser)
+    Minimums {
+        stair: own_metres(plot, .StairWidth)
+        tread: own_metres(plot, .Tread)
+        riser: if riser > 0.0 { riser } else { std.f64.INFINITY }
+        bath_area: own_metres(plot, .BathArea) * house.METRES_PER_FOOT
+        bath_width: own_metres(plot, .BathWidth)
+        room_area: own_metres(plot, .RoomArea) * house.METRES_PER_FOOT
+        room_width: own_metres(plot, .RoomWidth)
+    }
+}
+
+fn place_minimums(plot: house.Plot) -> [f64; 9] {
+    let rules = RoomRules.of(plot) ?? return [0.0; 9]
+    let least = rules.least
+    let square = house.METRES_PER_FOOT * house.METRES_PER_FOOT
+    let own: [f64; 9] = [0.0; 9]
+    own[house.OwnRule.BathArea.index()] = least.bath_area / square
+    own[house.OwnRule.BathWidth.index()] = from_metres(least.bath_width)
+    own[house.OwnRule.StairWidth.index()] = from_metres(least.stair)
+    own[house.OwnRule.Tread.index()] = from_metres(least.tread)
+    if least.riser.is_finite() { own[house.OwnRule.Riser.index()] = from_metres(least.riser) }
+    own
+}
+
 fn RoomRules.of(plot: house.Plot) -> Option<RoomRules> {
-    if plot_source(plot) is .Unlisted { return .None }
+    if plot_source(plot) is .Unlisted { return if plot.has_own_rules() { .Some(RoomRules { unified: false, least: own_minimums(plot) }) } else { .None } }
     .Some(if rulebook(plot) is .Some(book) { RoomRules { unified: false, least: book.minimums } } else { RoomRules { unified: true, least: UNIFIED_MINIMUMS } })
 }
 
@@ -146,20 +183,24 @@ fn RoomRules.finding(rules: RoomRules, plan: house.Plan, room: house.Space) -> O
     match room.kind {
         .Balcony if room.floor > 0 => .Some(balcony_finding(plan, room, rules.unified))
         .Bath => least.bath_finding(plan.clear_inside(room), room.decor.setup == .ToiletOnly)
-        .Stairs if least.stair > 0.0 || least.tread > 0.0 => .Some(least.stair_finding(plan.stair_run(room)))
+        .Hall | .Bedroom | .Dining | .Office => least.room_finding(plan.clear_inside(room))
+        .Stairs if least.stair > 0.0 || least.tread > 0.0 || least.riser.is_finite() => .Some(least.stair_finding(plan.stair_run(room)))
         _ => .None
     }
+}
+
+fn subject_of(kind: house.Kind) -> Option<Subject> {
+    match kind { .Balcony => .Some(.Balconies), .Bath => .Some(.Bathrooms), .Stairs => .Some(.Stairs), .Hall | .Bedroom | .Dining | .Office => .Some(.Rooms), _ => .None }
 }
 
 pub fn rule_checks(plan: house.Plan) -> Vec<Check> {
     if plan.spaces.is_empty() { return [] }
     let rules = RoomRules.of(plan.plot) ?? return []
     let checks: Vec<Check> = []
-    for subject in [Subject.Balconies, .Bathrooms, .Stairs] {
-        let kind = match subject { .Balconies => house.Kind.Balcony, .Bathrooms => house.Kind.Bath, _ => house.Kind.Stairs }
+    for subject in [Subject.Balconies, .Bathrooms, .Stairs, .Rooms] {
         let met = false
         for room in plan.spaces {
-            if room.kind != kind { continue }
+            if subject_of(room.kind) != .Some(subject) { continue }
             let finding = rules.finding(plan, room) ?? continue
             if finding == .Met { met = true } else if subject != .Stairs || !checks.any({ check => check.subject == subject }) { checks.push(Check { subject, finding, unified: rules.unified, room: .Some(room.id) }) }
         }
@@ -167,6 +208,7 @@ pub fn rule_checks(plan: house.Plan) -> Vec<Check> {
     }
     let cars: Option<f64> = match plot_source(plan.plot) {
         .Unified { parking, .. } => .Some(unified_cars(plan, parking))
+        .Unlisted => if plan.plot.own_rule(.Cars) > 0.0 { .Some(plan.plot.own_rule(.Cars)) } else { .None }
         _ => if rulebook(plan.plot) is .Some(book) && book.parking.count > 0 { .Some(book.cars(plan)) } else { .None }
     }
     if cars is .Some(count) {
@@ -187,9 +229,12 @@ fn pulled(plan: house.Plan, i: u64, side: house.Side, by: f64) -> Option<house.P
 
 fn Remedy.with_moved_wall(r: Remedy, plan: house.Plan) -> Option<house.Plan> {
     let i = plan.position(r.room)?
+    let moved = plan.clone()
     for count in 1..REMEDY_STEPS + 1 {
         for side in house.SIDES {
             for by in [r.step * count.to_f64(), -r.step * count.to_f64()] {
+                moved.set_bounds((try plan.pushed_bounds([i], side, plan.spaces[i].bounds.line(side) + by)).ok() ?? continue)
+                if r.rules.finding(moved, moved.spaces[i]) != .Some(.Met) { continue }
                 let next = pulled(plan, i, side, by) ?? continue
                 if r.rules.finding(next, next.spaces[i]) == .Some(.Met) && r.rules.broken_rooms(next) < r.broken && next.full_review().concerns.len() <= r.concerns { return .Some(next) }
             }

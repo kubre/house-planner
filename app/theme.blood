@@ -1,19 +1,148 @@
 namespace app
 
-pub const PAPER: canvas.Color = canvas.Color { argb: 0xffffffff }
-pub const INK: canvas.Color = canvas.Color { argb: 0xff202e39 }
-pub const MUTED: canvas.Color = canvas.Color { argb: 0xff596b78 }
-pub const EDGE: canvas.Color = canvas.Color { argb: 0xffd3dbe0 }
-pub const ACCENT: canvas.Color = canvas.Color { argb: 0xff006b78 }
-pub const ACCENT_DARK: canvas.Color = canvas.Color { argb: 0xff005563 }
-pub const ACCENT_LIGHT: canvas.Color = canvas.Color { argb: 0xffe0f1f3 }
-pub const WARNING: canvas.Color = canvas.Color { argb: 0xffae4e20 }
-pub const SUCCESS: canvas.Color = canvas.Color { argb: 0xff2f9a63 }
-pub const BACKGROUND: canvas.Color = canvas.Color { argb: 0xfff1f4f6 }
-pub const HOVER: canvas.Color = canvas.Color { argb: 0xffeaf0f3 }
-pub const DISABLED: canvas.Color = canvas.Color { argb: 0xffbcc7c1 }
-pub const DARK: canvas.Color = canvas.Color { argb: 0xff202c37 }
-pub const GLOW: canvas.Color = canvas.Color { argb: 0xff69d8ce }
-pub const FIELD: canvas.Color = canvas.Color { argb: 0xfffafbf9 }
-pub const FIELD_EDGE: canvas.Color = canvas.Color { argb: 0xffd9e1dc }
-pub const CAUTION: canvas.Color = canvas.Color { argb: 0xffd88c3d }
+@derive(Copy, Eq, std.Enum, std.Show)
+pub enum Scheme { Ink, Graphite, Cobalt, Clay, Forest }
+
+@derive(Copy, Eq, std.Enum, std.Show)
+pub enum Appearance { Automatic, Light, Dark }
+
+@derive(Copy, Eq)
+enum Hue { Surface, Background, Ink, Muted, Disabled, Edge, Accent, AccentFill, AccentSoft, AccentBright, OnAccent, Chosen, OnChosen, Control, Hover, Pair { light: u32, dark: u32 } }
+
+@derive(Copy, Eq)
+pub struct Tint {
+    hue: Hue
+    opacity: f64 = 1.0
+}
+
+fn pair(light: u32, dark: u32) -> Tint { Tint { hue: .Pair { light, dark } } }
+
+fn same(value: u32) -> Tint { pair(value, value) }
+
+pub fn Tint.fade(t: Tint, opacity: f64) -> Tint { Tint { hue: t.hue, opacity: t.opacity * opacity } }
+
+pub const WHITE: Tint = same(0xffffff)
+pub const SURFACE: Tint = Tint { hue: .Surface }
+pub const BACKGROUND: Tint = Tint { hue: .Background }
+pub const CONTROL: Tint = Tint { hue: .Control }
+pub const HOVER: Tint = Tint { hue: .Hover }
+pub const INK: Tint = Tint { hue: .Ink }
+pub const MUTED: Tint = Tint { hue: .Muted }
+pub const DISABLED: Tint = Tint { hue: .Disabled }
+pub const EDGE: Tint = Tint { hue: .Edge }
+pub const ACCENT: Tint = Tint { hue: .Accent }
+pub const ACCENT_FILL: Tint = Tint { hue: .AccentFill }
+pub const ACCENT_LIGHT: Tint = Tint { hue: .AccentSoft }
+pub const ON_ACCENT: Tint = Tint { hue: .OnAccent }
+pub const CHOSEN: Tint = Tint { hue: .Chosen }
+pub const ON_CHOSEN: Tint = Tint { hue: .OnChosen }
+pub const GLOW: Tint = Tint { hue: .AccentBright }
+pub const WARNING: Tint = pair(0xc93b00, 0xff8f4a)
+pub const WARNING_FILL: Tint = same(0xd64510)
+pub const WARNING_LIGHT: Tint = pair(0xfff0e6, 0x47301f)
+pub const CAUTION: Tint = same(0xf59a0b)
+pub const SUCCESS: Tint = pair(0x1f8a3c, 0x32d15a)
+pub const SUCCESS_LIGHT: Tint = pair(0xe3f6e8, 0x1d3a26)
+pub const OVERLAY: Tint = pair(0x17181b, 0x3b3d43)
+pub const SHADE: Tint = same(0x000000)
+
+pub const CORNER: f64 = 10.0
+pub const PANE_CORNER: f64 = 14.0
+pub const DIALOG_CORNER: f64 = 20.0
+pub const PANE_GAP: f64 = 8.0
+
+const DARK_GROUND: u32 = 0x131416
+
+@derive(Copy)
+struct Shades { bar: u32 = 0xffffff, bright_bar: bool = true, fill: u32, accent: u32, soft: u32, glow: u32, night: u32 }
+
+fn Scheme.shades(scheme: Scheme) -> Shades {
+    match scheme {
+        .Ink => Shades { fill: 0x17181b, accent: 0x17181b, soft: 0xe9e9e5, glow: 0x2f62ff, night: 0xf2f2ef }
+        .Graphite => Shades { bar: 0x18191c, bright_bar: false, fill: 0x18191c, accent: 0x18191c, soft: 0xe9e9e5, glow: 0xc8f04a, night: 0xd3f56b }
+        .Cobalt => Shades { fill: 0x2546e6, accent: 0x2546e6, soft: 0xe5eaff, glow: 0x2f62ff, night: 0x9db4ff }
+        .Clay => Shades { fill: 0xb8431a, accent: 0xb8431a, soft: 0xf8e8df, glow: 0xff6a35, night: 0xffb08c }
+        .Forest => Shades { fill: 0x265845, accent: 0x265845, soft: 0xe4eee8, glow: 0x37b27c, night: 0xa5dcc0 }
+    }
+}
+
+@derive(Copy, Eq)
+pub enum Ground { Light, Dark, Bar { dark: bool } }
+
+@derive(Copy, Eq)
+pub struct Theme {
+    pub ground: Ground = .Light
+    pub scheme: Scheme = .Ink
+}
+
+fn blended(from: u32, to: u32, share: f64) -> u32 {
+    let value: u32 = 0
+    for lane in 0u32..3 {
+        let a = (from >> (lane * 8) & 255).to_f64()
+        let b = (to >> (lane * 8) & 255).to_f64()
+        value |= (a + (b - a) * share + 0.5).to_u32() << (lane * 8)
+    }
+    value
+}
+
+fn Shades.light(s: Shades, hue: Hue) -> u32 {
+    match hue {
+        .Surface | .OnAccent | .OnChosen => 0xffffff
+        .Background => 0xf3f3f1
+        .Ink | .Control | .Hover => 0x17181b
+        .Muted => 0x66686d
+        .Disabled => 0xaeb0b4
+        .Edge => 0xe3e3df
+        .AccentSoft => s.soft
+        .AccentBright => s.glow
+        .Accent => s.accent
+        .Pair { light, .. } => light
+        _ => s.fill
+    }
+}
+
+fn Shades.dark(s: Shades, hue: Hue) -> u32 {
+    match hue {
+        .Surface => 0x1d1e21
+        .Background => DARK_GROUND
+        .Ink => 0xf2f2ef
+        .Muted => 0xa0a2a8
+        .Disabled => 0x5e6066
+        .Edge => 0x34363b
+        .OnAccent | .OnChosen => DARK_GROUND
+        .AccentSoft => blended(0x1d1e21, s.night, 0.16)
+        .Control | .Hover => 0xffffff
+        .Pair { dark, .. } => dark
+        _ => s.night
+    }
+}
+
+pub fn Theme.color(theme: Theme, tint: Tint) -> canvas.Color {
+    let shades = theme.scheme.shades()
+    let bright = theme.is_bright()
+    let strength = match tint.hue { .Control => if bright { 0.055 } else { 0.08 }, .Hover => if bright { 0.1 } else { 0.16 }, _ => 1.0 }
+    let shade = if bright { shades.light(tint.hue) } else { shades.dark(tint.hue) }
+    let value = match theme.ground { .Bar { dark } if !dark && tint.hue == .Background => shades.bar, _ => shade }
+    canvas.rgb(value).fade(tint.opacity * strength)
+}
+
+fn Theme.is_bright(theme: Theme) -> bool {
+    match theme.ground { .Light => true, .Dark => false, .Bar { dark } => !dark && theme.scheme.shades().bright_bar }
+}
+
+fn Theme.dark(theme: Theme) -> bool { !theme.is_bright() }
+
+fn Theme.window_bar(theme: Theme) -> window.Bar {
+    window.Bar { color: if theme.dark() { DARK_GROUND } else { theme.scheme.shades().bar }, dark: theme.on_bar().dark() }
+}
+
+fn Theme.on_bar(theme: Theme) -> Theme { Theme { ground: .Bar { dark: theme.dark() }, scheme: theme.scheme } }
+
+fn App.theme(app: App) -> Theme {
+    let dark = match app.preferences.appearance {
+        .Automatic => app.night
+        .Light => false
+        .Dark => true
+    }
+    Theme { ground: if dark { .Dark } else { .Light }, scheme: app.preferences.scheme }
+}

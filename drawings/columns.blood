@@ -98,7 +98,7 @@ fn Draft.label_column(mut d: Draft, r: house.Rect, name: str, down: f64, right: 
 }
 
 fn Survey.column_draft(s: Survey, ratio: f64) -> Draft {
-    let d = Draft { ratio }
+    let d = Draft { ratio, paper: s.paper }
     let columns = s.frame.columns
     let slab = [room.bounds for room in s.plan.spaces if room.floor == 1 && (room.is_enclosed() || room.kind.is_deck())]
     d.union(slab, .Some(.Hidden), .BuildingFill)

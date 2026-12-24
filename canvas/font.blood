@@ -126,10 +126,10 @@ struct Fit {
     fitted: bool = false
 }
 
-const LOWER: f64 = 1082.0
-const CAPITAL: f64 = 1409.0
-const ASCENT: f64 = 1484.0
-const DESCENT: f64 = 431.0
+const LOWER: f64 = 1068.0
+const CAPITAL: f64 = 1423.0
+const ASCENT: f64 = 1490.0
+const DESCENT: f64 = 399.0
 const ROUND: f64 = 26.0
 
 fn fit(m: Matrix, size: f64) -> Fit {

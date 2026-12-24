@@ -48,20 +48,10 @@ fn Screen.free_surface(mut s: Screen, width: i32, height: i32) -> Option<u64> ne
     .Some(s.surfaces.len() - 1)
 }
 
-fn Screen.refresh_surface(mut s: Screen, slot: u64, area: Area) -> Area needs { Kernel } {
-    let target = s.surfaces[slot]
-    if area.contains(target.stale) { return area }
-    let whole = Area { width: target.width, height: target.height }
-    let .Some(front) = s.front else { return whole }
-    let source = s.surfaces[front]
-    if source.width != target.width || source.height != target.height || source.stride != target.stride { return whole }
-    copy_area(target.address, source.address, target.stride, target.stale)
-    area
-}
-
 fn Screen.show_surface(mut s: Screen, slot: u64, area: Area, scale: f64) needs { Cocoa } {
     for surface in mut s.surfaces { surface.stale = surface.stale.union(area) }
     s.surfaces[slot].stale = Area {}
+    if area.is_empty() { return }
     s.front = .Some(slot)
     let transaction = Cocoa.class(c"CATransaction")
     Cocoa.ask(transaction, c"begin")

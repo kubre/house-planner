@@ -1,0 +1,444 @@
+namespace vulkan
+
+const ARENA: u64 = 65_536
+const STEP: u64 = 256
+const PLAIN_USES: u32 = 0xa0130
+const STRUCTURE_USES: u32 = 0x120000
+const LOCAL: u32 = 1
+const VISIBLE: u32 = 2
+const COHERENT: u32 = 4
+const CACHED: u32 = 8
+const SPECIAL: u32 = 0xffff_fff0
+const FIRST_HANDLE: u64 = 2
+const EVENT: u64 = 1
+const TIMEOUT: i32 = 2
+const EVERYTHING: u64 = 0x10000
+const COMPUTING: u64 = 0x800
+const COUNTING: u64 = 2
+const BUILDING: u64 = 0x2000000
+const HOST: u64 = 0x4000
+const LAST: u64 = 0x2000
+const ANY_READ: u32 = 0x8000
+const ANY_WRITE: u32 = 0x10000
+const SHADER_READ: u32 = 0x20
+const SHADER_WRITE: u32 = 0x40
+const COUNT_READ: u32 = 1
+const HOST_READ: u32 = 0x2000
+const STRUCTURE_READ: u32 = 0x200000
+const STRUCTURE_WRITE: u32 = 0x400000
+
+@derive(Copy)
+struct Buffer { handle: u64 = 0, memory: u64 = 0, address: u64 = 0, contents: u64 = 0, size: u64 = 0, cached: bool = false }
+
+@derive(Copy)
+struct Level { structure: u64 = 0, store: Buffer = Buffer {}, address: u64 = 0 }
+
+@derive(Copy)
+struct Solid { lower: Level = Level {}, upper: Level = Level {}, scratch: Buffer = Buffer {} }
+
+@derive(Copy)
+struct Recorder {
+    pool: u64 = 0
+    commands: u64 = 0
+    queries: u64 = 0
+    set_pool: u64 = 0
+    set: u64 = 0
+    arena: Buffer = Buffer {}
+    used: u64 = 0
+    offsets: [u32; 3] = [0; 3]
+    order: u64 = 0
+    broken: bool = false
+}
+
+@derive(Copy)
+enum Item { Vacant, Store(Buffer), Structure(Solid), Commands(Recorder) }
+
+@derive(Copy)
+struct Retired { item: Item, order: u64 }
+
+struct Machine {
+    instance: u64 = 0
+    device: u64 = 0
+    queue: u64 = 0
+    family: u32 = 0
+    asks: InstanceCalls = InstanceCalls {}
+    calls: DeviceCalls = DeviceCalls {}
+    paper: Paper = Paper {}
+    memory_kinds: Vec<u32> = []
+    scratch_alignment: u64 = 1
+    tick: f64 = 0.0
+    stamp_mask: u64 = 0
+    set_layout: u64 = 0
+    layout: u64 = 0
+    clock: u64 = 0
+    cache: PipelineCache = PipelineCache {}
+    pipelines: [u64; 22] = [0; 22]
+    order: u64 = 0
+    items: Vec<Item> = []
+    spare: Vec<Recorder> = []
+    retired: Vec<Retired> = []
+    lost: bool = false
+}
+
+fn Machine.close(mut m: Machine) needs { Host, std.Unsafe } {
+    if m.device != 0 {
+        let _ = Calls.ask_one(m.calls.wait_idle, m.device)
+        for item in std.mem.take(mut m.items) { m.destroy(item) }
+        for old in std.mem.take(mut m.retired) { m.destroy(old.item) }
+        for r in std.mem.take(mut m.spare) { m.destroy(.Commands(r)) }
+        for pipeline in m.pipelines { Calls.tell_three(m.calls.destroy_pipeline, m.device, pipeline, 0) }
+        Calls.tell_three(m.calls.destroy_cache, m.device, m.cache.handle, 0)
+        Calls.tell_three(m.calls.destroy_layout, m.device, m.layout, 0)
+        Calls.tell_three(m.calls.destroy_set_layout, m.device, m.set_layout, 0)
+        Calls.tell_three(m.calls.destroy_semaphore, m.device, m.clock, 0)
+        Calls.tell_two(m.calls.destroy, m.device, 0)
+    }
+    if m.instance != 0 { Calls.tell_two(m.asks.destroy, m.instance, 0) }
+    System.free(m.paper.base)
+    m = Machine {}
+}
+
+fn Machine.keep(mut m: Machine, item: Item) -> u64 {
+    for i in 0..m.items.len() {
+        if m.items[i] is .Vacant {
+            m.items[i] = item
+            return i + FIRST_HANDLE
+        }
+    }
+    m.items.push(item)
+    m.items.len() - 1 + FIRST_HANDLE
+}
+
+fn Machine.item(m: Machine, handle: u64) -> Item { if handle >= FIRST_HANDLE && handle - FIRST_HANDLE < m.items.len() { m.items[handle - FIRST_HANDLE] } else { .Vacant } }
+
+fn Machine.recorder(m: Machine, handle: u64) -> Option<Recorder> { if m.item(handle) is .Commands(r) { .Some(r) } else { .None } }
+
+fn Machine.destroy(m: Machine, item: Item) needs { Host, std.Unsafe } {
+    match item {
+        .Vacant => {}
+        .Store(b) => m.destroy_buffer(b)
+        .Structure(s) => {
+            m.destroy_level(s.lower)
+            m.destroy_level(s.upper)
+            m.destroy_buffer(s.scratch)
+        }
+        .Commands(r) => {
+            m.destroy_buffer(r.arena)
+            Calls.tell_three(m.calls.destroy_pool, m.device, r.pool, 0)
+            Calls.tell_three(m.calls.destroy_queries, m.device, r.queries, 0)
+            Calls.tell_three(m.calls.destroy_set_pool, m.device, r.set_pool, 0)
+        }
+    }
+}
+
+fn Machine.destroy_buffer(m: Machine, b: Buffer) needs { Host, std.Unsafe } {
+    Calls.tell_three(m.calls.destroy_buffer, m.device, b.handle, 0)
+    Calls.tell_three(m.calls.free, m.device, b.memory, 0)
+}
+
+fn Machine.destroy_level(m: Machine, l: Level) needs { Host, std.Unsafe } {
+    if l.structure != 0 { Calls.tell_three(m.calls.destroy_structure, m.device, l.structure, 0) }
+    m.destroy_buffer(l.store)
+}
+
+fn Machine.reached(mut m: Machine) -> u64 needs { Host, std.Unsafe } {
+    m.paper.used = 0
+    let out = m.paper.put<u64>(0)
+    if Calls.ask_three(m.calls.reached, m.device, m.clock, out) != 0 { m.lost = true }
+    read<u64>(out)
+}
+
+fn Machine.sweep(mut m: Machine) needs { Host, std.Unsafe } {
+    if m.retired.is_empty() { return }
+    let reached = m.reached()
+    let kept: Vec<Retired> = []
+    for old in m.retired { if old.order <= reached || m.lost { m.destroy(old.item) } else { kept.push(old) } }
+    m.retired = move kept
+}
+
+fn Machine.release(mut m: Machine, handle: u64) needs { Host, std.Unsafe } {
+    let item = m.item(handle)
+    if item is .Vacant { return }
+    m.items[handle - FIRST_HANDLE] = .Vacant
+    m.retired.push(Retired { item, order: m.order })
+    m.sweep()
+}
+
+fn preferences(storage: light.Storage) -> [u32; 3] {
+    match storage {
+        .Private => [LOCAL, 0, 0]
+        .Written => [LOCAL | VISIBLE | COHERENT, VISIBLE | COHERENT, VISIBLE | COHERENT]
+        .Read => [VISIBLE | CACHED | COHERENT, VISIBLE | CACHED, VISIBLE | COHERENT]
+    }
+}
+
+fn Machine.allocate(mut m: Machine, size: u64, storage: light.Storage, uses: u32) -> Option<Buffer> needs { Host, std.Unsafe } {
+    let mark = m.paper.used
+    defer m.paper.used = mark
+    let handle = m.create(m.calls.create_buffer, m.paper.put<BufferInfo>(BufferInfo { size, usage: uses }))
+    if handle == 0 { return .None }
+    let place = m.paper.put<Requirements>(Requirements {})
+    Calls.tell_three(m.calls.requirements, m.device, handle, place)
+    let needed = read<Requirements>(place)
+    let flags = m.paper.put<AllocationFlags>(AllocationFlags {})
+    for wanted in preferences(storage) {
+        for i in 0..m.memory_kinds.len() {
+            let kind = m.memory_kinds[i]
+            if ((needed.kinds >> i.to_u32()) & 1) == 0 || (kind & wanted) != wanted || (kind & SPECIAL) != 0 { continue }
+            let memory = m.create(m.calls.allocate, m.paper.put<AllocationInfo>(AllocationInfo { next: flags, size: needed.size, memory_kind: i.to_u32() }))
+            if memory == 0 { continue }
+            let b = Buffer { handle, memory, size, cached: (kind & COHERENT) == 0 }
+            let out = m.paper.put<u64>(0)
+            let bound = Calls.ask_four(m.calls.bind, m.device, handle, memory, 0) == 0
+            let mapped = storage is .Private || Calls.ask_six(m.calls.map, m.device, memory, 0, WHOLE, 0, out) == 0
+            if bound && mapped {
+                b.contents = read<u64>(out)
+                b.address = Calls.place(m.calls.address, m.device, m.paper.put<AddressInfo>(AddressInfo { object: handle }))
+                return .Some(b)
+            }
+            m.destroy_buffer(b)
+            return .None
+        }
+    }
+    m.destroy_buffer(Buffer { handle })
+    .None
+}
+
+fn Machine.reserve(mut m: Machine, size: u64, storage: light.Storage) -> light.Store needs { Host, std.Unsafe } {
+    m.paper.used = 0
+    if m.lost { return light.Store {} }
+    let .Some(b) = m.allocate(size, storage, PLAIN_USES) else { return light.Store {} }
+    light.Store { handle: m.keep(.Store(b)), address: b.address, contents: b.contents, size }
+}
+
+fn Machine.new_recorder(mut m: Machine) -> Option<Recorder> needs { Host, std.Unsafe } {
+    m.paper.used = 0
+    let arena = m.allocate(ARENA, .Written, PLAIN_USES)?
+    let r = Recorder { arena }
+    r.pool = m.create(m.calls.create_pool, m.paper.put<CommandPoolInfo>(CommandPoolInfo { family: m.family }))
+    r.queries = m.create(m.calls.create_queries, m.paper.put<QueryPoolInfo>(QueryPoolInfo {}))
+    let pool_sizes = m.paper.put<[PoolSize; 2]>([PoolSize { descriptor: CHANGING_WORDS, count: 3 }, PoolSize { descriptor: STRUCTURE, count: 2 }])
+    r.set_pool = m.create(m.calls.create_set_pool, m.paper.put<SetPoolInfo>(SetPoolInfo { sizes: 2, pool_sizes }))
+    if r.pool != 0 && r.queries != 0 && r.set_pool != 0 {
+        let out = m.paper.put<u64>(0)
+        let layouts = m.paper.put<u64>(m.set_layout)
+        if Calls.ask_three(m.calls.create_commands, m.device, m.paper.put<CommandInfo>(CommandInfo { pool: r.pool }), out) == 0 { r.commands = read<u64>(out) }
+        let place = m.paper.put<u64>(0)
+        if Calls.ask_three(m.calls.create_sets, m.device, m.paper.put<SetInfo>(SetInfo { pool: r.set_pool, layouts }), place) == 0 { r.set = read<u64>(place) }
+    }
+    if r.commands == 0 || r.set == 0 {
+        m.destroy(.Commands(r))
+        return .None
+    }
+    let ranges = m.paper.put<[BufferRange; 3]>([BufferRange { buffer: arena.handle, size: VIEW_SIZE }, BufferRange { buffer: arena.handle, size: TASK_SIZE }, BufferRange { buffer: arena.handle, size: PASSES_SIZE }])
+    let writes = m.paper.put<[SetWrite; 3]>([
+        SetWrite { set: r.set, binding: 0, descriptor: CHANGING_WORDS, buffers: ranges }, SetWrite { set: r.set, binding: 1, descriptor: CHANGING_WORDS, buffers: ranges + 24 }
+        SetWrite { set: r.set, binding: 4, descriptor: CHANGING_WORDS, buffers: ranges + 48 }
+    ])
+    Calls.tell_five(m.calls.write_sets, m.device, 3, writes, 0, 0)
+    .Some(r)
+}
+
+fn Machine.fence(mut m: Machine, r: Recorder, from: u64, to: u64, before: u32, after: u32) needs { Host, std.Unsafe } {
+    let mark = m.paper.used
+    Calls.tell_ten(m.calls.barrier, r.commands, from, to, 0, 1, m.paper.put<Barrier>(Barrier { before, after }), 0, 0, 0, 0)
+    m.paper.used = mark
+}
+
+fn Machine.begin(mut m: Machine) -> u64 needs { Host, std.Unsafe } {
+    if m.lost { return 0 }
+    m.sweep()
+    let next = (try m.spare.pop()).ok()
+    if next is .None { next = m.new_recorder() }
+    let .Some(kept) = next else { return 0 }
+    m.paper.used = 0
+    let r = Recorder { used: 0, order: 0, broken: false, ..kept }
+    let ready = Calls.ask_three(m.calls.reset_pool, m.device, r.pool, 0) == 0 && Calls.ask_two(m.calls.begin, r.commands, m.paper.put<BeginInfo>(BeginInfo {})) == 0
+    if !ready {
+        m.destroy(.Commands(r))
+        return 0
+    }
+    Calls.tell_four(m.calls.reset_queries, r.commands, r.queries, 0, 2)
+    m.fence(r, EVERYTHING, EVERYTHING, ANY_WRITE, ANY_READ | ANY_WRITE)
+    Calls.tell_four(m.calls.stamp, r.commands, LAST, r.queries, 0)
+    m.keep(.Commands(r))
+}
+
+fn Machine.create_level(mut m: Machine, size: u64, level: u32) -> Option<Level> needs { Host, std.Unsafe } {
+    let store = m.allocate(size, .Private, STRUCTURE_USES)?
+    let structure = m.create(m.calls.create_structure, m.paper.put<StructureInfo>(StructureInfo { buffer: store.handle, size, level }))
+    if structure == 0 {
+        m.destroy_buffer(store)
+        return .None
+    }
+    .Some(Level { structure, store, address: Calls.place(m.calls.structure_address, m.device, m.paper.put<AddressInfo>(AddressInfo { kind: 1000150002, object: structure })) })
+}
+
+fn Machine.sizes(mut m: Machine, info: BuildInfo, counts: u64) -> BuildSizes needs { Host, std.Unsafe } {
+    let out = m.paper.put<BuildSizes>(BuildSizes {})
+    Calls.tell_five(m.calls.structure_sizes, m.device, 1, m.paper.put<BuildInfo>(info), counts, out)
+    read<BuildSizes>(out)
+}
+
+fn Machine.build_level(mut m: Machine, r: Recorder, info: BuildInfo, ranges: u64) needs { Host, std.Unsafe } {
+    let place = m.paper.put<u64>(ranges)
+    Calls.tell_four(m.calls.build_structures, r.commands, 1, m.paper.put<BuildInfo>(info), place)
+}
+
+fn Machine.build(mut m: Machine, work: u64, shape: light.Shape) -> u64 needs { Host, std.Unsafe } {
+    let .Some(r) = m.recorder(work) else { return 0 }
+    let .Store(corners) = m.item(shape.corners) else { return 0 }
+    let earlier: Option<Solid> = if m.item(shape.before) is .Structure(s) { .Some(s) } else { .None }
+    m.paper.used = 0
+    let rest = shape.count - shape.opaque
+    let shapes = m.paper.put<[Triangles; 2]>([
+        Triangles { corners: corners.address, last: (3 * shape.opaque - 1).to_u32(), flags: 1 }, Triangles { corners: corners.address + 48 * shape.opaque, last: (3 * rest - 1).to_u32(), flags: 0 }
+    ])
+    let ranges = m.paper.put<[BuildRange; 2]>([BuildRange { count: shape.opaque.to_u32() }, BuildRange { count: rest.to_u32() }])
+    let counts = m.paper.put<[u32; 2]>([shape.opaque.to_u32(), rest.to_u32()])
+    let lower = BuildInfo { level: 1, flags: if shape.moves { 5 } else { 4 }, count: 2, shapes }
+    let at = r.used
+    let instances = m.paper.put<Instances>(Instances { instances: r.arena.address + at })
+    let single = m.paper.put<BuildRange>(BuildRange { count: 1 })
+    let upper = BuildInfo { level: 0, flags: 4, count: 1, shapes: instances }
+    let solid = Solid {}
+    if earlier is .Some(s) { solid = s } else {
+        let low = m.sizes(lower, counts)
+        let high = m.sizes(upper, single)
+        let .Some(first) = m.create_level(low.structure, 1) else { return 0 }
+        solid.lower = first
+        let .Some(second) = m.create_level(high.structure, 0) else {
+            m.destroy(.Structure(solid))
+            return 0
+        }
+        solid.upper = second
+        let room = std.num.max(std.num.max(low.build, low.refit), high.build)
+        let .Some(scratch) = m.allocate(room + m.scratch_alignment, .Private, PLAIN_USES) else {
+            m.destroy(.Structure(solid))
+            return 0
+        }
+        solid.scratch = scratch
+    }
+    if at + STEP > ARENA {
+        m.items[work - FIRST_HANDLE] = .Commands(Recorder { broken: true, ..r })
+        return if earlier is .Some(_) { shape.before } else { m.keep(.Structure(solid)) }
+    }
+    let instance: [u32; 16] = [0x3f80_0000, 0, 0, 0, 0, 0x3f80_0000, 0, 0, 0, 0, 0x3f80_0000, 0, 0xff00_0000, 0x0100_0000, (solid.lower.address & 0xffff_ffff).to_u32(), (solid.lower.address >> 32).to_u32()]
+    let _ = System.copy_words(r.arena.contents + at, instance, 64)
+    let scratch = (solid.scratch.address + m.scratch_alignment - 1) / m.scratch_alignment * m.scratch_alignment
+    lower.target = solid.lower.structure
+    lower.scratch = scratch
+    if earlier is .Some(_) {
+        lower.mode = 1
+        lower.source = lower.target
+    }
+    upper.target = solid.upper.structure
+    upper.scratch = scratch
+    m.build_level(r, lower, ranges)
+    m.fence(r, BUILDING, BUILDING, STRUCTURE_WRITE, STRUCTURE_READ | STRUCTURE_WRITE)
+    m.build_level(r, upper, single)
+    m.fence(r, BUILDING, BUILDING | COMPUTING, STRUCTURE_WRITE, STRUCTURE_READ | STRUCTURE_WRITE)
+    m.items[work - FIRST_HANDLE] = .Commands(Recorder { used: at + STEP, ..r })
+    if earlier is .Some(_) { return shape.before }
+    if !shape.moves {
+        m.retired.push(Retired { item: .Store(solid.scratch), order: m.order + 1 })
+        solid.scratch = Buffer {}
+    }
+    m.keep(.Structure(solid))
+}
+
+fn Machine.bind(mut m: Machine, work: u64, index: u64, structure: u64) needs { Host, std.Unsafe } {
+    let .Some(r) = m.recorder(work) else { return }
+    let .Structure(solid) = m.item(structure) else { return }
+    m.paper.used = 0
+    let list = m.paper.put<StructureList>(StructureList { structures: m.paper.put<u64>(solid.upper.structure) })
+    let still = SetWrite { next: list, set: r.set, binding: 2, descriptor: STRUCTURE }
+    let moving = SetWrite { binding: 3, ..still }
+    let writes = m.paper.put<[SetWrite; 2]>([moving, still])
+    Calls.tell_five(m.calls.write_sets, m.device, if index == 2 { 2 } else { 1 }, writes, 0, 0)
+}
+
+fn Machine.give(mut m: Machine, work: u64, index: u64, words: [u32]) needs { Host } {
+    let .Some(kept) = m.recorder(work) else { return }
+    let r = kept
+    if r.used + PASSES_SIZE > ARENA || 4 * words.len() > PASSES_SIZE { r.broken = true } else {
+        let _ = System.copy_words(r.arena.contents + r.used, words, 4 * words.len())
+        r.offsets[std.num.min(index, 2)] = r.used.to_u32()
+        r.used += (4 * words.len() + STEP - 1) / STEP * STEP
+    }
+    m.items[work - FIRST_HANDLE] = .Commands(r)
+}
+
+fn Machine.choose_kernel(mut m: Machine, r: Recorder, kernel: u64, width: u64, height: u64) needs { Host, std.Unsafe } {
+    m.paper.used = 0
+    Calls.tell_three(m.calls.choose, r.commands, 1, m.pipelines[kernel])
+    let sets = m.paper.put<u64>(r.set)
+    Calls.tell_eight(m.calls.give, r.commands, 1, m.layout, 0, 1, sets, 3, m.paper.put<[u32; 3]>(r.offsets))
+    Calls.tell_six(m.calls.push, r.commands, m.layout, COMPUTE_STAGE.to_u64(), 0, 8, m.paper.put<[u32; 2]>([width.to_u32(), height.to_u32()]))
+}
+
+fn Machine.settle(mut m: Machine, r: Recorder) needs { Host, std.Unsafe } { m.fence(r, COMPUTING, COMPUTING | COUNTING, SHADER_WRITE, SHADER_READ | SHADER_WRITE | COUNT_READ) }
+
+fn Machine.run(mut m: Machine, work: u64, kernel: u64, width: u64, height: u64) needs { Host, std.Unsafe } {
+    let .Some(r) = m.recorder(work) else { return }
+    m.choose_kernel(r, kernel, width, height)
+    let group = GROUP.to_u64()
+    if is_linear(kernel) { Calls.tell_four(m.calls.dispatch, r.commands, (width + group * group - 1) / (group * group), 1, 1) } else {
+        Calls.tell_four(m.calls.dispatch, r.commands, (width + group - 1) / group, (height + group - 1) / group, 1)
+    }
+    m.settle(r)
+}
+
+fn Machine.run_counted(mut m: Machine, work: u64, kernel: u64, counts: u64, offset: u64) needs { Host, std.Unsafe } {
+    let .Some(r) = m.recorder(work) else { return }
+    let .Store(b) = m.item(counts) else { return }
+    m.choose_kernel(r, kernel, 0xffff_ffff, 1)
+    Calls.tell_three(m.calls.dispatch_counted, r.commands, b.handle, offset)
+    m.settle(r)
+}
+
+fn Machine.submit(mut m: Machine, work: u64) needs { Host, std.Unsafe } {
+    let .Some(kept) = m.recorder(work) else { return }
+    let r = kept
+    m.paper.used = 0
+    m.fence(r, COMPUTING, HOST, SHADER_WRITE, HOST_READ)
+    Calls.tell_four(m.calls.stamp, r.commands, LAST, r.queries, 1)
+    r.broken = r.broken || Calls.ask_one(m.calls.end, r.commands) != 0
+    if !r.broken {
+        r.order = m.order + 1
+        let timeline = m.paper.put<TimelineSubmission>(TimelineSubmission { signal_values: m.paper.put<u64>(r.order) })
+        let info = m.paper.put<Submission>(Submission { next: timeline, commands: m.paper.put<u64>(r.commands), signal_semaphores: m.paper.put<u64>(m.clock) })
+        if Calls.ask_four(m.calls.submit, m.queue, 1, info, 0) == 0 { m.order = r.order } else {
+            m.lost = true
+            r.broken = true
+        }
+    }
+    m.items[work - FIRST_HANDLE] = .Commands(r)
+}
+
+fn Machine.outcome(mut m: Machine, work: u64, milliseconds: u64) -> light.Outcome needs { Host, std.Unsafe } {
+    let .Some(r) = m.recorder(work) else { return .Failed }
+    if r.broken || r.order == 0 {
+        m.release(work)
+        return .Failed
+    }
+    m.paper.used = 0
+    let wait = m.paper.put<WaitInfo>(WaitInfo { semaphores: m.paper.put<u64>(m.clock), values: m.paper.put<u64>(r.order) })
+    let answer = Calls.ask_three(m.calls.wait, m.device, wait, milliseconds * 1_000_000)
+    if answer == TIMEOUT { return .Running }
+    let stamps = m.paper.put<[u64; 2]>([0; 2])
+    if answer != 0 || Calls.ask_eight(m.calls.read_queries, m.device, r.queries, 0, 2, 16, stamps, 8, 1) != 0 {
+        m.lost = true
+        m.release(work)
+        return .Failed
+    }
+    m.items[work - FIRST_HANDLE] = .Vacant
+    m.spare.push(r)
+    for item in m.items {
+        if item is .Store(b) {
+            if b.cached && b.contents != 0 { let _ = Calls.ask_three(m.calls.invalidate, m.device, 1, m.paper.put<MappedRange>(MappedRange { memory: b.memory })) }
+        }
+    }
+    m.sweep()
+    .Done { seconds: ((read<u64>(stamps + 8) - read<u64>(stamps)) & m.stamp_mask).to_f64() * m.tick }
+}

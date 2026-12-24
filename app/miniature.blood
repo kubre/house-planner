@@ -21,14 +21,14 @@ fn Ui.miniature_rooms(mut ui: Ui, plan: house.Plan, floor: i32, view: View) {
     for room in plan.spaces {
         if room.floor != floor { continue }
         let r = view.rect(room.bounds)
-        ui.fill(r, canvas.rgb(room.kind.traits().fill))
+        ui.fill(r, same(room.kind.traits().fill))
         drawings.symbols.draw_room(mut ui.canvas, plan, room, r, view.scale)
-        ui.frame(r, canvas.rgb(0x455c4e), 1.2)
+        ui.frame(r, same(0x3a3c40), 1.2)
     }
 }
 
 pub fn Ui.miniature_floor(mut ui: Ui, plan: house.Plan, frame: house.Rect, floor: i32) {
-    ui.fill(frame, canvas.rgb(0xf2f5f6), 3.0)
+    ui.fill(frame, CONTROL, 6.0)
     let used = used_area(plan, floor) ?? return
     ui.canvas.save()
     ui.canvas.clip_rect(frame.x, frame.y, frame.w, frame.h)
@@ -38,13 +38,13 @@ pub fn Ui.miniature_floor(mut ui: Ui, plan: house.Plan, frame: house.Rect, floor
 
 pub fn Ui.miniature(mut ui: Ui, plan: house.Plan, frame: house.Rect, floor: Option<i32>) -> View {
     let view = miniature_view(plan, frame, plan.plot.land(), if frame.shorter() < 50.0 { house.Size { width: 5.0, depth: 5.0 } } else { house.Size { width: 20.0, depth: 17.0 } })
-    ui.fill(frame, canvas.rgb(0xf2f5f6), 3.0)
+    ui.fill(frame, CONTROL, 6.0)
     ui.canvas.save()
     ui.canvas.clip_rect(frame.x, frame.y, frame.w, frame.h)
     for zone in [house.Zone.Land, .Buildable] {
         let points = view.points(plan.plot.outline(zone))
-        ui.polygon(points, if zone == .Land { canvas.rgb(0xd5e7c9) } else { canvas.rgb(0xfffcf6) })
-        ui.polygon_edge(points, canvas.rgb(0x789380), 1.0)
+        ui.polygon(points, if zone == .Land { pair(0xe7e7e1, 0x33353a) } else { pair(0xfffcf6, 0x4a4a4d) })
+        ui.polygon_edge(points, same(0x8b8d92), 1.0)
     }
     ui.miniature_rooms(plan, floor ?? lowest_floor(plan), view)
     ui.canvas.restore()

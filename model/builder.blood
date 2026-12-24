@@ -118,8 +118,8 @@ fn Builder.sheet(mut b: Builder, x: f64, y: f64, z: f64, w: f64, d: f64, s: Skin
     b.face(b.at.put(x, y, z), b.at.along(w, 0.0), b.at.along(0.0, d), b.paint(s))
 }
 
-fn Builder.panel(mut b: Builder, p: Spot, q: Spot, r: Spot, t: Spot, s: Skin) {
-    b.mesh.quad(b.at.put(p.x, p.y, p.z), b.at.put(q.x, q.y, q.z), b.at.put(r.x, r.y, r.z), b.at.put(t.x, t.y, t.z), b.paint(s))
+fn Builder.panel(mut b: Builder, p: Spot, q: Spot, r: Spot, t: Spot, s: Skin, shape: Option<u32> = .None) {
+    b.mesh.quad(b.at.put(p.x, p.y, p.z), b.at.put(q.x, q.y, q.z), b.at.put(r.x, r.y, r.z), b.at.put(t.x, t.y, t.z), b.paint(s, shape))
 }
 
 fn Builder.box(mut b: Builder, r: house.Rect, z: f64, h: f64, s: Skin, corner: f64 = 0.0) { b.block(r.x, r.y, z, r.w, r.h, h, s, corner) }
@@ -148,17 +148,22 @@ fn Builder.block(mut b: Builder, x: f64, y: f64, z: f64, w: f64, d: f64, h: f64,
 }
 
 fn Builder.rounded(mut b: Builder, r: house.Rect, z: f64, h: f64, corner: f64, s: Skin) {
-    let points: [house.Point; 16] = [house.point(0.0, 0.0); 16]
-    for i in 0..16u64 {
-        let x = if i < 4 || i >= 12 { r.x + corner } else { r.right() - corner }
-        let y = if i < 8 { r.y + corner } else { r.bottom() - corner }
-        let (sine, cosine) = std.f64.sin_cos(std.f64.PI * (1.0 + (i / 4).to_f64() * 0.5 + (i % 4).to_f64() / 6.0))
+    let steps: u64 = if corner < 0.04 { 2 } else if corner < 0.12 { 3 } else if corner < 0.3 { 5 } else { 8 }
+    let count = (steps + 1) * 4
+    let points = [house.point(0.0, 0.0); 36]
+    for i in 0..count {
+        let k = i / (steps + 1)
+        let x = if k is 0 | 3 { r.x + corner } else { r.right() - corner }
+        let y = if k < 2 { r.y + corner } else { r.bottom() - corner }
+        let (sine, cosine) = std.f64.sin_cos((2.0 + k.to_f64() + (i % (steps + 1)).to_f64() / steps.to_f64()) * std.f64.PI * 0.5)
         points[i] = house.point(x + corner * cosine, y + corner * sine)
     }
-    let shape: Option<u32> = .None
-    if corner > 0.065 { shape = b.curve(at(r.mid_x(), r.mid_y(), z + h * 0.5), at(r.w * 0.5, r.h * 0.5, h * 0.5), at(corner, corner, 0.0)) }
-    let paint = b.paint(s, shape)
-    b.prism(points, z, h, paint, paint)
+    let shape = b.curve(at(r.mid_x(), r.mid_y(), z + h * 0.5), at(r.w * 0.5, r.h * 0.5, h * 0.5), at(corner, corner, 0.0))
+    b.prism(points[0..count], z, h, b.paint(s), b.paint(s, shape))
+}
+
+fn circle_sides(radius: f64) -> u64 {
+    if radius < 0.025 { 6 } else if radius < 0.08 { 8 } else if radius < 0.18 { 12 } else if radius < 0.4 { 16 } else if radius < 0.7 { 24 } else if radius < 1.24 { 32 } else { 48 }
 }
 
 fn Builder.prism(mut b: Builder, points: [house.Point], z: f64, h: f64, top: light.Paint, side: light.Paint, hub: u64 = 0) {
@@ -183,18 +188,18 @@ fn Builder.prism(mut b: Builder, points: [house.Point], z: f64, h: f64, top: lig
     }
 }
 
-fn Builder.cylinder(mut b: Builder, x: f64, y: f64, z: f64, radius: f64, h: f64, s: Skin) {
+fn Builder.cylinder(mut b: Builder, x: f64, y: f64, z: f64, radius: f64, h: f64, s: Skin, segments: u64 = 0) {
     if radius <= 0.0 || h < 0.0 { return }
-    let sides: u64 = if radius > 1.5 { 24 } else { 16 }
-    let points: [house.Point; 24] = [house.point(0.0, 0.0); 24]
+    let sides = if segments > 0 { segments } else { circle_sides(radius) }
+    let points = [house.point(0.0, 0.0); 56]
     for i in 0..sides {
         let (sine, cosine) = std.f64.sin_cos(i.to_f64() * 2.0 * std.f64.PI / sides.to_f64())
         points[i] = house.point(x + radius * cosine, y + radius * sine)
     }
     let shape: Option<u32> = .None
-    if radius > 0.036 { shape = b.curve(at(x, y, z + h * 0.5), at(radius, radius, h * 0.5), at(radius, radius, 0.0)) }
+    if h > 0.0 { shape = b.curve(at(x, y, z + h * 0.5), at(radius, radius, h * 0.5), at(radius, radius, 0.0)) }
     let paint = b.paint(s, shape)
-    b.prism(points[0..sides], z, h, paint, paint)
+    b.prism(points[0..sides], z, h, b.paint(s), paint)
 }
 
 fn Builder.tube(mut b: Builder, p: Spot, q: Spot, radius: f64, s: Skin) {
@@ -212,14 +217,19 @@ fn Builder.tube(mut b: Builder, p: Spot, q: Spot, radius: f64, s: Skin) {
     let start = b.at.put(p.x, p.y, p.z)
     let end = b.at.put(q.x, q.y, q.z)
     let reach = end - start
-    let sides: u64 = if radius > 0.3 { 24 } else if radius > 0.1 { 12 } else { 8 }
-    let ring: [simd<f32, 4>; 24] = [start; 24]
+    let sides = circle_sides(radius)
+    let ring = [start; 56]
     for i in 0..sides {
         let (sine, cosine) = std.f64.sin_cos(i.to_f64() * 2.0 * std.f64.PI / sides.to_f64())
         let out = b.at.along(radius * (v * cosine + u * tilt * sine), radius * (v * tilt * sine - u * cosine)) - light.vec3(0.0, 0.0, (radius * rise * sine).to_f32())
         ring[i] = start + out
     }
-    for i in 0..sides { b.face(ring[i], ring[(i + 1) % sides] - ring[i], reach, paint) }
+    for i in 0..sides {
+        let a = ring[i]
+        let c = ring[(i + 1) % sides]
+        let normals = light.Bend { a: a - start, b: c - start, c: c - start, d: a - start }
+        b.mesh.smooth_quad(a, c, c + reach, a + reach, normals, paint)
+    }
     for i in 1..sides - 1 {
         b.mesh.triangle(ring[0], ring[i], ring[i + 1], paint)
         b.mesh.triangle(ring[0] + reach, ring[i] + reach, ring[i + 1] + reach, paint)
@@ -231,22 +241,26 @@ struct Ring { x: f64, y: f64, z: f64, across: f64, along: f64 }
 
 fn ring(x: f64, y: f64, z: f64, across: f64, along: f64) -> Ring { Ring { x, y, z, across, along } }
 
-fn Builder.loft(mut b: Builder, rings: [Ring], s: Skin) {
-    let paint = b.paint(s)
-    for k in 1..rings.len() {
-        let low = rings[k - 1]
-        let high = rings[k]
-        let below = b.at.put(low.x + low.across, low.y, low.z)
-        let above = b.at.put(high.x + high.across, high.y, high.z)
-        for i in 1..17u64 {
-            let (sine, cosine) = std.f64.sin_cos(i.to_f64() * std.f64.PI / 8.0)
-            let next = b.at.put(low.x + cosine * low.across, low.y + sine * low.along, low.z)
-            let over = b.at.put(high.x + cosine * high.across, high.y + sine * high.along, high.z)
-            b.mesh.quad(below, next, over, above, paint)
-            below = next
-            above = over
+fn Builder.loft(mut b: Builder, rings: [Ring], s: Skin, segments: u64 = 0) {
+    let sides = segments
+    if sides == 0 {
+        let radius = 0.0f64
+        for row in rings { radius = radius.max(row.across).max(row.along) }
+        sides = circle_sides(radius)
+    }
+    let circle = [house.point(0.0, 0.0); 56]
+    for i in 0..sides {
+        let (v, u) = std.f64.sin_cos(i.to_f64() * 2.0 * std.f64.PI / sides.to_f64())
+        circle[i] = house.point(u, v)
+    }
+    let grid: Vec<Vertex> = Vec.with_capacity(rings.len() * (sides + 1))
+    for row in rings {
+        for i in 0..sides + 1 {
+            let p = circle[i % sides]
+            grid.push(vertex(b.at.put(row.x + p.x * row.across, row.y + p.y * row.along, row.z), s))
         }
     }
+    b.surface(mut grid, sides + 1, true)
 }
 
 fn Builder.rim(mut b: Builder, x: f64, y: f64, z: f64, across: f64, along: f64, width: f64, h: f64, s: Skin) {
@@ -254,8 +268,9 @@ fn Builder.rim(mut b: Builder, x: f64, y: f64, z: f64, across: f64, along: f64, 
     let up = light.vec3(0.0, 0.0, h.to_f32())
     let outer = b.at.put(x + across, y, z)
     let inner = b.at.put(x + across - width, y, z)
-    for i in 1..33u64 {
-        let (sine, cosine) = std.f64.sin_cos(i.to_f64() * std.f64.PI / 16.0)
+    let sides = circle_sides(across.max(along))
+    for i in 1..sides + 1 {
+        let (sine, cosine) = std.f64.sin_cos(i.to_f64() * 2.0 * std.f64.PI / sides.to_f64())
         let a = b.at.put(x + across * cosine, y + along * sine, z)
         let c = b.at.put(x + (across - width) * cosine, y + (along - width) * sine, z)
         b.face(outer, a - outer, up, paint)
@@ -266,9 +281,10 @@ fn Builder.rim(mut b: Builder, x: f64, y: f64, z: f64, across: f64, along: f64, 
     }
 }
 
-fn Builder.ball(mut b: Builder, x: f64, y: f64, z: f64, across: f64, along: f64, high: f64, s: Skin, sides: u64 = 10) {
+fn Builder.ball(mut b: Builder, x: f64, y: f64, z: f64, across: f64, along: f64, high: f64, s: Skin, sides: u64 = 0) {
     if across <= 0.0 || along <= 0.0 || high <= 0.0 { return }
     let paint = b.paint(s, b.curve(at(x, y, z), at(across, along, high), at(across, along, high)))
+    let sides = if sides != 0 { sides } else if across.max(along).max(high) < 0.08 { 10 } else if across.max(along).max(high) < 0.21 { 14 } else { 20 }
     let circle: [house.Point; 24] = [house.point(0.0, 0.0); 24]
     for i in 0..sides {
         let (sine, cosine) = std.f64.sin_cos(2.0 * std.f64.PI * i.to_f64() / sides.to_f64())
@@ -290,30 +306,101 @@ fn Builder.ball(mut b: Builder, x: f64, y: f64, z: f64, across: f64, along: f64,
     }
 }
 
-const QUARTER: [f64; 4] = [0.0, 0.5, 0.8660254037844386, 1.0]
+fn Builder.front_panel(mut b: Builder, x: f64, y: f64, z: f64, w: f64, d: f64, h: f64, s: Skin, radius: f64 = 0.014) {
+    if w <= 0.0 || d <= 0.0 || h <= 0.0 { return }
+    let r = radius.min(w.min(d).min(h) * 0.49)
+    let shape = b.curve(at(x + w * 0.5, y + d * 0.5, z + h * 0.5), at(w * 0.5, d * 0.5, h * 0.5), at(r, r, r))
+    let back = [b.at.put(x, y, z), b.at.put(x + w, y, z), b.at.put(x + w, y, z + h), b.at.put(x, y, z + h)]
+    b.mesh.quad(back[0], back[1], back[2], back[3], b.paint(s))
+    for i in 0..3u64 {
+        let inset = if i == 0 { 0.0 } else if i == 1 { 0.292893 * r } else { r }
+        let front = y + d - (if i == 0 { r } else if i == 1 { 0.292893 * r } else { 0.0 })
+        let edge = [
+            b.at.put(x + inset, front, z + inset)
+            b.at.put(x + w - inset, front, z + inset)
+            b.at.put(x + w - inset, front, z + h - inset)
+            b.at.put(x + inset, front, z + h - inset)
+        ]
+        let paint = b.paint(s, if i == 0 { .None } else { shape })
+        for k in 0..4u64 {
+            let next = (k + 1) % 4
+            b.mesh.quad(back[k], back[next], edge[next], edge[k], paint)
+        }
+        back = edge
+    }
+    b.mesh.quad(back[0], back[1], back[2], back[3], b.paint(s))
+}
 
-fn Builder.cushion(mut b: Builder, x: f64, y: f64, z: f64, w: f64, d: f64, h: f64, corner: Spot, lean: f64, s: Skin) {
+fn Builder.bevel(mut b: Builder, x: f64, y: f64, z: f64, w: f64, d: f64, h: f64, s: Skin, radius: f64 = 0.014) {
+    b.cushion(x, y, z, w, d, h, at(radius, radius, radius), 0.0, s)
+}
+
+fn Builder.padding(mut b: Builder, origin: simd<f32, 4>, end: simd<f32, 4>, far: simd<f32, 4>, inset: simd<f32, 4>, s: Skin) {
+    let panel = [vertex(origin, s); 25]
+    for j in 0..5u64 {
+        let v = j.to_f32() * 0.25
+        for i in 0..5u64 {
+            let u = i.to_f32() * 0.25
+            let rise = 16.0 * u * (1.0 - u) * v * (1.0 - v)
+            panel[5 * j + i].point = origin + (end - origin).scaled(u) + (far - origin).scaled(v) + inset.scaled(rise * rise)
+        }
+    }
+    b.surface(mut panel, 5)
+}
+
+fn Builder.cushion(mut b: Builder, x: f64, y: f64, z: f64, w: f64, d: f64, h: f64, corner: Spot, lean: f64, s: Skin, welt: bool = false) {
     if w <= 0.0 || d <= lean.abs() || h <= 0.0 { return }
     let c = at(x + w * 0.5, y + d * 0.5, z + h * 0.5)
     let half = at(w * 0.5, (d - lean.abs()) * 0.5, h * 0.5)
     let r = at(half.x.min(corner.x), half.y.min(corner.y), half.z.min(corner.z))
     let paint = b.paint(s, b.curve(c, half, r, lean / h))
-    let last: [simd<f32, 4>; 16] = [b.at.put(c.x, c.y, c.z); 16]
-    for row in 0..8u64 {
-        let index = if row < 4 { row } else { 7 - row }
-        let rise = (half.z - r.z + r.z * QUARTER[3 - index]) * (if row < 4 { -1.0 } else { 1.0 })
+    let steps: u64 = if r.x.max(r.y) < 0.049 { 1 } else if r.x.max(r.y) < 0.17 { 2 } else { 4 }
+    let bands: u64 = if r.z < 0.049 { 1 } else if r.z < 0.18 { 2 } else { 3 }
+    let count = 4 * (steps + 1)
+    let arc = [0.0f64; 6]
+    for j in 0..steps + 1 { arc[j] = (std.f64.PI * 0.5 * j.to_f64() / steps.to_f64()).sin() }
+    let last = [b.at.put(c.x, c.y, c.z); 24]
+    for row in 0..2 * bands + 2 {
+        let bottom = row <= bands
+        let index = if bottom { row } else { 2 * bands + 1 - row }
+        let (scale, amount) = std.f64.sin_cos(std.f64.PI * 0.5 * index.to_f64() / bands.to_f64())
+        let rise = (half.z - r.z + r.z * amount) * (if bottom { -1.0 } else { 1.0 })
         let ring = last
-        for i in 0..16u64 {
-            let corner = i / 4
-            let j = i % 4
-            let u = QUARTER[if corner % 2 == 1 { j } else { 3 - j }]
-            let v = QUARTER[if corner % 2 == 1 { 3 - j } else { j }]
-            let across = (half.x - r.x + r.x * QUARTER[index] * u) * (if corner is 0 | 3 { -1.0 } else { 1.0 })
-            let along = (half.y - r.y + r.y * QUARTER[index] * v) * (if corner < 2 { -1.0 } else { 1.0 })
+        for i in 0..count {
+            let k = i / (steps + 1)
+            let j = i % (steps + 1)
+            let u = arc[if k % 2 == 1 { j } else { steps - j }]
+            let v = arc[if k % 2 == 1 { steps - j } else { j }]
+            let across = (half.x - r.x + r.x * scale * u) * (if k is 0 | 3 { -1.0 } else { 1.0 })
+            let along = (half.y - r.y + r.y * scale * v) * (if k < 2 { -1.0 } else { 1.0 })
             ring[i] = b.at.put(c.x + across, c.y + along + lean * rise / h, c.z + rise)
         }
-        if row > 0 { for i in 0..16u64 { b.mesh.quad(last[i], last[(i + 1) % 16], ring[(i + 1) % 16], ring[i], paint) } }
-        if row is 0 | 7 { b.mesh.quad(ring[0], ring[4], ring[8], ring[12], paint) }
+        if row > 0 {
+            for i in 0..count {
+                let j = (i + 1) % count
+                if j % (steps + 1) != 0 && row == 1 { b.mesh.triangle(last[i], ring[j], ring[i], paint) }
+                else if j % (steps + 1) != 0 && index == 0 { b.mesh.triangle(last[i], last[j], ring[i], paint) }
+                else if welt && lean < -0.1 && row == bands + 1 && j == 3 * (steps + 1) {
+                    b.padding(last[i], last[j], ring[i], b.at.along(0.0, -0.047), s)
+                } else { b.mesh.quad(last[i], last[j], ring[j], ring[i], paint) }
+            }
+        }
+        if index == 0 && !bottom && welt && lean == 0.0 {
+            b.padding(ring[0], ring[steps + 1], ring[3 * (steps + 1)], light.vec3(0.0, 0.0, -0.061), s)
+        } else if index == 0 { b.mesh.quad(ring[0], ring[steps + 1], ring[2 * (steps + 1)], ring[3 * (steps + 1)], paint) }
+        if welt && row == bands + 1 {
+            let seam = b.paint(s.toned(0.76))
+            let up = light.vec3(0.0, 0.0, 0.024)
+            let center = b.at.put(c.x, c.y + lean * rise / h, c.z + rise)
+            for i in 0..count {
+                let p = ring[i]
+                let q = ring[(i + 1) % count]
+                let a = p + (p - center) * std.simd.f32x4.splat(0.009)
+                let t = q + (q - center) * std.simd.f32x4.splat(0.009)
+                b.mesh.quad(p, q, t, a, seam)
+                b.face(a - up, t - a, up, seam)
+            }
+        }
         last = ring
     }
 }
@@ -322,7 +409,6 @@ fn Builder.cushion(mut b: Builder, x: f64, y: f64, z: f64, w: f64, d: f64, h: f6
 struct Step { inset: f64, drop: f64, curved: bool = true }
 
 fn Builder.bowl(mut b: Builder, opening: house.Rect, brim: f64, depth: f64, corner: f64, s: Skin) {
-    let paint = b.paint(s)
     let radius = corner.min(0.44 * opening.shorter())
     let lip = (radius * 0.21).min(house.mm(7.0)).min(opening.shorter() * 0.041)
     let steps = [
@@ -335,22 +421,21 @@ fn Builder.bowl(mut b: Builder, opening: house.Rect, brim: f64, depth: f64, corn
         Step { inset: lip * 5.1, drop: depth * 0.98 }
         Step { inset: lip * 7.0, drop: depth }
     ]
-    let edge: [simd<f32, 4>; 28] = [b.at.put(opening.x, opening.y, brim); 28]
+    let grid: Vec<Vertex> = Vec.with_capacity(21 * steps.len())
     for k in 0..steps.len() {
         let r = opening.inset(steps[k].inset)
         let curve = if steps[k].curved { radius.min(0.5 * r.shorter()) } else { 0.0 }
-        let row = edge
-        for i in 0..28u64 {
-            let corner = i / 7
+        for i in 0..21u64 {
+            let corner = (i % 20) / 5
             let x = if corner is 0 | 3 { r.x + curve } else { r.right() - curve }
             let y = if corner < 2 { r.y + curve } else { r.bottom() - curve }
-            let (sine, cosine) = std.f64.sin_cos((corner.to_f64() + 2.0 + (i % 7).to_f64() / 6.0) * std.f64.PI * 0.5)
-            row[i] = b.at.put(x + curve * cosine, y + curve * sine, brim - steps[k].drop)
+            let (sine, cosine) = std.f64.sin_cos((corner.to_f64() + 2.0 + (i % 5).to_f64() / 4.0) * std.f64.PI * 0.5)
+            grid.push(vertex(b.at.put(x + curve * cosine, y + curve * sine, brim - steps[k].drop), s))
         }
-        if k > 0 { for i in 0..28u64 { b.mesh.quad(edge[i], edge[(i + 1) % 28], row[(i + 1) % 28], row[i], paint) } }
-        edge = row
     }
-    for i in 1..27u64 { b.mesh.triangle(edge[0], edge[i], edge[i + 1], paint) }
+    b.surface(mut grid, 21, true)
+    let start = grid.len() - 21
+    for i in 1..19u64 { b.mesh.triangle(grid[start].point, grid[start + i].point, grid[start + i + 1].point, b.paint(s)) }
 }
 
 fn Builder.legs(mut b: Builder, r: house.Rect, height: f64, s: Skin, inset: f64 = 0.24) {
@@ -358,6 +443,10 @@ fn Builder.legs(mut b: Builder, r: house.Rect, height: f64, s: Skin, inset: f64 
         let right = i % 2 == 1
         let x = if right { r.right() - inset } else { r.x + inset }
         let y = if i > 1 { r.bottom() - inset } else { r.y + inset }
-        b.tube(at(x, y, 0.03), at(x + (if right { -0.09 } else { 0.09 }), y + (if i > 1 { -0.09 } else { 0.09 }), height), 0.074, s)
+        let spread = (height * 0.086).min(inset * 0.9)
+        let u = x + (if right { -spread } else { spread })
+        let v = y + (if i > 1 { -spread } else { spread })
+        b.loft([ring(x, y, 0.028, 0.048, 0.048), ring(u, v, height, 0.081, 0.081)], s, 8)
+        b.cylinder(x, y, 0.0, 0.049, 0.033, RUBBER, 6)
     }
 }

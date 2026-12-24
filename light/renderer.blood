@@ -11,6 +11,16 @@ const SINGLE: f32 = 4.0
 const BAKED_RAYS: u64 = 2048
 const KEPT_FIELDS: u64 = 4
 const LEAST_PASSES: u64 = 8
+const FIRST_PASSES: u64 = 2
+const BLENDED_PASSES: u64 = 64
+const SETTLED: f32 = 6.0
+const OPENING_PIXELS: f32 = 200_000.0
+const OPENING_LEVELS: u64 = 2
+const YOUNG_PICTURES: u64 = 3
+const REFINED_PASSES: u64 = 4
+const FAST_SIZE: f32 = 0.65
+const BEST_PIXELS: u64 = 4_100_000
+const ADAPTATION: f32 = -1.6e-9
 
 @derive(Copy)
 pub struct Limits {
@@ -18,9 +28,12 @@ pub struct Limits {
     pub passes: u64 = 128
     pub live: f32 = 28.0
     pub levels: u64 = 5
-    pub least: u64 = 180_000
+    pub least: u64 = 130_000
     pub seconds: f32 = 0.0
 }
+
+@derive(Copy, Eq)
+pub enum Quality { Fast, Balanced, Best }
 
 pub struct Picture {
     pub width: u64 = 0
@@ -45,12 +58,16 @@ pub struct Pick {
 }
 
 @derive(Copy, Eq)
-enum Stage { Rest, Grow, Trace, Edges, Develop }
+enum Stage { Rest, Grow, Trace, Edges, Develop, Steady }
 
 struct Coming { world: World, growth: Growth }
 
 pub struct Renderer {
     limits: Limits
+    asked: Limits
+    quality: Quality = .Balanced
+    renewed: bool = false
+    held: u64 = 0
     scene: Option<Scene> = .None
     coming: Option<Coming> = .None
     parts: Option<Mesh> = .None
@@ -65,6 +82,7 @@ pub struct Renderer {
     quick: bool = true
     stage: Stage = .Rest
     live: bool = false
+    crisp: bool = false
     camera: Camera
     shot: Shot
     blocks: Vec<Block> = []
@@ -82,6 +100,7 @@ pub struct Renderer {
     spent: u64 = 0
     pace: f32 = 0.0
     film: Film
+    steady: Steady = Steady {}
     table: Vec<f32>
     developed: u64 = 0
     front: Picture = Picture {}
@@ -98,8 +117,8 @@ pub fn Renderer.new(limits: Limits = Limits {}) -> Renderer {
     let world = World { sun: all(0.0), extent: all(0.0) }
     world.shapes.patterns = foliage()
     let sky = Sky.over(world, camera)
-    let shot = Shot { camera, sky, indoors: false, shift: Pair { a: 0.5, b: 0.5 }, chances: [], turn: 0, tick: 0, first: true, sampled: false }
-    Renderer { limits, world: move world, field: Field { key: 0, sky }, view, shown: view, front_view: view, camera, shot: move shot, past: Past { camera }, film: Film.new(), table: encoding_table() }
+    let shot = Shot { camera, sky, indoors: false, shift: Pair { a: 0.5, b: 0.5 }, chances: [], turn: 0, tick: 0, first: true, sampled: false, exposure: 0.0 }
+    Renderer { limits, asked: limits, world: move world, field: Field { key: 0, sky }, view, shown: view, front_view: view, camera, shot: move shot, past: Past { camera }, film: Film.new(), table: encoding_table() }
 }
 
 pub fn Renderer.place(mut r: Renderer, move scene: Scene) {
@@ -128,6 +147,30 @@ pub fn Renderer.look(mut r: Renderer, view: View, quick: bool = true) {
     r.quick = quick
 }
 
+pub fn Renderer.set_quality(mut r: Renderer, quality: Quality) {
+    if r.quality == quality { return }
+    r.quality = quality
+    r.renewed = true
+    r.fit_limits()
+}
+
+fn Renderer.fit_limits(mut r: Renderer) {
+    let passes = if r.chip.event != 0 && r.asked.live > 0.0 { std.num.max(r.asked.passes, FULL_PASSES) } else { r.asked.passes }
+    r.limits = match r.quality {
+        .Fast => Limits { passes: (passes + 1) / 2, ..r.asked }
+        .Balanced => Limits { passes, ..r.asked }
+        .Best => Limits { passes: passes * 2, pixels: std.num.max(r.asked.pixels, BEST_PIXELS), seconds: r.asked.seconds * 2.0, ..r.asked }
+    }
+}
+
+fn Renderer.moving_size(r: Renderer) -> f32 { if r.quality == .Fast { FAST_SIZE } else { 1.0 } }
+
+fn Renderer.takes_quality(mut r: Renderer, passes: u64, live: bool) -> bool {
+    if !std.mem.replace(mut r.renewed, false) || live { return false }
+    r.held = std.num.min(std.num.max(passes, r.held), r.limits.passes)
+    true
+}
+
 pub fn Renderer.picture(r: Renderer) -> view Picture { r.front }
 
 pub fn Renderer.picture_view(r: Renderer) -> View { r.front_view }
@@ -139,7 +182,7 @@ pub fn Renderer.is_placed(r: Renderer) -> bool { r.scene is .None && r.coming is
 pub fn Renderer.pick(r: Renderer, x: f32, y: f32) -> Option<Pick> {
     if r.world.fixed.nodes.len() == 0 { return .None }
     let ray = r.view.camera.ray(x, y)
-    ray.skip = CANOPY_FACE | GLASS_FACE | if r.world.through_shaft(ray.origin, ray.direction) { 0 } else { SHAFT_FACE }
+    ray.skip = CANOPY_FACE | CLEAR_FACES | if r.world.through_shaft(ray.origin, ray.direction) { 0 } else { SHAFT_FACE }
     let hit = r.world.nearest(ray)
     if hit.face == NOTHING { return .None }
     let face = hit.face.to_u64()
@@ -165,9 +208,9 @@ pub fn Renderer.advance(mut r: Renderer, budget: f32) -> Progress needs { std.ta
         now = std.sys.Clock.now()
     }
     if r.crew.helpers > 0 { return r.advance_shared(now) }
-    let done = !busy && r.stage == .Rest && !r.stale() && r.pass >= r.limits.passes
+    let done = !busy && r.stage == .Rest && !r.stale() && !r.renewed && r.pass >= r.limits.passes
     let pause = if busy || done || now >= r.changed + QUIET { 0.0 } else { (r.changed + QUIET - now).to_f32() * 1e-6 }
-    Progress { fresh, done, part: if r.live { 0.0 } else { r.pass.to_f32() / r.limits.passes.to_f32() }, pause }
+    Progress { fresh, done, part: if r.live { 0.0 } else { (r.pass.to_f32() / r.limits.passes.to_f32()).at_most(1.0) }, pause }
 }
 
 pub fn Renderer.begin_early(mut r: Renderer) needs { std.tasks.Tasks, std.sys.Clock, Graphics } {
@@ -211,7 +254,7 @@ fn Renderer.advance_step(mut r: Renderer, now: u64, deadline: u64) -> bool needs
         return true
     }
     if r.world.fixed.nodes.len() == 0 || r.view.width == 0 || r.view.height == 0 || r.crew.helpers > 0 { return false }
-    if std.os.target() is .MacOs && r.uses_chip() { return r.advance_chip(now, deadline) }
+    if Graphics.is_possible() && r.uses_chip() { return r.advance_chip(now, deadline) }
     match r.stage {
         .Rest => if r.duty.helps { r.begin_look(now) } else { r.begin(now) }
         .Grow => {
@@ -227,25 +270,29 @@ fn Renderer.advance_step(mut r: Renderer, now: u64, deadline: u64) -> bool needs
             true
         }
         .Develop => r.develop(now)
+        .Steady => {
+            r.steady_picture(now)
+            true
+        }
     }
 }
 
-fn Renderer.dress(mut r: Renderer, move parts: Mesh) needs { std.tasks.Tasks, std.sys.Clock } {
+fn Renderer.dress(mut r: Renderer, move parts: Mesh) needs { std.tasks.Tasks, std.sys.Clock, Graphics } {
     let given = move parts
     r.world.dress(given)
     let growth = Growth.over(std.mem.take(mut given.faces), r.world.still.faces)
     while !growth.advance(std.u64.MAX) {}
     r.world.moving = std.mem.replace(mut growth.tree, Tree {})
-    if std.os.target() is .MacOs { r.chip.parts = .Some(std.mem.take(mut growth.faces)) }
+    if Graphics.is_possible() { r.chip.parts = .Some(std.mem.take(mut growth.faces)) }
     r.edition += 1
 }
 
-fn Renderer.settle_in(mut r: Renderer, move coming: Coming, now: u64) needs { std.tasks.Tasks } {
+fn Renderer.settle_in(mut r: Renderer, move coming: Coming, now: u64) needs { std.tasks.Tasks, Graphics } {
     let next = move coming
     next.world.fixed = std.mem.replace(mut next.growth.tree, Tree {})
     next.world.shapes.patterns = std.mem.take(mut r.world.shapes.patterns)
     let similar = r.world.similar(next.world)
-    if std.os.target() is .MacOs {
+    if Graphics.is_possible() {
         r.chip.faces = .Some(std.mem.take(mut next.growth.faces))
         if !similar { r.chip.lit = 0 }
     }
@@ -296,9 +343,18 @@ fn Renderer.renew_field(mut r: Renderer, sky: Sky) {
 
 fn Renderer.trace_again(mut r: Renderer) {
     r.tick += 1
-    r.shot = Shot.new(r.world, r.camera, r.shot.sky, r.tick, 1, false)
+    r.shot = Shot.new(r.world, r.camera, r.shot.sky, r.tick, 1, false, r.film.start, r.film.exposure)
+    r.shot.first_block = r.duty.first_block
     r.stage = .Trace
     r.at = 0
+}
+
+fn Renderer.carry_on(mut r: Renderer) {
+    r.live = false
+    r.crisp = false
+    r.film.resize(r.film.width, r.film.height, r.film.span, 1, 0)
+    r.trace_again()
+    r.stage = .Grow
 }
 
 fn Renderer.begin(mut r: Renderer, now: u64) -> bool needs { std.tasks.Tasks } {
@@ -306,7 +362,7 @@ fn Renderer.begin(mut r: Renderer, now: u64) -> bool needs { std.tasks.Tasks } {
     if r.stale() {
         let sky = Sky.over(r.world, r.view.camera)
         if r.field.sky.studio != sky.studio { r.light(sky, false) }
-        if r.field.level < (if workers() == 1 { 1 } else { FIRST_LEVELS }) {
+        if r.field.level < (if workers() == 1 { 1 } else { OPENING_LEVELS }) {
             return r.bake()
         }
         if r.owed && r.field.level < r.limits.levels {
@@ -314,15 +370,22 @@ fn Renderer.begin(mut r: Renderer, now: u64) -> bool needs { std.tasks.Tasks } {
             return r.bake()
         }
         r.changed = now
+        r.renewed = false
+        r.held = 0
         r.start(live)
         return true
     }
-    if r.live && now - r.changed < QUIET {
+    if r.takes_quality(r.pass, r.live) {
+        r.start(false)
+        return true
+    }
+    if r.live && r.steady.pictures > 1 && now - r.changed < QUIET {
         return r.bake()
     }
+    if r.live && workers() > 1 && r.field.level < FIRST_LEVELS { return r.bake() }
     if r.live {
         r.renew_field(Sky.over(r.world, r.view.camera))
-        r.start(false)
+        if r.crisp { r.carry_on() } else { r.start(workers() > 1, true) }
         return true
     }
     if r.pass >= r.limits.passes { return false }
@@ -333,7 +396,8 @@ fn Renderer.begin(mut r: Renderer, now: u64) -> bool needs { std.tasks.Tasks } {
 
 pub fn Camera.sized(c: Camera, by: f32) -> Camera { Camera { scale: c.scale * by, offset_x: c.offset_x * by, offset_y: c.offset_y * by, ..c } }
 
-fn Renderer.start(mut r: Renderer, live: bool) needs { std.tasks.Tasks } {
+fn Renderer.start(mut r: Renderer, live: bool, crisp: bool = false) needs { std.tasks.Tasks } {
+    r.crisp = live && crisp
     let still = r.lay_out(live, r.limits.pixels.to_f32(), LIVE_PIXELS, LIVE_COARSE)
     r.tiles = blocks_across(r.film.width) * blocks_across(r.film.height)
     let most = std.num.max(r.tiles, blocks_across((r.view.width.to_f32() * still).round().to_u64() + 2) * blocks_across((r.view.height.to_f32() * still).round().to_u64() + 2))
@@ -346,19 +410,20 @@ fn Renderer.start(mut r: Renderer, live: bool) needs { std.tasks.Tasks } {
 }
 
 fn Renderer.lay_out(mut r: Renderer, live: bool, still_pixels: f32, live_pixels: f32, live_coarse: u64) -> f32 needs { std.tasks.Tasks } {
-    r.past.most = if !r.kept { 0.0 } else if !live { PRIOR } else if r.edition == r.kept_edition { STEADY } else { CHANGED }
+    if !r.kept { r.steady.forget() }
+    r.past.most = if !r.kept { 0.0 } else if !live || r.crisp { SETTLED } else if r.edition == r.kept_edition { STEADY } else { CHANGED }
     let pixels = (r.view.width * r.view.height).to_f32()
     let still = (still_pixels / pixels).sqrt().at_most(1.0)
     let by = still
-    if r.duty.helps { by = 1.0 } else if live {
+    if r.duty.helps { by = 1.0 } else if live && !r.crisp {
         let most = (live_pixels / pixels).sqrt().at_most(still)
         if r.pace > 0.0 {
             let wanted = (r.limits.live * 1e6 / (r.pace * pixels)).sqrt() / most * FULL_STEP.to_f32()
             if (wanted - r.step.to_f32()).abs() > 1.0 { r.step = wanted.at_least(1.0).at_most(FULL_STEP.to_f32()).to_u64() }
         }
-        let least = (r.limits.least.to_f32() / (if workers() == 1 { SINGLE } else { 1.0 }) / pixels).sqrt() / most * FULL_STEP.to_f32()
+        let least = ((if r.steady.pictures == 0 { OPENING_PIXELS } else { r.limits.least.to_f32() }) / (if workers() == 1 { SINGLE } else { 1.0 }) / pixels).sqrt() / most * FULL_STEP.to_f32()
         r.step = std.num.clamp(r.step, std.num.min(least.ceil().to_u64(), FULL_STEP), FULL_STEP)
-        by = most * r.step.to_f32() / FULL_STEP.to_f32()
+        by = most * r.step.to_f32() / FULL_STEP.to_f32() * r.moving_size()
     }
     let coarse = if live { live_coarse } else { 1 }
     let width = std.num.max((r.view.width.to_f32() * by / coarse.to_f32()).round().to_u64(), 1) * coarse
@@ -366,12 +431,18 @@ fn Renderer.lay_out(mut r: Renderer, live: bool, still_pixels: f32, live_pixels:
     r.camera = r.view.camera.sized(by)
     r.tick += 1
     r.film.resize(width, height, std.num.max(width, (r.view.width.to_f32() * still).round().to_u64() + 2), coarse, r.tick % (coarse * coarse))
+    r.film.alone = !r.duty.helps
+    r.film.enlarged = r.duty.larger.to_f32()
+    r.steady.phase = 0
+    r.steady.row = 0
+    r.film.start = if live && !r.crisp && r.steady.pictures > 0 { Pair { a: turned(r.tick % 16 + 1, 2), b: turned(r.tick % 16 + 1, 3) } } else { Pair { a: 0.5, b: 0.5 } }
     r.live = live
     r.shown = r.view
     r.shown_edition = r.edition
     r.pass = 0
     r.spent = 0
-    r.shot = Shot.new(r.world, r.camera, Sky.over(r.world, r.camera), r.tick, coarse * coarse, true)
+    r.shot = Shot.new(r.world, r.camera, Sky.over(r.world, r.camera), r.tick, coarse * coarse, true, r.film.start, r.film.exposure)
+    r.shot.first_block = r.duty.first_block
     still
 }
 
@@ -392,7 +463,7 @@ fn Renderer.slice(r: Renderer) -> u64 needs { std.tasks.Tasks } {
 }
 
 fn Renderer.trace(mut r: Renderer, now: u64) needs { std.tasks.Tasks, std.sys.Clock } {
-    if !r.live && r.limits.live > 0.0 && r.stale() {
+    if (!r.live || r.crisp) && r.limits.live > 0.0 && r.stale() {
         r.stage = .Rest
         return
     }
@@ -414,11 +485,17 @@ fn Renderer.trace(mut r: Renderer, now: u64) needs { std.tasks.Tasks, std.sys.Cl
     r.pass += 1
     if r.limits.seconds > 0.0 && r.pass >= LEAST_PASSES && (now - r.changed).to_f32() > r.limits.seconds * 1e9 { r.limits.passes = std.num.min(r.pass, r.limits.passes) }
     if r.live {
-        r.stage = .Edges
+        r.stage = if !r.crisp && r.steady.pictures >= YOUNG_PICTURES { .Develop } else { .Edges }
         r.mark_edges()
     } else {
-        r.stage = if r.pass == r.limits.passes || (r.limits.live > 0.0 && (r.pass & (r.pass - 1)) == 0) { .Develop } else { .Rest }
+        r.stage = if r.limits.live > 0.0 && r.pass <= REFINED_PASSES { .Edges } else { r.stage_after_pass() }
+        if r.stage == .Edges { r.mark_edges() }
     }
+}
+
+fn Renderer.stage_after_pass(r: Renderer) -> Stage needs { std.tasks.Tasks } {
+    let unmeasured = r.limits.live == 0.0 && r.film.exposure == 0.0 && !r.duty.helps
+    if r.pass == r.limits.passes || unmeasured || (r.limits.live > 0.0 && r.pass * 2 > r.held && r.pass >= (if r.kept && r.film.alone && workers() > 1 { FIRST_PASSES } else { 1 }) && (r.pass & (r.pass - 1)) == 0) { .Develop } else { .Rest }
 }
 
 fn Renderer.mark_edges(mut r: Renderer) needs { std.tasks.Tasks } {
@@ -432,13 +509,13 @@ fn Renderer.mark_edges(mut r: Renderer) needs { std.tasks.Tasks } {
     r.masks = move masks
 }
 
-const EDGE_SHIFTS: [Pair; 2] = [Pair { a: 0.17, b: 0.3 }, Pair { a: 0.83, b: 0.7 }]
+const EDGE_SHIFTS: [Pair; 6] = [Pair { a: 0.17, b: 0.3 }, Pair { a: 0.83, b: 0.7 }, Pair { a: 0.1, b: 0.4 }, Pair { a: 0.4, b: 0.9 }, Pair { a: 0.9, b: 0.6 }, Pair { a: 0.6, b: 0.1 }]
 
 fn Renderer.trace_edges(mut r: Renderer, now: u64) needs { std.tasks.Tasks, std.sys.Clock } {
     let from = r.at
     let to = r.slice()
     let across = blocks_across(r.film.width)
-    let shots = [r.shot.glimpse(EDGE_SHIFTS[0]), r.shot.glimpse(EDGE_SHIFTS[1])]
+    let shots = if !r.live { [r.shot.glimpse(chance(r.tick * 2 + k, 11)) for k in 0u64..2] } else if r.film.alone && (r.crisp || r.steady.pictures == 0) { [r.shot.glimpse(shift) for shift in EDGE_SHIFTS[2..6]] } else { [r.shot.glimpse(shift) for shift in EDGE_SHIFTS[0..2]] }
     let blocks = std.mem.take(mut r.blocks)
     share(mut blocks[from..to], 4) { part, mut tiles =>
         for k in 0..tiles.len() {
@@ -452,10 +529,10 @@ fn Renderer.trace_edges(mut r: Renderer, now: u64) needs { std.tasks.Tasks, std.
     r.spent += std.sys.Clock.now() - now
     if to < r.tiles { return }
     r.at = 0
-    r.stage = .Develop
+    r.stage = if r.live { .Develop } else { r.stage_after_pass() }
 }
 
-@inline fn Block.tone(b: Block, i: u64) -> f32 { (b.cover[i] + b.sharp[i]).luminance() }
+@inline fn Block.tone(b: Block, i: u64) -> f32 { (b.cover[i] + b.sharp[i]).luminance() / b.sharp[i].w().at_least(1e-3) }
 
 fn edge_lanes(blocks: [Block], across: u64, down: u64, tile: u64) -> [u32; 8] {
     let masks: [u32; 8] = [0; 8]
@@ -508,37 +585,76 @@ fn differs(a: Block, i: u64, before: f32, b: Block, j: u64, after: f32) -> bool 
     (near - far).abs() > 0.02 * near + 0.02 || (before - after).abs() > 0.3 * (before + after) + 0.02 || a.guide[i].dot(b.guide[j]) < 0.86
 }
 
+fn exposure_change(time: u64) -> f32 { 1.0 - (time.to_f32() * ADAPTATION).exp() }
+
 fn Renderer.develop(mut r: Renderer, now: u64) -> bool needs { std.tasks.Tasks, std.sys.Clock } {
     let levels: u64 = if r.live && r.past.most > 0.0 { 4 } else if r.pass < 16 { 5 } else if r.pass < 64 { 4 } else { 3 }
-    if !r.live && r.limits.live > 0.0 && r.stale() && !r.film.busy_keeping(levels) {
+    if r.duty.helps { levels = std.num.min(levels, if r.live { 3 } else { 4 }) }
+    if (!r.live || r.crisp) && r.limits.live > 0.0 && r.stale() && !r.film.busy_keeping(levels) {
         r.stage = .Rest
         r.film.phase = 0
         r.film.row = 0
         return true
     }
-    if r.duty.helps && r.film.phase == levels + 2 && !r.has_exposure() { return false }
+    if r.duty.helps && r.film.phase == levels + 4 && !r.has_exposure() { return false }
     let count = r.film.width * r.film.height
-    if r.back.pixels.len() != count { r.back.pixels = Vec.filled(count, 0) }
-    r.back.width = r.film.width
-    r.back.height = r.film.height
-    let change: Option<f32> = if r.duty.helps { .None } else if r.developed == 0 { .Some(1.0) } else { .Some(1.0 - ((now - r.developed).to_f32() * -4e-9).exp()) }
-    let done = r.film.advance(r.blocks, r.masks, r.world, r.field, r.camera, r.shot.indoors, levels, change, r.table, mut r.past, mut r.back.pixels)
-    if r.film.phase > levels + 1 || done {
+    let steadied = r.live
+    if !steadied { r.back.fit(r.film.width, r.film.height) }
+    let drawn = if steadied { std.mem.take(mut r.steady.drawn) } else { std.mem.take(mut r.back.pixels) }
+    if drawn.len() != count { drawn = Vec.filled(count, 0) }
+    let change: Option<f32> = if r.duty.helps { .None } else if r.developed == 0 { .Some(1.0) } else { .Some(exposure_change(now - r.developed)) }
+    let done = r.film.advance(r.blocks, r.masks, r.world, r.field, r.camera, r.shot.indoors, levels, r.tick % 1024, change, r.table, mut r.past, mut drawn)
+    if steadied { r.steady.drawn = move drawn } else { r.back.pixels = move drawn }
+    if r.film.phase > levels + 3 || done {
         r.kept = true
         r.kept_edition = r.shown_edition
     }
     let end = std.sys.Clock.now()
     r.spent += end - now
     if !done { return true }
+    if r.limits.live == 0.0 && r.pass < r.limits.passes {
+        r.start(false)
+        return true
+    }
+    if steadied {
+        r.stage = .Steady
+        return true
+    }
+    if r.held == 0 && r.pass < BLENDED_PASSES && r.steady.camera == .Some(r.shown.camera.sized(r.steady.width.to_f32() / r.shown.width.to_f32())) && r.steady.width == r.film.width && r.steady.height == r.film.height {
+        r.steady.blend(mut r.back.pixels, r.pass.to_f32(), r.masks)
+    }
+    r.show_picture(end)
+    true
+}
+
+fn Picture.fit(mut p: Picture, width: u64, height: u64) {
+    if p.pixels.len() != width * height { p.pixels = Vec.filled(width * height, 0) }
+    p.width = width
+    p.height = height
+}
+
+fn Renderer.steady_picture(mut r: Renderer, now: u64) needs { std.tasks.Tasks, std.sys.Clock } {
+    if r.steady.phase == 0 {
+        let pixels = if workers() == 1 { STEADY_PIXELS_ALONE } else if r.crisp { r.limits.pixels.to_f32() } else { STEADY_PIXELS }
+        r.steady.fit(r.shown, if r.duty.helps { r.duty.larger.to_f32() } else { (pixels / (r.shown.width * r.shown.height).to_f32()).sqrt().at_most(1.0) })
+        r.back.fit(r.steady.width, r.steady.height)
+    }
+    let camera = r.shown.camera.sized(r.steady.width.to_f32() / r.shown.width.to_f32())
+    let done = r.steady.advance(r.world, r.shot, r.blocks, r.film.width, r.film.height, camera, r.crisp, mut r.back.pixels)
+    let end = std.sys.Clock.now()
+    r.spent += end - now
+    if done { r.show_picture(end) }
+}
+
+fn Renderer.show_picture(mut r: Renderer, now: u64) {
+    r.developed = now
     std.mem.swap(mut r.front, mut r.back)
     r.front_view = r.shown
-    r.developed = end
     r.stage = .Rest
     if r.duty.helps { r.deliver() }
-    if r.live {
-        let pace = r.spent.to_f32() / count.to_f32()
+    if r.live && !r.crisp {
+        let pace = r.spent.to_f32() / (r.film.width * r.film.height).to_f32()
         r.pace = if r.pace == 0.0 { pace } else { r.pace + (pace - r.pace) * 0.3 }
         r.owed = true
     }
-    true
 }

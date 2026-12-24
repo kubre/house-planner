@@ -27,6 +27,17 @@ fn Survey.draw_hinged_door(s: Survey, mut d: Draft, room: house.Rect, door: hous
     s.mark_opening(mut d, at(room, q, start + door.width * 0.5, -d.paper(3.4)), form)
 }
 
+fn Survey.draw_garage_door(s: Survey, mut d: Draft, room: house.Rect, door: house.Door, depth: f64) {
+    let q = door.side.index()
+    let start = room.local(door.center, q).x - door.width * 0.5
+    let end = start + door.width
+    for y in [0.0f64, depth] { d.line(at(room, q, start, y), at(room, q, end, y), .Detail) }
+    d.path([at(room, q, start, depth * 0.35), at(room, q, end, depth * 0.35), at(room, q, end, depth * 0.65), at(room, q, start, depth * 0.65), at(room, q, start, depth * 0.35)], .Door)
+    let raised = [at(room, q, start, depth), at(room, q, start, depth + house.DOOR_HEAD), at(room, q, end, depth + house.DOOR_HEAD), at(room, q, end, depth)]
+    for i in 1..4u64 { d.line(raised[i - 1], raised[i], .Hidden) }
+    s.mark_opening(mut d, at(room, q, start + door.width * 0.5, -d.paper(3.4)), door_form(.Sectional, door.width))
+}
+
 fn Draft.draw_entry_arrow(mut d: Draft, room: house.Rect, door: house.Door) {
     let q = door.side.index()
     let x = room.local(door.center, q).x

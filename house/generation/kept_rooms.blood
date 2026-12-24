@@ -67,6 +67,7 @@ fn HomeOptions.replaces(o: HomeOptions, room: Space) -> bool {
         .Office => !o.office
         .Dining => !o.dining
         .Balcony => !o.balcony
+        .Garage => !o.garage
         .Garden => !(o.ground is .GardenOnly | .GardenAndParking)
         .Parking => !(o.ground is .ParkingOnly | .GardenAndParking)
         _ => false

@@ -94,10 +94,8 @@ fn Raster.edge(mut r: Raster, x0: i32, y0: i32, x1: i32, y1: i32, sign: i32) {
     if y1 <= 0 || y0 >= high || (x0 >= wide && x1 >= wide) { return }
     let a = Fixed { x: x0, y: y0 }
     let b = Fixed { x: x1, y: y1 }
-    if y0 < 0 { a = Fixed { x: between(x0, x1, 0 - y0, y1 - y0), y: 0 } }
-    if y1 > high { b = Fixed { x: between(x0, x1, high - y0, y1 - y0), y: high } }
-    r.top = std.num.min(r.top, a.y)
-    r.bottom = std.num.max(r.bottom, b.y)
+    r.top = std.num.min(r.top, std.num.max(a.y, 0))
+    r.bottom = std.num.max(r.bottom, std.num.min(b.y, high))
     if a.x >= 0 && b.x >= 0 && a.x <= wide && b.x <= wide {
         r.edges.push(Edge { x0: a.x, y0: a.y, x1: b.x, y1: b.y, sign })
         return
@@ -152,9 +150,9 @@ fn rows(from: i32, to: i32) -> u64 {
     (0xffffffffffffffffu64 >> (63 - (last - from)).to_u64()) << from.to_u64()
 }
 
-fn Edge.changes(e: Edge, top: i32) -> u64 {
+fn Edge.changes(e: Edge, top: i32, bottom: i32) -> u64 {
     let from = std.num.max(e.y0 - top, 0)
-    let to = std.num.min(e.y1 - top, BAND * 256)
+    let to = std.num.min(e.y1, bottom) - top
     let end = (to + 255) >> 8
     if e.x0 != e.x1 { return rows(from >> 8, end) }
     rows(from >> 8, (from + 255) >> 8) | rows(to >> 8, end)
@@ -163,14 +161,14 @@ fn Edge.changes(e: Edge, top: i32) -> u64 {
 @overflow(wrap)
 fn Raster.accumulate(mut r: Raster, first: i32) {
     let top = first * 256
-    let bottom = top + BAND * 256
+    let bottom = std.num.min(top + BAND * 256, r.area.height() * 256)
     let stride = r.stride
     let words = r.words
     let cells: [i32] = r.cells.view_of_mut()
     let marks: [u64] = r.marks.view_of_mut()
     let busy: u64 = 1
     for e in r.edges {
-        if e.y1 > top && e.y0 < bottom { busy |= e.changes(top) }
+        if e.y1 > top && e.y0 < bottom { busy |= e.changes(top, bottom) }
     }
     r.busy = busy
     for e in r.edges {

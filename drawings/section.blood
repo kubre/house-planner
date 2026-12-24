@@ -116,7 +116,7 @@ fn Survey.cut_end_wall(s: Survey, mut c: Section, i: u64, at_end: bool) {
         c.draft.line(house.point(thickness.middle(), -(floor + w.head)), house.point(thickness.middle(), -(floor + w.sill)), .Window)
     } else { c.add_solid(thickness, floor, top) }
     if c.roof.form == .Flat && room.floor == c.roof.top && (wall.adjoining || is_within(wall.exposed, position)) { c.add_solid(guard, top, top + PARAPET) }
-    if room.floor < c.roof.top && is_within(s.plan.lower_roof_edge(room, side, wall), position) { c.add_solid(guard, top, top + ROOF_GUARD) }
+    if room.floor < c.roof.top && is_within(s.plan.lower_roof_edge(room, side, wall, s.lower_roofs), position) { c.add_solid(guard, top, top + ROOF_GUARD) }
 }
 
 fn inner_strip(reach: house.Span, depth: f64, at_end: bool) -> house.Span {
@@ -169,7 +169,7 @@ fn Survey.cut_room(s: Survey, mut c: Section, i: u64) {
     let rises = room.kind == .Stairs && s.plan.flight(room, .Above) is .Some(_)
     if rises || (room.kind == .Stairs && s.plan.flight(room, .Below) is .None) { s.cut_stairs(mut c, room) }
     for at_end in [false, true] { s.cut_end_wall(mut c, i, at_end) }
-    let name = std.text.upper(room.title(s.plan.locale()))
+    let name = std.text.upper(room.title(s.plan.wording()))
     if !enclosed {
         if room.floor > 0 { c.draft.masked_note(house.point(across.middle(), -(floor + 1.9)), name, 2.2) }
         else if s.plan.floors > 1 { c.draft.masked_note(house.point(across.middle(), -4.5), name, 2.4) }
@@ -190,11 +190,11 @@ fn Survey.cut_plot_walls(s: Survey, mut c: Section) {
     }
 }
 
-fn Survey.section_draft(s: Survey, index: u64, ratio: f64) -> Draft {
+fn Survey.section_draft(s: Survey, index: u64, ratio: f64, whole: bool) -> Draft {
     let cut = s.cuts[index]
     let plot = s.plan.plot.land()
     let view = View { plot, from: cut.from, cut: (cut.at - plot.line(cut.from)).abs() }
-    let c = Section { draft: Draft { ratio }, view, roof: s.roof() }
+    let c = Section { draft: Draft { ratio, paper: s.paper }, view, roof: s.roof() }
     for i in 0..s.plan.spaces.len() { s.cut_room(mut c, i) }
     let .Some(built) = c.built else { return c.draft }
     s.cut_plot_walls(mut c)
@@ -206,19 +206,30 @@ fn Survey.section_draft(s: Survey, index: u64, ratio: f64) -> Draft {
         c.draft.draw_profile(profile, c.roof.base(), -0.35, .Detail)
         ridge = c.roof.base() + top_of(profile)
     }
+    for lower in s.pitched_below() {
+        if !c.is_cut(enclosing(lower.covers)) { continue }
+        let profile = lower.profile(view, house.span(view.cut, view.cut))
+        c.draft.draw_profile(profile, lower.base(), 0.0, .Wall)
+        c.draft.draw_profile(profile, lower.base(), -0.35, .Detail)
+        for mask in lower.masks(profile, -1.0) { c.hidden.push(mask) }
+    }
     for area in c.solid { c.hidden.push(Face { area, depth: -1.0 }) }
     let seen = s.draw_facade(mut c.draft, view, c.roof, std.mem.take(mut c.hidden))
     let length = view.length()
-    let left = built.start.min(0.0)
-    let right = built.end.max(length)
+    let ground = if whole { house.span(built.start.min(0.0), built.end.max(length)) } else { near_ground(built, length) }
+    let left = ground.start
+    let right = ground.end
     let edge = c.draft.paper(3.0)
     c.draft.add_ground(left - edge, right + edge)
-    for x in [0.0f64, length] {
+    let edges = [x for x in [0.0f64, length] if x >= left && x <= right]
+    for x in edges {
         c.draft.line(house.point(x, edge), house.point(x, -6.0), .Setback)
         let beside = if x > 0.0 { c.draft.paper(1.8) } else { -c.draft.paper(1.8) }
         c.draft.notes.push(Note { at: house.point(x + beside, -3.0), text: "PLOT LINE", size: 1.9, upright: true })
     }
-    c.draft.chain([0.0, built.start, built.end, length], false, c.draft.paper(8.0), c.draft.paper(2.5), s.plan.metric)
+    edges.push(built.start)
+    edges.push(built.end)
+    c.draft.chain(edges, false, c.draft.paper(8.0), c.draft.paper(2.5), s.plan.metric)
     c.draft.add_levels(s.levels(c.roof, ridge.max(seen.ridge)), left - c.draft.paper(4.0), right + edge, s.plan.metric)
     c.draft.add_title("Section ${cut_letter(index)}-${cut_letter(index)}")
     c.draft

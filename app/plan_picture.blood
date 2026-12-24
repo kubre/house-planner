@@ -3,7 +3,7 @@ namespace app
 const PICTURE_FADE: f64 = 0.18
 const PICTURE_DELAY: f64 = 0.1
 const WALL_REACH: f64 = 0.75
-const SUNLIT_LAWN: canvas.Color = canvas.Color { argb: 0xff70825a }
+const SUNLIT_LAWN: Tint = same(0x889470)
 
 struct ShownFloor { plan: house.Plan, floor: i32 }
 
@@ -24,7 +24,7 @@ fn App.shows_rooms(app: App) -> bool { app.shows_plan() && app.diagram_view() is
 
 pub fn App.plan_picture_view(app: App) -> Option<PictureView> {
     let shown = app.shown_floor()
-    if !app.shows_rooms() || shown.plan.spaces.is_empty() { return .None }
+    if !app.preferences.rendered || !app.shows_rooms() || shown.plan.spaces.is_empty() { return .None }
     let view = app.view()
     let r = view.rect(shown.plan.plot.land()).common(view.area)
     let x = r.x.floor()

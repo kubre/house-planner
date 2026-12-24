@@ -10,7 +10,7 @@ pub fn Plan.with_rooms_swapped(p: Plan, a: i32, b: i32) -> Option<Plan> {
     let first = p.spaces[i].bounds
     let second = p.spaces[j].bounds
     if i == j || p.spaces[i].floor != p.spaces[j].floor || p.spaces[i].kind == .Stairs || p.spaces[j].kind == .Stairs { return .None }
-    if (p.spaces[i].kind == .Parking && !second.fits_car()) || (p.spaces[j].kind == .Parking && !first.fits_car()) { return .None }
+    if (p.spaces[i].kind.holds_cars() && !second.fits_car()) || (p.spaces[j].kind.holds_cars() && !first.fits_car()) { return .None }
     let next = p.clone()
     next.spaces[i].bounds = second
     next.spaces[j].bounds = first
@@ -36,7 +36,7 @@ pub struct RoomAddition { pub plan: Plan, pub room: i32 }
 pub fn Plan.with_room(p: Plan, floor: i32, kind: Kind) -> Option<RoomAddition> {
     if p.spaces.len() >= SPACE_LIMIT || floor < 0 || floor >= p.floors { return .None }
     let quick = p.clone()
-    if quick.quick_add(floor, kind) is .Some(room) {
+    if quick.quick_add(floor, kind.template()) is .Some(room) {
         quick.update_connections()
         if quick.review().concerns.is_empty() { return .Some(RoomAddition { plan: quick, room }) }
     }
@@ -69,7 +69,7 @@ fn Plan.floor_contents(p: Plan, floor: i32, added: [Kind]) -> Option<FloorConten
         if !is_new && p.spaces[i].floor != floor { continue }
         let kind = if is_new { added[i - p.spaces.len()] } else { p.spaces[i].kind }
         match kind {
-            .Parking | .Garden | .Cutout => return .None
+            .Parking | .Garage | .Garden | .Cutout => return .None
             .Passage => {
                 if f.passage is .Some(_) { return .None }
                 f.passage = .Some(i)

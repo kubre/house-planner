@@ -1,12 +1,12 @@
 namespace app
 
-const LAYOUT_EDGE: canvas.Color = canvas.Color { argb: 0xffac382b }
+const LAYOUT_EDGE: Tint = same(0xac382b)
 
-struct EdgeLabel { at: house.Point, title: str, length: str, color: canvas.Color, upright: bool }
+struct EdgeLabel { at: house.Point, title: str, length: str, color: Tint, upright: bool }
 
 fn edge_title(plot: house.Plot, side: house.Side) -> str {
     let number = plot.edge(side).plot_number
-    if plot.is_layout_edge(side) { "Layout edge" } else if !plot.on_road(side) && number != 0 { "By plot $number" } else { side.title() }
+    if plot.is_layout_edge(side) { "Layout edge" } else if !plot.on_road(side) && number != 0 { "By lot $number" } else { side.title() }
 }
 
 fn App.edge_labels(app: App, view: PictureView) -> Vec<EdgeLabel> {
@@ -67,11 +67,11 @@ fn App.draw_edge_labels(app: App, mut ui: Ui, view: PictureView, walk: model.Wal
             let clear = box.inset(-5.0)
             if box.x < shown.x || box.right() > shown.right() || box.y < shown.y || box.bottom() > shown.bottom() || taken.any({ r => r.overlaps(clear) }) { continue }
             taken.push(box)
-            ui.line(label.at, box.center(), PAPER, 3.0)
+            ui.line(label.at, box.center(), WHITE, 3.0)
             ui.line(label.at, box.center(), label.color, 1.35)
-            ui.dot(label.at, 3.7, PAPER)
+            ui.dot(label.at, 3.7, WHITE)
             ui.dot(label.at, 2.4, label.color)
-            ui.fill(box, PAPER, 4.0)
+            ui.fill(box, SURFACE, 4.0)
             ui.frame(box, label.color, 1.0, 4.0)
             if label.title != "" { ui.words(label.title, box.mid_x(), box.y + size * 0.5 + 5.0, Words { size, color: label.color, bold: true, align: 0.5 }) }
             ui.words(label.length, box.mid_x(), box.bottom() - size * 0.5 - 6.0, Words { size: size + 1.0, bold: true, align: 0.5 })

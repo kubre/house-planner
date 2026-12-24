@@ -92,6 +92,17 @@ fn Dialog.connect(mut d: Dialog) -> bool needs { Kernel, std.sys.Env } {
     true
 }
 
+fn Dialog.follow_dark(mut d: Dialog) needs { Kernel, std.sys.Env } {
+    if !d.connect() { return }
+    let rule = Marshal {}
+    rule.text("type='signal',interface='org.freedesktop.portal.Settings',member='SettingChanged'")
+    d.call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "AddMatch", "s", rule.bytes)
+    let key = Marshal {}
+    key.text("org.freedesktop.appearance")
+    key.text("color-scheme")
+    d.call(PORTAL, PORTAL_PATH, "org.freedesktop.portal.Settings", "Read", "ss", key.bytes)
+}
+
 fn Dialog.ask(mut d: Dialog, description: str, extension: str, parent: str, folder: str, mut events: Vec<Event>) needs { Kernel, std.sys.Env } {
     if d.asking { return }
     if !d.connect() { events.push(.FileFailed); return }
@@ -140,9 +151,21 @@ fn Dialog.receive(mut d: Dialog, mut events: Vec<Event>) needs { Kernel, std.sys
         let kind = input[1]
         let response = kind == 4 && position(input[..start], b"Response\0") is .Some(_)
         let answer = if response { chosen_path(input[start..size]) } else { Option<str>.None }
+        let dark = system_dark(kind, input[..start], input[start..size])
         d.channel.input.consume(size)
+        if dark is .Some(on) { events.push(.DarkChanged(on)) }
         if response || kind == 3 { d.finish(answer, kind == 3, mut events) }
     }
+}
+
+fn system_dark(kind: u8, header: [u8], body: [u8]) -> Option<bool> {
+    let from = if kind == 2 { 0 } else {
+        if position(header, b"SettingChanged\0") is .None { return .None }
+        position(body, b"color-scheme\0") ?? return .None
+    }
+    let value = (from + (position(body[from..], b"\x01u\0") ?? return .None) + 6) / 4 * 4
+    if value + 4 > body.len() { return .None }
+    .Some(std.bytes.load_u32_le(body, value) == 1)
 }
 
 fn chosen_path(body: [u8]) -> Option<str> {

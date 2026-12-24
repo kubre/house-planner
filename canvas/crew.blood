@@ -1,0 +1,28 @@
+namespace canvas
+
+@inline
+fn share_out<T: std.Portable>(mut items: [T], size: u64, work: |u64, mut [T]| -> () from {}) needs { std.tasks.Tasks } {
+    std.tasks.par_for_chunks_mut(mut items, size, work)
+}
+
+fn take_brush(brushes: std.sync.Mutex<Vec<Brush>>) -> Brush { brushes.with({ mut idle => (try idle.pop()).ok() }) ?? Brush {} }
+
+fn return_brush(brushes: std.sync.Mutex<Vec<Brush>>, move brush: Brush) {
+    let kept: Option<Brush> = .Some(move brush)
+    brushes.with({ mut idle => if std.mem.take(mut kept) is .Some(b) { idle.push(b) } })
+}
+
+fn Surface.paint_strips(mut s: Surface, page: Page, lent: [view Image]) needs { std.tasks.Tasks } {
+    let width = s.width
+    let column = s.column
+    let lettering = s.lettering
+    let brushes = std.sync.Mutex.new(std.mem.take(mut s.brushes))
+    share_out(mut s.strips[..], 1) { _, mut strips =>
+        if strips[0].dirty != 0 {
+            let brush = take_brush(brushes)
+            brush.paint_strip(mut strips[0], page, lent, lettering, width, column)
+            return_brush(brushes, move brush)
+        }
+    }
+    s.brushes = std.sync.Mutex.into_inner(move brushes)
+}

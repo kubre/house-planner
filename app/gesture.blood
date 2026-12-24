@@ -36,7 +36,7 @@ fn App.press_workspace(mut app: App, at: house.Point, button: window.Button) {
         let hold: Hold = .Pan(app.design.camera.offset)
         return app.begin(hold, at)
     }
-    if app.tool is .Place(kind) { return app.begin(.DrawRoom(kind), at) }
+    if app.tool is .Place(template) { return app.begin(.DrawRoom(template), at) }
     app.press_plan(at)
 }
 
@@ -109,28 +109,32 @@ fn placing_refusal(plan: house.Plan, floor: i32, kind: house.Kind, bounds: house
     refused_by(plan, plan.space_conflict(room) ?? house.Conflict { space: 0, kind, bounds, reason: .TooNarrow })
 }
 
-fn App.pull_new_room(mut app: App, mut drag: Drag, kind: house.Kind, at: house.Point) {
+fn App.pull_new_room(mut app: App, mut drag: Drag, template: house.RoomTemplate, at: house.Point) {
     drag.ghost = .None
     drag.refusal = .None
     if !app.plan_area().contains(at) { return }
     let p = app.view().to_plan(at)
-    if app.design.plan.place_at(app.design.floor, kind, p) is .Some(spot) {
+    if app.design.plan.place_at(app.design.floor, template, p) is .Some(spot) {
         drag.ghost = .Some(spot)
         return
     }
     let spot = house.Rect.around(p, 4.0, 4.0)
     drag.ghost = .Some(spot)
-    drag.refusal = .Some(placing_refusal(app.design.plan, app.design.floor, kind, spot))
+    drag.refusal = .Some(placing_refusal(app.design.plan, app.design.floor, template.kind(), spot))
 }
 
-fn App.pull_drawn_room(mut app: App, mut drag: Drag, kind: house.Kind, at: house.Point) {
-    let step = length_step(app.design.plan.metric)
+fn App.pull_drawn_room(mut app: App, mut drag: Drag, template: house.RoomTemplate, at: house.Point) {
+    let step = app.preferences.step(app.design.plan.metric)
     let a = drag.view.to_plan(drag.start)
     let b = drag.view.to_plan(at)
     let drawn = house.rect(house.snapped(a.x.min(b.x), step), house.snapped(a.y.min(b.y), step), house.snapped((a.x - b.x).abs(), step), house.snapped((a.y - b.y).abs(), step))
-    for grip in [Grip { across: -1, down: -1 }, Grip { across: 1, down: 1 }] { drawn = snapped_to_walls(drawn, app.design.plan, app.design.floor, 0, grip, drag.view.scale) }
+    for grip in [Grip { across: -1, down: -1 }, Grip { across: 1, down: 1 }] {
+        let snapped = app.snapped_to_rooms(drawn, app.design.plan, 0, grip, drag.view.scale)
+        drawn = snapped.bounds
+        drag.corner = snapped.corner
+    }
     drag.ghost = .Some(drawn)
-    drag.refusal = if app.design.plan.fits(app.design.floor, drawn) { .None } else { .Some(placing_refusal(app.design.plan, app.design.floor, kind, drawn)) }
+    drag.refusal = if app.design.plan.fits(app.design.floor, drawn) { .None } else { .Some(placing_refusal(app.design.plan, app.design.floor, template.kind(), drawn)) }
 }
 
 fn pulled_plot(drag: Drag, at: house.Point, equal: bool) -> house.Plot {
@@ -219,14 +223,17 @@ fn App.drop_door(mut app: App, drag: Drag, index: u64, move shown: house.Plan) {
 fn App.pull_room(mut app: App, mut drag: Drag, at: house.Point, dx: f64, dy: f64) {
     let id = app.design.selected ?? return
     let index = drag.before.position(id) ?? return
-    let step = length_step(drag.before.metric)
+    let step = app.preferences.step(drag.before.metric)
     let bounds = drag.before.spaces[index].bounds
     let grip = if drag.hold is .ResizeRoom(grip) { grip } else { Grip {} }
     let wanted = grip.pulled(bounds, dx, dy)
     let left = house.snapped(wanted.x, step)
     let top = house.snapped(wanted.y, step)
     wanted = if grip.is_whole() { house.rect(left, top, bounds.w, bounds.h) } else { grip.resized(bounds, dx, dy, step) }
-    wanted = snapped_to_walls(wanted, drag.before, app.design.floor, id, grip, drag.view.scale)
+    let snapped = app.snapped_to_rooms(wanted, drag.before, id, grip, drag.view.scale)
+    if snapped.corner is .Some(_) && snapped.corner != drag.corner { app.sound = .Some(.Step) }
+    wanted = snapped.bounds
+    drag.corner = snapped.corner
     if grip.is_whole() && drag.before.spaces[index].kind == .Stairs { return app.pull_stairs(mut drag, index, wanted) }
     drag.ghost = .Some(wanted)
     drag.refusal = .None
@@ -320,12 +327,13 @@ pub fn App.release(mut app: App, at: house.Point) needs { window.Storage, std.sy
     }
 }
 
-fn App.place_room(mut app: App, kind: house.Kind, bounds: house.Rect) {
+fn App.place_room(mut app: App, template: house.RoomTemplate, bounds: house.Rect) {
     let next = app.design.plan.clone()
     let floor = app.design.floor
-    let .Some(id) = next.add_space(floor, kind, bounds) else { return app.refuse(placing_refusal(app.design.plan, floor, kind, bounds)) }
+    let .Some(id) = next.add_space(floor, template.kind(), bounds) else { return app.refuse(placing_refusal(app.design.plan, floor, template.kind(), bounds)) }
     next.connect_nearest(id)
     next.match_home_style(id)
+    next.follow_template(id, template)
     if app.accept(Outcome { plan: next, selected: .Some(id) }) { app.reset_tools() }
 }
 
@@ -355,13 +363,13 @@ fn App.drop_room(mut app: App, drag: Drag, move shown: house.Plan) {
 
 fn App.click(mut app: App, drag: Drag, at: house.Point) needs { window.Storage, std.sys.Clock } {
     match drag.hold {
-        .NewRoom(kind) => app.act(.Room(.Add(kind)))
-        .DrawRoom(kind) => {
+        .NewRoom(template) => app.act(.Room(.Add(template)))
+        .DrawRoom(template) => {
             let p = drag.view.to_plan(at)
-            let .Some(spot) = app.design.plan.place_at(app.design.floor, kind, p) else {
-                return app.refuse(placing_refusal(app.design.plan, app.design.floor, kind, house.Rect.around(p, 4.0, 4.0)))
+            let .Some(spot) = app.design.plan.place_at(app.design.floor, template, p) else {
+                return app.refuse(placing_refusal(app.design.plan, app.design.floor, template.kind(), house.Rect.around(p, 4.0, 4.0)))
             }
-            app.place_room(kind, spot)
+            app.place_room(template, spot)
         }
         .PlotWidth(side) | .PlotDepth(side) => app.pick_edge(.Edge(side))
         .Notch => app.pick_edge(.Notch)

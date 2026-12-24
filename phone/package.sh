@@ -20,7 +20,7 @@ aapt2 link -I "$platform" --manifest phone/AndroidManifest.xml -o "$output/packa
 javac --release 11 -cp "$platform" -d "$output/classes" window/android/WindowActivity.java
 d8 --lib "$platform" --min-api 28 --output "$output" "$output/classes/window/WindowActivity.class"
 cd "$output"
-zip -q -0 package.apk classes.dex lib/arm64-v8a/libhouse_planner.so
+zip -q -9 package.apk classes.dex lib/arm64-v8a/libhouse_planner.so
 zipalign -P 16 -f 4 package.apk aligned.apk
 if [ ! -e "$keystore" ]; then
     keytool -genkeypair -keystore "$keystore" -storepass android -alias androiddebugkey -keypass android \

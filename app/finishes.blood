@@ -55,10 +55,10 @@ pub fn with_finish(decor: house.Decor, finish: Finish, side: house.Side) -> hous
     next
 }
 
-const SWATCH_BLUE: canvas.Color = canvas.Color { argb: 0xffbdd7dd }
-const SWATCH_STONE: canvas.Color = canvas.Color { argb: 0xffb4bdba }
+const SWATCH_BLUE: Tint = same(0xbdd7dd)
+const SWATCH_STONE: Tint = same(0xb4bdba)
 
-fn Ui.draw_front(mut ui: Ui, r: house.Rect, front: house.CabinetFront, wood: canvas.Color, metal: canvas.Color) {
+fn Ui.draw_front(mut ui: Ui, r: house.Rect, front: house.CabinetFront, wood: Tint, metal: Tint) {
     let face = house.Rect.around(r.center(), (r.w - 4.0).min(r.h * 1.4), r.h)
     ui.fill(face, wood, 1.0)
     match front {
@@ -79,19 +79,19 @@ fn Ui.draw_front(mut ui: Ui, r: house.Rect, front: house.CabinetFront, wood: can
     ui.fill(house.rect(face.mid_x() - face.w * 0.24, face.y + 4.0, face.w * 0.48, 2.2), metal, 1.0)
 }
 
-fn Ui.draw_basin(mut ui: Ui, r: house.Rect, basin: house.Basin, wood: canvas.Color, metal: canvas.Color) {
+fn Ui.draw_basin(mut ui: Ui, r: house.Rect, basin: house.Basin, wood: Tint, metal: Tint) {
     let x = r.mid_x()
     let y = r.mid_y()
     let w = (r.w - 8.0).min(r.h * 1.25)
-    if basin == .Pedestal { ui.fill(house.rect(x - w * 0.14, y, w * 0.28, r.h * 0.47), canvas.rgb(0xcedad9), 2.0) }
+    if basin == .Pedestal { ui.fill(house.rect(x - w * 0.14, y, w * 0.28, r.h * 0.47), same(0xcedad9), 2.0) }
     else { ui.fill(house.rect(x - w * 0.5, y, w, r.h * 0.4), wood, 1.0) }
-    ui.fill(house.rect(x - w * 0.48, y - 4.0, w * 0.96, 4.0), canvas.rgb(0xaebebe), 1.0)
-    if basin == .Vessel { ui.fill(house.rect(x - w * 0.32, y - 9.0, w * 0.64, 6.0), canvas.rgb(0xbad2d4), 3.0) }
+    ui.fill(house.rect(x - w * 0.48, y - 4.0, w * 0.96, 4.0), same(0xaebebe), 1.0)
+    if basin == .Vessel { ui.fill(house.rect(x - w * 0.32, y - 9.0, w * 0.64, 6.0), same(0xbad2d4), 3.0) }
     ui.line(house.point(x - w * 0.35, y - 4.0), house.point(x - w * 0.35, r.y + 1.0), metal, 2.0)
     ui.line(house.point(x - w * 0.35, r.y + 1.0), house.point(x - 2.0, r.y + 1.0), metal, 2.0)
 }
 
-fn Ui.draw_mirror(mut ui: Ui, r: house.Rect, mirror: house.Mirror, metal: canvas.Color) {
+fn Ui.draw_mirror(mut ui: Ui, r: house.Rect, mirror: house.Mirror, metal: Tint) {
     let at = r.center()
     let frame = house.Rect.around(at, r.h * 0.772, r.h)
     match mirror {
@@ -110,8 +110,8 @@ fn Ui.draw_mirror(mut ui: Ui, r: house.Rect, mirror: house.Mirror, metal: canvas
             ui.fill(frame.inset(2.0), SWATCH_BLUE)
         }
     }
-    ui.line(house.point(at.x - 3.0, at.y + 1.0), house.point(at.x + 1.0, at.y - 4.0), PAPER, 1.4)
-    ui.line(house.point(at.x, at.y + 3.0), house.point(at.x + 4.0, at.y - 2.0), PAPER)
+    ui.line(house.point(at.x - 3.0, at.y + 1.0), house.point(at.x + 1.0, at.y - 4.0), WHITE, 1.4)
+    ui.line(house.point(at.x, at.y + 3.0), house.point(at.x + 4.0, at.y - 2.0), WHITE)
 }
 
 fn Ui.draw_vein(mut ui: Ui, r: house.Rect) {
@@ -119,7 +119,7 @@ fn Ui.draw_vein(mut ui: Ui, r: house.Rect) {
     ui.line(r.center(), house.point(r.right(), r.bottom() - 3.0), SWATCH_STONE, 1.4)
 }
 
-fn Ui.draw_chips(mut ui: Ui, r: house.Rect, count: u64, size: f64, light: canvas.Color, dark: canvas.Color) {
+fn Ui.draw_chips(mut ui: Ui, r: house.Rect, count: u64, size: f64, light: Tint, dark: Tint) {
     for i in 0..count {
         let t = i.to_f64()
         ui.dot(house.point(r.mid_x() + (t * 7.9).cos() * r.w * 0.44, r.mid_y() + (t * 12.8).sin() * r.h * 0.43), size, if i % 3 == 0 { dark } else { light })
@@ -127,26 +127,26 @@ fn Ui.draw_chips(mut ui: Ui, r: house.Rect, count: u64, size: f64, light: canvas
 }
 
 fn Ui.draw_worktop(mut ui: Ui, r: house.Rect, top: house.Worktop, palette: house.Palette) {
-    ui.fill(r, canvas.rgb(top.color(palette)), 2.0)
+    ui.fill(r, same(top.color(palette)), 2.0)
     match top {
         .Wood => {
             let y = r.y + 2.0
             while y < r.bottom() {
-                ui.line(house.point(r.x, y), house.point(r.right(), y), canvas.rgb(0x935537).fade(0.47))
+                ui.line(house.point(r.x, y), house.point(r.right(), y), same(0x935537).fade(0.47))
                 y += 3.6
             }
         }
-        .Granite | .Terrazzo => ui.draw_chips(r, 50, if top == .Terrazzo { 1.2 } else { 0.66 }, PAPER.fade(0.72), canvas.rgb(0x665758).fade(0.72))
+        .Granite | .Terrazzo => ui.draw_chips(r, 50, if top == .Terrazzo { 1.2 } else { 0.66 }, WHITE.fade(0.72), same(0x665758).fade(0.72))
         .Quartz => ui.draw_vein(r)
         .Matching => {}
     }
 }
 
 fn Ui.draw_tile(mut ui: Ui, r: house.Rect, tile: house.WallTile, palette: house.Palette) {
-    ui.fill(r, canvas.rgb(tile.color(palette)), 2.0)
+    ui.fill(r, same(tile.color(palette)), 2.0)
     if tile == .Marble { return ui.draw_vein(r) }
     let size = match tile { .Jade => house.Size { width: 5.0, depth: r.h }, .Clay => house.Size { width: 12.0, depth: 12.0 }, .Navy => house.Size { width: 8.0, depth: 8.0 }, _ => house.Size { width: 17.0, depth: 7.0 } }
-    let joint = PAPER.fade(0.64)
+    let joint = WHITE.fade(0.64)
     let row: u64 = 0
     let y = r.y
     while y < r.bottom() {
@@ -163,45 +163,45 @@ fn Ui.draw_tile(mut ui: Ui, r: house.Rect, tile: house.WallTile, palette: house.
 
 fn Ui.draw_sink(mut ui: Ui, r: house.Rect, sink: house.Sink, decor: house.Decor) {
     let plate = house.Rect.around(r.center(), 56.0, 30.0)
-    ui.fill(plate, canvas.rgb(0x9aaeb3), 4.0)
+    ui.fill(plate, same(0x9aaeb3), 4.0)
     let scale = plate.w / house.mm(780.0)
     let shown = decor.clone()
     shown.sink = sink
     for bowl in shown.sink_bowls(house.rect(0.0, 0.0, house.mm(780.0), house.mm(415.0))) {
         let image = house.rect(plate.x + bowl.x * scale, plate.y + bowl.y * scale, bowl.w * scale, bowl.h * scale)
-        ui.fill(image, canvas.rgb(0xdce6e4), 3.0)
+        ui.fill(image, same(0xdce6e4), 3.0)
         ui.frame(image, MUTED, 1.0, 3.0)
         ui.dot(image.center(), 2.5, MUTED)
         if sink != .Drainboard { continue }
         let start = if decor.sink_right { plate.x + 3.0 } else { image.right() + 3.0 }
         for i in 0..5u64 {
             let y = plate.y + 5.0 + i.to_f64() * 5.0
-            ui.line(house.point(start, y), house.point(start + 15.0, y), PAPER)
+            ui.line(house.point(start, y), house.point(start + 15.0, y), WHITE)
         }
     }
 }
 
 fn Ui.draw_cooktop(mut ui: Ui, r: house.Rect, cooktop: house.Cooktop) {
     let plate = house.Rect.around(r.center(), 42.0, 22.0)
-    ui.fill(plate, canvas.rgb(0x384950), 2.0)
+    ui.fill(plate, same(0x384950), 2.0)
     for end in [-1.0f64, 1.0] {
         let at = house.point(plate.mid_x() + end * 10.0, plate.mid_y())
-        ui.ring(at, 6.0, canvas.rgb(0xd4dedd))
+        ui.ring(at, 6.0, same(0xd4dedd))
         if cooktop == .Induction { continue }
-        ui.line(house.point(at.x - 8.0, at.y), house.point(at.x + 8.0, at.y), PAPER)
-        ui.line(house.point(at.x, at.y - 8.0), house.point(at.x, at.y + 8.0), PAPER)
+        ui.line(house.point(at.x - 8.0, at.y), house.point(at.x + 8.0, at.y), WHITE)
+        ui.line(house.point(at.x, at.y - 8.0), house.point(at.x, at.y + 8.0), WHITE)
     }
 }
 
 fn Ui.draw_sink_side(mut ui: Ui, r: house.Rect, at_right: bool) {
     let top = house.Rect.around(r.center(), 46.0, 20.0)
-    ui.fill(top, canvas.rgb(0x384950), 2.0)
+    ui.fill(top, same(0x384950), 2.0)
     let bowl = house.rect(if at_right { top.right() - 18.0 } else { top.x + 3.0 }, top.y + 3.0, 15.0, 14.0)
-    ui.fill(bowl, canvas.rgb(0xadc8ca), 2.0)
-    ui.line(house.point(bowl.mid_x(), top.y), house.point(bowl.mid_x(), top.y + 7.0), PAPER, 1.8)
+    ui.fill(bowl, same(0xadc8ca), 2.0)
+    ui.line(house.point(bowl.mid_x(), top.y), house.point(bowl.mid_x(), top.y + 7.0), WHITE, 1.8)
 }
 
-fn Ui.draw_storage(mut ui: Ui, r: house.Rect, storage: house.WallStorage, wall: canvas.Color, wood: canvas.Color, metal: canvas.Color) {
+fn Ui.draw_storage(mut ui: Ui, r: house.Rect, storage: house.WallStorage, wall: Tint, wood: Tint, metal: Tint) {
     let area = house.Rect.around(r.center(), 46.0, 35.0)
     ui.fill(area, wall, 1.0)
     ui.frame(area, EDGE, 1.0, 1.0)
@@ -216,42 +216,42 @@ fn Ui.draw_storage(mut ui: Ui, r: house.Rect, storage: house.WallStorage, wall: 
         for j in 0..3u64 {
             let y = area.bottom() - 4.0 - j.to_f64() * 11.0
             ui.line(house.point(x, y), house.point(x + 21.0, y), wood, 2.0)
-            for k in 0..3u64 { ui.fill(house.rect(x + 2.0 + k.to_f64() * 6.0, y - 7.0, 4.0, 6.0), canvas.rgb(if j == 0 { 0xcbae97 } else { 0x7c9695 }), 1.0) }
+            for k in 0..3u64 { ui.fill(house.rect(x + 2.0 + k.to_f64() * 6.0, y - 7.0, 4.0, 6.0), same(if j == 0 { 0xcbae97 } else { 0x7c9695 }), 1.0) }
         }
     }
 }
 
-fn Ui.draw_oven(mut ui: Ui, r: house.Rect, oven: bool, wood: canvas.Color, metal: canvas.Color) {
+fn Ui.draw_oven(mut ui: Ui, r: house.Rect, oven: bool, wood: Tint, metal: Tint) {
     let box = house.Rect.around(r.center(), 42.0, 35.0)
-    ui.fill(box, if oven { canvas.rgb(0x25363b) } else { wood }, 2.0)
+    ui.fill(box, if oven { same(0x25363b) } else { wood }, 2.0)
     if !oven {
         for i in 0..3u64 {
             let y = box.y + 12.0 * i.to_f64()
-            if i > 0 { ui.line(house.point(box.x, y), house.point(box.right(), y), PAPER) }
+            if i > 0 { ui.line(house.point(box.x, y), house.point(box.right(), y), WHITE) }
             ui.line(house.point(box.mid_x() - 8.0, y + 4.0), house.point(box.mid_x() + 8.0, y + 4.0), metal, 1.5)
         }
         return
     }
-    ui.fill(house.rect(box.x + 4.0, box.y + 12.0, 34.0, 19.0), canvas.rgb(0x475860), 2.0)
-    ui.line(house.point(box.x + 4.0, box.y + 10.0), house.point(box.right() - 4.0, box.y + 10.0), canvas.rgb(0xbac9c8), 2.5)
-    for end in [-14.0f64, 14.0] { ui.dot(house.point(box.mid_x() + end, box.y + 5.0), 2.7, canvas.rgb(0xc4d1d4)) }
+    ui.fill(house.rect(box.x + 4.0, box.y + 12.0, 34.0, 19.0), same(0x475860), 2.0)
+    ui.line(house.point(box.x + 4.0, box.y + 10.0), house.point(box.right() - 4.0, box.y + 10.0), same(0xbac9c8), 2.5)
+    for end in [-14.0f64, 14.0] { ui.dot(house.point(box.mid_x() + end, box.y + 5.0), 2.7, same(0xc4d1d4)) }
 }
 
-fn Ui.draw_fridge(mut ui: Ui, r: house.Rect, fridge: house.FridgeFinish, wood: canvas.Color) {
+fn Ui.draw_fridge(mut ui: Ui, r: house.Rect, fridge: house.FridgeFinish, wood: Tint) {
     let box = house.Rect.around(r.center(), 20.0, 42.0)
-    ui.fill(box, match fridge { .BrushedSteel => canvas.rgb(0xb7c5c7), .BlackSteel => canvas.rgb(0x384950), .CabinetPanel => wood }, 2.0)
-    ui.line(house.point(box.x, box.y + 28.0), house.point(box.right(), box.y + 28.0), PAPER)
-    ui.line(house.point(box.x + 3.0, box.y + 9.0), house.point(box.x + 3.0, box.y + 23.0), if fridge == .BlackSteel { canvas.rgb(0xacbaba) } else { DARK }, 1.4)
+    ui.fill(box, match fridge { .BrushedSteel => same(0xb7c5c7), .BlackSteel => same(0x384950), .CabinetPanel => wood }, 2.0)
+    ui.line(house.point(box.x, box.y + 28.0), house.point(box.right(), box.y + 28.0), WHITE)
+    ui.line(house.point(box.x + 3.0, box.y + 9.0), house.point(box.x + 3.0, box.y + 23.0), if fridge == .BlackSteel { same(0xacbaba) } else { OVERLAY }, 1.4)
 }
 
-fn Ui.draw_shower_head(mut ui: Ui, r: house.Rect, head: house.ShowerHead, metal: canvas.Color) {
+fn Ui.draw_shower_head(mut ui: Ui, r: house.Rect, head: house.ShowerHead, metal: Tint) {
     let x = r.mid_x()
     let y = r.mid_y()
     ui.line(house.point(x, y - 18.0), house.point(x, y + 17.0), metal, 2.6)
     if head != .Hand {
         ui.line(house.point(x, y - 18.0), house.point(x + 9.0, y - 18.0), metal, 2.4)
         if head == .Round { ui.fill(house.rect(x + 1.0, y - 18.0, 16.0, 5.0), metal, 3.0) } else { ui.fill(house.rect(x - 3.0, y - 18.0, 24.0, 3.0), metal, 1.0) }
-        for i in 0..3u64 { ui.line(house.point(x + 4.0 + i.to_f64() * 5.0, y - 11.0), house.point(x + 3.0 + i.to_f64() * 5.0, y - 3.0), canvas.rgb(0x5898ae), 1.5) }
+        for i in 0..3u64 { ui.line(house.point(x + 4.0 + i.to_f64() * 5.0, y - 11.0), house.point(x + 3.0 + i.to_f64() * 5.0, y - 3.0), same(0x5898ae), 1.5) }
     }
     if head is .Hand | .Dual {
         ui.line(house.point(x - 7.0, y + 5.0), house.point(x - 14.0, y - 9.0), metal, 3.7)
@@ -264,18 +264,18 @@ fn Ui.draw_shower_head(mut ui: Ui, r: house.Rect, head: house.ShowerHead, metal:
 
 fn Ui.draw_tub(mut ui: Ui, r: house.Rect, oval: bool) {
     let tub = house.Rect.around(r.center(), 76.0, 34.0)
-    ui.fill(tub, PAPER, if oval { 17.0 } else { 4.0 })
+    ui.fill(tub, WHITE, if oval { 17.0 } else { 4.0 })
     ui.frame(tub, MUTED, 1.1, if oval { 17.0 } else { 4.0 })
-    ui.fill(tub.inset(5.0), canvas.rgb(0xafd3dd), if oval { 12.0 } else { 4.0 })
+    ui.fill(tub.inset(5.0), same(0xafd3dd), if oval { 12.0 } else { 4.0 })
     ui.dot(house.point(tub.x + 17.0, tub.mid_y()), 2.7, MUTED)
 }
 
-fn Ui.draw_spray(mut ui: Ui, r: house.Rect, spray: bool, metal: canvas.Color) {
+fn Ui.draw_spray(mut ui: Ui, r: house.Rect, spray: bool, metal: Tint) {
     let at = r.center()
     let bowl = house.Rect.around(at, 26.0, 31.0)
-    ui.fill(bowl, PAPER, 10.0)
+    ui.fill(bowl, WHITE, 10.0)
     ui.frame(bowl, MUTED, 1.2, 10.0)
-    ui.frame(house.Rect.around(house.point(at.x, at.y + 3.0), 14.0, 18.0), canvas.rgb(0x98b2b4), 1.7, 7.0)
+    ui.frame(house.Rect.around(house.point(at.x, at.y + 3.0), 14.0, 18.0), same(0x98b2b4), 1.7, 7.0)
     if !spray { return }
     ui.line(house.point(at.x + 18.0, at.y - 5.0), house.point(at.x + 20.0, at.y - 17.0), metal, 3.0)
     ui.line(house.point(at.x + 20.0, at.y - 17.0), house.point(at.x + 24.0, at.y - 16.0), metal, 3.0)
@@ -293,22 +293,22 @@ fn Ui.draw_toilet(mut ui: Ui, r: house.Rect, toilet: house.Toilet) {
     ui.frame(house.rect(at.x - 3.5, at.y - 3.5, 7.0, 10.0), MUTED, 1.1, 4.0)
     if toilet != .WallHung {
         let tank = house.rect(at.x - 7.0, at.y - 10.0, 14.0, 5.0)
-        ui.fill(tank, PAPER, 1.0)
+        ui.fill(tank, WHITE, 1.0)
         ui.frame(tank, MUTED, 1.1, 1.0)
     }
     if toilet == .Washlet { ui.line(house.point(at.x + 9.0, at.y - 3.0), house.point(at.x + 9.0, at.y + 2.0), ACCENT, 2.0) }
 }
 
 fn Ui.draw_wall_finish(mut ui: Ui, r: house.Rect, finish: house.WallFinish, decor: house.Decor) {
-    ui.fill(r, canvas.rgb(decor.wall_color(finish)), 2.0)
+    ui.fill(r, same(decor.wall_color(finish)), 2.0)
     if finish == .OakSlats {
         let x = r.x + 3.0
         while x < r.right() - 1.0 {
-            ui.line(house.point(x, r.y), house.point(x, r.bottom()), canvas.rgb(0x74472f), 1.3)
+            ui.line(house.point(x, r.y), house.point(x, r.bottom()), same(0x74472f), 1.3)
             x += 4.0
         }
     } else if finish == .Limestone {
-        let joint = canvas.rgb(0xb7a999)
+        let joint = same(0xb7a999)
         ui.line(house.point(r.x, r.mid_y()), house.point(r.right(), r.mid_y()), joint)
         ui.line(house.point(r.x + r.w * 0.32, r.y), house.point(r.x + r.w * 0.32, r.mid_y()), joint)
         ui.line(house.point(r.x + r.w * 0.62, r.mid_y()), house.point(r.x + r.w * 0.62, r.bottom()), joint)
@@ -318,30 +318,30 @@ fn Ui.draw_wall_finish(mut ui: Ui, r: house.Rect, finish: house.WallFinish, deco
 
 fn Ui.draw_leaf_print(mut ui: Ui, at: house.Point, h: f64) {
     let sheet = house.Rect.around(at, h * 0.7, h * 0.88)
-    ui.fill(sheet, canvas.rgb(0xfff6df), 1.0)
-    ui.frame(sheet, canvas.rgb(0x9f7549), 1.0)
-    ui.dot(house.point(at.x - 0.1 * h, at.y - h * 0.19), h * 0.153, canvas.rgb(0xe4a06a))
-    ui.line(house.point(at.x, at.y + h * 0.32), house.point(at.x, at.y - h * 0.2), canvas.rgb(0x365748))
+    ui.fill(sheet, same(0xfff6df), 1.0)
+    ui.frame(sheet, same(0x9f7549), 1.0)
+    ui.dot(house.point(at.x - 0.1 * h, at.y - h * 0.19), h * 0.153, same(0xe4a06a))
+    ui.line(house.point(at.x, at.y + h * 0.32), house.point(at.x, at.y - h * 0.2), same(0x365748))
     for i in 0..5u64 {
         let y = at.y + h * (0.25 - i.to_f64() * 0.098)
-        ui.line(house.point(at.x, y), house.point(at.x + (if i % 2 == 1 { -0.134 } else { 0.134 }) * h, y - 0.112 * h), canvas.rgb(0x41694c), h * 0.105)
+        ui.line(house.point(at.x, y), house.point(at.x + (if i % 2 == 1 { -0.134 } else { 0.134 }) * h, y - 0.112 * h), same(0x41694c), h * 0.105)
     }
 }
 
 fn Ui.draw_landscape(mut ui: Ui, at: house.Point, h: f64) {
     let sheet = house.Rect.around(at, h * 1.34, h * 0.8)
-    ui.fill(sheet, canvas.rgb(0xf2d7a8))
-    ui.dot(house.point(at.x + h * 0.24, at.y - h * 0.15), h * 0.138, canvas.rgb(0xd76a49))
-    ui.polygon([house.point(sheet.x, at.y + h * 0.04), house.point(at.x - h * 0.38, at.y - h * 0.16), house.point(at.x + h * 0.14, at.y + h * 0.13), house.point(sheet.right(), at.y - h * 0.04), house.point(sheet.right(), sheet.bottom()), house.point(sheet.x, sheet.bottom())], canvas.rgb(0xb97853))
-    ui.polygon([house.point(sheet.x, at.y + h * 0.09), house.point(at.x - h * 0.04, at.y + h * 0.22), house.point(sheet.right(), at.y), house.point(sheet.right(), sheet.bottom()), house.point(sheet.x, sheet.bottom())], canvas.rgb(0x385957))
-    ui.frame(sheet, canvas.rgb(0x684835), 1.2)
+    ui.fill(sheet, same(0xf2d7a8))
+    ui.dot(house.point(at.x + h * 0.24, at.y - h * 0.15), h * 0.138, same(0xd76a49))
+    ui.polygon([house.point(sheet.x, at.y + h * 0.04), house.point(at.x - h * 0.38, at.y - h * 0.16), house.point(at.x + h * 0.14, at.y + h * 0.13), house.point(sheet.right(), at.y - h * 0.04), house.point(sheet.right(), sheet.bottom()), house.point(sheet.x, sheet.bottom())], same(0xb97853))
+    ui.polygon([house.point(sheet.x, at.y + h * 0.09), house.point(at.x - h * 0.04, at.y + h * 0.22), house.point(sheet.right(), at.y), house.point(sheet.right(), sheet.bottom()), house.point(sheet.x, sheet.bottom())], same(0x385957))
+    ui.frame(sheet, same(0x684835), 1.2)
 }
 
 fn Ui.draw_sun_prints(mut ui: Ui, at: house.Point, h: f64) {
     for end in [-1.0f64, 1.0] {
         let x = at.x + end * 0.32 * h
-        let field = canvas.rgb(if end > 0.0 { 0xe5b08a } else { 0x304e51 })
-        let mark = canvas.rgb(if end > 0.0 { 0x304e51 } else { 0xf8d59b })
+        let field = same(if end > 0.0 { 0xe5b08a } else { 0x304e51 })
+        let mark = same(if end > 0.0 { 0x304e51 } else { 0xf8d59b })
         ui.fill(house.Rect.around(house.point(x, at.y), h * 0.546, h * 0.826), field)
         ui.dot(house.point(x, at.y - h * 0.12), h * 0.15, mark)
         for i in 0..3u64 {
@@ -356,9 +356,9 @@ fn Ui.draw_art(mut ui: Ui, r: house.Rect, art: house.WallArt) {
     let h = r.h.min(r.w * 0.68)
     match art {
         .Mirror => {
-            ui.dot(at, h * 0.44, canvas.rgb(0xb1c7cc))
-            ui.ring(at, h * 0.44, canvas.rgb(0xb68a56), 1.6)
-            ui.line(house.point(at.x - h * 0.1, at.y + h * 0.15), house.point(at.x + h * 0.1, at.y - h * 0.18), PAPER, 1.2)
+            ui.dot(at, h * 0.44, same(0xb1c7cc))
+            ui.ring(at, h * 0.44, same(0xb68a56), 1.6)
+            ui.line(house.point(at.x - h * 0.1, at.y + h * 0.15), house.point(at.x + h * 0.1, at.y - h * 0.18), WHITE, 1.2)
         }
         .Landscape => ui.draw_landscape(at, h)
         .SunPrints => ui.draw_sun_prints(at, h)
@@ -380,26 +380,26 @@ fn Ui.draw_lamp(mut ui: Ui, r: house.Rect, lamp: house.CeilingLamp) {
         .Automatic => ui.icon(.Sun, r.center(), MUTED, h * 0.78)
         .Downlights => for i in [-1.0f64, 0.0, 1.0] {
             let a = x + h * 0.42 * i
-            ui.polygon([house.point(a - h * 0.08, y - h * 0.16), house.point(a + h * 0.08, y - h * 0.16), house.point(a + h * 0.19, y + h * 0.32), house.point(a - h * 0.19, y + h * 0.32)], canvas.rgb(0xfbe0a4))
-            ui.line(house.point(a - h * 0.112, y - h * 0.18), house.point(a + h * 0.112, y - h * 0.18), DARK, 1.8)
+            ui.polygon([house.point(a - h * 0.08, y - h * 0.16), house.point(a + h * 0.08, y - h * 0.16), house.point(a + h * 0.19, y + h * 0.32), house.point(a - h * 0.19, y + h * 0.32)], same(0xfbe0a4))
+            ui.line(house.point(a - h * 0.112, y - h * 0.18), house.point(a + h * 0.112, y - h * 0.18), OVERLAY, 1.8)
         }
         .GlobeCluster => for i in [-1.0f64, 0.0, 1.0] {
             let at = house.point(x + h * 0.345 * i, y - h * 0.17 * i + h * 0.105)
-            ui.line(house.point(at.x, top), at, DARK, 1.2)
-            ui.dot(at, h * 0.177, canvas.rgb(0xfcdf9a))
-            ui.ring(at, h * 0.177, canvas.rgb(0xbd8b4e))
+            ui.line(house.point(at.x, top), at, OVERLAY, 1.2)
+            ui.dot(at, h * 0.177, same(0xfcdf9a))
+            ui.ring(at, h * 0.177, same(0xbd8b4e))
         }
         .LinearPendant => {
             for i in [-0.4f64, 0.4] { ui.line(house.point(x + h * i, top), house.point(x + h * i, y + h * 0.105), INK) }
-            ui.fill(house.rect(x - h * 0.6, y, h * 1.2, h * 0.18), DARK, 1.0)
-            ui.line(house.point(x - h * 0.58, y + h * 0.21), house.point(x + h * 0.58, y + h * 0.21), canvas.rgb(0xe9bd70), 2.0)
+            ui.fill(house.rect(x - h * 0.6, y, h * 1.2, h * 0.18), OVERLAY, 1.0)
+            ui.line(house.point(x - h * 0.58, y + h * 0.21), house.point(x + h * 0.58, y + h * 0.21), same(0xe9bd70), 2.0)
         }
         .WovenShade => {
             ui.line(house.point(x, top), house.point(x, y), INK, 1.3)
-            ui.fill(house.rect(x - 0.42 * h, y - h * 0.16, 0.84 * h, h * 0.47), canvas.rgb(0xf7ca78), 2.0)
+            ui.fill(house.rect(x - 0.42 * h, y - h * 0.16, 0.84 * h, h * 0.47), same(0xf7ca78), 2.0)
             for i in 0..7u64 {
                 let u = x + (i.to_f64() - 3.0) * 0.118 * h
-                ui.line(house.point(u, y - h * 0.14), house.point(u, y + h * 0.29), canvas.rgb(0xb17346))
+                ui.line(house.point(u, y - h * 0.14), house.point(u, y + h * 0.29), same(0xb17346))
             }
         }
     }
@@ -407,26 +407,26 @@ fn Ui.draw_lamp(mut ui: Ui, r: house.Rect, lamp: house.CeilingLamp) {
 
 fn Ui.draw_palette(mut ui: Ui, r: house.Rect, palette: house.Palette) {
     let m = palette.materials()
-    ui.fill(r, canvas.rgb(m.cabinet), 2.0)
-    ui.fill(house.rect(r.x + r.w * 0.52, r.y, r.w * 0.48, r.h), canvas.rgb(m.tiles))
-    ui.fill(house.rect(r.x + r.w * 0.75, r.y, r.w * 0.25, r.h), canvas.rgb(m.accent))
-    ui.fill(house.rect(r.x, r.y, r.w, r.h * 0.17), canvas.rgb(m.surface))
+    ui.fill(r, same(m.cabinet), 2.0)
+    ui.fill(house.rect(r.x + r.w * 0.52, r.y, r.w * 0.48, r.h), same(m.tiles))
+    ui.fill(house.rect(r.x + r.w * 0.75, r.y, r.w * 0.25, r.h), same(m.accent))
+    ui.fill(house.rect(r.x, r.y, r.w, r.h * 0.17), same(m.surface))
 }
 
 pub fn Ui.draw_finish(mut ui: Ui, r: house.Rect, finish: Finish, room: house.Space) {
     let decor = room.decor
     let palette = decor.palette
-    let wood = canvas.rgb(palette.materials().cabinet)
-    let metal = canvas.rgb(decor.metal.color(palette))
+    let wood = same(palette.materials().cabinet)
+    let metal = same(decor.metal.color(palette))
     match finish {
         .Palette(value) => ui.draw_palette(r, value)
-        .Paint(value) => ui.fill(r, canvas.rgb(with_finish(decor, .Paint(value), .Back).paint_color()), 2.0)
+        .Paint(value) => ui.fill(r, same(with_finish(decor, .Paint(value), .Back).paint_color()), 2.0)
         .Front(value) => ui.draw_front(r, value, wood, metal)
         .Worktop(value) => ui.draw_worktop(r, value, palette)
         .Tile(value) => ui.draw_tile(r, value, palette)
         .Metal(value) => {
-            ui.fill(r, canvas.rgb(value.color(palette)), 2.0)
-            ui.fill(house.rect(r.x, r.y + r.h * 0.16, r.w, r.h * 0.12), PAPER.fade(0.38))
+            ui.fill(r, same(value.color(palette)), 2.0)
+            ui.fill(house.rect(r.x, r.y + r.h * 0.16, r.w, r.h * 0.12), WHITE.fade(0.38))
             ui.fill(house.rect(r.x, r.y + r.h * 0.64, r.w, r.h * 0.23), INK.fade(0.13))
         }
         .Basin(value) => ui.draw_basin(r, value, wood, metal)
@@ -438,7 +438,7 @@ pub fn Ui.draw_finish(mut ui: Ui, r: house.Rect, finish: Finish, room: house.Spa
         .Cooktop(value) => ui.draw_cooktop(r, value)
         .Sink(value) => ui.draw_sink(r, value, decor)
         .SinkRight(value) => ui.draw_sink_side(r, value)
-        .Storage(value) => ui.draw_storage(r, value, canvas.rgb(decor.paint_color()), wood, metal)
+        .Storage(value) => ui.draw_storage(r, value, same(decor.paint_color()), wood, metal)
         .Fridge(value) => ui.draw_fridge(r, value, wood)
         .Oven(value) => ui.draw_oven(r, value, wood, metal)
         .Lamp(value) => ui.draw_lamp(r, value)

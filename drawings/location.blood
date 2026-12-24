@@ -84,7 +84,7 @@ fn Draft.add_adjacent_plot(mut d: Draft, plot: house.Plot, side: house.Side, met
 }
 
 fn Survey.location_draft(s: Survey, ratio: f64) -> Draft {
-    let d = Draft { ratio }
+    let d = Draft { ratio, paper: s.paper }
     let plot = s.plan.plot
     let land = plot.land()
     let metric = s.plan.metric
@@ -108,9 +108,9 @@ fn surrounding_text(plot: house.Plot, side: house.Side, metric: bool) -> str {
             let kind = match edge.surrounding { .Neighbour => "House", .Trees => "Trees", _ => "" }
             let deep = plot.adjacent_depth(side)
             if edge.plot_number == 0 { if kind == "" { "Not entered" } else { kind } }
-            else if deep > 0.0 { "Plot ${edge.plot_number}, ${house.site_length(deep, metric)} ${if side.upright() { "wide" } else { "deep" }}" }
-            else if kind == "" { "Plot ${edge.plot_number}" }
-            else { "Plot ${edge.plot_number}, $kind" }
+            else if deep > 0.0 { "Lot ${edge.plot_number}, ${house.site_length(deep, metric)} ${if side.upright() { "wide" } else { "deep" }}" }
+            else if kind == "" { "Lot ${edge.plot_number}" }
+            else { "Lot ${edge.plot_number}, $kind" }
         }
     if plot.is_closed(side) { "$text. No openings" } else { text }
 }
@@ -119,7 +119,7 @@ fn Survey.location_sheet(s: Survey) -> Option<Sheet> {
     let plot = s.plan.plot
     let metric = s.plan.metric
     let land = plot.land()
-    let draft = fitted(house.rect(BODY.x, BODY.y, BODY.w - 520.0, BODY.h), land, { ratio => s.location_draft(ratio) })?
+    let draft = s.paper.fitted(house.rect(BODY.x, BODY.y, BODY.w - 520.0, BODY.h), land, { ratio => s.location_draft(ratio) })?
     let sheet = drawing_sheet("Location plan", draft, DRAWING_AREA, true)
     let rows: Vec<Vec<Cell>> = [cells(["Item", "Size"])]
     rows.push(cells(["Width", house.site_length(land.w, metric)]))
@@ -131,11 +131,11 @@ fn Survey.location_sheet(s: Survey) -> Option<Sheet> {
         rows.push(cells(["Inside the setbacks", "${house.site_length(inside.w, metric)} × ${house.site_length(inside.h, metric)}"]))
     }
     let sizes = Table { title: "PLOT", at: SIDE_TABLE, widths: [226.0, 244.0], rows }
-    let around: Vec<Vec<Cell>> = [cells(["Side", "Beside the plot"])]
+    let around: Vec<Vec<Cell>> = [cells(["Side", "Beside the lot"])]
     for side in [house.Side.Front, .Back, .Left, .Right] { around.push(cells([side.title(), surrounding_text(plot, side, metric)])) }
     let sides = Table { title: "SURROUNDINGS", at: house.point(SIDE_TABLE.x, sizes.bottom() + 44.0), widths: [120.0, 350.0], rows: around }
     let y = sides.bottom() + 20.0
-    let texts: Vec<str> = ["Only parts of the neighbouring plots are shown."]
+    let texts: Vec<str> = ["Only parts of the neighboring lots are shown."]
     let bends = [side for side in house.SIDES if plot.edge(side).approach_width != 0.0 && plot.approach_side(side) is .Some(_)]
     if bends.any({ side => plot.edge(side).estimated_approach }) { texts.push("The approach width and curve are estimates.") }
     else if !bends.is_empty() { texts.push("The road curve is approximate.") }

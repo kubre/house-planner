@@ -1,12 +1,5 @@
 namespace window
 
-fn copy_area(to: u64, from: u64, stride: u64, area: Area) needs { Kernel } {
-    for row in area.y.to_u64()..(area.y + area.height).to_u64() {
-        let offset = row * stride + 4 * area.x.to_u64()
-        Kernel.copy(to + offset, from + offset, 4 * area.width.to_u64())
-    }
-}
-
 fn swap_colors(mut to: [u32], from: [u32]) {
     for i in 0..from.len() {
         let c = from[i]

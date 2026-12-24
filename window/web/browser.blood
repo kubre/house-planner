@@ -11,6 +11,7 @@ pub shareable extern service Browser {
     fn request_frame() = "window_request_frame"
     fn wake_at(time: f64) = "window_wake_at"
     fn set_title(title: [u8]) = "window_set_title"
+    fn set_bar(color: u32) = "window_set_bar"
     fn set_cursor(shape: u32) = "window_set_cursor"
     fn copy(text: [u8]) = "window_copy"
     fn open_file(extension: [u8]) = "window_open_file"
@@ -117,6 +118,7 @@ fn Window.next_event(mut w: Window, options: Options) -> Option<Event> needs { B
         }
         17 => .FileFailed
         18 => .Woken
+        19 => .DarkChanged(n[0] != 0.0)
         _ => .Timer
     })
 }

@@ -2,7 +2,7 @@ namespace window
 
 pub bundle Host = { Kernel, Cocoa, ViewCallbacks }
 
-pub fn run<A: std.Storable>(options: Options, mut app: A, on: (mut A, Event, mut Window) -> (), draw: (mut A, mut [u32], Frame, mut Window) -> ()) needs { Host, std.sys.Env, std.sys.Fs } fails { Unavailable } {
+pub fn run<A: std.Storable>(options: Options, mut app: A, on: (mut A, Event, mut Window) -> (), draw: (mut A, mut [u32], Frame, mut Window) -> Area) needs { Host, std.sys.Env, std.sys.Fs } fails { Unavailable } {
     match std.os.target() {
         .MacOs => run_cocoa(options, mut app, on, draw)
         _ => run_wayland(options, mut app, on, draw)?

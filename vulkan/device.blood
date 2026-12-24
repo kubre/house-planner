@@ -1,0 +1,359 @@
+namespace vulkan
+
+const BLOCK: u64 = 256
+const HELD: u64 = 32
+const READY: u64 = 64
+const STOP: u64 = 128
+const ATTRIBUTES: u64 = 192
+const STACK: u64 = 8_388_608
+const PAPER: u64 = 65_536
+const KERNELS: u64 = 22
+const WORKERS: u64 = 4
+const ORDER: [u64; 22] = [1, 2, 5, 6, 0, 21, 8, 3, 7, 10, 11, 15, 16, 19, 17, 18, 20, 9, 4, 12, 13, 14]
+const TRACING: [u64; 5] = [0, 1, 2, 5, 6]
+const LINEAR: [u64; 8] = [0, 4, 5, 10, 11, 12, 13, 14]
+const GROUP: u32 = 8
+const PROPERTIES_SIZE: u64 = 840
+const STRUCTURES: [u8; 30] = b"VK_KHR_acceleration_structure\0"
+const RAY_QUERIES: [u8; 17] = b"VK_KHR_ray_query\0"
+const DEFERRED: [u8; 32] = b"VK_KHR_deferred_host_operations\0"
+const VIEW_SIZE: u64 = 544
+const TASK_SIZE: u64 = 48
+const PASSES_SIZE: u64 = 768
+const CHANGING_WORDS: u32 = 8
+const STRUCTURE: u32 = 1000150000
+
+@derive(Copy)
+pub struct Device { block: u64 = 0 }
+
+fn Device.word(d: Device, index: u64) -> u64 needs { std.Unsafe } { read<u64>(d.block + 8 * index) }
+
+fn Device.set_word(d: Device, index: u64, value: u64) needs { std.Unsafe } { std.ffi.MutPtr.from_raw<u64>(d.block + 8 * index).write(value) }
+
+const THREAD: u64 = 0
+const MACHINE: u64 = 1
+const OPENED: u64 = 2
+const CACHE: u64 = 3
+const BEGUN: u64 = 12
+
+pub fn Device.open(cache: str = "") -> Device needs { Host, std.Unsafe } {
+    let block = System.zeroed(1, BLOCK)
+    if block == 0 { return Device {} }
+    let d = Device { block }
+    d.set_word(CACHE, std.hot.box_new_shared<str>(cache.clone()))
+    let _ = System.prepare_signal(block + HELD, 0, 1)
+    let _ = System.prepare_signal(block + READY, 0, 0)
+    let _ = System.prepare_signal(block + STOP, 0, 0)
+    let _ = System.prepare_thread(block + ATTRIBUTES)
+    let _ = System.give_stack(block + ATTRIBUTES, STACK)
+    d
+}
+
+pub fn Device.begin(d: Device) needs { Host, std.Unsafe } {
+    if d.block == 0 || d.word(BEGUN) != 0 || d.word(OPENED) != 0 { return }
+    if System.start_thread(d.block + 8 * THREAD, d.block + ATTRIBUTES, Entries.opening().raw(), d.block) == 0 { d.set_word(BEGUN, 1) } else { d.set_word(OPENED, 1) }
+}
+
+pub fn Device.close(d: Device) needs { Host, std.Unsafe } {
+    if d.block == 0 { return }
+    if d.word(BEGUN) != 0 {
+        let _ = System.raise_signal(d.block + STOP)
+        let _ = System.join_thread(d.word(THREAD), 0)
+    }
+    d.discard()
+}
+
+pub fn Device.leave(d: Device) needs { Host, std.Unsafe } {
+    if d.block == 0 { return }
+    if d.word(BEGUN) == 0 { return d.discard() }
+    let _ = System.raise_signal(d.block + STOP)
+    let _ = System.release_thread(d.word(THREAD))
+    if d.is_last() { d.discard() }
+}
+
+fn Device.is_last(d: Device) -> bool needs { System } { System.try_signal(d.block + HELD) != 0 }
+
+fn Device.discard(d: Device) needs { Host, std.Unsafe } {
+    if d.word(MACHINE) != 0 {
+        let machine = std.hot.box_into_inner<Machine>(d.word(MACHINE))
+        machine.close()
+    }
+    let _ = std.hot.box_into_inner<str>(d.word(CACHE))
+    System.free(d.block)
+}
+
+fn Device.stops(d: Device) -> bool needs { System } {
+    if System.try_signal(d.block + STOP) != 0 { return false }
+    let _ = System.raise_signal(d.block + STOP)
+    true
+}
+
+fn Device.is_opened(d: Device) -> bool needs { System, std.Unsafe } {
+    if d.block == 0 { return false }
+    if d.word(OPENED) != 0 { return true }
+    if System.try_signal(d.block + READY) != 0 { return false }
+    d.set_word(OPENED, 1)
+    true
+}
+
+@c_fn("vulkan_open")
+fn open_machine(block: u64) -> u64 {
+    provide { std.Unsafe } {
+        provide { Host, std.sys.SystemFs } {
+            let d = Device { block }
+            let path = std.hot.with_box<str, str>(d.word(CACHE), { text => text.clone() })
+            let m = Machine { paper: Paper { base: System.zeroed(1, PAPER) } }
+            let whole = m.paper.base != 0 && m.prepare(d, path)
+            let cache = m.cache
+            if whole { d.set_word(MACHINE, std.hot.box_new_shared<Machine>(move m)) } else {
+                cache.write(path)
+                m.close()
+            }
+            let _ = System.raise_signal(block + READY)
+            if whole { cache.write(path) }
+            if d.is_last() { d.discard() }
+        }
+    }
+    0
+}
+
+fn is_linear(kernel: u64) -> bool { LINEAR.any { k => k == kernel } }
+
+@derive(Copy)
+@repr(C)
+struct Compilation { block: u64, device: u64, create: u64, layout: u64, cache: u64, rays: u64, film: u64, pipelines: u64, turn: u64 }
+
+@c_fn("vulkan_compile")
+fn compile_share(job: u64) -> u64 {
+    provide { std.Unsafe } { provide { Host } { read<Compilation>(job).run() } }
+    0
+}
+
+fn Compilation.run(c: Compilation) needs { Host, std.Unsafe } {
+    let d = Device { block: c.block }
+    let paper = Paper { base: System.zeroed(1, 1024) }
+    if paper.base == 0 { return }
+    for i in 0..KERNELS {
+        if i % WORKERS != c.turn { continue }
+        if d.stops() { break }
+        let kernel = ORDER[i]
+        let linear = is_linear(kernel)
+        paper.used = 0
+        let words = paper.put<[u32; 3]>([kernel.to_u32(), if linear { GROUP * GROUP } else { GROUP }, if linear { 1 } else { GROUP }])
+        let entries = paper.put<[ConstantEntry; 3]>([ConstantEntry { id: 0, offset: 0 }, ConstantEntry { id: 1, offset: 4 }, ConstantEntry { id: 2, offset: 8 }])
+        let constants = paper.put<Constants>(Constants { count: 3, entries, size: 12, words })
+        let name = paper.text(b"main\0")
+        let module = if TRACING.any({ k => k == kernel }) { c.rays } else { c.film }
+        let info = paper.put<PipelineInfo>(PipelineInfo { module, name, constants, layout: c.layout })
+        let _ = Calls.ask_six(c.create, c.device, c.cache, 1, info, 0, c.pipelines + 8 * kernel)
+    }
+    System.free(paper.base)
+}
+
+@derive(Copy)
+struct Chip { device: u64 = 0, family: u32 = 0, stamp_bits: u32 = 0, rank: u64 = 0 }
+
+fn Machine.prepare(mut m: Machine, d: Device, cache: str) -> bool needs { Host, std.sys.Fs, std.Unsafe } {
+    let library = System.open_library(c"libvulkan.so.1", 2)
+    if library == 0 { library = System.open_library(c"libvulkan.so", 2) }
+    if library == 0 { return false }
+    let find = System.symbol(library, c"vkGetInstanceProcAddr")
+    if find == 0 { return false }
+    let create = Calls.find(find, 0, c"vkCreateInstance")
+    let info = m.paper.put<InstanceInfo>(InstanceInfo { application: m.paper.put<ApplicationInfo>(ApplicationInfo {}) })
+    let out = m.paper.put<u64>(0)
+    if create == 0 || Calls.ask_three(create, info, 0, out) != 0 { return false }
+    m.instance = read<u64>(out)
+    m.asks = InstanceCalls.load(find, m.instance)
+    let chosen = m.choose()
+    if chosen.rank == 0 || d.stops() || !m.create_device(chosen) || !m.lay_out() { return false }
+    if cache != "" { m.read_cache(cache) }
+    m.compile(d)
+}
+
+fn Machine.choose(mut m: Machine) -> Chip needs { Host, std.Unsafe } {
+    let count = m.paper.put<u32>(16)
+    let list = m.paper.room(8 * 16)
+    let _ = Calls.ask_three(m.asks.list_chips, m.instance, count, list)
+    let mark = m.paper.used
+    let best = Chip {}
+    for i in 0..read<u32>(count).to_u64() {
+        m.paper.used = mark
+        let found = m.examine(read<u64>(list + 8 * i))
+        if found.rank > best.rank { best = found }
+    }
+    best
+}
+
+fn Machine.examine(mut m: Machine, chip: u64) -> Chip needs { Host, std.Unsafe } {
+    let none = Chip {}
+    let properties = m.paper.put<FeatureHeader>(FeatureHeader { kind: 1000059001 })
+    let _ = m.paper.room(PROPERTIES_SIZE)
+    Calls.tell_two(m.asks.properties, chip, properties)
+    let sort = read<u32>(properties + 32)
+    if read<u32>(properties + 16) < VERSION || sort == 4 || !m.extends(chip) { return none }
+    let features = m.paper.features()
+    Calls.tell_two(m.asks.features, chip, features.head)
+    for place in features.needed { if read<u32>(place) == 0 { return none } }
+    let count = m.paper.put<u32>(16)
+    let families = m.paper.room(24 * 16)
+    Calls.tell_three(m.asks.queues, chip, count, families)
+    for i in 0..read<u32>(count).to_u64() {
+        let bits = read<u32>(families + 24 * i + 8)
+        if (read<u32>(families + 24 * i) & 2) == 0 || bits == 0 { continue }
+        return Chip { device: chip, family: i.to_u32(), stamp_bits: bits, rank: if sort == 2 { 3 } else if sort == 1 { 2 } else { 1 } }
+    }
+    none
+}
+
+fn Machine.extends(m: Machine, chip: u64) -> bool needs { Host, std.Unsafe } {
+    let count = System.zeroed(1, 16)
+    if count == 0 { return false }
+    defer System.free(count)
+    if Calls.ask_four(m.asks.extensions, chip, 0, count, 0) != 0 { return false }
+    let list = System.zeroed(read<u32>(count).to_u64() + 1, 260)
+    if list == 0 { return false }
+    defer System.free(list)
+    let _ = Calls.ask_four(m.asks.extensions, chip, 0, count, list)
+    let held: u64 = 0
+    for i in 0..read<u32>(count).to_u64() {
+        let name = list + 260 * i
+        if System.compare(name, STRUCTURES) == 0 || System.compare(name, RAY_QUERIES) == 0 || System.compare(name, DEFERRED) == 0 { held += 1 }
+    }
+    held == 3
+}
+
+struct Features { head: u64, needed: [u64; 6] }
+
+fn Paper.feature(mut p: Paper, kind: u32, next: u64, size: u64) -> u64 needs { System, std.Unsafe } {
+    let at = p.room(size)
+    std.ffi.MutPtr.from_raw<FeatureHeader>(at).write(FeatureHeader { kind, next })
+    at
+}
+
+fn Paper.features(mut p: Paper) -> Features needs { System, std.Unsafe } {
+    let queries = p.feature(1000348013, 0, 24)
+    let structures = p.feature(1000150013, queries, 40)
+    let newer = p.feature(51, structures, 208)
+    let new = p.feature(49, newer, 64)
+    Features { head: p.feature(1000059000, new, 240), needed: [new + 16, newer + 140, newer + 164, newer + 168, structures + 16, queries + 16] }
+}
+
+fn Machine.create_device(mut m: Machine, chip: Chip) -> bool needs { Host, std.Unsafe } {
+    m.paper.used = 0
+    let features = m.paper.features()
+    for place in features.needed { std.ffi.MutPtr.from_raw<u32>(place).write(1) }
+    let priority = m.paper.put<f32>(1.0)
+    let queue_infos = m.paper.put<QueueInfo>(QueueInfo { family: chip.family, priorities: priority })
+    let names: [u64; 3] = [m.paper.text(STRUCTURES), m.paper.text(RAY_QUERIES), m.paper.text(DEFERRED)]
+    let extension_names = m.paper.put<[u64; 3]>(names)
+    let info = m.paper.put<DeviceInfo>(DeviceInfo { next: features.head, queue_infos, extensions: 3, extension_names })
+    let out = m.paper.put<u64>(0)
+    if Calls.ask_four(m.asks.create_device, chip.device, info, 0, out) != 0 { return false }
+    m.device = read<u64>(out)
+    m.calls = DeviceCalls.load(m.asks.find, m.device)
+    m.family = chip.family
+    Calls.tell_four(m.calls.get_queue, m.device, chip.family.to_u64(), 0, out)
+    m.queue = read<u64>(out)
+    let structures = m.paper.feature(1000150014, 0, 64)
+    let properties = m.paper.feature(1000059001, structures, PROPERTIES_SIZE)
+    Calls.tell_two(m.asks.properties, chip.device, properties)
+    m.scratch_alignment = read<u32>(structures + 56).to_u64()
+    m.tick = read<f32>(properties + 16 + 720).to_f64() * 1e-9
+    m.stamp_mask = if chip.stamp_bits >= 64 { WHOLE } else { (1u64 << chip.stamp_bits) - 1 }
+    let memory = m.paper.room(520)
+    Calls.tell_two(m.asks.memory, chip.device, memory)
+    for i in 0..read<u32>(memory).to_u64() { m.memory_kinds.push(read<u32>(memory + 4 + 8 * i)) }
+    true
+}
+
+fn Machine.create(mut m: Machine, function: u64, info: u64) -> u64 needs { Host, std.Unsafe } {
+    let out = m.paper.put<u64>(0)
+    if Calls.ask_four(function, m.device, info, 0, out) != 0 { return 0 }
+    read<u64>(out)
+}
+
+fn Machine.create_module(mut m: Machine, packed: [u8], size: u64) -> u64 needs { Host, std.Unsafe } {
+    let words = std.compress.deflate.inflate_raw(packed, size) catch { _ => return 0 }
+    let place = System.zeroed(words.len(), 1)
+    if place == 0 { return 0 }
+    defer System.free(place)
+    m.paper.used = 0
+    m.create(m.calls.create_module, m.paper.put<ModuleInfo>(ModuleInfo { size: words.len(), words: System.copy_bytes(place, words, words.len()) }))
+}
+
+fn Machine.lay_out(mut m: Machine) -> bool needs { Host, std.Unsafe } {
+    m.paper.used = 0
+    let bindings = m.paper.put<[Binding; 5]>([
+        Binding { index: 0, descriptor: CHANGING_WORDS }, Binding { index: 1, descriptor: CHANGING_WORDS }, Binding { index: 2, descriptor: STRUCTURE }, Binding { index: 3, descriptor: STRUCTURE }
+        Binding { index: 4, descriptor: CHANGING_WORDS }
+    ])
+    m.set_layout = m.create(m.calls.create_set_layout, m.paper.put<SetLayoutInfo>(SetLayoutInfo { count: 5, bindings }))
+    let set_layouts = m.paper.put<u64>(m.set_layout)
+    let constant_ranges = m.paper.put<ConstantRange>(ConstantRange { size: 8 })
+    m.layout = m.create(m.calls.create_layout, m.paper.put<LayoutInfo>(LayoutInfo { set_layouts, constant_ranges }))
+    let timeline = m.paper.put<TimelineInfo>(TimelineInfo {})
+    m.clock = m.create(m.calls.create_semaphore, m.paper.put<SemaphoreInfo>(SemaphoreInfo { next: timeline }))
+    m.set_layout != 0 && m.layout != 0 && m.clock != 0
+}
+
+fn Machine.compile(mut m: Machine, d: Device) -> bool needs { Host, std.Unsafe } {
+    let rays = m.create_module(RAYS, RAYS_SIZE)
+    let film = m.create_module(FILM, FILM_SIZE)
+    m.paper.used = 0
+    let pipelines = m.paper.room(8 * KERNELS)
+    if rays != 0 && film != 0 {
+        let helpers: Vec<u64> = []
+        for turn in 0..WORKERS {
+            let share = Compilation { block: d.block, device: m.device, create: m.calls.create_pipelines, layout: m.layout, cache: m.cache.handle, rays, film, pipelines, turn }
+            let thread = m.paper.put<u64>(0)
+            if turn + 1 < WORKERS && System.start_thread(thread, d.block + ATTRIBUTES, Entries.compiling().raw(), m.paper.put<Compilation>(share)) == 0 { helpers.push(read<u64>(thread)) } else { share.run() }
+        }
+        for thread in helpers { let _ = System.join_thread(thread, 0) }
+    }
+    Calls.tell_three(m.calls.destroy_module, m.device, rays, 0)
+    Calls.tell_three(m.calls.destroy_module, m.device, film, 0)
+    let whole = true
+    for i in 0..KERNELS {
+        m.pipelines[i] = read<u64>(pipelines + 8 * i)
+        if m.pipelines[i] == 0 { whole = false }
+    }
+    whole
+}
+
+@derive(Copy)
+struct PipelineCache { device: u64 = 0, handle: u64 = 0, read: u64 = 0, size: u64 = 0 }
+
+fn mark_of(data: [u8]) -> u64 { std.hash.fnv1a_from(std.hash.fnv1a_from(std.hash.fnv1a(RAYS), FILM), data) }
+
+fn Machine.read_cache(mut m: Machine, path: str) needs { Host, std.sys.Fs, std.Unsafe } {
+    let kept = std.sys.Fs.read(path) ?? []
+    let size: u64 = 0
+    if kept.len() > 8 && std.bytes.load_u64_le(kept, 0) == mark_of(kept[8..]) { size = kept.len() - 8 }
+    let data = System.zeroed(size + 1, 1)
+    if data == 0 { return }
+    defer System.free(data)
+    if size > 0 { let _ = System.copy_bytes(data, kept[8..], size) }
+    m.paper.used = 0
+    let handle = m.create(m.calls.create_cache, m.paper.put<CacheInfo>(CacheInfo { size, data }))
+    m.cache = PipelineCache { device: m.device, handle, read: m.calls.read_cache, size }
+}
+
+fn PipelineCache.write(c: PipelineCache, path: str) needs { Host, std.sys.Fs, std.Unsafe } {
+    if c.handle == 0 { return }
+    let count = System.zeroed(1, 8)
+    if count == 0 { return }
+    defer System.free(count)
+    if Calls.ask_four(c.read, c.device, c.handle, count, 0) != 0 { return }
+    let size = read<u64>(count)
+    if size == 0 || size == c.size { return }
+    let data = System.zeroed(size, 1)
+    if data == 0 { return }
+    defer System.free(data)
+    if Calls.ask_four(c.read, c.device, c.handle, count, data) != 0 { return }
+    let file = Vec.filled<u8>(read<u64>(count) + 8, 0)
+    let _ = System.copy_out_bytes(mut file[8..], data, read<u64>(count))
+    let mark = mark_of(file[8..])
+    std.bytes.store_u64_le_slice(mut file, 0, mark)
+    std.sys.Fs.write_atomic(path, file) catch { _ => {} }
+}

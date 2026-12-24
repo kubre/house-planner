@@ -26,7 +26,7 @@ pub fn usual_group(kind: house.Kind) -> house.Collection {
         .Utility => .Appliances
         .Garden => .Plants
         .Balcony | .Terrace => .Patio
-        .Parking => .Vehicles
+        .Parking | .Garage => .Vehicles
         _ => .Seating
     }
 }
@@ -214,13 +214,13 @@ pub fn with_piece_pulled(plan: house.Plan, id: i32, item: u64, corner: Option<u6
     stored_pieces(plan, index, set, .Some(item)).plan
 }
 
-pub fn Ui.draw_article(mut ui: Ui, r: house.Rect, article: house.Article, size: house.Size, palette: house.Palette) {
+pub fn Ui.draw_article(mut ui: Ui, r: house.Rect, article: house.Article, size: house.Size, palette: house.Palette, colour: Option<house.Palette> = .None) {
     let scale = ((r.w - 3.0) / size.width).min((r.h - 3.0) / size.depth)
     if scale <= 0.0 { return }
     ui.canvas.save()
     ui.canvas.clip_rect(r.x, r.y, r.w, r.h)
     ui.canvas.translate(r.mid_x() - size.width * scale * 0.5, r.mid_y() - size.depth * scale * 0.5)
     ui.canvas.scale(scale, scale)
-    drawings.symbols.draw_product(mut ui.canvas, article, palette.materials(), size)
+    drawings.symbols.draw_product(mut ui.canvas, article, (colour ?? palette).materials(), size, colour)
     ui.canvas.restore()
 }

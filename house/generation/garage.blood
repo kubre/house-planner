@@ -1,0 +1,112 @@
+namespace house
+
+const GARAGE_SITE: f64 = 44.0
+const GARAGE_DEPTH: f64 = 22.0
+const GARAGE_WIDTHS: [f64; 2] = [21.0, 13.0]
+const NARROW_HOME: f64 = 23.0
+
+fn Plan.frame_of(p: Plan, counts: |view Space| -> bool) -> Rect {
+    let left: f64 = 1e9
+    let back: f64 = 1e9
+    let right: f64 = -1e9
+    let front: f64 = -1e9
+    for s in p.spaces {
+        if !counts(s) { continue }
+        left = left.min(s.bounds.x)
+        back = back.min(s.bounds.y)
+        right = right.max(s.bounds.right())
+        front = front.max(s.bounds.bottom())
+    }
+    rect(left, back, right - left, front - back)
+}
+
+fn Plan.move_to_road(mut p: Plan) {
+    let road = p.plot.main_road
+    if p.locale() == .India || p.requirements.ground != .LivingRooms || p.plot.is_flat() || !p.plot.on_road(road) || p.spaces.is_empty() { return }
+    let step = p.rounding_step()
+    let free = p.plot.envelope()
+    let built = p.frame_of({ _s => true })
+    let along = if road.upright() { free.mid_y() - built.mid_y() } else { free.mid_x() - built.mid_x() }
+    let toward = free.line(road) - built.line(road)
+    let sideways = (along.abs() / step).floor() * step * (if along < 0.0 { -1.0 } else { 1.0 })
+    let ahead = (toward.abs() / step).floor() * step * (if toward < 0.0 { -1.0 } else { 1.0 })
+    let next = p.clone()
+    for s in mut next.spaces {
+        s.bounds.x += if road.upright() { ahead } else { sideways }
+        s.bounds.y += if road.upright() { sideways } else { ahead }
+    }
+    if next.spaces.all({ s => next.fits(s.floor, s.bounds, s.id, s.kind) }) && next.reaches_street() { p = next }
+}
+
+fn Plan.lit_rooms(p: Plan) -> u64 {
+    p.spaces.count { s => s.floor == 0 && s.kind is .Hall | .Bedroom | .Kitchen | .Office && p.windows(s).any({ w => w.window is .Some(_) }) }
+}
+
+fn Plan.link_garage(mut p: Plan, id: i32) {
+    let .Some(at) = p.position(id) else { return }
+    let garage = p.spaces[at].clone()
+    let known = p.full_review().concerns.len()
+    for kind in [Kind.Utility, .Passage, .Kitchen, .Dining, .Hall] {
+        for s in p.spaces {
+            if s.kind != kind || s.floor != 0 || p.door(garage, s) is .None { continue }
+            let linked = p.clone()
+            let _ = linked.toggle_link(id, s.id, true)
+            let _ = linked.keep_doors_clear(p)
+            if linked.full_review().concerns.len() > known { continue }
+            p = linked
+            return
+        }
+    }
+}
+
+fn Plan.with_garage(p: Plan, side: Side, width: f64) -> Option<Plan> {
+    let next = p.clone()
+    let road = p.plot.main_road
+    let built = p.frame_of({ s => s.floor == 0 && s.is_enclosed() })
+    let depth = GARAGE_DEPTH.min(built.reach(road))
+    let place = built.placed(rect(if side == road.next() { built.wall_length(road) } else { -width }, 0.0, width, depth), road.index())
+    let id = next.add_space(0, .Garage, place)?
+    let turns = road.across().index()
+    let index = next.position(id)?
+    next.spaces[index].turns = turns
+    next.link_garage(id)
+    next.move_to_road()
+    if next.lit_rooms() < p.lit_rooms() || next.full_review().concerns.len() > p.full_review().concerns.len() { return .None }
+    if next.plot.enforces() && next.exceeded_limit() is .Some(_) { return .None }
+    .Some(next)
+}
+
+fn Plan.designed_with_garage(p: Plan, options: HomeOptions) -> Option<Plan> {
+    let road = p.plot.main_road
+    let sides = if options.mirrored { [road.previous(), road.next()] } else { [road.next(), road.previous()] }
+    for width in GARAGE_WIDTHS {
+        let spare: Option<Plan> = .None
+        let fewest: u64 = 0
+        for side in sides {
+            let site = p.clone()
+            site.plot.edges[side.index()].setback += width
+            let r = site.plot.envelope()
+            if r.w < 8.0 || r.h < 8.0 { continue }
+            let narrow = r.wall_length(road) < NARROW_HOME
+            if narrow && width == GARAGE_WIDTHS[0] { continue }
+            let floor_count = if narrow && options.floor_count == 0 && options.bedrooms > 1 { 2 } else { options.floor_count }
+            for mirrored in [options.mirrored, !options.mirrored] {
+                let home = site.designed(HomeOptions { garage: false, mirrored, floor_count, ..options }) ?? continue
+                home.plot = p.plot
+                let found = home.with_garage(side, width) ?? continue
+                found.requirements = options
+                let concerns = found.full_review().concerns.len()
+                if concerns == 0 && found.links.any({ l => l.joins(found.next_id - 1) }) { return .Some(found) }
+                if spare is .None || concerns < fewest {
+                    spare = .Some(found)
+                    fewest = concerns
+                }
+            }
+        }
+        if spare is .Some(home) {
+            if fewest > 0 { let _ = home.repair() }
+            return .Some(home)
+        }
+    }
+    .None
+}

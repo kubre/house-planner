@@ -38,7 +38,7 @@ fn App.open_measure(mut app: App) {
     app.measure_view = MeasureView {
         floor: app.design.floor
         picked: if picked is .Some(id) && app.design.plan.space(id) is .Some(room) && room.floor == app.design.floor { .Room(id) } else { .Land }
-        focus: app.design.plan.plot.land()
+        focus: app.design.plan.edit_area(.None)
     }
     app.screen = .Measure
 }
@@ -275,11 +275,11 @@ fn Ui.measure_line(mut ui: Ui, from: house.Point, to: house.Point, text: str, ha
     ui.canvas.save()
     ui.canvas.translate(a.x, a.y)
     ui.canvas.rotate((b.y - a.y).atan2(b.x - a.x))
-    ui.line(house.Point {}, house.point(length, 0.0), PAPER, 4.3)
+    ui.line(house.Point {}, house.point(length, 0.0), ON_ACCENT, 4.3)
     ui.line(house.Point {}, house.point(length, 0.0), ACCENT, 2.0)
     for x in [0.0f64, length] {
         if handles {
-            ui.dot(house.point(x, 0.0), grip + 1.0, PAPER)
+            ui.dot(house.point(x, 0.0), grip + 1.0, ON_ACCENT)
             ui.ring(house.point(x, 0.0), grip, ACCENT, 2.0)
             ui.dot(house.point(x, 0.0), 3.0, ACCENT)
         } else {
@@ -289,14 +289,14 @@ fn Ui.measure_line(mut ui: Ui, from: house.Point, to: house.Point, text: str, ha
     }
     let width = canvas.text_width(text, 13.0, true) + 17.0
     let y = if length > width + 25.0 { 0.0f64 } else { -21.0 }
-    ui.fill(house.rect(length * 0.5 - width * 0.5, y - 12.0, width, 24.0), ACCENT, 3.0)
-    ui.words(text, length * 0.5, y, Words { size: 13.0, color: PAPER, bold: true, align: 0.5 })
+    ui.fill(house.rect(length * 0.5 - width * 0.5, y - 12.0, width, 24.0), ACCENT_FILL, 8.0)
+    ui.words(text, length * 0.5, y, Words { size: 13.0, color: ON_ACCENT, bold: true, align: 0.5 })
     ui.canvas.restore()
 }
 
 fn Ui.measure_box(mut ui: Ui, r: house.Rect, area: house.Rect, size: house.Rect, metric: bool) {
     ui.fill(r, ACCENT.fade(0.075))
-    ui.frame(r, PAPER, 4.0)
+    ui.frame(r, ON_ACCENT, 4.0)
     ui.frame(r, ACCENT, 2.2)
     let y = if r.y > area.y + 31.0 { r.y - 17.0 } else { r.y + 23.0 }
     let x = if r.x > area.x + 31.0 { r.x - 17.0 } else { r.x + 24.0 }
@@ -326,7 +326,7 @@ fn room_reading(plan: house.Plan, room: house.Space) -> Reading {
     let metric = plan.metric
     let r = room.bounds
     Reading {
-        title: "${room.title(plan.locale())}    /    ${house.area_text(r.area(), metric)}"
+        title: "${room.title(plan.wording())}    /    ${house.area_text(r.area(), metric)}"
         value: size_text(r, metric)
         note: if room.is_enclosed() || room.kind.is_deck() { "Clear inside    ${size_text(plan.clear_inside(room), metric)}" } else { size_text(r, !metric) }
     }
@@ -355,7 +355,7 @@ fn App.draw_measured(app: App, mut ui: Ui, view: View) {
     let points = app.measure_view.points
     if app.measure_view.ruler {
         if points.len() == 1 {
-            ui.dot(view.at(points[0]), 10.0, PAPER)
+            ui.dot(view.at(points[0]), 10.0, ON_ACCENT)
             ui.dot(view.at(points[0]), 6.0, ACCENT)
         }
         if points.len() == 2 { ui.measure_line(view.at(points[0]), view.at(points[1]), house.short_length(points[0].distance(points[1]), metric), true) }
@@ -373,7 +373,7 @@ fn App.draw_measure_tools(app: App, mut ui: Ui) {
     let v = app.measure_view
     let w = ui.width
     let top = HEADER_HEIGHT - 6.0
-    ui.screen_bar("Measure", .Measure(.Close))
+    ui.screen_title("Measure", .Measure(.Close))
     ui.command(house.rect(290.0, 3.0, 98.0, top), .Measure(.Size), Button { title: "Size", icon: .Some(.Plot), active: !v.ruler && !v.pan })
     ui.command(house.rect(391.0, 3.0, 98.0, top), .Measure(.Ruler), Button { title: if v.ruler && !v.points.is_empty() && !v.pan { "Clear" } else { "Ruler" }, icon: .Some(.Ruler), active: v.ruler && !v.pan })
     ui.command(house.rect(492.0, 3.0, 44.0, top), .Measure(.Pan), Button { icon: .Some(.Hand), active: v.pan, tip: "Pan" })
@@ -386,12 +386,12 @@ fn App.draw_reading(app: App, mut ui: Ui, r: house.Rect) {
     let v = app.measure_view
     let shown = if v.ruler { app.ruler_reading() } else { app.size_reading() }
     let left = ui.width * 0.298
-    ui.fill(r, PAPER)
-    ui.rule(r.x, r.y + 0.5, r.w)
-    ui.words(shown.title, 22.0, r.y + 37.0, Words { size: 16.0, color: ACCENT, bold: true, fit: left - 40.0 })
-    ui.words(shown.value, left, r.y + 24.0, Words { size: 18.0, bold: true, fit: ui.width - left - 160.0 })
-    ui.words(shown.note, left, r.y + 52.0, Words { size: 13.0, color: MUTED, fit: ui.width - left - 160.0 })
-    let option = house.rect(ui.width - 143.0, r.y + 17.0, 130.0, 43.0)
+    ui.fill(r, BACKGROUND)
+    ui.card(house.rect(r.x + 8.0, r.y, r.w - 16.0, r.h - 8.0))
+    ui.words(shown.title, 28.0, r.y + 34.0, Words { size: 16.0, bold: true, fit: left - 46.0 })
+    ui.words(shown.value, left, r.y + 22.0, Words { size: 18.0, bold: true, fit: ui.width - left - 160.0 })
+    ui.words(shown.note, left, r.y + 48.0, Words { size: 13.0, color: MUTED, fit: ui.width - left - 160.0 })
+    let option = house.rect(ui.width - 152.0, r.y + 16.0, 130.0, 37.0)
     if v.ruler { ui.button(option, .Measure(.Snap), Button { title: if v.snap { "Snap on" } else { "Snap off" }, active: v.snap }) }
     else if v.picked is .Land { ui.button(option, .Measure(.Ruler), Button { title: "Ruler", icon: .Some(.Ruler) }) }
     else { ui.button(option, .Measure(.Frame), Button { title: "Zoom to fit", icon: .Some(.Fit) }) }
@@ -413,5 +413,5 @@ fn App.draw_measure(app: App, mut ui: Ui) {
     app.draw_measured(mut ui, view)
     ui.canvas.restore()
     app.draw_reading(mut ui, house.rect(0.0, r.bottom(), ui.width, MEASURE_FOOTER))
-    app.draw_measure_tools(mut ui)
+    ui.command_bar { mut bar => app.draw_measure_tools(mut bar) }
 }

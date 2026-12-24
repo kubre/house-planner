@@ -109,14 +109,18 @@ fn Device.descriptor(shape: light.Shape) -> u64 needs { Objects } {
 }
 
 pub layer light.Graphics.Metal(move d: Device): light.Graphics needs { Objects } {
+    fn is_possible() -> bool { d.compiled != 0 }
+
+    fn is_begun() -> bool { d.compiled != 0 }
+
     fn is_ready() -> bool { d.compiled != 0 && Objects.ask(d.compiled, c"signaledValue") == 1 }
 
     fn event() -> u64 { Objects.ask(d.device, c"newSharedEvent") }
 
-    fn reserve(size: u64, shared: bool) -> light.Store {
-        let handle = Objects.ask_two(d.device, c"newBufferWithLength:options:", size, if shared { 0 } else { PRIVATE_STORE })
+    fn reserve(size: u64, storage: light.Storage) -> light.Store {
+        let handle = Objects.ask_two(d.device, c"newBufferWithLength:options:", size, if storage is .Private { PRIVATE_STORE } else { 0 })
         if handle == 0 { return light.Store {} }
-        light.Store { handle, address: Objects.ask(handle, c"gpuAddress"), contents: if shared { Objects.ask(handle, c"contents") } else { 0 }, size }
+        light.Store { handle, address: Objects.ask(handle, c"gpuAddress"), contents: if storage is .Private { 0 } else { Objects.ask(handle, c"contents") }, size }
     }
 
     fn release(handle: u64) { if handle != 0 { let _ = Objects.ask(handle, c"release") } }

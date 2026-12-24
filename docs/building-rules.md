@@ -1,6 +1,6 @@
 # How the building rules work
 
-Open Rules and search for your city, state or country. "Rules ready" means the app has a rulebook for it. "No rules yet" means we found no readable rulebook, so you type the numbers yourself. In India most states share one rulebook, and cities, hill areas and old towns with their own rules have separate entries. The US has one entry per city. Europe has one entry per country, with separate ones for the German and Austrian states and some cities.
+Open Rules, click the place name and type your city, state or country. Your place appears when the app has a rulebook for it. If it does not appear, try your state or country, or use your own rules. In India most states share one rulebook, and cities, hill areas and old towns have their own.
 
 The app fills in the limits for your road width and plot size, and updates them when either changes. Choosing a place never moves your rooms.
 
@@ -17,6 +17,12 @@ Choose Detached, Semi-detached, Row house or Old town where the rulebook treats 
 | No rules | The lines stay on the plan as guides. |
 
 Rooms can never overlap or leave the plot. If a house already breaks a rule, the app switches from Enforce to Warn by itself. All three modes ignore differences of 20 mm or less.
+
+## Your own rules
+
+"Put in my rules" gives you empty limits: the gap on each side, ground cover, floor area, height, balcony depth, and the smallest bathroom, stairs and car spaces. Leave a field empty and the app does not check it.
+
+Give the set a name to use it again. It then appears in the place search for every plan. "Export" writes a `.rules` file you can send to someone. "Import a file" reads one.
 
 ## How the app counts
 

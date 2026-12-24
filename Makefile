@@ -8,12 +8,15 @@ export BLOOD_WASM_LD ?= $(LLVM)/wasm-ld
 BUNDLE = build/House\ Planner.app/Contents
 STAGE = build/web/stage
 
-.PHONY: all desktop mac run-mac web android
+.PHONY: all desktop mac run-mac web android shaders
 all: build/house-planner
 
 build/house-planner: $(SOURCES)
 	mkdir -p build
 	$(BLOOD) build app.main -o $@
+
+shaders:
+	NDK="$(NDK)" PATH="$(dir $(BLOOD)):$$PATH" sh vulkan/shaders/build.sh
 
 build/icons: $(SOURCES)
 	mkdir -p build
@@ -57,11 +60,10 @@ build/web/index.html: $(SOURCES) build/in.kubre.houseplanner.png
 	mkdir -p $(STAGE)
 	rsync -a --exclude .blood --exclude crew.blood $(PACKAGES) workspace.blood $(STAGE)/
 	cp light/crew.web $(STAGE)/light/crew.blood
+	cp canvas/crew.web $(STAGE)/canvas/crew.blood
 	cd $(STAGE) && $(BLOOD) build web --target wasm32-unknown-unknown --emit cdylib -o ../program.wasm
-	gzip -9 -c build/web/program.wasm | base64 > build/web/program.txt
-	base64 build/in.kubre.houseplanner.png > build/web/icon.txt
-	sed -e '/^WINDOW$$/{r window/web/window.js' -e 'd}' -e '/^HELPERS$$/{r web/helpers.js' -e 'd}' \
-		-e '/^PROGRAM$$/{r build/web/program.txt' -e 'd}' -e '/^ICON$$/{r build/web/icon.txt' -e 'd}' web/index.html > $@
+	$(BLOOD) build webpage.main -o build/web/webpage
+	build/web/webpage web build/web/program.wasm build/in.kubre.houseplanner.png $@
 
 android: build/android/HousePlanner.apk
 
