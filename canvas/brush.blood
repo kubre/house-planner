@@ -35,6 +35,13 @@ fn Brush.paint_strip(mut b: Brush, mut strip: Strip, page: Page, lent: [view Ima
 }
 
 fn Brush.paint_area(mut b: Brush, page: Page, lent: [view Image], lettering: Lettering, area: Box) {
+    let covered = page.covered_part(lent, area)
+    if covered != area && !covered.empty() {
+        for (left, right) in [(area.left, covered.left), (covered.left, covered.right), (covered.right, area.right)] {
+            if right > left { b.paint_area(page, lent, lettering, Box { left, top: area.top, right, bottom: area.bottom }) }
+        }
+        return
+    }
     let first = page.commands.len()
     while first > 0 {
         first -= 1
@@ -43,6 +50,16 @@ fn Brush.paint_area(mut b: Brush, page: Page, lent: [view Image], lettering: Let
     for i in first..page.commands.len() {
         if !page.commands[i].bounds.meet(area).empty() && b.select(page, page.commands[i], area) { b.paint(page, lent, page.commands[i], lettering, i) }
     }
+}
+
+fn Page.covered_part(page: Page, lent: [view Image], area: Box) -> Box {
+    let i = page.commands.len()
+    while i > 0 {
+        i -= 1
+        let part = page.commands[i].bounds.meet(area)
+        if part.width() * 2 > area.width() && part.height() == area.height() && page.commands[i].clip.mask == 0 && page.commands[i].fills(page, lent, part) { return part }
+    }
+    Box {}
 }
 
 fn Command.fills(command: Command, page: Page, lent: [view Image], area: Box) -> bool {
@@ -59,7 +76,7 @@ fn Command.is_outlined(command: Command) -> bool { command.shape is .Letters { s
 
 fn Brush.select(mut b: Brush, page: Page, command: Command, area: Box) -> bool {
     b.matrix = command.matrix
-    b.area = command.clip.area.meet(area)
+    b.area = command.bounds.meet(area)
     b.mask = 0
     if command.clip.mask == 0 || b.area.empty() { return !b.area.empty() }
     let i = b.mask_of(page, command.clip.mask - 1)
