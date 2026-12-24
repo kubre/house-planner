@@ -140,7 +140,7 @@ fn App.house_rows(app: App, mut ui: Ui, mut c: Column, height: f64) {
         let joined = edge.house_gap < house.EPSILON && edge.setback < house.EPSILON
         ui.choices(c.take(height, 5.0), [
             Choice { title: "Separate", action: .Site(.ShareWall(false)), active: !joined }
-            Choice { title: "Shared wall", action: .Site(.ShareWall(true)), icon: .Some(.Link), active: joined, tip: "Set both setbacks to zero. Remove windows where the walls meet." }
+            Choice { title: "Attached", action: .Site(.ShareWall(true)), icon: .Some(.Link), active: joined, tip: "Their house stands against yours, as in a row house. Remove windows where the walls meet." }
         ])
     }
     app.site_row(mut ui, c.take(height, 5.0), .HouseGap)

@@ -119,10 +119,14 @@ fn App.exterior_styles(app: App, mut ui: Ui, mut c: Column) {
     let page = app.look_page() ?? return
     app.look_tabs(mut ui, mut c, page)
     if page == .Border {
-        let walled = app.design.plan.plot.is_walled()
-        ui.button(c.take(37.0, 9.0), .Model(.PlotWall), Button { title: "Lot wall and gate", icon: .Some(if walled { .Check } else { .Add }), active: walled })
+        app.lot_wall_button(mut ui, c.take(37.0, 9.0))
     }
     app.look_choices(mut ui, mut c, page)
+}
+
+fn App.lot_wall_button(app: App, mut ui: Ui, r: house.Rect) {
+    let walled = app.design.plan.plot.is_walled()
+    ui.button(r, .Model(.PlotWall), Button { title: if app.design.plan.wording() == .Indian { "Compound wall and gate" } else { "Lot wall and gate" }, icon: .Some(if walled { .Check } else { .Add }), active: walled })
 }
 
 fn App.plant(mut app: App, style: house.GardenStyle) {

@@ -64,8 +64,9 @@ pub fn Plot.road_approach(p: Plot, road: Side) -> Option<RoadApproach> {
 
 pub fn Plot.neighbour_house(p: Plot, side: Side, length: f64) -> Rect {
     let gap = p.neighbour_distance(side)
-    let end = if gap > EPSILON { (length * 0.1).min(3.0) } else { 0.0 }
-    rect(end, -gap - 18.0, length - end * 2.0, 18.0)
+    let end = (length * 0.1).min(3.0)
+    let (from, to) = if gap > EPSILON { (end, length - end) } else { (p.setback(side.previous()), length - p.setback(side.next())) }
+    rect(from, -gap - 18.0, to - from, 18.0)
 }
 
 pub struct Yard {

@@ -322,7 +322,10 @@ pub fn Plot.move_road(mut p: Plot, from: Side, to: Side) {
     } else {
         p.edges[from.index()].surrounding = .OpenLand
     }
-    if p.main_road == from { p.main_road = to }
+    if p.main_road == from {
+        p.main_road = to
+        p.move_gate(from, to)
+    }
 }
 
 pub fn Plot.share_flat_wall(mut p: Plot, side: Side, shared: bool) {

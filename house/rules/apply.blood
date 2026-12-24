@@ -90,6 +90,7 @@ pub fn choose_place(mut plan: house.Plan, place: Option<Place>) {
         plan.metric = plan.locale().uses_metres()
         if plan.spaces.is_empty() {
             plan.requirements.ground = plan.locale().usual_ground()
+            if plan.plot.is_walled() == before.has_lot_walls() { plan.plot.set_walled(plan.locale().has_lot_walls()) }
             if plan.appearance.cladding == before.usual_cladding() { plan.appearance.cladding = plan.locale().usual_cladding() }
         }
     }

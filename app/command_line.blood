@@ -31,7 +31,7 @@ fn Command.named(word: str) -> Command fails { Refusal } {
 fn Command.help(command: Command) -> CommandHelp {
     match command {
         .New => CommandHelp { usage: "FILE [--lot WIDTHxDEPTH] [--place CITY] [--bedrooms N] [--floors N] [--ground rooms|parking|garden|parking-and-garden] [--with garage,dining,office,balcony] [--layout 1-6] [--name NAME] [--empty]", detail: "Design a house on a new lot and save it" }
-        .Land => CommandHelp { usage: "FILE [--lot WIDTHxDEPTH] [--place CITY] [--front GAP] [--back GAP] [--left GAP] [--right GAP] [--rules follow|warn|off]", detail: "Change the lot, the city rules or the open space around the house" }
+        .Land => CommandHelp { usage: "FILE [--lot WIDTHxDEPTH] [--place CITY] [--front GAP] [--back GAP] [--left GAP] [--right GAP] [--rules follow|warn|off] [--walls on|off]", detail: "Change the lot, the city rules, the open space around the house or the wall and gate around the lot" }
         .Show => CommandHelp { usage: "FILE", detail: "List every room with its position, size, doors and windows" }
         .Check => CommandHelp { usage: "FILE", detail: "List what is wrong with the plan" }
         .Fix => CommandHelp { usage: "FILE", detail: "Repair what can be repaired without your choice" }

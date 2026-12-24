@@ -95,6 +95,7 @@ pub fn App.site(mut app: App, action: SiteAction) {
             app.change_roads(plot, false)
         }
         .MainRoad => {
+            plot.move_gate(plot.main_road, view.side)
             plot.main_road = view.side
             plot.edges[view.side.index()].surrounding = .Road
             app.change_roads(plot, true)

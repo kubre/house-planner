@@ -2,6 +2,14 @@ namespace house
 
 pub fn Plot.is_walled(p: Plot) -> bool { p.edges.all { edge => edge.fence != .None } }
 
+pub fn Locale.has_lot_walls(locale: Locale) -> bool { locale == .India }
+
+pub fn Plot.move_gate(mut p: Plot, from: Side, to: Side) {
+    if p.edge(from).fence != .EntryGate || p.edge(to).fence != .BoundaryWall { return }
+    p.edges[from.index()].fence = .BoundaryWall
+    p.edges[to.index()].fence = .EntryGate
+}
+
 pub fn Plot.set_walled(mut p: Plot, walled: bool) {
     for side in SIDES {
         let before = p.edges[side.index()].fence

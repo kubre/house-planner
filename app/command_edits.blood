@@ -223,6 +223,10 @@ fn Request.with_land(r: Request, plan: house.Plan) -> Outcome fails { Refusal } 
             _ => fail refused("The rules are follow, warn or off, not $text.")
         }
     }
+    if r.option("walls") is .Some(text) {
+        if text != "on" && text != "off" { fail refused("The walls are on or off, not $text.") }
+        next.plot.set_walled(text == "on")
+    }
     let plot = next.plot
     if r.option("lot") is .Some(text) {
         let size = entered_size(text, next.metric)?

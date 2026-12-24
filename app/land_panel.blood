@@ -149,4 +149,5 @@ pub fn App.land_page(app: App, mut ui: Ui, mut c: Column) {
         c.skip(12.0)
         app.notch_fields(mut ui, c.take(38.0, 12.0))
     }
+    app.lot_wall_button(mut ui, c.take(37.0))
 }

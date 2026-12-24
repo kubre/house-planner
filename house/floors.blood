@@ -17,6 +17,7 @@ pub fn Plan.empty(place: i32 = AMERICAN_RULES) -> Plan {
     p.plot.place = place
     let locale = p.locale()
     p.appearance.cladding = locale.usual_cladding()
+    p.plot.set_walled(locale.has_lot_walls())
     if locale == .India { return p }
     p.metric = locale.uses_metres()
     let lot = if p.metric { Size { width: 20.0 / METRES_PER_FOOT, depth: 30.0 / METRES_PER_FOOT } } else { Size { width: 60.0, depth: 125.0 } }
