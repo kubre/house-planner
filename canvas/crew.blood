@@ -12,17 +12,32 @@ fn return_brush(brushes: std.sync.Mutex<Vec<Brush>>, move brush: Brush) {
     brushes.with({ mut idle => if std.mem.take(mut kept) is .Some(b) { idle.push(b) } })
 }
 
-fn Surface.paint_strips(mut s: Surface, page: Page, lent: [view Image]) needs { std.tasks.Tasks } {
+fn take_strip(strips: std.sync.Mutex<Vec<Strip>>, at: u64) -> Strip { strips.with({ mut all => std.mem.replace(mut all[at], Strip {}) }) }
+
+fn return_strip(strips: std.sync.Mutex<Vec<Strip>>, at: u64, move strip: Strip) {
+    let kept: Option<Strip> = .Some(move strip)
+    strips.with({ mut all => if std.mem.take(mut kept) is .Some(s) { all[at] = s } })
+}
+
+fn Surface.paint_strips(mut s: Surface, page: Page, lent: [view Image], mut pixels: [u32], stride: u64, due: Box) needs { std.tasks.Tasks } {
     let width = s.width
     let column = s.column
     let lettering = s.lettering
+    let count = s.strips.len()
     let brushes = std.sync.Mutex.new(std.mem.take(mut s.brushes))
-    share_out(mut s.strips[..], 1) { _, mut strips =>
-        if strips[0].dirty != 0 {
-            let brush = take_brush(brushes)
-            brush.paint_strip(mut strips[0], page, lent, lettering, width, column)
-            return_brush(brushes, move brush)
+    let strips = std.sync.Mutex.new(std.mem.take(mut s.strips))
+    share_out(mut pixels[..], stride * STRIP_ROWS) { i, mut rows =>
+        if i < count {
+            let strip = take_strip(strips, i)
+            if strip.dirty != 0 {
+                let brush = take_brush(brushes)
+                brush.paint_strip(mut strip, page, lent, lettering, width, column)
+                return_brush(brushes, move brush)
+            }
+            strip.copy_to(mut rows, stride, width, due)
+            return_strip(strips, i, move strip)
         }
     }
+    s.strips = std.sync.Mutex.into_inner(move strips)
     s.brushes = std.sync.Mutex.into_inner(move brushes)
 }

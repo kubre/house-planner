@@ -5,8 +5,8 @@ const STRIP_ROWS: u64 = 64
 const COLUMNS: u64 = 64
 
 struct Strip {
-    top: i32
-    pixels: Vec<u32>
+    top: i32 = 0
+    pixels: Vec<u32> = []
     dirty: u64 = 0
 }
 
@@ -166,9 +166,10 @@ fn Surface.prepare(mut s: Surface, page: Page) -> Box {
     changed
 }
 
-pub fn Surface.paint(mut s: Surface, page: Page, lent: [view Image]) -> Box needs { std.tasks.Tasks } {
+pub fn Surface.paint(mut s: Surface, page: Page, lent: [view Image], mut pixels: [u32], stride: u64, stale: Box) -> Box needs { std.tasks.Tasks } {
     let changed = s.prepare(page)
-    if !changed.empty() { s.paint_strips(page, lent) }
+    let due = changed.around(stale).meet(s.whole())
+    if !due.empty() { s.paint_strips(page, lent, mut pixels, stride, due) }
     changed
 }
 
@@ -184,18 +185,11 @@ pub fn Surface.image(s: Surface) -> Image {
     Image { width: s.width, height: s.height, pixels }
 }
 
-pub fn Surface.copy_to(s: Surface, mut pixels: [u32], stride: u64, area: Box) needs { std.tasks.Tasks } {
-    let seen = area.meet(s.whole())
-    if seen.empty() { return }
-    let left = seen.left.to_u64()
-    let count = seen.width().to_u64()
-    share_out(mut pixels[..], stride * STRIP_ROWS) { i, mut rows =>
-        if i < s.strips.len() {
-            let strip = s.strips[i]
-            for y in std.num.max(seen.top, strip.top)..std.num.min(seen.bottom, strip.top + STRIP) {
-                let row = (y - strip.top).to_u64()
-                std.slice.copy_from(mut rows[row * stride + left..row * stride + left + count], strip.pixels[row * s.width + left..row * s.width + left + count])
-            }
-        }
+fn Strip.copy_to(strip: Strip, mut rows: [u32], stride: u64, width: u64, due: Box) {
+    let left = due.left.to_u64()
+    let count = due.width().to_u64()
+    for y in std.num.max(due.top, strip.top)..std.num.min(due.bottom, strip.top + STRIP) {
+        let row = (y - strip.top).to_u64()
+        std.slice.copy_from(mut rows[row * stride + left..row * stride + left + count], strip.pixels[row * width + left..row * width + left + count])
     }
 }

@@ -83,6 +83,12 @@ fn Box.meet(a: Box, b: Box) -> Box {
     Box { left, top, right: std.num.max(std.num.min(a.right, b.right), left), bottom: std.num.max(std.num.min(a.bottom, b.bottom), top) }
 }
 
+fn Box.around(a: Box, b: Box) -> Box {
+    if a.empty() { return b }
+    if b.empty() { return a }
+    Box { left: std.num.min(a.left, b.left), top: std.num.min(a.top, b.top), right: std.num.max(a.right, b.right), bottom: std.num.max(a.bottom, b.bottom) }
+}
+
 pub fn Box.empty(b: Box) -> bool { b.right <= b.left || b.bottom <= b.top }
 pub fn Box.width(b: Box) -> i32 { b.right - b.left }
 pub fn Box.height(b: Box) -> i32 { b.bottom - b.top }
