@@ -6,7 +6,7 @@ It has building rules for India, 28 US cities and 20 European countries. It warn
 
 ![A two-story house with blue siding and a garage in the 3D view](docs/screenshots/exterior.jpg)
 
-It runs on Linux, macOS, Android and in a browser. The browser version is one file of about 2 MB that works offline, and the Android package is under 3 MB. It is written in [Blood](https://blood-lang.org) with no libraries. The 2D drawing, the ray tracer, the PDF writer and the window code are all in this repository. The only other code is the shaders for graphics chips, a little JavaScript for the browser and one Java class for Android.
+It runs on Linux, macOS, Android and in a browser. The browser version is one file of about 2.4 MB that works offline, and the Android package is about 3 MB. It is written in [Blood](https://blood-lang.org) with no libraries. The 2D drawing, the ray tracer, the PDF writer and the window code are all in this repository. The only other code is the shaders for graphics chips, a little JavaScript for the browser and one Java class for Android.
 
 ## Draw the plan
 
