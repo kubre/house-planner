@@ -244,8 +244,9 @@ pub fn Planner.develop(mut p: Planner, event: window.Event, mut w: window.Window
     }
     if p.app.walk_view.moving && p.app.light_picture.waits { return }
     if view is .None { return }
+    let was_late = p.app.light_picture.late
     let progress = p.app.light_picture.advance(PICTURE_TURN, w.time)
-    if progress.fresh { w.redraw() }
+    if progress.fresh || p.app.light_picture.late != was_late { w.redraw() }
     if !progress.done || !p.app.samples.is_done() { w.wake_after(progress.pause.to_f64() / 1000.0) }
 }
 

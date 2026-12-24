@@ -27,6 +27,8 @@ struct ShownPicture {
     plan: house.Plan
 }
 
+const LATE: f64 = 0.5
+
 struct Awaited { plan: house.Plan, view: PictureView, since: f64 }
 
 pub struct LightPicture {
@@ -42,6 +44,8 @@ pub struct LightPicture {
     steady: bool = false
     waits: bool = false
     awaited: Option<Awaited> = .None
+    outdated_since: Option<f64> = .None
+    pub late: bool = false
     pub ready_since: f64 = 0.0
     pub count: u64 = 0
     pub done: bool = true
@@ -92,6 +96,11 @@ pub fn LightPicture.rest_before(mut p: LightPicture, plan: house.Plan, view: Pic
 
 pub fn LightPicture.show(mut p: LightPicture, plan: house.Plan, view: PictureView, scale: f64) {
     if !p.is_ready(view) && p.before.is_ready(view) && (view.picture.scope is .Above { .. } || same_house(p.before.plan, plan)) { std.mem.swap(mut p.shown, mut p.before) }
+    if !(view.picture.scope is .Above { .. }) {
+        let from_plan = p.awaited is .Some(_) || (p.view is .Some(last) && last.picture.scope is .Above { .. })
+        if from_plan && p.is_ready(view) && !same_house(p.shown.plan, plan) { p.shown.image = canvas.Image {} }
+        p.awaited = .None
+    }
     let suits = if p.modelled is .Some(m) { same_house(m.plan, plan) && m.model.suits(plan, view.picture, view.camera) } else { false }
     if suits && p.view == .Some(view) && p.scale == scale { return }
     let unwanted = p.modelled is .Some(m) && !is_same_kind(m.model.picture.scope, view.picture.scope)
@@ -159,6 +168,8 @@ pub fn LightPicture.advance(mut p: LightPicture, budget: f32, time: f64) -> ligh
         p.shown.view = p.renderer.picture_view()
         p.shown.scope = view.picture.scope
     }
+    p.outdated_since = if p.drawn { .None } else { .Some(p.outdated_since ?? time) }
+    p.late = p.outdated_since is .Some(since) && time - since > LATE
     progress
 }
 
@@ -210,7 +221,14 @@ fn Ui.draw_shown(mut ui: Ui, p: ShownPicture, view: PictureView, opacity: f64 = 
 }
 
 pub fn Ui.draw_light(mut ui: Ui, p: LightPicture, view: PictureView) {
-    if p.is_ready(view) { return ui.draw_shown(p.shown, view) }
+    if p.is_ready(view) {
+        ui.draw_shown(p.shown, view)
+        if p.late {
+            ui.fill(house.Rect.around(view.area.center(), 110.0, 34.0), LABEL_FIELD, 17.0)
+            ui.words("Updating…", view.area.mid_x(), view.area.mid_y(), Words { size: 14.0, bold: true, align: 0.5 })
+        }
+        return
+    }
     if view.picture.scope is .Above { .. } { return }
     ui.words("Loading 3D…", view.area.mid_x(), view.area.mid_y(), Words { size: 16.0, color: MUTED, bold: true, align: 0.5 })
 }
