@@ -3,7 +3,7 @@ namespace window
 fn Wayland.on_window(w: Wayland) -> bool { w.pointer_surface == w.surface }
 
 fn Wayland.show_cursor(mut w: Wayland) {
-    if w.shape == 0 { return }
+    if w.shape == 0 || w.pointer_surface == 0 { return }
     let shape: u32 = if !w.on_window() { w.border_shape() } else {
         match w.cursor {
             .Arrow => 1
@@ -56,7 +56,7 @@ fn Wayland.handle_pointer(mut w: Wayland, event: u32) {
             w.pressed_button = button
             w.pressed_x = w.x
             w.pressed_y = w.y
-            if w.on_window() { w.events.push(.PointerPressed { x: w.x, y: w.y, button, clicks: w.clicks }) } else if button == .Left { w.press_title_bar(w.clicks) }
+            if w.on_window() { w.events.push(.PointerPressed { x: w.x, y: w.y, button, clicks: w.clicks }) } else if button == .Left { w.send(w.toplevel, TOPLEVEL_RESIZE, [w.globals.seat, w.serial, w.border_edges()]) }
         }
         POINTER_AXIS => if !w.wheel_steps {
             if w.word(1) == 0 { w.wheel_up -= w.fixed(2) / 10.0 } else { w.wheel_right += w.fixed(2) / 10.0 }

@@ -4,6 +4,9 @@ const BEFORE_WAITING: u64 = 32
 const NEVER: f64 = 1e10
 const LIGHT_APPEARANCE: str = "NSAppearanceNameAqua"
 const DARK_APPEARANCE: str = "NSAppearanceNameDarkAqua"
+const WINDOW_STYLE: u64 = 0x800f
+const FULL_SCREEN: u64 = 0x4000
+const BUTTON_GAP: f64 = 6.0
 
 fn Cocoa.application() -> u64 needs { Cocoa } { Cocoa.ask(Cocoa.class(c"NSApplication"), c"sharedApplication") }
 
@@ -45,7 +48,9 @@ fn open_screen(options: Options, view: u64) -> Screen needs { Cocoa } {
     let display = Cocoa.ask(Cocoa.class(c"NSScreen"), c"mainScreen")
     let usable = Cocoa.rectangle(display, Cocoa.selector(c"visibleFrame"))
     let size = Rectangle { width: std.f64.min(options.width, usable.width - 46.0), height: std.f64.min(options.height, usable.height - 65.0) }
-    let window = Cocoa.send_window(Cocoa.ask(Cocoa.class(c"NSWindow"), c"alloc"), Cocoa.selector(c"initWithContentRect:styleMask:backing:defer:"), size, 15, 2, false)
+    let window = Cocoa.send_window(Cocoa.ask(Cocoa.class(c"NSWindow"), c"alloc"), Cocoa.selector(c"initWithContentRect:styleMask:backing:defer:"), size, WINDOW_STYLE, 2, false)
+    Cocoa.tell(window, c"setTitlebarAppearsTransparent:", 1)
+    Cocoa.tell(window, c"setTitleVisibility:", 1)
     Cocoa.tell(window, c"setReleasedWhenClosed:", 0)
     Cocoa.tell(window, c"setTabbingMode:", 2)
     Cocoa.tell(window, c"setTitle:", Cocoa.text(options.title))
@@ -116,16 +121,48 @@ struct Session {
     window: Window
     ticking: bool = false
     appearance: u64 = 0
+    bar: f64 = 0.0
+    start: f64 = 0.0
     closed: bool = false
 }
 
+fn Session.place_buttons(mut s: Session) needs { Cocoa } {
+    let window = s.screen.window
+    let start = 0.0
+    if s.bar > 0.0 && Cocoa.ask(window, c"styleMask") & FULL_SCREEN == 0 {
+        let frame = Cocoa.selector(c"frame")
+        let buttons = [Cocoa.ask_for(window, c"standardWindowButton:", kind) for kind in 0..3u64]
+        let first = Cocoa.rectangle(buttons[0], frame)
+        let last = Cocoa.rectangle(buttons[2], frame)
+        let edge = ((s.bar - first.height) * 0.5).floor()
+        start = edge + last.x - first.x + last.width + BUTTON_GAP
+        let bar = Cocoa.ask(Cocoa.ask(buttons[0], c"superview"), c"superview")
+        let place = Cocoa.rectangle(bar, frame)
+        if first.x != edge || first.y != edge || place.height != s.bar {
+            Cocoa.send_area(bar, Cocoa.selector(c"setFrame:"), Rectangle { x: place.x, y: place.y + place.height - s.bar, width: place.width, height: s.bar }, 0)
+            for button in buttons {
+                let shift = Cocoa.rectangle(button, frame).x - first.x
+                Cocoa.send_place(button, Cocoa.selector(c"setFrameOrigin:"), Place { x: edge + shift, y: edge })
+            }
+        }
+    }
+    s.start = start
+}
+
+fn double_click_action() -> str needs { Cocoa, Kernel } {
+    Cocoa.string(Cocoa.ask_for(Cocoa.ask(Cocoa.class(c"NSUserDefaults"), c"standardUserDefaults"), c"stringForKey:", Cocoa.text("AppleActionOnDoubleClick")))
+}
+
 fn Session.measure(mut s: Session) -> bool needs { Cocoa } {
+    s.place_buttons()
     let bounds = Cocoa.rectangle(s.view, Cocoa.selector(c"bounds"))
     let scale = Cocoa.number(s.screen.window, Cocoa.selector(c"backingScaleFactor"))
-    if s.window.width == bounds.width && s.window.height == bounds.height && s.window.scale == scale { return false }
+    let bar: Option<TitleBar> = .Some(TitleBar { start: s.start })
+    if s.window.width == bounds.width && s.window.height == bounds.height && s.window.scale == scale && s.window.title_bar == bar { return false }
     s.window.width = bounds.width
     s.window.height = bounds.height
     s.window.scale = scale
+    s.window.title_bar = bar
     s.window.redraw()
     std.hot.with_box_mut<Inbox, ()>(s.inbox) { mut inbox => inbox.frame_due = false }
     true
@@ -158,6 +195,7 @@ fn Session.answer(mut s: Session, request: Request) needs { Cocoa, ViewCallbacks
             Cocoa.tell(s.screen.window, c"invalidateCursorRectsForView:", s.view)
         }
         .SetBar(bar) => {
+            s.bar = bar.height
             let look = Cocoa.ask_for(Cocoa.class(c"NSAppearance"), c"appearanceNamed:", Cocoa.text(if bar.dark { DARK_APPEARANCE } else { LIGHT_APPEARANCE }))
             Cocoa.tell(s.screen.window, c"setAppearance:", look)
         }
@@ -170,6 +208,16 @@ fn Session.answer(mut s: Session, request: Request) needs { Cocoa, ViewCallbacks
         .TakeText(place) => {
             std.hot.with_box_mut<Inbox, ()>(s.inbox) { mut inbox => { inbox.text = place; inbox.composing = 0 } }
             if place is .None { Cocoa.tell(Cocoa.ask(s.view, c"inputContext"), c"discardMarkedText", 0) }
+        }
+        .Move => {
+            let press = std.hot.with_box_mut<Inbox, u64>(s.inbox) { mut inbox => inbox.press }
+            if press != 0 { Cocoa.tell(s.screen.window, c"performWindowDragWithEvent:", press) }
+        }
+        .Minimize => Cocoa.tell(s.screen.window, c"performMiniaturize:", 0)
+        .Maximize => match double_click_action() {
+            "None" => ()
+            "Minimize" => Cocoa.tell(s.screen.window, c"performMiniaturize:", 0)
+            _ => Cocoa.tell(s.screen.window, c"performZoom:", 0)
         }
         .Close => s.closed = true
     }

@@ -8,6 +8,7 @@ pub fn App.press(mut app: App, at: house.Point, button: window.Button, twice: bo
     app.pointer = .Some(at)
     if app.drag is .Some(_) { return }
     let target = app.target_at(at)
+    if target is .Some(t) && t.action is .Window(action) { return app.window_request = .Some(action) }
     if app.entry is .Some(entry) && target is .Some(t) && t.action == .Type(entry.field) { return }
     if !app.finish_entry() { return }
     if app.site_view.dial && target is .None {
@@ -15,6 +16,7 @@ pub fn App.press(mut app: App, at: house.Point, button: window.Button, twice: bo
         return
     }
     if target is .Some(t) { return app.press_target(t, at) }
+    if app.title_bar is .Some(_) && at.y < HEADER_HEIGHT && button == .Left && !app.export_view.open { return app.window_request = .Some(if twice { .Maximize } else { .Move }) }
     if app.question is .Some(_) { return app.cancel() }
     if app.export_view.open { return app.export_view.open = false }
     app.press_screen(at, button, twice)

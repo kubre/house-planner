@@ -93,7 +93,7 @@ fn App.export_rows(app: App) -> [ExportRow; 5] {
 
 fn App.draw_export_menu(app: App, mut ui: Ui) {
     let rows = app.export_rows()
-    let r = house.rect(ui.width - 319.0, HEADER_HEIGHT + 6.0, 311.0, 49.0 + rows.len().to_f64() * 59.0)
+    let r = house.rect(ui.width - ui.bar_end - 319.0, HEADER_HEIGHT + 6.0, 311.0, 49.0 + rows.len().to_f64() * 59.0)
     ui.targets.clear()
     ui.card(r)
     ui.words("Drawings and files", r.x + 18.0, r.y + 23.0, Words { size: 15.0, bold: true })

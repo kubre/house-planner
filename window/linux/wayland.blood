@@ -92,7 +92,8 @@ struct Wayland {
     commit_due: bool = false
     frame_due: bool = false
     maximized: bool = false
-    frame: TitleBar = TitleBar {}
+    filled: bool = false
+    border: Border = Border {}
 
     sheets: Vec<Sheet> = []
     front: Option<u64> = .None
@@ -246,8 +247,9 @@ fn Wayland.handle(mut w: Wayland, object: u32, event: u32) needs { Kernel } {
             TOPLEVEL_CONFIGURE => {
                 w.asked_width = w.number(0)
                 w.asked_height = w.number(1)
-                w.maximized = false
-                for i in 0..w.word(2).to_u64() / 4 { if w.word(3 + i) == STATE_MAXIMIZED { w.maximized = true } }
+                let states = [w.word(3 + i) for i in 0..w.word(2).to_u64() / 4]
+                w.maximized = states.contains(STATE_MAXIMIZED)
+                w.filled = w.maximized || states.any({ state => state == STATE_FULLSCREEN || (state >= STATE_TILED_LEFT && state <= STATE_TILED_BOTTOM) })
             }
             TOPLEVEL_CLOSE => w.events.push(.CloseRequested)
             TOPLEVEL_BOUNDS => {
@@ -286,7 +288,7 @@ fn Wayland.handle(mut w: Wayland, object: u32, event: u32) needs { Kernel } {
             _ => ()
         }
         .TextInput => w.handle_text_input(event)
-        .Decoration => w.frame.own = w.word(0) != SERVER_SIDE
+        .Decoration => w.border.own = w.word(0) != SERVER_SIDE
         .Exported => w.exported = w.text(0)
         .FrameClock => w.frame_due = false
         .Buffer(slot) => w.sheets[slot].busy = false
@@ -344,26 +346,23 @@ fn Wayland.open_window(mut w: Wayland, options: Options) needs { Kernel } {
     if w.globals.decorations != 0 {
         let decoration = w.create(.Decoration)
         w.send(w.globals.decorations, DECORATIONS_GET, [decoration, w.toplevel])
-        w.send(decoration, DECORATION_SET_MODE, [SERVER_SIDE])
-    } else { w.frame.own = true }
+        w.send(decoration, DECORATION_SET_MODE, [CLIENT_SIDE])
+    }
+    w.border.own = true
     if options.icon.len() > 0 && w.globals.icons != 0 { w.set_icon(options.icon) }
     if w.globals.exporter != 0 {
         let exported = w.create(.Exported)
         w.send(w.globals.exporter, EXPORTER_EXPORT, [exported, w.surface])
     }
-    w.set_minimum(options)
+    w.send(w.toplevel, TOPLEVEL_SET_MINIMUM, [options.minimum_width.to_u32(), options.minimum_height.to_u32()])
     w.send(w.surface, SURFACE_COMMIT, [])
-}
-
-fn Wayland.set_minimum(mut w: Wayland, options: Options) {
-    w.send(w.toplevel, TOPLEVEL_SET_MINIMUM, [options.minimum_width.to_u32(), options.minimum_height.to_u32() + w.frame.height().to_u32()])
 }
 
 fn Wayland.configure(mut w: Wayland, serial: u32) {
     w.send(w.shell_surface, SHELL_SURFACE_ACKNOWLEDGE, [serial])
     if w.asked_width > 0 && w.asked_height > 0 {
         w.width = w.asked_width
-        w.height = std.num.max(w.asked_height - w.frame.height(), 1)
+        w.height = w.asked_height
     } else if !w.configured && w.limit_width > 0 {
         w.width = std.num.min(w.width, w.limit_width - 46)
         w.height = std.num.min(w.height, w.limit_height - 65)

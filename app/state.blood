@@ -253,6 +253,8 @@ pub struct App {
     pub session_due: Option<f64> = .None
     pub kept: bool = false
     pub opening: Option<OpenedFile> = .None
+    pub title_bar: Option<window.TitleBar> = .None
+    pub window_request: Option<WindowAction> = .None
     pub own_rules: OwnRules = OwnRules {}
     pub settings_view: SettingsView = SettingsView {}
     pub size: f64 = 1.0

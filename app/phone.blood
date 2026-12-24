@@ -286,8 +286,13 @@ fn Ui.turned_icon(mut ui: Ui, icon: Icon, at: house.Point, color: Tint, size: f6
 fn App.draw_phone_tabs(app: App, mut ui: Ui, layout: PhoneLayout) {
     let r = layout.tabs
     if r.is_empty() { return }
-    ui.fill(r, BACKGROUND)
-    if layout.wide { ui.line(house.point(r.right() - 0.5, r.y), house.point(r.right() - 0.5, r.bottom()), EDGE) } else { ui.rule(r.x, r.y + 0.5, r.w) }
+    if layout.wide {
+        ui.fill(house.rect(0.0, 0.0, r.right(), ui.height), BACKGROUND)
+        ui.line(house.point(r.right() - 0.5, 0.0), house.point(r.right() - 0.5, ui.height), EDGE)
+    } else {
+        ui.fill(house.rect(0.0, r.y, ui.width, ui.height - r.y), BACKGROUND)
+        ui.rule(0.0, r.y + 0.5, ui.width)
+    }
     let flat = app.design.plan.plot.is_flat()
     let tabs = [
         Choice { title: if flat { "Shape" } else { "Land" }, icon: .Some(.Land), action: .ShowPage(.Land), active: app.screen is .Plan && app.page != .Rooms }
@@ -408,7 +413,6 @@ pub fn App.draw_phone(mut app: App, mut ui: Ui) {
     app.phone.body = house.Rect {}
     app.phone.handle = house.Rect {}
     ui.fill(house.rect(0.0, 0.0, ui.width, ui.height), BACKGROUND)
-    if !(app.screen is .Walk) { ui.fill(layout.safe, BACKGROUND) }
     match app.screen {
         .Walk => {
             app.draw_phone_walk(mut ui, layout)
@@ -417,7 +421,9 @@ pub fn App.draw_phone(mut app: App, mut ui: Ui) {
         .Plans | .Places | .Details => app.draw_phone_page(mut ui, layout)
         _ => {
             app.draw_phone_workspace(mut ui, layout, dock)
-            ui.on_bar(layout.header.bottom()) { mut bar => app.draw_phone_header(mut bar, layout.header) }
+            let left = if layout.wide { layout.header.x } else { 0.0 }
+            ui.on_bar(house.rect(left, 0.0, ui.width - left, layout.header.bottom())) { mut bar => app.draw_phone_header(mut bar, layout.header) }
+            if layout.wide { ui.line(house.point(left + 0.5, 0.0), house.point(left + 0.5, ui.height), EDGE) }
             app.draw_phone_tabs(mut ui, layout)
         }
     }
@@ -427,7 +433,6 @@ pub fn App.draw_phone(mut app: App, mut ui: Ui) {
     app.draw_drag_problem(mut ui)
     if app.entry is .Some(entry) { app.draw_phone_keys(mut ui, layout, entry) }
     if app.question is .Some(question) { app.draw_phone_question(mut ui, layout, question) }
-    if layout.safe.bottom() < ui.height { ui.fill(house.rect(0.0, layout.safe.bottom(), ui.width, ui.height - layout.safe.bottom()), BACKGROUND) }
 }
 
 fn App.draw_phone_workspace(mut app: App, mut ui: Ui, layout: PhoneLayout, dock: Dock) {
@@ -439,9 +444,10 @@ fn App.draw_phone_workspace(mut app: App, mut ui: Ui, layout: PhoneLayout, dock:
         _ => app.draw_phone_plan(mut ui, layout)
     }
     if layout.panel.is_empty() { return }
-    ui.fill(layout.panel, SURFACE)
+    let left = if layout.wide { layout.panel.x } else { 0.0 }
+    ui.fill(house.rect(left, layout.panel.y, ui.width - left, ui.height - layout.panel.y), SURFACE)
     ui.target(layout.panel, phone(.Nothing))
-    if layout.wide { ui.line(house.point(layout.panel.x + 0.5, layout.safe.y), house.point(layout.panel.x + 0.5, layout.panel.bottom()), EDGE) } else { ui.rule(layout.panel.x, layout.panel.y + 0.5, layout.panel.w) }
+    if !layout.wide { ui.rule(0.0, layout.panel.y + 0.5, ui.width) }
     if app.phone.sheet.covers() || app.homes_view.picker is .Some(_) { return }
     if app.trace.editing && app.screen is .Plan { return app.trace_panel(mut ui,layout.panel) }
     app.draw_dock(mut ui, layout, dock)

@@ -34,14 +34,22 @@ fn Activity.insets(a: Activity, scale: f64) -> Insets needs { Kernel, JavaCall, 
     let j = a.java()
     let bars = j.ask(a.decor(), "getRootWindowInsets", "()Landroid/view/WindowInsets;", [])
     if bars == 0 { return Insets {} }
-    let sides = [(j.number(bars, "getSystemWindowInset$side", "()I", []) ?? 0).to_f64() / scale for side in ["Left", "Top", "Right", "Bottom"]]
+    let camera = j.ask(bars, "getDisplayCutout", "()Landroid/view/DisplayCutout;", [])
+    let sides = [
+        std.num.max(j.number(bars, "getSystemWindowInset$side", "()I", []) ?? 0, if camera == 0 { 0 } else { j.number(camera, "getSafeInset$side", "()I", []) ?? 0 }).to_f64() / scale
+        for side in ["Left", "Top", "Right", "Bottom"]
+    ]
     Insets { left: sides[0], top: sides[1], right: sides[2], bottom: sides[3] }
 }
 
-const DARK_BAR_ICONS: u64 = 0x2010
+const LIGHT_STATUS_BAR: u64 = 0x2000
+const LIGHT_NAVIGATION_BAR: u64 = 0x10
+const FULL_SCREEN_FLAG: u64 = 0x400
 
-fn Activity.set_bar(a: Activity, bar: Bar) needs { Kernel, JavaCall, std.Unsafe } {
-    let _ = a.java().number(a.decor(), "setSystemUiVisibility", "(I)V", [if bar.dark { 0 } else { DARK_BAR_ICONS }])
+fn Activity.set_bar(a: Activity, bar: Bar, wide: bool) needs { Kernel, JavaCall, std.Unsafe } {
+    let j = a.java()
+    let _ = j.number(a.decor(), "setSystemUiVisibility", "(I)V", [(if bar.dark { 0 } else { LIGHT_STATUS_BAR }) | (if bar.foot_dark { 0 } else { LIGHT_NAVIGATION_BAR })])
+    let _ = j.number(j.ask(a.object(), "getWindow", "()Landroid/view/Window;", []), if wide { "addFlags" } else { "clearFlags" }, "(I)V", [FULL_SCREEN_FLAG])
 }
 
 fn Activity.vibrate(a: Activity, pulse: Pulse) needs { Kernel, JavaCall, std.Unsafe } {

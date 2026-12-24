@@ -100,7 +100,11 @@ pub enum FloorAction {
 pub enum Screen { Plan, Model, Walk, Measure, Details, Sheets, Review, Plans, Places, Ideas, Site, Exterior, Interiors, Interior(i32), Settings }
 
 @derive(Copy, Eq)
+pub enum WindowAction { Move, Minimize, Maximize, Close }
+
+@derive(Copy, Eq)
 pub enum Action {
+    Window(WindowAction)
     Trace(TraceAction)
     Open(Screen)
     Site(SiteAction)

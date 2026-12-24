@@ -21,6 +21,7 @@ struct Sheet {
     width: i32 = 0
     height: i32 = 0
     stale: Area = Area {}
+    rounded: bool = false
     busy: bool = false
 }
 
@@ -28,6 +29,11 @@ fn Wayland.free_sheet(mut w: Wayland, width: i32, height: i32) -> Option<u64> ne
     let slot = w.sheets.find_index { sheet => !sheet.busy } ?? w.sheets.len()
     if slot == SHEETS { return .None }
     if slot == w.sheets.len() { w.sheets.push(Sheet {}) }
+    let rounded = w.is_rounded()
+    if w.sheets[slot].rounded != rounded {
+        w.sheets[slot].rounded = rounded
+        w.sheets[slot].stale = Area { width, height }
+    }
     if w.sheets[slot].width == width && w.sheets[slot].height == height { return .Some(slot) }
     let size = 4 * width.to_u64() * height.to_u64()
     if w.sheets[slot].buffer != 0 { w.send(w.sheets[slot].buffer, BUFFER_DESTROY, []) }
@@ -45,7 +51,7 @@ fn Wayland.free_sheet(mut w: Wayland, width: i32, height: i32) -> Option<u64> ne
         w.channel.sent.push(shared.descriptor)
     }
     w.sheets[slot].buffer = w.create(.Buffer(slot))
-    w.send(w.sheets[slot].pool, POOL_CREATE_BUFFER, [w.sheets[slot].buffer, 0, width.to_u32(), height.to_u32(), 4 * width.to_u32(), FORMAT_RGB])
+    w.send(w.sheets[slot].pool, POOL_CREATE_BUFFER, [w.sheets[slot].buffer, 0, width.to_u32(), height.to_u32(), 4 * width.to_u32(), FORMAT_ARGB])
     w.sheets[slot].width = width
     w.sheets[slot].height = height
     w.sheets[slot].stale = Area { width, height }
@@ -66,7 +72,7 @@ fn Wayland.show_sheet(mut w: Wayland, slot: u64, area: Area) needs { Kernel } {
     if w.viewport != 0 { w.send(w.viewport, VIEWPORT_SET_SIZE, [w.width.to_u32(), w.height.to_u32()]) } else {
         w.send(w.surface, SURFACE_SET_SCALE, [w.fraction / 120])
     }
-    w.show_title_bar()
+    w.show_border()
     w.send(w.surface, SURFACE_COMMIT, [])
     w.frame_due = true
     w.commit_due = false

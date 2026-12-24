@@ -10,6 +10,8 @@ pub struct Ui {
     pub canvas: canvas.Canvas
     pub width: f64
     pub height: f64
+    pub bar_start: f64 = 0.0
+    pub bar_end: f64 = 0.0
     pub touch: bool = false
     pub theme: Theme = Theme {}
     pub wording: house.Wording = .American

@@ -5,6 +5,7 @@ struct WindowsInbox {
     cursor: u64 = 0
     drops: Vec<str> = []
     minimum: [i32; 2] = [0, 0]
+    maximize_button: Area = Area {}
     repaint: bool = true
     distance: f64 = 0.0
     tracking: bool = false
@@ -88,6 +89,23 @@ fn WindowsInbox.input(mut state: WindowsInbox, handle: u64, message: u32, first:
             if Win32.dropped(first, 0, mut path, 32768) != 0 { state.drops.push(terminated(path).replace("\\", "/")) }
             Win32.finish_drop(first)
         }
+        WM_NCHITTEST => {
+            let point = client_point(handle, second)
+            return state.maximize_button.contains(Area { x: point[0], y: point[1], width: 1, height: 1 })
+        }
+        WM_NCMOUSEMOVE | WM_NCLBUTTONDOWN | WM_NCLBUTTONUP | WM_NCLBUTTONDBLCLK => {
+            if first != HTMAXBUTTON { return false }
+            let point = client_point(handle, second)
+            let scale = 96.0 / Win32.dpi(handle).to_f64()
+            let x = point[0].to_f64() * scale
+            let y = point[1].to_f64() * scale
+            if message == WM_NCMOUSEMOVE {
+                let settings: [u64; 3] = [24 | TME_LEAVE_NONCLIENT << 32, handle, 0]
+                Win32.track(mut settings)
+                state.events.push(.PointerMoved { x, y })
+            } else if message != WM_NCLBUTTONUP { state.events.push(.PointerPressed { x, y, button: .Left, clicks: 1 }) }
+        }
+        WM_NCMOUSELEAVE => state.events.push(.PointerLeft)
         WM_MOUSELEAVE => { state.tracking = false; state.events.push(.PointerLeft) }
         WM_APP_WOKEN => state.events.push(.Woken)
         _ => {
@@ -123,11 +141,40 @@ fn WindowsInbox.input(mut state: WindowsInbox, handle: u64, message: u32, first:
     true
 }
 
+fn client_point(handle: u64, place: u64) -> [i32; 2] needs { Win32 } {
+    let point: [i32; 2] = [signed_word(place), signed_word(place >> 16)]
+    Win32.client(handle, mut point)
+    point
+}
+
+fn frame_thickness(handle: u64) -> i32 needs { Win32 } {
+    let dpi = Win32.dpi(handle)
+    Win32.metric_at(SM_CYSIZEFRAME, dpi) + Win32.metric_at(SM_CXPADDEDBORDER, dpi)
+}
+
+fn fill_title_bar(handle: u64, first: u64, second: u64) -> u64 needs { Win32 } {
+    let whole: [i32; 4] = [0; 4]
+    Win32.read(mut whole, second, 16)
+    let answer = Win32.default_message(handle, WM_NCCALCSIZE, first, second)
+    Win32.write(second + 4, [if Win32.maximized(handle) != 0 { whole[1] + frame_thickness(handle) } else { whole[1] }], 4)
+    answer
+}
+
+fn top_edge(handle: u64, second: u64) -> u64 needs { Win32 } {
+    let point = client_point(handle, second)
+    let grip = frame_thickness(handle)
+    if Win32.maximized(handle) != 0 || point[1] >= grip / 2 { return HTCLIENT }
+    let bounds: [i32; 4] = [0; 4]
+    Win32.bounds(handle, mut bounds)
+    if point[0] < grip { HTTOPLEFT } else if point[0] >= bounds[2] - grip { HTTOPRIGHT } else { HTTOP }
+}
+
 fn signed_word(value: u64) -> i32 { ((value & 65535) ^ 32768).to_i32() - 32768 }
 
 @target(os: "windows") @c_fn("planner_window")
 fn planner_window(handle: u64, message: u32, first: u64, second: u64) -> u64 needs { Win32 } {
     if message == WM_ERASEBKGND { return 1 }
+    if message == WM_NCCALCSIZE { return fill_title_bar(handle, first, second) }
     if message == WM_DPICHANGED {
         let rect: [i32; 4] = [0; 4]
         Win32.read(mut rect, second, 16)
@@ -140,6 +187,12 @@ fn planner_window(handle: u64, message: u32, first: u64, second: u64) -> u64 nee
             if message % 3 != 1 { Win32.capture(handle) } else if first & MK_BUTTONS == 0 { Win32.release_capture() }
         }
         let handled = std.hot.with_box_mut<WindowsInbox, bool>(inbox) { mut state => state.input(handle, message, first, second) }
+        if message == WM_NCHITTEST {
+            let place = Win32.default_message(handle, message, first, second)
+            if place != HTCLIENT { return place }
+            let edge = top_edge(handle, second)
+            return if edge == HTCLIENT && handled { HTMAXBUTTON } else { edge }
+        }
         if handled { return if message == WM_SETCURSOR { 1 } else { 0 } }
     }
     Win32.default_message(handle, message, first, second)
@@ -201,9 +254,11 @@ fn windows_step<A: std.Storable>(handle: u64, inbox: u64, mut sound: Vec<u8>, mu
     Win32.bounds(handle, mut bounds)
     let scale = Win32.dpi(handle).to_f64() / 96.0
     let whole = Area { width: bounds[2], height: bounds[3] }
-    let resized = !whole.is_empty() && (whole != window.whole() || scale != window.scale)
+    let bar: Option<TitleBar> = .Some(TitleBar { buttons: true, maximized: Win32.maximized(handle) != 0 })
+    let resized = !whole.is_empty() && (whole != window.whole() || scale != window.scale || window.title_bar != bar)
     if resized {
         window.scale = scale
+        window.title_bar = bar
         window.width = whole.width.to_f64() / scale
         window.height = whole.height.to_f64() / scale
         if !surface.resize(whole) { return true }
@@ -212,6 +267,7 @@ fn windows_step<A: std.Storable>(handle: u64, inbox: u64, mut sound: Vec<u8>, mu
     }
     let (events, repaint) = std.hot.with_box_mut<WindowsInbox, (Vec<Event>, bool)>(inbox) { mut state =>
         let paint = state.repaint
+        state.maximize_button = window.maximize_button
         state.repaint = false
         (std.mem.take(mut state.events), paint)
     }
@@ -247,6 +303,12 @@ fn answer_windows(handle: u64, inbox: u64, mut sound: Vec<u8>, mut window: Windo
     for request in std.mem.take(mut window.requests) {
         match request {
             .Close => closed = true
+            .Move => {
+                Win32.release_capture()
+                let _ = Win32.send(handle, WM_NCLBUTTONDOWN, HTCAPTION, 0)
+            }
+            .Minimize => Win32.show(handle, SW_MINIMIZE)
+            .Maximize => Win32.show(handle, if Win32.maximized(handle) != 0 { SW_RESTORE } else { SW_MAXIMIZE })
             .Copy(text) => copy_windows(handle, text)
             .Paste => windows_event(inbox, .Pasted(paste_windows(handle)))
             .Play { rate, samples } => {

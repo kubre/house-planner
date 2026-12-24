@@ -150,7 +150,7 @@ fn App.walk_area(app: App) -> house.Rect { if app.touch { app.phone_layout().saf
 
 fn App.walk_picture_view(app: App) -> Option<PictureView> {
     let walk = app.walk_view.walk?
-    let area = app.walk_area()
+    let area = if app.touch { house.rect(0.0, 0.0, app.width, app.height) } else { app.walk_area() }
     let frame = model.Frame { width: area.w, height: area.h, clear: house.rect(0.0, 0.0, area.w, area.h) }
     .Some(PictureView { picture: walk.picture(app.design.plan, app.model_view.hour), camera: walk.camera(app.design.plan, frame, match app.preferences.view { .Low => 1.25, .Medium => 1.0, .High => 0.8 }), area })
 }

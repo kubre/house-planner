@@ -26,7 +26,7 @@ fn Page.answer<A>(mut p: Page<A>, request: Request) needs { Browser } {
         .Play { rate, samples } => Browser.play(rate, samples)
         .TakeText(place) => p.typing = place is .Some(_)
         .SetBar(bar) => Browser.set_bar(bar.color)
-        .Paste | .Vibrate(_) | .Close => ()
+        .Paste | .Vibrate(_) | .Move | .Minimize | .Maximize | .Close => ()
     }
 }
 

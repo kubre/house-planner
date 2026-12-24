@@ -10,6 +10,8 @@ struct AndroidScreen<A> {
     picture: Vec<u32> = []
     sound: u64 = 0
     screen: u64 = 0
+    bar: Bar = Bar {}
+    wide: bool = false
 }
 
 const ACTIVITY_CALLBACKS: u64 = 15
@@ -39,6 +41,10 @@ fn AndroidScreen.measure<A>(mut s: AndroidScreen<A>, activity: Activity) -> bool
     let high = Android.height(s.screen).to_f64()
     if wide <= 0.0 || high <= 0.0 { return false }
     let scale = s.options.compact_scale(wide, high, s.density)
+    if s.wide != (wide > high) {
+        s.wide = wide > high
+        activity.set_bar(s.bar, s.wide)
+    }
     let insets = activity.insets(scale)
     let changed = s.window.scale != scale || s.window.width != wide / scale || s.window.height != high / scale || s.window.insets != insets
     s.window.scale = scale
@@ -60,8 +66,8 @@ fn AndroidScreen.answer<A>(mut s: AndroidScreen<A>, activity: Activity, inbox: u
         .Play { rate, samples } => { s.sound = play_android(s.sound, rate, samples); .None }
         .Vibrate(pulse) => { activity.vibrate(pulse); .None }
         .Close => { Android.finish(activity.handle); .None }
-        .SetBar(bar) => { activity.set_bar(bar); .None }
-        .SetTitle(_) | .SetCursor(_) | .Copy(_) | .Paste | .TakeText(_) => .None
+        .SetBar(bar) => { s.bar = bar; activity.set_bar(bar, s.wide); .None }
+        .SetTitle(_) | .SetCursor(_) | .Move | .Minimize | .Maximize | .Copy(_) | .Paste | .TakeText(_) => .None
     }
 }
 
@@ -140,6 +146,10 @@ pub fn turn_activity<A: std.Storable>(activity: u64, on: (mut A, Event, mut Wind
         for event in std.mem.take(mut events) {
             match event {
                 .Resized => if s.screen != 0 && s.measure(a) { on(mut s.app, .Resized, mut s.window) }
+                .FocusChanged(focus) => {
+                    if focus && s.screen != 0 && s.measure(a) { on(mut s.app, .Resized, mut s.window) }
+                    on(mut s.app, .FocusChanged(focus), mut s.window)
+                }
                 .Touched { finger, phase, x, y } => on(mut s.app, .Touched { finger, phase, x: x / s.window.scale, y: y / s.window.scale }, mut s.window)
                 _ => on(mut s.app, event, mut s.window)
             }

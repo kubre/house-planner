@@ -64,4 +64,5 @@ pub fn App.draw(mut app: App, mut ui: Ui) {
     app.draw_entry_problem(mut ui)
     app.draw_tip(mut ui)
     if app.question is .Some(question) { app.draw_question(mut ui, question) }
+    app.draw_window_buttons(mut ui)
 }

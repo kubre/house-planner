@@ -1,6 +1,8 @@
 namespace app
 
 const HEADER_HEIGHT: f64 = 46.0
+const WINDOW_BUTTON: f64 = 40.0
+const WINDOW_BUTTONS: f64 = 134.0
 const PANEL_TOP: f64 = 90.0
 
 pub fn App.panel_width(app: App) -> f64 { if app.width >= 1230.0 { 328.0 } else { 300.0 } }

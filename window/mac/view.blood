@@ -14,6 +14,7 @@ struct Inbox {
     text: Option<Area> = .None
     composing: u64 = 0
     cursor: u64 = 0
+    press: u64 = 0
 }
 
 pub extern service ViewCallbacks {
@@ -60,6 +61,11 @@ fn view_event(view: u64, _command: u64, event: u64) needs { Cocoa, Kernel } {
     let x = place.x
     let y = place.y
     let button: Button = match kind { 3 | 4 => .Right, 25 | 26 => .Middle, _ => .Left }
+    if kind == 1 {
+        let kept = Cocoa.ask(event, c"retain")
+        let last = std.hot.with_box_mut<Inbox, u64>(inbox_of(view)) { mut inbox => std.mem.replace(mut inbox.press, kept) }
+        Cocoa.ask(last, c"release")
+    }
     match kind {
         1 | 3 | 25 => push_event(view, .PointerPressed { x, y, button, clicks: Cocoa.ask(event, c"clickCount").to_u32() })
         2 | 4 | 26 => push_event(view, .PointerReleased { x, y, button })

@@ -33,10 +33,11 @@ pub fn run_wayland<A: std.Storable>(options: Options, mut app: A, on: (mut A, Ev
             window.alarm = .None
             w.events.push(.Timer)
         }
-        if w.configured && (window.width != w.width.to_f64() || window.height != w.height.to_f64() || window.scale != w.scale()) {
+        if w.configured && (window.width != w.width.to_f64() || window.height != w.height.to_f64() || window.scale != w.scale() || window.title_bar != w.title_bar()) {
             window.width = w.width.to_f64()
             window.height = w.height.to_f64()
             window.scale = w.scale()
+            window.title_bar = w.title_bar()
             window.redraw()
             on(mut app, .Resized, mut window)
         }
@@ -46,7 +47,10 @@ pub fn run_wayland<A: std.Storable>(options: Options, mut app: A, on: (mut A, Ev
             match request {
                 .SetTitle(title) => w.send_text(w.toplevel, TOPLEVEL_SET_TITLE, [], title, [])
                 .SetCursor(cursor) => { w.cursor = cursor; w.show_cursor() }
-                .SetBar(bar) => w.frame.look = bar
+                .SetBar(_) => ()
+                .Move => w.send(w.toplevel, TOPLEVEL_MOVE, [w.globals.seat, w.serial])
+                .Minimize => w.send(w.toplevel, TOPLEVEL_MINIMIZE, [])
+                .Maximize => w.toggle_maximized()
                 .Copy(text) => w.copy_text(text.clone())
                 .Paste => w.paste()
                 .OpenFile { description, extension } => dialog.ask(description, extension, w.exported, downloads_folder(), mut w.events)
@@ -64,6 +68,8 @@ pub fn run_wayland<A: std.Storable>(options: Options, mut app: A, on: (mut A, Ev
                 let frame = Frame { width: whole.width.to_u64(), height: whole.height.to_u64(), stride: whole.width.to_u64(), scale: window.scale, time: window.time, stale: w.sheets[slot].stale }
                 let changed = Area {}
                 Kernel.lend(w.sheets[slot].address, frame.width * frame.height, 1, 1, { mut pixels => { changed = draw(mut app, mut pixels, frame, mut window); 0 } })
+                let painted = changed.union(frame.stale)
+                if w.is_rounded() { Kernel.lend(w.sheets[slot].address, frame.width * frame.height, 1, 1, { mut pixels => { round_corners(mut pixels, whole, frame.scale, painted); 0 } }) }
                 w.show_sheet(slot, changed)
             }
         }

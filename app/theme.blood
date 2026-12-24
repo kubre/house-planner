@@ -132,8 +132,15 @@ fn Theme.is_bright(theme: Theme) -> bool {
 
 fn Theme.dark(theme: Theme) -> bool { !theme.is_bright() }
 
-fn Theme.window_bar(theme: Theme) -> window.Bar {
-    window.Bar { color: if theme.dark() { DARK_GROUND } else { theme.scheme.shades().bar }, dark: theme.on_bar().dark() }
+fn App.window_bar(app: App) -> window.Bar {
+    let theme = app.theme()
+    let walking = app.touch && app.screen is .Walk
+    window.Bar {
+        color: if theme.dark() { DARK_GROUND } else { theme.scheme.shades().bar }
+        dark: if walking { app.model_view.hour is .Night } else { theme.on_bar().dark() }
+        foot_dark: walking || theme.dark()
+        height: HEADER_HEIGHT * app.size
+    }
 }
 
 fn Theme.on_bar(theme: Theme) -> Theme { Theme { ground: .Bar { dark: theme.dark() }, scheme: theme.scheme } }

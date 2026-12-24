@@ -13,28 +13,67 @@ fn Ui.command(mut ui: Ui, r: house.Rect, action: Action, b: Button) {
 }
 
 fn App.draw_plan_name(app: App, mut ui: Ui, r: house.Rect) {
-    if r.w < 90.0 { return }
+    if r.w < 80.0 { return }
     let name = app.design.plan.name
     if app.is_typing(.PlanName) { return app.field(mut ui, r, .PlanName, name) }
     ui.words(name, r.x + 6.0, 23.0, Words { exact: true, bold: true, fit: r.w - 29.0 })
-    ui.icon(.Pencil, house.point(r.x + 18.0 + canvas.text_width(name, 14.0, true).min(r.w - 29.0), 23.0), MUTED, 15.0)
-    ui.target(r, .Type(.PlanName), "Rename plan")
+    let pencil = 18.0 + canvas.text_width(name, 14.0, true).min(r.w - 29.0)
+    ui.icon(.Pencil, house.point(r.x + pencil, 23.0), MUTED, 15.0)
+    ui.target(house.rect(r.x, r.y, pencil + 12.0, r.h), .Type(.PlanName), "Rename plan")
 }
 
-fn Ui.on_bar(mut ui: Ui, height: f64, draw: (mut Ui) -> ()) {
+fn Ui.on_bar(mut ui: Ui, r: house.Rect, draw: (mut Ui) -> ()) {
     let theme = ui.theme
     ui.theme = theme.on_bar()
-    ui.fill(house.rect(0.0, 0.0, ui.width, height), BACKGROUND)
-    ui.rule(0.0, height - 0.5, ui.width)
+    ui.fill(r, BACKGROUND)
+    ui.rule(r.x, r.bottom() - 0.5, r.w)
     draw(mut ui)
     ui.theme = theme
 }
 
 fn Ui.command_bar(mut ui: Ui, draw: (mut Ui) -> ()) {
-    ui.on_bar(HEADER_HEIGHT) { mut bar =>
+    ui.on_bar(house.rect(0.0, 0.0, ui.width, HEADER_HEIGHT)) { mut bar =>
+        let whole = bar.width
+        let pointer = bar.pointer
+        let first = bar.targets.len()
+        let start = bar.bar_start
+        bar.width = whole - start - bar.bar_end
+        if pointer is .Some(at) { bar.pointer = .Some(house.point(at.x - start, at.y)) }
+        bar.canvas.save()
+        bar.canvas.translate(start, 0.0)
         drawings.symbols.draw_mark(mut bar.canvas, 8.0, 5.0, 36.0)
         draw(mut bar)
+        bar.canvas.restore()
+        for i in first..bar.targets.len() { bar.targets[i].area.x += start }
+        bar.width = whole
+        bar.pointer = pointer
     }
+}
+
+fn App.draw_window_buttons(app: App, mut ui: Ui) {
+    let bar = app.title_bar ?? return
+    if !bar.buttons { return }
+    let theme = ui.theme
+    ui.theme = theme.on_bar()
+    ui.window_button(2.0, .Minimize, .Minimize, "Minimize")
+    ui.window_button(1.0, .Maximize, if bar.maximized { .Restore } else { .Maximize }, if bar.maximized { "Restore" } else { "Maximize" })
+    ui.window_button(0.0, .Close, .Close, "Close")
+    ui.theme = theme
+}
+
+fn window_button_place(width: f64, place: f64) -> house.Rect {
+    let r = house.rect(width - 6.0 - (place + 1.0) * WINDOW_BUTTON, 0.0, WINDOW_BUTTON, HEADER_HEIGHT)
+    if place == 0.0 { r.w += 6.0 }
+    r
+}
+
+fn Ui.window_button(mut ui: Ui, place: f64, action: WindowAction, icon: Icon, tip: str) {
+    let r = window_button_place(ui.width, place)
+    let shape = house.Rect.around(house.point(r.x + WINDOW_BUTTON * 0.5, r.mid_y()), 34.0, 34.0)
+    let hover = ui.hovers(r)
+    if hover { ui.fill(shape, if action == .Close { WARNING_FILL } else { CONTROL }, rounding(shape)) }
+    ui.icon(icon, house.point(shape.mid_x(), shape.mid_y()), if hover && action == .Close { WHITE } else { INK }, 15.0)
+    ui.target(r, .Window(action), tip)
 }
 
 fn Ui.strip(mut ui: Ui, r: house.Rect) { ui.fill(r, BACKGROUND) }
@@ -54,21 +93,24 @@ fn App.draw_history_commands(app: App, mut ui: Ui, x: f64) {
 
 fn App.draw_commands(app: App, mut ui: Ui) {
     let w = ui.width
-    ui.command(house.rect(48.0, 6.0, 94.0, 34.0), .Open(.Plans), Button { title: "My plans", icon: .Some(.File) })
-    let left = (w * 0.5 - 141.0).max(282.0)
-    app.draw_plan_name(mut ui, house.rect(160.0, 6.0, (left - 168.0).min(240.0), 34.0))
+    let brief = w < 880.0
+    let named = w >= 1130.0
     let slot: f64 = if w >= 1060.0 { 94.0 } else { 76.0 }
+    let check: f64 = if named { 84.0 } else { 40.0 }
+    let export: f64 = if w >= 980.0 { 90.0 } else { 40.0 }
+    let right = w - 48.0 - export
+    let plans: f64 = if brief { 40.0 } else { 94.0 }
+    ui.command(house.rect(48.0, 6.0, plans, 34.0), .Open(.Plans), Button { title: if brief { "" } else { "My plans" }, icon: .Some(.File), tip: if brief { "My plans" } else { "" } })
+    let name = 48.0 + plans + (if brief { 6.0 } else { 18.0 })
+    let left = (w * 0.5 - 141.0).min(right - 183.0 - 2.0 * check - 3.0 * slot - 8.0).max(name + 90.0)
+    app.draw_plan_name(mut ui, house.rect(name, 6.0, (left - name - 8.0).min(240.0), 34.0))
     app.draw_views(mut ui, left, slot)
     let x = left + 3.0 * slot + 8.0
-    let named = w >= 1280.0
-    let check: f64 = if named { 84.0 } else { 40.0 }
     if !app.design.plan.spaces.is_empty() {
         ui.command(house.rect(x, 6.0, check, 34.0), .Review(.Open(.None)), Button { title: if named { "Check" } else { "" }, icon: .Some(.Check), active: app.screen is .Review, tip: "Find and fix problems in this plan" })
         ui.badge(house.point(x + check - 9.0, 14.5), app.derived.review.concerns.len())
     }
     ui.command(house.rect(x + check, 6.0, if named { 84.0 } else { 40.0 }, 34.0), .Open(.Details), Button { title: if named { "Details" } else { "" }, icon: .Some(.File), tip: "Sizes, rooms and construction" })
-    let export: f64 = if w >= 980.0 { 90.0 } else { 40.0 }
-    let right = w - 48.0 - export
     app.draw_history_commands(mut ui, right - 175.0)
     if app.draft == .Unavailable && right - 175.0 - x >= 178.0 { ui.words("Not saved", right - 185.0, 23.0, Words { size: 12.0, color: WARNING, bold: true, align: 1.0 }) }
     let kept = app.kept && app.draft != .Unavailable

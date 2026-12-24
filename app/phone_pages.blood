@@ -3,8 +3,8 @@ namespace app
 fn App.draw_phone_page(mut app: App, mut ui: Ui, layout: PhoneLayout) {
     let safe = layout.safe
     let page = house.rect(safe.x, safe.y + PHONE_HEADER, safe.w, safe.h - PHONE_HEADER)
-    ui.fill(page, SURFACE)
-    ui.on_bar(page.y) { mut bar => app.draw_phone_header(mut bar, house.rect(safe.x, safe.y, safe.w, PHONE_HEADER)) }
+    ui.fill(house.rect(0.0, page.y, ui.width, ui.height - page.y), SURFACE)
+    ui.on_bar(house.rect(0.0, 0.0, ui.width, page.y)) { mut bar => app.draw_phone_header(mut bar, house.rect(safe.x, safe.y, safe.w, PHONE_HEADER)) }
     match app.screen {
         .Places => app.places_phone_page(mut ui, page, layout.wide)
         .Details => app.details_phone_page(mut ui, page)
@@ -149,8 +149,9 @@ fn cover_frame(layout: PhoneLayout, height: f64) -> house.Rect {
 
 fn Ui.phone_card(mut ui: Ui, r: house.Rect, title: str, close: Action) -> house.Rect {
     ui.dim()
-    ui.fill(house.rect(r.x, r.y, r.w, ui.height - r.y), SURFACE, 14.0)
-    if r.h < ui.height - 60.0 { ui.fill(house.rect(r.x, r.y + 20.0, r.w, ui.height - r.y - 20.0), SURFACE) } else { ui.fill(house.rect(r.x + 20.0, 0.0, ui.width - r.x - 20.0, ui.height), SURFACE) }
+    let w = ui.width - r.x
+    ui.fill(house.rect(r.x, r.y, w, ui.height - r.y), SURFACE, 14.0)
+    if r.h < ui.height - 60.0 { ui.fill(house.rect(r.x, r.y + 20.0, w, ui.height - r.y - 20.0), SURFACE) } else { ui.fill(house.rect(r.x + 20.0, 0.0, ui.width - r.x - 20.0, ui.height), SURFACE) }
     ui.target(r, phone(.Nothing))
     ui.phone_heading(house.rect(r.x, r.y + 6.0, r.w, 48.0), title, close)
     house.rect(r.x, r.y + 56.0, r.w, r.h - 56.0)

@@ -88,6 +88,13 @@ pub fn Area.intersection(a: Area, b: Area) -> Area {
     Area { x, y, width: std.num.min(a.x + a.width, b.x + b.width) - x, height: std.num.min(a.y + a.height, b.y + b.height) - y }
 }
 
+@derive(Copy, Eq)
+pub struct TitleBar {
+    pub start: f64 = 0.0
+    pub buttons: bool = false
+    pub maximized: bool = false
+}
+
 @derive(Copy)
 pub struct Frame {
     pub width: u64
@@ -135,6 +142,9 @@ pub enum Request {
     Play { rate: u32, samples: Vec<f32> }
     Vibrate(Pulse)
     TakeText(Option<Area>)
+    Move
+    Minimize
+    Maximize
     Close
 }
 
@@ -142,6 +152,8 @@ pub enum Request {
 pub struct Bar {
     pub color: u32 = 0xffffff
     pub dark: bool = false
+    pub foot_dark: bool = false
+    pub height: f64 = 0.0
 }
 
 @derive(Copy)
@@ -152,6 +164,8 @@ pub struct Window {
     pub height: f64 = 0.0
     pub scale: f64 = 1.0
     pub insets: Insets = Insets {}
+    pub title_bar: Option<TitleBar> = .None
+    pub maximize_button: Area = Area {}
     pub compact: bool = false
     pub time: f64 = 0.0
     pub requests: Vec<Request> = []
@@ -195,4 +209,7 @@ pub fn Window.download(mut w: Window, name: str, move bytes: Vec<u8>) { w.reques
 pub fn Window.play(mut w: Window, rate: u32, move samples: Vec<f32>) { w.requests.push(.Play { rate, samples: move samples }) }
 pub fn Window.vibrate(mut w: Window, pulse: Pulse) { w.requests.push(.Vibrate(pulse)) }
 pub fn Window.take_text(mut w: Window, place: Option<Area>) { w.requests.push(.TakeText(place)) }
+pub fn Window.move_with_pointer(mut w: Window) { w.requests.push(.Move) }
+pub fn Window.minimize(mut w: Window) { w.requests.push(.Minimize) }
+pub fn Window.toggle_maximized(mut w: Window) { w.requests.push(.Maximize) }
 pub fn Window.close(mut w: Window) { w.requests.push(.Close) }

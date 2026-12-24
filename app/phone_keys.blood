@@ -68,8 +68,8 @@ fn App.draw_phone_keys(app: App, mut ui: Ui, layout: PhoneLayout, entry: Entry) 
     if entry.field.takes_words() { return app.draw_letter_keys(mut ui, layout, entry) }
     let safe = layout.safe
     let r = if layout.wide { house.rect(layout.header.x, safe.y, layout.header.w, safe.h) } else { house.rect(safe.x, safe.bottom() - PHONE_KEYPAD, safe.w, PHONE_KEYPAD) }
-    ui.fill(house.rect(r.x, r.y, r.w, ui.height - r.y), KEY_BED)
-    ui.rule(r.x, r.y + 0.5, r.w)
+    ui.fill(house.rect(r.x, r.y, ui.width - r.x, ui.height - r.y), KEY_BED)
+    ui.rule(r.x, r.y + 0.5, ui.width - r.x)
     ui.target(r, phone(.Nothing))
     let inside = r.inset(8.0)
     let problem = app.entry_problem()
@@ -111,8 +111,8 @@ fn App.draw_letter_keys(app: App, mut ui: Ui, layout: PhoneLayout, entry: Entry)
     let row_height = if layout.wide { 38.0f64 } else { 46.0 }
     let height = head + row_height * 5.0 + 14.0
     let r = house.rect(safe.x, safe.bottom() - height, safe.w, height)
-    ui.fill(house.rect(r.x, r.y, r.w, ui.height - r.y), KEY_BED)
-    ui.rule(r.x, r.y + 0.5, r.w)
+    ui.fill(house.rect(0.0, r.y, ui.width, ui.height - r.y), KEY_BED)
+    ui.rule(0.0, r.y + 0.5, ui.width)
     ui.target(r, phone(.Nothing))
     if !searching {
         let field = house.rect(r.x + 8.0, r.y + 8.0, r.w - 16.0, 44.0)

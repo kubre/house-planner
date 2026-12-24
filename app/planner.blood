@@ -60,12 +60,17 @@ fn App.close(mut app: App) needs { window.Storage } {
     app.write_session()
 }
 
-fn App.fit_window(mut app: App, w: window.Window) {
+fn App.fit_window(mut app: App, mut w: window.Window) {
     app.size = app.interface_scale(w.width, w.height)
     app.width = w.width / app.size
     app.height = w.height / app.size
+    app.title_bar = w.title_bar
     app.phone.insets = window.Insets { left: w.insets.left / app.size, top: w.insets.top / app.size, right: w.insets.right / app.size, bottom: w.insets.bottom / app.size }
     app.trial = .None
+    if app.title_bar is .Some(bar) && bar.buttons {
+        let place = window_button_place(app.width, 1.0)
+        w.maximize_button = window.Area { x: (place.x * app.size * w.scale).to_i32(), width: (place.w * app.size * w.scale).to_i32(), height: (place.h * app.size * w.scale).to_i32() }
+    }
 }
 
 fn App.scaled(app: App, event: window.Event) -> Option<window.Event> {
@@ -105,7 +110,7 @@ fn App.receive(mut app: App, event: window.Event, mut w: window.Window) needs { 
         .TextEntered(text) | .Pasted(text) => app.type_text(text)
         .Resized => {
             app.touch = w.compact
-            app.fit_window(w)
+            app.fit_window(mut w)
         }
         .Touched { finger, phase, x, y } => app.touched(finger, phase, house.point(x, y))
         .BackRequested => if !app.phone_back() { w.close() }
@@ -174,7 +179,7 @@ fn Planner.take_event(mut p: Planner, event: window.Event, mut w: window.Window)
         p.app.write_draft()
         p.app.write_rules()
         p.app.write_settings()
-        if p.app.size != p.app.interface_scale(w.width, w.height) { p.app.fit_window(w) }
+        if p.app.size != p.app.interface_scale(w.width, w.height) { p.app.fit_window(mut w) }
     }
     if p.app.sound is .Some(sound) {
         if !p.app.preferences.silent { if p.app.touch { w.vibrate(sound.pulse()) } else { w.play(SOUND_RATE, sound.samples()) } }
@@ -188,7 +193,14 @@ fn Planner.take_event(mut p: Planner, event: window.Event, mut w: window.Window)
     }
     p.send_file(mut w)
     p.follow_entry(mut w)
-    w.set_bar(p.app.theme().window_bar())
+    w.set_bar(p.app.window_bar())
+    match std.mem.take(mut p.app.window_request) {
+        .Some(.Move) => w.move_with_pointer()
+        .Some(.Minimize) => w.minimize()
+        .Some(.Maximize) => w.toggle_maximized()
+        .Some(.Close) => w.close()
+        .None => {}
+    }
     p.due = p.app.next_change()
     p.wake(mut w)
     if !(event is .PointerMoved { .. } && p.app.is_looking_around()) { w.redraw() }
@@ -257,6 +269,9 @@ pub fn Planner.draw(mut p: Planner, width: u64, height: u64, scale: f64) {
     p.ui.canvas.scale(scale, scale)
     p.ui.width = p.app.width
     p.ui.height = p.app.height
+    let bar = p.app.title_bar ?? window.TitleBar {}
+    p.ui.bar_start = bar.start / p.app.size
+    p.ui.bar_end = if bar.buttons { WINDOW_BUTTONS } else { 0.0 }
     p.ui.pointer = p.app.pointer
     p.ui.touch = p.app.touch
     p.ui.theme = p.app.theme()
