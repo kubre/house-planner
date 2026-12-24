@@ -1,8 +1,8 @@
 set -eu
-output=${1:?usage: phone/package.sh OUTPUT_FOLDER [KEYSTORE]}
+output=${1:?usage: phone/package.sh OUTPUT_FOLDER}
 mkdir -p "$output"
 output=$(cd "$output" && pwd)
-keystore=${2:-$output/development.keystore}
+keystore="$output/development.keystore"
 sdk=${ANDROID_HOME:-$HOME/Android/Sdk}
 export JAVA_HOME=${JAVA_HOME:-$HOME/.local/opt/jdk21}
 export PATH="$JAVA_HOME/bin:$sdk/build-tools/35.0.0:$PATH"
@@ -22,10 +22,15 @@ d8 --lib "$platform" --min-api 28 --output "$output" "$output/classes/window/Win
 cd "$output"
 zip -q -9 package.apk classes.dex lib/arm64-v8a/libhouse_planner.so
 zipalign -P 16 -f 4 package.apk aligned.apk
-if [ ! -e "$keystore" ]; then
-    keytool -genkeypair -keystore "$keystore" -storepass android -alias androiddebugkey -keypass android \
+keys="$OLDPWD/signing"
+if [ -e "$keys/android.keystore" ]; then
+    set -- --ks "$keys/android.keystore" --ks-pass "file:$keys/password" --lineage "$keys/android.lineage"
+else
+    [ -e "$keystore" ] || keytool -genkeypair -keystore "$keystore" -storepass android -alias androiddebugkey -keypass android \
         -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=House Planner Local Build"
+    set -- --ks "$keystore" --ks-pass pass:android
 fi
-apksigner sign --ks "$keystore" --ks-pass pass:android --key-pass pass:android --out HousePlanner.apk aligned.apk
+apksigner sign "$@" --rotation-min-sdk-version 28 --v1-signing-enabled false --v2-signing-enabled false --v4-signing-enabled false \
+    --out HousePlanner.apk aligned.apk
 apksigner verify --verbose HousePlanner.apk
 zipalign -c -P 16 4 HousePlanner.apk

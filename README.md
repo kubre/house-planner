@@ -79,11 +79,14 @@ You need Blood 0.0.19 in `~/.blood/bin` and Android NDK 29.0.14206865, which sup
 | Command | Makes | Also needs |
 | --- | --- | --- |
 | `make` | `build/house-planner` for Linux on Wayland | |
+| `make linux` | `build/linux` with a `.deb` for Ubuntu 22.04, Debian 12 or later, and an `.rpm` for Fedora | `rpmbuild` |
 | `make web` | `build/web/index.html` | |
 | `make mac` | `build/House Planner.app` for Apple silicon | Zig 0.16.0 |
 | `make android` | `build/android/HousePlanner.apk` for ARM64, Android 9 or later | JDK 21, SDK platform 35, build tools 35.0.0 |
 
-The APK is signed with `build/android/development.keystore`, which is not in this repository. Back that file up. Android refuses an update signed with a different key.
+`sh release.sh` puts the Linux, Mac and Android versions into `build/release`, with checksums and a signature. It seals the Mac app over `ssh mac`.
+
+The signing keys are in `signing`, which is not in this repository. Back that folder up. Android refuses an update signed with a different key. Without the folder, `make android` signs with a key of its own that is good for testing only.
 
 ## Building rules
 
