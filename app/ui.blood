@@ -30,6 +30,7 @@ pub struct Button {
     pub active: bool = false
     pub enabled: bool = true
     pub tip: str = ""
+    pub count: u64 = 0
 }
 
 pub struct Words {

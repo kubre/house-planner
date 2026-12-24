@@ -7,7 +7,9 @@ fn Ui.command(mut ui: Ui, r: house.Rect, action: Action, b: Button) {
     if solid { ui.solid(r) } else if b.active || hover { ui.fill(r, if b.active { ACCENT_LIGHT } else { CONTROL }, rounding(r)) }
     let color = if !b.enabled { DISABLED } else if solid { ON_ACCENT } else if b.active { ACCENT } else { INK }
     let shift = if b.title != "" && b.icon is .Some(_) { (ui.words_width(b.title, 13.0, strong) + 6.0) * 0.5 } else { 0.0 }
-    if b.icon is .Some(icon) { ui.icon(icon, house.point(r.mid_x() - shift, r.mid_y()), color, 17.0) }
+    let counted = b.count > 0 && b.title != ""
+    if b.icon is .Some(icon) && !counted { ui.icon(icon, house.point(r.mid_x() - shift, r.mid_y()), color, 17.0) }
+    if b.count > 0 { ui.badge(if counted { house.point(r.mid_x() - shift, r.mid_y()) } else { house.point(r.right() - 9.0, r.y + 8.5) }, b.count) }
     if b.title != "" { ui.words(b.title, r.mid_x() + (if b.icon is .Some(_) { 11.0 } else { 0.0 }), r.mid_y(), Words { size: 13.0, color, bold: strong, align: 0.5, fit: r.w - (if b.icon is .Some(_) { 29.0 } else { 8.0 }) }) }
     if b.enabled { ui.target(r, action, b.tip) }
 }
@@ -107,8 +109,7 @@ fn App.draw_commands(app: App, mut ui: Ui) {
     app.draw_views(mut ui, left, slot)
     let x = left + 3.0 * slot + 8.0
     if !app.design.plan.spaces.is_empty() {
-        ui.command(house.rect(x, 6.0, check, 34.0), .Review(.Open(.None)), Button { title: if named { "Check" } else { "" }, icon: .Some(.Check), active: app.screen is .Review, tip: "Find and fix problems in this plan" })
-        ui.badge(house.point(x + check - 9.0, 14.5), app.derived.review.concerns.len())
+        ui.command(house.rect(x, 6.0, check, 34.0), .Review(.Open(.None)), Button { title: if named { "Check" } else { "" }, icon: .Some(.Check), count: app.derived.review.concerns.len(), active: app.screen is .Review, tip: "Find and fix problems in this plan" })
     }
     ui.command(house.rect(x + check, 6.0, if named { 84.0 } else { 40.0 }, 34.0), .Open(.Details), Button { title: if named { "Details" } else { "" }, icon: .Some(.File), tip: "Sizes, rooms and construction" })
     app.draw_history_commands(mut ui, right - 175.0)
@@ -120,7 +121,6 @@ fn App.draw_commands(app: App, mut ui: Ui) {
 }
 
 fn Ui.badge(mut ui: Ui, at: house.Point, count: u64) {
-    if count == 0 { return }
     let r = house.Rect.around(at, (canvas.text_width("$count", 11.0, true) + 9.0).max(17.0), 17.0)
     ui.fill(r, WARNING_FILL, 8.5)
     ui.words("$count", at.x, at.y, Words { size: 11.0, color: WHITE, bold: true, align: 0.5 })
