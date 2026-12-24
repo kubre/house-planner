@@ -360,10 +360,13 @@ fn Space.place_shower(room: Space, mut walls: [Wall; 4], set: Fittings) {
 pub fn Plan.walls(p: Plan, room: Space, entry: Option<Door>, inside_doors: bool) -> [Wall; 4] {
     let walls = p.wall_spans(room, entry, inside_doors)
     if !room.is_enclosed() { return walls }
-    let set = p.fittings(room)
-    room.fit_windows(mut walls, set, p.storey_height(room.floor))
-    if room.kind == .Bath && inside_doors { room.place_shower(mut walls, set) }
+    room.finish_walls(mut walls, p.fittings(room), inside_doors, p.storey_height(room.floor))
     walls
+}
+
+pub fn Space.finish_walls(room: Space, mut walls: [Wall; 4], set: Fittings, inside_doors: bool, storey: f64) {
+    room.fit_windows(mut walls, set, storey)
+    if room.kind == .Bath && inside_doors { room.place_shower(mut walls, set) }
 }
 
 pub fn Plan.entry_of(p: Plan, room: Space) -> Option<Door> {

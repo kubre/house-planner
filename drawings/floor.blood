@@ -76,7 +76,7 @@ fn FloorDraft.add_solid(mut f: FloorDraft, room: house.Space, side: house.Side, 
     }
 }
 
-fn Survey.draw_room(s: Survey, mut f: FloorDraft, i: u64) {
+fn Survey.draw_room(s: Survey, mut f: FloorDraft, i: u64, furnished: bool) {
     let room = s.plan.spaces[i]
     let r = room.bounds
     if room.kind == .Cutout {
@@ -96,6 +96,7 @@ fn Survey.draw_room(s: Survey, mut f: FloorDraft, i: u64) {
         s.draw_stairs(mut f.draft, room)
         return
     }
+    if !furnished { return }
     let set = s.rooms[i].fittings
     for item in set.pieces { f.draft.draw_fitting(room, item, set.setup) }
 }
@@ -151,9 +152,9 @@ fn Draft.mark_cut(mut d: Draft, cut: Cut, letter: str, outer: house.Rect) {
 
 fn cut_letter(i: u64) -> str { if i == 0 { "A" } else { "B" } }
 
-fn Survey.floor_walls(s: Survey, level: i32, ratio: f64) -> FloorDraft {
+fn Survey.floor_walls(s: Survey, level: i32, ratio: f64, furnished: bool = true) -> FloorDraft {
     let f = FloorDraft { draft: Draft { ratio, paper: s.paper }, level, bounds: s.floor_bounds(level) }
-    for i in 0..s.plan.spaces.len() { if s.plan.spaces[i].floor == level { s.draw_room(mut f, i) } }
+    for i in 0..s.plan.spaces.len() { if s.plan.spaces[i].floor == level { s.draw_room(mut f, i, furnished) } }
     for inner in s.doors { if s.floor_of(inner) == level { s.draw_inner_door(mut f.draft, inner) } }
     for c in s.frame.columns { if c.storeys > level { f.solid.push(c.bounds) } }
     f.draft.union(f.solid, .Some(.Wall), .WallFill)

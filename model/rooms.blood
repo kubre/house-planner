@@ -19,6 +19,8 @@ fn Builder.enter(mut b: Builder, s: house.Space, base: f64) {
         depth: s.bounds.h.to_f32()
         base: base.to_f32()
         height: b.storey_height.to_f32()
+        light_x: s.bounds.mid_x().to_f32()
+        light_y: s.bounds.mid_y().to_f32()
         enclosed: s.is_enclosed()
         dimmer: match s.decor.lighting { .Normal => .Normal, .Dimmed => .Dim, .Bright => .Bright, .Off => .Off }
     })
@@ -164,40 +166,18 @@ fn Builder.inner_wall(mut b: Builder, p: house.Plan, picture: Picture, s: house.
             b.opening(window, side, wall.depth * 0.5, house.span(w.start, w.start + w.width), w.sill, w.head.min(window_top), window_top < w.head)
         }
     }
-    let socket = whole && length >= 8.5 && !(s.kind is .Bath | .Stairs | .Kitchen)
-    let switch_after = false
     let x = 0.0
     for i in 0..wall.doors.len() + 1 {
         let last = i == wall.doors.len()
         let stop = if last { length } else { wall.doors[i].at.start }
-        let switch_before = whole && !last && wall.doors[i].kind != .NoPartition
         b.mark(subject)
         for piece in wall.pieces(house.span(x, stop)) {
             b.at = base.moved(0.0, piece.depth - 0.145)
             let window: Option<house.Window> = if wall.window is .Some(w) && w.start >= piece.at.start && w.start + w.width <= piece.at.end { .Some(w) } else { .None }
             b.wall_piece(piece.at, length, height, window, window_top, wall_skin(s.decor, side), piece.depth, s.decor.palette, mounts.short_drapes[quarters])
-            if whole {
-                let left = piece.at.start
-                let right = piece.at.end
-                let free = if window is .Some(w) { house.span(w.start - 0.49, w.start + w.width + 0.49) } else { house.span(right, left) }
-                let placed = switch_after && left == x && free.start - left > 0.98
-                if placed {
-                    b.wall_plate(left + 0.624, false)
-                    switch_after = false
-                }
-                if switch_before && right == stop && right - free.end > 0.98 && (!placed || right - left > 1.65) {
-                    b.wall_plate(right - 0.624, false)
-                    switch_before = false
-                }
-                if socket && piece.at.length() > 5.0 {
-                    b.wall_plate(left + 1.62, true)
-                    socket = false
-                }
-            }
             if s.kind == .Bath && !b.is_near(quarters) { b.wall_tiles(piece.at, window, tile_top.min(height), s.decor) }
         }
         if last { break }
-        switch_after = switch_before
         let door = wall.doors[i]
         let gap = house.span(stop, x.max(door.at.end))
         x = gap.end
@@ -275,10 +255,37 @@ fn Builder.stairwell_trim(mut b: Builder, s: house.Space, w: f64, d: f64, folded
     for y in [0.146f64, d - 0.146] { b.wall_face(house.span(0.0, w), y, b.ceiling_height(), b.storey_height, paint) }
 }
 
-fn Builder.ceiling(mut b: Builder, s: house.Space, w: f64, d: f64) {
-    let lamp = s.ceiling_lamp()
-    let x = w * 0.5
-    let y = d * 0.5
+fn Builder.ceiling(mut b: Builder, s: house.Space, w: f64, d: f64, points: [house.ElectricalPoint]) {
+    if b.cut.is_whole() { b.sheet(0.0, 0.0, b.ceiling_height(), w, d, skin(0xffffff, .Plaster)) }
+    let total = house.Point {}
+    let lights: f64 = 0.0
+    for e in points {
+        if !e.kind.ceiling() { continue }
+        let local = s.bounds.local(e.position(s.bounds), s.facing())
+        let u = local.x
+        let v = local.y
+        total.x += e.x
+        total.y += e.y
+        lights += 1.0
+        if e.kind == .Fan {
+            if b.cut.is_whole() { b.ceiling_fan(u, v) }
+            continue
+        }
+        if e.id == 1 && s.ceiling_lamp() is .WovenShade | .GlobeCluster | .LinearPendant { b.pendant(s.ceiling_lamp(), u, v, w, d); continue }
+        if !b.cut.is_whole() { continue }
+        b.downlight(u, v)
+    }
+    if b.room is .Some(index) {
+        let i = index.to_u64()
+        if lights == 0.0 { b.rooms[i].overhead = false }
+        else {
+            b.rooms[i].light_x = (s.bounds.x + total.x / lights).to_f32()
+            b.rooms[i].light_y = (s.bounds.y + total.y / lights).to_f32()
+        }
+    }
+}
+
+fn Builder.pendant(mut b: Builder, lamp: house.CeilingLamp, x: f64, y: f64, w: f64, d: f64) {
     let ceiling = b.ceiling_height()
     let drop = (9.45 - ceiling).max(0.0)
     match lamp {
@@ -288,19 +295,6 @@ fn Builder.ceiling(mut b: Builder, s: house.Space, w: f64, d: f64) {
         _ => {}
     }
     if !b.cut.is_whole() { return }
-    b.sheet(0.0, 0.0, ceiling, w, d, skin(0xffffff, .Plaster))
-    let columns: u64 = if w > 16.0 { 3 } else if w > 9.0 { 2 } else { 1 }
-    let rows: u64 = if d > 16.0 { 3 } else if d > 9.0 { 2 } else { 1 }
-    for i in 0..columns {
-        for j in 0..rows {
-            let u = w * (i.to_f64() + 0.5) / columns.to_f64()
-            let v = d * (j.to_f64() + 0.5) / rows.to_f64()
-            if u == x && v == y && lamp is .WovenShade | .GlobeCluster | .LinearPendant { continue }
-            b.loft([ring(u, v, ceiling, 0.26, 0.26), ring(u, v, ceiling - 0.038, 0.211, 0.211)], WHITE, 12)
-            b.loft([ring(u, v, ceiling - 0.038, 0.211, 0.211), ring(u, v, ceiling - 0.009, 0.176, 0.176)], WINDOW_FRAME, 12)
-            b.cylinder(u, v, ceiling - 0.009, 0.176, 0.0, skin(0xfff4d5, .Lamp), 12)
-        }
-    }
     match lamp {
         .WovenShade => {
             b.cylinder(x, y, 7.79, 0.038, ceiling - 7.79, WINDOW_FRAME)

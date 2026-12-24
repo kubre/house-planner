@@ -269,6 +269,7 @@ fn App.draw_design_page(app: App, mut ui: Ui, mut c: Column, room: house.Space) 
     match panel {
         .Window { side, .. } => app.window_page(mut ui, mut c, room, side)
         .Entrance(side) => app.entrance_page(mut ui, mut c, room, side)
+        .Electrical => app.electrical_page(mut ui, mut c, room)
         .Styles => app.styles_page(mut ui, mut c, room)
         .Decor(side) => app.decor_page(mut ui, mut c, room, side)
         .Rooms => app.rooms_list(mut ui, mut c, room)

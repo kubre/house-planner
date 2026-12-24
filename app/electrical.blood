@@ -1,0 +1,170 @@
+namespace app
+
+@derive(Copy, Eq)
+pub enum DeviceAction { Choose(house.Device), Add, Remove, Reset, Raise(bool) }
+
+fn App.selected_point(app: App, room: house.Space) -> Option<house.ElectricalPoint> {
+    let id = app.interior_view.selected_device?
+    for e in app.design.plan.electrical(room) { if e.id == id { return .Some(e) } }
+    .None
+}
+
+fn App.electrical_page(app: App, mut ui: Ui, mut c: Column, room: house.Space) {
+    let plan = app.design.plan
+    let selected = app.selected_point(room)
+    let adding = app.interior_view.adding
+    let top = c.take(37.0, 6.0)
+    let name = if selected is .Some(e) { e.kind.label(plan.wording()) } else { "Electrical" }
+    ui.words(name, top.x, top.mid_y(), Words { size: 17.0, bold: true, fit: top.w - 94.0 })
+    ui.button(house.rect(top.right() - 82.0, top.y, 82.0, top.h), .Interior(.Device(.Reset)), Button { title: "Reset", enabled: !room.electrical.is_empty(), tip: "Restore suggested points" })
+    if selected is .Some(e) {
+        let buttons = c.take(38.0, 7.0)
+        ui.button(buttons.cell(0, 2), .Interior(.Device(.Add)), Button { title: "Add new", icon: .Some(.Add) })
+        ui.button(buttons.cell(1, 2), .Interior(.Device(.Remove)), Button { title: "Remove", icon: .Some(.Trash) })
+        if !e.kind.ceiling() {
+            let row = c.take(38.0, 5.0)
+            let title = if e.gfci(room.kind, plan.locale()) { "GFCI" } else { "Height" }
+            ui.heading(title, row.x, row.mid_y())
+            ui.words(house.short_length(e.height, plan.metric), row.mid_x() - 19.0, row.mid_y(), Words { bold: true, align: 0.5 })
+            for i in 0..2u64 {
+                ui.button(house.rect(row.right() - 87.0 + 46.0 * i.to_f64(), row.y, 41.0, row.h), .Interior(.Device(.Raise(i == 1))), Button { icon: .Some(if i == 0 { .Minus } else { .Add }) })
+            }
+        }
+        ui.heading_row(mut c, "Change type")
+    } else if adding is .Some(kind) {
+        ui.line_of(mut c, if kind.ceiling() { "Tap the ceiling on the plan." } else { "Tap a wall on the plan." }, ACCENT, true)
+    } else {
+        ui.line_of(mut c, "Drag a point or choose one to add.", MUTED, false)
+    }
+    c.skip(6.0)
+    let kinds = house.Device.values()
+    let row = house.Rect {}
+    for i in 0..kinds.len() {
+        let k = kinds[i]
+        if i % 2 == 0 { row = c.take(if app.touch { 44.0 } else { 37.0 }, 6.0) }
+        let active = adding == .Some(k) || (selected is .Some(e) && e.kind == k)
+        let allowed = !(room.kind == .Bath && plan.locale() != .NorthAmerica && k.outlet())
+        ui.button(row.cell(i % 2, 2), .Interior(.Device(.Choose(k))), Button { title: k.label(plan.wording()), active, enabled: allowed })
+    }
+}
+
+fn App.draw_devices(app: App, mut ui: Ui, room: house.Space, walls: [house.Wall; 4], view: View) {
+    let plan = app.design.plan
+    let points = plan.electrical_points(room, walls, plan.fittings(room))
+    ui.fill(view.rect(room.bounds), SURFACE.fade(0.36))
+    let radius = house.limit(view.scale * 0.43, 7.0, 13.0)
+    for e in points {
+        let at = view.at(e.position(room.bounds, 0.55))
+        let active = app.interior_view.selected_device == .Some(e.id)
+        let ink = if active { ON_CHOSEN } else { ACCENT }
+        ui.dot(at, radius + 1.5, SURFACE)
+        ui.dot(at, radius, if active { CHOSEN } else { SURFACE })
+        ui.ring(at, radius, ACCENT, if active { 3.0 } else { 1.8 })
+        if e.kind == .Light {
+            let d = radius * 0.69
+            for x in [-d, d] { ui.line(house.point(at.x - x, at.y - d), house.point(at.x + x, at.y + d), ink, 1.6) }
+        } else {
+            ui.words(e.kind.code(), at.x, at.y, Words { size: radius.min(12.0), color: ink, bold: true, align: 0.5 })
+        }
+    }
+}
+
+fn App.press_device(mut app: App, room: house.Space, at: house.Point) {
+    let view = app.view()
+    let nearest: Option<house.ElectricalPoint> = .None
+    let distance: f64 = if app.touch { 20.0 } else { 15.0 }
+    for e in app.design.plan.electrical(room) {
+        if app.interior_view.adding == .Some(.Fan) && e.kind == .Light { continue }
+        let gap = view.at(e.position(room.bounds, 0.55)).distance(at)
+        if gap < distance { nearest = .Some(e); distance = gap }
+    }
+    if nearest is .Some(e) {
+        app.interior_view.selected_device = .Some(e.id)
+        app.interior_view.adding = .None
+        app.scroll = 0.0
+        return app.begin(.Interior(.Device(e)), at)
+    }
+    let offset = app.interior_view.camera.offset
+    app.begin(.Interior(.Pan(offset)), at)
+}
+
+fn App.drag_device(mut app: App, drag: Drag, e: house.ElectricalPoint, at: house.Point) {
+    let .Interior(id) = app.screen else { return }
+    let i = drag.before.position(id) ?? return
+    let moved = drag.before.position_device(drag.before.spaces[i], e, drag.view.to_plan(at)) ?? return
+    app.design.plan.spaces[i].edit_device(e.id, .Some(moved))
+}
+
+fn App.place_device(mut app: App, room: house.Space, target: house.Point) {
+    app.interior_view.selected_device = .None
+    let kind = app.interior_view.adding ?? return
+    let id = -1i32
+    for edit in room.electrical { if edit.id <= id { id = edit.id - 1 } }
+    app.put_device(room, id, kind, target)
+}
+
+fn App.put_device(mut app: App, room: house.Space, id: i32, kind: house.Device, target: house.Point) {
+    let next = app.design.plan.clone()
+    let i = next.position(room.id) ?? return
+    if kind == .Fan {
+        for light in next.electrical(room) {
+            if light.id != id && light.kind == .Light && light.position(room.bounds).distance(target) < house.FAN_CLEARANCE + 0.25 { next.spaces[i].edit_device(light.id, .None) }
+        }
+    }
+    let e = house.ElectricalPoint { id, kind, x: 0.0, height: kind.height(next.locale(), room.kind) }
+    let moved = next.position_device(next.spaces[i], e, target) ?? return app.warn("No clear space here. Try another position.")
+    if id > 0 && app.selected_point(room) is .Some(previous) && previous.kind.outlet() && kind.outlet() { moved.height = previous.height }
+    next.spaces[i].edit_device(id, .Some(moved))
+    if app.save_device(next, room.id, id) {
+        app.interior_view.selected_device = .Some(id)
+        app.interior_view.adding = .None
+        app.scroll = 0.0
+    }
+}
+
+fn App.device_action(mut app: App, room: house.Space, edit: DeviceAction) {
+    if edit == .Add {
+        app.interior_view.selected_device = .None
+        app.interior_view.adding = .None
+        return
+    }
+    let selected = app.selected_point(room)
+    if edit is .Choose(kind) {
+        if selected is .Some(e) {
+            if kind == e.kind { return }
+            return app.put_device(room, e.id, kind, e.position(room.bounds, 0.55))
+        }
+        app.interior_view.adding = if app.interior_view.adding == .Some(kind) { .None } else { .Some(kind) }
+        app.interior_view.look = .Plan
+        app.scroll = 0.0
+        return
+    }
+    let next = app.design.plan.clone()
+    let i = next.position(room.id) ?? return
+    if edit == .Reset { next.spaces[i].electrical = [] }
+    else if selected is .Some(e) {
+        if edit is .Raise(up) {
+            let step = if next.metric { house.mm(50.0) } else { 0.25 }
+            let height = house.limit(e.height + (if up { step } else { -step }), 0.75, next.storey_height(room.floor) - 1.25)
+            next.spaces[i].edit_device(e.id, .Some(house.ElectricalPoint { height, ..e }))
+            let _ = app.save_device(next, room.id, e.id)
+            return
+        }
+        next.spaces[i].edit_device(e.id, .None)
+    }
+    app.interior_view.selected_device = .None
+    app.interior_view.adding = .None
+    let _ = app.decorate(next)
+}
+
+fn App.save_device(mut app: App, move next: house.Plan, room: i32, id: i32) -> bool {
+    if id > 0 && next.position(room) is .Some(i) {
+        let changes = std.mem.take(mut next.spaces[i].electrical)
+        let original = next.electrical(next.spaces[i])
+        if changes.find_index({ change => change.id == id }) is .Some(j) && changes[j].replacement is .Some(e) && original.contains(e) {
+            changes.remove(j) ?? return false
+        }
+        next.spaces[i].electrical = changes
+    }
+    app.decorate(next)
+}

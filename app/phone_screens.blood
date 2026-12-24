@@ -124,9 +124,16 @@ fn App.design_dock(mut app: App, mut ui: Ui, r: house.Rect) {
         if room.floor == 0 { tabs.push(Choice { title: "Entry", action: .Interior(.ShowEntrance), active: panel is .Entrance(_) }) }
         tabs.push(Choice { title: "Colors", action: .Interior(.ShowStyles), active: panel == .Styles })
         tabs.push(Choice { title: "Walls", action: .Interior(.ShowDecor), active: panel is .Decor(_) })
+        tabs.push(Choice { title: "Power", action: .Interior(.Show(.Electrical)), active: panel == .Electrical })
     }
-    ui.segments(house.rect(r.x + 8.0, r.y, r.w - 16.0, TOUCH), tabs)
-    let body = house.rect(r.x, r.y + 48.0, r.w, r.h - 48.0)
+    let row = house.rect(r.x + 8.0, r.y, r.w - 16.0, TOUCH)
+    let split = r.w < 352.0 && tabs.len() > 3
+    if split {
+        ui.segments(row, [tabs[i].clone() for i in 0u64..3])
+        ui.segments(row.moved(0.0, 48.0), [tabs[i].clone() for i in 3..tabs.len()])
+    } else { ui.segments(row, tabs) }
+    let top: f64 = if split { 96.0 } else { 48.0 }
+    let body = house.rect(r.x, r.y + top, r.w, r.h - top)
     app.phone_page(mut ui, body, 304.0, { a, mut u, mut c => if a.designed_room() is .Some(shown) { a.draw_design_page(mut u, mut c, shown) } })
 }
 

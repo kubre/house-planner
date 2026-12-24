@@ -147,6 +147,7 @@ pub struct Space {
     pub name: str = ""
     pub decor: Decor = Decor {}
     pub wall_free: bool = false
+    pub electrical: Vec<ElectricalEdit> = []
     pub stair: StairForm = .Automatic
     pub railing: StairRailing = .Automatic
 }

@@ -112,6 +112,7 @@ fn Survey.sheets(s: Survey) -> Vec<Sheet> {
     if s.plan.spaces.is_empty() { return sheets }
     for level in 0..s.plan.floors {
         if s.plan_sheet("${s.plan.floor_title(level)} plan", s.floor_bounds(level), { ratio => s.floor_draft(level, ratio) }) is .Some(sheet) { sheets.push(sheet) }
+        if s.electrical_sheet(level) is .Some(sheet) { sheets.push(sheet) }
     }
     if house_plan {
         if s.plan.roof_floor() is .None && s.plan_sheet("Roof plan", s.built_bounds(), { ratio => s.roof_draft(ratio) }) is .Some(sheet) { sheets.push(sheet) }

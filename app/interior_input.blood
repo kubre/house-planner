@@ -47,6 +47,7 @@ pub fn App.press_design(mut app: App, at: house.Point, button: window.Button) {
     let room = app.designed_room() ?? return
     if app.interior_view.look != .Plan { return app.press_room_model(at, button) }
     if !app.design_frame().contains(at) { return }
+    if app.interior_view.panel == .Electrical { return app.press_device(room, at) }
     let editing = app.wall is .Some(_) || app.interior_view.panel.opening(room.id) is .Some(_)
     if !editing && room.kind != .Stairs && piece_at(app.design.plan, room, app.view().to_plan(at)) is .Some(item) {
         if room.kind.takes_furniture() || app.design.plan.fittings(room).pieces[item].article.is_movable_fixture() {
@@ -60,6 +61,7 @@ pub fn App.press_design(mut app: App, at: house.Point, button: window.Button) {
 
 pub fn App.pull_interior(mut app: App, mut drag: Drag, held: InteriorHold, at: house.Point) {
     match held {
+        .Device(e) => app.drag_device(drag, e, at)
         .Pan(offset) => { app.interior_view.camera.offset = house.point(offset.x + at.x - drag.start.x, offset.y + at.y - drag.start.y) }
         .Orbit(orbit) => app.turn_room_model(orbit, at.x - drag.start.x, at.y - drag.start.y)
         .Shift(orbit) => { app.room_model.orbit = model.Orbit { shift: house.point(orbit.shift.x + at.x - drag.start.x, orbit.shift.y + at.y - drag.start.y), ..orbit } }
@@ -85,6 +87,7 @@ pub fn App.pull_interior(mut app: App, mut drag: Drag, held: InteriorHold, at: h
 
 pub fn App.drop_interior(mut app: App, drag: Drag, held: InteriorHold, at: house.Point, move shown: house.Plan) {
     match held {
+        .Device(e) => if drag.moved && app.screen is .Interior(id) { let _ = app.save_device(shown, id, e.id) }
         .Pan(_) => if !drag.moved { app.click_design(at) }
         .Orbit(_) | .Look(_) => if !drag.moved { app.click_room_model(at) }
         .Shift(_) => {}
@@ -139,6 +142,7 @@ fn App.click_design(mut app: App, at: house.Point) {
     let room = app.designed_room() ?? return
     let view = app.view()
     let p = view.to_plan(at)
+    if app.interior_view.panel == .Electrical { return app.place_device(room, p) }
     if room.is_enclosed() && wall_side_at(room, p, (6.0 / view.scale).min(0.36)) is .Some(side) {
         let beside = room_beside(app.design.plan, room, side, p)
         return app.show_room_panel(if app.interior_view.panel is .Decor(_) { .Decor(side) } else { .Window { side, beside } })
@@ -152,6 +156,7 @@ fn App.click_design(mut app: App, at: house.Point) {
 }
 
 fn App.removal(app: App, room: house.Space) -> Option<Action> {
+    if app.interior_view.panel == .Electrical { return .Some(.Interior(.Device(.Remove))) }
     if app.picked_link() is .Some(_) { return .Some(.Room(.ToggleDoor)) }
     if app.interior_view.panel.opening(room.id) is .Some(_) { return .Some(.Interior(.Edit(.Remove))) }
     if room.kind.takes_furniture() && app.interior_view.item is .Some(_) { .Some(.Interior(.Piece(.Remove))) } else { .None }

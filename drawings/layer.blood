@@ -20,6 +20,9 @@ pub enum Layer {
     @std.Name(text: "A-ANNO-SECT") Section
     @std.Name(text: "S-GRID") Grid
     @std.Name(text: "A-ANNO-SYMB") Mark
+    @std.Name(text: "E-BASE") Background
+    @std.Name(text: "E-CTRL") Control
+    @std.Name(text: "E-POWER") Power
 }
 
 @derive(Copy)
@@ -31,7 +34,7 @@ struct LayerStyle {
     cad_color: u32
 }
 
-const LAYER_STYLES: [LayerStyle; 18] = [
+const LAYER_STYLES: [LayerStyle; 21] = [
     LayerStyle { weight: 0.42, ink: 0x111111, cad_color: 7 }
     LayerStyle { ink: 0x5d6468, cad_color: 253 }
     LayerStyle { ink: 0xdfe3e4, cad_color: 254 }
@@ -50,6 +53,9 @@ const LAYER_STYLES: [LayerStyle; 18] = [
     LayerStyle { weight: 0.35, ink: 0x111111, cad_color: 1 }
     LayerStyle { weight: 0.13, ink: 0x4c5357, dash: 6.0, gap: 1.4, cad_color: 1 }
     LayerStyle { weight: 0.1, ink: 0x111111, cad_color: 3 }
+    LayerStyle { weight: 0.16, ink: 0xa4adb1, cad_color: 253 }
+    LayerStyle { weight: 0.15, ink: 0x67747a, dash: 1.25, gap: 0.9, cad_color: 8 }
+    LayerStyle { weight: 0.27, ink: 0x132d3b, cad_color: 7 }
 ]
 
 fn Layer.style(layer: Layer) -> LayerStyle { LAYER_STYLES[std.arena.Ordinal.index(layer)] }

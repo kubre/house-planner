@@ -64,6 +64,7 @@ fn App.draw_room_doors(app: App, mut ui: Ui, room: house.Space, view: View) {
         if other.floor != room.floor || (!room.is_enclosed() && !other.is_enclosed()) { continue }
         let door = plan.door(room, other, link.door) ?? continue
         if door.kind != .NoPartition { ui.draw_door(door, false, partition, view) }
+        if app.interior_view.panel == .Electrical { continue }
         let mark = door_mark(door, view).inset(-8.0)
         if picked == .Some(other.id) { ui.target(mark, .Room(.DragDoor), "Drag along this wall") } else { ui.target(mark, .Interior(.PickDoorway(other.id)), "Edit doorway") }
     }
@@ -116,14 +117,15 @@ fn App.draw_room_plan(app: App, mut ui: Ui, room: house.Space, view: View) {
         let picked: Option<house.Side> = match panel { .Decor(side) | .Entrance(side) | .Window { side, beside: .None } => .Some(side), _ => .None }
         ui.draw_walls(room.bounds, walls, view, WallMarks { picked, picks_window: panel is .Window { .. }, shared_edge: !plan.plot.is_flat() })
         if panel is .Window { beside: .Some(other), .. } && app.wall is .None { app.draw_listed_wall(mut ui, other) }
-        ui.window_targets(room, walls, view)
+        if panel != .Electrical { ui.window_targets(room, walls, view) }
     }
     if entry is .Some(door) {
         ui.draw_entrance(plan, door, view)
-        ui.entrance_target(house.Entry { room: room.id, door }, view)
+        if panel != .Electrical { ui.entrance_target(house.Entry { room: room.id, door }, view) }
     }
     ui.draw_open_edges(room, view)
     app.draw_room_doors(mut ui, room, view)
+    if panel == .Electrical { app.draw_devices(mut ui, room, walls, view) }
     if app.interior_view.item is .Some(item) {
         let set = plan.fittings(room)
         if item < set.pieces.len() {
@@ -167,7 +169,9 @@ fn App.draw_design_strip(app: App, mut ui: Ui, room: house.Space, r: house.Rect)
     let size = measured_room(plan, room, app.preferences.inside_sizes)
     ui.strip(r)
     let looks = house.rect(r.right() - 344.0, r.y + 5.0, 344.0, 32.0)
-    ui.words("${plan.level_name(room.floor)}    /    ${if measured { "Inside  " } else { "" }}${house.short_length(size.w, plan.metric)} × ${house.short_length(size.h, plan.metric)}    /    ${house.area_text(size.area(), plan.metric)}", r.x + 17.0, r.mid_y(), Words { size: 13.0, color: MUTED, bold: true, fit: looks.x - r.x - 28.0 })
+    let dimensions = "${if measured { "Inside  " } else { "" }}${house.short_length(size.w, plan.metric)} × ${house.short_length(size.h, plan.metric)}"
+    let description = if app.interior_view.panel == .Electrical && r.w < 720.0 { dimensions.clone() } else { "${plan.level_name(room.floor)}    /    $dimensions    /    ${house.area_text(size.area(), plan.metric)}" }
+    ui.words(description, r.x + 17.0, r.mid_y(), Words { size: 13.0, color: MUTED, bold: true, fit: looks.x - r.x - 28.0 })
     let outside = app.picked_opening() is .Some(_) && !plan.plot.is_flat()
     let look = app.interior_view.look
     let views = [(RoomLook.Plan, "Plan", Icon.Plot), (.Model, "3D", .Cube), (.Inside, "Inside", .Eye)]
@@ -177,6 +181,7 @@ fn App.draw_design_strip(app: App, mut ui: Ui, room: house.Space, r: house.Rect)
 }
 
 fn App.design_help(app: App, room: house.Space) -> str {
+    if app.interior_view.panel == .Electrical && app.interior_view.look == .Plan { return "Select or drag a point" }
     if app.wall is .Some(_) { return "Drag the doorway to move    /    Delete to remove" }
     if app.picked_opening() is .Some(o) {
         return if opening_place(app.design.plan, o) is .Some(_) { "Drag the ends to resize, the center to move" } else { "Select a wall or an opening to edit" }
@@ -231,6 +236,7 @@ fn App.draw_design_tabs(app: App, mut ui: Ui, room: house.Space, at: house.Point
         if room.floor == 0 { tabs.push(Choice { title: "Entry door", action: .Interior(.ShowEntrance) }) }
         tabs.push(if panel == .Styles { Choice { title: "Room", action: .Interior(.Show(.Layout)), active: true } } else { Choice { title: "Styles", action: .Interior(.ShowStyles), tip: "Try a complete room style" } })
         tabs.push(if panel is .Decor(_) { Choice { title: "Room", action: .Interior(.Show(.Layout)), active: true } } else { Choice { title: "Decor", action: .Interior(.ShowDecor), tip: "Choose wall finishes, art and lighting" } })
+        tabs.push(if panel == .Electrical && app.interior_view.look == .Plan { Choice { title: "Room", action: .Interior(.Show(.Layout)), active: true } } else { Choice { title: "Electrical", action: .Interior(.Show(.Electrical)) } })
     }
     let x = at.x
     for tab in tabs {

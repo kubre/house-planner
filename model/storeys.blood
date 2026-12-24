@@ -38,19 +38,23 @@ fn Builder.storey(mut b: Builder, p: house.Plan, frame: house.Frame, picture: Pi
         if !is_stairs || p.flight(s, .Below) is .None { b.floor_surface(p, s, t.slab) }
         let set = p.fittings(s)
         let mounts = Mounts {}
+        let points: Vec<house.ElectricalPoint> = []
         if p.is_guarded(s) { b.outer_walls(p, s, p.plot.around(s.bounds, PROJECTION), floor, s.floor, [], .None, false) }
         else if s.is_enclosed() {
             let door: Option<house.Door> = if entry is .Some(e) && e.room == s.id { .Some(e.door) } else { .None }
-            let walls = p.walls(s, door, true)
+            let walls = p.wall_spans(s, door, true)
+            s.finish_walls(mut walls, set, true, b.storey_height)
+            points = p.electrical_points(s, walls, set)
             mounts = mounts_of(s, walls, set)
             b.inner_walls(p, picture, s, walls, mut mounts, floor)
+            b.wall_devices(s, points, walls, mounts, floor)
         }
         let size = s.bounds.size(s.facing())
         let open_above = is_stairs && b.stairs(p, s, floor, t.lower_shown, picture.scope is .Above { .. })
         if s.is_enclosed() && (whole || !is_stairs) {
             b.at = Placement.of(s.bounds, s.facing(), floor)
             b.mark(.Ceiling { room: s.id })
-            if open_above { b.stairwell_trim(s, size.width, size.depth, p.stair_run(s).folded) } else { b.ceiling(s, size.width, size.depth) }
+            if open_above { b.stairwell_trim(s, size.width, size.depth, p.stair_run(s).folded) } else { b.ceiling(s, size.width, size.depth, points) }
         }
         if !is_stairs && (picture.furniture || t.only is .Some(_)) { b.furnish(p, s, set, mounts, floor) }
     }

@@ -1,0 +1,112 @@
+namespace house
+
+@derive(Copy, Eq, std.Name, std.Variants, std.arena.Ordinal)
+pub enum Device {
+    @std.Name(text: "Single outlet") Single
+    @std.Name(text: "Double outlet") Double
+    @std.Name(text: "Switch") Switch
+    @std.Name(text: "Two switches") Pair
+    @std.Name(text: "Three switches") Triple
+    @std.Name(text: "Ceiling light") Light
+    @std.Name(text: "Wall light") Sconce
+    @std.Name(text: "Ceiling fan") Fan
+    @std.Name(text: "Air conditioner") Cooling
+    @std.Name(text: "Water heater") Heater
+    @std.Name(text: "Exhaust fan") Exhaust
+    @std.Name(text: "Range") Cooker
+    @std.Name(text: "Refrigerator") Fridge
+    @std.Name(text: "Washer") Washer
+    @std.Name(text: "TV") Television
+    @std.Name(text: "Internet") Data
+    @std.Name(text: "EV charger") Charger
+    @std.Name(text: "Doorbell") Bell
+    @std.Name(text: "Panel board") Board
+}
+
+pub fn Device.label(k: Device, words: Wording) -> str {
+    if words == .American { return k.name() }
+    match k { .Cooker => "Cooker", .Single => "Single socket", .Double => "Double socket", .Board => "Fuse board", _ => k.name() }
+}
+
+pub fn Device.code(k: Device) -> str {
+    match k {
+        .Single => "I", .Double => "II", .Switch => "S", .Pair => "S2", .Triple => "S3"
+        .Light => "L", .Sconce => "WL", .Fan => "F", .Cooling => "AC", .Heater => "WH"
+        .Exhaust => "EF", .Cooker => "C", .Fridge => "R", .Washer => "W", .Television => "TV"
+        .Data => "D", .Charger => "EV", .Bell => "B", .Board => "DB"
+    }
+}
+
+pub fn Device.ceiling(k: Device) -> bool { k is .Light | .Fan }
+pub fn Device.switches(k: Device) -> bool { k is .Switch | .Pair | .Triple }
+pub fn Device.outlet(k: Device) -> bool { k is .Single | .Double }
+pub fn Device.controlled(k: Device) -> bool { k is .Light | .Sconce | .Fan | .Exhaust }
+
+pub fn Device.height(k: Device, locale: Locale, room: Kind) -> f64 {
+    let us = locale == .NorthAmerica
+    match k {
+        .Light | .Fan => 9.45
+        .Cooling | .Heater | .Exhaust => mm(2150.0)
+        .Sconce => mm(1900.0)
+        .Board => mm(1400.0)
+        .Switch | .Pair | .Triple | .Bell | .Charger => if us { 4.0 } else { mm(if locale == .India { 1200.0 } else { 1100.0 }) }
+        .Television | .Washer => if us { 3.5 } else { mm(1050.0) }
+        .Single | .Double if room is .Kitchen | .Bath | .Utility => if us { 3.75 } else { mm(1150.0) }
+        _ => if us { 1.5 } else { mm(if locale == .India { 300.0 } else { 450.0 }) }
+    }
+}
+
+@derive(Copy, Eq)
+pub struct ElectricalPoint {
+    pub id: i32
+    pub kind: Device
+    pub side: Side = .Back
+    pub x: f64
+    pub y: f64 = 0.0
+    pub height: f64
+}
+
+@derive(Copy, Eq)
+pub struct ElectricalEdit {
+    pub id: i32
+    pub replacement: Option<ElectricalPoint> = .None
+}
+
+pub fn ElectricalPoint.position(e: ElectricalPoint, r: Rect, inset: f64 = 0.0) -> Point {
+    if e.kind.ceiling() { return point(r.x + e.x, r.y + e.y) }
+    r.placed(Rect { x: e.x, y: inset }, e.side.index()).center()
+}
+
+pub fn ElectricalPoint.gfci(e: ElectricalPoint, room: Kind, locale: Locale) -> bool {
+    locale == .NorthAmerica && room is .Kitchen | .Bath | .Garage | .Utility && (e.kind.outlet() || e.kind is .Fridge | .Washer | .Cooker)
+}
+
+fn PlanFile.electrical(mut f: PlanFile, mut room: Space) fails { Unreadable } {
+    if f.reading() {
+        while f.at < f.text.len() && f.text.byte(f.at) <= ' ' { f.at += 1 }
+        if f.at == f.text.len() || f.text.byte(f.at) != 'E' { return }
+        if f.token()? != "E" { fail f.refusal() }
+    } else {
+        if room.electrical.is_empty() { return }
+        f.write("E")
+    }
+    let count = room.electrical.len().to_i32()
+    f.int(mut count, 1, 1024)?
+    for i in 0..count.to_u64() {
+        let edit = if f.reading() { ElectricalEdit { id: 0 } } else { room.electrical[i] }
+        f.int(mut edit.id, -1000000, 10000000)?
+        let present = edit.replacement is .Some(_)
+        f.flag(mut present)?
+        if present {
+            let e = edit.replacement ?? ElectricalPoint { id: edit.id, kind: .Single, x: 0.0, height: 0.0 }
+            f.choice(mut e.kind)?
+            f.choice(mut e.side)?
+            f.number(mut e.x, 0.0, 10000.0)?
+            if e.kind.ceiling() { f.number(mut e.y, 0.0, 10000.0)? }
+            f.number(mut e.height, 0.5, MOST_STOREY)?
+            edit.replacement = .Some(e)
+        }
+        if f.reading() { room.electrical.push(edit) }
+    }
+    f.end_line()
+}

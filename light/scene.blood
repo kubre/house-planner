@@ -141,6 +141,9 @@ pub struct Room {
     pub enclosed: bool = true
     pub dimmer: Dimmer = .Normal
     pub windows: Vec<Window> = []
+    pub overhead: bool = true
+    pub light_x: f32 = 0.0
+    pub light_y: f32 = 0.0
     pub lamps: Vec<Lamp> = []
 }
 

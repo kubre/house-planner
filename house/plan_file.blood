@@ -369,6 +369,7 @@ fn PlanFile.space(mut f: PlanFile, mut plan: Plan, i: u64) fails { Unreadable } 
         }
         f.end_line()
     }
+    if f.version >= 37 { f.electrical(mut s)? }
     if f.reading() {
         if plan.position(s.id) is .Some(_) { fail f.refusal() }
         plan.spaces.push(s)

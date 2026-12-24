@@ -1,0 +1,199 @@
+namespace drawings
+
+struct ElectricalKey {
+    kind: house.Device
+    height: f64
+    protected: bool
+    count: u64 = 1
+}
+
+struct ElectricalSchedule {
+    keys: Vec<ElectricalKey> = []
+    rooms: Vec<str> = []
+    rows: Vec<[u64; 4]> = []
+    totals: [u64; 4] = [0; 4]
+}
+
+fn ElectricalSchedule.record(mut schedule: ElectricalSchedule, e: house.ElectricalPoint, protected: bool) {
+    let column: u64 = if e.kind.outlet() { 0 } else if e.kind.switches() { 1 } else if e.kind is .Light | .Sconce { 2 } else { 3 }
+    schedule.rows[schedule.rows.len() - 1][column] += 1
+    schedule.totals[column] += 1
+    for key in mut schedule.keys {
+        if key.kind == e.kind && key.height == e.height && key.protected == protected { key.count += 1; return }
+    }
+    schedule.keys.push(ElectricalKey { kind: e.kind, height: e.height, protected })
+}
+
+fn Draft.device(mut d: Draft, p: house.Point, kind: house.Device, us: bool, protected: bool) {
+    let r = d.paper(1.56)
+    let x = p.x
+    let y = p.y
+    if protected { d.ring(p, r * 1.32, .Power) }
+    if kind.outlet() {
+        if us { d.ring(p, r, .Power) }
+        else {
+            d.arcs.push(Arc { center: p, radius: r, start: std.f64.PI, end: std.f64.TAU, layer: .Power })
+            d.line(house.point(x - r, y), house.point(x + r, y), .Power)
+        }
+        let gap = if kind == .Double { r * 0.26 } else { 0.0 }
+        for offset in [-gap, gap] {
+            d.line(house.point(x + offset, y - r * 0.55), house.point(x + offset, y + r * 0.7), .Power)
+            if gap == 0.0 { break }
+        }
+    } else if kind == .Light {
+        d.ring(p, r, .Power)
+        for sign in ENDS {
+            let a = sign * r * 0.71
+            d.line(house.point(x - a, y - r * 0.71), house.point(x + a, y + r * 0.71), .Power)
+        }
+    } else if kind.switches() && !us {
+        d.ring(p, r * 0.52, .Power)
+        let n: i32 = if kind == .Triple { 3 } else if kind == .Pair { 2 } else { 1 }
+        for j in 0..n {
+            let angle = j.to_f64() * 1.1 - 0.9
+            d.line(house.point(x + r * 0.52 * angle.cos(), y + r * 0.52 * angle.sin()), house.point(x + r * 1.4 * angle.cos(), y + r * 1.4 * angle.sin()), .Power)
+        }
+    } else {
+        if !kind.switches() { d.rect(house.Rect.around(p, r * 2.14, r * 1.98), .Power) }
+        d.note(p, kind.code(), if kind.switches() { 2.75 } else { 1.95 }, true)
+    }
+}
+
+fn Draft.control(mut d: Draft, a: house.Point, b: house.Point) {
+    let length = a.distance(b)
+    let trim = d.paper(2.25) / length.max(0.01)
+    if trim >= 0.5 { return }
+    let dx = b.x - a.x
+    let dy = b.y - a.y
+    let start = house.point(a.x + trim * dx, a.y + trim * dy)
+    let end = house.point(b.x - trim * dx, b.y - trim * dy)
+    d.arc(house.point(a.x + 0.5 * dx - dy, a.y + 0.5 * dy + dx), start, end, .Control)
+}
+
+fn Draft.room_devices(mut d: Draft, room: house.Space, points: [house.ElectricalPoint], plan: house.Plan, mut schedule: ElectricalSchedule) {
+    let us = plan.locale() == .NorthAmerica
+    let r = room.bounds
+    let marks: Vec<house.Point> = []
+    let spacing = d.paper(4.45)
+    for e in points {
+        let inset = spacing * 0.58 + 0.25
+        let original = e.position(r, inset)
+        let p = original
+        if marks.any({ other => p.distance(other) < spacing }) {
+            let best = 1e9
+            for depth in 0i32..4 {
+                for along in -3i32..4 {
+                    let shifted = house.ElectricalPoint { x: e.x + spacing * along.to_f64(), y: e.y + spacing * depth.to_f64(), ..e }
+                    let candidate = shifted.position(r, inset + spacing * depth.to_f64())
+                    let distance = candidate.distance(original)
+                    if distance >= best || !r.inset(spacing * 0.51).contains(candidate) { continue }
+                    if marks.any({ other => candidate.distance(other) < spacing }) { continue }
+                    p = candidate
+                    best = distance
+                }
+            }
+        }
+        let anchor = e.position(r)
+        if anchor.distance(p) > d.paper(1.7) {
+            let t = d.paper(1.6) / anchor.distance(p)
+            d.line(anchor, house.point(p.x + (anchor.x - p.x) * t, p.y + (anchor.y - p.y) * t), .Background)
+        }
+        marks.push(p)
+    }
+    let controls = [i for i in 0..points.len() if points[i].kind.switches()]
+    let lights = [i for i in 0..points.len() if points[i].kind.controlled()]
+    for i in controls {
+        let nearest = 1e9
+        let first: Option<u64> = .None
+        let linked = false
+        for j in lights {
+            let distance = marks[i].distance(marks[j])
+            if distance < nearest { nearest = distance; first = .Some(j) }
+            if controls.any({ k => marks[k].distance(marks[j]) < distance }) { continue }
+            d.control(marks[i], marks[j])
+            linked = true
+        }
+        if !linked && first is .Some(j) { d.control(marks[i], marks[j]) }
+    }
+    let title = room.title(plan.wording())
+    let name = if d.width_of(title, 2.9, false) < d.paper(26.0) { title.clone() } else { room.kind.name() }
+    schedule.rooms.push("${room_number(room)}  $name")
+    schedule.rows.push([0; 4])
+    for i in 0..points.len() {
+        let e = points[i]
+        let protected = e.gfci(room.kind, plan.locale())
+        d.device(marks[i], e.kind, us, protected)
+        schedule.record(e, protected)
+    }
+    for y in [0.5f64, 0.35, 0.65, 0.2, 0.8, 0.12, 0.88] {
+        for x in [0.5f64, 0.32, 0.68, 0.2, 0.8] {
+            let p = house.point(r.x + r.w * x, r.y + r.h * y)
+            if !r.inset(spacing * 0.55).contains(p) || marks.any({ m => m.distance(p) < spacing * 1.1 }) { continue }
+            d.masked_note(p, room_number(room), 2.6, true)
+            return
+        }
+    }
+}
+
+fn Draft.schedule_label(mut d: Draft, x: f64, y: f64, text: str, strong: bool = false) {
+    d.notes.push(Note { at: house.point(x, y), text: text.clone(), size: 2.9, align: 0.0, bold: strong })
+}
+
+fn Draft.electrical_schedule(mut d: Draft, schedule: ElectricalSchedule, plan: house.Plan) {
+    let bounds = d.extent()
+    let unit = d.paper(1.0)
+    let x = bounds.right() + 16.0 * unit
+    let step = (211.0 / (schedule.keys.len() + schedule.rows.len() + 3).to_f64()).min(8.0) * unit
+    let y = bounds.mid_y() - (step * (schedule.keys.len() + schedule.rows.len() + 3).to_f64() + 24.0 * unit) * 0.5
+    let us = plan.locale() == .NorthAmerica
+    d.schedule_label(x, y, "Symbol and use", true)
+    d.note(house.point(x + unit * 72.0, y), "Height", 2.9, true)
+    d.note(house.point(x + unit * 94.0, y), "Qty", 2.9, true)
+    for key in schedule.keys {
+        y += step
+        d.device(house.point(x + unit * 2.5, y), key.kind, us, key.protected)
+        let name = key.kind.label(plan.wording())
+        d.schedule_label(x + unit * 8.0, y, if key.protected { "$name (GFCI)" } else { name.clone() })
+        d.note(house.point(x + unit * 72.0, y), if key.kind.ceiling() { "Ceiling" } else { house.short_length(key.height, plan.metric) }, 2.9)
+        d.note(house.point(x + unit * 94.0, y), "${key.count}", 2.9)
+    }
+    y += 11.0 * unit
+    d.schedule_label(x, y, "Room", true)
+    let headings = [if plan.wording() == .American { "Outlets" } else { "Sockets" }, "Switches", "Lights", "Other"]
+    for i in 0..4u64 { d.note(house.point(x + unit * (41.0 + i.to_f64() * 17.0), y), headings[i], 2.7, true) }
+    for i in 0..schedule.rows.len() + 1 {
+        let last = i == schedule.rows.len()
+        let row = if last { schedule.totals } else { schedule.rows[i] }
+        d.line(house.point(x, y + step * 0.5), house.point(x + 99.0 * unit, y + step * 0.5), if last { .Power } else { .Background })
+        y += step
+        d.schedule_label(x, y, if last { "Floor total" } else { schedule.rooms[i].clone() }, last)
+        for j in 0..4u64 { d.note(house.point(x + unit * (41.0 + j.to_f64() * 17.0), y), "${row[j]}", 2.9, last) }
+    }
+    d.schedule_label(x, y + 10.0 * unit, "Dashed curves show switch controls.")
+    d.schedule_label(x, y + 17.0 * unit, "Layout for a licensed electrician to check.", true)
+}
+
+fn Survey.electrical_sheet(s: Survey, level: i32) -> Option<Sheet> {
+    let bounds = s.floor_bounds(level)
+    for ratio in s.paper.ratios() {
+        if bounds.w * UNITS_PER_FOOT / ratio > BODY.w - 420.0 || bounds.h * UNITS_PER_FOOT / ratio > BODY.h { continue }
+        let floor = s.floor_walls(level, ratio, false)
+        let d = floor.draft
+        d.notes = []
+        d.arcs = [Arc { layer: .Background, ..a } for a in d.arcs if a.layer != .Mark]
+        for l in mut d.lines { l.layer = .Background }
+        for area in mut d.areas { area.layer = .BuildingFill }
+        let schedule = ElectricalSchedule {}
+        for i in 0..s.plan.spaces.len() {
+            let room = s.plan.spaces[i]
+            if room.floor != level || !room.is_enclosed() { continue }
+            let points = s.plan.electrical_points(room, s.rooms[i].walls, s.rooms[i].fittings)
+            d.room_devices(room, points, s.plan, mut schedule)
+        }
+        if schedule.rows.is_empty() && d.lines.is_empty() { return .None }
+        d.electrical_schedule(schedule, s.plan)
+        let extent = page_extent(d)
+        if extent.w <= BODY.w && extent.h <= BODY.h { return .Some(drawing_sheet("Electrical plan - ${s.plan.floor_title(level)}", d, BODY)) }
+    }
+    .None
+}

@@ -1,0 +1,266 @@
+namespace house
+
+pub const FAN_CLEARANCE: f64 = 2.5
+
+struct ElectricalLayout {
+    bounds: Rect
+    room: Kind
+    locale: Locale
+    clear: [Vec<Span>; 4] = [[], [], [], []]
+    points: Vec<ElectricalPoint> = []
+}
+
+fn ElectricalLayout.prepare(mut layout: ElectricalLayout, room: Space, walls: [Wall; 4], set: Fittings) {
+    let r = room.bounds
+    for side in SIDES {
+        let i = side.index()
+        layout.clear[i] = []
+        let start = walls[side.previous().index()].depth + 0.43
+        let end = r.wall_length(side) - walls[side.next().index()].depth - 0.43
+        if end <= start { continue }
+        let free: Vec<Span> = [span(start, end)]
+        for door in walls[i].doors { exclude_span(mut free, span(door.at.start - 0.51, door.at.end + 0.51)) }
+        if walls[i].window is .Some(w) { exclude_span(mut free, span(w.start - 0.44, w.start + w.width + 0.44)) }
+        for item in set.pieces {
+            let wet = item.article is .ShowerBase | .Drain | .BathBody
+            if !wet && !(item.article is .Wardrobe | .Bookcase | .GarageShelves | .Refrigerator) { continue }
+            let b = r.placed(item.bounds, room.facing())
+            let c = r.local(b.center(), i)
+            let margin = if wet { if item.article == .Drain { 4.5 } else { 3.0 } } else { 0.38 }
+            if c.y - b.reach(side) * 0.5 > walls[i].depth + margin { continue }
+            let half = b.wall_length(side) * 0.5 + margin
+            exclude_span(mut free, span(c.x - half, c.x + half))
+        }
+        layout.clear[i] = free
+    }
+}
+
+fn ElectricalLayout.nearest(layout: ElectricalLayout, side: Side, x: f64, reach: f64) -> Option<f64> {
+    let best: Option<f64> = .None
+    let distance = reach
+    for run in layout.clear[side.index()] {
+        let at = limit(x, run.start, run.end)
+        if (x - at).abs() <= distance { best = .Some(at); distance = (x - at).abs() }
+    }
+    best
+}
+
+fn ElectricalLayout.accept(mut layout: ElectricalLayout, e: ElectricalPoint) {
+    layout.points.push(e)
+    if !e.kind.ceiling() { exclude_span(mut layout.clear[e.side.index()], span(e.x - 1.08, e.x + 1.08)) }
+}
+
+fn ElectricalLayout.wall(mut layout: ElectricalLayout, id: i32, kind: Device, side: Side, x: f64, reach: f64 = 2.5) {
+    let along = layout.nearest(side, x, reach) ?? return
+    layout.accept(ElectricalPoint { id, kind, side, x: along, height: kind.height(layout.locale, layout.room) })
+}
+
+fn ElectricalLayout.ceiling(mut layout: ElectricalLayout, room: Space) {
+    let r = room.bounds
+    let pendant = room.ceiling_lamp() is .WovenShade | .GlobeCluster | .LinearPendant
+    if pendant { layout.accept(ElectricalPoint { id: 1, kind: .Light, x: r.w * 0.5, y: r.h * 0.5, height: 9.45 }) }
+    let columns: i32 = if r.w > 16.0 { 3 } else if r.w > 9.0 { 2 } else { 1 }
+    let rows: i32 = if r.h > 16.0 { 3 } else if r.h > 9.0 { 2 } else { 1 }
+    for i in 0..columns {
+        for j in 0..rows {
+            if pendant && i * 2 + 1 == columns && j * 2 + 1 == rows { continue }
+            layout.accept(ElectricalPoint { id: 2 + i * 3 + j, kind: .Light, x: r.w * (i.to_f64() + 0.5) / columns.to_f64(), y: r.h * (j.to_f64() + 0.5) / rows.to_f64(), height: 9.45 })
+        }
+    }
+}
+
+fn ElectricalLayout.furniture(mut layout: ElectricalLayout, room: Space, set: Fittings) {
+    let r = room.bounds
+    for i in 0..set.pieces.len() {
+        let item = set.pieces[i]
+        if !(item.article is .Refrigerator | .Washer | .Dryer | .Charger) { continue }
+        let side = SIDES[(room.facing() + item.turn) % 4]
+        let b = r.placed(item.bounds, room.facing())
+        let c = r.local(b.center(), side.index())
+        let kind: Device = match item.article { .Refrigerator => .Fridge, .Washer => .Washer, .Charger => .Charger, _ => .Single }
+        let id = 10000 + i.to_i32() * 100
+        let before = layout.points.len()
+        layout.wall(id, kind, side, c.x, b.wall_length(side) * 0.5 + 2.0)
+        if before == layout.points.len() {
+            let e = ElectricalPoint { id, kind, side, x: c.x, height: kind.height(layout.locale, room.kind) }
+            if layout.snap(e, b.center(), false) is .Some(near) && near.position(r).distance(b.center()) < 5.5 { layout.accept(near) }
+        }
+    }
+    for i in 0..set.pieces.len() {
+        let item = set.pieces[i]
+        let b = r.placed(item.bounds, room.facing())
+        let side = SIDES[(room.facing() + item.turn) % 4]
+        let x = r.local(b.center(), side.index()).x
+        let half = b.wall_length(side) * 0.5
+        let id = 10000 + i.to_i32() * 100
+        match item.article {
+            .SingleFrame | .DoubleFrame | .KingFrame | .QueenFrame | .BunkBed | .ChildBed => {
+                layout.wall(id, .Double, side, x - half - 0.75, 1.5)
+                layout.wall(id + 1, .Double, side, x + half + 0.75, 1.5)
+            }
+            .Desk | .WritingTable | .Workbench | .MediaUnit | .WideMediaUnit => {
+                layout.wall(id, .Double, side, x - 0.6)
+                layout.wall(id + 1, if item.article is .MediaUnit | .WideMediaUnit { .Television } else { .Data }, side, x + 0.6)
+            }
+            .Treadmill => layout.wall(id, .Single, side, x)
+            .Basin if layout.locale == .NorthAmerica => layout.wall(id, .Double, side, x + half + 0.5)
+            .KitchenUnit | .SideUnit => {
+                let runs: Vec<Span> = [span(x - half, x + half)]
+                if item.article == .KitchenUnit {
+                    let appliances = room.decor.appliances(set.setup, half * 2.0)
+                    layout.wall(id, .Cooker, side, x - half + appliances.hob.mid_x())
+                    for appliance in [appliances.sink, appliances.hob] {
+                        let blocked = span(x - half + appliance.x, x - half + appliance.right())
+                        exclude_span(mut runs, blocked)
+                        exclude_span(mut layout.clear[side.index()], blocked)
+                    }
+                }
+                let next = id + 1
+                for run in runs {
+                    if run.length() < 1.0 { continue }
+                    let count = (run.length() / 4.0).ceil().to_i32()
+                    for j in 0..count {
+                        layout.wall(next, .Double, side, run.start + (j.to_f64() + 0.5) * run.length() / count.to_f64(), 1.9)
+                        next += 1
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+fn ElectricalLayout.suggest(mut layout: ElectricalLayout, room: Space, walls: [Wall; 4], set: Fittings, overhead: bool) {
+    if overhead { layout.ceiling(room) }
+    let controls = false
+    for side in SIDES {
+        let i = side.index()
+        for j in 0..walls[i].doors.len() {
+            let door = walls[i].doors[j]
+            if door.kind is .NoPartition | .Sectional { continue }
+            let id = 100 + i.to_i32() * 1000 + j.to_i32()
+            let before = layout.points.len()
+            layout.wall(id, .Switch, side, door.at.end + 0.75, 1.5)
+            if layout.points.len() == before { layout.wall(id, .Switch, side, door.at.start - 0.75, 1.5) }
+            if layout.points.len() != before { controls = true }
+        }
+    }
+    if !controls {
+        for side in SIDES {
+            if layout.clear[side.index()].is_empty() { continue }
+            layout.wall(50, .Switch, side, 1.5, 10000.0)
+            break
+        }
+    }
+    layout.furniture(room, set)
+    if room.kind is .Bath | .Stairs | .Kitchen { return }
+    for side in SIDES {
+        let i = side.index()
+        let spacing = if layout.locale == .NorthAmerica { 12.0 } else { 14.0 }
+        let start = walls[side.previous().index()].depth
+        let id = 1000000 + i.to_i32() * 10000
+        for segment in 0..walls[i].doors.len() + 1 {
+            let last = segment == walls[i].doors.len()
+            let end = if last { room.bounds.wall_length(side) - walls[side.next().index()].depth } else { walls[i].doors[segment].at.start }
+            let length = end - start
+            if length >= 2.0 {
+                let count = (length / spacing).ceil().to_i32()
+                for j in 0..count {
+                    let span = length / count.to_f64()
+                    let left = start + span * j.to_f64()
+                    let right = left + span
+                    let reach = spacing * 0.5
+                    if !layout.points.any({ e => e.side == side && e.kind.outlet() && e.x >= right - reach && e.x <= left + reach }) {
+                        layout.wall(id, .Double, side, (left + right) * 0.5, span * 0.5)
+                    }
+                    id += 1
+                    for edge in [left, right] {
+                        if !layout.points.any({ e => e.side == side && e.kind.outlet() && (e.x - edge).abs() <= reach }) {
+                            layout.wall(id, .Double, side, edge, reach)
+                        }
+                        id += 1
+                    }
+                }
+            }
+            if !last { start = walls[i].doors[segment].at.end }
+        }
+    }
+}
+
+fn ElectricalLayout.snap(layout: ElectricalLayout, e: ElectricalPoint, target: Point, keep: bool) -> Option<ElectricalPoint> {
+    let r = layout.bounds
+    if e.kind.ceiling() {
+        let margin = if e.kind == .Fan { 2.6 } else { 1.0 }
+        if r.shorter() < margin * 2.0 { return .None }
+        let x = limit(target.x - r.x, margin, r.w - margin)
+        let y = limit(target.y - r.y, margin, r.h - margin)
+        for other in layout.points {
+            if other.id == e.id || !other.kind.ceiling() { continue }
+            if point(x, y).distance(point(other.x, other.y)) < (if e.kind == .Fan || other.kind == .Fan { FAN_CLEARANCE } else { 1.1 }) { return .None }
+        }
+        return .Some(ElectricalPoint { x, y, side: .Back, ..e })
+    }
+    if layout.room == .Bath && layout.locale != .NorthAmerica && e.kind.outlet() { return .None }
+    let best: Option<ElectricalPoint> = .None
+    let distance = 1e9
+    for side in SIDES {
+        let local = r.local(target, side.index())
+        let x = layout.nearest(side, local.x, 10000.0) ?? continue
+        let gap = local.distance(point(x, 0.0))
+        if keep && side == e.side { return .Some(ElectricalPoint { side, x, y: 0.0, ..e }) }
+        if gap < distance { best = .Some(ElectricalPoint { side, x, y: 0.0, ..e }); distance = gap }
+    }
+    best
+}
+
+pub fn Plan.electrical_points(p: Plan, room: Space, walls: [Wall; 4], set: Fittings) -> Vec<ElectricalPoint> {
+    if !room.is_enclosed() { return [] }
+    let layout = ElectricalLayout { bounds: room.bounds, room: room.kind, locale: p.locale() }
+    layout.prepare(room, walls, set)
+    let overhead = room.kind != .Stairs || p.flight(room, .Above) is .None
+    layout.suggest(room, walls, set, overhead)
+    if room.electrical.is_empty() { return layout.points }
+    let suggestions = std.mem.take(mut layout.points)
+    layout.prepare(room, walls, set)
+    for change in room.electrical {
+        let e = change.replacement ?? continue
+        if e.kind.ceiling() && !overhead { continue }
+        if layout.snap(e, e.position(room.bounds), true) is .Some(moved) { layout.accept(moved) }
+    }
+    for e in suggestions {
+        if room.electrical.any({ change => change.id == e.id }) { continue }
+        if layout.snap(e, e.position(room.bounds), true) is .Some(moved) { layout.accept(moved) }
+    }
+    layout.points
+}
+
+pub fn Plan.electrical(p: Plan, room: Space) -> Vec<ElectricalPoint> {
+    let set = p.fittings(room)
+    let walls = p.wall_spans(room, p.entry_of(room), true)
+    room.finish_walls(mut walls, set, true, p.storey_height(room.floor))
+    p.electrical_points(room, walls, set)
+}
+
+pub fn Plan.position_device(p: Plan, room: Space, e: ElectricalPoint, target: Point) -> Option<ElectricalPoint> {
+    if e.kind.ceiling() && room.kind == .Stairs && p.flight(room, .Above) is .Some(_) { return .None }
+    let layout = ElectricalLayout { bounds: room.bounds, room: room.kind, locale: p.locale() }
+    let set = p.fittings(room)
+    let walls = p.wall_spans(room, p.entry_of(room), true)
+    room.finish_walls(mut walls, set, true, p.storey_height(room.floor))
+    layout.prepare(room, walls, set)
+    for other in p.electrical_points(room, walls, set) { if other.id != e.id { layout.accept(other) } }
+    let step = if p.metric { mm(50.0) } else { 0.25 }
+    let r = room.bounds
+    let x = if (target.x - r.mid_x()).abs() < 0.25 { r.mid_x() } else { r.x + snapped(target.x - r.x, step) }
+    let y = if (target.y - r.mid_y()).abs() < 0.25 { r.mid_y() } else { r.y + snapped(target.y - r.y, step) }
+    layout.snap(e, point(x, y), false)
+}
+
+pub fn Space.edit_device(mut room: Space, id: i32, value: Option<ElectricalPoint>) {
+    if room.electrical.find_index({ change => change.id == id }) is .Some(i) {
+        if id < 0 && value is .None { room.electrical.remove(i) ?? return }
+        else { room.electrical[i].replacement = value }
+        return
+    }
+    if id > 0 || value is .Some(_) { room.electrical.push(ElectricalEdit { id, replacement: value }) }
+}

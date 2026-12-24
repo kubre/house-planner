@@ -3,6 +3,7 @@ namespace app
 @derive(Copy, Eq)
 pub enum RoomPanel {
     Layout
+    Electrical
     Fittings
     Equipment
     Styles
@@ -20,6 +21,7 @@ pub enum RoomLook { Plan, Model, Inside, Outside }
 @derive(Copy, Eq)
 pub enum InteriorAction {
     Show(RoomPanel)
+    Device(DeviceAction)
     ShowWindows
     ShowEntrance
     ShowDecor
@@ -54,6 +56,7 @@ pub enum InteriorAction {
 
 @derive(Copy, Eq)
 pub enum InteriorHold {
+    Device(house.ElectricalPoint)
     Pan(house.Point)
     PressOpening { opening: Opening, part: OpeningPart }
     MoveOpening { opening: Opening, part: OpeningPart }
@@ -70,6 +73,8 @@ pub struct RoomOffer {
 }
 
 pub struct InteriorView {
+    pub selected_device: Option<i32> = .None
+    pub adding: Option<house.Device> = .None
     pub panel: RoomPanel = .Layout
     pub item: Option<u64> = .None
     pub look: RoomLook = .Model
@@ -132,6 +137,7 @@ fn App.show_room_panel(mut app: App, panel: RoomPanel) {
     app.interior_view.offer = .None
     if !(panel is .Item { .. } | .Catalogue { .. }) { app.interior_view.item = .None }
     if app.interior_view.look == .Outside && panel.opening(0) is .None { app.interior_view.look = .Model }
+    if panel == .Electrical { app.interior_view.look = .Plan }
     app.interior_view.panel = panel
 }
 
@@ -336,6 +342,7 @@ pub fn App.interior(mut app: App, action: InteriorAction) {
     let room = app.designed_room() ?? return app.show_plan()
     let offer = std.mem.take(mut app.interior_view.offer)
     match action {
+        .Device(edit) => app.device_action(room, edit)
         .Show(panel) => app.show_room_panel(panel)
         .ShowWindows => app.show_room_panel(.Window { side: first_window_side(app.design.plan, room), beside: .None })
         .ShowEntrance => app.show_room_panel(.Entrance(if app.design.plan.entry_of(room) is .Some(door) { door.side } else { app.design.plan.plot.main_road }))
