@@ -323,15 +323,14 @@ fn Builder.solar_panels(mut b: Builder, article: house.Article, size: house.Size
     let frame = skin(0xd4dce1, .Steel)
     let line = skin(0x7997b6, .Steel)
     b.solar_supports(slope, size, article == .RaisedSolarPanels)
+    b.sloped_member(slope, house.rect(0.0, 0.0, size.width, size.depth).inset(0.025), -0.05, 0.065, frame)
     for row in 0..array.rows {
         let y = row.to_f64() * depth
         for part in [0.22f64, 0.78] {
             b.sloped_member(slope, house.rect(0.11, y + part * depth - 0.065, size.width - 0.22, 0.13), -0.25, -0.05, skin(0x9eacb5, .Steel))
         }
         for i in 0..array.columns {
-            let r = house.rect(i.to_f64() * width, y, width, depth).inset(0.025)
-            b.sloped_member(slope, r, -0.05, 0.065, frame)
-            let cells = r.inset(0.064)
+            let cells = house.rect(i.to_f64() * width, y, width, depth).inset(0.075)
             b.panel_strip(slope, cells, 0.069, skin(0x193451, .Polished))
             for j in 1..6u64 {
                 let x = cells.x + cells.w * j.to_f64() / 6.0
