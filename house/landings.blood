@@ -184,7 +184,7 @@ pub fn Plan.with_easier_stairs(p: Plan, index: u64) -> Option<Plan> {
     let r = p.spaces[index].bounds
     let run = p.stair_run(p.spaces[index])
     let across = p.spaces[index].facing() % 2 == 1
-    let steps = (run.risers - 1).to_f64()
+    let steps = (risers_for(p.tallest_storey(), run.folded) - 1).to_f64()
     let growth = p.plot.least_tread() * steps + mm(1800.0) - run.clear.h
     if growth <= EPSILON { return .None }
     let original = p.full_review()

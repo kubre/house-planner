@@ -111,8 +111,8 @@ pub fn Opening.corners(o: Opening, c: light.Camera, inset: f64 = 0.0) -> Option<
 
 pub fn Model.wall_heights(m: Model, p: house.Plan, room: house.Space, side: house.Side) -> house.Span {
     for w in m.wall_tops { if w.room == room.id && w.side == side { return house.span(w.base, w.top) } }
-    let base = storey_height(room.floor)
-    house.span(base, base + (if room.is_enclosed() { house.STOREY_HEIGHT - 0.2 } else if p.is_guarded(room) { 3.3 } else { 0.08 }))
+    let base = walking_height(p, room.floor)
+    house.span(base, base + (if room.is_enclosed() { p.storey_height(room.floor) - 0.2 } else if p.is_guarded(room) { 3.3 } else { 0.08 }))
 }
 
 pub fn Model.selection(m: Model, p: house.Plan, room: i32, index: u64, refused: bool) -> light.Mesh {
@@ -123,7 +123,7 @@ pub fn Model.selection(m: Model, p: house.Plan, room: i32, index: u64, refused: 
     let item = set.pieces[index]
     let size = item.size()
     let mark = skin(if refused { 0xeb6334 } else { 0x2f62ff })
-    b.at = Placement.of(s.bounds.placed(item.bounds, s.facing()), s.facing() + item.turn, storey_height(s.floor))
+    b.at = Placement.of(s.bounds.placed(item.bounds, s.facing()), s.facing() + item.turn, walking_height(p, s.floor))
     for end in [false, true] {
         let x = if end { size.width + 0.045 } else { -0.128 }
         let y = if end { size.depth + 0.045 } else { -0.128 }
@@ -143,7 +143,7 @@ pub fn Walk.go(mut w: Walk, p: house.Plan, m: Model, c: light.Camera, at: house.
         place = seen.place
         room = seen.room
     }
-    if w.viewpoint == .Person && point_at_height(c, at, storey_height(w.level)) is .Some(floor) { place = floor }
+    if w.viewpoint == .Person && point_at_height(c, at, walking_height(p, w.level)) is .Some(floor) { place = floor }
     if room is .Some(id) && p.space(id) is .Some(s) && s.kind == .Stairs {
         let run = p.stair_run(s)
         let local = s.bounds.local(place, s.facing())

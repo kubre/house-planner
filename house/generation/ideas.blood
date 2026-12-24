@@ -23,7 +23,7 @@ pub fn HomeOptions.extras(o: HomeOptions) -> Vec<Kind> { if o.ground == .LivingR
 pub fn HomeOptions.least_floors(o: HomeOptions) -> i32 { if o.ground == .LivingRooms { 1 } else { 2 } }
 
 pub fn Plan.unfitted(p: Plan, options: HomeOptions) -> Plan {
-    Plan { plot: p.plot, metric: p.metric, appearance: p.appearance, name: p.name.clone(), mode: .FitToLand, requirements: options }
+    Plan { plot: p.plot, metric: p.metric, appearance: p.appearance, name: p.name.clone(), mode: .FitToLand, requirements: options, storeys: p.storeys.clone() }
 }
 
 pub fn Plan.is_unfitted(p: Plan) -> bool { p.spaces.is_empty() && p.mode == .FitToLand }

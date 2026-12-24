@@ -2,7 +2,6 @@ namespace house
 
 pub const DOOR_HEAD: f64 = 7.35
 pub const SLAB_DEPTH: f64 = 0.42
-const CLEAR_HEIGHT: f64 = 9.58
 
 @derive(Copy)
 pub struct Quantities {
@@ -74,11 +73,11 @@ pub fn Wall.pieces(w: Wall, range: Span) -> Vec<WallPiece> {
 
 fn Wall.exposed_length(w: Wall, range: Span) -> f64 { w.exposed.fold(0.0, { sum, e => sum + e.meet(range).length().max(0.0) }) }
 
-fn Quantities.add_wall(mut q: Quantities, mut walls: Vec<Rect>, room: Rect, side: Side, wall: Wall) {
+fn Quantities.add_wall(mut q: Quantities, mut walls: Vec<Rect>, room: Rect, side: Side, wall: Wall, height: f64) {
     let whole = span(0.0, room.wall_length(side))
     for piece in wall.pieces(whole) { walls.push(room.placed(rect(piece.at.start, 0.0, piece.at.length(), piece.depth), side.index())) }
-    q.outside_wall += wall.exposed_length(whole) * STOREY_HEIGHT
-    for d in wall.doors { q.cut_wall(wall, d.at, if d.kind == .NoPartition { CLEAR_HEIGHT } else { DOOR_HEAD }) }
+    q.outside_wall += wall.exposed_length(whole) * height
+    for d in wall.doors { q.cut_wall(wall, d.at, if d.kind == .NoPartition { height - SLAB_DEPTH } else { DOOR_HEAD }) }
     if wall.window is .Some(w) {
         q.cut_wall(wall, span(w.start, w.start + w.width), w.head - w.sill)
         q.window += w.width * (w.head - w.sill)
@@ -111,6 +110,7 @@ fn Plan.plot_wall_area(p: Plan) -> f64 {
 
 pub fn Plan.quantities(p: Plan, level: i32) -> Quantities {
     let q = Quantities {}
+    let height = p.storey_height(level)
     let walls: Vec<Rect> = []
     let slab: Vec<Rect> = []
     for s in p.spaces {
@@ -138,16 +138,16 @@ pub fn Plan.quantities(p: Plan, level: i32) -> Quantities {
             slab.push(s.bounds)
             q.ceiling += inside.area()
         }
-        q.inside_wall += 2.0 * (inside.w + inside.h) * CLEAR_HEIGHT
-        for side in SIDES { q.add_wall(mut walls, s.bounds, side, sides[side.index()]) }
+        q.inside_wall += 2.0 * (inside.w + inside.h) * (height - SLAB_DEPTH)
+        for side in SIDES { q.add_wall(mut walls, s.bounds, side, sides[side.index()], height) }
     }
-    q.wall_volume += union_area(walls) * CLEAR_HEIGHT
+    q.wall_volume += union_area(walls) * (height - SLAB_DEPTH)
     q.slab = union_area(slab)
     if level == 0 && !p.plot.is_flat() {
         let covered = p.plot_wall_area()
         q.plot_wall_length = covered / PLOT_WALL_THICKNESS
         q.plot_wall_volume = covered * PLOT_WALL_HEIGHT
     }
-    for c in p.frame().columns { if c.storeys > level { q.column_volume += c.bounds.area() * STOREY_HEIGHT } }
+    for c in p.frame().columns { if c.storeys > level { q.column_volume += c.bounds.area() * height } }
     q
 }

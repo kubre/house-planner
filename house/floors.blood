@@ -36,6 +36,41 @@ pub fn Plan.empty_flat(place: i32 = AMERICAN_RULES) -> Plan {
     p
 }
 
+pub fn Plan.storey_height(p: Plan, level: i32) -> f64 {
+    if level >= 0 && level.to_u64() < p.storeys.len() { p.storeys[level.to_u64()] } else { STOREY_HEIGHT }
+}
+
+pub fn Plan.floor_base(p: Plan, level: i32) -> f64 {
+    let base = STOREY_HEIGHT * level.to_f64()
+    for i in 0..p.storeys.len() { if i.to_i32() < level { base += p.storeys[i] - STOREY_HEIGHT } }
+    base
+}
+
+pub fn Plan.tallest_storey(p: Plan) -> f64 {
+    let set = std.num.min(p.storeys.len(), p.floors.to_u64())
+    let tallest = if set < p.floors.to_u64() { STOREY_HEIGHT } else { 0.0 }
+    for i in 0..set { tallest = tallest.max(p.storeys[i]) }
+    tallest
+}
+
+pub fn Plan.has_even_floors(p: Plan) -> bool {
+    for level in 1..p.floors { if p.storey_height(level) != p.storey_height(0) { return false } }
+    true
+}
+
+pub fn Plan.set_storey_height(mut p: Plan, level: i32, height: f64) {
+    let i = level.to_u64()
+    while p.storeys.len() <= i { p.storeys.push(STOREY_HEIGHT) }
+    p.storeys[i] = height
+    p.drop_usual_storeys()
+}
+
+fn Plan.drop_usual_storeys(mut p: Plan) {
+    let used = p.storeys.len()
+    while used > 0 && p.storeys[used - 1] == STOREY_HEIGHT { used -= 1 }
+    p.storeys.truncate(used)
+}
+
 const FOCUS_MARGIN: f64 = 6.0
 const EDIT_MARGIN: f64 = 3.0
 const ROOM_MARGIN: f64 = 8.0
@@ -88,6 +123,7 @@ pub fn Plan.with_floor(p: Plan, source: i32, copy: bool) -> Option<Plan> {
     let floor = p.floors
     let next = p.clone()
     next.floors += 1
+    next.set_storey_height(floor, p.storey_height(source))
     let ids: Vec<NewId> = []
     for s in p.spaces {
         if s.floor != source || (!copy && s.kind != .Stairs) { continue }
@@ -125,6 +161,7 @@ pub fn Plan.with_storey(p: Plan, source: i32, copy: bool) -> Option<Plan> {
     let next = lower.with_floor(if copy && source < roof { source } else { roof - 1 }, copy)?
     if next.floors >= FLOOR_LIMIT { return .None }
     next.floors += 1
+    next.set_storey_height(roof + 1, p.storey_height(roof))
     for s in p.spaces {
         if s.floor != roof { continue }
         if next.spaces.len() >= SPACE_LIMIT { return .None }
@@ -156,6 +193,10 @@ pub fn Plan.remove_floor(mut p: Plan, floor: i32) {
     p.remove_floor_rooms(floor)
     for s in mut p.spaces { if s.floor > floor { s.floor -= 1 } }
     p.floors -= 1
+    if floor.to_u64() < p.storeys.len() {
+        p.storeys.remove(floor.to_u64()) ?? return
+        p.drop_usual_storeys()
+    }
     if floor == 0 || floor >= p.floors { return }
     for id in [s.id for s in p.spaces if s.floor == floor && s.kind == .Stairs] { p.connect_nearest(id) }
 }

@@ -22,11 +22,11 @@ struct LevelMark { height: f64, name: str }
 fn Survey.levels(s: Survey, roof: Roof, ridge: f64) -> Vec<LevelMark> {
     let marks: Vec<LevelMark> = [LevelMark { height: 0.0, name: "GROUND LINE" }]
     for level in 0..roof.top + 1 {
-        marks.push(LevelMark { height: floor_height(level), name: std.text.upper(s.plan.floor_title(level)) })
+        marks.push(LevelMark { height: floor_height(s.plan, level), name: std.text.upper(s.plan.floor_title(level)) })
     }
     if roof.covers.is_empty() { return marks }
-    marks.push(LevelMark { height: roof.base(), name: "ROOF SLAB" })
-    marks.push(if roof.form == .Flat { LevelMark { height: roof.base() + PARAPET, name: "PARAPET" } } else { LevelMark { height: ridge, name: "RIDGE" } })
+    marks.push(LevelMark { height: roof.base, name: "ROOF SLAB" })
+    marks.push(if roof.form == .Flat { LevelMark { height: roof.base + PARAPET, name: "PARAPET" } } else { LevelMark { height: ridge, name: "RIDGE" } })
     marks
 }
 
@@ -48,7 +48,7 @@ fn Draft.add_levels(mut d: Draft, levels: [LevelMark], left: f64, right: f64, me
         let start = if i + 1 < levels.len() { rise.max(-levels[i + 1].height - shelves[i + 1]) } else { rise }
         d.path([house.point(right + d.paper(2.0), y), house.point(bend, y), house.point(bend + rise, shelf), house.point(x + d.paper(34.0), shelf)], .Dimension)
         d.polygon([house.point(x, y), house.point(x - size * 0.6, y - size), house.point(x + size * 0.6, y - size)], .Dimension)
-        d.notes.push(Note { at: house.point(bend + start + d.paper(0.4), shelf - d.paper(1.6)), text: "${level_value(m.height - floor_height(0), metric)}  ${m.name}", size: 2.2, align: 0.0 })
+        d.notes.push(Note { at: house.point(bend + start + d.paper(0.4), shelf - d.paper(1.6)), text: "${level_value(m.height - FLOOR_LEVEL, metric)}  ${m.name}", size: 2.2, align: 0.0 })
     }
     let from = left - d.paper(2.0)
     let highest = levels[levels.len() - 1].height

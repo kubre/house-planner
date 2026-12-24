@@ -30,7 +30,7 @@ struct Skin { vec3 normal; uint paint; vec3 tone; uint link; };
 struct Overlay { vec3 corner; uint tag; vec3 across; uint quad; vec3 up; uint next; };
 struct Rounding { vec3 first; uint firstWord; vec3 second; uint secondWord; vec2 third; uint thirdWord, lastWord; };
 struct Foliage { vec3 center; uint pattern; vec3 across; uint blossom; vec3 up; float spare; };
-struct Room { float x, y, width, depth, base, gain; uint enclosed, portal, first, count, spare, other; };
+struct Room { float x, y, width, depth, base, gain; uint enclosed, portal, first, count; float height; uint other; };
 struct Source { vec3 place; float power; vec3 along; uint kind; vec3 outward; float rise, span, cut, spare, other; };
 struct Grid { vec3 start; uint first; vec3 step; uint wide, deep, high, spare, other; };
 struct Probe { f16vec3 light[6]; float16_t reach[6], sky, weight; f16vec4 lean; };

@@ -261,6 +261,7 @@ pub struct Plan {
     pub plot: Plot = Plot {}
     pub metric: bool = false
     pub floors: i32 = 1
+    pub storeys: Vec<f64> = []
     pub next_id: i32 = 1
     pub spaces: Vec<Space> = []
     pub links: Vec<Link> = []

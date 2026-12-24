@@ -98,11 +98,15 @@ pub fn building_use(plan: house.Plan) -> BuildingUse {
     }
     if roof is .Some(top) && top < storeys { floor_area += roof_stairs }
     let above_parking = parking && !counted.parking_height
-    if above_parking && storeys > 0 { storeys -= 1 }
+    let height: f64 = 0.0
+    for level in (if above_parking { 1i32 } else { 0 })..storeys {
+        let own = plan.storey_height(level)
+        height += if own == house.STOREY_HEIGHT { counted.storey } else { own }
+    }
     BuildingUse {
         cover: covered_area(plan) * 100.0 / plan.plot.area
         ratio: floor_area / plan.plot.area
-        height: storeys.to_f64() * counted.storey
+        height
         above_parking
     }
 }

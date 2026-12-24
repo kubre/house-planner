@@ -52,7 +52,7 @@ fn Builder.wall_handrail(mut b: Builder, f: Flight, run: house.StairRun, wall: f
 struct FlightRails { outer: [bool; 2], inner: bool, on_walls: bool }
 
 fn is_open_beside(p: house.Plan, s: house.Space, run: house.StairRun, side: house.Side) -> bool {
-    if !s.wall_free || p.plot.adjoins(s, side) { return false }
+    if !s.wall_free || p.adjoins(s, side) { return false }
     !p.spaces.any { room =>
         room.floor == s.floor && room.id != s.id && room.is_enclosed()
             && s.bounds.shared_wall(room.bounds) is .Some(wall) && wall.side == side && wall.span.length() > 0.5 * (run.near - run.far)
@@ -104,7 +104,7 @@ fn Builder.stair_landing(mut b: Builder, run: house.StairRun, guard: bool, surfa
     for i in 1..count.to_u64() + 1 { b.block(left + (run.flight - 0.05) * i.to_f64() / count, run.near - 0.067, 0.0, 0.04, 0.05, 3.0, RAIL) }
 }
 
-fn Builder.stair_flight(mut b: Builder, p: house.Plan, s: house.Space, run: house.StairRun, z: f64, limit: f64 = house.STOREY_HEIGHT) {
+fn Builder.stair_flight(mut b: Builder, p: house.Plan, s: house.Space, run: house.StairRun, z: f64, limit: f64) {
     let rails = flight_rails(p, s, run)
     let skins = stair_skins(p.floor_of(s))
     let clear = run.clear
@@ -168,12 +168,12 @@ fn Builder.stairs(mut b: Builder, p: house.Plan, s: house.Space, floor: f64, low
             let r = s.bounds
             b.layer = .Shaft
             b.shafts.push(light.Shaft { x: r.x.to_f32(), y: r.y.to_f32(), width: r.w.to_f32(), depth: r.h.to_f32() })
-            let deep = house.STOREY_HEIGHT
+            let deep = p.storey_height(s.floor - 1)
             b.block(0.0, 0.0, -deep - 0.12, w, d, 0.12, skin(0xafa08d))
             for x in [0.0f64, w - 0.08] { b.block(x, 0.0, -deep, 0.08, d, deep, skin(0xbdb3a8)) }
             for y in [0.0f64, d - 0.08] { b.block(0.0, y, -deep, w, 0.08, deep, skin(0xc7bcac)) }
         }
-        if !lower_shown && below is .Some(k) { b.stair_flight(p, p.spaces[k], run, -house.STOREY_HEIGHT) }
+        if !lower_shown && below is .Some(k) { b.stair_flight(p, p.spaces[k], p.stair_run(p.spaces[k]), -p.storey_height(s.floor - 1), 0.0) }
         b.layer = .Visible
         if overhead {
             let c = run.clear
@@ -185,6 +185,6 @@ fn Builder.stairs(mut b: Builder, p: house.Plan, s: house.Space, floor: f64, low
         }
         b.stair_landing(run, !up && s.railing != .Omitted, stair_skins(p.floor_of(s)).landing)
     }
-    if up || !down { b.stair_flight(p, s, run, 0.0, if b.cut is .Open && !overhead { if run.folded { 0.5 * house.STOREY_HEIGHT } else { STAIR_CUT } } else { house.STOREY_HEIGHT }) }
+    if up || !down { b.stair_flight(p, s, run, 0.0, if b.cut is .Open && !overhead { if run.folded { 0.5 * b.storey_height } else { STAIR_CUT } } else { b.storey_height }) }
     up
 }

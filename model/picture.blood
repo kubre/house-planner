@@ -77,10 +77,10 @@ fn Builder.hides_person(mut b: Builder, bounds: house.Rect, top: f64) -> bool {
 fn Builder.wall_height(mut b: Builder, side: u64, inner: bool, bounds: house.Rect, z: f64) -> f64 {
     let facing = b.facing[side % 4]
     match b.cut {
-        .Whole => CEILING
+        .Whole => b.ceiling_height()
         .Open => if inner { 1.9 } else if facing == .Near { 1.05 } else { 4.8 }
-        .Room { fittings } => match facing { .Far => 7.98, .Side => if fittings { 7.98 } else { 3.85 }, .Near => 0.54 }
-        .Following { .. } => if facing == .Near { 0.42 } else if inner { 1.42 } else if b.hides_person(bounds, z + 8.15) { 0.6 } else { 8.15 }
+        .Room { fittings } => match facing { .Far => b.ceiling_height().min(7.98), .Side => if fittings { b.ceiling_height().min(7.98) } else { 3.85 }, .Near => 0.54 }
+        .Following { .. } => if facing == .Near { 0.42 } else if inner { 1.42 } else if b.hides_person(bounds, z + b.ceiling_height().min(8.15)) { 0.6 } else { b.ceiling_height().min(8.15) }
     }
 }
 

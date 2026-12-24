@@ -124,8 +124,8 @@ fn Builder.yard(mut b: Builder, p: house.Plan, side: house.Side, cutaway: bool) 
     if yard.tank is .Some(t) { b.tank_cover(t) }
     if !cutaway {
         for r in yard.shades {
-            b.box(r, 9.48, 0.48, skin(0xf0e3d2))
-            b.box(r, 9.96, 0.085, skin(0x586462))
+            b.box(r, p.storey_height(0) - 0.52, 0.48, skin(0xf0e3d2))
+            b.box(r, p.storey_height(0) - 0.04, 0.085, skin(0x586462))
         }
     }
     let height = if cutaway { house.mm(475.0) } else { house.PLOT_WALL_HEIGHT }

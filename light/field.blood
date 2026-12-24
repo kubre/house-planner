@@ -71,7 +71,7 @@ fn Field.over(w: World, sky: Sky) -> Field {
         let gap = (r.width.at_least(r.depth) / 18.0).at_least(1.25)
         let across = (r.width * 0.3).at_most(0.95)
         let along = (r.depth * 0.3).at_most(0.95)
-        f.add_grid(vec3(r.x + across, r.y + along, r.base + 0.3), vec3(r.x + r.width - across, r.y + r.depth - along, r.base + 9.0), vec3(gap, gap, 1.45))
+        f.add_grid(vec3(r.x + across, r.y + along, r.base + 0.3), vec3(r.x + r.width - across, r.y + r.depth - along, r.base + r.height - 1.0), vec3(gap, gap, 1.45))
     }
     f
 }

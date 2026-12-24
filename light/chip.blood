@@ -150,7 +150,7 @@ fn World.pack_rooms(w: World, mut rooms: Packer, mut sources: Packer) {
         rooms.count(if w.is_portal(i.to_u16()) { 1 } else { 0 })
         rooms.count(if r.enclosed { next } else { 0 })
         rooms.count(std.num.min(s.count(), MOST_SOURCES))
-        rooms.count(0)
+        rooms.number(r.height)
         rooms.count(0)
         if !r.enclosed { continue }
         next += s.count()

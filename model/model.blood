@@ -123,14 +123,14 @@ pub fn Picture.build(picture: Picture, p: house.Plan, camera: light.Camera) -> B
             b.cut = .Open
             site_shown = level == 0 || level_bounds(p, level) is .None
             if level == 0 { b.plot(p, Ground { cutaway: true, ..ground }) } else if site_shown { b.plot_base(p) }
-            b.storey(p, frame, picture, Storey { level, slab: slab_height(level) })
+            b.storey(p, frame, picture, Storey { level, slab: slab_height(p, level) })
             canopy_level = .Some(level)
         }
         .Room { id } => {
             site_shown = false
             if p.space(id) is .Some(s) {
                 b.cut = .Room { fittings: s.kind.has_fixtures() }
-                b.storey(p, frame, picture, Storey { level: s.floor, slab: slab_height(s.floor), only: .Some(id) })
+                b.storey(p, frame, picture, Storey { level: s.floor, slab: slab_height(p, s.floor), only: .Some(id) })
                 if s.kind == .Garden { for run in p.garden_edging(s) { b.backdrop(run, p.appearance.backdrop, situation.facing[run.side.index()] == .Near) } }
                 canopy_level = .Some(s.floor)
             }
@@ -139,20 +139,20 @@ pub fn Picture.build(picture: Picture, p: house.Plan, camera: light.Camera) -> B
             b.cut = .Open
             site_shown = level == 0
             if site_shown { b.plot(p, Ground { cutaway: true, surroundings: false, ..ground }) }
-            b.storey(p, frame, picture, Storey { level, slab: slab_height(level) })
+            b.storey(p, frame, picture, Storey { level, slab: slab_height(p, level) })
         }
         .Inside { level } => {
             let open = open_levels(p, level)
             b.plot(p, Ground { street: true, markers: true, level, ..ground })
             b.exterior(p, frame, roof, open)
-            for l in open.low..open.high + 1 { b.storey(p, frame, picture, Storey { level: l, slab: slab_height(l), lower_shown: l > open.low }) }
+            for l in open.low..open.high + 1 { b.storey(p, frame, picture, Storey { level: l, slab: slab_height(p, l), lower_shown: l > open.low }) }
             b.landscape(p.plot, situation.beyond)
         }
         .Following { level } => {
             b.cut = .Following { sight: sight_of(camera) }
             site_shown = level == 0
             if site_shown { b.plot(p, Ground { cutaway: true, street: !p.spaces.is_empty(), markers: true, ..ground }) }
-            b.storey(p, frame, picture, Storey { level, slab: slab_height(level) })
+            b.storey(p, frame, picture, Storey { level, slab: slab_height(p, level) })
             canopy_level = .Some(level)
         }
     }
@@ -160,18 +160,18 @@ pub fn Picture.build(picture: Picture, p: house.Plan, camera: light.Camera) -> B
     let is_above = picture.scope is .Above { .. }
     let hour: light.Hour = if is_above { .Day } else if sun.elevation <= 0.0 { .Night } else { picture.hour }
     if canopy_level is .Some(level) {
-        let slab = slab_height(level)
+        let slab = slab_height(p, level)
         floor = storey_floor(slab, level)
         if !site_shown { base = if level > 0 { slab - 0.56 } else { 0.02 } }
         if hour != .Night { b.canopy(p, level, floor, site_shown, situation.neighbours) }
     }
     if picture.scope is .Above { level } {
-        floor = storey_floor(slab_height(level), level)
-        base = if level > 0 { slab_height(level) - 0.56 } else { 0.02 }
+        floor = storey_floor(slab_height(p, level), level)
+        base = if level > 0 { slab_height(p, level) - 0.56 } else { 0.02 }
     }
     let sunny = hour != .Night && !is_above && picture.scope != .Floors
     let (rise, run) = std.f64.sin_cos(sun.elevation)
-    let height = if situation.spacing > 0.0 { situation.spacing } else { house.STOREY_HEIGHT }
+    let height = if situation.spacing > 0.0 { p.floors.to_f64() * situation.spacing } else { p.floor_base(p.floors) }
     let lamp: Option<light.Lamp> = if b.porch is .Some(l) && hour != .Day { .Some(light.Lamp { place: l.place, power: if hour == .Sunset { 0.56 } else { 1.0 } }) } else { .None }
     Built {
         scene: light.Scene {
@@ -181,7 +181,7 @@ pub fn Picture.build(picture: Picture, p: house.Plan, camera: light.Camera) -> B
             hour
             sun: if sunny { light.vec3((sun.towards.x * run).to_f32(), (sun.towards.y * run).to_f32(), rise.to_f32()) } else { light.vec3(0.0, 0.0, 0.0) }
             porch: lamp
-            extent: light.vec3(p.plot.width.to_f32(), p.plot.depth().to_f32(), (p.floors.to_f64() * height).to_f32())
+            extent: light.vec3(p.plot.width.to_f32(), p.plot.depth().to_f32(), height.to_f32())
             ground: base.to_f32()
             floor: floor.to_f32()
             ceilings: picture.scope is .Inside { .. }

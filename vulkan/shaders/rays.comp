@@ -13,7 +13,7 @@ layout(set = 0, binding = 4, scalar) uniform Passes { Pass passes[16]; };
 bool withinHome(vec3 p, float margin) {
     for (uint i = 0; i < v.rooms; ++i) {
         Room r = v.roomRows.at[i];
-        if (r.enclosed != 0 && p.x > r.x - margin && p.y > r.y - margin && p.x < r.x + r.width + margin && p.y < r.y + r.depth + margin && p.z > r.base - margin && p.z < r.base + 10) return true;
+        if (r.enclosed != 0 && p.x > r.x - margin && p.y > r.y - margin && p.x < r.x + r.width + margin && p.y < r.y + r.depth + margin && p.z > r.base - margin && p.z < r.base + r.height) return true;
     }
     return false;
 }

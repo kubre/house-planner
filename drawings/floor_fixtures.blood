@@ -93,14 +93,13 @@ fn Draft.draw_fitting(mut d: Draft, room: house.Space, item: house.Fitting, setu
     }
 }
 
-fn Facade.solar_profile(mut f: Facade, room: house.Space, item: house.Fitting) {
+fn Facade.solar_profile(mut f: Facade, room: house.Space, item: house.Fitting, floor: f64) {
     let bounds = room.bounds.placed(item.bounds, room.facing())
     let turn = (room.facing() + item.turn) % 4
     let depth = f.view.depth(bounds)
     if depth.end < f.view.cut { return }
     let front = depth.start.max(f.view.cut)
     let size = item.size()
-    let floor = floor_height(room.floor)
     let high = floor + item.article.panel_height(size.depth)
     let low = floor + item.article.panel_height(0.0)
     let back = f.view.across(at(bounds, turn, 0.0, 0.0))

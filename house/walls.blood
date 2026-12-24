@@ -98,11 +98,11 @@ fn Wall.add_door(mut wall: Wall, at: Span, kind: DoorType, other: i32 = 0) {
 
 fn Plot.at_edge(p: Plot, r: Rect, side: Side) -> bool { p.gap_to(r, side) < EPSILON }
 
-pub fn Plot.adjoins(p: Plot, room: Space, side: Side) -> bool {
-    let e = p.edge(side)
-    let joined = p.is_closed(side)
-        || (e.surrounding == .Neighbour && e.house_gap <= EPSILON && e.house_height > room.floor.to_f64() * STOREY_HEIGHT + EPSILON)
-    joined && p.at_edge(room.bounds, side)
+pub fn Plan.adjoins(p: Plan, room: Space, side: Side) -> bool {
+    let e = p.plot.edge(side)
+    let joined = p.plot.is_closed(side)
+        || (e.surrounding == .Neighbour && e.house_gap <= EPSILON && e.house_height > p.floor_base(room.floor) + EPSILON)
+    joined && p.plot.at_edge(room.bounds, side)
 }
 
 fn Plot.meets_corridor(p: Plot, r: Rect, side: Side) -> bool { p.is_flat() && p.on_road(side) && p.at_edge(r, side) }
@@ -133,7 +133,7 @@ pub fn Plan.wall_spans(p: Plan, room: Space, entry: Option<Door>, inside_doors: 
     let walls: [Wall; 4] = [Wall {}, Wall {}, Wall {}, Wall {}]
     for side in SIDES {
         let i = side.index()
-        walls[i].adjoining = p.plot.adjoins(room, side) || p.plot.meets_corridor(r, side)
+        walls[i].adjoining = p.adjoins(room, side) || p.plot.meets_corridor(r, side)
         walls[i].depth = mm(p.appearance.exterior_mm.to_f64())
         if !walls[i].adjoining { walls[i].exposed.push(span(0.0, r.wall_length(side))) }
     }
@@ -192,7 +192,9 @@ fn Kind.usual_window(kind: Kind) -> WindowType {
 @derive(Copy)
 priv struct WindowObstacles { counter: bool = false, headboard: bool = false, screen: bool = false }
 
-fn Space.fit_window(room: Space, mut wall: Wall, side: Side, set: Fittings, above_furniture: bool) {
+pub fn highest_window_head(storey: f64) -> f64 { (storey - STOREY_HEIGHT + mm(2700.0)).max(mm(2400.0)) }
+
+fn Space.fit_window(room: Space, mut wall: Wall, side: Side, set: Fittings, above_furniture: bool, storey: f64) {
     if wall.exposed.is_empty() { return }
     let choice = room.decor.walls[side.index()].window
     let kind: WindowType = if above_furniture && room.kind == .Hall { .High } else if choice.kind == .Automatic { room.kind.usual_window() } else { choice.kind }
@@ -271,12 +273,13 @@ fn Space.fit_window(room: Space, mut wall: Wall, side: Side, set: Fittings, abov
         _ => if behind.screen { 1800.0 } else if behind.headboard { 1200.0 } else { 120.0 }
     })
     let usual_sill: f64 = match kind { .High => 1800.0, .Tall => 450.0, _ => 900.0 }
-    let sill = least_sill.max(mm(if choice.sill_mm != 0 { choice.sill_mm.to_f64() } else { usual_sill }))
+    let highest = highest_window_head(storey)
+    let sill = least_sill.max(mm(if choice.sill_mm != 0 { choice.sill_mm.to_f64() } else { usual_sill })).min(highest - mm(300.0))
     wall.window = .Some(Window {
         start: place.start + WINDOW_MARGIN + (if mirrored { travel - offset } else { offset })
         width
         sill
-        head: if choice.height_mm != 0 { (sill + mm(choice.height_mm.to_f64())).min(mm(2700.0)) } else { mm(2400.0) }
+        head: if choice.height_mm != 0 { (sill + mm(choice.height_mm.to_f64())).min(highest) } else { mm(2400.0) }
         available: wall.window_space
         travel
         origin
@@ -287,21 +290,21 @@ fn Space.fit_window(room: Space, mut wall: Wall, side: Side, set: Fittings, abov
     })
 }
 
-pub fn Space.fit_windows(room: Space, mut walls: [Wall; 4], set: Fittings) {
-    for side in SIDES { room.fit_window(mut walls[side.index()], side, set, false) }
+pub fn Space.fit_windows(room: Space, mut walls: [Wall; 4], set: Fittings, storey: f64) {
+    for side in SIDES { room.fit_window(mut walls[side.index()], side, set, false, storey) }
     if room.kind == .Hall {
         if walls.any({ w => w.window is .Some(_) }) { return }
         for side in SIDES {
             let i = side.index()
             if room.decor.walls[i].window.kind != .Automatic || walls[i].exposed.is_empty() { continue }
-            room.fit_window(mut walls[i], side, set, true)
+            room.fit_window(mut walls[i], side, set, true, storey)
             if walls[i].window is .Some(_) { return }
         }
     } else if room.kind == .Kitchen {
         let i = room.facing()
         if walls[i].window_space > 0.0 || walls[i].exposed.is_empty() { return }
         let lit = walls.any { w => w.window is .Some(_) }
-        room.fit_window(mut walls[i], SIDES[i], set, true)
+        room.fit_window(mut walls[i], SIDES[i], set, true, storey)
         if lit && room.decor.walls[i].window.kind == .Automatic { walls[i].window = .None }
     }
 }
@@ -358,7 +361,7 @@ pub fn Plan.walls(p: Plan, room: Space, entry: Option<Door>, inside_doors: bool)
     let walls = p.wall_spans(room, entry, inside_doors)
     if !room.is_enclosed() { return walls }
     let set = p.fittings(room)
-    room.fit_windows(mut walls, set)
+    room.fit_windows(mut walls, set, p.storey_height(room.floor))
     if room.kind == .Bath && inside_doors { room.place_shower(mut walls, set) }
     walls
 }

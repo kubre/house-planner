@@ -122,6 +122,7 @@ pub enum Field {
     Limit(rules.Limit)
     Own(house.OwnRule)
     RulesName
+    FloorHeight
     RoomWidth
     RoomDepth
     RoomArea

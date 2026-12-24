@@ -151,7 +151,7 @@ fn App.house_rows(app: App, mut ui: Ui, mut c: Column, height: f64) {
 fn walls_text(plan: house.Plan, side: house.Side) -> str {
     let distance = plan.plot.setback(side) + plan.plot.neighbour_distance(side)
     if distance >= house.EPSILON { return "At least ${house.length_text(distance, plan.metric, 3)} between walls" }
-    let shared = plan.spaces.count({ room => room.is_enclosed() && plan.plot.adjoins(room, side) })
+    let shared = plan.spaces.count({ room => room.is_enclosed() && plan.adjoins(room, side) })
     if shared == 0 { "Walls can meet at the lot line." } else { "$shared shared ${if shared == 1 { "wall" } else { "walls" }}   ·   No windows" }
 }
 
@@ -221,7 +221,7 @@ fn App.draw_spacing(app: App, mut ui: Ui, r: house.Rect) {
     let road = if plot.on_road(side) { edge.road_width } else { 0.0 }
     let outside = if near { plot.neighbour_distance(side) } else { road }
     let gap = edge.setback
-    let home = house.STOREY_HEIGHT * plan.floors.to_f64()
+    let home = plan.floor_base(plan.floors)
     let tallest = if near { home.max(edge.house_height) } else { home }
     let scale = ((r.w - 24.0) / (gap + outside + 18.0)).min((r.h - 57.0) / tallest)
     let y = r.bottom() - 26.0
@@ -237,9 +237,8 @@ fn App.draw_spacing(app: App, mut ui: Ui, r: house.Rect) {
         ui.line(house.point(x + road * scale * 0.5, r.y + 26.0), house.point(x + road * scale * 0.5, y + 5.0), MUTED)
         ui.canvas.solid()
     }
-    let storey = house.STOREY_HEIGHT * scale
-    ui.draw_storeys(house.rect(left - w, y - home * scale, w, home * scale), storey, same(0x8fc5c5), same(0x2b767a))
-    if near { ui.draw_storeys(house.rect(end, y - edge.house_height * scale, w, edge.house_height * scale), storey, same(0xd3c8ba), same(0x988778)) }
+    ui.draw_storeys(house.rect(left - w, y - home * scale, w, home * scale), home * scale / plan.floors.to_f64(), same(0x8fc5c5), same(0x2b767a))
+    if near { ui.draw_storeys(house.rect(end, y - edge.house_height * scale, w, edge.house_height * scale), house.STOREY_HEIGHT * scale, same(0xd3c8ba), same(0x988778)) }
     ui.line(house.point(x, r.y + 27.0), house.point(x, y + 7.0), ACCENT, 1.6)
     let measured = if near { "Gap at setback" } else if road > 0.0 { "To far road edge" } else { "To lot line" }
     ui.words("$measured   ·   ${house.length_text(gap + outside, plan.metric, 3)}", r.mid_x(), r.y + 13.0, Words { size: 12.5, bold: true, align: 0.5, fit: r.w - 8.0 })

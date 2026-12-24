@@ -131,7 +131,7 @@ pub fn Plan.entrance_position(p: Plan, room: Space, door: Door) -> i32 {
 pub fn Plan.placed_entry(p: Plan, id: i32, side: Side, position: i32 = 500, width_mm: i32 = 0) -> Option<Entry> {
     let .Some(i) = p.position(id) else { return .None }
     let room = p.spaces.get_view(i)?
-    if room.floor != 0 || !room.is_enclosed() || p.plot.adjoins(room, side) || (p.plot.is_flat() && !p.plot.on_road(side)) { return .None }
+    if room.floor != 0 || !room.is_enclosed() || p.adjoins(room, side) || (p.plot.is_flat() && !p.plot.on_road(side)) { return .None }
     let s = p.entrance_span(room, side)
     let wanted = if width_mm != 0 { width_mm.to_f64() / 3048.0 } else { (room.bounds.wall_length(side) * 0.82).min(3.3) }
     let width = wanted.min(s.length())

@@ -122,14 +122,14 @@ fn stack_spacing(p: house.Plan, slope: f64) -> f64 {
 
 pub fn Picture.camera(picture: Picture, p: house.Plan, orbit: Orbit, frame: Frame) -> light.Camera {
     let roof = top_roof(p)
-    let roof_line = house.STOREY_HEIGHT * (roof.floor + 1).to_f64() + roof.height
+    let roof_line = p.floor_base(roof.floor + 1) + roof.height
     if picture.scope is .House | .Street {
         for s in p.spaces {
             if s.floor != roof.floor || !s.kind.is_deck() { continue }
             for item in s.decor.pieces {
                 if !item.article.is_solar_array() { continue }
                 let size = item.custom_size() ?? item.article.size()
-                roof_line = roof_line.max(house.STOREY_HEIGHT * s.floor.to_f64() + item.article.panel_height(size.depth) + 0.3)
+                roof_line = roof_line.max(p.floor_base(s.floor) + item.article.panel_height(size.depth) + 0.3)
             }
         }
     }
@@ -145,7 +145,7 @@ pub fn Picture.camera(picture: Picture, p: house.Plan, orbit: Orbit, frame: Fram
             for level in 0i32..p.floors { if level_bounds(p, level) is .Some(r) { boxes.push(Boxed { bounds: r, low: level.to_f64() * spacing, high: level.to_f64() * spacing + 5.0 }) } }
         }
         .Floor { level } | .Above { level } | .Inside { level } | .Following { level } => {
-            let slab = slab_height(level)
+            let slab = slab_height(p, level)
             if level_bounds(p, level) is .Some(r) {
                 boxes.push(Boxed { bounds: r, low: slab, high: slab + 5.0 })
                 has_site = level == 0 && frame.around
@@ -153,7 +153,7 @@ pub fn Picture.camera(picture: Picture, p: house.Plan, orbit: Orbit, frame: Fram
         }
         .Room { id } => {
             if p.space(id) is .Some(s) {
-                boxes.push(Boxed { bounds: s.bounds, low: slab_height(s.floor), high: slab_height(s.floor) + 8.2 })
+                boxes.push(Boxed { bounds: s.bounds, low: slab_height(p, s.floor), high: slab_height(p, s.floor) + 8.2 })
                 has_site = false
             }
         }
@@ -221,11 +221,11 @@ fn street_camera(p: house.Plan, roof_line: f64, orbit: Orbit, frame: Frame) -> l
     }
 }
 
-pub fn camera_above(level: i32, origin: house.Point, scale: f64) -> light.Camera {
+pub fn camera_above(p: house.Plan, level: i32, origin: house.Point, scale: f64) -> light.Camera {
     light.Camera {
         x: 0.0
         y: 0.0
-        z: slab_height(level).to_f32()
+        z: slab_height(p, level).to_f32()
         sine: 0.0
         cosine: 1.0
         rise: 1.0

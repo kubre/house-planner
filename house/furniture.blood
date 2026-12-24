@@ -3,6 +3,8 @@ namespace house
 pub const INSIDE_WALL: f64 = 57.5 / 304.8
 pub const PERSON_RADIUS: f64 = 230.0 / 304.8
 pub const STOREY_HEIGHT: f64 = 10.0
+pub const LEAST_STOREY: f64 = 8.5
+pub const MOST_STOREY: f64 = 20.0
 
 @derive(Copy, Eq)
 pub struct Size {

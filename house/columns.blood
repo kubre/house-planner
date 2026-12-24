@@ -82,7 +82,7 @@ fn Plan.keep_rooms_open(p: Plan, mut b: Storeys, top: i32) {
         if s.is_enclosed() {
             let door: Option<Door> = if entry is .Some(e) && e.room == s.id { .Some(e.door) } else { .None }
             let walls = p.wall_spans(s, door, false)
-            s.fit_windows(mut walls, set)
+            s.fit_windows(mut walls, set, p.storey_height(s.floor))
             for side in SIDES {
                 if walls[side.index()].window is .Some(w) {
                     b.keep_open(s.floor, s.bounds.placed(rect(w.start - mm(50.0), -mm(450.0), w.width + mm(100.0), walls[side.index()].depth + mm(450.0)), side.index()))

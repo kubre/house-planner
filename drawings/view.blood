@@ -4,7 +4,9 @@ const PARAPET: f64 = 0.895
 const RAIL_HEIGHT: f64 = 3.51
 const ROOF_GUARD: f64 = 3.3
 
-fn floor_height(level: i32) -> f64 { house.STOREY_HEIGHT * level.to_f64() + 0.2 }
+const FLOOR_LEVEL: f64 = 0.2
+
+fn floor_height(p: house.Plan, level: i32) -> f64 { p.floor_base(level) + FLOOR_LEVEL }
 
 @derive(Copy)
 struct View {

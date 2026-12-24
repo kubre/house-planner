@@ -45,7 +45,7 @@ fn Survey.windows_on_boundary(s: Survey) -> u64 {
 fn Survey.has_low_stair_window(s: Survey) -> bool {
     for i in 0..s.rooms.len() {
         if s.plan.spaces[i].kind != .Stairs { continue }
-        for wall in s.rooms[i].walls { if wall.window is .Some(w) && w.sill < house.STOREY_HEIGHT * 0.5 + house.mm(900.0) { return true } }
+        for wall in s.rooms[i].walls { if wall.window is .Some(w) && w.sill < s.plan.storey_height(s.plan.spaces[i].floor) * 0.5 + house.mm(900.0) { return true } }
     }
     false
 }

@@ -83,6 +83,8 @@ pub enum FloorAction {
     Delete
     Clear
     Terrace
+    StepHeight { taller: bool }
+    MatchHeights
     AddStairs { lower: i32 }
     Arrange
     Layout(house.FloorIdea)

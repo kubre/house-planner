@@ -4,7 +4,6 @@ const LEAST_WINDOW_WIDTH: f64 = 450.0 / 304.8
 const LEAST_WINDOW_HEIGHT: f64 = 300.0 / 304.8
 const LEAST_DOOR_WIDTH: f64 = 600.0 / 304.8
 const MOST_OPENING_WIDTH: f64 = 6000.0 / 304.8
-const HIGHEST_WINDOW_HEAD: f64 = 2700.0 / 304.8
 
 @derive(Copy, Eq)
 pub struct Opening {
@@ -206,10 +205,11 @@ fn opening_size(plan: house.Plan, o: Opening, size: Field) -> Option<SizeLimit> 
     }
     let window = window_of(plan, o)?
     let height = window.head - window.sill
+    let highest = house.highest_window_head(plan.storey_height(plan.space(o.room)?.floor))
     match size {
         .OpeningWidth => .Some(SizeLimit { now: window.width, range: house.span(LEAST_WINDOW_WIDTH, window.available) })
-        .WindowHeight => .Some(SizeLimit { now: height, range: house.span(LEAST_WINDOW_HEIGHT, HIGHEST_WINDOW_HEAD - window.sill) })
-        .WindowSill => .Some(SizeLimit { now: window.sill, range: house.span(window.least_sill, HIGHEST_WINDOW_HEAD - height) })
+        .WindowHeight => .Some(SizeLimit { now: height, range: house.span(LEAST_WINDOW_HEIGHT, highest - window.sill) })
+        .WindowSill => .Some(SizeLimit { now: window.sill, range: house.span(window.least_sill, highest - height) })
         _ => .None
     }
 }

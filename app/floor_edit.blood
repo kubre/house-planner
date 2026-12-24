@@ -93,12 +93,39 @@ fn App.connect_floors(mut app: App, lower: i32) {
     app.tell("Stairs now connect these two floors.")
 }
 
+pub fn with_storey_height(plan: house.Plan, floor: i32, feet: f64) -> house.Plan fails { Refusal } {
+    if feet < house.LEAST_STOREY - house.EPSILON || feet > house.MOST_STOREY + house.EPSILON {
+        fail refused("Choose a height from ${house.length_text(house.LEAST_STOREY, plan.metric)} to ${house.length_text(house.MOST_STOREY, plan.metric)}.")
+    }
+    let next = plan.clone()
+    next.set_storey_height(floor, house.limit(feet, house.LEAST_STOREY, house.MOST_STOREY))
+    next
+}
+
+fn App.step_floor_height(mut app: App, taller: bool) {
+    let plan = app.design.plan
+    let step = if plan.metric { house.mm(50.0) } else { 0.25 }
+    let steps = plan.storey_height(app.design.floor) / step
+    let wanted = step * (if taller { (steps + house.EPSILON).floor() + 1.0 } else { (steps - house.EPSILON).ceil() - 1.0 })
+    let next = with_storey_height(plan, app.design.floor, wanted) catch { refusal => return app.refuse(refusal) }
+    let _ = app.change(next)
+}
+
+fn App.match_floor_heights(mut app: App) {
+    let next = app.design.plan.clone()
+    let height = next.storey_height(app.design.floor)
+    for level in 0..next.floors { next.set_storey_height(level, height) }
+    if app.change(next) { app.tell("Every floor is now ${house.length_text(height, app.design.plan.metric)} high.") }
+}
+
 pub fn App.floor(mut app: App, action: FloorAction) {
     match action {
         .Show(floor) => app.show_floor(floor)
         .Add => app.add_storey(false)
         .Copy => app.add_storey(true)
         .Terrace => app.add_terrace()
+        .StepHeight { taller } => app.step_floor_height(taller)
+        .MatchHeights => app.match_floor_heights()
         .Delete => { app.question = .Some(.DeleteFloor) }
         .Clear => { app.question = .Some(.ClearFloor) }
         .AddStairs { lower } => app.connect_floors(lower)

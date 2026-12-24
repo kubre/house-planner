@@ -33,7 +33,7 @@ pub fn App.plan_picture_view(app: App) -> Option<PictureView> {
     if area.w < 4.0 || area.h < 4.0 { return .None }
     .Some(PictureView {
         picture: model.Picture { scope: .Above { level: shown.floor }, furniture: app.preferences.furniture }
-        camera: model.camera_above(shown.floor, house.point(view.origin.x - x, view.origin.y - y), view.scale)
+        camera: model.camera_above(shown.plan, shown.floor, house.point(view.origin.x - x, view.origin.y - y), view.scale)
         area
     })
 }

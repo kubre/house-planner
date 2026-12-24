@@ -235,6 +235,8 @@ fn Builder.wall_face(mut b: Builder, run: house.Span, y: f64, low: f64, high: f6
 
 fn Builder.outer_wall(mut b: Builder, f: Facade, edge: WallEdge, wall: house.Wall, room: i32, side: house.Side) {
     let run = edge.run
+    let top = b.storey_height
+    let eave = top - 0.57
     let face = f.cladding()
     let y = RENDER.max(-edge.clearance)
     let surface = edge.along(RENDER)
@@ -256,28 +258,28 @@ fn Builder.outer_wall(mut b: Builder, f: Facade, edge: WallEdge, wall: house.Wal
         }
         if recessed && wall.window is .Some(w) && w.start >= last && w.start + w.width <= stop {
             let end = w.start + w.width
-            b.wall_face(house.span(last, w.start), y, 0.36, 9.43, face)
+            b.wall_face(house.span(last, w.start), y, 0.36, eave, face)
             b.wall_face(house.span(w.start, end), y, 0.36, w.sill, face)
-            b.wall_face(house.span(w.start, end), y, w.head, 9.43, face)
-            b.wall_face(house.span(end, stop), y, 0.36, 9.43, face)
+            b.wall_face(house.span(w.start, end), y, w.head, eave, face)
+            b.wall_face(house.span(end, stop), y, 0.36, eave, face)
             let back = if f.open { 0.0 } else { RECESS }
             if y < back {
                 for x in [w.start, end] { b.panel(at(x, y, w.sill), at(x, back, w.sill), at(x, back, w.head), at(x, y, w.head), face) }
                 b.sheet(w.start, y, w.head, w.width, back - y, face)
                 b.sheet(w.start, y, w.sill, w.width, back - y, face)
             }
-        } else { b.wall_face(house.span(last, stop), y, 0.36, 9.43, face) }
+        } else { b.wall_face(house.span(last, stop), y, 0.36, eave, face) }
         if stop >= surface.end { break }
         last = wall.doors[i].at.end
-        b.wall_face(house.span(stop, last), y, house.DOOR_HEAD, 9.43, face)
+        b.wall_face(house.span(stop, last), y, house.DOOR_HEAD, eave, face)
     }
     let shadow = skin(0x847665)
-    b.band_face(edge, RENDER, 9.43, -0.21, 9.43, shadow)
-    b.band_face(edge, -0.21, 9.43, -0.21, 9.58, shadow)
-    b.band_face(edge, -0.21, 9.58, -0.28, 9.58, f.plaster())
-    b.band_face(edge, -0.28, 9.58, -0.28, 10.0, f.plaster())
-    b.band_face(edge, -0.28, 10.0, if f.parapet { -0.15 } else { 0.0 }, 10.0, f.plaster())
-    if f.parapet { b.capped_wall(edge, -0.15, 0.31, 10.0, 10.94, f.plaster(), skin(roof_colour(f.style))) }
+    b.band_face(edge, RENDER, eave, -0.21, eave, shadow)
+    b.band_face(edge, -0.21, eave, -0.21, top - 0.42, shadow)
+    b.band_face(edge, -0.21, top - 0.42, -0.28, top - 0.42, f.plaster())
+    b.band_face(edge, -0.28, top - 0.42, -0.28, top, f.plaster())
+    b.band_face(edge, -0.28, top, if f.parapet { -0.15 } else { 0.0 }, top, f.plaster())
+    if f.parapet { b.capped_wall(edge, -0.15, 0.31, top, top + 0.94, f.plaster(), skin(roof_colour(f.style))) }
     for door in wall.doors {
         if door.at.start < run.start - house.EPSILON || door.at.end > run.end + house.EPSILON { continue }
         let primary = f.entry is .Some(center) && (center - door.at.middle()).abs() < house.EPSILON
@@ -311,14 +313,14 @@ fn Builder.timber_bay(mut b: Builder, w: house.Window, open: bool) {
     let width = w.width + 0.78
     if open {
         b.trim(left, -0.082, 0.36, width, 0.12, w.sill - 0.36, boards)
-        b.trim(left, -0.082, w.head, width, 0.12, 9.44 - w.head, boards)
+        b.trim(left, -0.082, w.head, width, 0.12, b.storey_height - 0.56 - w.head, boards)
         for x in [left, w.start + w.width] { b.trim(x, -0.082, w.sill, 0.39, 0.12, w.head - w.sill, boards) }
-    } else { b.trim(left, -0.082, 0.36, width, 0.12, 9.08, boards) }
+    } else { b.trim(left, -0.082, 0.36, width, 0.12, b.storey_height - 0.92, boards) }
     let count = house.limit((w.width / 0.42).ceil(), 4.0, 24.0)
     for i in 1..count.to_u64() {
         let x = left + i.to_f64() * width / count
-        b.trim(x, -0.105, 0.36, 0.035, 0.03, if open { w.sill - 0.36 } else { 9.07 }, groove)
-        if open { b.trim(x, -0.105, w.head, 0.035, 0.03, 9.43 - w.head, groove) }
+        b.trim(x, -0.105, 0.36, 0.035, 0.03, if open { w.sill - 0.36 } else { b.storey_height - 0.93 }, groove)
+        if open { b.trim(x, -0.105, w.head, 0.035, 0.03, b.storey_height - 0.57 - w.head, groove) }
     }
 }
 
@@ -368,7 +370,7 @@ fn Builder.outer_walls(mut b: Builder, p: house.Plan, s: house.Space, limits: ho
             for run in p.lower_roof_edge(s, side, wall, lower_roofs) {
                 if run.length() <= house.EPSILON { continue }
                 let edge = wall_edge(p, s, walls, side, run, limits, true)
-                b.capped_wall(edge, 0.0, house.RAIL_DEPTH, 10.0, 10.0 + ROOF_GUARD, wall_skin_of(style), roof)
+                b.capped_wall(edge, 0.0, house.RAIL_DEPTH, b.storey_height, b.storey_height + ROOF_GUARD, wall_skin_of(style), roof)
             }
         }
         let facade = Facade {
@@ -406,7 +408,7 @@ fn Builder.corner_boards(mut b: Builder, edge: WallEdge) {
         let board = edge
         if end { board.run.start = edge.run.end - 0.36; board.start = .End }
         else { board.run.end = edge.run.start + 0.36; board.end = .End }
-        b.course(board, -0.115, -0.065, 0.36, 9.43, CORNER_BOARD)
+        b.course(board, -0.115, -0.065, 0.36, b.storey_height - 0.57, CORNER_BOARD)
     }
 }
 
@@ -421,7 +423,8 @@ fn Builder.outer_openings(mut b: Builder, s: house.Space, side: house.Side, wall
 
 fn Builder.outer_room(mut b: Builder, p: house.Plan, s: house.Space, highest: i32, lower_roofs: [house.LowerRoof], entry: Option<house.Door>, open: bool) {
     let r = s.bounds
-    let z = house.STOREY_HEIGHT * s.floor.to_f64() + FLOOR_DATUM
+    let z = p.floor_base(s.floor) + FLOOR_DATUM
+    b.storey_height = p.storey_height(s.floor)
     let limits = p.plot.around(r, PROJECTION)
     if s.is_enclosed() {
         b.at = Placement {}
@@ -433,8 +436,8 @@ fn Builder.outer_room(mut b: Builder, p: house.Plan, s: house.Space, highest: i3
             b.mark(.Roof { room: s.id })
             let covered = p.appearance.roof == .Flat && s.floor == highest && p.appearance.cover != .Matching
             let finish = if covered { skin(roof_colour(p.appearance), .Stone) } else { skin(0xe7e3d6) }
-            if s.floor == highest { b.sheet(r.x, r.y, z + house.STOREY_HEIGHT, r.w, r.h, finish) }
-            else { for part in exposed_slab(p, s, true) { b.sheet(part.x, part.y, z + house.STOREY_HEIGHT, part.w, part.h, finish) } }
+            if s.floor == highest { b.sheet(r.x, r.y, z + b.storey_height, r.w, r.h, finish) }
+            else { for part in exposed_slab(p, s, true) { b.sheet(part.x, part.y, z + b.storey_height, part.w, part.h, finish) } }
         }
     }
     b.outer_walls(p, s, limits, z, highest, lower_roofs, entry, open)

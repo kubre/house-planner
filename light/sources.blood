@@ -39,7 +39,7 @@ fn Room.ceiling_power(r: Room, hour: Hour) -> f32 {
 }
 
 fn Room.lamp_place(r: Room, i: u64) -> simd<f32, 4> {
-    if i == 0 { vec3(r.x + r.width * 0.5, r.y + r.depth * 0.5, r.base + 9.32) } else { r.lamps[i - 1].place }
+    if i == 0 { vec3(r.x + r.width * 0.5, r.y + r.depth * 0.5, r.base + r.height - 0.68) } else { r.lamps[i - 1].place }
 }
 
 fn Room.lamp_power(r: Room, i: u64, hour: Hour) -> f32 {

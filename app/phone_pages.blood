@@ -224,6 +224,8 @@ fn App.floors_cover(app: App, mut ui: Ui, mut c: Column) {
         ui.target(r, .Floor(.Show(floor)))
     }
     c.skip(6.0)
+    ui.phone_stepper(c.take(48.0, 8.0), "${plan.floor_title(shown)} height", house.length_text(plan.storey_height(shown), plan.metric), .FloorHeight, .Floor(.StepHeight { taller: false }), .Floor(.StepHeight { taller: true }))
+    if !plan.has_even_floors() { ui.phone_button(c.take(48.0, 8.0), .Floor(.MatchHeights), Button { title: "Use this height on every floor", icon: .Some(.Floor) }) }
     let first = c.take(48.0, 8.0)
     ui.phone_button(first.cell(0, 2, 8.0), .Floor(.Add), Button { title: "Add floor", icon: .Some(.Add), look: .Solid })
     ui.phone_button(first.cell(1, 2, 8.0), .Floor(.Copy), Button { title: "Copy this floor", icon: .Some(.Copy), enabled: !plan.spaces.is_empty() })

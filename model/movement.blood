@@ -340,7 +340,7 @@ fn Walk.place_on_stairs(mut w: Walk, p: house.Plan, climb: Climb, wanted: f64) -
         z = rise * part
         if returning {
             x = run.clear.w - x
-            z = house.STOREY_HEIGHT - z
+            z = 2.0 * rise - z
             angle = std.f64.PI
         }
     }
@@ -349,7 +349,7 @@ fn Walk.place_on_stairs(mut w: Walk, p: house.Plan, climb: Climb, wanted: f64) -
         angle = -angle
     }
     w.position = on_plan(s, run.clear.x + x, y)
-    w.height = storey_height(s.floor) + z
+    w.height = walking_height(p, s.floor) + z
     w.bearing = angle + s.facing().to_f64() * std.f64.PI * 0.5 + (if up { 0.0 } else { std.f64.PI })
     (t, whole)
 }

@@ -9,7 +9,7 @@ const MOST_MILLIMETRES: f64 = 1_000_000.0
 pub fn Field.takes_words(f: Field) -> bool { f is .RoomName | .PlanName | .PlaceName | .RulesName | .Furniture }
 
 pub fn Field.takes_length(f: Field) -> bool {
-    match f { .Width | .Depth | .Gap(_) | .Limit(.Height) | .RoomWidth | .RoomDepth | .DoorWidth => true, .Site(field) => field.is_length(), .Own(rule) => rule != .Cars && !rule.is_area(), _ => f.is_interior() }
+    match f { .Width | .Depth | .Gap(_) | .Limit(.Height) | .FloorHeight | .RoomWidth | .RoomDepth | .DoorWidth => true, .Site(field) => field.is_length(), .Own(rule) => rule != .Cars && !rule.is_area(), _ => f.is_interior() }
 }
 
 pub fn Field.is_interior(f: Field) -> bool { f is .ItemWidth | .ItemDepth | .OpeningWidth | .WindowHeight | .WindowSill }
@@ -45,6 +45,7 @@ pub fn App.value(app: App, field: Field) -> f64 {
         .Limit(.GroundCover) => plot.limits.cover
         .Limit(.FloorArea) => plot.limits.ratio
         .Limit(.Height) => plot.limits.height * unit
+        .FloorHeight => plan.storey_height(app.design.floor) * unit
         .RoomWidth => app.measured().w * unit
         .RoomDepth => app.measured().h * unit
         .RoomArea => app.measured().area() * unit * unit
@@ -138,6 +139,7 @@ fn App.entered(app: App, entry: Entry) -> Outcome fails { Refusal } {
     let value = entered_number(entry, plan.metric)?
     let size = app.measured()
     match entry.field {
+        .FloorHeight => return Outcome { plan: with_storey_height(plan, app.design.floor, value)?, selected }
         .RoomWidth => return app.design.with_room_size(house.Size { width: value, depth: size.h }, app.preferences)?
         .RoomDepth => return app.design.with_room_size(house.Size { width: size.w, depth: value }, app.preferences)?
         .DoorWidth => return app.with_door_width(value)?

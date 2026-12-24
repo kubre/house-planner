@@ -118,7 +118,7 @@ fn Draft.add_slope(mut d: Draft, roof: Roof, side: house.Side) {
 
 fn Draft.label_level(mut d: Draft, center: house.Point, name: str, height: f64, metric: bool) {
     d.masked_note(house.point(center.x, center.y - d.paper(1.8)), name, 2.4, true)
-    d.masked_note(house.point(center.x, center.y + d.paper(1.8)), level_value(height - floor_height(0), metric), 2.2)
+    d.masked_note(house.point(center.x, center.y + d.paper(1.8)), level_value(height - FLOOR_LEVEL, metric), 2.2)
 }
 
 struct RoofBreaks { across: Vec<f64> = [], along: Vec<f64> = [] }
@@ -157,7 +157,7 @@ fn Draft.add_pitched(mut d: Draft, roof: Roof, rooms: [house.Rect], mut breaks: 
     d.add_ridges(roof)
     for side in roof.slopes() { d.add_slope(roof, side) }
     let center = roof.frame.center()
-    if roof.form != .SingleSlope && roof.is_over(center) { d.label_level(center, "RIDGE", roof.base() + roof.rise(roof.slopes(), center), metric) }
+    if roof.form != .SingleSlope && roof.is_over(center) { d.label_level(center, "RIDGE", roof.base + roof.rise(roof.slopes(), center), metric) }
     whole.push(enclosing(roof.covers))
 }
 
@@ -192,7 +192,7 @@ fn Survey.roof_draft(s: Survey, ratio: f64) -> Draft {
         d.fill_union(edge, .BuildingFill)
         d.outline_union(edge, .Detail)
         d.outline_union(seen, .Outline)
-        d.label_level(place.center(), "FLAT ROOF", floor_height(level + 1), metric)
+        d.label_level(place.center(), "FLAT ROOF", floor_height(s.plan, level + 1), metric)
         breaks.add(seen)
         for r in flat { whole.push(r) }
     }

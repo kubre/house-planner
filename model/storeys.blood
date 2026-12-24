@@ -20,7 +20,7 @@ fn open_levels(p: house.Plan, level: i32) -> Levels {
 const SLAB_DEPTH: f64 = 0.535
 const FLOOR_DATUM: f64 = 0.205
 
-fn slab_height(level: i32) -> f64 { house.STOREY_HEIGHT * level.to_f64() + (if level > 0 { 0.19 } else { 0.0 }) }
+fn slab_height(p: house.Plan, level: i32) -> f64 { p.floor_base(level) + (if level > 0 { 0.19 } else { 0.0 }) }
 
 @derive(Copy)
 struct Storey { level: i32, slab: f64, only: Option<i32> = .None, lower_shown: bool = false }
@@ -29,6 +29,7 @@ fn Builder.storey(mut b: Builder, p: house.Plan, frame: house.Frame, picture: Pi
     let floor = storey_floor(t.slab, t.level)
     let first = b.rooms.len()
     let whole = b.cut.is_whole()
+    b.storey_height = p.storey_height(t.level)
     let entry: Option<house.Entry> = if t.level == 0 { p.front_entry() } else { .None }
     for s in p.spaces {
         if s.floor != t.level || (t.only is .Some(id) && id != s.id) { continue }
@@ -61,8 +62,9 @@ fn Builder.exterior(mut b: Builder, p: house.Plan, frame: house.Frame, roof: Top
     b.room = .None
     for s in p.spaces {
         if s.is_enclosed() || open.has(s.floor) { continue }
-        let slab = slab_height(s.floor)
+        let slab = slab_height(p, s.floor)
         let floor = storey_floor(slab, s.floor)
+        b.storey_height = p.storey_height(s.floor)
         if s.kind != .Stairs {
             b.floor_surface(p, s, slab)
             b.furnish(p, s, p.fittings(s), Mounts {}, floor)
@@ -74,7 +76,7 @@ fn Builder.exterior(mut b: Builder, p: house.Plan, frame: house.Frame, roof: Top
         b.at = Placement.of(s.bounds, s.facing(), floor)
         b.mark(.Stairs { room: s.id })
         if down { b.stair_landing(p.stair_run(s), !up && s.railing != .Omitted, stair_skins(p.floor_of(s)).landing) }
-        if up || !down { b.stair_flight(p, s, p.stair_run(s), 0.0) }
+        if up || !down { b.stair_flight(p, s, p.stair_run(s), 0.0, b.storey_height) }
     }
     let entry = p.front_entry()
     let lower_roofs = p.lower_roofs()
@@ -85,12 +87,13 @@ fn Builder.exterior(mut b: Builder, p: house.Plan, frame: house.Frame, roof: Top
         b.outer_room(p, s, roof.floor, lower_roofs, door, is_open)
     }
     if roof.height > 0.0 { b.top_slopes(p, roof) }
-    for lower in lower_roofs { b.pitched_roof(lower, [lower.frame], [lower.cover], [lower.room], p.appearance) }
+    for lower in lower_roofs { b.pitched_roof(lower, [lower.frame], [lower.cover], [lower.room], p.appearance, p.floor_base(lower.floor + 1)) }
     b.outer_frame(p, frame, open)
 }
 
 fn Builder.hidden_wall(mut b: Builder, p: house.Plan, picture: Picture, s: house.Space, wall: house.Wall, base: Placement, length: f64, height: f64) {
     let blind = skin(0)
+    let ceiling = b.ceiling_height()
     let layer = b.layer
     b.layer = .Canopy
     b.at = base
@@ -101,18 +104,18 @@ fn Builder.hidden_wall(mut b: Builder, p: house.Plan, picture: Picture, s: house
             let run = piece.at
             if wall.window is .Some(w) && w.start >= run.start && w.start + w.width <= run.end {
                 let end = w.start + w.width
-                b.hidden_block(run.start, w.start, piece.depth, height, CEILING, blind)
-                b.hidden_block(end, run.end, piece.depth, height, CEILING, blind)
+                b.hidden_block(run.start, w.start, piece.depth, height, ceiling, blind)
+                b.hidden_block(end, run.end, piece.depth, height, ceiling, blind)
                 b.hidden_block(w.start, end, piece.depth, height, w.sill, blind)
-                b.hidden_block(w.start, end, piece.depth, height.max(w.head), CEILING, blind)
-            } else { b.hidden_block(run.start, run.end, piece.depth, height, CEILING, blind) }
+                b.hidden_block(w.start, end, piece.depth, height.max(w.head), ceiling, blind)
+            } else { b.hidden_block(run.start, run.end, piece.depth, height, ceiling, blind) }
         }
         if i == wall.doors.len() { break }
         let door = wall.doors[i]
         x = x.max(door.at.end)
         if door.kind == .NoPartition { continue }
         let closed = door.kind == .Sectional || (door.other <= 0 && !picture.open_entrance && p.entrance.style != .Glazed)
-        b.hidden_block(stop, x, wall.depth, if closed { height } else { height.max(house.DOOR_HEAD) }, CEILING, blind)
+        b.hidden_block(stop, x, wall.depth, if closed { height } else { height.max(house.DOOR_HEAD) }, ceiling, blind)
     }
     b.layer = layer
 }
@@ -139,9 +142,9 @@ fn Builder.canopy(mut b: Builder, p: house.Plan, level: i32, floor: f64, site_sh
     }
     b.at = Placement {}
     for s in p.spaces {
-        if s.floor == level && s.is_enclosed() { b.sheet(s.bounds.x, s.bounds.y, floor + CEILING, s.bounds.w, s.bounds.h, blind) }
+        if s.floor == level && s.is_enclosed() { b.sheet(s.bounds.x, s.bounds.y, floor + p.storey_height(level) - CEILING_DEPTH, s.bounds.w, s.bounds.h, blind) }
         if s.floor <= level || s.kind is .Garden | .Parking { continue }
-        b.box(s.bounds, storey_floor(slab_height(s.floor), s.floor) - 0.55, if s.is_enclosed() { house.STOREY_HEIGHT + 0.55 } else { 0.55 }, blind)
+        b.box(s.bounds, storey_floor(slab_height(p, s.floor), s.floor) - 0.55, if s.is_enclosed() { p.storey_height(s.floor) + 0.55 } else { 0.55 }, blind)
     }
     b.layer = .Visible
 }

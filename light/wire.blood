@@ -48,7 +48,7 @@ fn Packer.scene(mut p: Packer, scene: Scene) {
     p.mesh(scene.mesh)
     p.count(scene.rooms.len())
     for r in scene.rooms {
-        for value in [r.x, r.y, r.width, r.depth, r.base] { p.number(value) }
+        for value in [r.x, r.y, r.width, r.depth, r.base, r.height] { p.number(value) }
         p.count(r.dimmer.index() * 2 + if r.enclosed { 1 } else { 0 })
         p.count(r.windows.len())
         for w in r.windows {
@@ -149,8 +149,9 @@ fn Unpacker.room(mut p: Unpacker) -> Room {
     let width = p.number()
     let depth = p.number()
     let base = p.number()
+    let height = p.number()
     let kind = p.count()
-    let room = Room { x, y, width, depth, base, enclosed: kind % 2 == 1, dimmer: Dimmer.of(kind / 2) }
+    let room = Room { x, y, width, depth, base, height, enclosed: kind % 2 == 1, dimmer: Dimmer.of(kind / 2) }
     for _ in 0..p.count() {
         let side = Side.of(p.count())
         let center = p.number()

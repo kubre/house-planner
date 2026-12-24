@@ -153,10 +153,10 @@ fn Builder.top_slopes(mut b: Builder, p: house.Plan, roof: TopRoof) {
         for part in parts { covers.push(part); ids.push(s.id) }
     }
     let shape = house.LowerRoof { room: ids[0], floor: roof.floor, form, low, frame, cover: frame, height: roof.height }
-    b.pitched_roof(shape, rooms, covers, ids, p.appearance)
+    b.pitched_roof(shape, rooms, covers, ids, p.appearance, p.floor_base(roof.floor + 1))
 }
 
-fn Builder.pitched_roof(mut b: Builder, roof: house.LowerRoof, walls: [house.Rect], covers: [house.Rect], ids: [i32], style: house.Appearance) {
+fn Builder.pitched_roof(mut b: Builder, roof: house.LowerRoof, walls: [house.Rect], covers: [house.Rect], ids: [i32], style: house.Appearance, base: f64) {
     let frame = roof.frame
     let count: u64 = match roof.form { .SingleSlope => 1, .Gable => 2, _ => 4 }
     b.mark(.Roof { room: roof.room })
@@ -164,7 +164,7 @@ fn Builder.pitched_roof(mut b: Builder, roof: house.LowerRoof, walls: [house.Rec
         let quarters = (roof.low.index() + i * (if count == 2 { 2 } else { 1 })) % 4
         let size = frame.size(quarters)
         let span = if roof.form == .SingleSlope { size.depth } else { size.width.min(size.depth) * 0.5 }
-        b.at = Placement.of(frame, quarters, house.STOREY_HEIGHT * (roof.floor + 1).to_f64() + FLOOR_DATUM)
+        b.at = Placement.of(frame, quarters, base + FLOOR_DATUM)
         let slope = Slope { width: size.width, depth: size.depth, rise: roof.height / span, form: roof.form }
         let rooms = [local_rect(frame, r, quarters) for r in walls]
         let areas = [local_rect(frame, r, quarters) for r in covers]

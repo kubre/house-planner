@@ -1,4 +1,4 @@
-bool holds(Room r, vec3 p) { return p.x > r.x && p.y > r.y && p.x < r.x + r.width && p.y < r.y + r.depth && p.z > r.base - 0.6 && p.z < r.base + 9.6; }
+bool holds(Room r, vec3 p) { return p.x > r.x && p.y > r.y && p.x < r.x + r.width && p.y < r.y + r.depth && p.z > r.base - 0.6 && p.z < r.base + r.height - 0.4; }
 
 uint roomAt(vec3 p, uint guess) {
     if (guess != nowhere && holds(v.roomRows.at[guess], p)) return guess;

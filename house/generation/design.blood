@@ -13,6 +13,7 @@ fn Plan.facing_road(p: Plan, options: HomeOptions, site: Rect, side: Side) -> Op
         metric: p.metric
         appearance: p.appearance
         name: p.name.clone()
+        storeys: p.storeys.clone()
     }
     let home = base.fitted_home_with_rooms(p, options)?
     home.plot = p.plot

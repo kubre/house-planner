@@ -71,6 +71,8 @@ fn App.opening_grip(app: App, at: house.Point) -> Option<OpeningGrip> {
 fn raised_window(plan: house.Plan, o: Opening, edge: WindowEdge, distance: f64, scale: f64) -> RaisedWindow fails { Refusal } {
     let window = window_of(plan, o) ?? fail nothing()
     let height = window.head - window.sill
+    let floor = (plan.space(o.room) ?? fail nothing()).floor
+    let highest = house.highest_window_head(plan.storey_height(floor))
     let raw = (if edge == .Head { window.head } else { window.sill }) + distance
     let snap = LineSnap { wanted: house.snapped(raw, opening_step(plan.metric)), reach: (8.0 / scale).min(0.3) }
     for room in plan.spaces {
@@ -84,10 +86,10 @@ fn raised_window(plan: house.Plan, o: Opening, edge: WindowEdge, distance: f64, 
     let sill = window.sill
     let head = window.head
     match edge {
-        .Head => { head = house.limit(snap.wanted, sill + LEAST_WINDOW_HEIGHT, HIGHEST_WINDOW_HEAD.max(head)) }
+        .Head => { head = house.limit(snap.wanted, sill + LEAST_WINDOW_HEIGHT, highest.max(head)) }
         .Sill => { sill = house.limit(snap.wanted, window.least_sill, window.least_sill.max(head - LEAST_WINDOW_HEIGHT)) }
         .Whole => {
-            sill = house.limit(snap.wanted, window.least_sill, window.least_sill.max(HIGHEST_WINDOW_HEAD - height))
+            sill = house.limit(snap.wanted, window.least_sill, window.least_sill.max(highest - height))
             head = sill + height
         }
     }

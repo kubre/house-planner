@@ -1,7 +1,6 @@
 namespace light
 
 const NOWHERE: u16 = 0xffff
-const STOREY: f32 = 10.0
 
 struct World {
     fixed: Tree = Tree {}
@@ -89,7 +88,7 @@ fn World.dress(mut w: World, mesh: Mesh) {
 }
 
 fn Room.is_same_place(p: Room, q: Room) -> bool {
-    if p.base != q.base { return false }
+    if p.base != q.base || p.height != q.height { return false }
     let across = (p.x + p.width).at_most(q.x + q.width) - p.x.at_least(q.x)
     let along = (p.y + p.depth).at_most(q.y + q.depth) - p.y.at_least(q.y)
     across.at_least(0.0) * along.at_least(0.0) >= 0.5 * (p.width * p.depth).at_least(q.width * q.depth)
@@ -121,7 +120,7 @@ fn World.unblocked(w: World, mut b: Beam) {
 }
 
 @inline fn Room.holds(r: Room, p: simd<f32, 4>) -> bool {
-    p.x() > r.x && p.y() > r.y && p.x() < r.x + r.width && p.y() < r.y + r.depth && p.z() > r.base - 0.6 && p.z() < r.base + 9.6
+    p.x() > r.x && p.y() > r.y && p.x() < r.x + r.width && p.y() < r.y + r.depth && p.z() > r.base - 0.6 && p.z() < r.base + r.height - 0.4
 }
 
 fn World.room_at(w: World, p: simd<f32, 4>, guess: u16) -> u16 {
@@ -133,7 +132,7 @@ fn World.room_at(w: World, p: simd<f32, 4>, guess: u16) -> u16 {
 fn World.within_home(w: World, p: simd<f32, 4>, margin: f32) -> bool {
     for r in w.rooms {
         if r.enclosed && p.x() > r.x - margin && p.y() > r.y - margin && p.x() < r.x + r.width + margin && p.y() < r.y + r.depth + margin
-            && p.z() > r.base - margin && p.z() < r.base + STOREY { return true }
+            && p.z() > r.base - margin && p.z() < r.base + r.height { return true }
     }
     false
 }

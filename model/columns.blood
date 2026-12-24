@@ -1,7 +1,5 @@
 namespace model
 
-const COLUMN_HEIGHT: f64 = house.STOREY_HEIGHT - SLAB_DEPTH
-
 fn Builder.storey_column(mut b: Builder, p: house.Plan, post: house.Rect, level: i32, first_room: u64, floor: f64, plaster: Skin) {
     let parking = false
     let index = first_room
@@ -13,7 +11,7 @@ fn Builder.storey_column(mut b: Builder, p: house.Plan, post: house.Rect, level:
         if room.kind == .Parking { parking = true }
         if !room.is_enclosed() { continue }
         let best: Option<house.Side> = .None
-        let height = house.STOREY_HEIGHT
+        let height = b.storey_height
         for side in house.SIDES {
             let y = room.bounds.local(post.center(), side.index()).y
             let shared = y.abs() < house.EPSILON
@@ -35,7 +33,7 @@ fn Builder.storey_column(mut b: Builder, p: house.Plan, post: house.Rect, level:
         return
     }
     let whole = b.cut.is_whole()
-    let h = if whole { COLUMN_HEIGHT } else if b.hides_person(post, floor + 3.4) { 0.62 } else { 3.4 }
+    let h = if whole { b.storey_height - SLAB_DEPTH } else if b.hides_person(post, floor + 3.4) { 0.62 } else { 3.4 }
     b.column(post, floor, h, plaster, parking && h > 1.72)
     if !whole { b.block(0.0, 0.0, h, post.w, post.h, 0.02, SLATE) }
 }
@@ -75,7 +73,7 @@ fn Builder.outer_frame(mut b: Builder, p: house.Plan, frame: house.Frame, open: 
         let run: i32 = 0
         for level in 0i32..c.storeys + 1 {
             if level < c.storeys && !open.has(level) { continue }
-            if level > run { b.column(c.bounds.inset(0.001), FLOOR_DATUM + run.to_f64() * house.STOREY_HEIGHT, (level - run - 1).to_f64() * house.STOREY_HEIGHT + COLUMN_HEIGHT, plaster) }
+            if level > run { b.column(c.bounds.inset(0.001), FLOOR_DATUM + p.floor_base(run), p.floor_base(level) - p.floor_base(run) - SLAB_DEPTH, plaster) }
             run = level + 1
         }
     }
@@ -84,6 +82,6 @@ fn Builder.outer_frame(mut b: Builder, p: house.Plan, frame: house.Frame, open: 
     for r in frame.beams {
         let inside = open.has(0) && p.spaces.any({ s => s.floor == 0 && s.is_enclosed() && s.bounds.overlaps(r) })
         b.at = Placement {}
-        b.box(r.inset(0.004), house.STOREY_HEIGHT - depth, depth + FLOOR_DATUM - SLAB_DEPTH, if inside { skin(0xffffff, .Plaster) } else { plaster })
+        b.box(r.inset(0.004), p.storey_height(0) - depth, depth + FLOOR_DATUM - SLAB_DEPTH, if inside { skin(0xffffff, .Plaster) } else { plaster })
     }
 }

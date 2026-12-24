@@ -28,7 +28,7 @@ struct Skin { packed_float3 normal; uint paint; packed_float3 flat; uint link; }
 struct Overlay { packed_float3 corner; uint tag; packed_float3 across; uint quad; packed_float3 up; uint next; };
 struct Rounding { packed_float3 first; uint firstWord; packed_float3 second; uint secondWord; packed_float2 third; uint thirdWord, lastWord; };
 struct Foliage { packed_float3 center; uint pattern; packed_float3 across; uint blossom; packed_float3 up; float spare; };
-struct Room { float x, y, width, depth, base, gain; uint enclosed, portal, first, count, spare, other; };
+struct Room { float x, y, width, depth, base, gain; uint enclosed, portal, first, count; float height; uint other; };
 struct Source { packed_float3 place; float power; packed_float3 along; uint kind; packed_float3 outward; float rise, span, cut, spare, other; };
 struct Grid { packed_float3 start; uint first; packed_float3 step; uint wide, deep, high, spare, other; };
 struct Probe { packed_half3 light[6]; half reach[6], sky, weight; packed_half4 lean; };
@@ -187,7 +187,7 @@ inline Ray sight(constant View &v, float2 at) {
     return {float3(e.place) + float3(p.x * e.cosine + along * e.sine, along * e.cosine - p.x * e.sine, 300 * e.rise - p.y * e.run), float3(-e.run * e.sine, -e.run * e.cosine, -e.rise)};
 }
 
-inline bool holds(Room r, float3 p) { return p.x > r.x && p.y > r.y && p.x < r.x + r.width && p.y < r.y + r.depth && p.z > r.base - 0.6 && p.z < r.base + 9.6; }
+inline bool holds(Room r, float3 p) { return p.x > r.x && p.y > r.y && p.x < r.x + r.width && p.y < r.y + r.depth && p.z > r.base - 0.6 && p.z < r.base + r.height - 0.4; }
 
 inline uint roomAt(constant View &v, float3 p, uint guess) {
     if (guess != nowhere && holds(v.roomRows[guess], p)) return guess;
@@ -198,7 +198,7 @@ inline uint roomAt(constant View &v, float3 p, uint guess) {
 inline bool withinHome(constant View &v, float3 p, float margin) {
     for (uint i = 0; i < v.rooms; ++i) {
         Room r = v.roomRows[i];
-        if (r.enclosed && p.x > r.x - margin && p.y > r.y - margin && p.x < r.x + r.width + margin && p.y < r.y + r.depth + margin && p.z > r.base - margin && p.z < r.base + 10) return true;
+        if (r.enclosed && p.x > r.x - margin && p.y > r.y - margin && p.x < r.x + r.width + margin && p.y < r.y + r.depth + margin && p.z > r.base - margin && p.z < r.base + r.height) return true;
     }
     return false;
 }

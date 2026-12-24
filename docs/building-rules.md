@@ -26,7 +26,7 @@ Give the set a name to use it again. It then appears in the place search for eve
 
 ## How the app counts
 
-- A storey is 3 m high. With custom rules it is 3.048 m.
+- A storey counts as 3 m until you set its floor height. With custom rules it counts as 3.048 m.
 - Floor area is the largest total the rulebook allows, including the part you pay for. An amber bar means the house is above the free amount.
 - Uttar Pradesh, Haryana and the planned areas of Punjab set limits in slabs of plot area. The app adds the slabs up.
 - Some gaps start at the centre of the road. The app takes the main road width you enter.

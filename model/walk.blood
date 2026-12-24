@@ -78,7 +78,7 @@ fn turned_towards(angle: f64, target: f64, most: f64) -> f64 {
     angle + house.limit(gap - (gap / whole).round() * whole, -most, most)
 }
 
-fn storey_height(level: i32) -> f64 { house.STOREY_HEIGHT * level.to_f64() + 0.205 }
+fn walking_height(p: house.Plan, level: i32) -> f64 { p.floor_base(level) + 0.205 }
 
 fn walk_on(p: house.Plan, level: i32, furnished: bool) -> Walk { Walk { level, position: p.plot.land().center(), furnished, way: walkway_on(p, level, furnished) } }
 
@@ -143,7 +143,7 @@ pub fn walk_at_door(p: house.Plan, first: i32, second: i32, furnished: bool = tr
     }
     if !found { return .None }
     w.bearing = w.yaw
-    w.height = storey_height(w.level)
+    w.height = walking_height(p, w.level)
     .Some(move w)
 }
 
@@ -192,7 +192,7 @@ fn Walk.stand_in(mut w: Walk, p: house.Plan, s: house.Space) -> bool {
     w.stop()
     w.level = s.floor
     w.room = .Some(s.id)
-    w.height = storey_height(s.floor)
+    w.height = walking_height(p, s.floor)
     w.position = stance.place
     w.yaw = heading(stance.place, stance.aim)
     w.bearing = w.yaw

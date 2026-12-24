@@ -12,12 +12,13 @@ fn StairRun.is_tight(r: StairRun, tread: f64) -> bool { r.tread < tread - EPSILO
 
 fn Plan.stair_footprint(p: Plan, stairs: Space, turn: u64, form: StairForm) -> Rect {
     let split = form != .Straight
+    let steps = risers_for(p.tallest_storey(), split) - 1
     let size = stairs.bounds.size(stairs.facing())
     let across = size.width.min(size.depth)
     let along = size.width.max(size.depth)
     let walls = mm(p.appearance.exterior_mm.to_f64() * 2.0)
     let width = if split { across.max(mm(1800.0) + walls) } else if across > 6.0 { mm(950.0) + walls } else { across.max(mm(900.0) + walls) }
-    let length = along.max(mm(if split { 1820.0 } else { 1780.0 }) + p.plot.least_tread() * (if split { 8.0 } else { 16.0 }) + walls)
+    let length = along.max(mm(if split { 1820.0 } else { 1780.0 }) + p.plot.least_tread() * steps.to_f64() + walls)
     let site = p.plot.site()
     let depth = if turn % 2 == 1 { site.w } else { site.h }
     if length > depth && along <= depth { length = depth }

@@ -130,6 +130,17 @@ fn App.add_page(app: App, mut ui: Ui, mut c: Column) {
     if !flat && app.idea is .None { ui.button(c.take(36.0, 12.0), .Open(.Ideas), Button { title: "House ideas", icon: .Some(.Home) }) }
 }
 
+fn App.floor_height_row(app: App, mut ui: Ui, mut c: Column) {
+    let plan = app.design.plan
+    let height = plan.storey_height(app.design.floor)
+    let r = c.take(38.0, 12.0)
+    ui.words("Floor height", r.x, r.y + 10.0, Words { bold: true })
+    ui.words("Ceiling ${house.length_text(height - house.SLAB_DEPTH, plan.metric)}", r.x, r.y + 29.0, Words { size: 12.0, color: MUTED, fit: r.w - 170.0 })
+    ui.stepper(house.rect(r.right() - 165.0, r.y + 1.0, 165.0, 36.0), .Floor(.StepHeight { taller: false }), .Floor(.StepHeight { taller: true }))
+    app.amount(mut ui, house.rect(r.right() - 126.0, r.y + 1.0, 85.0, 36.0), .FloorHeight, house.length_text(height, plan.metric), "Set exact height")
+    if !plan.has_even_floors() { ui.button(c.take(36.0, 12.0), .Floor(.MatchHeights), Button { title: "Use on every floor", icon: .Some(.Floor) }) }
+}
+
 fn App.floors_page(app: App, mut ui: Ui, mut c: Column) {
     let plan = app.design.plan
     let floor = app.design.floor
@@ -138,11 +149,15 @@ fn App.floors_page(app: App, mut ui: Ui, mut c: Column) {
     ui.title(c, if flat { "Ready-made apartments" } else { "Floors" }, 112.0)
     ui.button(house.rect(c.right() - 95.0, c.y - 3.0, 95.0, 34.0), .Toggle(.FloorActions), Button { title: "Spaces", icon: .Some(.Add), active: true })
     c.skip(45.0)
+    if !flat { app.floor_height_row(mut ui, mut c) }
     if furnished { app.other_layouts(mut ui, mut c) }
     ui.words(if flat { "Replace these rooms" } else if furnished { "Replace this floor" } else { "Ready-made floors" }, c.x, c.y + 7.0, Words { size: 13.0, color: MUTED, bold: true })
     c.skip(22.0)
     app.floor_tiles(mut ui, mut c)
-    if flat { return ui.button(c.take(36.0, 9.0), .Floor(.Clear), Button { title: "Clear all rooms", icon: .Some(.Trash) }) }
+    if flat {
+        app.floor_height_row(mut ui, mut c)
+        return ui.button(c.take(36.0, 9.0), .Floor(.Clear), Button { title: "Clear all rooms", icon: .Some(.Trash) })
+    }
     if furnished {
         ui.divide(mut c, 15.0)
         ui.button(c.take(35.0, 8.0), .Floor(.Arrange), Button { title: "Fit rooms", icon: .Some(.Plot) })
