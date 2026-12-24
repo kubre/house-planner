@@ -139,6 +139,18 @@ fn Brush.paint_raster(mut b: Brush, color: u32) {
 
 fn Brush.fill_box(mut b: Brush, from: Point, to: Point, color: Color) {
     let area = b.area
+    if b.mask == 0 && to.x == from.x+1.0 && from.x == from.x.floor() && from.y == from.y.floor() && to.y == to.y.floor() && from.x >= area.left.to_f64() && from.x < area.right.to_f64() {
+        let left = from.x.to_u64()
+        let top = from.y.max(area.top.to_f64()).min(area.bottom.to_f64()).to_i32()
+        let bottom = to.y.min(area.bottom.to_f64()).max(top.to_f64()).to_i32()
+        let paint = color.premultiplied()
+        let keep = 255-color.alpha()
+        for y in top..bottom {
+            let i = b.row(y)+left
+            b.pixels[i] = paint + dimmed(b.pixels[i],keep)
+        }
+        return
+    }
     let across = edges(from.x, to.x, area.left, area.right)
     let down = edges(from.y, to.y, area.top, area.bottom)
     b.raster.start(area)

@@ -1,6 +1,6 @@
 namespace house
 
-pub const FILE_VERSION: i32 = 35
+pub const FILE_VERSION: i32 = 38
 
 pub struct Unreadable { pub line: u64 }
 
@@ -176,6 +176,7 @@ fn PlanFile.plan(mut f: PlanFile, mut plan: Plan) fails { Unreadable } {
         for height in mut plan.storeys { f.number(mut height, LEAST_STOREY, MOST_STOREY)? }
         f.end_line()
     }
+    if f.version >= 38 { f.tracings(mut plan)? }
 }
 
 fn PlanFile.rules(mut f: PlanFile, mut plot: Plot) fails { Unreadable } {

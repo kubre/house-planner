@@ -36,6 +36,7 @@ fn App.press_workspace(mut app: App, at: house.Point, button: window.Button) {
         let hold: Hold = .Pan(app.design.camera.offset)
         return app.begin(hold, at)
     }
+    if app.trace.editing { return app.begin_trace(at) }
     if app.tool is .Place(template) { return app.begin(.DrawRoom(template), at) }
     app.press_plan(at)
 }
@@ -103,6 +104,7 @@ fn App.pull(mut app: App, mut drag: Drag, at: house.Point) {
     let across = at.x - drag.start.x
     let down = at.y - drag.start.y
     match drag.hold {
+        .Trace(hold) => app.pull_trace(drag,hold,at)
         .Pan(offset) | .PressLand(offset) => {
             app.tool = if app.tool is .AddAt(_) { .Select } else { app.tool }
             app.design.camera.offset = house.point(offset.x + across, offset.y + down)
@@ -310,6 +312,13 @@ pub fn App.release(mut app: App, at: house.Point) needs { window.Storage, std.sy
     let .Some(drag) = std.mem.take(mut app.drag) else { return }
     if drag.hold is .Pan(_) {
         if !drag.moved && app.yard_at(at) is .Some(side) { app.act(.Site(.PickYard(side))) }
+        return
+    }
+    if drag.hold is .Trace(_) {
+        if app.design.plan != drag.before {
+            app.design.remember(Moment { plan:drag.before, floor:drag.floor })
+            app.mark_edited()
+        }
         return
     }
     if !drag.moved { return app.click(drag, at) }

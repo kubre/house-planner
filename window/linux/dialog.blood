@@ -115,9 +115,11 @@ fn Dialog.ask(mut d: Dialog, description: str, extension: str, parent: str, fold
             filters.align(8)
             filters.text(description)
             filters.array(8) { mut patterns =>
-                patterns.align(8)
-                patterns.number(0)
-                patterns.text("*.$extension")
+                for suffix in extension.split(",.") {
+                    patterns.align(8)
+                    patterns.number(0)
+                    patterns.text("*.$suffix")
+                }
             }
         }
         options.entry("current_folder", "ay")

@@ -1,0 +1,115 @@
+namespace canvas
+
+priv struct PngPass { x: u64, y: u64, dx: u64, dy: u64 }
+priv const PASSES: [PngPass; 8] = [
+    PngPass { x: 0, y: 0, dx: 8, dy: 8 }, PngPass { x: 4, y: 0, dx: 8, dy: 8 }
+    PngPass { x: 0, y: 4, dx: 4, dy: 8 }, PngPass { x: 2, y: 0, dx: 4, dy: 4 }
+    PngPass { x: 0, y: 2, dx: 2, dy: 4 }, PngPass { x: 1, y: 0, dx: 2, dy: 2 }
+    PngPass { x: 0, y: 1, dx: 1, dy: 2 }, PngPass { x: 0, y: 0, dx: 1, dy: 1 }
+]
+
+@overflow(wrap)
+priv fn reconstruct(mut row: [u8], above: [u8], step: u64, filter: u8) fails { PhotoError } {
+    if filter == 0 { return }
+    if filter > 4 { fail PhotoError.Damaged }
+    for i in 0..row.len() {
+        let a = if i >= step { row[i - step].to_i32() } else { 0 }
+        let b = above[i].to_i32()
+        let c = if i >= step { above[i - step].to_i32() } else { 0 }
+        let estimate = match filter {
+            1 => a
+            2 => b
+            3 => (a + b) / 2
+            _ => {
+                let left = magnitude(b - c)
+                let up = magnitude(a - c)
+                let corner = magnitude(a + b - c - c)
+                if left <= up && left <= corner { a } else if up <= corner { b } else { c }
+            }
+        }
+        row[i] += estimate.to_u8()
+    }
+}
+
+priv fn read_png(bytes: [u8]) -> Image fails { PhotoError } {
+    if bytes.len() < 45 || long_at(bytes, 8) != 13 || !bytes[12..16].eq(b"IHDR") { fail PhotoError.Damaged }
+    let w = long_at(bytes, 16)
+    let h = long_at(bytes, 20)
+    check_photo(w, h)?
+    let depth = bytes[24].to_u64()
+    let kind = bytes[25]
+    let channels: u64 = match kind { 0 | 3 => 1, 2 => 3, 4 => 2, 6 => 4, _ => fail PhotoError.Damaged }
+    if !(depth == 8 || (depth == 16 && kind != 3) || (channels == 1 && (depth == 1 || depth == 2 || depth == 4))) || bytes[26] != 0 || bytes[27] != 0 || bytes[28] > 1 { fail PhotoError.Damaged }
+    let palette: Vec<u8> = []
+    let alpha: Vec<u8> = []
+    let data: Vec<u8> = []
+    let turn = 1u64
+    let at = 8u64
+    loop {
+        if at + 12 > bytes.len() { fail PhotoError.Damaged }
+        let end = at + 8 + long_at(bytes, at)
+        if end + 4 > bytes.len() || std.hash.crc32(bytes[at + 4..end]).to_u64() != long_at(bytes, end) { fail PhotoError.Damaged }
+        let name = bytes[at + 4..at + 8]
+        let chunk = bytes[at + 8..end]
+        if name.eq(b"IEND") {
+            if !chunk.is_empty() || end + 4 != bytes.len() { fail PhotoError.Damaged }
+            break
+        } else if name.eq(b"IDAT") { data.push_bytes(chunk) }
+        else if name.eq(b"PLTE") && chunk.len() <= 768 && chunk.len() % 3 == 0 { palette.push_bytes(chunk) }
+        else if name.eq(b"tRNS") && chunk.len() <= 256 { alpha.push_bytes(chunk) }
+        else if name.eq(b"eXIf") { turn = orientation(chunk) }
+        else if at != 8 && name[0] & 32 == 0 { fail PhotoError.Damaged }
+        at = end + 4
+    }
+    let start = if bytes[28] == 0 { 7u64 } else { 0 }
+    let finish = if start == 7 { 8u64 } else { 7 }
+    let total = 0u64
+    for pass in PASSES[start..finish] {
+        if pass.x >= w || pass.y >= h { continue }
+        let columns = (w - pass.x + pass.dx - 1) / pass.dx
+        total += (1 + (columns * depth * channels + 7) / 8) * ((h - pass.y + pass.dy - 1) / pass.dy)
+    }
+    if total > 90_000_000 { fail PhotoError.Size }
+    let raw = std.compress.deflate.inflate_zlib(data, std.compress.deflate.Options { max_out: total, size_hint: total }) ?? fail PhotoError.Damaged
+    if raw.len() != total { fail PhotoError.Damaged }
+    let image = Image.new(w, h)
+    at = 0
+    for pass in PASSES[start..finish] {
+        if pass.x >= w || pass.y >= h { continue }
+        let columns = (w - pass.x + pass.dx - 1) / pass.dx
+        let stride = (columns * depth * channels + 7) / 8
+        let above = Vec.filled(stride, 0u8)
+        let row = Vec.filled(stride, 0u8)
+        let y = pass.y
+        while y < h {
+            for i in 0..stride { row[i] = raw[at + 1 + i] }
+            reconstruct(mut row, above, (channels * depth + 7) / 8, raw[at])?
+            at += stride + 1
+            for i in 0..columns {
+                let v: [u32; 4] = [0, 0, 0, 255]
+                let clear = kind != 3 && alpha.len() == channels * 2
+                for k in 0..channels {
+                    let bit = (i * channels + k) * depth
+                    let sample = if depth == 16 { word_at(row, bit / 8) } else { (row[bit / 8].to_u64() >> (8 - depth - bit % 8)) & ((1u64 << depth) - 1) }
+                    if clear && word_at(alpha, k * 2) != sample { clear = false }
+                    v[k] = (if depth == 16 { sample >> 8 } else if depth == 8 || kind == 3 { sample } else { sample * 255 / ((1u64 << depth) - 1) }).to_u32()
+                }
+                if kind == 3 {
+                    let index = v[0].to_u64()
+                    if index * 3 + 3 > palette.len() { fail PhotoError.Damaged }
+                    for k in 0..3u64 { v[k] = palette[index * 3 + k].to_u32() }
+                    if index < alpha.len() { v[3] = alpha[index].to_u32() }
+                } else if kind == 0 || kind == 4 {
+                    if kind == 4 { v[3] = v[1] }
+                    v[1] = v[0]
+                    v[2] = v[0]
+                }
+                let a = if clear { 0u32 } else { v[3] }
+                image.pixels[y * w + pass.x + i * pass.dx] = a << 24 | ((v[0] * a + 127) / 255) << 16 | ((v[1] * a + 127) / 255) << 8 | (v[2] * a + 127) / 255
+            }
+            std.mem.swap(mut row, mut above)
+            y += pass.dy
+        }
+    }
+    orient(move image, turn)
+}

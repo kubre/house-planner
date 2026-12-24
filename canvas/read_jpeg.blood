@@ -1,0 +1,179 @@
+namespace canvas
+
+priv struct Plane {
+    id: u8
+    x: u64
+    y: u64
+    table: u64
+    width: u64 = 0
+    height: u64 = 0
+    stride: u64 = 0
+    state: [u64; 64] = [255; 64]
+    coefficients: Vec<i32> = []
+    samples: Vec<u8> = []
+}
+
+priv struct Jpeg {
+    width: u64 = 0
+    height: u64 = 0
+    columns: u64 = 0
+    rows: u64 = 0
+    interval: u64 = 0
+    progressive: bool = false
+    planes: Vec<Plane> = []
+    tables: Vec<Codes> = Vec.filled(8, Codes {})
+    quantization: Vec<[f32; 64]> = Vec.filled(4, [0.0f32; 64])
+}
+
+priv fn Jpeg.header(mut frame: Jpeg, b: [u8]) fails { PhotoError } {
+    if !frame.planes.is_empty() || b.len() < 6 || b[0] != 8 { fail PhotoError.Damaged }
+    frame.height = word_at(b, 1)
+    frame.width = word_at(b, 3)
+    check_photo(frame.width, frame.height)?
+    let count = b[5].to_u64()
+    if (count != 1 && count != 3) || b.len() != 6 + count * 3 { fail PhotoError.Format }
+    let horizontal = 1u64
+    let vertical = 1u64
+    for i in 0..count {
+        let at = 6 + i * 3
+        let x = (b[at + 1] >> 4).to_u64()
+        let y = (b[at + 1] & 15).to_u64()
+        if x == 0 || x > 2 || y == 0 || y > 2 || b[at + 2] > 3 { fail PhotoError.Format }
+        horizontal = std.num.max(horizontal, x)
+        vertical = std.num.max(vertical, y)
+        frame.planes.push(Plane { id: b[at], x, y, table: b[at + 2].to_u64() })
+    }
+    frame.columns = (frame.width + 8 * horizontal - 1) / (8 * horizontal)
+    frame.rows = (frame.height + 8 * vertical - 1) / (8 * vertical)
+    let total = 0u64
+    for plane in mut frame.planes {
+        plane.width = (frame.width * plane.x + horizontal - 1) / horizontal
+        plane.height = (frame.height * plane.y + vertical - 1) / vertical
+        plane.stride = frame.columns * plane.x
+        let n = plane.stride * frame.rows * plane.y * 64
+        total += n
+        if total > 42_000_000 { fail PhotoError.Size }
+        plane.coefficients = Vec.filled(n, 0i32)
+    }
+}
+
+priv fn Jpeg.quantize(mut frame: Jpeg, b: [u8]) fails { PhotoError } {
+    let at = 0u64
+    while at < b.len() {
+        let index = b[at].to_u64()
+        if index > 3 || at + 65 > b.len() { fail PhotoError.Damaged }
+        for i in 0..64u64 {
+            let value = b[at + 1 + i]
+            if value == 0 { fail PhotoError.Damaged }
+            frame.quantization[index][ZIGZAG[i]] = value.to_f32()
+        }
+        at += 65
+    }
+}
+
+priv fn cosine_basis() -> [f32; 64] {
+    let basis = [0.0f32; 64]
+    for i in 0..64u64 {
+        basis[i] = if i % 8 == 0 { 0.35355339f32 } else { (0.5 * ((2 * (i / 8) + 1).to_f64() * (i % 8).to_f64() * std.f64.PI / 16.0).cos()).to_f32() }
+    }
+    basis
+}
+
+priv fn inverse_block(mut out: [u8], input: [i32], quant: [f32], basis: [f32]) {
+    let rows = [0.0f32; 64]
+    for i in 0..64u64 {
+        if input[i] == 0 { continue }
+        let value = input[i].to_f32() * quant[i]
+        for x in 0..8u64 { rows[x * 8 + i / 8] += value * basis[x * 8 + i % 8] }
+    }
+    for y in 0..8u64 {
+        for x in 0..8u64 {
+            let v = 128.5f32
+            for k in 0..8u64 { v += rows[x * 8 + k] * basis[y * 8 + k] }
+            out[8 * y + x] = if v < 0.0 { 0u8 } else if v >= 255.0 { 255u8 } else { v.to_u8() }
+        }
+    }
+}
+
+@inline(always)
+priv fn Plane.sample(p: Plane, x: u64, y: u64) -> i32 {
+    p.samples[((y / 8) * p.stride + x / 8) * 64 + y % 8 * 8 + x % 8].to_i32()
+}
+
+priv fn Plane.channel(p: Plane, width: u64, height: u64, x: u64, y: u64) -> i32 {
+    if p.width == width && p.height == height { return p.sample(x, y) }
+    let a = if width == p.width { x } else { x / 2 }
+    let b = if height == p.height { y } else { y / 2 }
+    let c = if width == p.width || x == 0 { a } else { std.num.min((x - 1) / 2 + x % 2, p.width - 1) }
+    let d = if height == p.height || y == 0 { b } else { std.num.min((y - 1) / 2 + y % 2, p.height - 1) }
+    (9 * p.sample(a, b) + 3 * p.sample(c, b) + 3 * p.sample(a, d) + p.sample(c, d) + 8) / 16
+}
+
+@inline(always)
+priv fn color_byte(v: i32) -> u32 { std.num.max(0i32, std.num.min(v, 255)).to_u32() }
+
+priv fn Jpeg.picture(mut frame: Jpeg) -> Image needs { std.tasks.Tasks } fails { PhotoError } {
+    let basis = cosine_basis()
+    for plane in mut frame.planes {
+        let quant = frame.quantization[plane.table]
+        if plane.state[0] == 255 || quant[0] == 0.0 { fail PhotoError.Damaged }
+        let values = std.mem.take(mut plane.coefficients)
+        plane.samples = Vec.filled(values.len(), 0u8)
+        share_out(mut plane.samples[..], 16384) { n, mut pixels =>
+            for i in 0..pixels.len() / 64 {
+                let at = n * 16384 + i * 64
+                inverse_block(mut pixels[i * 64..i * 64 + 64], values[at..at + 64], quant, basis)
+            }
+        }
+    }
+    let w = frame.width
+    let h = frame.height
+    let image = Image.new(w, h)
+    let planes = std.mem.take(mut frame.planes)
+    share_out(mut image.pixels[..], w * 16) { n, mut pixels =>
+        for row in 0..pixels.len() / w {
+            let y = n * 16 + row
+            for x in 0..w {
+                let l = planes[0].channel(w, h, x, y)
+                let u = if planes.len() == 1 { 0i32 } else { planes[1].channel(w, h, x, y) - 128 }
+                let v = if planes.len() == 1 { 0i32 } else { planes[2].channel(w, h, x, y) - 128 }
+                pixels[row * w + x] = 0xff000000 | color_byte(l + ((91881 * v + 32768) >> 16)) << 16 | color_byte(l + ((32768 - 22554 * u - 46802 * v) >> 16)) << 8 | color_byte(l + ((116130 * u + 32768) >> 16))
+            }
+        }
+    }
+    image
+}
+
+priv fn read_jpeg(data: [u8]) -> Image needs { std.tasks.Tasks } fails { PhotoError } {
+    let frame = Jpeg {}
+    let at = 2u64
+    let turn = 1u64
+    let scans = 0u64
+    while at + 2 <= data.len() {
+        if data[at] != 255 { fail PhotoError.Damaged }
+        let marker = data[at + 1]
+        if marker == 255 { at += 1; continue }
+        if marker == 217 && scans > 0 { return orient(frame.picture()?, turn) }
+        at += 2
+        if at + 2 > data.len() { fail PhotoError.Damaged }
+        let size = word_at(data, at)
+        if size < 2 || at + size > data.len() { fail PhotoError.Damaged }
+        let b = data[at + 2..at + size]
+        at += size
+        match marker {
+            192 | 193 | 194 => { frame.progressive = marker == 194; frame.header(b)? }
+            196 => read_codes(mut frame.tables, b)?
+            219 => frame.quantize(b)?
+            221 if b.len() == 2 => { frame.interval = word_at(b, 0) }
+            225 if b.len() >= 6 && b[..6].eq(b"Exif\0\0") => { turn = orientation(b[6..]) }
+            218 => {
+                scans += 1
+                if scans > 64 { fail PhotoError.Size }
+                at = frame.scan(b, data, at)?
+            }
+            _ if marker >= 224 && marker <= 239 || marker == 254 => {}
+            _ => fail PhotoError.Format
+        }
+    }
+    fail PhotoError.Damaged
+}

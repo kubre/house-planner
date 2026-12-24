@@ -230,6 +230,7 @@ pub fn App.draw_plan(app: App, mut ui: Ui) {
         app.draw_compass(mut ui, area)
         return ui.canvas.restore()
     }
+    if app.tracing_visible() { app.draw_tracing(mut ui,view) }
     if app.preferences.grid { app.draw_grid(mut ui, view) }
     if app.page != .Rooms && !app.design.plan.plot.is_flat() { app.draw_land(mut ui, view) } else { app.draw_rooms(mut ui, view) }
     app.draw_compass(mut ui, area)
@@ -241,7 +242,9 @@ fn App.draw_rooms(app: App, mut ui: Ui, view: View) {
     let floor = shown.floor
     let plan = shown.plan
     let furnished = app.preferences.furniture
-    if app.is_ground_pictured(plan, floor) { ui.draw_plot_shadow(plan.plot, view) } else { ui.draw_ground(plan, floor, view, furnished && floor == 0 && !plan.spaces.is_empty()) }
+    if !app.tracing_visible() {
+        if app.is_ground_pictured(plan, floor) { ui.draw_plot_shadow(plan.plot, view) } else { ui.draw_ground(plan, floor, view, furnished && floor == 0 && !plan.spaces.is_empty()) }
+    }
     let pictured = app.draw_plan_picture(mut ui, shown, view)
     ui.draw_plot_lines(plan.plot, view)
     app.draw_picked_gap(mut ui, view)
@@ -267,4 +270,5 @@ fn App.draw_rooms(app: App, mut ui: Ui, view: View) {
     app.draw_opening_drag(mut ui, view)
     if plan.plot.is_flat() && app.page == .Land { app.draw_plot_handles(mut ui, view) }
     app.draw_kept_rooms(mut ui, view)
+    if app.trace.editing && app.tracing_visible() { ui.draw_reference(view,app.trace) }
 }

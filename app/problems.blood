@@ -201,6 +201,7 @@ fn App.field_title(app: App, field: Field) -> str {
     let flat = app.design.plan.plot.is_flat()
     let inside = app.preferences.inside_sizes
     match field {
+        .TraceLength => "Line length"
         .Width => if flat { "Apartment width" } else { "Land width" }
         .Depth => if flat { "Apartment depth" } else { "Land depth" }
         .FloorHeight => "Floor height"

@@ -38,6 +38,7 @@ pub fn Design.recall(mut d: Design, page: Page, redo: bool) -> Option<Page> {
 }
 
 pub fn App.reset_tools(mut app: App) {
+    app.trace.editing = false
     app.tool = .Select
     app.wall = .None
     app.edge = .None

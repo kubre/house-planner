@@ -188,6 +188,7 @@ fn read_mac_file(path: str, source: FileSource) -> Event needs { Cocoa, Kernel }
     if data == 0 { return .FileFailed }
     let bytes: Vec<u8> = []
     let size = Cocoa.ask(data, c"length")
+    if size > 24 * 1024 * 1024 { return .FileFailed }
     if size > 0 { Kernel.lend_bytes(Cocoa.ask(data, c"bytes"), size, 1, 1, { content => { bytes = content.to_vec(); 0 } }) }
     .FileOpened { source, name: file_name(path), bytes }
 }

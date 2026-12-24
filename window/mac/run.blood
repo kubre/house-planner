@@ -78,8 +78,12 @@ fn downloads_address() -> u64 needs { Cocoa, std.sys.Env, std.sys.Fs } {
 
 fn choose_file(extension: str) -> Option<Event> needs { Cocoa, Kernel, std.sys.Env, std.sys.Fs } {
     let panel = Cocoa.ask(Cocoa.class(c"NSOpenPanel"), c"openPanel")
-    let kind = Cocoa.ask_for(Cocoa.class(c"UTType"), c"typeWithFilenameExtension:", Cocoa.text(extension))
-    if kind != 0 { Cocoa.tell(panel, c"setAllowedContentTypes:", Cocoa.list([kind])) }
+    let kinds: Vec<u64> = []
+    for suffix in extension.split(",.") {
+        let kind = Cocoa.ask_for(Cocoa.class(c"UTType"), c"typeWithFilenameExtension:", Cocoa.text(suffix))
+        if kind != 0 { kinds.push(kind) }
+    }
+    if !kinds.is_empty() { Cocoa.tell(panel, c"setAllowedContentTypes:", Cocoa.list(kinds)) }
     Cocoa.tell(panel, c"setDirectoryURL:", downloads_address())
     if Cocoa.ask(panel, c"runModal") != 1 { return .None }
     .Some(read_mac_file(Cocoa.string(Cocoa.ask(Cocoa.ask(panel, c"URL"), c"path")), .Dialog))

@@ -166,6 +166,7 @@ const openWindow = async (module, storagePrefix, additions = () => ({})) => {
 
     const receive = async (file, dropped) => {
         if (!file) return
+        if (file.size > 24 * 1024 * 1024) return send(17)
         const content = await file.arrayBuffer().catch(() => null)
         if (!content) return send(17)
         const bytes = new Uint8Array(content)

@@ -157,6 +157,7 @@ pub fn Plan.with_storey(p: Plan, source: i32, copy: bool) -> Option<Plan> {
     let .Some(roof) = p.roof_floor() else { return p.with_floor(source, copy) }
     let lower = p.clone()
     lower.remove_floor_rooms(roof)
+    for t in mut lower.tracings { if t.floor == roof { t.floor += 1 } }
     lower.floors -= 1
     let next = lower.with_floor(if copy && source < roof { source } else { roof - 1 }, copy)?
     if next.floors >= FLOOR_LIMIT { return .None }
@@ -191,6 +192,7 @@ fn Plan.remove_floor_rooms(mut p: Plan, floor: i32) {
 pub fn Plan.remove_floor(mut p: Plan, floor: i32) {
     if p.floors <= 1 || floor < 0 || floor >= p.floors { return }
     p.remove_floor_rooms(floor)
+    p.tracings = [Tracing { floor: if t.floor > floor { t.floor-1 } else { t.floor }, ..t } for t in p.tracings if t.floor != floor]
     for s in mut p.spaces { if s.floor > floor { s.floor -= 1 } }
     p.floors -= 1
     if floor.to_u64() < p.storeys.len() {

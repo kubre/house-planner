@@ -1,0 +1,84 @@
+namespace canvas
+
+pub fn Image.reduced(move image: Image, limit: u64) -> Image needs { std.tasks.Tasks } {
+    let ratio = limit.to_f64() / std.num.max(image.width, image.height).to_f64()
+    if ratio >= 1.0 { return image }
+    let w = (image.width.to_f64() * ratio).round().max(1.0).to_u64()
+    let h = (image.height.to_f64() * ratio).round().max(1.0).to_u64()
+    let out = Image.new(w, h)
+    share_out(mut out.pixels[..], w * 8) { n, mut pixels =>
+        for row in 0..pixels.len() / w {
+            let y = n * 8 + row
+            let y0 = y * image.height / h
+            let y1 = (y + 1) * image.height / h
+            for x in 0..w {
+                let x0 = x * image.width / w
+                let x1 = (x + 1) * image.width / w
+                let sum = 0u64
+                for j in y0..y1 {
+                    for i in x0..x1 { sum += lanes(image.pixels[j * image.width + i]) }
+                }
+                let count = (x1 - x0) * (y1 - y0)
+                let value = 0u32
+                for shift in [0u64, 16, 32, 48] {
+                    let part = ((sum >> shift & 65535) + count / 2) / count
+                    value |= part.to_u32() << (if shift >= 32 { shift - 24 } else { shift }).to_u32()
+                }
+                pixels[row * w + x] = value
+            }
+        }
+    }
+    out
+}
+
+pub fn Image.tracing(image: Image, width: u64, height: u64, scale: f64, radians: f64) -> Image {
+    let out = Image.new(width, height)
+    let cosine = radians.cos() / scale
+    let sine = radians.sin() / scale
+    let w = image.width
+    let h = image.height
+    for y in 0..height {
+        let dy = y.to_f64() + 0.5 - height.to_f64() * 0.5
+        for x in 0..width {
+            let dx = x.to_f64() + 0.5 - width.to_f64() * 0.5
+            let a = dx * cosine + dy * sine + w.to_f64() * 0.5
+            let b = dy * cosine - dx * sine + h.to_f64() * 0.5
+            if a < 0.0 || a >= w.to_f64() || b < 0.0 || b >= h.to_f64() { continue }
+            let u = (a - 0.5).max(0.0)
+            let v = (b - 0.5).max(0.0)
+            let i = u.to_u64()
+            let j = v.to_u64()
+            let k = std.num.min(i + 1, w - 1)
+            let l = std.num.min(j + 1, h - 1)
+            let fraction = ((u - i.to_f64()) * 256.0).to_u32()
+            let top = between_pixels(image.pixels[j * w + i], image.pixels[j * w + k], fraction)
+            let bottom = between_pixels(image.pixels[l * w + i], image.pixels[l * w + k], fraction)
+            out.pixels[y * width + x] = between_pixels(top, bottom, ((v - j.to_f64()) * 256.0).to_u32())
+        }
+    }
+    move out.sealed()
+}
+
+pub fn Image.grey_png(mut image: Image) -> Vec<u8> {
+    let raw = Vec.with_capacity<u8>(image.pixels.len() + image.height)
+    for y in 0..image.height {
+        raw.push(0)
+        for x in 0..image.width {
+            let i = y * image.width + x
+            let p = image.pixels[i]
+            let grey = 255 - (p >> 24) + ((77 * (p >> 16 & 255) + 150 * (p >> 8 & 255) + 29 * (p & 255)) >> 8)
+            raw.push(grey.to_u8())
+            image.pixels[i] = 0xff000000 | grey * 0x010101
+        }
+    }
+    let header: Vec<u8> = []
+    header.push_u32_be(image.width.to_u32())
+    header.push_u32_be(image.height.to_u32())
+    header.push_bytes([8u8, 0, 0, 0, 0])
+    let out: Vec<u8> = []
+    out.push_bytes([137u8, 80, 78, 71, 13, 10, 26, 10])
+    put_chunk(mut out, b"IHDR", header)
+    put_chunk(mut out, b"IDAT", std.compress.deflate.deflate_zlib_level(raw, 1))
+    put_chunk(mut out, b"IEND", [])
+    out
+}

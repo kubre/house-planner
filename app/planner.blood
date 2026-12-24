@@ -82,7 +82,7 @@ fn App.scaled(app: App, event: window.Event) -> Option<window.Event> {
     })
 }
 
-fn App.receive(mut app: App, event: window.Event, mut w: window.Window) needs { window.Storage, std.sys.Clock } {
+fn App.receive(mut app: App, event: window.Event, mut w: window.Window) needs { window.Storage, std.sys.Clock, std.tasks.Tasks } {
     match event {
         .PointerMoved { x, y } => app.drag_to(house.point(x, y))
         .PointerLeft => { app.pointer = .None }
@@ -112,9 +112,13 @@ fn App.receive(mut app: App, event: window.Event, mut w: window.Window) needs { 
         .Timer => app.hold_still()
         .CloseRequested => w.close()
         .Paused => app.close()
-        .FileOpened { bytes, .. } => app.open_file(bytes)
+        .FileOpened { bytes, name, .. } => {
+            let lower = std.text.lower(name)
+            if lower.ends_with(".jpg") || lower.ends_with(".jpeg") || lower.ends_with(".png") || (app.trace.choosing && !lower.ends_with(".house") && !lower.ends_with(".rules")) { app.choose_picture(bytes) }
+            else { app.open_file(bytes) }
+        }
         .FileSaved { saved, .. } => app.file_saved(saved)
-        .FileFailed => app.warn("The file dialog could not open.")
+        .FileFailed => app.warn("Cannot open file. Check the size and format.")
         _ => {}
     }
 }
@@ -147,11 +151,11 @@ fn App.is_looking_around(app: App) -> bool {
     drag.hold is .Walk(.Look(_)) | .Model(.Orbit(_) | .Pan(_)) && app.picture_view() is .Some(_)
 }
 
-pub fn Planner.receive(mut p: Planner, event: window.Event, mut w: window.Window) needs { window.Storage, std.sys.Clock } {
+pub fn Planner.receive(mut p: Planner, event: window.Event, mut w: window.Window) needs { window.Storage, std.sys.Clock, std.tasks.Tasks } {
     if p.app.scaled(event) is .Some(scaled) { p.take_event(scaled, mut w) } else { p.take_event(event, mut w) }
 }
 
-fn Planner.take_event(mut p: Planner, event: window.Event, mut w: window.Window) needs { window.Storage, std.sys.Clock } {
+fn Planner.take_event(mut p: Planner, event: window.Event, mut w: window.Window) needs { window.Storage, std.sys.Clock, std.tasks.Tasks } {
     p.app.time = w.time
     if event is .Timer && !(p.due is .Some(at) && at <= w.time) {
         p.app.keep_session()
@@ -163,6 +167,7 @@ fn Planner.take_event(mut p: Planner, event: window.Event, mut w: window.Window)
         if p.app.pointed() == p.pointed { return }
     }
     p.app.receive(event, mut w)
+    if !p.app.design.plan.tracings.is_empty() { p.app.load_tracing() }
     if p.app.message is .Some(message) && message.until <= p.app.time { p.app.message = .None }
     p.app.prepare()
     if p.app.drag is .None {
@@ -176,8 +181,9 @@ fn Planner.take_event(mut p: Planner, event: window.Event, mut w: window.Window)
         p.app.sound = .None
     }
     match std.mem.take(mut p.app.opening) {
-        .Some(.Plan) => w.open_file("House Planner", "house")
-        .Some(.Rules) => w.open_file("House Planner rules", "rules")
+        .Some(.Photo) => w.open_file("Plan photo", "png,.jpg,.jpeg")
+        .Some(.Plan) => { p.app.trace.choosing = false; w.open_file("House Planner", "house") }
+        .Some(.Rules) => { p.app.trace.choosing = false; w.open_file("House Planner rules", "rules") }
         .None => {}
     }
     p.send_file(mut w)
@@ -256,14 +262,15 @@ pub fn Planner.draw(mut p: Planner, width: u64, height: u64, scale: f64) {
     p.ui.theme = p.app.theme()
     p.ui.wording = p.app.design.plan.wording()
     p.ui.targets.clear()
+    if !p.app.design.plan.tracings.is_empty() { p.app.prepare_trace(scale) }
     p.app.draw(mut p.ui)
     p.app.targets = std.mem.take(mut p.ui.targets)
     p.pointed = p.app.pointed()
 }
 
-pub fn Planner.paint(mut p: Planner) -> canvas.Box needs { std.tasks.Tasks } { p.surface.paint(p.ui.canvas.shown(), [p.app.light_picture.shown.image, p.app.light_picture.before.image]) }
+pub fn Planner.paint(mut p: Planner) -> canvas.Box needs { std.tasks.Tasks } { p.surface.paint(p.ui.canvas.shown(), [p.app.light_picture.shown.image, p.app.light_picture.before.image,p.app.trace.prepared]) }
 
-pub fn Planner.picture(mut p: Planner) -> canvas.Image { p.ui.canvas.painted_with([p.app.light_picture.shown.image, p.app.light_picture.before.image]) }
+pub fn Planner.picture(mut p: Planner) -> canvas.Image { p.ui.canvas.painted_with([p.app.light_picture.shown.image, p.app.light_picture.before.image,p.app.trace.prepared]) }
 
 pub fn Planner.present(mut p: Planner, mut pixels: [u32], frame: window.Frame, mut w: window.Window) -> window.Area needs { std.tasks.Tasks, std.sys.Clock, light.Graphics } {
     p.app.time = frame.time

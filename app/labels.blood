@@ -210,15 +210,16 @@ pub fn App.draw_grid(app: App, mut ui: Ui, view: View) {
     while interval * scale < 44.0 { interval *= 2.0 }
     while interval * scale > 132.0 { interval *= 0.5 }
     let step = interval * scale
+    let opacity = if app.tracing_visible() { 0.32f64 } else { 1.0 }
     for part in [(step * 0.2, pair(0xe9eaed, 0x1b1b1d)), (step, pair(0xdfe1e5, 0x262628))] {
         let x = r.x + (view.origin.x - r.x).rem_euclid(part.0)
         while x < r.right() {
-            ui.fill(house.rect(x.floor(), r.y, 1.0, r.h), part.1)
+            ui.fill(house.rect(x.floor(), r.y, 1.0, r.h), part.1.fade(opacity))
             x += part.0
         }
         let y = r.y + (view.origin.y - r.y).rem_euclid(part.0)
         while y < r.bottom() {
-            ui.fill(house.rect(r.x, y.floor(), r.w, 1.0), part.1)
+            ui.fill(house.rect(r.x, y.floor(), r.w, 1.0), part.1.fade(opacity))
             y += part.0
         }
     }

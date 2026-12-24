@@ -131,7 +131,7 @@ fn put_chunk(mut out: Vec<u8>, name: [u8], data: [u8]) {
     out.push_u32_be(std.hash.crc32_from(std.hash.crc32(name), data))
 }
 
-pub fn Image.png(image: Image) -> Vec<u8> {
+pub fn Image.png(image: Image, level: u8 = 6) -> Vec<u8> {
     let solid = image.opaque()
     let depth: u64 = if solid { 3 } else { 4 }
     let raw = if solid { image.colors() } else { image.colors_alpha() }
@@ -142,7 +142,7 @@ pub fn Image.png(image: Image) -> Vec<u8> {
     let out: Vec<u8> = []
     out.push_bytes([137u8, 80, 78, 71, 13, 10, 26, 10])
     put_chunk(mut out, b"IHDR", header)
-    put_chunk(mut out, b"IDAT", std.compress.deflate.deflate_zlib_level(filtered(raw, image.width * depth, depth), 6))
+    put_chunk(mut out, b"IDAT", std.compress.deflate.deflate_zlib_level(filtered(raw, image.width * depth, depth), level))
     put_chunk(mut out, b"IEND", [])
     out
 }

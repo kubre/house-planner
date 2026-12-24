@@ -70,6 +70,7 @@ pub fn Grip.along(side: house.Side) -> Grip {
 
 @derive(Copy, Eq)
 pub enum Hold {
+    Trace(TraceHold)
     Pan(house.Point)
     PressLand(house.Point)
     MoveRoom
@@ -113,6 +114,7 @@ pub struct Drag {
 
 @derive(Copy, Eq)
 pub enum Field {
+    TraceLength
     Area
     Width
     Depth
@@ -191,12 +193,13 @@ pub struct Preferences {
 pub enum Sound { Step, Place, Done, Stop }
 
 @derive(Copy, Eq)
-pub enum OpenedFile { Plan, Rules }
+pub enum OpenedFile { Plan, Rules, Photo }
 
 @derive(Copy, Eq)
 pub enum Draft { Saved, Unsaved, Unavailable }
 
 pub struct App {
+    trace: TraceView = TraceView {}
     pub design: Design
     pub aside: Design = Design { plan: house.Plan {} }
     pub idea: Option<Idea> = .None

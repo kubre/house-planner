@@ -1,0 +1,91 @@
+namespace app
+
+fn App.photo_button(app: App, mut ui: Ui, area: house.Rect) {
+    if app.idea is .Some(_) || !(app.screen is .Plan) { return }
+    ui.button(area, .Trace(.Open), Button { title: if app.tracing() is .Some(_) { "Photo" } else { "Add photo" }, look: .Floating, tip: "Trace a plan from a PNG or JPEG" })
+}
+
+fn App.trace_panel(app: App, mut ui: Ui, area: house.Rect) {
+    let t = app.tracing() ?? return
+    let c = Column { x: area.x + 12.0, y: area.y + 10.0, w: area.w - 24.0 }
+    let height = ((area.h - 53.0) / 3.0).min(44.0)
+    if !app.touch {
+        ui.words("Trace a photo", c.x, c.y + 14.0, Words { size: 18.0, bold: true })
+        c.skip(40.0)
+    }
+    let visible = app.tracing_visible()
+    let hint = if !t.visible { "Photo hidden" } else if !visible { "Photo missing. Replace it." } else { if app.touch { "Move photo or drag dots to set length" } else { "Drag dots to a known length" } }
+    ui.words(hint, c.x, c.y + 9.0, Words { size: 14.0, bold: true, fit: c.w })
+    c.skip(28.0)
+    let first = c.take(height, 6.0)
+    if visible {
+        ui.words("Length", c.x, first.mid_y(), Words { size: 13.0 })
+        app.length_field(mut ui, house.rect(c.x + 54.0, first.y, c.w - 132.0, height), .TraceLength, "", app.trace.length())
+    }
+    ui.button(house.rect(first.right() - 70.0, first.y, 70.0, height), .Trace(.Done), Button { title: "Done", look: .Solid })
+    if !app.touch {
+        c.skip(22.0)
+        if visible { ui.words("Drag the photo to move it", c.x, c.y + 8.0, Words { size: 14.0, bold: true }) }
+        c.skip(34.0)
+        ui.words("Turn  ${house.number_text(t.angle,1)}°", c.x, c.y + 8.0, Words { size: 13.0, color: MUTED })
+        ui.words("Strength  ${t.strength}%", c.x + c.w * 0.6, c.y + 8.0, Words { size: 13.0, color: MUTED })
+        c.skip(26.0)
+    }
+    let turn = c.take(height, 6.0)
+    if visible {
+        ui.button(turn.cell(0, 5, 4.0), .Trace(.Turn(-0.5)), Button { title: "−½°" })
+        ui.button(turn.cell(1, 5, 4.0), .Trace(.Turn(0.5)), Button { title: "+½°" })
+        ui.button(turn.cell(2, 5, 4.0), .Trace(.Turn(90.0)), Button { title: "90°" })
+        ui.button(turn.cell(3, 5, 4.0), .Trace(.Strength(-10)), Button { title: "Fade", enabled: t.strength>10 })
+        ui.button(turn.cell(4, 5, 4.0), .Trace(.Strength(10)), Button { title: "Bold", enabled: t.strength<90 })
+    }
+    if !app.touch { c.skip(22.0) }
+    let last = c.take(height)
+    let actions = cells_for(last, [54.0, 42.0, 72.0, 72.0], 4.0)
+    ui.button(actions[0], .Trace(.Visibility), Button { title: if t.visible { "Hide" } else { "Show" } })
+    ui.button(actions[1], .Trace(.Fit), Button { title: "Fit", enabled: visible })
+    ui.button(actions[2], .Trace(.Replace), Button { title: "Replace" })
+    ui.button(actions[3], .Trace(.Remove), Button { title: "Remove" })
+}
+
+fn App.prepare_trace(mut app: App, density: f64) {
+    if !app.tracing_visible() { return }
+    let t = app.tracing() ?? return
+    let w = app.trace.original.width.to_f64()
+    let h = app.trace.original.height.to_f64()
+    let radians = t.angle * std.f64.PI / 180.0
+    let width = w * radians.cos().abs() + h * radians.sin().abs()
+    let height = h * radians.cos().abs() + w * radians.sin().abs()
+    let scale = (t.width * app.view().scale * density / w).min(4096.0 / width.max(height))
+    app.trace.density = density
+    if app.trace.scale == scale && app.trace.angle == t.angle { return }
+    app.trace.scale = scale
+    app.trace.angle = t.angle
+    app.trace.prepared = app.trace.original.tracing((width * scale).ceil().to_u64(), (height * scale).ceil().to_u64(), scale, radians)
+}
+
+fn App.draw_tracing(app: App, mut ui: Ui, view: View) {
+    let t = app.tracing() ?? return
+    let v = app.trace
+    let ratio = t.width * view.scale / (v.original.width.to_f64() * v.scale)
+    let center = view.at(t.center)
+    let width = v.prepared.width.to_f64() * ratio
+    let height = v.prepared.height.to_f64() * ratio
+    if !house.Rect.around(center, width, height).overlaps(view.area) { return }
+    let x = ((center.x - width * 0.5) * v.density).round() / v.density
+    let y = ((center.y - height * 0.5) * v.density).round() / v.density
+    ui.canvas.draw_lent(v.prepared, x, y, width, height, t.strength.to_f64() / 100.0)
+}
+
+fn Ui.draw_reference(mut ui: Ui, view: View, trace: TraceView) {
+    let a = view.at(trace.first)
+    let b = view.at(trace.second)
+    ui.line(a, b, SURFACE, 5.0)
+    ui.line(a, b, ACCENT, 2.0)
+    for point in [a, b] {
+        let radius = if ui.touch { 12.0f64 } else { 8.0 }
+        ui.dot(point, radius, SURFACE)
+        ui.ring(point, radius, ACCENT, 2.5)
+        ui.dot(point, 2.5, ACCENT)
+    }
+}

@@ -54,7 +54,7 @@ pub fn App.draw(mut app: App, mut ui: Ui) {
         ui.card(side)
         app.draw_side(mut ui, house.rect(side.x, PANEL_TOP, side.w, side.bottom() - PANEL_TOP))
         app.draw_toolbar(mut ui)
-        if app.screen is .Plan { app.draw_edit_marks(mut ui) }
+        if app.screen is .Plan && !app.trace.editing { app.draw_edit_marks(mut ui) }
         app.draw_dialog(mut ui)
     }
     if app.homes_view.picker is .Some(picker) { app.draw_picker(mut ui, picker) }

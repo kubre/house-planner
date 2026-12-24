@@ -340,6 +340,7 @@ fn App.draw_phone_plan(app: App, mut ui: Ui, layout: PhoneLayout) {
         beside_floor = r.right()
     }
     if !(app.screen is .Plan) || app.is_panel_raised() || app.phone.sheet != .Closed && !app.phone.sheet.covers() { return }
+    if !app.trace.editing && (app.page == .Rooms || app.page == .Land) { app.photo_button(mut ui,house.rect(beside_floor+8.0,area.y+8.0,104.0,TOUCH)); beside_floor += 112.0 }
     let y = area.bottom() - 52.0
     if app.design.camera != (Camera {}) { ui.round_button(house.point(area.right() - 30.0, y + 22.0), .Fit, .Fit) }
     ui.round_button(house.point(area.right() - (if app.design.camera != (Camera {}) { 82.0 } else { 30.0 }), y + 22.0), .Ruler, .Open(.Measure))
@@ -442,5 +443,6 @@ fn App.draw_phone_workspace(mut app: App, mut ui: Ui, layout: PhoneLayout, dock:
     ui.target(layout.panel, phone(.Nothing))
     if layout.wide { ui.line(house.point(layout.panel.x + 0.5, layout.safe.y), house.point(layout.panel.x + 0.5, layout.panel.bottom()), EDGE) } else { ui.rule(layout.panel.x, layout.panel.y + 0.5, layout.panel.w) }
     if app.phone.sheet.covers() || app.homes_view.picker is .Some(_) { return }
+    if app.trace.editing && app.screen is .Plan { return app.trace_panel(mut ui,layout.panel) }
     app.draw_dock(mut ui, layout, dock)
 }

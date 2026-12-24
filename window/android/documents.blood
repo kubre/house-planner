@@ -86,6 +86,7 @@ fn read_descriptor(descriptor: i32) -> Option<Vec<u8>> needs { Kernel } {
     loop {
         let count = Kernel.read(descriptor, mut part) catch { _ => return .None }
         if count == 0 { return .Some(content) }
+        if content.len()+count.to_u64() > 24 * 1024 * 1024 { return .None }
         content.push_bytes(part[..count.to_u64()])
     }
 }

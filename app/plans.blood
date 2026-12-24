@@ -131,7 +131,7 @@ fn App.act_on_plans(mut app: App, action: PlansAction) needs { window.Storage, s
 }
 
 pub fn App.replace_design(mut app: App, move plan: house.Plan) -> bool needs { window.Storage, std.sys.Clock } {
-    let page = if plan.spaces.is_empty() { Page.Land } else { Page.Rooms }
+    let page = if plan.spaces.is_empty() && plan.tracings.is_empty() { Page.Land } else { Page.Rooms }
     if plan != app.design.plan && !(app.protect() && app.change(plan, true)) { return false }
     app.page = page
     app.design.floor = 0

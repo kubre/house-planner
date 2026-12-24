@@ -39,9 +39,15 @@ pub layer Storage.Page: Storage needs { Browser } {
     }
     fn read(name: str) -> Option<Vec<u8>> {
         let size = Browser.read(std.bytes.of_str(name))
-        if size < 0 { .None } else { .Some(Browser.taken(size.to_u64())) }
+        if size < 0 { return .None }
+        let data = Browser.taken(size.to_u64())
+        if name.ends_with(".photo") { return (try std.enc.base64_decode_vec(data,.Standard)).ok() }
+        .Some(data)
     }
-    fn write(name: str, bytes: [u8]) -> bool { Browser.write(std.bytes.of_str(name), bytes) }
+    fn write(name: str, bytes: [u8]) -> bool {
+        if name.ends_with(".photo") { return Browser.write(std.bytes.of_str(name),std.bytes.of_str(std.enc.base64_str(bytes,.Standard))) }
+        Browser.write(std.bytes.of_str(name), bytes)
+    }
     fn remove(name: str) -> bool { Browser.remove(std.bytes.of_str(name)) }
     fn modified(_name: str) -> Option<i64> { .None }
 }

@@ -24,6 +24,7 @@ fn App.shows_rooms(app: App) -> bool { app.shows_plan() && app.diagram_view() is
 
 pub fn App.plan_picture_view(app: App) -> Option<PictureView> {
     let shown = app.shown_floor()
+    if app.tracing_visible() { return .None }
     if !app.preferences.rendered || !app.shows_rooms() || shown.plan.spaces.is_empty() { return .None }
     let view = app.view()
     let r = view.rect(shown.plan.plot.land()).common(view.area)

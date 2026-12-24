@@ -9,7 +9,7 @@ const MOST_MILLIMETRES: f64 = 1_000_000.0
 pub fn Field.takes_words(f: Field) -> bool { f is .RoomName | .PlanName | .PlaceName | .RulesName | .Furniture }
 
 pub fn Field.takes_length(f: Field) -> bool {
-    match f { .Width | .Depth | .Gap(_) | .Limit(.Height) | .FloorHeight | .RoomWidth | .RoomDepth | .DoorWidth => true, .Site(field) => field.is_length(), .Own(rule) => rule != .Cars && !rule.is_area(), _ => f.is_interior() }
+    match f { .TraceLength | .Width | .Depth | .Gap(_) | .Limit(.Height) | .FloorHeight | .RoomWidth | .RoomDepth | .DoorWidth => true, .Site(field) => field.is_length(), .Own(rule) => rule != .Cars && !rule.is_area(), _ => f.is_interior() }
 }
 
 pub fn Field.is_interior(f: Field) -> bool { f is .ItemWidth | .ItemDepth | .OpeningWidth | .WindowHeight | .WindowSill }
@@ -36,6 +36,7 @@ pub fn App.value(app: App, field: Field) -> f64 {
     let plot = plan.plot
     let unit = if plan.metric && field.is_small() { 304.8 } else { plan.unit() }
     match field {
+        .TraceLength => app.trace.length()*unit
         .Area => plot.area * unit * unit
         .Width => plot.width * unit
         .Depth => plot.depth() * unit
@@ -166,7 +167,7 @@ fn App.entered(app: App, entry: Entry) -> Outcome fails { Refusal } {
 pub fn App.entry_problem(app: App) -> Option<str> {
     let .Some(entry) = app.entry else { return .None }
     if entry.fresh || entry.field.takes_words() || entry.field == .Site(.Time) { return .None }
-    if entry.field is .Limit(_) | .Site(_) | .Own(_) {
+    if entry.field is .TraceLength | .Limit(_) | .Site(_) | .Own(_) {
         let _ = entered_number(entry, app.design.plan.metric) catch { refusal => return .Some(refusal.text) }
         return .None
     }
@@ -187,6 +188,10 @@ pub fn App.finish_entry(mut app: App) -> bool {
         return true
     }
     if entry.fresh || entry.field == .PlaceName { return true }
+    if entry.field == .TraceLength {
+        let length = entered_number(entry,app.design.plan.metric) catch { refusal => { app.refuse(refusal); return false } }
+        return app.scale_picture(length)
+    }
     if entry.field is .Limit(limit) {
         let value = entered_number(entry, app.design.plan.metric) catch { refusal => {
             app.refuse(refusal)

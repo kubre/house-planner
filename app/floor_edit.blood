@@ -159,6 +159,7 @@ pub fn App.answer(mut app: App, question: Question) {
             next.spaces = []
             next.links = []
             next.floors = 1
+            next.tracings = []
         }
         .DeleteFloor => next.remove_floor(app.design.floor)
     }

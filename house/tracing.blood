@@ -1,0 +1,47 @@
+namespace house
+
+@derive(Copy, Eq)
+pub struct Tracing {
+    pub floor: i32 = 0
+    pub picture: u64 = 0
+    pub center: Point = Point {}
+    pub width: f64 = 1.0
+    pub angle: f64 = 0.0
+    pub strength: i32 = 50
+    pub visible: bool = true
+}
+
+pub fn Plan.tracing(p: Plan, floor: i32) -> Option<Tracing> {
+    for t in p.tracings { if t.floor == floor { return .Some(t) } }
+    .None
+}
+
+pub fn Plan.set_tracing(mut p: Plan, t: Tracing) {
+    for i in 0..p.tracings.len() {
+        if p.tracings[i].floor == t.floor { return p.tracings[i] = t }
+        if p.tracings[i].floor > t.floor { let _ = try p.tracings.insert(i, t); return }
+    }
+    p.tracings.push(t)
+}
+
+fn PlanFile.tracings(mut f: PlanFile, mut plan: Plan) fails { Unreadable } {
+    let count = plan.tracings.len().to_i32()
+    f.int(mut count, 0, plan.floors)?
+    f.end_line()
+    for i in 0..count.to_u64() {
+        let t = if f.reading() { Tracing {} } else { plan.tracings[i] }
+        f.int(mut t.floor, 0, plan.floors - 1)?
+        if f.reading() {
+            if i > 0 && plan.tracings[i - 1].floor >= t.floor { fail f.refusal() }
+            t.picture = std.num.parse_u64(f.token()?) ?? fail f.refusal()
+        } else { f.write("${t.picture}") }
+        f.number(mut t.center.x, -100000.0, 100000.0)?
+        f.number(mut t.center.y, -100000.0, 100000.0)?
+        f.number(mut t.width, 0.01, 10000.0)?
+        f.number(mut t.angle, 0.0, 360.0)?
+        f.int(mut t.strength, 10, 90)?
+        f.flag(mut t.visible)?
+        f.end_line()
+        if f.reading() { plan.tracings.push(t) }
+    }
+}

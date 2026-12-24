@@ -1,0 +1,176 @@
+namespace app
+
+@derive(Copy, Eq)
+pub enum TraceAction { Open, Replace, Done, Remove, Visibility, Fit, Turn(f64), Strength(i32) }
+
+@derive(Copy, Eq)
+pub enum TraceHold { First, Second, Picture }
+
+struct TraceView {
+    editing: bool = false
+    choosing: bool = false
+    key: Option<u64> = .None
+    original: canvas.Image = canvas.Image {}
+    prepared: canvas.Image = canvas.Image {}
+    scale: f64 = 0.0
+    angle: f64 = 0.0
+    density: f64 = 1.0
+    first: house.Point = house.Point {}
+    second: house.Point = house.Point {}
+}
+
+fn App.tracing(app: App) -> Option<house.Tracing> { app.design.plan.tracing(app.design.floor) }
+
+fn App.tracing_visible(app: App) -> bool {
+    if !(app.screen is .Plan) || app.page != .Rooms || app.trace.original.width == 0 { return false }
+    let t = app.tracing() ?? return false
+    t.visible && app.trace.key == .Some(t.picture)
+}
+
+priv fn photo_key(bytes: [u8]) -> u64 { std.bytes.load_u64_le(std.hash.blake3(bytes), 0) }
+
+priv fn store_picture(key: u64, bytes: [u8]) -> bool needs { window.Storage } {
+    let name = "$key.photo"
+    if window.Storage.read(name) is .Some(old) && photo_key(old) == key { return true }
+    window.Storage.write(name, bytes)
+}
+
+fn App.load_tracing(mut app: App) needs { window.Storage, std.tasks.Tasks } {
+    let t = app.tracing() ?? return
+    if app.trace.key == .Some(t.picture) || !t.visible || !(app.screen is .Plan) { return }
+    let key = t.picture
+    app.trace = TraceView { key: .Some(key), editing: app.trace.editing, first: app.trace.first, second: app.trace.second }
+    if window.Storage.read("$key.photo") is .Some(bytes) && photo_key(bytes) == key {
+        let result = try canvas.photo(bytes)
+        if move result is .Ok(image) { app.trace.original = image; return }
+    }
+    app.warn("Photo missing. Choose it again.")
+}
+
+priv fn App.fitted_photo(app: App, key: u64) -> house.Tracing {
+    let land = app.design.plan.plot.land()
+    let width = land.w.min(land.h * app.trace.original.width.to_f64() / app.trace.original.height.to_f64())
+    house.Tracing { floor: app.design.floor, picture: key, center: land.center(), width: width.max(0.01).min(10000.0) }
+}
+
+fn App.choose_picture(mut app: App, bytes: [u8]) needs { window.Storage, std.tasks.Tasks } {
+    app.trace.choosing = false
+    if !(app.screen is .Plan) || !app.is_idle() || app.idea is .Some(_) { return app.warn("Finish editing before adding a photo.") }
+    let photo = canvas.photo(bytes) catch {
+        canvas.PhotoError.Size => return app.warn("Photo too large. Use up to 20 MP and 24 MB.")
+        canvas.PhotoError.Damaged => return app.warn("Damaged photo. Try another file.")
+        canvas.PhotoError.Format => return app.warn("Choose a PNG or JPEG photo.")
+    }
+    let web = std.os.target() is .Wasm
+    let limit = if web { 1920u64 } else { 2000 }
+    let reduce = std.num.max(photo.width, photo.height) > limit || (web && bytes.len() > 2_000_000)
+    let image = move photo.reduced(limit)
+    let key = 0u64
+    if reduce {
+        let saved = if web { image.grey_png() } else { image.png(1) }
+        key = photo_key(saved)
+        if !store_picture(key, saved) { return app.warn("Storage full. Try a smaller photo.") }
+    } else {
+        key = photo_key(bytes)
+        if !store_picture(key, bytes) { return app.warn("Storage full. Try a smaller photo.") }
+    }
+    app.trace = TraceView { original: image, key: .Some(key) }
+    let t = app.fitted_photo(key)
+    if app.tracing() is .Some(old) { t = house.Tracing { picture: key, visible: true, ..old } }
+    else if app.design.plan.tracing(app.design.floor - 1) is .Some(below) { t = house.Tracing { picture: key, floor: app.design.floor, visible: true, ..below } }
+    app.update_tracing(t)
+    app.edit_picture()
+}
+
+priv fn App.update_tracing(mut app: App, t: house.Tracing) {
+    if app.tracing() == .Some(t) { return }
+    let plan = app.design.plan.clone()
+    plan.set_tracing(t)
+    app.design.replace(plan)
+    app.mark_edited()
+}
+
+priv fn App.edit_picture(mut app: App) {
+    app.close_selection()
+    app.preferences.floor_actions = false
+    app.page = .Rooms
+    app.trace.editing = true
+    let t = app.tracing() ?? return
+    let center = app.view().to_plan(app.view_center())
+    let half = (t.width * 0.25).min(app.plan_area().w * 0.27 / app.view().scale)
+    app.trace.first = house.point(center.x - half, center.y)
+    app.trace.second = house.point(center.x + half, center.y)
+}
+
+fn App.trace_action(mut app: App, action: TraceAction) {
+    if action == .Done { return app.trace.editing = false }
+    if action == .Replace || app.tracing() is .None {
+        app.trace.choosing = true
+        return app.opening = .Some(.Photo)
+    }
+    let t = app.tracing() ?? return
+    match action {
+        .Open => return app.edit_picture()
+        .Remove => {
+            let plan = app.design.plan.clone()
+            plan.tracings = [v for v in plan.tracings if v.floor != t.floor]
+            app.design.replace(plan)
+            app.mark_edited()
+            app.trace = TraceView {}
+            return
+        }
+        .Visibility => { t.visible = !t.visible }
+        .Fit => {
+            if app.trace.original.width == 0 { return }
+            t = app.fitted_photo(t.picture)
+            app.design.fit()
+        }
+        .Turn(by) => { t.angle = (t.angle + by).rem_euclid(360.0) }
+        .Strength(by) => { t.strength = std.num.max(10, std.num.min(90, t.strength + by)) }
+        _ => return
+    }
+    app.update_tracing(t)
+    if action == .Fit || action is .Turn(_) { app.edit_picture() }
+}
+
+fn TraceView.length(v: TraceView) -> f64 { v.first.distance(v.second) }
+
+fn App.scale_picture(mut app: App, length: f64) -> bool {
+    let t = app.tracing() ?? return false
+    if app.trace.length() < 0.000001 { app.warn("Move the dots apart."); return false }
+    let factor = length / app.trace.length()
+    let width = t.width * factor
+    let a = app.trace.first
+    let b = app.trace.second
+    let center = house.point(a.x + (t.center.x - a.x) * factor, a.y + (t.center.y - a.y) * factor)
+    if !(width >= 0.01 && width <= 10000.0 && center.x.abs() <= 100000.0 && center.y.abs() <= 100000.0) {
+        app.warn("Move the dots apart and check the length.")
+        return false
+    }
+    app.trace.second = house.point(a.x + (b.x - a.x) * factor, a.y + (b.y - a.y) * factor)
+    app.update_tracing(house.Tracing { width, center, ..t })
+    true
+}
+
+fn App.begin_trace(mut app: App, at: house.Point) {
+    if !app.tracing_visible() { return }
+    let view = app.view()
+    let first = view.at(app.trace.first).distance(at)
+    let second = view.at(app.trace.second).distance(at)
+    let hold: TraceHold = if first.min(second) > (if app.touch { 28.0 } else { 16.0 }) { .Picture } else if first < second { .First } else { .Second }
+    app.begin(.Trace(hold), at)
+}
+
+fn App.pull_trace(mut app: App, drag: Drag, hold: TraceHold, at: house.Point) {
+    let p = drag.view.to_plan(at)
+    match hold {
+        .First => { app.trace.first = p }
+        .Second => { app.trace.second = p }
+        .Picture => {
+            let t = drag.before.tracing(drag.floor) ?? return
+            let start = drag.view.to_plan(drag.start)
+            t.center = house.point(house.limit(t.center.x + p.x - start.x, -100000.0, 100000.0), house.limit(t.center.y + p.y - start.y, -100000.0, 100000.0))
+            app.design.plan.set_tracing(t)
+        }
+    }
+}

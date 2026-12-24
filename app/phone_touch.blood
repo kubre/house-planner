@@ -165,6 +165,7 @@ pub fn touch_grip(r: house.Rect, at: house.Point) -> Option<Grip> {
 }
 
 fn App.begin_room_slide(mut app: App, at: house.Point) {
+    if app.trace.editing { return app.begin_trace(at) }
     if app.tool is .Place(template) { return app.begin(.DrawRoom(template), at) }
     if app.page != .Rooms {
         let edge = app.edge_at(at) ?? return app.begin_pan(at)
@@ -259,6 +260,7 @@ fn App.show_tapped_room(mut app: App, id: i32) {
 }
 
 fn App.tap_plan(mut app: App, at: house.Point) needs { window.Storage, std.sys.Clock } {
+    if app.trace.editing { return }
     app.message = .None
     if app.site_view.dial { return app.site_view.dial = false }
     let selected = app.design.selected

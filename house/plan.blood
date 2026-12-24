@@ -258,6 +258,7 @@ pub struct Entrance {
 
 @derive(Eq)
 pub struct Plan {
+    pub tracings: Vec<Tracing> = []
     pub plot: Plot = Plot {}
     pub metric: bool = false
     pub floors: i32 = 1

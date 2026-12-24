@@ -61,6 +61,7 @@ fn App.draw_middle(mut app: App, mut ui: Ui) {
 }
 
 fn App.draw_side(mut app: App, mut ui: Ui, r: house.Rect) {
+    if app.trace.editing && app.screen is .Plan { return app.trace_panel(mut ui,r) }
     match app.screen {
         .Site => app.draw_site_panel(mut ui, r)
         .Review => app.draw_review_panel(mut ui, r)
@@ -93,7 +94,7 @@ fn App.hold_for(app: App, target: Target, at: house.Point) -> Option<Hold> {
 
 fn App.press_screen(mut app: App, at: house.Point, button: window.Button, twice: bool) {
     match app.screen {
-        .Plan => if !(twice && app.open_pointed_room(at)) { app.press_workspace(at, button) }
+        .Plan => if !(twice && !app.trace.editing && app.open_pointed_room(at)) { app.press_workspace(at, button) }
         .Interior(_) => app.press_design(at, button)
         .Site => app.press_site(at, button)
         .Places => if !app.places_area().contains(at) { app.back_to_plan() }

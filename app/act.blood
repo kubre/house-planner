@@ -72,6 +72,7 @@ pub fn App.act(mut app: App, action: Action) needs { window.Storage, std.sys.Clo
     if action != .Type(.Site(.North)) { app.site_view.dial = false }
     if app.edits_site() && !action.keeps_site() { app.close_site() }
     match action {
+        .Trace(command) => app.trace_action(command)
         .Open(screen) => app.open(screen)
         .Site(action) => app.site(action)
         .Places(action) => app.places(action)
