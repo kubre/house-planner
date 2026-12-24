@@ -3,6 +3,7 @@ namespace app
 const GROUND_NAMES: [str; 4] = ["Yard + car", "Parking", "Yard", "Living area"]
 
 fn floors_text(count: i32) -> str { if count == 1 { "1 floor" } else { "$count floors" } }
+fn storeys_text(plan: house.Plan) -> str { if plan.roof_floor() is .Some(roof) { "${floors_text(roof)} + roof" } else { floors_text(plan.floors) } }
 fn bedrooms_text(count: i32) -> str { if count == 1 { "1 bedroom" } else { "$count bedrooms" } }
 
 fn Ui.sample_picture(mut ui: Ui, kind: house.Kind, r: house.Rect) {

@@ -18,6 +18,10 @@ fn App.add_storey(mut app: App, copy: bool) {
     let source = if copy && roof != .Some(app.design.floor) { app.design.floor } else { added - 1 }
     let .Some(next) = app.design.plan.with_storey(source, copy) else { return app.warn("Cannot add another floor to this plan.") }
     let lined_up = next.has_stairs_from(added - 1) || !next.align_stairs(added - 1)
+    if !next.has_stairs_from(added - 1) && next.with_space_for_stairs(added - 1) is .Some(roomy) {
+        if app.open_floor(roomy, added) { app.tell("New floor added. The rooms below made space for the stairs. Undo goes back.") }
+        return
+    }
     if !app.open_floor(next, added) { return }
     if lined_up { app.report_stairs(roof is .Some(_), copy) } else { app.tell("Added stairs on both floors. Your other spaces stayed in place.") }
 }

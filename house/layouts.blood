@@ -146,6 +146,31 @@ fn Plan.filled_floor(p: Plan, floor: i32, idea: FallbackLayout) -> Option<Plan> 
     move work.finished(idea, id, p.spaces.len())
 }
 
+fn Plan.with_roomy_stairs_and_parking(p: Plan, floor: i32) -> Option<Plan> {
+    if p.spaces.any({ s => s.floor == floor }) { return .None }
+    let site = p.plot.site()
+    let stairs = rect(site.x, site.y, 7.5, 14.5)
+    let parking = rect(stairs.right(), site.y, site.w - stairs.w, site.h)
+    let passage = rect(site.x, stairs.bottom(), stairs.w, 5.0)
+    let garden = rect(site.x, passage.bottom(), stairs.w, site.bottom() - passage.bottom())
+    if !parking.fits_car() {
+        parking = rect(site.x, site.bottom() - 18.0, site.w, 18.0)
+        stairs.y = parking.y - stairs.h
+        passage = rect(stairs.right(), stairs.y, site.w - stairs.w, stairs.h)
+        garden = rect(site.x, site.y, site.w, stairs.y - site.y)
+    }
+    if !parking.fits_car() || garden.h < 3.5 { return .None }
+    let next = p.clone()
+    let first = p.spaces.len()
+    next.add_space(floor, .Stairs, stairs)?
+    next.add_space(floor, .Passage, passage)?
+    next.add_space(floor, .Garden, garden)?
+    next.add_space(floor, .Parking, parking)?
+    for id in [next.spaces[i].id for i in first..next.spaces.len()] { next.connect_nearest(id) }
+    next.update_connections()
+    .Some(next)
+}
+
 fn Plan.filled_around(p: Plan, floor: i32, idea: FallbackLayout, stairs: Space) -> Option<Plan> {
     if floor > 0 {
         let fitted: Option<Plan> = match idea {

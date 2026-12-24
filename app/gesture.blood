@@ -197,7 +197,7 @@ fn App.pull_plot(mut app: App, mut drag: Drag, plot: house.Plot) {
         app.design.plan = drag.before.clone()
         return
     }
-    let fitted: Option<house.Plan> = if plot.minimum_conflict() is .None { drag.before.on_plot(plot) } else { .None }
+    let fitted: Option<house.Plan> = if plot.minimum_conflict() is .None { drag.before.with_land(plot) } else { .None }
     let .Some(next) = fitted else { return drag.refusal = .Some(plot_refusal(drag.before, plot)) }
     if drag.hold is .Gap(_) && next.mode == .FitToLand && plot.enforces() {
         let .Some(designed) = next.designed(next.requirements) else { return drag.refusal = .Some(refused("The rooms would not fit in what is left. Use a smaller gap.")) }

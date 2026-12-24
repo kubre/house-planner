@@ -160,9 +160,17 @@ fn App.restore_version(mut app: App, index: u64) needs { window.Storage, std.sys
     app.tell("Restored as draft. Save a version to keep it.")
 }
 
+fn next_name(name: str) -> str {
+    let words = std.text.split(name, " ")
+    let last = words[words.len() - 1].clone()
+    let number = std.num.parse_f64(last) ?? 0.0
+    if words.len() < 2 || number < 1.0 { "$name 2" } else { "${name[0..name.len() - last.len()]}${house.number_text(number + 1.0, 0)}" }
+}
+
 fn App.start_plan(mut app: App) needs { window.Storage, std.sys.Clock } {
     let same_plot = !app.design.plan.plot.is_flat()
     let blank = house.Plan { metric: app.design.plan.metric, ..house.Plan.empty(app.design.plan.plot.own_rules_place()) }
+    blank.name = next_name(app.design.plan.name)
     if same_plot { blank.plot = app.design.plan.plot.clone() }
     if app.replace_design(blank) { app.tell(if same_plot { "New draft on the same lot. Undo goes back." } else { "New plan. Undo goes back." }) }
 }

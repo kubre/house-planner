@@ -28,15 +28,18 @@ pub struct MeasureView {
     points: Vec<house.Point> = []
     focus: house.Rect = house.Rect {}
     camera: Camera = Camera {}
+    from: Option<i32> = .None
 }
 
 struct Reading { title: str, value: str, note: str }
 
 fn App.open_measure(mut app: App) {
     let picked = app.design.selected
+    let from: Option<i32> = if app.screen is .Interior(id) { .Some(id) } else { .None }
     app.show_plan()
     app.measure_view = MeasureView {
         floor: app.design.floor
+        from
         picked: if picked is .Some(id) && app.design.plan.space(id) is .Some(room) && room.floor == app.design.floor { .Room(id) } else { .Land }
         focus: app.design.plan.edit_area(.None)
     }
@@ -91,7 +94,10 @@ fn App.measure(mut app: App, action: MeasureAction) {
         }
         .ZoomIn => app.zoom_measure(app.measure_area().center(), 1.31)
         .ZoomOut => app.zoom_measure(app.measure_area().center(), 1.0 / 1.31)
-        .Close => app.show_plan()
+        .Close => {
+            app.show_plan()
+            if app.measure_view.from is .Some(id) && app.design.plan.space(id) is .Some(_) { app.screen = .Interior(id) }
+        }
     }
 }
 

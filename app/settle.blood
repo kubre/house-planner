@@ -18,6 +18,7 @@ fn setback_shortfall(plot: house.Plot, metric: bool) -> Option<str> {
 }
 
 pub fn plot_refusal(plan: house.Plan, plot: house.Plot) -> Refusal {
+    if !plot.is_usable() { return refused(if plot.area < plan.plot.area { "That is too small for a lot." } else { "That is too big for a lot." }) }
     if setback_shortfall(plot, plan.metric) is .Some(text) { return refused(text) }
     if plan.plot.same_geometry(plot) {
         let changed = plan.clone()
@@ -66,6 +67,13 @@ pub fn settle(before: house.Plan, move next: house.Plan, keep_mode: bool = false
             plan.mode = .Manual
         }
         plan = follow_rules(plan)?
+    }
+    if before.plot.setback_mode != plan.plot.setback_mode && !before.plot.same_outline(plan.plot) {
+        note = .Some(if plan.plot.setback_mode == .Ignore { "The rules leave no room to build on a lot this small, so they are off." } else { "The house does not fit inside the gaps now, so the rules only warn." })
+    }
+    if !before.plot.same_outline(plan.plot) && plan.broken_limit(before) is .Some(limit) {
+        note = .Some(rules.limit_text(plan, limit, .Now))
+        plan.plot.setback_mode = .Warn
     }
     if plan.broken_limit(before) is .Some(limit) { fail refused(rules.limit_text(plan, limit, .Proposed)) }
     plan.keep_rooms_joined(before)

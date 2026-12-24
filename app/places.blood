@@ -30,7 +30,7 @@ pub fn App.open_places(mut app: App) {
     if app.tool is .AddAt(_) { app.tool = .Select }
     app.screen = .Places
     app.find_places("")
-    if !app.touch { app.type_into(.PlaceName) }
+    app.type_into(.PlaceName)
 }
 
 pub fn App.search_places(mut app: App) {
@@ -50,6 +50,7 @@ pub fn App.places(mut app: App, action: PlacesAction) {
 }
 
 fn App.choose_place(mut app: App, place: Option<rules.Place>) {
+    let name = if place is .Some(chosen) { std.text.split(chosen.matched_name(app.places_view.query), ", ")[0].clone() } else { "" }
     app.entry = .None
     app.back_to_plan()
     app.page = .Rules
@@ -57,6 +58,7 @@ fn App.choose_place(mut app: App, place: Option<rules.Place>) {
     rules.choose_place(mut next, place)
     if next.plot.place == app.design.plan.plot.place { return }
     app.apply_rules(next)
+    if app.message is .None && place is .Some(chosen) { app.tell(if chosen.has_rules() { "The rules of $name are in use." } else { "We have no rules for $name yet. Ask your city, then set the gaps here." }) }
 }
 
 pub fn App.places_key(mut app: App, key: window.Key) -> bool {

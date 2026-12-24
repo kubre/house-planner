@@ -1,0 +1,113 @@
+namespace house
+
+const DOORWAY_DEPTH: f64 = 3.0
+const LEAST_FRONT: f64 = 1.15
+const WALL_STEPS: i32 = 16
+
+pub fn Article.front_space(a: Article) -> f64 {
+    match a {
+        .Wardrobe | .Chest | .Refrigerator | .Washer | .Dryer | .Workbench | .Piano => 2.0
+        .Bookcase | .MediaUnit | .WideMediaUnit | .GarageShelves | .DumbbellRack | .Desk | .WritingTable => 1.0
+        _ => 0.0
+    }
+}
+
+fn Article.opens_at_front(a: Article) -> bool { a is .Wardrobe | .Chest | .Refrigerator }
+
+fn Fittings.front_clearance(set: Fittings, index: u64) -> f64 {
+    let piece = set.pieces[index]
+    let b = piece.bounds
+    let clear = set.clear
+    let turn = piece.turn % 4
+    let free = match turn { 0 => clear.bottom() - b.bottom(), 1 => b.x - clear.x, 2 => b.y - clear.y, _ => clear.right() - b.right() }
+    for i in 0..set.pieces.len() {
+        if i == index || !set.pieces[i].article.is_solid() { continue }
+        let other = set.pieces[i].bounds
+        let beside = if turn % 2 == 0 { b.across().meet(other.across()).length() } else { b.along().meet(other.along()).length() }
+        if beside <= EPSILON { continue }
+        let gap = match turn { 0 => other.y - b.bottom(), 1 => b.x - other.right(), 2 => b.y - other.bottom(), _ => other.x - b.right() }
+        if gap >= -EPSILON { free = free.min(gap) }
+    }
+    free.max(0.0)
+}
+
+pub fn Plan.shut_piece(p: Plan, room: Space) -> Option<u64> {
+    if room.decor.setup != .Individual { return .None }
+    let set = p.fittings(room)
+    for i in 0..set.pieces.len() { if set.pieces[i].article.opens_at_front() && set.front_clearance(i) < LEAST_FRONT { return .Some(i) } }
+    .None
+}
+
+fn Plan.doorways(p: Plan, room: Space) -> Vec<Rect> {
+    let doors: Vec<Door> = if p.entry_of(room) is .Some(entry) { [entry] } else { [] }
+    for door in p.glass_doors(room) { doors.push(door) }
+    for link in p.links {
+        if !link.joins(room.id) { continue }
+        let .Some(i) = p.position(link.other(room.id)) else { continue }
+        if p.spaces[i].floor == room.floor && p.door(room, p.spaces[i], link.door) is .Some(door) { doors.push(door) }
+    }
+    let quarters = room.facing()
+    [{
+        let upright = door.upright != (quarters % 2 == 1)
+        let width = door.clear_width()
+        Rect.around(room.bounds.local(door.center, quarters), if upright { DOORWAY_DEPTH * 2.0 } else { width }, if upright { width } else { DOORWAY_DEPTH * 2.0 })
+    } for door in doors]
+}
+
+fn Plan.window_spots(p: Plan, room: Space) -> Vec<Rect> {
+    let quarters = room.facing()
+    let walls = p.windows(room)
+    let found: Vec<Rect> = []
+    for side in SIDES {
+        let .Some(w) = walls[side.index()].window else { continue }
+        let at = room.bounds.placed(rect(w.start, 0.0, w.width, 0.0), side.index()).center()
+        let across = side.upright() == (quarters % 2 == 1)
+        found.push(Rect.around(room.bounds.local(at, quarters), if across { w.width } else { 2.5 }, if across { 2.5 } else { w.width }))
+    }
+    found
+}
+
+pub fn Plan.put_by_wall(p: Plan, room: Space, mut set: Fittings, index: u64, article: Article, size: Size) -> bool {
+    let doorways = p.doorways(room)
+    let windows = p.window_spots(room)
+    let clear = set.clear
+    let needed = article.front_space()
+    let old: Option<Fitting> = if index < set.pieces.len() { .Some(set.pieces[index]) } else { .None }
+    let best = std.f64.INFINITY
+    let chosen: Option<Fitting> = .None
+    for turn in 0u64..4 {
+        let s = size.turned(turn)
+        let across = clear.w - s.width
+        let along = clear.h - s.depth
+        if across < 0.0 || along < 0.0 { continue }
+        for step in 0..=WALL_STEPS {
+            let share = step.to_f64() / WALL_STEPS.to_f64()
+            let at = match turn { 0 => point(across * share, 0.0), 1 => point(across, along * share), 2 => point(across * share, along), _ => point(0.0, along * share) }
+            let piece = Fitting { article, bounds: rect(clear.x + at.x, clear.y + at.y, s.width, s.depth), turn, colour: if old is .Some(f) { f.colour } else { .None } }
+            if index < set.pieces.len() { set.pieces[index] = piece } else { set.pieces.push(piece) }
+            if !set.fits(index, piece.bounds) || doorways.any({ d => d.overlaps(piece.bounds) }) { continue }
+            let front = set.front_clearance(index)
+            if front < needed * 0.7 { continue }
+            let cost = (needed - front).max(0.0) * 4.0 + share.min(1.0 - share) * (if turn % 2 == 0 { across } else { along }) + (if windows.any({ w => w.overlaps(piece.bounds) }) { 8.0 } else { 0.0 })
+            if cost < best {
+                best = cost
+                chosen = .Some(piece)
+            }
+        }
+    }
+    if chosen is .Some(piece) {
+        set.pieces[index] = piece
+        return true
+    }
+    if old is .Some(f) { set.pieces[index] = f } else { set.pieces.truncate(index) }
+    false
+}
+
+pub fn Plan.free_front(mut p: Plan, i: u64) -> bool {
+    let .Some(index) = p.shut_piece(p.spaces[i]) else { return false }
+    let set = p.fittings(p.spaces[i])
+    let piece = set.pieces[index]
+    if !p.put_by_wall(p.spaces[i], mut set, index, piece.article, piece.size()) { return false }
+    p.spaces[i].store_pieces(set)
+    true
+}

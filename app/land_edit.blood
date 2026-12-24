@@ -63,7 +63,31 @@ pub fn proportion_width(p: house.Plot, share: f64) -> f64 {
 
 pub fn proportion_share(p: house.Plot) -> f64 { house.limit(0.5 + (p.width / p.depth()).ln() / (16.0f64).ln(), 0.0, 1.0) }
 
-pub fn revised_plot(plan: house.Plan, action: LandAction, equal: bool) -> house.Plot {
+fn LandAction.dimension(action: LandAction) -> Option<Dimension> {
+    match action { .Area(_) => .Some(.Area), .Width(_) => .Some(.Width), .Depth(_) => .Some(.Depth), _ => .None }
+}
+
+fn Design.note_dimension(mut d: Design, action: LandAction) {
+    let .Some(changed) = action.dimension() else { return }
+    let others = [dimension for dimension in d.dimensions if dimension != changed]
+    others.push(changed)
+    d.dimensions = others
+}
+
+pub fn Design.revised(d: Design, action: LandAction, equal: bool) -> house.Plot {
+    let changed = action.dimension()
+    let kept: Option<Dimension> = .None
+    for dimension in d.dimensions { if changed != .Some(dimension) { kept = .Some(dimension) } }
+    revised_plot(d.plan, action, equal, kept)
+}
+
+fn keeps_width(plan: house.Plan, area: f64, kept: Option<Dimension>) -> bool {
+    if plan.spaces.is_empty() && kept is .None { return false }
+    let depth = plan.plot.depth() * area / plan.plot.area
+    depth >= plan.plot.width * 0.5 && depth <= plan.plot.width * 4.0
+}
+
+pub fn revised_plot(plan: house.Plan, action: LandAction, equal: bool, kept: Option<Dimension> = .None) -> house.Plot {
     let p = plan.plot
     match action {
         .Shape(shape) => { p = with_shape(p, shape, if shape == .Rectangle { 1.0 } else { 1.22 }, plan.metric) }
@@ -73,15 +97,16 @@ pub fn revised_plot(plan: house.Plan, action: LandAction, equal: bool) -> house.
             p.cut.front = front
         }
         .Area(area) => {
-            p.width *= (area / p.area).sqrt()
+            let same_width = keeps_width(plan, area, kept)
+            if !same_width { p.width *= (area / p.area).sqrt() }
             p.area = area
-            if plan.spaces.is_empty() { use_whole_sides(mut p, plan.metric) }
+            if plan.spaces.is_empty() && !same_width { use_whole_sides(mut p, plan.metric) }
         }
         .Width(width) => {
-            p.area *= width / p.width
+            if kept != .Some(.Area) { p.area *= width / p.width }
             p.width = width
         }
-        .Depth(depth) => { p.area *= depth / p.depth() }
+        .Depth(depth) => { if kept == .Some(.Area) { p.width *= p.depth() / depth } else { p.area *= depth / p.depth() } }
         .StepProportions { wider } => { p.width *= if wider { 1.08 } else { 1.0 / 1.08 } }
         .StepNotch { larger } => {
             let change: f64 = if larger { 0.05 } else { -0.05 }
@@ -141,7 +166,7 @@ fn App.set_mode(mut app: App, mode: house.SetbackMode) {
 
 pub fn App.change_plot(mut app: App, plot: house.Plot) -> bool {
     if app.idea is .Some(_) { return app.reshape_idea(plot) }
-    let .Some(next) = app.design.plan.on_plot(plot) else {
+    let .Some(next) = app.design.plan.with_land(plot) else {
         app.warn(plot_refusal(app.design.plan, plot).text)
         return false
     }
@@ -188,7 +213,8 @@ pub fn App.land(mut app: App, action: LandAction) {
             let _ = app.change(next)
         }
         _ => {
-            let changed = app.change_plot(revised_plot(app.design.plan, action, app.preferences.equal_gaps))
+            let changed = app.change_plot(app.design.revised(action, app.preferences.equal_gaps))
+            if changed { app.design.note_dimension(action) }
             if changed && action is .Shape(_) | .Proportions(_) { app.design.fit() }
         }
     }

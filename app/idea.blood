@@ -53,7 +53,7 @@ pub fn App.try_idea(mut app: App, move outcome: Outcome) -> bool {
     plan.requirements = plan.described()
     let camera = app.design.camera
     let floor = app.design.floor
-    app.begin_idea(plan, floor)
+    app.begin_idea(plan, outcome.floor ?? floor)
     app.design.camera = camera
     app.design.selected = outcome.selected
     app.tell("Preview. Rooms and doors may move. Check each floor before you use it.")
@@ -133,15 +133,34 @@ fn App.choose_idea(mut app: App, action: IdeaAction) {
     }
     let options = action.options(app.design.plan, app.idea is .Some(_))
     let found: Option<house.Plan> = if app.sampled(.Homes(.Idea(action))) is .Some(outcome) { .Some(outcome.plan) } else { app.idea_plan(action) }
-    app.show_idea(found ?? app.design.plan.unfitted(options), action)
+    if found is .Some(home) { return app.show_idea(home, action) }
+    if app.idea is .None || app.design.plan.is_unfitted() { return app.show_idea(app.design.plan.unfitted(options), action) }
+    if options.floor_count != 0 && !(action is .Floors(_)) && app.idea_source().redesigned(app.design.plan, house.HomeOptions { floor_count: 0, ..options }) is .Some(home) {
+        let needed = home.floors
+        app.show_idea(home, action)
+        return app.tell("This needs ${floors_text(needed)}.")
+    }
+    app.warn(idea_refusal(action, app.design.plan.wording()))
+}
+
+fn idea_refusal(action: IdeaAction, wording: house.Wording) -> str {
+    match action {
+        .Floors(count) => "These rooms do not fit on ${floors_text(count)}. Your house is unchanged."
+        .Bedrooms(count) => "${bedrooms_text(count)} do not fit with the other rooms. Your house is unchanged."
+        .Extra(kind) => "No space for ${std.text.lower(kind.label(wording))} next to the other rooms. Remove a bedroom or another extra first."
+        .Ground(_) => "That ground floor does not fit with these rooms. Choose fewer bedrooms or extras first."
+        _ => "That layout does not fit this land."
+    }
 }
 
 fn App.show_idea(mut app: App, move plan: house.Plan, action: IdeaAction) {
     let floor = action.floor(plan, app.design.floor)
     if app.idea is .None { return app.begin_idea(plan, floor) }
+    let scroll = app.scroll
     app.design.replace(plan)
     app.design.fit()
     app.show_floor(floor)
+    app.scroll = scroll
 }
 
 fn App.flip_idea(mut app: App) {
@@ -150,7 +169,7 @@ fn App.flip_idea(mut app: App) {
 }
 
 pub fn App.reshape_idea(mut app: App, plot: house.Plot) -> bool {
-    let .Some(next) = app.design.plan.on_plot(plot) else {
+    let .Some(next) = app.design.plan.with_land(plot) else {
         app.warn(plot_refusal(app.design.plan, plot).text)
         return false
     }

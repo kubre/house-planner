@@ -279,7 +279,12 @@ pub fn Plot.is_estimated(p: Plot, side: Side) -> bool {
     e.estimated_minimum && p.required_setback(side) <= e.plot_minimum + EPSILON
 }
 
-pub fn Plot.is_closed(p: Plot, side: Side) -> bool { !p.on_road(side) && p.edge(side).closed }
+fn Plot.shares_wall(p: Plot, side: Side) -> bool {
+    if side == p.main_road.across() || p.setback(side) > EPSILON { return false }
+    p.form == .RowHouse || (p.form == .SemiDetached && (p.on_road(side.across()) || p.setback(side.across()) > EPSILON))
+}
+
+pub fn Plot.is_closed(p: Plot, side: Side) -> bool { !p.on_road(side) && (p.edge(side).closed || p.shares_wall(side)) }
 
 pub fn Plot.set_surrounding(mut p: Plot, side: Side, what: Surrounding) {
     p.edges[side.index()].surrounding = what

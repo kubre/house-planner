@@ -59,7 +59,13 @@ fn App.mark_edited(mut app: App) {
 pub fn App.recall(mut app: App, redo: bool) {
     let page = app.design.recall(app.page, redo) ?? return
     app.page = page
+    let item = if app.screen is .Interior(_) { app.interior_view.item } else { Option<u64>.None }
+    let panel = app.interior_view.panel
     app.reset_tools()
+    if app.screen is .Interior(id) && item is .Some(i) && app.design.plan.space(id) is .Some(room) && i < app.design.plan.fittings(room).pieces.len() {
+        app.interior_view.item = item
+        app.interior_view.panel = panel
+    }
     app.mark_edited()
     if app.screen is .Interior(id) && app.design.plan.space(id) is .None { app.show_plan() }
 }
@@ -81,9 +87,11 @@ fn App.apply(mut app: App, move next: house.Plan, opened: bool, keep_mode: bool)
 fn App.adopt(mut app: App, move settled: Settled, opened: bool) {
     let next = settled.plan
     if app.idea is .Some(_) && next.mode == .Manual { next.requirements = next.described() }
+    let before_rooms = app.design.plan.spaces.len()
     let before = Moment { plan: std.mem.replace(mut app.design.plan, next), floor: app.design.floor, page: if opened { .Some(app.page) } else { .None } }
     app.design.remember(before)
     app.design.keep_in_range()
+    if app.touch && app.design.camera == (Camera {}) && before_rooms != app.design.plan.spaces.len() { app.design.focus = .None }
     app.sound = .Some(.Place)
     app.mark_edited()
     if settled.note is .Some(note) { app.tell(note) }

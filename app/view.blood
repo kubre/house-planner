@@ -19,6 +19,7 @@ fn App.keep_focus(mut app: App) {
         app.design.focus = .None
         return
     }
+    if app.drag is .Some(_) { return }
     let room = if app.touch { app.design.selected } else { Option<i32>.None }
     if app.design.focus is .Some(_) && (app.design.focus_room == room || app.design.camera != (Camera {})) { return }
     app.design.focus_room = room

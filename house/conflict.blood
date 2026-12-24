@@ -64,8 +64,10 @@ fn Plan.projection_side(p: Plan, floor: i32, r: Rect) -> Option<Side> {
     found
 }
 
+fn Plot.allows_open_parking(p: Plot, floor: i32, kind: Kind, r: Rect) -> bool { kind == .Parking && floor == 0 && p.holds(r, .Land) }
+
 pub fn Plan.crosses_setback(p: Plan, s: Space) -> bool {
-    if p.plot.within_setbacks(s.bounds) { return false }
+    if p.plot.within_setbacks(s.bounds) || p.plot.allows_open_parking(s.floor, s.kind, s.bounds) { return false }
     if s.kind != .Balcony { return true }
     let .Some(side) = p.projection_side(s.floor, s.bounds) else { return true }
     !p.spaces.any { room =>
@@ -137,7 +139,7 @@ fn Plan.boundary_reason(p: Plan, s: Space) -> Option<Reason> {
 
 fn Plan.is_place_allowed(p: Plan, floor: i32, kind: Kind, r: Rect) -> bool {
     if !p.plot.enforces() { return p.plot.holds(r, .Land) }
-    p.plot.within_setbacks(r) || (kind == .Balcony && p.projection_side(floor, r) is .Some(_))
+    p.plot.within_setbacks(r) || p.plot.allows_open_parking(floor, kind, r) || (kind == .Balcony && p.projection_side(floor, r) is .Some(_))
 }
 
 pub fn Plan.fits(p: Plan, floor: i32, r: Rect, except: i32 = 0, kind: Kind = .Cutout) -> bool {

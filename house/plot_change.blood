@@ -40,6 +40,53 @@ pub fn Plan.on_plot(p: Plan, desired: Plot) -> Option<Plan> {
     .Some(next)
 }
 
+fn Plot.with_gaps(p: Plot, share: f64, ruled: bool) -> Plot {
+    let next = p
+    for side in SIDES {
+        let gap = (p.setback(side) * share * 2.0).floor() * 0.5
+        next.edges[side.index()].setback = if ruled { gap.max(p.required_setback(side)) } else { gap }
+    }
+    next
+}
+
+fn Plot.leaves_half(p: Plot) -> bool {
+    let site = p.site()
+    p.has_room_to_build() && site.w * 2.0 >= p.width && site.h * 2.0 >= p.depth()
+}
+
+fn Plot.with_fitting_gaps(p: Plot) -> Plot {
+    if p.has_room_to_build() { return p }
+    for step in 1..11u64 {
+        let next = p.with_gaps(1.0 - step.to_f64() * 0.1, true)
+        if next.leaves_half() { return next }
+    }
+    let least = p.with_gaps(0.0, true)
+    if least.has_room_to_build() { return least }
+    let free = p
+    free.setback_mode = .Ignore
+    for step in 1..10u64 {
+        let next = free.with_gaps(1.0 - step.to_f64() * 0.1, false)
+        if next.leaves_half() { return next }
+    }
+    free.with_gaps(0.0, false)
+}
+
+pub fn Plan.with_land(p: Plan, desired: Plot) -> Option<Plan> {
+    if !desired.is_usable() { return .None }
+    if p.plot.same_outline(desired) { return p.on_plot(desired) }
+    let land = p.clone()
+    land.plot = desired
+    if p.spaces.is_empty() && p.plot.has_usual_setbacks() { land.plot.use_usual_setbacks() }
+    rules.follow_place(mut land)
+    let plot = land.plot.with_fitting_gaps()
+    if p.on_plot(plot) is .Some(next) { return .Some(next) }
+    if !plot.enforces() { return .None }
+    let before = p.clone()
+    before.plot.setback_mode = .Warn
+    plot.setback_mode = .Warn
+    before.on_plot(plot)
+}
+
 fn Plan.scale_rooms(mut next: Plan, old: Plan) -> Option<bool> {
     let from = old.plot.placement_bounds()
     let to = next.plot.placement_bounds()

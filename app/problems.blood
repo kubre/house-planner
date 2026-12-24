@@ -106,7 +106,7 @@ pub fn App.draw_problems(app: App, mut ui: Ui, plan: house.Plan, floor: i32, vie
         ui.fill(fix, if ui.hovers(fix) { OVERLAY } else { WARNING_FILL }, h * 0.5)
         ui.words("!", if narrow { fix.mid_x() } else { fix.x + 11.0 }, fix.mid_y(), Words { size: 13.0, color: WHITE, bold: true, align: 0.5 })
         if !narrow { ui.words("Fix", fix.x + 20.0, fix.mid_y(), Words { size: 12.5, color: WHITE, bold: true }) }
-        if app.tool == .Select && app.is_idle() { ui.target(if app.touch { fix.inset(-6.0) } else { fix }, .Review(.Fix(i)), plan.explain_concern(concerns[i])) }
+        if app.tool == .Select && app.is_idle() { ui.target(if app.touch { fix.inset(-6.0) } else { fix }, .Review(if app.touch { .Open(.Some(i)) } else { .Fix(i) }), plan.explain_concern(concerns[i])) }
     }
 }
 

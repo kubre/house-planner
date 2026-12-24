@@ -70,6 +70,7 @@ fn App.opening_grip(app: App, at: house.Point) -> Option<OpeningGrip> {
 
 fn raised_window(plan: house.Plan, o: Opening, edge: WindowEdge, distance: f64, scale: f64) -> RaisedWindow fails { Refusal } {
     let window = window_of(plan, o) ?? fail nothing()
+    if window.reaches_floor() && edge != .Head { return RaisedWindow { plan: plan.clone(), guide: .None } }
     let height = window.head - window.sill
     let floor = (plan.space(o.room) ?? fail nothing()).floor
     let highest = house.highest_window_head(plan.storey_height(floor))
@@ -95,7 +96,7 @@ fn raised_window(plan: house.Plan, o: Opening, edge: WindowEdge, distance: f64, 
     }
     let guide: Option<f64> = if ((if edge == .Head { head } else { sill }) - snap.wanted).abs() < house.mm(2.0) { snap.line } else { .None }
     if house.touches(sill, window.sill) && house.touches(head, window.head) { return RaisedWindow { plan: plan.clone(), guide } }
-    let choice = house.WindowChoice { sill_mm: (sill * 304.8).round().to_i32(), height_mm: ((head - sill) * 304.8).round().to_i32(), ..window_choice(plan, o) }
+    let choice = house.WindowChoice { sill_mm: if window.reaches_floor() { 0 } else { (sill * 304.8).round().to_i32() }, height_mm: ((head - sill) * 304.8).round().to_i32(), ..window_choice(plan, o) }
     RaisedWindow { plan: with_window(plan, o, choice), guide }
 }
 

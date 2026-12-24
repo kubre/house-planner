@@ -73,7 +73,7 @@ pub fn Ui.stepper(mut ui: Ui, r: house.Rect, less: Action, more: Action) {
     ui.button(house.rect(r.right() - 36.0, r.y, 36.0, r.h), more, Button { icon: .Some(.Add), look: .Plain })
 }
 
-fn limit_name(limit: rules.Limit, locale: house.Locale) -> str { match limit { .GroundCover => "Cover", .FloorArea => if locale == .India { "FSI (FAR)" } else { "FAR" }, .Height => "Height" } }
+fn limit_name(limit: rules.Limit, locale: house.Locale) -> str { match limit { .GroundCover => "Ground cover", .FloorArea => if locale == .India { "Floor area (FSI)" } else { "Floor area (FAR)" }, .Height => "Height" } }
 
 pub fn App.limit_rows(app: App, mut ui: Ui, mut c: Column) {
     let plan = app.design.plan
@@ -129,7 +129,7 @@ pub fn App.place_checks(app: App, mut ui: Ui, mut c: Column) {
             c.skip(11.0)
         }
         c.skip(32.0)
-        let note: Option<str> = match limit { .FloorArea => charge.clone(), .Height => if use.above_parking { .Some(rules.ABOVE_PARKING.clone()) } else { .None }, .GroundCover => .None }
+        let note: Option<str> = match limit { .FloorArea => if charge is .None && usage.most > 0.0 { .Some("Up to ${house.area_text(usage.most * plot.area, plan.metric)} on all floors together") } else { charge.clone() }, .Height => if use.above_parking { .Some(rules.ABOVE_PARKING.clone()) } else { .None }, .GroundCover => .None }
         if note is .Some(text) {
             ui.words(text, c.x, c.y, Words { size: 12.0, color: MUTED, fit: c.w })
             c.skip(20.0)
@@ -149,6 +149,10 @@ pub fn App.place_checks(app: App, mut ui: Ui, mut c: Column) {
 
 fn App.rules_title(app: App) -> str { if app.used_template() is .Some(i) { app.own_rules.kept[i].name.clone() } else { rules.place_label(app.design.plan.plot) } }
 
+fn App.rules_button_title(app: App) -> str {
+    if rules.has_rules(app.design.plan.plot) || app.used_template() is .Some(_) { "Rules: ${app.rules_title()}" } else { "Use the rules of your city" }
+}
+
 pub fn App.rules_page(app: App, mut ui: Ui, mut c: Column) {
     let plot = app.design.plan.plot
     let free = plot.setback_mode == .Ignore
@@ -158,7 +162,7 @@ pub fn App.rules_page(app: App, mut ui: Ui, mut c: Column) {
     ui.title(c, "Building rules")
     app.unit_switch(mut ui, c)
     c.skip(40.0)
-    ui.place_button(c.take(42.0, 10.0), app.rules_title())
+    ui.place_button(c.take(42.0, 10.0), app.rules_button_title())
     if ruled {
         app.house_form_rows(mut ui, mut c)
     } else if placed {

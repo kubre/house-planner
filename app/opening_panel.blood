@@ -1,6 +1,6 @@
 namespace app
 
-const WINDOW_KINDS: [(house.WindowType, str); 6] = [(.Automatic, "Auto"), (.SolidWall, "None"), (.Casement, "Standard"), (.Wide, "Wide"), (.Tall, "Tall"), (.High, "High")]
+const WINDOW_KINDS: [(house.WindowType, str); 7] = [(.Automatic, "Auto"), (.SolidWall, "None"), (.Casement, "Standard"), (.Wide, "Wide"), (.Tall, "Tall"), (.High, "High"), (.GlassDoor, "Glass door")]
 const COVERS: [(house.WindowCover, str); 4] = [(.None, "Bare"), (.Drapes, "Curtain"), (.SlattedBlind, "Blinds"), (.RollerShade, "Shade")]
 const DOOR_STYLES: [(house.EntranceStyle, str); 3] = [(.Timber, "Timber"), (.Painted, "Painted"), (.Glazed, "Glass")]
 
@@ -68,7 +68,7 @@ fn Ui.reason(mut ui: Ui, mut c: Column, reason: (str, str)) {
 }
 
 fn Ui.draw_window_kind(mut ui: Ui, at: house.Point, kind: house.WindowType) {
-    let size: (f64, f64, u64) = match kind { .Wide => (46.0, 21.0, 3), .Tall => (21.0, 29.0, 1), .High => (30.0, 9.0, 2), _ => (30.0, 21.0, 2) }
+    let size: (f64, f64, u64) = match kind { .Wide => (46.0, 21.0, 3), .Tall => (21.0, 29.0, 1), .High => (30.0, 9.0, 2), .GlassDoor => (34.0, 31.0, 2), _ => (30.0, 21.0, 2) }
     let line = same(0x4d656e)
     ui.fill(house.Rect.around(at, 54.0, 37.0), same(0xe9e2d7), 1.0)
     let glass = house.rect(at.x - size.0 * 0.5, at.y - 13.0, size.0, size.1)
@@ -114,10 +114,11 @@ fn App.window_page(app: App, mut ui: Ui, mut c: Column, room: house.Space, side:
         return ui.button(c.take(42.0), .Interior(.Show(.Layout)), Button { title: "Back to room", look: .Solid })
     }
     let chosen = WINDOW_KINDS[choice.kind.index()].1
-    ui.heading_row(mut c, "Window", chosen)
-    for i in 0..6u64 {
+    let kinds: u64 = if room.floor == 0 && !plan.plot.is_flat() { 7 } else { 6 }
+    ui.heading_row(mut c, if kinds == 7 { "Window or glass door" } else { "Window" }, if kinds == 7 { "" } else { chosen })
+    for i in 0..kinds {
         let kind = WINDOW_KINDS[i].0
-        let r = grid_cell(c, i, 6, 3, 66.0)
+        let r = grid_cell(c, i, kinds, 3, 66.0)
         let color = ui.tile(r, .Edit(.Kind(kind)), choice.kind == kind, if kind == .SolidWall { "Leave a solid wall" } else { "" })
         let at = house.point(r.mid_x(), r.y + 23.0)
         if kind != .SolidWall {
@@ -129,14 +130,19 @@ fn App.window_page(app: App, mut ui: Ui, mut c: Column, room: house.Space, side:
         ui.icon(if removed { .Check } else { .Trash }, at, if removed { ACCENT } else { WARNING }, 22.0)
         ui.tile_name(r, if removed { "None" } else { "Delete" }, if removed { ACCENT } else { WARNING })
     }
-    c.skip_grid(6, 3, 66.0)
-    if wall.window is .None { return ui.line_of(mut c, "Choose a window to let light in.", MUTED, false) }
+    c.skip_grid(kinds, 3, 66.0)
+    let .Some(window) = wall.window else { return ui.line_of(mut c, "Choose a window to let light in.", MUTED, false) }
     ui.heading_row(mut c, "Cover", COVERS[choice.cover.index()].1)
     ui.choices(c.take(40.0, 9.0), [Choice { title: cover.1.clone(), action: .Interior(.Edit(.Cover(cover.0))), active: choice.cover == cover.0 } for cover in COVERS])
-    for row in [(Field.OpeningWidth, "Width"), (.WindowHeight, "Height"), (.WindowSill, "Sill")] { app.opening_size_row(mut ui, c.take(40.0, 5.0), row.1, row.0) }
+    for row in [(Field.OpeningWidth, "Width"), (.WindowHeight, "Height"), (.WindowSill, "Sill")] {
+        if row.0 == .WindowSill && window.reaches_floor() { continue }
+        app.opening_size_row(mut ui, c.take(40.0, 5.0), row.1, row.0)
+    }
     c.skip(4.0)
-    ui.position_row(mut c, side, .Some(choice.position))
-    ui.line_of(mut c, if room.kind == .Bath { "Frosted glass for privacy." } else { "The sill is measured from the floor." }, MUTED, false)
+    let shown = opening_place(plan, Opening { room: room.id, side })
+    let along = if shown is .Some(place) { (place.span().middle() - room.bounds.wall(side).start) / room.bounds.wall_length(side) } else { 0.5 }
+    ui.position_row(mut c, side, .Some(if along < 0.38 { 0 } else if along > 0.62 { 100 } else { 50 }))
+    ui.line_of(mut c, if room.kind == .Bath { "Frosted glass for privacy." } else if window.reaches_floor() { "Opens to the outside at floor level." } else { "The sill is measured from the floor." }, MUTED, false)
 }
 
 fn App.entrance_styles(app: App, mut ui: Ui, mut c: Column, door: house.Door) {
@@ -161,7 +167,7 @@ fn App.entrance_note(app: App, mut ui: Ui, mut c: Column, room: house.Space, doo
     let flat = plan.plot.is_flat()
     let entry = plan.front_entry()
     let facing = if entry is .Some(e) { plan.plot.on_road(e.door.side) } else { false }
-    let note = if entry is .None { "Check plan will report no entrance." } else if !facing { "This entrance has no road in front." } else if door is .None { "Only one main entrance is active." } else if flat { "The door is on the main door side." } else { "The door faces a road." }
+    let note = if entry is .None { "Check plan will report no entrance." } else if !facing { "This entrance has no road in front." } else if door is .None { "The main entrance is on another wall." } else if flat { "The door is on the main door side." } else { "The door faces a road." }
     c.skip(12.0)
     ui.divide(mut c, 9.0)
     ui.line_of(mut c, note, if facing { MUTED } else { WARNING }, true)
@@ -184,6 +190,7 @@ fn App.entrance_page(app: App, mut ui: Ui, mut c: Column, room: house.Space, sid
         let elsewhere = plan.front_entry() is .Some(_)
         ui.reason(mut c, no_door_reason(plan.plot, side, wall.adjoining, elsewhere))
         if suits { ui.button(c.take(40.0, 14.0), .Interior(.Edit(.Position(50))), Button { title: if elsewhere { "Move door here" } else { "Add door" }, icon: .Some(.Add), look: .Solid }) }
+        if suits && elsewhere && room.floor == 0 && !plan.plot.is_flat() { ui.button(c.take(40.0, 14.0), .Interior(.Show(.Window { side, beside: .None })), Button { title: "Add a second door", icon: .Some(.Add) }) }
     }
     if door is .Some(_) || suits { ui.position_row(mut c, side, if door is .Some(open) { let at = plan.entrance_position(room, open); if at % 10 == 0 { .Some(at / 10) } else { .None } } else { .None }) }
     let automatic = Choice { title: "Auto entrance", action: .Interior(.Edit(.Automatic)), active: plan.entrance.door == .Automatic, tip: "Let the planner choose a door facing the road" }

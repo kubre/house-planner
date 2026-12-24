@@ -10,6 +10,18 @@ pub enum FlatIdea {
     @std.Name(text: "3 BHK") ThreeBedrooms
 }
 
+pub fn FlatIdea.label(idea: FlatIdea, wording: Wording) -> str {
+    if wording == .Indian { return idea.name().clone() }
+    match idea {
+        .OneRoomKitchen => "Studio"
+        .OneBedroom => "1 bedroom"
+        .OneBedroomBalcony => "1 bed + balcony"
+        .TwoBedrooms => "2 bedrooms"
+        .TwoBedroomsBalcony => "2 beds + balcony"
+        .ThreeBedrooms => "3 bedrooms"
+    }
+}
+
 fn FlatIdea.bedrooms(idea: FlatIdea) -> i32 {
     match idea { .OneRoomKitchen => 0, .OneBedroom | .OneBedroomBalcony => 1, .TwoBedrooms | .TwoBedroomsBalcony => 2, .ThreeBedrooms => 3 }
 }
@@ -18,6 +30,8 @@ fn FlatIdea.has_balcony(idea: FlatIdea) -> bool { idea is .OneBedroomBalcony | .
 
 @derive(Copy, Eq)
 priv enum WingUse { Free, Bedroom, Balcony }
+
+const LARGEST_BALCONY: f64 = 70.0
 
 struct FlatChoice { rooms: Vec<PlannedRoom>, score: f64 }
 
@@ -81,6 +95,7 @@ fn FloorLayout.placed(f: FloorLayout, site: Rect, quarters: u64, mirrored: bool)
 fn Plot.flat_score(p: Plot, f: FloorLayout) -> f64 {
     let score = f.cost
     for room in f.rooms {
+        if room.kind == .Balcony { score += (room.bounds.area() - LARGEST_BALCONY).max(0.0) * 0.05 }
         let main = room.kind is .Hall | .Bedroom
         if p.daylight(room.bounds) >= (if main { 5.0 } else { 3.0 }) { continue }
         score += match room.kind { .Balcony => 1000.0f64, .Hall | .Bedroom => 9.0, .Kitchen => 4.0, .Bath => 1.0, _ => 0.0 }
@@ -93,7 +108,7 @@ fn Plan.grow_flat_rooms(mut p: Plan, first: u64) {
     lines.add(p.plot.land())
     for i in 0..first { lines.add(p.spaces[i].bounds) }
     for i in first..p.spaces.len() {
-        if p.spaces[i].kind == .Passage { continue }
+        if p.spaces[i].kind is .Passage | .Balcony { continue }
         for side in SIDES {
             for at in (if side.upright() { lines.across } else { lines.along }) {
                 let r = p.spaces[i].bounds.with_line(side, at)

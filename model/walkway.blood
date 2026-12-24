@@ -21,6 +21,7 @@ pub struct Walkway {
 pub fn walkway_on(p: house.Plan, level: i32, furnished: bool = true) -> Walkway {
     let w = Walkway { level }
     if level == 0 && !p.plot.is_flat() && p.front_entry() is .Some(e) { w.passages.push(Passage { door: e.door, room: e.room, other: .None }) }
+    if level == 0 && !p.plot.is_flat() { for s in p.spaces { for door in p.glass_doors(s) { w.passages.push(Passage { door, room: s.id, other: .None }) } } }
     for link in p.links {
         let .Some(a) = p.position(link.a) else { continue }
         let .Some(b) = p.position(link.b) else { continue }

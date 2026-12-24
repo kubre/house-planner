@@ -93,7 +93,7 @@ pub enum FridgeFinish { BrushedSteel, BlackSteel, CabinetPanel }
 @derive(Copy, Eq, std.Enum)
 pub enum ShowerHead { Round, Rain, Hand, Dual }
 @derive(Copy, Eq, std.Enum)
-pub enum WindowType { Automatic, SolidWall, Casement, Wide, Tall, High }
+pub enum WindowType { Automatic, SolidWall, Casement, Wide, Tall, High, GlassDoor }
 @derive(Copy, Eq, std.Enum)
 pub enum WindowCover { None, Drapes, SlattedBlind, RollerShade }
 @derive(Copy, Eq, std.Enum)

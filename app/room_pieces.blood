@@ -88,8 +88,48 @@ fn with_new_piece(plan: house.Plan, index: u64, item: Option<u64>, article: hous
     let size = room.bounds.size(room.facing())
     let center = if near is .Some(piece) { piece.bounds.center() } else { house.point(size.width * 0.5, size.depth * 0.5) }
     let turn = if near is .Some(piece) { piece.turn } else { 0 }
-    if !put_piece(mut set, slot, house.Wish { article, turn, center, size: .Some(article.size()), anywhere: true }, true) { fail no_space_for(article, plan.metric) }
-    stored_pieces(plan, index, set, .Some(slot))
+    for size in offered_sizes(article) {
+        let by_wall = article.front_space() > 0.0 && !(swap && near is .Some(_))
+        if (by_wall && plan.put_by_wall(room, mut set, slot, article, size)) || put_piece(mut set, slot, house.Wish { article, turn, center, size: .Some(size), anywhere: true }, true) {
+            return stored_pieces(plan, index, set, .Some(slot))
+        }
+    }
+    fail no_space_for(article, plan.metric)
+}
+
+fn offered_sizes(article: house.Article) -> Vec<house.Size> {
+    let usual = article.size()
+    let sizes: Vec<house.Size> = [usual]
+    if article.is_solar_array() {
+        let next = solar_size(usual, false, false)
+        while next is .Some(size) {
+            sizes.push(size)
+            next = solar_size(size, false, false)
+        }
+        return sizes
+    }
+    let .Some(range) = article.size_range() else { return sizes }
+    for share in [0.85f64, 0.7, 0.55] {
+        let size = house.Size { width: (usual.width * share).max(range.least.width).min(usual.width), depth: (usual.depth * share).max(range.least.depth).min(usual.depth) }
+        if size != sizes[sizes.len() - 1] { sizes.push(size) }
+    }
+    sizes
+}
+
+fn with_openings_of(before: house.Plan, move plan: house.Plan, id: i32) -> house.Plan {
+    let next = plan.clone()
+    for side in house.SIDES {
+        for entrance in [false, true] {
+            let o = Opening { room: id, side, entrance }
+            let place = opening_place(before, o) ?? continue
+            let now = opening_place(next, o) ?? continue
+            if (now.origin + now.start - place.origin - place.start).abs() + (now.width - place.width).abs() < house.EPSILON { continue }
+            let start = house.limit(place.origin + place.start - now.origin, 0.0, (now.travel + now.width - place.width).max(0.0))
+            let kept = OpeningPlace { origin: now.origin, start, travel: now.travel + now.width - place.width, width: place.width }
+            next = with_opening_at(next, o, kept) catch { _ => continue }
+        }
+    }
+    next
 }
 
 pub fn with_piece_edit(plan: house.Plan, id: i32, item: Option<u64>, edit: PieceEdit) -> PieceChange fails { Refusal } {
@@ -101,7 +141,7 @@ pub fn with_piece_edit(plan: house.Plan, id: i32, item: Option<u64>, edit: Piece
         let next = plan.clone()
         next.spaces[index].decor.pieces = []
         next.spaces[index].decor.setup = .Unfurnished
-        return PieceChange { plan: next }
+        return PieceChange { plan: with_openings_of(plan, next, id) }
     }
     let set = plan.fittings(room)
     let chosen = item ?? fail nothing()
@@ -109,7 +149,7 @@ pub fn with_piece_edit(plan: house.Plan, id: i32, item: Option<u64>, edit: Piece
     let piece = set.pieces[chosen]
     let wish = house.Wish { article: piece.article, turn: piece.turn, center: piece.bounds.center(), size: .Some(piece.size()), anywhere: true }
     match edit {
-        .Turn => if !set.put(chosen, house.Wish { turn: (piece.turn + 1) % 4, ..wish }) { fail no_space_for(piece.article, plan.metric) }
+        .Turn => if ![1u64, 2, 3].any({ quarter => set.put(chosen, house.Wish { turn: (piece.turn + quarter) % 4, ..wish }) }) { fail no_space_for(piece.article, plan.metric) }
         .Copy => {
             let slot = set.pieces.len()
             if slot >= house.PIECE_LIMIT { fail refused("This room is full. Remove a piece to add another.") }

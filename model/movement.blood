@@ -277,7 +277,7 @@ fn Walk.climb_by_steps(mut w: Walk, p: house.Plan, climb: Climb, elapsed: f64, b
     w.arrive(p, if up { next.upper } else { next.lower })
     w.yaw = yaw
     w.bearing = yaw
-    w.facing = .None
+    if !up { w.facing = .None }
     w.drive = drive
     true
 }

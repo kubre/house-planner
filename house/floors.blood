@@ -340,6 +340,7 @@ pub fn Plan.with_roof_terrace(p: Plan) -> RoofTerrace fails { TerraceFault } {
     next.appearance.roof = .Flat
     next.mode = .Manual
     let room = next.spaces[largest].id
+    if next.problems().concerns.len() > p.problems().concerns.len() { let _ = next.repair() }
     RoofTerrace { plan: next, room }
 }
 

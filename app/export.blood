@@ -20,18 +20,6 @@ struct ExportRow { format: str, title: str, detail: str, action: Option<Action> 
 
 fn FileKind.extension(kind: FileKind) -> str { match kind { .Document => "pdf", .Cad => "dxf", .Plan => "house", _ => "png" } }
 
-fn FileKind.saved_text(kind: FileKind) -> str {
-    match kind {
-        .Document => "PDF drawings saved to Downloads."
-        .Cad => "CAD file saved to Downloads."
-        .Presentation => "Presentation saved to Downloads."
-        .FloorPicture => "Floor image saved to Downloads."
-        .HousePicture => "3D image saved to Downloads."
-        .Photo => "Photo saved to Downloads."
-        .Plan => "Editable plan saved to Downloads. Open it from My plans."
-    }
-}
-
 fn App.file_name(app: App, kind: FileKind) -> str {
     let plan = app.design.plan
     let view = match kind {
@@ -80,7 +68,7 @@ fn App.export(mut app: App, action: ExportAction) needs { std.sys.Clock } {
 
 fn App.show_files(mut app: App) { if app.touch { app.phone.sheet = .Files } else { app.export_view.open = true } }
 
-fn App.file_saved(mut app: App, saved: bool) { if saved { app.tell(app.export_view.kind.saved_text()) } else { app.warn("Could not write the file to Downloads.") } }
+fn App.file_saved(mut app: App, saved: bool) { if saved { app.tell("Saved to Downloads: ${app.file_name(app.export_view.kind)}") } else { app.warn("Could not write the file to Downloads.") } }
 
 const FILES_TITLE: str = if house.DEMO { "In the full app" } else { "Drawings and files" }
 

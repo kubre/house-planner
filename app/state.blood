@@ -24,7 +24,11 @@ pub struct Design {
     pub focus_room: Option<i32> = .None
     pub past: Vec<Moment> = []
     pub future: Vec<Moment> = []
+    pub dimensions: Vec<Dimension> = []
 }
+
+@derive(Copy, Eq)
+pub enum Dimension { Area, Width, Depth }
 
 @derive(Copy, Eq)
 pub enum Tool {
@@ -146,6 +150,7 @@ pub struct Entry {
     pub field: Field
     pub text: str
     pub fresh: bool = true
+    pub since: f64 = 0.0
 }
 
 @derive(Eq)
@@ -245,6 +250,7 @@ pub struct App {
     pub pointer: Option<house.Point> = .None
     pub hovering: Option<Action> = .None
     pub hovering_since: f64 = 0.0
+    pub acted_at: Option<house.Point> = .None
     pub targets: Vec<Target> = []
     pub scroll: f64 = 0.0
     pub scroll_limit: f64 = 0.0

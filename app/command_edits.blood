@@ -195,7 +195,8 @@ fn Request.with_window(r: Request, plan: house.Plan, room: house.Space) -> house
             "wide" => .Wide
             "tall" => .Tall
             "high" => .High
-            _ => fail refused("A window type is casement, wide, tall or high, not $text.")
+            "glass-door" => .GlassDoor
+            _ => fail refused("A window type is casement, wide, tall, high or glass-door, not $text.")
         }
         next = with_opening_edit(next, o, .Kind(kind))?
     } else if window_of(plan, o) is .None { next = with_opening_edit(next, o, .Kind(.Casement))? }
@@ -344,6 +345,6 @@ fn new_plan(r: Request) -> house.Plan fails { Refusal } {
             if !options.has(extra) { options = options.toggled(extra) }
         }
     }
-    let home = plan.designed(options) ?? fail refused("This house does not fit on the lot. Try other numbers of rooms and floors or a larger lot. Use --empty to start with the land only.")
+    let home = (if r.option("layout") is .Some(_) { plan.designed(options) } else { plan.soundly_designed(options) }) ?? fail refused("This house does not fit on the lot. Try other numbers of rooms and floors or a larger lot. Use --empty to start with the land only.")
     house.Plan { requirements: options, ..home }
 }

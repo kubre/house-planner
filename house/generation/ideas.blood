@@ -51,14 +51,14 @@ pub fn Plan.described(p: Plan) -> HomeOptions {
 
 pub fn Plan.started(p: Plan, ground: GroundUse) -> Option<Plan> {
     let options = p.plot.starting_options(ground)
-    let home = p.designed(options)
+    let home = p.soundly_designed(options)
     if home is .None && options.garage {
         options.garage = false
-        home = p.designed(options)
+        home = p.soundly_designed(options)
     }
     while home is .None && options.bedrooms > 1 {
         options = HomeOptions { ground, bedrooms: options.bedrooms - 1 }
-        home = p.designed(options)
+        home = p.soundly_designed(options)
     }
     home
 }
@@ -68,7 +68,7 @@ pub fn Plan.first_idea(p: Plan) -> Plan {
         let ground = p.locale().usual_ground()
         return p.started(ground) ?? p.unfitted(p.plot.starting_options(ground))
     }
-    if p.mode != .Manual { return p.designed(p.requirements) ?? p.unfitted(p.requirements) }
+    if p.mode != .Manual { return p.soundly_designed(p.requirements) ?? p.unfitted(p.requirements) }
     let options = p.described()
     let rooms = p.spaces.count { s => !s.is_part() && !(s.kind is .Parking | .Garage | .Garden | .Passage | .Stairs) }
     if rooms >= 2 || p.needs_floor_controls() { return Plan { requirements: options, ..p.clone() } }
@@ -77,9 +77,9 @@ pub fn Plan.first_idea(p: Plan) -> Plan {
 }
 
 pub fn Plan.redesigned(p: Plan, site: Plan, options: HomeOptions) -> Option<Plan> {
-    if p.spaces.is_empty() || p.mode != .Manual { return site.designed(options) }
+    if p.spaces.is_empty() || p.mode != .Manual { return site.soundly_designed(options) }
     if p.plot == site.plot && p.with_ground_kept(options) is .Some(home) { return .Some(home) }
-    (Plan { plot: site.plot, appearance: site.appearance, ..p.clone() }).designed(options)
+    (Plan { plot: site.plot, appearance: site.appearance, ..p.clone() }).soundly_designed(options)
 }
 
 @derive(Copy, Eq, std.Name, std.Variants, std.arena.Ordinal)
@@ -136,8 +136,10 @@ pub fn Plan.home_layouts(p: Plan, floor: i32) -> Vec<Plan> {
             if home is .Some(found) { layouts.push(found) }
         }
     }
+    let sound = [layout == p || layout.problems().concerns.is_empty() for layout in layouts]
     let distinct: Vec<Plan> = []
     for i in 0..layouts.len() {
+        if !sound[i] && sound.contains(true) { continue }
         let twin = distinct.find_index({ known => known.same_layout(layouts[i]) })
         if twin is .Some(k) { if layouts[i] == p { distinct[k] = layouts[i].clone() } } else { distinct.push(layouts[i].clone()) }
     }

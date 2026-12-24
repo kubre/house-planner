@@ -147,15 +147,13 @@ fn Planner.follow_entry(mut p: Planner, mut w: window.Window) {
 }
 
 fn App.next_change(app: App) -> Option<f64> {
-    let tip = app.hovering_since + TIP_DELAY
-    let ends: Option<f64> = if app.message is .Some(message) { .Some(message.until) } else { .None }
-    if app.touch {
-        let held = app.waits_to_hold() ?? return ends
-        return .Some(if ends is .Some(at) { at.min(held) } else { held })
-    }
-    if app.hovering is .None || tip <= app.time { return ends }
-    .Some(if ends is .Some(at) { at.min(tip) } else { tip })
+    let next: Option<f64> = if app.message is .Some(message) { .Some(message.until) } else { .None }
+    if app.entry is .Some(entry) && !entry.fresh { next = sooner(next, entry.since + PROBLEM_DELAY, app.time) }
+    if app.touch { return if app.waits_to_hold() is .Some(held) { .Some((next ?? held).min(held)) } else { next } }
+    if app.hovering is .Some(_) { sooner(next, app.hovering_since + TIP_DELAY, app.time) } else { next }
 }
+
+fn sooner(next: Option<f64>, at: f64, now: f64) -> Option<f64> { if at <= now { next } else { .Some((next ?? at).min(at)) } }
 
 fn App.is_looking_around(app: App) -> bool {
     let drag = app.drag ?? return false

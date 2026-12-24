@@ -105,10 +105,23 @@ pub fn Plan.designed(p: Plan, options: HomeOptions) -> Option<Plan> {
         let home = rules.with_room_rules_met(site.first_design(options)?)
         home.move_to_road()
         let ruled = home.clone()
-        if !rules.follow_place(mut ruled) || !p.plot.enforces() || ruled.has_valid_projections() { return .Some(home) }
+        if !rules.follow_place(mut ruled) || !p.plot.enforces() || ruled.has_valid_projections() {
+            if !home.problems().concerns.is_empty() { let _ = home.repair() }
+            return .Some(home)
+        }
         site.plot = ruled.plot
     }
     .None
+}
+
+pub fn Plan.soundly_designed(p: Plan, options: HomeOptions) -> Option<Plan> {
+    let home = p.designed(options)
+    if home is .Some(found) && found.problems().concerns.is_empty() { return home }
+    for variant in 0..LAYOUT_COUNT {
+        if variant == options.variant { continue }
+        if p.designed(HomeOptions { variant, ..options }) is .Some(other) && other.problems().concerns.is_empty() { return .Some(other) }
+    }
+    home
 }
 
 fn Plan.first_design(p: Plan, options: HomeOptions) -> Option<Plan> {

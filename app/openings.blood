@@ -209,7 +209,7 @@ fn opening_size(plan: house.Plan, o: Opening, size: Field) -> Option<SizeLimit> 
     match size {
         .OpeningWidth => .Some(SizeLimit { now: window.width, range: house.span(LEAST_WINDOW_WIDTH, window.available) })
         .WindowHeight => .Some(SizeLimit { now: height, range: house.span(LEAST_WINDOW_HEIGHT, highest - window.sill) })
-        .WindowSill => .Some(SizeLimit { now: window.sill, range: house.span(window.least_sill, highest - height) })
+        .WindowSill if !window.reaches_floor() => .Some(SizeLimit { now: window.sill, range: house.span(window.least_sill, highest - height) })
         _ => .None
     }
 }
@@ -232,7 +232,7 @@ pub fn with_opening_size(plan: house.Plan, o: Opening, size: Field, feet: f64) -
     let millimetres = (feet * 304.8).round().to_i32()
     if size == .OpeningWidth { return with_window(plan, o, house.WindowChoice { width_mm: millimetres, ..choice }) }
     let window = window_of(plan, o) ?? fail nothing()
-    let sill = if size == .WindowSill { millimetres } else { (window.sill * 304.8).round().to_i32() }
+    let sill = if window.reaches_floor() { 0 } else if size == .WindowSill { millimetres } else { (window.sill * 304.8).round().to_i32() }
     let height = if size == .WindowHeight { millimetres } else { ((window.head - window.sill) * 304.8).round().to_i32() }
     with_window(plan, o, house.WindowChoice { sill_mm: sill, height_mm: height, ..choice })
 }

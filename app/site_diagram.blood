@@ -273,5 +273,5 @@ fn Ui.draw_inside_size(mut ui: Ui, plan: house.Plan, inner: house.Rect) {
     ui.words(plan.name, x, y - size * 1.03, Words { exact: true, size: size * 0.76, bold: true, align: 0.5, fit })
     ui.words(house.area_text(plot.buildable_area(), plan.metric), x, y, Words { size, bold: true, align: 0.5, fit })
     if sizes { ui.words("${house.site_length(plot.envelope().w, plan.metric)} × ${house.site_length(plot.envelope().h, plan.metric)}", x, y + size * 0.94, Words { size: (size * 0.6).max(11.0), bold: true, align: 0.5, fit }) }
-    ui.words(if plot.has_estimates() { "Estimated outline" } else { "Inside setbacks" }, x, y + size * (if sizes { 1.86 } else { 1.15 }), Words { size: (size * 0.56).max(10.0), color: MUTED, align: 0.5, fit })
+    ui.words(if plot.has_estimates() { "Estimated outline" } else { "You can build here" }, x, y + size * (if sizes { 1.86 } else { 1.15 }), Words { size: (size * 0.56).max(10.0), color: MUTED, align: 0.5, fit })
 }

@@ -3,7 +3,7 @@ namespace app
 fn plan_summary(plan: house.Plan) -> str {
     let beds = plan.count_of(.Bedroom)
     let baths = plan.count_of(.Bath)
-    "${plot_area_text(plan)}   ·   ${floors_text(plan.floors)}   ·   $beds ${if beds == 1 { "bedroom" } else { "bedrooms" }}   ·   $baths ${if baths == 1 { "bath" } else { "baths" }}"
+    "${plot_area_text(plan)}   ·   ${storeys_text(plan)}   ·   $beds ${if beds == 1 { "bedroom" } else { "bedrooms" }}   ·   $baths ${if baths == 1 { "bath" } else { "baths" }}"
 }
 
 fn Ui.compared_floor(mut ui: Ui, plan: house.Plan, floor: i32, frame: house.Rect, scale: f64) {

@@ -123,7 +123,7 @@ fn Renderer.has_exposure(mut r: Renderer) -> bool needs { std.tasks.Tasks } {
     }
     let sent: Option<Exposure> = if r.live && r.duty.look is .Some(look) { look.exposure } else { .None }
     let e = sent ?? r.duty.exposure ?? return false
-    if !r.live && r.duty.exposed != .Some(round) { return false }
+    if (!r.live || sent is .None) && r.duty.exposed != .Some(round) { return false }
     r.film.exposure = e.gain
     r.film.balance = vec3(e.red, e.green, e.blue)
     true

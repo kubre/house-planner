@@ -64,7 +64,7 @@ pub fn Plan.misfit(p: Plan, room: Space) -> Option<Misfit> {
         _ => ()
     }
     if !room.decor.pieces.is_empty() && !p.furniture_fits(room) { return .Some(.Pieces) }
-    if p.mode == .FitToLand && room.kind is .Kitchen | .Bath | .Bedroom | .Dining | .Hall | .Office && p.fittings(room).pieces.is_empty() {
+    if (room.kind is .Kitchen | .Bath || (p.mode == .FitToLand && room.kind is .Bedroom | .Dining | .Hall | .Office)) && p.fittings(room).pieces.is_empty() {
         return .Some(.Room)
     }
     if room.decor.setup != .Automatic {

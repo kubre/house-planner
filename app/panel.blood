@@ -36,6 +36,7 @@ fn App.footer(app: App) -> Footer {
     if app.offers_example() { return .Example { height: app.example_height() } }
     if app.page == .Rooms {
         if choosing { return .Next { title: "Cancel", action: .Dismiss } }
+        if app.design.plan.spaces.is_empty() && !app.design.plan.plot.is_flat() && !house.DEMO { return .Ideas { title: "Add a living room", action: .Room(.Add(.Hall)) } }
         return if app.design.selected is .None && !app.edits_floors() { .Progress } else { .Empty }
     }
     let flat = app.design.plan.plot.is_flat()

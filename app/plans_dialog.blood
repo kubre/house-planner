@@ -6,13 +6,13 @@ fn Shelf.page_turns(shelf: Shelf) -> (str, str) { if shelf == .Examples { ("Back
 
 fn Shelf.title(shelf: Shelf) -> str { match shelf { .Saved => "My plans", .Examples => "Examples", .History => "History" } }
 
-fn Shelf.none_yet(shelf: Shelf) -> str { if shelf == .History { "No earlier edits" } else { "No saved versions yet" } }
+fn Shelf.none_yet(shelf: Shelf) -> str { if shelf == .History { "No earlier edits" } else { "Your open plan saves by itself" } }
 
 fn plot_area_text(plan: house.Plan) -> str { "${house.number_text(plan.plot.area * plan.unit() * plan.unit(), 3)} ${area_unit(plan.metric)}" }
 
 fn shelf_size(plan: house.Plan) -> str {
     if plan.spaces.is_empty() { return plot_area_text(plan) }
-    if plan.plot.is_flat() { "Apartment" } else { floors_text(plan.floors) }
+    if plan.plot.is_flat() { "Apartment" } else { storeys_text(plan) }
 }
 
 fn plans_action(action: PlansAction) -> Action { .Homes(.Plans(action)) }
@@ -58,7 +58,7 @@ fn App.draw_plans_header(app: App, mut ui: Ui, r: house.Rect) {
     ui.words("Plan name", r.x + 28.0, r.y + 80.0, Words { bold: true })
     app.field(mut ui, house.rect(r.x + 116.0, r.y + 62.0, 251.0, 35.0), .PlanName, app.design.plan.name)
     let lost = app.draft == .Unavailable
-    let note = match shelf { .History => "Restore an earlier edit", .Examples => "Open an example", .Saved => if lost { "Draft not saved" } else { "Draft on this device" } }
+    let note = match shelf { .History => "Restore an earlier edit", .Examples => "Open an example", .Saved => if lost { "Not saved" } else { "Saved on this device" } }
     ui.words(note, r.right() - 28.0, r.y + 80.0, Words { color: if lost { WARNING } else { MUTED }, align: 1.0, fit: 350.0 })
 }
 

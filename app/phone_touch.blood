@@ -181,6 +181,10 @@ fn App.begin_room_slide(mut app: App, at: house.Point) {
         if touch_grip(r, at) is .Some(grip) { return app.begin(.ResizeRoom(grip), at) }
         if r.contains(at) { return app.begin(.MoveRoom, at) }
     }
+    if app.design.camera == (Camera {}) && app.room_at(at) is .Some(id) {
+        app.pick_room(id)
+        if app.design.selected == .Some(id) { return app.begin(.MoveRoom, at) }
+    }
     app.begin_pan(at)
 }
 

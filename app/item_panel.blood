@@ -40,12 +40,16 @@ fn App.item_page(app: App, mut ui: Ui, mut c: Column, room: house.Space, sizing:
     ui.words(item_size(piece.size(), plan.metric), head.x, head.y + 32.0, Words { size: 12.9, color: MUTED, bold: true, fit: w })
     if adjustable { ui.button(house.rect(head.right() - 140.0, head.y, 72.0, head.h), .Interior(.Show(.Item { sizing: !sizing })), Button { title: if sizing { "Back" } else { "Size" }, active: sizing }) }
     ui.button(house.rect(head.right() - 62.0, head.y, 62.0, head.h), .Interior(.Show(.Layout)), Button { title: "Done", look: .Solid })
-    let picture = c.take(136.0, 13.0)
-    ui.fill(picture, BACKGROUND, 3.0)
-    ui.draw_article(house.rect(picture.x + 13.0, picture.y + 9.0, picture.w - 26.0, 118.0), article, piece.size(), room.decor.palette, piece.colour)
-    if sizing && adjustable { app.item_sizes(mut ui, mut c, piece) } else {
+    if !sizing {
         ui.pair(c.take(42.0, 6.0), .Interior(.Piece(.Turn)), Button { title: "Turn", icon: .Some(.Rotate) }, .Interior(.Furnish { swap: true }), Button { title: "Swap", icon: .Some(.Rotate) })
         ui.pair(c.take(42.0, 12.0), .Interior(.Piece(.Copy)), Button { title: "Copy", icon: .Some(.Copy) }, .Interior(.Piece(.Remove)), Button { title: "Remove", icon: .Some(.Trash) })
+    }
+    if !app.touch {
+        let picture = c.take(136.0, 13.0)
+        ui.fill(picture, BACKGROUND, 3.0)
+        ui.draw_article(house.rect(picture.x + 13.0, picture.y + 9.0, picture.w - 26.0, 118.0), article, piece.size(), room.decor.palette, piece.colour)
+    }
+    if sizing && adjustable { app.item_sizes(mut ui, mut c, piece) } else {
         ui.item_colours(mut c, piece, palette)
         ui.pair(c.take(42.0, 8.0), .Interior(.Piece(.Colour(.None))), Button { title: "Match room", active: piece.colour is .None }, .Interior(.Furnish { swap: false }), Button { title: "Add item", icon: .Some(.Add) })
         ui.line_of(mut c, if app.interior_view.look != .Plan { "Drag a piece to move it. Drag the floor to turn." } else if adjustable { "Drag a corner to resize the item." } else { "Gaps stop at the nearest object or wall." }, MUTED, false)

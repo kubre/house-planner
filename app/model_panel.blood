@@ -121,7 +121,7 @@ fn App.model_page(app: App, mut ui: Ui, mut c: Column) {
         app.model_heading(mut ui, mut c, "Lot in 3D", "")
         return app.draw_plot_summary(mut ui, mut c)
     } else {
-        app.model_heading(mut ui, mut c, "3D view", "$land of land    ·    ${plan.floors} ${if plan.floors > 1 { "floors" } else { "floor" }}")
+        app.model_heading(mut ui, mut c, "3D view", "$land of land    ·    ${storeys_text(plan)}")
         app.floor_buttons(mut ui, mut c)
     }
     c.skip(6.0)

@@ -186,6 +186,21 @@ fn Plan.open_flight_sides(p: Plan, stairs: Space, mut walls: [Wall; 4]) {
     }
 }
 
+const THRESHOLD: f64 = 0.07
+
+pub fn Plan.glass_doors(p: Plan, room: Space) -> Vec<Door> {
+    let found: Vec<Door> = []
+    if room.floor > 0 || !room.decor.walls.any({ w => w.window.kind == .GlassDoor }) { return found }
+    let walls = p.windows(room)
+    for side in SIDES {
+        if room.decor.walls[side.index()].window.kind != .GlassDoor { continue }
+        let .Some(w) = walls[side.index()].window else { continue }
+        if !w.reaches_floor() { continue }
+        found.push(Door { center: room.bounds.placed(rect(w.start, 0.0, w.width, 0.0), side.index()).center(), width: w.width, upright: side.upright(), side })
+    }
+    found
+}
+
 fn Kind.usual_window(kind: Kind) -> WindowType {
     match kind { .Bath | .Utility | .Garage => .High, .Hall | .Dining => .Wide, .Stairs | .Passage => .Tall, _ => .Casement }
 }
@@ -261,7 +276,8 @@ fn Space.fit_window(room: Space, mut wall: Wall, side: Side, set: Fittings, abov
     if available < mm(450.0) { return }
     wall.window_space = available.min(mm(6000.0))
     if kind == .SolidWall { return }
-    let usual = mm(match kind { .High => 900.0, .Tall => 1200.0, .Wide => 2400.0, _ => 1500.0 })
+    let is_door = kind == .GlassDoor && room.floor == 0 && !behind.counter && !behind.headboard && !behind.screen
+    let usual = mm(match kind { .High => 900.0, .Tall => 1200.0, .Wide => 2400.0, .GlassDoor => 1800.0, _ => 1500.0 })
     let wanted = if choice.width_mm != 0 { mm(choice.width_mm.to_f64()) }
         else if choice.kind == .Automatic { usual.min((available * 0.74).max(mm(450.0))) } else { usual }
     let width = limit(wanted, mm(450.0), wall.window_space)
@@ -275,7 +291,7 @@ fn Space.fit_window(room: Space, mut wall: Wall, side: Side, set: Fittings, abov
     })
     let usual_sill: f64 = match kind { .High => 1800.0, .Tall => 450.0, _ => 900.0 }
     let highest = highest_window_head(storey)
-    let sill = least_sill.max(mm(if choice.sill_mm != 0 { choice.sill_mm.to_f64() } else { usual_sill })).min(highest - mm(300.0))
+    let sill = if is_door { THRESHOLD } else { least_sill.max(mm(if choice.sill_mm != 0 { choice.sill_mm.to_f64() } else { usual_sill })).min(highest - mm(300.0)) }
     wall.window = .Some(Window {
         start: place.start + WINDOW_MARGIN + (if mirrored { travel - offset } else { offset })
         width
@@ -290,6 +306,8 @@ fn Space.fit_window(room: Space, mut wall: Wall, side: Side, set: Fittings, abov
         frosted: room.kind == .Bath
     })
 }
+
+pub fn Window.reaches_floor(w: Window) -> bool { w.sill <= THRESHOLD }
 
 pub fn Space.fit_windows(room: Space, mut walls: [Wall; 4], set: Fittings, storey: f64) {
     for side in SIDES { room.fit_window(mut walls[side.index()], side, set, false, storey) }

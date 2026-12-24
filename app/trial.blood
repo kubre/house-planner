@@ -35,7 +35,7 @@ fn App.refresh_trial(mut app: App) {
         app.hovering = action
         app.hovering_since = app.time
     }
-    let wanted: Option<Action> = if app.is_idle() && target is .Some(t) && app.previews(t.action) { .Some(t.action) } else { .None }
+    let wanted: Option<Action> = if app.is_idle() && app.pointer != app.acted_at && target is .Some(t) && app.previews(t.action) { .Some(t.action) } else { .None }
     let .Some(action) = wanted else {
         app.trial = .None
         return
@@ -79,12 +79,12 @@ fn App.trial_hint(app: App, trial: Trial) -> Hint {
     let text = match trial.action {
         .Room(.Resize { .. }) => app.resize_hint(outcome)
         .Room(.StairSpot(_)) => "Click to move stairs on linked floors."
-        .Floor(.OtherLayout(_)) => "Click to use this layout. You can undo it."
-        .Floor(_) => "Click to use this floor. You can undo it."
+        .Floor(.OtherLayout(_)) => "Preview   ·   Click to use this layout"
+        .Floor(_) => "Preview   ·   Click to use this layout"
         _ => {
-            if outcome.moves_rooms(plan) { "Adding this will resize existing rooms." }
-            else if outcome.plan.spaces.len() > plan.spaces.len() + 1 { "Preview   ·   Stairs will connect to the floor below." }
-            else if outcome.plan.space(outcome.added ?? 0) is .Some(room) { "${room.title(outcome.plan.wording())}   ${house.short_length(room.bounds.w, plan.metric)} × ${house.short_length(room.bounds.h, plan.metric)}" }
+            if outcome.moves_rooms(plan) { "Preview   ·   Other rooms change size" }
+            else if outcome.plan.spaces.len() > plan.spaces.len() + 1 { "Preview   ·   Stairs connect to the floor below" }
+            else if outcome.plan.space(outcome.added ?? 0) is .Some(room) { "Preview   ·   ${room.title(outcome.plan.wording())}   ${house.short_length(room.bounds.w, plan.metric)} × ${house.short_length(room.bounds.h, plan.metric)}" }
             else { "" }
         }
     }

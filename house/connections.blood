@@ -103,9 +103,13 @@ pub fn Rect.divided(r: Rect, across: bool) -> Halves {
 }
 
 pub fn Plan.divide_space(mut p: Plan, i: u64, across: bool, kind: Kind) -> Option<i32> {
-    if i >= p.spaces.len() || p.links.len() >= LINK_LIMIT || p.spaces[i].kind == .Stairs { return .None }
+    if i >= p.spaces.len() || p.spaces[i].kind == .Stairs { return .None }
+    p.give_part(i, p.spaces[i].bounds.divided(across), kind)
+}
+
+pub fn Plan.give_part(mut p: Plan, i: u64, halves: Halves, kind: Kind) -> Option<i32> {
+    if p.links.len() >= LINK_LIMIT { return .None }
     let old = p.spaces[i].bounds
-    let halves = old.divided(across)
     let first = p.spaces[i].id
     p.spaces[i].bounds = halves.first
     let .Some(id) = p.add_space(p.spaces[i].floor, kind, halves.second) else {

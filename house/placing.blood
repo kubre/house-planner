@@ -2,9 +2,9 @@ namespace house
 
 fn Plan.snap_step(p: Plan) -> f64 { if p.metric { 0.1 / METRES_PER_FOOT } else { 0.5 } }
 
-fn Plan.footprint_at(p: Plan, floor: i32, at: Point, size: Size, width_first: bool) -> Option<Rect> {
+fn Plan.footprint_at(p: Plan, floor: i32, kind: Kind, at: Point, size: Size, width_first: bool) -> Option<Rect> {
     let plot = p.plot
-    let zone = plot.placement_zone()
+    let zone: Zone = if kind == .Parking && floor == 0 && !plot.placement_bounds().contains(at) { .Land } else { plot.placement_zone() }
     let frame = plot.frame(zone)
     if !frame.contains(at) { return .None }
     let across = frame.across()
@@ -52,7 +52,7 @@ fn Plan.footprint_at(p: Plan, floor: i32, at: Point, size: Size, width_first: bo
             r.y = limit(snapped(at.y - r.h / 2.0, p.snap_step()), along.start, along.end - r.h)
         }
     }
-    if r.inset(-EPSILON).contains(at) && p.fits(floor, r) { .Some(r) } else { .None }
+    if r.inset(-EPSILON).contains(at) && p.fits(floor, r, 0, kind) { .Some(r) } else { .None }
 }
 
 fn Plan.footprint(p: Plan, floor: i32, template: RoomTemplate, at: Point) -> Option<Rect> {
@@ -62,7 +62,7 @@ fn Plan.footprint(p: Plan, floor: i32, template: RoomTemplate, at: Point) -> Opt
     for turned in [false, true] {
         if turned && !car { break }
         for width_first in [false, true] {
-            if p.footprint_at(floor, at, if turned { size.turned(1) } else { size }, width_first) is .Some(r) {
+            if p.footprint_at(floor, template.kind(), at, if turned { size.turned(1) } else { size }, width_first) is .Some(r) {
                 let better = match best {
                     .None => true
                     .Some(b) => if car && b.fits_car() != r.fits_car() { r.fits_car() } else { r.area() > b.area() }
@@ -192,7 +192,7 @@ fn Plan.consider(p: Plan, mut search: RoomSearch, at: Point) {
     if search.indoor { score += p.doorway_preference(search.floor, search.kind, r) }
     if search.kind.misfit(r) is .Some(_) { score -= 5.0 }
     if search.path is .Some(path) && r.overlaps(path) { score -= 6.0 }
-    if search.kind == .Garage && p.driveway(Space { kind: .Garage, floor: search.floor, bounds: r }) is .None { score -= 6.0 }
+    if (search.kind == .Garage || (search.kind == .Parking && !p.plot.within_setbacks(r))) && p.driveway(Space { kind: search.kind, floor: search.floor, bounds: r }) is .None { score -= 6.0 }
     if search.floor == 0 && search.kind is .Hall | .Parking | .Garage && touches(r.bottom(), site.bottom()) { score += 1.0 }
     if score > search.best {
         search.best = score
@@ -232,6 +232,12 @@ fn Plan.room_position(p: Plan, floor: i32, template: RoomTemplate) -> Option<Rec
             p.consider(mut search, point(e.x + e.w * column.to_f64() / 6.0, e.y + e.h * row.to_f64() / 6.0))
         } }
     }
+    if kind == .Parking && floor == 0 && !(search.chosen is .Some(r) && r.fits_car()) {
+        for row in 0i32..9 { for column in 0i32..9 {
+            p.consider(mut search, point(p.plot.width * column.to_f64() / 8.0, p.plot.depth() * row.to_f64() / 8.0))
+        } }
+        if search.chosen is .Some(r) && !(r.fits_car() && p.driveway(Space { kind, floor, bounds: r }) is .Some(_)) { return .None }
+    }
     let found = search.chosen?
     .Some(if floor == 0 && !indoor { p.leave_stair_space(kind, found) } else { found })
 }
@@ -262,13 +268,51 @@ fn Plan.best_split(p: Plan, floor: i32, kind: Kind) -> Option<Split> {
     found
 }
 
+@derive(Copy)
+priv struct Carving { index: u64, halves: Halves, share: f64 }
+
+fn Plan.with_carved_room(p: Plan, floor: i32, template: RoomTemplate, most: u64) -> Option<Plan> {
+    let kind = template.kind()
+    let size = template.size()
+    let least = kind.least_size()
+    let found: Vec<Carving> = []
+    for i in 0..p.spaces.len() {
+        let room = p.spaces[i]
+        if room.floor != floor || !(room.kind is .Hall | .Kitchen | .Bedroom | .Dining | .Office | .Gym | .Utility | .Passage) || p.room_parts(room).len() > 1 { continue }
+        if room.kind == .Kitchen && kind == .Bath { continue }
+        for side in SIDES { for halved in [false, true] {
+            let across = side is .Back | .Front
+            let wall = if across { room.bounds.w } else { room.bounds.h }
+            let whole = if across { room.bounds.h } else { room.bounds.w }
+            let depth = if halved { whole * 0.5 } else { (size.width * size.depth / wall).max(if wall >= least.depth { least.width } else { least.depth }) }
+            if (!halved && depth > whole * 0.45) || wall > depth * 3.0 { continue }
+            let first = room.bounds.trimmed(side, depth)
+            let second = room.bounds.trimmed(side.across(), whole - depth)
+            if room.kind.misfit(first) is .Some(_) || kind.misfit(second) is .Some(_) { continue }
+            found.push(Carving { index: i, halves: Halves { first, second }, share: depth / whole })
+        } }
+    }
+    while found.len() > 0 {
+        let best: u64 = 0
+        for k in 1..found.len() { if found[k].share < found[best].share { best = k } }
+        let carving = found.swap_remove(best) ?? return .None
+        let next = p.clone()
+        let .Some(id) = next.give_part(carving.index, carving.halves, kind) else { continue }
+        next.update_connections()
+        next.turn_furniture(floor, id)
+        next.turn_furniture(floor, p.spaces[carving.index].id)
+        if next.problems().concerns.len() <= most { return .Some(next) }
+    }
+    .None
+}
+
 fn Plan.place_room(mut p: Plan, floor: i32, template: RoomTemplate, at: Option<Point>) -> Option<i32> {
     let kind = template.kind()
     if p.spaces.len() >= SPACE_LIMIT || floor < 0 || floor >= p.floors { return .None }
     if at is .Some(cursor) {
         let r = p.place_at(floor, template, cursor)?
         let id = p.add_space(floor, kind, r)?
-        p.connect_nearest(id)
+        if kind != .Parking || p.plot.within_setbacks(r) { p.connect_nearest(id) }
         return .Some(id)
     }
     let size = template.size()
@@ -278,14 +322,24 @@ fn Plan.place_room(mut p: Plan, floor: i32, template: RoomTemplate, at: Option<P
         let settled = !cramped && chosen is .Some(r) && p.doorway_preference(floor, kind, r) != 0.0
             && !(floor == 0 && p.entry_path() is .Some(path) && r.overlaps(path))
         let id = p.next_id
-        if !settled && p.with_rooms(floor, [kind]) is .Some(next) {
-            p = next
-            return .Some(id)
+        let furnished_floor = kind.is_enclosed() && p.spaces.count({ s => s.floor == floor && s.is_enclosed() }) >= 4
+        if !settled {
+            let count = p.problems().concerns.len()
+            if furnished_floor && p.with_carved_room(floor, template, count) is .Some(next) {
+                p = next
+                return .Some(id)
+            }
+            if p.with_rooms(floor, [kind]) is .Some(next) && next.problems().concerns.len() <= count {
+                p = next
+                return .Some(id)
+            }
+            if furnished_floor && cramped { return .None }
         }
     }
     if cramped && kind != .Garage && p.best_split(floor, kind) is .Some(split) { return p.divide_space(split.index, split.across, kind) }
-    let id = p.add_space(floor, kind, chosen?)?
-    p.connect_nearest(id)
+    let place = chosen?
+    let id = p.add_space(floor, kind, place)?
+    if kind != .Parking || p.plot.within_setbacks(place) { p.connect_nearest(id) }
     .Some(id)
 }
 

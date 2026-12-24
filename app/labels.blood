@@ -27,7 +27,8 @@ pub fn App.draw_plot_sizes(app: App, mut ui: Ui, view: View) {
     let plot = plan.plot
     let bounds = view.rect(plot.land())
     let live = app.tool == .Select && app.question is .None
-    if plot.meets(.Back, .OpenLand) && !plot.is_marked(.Back) && !plot.is_short(.Back) {
+    let covered = app.touch && app.has_floor_button() && bounds.y < view.area.y + 82.0
+    if !covered && plot.meets(.Back, .OpenLand) && !plot.is_marked(.Back) && !plot.is_short(.Back) {
         let area = ui.dimension(house.point(bounds.x, bounds.y - 27.0), bounds.w, false, house.length_text(plot.width, plan.metric))
         if live { ui.target(area, .Land(.PickEdge(.Width))) }
     }

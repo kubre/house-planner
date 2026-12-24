@@ -17,7 +17,7 @@ fn App.draw_dock(mut app: App, mut ui: Ui, layout: PhoneLayout, dock: Dock) {
         .Measure => app.measure_dock(mut ui, r)
         .Sheets => app.sheets_dock(mut ui, mut c)
         .Kinds => app.kinds_dock(mut ui, page)
-        .Shape | .Limits => app.settings_dock(mut ui, page, if dock == .Shape { "Land size and shape" } else { "Rules and spaces" })
+        .Shape | .Limits => app.settings_dock(mut ui, page, if dock == .Shape { "Land size and shape" } else { "All rules" })
         .Layouts => app.layouts_dock(mut ui, page)
         .Door => app.door_dock(mut ui, page)
         .Balcony => app.phone_page(mut ui, page, PHONE_PAGE, { a, mut u, mut col => a.rooms_page(mut u, mut col) })
@@ -47,6 +47,12 @@ fn App.review_page(app: App, mut ui: Ui, mut c: Column) {
     for i in 0..count { app.concern_row(mut ui, mut c, i, open == .Some(i)) }
 }
 
+fn App.land_dock_height(app: App) -> f64 {
+    let plot = app.design.plan.plot
+    let choice: f64 = if app.design.plan.spaces.is_empty() && app.idea is .None { 48.0 } else { 0.0 }
+    if plot.is_flat() { PHONE_DOCK + choice } else if app.page != .Rules { 242.0 + choice } else if rules.house_forms(plot).is_empty() { 232.0 } else { 284.0 }
+}
+
 fn App.land_dock(app: App, mut ui: Ui, mut c: Column) {
     let plan = app.design.plan
     let plot = plan.plot
@@ -62,17 +68,19 @@ fn App.land_dock(app: App, mut ui: Ui, mut c: Column) {
         ])
     }
     if ruling {
+        ui.place_button(c.take(48.0, 8.0), app.rules_title())
+        let forms = rules.house_forms(plot)
+        if !forms.is_empty() { ui.segments(c.take(44.0, 8.0), [Choice { title: rules.house_form_name(form), action: .Land(.Form(form)), active: plot.form == form } for form in forms]) }
         ui.segments(c.take(44.0, 8.0), [Choice { title: mode_name(mode), action: .Land(.Mode(mode)), active: plot.setback_mode == mode } for mode in house.SetbackMode.values()])
-        let row = c.take(54.0)
-        let cells = cells_for(row, [ui.words_width(title, 15.0, false) + 26.0 for title in [app.rules_title(), "Limits"]], 8.0)
-        ui.phone_button(cells[0], .Open(.Places), Button { title: app.rules_title(), icon: .Some(.Land) })
-        return ui.phone_button(cells[1], phone(.Open(.Limits)), Button { title: "Limits", icon: .Some(.Margin) })
+        return ui.phone_button(c.take(46.0), phone(.Open(.Limits)), Button { title: "Gaps, height and all rules", icon: .Some(.Margin) })
     }
+    if !flat { ui.place_button(c.take(48.0, 8.0), app.rules_button_title()) }
+    app.home_kind_choice(mut ui, mut c, 40.0)
     let sizes = c.take(52.0, 8.0)
     ui.phone_stepper(sizes.cell(0, 2, 8.0), "Width", house.short_length(plot.width, metric), .Width, .Land(.Width((plot.width - step).max(3.0))), .Land(.Width(plot.width + step)))
     ui.phone_stepper(sizes.cell(1, 2, 8.0), "Depth", house.short_length(plot.depth(), metric), .Depth, .Land(.Depth((plot.depth() - step).max(3.0))), .Land(.Depth(plot.depth() + step)))
     let row = c.take(48.0, 8.0)
-    ui.phone_button(row.cell(0, 2, 8.0), .Type(.Area), Button { title: exact_area(plot.area, metric, 0) })
+    ui.phone_button(row.cell(0, 2, 8.0), .Type(.Area), Button { title: "Area  ${exact_area(plot.area, metric, 0)}" })
     ui.phone_button(row.cell(1, 2, 8.0), phone(.Open(.Shape)), Button { title: if flat { "Shape, sides" } else { "Shape" }, icon: .Some(.Plot) })
     if flat { ui.words("Drag an edge of the apartment to change its size.", c.x + c.w * 0.5, c.y + 16.0, Words { size: 13.5, color: MUTED, align: 0.5, fit: c.w }) }
 }
@@ -95,10 +103,11 @@ fn App.rooms_dock(app: App, mut ui: Ui, mut c: Column) {
     let empty = !app.design.has_rooms(app.design.floor)
     let next = goals.find_index({ goal => !goal.done })
     let head = c.take(22.0, 6.0)
-    ui.words(if empty { "Add rooms, or start from a ready layout." } else { "Tap a room to change it." }, head.x + 2.0, head.mid_y(), Words { size: 14.0, color: MUTED, bold: true, fit: head.w - 70.0 })
-    ui.words("${app.derived.steps_done()} of ${goals.len()}", head.right() - 2.0, head.mid_y(), Words { size: 14.0, color: ACCENT, bold: true, align: 1.0 })
+    ui.words(if empty { "Add rooms, or start from a ready layout." } else { "Tap a room to change it." }, head.x + 2.0, head.mid_y(), Words { size: 14.0, color: MUTED, bold: true, fit: head.w - 96.0 })
+    if next is .Some(_) { ui.words("${app.derived.steps_done()} of ${goals.len()} done", head.right() - 2.0, head.mid_y(), Words { size: 14.0, color: ACCENT, bold: true, align: 1.0 }) }
     let row = c.take(48.0, 10.0)
-    if next is .Some(i) { ui.phone_button(row, goals[i].action, Button { title: "Next: ${goals[i].text}", icon: .Some(.Arrow), look: .Solid }) }
+    if app.design.plan.spaces.is_empty() && !flat { ui.phone_button(row, .Open(.Ideas), Button { title: "Choose a ready house", icon: .Some(.Home), look: .Solid }) }
+    else if next is .Some(i) { ui.phone_button(row, goals[i].action, Button { title: "Next: ${goals[i].text}", icon: .Some(.Arrow), look: .Solid }) }
     else { ui.phone_button(row, .Open(.Walk), Button { title: if flat { "Walk through your apartment" } else { "Walk through your home" }, icon: .Some(.Eye), look: .Solid }) }
     let tiles: Vec<PhoneTile> = [
         PhoneTile { title: "Add", icon: .Add, action: phone(.Open(.Add)) }

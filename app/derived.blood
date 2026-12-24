@@ -35,7 +35,7 @@ fn goals(plan: house.Plan, review: house.Review, checks: [rules.Check]) -> Vec<G
     let blocked = review.concerns.any({ c => c is .NoEntrance { .. } | .NoStairs { .. } })
     let closed = review.concerns.any({ c => c is .NoDoor { .. } })
     let outside = review.concerns.any({ c => c is .ShortSetback { .. } | .OutsideSetback { .. } | .OverLimit | .BrokenRule { .. } }) || checks.any({ check => check.is_broken() })
-    let tight = review.concerns.any({ c => c is .TooSmall { .. } | .NoDriveway { .. } | .MisplacedLanding { .. } | .ShortTread { .. } | .BlockedDoor { .. } })
+    let tight = review.concerns.any({ c => c is .TooSmall { .. } | .NoDriveway { .. } | .MisplacedLanding { .. } | .ShortTread { .. } | .BlockedDoor { .. } | .ShutPiece { .. } })
     let check: Action = .Review(.Open(.None))
     let steps = [
         Goal { done: has[0], text: "Add a living room", action: .Room(.Add(.Hall)) }
@@ -57,7 +57,7 @@ fn App.floor_choices(app: App) -> Vec<FloorChoice> {
     let floor = app.design.floor
     let choices: Vec<FloorChoice> = []
     if plan.plot.is_flat() {
-        for idea in FLAT_ORDER { if plan.with_flat_replaced(idea) is .Some(next) { choices.push(FloorChoice { action: .FlatLayout(idea), title: idea.name(), plan: next }) } }
+        for idea in FLAT_ORDER { if plan.with_flat_replaced(idea) is .Some(next) { choices.push(FloorChoice { action: .FlatLayout(idea), title: idea.label(plan.wording()), plan: next }) } }
         return choices
     }
     for idea in FLOOR_ORDER {
@@ -70,6 +70,17 @@ fn App.floor_choices(app: App) -> Vec<FloorChoice> {
 pub fn App.shows_floor_choices(app: App) -> bool {
     if app.page != .Rooms || app.design.selected is .Some(_) || !(app.tool is .Select | .Pan | .AddRoom) || app.shows_home_layouts() { return false }
     app.design.plan.roof_floor() != .Some(app.design.floor) && (app.edits_floors() || !app.design.has_rooms(app.design.floor))
+}
+
+fn App.squeezed_room(app: App, review: house.Review) -> Option<str> {
+    if app.idea is .Some(_) || app.message is .Some(_) { return .None }
+    let .Some(before) = app.derived.plan else { return .None }
+    for concern in review.concerns {
+        let .TooSmall { room, .. } = concern else { continue }
+        if app.design.selected == .Some(room) || app.derived.review.concerns.any({ known => known.matches(concern) }) { continue }
+        if before.space(room) is .Some(old) && app.design.plan.space(room) is .Some(now) && now.kind == old.kind && now.bounds.area() < old.bounds.area() { return .Some(app.design.plan.explain_concern(concern)) }
+    }
+    .None
 }
 
 pub fn App.prepare(mut app: App) {
@@ -86,6 +97,7 @@ pub fn App.prepare(mut app: App) {
         let review = app.design.plan.problems()
         let checks = rules.rule_checks(app.design.plan)
         app.derived.goals = goals(app.design.plan, review, checks)
+        if app.squeezed_room(review) is .Some(text) { app.warn("$text Undo goes back.") }
         app.derived.review = review
         app.derived.checks = checks
         let total = app.derived.goals.len()

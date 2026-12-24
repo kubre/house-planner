@@ -99,6 +99,7 @@ pub fn LightPicture.show(mut p: LightPicture, plan: house.Plan, view: PictureVie
         p.drawn = false
         let built = view.picture.build(plan, view.camera)
         p.renderer.place(move built.scene)
+        if unwanted { p.renderer.adapt_at_once() }
         p.pose = .None
         p.mark = .None
         p.modelled = .Some(Modelled { plan: plan.clone(), model: move built.model })
@@ -208,7 +209,11 @@ fn Ui.draw_shown(mut ui: Ui, p: ShownPicture, view: PictureView, opacity: f64 = 
     ui.canvas.restore()
 }
 
-pub fn Ui.draw_light(mut ui: Ui, p: LightPicture, view: PictureView) { if p.is_ready(view) { ui.draw_shown(p.shown, view) } }
+pub fn Ui.draw_light(mut ui: Ui, p: LightPicture, view: PictureView) {
+    if p.is_ready(view) { return ui.draw_shown(p.shown, view) }
+    if view.picture.scope is .Above { .. } { return }
+    ui.words("Loading 3D…", view.area.mid_x(), view.area.mid_y(), Words { size: 16.0, color: MUTED, bold: true, align: 0.5 })
+}
 
 fn Ui.draw_latest(mut ui: Ui, p: LightPicture, view: PictureView) { if p.is_ready(view) || (p.shown.image.width > 0 && !(p.shown.scope is .Above { .. })) { ui.draw_shown(p.shown, view) } }
 

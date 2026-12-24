@@ -68,7 +68,7 @@ pub fn App.type_into(mut app: App, field: Field) {
         .RulesName => "My rules"
         .Furniture => app.interior_view.query.clone()
         .Site(.Time) => clock_text(app.design.plan.plot.sun.minutes)
-        _ => house.number_text(app.value(field), 4)
+        _ => if field.takes_length() && !app.design.plan.metric { house.length_text(app.value(field), false) } else { house.number_text(app.value(field), 4) }
     }
     app.entry = .Some(Entry { field, text, fresh: !(field is .PlaceName | .Furniture) })
 }
@@ -93,10 +93,13 @@ pub fn App.type_text(mut app: App, text: str) {
             kept.push(added)
             entry.text = kept
             entry.fresh = false
+            entry.since = app.time
         }
     }
     app.entry = .Some(entry)
 }
+
+const PROBLEM_DELAY: f64 = 1.2
 
 fn without_last(text: str) -> str {
     let bytes = std.bytes.of_str(text)
@@ -112,6 +115,7 @@ pub fn App.erase(mut app: App) {
     let .Some(entry) = std.mem.take(mut app.entry) else { return }
     if entry.fresh { entry.text = "" } else { entry.text = without_last(entry.text) }
     entry.fresh = false
+    entry.since = app.time
     app.entry = .Some(entry)
 }
 
@@ -122,6 +126,18 @@ fn entered_number(entry: Entry, metric: bool) -> f64 fails { Refusal } {
     if entry.field == .Site(.Time) { return (clock_minutes(entry.text) ?? fail refused("Enter a time such as 08:30 or 1430.")).to_f64() }
     let value = std.num.parse_f64(entry.text) ?? fail refused("Enter a positive number.")
     if value.is_finite() && value >= 0.0 { value } else { fail refused("Enter a positive number.") }
+}
+
+fn Field.land_action(field: Field, value: f64) -> Option<LandAction> {
+    match field {
+        .Area => .Some(.Area(value))
+        .Width => .Some(.Width(value))
+        .Depth => .Some(.Depth(value))
+        .Gap(side) => .Some(.Gap { side, feet: value })
+        .NotchWidth => .Some(.NotchWidth(value / 100.0))
+        .NotchDepth => .Some(.NotchDepth(value / 100.0))
+        _ => .None
+    }
 }
 
 fn App.entered(app: App, entry: Entry) -> Outcome fails { Refusal } {
@@ -154,21 +170,21 @@ fn App.entered(app: App, entry: Entry) -> Outcome fails { Refusal } {
         _ => {}
     }
     if house.DEMO { fail nothing() }
-    let action: LandAction = match entry.field {
-        .Area => .Area(value / (plan.unit() * plan.unit()))
-        .Width => .Width(value)
-        .Depth => .Depth(value)
-        .Gap(side) => .Gap { side, feet: value }
-        .NotchWidth => .NotchWidth(value / 100.0)
-        .NotchDepth => .NotchDepth(value / 100.0)
-        _ => fail nothing()
-    }
-    let plot = revised_plot(plan, action, app.preferences.equal_gaps)
-    if plan.on_plot(plot) is .Some(next) { Outcome { plan: next, selected, note: gap_note(plot, plan.metric) } } else { fail plot_refusal(plan, plot) }
+    let action = entry.field.land_action(if entry.field == .Area { value / (plan.unit() * plan.unit()) } else { value }) ?? fail nothing()
+    let plot = app.design.revised(action, app.preferences.equal_gaps)
+    if plan.with_land(plot) is .Some(next) { Outcome { plan: next, selected, note: gap_note(plot, plan.metric) } } else { fail plot_refusal(plan, plot) }
+}
+
+pub fn App.land_preview(app: App) -> Option<house.Plan> {
+    let .Some(entry) = app.entry else { return .None }
+    if entry.fresh || !(entry.field is .Area | .Width | .Depth | .Gap(_) | .NotchWidth | .NotchDepth) || app.idea is .Some(_) { return .None }
+    let outcome = app.entered(entry) catch { _ => return .None }
+    .Some(outcome.plan)
 }
 
 pub fn App.entry_problem(app: App) -> Option<str> {
     let .Some(entry) = app.entry else { return .None }
+    if app.time < entry.since + PROBLEM_DELAY { return .None }
     if entry.fresh || entry.field.takes_words() || entry.field == .Site(.Time) { return .None }
     if entry.field is .TraceLength | .Limit(_) | .Site(_) | .Own(_) {
         let _ = entered_number(entry, app.design.plan.metric) catch { refusal => return .Some(refusal.text) }
@@ -223,6 +239,10 @@ pub fn App.finish_entry(mut app: App) -> bool {
         app.refuse(refusal)
         return false
     } }
-    if outcome.plan == app.design.plan { return true }
-    app.accept(outcome)
+    let action = entry.field.land_action(0.0)
+    if outcome.plan == app.design.plan || app.accept(outcome) {
+        if action is .Some(sized) { app.design.note_dimension(sized) }
+        return true
+    }
+    false
 }

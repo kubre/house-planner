@@ -67,6 +67,7 @@ pub struct Renderer {
     asked: Limits
     quality: Quality = .Balanced
     renewed: bool = false
+    adapts_at_once: bool = false
     held: u64 = 0
     scene: Option<Scene> = .None
     coming: Option<Coming> = .None
@@ -130,6 +131,11 @@ pub fn Renderer.place(mut r: Renderer, move scene: Scene) {
     }
     r.scene = .Some(move scene)
     r.parts = .None
+}
+
+pub fn Renderer.adapt_at_once(mut r: Renderer) {
+    r.crew.exposure = .None
+    r.adapts_at_once = true
 }
 
 pub fn Renderer.move_parts(mut r: Renderer, move mesh: Mesh) {
@@ -298,10 +304,8 @@ fn Renderer.settle_in(mut r: Renderer, move coming: Coming, now: u64) needs { st
         if !similar { r.chip.lit = 0 }
     }
     r.world = move next.world
-    if !similar {
-        r.kept = false
-        r.developed = 0
-    }
+    if !similar { r.kept = false }
+    if std.mem.replace(mut r.adapts_at_once, false) || !similar { r.developed = 0 }
     if r.field.key != r.world.key || !similar { r.light(Sky.over(r.world, r.view.camera), similar) }
     r.edition += 1
     r.changed = now

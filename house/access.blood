@@ -13,6 +13,7 @@ pub enum Concern {
     ClosedLanding { room: i32 }
     ShortTread { room: i32 }
     BlockedDoor { room: i32, door: Door, clearance: f64, obstacle: Article }
+    ShutPiece { room: i32, article: Article }
     OverLimit
     BrokenRule { check: rules.Check }
 }
@@ -29,7 +30,7 @@ pub struct Review {
 pub fn Concern.room(c: Concern) -> Option<i32> {
     match c {
         .NoEntrance(room) | .NoDriveway(room) | .OutsideSetback(room) | .MisplacedLanding(room) | .ClosedLanding(room) | .ShortTread(room) => .Some(room)
-        .NoDoor { room, .. } | .TooSmall { room, .. } | .BlockedDoor { room, .. } => .Some(room)
+        .NoDoor { room, .. } | .TooSmall { room, .. } | .BlockedDoor { room, .. } | .ShutPiece { room, .. } => .Some(room)
         .BrokenRule(check) => check.room
         .NoStairs(_) | .ShortSetback(_) | .OverLimit => .None
     }
@@ -243,6 +244,8 @@ pub fn Plan.full_review(p: Plan) -> Review {
             else if p.flight(s, .Below) is .None && p.stair_run(s).tread < p.plot.least_tread() - EPSILON { r.concerns.push(.ShortTread(s.id)) }
         } else if p.blockage(s, true) is .Some(b) {
             r.concerns.push(.BlockedDoor { room: s.id, door: b.door, clearance: b.clearance, obstacle: p.fittings(s).pieces[b.piece].article })
+        } else if p.shut_piece(s) is .Some(index) {
+            r.concerns.push(.ShutPiece { room: s.id, article: p.fittings(s).pieces[index].article })
         }
     }
     if p.plot.setback_mode != .Ignore && p.exceeded_limit() is .Some(_) { r.concerns.push(.OverLimit) }

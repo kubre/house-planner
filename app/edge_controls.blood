@@ -232,7 +232,12 @@ fn App.draw_wall_mark(app: App, mut ui: Ui) {
     let view = app.view()
     let a = view.at(wall.from)
     let b = view.at(wall.to)
-    ui.line(a, b, ACCENT.fade(0.86), 6.0)
+    let open = wall.other is .Some(other) && app.design.plan.links.any({ l => l.connects(wall.room, other) && l.door.kind == .NoPartition })
+    if open {
+        ui.canvas.dash(7.0, 7.0)
+        ui.line(a, b, ACCENT.fade(0.5), 2.0)
+        ui.canvas.solid()
+    } else { ui.line(a, b, ACCENT.fade(0.86), 6.0) }
     let middle = house.point((a.x + b.x) * 0.5, (a.y + b.y) * 0.5)
     ui.dot(middle, 10.0, SURFACE)
     ui.ring(middle, 10.0, ACCENT, 1.7)

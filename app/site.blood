@@ -182,7 +182,7 @@ fn on_site(plan: house.Plan, plot: house.Plot) -> house.Plan fails { Refusal } {
         return next
     }
     if !fits { next = plan.on_plot(next.plot) ?? fail plot_refusal(plan, next.plot) }
-    if plan.mode == .FitToLand && next.plot.enforces() { return next.designed(plan.requirements) ?? fail refused("The rooms do not fit. Try a smaller gap.") }
+    if plan.mode == .FitToLand && next.plot.enforces() { return next.soundly_designed(plan.requirements) ?? fail refused("The rooms do not fit. Try a smaller gap.") }
     next.update_connections()
     next
 }
@@ -216,7 +216,7 @@ fn App.change_roads(mut app: App, plot: house.Plot, chosen: bool) {
 
 fn App.face_road(mut app: App) {
     let refusal = "Try a different land shape or leave less space outside."
-    let .Some(next) = app.design.plan.designed(app.design.plan.requirements) else { return app.warn(refusal) }
+    let .Some(next) = app.design.plan.soundly_designed(app.design.plan.requirements) else { return app.warn(refusal) }
     next.entrance = house.Entrance {}
     if !next.reaches_street() { return app.warn(refusal) }
     if !app.change(next, true) { return }

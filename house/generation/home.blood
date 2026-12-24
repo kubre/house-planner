@@ -249,7 +249,8 @@ fn Plan.fitted_home(p: Plan, options: HomeOptions, stairs: Option<u64>) -> Optio
     for site in sites {
         for extra_floor in [false, true] {
             if extra_floor && options.bedrooms < 2 { continue }
-            for balcony_upstairs in [false, true] {
+            for later in [false, true] {
+                let balcony_upstairs = later != (options.balcony && options.ground == .LivingRooms)
                 for office_upstairs in [false, true] {
                     if (balcony_upstairs && !options.balcony) || (office_upstairs && !options.office) { continue }
                     let search = HomeSearch { options, site, stairs, office_upstairs, balcony_upstairs, extra_floor }

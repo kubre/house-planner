@@ -44,7 +44,7 @@ fn App.draw_land_size(app: App, mut ui: Ui, view: View) {
     let summary = sizes && !rules_page && plot.has_setbacks() && r.h >= 164.0
     let shown = if rules_page && numbered { plot.envelope() } else { plot.land() }
     let across = "${house.site_length(shown.w, plan.metric)} × ${house.site_length(shown.h, plan.metric)}"
-    let caption = if rules_page { if plot.has_estimates() { "Estimated outline" } else { "Inside setbacks" } } else if numbered { plan.name.clone() } else { across.clone() }
+    let caption = if rules_page { if plot.has_estimates() { "Estimated outline" } else { "You can build here" } } else if numbered { plan.name.clone() } else { across.clone() }
     let value = if rules_page { house.area_text(plot.buildable_area(), plan.metric) } else { "${house.number_text(app.value(.Area), 3)} ${area_unit(plan.metric)}" }
     let size = house.limit((r.w * 0.102).min(r.h * 0.114), 16.0, 32.0)
     let fit = (r.w - 16.0).max(30.0)
@@ -60,10 +60,15 @@ fn App.draw_land_size(app: App, mut ui: Ui, view: View) {
 fn App.draw_gap_measures(app: App, mut ui: Ui, view: View, occupied: bool) {
     let plot = app.design.plan.plot
     let room = view.rect(plot.site())
-    if app.touch && (room.w <= 214.0 || room.h <= 134.0) { return }
+    let outside = app.touch && (room.w <= 214.0 || room.h <= 134.0)
+    let land = view.rect(plot.land())
     for side in house.SIDES {
         let at = view.at(gap_handle(plot, side, app.page))
-        let place = match side {
+        let place = if outside { match side {
+            .Left => house.point(land.x - 36.0, at.y)
+            .Right | .Front => house.point(land.right() + 36.0, at.y)
+            .Back => house.point(at.x, land.y - 20.0)
+        } } else { match side {
             .Front => house.point(at.x + 57.0, at.y + (if occupied { 16.0 } else { 0.0 }))
             .Back => house.point(at.x + 57.0, at.y - (if occupied { 16.0 } else { 0.0 }))
             .Left | .Right => {
@@ -72,7 +77,7 @@ fn App.draw_gap_measures(app: App, mut ui: Ui, view: View, occupied: bool) {
                 else if plot.setback(side) * view.scale > 30.0 { house.point(at.x + outward * 53.0, at.y) }
                 else { house.point(at.x + outward * 25.0, at.y + 32.0) }
             }
-        }
+        } }
         app.edge_measure(mut ui, place, plot.setback(side), .Gap(side))
     }
 }

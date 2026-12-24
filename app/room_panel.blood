@@ -188,8 +188,9 @@ fn App.quick_actions(app: App, room: house.Space) -> Vec<QuickAction> {
         actions.push(QuickAction { title: "Split", icon: .Split, action: .Room(.Divide), tip: "Make two rooms of this one" })
         actions.push(QuickAction { title: "Swap", icon: .Swap, action: .Room(.Swap), active: swapping, tip: "Trade places with another room" })
     }
-    actions.push(QuickAction { title: "Rotate", icon: .Rotate, action: .Room(.Turn), tip: "Turn the furniture" })
     actions.push(QuickAction { title: "Type", icon: .Plot, action: .Room(.ShowKinds), tip: "Make this another kind of room" })
+    actions.push(QuickAction { title: "Delete", icon: .Trash, action: .Room(.Remove) })
+    actions.push(QuickAction { title: "Rotate", icon: .Rotate, action: .Room(.Turn), tip: "Turn the furniture" })
     actions.push(QuickAction { title: "Doorway", icon: .Link, action: .Room(.Link), active: linking, tip: "Join with another room" })
     if room.kind.is_enclosed() && room.kind != .Stairs && !plan.plot.is_flat() {
         actions.push(QuickAction { title: if room.wall_free { "Add walls" } else { "No walls" }, icon: .Fit, action: .Room(.OpenWalls), active: room.wall_free, tip: if room.wall_free { "Put the walls back" } else { "Take all walls away" } })
@@ -201,7 +202,6 @@ fn App.quick_actions(app: App, room: house.Space) -> Vec<QuickAction> {
         if !joined { actions.push(QuickAction { title: "Copy", icon: .Copy, action: .Room(.CopyRoom), tip: "Add the same room again, with its furniture" }) }
     }
     actions.push(QuickAction { title: "Rename", icon: .Pencil, action: .Type(.RoomName) })
-    actions.push(QuickAction { title: "Delete", icon: .Trash, action: .Room(.Remove) })
     actions
 }
 

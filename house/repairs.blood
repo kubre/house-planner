@@ -64,6 +64,12 @@ fn Plan.with_refit_room(p: Plan, i: u64) -> Option<Plan> {
 }
 
 pub fn Plan.repaired(p: Plan, concern: Concern) -> Option<Plan> {
+    let next = p.repair_of(concern)?
+    for floor in 0..p.floors { if next.passes_through_bedroom(floor) && !p.passes_through_bedroom(floor) { return .None } }
+    .Some(next)
+}
+
+fn Plan.repair_of(p: Plan, concern: Concern) -> Option<Plan> {
     let next = p.clone()
     let ok = match concern {
         .NoEntrance(_) => {
@@ -78,6 +84,7 @@ pub fn Plan.repaired(p: Plan, concern: Concern) -> Option<Plan> {
         .TooSmall { room, .. } => return p.with_refit_room(p.position(room)?)
         .NoDriveway(room) => return p.turned_space(p.position(room)?)
         .BlockedDoor { room, .. } => next.clear_doorway(p.position(room)?, true)
+        .ShutPiece { room, .. } => next.free_front(p.position(room)?)
         .MisplacedLanding(room) => {
             let i = p.position(room)?
             return .Some(p.with_aligned_landings(i) ?? p.without_step_doors(i)?)

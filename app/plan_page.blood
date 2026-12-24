@@ -166,7 +166,7 @@ fn App.draw_kept_rooms(app: App, mut ui: Ui, view: View) {
     let margin: f64 = if app.touch { 2.0 } else { 5.0 }
     for room in rooms {
         let r = view.rect(room.bounds)
-        let at = house.point(r.x + size + margin, r.y + size + margin)
+        let at = house.point(r.right() - size - margin, r.y + size + margin)
         let area = if app.touch { r } else { house.Rect.around(at, size * 2.0, size * 2.0) }
         let kept = app.layouts.kept.contains(room.id)
         let hover = ui.hovers(area)
@@ -180,7 +180,7 @@ fn App.draw_kept_rooms(app: App, mut ui: Ui, view: View) {
 
 fn Ui.draw_room_use(mut ui: Ui, plan: house.Plan, room: house.Space, view: View) {
     let r = view.rect(room.bounds)
-    if r.w < 74.0 || r.h < 66.0 { return }
+    if r.w < 74.0 || r.h < 100.0 { return }
     let use = plan.room_use(room)
     if use.text == "" { return }
     let words = canvas.text_width(use.text, 12.5, true) + 35.0
@@ -265,6 +265,7 @@ fn App.draw_rooms(app: App, mut ui: Ui, view: View) {
         app.draw_roof_marks(mut ui, view)
         if !app.drops_person() { app.draw_room_labels(mut ui, plan, view) }
         app.draw_drag(mut ui, plan, view)
+        app.draw_kept_rooms(mut ui, view)
         app.draw_dropped_person(mut ui, view)
         if app.drag is .None { app.draw_problems(mut ui, plan, floor, view) }
         app.draw_room_uses(mut ui, plan, view)
@@ -274,6 +275,5 @@ fn App.draw_rooms(app: App, mut ui: Ui, view: View) {
     app.draw_door_handle(mut ui, view)
     app.draw_opening_drag(mut ui, view)
     if plan.plot.is_flat() && app.page == .Land { app.draw_plot_handles(mut ui, view) }
-    app.draw_kept_rooms(mut ui, view)
     if app.trace.editing && app.tracing_visible() { ui.draw_reference(view,app.trace) }
 }

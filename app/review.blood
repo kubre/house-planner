@@ -52,6 +52,8 @@ fn App.edit_room(mut app: App, id: i32) {
     app.design.selected = .Some(id)
 }
 
+fn entrance_side(plan: house.Plan) -> Option<house.Side> { if plan.front_entry() is .Some(entry) { .Some(entry.door.side) } else { .None } }
+
 fn better_plan(plan: house.Plan, concern: house.Concern, count: u64) -> Option<house.Plan> {
     if plan.repaired(concern) is .Some(next) { return .Some(next) }
     let refits = match concern {
@@ -61,15 +63,23 @@ fn better_plan(plan: house.Plan, concern: house.Concern, count: u64) -> Option<h
         _ => false
     }
     if !refits { return .None }
-    let next = plan.arranged(concern_floor(plan, concern)?, 0)?
-    let left = next.problems().concerns
-    if left.len() < count && !left.contains(concern) { .Some(next) } else { .None }
+    let floor = concern_floor(plan, concern)?
+    let entrance = entrance_side(plan)
+    let found: Option<house.Plan> = .None
+    for alternative in 0i32..4 {
+        let .Some(next) = plan.arranged(floor, alternative) else { continue }
+        let left = next.problems().concerns
+        if left.len() >= count || left.contains(concern) { continue }
+        if entrance is .None || entrance_side(next) == entrance { return .Some(next) }
+        if found is .None { found = .Some(next) }
+    }
+    found
 }
 
 fn no_repair(plan: house.Plan, concern: house.Concern) -> str {
     match concern {
         .OutsideSetback(room) => "${plan.title_of(room)} cannot shrink enough to fit. Move it or remove it."
-        .BlockedDoor { .. } => "No clear spot. Edit the room to change its layout."
+        .BlockedDoor { .. } | .ShutPiece { .. } => "No clear spot. Edit the room to change its layout."
         .NoStairs(_) => "Leave a matching space on both floors for the stairs."
         .ShortTread(_) | .MisplacedLanding(_) | .ClosedLanding(_) => "No clear fit. Move the stairs or give them more space."
         .TooSmall { room, .. } if plan.space(room) is .Some(space) && space.decor.setup == .Individual => "No clear fit. Move a wall or remove an item."
@@ -89,11 +99,17 @@ fn App.fix(mut app: App, concern: house.Concern) {
         if concern is .OutsideSetback(_) { app.edit_concern(concern) }
         return app.warn(no_repair(app.design.plan, concern))
     }
-    if concern is .ShortTread(_) | .MisplacedLanding(_) | .ClosedLanding(_) {
-        let _ = app.try_idea(Outcome { plan: next, selected: concern.room() })
+    if concern is .ShortTread(_) | .MisplacedLanding(_) | .ClosedLanding(_) || moved_rooms(app.design.plan, next).len() > 2 {
+        let floor = changed_floor(app.design.plan, next)
+        let _ = app.try_idea(Outcome { plan: next, selected: concern.room(), floor })
         return app.tell("Preview. Rooms and doors may move. Check each floor before you keep it.")
     }
     app.finish_fix(next, "Fixed. Undo goes back.")
+}
+
+fn changed_floor(before: house.Plan, after: house.Plan) -> Option<i32> {
+    for room in after.spaces { if !(before.space(room.id) is .Some(old) && old.bounds.matches(room.bounds)) { return .Some(room.floor) } }
+    .None
 }
 
 fn App.finish_fix(mut app: App, move next: house.Plan, note: str) {

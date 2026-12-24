@@ -141,10 +141,10 @@ fn App.draw_room_plan(app: App, mut ui: Ui, room: house.Space, view: View) {
     app.draw_opening_drag(mut ui, view)
     if app.blocked_doorway(room) is .Some(door) { ui.warning_mark(view.at(door.center), 11.0, WARNING, WHITE) }
     let size = measured_room(plan, room, app.preferences.inside_sizes)
-    ui.words(house.short_length(size.w, plan.metric), floor.mid_x(), floor.y - 19.0, Words { size: 13.5, bold: true, align: 0.5 })
+    ui.words(house.length_text(size.w, plan.metric), floor.mid_x(), floor.y - 19.0, Words { size: 13.5, bold: true, align: 0.5 })
     ui.canvas.translate(floor.x - 20.0, floor.mid_y())
     ui.canvas.rotate(-std.f64.PI * 0.5)
-    ui.words(house.short_length(size.h, plan.metric), 0.0, 0.0, Words { size: 13.5, bold: true, align: 0.5 })
+    ui.words(house.length_text(size.h, plan.metric), 0.0, 0.0, Words { size: 13.5, bold: true, align: 0.5 })
     ui.canvas.restore()
 }
 
@@ -169,7 +169,7 @@ fn App.draw_design_strip(app: App, mut ui: Ui, room: house.Space, r: house.Rect)
     let size = measured_room(plan, room, app.preferences.inside_sizes)
     ui.strip(r)
     let looks = house.rect(r.right() - 344.0, r.y + 5.0, 344.0, 32.0)
-    let dimensions = "${if measured { "Inside  " } else { "" }}${house.short_length(size.w, plan.metric)} × ${house.short_length(size.h, plan.metric)}"
+    let dimensions = "${if measured { "Inside  " } else { "" }}${house.length_text(size.w, plan.metric)} × ${house.length_text(size.h, plan.metric)}"
     let description = if app.interior_view.panel == .Electrical && r.w < 720.0 { dimensions.clone() } else { "${plan.level_name(room.floor)}    /    $dimensions    /    ${house.area_text(size.area(), plan.metric)}" }
     ui.words(description, r.x + 17.0, r.mid_y(), Words { size: 13.0, color: MUTED, bold: true, fit: looks.x - r.x - 28.0 })
     let outside = app.picked_opening() is .Some(_) && !plan.plot.is_flat()

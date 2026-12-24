@@ -48,7 +48,7 @@ fn Command.help(command: Command) -> CommandHelp {
         .Furnish => CommandHelp { usage: "FILE ROOM [LAYOUT]", detail: "Choose a furniture layout. Without one, list the layouts" }
         .Door => CommandHelp { usage: "FILE ROOM ROOM [--type frame|open|arch|pocket|no-wall] [--width WIDTH] [--remove]", detail: "Add, change or remove the door between two rooms" }
         .FrontDoor => CommandHelp { usage: "FILE ROOM SIDE", detail: "Put the front door in a wall of a room" }
-        .Window => CommandHelp { usage: "FILE ROOM SIDE [--type casement|wide|tall|high] [--width WIDTH] [--height HEIGHT] [--sill HEIGHT] [--remove]", detail: "Add, change or remove the window in a wall" }
+        .Window => CommandHelp { usage: "FILE ROOM SIDE [--type casement|wide|tall|high|glass-door] [--width WIDTH] [--height HEIGHT] [--sill HEIGHT] [--remove]", detail: "Add, change or remove the window in a wall" }
         .AddFloor => CommandHelp { usage: "FILE [--copy N]", detail: "Add a floor with stairs, empty or as a copy of floor N" }
         .FillFloor => CommandHelp { usage: "FILE FLOOR [LAYOUT]", detail: "Replace the rooms of a floor with a ready layout. Without one, list the layouts that fit" }
         .RemoveFloor => CommandHelp { usage: "FILE FLOOR", detail: "Remove a floor and its rooms" }

@@ -61,6 +61,20 @@ struct FloorContents {
     stairs: Rect = Rect {}
 }
 
+pub fn Plan.with_space_for_stairs(p: Plan, lower: i32) -> Option<Plan> {
+    let count = p.problems().concerns.len()
+    let carved = p.with_carved_room(lower, Kind.Stairs.template(), count)
+    let rearranged: Option<Plan> = if p.with_room(lower, .Stairs) is .Some(addition) { .Some(addition.plan) } else { .None }
+    for candidate in [carved, rearranged] {
+        let .Some(roomy) = candidate else { continue }
+        let next = roomy.clone()
+        if !next.align_stairs(lower) { continue }
+        next.update_connections()
+        if next.problems().concerns.len() <= count && !next.passes_through_bedroom(lower) { return .Some(next) }
+    }
+    .None
+}
+
 fn Plan.floor_contents(p: Plan, floor: i32, added: [Kind]) -> Option<FloorContents> {
     let site = p.plot.site()
     let f = FloorContents {}

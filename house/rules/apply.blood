@@ -82,7 +82,7 @@ pub fn choose_place(mut plan: house.Plan, place: Option<Place>) {
         plan.plot.place = plan.plot.own_rules_place()
         return
     }
-    if plan.spaces.is_empty() { plan.plot.clear_usual_setbacks() }
+    if plan.spaces.is_empty() && chosen.has_rules() { plan.plot.clear_usual_setbacks() }
     let before = plan.locale()
     let usual_latitude = if Place.with_code(plan.plot.place) is .Some(old) { old.latitude() } else { before.usual_latitude() }
     plan.plot.place = chosen.code()
@@ -99,6 +99,7 @@ pub fn choose_place(mut plan: house.Plan, place: Option<Place>) {
     if has_rules(plan.plot) {
         plan.plot.own = [0.0; 9]
         if plan.plot.setback_mode == .Ignore { plan.plot.setback_mode = .Warn }
+        for side in house.SIDES { plan.plot.edges[side.index()].setback = plan.plot.required_setback(side) }
         follow_place(mut plan)
         share_with_neighbour(mut plan)
     } else if had_rules {

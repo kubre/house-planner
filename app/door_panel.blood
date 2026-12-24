@@ -1,6 +1,6 @@
 namespace app
 
-const DOOR_FORMS: [(house.DoorType, str); 4] = [(.WoodFrame, "Frame"), (.OpenPassage, "Open"), (.Archway, "Arch"), (.PocketDoor, "Pocket")]
+const DOOR_FORMS: [(house.DoorType, str); 4] = [(.WoodFrame, "Door"), (.OpenPassage, "No door"), (.Archway, "Arch"), (.PocketDoor, "Pocket")]
 
 fn Ui.door_form(mut ui: Ui, r: house.Rect, kind: house.DoorType, title: str, selected: bool) {
     ui.button(r, .Room(.DoorType(kind)), Button { active: selected })

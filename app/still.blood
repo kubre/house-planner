@@ -107,9 +107,10 @@ pub fn App.advance_still(mut app: App, budget: f32) -> bool needs { std.tasks.Ta
     let taken = std.mem.take(mut app.export_view.still)
     let .Some(still) = move taken else { return false }
     if !still.light.advance(budget, 0.0).done {
-        let quiet = still.kind is .Some(_) && app.message is .None
+        let notice = "$STILL_NOTICE ${(still.light.part * 10.0).floor().to_i32() * 10}%"
+        let quiet = still.kind is .Some(_) && (app.message is .None || (app.message is .Some(shown) && shown.text != notice && std.text.starts_with(shown.text, STILL_NOTICE)))
         app.export_view.still = .Some(move still)
-        if quiet { app.tell(STILL_NOTICE) }
+        if quiet { app.tell(notice) }
         return quiet
     }
     still.light.lend_helpers(mut app.light_picture)
