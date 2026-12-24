@@ -3,6 +3,7 @@ namespace rules
 pub const NOT_LISTED: str = "Not listed. Try your state or country, or put in your own rules."
 
 pub fn Place.with_code(code: i32) -> Option<Place> {
+    if house.DEMO { return .None }
     let i = PLACES.find_index({ entry => entry.code == code })?
     std.Variants.at(i)
 }

@@ -11,8 +11,8 @@ fn App.draw_phone_model(app: App, mut ui: Ui, layout: PhoneLayout) {
     ui.canvas.restore()
     if app.drag is .Some(_) { return }
     ui.round_button(house.point(area.right() - 30.0, area.y + 30.0), hour_icon(app.model_view.hour), .Model(.NextHour))
-    ui.round_button(house.point(area.right() - 30.0, area.y + 82.0), .Camera, .Export(.Save(.HousePicture)))
-    ui.round_button(house.point(area.right() - 30.0, area.y + 134.0), .Fit, .Fit)
+    if !house.DEMO { ui.round_button(house.point(area.right() - 30.0, area.y + 82.0), .Camera, .Export(.Save(.HousePicture))) }
+    ui.round_button(house.point(area.right() - 30.0, area.y + (if house.DEMO { 82.0 } else { 134.0 })), .Fit, .Fit)
     let help = if app.design.plan.spaces.is_empty() { "Drag to turn" } else { "Drag to turn. Hold a wall to pull it." }
     if app.message is .Some(_) || app.phone.sheet != .Closed { return }
     let width = (canvas.text_width(help, 13.0, true) + 24.0).min(area.w - 20.0)
@@ -224,15 +224,14 @@ fn App.draw_phone_walk(app: App, mut ui: Ui, layout: PhoneLayout) {
     let y = head.bottom() + 32.0
     let gap: f64 = if r.h < 420.0 { 48.0 } else { 52.0 }
     let sideways = r.h < 420.0
-    let tools = [
+    let tools: Vec<(Icon, Action, bool)> = [
         (hour_icon(app.model_view.hour), Action.Model(.NextHour), app.model_view.hour != .Day)
         (if person { Icon.Eye } else { .Cube }, .Walk(.Viewpoint), person)
         (.Plot, .Walk(.Map), !app.walk_view.hides_map)
-        (.Camera, .Export(.Save(.Photo)), false)
-        (.Pencil, .Walk(.EditRoom), false)
     ]
-    let count: u64 = if walk.room is .Some(_) && !walk.is_climbing() { 5 } else { 4 }
-    for i in 0..count { ui.round_button(house.point(if sideways { x + i.to_f64() * gap } else { x }, if sideways { y - 4.0 } else { y + i.to_f64() * gap }), tools[i].0, tools[i].1, tools[i].2) }
+    if !house.DEMO { tools.push((.Camera, .Export(.Save(.Photo)), false)) }
+    if walk.room is .Some(_) && !walk.is_climbing() { tools.push((.Pencil, .Walk(.EditRoom), false)) }
+    for i in 0..tools.len() { ui.round_button(house.point(if sideways { x + i.to_f64() * gap } else { x }, if sideways { y - 4.0 } else { y + i.to_f64() * gap }), tools[i].0, tools[i].1, tools[i].2) }
     if app.map_view() is .Some(map) { app.draw_walk_map(mut ui, map, walk) }
     app.draw_stick(mut ui)
 }

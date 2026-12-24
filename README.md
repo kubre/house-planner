@@ -82,6 +82,7 @@ You need Blood 0.0.19 in `~/.blood/bin` and Android NDK 29.0.14206865, which sup
 | `make linux` | `build/linux` with a `.deb` for Ubuntu 22.04, Debian 12 or later, and an `.rpm` for Fedora | `rpmbuild` |
 | `make windows` | `build/windows/HousePlannerSim.exe` for 64-bit Windows 10 and 11, one file that needs no installer | Zig 0.16.0 |
 | `make web` | `build/web/index.html` | |
+| `make demo` | `build/demo/index.html`, a browser demo. The parts it leaves out are not compiled into the file | |
 | `make mac` | `build/House Planner Sim.app` for Apple silicon | Zig 0.16.0 |
 | `make android` | `build/android/HousePlannerSim.apk` for ARM64, Android 9 or later | JDK 21, SDK platform 35, build tools 35.0.0 |
 

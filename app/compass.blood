@@ -6,7 +6,7 @@ pub fn App.edits_plan(app: App) -> bool { app.screen is .Plan | .Site | .Ideas }
 
 fn App.turning_north(app: App) -> bool { app.drag is .Some(drag) && drag.hold is .Site(.North(_)) }
 
-pub fn App.studies_sun(app: App) -> bool { app.screen is .Site && app.site_view.tab == .Sun }
+pub fn App.studies_sun(app: App) -> bool { !house.DEMO && app.screen is .Site && app.site_view.tab == .Sun }
 
 fn App.draw_dial(app: App, mut ui: Ui, r: house.Rect) {
     let center = house.point(r.mid_x(), r.y + 91.0)
@@ -30,7 +30,7 @@ fn App.draw_dial(app: App, mut ui: Ui, r: house.Rect) {
 fn around(center: house.Point, angle: f64, radius: f64) -> house.Point { house.point(center.x + angle.sin() * radius, center.y - angle.cos() * radius) }
 
 pub fn App.draw_compass(app: App, mut ui: Ui, area: house.Rect) {
-    if !app.edits_plan() { return }
+    if house.DEMO || !app.edits_plan() { return }
     let sun = app.design.plan.plot.sun
     let turning = app.turning_north()
     let open = app.site_view.dial

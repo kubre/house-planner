@@ -72,6 +72,7 @@ pub fn App.act(mut app: App, action: Action) needs { window.Storage, std.sys.Clo
     if action != .Type(.Site(.North)) { app.site_view.dial = false }
     if app.edits_site() && !action.keeps_site() { app.close_site() }
     match action {
+        .Trace(_) | .Site(_) | .Places(_) | .Details(_) | .Measure(_) | .Sheets(_) | .Export(_) | .OwnRules(_) | .Land(_) | .Homes(.Plans(_)) | .ShowPage(.Land | .Rules) | .SaveVersion | .OpenFile if house.DEMO => app.show_files()
         .Window(action) => { app.window_request = .Some(action) }
         .Trace(command) => app.trace_action(command)
         .Open(screen) => app.open(screen)
@@ -122,6 +123,7 @@ pub fn App.act(mut app: App, action: Action) needs { window.Storage, std.sys.Clo
             app.zoom_at(middle, 1.0 / 1.2)
         }
         .Fit => app.fit()
+        .Type(field) if house.DEMO && field.is_full_app_only() => app.show_files()
         .Type(field) => {
             if app.finish_entry() { app.type_into(field) }
         }

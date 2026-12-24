@@ -15,6 +15,7 @@ pub struct HomesView {
 fn App.homes(mut app: App, action: HomesAction) needs { window.Storage, std.sys.Clock } {
     match action {
         .Idea(idea) => app.act_on_idea(idea)
+        .Plans(_) if house.DEMO => {}
         .Plans(plans) => app.act_on_plans(plans)
         .Floors(floors) => app.act_on_floors(floors)
     }

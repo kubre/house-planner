@@ -237,7 +237,7 @@ pub fn App.draw_plan(app: App, mut ui: Ui) {
     }
     if app.tracing_visible() { app.draw_tracing(mut ui,view) }
     if app.preferences.grid { app.draw_grid(mut ui, view) }
-    if app.page != .Rooms && !app.design.plan.plot.is_flat() { app.draw_land(mut ui, view) } else { app.draw_rooms(mut ui, view) }
+    if !house.DEMO && app.page != .Rooms && !app.design.plan.plot.is_flat() { app.draw_land(mut ui, view) } else { app.draw_rooms(mut ui, view) }
     app.draw_compass(mut ui, area)
     ui.canvas.restore()
 }

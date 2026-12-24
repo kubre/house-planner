@@ -22,6 +22,7 @@ struct TraceView {
 fn App.tracing(app: App) -> Option<house.Tracing> { app.design.plan.tracing(app.design.floor) }
 
 fn App.tracing_visible(app: App) -> bool {
+    if house.DEMO { return false }
     if !(app.screen is .Plan) || app.page != .Rooms || app.trace.original.width == 0 { return false }
     let t = app.tracing() ?? return false
     t.visible && app.trace.key == .Some(t.picture)

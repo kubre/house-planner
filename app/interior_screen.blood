@@ -157,7 +157,7 @@ fn App.draw_design_bar(app: App, mut ui: Ui, room: house.Space) {
     ui.words(title, r.x + 12.0, r.mid_y(), Words { size: 15.0, bold: true, fit: r.w - 39.0 })
     ui.icon(.Chevron, house.point(r.right() - 17.0, r.mid_y()), MUTED, 16.0)
     ui.target(r, .Interior(if app.interior_view.panel == .Rooms { .Back } else { .Show(.Rooms) }), "Choose another room")
-    if app.interior_view.look != .Plan { ui.command(house.rect(w - 270.0, 6.0, 88.0, 34.0), .Export(.Save(.Photo)), Button { title: "Photo", icon: .Some(.Camera), tip: "Save this view without the buttons (P)" }) }
+    if !house.DEMO && app.interior_view.look != .Plan { ui.command(house.rect(w - 270.0, 6.0, 88.0, 34.0), .Export(.Save(.Photo)), Button { title: "Photo", icon: .Some(.Camera), tip: "Save this view without the buttons (P)" }) }
     ui.command(house.rect(w - 177.0, 6.0, 40.0, 34.0), .Undo, Button { icon: .Some(.Undo), enabled: !app.design.past.is_empty(), tip: "Undo" })
     ui.command(house.rect(w - 134.0, 6.0, 40.0, 34.0), .Redo, Button { icon: .Some(.Redo), enabled: !app.design.future.is_empty(), tip: "Redo" })
     ui.command(house.rect(w - 86.0, 6.0, 78.0, 34.0), .Interior(.Done), Button { title: "Done", icon: .Some(.Check), look: .Solid })
@@ -198,7 +198,7 @@ fn App.draw_design_footer(app: App, mut ui: Ui, room: house.Space, r: house.Rect
     ui.strip(r)
     let y = r.y + 12.0
     ui.button(house.rect(r.x + 12.0, y, 118.0, 36.0), .Interior(.Turn), Button { title: if room.kind == .Stairs { "Turn 90°" } else { "Turn layout" }, icon: .Some(.Rotate) })
-    ui.button(house.rect(r.x + 136.0, y, 103.0, 36.0), .Open(.Measure), Button { title: "Measure", icon: .Some(.Ruler) })
+    if !house.DEMO { ui.button(house.rect(r.x + 136.0, y, 103.0, 36.0), .Open(.Measure), Button { title: "Measure", icon: .Some(.Ruler) }) }
     ui.words(app.design_help(room), r.mid_x() + 50.0, r.mid_y(), Words { size: 12.0, color: MUTED, align: 0.5, fit: r.w - 400.0 })
     let first = house.rect(r.right() - 133.0, y, 36.0, 36.0)
     if app.interior_view.look == .Inside {

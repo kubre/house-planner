@@ -7,6 +7,7 @@ fn App.draw_dock(mut app: App, mut ui: Ui, layout: PhoneLayout, dock: Dock) {
     let c = Column { x: r.x + 12.0, y: r.y + 12.0, w: r.w - 24.0 }
     let page = house.rect(r.x, r.y + (if lifts { 20.0 } else { 4.0 }), r.w, r.h - (if lifts { 20.0 } else { 4.0 }))
     match dock {
+        .Land | .Shape | .Limits | .Edge | .Site | .Measure | .Sheets if house.DEMO => {}
         .Land => app.land_dock(mut ui, mut c)
         .Edge => app.edge_dock(mut ui, mut c)
         .Rooms => app.rooms_dock(mut ui, mut c)

@@ -94,6 +94,7 @@ fn App.draw_history_commands(app: App, mut ui: Ui, x: f64) {
 }
 
 fn App.draw_commands(app: App, mut ui: Ui) {
+    if house.DEMO { return app.draw_demo_commands(mut ui) }
     let w = ui.width
     let brief = w < 880.0
     let named = w >= 1130.0
@@ -135,6 +136,7 @@ fn App.draw_tabs(app: App, mut ui: Ui) {
     let site = app.edits_site()
     let pane = app.side_pane()
     let row = house.rect(pane.x + 9.0, pane.y + 9.0, pane.w - 18.0, 32.0)
+    if house.DEMO { return app.draw_demo_lot(mut ui, row) }
     if app.design.plan.plot.is_flat() {
         return ui.choices(row, [
             Choice { title: "Shape", action: .ShowPage(.Land), active: app.page != .Rooms }
@@ -194,7 +196,7 @@ fn App.draw_plan_header(app: App, mut ui: Ui) {
     if app.page == .Rooms {
         if !flat { app.draw_floor_tabs(mut ui) }
         let busy = app.design.selected is .Some(_) || app.tool is .Replace | .Divide { .. } || app.edits_floors() || app.screen is .Site
-        if !busy && !app.trace.editing { app.photo_button(mut ui,house.rect(ui.width-118.0,49.0,110.0,34.0)) }
+        if !house.DEMO && !busy && !app.trace.editing { app.photo_button(mut ui,house.rect(ui.width-118.0,49.0,110.0,34.0)) }
         if busy { ui.button(house.rect(ui.width - 118.0, 49.0, 110.0, 34.0), .ShowPage(.Rooms), Button { title: "Add room", icon: .Some(.Add), look: .Solid }) }
         return
     }
@@ -207,7 +209,7 @@ fn App.draw_plan_header(app: App, mut ui: Ui) {
         else { "${if plan.plot.has_estimates() { "≈ " } else { "" }}${house.area_text(plan.plot.buildable_area(), plan.metric)} inside setbacks" }
     let crowded = !flat && !plan.spaces.is_empty() && app.idea is .None
     if app.has_tools_above() { return ui.words(if land { "Click or drag an edge" } else { "$total  ·  Click an edge" }, area.mid_x() + 10.0, 67.0, Words { size: 13.0, color: MUTED, align: 0.5, fit: area.w - 400.0 }) }
-    if !crowded && land { app.photo_button(mut ui,house.rect(ui.width-118.0,49.0,110.0,34.0)) }
+    if !house.DEMO && !crowded && land { app.photo_button(mut ui,house.rect(ui.width-118.0,49.0,110.0,34.0)) }
     if !crowded { return ui.words(hint, area.mid_x(), 67.0, Words { size: 13.0, color: MUTED, align: 0.5, fit: area.w - 40.0 }) }
     let slot = floor_slot(plan, area.w - 370.0)
     let left = area.x + 12.0 + (if plan.floors > 1 { floors_width(plan, slot) } else { 0.0 })
@@ -229,12 +231,13 @@ fn App.draw_view_tools(app: App, mut ui: Ui) {
     let y = if app.has_tools_above() { HEADER_HEIGHT + 4.0 } else { ui.height - 46.0 }
     if app.offers_ground() { app.draw_ground_choices(mut ui) }
     let rooms = app.page == .Rooms && !(app.screen is .Site) && !plan.spaces.is_empty()
-    ui.card(house.rect(area.x + 8.0, y - 4.0, if rooms { 288.0 } else { 190.0 }, 42.0))
+    let measure: f64 = if house.DEMO { 0.0 } else { 104.0 }
+    ui.card(house.rect(area.x + 8.0, y - 4.0, (if rooms { 184.0 } else { 86.0 }) + measure, 42.0))
     let x = area.x + 13.0
     ui.button(house.rect(x, y, 32.0, 34.0), .UseTool(.Select), Button { icon: .Some(.Arrow), look: .Plain, active: app.tool == .Select, tip: "Select" })
     ui.button(house.rect(x + 36.0, y, 32.0, 34.0), .UseTool(.Pan), Button { icon: .Some(.Hand), look: .Plain, active: app.tool == .Pan, tip: "Pan" })
-    ui.button(house.rect(x + 80.0, y + 2.0, 99.0, 30.0), .Open(.Measure), Button { title: "Measure", icon: .Some(.Ruler), look: .Plain, tip: "Measure a size or distance" })
-    if rooms { app.draw_person_tool(mut ui, house.rect(area.x + 197.0, y, 93.0, 34.0)) }
+    if !house.DEMO { ui.button(house.rect(x + 80.0, y + 2.0, 99.0, 30.0), .Open(.Measure), Button { title: "Measure", icon: .Some(.Ruler), look: .Plain, tip: "Measure a size or distance" }) }
+    if rooms { app.draw_person_tool(mut ui, house.rect(area.x + 93.0 + measure, y, 93.0, 34.0)) }
     let options: f64 = if app.design.floor > 0 { 4.0 } else { 3.0 }
     let left = (ui.width - 193.0 - 39.0 * options).max(area.x + 302.0)
     let span = ((ui.width - 189.0 - left) / options).min(39.0)

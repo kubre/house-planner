@@ -12,6 +12,8 @@ pub fn Field.takes_length(f: Field) -> bool {
     match f { .TraceLength | .Width | .Depth | .Gap(_) | .Limit(.Height) | .FloorHeight | .RoomWidth | .RoomDepth | .DoorWidth => true, .Site(field) => field.is_length(), .Own(rule) => rule != .Cars && !rule.is_area(), _ => f.is_interior() }
 }
 
+pub fn Field.is_full_app_only(f: Field) -> bool { f is .TraceLength | .Area | .Width | .Depth | .Gap(_) | .NotchWidth | .NotchDepth | .Limit(_) | .Own(_) | .RulesName | .PlaceName | .Site(_) }
+
 pub fn Field.is_interior(f: Field) -> bool { f is .ItemWidth | .ItemDepth | .OpeningWidth | .WindowHeight | .WindowSill }
 
 fn Field.is_small(f: Field) -> bool { f.is_interior() || f == .DoorWidth }
@@ -151,6 +153,7 @@ fn App.entered(app: App, entry: Entry) -> Outcome fails { Refusal } {
         }
         _ => {}
     }
+    if house.DEMO { fail nothing() }
     let action: LandAction = match entry.field {
         .Area => .Area(value / (plan.unit() * plan.unit()))
         .Width => .Width(value)
@@ -179,7 +182,7 @@ pub fn App.entry_problem(app: App) -> Option<str> {
 
 pub fn App.finish_entry(mut app: App) -> bool {
     let .Some(entry) = std.mem.take(mut app.entry) else { return true }
-    if entry.field == .RulesName {
+    if !house.DEMO && entry.field == .RulesName {
         app.save_own_rules(entry.text.trim())
         return true
     }
@@ -188,11 +191,11 @@ pub fn App.finish_entry(mut app: App) -> bool {
         return true
     }
     if entry.fresh || entry.field == .PlaceName { return true }
-    if entry.field == .TraceLength {
+    if !house.DEMO && entry.field == .TraceLength {
         let length = entered_number(entry,app.design.plan.metric) catch { refusal => { app.refuse(refusal); return false } }
         return app.scale_picture(length)
     }
-    if entry.field is .Limit(limit) {
+    if !house.DEMO && entry.field is .Limit(limit) {
         let value = entered_number(entry, app.design.plan.metric) catch { refusal => {
             app.refuse(refusal)
             return false
@@ -200,7 +203,7 @@ pub fn App.finish_entry(mut app: App) -> bool {
         app.set_limit(limit, value)
         return true
     }
-    if entry.field is .Own(rule) {
+    if !house.DEMO && entry.field is .Own(rule) {
         let value = entered_number(entry, app.design.plan.metric) catch { refusal => {
             app.refuse(refusal)
             return false
@@ -209,7 +212,7 @@ pub fn App.finish_entry(mut app: App) -> bool {
         app.set_own_rule(rule, if rule.is_area() { value / (unit * unit) } else { value })
         return true
     }
-    if entry.field is .Site(field) {
+    if !house.DEMO && entry.field is .Site(field) {
         let value = entered_number(entry, app.design.plan.metric) catch { refusal => {
             app.refuse(refusal)
             return false

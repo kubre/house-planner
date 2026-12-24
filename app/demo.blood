@@ -1,0 +1,43 @@
+namespace app
+
+const DEMO_HOME: u64 = 3
+
+fn App.open_demo_home(mut app: App) {
+    let home = AMERICAN_HOMES[DEMO_HOME].plan() ?? return
+    home.name = "Demo house"
+    app.design = Design { plan: home }
+    app.page = .Rooms
+}
+
+fn full_app_rows() -> [ExportRow; 5] {
+    [
+        ExportRow { format: "LOT", title: "Your own lot", detail: "Any size and shape, with its roads", action: .None }
+        ExportRow { format: "RULES", title: "Building rules", detail: "Search your city, state or country", action: .None }
+        ExportRow { format: "PDF", title: "Drawings", detail: "A full drawing set as PDF or CAD", action: .None }
+        ExportRow { format: "SAVE", title: "Your plans", detail: "Save, compare and trace from a photo", action: .None }
+        ExportRow { format: "LIST", title: "Sizes and lists", detail: "Room sizes and furniture to buy", action: .None }
+    ]
+}
+
+fn App.draw_demo_commands(app: App, mut ui: Ui) {
+    let w = ui.width
+    let named = w >= 1130.0
+    let slot: f64 = if w >= 1060.0 { 94.0 } else { 76.0 }
+    let check: f64 = if named { 84.0 } else { 40.0 }
+    let full = w - 48.0 - 112.0
+    let left = (w * 0.5 - 141.0).min(full - 98.0 - check - 3.0 * slot).max(144.0)
+    app.draw_plan_name(mut ui, house.rect(54.0, 6.0, (left - 62.0).min(240.0), 34.0))
+    app.draw_views(mut ui, left, slot)
+    if !app.design.plan.spaces.is_empty() {
+        ui.command(house.rect(left + 3.0 * slot + 8.0, 6.0, check, 34.0), .Review(.Open(.None)), Button { title: if named { "Check" } else { "" }, icon: .Some(.Check), count: app.derived.review.concerns.len(), active: app.screen is .Review, tip: "Find and fix problems in this plan" })
+    }
+    app.draw_history_commands(mut ui, full - 80.0)
+    ui.command(house.rect(full, 6.0, 108.0, 34.0), .Export(.Menu), Button { title: "Full app", look: .Solid, tip: "See what the full app adds" })
+    ui.command(house.rect(w - 44.0, 6.0, 36.0, 34.0), .Open(.Settings), Button { icon: .Some(.Settings), tip: "Settings" })
+}
+
+fn App.draw_demo_lot(app: App, mut ui: Ui, r: house.Rect) {
+    let plan = app.design.plan
+    ui.words("Demo lot", r.x + 6.0, r.mid_y(), Words { size: 13.0, color: MUTED, bold: true })
+    ui.words("${house.site_length(plan.plot.width, plan.metric)} × ${house.site_length(plan.plot.depth(), plan.metric)}", r.right() - 6.0, r.mid_y(), Words { size: 13.0, bold: true, align: 1.0 })
+}

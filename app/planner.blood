@@ -29,6 +29,10 @@ pub fn Planner.new() -> Planner {
 
 pub fn Planner.opened() -> Planner needs { window.Storage, std.sys.Clock } {
     let planner = Planner.new()
+    if house.DEMO {
+        planner.app.open_demo_home()
+        return planner
+    }
     planner.app.open_settings()
     planner.app.open_rules()
     planner.app.open_draft()
@@ -56,6 +60,7 @@ fn App.open_file(mut app: App, bytes: [u8]) needs { window.Storage, std.sys.Cloc
 fn App.close(mut app: App) needs { window.Storage } {
     if app.drag is .Some(_) { app.cancel() }
     let _ = app.finish_entry()
+    if house.DEMO { return }
     app.write_draft()
     app.write_session()
 }
@@ -117,6 +122,7 @@ fn App.receive(mut app: App, event: window.Event, mut w: window.Window) needs { 
         .Timer => app.hold_still()
         .CloseRequested => w.close()
         .Paused => app.close()
+        .FileOpened { .. } if house.DEMO => {}
         .FileOpened { bytes, name, .. } => {
             let lower = std.text.lower(name)
             if lower.ends_with(".jpg") || lower.ends_with(".jpeg") || lower.ends_with(".png") || (app.trace.choosing && !lower.ends_with(".house") && !lower.ends_with(".rules")) { app.choose_picture(bytes) }
@@ -163,7 +169,7 @@ pub fn Planner.receive(mut p: Planner, event: window.Event, mut w: window.Window
 fn Planner.take_event(mut p: Planner, event: window.Event, mut w: window.Window) needs { window.Storage, std.sys.Clock, std.tasks.Tasks } {
     p.app.time = w.time
     if event is .Timer && !(p.due is .Some(at) && at <= w.time) {
-        p.app.keep_session()
+        if !house.DEMO { p.app.keep_session() }
         return p.wake(mut w)
     }
     if event is .PointerMoved { x, y } && p.app.drag is .None {
@@ -172,13 +178,15 @@ fn Planner.take_event(mut p: Planner, event: window.Event, mut w: window.Window)
         if p.app.pointed() == p.pointed { return }
     }
     p.app.receive(event, mut w)
-    if !p.app.design.plan.tracings.is_empty() { p.app.load_tracing() }
+    if !house.DEMO && !p.app.design.plan.tracings.is_empty() { p.app.load_tracing() }
     if p.app.message is .Some(message) && message.until <= p.app.time { p.app.message = .None }
     p.app.prepare()
     if p.app.drag is .None {
-        p.app.write_draft()
-        p.app.write_rules()
-        p.app.write_settings()
+        if !house.DEMO {
+            p.app.write_draft()
+            p.app.write_rules()
+            p.app.write_settings()
+        }
         if p.app.size != p.app.interface_scale(w.width, w.height) { p.app.fit_window(mut w) }
     }
     if p.app.sound is .Some(sound) {
@@ -208,7 +216,7 @@ fn Planner.take_event(mut p: Planner, event: window.Event, mut w: window.Window)
 
 fn Planner.wake(p: Planner, mut w: window.Window) {
     if p.due is .Some(at) { w.wake_after(at - w.time) }
-    if p.app.session_due is .Some(at) { w.wake_after(at - w.time) }
+    if !house.DEMO && p.app.session_due is .Some(at) { w.wake_after(at - w.time) }
 }
 
 fn Planner.send_file(mut p: Planner, mut w: window.Window) {
@@ -216,7 +224,7 @@ fn Planner.send_file(mut p: Planner, mut w: window.Window) {
 }
 
 pub fn Planner.develop(mut p: Planner, event: window.Event, mut w: window.Window) needs { std.tasks.Tasks, std.sys.Clock, light.Graphics } {
-    if p.app.export_view.still is .Some(_) {
+    if !house.DEMO && p.app.export_view.still is .Some(_) {
         if event is .Timer && p.app.advance_still(PICTURE_TURN) {
             p.send_file(mut w)
             w.redraw()
@@ -277,7 +285,7 @@ pub fn Planner.draw(mut p: Planner, width: u64, height: u64, scale: f64) {
     p.ui.theme = p.app.theme()
     p.ui.wording = p.app.design.plan.wording()
     p.ui.targets.clear()
-    if !p.app.design.plan.tracings.is_empty() { p.app.prepare_trace(scale) }
+    if !house.DEMO && !p.app.design.plan.tracings.is_empty() { p.app.prepare_trace(scale) }
     p.app.draw(mut p.ui)
     p.app.targets = std.mem.take(mut p.ui.targets)
     p.pointed = p.app.pointed()

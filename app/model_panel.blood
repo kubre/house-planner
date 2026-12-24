@@ -71,7 +71,7 @@ fn App.draw_model_controls(app: App, mut ui: Ui, area: house.Rect) {
 
 fn App.model_heading(app: App, mut ui: Ui, mut c: Column, title: str, summary: str) {
     ui.title(c, title, 100.0)
-    if !app.design.plan.plot.is_flat() { ui.button(house.rect(c.right() - 87.0, c.y - 3.0, 87.0, 34.0), .Open(.Site), Button { title: "Roads", icon: .Some(.Road) }) }
+    if !house.DEMO && !app.design.plan.plot.is_flat() { ui.button(house.rect(c.right() - 87.0, c.y - 3.0, 87.0, 34.0), .Open(.Site), Button { title: "Roads", icon: .Some(.Road) }) }
     c.skip(46.0)
     if summary == "" { return }
     ui.words(summary, c.x, c.y + 4.0, Words { color: MUTED, fit: c.w })
@@ -130,7 +130,7 @@ fn App.model_page(app: App, mut ui: Ui, mut c: Column) {
         if has_interior(plan, app.design.floor) { app.interior_styles(mut ui, mut c) }
         else if plan.roof_floor() == .Some(app.design.floor) { app.roof_tiles(mut ui, mut c) }
         else { ui.button(c.take(39.0, 7.0), .Open(.Ideas), Button { title: "House ideas", icon: .Some(.Home) }) }
-    } else if app.model_view.scope == .Floors { ui.button(c.take(39.0, 7.0), plans_action(.Show(.Examples)), Button { title: "Example houses", icon: .Some(.File) }) }
+    } else if !house.DEMO && app.model_view.scope == .Floors { ui.button(c.take(39.0, 7.0), plans_action(.Show(.Examples)), Button { title: "Example houses", icon: .Some(.File) }) }
 }
 
 fn App.model_page_bottom(app: App) -> f64 { app.height - PANE_GAP - (if app.design.plan.spaces.is_empty() { 80.0 } else { 122.0 }) }

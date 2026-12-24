@@ -60,6 +60,7 @@ fn Sheet.covers(sheet: Sheet) -> bool { sheet is .Menu | .Floors | .Files | .Set
 
 fn App.phone_dock(app: App) -> Dock {
     match app.screen {
+        .Site | .Measure | .Sheets if house.DEMO => return .Bare
         .Site => return .Site
         .Review => return .Review
         .Model => return if app.phone.sheet == .Looks { .Looks } else { .Model }
@@ -200,6 +201,7 @@ fn App.leave_screen(mut app: App) -> bool needs { window.Storage, std.sys.Clock 
         .Details => app.act(.Details(.Close))
         .Places => app.act(.Places(.Close))
         .Site => app.act(.Site(.Close))
+        .Plans if house.DEMO => {}
         .Plans => app.act_on_plans(if app.homes_view.plans.compared is .Some(_) { .EndCompare } else { .Close })
         _ => app.show_plan()
     }
@@ -270,7 +272,7 @@ fn App.draw_phone_header(app: App, mut ui: Ui, r: house.Rect) {
         ui.target(title, .Interior(.Show(.Rooms)))
     }
     if home {
-        ui.words(if lost { "Not saved" } else { "Saved on this phone" }, title.x, title.mid_y() + 11.0, Words { size: 12.0, color: if lost { WARNING } else { MUTED }, fit: title.w })
+        ui.words(if house.DEMO { "Demo, nothing is saved" } else if lost { "Not saved" } else { "Saved on this phone" }, title.x, title.mid_y() + 11.0, Words { size: 12.0, color: if lost { WARNING } else { MUTED }, fit: title.w })
         ui.target(title, phone(.Open(.Menu)))
     }
 }
@@ -300,6 +302,7 @@ fn App.draw_phone_tabs(app: App, mut ui: Ui, layout: PhoneLayout) {
         Choice { title: "3D", icon: .Some(.Cube), action: .Open(.Model), active: app.screen is .Model }
         Choice { title: "Walk", icon: .Some(.Eye), action: .Open(.Walk) }
     ]
+    if house.DEMO { tabs = [tabs[1].clone(), tabs[2].clone(), tabs[3].clone(), Choice { title: "Full app", icon: .Some(.Expand), action: phone(.Open(.Files)) }] }
     for i in 0..4u64 {
         let tab = tabs[i]
         let cell = if layout.wide { house.rect(r.x, r.y + i.to_f64() * r.h / 4.0, r.w - 1.0, r.h / 4.0) } else { r.cell(i, 4, 0.0) }
@@ -345,10 +348,10 @@ fn App.draw_phone_plan(app: App, mut ui: Ui, layout: PhoneLayout) {
         beside_floor = r.right()
     }
     if !(app.screen is .Plan) || app.is_panel_raised() || app.phone.sheet != .Closed && !app.phone.sheet.covers() { return }
-    if !app.trace.editing && (app.page == .Rooms || app.page == .Land) { app.photo_button(mut ui,house.rect(beside_floor+8.0,area.y+8.0,104.0,TOUCH)); beside_floor += 112.0 }
+    if !house.DEMO && !app.trace.editing && (app.page == .Rooms || app.page == .Land) { app.photo_button(mut ui,house.rect(beside_floor+8.0,area.y+8.0,104.0,TOUCH)); beside_floor += 112.0 }
     let y = area.bottom() - 52.0
     if app.design.camera != (Camera {}) { ui.round_button(house.point(area.right() - 30.0, y + 22.0), .Fit, .Fit) }
-    ui.round_button(house.point(area.right() - (if app.design.camera != (Camera {}) { 82.0 } else { 30.0 }), y + 22.0), .Ruler, .Open(.Measure))
+    if !house.DEMO { ui.round_button(house.point(area.right() - (if app.design.camera != (Camera {}) { 82.0 } else { 30.0 }), y + 22.0), .Ruler, .Open(.Measure)) }
     let count = app.derived.review.concerns.len()
     if count == 0 || app.idea is .Some(_) || app.message is .Some(_) { return }
     let title = "$count to fix"
@@ -437,6 +440,7 @@ pub fn App.draw_phone(mut app: App, mut ui: Ui) {
 
 fn App.draw_phone_workspace(mut app: App, mut ui: Ui, layout: PhoneLayout, dock: Dock) {
     match app.screen {
+        .Measure | .Sheets if house.DEMO => {}
         .Model => app.draw_phone_model(mut ui, layout)
         .Interior(_) => app.draw_phone_room(mut ui, layout)
         .Measure => app.draw_phone_measure(mut ui, layout)
@@ -449,6 +453,6 @@ fn App.draw_phone_workspace(mut app: App, mut ui: Ui, layout: PhoneLayout, dock:
     ui.target(layout.panel, phone(.Nothing))
     if !layout.wide { ui.rule(0.0, layout.panel.y + 0.5, ui.width) }
     if app.phone.sheet.covers() || app.homes_view.picker is .Some(_) { return }
-    if app.trace.editing && app.screen is .Plan { return app.trace_panel(mut ui,layout.panel) }
+    if !house.DEMO && app.trace.editing && app.screen is .Plan { return app.trace_panel(mut ui,layout.panel) }
     app.draw_dock(mut ui, layout, dock)
 }

@@ -1,6 +1,7 @@
 namespace app
 
 fn App.draw_phone_page(mut app: App, mut ui: Ui, layout: PhoneLayout) {
+    if house.DEMO { return }
     let safe = layout.safe
     let page = house.rect(safe.x, safe.y + PHONE_HEADER, safe.w, safe.h - PHONE_HEADER)
     ui.fill(house.rect(0.0, page.y, ui.width, ui.height - page.y), SURFACE)
@@ -163,9 +164,9 @@ fn App.draw_phone_cover(mut app: App, mut ui: Ui, layout: PhoneLayout) {
     let sheet = app.phone.sheet
     let floors = plan.floors.to_f64()
     let (title, height) = match sheet {
-        .Menu => (plan.name.clone(), 560.0f64)
+        .Menu => (plan.name.clone(), if house.DEMO { 320.0f64 } else { 560.0 })
         .Floors => ("Floors", 56.0 + floors * 58.0 + 250.0)
-        .Files => ("Drawings and files", 370.0f64)
+        .Files => (FILES_TITLE, 386.0f64)
         _ => ("Settings", 720.0f64)
     }
     let body = ui.phone_card(cover_frame(layout, height), title, phone(.Close))
@@ -184,12 +185,15 @@ fn Column.row(mut c: Column, height: f64) -> house.Rect {
 
 fn App.menu_page(app: App, mut ui: Ui, mut c: Column, flat: bool) {
     let count = app.derived.review.concerns.len()
-    ui.phone_row(c.row(60.0), .File, "My plans", "Open, start new, history, compare", .Open(.Plans))
-    ui.phone_row(c.row(60.0), .Save, if app.kept { "A copy is in My plans" } else { "Keep a copy" }, "Go back to this version later", .SaveVersion)
-    ui.phone_row(c.row(60.0), .Export, "Drawings and files", "Save PDF, pictures, CAD or the plan file", phone(.Open(.Files)))
+    if !house.DEMO { ui.phone_row(c.row(60.0), .File, "My plans", "Open, start new, history, compare", .Open(.Plans)) }
+    if !house.DEMO { ui.phone_row(c.row(60.0), .Save, if app.kept { "A copy is in My plans" } else { "Keep a copy" }, "Go back to this version later", .SaveVersion) }
+    if house.DEMO { ui.phone_row(c.row(60.0), .Expand, "Full app", "Your own lot, rules, drawings and saving", phone(.Open(.Files))) }
+    else { ui.phone_row(c.row(60.0), .Export, "Drawings and files", "Save PDF, pictures, CAD or the plan file", phone(.Open(.Files))) }
     ui.phone_row(c.row(60.0), .Check, "Check plan", if count == 0 { "No problems found" } else { "$count to fix" }, .Review(.Open(.None)))
-    ui.phone_row(c.row(60.0), .Ruler, "Measure", "Sizes of rooms, doors and gaps", .Open(.Measure))
-    ui.phone_row(c.row(60.0), .Grid, "Plan details", if flat { "Room sizes and walls" } else { "Site, room sizes, walls and guide" }, .Open(.Details))
+    if !house.DEMO {
+        ui.phone_row(c.row(60.0), .Ruler, "Measure", "Sizes of rooms, doors and gaps", .Open(.Measure))
+        ui.phone_row(c.row(60.0), .Grid, "Plan details", if flat { "Room sizes and walls" } else { "Site, room sizes, walls and guide" }, .Open(.Details))
+    }
     ui.phone_row(c.row(60.0), .Settings, "Settings", "Units, look, snapping, 3D quality", phone(.Open(.Settings)))
     ui.phone_row(c.row(60.0), .Pencil, "Rename this plan", "", .Type(.PlanName))
 }
@@ -198,8 +202,8 @@ fn App.files_cover(app: App, mut ui: Ui, mut c: Column) {
     for row in app.export_rows() {
         let r = c.row(60.0)
         let action = row.action ?? phone(.Nothing)
-        let enabled = row.action is .Some(_)
-        if enabled && ui.hovers(r) { ui.fill(r, ACCENT_LIGHT) }
+        let enabled = house.DEMO || row.action is .Some(_)
+        if row.action is .Some(_) && ui.hovers(r) { ui.fill(r, ACCENT_LIGHT) }
         let badge = house.rect(r.x + 14.0, r.mid_y() - 19.0, 52.0, 38.0)
         ui.fill(badge, ACCENT_LIGHT, 6.0)
         ui.words(row.format, badge.mid_x(), badge.mid_y(), Words { size: 12.0, color: if enabled { ACCENT } else { DISABLED }, bold: true, align: 0.5 })

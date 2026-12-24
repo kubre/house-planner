@@ -2,6 +2,7 @@ namespace app
 
 fn App.draw_page(app: App, mut ui: Ui, mut c: Column) {
     match app.page {
+        .Land | .Rules if house.DEMO => {}
         .Land => if app.design.plan.plot.is_flat() { app.flat_page(mut ui, mut c) } else { app.land_page(mut ui, mut c) }
         .Rules => app.rules_page(mut ui, mut c)
         .Rooms => app.rooms_page(mut ui, mut c)

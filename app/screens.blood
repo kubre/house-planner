@@ -2,6 +2,7 @@ namespace app
 
 pub fn App.open(mut app: App, screen: Screen) needs { window.Storage, std.sys.Clock } {
     match screen {
+        .Site | .Places | .Details | .Measure | .Sheets | .Plans if house.DEMO => app.show_files()
         .Ideas => app.open_ideas()
         .Plan => if app.screen is .Model && app.site_view.beside_model { app.screen = .Site } else if !(app.screen is .Site) { app.show_plan() }
         .Site => app.open_site()
@@ -38,6 +39,7 @@ fn App.fills_window(app: App) -> bool { app.screen is .Details | .Measure | .She
 
 fn App.draw_alone(mut app: App, mut ui: Ui) -> bool {
     match app.screen {
+        .Plans | .Details | .Measure | .Sheets if house.DEMO => return false
         .Plans => return app.draw_comparison(mut ui)
         .Interior(_) => return app.draw_design(mut ui)
         .Details => app.draw_details(mut ui)
@@ -61,17 +63,19 @@ fn App.draw_middle(mut app: App, mut ui: Ui) {
 }
 
 fn App.draw_side(mut app: App, mut ui: Ui, r: house.Rect) {
-    if app.trace.editing && app.screen is .Plan { return app.trace_panel(mut ui,r) }
+    if !house.DEMO && app.trace.editing && app.screen is .Plan { return app.trace_panel(mut ui,r) }
     match app.screen {
+        .Site if house.DEMO => {}
         .Site => app.draw_site_panel(mut ui, r)
         .Review => app.draw_review_panel(mut ui, r)
-        .Model => if app.site_view.beside_model { app.draw_site_panel(mut ui, r) } else if app.shows_home_layouts() { app.draw_panel(mut ui, house.rect(r.x, HEADER_HEIGHT, r.w, r.bottom() - HEADER_HEIGHT)) } else { app.draw_model_panel(mut ui, r) }
+        .Model => if !house.DEMO && app.site_view.beside_model { app.draw_site_panel(mut ui, r) } else if app.shows_home_layouts() { app.draw_panel(mut ui, house.rect(r.x, HEADER_HEIGHT, r.w, r.bottom() - HEADER_HEIGHT)) } else { app.draw_model_panel(mut ui, r) }
         _ => if !app.draw_door_panel(mut ui, r) { app.draw_panel(mut ui, r) }
     }
 }
 
 fn App.draw_dialog(mut app: App, mut ui: Ui) {
     match app.screen {
+        .Places | .Plans if house.DEMO => {}
         .Places => app.draw_places(mut ui)
         .Plans => app.draw_plans(mut ui)
         .Settings => app.draw_settings(mut ui)
@@ -94,6 +98,7 @@ fn App.hold_for(app: App, target: Target, at: house.Point) -> Option<Hold> {
 
 fn App.press_screen(mut app: App, at: house.Point, button: window.Button, twice: bool) {
     match app.screen {
+        .Site | .Places | .Measure | .Sheets if house.DEMO => {}
         .Plan => if !(twice && !app.trace.editing && app.open_pointed_room(at)) { app.press_workspace(at, button) }
         .Interior(_) => app.press_design(at, button)
         .Site => app.press_site(at, button)
@@ -110,6 +115,7 @@ fn App.press_screen(mut app: App, at: house.Point, button: window.Button, twice:
 
 fn App.pull_screen(mut app: App, mut drag: Drag, at: house.Point) {
     match drag.hold {
+        .Site(_) | .Measure(_) | .Sheets(_) if house.DEMO => {}
         .Site(hold) => app.pull_site(drag, hold, at)
         .Roof(.Piece(piece)) => app.pull_roof(mut drag, piece, at)
         .Interior(held) => app.pull_interior(mut drag, held, at)
@@ -123,6 +129,7 @@ fn App.pull_screen(mut app: App, mut drag: Drag, at: house.Point) {
 
 fn App.drop_screen(mut app: App, drag: Drag, at: house.Point, move shown: house.Plan) needs { window.Storage, std.sys.Clock } {
     match drag.hold {
+        .Site(_) | .Measure(_) | .Sheets(_) if house.DEMO => {}
         .Site(hold) => app.drop_site(drag, hold, at, shown)
         .Roof(_) => app.drop_roof(drag, shown)
         .Interior(held) => app.drop_interior(drag, held, at, shown)
@@ -136,6 +143,7 @@ fn App.drop_screen(mut app: App, drag: Drag, at: house.Point, move shown: house.
 
 fn App.key_screen(mut app: App, key: window.Key, shift: bool) -> bool needs { window.Storage, std.sys.Clock } {
     match app.screen {
+        .Site | .Places | .Plans | .Measure | .Sheets if house.DEMO => false
         .Interior(_) => app.key_design(key)
         .Plan => app.key_idea(key)
         .Site => {
@@ -169,6 +177,7 @@ fn App.key_screen(mut app: App, key: window.Key, shift: bool) -> bool needs { wi
 
 fn App.wheel_screen(mut app: App, at: house.Point, up: f64) -> bool {
     match app.screen {
+        .Places | .Measure | .Sheets if house.DEMO => true
         .Interior(_) => app.wheel_design(at, up)
         .Details => {
             app.scroll_by(up)

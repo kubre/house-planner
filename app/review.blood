@@ -79,11 +79,12 @@ fn no_repair(plan: house.Plan, concern: house.Concern) -> str {
 
 fn App.fix(mut app: App, concern: house.Concern) {
     if concern is .OverLimit {
+        if house.DEMO { return app.show_files() }
         app.show_page(.Rules)
         app.preferences.limits = true
         return
     }
-    if concern is .ShortSetback(side) { return app.land(.LeaveSpace(side)) }
+    if concern is .ShortSetback(side) { return if house.DEMO { app.show_files() } else { app.land(.LeaveSpace(side)) } }
     let .Some(next) = better_plan(app.design.plan, concern, app.derived.review.concerns.len()) else {
         if concern is .OutsideSetback(_) { app.edit_concern(concern) }
         return app.warn(no_repair(app.design.plan, concern))

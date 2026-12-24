@@ -56,7 +56,7 @@ pub fn App.key(mut app: App, key: window.Key, command: bool, shift: bool, repeat
     if key == .Escape { return app.escape() }
     if app.homes_view.picker is .Some(_) { return }
     if command { return app.command_key(key, shift) }
-    if app.screen is .Places && app.places_key(key) { return }
+    if !house.DEMO && app.screen is .Places && app.places_key(key) { return }
     if app.entry is .Some(_) { return app.entry_key(key) }
     if app.question is .Some(_) { return if key == .Enter { app.act(.Confirm) } }
     if app.drag is .Some(_) || app.key_screen(key, shift) { return }

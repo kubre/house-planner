@@ -38,7 +38,7 @@ fn App.press_workspace(mut app: App, at: house.Point, button: window.Button) {
         let hold: Hold = .Pan(app.design.camera.offset)
         return app.begin(hold, at)
     }
-    if app.trace.editing { return app.begin_trace(at) }
+    if !house.DEMO && app.trace.editing { return app.begin_trace(at) }
     if app.tool is .Place(template) { return app.begin(.DrawRoom(template), at) }
     app.press_plan(at)
 }
@@ -106,6 +106,7 @@ fn App.pull(mut app: App, mut drag: Drag, at: house.Point) {
     let across = at.x - drag.start.x
     let down = at.y - drag.start.y
     match drag.hold {
+        .Trace(_) if house.DEMO => {}
         .Trace(hold) => app.pull_trace(drag,hold,at)
         .Pan(offset) | .PressLand(offset) => {
             app.tool = if app.tool is .AddAt(_) { .Select } else { app.tool }
@@ -115,6 +116,7 @@ fn App.pull(mut app: App, mut drag: Drag, at: house.Point) {
         .DrawRoom(kind) => app.pull_drawn_room(mut drag, kind, at)
         .MoveRoom | .ResizeRoom(_) => app.pull_room(mut drag, at, across / drag.view.scale, down / drag.view.scale)
         .MoveDoor(link) => app.pull_door(mut drag, link, (if app.wall is .Some(wall) && wall.side.upright() { down } else { across }) / drag.view.scale)
+        .Gap(_) | .PlotWidth(_) | .PlotDepth(_) | .Notch | .Proportions(_) if house.DEMO => {}
         .Gap(_) | .PlotWidth(_) | .PlotDepth(_) | .Notch | .Proportions(_) => app.pull_plot(mut drag, pulled_plot(drag, at, app.preferences.equal_gaps))
         _ => app.pull_screen(mut drag, at)
     }
@@ -313,7 +315,7 @@ pub fn App.release(mut app: App, at: house.Point) needs { window.Storage, std.sy
     app.drag_to(at)
     let .Some(drag) = std.mem.take(mut app.drag) else { return }
     if drag.hold is .Pan(_) {
-        if !drag.moved && app.yard_at(at) is .Some(side) { app.act(.Site(.PickYard(side))) }
+        if !house.DEMO && !drag.moved && app.yard_at(at) is .Some(side) { app.act(.Site(.PickYard(side))) }
         return
     }
     if drag.hold is .Trace(_) {
@@ -337,6 +339,7 @@ pub fn App.release(mut app: App, at: house.Point) needs { window.Storage, std.sy
         .DrawRoom(kind) => if drag.ghost is .Some(bounds) { app.place_room(kind, bounds) }
         .MoveRoom | .ResizeRoom(_) => app.drop_room(drag, shown)
         .MoveDoor(link) => app.drop_door(drag, link, shown)
+        .Gap(_) | .PlotWidth(_) | .PlotDepth(_) | .Notch | .Proportions(_) if house.DEMO => {}
         .Gap(_) | .PlotWidth(_) | .PlotDepth(_) | .Notch | .Proportions(_) => {
             if drag.before.on_plot(shown.plot) is .Some(next) && app.change(next) { app.design.floor = floor }
             if drag.refusal is .Some(refusal) { app.refuse(refusal) }
@@ -393,6 +396,7 @@ fn App.click(mut app: App, drag: Drag, at: house.Point) needs { window.Storage, 
         .PlotWidth(side) | .PlotDepth(side) => app.pick_edge(.Edge(side))
         .Notch => app.pick_edge(.Notch)
         .Gap(side) => app.pick_edge(.Gap(side))
+        .PressLand(_) if house.DEMO => {}
         .PressLand(_) => app.click_land(drag.view.to_plan(at), at)
         .Pan(_) | .MoveRoom | .MoveDoor(_) | .ResizeRoom(_) | .Proportions(_) => {}
         _ => app.drop_screen(drag, at, app.design.plan.clone())

@@ -18,7 +18,7 @@ fn shown_reach(plot: house.Plot) -> [f64; 4] {
 pub fn App.diagram_view(app: App) -> Option<View> {
     let plan = app.design.plan
     let plot = plan.plot
-    let shown = app.screen is .Site && app.site_view.tab == .Sides && app.idea is .None && plot.shape == .Rectangle && !plot.has_short_setback()
+    let shown = !house.DEMO && app.screen is .Site && app.site_view.tab == .Sides && app.idea is .None && plot.shape == .Rectangle && !plot.has_short_setback()
     if !shown || (!plan.spaces.is_empty() && !plot.has_measured_surroundings()) { return .None }
     let area = app.plan_area()
     let reach = shown_reach(plot)

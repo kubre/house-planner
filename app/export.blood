@@ -69,7 +69,7 @@ fn App.make_file(mut app: App, kind: FileKind, plan: house.Plan, view: Option<ca
 
 fn App.export(mut app: App, action: ExportAction) needs { std.sys.Clock } {
     match action {
-        .Menu => { app.export_view.open = true }
+        .Menu => app.show_files()
         .Save(kind) => match kind {
             .Document | .Presentation => app.save_with_cover(kind)
             .HousePicture | .Photo => app.begin_still(kind)
@@ -78,9 +78,14 @@ fn App.export(mut app: App, action: ExportAction) needs { std.sys.Clock } {
     }
 }
 
+fn App.show_files(mut app: App) { if app.touch { app.phone.sheet = .Files } else { app.export_view.open = true } }
+
 fn App.file_saved(mut app: App, saved: bool) { if saved { app.tell(app.export_view.kind.saved_text()) } else { app.warn("Could not write the file to Downloads.") } }
 
+const FILES_TITLE: str = if house.DEMO { "In the full app" } else { "Drawings and files" }
+
 fn App.export_rows(app: App) -> [ExportRow; 5] {
+    if house.DEMO { return full_app_rows() }
     let has_rooms = !app.design.plan.spaces.is_empty()
     [
         ExportRow { format: "PDF", title: "Drawing set", detail: "Every sheet, as PDF or CAD", action: .Some(.Open(.Sheets)) }
@@ -96,12 +101,12 @@ fn App.draw_export_menu(app: App, mut ui: Ui) {
     let r = house.rect(ui.width - ui.bar_end - 319.0, HEADER_HEIGHT + 6.0, 311.0, 49.0 + rows.len().to_f64() * 59.0)
     ui.targets.clear()
     ui.card(r)
-    ui.words("Drawings and files", r.x + 18.0, r.y + 23.0, Words { size: 15.0, bold: true })
+    ui.words(FILES_TITLE, r.x + 18.0, r.y + 23.0, Words { size: 15.0, bold: true })
     for i in 0..rows.len() {
         let row = rows[i]
         let option = house.rect(r.x + 7.0, r.y + 42.0 + i.to_f64() * 59.0, r.w - 14.0, 57.0)
-        let enabled = row.action is .Some(_)
-        if enabled && ui.hovers(option) { ui.fill(option, ACCENT_LIGHT, 4.0) }
+        let enabled = house.DEMO || row.action is .Some(_)
+        if row.action is .Some(_) && ui.hovers(option) { ui.fill(option, ACCENT_LIGHT, 4.0) }
         ui.fill(house.rect(option.x + 10.0, option.y + 9.0, 48.0, 39.0), ACCENT_LIGHT, 4.0)
         ui.words(row.format, option.x + 34.0, option.mid_y(), Words { size: 11.0, color: if enabled { ACCENT } else { DISABLED }, bold: true, align: 0.5, fit: 42.0 })
         ui.words(row.title, option.x + 70.0, option.y + 18.0, Words { color: if enabled { INK } else { DISABLED }, bold: true })

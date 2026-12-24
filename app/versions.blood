@@ -53,7 +53,7 @@ pub fn App.open_draft(mut app: App) needs { window.Storage, std.sys.Clock } {
 }
 
 pub fn App.protect(mut app: App) -> bool needs { window.Storage, std.sys.Clock } {
-    if app.kept || app.home() == (house.Plan { metric: app.home().metric, ..house.Plan.empty(app.home().plot.own_rules_place()) }) { return true }
+    if house.DEMO || app.kept || app.home() == (house.Plan { metric: app.home().metric, ..house.Plan.empty(app.home().plot.own_rules_place()) }) { return true }
     if !keep_plan(app.home()) {
         app.warn("Cannot save the current plan. Nothing was replaced.")
         return false
@@ -63,6 +63,7 @@ pub fn App.protect(mut app: App) -> bool needs { window.Storage, std.sys.Clock }
 }
 
 pub fn App.save_version(mut app: App) needs { window.Storage, std.sys.Clock } {
+    if house.DEMO { return app.show_files() }
     if app.drag is .Some(_) || !app.finish_entry() { return }
     if app.idea is .Some(_) {
         if app.design.plan.is_unfitted() { return app.warn("Complete the layout before saving.") }

@@ -114,7 +114,7 @@ fn App.idea_suggestions(app: App, mut ui: Ui, mut c: Column, suggestions: [house
         ui.target(r, .Homes(.Idea(.Suggestion(i))))
     }
     c.skip(6.0)
-    ui.button(c.take(36.0, 12.0), .ShowPage(.Rules), Button { title: "Adjust setbacks", icon: .Some(.Margin) })
+    if !house.DEMO { ui.button(c.take(36.0, 12.0), .ShowPage(.Rules), Button { title: "Adjust setbacks", icon: .Some(.Margin) }) }
 }
 
 pub fn App.idea_page(app: App, mut ui: Ui, mut c: Column) {
@@ -149,7 +149,7 @@ pub fn App.draw_idea_commands(app: App, mut ui: Ui) {
     let slot: f64 = if w >= 1060.0 { 94.0 } else { 76.0 }
     let save: f64 = if w >= 800.0 { 108.0 } else { 40.0 }
     app.draw_views(mut ui, (w * 0.5 - 141.0).min(w - 313.0 - save - 3.0 * slot), slot)
-    ui.command(house.rect(w - 305.0 - save, 6.0, save, 34.0), .SaveVersion, Button { title: if save > 40.0 { "Save copy" } else { "" }, icon: .Some(.Save), enabled: !unfitted, tip: "Keep this idea in My plans" })
+    if !house.DEMO { ui.command(house.rect(w - 305.0 - save, 6.0, save, 34.0), .SaveVersion, Button { title: if save > 40.0 { "Save copy" } else { "" }, icon: .Some(.Save), enabled: !unfitted, tip: "Keep this idea in My plans" }) }
     app.draw_history_commands(mut ui, w - 298.0)
     ui.command(house.rect(w - 211.0, 6.0, 66.0, 34.0), .Homes(.Idea(.Leave)), Button { title: "Cancel" })
     let land_only = unfitted && app.aside.plan.spaces.is_empty() && plan.plot != app.aside.plan.plot

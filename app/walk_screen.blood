@@ -285,7 +285,7 @@ fn App.draw_walk(mut app: App, mut ui: Ui) {
     ui.command_bar { mut bar => app.draw_walk_header(mut bar, walk) }
     app.draw_walked_place(mut ui, r, walk)
     ui.hour_button(house.rect(r.x + 12.0, r.y + 12.0, 92.0, 34.0), app.model_view.hour)
-    ui.button(house.rect(r.x + 112.0, r.y + 12.0, 89.0, 34.0), .Export(.Save(.Photo)), Button { title: "Photo", icon: .Some(.Camera), look: .Floating, tip: "Save this view without the buttons (P)" })
+    if !house.DEMO { ui.button(house.rect(r.x + 112.0, r.y + 12.0, 89.0, 34.0), .Export(.Save(.Photo)), Button { title: "Photo", icon: .Some(.Camera), look: .Floating, tip: "Save this view without the buttons (P)" }) }
     if walk.room is .Some(_) && !walk.is_climbing() { ui.button(house.rect(r.x + 12.0, r.y + 54.0, 111.0, 34.0), .Walk(.EditRoom), Button { title: "Edit room", icon: .Some(.Pencil), look: .Floating }) }
     if app.design.plan.spaces.is_empty() && app.walk_picture_view() is .Some(view) && app.light_picture.is_ready(view) { app.draw_edge_labels(mut ui, view, walk) }
     if app.map_view() is .Some(map) { app.draw_walk_map(mut ui, map, walk) }

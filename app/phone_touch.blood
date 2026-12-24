@@ -82,6 +82,7 @@ fn App.pinch(mut app: App, before: house.Point, after: house.Point, other: house
             app.zoom_room(middle, factor)
             app.interior_view.camera = app.interior_view.camera.moved(by)
         }
+        .Measure | .Sheets if house.DEMO => {}
         .Measure => {
             app.zoom_measure(middle, factor)
             app.measure_view.camera = app.measure_view.camera.moved(by)
@@ -138,6 +139,7 @@ fn App.follow_drag(mut app: App, at: house.Point) {
 fn App.begin_plan_slide(mut app: App, at: house.Point) {
     match app.screen {
         .Interior(_) => app.press_design(at, .Left)
+        .Measure | .Sheets if house.DEMO => {}
         .Measure => app.press_measure(at, .Left)
         .Sheets => app.press_sheet(at)
         .Model => {

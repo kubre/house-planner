@@ -214,7 +214,7 @@ fn App.end_idea(mut app: App) -> Option<Design> {
 pub fn App.leave_idea(mut app: App) needs { window.Storage, std.sys.Clock } {
     let .Some(tried) = app.end_idea() else { return }
     let .Some(plan) = tried.last_own_work(app.design.plan) else { return }
-    let kept = keep_plan(plan)
+    let kept = !house.DEMO && keep_plan(plan)
     let floor = std.num.min(tried.floor, plan.floors - 1)
     app.design.remember(Moment { plan, floor, page: .Some(.Rooms) })
     app.tell(if kept { "Your idea is in My plans. Undo opens it again." } else { "Undo opens your idea again." })

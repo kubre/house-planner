@@ -7,9 +7,19 @@ export BLOOD_CC ?= $(LLVM)/clang
 export BLOOD_NO_RELR = 1
 export BLOOD_WASM_LD ?= $(LLVM)/wasm-ld
 BUNDLE = build/House\ Planner\ Sim.app/Contents
-STAGE = build/web/stage
 
-.PHONY: all desktop linux mac run-mac web android shaders
+define build_page
+mkdir -p $(1)/stage
+rsync -a --exclude .blood --exclude crew.blood --exclude edition.blood $(PACKAGES) workspace.blood $(1)/stage/
+cp light/crew.web $(1)/stage/light/crew.blood
+cp canvas/crew.web $(1)/stage/canvas/crew.blood
+cp $(2) $(1)/stage/house/edition.blood
+cd $(1)/stage && $(BLOOD) build web --target wasm32-unknown-unknown --emit cdylib -o ../program.wasm
+$(BLOOD) build webpage.main -o $(1)/webpage
+$(1)/webpage web $(1)/program.wasm build/in.kubre.houseplanner.png $@
+endef
+
+.PHONY: all desktop linux mac run-mac web demo android shaders
 all: build/house-planner
 
 build/house-planner: $(SOURCES)
@@ -61,13 +71,12 @@ run-mac: mac
 web: build/web/index.html
 
 build/web/index.html: $(SOURCES) build/in.kubre.houseplanner.png
-	mkdir -p $(STAGE)
-	rsync -a --exclude .blood --exclude crew.blood $(PACKAGES) workspace.blood $(STAGE)/
-	cp light/crew.web $(STAGE)/light/crew.blood
-	cp canvas/crew.web $(STAGE)/canvas/crew.blood
-	cd $(STAGE) && $(BLOOD) build web --target wasm32-unknown-unknown --emit cdylib -o ../program.wasm
-	$(BLOOD) build webpage.main -o build/web/webpage
-	build/web/webpage web build/web/program.wasm build/in.kubre.houseplanner.png $@
+	$(call build_page,build/web,house/edition.blood)
+
+demo: build/demo/index.html
+
+build/demo/index.html: $(SOURCES) build/in.kubre.houseplanner.png
+	$(call build_page,build/demo,house/edition.demo)
 
 android: build/android/HousePlannerSim.apk
 

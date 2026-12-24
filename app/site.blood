@@ -49,7 +49,7 @@ pub fn Action.keeps_site(action: Action) -> bool {
 
 pub fn App.back_to_plan(mut app: App) { app.screen = .Plan }
 
-pub fn App.edits_site(app: App) -> bool { app.screen is .Site || (app.screen is .Model && app.site_view.beside_model) }
+pub fn App.edits_site(app: App) -> bool { !house.DEMO && (app.screen is .Site || app.screen is .Model && app.site_view.beside_model) }
 
 pub fn App.close_site(mut app: App) { if app.screen is .Model { app.site_view.beside_model = false } else { app.back_to_plan() } }
 
