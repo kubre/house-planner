@@ -325,7 +325,7 @@ vec2 glossOf(uint f) {
         case Marble: return vec2(0.05, 0.08);
         case Chip: return vec2(0.045, 0.24);
         case Stone: return vec2(0.04, 0.34);
-        case Porcelain: return vec2(0.05, 0.07);
+        case Porcelain: return vec2(0.045, 0.22);
         case Granite: return vec2(0.05, 0.07);
         case Kota: return vec2(0.045, 0.2);
         case Terracotta: return vec2(0.04, 0.4);

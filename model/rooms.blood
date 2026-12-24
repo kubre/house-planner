@@ -57,18 +57,19 @@ fn Builder.floor_surface(mut b: Builder, p: house.Plan, s: house.Space, slab: f6
         return
     }
     let look = p.floor_of(s)
-    b.sheet(0.0, 0.0, top + 0.015, r.w, r.h, floor_skin(look))
+    let paved = look.flooring == .Standard && (s.kind is .Garage | .Parking)
+    let surface = if paved { skin(look.colour, .Concrete) } else { floor_skin(look) }
+    b.sheet(0.0, 0.0, top + 0.015, r.w, r.h, surface)
     match look.laying {
-        .Tiles(step) => b.tile_joints(look, r, top + 0.021, step)
+        .Tiles(step) => if paved { b.tile_joints(surface, r, top + 0.021, step) }
         .Planks => b.plank_joints(look, r, top)
         .Herringbone | .Motif | .Seamless => {}
     }
 }
 
-fn Builder.tile_joints(mut b: Builder, look: house.Floor, r: house.Rect, z: f64, step: f64) {
-    let polished = look.flooring is .Vitrified | .Marble | .Granite
-    let grout = if look.flooring == .Terracotta { skin(0xd8c6ac) } else { skin(look.colour).toned(if polished { 0.76 } else { 0.87 }) }
-    let width = if polished { 0.013 } else { 0.028 }
+fn Builder.tile_joints(mut b: Builder, surface: Skin, r: house.Rect, z: f64, step: f64) {
+    let grout = surface.toned(0.86)
+    let width = 0.038
     let x = step
     while x < r.w {
         b.sheet(x, 0.0, z, width, r.h, grout)

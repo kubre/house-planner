@@ -130,7 +130,12 @@ fn Builder.window_cover(mut b: Builder, window: house.Window, top: f64, palette:
             for right in [false, true] {
                 let sign = if right { -1.0 } else { 1.0 }
                 let start = if right { x + w + overhang } else { x - overhang }
-                let grid: Vec<Vertex> = Vec.with_capacity(33 * 6)
+                let grid: Vec<Vertex> = Vec.with_capacity(34 * 6)
+                if overhang > 0.12 {
+                    for height in [bottom, bottom + 0.118, bottom + (rail - bottom) * 0.39, bottom + (rail - bottom) * 0.77, rail - 0.134, rail + 0.008] {
+                        grid.push(vertex(b.at.put(start, 0.2, height), cloth))
+                    }
+                }
                 for i in 0..33u64 {
                     let t = i.to_f64() / 32.0
                     let u = start + sign * length * t

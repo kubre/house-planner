@@ -1,6 +1,7 @@
 namespace model
 
 const AUTO_GLASS: Skin = Skin { colour: 0x94a1a6, finish: .TintedGlass }
+const PRIVACY_GLASS: Skin = Skin { colour: 0x273942, finish: .Glazed }
 const WINDSHIELD: Skin = Skin { colour: 0xd8e0e3, finish: .TintedGlass }
 const GLASS_WIDTH: [f64; 7] = [0.0, 0.473, 0.777, 0.92, 0.953, 0.983, 1.0]
 const GLASS_HEIGHT: [f64; 8] = [0.0, 0.106, 0.162, 0.42, 0.691, 0.821, 0.909, 1.0]
@@ -47,7 +48,7 @@ fn Builder.cabin(mut b: Builder, c: Coachwork, side: f64) {
             let p = if i < 8 || i >= 16 { c.canopy(i >= 16, row, GLASS_WIDTH[j]) } else { c.roof(i - 7, j) }
             let material = if van && (i >= 17 || i >= 5 && i < 7) || j == 6 || i >= 7 && i <= 17 { c.body }
                 else if j >= 4 || i is 1 | 2 | 6 | 18 | 22 | 23 { BLACK_GLASS }
-                else if i < 7 { WINDSHIELD } else { AUTO_GLASS }
+                else if i < 7 { WINDSHIELD } else { PRIVACY_GLASS }
             grid.push(vertex(b.at.put(c.x + side * p.x, p.y, p.z), material))
         }
     }
@@ -69,7 +70,7 @@ fn Builder.cabin(mut b: Builder, c: Coachwork, side: f64) {
             }
             let material = if j == 9 || i == 7 || van && (j >= 4 || i >= 4) { c.body }
                 else if i is 1 | 2 | 6 || j is 1 | 4 | 8 || j == 6 && c.article is .Minivan | .Suv | .Car { BLACK_GLASS }
-                else { AUTO_GLASS }
+                else if j < 4 { AUTO_GLASS } else { PRIVACY_GLASS }
             grid.push(vertex(b.at.put(c.x + side * p.x, p.y, p.z), material))
         }
     }
