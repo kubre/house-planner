@@ -63,17 +63,17 @@ fn Builder.wall_run(mut b: Builder, x: f64, length: f64, height: f64, s: Skin, d
     }
 }
 
-fn Builder.wall_piece(mut b: Builder, run: house.Span, wall_length: f64, height: f64, window: Option<house.Window>, s: Skin, depth: f64, palette: house.Palette, short: bool) {
+fn Builder.wall_piece(mut b: Builder, run: house.Span, wall_length: f64, height: f64, window: Option<house.Window>, window_top: f64, s: Skin, depth: f64, palette: house.Palette, short: bool) {
     let length = run.length()
     if length < 0.001 { return }
     let .Some(w) = window else { return b.wall_run(run.start, length, height, s, depth, wall_length) }
-    if height <= w.sill + 0.32 { return b.wall_run(run.start, length, height, s, depth, wall_length) }
+    if window_top <= w.sill + 0.32 { return b.wall_run(run.start, length, height, s, depth, wall_length) }
     let x = w.start
     let end = x + w.width
     b.wall_run(run.start, x - run.start, height, s, depth, wall_length)
     b.wall_run(end, run.end - end, height, s, depth, wall_length)
     let low = w.sill
-    let high = w.head.min(height)
+    let high = w.head.min(window_top)
     let back = 0.145 - depth
     if b.cut.is_whole() {
         b.wall_face(house.span(x, end), 0.145, 0.0, low, s)
@@ -87,17 +87,22 @@ fn Builder.wall_piece(mut b: Builder, run: house.Span, wall_length: f64, height:
         if b.cut.is_whole() { b.cornice(x, w.width, height) }
         else { b.block(x, back, height, w.width, depth, 0.066, CUT_EDGE) }
     }
-    b.front_panel(x - 0.12, back, low - 0.104, w.width + 0.24, depth + 0.157, 0.128, skin(0xe4c8ac, .Varnish), 0.042)
-    b.block(x - 0.05, 0.144, low - 0.182, w.width + 0.1, 0.092, 0.082, JOINERY)
+    if b.cut is .Open {
+        b.block(x - 0.12, back, low - 0.104, w.width + 0.24, depth + 0.157, 0.128, skin(0xe4c8ac, .Varnish))
+    } else {
+        b.front_panel(x - 0.12, back, low - 0.104, w.width + 0.24, depth + 0.157, 0.128, skin(0xe4c8ac, .Varnish), 0.042)
+        b.block(x - 0.05, 0.144, low - 0.182, w.width + 0.1, 0.092, 0.082, JOINERY)
+    }
     let plane = 0.145 - depth * 0.5
     if !b.cut.is_whole() || w.frosted { b.block(x, plane - 0.042, low, w.width, 0.084, high - low, skin(if w.frosted { 0xc6d6d5 } else { 0xaed0d7 }, .Glass)) }
     for i in 0..w.panes + 1 {
         let at = x + i.to_f64() * w.width / w.panes.to_f64()
         b.block(at - 0.064, plane - 0.081, low, 0.128, 0.166, high - low, RUBBER)
-        b.block(at - 0.044, plane + 0.084, low, 0.088, 0.038, high - low, WINDOW_FRAME)
+        if !(b.cut is .Open) { b.block(at - 0.044, plane + 0.084, low, 0.088, 0.038, high - low, WINDOW_FRAME) }
     }
     for z in [low, high - 0.103] { b.block(x, plane - 0.096, z, w.width, 0.192, 0.103, WINDOW_FRAME) }
     if w.head - low > 3.4 && high > w.head - 1.31 { b.block(x, plane - 0.067, w.head - 1.31, w.width, 0.134, 0.083, WINDOW_FRAME) }
+    if high > height { return }
     b.window_cover(w, high, palette, short, 0.43f64.min((x - run.start).min(run.end - end) - 0.18).max(0.0))
 }
 
@@ -227,13 +232,6 @@ fn Builder.door_frame(mut b: Builder, gap: house.Span, s: Skin, kind: house.Door
         b.front_panel(start - 0.16, 0.0, lintel + 0.027, width + 0.32, 0.231, 0.166, skin(0xd7ad85, .Timber))
     }
     b.block(start, 0.0, 0.015, width, 0.17, 0.03, skin(0xc59d72, .Varnish))
-}
-
-fn Builder.window_mark(mut b: Builder, w: house.Window, height: f64, depth: f64) {
-    b.block(w.start, 0.0, height - 0.18, w.width, depth, 0.26, WINDOW_FRAME)
-    b.block(w.start, -0.005, height - 0.135, w.width, depth + 0.01, 0.161, skin(0xc3cfd3))
-    b.block(w.start, depth * 0.18, height + 0.08, w.width, depth * 0.64, 0.04, skin(0xdde5e7))
-    for i in 0..w.panes + 1 { b.block(w.start + i.to_f64() * w.width / w.panes.to_f64() - 0.048, -0.009, height - 0.18, 0.096, depth + 0.018, 0.31, WINDOW_FRAME) }
 }
 
 fn Builder.picture_oval(mut b: Builder, x: f64, y: f64, z: f64, across: f64, up: f64, lean: f64, colour: u32) { b.disc(x, y, z, across, up, lean, skin(colour, .Paper)) }

@@ -52,12 +52,12 @@ fn App.opening_grip(app: App, at: house.Point) -> Option<OpeningGrip> {
     if width < 12.0 || long < house.EPSILON || width / long < 1.5 { return .None }
     let reach: f64 = if app.touch { 20.0 } else { 9.0 }
     let area = across.x * up.y - across.y * up.x
-    let upright = found.subject is .Window { .. } && !found.cut && height > 12.0 && area.abs() > width * height * 0.2
+    let upright = found.subject is .Window { .. } && height > 12.0 && area.abs() > width * height * 0.2
     let share = if upright { (from.x * up.y - from.y * up.x) / area } else { feet_along(from, across) }
     let zone = (reach / width).min(0.25)
     let part: OpeningPart = if is_between_rooms(found.subject) { .Whole } else if share < zone { .Low } else if share > 1.0 - zone { .High } else { .Whole }
     let grip = OpeningGrip { subject: found.subject, travel: .Along(part), along: house.point(across.x / long, across.y / long), up: house.point(0.0, 0.0) }
-    if !upright || part != .Whole { return .Some(grip) }
+    if !upright || found.cut || part != .Whole { return .Some(grip) }
     let tall = found.top - found.bottom - 2.0 * OPENING_FRAME
     let rise = (across.x * from.y - across.y * from.x) / area
     let margin = (reach / height).min(0.25)
@@ -171,7 +171,7 @@ fn App.draw_opening_place(app: App, mut ui: Ui, view: PictureView, shown: model.
     let room = plan.space(shown.subject.room() ?? return) ?? return
     let place = app.grip_span(shown.subject) ?? return
     let side = shown.side
-    let height = if shown.cut { shown.top - OPENING_FRAME } else { (shown.bottom + shown.top) * 0.5 }
+    let height = (shown.bottom + shown.top) * 0.5
     if app.interior_view.guide is .Some(line) && app.light_picture.wall_heights(room, side) is .Some(heights) {
         let base = along_wall(side, shown.plane, line)
         if view.at(base, heights.start) is .Some(a) && view.at(base, heights.end) is .Some(b) { ui.guide_line(a, b) }

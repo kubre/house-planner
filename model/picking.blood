@@ -75,17 +75,20 @@ pub fn Model.opening_at(m: Model, c: light.Camera, at: house.Point, pick: Option
         let along = if upright { ray.way.x } else { ray.way.y }
         let cross = o.plane - (if upright { ray.from.x } else { ray.from.y })
         let distance: f64 = 0.0
-        if o.cut {
-            let up = o.top - ray.from.z
-            let square = along * along + ray.way.z * ray.way.z
-            let gap = cross * ray.way.z - up * along
-            if square < house.EPSILON || gap * gap > radius * radius * square { continue }
-            distance = (cross * along + up * ray.way.z) / square
-        } else {
-            if along.abs() < house.EPSILON { continue }
+        if along.abs() >= house.EPSILON {
             distance = cross / along
             let z = ray.from.z + ray.way.z * distance
-            if z < o.bottom || z > o.top { continue }
+            if z < o.bottom || z > o.top {
+                if !o.cut { continue }
+                let up = house.limit(z, o.bottom, o.top) - ray.from.z
+                let square = along * along + ray.way.z * ray.way.z
+                let gap = cross * ray.way.z - up * along
+                if gap * gap > radius * radius * square { continue }
+                distance = (cross * along + up * ray.way.z) / square
+            }
+        } else {
+            if !o.cut || cross.abs() > radius || ray.way.z.abs() < house.EPSILON { continue }
+            distance = (o.top - ray.from.z) / ray.way.z
         }
         if distance >= nearest || (c.perspective && distance < 0.085) { continue }
         let place = if upright { ray.from.y + ray.way.y * distance } else { ray.from.x + ray.way.x * distance }

@@ -141,6 +141,12 @@ fn Builder.inner_wall(mut b: Builder, p: house.Plan, picture: Picture, s: house.
     let length = r.wall_length(side)
     let height = b.wall_height(quarters, wall.neighbour is .Some(_), r.placed(house.rect(0.0, 0.0, length, wall.depth), quarters), floor)
     let whole = b.cut.is_whole()
+    let window_top = height
+    if wall.window is .Some(w) && picture.window_marks && !whole {
+        if b.cut is .Open { height = height.max(w.sill.min(3.0)) }
+        window_top = height.max(w.sill + 1.8)
+        if b.cut is .Open { window_top = window_top.max(4.8) }
+    }
     let decor = s.decor.walls[quarters]
     let tile_top: f64 = if mounts.wet == .Some(side) { 7.6 } else { 4.22 }
     let subject = Subject.Wall { room: s.id, side }
@@ -149,11 +155,8 @@ fn Builder.inner_wall(mut b: Builder, p: house.Plan, picture: Picture, s: house.
         let window = Subject.Window { room: s.id, side }
         b.add_window(side, w.start + w.width * 0.5, w.width * 0.5, (w.sill + w.head) * 0.5, (w.head - w.sill) * 0.5)
         b.at = base
-        b.mark(window)
-        if height > w.sill + 0.32 { b.opening(window, side, wall.depth * 0.5, house.span(w.start, w.start + w.width), w.sill, w.head.min(height)) }
-        else {
-            b.opening(window, side, wall.depth * 0.5, house.span(w.start, w.start + w.width), height - 0.13, height + 0.12, true)
-            if picture.window_marks { b.window_mark(w, height, wall.depth) }
+        if window_top > w.sill + 0.32 {
+            b.opening(window, side, wall.depth * 0.5, house.span(w.start, w.start + w.width), w.sill, w.head.min(window_top), window_top < w.head)
         }
     }
     let socket = whole && length >= 8.5 && !(s.kind is .Bath | .Stairs | .Kitchen)
@@ -167,7 +170,7 @@ fn Builder.inner_wall(mut b: Builder, p: house.Plan, picture: Picture, s: house.
         for piece in wall.pieces(house.span(x, stop)) {
             b.at = base.moved(0.0, piece.depth - 0.145)
             let window: Option<house.Window> = if wall.window is .Some(w) && w.start >= piece.at.start && w.start + w.width <= piece.at.end { .Some(w) } else { .None }
-            b.wall_piece(piece.at, length, height, window, wall_skin(s.decor, side), piece.depth, s.decor.palette, mounts.short_drapes[quarters])
+            b.wall_piece(piece.at, length, height, window, window_top, wall_skin(s.decor, side), piece.depth, s.decor.palette, mounts.short_drapes[quarters])
             if whole {
                 let left = piece.at.start
                 let right = piece.at.end
