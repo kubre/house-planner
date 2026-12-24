@@ -47,7 +47,7 @@ fn ElectricalLayout.nearest(layout: ElectricalLayout, side: Side, x: f64, reach:
 
 fn ElectricalLayout.accept(mut layout: ElectricalLayout, e: ElectricalPoint) {
     layout.points.push(e)
-    if !e.kind.ceiling() { exclude_span(mut layout.clear[e.side.index()], span(e.x - 1.08, e.x + 1.08)) }
+    if !e.kind.ceiling() { exclude_span(mut layout.clear[e.side.index()], span(e.x - 1.42, e.x + 1.42)) }
 }
 
 fn ElectricalLayout.wall(mut layout: ElectricalLayout, id: i32, kind: Device, side: Side, x: f64, reach: f64 = 2.5) {
@@ -130,6 +130,18 @@ fn ElectricalLayout.furniture(mut layout: ElectricalLayout, room: Space, set: Fi
     }
 }
 
+fn ElectricalLayout.reach_around(layout: ElectricalLayout, room: Space, side: Side, walls: [Wall; 4], ahead: bool, reach: f64) -> f64 {
+    let other = if ahead { side.next() } else { side.previous() }
+    let corner = if ahead { walls[side.index()].depth } else { room.bounds.wall_length(other) - walls[side.index()].depth }
+    let left: f64 = 0.0
+    for e in layout.points {
+        if e.side != other || !e.kind.outlet() { continue }
+        let blocked = walls[other.index()].doors.any({ door => if ahead { door.at.start < e.x } else { door.at.end > e.x } })
+        if !blocked { left = left.max(reach - (e.x - corner).abs()) }
+    }
+    left
+}
+
 fn ElectricalLayout.suggest(mut layout: ElectricalLayout, room: Space, walls: [Wall; 4], set: Fittings, overhead: bool) {
     if overhead { layout.ceiling(room) }
     let controls = false
@@ -162,8 +174,11 @@ fn ElectricalLayout.suggest(mut layout: ElectricalLayout, room: Space, walls: [W
         for segment in 0..walls[i].doors.len() + 1 {
             let last = segment == walls[i].doors.len()
             let end = if last { room.bounds.wall_length(side) - walls[side.next().index()].depth } else { walls[i].doors[segment].at.start }
+            let usable = end - start >= 2.0
+            if segment == 0 { start += layout.reach_around(room, side, walls, false, spacing * 0.5) }
+            if last { end -= layout.reach_around(room, side, walls, true, spacing * 0.5) }
             let length = end - start
-            if length >= 2.0 {
+            if usable && length > EPSILON {
                 let count = (length / spacing).ceil().to_i32()
                 for j in 0..count {
                     let span = length / count.to_f64()
