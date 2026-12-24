@@ -184,12 +184,11 @@ fn App.quick_actions(app: App, room: house.Space) -> Vec<QuickAction> {
     let actions: Vec<QuickAction> = []
     let joined = plan.is_joined(room)
     if joined { actions.push(QuickAction { title: "Split", icon: .Split, action: .Room(.Separate), tip: "Make its parts separate rooms again" }) }
-    else if room.kind != .Stairs {
-        actions.push(QuickAction { title: "Split", icon: .Split, action: .Room(.Divide), tip: "Make two rooms of this one" })
-        actions.push(QuickAction { title: "Swap", icon: .Swap, action: .Room(.Swap), active: swapping, tip: "Trade places with another room" })
-    }
+    else if room.kind != .Stairs { actions.push(QuickAction { title: "Split", icon: .Split, action: .Room(.Divide), tip: "Make two rooms of this one" }) }
     actions.push(QuickAction { title: "Type", icon: .Plot, action: .Room(.ShowKinds), tip: "Make this another kind of room" })
+    if !(room.kind is .Stairs | .Cutout) { actions.push(QuickAction { title: "Fill space", icon: .Expand, action: .Room(.FillSpace), tip: "Stretch this room to the outline of the house, then to the setbacks" }) }
     actions.push(QuickAction { title: "Delete", icon: .Trash, action: .Room(.Remove) })
+    if !joined && room.kind != .Stairs { actions.push(QuickAction { title: "Swap", icon: .Swap, action: .Room(.Swap), active: swapping, tip: "Trade places with another room" }) }
     actions.push(QuickAction { title: "Rotate", icon: .Rotate, action: .Room(.Turn), tip: "Turn the furniture" })
     actions.push(QuickAction { title: "Doorway", icon: .Link, action: .Room(.Link), active: linking, tip: "Join with another room" })
     if room.kind.is_enclosed() && room.kind != .Stairs && !plan.plot.is_flat() {
@@ -198,7 +197,6 @@ fn App.quick_actions(app: App, room: house.Space) -> Vec<QuickAction> {
     if room.kind is .Bedroom | .Office { actions.push(QuickAction { title: "Add bath", icon: .Bath, action: .Room(.AttachBath), tip: "Add a bathroom with a door to this room" }) }
     if room.floor > 0 && room.is_enclosed() && plan.plot.shape == .Rectangle && room.kind != .Stairs { actions.push(QuickAction { title: "Balcony", icon: .Railing, action: .Room(.Balcony), tip: "Add a balcony to this room" }) }
     if room.kind != .Stairs {
-        actions.push(QuickAction { title: "Expand", icon: .Expand, action: .Room(.FillSpace), tip: "Grow this room until it meets the rooms and setbacks around it" })
         if !joined { actions.push(QuickAction { title: "Copy", icon: .Copy, action: .Room(.CopyRoom), tip: "Add the same room again, with its furniture" }) }
     }
     actions.push(QuickAction { title: "Rename", icon: .Pencil, action: .Type(.RoomName) })

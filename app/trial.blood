@@ -22,7 +22,7 @@ fn App.previews(app: App, action: Action) -> bool {
     match action {
         .Homes(.Idea(idea)) => app.changes_idea(idea)
         .Room(.Add(_)) => !(app.tool is .Draw)
-        .Room(.Resize { .. }) | .Room(.StairSpot(_)) | .Floor(.OtherLayout(_)) | .Floor(.Layout(_)) | .Floor(.FlatLayout(_)) => true
+        .Room(.Resize { .. }) | .Room(.Stretch(_)) | .Room(.FillSpace) | .Room(.StairSpot(_)) | .Floor(.OtherLayout(_)) | .Floor(.Layout(_)) | .Floor(.FlatLayout(_)) => true
         _ => false
     }
 }
@@ -62,7 +62,7 @@ fn App.resize_hint(app: App, outcome: Outcome) -> str {
     let .Some(before) = plan.space(id) else { return "" }
     let .Some(after) = outcome.plan.space(id) else { return "" }
     let inside = app.preferences.inside_sizes
-    "${before.title(plan.wording())}   ·   ${house.area_text(measured_room(plan, before, inside).area(), plan.metric)} → ${house.area_text(measured_room(outcome.plan, after, inside).area(), plan.metric)}   ·   Click to resize"
+    "${before.title(plan.wording())}   ·   ${house.area_text(plan.room_area(before, inside), plan.metric)} → ${house.area_text(outcome.plan.room_area(after, inside), plan.metric)}   ·   Click to resize"
 }
 
 fn App.trial_hint(app: App, trial: Trial) -> Hint {
@@ -70,6 +70,7 @@ fn App.trial_hint(app: App, trial: Trial) -> Hint {
     let .Some(outcome) = trial.result else {
         return Hint { text: match trial.action {
             .Room(.Resize { .. }) => "No room for this change. Try another layout."
+            .Room(.Stretch(_)) | .Room(.FillSpace) => "There is no free space next to this room."
             .Room(.StairSpot(_)) => "No clear route here. Try another position."
             .Room(.Add(_)) => "No room there. Try another spot or make a space smaller."
             _ => "No space for this layout. Try another floor."
@@ -77,7 +78,7 @@ fn App.trial_hint(app: App, trial: Trial) -> Hint {
     }
     let plan = app.design.plan
     let text = match trial.action {
-        .Room(.Resize { .. }) => app.resize_hint(outcome)
+        .Room(.Resize { .. }) | .Room(.Stretch(_)) | .Room(.FillSpace) => app.resize_hint(outcome)
         .Room(.StairSpot(_)) => "Click to move stairs on linked floors."
         .Floor(.OtherLayout(_)) => "Preview   ·   Click to use this layout"
         .Floor(_) => "Preview   ·   Click to use this layout"

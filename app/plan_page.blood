@@ -17,6 +17,35 @@ pub fn Ui.draw_edge_handle(mut ui: Ui, at: house.Point, turn: f64, solid: bool, 
     ui.canvas.restore()
 }
 
+fn stretch_turn(side: house.Side) -> f64 { match side { .Right => 0.0, .Front => 0.5, .Left => 1.0, .Back => 1.5 } }
+
+fn App.draw_stretch_arrows(app: App, mut ui: Ui, view: View) {
+    if app.drag is .Some(_) || !(app.tool is .Select | .Pan | .AddRoom) || !app.edits_plan() || app.page != .Rooms { return }
+    let .Some(index) = app.design.room() else { return }
+    let room = app.design.plan.spaces[index]
+    let radius = if ui.touch { 17.0 } else { 13.0 }
+    for side in app.design.plan.free_sides(room.id) {
+        let wall = room.bounds.wall(side).middle()
+        let line = room.bounds.line(side)
+        let edge = view.at(if side.upright() { house.point(line, wall) } else { house.point(wall, line) })
+        let out = radius + (if ui.touch { 20.0 } else { 14.0 })
+        let at = match side { .Left => house.point(edge.x - out, edge.y), .Right => house.point(edge.x + out, edge.y), .Back => house.point(edge.x, edge.y - out), .Front => house.point(edge.x, edge.y + out) }
+        if !view.area.inset(radius).contains(at) { continue }
+        let target = house.Rect.around(at, radius * 2.0 + 6.0, radius * 2.0 + 6.0)
+        ui.lift(house.Rect.around(at, radius * 2.0, radius * 2.0), radius, 6.0)
+        ui.dot(at, radius, ACCENT_FILL)
+        ui.canvas.save()
+        ui.canvas.translate(at.x, at.y)
+        ui.canvas.rotate(stretch_turn(side) * std.f64.PI)
+        ui.line(house.point(-6.0, 0.0), house.point(3.0, 0.0), ON_ACCENT, 1.85)
+        ui.line(house.point(3.0, 0.0), house.point(-0.8, -3.8), ON_ACCENT, 1.85)
+        ui.line(house.point(3.0, 0.0), house.point(-0.8, 3.8), ON_ACCENT, 1.85)
+        ui.line(house.point(6.4, -5.0), house.point(6.4, 5.0), ON_ACCENT, 1.85)
+        ui.canvas.restore()
+        ui.target(target, .Room(.Stretch(side)), "Stretch to fill this side")
+    }
+}
+
 fn handle_turn(side: house.Side) -> f64 { if side.upright() { 0.0 } else { 0.5 } }
 
 fn App.hot_edge(app: App) -> Option<LandEdge> {
@@ -271,6 +300,7 @@ fn App.draw_rooms(app: App, mut ui: Ui, view: View) {
         app.draw_room_uses(mut ui, plan, view)
     }
     app.draw_gap_labels(mut ui, plan, floor, view)
+    app.draw_stretch_arrows(mut ui, view)
     app.draw_balcony_preview(mut ui, view)
     app.draw_door_handle(mut ui, view)
     app.draw_opening_drag(mut ui, view)

@@ -3,7 +3,7 @@ namespace app
 @derive(Copy, Eq, std.Enum)
 enum Command {
     New, Land, Show, Check, Fix
-    Rooms, Add, Move, Resize, Rotate, Swap, Remove, Rename, Join, Split, Furnish
+    Rooms, Add, Move, Resize, Stretch, Rotate, Swap, Remove, Rename, Join, Split, Furnish
     Door, FrontDoor, Window
     AddFloor, FillFloor, RemoveFloor, FloorHeight
     Picture, View, Sheets, Help
@@ -39,6 +39,7 @@ fn Command.help(command: Command) -> CommandHelp {
         .Add => CommandHelp { usage: "FILE TYPE [SIZE] $POSITION [--floor N] [--name NAME]", detail: "Add a room. Without a position the app finds one" }
         .Move => CommandHelp { usage: "FILE ROOM $POSITION", detail: "Move a room" }
         .Resize => CommandHelp { usage: "FILE ROOM SIZE [--alone]", detail: "Resize a room. Rooms that share the wall follow, unless you add --alone" }
+        .Stretch => CommandHelp { usage: "FILE ROOM [SIDE]", detail: "Stretch a room over the free space on its left, right, front or back, or on all sides. It stops at the outline of the house, then at the setbacks" }
         .Rotate => CommandHelp { usage: "FILE ROOM", detail: "Turn a room or the stairs by a quarter" }
         .Swap => CommandHelp { usage: "FILE ROOM ROOM", detail: "Let two rooms change places" }
         .Remove => CommandHelp { usage: "FILE ROOM", detail: "Remove a room" }

@@ -283,6 +283,10 @@ fn Request.edited(r: Request, plan: house.Plan) -> Outcome fails { Refusal } {
     match r.command {
         .Move => r.with_moved(plan, room, index)?
         .Resize => d.with_room_size(entered_size(r.words[2], plan.metric)?, Preferences { shared_walls: !r.has("alone") })?
+        .Stretch => {
+            let stretched = if r.word(2) is .Some(side) { plan.with_stretched_room(room.id, typed_side(side)?) } else { plan.with_filled_space(room.id) }
+            Outcome { plan: stretched ?? fail refused("There is no free space next to this room.") }
+        }
         .Rotate => d.with_room_turned()?
         .Swap => Outcome { plan: plan.with_rooms_swapped(room.id, found_room(plan, r.words[2])?.id) ?? fail refused("These rooms cannot change places. Stairs must line up, and a parking space must fit a car.") }
         .Remove => {

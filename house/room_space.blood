@@ -32,32 +32,143 @@ fn Plan.free_reach(p: Plan, room: Space, r: Rect, side: Side) -> f64 {
     reach
 }
 
-pub fn Plan.with_filled_space(p: Plan, id: i32) -> Option<Plan> {
-    if p.plot.setback_mode == .Warn {
-        let strict = p.clone()
-        strict.plot.setback_mode = .Enforce
-        let filled = strict.with_filled_space(id)?
-        filled.plot.setback_mode = .Warn
-        return .Some(filled)
+const LEAST_STRETCH: f64 = 0.5
+const LEAST_PART: f64 = 3.0
+const MOST_PARTS: u64 = 3
+
+fn Rect.strip(r: Rect, side: Side, by: f64) -> Rect {
+    match side {
+        .Back => rect(r.x, r.y - by, r.w, by)
+        .Front => rect(r.x, r.bottom(), r.w, by)
+        .Left => rect(r.x - by, r.y, by, r.h)
+        .Right => rect(r.right(), r.y, by, r.h)
     }
+}
+
+fn Rect.distance_to_line(r: Rect, side: Side, other: Rect) -> f64 {
+    match side {
+        .Back => r.y - other.y
+        .Front => other.bottom() - r.bottom()
+        .Left => r.x - other.x
+        .Right => other.right() - r.right()
+    }
+}
+
+fn Plan.keeps_outline(p: Plan, floor: i32, r: Rect) -> bool {
+    if floor == 0 {
+        let outline: Option<Rect> = .None
+        for s in p.spaces { if s.floor == 0 { outline = .Some(if outline is .Some(whole) { whole.join(s.bounds) } else { s.bounds }) } }
+        return outline is .Some(whole) && whole.holds(r)
+    }
+    let covered: f64 = 0.0
+    for s in p.spaces { if s.floor == floor - 1 { covered += r.overlap_area(s.bounds) } }
+    covered > r.area() - 0.5
+}
+
+fn Plan.outline_reach(p: Plan, room: Space, r: Rect, side: Side) -> f64 {
+    let most = p.free_reach(room, r, side)
+    let best: f64 = 0.0
+    for s in p.spaces {
+        if s.floor != std.num.max(room.floor - 1, 0) { continue }
+        let reach = r.distance_to_line(side, s.bounds).min(most)
+        if reach > best && p.keeps_outline(room.floor, r.strip(side, reach)) { best = reach }
+    }
+    best
+}
+
+fn Plan.within_rules(p: Plan) -> Plan {
+    let strict = p.clone()
+    if strict.plot.setback_mode == .Warn { strict.plot.setback_mode = .Enforce }
+    strict
+}
+
+fn Plan.stretch(p: Plan, room: Space, side: Side) -> f64 {
+    let inside = p.outline_reach(room, room.bounds, side)
+    if inside >= LEAST_STRETCH { return inside }
+    let reach = p.free_reach(room, room.bounds, side)
+    if reach >= LEAST_STRETCH { reach } else { 0.0 }
+}
+
+pub fn Plan.free_sides(p: Plan, id: i32) -> Vec<Side> {
+    let .Some(room) = p.space(id) else { return [] }
+    if room.kind is .Stairs | .Cutout { return [] }
+    let strict = p.within_rules()
+    [side for side in SIDES if strict.stretch(room, side) > 0.0]
+}
+
+pub fn Plan.with_stretched_room(p: Plan, id: i32, side: Side) -> Option<Plan> {
     let index = p.position(id)?
-    let room = p.spaces[index]
-    let r = room.bounds
-    for _ in 0..4u64 {
-        let best: Option<Rect> = .None
-        for side in SIDES {
-            let reach = p.free_reach(room, r, side)
-            if reach < 0.1 { continue }
-            let next = r.extended(side, reach)
-            if best is .Some(found) && found.area() >= next.area() { continue }
-            best = .Some(next)
-        }
-        r = best ?? break
-    }
-    if r == room.bounds { return .None }
+    let reach = p.within_rules().stretch(p.spaces[index], side)
+    if reach <= 0.0 { return .None }
     let next = p.clone()
-    next.spaces[index].bounds = r
+    next.spaces[index].bounds = p.spaces[index].bounds.extended(side, reach)
     .Some(next)
+}
+
+pub fn Plan.with_filled_space(p: Plan, id: i32) -> Option<Plan> {
+    let strict = p.within_rules()
+    let next = strict.filled_around_room(id, true) ?? strict.filled_around_room(id, false)?
+    next.plot.setback_mode = p.plot.setback_mode
+    .Some(next)
+}
+
+fn Plan.filled_around_room(p: Plan, id: i32, in_outline: bool) -> Option<Plan> {
+    let index = p.position(id)?
+    let best = p.clone()
+    for _ in 0..4u64 {
+        let wider: Option<Plan> = .None
+        let area = best.spaces[index].bounds.area()
+        for side in SIDES {
+            let room = best.spaces[index]
+            let reach = if in_outline { best.outline_reach(room, room.bounds, side) } else { best.free_reach(room, room.bounds, side) }
+            let bounds = room.bounds.extended(side, reach)
+            if reach < LEAST_STRETCH || bounds.area() <= area { continue }
+            let next = best.clone()
+            next.spaces[index].bounds = bounds
+            if next.adds_problems(p, true) { continue }
+            area = bounds.area()
+            wider = .Some(next)
+        }
+        best = wider ?? break
+    }
+    for _ in 0..MOST_PARTS {
+        let part = best.free_part_beside(id, in_outline) ?? break
+        let next = best.clone()
+        let room = best.spaces[index]
+        let added = next.add_space(room.floor, room.kind, part) ?? break
+        if next.position(added) is .Some(at) { next.spaces[at].wall_free = room.wall_free }
+        if !next.extend_room(id, added) { break }
+        next.update_connections()
+        if next.adds_problems(p, true) { break }
+        best = next
+    }
+    if best.spaces == p.spaces { .None } else { .Some(best) }
+}
+
+fn Plan.free_part_beside(p: Plan, id: i32, in_outline: bool) -> Option<Rect> {
+    let room = p.space(id)?
+    if !room.kind.takes_parts() { return .None }
+    let parts = [p.spaces[i].bounds for i in p.room_parts(room)]
+    let lines = GridLines {}
+    lines.add(p.plot.placement_bounds())
+    if p.plot.shape == .Corner {
+        let cut = p.plot.cut_point(.Buildable)
+        lines.add(rect(cut.x, cut.y, 0.0, 0.0))
+    }
+    for s in p.spaces { if s.floor == room.floor || (in_outline && s.floor == room.floor - 1) { lines.add(s.bounds) } }
+    let best: Option<Rect> = .None
+    let area: f64 = 0.0
+    for left in lines.across { for right in lines.across {
+        if right < left + LEAST_PART { continue }
+        for top in lines.along { for base in lines.along {
+            let r = rect(left, top, right - left, base - top)
+            if r.h < LEAST_PART || r.area() <= area + EPSILON || !parts.any({ part => part.shared_length(r) >= LEAST_PART }) { continue }
+            if (in_outline && !p.keeps_outline(room.floor, r)) || !p.fits(room.floor, r, 0, room.kind) { continue }
+            area = r.area()
+            best = .Some(r)
+        } }
+    } }
+    best
 }
 
 pub fn Plan.with_room_copy(p: Plan, id: i32) -> Option<RoomAddition> {

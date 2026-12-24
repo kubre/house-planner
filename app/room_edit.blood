@@ -315,7 +315,11 @@ pub fn App.room_outcome(app: App, action: RoomAction) -> Outcome fails { Refusal
             Outcome { plan: added.plan, selected: .Some(added.room) }
         }
         .FillSpace => {
-            let .Some(next) = plan.with_filled_space(selected) else { fail refused("This room already touches its neighbors on every side.") }
+            let .Some(next) = plan.with_filled_space(selected) else { fail refused("There is no free space next to this room.") }
+            with_clear_doors(d.plan, next, d.selected)
+        }
+        .Stretch(side) => {
+            let .Some(next) = plan.with_stretched_room(selected, side) else { fail refused("There is no free space on this side.") }
             with_clear_doors(d.plan, next, d.selected)
         }
         .CopyRoom => {

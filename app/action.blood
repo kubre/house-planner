@@ -63,6 +63,7 @@ pub enum RoomAction {
     OpenWalls
     AttachBath
     FillSpace
+    Stretch(house.Side)
     CopyRoom
     Setup(house.Setup)
     StairSpot(i32)

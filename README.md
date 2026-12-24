@@ -10,7 +10,7 @@ It runs on Windows, Linux, macOS, Android and in a browser. The browser version 
 
 ## Draw the plan
 
-Pick one of 16 ready-made floors, or add rooms from 52 templates such as a primary bedroom, a two-car garage or a laundry room. Drag a wall and the rooms on both sides follow. To get an L, T or U shaped room, click the wall between two rooms and choose "Merge into one room". When something is wrong, a red mark appears on the room and the bar at the bottom says what it is and offers a fix.
+Pick one of 16 ready-made floors, or add rooms from 52 templates such as a primary bedroom, a two-car garage or a laundry room. Drag a wall and the rooms on both sides follow. Tap an arrow beside a room to stretch it over the free space on that side, or use "Fill space" for all sides. To get an L, T or U shaped room, click the wall between two rooms and choose "Merge into one room". When something is wrong, a red mark appears on the room and the bar at the bottom says what it is and offers a fix.
 
 Every floor has its own height, from 8'6" to 20 ft, and the stairs get the steps they need. If you have a plan on paper, take a photo of it, add it under Rooms and type one length you know. The photo then lies under your plan at the right size and you draw over it.
 
