@@ -3,9 +3,9 @@ namespace app
 const SHEET_PANEL: f64 = 478.0
 
 @derive(Copy, Eq)
-pub enum DetailsTab { Site, Rooms, Build, Guide }
+pub enum DetailsTab { Site, Rooms, Furniture, Build, Guide }
 
-fn DetailsTab.title(tab: DetailsTab) -> str { match tab { .Site => "Site", .Rooms => "Rooms", .Build => "Build", .Guide => "Guide" } }
+fn DetailsTab.title(tab: DetailsTab) -> str { match tab { .Site => "Site", .Rooms => "Rooms", .Furniture => "Furniture", .Build => "Build", .Guide => "Guide" } }
 
 @derive(Copy, Eq)
 pub enum BuildPart { OutsideWalls, Partitions, Columns, Spacing }
@@ -217,6 +217,31 @@ fn App.draw_room_details(app: App, mut ui: Ui, mut c: Column) {
     }
 }
 
+fn App.draw_furniture_list(app: App, mut ui: Ui, mut c: Column) {
+    let plan = app.design.plan
+    let items = plan.furniture_list()
+    if items.is_empty() {
+        ui.words("No furniture yet", c.x + c.w * 0.5, c.y + 60.0, Words { size: 17.0, bold: true, align: 0.5 })
+        return ui.button(house.rect(c.x + c.w * 0.5 - 96.0, c.y + 86.0, 192.0, 41.0), .Open(.Interiors), Button { title: "Furnish a room", icon: .Some(.Add), look: .Solid })
+    }
+    let furniture = true
+    ui.heading("Furniture", c.x, c.y + 9.0)
+    c.skip(24.0)
+    for item in items {
+        if furniture && !item.article.is_furniture() {
+            furniture = false
+            c.skip(16.0)
+            ui.heading("Kitchen and bath", c.x, c.y + 9.0)
+            c.skip(24.0)
+        }
+        let row = ui.link_row(mut c, 52.0, .Details(.Edit(item.shares[0].room)), "Show in the plan")
+        ui.words(item.article.name(), row.x + 4.0, row.mid_y() - 10.0, Words { bold: true, fit: row.w * 0.5 })
+        ui.words(item.rooms(), row.x + 4.0, row.mid_y() + 10.0, Words { exact: true, size: 12.5, color: MUTED, fit: row.w - 74.0 })
+        ui.words(item.size.text(plan.metric), row.right() - 62.0, row.mid_y() - 10.0, Words { size: 13.0, color: MUTED, align: 1.0, fit: row.w * 0.34 })
+        ui.words("${item.count}", row.right() - 24.0, row.mid_y(), Words { size: 16.0, color: ACCENT, bold: true, align: 1.0 })
+    }
+}
+
 fn App.draw_build_details(app: App, mut ui: Ui, mut c: Column) {
     let plan = app.design.plan
     let flat = plan.plot.is_flat()
@@ -277,7 +302,7 @@ fn App.draw_guide(app: App, mut ui: Ui, mut c: Column) {
 fn App.draw_details_sheet(app: App, mut ui: Ui, r: house.Rect) {
     let plan = app.design.plan
     let floor = app.design.floor
-    let shown = if app.details_view.tab is .Rooms | .Build { plan.edit_area(.None) } else { plan.plot.land() }
+    let shown = if app.details_view.tab is .Rooms | .Furniture | .Build { plan.edit_area(.None) } else { plan.plot.land() }
     let scale = ((r.w - 114.0) / shown.w).min((r.h - 172.0) / shown.h)
     let middle = shown.center()
     let view = View { area: r, scale, origin: house.point(r.mid_x() + 9.0 - middle.x * scale, r.mid_y() - 6.0 - middle.y * scale) }
@@ -316,12 +341,13 @@ pub fn App.draw_details(mut app: App, mut ui: Ui) {
     if split { app.draw_details_sheet(mut ui, house.rect(r.right() + 20.0, r.y + 14.0, ui.width - r.right() - 40.0, r.h - 28.0)) }
     ui.card(r)
     let inside = r.inset(16.0)
-    let tabs = [Choice { title: shown.title(), action: .Details(.Show(shown)), active: shown == tab } for shown in [DetailsTab.Site, .Rooms, .Build, .Guide] if !flat || shown is .Rooms | .Build]
+    let tabs = [Choice { title: shown.title(), action: .Details(.Show(shown)), active: shown == tab } for shown in [DetailsTab.Site, .Rooms, .Furniture, .Build, .Guide] if !flat || !(shown is .Site | .Guide)]
     ui.choices(house.rect(inside.x, inside.y, inside.w, 38.0), tabs)
     let scroll = app.begin_scroll(mut ui, house.rect(r.x + 2.0, inside.y + 48.0, r.w - 4.0, inside.h - 104.0))
     match tab {
         .Site => app.draw_site_details(mut ui, mut scroll.column)
         .Rooms => app.draw_room_details(mut ui, mut scroll.column)
+        .Furniture => app.draw_furniture_list(mut ui, mut scroll.column)
         .Build => app.draw_build_details(mut ui, mut scroll.column)
         .Guide => app.draw_guide(mut ui, mut scroll.column)
     }

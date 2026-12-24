@@ -36,11 +36,12 @@ fn App.places_phone_page(mut app: App, mut ui: Ui, r: house.Rect, wide: bool) {
 fn App.details_phone_page(mut app: App, mut ui: Ui, r: house.Rect) {
     let tab = app.details_view.tab
     let flat = app.design.plan.plot.is_flat()
-    ui.segments(house.rect(r.x + 10.0, r.y + 8.0, r.w - 20.0, TOUCH), [Choice { title: shown.title(), action: .Details(.Show(shown)), active: shown == tab } for shown in [DetailsTab.Site, .Rooms, .Build, .Guide] if !flat || shown is .Rooms | .Build])
+    ui.segments(house.rect(r.x + 10.0, r.y + 8.0, r.w - 20.0, TOUCH), [Choice { title: shown.title(), action: .Details(.Show(shown)), active: shown == tab } for shown in [DetailsTab.Site, .Rooms, .Furniture, .Build, .Guide] if !flat || !(shown is .Site | .Guide)])
     app.phone_page(mut ui, house.rect(r.x, r.y + 58.0, r.w, r.h - 58.0), r.w / 1.08, { a, mut u, mut c =>
         match a.details_view.tab {
             .Site => a.draw_site_details(mut u, mut c)
             .Rooms => a.draw_room_details(mut u, mut c)
+            .Furniture => a.draw_furniture_list(mut u, mut c)
             .Build => a.draw_build_details(mut u, mut c)
             .Guide => a.draw_guide(mut u, mut c)
         }

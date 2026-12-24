@@ -1,0 +1,52 @@
+namespace house
+
+pub struct RoomShare {
+    pub room: i32
+    pub title: str
+    pub count: u64
+}
+
+pub struct ListedItem {
+    pub article: Article
+    pub size: Size
+    pub count: u64 = 0
+    pub shares: Vec<RoomShare> = []
+}
+
+fn Article.is_listed(a: Article) -> bool { !(a.is_car() || a is .Drain | .Motorcycle | .Scooter | .Bicycle | .ChildBicycle) }
+
+fn Article.list_order(a: Article) -> u64 { if a.is_furniture() { a.index() } else { a.index() + Article.values().len() } }
+
+fn Size.is_same(a: Size, b: Size) -> bool { (a.width - b.width).abs() < mm(5.0) && (a.depth - b.depth).abs() < mm(5.0) }
+
+fn ListedItem.add(mut item: ListedItem, room: i32, title: str) {
+    item.count += 1
+    for share in mut item.shares {
+        if share.title == title {
+            share.count += 1
+            return
+        }
+    }
+    item.shares.push(RoomShare { room, title: title.clone(), count: 1 })
+}
+
+pub fn ListedItem.rooms(item: ListedItem) -> str { std.text.join([if s.count > 1 { "${s.title} (${s.count})" } else { s.title.clone() } for s in item.shares], ", ") }
+
+pub fn Plan.furniture_list(p: Plan) -> Vec<ListedItem> {
+    let items: Vec<ListedItem> = []
+    for level in 0..p.floors {
+        for room in p.spaces {
+            if room.floor != level || room.kind == .Stairs { continue }
+            let title = room.title(p.wording())
+            for piece in p.fittings(room).pieces {
+                if !piece.article.is_listed() { continue }
+                let size = piece.size()
+                let i = items.find_index({ item => item.article == piece.article && item.size.is_same(size) }) ?? items.len()
+                if i == items.len() { items.push(ListedItem { article: piece.article, size }) }
+                items[i].add(room.id, title)
+            }
+        }
+    }
+    items.sort_by({ a, b => a.article.list_order().cmp(b.article.list_order()) })
+    items
+}

@@ -122,6 +122,7 @@ fn Survey.sheets(s: Survey) -> Vec<Sheet> {
     for sheet in s.opening_sheets() { sheets.push(sheet.clone()) }
     for sheet in s.room_sheets() { sheets.push(sheet.clone()) }
     for sheet in s.finish_sheets() { sheets.push(sheet.clone()) }
+    for sheet in s.furniture_sheets() { sheets.push(sheet.clone()) }
     for sheet in s.quantity_sheets() { sheets.push(sheet.clone()) }
     sheets
 }

@@ -239,6 +239,23 @@ fn Survey.finish_sheets(s: Survey) -> Vec<Sheet> {
     paged("Finishes schedule", [table], [remark])
 }
 
+fn Survey.furniture_table(s: Survey, items: [house.ListedItem], furniture: bool) -> Table {
+    let rows: Vec<Vec<Cell>> = [cells(["Item", "Width", "Depth", "Number", "Rooms"])]
+    for item in items {
+        if item.article.is_furniture() != furniture { continue }
+        rows.push(cells([item.article.name().clone(), house.short_length(item.size.width, s.plan.metric), house.short_length(item.size.depth, s.plan.metric), "${item.count}", item.rooms()]))
+    }
+    let widths: [f64] = if furniture { [176.0, 86.0, 86.0, 74.0, 280.0] } else { [130.0, 86.0, 86.0, 74.0, 240.0] }
+    Table { title: if furniture { "FURNITURE" } else { "KITCHEN AND BATH" }, at: house.point(if furniture { TABLE_START.x } else { TABLE_START.x + 740.0 }, TABLE_START.y), widths: widths.to_vec(), rows }
+}
+
+fn Survey.furniture_sheets(s: Survey) -> Vec<Sheet> {
+    let items = s.plan.furniture_list()
+    paged("Furniture list", [s.furniture_table(items, true), s.furniture_table(items, false)], [
+        Remark { text: "Sizes are measured on the plan. A size in this list is the space the item takes on the floor." }
+    ])
+}
+
 struct Quantity { name: str, power: u64, amounts: Vec<f64> }
 
 fn quantity_items(q: house.Quantities, structure: bool) -> Vec<Quantity> {
