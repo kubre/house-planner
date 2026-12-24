@@ -161,6 +161,8 @@ pub fn touches(a: f64, b: f64) -> bool { (a - b).abs() < EPSILON }
 
 pub fn limit(value: f64, low: f64, high: f64) -> f64 { low.max(high.min(value)) }
 
+pub fn remainder(value: f64, span: f64) -> f64 { value - (value / span).floor() * span }
+
 pub fn snapped(value: f64, step: f64) -> f64 { (value / step).round() * step }
 
 pub fn Rect.holds(outer: Rect, r: Rect) -> bool {

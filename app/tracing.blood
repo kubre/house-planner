@@ -125,7 +125,7 @@ fn App.trace_action(mut app: App, action: TraceAction) {
             t = app.fitted_photo(t.picture)
             app.design.fit()
         }
-        .Turn(by) => { t.angle = (t.angle + by).rem_euclid(360.0) }
+        .Turn(by) => { t.angle = house.remainder(t.angle + by, 360.0) }
         .Strength(by) => { t.strength = std.num.max(10, std.num.min(90, t.strength + by)) }
         _ => return
     }

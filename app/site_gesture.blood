@@ -23,7 +23,7 @@ pub fn App.pull_site(mut app: App, drag: Drag, hold: SiteHold, at: house.Point) 
     match hold {
         .North(center) => {
             app.design.plan.plot.sun.north_set = true
-            if center.distance(at) > 6.0 { app.design.plan.plot.sun.north = ((at.x - center.x).atan2(center.y - at.y) * 180.0 / std.f64.PI).round().rem_euclid(360.0) }
+            if center.distance(at) > 6.0 { app.design.plan.plot.sun.north = house.remainder(((at.x - center.x).atan2(center.y - at.y) * 180.0 / std.f64.PI).round(), 360.0) }
         }
         .Bend => {
             let side = app.site_view.side

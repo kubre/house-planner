@@ -68,7 +68,7 @@ fn Walk.travel(mut w: Walk, p: house.Plan, x: f64, y: f64, steered: bool) -> boo
         w.lag += w.height - height
         w.height = height
     }
-    w.stride = (w.stride + start.distance(w.position) * std.f64.PI / 2.16) % (2.0 * std.f64.PI)
+    w.stride = house.remainder(w.stride + start.distance(w.position) * std.f64.PI / 2.16, 2.0 * std.f64.PI)
     w.bearing = heading(start, w.position)
     true
 }
@@ -269,7 +269,7 @@ fn Walk.climb_by_steps(mut w: Walk, p: house.Plan, climb: Climb, elapsed: f64, b
         w.pitch = turned_towards(w.pitch, if up { -0.12 } else { -0.55 }, seconds * 1.6)
     }
     w.motion = 1.0
-    w.stride = (w.stride + time * std.f64.PI / STEP_TIME) % (2.0 * std.f64.PI)
+    w.stride = house.remainder(w.stride + time * std.f64.PI / STEP_TIME, 2.0 * std.f64.PI)
     w.errand = .Stepping { climb: next, elapsed: t, ahead: held }
     if if up { t < whole } else { t > 0.0 } { return true }
     let yaw = w.yaw
@@ -299,7 +299,7 @@ fn Walk.climb(mut w: Walk, p: house.Plan, climb: Climb, elapsed: f64, seconds: f
         w.pitch = turned_towards(w.pitch, if up { -0.21 } else { -0.83 }, seconds * 2.7)
     }
     w.motion = 1.0
-    w.stride = (w.stride + seconds * std.f64.PI / STEP_TIME) % (2.0 * std.f64.PI)
+    w.stride = house.remainder(w.stride + seconds * std.f64.PI / STEP_TIME, 2.0 * std.f64.PI)
     w.errand = .Climbing { climb, elapsed: t }
     if if up { t < whole } else { t > 0.0 } { return }
     w.arrive(p, if up { climb.upper } else { climb.lower })

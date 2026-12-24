@@ -130,7 +130,7 @@ fn with_site_value(plan: house.Plan, side: house.Side, field: SiteField, value: 
         .HouseMinimum => { edge.house_minimum = value }
         .North => {
             if value > 360.0 { fail refused("North can be 0 to 360 degrees.") }
-            plot.sun.north = value % 360.0
+            plot.sun.north = house.remainder(value, 360.0)
             plot.sun.north_set = true
         }
         .Latitude => {
@@ -167,7 +167,7 @@ fn stepped_site(plan: house.Plan, side: house.Side, field: SiteField, up: bool) 
             plot.sun.minutes = (plot.sun.minutes + (if up { 15i32 } else { DAY_MINUTES - 15 })) % DAY_MINUTES
             return plot
         }
-        .North => return with_site_value(plan, side, field, (value + change * 15.0).rem_euclid(360.0))?
+        .North => return with_site_value(plan, side, field, house.remainder(value + change * 15.0, 360.0))?
         .Latitude => return with_site_value(plan, side, field, house.limit(value + change, 0.0, 90.0))?
         .PlotNumber => return with_site_value(plan, side, field, house.limit(value + change, 0.0, LARGEST_PLOT_NUMBER))?
         _ => {}

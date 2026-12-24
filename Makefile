@@ -4,11 +4,12 @@ NDK ?= $(HOME)/.local/opt/android-sdk/ndk/29.0.14206865
 LLVM = $(NDK)/toolchains/llvm/prebuilt/linux-x86_64/bin
 BLOOD ?= $(HOME)/.blood/bin/blood
 export BLOOD_CC ?= $(LLVM)/clang
+export BLOOD_NO_RELR = 1
 export BLOOD_WASM_LD ?= $(LLVM)/wasm-ld
 BUNDLE = build/House\ Planner.app/Contents
 STAGE = build/web/stage
 
-.PHONY: all desktop mac run-mac web android shaders
+.PHONY: all desktop linux mac run-mac web android shaders
 all: build/house-planner
 
 build/house-planner: $(SOURCES)
@@ -29,6 +30,9 @@ desktop: all build/in.kubre.houseplanner.png
 	printf '%s\n' '[Desktop Entry]' 'Type=Application' 'Name=House Planner' \
 		'Exec="$(CURDIR)/build/house-planner"' 'Icon=$(CURDIR)/build/in.kubre.houseplanner.png' \
 		'StartupWMClass=in.kubre.houseplanner' 'Categories=Graphics;3DGraphics;Engineering;' > build/in.kubre.houseplanner.desktop
+
+linux: build/house-planner build/in.kubre.houseplanner.png
+	sh linux/package.sh build/house-planner build/in.kubre.houseplanner.png build/linux
 
 mac: $(BUNDLE)/MacOS/HousePlanner $(BUNDLE)/Info.plist $(BUNDLE)/Resources/HousePlanner.icns
 
