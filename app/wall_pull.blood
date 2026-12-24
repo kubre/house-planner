@@ -135,11 +135,13 @@ fn Ui.pulled_size(mut ui: Ui, view: PictureView, room: house.Space, side: house.
     let text = if reason is .Some(why) { "$length  ·  $why" } else { length }
     let gap: f64 = if ui.touch { 5.0 } else { 26.0 }
     let way = house.point(at.x - from.x, at.y - from.y)
-    let beside = (canvas.text_width(text, 13.0, true) * 0.5 + 10.0 + gap) / way.x.abs().max(0.001)
+    let half = canvas.text_width(text, 13.0, true) * 0.5 + 10.0
+    let beside = (half + gap) / way.x.abs().max(0.001)
     let above = (12.5 + gap) / way.y.abs().max(0.001)
     let reach = beside.min(above).max(1.0)
     if ui.touch { from.y -= 60.0 }
-    ui.limit_caption(text, house.point(from.x + way.x * reach, from.y + way.y * reach), limited)
+    let inside = view.area.inset(8.0)
+    ui.limit_caption(text, house.point(house.limit(from.x + way.x * reach, inside.x + half, inside.right() - half), house.limit(from.y + way.y * reach, inside.y + 12.5, inside.bottom() - 12.5)), limited)
 }
 
 fn App.draw_wall_grip(app: App, mut ui: Ui, grip: WallGrip, pull: Option<WallPull>) {
