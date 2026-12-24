@@ -1,0 +1,145 @@
+namespace app
+
+fn plain_length(feet: f64, plan: house.Plan) -> str { house.number_text(feet * plan.unit(), 2) }
+
+fn plain_size(r: house.Rect, plan: house.Plan) -> str { "${plain_length(r.w, plan)}x${plain_length(r.h, plan)}" }
+
+fn plain_corner(r: house.Rect, plan: house.Plan) -> str { "${plain_length(r.x, plan)},${plain_length(r.y, plan)}" }
+
+@derive(Copy, Eq)
+struct DoorPair { a: i32, b: i32, kind: house.DoorType }
+
+fn door_pairs(plan: house.Plan) -> Vec<DoorPair> {
+    let pairs: Vec<DoorPair> = []
+    for link in plan.links {
+        let a = plan.space(link.a) ?? continue
+        let b = plan.space(link.b) ?? continue
+        if a.floor == b.floor && !a.is_same_room(b) && plan.door(a, b, link.door) is .Some(_) { pairs.push(DoorPair { a: if a.id < b.id { a.id } else { b.id }, b: if a.id < b.id { b.id } else { a.id }, kind: link.door.kind }) }
+    }
+    pairs
+}
+
+fn connected_rooms(plan: house.Plan, room: house.Space, pairs: [DoorPair]) -> Vec<str> {
+    let found: Vec<str> = []
+    for pair in pairs {
+        if pair.a != room.id && pair.b != room.id { continue }
+        let key = key_of(plan, if pair.a == room.id { pair.b } else { pair.a })
+        found.push(if pair.kind == .NoPartition { "$key (no wall)" } else { key })
+    }
+    if plan.entry_of(room) is .Some(door) { found.push("outside (${door.side.label()})") }
+    found
+}
+
+fn window_sides(plan: house.Plan, room: house.Space) -> Vec<str> {
+    if !room.is_enclosed() { return [] }
+    let walls = plan.windows(room)
+    [side.label() for side in house.SIDES if walls[side.index()].window is .Some(_)]
+}
+
+fn padded(text: str, width: u64) -> str {
+    let s = text.clone()
+    while s.len() < width { s.push(" ") }
+    s
+}
+
+fn room_line(plan: house.Plan, room: house.Space, pairs: [DoorPair]) -> str {
+    let line = "  ${padded(room_key(plan, room), 22)} at ${padded(plain_corner(room.bounds, plan), 13)} ${padded(plain_size(room.bounds, plan), 12)}"
+    let title = room.title(plan.wording())
+    let kind = room.kind.label(plan.wording())
+    if !room.is_part() && title != kind { line.push("  type: ${slug(kind)}") }
+    if room.is_part() { line.push("  part of: ${slug(title)}") }
+    let doors = connected_rooms(plan, room, pairs)
+    if !doors.is_empty() { line.push("  doors: ${std.text.join(doors, ", ")}") }
+    let windows = window_sides(plan, room)
+    if !windows.is_empty() { line.push("  windows: ${std.text.join(windows, ", ")}") }
+    "$line\n"
+}
+
+fn plan_text(plan: house.Plan) -> str {
+    let unit = if plan.metric { "metres" } else { "feet" }
+    let place = if rules.Place.with_code(plan.plot.place) is .Some(found) { "in ${found.name()}, ${found.region()}" } else { "with your own rules" }
+    let space = plan.plot.site()
+    let text = "${plan.name}\nLot ${plain_size(plan.plot.land(), plan)} $unit $place. Road at the ${plan.plot.main_road.label()}.\n"
+    text.push("Space for the house: ${plain_size(space, plan)} at ${plain_corner(space, plan)}. Positions are back left corners, from the back left corner of the lot.\n")
+    let pairs = door_pairs(plan)
+    for level in 0..plan.floors {
+        text.push("\nFloor ${level + 1}, ${plan.floor_title(level)}, ${plain_length(plan.storey_height(level), plan)} high\n")
+        let listed = plan.listed_rooms(level)
+        if listed.is_empty() { text.push("  No rooms.\n") }
+        for i in listed { text.push(room_line(plan, plan.spaces[i], pairs)) }
+    }
+    "$text\n${problems_text(plan)}"
+}
+
+fn problem_lines(plan: house.Plan) -> Vec<str> {
+    let concerns = plan.problems().concerns
+    let lines: Vec<str> = []
+    for c in concerns {
+        let sentence = plan.explain_concern(c)
+        lines.push(if c.room() is .Some(id) && plan.space(id) is .Some(room) && shares_name(plan, room) { "${room_key(plan, room)}: $sentence" } else { sentence })
+    }
+    lines
+}
+
+fn problems_text(plan: house.Plan) -> str {
+    let lines = problem_lines(plan)
+    if lines.is_empty() { return "No problems.\n" }
+    let text = if lines.len() == 1 { "1 problem:\n" } else { "${lines.len()} problems:\n" }
+    for line in lines { text.push("  $line\n") }
+    text
+}
+
+fn changes_text(before: house.Plan, after: house.Plan) -> str {
+    let text = ""
+    if !before.plot.same_geometry(after.plot) { text.push("The lot is now ${plain_size(after.plot.land(), after)}, with ${plain_size(after.plot.site(), after)} for the house.\n") }
+    if before.floors != after.floors { text.push("The house now has ${after.floors} ${if after.floors == 1 { "floor" } else { "floors" }}.\n") }
+    for room in before.spaces { if after.space(room.id) is .None { text.push("Removed ${room_key(before, room)}.\n") } }
+    for room in after.spaces {
+        let key = room_key(after, room)
+        let place = "${plain_size(room.bounds, after)} at ${plain_corner(room.bounds, after)} on floor ${room.floor + 1}"
+        let .Some(old) = before.space(room.id) else {
+            text.push("Added $key, $place.\n")
+            continue
+        }
+        if !old.bounds.matches(room.bounds) || old.floor != room.floor { text.push("$key is now $place.\n") }
+        else if room.is_part() && !old.is_part() { text.push("${room_key(before, old)} is now part of ${key_of(after, room.main_id())}.\n") }
+        else if room_key(before, old) != key { text.push("${room_key(before, old)} is now $key.\n") }
+    }
+    let was = door_pairs(before)
+    let now = door_pairs(after)
+    for pair in was { if after.space(pair.a) is .Some(a) && after.space(pair.b) is .Some(b) && !a.is_same_room(b) && !now.any({ q => q.a == pair.a && q.b == pair.b }) { text.push("No door now between ${key_of(after, pair.a)} and ${key_of(after, pair.b)}.\n") } }
+    for pair in now { if !was.contains(pair) { text.push("${if pair.kind == .NoPartition { "No wall" } else { "Door" }} between ${key_of(after, pair.a)} and ${key_of(after, pair.b)}${if pair.kind is .WoodFrame | .NoPartition { "" } else { ", ${door_type_name(pair.kind)}" }}.\n") } }
+    if text == "" { "Done.\n" } else { text }
+}
+
+fn layouts_text(plan: house.Plan, name: str) -> str fails { Refusal } {
+    let room = found_room(plan, name)?
+    let setups = room.kind.setups()
+    if setups.is_empty() { return "${room_key(plan, room)} has one layout.\n" }
+    let text = "Layouts for ${room_key(plan, room)}:\n"
+    for setup in setups { text.push("  ${slug(setup.name())}${if setup == room.decor.setup { "  (now)" } else if plan.takes_setup(room, setup) { "" } else { "  (needs a larger room)" }}\n") }
+    text
+}
+
+fn floor_ideas(plan: house.Plan, floor: i32) -> Vec<house.FloorIdea> { [idea for idea in house.FloorIdea.values() if plan.with_floor_replaced(floor, idea) is .Some(_)] }
+
+fn floor_ideas_text(plan: house.Plan, floor: i32) -> str {
+    let ideas = floor_ideas(plan, floor)
+    if ideas.is_empty() { return "No ready layout fits on floor ${floor + 1}. Add rooms one by one.\n" }
+    let text = "Layouts that fit on floor ${floor + 1}:\n"
+    for idea in ideas { text.push("  ${slug(idea.label(plan.wording()))}\n") }
+    text
+}
+
+fn room_types() -> str {
+    let text = "Room types with their usual size in feet:\n"
+    for group in house.TemplateGroup.values() {
+        text.push("\n${group.name()}\n")
+        for template in house.RoomTemplate.values() {
+            if template.group() != group { continue }
+            let t = template.traits()
+            text.push("  ${padded(slug(template.label(.American)), 22)}${house.number_text(t.width, 2)}x${house.number_text(t.depth, 2)}\n")
+        }
+    }
+    text
+}

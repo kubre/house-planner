@@ -158,4 +158,10 @@ fn Plan.with_cleared_floor(p: Plan, floor: i32) -> Plan {
     next
 }
 
-pub fn Plan.with_floor_replaced(p: Plan, floor: i32, idea: FloorIdea) -> Option<Plan> { p.with_cleared_floor(floor).furnished(floor, idea) }
+pub fn Plan.with_floor_replaced(p: Plan, floor: i32, idea: FloorIdea) -> Option<Plan> {
+    let cleared = p.with_cleared_floor(floor)
+    if floor > 0 && p.house_outline(floor - 1) is .Some(house) { cleared.plot = p.plot.kept_to(house) }
+    let next = cleared.furnished(floor, idea)?
+    next.plot = p.plot
+    .Some(next)
+}

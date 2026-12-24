@@ -1,0 +1,345 @@
+namespace app
+
+fn slug(text: str) -> str {
+    let s = ""
+    for ch in std.text.lower(text).chars() {
+        if ch is 0x27 | 0x2019 | '+' { continue }
+        if ch is ' ' | '-' { if s != "" && !s.ends_with("-") { s.push("-") } } else { s.push_char(ch) }
+    }
+    s
+}
+
+fn shares_name(plan: house.Plan, room: house.Space) -> bool {
+    let key = slug(room.title(plan.wording()))
+    room.is_part() || plan.spaces.any({ s => s.id != room.id && !s.is_part() && slug(s.title(plan.wording())) == key })
+}
+
+fn room_key(plan: house.Plan, room: house.Space) -> str {
+    let key = slug(room.title(plan.wording()))
+    if shares_name(plan, room) { "$key-${room.id}" } else { key }
+}
+
+fn key_of(plan: house.Plan, id: i32) -> str { if plan.space(id) is .Some(room) { room_key(plan, room) } else { "" } }
+
+fn found_room(plan: house.Plan, text: str) -> house.Space fails { Refusal } {
+    let key = slug(text)
+    let named: Vec<house.Space> = []
+    for room in plan.spaces {
+        if room_key(plan, room) == key || "${room.id}" == key { return room.clone() }
+        if !room.is_part() && slug(room.title(plan.wording())) == key { named.push(room.clone()) }
+    }
+    if named.is_empty() {
+        if plan.spaces.is_empty() { fail refused("This plan has no rooms yet.") }
+        let keys = [room_key(plan, room) for room in plan.spaces]
+        fail refused("There is no room $text. Rooms: ${std.text.join(keys, ", ")}.")
+    }
+    let keys = [room_key(plan, room) for room in named]
+    fail refused("${named.len()} rooms have the name $text. Choose one: ${std.text.join(keys, ", ")}.")
+}
+
+fn typed_floor(plan: house.Plan, text: str) -> i32 fails { Refusal } { whole_number(text, 1, plan.floors, "The floor")? - 1 }
+
+fn typed_template(text: str) -> house.RoomTemplate fails { Refusal } {
+    let key = slug(text)
+    for template in house.RoomTemplate.values() {
+        if slug(template.name()) == key { return template }
+        for wording in [house.Wording.American, .British, .Indian] { if slug(template.label(wording)) == key { return template } }
+    }
+    fail refused("There is no room type $text. Run house-planner rooms for the list.")
+}
+
+@derive(Copy)
+struct Beside { room: i32, side: house.Side }
+
+fn Request.beside(r: Request, plan: house.Plan) -> Option<Beside> fails { Refusal } {
+    for (option, side) in [("left-of", house.Side.Left), ("right-of", .Right), ("front-of", .Front), ("behind", .Back)] {
+        if r.option(option) is .Some(name) { return .Some(Beside { room: found_room(plan, name)?.id, side }) }
+    }
+    .None
+}
+
+fn Beside.spots(b: Beside, plan: house.Plan, size: house.Size) -> Vec<house.Rect> {
+    let spots: Vec<house.Rect> = []
+    let .Some(room) = plan.space(b.room) else { return spots }
+    for i in plan.room_parts(room) {
+        let r = plan.spaces[i].bounds
+        let wall = r.wall(b.side)
+        let length = if b.side.upright() { size.depth } else { size.width }
+        let starts: Vec<f64> = [wall.start, wall.end - length]
+        let step: f64 = 0.5
+        let start = wall.start + step
+        while start < wall.end - 3.0 {
+            starts.push(start)
+            start += step
+        }
+        start = wall.start - step
+        while start > wall.start - length + 3.0 {
+            starts.push(start)
+            start -= step
+        }
+        for from in starts {
+            spots.push(match b.side {
+                .Left => house.rect(r.x - size.width, from, size.width, size.depth)
+                .Right => house.rect(r.right(), from, size.width, size.depth)
+                .Back => house.rect(from, r.y - size.depth, size.width, size.depth)
+                .Front => house.rect(from, r.bottom(), size.width, size.depth)
+            })
+        }
+    }
+    spots
+}
+
+fn Request.spots(r: Request, plan: house.Plan, size: house.Size) -> Vec<house.Rect> fails { Refusal } {
+    if r.option("at") is .Some(text) {
+        let p = two_lengths(text, ",", plan.metric)?
+        return [house.rect(p.x, p.y, size.width, size.depth)]
+    }
+    let beside = r.beside(plan)? ?? return []
+    beside.spots(plan, size)
+}
+
+fn Request.with_added(r: Request, plan: house.Plan) -> Outcome fails { Refusal } {
+    let template = typed_template(r.words[1])?
+    let kind = template.kind()
+    let usual = template.traits()
+    let size = if r.word(2) is .Some(text) { entered_size(text, plan.metric)? } else { house.Size { width: usual.width, depth: usual.depth } }
+    let beside = r.beside(plan)?
+    let floor = if r.option("floor") is .Some(text) { typed_floor(plan, text)? } else if beside is .Some(b) && plan.space(b.room) is .Some(room) { room.floor } else { 0 }
+    if kind == .Balcony && beside is .Some(b) {
+        let depth = if r.word(2) is .None { 1067.0 } else { (if b.side.upright() { size.width } else { size.depth }) * 304.8 }
+        return (Design { plan: plan.clone(), floor, selected: .Some(b.room) }).with_balcony(b.side, depth.round().to_i32())?
+    }
+    let spots = r.spots(plan, size)?
+    if !spots.is_empty() {
+        let spot = spots.find({ s => plan.fits(floor, s, 0, kind) }) ?? spots[0]
+        let next = plan.clone()
+        let id = next.add_space(floor, kind, spot) ?? fail placing_refusal(plan, floor, kind, spot)
+        next.connect_nearest(id)
+        next.match_home_style(id)
+        next.follow_template(id, template)
+        return Outcome { plan: next, selected: .Some(id), added: .Some(id) }
+    }
+    let added = (Design { plan: plan.clone(), floor }).with_kind(.Select, template)?
+    if r.word(2) is .None { return added }
+    let sized = (Design { plan: added.plan.clone(), floor, selected: added.added }).with_room_size(size, Preferences {})?
+    Outcome { added: added.added, ..sized }
+}
+
+fn Request.with_moved(r: Request, plan: house.Plan, room: house.Space, index: u64) -> Outcome fails { Refusal } {
+    let spots = r.spots(plan, room.bounds.size(0))?
+    if spots.is_empty() { fail refused("Say where to move it, with --at or --right-of.\nUse: ${r.command.usage()}") }
+    let spot = spots.find({ s => plan.fits(room.floor, s, room.id, room.kind) }) ?? spots[0]
+    if room.kind == .Stairs {
+        for s in spots { if plan.with_stairs_at(index, s) is .Some(next) && next.spaces[index].bounds.matches(s) { return Outcome { plan: next } } }
+        return Outcome { plan: plan.with_stair_opening(index, spot) ?? fail refused("The stairs have no clear route there. Try another position.") }
+    }
+    let next = plan.clone()
+    next.resize(index, spot, false) catch { conflict => fail refused_by(plan, conflict) }
+    Outcome { plan: next }
+}
+
+fn wall_of(plan: house.Plan, a: house.Space, b: house.Space) -> WallPick fails { Refusal } {
+    let best: Option<WallPick> = .None
+    let longest: f64 = 0.0
+    for i in plan.room_parts(a) { for k in plan.room_parts(b) {
+        let length = plan.spaces[i].bounds.shared_length(plan.spaces[k].bounds)
+        if length <= longest { continue }
+        let wall = wall_between(plan, plan.spaces[i].id, plan.spaces[k].id) ?? continue
+        best = .Some(wall)
+        longest = length
+    } }
+    best ?? fail refused("${room_key(plan, a)} and ${room_key(plan, b)} do not share a wall.")
+}
+
+fn door_type_name(kind: house.DoorType) -> str {
+    match kind { .WoodFrame => "frame", .OpenPassage => "open", .Archway => "arch", .PocketDoor => "pocket", .NoPartition => "no-wall", .Sectional => "sectional" }
+}
+
+fn Request.with_door(r: Request, plan: house.Plan, a: house.Space, b: house.Space) -> Outcome fails { Refusal } {
+    if a.floor != b.floor { fail refused("These rooms are on different floors. Stairs connect floors.") }
+    let wall = wall_of(plan, a, b)?
+    let other = wall.other ?? 0
+    let linked = plan.linked(wall.room, other)
+    let d = Design { plan: plan.clone(), floor: a.floor, selected: .Some(wall.room) }
+    if r.has("remove") {
+        if !linked { fail refused("There is no door between them.") }
+        return d.with_doorway(wall)?
+    }
+    let outcome = if linked { Outcome { plan: plan.clone() } } else { d.with_doorway(wall)? }
+    if r.option("type") is .Some(text) {
+        let kind = house.DoorType.values().find({ kind => kind != .Sectional && door_type_name(kind) == text }) ?? fail refused("A door type is frame, open, arch, pocket or no-wall, not $text.")
+        if kind == .NoPartition && !plan.can_remove_wall(a, b) { fail refused("The wall between these rooms cannot be removed.") }
+        outcome = (Design { plan: outcome.plan.clone(), floor: a.floor, selected: .Some(wall.room) }).with_door(wall, .DoorType(kind))?
+    }
+    if r.option("width") is .Some(text) {
+        let feet = typed_feet(text, plan.metric)?
+        let next = outcome.plan.clone()
+        let index = next.link_position(wall.room, other) ?? fail nothing()
+        next.links[index].door.width = (feet * 3048.0).round().to_i32()
+        outcome = (Design { plan: outcome.plan.clone(), floor: a.floor, selected: .Some(wall.room) }).with_door_placed(next, index)?
+    }
+    outcome
+}
+
+fn Request.with_window(r: Request, plan: house.Plan, room: house.Space) -> house.Plan fails { Refusal } {
+    let side = typed_side(r.words[2])?
+    let o = Opening { room: room.id, side }
+    if r.has("remove") {
+        if window_of(plan, o) is .None { fail refused("There is no window in that wall.") }
+        return with_opening_edit(plan, o, .Remove)?
+    }
+    let next = plan.clone()
+    if r.option("type") is .Some(text) {
+        let kind: house.WindowType = match text {
+            "casement" => .Casement
+            "wide" => .Wide
+            "tall" => .Tall
+            "high" => .High
+            _ => fail refused("A window type is casement, wide, tall or high, not $text.")
+        }
+        next = with_opening_edit(next, o, .Kind(kind))?
+    } else if window_of(plan, o) is .None { next = with_opening_edit(next, o, .Kind(.Casement))? }
+    if window_of(next, o) is .None { fail refused("No window fits in the ${side.label()} wall of ${room_key(plan, room)}. It must be an outside wall with enough free width.") }
+    for (option, field) in [("width", Field.OpeningWidth), ("height", .WindowHeight), ("sill", .WindowSill)] {
+        if r.option(option) is .Some(text) { next = with_opening_size(next, o, field, typed_feet(text, plan.metric)?)? }
+    }
+    next
+}
+
+fn found_place(text: str, plan: house.Plan) -> rules.Place fails { Refusal } {
+    let places = rules.Place.search(text, house.country_of(plan.plot.place))
+    if places.is_empty() { fail refused("$text is not listed. Try the state or the country.") }
+    places[0]
+}
+
+fn Request.with_land(r: Request, plan: house.Plan) -> Outcome fails { Refusal } {
+    let next = plan.clone()
+    if r.option("place") is .Some(text) { rules.choose_place(mut next, .Some(found_place(text, plan)?)) }
+    if r.option("rules") is .Some(text) {
+        next.plot.setback_mode = match text {
+            "follow" => .Enforce
+            "warn" => .Warn
+            "off" => .Ignore
+            _ => fail refused("The rules are follow, warn or off, not $text.")
+        }
+    }
+    let plot = next.plot
+    if r.option("lot") is .Some(text) {
+        let size = entered_size(text, next.metric)?
+        plot = revised_plot(house.Plan { plot, ..next.clone() }, .Width(size.width), false)
+        plot = revised_plot(house.Plan { plot, ..next.clone() }, .Depth(size.depth), false)
+    }
+    for side in house.SIDES {
+        if r.option(side.label()) is .Some(text) { plot = revised_plot(house.Plan { plot, ..next.clone() }, .Gap { side, feet: typed_feet(text, next.metric)? }, false) }
+    }
+    Outcome { plan: next.on_plot(plot) ?? fail plot_refusal(next, plot) }
+}
+
+fn Request.with_storey(r: Request, plan: house.Plan) -> Outcome fails { Refusal } {
+    let added = plan.roof_floor() ?? plan.floors
+    let copied = if r.option("copy") is .Some(text) { typed_floor(plan, text)? } else { added - 1 }
+    let next = plan.with_storey(copied, r.has("copy")) ?? fail refused("This plan cannot have another floor.")
+    let connected = next.has_stairs_from(added - 1) || next.align_stairs(added - 1)
+    next.mode = .Manual
+    Outcome { plan: next, note: if connected { .None } else { .Some("There is no clear space for stairs. Leave room for them on the floor below.") } }
+}
+
+fn Request.edited(r: Request, plan: house.Plan) -> Outcome fails { Refusal } {
+    let next = plan.clone()
+    match r.command {
+        .Land => return r.with_land(plan)?
+        .Fix => {
+            let _ = next.repair()
+            return Outcome { plan: next }
+        }
+        .Add => {
+            let added = r.with_added(plan)?
+            if r.option("name") is .Some(name) && added.added is .Some(id) && added.plan.position(id) is .Some(i) { added.plan.spaces[i].name = name.trim().clone() }
+            return added
+        }
+        .AddFloor => return r.with_storey(plan)?
+        .FillFloor => {
+            let floor = typed_floor(plan, r.words[1])?
+            let idea = floor_ideas(plan, floor).find({ idea => slug(idea.label(plan.wording())) == slug(r.words[2]) }) ?? fail refused("${r.words[2]} does not fit on floor ${floor + 1}.\n${floor_ideas_text(plan, floor)}")
+            next = plan.with_floor_replaced(floor, idea) ?? fail nothing()
+            return Outcome { plan: next }
+        }
+        .RemoveFloor => {
+            if plan.floors == 1 { fail refused("A house needs one floor.") }
+            next.remove_floor(typed_floor(plan, r.words[1])?)
+            return Outcome { plan: next }
+        }
+        .FloorHeight => return Outcome { plan: with_storey_height(plan, typed_floor(plan, r.words[1])?, typed_feet(r.words[2], plan.metric)?)? }
+        _ => {}
+    }
+    let room = found_room(plan, r.words[1])?
+    let index = plan.position(room.id) ?? fail nothing()
+    let d = Design { plan: plan.clone(), floor: room.floor, selected: .Some(room.id) }
+    match r.command {
+        .Move => r.with_moved(plan, room, index)?
+        .Resize => d.with_room_size(entered_size(r.words[2], plan.metric)?, Preferences { shared_walls: !r.has("alone") })?
+        .Rotate => d.with_room_turned()?
+        .Swap => Outcome { plan: plan.with_rooms_swapped(room.id, found_room(plan, r.words[2])?.id) ?? fail refused("These rooms cannot change places. Stairs must line up, and a parking space must fit a car.") }
+        .Remove => {
+            let parts = [plan.spaces[k].id for k in plan.room_parts(room)]
+            for part in parts { next.remove_space(part) }
+            Outcome { plan: next }
+        }
+        .Rename => {
+            next.spaces[index].name = r.words[2].trim().clone()
+            Outcome { plan: next }
+        }
+        .Join => {
+            let other = found_room(plan, r.words[2])?
+            if !next.merge_rooms(room.id, other.id) { fail refused("These rooms cannot become one. They must touch along at least 2 ft, and stairs, balconies and garages stay separate.") }
+            Outcome { plan: next }
+        }
+        .Split => {
+            if plan.is_joined(room) && r.word(2) is .None {
+                next.separate_room(room.id)
+                return Outcome { plan: next }
+            }
+            let template = if r.word(2) is .Some(text) { typed_template(text)? } else { room.kind.template() }
+            let across = (room.bounds.h > room.bounds.w) != r.has("sideways")
+            d.with_kind(.Divide { across }, template)?
+        }
+        .Furnish => {
+            for setup in room.kind.setups() { if slug(setup.name()) == slug(r.words[2]) { return d.with_setup(setup)? } }
+            fail refused("${room_key(plan, room)} has no layout ${r.words[2]}.\n${layouts_text(plan, r.words[1])?}")
+        }
+        .Door => r.with_door(plan, room, found_room(plan, r.words[2])?)?
+        .FrontDoor => Outcome { plan: with_opening_edit(plan, Opening { room: room.id, side: typed_side(r.words[2])?, entrance: true }, .Position(50))? }
+        .Window => Outcome { plan: r.with_window(plan, room)? }
+        _ => fail nothing()
+    }
+}
+
+fn typed_ground(text: str) -> house.GroundUse fails { Refusal } {
+    match text {
+        "rooms" => .LivingRooms
+        "parking" => .ParkingOnly
+        "garden" => .GardenOnly
+        "parking-and-garden" => .GardenAndParking
+        _ => fail refused("The ground floor is for rooms, parking, garden or parking-and-garden, not $text.")
+    }
+}
+
+fn new_plan(r: Request) -> house.Plan fails { Refusal } {
+    let plan = r.with_land(house.Plan.empty())?.plan
+    let _ = rules.follow_place(mut plan)
+    if r.option("name") is .Some(name) { plan.name = name.trim().clone() }
+    if r.has("empty") { return plan }
+    let options = plan.plot.starting_options(if r.option("ground") is .Some(text) { typed_ground(text)? } else { plan.locale().usual_ground() })
+    if r.option("bedrooms") is .Some(text) { options.bedrooms = whole_number(text, 1, 4, "The number of bedrooms")? }
+    if r.option("floors") is .Some(text) { options.floor_count = whole_number(text, options.least_floors(), 12, "The number of floors")? }
+    if r.option("layout") is .Some(text) { options.variant = (whole_number(text, 1, 6, "The layout")? - 1).to_u32() }
+    if r.option("with") is .Some(text) {
+        options = house.HomeOptions { dining: false, office: false, balcony: false, garage: false, ..options }
+        for word in std.text.split(text, ",") {
+            let extra = options.extras().find({ kind => slug(kind.name()) == slug(word) }) ?? fail refused("This house can have ${std.text.join([slug(kind.name()) for kind in options.extras()], ", ")}, not $word.${if slug(word) == "garage" { " Add --ground rooms for a garage." } else { "" }}")
+            if !options.has(extra) { options = options.toggled(extra) }
+        }
+    }
+    let home = plan.designed(options) ?? fail refused("This house does not fit on the lot. Try other numbers of rooms and floors or a larger lot. Use --empty to start with the land only.")
+    house.Plan { requirements: options, ..home }
+}

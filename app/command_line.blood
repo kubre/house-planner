@@ -1,0 +1,234 @@
+namespace app
+
+@derive(Copy, Eq, std.Enum)
+enum Command {
+    New, Land, Show, Check, Fix
+    Rooms, Add, Move, Resize, Rotate, Swap, Remove, Rename, Join, Split, Furnish
+    Door, FrontDoor, Window
+    AddFloor, FillFloor, RemoveFloor, FloorHeight
+    Picture, View, Sheets, Help
+}
+
+struct CommandHelp { usage: str, detail: str }
+
+struct CommandOption { name: str, value: str }
+
+struct Request {
+    command: Command
+    words: Vec<str> = []
+    options: Vec<CommandOption> = []
+}
+
+const POSITION: str = "[--at X,Y] [--left-of ROOM] [--right-of ROOM] [--front-of ROOM] [--behind ROOM]"
+
+fn Command.word(command: Command) -> str { std.text.replace(command.name(), "_", "-") }
+
+fn Command.named(word: str) -> Command fails { Refusal } {
+    for command in Command.values() { if command.word() == word { return command } }
+    fail refused("There is no command $word. Run house-planner help.")
+}
+
+fn Command.help(command: Command) -> CommandHelp {
+    match command {
+        .New => CommandHelp { usage: "FILE [--lot WIDTHxDEPTH] [--place CITY] [--bedrooms N] [--floors N] [--ground rooms|parking|garden|parking-and-garden] [--with garage,dining,office,balcony] [--layout 1-6] [--name NAME] [--empty]", detail: "Design a house on a new lot and save it" }
+        .Land => CommandHelp { usage: "FILE [--lot WIDTHxDEPTH] [--place CITY] [--front GAP] [--back GAP] [--left GAP] [--right GAP] [--rules follow|warn|off]", detail: "Change the lot, the city rules or the open space around the house" }
+        .Show => CommandHelp { usage: "FILE", detail: "List every room with its position, size, doors and windows" }
+        .Check => CommandHelp { usage: "FILE", detail: "List what is wrong with the plan" }
+        .Fix => CommandHelp { usage: "FILE", detail: "Repair what can be repaired without your choice" }
+        .Rooms => CommandHelp { usage: "", detail: "List the room types and their usual sizes" }
+        .Add => CommandHelp { usage: "FILE TYPE [SIZE] $POSITION [--floor N] [--name NAME]", detail: "Add a room. Without a position the app finds one" }
+        .Move => CommandHelp { usage: "FILE ROOM $POSITION", detail: "Move a room" }
+        .Resize => CommandHelp { usage: "FILE ROOM SIZE [--alone]", detail: "Resize a room. Rooms that share the wall follow, unless you add --alone" }
+        .Rotate => CommandHelp { usage: "FILE ROOM", detail: "Turn a room or the stairs by a quarter" }
+        .Swap => CommandHelp { usage: "FILE ROOM ROOM", detail: "Let two rooms change places" }
+        .Remove => CommandHelp { usage: "FILE ROOM", detail: "Remove a room" }
+        .Rename => CommandHelp { usage: "FILE ROOM NAME", detail: "Name a room" }
+        .Join => CommandHelp { usage: "FILE ROOM ROOM", detail: "Merge two rooms that touch into one, also in an L, T or U shape" }
+        .Split => CommandHelp { usage: "FILE ROOM [TYPE] [--sideways]", detail: "Divide a room in two, or separate a joined room again" }
+        .Furnish => CommandHelp { usage: "FILE ROOM [LAYOUT]", detail: "Choose a furniture layout. Without one, list the layouts" }
+        .Door => CommandHelp { usage: "FILE ROOM ROOM [--type frame|open|arch|pocket|no-wall] [--width WIDTH] [--remove]", detail: "Add, change or remove the door between two rooms" }
+        .FrontDoor => CommandHelp { usage: "FILE ROOM SIDE", detail: "Put the front door in a wall of a room" }
+        .Window => CommandHelp { usage: "FILE ROOM SIDE [--type casement|wide|tall|high] [--width WIDTH] [--height HEIGHT] [--sill HEIGHT] [--remove]", detail: "Add, change or remove the window in a wall" }
+        .AddFloor => CommandHelp { usage: "FILE [--copy N]", detail: "Add a floor with stairs, empty or as a copy of floor N" }
+        .FillFloor => CommandHelp { usage: "FILE FLOOR [LAYOUT]", detail: "Replace the rooms of a floor with a ready layout. Without one, list the layouts that fit" }
+        .RemoveFloor => CommandHelp { usage: "FILE FLOOR", detail: "Remove a floor and its rooms" }
+        .FloorHeight => CommandHelp { usage: "FILE FLOOR HEIGHT", detail: "Set the height of a floor" }
+        .Picture => CommandHelp { usage: "FILE PICTURE.png [--floor N]", detail: "Draw the plan of a floor" }
+        .View => CommandHelp { usage: "FILE PICTURE.png [--from SIDE] [--floor N] [--in ROOM] [--toward SIDE]", detail: "Make a 3D picture of the house from outside, of one open floor, or from inside a room" }
+        .Sheets => CommandHelp { usage: "FILE DRAWINGS.pdf|DRAWINGS.dxf", detail: "Write the drawing set or the CAD file" }
+        .Help => CommandHelp { usage: "[COMMAND]", detail: "Explain the commands" }
+    }
+}
+
+fn Command.usage(command: Command) -> str {
+    let usage = command.help().usage
+    if usage == "" { "house-planner ${command.word()}" } else { "house-planner ${command.word()} $usage" }
+}
+
+fn help_text() -> str {
+    let text = "House Planner without its window. Every command reads and writes a .house file, and the app opens the same file.\n"
+    for command in Command.values() { text.push("\n${command.usage()}\n    ${command.help().detail}.\n") }
+    text.push("\nROOM is a name from show, such as kitchen or bedroom-4. SIZE is WIDTHxDEPTH, such as 12x14 or 12'6\"x14.")
+    text.push("\nX runs right from the left edge of the lot. Y runs from the back edge toward the front. SIDE is left, right, front or back.")
+    text.push("\nLengths are feet, or metres in a metric plan. FLOOR 1 is the lowest floor.\n")
+    text.push("\nExample:\n    house-planner new home.house --lot 60x110 --place Austin --bedrooms 3 --floors 2\n    house-planner show home.house\n    house-planner add home.house office 10x12 --right-of kitchen\n    house-planner picture home.house home.png\n")
+    text
+}
+
+fn most_words(usage: str) -> (u64, u64) {
+    let least: u64 = 0
+    let most: u64 = 0
+    let inside = false
+    for word in std.text.split(usage, " ") {
+        if word == "" { continue }
+        if word.starts_with("[--") { inside = !word.ends_with("]") } else if inside { inside = !word.ends_with("]") } else {
+            most += 1
+            if !word.starts_with("[") { least += 1 }
+        }
+    }
+    (least, most)
+}
+
+fn Request.read(arguments: [str]) -> Request fails { Refusal } {
+    let command = Command.named(arguments[0])?
+    let usage = command.help().usage
+    let request = Request { command }
+    let i: u64 = 1
+    while i < arguments.len() {
+        let word = arguments[i]
+        i += 1
+        if !word.starts_with("--") {
+            request.words.push(word.clone())
+            continue
+        }
+        let name = word[2..word.len()].clone()
+        let value = ""
+        if !usage.contains("[--$name]") {
+            if !usage.contains("[--$name ") { fail refused("${command.word()} has no option $word.\nUse: ${command.usage()}") }
+            if i == arguments.len() { fail refused("$word needs a value.\nUse: ${command.usage()}") }
+            value = arguments[i].clone()
+            i += 1
+        }
+        request.options.push(CommandOption { name, value })
+    }
+    let (least, most) = most_words(usage)
+    if request.words.len() < least || request.words.len() > most { fail refused("Use: ${command.usage()}") }
+    request
+}
+
+fn Request.has(r: Request, name: str) -> bool { r.options.any { o => o.name == name } }
+
+fn Request.option(r: Request, name: str) -> Option<str> {
+    for o in r.options { if o.name == name { return .Some(o.value.clone()) } }
+    .None
+}
+
+fn Request.word(r: Request, i: u64) -> Option<str> { if i < r.words.len() { .Some(r.words[i].clone()) } else { .None } }
+
+fn whole_number(text: str, least: i32, most: i32, what: str) -> i32 fails { Refusal } {
+    let value = std.text.parse_i64(text) ?? least.to_i64() - 1
+    if value >= least.to_i64() && value <= most.to_i64() { return value.to_i32() }
+    fail refused("$what must be a number from $least to $most, not $text.")
+}
+
+fn typed_feet(text: str, metric: bool) -> f64 fails { Refusal } {
+    house.parse_length(text, metric) ?? fail refused("$text is not a length. Write ${if metric { "3.6 or 3600mm" } else { "12, 12.5 or 12'6\"" }}.")
+}
+
+fn two_lengths(text: str, mark: str, metric: bool) -> house.Point fails { Refusal } {
+    let parts = std.text.split(text, mark)
+    if parts.len() != 2 { fail refused("Write $text as two lengths with \"$mark\" between them, such as 12${mark}14.") }
+    house.point(typed_feet(parts[0], metric)?, typed_feet(parts[1], metric)?)
+}
+
+fn entered_size(text: str, metric: bool) -> house.Size fails { Refusal } {
+    let p = two_lengths(std.text.lower(text), "x", metric)?
+    if p.x < 1.0 || p.y < 1.0 { fail refused("$text is too small.") }
+    house.Size { width: p.x, depth: p.y }
+}
+
+fn typed_side(text: str) -> house.Side fails { Refusal } {
+    for side in house.SIDES { if side.label() == text { return side } }
+    fail refused("A side is left, right, front or back, not $text.")
+}
+
+fn plan_from(path: str) -> house.Plan needs { std.sys.Fs } fails { Refusal } {
+    let text = std.sys.Fs.read_text(path) catch { _ => fail refused("Cannot read $path.") }
+    house.Plan.opened(text) catch { house.Unreadable { line } => fail refused("$path is not a House Planner file, or it is damaged at line $line.") }
+}
+
+fn write_file(path: str, bytes: [u8]) needs { std.sys.Fs } fails { Refusal } {
+    std.sys.Fs.write_atomic(path, bytes) catch { _ => fail refused("Cannot write $path.") }
+}
+
+fn save_plan(path: str, plan: house.Plan) needs { std.sys.Fs } fails { Refusal } {
+    let text = plan.written() ?? fail refused("The app cannot save this plan. Nothing was changed.")
+    write_file(path, std.bytes.of_str(text))?
+}
+
+fn Request.answer(r: Request) -> str needs { std.sys.Fs, std.sys.Clock, std.tasks.Tasks, light.Graphics } fails { Refusal } {
+    if r.command == .Help {
+        let .Some(name) = r.word(0) else { return help_text() }
+        let command = Command.named(name)?
+        return "${command.usage()}\n    ${command.help().detail}.\n"
+    }
+    if r.command == .Rooms { return room_types() }
+    let path = r.words[0]
+    if r.command == .New {
+        let taken = std.sys.Fs.exists(path) catch { _ => false }
+        if taken { fail refused("$path exists already. Choose another name.") }
+        let plan = new_plan(r)?
+        save_plan(path, plan)?
+        return plan_text(plan)
+    }
+    let plan = plan_from(path)?
+    match r.command {
+        .Show => return plan_text(plan)
+        .Check => return problems_text(plan)
+        .Furnish if r.words.len() == 2 => return layouts_text(plan, r.words[1])?
+        .FillFloor if r.words.len() == 2 => return floor_ideas_text(plan, typed_floor(plan, r.words[1])?)
+        .Picture => {
+            let level = if r.option("floor") is .Some(text) { typed_floor(plan, text)? } else { 0 }
+            write_file(r.words[1], drawings.plan_picture(plan, level, drawings.PlanStyle {}).png())?
+            return "Saved ${r.words[1]}.\n"
+        }
+        .View => {
+            write_file(r.words[1], r.view(plan)?.png())?
+            return "Saved ${r.words[1]}.\n"
+        }
+        .Sheets => {
+            let out = r.words[1]
+            let name = std.text.lower(out)
+            if name.ends_with(".dxf") { write_file(out, std.bytes.of_str(drawings.cad_file(plan)))? }
+            else if name.ends_with(".pdf") { write_file(out, drawings.document(plan, drawings.issue_date()).pdf())? }
+            else { fail refused("The file must end in .pdf or .dxf.") }
+            return "Saved $out.\n"
+        }
+        _ => {}
+    }
+    let outcome = r.edited(plan)?
+    if outcome.plan == plan { return "Nothing changed.\n${problems_text(plan)}" }
+    let next = outcome.plan
+    if r.command is .Add | .Move | .Swap | .Door {
+        let base = if next.spaces.len() == plan.spaces.len() { plan.clone() } else { house.Plan { links: plan.links.clone(), ..next.clone() } }
+        let _ = next.keep_doors_clear(base)
+    }
+    let settled = settle(plan, next)?
+    save_plan(path, settled.plan)?
+    let text = changes_text(plan, settled.plan)
+    if settled.note is .Some(note) { text.push("$note\n") }
+    text.push(problems_text(settled.plan))
+    text
+}
+
+fn answer_command(arguments: [str]) -> bool needs { std.sys.Fs, std.sys.Clock, std.sys.Stdio, std.tasks.Tasks, light.Graphics } {
+    let request = Request.read(arguments) catch { refusal => {
+        std.sys.Stdio.eprintln(refusal.text)
+        return false
+    } }
+    let text = request.answer() catch { refusal => {
+        std.sys.Stdio.eprintln(if refusal.text == "" { "That is not possible here." } else { refusal.text })
+        return false
+    } }
+    (try std.sys.Stdio.write_out(std.bytes.of_str(text))).is_ok()
+}

@@ -167,7 +167,25 @@ fn ArrangementSearch.run(mut s: ArrangementSearch, alternative: u64) {
     }
 }
 
+fn Plan.house_outline(p: Plan, floor: i32) -> Option<Rect> {
+    let outline: Option<Rect> = .None
+    for s in p.spaces {
+        if s.floor != floor || s.kind == .Balcony { continue }
+        outline = .Some(if outline is .Some(r) { r.join(s.bounds) } else { s.bounds })
+    }
+    outline
+}
+
 fn Plan.arrange(mut p: Plan, floor: i32, alternative: u64, moving: Option<Rect> = .None) -> bool {
+    let plot = p.plot
+    let has_unplaced = p.spaces.any({ s => s.floor == floor && s.bounds.w == 0.0 })
+    if !has_unplaced && p.house_outline(floor) is .Some(house) { p.plot = plot.kept_to(if moving is .Some(stairs) { house.join(stairs) } else { house }) }
+    let arranged = p.arrange_on_site(floor, alternative, moving)
+    p.plot = plot
+    arranged
+}
+
+fn Plan.arrange_on_site(mut p: Plan, floor: i32, alternative: u64, moving: Option<Rect>) -> bool {
     if p.spaces.any({ s => s.kind == .Cutout }) { return false }
     if p.arrange_shallow_floor(floor, alternative) {
         p.update_connections()

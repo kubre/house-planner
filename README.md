@@ -34,6 +34,33 @@ The drawing set has coloured plans, dimensioned plans, electrical plans, a colum
 
 ![Drawing set with the cover sheet open](docs/screenshots/drawings.jpg)
 
+## From the command line
+
+Start the Linux or Mac program with a command and it works without a window, on the same `.house` files as the app. A script can design a house this way, and so can an AI agent such as Claude Code or Codex.
+
+```sh
+house-planner new home.house --lot 60x110 --place Austin --bedrooms 3 --floors 2
+house-planner add home.house laundry-room 8x6 --floor 1
+house-planner rename home.house bedroom-5 Study
+house-planner view home.house street.png
+```
+
+Every change answers with what moved and what is wrong now. This is the answer to the second line:
+
+```
+living-room is now 27.5x14.75 at 27.5,58.75 on floor 1.
+bedroom-5 is now 9.25x14 at 27.5,44.75 on floor 1.
+bath-8 is now 5.5x11.5 at 27.5,73.5 on floor 1.
+garage is now 22.5x22.5 at 5,62.5 on floor 1.
+Added laundry-room, 8x6 at 19.5,56.5 on floor 1.
+Door between living-room and laundry-room.
+No problems.
+```
+
+When a change is not possible, the answer says why, the exit code is 1 and the file stays as it was. `show` lists the rooms, `check` the problems and `fix` repairs them. `picture` draws a floor, `view` makes a 3D picture and `sheets` writes the PDF or DXF. `house-planner help` lists all 27 commands.
+
+On a Mac the program is `House Planner.app/Contents/MacOS/HousePlanner`. To open the plan in the app, import the file under My plans.
+
 ## On a phone
 
 ![Plan, 3D view and walk on a phone](docs/screenshots/phone.jpg)

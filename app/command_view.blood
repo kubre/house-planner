@@ -1,0 +1,39 @@
+namespace app
+
+const VIEW_AREA: house.Rect = house.Rect { x: 0.0, y: 0.0, w: 1600.0, h: 1000.0 }
+
+fn yaw_toward(side: house.Side) -> f64 {
+    match side { .Back => 0.0, .Right => std.f64.PI * 0.5, .Front => std.f64.PI, .Left => -std.f64.PI * 0.5 }
+}
+
+fn Request.picture_view(r: Request, plan: house.Plan) -> PictureView fails { Refusal } {
+    if plan.spaces.is_empty() { fail refused("This plan has no rooms yet.") }
+    let whole = VIEW_AREA
+    if r.option("in") is .Some(name) {
+        let room = found_room(plan, name)?
+        let walk = model.walk_in(plan, room.floor, .Some(room.id)) catch { refusal => fail refused(refusal.name()) }
+        if r.option("toward") is .Some(text) { walk.yaw = yaw_toward(typed_side(text)?) }
+        let frame = model.Frame { width: whole.w, height: whole.h, clear: whole }
+        return PictureView { picture: walk.picture(plan, .Day), camera: walk.camera(plan, frame, 1.0), area: whole }
+    }
+    let picture = model.Picture { scope: .Street }
+    let orbit = facing_road(plan, .Street)
+    if r.option("from") is .Some(text) { orbit = facing_side(typed_side(text)?, .Street) }
+    if r.option("floor") is .Some(text) {
+        picture.scope = .Floor { level: typed_floor(plan, text)? }
+        orbit = facing_road(plan, .Floor)
+    }
+    let frame = model.Frame { around: !r.has("floor"), ..page_frame(whole, 60.0, 50.0, 50.0) }
+    PictureView { picture, camera: picture.camera(plan, orbit, frame), area: whole }
+}
+
+fn Request.view(r: Request, plan: house.Plan) -> canvas.Image needs { std.tasks.Tasks, std.sys.Clock, light.Graphics } fails { Refusal } {
+    let view = r.picture_view(plan)?
+    let picture = LightPicture.new(light.Limits { pixels: STILL_PIXELS, passes: STILL_PASSES, live: 0.0, seconds: STILL_SECONDS })
+    picture.show(plan, view, 1.0)
+    while !picture.advance(0.1, 0.0).done {}
+    let c = canvas.Canvas.new(view.area.w, view.area.h)
+    c.fill_rect(0.0, 0.0, view.area.w, view.area.h, canvas.rgb(0xf1f4f3))
+    c.draw_image(picture.take_image(), 0.0, 0.0, view.area.w, view.area.h)
+    c.painted()
+}

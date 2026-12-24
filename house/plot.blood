@@ -180,6 +180,15 @@ pub fn Plot.gap_to(p: Plot, r: Rect, side: Side) -> f64 {
     match side { .Back => r.y, .Right => p.width - r.right(), .Front => p.depth() - r.bottom(), .Left => r.x }
 }
 
+fn Plot.kept_to(p: Plot, house: Rect) -> Plot {
+    let site = p.site()
+    let kept = house.common(site)
+    if kept.w <= 0.0 || kept.h <= 0.0 || site.area() < kept.area() * 1.5 { return p }
+    let limited = Plot { area: p.width * p.depth(), shape: .Rectangle, setback_mode: .Enforce, ..p }
+    for side in SIDES { limited.edges[side.index()].setback = p.gap_to(kept, side) }
+    limited
+}
+
 pub fn Plot.around(p: Plot, room: Rect, distance: f64) -> Rect {
     let depth = p.depth()
     let left = (room.x - distance).max(0.0)
