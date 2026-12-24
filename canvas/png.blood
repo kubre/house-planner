@@ -1,9 +1,16 @@
 namespace canvas
 
 fn Image.opaque(image: Image) -> bool {
-    let common: u32 = 0xffffffff
-    for p in image.pixels { common &= p }
-    common >> 24 == 255
+    let count = image.pixels.len()
+    let start: u64 = 0
+    while start < count {
+        let end = std.num.min(start + 1024, count)
+        let common: u32 = 0xffffffff
+        for p in image.pixels[start..end] { common &= p }
+        if common >> 24 != 255 { return false }
+        start = end
+    }
+    true
 }
 
 fn straight(pixel: u32) -> u32 {

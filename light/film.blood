@@ -78,13 +78,7 @@ fn Film.resize(mut f: Film, width: u64, height: u64, most: u64, coarse: u64, tur
     f.grounded = false
     if f.span < f.width {
         f.span = most
-        f.rows = []
-        f.spare = []
-        f.guides = []
-        f.lines = []
-        f.glow = []
-        f.openings = []
-        f.contacts = []
+        f.release()
     }
     for k in MARGIN + f.high..std.num.min(2 * MARGIN + f.high, f.guides.len()) {
         for at in 0..f.span + 2 * MARGIN + 8 {
@@ -93,6 +87,16 @@ fn Film.resize(mut f: Film, width: u64, height: u64, most: u64, coarse: u64, tur
             f.guides[k].normal_z[at] = 0.0
         }
     }
+}
+
+fn Film.release(mut f: Film) {
+    f.rows = []
+    f.spare = []
+    f.guides = []
+    f.lines = []
+    f.glow = []
+    f.openings = []
+    f.contacts = []
 }
 
 fn Film.grow(mut f: Film) -> bool {

@@ -646,6 +646,7 @@ fn Renderer.start_on_chip(mut r: Renderer, live: bool, now: u64) needs { std.tas
     let sky = Sky.over(r.world, r.view.camera)
     if r.field.sky.studio != sky.studio || (sky.studio && !live && r.field.sky.key.dot(sky.key) < 0.97) { r.field = Field.over(r.world, sky) }
     let most = if r.limits.live > 0.0 { CHIP_PIXELS } else { r.limits.pixels.to_f32() }
+    r.film.release()
     r.lay_out(live, most, most, if r.view.width * r.view.height > FINE_PIXELS { 4 } else { 2 })
     let work = r.chip.begin()
     let faces = std.mem.take(mut r.chip.faces)
