@@ -1,16 +1,17 @@
 namespace app
 
 const ROOF_ARTICLES: [(house.Article, str, str); 5] = [
+    (.RaisedSolarPanels, "Raised solar", "On a steel frame")
+    (.SolarPanels, "Low solar", "Close to the floor")
+    (.SolarHeater, "Solar heater", "200 L hot water")
     (.WaterTank, "Water tank", "1,000 L")
     (.TankTower, "Water tower", "1,000 L, raised")
-    (.SolarPanels, "Low solar panels", "3 in a row")
-    (.SolarHeater, "Solar heater", "200 L hot water")
-    (.RaisedSolarPanels, "Raised solar panels", "3 × 2 · Steel frame")
 ]
 const SOLAR_PANEL_KILOWATTS: f64 = 0.54
+const ROOF_TILE: f64 = 96.0
 
 @derive(Copy, Eq)
-pub enum RoofAction { Place(house.Article), Turn, Copy, Remove, Resize { rows: bool, more: bool }, CoverStairs }
+pub enum RoofAction { Place(house.Article), Turn, Copy, Remove, Resize { rows: bool, more: bool }, CoverStairs, Furnish }
 
 @derive(Copy, Eq)
 pub struct RoofPiece {
@@ -202,6 +203,11 @@ fn App.roof_change(app: App, action: RoofAction) -> RoofChange fails { Refusal }
 
 fn App.roof(mut app: App, action: RoofAction) {
     if !app.shows_roof() { return }
+    if action == .Furnish {
+        let terrace = app.largest_terrace() ?? return
+        app.open_room(terrace)
+        return app.interior(.Furnish { swap: false })
+    }
     let change = app.roof_change(action) catch { refusal => return app.refuse(refusal) }
     if !app.change(change.plan) { return }
     if action is .Place(_) { app.design.selected = .None }
@@ -272,31 +278,30 @@ fn App.roof_tiles(app: App, mut ui: Ui, mut c: Column) {
             if ROOF_ARTICLES.find_index({ row => row.0 == piece.article }) is .Some(i) { counts[i] += 1 }
         }
     }
-    let row = house.Rect {}
     for i in 0..ROOF_ARTICLES.len() {
-        let wide = i + 1 == ROOF_ARTICLES.len()
-        if i % 2 == 0 { row = c.take(if wide { 62.0 } else { 96.0 }, 8.0) }
-        let tile = if wide { row } else { row.cell(i % 2, 2, 8.0) }
-        let article = ROOF_ARTICLES[i].0
-        let over = ui.hovers(tile)
-        ui.card(tile)
-        if over { ui.fill(tile, ACCENT_LIGHT, 11.0) }
-        let image = if wide { house.rect(tile.x + 6.0, tile.y + 5.0, 62.0, tile.h - 10.0) } else { house.rect(tile.x + 6.0, tile.y + 5.0, tile.w - 12.0, tile.h - 46.0) }
-        ui.draw_article(image, article, article.size(), .Natural)
-        let x = if wide { image.right() + 4.0 } else { tile.mid_x() }
-        let y = if wide { tile.mid_y() - 9.0 } else { tile.bottom() - 29.0 }
-        let align = if wide { 0.0 } else { 0.5 }
-        let fit = if wide { tile.right() - x - 24.0 } else { tile.w - 6.0 }
-        ui.words(ROOF_ARTICLES[i].1, x, y, Words { size: 13.0, color: if over { ACCENT } else { INK }, bold: true, align, fit })
-        ui.words(ROOF_ARTICLES[i].2, x, y + 17.0, Words { size: 12.0, color: MUTED, align, fit })
-        let count = counts[i]
-        if count > 0 {
-            let mark = house.point(tile.right() - 13.0, tile.y + 13.0)
+        let (article, name, note) = ROOF_ARTICLES[i]
+        let r = roof_cell(c, i)
+        ui.roof_tile(r, article, name, note, .Roof(.Place(article)), "Click to add it, then drag it into place")
+        if counts[i] > 0 {
+            let mark = house.point(r.right() - 13.0, r.y + 13.0)
             ui.dot(mark, 9.0, ACCENT)
-            ui.words("$count", mark.x, mark.y, Words { size: 12.0, color: WHITE, bold: true, align: 0.5 })
+            ui.words("${counts[i]}", mark.x, mark.y, Words { size: 12.0, color: WHITE, bold: true, align: 0.5 })
         }
-        ui.target(tile, .Roof(.Place(article)), "Click to add it, then drag it into place")
     }
+    ui.roof_tile(roof_cell(c, ROOF_ARTICLES.len()), .OutdoorTable, "Seats & plants", "Tables, grill, pots", .Roof(.Furnish), "")
+    c.skip(ROOF_TILE * 3.0 + 34.0)
+}
+
+fn roof_cell(c: Column, i: u64) -> house.Rect { house.rect(c.x, c.y + (i / 2).to_f64() * (ROOF_TILE + 8.0), c.w, ROOF_TILE).cell(i % 2, 2, 8.0) }
+
+fn Ui.roof_tile(mut ui: Ui, r: house.Rect, article: house.Article, name: str, note: str, action: Action, tip: str) {
+    let over = ui.hovers(r)
+    ui.card(r)
+    if over { ui.fill(r, ACCENT_LIGHT, 11.0) }
+    ui.draw_article(house.rect(r.x + 6.0, r.y + 5.0, r.w - 12.0, r.h - 46.0), article, article.size(), .Natural)
+    ui.words(name, r.mid_x(), r.bottom() - 29.0, Words { size: 13.0, color: if over { ACCENT } else { INK }, bold: true, align: 0.5, fit: r.w - 16.0 })
+    ui.words(note, r.mid_x(), r.bottom() - 12.0, Words { size: 12.0, color: MUTED, align: 0.5, fit: r.w - 16.0 })
+    ui.target(r, action, tip)
 }
 
 fn solar_text(size: house.Size) -> str {
@@ -353,5 +358,4 @@ fn App.roof_page(app: App, mut ui: Ui, mut c: Column) {
         ui.check(c.x, c.y, c.w, "Room over the stairs", !plan.spaces[stairs].wall_free, .Roof(.CoverStairs))
         c.skip(30.0)
     }
-    if app.largest_terrace() is .Some(terrace) { ui.button(c.take(36.0, 10.0), .Open(.Interior(terrace)), Button { title: "Plants and seating" }) }
 }

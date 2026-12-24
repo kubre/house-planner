@@ -213,6 +213,11 @@ pub fn Canvas.clip_rect(mut c: Canvas, x: f64, y: f64, w: f64, h: f64, radius: f
     c.state.clip.area = c.state.clip.area.meet(rounded(m.apply(at(x, y)), m.apply(at(x + w, y + h))))
 }
 
+pub fn Canvas.shows(c: Canvas, x: f64, y: f64, w: f64, h: f64) -> bool {
+    let m = c.state.matrix
+    !rounded(m.apply(at(x, y)), m.apply(at(x + w, y + h))).meet(c.state.clip.area).empty()
+}
+
 pub fn Canvas.clip(mut c: Canvas) {
     let steps = c.path()
     c.start = steps.to

@@ -6,7 +6,7 @@ const NUMBER_LIMIT: u64 = 14
 const LEAST_MILLIMETRES: f64 = 20.0
 const MOST_MILLIMETRES: f64 = 1_000_000.0
 
-pub fn Field.takes_words(f: Field) -> bool { f is .RoomName | .PlanName | .PlaceName | .RulesName }
+pub fn Field.takes_words(f: Field) -> bool { f is .RoomName | .PlanName | .PlaceName | .RulesName | .Furniture }
 
 pub fn Field.takes_length(f: Field) -> bool {
     match f { .Width | .Depth | .Gap(_) | .Limit(.Height) | .RoomWidth | .RoomDepth | .DoorWidth => true, .Site(field) => field.is_length(), .Own(rule) => rule != .Cars && !rule.is_area(), _ => f.is_interior() }
@@ -52,7 +52,7 @@ pub fn App.value(app: App, field: Field) -> f64 {
         .ItemWidth | .ItemDepth | .OpeningWidth | .WindowHeight | .WindowSill => app.interior_length(field) * unit
         .Site(field) => site_value(plan, app.site_view.side, field) * (if field.is_length() { unit } else { 1.0 })
         .Own(rule) => plot.own_rule(rule) * (if rule == .Cars { 1.0 } else if rule.is_area() { unit * unit } else { unit })
-        .RoomName | .PlanName | .PlaceName | .RulesName => 0.0
+        .RoomName | .PlanName | .PlaceName | .RulesName | .Furniture => 0.0
     }
 }
 
@@ -62,10 +62,11 @@ pub fn App.type_into(mut app: App, field: Field) {
         .RoomName => if app.design.room() is .Some(i) { app.design.plan.title_at(i) } else { "" }
         .PlaceName => app.places_view.query.clone()
         .RulesName => "My rules"
+        .Furniture => app.interior_view.query.clone()
         .Site(.Time) => clock_text(app.design.plan.plot.sun.minutes)
         _ => house.number_text(app.value(field), 4)
     }
-    app.entry = .Some(Entry { field, text, fresh: field != .PlaceName })
+    app.entry = .Some(Entry { field, text, fresh: !(field is .PlaceName | .Furniture) })
 }
 
 fn typed(field: Field, text: str) -> Option<str> {
@@ -177,6 +178,10 @@ pub fn App.finish_entry(mut app: App) -> bool {
     let .Some(entry) = std.mem.take(mut app.entry) else { return true }
     if entry.field == .RulesName {
         app.save_own_rules(entry.text.trim())
+        return true
+    }
+    if entry.field == .Furniture {
+        app.interior_view.query = entry.text.trim()
         return true
     }
     if entry.fresh || entry.field == .PlaceName { return true }

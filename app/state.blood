@@ -129,6 +129,7 @@ pub enum Field {
     DoorWidth
     PlanName
     PlaceName
+    Furniture
     ItemWidth
     ItemDepth
     OpeningWidth

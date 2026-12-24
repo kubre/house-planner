@@ -3,12 +3,13 @@ namespace app
 @derive(Copy, Eq, std.Enum)
 pub enum Icon {
     Add, Arrow, Bath, Camera, Check, Chevron, Close, Copy, Cube, Dusk, Expand, Export, Eye, File, Fit, Floor, Grid, Hand, Home, Land, Link, Lock
-    Margin, Minus, Moon, More, North, Pencil, Plot, Redo, Road, Rotate, Ruler, Railing, Save, Settings, Sound, Split, Stair, Sun, Swap, Trash, Undo, Up
+    Margin, Minus, Moon, More, North, Pencil, Plot, Redo, Road, Rotate, Ruler, Railing, Save, Search, Settings, Sound, Split, Stair, Sun, Swap, Trash, Undo, Up
 }
 
 fn Icon.shape(icon: Icon) -> view str {
     match icon {
         .Add => "M12 5V19M5 12H19"
+        .Search => "O10.5 10.5 6.5M15.5 15.5L21 21"
         .Arrow => "M5 3L20 13L13 14L10 21Z"
         .Bath => "M3 12H21V15C21 18 19 19 17 19H7C5 19 3 18 3 15ZM6 12V6C6 3 11 3 11 6M7 19V21M17 19V21"
         .Camera => "M2 7H7L9 4H15L17 7H22V20H2ZO12 13 4D19 10 .95"

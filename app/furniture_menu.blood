@@ -1,0 +1,216 @@
+namespace app
+
+@derive(Copy, Eq, std.Enum)
+pub enum FurnitureShelf { Place, All, Beds, Seating, Tables, Decor, Storage, Plants, Outdoor, Gym, Laundry, Vehicles, Roof }
+
+const TILE_HEIGHT: f64 = 108.0
+
+fn FurnitureShelf.title(shelf: FurnitureShelf) -> str {
+    match shelf {
+        .Place | .All => ""
+        .Beds => "Beds"
+        .Seating => "Seating"
+        .Tables => "Tables"
+        .Decor => "Decor"
+        .Storage => "Storage"
+        .Plants => "Plants"
+        .Outdoor => "Outdoor"
+        .Gym => "Gym"
+        .Laundry => "Laundry"
+        .Vehicles => "Cars & bikes"
+        .Roof => "Roof"
+    }
+}
+
+fn FurnitureShelf.articles(shelf: FurnitureShelf) -> Vec<house.Article> {
+    match shelf {
+        .Place | .All => []
+        .Beds => [house.Article.SingleFrame, .DoubleFrame, .QueenFrame, .KingFrame, .ChildBed, .BunkBed, .Crib]
+        .Seating => [house.Article.SmallSofa, .LargeSofa, .CornerSofa, .LargeCornerSofa, .Armchair, .Chaise, .OfficeChair, .BarStool]
+        .Tables => [house.Article.CoffeeTable, .EndTable, .Nightstand, .Desk, .WritingTable, .PedestalTable, .DiningPair, .DiningFour, .DiningSix, .DiningEight, .DiningTen]
+        .Decor => [house.Article.WovenRug, .FloorLamp, .Piano]
+        .Storage => [house.Article.Wardrobe, .Chest, .Bookcase, .MediaUnit, .WideMediaUnit, .GarageShelves, .Workbench]
+        .Plants => [house.Article.Houseplant, .LargePlant, .Flowers, .Herbs, .ShadeTree, .FruitTree]
+        .Outdoor => [house.Article.OutdoorTable, .GardenChair, .GardenBench, .SunLounger, .PatioUmbrella, .Grill, .Brazier, .HotTub, .WaterBowl]
+        .Gym => [house.Article.Treadmill, .ExerciseBike, .WeightBench, .DumbbellRack, .ExerciseMat]
+        .Laundry => [house.Article.Washer, .Dryer]
+        .Vehicles => [house.Article.Car, .Sedan, .Suv, .CityCar, .Minivan, .Pickup, .Coupe, .CargoVan, .Motorcycle, .Scooter, .Bicycle, .ChildBicycle, .Charger]
+        .Roof => [house.Article.RaisedSolarPanels, .SolarPanels, .SolarHeater, .WaterTank, .TankTower]
+    }
+}
+
+fn place_articles(kind: house.Kind, on_roof: bool) -> Vec<house.Article> {
+    match kind {
+        .Bedroom => [house.Article.QueenFrame, .KingFrame, .DoubleFrame, .SingleFrame, .Nightstand, .Wardrobe, .Chest, .WovenRug, .FloorLamp, .Desk, .Armchair, .MediaUnit, .Houseplant, .ChildBed, .BunkBed, .Crib]
+        .Dining => [house.Article.DiningFour, .DiningSix, .DiningPair, .PedestalTable, .DiningEight, .DiningTen, .BarStool, .Chest, .WovenRug, .FloorLamp, .Houseplant]
+        .Office => [house.Article.Desk, .WritingTable, .OfficeChair, .Bookcase, .Armchair, .SmallSofa, .FloorLamp, .WovenRug, .Houseplant]
+        .Gym => [house.Article.Treadmill, .ExerciseBike, .WeightBench, .DumbbellRack, .ExerciseMat, .Houseplant]
+        .Utility => [house.Article.Washer, .Dryer, .GarageShelves, .Workbench]
+        .Garden => [house.Article.ShadeTree, .FruitTree, .Flowers, .Herbs, .OutdoorTable, .GardenChair, .GardenBench, .SunLounger, .PatioUmbrella, .Grill, .Brazier, .HotTub, .WaterBowl, .LargePlant]
+        .Balcony => [house.Article.GardenChair, .GardenBench, .OutdoorTable, .Houseplant, .LargePlant, .Herbs, .Flowers, .SunLounger]
+        .Terrace => {
+            let shown: Vec<house.Article> = if on_roof { FurnitureShelf.Roof.articles() } else { [] }
+            for article in [house.Article.OutdoorTable, .PatioUmbrella, .GardenChair, .GardenBench, .SunLounger, .Grill, .Brazier, .HotTub, .LargePlant, .Houseplant, .Flowers, .Herbs] { shown.push(article) }
+            shown
+        }
+        .Parking | .Garage => {
+            let shown = FurnitureShelf.Vehicles.articles()
+            shown.push(.GarageShelves)
+            shown.push(.Workbench)
+            shown
+        }
+        .Passage => [house.Article.WovenRug, .FloorLamp, .Chest, .Bookcase, .Houseplant, .LargePlant]
+        _ => [house.Article.LargeSofa, .SmallSofa, .CornerSofa, .LargeCornerSofa, .Armchair, .Chaise, .CoffeeTable, .EndTable, .MediaUnit, .WideMediaUnit, .WovenRug, .FloorLamp, .Bookcase, .LargePlant, .Houseplant, .Piano]
+    }
+}
+
+fn other_names(article: house.Article) -> str {
+    match article {
+        .SingleFrame => "twin cot"
+        .DoubleFrame => "full"
+        .ChildBed => "child children toddler"
+        .BunkBed => "kids children loft"
+        .Crib => "baby cot nursery bed"
+        .Nightstand => "nightstand"
+        .Wardrobe => "closet cupboard almirah armoire clothes"
+        .Chest => "drawers sideboard"
+        .SmallSofa => "couch loveseat settee"
+        .LargeSofa => "couch settee"
+        .CornerSofa | .LargeCornerSofa => "couch sectional"
+        .Armchair => "lounge seat"
+        .Chaise => "lounge daybed recliner"
+        .CoffeeTable => "center centre tea"
+        .MediaUnit | .WideMediaUnit => "television stand media"
+        .WovenRug => "carpet mat"
+        .DiningPair | .DiningFour | .DiningSix | .DiningEight | .DiningTen | .PedestalTable => "dining chairs"
+        .Desk | .WritingTable => "study computer office table"
+        .OfficeChair => "desk study"
+        .BarStool => "chair counter kitchen"
+        .Bookcase => "bookshelf shelf shelves library"
+        .Piano => "music"
+        .FloorLamp => "light lighting"
+        .Houseplant => "pot indoor"
+        .LargePlant => "plant pot tree"
+        .WeightBench | .DumbbellRack | .Treadmill | .ExerciseMat => "exercise fitness workout"
+        .ExerciseBike => "cycle fitness workout"
+        .FruitTree => "lemon orange"
+        .Flowers => "plants planter"
+        .Herbs => "vegetables planter"
+        .GardenBench | .GardenChair => "garden patio seat"
+        .SunLounger => "pool deck"
+        .OutdoorTable => "garden table chairs dining"
+        .PatioUmbrella => "parasol shade"
+        .Grill => "barbecue bbq"
+        .Brazier => "pit fireplace"
+        .HotTub => "jacuzzi spa pool"
+        .WaterBowl => "water"
+        .Washer => "washing machine"
+        .Dryer => "clothes machine"
+        .Car | .Sedan | .Suv | .CityCar | .Minivan | .Pickup | .Coupe | .CargoVan => "car vehicle"
+        .Motorcycle => "motorcycle"
+        .Scooter => "moped motorbike"
+        .Bicycle | .ChildBicycle => "bike cycle"
+        .Charger => "electric car"
+        .RaisedSolarPanels | .SolarPanels => "pv platform electricity"
+        .SolarHeater => "geyser hot"
+        .GarageShelves => "rack"
+        .Workbench => "tools"
+        _ => ""
+    }
+}
+
+fn starts_a_word(text: str, wanted: str) -> bool { text.starts_with(wanted) || text.contains(" $wanted") }
+
+fn furniture_named(query: str, shelves: Vec<FurnitureShelf>) -> Vec<house.Article> {
+    let wanted = std.text.lower(query.trim())
+    let named: Vec<house.Article> = []
+    let related: Vec<house.Article> = []
+    for shelf in shelves {
+        let title = std.text.lower(shelf.title())
+        for article in shelf.articles() {
+            let name = std.text.lower(article.name())
+            let others = other_names(article)
+            if name.contains(wanted) { named.push(article) }
+            else if wanted.split(" ").all({ word => name.contains(word) || starts_a_word(others, word) || starts_a_word(title, word) }) { related.push(article) }
+        }
+    }
+    for article in related { named.push(article) }
+    named
+}
+
+fn App.is_on_roof(app: App, room: house.Space) -> bool { room.kind == .Terrace && app.design.plan.roof_floor() == .Some(room.floor) }
+
+fn usual_shelf(article: house.Article) -> FurnitureShelf {
+    for shelf in FurnitureShelf.values() { if shelf.articles().contains(article) { return shelf } }
+    .All
+}
+
+pub fn App.furnish(mut app: App, room: house.Space, swap: bool) {
+    let set = app.design.plan.fittings(room)
+    let shelf: FurnitureShelf = if swap && app.interior_view.item is .Some(i) && i < set.pieces.len() { usual_shelf(set.pieces[i].article) } else { .Place }
+    app.interior_view.query = ""
+    app.show_room_panel(.Catalogue { shelf, swap })
+}
+
+fn App.article_tile(app: App, mut ui: Ui, r: house.Rect, article: house.Article, room: house.Space, swap: bool) {
+    let color = ui.tile(r, .Piece(.Place { article, swap }), false)
+    ui.draw_article(house.rect(r.x + 4.0, r.y + 4.0, r.w - 8.0, r.h - 47.0), article, article.size(), room.decor.palette)
+    ui.words(article.name(), r.mid_x(), r.bottom() - 29.0, Words { size: 12.4, color, bold: true, align: 0.5, fit: r.w - 8.0 })
+    ui.words(item_size(article.size(), app.design.plan.metric), r.mid_x(), r.bottom() - 12.0, Words { size: 11.6, color: MUTED, align: 0.5, fit: r.w - 8.0 })
+}
+
+fn App.article_tiles(app: App, mut ui: Ui, mut c: Column, articles: Vec<house.Article>, room: house.Space, swap: bool) {
+    for i in 0..articles.len() {
+        let r = grid_cell(c, i, 2, 2, TILE_HEIGHT)
+        if ui.canvas.shows(r.x, r.y, r.w, r.h) { app.article_tile(mut ui, r, articles[i], room, swap) }
+    }
+    c.skip_grid(articles.len(), 2, TILE_HEIGHT)
+}
+
+fn Ui.shelf_chips(mut ui: Ui, mut c: Column, shelves: Vec<FurnitureShelf>, chosen: FurnitureShelf, swap: bool) {
+    let x = c.x
+    for shelf in shelves {
+        let w = ui.words_width(shelf.title(), 13.0, true) + 20.0
+        if x > c.x && x + w > c.right() {
+            x = c.x
+            c.skip(37.0)
+        }
+        let active = shelf == chosen
+        ui.button(house.rect(x, c.y, w, 32.0), .Interior(.Show(.Catalogue { shelf: if active { .All } else { shelf }, swap })), Button { title: shelf.title(), active })
+        x += w + 5.0
+    }
+    c.skip(44.0)
+}
+
+fn App.catalogue_page(app: App, mut ui: Ui, mut c: Column, room: house.Space, shown: FurnitureShelf, swap: bool) {
+    let head = c.take(37.0, 6.0)
+    ui.words(if swap { "Swap furniture" } else { "Add furniture" }, head.x, head.mid_y(), Words { size: 16.0, bold: true, fit: head.w - 85.0 })
+    ui.button(house.rect(head.right() - 66.0, head.y, 66.0, head.h), .Interior(.Back), Button { title: "Back" })
+    let query = if app.entry is .Some(entry) && entry.field == .Furniture { entry.text.clone() } else { app.interior_view.query.clone() }
+    let row = c.take(38.0, 10.0)
+    let field = if query == "" { row } else { house.rect(row.x, row.y, row.w - 44.0, row.h) }
+    app.field(mut ui, field, .Furniture, query)
+    if query == "" {
+        ui.words("Search furniture", field.x + 16.0, field.mid_y(), Words { size: 14.0, color: MUTED, fit: field.w - 56.0 })
+        ui.icon(.Search, house.point(field.right() - 21.0, field.mid_y()), MUTED, 18.0)
+    } else { ui.button(house.rect(row.right() - 38.0, row.y, 38.0, row.h), .Interior(.ClearSearch), Button { icon: .Some(.Close), tip: "Clear the search" }) }
+    let shelves = [shelf for shelf in FurnitureShelf.values() if !(shelf is .Place | .All) && (shelf != .Roof || !room.is_enclosed())]
+    if query.trim() != "" {
+        let found = furniture_named(query, shelves)
+        if found.is_empty() { ui.note(mut c, "Nothing found. Try another word, such as sofa or table.", 13.0, MUTED) }
+        return app.article_tiles(mut ui, mut c, found, room, swap)
+    }
+    let on_roof = app.is_on_roof(room)
+    let place = if on_roof { "Roof" } else { room.kind.label(app.design.plan.wording()) }
+    ui.choices(c.take(36.0, 12.0), [
+        Choice { title: place, action: .Interior(.Show(.Catalogue { shelf: .Place, swap })), active: shown == .Place }
+        Choice { title: "All furniture", action: .Interior(.Show(.Catalogue { shelf: .All, swap })), active: shown != .Place }
+    ])
+    if shown == .Place { return app.article_tiles(mut ui, mut c, place_articles(room.kind, on_roof), room, swap) }
+    ui.shelf_chips(mut c, shelves, shown, swap)
+    for shelf in shelves {
+        if shown != .All && shelf != shown { continue }
+        ui.heading_row(mut c, shelf.title())
+        app.article_tiles(mut ui, mut c, shelf.articles(), room, swap)
+    }
+}

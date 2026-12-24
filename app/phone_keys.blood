@@ -29,6 +29,7 @@ fn App.entry_title(app: App, field: Field) -> str {
         .RoomName => "Room name"
         .PlaceName => "Your city, state or country"
         .RulesName => "Name for your rules"
+        .Furniture => "Search furniture"
         .Area => if app.design.plan.plot.is_flat() { "Apartment area" } else { "Land area" }
         .RoomArea => "Room area"
         .NotchWidth => "Cut width"

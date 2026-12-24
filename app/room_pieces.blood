@@ -17,20 +17,6 @@ pub struct PieceChange {
     pub item: Option<u64> = .None
 }
 
-pub fn usual_group(kind: house.Kind) -> house.Collection {
-    match kind {
-        .Bedroom => .Sleeping
-        .Dining => .Dining
-        .Office => .Work
-        .Gym => .Fitness
-        .Utility => .Appliances
-        .Garden => .Plants
-        .Balcony | .Terrace => .Patio
-        .Parking | .Garage => .Vehicles
-        _ => .Seating
-    }
-}
-
 pub fn piece_at(plan: house.Plan, room: house.Space, p: house.Point) -> Option<u64> {
     let local = room.bounds.local(p, room.facing())
     let set = plan.fittings(room)

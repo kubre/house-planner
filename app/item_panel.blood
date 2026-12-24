@@ -1,51 +1,13 @@
 namespace app
 
-fn group_title(group: house.Collection) -> str {
-    match group {
-        .Fixtures => "Fixtures"
-        .Sleeping => "Bedroom"
-        .Seating => "Seating"
-        .Dining => "Dining"
-        .Work => "Office"
-        .Accents => "Decor"
-        .Fitness => "Home gym"
-        .Plants => "Plants"
-        .Patio => "Outdoor"
-        .Appliances => "Laundry"
-        .Vehicles => "Vehicles"
-        .Rooftop => "Roof"
-    }
-}
-
 fn item_size(size: house.Size, metric: bool) -> str { if metric { "${std.text.fmt_f64_fixed(size.width * 304.8, 0)} × ${house.short_length(size.depth, true)}" } else { size.text(false) } }
-
-fn App.catalogue_page(app: App, mut ui: Ui, mut c: Column, room: house.Space, group: house.Collection, swap: bool) {
-    let metric = app.design.plan.metric
-    let head = c.take(37.0, 6.0)
-    ui.words(if swap { "Swap furniture" } else { "Add furniture" }, head.x, head.mid_y(), Words { size: 16.0, bold: true, fit: head.w - 85.0 })
-    ui.button(house.rect(head.right() - 66.0, head.y, 66.0, head.h), .Interior(.Back), Button { title: "Back" })
-    let groups = [g for g in house.Collection.values() if g != .Fixtures && (g != .Rooftop || !room.is_enclosed())]
-    for i in 0..groups.len() { ui.button(grid_cell(c, i, 2, 2, 31.0), .Interior(.Show(.Catalogue { group: groups[i], swap })), Button { title: group_title(groups[i]), active: groups[i] == group }) }
-    c.skip_grid(groups.len(), 2, 31.0)
-    let articles = [article for article in house.Article.values() if article.product().group == group && article.is_furniture()]
-    for i in 0..articles.len() {
-        let article = articles[i]
-        let r = grid_cell(c, i, 2, 2, 108.0)
-        let color = ui.tile(r, .Piece(.Place { article, swap }), false)
-        ui.draw_article(house.rect(r.x + 4.0, r.y + 4.0, r.w - 8.0, r.h - 47.0), article, article.size(), room.decor.palette)
-        ui.words(article.name(), r.mid_x(), r.bottom() - 29.0, Words { size: 12.4, color, bold: true, align: 0.5, fit: r.w - 5.0 })
-        ui.words(item_size(article.size(), metric), r.mid_x(), r.bottom() - 12.0, Words { size: 11.6, color: MUTED, align: 0.5, fit: r.w - 4.0 })
-    }
-    c.skip_grid(articles.len(), 2, 108.0)
-    ui.line_of(mut c, if swap { "Select a new piece." } else { "Choose a piece, then drag it in the room." }, MUTED, false)
-}
 
 fn App.item_sizes(app: App, mut ui: Ui, mut c: Column, piece: house.Fitting) {
     ui.heading_row(mut c, "Furniture size", if piece.article.is_solar_array() { "Whole panels" } else if app.design.plan.metric { "50 mm step" } else { "2 in step" })
     c.skip(6.0)
     for row in [(Field.ItemWidth, "Width"), (.ItemDepth, "Depth")] { app.size_row(mut ui, c.take(42.0, 7.0), row.1, row.0, .Piece(.Step { size: row.0, more: false }), .Piece(.Step { size: row.0, more: true })) }
     ui.button(c.take(41.0, 6.0), .Interior(.Piece(.UsualSize)), Button { title: "Restore catalogue size", icon: .Some(.Undo) })
-    if piece.article.product().group == .Dining || piece.article is .OutdoorTable | .Desk | .WritingTable { ui.line_of(mut c, "The size includes the chair space.", MUTED, false) }
+    if piece.article is .DiningPair | .DiningFour | .DiningSix | .DiningEight | .DiningTen | .PedestalTable | .OutdoorTable | .Desk | .WritingTable { ui.line_of(mut c, "The size includes the chair space.", MUTED, false) }
 }
 
 fn Ui.item_colours(mut ui: Ui, mut c: Column, piece: house.Fitting, palette: house.Palette) {

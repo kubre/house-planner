@@ -8,7 +8,7 @@ pub enum RoomPanel {
     Styles
     Decor(house.Side)
     Item { sizing: bool }
-    Catalogue { group: house.Collection, swap: bool }
+    Catalogue { shelf: FurnitureShelf, swap: bool }
     Window { side: house.Side, beside: Option<i32> }
     Entrance(house.Side)
     Rooms
@@ -25,6 +25,7 @@ pub enum InteriorAction {
     ShowDecor
     ShowStyles
     Furnish { swap: bool }
+    ClearSearch
     Back
     Done
     Visit(i32)
@@ -77,6 +78,7 @@ pub struct InteriorView {
     pub original: house.Decor = house.Decor {}
     pub lines: Vec<house.Span> = []
     pub guide: Option<f64> = .None
+    pub query: str = ""
 }
 
 pub fn InteriorView.release(mut v: InteriorView) {
@@ -328,12 +330,6 @@ fn App.edit_piece(mut app: App, room: house.Space, edit: PieceEdit) {
     app.show_room_panel(if change.item is .Some(_) { .Item { sizing } } else { .Layout })
 }
 
-fn App.furnish(mut app: App, room: house.Space, swap: bool) {
-    let set = app.design.plan.fittings(room)
-    let group = if app.interior_view.item is .Some(i) && i < set.pieces.len() { set.pieces[i].article.product().group } else { usual_group(room.kind) }
-    app.show_room_panel(.Catalogue { group, swap })
-}
-
 pub fn App.interior(mut app: App, action: InteriorAction) {
     if action is .PickOpening(o) { return app.show_opening(o) }
     if action is .Visit(id) { return app.open_room(id) }
@@ -349,6 +345,10 @@ pub fn App.interior(mut app: App, action: InteriorAction) {
             app.show_room_panel(.Styles)
         }
         .Furnish { swap } => app.furnish(room, swap)
+        .ClearSearch => {
+            app.interior_view.query = ""
+            if !app.touch { app.type_into(.Furniture) }
+        }
         .Back => app.step_back()
         .Done => app.leave_room()
         .Step { forward } => app.step_room(room, forward)

@@ -4,9 +4,6 @@ pub const INSIDE_WALL: f64 = 57.5 / 304.8
 pub const PERSON_RADIUS: f64 = 230.0 / 304.8
 pub const STOREY_HEIGHT: f64 = 10.0
 
-@derive(Copy, Eq, std.Enum)
-pub enum Collection { Fixtures, Sleeping, Seating, Dining, Work, Accents, Fitness, Plants, Patio, Appliances, Vehicles, Rooftop }
-
 @derive(Copy, Eq)
 pub struct Size {
     pub width: f64 = 0.0
@@ -20,7 +17,6 @@ pub fn Size.turned(s: Size, quarters: u64) -> Size { if quarters % 2 == 1 { Size
 pub struct Product {
     pub width_mm: f64 = 0.0
     pub depth_mm: f64 = 0.0
-    pub group: Collection = .Fixtures
 }
 
 const PRODUCTS: [Product; 85] = [
@@ -33,82 +29,82 @@ const PRODUCTS: [Product; 85] = [
     Product {}
     Product {}
     Product {}
-    Product { width_mm: 980.0, depth_mm: 2070.0, group: .Sleeping }
-    Product { width_mm: 1420.0, depth_mm: 2070.0, group: .Sleeping }
-    Product { width_mm: 1600.0, depth_mm: 2100.0, group: .Sleeping }
-    Product { width_mm: 1900.0, depth_mm: 2100.0, group: .Sleeping }
-    Product { width_mm: 450.0, depth_mm: 430.0, group: .Sleeping }
-    Product { width_mm: 1800.0, depth_mm: 600.0, group: .Sleeping }
-    Product { width_mm: 1150.0, depth_mm: 475.0, group: .Accents }
-    Product { width_mm: 1610.0, depth_mm: 860.0, group: .Seating }
-    Product { width_mm: 2170.0, depth_mm: 910.0, group: .Seating }
-    Product { width_mm: 845.0, depth_mm: 845.0, group: .Seating }
-    Product { width_mm: 850.0, depth_mm: 1710.0, group: .Seating }
-    Product { width_mm: 1040.0, depth_mm: 590.0, group: .Seating }
-    Product { width_mm: 495.0, depth_mm: 495.0, group: .Seating }
-    Product { width_mm: 1660.0, depth_mm: 420.0, group: .Accents }
-    Product { width_mm: 2000.0, depth_mm: 1730.0, group: .Accents }
-    Product { width_mm: 830.0, depth_mm: 1570.0, group: .Dining }
-    Product { width_mm: 1460.0, depth_mm: 1680.0, group: .Dining }
-    Product { width_mm: 1960.0, depth_mm: 1800.0, group: .Dining }
-    Product { width_mm: 1860.0, depth_mm: 1860.0, group: .Dining }
-    Product { width_mm: 1390.0, depth_mm: 1460.0, group: .Work }
-    Product { width_mm: 1100.0, depth_mm: 1310.0, group: .Work }
-    Product { width_mm: 970.0, depth_mm: 330.0, group: .Work }
-    Product { width_mm: 1460.0, depth_mm: 1250.0, group: .Work }
-    Product { width_mm: 425.0, depth_mm: 425.0, group: .Accents }
-    Product { width_mm: 430.0, depth_mm: 430.0, group: .Plants }
-    Product { width_mm: 760.0, depth_mm: 760.0, group: .Plants }
-    Product { width_mm: 1420.0, depth_mm: 1620.0, group: .Fitness }
-    Product { width_mm: 1380.0, depth_mm: 520.0, group: .Fitness }
-    Product { width_mm: 860.0, depth_mm: 1910.0, group: .Fitness }
-    Product { width_mm: 615.0, depth_mm: 1210.0, group: .Fitness }
-    Product { width_mm: 650.0, depth_mm: 1830.0, group: .Fitness }
-    Product { width_mm: 1790.0, depth_mm: 1790.0, group: .Plants }
-    Product { width_mm: 1240.0, depth_mm: 1240.0, group: .Plants }
-    Product { width_mm: 1430.0, depth_mm: 490.0, group: .Plants }
-    Product { width_mm: 1660.0, depth_mm: 625.0, group: .Plants }
-    Product { width_mm: 1460.0, depth_mm: 560.0, group: .Patio }
-    Product { width_mm: 740.0, depth_mm: 780.0, group: .Patio }
-    Product { width_mm: 750.0, depth_mm: 1950.0, group: .Patio }
-    Product { width_mm: 1700.0, depth_mm: 1810.0, group: .Patio }
-    Product { width_mm: 790.0, depth_mm: 790.0, group: .Patio }
-    Product { width_mm: 1250.0, depth_mm: 1250.0, group: .Patio }
-    Product { width_mm: 610.0, depth_mm: 660.0, group: .Appliances }
-    Product { width_mm: 610.0, depth_mm: 640.0, group: .Appliances }
-    Product { width_mm: 1830.0, depth_mm: 4020.0, group: .Vehicles }
-    Product { width_mm: 805.0, depth_mm: 2080.0, group: .Vehicles }
-    Product { width_mm: 1130.0, depth_mm: 1130.0, group: .Rooftop }
-    Product { width_mm: 1500.0, depth_mm: 1500.0, group: .Rooftop }
-    Product { width_mm: 3420.0, depth_mm: 2140.0, group: .Rooftop }
-    Product { width_mm: 1900.0, depth_mm: 1750.0, group: .Rooftop }
-    Product { width_mm: 1860.0, depth_mm: 4780.0, group: .Vehicles }
-    Product { width_mm: 1990.0, depth_mm: 5010.0, group: .Vehicles }
-    Product { width_mm: 2080.0, depth_mm: 5890.0, group: .Vehicles }
-    Product { width_mm: 2010.0, depth_mm: 5160.0, group: .Vehicles }
-    Product { width_mm: 1680.0, depth_mm: 3600.0, group: .Vehicles }
-    Product { width_mm: 1880.0, depth_mm: 4420.0, group: .Vehicles }
-    Product { width_mm: 2070.0, depth_mm: 5550.0, group: .Vehicles }
-    Product { width_mm: 710.0, depth_mm: 1850.0, group: .Vehicles }
-    Product { width_mm: 650.0, depth_mm: 1800.0, group: .Vehicles }
-    Product { width_mm: 540.0, depth_mm: 1350.0, group: .Vehicles }
-    Product { width_mm: 380.0, depth_mm: 190.0, group: .Vehicles }
-    Product { width_mm: 2460.0, depth_mm: 1620.0, group: .Seating }
-    Product { width_mm: 3200.0, depth_mm: 2120.0, group: .Seating }
-    Product { width_mm: 1060.0, depth_mm: 2050.0, group: .Sleeping }
-    Product { width_mm: 770.0, depth_mm: 1420.0, group: .Sleeping }
-    Product { width_mm: 850.0, depth_mm: 1660.0, group: .Sleeping }
-    Product { width_mm: 2540.0, depth_mm: 1880.0, group: .Dining }
-    Product { width_mm: 3160.0, depth_mm: 1900.0, group: .Dining }
-    Product { width_mm: 430.0, depth_mm: 430.0, group: .Dining }
-    Product { width_mm: 610.0, depth_mm: 610.0, group: .Work }
-    Product { width_mm: 2220.0, depth_mm: 460.0, group: .Accents }
-    Product { width_mm: 1520.0, depth_mm: 610.0, group: .Work }
-    Product { width_mm: 1800.0, depth_mm: 760.0, group: .Work }
-    Product { width_mm: 1420.0, depth_mm: 650.0, group: .Patio }
-    Product { width_mm: 2130.0, depth_mm: 2130.0, group: .Patio }
-    Product { width_mm: 2700.0, depth_mm: 2700.0, group: .Patio }
-    Product { width_mm: 3420.0, depth_mm: 4280.0, group: .Rooftop }
+    Product { width_mm: 980.0, depth_mm: 2070.0 }
+    Product { width_mm: 1420.0, depth_mm: 2070.0 }
+    Product { width_mm: 1600.0, depth_mm: 2100.0 }
+    Product { width_mm: 1900.0, depth_mm: 2100.0 }
+    Product { width_mm: 450.0, depth_mm: 430.0 }
+    Product { width_mm: 1800.0, depth_mm: 600.0 }
+    Product { width_mm: 1150.0, depth_mm: 475.0 }
+    Product { width_mm: 1610.0, depth_mm: 860.0 }
+    Product { width_mm: 2170.0, depth_mm: 910.0 }
+    Product { width_mm: 845.0, depth_mm: 845.0 }
+    Product { width_mm: 850.0, depth_mm: 1710.0 }
+    Product { width_mm: 1040.0, depth_mm: 590.0 }
+    Product { width_mm: 495.0, depth_mm: 495.0 }
+    Product { width_mm: 1660.0, depth_mm: 420.0 }
+    Product { width_mm: 2000.0, depth_mm: 1730.0 }
+    Product { width_mm: 830.0, depth_mm: 1570.0 }
+    Product { width_mm: 1460.0, depth_mm: 1680.0 }
+    Product { width_mm: 1960.0, depth_mm: 1800.0 }
+    Product { width_mm: 1860.0, depth_mm: 1860.0 }
+    Product { width_mm: 1390.0, depth_mm: 1460.0 }
+    Product { width_mm: 1100.0, depth_mm: 1310.0 }
+    Product { width_mm: 970.0, depth_mm: 330.0 }
+    Product { width_mm: 1460.0, depth_mm: 1250.0 }
+    Product { width_mm: 425.0, depth_mm: 425.0 }
+    Product { width_mm: 430.0, depth_mm: 430.0 }
+    Product { width_mm: 760.0, depth_mm: 760.0 }
+    Product { width_mm: 1420.0, depth_mm: 1620.0 }
+    Product { width_mm: 1380.0, depth_mm: 520.0 }
+    Product { width_mm: 860.0, depth_mm: 1910.0 }
+    Product { width_mm: 615.0, depth_mm: 1210.0 }
+    Product { width_mm: 650.0, depth_mm: 1830.0 }
+    Product { width_mm: 1790.0, depth_mm: 1790.0 }
+    Product { width_mm: 1240.0, depth_mm: 1240.0 }
+    Product { width_mm: 1430.0, depth_mm: 490.0 }
+    Product { width_mm: 1660.0, depth_mm: 625.0 }
+    Product { width_mm: 1460.0, depth_mm: 560.0 }
+    Product { width_mm: 740.0, depth_mm: 780.0 }
+    Product { width_mm: 750.0, depth_mm: 1950.0 }
+    Product { width_mm: 1700.0, depth_mm: 1810.0 }
+    Product { width_mm: 790.0, depth_mm: 790.0 }
+    Product { width_mm: 1250.0, depth_mm: 1250.0 }
+    Product { width_mm: 610.0, depth_mm: 660.0 }
+    Product { width_mm: 610.0, depth_mm: 640.0 }
+    Product { width_mm: 1830.0, depth_mm: 4020.0 }
+    Product { width_mm: 805.0, depth_mm: 2080.0 }
+    Product { width_mm: 1130.0, depth_mm: 1130.0 }
+    Product { width_mm: 1500.0, depth_mm: 1500.0 }
+    Product { width_mm: 3420.0, depth_mm: 2140.0 }
+    Product { width_mm: 1900.0, depth_mm: 1750.0 }
+    Product { width_mm: 1860.0, depth_mm: 4780.0 }
+    Product { width_mm: 1990.0, depth_mm: 5010.0 }
+    Product { width_mm: 2080.0, depth_mm: 5890.0 }
+    Product { width_mm: 2010.0, depth_mm: 5160.0 }
+    Product { width_mm: 1680.0, depth_mm: 3600.0 }
+    Product { width_mm: 1880.0, depth_mm: 4420.0 }
+    Product { width_mm: 2070.0, depth_mm: 5550.0 }
+    Product { width_mm: 710.0, depth_mm: 1850.0 }
+    Product { width_mm: 650.0, depth_mm: 1800.0 }
+    Product { width_mm: 540.0, depth_mm: 1350.0 }
+    Product { width_mm: 380.0, depth_mm: 190.0 }
+    Product { width_mm: 2460.0, depth_mm: 1620.0 }
+    Product { width_mm: 3200.0, depth_mm: 2120.0 }
+    Product { width_mm: 1060.0, depth_mm: 2050.0 }
+    Product { width_mm: 770.0, depth_mm: 1420.0 }
+    Product { width_mm: 850.0, depth_mm: 1660.0 }
+    Product { width_mm: 2540.0, depth_mm: 1880.0 }
+    Product { width_mm: 3160.0, depth_mm: 1900.0 }
+    Product { width_mm: 430.0, depth_mm: 430.0 }
+    Product { width_mm: 610.0, depth_mm: 610.0 }
+    Product { width_mm: 2220.0, depth_mm: 460.0 }
+    Product { width_mm: 1520.0, depth_mm: 610.0 }
+    Product { width_mm: 1800.0, depth_mm: 760.0 }
+    Product { width_mm: 1420.0, depth_mm: 650.0 }
+    Product { width_mm: 2130.0, depth_mm: 2130.0 }
+    Product { width_mm: 2700.0, depth_mm: 2700.0 }
+    Product { width_mm: 3420.0, depth_mm: 4280.0 }
 ]
 
 pub fn Article.product(a: Article) -> Product { PRODUCTS[a.index()] }

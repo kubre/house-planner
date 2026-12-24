@@ -272,7 +272,7 @@ fn App.draw_design_page(app: App, mut ui: Ui, mut c: Column, room: house.Space) 
         .Styles => app.styles_page(mut ui, mut c, room)
         .Decor(side) => app.decor_page(mut ui, mut c, room, side)
         .Rooms => app.rooms_list(mut ui, mut c, room)
-        .Catalogue { group, swap } if furnished => app.catalogue_page(mut ui, mut c, room, group, swap)
+        .Catalogue { shelf, swap } if furnished => app.catalogue_page(mut ui, mut c, room, shelf, swap)
         .Item { sizing } if furnished && app.interior_view.item is .Some(_) => app.item_page(mut ui, mut c, room, sizing)
         _ => if room.kind == .Stairs { app.stairs_page(mut ui, mut c, room) } else if room.kind.has_fittings() { app.fixtures_page(mut ui, mut c, room, panel) } else { app.layout_page(mut ui, mut c, room) }
     }
