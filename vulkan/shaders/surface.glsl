@@ -172,9 +172,19 @@ vec3 laid(vec3 p, vec3 n) {
     return lean < 0.05 ? vec3(p.x, 0, p.y) : vec3((p.y * n.x - p.x * n.y) / lean, 0, p.z / lean);
 }
 
+vec3 grainCoordinates(vec3 p, uint direction) {
+    uint axis = direction >= 128u ? direction & 63u : (direction & 31u) << 1;
+    float depth = direction >= 128u ? p.z : 0;
+    if (axis == 0u) return vec3(p.y, depth, p.x);
+    if (axis == 32u) return vec3(p.x, depth, p.y);
+    float angle = float(axis) * 0.0490873852;
+    float s = sin(angle), c = cos(angle);
+    return vec3(p.y * c - p.x * s, depth, p.x * c + p.y * s);
+}
+
 struct Raised { vec3 normal, plain; float hollow; bool raised; };
 
-Raised raisedAt(uint f, vec3 p, vec3 n, uint room, float footprint) {
+Raised raisedAt(uint f, vec3 p, vec3 n, uint room, float footprint, uint direction) {
     Raised r = Raised(n, n, 1, false);
     bool floored = room != nowhere && n.z > 0.9 && p.z < v.roomRows.at[room].base + 0.1;
     if (footprint > 0.25 || !isRaised(f, floored)) return r;
@@ -182,7 +192,8 @@ Raised raisedAt(uint f, vec3 p, vec3 n, uint room, float footprint) {
     vec2 corner = floored ? floorCorner(room) : vec2(0);
     float size = max(footprint, 0.0025);
     vec3 a = b.across * size, c = b.up * size;
-    if (f == Shingles) p = laid(p, n), a = laid(a, n), c = laid(c, n);
+    if (direction != 0u) a = grainCoordinates(a, direction), c = grainCoordinates(c, direction);
+    else if (f == Shingles) a = laid(a, n), c = laid(c, n);
     vec4 height = relief(f, p.x + vec3(0, a.x, c.x), p.y + vec3(0, a.y, c.y), p.z + vec3(0, a.z, c.z), floored, corner, footprint);
     vec2 slope = clamp((height.yz - height.x) / size, -0.8, 0.8);
     r.normal = normalize(n - b.across * slope.x - b.up * slope.y);
@@ -396,12 +407,16 @@ Surface leafSurface(Skin skin, vec3 p, vec3 n) {
 }
 
 Surface surfaceOf(Skin skin, vec3 p, vec3 n, float footprint) {
-    uint f = skin.paint >> 24, pattern = baseOf(f), room = skin.link & 0xfff;
+    uint finish = skin.paint >> 24, direction = finish >= 64u ? finish : 0u;
+    uint f = finish;
+    if (direction != 0u) f = (direction >= 128u ? direction >= 192u : direction >= 96u) ? Varnish : Timber;
+    uint pattern = baseOf(f), room = skin.link & 0xfff;
+    vec3 point = direction != 0u ? grainCoordinates(p, direction) : f == Shingles ? laid(p, n) : p;
     if (f == Leaf) return leafSurface(skin, p, n);
     Surface s = Surface(n, n, skin.tone, vec3(0), 1, 0, 1, MatteBody, false);
     if (hasVariation(pattern) && (footprint < 0.6 || f == Oak)) {
         vec2 corner = room == nowhere ? vec2(0) : floorCorner(room);
-        int change = int(variation(pattern, f == Shingles ? laid(p, n) : p, room != nowhere, corner) * min(0.05 / footprint, 1.0));
+        int change = int(variation(pattern, point, room != nowhere, corner) * min(0.05 / footprint, 1.0));
         if (change != 0 || f == Grass) {
             s.colour = greyed(decoded(clamp(channels(skin.paint) + change, 0, 255)) * 0.86, 0.1);
             if (f == Grass) s.colour = mix(skin.tone, lawn(greyed(s.colour, 0.25) * 0.46, p, shown(3.7, footprint)), 1 - eased(0.2, 0.6, footprint));
@@ -414,7 +429,7 @@ Surface surfaceOf(Skin skin, vec3 p, vec3 n, float footprint) {
         float joint = max(groove(u, 0.01, 0.01 + blur * 0.4), groove(row, 0.026, 0.01 + blur));
         s.colour = mix(s.colour, vec3(0.5, 0.46, 0.4), joint * 0.55 * (1 - footprint * 5));
     }
-    Raised r = raisedAt(pattern, p, n, room, footprint);
+    Raised r = raisedAt(f == Varnish ? Varnish : pattern, point, n, room, footprint, direction);
     s.normal = r.normal;
     s.plain = r.plain;
     s.hollow = r.hollow;

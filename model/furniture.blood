@@ -268,6 +268,7 @@ fn Builder.table_place(mut b: Builder, u: f64, v: f64, plate_x: f64, plate_y: f6
     b.at = Placement { u: frame.u * out.y + frame.v * out.x, v: frame.v * out.y - frame.u * out.x, ..frame.moved(u, v) }
     for x in [-0.528f64, 0.528] { b.tube(at(x, 0.479, 1.38), at(x, 0.458, 2.52), 0.041, WALNUT) }
     let wood = skin(m.cabinet, .Varnish)
+    let rim = wood.oriented(b.at.u, b.at.v)
     let back = [vertex(b.at.put(0.0, 0.0, 0.0), wood); 85]
     for i in 0..17u64 {
         let t = i.to_f64() * 0.125 - 1.0
@@ -280,7 +281,7 @@ fn Builder.table_place(mut b: Builder, u: f64, v: f64, plate_x: f64, plate_y: f6
         if i is 0 | 16 { b.panel(row[0], row[1], row[2], row[3], wood) }
         for j in 0..5u64 {
             let p = row[j % 4]
-            back[i * 5 + j] = vertex(b.at.put(p.x, p.y, p.z), wood)
+            back[i * 5 + j] = vertex(b.at.put(p.x, p.y, p.z), if j is 1 | 3 { rim } else { wood })
         }
     }
     b.surface(mut back, 5, true)
@@ -384,7 +385,7 @@ fn Builder.small_table(mut b: Builder, w: f64, d: f64, coffee: bool, m: house.Ma
     let height = if coffee { 1.28 } else { 1.75 }
     b.legs(house.rect(0.0, 0.0, w, d), height, WALNUT, 0.334)
     let corner = if coffee { 0.54 } else { 0.245 }
-    b.cushion(0.019, 0.013, height, w - 0.038, d - 0.026, 0.144, at(corner, corner, 0.045), 0.0, skin(m.cabinet, .Oak))
+    b.cushion(0.019, 0.013, height, w - 0.038, d - 0.026, 0.144, at(corner, corner, 0.045), 0.0, skin(m.cabinet, .Timber))
     if !coffee { return b.potted_plant(w * 0.5, d * 0.5, height + 0.146, 0.445) }
     let top = height + 0.145
     for i in 0..2u64 {

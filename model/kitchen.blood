@@ -2,7 +2,7 @@ namespace model
 
 const PORCELAIN: Skin = Skin { colour: 0xfdfefa, finish: .Ceramic }
 const PIPE: Skin = Skin { colour: 0x726b62, finish: .Steel }
-const BOARD: Skin = Skin { colour: 0xd29f6b, finish: .Oak }
+const BOARD: Skin = Skin { colour: 0xd29f6b, finish: .Timber }
 const SHELF: Skin = Skin { colour: 0x905f42, finish: .Timber }
 
 const COUNTER_HEIGHT: f64 = 900.0 / 304.8
@@ -122,7 +122,7 @@ fn Builder.cabinet_front(mut b: Builder, x: f64, y: f64, z: f64, w: f64, h: f64,
 }
 
 fn Builder.counter(mut b: Builder, w: f64, d: f64, top: f64, thickness: f64, decor: house.Decor, openings: [house.Rect]) {
-    let finish: light.Finish = match decor.worktop { .Wood => .Oak, .Terrazzo => .Chip, .Quartz => .Marble, _ => .Stone }
+    let finish: light.Finish = match decor.worktop { .Wood => .Timber, .Terrazzo => .Chip, .Quartz => .Marble, _ => .Stone }
     let stone = skin(decor.worktop.color(decor.palette), finish)
     let edge = 0.082
     if openings.len() == 0 { return b.bevel(0.0, 0.0, top - thickness, w, d, thickness, stone, 0.018) }

@@ -45,7 +45,8 @@ fn Builder.ceiling_fan(mut b: Builder, x: f64, y: f64) {
     b.ball(x, y, ceiling - 1.04, 0.25, 0.25, 0.14, skin(0xfff4d5, .Lamp), 12)
     for i in 0..3u64 {
         let (sine, cosine) = std.f64.sin_cos(i.to_f64() * std.f64.TAU / 3.0)
-        b.face(b.at.put(x - sine * 0.16, y + cosine * 0.16, ceiling - 0.95), b.at.along(cosine * 2.0, sine * 2.0), b.at.along(sine * 0.32, -cosine * 0.32), b.paint(WALNUT))
+        let blade = WALNUT.oriented(b.at.u * cosine - b.at.v * sine, b.at.v * cosine + b.at.u * sine)
+        b.face(b.at.put(x - sine * 0.16, y + cosine * 0.16, ceiling - 0.95), b.at.along(cosine * 2.0, sine * 2.0), b.at.along(sine * 0.32, -cosine * 0.32), b.paint(blade))
     }
 }
 

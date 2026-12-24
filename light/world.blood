@@ -194,13 +194,15 @@ fn lawn_colour(c: simd<f32, 4>, p: simd<f32, 4>, fine: f32) -> simd<f32, 4> {
 fn Room.floor_corner(r: Room) -> simd<f32, 4> { vec3(r.floor_x, r.floor_y, 0.0) }
 
 fn World.surface(w: World, skin: Skin, p: simd<f32, 4>, n: simd<f32, 4>, footprint: f32) -> Surface {
+    let direction = skin.colour >> 24
     let f = skin.finish
     if f == .Leaf { return w.leaf_surface(skin, p, n) }
     let s = Surface { normal: n, plain: n, colour: skin.flat, glow: all(0.0), rough: 1.0, shine: 0.0, hollow: 1.0, raised: false, body: .Matte }
     let pattern = f.base()
+    let sample = if direction != 0 { p.grain_coordinates(direction) } else if f == .Shingles { p.laid(n) } else { p }
     if pattern.has_variation() && (footprint < 0.6 || f == .Oak) {
         let corner: Option<simd<f32, 4>> = if skin.room == NOWHERE { .None } else { .Some(w.rooms[skin.room.to_u64()].floor_corner()) }
-        let change = (pattern.variation(if f == .Shingles { p.laid(n) } else { p }, corner) * (0.05 / footprint).at_most(1.0)).to_i32()
+        let change = (pattern.variation(sample, corner) * (0.05 / footprint).at_most(1.0)).to_i32()
         if change != 0 || f == .Grass {
             let c = vec3(w.tones[shifted((skin.colour >> 16) & 255, change)], w.tones[shifted((skin.colour >> 8) & 255, change)], w.tones[shifted(skin.colour & 255, change)])
             s.colour = greyed(c.scaled(0.86), 0.1)
@@ -217,7 +219,7 @@ fn World.surface(w: World, skin: Skin, p: simd<f32, 4>, n: simd<f32, 4>, footpri
         s.colour = s.colour.mix(vec3(0.5, 0.46, 0.4), joint * 0.55 * (1.0 - footprint * 5.0))
     }
     let floor: Option<simd<f32, 4>> = if skin.room == NOWHERE || n.z() <= 0.9 || p.z() >= w.rooms[skin.room.to_u64()].base + 0.1 { .None } else { .Some(w.rooms[skin.room.to_u64()].floor_corner()) }
-    s.raise(pattern, p, floor, footprint)
+    if f != .Varnish { s.raise(pattern, sample, floor, footprint, direction) }
     match f {
         .Lamp => s.glow = w.lamp_glow(skin)
         .Glass | .TintedGlass => {

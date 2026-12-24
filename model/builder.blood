@@ -114,9 +114,29 @@ fn Builder.curve(mut b: Builder, center: Spot, half: Spot, radius: Spot, lean: f
     b.mesh.faces.push(light.Face { corner, across, up, paint, quad: true })
 }
 
+fn Skin.oriented(s: Skin, x: f64, y: f64, z: f64 = 0.0) -> Skin {
+    let axis: u32 = if y.abs() < 1e-6 { 0 }
+        else if x.abs() < 1e-6 { 32 }
+        else { ((y.atan2(x) / std.f64.PI + 1.0) * 64.0).round().to_u32() & 63 }
+    let code = if z == 0.0 { (if s.finish == .Varnish { 192u32 } else { 128u32 }) + axis }
+        else { (if s.finish == .Varnish { 96u32 } else { 64u32 }) + (axis >> 1) }
+    skin(s.colour | (code << 24), s.finish)
+}
+
+@inline fn Placement.board(p: Placement, s: Skin, w: f64, d: f64) -> Skin {
+    if !(s.finish is .Timber | .Varnish) { return s }
+    if w >= d { s.oriented(p.u, p.v) } else { s.oriented(-p.v, p.u) }
+}
+
+@inline fn Placement.board_faces(p: Placement, s: Skin, w: f64, d: f64, h: f64) -> (Skin, Skin) {
+    if !(s.finish is .Timber | .Varnish) { return (s, s) }
+    let top = p.board(s, w, d)
+    (top, if h * 2.0 <= w.max(d) { top } else { s })
+}
+
 fn Builder.sheet(mut b: Builder, x: f64, y: f64, z: f64, w: f64, d: f64, s: Skin) {
     if w <= 0.0 || d <= 0.0 { return }
-    b.face(b.at.put(x, y, z), b.at.along(w, 0.0), b.at.along(0.0, d), b.paint(s))
+    b.face(b.at.put(x, y, z), b.at.along(w, 0.0), b.at.along(0.0, d), b.paint(b.at.board(s, w, d)))
 }
 
 fn Builder.panel(mut b: Builder, p: Spot, q: Spot, r: Spot, t: Spot, s: Skin, shape: Option<u32> = .None) {
@@ -125,9 +145,10 @@ fn Builder.panel(mut b: Builder, p: Spot, q: Spot, r: Spot, t: Spot, s: Skin, sh
 
 fn Builder.box(mut b: Builder, r: house.Rect, z: f64, h: f64, s: Skin, corner: f64 = 0.0) { b.block(r.x, r.y, z, r.w, r.h, h, s, corner) }
 
-fn Builder.block(mut b: Builder, x: f64, y: f64, z: f64, w: f64, d: f64, h: f64, s: Skin, corner: f64 = 0.0) {
+fn Builder.block(mut b: Builder, x: f64, y: f64, z: f64, w: f64, d: f64, h: f64, material: Skin, corner: f64 = 0.0) {
     if w <= 0.0 || d <= 0.0 || h < 0.0 { return }
-    if corner > 0.0 { return b.rounded(house.rect(x, y, w, d), z, h, corner.min(0.5 * w.min(d)), s) }
+    let (top, s) = b.at.board_faces(material, w, d, h)
+    if corner > 0.0 { return b.rounded(house.rect(x, y, w, d), z, h, corner.min(0.5 * w.min(d)), top, s) }
     let least = w.min(d).min(h)
     let shape: Option<u32> = .None
     if b.soft && least > 0.045 {
@@ -139,16 +160,17 @@ fn Builder.block(mut b: Builder, x: f64, y: f64, z: f64, w: f64, d: f64, h: f64,
     let across = b.at.along(w, 0.0)
     let along = b.at.along(0.0, d)
     let up = light.vec3(0.0, 0.0, h.to_f32())
-    b.face(low + up, across, along, paint)
+    let cap = b.paint(top, shape)
+    b.face(low + up, across, along, cap)
     if h <= 0.0 { return }
-    b.face(low, across, along, paint)
+    b.face(low, across, along, cap)
     b.face(low, across, up, paint)
     b.face(low + along, across, up, paint)
     b.face(low, along, up, paint)
     b.face(low + across, along, up, paint)
 }
 
-fn Builder.rounded(mut b: Builder, r: house.Rect, z: f64, h: f64, corner: f64, s: Skin) {
+fn Builder.rounded(mut b: Builder, r: house.Rect, z: f64, h: f64, corner: f64, top: Skin, s: Skin) {
     let steps: u64 = if corner < 0.04 { 2 } else if corner < 0.12 { 3 } else if corner < 0.3 { 5 } else { 8 }
     let count = (steps + 1) * 4
     let points = [house.point(0.0, 0.0); 36]
@@ -160,7 +182,7 @@ fn Builder.rounded(mut b: Builder, r: house.Rect, z: f64, h: f64, corner: f64, s
         points[i] = house.point(x + corner * cosine, y + corner * sine)
     }
     let shape = b.curve(at(r.mid_x(), r.mid_y(), z + h * 0.5), at(r.w * 0.5, r.h * 0.5, h * 0.5), at(corner, corner, 0.0))
-    b.prism(points[0..count], z, h, b.paint(s), b.paint(s, shape))
+    b.prism(points[0..count], z, h, b.paint(top), b.paint(s, shape))
 }
 
 fn circle_sides(radius: f64) -> u64 {
@@ -199,8 +221,9 @@ fn Builder.cylinder(mut b: Builder, x: f64, y: f64, z: f64, radius: f64, h: f64,
     }
     let shape: Option<u32> = .None
     if h > 0.0 { shape = b.curve(at(x, y, z + h * 0.5), at(radius, radius, h * 0.5), at(radius, radius, 0.0)) }
-    let paint = b.paint(s, shape)
-    b.prism(points[0..sides], z, h, b.paint(s), paint)
+    let top = b.at.board(s, radius, radius)
+    let side = if h <= radius { top } else { s }
+    b.prism(points[0..sides], z, h, b.paint(top), b.paint(side, shape))
 }
 
 fn Builder.tube(mut b: Builder, p: Spot, q: Spot, radius: f64, s: Skin) {
@@ -214,7 +237,10 @@ fn Builder.tube(mut b: Builder, p: Spot, q: Spot, radius: f64, s: Skin) {
     let v = y / span
     let tilt = z / length
     let rise = span / length
-    let paint = b.paint(s)
+    let material = if (s.finish is .Timber | .Varnish) && span >= z.abs() {
+        s.oriented(b.at.u * u - b.at.v * v, b.at.v * u + b.at.u * v, z)
+    } else { s }
+    let paint = b.paint(material)
     let start = b.at.put(p.x, p.y, p.z)
     let end = b.at.put(q.x, q.y, q.z)
     let reach = end - start
@@ -307,8 +333,9 @@ fn Builder.ball(mut b: Builder, x: f64, y: f64, z: f64, across: f64, along: f64,
     }
 }
 
-fn Builder.front_panel(mut b: Builder, x: f64, y: f64, z: f64, w: f64, d: f64, h: f64, s: Skin, radius: f64 = 0.014) {
+fn Builder.front_panel(mut b: Builder, x: f64, y: f64, z: f64, w: f64, d: f64, h: f64, material: Skin, radius: f64 = 0.014) {
     if w <= 0.0 || d <= 0.0 || h <= 0.0 { return }
+    let (top, s) = b.at.board_faces(material, w, d, h)
     let r = radius.min(w.min(d).min(h) * 0.49)
     let shape = b.curve(at(x + w * 0.5, y + d * 0.5, z + h * 0.5), at(w * 0.5, d * 0.5, h * 0.5), at(r, r, r))
     let back = [b.at.put(x, y, z), b.at.put(x + w, y, z), b.at.put(x + w, y, z + h), b.at.put(x, y, z + h)]
@@ -323,9 +350,10 @@ fn Builder.front_panel(mut b: Builder, x: f64, y: f64, z: f64, w: f64, d: f64, h
             b.at.put(x + inset, front, z + h - inset)
         ]
         let paint = b.paint(s, if i == 0 { .None } else { shape })
+        let cap = b.paint(top, paint.shape)
         for k in 0..4u64 {
             let next = (k + 1) % 4
-            b.mesh.quad(back[k], back[next], edge[next], edge[k], paint)
+            b.mesh.quad(back[k], back[next], edge[next], edge[k], if k % 2 == 0 { cap } else { paint })
         }
         back = edge
     }
@@ -354,7 +382,10 @@ fn Builder.cushion(mut b: Builder, x: f64, y: f64, z: f64, w: f64, d: f64, h: f6
     let c = at(x + w * 0.5, y + d * 0.5, z + h * 0.5)
     let half = at(w * 0.5, (d - lean.abs()) * 0.5, h * 0.5)
     let r = at(half.x.min(corner.x), half.y.min(corner.y), half.z.min(corner.z))
-    let paint = b.paint(s, b.curve(c, half, r, lean / h))
+    let (top, side) = b.at.board_faces(s, w, d, h)
+    let shape = b.curve(c, half, r, lean / h)
+    let cap = b.paint(top, shape)
+    let upright = b.paint(side, shape)
     let steps: u64 = if r.x.max(r.y) < 0.049 { 1 } else if r.x.max(r.y) < 0.17 { 2 } else { 4 }
     let bands: u64 = if r.z < 0.049 { 1 } else if r.z < 0.18 { 2 } else { 3 }
     let count = 4 * (steps + 1)
@@ -377,6 +408,7 @@ fn Builder.cushion(mut b: Builder, x: f64, y: f64, z: f64, w: f64, d: f64, h: f6
             ring[i] = b.at.put(c.x + across, c.y + along + lean * rise / h, c.z + rise)
         }
         if row > 0 {
+            let paint = if row == bands + 1 { upright } else { cap }
             for i in 0..count {
                 let j = (i + 1) % count
                 if j % (steps + 1) != 0 && row == 1 { b.mesh.triangle(last[i], ring[j], ring[i], paint) }
@@ -388,7 +420,9 @@ fn Builder.cushion(mut b: Builder, x: f64, y: f64, z: f64, w: f64, d: f64, h: f6
         }
         if index == 0 && !bottom && welt && lean == 0.0 {
             b.padding(ring[0], ring[steps + 1], ring[3 * (steps + 1)], light.vec3(0.0, 0.0, -0.061), s)
-        } else if index == 0 { b.mesh.quad(ring[0], ring[steps + 1], ring[2 * (steps + 1)], ring[3 * (steps + 1)], paint) }
+        } else if index == 0 {
+            b.mesh.quad(ring[0], ring[steps + 1], ring[2 * (steps + 1)], ring[3 * (steps + 1)], cap)
+        }
         if welt && row == bands + 1 {
             let seam = b.paint(s.toned(0.76))
             let up = light.vec3(0.0, 0.0, 0.024)

@@ -226,7 +226,8 @@ fn Chip.fits(c: Chip, s: Shapes) -> bool {
 fn skin_rows(skins: [Skin]) -> Vec<simd<f32, 4>> {
     let rows: Vec<simd<f32, 4>> = Vec.with_capacity(skins.len() * 2)
     for s in skins {
-        rows.push(row(s.normal, s.colour | (s.finish.index().to_u32() << 24)))
+        let paint = if s.colour >> 24 != 0 { s.colour } else { s.colour | (s.finish.index().to_u32() << 24) }
+        rows.push(row(s.normal, paint))
         rows.push(row(s.flat, (s.room.to_u32() & 0xfff) | (s.shape << 12)))
     }
     rows

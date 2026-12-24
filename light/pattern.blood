@@ -335,16 +335,30 @@ fn std.simd.f32x4.laid(v: simd<f32, 4>, n: simd<f32, 4>) -> simd<f32, 4> {
     if lean < 0.05 { vec3(v.x(), 0.0, v.y()) } else { vec3((v.y() * n.x() - v.x() * n.y()) / lean, 0.0, v.z() / lean) }
 }
 
-fn Surface.raise(mut s: Surface, f: Finish, p: simd<f32, 4>, floor: Option<simd<f32, 4>>, footprint: f32) {
+fn std.simd.f32x4.grain_coordinates(p: simd<f32, 4>, direction: u32) -> simd<f32, 4> {
+    let axis = if direction >= 128 { direction & 63 } else { (direction & 31) << 1 }
+    let depth: f32 = if direction >= 128 { p.z() } else { 0.0 }
+    match axis {
+        0 => vec3(p.y(), depth, p.x())
+        32 => vec3(p.x(), depth, p.y())
+        _ => {
+            let (sine, cosine) = std.f32.sin_cos(axis.to_f32() * (std.f32.PI / 64.0))
+            vec3(p.y() * cosine - p.x() * sine, depth, p.x() * cosine + p.y() * sine)
+        }
+    }
+}
+
+fn Surface.raise(mut s: Surface, f: Finish, p: simd<f32, 4>, floor: Option<simd<f32, 4>>, footprint: f32, direction: u32) {
     if footprint > 0.25 || !f.is_raised(floor is .Some(_)) { return }
     let step = footprint.at_least(0.0025)
     let b = basis(s.plain)
     let a = b.across.scaled(step)
     let c = b.up.scaled(step)
-    let (q, d, e) = if f == .Shingles { (p.laid(s.plain), a.laid(s.plain), c.laid(s.plain)) } else { (p, a, c) }
-    let x = all(q.x()) + std.simd.f32x4.from_array([0.0, d.x(), e.x(), 0.0])
-    let y = all(q.y()) + std.simd.f32x4.from_array([0.0, d.y(), e.y(), 0.0])
-    let z = all(q.z()) + std.simd.f32x4.from_array([0.0, d.z(), e.z(), 0.0])
+    let (d, e) = if direction != 0 { (a.grain_coordinates(direction), c.grain_coordinates(direction)) }
+        else if f == .Shingles { (a.laid(s.plain), c.laid(s.plain)) } else { (a, c) }
+    let x = all(p.x()) + std.simd.f32x4.from_array([0.0, d.x(), e.x(), 0.0])
+    let y = all(p.y()) + std.simd.f32x4.from_array([0.0, d.y(), e.y(), 0.0])
+    let z = all(p.z()) + std.simd.f32x4.from_array([0.0, d.z(), e.z(), 0.0])
     let r = f.relief(x, y, z, floor, footprint)
     let u = ((r.height.y() - r.height.x()) / step).at_least(-0.8).at_most(0.8)
     let v = ((r.height.z() - r.height.x()) / step).at_least(-0.8).at_most(0.8)

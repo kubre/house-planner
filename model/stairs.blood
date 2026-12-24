@@ -13,6 +13,10 @@ const POST_INSET: f64 = 0.092
 struct StairSkins { tread: Skin, riser: Skin, edge: Skin, landing: Skin }
 
 fn stair_skins(look: house.Floor) -> StairSkins {
+    if look.flooring == .DarkOak {
+        let wood = skin(look.colour, .Timber)
+        return StairSkins { tread: wood, riser: wood.toned(0.88), edge: wood.toned(0.7), landing: floor_skin(look) }
+    }
     if look.flooring == .LightOak { return StairSkins { tread: NOSING, riser: TREAD, edge: TREAD, landing: skin(0xead7bc, .Oak) } }
     let tread = floor_skin(look)
     StairSkins { tread, riser: if look.flooring == .Granite { skin(0xeee8da, .Porcelain) } else { tread.toned(0.88) }, edge: tread.toned(0.7), landing: tread }

@@ -40,7 +40,7 @@ fn Builder.bar_railing(mut b: Builder, edge: WallEdge, plaster: Skin) {
     b.posts(run, 3.4, 0.103, 0.58, 3.4, DARK_FRAME)
     b.course(edge, 0.1, 0.24, 0.69, 0.76, DARK_FRAME)
     b.course(edge, 0.1, 0.24, 3.27, 3.39, DARK_FRAME)
-    b.course(edge, 0.04, 0.3, 3.39, RAIL_HEIGHT, CLADDING)
+    b.course(edge, 0.04, 0.3, 3.39, RAIL_HEIGHT, CLADDING.oriented(b.at.u, b.at.v))
 }
 
 fn Builder.glass_railing(mut b: Builder, edge: WallEdge, plaster: Skin) {
@@ -59,7 +59,7 @@ fn Builder.parapet(mut b: Builder, edge: WallEdge, plaster: Skin, coping: Skin) 
 
 fn Builder.slat_railing(mut b: Builder, edge: WallEdge) {
     let run = edge.along(0.17)
-    let boards = skin(CLADDING.colour, .Timber)
+    let boards = CLADDING.oriented(b.at.u, b.at.v)
     b.posts(run, 4.2, 0.2, 0.0, 3.4, DARK_FRAME)
     for i in 0..6u64 { b.course(edge, 0.0, 0.075, 0.24 + 0.53 * i.to_f64(), 0.66 + 0.53 * i.to_f64(), boards) }
     b.course(edge, -0.02, 0.36, 3.4, RAIL_HEIGHT, boards)
