@@ -110,8 +110,7 @@ pub fn Plan.roof_floor(p: Plan) -> Option<i32> {
 pub fn Plan.needs_floor_controls(p: Plan) -> bool {
     if p.floors > 4 { return true }
     if p.mode != .Manual { return false }
-    let beds = p.spaces.count { s => s.kind == .Bedroom }
-    if beds > 4 || p.spaces.any({ s => s.kind == .Terrace }) { return true }
+    if p.count_of(.Bedroom) > 4 || p.spaces.any({ s => s.kind == .Terrace }) { return true }
     p.floors > 2 && !p.spaces.any({ s => s.floor == p.floors - 1 && s.kind != .Stairs })
 }
 
@@ -144,6 +143,10 @@ pub fn Plan.with_floor(p: Plan, source: i32, copy: bool) -> Option<Plan> {
         if lower is .Some(below) && !next.toggle_link(below, id) { return .None }
     }
     if !copy { return .Some(next) }
+    for i in p.spaces.len()..next.spaces.len() {
+        let .Some(main) = next.spaces[i].part_of else { continue }
+        next.spaces[i].part_of = if ids.find_index({ n => n.old == main }) is .Some(k) { .Some(ids[k].id) } else { .None }
+    }
     for link in p.links {
         let .Some(a) = ids.find_index({ n => n.old == link.a }) else { continue }
         let .Some(b) = ids.find_index({ n => n.old == link.b }) else { continue }

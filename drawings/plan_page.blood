@@ -112,7 +112,7 @@ fn Survey.paint_ground(s: Survey, mut c: canvas.Canvas, v: PlanView, level: i32)
 fn Survey.paint_rooms(s: Survey, mut c: canvas.Canvas, v: PlanView, level: i32, furnished: bool) {
     for room in s.plan.spaces {
         if room.floor != level { continue }
-        v.fill_rect(mut c, room.bounds, room.kind.traits().fill)
+        symbols.fill_room(mut c, s.plan, room, v.rect(room.bounds), v.scale, furnished)
         if s.entry is .Some(e) && e.room == room.id && room.kind == .Garden && s.plan.garden_walk(room, e.door) is .Some(walk) {
             for i in 0u64..2 { paint_tiles(mut c, v.rect(walk[i]), i == 0, 1.46 * v.scale, 0xf1ead8, 0xc2bca9) }
         }
@@ -236,7 +236,7 @@ fn Survey.paint_distance(s: Survey, mut c: canvas.Canvas, frame: house.Rect, sid
 fn Survey.paint_labels(s: Survey, mut c: canvas.Canvas, v: PlanView, f: FloorDraft) {
     for i in 0..s.plan.spaces.len() {
         let room = s.plan.spaces[i]
-        if room.floor != f.level || room.kind == .Cutout { continue }
+        if room.floor != f.level || room.kind == .Cutout || room.is_part() { continue }
         let notes = s.room_label(f.draft, i, "${room_number(room)}  ${room.title(s.plan.wording())}", f.solid)
         let back = f.draft.reserved(notes[0])
         for n in notes { back = back.join(f.draft.reserved(n)) }
@@ -246,7 +246,10 @@ fn Survey.paint_labels(s: Survey, mut c: canvas.Canvas, v: PlanView, f: FloorDra
     }
 }
 
-fn room_number(room: house.Space) -> str { if room.id < 10 { "0${room.id}" } else { "${room.id}" } }
+fn room_number(room: house.Space) -> str {
+    let id = room.main_id()
+    if id < 10 { "0$id" } else { "$id" }
+}
 
 fn Survey.plan_dimensions(s: Survey, f: FloorDraft, area: house.Rect) -> Draft {
     let d = Draft { ratio: f.draft.ratio, paper: s.paper }

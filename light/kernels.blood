@@ -28,7 +28,7 @@ struct Skin { packed_float3 normal; uint paint; packed_float3 flat; uint link; }
 struct Overlay { packed_float3 corner; uint tag; packed_float3 across; uint quad; packed_float3 up; uint next; };
 struct Rounding { packed_float3 first; uint firstWord; packed_float3 second; uint secondWord; packed_float2 third; uint thirdWord, lastWord; };
 struct Foliage { packed_float3 center; uint pattern; packed_float3 across; uint blossom; packed_float3 up; float spare; };
-struct Room { float x, y, width, depth, base, gain; uint enclosed, portal, first, count; float height; uint other; };
+struct Room { float x, y, width, depth, base, gain; uint enclosed, portal, first, count; float height; uint floorStart; };
 struct Source { packed_float3 place; float power; packed_float3 along; uint kind; packed_float3 outward; float rise, span, cut, spare, other; };
 struct Grid { packed_float3 start; uint first; packed_float3 step; uint wide, deep, high, spare, other; };
 struct Probe { packed_half3 light[6]; half reach[6], sky, weight; packed_half4 lean; };
@@ -187,6 +187,7 @@ inline Ray sight(constant View &v, float2 at) {
     return {float3(e.place) + float3(p.x * e.cosine + along * e.sine, along * e.cosine - p.x * e.sine, 300 * e.rise - p.y * e.run), float3(-e.run * e.sine, -e.run * e.cosine, -e.rise)};
 }
 
+inline float2 floorCorner(Room r) { return float2(r.x, r.y) - float2(r.floorStart & 0xffff, r.floorStart >> 16) / 512; }
 inline bool holds(Room r, float3 p) { return p.x > r.x && p.y > r.y && p.x < r.x + r.width && p.y < r.y + r.depth && p.z > r.base - 0.6 && p.z < r.base + r.height - 0.4; }
 
 inline uint roomAt(constant View &v, float3 p, uint guess) {
@@ -435,7 +436,7 @@ inline Raised raisedAt(constant View &v, uint f, float3 p, float3 n, uint room, 
     bool floored = room != nowhere && n.z > 0.9 && p.z < v.roomRows[room].base + 0.1;
     if (footprint > 0.25 || !isRaised(f, floored)) return r;
     Basis b = basis(n);
-    float2 corner = floored ? float2(v.roomRows[room].x, v.roomRows[room].y) : float2(0);
+    float2 corner = floored ? floorCorner(v.roomRows[room]) : float2(0);
     float size = max(footprint, 0.0025);
     float3 a = b.across * size, c = b.up * size;
     if (f == Shingles) p = laid(p, n), a = laid(a, n), c = laid(c, n);
@@ -647,7 +648,7 @@ inline Surface surfaceOf(constant View &v, Skin skin, float3 p, float3 n, float 
     if (f == Leaf) return leafSurface(v, skin, p, n);
     Surface s = {n, n, float3(skin.flat), 0, 1, 0, 1, MatteBody, false};
     if (hasVariation(pattern) && (footprint < 0.6 || f == Oak)) {
-        float2 corner = room == nowhere ? 0 : float2(v.roomRows[room].x, v.roomRows[room].y);
+        float2 corner = room == nowhere ? 0 : floorCorner(v.roomRows[room]);
         int change = int(variation(pattern, f == Shingles ? laid(p, n) : p, room != nowhere, corner) * min(0.05 / footprint, 1.0));
         if (change != 0 || f == Grass) {
             s.colour = greyed(decoded(clamp(channels(skin.paint) + change, 0, 255)) * 0.86, 0.1);

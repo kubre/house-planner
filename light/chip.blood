@@ -138,6 +138,8 @@ fn Packer.eye(mut p: Packer, c: Camera, width: u64, height: u64) {
     p.count(height)
 }
 
+fn floor_offset(feet: f32) -> u64 { std.num.min((feet * 512.0).round().to_u64(), 0xffff) }
+
 fn World.pack_rooms(w: World, mut rooms: Packer, mut sources: Packer) {
     if w.porch is .Some(lamp) { sources.porch(lamp) } else { for _ in 0..16 { sources.count(0) } }
     let next: u64 = 1
@@ -151,7 +153,7 @@ fn World.pack_rooms(w: World, mut rooms: Packer, mut sources: Packer) {
         rooms.count(if r.enclosed { next } else { 0 })
         rooms.count(std.num.min(s.count(), MOST_SOURCES))
         rooms.number(r.height)
-        rooms.count(0)
+        rooms.count(floor_offset(r.x - r.floor_x) | (floor_offset(r.y - r.floor_y) << 16))
         if !r.enclosed { continue }
         next += s.count()
         for k in 0..s.lamps {

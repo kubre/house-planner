@@ -33,7 +33,7 @@ fn Builder.storey(mut b: Builder, p: house.Plan, frame: house.Frame, picture: Pi
     let entry: Option<house.Entry> = if t.level == 0 { p.front_entry() } else { .None }
     for s in p.spaces {
         if s.floor != t.level || (t.only is .Some(id) && id != s.id) { continue }
-        b.enter(s, floor)
+        b.enter(p, s, floor)
         let is_stairs = s.kind == .Stairs
         if !is_stairs || p.flight(s, .Below) is .None { b.floor_surface(p, s, t.slab) }
         let set = p.fittings(s)

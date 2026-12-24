@@ -314,6 +314,7 @@ pub fn Plan.with_stair_opening(p: Plan, index: u64, target: Rect) -> Option<Plan
         if !next.trim_around_stairs(i) && !next.arrange(floor, 0, .Some(target)) { return .None }
         if !next.fits(floor, target, id) { return .None }
     }
+    if next.has_loose_part() { return .None }
     if floors.lowest == 0 { next.extend_entry_passage(flights[0]) }
     next.repair_doors(floors)
     for i in stack { next.connect_landing(i) }

@@ -87,8 +87,9 @@ fn door_gap(p: house.Plan, s: house.Space, side: house.Side, passage: Passage) -
     let gap = house.span(x - half, x + half)
     if door.kind != .NoPartition { return .Some(gap) }
     let other = if passage.room == s.id { passage.other? } else { passage.room }
-    let wall = s.bounds.shared_wall(p.spaces[p.position(other)?].bounds)?
-    .Some(p.removed_span(s, wall, gap))
+    let beside = p.position(other)?
+    let wall = s.bounds.shared_wall(p.spaces[beside].bounds)?
+    .Some(p.removed_span(s, p.spaces[beside], wall))
 }
 
 fn Walkway.block_fence(mut w: Walkway, p: house.Plan, side: house.Side) {

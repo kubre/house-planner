@@ -112,11 +112,13 @@ fn lay(mut c: canvas.Canvas, look: house.Floor, size: house.Size) {
     }
 }
 
+fn covers_floor(room: house.Space) -> bool { room.decor.floor != .Standard || (room.kind.has_fittings() && room.decor.palette != .Natural) }
+
 fn floor(mut c: canvas.Canvas, room: house.Space, locale: house.Locale, size: house.Size) {
     if room.kind == .Stairs { return }
     if room.kind == .Garden && room.decor.floor == .Standard { return sample_garden(mut c, size, .Lawn) }
     let look = room.floor_in(locale)
-    if room.decor.floor != .Standard || (room.kind.has_fittings() && room.decor.palette != .Natural) { fill(mut c, house.rect(0.0, 0.0, size.width, size.depth), look.colour) }
+    if covers_floor(room) { fill(mut c, house.rect(0.0, 0.0, size.width, size.depth), look.colour) }
     lay(mut c, look, size)
 }
 
@@ -143,12 +145,37 @@ fn enter_room(mut c: canvas.Canvas, frame: house.Rect, quarters: u64, scale: f64
     size
 }
 
+pub fn fill_room(mut c: canvas.Canvas, plan: house.Plan, room: house.Space, frame: house.Rect, scale: f64, furnished: bool) {
+    let color = canvas.rgb(if furnished && covers_floor(room) && plan.is_joined(room) { room.floor_in(plan.locale()).colour } else { room.kind.traits().fill })
+    let parts = [plan.spaces[i].clone() for i in plan.room_parts(room)]
+    if parts.len() < 2 { return c.fill_rect(frame.x, frame.y, frame.w, frame.h, color) }
+    if plan.spaces.find({ s => s.is_same_room(room) }) is .Some(first) && first.id != room.id { return }
+    for part in parts {
+        let r = house.rect(frame.x + (part.bounds.x - room.bounds.x) * scale, frame.y + (part.bounds.y - room.bounds.y) * scale, part.bounds.w * scale, part.bounds.h * scale)
+        c.move_to(r.x, r.y)
+        c.line_to(r.right(), r.y)
+        c.line_to(r.right(), r.bottom())
+        c.line_to(r.x, r.bottom())
+        c.close()
+    }
+    c.fill(color)
+}
+
 pub fn draw_room(mut c: canvas.Canvas, plan: house.Plan, room: house.Space, frame: house.Rect, scale: f64) {
     if !is_visible(frame, scale) { return }
+    let joined = plan.is_joined(room)
+    let shown = frame.inset(if joined { 0.0 } else { 1.0 })
     c.save()
-    c.clip_rect(frame.x + 1.0, frame.y + 1.0, frame.w - 2.0, frame.h - 2.0)
+    c.clip_rect(shown.x, shown.y, shown.w, shown.h)
     let planted = room.kind == .Garden && room.decor.floor == .Standard
     if planted { garden(mut c, plan, room, frame, scale) }
+    if !planted && joined && plan.space(room.main_id()) is .Some(main) {
+        let whole = plan.floor_frame(room)
+        c.save()
+        floor(mut c, room, plan.locale(), enter_room(mut c, house.rect(frame.x + (whole.x - room.bounds.x) * scale, frame.y + (whole.y - room.bounds.y) * scale, whole.w * scale, whole.h * scale), main.facing(), scale))
+        c.restore()
+        planted = true
+    }
     let size = enter_room(mut c, frame, room.facing(), scale)
     if !planted { floor(mut c, room, plan.locale(), size) }
     if room.kind == .Stairs { stair_steps(mut c, plan.stair_run(room)) } else {

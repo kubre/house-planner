@@ -191,13 +191,15 @@ fn lawn_colour(c: simd<f32, 4>, p: simd<f32, 4>, fine: f32) -> simd<f32, 4> {
     c.mix(c * vec3(1.32, 1.12, 0.78), dry).mix(c * vec3(0.7, 0.86, 0.72), 0.25 + (n.z() * 0.5 - 0.25) * fine)
 }
 
+fn Room.floor_corner(r: Room) -> simd<f32, 4> { vec3(r.floor_x, r.floor_y, 0.0) }
+
 fn World.surface(w: World, skin: Skin, p: simd<f32, 4>, n: simd<f32, 4>, footprint: f32) -> Surface {
     let f = skin.finish
     if f == .Leaf { return w.leaf_surface(skin, p, n) }
     let s = Surface { normal: n, plain: n, colour: skin.flat, glow: all(0.0), rough: 1.0, shine: 0.0, hollow: 1.0, raised: false, body: .Matte }
     let pattern = f.base()
     if pattern.has_variation() && (footprint < 0.6 || f == .Oak) {
-        let corner: Option<simd<f32, 4>> = if skin.room == NOWHERE { .None } else { .Some(vec3(w.rooms[skin.room.to_u64()].x, w.rooms[skin.room.to_u64()].y, 0.0)) }
+        let corner: Option<simd<f32, 4>> = if skin.room == NOWHERE { .None } else { .Some(w.rooms[skin.room.to_u64()].floor_corner()) }
         let change = (pattern.variation(if f == .Shingles { p.laid(n) } else { p }, corner) * (0.05 / footprint).at_most(1.0)).to_i32()
         if change != 0 || f == .Grass {
             let c = vec3(w.tones[shifted((skin.colour >> 16) & 255, change)], w.tones[shifted((skin.colour >> 8) & 255, change)], w.tones[shifted(skin.colour & 255, change)])
@@ -214,7 +216,7 @@ fn World.surface(w: World, skin: Skin, p: simd<f32, 4>, n: simd<f32, 4>, footpri
         let joint = groove(u, 0.01, 0.01 + blur * 0.4).at_least(groove(row, 0.026, 0.01 + blur))
         s.colour = s.colour.mix(vec3(0.5, 0.46, 0.4), joint * 0.55 * (1.0 - footprint * 5.0))
     }
-    let floor: Option<simd<f32, 4>> = if skin.room == NOWHERE || n.z() <= 0.9 || p.z() >= w.rooms[skin.room.to_u64()].base + 0.1 { .None } else { .Some(vec3(w.rooms[skin.room.to_u64()].x, w.rooms[skin.room.to_u64()].y, 0.0)) }
+    let floor: Option<simd<f32, 4>> = if skin.room == NOWHERE || n.z() <= 0.9 || p.z() >= w.rooms[skin.room.to_u64()].base + 0.1 { .None } else { .Some(w.rooms[skin.room.to_u64()].floor_corner()) }
     s.raise(pattern, p, floor, footprint)
     match f {
         .Lamp => s.glow = w.lamp_glow(skin)

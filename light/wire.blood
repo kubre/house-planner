@@ -50,6 +50,8 @@ fn Packer.scene(mut p: Packer, scene: Scene) {
     for r in scene.rooms {
         for value in [r.x, r.y, r.width, r.depth, r.base, r.height] { p.number(value) }
         p.count(r.dimmer.index() * 2 + if r.enclosed { 1 } else { 0 })
+        p.number(r.floor_x)
+        p.number(r.floor_y)
         p.number(r.light_x)
         p.number(r.light_y)
         p.count(if r.overhead { 1 } else { 0 })
@@ -155,6 +157,8 @@ fn Unpacker.room(mut p: Unpacker) -> Room {
     let height = p.number()
     let kind = p.count()
     let room = Room { x, y, width, depth, base, height, enclosed: kind % 2 == 1, dimmer: Dimmer.of(kind / 2) }
+    room.floor_x = p.number()
+    room.floor_y = p.number()
     room.light_x = p.number()
     room.light_y = p.number()
     room.overhead = p.count() == 1

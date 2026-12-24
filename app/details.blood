@@ -178,7 +178,7 @@ fn App.draw_site_details(app: App, mut ui: Ui, mut c: Column) {
 fn App.draw_room_details(app: App, mut ui: Ui, mut c: Column) {
     let plan = app.design.plan
     let measured = app.details_view.inside
-    let rooms = [s.clone() for s in plan.spaces if s.floor == app.design.floor && s.kind != .Cutout]
+    let rooms = [plan.spaces[i].clone() for i in plan.listed_rooms(app.design.floor) if plan.spaces[i].kind != .Cutout]
     let row = c.take(38.0, 12.0)
     if plan.plot.is_flat() { ui.words("Room sizes", row.x, row.mid_y(), Words { size: 17.0, bold: true }) } else { ui.floor_stepper(house.rect(row.x, row.y, row.w - 144.0, row.h), plan, app.design.floor) }
     ui.choices(house.rect(row.right() - 136.0, row.y, 136.0, row.h), [
@@ -208,7 +208,7 @@ fn App.draw_room_details(app: App, mut ui: Ui, mut c: Column) {
         for part in [edit, walk] { if ui.hovers(part) { ui.fill(part, CONTROL, 8.0) } }
         ui.rule(r.x, r.bottom() - 0.5, r.w)
         ui.fill(house.rect(r.x + 2.0, r.mid_y() - 9.0, 4.0, 18.0), same(room.kind.traits().ink), 1.0)
-        ui.words(room.title(plan.wording()), r.x + 13.0, r.mid_y(), Words { exact: true, bold: true, fit: edit.w * 0.36 })
+        ui.words(plan.part_title(room), r.x + 13.0, r.mid_y(), Words { exact: true, bold: true, fit: edit.w * 0.36 })
         ui.words("${house.short_length(net.w, plan.metric)} × ${house.short_length(net.h, plan.metric)}", r.x + edit.w * 0.59, r.mid_y(), Words { size: 13.0, color: MUTED, align: 0.5, fit: edit.w * 0.38 })
         ui.words(exact_area(net.area(), plan.metric, decimals), edit.right() - 4.0, r.mid_y(), Words { size: 13.0, bold: true, align: 1.0, fit: edit.w * 0.22 })
         ui.icon(.Eye, walk.center(), ACCENT, 20.0)
@@ -314,7 +314,7 @@ fn App.draw_details_sheet(app: App, mut ui: Ui, r: house.Rect) {
     ui.draw_floor(plan, floor, view)
     for room in plan.spaces {
         if room.floor != floor { continue }
-        let note = if app.details_view.tab == .Rooms { RoomNote { text: house.area_text(measured_room(plan, room, app.details_view.inside).area(), plan.metric) } } else { RoomNote { text: room.bounds.size(0).text(plan.metric) } }
+        let note = if app.details_view.tab == .Rooms { RoomNote { text: house.area_text(plan.room_area(room, app.details_view.inside), plan.metric) } } else { size_note(plan, room) }
         ui.room_label(plan, room, view, .Some(note), true)
     }
     app.draw_gap_labels(mut ui, plan, floor, view)

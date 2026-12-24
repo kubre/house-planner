@@ -161,7 +161,8 @@ pub fn Plan.automatic_entry(p: Plan) -> Option<Entry> {
         for s in p.spaces {
             let length = s.bounds.wall_length(side)
             if s.floor != 0 || length < 2.8 { continue }
-            let .Some(preference) = s.kind.entry_preference() else { continue }
+            let .Some(usual) = s.kind.entry_preference() else { continue }
+            let preference = if s.is_part() { 1.0 } else { usual }
             let allowed = p.entrance_span(s, side)
             let width = allowed.length().min((length * 0.82).min(3.3))
             if width < mm(600.0) {

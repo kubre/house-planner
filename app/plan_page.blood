@@ -76,10 +76,15 @@ fn App.draw_room_labels(app: App, mut ui: Ui, plan: house.Plan, view: View) {
     let seen = View { area: app.open_area(view.area), ..view }
     let choosing = app.tool is .Link(_) | .Swap(_)
     let hovering = app.drag is .None && app.question is .None && !(app.tool is .Pan | .Place(_))
+    let marked: Vec<i32> = []
+    for id in [app.design.selected ?? 0, (if hovering && app.pointer is .Some(at) { app.room_at(at) ?? 0 } else { 0 })] {
+        if !choosing && plan.space(id) is .Some(room) && plan.is_joined(room) { marked.push(room.main_id()) }
+    }
     for room in plan.spaces {
         let r = view.rect(room.bounds)
         if room.floor != app.design.floor || !view.shows(r) { continue }
         let selected = app.design.selected == .Some(room.id)
+        if marked.contains(room.main_id()) { ui.fill(r, ACCENT.fade(0.1)) }
         if selected { if !choosing { ui.draw_grips(r) } }
         else if app.added == .Some(room.id) { ui.frame(r.inset(1.0), ACCENT, 2.7) }
         else if hovering && ui.hovers(r) { ui.frame(r.inset(2.0), ACCENT, 2.0) }

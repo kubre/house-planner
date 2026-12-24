@@ -6,6 +6,7 @@ struct ArrangementSearch {
     ground: bool
     moving: Option<Rect>
     can_add_passage: bool
+    has_parts: bool
     least_access: f64
     cost: f64 = IMPOSSIBLE
     trial: Vec<Rect>
@@ -66,7 +67,7 @@ fn Plan.floor_rooms(p: Plan, floor: i32) -> FloorRooms {
         let bounds = p.spaces[i].bounds
         if p.spaces[i].floor != floor { continue }
         if kind == .Stairs { f.fixed.push(FixedRoom { kind, bounds }) }
-        else { f.rooms.push(MovableRoom { index: i, kind, bounds, share: kind.traits().width * kind.traits().depth }) }
+        else { f.rooms.push(MovableRoom { index: i, main: p.spaces[i].main_id(), kind, bounds, share: kind.traits().width * kind.traits().depth }) }
     }
     f
 }
@@ -95,6 +96,15 @@ fn ArrangementSearch.passage_gap(s: ArrangementSearch, sections: Sections) -> Op
     if neighbours >= 2 && gap.shorter() <= 7.0 { .Some(gap) } else { .None }
 }
 
+fn ArrangementSearch.keeps_rooms_joined(s: ArrangementSearch) -> bool {
+    let rooms = s.floor_rooms.rooms
+    for i in 0..rooms.len() {
+        let others = [j for j in 0..rooms.len() if j != i && rooms[j].main == rooms[i].main]
+        if !others.is_empty() && !others.any({ j => s.trial[i].joins_room(s.trial[j]) }) { return false }
+    }
+    true
+}
+
 fn ArrangementSearch.consider(mut s: ArrangementSearch, sections: Sections) {
     let cost: f64 = 0.0
     let change: f64 = 0.0
@@ -109,6 +119,7 @@ fn ArrangementSearch.consider(mut s: ArrangementSearch, sections: Sections) {
         let .Some(total) = s.with_stair_access(cost, stairs) else { return }
         cost = total + 0.1 * change / (s.site.w + s.site.h)
     } else if change < EPSILON { return }
+    if s.has_parts && !s.keeps_rooms_joined() { return }
     for i in sections.groups.len()..sections.parts.len() { cost += 25.0 * sections.parts[i].area() / s.site.area() }
     cost += s.floor_rooms.access_cost(s.trial)
     if cost >= s.cost { return }
@@ -174,6 +185,7 @@ fn Plan.arrange(mut p: Plan, floor: i32, alternative: u64, moving: Option<Rect> 
         ground: floor == 0
         moving
         can_add_passage: moving is .None && p.spaces.len() < SPACE_LIMIT
+        has_parts: p.spaces.any({ s => s.floor == floor && s.is_part() })
         least_access
         trial: unplaced.clone()
         best: unplaced
@@ -181,6 +193,7 @@ fn Plan.arrange(mut p: Plan, floor: i32, alternative: u64, moving: Option<Rect> 
     search.run(alternative)
     if search.cost >= IMPOSSIBLE { return false }
     for i in 0..search.best.len() { p.spaces[search.floor_rooms.rooms[i].index].bounds = search.best[i] }
+    if p.has_loose_part() { return false }
     if search.passage is .Some(gap) { let _ = p.add_space(floor, .Passage, gap) }
     p.update_connections()
     p.connect_floor(floor)

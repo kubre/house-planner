@@ -138,6 +138,8 @@ pub struct Room {
     pub depth: f32
     pub base: f32
     pub height: f32
+    pub floor_x: f32 = 0.0
+    pub floor_y: f32 = 0.0
     pub enclosed: bool = true
     pub dimmer: Dimmer = .Normal
     pub windows: Vec<Window> = []

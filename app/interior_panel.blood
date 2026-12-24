@@ -208,7 +208,7 @@ fn App.styles_page(app: App, mut ui: Ui, mut c: Column, room: house.Space) {
     let palettes = house.Palette.values()
     for i in 0..palettes.len() { ui.style_tile(grid_cell(c, i, 2, 2, 162.0), plan, room, palettes[i], app.samples.image(.Room { id: room.id }, i)) }
     c.skip_grid(palettes.len(), 2, 162.0)
-    let rooms = plan.spaces.count { other => other.kind == room.kind }
+    let rooms = plan.count_of(room.kind)
     if rooms > 1 { ui.button(c.take(42.0, 7.0), .Interior(.MatchRooms), Button { title: "Use in all $rooms ${kind_plural(room.kind)}", icon: .Some(.Copy), tip: "Copy these finishes to every room of this type" }) }
     ui.line_of(mut c, if room.kind.has_fittings() { "The layout and fixtures stay where they are." } else { "The furniture stays where it is." }, MUTED, false)
 }
@@ -255,7 +255,7 @@ fn App.rooms_list(app: App, mut ui: Ui, mut c: Column, room: house.Space) {
             let row = c.take(34.0, 4.0)
             let color = ui.tile(row, .Visit(other.id), other.id == room.id)
             ui.dot(house.point(row.x + 14.0, row.mid_y()), 5.0, same(other.kind.traits().ink))
-            ui.words(other.title(plan.wording()), row.x + 27.0, row.mid_y(), Words { exact: true, size: 13.0, color, bold: true, fit: row.w - 105.0 })
+            ui.words(plan.part_title(other), row.x + 27.0, row.mid_y(), Words { exact: true, size: 13.0, color, bold: true, fit: row.w - 105.0 })
             ui.words(house.area_text(measured_room(plan, other, app.preferences.inside_sizes).area(), plan.metric), row.right() - 10.0, row.mid_y(), Words { size: 12.0, color: MUTED, align: 1.0 })
         }
         c.skip(6.0)

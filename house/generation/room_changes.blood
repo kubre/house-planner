@@ -140,6 +140,7 @@ pub fn Plan.with_rooms(p: Plan, floor: i32, kinds: [Kind]) -> Option<Plan> {
         if !next.fits(floor, r, id) || next.spaces[i].kind.misfit(r) is .Some(_) { return .None }
         next.connect_nearest(id)
     }
+    if next.has_loose_part() { return .None }
     if floor == 0 && next.entrance.door != .Removed && next.front_entry() is .None { return .None }
     next.turn_furniture(floor)
     .Some(next)

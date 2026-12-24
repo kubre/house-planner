@@ -168,7 +168,7 @@ fn Plan.alternative_search(p: Plan, floor: i32, fixed: [bool]) -> Option<Alterna
             f.fixed.push(FixedRoom { kind, bounds: r })
             continue
         }
-        f.rooms.push(MovableRoom { index: i, kind, bounds: r, share: r.area() })
+        f.rooms.push(MovableRoom { index: i, main: p.spaces[i].main_id(), kind, bounds: r, share: r.area() })
         shapes.push(RoomShape { area: r.area(), most_ratio: r.ratio().max(2.6), misfits: kind.misfit(r) is .Some(_), turns: p.spaces[i].turns, setup: p.spaces[i].decor.setup })
         around = .Some(match around { .Some(a) => a.join(r), .None => r })
     }
@@ -217,7 +217,7 @@ fn Plan.settle_moved_rooms(mut p: Plan, before: Plan, floor: i32, fixed: [bool],
 
 pub fn Plan.other_layouts(p: Plan, floor: i32, kept: [i32], most: u64, skip: u64 = 0) -> Vec<Plan> {
     let plans: Vec<Plan> = []
-    let fixed = [s.kind is .Stairs | .Balcony | .Parking | .Garage | .Garden | .Cutout || kept.any({ id => id == s.id }) for s in p.spaces]
+    let fixed = [s.kind is .Stairs | .Balcony | .Parking | .Garage | .Garden | .Cutout || p.is_joined(s) || kept.any({ id => id == s.id }) for s in p.spaces]
     let .Some(search) = p.alternative_search(floor, fixed) else { return plans }
     search.try_exchanges(p)
     search.try_reflections(p)

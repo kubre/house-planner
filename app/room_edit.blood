@@ -49,7 +49,11 @@ fn Design.with_kind(d: Design, tool: Tool, template: house.RoomTemplate) -> Outc
             let .Some(i) = d.room() else { fail nothing() }
             let room = d.plan.spaces[i]
             if room.kind != kind && room.kind != .Stairs {
-                plan.spaces[i] = house.Space { id: room.id, floor: room.floor, kind, bounds: room.bounds, wall_free: plan.plot.starts_open(kind), turns: kind.facing(room.bounds, 0) }
+                for k in plan.room_parts(room) {
+                    plan.spaces[k].decor.setup = .Unfurnished
+                    plan.spaces[k].decor.pieces = []
+                }
+                plan.spaces[i] = house.Space { id: room.id, floor: room.floor, kind, bounds: room.bounds, wall_free: plan.plot.starts_open(kind), turns: kind.facing(room.bounds, 0), part_of: room.part_of }
                 if kind == .Cutout { plan.disconnect(room.id) }
                 plan.match_home_style(room.id)
             }
@@ -285,7 +289,8 @@ pub fn App.room_outcome(app: App, action: RoomAction) -> Outcome fails { Refusal
         .StepWidth { wider } => d.with_room_step(true, wider, app.preferences)?
         .StepDepth { deeper } => d.with_room_step(false, deeper, app.preferences)?
         .Remove => {
-            plan.remove_space(selected)
+            let .Some(i) = d.room() else { fail nothing() }
+            for part in [d.plan.spaces[k].id for k in plan.room_parts(plan.spaces[i])] { plan.remove_space(part) }
             Outcome { plan }
         }
         .Unlink(id) => {
@@ -297,8 +302,12 @@ pub fn App.room_outcome(app: App, action: RoomAction) -> Outcome fails { Refusal
         .Join => {
             let .Some(wall) = app.wall else { fail nothing() }
             let .Some(other) = wall.other else { fail nothing() }
-            if !plan.join_spaces(wall.room, other) { fail nothing() }
-            Outcome { plan, selected: .Some(wall.room) }
+            if !plan.merge_rooms(wall.room, other) { fail nothing() }
+            Outcome { plan, selected: .Some(wall.room), note: .Some("This is one room now. Split separates it again.") }
+        }
+        .Separate => {
+            plan.separate_room(selected)
+            Outcome { plan, selected: d.selected, note: .Some("Separate rooms again, with a doorway between.") }
         }
         .OpenWalls => d.with_walls_toggled()?
         .AttachBath => {
@@ -352,6 +361,7 @@ fn App.pick_room(mut app: App, id: i32) {
     app.message = .None
     match app.tool {
         .Swap(from) if from != id => {
+            if app.design.plan.space(id) is .Some(room) && app.design.plan.is_joined(room) { return app.warn("This room has two parts. Split it before you swap.") }
             let .Some(next) = app.design.plan.with_rooms_swapped(from, id) else { return app.warn("The stairs must align, and a parking bay must fit a car.") }
             let _ = app.accept(Outcome { plan: next, selected: .Some(from) })
         }

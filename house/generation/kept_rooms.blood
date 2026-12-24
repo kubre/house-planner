@@ -55,6 +55,7 @@ fn Plan.keep_room_details(mut p: Plan, source: Plan) {
     let retained: Vec<u64> = []
     let suggested: Option<Plan> = .None
     for i in 0..source.spaces.len() {
+        if source.spaces[i].is_part() { continue }
         let old = source.spaces[i].clone()
         let .Some(next) = p.matching_room(old, matched) else { continue }
         matched[next] = true
@@ -116,7 +117,7 @@ fn Plan.with_rooms_of(home: Plan, source: Plan) -> Option<Plan> {
     if source.mode == .Manual {
         let available = [next.spaces.count({ s => s.kind == kind }) for kind in Kind.values()]
         for room in source.spaces {
-            if next.requirements.replaces(room) { continue }
+            if room.is_part() || next.requirements.replaces(room) { continue }
             let kind = room.kind.index()
             if available[kind] > 0 { available[kind] -= 1 } else { next = next.with_kept_room(room)? }
         }

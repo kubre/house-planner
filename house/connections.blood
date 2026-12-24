@@ -56,7 +56,7 @@ pub fn Plan.update_connections(mut p: Plan) {
     }
 }
 
-pub fn Space.can_join(a: Space, b: Space) -> bool {
+fn Space.can_join(a: Space, b: Space) -> bool {
     if a.floor != b.floor || (a.kind == .Cutout) != (b.kind == .Cutout) || a.kind == .Stairs || b.kind == .Stairs { return false }
     if a.bounds.shared_length(b.bounds) < EPSILON { return false }
     let x = a.bounds
@@ -64,7 +64,7 @@ pub fn Space.can_join(a: Space, b: Space) -> bool {
     (touches(x.x, y.x) && touches(x.w, y.w)) || (touches(x.y, y.y) && touches(x.h, y.h))
 }
 
-pub fn Plan.join_spaces(mut p: Plan, keep: i32, remove: i32) -> bool {
+fn Plan.join_spaces(mut p: Plan, keep: i32, remove: i32) -> bool {
     let .Some(a) = p.position(keep) else { return false }
     let .Some(b) = p.position(remove) else { return false }
     if !p.spaces[a].can_join(p.spaces[b]) { return false }
@@ -77,6 +77,16 @@ pub fn Plan.join_spaces(mut p: Plan, keep: i32, remove: i32) -> bool {
     }
     p.remove_space(remove)
     true
+}
+
+fn Plan.makes_rectangle(p: Plan, a: Space, b: Space) -> bool { a.can_join(b) && !p.is_joined(a) && !p.is_joined(b) }
+
+pub fn Plan.can_merge(p: Plan, a: Space, b: Space) -> bool { p.makes_rectangle(a, b) || p.can_extend(a, b) }
+
+pub fn Plan.merge_rooms(mut p: Plan, keep: i32, remove: i32) -> bool {
+    let .Some(a) = p.position(keep) else { return false }
+    let .Some(b) = p.position(remove) else { return false }
+    if p.makes_rectangle(p.spaces[a], p.spaces[b]) { p.join_spaces(keep, remove) } else { p.extend_room(keep, remove) }
 }
 
 @derive(Copy)

@@ -107,24 +107,25 @@ pub fn Plan.adjoins(p: Plan, room: Space, side: Side) -> bool {
 
 fn Plot.meets_corridor(p: Plot, r: Rect, side: Side) -> bool { p.is_flat() && p.on_road(side) && p.at_edge(r, side) }
 
-fn Plan.is_wall_removed(p: Plan, room: Space, side: Side, at_end: bool) -> bool {
-    for link in p.links {
-        if link.door.kind != .NoPartition || !link.joins(room.id) { continue }
-        let .Some(i) = p.position(link.other(room.id)) else { continue }
-        if p.spaces[i].floor != room.floor { continue }
-        let .Some(wall) = room.bounds.shared_wall(p.spaces[i].bounds) else { continue }
-        if wall.side != side { continue }
-        if if at_end { wall.span.end >= room.bounds.wall_length(side) - EPSILON } else { wall.span.start <= EPSILON } {
-            return p.door(room, p.spaces[i], link.door) is .Some(d) && d.kind == .NoPartition
-        }
-    }
-    false
+fn Plan.is_open_between(p: Plan, a: Space, b: Space) -> bool {
+    let Some(i) = p.link_position(a.id, b.id) else { return false }
+    p.links[i].door.kind == .NoPartition && p.can_remove_wall(a, b)
 }
 
-pub fn Plan.removed_span(p: Plan, room: Space, wall: Shared, open: Span) -> Span {
+fn Plan.corner_width(p: Plan, room: Space, other: Space, side: Side, beyond: f64) -> f64 {
+    if !room.is_enclosed() || !other.is_enclosed() { return 0.0 }
+    let outside = room.bounds.placed(rect(beyond, -mm(20.0), 0.0, 0.0), side.index()).center()
+    for s in p.spaces {
+        if s.floor != room.floor || !s.is_enclosed() || !s.bounds.contains(outside) { continue }
+        return if p.is_open_between(room, s) || p.is_open_between(other, s) { 0.0 } else { mm(p.appearance.partition_mm.to_f64() * 0.5) }
+    }
+    mm(p.appearance.exterior_mm.to_f64())
+}
+
+pub fn Plan.removed_span(p: Plan, room: Space, other: Space, wall: Shared) -> Span {
     let length = room.bounds.wall_length(wall.side)
-    let start = if wall.span.start > EPSILON { wall.span.start } else if p.is_wall_removed(room, wall.side.previous(), true) { 0.0 } else { open.start }
-    let end = if wall.span.end < length - EPSILON { wall.span.end } else if p.is_wall_removed(room, wall.side.next(), false) { length } else { open.end }
+    let start = if wall.span.start > EPSILON { wall.span.start + p.corner_width(room, other, wall.side, wall.span.start - mm(20.0)) } else { 0.0 }
+    let end = if wall.span.end < length - EPSILON { wall.span.end - p.corner_width(room, other, wall.side, wall.span.end + mm(20.0)) } else { length }
     span(start, end)
 }
 
@@ -161,7 +162,7 @@ pub fn Plan.wall_spans(p: Plan, room: Space, entry: Option<Door>, inside_doors: 
         let .Some(door) = p.door(room, p.spaces[j], p.links[link].door) else { continue }
         let center = r.local(door.center, i).x
         let open = span(center - door.width * 0.5, center + door.width * 0.5)
-        walls[i].add_door(if door.kind == .NoPartition { p.removed_span(room, wall, open) } else { open }, door.kind, p.spaces[j].id)
+        walls[i].add_door(if door.kind == .NoPartition { p.removed_span(room, p.spaces[j], wall) } else { open }, door.kind, p.spaces[j].id)
     }
     if railing && room.kind == .Stairs && p.flight(room, .Below) is .Some(_) { p.open_flight_sides(room, mut walls) }
     if !room.is_enclosed() { return walls }

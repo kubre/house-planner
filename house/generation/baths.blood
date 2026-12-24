@@ -103,7 +103,7 @@ fn Plan.with_private_bath(p: Plan, first: u64, bedroom: u64, split: BedroomSplit
 }
 
 fn Plan.add_second_bath(mut p: Plan, first: u64) {
-    if p.spaces.count({ s => s.kind == .Bedroom }) < 2 || p.spaces.count({ s => s.kind == .Bath }) != 1 { return }
+    if p.count_of(.Bedroom) < 2 || p.count_of(.Bath) != 1 { return }
     let accepted = p.review().concerns.len()
     let least = std.f64.INFINITY
     let best: Option<Plan> = .None

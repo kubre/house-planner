@@ -178,7 +178,7 @@ fn Survey.floor_draft(s: Survey, level: i32, ratio: f64) -> Draft {
     s.mark_balconies_above(mut f.draft, level, mut taken)
     for i in 0..s.plan.spaces.len() {
         let room = s.plan.spaces[i]
-        if room.floor == level && !(room.kind is .Stairs | .Cutout) { s.label_room(mut f.draft, i, taken) }
+        if room.floor == level && !(room.kind is .Stairs | .Cutout) && !room.is_part() { s.label_room(mut f.draft, i, taken) }
     }
     if s.plan.plot.is_flat() {
         f.draft.polygon(s.plan.plot.outline(.Land), .Outline)

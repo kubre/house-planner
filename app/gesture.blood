@@ -254,7 +254,7 @@ fn App.pull_room(mut app: App, mut drag: Drag, at: house.Point, dx: f64, dy: f64
         let separate = share && !grip.is_whole() && app.wall is .None && (try alone.resize(index, wanted, false)).is_ok()
         if !separate {
             drag.refusal = .Some(refused_by(drag.before, conflict))
-            drag.onto = if grip.is_whole() { app.room_under(drag.before, id, at) } else { .None }
+            drag.onto = if grip.is_whole() && !drag.before.is_joined(drag.before.spaces[index]) { app.room_under(drag.before, id, at) } else { .None }
             return
         }
         next = alone
@@ -278,7 +278,7 @@ fn Grip.resized(g: Grip, r: house.Rect, dx: f64, dy: f64, step: f64) -> house.Re
 fn App.room_under(app: App, plan: house.Plan, except: i32, at: house.Point) -> Option<i32> {
     let p = app.view().to_plan(at)
     for room in plan.spaces {
-        if room.floor != app.design.floor || room.id == except || room.kind == .Stairs { continue }
+        if room.floor != app.design.floor || room.id == except || room.kind == .Stairs || plan.is_joined(room) { continue }
         if room.bounds.inset(0.14 * room.bounds.shorter()).contains(p) { return .Some(room.id) }
     }
     .None

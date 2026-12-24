@@ -80,9 +80,10 @@ fn has_size(inside: house.Rect, area: f64, width: f64) -> bool {
     inside.shorter() * house.METRES_PER_FOOT + 0.001 >= width && inside.area() * house.METRES_PER_FOOT * house.METRES_PER_FOOT + 0.001 >= area
 }
 
-fn Minimums.room_finding(least: Minimums, inside: house.Rect) -> Option<Finding> {
+fn Minimums.room_finding(least: Minimums, plan: house.Plan, room: house.Space) -> Option<Finding> {
     if least.room_area == 0.0 && least.room_width == 0.0 { return .None }
-    .Some(if has_size(inside, least.room_area, least.room_width) { .Met } else { .RoomSize { area: least.room_area, width: least.room_width } })
+    let fits = plan.room_area(room, true) * house.METRES_PER_FOOT * house.METRES_PER_FOOT + 0.001 >= least.room_area
+    .Some(if fits && has_size(plan.clear_inside(room), 0.0, least.room_width) { .Met } else { .RoomSize { area: least.room_area, width: least.room_width } })
 }
 
 fn Minimums.stair_finding(least: Minimums, run: house.StairRun) -> Finding {
@@ -179,11 +180,12 @@ fn RoomRules.of(plot: house.Plot) -> Option<RoomRules> {
 }
 
 fn RoomRules.finding(rules: RoomRules, plan: house.Plan, room: house.Space) -> Option<Finding> {
+    if room.is_part() { return .None }
     let least = rules.least
     match room.kind {
         .Balcony if room.floor > 0 => .Some(balcony_finding(plan, room, rules.unified))
         .Bath => least.bath_finding(plan.clear_inside(room), room.decor.setup == .ToiletOnly)
-        .Hall | .Bedroom | .Dining | .Office => least.room_finding(plan.clear_inside(room))
+        .Hall | .Bedroom | .Dining | .Office => least.room_finding(plan, room)
         .Stairs if least.stair > 0.0 || least.tread > 0.0 || least.riser.is_finite() => .Some(least.stair_finding(plan.stair_run(room)))
         _ => .None
     }

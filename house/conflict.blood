@@ -15,6 +15,7 @@ pub enum Reason {
     TooLong { side: Side, length: f64, most: f64 }
     TwoSides { side: Side }
     NoRoomBehind { side: Side }
+    CutApart
 }
 
 @derive(Copy, Eq)

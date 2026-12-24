@@ -1,0 +1,135 @@
+namespace house
+
+const LEAST_JOIN: f64 = 2.0
+
+pub fn Space.is_part(s: Space) -> bool { s.part_of is .Some(_) }
+pub fn Space.main_id(s: Space) -> i32 { s.part_of ?? s.id }
+pub fn Space.is_same_room(a: Space, b: Space) -> bool { a.main_id() == b.main_id() }
+
+fn Rect.joins_room(a: Rect, b: Rect) -> bool { a.shared_length(b) >= LEAST_JOIN - EPSILON }
+
+pub fn Plan.room_parts(p: Plan, room: Space) -> Vec<u64> {
+    let main = room.main_id()
+    let parts: Vec<u64> = if p.position(main) is .Some(i) { [i] } else { [] }
+    for i in 0..p.spaces.len() { if p.spaces[i].part_of == .Some(main) { parts.push(i) } }
+    parts
+}
+
+pub fn Plan.listed_rooms(p: Plan, level: i32) -> Vec<u64> {
+    let listed: Vec<u64> = []
+    for room in p.spaces { if room.floor == level && !room.is_part() { for i in p.room_parts(room) { listed.push(i) } } }
+    listed
+}
+
+pub fn Plan.is_joined(p: Plan, room: Space) -> bool { room.is_part() || p.spaces.any({ s => s.part_of == .Some(room.id) }) }
+
+pub fn Plan.room_area(p: Plan, room: Space, inside: bool = false) -> f64 {
+    let area: f64 = 0.0
+    for i in p.room_parts(room) { area += (if inside { p.clear_inside(p.spaces[i]) } else { p.spaces[i].bounds }).area() }
+    area
+}
+
+pub fn Plan.part_title(p: Plan, room: Space) -> str {
+    let title = room.title(p.wording())
+    if !room.is_part() { return title }
+    let place = p.room_parts(room).find_index({ i => p.spaces[i].id == room.id }) ?? 0
+    "$title, part ${place + 1}"
+}
+
+pub fn Plan.count_of(p: Plan, kind: Kind) -> u64 { p.spaces.count { s => s.kind == kind && !s.is_part() } }
+
+fn Kind.takes_parts(kind: Kind) -> bool { !(kind is .Stairs | .Cutout | .Balcony || kind.holds_cars()) }
+
+pub fn Plan.floor_frame(p: Plan, room: Space) -> Rect {
+    let whole = room.bounds
+    if p.is_joined(room) { for i in p.room_parts(room) { whole = whole.join(p.spaces[i].bounds) } }
+    whole
+}
+
+pub fn Plan.can_extend(p: Plan, a: Space, b: Space) -> bool {
+    if a.floor != b.floor || a.is_same_room(b) || !a.kind.takes_parts() || !b.kind.takes_parts() { return false }
+    a.bounds.joins_room(b.bounds) && a.is_enclosed() == b.is_enclosed()
+}
+
+fn Space.keeps_furniture(s: Space) -> bool { s.kind is .Hall | .Dining | .Bedroom | .Office | .Gym | .Terrace }
+
+pub fn Plan.extend_room(mut p: Plan, keep: i32, added: i32) -> bool {
+    let .Some(a) = p.position(keep) else { return false }
+    let .Some(b) = p.position(added) else { return false }
+    if !p.can_extend(p.spaces[a], p.spaces[b]) { return false }
+    let main = p.spaces[a].main_id()
+    for i in p.room_parts(p.spaces[b]) {
+        let set = p.fittings(p.spaces[i])
+        if p.spaces[i].keeps_furniture() && !set.pieces.is_empty() { p.spaces[i].store_pieces(set) } else {
+            p.spaces[i].decor.setup = .Unfurnished
+            p.spaces[i].decor.pieces = []
+        }
+        p.spaces[i].electrical = []
+        p.spaces[i].part_of = .Some(main)
+    }
+    p.keep_rooms_joined(p.clone())
+    true
+}
+
+pub fn Plan.separate_room(mut p: Plan, id: i32) {
+    let .Some(at) = p.position(id) else { return }
+    let parts = p.room_parts(p.spaces[at])
+    for i in parts {
+        p.spaces[i].part_of = .None
+        for link in mut p.links { if link.joins(p.spaces[i].id) && parts.any({ j => j != i && p.spaces[j].id == link.other(p.spaces[i].id) }) { link.door = DoorChoice {} } }
+    }
+}
+
+fn Space.has_look_of(a: Space, b: Space) -> bool { a.kind == b.kind && a.name == b.name && a.wall_free == b.wall_free && a.with_look(b).decor == a.decor }
+
+fn Space.with_look(s: Space, from: Space) -> Space {
+    let setup = if s.decor.setup.suits(from.kind) { s.decor.setup } else { Setup.Unfurnished }
+    let pieces = if setup == s.decor.setup { s.decor.pieces.clone() } else { [] }
+    Space { kind: from.kind, name: from.name.clone(), wall_free: from.wall_free, decor: Decor { setup, pieces, walls: s.decor.walls, ..from.decor.clone() }, ..s.clone() }
+}
+
+pub fn Plan.has_loose_part(p: Plan) -> bool { p.spaces.any({ s => s.is_part() && !p.reaches_main(s) }) }
+
+fn Plan.reaches_main(p: Plan, part: Space) -> bool {
+    let parts = p.room_parts(part)
+    let reached: Vec<u64> = [p.position(part.id) ?? return false]
+    let at: u64 = 0
+    while at < reached.len() {
+        let from = p.spaces[reached[at]]
+        if !from.is_part() { return true }
+        at += 1
+        for i in parts { if p.spaces[i].floor == from.floor && !reached.contains(i) && p.spaces[i].bounds.joins_room(from.bounds) { reached.push(i) } }
+    }
+    false
+}
+
+pub fn Plan.keep_rooms_joined(mut p: Plan, before: Plan) {
+    if !p.spaces.any({ s => s.is_part() }) { return }
+    for i in 0..p.spaces.len() {
+        let .Some(main) = p.spaces[i].part_of else { continue }
+        if p.position(main) is .Some(at) && !p.spaces[at].is_part() && p.spaces[at].kind.takes_parts() { continue }
+        let id = p.spaces[i].id
+        p.spaces[i].part_of = .None
+        for s in mut p.spaces { if s.part_of == .Some(main) { s.part_of = .Some(id) } }
+    }
+    for i in 0..p.spaces.len() {
+        if p.spaces[i].is_part() && !(p.spaces[i].kind.takes_parts() && p.reaches_main(p.spaces[i])) { p.spaces[i].part_of = .None }
+    }
+    for i in 0..p.spaces.len() {
+        if p.spaces[i].is_part() { continue }
+        let parts = p.room_parts(p.spaces[i])
+        if parts.len() < 2 { continue }
+        let changed = parts.find_index({ k => before.space(p.spaces[k].id) is .Some(old) && !p.spaces[k].has_look_of(old) }) ?? 0
+        let source = p.spaces[parts[changed]].clone()
+        for k in parts { if k != parts[changed] { p.spaces[k] = p.spaces[k].with_look(source) } }
+        for a in 0..parts.len() {
+            for b in a + 1..parts.len() {
+                let first = p.spaces[parts[a]].id
+                let second = p.spaces[parts[b]].id
+                if !p.spaces[parts[a]].bounds.joins_room(p.spaces[parts[b]].bounds) { continue }
+                p.connect(first, second, true)
+                if p.link_position(first, second) is .Some(link) { p.links[link].door = DoorChoice { kind: .NoPartition } }
+            }
+        }
+    }
+}

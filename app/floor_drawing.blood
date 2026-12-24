@@ -51,7 +51,7 @@ fn Ui.draw_garden_walk(mut ui: Ui, walk: [house.Rect; 2], view: View) {
 
 fn Ui.draw_room_area(mut ui: Ui, plan: house.Plan, room: house.Space, entry: Option<house.Entry>, view: View, furnished: bool) {
     let r = view.rect(room.bounds)
-    ui.fill(r, same(room.kind.traits().fill))
+    drawings.symbols.fill_room(mut ui.canvas, plan, room, r, view.scale, furnished)
     if room.kind == .Cutout {
         ui.canvas.save()
         ui.canvas.clip_rect(r.x, r.y, r.w, r.h)

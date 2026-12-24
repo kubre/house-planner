@@ -5,6 +5,7 @@ const IMPOSSIBLE: f64 = 1e8
 @derive(Copy)
 struct MovableRoom {
     index: u64
+    main: i32
     kind: Kind
     bounds: Rect
     share: f64

@@ -115,7 +115,7 @@ fn Draft.room_devices(mut d: Draft, room: house.Space, points: [house.Electrical
         }
         if !linked && first is .Some(j) { d.control(marks[i], marks[j]) }
     }
-    let title = room.title(plan.wording())
+    let title = plan.part_title(room)
     let name = if d.width_of(title, 2.9, false) < d.paper(26.0) { title.clone() } else { room.kind.name() }
     schedule.rooms.push("${room_number(room)}  $name")
     schedule.rows.push([0; 4])
@@ -184,9 +184,9 @@ fn Survey.electrical_sheet(s: Survey, level: i32) -> Option<Sheet> {
         for l in mut d.lines { l.layer = .Background }
         for area in mut d.areas { area.layer = .BuildingFill }
         let schedule = ElectricalSchedule {}
-        for i in 0..s.plan.spaces.len() {
+        for i in s.plan.listed_rooms(level) {
             let room = s.plan.spaces[i]
-            if room.floor != level || !room.is_enclosed() { continue }
+            if !room.is_enclosed() { continue }
             let points = s.plan.electrical_points(room, s.rooms[i].walls, s.rooms[i].fittings)
             d.room_devices(room, points, s.plan, mut schedule)
         }

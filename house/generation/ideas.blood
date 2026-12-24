@@ -38,7 +38,7 @@ pub fn Plan.described(p: Plan) -> HomeOptions {
     let has = p.requirements
     HomeOptions {
         ground: p.ground_use()
-        bedrooms: std.num.min(p.spaces.count { s => s.kind == .Bedroom }.to_i32(), 4)
+        bedrooms: std.num.min(p.count_of(.Bedroom).to_i32(), 4)
         dining: p.spaces.any { s => s.kind == .Dining }
         office: p.spaces.any { s => s.kind == .Office }
         balcony: p.spaces.any { s => s.kind == .Balcony }
@@ -70,7 +70,7 @@ pub fn Plan.first_idea(p: Plan) -> Plan {
     }
     if p.mode != .Manual { return p.designed(p.requirements) ?? p.unfitted(p.requirements) }
     let options = p.described()
-    let rooms = p.spaces.count { s => !(s.kind is .Parking | .Garage | .Garden | .Passage | .Stairs) }
+    let rooms = p.spaces.count { s => !s.is_part() && !(s.kind is .Parking | .Garage | .Garden | .Passage | .Stairs) }
     if rooms >= 2 || p.needs_floor_controls() { return Plan { requirements: options, ..p.clone() } }
     if options.bedrooms == 0 { options.bedrooms = p.plot.starting_options(options.ground).bedrooms }
     p.redesigned(p, options) ?? p.unfitted(options)
@@ -143,8 +143,6 @@ pub fn Plan.home_layouts(p: Plan, floor: i32) -> Vec<Plan> {
     }
     distinct
 }
-
-fn Plan.count_of(p: Plan, kind: Kind) -> u64 { p.spaces.count { s => s.kind == kind } }
 
 fn Plan.has_rooms_of(p: Plan, other: Plan) -> bool { !other.spaces.any({ s => !(s.kind is .Stairs | .Passage) && p.count_of(s.kind) < other.count_of(s.kind) }) }
 

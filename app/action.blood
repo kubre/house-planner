@@ -59,6 +59,7 @@ pub enum RoomAction {
     UsualDoorWidth
     DoorType(house.DoorType)
     Join
+    Separate
     OpenWalls
     AttachBath
     FillSpace

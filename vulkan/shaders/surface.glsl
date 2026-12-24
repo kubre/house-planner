@@ -54,6 +54,8 @@ vec4 grain(vec3 across, vec3 along, float footprint) {
     return vec4(ridge * 0.0022 + (noise(across * 9, along * 0.35) - 0.5) * 0.003 - pore * 0.002, ridge.x * 0.16 - pore.x * 0.22);
 }
 
+vec2 floorCorner(uint room) { return vec2(v.roomRows.at[room].x, v.roomRows.at[room].y) - vec2(v.roomRows.at[room].floorStart & 0xffff, v.roomRows.at[room].floorStart >> 16) / 512; }
+
 vec4 relief(uint f, vec3 x, vec3 y, vec3 z, bool floored, vec2 corner, float footprint) {
     vec3 along = x + y;
     vec4 h = vec4(0);
@@ -177,7 +179,7 @@ Raised raisedAt(uint f, vec3 p, vec3 n, uint room, float footprint) {
     bool floored = room != nowhere && n.z > 0.9 && p.z < v.roomRows.at[room].base + 0.1;
     if (footprint > 0.25 || !isRaised(f, floored)) return r;
     Basis b = basis(n);
-    vec2 corner = floored ? vec2(v.roomRows.at[room].x, v.roomRows.at[room].y) : vec2(0);
+    vec2 corner = floored ? floorCorner(room) : vec2(0);
     float size = max(footprint, 0.0025);
     vec3 a = b.across * size, c = b.up * size;
     if (f == Shingles) p = laid(p, n), a = laid(a, n), c = laid(c, n);
@@ -398,7 +400,7 @@ Surface surfaceOf(Skin skin, vec3 p, vec3 n, float footprint) {
     if (f == Leaf) return leafSurface(skin, p, n);
     Surface s = Surface(n, n, skin.tone, vec3(0), 1, 0, 1, MatteBody, false);
     if (hasVariation(pattern) && (footprint < 0.6 || f == Oak)) {
-        vec2 corner = room == nowhere ? vec2(0) : vec2(v.roomRows.at[room].x, v.roomRows.at[room].y);
+        vec2 corner = room == nowhere ? vec2(0) : floorCorner(room);
         int change = int(variation(pattern, f == Shingles ? laid(p, n) : p, room != nowhere, corner) * min(0.05 / footprint, 1.0));
         if (change != 0 || f == Grass) {
             s.colour = greyed(decoded(clamp(channels(skin.paint) + change, 0, 255)) * 0.86, 0.1);

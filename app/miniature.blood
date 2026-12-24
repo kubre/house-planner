@@ -17,13 +17,29 @@ fn miniature_view(plan: house.Plan, frame: house.Rect, shown: house.Rect, margin
     View { area: frame, scale, origin: house.point(frame.mid_x() - shown.mid_x() * scale, frame.mid_y() - shown.mid_y() * scale) }
 }
 
+fn Ui.miniature_outline(mut ui: Ui, plan: house.Plan, room: house.Space, view: View) {
+    if !plan.is_joined(room) { return ui.frame(view.rect(room.bounds), same(0x3a3c40), 1.2) }
+    for side in house.SIDES {
+        let at = room.bounds.line(side)
+        let open: Vec<house.Span> = [room.bounds.wall(side)]
+        for i in plan.room_parts(room) {
+            let part = plan.spaces[i].bounds
+            if house.touches(part.line(side.across()), at) { house.exclude_span(mut open, part.wall(side)) }
+        }
+        for run in open {
+            let ends = if side.upright() { (house.point(at, run.start), house.point(at, run.end)) } else { (house.point(run.start, at), house.point(run.end, at)) }
+            ui.line(view.at(ends.0), view.at(ends.1), same(0x3a3c40), 1.2)
+        }
+    }
+}
+
 fn Ui.miniature_rooms(mut ui: Ui, plan: house.Plan, floor: i32, view: View) {
     for room in plan.spaces {
         if room.floor != floor { continue }
         let r = view.rect(room.bounds)
-        ui.fill(r, same(room.kind.traits().fill))
+        drawings.symbols.fill_room(mut ui.canvas, plan, room, r, view.scale, true)
         drawings.symbols.draw_room(mut ui.canvas, plan, room, r, view.scale)
-        ui.frame(r, same(0x3a3c40), 1.2)
+        ui.miniature_outline(plan, room, view)
     }
 }
 

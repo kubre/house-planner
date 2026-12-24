@@ -59,7 +59,7 @@ fn App.room_heading(app: App, mut ui: Ui, mut c: Column, room: house.Space) {
         ui.line_of(mut c, misfit.name(), WARNING, true)
         use = house.RoomUse {}
     } else {
-        let note = if !measured { plan.floor_title(room.floor) } else {
+        let note = if plan.is_joined(room) { "Whole room    ${house.area_text(plan.room_area(room, app.preferences.inside_sizes && measured), plan.metric)}" } else if !measured { plan.floor_title(room.floor) } else {
             let other = if app.preferences.inside_sizes { room.bounds } else { plan.clear_inside(room) }
             "${if app.preferences.inside_sizes { "Plan size" } else { "Clear inside" }}    ${house.short_length(other.w, plan.metric)} × ${house.short_length(other.h, plan.metric)}"
         }
@@ -124,7 +124,7 @@ fn App.wall_rows(app: App, mut ui: Ui, mut c: Column, room: house.Space) {
     let plan = app.design.plan
     let first = true
     for other in plan.spaces {
-        if !shares_wall(room, other) { continue }
+        if !shares_wall(room, other) || room.is_same_room(other) { continue }
         let shared = room.bounds.shared_wall(other.bounds) ?? continue
         if first {
             ui.rule(c.x, c.y, c.w)
@@ -150,7 +150,7 @@ fn App.link_rows(app: App, mut ui: Ui, mut c: Column, room: house.Space) {
     for link in plan.links {
         if !link.joins(room.id) { continue }
         let other = plan.space(link.other(room.id)) ?? continue
-        if room.kind != .Stairs && shares_wall(room, other) { continue }
+        if room.is_same_room(other) || (room.kind != .Stairs && shares_wall(room, other)) { continue }
         let r = c.take(33.0)
         let jump = house.rect(r.x, r.y, r.w - 34.0, 32.0)
         if ui.hovers(jump) { ui.fill(jump, ACCENT_LIGHT, 7.0) }
@@ -182,7 +182,9 @@ fn App.quick_actions(app: App, room: house.Space) -> Vec<QuickAction> {
     let swapping = app.tool is .Swap(_)
     let linking = app.tool is .Link(_)
     let actions: Vec<QuickAction> = []
-    if room.kind != .Stairs {
+    let joined = plan.is_joined(room)
+    if joined { actions.push(QuickAction { title: "Split", icon: .Split, action: .Room(.Separate), tip: "Make its parts separate rooms again" }) }
+    else if room.kind != .Stairs {
         actions.push(QuickAction { title: "Split", icon: .Split, action: .Room(.Divide), tip: "Make two rooms of this one" })
         actions.push(QuickAction { title: "Swap", icon: .Swap, action: .Room(.Swap), active: swapping, tip: "Trade places with another room" })
     }
@@ -196,7 +198,7 @@ fn App.quick_actions(app: App, room: house.Space) -> Vec<QuickAction> {
     if room.floor > 0 && room.is_enclosed() && plan.plot.shape == .Rectangle && room.kind != .Stairs { actions.push(QuickAction { title: "Balcony", icon: .Railing, action: .Room(.Balcony), tip: "Add a balcony to this room" }) }
     if room.kind != .Stairs {
         actions.push(QuickAction { title: "Expand", icon: .Expand, action: .Room(.FillSpace), tip: "Grow this room until it meets the rooms and setbacks around it" })
-        actions.push(QuickAction { title: "Copy", icon: .Copy, action: .Room(.CopyRoom), tip: "Add the same room again, with its furniture" })
+        if !joined { actions.push(QuickAction { title: "Copy", icon: .Copy, action: .Room(.CopyRoom), tip: "Add the same room again, with its furniture" }) }
     }
     actions.push(QuickAction { title: "Rename", icon: .Pencil, action: .Type(.RoomName) })
     actions.push(QuickAction { title: "Delete", icon: .Trash, action: .Room(.Remove) })

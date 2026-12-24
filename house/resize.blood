@@ -19,12 +19,12 @@ fn Plan.shift_line(before: Plan, mut bounds: Vec<Rect>, index: u64, upright: boo
         let at_start = touches(if upright { r.x } else { r.y }, position)
         let side: Side = if upright { if at_start { .Left } else { .Right } } else if at_start { .Back } else { .Front }
         bounds[i] = bounds[i].with_line(side, target)
-        if !share && before.spaces[i].kind != .Stairs { continue }
+        if !share && before.spaces[i].kind != .Stairs && !before.is_joined(before.spaces[i]) { continue }
         for j in 0..before.spaces.len() {
             if adjusted[j] { continue }
             let n = before.spaces[j].bounds
             if before.spaces[i].floor == before.spaces[j].floor {
-                if !share || !touches(n.line(side.across()), position) || r.wall(side).meet(n.wall(side)).length() <= EPSILON { continue }
+                if !(share || before.spaces[i].is_same_room(before.spaces[j])) || !touches(n.line(side.across()), position) || r.wall(side).meet(n.wall(side)).length() <= EPSILON { continue }
             } else if !before.spaces[i].stacks_with(before.spaces[j]) || !before.linked(before.spaces[i].id, before.spaces[j].id) { continue }
             adjusted[j] = true
             queue.push(j)
@@ -35,7 +35,10 @@ fn Plan.shift_line(before: Plan, mut bounds: Vec<Rect>, index: u64, upright: boo
 pub fn Plan.resized_bounds(before: Plan, index: u64, desired: Rect, share_walls: bool) -> Vec<Rect> fails { Conflict } {
     before.require_place(index, desired)?
     let next: Vec<Rect> = [s.bounds for s in before.spaces]
-    if !share_walls && before.spaces[index].kind != .Stairs { next[index] = desired }
+    let room = before.spaces[index]
+    let joined = before.is_joined(room)
+    if joined && touches(desired.w, room.bounds.w) && touches(desired.h, room.bounds.h) { for i in before.room_parts(room) { next[i] = next[i].moved(desired.x - room.bounds.x, desired.y - room.bounds.y) } }
+    else if !share_walls && room.kind != .Stairs && !joined { next[index] = desired }
     else { for side in [Side.Left, Side.Right, Side.Back, Side.Front] { before.shift_wall(mut next, index, side, desired.line(side), share_walls) } }
     for i in 0..next.len() {
         if next[i].matches(before.spaces[i].bounds) { continue }
@@ -52,6 +55,13 @@ pub fn Plan.resized_bounds(before: Plan, index: u64, desired: Rect, share_walls:
             }
         }
     }
+    if joined && before.with_bounds(next).has_loose_part() { fail Conflict { space: room.id, kind: room.kind, bounds: desired, reason: .CutApart } }
+    next
+}
+
+fn Plan.with_bounds(p: Plan, bounds: [Rect]) -> Plan {
+    let next = p.clone()
+    next.set_bounds(bounds)
     next
 }
 
@@ -328,6 +338,7 @@ pub fn Plan.pulled_wall(before: Plan, rooms: [u64], side: Side, target: f64) -> 
     }
     let p = before.clone()
     p.set_bounds(next)
+    if p.has_loose_part() { fail PullLimit.SmallestRoom }
     if !p.has_valid_projections() && before.has_valid_projections() { fail PullLimit.LandEdge }
     if p.broken_limit(before) is .Some(_) { fail PullLimit.AreaLimit }
     for i in 0..next.len() { if !next[i].matches(before.spaces[i].bounds) { p.refit_pulled_room(before, i)? } }

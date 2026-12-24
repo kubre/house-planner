@@ -92,13 +92,14 @@ fn App.draw_walk_map(app: App, mut ui: Ui, map: View, walk: model.Walk) {
         ui.polygon_edge(map.points(plan.plot.outline(.Buildable)), same(0xffbf45), 1.0)
         ui.canvas.solid()
     }
+    let standing = plan.space(walk.room ?? 0)
     for room in plan.spaces {
         if room.floor != walk.level || room.kind == .Cutout { continue }
         let place = map.rect(room.bounds)
-        let here = walk.room == .Some(room.id)
+        let here = if standing is .Some(s) { s.is_same_room(room) } else { false }
         ui.fill(place, same(if here { 0x5d86ff } else { room.kind.traits().fill }))
         ui.frame(place, OVERLAY, 1.5)
-        if here || place.h < 18.0 { continue }
+        if here || room.is_part() || place.h < 18.0 { continue }
         let name = room.title(plan.wording())
         if canvas.text_width(name, 10.0, true) > place.w - 8.0 { name = room.short_title(plan.wording()) }
         if canvas.text_width(name, 10.0, true) <= place.w - 8.0 { ui.words(name, place.mid_x(), place.mid_y(), Words { exact: true, size: 10.0, color: OVERLAY, bold: true, align: 0.5 }) }

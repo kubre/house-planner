@@ -1,8 +1,8 @@
 namespace app
 
 fn plan_summary(plan: house.Plan) -> str {
-    let beds = plan.spaces.count { s => s.kind == .Bedroom }
-    let baths = plan.spaces.count { s => s.kind == .Bath }
+    let beds = plan.count_of(.Bedroom)
+    let baths = plan.count_of(.Bath)
     "${plot_area_text(plan)}   ·   ${floors_text(plan.floors)}   ·   $beds ${if beds == 1 { "bedroom" } else { "bedrooms" }}   ·   $baths ${if baths == 1 { "bath" } else { "baths" }}"
 }
 
@@ -14,7 +14,7 @@ fn Ui.compared_floor(mut ui: Ui, plan: house.Plan, floor: i32, frame: house.Rect
     ui.draw_plot_lines(plan.plot, view)
     ui.draw_sides(plan, view)
     ui.draw_floor(plan, floor, view)
-    for room in plan.spaces { if room.floor == floor { ui.room_label(plan, room, view, .Some(RoomNote { text: room.bounds.size(0).text(plan.metric) }), true) } }
+    for room in plan.spaces { if room.floor == floor { ui.room_label(plan, room, view, .Some(size_note(plan, room)), true) } }
     ui.canvas.restore()
 }
 

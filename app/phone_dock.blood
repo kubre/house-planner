@@ -117,7 +117,7 @@ fn App.room_dock(mut app: App, mut ui: Ui, r: house.Rect) {
     let misfit = plan.misfit(room)
     let note = if misfit is .Some(problem) { problem.name() } else if use.text != "" { use.text } else { "" }
     let bad = misfit is .Some(_) || !use.good
-    let area = house.area_text(measured_room(plan, room, app.preferences.inside_sizes).area(), plan.metric)
+    let area = house.area_text(plan.room_area(room, app.preferences.inside_sizes), plan.metric)
     ui.words(room.title(plan.wording()), title.x + 16.0, title.y + 13.0, Words { exact: true, size: 18.0, bold: true, fit: title.w - 74.0 })
     ui.words(if note == "" { area } else { "$area  ·  $note" }, title.x + 16.0, title.y + 33.0, Words { size: 13.0, color: if note != "" && bad { WARNING } else { MUTED }, bold: note != "" && bad, fit: title.w - 74.0 })
     ui.target(house.rect(title.x, title.y, title.w - 60.0, title.h), .Type(.RoomName))

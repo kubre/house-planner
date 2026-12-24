@@ -150,6 +150,7 @@ pub struct Space {
     pub electrical: Vec<ElectricalEdit> = []
     pub stair: StairForm = .Automatic
     pub railing: StairRailing = .Automatic
+    pub part_of: Option<i32> = .None
 }
 
 @derive(Copy, Eq, std.Enum)

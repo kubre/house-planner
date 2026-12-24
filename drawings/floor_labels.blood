@@ -58,7 +58,8 @@ fn Survey.room_label(s: Survey, d: Draft, i: u64, name: str, taken: [house.Rect]
     let room = s.plan.spaces[i]
     let metric = s.plan.metric
     let inside = if room.is_enclosed() || room.kind.is_deck() { s.plan.clear_inside(room) } else { room.bounds }
-    let size = size_value(inside, metric)
+    let joined = s.plan.is_joined(room)
+    let size = if joined { area_value(s.plan.room_area(room, room.is_enclosed() || room.kind.is_deck()), metric) } else { size_value(inside, metric) }
     let name_size = 2.7
     let text_size = 2.2
     let margin = d.paper(1.0)
@@ -82,7 +83,7 @@ fn Survey.room_label(s: Survey, d: Draft, i: u64, name: str, taken: [house.Rect]
     let near = [t for t in taken if t.overlaps(zone)]
     let quarters = room.facing()
     let pieces = [room.bounds.placed(f.bounds, quarters) for f in s.rooms[i].fittings.pieces if f.article != .WovenRug]
-    let lines: u64 = if first + 2.0 * step < down - margin { 3 } else if first + step < down { 2 } else { 1 }
+    let lines: u64 = if !joined && first + 2.0 * step < down - margin { 3 } else if first + step < down { 2 } else { 1 }
     let height = first
     let spot = Spot { center: inside.center() }
     while lines > 0 {

@@ -287,7 +287,8 @@ pub fn Setup.traits(s: Setup) -> SetupTraits { SETUPS[s.index()] }
 pub fn Setup.suits(setup: Setup, kind: Kind) -> bool {
     match setup {
         .Automatic => true
-        .Unfurnished | .Individual => kind.takes_furniture()
+        .Unfurnished => kind != .Stairs
+        .Individual => kind.takes_furniture()
         _ => setup.traits().kind == (match kind { .Balcony => .Terrace, .Garage => .Parking, _ => kind })
     }
 }

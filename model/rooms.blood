@@ -11,7 +11,8 @@ fn wall_skin(d: house.Decor, side: house.Side) -> Skin {
 
 fn storey_floor(slab: f64, level: i32) -> f64 { slab + (if level > 0 { 0.015 } else { FLOOR_DATUM }) }
 
-fn Builder.enter(mut b: Builder, s: house.Space, base: f64) {
+fn Builder.enter(mut b: Builder, p: house.Plan, s: house.Space, base: f64) {
+    let floor = p.floor_frame(s)
     b.rooms.push(light.Room {
         x: s.bounds.x.to_f32()
         y: s.bounds.y.to_f32()
@@ -19,6 +20,8 @@ fn Builder.enter(mut b: Builder, s: house.Space, base: f64) {
         depth: s.bounds.h.to_f32()
         base: base.to_f32()
         height: b.storey_height.to_f32()
+        floor_x: floor.x.to_f32()
+        floor_y: floor.y.to_f32()
         light_x: s.bounds.mid_x().to_f32()
         light_y: s.bounds.mid_y().to_f32()
         enclosed: s.is_enclosed()
@@ -67,7 +70,10 @@ fn Builder.floor_surface(mut b: Builder, p: house.Plan, s: house.Space, slab: f6
     b.sheet(0.0, 0.0, top + 0.015, r.w, r.h, surface)
     match look.laying {
         .Tiles(step) => if paved { b.tile_joints(surface, r, top + 0.021, step) }
-        .Planks => b.plank_joints(look, r, top)
+        .Planks => {
+            let floor = p.floor_frame(s)
+            b.plank_joints(look, r, top, house.point(r.x - floor.x, r.y - floor.y))
+        }
         .Herringbone | .Motif | .Seamless => {}
     }
 }
@@ -87,20 +93,22 @@ fn Builder.tile_joints(mut b: Builder, surface: Skin, r: house.Rect, z: f64, ste
     }
 }
 
-fn Builder.plank_joints(mut b: Builder, look: house.Floor, r: house.Rect, top: f64) {
+fn Builder.plank_joints(mut b: Builder, look: house.Floor, r: house.Rect, top: f64, from: house.Point) {
     let board = 0.75
     let gap = skin(look.colour).toned(0.87)
-    let x = board
+    let first = (from.x / board).floor()
+    let x = (first + 1.0) * board - from.x
     while x < r.w {
         b.sheet(x, 0.0, top + 0.021, 0.028, r.h, gap)
         x += board
     }
     let end = skin(look.colour).toned(0.88)
-    for i in 0..(r.w / board).ceil().to_u64() {
-        let left = i.to_f64() * board
-        let width = board.min(r.w - left)
+    for i in first.to_u64()..((from.x + r.w) / board).ceil().to_u64() {
+        let left = (i.to_f64() * board - from.x).max(0.0)
+        let width = ((i + 1).to_f64() * board - from.x).min(r.w) - left
         if i % 3 == 1 { b.sheet(left, 0.0, top + 0.019, width, r.h, skin(look.colour, .Oak).toned(0.964)) }
-        let y = 1.0 + (i % 3).to_f64() * 2.6
+        let y = 1.0 + (i % 3).to_f64() * 2.6 - from.y
+        while y < 0.0 { y += 8.3 }
         while y < r.h {
             b.sheet(left, y, top + 0.023, width, 0.024, end)
             y += 8.3

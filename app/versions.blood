@@ -28,11 +28,11 @@ fn keep_bytes(bytes: [u8]) -> bool needs { window.Storage, std.sys.Clock } {
     false
 }
 
-pub fn keep_plan(plan: house.Plan) -> bool needs { window.Storage, std.sys.Clock } { keep_bytes(std.bytes.of_str(plan.to_text())) }
+pub fn keep_plan(plan: house.Plan) -> bool needs { window.Storage, std.sys.Clock } { plan.written() is .Some(text) && keep_bytes(std.bytes.of_str(text)) }
 
 pub fn App.write_draft(mut app: App) needs { window.Storage } {
     if app.draft != .Unsaved { return }
-    if window.Storage.write(DRAFT, std.bytes.of_str(app.home().to_text())) {
+    if app.home().written() is .Some(text) && window.Storage.write(DRAFT, std.bytes.of_str(text)) {
         app.draft = .Saved
         return
     }

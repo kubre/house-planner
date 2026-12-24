@@ -1,6 +1,6 @@
 namespace house
 
-pub const FILE_VERSION: i32 = 38
+pub const FILE_VERSION: i32 = 39
 
 pub struct Unreadable { pub line: u64 }
 
@@ -14,11 +14,13 @@ struct PlanFile {
     fresh_line: bool = true
 }
 
-pub fn Plan.to_text(plan: Plan) -> str {
+pub fn Plan.to_text(plan: Plan) -> str { plan.written() ?? "" }
+
+pub fn Plan.written(plan: Plan) -> Option<str> {
     let file = PlanFile { direction: .Writing }
     let copy = plan.clone()
-    file.plan(mut copy) ?? {}
-    file.text
+    file.plan(mut copy) catch { _ => return .None }
+    .Some(file.text)
 }
 
 pub fn Plan.from_text(text: str) -> Plan fails { Unreadable } {
@@ -177,6 +179,25 @@ fn PlanFile.plan(mut f: PlanFile, mut plan: Plan) fails { Unreadable } {
         f.end_line()
     }
     if f.version >= 38 { f.tracings(mut plan)? }
+    if f.version >= 39 { f.joined_rooms(mut plan)? }
+}
+
+fn PlanFile.joined_rooms(mut f: PlanFile, mut plan: Plan) fails { Unreadable } {
+    let parts = [s.id for s in plan.spaces if s.is_part()]
+    let count = parts.len().to_i32()
+    f.int(mut count, 0, SPACE_LIMIT.to_i32())?
+    f.end_line()
+    for i in 0..count.to_u64() {
+        let id = if f.reading() { 0 } else { parts[i] }
+        let main: i32 = if plan.space(id) is .Some(s) { s.main_id() } else { 0 }
+        f.int(mut id, 1, plan.next_id - 1)?
+        f.int(mut main, 1, plan.next_id - 1)?
+        f.end_line()
+        let .Some(at) = plan.position(id) else { fail f.refusal() }
+        if id == main { fail f.refusal() }
+        plan.spaces[at].part_of = .Some(main)
+    }
+    if f.reading() { plan.keep_rooms_joined(plan.clone()) }
 }
 
 fn PlanFile.rules(mut f: PlanFile, mut plot: Plot) fails { Unreadable } {

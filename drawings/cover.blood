@@ -79,14 +79,12 @@ fn Survey.paint_facts(s: Survey, mut c: canvas.Canvas, y: f64) {
     let plot = plan.plot
     let flat = plot.is_flat()
     let built: f64 = 0.0
-    let bedrooms: u64 = 0
-    let baths: u64 = 0
+    let bedrooms = plan.count_of(.Bedroom)
+    let baths = plan.count_of(.Bath)
     let parking: Option<str> = .None
     for room in plan.spaces {
         if room.is_enclosed() { built += room.bounds.area() }
         match room.kind {
-            .Bedroom => bedrooms += 1
-            .Bath => baths += 1
             .Parking if parking is .None => parking = .Some("Yes")
             .Garage => parking = .Some("Garage")
             _ => ()

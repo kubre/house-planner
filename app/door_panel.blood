@@ -57,14 +57,14 @@ pub fn App.door_controls(app: App, mut ui: Ui, mut c: Column, a: house.Space, b:
     let row = c.take(40.0, 6.0)
     let close = Button { title: "Close doorway", tip: "Fill this opening with a wall" }
     if plan.can_remove_wall(a, b) { ui.pair(row, .Room(.ToggleDoor), close, .Room(.DoorType(.NoPartition)), Button { title: "Remove wall", look: .Solid, tip: "Keep both rooms and their furniture" }) } else { ui.button(row, .Room(.ToggleDoor), close) }
-    if a.can_join(b) { ui.button(c.take(34.0, 6.0), .Room(.Join), Button { title: "Merge into one room", tip: "Replace the second room with the first" }) }
+    if plan.can_merge(a, b) { ui.button(c.take(34.0, 6.0), .Room(.Join), Button { title: "Merge into one room", tip: "The second room becomes part of the first" }) }
 }
 
 fn App.solid_wall_controls(app: App, mut ui: Ui, mut c: Column, a: house.Space, b: house.Space) {
     c.skip(12.0)
     ui.button(c.take(40.0, 8.0), .Room(.ToggleDoor), Button { title: "Add doorway", icon: .Some(.Link), look: if app.design.plan.can_remove_wall(a, b) { .Framed } else { .Solid } })
     if app.design.plan.can_remove_wall(a, b) { ui.button(c.take(40.0, 8.0), .Room(.DoorType(.NoPartition)), Button { title: "Remove wall", look: .Solid }) }
-    if a.can_join(b) { ui.button(c.take(40.0, 8.0), .Room(.Join), Button { title: "Merge into one room" }) }
+    if app.design.plan.can_merge(a, b) { ui.button(c.take(40.0, 8.0), .Room(.Join), Button { title: "Merge into one room", tip: "The second room becomes part of the first" }) }
 }
 
 pub fn App.draw_door_panel(app: App, mut ui: Ui, panel: house.Rect) -> bool {
@@ -76,10 +76,15 @@ pub fn App.draw_door_panel(app: App, mut ui: Ui, panel: house.Rect) -> bool {
     ui.fill(panel, SURFACE)
     ui.line(house.point(panel.right() - 0.5, panel.y), house.point(panel.right() - 0.5, panel.bottom()), EDGE)
     let r = panel.inset(15.0)
-    ui.words("${a.title(plan.wording())}  /  ${b.title(plan.wording())}", r.x, r.y + 14.0, Words { exact: true, size: 15.0, bold: true, fit: r.w - 42.0 })
+    let title = a.title(plan.wording())
+    ui.words(if a.is_same_room(b) { title } else { "$title  /  ${b.title(plan.wording())}" }, r.x, r.y + 14.0, Words { exact: true, size: 15.0, bold: true, fit: r.w - 42.0 })
     ui.button(house.rect(r.right() - 36.0, r.y - 4.0, 36.0, 36.0), .Dismiss, Button { icon: .Some(.Close), look: .Plain })
     let c = Column { x: r.x, y: r.y + 38.0, w: r.w }
-    if app.picked_link() is .Some(link) && app.picked_door() is .Some(door) {
+    if a.is_same_room(b) {
+        ui.line_of(mut c, "These parts are one room.", MUTED, false)
+        c.skip(8.0)
+        ui.button(c.take(40.0, 8.0), .Room(.Separate), Button { title: "Split into separate rooms", icon: .Some(.Split) })
+    } else if app.picked_link() is .Some(link) && app.picked_door() is .Some(door) {
         app.door_controls(mut ui, mut c, a, b, door, plan.links[link].door)
         app.door_distances(mut ui, c, wall, door)
         ui.button(house.rect(r.x, r.bottom() - 82.0, r.w, 38.0), .Open(.Walk), Button { title: "Walk through", icon: .Some(.Eye) })

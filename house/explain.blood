@@ -31,6 +31,7 @@ pub fn Plan.explain(p: Plan, c: Conflict, tense: Tense) -> str {
         .TooLong { length, most, .. } => "$name $is ${rule_length(length, p.metric)} long. The most is ${rule_length(most, p.metric)} here."
         .TwoSides(_) => "$name can cross the setback line on one side only."
         .NoRoomBehind(_) => "$name must touch the outside wall of a room."
+        .CutApart => "That ${tense.pick("cuts", "would cut")} $name in two. Split it first to move the parts on their own."
     }
 }
 
