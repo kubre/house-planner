@@ -10,11 +10,11 @@ BEGIN
     BEGIN
         BLOCK "040904b0"
         BEGIN
-            VALUE "FileDescription", "House Planner"
+            VALUE "FileDescription", "House Planner Sim"
             VALUE "FileVersion", "4.0.0.43"
-            VALUE "InternalName", "HousePlanner"
-            VALUE "OriginalFilename", "HousePlanner.exe"
-            VALUE "ProductName", "House Planner"
+            VALUE "InternalName", "HousePlannerSim"
+            VALUE "OriginalFilename", "HousePlannerSim.exe"
+            VALUE "ProductName", "House Planner Sim"
             VALUE "ProductVersion", "4.0"
         END
     END

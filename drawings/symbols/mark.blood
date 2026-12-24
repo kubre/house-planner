@@ -3,43 +3,95 @@ namespace drawings.symbols
 @derive(Copy, Eq)
 pub enum MarkLayer { Whole, Foreground, Background, Monochrome }
 
+const LAWN: u32 = 0x2e815c
+const PLASTER: u32 = 0xe7ecd9
+const PLASTER_SIDE: u32 = 0xc0ccbd
+const TILES: u32 = 0xffbb4d
+const TILES_FRONT: u32 = 0xe6a73d
+const LAMPLIGHT: u32 = 0xffc24d
+const SHADE: u32 = 0x1c2f26
+
+const WALL_FRONT: [i32; 20] = [198, 739, 198, 479, 393, 346, 590, 611, 590, 869, 485, 834, 485, 631, 395, 511, 303, 574, 303, 774]
+const WALL_SIDE: [i32; 10] = [596, 871, 596, 593, 847, 441, 847, 713, 594, 871]
+const ROOF: [i32; 16] = [148, 459, 380, 300, 667, 121, 897, 430, 897, 476, 612, 650, 378, 339, 148, 496]
+const ROOF_FRONT: [i32; 12] = [148, 459, 376, 303, 605, 612, 605, 644, 378, 339, 148, 496]
+const ROOF_EAVE: [i32; 8] = [617, 613, 897, 439, 897, 476, 617, 651]
+
 pub fn draw_mark(mut c: canvas.Canvas, x: f64, y: f64, size: f64, layer: MarkLayer = .Whole) {
     c.save()
     c.translate(x, y)
     c.scale(size / 1024.0, size / 1024.0)
-    if layer == .Whole {
-        draw_ground(mut c, size, true)
-        polygon(mut c, corners([202, 755, 441, 222, 613, 222, 1055, 589, 1055, 1050, 510, 1050]), 0x032e24, 0.26)
-        c.restore()
-        c.stroke_rect(101.0, 101.0, 822.0, 822.0, canvas.rgb(PAPER).fade(0.28), if size < 64.0 { 16.0 } else { 6.0 }, 184.0)
-    } else if layer == .Background {
-        draw_ground(mut c, size, false)
-        c.restore()
-    } else {
-        c.translate(128.0, 137.0)
-        c.scale(0.75, 0.75)
+    c.join(.Round)
+    c.cap(.Round)
+    match layer {
+        .Whole => {
+            c.clip_rect(0.0, 0.0, 1024.0, 1024.0, 236.0)
+            draw_lawn(mut c)
+            draw_house(mut c)
+        }
+        .Background => { center_house(mut c); draw_lawn(mut c) }
+        .Foreground => { center_house(mut c); draw_house(mut c) }
+        .Monochrome => { center_house(mut c); draw_silhouette(mut c) }
     }
-    if layer != .Background { draw_house(mut c, layer == .Monochrome) }
     c.restore()
 }
 
-fn draw_ground(mut c: canvas.Canvas, size: f64, rounded: bool) {
-    c.save()
-    if rounded { c.clip_rect(96.0, 96.0, 832.0, 832.0, 188.0) }
-    c.paint_linear(155.0, 100.0, 844.0, 927.0, [canvas.stop(0.0, canvas.rgb(0x269174)), canvas.stop(1.0, canvas.rgb(0x054639))])
-    if size >= 64.0 {
-        for i in 0u64..9 {
-            let at = 96.0 + i.to_f64() * 104.0
-            line(mut c, at, 0.0, at, 1024.0, PAPER, 2.0, 0.065)
-            line(mut c, 0.0, at, 1024.0, at, PAPER, 2.0, 0.065)
-        }
-    }
+fn center_house(mut c: canvas.Canvas) {
+    c.translate(157.0, 175.0)
+    c.scale(0.68, 0.68)
 }
 
-fn draw_house(mut c: canvas.Canvas, plain: bool) {
-    polygon(mut c, corners([202, 404, 435, 222, 666, 404, 666, 756, 516, 756, 516, 476, 435, 415, 353, 476, 353, 756, 202, 756]), if plain { PAPER } else { 0xfffef4 })
-    polygon(mut c, corners([704, 446, 821, 446, 821, 683, 704, 756]), if plain { PAPER } else { 0xace3be })
-    polygon(mut c, corners([493, 222, 613, 222, 835, 404, 714, 404]), if plain { PAPER } else { 0xf6cd87 })
+fn draw_lawn(mut c: canvas.Canvas) {
+    c.paint_radial(450.0, 765.0, 210.0, [canvas.stop(0.0, canvas.rgb(0x3f865b)), canvas.stop(1.0, canvas.rgb(LAWN))])
+}
+
+fn draw_silhouette(mut c: canvas.Canvas) {
+    polygon(mut c, corners([608, 864, 608, 684, 847, 534, 847, 713]), PAPER, 0.5)
+    polygon(mut c, corners(WALL_FRONT), PAPER)
+    polygon(mut c, corners([394, 299, 667, 121, 897, 430, 897, 476, 621, 648, 621, 606]), PAPER, 0.7)
+    polygon(mut c, corners(ROOF_FRONT), PAPER)
+}
+
+fn draw_house(mut c: canvas.Canvas) {
+    polygon(mut c, corners([853, 716, 875, 647, 938, 608, 945, 584, 746, 399, 476, 430, 184, 612, 177, 636, 300, 600]), SHADE, 0.6)
+    line(mut c, 200.0, 746.0, 307.0, 780.0, SHADE, 7.0, 0.7)
+    line(mut c, 307.0, 780.0, 397.0, 727.0, SHADE, 7.0, 0.7)
+    line(mut c, 484.0, 840.0, 595.0, 875.0, SHADE, 7.0, 0.7)
+    line(mut c, 595.0, 875.0, 850.0, 717.0, SHADE, 7.0, 0.7)
+    shaded(mut c, corners([306, 577, 394, 515, 402, 515, 402, 724, 309, 779]), 309.0, 397.0, 0xd8cfa8, 0xf6d79c)
+    shaded(mut c, corners([306, 577, 394, 515, 402, 515, 402, 622]), 309.0, 397.0, 0xdccb9a, 0xd4af63)
+    polygon(mut c, corners([397, 515, 486, 633, 486, 756, 397, 727]), LAMPLIGHT)
+    face(mut c, WALL_SIDE, PLASTER_SIDE)
+    polygon(mut c, corners([596, 590, 596, 654, 623, 708, 853, 564, 853, 440]), 0x80998e)
+    face(mut c, WALL_FRONT, PLASTER)
+    line(mut c, 595.0, 655.0, 595.0, 870.0, 0xf1f5e3, 9.0)
+    line(mut c, 306.0, 584.0, 306.0, 772.0, 0xf1f5e3, 6.0)
+    line(mut c, 200.0, 480.0, 379.0, 357.0, SHADE, 20.0, 0.25)
+    line(mut c, 198.0, 471.0, 379.0, 348.0, SHADE, 8.0, 0.8)
+    line(mut c, 385.0, 358.0, 588.0, 634.0, SHADE, 9.0, 0.25)
+    face(mut c, ROOF, TILES)
+    face(mut c, ROOF_EAVE, 0xc09137)
+    face(mut c, ROOF_FRONT, TILES_FRONT)
+    line(mut c, 149.0, 457.0, 377.0, 301.0, 0xf5b146, 9.0)
+    line(mut c, 380.0, 304.0, 611.0, 612.0, 0xffcc68, 9.0)
+    line(mut c, 612.0, 612.0, 899.0, 433.0, 0xe5a745, 7.0)
+    line(mut c, 611.0, 614.0, 611.0, 652.0, 0xe5a841, 8.0)
+}
+
+fn face(mut c: canvas.Canvas, points: [i32], color: u32) {
+    let tint = canvas.rgb(color)
+    for i in 0..points.len() / 2 { c.line_to(points[i * 2].to_f64(), points[i * 2 + 1].to_f64()) }
+    c.close()
+    c.fill_stroke(tint, tint, 12.0)
+}
+
+fn shaded(mut c: canvas.Canvas, points: [house.Point], left: f64, right: f64, from: u32, to: u32) {
+    c.save()
+    for p in points { c.line_to(p.x, p.y) }
+    c.close()
+    c.clip()
+    c.paint_linear(left, 0.0, right, 0.0, [canvas.stop(0.0, canvas.rgb(from)), canvas.stop(1.0, canvas.rgb(to))])
+    c.restore()
 }
 
 fn corners(values: [i32]) -> Vec<house.Point> {

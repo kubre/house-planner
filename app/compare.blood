@@ -59,7 +59,7 @@ pub fn App.draw_comparison(app: App, mut ui: Ui) -> bool {
     let shelf = app.homes_view.plans.shelf
     ui.fill(house.rect(0.0, 0.0, ui.width, 72.0), BACKGROUND)
     ui.rule(0.0, 71.5, ui.width)
-    drawings.symbols.draw_mark(mut ui.canvas, 24.0, 18.0, 36.0)
+    drawings.symbols.draw_mark(mut ui.canvas, 26.0, 20.0, 32.0)
     ui.words("Compare plans", 72.0, 36.0, Words { size: 21.0, bold: true })
     ui.button(house.rect(ui.width - 456.0, 15.0, 119.0, 42.0), plans_action(.EndCompare), Button { title: shelf.title(), icon: .Some(.File) })
     ui.button(house.rect(ui.width - 325.0, 15.0, 137.0, 42.0), plans_action(.Close), Button { title: "Keep current" })

@@ -66,7 +66,7 @@ fn Command.usage(command: Command) -> str {
 }
 
 fn help_text() -> str {
-    let text = "House Planner without its window. Every command reads and writes a .house file, and the app opens the same file.\n"
+    let text = "House Planner Sim without its window. Every command reads and writes a .house file, and the app opens the same file.\n"
     for command in Command.values() { text.push("\n${command.usage()}\n    ${command.help().detail}.\n") }
     text.push("\nROOM is a name from show, such as kitchen or bedroom-4. SIZE is WIDTHxDEPTH, such as 12x14 or 12'6\"x14.")
     text.push("\nX runs right from the left edge of the lot. Y runs from the back edge toward the front. SIDE is left, right, front or back.")
@@ -154,7 +154,7 @@ fn typed_side(text: str) -> house.Side fails { Refusal } {
 
 fn plan_from(path: str) -> house.Plan needs { std.sys.Fs } fails { Refusal } {
     let text = std.sys.Fs.read_text(path) catch { _ => fail refused("Cannot read $path.") }
-    house.Plan.opened(text) catch { house.Unreadable { line } => fail refused("$path is not a House Planner file, or it is damaged at line $line.") }
+    house.Plan.opened(text) catch { house.Unreadable { line } => fail refused("$path is not a House Planner Sim file, or it is damaged at line $line.") }
 }
 
 fn write_file(path: str, bytes: [u8]) needs { std.sys.Fs } fails { Refusal } {

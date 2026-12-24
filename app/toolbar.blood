@@ -43,7 +43,7 @@ fn Ui.command_bar(mut ui: Ui, draw: (mut Ui) -> ()) {
         if pointer is .Some(at) { bar.pointer = .Some(house.point(at.x - start, at.y)) }
         bar.canvas.save()
         bar.canvas.translate(start, 0.0)
-        drawings.symbols.draw_mark(mut bar.canvas, 8.0, 5.0, 36.0)
+        drawings.symbols.draw_mark(mut bar.canvas, 11.0, 8.0, 30.0)
         draw(mut bar)
         bar.canvas.restore()
         for i in first..bar.targets.len() { bar.targets[i].area.x += start }

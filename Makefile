@@ -6,7 +6,7 @@ BLOOD ?= $(HOME)/.blood/bin/blood
 export BLOOD_CC ?= $(LLVM)/clang
 export BLOOD_NO_RELR = 1
 export BLOOD_WASM_LD ?= $(LLVM)/wasm-ld
-BUNDLE = build/House\ Planner.app/Contents
+BUNDLE = build/House\ Planner\ Sim.app/Contents
 STAGE = build/web/stage
 
 .PHONY: all desktop linux mac run-mac web android shaders
@@ -27,7 +27,7 @@ build/in.kubre.houseplanner.png: build/icons
 	build/icons whole "$@"
 
 desktop: all build/in.kubre.houseplanner.png
-	printf '%s\n' '[Desktop Entry]' 'Type=Application' 'Name=House Planner' \
+	printf '%s\n' '[Desktop Entry]' 'Type=Application' 'Name=House Planner Sim' \
 		'Exec="$(CURDIR)/build/house-planner"' 'Icon=$(CURDIR)/build/in.kubre.houseplanner.png' \
 		'StartupWMClass=in.kubre.houseplanner' 'Categories=Graphics;3DGraphics;Engineering;' > build/in.kubre.houseplanner.desktop
 
@@ -50,8 +50,8 @@ $(BUNDLE)/Resources/HousePlanner.icns: build/icons
 	build/icons mac "$@"
 
 run-mac: mac
-	rsync -rltpc "build/House Planner.app" mac:Documents/house-planner/
-	ssh mac 'set -e; app="$$HOME/Documents/house-planner/House Planner.app"; \
+	rsync -rltpc "build/House Planner Sim.app" mac:Documents/house-planner/
+	ssh mac 'set -e; app="$$HOME/Documents/house-planner/House Planner Sim.app"; \
 		plutil -lint "$$app/Contents/Info.plist"; touch "$$app"; \
 		/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$$app"; \
 		for pid in $$(pgrep -x HousePlanner); do \
@@ -69,15 +69,15 @@ build/web/index.html: $(SOURCES) build/in.kubre.houseplanner.png
 	$(BLOOD) build webpage.main -o build/web/webpage
 	build/web/webpage web build/web/program.wasm build/in.kubre.houseplanner.png $@
 
-android: build/android/HousePlanner.apk
+android: build/android/HousePlannerSim.apk
 
-build/android/HousePlanner.apk: $(SOURCES)
+build/android/HousePlannerSim.apk: $(SOURCES)
 	PATH="$(dir $(BLOOD)):$$PATH" ANDROID_NDK_HOME="$(NDK)" sh phone/package.sh build/android
 
 .PHONY: windows
-windows: build/windows/HousePlanner.exe
+windows: build/windows/HousePlannerSim.exe
 
-build/windows/HousePlanner.exe: $(SOURCES) build/icons
+build/windows/HousePlannerSim.exe: $(SOURCES) build/icons
 	mkdir -p build/windows build/windows-link
 	build/icons windows build/windows-link/HousePlanner.ico
 	install -m 755 window/windows/link.sh build/windows-link/link.sh

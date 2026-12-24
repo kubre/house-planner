@@ -187,8 +187,8 @@ fn Planner.take_event(mut p: Planner, event: window.Event, mut w: window.Window)
     }
     match std.mem.take(mut p.app.opening) {
         .Some(.Photo) => w.open_file("Plan photo", "png,.jpg,.jpeg")
-        .Some(.Plan) => { p.app.trace.choosing = false; w.open_file("House Planner", "house") }
-        .Some(.Rules) => { p.app.trace.choosing = false; w.open_file("House Planner rules", "rules") }
+        .Some(.Plan) => { p.app.trace.choosing = false; w.open_file("House Planner Sim", "house") }
+        .Some(.Rules) => { p.app.trace.choosing = false; w.open_file("House Planner Sim rules", "rules") }
         .None => {}
     }
     p.send_file(mut w)

@@ -7,7 +7,7 @@ pub const VIEW_BOTTOM: f64 = 963.0
 fn paint_footer(mut c: canvas.Canvas, text: str, number: Option<u64>) {
     rule(mut c, 46.0, 989.0, 1454.0, 989.0, EDGE, 1.5)
     write(mut c, text, 46.0, 1021.0, 15.0, MUTED)
-    let mark = if number is .Some(n) { if n < 10 { "House Planner     /     0$n" } else { "House Planner     /     $n" } } else { "House Planner" }
+    let mark = if number is .Some(n) { if n < 10 { "House Planner Sim     /     0$n" } else { "House Planner Sim     /     $n" } } else { "House Planner Sim" }
     write(mut c, mark, 1454.0, 1021.0, 15.0, PINE, true, 0.0, 1.0)
 }
 
@@ -24,7 +24,7 @@ fn land_summary(plan: house.Plan) -> (str, str) {
 
 fn paint_header(mut c: canvas.Canvas, plan: house.Plan, title: str) {
     c.fill_rect(0.0, 0.0, PAGE_WIDTH, PAGE_HEIGHT, canvas.rgb(0xffffff))
-    symbols.draw_mark(mut c, 46.0, 35.0, 44.0)
+    symbols.draw_mark(mut c, 46.0, 37.0, 40.0)
     write(mut c, plan.name, 104.0, 56.0, 28.0, INK, true, 670.0)
     write(mut c, title, 104.0, 88.0, 18.0, MUTED, true)
     let summary = land_summary(plan)
@@ -130,7 +130,7 @@ fn Survey.paint_cover(s: Survey, mut c: canvas.Canvas, view: Option<canvas.Image
         rule(mut c, 46.0, VIEW_HEIGHT, 1454.0, VIEW_HEIGHT, EDGE, 1.5)
     }
     let y = VIEW_HEIGHT + 52.0
-    symbols.draw_mark(mut c, 46.0, y - 24.0, 44.0)
+    symbols.draw_mark(mut c, 46.0, y - 22.0, 40.0)
     write(mut c, s.plan.name, 104.0, y, 30.0, INK, true, 420.0)
     s.paint_facts(mut c, y + 62.0)
     let slot = 894.0 / s.plan.floors.to_f64()

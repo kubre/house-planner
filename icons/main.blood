@@ -2,16 +2,17 @@ namespace icons
 
 const MAC_SIZES: [(str, u64); 10] = [("icp4", 16), ("ic11", 32), ("icp5", 32), ("ic12", 64), ("ic07", 128), ("ic13", 256), ("ic08", 256), ("ic14", 512), ("ic09", 512), ("ic10", 1024)]
 
-fn picture(size: u64, layer: drawings.symbols.MarkLayer) -> Vec<u8> {
+fn picture(size: u64, layer: drawings.symbols.MarkLayer, margin: f64 = 0.0) -> Vec<u8> {
     let c = canvas.Canvas.new(size.to_f64(), size.to_f64())
-    drawings.symbols.draw_mark(mut c, 0.0, 0.0, size.to_f64(), layer)
+    let edge = size.to_f64() * margin
+    drawings.symbols.draw_mark(mut c, edge, edge, size.to_f64() - 2.0 * edge, layer)
     c.painted().png()
 }
 
 fn mac_icon() -> Vec<u8> {
     let body: Vec<u8> = []
     for (name, size) in MAC_SIZES {
-        let image = picture(size, .Whole)
+        let image = picture(size, .Whole, 0.1)
         body.push_bytes(std.bytes.of_str(name))
         body.push_u32_be(image.len().to_u32() + 8)
         body.push_bytes(image)

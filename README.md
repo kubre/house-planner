@@ -1,6 +1,6 @@
-# House Planner
+# House Planner Sim
 
-Type the area of your land and House Planner puts a house on it. You move the walls, furnish the rooms, walk through the result and export drawings you can hand to an architect.
+Type the area of your land and House Planner Sim puts a house on it. You move the walls, furnish the rooms, walk through the result and export drawings you can hand to an architect.
 
 It has building rules for India, 28 US cities and 20 European countries. It warns you when a wall is too close to the plot edge or the house is too tall.
 
@@ -59,7 +59,7 @@ No problems.
 
 When a change is not possible, the answer says why, the exit code is 1 and the file stays as it was. `show` lists the rooms, `check` the problems and `fix` repairs them. `picture` draws a floor, `view` makes a 3D picture and `sheets` writes the PDF or DXF. `house-planner help` lists all 27 commands.
 
-On a Mac the program is `House Planner.app/Contents/MacOS/HousePlanner`. To see the plan in the app, use "Open a plan file" under My plans.
+On a Mac the program is `House Planner Sim.app/Contents/MacOS/HousePlanner`. To see the plan in the app, use "Open a plan file" under My plans.
 
 ## On a phone
 
@@ -80,10 +80,10 @@ You need Blood 0.0.19 in `~/.blood/bin` and Android NDK 29.0.14206865, which sup
 | --- | --- | --- |
 | `make` | `build/house-planner` for Linux on Wayland | |
 | `make linux` | `build/linux` with a `.deb` for Ubuntu 22.04, Debian 12 or later, and an `.rpm` for Fedora | `rpmbuild` |
-| `make windows` | `build/windows/HousePlanner.exe` for 64-bit Windows 10 and 11, one file that needs no installer | Zig 0.16.0 |
+| `make windows` | `build/windows/HousePlannerSim.exe` for 64-bit Windows 10 and 11, one file that needs no installer | Zig 0.16.0 |
 | `make web` | `build/web/index.html` | |
-| `make mac` | `build/House Planner.app` for Apple silicon | Zig 0.16.0 |
-| `make android` | `build/android/HousePlanner.apk` for ARM64, Android 9 or later | JDK 21, SDK platform 35, build tools 35.0.0 |
+| `make mac` | `build/House Planner Sim.app` for Apple silicon | Zig 0.16.0 |
+| `make android` | `build/android/HousePlannerSim.apk` for ARM64, Android 9 or later | JDK 21, SDK platform 35, build tools 35.0.0 |
 
 `sh release.sh` puts the Linux, Windows, Mac and Android versions into `build/release`, with checksums and a signature. It seals the Mac app over `ssh mac`. The Windows program carries no publisher signature, so Windows warns about it on the first start.
 

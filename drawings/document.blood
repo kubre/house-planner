@@ -62,7 +62,7 @@ pub fn Document.show_view(mut d: Document, plan: house.Plan, view: canvas.Image)
 
 pub fn Document.pdf(d: Document) -> Vec<u8> {
     let size = d.paper.size()
-    canvas.pdf(d.pages, d.title, "House Planner", size.width, size.depth)
+    canvas.pdf(d.pages, d.title, "House Planner Sim", size.width, size.depth)
 }
 
 pub fn cad_file(plan: house.Plan) -> str { cad_text(drawing_sheets(plan)) }

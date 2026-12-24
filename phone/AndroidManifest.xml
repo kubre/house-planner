@@ -3,7 +3,7 @@
     android:versionCode="36" android:versionName="4.0">
     <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="35" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
-    <application android:label="House Planner" android:icon="@mipmap/house_planner" android:roundIcon="@mipmap/house_planner"
+    <application android:label="House Planner Sim" android:icon="@mipmap/house_planner" android:roundIcon="@mipmap/house_planner"
         android:allowBackup="false" android:extractNativeLibs="true"
         android:theme="@style/Window">
         <activity android:name="window.WindowActivity" android:exported="true" android:launchMode="singleTask"

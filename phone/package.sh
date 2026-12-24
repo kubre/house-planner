@@ -31,6 +31,6 @@ else
     set -- --ks "$keystore" --ks-pass pass:android
 fi
 apksigner sign "$@" --rotation-min-sdk-version 28 --v1-signing-enabled false --v2-signing-enabled false --v4-signing-enabled false \
-    --out HousePlanner.apk aligned.apk
-apksigner verify --verbose HousePlanner.apk
-zipalign -c -P 16 4 HousePlanner.apk
+    --out HousePlannerSim.apk aligned.apk
+apksigner verify --verbose HousePlannerSim.apk
+zipalign -c -P 16 4 HousePlannerSim.apk
