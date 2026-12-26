@@ -363,7 +363,7 @@ fn Brush.draw_image(mut b: Brush, mut destination: [u32], image: Image, from: Po
     let left = area.left.to_u64()
     let width = area.width().to_u64()
     let direct = image.solid && alpha == 255 && b.mask == 0
-    if (to.x - from.x - image.width.to_f64()).abs() < 0.01 && (to.y - from.y - image.height.to_f64()).abs() < 0.01 {
+    if whole.width().to_u64() == image.width && whole.height().to_u64() == image.height && to.x > from.x && to.y > from.y {
         for row in area.top..area.bottom {
             let start = (row - whole.top).to_u64() * image.width + (area.left - whole.left).to_u64()
             let source = image.pixels[start..start + width]
