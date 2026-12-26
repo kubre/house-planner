@@ -25,7 +25,7 @@ fn App.draw_dock(mut app: App, mut ui: Ui, layout: PhoneLayout, dock: Dock) {
         .Measure => app.measure_dock(mut ui, r)
         .Sheets => app.sheets_dock(mut ui, mut c)
         .Kinds => app.kinds_dock(mut ui, page)
-        .Shape | .Limits => app.settings_dock(mut ui, page, if dock == .Shape { "Land size and shape" } else { "All rules" })
+        .Shape | .Limits => app.settings_dock(mut ui, page, dock == .Limits)
         .Layouts => app.layouts_dock(mut ui, page)
         .Door => app.door_dock(mut ui, page)
         .Balcony => app.phone_page(mut ui, page, PHONE_PAGE, { a, mut u, mut col => a.rooms_page(mut u, mut col) })
@@ -222,8 +222,11 @@ fn App.kinds_dock(mut app: App, mut ui: Ui, r: house.Rect) {
     })
 }
 
-fn App.settings_dock(mut app: App, mut ui: Ui, r: house.Rect, title: str) {
-    ui.phone_heading(house.rect(r.x, r.y, r.w, 38.0), title, phone(.Close))
+fn App.settings_dock(mut app: App, mut ui: Ui, r: house.Rect, limits: bool) {
+    let plot = app.design.plan.plot
+    let title = if !limits { "Shape  ·  ${house.area_text(plot.area, app.design.plan.metric)}" } else if r.w < 308.0 { "Gaps" } else if plot.setback_mode == .Ignore { "Guide lines" } else { "Space to leave" }
+    ui.phone_heading(house.rect(r.x, r.y, r.w, 38.0), title, phone(.Close), if limits { 106.0 } else { 0.0 })
+    if limits { app.unit_switch(mut ui, Column { x: r.x, y: r.y + 5.0, w: r.w - 54.0 }) }
     let body = house.rect(r.x, r.y + 38.0, r.w, r.h - 38.0)
     app.phone_page(mut ui, body, PHONE_PAGE, { a, mut u, mut c => if a.page == .Rules { a.rules_page(mut u, mut c) } else if a.design.plan.plot.is_flat() { a.flat_page(mut u, mut c) } else { a.land_page(mut u, mut c) } })
 }

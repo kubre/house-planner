@@ -135,8 +135,8 @@ fn App.draw_handle(mut app: App, mut ui: Ui, r: house.Rect) {
     app.phone.handle = house.rect(r.x, r.y - 6.0, r.w, 26.0)
 }
 
-fn Ui.phone_heading(mut ui: Ui, r: house.Rect, title: str, close: Action) {
-    ui.words(title, r.x + 16.0, r.mid_y(), Words { size: 18.0, bold: true, fit: r.w - 74.0 })
+fn Ui.phone_heading(mut ui: Ui, r: house.Rect, title: str, close: Action, reserve: f64 = 0.0) {
+    ui.words(title, r.x + 16.0, r.mid_y(), Words { size: 18.0, bold: true, fit: r.w - 74.0 - reserve })
     let button = house.rect(r.right() - 50.0, r.mid_y() - 23.0, 46.0, 46.0)
     if ui.hovers(button) { ui.dot(button.center(), 21.0, CONTROL) }
     ui.icon(.Close, button.center(), INK, 21.0)

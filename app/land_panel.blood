@@ -23,18 +23,22 @@ fn shape_outline(index: u64, middle: house.Point, low: bool) -> Vec<house.Point>
 }
 
 fn Ui.shape_tile(mut ui: Ui, r: house.Rect, index: u64, active: bool) {
-    let hover = ui.hovers(r)
     let low = r.h < 65.0
     ui.plate(r, active)
     let points = shape_outline(index, house.point(r.mid_x(), r.y + (r.h - 20.0) * 0.5), low)
     ui.polygon(points, if active { ACCENT.fade(0.35) } else { MUTED.fade(0.22) })
     ui.polygon_edge(points, if active { ACCENT } else { MUTED }, 1.65)
-    ui.words(LAND_SHAPES[index], r.mid_x(), r.bottom() - (if low { 12.0 } else { 16.0 }), Words { size: 13.0, color: if active { ACCENT } else { INK }, bold: true, align: 0.5 })
+    ui.words(LAND_SHAPES[index], r.mid_x(), r.bottom() - (if low { 12.0 } else { 16.0 }), Words { size: 13.0, color: if active { ACCENT } else { INK }, bold: true, align: 0.5, fit: r.w - 5.0 })
     ui.target(r, .Land(shape_action(index)))
 }
 
-fn Ui.shape_tiles(mut ui: Ui, mut c: Column, plot: house.Plot, height: f64) {
+fn Ui.shape_tiles(mut ui: Ui, mut c: Column, plot: house.Plot, height: f64, single: bool = false) {
     let used = shape_in_use(plot)
+    if single {
+        let row = c.take(height)
+        for i in 0..5u64 { ui.shape_tile(row.cell(i, 5, 4.0), i, i == used) }
+        return
+    }
     let first = c.take(height, 9.0)
     for i in 0..3u64 { ui.shape_tile(first.cell(i, 3, 9.0), i, i == used) }
     let second = c.take(height)
@@ -43,6 +47,10 @@ fn Ui.shape_tiles(mut ui: Ui, mut c: Column, plot: house.Plot, height: f64) {
 
 fn next_corner(plot: house.Plot) -> LandAction {
     if plot.cut.left == plot.cut.front { .Corner { left: !plot.cut.left, front: plot.cut.front } } else { .Corner { left: plot.cut.left, front: !plot.cut.front } }
+}
+
+fn Ui.move_corner(mut ui: Ui, r: house.Rect, plot: house.Plot) {
+    ui.button(r, .Land(next_corner(plot)), Button { title: "Move corner", icon: .Some(.Rotate), look: .Plain, active: true })
 }
 
 fn percent(share: f64) -> str { house.number_text(share * 100.0, 2) }
@@ -63,25 +71,23 @@ fn App.area_choices(app: App, mut ui: Ui, r: house.Rect, amounts: [f64]) {
 pub fn App.flat_page(app: App, mut ui: Ui, mut c: Column) {
     let plan = app.design.plan
     let plot = plan.plot
+    if app.touch { app.shape_controls(mut ui, mut c); ui.divide(mut c, 14.0) }
     ui.title(c, "Apartment size")
     app.unit_switch(mut ui, c)
     c.skip(46.0)
-    app.home_kind_choice(mut ui, mut c, 34.0, 18.0)
+    if !app.touch { app.home_kind_choice(mut ui, mut c, 34.0, 18.0) }
     c.skip(22.0)
     let sizes = c.take(42.0, 8.0)
     app.length_field(mut ui, sizes.cell(0, 3, 8.0), .Width, "Width", plot.width)
     app.length_field(mut ui, sizes.cell(1, 3, 8.0), .Depth, "Depth", plot.depth())
     app.field(mut ui, sizes.cell(2, 3, 8.0), .Area, house.number_text(app.value(.Area), if plan.metric { 1 } else { 0 }), FieldLook { title: "Area", unit: area_unit(plan.metric) })
     app.area_choices(mut ui, c.take(30.0, 16.0), if plan.metric { [40.0, 60.0, 85.0, 110.0] } else { [450.0, 650.0, 900.0, 1200.0] })
-    ui.divide(mut c, 21.0)
-    ui.heading("Shape", c.x, c.y)
-    if plot.shape == .Corner { ui.button(house.rect(c.right() - 143.0, c.y - 15.0, 143.0, 30.0), .Land(next_corner(plot)), Button { title: "Move corner", icon: .Some(.Rotate), look: .Plain, active: true }) }
-    c.skip(21.0)
-    ui.shape_tiles(mut c, plot, 54.0)
-    c.skip(21.0)
-    if plot.shape != .Rectangle {
-        c.skip(18.0)
-        app.notch_fields(mut ui, c.take(38.0, 18.0))
+    if !app.touch {
+        ui.divide(mut c, 21.0)
+        ui.heading("Shape", c.x, c.y)
+        if plot.shape == .Corner { ui.move_corner(house.rect(c.right() - 143.0, c.y - 15.0, 143.0, 30.0), plot) }
+        c.skip(21.0)
+        app.shape_controls(mut ui, mut c)
     }
     ui.divide(mut c, 21.0)
     let order = [house.Side.Back, .Left, .Right, .Front]
@@ -130,38 +136,59 @@ fn App.home_kind_choice(app: App, mut ui: Ui, mut c: Column, height: f64, gap: f
     if app.touch { ui.segments(c.take(height, gap), choices) } else { ui.choices(c.take(height, gap), choices) }
 }
 
-pub fn App.land_page(app: App, mut ui: Ui, mut c: Column) {
+pub fn App.land_page(app: App, mut ui: Ui, mut c: Column, height: f64 = 0.0) {
     let plan = app.design.plan
     let plot = plan.plot
-    let height = app.height - HEADER_HEIGHT
-    let small = height < 690.0
-    ui.title(c, "Your land")
+    let top = c.y
+    let short = !app.touch && height < 520.0
+    let late_presets = !app.touch && height < 424.0
+    if app.touch {
+        app.shape_controls(mut ui, mut c)
+        ui.divide(mut c, 14.0)
+    }
+    ui.title(c, if app.touch { "Dimensions" } else { "Your land" })
     app.unit_switch(mut ui, c)
-    c.skip(44.0)
-    app.home_kind_choice(mut ui, mut c, 34.0, 18.0)
-    c.skip(18.0)
-    let sizes = c.take(42.0, 10.0)
+    c.skip(if short { 40.0 } else { 44.0 })
+    if !app.touch { app.home_kind_choice(mut ui, mut c, 34.0, if short { 16.0 } else { 18.0 }) }
+    c.skip(if short { 16.0 } else { 18.0 })
+    let sizes = c.take(if short { 40.0 } else { 42.0 }, if short { 8.0 } else { 10.0 })
     app.length_field(mut ui, sizes.cell(0, 2, 12.0), .Width, "Width", plot.width)
     app.length_field(mut ui, sizes.cell(1, 2, 12.0), .Depth, "Depth", plot.depth())
-    app.area_field(mut ui, c.take(42.0, 7.0))
-    app.area_choices(mut ui, c.take(30.0, 16.0), plot_areas(plan))
-    ui.divide(mut c, 21.0)
-    ui.heading("Land shape", c.x, c.y)
-    if plot.shape == .Corner {
-        ui.button(house.rect(c.right() - 143.0, c.y - 15.0, 143.0, 30.0), .Land(next_corner(plot)), Button { title: "Move corner", icon: .Some(.Rotate), look: .Plain, active: true })
-    } else {
-        ui.words("Same area", c.right(), c.y, Words { size: 13.0, color: MUTED, align: 1.0 })
-    }
-    c.skip(22.0)
-    ui.shape_tiles(mut c, plot, if height < 748.0 { 54.0 } else { 60.0 })
-    c.skip(if small { 23.0 } else { 27.0 })
-    ui.words("Deeper", c.x, c.y, Words { size: 13.0, color: MUTED, bold: true })
-    ui.words("Wider", c.right(), c.y, Words { size: 13.0, color: MUTED, bold: true, align: 1.0 })
-    if small { ui.proportion_slider(house.rect(c.x + 60.0, c.y - 14.0, c.w - 120.0, 28.0), plot) } else { ui.proportion_slider(house.rect(c.x + 8.0, c.y + 14.0, c.w - 16.0, 28.0), plot) }
-    c.skip(if small { 21.0 } else { 61.0 })
-    if plot.shape != .Rectangle {
-        c.skip(12.0)
-        app.notch_fields(mut ui, c.take(38.0, 12.0))
+    app.area_field(mut ui, c.take(if short { 40.0 } else { 42.0 }, 7.0))
+    if !late_presets { app.area_choices(mut ui, c.take(if short { 28.0 } else { 30.0 }, if short { 12.0 } else { 16.0 }), plot_areas(plan)) }
+    if !app.touch {
+        if height < 381.0 && plot.shape != .Corner {
+            c.skip(7.0)
+        } else {
+            ui.divide(mut c, if short { 18.0 } else { 21.0 })
+            ui.heading("Land shape", c.x, c.y)
+            if plot.shape == .Corner {
+                ui.move_corner(house.rect(c.right() - 143.0, c.y - 15.0, 143.0, 30.0), plot)
+            } else {
+                ui.words("Same area", c.right(), c.y, Words { size: 13.0, color: MUTED, align: 1.0 })
+            }
+            c.skip(22.0)
+        }
+        app.shape_controls(mut ui, mut c, height - (c.y - top))
     }
     app.lot_wall_button(mut ui, c.take(37.0))
+    if late_presets { c.skip(12.0); app.area_choices(mut ui, c.take(30.0), plot_areas(plan)) }
+}
+
+fn App.shape_controls(app: App, mut ui: Ui, mut c: Column, space: f64 = 0.0) {
+    let plot = app.design.plan.plot
+    ui.shape_tiles(mut c, plot, if space < 215.0 { 54.0 } else { 60.0 }, !app.touch && !plot.is_flat() && space < 202.0)
+    if plot.is_flat() { c.skip(21.0) } else {
+        let small = space < 260.0
+        c.skip(if small { 23.0 } else { 27.0 })
+        ui.words("Deeper", c.x, c.y, Words { size: 13.0, color: MUTED, bold: true })
+        ui.words("Wider", c.right(), c.y, Words { size: 13.0, color: MUTED, bold: true, align: 1.0 })
+        if small { ui.proportion_slider(house.rect(c.x + 60.0, c.y - 14.0, c.w - 120.0, 28.0), plot) } else { ui.proportion_slider(house.rect(c.x + 8.0, c.y + 14.0, c.w - 16.0, 28.0), plot) }
+        c.skip(if small { 21.0 } else { 61.0 })
+    }
+    if app.touch && plot.shape == .Corner { ui.move_corner(c.take(40.0, 10.0), plot) }
+    if plot.shape != .Rectangle {
+        c.skip(16.0)
+        app.notch_fields(mut ui, c.take(38.0, 12.0))
+    }
 }

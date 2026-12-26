@@ -1,9 +1,9 @@
 namespace app
 
-fn App.draw_page(app: App, mut ui: Ui, mut c: Column) {
+fn App.draw_page(app: App, mut ui: Ui, mut c: Column, height: f64) {
     match app.page {
         .Land | .Rules if house.DEMO => {}
-        .Land => if app.design.plan.plot.is_flat() { app.flat_page(mut ui, mut c) } else { app.land_page(mut ui, mut c) }
+        .Land => if app.design.plan.plot.is_flat() { app.flat_page(mut ui, mut c) } else { app.land_page(mut ui, mut c, height) }
         .Rules => app.rules_page(mut ui, mut c)
         .Rooms => app.rooms_page(mut ui, mut c)
     }
@@ -114,7 +114,8 @@ pub fn App.draw_panel(mut app: App, mut ui: Ui, r: house.Rect) {
     let footer = app.footer()
     let bottom = r.bottom() - footer.height(app.fits_itself())
     let page = app.begin_scroll(mut ui, house.rect(r.x + 1.0, r.y + 2.0, r.w - 2.0, bottom - r.y - 2.0))
-    app.draw_page(mut ui, mut page.column)
+    let height = bottom - page.column.y - app.scroll
+    app.draw_page(mut ui, mut page.column, height)
     app.end_scroll(mut ui, page)
     app.draw_footer(mut ui, house.rect(r.x, bottom, r.w, r.bottom() - bottom), footer)
 }

@@ -171,15 +171,10 @@ fn App.rules_button_title(app: App) -> str {
     if rules.has_rules(app.design.plan.plot) || app.used_template() is .Some(_) { "Rules: ${app.rules_title()}" } else { "Use the rules of your city" }
 }
 
-pub fn App.rules_page(app: App, mut ui: Ui, mut c: Column) {
+fn App.rule_settings(app: App, mut ui: Ui, mut c: Column, ruled: bool) {
     let plot = app.design.plan.plot
-    let free = plot.setback_mode == .Ignore
     let placed = rules.Place.with_code(plot.place) is .Some(_)
-    let ruled = rules.has_rules(plot)
     let empty = !placed && plot.enforces() && !plot.has_setbacks() && !plot.limits.any()
-    ui.title(c, "Building rules")
-    app.unit_switch(mut ui, c)
-    c.skip(40.0)
     ui.place_button(c.take(42.0, 10.0), app.rules_button_title())
     if ruled {
         app.house_form_rows(mut ui, mut c)
@@ -196,8 +191,20 @@ pub fn App.rules_page(app: App, mut ui: Ui, mut c: Column) {
         ui.words(rules.setback_mode_text(plot.setback_mode), c.x, c.y, Words { size: 12.5, color: MUTED, fit: c.w })
         c.skip(25.0)
     }
-    ui.words(if free { "Guide lines" } else { "Space to leave" }, c.x, c.y + 8.0, Words { bold: true })
-    c.skip(25.0)
+}
+
+pub fn App.rules_page(app: App, mut ui: Ui, mut c: Column) {
+    let plot = app.design.plan.plot
+    let free = plot.setback_mode == .Ignore
+    let ruled = rules.has_rules(plot)
+    if !app.touch {
+        ui.title(c, "Building rules")
+        app.unit_switch(mut ui, c)
+        c.skip(40.0)
+        app.rule_settings(mut ui, mut c, ruled)
+        ui.words(if free { "Guide lines" } else { "Space to leave" }, c.x, c.y + 8.0, Words { bold: true })
+        c.skip(25.0)
+    }
     let outside = ruled && rules.place_rules(app.design.plan).outside
     for side in EDGE_ORDER { app.gap_row(mut ui, mut c, side, ruled, outside) }
     c.skip(13.0)
@@ -205,6 +212,7 @@ pub fn App.rules_page(app: App, mut ui: Ui, mut c: Column) {
         ui.check(c.x, c.y, c.w, "Same on all sides", app.preferences.equal_gaps, .Toggle(.EqualGaps))
         c.skip(30.0)
     }
+    if app.touch { app.rule_settings(mut ui, mut c, ruled) }
     if free { return }
     ui.divide(mut c, 14.0)
     if ruled { return app.place_checks(mut ui, mut c) }

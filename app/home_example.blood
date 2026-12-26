@@ -19,7 +19,7 @@ fn App.prepare_example(mut app: App) {
 
 fn App.example_height(app: App) -> f64 {
     let height = app.height - PANEL_TOP - PANE_GAP
-    house.limit(height - (if height < 650.0 { 402.0 } else { 505.0 }), 126.0, 261.0)
+    house.limit(height - 535.0, house.limit(height - 360.0, 104.0, 126.0), 261.0)
 }
 
 fn App.example_tile(app: App) -> house.Rect {
@@ -27,7 +27,10 @@ fn App.example_tile(app: App) -> house.Rect {
     house.rect(PANE_GAP + 14.0, app.height - PANE_GAP - height + 8.0, app.side_pane().w - 28.0, height - 67.0)
 }
 
-fn example_picture(tile: house.Rect) -> house.Rect { house.rect(tile.x + 2.0, tile.y + 1.0, tile.w * (if tile.h < 88.0 { 0.36 } else { 0.44 }), tile.h - 2.0) }
+fn example_picture(tile: house.Rect) -> house.Rect {
+    let width = tile.w * (if tile.h < 88.0 { 0.36 } else { 0.44 })
+    house.rect(tile.x + 2.0, tile.y + 1.0, width.min(tile.h * 1.6), tile.h - 2.0)
+}
 
 fn App.draw_example(app: App, mut ui: Ui) {
     let r = app.example_tile()
@@ -52,5 +55,5 @@ fn App.draw_example(app: App, mut ui: Ui) {
         ui.words("See what fits this land", r.mid_x(), r.mid_y() + 12.0, Words { size: 13.0, color: ACCENT, align: 0.5, fit: r.w - 10.0 })
         ui.target(r, .Open(.Ideas))
     }
-    ui.pair(house.rect(r.x, app.height - PANE_GAP - 52.0, r.w, 38.0), .ShowPage(.Rules), Button { title: "Rules", icon: .Some(.Margin) }, .Open(.Ideas), Button { title: "House ideas", icon: .Some(.Home), look: .Solid })
+    ui.pair(house.rect(r.x, app.height - PANE_GAP - 52.0, r.w, 38.0), .Open(.Places), Button { title: "Choose city", icon: .Some(.Land) }, .Open(.Ideas), Button { title: "House ideas", icon: .Some(.Home), look: .Solid })
 }

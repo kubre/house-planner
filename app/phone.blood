@@ -93,6 +93,7 @@ fn Dock.height(dock: Dock, room: f64) -> f64 {
         .Sheets => 122.0
         .Measure => 148.0
         .Land | .Rooms | .Command | .Edge => PHONE_DOCK
+        .Shape | .Limits => (room * 0.47).max(COMPACT_LAND_HEIGHT)
         .Room => 272.0
         .Kinds | .Balcony | .Door | .Roof => 306.0
         .Design | .Idea | .Site => room * 0.52
