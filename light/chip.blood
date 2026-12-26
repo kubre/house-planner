@@ -582,6 +582,7 @@ fn Renderer.uses_chip(mut r: Renderer) -> bool needs { Graphics } {
     r.held = if r.live { 0 } else { r.pass }
     r.fit_limits()
     r.chip.metered = r.developed
+    r.crisp = false
     r.pace = 0.0
     r.step = std.num.clamp(((FIRST_PIXELS / (r.view.width * r.view.height).to_f32()).sqrt() * FULL_STEP.to_f32()).to_u64(), 1, FULL_STEP)
     r.chip.took = 0.0
