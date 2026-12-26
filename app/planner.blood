@@ -224,7 +224,7 @@ fn Planner.take_event(mut p: Planner, event: window.Event, mut w: window.Window)
     p.due = p.app.next_change()
     p.wake(mut w)
     let pointing = event is .PointerMoved { .. } || (event is .Touched { phase: .Move, .. } && p.app.phone.fingers.len() == 1)
-    if pointing && p.app.is_looking_around() { return }
+    if pointing && (p.app.is_looking_around() || p.app.phone.grasp == .Waiting) { return }
     if event is .Touched { phase: .Move, .. } && p.app.walk_view.moving { return }
     if p.app.screen is .Walk && !p.app.walk_view.moving && starts_walk(event) && p.app.start_steering() { return }
     if event is .PointerPressed { .. } | .Touched { phase: .Down | .Move, .. } && p.app.waits_to_turn() && p.app.light_picture.shown.image.width > 0 { return }
@@ -379,7 +379,7 @@ pub fn Planner.present(mut p: Planner, mut pixels: [u32], frame: window.Frame, m
         w.redraw()
         return changed
     }
-    if p.pointed.target != p.app.hovering {
+    if !p.app.touch && p.pointed.target != p.app.hovering {
         p.app.prepare()
         w.redraw()
     }
