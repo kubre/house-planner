@@ -66,7 +66,7 @@ pub fn App.flat_page(app: App, mut ui: Ui, mut c: Column) {
     ui.title(c, "Apartment size")
     app.unit_switch(mut ui, c)
     c.skip(46.0)
-    app.home_kind_choice(mut ui, mut c, 34.0)
+    app.home_kind_choice(mut ui, mut c, 34.0, 18.0)
     c.skip(22.0)
     let sizes = c.take(42.0, 8.0)
     app.length_field(mut ui, sizes.cell(0, 3, 8.0), .Width, "Width", plot.width)
@@ -120,14 +120,14 @@ fn plot_areas(plan: house.Plan) -> [f64; 4] {
     else if plan.metric { [300.0, 450.0, 600.0, 800.0] } else { [3000.0, 5000.0, 7500.0, 10000.0] }
 }
 
-fn App.home_kind_choice(app: App, mut ui: Ui, mut c: Column, height: f64) {
+fn App.home_kind_choice(app: App, mut ui: Ui, mut c: Column, height: f64, gap: f64) {
     if !app.design.plan.spaces.is_empty() || app.idea is .Some(_) { return }
     let flat = app.design.plan.plot.is_flat()
     let choices: Vec<Choice> = [
         Choice { title: "House", action: if flat { plans_action(.NewPlan) } else { .ShowPage(.Land) }, active: !flat }
         Choice { title: "Apartment", action: if flat { .ShowPage(.Land) } else { plans_action(.NewFlat) }, active: flat }
     ]
-    if app.touch { ui.segments(c.take(height, 8.0), choices) } else { ui.choices(c.take(height, 18.0), choices) }
+    if app.touch { ui.segments(c.take(height, gap), choices) } else { ui.choices(c.take(height, gap), choices) }
 }
 
 pub fn App.land_page(app: App, mut ui: Ui, mut c: Column) {
@@ -138,7 +138,7 @@ pub fn App.land_page(app: App, mut ui: Ui, mut c: Column) {
     ui.title(c, "Your land")
     app.unit_switch(mut ui, c)
     c.skip(44.0)
-    app.home_kind_choice(mut ui, mut c, 34.0)
+    app.home_kind_choice(mut ui, mut c, 34.0, 18.0)
     c.skip(18.0)
     let sizes = c.take(42.0, 10.0)
     app.length_field(mut ui, sizes.cell(0, 2, 12.0), .Width, "Width", plot.width)

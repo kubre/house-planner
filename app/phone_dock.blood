@@ -8,7 +8,15 @@ fn App.draw_dock(mut app: App, mut ui: Ui, layout: PhoneLayout, dock: Dock) {
     let page = house.rect(r.x, r.y + (if lifts { 20.0 } else { 4.0 }), r.w, r.h - (if lifts { 20.0 } else { 4.0 }))
     match dock {
         .Land | .Shape | .Limits | .Edge | .Site | .Measure | .Sheets if house.DEMO => {}
-        .Land => app.land_dock(mut ui, mut c)
+        .Land => {
+            let short = r.h < app.land_dock_height()
+            if short && r.h < COMPACT_LAND_HEIGHT {
+                app.phone_page(mut ui, r, r.w, { a, mut u, mut page => a.land_dock(mut u, mut page, true) })
+            } else {
+                if short { c.y = r.y + 4.0 }
+                app.land_dock(mut ui, mut c, short)
+            }
+        }
         .Edge => app.edge_dock(mut ui, mut c)
         .Rooms => app.rooms_dock(mut ui, mut c)
         .Room => app.room_dock(mut ui, page)
@@ -53,36 +61,45 @@ fn App.land_dock_height(app: App) -> f64 {
     if plot.is_flat() { PHONE_DOCK + choice } else if app.page != .Rules { 242.0 + choice } else if rules.house_forms(plot).is_empty() { 232.0 } else { 284.0 }
 }
 
-fn App.land_dock(app: App, mut ui: Ui, mut c: Column) {
+fn App.land_dock(app: App, mut ui: Ui, mut c: Column, short: bool) {
     let plan = app.design.plan
     let plot = plan.plot
     let metric = plan.metric
     let step = if metric { house.mm(500.0) } else { 1.0 }
     let flat = plot.is_flat()
     let ruling = app.page == .Rules
+    let gap: f64 = if short { 3.0 } else { 8.0 }
+    let height = if short { TOUCH } else { 48.0 }
     if !flat {
-        ui.segments(c.take(44.0, 10.0), [
+        ui.segments(c.take(TOUCH, if short { gap } else { 10.0 }), [
             Choice { title: "Size", action: .ShowPage(.Land), active: !ruling }
             Choice { title: "Rules", action: .ShowPage(.Rules), active: ruling }
             Choice { title: "Roads", action: .Open(.Site) }
         ])
     }
     if ruling {
-        ui.place_button(c.take(48.0, 8.0), app.rules_title())
+        ui.place_button(c.take(height, gap), app.rules_title())
         let forms = rules.house_forms(plot)
-        if !forms.is_empty() { ui.segments(c.take(44.0, 8.0), [Choice { title: rules.house_form_name(form), action: .Land(.Form(form)), active: plot.form == form } for form in forms]) }
-        ui.segments(c.take(44.0, 8.0), [Choice { title: mode_name(mode), action: .Land(.Mode(mode)), active: plot.setback_mode == mode } for mode in house.SetbackMode.values()])
-        return ui.phone_button(c.take(46.0), phone(.Open(.Limits)), Button { title: "Gaps, height and all rules", icon: .Some(.Margin) })
+        if !forms.is_empty() {
+            let narrow = forms.len() == 4 && c.w < 290.0
+            ui.segments(c.take(TOUCH, gap), [Choice { title: phone_form_name(form, narrow), action: .Land(.Form(form)), active: plot.form == form } for form in forms])
+        }
+        ui.segments(c.take(TOUCH, gap), [Choice { title: mode_name(mode), action: .Land(.Mode(mode)), active: plot.setback_mode == mode } for mode in house.SetbackMode.values()])
+        return ui.phone_button(c.take(height), phone(.Open(.Limits)), Button { title: "Gaps, height and all rules", icon: .Some(.Margin) })
     }
-    if !flat { ui.place_button(c.take(48.0, 8.0), app.rules_button_title()) }
-    app.home_kind_choice(mut ui, mut c, 40.0)
-    let sizes = c.take(52.0, 8.0)
+    if !flat { ui.place_button(c.take(height, gap), app.rules_button_title()) }
+    app.home_kind_choice(mut ui, mut c, if short { TOUCH } else { 40.0 }, gap)
+    let sizes = c.take(if short { TOUCH } else { 52.0 }, gap)
     ui.phone_stepper(sizes.cell(0, 2, 8.0), "Width", house.short_length(plot.width, metric), .Width, .Land(.Width((plot.width - step).max(3.0))), .Land(.Width(plot.width + step)))
     ui.phone_stepper(sizes.cell(1, 2, 8.0), "Depth", house.short_length(plot.depth(), metric), .Depth, .Land(.Depth((plot.depth() - step).max(3.0))), .Land(.Depth(plot.depth() + step)))
-    let row = c.take(48.0, 8.0)
+    let row = c.take(height, gap)
     ui.phone_button(row.cell(0, 2, 8.0), .Type(.Area), Button { title: "Area  ${exact_area(plot.area, metric, 0)}" })
     ui.phone_button(row.cell(1, 2, 8.0), phone(.Open(.Shape)), Button { title: if flat { "Shape, sides" } else { "Shape" }, icon: .Some(.Plot) })
-    if flat { ui.words("Drag an edge of the apartment to change its size.", c.x + c.w * 0.5, c.y + 16.0, Words { size: 13.5, color: MUTED, align: 0.5, fit: c.w }) }
+    if flat { ui.words("Drag an edge of the apartment to change its size.", c.x + c.w * 0.5, c.y + 16.0, Words { size: 13.5, color: MUTED, align: 0.5, fit: c.w }); c.skip(32.0) }
+}
+
+fn phone_form_name(form: house.HouseForm, narrow: bool) -> str {
+    match form { .SemiDetached if narrow => "Semi", .RowHouse if narrow => "Row", _ => rules.house_form_name(form) }
 }
 
 fn App.edge_dock(app: App, mut ui: Ui, mut c: Column) {

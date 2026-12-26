@@ -8,6 +8,7 @@ const PHONE_DOCK: f64 = 184.0
 const PHONE_PAGE: f64 = 292.0
 const PHONE_KEYPAD: f64 = 338.0
 const TOUCH: f64 = 44.0
+const COMPACT_LAND_HEIGHT: f64 = 240.0
 const PHONE_PICTURE_PIXELS: u64 = 600_000
 const PHONE_PICTURE_PASSES: u64 = 48
 
@@ -132,7 +133,9 @@ pub fn App.phone_layout(app: App) -> PhoneLayout {
     }
     let foot = if tabbed { PHONE_TABS } else { 0.0 }
     let room = safe.h - PHONE_HEADER - foot
-    let height = if app.is_panel_raised() { room * 0.72 } else { (if dock == .Land { app.land_dock_height() } else { dock.height(room) }).min(room * 0.56) }
+    let height = if app.is_panel_raised() { room * 0.72 }
+        else if dock == .Land { app.land_dock_height().min((room * 0.56).max(COMPACT_LAND_HEIGHT).min(room * 0.64)) }
+        else { dock.height(room).min(room * 0.56) }
     let plan = house.rect(safe.x, safe.y + PHONE_HEADER, safe.w, room - height)
     PhoneLayout {
         wide: false

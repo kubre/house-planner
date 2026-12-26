@@ -84,7 +84,8 @@ pub fn Ui.phone_tiles(mut ui: Ui, r: house.Rect, tiles: Vec<PhoneTile>) {
 
 pub fn Ui.segments(mut ui: Ui, r: house.Rect, options: Vec<Choice>) {
     ui.fill(r, CONTROL, rounding(r))
-    let cells = ui.choice_cells(r, options, 14.0, 0.0)
+    let equal = r.w < options.len().to_f64() * (TOUCH + 16.0)
+    let cells = if equal { [r.cell(i, options.len(), 0.0) for i in 0..options.len()] } else { ui.choice_cells(r, options, 14.0, 0.0) }
     for i in 0..options.len() {
         let option = options[i]
         let cell = cells[i]
@@ -106,8 +107,8 @@ pub fn Ui.phone_stepper(mut ui: Ui, r: house.Rect, title: str, shown: str, field
     let key = (r.w * 0.26).min(48.0)
     let middle = house.rect(r.x + key, r.y, r.w - key * 2.0, r.h)
     if ui.hovers(middle) { ui.fill(middle, HOVER) }
-    ui.words(title, middle.mid_x(), middle.y + 13.0, Words { size: 12.0, color: MUTED, bold: true, align: 0.5, fit: middle.w })
-    ui.words(shown, middle.mid_x(), middle.bottom() - 17.0, Words { size: 15.5, color: ACCENT, bold: true, align: 0.5, fit: middle.w })
+    ui.words(title, middle.mid_x(), middle.mid_y() - 9.0, Words { size: 12.0, color: MUTED, bold: true, align: 0.5, fit: middle.w })
+    ui.words(shown, middle.mid_x(), middle.mid_y() + 9.0, Words { size: 15.5, color: ACCENT, bold: true, align: 0.5, fit: middle.w })
     ui.target(middle, .Type(field))
     ui.step_key(house.rect(r.x, r.y, key, r.h), .Minus, less)
     ui.step_key(house.rect(r.right() - key, r.y, key, r.h), .Add, more)
