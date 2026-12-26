@@ -176,6 +176,8 @@ pub fn Planner.receive(mut p: Planner, event: window.Event, mut w: window.Window
     if p.app.scaled(event) is .Some(scaled) { p.take_event(scaled, mut w) } else { p.take_event(event, mut w) }
 }
 
+fn starts_walk(event: window.Event) -> bool { event is .KeyPressed { command: false, repeat: false, .. } | .Touched { phase: .Down | .Move, .. } }
+
 fn Planner.take_event(mut p: Planner, event: window.Event, mut w: window.Window) needs { window.Storage, std.sys.Clock, std.tasks.Tasks } {
     p.app.time = w.time
     if event is .Timer && !(p.due is .Some(at) && at <= w.time) {
@@ -222,7 +224,10 @@ fn Planner.take_event(mut p: Planner, event: window.Event, mut w: window.Window)
     p.due = p.app.next_change()
     p.wake(mut w)
     let pointing = event is .PointerMoved { .. } || (event is .Touched { phase: .Move, .. } && p.app.phone.fingers.len() == 1)
-    if !(pointing && p.app.is_looking_around()) { w.redraw() }
+    if pointing && p.app.is_looking_around() { return }
+    if event is .PointerPressed { .. } && p.app.waits_to_turn() && p.app.light_picture.shown.image.width > 0 { return }
+    if p.app.screen is .Walk && !p.app.walk_view.moving && starts_walk(event) && p.app.start_steering() && !p.app.touch { return }
+    w.redraw()
 }
 
 fn Planner.wake(p: Planner, mut w: window.Window) {
@@ -260,7 +265,10 @@ fn Planner.develop_current(mut p: Planner, event: window.Event, mut w: window.Wi
         if p.app.walk_view.moving { w.redraw() }
         return
     }
-    if !(event is .Timer) { return w.wake_after(0.0) }
+    if !(event is .Timer) {
+        if (p.app.walk_view.moving && starts_walk(event)) || (p.app.is_looking_around() && !p.app.waits_to_turn()) { p.app.light_picture.begin() }
+        return w.wake_after(0.0)
+    }
     if !p.app.walk_view.moving && p.app.waits_to_turn() && view is .Some(visible) && p.app.light_picture.is_ready(visible) { return }
     if !p.app.samples.is_done() && (finished || p.app.screen is .Plans || p.app.light_picture.part >= FIRST_SAMPLE_PART) {
         if p.app.samples.advance(PICTURE_TURN) { w.redraw() }
@@ -272,6 +280,7 @@ fn Planner.develop_current(mut p: Planner, event: window.Event, mut w: window.Wi
     let budget = if p.app.touch && (p.app.walk_view.moving || p.app.is_looking_around()) { TOUCH_PICTURE_TURN } else { PICTURE_TURN }
     let progress = p.app.light_picture.advance(budget, w.time)
     if progress.fresh || p.app.light_picture.late != was_late { w.redraw() }
+    if progress.fresh && p.app.walk_view.moving { p.app.light_picture.renderer.begin_early() }
     if !progress.done || !p.app.samples.is_done() { w.wake_after(progress.pause.to_f64() / 1000.0) }
 }
 

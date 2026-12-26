@@ -119,9 +119,7 @@ fn Renderer.direct(mut r: Renderer, now: u64) {
     let quick = r.quick && r.limits.live > 0.0
     if r.crew.sent != .Some(r.view) || r.crew.moved {
         if r.crew.live && r.crew.passed == 0 { return }
-        r.changed = now
-        r.renewed = false
-        r.held = 0
+        r.reset_refinement(now)
         r.crew.send_look(r.view, r.limits, quick, r.moving_size(), now)
     } else if r.crew.live && r.crew.passed > 0 && now >= r.changed + QUIET || r.takes_quality(r.crew.passed, r.crew.live) { r.crew.send_look(r.view, r.limits, false, 1.0, now) }
 }

@@ -1,6 +1,7 @@
 namespace app
 
 const SWITCH_REACH: f64 = 0.32
+const FIRST_STEP_TIME: f64 = 0.016
 
 @derive(Copy, Eq)
 pub enum WalkAction { Person, Viewpoint, Map, Restart, Floor(i32), EditRoom, Exit }
@@ -87,17 +88,25 @@ fn App.change_walk(mut app: App, change: (mut model.Walk, house.Plan) -> Option<
 
 fn App.walk_for(mut app: App, seconds: f64, steer: model.Steer) -> bool {
     let .Some(walk) = std.mem.take(mut app.walk_view.walk) else { return false }
+    if steer.forward != 0.0 || steer.across != 0.0 { app.walk_view.walked = true }
     let moving = walk.advance(app.design.plan, seconds, steer)
     app.walk_view.walk = .Some(walk)
     moving
 }
 
-fn App.keep_walking(mut app: App) {
-    let elapsed = if app.walk_view.moving { house.limit(app.time - app.walk_view.time, 0.001, 0.25) } else { 0.016 }
-    app.walk_view.time = app.time
+fn App.start_steering(mut app: App) -> bool {
     let steer = app.steer()
-    app.walk_view.moving = app.walk_for(elapsed, steer)
-    if steer.forward != 0.0 || steer.across != 0.0 { app.walk_view.walked = true }
+    if steer.forward == 0.0 && steer.across == 0.0 && steer.turn == 0.0 { return false }
+    app.walk_view.moving = app.walk_for(FIRST_STEP_TIME, steer)
+    app.walk_view.time = app.time + FIRST_STEP_TIME
+    app.walk_view.moving
+}
+
+fn App.keep_walking(mut app: App) {
+    if app.walk_view.moving && app.time <= app.walk_view.time { return }
+    let elapsed = if app.walk_view.moving { (app.time - app.walk_view.time).min(0.25) } else { FIRST_STEP_TIME }
+    app.walk_view.time = app.time
+    app.walk_view.moving = app.walk_for(elapsed, app.steer())
 }
 
 fn App.edit_walked_room(mut app: App) needs { window.Storage, std.sys.Clock } {
