@@ -18,7 +18,14 @@ fn setback_shortfall(plot: house.Plot, metric: bool) -> Option<str> {
 }
 
 pub fn plot_refusal(plan: house.Plan, plot: house.Plot) -> Refusal {
-    if !plot.is_usable() { return refused(if plot.area < plan.plot.area { "That is too small for a lot." } else { "That is too big for a lot." }) }
+    if !plot.is_usable() {
+        if plot.cut.width < house.MIN_CUT || plot.cut.width > house.MAX_CUT || plot.cut.depth < house.MIN_CUT || plot.cut.depth > house.MAX_CUT { return refused("Enter a cut from 5% to 80%.") }
+        if plot.width < house.MIN_PLOT_SIDE || plot.depth() < house.MIN_PLOT_SIDE { return refused("Width and depth must each be at least ${house.length_text(house.MIN_PLOT_SIDE, plan.metric, 4)}.") }
+        if plot.width > house.MAX_PLOT_SIDE || plot.depth() > house.MAX_PLOT_SIDE { return refused("Width and depth can each be up to ${house.length_text(house.MAX_PLOT_SIDE, plan.metric)}.") }
+        let area = if plot.area < house.MIN_PLOT_AREA { house.MIN_PLOT_AREA } else { house.MAX_PLOT_AREA }
+        let bound = if area == house.MIN_PLOT_AREA { "at least" } else { "at most" }
+        return refused("The area must be $bound ${house.number_text(area * plan.unit() * plan.unit(), 6)} ${area_unit(plan.metric)}.")
+    }
     if setback_shortfall(plot, plan.metric) is .Some(text) { return refused(text) }
     if plan.plot.same_geometry(plot) {
         let changed = plan.clone()

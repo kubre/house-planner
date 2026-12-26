@@ -96,20 +96,20 @@ fn Reader.measure(mut r: Reader) -> Option<f64> {
     if divisor < 1.0 { .None } else { .Some(first + top / divisor) }
 }
 
-pub fn parse_length(text: str, metric: bool) -> Option<f64> {
+pub fn parse_length(text: str, metric: bool, millimetres: bool = false) -> Option<f64> {
     let r = Reader { text: std.text.lower(text) }
     r.skip_spaces()
     let value = r.measure()?
-    let feet = if r.done() { if metric { value / METRES_PER_FOOT } else { value } }
+    let feet = if r.done() { if millimetres { mm(value) } else if metric { value / METRES_PER_FOOT } else { value } }
         else if r.take("mm") { mm(value) }
         else if r.take("cm") { mm(value * 10.0) }
         else if r.take("m") { value / METRES_PER_FOOT }
-        else if r.take_any(["\"", "″", "in"]) { value / 12.0 }
-        else if r.take_any(["'", "′", "ft"]) {
+        else if r.take_any(["\"", "″", "inches", "inch", "in"]) { value / 12.0 }
+        else if r.take_any(["'", "′", "ft", "feet", "foot"]) {
             if r.done() { value } else {
                 let inches = r.measure()?
                 if inches >= 12.0 || value != value.floor() { return .None }
-                if !r.done() && !r.take_any(["\"", "″", "in"]) { return .None }
+                if !r.done() && !r.take_any(["\"", "″", "inches", "inch", "in"]) { return .None }
                 value + inches / 12.0
             }
         } else { return .None }

@@ -13,6 +13,7 @@ pub struct Moment {
     pub plan: house.Plan
     pub floor: i32
     pub page: Option<Page> = .None
+    dimensions: [Option<Dimension>; 2] = [.None, .None]
 }
 
 pub struct Design {
@@ -24,7 +25,7 @@ pub struct Design {
     pub focus_room: Option<i32> = .None
     pub past: Vec<Moment> = []
     pub future: Vec<Moment> = []
-    pub dimensions: Vec<Dimension> = []
+    dimensions: [Option<Dimension>; 2] = [.None, .None]
 }
 
 @derive(Copy, Eq)

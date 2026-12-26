@@ -5,6 +5,8 @@ const RULES_BROKEN: str = "This house breaks a rule, so the app will only warn f
 
 pub fn Design.remember(mut d: Design, move before: Moment) {
     if d.past.len() == HISTORY_LIMIT { let _ = d.past.remove(0) catch { _ => Moment { plan: house.Plan {}, floor: 0 } } }
+    before.dimensions = d.dimensions
+    if before.page is .Some(_) { d.dimensions = [.None, .None] }
     d.past.push(before)
     d.future = []
 }
@@ -27,7 +29,8 @@ pub fn Design.recall(mut d: Design, page: Page, redo: bool) -> Option<Page> {
         if !kept || moment.page is .Some(_) { d.selected = .None }
     }
     let turned = moment.page is .Some(_)
-    let shown = Moment { plan: std.mem.replace(mut d.plan, moment.plan), floor: d.floor, page: if turned { .Some(page) } else { .None } }
+    let shown = Moment { plan: std.mem.replace(mut d.plan, moment.plan), floor: d.floor, page: if turned { .Some(page) } else { .None }, dimensions: d.dimensions }
+    d.dimensions = moment.dimensions
     if redo { d.past.push(shown) } else { d.future.push(shown) }
     if turned {
         d.floor = moment.floor

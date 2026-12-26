@@ -99,7 +99,7 @@ pub struct FieldLook {
     pub tip: str = ""
 }
 
-fn holds_unit(text: str) -> bool { std.bytes.of_str(text).any({ byte => !(byte >= '0' && byte <= '9') && byte != '.' && byte != ' ' }) }
+fn holds_unit(text: str) -> bool { std.bytes.of_str(text).any({ byte => !std.text.is_ascii_digit(byte) && byte != '.' && byte != ',' && byte != ' ' }) }
 
 @derive(Copy)
 struct TextLine {
@@ -138,7 +138,7 @@ fn Ui.edit_text(mut ui: Ui, r: house.Rect, entry: Entry, room: f64, size: f64) {
 
 pub fn App.field(app: App, mut ui: Ui, r: house.Rect, field: Field, shown: str, look: FieldLook = FieldLook {}) {
     if look.title != "" { ui.words(look.title, r.x, r.y - 15.0, Words { size: 12.5, color: MUTED, bold: true }) }
-    let unit = if app.entry is .Some(entry) && entry.field == field && field.takes_length() && holds_unit(entry.text) { "" } else { look.unit.clone() }
+    let unit = if app.entry is .Some(entry) && entry.field == field && holds_unit(entry.text) { "" } else { look.unit.clone() }
     let room = r.w - 23.0 - (if unit == "" { 0.0 } else { canvas.text_width(unit, 13.0) + 10.0 })
     if app.entry is .Some(entry) && entry.field == field {
         ui.fill(r.inset(-3.0), ACCENT.fade(0.28), CORNER + 3.0)

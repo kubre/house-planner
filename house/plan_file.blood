@@ -226,15 +226,15 @@ fn PlanFile.rules(mut f: PlanFile, mut plot: Plot) fails { Unreadable } {
 fn PlanFile.land(mut f: PlanFile, mut plot: Plot) fails { Unreadable } {
     let corner: i32 = if plot.cut.left { 1 } else { 0 }
     if plot.cut.front { corner += 2 }
-    f.number(mut plot.area, 25.0, 10_000_000.0)?
-    f.number(mut plot.width, 3.0, 10_000.0)?
+    f.number(mut plot.area, MIN_PLOT_AREA, MAX_PLOT_AREA)?
+    f.number(mut plot.width, MIN_PLOT_SIDE, MAX_PLOT_SIDE)?
     f.number(mut plot.edges[2].setback, 0.0, 10_000.0)?
     f.number(mut plot.edges[0].setback, 0.0, 10_000.0)?
     f.number(mut plot.edges[3].setback, 0.0, 10_000.0)?
     f.number(mut plot.edges[1].setback, 0.0, 10_000.0)?
     f.choice(mut plot.shape)?
-    f.number(mut plot.cut.width, 0.05, 0.8)?
-    f.number(mut plot.cut.depth, 0.05, 0.8)?
+    f.number(mut plot.cut.width, MIN_CUT, MAX_CUT)?
+    f.number(mut plot.cut.depth, MIN_CUT, MAX_CUT)?
     f.int(mut corner, 0, 3)?
     f.end_line()
     plot.cut.left = corner % 2 == 1

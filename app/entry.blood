@@ -3,8 +3,6 @@ namespace app
 const NAME_LIMIT: u64 = 60
 const LENGTH_LIMIT: u64 = 32
 const NUMBER_LIMIT: u64 = 14
-const LEAST_MILLIMETRES: f64 = 20.0
-const MOST_MILLIMETRES: f64 = 1_000_000.0
 
 pub fn Field.takes_words(f: Field) -> bool { f is .RoomName | .PlanName | .PlaceName | .RulesName | .Furniture }
 
@@ -18,14 +16,50 @@ pub fn Field.is_interior(f: Field) -> bool { f is .ItemWidth | .ItemDepth | .Ope
 
 fn Field.is_small(f: Field) -> bool { f.is_interior() || f == .DoorWidth }
 
+fn Field.is_area(f: Field) -> bool { f is .Area | .RoomArea || f is .Own(rule) && rule.is_area() }
+
 pub fn App.field_unit(app: App, field: Field) -> str { if app.design.plan.metric && field.is_small() { "mm" } else { length_unit(app.design.plan.metric) } }
 
-pub fn typed_length(entry: Entry, metric: bool) -> Option<f64> {
-    if metric && entry.field.is_small() {
-        let number = std.num.parse_f64(entry.text.trim()) ?? 0.0
-        if number >= LEAST_MILLIMETRES && number <= MOST_MILLIMETRES { return .Some(house.mm(number)) }
+fn grouped_digits(text: str, separator: str) -> bool {
+    let groups = text.split(separator)
+    if groups.len() < 2 || groups[groups.len() - 1].len() != 3 { return false }
+    let width = groups[1].len()
+    if width < 2 || width > 3 || groups[0].is_empty() || groups[0].len() > width || groups[0] == "0" { return false }
+    for i in 1u64..groups.len() - 1 { if groups[i].len() != width { return false } }
+    true
+}
+
+fn with_decimal_point(text: str, metres: bool) -> Option<str> {
+    let bytes: [u8] = text
+    let end: u64 = 0
+    while end < bytes.len() && (std.text.is_ascii_digit(bytes[end]) || bytes[end] == '.' || bytes[end] == ',') { end += 1 }
+    let number = text[..end]
+    let comma = number.rfind(",") ?? return .Some(std.text.replace(text, ",", "."))
+    if (try number.rfind(".")).ok() is .Some(point) {
+        let decimal = std.num.max(point, comma)
+        let separator = if point < comma { "." } else { "," }
+        if !grouped_digits(number[..decimal], separator) { return .None }
+        let result = std.text.with_capacity(text.len())
+        for i in 0..decimal {
+            if std.text.is_ascii_digit(bytes[i]) { result.push_char(std.text.Char(bytes[i].to_u32())) }
+            else if bytes[i] != bytes[std.num.min(point, comma)] { return .None }
+        }
+        result.push(".")
+        result.push(text[decimal + 1..])
+        return .Some(result)
     }
-    house.parse_length(entry.text, metric)
+    if (!metres || number[..comma].contains(",")) && grouped_digits(number, ",") { return .Some(std.text.replace(text, ",", "")) }
+    .Some(std.text.replace(text, ",", "."))
+}
+
+pub fn typed_length(entry: Entry, metric: bool) -> Option<f64> {
+    let small = metric && entry.field.is_small()
+    if entry.text.contains(",") {
+        let text = std.text.lower(entry.text.trim())
+        let metres = if holds_unit(text) { text.ends_with("m") && !text.ends_with("mm") && !text.ends_with("cm") } else { metric && !small }
+        return house.parse_length(with_decimal_point(text, metres)?, metric, small)
+    }
+    house.parse_length(entry.text, metric, small)
 }
 
 fn App.measured(app: App) -> house.Rect {
@@ -75,22 +109,16 @@ pub fn App.type_into(mut app: App, field: Field) {
     app.entry = .Some(Entry { field, text, anchor: if field is .PlaceName | .Furniture { end } else { 0 }, caret: end })
 }
 
-fn typed(field: Field, text: str) -> Option<str> {
-    if field.takes_words() { return if text.contains("\n") || text.contains("\r") || text.contains("\t") { .None } else { .Some(text.clone()) } }
-    let kept = ""
-    for ch in text.chars() {
-        if ch == ',' || (ch == ' ' && !field.takes_length()) { continue }
-        if !field.takes_length() && !(ch >= '0' && ch <= '9') && ch != (if field == .Site(.Time) { ':' } else { '.' }) { return .None }
-        kept.push_char(ch)
-    }
-    if kept.is_empty() { .None } else { .Some(kept) }
+fn Field.accepts(field: Field, text: str) -> bool {
+    if text.is_empty() || text.contains("\n") || text.contains("\r") || text.contains("\t") { return false }
+    field != .Site(.Time) || std.bytes.of_str(text).all({ b => std.text.is_ascii_digit(b) || b == ':' })
 }
 
 pub fn App.type_text(mut app: App, text: str) {
     let .Some(entry) = std.mem.take(mut app.entry) else { return }
-    if typed(entry.field, text) is .Some(added) && !added.is_empty() {
-        let most = if entry.field.takes_words() { NAME_LIMIT } else if entry.field.takes_length() { LENGTH_LIMIT } else { NUMBER_LIMIT }
-        if entry.text.len() - (entry.end() - entry.start()) + added.len() < most { entry.replace_selection(added, app.time) }
+    if entry.field.accepts(text) {
+        let most = if entry.field.takes_words() { NAME_LIMIT } else if entry.field.takes_length() || entry.field.is_area() { LENGTH_LIMIT } else { NUMBER_LIMIT }
+        if entry.text.len() - (entry.end() - entry.start()) + text.len() < most { entry.replace_selection(text, app.time) }
     }
     app.entry = .Some(entry)
 }
@@ -154,13 +182,46 @@ pub fn App.erase(mut app: App, forward: bool = false) {
     app.entry = .Some(entry)
 }
 
+fn quantity(text: str, field: Field, metric: bool) -> f64 fails { Refusal } {
+    let bytes: [u8] = text
+    let end: u64 = 0
+    while end < bytes.len() && (std.text.is_ascii_digit(bytes[end]) || bytes[end] == '.') { end += 1 }
+    let value = std.num.parse_f64(text[..end]) ?? fail refused("Enter a number of zero or more.")
+    if !value.is_finite() || value < 0.0 { fail refused("Enter a number of zero or more.") }
+    if field.is_area() {
+        let use_metres = if end == bytes.len() { metric } else {
+            match std.text.lower(text[end..]) {
+                "m²" | "m2" | "sqm" | "sq.m" | "squaremetres" | "squaremeters" => true
+                "ft²" | "ft2" | "sqft" | "sq.ft" | "squarefeet" => false
+                _ => fail refused("Use an area such as 1,200 ft² or 110 m².")
+            }
+        }
+        return if use_metres { value / (house.METRES_PER_FOOT * house.METRES_PER_FOOT) } else { value }
+    }
+    if end != bytes.len() && !(text[end..] == "%" && field is .NotchWidth | .NotchDepth | .Limit(.GroundCover)) { fail refused("Enter a number.") }
+    value
+}
+
 fn entered_number(entry: Entry, metric: bool) -> f64 fails { Refusal } {
     if entry.field.takes_length() {
         return typed_length(entry, metric) ?? fail refused("Use a length such as 5′ 8″ or 1727 mm.")
     }
     if entry.field == .Site(.Time) { return (clock_minutes(entry.text) ?? fail refused("Enter a time such as 08:30 or 1430.")).to_f64() }
-    let value = std.num.parse_f64(entry.text) ?? fail refused("Enter a positive number.")
-    if value.is_finite() && value >= 0.0 { value } else { fail refused("Enter a positive number.") }
+    if !entry.text.contains(" ") && !entry.text.contains(",") { return quantity(entry.text, entry.field, metric)? }
+    let text = entry.text.trim()
+    if text.contains(" ") {
+        let bytes: [u8] = text
+        let end: u64 = 0
+        while end < bytes.len() && (std.text.is_ascii_digit(bytes[end]) || bytes[end] == ' ') { end += 1 }
+        let whole = text[..end].trim()
+        if whole.contains(" ") && !grouped_digits(whole, " ") { fail refused("Check the spacing between digits.") }
+        while end < bytes.len() && (std.text.is_ascii_digit(bytes[end]) || bytes[end] == '.' || bytes[end] == ',') { end += 1 }
+        while end < bytes.len() && bytes[end] == ' ' { end += 1 }
+        if end < bytes.len() && std.text.is_ascii_digit(bytes[end]) { fail refused("Check the spacing between digits.") }
+        text = std.text.replace(text, " ", "")
+    }
+    if text.contains(",") { text = with_decimal_point(text, false) ?? fail refused("Check the comma and decimal point.") }
+    quantity(text, entry.field, metric)?
 }
 
 fn Field.land_action(field: Field, value: f64) -> Option<LandAction> {
@@ -199,7 +260,7 @@ fn App.entered(app: App, entry: Entry) -> Outcome fails { Refusal } {
         .DoorWidth => return app.with_door_width(value)?
         .ItemWidth | .ItemDepth | .OpeningWidth | .WindowHeight | .WindowSill => return app.with_interior_length(entry.field, value)?
         .RoomArea => {
-            let scale = (value / (plan.unit() * plan.unit() * size.area())).sqrt()
+            let scale = (value / size.area()).sqrt()
             return app.design.with_room_size(house.Size { width: size.w * scale, depth: size.h * scale }, app.preferences)?
         }
         _ => {}
@@ -211,7 +272,7 @@ fn App.entered(app: App, entry: Entry) -> Outcome fails { Refusal } {
         rules.warn_when_broken(mut next)
         return Outcome { plan: next, selected }
     }
-    let action = entry.field.land_action(if entry.field == .Area { value / (plan.unit() * plan.unit()) } else { value }) ?? fail nothing()
+    let action = entry.field.land_action(value) ?? fail nothing()
     let plot = app.design.revised(action, app.preferences.equal_gaps)
     if plan.with_land(plot) is .Some(next) { Outcome { plan: next, selected, note: gap_note(plot, plan.metric) } } else { fail plot_refusal(plan, plot) }
 }
@@ -276,8 +337,7 @@ fn App.apply_entry(mut app: App, entry: Entry) -> bool {
             app.refuse(refusal)
             return false
         } }
-        let unit = app.design.plan.unit()
-        app.set_own_rule(rule, if rule.is_area() { value / (unit * unit) } else { value })
+        app.set_own_rule(rule, value)
         return true
     }
     if !house.DEMO && entry.field is .Site(field) {

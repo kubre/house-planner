@@ -68,21 +68,20 @@ fn LandAction.dimension(action: LandAction) -> Option<Dimension> {
 }
 
 fn Design.note_dimension(mut d: Design, action: LandAction) {
-    let .Some(changed) = action.dimension() else { return }
-    let others = [dimension for dimension in d.dimensions if dimension != changed]
-    others.push(changed)
-    d.dimensions = others
+    let changed = action.dimension()
+    if changed is .Some(_) && changed != d.dimensions[0] { d.dimensions = [changed, d.dimensions[0]] }
+}
+
+fn Design.kept_dimension(d: Design, changed: Option<Dimension>) -> Option<Dimension> {
+    if changed == d.dimensions[0] { d.dimensions[1] } else { d.dimensions[0] }
 }
 
 pub fn Design.revised(d: Design, action: LandAction, equal: bool) -> house.Plot {
-    let changed = action.dimension()
-    let kept: Option<Dimension> = .None
-    for dimension in d.dimensions { if changed != .Some(dimension) { kept = .Some(dimension) } }
-    revised_plot(d.plan, action, equal, kept)
+    revised_plot(d.plan, action, equal, d.kept_dimension(action.dimension()))
 }
 
-fn keeps_width(plan: house.Plan, area: f64, kept: Option<Dimension>) -> bool {
-    if plan.spaces.is_empty() && kept is .None { return false }
+fn keeps_width(plan: house.Plan, area: f64) -> bool {
+    if plan.spaces.is_empty() { return false }
     let depth = plan.plot.depth() * area / plan.plot.area
     depth >= plan.plot.width * 0.5 && depth <= plan.plot.width * 4.0
 }
@@ -97,21 +96,21 @@ pub fn revised_plot(plan: house.Plan, action: LandAction, equal: bool, kept: Opt
             p.cut.front = front
         }
         .Area(area) => {
-            let same_width = keeps_width(plan, area, kept)
-            if !same_width { p.width *= (area / p.area).sqrt() }
+            if kept == .Some(.Depth) { p.width *= area / p.area }
+            else if kept != .Some(.Width) && !keeps_width(plan, area) { p.width *= (area / p.area).sqrt() }
             p.area = area
-            if plan.spaces.is_empty() && !same_width { use_whole_sides(mut p, plan.metric) }
+            if plan.spaces.is_empty() && kept is .None && area >= house.MIN_PLOT_AREA && area <= house.MAX_PLOT_AREA { use_whole_sides(mut p, plan.metric) }
         }
         .Width(width) => {
             if kept != .Some(.Area) { p.area *= width / p.width }
             p.width = width
         }
-        .Depth(depth) => { if kept == .Some(.Area) { p.width *= p.depth() / depth } else { p.area *= depth / p.depth() } }
+        .Depth(depth) => { if kept == .Some(.Area) && depth > 0.0 { p.width *= p.depth() / depth } else { p.area *= depth / p.depth() } }
         .StepProportions { wider } => { p.width *= if wider { 1.08 } else { 1.0 / 1.08 } }
         .StepNotch { larger } => {
             let change: f64 = if larger { 0.05 } else { -0.05 }
-            p.cut.width = house.limit(p.cut.width + change, 0.05, 0.8)
-            if p.shape == .Corner { p.cut.depth = house.limit(p.cut.depth + change, 0.05, 0.8) }
+            p.cut.width = house.limit(p.cut.width + change, house.MIN_CUT, house.MAX_CUT)
+            if p.shape == .Corner { p.cut.depth = house.limit(p.cut.depth + change, house.MIN_CUT, house.MAX_CUT) }
         }
         .NotchWidth(share) => { p.cut.width = share }
         .NotchDepth(share) => { p.cut.depth = share }
@@ -227,8 +226,9 @@ pub fn App.land(mut app: App, action: LandAction) {
             let _ = app.change(next)
         }
         _ => {
-            let changed = app.change_plot(app.design.revised(action, app.preferences.equal_gaps))
-            if changed { app.design.note_dimension(action) }
+            let plot = app.design.revised(action, app.preferences.equal_gaps)
+            let changed = app.change_plot(plot)
+            if changed || plot == app.design.plan.plot { app.design.note_dimension(action) }
             if changed && action is .Shape(_) | .Proportions(_) { app.design.fit() }
         }
     }

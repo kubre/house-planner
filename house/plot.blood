@@ -1,5 +1,12 @@
 namespace house
 
+pub const MIN_PLOT_AREA: f64 = 25.0
+pub const MAX_PLOT_AREA: f64 = 10_000_000.0
+pub const MIN_PLOT_SIDE: f64 = 3.0
+pub const MAX_PLOT_SIDE: f64 = 10_000.0
+pub const MIN_CUT: f64 = 0.05
+pub const MAX_CUT: f64 = 0.8
+
 @derive(Copy, Eq)
 pub enum Zone { Land, Buildable }
 
@@ -67,8 +74,9 @@ pub fn Plot.placement_bounds(p: Plot) -> Rect { p.frame(p.placement_zone()) }
 
 pub fn Plot.is_usable(p: Plot) -> bool {
     let depth = p.depth()
-    p.edges.all({ e => e.setback >= 0.0 }) && p.area >= 25.0 && p.area <= 10_000_000.0 && p.width >= 3.0 && p.width <= 10_000.0
-        && p.cut.width >= 0.05 && p.cut.width <= 0.8 && p.cut.depth >= 0.05 && p.cut.depth <= 0.8 && depth >= 3.0 && depth <= 10_000.0
+    p.edges.all({ e => e.setback >= 0.0 }) && p.area >= MIN_PLOT_AREA && p.area <= MAX_PLOT_AREA
+        && p.width >= MIN_PLOT_SIDE && p.width <= MAX_PLOT_SIDE && depth >= MIN_PLOT_SIDE && depth <= MAX_PLOT_SIDE
+        && p.cut.width >= MIN_CUT && p.cut.width <= MAX_CUT && p.cut.depth >= MIN_CUT && p.cut.depth <= MAX_CUT
 }
 
 pub fn Plot.taper_offset(p: Plot, y: f64) -> f64 {
