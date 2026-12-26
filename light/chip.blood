@@ -620,6 +620,7 @@ fn Renderer.uses_chip(mut r: Renderer) -> bool needs { Graphics } {
     r.chip.metered = r.developed
     r.film = Film { balance: r.film.balance, exposure: r.film.exposure }
     r.blocks = []
+    r.back = Picture {}
     r.block_room = 0
     r.masks = []
     r.steady = Steady {}
@@ -926,16 +927,12 @@ fn Renderer.collect(mut r: Renderer, now: u64, deadline: u64) -> bool needs { st
     if flight.share > 0.0 { r.chip.cost += (seconds / flight.share - r.chip.cost) * 0.5 }
     if !flight.shows || (r.stale() && !r.live) { return true }
     r.pass = flight.passes
-    r.back.width = flight.width
-    r.back.height = flight.height
-    let size = flight.width * flight.height
-    if r.back.pixels.len() != size { r.back.pixels = Vec.filled(size, 0) }
-    Graphics.read_words(flight.pixels, mut r.back.pixels)
+    r.front.fit(flight.width, flight.height)
+    Graphics.read_words(flight.pixels, mut r.front.pixels)
     let shown: [u32; 4] = [0; 4]
     Graphics.read_words(r.chip.store(.Desk).contents + DESK_SIZE - 16, mut shown)
     r.film.balance = vec3(std.f32.from_bits(shown[0]), std.f32.from_bits(shown[1]), std.f32.from_bits(shown[2]))
     r.film.exposure = std.f32.from_bits(shown[3])
-    std.mem.swap(mut r.front, mut r.back)
     r.front_view = flight.view ?? r.shown
     r.developed = std.sys.Clock.now()
     true
