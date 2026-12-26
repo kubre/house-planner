@@ -417,5 +417,4 @@ pub fn Canvas.painted(mut c: Canvas) -> Image { c.painted_with([]) }
 pub fn Canvas.painted_with(mut c: Canvas, lent: [view Image]) -> Image {
     let surface = Surface.new()
     surface.paint_alone(c.page, lent)
-    surface.image()
 }

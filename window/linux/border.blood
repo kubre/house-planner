@@ -95,11 +95,11 @@ priv fn paint_shadow(mut pixels: [u32], columns: i32, rows: i32, width: f64, hei
     }
 }
 
-fn round_corners(mut pixels: [u32], whole: Area, scale: f64, part: Area) {
+fn round_corners(mut pixels: [u32], whole: Area, scale: f64) {
     let radius = CORNER.to_f64() * scale
     let side = radius.ceil().to_i32()
     for (left, top) in [(true, true), (false, true), (true, false), (false, false)] {
-        let corner = Area { x: if left { 0 } else { whole.width - side }, y: if top { 0 } else { whole.height - side }, width: side, height: side }.intersection(part)
+        let corner = Area { x: if left { 0 } else { whole.width - side }, y: if top { 0 } else { whole.height - side }, width: side, height: side }.intersection(whole)
         if corner.is_empty() { continue }
         for y in corner.y..corner.y + corner.height {
             let down = radius - 0.5 - (if top { y } else { whole.height - 1 - y }).to_f64()

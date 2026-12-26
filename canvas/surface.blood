@@ -4,9 +4,9 @@ const STRIP: i32 = 64
 const STRIP_ROWS: u64 = 64
 const COLUMNS: u64 = 64
 
+@derive(Copy)
 struct Strip {
     top: i32 = 0
-    pixels: Vec<u32> = []
     dirty: u64 = 0
 }
 
@@ -34,7 +34,8 @@ pub struct Surface {
     height: u64 = 0
     column: u64 = 1
     strips: Vec<Strip> = []
-    seen: Vec<Seen> = []
+    seen: [Vec<Seen>; 3] = [[], [], []]
+    front: u64 = 0
     places: Vec<u64> = []
     lettering: Lettering = Lettering {}
     brushes: Vec<Brush> = []
@@ -50,13 +51,13 @@ fn Surface.resize(mut s: Surface, width: u64, height: u64) {
     s.height = height
     s.column = std.num.max((width + COLUMNS - 1) / COLUMNS, STRIP_ROWS)
     s.strips.clear()
-    s.seen.clear()
+    for history in mut s.seen { history.clear() }
+    s.front = 0
     let top: u64 = 0
     while top < height {
-        s.strips.push(Strip { top: top.to_i32(), pixels: Vec.filled(width * std.num.min(STRIP_ROWS, height - top), 0u32) })
+        s.strips.push(Strip { top: top.to_i32() })
         top += STRIP_ROWS
     }
-    s.touch(s.whole())
 }
 
 fn Surface.columns(s: Surface, area: Box) -> u64 {
@@ -79,8 +80,9 @@ fn Surface.is_touched(s: Surface, area: Box) -> bool {
 }
 
 @overflow(wrap)
-fn Surface.compare(mut s: Surface, page: Page) {
-    let before = std.mem.take(mut s.seen)
+fn Surface.compare(mut s: Surface, page: Page, before: [Seen]) {
+    for strip in mut s.strips { strip.dirty = 0 }
+    if before.is_empty() { return s.touch(s.whole()) }
     let after = page.commands
     let shorter = std.num.min(before.len(), after.len())
     let start: u64 = 0
@@ -121,9 +123,6 @@ fn Surface.compare(mut s: Surface, page: Page) {
         next = found + 1
     }
     for j in next..old_end { s.touch(before[j].bounds) }
-    before.clear()
-    for command in after { before.push(Seen { bounds: command.bounds, hash: command.hash }) }
-    s.seen = before
 }
 
 fn Surface.changed(s: Surface) -> Box {
@@ -158,38 +157,44 @@ fn Surface.place_letters(mut s: Surface, page: Page) {
     }
 }
 
-fn Surface.prepare(mut s: Surface, page: Page) -> Box {
+pub fn Surface.paint(mut s: Surface, page: Page, lent: [view Image], mut pixels: [u32], stride: u64, stale: Box, slot: u64 = 0) -> Box needs { std.tasks.Tasks } {
     s.resize(page.width.ceil().to_u64(), page.height.ceil().to_u64())
-    s.compare(page)
+    let before = std.mem.take(mut s.seen[s.front])
+    s.compare(page, before)
     let changed = s.changed()
-    if !changed.empty() { s.place_letters(page) }
-    changed
-}
-
-pub fn Surface.paint(mut s: Surface, page: Page, lent: [view Image], mut pixels: [u32], stride: u64, stale: Box) -> Box needs { std.tasks.Tasks } {
-    let changed = s.prepare(page)
-    let due = changed.around(stale).meet(s.whole())
-    if !due.empty() { s.paint_strips(page, lent, mut pixels, stride, due) }
-    changed
-}
-
-fn Surface.paint_alone(mut s: Surface, page: Page, lent: [view Image]) {
-    let _ = s.prepare(page)
-    let brush = Brush {}
-    for strip in mut s.strips { brush.paint_strip(mut strip, page, lent, s.lettering, s.width, s.column) }
-}
-
-pub fn Surface.image(s: Surface) -> Image {
-    let pixels: Vec<u32> = Vec.with_capacity(s.width * s.height)
-    for strip in s.strips { for pixel in strip.pixels { pixels.push(pixel) } }
-    Image { width: s.width, height: s.height, pixels }
-}
-
-fn Strip.copy_to(strip: Strip, mut rows: [u32], stride: u64, width: u64, due: Box) {
-    let left = due.left.to_u64()
-    let count = due.width().to_u64()
-    for y in std.num.max(due.top, strip.top)..std.num.min(due.bottom, strip.top + STRIP) {
-        let row = (y - strip.top).to_u64()
-        std.slice.copy_from(mut rows[row * stride + left..row * stride + left + count], strip.pixels[row * width + left..row * width + left + count])
+    if slot != s.front {
+        s.seen[s.front] = move before
+        before = std.mem.take(mut s.seen[slot])
+        s.compare(page, before)
+        s.front = slot
     }
+    s.touch(stale.meet(s.whole()))
+    before.clear()
+    for command in page.commands { before.push(Seen { bounds: command.bounds, hash: command.hash }) }
+    s.seen[slot] = move before
+    if s.strips.any({ strip => strip.dirty != 0 }) {
+        s.place_letters(page)
+        s.paint_strips(page, lent, mut pixels, stride)
+    }
+    changed
+}
+
+fn Surface.paint_alone(mut s: Surface, page: Page, lent: [view Image]) -> Image {
+    s.resize(page.width.ceil().to_u64(), page.height.ceil().to_u64())
+    s.touch(s.whole())
+    s.place_letters(page)
+    let image = Image.new(s.width, s.height)
+    s.paint_in_order(page, lent, mut image.pixels, s.width)
+    image
+}
+
+fn Surface.paint_in_order(mut s: Surface, page: Page, lent: [view Image], mut pixels: [u32], stride: u64) {
+    let brush = (try s.brushes.pop()).ok() ?? Brush {}
+    for strip in s.strips {
+        if strip.dirty == 0 { continue }
+        let first = strip.top.to_u64() * stride
+        let limit = std.num.min(first + stride * STRIP_ROWS, pixels.len())
+        brush.paint_strip(mut pixels[first..limit], strip, stride, page, lent, s.lettering, s.width, s.column)
+    }
+    s.brushes.push(move brush)
 }

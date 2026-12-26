@@ -8,14 +8,6 @@ fn share_out<T: std.Portable>(mut items: [T], size: u64, work: |u64, mut [T]| ->
     }
 }
 
-fn Surface.paint_strips(mut s: Surface, page: Page, lent: [view Image], mut pixels: [u32], stride: u64, due: Box) needs { std.tasks.Tasks } {
-    let brush = (try s.brushes.pop()).ok() ?? Brush {}
-    let from: u64 = 0
-    for strip in mut s.strips {
-        if strip.dirty != 0 { brush.paint_strip(mut strip, page, lent, s.lettering, s.width, s.column) }
-        let end = std.num.min(from + stride * STRIP_ROWS, pixels.len())
-        if from < end { strip.copy_to(mut pixels[from..end], stride, s.width, due) }
-        from = end
-    }
-    s.brushes.push(move brush)
+fn Surface.paint_strips(mut s: Surface, page: Page, lent: [view Image], mut pixels: [u32], stride: u64) needs { std.tasks.Tasks } {
+    s.paint_in_order(page, lent, mut pixels, stride)
 }

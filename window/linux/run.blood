@@ -65,11 +65,10 @@ pub fn run_wayland<A: std.Storable>(options: Options, mut app: A, on: (mut A, Ev
             let whole = window.whole()
             if w.free_sheet(whole.width, whole.height) is .Some(slot) {
                 window.drawing = false
-                let frame = Frame { width: whole.width.to_u64(), height: whole.height.to_u64(), stride: whole.width.to_u64(), scale: window.scale, time: window.time, stale: w.sheets[slot].stale }
+                let frame = Frame { width: whole.width.to_u64(), height: whole.height.to_u64(), stride: whole.width.to_u64(), scale: window.scale, time: window.time, stale: w.sheets[slot].stale, slot }
                 let changed = Area {}
                 Kernel.lend(w.sheets[slot].address, frame.width * frame.height, 1, 1, { mut pixels => { changed = draw(mut app, mut pixels, frame, mut window); 0 } })
-                let painted = changed.union(frame.stale)
-                if w.is_rounded() { Kernel.lend(w.sheets[slot].address, frame.width * frame.height, 1, 1, { mut pixels => { round_corners(mut pixels, whole, frame.scale, painted); 0 } }) }
+                if !changed.is_empty() && w.is_rounded() { Kernel.lend(w.sheets[slot].address, frame.width * frame.height, 1, 1, { mut pixels => { round_corners(mut pixels, whole, frame.scale); 0 } }) }
                 w.show_sheet(slot, changed)
             }
         }

@@ -1,7 +1,7 @@
 namespace canvas
 
 struct Brush {
-    pixels: Vec<u32> = []
+    stride: u64 = 0
     width: u64 = 0
     top: i32 = 0
     area: Box = Box {}
@@ -15,30 +15,28 @@ struct Brush {
     limited: Vec<u8> = []
 }
 
-fn Brush.paint_strip(mut b: Brush, mut strip: Strip, page: Page, lent: [view Image], lettering: Lettering, width: u64, column: u64) {
-    b.pixels = std.mem.take(mut strip.pixels)
+fn Brush.paint_strip(mut b: Brush, mut destination: [u32], strip: Strip, stride: u64, page: Page, lent: [view Image], lettering: Lettering, width: u64, column: u64) {
+    b.stride = stride
     b.width = width
     b.top = strip.top
     b.masks.clear()
     b.cut.clear()
-    let bottom = strip.top + (b.pixels.len() / width).to_i32()
+    let bottom = strip.top + (destination.len() / stride).to_i32()
     let left = strip.dirty
     while left != 0 {
         let from = left.trailing_zeros()
         let count = (left >> from ^ 0xffffffffffffffff).trailing_zeros()
         left = if from + count >= COLUMNS { 0 } else { left >> (from + count) << (from + count) }
         let area = Box { left: (from * column).to_i32(), top: strip.top, right: std.num.min((from + count) * column, width).to_i32(), bottom }
-        if !area.empty() { b.paint_area(page, lent, lettering, area) }
+        if !area.empty() { b.paint_area(mut destination, page, lent, lettering, area) }
     }
-    strip.dirty = 0
-    strip.pixels = std.mem.take(mut b.pixels)
 }
 
-fn Brush.paint_area(mut b: Brush, page: Page, lent: [view Image], lettering: Lettering, area: Box) {
+fn Brush.paint_area(mut b: Brush, mut destination: [u32], page: Page, lent: [view Image], lettering: Lettering, area: Box) {
     let covered = page.covered_part(lent, area)
     if covered != area && !covered.empty() {
         for (left, right) in [(area.left, covered.left), (covered.left, covered.right), (covered.right, area.right)] {
-            if right > left { b.paint_area(page, lent, lettering, Box { left, top: area.top, right, bottom: area.bottom }) }
+            if right > left { b.paint_area(mut destination, page, lent, lettering, Box { left, top: area.top, right, bottom: area.bottom }) }
         }
         return
     }
@@ -48,7 +46,7 @@ fn Brush.paint_area(mut b: Brush, page: Page, lent: [view Image], lettering: Let
         if page.commands[first].fills(page, lent, area) && b.select(page, page.commands[first], area) && b.mask == 0 && b.area == area { break }
     }
     for i in first..page.commands.len() {
-        if !page.commands[i].bounds.meet(area).empty() && b.select(page, page.commands[i], area) { b.paint(page, lent, page.commands[i], lettering, i) }
+        if !page.commands[i].bounds.meet(area).empty() && b.select(page, page.commands[i], area) { b.paint(mut destination, page, lent, page.commands[i], lettering, i) }
     }
 }
 
@@ -104,40 +102,40 @@ fn Brush.mask_of(mut b: Brush, page: Page, cutout: u64) -> u64 {
     b.masks.len() - 1
 }
 
-fn Brush.paint(mut b: Brush, page: Page, lent: [view Image], command: Command, lettering: Lettering, index: u64) {
+fn Brush.paint(mut b: Brush, mut destination: [u32], page: Page, lent: [view Image], command: Command, lettering: Lettering, index: u64) {
     match command.shape {
-        .Fill { steps, color } => b.fill(page.steps[steps.from..steps.to], color)
-        .Circle { center, radius, color } => b.fill(circle_steps(center.x, center.y, radius), color)
-        .Stroke { steps, color, line } => b.stroke(page.steps[steps.from..steps.to], color, line)
-        .Rectangle { from, to, color } => b.fill_box(from, to, color)
+        .Fill { steps, color } => b.fill(mut destination, page.steps[steps.from..steps.to], color)
+        .Circle { center, radius, color } => b.fill(mut destination, circle_steps(center.x, center.y, radius), color)
+        .Stroke { steps, color, line } => b.stroke(mut destination, page.steps[steps.from..steps.to], color, line)
+        .Rectangle { from, to, color } => b.fill_box(mut destination, from, to, color)
         .Letters { text, x, y, size, color, bold } => {
             let paint = color.premultiplied()
-            if command.is_outlined() { return b.draw_outlines(page.text[text.from..text.to], b.matrix.apply(at(x, y)).bounded(), size, paint, bold) }
+            if command.is_outlined() { return b.draw_outlines(mut destination, page.text[text.from..text.to], b.matrix.apply(at(x, y)).bounded(), size, paint, bold) }
             let line = lettering.lines[index]
-            for i in line.from..line.to { b.put_letter(lettering.placed[i], lettering.glyphs.covers, paint) }
+            for i in line.from..line.to { b.put_letter(mut destination, lettering.placed[i], lettering.glyphs.covers, paint) }
         }
-        .Picture { image, x, y, w, h, opacity } => if page.image(image, lent) is .Some(found) { b.draw_image(found, b.matrix.apply(at(x, y)), b.matrix.apply(at(x + w, y + h)), opacity) }
-        .Shadow { from, to, radius, reach, color } => b.shadow(from, to, radius, reach, color)
+        .Picture { image, x, y, w, h, opacity } => if page.image(image, lent) is .Some(found) { b.draw_image(mut destination, found, b.matrix.apply(at(x, y)), b.matrix.apply(at(x + w, y + h)), opacity) }
+        .Shadow { from, to, radius, reach, color } => b.shadow(mut destination, from, to, radius, reach, color)
         .Paint(color) => {
             b.raster.start(b.area)
             b.raster.spans.clear()
             b.raster.spans.push(.Even { from: 0, to: b.area.width().to_u64(), alpha: 255 })
-            for y in b.area.top..b.area.bottom { b.paint_spans(y, color.premultiplied()) }
+            for y in b.area.top..b.area.bottom { b.paint_spans(mut destination, y, color.premultiplied()) }
         }
-        .Linear { from, to, stops } => b.paint_linear(from, to, page.stops[stops.from..stops.to])
-        .Radial { center, radius, stops } => b.paint_radial(center, radius, page.stops[stops.from..stops.to])
+        .Linear { from, to, stops } => b.paint_linear(mut destination, from, to, page.stops[stops.from..stops.to])
+        .Radial { center, radius, stops } => b.paint_radial(mut destination, center, radius, page.stops[stops.from..stops.to])
         .Save | .Restore | .Transform(_) | .Clip(_) => ()
     }
 }
 
-fn Brush.fill(mut b: Brush, steps: [Step], color: Color) {
+fn Brush.fill(mut b: Brush, mut destination: [u32], steps: [Step], color: Color) {
     b.outline.flatten(steps, b.matrix, TOLERANCE)
     b.raster.start(b.area)
     b.raster.path(b.outline)
-    b.paint_raster(color.premultiplied())
+    b.paint_raster(mut destination, color.premultiplied())
 }
 
-fn Brush.stroke(mut b: Brush, steps: [Step], color: Color, line: Line) {
+fn Brush.stroke(mut b: Brush, mut destination: [u32], steps: [Step], color: Color, line: Line) {
     b.outline.flatten(steps, Matrix {}, TOLERANCE / b.matrix.scale().max(0.000001))
     b.raster.start(b.area)
     if line.dash > 0.0 && line.gap >= 0.0 && line.dash + line.gap >= 0.01 {
@@ -145,19 +143,19 @@ fn Brush.stroke(mut b: Brush, steps: [Step], color: Color, line: Line) {
     } else {
         b.raster.stroke(b.outline, line, b.matrix)
     }
-    b.paint_raster(color.premultiplied())
+    b.paint_raster(mut destination, color.premultiplied())
 }
 
-fn Brush.row(b: Brush, y: i32) -> u64 { (y - b.top).to_u64() * b.width }
+fn Brush.row(b: Brush, y: i32) -> u64 { (y - b.top).to_u64() * b.stride }
 
-fn Brush.paint_raster(mut b: Brush, color: u32) {
+fn Brush.paint_raster(mut b: Brush, mut destination: [u32], color: u32) {
     for y in b.raster.first_row()..b.raster.end_row() {
         b.raster.scan(y)
-        b.paint_spans(y, color)
+        b.paint_spans(mut destination, y, color)
     }
 }
 
-fn Brush.fill_box(mut b: Brush, from: Point, to: Point, color: Color) {
+fn Brush.fill_box(mut b: Brush, mut destination: [u32], from: Point, to: Point, color: Color) {
     let area = b.area
     if b.mask == 0 && to.x == from.x+1.0 && from.x == from.x.floor() && from.y == from.y.floor() && to.y == to.y.floor() && from.x >= area.left.to_f64() && from.x < area.right.to_f64() {
         let left = from.x.to_u64()
@@ -167,7 +165,7 @@ fn Brush.fill_box(mut b: Brush, from: Point, to: Point, color: Color) {
         let keep = 255-color.alpha()
         for y in top..bottom {
             let i = b.row(y)+left
-            b.pixels[i] = paint + dimmed(b.pixels[i],keep)
+            destination[i] = paint + dimmed(destination[i],keep)
         }
         return
     }
@@ -184,7 +182,7 @@ fn Brush.fill_box(mut b: Brush, from: Point, to: Point, color: Color) {
                 b.raster.spans.push(.Even { from: (piece.from - area.left).to_u64(), to: (piece.to - area.left).to_u64(), alpha })
             }
         }
-        for y in part.from..part.to { b.paint_spans(y, paint) }
+        for y in part.from..part.to { b.paint_spans(mut destination, y, paint) }
     }
 }
 
@@ -208,7 +206,7 @@ fn edges(from: f64, to: f64, low: i32, high: i32) -> [Piece; 3] {
 
 fn part(from: i32, to: i32, share: f64) -> Piece { Piece { from, to, share: (share * 255.0 + 0.5).to_u8() } }
 
-fn Brush.paint_spans(mut b: Brush, y: i32, color: u32) {
+fn Brush.paint_spans(mut b: Brush, mut destination: [u32], y: i32, color: u32) {
     let left = b.raster.area.left.to_u64()
     let start = b.row(y)
     let masked = b.mask
@@ -217,24 +215,24 @@ fn Brush.paint_spans(mut b: Brush, y: i32, color: u32) {
             .Even { from, to, alpha } => {
                 let paint = if alpha == 255 { color } else { dimmed(color, alpha) }
                 if masked == 0 {
-                    blend_even(mut b.pixels.slice_mut(start + left + from, start + left + to), paint)
+                    blend_even(mut destination[start + left + from..start + left + to], paint)
                     continue
                 }
                 let run = b.full_run(y, left + from, left + to)
                 let mask = b.masks[masked - 1]
                 let covers = mask.line(y)
                 let edge = mask.area.left.to_u64()
-                blend_mixed(mut b.pixels.slice_mut(start + left + from, start + run.from), covers[left + from - edge..run.from - edge], paint)
-                blend_even(mut b.pixels.slice_mut(start + run.from, start + run.to), paint)
-                blend_mixed(mut b.pixels.slice_mut(start + run.to, start + left + to), covers[run.to - edge..left + to - edge], paint)
+                blend_mixed(mut destination[start + left + from..start + run.from], covers[left + from - edge..run.from - edge], paint)
+                blend_even(mut destination[start + run.from..start + run.to], paint)
+                blend_mixed(mut destination[start + run.to..start + left + to], covers[run.to - edge..left + to - edge], paint)
             }
             .Mixed { from, to } => {
                 if masked == 0 {
-                    blend_mixed(mut b.pixels.slice_mut(start + left + from, start + left + to), b.raster.covers[from..to], color)
+                    blend_mixed(mut destination[start + left + from..start + left + to], b.raster.covers[from..to], color)
                     continue
                 }
                 limit(mut b.limited, b.masks[masked - 1], y, left + from, b.raster.covers[from..to])
-                blend_mixed(mut b.pixels.slice_mut(start + left + from, start + left + to), b.limited, color)
+                blend_mixed(mut destination[start + left + from..start + left + to], b.limited, color)
             }
         }
     }
@@ -255,7 +253,7 @@ fn Brush.full_run(b: Brush, y: i32, from: u64, to: u64) -> Run {
     Run { from: start, to: std.num.max(std.num.min(run.to + left, to), start) }
 }
 
-fn Brush.shadow(mut b: Brush, first: Point, last: Point, radius: f64, reach: f64, color: Color) {
+fn Brush.shadow(mut b: Brush, mut destination: [u32], first: Point, last: Point, radius: f64, reach: f64, color: Color) {
     let area = b.area
     let bend = radius.max(reach * 0.5).min((last.x - first.x) * 0.5).min((last.y - first.y) * 0.5)
     let inner = Box { left: (first.x + bend).ceil().to_i32(), top: (first.y + bend).ceil().to_i32(), right: (last.x - bend).floor().to_i32(), bottom: (last.y - bend).floor().to_i32() }
@@ -287,28 +285,28 @@ fn Brush.shadow(mut b: Brush, first: Point, last: Point, radius: f64, reach: f64
         for (from, to) in [(area.left, if solid { left_end } else { area.right }), (if solid { right_start } else { area.right }, area.right)] {
             if from >= to { continue }
             let run = covers[(from - area.left).to_u64()..(to - area.left).to_u64()]
-            if b.mask == 0 { blend_mixed(mut b.pixels.slice_mut(start + from.to_u64(), start + to.to_u64()), run, paint) } else {
+            if b.mask == 0 { blend_mixed(mut destination[start + from.to_u64()..start + to.to_u64()], run, paint) } else {
                 limit(mut b.limited, b.masks[b.mask - 1], row, from.to_u64(), run)
-                blend_mixed(mut b.pixels.slice_mut(start + from.to_u64(), start + to.to_u64()), b.limited, paint)
+                blend_mixed(mut destination[start + from.to_u64()..start + to.to_u64()], b.limited, paint)
             }
         }
     }
 }
 
-fn Brush.put_row(mut b: Brush, y: i32, left: u64, row: [u32], opacity: u32) {
+fn Brush.put_row(mut b: Brush, mut destination: [u32], y: i32, left: u64, row: [u32], opacity: u32) {
     let start = b.row(y)
     let right = left + row.len()
     if b.mask == 0 {
-        blend_row(mut b.pixels.slice_mut(start + left, start + right), row, opacity)
+        blend_row(mut destination[start + left..start + right], row, opacity)
         return
     }
     let run = b.full_run(y, left, right)
     let mask = b.masks[b.mask - 1]
     let covers = mask.line(y)
     let edge = mask.area.left.to_u64()
-    blend_row_mixed(mut b.pixels.slice_mut(start + left, start + run.from), row, covers[left - edge..run.from - edge], opacity)
-    blend_row(mut b.pixels.slice_mut(start + run.from, start + run.to), row[run.from - left..], opacity)
-    blend_row_mixed(mut b.pixels.slice_mut(start + run.to, start + right), row[run.to - left..], covers[run.to - edge..right - edge], opacity)
+    blend_row_mixed(mut destination[start + left..start + run.from], row, covers[left - edge..run.from - edge], opacity)
+    blend_row(mut destination[start + run.from..start + run.to], row[run.from - left..], opacity)
+    blend_row_mixed(mut destination[start + run.to..start + right], row[run.to - left..], covers[run.to - edge..right - edge], opacity)
 }
 
 fn Brush.take_line(mut b: Brush, width: u64) -> Vec<u32> {
@@ -323,7 +321,7 @@ fn shades(stops: [Stop]) -> Vec<u32> {
 
 fn shade(at: f64) -> u64 { (at * 256.0 + 0.5).max(0.0).min(256.0).to_u64() }
 
-fn Brush.paint_linear(mut b: Brush, from: Point, to: Point, stops: [Stop]) {
+fn Brush.paint_linear(mut b: Brush, mut destination: [u32], from: Point, to: Point, stops: [Stop]) {
     let area = b.area
     let back = b.matrix.inverse()
     let along = to.minus(from)
@@ -335,12 +333,12 @@ fn Brush.paint_linear(mut b: Brush, from: Point, to: Point, stops: [Stop]) {
     for y in area.top..area.bottom {
         let first = back.apply(at(area.left.to_f64() + 0.5, y.to_f64() + 0.5)).minus(from).dot(along) * scale
         for i in 0..width { line[i] = colors[shade(first + step * i.to_f64())] }
-        b.put_row(y, area.left.to_u64(), line[..width], 255)
+        b.put_row(mut destination, y, area.left.to_u64(), line[..width], 255)
     }
     b.line = line
 }
 
-fn Brush.paint_radial(mut b: Brush, center: Point, radius: f64, stops: [Stop]) {
+fn Brush.paint_radial(mut b: Brush, mut destination: [u32], center: Point, radius: f64, stops: [Stop]) {
     let area = b.area
     let back = b.matrix.inverse()
     let colors = shades(stops)
@@ -352,12 +350,12 @@ fn Brush.paint_radial(mut b: Brush, center: Point, radius: f64, stops: [Stop]) {
             let d = at(p.x + back.xx * i.to_f64(), p.y + back.yx * i.to_f64())
             line[i] = colors[shade(d.dot(d).sqrt() / radius)]
         }
-        b.put_row(row, area.left.to_u64(), line[..width], 255)
+        b.put_row(mut destination, row, area.left.to_u64(), line[..width], 255)
     }
     b.line = line
 }
 
-fn Brush.draw_image(mut b: Brush, image: Image, from: Point, to: Point, opacity: f64) {
+fn Brush.draw_image(mut b: Brush, mut destination: [u32], image: Image, from: Point, to: Point, opacity: f64) {
     let whole = rounded(from, to)
     let area = whole.meet(b.area)
     let alpha = part_of_255(opacity)
@@ -371,8 +369,8 @@ fn Brush.draw_image(mut b: Brush, image: Image, from: Point, to: Point, opacity:
             let source = image.pixels[start..start + width]
             if direct {
                 let target = b.row(row) + left
-                std.slice.copy_from(mut b.pixels[target..target + width], source)
-            } else { b.put_row(row, left, source, alpha) }
+                std.slice.copy_from(mut destination[target..target + width], source)
+            } else { b.put_row(mut destination, row, left, source, alpha) }
         }
         return
     }
@@ -409,7 +407,7 @@ fn Brush.draw_image(mut b: Brush, image: Image, from: Point, to: Point, opacity:
             let c = width - a
             if direct {
                 let target = b.row(row) + left
-                between_rows(mut b.pixels[target..target + width], ready[a..a + width], ready[c..c + width], weights[1])
+                between_rows(mut destination[target..target + width], ready[a..a + width], ready[c..c + width], weights[1])
                 continue
             }
             between_rows(mut line.slice_mut(0, width), ready[a..a + width], ready[c..c + width], weights[1])
@@ -422,12 +420,12 @@ fn Brush.draw_image(mut b: Brush, image: Image, from: Point, to: Point, opacity:
             }
             combine(mut line.slice_mut(0, width), low, high)
         }
-        b.put_row(row, left, line[..width], alpha)
+        b.put_row(mut destination, row, left, line[..width], alpha)
     }
     b.line = line
 }
 
-fn Brush.draw_outlines(mut b: Brush, value: str, origin: Point, size: f64, color: u32, bold: bool) {
+fn Brush.draw_outlines(mut b: Brush, mut destination: [u32], value: str, origin: Point, size: f64, color: u32, bold: bool) {
     let m = b.matrix
     let shape = fit(m, size)
     let next: u64 = 0
@@ -445,7 +443,7 @@ fn Brush.draw_outlines(mut b: Brush, value: str, origin: Point, size: f64, color
     }
     b.raster.start(b.area)
     b.raster.path(b.outline)
-    b.paint_raster(color)
+    b.paint_raster(mut destination, color)
 }
 
 fn Lettering.place(mut l: Lettering, value: str, m: Matrix, x: f64, y: f64, size: f64, bold: bool) {
@@ -467,7 +465,7 @@ fn Lettering.place(mut l: Lettering, value: str, m: Matrix, x: f64, y: f64, size
     }
 }
 
-fn Brush.put_letter(mut b: Brush, placed: Placed, covers: [u8], color: u32) {
+fn Brush.put_letter(mut b: Brush, mut destination: [u32], placed: Placed, covers: [u8], color: u32) {
     let letter = placed.letter
     let left = placed.x + letter.left
     let top = placed.y + letter.top
@@ -479,10 +477,10 @@ fn Brush.put_letter(mut b: Brush, placed: Placed, covers: [u8], color: u32) {
         let from = letter.at + (row - top).to_u64() * letter.width + skip
         let start = b.row(row) + area.left.to_u64()
         if b.mask == 0 {
-            blend_mixed(mut b.pixels.slice_mut(start, start + width), covers[from..from + width], color)
+            blend_mixed(mut destination[start..start + width], covers[from..from + width], color)
             continue
         }
         limit(mut b.limited, b.masks[b.mask - 1], row, area.left.to_u64(), covers[from..from + width])
-        blend_mixed(mut b.pixels.slice_mut(start, start + width), b.limited, color)
+        blend_mixed(mut destination[start..start + width], b.limited, color)
     }
 }

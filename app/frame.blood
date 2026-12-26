@@ -53,8 +53,8 @@ pub fn App.draw(mut app: App, mut ui: Ui) {
 }
 
 fn App.draw_current(mut app: App, mut ui: Ui) {
+    ui.canvas.paint(ui.theme.color(BACKGROUND))
     if app.touch { return app.draw_phone(mut ui) }
-    ui.fill(house.rect(0.0, 0.0, ui.width, ui.height), BACKGROUND)
     if !app.draw_alone(mut ui) {
         app.draw_middle(mut ui)
         let side = app.side_pane()

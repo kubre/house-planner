@@ -230,7 +230,7 @@ fn Session.show<A: std.Storable>(mut s: Session, mut app: A, draw: (mut A, mut [
         s.window.drawing = false
         let surface = s.screen.surfaces[slot]
         let time = s.window.time.max(Cocoa.number(s.screen.clock, Cocoa.selector(c"targetTimestamp")))
-        let frame = Frame { width: whole.width.to_u64(), height: whole.height.to_u64(), stride: surface.stride / 4, scale: s.window.scale, time, stale: surface.stale }
+        let frame = Frame { width: whole.width.to_u64(), height: whole.height.to_u64(), stride: surface.stride / 4, scale: s.window.scale, time, stale: surface.stale, slot }
         let changed = Area {}
         Cocoa.lock_surface(surface.handle, 0, 0)
         Kernel.lend(surface.address, frame.stride * frame.height, 1, 1, { mut pixels => { changed = draw(mut app, mut pixels, frame, mut s.window); 0 } })

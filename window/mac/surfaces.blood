@@ -49,7 +49,6 @@ fn Screen.free_surface(mut s: Screen, width: i32, height: i32) -> Option<u64> ne
 }
 
 fn Screen.show_surface(mut s: Screen, slot: u64, area: Area, scale: f64) needs { Cocoa } {
-    for surface in mut s.surfaces { surface.stale = surface.stale.union(area) }
     s.surfaces[slot].stale = Area {}
     if area.is_empty() { return }
     s.front = .Some(slot)

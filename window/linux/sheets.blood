@@ -59,7 +59,6 @@ fn Wayland.free_sheet(mut w: Wayland, width: i32, height: i32) -> Option<u64> ne
 }
 
 fn Wayland.show_sheet(mut w: Wayland, slot: u64, area: Area) needs { Kernel } {
-    for sheet in mut w.sheets { sheet.stale = sheet.stale.union(area) }
     w.sheets[slot].stale = Area {}
     let clock = w.create(.FrameClock)
     w.send(w.surface, SURFACE_FRAME, [clock])

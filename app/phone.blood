@@ -430,7 +430,6 @@ pub fn App.draw_phone(mut app: App, mut ui: Ui) {
     let layout = app.phone_layout()
     app.phone.body = house.Rect {}
     app.phone.handle = house.Rect {}
-    ui.fill(house.rect(0.0, 0.0, ui.width, ui.height), BACKGROUND)
     match app.screen {
         .Walk => {
             app.draw_phone_walk(mut ui, layout)

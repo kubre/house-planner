@@ -321,8 +321,8 @@ pub fn Planner.draw(mut p: Planner, width: u64, height: u64, scale: f64) {
     p.pointed = p.app.pointed()
 }
 
-pub fn Planner.paint(mut p: Planner, mut pixels: [u32], stride: u64, stale: canvas.Box) -> canvas.Box needs { std.tasks.Tasks } {
-    p.surface.paint(p.ui.canvas.shown(), [p.app.light_picture.shown.image, p.app.light_picture.before.image, p.app.trace.prepared], mut pixels, stride, stale)
+pub fn Planner.paint(mut p: Planner, mut pixels: [u32], stride: u64, stale: canvas.Box, slot: u64 = 0) -> canvas.Box needs { std.tasks.Tasks } {
+    p.surface.paint(p.ui.canvas.shown(), [p.app.light_picture.shown.image, p.app.light_picture.before.image, p.app.trace.prepared], mut pixels, stride, stale, slot)
 }
 
 pub fn Planner.picture(mut p: Planner) -> canvas.Image { p.ui.canvas.painted_with([p.app.light_picture.shown.image, p.app.light_picture.before.image, p.app.trace.prepared]) }
@@ -339,7 +339,7 @@ pub fn Planner.present(mut p: Planner, mut pixels: [u32], frame: window.Frame, m
     }
     p.draw(frame.width, frame.height, frame.scale * p.app.size)
     let stale = frame.stale
-    let painted = p.paint(mut pixels, frame.stride, canvas.Box { left: stale.x, top: stale.y, right: stale.x + stale.width, bottom: stale.y + stale.height })
+    let painted = p.paint(mut pixels, frame.stride, canvas.Box { left: stale.x, top: stale.y, right: stale.x + stale.width, bottom: stale.y + stale.height }, frame.slot)
     let changed = window.Area { x: painted.left, y: painted.top, width: painted.width(), height: painted.height() }
     w.set_cursor(p.app.cursor())
     if p.app.walk_view.moving {
