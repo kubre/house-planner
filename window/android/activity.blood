@@ -10,6 +10,7 @@ struct ActivityInbox {
     turn: u64
     waker: i32
     frame_due: bool = false
+    timer_pending: bool = false
     drawing: bool = false
     uncovered: bool = false
     alarm: f64 = 0.0
@@ -21,6 +22,8 @@ struct ActivityInbox {
 }
 
 pub extern service Android {
+    fn start_thread(@ptr mut worker: [u64], options: u64, function: u64, argument: u64) -> i32 = "pthread_create"
+    fn join_thread(worker: u64, result: u64) -> i32 = "pthread_join"
     fn choreographer() -> u64 = "AChoreographer_getInstance"
     fn next_frame(clock: u64, work: u64, data: u64) = "AChoreographer_postFrameCallback"
     fn later_frame(clock: u64, work: u64, data: u64, milliseconds: i64) = "AChoreographer_postFrameCallbackDelayed"
@@ -56,6 +59,7 @@ pub extern service Android {
 }
 
 pub extern service ActivityCallbacks {
+    @c_symbol("window_submit_frame") fn submit() -> std.ffi.CFn<fn(u64) -> u64>
     @c_symbol("window_activity_start") fn start() -> std.ffi.CFn<fn(u64) -> ()>
     @c_symbol("window_activity_pause") fn pause() -> std.ffi.CFn<fn(u64) -> ()>
     @c_symbol("window_activity_save") fn save() -> std.ffi.CFn<fn(u64, u64) -> u64>
@@ -139,7 +143,9 @@ fn clock_turn(inbox: u64, change: (mut ActivityInbox) -> ()) needs { Android, Ke
 @target(os: "linux") @c_fn("window_activity_wake") fn activity_wake(descriptor: i32, _events: i32, activity: u64) -> i32 needs { Android, Kernel } {
     let count: [u8; 8] = [0; 8]
     let _ = Kernel.read(descriptor, mut count) catch { _ => 0 }
-    activity_turn(activity) { mut state => state.events.push(.Woken) }
+    activity_turn(activity) { mut state => {
+        if !std.mem.replace(mut state.timer_pending, false) || count != [1,0,0,0,0,0,0,0] { state.events.push(.Woken) }
+    } }
     1
 }
 

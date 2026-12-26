@@ -1,0 +1,129 @@
+namespace window
+
+struct Presenter {
+    connection: u64 = 0
+    thread: u64 = 0
+    pending: bool = false
+}
+
+struct Submission {
+    screen: u64
+    whole: Area
+    area: Area
+    picture: Vec<u32>
+    failed: bool = false
+}
+
+linear struct FrameExchange {
+    arriving: std.sync.Channel<Submission>
+    leaving: std.sync.Sink<Submission>
+    waker: i32
+}
+
+fn FrameExchange.close(move x: FrameExchange) {
+    let FrameExchange { arriving, leaving, waker: _ } = move x
+    std.sync.Sink.release(move leaving)
+    std.sync.Channel.release(move arriving)
+}
+
+fn FrameExchange.store(move x: FrameExchange) -> u64 {
+    match std.hot.try_box_new_shared<FrameExchange>(move x) {
+        .Ok(id) => id
+        .Err(item) => { FrameExchange.close(move item); 0 }
+    }
+}
+
+fn Presenter.open(waker: i32) -> Presenter needs { Android, ActivityCallbacks } {
+    if waker < 0 { return Presenter {} }
+    let incoming = std.sync.Channel.new<Submission>(1)
+    let outgoing = std.sync.Channel.new<Submission>(1)
+    let send = outgoing.sink()
+    let receive = incoming.sink()
+    let connection = FrameExchange.store(FrameExchange { arriving: move incoming, leaving: move send, waker })
+    let task = FrameExchange.store(FrameExchange { arriving: move outgoing, leaving: move receive, waker })
+    let worker: [u64; 1] = [0]
+    if connection != 0 && task != 0 && Android.start_thread(mut worker, 0, ActivityCallbacks.submit().raw(), task) == 0 {
+        return Presenter { connection, thread: worker[0] }
+    }
+    if connection != 0 { FrameExchange.close(std.hot.box_into_inner<FrameExchange>(connection)) }
+    if task != 0 { FrameExchange.close(std.hot.box_into_inner<FrameExchange>(task)) }
+    Presenter {}
+}
+
+fn Presenter.close(p: Presenter) needs { Android } {
+    if p.connection == 0 { return }
+    FrameExchange.close(std.hot.box_into_inner<FrameExchange>(p.connection))
+    let _ = Android.join_thread(p.thread, 0)
+}
+
+@target(os: "linux") @c_fn("window_submit_frame") fn submit_frame(task: u64) -> u64 needs { Android, Kernel } {
+    let worker = std.hot.box_into_inner<FrameExchange>(task)
+    loop {
+        let frame = worker.arriving.recv() catch { _ => break }
+        let failed = !frame.show()
+        frame.failed = failed
+        if worker.leaving.send(move frame) is .Err(_) { break }
+        if failed { let _ = signal_looper(worker.waker) }
+    }
+    FrameExchange.close(move worker)
+    0
+}
+
+fn signal_looper(descriptor: i32) -> bool needs { Kernel } {
+    let one: [u8; 8] = [1, 0, 0, 0, 0, 0, 0, 0]
+    loop {
+        let written = Kernel.write(descriptor, one) catch { std.os.Errno { code } => {
+            if code == std.os.EINTR { continue }
+            return false
+        } }
+        return written == 8
+    }
+}
+
+fn AndroidScreen.finish_presentation<A>(mut s: AndroidScreen<A>) {
+    if !std.mem.replace(mut s.presenter.pending, false) { return }
+    let frame = std.hot.with_box_mut<FrameExchange, Option<Submission>>(s.presenter.connection) { mut endpoint =>
+        .Some(endpoint.arriving.recv() catch { _ => return .None })
+    }
+    if move frame is .Some(shown) {
+        s.picture = move shown.picture
+        if !shown.failed { return }
+    }
+    s.uncovered = true
+    s.window.redraw()
+}
+
+fn Presenter.submit(mut p: Presenter, move frame: Submission) -> Option<Submission> {
+    if p.connection == 0 { return .Some(move frame) }
+    let returned = std.hot.with_box_mut<FrameExchange, Option<Submission>>(p.connection) { mut endpoint =>
+        match endpoint.leaving.send(move frame) {
+            .Ok(_) => .None
+            .Err(.Full { item }) | .Err(.Closed { item }) => .Some(move item)
+        }
+    }
+    p.pending = returned is .None
+    move returned
+}
+
+fn Submission.show(s: Submission) -> bool needs { Kernel, Android } {
+    let area = s.area
+    let whole = s.whole
+    let width = whole.width.to_u64()
+    let buffer: [u64; 6] = [0; 6]
+    let sides: [i32; 4] = [area.x, area.y, area.x + area.width, area.y + area.height]
+    if Android.lock(s.screen, mut buffer, mut sides) != 0 { return false }
+    let shown = Area { width: (buffer[0] & 0xffffffff).to_i32(), height: (buffer[0] >> 32).to_i32() }
+    let stride = buffer[1] & 0xffffffff
+    let wanted = Area { x: sides[0], y: sides[1], width: sides[2] - sides[0], height: sides[3] - sides[1] }.intersection(shown).intersection(whole)
+    if !wanted.is_empty() {
+        let left = wanted.x.to_u64()
+        let row = wanted.width.to_u64()
+        Kernel.lend(buffer[2], stride * shown.height.to_u64(), 1, 1, { mut pixels =>
+            for y in wanted.y.to_u64()..(wanted.y + wanted.height).to_u64() {
+                swap_colors(mut pixels[y * stride + left..y * stride + left + row], s.picture[y * width + left..y * width + left + row])
+            }
+            0
+        })
+    }
+    Android.show(s.screen) == 0
+}

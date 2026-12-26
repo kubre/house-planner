@@ -8,6 +8,7 @@ struct AndroidScreen<A> {
     density: f64
     window: Window
     picture: Vec<u32> = []
+    presenter: Presenter
     sound: u64 = 0
     screen: u64 = 0
     uncovered: bool = false
@@ -20,13 +21,16 @@ const ACTIVITY_CALLBACKS: u64 = 15
 pub fn open_activity<A: std.Storable>(activity: u64, saved: bool, move options: Options, move app: A, turn: u64) needs { AndroidHost } {
     let looper = Android.looper()
     let waker = Kernel.eventfd(0, 0x80800)
-    Android.watch(looper, waker, -2, 1, ActivityCallbacks.wake().raw(), activity)
+    if waker >= 0 && Android.watch(looper, waker, -2, 1, ActivityCallbacks.wake().raw(), activity) < 0 {
+        Kernel.close(waker)
+        waker = -1
+    }
     let settings = Android.create_settings()
     Android.read_settings(settings, Kernel.word(activity + 64))
     let density = std.f64.clamp(Android.density(settings).to_f64() / 160.0, 1.0, 5.0)
     let night = is_night(settings)
     Android.delete_settings(settings)
-    let screen = std.hot.box_new<AndroidScreen<A>>(AndroidScreen<A> { app, options, density, window: Window { waker: Waker { handle: waker.to_u64() }, compact: true } })
+    let screen = std.hot.box_new<AndroidScreen<A>>(AndroidScreen<A> { app, options, density, presenter: Presenter.open(waker), window: Window { waker: Waker { handle: waker.to_u64() }, compact: true } })
     let inbox = std.hot.box_new<ActivityInbox>(ActivityInbox { activity, looper, clock: Android.choreographer(), turn, waker, screen, restored: saved, events: [.DarkChanged(night)] })
     let start = ActivityCallbacks.start().raw()
     let changed = ActivityCallbacks.changed().raw()
@@ -73,6 +77,7 @@ fn AndroidScreen.answer<A>(mut s: AndroidScreen<A>, activity: Activity, inbox: u
 }
 
 fn AndroidScreen.show<A: std.Storable>(mut s: AndroidScreen<A>, draw: (mut A, mut [u32], Frame, mut Window) -> Area) needs { Kernel, Android } {
+    s.finish_presentation()
     let whole = s.window.whole()
     let width = whole.width.to_u64()
     let count = width * whole.height.to_u64()
@@ -86,37 +91,24 @@ fn AndroidScreen.show<A: std.Storable>(mut s: AndroidScreen<A>, draw: (mut A, mu
     if s.uncovered { area = whole }
     if area.is_empty() { return }
     if area.width.to_u64() * area.height.to_u64() >= count / 2 { area = whole }
-    let buffer: [u64; 6] = [0; 6]
-    let sides: [i32; 4] = [area.x, area.y, area.x + area.width, area.y + area.height]
-    if Android.lock(s.screen, mut buffer, mut sides) != 0 {
-        s.uncovered = true
-        s.window.redraw()
-        return
-    }
-    s.uncovered = false
-    let shown = Area { width: (buffer[0] & 0xffffffff).to_i32(), height: (buffer[0] >> 32).to_i32() }
-    let stride = buffer[1] & 0xffffffff
-    let wanted = Area { x: sides[0], y: sides[1], width: sides[2] - sides[0], height: sides[3] - sides[1] }.intersection(shown).intersection(whole)
-    if !wanted.is_empty() {
-        let left = wanted.x.to_u64()
-        let row = wanted.width.to_u64()
-        Kernel.lend(buffer[2], stride * shown.height.to_u64(), 1, 1, { mut pixels =>
-            for y in wanted.y.to_u64()..(wanted.y + wanted.height).to_u64() {
-                swap_colors(mut pixels[y * stride + left..y * stride + left + row], s.picture[y * width + left..y * width + left + row])
-            }
-            0
-        })
-    }
-    let _ = Android.show(s.screen)
+    let frame = Submission { screen: s.screen, whole, area, picture: std.mem.take(mut s.picture) }
+    if !s.uncovered { frame = s.presenter.submit(move frame) ?? return }
+    s.uncovered = !frame.show()
+    s.picture = move frame.picture
+    if s.uncovered { s.window.redraw() }
 }
 
 fn close_activity<A: std.Storable>(activity: Activity) -> A needs { Kernel, Android, AndroidSound } {
     let state = std.hot.box_into_inner<ActivityInbox>(activity.inbox())
     let s = std.hot.box_into_inner<AndroidScreen<A>>(state.screen)
+    s.finish_presentation()
+    s.presenter.close()
     if s.sound != 0 { AndroidSound.close(s.sound) }
     Kernel.lend_words(activity.handle + 56, 1, 1, 1, { mut words => { words[0] = 0; 0 } })
-    Android.stop_watching(state.looper, state.waker)
-    Kernel.close(state.waker)
+    if state.waker >= 0 {
+        Android.stop_watching(state.looper, state.waker)
+        Kernel.close(state.waker)
+    }
     move s.app
 }
 
@@ -142,13 +134,15 @@ pub fn turn_activity<A: std.Storable>(activity: u64, on: (mut A, Event, mut Wind
     let uncovered = std.mem.replace(mut state.uncovered, false)
     let handle = state.screen
     let s = std.hot.box_take<AndroidScreen<A>>(handle)
+    if s.screen != state.picture_window || uncovered { s.finish_presentation() }
     s.screen = state.picture_window
     s.uncovered = s.uncovered || uncovered
     std.hot.box_put(inbox, move state)
     s.window.time = Kernel.now()
     if arriving { a.follow_bars() }
     if arriving && a.take_document(if choosing { .Dialog } else { .Sent }) is .Some(event) && !restored { events.push(event) }
-    if s.window.alarm is .Some(at) && at <= s.window.time {
+    let timer = s.window.alarm is .Some(at) && at <= s.window.time
+    if timer {
         s.window.alarm = .None
         events.push(.Timer)
     }
@@ -168,10 +162,13 @@ pub fn turn_activity<A: std.Storable>(activity: u64, on: (mut A, Event, mut Wind
             if s.answer(a, inbox, request) is .Some(event) { events.push(event) }
         }
     }
-    if drawing && s.screen != 0 && s.window.drawing { s.show(draw) }
+    if (drawing || timer) && s.screen != 0 && s.window.drawing { s.show(draw) }
     state = std.hot.box_take<ActivityInbox>(inbox)
     let immediate = s.window.alarm is .Some(due) && due <= s.window.time
-    if (immediate || (s.screen != 0 && s.window.drawing)) && !state.frame_due {
+    if immediate && s.screen != 0 && !state.timer_pending && state.waker >= 0 {
+        state.timer_pending = signal_looper(state.waker)
+    }
+    if s.screen != 0 && ((immediate && !state.timer_pending) || s.window.drawing) && !state.frame_due {
         state.frame_due = true
         Android.next_frame(state.clock, ActivityCallbacks.frame().raw(), inbox)
     }
