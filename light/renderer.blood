@@ -17,6 +17,7 @@ const SETTLED: f32 = 6.0
 const OPENING_PIXELS: f32 = 200_000.0
 const PREVIEW_PIXELS: f32 = 78_000.0
 const PREVIEW_BUDGET: f32 = 19.0
+const REFINEMENT_SLICE: f32 = 2.0
 const OPENING_LEVELS: u64 = 2
 const REFINED_PASSES: u64 = 4
 const FAST_SIZE: f32 = 0.65
@@ -203,7 +204,8 @@ pub fn Renderer.pick(r: Renderer, x: f32, y: f32) -> Option<Pick> {
 
 pub fn Renderer.advance(mut r: Renderer, budget: f32) -> Progress needs { std.tasks.Tasks, std.sys.Clock, Graphics } {
     let start = std.sys.Clock.now()
-    let deadline = start + (budget * 1e6).to_u64()
+    let slice = if r.chip.event != 0 && !r.live && r.quick && r.limits.live > 0.0 { budget.at_most(REFINEMENT_SLICE) } else { budget }
+    let deadline = start + (slice * 1e6).to_u64()
     let fresh = false
     let busy = true
     let now = start

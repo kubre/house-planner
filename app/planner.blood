@@ -163,8 +163,14 @@ fn App.next_change(app: App) -> Option<f64> {
 fn sooner(next: Option<f64>, at: f64, now: f64) -> Option<f64> { if at <= now { next } else { .Some((next ?? at).min(at)) } }
 
 fn App.is_looking_around(app: App) -> bool {
+    if app.phone.grasp == .Looking { return true }
     let drag = app.drag ?? return false
-    drag.hold is .Walk(.Look(_)) | .Model(.Orbit(_) | .Pan(_)) && app.picture_view() is .Some(_)
+    drag.hold.moves_camera() && app.picture_view() is .Some(_)
+}
+
+fn App.waits_to_turn(app: App) -> bool {
+    if app.phone.grasp == .Waiting { return app.can_turn_at(app.phone.start) }
+    app.drag is .Some(drag) && !drag.moved && drag.hold.moves_camera()
 }
 
 pub fn Planner.receive(mut p: Planner, event: window.Event, mut w: window.Window) needs { window.Storage, std.sys.Clock, std.tasks.Tasks } {
@@ -216,7 +222,8 @@ fn Planner.take_event(mut p: Planner, event: window.Event, mut w: window.Window)
     }
     p.due = p.app.next_change()
     p.wake(mut w)
-    if !(event is .PointerMoved { .. } && p.app.is_looking_around()) { w.redraw() }
+    let pointing = event is .PointerMoved { .. } || (event is .Touched { phase: .Move, .. } && p.app.phone.fingers.len() == 1)
+    if !(pointing && p.app.is_looking_around()) { w.redraw() }
 }
 
 fn Planner.wake(p: Planner, mut w: window.Window) {
@@ -255,6 +262,7 @@ fn Planner.develop_current(mut p: Planner, event: window.Event, mut w: window.Wi
         return
     }
     if !(event is .Timer) { return w.wake_after(0.0) }
+    if !p.app.walk_view.moving && p.app.waits_to_turn() && view is .Some(visible) && p.app.light_picture.is_ready(visible) { return }
     if !p.app.samples.is_done() && (finished || p.app.screen is .Plans || p.app.light_picture.part >= FIRST_SAMPLE_PART) {
         if p.app.samples.advance(PICTURE_TURN) { w.redraw() }
         return w.wake_after(0.0)
