@@ -10,6 +10,7 @@ const PHONE_KEYPAD: f64 = 338.0
 const TOUCH: f64 = 44.0
 const COMPACT_LAND_HEIGHT: f64 = 240.0
 const PHONE_PICTURE_PIXELS: u64 = 600_000
+const PHONE_PREVIEW_PIXELS: u64 = 35_000
 const PHONE_PICTURE_PASSES: u64 = 48
 
 @derive(Copy, Eq)
@@ -50,7 +51,7 @@ pub struct PhoneLayout {
 pub fn Planner.on_phone() -> Planner needs { window.Storage, std.sys.Clock } {
     let planner = Planner.opened()
     planner.app.touch = true
-    planner.app.light_picture = LightPicture.new(light.Limits { pixels: PHONE_PICTURE_PIXELS, passes: PHONE_PICTURE_PASSES })
+    planner.app.light_picture = LightPicture.new(light.Limits { pixels: PHONE_PICTURE_PIXELS, passes: PHONE_PICTURE_PASSES, least: PHONE_PREVIEW_PIXELS })
     if !planner.app.design.plan.spaces.is_empty() { planner.app.page = .Rooms }
     planner
 }

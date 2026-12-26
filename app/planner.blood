@@ -22,6 +22,7 @@ pub struct Planner {
 }
 
 const PICTURE_TURN: f32 = 6.0
+const TOUCH_PICTURE_TURN: f32 = 9.5
 
 pub fn Planner.new() -> Planner {
     Planner { app: App { design: Design { plan: house.Plan.empty() }, light_picture: LightPicture.new(), samples: SamplePictures.new() }, ui: Ui { canvas: canvas.Canvas.new(1.0, 1.0), width: 1.0, height: 1.0 } }
@@ -163,9 +164,7 @@ fn App.next_change(app: App) -> Option<f64> {
 fn sooner(next: Option<f64>, at: f64, now: f64) -> Option<f64> { if at <= now { next } else { .Some((next ?? at).min(at)) } }
 
 fn App.is_looking_around(app: App) -> bool {
-    if app.phone.grasp == .Looking { return true }
-    let drag = app.drag ?? return false
-    drag.hold.moves_camera() && app.picture_view() is .Some(_)
+    app.phone.grasp == .Looking || (app.drag is .Some(drag) && drag.hold.moves_camera())
 }
 
 fn App.waits_to_turn(app: App) -> bool {
@@ -270,7 +269,8 @@ fn Planner.develop_current(mut p: Planner, event: window.Event, mut w: window.Wi
     if p.app.walk_view.moving && p.app.light_picture.waits { return }
     if view is .None { return }
     let was_late = p.app.light_picture.late
-    let progress = p.app.light_picture.advance(PICTURE_TURN, w.time)
+    let budget = if p.app.touch && (p.app.walk_view.moving || p.app.is_looking_around()) { TOUCH_PICTURE_TURN } else { PICTURE_TURN }
+    let progress = p.app.light_picture.advance(budget, w.time)
     if progress.fresh || p.app.light_picture.late != was_late { w.redraw() }
     if !progress.done || !p.app.samples.is_done() { w.wake_after(progress.pause.to_f64() / 1000.0) }
 }
