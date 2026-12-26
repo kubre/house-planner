@@ -103,7 +103,7 @@ pub fn walk_in(p: house.Plan, level: i32, room: Option<i32>, furnished: bool = t
         if p.plot.is_flat() { fail WalkRefusal.NoRooms }
         return walk_on_land(p)
     }
-    let w = walk_on(p, level, furnished)
+    let w = Walk { level, position: house.Point {}, furnished, way: Walkway { level } }
     if room is .Some(id) && p.space(id) is .Some(s) && s.floor == level { w.visit(p, id)? } else { w.visit_floor(p, level)? }
     w
 }
