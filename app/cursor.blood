@@ -29,6 +29,7 @@ fn App.target_cursor(app: App, action: Action, at: house.Point) -> window.Cursor
     match action {
         .Type(.Site(.BendOffset)) if app.plan_area().contains(at) => along(app.site_view.side)
         .Type(_) => .Text
+        .Entry(.Stay) => .Arrow
         .Land(.DragProportions) => .ResizeHorizontal
         .Land(.PickEdge(.Gap(side))) => across(side)
         .Room(.DragDoor) => if app.wall is .Some(wall) { along(wall.side) } else { window.Cursor.Link }

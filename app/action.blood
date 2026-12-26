@@ -106,6 +106,9 @@ pub enum Screen { Plan, Model, Walk, Measure, Details, Sheets, Review, Plans, Pl
 pub enum WindowAction { Move, Minimize, Maximize, Close }
 
 @derive(Copy, Eq)
+pub enum EntryAction { Accept, Cancel, Stay }
+
+@derive(Copy, Eq)
 pub enum Action {
     Window(WindowAction)
     Trace(TraceAction)
@@ -139,6 +142,7 @@ pub enum Action {
     ZoomOut
     Fit
     Type(Field)
+    Entry(EntryAction)
     Land(LandAction)
     Room(RoomAction)
     Floor(FloorAction)

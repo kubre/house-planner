@@ -163,7 +163,9 @@ fn App.replace_selection(app: App, mut e: Entry, added: str) {
     e.since = app.time
     e.fresh = false
     e.problem = .None
-    if !e.field.takes_words() {
+    if e.field is .PlanName | .RulesName && e.text.trim() == "" {
+        e.problem = .Some(if e.field == .PlanName { "Enter a plan name." } else { "Give these rules a name." })
+    } else if !e.field.takes_words() {
         e.change = .None
         e.value = .None
         e.end_point = .None

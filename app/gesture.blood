@@ -10,6 +10,7 @@ pub fn App.press(mut app: App, at: house.Point, button: window.Button, twice: bo
     if app.pans_plan(at) { return app.begin(.Pan(app.design.camera.offset), at) }
     let target = app.target_at(at)
     if target is .Some(t) && t.action is .Window(action) { return app.window_request = .Some(action) }
+    if target is .Some(t) && t.action is .Entry(_) { return app.act(t.action) }
     if !house.DEMO && target is .Some(t) && t.action is .Places(.Close) { app.entry = .None }
     if app.entry is .Some(entry) && target is .Some(t) && t.action == .Type(entry.field) {
         if twice { return app.select_text() }

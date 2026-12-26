@@ -215,7 +215,7 @@ pub fn App.tap(mut app: App, finger: house.Point) needs { window.Storage, std.sy
     let at = finger
     let target = app.touched_target(at)
     if target is .Some(found) { if !found.area.contains(at) { at = found.area.center() } }
-    if target is .Some(found) && found.action is .Phone(action) { return app.phone_action(action) }
+    if target is .Some(found) && found.action is .Phone(_) | .Entry(_) { return app.act(found.action) }
     if app.entry is .Some(_) && !(target is .Some(found) && found.action is .Type(_) | .Places(_)) {
         let _ = app.finish_entry()
         return

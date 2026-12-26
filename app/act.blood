@@ -64,6 +64,11 @@ pub fn App.zoom_at(mut app: App, at: house.Point, factor: f64) {
 
 pub fn App.act(mut app: App, action: Action) needs { window.Storage, std.sys.Clock } {
     if action is .Phone(touched) { return app.phone_action(touched) }
+    if action is .Entry(choice) {
+        if choice == .Cancel { app.entry = .None }
+        if choice == .Accept { let _ = app.finish_entry() }
+        return
+    }
     app.message = .None
     app.acted_at = app.pointer
     app.export_view.open = false
@@ -87,7 +92,7 @@ pub fn App.act(mut app: App, action: Action) needs { window.Storage, std.sys.Clo
         .Measure(action) => app.measure(action)
         .Sheets(action) => app.sheets(action)
         .Export(action) => app.export(action)
-        .Phone(_) => {}
+        .Phone(_) | .Entry(_) => {}
         .Model(action) => app.model(action)
         .Walk(action) => app.walk(action)
         .Flooring(action) => app.flooring(action)

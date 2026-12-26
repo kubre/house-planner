@@ -1,0 +1,119 @@
+namespace app
+
+fn App.entry_title(app: App, field: Field) -> str {
+    let flat = app.design.plan.plot.is_flat()
+    let inside = app.preferences.inside_sizes
+    match field {
+        .PlanName => "Plan name"
+        .RoomName => "Room name"
+        .PlaceName => "Your city, state or country"
+        .RulesName => "Name for your rules"
+        .Furniture => "Search furniture"
+        .TraceLength => "Line length"
+        .Area => if flat { "Apartment area" } else { "Land area" }
+        .Width => if flat { "Apartment width" } else { "Land width" }
+        .Depth => if flat { "Apartment depth" } else { "Land depth" }
+        .NotchWidth => if app.design.plan.plot.shape == .Taper { "Narrow the back by" } else { "Cut width" }
+        .NotchDepth => "Cut depth"
+        .Limit(limit) => limit_name(limit, app.design.plan.locale())
+        .Gap(side) => "${side.title()} setback"
+        .Road => "Road width"
+        .FloorHeight => "Floor height"
+        .RoomWidth => if inside { "Inside width" } else { "Room width" }
+        .RoomDepth => if inside { "Inside depth" } else { "Room depth" }
+        .RoomArea => if inside { "Inside area" } else { "Room area" }
+        .WindowHeight => "Window height"
+        .ItemWidth => "Item width"
+        .OpeningWidth => "Opening width"
+        .DoorWidth => "Door width"
+        .ItemDepth => "Item depth"
+        .WindowSill => "Sill height"
+        .Site(field) => field.title()
+        .Own(rule) => rule.name().clone()
+    }
+}
+
+fn App.entry_unit(app: App, field: Field) -> str {
+    if field.is_area() { return area_unit(app.design.plan.metric) }
+    match field {
+        .NotchWidth | .NotchDepth | .Limit(.GroundCover) => "%"
+        .Site(.North) | .Site(.Latitude) => "°"
+        _ => if field.takes_length() { app.field_unit(field) } else { "" }
+    }
+}
+
+fn App.entry_detail(app: App, entry: Entry) -> str {
+    if entry.problem is .Some(_) { return "" }
+    let plan = app.design.plan
+    let metric = plan.metric
+    if entry.field.takes_length() {
+        let feet = entry.value ?? return ""
+        let length = if entry.field.is_small() { house.short_length(feet, true) } else { house.length_text(feet, true, 3) }
+        return "${house.short_length(feet, false)}   =   $length"
+    }
+    match entry.field {
+        .Area | .RoomArea => {
+            let size = if entry.field == .Area { plan.plot.land() } else { app.measured() }
+            let area = if entry.field == .Area { plan.plot.area } else { size.area() }
+            "${size.size(0).text(metric)}   ·   ${house.area_text(area, !metric)}"
+        }
+        .PlanName | .RoomName | .RulesName => "${entry.text.char_count()} of $NAME_LIMIT characters"
+        .NotchWidth | .NotchDepth => "Use 5% to 80% of the side."
+        .Site(.Time) => "${clock_text(plan.plot.sun.minutes)}   ·   24-hour time"
+        .Site(.Day) => house.date_text(plan.plot.sun.day)
+        .Site(field) if field is .North | .Latitude => site_text(plan, app.site_view.side, field)
+        .Site(.PlotNumber) => "Enter 0 to clear the lot number."
+        .Limit(.GroundCover) => "Share of the lot covered at ground level"
+        .Limit(.FloorArea) => "Total floor area divided by lot area"
+        .Own(rule) => own_rule_text(rule, plan.plot.own_rule(rule), metric)
+        _ => ""
+    }
+}
+
+fn App.entry_heading(app: App, mut ui: Ui, r: house.Rect, entry: Entry) {
+    let metric = app.design.plan.metric
+    let value = if entry.problem is .Some(_) { "" } else { match entry.field {
+        .Width | .Depth => house.area_text(app.design.plan.plot.area, metric)
+        .RoomWidth | .RoomDepth => house.area_text(app.measured().area(), metric)
+        .Gap(side) if app.design.plan.plot.setback_mode != .Ignore && app.design.plan.plot.edge(side).plot_minimum > 0.0 => "Min ${house.rule_length(app.design.plan.plot.edge(side).plot_minimum, metric)}"
+        _ => if entry.change is .Some(_) { "Preview" } else { "" }
+    } }
+    let room = if value == "" { r.w } else { r.w * 0.6 }
+    ui.words(app.entry_title(entry.field), r.x, r.mid_y(), Words { bold: true, fit: room })
+    if value != "" { ui.words(value, r.right(), r.mid_y(), Words { size: 13.0, color: MUTED, bold: true, align: 1.0, fit: r.w - room - 5.0 }) }
+}
+
+fn App.draw_editor(app: App, mut ui: Ui) {
+    let .Some(entry) = app.entry else { return }
+    let problem = app.entry_problem()
+    if entry.field is .PlaceName | .Furniture && problem is .None { return }
+    let pane = app.side_pane()
+    if app.screen is .Interior(_) { pane.w = DESIGN_PANEL - PANE_GAP }
+    let field = if ui.text_line is .Some(line) { line.area } else { house.Rect {} }
+    let visible = !field.is_empty() && ui.targets.any({ t => t.action == .Type(entry.field) && t.area.h >= field.h - 1.0 && t.area.w >= field.w - 1.0 })
+    if visible && problem is .Some(_) { ui.frame(field.inset(-1.0), WARNING, 2.0, CORNER) }
+    if entry.field == .PlaceName {
+        if problem is .Some(text) { ui.message_box(text, house.point(field.mid_x(), field.y - 26.0), app.plan_area(), field.w, true) }
+        return
+    }
+    let height = if visible { 106.0f64 } else { 152.0 }
+    let bottom = pane.bottom() - height - 7.0
+    let y = if visible && field.bottom() + 8.0 > bottom { PANEL_TOP + 2.0 } else { bottom }
+    let box = house.rect(pane.x + 6.0, y, pane.w - 12.0, height)
+    ui.target(box, .Entry(.Stay))
+    ui.card(box, 12.0)
+    ui.frame(box, EDGE, 1.0, 12.0)
+    let c = Column { x: box.x + 12.0, y: box.y + 8.0, w: box.w - 24.0 }
+    if !visible { app.field(mut ui, c.take(38.0, 8.0), entry.field, "", FieldLook { unit: app.entry_unit(entry.field) }) }
+    if problem is .Some(text) {
+        let lines = fitted_lines(text, c.w - 23.0, 13.5, 2)
+        ui.use_mark(house.point(c.x + 7.0, c.y + 20.0), false)
+        let top = c.y + (if lines.len() == 1 { 20.0 } else { 10.0 })
+        for i in 0..lines.len() { ui.words(lines[i], c.x + 23.0, top + 19.0 * i.to_f64(), Words { size: 13.5, color: WARNING, bold: true, fit: c.w - 23.0 }) }
+    } else {
+        app.entry_heading(mut ui, house.rect(c.x, c.y, c.w, 20.0), entry)
+        ui.words(app.entry_detail(entry), c.x, c.y + 31.0, Words { size: 13.0, color: MUTED, fit: c.w })
+    }
+    let row = house.rect(c.x, c.y + 49.0, c.w, 37.0)
+    ui.pair(row, .Entry(.Cancel), Button { title: "Cancel" }, .Entry(.Accept), Button { title: "Apply", icon: .Some(.Check), look: .Solid, enabled: problem is .None })
+}

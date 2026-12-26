@@ -18,7 +18,7 @@ pub enum Sheet { Closed, Menu, Add, Floors, Layouts, Shape, Limits, Looks, Files
 pub enum Dock { Land, Shape, Limits, Edge, Rooms, Room, Kinds, Balcony, Command, Door, Layouts, Roof, Idea, Site, Review, Model, Looks, Design, Measure, Sheets, Bare }
 
 @derive(Copy, Eq)
-pub enum PhoneAction { Open(Sheet), Close, Stretch, Back, Letter(u32), Millimetres, Erase, Shift, Enter, Cancel, Nothing }
+pub enum PhoneAction { Open(Sheet), Close, Stretch, Back, Letter(u32), Millimetres, Erase, Shift, Nothing }
 
 pub struct PhoneView {
     pub sheet: Sheet = .Closed
@@ -183,8 +183,6 @@ fn App.phone_action(mut app: App, action: PhoneAction) needs { window.Storage, s
         .Millimetres => app.type_text("mm")
         .Erase => app.erase()
         .Shift => { app.phone.capitals = !app.phone.capitals }
-        .Enter => { let _ = app.finish_entry() }
-        .Cancel => { app.entry = .None }
         .Nothing => {}
     }
 }
