@@ -81,7 +81,6 @@ fn Survey.paint_yard(s: Survey, mut c: canvas.Canvas, v: PlanView, side: house.S
             rule(mut c, a.x, a.y, b.x, b.y, 0xbabcb8, 0.8)
         }
     }
-    for wall in yard.walls { v.fill(mut c, edge_corners(edge, wall), 0x374a4c) }
     if yard.tank is .Some(tank) {
         v.fill(mut c, edge_corners(edge, tank), 0xd6edf1)
         let center = v.at(edge.at(tank.mid_x(), tank.mid_y()))
@@ -106,6 +105,18 @@ fn Survey.paint_ground(s: Survey, mut c: canvas.Canvas, v: PlanView, level: i32)
     if s.entry is .Some(e) {
         let path = plot.path_to_edge(e.door)
         if path.reach(e.door.side) > 0.0 { paint_tiles(mut c, v.rect(path), e.door.side.upright(), 1.5 * v.scale, 0xf3eee1, 0xd4d5c6) }
+    }
+    for side in house.SIDES { s.paint_boundary(mut c, v, side) }
+}
+
+fn Survey.paint_boundary(s: Survey, mut c: canvas.Canvas, v: PlanView, side: house.Side) {
+    let yard = s.plan.yard(side)
+    let edge = s.plan.plot.site_edge(side)
+    for wall in yard.walls { v.fill(mut c, edge_corners(edge, wall), 0x374a4c) }
+    if s.plan.plot.edge(side).fence != .EntryGate { return }
+    for gate in yard.gates {
+        let r = gate.area
+        v.fill(mut c, edge_corners(edge, house.rect(r.x, r.y + r.h * 0.35, r.w, r.h * 0.3)), 0x965f32)
     }
 }
 

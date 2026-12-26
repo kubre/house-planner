@@ -6,7 +6,7 @@ fn App.draw_tip(app: App, mut ui: Ui) {
     if app.time - app.hovering_since < TIP_DELAY || !app.is_idle() || app.site_view.dial { return }
     let target = ui.found(ui.pointer ?? return) ?? return
     if target.tip == "" { return }
-    let w = canvas.text_width(target.tip, 12.0, true) + 18.0
+    let w = ui.words_width(target.tip, 12.0, true) + 18.0
     let tip = house.rect(house.limit(target.area.mid_x() - w * 0.5, 7.0, ui.width - w - 7.0), target.area.bottom() + 8.0, w, 27.0)
     if tip.bottom() > ui.height - 6.0 { tip.y = target.area.y - 36.0 }
     ui.lift(tip, 7.0, 6.0)

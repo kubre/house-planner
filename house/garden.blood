@@ -178,7 +178,7 @@ fn Plan.projection(p: Plan, r: Rect, side: Side) -> Span {
 fn Plan.yard_backdrop(p: Plan, side: Side, reach: Span, wanted: Span, nearest: f64, mut runs: Vec<BackdropRun>) {
     let free: Vec<Span> = [p.plot.yard_span(side, reach.end).meet(wanted)]
     if p.yard(side).tank is .Some(t) && t.y < reach.end { exclude_span(mut free, t.across()) }
-    for gate in p.gates(side, p.plot.yard_span(side, PLOT_WALL_THICKNESS)) { exclude_span(mut free, gate.across()) }
+    for gate in p.gates(side, p.plot.yard_span(side, PLOT_WALL_THICKNESS)) { exclude_span(mut free, gate.area.across()) }
     for s in p.spaces {
         if s.floor != 0 || s.kind == .Cutout { continue }
         let gap = p.gap_to_edge(s.bounds, side)
@@ -244,7 +244,7 @@ pub fn Plan.yard_planting(p: Plan, side: Side) -> Planting {
     if depth < 0.35 { return found }
     let free: Vec<Span> = [strip.across()]
     if yard.tank is .Some(t) { exclude_span(mut free, t.across()) }
-    for gate in p.gates(side, p.plot.yard_span(side, PLOT_WALL_THICKNESS)) { exclude_span(mut free, gate.across()) }
+    for gate in p.gates(side, p.plot.yard_span(side, PLOT_WALL_THICKNESS)) { exclude_span(mut free, gate.area.across()) }
     let edge = p.plot.site_edge(side)
     for s in free {
         if s.length() < LEAST_BED { continue }

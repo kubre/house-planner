@@ -120,4 +120,5 @@ pub fn choose_place(mut plan: house.Plan, place: Option<Place>) {
 pub fn choose_house_form(mut plan: house.Plan, form: house.HouseForm) {
     plan.plot.form = form
     if has_rules(plan.plot) { use_place_gaps(mut plan) }
+    plan.plot.attach_neighbours()
 }

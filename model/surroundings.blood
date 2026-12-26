@@ -51,6 +51,19 @@ fn Builder.neighbour(mut b: Builder, plot: house.Plot, edge: house.SiteEdge, sid
     b.at = Placement.on(edge)
 }
 
+fn Builder.neighbour_shade(mut b: Builder, plot: house.Plot, side: house.Side) {
+    let edge = plot.site_edge(side)
+    b.at = Placement.on(edge)
+    b.box(plot.neighbour_house(side, edge.length), -0.5, plot.edge(side).house_height + 0.5, skin(0))
+}
+
+fn Builder.neighbour_shades(mut b: Builder, plot: house.Plot, neighbours: [Presence; 4]) {
+    b.layer = .Canopy
+    for side in house.SIDES { if plot.has_house_near(side) && neighbours[side.index()] != .Shown { b.neighbour_shade(plot, side) } }
+    b.layer = .Visible
+    b.at = Placement {}
+}
+
 fn Builder.neighbour_wall(mut b: Builder, length: f64, height: f64, clearance: f64, level: i32) {
     if height < 3.7 || length < 3.0 || clearance < house.EPSILON { return }
     let bays = house.limit((length / 6.5).floor(), 1.0, 24.0)

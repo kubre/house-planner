@@ -34,6 +34,7 @@ fn side_name(plot: house.Plot, side: house.Side) -> str {
     if plot.is_marked(side) { return parcel_name(plot, side) }
     match plot.edge(side).surrounding {
         .Road if side == plot.main_road => "Main road"
+        .Neighbour if plot.has_attached_house(side) => "Attached house"
         .Neighbour if plot.neighbour_distance(side) < house.EPSILON => "At lot line"
         what => surrounding_name(what)
     }

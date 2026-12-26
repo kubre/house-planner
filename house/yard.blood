@@ -69,11 +69,20 @@ pub fn Plot.neighbour_house(p: Plot, side: Side, length: f64) -> Rect {
     rect(from, -gap - 18.0, to - from, 18.0)
 }
 
+const CAR_GATE: f64 = 12.0
+const DOUBLE_CAR_GATE: f64 = 18.0
+
+@derive(Copy)
+pub struct Gate {
+    pub area: Rect
+    pub for_cars: bool
+}
+
 pub struct Yard {
     pub strip: Option<Rect> = .None
     pub tank: Option<Rect> = .None
     pub walls: Vec<Rect> = []
-    pub gates: Vec<Rect> = []
+    pub gates: Vec<Gate> = []
     pub shades: Vec<Rect> = []
 }
 
@@ -137,26 +146,30 @@ fn Plan.eaves(p: Plan, side: Side, strip: Rect) -> Vec<Rect> {
     shades
 }
 
-fn Plan.gates(p: Plan, side: Side, whole: Span) -> Vec<Rect> {
+fn Plan.gates(p: Plan, side: Side, whole: Span) -> Vec<Gate> {
     let plot = p.plot
     let edge = plot.site_edge(side)
-    let paths: Vec<Rect> = []
-    if p.front_entry() is .Some(e) && e.door.side == side { paths.push(plot.path_to_edge(e.door)) }
-    for s in p.spaces { if p.driveway(s) is .Some(way) && way.side == side && !way.path.is_empty() { paths.push(way.path) } }
-    let gates: Vec<Rect> = []
-    for path in paths {
+    let paths: Vec<Gate> = []
+    if p.front_entry() is .Some(e) && e.door.side == side { paths.push(Gate { area: plot.path_to_edge(e.door), for_cars: false }) }
+    for s in p.spaces { if p.driveway(s) is .Some(way) && way.side == side && !way.path.is_empty() { paths.push(Gate { area: way.path, for_cars: true }) } }
+    let gates: Vec<Gate> = []
+    for way in paths {
+        let path = way.area
         let x = match side { .Right => path.y, .Left => plot.depth() - path.bottom(), .Back => path.x - edge.origin.x, .Front => plot.width - path.right() }
         let scale = if side.upright() { edge.along.y.abs() } else { 1.0 }
-        let start = whole.start.max(x / scale - mm(140.0))
-        let end = whole.end.min((x + path.wall_length(side)) / scale + mm(140.0))
+        let length = path.wall_length(side)
+        let width = if !way.for_cars { length } else { length.min(if length < DOUBLE_CAR_GATE { CAR_GATE } else { DOUBLE_CAR_GATE }) }
+        let spare = (length - width) * 0.5
+        let start = whole.start.max((x + spare) / scale - mm(140.0))
+        let end = whole.end.min((x + spare + width) / scale + mm(140.0))
         if end <= start { continue }
         let at = gates.len()
-        while at > 0 && gates[at - 1].x > start { at -= 1 }
-        gates.insert(at, rect(start, 0.0, end - start, PLOT_WALL_THICKNESS)) ?? continue
+        while at > 0 && gates[at - 1].area.x > start { at -= 1 }
+        gates.insert(at, Gate { area: rect(start, 0.0, end - start, PLOT_WALL_THICKNESS), for_cars: way.for_cars }) ?? continue
     }
     if gates.is_empty() && plot.edge(side).fence == .EntryGate {
         let w = mm(3200.0).min(whole.length() * 0.7)
-        gates.push(rect((whole.start + whole.end - w) * 0.5, 0.0, w, PLOT_WALL_THICKNESS))
+        gates.push(Gate { area: rect((whole.start + whole.end - w) * 0.5, 0.0, w, PLOT_WALL_THICKNESS), for_cars: true })
     }
     gates
 }
@@ -179,7 +192,7 @@ pub fn Plan.yard(p: Plan, side: Side) -> Yard {
     let whole = plot.yard_span(side, PLOT_WALL_THICKNESS)
     yard.gates = p.gates(side, whole)
     let clear: Vec<Span> = [whole]
-    for gate in yard.gates { exclude_span(mut clear, gate.across()) }
+    for gate in yard.gates { exclude_span(mut clear, gate.area.across()) }
     let edge = plot.site_edge(side)
     for s in p.spaces {
         if s.floor != 0 || (!s.is_enclosed() && s.kind != .Stairs) { continue }

@@ -62,7 +62,8 @@ fn Survey.add_yard(s: Survey, mut d: Draft, side: house.Side) {
         d.polygon(around, .Outline)
     }
     if s.plan.plot.edge(side).fence != .EntryGate { return }
-    for g in yard.gates {
+    for gate in yard.gates {
+        let g = gate.area
         let leaf = g.w * 0.5
         let shut = edge.at(g.x + leaf, g.bottom())
         for x in [g.x, g.right()] {
@@ -111,7 +112,8 @@ fn building_center(building: [house.Rect]) -> house.Point {
 fn Survey.has_gate_at(s: Survey, side: house.Side, position: f64, margin: f64) -> bool {
     if s.plan.plot.edge(side).fence != .EntryGate { return false }
     let edge = s.plan.plot.site_edge(side)
-    for g in s.plan.yard(side).gates {
+    for gate in s.plan.yard(side).gates {
+        let g = gate.area
         let center = edge.at(g.mid_x(), g.y)
         if ((if side.upright() { center.y } else { center.x }) - position).abs() < g.w * 0.5 + margin { return true }
     }

@@ -142,7 +142,7 @@ fn Builder.canopy(mut b: Builder, p: house.Plan, level: i32, floor: f64, site_sh
         for side in house.SIDES {
             let edge = plot.site_edge(side)
             b.at = Placement.on(edge)
-            if plot.has_house_near(side) && !(site_shown && neighbours[side.index()] == .Shown) { b.box(plot.neighbour_house(side, edge.length), -0.5, plot.edge(side).house_height + 0.5, blind) }
+            if plot.has_house_near(side) { if !(site_shown && neighbours[side.index()] == .Shown) { b.neighbour_shade(plot, side) } }
             else if plot.meets(side, .Trees) && !site_shown && level < 1 { b.boundary_trees(edge.length) }
         }
         b.at = Placement {}

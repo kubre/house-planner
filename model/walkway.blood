@@ -94,11 +94,15 @@ fn door_gap(p: house.Plan, s: house.Space, side: house.Side, passage: Passage) -
 }
 
 fn Walkway.block_fence(mut w: Walkway, p: house.Plan, side: house.Side) {
-    if p.plot.edge(side).fence == .None { return }
+    let fence = p.plot.edge(side).fence
+    if fence == .None { return }
     let edge = p.plot.site_edge(side)
     let u = edge.along.x.abs()
     let v = edge.along.y.abs()
-    for wall in p.yard(side).walls {
+    let yard = p.yard(side)
+    let barriers = yard.walls.clone()
+    if fence == .EntryGate { for gate in yard.gates { if gate.for_cars { barriers.push(gate.area) } } }
+    for wall in barriers {
         let count = if u > 0.0 && v > 0.0 { (wall.w / 0.32).ceil() } else { 1.0 }
         let step = wall.w / count
         for i in 0..count.to_u64() { w.obstacles.push(house.Rect.around(edge.at(wall.x + (i.to_f64() + 0.5) * step, wall.mid_y()), u * step + v * wall.h, v * step + u * wall.h)) }

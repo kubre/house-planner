@@ -1,5 +1,7 @@
 namespace model
 
+const ATTACHED_HOUSE_TURN: f64 = -0.8
+
 @derive(Copy, Eq, Hash)
 struct Situation {
     facing: [Facing; 4] = [.Far; 4]
@@ -21,7 +23,11 @@ fn Picture.situation(picture: Picture, p: house.Plan, c: light.Camera) -> Situat
                 let i = side.index()
                 let edge = p.plot.site_edge(side)
                 found.beyond[i] = land.local(eye, i).y < 0.0
-                if p.plot.has_house_near(side) && edge.local(eye).y < p.plot.neighbour_house(side, edge.length).bottom() { found.neighbours[i] = .Hidden }
+                if !p.plot.has_house_near(side) { continue }
+                let near = p.plot.neighbour_house(side, edge.length)
+                let from = edge.local(eye)
+                let passes = p.plot.has_attached_house(side) && (from.x < near.x || from.x > near.right())
+                if from.y < near.bottom() && !passes { found.neighbours[i] = .Hidden }
             }
             return found
         }
@@ -31,7 +37,11 @@ fn Picture.situation(picture: Picture, p: house.Plan, c: light.Camera) -> Situat
     if picture.scope == .Floors { found.spacing = stack_spacing(p, (c.rise / c.run).to_f64()) }
     if picture.scope == .House && picture.adjacent_plots { return found }
     let directions = [cosine, -sine, -cosine, sine]
-    for i in 0..4u64 { if directions[i] < -0.03 { found.neighbours[i] = .Footprint } }
+    for side in house.SIDES {
+        let i = side.index()
+        let least = if picture.scope == .House && p.plot.has_attached_house(side) { ATTACHED_HOUSE_TURN } else { -0.03 }
+        if directions[i] < least { found.neighbours[i] = .Footprint }
+    }
     found
 }
 
@@ -106,10 +116,12 @@ pub fn Picture.build(picture: Picture, p: house.Plan, camera: light.Camera) -> B
     match picture.scope {
         .House => {
             b.plot(p, ground)
+            b.neighbour_shades(p.plot, situation.neighbours)
             b.exterior(p, frame, roof, NO_LEVELS)
         }
         .Street => {
             b.plot(p, Ground { street: true, markers: true, ..ground })
+            b.neighbour_shades(p.plot, situation.neighbours)
             b.exterior(p, frame, roof, NO_LEVELS)
             b.landscape(p.plot, situation.beyond)
         }

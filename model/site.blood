@@ -5,6 +5,9 @@ const KERB: Skin = Skin { colour: 0xc0bfae }
 const FAR_KERB: Skin = Skin { colour: 0xcad1c9 }
 const FOOTPATH: Skin = Skin { colour: 0xdcd8ca }
 const ROAD_LINE: Skin = Skin { colour: 0xf0f1e5 }
+const PLOT_WALL: Skin = Skin { colour: 0xe8ded2, finish: .Plaster }
+const COPING: Skin = Skin { colour: 0x4f595b }
+const GATE_FRAME: Skin = Skin { colour: 0x393b3d }
 const ADJACENT_LAND: Skin = Skin { colour: 0xb9cda6, finish: .Grass }
 
 @derive(Copy)
@@ -129,9 +132,9 @@ fn Builder.yard(mut b: Builder, p: house.Plan, side: house.Side, cutaway: bool) 
         }
     }
     let height = if cutaway { house.mm(475.0) } else { house.PLOT_WALL_HEIGHT }
-    for r in yard.walls { b.plot_wall(r, height, e.fence == .EntryGate) }
+    for r in yard.walls { b.plot_wall(r, height) }
     if cutaway || e.fence != .EntryGate { return }
-    for r in yard.gates { b.gate(r, plot.setback(side)) }
+    for gate in yard.gates { b.gate(gate, plot.setback(side), plot.site_edge(side).length) }
 }
 
 fn Builder.tank_cover(mut b: Builder, t: house.Rect) {
@@ -143,27 +146,45 @@ fn Builder.tank_cover(mut b: Builder, t: house.Rect) {
     for j in -2i32..3 { b.block(x - 0.41, y + j.to_f64() * 0.21, 0.063, 0.82, 0.042, 0.01, skin(0x53575a)) }
 }
 
-fn Builder.plot_wall(mut b: Builder, r: house.Rect, h: f64, gated: bool) {
-    b.block(r.x, 0.0, 0.0, r.w, r.h, h, skin(0xe8ded2, .Plaster))
-    b.block(r.x, 0.0, h, r.w, r.h, 0.13, skin(0x4f595b))
-    if !gated { return }
-    let post = (r.w * 0.5).min(0.72)
-    for x in [r.x, r.right() - post] {
-        b.block(x, 0.0, 0.0, post, r.h + 0.075, h + 0.55, skin(0x3c3e40))
-        b.block(x + 0.05, 0.005, h + 0.55, post - 0.1, r.h, 0.12, skin(0xd2a278))
-    }
+fn Builder.plot_wall(mut b: Builder, r: house.Rect, h: f64) {
+    b.block(r.x, 0.0, 0.0, r.w, r.h, h, PLOT_WALL)
+    b.block(r.x, 0.0, h, r.w, r.h, 0.13, COPING)
 }
 
-fn Builder.gate(mut b: Builder, r: house.Rect, setback: f64) {
-    let width = (r.w * 0.48).min(5.5).min(setback - 0.06)
-    if width < 0.3 { return }
-    let bars = (width / 0.24).ceil()
-    let step = width / bars
-    for right in [false, true] {
-        let x = if right { r.right() } else { r.x }
-        for j in 0..bars.to_u64() { b.block(x + (if right { -0.12 } else { 0.02 }), 0.06 + j.to_f64() * step, 0.13, 0.1, step * 0.78, 4.52, b.joinery.gate) }
-        for z in [0.13f64, 4.6] { b.block(x + (if right { -0.155 } else { 0.0 }), 0.06, z, 0.155, width, 0.12, skin(0x393b3d)) }
+fn Builder.gate(mut b: Builder, gate: house.Gate, setback: f64, length: f64) {
+    let r = gate.area
+    let post = if gate.for_cars { 1.0 } else { 0.7 }
+    let first = (r.x - post).max(0.0)
+    let last = (r.right() + post).min(length) - post
+    let height = house.PLOT_WALL_HEIGHT + 0.45
+    for x in [first, last] {
+        b.block(x, -0.04, 0.0, post, r.h + 0.12, height, PLOT_WALL)
+        b.block(x - 0.05, -0.09, height, post + 0.1, r.h + 0.22, 0.14, COPING)
     }
+    let open = house.span(r.x.max(first + post) + 0.05, r.right().min(last) - 0.05)
+    if !gate.for_cars { return b.gate_leaf(open.start, open.length().min(setback - 0.1), true) }
+    let leaves = 2.0 * (open.length() / 14.0).ceil()
+    let width = open.length() / leaves
+    for i in 0..leaves.to_u64() { b.gate_leaf(open.start + i.to_f64() * width + 0.03, width - 0.06, false) }
+}
+
+fn Builder.gate_leaf(mut b: Builder, x: f64, width: f64, inward: bool) {
+    if width < 0.4 { return }
+    let frame = 0.14
+    let bar = LeafBar { x, frame, inward }
+    b.leaf_bar(bar, 0.0, 0.2, frame, 4.4, GATE_FRAME)
+    b.leaf_bar(bar, width - frame, 0.2, frame, 4.4, GATE_FRAME)
+    b.leaf_bar(bar, 0.0, 4.6, width, 0.12, GATE_FRAME)
+    let slat = LeafBar { frame: 0.07, ..bar }
+    for i in 0u64..10 { b.leaf_bar(slat, frame, 0.2 + i.to_f64() * 0.44, width - 2.0 * frame, 0.35, b.joinery.gate) }
+}
+
+@derive(Copy)
+struct LeafBar { x: f64, frame: f64, inward: bool }
+
+fn Builder.leaf_bar(mut b: Builder, bar: LeafBar, along: f64, z: f64, size: f64, rise: f64, s: Skin) {
+    let set = (0.14 - bar.frame) * 0.5
+    if bar.inward { b.block(bar.x + set, along + 0.1, z, bar.frame, size, rise, s) } else { b.block(bar.x + along, 0.17 + set, z, size, bar.frame, rise, s) }
 }
 
 fn Builder.flat_slab(mut b: Builder, p: house.Plan) {

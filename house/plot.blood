@@ -248,6 +248,10 @@ pub fn Plot.has_house_near(p: Plot, side: Side) -> bool {
     !p.is_flat() && (p.meets(side, .Neighbour) || (p.on_road(side) && p.edge(side).opposite_house))
 }
 
+pub fn Plot.has_attached_house(p: Plot, side: Side) -> bool {
+    p.has_house_near(side) && p.neighbour_distance(side) + p.setback(side) < EPSILON
+}
+
 pub fn Plot.neighbour_distance(p: Plot, side: Side) -> f64 {
     let e = p.edge(side)
     e.house_gap + (if e.surrounding == .Road { e.road_width } else { 0.0 })
@@ -286,8 +290,16 @@ fn Plot.shares_wall(p: Plot, side: Side) -> bool {
 
 pub fn Plot.is_closed(p: Plot, side: Side) -> bool { !p.on_road(side) && (p.edge(side).closed || p.shares_wall(side)) }
 
+pub fn Plot.attach_neighbours(mut p: Plot) {
+    for side in SIDES {
+        let e = p.edge(side)
+        if !p.on_road(side) && p.shares_wall(side) && (e.surrounding == .Neighbour || (e.surrounding == .OpenLand && e.plot_number == 0)) { p.set_surrounding(side, .Neighbour) }
+    }
+}
+
 pub fn Plot.set_surrounding(mut p: Plot, side: Side, what: Surrounding) {
     p.edges[side.index()].surrounding = what
+    if what == .Neighbour && p.setback(side) < EPSILON { p.edges[side.index()].house_gap = 0.0 }
     if p.on_road(p.main_road) { return }
     for other in SIDES {
         if p.on_road(other) {

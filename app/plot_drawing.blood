@@ -114,7 +114,7 @@ pub fn Ui.draw_yards(mut ui: Ui, plan: house.Plan, floor: i32, view: View) {
             for wall in yard.walls { ui.polygon(site.corners(wall), pair(0x34363a, 0x8d9095)) }
             if edge.fence == .EntryGate {
                 ui.canvas.dash(4.0, 3.0)
-                for gate in yard.gates { ui.line(site.at(gate.x, gate.mid_y()), site.at(gate.right(), gate.mid_y()), same(0x965f32), 2.0) }
+                for gate in yard.gates { ui.line(site.at(gate.area.x, gate.area.mid_y()), site.at(gate.area.right(), gate.area.mid_y()), same(0x965f32), 2.0) }
                 ui.canvas.solid()
             }
         }
