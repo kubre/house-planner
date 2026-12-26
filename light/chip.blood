@@ -4,8 +4,6 @@ const CHIP_PIXELS: f32 = 6_000_000.0
 const FINE_PIXELS: u64 = 2_400_000
 const CHIP_SLICE: f32 = 0.008
 const FIRST_PIXELS: f32 = 1_800_000.0
-const FRAME_LIMIT: f32 = 0.0145
-const FAST_FRAME_LIMIT: f32 = 0.0085
 const DRAIN: u64 = 6
 const TRIAL: u64 = 30
 const CHIP_PASSES: u64 = 16
@@ -926,14 +924,17 @@ fn Renderer.fitting_step(r: Renderer, seconds: f32) -> u64 { (r.step.to_f32() * 
 fn Renderer.fit_step(mut r: Renderer, seconds: f32) {
     r.chip.took = if r.chip.took == 0.0 { seconds } else { r.chip.took + (seconds.at_most(1.5 * r.chip.took) - r.chip.took) * 0.2 }
     r.chip.steady += 1
-    let limit = if r.quality == .Fast { FAST_FRAME_LIMIT } else { FRAME_LIMIT }
+    let (limit, spare): (f32, f32) = match r.quality {
+        .Fast => (0.0085, 0.007)
+        .Balanced => (0.016, 0.0145)
+        .Best => (0.021, 0.018)
+    }
     if r.step > 1 && r.chip.took > limit && r.chip.steady > DRAIN {
         let smaller = std.num.max(std.num.min(r.fitting_step(limit), r.step - 1), 1)
         r.chip.took *= (smaller * smaller).to_f32() / (r.step * r.step).to_f32()
         r.step = smaller
         r.chip.steady = 0
     } else if r.chip.steady % TRIAL == 0 && r.step < FULL_STEP {
-        let spare: f32 = if r.quality == .Fast { 0.007 } else { 0.012 }
         if r.fitting_step(spare) > r.step { r.step += 1 }
     }
 }
