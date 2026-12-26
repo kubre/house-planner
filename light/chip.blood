@@ -19,6 +19,7 @@ const PAUSE: u64 = 50_000_000
 const LIVE_SPAN: u64 = 1_000_000_000
 const DESK_SIZE: u64 = 560
 const PLANE_LISTS: u64 = 65_536
+const FACES_PER_GROUP: u64 = 16
 const PLANES_PER_FOOT: f32 = 487.3
 const SECOND_HALF: u32 = 0x8000_0000
 const COVERED: u32 = 0x4000_0000
@@ -265,12 +266,9 @@ fn Face.bounds(f: Face) -> Box {
 
 fn Box.shares_area(a: Box, b: Box) -> bool {
     let common = a.high.min(b.high) - a.low.max(b.low)
-    let wide: u64 = 0
-    for i in 0..3u64 {
-        if common.lane(i) < -2.0 * SHARED_PLANE { return false }
-        if common.lane(i) > 4.0 * SHARED_PLANE { wide += 1 }
-    }
-    wide > 1
+    if ((common < all(-2.0 * SHARED_PLANE)).bitmask() & 7) != 0 { return false }
+    let wide = (common > all(4.0 * SHARED_PLANE)).bitmask() & 7
+    wide.popcount() > 1
 }
 
 @overflow(wrap)
@@ -286,6 +284,8 @@ struct Overlay { face: u32, next: u32 }
 
 struct Overlays { latest: Vec<u32>, all: Vec<Overlay> }
 
+struct PlaneGroup { bounds: Box, first: u32, previous: u32 }
+
 fn Skin.plane(s: Skin) -> simd<f32, 4> {
     let n = s.normal
     let leading = if n.x().abs() > 0.001 { n.x() } else if n.y().abs() > 0.001 { n.y() } else { n.z() }
@@ -298,6 +298,8 @@ fn Shapes.overlays(s: Shapes, faces: [Face], base: u64) -> Overlays {
     let levels: Vec<f32> = Vec.with_capacity(faces.len())
     let earlier: Vec<u32> = Vec.with_capacity(faces.len())
     let lists: Vec<u32> = Vec.filled(PLANE_LISTS, NOTHING)
+    let counts: Vec<u8> = Vec.filled(PLANE_LISTS, 0)
+    let groups: Vec<PlaneGroup> = []
     for i in 0..faces.len() {
         let skin = s.skins[base + i]
         let n = skin.plane()
@@ -310,6 +312,11 @@ fn Shapes.overlays(s: Shapes, faces: [Face], base: u64) -> Overlays {
             let next = lists[near[side]]
             while next != NOTHING {
                 let j = next.to_u64()
+                if j >= faces.len() {
+                    let group = groups[j - faces.len()]
+                    next = if bounds.shares_area(group.bounds) { group.first } else { group.previous }
+                    continue
+                }
                 next = earlier[j]
                 if (levels[j] - level).abs() >= SHARED_PLANE || s.skins[base + j].normal.dot(n).abs() < 0.9999 || !bounds.shares_area(faces[j].bounds()) { continue }
                 o.all.push(Overlay { face: i.to_u32(), next: o.latest[j] })
@@ -320,6 +327,18 @@ fn Shapes.overlays(s: Shapes, faces: [Face], base: u64) -> Overlays {
         levels.push(level)
         earlier.push(lists[own])
         lists[own] = i.to_u32()
+        counts[own] += 1
+        if counts[own].to_u64() == FACES_PER_GROUP {
+            let whole = bounds
+            let previous = earlier[i]
+            for _ in 1..FACES_PER_GROUP {
+                whole = whole.join(faces[previous.to_u64()].bounds())
+                previous = earlier[previous.to_u64()]
+            }
+            counts[own] = 0
+            lists[own] = (faces.len() + groups.len()).to_u32()
+            groups.push(PlaneGroup { bounds: whole, first: i.to_u32(), previous })
+        }
     }
     for i in 0..faces.len() { if !shows[i] { o.latest[i] = NOTHING } }
     o
