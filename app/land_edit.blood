@@ -47,6 +47,13 @@ pub fn near_gap(p: house.Plot, side: house.Side, feet: f64, metric: bool) -> f64
     if (feet - least).abs() <= (feet - stop).abs() { least } else { stop }
 }
 
+fn entered_gap(plan: house.Plan, side: house.Side, feet: f64) -> f64 {
+    if feet == 0.0 { return feet }
+    let least = plan.plot.required_setback(side)
+    let scale = if plan.metric { house.METRES_PER_FOOT * 100.0 } else { 96.0 }
+    if house.touches(feet, (least * scale).round() / scale) { least } else { feet }
+}
+
 fn with_shape(from: house.Plot, shape: house.Shape, ratio: f64, metric: bool) -> house.Plot {
     let p = from
     p.shape = shape

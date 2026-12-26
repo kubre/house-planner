@@ -277,12 +277,16 @@ fn App.resized(app: App, field: Field, value: f64) -> Outcome fails { Refusal } 
     }
     let action = field.land_action(value) ?? fail nothing()
     let plot = app.design.revised(action, app.preferences.equal_gaps)
-    if plan.with_land(plot) is .Some(next) { Outcome { plan: next, note: gap_note(plot, plan.metric) } } else { fail plot_refusal(plan, plot) }
+    if field is .Gap(_) && setback_shortfall(plot, plan.metric) is .Some(text) { fail refused(text) }
+    let next = plan.with_land(plot) ?? fail plot_refusal(plan, plot)
+    Outcome { plan: next, note: if field is .Gap(_) { gap_note(plot, plan.metric) } else { .None } }
 }
 
 fn App.measure_entry(app: App, mut entry: Entry) fails { Refusal } {
     let plan = app.design.plan
     let value = entered_number(entry, plan.metric)?
+    if entry.field is .Gap(side) { value = entered_gap(plan, side, value) }
+    if entry.field == .Site(.Setback) { value = entered_gap(plan, app.site_view.side, value) }
     entry.value = .Some(value)
     if !house.DEMO && entry.field is .Site(field) {
         entry.change = app.site_entry(field, value)?

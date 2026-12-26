@@ -64,8 +64,9 @@ fn App.gap_row(app: App, mut ui: Ui, mut c: Column, side: house.Side, ruled: boo
     let least = plan.plot.required_setback(side)
     if ruled && !outside && (plan.plot.setback(side) - least).abs() > house.EPSILON {
         let text = "Use ${house.length_text(least, plan.metric)}"
+        let short = plan.plot.is_short(side)
         ui.fill(house.rect(r.x, r.y + 19.0, canvas.text_width(text, 12.0, true) + 16.0, 18.0), CONTROL, 9.0)
-        ui.words(text, r.x + 8.0, r.y + 28.0, Words { size: 12.0, bold: true })
+        ui.words(text, r.x + 8.0, r.y + 28.0, Words { size: 12.0, color: if short { WARNING } else { INK }, bold: true })
         ui.target(house.rect(r.x - 5.0, r.y, r.w - 165.0, 36.0), .Land(.FollowGap(side)), "Go back to the distance in the rules")
     } else {
         if ruled { ui.words(rules.gap_text(plan, side, outside), r.x, r.y + 28.0, Words { size: 12.0, color: MUTED, fit: r.w - 170.0 }) }

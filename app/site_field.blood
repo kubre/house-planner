@@ -182,6 +182,7 @@ fn App.site_entry(app: App, field: SiteField, value: f64) -> Option<Settled> fai
     let plan = app.design.plan
     let plot = with_site_value(plan, app.site_view.side, field, value)?
     if plot == plan.plot { return .None }
+    if field == .Setback && setback_shortfall(plot, plan.metric) is .Some(text) { fail refused(text) }
     let next = on_site(plan, plot)?
     if next.plot == plan.plot {
         if gap_note(plot, plan.metric) is .Some(text) { fail refused(text) }

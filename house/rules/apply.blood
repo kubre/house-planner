@@ -59,7 +59,7 @@ pub fn follow_place(mut plan: house.Plan) -> bool {
         plan.plot.edges[i].estimated_minimum = false
         if follows {
             plan.plot.edges[i].setback = plan.plot.required_setback(side)
-        } else if before.setback_mode != .Ignore {
+        } else if before.enforces() {
             plan.plot.edges[i].setback = setback.max(rules.gaps[i])
         }
     }

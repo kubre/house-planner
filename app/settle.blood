@@ -42,7 +42,7 @@ pub fn gap_note(plot: house.Plot, metric: bool) -> Option<str> {
         let least = plot.edge(side).plot_minimum
         if plot.setback(side) + house.EPSILON >= least { continue }
         let text = house.rule_length(least, metric)
-        return .Some(if rules.shared_side(plot) == .Some(side.across()) { "This side needs $text. Move the shared wall here to go lower." } else { "The rules need at least $text here." })
+        return .Some(if rules.shared_side(plot) == .Some(side.across()) { "${side.title()} needs $text. Move the shared wall here to go lower." } else { "${side.title()} gap needs at least $text." })
     }
     .None
 }

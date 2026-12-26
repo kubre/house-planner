@@ -2,7 +2,7 @@ namespace house
 
 fn Plot.with_least_setbacks(p: Plot) -> Plot {
     let next = p
-    if p.setback_mode != .Ignore && p.follows_rules() { for e in mut next.edges { e.setback = e.setback.max(e.plot_minimum) } }
+    if p.enforces() && p.follows_rules() { for e in mut next.edges { e.setback = e.setback.max(e.plot_minimum) } }
     next
 }
 
