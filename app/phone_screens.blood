@@ -85,8 +85,8 @@ fn App.draw_phone_room(app: App, mut ui: Ui, layout: PhoneLayout) {
     let frame = view.area
     ui.fill(frame, BACKGROUND)
     if app.interior_view.look == .Plan { app.draw_room_plan(mut ui, room, view) } else { app.draw_room_model(mut ui, room) }
-    if app.drag is .Some(_) { return app.draw_fixture_size(mut ui, room, frame) }
     app.draw_fixture_size(mut ui, room, frame)
+    if app.drag is .Some(_) || app.number_pad() { return }
     let look = app.interior_view.look
     let looks: Vec<Choice> = [
         Choice { title: "Plan", action: .Interior(.Look(.Plan)), active: look == .Plan }

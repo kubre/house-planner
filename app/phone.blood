@@ -102,9 +102,19 @@ fn Dock.scrolls(dock: Dock) -> bool { dock == .Room || dock.height(1000.0) > 300
 
 fn App.has_phone_tabs(app: App) -> bool { app.idea is .None && app.screen is .Plan | .Model }
 
+fn App.number_pad(app: App) -> bool { app.entry is .Some(entry) && !entry.field.takes_words() }
+
 pub fn App.phone_layout(app: App) -> PhoneLayout {
     let edge = app.phone.insets
     let safe = house.rect(edge.left, edge.top, app.width - edge.left - edge.right, app.height - edge.top - edge.bottom)
+    if app.number_pad() {
+        let wide = app.width > app.height
+        let side = (safe.w * 0.42).min(PHONE_SIDE)
+        let height = (safe.h * 0.58).max(292.0).min(PHONE_KEYPAD)
+        let panel = if wide { house.rect(safe.right() - side, safe.y, side, safe.h) } else { house.rect(safe.x, safe.bottom() - height, safe.w, height) }
+        let plan = if wide { house.rect(safe.x, safe.y, safe.w - side, safe.h) } else { house.rect(safe.x, safe.y, safe.w, safe.h - height) }
+        return PhoneLayout { wide, safe, panel, plan, header: house.Rect {}, tabs: house.Rect {} }
+    }
     let dock = app.phone_dock()
     let tabbed = app.has_phone_tabs()
     if app.width > app.height {
@@ -318,7 +328,7 @@ fn App.is_panel_raised(app: App) -> bool { app.phone.tall && app.width <= app.he
 
 pub fn App.has_floor_button(app: App) -> bool {
     let plan = app.design.plan
-    if app.is_panel_raised() { return false }
+    if app.number_pad() || app.is_panel_raised() { return false }
     if plan.plot.is_flat() || plan.floors == 1 && plan.spaces.is_empty() { return false }
     (app.phone.sheet == .Closed || app.phone.sheet.covers()) && app.phone_dock() is .Land | .Edge | .Rooms | .Room | .Command | .Door | .Roof | .Idea
 }
@@ -334,6 +344,7 @@ fn App.draw_phone_plan(app: App, mut ui: Ui, layout: PhoneLayout) {
     if app.screen is .Review { return app.draw_review_marks(mut ui) }
     if app.drag is .Some(_) || app.question is .Some(_) { return }
     app.draw_phone_marks(mut ui)
+    if app.number_pad() { return }
     let plan = app.design.plan
     let beside_floor = area.x
     if app.has_floor_button() {
@@ -424,10 +435,12 @@ pub fn App.draw_phone(mut app: App, mut ui: Ui) {
         .Plans | .Places | .Details => app.draw_phone_page(mut ui, layout)
         _ => {
             app.draw_phone_workspace(mut ui, layout, dock)
-            let left = if layout.wide { layout.header.x } else { 0.0 }
-            ui.on_bar(house.rect(left, 0.0, ui.width - left, layout.header.bottom())) { mut bar => app.draw_phone_header(mut bar, layout.header) }
-            if layout.wide { ui.line(house.point(left + 0.5, 0.0), house.point(left + 0.5, ui.height), EDGE) }
-            app.draw_phone_tabs(mut ui, layout)
+            if !app.number_pad() {
+                let left = if layout.wide { layout.header.x } else { 0.0 }
+                ui.on_bar(house.rect(left, 0.0, ui.width - left, layout.header.bottom())) { mut bar => app.draw_phone_header(mut bar, layout.header) }
+                if layout.wide { ui.line(house.point(left + 0.5, 0.0), house.point(left + 0.5, ui.height), EDGE) }
+                app.draw_phone_tabs(mut ui, layout)
+            }
         }
     }
     if app.homes_view.picker is .Some(picker) { app.draw_phone_picker(mut ui, layout, picker) }
@@ -447,7 +460,7 @@ fn App.draw_phone_workspace(mut app: App, mut ui: Ui, layout: PhoneLayout, dock:
         .Sheets => app.draw_phone_sheet(mut ui, layout)
         _ => app.draw_phone_plan(mut ui, layout)
     }
-    if layout.panel.is_empty() { return }
+    if app.number_pad() || layout.panel.is_empty() { return }
     let left = if layout.wide { layout.panel.x } else { 0.0 }
     ui.fill(house.rect(left, layout.panel.y, ui.width - left, ui.height - layout.panel.y), SURFACE)
     ui.target(layout.panel, phone(.Nothing))

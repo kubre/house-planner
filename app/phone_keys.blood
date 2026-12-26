@@ -64,10 +64,14 @@ fn App.draw_entry_text(app: App, mut ui: Ui, r: house.Rect, entry: Entry, color:
 
 fn App.draw_phone_keys(app: App, mut ui: Ui, layout: PhoneLayout, entry: Entry) {
     if entry.field.takes_words() { return app.draw_letter_keys(mut ui, layout, entry) }
-    let safe = layout.safe
-    let r = if layout.wide { house.rect(layout.header.x, safe.y, layout.header.w, safe.h) } else { house.rect(safe.x, safe.bottom() - PHONE_KEYPAD, safe.w, PHONE_KEYPAD) }
-    ui.fill(house.rect(r.x, r.y, ui.width - r.x, ui.height - r.y), KEY_BED)
-    ui.rule(r.x, r.y + 0.5, ui.width - r.x)
+    let r = layout.panel
+    if layout.wide {
+        ui.fill(house.rect(r.x, 0.0, ui.width - r.x, ui.height), KEY_BED)
+        ui.line(house.point(r.x + 0.5, 0.0), house.point(r.x + 0.5, ui.height), EDGE)
+    } else {
+        ui.fill(house.rect(0.0, r.y, ui.width, ui.height - r.y), KEY_BED)
+        ui.rule(0.0, r.y + 0.5, ui.width)
+    }
     ui.target(r, phone(.Nothing))
     let inside = r.inset(8.0)
     let problem = app.entry_problem()

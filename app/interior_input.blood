@@ -16,7 +16,7 @@ pub fn App.design_view(app: App, room: house.Space) -> View {
     let camera = app.interior_view.camera
     let margin = if app.touch { house.Size { width: 108.0, depth: 126.0 } } else { house.Size { width: 160.0, depth: 160.0 } }
     let shift = if app.touch { house.point(-10.0, 24.0) } else { house.point(0.0, 0.0) }
-    let scale = ((frame.w - margin.width) / r.w).min((frame.h - margin.depth) / r.h) * camera.zoom
+    let scale = ((frame.w - margin.width).max(30.0) / r.w).min((frame.h - margin.depth).max(30.0) / r.h) * camera.zoom
     View { area: frame, scale, origin: house.point(frame.mid_x() + shift.x + camera.offset.x - r.mid_x() * scale, frame.mid_y() + shift.y + camera.offset.y - r.mid_y() * scale) }
 }
 
