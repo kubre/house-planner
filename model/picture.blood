@@ -27,8 +27,10 @@ pub struct Picture {
 @derive(Copy, Eq, Hash)
 enum Facing { Near, Side, Far }
 
+const EDGE_ON: f64 = 0.03
+
 fn Scope.facing(scope: Scope, direction: f64) -> Facing {
-    if direction <= 0.03 { return .Near }
+    if direction <= EDGE_ON { return .Near }
     if scope is .Room { .. } && direction <= 0.6 { .Side } else { .Far }
 }
 

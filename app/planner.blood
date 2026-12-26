@@ -286,7 +286,10 @@ fn Planner.place_picture(mut p: Planner, view: PictureView, mut w: window.Window
             return false
         }
         p.app.light_picture.show(plan, view, w.scale * p.app.size)
-    } else { p.app.light_picture.show(p.app.design.plan, view, w.scale * p.app.size, p.app.screen is .Model) }
+    } else {
+        let interactive = p.app.screen is .Model || (p.app.screen is .Walk && (p.app.walk_view.moving || p.app.is_looking_around()))
+        p.app.light_picture.show(p.app.design.plan, view, w.scale * p.app.size, interactive)
+    }
     if p.app.walk_view.walk is .Some(walk) { p.app.light_picture.follow(p.app.design.plan, walk) }
     if p.app.screen is .Interior(room) { p.app.light_picture.mark_piece(p.app.marked_piece(room)) }
     true

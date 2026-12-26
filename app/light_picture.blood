@@ -104,7 +104,7 @@ pub fn LightPicture.show(mut p: LightPicture, plan: house.Plan, view: PictureVie
         p.awaited = .None
     }
     let suits = if p.modelled is .Some(m) && same_house(m.plan, plan) {
-        if view.turning { m.model.picture == view.picture } else { m.model.suits(plan, view.picture, view.camera) }
+        if view.turning { m.model.picture == view.picture } else { m.model.suits(plan, view.picture, view.camera, interactive) }
     } else { false }
     if suits && p.view == .Some(view) && p.scale == scale { return }
     let unwanted = p.modelled is .Some(m) && !is_same_kind(m.model.picture.scope, view.picture.scope)

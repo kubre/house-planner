@@ -114,8 +114,17 @@ pub fn Model.neighbours(m: Model, p: house.Plan, camera: light.Camera, mut shown
     .Some(move b.mesh)
 }
 
-pub fn Model.suits(m: Model, p: house.Plan, picture: Picture, camera: light.Camera) -> bool {
-    if m.picture != picture || m.situation != picture.situation(p, camera) { return false }
+pub fn Model.suits(m: Model, p: house.Plan, picture: Picture, camera: light.Camera, interactive: bool = false) -> bool {
+    if m.picture != picture { return false }
+    let next = picture.situation(p, camera)
+    if m.situation != next {
+        if !interactive || !(picture.scope is .Following { .. }) { return false }
+        let directions = side_directions(camera)
+        for i in 0..4u64 {
+            if directions[i].abs() <= EDGE_ON { next.facing[i] = m.situation.facing[i] }
+        }
+        if m.situation != next { return false }
+    }
     if m.screens.is_empty() { return true }
     let sight = sight_of(camera)
     m.screens.all { s => sight.crosses(s.bounds, s.top) == s.lowered }
