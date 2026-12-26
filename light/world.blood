@@ -55,9 +55,9 @@ fn World.flat_colour(w: World, p: Paint) -> simd<f32, 4> {
     }
 }
 
-fn World.of(scene: Scene) -> World {
+fn World.of(mut scene: Scene) -> World {
     let w = World {
-        tones: decoding_table(), rooms: scene.rooms.clone(), shafts: scene.shafts.clone(), porch: scene.porch, hour: scene.hour, sun: scene.sun
+        tones: decoding_table(), rooms: std.mem.take(mut scene.rooms), shafts: std.mem.take(mut scene.shafts), porch: scene.porch, hour: scene.hour, sun: scene.sun
         extent: scene.extent, key: scene.light_key, ground: scene.ground, floor: scene.floor, ceilings: scene.ceilings, overhead: scene.overhead
     }
     w.dress(scene.mesh)
@@ -71,6 +71,8 @@ fn World.dress(mut w: World, mesh: Mesh) {
     w.shapes.skins.truncate(w.still.faces)
     w.shapes.curves.truncate(w.still.curves)
     w.shapes.leaves.truncate(w.still.leaves)
+    w.shapes.skins.reserve(mesh.faces.len())
+    w.shapes.curves.reserve(mesh.curves.len() + mesh.bends.len())
     for c in mesh.curves { w.shapes.curves.push(c.rounding()) }
     for f in mesh.faces {
         let shape = f.paint.shape ?? NOTHING

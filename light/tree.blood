@@ -270,7 +270,7 @@ struct Growth {
     grafted: u64 = 0
 }
 
-fn Growth.over(move faces: Vec<Face>, base: u64) -> Growth {
+fn Growth.over(move faces: Vec<Face>, base: u64) -> Growth needs { std.tasks.Tasks } {
     let count = faces.len()
     let boxes: Vec<Box> = Vec.with_capacity(count)
     for i in 0..count {
@@ -282,7 +282,10 @@ fn Growth.over(move faces: Vec<Face>, base: u64) -> Growth {
         let high = f.corner.max(b).max(c.max(d))
         boxes.push(Box { low: low + std.simd.f32x4.from_array([0.0, 0.0, 0.0, i.to_f32()]), high })
     }
-    let g = Growth { faces: move faces, base, boxes: move boxes, crop: std.num.max(count / 64, 256) }
+    let crop = if workers() == 1 { 0 } else { std.num.max(count / 12, 256) }
+    let g = Growth { faces: move faces, base, boxes: move boxes, crop }
+    g.tree.nodes.reserve(count / 10)
+    g.tree.packs.reserve(count / 3)
     if count > 0 {
         g.pending.push(Pending { part: Part { box: bounds_of(g.boxes), start: 0, end: count }, node: 0, slot: 0 })
     } else if base == 0 {

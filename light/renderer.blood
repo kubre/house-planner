@@ -243,7 +243,7 @@ fn Renderer.advance_step(mut r: Renderer, now: u64, deadline: u64) -> bool needs
     let scene = std.mem.take(mut r.scene)
     if move scene is .Some(found) {
         let given = move found
-        let world = World.of(given)
+        let world = World.of(mut given)
         r.coming = .Some(Coming { world: move world, growth: Growth.over(std.mem.take(mut given.mesh.faces), 0) })
         return true
     }
