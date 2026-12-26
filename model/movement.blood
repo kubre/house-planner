@@ -124,12 +124,10 @@ fn Walk.route_length(w: Walk) -> f64 {
     sum
 }
 
-pub fn Walk.push(mut w: Walk, steer: Steer, seconds: f64) {
+pub fn Walk.scroll(mut w: Walk, seconds: f64) {
     if w.is_climbing() { return }
     w.halt()
-    w.drive.forward += steer.forward * seconds / EASE
-    w.drive.across += steer.across * seconds / EASE
-    w.drive.turn += steer.turn * seconds / EASE
+    w.speed += seconds / EASE
 }
 
 pub fn Walk.advance(mut w: Walk, p: house.Plan, seconds: f64, steer: Steer = Steer {}) -> bool {
@@ -141,35 +139,46 @@ pub fn Walk.advance(mut w: Walk, p: house.Plan, seconds: f64, steer: Steer = Ste
     if w.errand is .Stepping { climb, elapsed, ahead } { return w.climb_by_steps(p, climb, elapsed, ahead, seconds, steer) || changed }
     let stride = w.stride
     let steered = steer.forward != 0.0 || steer.across != 0.0 || steer.turn != 0.0
-    if steered { w.halt() }
+    if steered && w.errand is .Approach { .. } { w.halt() }
     if w.errand is .Approach { climb } {
         changed = true
         let goal = w.route[0]
-        let (pace, time) = eased(w.drive.forward, 1.0, seconds)
-        w.drive.forward = pace
+        let (pace, time) = eased(w.speed, 1.0, seconds)
+        w.speed = pace
         let distance = time * 5.1
         if climb is .None { distance = distance.min((w.route_length() * (1.0 - (-seconds / TURN_EASE).exp())).max(seconds * 0.8)) }
         w.follow_route(p, distance, climb is .Some(_))
         if w.route.is_empty() {
             w.errand = .None
-            w.drive = Steer {}
+            w.speed = 0.0
             if climb is .Some(c) && w.position.distance(goal) < 0.05 {
                 w.stride = 0.0
                 w.climb(p, c, if c.going == .Above { 0.0 } else { 1e9 }, seconds, steer.looking)
                 return true
             }
         }
-    } else if steered || w.drive.forward != 0.0 || w.drive.across != 0.0 || w.drive.turn != 0.0 {
-        changed = true
-        let share = 1.0 / steer.forward.hypot(steer.across).max(1.0)
-        let (forward, ahead) = eased(w.drive.forward, steer.forward * share, seconds)
-        let (across, aside) = eased(w.drive.across, steer.across * share, seconds)
-        let (turn, around) = eased(w.drive.turn, steer.turn, seconds)
-        w.drive = Steer { forward, across, turn }
-        w.yaw += around * 1.85
+    } else if steered {
+        w.speed = 0.0
+        if steer.turn != 0.0 {
+            w.yaw += steer.turn * seconds * 1.85
+            changed = true
+        }
+        if steer.forward != 0.0 || steer.across != 0.0 {
+            let distance = WALK_PACE * steer.pace * seconds / steer.forward.hypot(steer.across).max(1.0)
+            let (sine, cosine) = std.f64.sin_cos(w.yaw)
+            let x = (sine * steer.forward + cosine * steer.across) * distance
+            let y = (sine * steer.across - cosine * steer.forward) * distance
+            if w.travel(p, x, y, true) { changed = true }
+            w.step_onto_stairs(p, steer)
+            if w.is_climbing() { changed = true }
+        }
+    } else if w.speed != 0.0 {
+        let (pace, time) = eased(w.speed, 0.0, seconds)
+        w.speed = pace
         let (sine, cosine) = std.f64.sin_cos(w.yaw)
-        let _ = w.travel(p, (sine * ahead + cosine * aside) * WALK_PACE * steer.pace, (sine * aside - cosine * ahead) * WALK_PACE * steer.pace, true)
-        if steer.forward != 0.0 || steer.across != 0.0 { w.step_onto_stairs(p, steer) }
+        let distance = time * WALK_PACE * steer.pace
+        let _ = w.travel(p, sine * distance, -cosine * distance, true)
+        changed = true
     }
     if w.viewpoint == .Person {
         let motion = house.limit(w.motion + (if w.stride != stride { 8.0 } else { -7.0 }) * seconds, 0.0, 1.0)
@@ -181,7 +190,7 @@ pub fn Walk.advance(mut w: Walk, p: house.Plan, seconds: f64, steer: Steer = Ste
 
 pub fn Walk.halt(mut w: Walk) {
     if w.is_climbing() { return }
-    if w.errand is .Approach { .. } { w.drive = Steer {} }
+    if w.errand is .Approach { .. } { w.speed = 0.0 }
     w.errand = .None
     w.route.clear()
 }
@@ -196,7 +205,7 @@ pub fn Walk.go_to(mut w: Walk, p: house.Plan, place: house.Point) fails { WalkRe
 fn Walk.approach(mut w: Walk, p: house.Plan, goal: house.Point, climb: Option<Climb>) fails { WalkRefusal } {
     let .Some(route) = w.way.route(p, w.position, goal) else { fail if climb is .Some(_) { WalkRefusal.NoWayToStairs } else { WalkRefusal.NoRoute } }
     w.route = move route
-    w.drive = Steer {}
+    w.speed = 0.0
     w.errand = .Approach { climb }
 }
 
@@ -245,15 +254,13 @@ fn Walk.climb_by_steps(mut w: Walk, p: house.Plan, climb: Climb, elapsed: f64, b
     let ahead: f64 = if !steering { 0.0 } else if steer.forward < 0.0 { -1.0 } else { 1.0 }
     let next = climb
     if steering && ahead != before && (w.steered_way(steer) - w.bearing).cos() < 0.0 { next.going = if climb.going == .Above { .Below } else { .Above } }
-    let (pace, time) = eased(w.drive.forward, steer.forward.hypot(steer.across).min(1.0), seconds)
-    w.drive = Steer { forward: pace }
     w.yaw += steer.turn * seconds * 1.85
-    let held = if steering { ahead } else { before }
-    if pace == 0.0 && time.abs() < 0.0001 {
+    if !steering {
         w.errand = .Stepping { climb: next, elapsed, ahead: 0.0 }
         w.motion = house.limit(w.motion - 7.0 * seconds, 0.0, 1.0)
         return steer.turn != 0.0 || w.motion > 0.0
     }
+    let time = steer.forward.hypot(steer.across).min(1.0) * seconds
     let up = next.going == .Above
     let before_step = house.point(w.position.x - w.drift.x, w.position.y - w.drift.y)
     let step = (if up { time } else { -time }) * steer.pace
@@ -265,21 +272,19 @@ fn Walk.climb_by_steps(mut w: Walk, p: house.Plan, climb: Climb, elapsed: f64, b
     let kept = if off > 0.001 { (1.0 - 2.4 * seconds / off).max(0.0) } else { 0.0 }
     w.drift = house.point(w.drift.x * kept, w.drift.y * kept)
     w.position = house.point(w.position.x + w.drift.x, w.position.y + w.drift.y)
-    if w.viewpoint == .Eyes && held > 0.0 && !steer.looking && steer.turn == 0.0 {
+    if w.viewpoint == .Eyes && ahead > 0.0 && !steer.looking && steer.turn == 0.0 {
         w.yaw = turned_towards(w.yaw, w.bearing, seconds * 3.6)
         w.pitch = turned_towards(w.pitch, if up { -0.12 } else { -0.55 }, seconds * 1.6)
     }
     w.motion = 1.0
     w.stride = house.remainder(w.stride + time * std.f64.PI / STEP_TIME, 2.0 * std.f64.PI)
-    w.errand = .Stepping { climb: next, elapsed: t, ahead: held }
+    w.errand = .Stepping { climb: next, elapsed: t, ahead }
     if if up { t < whole } else { t > 0.0 } { return true }
     let yaw = w.yaw
-    let drive = w.drive
     w.arrive(p, next)
     w.yaw = yaw
     w.bearing = yaw
     if !up { w.facing = .None }
-    w.drive = drive
     true
 }
 

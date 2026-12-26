@@ -208,7 +208,7 @@ fn App.drop_walk(mut app: App, drag: Drag, hold: WalkHold, at: house.Point) {
 
 fn App.zoom_walk(mut app: App, up: f64) {
     let .Some(walk) = std.mem.take(mut app.walk_view.walk) else { return }
-    if walk.viewpoint == .Person { walk.magnify((up * 0.09).exp()) } else { walk.push(model.Steer { forward: if up > 0.0 { 1.0 } else { -1.0 } }, (up.abs() * 0.05).min(0.18)) }
+    if walk.viewpoint == .Person { walk.magnify((up * 0.09).exp()) } else { walk.scroll(house.limit(up * 0.05, -0.18, 0.18)) }
     app.walk_view.walk = .Some(walk)
 }
 

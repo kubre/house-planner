@@ -60,7 +60,7 @@ pub struct Walk {
     stride: f64 = 0.0
     motion: f64 = 0.0
     errand: Errand = .None
-    drive: Steer = Steer {}
+    speed: f64 = 0.0
     lag: f64 = 0.0
     drift: house.Point = house.Point {}
     facing: Option<Glance> = .None
@@ -214,7 +214,7 @@ fn Walk.stop(mut w: Walk) {
     w.route.clear()
     w.motion = 0.0
     w.stride = 0.0
-    w.drive = Steer {}
+    w.speed = 0.0
     w.lag = 0.0
     w.drift = house.Point {}
     w.facing = .None
