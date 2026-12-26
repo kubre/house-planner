@@ -1,6 +1,7 @@
 namespace model
 
 const ATTACHED_HOUSE_TURN: f64 = -0.8
+const NEIGHBOUR_TURN: f64 = -0.03
 
 @derive(Copy, Eq, Hash)
 struct Situation {
@@ -10,10 +11,15 @@ struct Situation {
     spacing: f64 = 0.0
 }
 
-fn Picture.situation(picture: Picture, p: house.Plan, c: light.Camera) -> Situation {
+fn side_directions(c: light.Camera) -> [f64; 4] {
     let sine = c.sine.to_f64()
     let cosine = c.cosine.to_f64()
+    [cosine, -sine, -cosine, sine]
+}
+
+fn Picture.situation(picture: Picture, p: house.Plan, c: light.Camera) -> Situation {
     let found = Situation {}
+    let directions = side_directions(c)
     match picture.scope {
         .Inside { .. } => return found
         .Street => {
@@ -33,7 +39,7 @@ fn Picture.situation(picture: Picture, p: house.Plan, c: light.Camera) -> Situat
         }
         .House => if picture.adjacent_plots { return found }
         scope => {
-            found.facing = [scope.facing(cosine), scope.facing(-sine), scope.facing(-cosine), scope.facing(sine)]
+            for i in 0..4u64 { found.facing[i] = scope.facing(directions[i]) }
             match scope {
                 .Room { .. } | .Above { .. } => return found
                 .Following { level } => if level > 0 { return found }
@@ -43,11 +49,10 @@ fn Picture.situation(picture: Picture, p: house.Plan, c: light.Camera) -> Situat
             }
         }
     }
-    let directions = [cosine, -sine, -cosine, sine]
     for side in house.SIDES {
         let i = side.index()
         if !p.plot.has_house_near(side) && !(picture.scope == .House && p.has_backdrop(side)) { continue }
-        let least = if picture.scope == .House && p.plot.has_attached_house(side) { ATTACHED_HOUSE_TURN } else { -0.03 }
+        let least = if picture.scope == .House && p.plot.has_attached_house(side) { ATTACHED_HOUSE_TURN } else { NEIGHBOUR_TURN }
         if directions[i] < least { found.neighbours[i] = .Footprint }
     }
     found
@@ -70,6 +75,7 @@ pub struct Model {
     pub picture: Picture
     pub openings: Vec<Opening>
     situation: Situation
+    separate_neighbours: bool
     parts: Vec<Part>
     rooms: Vec<i32>
     wall_tops: Vec<WallTop>
@@ -79,6 +85,33 @@ pub struct Model {
 pub struct Built {
     pub scene: light.Scene
     pub model: Model
+}
+
+pub fn Model.orbit_spacing(m: Model, p: house.Plan, tilt: f64) -> f64 {
+    let (rise, run) = std.f64.sin_cos(tilt)
+    let spacing = m.situation.spacing
+    let desired = stack_spacing(p, rise / run)
+    if desired < 0.74 * spacing || desired > 1.23 * spacing { 0.0 } else { spacing }
+}
+
+pub fn Model.neighbours(m: Model, p: house.Plan, camera: light.Camera, mut shown: [bool; 4]) -> Option<light.Mesh> {
+    if !m.separate_neighbours { return .None }
+    let directions = side_directions(camera)
+    let next = [false; 4]
+    for side in house.SIDES {
+        let i = side.index()
+        next[i] = directions[i] >= NEIGHBOUR_TURN && p.plot.has_house_near(side)
+    }
+    if next == shown { return .None }
+    shown = next
+    let b = Builder {}
+    for side in house.SIDES {
+        if !shown[side.index()] { continue }
+        let edge = p.plot.site_edge(side)
+        b.at = Placement.on(edge)
+        b.neighbour_building(p.plot, edge, side, p.neighbour_house(side), 0)
+    }
+    .Some(move b.mesh)
 }
 
 pub fn Model.suits(m: Model, p: house.Plan, picture: Picture, camera: light.Camera) -> bool {
@@ -106,7 +139,7 @@ fn Scope.shows_frame(scope: Scope, p: house.Plan) -> bool {
     }
 }
 
-pub fn Picture.build(picture: Picture, p: house.Plan, camera: light.Camera) -> Built {
+pub fn Picture.build(picture: Picture, p: house.Plan, camera: light.Camera, interactive: bool = false) -> Built {
     let situation = picture.situation(p, camera)
     let b = Builder { facing: situation.facing, joinery: Joinery.of(p.locale()), lights_on: picture.lights, switched: picture.switched }
     if picture.scope is .House | .Street | .Inside { .. } {
@@ -116,7 +149,8 @@ pub fn Picture.build(picture: Picture, p: house.Plan, camera: light.Camera) -> B
     let frame = if picture.scope.shows_frame(p) { p.frame() } else { house.Frame {} }
     let roof = top_roof(p)
     let at_eye_level = picture.scope is .Street | .Inside { .. }
-    let ground = Ground { adjacent_plots: !at_eye_level && (picture.adjacent_plots || p.spaces.is_empty()), neighbours: situation.neighbours }
+    let separate_neighbours = interactive && (picture.scope == .Floors || picture.scope == .Floor { level: 0 }) && !p.plot.is_flat() && house.SIDES.any({ side => p.plot.has_house_near(side) })
+    let ground = Ground { adjacent_plots: !at_eye_level && (picture.adjacent_plots || p.spaces.is_empty()), neighbours: if separate_neighbours { [.Footprint; 4] } else { situation.neighbours } }
     let base: f64 = if p.plot.is_flat() { -0.56 } else { -0.94 }
     let floor: f64 = 0.0
     let canopy_level: Option<i32> = .None
@@ -208,6 +242,6 @@ pub fn Picture.build(picture: Picture, p: house.Plan, camera: light.Camera) -> B
             overhead: is_above
             light_key: picture.light_key(p, situation, b.screens)
         }
-        model: Model { picture, openings: move b.openings, situation, parts: move b.parts, rooms: move b.room_ids, wall_tops: move b.wall_tops, screens: move b.screens }
+        model: Model { picture, openings: move b.openings, situation, separate_neighbours, parts: move b.parts, rooms: move b.room_ids, wall_tops: move b.wall_tops, screens: move b.screens }
     }
 }

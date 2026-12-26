@@ -34,13 +34,16 @@ fn Builder.boundary_trees(mut b: Builder, length: f64) {
 fn Builder.neighbour(mut b: Builder, p: house.Plan, edge: house.SiteEdge, side: house.Side, presence: Presence, level: i32) {
     let plot = p.plot
     let e = plot.edge(side)
-    let height = e.house_height
     let r = p.neighbour_house(side)
     let road = if plot.on_road(side) { e.road_width } else { 0.0 }
     let lawn = r.h + e.house_gap + 1.0
     b.block(0.0, -road - lawn, -0.93, edge.length, lawn, 0.875, ADJACENT_LAND)
     b.block(r.x - 0.27, r.y - 0.31, -0.075, r.w + 0.54, r.h + 0.31, 0.18, skin(0x818886))
-    if presence != .Shown { return }
+    if presence == .Shown { b.neighbour_building(plot, edge, side, r, level) }
+}
+
+fn Builder.neighbour_building(mut b: Builder, plot: house.Plot, edge: house.SiteEdge, side: house.Side, r: house.Rect, level: i32) {
+    let height = plot.edge(side).house_height
     let tones: [u32; 4] = [0xddcfbc, 0xeae2d3, 0xd9d3c8, 0xddd5c6]
     b.box(r, -0.53, height + 0.33, skin(tones[side.index()], .Plaster))
     b.box(r, height - 0.2, 0.2, skin(0xb7b8aa))

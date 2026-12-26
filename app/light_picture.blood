@@ -5,6 +5,7 @@ pub struct PictureView {
     pub picture: model.Picture
     pub camera: light.Camera
     pub area: house.Rect
+    turning: bool = false
 }
 
 pub fn PictureView.at(v: PictureView, place: house.Point, height: f64) -> Option<house.Point> {
@@ -34,6 +35,7 @@ struct Awaited { plan: house.Plan, view: PictureView, since: f64 }
 pub struct LightPicture {
     renderer: light.Renderer
     modelled: Option<Modelled> = .None
+    neighbours: [bool; 4] = [false; 4]
     pose: Option<model.Pose> = .None
     view: Option<PictureView> = .None
     scale: f64 = 1.0
@@ -94,25 +96,29 @@ pub fn LightPicture.rest_before(mut p: LightPicture, plan: house.Plan, view: Pic
     (since + PICTURE_DELAY - time).max(0.0)
 }
 
-pub fn LightPicture.show(mut p: LightPicture, plan: house.Plan, view: PictureView, scale: f64) {
+pub fn LightPicture.show(mut p: LightPicture, plan: house.Plan, view: PictureView, scale: f64, interactive: bool = false) {
     if !p.is_ready(view) && p.before.is_ready(view) && (view.picture.scope is .Above { .. } || same_house(p.before.plan, plan)) { std.mem.swap(mut p.shown, mut p.before) }
     if !(view.picture.scope is .Above { .. }) {
         let from_plan = p.awaited is .Some(_) || (p.view is .Some(last) && last.picture.scope is .Above { .. })
         if from_plan && p.is_ready(view) && !same_house(p.shown.plan, plan) { p.shown.image = canvas.Image {} }
         p.awaited = .None
     }
-    let suits = if p.modelled is .Some(m) { same_house(m.plan, plan) && m.model.suits(plan, view.picture, view.camera) } else { false }
+    let suits = if p.modelled is .Some(m) && same_house(m.plan, plan) {
+        if view.turning { m.model.picture == view.picture } else { m.model.suits(plan, view.picture, view.camera) }
+    } else { false }
     if suits && p.view == .Some(view) && p.scale == scale { return }
     let unwanted = p.modelled is .Some(m) && !is_same_kind(m.model.picture.scope, view.picture.scope)
     if !suits && (p.drawn || unwanted) {
         p.drawn = false
-        let built = view.picture.build(plan, view.camera)
+        let built = view.picture.build(plan, view.camera, interactive)
         p.renderer.place(move built.scene)
         if unwanted { p.renderer.adapt_at_once() }
         p.pose = .None
         p.mark = .None
+        p.neighbours = [false; 4]
         p.modelled = .Some(Modelled { plan: plan.clone(), model: move built.model })
     }
+    if p.modelled is .Some(m) && m.model.neighbours(m.plan, view.camera, mut p.neighbours) is .Some(mesh) { p.renderer.move_parts(move mesh) }
     p.steady = view.picture.scope is .Above { .. }
     p.renderer.look(light.View { camera: view.camera.sized(scale.to_f32()), width: (view.area.w * scale).round().to_u64(), height: (view.area.h * scale).round().to_u64() }, !p.steady)
     p.view = .Some(view)

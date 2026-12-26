@@ -269,6 +269,7 @@ fn Planner.develop_current(mut p: Planner, event: window.Event, mut w: window.Wi
 
 fn Planner.place_picture(mut p: Planner, view: PictureView, mut w: window.Window) -> bool {
     p.app.light_picture.set_quality(p.app.preferences.quality)
+    if view.turning { w.wake_after(p.app.model_view.turned_at + PICTURE_DELAY - w.time) }
     if view.picture.scope is .Above { .. } {
         let plan = p.app.shown_floor().plan
         let rest = p.app.light_picture.rest_before(plan, view, w.time)
@@ -277,7 +278,7 @@ fn Planner.place_picture(mut p: Planner, view: PictureView, mut w: window.Window
             return false
         }
         p.app.light_picture.show(plan, view, w.scale * p.app.size)
-    } else { p.app.light_picture.show(p.app.design.plan, view, w.scale * p.app.size) }
+    } else { p.app.light_picture.show(p.app.design.plan, view, w.scale * p.app.size, p.app.screen is .Model) }
     if p.app.walk_view.walk is .Some(walk) { p.app.light_picture.follow(p.app.design.plan, walk) }
     if p.app.screen is .Interior(room) { p.app.light_picture.mark_piece(p.app.marked_piece(room)) }
     true

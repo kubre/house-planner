@@ -40,6 +40,7 @@ pub enum ModelGrip {
 
 pub struct ModelView {
     pub scope: ModelScope = .Floor
+    turned_at: f64 = 0.0
     pub orbit: model.Orbit = model.Orbit { azimuth: 0.49, tilt: INDOOR_TILT }
     pub hour: light.Hour = .Day
     pub lights_on: bool = true
@@ -156,7 +157,13 @@ fn App.model_picture_view(app: App) -> PictureView {
     let picture = app.model_picture()
     let view = app.model_view
     let frame = app.model_frame()
-    PictureView { picture, camera: if view.fitted is .Some(plan) { picture.camera(plan, view.orbit, frame) } else { picture.camera(app.design.plan, view.orbit, frame) }, area: app.plan_area() }
+    let turning = !view.scope.is_outdoor() && app.drag is .Some(drag) && drag.moved && drag.hold is .Model(.Orbit(_)) && app.time < view.turned_at + PICTURE_DELAY
+    if turning && view.scope == .Floors && app.light_picture.modelled is .Some(m) && m.model.picture == picture {
+        frame.spacing = m.model.orbit_spacing(app.design.plan, view.orbit.tilt)
+        if frame.spacing == 0.0 { turning = false }
+    }
+    let camera = if view.fitted is .Some(plan) { picture.camera(plan, view.orbit, frame) } else { picture.camera(app.design.plan, view.orbit, frame) }
+    PictureView { picture, camera, turning, area: app.plan_area() }
 }
 
 fn App.zoom_model(mut app: App, at: house.Point, factor: f64) {
@@ -205,7 +212,10 @@ fn App.pull_model(mut app: App, mut drag: Drag, hold: ModelHold, at: house.Point
     let across = at.x - drag.start.x
     let down = at.y - drag.start.y
     match hold {
-        .Orbit(orbit) => { app.model_view.orbit = model.Orbit { azimuth: orbit.azimuth - across * 0.009, tilt: house.limit(orbit.tilt + down * 0.006, if app.model_view.scope.is_outdoor() { 0.12 } else { 0.34 }, 1.42), ..orbit } }
+        .Orbit(orbit) => {
+            app.model_view.turned_at = app.time
+            app.model_view.orbit = model.Orbit { azimuth: orbit.azimuth - across * 0.009, tilt: house.limit(orbit.tilt + down * 0.006, if app.model_view.scope.is_outdoor() { 0.12 } else { 0.34 }, 1.42), ..orbit }
+        }
         .Pan(orbit) => { app.model_view.orbit = model.Orbit { shift: house.point(orbit.shift.x + across, orbit.shift.y + down), ..orbit } }
         .PullWall(pull) => {
             if app.model_view.fitted is .None { app.model_view.fitted = .Some(drag.before.clone()) }

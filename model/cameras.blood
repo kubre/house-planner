@@ -16,6 +16,7 @@ pub struct Frame {
     pub around: bool = true
     pub close: bool = false
     pub resting: Option<Orbit> = .None
+    pub spacing: f64 = 0.0
 }
 
 const LEAST_FOCUS: f64 = 0.8
@@ -161,7 +162,7 @@ pub fn Picture.camera(picture: Picture, p: house.Plan, orbit: Orbit, frame: Fram
     let has_site = true
     match picture.scope {
         .Floors => {
-            let spacing = stack_spacing(p, rise / run)
+            let spacing = if frame.spacing > 0.0 { frame.spacing } else { stack_spacing(p, rise / run) }
             for level in 0i32..p.floors { if level_bounds(p, level) is .Some(r) { boxes.push(Boxed { bounds: r, low: level.to_f64() * spacing, high: level.to_f64() * spacing + 5.0 }) } }
         }
         .Floor { level } | .Above { level } | .Inside { level } | .Following { level } => {
@@ -182,7 +183,7 @@ pub fn Picture.camera(picture: Picture, p: house.Plan, orbit: Orbit, frame: Fram
     let area = if has_site || boxes.is_empty() { land } else { boxes[0].bounds }
     let low = if boxes.is_empty() { 0.0 } else { boxes[0].low }
     let high = if boxes.is_empty() { 0.0 } else { boxes[boxes.len() - 1].high }
-    let o = Outline { center: area.center(), middle: (low + high) * 0.5, sine, cosine, rise, run }
+    let o = Outline { center: area.center(), middle: if picture.scope == .Floors { high } else { (low + high) * 0.5 }, sine, cosine, rise, run }
     for b in boxes { o.include_box(b.bounds, b.low, b.high) }
     let near = p.focus_area()
     if has_site && frame.close && !picture.adjacent_plots && near.area() < land.area() * LEAST_FOCUS {
