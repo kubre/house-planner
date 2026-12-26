@@ -14,7 +14,7 @@ cp -R phone/res/. "$output/launcher/"
 blood build icons.main -o "$output/icons"
 "$output/icons" whole "$output/launcher/mipmap-nodpi/house_planner.png"
 for layer in background foreground monochrome; do "$output/icons" "$layer" "$output/launcher/drawable-xxxhdpi/house_$layer.png"; done
-blood build phone --target android-arm64 --emit cdylib -o "$output/lib/arm64-v8a/libhouse_planner.so"
+blood build phone --opt 2 --target android-arm64 --emit cdylib -o "$output/lib/arm64-v8a/libhouse_planner.so"
 aapt2 compile --dir "$output/launcher" -o "$output/resources.zip"
 aapt2 link -I "$platform" --manifest phone/AndroidManifest.xml -o "$output/package.apk" "$output/resources.zip"
 javac --release 11 -cp "$platform" -d "$output/classes" window/android/WindowActivity.java

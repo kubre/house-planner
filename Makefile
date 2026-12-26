@@ -1,5 +1,5 @@
 PACKAGES = $(shell sed -n 's/.*members: \[\(.*\)\].*/\1/p' workspace.blood | tr -d '",')
-SOURCES = $(shell find $(PACKAGES) -name .blood -prune -o -type f -print) workspace.blood
+SOURCES = $(shell find $(PACKAGES) -name .blood -prune -o -type f -print) workspace.blood Makefile
 NDK ?= $(HOME)/.local/opt/android-sdk/ndk/29.0.14206865
 LLVM = $(NDK)/toolchains/llvm/prebuilt/linux-x86_64/bin
 BLOOD ?= $(HOME)/.blood/bin/blood
@@ -14,7 +14,7 @@ rsync -a --exclude .blood --exclude crew.blood --exclude edition.blood $(PACKAGE
 cp light/crew.web $(1)/stage/light/crew.blood
 cp canvas/crew.web $(1)/stage/canvas/crew.blood
 cp $(2) $(1)/stage/house/edition.blood
-cd $(1)/stage && $(BLOOD) build web --target wasm32-unknown-unknown --emit cdylib -o ../program.wasm
+cd $(1)/stage && $(BLOOD) build web --opt 2 --target wasm32-unknown-unknown --emit cdylib -o ../program.wasm
 $(BLOOD) build webpage.main -o $(1)/webpage
 $(1)/webpage web $(1)/program.wasm build/in.kubre.houseplanner.png $@
 endef
@@ -24,7 +24,7 @@ all: build/house-planner
 
 build/house-planner: $(SOURCES)
 	mkdir -p build
-	$(BLOOD) build app.main -o $@
+	$(BLOOD) build app.main --opt 2 -o $@
 
 shaders:
 	NDK="$(NDK)" PATH="$(dir $(BLOOD)):$$PATH" sh vulkan/shaders/build.sh
@@ -49,7 +49,7 @@ mac: $(BUNDLE)/MacOS/HousePlanner $(BUNDLE)/Info.plist $(BUNDLE)/Resources/House
 $(BUNDLE)/MacOS/HousePlanner: $(SOURCES)
 	mkdir -p $(BUNDLE)/MacOS
 	CLANG="$(BLOOD_CC)" ZIG_LIB="$(dir $(realpath $(shell command -v zig)))lib" BLOOD_CC="$(CURDIR)/window/mac/link.sh" \
-		$(BLOOD) build app.main --target macos-arm64 -o "$@"
+		$(BLOOD) build app.main --opt 2 --target macos-arm64 -o "$@"
 
 $(BUNDLE)/Info.plist: Info.plist
 	mkdir -p $(BUNDLE)
@@ -91,4 +91,4 @@ build/windows/HousePlannerSim.exe: $(SOURCES) build/icons
 	build/icons windows build/windows-link/HousePlanner.ico
 	install -m 755 window/windows/link.sh build/windows-link/link.sh
 	CLANG="$(BLOOD_CC)" BLOOD_CC="$(CURDIR)/build/windows-link/link.sh" \
-		$(BLOOD) build app.main --target windows-x64 -o "$@"
+		$(BLOOD) build app.main --opt 2 --target windows-x64 -o "$@"
