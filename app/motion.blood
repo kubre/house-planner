@@ -54,8 +54,8 @@ fn Motion.follow(mut m: Motion, plan: house.Plan, floor: i32, time: f64, quick: 
 }
 
 pub fn App.animate(mut app: App) {
-    if app.design.plan.spaces.len() > MOVING_ROOM_LIMIT {
-        app.motion = Motion {}
+    if app.previewing() || app.design.plan.spaces.len() > MOVING_ROOM_LIMIT {
+        if app.motion.floor >= 0 { app.motion = Motion {} }
         return
     }
     let floor = app.design.floor

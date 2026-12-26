@@ -178,14 +178,15 @@ fn stepped_site(plan: house.Plan, side: house.Side, field: SiteField, up: bool) 
     with_site_value(plan, side, field, house.limit((value * plan.unit() + step * change) / plan.unit(), if large { 1.0 } else { 0.0 }, most))?
 }
 
-fn App.set_site_value(mut app: App, field: SiteField, value: f64) -> bool {
+fn App.site_entry(app: App, field: SiteField, value: f64) -> Option<Settled> fails { Refusal } {
     let plan = app.design.plan
-    let leaves_place = field == .PlotMinimum && rules.has_rules(plan.plot)
-    let plot = with_site_value(plan, app.site_view.side, field, value) catch { refusal => {
-        app.refuse(refusal)
-        return false
-    } }
-    let changed = app.change_site(plot)
-    if changed && leaves_place && app.message is .None { app.tell("Now using your own rules.") }
-    changed
+    let plot = with_site_value(plan, app.site_view.side, field, value)?
+    if plot == plan.plot { return .None }
+    let next = on_site(plan, plot)?
+    if next.plot == plan.plot {
+        if gap_note(plot, plan.metric) is .Some(text) { fail refused(text) }
+        return .None
+    }
+    let own = field == .PlotMinimum && rules.has_rules(plan.plot)
+    .Some(Settled { plan: next, note: if own { .Some("Now using your own rules.") } else { .None } })
 }

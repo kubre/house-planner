@@ -140,8 +140,8 @@ pub fn with_road(plan: house.Plan, width: f64) -> house.Plan {
     next
 }
 
-fn App.set_limit(mut app: App, limit: rules.Limit, value: f64) {
-    let next = app.design.plan.clone()
+fn with_limit(plan: house.Plan, limit: rules.Limit, value: f64) -> Outcome {
+    let next = plan.clone()
     match limit {
         .GroundCover => { next.plot.limits.cover = house.limit(value, 0.0, 100.0) }
         .FloorArea => { next.plot.limits.ratio = house.limit(value, 0.0, 100.0) }
@@ -149,7 +149,7 @@ fn App.set_limit(mut app: App, limit: rules.Limit, value: f64) {
     }
     let over = next.plot.enforces() && rules.exceeded_limit(next) is .Some(_)
     if over { next.plot.setback_mode = .Warn }
-    if app.change(next) && over { app.tell("This house is over that limit. Rules now warn until it fits.") }
+    Outcome { plan: next, note: if over { .Some("This house is over that limit. Rules now warn until it fits.") } else { .None } }
 }
 
 fn stepped_limit(plan: house.Plan, limit: rules.Limit, up: bool) -> Option<f64> {
@@ -197,7 +197,10 @@ pub fn App.land(mut app: App, action: LandAction) {
         .ShowRoom(room) => app.edit_room(room)
         .MeetRule(room) => app.meet_rule(room)
         .Mode(mode) => app.set_mode(mode)
-        .StepLimit { limit, up } => if stepped_limit(app.design.plan, limit, up) is .Some(value) { app.set_limit(limit, value) }
+        .StepLimit { limit, up } => if stepped_limit(app.design.plan, limit, up) is .Some(value) {
+            let outcome = with_limit(app.design.plan, limit, value)
+            if app.change(outcome.plan) && outcome.note is .Some(note) { app.tell(note) }
+        }
         .Form(form) => {
             let next = app.design.plan.clone()
             rules.choose_house_form(mut next, form)

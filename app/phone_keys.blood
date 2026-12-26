@@ -75,7 +75,7 @@ fn App.draw_phone_keys(app: App, mut ui: Ui, layout: PhoneLayout, entry: Entry) 
     app.draw_entry_text(mut ui, house.rect(inside.x, inside.y + 24.0, inside.w, 44.0), entry, if problem is .Some(_) { WARNING } else { ACCENT })
     let note = house.rect(inside.x + 4.0, inside.y + 70.0, inside.w - 8.0, 18.0)
     if problem is .Some(text) { ui.words(text, note.x, note.mid_y(), Words { size: 12.5, color: WARNING, bold: true, fit: note.w }) }
-    else if entry.field.takes_length() && typed_length(entry, app.design.plan.metric) is .Some(feet) { ui.words("${house.short_length(feet, false)}   =   ${house.short_length(feet, true)}", note.x, note.mid_y(), Words { size: 13.0, color: MUTED, fit: note.w }) }
+    else if entry.field.takes_length() && entry.value is .Some(feet) { ui.words("${house.short_length(feet, false)}   =   ${house.short_length(feet, true)}", note.x, note.mid_y(), Words { size: 13.0, color: MUTED, fit: note.w }) }
     let top = inside.y + 92.0
     let bottom = inside.bottom() - 52.0
     let units = entry.field.takes_length()

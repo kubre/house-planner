@@ -136,21 +136,18 @@ fn App.trace_action(mut app: App, action: TraceAction) {
 
 fn TraceView.length(v: TraceView) -> f64 { v.first.distance(v.second) }
 
-fn App.scale_picture(mut app: App, length: f64) -> bool {
-    let t = app.tracing() ?? return false
-    if app.trace.length() < 0.000001 { app.warn("Move the dots apart."); return false }
+fn App.scaled_picture(app: App, length: f64) -> (house.Tracing, house.Point) fails { Refusal } {
+    let t = app.tracing() ?? fail nothing()
+    if app.trace.length() < 0.000001 { fail refused("Move the dots apart.") }
     let factor = length / app.trace.length()
     let width = t.width * factor
     let a = app.trace.first
     let b = app.trace.second
     let center = house.point(a.x + (t.center.x - a.x) * factor, a.y + (t.center.y - a.y) * factor)
     if !(width >= 0.01 && width <= 10000.0 && center.x.abs() <= 100000.0 && center.y.abs() <= 100000.0) {
-        app.warn("Move the dots apart and check the length.")
-        return false
+        fail refused("Move the dots apart and check the length.")
     }
-    app.trace.second = house.point(a.x + (b.x - a.x) * factor, a.y + (b.y - a.y) * factor)
-    app.update_tracing(house.Tracing { width, center, ..t })
-    true
+    (house.Tracing { width, center, ..t }, house.point(a.x + (b.x - a.x) * factor, a.y + (b.y - a.y) * factor))
 }
 
 fn App.begin_trace(mut app: App, at: house.Point) {

@@ -154,7 +154,7 @@ fn Planner.follow_entry(mut p: Planner, mut w: window.Window) {
 
 fn App.next_change(app: App) -> Option<f64> {
     let next: Option<f64> = if app.message is .Some(message) { .Some(message.until) } else { .None }
-    if app.entry is .Some(entry) && !entry.fresh { next = sooner(next, entry.since + PROBLEM_DELAY, app.time) }
+    if app.entry is .Some(entry) && entry.problem is .Some(_) { next = sooner(next, entry.since + PROBLEM_DELAY, app.time) }
     if app.touch { return if app.waits_to_hold() is .Some(held) { .Some((next ?? held).min(held)) } else { next } }
     if app.hovering is .Some(_) { sooner(next, app.hovering_since + TIP_DELAY, app.time) } else { next }
 }
@@ -228,6 +228,16 @@ fn Planner.send_file(mut p: Planner, mut w: window.Window) {
 }
 
 pub fn Planner.develop(mut p: Planner, event: window.Event, mut w: window.Window) needs { std.tasks.Tasks, std.sys.Clock, light.Graphics } {
+    if !p.app.previewing() { return p.develop_current(event, mut w) }
+    if p.app.entry is .Some(entry) && w.time < entry.since + PICTURE_DELAY {
+        return w.wake_after(entry.since + PICTURE_DELAY - w.time)
+    }
+    p.app.swap_preview()
+    p.develop_current(event, mut w)
+    p.app.swap_preview()
+}
+
+fn Planner.develop_current(mut p: Planner, event: window.Event, mut w: window.Window) needs { std.tasks.Tasks, std.sys.Clock, light.Graphics } {
     if !house.DEMO && p.app.export_view.still is .Some(_) {
         if event is .Timer && p.app.advance_still(PICTURE_TURN) {
             p.send_file(mut w)
@@ -235,7 +245,7 @@ pub fn Planner.develop(mut p: Planner, event: window.Event, mut w: window.Window
         }
         return w.wake_after(if p.app.export_view.still is .Some(_) && p.app.light_picture.is_shared() { 1.0 } else { 0.0 })
     }
-    p.app.request_samples(w.scale * p.app.size)
+    if !p.app.previewing() { p.app.request_samples(w.scale * p.app.size) }
     let view = p.app.picture_view()
     if view is .Some(shown) && !p.place_picture(shown, mut w) { return }
     let finished = view is .None || p.app.light_picture.done

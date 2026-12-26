@@ -106,7 +106,9 @@ pub fn App.type_into(mut app: App, field: Field) {
         _ => if field.takes_length() && !app.design.plan.metric { house.length_text(app.value(field), false) } else { house.number_text(app.value(field), 4) }
     }
     let end = text.len()
-    app.entry = .Some(Entry { field, text, anchor: if field is .PlaceName | .Furniture { end } else { 0 }, caret: end })
+    let entry = Entry { field, text, anchor: if field is .PlaceName | .Furniture { end } else { 0 }, caret: end }
+    if field.takes_length() { entry.value = typed_length(entry, app.design.plan.metric) }
+    app.entry = .Some(entry)
 }
 
 fn Field.accepts(field: Field, text: str) -> bool {
@@ -118,7 +120,7 @@ pub fn App.type_text(mut app: App, text: str) {
     let .Some(entry) = std.mem.take(mut app.entry) else { return }
     if entry.field.accepts(text) {
         let most = if entry.field.takes_words() { NAME_LIMIT } else if entry.field.takes_length() || entry.field.is_area() { LENGTH_LIMIT } else { NUMBER_LIMIT }
-        if entry.text.len() - (entry.end() - entry.start()) + text.len() < most { entry.replace_selection(text, app.time) }
+        if entry.text.len() - (entry.end() - entry.start()) + text.len() < most { app.replace_selection(mut entry, text) }
     }
     app.entry = .Some(entry)
 }
@@ -141,7 +143,7 @@ fn Entry.next_character(e: Entry, forward: bool) -> u64 {
     at
 }
 
-fn Entry.replace_selection(mut e: Entry, added: str, time: f64) {
+fn App.replace_selection(app: App, mut e: Entry, added: str) {
     let start = e.start()
     let end = e.end()
     if start == e.text.len() { e.text.push(added) }
@@ -154,9 +156,15 @@ fn Entry.replace_selection(mut e: Entry, added: str, time: f64) {
     }
     e.caret = start + added.len()
     e.anchor = e.caret
-    e.since = time
+    e.since = app.time
     e.fresh = false
     e.problem = .None
+    if !e.field.takes_words() {
+        e.change = .None
+        e.value = .None
+        e.end_point = .None
+        app.measure_entry(mut e) catch { refusal => { e.problem = .Some(if refusal.text == "" { "Check this measurement." } else { refusal.text }) } }
+    }
 }
 
 fn App.select_text(mut app: App) {
@@ -178,7 +186,7 @@ fn App.move_caret(mut app: App, forward: bool, extend: bool, whole: bool) {
 pub fn App.erase(mut app: App, forward: bool = false) {
     let .Some(entry) = std.mem.take(mut app.entry) else { return }
     if entry.anchor == entry.caret { entry.anchor = entry.next_character(forward) }
-    if entry.anchor != entry.caret { entry.replace_selection("", app.time) }
+    if entry.anchor != entry.caret { app.replace_selection(mut entry, "") }
     app.entry = .Some(entry)
 }
 
@@ -236,81 +244,91 @@ fn Field.land_action(field: Field, value: f64) -> Option<LandAction> {
     }
 }
 
-fn App.entered(app: App, entry: Entry) -> Outcome fails { Refusal } {
-    let plan = app.design.plan.clone()
-    let selected = app.design.selected
-    match entry.field {
-        .PlanName => {
-            let name = entry.text.trim()
-            if name != "" { plan.name = name }
-            return Outcome { plan, selected }
+fn App.resized(app: App, field: Field, value: f64) -> Outcome fails { Refusal } {
+    let plan = app.design.plan
+    match field {
+        .FloorHeight => return Outcome { plan: with_storey_height(plan, app.design.floor, value)? }
+        .RoomWidth | .RoomDepth | .RoomArea => {
+            let size = app.measured()
+            if size.area() <= 0.0 { fail nothing() }
+            let scale = if field == .RoomArea { (value / size.area()).sqrt() } else { 1.0 }
+            let width = if field == .RoomWidth { value } else { size.w * scale }
+            let depth = if field == .RoomDepth { value } else { size.h * scale }
+            return app.design.with_room_size(house.Size { width, depth }, app.preferences)?
         }
-        .RoomName => {
-            if app.design.room() is .Some(i) { plan.spaces[i].name = entry.text.trim() }
-            return Outcome { plan, selected }
-        }
-        _ => {}
-    }
-    let value = entered_number(entry, plan.metric)?
-    let size = app.measured()
-    match entry.field {
-        .FloorHeight => return Outcome { plan: with_storey_height(plan, app.design.floor, value)?, selected }
-        .RoomWidth => return app.design.with_room_size(house.Size { width: value, depth: size.h }, app.preferences)?
-        .RoomDepth => return app.design.with_room_size(house.Size { width: size.w, depth: value }, app.preferences)?
         .DoorWidth => return app.with_door_width(value)?
-        .ItemWidth | .ItemDepth | .OpeningWidth | .WindowHeight | .WindowSill => return app.with_interior_length(entry.field, value)?
-        .RoomArea => {
-            let scale = (value / size.area()).sqrt()
-            return app.design.with_room_size(house.Size { width: size.w * scale, depth: size.h * scale }, app.preferences)?
-        }
+        .ItemWidth | .ItemDepth | .OpeningWidth | .WindowHeight | .WindowSill => return app.with_interior_length(field, value)?
         _ => {}
     }
     if house.DEMO { fail nothing() }
-    if entry.field == .Road {
+    if field is .Limit(limit) {
+        if limit != .Height && value > 100.0 { fail refused(if limit == .GroundCover { "Enter coverage from 0% to 100%." } else { "Enter a floor area ratio from 0 to 100." }) }
+        return with_limit(plan, limit, value)
+    }
+    if field is .Own(rule) {
+        if value > 10_000.0 { fail refused(if rule.is_area() { "The maximum is ${house.area_text(10_000.0, plan.metric)}." } else { "The maximum is 10,000." }) }
+        return Outcome { plan: with_own_rule(plan, rule, value) }
+    }
+    if field == .Road {
         if value < 1.0 { fail refused("Enter at least 1 ft (304.8 mm).") }
         let next = fitted_to_rules(with_road(plan, value))
-        rules.warn_when_broken(mut next)
-        return Outcome { plan: next, selected }
+        let warned = rules.warn_when_broken(mut next)
+        return Outcome { plan: next, note: if warned { .Some(RULES_BROKEN) } else { .None } }
     }
-    let action = entry.field.land_action(value) ?? fail nothing()
+    let action = field.land_action(value) ?? fail nothing()
     let plot = app.design.revised(action, app.preferences.equal_gaps)
-    if plan.with_land(plot) is .Some(next) { Outcome { plan: next, selected, note: gap_note(plot, plan.metric) } } else { fail plot_refusal(plan, plot) }
+    if plan.with_land(plot) is .Some(next) { Outcome { plan: next, note: gap_note(plot, plan.metric) } } else { fail plot_refusal(plan, plot) }
 }
 
-pub fn App.land_preview(app: App) -> Option<house.Plan> {
-    let .Some(entry) = app.entry else { return .None }
-    if entry.fresh || !(entry.field is .Area | .Width | .Depth | .Gap(_) | .Road | .NotchWidth | .NotchDepth) || app.idea is .Some(_) { return .None }
-    let outcome = app.entered(entry) catch { _ => return .None }
-    .Some(outcome.plan)
+fn App.measure_entry(app: App, mut entry: Entry) fails { Refusal } {
+    let plan = app.design.plan
+    let value = entered_number(entry, plan.metric)?
+    entry.value = .Some(value)
+    if !house.DEMO && entry.field is .Site(field) {
+        entry.change = app.site_entry(field, value)?
+        return
+    }
+    if !house.DEMO && entry.field == .TraceLength {
+        let (tracing, point) = app.scaled_picture(value)?
+        if app.tracing() == .Some(tracing) { return }
+        let next = plan.clone()
+        next.set_tracing(tracing)
+        entry.end_point = .Some(point)
+        entry.change = .Some(Settled { plan: next })
+        return
+    }
+    let outcome = app.resized(entry.field, value)?
+    if outcome.plan == plan { return }
+    let change = settle(plan, outcome.plan, outcome.decor)?
+    if outcome.note is .Some(_) { change.note = outcome.note }
+    if change.plan != plan { entry.change = .Some(change) }
+}
+
+fn App.previewing(app: App) -> bool { app.entry is .Some(entry) && entry.change is .Some(_) }
+
+fn App.swap_preview(mut app: App) {
+    let .Some(entry) = std.mem.take(mut app.entry) else { return }
+    if std.mem.take(mut entry.change) is .Some(change) {
+        std.mem.swap(mut app.design.plan, mut change.plan)
+        if entry.end_point is .Some(point) { entry.end_point = .Some(std.mem.replace(mut app.trace.second, point)) }
+        entry.change = .Some(change)
+    }
+    app.entry = .Some(entry)
 }
 
 pub fn App.entry_problem(app: App) -> Option<str> {
     let .Some(entry) = app.entry else { return .None }
-    if entry.problem is .Some(text) { return .Some(text.clone()) }
     if app.time < entry.since + PROBLEM_DELAY { return .None }
-    if entry.fresh || entry.field.takes_words() || entry.field == .Site(.Time) { return .None }
-    if entry.field is .TraceLength | .Limit(_) | .Site(_) | .Own(_) {
-        let _ = entered_number(entry, app.design.plan.metric) catch { refusal => return .Some(refusal.text) }
-        return .None
-    }
-    let outcome = app.entered(entry) catch { refusal => return .Some(refusal.text) }
-    if outcome.plan == app.design.plan { return .None }
-    let _ = settle(app.design.plan, outcome.plan) catch { refusal => return .Some(refusal.text) }
-    .None
+    entry.problem.clone()
 }
 
 pub fn App.finish_entry(mut app: App) -> bool {
     let .Some(entry) = std.mem.take(mut app.entry) else { return true }
-    if app.apply_entry(entry) { return true }
-    if app.message is .Some(message) && message.error {
-        entry.problem = .Some(message.text.clone())
-        app.message = .None
+    if entry.problem is .Some(_) {
+        entry.since = app.time - PROBLEM_DELAY
+        app.entry = .Some(entry)
+        return false
     }
-    app.entry = .Some(entry)
-    false
-}
-
-fn App.apply_entry(mut app: App, entry: Entry) -> bool {
     if !house.DEMO && entry.field == .RulesName {
         app.save_own_rules(entry.text.trim())
         return true
@@ -320,41 +338,24 @@ fn App.apply_entry(mut app: App, entry: Entry) -> bool {
         return true
     }
     if entry.fresh || entry.field == .PlaceName { return true }
-    if !house.DEMO && entry.field == .TraceLength {
-        let length = entered_number(entry,app.design.plan.metric) catch { refusal => { app.refuse(refusal); return false } }
-        return app.scale_picture(length)
-    }
-    if !house.DEMO && entry.field is .Limit(limit) {
-        let value = entered_number(entry, app.design.plan.metric) catch { refusal => {
-            app.refuse(refusal)
-            return false
-        } }
-        app.set_limit(limit, value)
+    if entry.field is .PlanName | .RoomName {
+        let name = entry.text.trim()
+        let plan = app.design.plan.clone()
+        if entry.field == .RoomName {
+            if app.design.room() is .Some(i) { plan.spaces[i].name = name }
+        } else if name != "" { plan.name = name }
+        let _ = app.change(plan)
         return true
     }
-    if !house.DEMO && entry.field is .Own(rule) {
-        let value = entered_number(entry, app.design.plan.metric) catch { refusal => {
-            app.refuse(refusal)
-            return false
-        } }
-        app.set_own_rule(rule, value)
-        return true
+    if entry.change is .Some(change) {
+        if entry.field is .Site(_) | .TraceLength {
+            if entry.end_point is .Some(point) { app.trace.second = point }
+            app.record(change.plan)
+            if change.note is .Some(note) { app.tell(note) }
+        } else {
+            app.adopt(change, false)
+        }
     }
-    if !house.DEMO && entry.field is .Site(field) {
-        let value = entered_number(entry, app.design.plan.metric) catch { refusal => {
-            app.refuse(refusal)
-            return false
-        } }
-        return app.set_site_value(field, value)
-    }
-    let outcome = app.entered(entry) catch { refusal => {
-        app.refuse(refusal)
-        return false
-    } }
-    let action = entry.field.land_action(0.0)
-    if outcome.plan == app.design.plan || app.accept(outcome) {
-        if action is .Some(sized) { app.design.note_dimension(sized) }
-        return true
-    }
-    false
+    if entry.field.land_action(0.0) is .Some(action) { app.design.note_dimension(action) }
+    true
 }

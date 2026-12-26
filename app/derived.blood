@@ -14,6 +14,7 @@ pub struct FloorChoice {
 
 pub struct Derived {
     pub plan: Option<house.Plan> = .None
+    preview: bool = false
     pub review: house.Review = house.Review {}
     pub goals: Vec<Goal> = []
     pub checks: Vec<rules.Check> = []
@@ -83,27 +84,38 @@ fn App.squeezed_room(app: App, review: house.Review) -> Option<str> {
     .None
 }
 
+fn App.prepare_review(mut app: App, preview: bool) {
+    let notify = !preview && !app.derived.preview
+    app.derived.preview = preview
+    if app.derived.plan is .Some(known) && known == app.design.plan { return }
+    let done = app.derived.steps_done()
+    let review = app.design.plan.problems()
+    let checks = rules.rule_checks(app.design.plan)
+    app.derived.goals = goals(app.design.plan, review, checks)
+    if notify && app.squeezed_room(review) is .Some(text) { app.warn("$text Undo goes back.") }
+    app.derived.review = review
+    app.derived.checks = checks
+    let total = app.derived.goals.len()
+    if notify && app.idea is .None && app.derived.plan is .Some(_) && done < total && app.derived.steps_done() == total { app.sound = .Some(.Done) }
+    app.derived.plan = .Some(app.design.plan.clone())
+}
+
 pub fn App.prepare(mut app: App) {
     app.design.plan.words = app.preferences.wording
+    if app.previewing() {
+        app.swap_preview()
+        app.prepare_sunlight()
+        app.prepare_review(true)
+        app.swap_preview()
+        return app.refresh_trial()
+    }
     app.prepare_sunlight()
     if app.drag is .Some(_) { return }
     app.keep_focus()
     if !house.DEMO && app.screen is .Places { app.search_places() }
     app.prepare_room_model()
     app.prepare_example()
-    let current = if app.derived.plan is .Some(known) { known == app.design.plan } else { false }
-    if !current {
-        let done = app.derived.steps_done()
-        let review = app.design.plan.problems()
-        let checks = rules.rule_checks(app.design.plan)
-        app.derived.goals = goals(app.design.plan, review, checks)
-        if app.squeezed_room(review) is .Some(text) { app.warn("$text Undo goes back.") }
-        app.derived.review = review
-        app.derived.checks = checks
-        let total = app.derived.goals.len()
-        if app.idea is .None && app.derived.plan is .Some(_) && done < total && app.derived.steps_done() == total { app.sound = .Some(.Done) }
-        app.derived.plan = .Some(app.design.plan.clone())
-    }
+    app.prepare_review(false)
     app.prepare_idea()
     if !app.shows_floor_choices() { return app.refresh_trial() }
     let known = if app.derived.choices_for is .Some(m) { m.floor == app.design.floor && m.plan == app.design.plan } else { false }

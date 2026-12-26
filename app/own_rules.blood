@@ -86,17 +86,18 @@ fn usual_own_rule(rule: house.OwnRule) -> f64 {
     }
 }
 
-pub fn App.set_own_rule(mut app: App, rule: house.OwnRule, value: f64) {
-    let next = app.design.plan.clone()
+fn with_own_rule(plan: house.Plan, rule: house.OwnRule, value: f64) -> house.Plan {
+    let next = plan.clone()
     next.plot.own[rule.index()] = house.limit(value, 0.0, 10_000.0)
-    let _ = app.change(next)
+    next
 }
 
 fn App.step_own_rule(mut app: App, rule: house.OwnRule, up: bool) {
     let step = own_step(rule, app.design.plan.metric)
     let value = app.design.plan.plot.own_rule(rule)
-    if value <= 0.0 { return if up { app.set_own_rule(rule, (usual_own_rule(rule) / step).round() * step) } }
-    app.set_own_rule(rule, (if up { (value / step + 0.001).floor() + 1.0 } else { (value / step - 0.001).ceil() - 1.0 }) * step)
+    if value <= 0.0 && !up { return }
+    let steps = if value <= 0.0 { (usual_own_rule(rule) / step).round() } else if up { (value / step + 0.001).floor() + 1.0 } else { (value / step - 0.001).ceil() - 1.0 }
+    let _ = app.change(with_own_rule(app.design.plan, rule, steps * step))
 }
 
 pub fn App.act_on_rules(mut app: App, action: OwnRulesAction) {

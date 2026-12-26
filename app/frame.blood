@@ -46,10 +46,10 @@ pub fn App.draw_question(app: App, mut ui: Ui, question: Question) {
 }
 
 pub fn App.draw(mut app: App, mut ui: Ui) {
-    let .Some(preview) = app.land_preview() else { return app.draw_current(mut ui) }
-    let kept = std.mem.replace(mut app.design.plan, preview)
+    if !app.previewing() { return app.draw_current(mut ui) }
+    app.swap_preview()
     app.draw_current(mut ui)
-    app.design.plan = kept
+    app.swap_preview()
 }
 
 fn App.draw_current(mut app: App, mut ui: Ui) {

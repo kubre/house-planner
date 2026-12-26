@@ -147,7 +147,6 @@ pub enum Field {
     Site(SiteField)
 }
 
-@derive(Eq)
 pub struct Entry {
     pub field: Field
     pub text: str
@@ -156,6 +155,9 @@ pub struct Entry {
     pub caret: u64 = 0
     pub since: f64 = 0.0
     pub problem: Option<str> = .None
+    value: Option<f64> = .None
+    change: Option<Settled> = .None
+    end_point: Option<house.Point> = .None
 }
 
 @derive(Eq)
