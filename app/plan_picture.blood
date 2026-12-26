@@ -23,9 +23,9 @@ fn App.shown_floor(app: App) -> ShownFloor {
 fn App.shows_rooms(app: App) -> bool { app.shows_plan() && app.diagram_view() is .None && (app.page == .Rooms || app.design.plan.plot.is_flat()) }
 
 pub fn App.plan_picture_view(app: App) -> Option<PictureView> {
+    if !app.preferences.rendered || !app.shows_rooms() || app.tracing_visible() { return .None }
     let shown = app.shown_floor()
-    if app.tracing_visible() { return .None }
-    if !app.preferences.rendered || !app.shows_rooms() || shown.plan.spaces.is_empty() { return .None }
+    if shown.plan.spaces.is_empty() { return .None }
     let view = app.view()
     let r = view.rect(shown.plan.plot.land()).common(view.area)
     let x = r.x.floor()
@@ -40,7 +40,7 @@ pub fn App.plan_picture_view(app: App) -> Option<PictureView> {
 }
 
 pub fn App.is_picture_fading(app: App) -> bool {
-    app.plan_picture_view() is .Some(view) && app.light_picture.is_ready(view) && app.time < app.light_picture.ready_since + PICTURE_FADE
+    app.time < app.light_picture.ready_since + PICTURE_FADE && app.plan_picture_view() is .Some(view) && app.light_picture.is_ready(view)
 }
 
 fn looks_alike(s: house.Space, other: house.Space) -> bool {
