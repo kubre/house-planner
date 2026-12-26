@@ -260,6 +260,7 @@ fn Renderer.advance_step(mut r: Renderer, now: u64, deadline: u64) -> bool needs
     }
     if r.world.fixed.nodes.len() == 0 || r.view.width == 0 || r.view.height == 0 || r.crew.helpers > 0 { return false }
     if Graphics.is_possible() && r.uses_chip() { return r.advance_chip(now, deadline) }
+    if (!r.live || r.crisp) && r.stage != .Rest && r.stage != .Develop && r.limits.live > 0.0 && r.stale() { r.stage = .Rest }
     match r.stage {
         .Rest => if r.duty.helps { r.begin_look(now) } else { r.begin(now) }
         .Grow => {
@@ -467,10 +468,6 @@ fn Renderer.slice(r: Renderer) -> u64 needs { std.tasks.Tasks } {
 }
 
 fn Renderer.trace(mut r: Renderer, now: u64) needs { std.tasks.Tasks, std.sys.Clock } {
-    if (!r.live || r.crisp) && r.limits.live > 0.0 && r.stale() {
-        r.stage = .Rest
-        return
-    }
     let from = r.at
     let to = r.slice()
     let across = blocks_across(r.film.width)
