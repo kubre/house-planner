@@ -74,11 +74,23 @@ fn Camera.seen(c: Camera, place: simd<f32, 4>) -> Option<Seen> {
     ((cover + 0.5).to_u32() << 24) | (ink.lane(0).to_u32() << 16) | (ink.lane(1).to_u32() << 8) | ink.lane(2).to_u32()
 }
 
-fn Steady.fit(mut s: Steady, view: View, by: f32) needs { std.tasks.Tasks } {
+fn Steady.grow(mut s: Steady, count: u64) -> bool {
+    if s.plain.len() < count {
+        s.plain = Vec.filled(count, all(0.0))
+        return true
+    }
+    if s.colours.len() < count {
+        s.colours = Vec.filled(count, all(0.0))
+        return true
+    }
+    false
+}
+
+fn Steady.fit(mut s: Steady, view: View, by: f32) -> bool needs { std.tasks.Tasks } {
     let width = std.num.max((view.width.to_f32() * by).round().to_u64(), 1)
     let height = std.num.max((view.height.to_f32() * by).round().to_u64(), 1)
     if s.camera is .Some(held) && held.perspective != view.camera.perspective { s.forget() }
-    if s.width == width && s.height == height { return }
+    if s.width == width && s.height == height { return false }
     let rows: Vec<HeldRow> = []
     if s.camera is .Some(held) {
         let larger = view.camera.scale * by / held.scale
@@ -92,6 +104,7 @@ fn Steady.fit(mut s: Steady, view: View, by: f32) needs { std.tasks.Tasks } {
     s.rows = []
     s.width = width
     s.height = height
+    true
 }
 
 fn HeldRow.fit(mut r: HeldRow, width: u64) {
@@ -125,13 +138,11 @@ fn Steady.forget(mut s: Steady) {
 fn Steady.find_colours(mut s: Steady, drawn: [u32], width: u64) needs { std.tasks.Tasks } {
     let count = drawn.len()
     let plain = std.mem.take(mut s.plain)
-    if plain.len() < count { plain = Vec.filled(count, all(0.0)) }
     share(mut plain[0..count], width * 8) { part, mut cells =>
         let drawn = drawn[part * width * 8..part * width * 8 + cells.len()]
         for k in 0..cells.len() { cells[k] = divided(drawn[k]) }
     }
     let colours = std.mem.take(mut s.colours)
-    if colours.len() < count { colours = Vec.filled(count, all(0.0)) }
     let last = count / width - 1
     share(mut colours[0..count], width * 8) { part, mut cells =>
         for k in 0..cells.len() / width {
@@ -422,6 +433,7 @@ fn Steady.blend(mut s: Steady, mut image: [u32], passes: f32, edges: [[u32; 8]])
     let across = blocks_across(width)
     let part = passes / (passes + 2.0)
     let edge_part = passes / (passes + 0.5)
+    while s.grow(image.len()) {}
     s.find_colours(image, width)
     share(mut image, width * 8) { chunk, mut pixels =>
         for k in 0..pixels.len() / width {

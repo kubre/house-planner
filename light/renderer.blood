@@ -464,6 +464,7 @@ fn Renderer.grow(mut r: Renderer, deadline: u64) needs { std.sys.Clock } {
         if r.blocks.len() < r.tiles {
             for _ in 0..std.num.min(r.tiles - r.blocks.len(), 32) { r.blocks.push(Block.empty()) }
         } else if !r.film.grow() {
+            if r.live && r.steady.grow(r.film.width * r.film.height) { continue }
             r.stage = .Trace
             return
         }
@@ -648,7 +649,11 @@ fn Renderer.steady_picture(mut r: Renderer, now: u64) needs { std.tasks.Tasks, s
         if !r.crisp && r.quality != .Best {
             pixels = pixels.at_most(r.limits.pixels.to_f32()).at_most((r.film.width * r.film.height * 4).to_f32())
         }
-        r.steady.fit(r.shown, if r.duty.helps { r.duty.larger.to_f32() } else { (pixels / (r.shown.width * r.shown.height).to_f32()).sqrt().at_most(1.0) })
+        let scale = if r.duty.helps { r.duty.larger.to_f32() } else { (pixels / (r.shown.width * r.shown.height).to_f32()).sqrt().at_most(1.0) }
+        if r.steady.fit(r.shown, scale) {
+            r.spent += std.sys.Clock.now() - now
+            return
+        }
         r.back.fit(r.steady.width, r.steady.height)
     }
     let camera = r.shown.camera.sized(r.steady.width.to_f32() / r.shown.width.to_f32())
