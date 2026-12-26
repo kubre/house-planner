@@ -170,8 +170,8 @@ pub fn LightPicture.advance(mut p: LightPicture, budget: f32, time: f64) -> ligh
         p.drawn = p.drawn || renewed
         let held = light.Picture { width: p.shown.image.width, height: p.shown.image.height, pixels: std.mem.take(mut p.shown.image.pixels) }
         p.renderer.exchange_picture(mut held)
-        p.shown.image = canvas.Image { width: held.width, height: held.height, pixels: std.mem.take(mut held.pixels) }.numbered(p.count, view.picture.scope is .Inside { .. } | .Following { .. } | .Street)
         p.shown.view = p.renderer.picture_view()
+        p.shown.image = canvas.Image { width: held.width, height: held.height, pixels: std.mem.take(mut held.pixels) }.numbered(p.count, p.shown.view.camera.perspective)
         p.shown.scope = view.picture.scope
     }
     p.outdated_since = if p.drawn { .None } else { .Some(p.outdated_since ?? time) }
