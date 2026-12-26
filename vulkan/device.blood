@@ -174,7 +174,11 @@ fn Trial.finish_one(mut t: Trial) needs { System } {
     if t.finished == TRIAL_PICTURES { t.end() }
 }
 
-fn is_linear(kernel: u64) -> bool { LINEAR.any { k => k == kernel } }
+fn workgroup_size(kernel: u64) -> (u32, u32) {
+    if LINEAR.any({ k => k == kernel }) { return (GROUP * GROUP, 1) }
+    if kernel == 19 || kernel == 20 { return (32, 2) }
+    (GROUP, GROUP)
+}
 
 @derive(Copy)
 @repr(C)
@@ -209,9 +213,9 @@ fn Compilation.run(c: Compilation) needs { Host, std.Unsafe } {
 }
 
 fn Compilation.compile(c: Compilation, kernel: u64, mut paper: Paper) needs { Host, std.Unsafe } {
-    let linear = is_linear(kernel)
+    let (width, height) = workgroup_size(kernel)
     paper.used = 0
-    let words = paper.put<[u32; 3]>([kernel.to_u32(), if linear { GROUP * GROUP } else { GROUP }, if linear { 1 } else { GROUP }])
+    let words = paper.put<[u32; 3]>([kernel.to_u32(), width, height])
     let entries = paper.put<[ConstantEntry; 3]>([ConstantEntry { id: 0, offset: 0 }, ConstantEntry { id: 1, offset: 4 }, ConstantEntry { id: 2, offset: 8 }])
     let constants = paper.put<Constants>(Constants { count: 3, entries, size: 12, words })
     let name = paper.text(b"main\0")

@@ -390,10 +390,10 @@ fn Machine.settle(mut m: Machine, r: Recorder) needs { Host, std.Unsafe } { m.fe
 fn Machine.run(mut m: Machine, work: u64, kernel: u64, width: u64, height: u64) needs { Host, std.Unsafe } {
     let .Some(r) = m.recorder(work) else { return }
     m.choose_kernel(r, kernel, width, height)
-    let group = GROUP.to_u64()
-    if is_linear(kernel) { Calls.tell_four(m.calls.dispatch, r.commands, (width + group * group - 1) / (group * group), 1, 1) } else {
-        Calls.tell_four(m.calls.dispatch, r.commands, (width + group - 1) / group, (height + group - 1) / group, 1)
-    }
+    let (across, down) = workgroup_size(kernel)
+    let x = (width + across.to_u64() - 1) / across.to_u64()
+    let y = (height + down.to_u64() - 1) / down.to_u64()
+    Calls.tell_four(m.calls.dispatch, r.commands, x, y, 1)
     m.settle(r)
 }
 
