@@ -75,15 +75,7 @@ fn Camera.seen(c: Camera, place: simd<f32, 4>) -> Option<Seen> {
 }
 
 fn Steady.grow(mut s: Steady, count: u64) -> bool {
-    if s.plain.len() < count {
-        s.plain = Vec.filled(count, all(0.0))
-        return true
-    }
-    if s.colours.len() < count {
-        s.colours = Vec.filled(count, all(0.0))
-        return true
-    }
-    false
+    grow_plane(mut s.plain, count) || grow_plane(mut s.colours, count)
 }
 
 fn Steady.fit(mut s: Steady, view: View, by: f32) -> bool needs { std.tasks.Tasks } {

@@ -2,6 +2,7 @@ namespace light
 
 const MARGIN: u64 = 32
 const TRAIL: u64 = 2
+const VECTORS_PER_BATCH: u64 = 65_536
 
 struct Plane {
     r: Vec<f32> = []
@@ -101,7 +102,15 @@ fn Film.release(mut f: Film) {
     f.contacts = []
 }
 
-fn Film.grow(mut f: Film) -> bool {
+fn grow_plane(mut values: Vec<simd<f32, 4>>, size: u64) -> bool {
+    if values.len() >= size { return false }
+    let remaining = size - values.len()
+    values.reserve(remaining)
+    for _ in 0..std.num.min(remaining, VECTORS_PER_BATCH) { values.push(all(0.0)) }
+    true
+}
+
+fn Film.grow(mut f: Film, mut past: Past) -> bool {
     let size = f.span + 2 * MARGIN + 8
     if f.rows.len() < f.high + 2 * MARGIN {
         f.rows.push(blank_row(size))
@@ -109,19 +118,21 @@ fn Film.grow(mut f: Film) -> bool {
         f.guides.push(blank_guide(size))
         return true
     }
-    if f.places.len() < f.wide * f.high {
-        f.places = Vec.filled(f.wide * f.high, all(0.0))
-        return true
-    }
-    if f.planes.len() < f.wide * f.high {
-        f.planes = Vec.filled(f.wide * f.high, all(0.0))
-        return true
-    }
     if f.lines.len() < f.height {
         if f.lines.len() % 4 == 0 { f.glow.push(Vec.filled((f.span + 3) / 4, all(0.0))) }
         f.lines.push(Vec.filled(f.span, all(0.0)))
         f.openings.push(Vec.filled(f.span, 1.0))
         f.contacts.push(Vec.filled(f.span, 1.0))
+        return true
+    }
+    if grow_plane(mut f.places, f.wide * f.high) || grow_plane(mut f.planes, f.wide * f.high) { return true }
+    let stride = f.stride()
+    let tiles = blocks_across(f.wide / stride) * blocks_across(f.high / stride)
+    if past.trails.len() < tiles {
+        let remaining = tiles - past.trails.len()
+        past.trails.reserve(remaining)
+        let empty = Trail { normal: [all(0.0); 64], place: [all(0.0); 64], light: [all(0.0); 64], gloss: [all(0.0); 64] }
+        for _ in 0..std.num.min(remaining, VECTORS_PER_BATCH / (4 * PIXELS)) { past.trails.push(empty) }
         return true
     }
     false
@@ -937,8 +948,6 @@ fn Film.advance(mut f: Film, blocks: [Block], edges: [[u32; 8]], w: World, field
         if from == 0 {
             let wide = f.wide / f.stride()
             let high = f.high / f.stride()
-            let count = blocks_across(wide) * blocks_across(high)
-            if past.trails.len() < count { past.trails = Vec.filled(count, Trail { normal: [all(0.0); 64], place: [all(0.0); 64], light: [all(0.0); 64], gloss: [all(0.0); 64] }) }
             past.camera = f.trail_camera(camera)
             past.width = wide
             past.height = high
