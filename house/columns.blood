@@ -24,9 +24,8 @@ priv struct Storeys { slabs: Vec<Slab>, keep_out: Vec<Vec<KeepOut>>, walls: Vec<
 fn Space.is_supported(s: Space) -> bool { s.floor > 0 && !(s.kind is .Balcony | .Garden) }
 
 fn Storeys.top_at(b: Storeys, at: Point) -> i32 {
-    let top: i32 = 0
-    for s in b.slabs { if s.floor > top && s.bounds.contains(at) { top = s.floor } }
-    top
+    for s in b.slabs { if s.bounds.contains(at) { return s.floor } }
+    0
 }
 
 fn Rect.corners(r: Rect) -> [Point; 4] { [point(r.x, r.y), point(r.right(), r.y), point(r.x, r.bottom()), point(r.right(), r.bottom())] }
@@ -175,11 +174,13 @@ fn Plan.place_column(p: Plan, b: Storeys, mut frame: Frame, node: Node) -> bool 
     let best: Option<Column> = .None
     let lowest: f64 = 1e30
     let first: u64 = 0
+    let boundary = p.plot.frame(.Buildable)
     for turn in 0i32..3 {
+        let extra = turn.to_f64() * 0.6
+        if extra > lowest + EPSILON { break }
         let deep = (turn == 1) != node.side_wall
         let w = if turn == 2 || deep { b.size } else { length }
         let h = if turn < 2 && deep { length } else { b.size }
-        let extra = turn.to_f64() * 0.6
         let columns = b.trials(frame, node.at.x, w, node.shift, true)
         let rows = b.trials(frame, node.at.y, h, node.shift, false)
         for row in rows {
@@ -190,7 +191,10 @@ fn Plan.place_column(p: Plan, b: Storeys, mut frame: Frame, node: Node) -> bool 
                 let order = (turn.to_u64() * 4096 + row.order) * 4096 + column.order
                 if cost > lowest || (cost == lowest && order > first) { continue }
                 let post = Rect.around(point(column.at, row.at), w, h)
-                if !b.holds(post) || b.is_blocked(post, 0) || !post.inset(EPSILON).corners().all({ at => p.plot.contains(at, .Buildable) }) { continue }
+                let inset = post.inset(EPSILON)
+                if !boundary.contains(point(inset.x, inset.y)) || !boundary.contains(point(inset.right(), inset.bottom())) { continue }
+                if b.is_blocked(post, 0) || !b.holds(post) { continue }
+                if p.plot.shape != .Rectangle && !inset.corners().all({ at => p.plot.contains(at, .Buildable) }) { continue }
                 let above = b.top_at(post.center())
                 let storeys: i32 = 1
                 while storeys < above && !b.is_blocked(post, storeys.to_u64()) { storeys += 1 }
@@ -254,6 +258,7 @@ pub fn Plan.frame(p: Plan) -> Frame {
         frame.omitted = 1
         return frame
     }
+    if top > 1 { slabs.sort_by { a, b => b.floor.cmp(a.floor) } }
     let b = Storeys {
         slabs
         keep_out: [[] for _ in 0i32..top]
