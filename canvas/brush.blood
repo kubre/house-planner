@@ -106,12 +106,8 @@ fn Brush.mask_of(mut b: Brush, page: Page, cutout: u64) -> u64 {
 
 fn Brush.paint(mut b: Brush, page: Page, lent: [view Image], command: Command, lettering: Lettering, index: u64) {
     match command.shape {
-        .Fill { steps, color } => {
-            b.outline.flatten(page.steps[steps.from..steps.to], b.matrix, TOLERANCE)
-            b.raster.start(b.area)
-            b.raster.path(b.outline)
-            b.paint_raster(color.premultiplied())
-        }
+        .Fill { steps, color } => b.fill(page.steps[steps.from..steps.to], color)
+        .Circle { center, radius, color } => b.fill(circle_steps(center.x, center.y, radius), color)
         .Stroke { steps, color, line } => b.stroke(page.steps[steps.from..steps.to], color, line)
         .Rectangle { from, to, color } => b.fill_box(from, to, color)
         .Letters { text, x, y, size, color, bold } => {
@@ -132,6 +128,13 @@ fn Brush.paint(mut b: Brush, page: Page, lent: [view Image], command: Command, l
         .Radial { center, radius, stops } => b.paint_radial(center, radius, page.stops[stops.from..stops.to])
         .Save | .Restore | .Transform(_) | .Clip(_) => ()
     }
+}
+
+fn Brush.fill(mut b: Brush, steps: [Step], color: Color) {
+    b.outline.flatten(steps, b.matrix, TOLERANCE)
+    b.raster.start(b.area)
+    b.raster.path(b.outline)
+    b.paint_raster(color.premultiplied())
 }
 
 fn Brush.stroke(mut b: Brush, steps: [Step], color: Color, line: Line) {

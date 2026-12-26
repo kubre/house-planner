@@ -216,7 +216,7 @@ fn Writer.content(mut w: Writer, page: Page, scale: f64, height: f64) -> str {
                 put_matrix(mut out, Matrix { xx: width, yy: -h, x, y: y + h })
                 out.push("/I${id} Do Q\n")
             }
-            .Rectangle { .. } | .Shadow { .. } => ()
+            .Rectangle { .. } | .Circle { .. } | .Shadow { .. } => ()
         }
     }
     out

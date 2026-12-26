@@ -15,6 +15,7 @@ enum Shape {
     Fill { steps: Run, color: Color }
     Stroke { steps: Run, color: Color, line: Line }
     Rectangle { from: Point, to: Point, color: Color }
+    Circle { center: Point, radius: f64, color: Color }
     Shadow { from: Point, to: Point, radius: f64, reach: f64, color: Color }
     Letters { text: Run, x: f64, y: f64, size: f64, color: Color, bold: bool }
     Picture { image: Source, x: f64, y: f64, w: f64, h: f64, opacity: f64 }
@@ -101,7 +102,7 @@ pub fn Canvas.draw_page(mut c: Canvas, page: Page) {
             }
             .Letters { text, x, y, size, color, bold } => c.draw_text(page.text[text.from..text.to], x, y, size, color, bold)
             .Picture { image, x, y, w, h, opacity } => if image is .Kept(i) { c.draw_image(page.images[i], x, y, w, h, opacity) }
-            .Rectangle { .. } | .Shadow { .. } => ()
+            .Rectangle { .. } | .Circle { .. } | .Shadow { .. } => ()
         }
     }
     c.restore()

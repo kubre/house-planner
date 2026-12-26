@@ -194,8 +194,20 @@ pub fn Canvas.draw_line(mut c: Canvas, x1: f64, y1: f64, x2: f64, y2: f64, color
 }
 
 pub fn Canvas.fill_circle(mut c: Canvas, x: f64, y: f64, radius: f64, color: Color) {
-    c.circle(x, y, radius)
-    c.fill(color)
+    if c.printed || c.start != c.page.steps.len() {
+        c.circle(x, y, radius)
+        return c.fill(color)
+    }
+    if color.alpha() == 0 || radius == 0.0 { return }
+    let m = c.state.matrix
+    let center = at(x, y)
+    let p = m.apply(center)
+    let reach = at(radius.abs() * (m.xx.abs() + m.xy.abs()), radius.abs() * (m.yx.abs() + m.yy.abs()))
+    let d = Digest { value: 12 }
+    d.point(center)
+    d.number(radius)
+    d.word(color.argb.to_u64())
+    let _ = c.mark(.Circle { center, radius, color }, spanned(p.minus(reach), p.plus(reach)), d)
 }
 
 pub fn Canvas.stroke_circle(mut c: Canvas, x: f64, y: f64, radius: f64, color: Color, width: f64 = 1.0) {

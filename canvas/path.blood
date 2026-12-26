@@ -29,6 +29,18 @@ fn arc_steps(mut steps: Vec<Step>, x: f64, y: f64, radius: f64, start: f64, end:
     }
 }
 
+fn circle_steps(x: f64, y: f64, r: f64) -> [Step; 6] {
+    let k = r * 0.5522847498307935
+    [
+        Step.Move(at(x + r, y))
+        .Curve(at(x + r, y + k), at(x + k, y + r), at(x, y + r))
+        .Curve(at(x - k, y + r), at(x - r, y + k), at(x - r, y))
+        .Curve(at(x - r, y - k), at(x - k, y - r), at(x, y - r))
+        .Curve(at(x + k, y - r), at(x + r, y - k), at(x + r, y))
+        .Close
+    ]
+}
+
 fn rect_steps(mut steps: Vec<Step>, x: f64, y: f64, w: f64, h: f64, radius: f64) {
     let r = radius.min(w * 0.5).min(h * 0.5)
     if r <= 0.0 {
