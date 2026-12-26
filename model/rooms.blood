@@ -197,6 +197,7 @@ fn Builder.inner_wall(mut b: Builder, p: house.Plan, picture: Picture, s: house.
         b.mark(part)
         b.at = base.moved(0.0, depth - 0.145)
         b.door_frame(gap, wall_skin(s.decor, side), door.kind, height, depth)
+        if door.kind != .Sectional && (picture.open_entrance || (other is .Some(id) && p.space(id) is .Some(o) && o.is_enclosed())) { b.open_door(p, s, side, gap, height, depth) }
         if other is .Some(_) { continue }
         if door.kind == .Sectional {
             b.garage_leaf(gap, height, true)

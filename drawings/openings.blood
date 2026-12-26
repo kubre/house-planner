@@ -5,7 +5,7 @@ enum OpeningKind {
     @std.Name(text: "Main door") Entrance
     @std.Name(text: "Outside door") Outside
     @std.Name(text: "Garage door") Sectional
-    @std.Name(text: "Sliding door") Sliding
+    @std.Name(text: "Room door") Hinged
     @std.Name(text: "Framed opening") Framed
     @std.Name(text: "Pocket door") Pocket
     @std.Name(text: "Arch opening") Archway
@@ -33,6 +33,7 @@ struct InnerDoor {
     b: u64
     door: house.Door
     form: OpeningType
+    swing: Option<house.DoorSwing> = .None
 }
 
 fn millimetres(feet: f64) -> i32 { (feet * 304.8).round().to_i32() }
@@ -43,15 +44,13 @@ fn window_form(w: house.Window) -> OpeningType {
     OpeningType { kind: .Window, width: millimetres(w.width), height: millimetres(w.head - w.sill), sill: millimetres(w.sill) }
 }
 
-fn is_private(kind: house.Kind) -> bool { kind is .Bedroom | .Bath | .Office }
-
 fn inner_form(a: house.Space, b: house.Space, door: house.Door) -> OpeningType {
     let kind: OpeningKind = match door.kind {
         .PocketDoor => .Pocket
         .Archway => .Archway
         .OpenPassage | .NoPartition => .Passage
         .Sectional => .Sectional
-        .WoodFrame => if !a.is_enclosed() || !b.is_enclosed() { .Outside } else if is_private(a.kind) || is_private(b.kind) { .Sliding } else { .Framed }
+        .WoodFrame => if !a.is_enclosed() || !b.is_enclosed() { .Outside } else if a.has_door_leaf(b, door.kind) { .Hinged } else { .Framed }
     }
     door_form(kind, door.width)
 }

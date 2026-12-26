@@ -14,6 +14,7 @@ pub enum Concern {
     ShortTread { room: i32 }
     BlockedDoor { room: i32, door: Door, clearance: f64, obstacle: Article }
     ShutPiece { room: i32, article: Article }
+    StuckDoor { room: i32, other: i32, door: Door, obstacle: Option<Article> }
     OverLimit
     BrokenRule { check: rules.Check }
 }
@@ -30,7 +31,7 @@ pub struct Review {
 pub fn Concern.room(c: Concern) -> Option<i32> {
     match c {
         .NoEntrance(room) | .NoDriveway(room) | .OutsideSetback(room) | .MisplacedLanding(room) | .ClosedLanding(room) | .ShortTread(room) => .Some(room)
-        .NoDoor { room, .. } | .TooSmall { room, .. } | .BlockedDoor { room, .. } | .ShutPiece { room, .. } => .Some(room)
+        .NoDoor { room, .. } | .TooSmall { room, .. } | .BlockedDoor { room, .. } | .ShutPiece { room, .. } | .StuckDoor { room, .. } => .Some(room)
         .BrokenRule(check) => check.room
         .NoStairs(_) | .ShortSetback(_) | .OverLimit => .None
     }
@@ -40,6 +41,7 @@ pub fn Concern.matches(a: Concern, b: Concern) -> bool {
     match a {
         .NoDoor { room, .. } => b is .NoDoor { room: other, .. } && other == room
         .TooSmall { room, .. } => b is .TooSmall { room: other, .. } && other == room
+        .StuckDoor { room, other, .. } => b is .StuckDoor { room: r, other: o, .. } && ((r == room && o == other) || (r == other && o == room))
         .BlockedDoor { room, .. } => b is .BlockedDoor { room: other, .. } && other == room
         _ => a == b
     }
@@ -246,6 +248,12 @@ pub fn Plan.full_review(p: Plan) -> Review {
             r.concerns.push(.BlockedDoor { room: s.id, door: b.door, clearance: b.clearance, obstacle: p.fittings(s).pieces[b.piece].article })
         } else if p.shut_piece(s) is .Some(index) {
             r.concerns.push(.ShutPiece { room: s.id, article: p.fittings(s).pieces[index].article })
+        }
+    }
+    for floor in 0..p.floors {
+        for s in p.door_swings(floor) {
+            if s.opens_fully() || r.concerns.any({ c => c is .BlockedDoor { door, .. } && door == s.door }) { continue }
+            r.concerns.push(.StuckDoor { room: s.room, other: if s.room == s.a { s.b } else { s.a }, door: s.door, obstacle: s.obstacle })
         }
     }
     if p.plot.setback_mode != .Ignore && p.exceeded_limit() is .Some(_) { r.concerns.push(.OverLimit) }

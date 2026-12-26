@@ -63,7 +63,7 @@ fn App.draw_room_doors(app: App, mut ui: Ui, room: house.Space, view: View) {
         let other = plan.space(link.other(room.id)) ?? continue
         if other.floor != room.floor || (!room.is_enclosed() && !other.is_enclosed()) { continue }
         let door = plan.door(room, other, link.door) ?? continue
-        if door.kind != .NoPartition { ui.draw_door(door, false, partition, view) }
+        if door.kind != .NoPartition { ui.draw_door(door, partition, view) }
         if app.interior_view.panel == .Electrical { continue }
         let mark = door_mark(door, view).inset(-8.0)
         if picked == .Some(other.id) { ui.target(mark, .Room(.DragDoor), "Drag along this wall") } else { ui.target(mark, .Interior(.PickDoorway(other.id)), "Edit doorway") }

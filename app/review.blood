@@ -79,7 +79,7 @@ fn better_plan(plan: house.Plan, concern: house.Concern, count: u64) -> Option<h
 fn no_repair(plan: house.Plan, concern: house.Concern) -> str {
     match concern {
         .OutsideSetback(room) => "${plan.title_of(room)} cannot shrink enough to fit. Move it or remove it."
-        .BlockedDoor { .. } | .ShutPiece { .. } => "No clear spot. Edit the room to change its layout."
+        .BlockedDoor { .. } | .ShutPiece { .. } | .StuckDoor { .. } => "No clear spot. Edit the room to change its layout."
         .NoStairs(_) => "Leave a matching space on both floors for the stairs."
         .ShortTread(_) | .MisplacedLanding(_) | .ClosedLanding(_) => "No clear fit. Move the stairs or give them more space."
         .TooSmall { room, .. } if plan.space(room) is .Some(space) && space.decor.setup == .Individual => "No clear fit. Move a wall or remove an item."
@@ -221,11 +221,12 @@ fn App.draw_open_concern(app: App, mut ui: Ui, index: u64, view: View) {
     let room = plan.space(concern.room() ?? return) ?? return
     if room.floor != app.design.floor { return }
     ui.frame(view.rect(room.bounds), WARNING, 3.5)
-    if concern is .BlockedDoor { door, .. } {
+    let hindered: Option<house.Door> = match concern { .BlockedDoor { door, .. } => .Some(door), .StuckDoor { door, .. } => .Some(door), _ => .None }
+    if hindered is .Some(door) {
         let at = view.at(door.center)
         ui.dot(at, 15.0, WHITE)
         ui.warning_mark(at, 12.0, WARNING, WHITE)
-        return ui.target(house.Rect.around(at, 40.0, 40.0), .Review(.Fix(index)), "Clear path")
+        return ui.target(house.Rect.around(at, 40.0, 40.0), .Review(.Fix(index)), plan.repair_label(concern))
     }
     let .NoDoor { neighbour, .. } = concern else { return }
     let door = plan.door(room, plan.space(neighbour) ?? return) ?? return

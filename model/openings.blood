@@ -225,6 +225,51 @@ fn Builder.door_frame(mut b: Builder, gap: house.Span, s: Skin, kind: house.Door
     b.block(start, 0.0, 0.015, width, 0.17, 0.03, skin(0xc59d72, .Timber))
 }
 
+const LEAF: Skin = skin(0xb68a60, .Timber)
+
+fn Builder.door_face(mut b: Builder, width: f64, top: f64, y: f64, outward: bool) {
+    let d = 0.022
+    let raised = if outward { y } else { y - d }
+    for part in [house.span(0.55, 2.75), house.span(3.65, top - 0.5)] {
+        if part.length() < 0.3 { continue }
+        b.bevel(0.42, raised, part.start, width - 0.84, d, part.length(), LEAF.toned(0.9))
+    }
+    if top < 3.6 { return }
+    let handle = width - 0.24
+    let away = if outward { 1.0 } else { -1.0 }
+    b.block(handle - 0.07, if outward { y } else { y - 0.03 }, 2.85, 0.14, 0.03, 0.62, skin(0xb9bcbd, .Steel))
+    b.tube(at(handle, y, 3.3), at(handle, y + away * 0.16, 3.3), 0.03, skin(0xc9cccd, .Steel))
+    b.tube(at(handle + 0.02, y + away * 0.16, 3.3), at(handle - 0.4, y + away * 0.16, 3.3), 0.032, skin(0xc9cccd, .Steel))
+}
+
+fn Builder.open_door(mut b: Builder, p: house.Plan, s: house.Space, side: house.Side, gap: house.Span, height: f64, depth: f64) {
+    let .Some(i) = b.swings.find_index({ w => w.room == s.id && w.side == side && (w.gap.middle() - gap.middle()).abs() < 0.05 }) else { return }
+    let swing = b.swings[i]
+    let top = height.min(house.DOOR_HEAD - 0.05)
+    let base = b.at
+    let hinge = swing.hinge(0.0)
+    let tip = swing.tip(0.0, swing.degrees)
+    let width = swing.gap.length() - 0.02
+    let u = (tip.x - hinge.x) / swing.gap.length()
+    let v = (tip.y - hinge.y) / swing.gap.length()
+    let away = if swing.hinged_at_end { 1.0 } else { -1.0 }
+    b.at = Placement { u: base.u * u - base.v * v, v: base.v * u + base.u * v, ..base.moved(hinge.x + away * 0.08, 0.2) }
+    if swing.b == 0 {
+        b.squeeze = 1.0
+        let leaf = b.at
+        b.entrance_leaf(house.span(0.0, width), top, p.entrance.style, true, false)
+        b.at = leaf.moved(0.0, 0.265)
+        b.entrance_leaf(house.span(0.0, width), top, p.entrance.style, false, false)
+    } else {
+        let y = -house.LEAF_THICKNESS * 0.5
+        b.bevel(0.0, y, 0.03, width, house.LEAF_THICKNESS, top - 0.03, LEAF)
+        b.door_face(width, top, y, false)
+        b.door_face(width, top, y + house.LEAF_THICKNESS, true)
+        for z in [0.7f64, 3.4, 6.1] { if z < top - 0.3 { b.block(-0.03, y + 0.02, z, 0.05, house.LEAF_THICKNESS - 0.04, 0.3, skin(0xb9bcbd, .Steel)) } }
+    }
+    b.at = base
+}
+
 fn Builder.picture_oval(mut b: Builder, x: f64, y: f64, z: f64, across: f64, up: f64, lean: f64, colour: u32) { b.disc(x, y, z, across, up, lean, skin(colour, .Paper)) }
 
 fn Builder.wall_art(mut b: Builder, space: house.Span, art: house.WallArt) {

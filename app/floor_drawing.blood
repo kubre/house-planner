@@ -179,7 +179,22 @@ pub fn Ui.draw_walls(mut ui: Ui, bounds: house.Rect, walls: [house.Wall; 4], vie
     ui.canvas.cap(.Round)
 }
 
-fn Ui.draw_door(mut ui: Ui, door: house.Door, private: bool, partition: f64, view: View) {
+fn Ui.draw_swing(mut ui: Ui, plan: house.Plan, swing: house.DoorSwing, view: View) {
+    let room = plan.space(swing.room) ?? return
+    let quarters = swing.side.index()
+    let depth = plan.wall_depths(room)[quarters]
+    ui.canvas.cap(.Butt)
+    let hinge = view.at(room.bounds.point_of(swing.hinge(depth), quarters))
+    let last = view.at(room.bounds.point_of(swing.tip(depth, 0.0), quarters))
+    for step in 1..13u64 {
+        let next = view.at(room.bounds.point_of(swing.tip(depth, swing.degrees * step.to_f64() / 12.0), quarters))
+        ui.line(last, next, same(0x9a8a76), 1.0)
+        last = next
+    }
+    ui.line(hinge, last, if swing.opens_fully() { same(0x8a5f3c) } else { WARNING }, 2.6)
+}
+
+fn Ui.draw_door(mut ui: Ui, door: house.Door, partition: f64, view: View) {
     let c = view.at(door.center)
     let half = door.width * view.scale * 0.5
     let weight = partition.max(2.0) + 1.0
@@ -200,10 +215,6 @@ fn Ui.draw_door(mut ui: Ui, door: house.Door, private: bool, partition: f64, vie
             ui.line(house.point(x, 0.0), house.point(x * 1.56, 0.0), same(0xd0a675), 2.9)
             ui.line(house.point(x, -weight * 0.6), house.point(x, weight * 0.6), same(0x7d5034), 2.3)
         }
-        .WoodFrame => if private {
-            ui.line(house.point(-half * 0.98, -weight * 0.16), house.point(half * 0.12, -weight * 0.16), same(0xa27854), 1.4)
-            ui.line(house.point(-half * 0.12, weight * 0.16), house.point(half * 0.98, weight * 0.16), same(0xa27854), 1.4)
-        }
         _ => {}
     }
     ui.canvas.restore()
@@ -216,14 +227,21 @@ fn Ui.draw_doors(mut ui: Ui, plan: house.Plan, floor: i32, view: View, selected:
         let .Some(j) = plan.position(link.b) else { continue }
         if plan.spaces[i].floor != floor || plan.spaces[j].floor != floor || !plan.spaces[i].is_enclosed() && !plan.spaces[j].is_enclosed() { continue }
         if plan.door(plan.spaces[i], plan.spaces[j], link.door) is .Some(door) {
-            let private = [plan.spaces[i].kind, plan.spaces[j].kind].any { k => k is .Bedroom | .Bath | .Office }
-            if door.kind != .NoPartition { ui.draw_door(door, private, partition, view) }
+            if door.kind != .NoPartition { ui.draw_door(door, partition, view) }
         } else if selected is .Some(id) && link.joins(id) {
             ui.canvas.dash(5.0, 5.0)
             ui.line(view.at(plan.spaces[i].bounds.center()), view.at(plan.spaces[j].bounds.center()), ACCENT, 2.0)
             ui.canvas.solid()
         }
     }
+    ui.draw_swings(plan, floor, view)
+}
+
+fn Ui.draw_swings(mut ui: Ui, plan: house.Plan, floor: i32, view: View, only: Option<i32> = .None) {
+    let known = ui.swings is .Some(k) && k.floor == floor && k.plan == plan
+    if !known { ui.swings = .Some(KnownSwings { plan: plan.clone(), floor, swings: plan.door_swings(floor) }) }
+    let swings = if ui.swings is .Some(k) { k.swings.clone() } else { [] }
+    for swing in swings { if only is .None || only == .Some(swing.a) || only == .Some(swing.b) { ui.draw_swing(plan, swing, view) } }
 }
 
 fn Ui.draw_entrance(mut ui: Ui, plan: house.Plan, door: house.Door, view: View) {
@@ -241,6 +259,8 @@ fn Ui.draw_entrance(mut ui: Ui, plan: house.Plan, door: house.Door, view: View) 
     }
     ui.canvas.restore()
 }
+
+struct KnownSwings { plan: house.Plan, floor: i32, swings: Vec<house.DoorSwing> }
 
 struct KnownColumns { plan: house.Plan, columns: Vec<house.Column> }
 

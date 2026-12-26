@@ -9,6 +9,7 @@ struct Survey {
     plan: house.Plan
     paper: Paper
     entry: Option<house.Entry>
+    swings: Vec<house.DoorSwing> = []
     rooms: Vec<RoomSurvey> = []
     doors: Vec<InnerDoor> = []
     openings: Vec<Opening> = []
@@ -20,6 +21,7 @@ struct Survey {
 fn survey(plan: house.Plan) -> Survey {
     let s = Survey { plan: plan.clone(), paper: paper_of(plan), entry: plan.front_entry(), lower_roofs: plan.lower_roofs() }
     if s.entry is .Some(e) && plan.space(e.room) is .Some(room) && room.is_enclosed() { s.count_opening(door_form(.Entrance, e.door.width)) }
+    for floor in 0..plan.floors { for swing in plan.door_swings(floor) { s.swings.push(swing) } }
     for link in plan.links { s.add_door(link) }
     for room in plan.spaces {
         s.rooms.push(RoomSurvey { walls: plan.walls(room, s.entry_of(room), true), fittings: plan.fittings(room) })
@@ -43,8 +45,12 @@ fn Survey.add_door(mut s: Survey, link: house.Link) {
     let .Some(door) = s.plan.door(first, second, link.door) else { return }
     if door.kind == .NoPartition { return }
     let form = inner_form(first, second, door)
-    s.doors.push(InnerDoor { a, b, door, form })
+    s.doors.push(InnerDoor { a, b, door, form, swing: s.swing_of(door, first.floor) })
     s.count_opening(form)
+}
+
+fn Survey.swing_of(s: Survey, door: house.Door, floor: i32) -> Option<house.DoorSwing> {
+    s.swings.find({ w => w.door == door && s.plan.space(w.room) is .Some(room) && room.floor == floor })
 }
 
 fn Survey.floor_of(s: Survey, d: InnerDoor) -> i32 { s.plan.spaces[d.a].floor }

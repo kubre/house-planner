@@ -31,6 +31,7 @@ fn Builder.storey(mut b: Builder, p: house.Plan, frame: house.Frame, picture: Pi
     let whole = b.cut.is_whole()
     b.storey_height = p.storey_height(t.level)
     let entry: Option<house.Entry> = if t.level == 0 { p.front_entry() } else { .None }
+    b.swings = p.door_swings(t.level)
     for s in p.spaces {
         if s.floor != t.level || (t.only is .Some(id) && id != s.id) { continue }
         b.enter(p, s, floor)

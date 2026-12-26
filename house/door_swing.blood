@@ -1,0 +1,162 @@
+namespace house
+
+pub const LEAF_THICKNESS: f64 = 0.13
+const QUARTER_TURN: f64 = 90.0
+const SWING_STEP: f64 = 5.0
+const LEAST_SWING: f64 = 75.0
+
+@derive(Copy, Eq)
+pub struct DoorSwing {
+    pub door: Door
+    pub a: i32
+    pub b: i32
+    pub room: i32
+    pub side: Side
+    pub gap: Span
+    pub hinged_at_end: bool
+    pub degrees: f64
+    pub obstacle: Option<Article> = .None
+}
+
+@derive(Copy)
+priv struct SwingObstacle { bounds: Rect, article: Option<Article> = .None }
+
+fn Kind.is_shut_off(kind: Kind) -> bool { kind is .Bedroom | .Bath | .Office | .Utility | .Gym }
+
+pub fn Space.has_door_leaf(a: Space, b: Space, kind: DoorType) -> bool {
+    kind == .WoodFrame && (a.is_enclosed() || b.is_enclosed()) && (!a.is_enclosed() || !b.is_enclosed() || a.kind.is_shut_off() || b.kind.is_shut_off())
+}
+
+pub fn DoorSwing.opens_fully(s: DoorSwing) -> bool { s.degrees >= LEAST_SWING }
+
+pub fn DoorSwing.hinge(s: DoorSwing, depth: f64) -> Point { point(if s.hinged_at_end { s.gap.end } else { s.gap.start }, depth) }
+
+pub fn DoorSwing.tip(s: DoorSwing, depth: f64, degrees: f64) -> Point {
+    let hinge = s.hinge(depth)
+    let turn = degrees * std.f64.PI / 180.0
+    let reach = s.gap.length()
+    point(hinge.x + (if s.hinged_at_end { -reach } else { reach }) * turn.cos(), hinge.y + reach * turn.sin())
+}
+
+fn Rect.meets_line(r: Rect, from: Point, to: Point) -> bool {
+    let first: f64 = 0.0
+    let last: f64 = 1.0
+    for (start, travel, low, high) in [(from.x, to.x - from.x, r.x, r.right()), (from.y, to.y - from.y, r.y, r.bottom())] {
+        if travel.abs() < 1e-9 {
+            if start <= low || start >= high { return false }
+            continue
+        }
+        let near = (low - start) / travel
+        let far = (high - start) / travel
+        first = first.max(near.min(far))
+        last = last.min(near.max(far))
+    }
+    first < last
+}
+
+fn Rect.seen_from(r: Rect, room: Rect, side: Side) -> Rect {
+    let a = room.local(point(r.x, r.y), side.index())
+    let b = room.local(point(r.right(), r.bottom()), side.index())
+    rect(a.x.min(b.x), a.y.min(b.y), (a.x - b.x).abs(), (a.y - b.y).abs())
+}
+
+fn Plan.swing_obstacles(p: Plan, room: Space) -> Vec<SwingObstacle> {
+    let quarters = room.facing()
+    if room.kind == .Stairs {
+        let run = p.stair_run(room)
+        let end = if run.folded { 0.0 } else { run.far }
+        return [SwingObstacle { bounds: room.bounds.placed(rect(0.0, end, run.width, run.near - end), quarters) }]
+    }
+    [SwingObstacle { bounds: room.bounds.placed(f.article.footprint(f.bounds), quarters), article: .Some(f.article) } for f in p.fittings(room).pieces if f.article.is_solid()]
+}
+
+fn DoorSwing.open_against(mut s: DoorSwing, room: Rect, clear: Rect, obstacles: [SwingObstacle]) {
+    let inside = clear.seen_from(room, s.side)
+    let near = [SwingObstacle { bounds: o.bounds.seen_from(room, s.side).inset(0.04), article: o.article } for o in obstacles]
+    let hinge = s.hinge(inside.y + 0.05)
+    let degrees = SWING_STEP
+    while degrees <= QUARTER_TURN {
+        let tip = s.tip(inside.y + 0.05, degrees)
+        if tip.y > inside.bottom() + 0.05 { return }
+        for o in near {
+            if o.bounds.meets_line(hinge, tip) {
+                s.obstacle = o.article
+                return
+            }
+        }
+        s.degrees = degrees
+        degrees += SWING_STEP
+    }
+}
+
+@derive(Copy)
+priv struct LinkedDoor { a: u64, b: Option<u64>, door: Door }
+
+fn LinkedDoor.leads_to(d: LinkedDoor, room: u64) -> bool { d.a == room || d.b == .Some(room) }
+
+fn Plan.swing_of(p: Plan, linked: LinkedDoor, doors: [LinkedDoor], known: [DoorSwing]) -> Option<DoorSwing> {
+    let best: Option<DoorSwing> = .None
+    let most: f64 = -1.0
+    let order: Vec<u64> = match linked.b {
+        .Some(b) => if p.spaces[b].kind.is_shut_off() && p.spaces[linked.a].kind != .Bath { [b, linked.a] } else { [linked.a, b] }
+        .None => [linked.a]
+    }
+    for i in order {
+        let room = p.spaces[i]
+        if !room.is_enclosed() { continue }
+        let side = linked.door.side
+        if linked.b is .Some(b) {
+            let .Some(wall) = room.bounds.shared_wall(p.spaces[if i == linked.a { b } else { linked.a }].bounds) else { continue }
+            side = wall.side
+        }
+        let clear = p.clear_inside(room)
+        let depth = p.wall_depths(room)[side.index()]
+        let obstacles = p.swing_obstacles(room)
+        for s in known { if s.room == room.id { obstacles.push(SwingObstacle { bounds: room.bounds.placed(s.open_leaf(p.wall_depths(room)[s.side.index()]), s.side.index()) }) } }
+        let at = room.bounds.local(linked.door.center, side.index()).x
+        let half = linked.door.clear_width() * 0.5
+        let at_end = at > room.bounds.wall_length(side) * 0.5
+        for hinged_at_end in [at_end, !at_end] {
+            let swing = DoorSwing {
+                door: linked.door, a: p.spaces[linked.a].id, b: if linked.b is .Some(b) { p.spaces[b].id } else { 0 }
+                room: room.id, side, gap: span(at - half, at + half), hinged_at_end, degrees: 0.0
+            }
+            swing.open_against(room.bounds, clear, obstacles)
+            let covers = doors.any({ d => d.leads_to(i) && d.door != linked.door && covers_door(room.bounds, swing, depth, d.door) })
+            let score = swing.degrees - (if covers { 20.0 } else { 0.0 }) - (if room.kind.is_shut_off() { 0.0 } else { 8.0 })
+            if score > most {
+                most = score
+                best = .Some(swing)
+            }
+        }
+    }
+    best
+}
+
+pub fn DoorSwing.open_leaf(s: DoorSwing, depth: f64) -> Rect {
+    let hinge = s.hinge(depth)
+    let tip = s.tip(depth, s.degrees)
+    rect(hinge.x.min(tip.x) - LEAF_THICKNESS * 0.5, hinge.y, (hinge.x - tip.x).abs() + LEAF_THICKNESS, tip.y - hinge.y)
+}
+
+fn covers_door(room: Rect, s: DoorSwing, depth: f64, door: Door) -> bool {
+    let zone = Rect.around(door.center, if door.upright { 1.6 } else { door.width }, if door.upright { door.width } else { 1.6 }).seen_from(room, s.side)
+    zone.meets_line(s.hinge(depth), s.tip(depth, s.degrees))
+}
+
+pub fn Plan.door_swings(p: Plan, floor: i32) -> Vec<DoorSwing> {
+    let doors: Vec<LinkedDoor> = []
+    if floor == 0 && p.front_entry() is .Some(e) && p.position(e.room) is .Some(a) { doors.push(LinkedDoor { a, b: .None, door: e.door }) }
+    for link in p.links {
+        let .Some(a) = p.position(link.a) else { continue }
+        let .Some(b) = p.position(link.b) else { continue }
+        if p.spaces[a].floor != floor || p.spaces[b].floor != floor { continue }
+        if p.door(p.spaces[a], p.spaces[b], link.door) is .Some(door) { doors.push(LinkedDoor { a, b: .Some(b), door }) }
+    }
+    let swings: Vec<DoorSwing> = []
+    for linked in doors {
+        if linked.b is .Some(b) && !p.spaces[linked.a].has_door_leaf(p.spaces[b], linked.door.kind) { continue }
+        if p.swing_of(linked, doors, swings) is .Some(swing) { swings.push(swing) }
+    }
+    swings
+}

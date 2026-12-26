@@ -14,17 +14,28 @@ fn Survey.draw_window(s: Survey, mut d: Draft, room: house.Rect, side: house.Sid
     s.mark_opening(mut d, at(room, q, w.start + w.width * 0.5, -d.paper(3.4)), window_form(w))
 }
 
-fn Survey.draw_hinged_door(s: Survey, mut d: Draft, room: house.Rect, door: house.Door, side: house.Side, depth: f64, form: OpeningType) {
-    let q = side.index()
-    let start = room.local(door.center, q).x - door.width * 0.5
-    let end = start + door.width
-    let open = depth + door.width
-    let hinge = at(room, q, start, depth)
-    let leaf = at(room, q, start, open)
-    d.path([hinge, leaf, at(room, q, start + 0.13, open), at(room, q, start + 0.13, depth)], .Door)
-    d.arc(hinge, leaf, at(room, q, end, depth), .Detail)
-    d.line(at(room, q, start, 0.0), at(room, q, end, 0.0), .Detail)
-    s.mark_opening(mut d, at(room, q, start + door.width * 0.5, -d.paper(3.4)), form)
+fn Survey.draw_hinged_door(s: Survey, mut d: Draft, found: Option<house.DoorSwing>, form: OpeningType) {
+    let swing = found ?? return
+    let room = s.plan.space(swing.room) ?? return
+    let q = swing.side.index()
+    let depth = s.plan.wall_depths(room)[q]
+    let hinge = swing.hinge(depth)
+    let tip = swing.tip(depth, swing.degrees)
+    let reach = swing.gap.length()
+    let x = (tip.y - hinge.y) / reach * 0.13
+    let y = (hinge.x - tip.x) / reach * 0.13
+    let inward = if swing.hinged_at_end { -1.0 } else { 1.0 }
+    let corners = [hinge, tip, house.point(tip.x + x * inward, tip.y + y * inward), house.point(hinge.x + x * inward, hinge.y + y * inward), hinge]
+    for i in 1..5u64 { d.line(room.bounds.point_of(corners[i - 1], q), room.bounds.point_of(corners[i], q), .Door) }
+    if swing.degrees > 0.0 {
+        for i in 1..19u64 {
+            let from = swing.tip(depth, swing.degrees * (i - 1).to_f64() / 18.0)
+            let to = swing.tip(depth, swing.degrees * i.to_f64() / 18.0)
+            d.line(room.bounds.point_of(from, q), room.bounds.point_of(to, q), .Detail)
+        }
+    }
+    d.line(at(room.bounds, q, swing.gap.start, 0.0), at(room.bounds, q, swing.gap.end, 0.0), .Detail)
+    s.mark_opening(mut d, at(room.bounds, q, swing.gap.middle(), -d.paper(3.4)), form)
 }
 
 fn Survey.draw_garage_door(s: Survey, mut d: Draft, room: house.Rect, door: house.Door, depth: f64) {
@@ -50,23 +61,10 @@ fn Draft.draw_entry_arrow(mut d: Draft, room: house.Rect, door: house.Door) {
 
 fn Survey.draw_inner_door(s: Survey, mut d: Draft, inner: InnerDoor) {
     let door = inner.door
-    if inner.form.kind == .Outside {
-        let first = s.plan.spaces[inner.a].is_enclosed()
-        let room = s.plan.spaces[if first { inner.a } else { inner.b }].bounds
-        let .Some(wall) = room.shared_wall(s.plan.spaces[if first { inner.b } else { inner.a }].bounds) else { return }
-        s.draw_hinged_door(mut d, room, door, wall.side, house.mm(s.plan.appearance.exterior_mm.to_f64()), inner.form)
-        return
-    }
+    if inner.form.kind is .Outside | .Hinged { return s.draw_hinged_door(mut d, inner.swing, inner.form) }
     let depth = house.mm(s.plan.appearance.partition_mm.to_f64() * 0.5)
     let half = door.width * 0.5
     match inner.form.kind {
-        .Sliding => {
-            for end in ENDS {
-                let y = end * depth * 0.42
-                let inner_end = -end * half * 0.12
-                d.polygon([beside(door, end * half, y - 0.05), beside(door, end * half, y + 0.05), beside(door, inner_end, y + 0.05), beside(door, inner_end, y - 0.05)], .Door)
-            }
-        }
         .Pocket => {
             for end in ENDS { for y in [-0.05f64, 0.05] { d.line(beside(door, end * half * 0.45, y), beside(door, end * half * 1.7, y), .Hidden) } }
         }

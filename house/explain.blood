@@ -59,6 +59,11 @@ pub fn Plan.explain_concern(p: Plan, c: Concern) -> str {
             if clearance > 0.0 { "${obstacle.name()} in ${p.title_of(room)} leaves only ${short_length(clearance, p.metric)} at a door." }
             else { "${obstacle.name()} in ${p.title_of(room)} blocks a door." }
         }
+        .StuckDoor { room, other, obstacle, .. } => {
+            let reason = if obstacle is .Some(article) { "It hits the ${std.text.lower(article.name())}." } else { "There is not enough space for it." }
+            if other == 0 { return "The main door cannot open. $reason" }
+            "The door between ${p.title_of(room)} and ${p.title_of(other)} cannot open. $reason"
+        }
         .ShutPiece { room, article } => "The ${std.text.lower(article.name())} in ${p.title_of(room)} cannot open. Its front is against something."
         .MisplacedLanding(room) => "A door on ${p.title_of(room)} opens onto steps, not the flat landing."
         .ClosedLanding(room) => "The stairs end at a wall. You cannot get off them here."
@@ -103,6 +108,7 @@ pub fn Plan.repair_label(p: Plan, c: Concern) -> str {
         .NoDriveway(_) => "Refit floor"
         .BlockedDoor { .. } => "Clear path"
         .ShutPiece { .. } => "Move it"
+        .StuckDoor { .. } => "Fix door"
         .MisplacedLanding(_) | .ClosedLanding(_) | .ShortTread(_) => "Fix stairs"
         .ShortSetback(_) => "Open gaps"
         .OutsideSetback(_) => "Fix size"

@@ -63,6 +63,51 @@ fn Plan.with_refit_room(p: Plan, i: u64) -> Option<Plan> {
     p.enlarged(i, false)
 }
 
+fn Plan.stuck_swing(p: Plan, room: i32, other: i32) -> Option<DoorSwing> {
+    p.door_swings(p.space(room)?.floor).find({ s => !s.opens_fully() && ((s.a == room && s.b == other) || (s.a == other && s.b == room)) })
+}
+
+fn Plan.with_clear_swing(p: Plan, room: i32, other: i32) -> Option<Plan> {
+    let next = p.clone()
+    let i = p.position(room)?
+    if !p.spaces[i].kind.takes_furniture() { return .None }
+    next.spaces[i].turns = p.spaces[i].facing()
+    for _ in 0..4u64 {
+        let swing = next.stuck_swing(room, other) ?? return if next.furniture_fits(next.spaces[i]) { .Some(next) } else { .None }
+        if swing.room != room { return .None }
+        let space = next.spaces[i]
+        let q = space.facing()
+        let zone = space.bounds.placed(rect(swing.gap.start - 0.1, 0.0, swing.gap.length() + 0.2, next.wall_depths(space)[swing.side.index()] + swing.gap.length() + 0.1), swing.side.index())
+        let size = zone.size(q)
+        let avoid = Rect.around(space.bounds.local(zone.center(), q), size.width, size.depth)
+        let set = next.fittings(space)
+        let blocking = swing.obstacle?
+        let index = set.pieces.find_index({ f => f.article == blocking && f.bounds.overlaps(avoid) })?
+        let piece = set.pieces[index]
+        if !set.put(index, Wish { article: piece.article, turn: piece.turn, center: piece.bounds.center(), avoid: .Some(avoid), anywhere: true }) { return .None }
+        next.spaces[i].decor.store(set)
+    }
+    .None
+}
+
+fn Plan.with_free_door(p: Plan, room: i32, other: i32) -> Option<Plan> {
+    let before = p.problem_count()
+    if p.with_clear_swing(room, other) is .Some(next) && next.problem_count() < before { return .Some(next) }
+    let link = p.link_position(room, other)?
+    for choice in [DoorChoice { position: .Some(0), ..p.links[link].door }, DoorChoice { position: .Some(500), ..p.links[link].door }, DoorChoice { position: .Some(1000), ..p.links[link].door }, DoorChoice { kind: .PocketDoor, ..p.links[link].door }] {
+        let next = p.clone()
+        next.links[link].door = choice
+        if next.problem_count() < before { return .Some(next) }
+    }
+    .None
+}
+
+fn Plan.free_stuck_doors(mut p: Plan) {
+    for c in p.full_review().concerns {
+        if c is .StuckDoor { room, other, .. } && p.with_free_door(room, other) is .Some(next) { p = next }
+    }
+}
+
 pub fn Plan.repaired(p: Plan, concern: Concern) -> Option<Plan> {
     let next = p.repair_of(concern)?
     for floor in 0..p.floors { if next.passes_through_bedroom(floor) && !p.passes_through_bedroom(floor) { return .None } }
@@ -84,6 +129,7 @@ fn Plan.repair_of(p: Plan, concern: Concern) -> Option<Plan> {
         .TooSmall { room, .. } => return p.with_refit_room(p.position(room)?)
         .NoDriveway(room) => return p.turned_space(p.position(room)?)
         .BlockedDoor { room, .. } => next.clear_doorway(p.position(room)?, true)
+        .StuckDoor { room, other, .. } => return p.with_free_door(room, other)
         .ShutPiece { room, .. } => next.free_front(p.position(room)?)
         .MisplacedLanding(room) => {
             let i = p.position(room)?
@@ -112,6 +158,7 @@ pub fn Plan.repair(mut p: Plan) -> u64 {
         i += 1
         let .Some(next) = p.repaired(concern) else { continue }
         next.update_connections()
+        next.free_stuck_doors()
         let after = next.problems().concerns
         if after.len() >= concerns.len() { continue }
         p = next

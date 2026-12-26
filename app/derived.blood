@@ -35,7 +35,7 @@ fn goals(plan: house.Plan, review: house.Review, checks: [rules.Check]) -> Vec<G
     let blocked = review.concerns.any({ c => c is .NoEntrance { .. } | .NoStairs { .. } })
     let closed = review.concerns.any({ c => c is .NoDoor { .. } })
     let outside = review.concerns.any({ c => c is .ShortSetback { .. } | .OutsideSetback { .. } | .OverLimit | .BrokenRule { .. } }) || checks.any({ check => check.is_broken() })
-    let tight = review.concerns.any({ c => c is .TooSmall { .. } | .NoDriveway { .. } | .MisplacedLanding { .. } | .ShortTread { .. } | .BlockedDoor { .. } | .ShutPiece { .. } })
+    let tight = review.concerns.any({ c => c is .TooSmall { .. } | .NoDriveway { .. } | .MisplacedLanding { .. } | .ShortTread { .. } | .BlockedDoor { .. } | .ShutPiece { .. } | .StuckDoor { .. } })
     let check: Action = .Review(.Open(.None))
     let steps = [
         Goal { done: has[0], text: "Add a living room", action: .Room(.Add(.Hall)) }

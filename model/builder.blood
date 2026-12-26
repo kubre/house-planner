@@ -75,6 +75,7 @@ struct Builder {
     screens: Vec<Screen> = []
     joinery: Joinery = Joinery {}
     lights_on: bool = true
+    swings: Vec<house.DoorSwing> = []
 }
 
 fn Builder.mark(mut b: Builder, subject: Subject) {

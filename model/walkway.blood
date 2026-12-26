@@ -29,6 +29,7 @@ pub fn walkway_on(p: house.Plan, level: i32, furnished: bool = true) -> Walkway 
         if p.door(p.spaces[a], p.spaces[b], link.door) is .Some(door) { w.passages.push(Passage { door, room: link.a, other: .Some(link.b) }) }
     }
     for s in p.spaces { if s.floor == level { w.block_room(p, s, furnished) } }
+    for s in p.door_swings(level) { if p.space(s.room) is .Some(room) { w.obstacles.push(room.bounds.placed(s.open_leaf(house.INSIDE_WALL), s.side.index())) } }
     if level == 0 { for side in house.SIDES { w.block_fence(p, side) } }
     if level + 1 < p.floors { for c in p.frame().columns { if level < c.storeys { w.obstacles.push(c.bounds) } } }
     for i in 0..w.passages.len() { w.passages[i].lane = lane_through(w.passages[i].door, w.obstacles) }

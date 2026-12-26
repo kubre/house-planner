@@ -148,6 +148,11 @@ pub fn Rect.placed(room: Rect, r: Rect, quarters: u64) -> Rect {
     }
 }
 
+pub fn Rect.point_of(r: Rect, p: Point, quarters: u64) -> Point {
+    let found = r.placed(rect(p.x, p.y, 0.0, 0.0), quarters)
+    point(found.x, found.y)
+}
+
 pub fn Rect.local(r: Rect, p: Point, quarters: u64) -> Point {
     match quarters % 4 {
         1 => point(p.y - r.y, r.right() - p.x)

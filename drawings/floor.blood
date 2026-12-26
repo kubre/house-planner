@@ -88,7 +88,7 @@ fn Survey.draw_room(s: Survey, mut f: FloorDraft, i: u64, furnished: bool) {
     for side in house.SIDES { s.draw_wall(mut f, room, side, s.rooms[i].walls[side.index()]) }
     if !room.is_enclosed() && !s.plan.is_guarded(room) { f.draft.rect(r, .Detail) }
     if s.entry_of(room) is .Some(door) {
-        if room.is_enclosed() { s.draw_hinged_door(mut f.draft, r, door, door.side, s.rooms[i].walls[door.side.index()].depth, door_form(.Entrance, door.width)) }
+        if room.is_enclosed() { s.draw_hinged_door(mut f.draft, s.swing_of(door, f.level), door_form(.Entrance, door.width)) }
         else { f.draft.draw_entry_arrow(r, door) }
     }
     if s.plan.garage_door(room) is .Some(door) { s.draw_garage_door(mut f.draft, r, door, s.rooms[i].walls[door.side.index()].depth) }

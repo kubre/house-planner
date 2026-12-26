@@ -18,6 +18,7 @@ pub struct Ui {
     pub pointer: Option<house.Point> = .None
     pub targets: Vec<Target> = []
     columns: Option<KnownColumns> = .None
+    swings: Option<KnownSwings> = .None
 }
 
 @derive(Copy, Eq)
