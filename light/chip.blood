@@ -852,9 +852,10 @@ fn Renderer.develop_on_chip(mut r: Renderer, work: Work, now: u64) needs { Graph
 
 fn Renderer.fitting_step(r: Renderer, seconds: f32) -> u64 { (r.step.to_f32() * (seconds / r.chip.took.at_least(1e-4)).sqrt()).to_u64() }
 
-fn Renderer.fit_step(mut r: Renderer, late: bool) {
+fn Renderer.fit_step(mut r: Renderer, seconds: f32) {
+    r.chip.took = if r.chip.took == 0.0 { seconds } else { r.chip.took + (seconds.at_most(1.5 * r.chip.took) - r.chip.took) * 0.2 }
     r.chip.steady += 1
-    if late && r.step > 1 && r.chip.took > BUSY && r.chip.steady > DRAIN {
+    if r.step > 1 && r.chip.took > BUSY && r.chip.steady > DRAIN {
         let smaller = std.num.max(std.num.min(r.fitting_step(BUSY), r.step - 1), 1)
         r.chip.took *= (smaller * smaller).to_f32() / (r.step * r.step).to_f32()
         r.step = smaller
@@ -879,7 +880,7 @@ fn Renderer.collect(mut r: Renderer, now: u64, deadline: u64) -> bool needs { st
     for old in r.chip.replaced { if old.order <= flight.work.order { Graphics.release(old.handle) } else { kept.push(old) } }
     r.chip.replaced = move kept
     let seconds = spent.to_f32()
-    if flight.paced { r.chip.took = if r.chip.took == 0.0 { seconds } else { r.chip.took + (seconds.at_most(1.5 * r.chip.took) - r.chip.took) * 0.2 } }
+    if flight.paced { r.fit_step(seconds) }
     if flight.share > 0.0 { r.chip.cost += (seconds / flight.share - r.chip.cost) * 0.5 }
     if !flight.shows || (r.stale() && !r.live) { return true }
     r.pass = flight.passes

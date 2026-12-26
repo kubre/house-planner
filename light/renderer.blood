@@ -222,9 +222,7 @@ pub fn Renderer.advance(mut r: Renderer, budget: f32) -> Progress needs { std.ta
 
 pub fn Renderer.begin_early(mut r: Renderer) needs { std.tasks.Tasks, std.sys.Clock, Graphics } {
     if r.chip.event == 0 || r.chip.lost { return }
-    let late = r.chip.flights.len() >= CHIP_QUEUE
-    r.fit_step(late)
-    if late || r.world.fixed.nodes.len() == 0 || !(r.chip.flights.is_empty() || r.can_queue()) { return }
+    if r.chip.flights.len() >= CHIP_QUEUE || r.world.fixed.nodes.len() == 0 || !(r.chip.flights.is_empty() || r.can_queue()) { return }
     let now = std.sys.Clock.now()
     if r.is_placed() {
         let parts = std.mem.take(mut r.parts)
