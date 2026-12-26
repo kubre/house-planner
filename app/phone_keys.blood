@@ -104,7 +104,7 @@ fn App.draw_letter_keys(app: App, mut ui: Ui, layout: PhoneLayout, entry: Entry)
             let letter = letters[j].to_u32() - (if capital { 32u32 } else { 0 })
             let title = ""
             title.push_char(std.text.Char(letter))
-            ui.key(house.rect(x + j.to_f64() * slot + 2.0, y, slot - 4.0, row_height - 6.0), phone(.Letter(letter)), title, false, 4.0)
+            ui.key(house.rect(x + j.to_f64() * slot + 2.0, y, slot - 4.0, row_height - 6.0), phone(.Letter(letters[j].to_u32())), title, false, 4.0)
         }
         if i == 3 {
             let shift = house.rect(r.x + 6.0, y, slot * 1.5 - 8.0, row_height - 6.0)

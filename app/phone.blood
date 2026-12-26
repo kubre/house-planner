@@ -176,7 +176,8 @@ fn App.phone_action(mut app: App, action: PhoneAction) needs { window.Storage, s
         .Back => { let _ = app.phone_back() }
         .Letter(letter) => {
             let text = ""
-            text.push_char(std.text.Char(letter))
+            let capital = app.phone.capitals && letter >= 'a' && letter <= 'z' && app.entry is .Some(entry) && entry.field.takes_words()
+            text.push_char(std.text.Char(if capital { letter - 32 } else { letter }))
             app.type_text(text)
             app.phone.capitals = letter == ' '
         }

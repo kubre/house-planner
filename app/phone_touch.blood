@@ -2,6 +2,8 @@ namespace app
 
 const TOUCH_SLOP: f64 = 8.0
 const HOLD_TIME: f64 = 0.23
+const ERASE_DELAY: f64 = 0.45
+const ERASE_INTERVAL: f64 = 0.08
 const STICK_REACH: f64 = 74.0
 const STICK_TRAVEL: f64 = 40.0
 
@@ -13,7 +15,7 @@ struct Finger {
 }
 
 @derive(Copy, Eq)
-enum Grasp { Spent, Waiting, Dragging, Scrolling(f64), Lifting, Looking }
+enum Grasp { Spent, Waiting, Dragging, Scrolling(f64), Lifting, Looking, Key { finger: u32, key: Option<PhoneAction>, repeated: bool } }
 
 pub fn App.touched(mut app: App, id: u32, phase: window.TouchPhase, at: house.Point) needs { window.Storage, std.sys.Clock } {
     match phase {
@@ -24,7 +26,26 @@ pub fn App.touched(mut app: App, id: u32, phase: window.TouchPhase, at: house.Po
     }
 }
 
-fn App.finger_down(mut app: App, id: u32, at: house.Point) {
+fn App.key_at(app: App, at: house.Point) -> Option<PhoneAction> {
+    let .Phone(key) = app.target_at(at)?.action else { return .None }
+    if key is .Letter(_) | .Millimetres | .Erase | .Shift { .Some(key) } else { .None }
+}
+
+fn App.release_key(mut app: App) needs { window.Storage, std.sys.Clock } {
+    let .Key { key, repeated, .. } = app.phone.grasp else { return }
+    app.phone.grasp = .Spent
+    app.pointer = .None
+    if !repeated && app.entry is .Some(_) && key is .Some(action) { app.phone_action(action) }
+}
+
+fn App.finger_down(mut app: App, id: u32, at: house.Point) needs { window.Storage, std.sys.Clock } {
+    if app.phone.grasp is .Key { .. } { app.release_key() }
+    if app.entry is .Some(_) && app.phone.fingers.is_empty() && app.key_at(at) is .Some(key) {
+        app.pointer = .Some(at)
+        app.phone.since = app.time
+        app.phone.grasp = .Key { finger: id, key: .Some(key), repeated: false }
+        return
+    }
     let steers = app.screen is .Walk && app.stick_place().distance(at) < STICK_REACH && app.target_at(at) is .None && !app.phone.fingers.any({ finger => finger.steers })
     app.phone.fingers.push(Finger { id, at, steers })
     if steers { return app.phone.stick = app.stick_push(at) }
@@ -56,6 +77,15 @@ pub fn App.cancel_touch(mut app: App) {
 }
 
 fn App.finger_moved(mut app: App, id: u32, at: house.Point) needs { window.Storage, std.sys.Clock } {
+    if app.phone.grasp is .Key { finger, key, repeated } {
+        if finger != id { return }
+        let next = app.key_at(at)
+        if repeated && next != key { return app.drop_grasp() }
+        if next != key { app.phone.since = app.time }
+        app.phone.grasp = .Key { finger, key: next, repeated }
+        app.pointer = .Some(at)
+        return
+    }
     let index = app.phone.fingers.find_index({ finger => finger.id == id }) ?? return
     let before = app.phone.fingers[index].at
     app.phone.fingers[index].at = at
@@ -67,7 +97,7 @@ fn App.finger_moved(mut app: App, id: u32, at: house.Point) needs { window.Stora
         .Dragging => app.drag_to(at)
         .Scrolling(from) => { app.scroll = house.limit(from - (at.y - app.phone.start.y) / app.phone.body_scale, 0.0, app.scroll_limit) }
         .Looking => app.look_around(at.x - before.x, at.y - before.y)
-        .Lifting | .Spent => {}
+        .Lifting | .Spent | .Key { .. } => {}
     }
 }
 
@@ -189,6 +219,11 @@ fn App.begin_room_slide(mut app: App, at: house.Point) {
 }
 
 fn App.finger_up(mut app: App, id: u32, at: house.Point) needs { window.Storage, std.sys.Clock } {
+    if app.phone.grasp is .Key { finger, .. } {
+        if finger != id { return }
+        if app.pointer != .Some(at) { app.finger_moved(id, at) }
+        return app.release_key()
+    }
     if app.phone.grasp == .Waiting { app.finger_moved(id, at) }
     let index = app.phone.fingers.find_index({ finger => finger.id == id }) ?? return
     let steered = app.phone.fingers[index].steers
@@ -285,12 +320,21 @@ fn App.tap_plan(mut app: App, at: house.Point) needs { window.Storage, std.sys.C
 }
 
 pub fn App.waits_to_hold(app: App) -> Option<f64> {
+    if app.phone.grasp is .Key { key: .Some(.Erase), repeated, .. } && app.entry is .Some(entry) && (entry.caret > 0 || entry.anchor > 0) {
+        return .Some(app.phone.since + (if repeated { ERASE_INTERVAL } else { ERASE_DELAY }))
+    }
     if app.touch && app.phone.grasp == .Waiting && app.screen is .Model && app.is_idle() && app.target_at(app.phone.start) is .None { .Some(app.phone.since + HOLD_TIME) } else { .None }
 }
 
 pub fn App.hold_still(mut app: App) {
     let due = app.waits_to_hold() ?? return
     if app.time + 0.002 < due { return }
+    if app.phone.grasp is .Key { finger, key, .. } {
+        app.erase()
+        app.phone.since = app.time
+        app.phone.grasp = .Key { finger, key, repeated: true }
+        return
+    }
     let at = app.phone.start
     let grip = app.model_grip(at)
     app.phone.since = app.time + 3600.0
