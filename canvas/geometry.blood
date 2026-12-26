@@ -50,8 +50,8 @@ fn Matrix.inverse(m: Matrix) -> Matrix {
     Matrix { x: -origin.x, y: -origin.y, ..turned }
 }
 
-fn Matrix.across(m: Matrix) -> f64 { m.xx.hypot(m.yx) }
-fn Matrix.down(m: Matrix) -> f64 { m.xy.hypot(m.yy) }
+fn Matrix.across(m: Matrix) -> f64 { if m.yx == 0.0 { m.xx.abs() } else { m.xx.hypot(m.yx) } }
+fn Matrix.down(m: Matrix) -> f64 { if m.xy == 0.0 { m.yy.abs() } else { m.xy.hypot(m.yy) } }
 fn Matrix.scale(m: Matrix) -> f64 { m.across().max(m.down()) }
 fn Matrix.upright(m: Matrix) -> bool { m.yx == 0.0 && m.xy == 0.0 }
 

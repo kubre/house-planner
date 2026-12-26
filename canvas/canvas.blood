@@ -353,23 +353,33 @@ fn Canvas.mark(mut c: Canvas, shape: Shape, bounds: Box, digest: Digest) -> bool
     true
 }
 
+@inline(always)
+fn Digest.include(mut d: Digest, p: Point, mut low: Point, mut high: Point) {
+    d.point(p)
+    if p.x < low.x { low.x = p.x }
+    if p.y < low.y { low.y = p.y }
+    if p.x > high.x { high.x = p.x }
+    if p.y > high.y { high.y = p.y }
+}
+
 fn Canvas.trace(c: Canvas, path: Run, grow: f64, mut d: Digest) -> Box {
     let m = c.state.matrix
     let low = at(1000000.0, 1000000.0)
     let high = at(-1000000.0, -1000000.0)
     let steps: [Step] = c.page.steps[path.from..path.to]
     for step in steps {
-        let points: ([Point; 3], u64) = match step {
-            .Move(p) => ([p, p, p], 1)
-            .Line(p) => { d.word(1); ([p, p, p], 1) }
-            .Curve(p, q, r) => ([p, q, r], 3)
-            .Close => { d.word(2); continue }
-        }
-        for i in 0..points.1 {
-            let p = m.apply(points.0[i])
-            d.point(p)
-            low = at(low.x.min(p.x), low.y.min(p.y))
-            high = at(high.x.max(p.x), high.y.max(p.y))
+        match step {
+            .Move(p) => d.include(m.apply(p), mut low, mut high)
+            .Line(p) => {
+                d.word(1)
+                d.include(m.apply(p), mut low, mut high)
+            }
+            .Curve(p, q, r) => {
+                d.include(m.apply(p), mut low, mut high)
+                d.include(m.apply(q), mut low, mut high)
+                d.include(m.apply(r), mut low, mut high)
+            }
+            .Close => d.word(2)
         }
     }
     if low.x > high.x { return Box {} }
