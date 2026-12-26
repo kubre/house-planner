@@ -11,12 +11,13 @@ fn Walk.shown_level(w: Walk, p: house.Plan) -> i32 {
 
 fn Walk.shown_height(w: Walk) -> f64 { w.height + w.lag }
 
-pub fn Walk.picture(w: Walk, p: house.Plan, hour: light.Hour, lights: bool = true) -> Picture {
+pub fn Walk.picture(w: Walk, p: house.Plan, hour: light.Hour, lights: bool = true, switched: u64 = 0) -> Picture {
     let level = w.shown_level(p)
     Picture {
         scope: if w.viewpoint == .Eyes { Scope.Inside { level } } else { Scope.Following { level } }
         hour
         lights
+        switched
         furniture: w.furnished
         open_entrance: !p.plot.is_flat()
         window_marks: false

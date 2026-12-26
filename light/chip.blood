@@ -827,7 +827,7 @@ fn Renderer.develop_on_chip(mut r: Renderer, work: Work, now: u64) needs { Graph
     let night = r.world.hour == .Night
     let meter = Step {
         step, from: film, change: r.adaptation(now), strength: if r.world.hour == .Day { 0.75 } else { 0.5 }
-        target: r.world.exposure_target(r.shot.indoors, r.camera.perspective), unlit: if night { 4.0 } else { 1.0 }
+        target: r.world.exposure_target(r.shot.indoors, r.camera), unlit: if night { 4.0 } else { 1.0 }
     }
     r.chip.metered = now
     r.chip.run(work, if live { .SampleLightLive } else { .SampleLight }, meter, metered)

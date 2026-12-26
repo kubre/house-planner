@@ -636,9 +636,9 @@ fn Film.samples(f: Film, blocks: [Block], w: World, field: Field) -> Vec<(simd<f
 
 fn day_strength(hour: Hour) -> f32 { if hour == .Day { 0.75 } else { 0.5 } }
 
-fn Reading.of(samples: [(simd<f32, 4>, simd<f32, 4>)], w: World, indoors: bool, perspective: bool) -> Reading {
+fn Reading.of(samples: [(simd<f32, 4>, simd<f32, 4>)], w: World, indoors: bool, camera: Camera) -> Reading {
     let r = Reading {
-        sum: all(0.0), count: 0.0, strength: day_strength(w.hour), target: w.exposure_target(indoors, perspective)
+        sum: all(0.0), count: 0.0, strength: day_strength(w.hour), target: w.exposure_target(indoors, camera)
         unlit: if w.hour == .Night { 4.0 } else { 1.0 }, even: w.overhead, levels: [0.0; 128]
     }
     for s in samples {
@@ -688,20 +688,23 @@ fn Reading.exposure(r: Reading, before: f32, change: f32) -> f32 {
     before + (chosen - before) * change
 }
 
-fn Film.meter(mut f: Film, blocks: [Block], w: World, field: Field, indoors: bool, perspective: bool, change: f32) needs { std.tasks.Tasks } {
+fn Film.meter(mut f: Film, blocks: [Block], w: World, field: Field, indoors: bool, camera: Camera, change: f32) needs { std.tasks.Tasks } {
     let samples = f.samples(blocks, w, field)
-    let reading = Reading.of(samples, w, indoors, perspective)
+    let reading = Reading.of(samples, w, indoors, camera)
     f.balance = reading.balance(f.balance, change)
     reading.sort(samples, f.balance)
     f.exposure = reading.exposure(f.exposure, change)
 }
 
-fn World.lights_are_off(w: World) -> bool { !w.rooms.any({ room => room.enclosed && room.dimmer != .Off }) }
+fn World.lights_are_off(w: World, camera: Camera) -> bool {
+    if camera.perspective { for room in w.rooms { if room.enclosed && room.holds(vec3(camera.x, camera.y, camera.z)) { return room.dimmer == .Off } } }
+    !w.rooms.any({ room => room.enclosed && room.dimmer != .Off })
+}
 
-fn World.exposure_target(w: World, indoors: bool, perspective: bool) -> f32 {
-    let seen: f32 = if !indoors || !w.lights_are_off() { 1.0 } else { match w.hour { .Day => 0.72, .Sunset => 0.45, .Night => 0.2 } }
+fn World.exposure_target(w: World, indoors: bool, camera: Camera) -> f32 {
+    let seen: f32 = if !indoors || !w.lights_are_off(camera) { 1.0 } else { match w.hour { .Day => 0.72, .Sunset => 0.45, .Night => 0.2 } }
     if w.hour == .Night { return if indoors { 0.23 * seen } else { 0.11 } }
-    if indoors { 0.3 * seen } else if w.hour == .Sunset { 0.2 } else if perspective { 0.27 } else { 0.22 }
+    if indoors { 0.3 * seen } else if w.hour == .Sunset { 0.2 } else if camera.perspective { 0.27 } else { 0.22 }
 }
 
 fn Film.compose(mut f: Film, w: World, field: Field, blocks: [Block], edges: [[u32; 8]], from: u64, to: u64) needs { std.tasks.Tasks } {
@@ -900,7 +903,7 @@ fn Film.advance(mut f: Film, blocks: [Block], edges: [[u32; 8]], w: World, field
         f.keep(blocks, mut past.trails, from, to)
         if to == end { f.press_contacts() }
     } else if f.phase == levels + 4 {
-        if change is .Some(change) { f.meter(blocks, w, field, indoors, camera.perspective, change) }
+        if change is .Some(change) { f.meter(blocks, w, field, indoors, camera, change) }
         f.row = end
     } else if f.phase == levels + 5 {
         f.compose(w, field, blocks, edges, from, to)

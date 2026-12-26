@@ -141,9 +141,9 @@ fn App.room_picture_view(app: App) -> Option<PictureView> {
     if app.interior_view.look == .Plan { return .None }
     if app.interior_view.look == .Inside {
         let walk = app.room_model.walk?
-        return .Some(PictureView { picture: walk.picture(plan, hour, app.model_view.lights_on), camera: walk.camera(plan, frame), area })
+        return .Some(PictureView { picture: walk.picture(plan, hour, app.model_view.lights_on, app.switched_rooms()), camera: walk.camera(plan, frame), area })
     }
-    let picture = model.Picture { scope: if app.interior_view.look == .Outside { .House } else { .Room { id } }, hour, lights: app.model_view.lights_on }
+    let picture = model.Picture { scope: if app.interior_view.look == .Outside { .House } else { .Room { id } }, hour, lights: app.model_view.lights_on, switched: app.switched_rooms() }
     .Some(PictureView { picture, camera: picture.camera(plan, app.room_model.orbit, frame), area })
 }
 

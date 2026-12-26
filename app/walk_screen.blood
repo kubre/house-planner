@@ -1,5 +1,7 @@
 namespace app
 
+const SWITCH_REACH: f64 = 0.32
+
 @derive(Copy, Eq)
 pub enum WalkAction { Person, Viewpoint, Map, Restart, Floor(i32), EditRoom, Exit }
 
@@ -153,7 +155,7 @@ fn App.walk_picture_view(app: App) -> Option<PictureView> {
     let walk = app.walk_view.walk?
     let area = if app.touch { house.rect(0.0, 0.0, app.width, app.height) } else { app.walk_area() }
     let frame = model.Frame { width: area.w, height: area.h, clear: house.rect(0.0, 0.0, area.w, area.h) }
-    .Some(PictureView { picture: walk.picture(app.design.plan, app.model_view.hour, app.model_view.lights_on), camera: walk.camera(app.design.plan, frame, match app.preferences.view { .Low => 1.25, .Medium => 1.0, .High => 0.8 }), area })
+    .Some(PictureView { picture: walk.picture(app.design.plan, app.model_view.hour, app.model_view.lights_on, app.switched_rooms()), camera: walk.camera(app.design.plan, frame, match app.preferences.view { .Low => 1.25, .Medium => 1.0, .High => 0.8 }), area })
 }
 
 fn App.walk_to(mut app: App, at: house.Point) {
@@ -161,6 +163,22 @@ fn App.walk_to(mut app: App, at: house.Point) {
     let refusal = app.light_picture.walk_to(mut walk, app.design.plan, at)
     app.walk_view.walk = .Some(walk)
     if refusal is .Some(why) { app.warn(why.name()) }
+}
+
+fn App.switch_at(app: App, at: house.Point) -> Option<i32> {
+    let seen = app.light_picture.seen(at)?
+    let room = app.design.plan.space(seen.room?)?
+    let height = seen.height - model.walking_height(app.design.plan, room.floor)
+    for e in app.design.plan.electrical(room) {
+        if e.kind.switches() && (height - e.height).abs() < SWITCH_REACH && e.position(room.bounds).distance(seen.place) < SWITCH_REACH * 2.0 { return .Some(room.id) }
+    }
+    .None
+}
+
+fn App.press_switch(mut app: App, at: house.Point) -> bool {
+    let room = app.switch_at(at) ?? return false
+    if app.model_view.switched.contains(room) { app.model_view.switched.retain { id => id != room } } else { app.model_view.switched.push(room) }
+    true
 }
 
 fn App.press_walk(mut app: App, at: house.Point) {
@@ -183,7 +201,7 @@ fn App.pull_walk(mut app: App, mut drag: Drag, hold: WalkHold, at: house.Point) 
 
 fn App.drop_walk(mut app: App, drag: Drag, hold: WalkHold, at: house.Point) {
     match hold {
-        .Look(_) => if !drag.moved { app.walk_to(at) }
+        .Look(_) => if !drag.moved && !app.press_switch(at) { app.walk_to(at) }
         .Person => app.drop_person(at)
     }
 }
@@ -268,7 +286,7 @@ fn App.draw_walk_header(app: App, mut ui: Ui, walk: model.Walk) {
 
 fn App.draw_walked_place(app: App, mut ui: Ui, r: house.Rect, walk: model.Walk) {
     let place = walked_place(app.design.plan, walk)
-    let hint = if app.walk_view.walked { "" } else { "WASD or arrows to walk, drag to look" }
+    let hint = if app.walk_view.walked { "" } else { "WASD or arrows to walk, drag to look, click a wall switch for lights" }
     let name = canvas.text_width(place, 13.0, true)
     let gap: f64 = if hint.is_empty() { 0.0 } else { 12.0 }
     let width = name + gap + canvas.text_width(hint, 12.5, false) + 32.0

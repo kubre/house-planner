@@ -254,7 +254,7 @@ fn App.touched_target(app: App, at: house.Point) -> Option<Target> {
 
 fn App.press_walk_place(mut app: App, at: house.Point) {
     if app.map_view() is .Some(map) && map.area.contains(at) { return app.visit_on_map(map.to_plan(at)) }
-    app.walk_to(at)
+    if !app.press_switch(at) { app.walk_to(at) }
 }
 
 fn App.show_tapped_room(mut app: App, id: i32) {

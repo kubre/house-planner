@@ -43,6 +43,7 @@ pub struct ModelView {
     pub orbit: model.Orbit = model.Orbit { azimuth: 0.49, tilt: INDOOR_TILT }
     pub hour: light.Hour = .Day
     pub lights_on: bool = true
+    pub switched: Vec<i32> = []
     pub grip: Option<ModelGrip> = .None
     pub fitted: Option<house.Plan> = .None
     pub look: LookPage = .House
@@ -97,7 +98,10 @@ fn App.model(mut app: App, action: ModelAction) {
             app.show_scope(.Floor)
         }
         .Turn { right } => { app.model_view.orbit.azimuth += std.f64.PI * (if right { 0.25 } else { -0.25 }) }
-        .SwitchLights => { app.model_view.lights_on = !app.model_view.lights_on }
+        .SwitchLights => {
+            app.model_view.lights_on = !app.model_view.lights_on
+            app.model_view.switched = []
+        }
         .NextHour => { app.model_view.hour = next_hour(app.model_view.hour) }
         .Appearance(appearance) => app.build_with(appearance)
         .Look(page) => app.show_look(page)
@@ -129,12 +133,19 @@ fn App.model_frame(app: App) -> model.Frame {
     model.Frame { width: area.w, height: area.h, clear: house.rect(21.0, top, area.w - 42.0, area.h - top - CONTROLS_HEIGHT), close: true }
 }
 
+fn App.switched_rooms(app: App) -> u64 {
+    let rooms: u64 = 0
+    for id in app.model_view.switched { rooms |= model.switch_bit(app.design.plan, id) }
+    rooms
+}
+
 fn App.model_picture(app: App) -> model.Picture {
     let floor = app.design.floor
     model.Picture {
         scope: match app.model_view.scope { .House => .House, .Street => .Street, .Floors => .Floors, .Floor => .Floor { level: floor } }
         hour: app.model_view.hour
         lights: app.model_view.lights_on
+        switched: app.switched_rooms()
         furniture: app.preferences.furniture
         adjacent_plots: app.site_view.beside_model
     }

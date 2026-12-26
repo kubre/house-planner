@@ -17,6 +17,7 @@ pub struct Picture {
     pub scope: Scope
     pub hour: light.Hour = .Day
     pub lights: bool = true
+    pub switched: u64 = 0
     pub furniture: bool = true
     pub adjacent_plots: bool = false
     pub open_entrance: bool = false

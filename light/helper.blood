@@ -116,7 +116,7 @@ fn Renderer.has_exposure(mut r: Renderer) -> bool needs { std.tasks.Tasks } {
     let round = Round { frame: r.duty.frame, pass: r.pass }
     if r.duty.asked != .Some(round) {
         let samples = r.film.samples(r.blocks, r.world, r.field)
-        let reading = Reading.of(samples, r.world, r.shot.indoors, r.camera.perspective)
+        let reading = Reading.of(samples, r.world, r.shot.indoors, r.camera)
         reading.sort(samples, r.film.balance)
         r.duty.asked = .Some(round)
         r.duty.reply(.Reading(round), reading.packed())

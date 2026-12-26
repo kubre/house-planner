@@ -210,7 +210,7 @@ fn App.wheel_screen(mut app: App, at: house.Point, up: f64) -> bool {
 
 fn App.screen_cursor(app: App, at: house.Point) -> Option<window.Cursor> {
     match app.screen {
-        .Walk => .Some(if app.map_view() is .Some(map) && map.area.contains(at) { .Link } else { .Crosshair })
+        .Walk => .Some(if app.map_view() is .Some(map) && map.area.contains(at) || app.switch_at(at) is .Some(_) { .Link } else { .Crosshair })
         .Places | .Plans | .Settings => .Some(.Arrow)
         .Measure => .Some(if app.measure_view.pan { .Move } else { .Crosshair })
         .Model => .Some(app.model_cursor(at))

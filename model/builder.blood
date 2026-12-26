@@ -75,6 +75,7 @@ struct Builder {
     screens: Vec<Screen> = []
     joinery: Joinery = Joinery {}
     lights_on: bool = true
+    switched: u64 = 0
     swings: Vec<house.DoorSwing> = []
 }
 
@@ -90,6 +91,10 @@ fn Builder.lamp(mut b: Builder, x: f64, y: f64, z: f64, power: f64) {
     let level: f64 = match b.rooms[room.to_u64()].dimmer { .Normal => 1.0, .Dim => 0.35, .Bright => 1.42, .Off => return }
     b.rooms[room.to_u64()].lamps.push(light.Lamp { place: b.at.put(x, y, z), power: (power * level).to_f32() })
 }
+
+pub fn switch_bit(p: house.Plan, room: i32) -> u64 { if p.position(room) is .Some(i) && i < 64 { 1u64 << i } else { 0 } }
+
+fn Builder.is_lit(b: Builder, p: house.Plan, s: house.Space) -> bool { (b.lights_on && s.decor.lighting != .Off) != (b.switched & switch_bit(p, s.id) != 0) }
 
 fn Builder.is_unlit(b: Builder) -> bool { if b.room is .Some(room) { b.rooms[room.to_u64()].dimmer == .Off } else { !b.lights_on } }
 

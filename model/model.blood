@@ -100,7 +100,7 @@ fn Scope.shows_frame(scope: Scope, p: house.Plan) -> bool {
 
 pub fn Picture.build(picture: Picture, p: house.Plan, camera: light.Camera) -> Built {
     let situation = picture.situation(p, camera)
-    let b = Builder { facing: situation.facing, joinery: Joinery.of(p.locale()), lights_on: picture.lights }
+    let b = Builder { facing: situation.facing, joinery: Joinery.of(p.locale()), lights_on: picture.lights, switched: picture.switched }
     if picture.scope is .House | .Street | .Inside { .. } {
         let count = p.spaces.len()
         b.mesh.faces.reserve(if count == 0 { 512 } else if count > 16 { 32768 } else { count * 2048 })

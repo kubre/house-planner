@@ -78,7 +78,7 @@ fn turned_towards(angle: f64, target: f64, most: f64) -> f64 {
     angle + house.limit(gap - (gap / whole).round() * whole, -most, most)
 }
 
-fn walking_height(p: house.Plan, level: i32) -> f64 { p.floor_base(level) + 0.205 }
+pub fn walking_height(p: house.Plan, level: i32) -> f64 { p.floor_base(level) + 0.205 }
 
 fn walk_on(p: house.Plan, level: i32, furnished: bool) -> Walk { Walk { level, position: p.plot.land().center(), furnished, way: walkway_on(p, level, furnished) } }
 
