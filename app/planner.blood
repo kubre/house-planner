@@ -23,6 +23,7 @@ pub struct Planner {
 
 const PICTURE_TURN: f32 = 6.0
 const TOUCH_PICTURE_TURN: f32 = 9.5
+const TOUCH_PLAN_TURN: f32 = 3.0
 
 pub fn Planner.new() -> Planner {
     Planner { app: App { design: Design { plan: house.Plan.empty() }, light_picture: LightPicture.new(), samples: SamplePictures.new() }, ui: Ui { canvas: canvas.Canvas.new(1.0, 1.0), width: 1.0, height: 1.0 } }
@@ -270,7 +271,7 @@ fn Planner.develop_current(mut p: Planner, event: window.Event, mut w: window.Wi
         if (p.app.walk_view.moving && starts_walk(event)) || (p.app.is_looking_around() && !p.app.waits_to_turn()) { p.app.light_picture.begin() }
         return w.wake_after(0.0)
     }
-    if !p.app.walk_view.moving && p.app.waits_to_turn() && view is .Some(visible) && p.app.light_picture.is_ready(visible) { return }
+    if !p.app.walk_view.moving && (p.app.phone.grasp is .Waiting | .Key { .. } || p.app.waits_to_turn()) && view is .Some(visible) && p.app.light_picture.is_ready(visible) { return }
     if !p.app.samples.is_done() && (finished || p.app.screen is .Plans || p.app.light_picture.part >= FIRST_SAMPLE_PART) {
         if p.app.samples.advance(PICTURE_TURN) { w.redraw() }
         return w.wake_after(0.0)
@@ -278,7 +279,10 @@ fn Planner.develop_current(mut p: Planner, event: window.Event, mut w: window.Wi
     if p.app.walk_view.moving && p.app.light_picture.waits { return }
     if view is .None { return }
     let was_late = p.app.light_picture.late
-    let budget = if p.app.touch && (p.app.walk_view.moving || p.app.is_looking_around()) { TOUCH_PICTURE_TURN } else { PICTURE_TURN }
+    let budget = if !p.app.touch { PICTURE_TURN }
+        else if p.app.screen is .Plan { TOUCH_PLAN_TURN }
+        else if p.app.walk_view.moving || p.app.is_looking_around() { TOUCH_PICTURE_TURN }
+        else { PICTURE_TURN }
     let progress = p.app.light_picture.advance(budget, w.time)
     if progress.fresh || p.app.light_picture.late != was_late { w.redraw() }
     if progress.fresh && p.app.walk_view.moving { p.app.light_picture.renderer.begin_early() }

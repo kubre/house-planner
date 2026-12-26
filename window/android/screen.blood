@@ -154,7 +154,10 @@ pub fn turn_activity<A: std.Storable>(activity: u64, on: (mut A, Event, mut Wind
                     if focus && s.screen != 0 && s.measure(a) { on(mut s.app, .Resized, mut s.window) }
                     on(mut s.app, .FocusChanged(focus), mut s.window)
                 }
-                .Touched { finger, phase, x, y } => on(mut s.app, .Touched { finger, phase, x: x / s.window.scale, y: y / s.window.scale }, mut s.window)
+                .Touched { finger, phase, x, y } => {
+                    if phase != .Move { drawing = true }
+                    on(mut s.app, .Touched { finger, phase, x: x / s.window.scale, y: y / s.window.scale }, mut s.window)
+                }
                 _ => on(mut s.app, event, mut s.window)
             }
         }
