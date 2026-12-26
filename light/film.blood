@@ -40,6 +40,7 @@ struct Film {
     guides: Vec<Guide> = []
     lines: Vec<Vec<simd<f32, 4>>> = []
     glow: Vec<Vec<simd<f32, 4>>> = []
+    blurred: Vec<Vec<simd<f32, 4>>> = []
     openings: Vec<Vec<f32>> = []
     contacts: Vec<Vec<f32>> = []
     places: Vec<simd<f32, 4>> = []
@@ -98,6 +99,7 @@ fn Film.release(mut f: Film) {
     f.guides = []
     f.lines = []
     f.glow = []
+    f.blurred = []
     f.openings = []
     f.contacts = []
 }
@@ -119,7 +121,10 @@ fn Film.grow(mut f: Film, mut past: Past) -> bool {
         return true
     }
     if f.lines.len() < f.height {
-        if f.lines.len() % 4 == 0 { f.glow.push(Vec.filled((f.span + 3) / 4, all(0.0))) }
+        if f.lines.len() % 4 == 0 {
+            f.glow.push(Vec.filled((f.span + 3) / 4, all(0.0)))
+            f.blurred.push(Vec.filled((f.span + 3) / 4, all(0.0)))
+        }
         f.lines.push(Vec.filled(f.span, all(0.0)))
         f.openings.push(Vec.filled(f.span, 1.0))
         f.contacts.push(Vec.filled(f.span, 1.0))
@@ -804,8 +809,9 @@ fn Film.shine(mut f: Film) needs { std.tasks.Tasks } {
         let d = i.to_f32() - 9.0
         weights[i] = (d * d * f.enlarged * f.enlarged * -0.035).exp()
     }
+    let from = std.mem.take(mut f.blurred)
     for turn in 0..4u64 {
-        let from = glow.clone()
+        std.mem.swap(mut glow, mut from)
         share(mut glow[0..high], 4) { part, mut rows =>
             for k in 0..rows.len() {
                 let y = part * 4 + k
@@ -825,6 +831,7 @@ fn Film.shine(mut f: Film) needs { std.tasks.Tasks } {
         }
     }
     f.glow = glow
+    f.blurred = from
 }
 
 const CODES: u64 = 4096
