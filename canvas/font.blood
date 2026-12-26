@@ -280,3 +280,16 @@ pub fn text_width(value: str, size: f64, bold: bool = false) -> f64 {
     }
     sum * size / UNITS
 }
+
+pub fn text_position(value: str, size: f64, x: f64, bold: bool = false) -> u64 {
+    let left: f64 = 0.0
+    let at: u64 = 0
+    while at < value.len() {
+        let code = std.text.scalar_at(value, at)
+        let width = advance_of(glyph_of(code, bold), bold) * size / UNITS
+        if x < left + width * 0.5 { break }
+        at += scalar_length(code)
+        left += width
+    }
+    at
+}

@@ -202,7 +202,7 @@ pub fn Window.set_bar(mut w: Window, bar: Bar) {
 }
 
 pub fn Window.set_title(mut w: Window, title: str) { w.requests.push(.SetTitle(title.clone())) }
-pub fn Window.copy_text(mut w: Window, text: str) { w.requests.push(.Copy(text.clone())) }
+pub fn Window.copy_text(mut w: Window, move text: str) { w.requests.push(.Copy(text)) }
 pub fn Window.paste(mut w: Window) { w.requests.push(.Paste) }
 pub fn Window.open_file(mut w: Window, description: str, extension: str) { w.requests.push(.OpenFile { description: description.clone(), extension: extension.clone() }) }
 pub fn Window.download(mut w: Window, name: str, move bytes: Vec<u8>) { w.requests.push(.Download { name: name.clone(), bytes: move bytes }) }

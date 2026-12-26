@@ -10,7 +10,14 @@ pub fn App.press(mut app: App, at: house.Point, button: window.Button, twice: bo
     if app.pans_plan(at) { return app.begin(.Pan(app.design.camera.offset), at) }
     let target = app.target_at(at)
     if target is .Some(t) && t.action is .Window(action) { return app.window_request = .Some(action) }
-    if app.entry is .Some(entry) && target is .Some(t) && t.action == .Type(entry.field) { return }
+    if app.entry is .Some(entry) && target is .Some(t) && t.action == .Type(entry.field) {
+        if twice { return app.select_text() }
+        if app.text_line is .Some(line) && line.area.contains(at) {
+            app.point_text(at.x, false)
+            app.selecting_text = !app.touch
+        }
+        return
+    }
     if !app.finish_entry() { return }
     if app.site_view.dial && target is .None {
         app.site_view.dial = false
@@ -96,6 +103,7 @@ fn App.press_plan(mut app: App, at: house.Point) {
 
 pub fn App.drag_to(mut app: App, at: house.Point) {
     app.pointer = .Some(at)
+    if app.selecting_text { return app.point_text(at.x, true) }
     let .Some(drag) = std.mem.take(mut app.drag) else { return }
     let reach = if drag.hold is .NewRoom(_) { 7.0f64 } else if drag.hold is .Proportions(_) || (app.site_view.dial && drag.hold is .Site(.North(_))) { 0.0 } else { 3.0 }
     if drag.moved || at.distance(drag.start) >= reach {
@@ -316,6 +324,7 @@ fn App.pull_stairs(mut app: App, mut drag: Drag, index: u64, wanted: house.Rect)
 
 pub fn App.release(mut app: App, at: house.Point) needs { window.Storage, std.sys.Clock } {
     app.drag_to(at)
+    app.selecting_text = false
     let .Some(drag) = std.mem.take(mut app.drag) else { return }
     if drag.hold is .Pan(_) {
         if !house.DEMO && !drag.moved && app.yard_at(at) is .Some(side) { app.act(.Site(.PickYard(side))) }

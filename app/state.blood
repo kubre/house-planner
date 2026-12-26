@@ -151,7 +151,10 @@ pub struct Entry {
     pub field: Field
     pub text: str
     pub fresh: bool = true
+    pub anchor: u64 = 0
+    pub caret: u64 = 0
     pub since: f64 = 0.0
+    pub problem: Option<str> = .None
 }
 
 @derive(Eq)
@@ -254,6 +257,8 @@ pub struct App {
     pub hovering_since: f64 = 0.0
     pub acted_at: Option<house.Point> = .None
     pub targets: Vec<Target> = []
+    text_line: Option<TextLine> = .None
+    selecting_text: bool = false
     pub scroll: f64 = 0.0
     pub scroll_limit: f64 = 0.0
     pub sound: Option<Sound> = .None

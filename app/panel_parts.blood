@@ -101,23 +101,54 @@ pub struct FieldLook {
 
 fn holds_unit(text: str) -> bool { std.bytes.of_str(text).any({ byte => !(byte >= '0' && byte <= '9') && byte != '.' && byte != ' ' }) }
 
+@derive(Copy)
+struct TextLine {
+    area: house.Rect
+    x: f64
+    size: f64
+}
+
+fn App.point_text(mut app: App, x: f64, extend: bool) {
+    let .Some(line) = app.text_line else { return }
+    let .Some(entry) = std.mem.take(mut app.entry) else { return }
+    entry.caret = canvas.text_position(entry.text, line.size, x - line.x, true)
+    if !extend { entry.anchor = entry.caret }
+    app.entry = .Some(entry)
+}
+
+fn Ui.edit_text(mut ui: Ui, r: house.Rect, entry: Entry, room: f64, size: f64) {
+    let caret = canvas.text_width(entry.text[..entry.caret], size, true)
+    let selected = entry.anchor != entry.caret
+    let anchor = if selected { canvas.text_width(entry.text[..entry.anchor], size, true) } else { caret }
+    let left = r.x + 12.0
+    let x = left - (caret - room).max(0.0)
+    let y = r.mid_y()
+    let h = size + 7.0
+    ui.text_line = .Some(TextLine { area: r, x, size })
+    ui.canvas.save()
+    ui.canvas.clip_rect(left - 3.0, r.y, room + 6.0, r.h)
+    if selected {
+        ui.fill(house.rect(x + caret.min(anchor) - 2.0, y - h * 0.5, (caret - anchor).abs() + 4.0, h), ACCENT.fade(0.24), 4.0)
+    } else {
+        ui.line(house.point(x + caret + 1.0, y - h * 0.46), house.point(x + caret + 1.0, y + h * 0.46), ACCENT, 1.7)
+    }
+    ui.canvas.label(entry.text, x, y, canvas.Text { size, color: ui.theme.color(INK), bold: true })
+    ui.canvas.restore()
+}
+
 pub fn App.field(app: App, mut ui: Ui, r: house.Rect, field: Field, shown: str, look: FieldLook = FieldLook {}) {
-    let typing: Option<Entry> = if app.is_typing(field) { app.entry.clone() } else { .None }
     if look.title != "" { ui.words(look.title, r.x, r.y - 15.0, Words { size: 12.5, color: MUTED, bold: true }) }
-    if typing is .Some(_) {
+    let unit = if app.entry is .Some(entry) && entry.field == field && field.takes_length() && holds_unit(entry.text) { "" } else { look.unit.clone() }
+    let room = r.w - 23.0 - (if unit == "" { 0.0 } else { canvas.text_width(unit, 13.0) + 10.0 })
+    if app.entry is .Some(entry) && entry.field == field {
         ui.fill(r.inset(-3.0), ACCENT.fade(0.28), CORNER + 3.0)
         ui.fill(r, SURFACE, CORNER)
         ui.frame(r, ACCENT, 1.4, CORNER)
-    } else { ui.fill(r, if ui.hovers(r) { HOVER } else { CONTROL }, CORNER) }
-    let text = if typing is .Some(entry) { entry.text.clone() } else { shown.clone() }
-    let unit = if typing is .Some(entry) && field.takes_length() && holds_unit(entry.text) { "" } else { look.unit.clone() }
-    let room = r.w - 23.0 - (if unit == "" { 0.0 } else { canvas.text_width(unit, 13.0) + 10.0 })
-    if typing is .Some(entry) {
-        let length = room.min(canvas.text_width(text, look.size, true))
-        let y = r.mid_y()
-        if entry.fresh { ui.fill(house.rect(r.x + 10.0, y - 11.0, length + 4.0, 22.0), ACCENT.fade(0.24), 4.0) } else { ui.line(house.point(r.x + 13.0 + length, y - 10.0), house.point(r.x + 13.0 + length, y + 10.0), ACCENT, 1.4) }
+        ui.edit_text(r, entry, room, look.size)
+    } else {
+        ui.fill(r, if ui.hovers(r) { HOVER } else { CONTROL }, CORNER)
+        ui.words(shown, r.x + 12.0, r.mid_y(), Words { size: look.size, bold: true, fit: room, exact: true })
     }
-    ui.words(text, r.x + 12.0, r.mid_y(), Words { size: look.size, bold: true, fit: room, exact: true })
     if unit != "" { ui.words(unit, r.right() - 12.0, r.mid_y(), Words { size: 13.0, color: MUTED, align: 1.0 }) }
     ui.target(r, .Type(field), look.tip)
 }

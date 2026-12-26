@@ -17,7 +17,7 @@ pub struct Planner {
     pub ui: Ui
     pub surface: canvas.Surface = canvas.Surface.new()
     pointed: Pointed = Pointed {}
-    typing: bool = false
+    typing: Option<Field> = .None
     due: Option<f64> = .None
 }
 
@@ -104,12 +104,17 @@ fn App.receive(mut app: App, event: window.Event, mut w: window.Window) needs { 
             if !command { app.hold_key(position, true) }
             if command && key == .Character('q') { return w.close() }
             if command && key == .Character('v') { return if app.entry is .Some(_) { w.paste() } }
+            if command && (key == .Character('c') || key == .Character('x')) && app.entry is .Some(entry) && entry.anchor != entry.caret {
+                w.copy_text(entry.text[entry.start()..entry.end()].clone())
+                return if key == .Character('x') { app.erase() }
+            }
             app.key(key, command, shift, repeat)
         }
         .KeyReleased { position } => app.hold_key(position, false)
         .FocusChanged(_) => {
             app.walk_view.keys.clear()
             app.space_held = false
+            app.selecting_text = false
             if app.touch { app.cancel_touch() }
         }
         .DarkChanged(dark) => app.night = dark
@@ -136,13 +141,13 @@ fn App.receive(mut app: App, event: window.Event, mut w: window.Window) needs { 
 }
 
 fn Planner.follow_entry(mut p: Planner, mut w: window.Window) {
-    let typing = p.app.entry is .Some(_)
+    let typing: Option<Field> = if p.app.entry is .Some(entry) { .Some(entry.field) } else { .None }
     if typing == p.typing { return }
     p.typing = typing
     let place: Option<window.Area> = .None
-    if p.app.entry is .Some(entry) {
+    if typing is .Some(field) {
         place = .Some(window.Area {})
-        for t in p.app.targets { if t.action == .Type(entry.field) { place = .Some(window.Area { x: (t.area.x * p.app.size).to_i32(), y: (t.area.y * p.app.size).to_i32(), width: (t.area.w * p.app.size).to_i32(), height: (t.area.h * p.app.size).to_i32() }) } }
+        for t in p.app.targets { if t.action == .Type(field) { place = .Some(window.Area { x: (t.area.x * p.app.size).to_i32(), y: (t.area.y * p.app.size).to_i32(), width: (t.area.w * p.app.size).to_i32(), height: (t.area.h * p.app.size).to_i32() }) } }
     }
     w.take_text(place)
 }
@@ -171,7 +176,7 @@ fn Planner.take_event(mut p: Planner, event: window.Event, mut w: window.Window)
         if !house.DEMO { p.app.keep_session() }
         return p.wake(mut w)
     }
-    if event is .PointerMoved { x, y } && p.app.drag is .None {
+    if event is .PointerMoved { x, y } && p.app.drag is .None && !p.app.selecting_text {
         p.app.pointer = .Some(house.point(x, y))
         if p.app.shows_model() { p.app.point_model(house.point(x, y)) }
         if p.app.pointed() == p.pointed { return }
@@ -285,8 +290,10 @@ pub fn Planner.draw(mut p: Planner, width: u64, height: u64, scale: f64) {
     p.ui.theme = p.app.theme()
     p.ui.wording = p.app.design.plan.wording()
     p.ui.targets.clear()
+    p.ui.text_line = .None
     if !house.DEMO && !p.app.design.plan.tracings.is_empty() { p.app.prepare_trace(scale) }
     p.app.draw(mut p.ui)
+    p.app.text_line = p.ui.text_line
     p.app.targets = std.mem.take(mut p.ui.targets)
     p.pointed = p.app.pointed()
 }

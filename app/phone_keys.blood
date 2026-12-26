@@ -57,12 +57,9 @@ fn App.draw_entry_text(app: App, mut ui: Ui, r: house.Rect, entry: Entry, color:
     ui.frame(r.inset(1.0), color, 2.0, 7.0)
     let unit = if entry.field.takes_length() && holds_unit(entry.text) { "" } else { app.entry_unit(entry.field) }
     let room = r.w - 28.0 - (if unit == "" { 0.0 } else { canvas.text_width(unit, 15.0) + 10.0 })
-    let length = room.min(canvas.text_width(entry.text, 22.0, true))
-    let y = r.mid_y()
-    if entry.fresh && entry.text != "" { ui.fill(house.rect(r.x + 11.0, y - 14.0, length + 6.0, 28.0), ACCENT.fade(0.24), 4.0) }
-    else { ui.line(house.point(r.x + 16.0 + length, y - 13.0), house.point(r.x + 16.0 + length, y + 13.0), ACCENT, 2.0) }
-    ui.words(entry.text, r.x + 14.0, y, Words { size: 22.0, bold: true, fit: room })
-    ui.words(unit, r.right() - 12.0, y, Words { size: 15.0, color: MUTED, align: 1.0 })
+    ui.edit_text(r, entry, room, 22.0)
+    ui.words(unit, r.right() - 12.0, r.mid_y(), Words { size: 15.0, color: MUTED, align: 1.0 })
+    ui.target(r, .Type(entry.field))
 }
 
 fn App.draw_phone_keys(app: App, mut ui: Ui, layout: PhoneLayout, entry: Entry) {

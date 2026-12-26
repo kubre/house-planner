@@ -17,6 +17,7 @@ pub struct Ui {
     pub wording: house.Wording = .American
     pub pointer: Option<house.Point> = .None
     pub targets: Vec<Target> = []
+    text_line: Option<TextLine> = .None
     columns: Option<KnownColumns> = .None
     swings: Option<KnownSwings> = .None
 }
