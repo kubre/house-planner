@@ -92,25 +92,16 @@ pub fn Ui.polygon_edge(mut ui: Ui, points: [house.Point], color: Tint, width: f6
     ui.canvas.stroke(ui.theme.color(color), width)
 }
 
-fn shortened(value: str, w: Words) -> str {
-    if w.fit <= 0.0 || canvas.text_width(value, w.size, w.bold) <= w.fit { return value.clone() }
-    let room = w.fit - canvas.text_width("…", w.size, w.bold)
-    let text = ""
-    for c in value.chars() {
-        let next = text.clone()
-        next.push_char(c)
-        if canvas.text_width(next, w.size, w.bold) > room { break }
-        text = next
-    }
-    "$text…"
-}
-
 pub fn Ui.words(mut ui: Ui, value: str, x: f64, y: f64, w: Words) {
-    let shown = if w.exact { shortened(value, w) } else { ui.wording.text(value) }
-    ui.canvas.label(shown, x, y, canvas.Text { size: w.size, color: ui.theme.color(w.color), bold: w.bold, align: w.align, fit: w.fit })
+    let style = canvas.Text { size: w.size, color: ui.theme.color(w.color), bold: w.bold, align: w.align, fit: w.fit, ellipsis: w.exact }
+    if !w.exact && ui.wording.regional_text(value) is .Some(shown) { return ui.canvas.label(shown, x, y, style) }
+    ui.canvas.label(value, x, y, style)
 }
 
-fn Ui.words_width(ui: Ui, value: str, size: f64, bold: bool) -> f64 { canvas.text_width(ui.wording.text(value), size, bold) }
+fn Ui.words_width(ui: Ui, value: str, size: f64, bold: bool) -> f64 {
+    if ui.wording.regional_text(value) is .Some(shown) { return canvas.text_width(shown, size, bold) }
+    canvas.text_width(value, size, bold)
+}
 
 pub fn Ui.heading(mut ui: Ui, value: str, x: f64, y: f64) { ui.words(value, x, y, Words { size: 13.0, bold: true }) }
 
@@ -212,7 +203,7 @@ pub fn Ui.meter(mut ui: Ui, x: f64, y: f64, w: f64, share: f64, color: Tint) {
 pub fn Ui.paragraph(mut ui: Ui, value: str, x: f64, y: f64, w: f64, size: f64, color: Tint) -> f64 {
     let base = y
     for text in wrapped(ui.wording.text(value), w, size) {
-        ui.words(text, x, base, Words { size, color })
+        ui.words(text, x, base, Words { size, color, exact: true })
         base += size + 5.0
     }
     base
@@ -221,14 +212,18 @@ pub fn Ui.paragraph(mut ui: Ui, value: str, x: f64, y: f64, w: f64, size: f64, c
 pub fn wrapped(value: str, w: f64, size: f64, bold: bool = false) -> Vec<str> {
     let lines: Vec<str> = []
     let current = ""
+    let space = canvas.text_width(" ", size, bold)
+    let width: f64 = 0.0
     for word in value.split(" ") {
-        let longer = if current == "" { word.clone() } else { "$current $word" }
-        if current != "" && canvas.text_width(longer, size, bold) > w {
+        let next = canvas.text_width(word, size, bold)
+        if current != "" && width + space + next > w {
             lines.push(current)
-            current = word.clone()
-        } else {
-            current = longer
+            current = ""
+            width = 0.0
         }
+        if current != "" { current.push(" "); width += space }
+        current.push(word)
+        width += next
     }
     if current != "" { lines.push(current) }
     lines

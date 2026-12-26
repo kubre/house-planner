@@ -27,6 +27,7 @@ pub struct Text {
     pub bold: bool = false
     pub align: f64 = 0.0
     pub fit: f64 = 0.0
+    pub ellipsis: bool = false
 }
 
 pub fn Canvas.new(width: f64, height: f64) -> Canvas {
@@ -298,17 +299,23 @@ pub fn Canvas.draw_lent(mut c: Canvas, image: Image, x: f64, y: f64, w: f64, h: 
 }
 
 pub fn Canvas.draw_text(mut c: Canvas, value: str, x: f64, y: f64, size: f64, color: Color, bold: bool = false) {
+    c.measured_text(value, x, y, size, color, bold, text_width(value, size, bold))
+}
+
+fn Canvas.measured_text(mut c: Canvas, value: str, x: f64, y: f64, size: f64, color: Color, bold: bool, width: f64) {
     let m = c.state.matrix
     let tall = (m.across() + m.down()) * size
     if !c.printed && (color.alpha() == 0 || !(tall > 0.0 && tall < 40000.0)) { return }
     let side = size * 0.3
-    let right = x + text_width(value, size, bold) + side
+    let right = x + width + side
     let low = at(1000000.0, 1000000.0)
     let high = at(-1000000.0, -1000000.0)
     for corner in [at(x - side, y - size * 1.2), at(right, y - size * 1.2), at(right, y + size * 0.45), at(x - side, y + size * 0.45)] {
         let p = m.apply(corner)
-        low = at(low.x.min(p.x), low.y.min(p.y))
-        high = at(high.x.max(p.x), high.y.max(p.y))
+        if p.x < low.x { low.x = p.x }
+        if p.y < low.y { low.y = p.y }
+        if p.x > high.x { high.x = p.x }
+        if p.y > high.y { high.y = p.y }
     }
     let d = Digest { value: 10 }
     d.point(at(x, y))
@@ -322,16 +329,13 @@ pub fn Canvas.draw_text(mut c: Canvas, value: str, x: f64, y: f64, size: f64, co
 pub fn Canvas.label(mut c: Canvas, value: str, x: f64, y: f64, style: Text) {
     if value.len() == 0 { return }
     let size = style.size
-    let left = x
-    if style.align != 0.0 || style.fit > 0.0 {
-        let width = text_width(value, size, style.bold)
-        if style.fit > 0.0 && width > style.fit {
-            size *= style.fit / width
-            width = style.fit
-        }
-        left -= width * style.align
+    let width = text_width(value, size, style.bold)
+    if style.fit > 0.0 && width > style.fit {
+        if style.ellipsis { return c.label(short_label(value, style), x, y, Text { ellipsis: false, ..style }) }
+        size *= style.fit / width
+        width = style.fit
     }
-    c.draw_text(value, left, y + size * 0.347, size, style.color, style.bold)
+    c.measured_text(value, x - width * style.align, y + size * 0.347, size, style.color, style.bold, width)
 }
 
 fn Canvas.note(mut c: Canvas, shape: Shape) {

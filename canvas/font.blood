@@ -281,6 +281,19 @@ pub fn text_width(value: str, size: f64, bold: bool = false) -> f64 {
     sum * size / UNITS
 }
 
+fn short_label(value: str, style: Text) -> str {
+    let room = style.fit - text_width("…", style.size, style.bold)
+    let sum: f64 = 0.0
+    let at: u64 = 0
+    while at < value.len() {
+        let code = std.text.scalar_at(value, at)
+        sum += advance_of(glyph_of(code, style.bold), style.bold)
+        if sum * style.size / UNITS > room { break }
+        at += scalar_length(code)
+    }
+    "${value[..at]}…"
+}
+
 pub fn text_position(value: str, size: f64, x: f64, bold: bool = false) -> u64 {
     let left: f64 = 0.0
     let at: u64 = 0

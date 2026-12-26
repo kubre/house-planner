@@ -31,14 +31,21 @@ pub fn Plan.wording(p: Plan) -> Wording { p.words ?? p.locale().usual_wording() 
 
 fn is_letter(byte: u8) -> bool { (byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z') }
 
-pub fn Wording.text(wording: Wording, text: str) -> str {
-    if wording == .American { return text.clone() }
+pub fn Wording.text(wording: Wording, text: str) -> str { wording.regional_text(text) ?? text.clone() }
+
+pub fn Wording.regional_text(wording: Wording, text: str) -> Option<str> {
+    if wording == .American { return .None }
     let shown = ""
     let kept: u64 = 0
     let from: u64 = 0
     while from < text.len() {
+        while from < text.len() && !is_letter(text.byte(from)) { from += 1 }
         let to = from
         while to < text.len() && is_letter(text.byte(to)) { to += 1 }
+        if to - from < 3 {
+            from = to + 1
+            continue
+        }
         for (american, other) in REGIONAL_WORDS {
             if to - from != american.len() || !std.text.eq_ignore_ascii_case(text[from..to], american) { continue }
             shown.push(text[kept..from])
@@ -48,5 +55,7 @@ pub fn Wording.text(wording: Wording, text: str) -> str {
         }
         from = to + 1
     }
-    if kept == 0 { text.clone() } else { "$shown${text[kept..]}" }
+    if kept == 0 { return .None }
+    shown.push(text[kept..])
+    .Some(shown)
 }
