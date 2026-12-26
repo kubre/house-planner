@@ -85,6 +85,7 @@ fn AndroidScreen.show<A: std.Storable>(mut s: AndroidScreen<A>, draw: (mut A, mu
     let area = draw(mut s.app, mut s.picture, Frame { width, height: whole.height.to_u64(), stride: width, scale: s.window.scale, time: s.window.time, stale }, mut s.window)
     if s.uncovered { area = whole }
     if area.is_empty() { return }
+    if area.width.to_u64() * area.height.to_u64() >= count / 2 { area = whole }
     let buffer: [u64; 6] = [0; 6]
     let sides: [i32; 4] = [area.x, area.y, area.x + area.width, area.y + area.height]
     if Android.lock(s.screen, mut buffer, mut sides) != 0 {
@@ -169,11 +170,12 @@ pub fn turn_activity<A: std.Storable>(activity: u64, on: (mut A, Event, mut Wind
     }
     if drawing && s.screen != 0 && s.window.drawing { s.show(draw) }
     state = std.hot.box_take<ActivityInbox>(inbox)
-    if s.screen != 0 && s.window.drawing && !state.frame_due {
+    let immediate = s.window.alarm is .Some(due) && due <= s.window.time
+    if (immediate || (s.screen != 0 && s.window.drawing)) && !state.frame_due {
         state.frame_due = true
         Android.next_frame(state.clock, ActivityCallbacks.frame().raw(), inbox)
     }
-    if s.window.alarm is .Some(at) && (state.alarm == 0.0 || at < state.alarm) {
+    if !immediate && s.window.alarm is .Some(at) && (state.alarm == 0.0 || at < state.alarm) {
         state.alarm = at
         Android.later_frame(state.clock, ActivityCallbacks.alarm().raw(), inbox, std.f64.max(((at - s.window.time) * 1000.0).ceil(), 0.0).to_i64())
     }
